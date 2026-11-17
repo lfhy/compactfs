@@ -119,6 +119,11 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 	raw := fusefs.NewNodeFS(root, nodeOptions)
 	bridge := newRawFileSystem(raw, storage)
 	bridge.metadataCache = cache
+	if cache != nil {
+		// This exact NewNodeFS assembly dispatches every rename to Node.Rename.
+		// Do not infer this handoff from an optional interface on a raw wrapper.
+		_, cache.renameAtNode = storage.(*core.FileSystem)
+	}
 	server, err := gofuse.NewServer(bridge, mountpoint, &mountOptions)
 	if err != nil {
 		return nil, err

@@ -117,6 +117,13 @@ func (n *Inode) EmbeddedInode() *Inode {
 	return n
 }
 
+// NodeID returns this inode's immutable FUSE protocol identity. It does not
+// acquire a lookup reference or keep an identity-table registration alive.
+// This identifier is independent from StableAttr.Ino.
+func (n *Inode) NodeID() uint64 {
+	return n.nodeId
+}
+
 func initInode(n *Inode, ops InodeEmbedder, attr StableAttr, bridge *rawBridge, persistent bool, nodeId uint64) {
 	n.ops = ops
 	n.stableAttr = attr

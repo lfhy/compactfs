@@ -23,15 +23,23 @@ staging/history 的部分拓扑操作可能在名字已提交后因后续同步�
 
 ## 失效与并发回复
 
-符合资格的 Linux 挂载使用一小时属性和正目录项 TTL，负目录项仍不缓存。修改后的有效期由失效控制；内核仍可自行回收 inode/dentry，go-fuse 的动态节点及 FORGET 生命周期保持。SDK 在其他平台显式选择此模式会被拒绝。
+符合资格的 Linux 挂载使用一小时属性、正目录项和负目录项 TTL；同一挂载的创建会更新对应目录项。修改后的有效期由失效控制；内核仍可自行回收 inode/dentry，go-fuse 的动态节点及 FORGET 生命周期保持。SDK 在其他平台显式选择此模式会被拒绝。
 
 创建、链接、删除、重命名、xattr 和 mmap 写回先进入短暂的 epoch/active 记录，再对相关 inode 发送属性专用失效。负 offset 仅推进内核属性版本并清属性，不丢弃脏页或干净数据页。rename/exchange 还处理源和目标；使用真实 FUSE node ID，不将持久 inode 号误当协议号。通知失败时不进入存储修改，已经 FORGET 的 ENOENT 可以继续。
 
 属性专用失效在修改前阻止旧回复恢复长缓存。LOOKUP 和 READDIRPLUS 内部查询仍按全局 epoch/active 检查，快照期间与任意修改重叠或 epoch 变化时属性 TTL 降为零。GETATTR 使用下面的统一时钟和相关修改域检查，同样防止“已经失效、尚未提交”的旧快照重新长期生效。检查不持锁等待 bridge、通知、数据库或磁盘。普通 cached write 只记录修改区间，Linux 在成功或失败时都会推进属性版本；mmap 页写回和应用 O_DIRECT 仍先发失效。已有 inode 的 Link 和 Setattr 回复属性 TTL 为零，避免其快照长期覆盖并发修改。
 
-GETATTR 开始只在原 mutex 下读取一个 8B 全局 clock，结束在同一 mutex 下检查 generic 与目标**协议 NodeID**的 256 槽 stripe：两者均无 active，且最近修改时钟均不晚于开始 stamp，才保留长 AttrTTL。只有具体 `*core.FileSystem` 的 raw CREATE 把 GETATTR 修改域限于 parent stripe；新 child 首次回复前不可被既有 GETATTR 命中。unknown/custom/wrapper CREATE 以及其他 12 个修改入口仍更新 generic，包括普通 WRITE/Writev 即使没有通知 ids。所有 begin/end 都推进共享 clock 并维护原全局区间，因此 Lookup/PLUS 不因 CREATE 收窄；同槽碰撞只会保守降 TTL。
+GETATTR 开始只在原 mutex 下读取一个 8B 全局 clock，结束在同一 mutex 下检查 generic 与目标**协议 NodeID**的 256 槽 stripe：两者均无 active，且最近修改时钟均不晚于开始 stamp，才保留长 AttrTTL。具体 `*core.FileSystem` 的 raw CREATE 把 GETATTR 修改域限于 parent stripe；新 child 首次回复前不可被既有 GETATTR 命中。下面的 RENAME 通过独立证明选择 parent/source stripe。unknown/custom/wrapper CREATE、未通过证明的 RENAME 和其他修改入口仍更新 generic，包括普通 WRITE/Writev 即使没有通知 ids。修改均推进共享 clock 并保留原全局区间，因此 Lookup/PLUS 不因相关属性域收窄；同槽碰撞只会保守降 TTL。
 
 相关修改若查询开始时已 active，校验时仍 active 则拒绝，否则其 end 已把最近修改时钟推进到 stamp 之后，也拒绝旧快照。CREATE 父目录仍在修改前发送 `InodeNotify(-1,0)`；begin 通知失败自行平衡一次，调用方只在成功后 defer 对应 end。统一 clock 达到 MaxUint64 后再次需推进时永久标记耗尽，GETATTR/Lookup/PLUS 不再授属性租约，EntryTTL 原规则不变。每缓存固定 4KiB 槽数组，无新增 map、inode/FH 引用或 goroutine，GETATTR 仍只有原两次短 mutex；不改变 FORGET、通知、确认边界或 TTL 时长，也不增加公共 core/Afero/blk 配置。
+
+RENAME 的属性域交接只由 Mount 在具体 `*core.FileSystem` 与本次标准 `NewNodeFS` 组装中显式开启；不能由未知 Access 或可继承的 wrapper 接口宣称拥有这条回调链。Node 先捕获 source/target，再通过具体 core 的只读 Lookup 核对：flags 为 0、同一个 parent Node、source 是 `Nlink==1` 的普通文件且拥有非零协议 ID，其 Node 所属 core/cache、持久 inode 与 stable inode/type 均与权威结果一致、没有缓存 target，而且权威查询确认目标不存在。其他 flags、跨父、目录、多链接、已有目标或任一不确定身份均回到 generic。
+
+资格证明依赖原唯一 writer 契约，以及 Linux 同父 rename 在整个文件系统回调中持有父目录与非目录 source 的排他锁；同挂载的 hardlink 或名字修改不能插入证明和提交之间。直接调用 core/Namespace、另一导出或另一独立挂载修改会绕过这一前提，原独占模式已经禁止这些组合；此优化没有新增跨 writer 一致性保证。
+
+raw 仍在整个标准 bridge Rename 前后维护全局 epoch/active，覆盖 Node 回调和随后 `MvChild`/`ExchangeChild`。Node 只负责本请求的 parent/source 或 generic 属性域：先 begin，再发送原有 parent/source `InodeNotify(-1,0)`，成功后才进入 core，返回前完成对应 end。通知失败不提交；parent 通知使 begin 失败时由内部平衡，成功 begin 后由 Node defer end，包含后续 source 通知失败的路径，不重复 end。Node 成功返回时 core 属性已完整发布，按 inode 的 GETATTR 可读取最终值；名字映射更新完之前，Lookup/PLUS 仍受外层全局区间保护，不能提前结束该区间。
+
+两个通知仍使用真实 FUSE 协议 ID。fork 的 `Inode.NodeID()` 只读取初始化后不变的 nodeId，不把 `StableAttr.Ino` 当作协议号，也不增加 lookup/FH 引用、pin identity registration 或阻止 FORGET；已遗忘 inode 的 ENOENT 仍按原规则处理。此处只改变 GETATTR 相关修改域，不增加 core、CLI 或 TOML 选项，不改变默认 `/dev/fuse` 与可选 cpfs transport、Afero/blk、存储格式或同步确认。
 
 直接挂载具体 `*core.FileSystem` 时，Setattr 保留修改区间及回复 TTL0，省去额外属性通知：Linux 成功回复会推进属性版本；这里无 history/staging 的 core 失败路径不会发布本次新属性。flush 只提交前台 GetAttr 已经可见的 size/有序时间，失败的零 WriteStamp 则保留原时间。未知或包装的 Access 继续在 Setattr 前通知，包括嵌入 core 后覆写 SetAttr 的类型；只在 Mount 构造时识别具体类型，不接受可被继承的“安全”接口声明。这样不把任意自定义 Access 的提交后错误行为当成本地 core 已证明的边界。
 
@@ -44,6 +52,8 @@ core 的后台 chunk 提交必须保留前台已观察到的大小和时间。�
 `metadata_coherence_test.go` 验证通知失败不修改、修改期间回复无长租约及 epoch 并发。真实内核测试在三个元数据引擎上门控旧 GETATTR，覆盖父目录、硬链接、重命名、xattr 和数据属性，另验证目录缓存命中、修改后 rewind/重开、exchange、跨父目录移动及共享/私有 mmap。
 
 `metadata_getattr_scope_test.go`、`metadata_getattr_clock_test.go` 检查协议 NodeID 与持久 inode 不同、相同父目录/碰撞、其他修改的 generic 回退、失败平衡及 clock 耗尽。`TestMountedExclusiveScopedCreateLateWire` 在三个引擎中暂停已经通过 TTL 校验的旧父目录 GETATTR，完成真实 CREATE/Close 后才释放旧回复，普通 fstat 必须匹配 core；保留 CREATE parent prefence 的传输窗口。它与原 mkdir/rmdir 正负控分别覆盖，不能以状态单测代替实际内核版本 fence。
+
+`rename_scope_test.go` 验证真实 core/标准 bridge 资格、generic 回退、通知错误、stripe 碰撞、并发 generic 与 Node 返回到 bridge 名字更新的间隙；`rename_scope_mount_linux_test.go` 明确启用同一组装交接，并制造协议 ID 与持久 inode 不同的三引擎挂载。它在 raw TTL 校验完成后暂扣父/源旧回复，要求正常 prefence 拒绝旧租约、仅抑制对应通知的负控实际观察旧租约；另检查两个通知后/提交前相关 GETATTR 为 TTL0、无关 inode 可保留长 TTL、raw 全局仍 active，以及通知失败没有 RAM/持久提交。旧 Access wrapper 或未开启交接的挂载夹具仍走 generic，不能替代这条窄路径的真实验证。完整范围、首轮失败和后续诊断、源码/ELF 与性能结论分别见[RENAME 属性域验证](metadata-rename-getattr-scope-validation-20261117.md)；正确性通过不等同吞吐收益或完整 xfstests。
 
 `TestMountedExclusiveMetadataParentLateWireReply` 另把门控放在整个 raw 缓存包装层之外：旧目录属性已经通过 epoch 校验、取得一小时 TTL，随后 mkdir/rmdir 完成，最后才写回旧回复。三个引擎均检查普通 fstat 的链接数、mtime/ctime 和实际 GETATTR 次数。本机 Linux 6.12 上，仅屏蔽父目录通知的负控保留 epoch，却会重新缓存旧链接数；因此不能用目录 `i_version` 或操作完成时的属性失效替代 parent prefence。负控是内核行为探针，未来内核若独立修复旧回复，记录为无区分力；正例始终要求属性正确。这是缓存竞态回归，不是吞吐或持久化基准。
 

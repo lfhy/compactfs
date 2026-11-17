@@ -24,6 +24,10 @@ worker 是可单独替换的算法进程。进程并发与 GOMAXPROCS 可以独�
 
 Linux direct mount 另支持显式选择兼容的字符设备和 filesystem type。compactfs 的 `--fuse-kernel=cpfs` 通过 `/dev/cpfs` 与 `cpfs` 类型使用外部构建的可选内核模块；默认 `fuse` 仍使用 `/dev/fuse` 和 `fuse.<Name>`，二者可同时加载。该入口只替换 FUSE transport，不改变 FUSE wire、core 语义或持久确认边界；当前 cpfs 模块的真实加载、共存和挂载记录见[内核传输验证](../docs/metadata-fuse-cpfs-kernel-validation-20261117.md)。
 
+独占 FUSE 的 GETATTR 继续使用共享 clock、generic 域和固定 256 槽协议 NodeID stripe。Mount 只对自己组装的具体 `*core.FileSystem` + 标准 `NewNodeFS` 显式交接 RENAME 属性区间；flags=0、同父、权威单链接普通文件、source bridge/core/cache 身份一致、无缓存目标且 core 确认目标缺失时，Node 只标记 parent/source，其余情形 generic 回退。两次只读 Lookup 和额外短锁有成本，不能仅按失效域变小预告吞吐收益。[本轮验证](../docs/metadata-rename-getattr-scope-validation-20261117.md)单列真实挂载资格、失败和性能结论。
+
+该选择保留原独占 writer 契约、通知前的属性域 begin、完整 parent/source prefence，以及 raw 全局 epoch/active 跨过 bridge `MvChild`/`ExchangeChild` 的 Lookup/PLUS 保护。fork 只提供初始化后不变的 `Inode.NodeID()` 读取，不改 stable inode，不 pin lookup/identity 或延长 FORGET。未增加依赖、公共 core/CLI/TOML 选项、跨导出缓存协议或持久确认；Afero/blk、默认 FUSE 和可选 cpfs transport 继续各自原策略。
+
 ## 编码、解码与 FPGA
 
 | 算法/能力 | 实现来源 | 选型说明 |

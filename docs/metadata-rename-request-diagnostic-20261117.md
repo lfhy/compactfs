@@ -1,5 +1,7 @@
 # RENAME 请求诊断
 
+后继的 [RENAME 属性域验证](metadata-rename-getattr-scope-validation-20261117.md)独立记录实现与正式对照；以下保留诊断时的观察、失败和计划，不回填原 JSON。
+
 这次只定位请求来源，没有修改文件系统或正式压测 helper。正式 `os.Rename` 源码 SHA 保持 `6d5b8eb3ebd2c597e295a7e30a719d8371224372f6769fae3c4d5f06faad2ed6`。V2 是独立诊断程序：省去 Go 的目标 `Lstat`，保留同样的 `syscall.Rename`、精确 `EINTR` 重试规则及 `os.LinkError`，另记 `diagnostic_rename_eintr_retries`。更换 helper 不属于文件系统优化。
 
 ## 观察与机制

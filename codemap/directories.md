@@ -75,7 +75,9 @@ compactfs/
 ├── examples/
 │   └── afero/
 ├── third_party/
-│   └── go-fuse/            (受控公开依赖快照；fuse/ 挂载与协议实现)
+│   └── go-fuse/            (受控公开依赖快照)
+│       ├── fs/             (inode、child、identity 与 Node bridge)
+│       └── fuse/           (设备、挂载与 FUSE 协议实现)
 ├── docs/
 └── codemap/
     ├── AGENTS.md / README.md
@@ -87,7 +89,7 @@ compactfs/
 
 ## 各层职责和指南
 
-`third_party/go-fuse/fuse/` 的挂载与协议维护见[指南](../third_party/go-fuse/fuse/AGENTS.md)。Linux direct mount 把独立 `noatime/atime` 选项转为 VFS flags，普通 SDK strict 挂载与私有内核实验的资格分开记录。
+`third_party/go-fuse/fs/` 的 inode 与 Node bridge 维护见[指南](../third_party/go-fuse/fs/AGENTS.md)，`third_party/go-fuse/fuse/` 的挂载与协议维护见[指南](../third_party/go-fuse/fuse/AGENTS.md)。Linux direct mount 把独立 `noatime/atime` 选项转为 VFS flags，普通 SDK strict 挂载与私有内核实验的资格分开记录。
 
 | 目录 | 当前职责 | 开发指南 |
 | --- | --- | --- |
@@ -156,6 +158,10 @@ compactfs/
 | `scripts/` | 构建、fio/恢复验证与性能采样 | [AGENTS](../scripts/AGENTS.md) |
 | `examples/` | 使用公开 API 的可运行接入程序 | [AGENTS](../examples/AGENTS.md) |
 | `examples/afero/` | 本地持久化、gzip、备份与 Afero 读写示例 | [AGENTS](../examples/afero/AGENTS.md) |
+| `third_party/` | 保留公开模块与许可证的受控依赖快照 | [AGENTS](../third_party/AGENTS.md) |
+| `third_party/go-fuse/` | 公开 go-fuse 兼容快照与最小补丁边界 | [AGENTS](../third_party/go-fuse/AGENTS.md) |
+| `third_party/go-fuse/fs/` | inode/identity/child、lookup/FORGET 与标准 Node bridge；只读协议 NodeID getter | [AGENTS](../third_party/go-fuse/fs/AGENTS.md) |
+| `third_party/go-fuse/fuse/` | 设备、请求/通知与 direct/fusermount 挂载 | [AGENTS](../third_party/go-fuse/fuse/AGENTS.md) |
 | `docs/` | 用户说明、实测报告与历史 JSON | [AGENTS](../docs/AGENTS.md) |
 | `codemap/` | 当前目录、架构、流程和技术选型 | [AGENTS](AGENTS.md) |
 
@@ -171,6 +177,7 @@ compactfs/
 | 块导出、自动挂接和设备别名 | [cmd/blk/blk.go](../cmd/blk/blk.go)、`cmd/blk/blk_device*.go` |
 | stat/log/sync 客户端 | [stat](../cmd/stat/)、[log](../cmd/log/)、[sync](../cmd/sync/)、[共享控制客户端](../cmd/control/control.go) |
 | crontab 开机挂载与同步卸载 | [cmd/service/service.go](../cmd/service/service.go)、[cmd/umount/unmount.go](../cmd/umount/unmount.go)、`cmd/umount/unmount_*.go`；[使用说明](../docs/setup.md#开机自动挂载) |
+| 独占 FUSE 的 RENAME 属性域、bridge 全局区间及真实协议 ID | [rename_scope.go](../export/fuse/rename_scope.go)、[coherence](../export/fuse/metadata_coherence.go)、[NodeID getter](../third_party/go-fuse/fs/inode.go)、[验证](../docs/metadata-rename-getattr-scope-validation-20261117.md) |
 | FUSE 属主、权限掩码与内核 DAC | [cmd/storage/fuse.go](../cmd/storage/fuse.go)、[export/fuse/permissions.go](../export/fuse/permissions.go)、[权限说明](../docs/fuse-permissions.md) |
 | 卷格式持久化、校验与 codec 清单 | [fs/meta/format.go](../fs/meta/format.go)、[fs/format/format.go](../fs/format/format.go)、[cmd/format/format.go](../cmd/format/format.go) |
 | 共享导出访问接口与块几何持久化 | [access.go](../fs/core/access.go)、[block_geometry.go](../fs/core/block_geometry.go) |
@@ -309,7 +316,7 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 
 [CREATE属性租约范围筛选](../docs/metadata-getattr-scope-validation-20261114.md)及[JSON](../docs/metadata-getattr-scope-validation-20261114.json)仅在外部FUSE树验证固定stripe与generic区间，父notify及Lookup/PLUS保持原规则。split请求/吞吐有收益但shared首对违反回退门槛，该 R4 步骤没有合入运行时或独立测试；保留全仓、真实scoped late-wire及八窗完整重开证据，不改变依赖、卷格式或生产挂载。
 
-`export/fuse/metadata_coherence.go` 用共享 clock 和固定 256 槽 parent 协议 NodeID stripe 检查 GETATTR；具体 core 的 raw CREATE 使用 parent 域，其余修改仍 generic，Lookup/PLUS 保留全局规则。`raw.go` 接入 stamp/校验，不新增包、option、inode 引用或跨导出设置；原 parent prefence 与失败平衡不变。[统一时钟验证](../docs/metadata-getattr-clock-validation-20261114.md)及[JSON](../docs/metadata-getattr-clock-validation-20261114.json)记录采用的 R5 与独立同轮 XFS 对照，R4 上段负结果保留，整体目标未达。
+`export/fuse/metadata_coherence.go` 用共享 clock 和固定 256 槽 parent 协议 NodeID stripe 检查 GETATTR；具体 core 的 raw CREATE 使用 parent 域；`rename_scope.go` 仅在 Mount 证明具体 core 与标准 NewNodeFS 组装、同父单链接普通文件且目标确实不存在时选择 parent/source 域，其余 RENAME 与修改继续 generic。Node 平衡属性域，raw 的全局区间跨过 bridge MvChild/ExchangeChild，Lookup/PLUS 保留全局规则。`raw.go` 接入 stamp/校验，fork 的只读 `Inode.NodeID()` 提供初始化后不变的协议号且不 pin lookup/identity。不新增包、option、inode 引用或跨导出设置；原 parent/source prefence 与失败平衡不变。[RENAME 验证](../docs/metadata-rename-getattr-scope-validation-20261117.md)与原独占契约共同限定范围，默认 FUSE/可选 cpfs transport 和 core/Afero/blk 策略保持。[统一时钟验证](../docs/metadata-getattr-clock-validation-20261114.md)及[JSON](../docs/metadata-getattr-clock-validation-20261114.json)记录采用的 R5 与独立同轮 XFS 对照，R4 上段负结果保留，整体目标未达。
 
 [当前 native chmod profile](../docs/metadata-native-chmod-profile-20261114.md)及[JSON](../docs/metadata-native-chmod-profile-20261114.json)定位 `node.go` 可选字段取址变量的分配；本步只有诊断证据，没有移动该变量或改变core/meta。原EINTR cohort、独立helper控制后的3840万成功和采样/完整重开分别绑定，不将诊断脚本作为产品包或采样份额作为优化收益。
 

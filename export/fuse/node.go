@@ -187,13 +187,24 @@ func (n *Node) Rmdir(ctx context.Context, name string) syscall.Errno {
 
 func (n *Node) Rename(ctx context.Context, name string, newParent fusefs.InodeEmbedder, newName string, flags uint32) syscall.Errno {
 	parent, ok := newParent.(*Node)
-	if !ok || parent.FS != n.FS {
+	if !ok || parent == nil || parent.FS != n.FS {
 		return syscall.EXDEV
+	}
+	var source, target *fusefs.Inode
+	source, target = n.GetChild(name), parent.GetChild(newName)
+	if n.metadataCache != nil && n.metadataCache.renameAtNode {
+		// Proof is read-only. The attribute interval starts before every
+		// notification and any core mutation, including generic fallbacks.
+		sourceID := n.renameScopedSource(ctx, parent, source, target, name, newName, flags)
+		newParentID := parent.NodeID()
+		if status := n.metadataCache.beginRenameAttrs(n.NodeID(), newParentID, sourceID); status != gofuse.OK {
+			return syscall.Errno(status)
+		}
+		defer n.metadataCache.endRenameAttrs(n.NodeID(), sourceID)
 	}
 	// Capture both adapters before the bridge moves/exchanges its children.
 	// Attribute invalidation (and read-only directory pages on a cross-parent
 	// move) is safe here; entry/delete notifications are not.
-	source, target := n.GetChild(name), parent.GetChild(newName)
 	if status := n.fenceRenameAttributes(n.Entry.Inode != parent.Entry.Inode, source, target); status != 0 {
 		return syscall.Errno(status)
 	}

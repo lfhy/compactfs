@@ -1,0 +1,902 @@
+{
+  "schema": "compactfs-rename-getattr-scope-validation-draft-v1",
+  "recorded_utc": "2026-11-17T04:42:51.677149+00:00",
+  "reviewer": "independent child unlink_admission",
+  "status": "adopted after 180 performance samples, frozen decision gates, complete main Go/vet/build and stock-FUSE normal/race checks, plus 24 selected upstream passes; overall XFS goal remains unmet",
+  "review_scope": "read-only completed raw reports and frozen inputs; external CPU0-3 reproducible build; no main edits, mounts or new benchmarks by this review",
+  "methods": {
+    "files_initial": 20000,
+    "directories_initial": 16,
+    "blocks": 6,
+    "workers_initial": [
+      1,
+      16
+    ],
+    "actions_initial": [
+      "create",
+      "unlink",
+      "rename"
+    ],
+    "systems_initial": [
+      "base",
+      "candidate",
+      "xfs"
+    ],
+    "orders_initial": [
+      [
+        "base",
+        "candidate",
+        "xfs"
+      ],
+      [
+        "base",
+        "xfs",
+        "candidate"
+      ],
+      [
+        "candidate",
+        "base",
+        "xfs"
+      ],
+      [
+        "candidate",
+        "xfs",
+        "base"
+      ],
+      [
+        "xfs",
+        "base",
+        "candidate"
+      ],
+      [
+        "xfs",
+        "candidate",
+        "base"
+      ]
+    ],
+    "paired_ratio": "median of six within-block candidate/base helper ops/s ratios; not ratio of two medians",
+    "wins": "six block pairs with candidate helper ops/s > baseline",
+    "p95_ratio": "median of six candidate helper p95_us / median of six baseline helper p95_us; not pooled per-operation P95",
+    "cv": "population standard deviation / arithmetic mean of six throughput samples, ddof=0",
+    "api_boundary": "frozen helper create-close/unlink/rename returns; includes formatting, clocks, latency collection and worker startup",
+    "persistence_boundary": "subsequent entries directory fsync, separately timed; guard/root barriers separate; no cpfs sync with writeback=false",
+    "fuse_reopen": "seed ordinary close, same-config measurement reopen; post-api fsync then ordinary close and fresh same-config verification reopen",
+    "xfs_reopen": "path and directory-FD reopen; no XFS unmount or whole-host cache drop",
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "metadata_engine": "native for initial/confirmation/flat guard; default bbolt for last 16-directory RENAME guard",
+    "runtime_cpus": [
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "GOMAXPROCS": 8,
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "whole_host_cpu_exclusive": false,
+    "cpu_model": "2 sockets Intel Xeon Gold 6336Y @2.40GHz, 24 cores/socket, SMT2; lscpu observed after measurements"
+  },
+  "preregistration": {
+    "original_gate_before_initial_start": true,
+    "aggregation_timing": "Original threshold file precedes whole matrix; aggregation appendix was recorded after CREATE/UNLINK measurement started but before first RENAME helper; retained unchanged",
+    "aggregation_recorded_ns": 1794889566577073402,
+    "first_rename_helper_started_ns": 1794889618517785733,
+    "latency_field_note": "appendix says latency_p95_ns; helper actual p95_us field is used. Dimensionless ratio unchanged; original file retained",
+    "thresholds": {
+      "rename_P16_minimum_paired_ratio": 1.05,
+      "rename_P16_minimum_wins": 5,
+      "rename_P16_maximum_p95_ratio": 1.05,
+      "rename_P1_minimum_paired_ratio": 0.97,
+      "control_maximum_regression": 0.03
+    },
+    "four_controls": "CREATE and UNLINK P1/P16 each paired median >=0.97",
+    "confirmation_plan_before_confirmation_start": true,
+    "confirmation_rule": "Both confirmation cohorts must meet original thresholds: rename/P16 paired >=1.05,wins>=5,p95 ratio<=1.05; create/P16 paired>=0.97. Original mixed 108 matrix remains reported. If either fails, reject. No more repeats/ELF changes.",
+    "post_confirmation_guard_plan_before_flat_start": true,
+    "post_confirmation_guard_rule": "For each cohort/worker median of six paired throughput ratios >=0.97; median candidate p95_us / median baseline p95_us <=1.05. No XFS ratios derived from these guards. Any failed guard rejects this ELF rather than repeating to find a positive."
+  },
+  "bindings": {
+    "archived_candidate_base_commit": "9df24dc5c2caf3fde63537c35d8500d117637877",
+    "base_elf_sha256": "4d4d39fe7adf1494483d885846c42b928a0614b3bffb7f122fb9ded567b77ef4",
+    "candidate_elf_sha256": "a0fc48f7eaf5ace5c8e6a0791ec523dcd4d02cd645bdac8b7056bf031d54deee",
+    "candidate_independent_exact_elf_rebuild": true,
+    "go_version": "go1.26.0",
+    "build_flags": [
+      "-trimpath"
+    ],
+    "build_environment": {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "GOMAXPROCS": "4"
+    },
+    "rebuild_affinity": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "candidate_runtime_and_module_inputs_still_match_before_after_record": true,
+    "candidate_all_recorded_source_hashes_match": true,
+    "runtime_files": [
+      "export/fuse/metadata_coherence.go",
+      "export/fuse/mount.go",
+      "export/fuse/node.go",
+      "export/fuse/rename_scope.go",
+      "third_party/go-fuse/fs/inode.go"
+    ],
+    "scope": "FUSE attr-reply qualification and immutable protocol NodeID getter; core/meta/WAL/fsync/backend behavior unchanged",
+    "formal_helper_source_sha256": "6d5b8eb3ebd2c597e295a7e30a719d8371224372f6769fae3c4d5f06faad2ed6",
+    "formal_helper_elf_sha256": "7759187f730cf39ace94f8f04289f581235ef59f46b2b20f9432d2e90cbca6bc",
+    "all_completed_reports_provenance_matches_frozen_base_candidate_helper_and_build_record": true,
+    "historical_record_limit": "Original candidate build-record real_fuse_validation=false/performance_run=false describes its creation stage; later qualification and performance are separate evidence, original record is preserved",
+    "baseline_manifest_scope": "1601 baseline manifest entries were independently checked earlier in this review; manifest file digest bound here. Opaque source_content_sha256 producer aggregate is retained in comparison record, not independently reconstructed here",
+    "elf_reread_limit": "This draft reuses the prior independent exact candidate rebuild and reviewed formal provenance; it does not reread all copied ELFs during running performance guards"
+  },
+  "references": {
+    "original_gate": {
+      "path": "/data1/cpfs-rename-getattr-scope-rx85ph7a/performance-gate.json",
+      "sha256": "06e2120c16a0e899cbe50d923068c87fc6a05d3e748a3ed426d9ae0743b2ae25"
+    },
+    "aggregation_appendix": {
+      "path": "/data1/cpfs-rename-getattr-scope-rx85ph7a/performance-gate-aggregation.json",
+      "sha256": "7fa92f1c4374b89787f4f21fb4860e8300b6b0b9553c52951601af608f2a7f39"
+    },
+    "confirmation_plan": {
+      "path": "/data1/cpfs-rename-getattr-scope-rx85ph7a/only-confirmation-plan.json",
+      "sha256": "03b655f8952c3af6bc403d702aa236380a239a4867fd84627883cb86bb6c1da6"
+    },
+    "post_confirmation_guards": {
+      "path": "/data1/cpfs-rename-getattr-scope-rx85ph7a/post-confirmation-guards.json",
+      "sha256": "856ee461a45afec294c5574e8aadcafc57c516238e1feef51757dd3d04c8de00"
+    },
+    "comparison_build_record": {
+      "path": "/data1/cpfs-rename-getattr-scope-rx85ph7a/comparison-build-record.json",
+      "sha256": "fedc8b24527538897ac967f593e8fec894e4ee74a615e291f5904df582ab7557"
+    },
+    "candidate_build_record": {
+      "path": "/data1/cpfs-rename-getattr-scope-rx85ph7a/build-record.json",
+      "sha256": "82b44f58ca852b7c016900d31f1a50184139a8b64bc04b5212da0e2b37464e6b"
+    },
+    "candidate_runtime_patch": {
+      "path": "/data1/cpfs-rename-getattr-scope-rx85ph7a/candidate-runtime.patch",
+      "sha256": "0975c2a6686c699d0b49364da8f87947da02afbf2e75b7a110f85509bfc5ba5b"
+    },
+    "candidate_source_manifest": {
+      "path": "/data1/cpfs-rename-getattr-scope-rx85ph7a/source-sha256.json",
+      "sha256": "2a30cf6d2871ec99685271ff4574bc4af1e068aeaafd59986a6cddfda0f51eb1"
+    },
+    "independent_rebuild": {
+      "path": "/data1/cpfs-rename-scope-artifact-verification-k41_totm/verification.json",
+      "sha256": "8703aafdfb28a1c5f37668ebcca15b7f8454b1376d76dca9d5a5489bc6618b84"
+    },
+    "independent_full_audit": {
+      "path": "/data1/cpfs-rename-scope-artifact-verification-k41_totm/independent-report-audit.json",
+      "sha256": "cfe24a979c36fc923cc4f34bb46909a4621c8ee646a526bb1cee5d063bcf21c4"
+    },
+    "baseline_source_manifest": {
+      "path": "/data1/cpfs-rename-publication-independent-1794883935/baseline-source-shas.json",
+      "sha256": "feed2d9b1f048423d985fbeb4bfa47f15df7eda16e25fa920845754fa643effa"
+    },
+    "qualification_summary": {
+      "path": "/data1/cpfs-rename-scope-mounted-qualification-results-20261117/summary.json",
+      "sha256": "cb1f89feac0111b17555c0abe320442d1568eb0d1bdb792247ab2055e29b7fb2"
+    },
+    "qualification_first_source": {
+      "path": "/data1/cpfs-rename-scope-mounted-qualification-results-20261117/mounted-test-first-source.go",
+      "sha256": "1284e44aa9ca8d00acf390dd0729a5b39f7fe8eca5b65f6cde65ade694409350"
+    },
+    "qualification_current_source": {
+      "path": "/data1/cpfs-rename-getattr-scope-rx85ph7a/export/fuse/rename_scope_mount_linux_test.go",
+      "sha256": "7c3b4ceb07fd6cc40450f36a36a500386bb06ddff188672ba6012f73a9260932"
+    },
+    "qualification_diagnostic_patch": {
+      "path": "/data1/cpfs-rename-scope-mounted-qualification-results-20261117/mounted-test-diagnostic-only.patch",
+      "sha256": "c0d5fd611d95a53e3cc4034f72dfd6ad3efa8cae29f1c0321f22226de38dd523"
+    },
+    "original108_summary": {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-scope-multidir-summary.json",
+      "sha256": "4a53f613f7c27d5ca02448d762fcb1acb80baf04511b54d7e36af1146ad1db32"
+    },
+    "confirmation_summary": {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-scope-only-confirmation-summary.json",
+      "sha256": "1c5a34b5caaabdbbed736836ed8ffa919a46bdfb8e326bba9b5a53b5a54b02ad"
+    },
+    "flat_guard_summary": {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-scope-flat-guard-summary.json",
+      "sha256": "047a9dd54965d0c99145e265d3ff3c391e11d6196c12e9f762efaace0c472f13"
+    },
+    "bbolt_guard_summary": {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-scope-bbolt-guard-summary.json",
+      "sha256": "8141da355ed984a7d23cfa32297762bc084b80c48da6877061e3eef3f3b7b2b4"
+    }
+  },
+  "qualification": {
+    "scope": "real mounted correctness, not throughput",
+    "summary": {
+      "path": "/data1/cpfs-rename-scope-mounted-qualification-results-20261117/summary.json",
+      "sha256": "cb1f89feac0111b17555c0abe320442d1568eb0d1bdb792247ab2055e29b7fb2"
+    },
+    "first_source_sha256": "1284e44aa9ca8d00acf390dd0729a5b39f7fe8eca5b65f6cde65ade694409350",
+    "current_source_sha256": "7c3b4ceb07fd6cc40450f36a36a500386bb06ddff188672ba6012f73a9260932",
+    "first_race_failure_preserved": "native/precommit timed out waiting for engine admission; no terminal errno recorded by original helper; cause unproven. Diagnostic-only select added, no mutation retry, no oracle relaxation, no runtime change.",
+    "failed_log": {
+      "path": "/data1/cpfs-rename-scope-mounted-qualification-results-20261117/race-first.log",
+      "sha256": "f7e18c401b8c0af071b031fe7396902fb28e363998cc7cd54425381297f8bbe2"
+    },
+    "failed_leaf_index": "firstRaceFailure; runs[1].failedLeaves[0] = TestMountedExclusiveRenameScopePrecommit/native",
+    "diagnostic_change": "Only precommit waiter select captures terminal mutation status vs gate entry; original 5s diagnostic wait, engine/outer 10s gates, runtime, mutation retry policy, and assertions unchanged",
+    "normal_first": {
+      "pass": 21,
+      "fail": 0
+    },
+    "race_first": {
+      "pass": 20,
+      "fail": 1,
+      "data_race": false
+    },
+    "diagnostic_native_repeat_race": {
+      "pass": 20,
+      "fail": 0
+    },
+    "diagnostic_matrix_race": {
+      "pass": 21,
+      "fail": 0
+    },
+    "diagnostic_matrix_normal": {
+      "pass": 21,
+      "fail": 0
+    },
+    "all_log_hashes_match_summary": true,
+    "matching_mounts": [],
+    "remaining_fixtures": [],
+    "covered": [
+      "parent/source delayed post-validation raw GETATTR reply through concrete-core ordinary bridge; positive notification fences and suppressed-fence stale-lease negative controls",
+      "precommit old RAM snapshot: parent/source TTL0, unrelated1h in bbolt/pebble/native",
+      "notification EIO before engine update: no RAM or persisted namespace change; balanced mutation counters"
+    ],
+    "limits": [
+      "first native/precommit race timeout root cause unproven; subsequent diagnostic passes do not erase it",
+      "actual mounted Node-to-MvChild gap and unknown-wrapper/target fallback controls were not added by this mounted test file; corresponding unit coverage is distinct",
+      "mounted DAC/ACL stale-permission negative controls are not demonstrated by these qualification logs",
+      "additional upstream/concrete-core tests under separate review are outside this frozen qualification record"
+    ]
+  },
+  "initial108": {
+    "label": "108 original native/16-directory matrix",
+    "decision": "mixed: RENAME primary and P1 gates pass; CREATE/P16 paired .9570888052 fails .97 control. Preserve every sample; not adoption",
+    "summary_exact_match": true,
+    "validation": {
+      "report_path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-scope-multidir/report.json",
+      "report_sha256": "fefd38dc7413c762299475d4fe418b532d04b783ebeca59cb26bdfefee0e0bd3",
+      "status": "passed",
+      "samples": 108,
+      "commands": 865,
+      "fsync_records": 4104,
+      "manifests": 432,
+      "manifest_rows_histogram": {
+        "21": 144,
+        "20021": 288
+      },
+      "fuse_generations": 216,
+      "fuse_cases_fresh_ordinary_reopen": 72,
+      "xfs_cases_path_fd_reopen": 36,
+      "remaining_mounts": [],
+      "remaining_daemons": []
+    },
+    "cells": [
+      {
+        "action": "create",
+        "workers": 1,
+        "median_ops": {
+          "base": 18550.105020444025,
+          "candidate": 18508.790490928,
+          "xfs": 78075.83968763234
+        },
+        "ratio_of_medians": 0.9977728142525073,
+        "paired_median": 0.9930702158202808,
+        "wins": 2,
+        "cv": {
+          "base": 0.020215414226051335,
+          "candidate": 0.017011138740828314,
+          "xfs": 0.004319538155971508
+        },
+        "p95_us_median": {
+          "base": 59.164500000000004,
+          "candidate": 59.01349999999999,
+          "xfs": 13.849
+        },
+        "candidate_xfs_ratio": 0.23706168982592318,
+        "p95_ratio": 0.9974477938628736
+      },
+      {
+        "action": "create",
+        "workers": 16,
+        "median_ops": {
+          "base": 40288.27801689209,
+          "candidate": 39086.58927406183,
+          "xfs": 147962.50344737247
+        },
+        "ratio_of_medians": 0.9701727449774246,
+        "paired_median": 0.9570888052066073,
+        "wins": 1,
+        "cv": {
+          "base": 0.020618351236729778,
+          "candidate": 0.04272173291251701,
+          "xfs": 0.662214975561488
+        },
+        "p95_us_median": {
+          "base": 1619.093,
+          "candidate": 1723.0104999999999,
+          "xfs": 124.185
+        },
+        "candidate_xfs_ratio": 0.2641655038498602,
+        "p95_ratio": 1.0641825392364737
+      },
+      {
+        "action": "unlink",
+        "workers": 1,
+        "median_ops": {
+          "base": 38693.89586088287,
+          "candidate": 38383.92158974109,
+          "xfs": 109547.77639911909
+        },
+        "ratio_of_medians": 0.9919890653488024,
+        "paired_median": 0.9888875228966854,
+        "wins": 0,
+        "cv": {
+          "base": 0.015128096849932169,
+          "candidate": 0.016780490980430086,
+          "xfs": 0.014451149908195801
+        },
+        "p95_us_median": {
+          "base": 28.417,
+          "candidate": 28.394,
+          "xfs": 7.957
+        },
+        "candidate_xfs_ratio": 0.35038521868208133,
+        "p95_ratio": 0.999190625329908
+      },
+      {
+        "action": "unlink",
+        "workers": 16,
+        "median_ops": {
+          "base": 55712.14858181614,
+          "candidate": 55104.22274820808,
+          "xfs": 178812.5266516243
+        },
+        "ratio_of_medians": 0.9890880921112692,
+        "paired_median": 0.9891046444528835,
+        "wins": 3,
+        "cv": {
+          "base": 0.01948474554487455,
+          "candidate": 0.04335615929724101,
+          "xfs": 0.8318962564590234
+        },
+        "p95_us_median": {
+          "base": 1145.193,
+          "candidate": 1107.9035,
+          "xfs": 103.10350000000001
+        },
+        "candidate_xfs_ratio": 0.308167575169754,
+        "p95_ratio": 0.9674382396678987
+      },
+      {
+        "action": "rename",
+        "workers": 1,
+        "median_ops": {
+          "base": 19252.971926674625,
+          "candidate": 18841.35018349746,
+          "xfs": 98702.65674054521
+        },
+        "ratio_of_medians": 0.9786203530164155,
+        "paired_median": 0.9799660669154981,
+        "wins": 1,
+        "cv": {
+          "base": 0.010116985915197493,
+          "candidate": 0.015420534601996395,
+          "xfs": 0.0009773863798197592
+        },
+        "p95_us_median": {
+          "base": 55.489999999999995,
+          "candidate": 56.694500000000005,
+          "xfs": 10.984
+        },
+        "candidate_xfs_ratio": 0.1908900003879813,
+        "p95_ratio": 1.0217066138042892
+      },
+      {
+        "action": "rename",
+        "workers": 16,
+        "median_ops": {
+          "base": 25994.218180847944,
+          "candidate": 33579.78954140142,
+          "xfs": 595448.7096737996
+        },
+        "ratio_of_medians": 1.2918176383601483,
+        "paired_median": 1.2791975903364814,
+        "wins": 6,
+        "cv": {
+          "base": 0.03213540709739966,
+          "candidate": 0.02016138557654883,
+          "xfs": 0.04725608694890371
+        },
+        "p95_us_median": {
+          "base": 1624.4465,
+          "candidate": 1416.808,
+          "xfs": 12.984
+        },
+        "candidate_xfs_ratio": 0.056394092380848714,
+        "p95_ratio": 0.8721789237134002
+      }
+    ]
+  },
+  "only_confirmation": {
+    "label": "sole predeclared 100k/16-directory P16 AB/BA confirmation",
+    "decision": "both cohorts pass original gates; does not replace original108 or prior P1/UNLINK controls",
+    "summary_exact_match": true,
+    "validation": {
+      "report_path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-scope-only-confirmation/report.json",
+      "report_sha256": "7b6eab437a14dd123329a70c296c7ee9250e27692c46531ec6a92298fc1b392c",
+      "status": "passed",
+      "samples": 24,
+      "commands": 253,
+      "fsync_records": 912,
+      "manifests": 96,
+      "manifest_rows_histogram": {
+        "21": 24,
+        "100021": 72
+      },
+      "fuse_generations": 72,
+      "fuse_cases_fresh_ordinary_reopen": 24,
+      "xfs_cases_path_fd_reopen": 0,
+      "remaining_mounts": [],
+      "remaining_daemons": []
+    },
+    "cells": [
+      {
+        "action": "create",
+        "workers": 16,
+        "median_ops": {
+          "base": 39649.89736094957,
+          "candidate": 39642.69947215095
+        },
+        "ratio_of_medians": 0.9998184638731067,
+        "paired_median": 1.0027660647256016,
+        "wins": 3,
+        "cv": {
+          "base": 0.01980418836290826,
+          "candidate": 0.01709909028341896
+        },
+        "p95_us_median": {
+          "base": 1731.714,
+          "candidate": 1702.427
+        },
+        "p95_ratio": 0.9830878539989859
+      },
+      {
+        "action": "rename",
+        "workers": 16,
+        "median_ops": {
+          "base": 24035.41048477026,
+          "candidate": 32766.521434374168
+        },
+        "ratio_of_medians": 1.363260321896157,
+        "paired_median": 1.3753127420445415,
+        "wins": 6,
+        "cv": {
+          "base": 0.04951022816095674,
+          "candidate": 0.017413254145086803
+        },
+        "p95_us_median": {
+          "base": 1905.4795,
+          "candidate": 1413.772
+        },
+        "p95_ratio": 0.7419507793182766
+      }
+    ]
+  },
+  "native_flat_guard": {
+    "label": "20k/one-directory native RENAME guard",
+    "decision": "P1/P16 paired >=.97 and P95 ratio <=1.05 pass; no additional XFS comparison",
+    "summary_exact_match": true,
+    "validation": {
+      "report_path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-scope-flat-guard/report.json",
+      "report_sha256": "c547d0d6841f9441fbbee5f132048d904e61d2658e0c3f212e76234e3ae57932",
+      "status": "passed",
+      "samples": 24,
+      "commands": 265,
+      "fsync_records": 192,
+      "manifests": 96,
+      "manifest_rows_histogram": {
+        "20006": 96
+      },
+      "fuse_generations": 72,
+      "fuse_cases_fresh_ordinary_reopen": 24,
+      "remaining_mounts": [],
+      "remaining_daemons": []
+    },
+    "cells": [
+      {
+        "action": "rename",
+        "workers": 1,
+        "median_ops": {
+          "base": 19515.630840998652,
+          "candidate": 19332.87192499188
+        },
+        "ratio_of_medians": 0.9906352545046696,
+        "paired_median": 0.9885585510537613,
+        "wins": 2,
+        "cv": {
+          "base": 0.010084733233789204,
+          "candidate": 0.012059146133248572
+        },
+        "p95_us_median": {
+          "base": 54.459,
+          "candidate": 55.125
+        },
+        "p95_ratio": 1.012229383572963
+      },
+      {
+        "action": "rename",
+        "workers": 16,
+        "median_ops": {
+          "base": 19347.491851526123,
+          "candidate": 19122.721742274254
+        },
+        "ratio_of_medians": 0.9883824678166675,
+        "paired_median": 0.9887877615308005,
+        "wins": 1,
+        "cv": {
+          "base": 0.008537162956914217,
+          "candidate": 0.004580752765548271
+        },
+        "p95_us_median": {
+          "base": 1252.1770000000001,
+          "candidate": 1267.0034999999998
+        },
+        "p95_ratio": 1.0118405784485738
+      }
+    ]
+  },
+  "request_counters": {
+    "window": "adjacent daemon before-to-after_return snapshots, outside helper function timer; aggregate counters, no per-protocol-NodeID trace",
+    "original108_rename_P16": {
+      "base": {
+        "lookup_requests": {
+          "median": 40036.0,
+          "range": [
+            40035,
+            40051
+          ]
+        },
+        "getattr_requests": {
+          "median": 99726.5,
+          "range": [
+            99596,
+            99786
+          ]
+        }
+      },
+      "candidate": {
+        "lookup_requests": {
+          "median": 40038.5,
+          "range": [
+            40033,
+            40051
+          ]
+        },
+        "getattr_requests": {
+          "median": 23284.5,
+          "range": [
+            22903,
+            23433
+          ]
+        }
+      }
+    },
+    "original108_rename_P16_getattr_median_change_fraction": -0.7665164224153058,
+    "original108_rename_P1_lookup_medians": [
+      40004,
+      40005
+    ],
+    "original108_rename_P1_getattr_medians": [
+      19986,
+      19986.5
+    ],
+    "interpretation": "P16 aggregate GETATTR decrease and unchanged LOOKUP counts are compatible with scoped attr-reply cache suppression; they do not attribute individual requests or prove GC/NodeID causality",
+    "full_counter_values_and_ranges": {
+      "path": "/data1/cpfs-rename-scope-artifact-verification-k41_totm/independent-report-audit.json",
+      "sha256": "cfe24a979c36fc923cc4f34bb46909a4621c8ee646a526bb1cee5d063bcf21c4"
+    }
+  },
+  "limits": [
+    "Original108 remains mixed; longer window is exactly one predeclared confirmation, not deletion/replacement of failed control samples",
+    "Independent review originally deferred final root/upstream checks. They subsequently passed and are recorded separately in coordinator_validation; original review artifacts retained.",
+    "No proof of XFS parity: initial RENAME/P16 candidate is 5.6394% of measured XFS median helper throughput",
+    "20k native16-directory XFS ratios are valid only within original108 matching cohorts. 100k confirmation, one-directory native and default bbolt guards have no XFS samples; no cross-window or cross-engine XFS ratios, and no unified throughput percentage combining cohorts.",
+    "XFS CREATE/P16 CV .662215 and UNLINK/P16 CV .831896; no exclusions; warmed/cold cache parity not claimed",
+    "Full namespace manifests were validated by harness. Independent review checks records/counts/shapes/existence/equal recorded seed-before/post-reopen hashes; it has not independently rehashed all large raw manifests during guards",
+    "Historical qualification first race failure remains unexplained and all its raw logs/source versions retained",
+    "This report adopts identical runtime after coordinator checks; it does not claim full xfstests certification, cpfs module revalidation or XFS parity."
+  ],
+  "default_bbolt_guard": {
+    "label": "20k/16-directory default bbolt RENAME guard",
+    "decision": "P1/P16 paired >=.97 and P95 ratio <=1.05 pass; no XFS sample in this guard",
+    "summary_exact_match": true,
+    "validation": {
+      "report_path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-scope-bbolt-guard/report.json",
+      "report_sha256": "1dc98b4b11924bd8b0b55c47d408bec20f68ca8facc2031b739682b9f16aca76",
+      "status": "passed",
+      "samples": 24,
+      "commands": 265,
+      "fsync_records": 912,
+      "manifests": 96,
+      "manifest_rows_histogram": {
+        "20021": 96
+      },
+      "fuse_generations": 72,
+      "fuse_cases_fresh_ordinary_reopen": 24,
+      "remaining_mounts": [],
+      "remaining_daemons": []
+    },
+    "cells": [
+      {
+        "action": "rename",
+        "workers": 1,
+        "median_ops": {
+          "base": 19407.896573682883,
+          "candidate": 19283.02124878302
+        },
+        "ratio_of_medians": 0.9935657465802248,
+        "paired_median": 0.9898771482051312,
+        "wins": 0,
+        "cv": {
+          "base": 0.01514472039271122,
+          "candidate": 0.016049170474791354
+        },
+        "p95_us_median": {
+          "base": 56.0995,
+          "candidate": 56.480000000000004
+        },
+        "p95_ratio": 1.006782591645202
+      },
+      {
+        "action": "rename",
+        "workers": 16,
+        "median_ops": {
+          "base": 24785.577899585853,
+          "candidate": 33259.70397514569
+        },
+        "ratio_of_medians": 1.3418974578640521,
+        "paired_median": 1.3387336769239049,
+        "wins": 6,
+        "cv": {
+          "base": 0.018785058844960605,
+          "candidate": 0.015666643918419383
+        },
+        "p95_us_median": {
+          "base": 1760.1615000000002,
+          "candidate": 1513.0385
+        },
+        "p95_ratio": 0.8596020876493435
+      }
+    ]
+  },
+  "totals": {
+    "sample_breakdown": {
+      "original108": 108,
+      "unique_confirmation": 24,
+      "native_flat_guard": 24,
+      "default_bbolt_guard": 24
+    },
+    "samples": 180,
+    "commands": 1648,
+    "fsync_records": 6120,
+    "manifest_records": 720,
+    "fuse_generations": 432,
+    "fuse_cases_fresh_ordinary_reopen": 144,
+    "xfs_cases_path_fd_reopen": 36,
+    "all_helper_errors_zero": true,
+    "all_command_exit_codes_zero": true,
+    "all_timestamp_checks_and_fsync_records_ok": true,
+    "remaining_owned_mounts_or_daemons": []
+  },
+  "gate_decision_as_of_review": {
+    "initial": "mixed, CREATE/P16 failed control remains in original report",
+    "only_confirmation": "passes both preregistered confirmation cohorts",
+    "native_flat_guard": "passes P1/P16 throughput and P95 thresholds",
+    "default_bbolt_guard": "passes P1/P16 throughput and P95 thresholds",
+    "performance_gate_overall": "all original predefined decision branches satisfied after sole confirmation; no failed sample removed/replaced and no added repeat in these four reports",
+    "adoption": "Independent review originally deferred adoption; subsequent coordinator validation passed all required checks and adopts identical runtime. See coordinator_validation."
+  },
+  "independent_review_draft": {
+    "path": "/data1/cpfs-rename-scope-artifact-verification-k41_totm/metadata-rename-getattr-scope-validation-20261117.json",
+    "sha256": "e02360389cf64fa47147b90cf7743d6ac9be12af2c00f075e6cf188dfc914e7c"
+  },
+  "coordinator_validation": {
+    "record": {
+      "path": "/data1/cpfs-rename-getattr-scope-rx85ph7a/main-validation.json",
+      "sha256": "0f0a6459dbeec35a564e59d2ebc581b0933f968fc2849c4f2dd87ea04dc66ab3"
+    },
+    "runtime_and_tests_match_frozen_candidate": true,
+    "checks": [
+      {
+        "argv": [
+          "taskset",
+          "-c",
+          "0-3",
+          "env",
+          "GOMAXPROCS=4",
+          "CGO_ENABLED=0",
+          "GOWORK=off",
+          "go",
+          "test",
+          "-count=1",
+          "./..."
+        ],
+        "cwd": "/root/compactfs",
+        "exit_code": 0,
+        "log": {
+          "path": "/data1/cpfs-rename-getattr-scope-rx85ph7a/main-full-test.log",
+          "sha256": "380cebb61a7a6f0776aba03828426fa0d74bc1eb03b7d72f023f737ff7fa7fde"
+        }
+      },
+      {
+        "argv": [
+          "taskset",
+          "-c",
+          "0-3",
+          "env",
+          "GOMAXPROCS=4",
+          "CGO_ENABLED=0",
+          "GOWORK=off",
+          "go",
+          "vet",
+          "./..."
+        ],
+        "cwd": "/root/compactfs",
+        "exit_code": 0,
+        "log": {
+          "path": "/data1/cpfs-rename-getattr-scope-rx85ph7a/main-vet.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "argv": [
+          "taskset",
+          "-c",
+          "0-3",
+          "env",
+          "GOMAXPROCS=4",
+          "CGO_ENABLED=0",
+          "GOWORK=off",
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "cwd": "/root/compactfs",
+        "exit_code": 0,
+        "log": {
+          "path": "/data1/cpfs-rename-getattr-scope-rx85ph7a/main-build.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "argv": [
+          "taskset",
+          "-c",
+          "0-3",
+          "env",
+          "GOMAXPROCS=4",
+          "COMPACTFS_TEST_FUSE=1",
+          "CGO_ENABLED=0",
+          "GOWORK=off",
+          "go",
+          "test",
+          "-count=1",
+          "./export/fuse"
+        ],
+        "cwd": "/root/compactfs",
+        "exit_code": 0,
+        "log": {
+          "path": "/data1/cpfs-rename-getattr-scope-rx85ph7a/main-mounted-normal.log",
+          "sha256": "f8904bcd8ed978b547b99f3605a7db2287be56ac2dd73848f6de240e429c69a4"
+        }
+      },
+      {
+        "argv": [
+          "taskset",
+          "-c",
+          "0-3",
+          "env",
+          "GOMAXPROCS=4",
+          "COMPACTFS_TEST_FUSE=1",
+          "CGO_ENABLED=1",
+          "GOWORK=off",
+          "go",
+          "test",
+          "-race",
+          "-count=1",
+          "./export/fuse"
+        ],
+        "cwd": "/root/compactfs",
+        "exit_code": 0,
+        "log": {
+          "path": "/data1/cpfs-rename-getattr-scope-rx85ph7a/main-mounted-race.log",
+          "sha256": "2eee882cbdd2638afabc55e78fe7ab0fe125bb92eaed06ebc7a595e30e3e2359"
+        }
+      }
+    ],
+    "validated_main_binary": {
+      "path": "/data1/cpfs-rename-getattr-scope-rx85ph7a/main-validated-compactfs",
+      "sha256": "503ab2a14110a5573da55a4912e56b1eb12cdbb1abac8f6d6946f5cf91dfea40"
+    },
+    "upstream": [
+      {
+        "engine": "native",
+        "report": {
+          "path": "/data1/csx-h2184v17/native/cpfs-xfstests-3x08evjs/report.json",
+          "sha256": "7bf7204233c4fc6ed8f8c0552fe75b4fe5cbd8cecb06e8e080ccc99a5f173450"
+        },
+        "counts": {
+          "PASS": 8,
+          "FAIL": 0,
+          "NOTRUN": 0,
+          "HARNESS_ERROR": 0
+        },
+        "exclusive_metadata_cache": true,
+        "each_test_first_attempt_passed": true,
+        "all_owned_processes_and_mounts_clean": true
+      },
+      {
+        "engine": "bbolt",
+        "report": {
+          "path": "/data1/csx-h2184v17/bbolt/cpfs-xfstests-h5riaaum/report.json",
+          "sha256": "f6041dd954d2ce92959f9802891bf96523d08951638886c7fbdaf2c3638c41a6"
+        },
+        "counts": {
+          "PASS": 8,
+          "FAIL": 0,
+          "NOTRUN": 0,
+          "HARNESS_ERROR": 0
+        },
+        "exclusive_metadata_cache": true,
+        "each_test_first_attempt_passed": true,
+        "all_owned_processes_and_mounts_clean": true
+      },
+      {
+        "engine": "pebble",
+        "report": {
+          "path": "/data1/csx-h2184v17/pebble/cpfs-xfstests-i81hroex/report.json",
+          "sha256": "3a2a0d5b00dc3e0a880bf3ec1f5642b878bd99d1383cc20a621a6626f1eda03d"
+        },
+        "counts": {
+          "PASS": 8,
+          "FAIL": 0,
+          "NOTRUN": 0,
+          "HARNESS_ERROR": 0
+        },
+        "exclusive_metadata_cache": true,
+        "each_test_first_attempt_passed": true,
+        "all_owned_processes_and_mounts_clean": true
+      }
+    ],
+    "upstream_total_pass": 24,
+    "preflight_failure": {
+      "path": "/data1/csx-h2184v17/preflight-failure.json",
+      "sha256": "08064961e2d2bcfc981feb590997f9c1b253cfacc87847e04e91dc543cc49e90"
+    },
+    "optional_cpfs_transport": "Existing source/API capability retained; this validation uses stock /dev/fuse, does not rebuild/reload or claim a new cpfs module run.",
+    "upstream_final_summary": {
+      "path": "/data1/csx-h2184v17/final.json",
+      "sha256": "690d22ac6fb3dfe34db250165a698734c5408bde040ff63b75fda93edab55010"
+    }
+  }
+}

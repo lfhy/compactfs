@@ -22,14 +22,16 @@ type exclusiveMetadataCache struct {
 	cacheDirectories     bool // immutable after Init, before requests are served
 	setAttrFailureAtomic bool // immutable; only the concrete local core is proven
 	createParentOnly     bool // immutable; unknown Access may mutate other inodes
+	renameAtNode         bool // immutable; only Mount's known core/NodeFS assembly
 	clockExhausted       bool // sticky; ordered stamps cannot survive clock wrap
 	genericAttr          metadataAttrEpoch
 	attrStripes          [256]metadataAttrEpoch
 }
 
-// Concrete core CREATE is confined to its parent and a previously unreachable child.
-// Other mutations invalidate every GETATTR stamp. Colliding protocol NodeIDs
-// share a stripe and conservatively lose leases; no inode references are held.
+// Concrete core CREATE is confined to its parent and a previously unreachable
+// child. A proven single-link, same-parent file RENAME affects its parent and
+// source. Other mutations invalidate every GETATTR stamp. Colliding protocol
+// NodeIDs share a stripe and conservatively lose leases; no references are held.
 type metadataAttrEpoch struct {
 	epoch  uint64 // last begin or end on the shared monotonic clock
 	active uint64
@@ -208,7 +210,10 @@ func (n *Node) fenceRenameAttributes(parentChanged bool, nodes ...*fusefs.Inode)
 				// parent between this page invalidation and the commit.
 				off = 0
 			}
-			status := gofuse.Status(inode.NotifyContent(off, 0))
+			if n.metadataCache.notify == nil {
+				return gofuse.ENOSYS
+			}
+			status := n.metadataCache.notify(inode.NodeID(), off, 0)
 			if status != gofuse.OK && status != gofuse.ENOENT {
 				return status
 			}
@@ -302,6 +307,13 @@ func (b *rawFileSystem) Rmdir(cancel <-chan struct{}, in *gofuse.InHeader, name 
 }
 
 func (b *rawFileSystem) Rename(cancel <-chan struct{}, in *gofuse.RenameIn, oldName, newName string) gofuse.Status {
+	if b.metadataCache != nil && b.metadataCache.renameAtNode {
+		// Keep LOOKUP/PLUS conservative until the bridge has also moved its
+		// children. Node.Rename separately owns this request's GETATTR domain.
+		b.metadataCache.beginRawRename()
+		defer b.metadataCache.endRawRename()
+		return b.RawFileSystem.Rename(cancel, in, oldName, newName)
+	}
 	failure := b.metadataCache.begin(in.NodeId, in.Newdir)
 	if failure != gofuse.OK {
 		return failure

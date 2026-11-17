@@ -1,6 +1,8 @@
 # docs：使用说明与实测证据
 
-[RENAME 请求诊断](metadata-rename-request-diagnostic-20261117.md)与[JSON](metadata-rename-request-diagnostic-20261117.json)区分 Go 的目标 Lstat、内核目标重查、GETATTR 与通知 write。独立 raw/EINTR 重试 helper 四格仅作诊断，不更换正式 helper或宣称 FS 提速；原 V1 15 个 EINTR、失败卷只读重开及原 report 均保留。无逐 NodeID trace 的 GETATTR 放大只作推断，下一窄 scope 仍未采用。
+[RENAME 属性域验证](metadata-rename-getattr-scope-validation-20261117.md)及[JSON](metadata-rename-getattr-scope-validation-20261117.json)保留原108 mixed、唯一100k确认和单目录/default-bbolt两组guard，共180个样本；不能用中位数之比替代配对门禁、忽略串行开销、拼接未同测XFS或把首次race超时改写为已证明EINTR。运行时代码与冻结候选逐字一致，真实concrete-core晚wire正负控、unit gap/fallback及另行上游回归按实际范围分别记录。
+
+[RENAME 请求诊断](metadata-rename-request-diagnostic-20261117.md)与[JSON](metadata-rename-request-diagnostic-20261117.json)区分 Go 的目标 Lstat、内核目标重查、GETATTR 与通知 write。独立 raw/EINTR 重试 helper 四格仅作诊断，不更换正式 helper 或宣称 FS 提速；原 V1 15 个 EINTR、失败卷只读重开及原 report 均保留。该诊断没有逐 NodeID trace；后继属性域优化另有独立源码、资格和正式对照，不能回填为本诊断结论。
 
 [RENAME 微优化筛选](metadata-rename-micro-screen-20261117.md)及[JSON](metadata-rename-micro-screen-20261117.json)保留 AVL 组合 108、独立发布 24 和唯一确认 12 个真实样本。AVL 无稳定收益；独立 RENAME 确认配对 +2.58% 未达事前 +3% 门，P95 +4.86%，两者均未采用。两轮含共同 AVL 的 RAM 组件与 no-AVL FUSE 证据分开，不能用中位数之比替代 gate 配对值、拼接 XFS 或重复求正。
 
