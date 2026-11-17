@@ -1,6 +1,6 @@
 # compactfs 项目地图
 
-[最终一致元数据模式](../docs/distributed-consistency.md)已接入 Home/outbox、后台 HMAC 投递、按副本 ACK/回收及 Gateway 固定 follower 路由；另有同代数、完整 namespace DB 的离线 snapshot 库原语。在线重建和提升仍未接入，不改变 strict/Raft 路径，也未把 `metadata.changes` 当作复制日志。
+[最终一致元数据模式](../docs/distributed-consistency.md)已接入 Home/outbox、后台 HMAC 投递、按副本 ACK/回收及 Gateway 固定 follower 路由；同代数完整 namespace DB 的在线 snapshot 已接通精确签发/receipt ACK、可恢复原子替换和空盘重建。自动提升仍未接入，不改变 strict/Raft 路径，也未把 `metadata.changes` 当作复制日志。
 
 [Eventual 双 FUSE 实测](../docs/eventual-meta-fuse-validation-20261117.md)记录 Home、RF3 Data 与复制专用副本的真实双挂载离线写入、强杀后同库追平及正常卸载；仅单机功能验证，跨机网关、快照重建与性能分别验收。
 
@@ -200,3 +200,5 @@ FUSE 修改区间显式 begin/end 消除捕获闭包的[分配验证](../docs/me
 [bbolt 分组分配器状态](../docs/metadata-bbolt-allocator-batch-validation-20261115.md)记录批量事务内 `next_inode` 的读己写缓存与尾部单次写回；只影响 bbolt writer，错误回滚、乱序高水位、其它引擎和确认边界保持不变。真实 FUSE 命名修改收益小且有离群，队列/raw/dirty 均清零，整体 XFS 目标仍未达成。
 
 [FUSE 登记候选筛选](../docs/metadata-fuse-registration-candidate-rejection-20261115.md)记录整页 child 锁批处理及单锁 KnownUnique 的负结果；两项均保留逐项身份与 FORGET 语义，未进入产品。
+
+[在线快照恢复验收](../docs/eventual-meta-snapshot-validation-20261117.md)绑定干净 da20597 产品：双 FUSE 安装 S=56 后续传至72，远端Gateway空盘在无新写入时恢复S=118再续传至156；完整业务KV摘要相同，自有进程/连接/挂载清理另验，不外推吞吐或切主。

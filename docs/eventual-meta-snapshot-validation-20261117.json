@@ -1,0 +1,839 @@
+{
+  "artifacts": [
+    {
+      "path": "/data1/compactfs-eventual-snapshot-fuse-158r5gnf/report.json",
+      "sha256": "f323f41d63e935153a8a18fde12558077096baff448c576fa5e6f5ba206d981b"
+    },
+    {
+      "path": "/data1/compactfs-eventual-snapshot-fuse-158r5gnf/run.py",
+      "sha256": "9b55d8e158f7ce40d852875960e706034d9d8b49f582d5148762323015ee349d"
+    },
+    {
+      "path": "/data1/compactfs-eventual-snapshot-fuse-158r5gnf/build-info.txt",
+      "sha256": "1249777ac17ebda65f3e9037be279718340cb007aa9431b12457d0b9c3dbff71"
+    },
+    {
+      "path": "/data1/compactfs-eventual-snapshot-fuse-158r5gnf/stopped-validation.json",
+      "sha256": "f66738f07517be2a7faff50b1dca5c8022ed238fb62b839b6e6d49a9cd096bd9"
+    },
+    {
+      "path": "/data1/compactfs-eventual-snapshot-fuse-158r5gnf/post-run-processes.json",
+      "sha256": "65aa4964df7eec5e223aa5007cbd0be5dc1d6bfc4667659eae1ce17c97460494"
+    },
+    {
+      "path": "/data1/compactfs-eventual-crosshost-o_07uxcx/report.json",
+      "sha256": "80a6e0a5a87ddb54c4343989cad5eb5d56dcbb92d9f81f941752e148d288d9f0"
+    },
+    {
+      "path": "/data1/compactfs-eventual-snapshot-fuse-158r5gnf/clean-da20597-tests.log",
+      "sha256": "b756810dd41ca074ce89e9de6f289167d6c217d613302267116600a73b0ac80e"
+    },
+    {
+      "path": "/data1/compactfs-eventual-snapshot-fuse-158r5gnf/clean-da20597-race.log",
+      "sha256": "1a07cb162b6395a9064d5572de838deb26617bbd60091500e21f80b297c1f660"
+    },
+    {
+      "path": "/data1/compactfs-eventual-snapshot-fuse-158r5gnf/clean-da20597-vet.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-eventual-crosshost-o_07uxcx/post-run-lifecycle-verification.json",
+      "sha256": "bd2d90606dd324f77178bc69937648aa8937df6c7c9e21d2d41f20f37411cd1b"
+    },
+    {
+      "path": "/data1/compactfs-eventual-crosshost-o_07uxcx/post-run-verification.json",
+      "sha256": "eee4cbf7e2c0287a1c86cf29ad872f69a1d66188d0cc0c964b0cae23f101cf70"
+    },
+    {
+      "path": "/data1/compactfs-eventual-crosshost-o_07uxcx/post-run-spool-inspection.json",
+      "sha256": "35aa246968a2ac836c795c9486353facc325526486d74b59b8857d0ce5a38db5"
+    }
+  ],
+  "binary_vcs_modified": false,
+  "cgo_enabled": false,
+  "checks": [
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./...",
+      "log": "/data1/compactfs-eventual-snapshot-fuse-158r5gnf/clean-da20597-tests.log",
+      "passed": true
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go vet ./...",
+      "log": "/data1/compactfs-eventual-snapshot-fuse-158r5gnf/clean-da20597-vet.log",
+      "passed": true
+    },
+    {
+      "build_info": "/data1/compactfs-eventual-snapshot-fuse-158r5gnf/build-info.txt",
+      "command": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .",
+      "passed": true
+    },
+    {
+      "command": "CGO_ENABLED=1 GOWORK=off go test -race ./fs/meta ./fs/replica ./cmd/server",
+      "log": "/data1/compactfs-eventual-snapshot-fuse-158r5gnf/clean-da20597-race.log",
+      "passed": true
+    }
+  ],
+  "crosshost": {
+    "cache": "no client metadata cache/staging/decoded read cache/read-ahead; host page cache retained",
+    "checks": [
+      "strict client refused eventual Home",
+      "initially offline replica did not block local durable topology/RF3 data commits",
+      "cross-host fixed Gateway HMAC stream advanced durable ACK and pruned outbox",
+      "owned target SIGKILL followed by offline mutations and same-native restart/catch-up",
+      "fully ACKed/pruned target replaced with empty database; idle sender rebuilt snapshot without new Home mutation or changing source ACK",
+      "reopened native snapshot receipt matched exact authenticated fixed-route receipt",
+      "post-snapshot S+1 workload replicated; stopped source had no pending snapshot and retained final ACK",
+      "CRC32C and complete byte read-back passed for every payload",
+      "default Gateway Meta route excluded follower",
+      "all handles closed before final status; stopped raw namespace digest including xattrs matched"
+    ],
+    "chunk_bytes": 1048576,
+    "cleanup_errors": [],
+    "codec": "raw",
+    "empty_database_recovery": {
+      "after": {
+        "consistency": "eventual",
+        "home_epoch": "eventual/ysJgjYWBAVin6m1QZ9cqC7flt3YERqIES-uUoedRSWw/meta-a/1",
+        "local_sequence": 118,
+        "outbox": {
+          "bytes": 0,
+          "head": 118,
+          "trimmed_through": 118
+        },
+        "peers": [
+          {
+            "ack": 118,
+            "id": "replica-copy"
+          }
+        ]
+      },
+      "authenticated_receipt": {
+        "domain": "namespace",
+        "home_epoch": "eventual/ysJgjYWBAVin6m1QZ9cqC7flt3YERqIES-uUoedRSWw/meta-a/1",
+        "home_incarnation": "ysJgjYWBAVin6m1QZ9cqC7flt3YERqIES-uUoedRSWw",
+        "info": {
+          "bytes": 4230,
+          "domain": "namespace",
+          "home_epoch": "eventual/ysJgjYWBAVin6m1QZ9cqC7flt3YERqIES-uUoedRSWw/meta-a/1",
+          "home_incarnation": "ysJgjYWBAVin6m1QZ9cqC7flt3YERqIES-uUoedRSWw",
+          "records": 60,
+          "sequence": 118,
+          "version": 1,
+          "xxh3_128": "ca78fbfdd3c84602515a0f91ee094c13"
+        },
+        "replica_id": "replica-copy",
+        "sequence": 118,
+        "version": 1
+      },
+      "baseline_sequence": 118,
+      "before": {
+        "consistency": "eventual",
+        "home_epoch": "eventual/ysJgjYWBAVin6m1QZ9cqC7flt3YERqIES-uUoedRSWw/meta-a/1",
+        "local_sequence": 118,
+        "outbox": {
+          "bytes": 0,
+          "head": 118,
+          "trimmed_through": 118
+        },
+        "peers": [
+          {
+            "ack": 118,
+            "id": "replica-copy"
+          }
+        ]
+      },
+      "continued_sequence": 156,
+      "native_receipt": {
+        "found": true,
+        "info": {
+          "bytes": 4230,
+          "domain": "namespace",
+          "home_epoch": "eventual/ysJgjYWBAVin6m1QZ9cqC7flt3YERqIES-uUoedRSWw/meta-a/1",
+          "home_incarnation": "ysJgjYWBAVin6m1QZ9cqC7flt3YERqIES-uUoedRSWw",
+          "records": 60,
+          "sequence": 118,
+          "version": 1,
+          "xxh3_128": "ca78fbfdd3c84602515a0f91ee094c13"
+        },
+        "sequence": 118
+      },
+      "no_new_home_mutations": true,
+      "preserved": {
+        "new_absent": true,
+        "new_database": "/root/compactfs-eventual-crosshost-_fhilp6x/replica-native",
+        "old_database": "/root/compactfs-eventual-crosshost-_fhilp6x/replica-native-before-replacement",
+        "old_preserved": true
+      },
+      "rebuilt": {
+        "home": {
+          "consistency": "eventual",
+          "home_epoch": "eventual/ysJgjYWBAVin6m1QZ9cqC7flt3YERqIES-uUoedRSWw/meta-a/1",
+          "local_sequence": 118,
+          "outbox": {
+            "bytes": 0,
+            "head": 118,
+            "trimmed_through": 118
+          },
+          "peers": [
+            {
+              "ack": 118,
+              "id": "replica-copy"
+            }
+          ]
+        },
+        "signed_target": {
+          "domain": "namespace",
+          "home_epoch": "eventual/ysJgjYWBAVin6m1QZ9cqC7flt3YERqIES-uUoedRSWw/meta-a/1",
+          "home_incarnation": "ysJgjYWBAVin6m1QZ9cqC7flt3YERqIES-uUoedRSWw",
+          "replica_id": "replica-copy",
+          "sequence": 118,
+          "version": 1
+        }
+      }
+    },
+    "endpoints": {
+      "home": "http://127.0.0.1:18100",
+      "remote_gateway": "http://192.168.41.100:18101",
+      "replica_private": "http://127.0.0.1:18102",
+      "replication_fixed_route": "http://192.168.41.100:18101/v1/services/meta/replica-copy"
+    },
+    "finished_utc": "2026-11-17T10:35:01Z",
+    "local_root": "/data1/compactfs-eventual-crosshost-o_07uxcx",
+    "original_report": "/data1/compactfs-eventual-crosshost-o_07uxcx/report.json",
+    "owned_tcp4": {
+      "home": {
+        "pgid": 1953278,
+        "pid": 1953278,
+        "start_ticks": "113915094",
+        "tcp4": [
+          {
+            "local": "127.0.0.1:18100",
+            "remote": "0.0.0.0:0",
+            "state": "0A"
+          },
+          {
+            "local": "192.168.68.254:56032",
+            "remote": "192.168.41.100:18101",
+            "state": "01"
+          },
+          {
+            "local": "127.0.0.1:18100",
+            "remote": "127.0.0.1:57084",
+            "state": "01"
+          },
+          {
+            "local": "127.0.0.1:47730",
+            "remote": "127.0.0.1:18104",
+            "state": "01"
+          },
+          {
+            "local": "127.0.0.1:18100",
+            "remote": "127.0.0.1:57088",
+            "state": "01"
+          },
+          {
+            "local": "127.0.0.1:57876",
+            "remote": "127.0.0.1:18105",
+            "state": "01"
+          },
+          {
+            "local": "127.0.0.1:18100",
+            "remote": "127.0.0.1:57090",
+            "state": "01"
+          },
+          {
+            "local": "127.0.0.1:40468",
+            "remote": "127.0.0.1:18103",
+            "state": "01"
+          }
+        ]
+      },
+      "remote_gateway": {
+        "pgid": 3752735,
+        "pid": 3752735,
+        "start_ticks": "935063894",
+        "tcp4": [
+          {
+            "local": "192.168.41.100:18101",
+            "remote": "0.0.0.0:0",
+            "state": "0A"
+          },
+          {
+            "local": "127.0.0.1:50332",
+            "remote": "127.0.0.1:18102",
+            "state": "01"
+          },
+          {
+            "local": "192.168.41.100:18101",
+            "remote": "192.168.68.254:56032",
+            "state": "01"
+          }
+        ]
+      },
+      "replica": {
+        "pgid": 3759077,
+        "pid": 3759077,
+        "start_ticks": "935065562",
+        "tcp4": [
+          {
+            "local": "127.0.0.1:18102",
+            "remote": "0.0.0.0:0",
+            "state": "0A"
+          },
+          {
+            "local": "127.0.0.1:18102",
+            "remote": "127.0.0.1:50332",
+            "state": "01"
+          }
+        ]
+      }
+    },
+    "payload_count": 16,
+    "physical_hosts": 2,
+    "post_run_verification": {
+      "corrected": "/data1/compactfs-eventual-crosshost-o_07uxcx/post-run-lifecycle-verification.json",
+      "criterion_correction": "no active owned processes/sockets/mounts; empty private spool from verified SIGKILL is preserved evidence",
+      "expected_crash_artifact": ".cpfs-replica-upload-4214659980",
+      "expected_crash_artifact_empty": true,
+      "expected_crash_artifact_mode": "0700",
+      "first_criterion_failure": "/data1/compactfs-eventual-crosshost-o_07uxcx/post-run-verification.json",
+      "live_resources_remaining": false,
+      "process_generations": 12,
+      "spool_inspection": "/data1/compactfs-eventual-crosshost-o_07uxcx/post-run-spool-inspection.json",
+      "ssh_controllers": 8,
+      "success": true
+    },
+    "probe_sha256": "2f91315c15702cdc417e0248ae8c452be9c29bab72316acb3335b03312723e94",
+    "remote_root": "/root/compactfs-eventual-crosshost-_fhilp6x",
+    "runner_sha256": "cb60311e1b2f78ee2b66b24bb1845f89e51aeea138240020746b7b583e984cc8",
+    "started_utc": "2026-11-17T10:34:12Z",
+    "stopped_namespace_digests": {
+      "home": {
+        "buckets": {
+          "chunks": 16,
+          "dentries": 20,
+          "entries": 21,
+          "format": 2,
+          "state": 3,
+          "xattrs": 16
+        },
+        "dentries": 20,
+        "format": "sorted raw (bucket,key,value), each BE64-length-prefixed; only named replication-control buckets omitted; empty buckets omitted",
+        "inodes": 21,
+        "orphans": 0,
+        "records": 78,
+        "schema": 7,
+        "sha256": "c80453a8a3a4b3d9ae45308eb9befa57cf9f3afdebf9622e41953508464f4d3e"
+      },
+      "replica": {
+        "buckets": {
+          "chunks": 16,
+          "dentries": 20,
+          "entries": 21,
+          "format": 2,
+          "state": 3,
+          "xattrs": 16
+        },
+        "dentries": 20,
+        "format": "sorted raw (bucket,key,value), each BE64-length-prefixed; only named replication-control buckets omitted; empty buckets omitted",
+        "inodes": 21,
+        "orphans": 0,
+        "records": 78,
+        "schema": 7,
+        "sha256": "c80453a8a3a4b3d9ae45308eb9befa57cf9f3afdebf9622e41953508464f4d3e"
+      }
+    },
+    "stopped_snapshot_confirmation": {
+      "source": {
+        "ack": 156,
+        "outbox": {
+          "bytes": 0,
+          "head": 156,
+          "trimmed_through": 156
+        },
+        "pending": false,
+        "pending_info": {
+          "bytes": 0,
+          "domain": "",
+          "home_epoch": "",
+          "home_incarnation": "",
+          "records": 0,
+          "sequence": 0,
+          "version": 0,
+          "xxh3_128": ""
+        }
+      },
+      "target": {
+        "found": true,
+        "info": {
+          "bytes": 4230,
+          "domain": "namespace",
+          "home_epoch": "eventual/ysJgjYWBAVin6m1QZ9cqC7flt3YERqIES-uUoedRSWw/meta-a/1",
+          "home_incarnation": "ysJgjYWBAVin6m1QZ9cqC7flt3YERqIES-uUoedRSWw",
+          "records": 60,
+          "sequence": 118,
+          "version": 1,
+          "xxh3_128": "ca78fbfdd3c84602515a0f91ee094c13"
+        },
+        "sequence": 156
+      }
+    },
+    "success": true,
+    "sync_boundary": "local durable Home+outbox; RF3 backend object writes; remote durable ACK is asynchronous",
+    "topology": "local loopback Home+3Data; remote NIC Gateway+loopback replication-only target; no FUSE",
+    "workloads": [
+      {
+        "checks": [
+          {
+            "bytes": 1048576,
+            "crc32c": "143a8d62",
+            "inode": 3,
+            "name": "kept-000"
+          },
+          {
+            "bytes": 1048576,
+            "crc32c": "991f32ab",
+            "inode": 5,
+            "name": "kept-001"
+          },
+          {
+            "bytes": 1048576,
+            "crc32c": "ff130ab5",
+            "inode": 7,
+            "name": "kept-002"
+          },
+          {
+            "bytes": 1048576,
+            "crc32c": "0857b6c7",
+            "inode": 9,
+            "name": "kept-003"
+          }
+        ],
+        "closed_all_handles": true,
+        "directory": "offline-first-done",
+        "phase": "offline-first",
+        "volume_id": "b164e8fd1385fcebe719f9fc78a05411"
+      },
+      {
+        "checks": [
+          {
+            "bytes": 1048576,
+            "crc32c": "a76a5705",
+            "inode": 12,
+            "name": "kept-000"
+          },
+          {
+            "bytes": 1048576,
+            "crc32c": "10f3201c",
+            "inode": 14,
+            "name": "kept-001"
+          },
+          {
+            "bytes": 1048576,
+            "crc32c": "1916181c",
+            "inode": 16,
+            "name": "kept-002"
+          },
+          {
+            "bytes": 1048576,
+            "crc32c": "3c8bf3b8",
+            "inode": 18,
+            "name": "kept-003"
+          }
+        ],
+        "closed_all_handles": true,
+        "directory": "while-target-killed-done",
+        "phase": "while-target-killed",
+        "volume_id": "b164e8fd1385fcebe719f9fc78a05411"
+      },
+      {
+        "checks": [
+          {
+            "bytes": 1048576,
+            "crc32c": "c8a030b0",
+            "inode": 21,
+            "name": "kept-000"
+          },
+          {
+            "bytes": 1048576,
+            "crc32c": "0097a06e",
+            "inode": 23,
+            "name": "kept-001"
+          },
+          {
+            "bytes": 1048576,
+            "crc32c": "2ef288fd",
+            "inode": 25,
+            "name": "kept-002"
+          },
+          {
+            "bytes": 1048576,
+            "crc32c": "c40d684b",
+            "inode": 27,
+            "name": "kept-003"
+          }
+        ],
+        "closed_all_handles": true,
+        "directory": "online-final-done",
+        "phase": "online-final",
+        "volume_id": "b164e8fd1385fcebe719f9fc78a05411"
+      },
+      {
+        "checks": [
+          {
+            "bytes": 1048576,
+            "crc32c": "1bd43bfc",
+            "inode": 30,
+            "name": "kept-000"
+          },
+          {
+            "bytes": 1048576,
+            "crc32c": "12499b34",
+            "inode": 32,
+            "name": "kept-001"
+          },
+          {
+            "bytes": 1048576,
+            "crc32c": "477b9971",
+            "inode": 34,
+            "name": "kept-002"
+          },
+          {
+            "bytes": 1048576,
+            "crc32c": "d62de77b",
+            "inode": 36,
+            "name": "kept-003"
+          }
+        ],
+        "closed_all_handles": true,
+        "directory": "after-snapshot-done",
+        "phase": "after-snapshot",
+        "volume_id": "b164e8fd1385fcebe719f9fc78a05411"
+      }
+    ]
+  },
+  "date": "2026-11-17",
+  "fuse": {
+    "all_owned_mounts_absent": true,
+    "all_owned_processes_joined": true,
+    "cache": {
+      "client_metadata_ttl": "1s",
+      "data_route": "proxy",
+      "home": "no SSD cache, no staging/writeback, no decoded read cache or read-ahead"
+    },
+    "chunk_bytes": 65536,
+    "cleanup_errors": [],
+    "codec": "raw",
+    "existing_cpfs_mount_unchanged": true,
+    "lost_disk": {
+      "retained_database": "/data1/compactfs-eventual-snapshot-fuse-158r5gnf/replica-meta/namespace-before-loss.db",
+      "source_sequence_after": 72,
+      "source_sequence_before": 55,
+      "source_trimmed_before": 55
+    },
+    "mount_count": 2,
+    "original_report": "/data1/compactfs-eventual-snapshot-fuse-158r5gnf/report.json",
+    "payload_bytes": 1311464,
+    "payload_count": 8,
+    "phases": [
+      {
+        "ack": 0,
+        "label": "initial target offline",
+        "local_sequence": 4,
+        "outbox": {
+          "bytes": 3080,
+          "head": 4,
+          "trimmed_through": 0
+        }
+      },
+      {
+        "ack": 0,
+        "label": "mutations finished with replica initially offline",
+        "local_sequence": 21,
+        "outbox": {
+          "bytes": 19798,
+          "head": 21,
+          "trimmed_through": 0
+        }
+      },
+      {
+        "ack": 21,
+        "label": "initial offline backlog caught up",
+        "local_sequence": 21,
+        "outbox": {
+          "bytes": 0,
+          "head": 21,
+          "trimmed_through": 21
+        }
+      },
+      {
+        "ack": 21,
+        "label": "mutations finished after target SIGKILL",
+        "local_sequence": 38,
+        "outbox": {
+          "bytes": 16651,
+          "head": 38,
+          "trimmed_through": 21
+        }
+      },
+      {
+        "ack": 38,
+        "label": "same DB target restart caught up",
+        "local_sequence": 38,
+        "outbox": {
+          "bytes": 0,
+          "head": 38,
+          "trimmed_through": 38
+        }
+      },
+      {
+        "ack": 55,
+        "label": "online mutations caught up",
+        "local_sequence": 55,
+        "outbox": {
+          "bytes": 0,
+          "head": 55,
+          "trimmed_through": 55
+        }
+      },
+      {
+        "ack": 72,
+        "label": "new DB snapshot plus subsequent writes caught up",
+        "local_sequence": 72,
+        "outbox": {
+          "bytes": 0,
+          "head": 72,
+          "trimmed_through": 72
+        }
+      },
+      {
+        "ack": 72,
+        "label": "final ACK after closing FDs and normal unmounts",
+        "local_sequence": 72,
+        "outbox": {
+          "bytes": 0,
+          "head": 72,
+          "trimmed_through": 72
+        }
+      },
+      {
+        "ack": 72,
+        "label": "cleanup final ACK before stopping Home",
+        "local_sequence": 72,
+        "outbox": {
+          "bytes": 0,
+          "head": 72,
+          "trimmed_through": 72
+        }
+      }
+    ],
+    "post_run_verification": {
+      "all_recorded_pids_absent_or_reused": true,
+      "checked_utc": "2026-11-17T10:36:40Z",
+      "cpfs_unchanged": true,
+      "owned_mounts_absent": true,
+      "recorded_process_count": 13,
+      "success": true,
+      "verified_live_mountinfo": true
+    },
+    "process_count": 13,
+    "runner_sha256": "9b55d8e158f7ce40d852875960e706034d9d8b49f582d5148762323015ee349d",
+    "source_root": "/data1/compactfs-eventual-snapshot-fuse-158r5gnf",
+    "stopped_validation": {
+      "home_digest": {
+        "buckets": {
+          "chunks": 28,
+          "dentries": 12,
+          "entries": 13,
+          "format": 2,
+          "state": 3,
+          "xattrs": 4
+        },
+        "dentries": 12,
+        "format": "sorted raw (bucket,key,value), each BE64-length-prefixed; only named replication-control buckets omitted; empty buckets omitted",
+        "inodes": 13,
+        "orphans": 0,
+        "records": 62,
+        "schema": 7,
+        "sha256": "54913ffb47d4412a0c4066268b5f0e5f54292672b593ce3a5b6eea52b98a5073"
+      },
+      "probe_sha256": "2f91315c15702cdc417e0248ae8c452be9c29bab72316acb3335b03312723e94",
+      "replica_digest": {
+        "buckets": {
+          "chunks": 28,
+          "dentries": 12,
+          "entries": 13,
+          "format": 2,
+          "state": 3,
+          "xattrs": 4
+        },
+        "dentries": 12,
+        "format": "sorted raw (bucket,key,value), each BE64-length-prefixed; only named replication-control buckets omitted; empty buckets omitted",
+        "inodes": 13,
+        "orphans": 0,
+        "records": 62,
+        "schema": 7,
+        "sha256": "54913ffb47d4412a0c4066268b5f0e5f54292672b593ce3a5b6eea52b98a5073"
+      },
+      "source_snapshot": {
+        "ack": 72,
+        "outbox": {
+          "bytes": 0,
+          "head": 72,
+          "trimmed_through": 72
+        },
+        "pending": false,
+        "pending_info": {
+          "bytes": 0,
+          "domain": "",
+          "home_epoch": "",
+          "home_incarnation": "",
+          "records": 0,
+          "sequence": 0,
+          "version": 0,
+          "xxh3_128": ""
+        }
+      },
+      "success": true,
+      "target_receipt": {
+        "found": true,
+        "info": {
+          "bytes": 3827,
+          "domain": "namespace",
+          "home_epoch": "eventual/UjaQjA8pGbzuYkwchglSUD15hq3IRX7fw9Gsc3Dswms/meta-a/1",
+          "home_incarnation": "UjaQjA8pGbzuYkwchglSUD15hq3IRX7fw9Gsc3Dswms",
+          "records": 50,
+          "sequence": 56,
+          "version": 1,
+          "xxh3_128": "7dee7f5cdd5d5f5b4d05a6b33a64c2b3"
+        },
+        "sequence": 72
+      }
+    },
+    "success": true,
+    "sync_boundary": "payload fsync waits Home backend Sync: RF3 backend objects plus locally durable Home metadata/outbox; replica ACK is asynchronous and target-local durable",
+    "topology": "one local Home, 3 real local Data, replication-only local target, two independent remote FUSE clients",
+    "workloads": [
+      {
+        "checks": [
+          "Create on both mounts",
+          "backend fsync on each payload writer",
+          "cross-mount full payload equality and CRC",
+          "rename observed on other mount",
+          "hardlink inode and nlink",
+          "binary xattr observed on other mount",
+          "unlink and directory rename"
+        ],
+        "closed_all_fds": true,
+        "payloads": {
+          "from-second": {
+            "bytes": 131185,
+            "crc32_ieee": "f82705ac",
+            "sha256": "0b7afbda7ace7b945e89fb00598fe0f2dafe87dc594643b9e1d6c8e20cfa9b79"
+          },
+          "kept": {
+            "bytes": 196681,
+            "crc32_ieee": "d4e5ca0b",
+            "sha256": "a717f41b51e7621b2d922c18be7c36458c11e6eb83354a559b66a210063bc51b"
+          }
+        },
+        "phase": "initial-offline"
+      },
+      {
+        "checks": [
+          "Create on both mounts",
+          "backend fsync on each payload writer",
+          "cross-mount full payload equality and CRC",
+          "rename observed on other mount",
+          "hardlink inode and nlink",
+          "binary xattr observed on other mount",
+          "unlink and directory rename"
+        ],
+        "closed_all_fds": true,
+        "payloads": {
+          "from-second": {
+            "bytes": 131185,
+            "crc32_ieee": "cf0158eb",
+            "sha256": "324c56b87f6e4572316e83e695975d1c7fb567b12f080b1a3f1fc7ccec72f8fd"
+          },
+          "kept": {
+            "bytes": 196681,
+            "crc32_ieee": "bf60ea45",
+            "sha256": "790b034049f4ee85c54eb03cc7ba5642a9d25386f455504a859c1dc33630209f"
+          }
+        },
+        "phase": "target-killed"
+      },
+      {
+        "checks": [
+          "Create on both mounts",
+          "backend fsync on each payload writer",
+          "cross-mount full payload equality and CRC",
+          "rename observed on other mount",
+          "hardlink inode and nlink",
+          "binary xattr observed on other mount",
+          "unlink and directory rename"
+        ],
+        "closed_all_fds": true,
+        "payloads": {
+          "from-second": {
+            "bytes": 131185,
+            "crc32_ieee": "9fe56592",
+            "sha256": "53e5886fdd7dbd43b2c2490e7d3b85a1ecc0ac03bb48fe942a64feec347d331d"
+          },
+          "kept": {
+            "bytes": 196681,
+            "crc32_ieee": "9d3d65f8",
+            "sha256": "e85c03ec88d952c4d333cce2d5fb732207f47b5ecc2a29eab6d1d5aa76ee07ef"
+          }
+        },
+        "phase": "target-online"
+      },
+      {
+        "checks": [
+          "Create on both mounts",
+          "backend fsync on each payload writer",
+          "cross-mount full payload equality and CRC",
+          "rename observed on other mount",
+          "hardlink inode and nlink",
+          "binary xattr observed on other mount",
+          "unlink and directory rename"
+        ],
+        "closed_all_fds": true,
+        "payloads": {
+          "from-second": {
+            "bytes": 131185,
+            "crc32_ieee": "82a8d616",
+            "sha256": "207c3f910916e3f05300adbeca1656053990e6be4d4fdc2b5ccd18158fa0e176"
+          },
+          "kept": {
+            "bytes": 196681,
+            "crc32_ieee": "ca4832e7",
+            "sha256": "560652aa156a9344ff0ecbb4024b25dd87b9e0a232c3d70b52e55e8723d8f138"
+          }
+        },
+        "phase": "after-snapshot-rebuild"
+      }
+    ]
+  },
+  "go": "go1.26.0",
+  "gocache": "host Go build/test cache retained",
+  "limitations": [
+    "functional tests, not throughput or XFS benchmark",
+    "actual physical-host snapshot used native; bbolt replacement is covered by library tests",
+    "FUSE used local loopback services; physical-host run used SDK/CLI without FUSE",
+    "RF3 Data objects stayed on the Home physical host",
+    "no Home generation change, automatic promotion, replica file service, network partition or power-loss claim",
+    "crash may leave private spool directories; retained exchanged databases require deliberate review before cleanup"
+  ],
+  "prior_implementation_commits": [
+    "e8d09d2",
+    "d49c6cf"
+  ],
+  "product_binary_sha256": "f99a05230a804f2adfdf803b86f3f3d2b8469a9e9b3aafc680b3ac86fbdbe36b",
+  "protocol_commit": "da20597",
+  "scope": "same Home generation eventual namespace snapshot reconstruction; no promotion",
+  "source_revision": "da20597a5fc5974dd562188402d305286a1ce69f",
+  "success": true,
+  "version": 1
+}

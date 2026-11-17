@@ -141,6 +141,9 @@ bbolt。调用方须一直持有活动路径外的 writer 锁，并在更换时�
 
 ## 在线快照重建
 
+[双 FUSE 与两机 Gateway 验收](eventual-meta-snapshot-validation-20261117.md)已通过：
+空盘重建、精确 receipt、S+1 续传及停机完整业务 KV 比对。
+
 显式 eventual Meta 默认启用：新 peer 缺少已回收尾部，或原 peer 丢盘导致游标回退时，
 sender 自动请求当前 Home 的完整 namespace 快照。固定代数、目标 ID 和专用 HMAC 身份
 保持不变；跨代数恢复仍需隔离旧 Home 并显式操作。
@@ -339,7 +342,7 @@ native/bbolt 的晚页、payload 所有权、缺失中间/末尾事件、正常�
 - [x] 后台 HTTP/WebSocket 投递、重复/断线/重连故障回归（真实回环网络，尚非跨机）。
 - [x] Meta 命令运行时、可见序列采样、Gateway 固定副本路由与状态诊断。
 - [x] 同代数完整 namespace 的离线快照捕获、新目标安装、持久 receipt 与 S+1 续传原语。
-- [x] 同代数快照在线传输/幂等安装 ACK、落后日志与丢盘副本自动重建（实机验证结果另行记录）。
+- [x] 同代数快照在线传输/幂等安装 ACK、落后日志与丢盘副本自动重建（[实机验收](eventual-meta-snapshot-validation-20261117.md)）。
 - [ ] 明确隔离旧 Home 后的跨代数恢复，以及 placement/Auth/Data 的协调恢复。
 - [ ] Data 后台冗余复制与修复、网关跨 region 路由。
 - [x] 本机多进程与真实双 FUSE 挂载的离线写入、强杀副本和同库重启追平。

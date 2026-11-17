@@ -493,3 +493,5 @@
 - metadata-fuse-reply-epoch-screen-20261116.md 与 metadata-fuse-first-child-screen-20261116.md 分别记录独占缓存 epoch 无锁检查、READDIRPLUS 首页空 child 探测候选；真实长窗未形成稳定收益，源码均已撤回。
 - metadata-fuse-kindfile-mode-screen-20261116.md 记录普通文件 mode 直返分支筛选；六轮真实目录 A/B 未形成稳定收益，源码已撤回。
 - metadata-fuse-nil-reply-screen-20261116.md 记录共享挂载 READDIRPLUS nil coherence 检查筛选；与属性遍历方向不一致，源码已撤回。
+
+[在线快照恢复验收](eventual-meta-snapshot-validation-20261117.md)与[精简JSON](eventual-meta-snapshot-validation-20261117.json)绑定da20597干净产品及双FUSE/真实两机Gateway的空盘重建、精确receipt、S+1和完整原始KV摘要；记录source本地确认/RF3边界、缓存、native实机与bbolt库回归区别。强杀预期空spool目录与活PID/socket泄漏分开，补充检查错误判据与修正均保留，不声称切主/跨代数/断电/吞吐。
