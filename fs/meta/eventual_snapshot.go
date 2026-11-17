@@ -252,7 +252,7 @@ func mutationSnapshotControlBucket(bucket []byte) bool {
 		}
 	}
 	switch string(logical) {
-	case homeSequenceBucket, mutationOutboxBucket, mutationOutboxStateBucket, mutationAckBucket, mutationAppliedBucket, mutationReplicaBucket, mutationSnapshotBucket, string(replicatedMarkerBucket):
+	case homeSequenceBucket, mutationOutboxBucket, mutationOutboxStateBucket, mutationAckBucket, mutationAppliedBucket, mutationReplicaBucket, mutationSnapshotBucket, mutationSnapshotOfferBucket, string(replicatedMarkerBucket):
 		return true
 	}
 	return false

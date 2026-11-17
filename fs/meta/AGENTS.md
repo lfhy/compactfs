@@ -160,3 +160,5 @@ writer独占、lazy capacity256的覆盖暂存复用候选未采用；[筛选及
 - 首次 eventual 绑定在同一事务内检查默认空间与 catalog 的全部命名 scope，不能只看默认 state/version；Scope 与基线检查使用同一私有 prefix 工厂。只有 catalog 尚无已初始化 Namespace 时，才能从第一条初始化事件完整复制基线。
 - `eventual_snapshot.go`/`eventual_snapshot_validate.go` 提供同代数、整个 namespace DB 的离线二进制快照捕获和新目标安装。源 Sync 到捕获结束须独占写者，marker/sequence/KV 在同一 View；全部 catalog/scope/format/history/ref 验证，业务扩展保留、复制账本剥离。默认 1GiB/1m records/4096 buckets，单 record 遵守 native 上限，不复用32MiB事件限制；XXH3是完整性而非认证。目标私有 stage 写入 cursor+receipt、Sync/Close/重开验证后 NOREPLACE 发布，目录同步失败必须保留 Published=true/Durable=false 的目标。reader/writer 借用不关闭，不覆盖原路径；receipt 只读不隐式Sync。此原语不包含 placement/Auth/Data，不自动推进源 ACK、不切主，也未接入在线重建 CLI；详见[一致性与恢复边界](../../docs/distributed-consistency.md)。
 - `Namespace.ViewPublished` 仅供握手等冷路径在 mutationMu 排他门禁内采样引擎游标与已发布 RAM；不在普通读取增加锁，也不替 callback 保证持久或健康。callback 可读 RAM 和 Engine，禁止修改 Namespace 或递归进入发布门禁；取消后不得执行采样。
+
+- `eventual_snapshot_ack.go` 保存每 peer 精确快照 offer；IssueSnapshot 持久授权但不推进 ACK，PendingSnapshot 在采样后 Sync 才返回，AckSnapshot 只接受同一已签发 Info，并将 ACK 与 confirmed 同事务持久化。confirmed 保留供丢回复/源 Sync 失败重试；相同镜像可再次签发以重建同序列丢盘副本，sequence/status 本身不授权跳过事件。offer 属保留控制桶，禁止业务 mutation 或快照携入。

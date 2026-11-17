@@ -1,6 +1,6 @@
 # docs：使用说明与实测证据
 
-[远端一致性与 Home writer fence](distributed-consistency.md)维护客户端门禁和显式 Meta eventual Home/outbox 运行时、后台 ACK/回收、Gateway 固定 follower 路由、同代数离线 namespace 快照库原语及分步目标。区分客户端策略、Home 本地持久和副本 ACK；复制专用副本不提供文件服务，在线快照安装 ACK/自动重建与 Data 异步冗余仍列为后续能力，离线 Published/Durable 与源/输出失败边界不能混淆，不声称自动切主或完整备份。
+[远端一致性与 Home writer fence](distributed-consistency.md)维护客户端门禁和显式 Meta eventual Home/outbox 运行时、后台 ACK/回收、Gateway 固定 follower 路由、同代数离线 namespace 快照及持久精确签发/ACK 库原语及分步目标。区分客户端策略、Home 本地持久和副本 ACK；复制专用副本不提供文件服务，在线快照安装 ACK/自动重建与 Data 异步冗余仍列为后续能力，离线 Published/Durable 与源/输出失败边界不能混淆，不声称自动切主或完整备份。
 
 [Eventual 双 FUSE 实测](eventual-meta-fuse-validation-20261117.md)及[精简 JSON](eventual-meta-fuse-validation-20261117.json)绑定 aeb8 干净产品，覆盖真实双挂载、首次离线/副本强杀/同库重启追平、跨挂载拓扑/xattr/完整 payload 校验与正常卸载。单机 loopback、非 xfstests/性能/断电；不外推为自动切主或独立全量镜像校验，私密凭据只留隔离原始目录。
 

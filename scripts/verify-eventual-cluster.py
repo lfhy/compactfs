@@ -58,7 +58,7 @@ func main(){
   snapshot,e:=(&meta.EngineStore{Engine:engine}).Load(ctx);must(e);must(snapshot.Validate())
   // Hash every raw namespace/extension key and value, including xattrs with
   // non-UTF8 keys. Snapshot's JSON omits Entry.Xattrs and is insufficient.
-  skip:=map[string]bool{"eventual_home_v1":true,"clustermeta_applied_v1":true,"replica_outbox_v1":true,"replica_outbox_ack_v1":true,"replica_applied_v1":true,"replica_position_v1":true,"replica_outbox_state_v1":true,"replica_snapshot_v1":true}
+  skip:=map[string]bool{"eventual_home_v1":true,"clustermeta_applied_v1":true,"replica_outbox_v1":true,"replica_outbox_ack_v1":true,"replica_applied_v1":true,"replica_position_v1":true,"replica_outbox_state_v1":true,"replica_snapshot_v1":true,"replica_snapshot_offer_v1":true}
   hash:=sha256.New();counts:=map[string]int{};records:=0
   write:=func(value []byte){var n [8]byte;binary.BigEndian.PutUint64(n[:],uint64(len(value)));hash.Write(n[:]);hash.Write(value)}
   must(engine.View(ctx,func(tx meta.ReadTx)error{

@@ -111,7 +111,7 @@ func TestHomeWriterRejectsReservedMutationBuckets(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = home.Close() })
-	for _, bucket := range []string{mutationOutboxBucket, mutationOutboxStateBucket, mutationReplicaBucket, mutationAckBucket, mutationAppliedBucket, homeSequenceBucket, mutationSnapshotBucket, string(replicatedMarkerBucket)} {
+	for _, bucket := range []string{mutationOutboxBucket, mutationOutboxStateBucket, mutationReplicaBucket, mutationAckBucket, mutationAppliedBucket, homeSequenceBucket, mutationSnapshotBucket, mutationSnapshotOfferBucket, string(replicatedMarkerBucket)} {
 		if _, err := home.Mutate(ctx, func(tx Tx) error {
 			return tx.Put([]byte(bucket), []byte("bad"), []byte("bad"))
 		}); !errors.Is(err, ErrHomeWriter) {

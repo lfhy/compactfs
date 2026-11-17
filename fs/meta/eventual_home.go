@@ -286,7 +286,7 @@ func (tx *homeRecordingTx) Delete(bucket, key []byte) error {
 }
 
 func validateHomeMutationKey(bucket, key []byte) error {
-	if len(bucket) == 0 || len(key) == 0 || bytes.Equal(bucket, []byte(mutationOutboxStateBucket)) || bytes.Equal(bucket, []byte(mutationReplicaBucket)) || bytes.Equal(bucket, []byte(mutationOutboxBucket)) || bytes.Equal(bucket, []byte(mutationAckBucket)) || bytes.Equal(bucket, []byte(mutationAppliedBucket)) || bytes.Equal(bucket, []byte(homeSequenceBucket)) || bytes.Equal(bucket, []byte(mutationSnapshotBucket)) || bytes.Equal(bucket, replicatedMarkerBucket) {
+	if len(bucket) == 0 || len(key) == 0 || bytes.Equal(bucket, []byte(mutationOutboxStateBucket)) || bytes.Equal(bucket, []byte(mutationReplicaBucket)) || bytes.Equal(bucket, []byte(mutationOutboxBucket)) || bytes.Equal(bucket, []byte(mutationAckBucket)) || bytes.Equal(bucket, []byte(mutationAppliedBucket)) || bytes.Equal(bucket, []byte(homeSequenceBucket)) || bytes.Equal(bucket, []byte(mutationSnapshotBucket)) || bytes.Equal(bucket, []byte(mutationSnapshotOfferBucket)) || bytes.Equal(bucket, replicatedMarkerBucket) {
 		return ErrHomeWriter
 	}
 	return nil

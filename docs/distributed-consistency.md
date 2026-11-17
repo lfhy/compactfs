@@ -122,8 +122,14 @@ Home/outbox/ACK/applied/strict 与旧 snapshot receipt 等复制账本不会被�
 完成。`ReadMutationSnapshotReceipt` 只读回安装身份，不隐式 Sync，也不证明新的持久边界。
 源端 Sync 失败会毒化 Home；输出失败或非法快照不会让本来正常的 Home 停止写入。
 
-后续在线恢复还需要：源保存已签发镜像、目标幂等安装/receipt ACK、源核对精确镜像后
-推进 ACK，以及封闭并等待旧 receiver 再更换引擎。不能仅凭 status 的 sequence 跳过日志，
+源端已有持久签发/确认原语：`IssueSnapshot` 保存每 peer 的精确 Info，但不推进 ACK；
+`PendingSnapshot` 在读取后 Sync 成功才返回待确认镜像。传输方核对认证目标的持久
+receipt 后，`AckSnapshot` 将 ACK 与 confirmed 同事务写入并 Sync；confirmed 保留供
+丢回复或源 Sync 失败后重试。相同序列只能对应同一镜像；可以重新签发同一镜像恢复
+没有新写入时的丢盘副本。offer 控制记录不会被打入镜像。
+
+后续在线恢复还需要目标幂等安装/receipt ACK、网络接线，以及封闭并等待旧 receiver
+再更换引擎。不能仅凭 status 的 sequence 跳过日志，
 也不能在丢失安装回复后发送快照覆盖范围内缺少去重记录的旧事件。
 
 回归覆盖 native/bbolt 的确定镜像、多 scope 与未初始化默认空间、原始 xattr/历史、
