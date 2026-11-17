@@ -132,6 +132,14 @@ receipt 后，`AckSnapshot` 将 ACK 与 confirmed 同事务写入并 Sync；conf
 再更换引擎。不能仅凭 status 的 sequence 跳过日志，
 也不能在丢失安装回复后发送快照覆盖范围内缺少去重记录的旧事件。
 
+`replica.OpenReplicaStore` 提供稳定的复制专用 Engine 与可恢复安装入口，支持 native、
+bbolt。调用方须一直持有活动路径外的 writer 锁，并在更换时串行完整 Apply/Sync。
+安装先持久记录 intent，再在同文件系统私有 job 内构建候选；实际 Info 必须与声明全等。
+随后关闭旧引擎、单次 EXCHANGE 并同步两个父目录，重开验证后才返回 Ready/Durable。
+交换后的 `job/database` 保留旧库。启动先恢复 intent，再调用普通 Open，活动路径缺失或
+无法识别时保留现场并拒绝初始化；已交换的安装只向前完成。精确 receipt 的重复安装
+不读取新流、不覆盖后续 tail。此入口还需由在线 receiver 接线，不提供副本文件服务。
+
 回归覆盖 native/bbolt 的确定镜像、多 scope 与未初始化默认空间、原始 xattr/历史、
 真实关闭重开及 S+1；损坏流包括重新计算摘要后的乱序/重复/非法控制记录。
 发布不确定性测试在真实 rename 后注入 publisher 错误，确认目标和 receipt 保留；

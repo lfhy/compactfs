@@ -13,3 +13,5 @@
 - `HomeEngine.CaptureMutationSnapshot` 在一次准入锁内借用 base 执行整个 namespace DB 的离线 bootstrap 捕获；组装方必须事先停导出或 quiesce 全部文件服务并排空 backend/staged 写入，不能拿 Home 锁代替 core/RAM 协调。输出 writer 由调用方拥有，Close 等其返回；网络发送须在捕获完成释放锁后执行。源 Sync 失败返回并粘住 ErrHomeUnavailable，目标输出/校验错误不毒化 Home。该方法不自动安装、推进源 ACK 或提升副本。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/replica ./fs/meta ./fs/cluster/authority ./fs/cluster/backup ./cmd/...`，复制、取消及关闭回归追加相关包 race。现有 Authority 集成测试覆盖真实 HTTP、native 重建、完整/单空间恢复及提交失败；目录迁移不改变 wire、批次限制或确认边界。
+
+- `ReplicaStore` 拥有复制专用库的稳定 Engine 入口；native/bbolt 在线替换经统一准入，禁止用于 live Namespace RAM。外层 writer 锁覆盖 Open/恢复/Close；先恢复安装 intent 再打开数据库，缺失活动路径拒绝初始化。候选在自有0700 sibling job 内完整校验、Sync、重开，再关闭旧句柄并单次 EXCHANGE；旧库保留 job/database，两个父目录同步。已发布失败只向前恢复，不能回滚删除；精确 receipt 重试保留 S+1 tail。Apply 跨 Update+Sync，组装方仍须以 receiver gate 覆盖整笔调用。

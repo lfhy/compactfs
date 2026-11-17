@@ -169,3 +169,5 @@ FUSE 连续 READDIRPLUS 页可通过 core 的 `DirectoryPageReuseProvider` 复�
 [Native锁争用诊断](../docs/metadata-mutex-validation-20261114.md)将全局mutationMu的defer Unlock与RAM mu及NativeEngine.Sync区分；两例97–98%只指差分样本累计waiter delay，不是锁持有时长、墙钟或预期吞吐。证据支持当前native单独筛选既有RLock/parent-inode stripe机制，不覆盖旧bbolt负结果，也未采用运行时候选。主线同步边界与锁结构保持原样。
 
 源快照 offer 使用独立保留桶 `replica_snapshot_offer_v1`，每 peer 一条带版本的精确 Info/confirmed 记录；XXH3 用于镜像完整性，安装 ACK 的身份认证由 HMAC 传输负责。快照 ACK 不依赖已被回收的 S 事件，且不能仅凭对端 cursor 或任意 Info 推进源 ACK；该控制桶不进入快照业务镜像。
+
+`ReplicaStore` 的版本化0600 JSON安装 intent 位于交换库之外，只记录固定 Home、引擎、精确 Info、自有候选 job basename 与旧位置/receipt。数据库仍使用 native/bbolt；JSON 只是单条恢复协调记录，不是元数据存储。Linux 使用 RENAME_EXCHANGE，其他平台明确拒绝替换；旧库原地保留，无第二次 rename 窗口。
