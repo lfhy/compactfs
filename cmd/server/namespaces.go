@@ -20,6 +20,8 @@ import (
 	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/namespace"
+	"github.com/lfhy/compactfs/fs/option"
+	"github.com/lfhy/compactfs/fs/replica"
 )
 
 const namespaceCapability = "namespace:v2"
@@ -278,6 +280,17 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 			fileConfig.MetadataCacheEpoch = func() string {
 				state := authority.Status()
 				return fmt.Sprintf("%s/%d/%d/%d", state.Incarnation, state.Epoch, state.Term, state.Activation)
+			}
+		}
+		if home, ok := engine.(*replica.HomeEngine); ok {
+			fileConfig.MetadataState = func(ctx context.Context) (clusterfs.MetadataState, error) {
+				var position meta.MutationPosition
+				err := ns.ViewPublished(ctx, func() error {
+					var err error
+					position, err = home.Position(ctx)
+					return err
+				})
+				return clusterfs.MetadataState{Consistency: option.ConsistencyEventual, HomeEpoch: position.HomeEpoch, MinSeq: position.Sequence}, err
 			}
 		}
 		if accounts != nil {

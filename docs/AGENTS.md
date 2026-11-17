@@ -1,6 +1,6 @@
 # docs：使用说明与实测证据
 
-[远端一致性与 Home writer fence](distributed-consistency.md)说明 `strict`/`eventual` 配置、`HomeEpoch`/`MinSeq` 的握手门禁及其不改变 durable outbox/fsync 边界的范围。
+[远端一致性与 Home writer fence](distributed-consistency.md)维护客户端门禁和显式 Meta eventual Home/outbox 运行时、后台 ACK/回收、Gateway 固定 follower 路由及分步目标。区分客户端策略、Home 本地持久和副本 ACK；复制专用副本不提供文件服务，快照重建与 Data 异步冗余仍列为后续能力，不能声称自动切主或完整备份。
 
 [RENAME 属性域验证](metadata-rename-getattr-scope-validation-20261117.md)及[JSON](metadata-rename-getattr-scope-validation-20261117.json)保留原108 mixed、唯一100k确认和单目录/default-bbolt两组guard，共180个样本；不能用中位数之比替代配对门禁、忽略串行开销、拼接未同测XFS或把首次race超时改写为已证明EINTR。运行时代码与冻结候选逐字一致，真实concrete-core晚wire正负控、unit gap/fallback及另行上游回归按实际范围分别记录。
 

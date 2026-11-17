@@ -138,7 +138,7 @@ compactfs/
 | `fs/stat/` | 显式Unix HTTP诊断服务、socket路径、pprof与请求生命周期 | [AGENTS](../fs/stat/AGENTS.md)、[API](../fs/stat/README.md) |
 | `fs/option/` | 导出共用的 Config 与 With* 存储选项 | [AGENTS](../fs/option/AGENTS.md) |
 | `fs/meta/` | 命名空间、生产引擎、确定复制批次与镜像交换，包名 `meta` | [AGENTS](../fs/meta/AGENTS.md) |
-| `fs/replica/` | meta.Engine 与应用 Authority 的复制、屏障及生命周期适配 | [AGENTS](../fs/replica/AGENTS.md) |
+| `fs/replica/` | strict Authority 适配与 eventual HomeEngine、HMAC 后台投递及生命周期 | [AGENTS](../fs/replica/AGENTS.md) |
 | `fs/namespace/` | 共享空间展示名与 opaque ID 纯规则，无存储/认证依赖 | [AGENTS](../fs/namespace/AGENTS.md) |
 | `fs/meta/pebble` | 独立有界 inode/dentry 元数据原型，尚未连接 chunk/导出 | [指南](../fs/meta/pebble/AGENTS.md)、[报告](../docs/metadata-pebble.md) |
 | `fs/chunk/` | 分块标识、去重、表示选择与对象提交 | [AGENTS](../fs/chunk/AGENTS.md) |
@@ -201,6 +201,7 @@ compactfs/
 | 诊断socket、HTTP/pprof与关闭join | [fs/stat/server.go](../fs/stat/server.go)、[SDK与所有权](../fs/stat/README.md) |
 | 原子替换重命名与目标配额/引用退休 | [fs/core/rename.go](../fs/core/rename.go)、[Namespace.RenameReplace](../fs/meta/store.go) |
 | 确定元数据复制与 Authority 组装 | [replica.Engine](../fs/replica/engine.go)、[批次与持久 marker](../fs/meta/replication.go)、[共享空间规则](../fs/namespace/identity.go) |
+| 最终一致 Home 与后台复制 | [HomeEngine](../fs/replica/home.go)、[outbox/Apply](../fs/meta/eventual.go)、[HMAC sender/receiver](../fs/replica/eventual_rpc.go)、[Meta 运行时](../cmd/server/meta_eventual_home.go) |
 | 可选 RAM 元数据变更记录与原子属性 cursor | [meta/change.go](../fs/meta/change.go)、[分页 snapshot](../fs/meta/directory.go)、[契约与一致性边界](../docs/metadata-changes.md) |
 | 远端客户端元数据缓存与无ACK失效 | [files/metadata_cache.go](../fs/cluster/files/metadata_cache.go)、[长轮询](../fs/cluster/files/metadata_changes.go)、[共享策略](../fs/option/metadata_cache.go)、[配置与限制](../docs/metadata-client-cache.md) |
 | Namespace 有序 RAM 目录页 | [meta/directory_index.go](../fs/meta/directory_index.go)、[目录读取](../fs/meta/directory.go)、[内存与持久边界](../docs/metadata-ram.md) |

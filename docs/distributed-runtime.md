@@ -2,6 +2,10 @@
 
 当前部署使用独立的 Meta、Auth 加权 Raft 组、对等 Gateway、RF3 Data 和可选 Compute。`cpfs server init` 默认创建各自的单成员组；单成员便于启动，不提供节点容错。多机成员、身份分发及完整启动命令见[加权 Raft 部署](weighted-deployment.md)，网关配置和 Nginx 入口见[网关与认证](gateway-auth.md)。
 
+显式 `server meta --meta-consistency eventual` 可选择 Home 本地持久提交、后台复制的模式，
+配置、架构图和当前恢复限制见[最终一致模式](distributed-consistency.md#显式启用-meta-异步复制)。
+以下 quorum、自动换主与协调备份说明描述默认 strict 部署。
+
 Meta 保存 namespace、inode 版本、写租约与 placement，Auth 保存账号、稳定 NamespaceID、AK/revision 和撤销记录。Data 保存不可变编码对象，Compute 只负责计算。地址来自注册租约，持久位置绑定 NodeID 和 storage incarnation；更换磁盘必须产生新的 incarnation。网关发现不参与投票，也不保存文件元数据或 STS 签票密钥。
 
 可选命名空间由 `--namespaces team-a,team-b --namespace-keys 2` 初始化。不同空间使用独立文件树、对象与授权，多个空间共用 Meta 的 namespace/placement 两个应用域及同一共识日志；空名称和 `root` 都表示默认空间。详见[多用户与命名空间](namespace-multiuser.md)。

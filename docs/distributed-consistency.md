@@ -75,8 +75,80 @@ sender 也检查副本是否丢盘回退；回退、坏 ACK、身份/顺序错�
 `EventualReceiver` 使用固定的 Meta 服务 AK/SK 身份，拒绝用户、混合角色和其他空间；
 只接收指定 Home。status 先完成 Sync，不能广告上次 Apply 后尚未确认持久的游标。
 该 receiver 目前是复制专用引擎，不维护已打开 Namespace 的 RAM 索引。
-运行时组装、快照安装、副本可见 RAM 状态、Data manifest 的异步复制与实机故障回归
-将按后续步骤接入。
+Meta 命令已接入 Home 与复制专用副本；快照安装、副本文件服务、Data manifest 的异步复制
+与实机故障回归仍按后续步骤接入。
+
+## 显式启用 Meta 异步复制
+
+默认启动方式仍使用 strict。对新卷，在 `server meta` 显式设置
+`--meta-consistency eventual` 才选择 Home/outbox 路径，不启动 Meta Raft；独立 Auth、
+Data 的 RF3 对象提交和现有用户隔离保持各自原有边界。当前一个 Home 管理整个共享
+namespace DB，catalog 和所有 scope 使用同一有序流；按 namespace 分配不同 Home 的
+路由尚未实现。
+
+沿用[部署文档](weighted-deployment.md)生成的同一集群角色凭据及独立 Auth/Gateway/Data。
+Home 和副本都使用同一份 Meta 源身份材料，但使用不同元数据目录。已有无 Home 标记
+的卷不能直接改模式。本例中两个 Gateway 已组网，副本只监听私网，由 owner Gateway 转发：
+
+```bash
+# 主机 B：仅接收复制，注册为固定 follower 服务 meta-copy。
+cpfs server meta --cluster-config credentials/meta.json \
+  --meta-consistency eventual --replica-only --replica-id meta-copy \
+  --listen 127.0.0.1:7412 --port 7412 \
+  --metadata /srv/compactfs/meta-copy --metadata-engine native \
+  -gw http://127.0.0.1:7420
+
+# 主机 A：Home；peer 地址经接入 Gateway 到达 B 的固定服务。
+cpfs server meta --cluster-config credentials/meta.json \
+  --meta-consistency eventual \
+  --replica-peers meta-copy@http://127.0.0.1:7420/v1/services/meta/meta-copy \
+  --listen 127.0.0.1:7410 --port 7410 \
+  --metadata /srv/compactfs/meta-home --metadata-engine native \
+  --external-auth --auth-server http://127.0.0.1:7420 \
+  -gw http://127.0.0.1:7420
+
+cpfs mount --foreground --server http://127.0.0.1:7420 \
+  --cluster-credentials credentials/client.json --consistency eventual \
+  --client-metadata-cache-ttl 1s ~/mnt/cpfs
+```
+
+复制接口只接受固定 Meta 服务身份；它不依赖用户 Auth 查询。Gateway 的默认文件入口
+仍只选择 Home；`/v1/services/meta/meta-copy/v1/control` 可达复制接口，但不能读取文件。
+region 可省略。peer 也可以直接填写私网 HTTP/WS base URL，或填写已由 Nginx 终止 TLS
+的 HTTPS/WSS 入口。控制认证继续用 HMAC，事件完整性用 XXH3，不在复制层引入证书管理。
+
+参数可写入 `~/.compactfs/meta.toml`、`meta-PORT.toml` 或显式 `-c` 文件，按已有配置层次覆盖。
+Home 示例：
+
+```toml
+[meta.replication]
+consistency = 'eventual'
+peers = 'meta-copy@http://127.0.0.1:7420/v1/services/meta/meta-copy'
+backlog_bytes = 268435456
+retry = '1s'
+timeout = '10s'
+```
+
+副本实例改为 `replica_only = true`、`replica_id = 'meta-copy'`，并且不设置 `peers`。
+多个 peer 用逗号分隔，ID 唯一且不能等于 Home 源身份；Home 至少配置一个 peer。
+Home epoch 绑定集群 incarnation、源服务身份及 AuthEpoch，重启保持不变。
+
+Home 的 `/replicationz` 返回本地序列、outbox 字节与回收水位、每个 peer 的 ACK 和终止错误。
+这些诊断值分别采样，不是跨字段事务快照。后台只按完整配置 peer 集合的最小 ACK
+有界回收；离线 peer 不会被自动移出集合。积压满时修改完整回滚并返回 `EAGAIN`；
+不确定提交返回 `EIO`，不能作为安全重放信号。`fsync` 等待 Home 本地持久化和已有 Data
+确认边界，不等待 Meta 副本 ACK；这意味着 Home 整盘丢失可能损失尚未复制的元数据尾部。
+
+```mermaid
+flowchart LR
+    F[FUSE / Afero / blk] -->|共享 files 客户端；可选 RAM 缓存| G[Gateway]
+    G --> H[Home：Namespace RAM]
+    H -->|同一本地事务| W[元数据 WAL + outbox]
+    W -.->|后台 HMAC WS；经固定 Gateway 服务路径| R[复制专用副本]
+    R -->|持久 Apply 后 ACK| W
+    H -->|现有 RF3 对象提交| D[Data 池]
+    H --> A[独立 Auth]
+```
 
 ## 分步目标与验收
 
@@ -88,7 +160,7 @@ sender 也检查副本是否丢盘回退；回退、坏 ACK、身份/顺序错�
 - [x] 本地原子 Home/outbox、按域隔离、积压反压、ACK 后有界回收。
 - [x] Namespace HomeEngine 适配、本地持久后 RAM 发布、快照和关闭所有权。
 - [x] 后台 HTTP/WebSocket 投递、重复/断线/重连故障回归（真实回环网络，尚非跨机）。
-- [ ] Meta 命令运行时、可见序列采样、服务发现与副本状态诊断。
+- [x] Meta 命令运行时、可见序列采样、Gateway 固定副本路由与状态诊断。
 - [ ] 快照引导与安装、落后日志重建、明确隔离旧 Home 后恢复。
 - [ ] Data 后台冗余复制与修复、网关跨 region 路由。
 - [ ] 本机多进程和跨物理机故障测试、与现有本机基准对照。

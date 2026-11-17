@@ -239,7 +239,7 @@ FUSE默认目录携带属性，显式ReadDirPlusAuto/--readdirplus-auto才按REA
 
 可选 Namespace change journal：成功引擎接受 → 同一短 RAM 写锁发布完整 inode/dentry/父属性 → 追加一笔固定容量 invalidation batch；写者不等读者或 ACK。属性/名字和分页 snapshot 在同一 RAM 读锁携带 cursor，分页从有序 RAM 索引取页，不跨持久 Barrier。覆盖/Load/超长事件名字/新 incarnation 令读者 RESET；Namespace 默认关闭，Meta服务为每空间开启1024笔。cursor 不含完整 core pending 属性；见 [变更游标](../docs/metadata-changes.md)。
 
-eventual Meta 复制：Home writer 在同一 Engine 事务写入 namespace edits 与 `MutationEvent` outbox → 本地 WAL/RAM 完成后返回 local-commit → 显式启动的 EventualSender 按 domain sequence 通过 HMAC WS RPC 向各副本逐事件投递 → 复制专用 EventualReceiver 校验 XXH3、按序幂等 Apply/Sync 并返回精确事件 ACK → 源独立持久 ACK cursor。status 不推进 ACK，空闲也检测对端回退。一次 ACK 不删除共享事件；只有完整配置副本集合均追平后才可通过有界 Prune 回收；超出 Home backlog 字节预算时事务回滚反压，落后回收水位要求快照。change journal 仍只做 FUSE cache invalidation，不替代 durable outbox；cmd 运行时与 follower RAM 文件服务仍分步接入。
+eventual Meta 复制：Home writer 在同一 Engine 事务写入 namespace edits 与 `MutationEvent` outbox → 本地 WAL/RAM 完成后返回 local-commit → cmd/server 后台 EventualSender 按 domain sequence 通过 HMAC WS RPC 向各副本逐事件投递 → 复制专用 EventualReceiver 校验 XXH3、按序幂等 Apply/Sync 并返回精确事件 ACK → 源独立持久 ACK cursor。status 不推进 ACK，空闲也检测对端回退。一次 ACK 不删除共享事件；只有完整配置副本集合均追平后才由后台有界 Prune 回收；超出 Home backlog 字节预算时事务回滚反压，落后回收水位要求快照。副本以独立目标 ID 注册 Gateway follower，Home 可经跨网关固定服务路径投递；默认文件入口只选 Home。change journal 仍只做 FUSE cache invalidation，不替代 durable outbox；follower RAM 文件服务与快照安装仍待接入。
 
 副本从 seq0 即持久绑定 Home 身份，首次事件也不能换代。新 Home 或 replica 遇到已有无流标记的 Namespace 时要求快照引导，不能让缺少初始基线的事件覆盖旧卷。事件 payload 至多32MiB，分页总payload至多64MiB；读取 position 不包含 Sync 或 RAM 发布。
 首次绑定的基线检查与 marker 提交同事务，覆盖默认空间及 catalog 的全部命名 scope；默认空间尚未初始化也不能跳过已有命名空间。

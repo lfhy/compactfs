@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -17,6 +18,7 @@ import (
 	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/replica"
 	"github.com/lfhy/compactfs/utils"
 )
 
@@ -63,6 +65,7 @@ func (c *Command) runMeta(ctx context.Context, cfg cluster.Config) (result error
 	}
 	defer computeForward.Close()
 	var active atomic.Pointer[clusterfs.Server]
+	var replication atomic.Pointer[metadataDelivery]
 	mux := http.NewServeMux()
 	mux.Handle("/nodes/", clusterNodeHandler(forward, computeForward))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -72,6 +75,22 @@ func (c *Command) runMeta(ctx context.Context, cfg cluster.Config) (result error
 		}
 		w.WriteHeader(http.StatusOK)
 	})
+	if c.eventual.enabled() {
+		mux.HandleFunc("/replicationz", func(w http.ResponseWriter, r *http.Request) {
+			delivery := replication.Load()
+			if delivery == nil {
+				http.Error(w, "metadata replication initializing", http.StatusServiceUnavailable)
+				return
+			}
+			status, err := delivery.Status(r.Context())
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusServiceUnavailable)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(status)
+		})
+	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if fs := active.Load(); fs != nil {
 			fs.ServeHTTP(w, r)
@@ -172,12 +191,37 @@ func (c *Command) runMeta(ctx context.Context, cfg cluster.Config) (result error
 	if err != nil {
 		return err
 	}
+	var home *replica.HomeEngine
+	if c.eventual.enabled() {
+		homeConfig, configErr := c.eventual.HomeConfig(cfg)
+		if configErr != nil {
+			return errors.Join(configErr, namespace.Close())
+		}
+		home, err = replica.NewHomeEngine(ctx, namespace, homeConfig)
+		if err != nil {
+			return errors.Join(err, namespace.Close())
+		}
+		namespace = home
+	}
 	defer func() { result = errors.Join(result, namespace.Close()) }()
+	var delivery *metadataDelivery
+	defer func() {
+		if delivery != nil {
+			delivery.Close()
+		}
+	}()
 	services, err := c.openNamespaceServices(ctx, cfg, namespace, store, authority, registry, issuer, authenticate, authKeys, registration, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { result = errors.Join(result, services.Close()) }()
+	if home != nil {
+		delivery, err = startMetadataDelivery(ctx, cfg, c.eventual, home)
+		if err != nil {
+			return err
+		}
+		replication.Store(delivery)
+	}
 	files, runtime := services.Files, services.Runtime
 	active.Store(files)
 	fmt.Fprintf(os.Stderr, "compactfs meta ready cluster=%s volume=%s replicas=%d metadata=%s index=%s\n", cfg.ClusterID, runtime.FileSystem.VolumeID(), clusterstore.Replicas, metadata, index)

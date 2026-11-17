@@ -50,6 +50,7 @@ type Command struct {
 	newEpoch                                                                                                     uint64
 	lease, heartbeat                                                                                             time.Duration
 	storage                                                                                                      *storage.Profile
+	eventual                                                                                                     *eventualMetaOptions
 }
 
 func (*Command) Name() string { return "server" }
@@ -176,6 +177,9 @@ func (c *Command) Init(args ...string) error {
 			if err := c.storage.Validate(); err != nil {
 				return err
 			}
+			if err := c.eventual.Validate(); err != nil {
+				return err
+			}
 			size, _ := c.storage.ChunkSize()
 			if size > clusterdata.DefaultMaxObjectBytes {
 				return errors.New("server meta 的 chunk-size 目前最多 8MiB，与 Data 对象上限一致")
@@ -237,6 +241,15 @@ func (c *Command) Run(...string) error {
 	if c.action == "data" {
 		return c.runData(ctx, cfg)
 	}
+	if c.eventual.enabled() {
+		if _, err := c.eventual.HomeConfig(cfg); err != nil {
+			return err
+		}
+		if c.eventual.replicaOnly {
+			return (&MetadataReplicaServer{command: c, Identity: cfg}).Run(ctx)
+		}
+		return c.runMeta(ctx, cfg)
+	}
 	if cfg.Consensus != nil {
 		return (&MetaServer{command: c, Identity: cfg}).Run(ctx)
 	}
@@ -256,6 +269,9 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 			return nil, err
 		}
 		c.compression = bindClusterCompressionFlags(flags, false)
+		if c.action == "meta" {
+			c.eventual = bindEventualMetaFlags(flags)
+		}
 		flags.StringVar(&c.clusterIndex, "cluster-index", "", "RF3 对象索引路径；默认 metadata 路径加 .cluster-objects.db")
 		flags.DurationConfigVar(&c.maintenanceInterval, "maintenance-interval", "meta.maintenance", "interval", 10*time.Second, "后台副本修复与平衡间隔，0关闭")
 		flags.BoolConfigVar(&c.maintenanceGC, "maintenance-gc", "meta.maintenance", "gc", false, "显式启用有界GC，须先登记所有旧备份根")
