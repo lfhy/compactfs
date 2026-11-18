@@ -372,7 +372,7 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 			if err != nil && ctx.Err() == nil {
 				fmt.Fprintf(os.Stderr, "compactfs maintenance %s: %v\n", operation, err)
 			}
-		}, Limits: clusterstore.MaintenanceOptions{Check: check, VerifyReceipt: func(receipt clusterdata.Receipt) error {
+		}, Limits: clusterstore.MaintenanceOptions{MaxObjects: max(128, c.dataVolumeObjects), MaxBytes: max(64<<20, c.dataVolumeBytes), Check: check, VerifyReceipt: func(receipt clusterdata.Receipt) error {
 			keys, ok := cfg.NodeKeys[receipt.NodeID]
 			if !ok {
 				return errors.New("unknown receipt signer")

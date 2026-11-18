@@ -272,7 +272,7 @@ SDK OpenFile 通过 LookupAttr 只取 kind/inode，再进入 Open 的共享 Hand
 
 目录的 READDIR/PLUS 由 `export/fuse/raw.go` 写协议回复，以名字游标处理部分消费和模式切换；READDIRPLUS 的已有 child 以 24 项窗口交给 go-fuse bridge 批量复核 parent dentry、stable identity 并增加 lookup 引用，批内 miss 回退原有 child/Lookup 路径。compactfs Node bridge 路径复用已解析父 inode 后执行一次权威 Node.Lookup，再由 go-fuse bridge 完成 child、lookup 引用、超时和 FORGET 登记，其他 bridge/失败路径仍走普通 Lookup。每次请求仅保留一页与一条有限回复，完整目录不进句柄缓存。
 
-FUSE unlink/rmdir → Access.Unlink 的 NonDirectory/Directory 参数，不发外层 Lookup；远端一个 unlink RPC 携带同一约束。core 在 history/drain 前检查，server 在 lease/CloseLocal 前检查，Namespace 解析当前 dentry 后原子重验再进入原拓扑事务/owner/orphan流程。最终无保留的普通文件在一次 mu 内移除名字索引和 inode，不再发布随即删除的中间 inode 属性与时间顺序；retained、多链接和目录仍用完整发布 hook，父目录时间、change journal、引擎接收及 Sync 边界保持。Afero通用Remove用Any，blk无路径删除；files11/12拒绝忽略约束的旧端。具体语义见[删除类型](../docs/metadata-typed-unlink.md)及[UNLINK 发布验证](../docs/metadata-unlink-publication-validation-20261117.md)，查询次数与实际吞吐分别验证。
+FUSE unlink/rmdir → Access.Unlink 的 NonDirectory/Directory 参数，不发外层 Lookup；远端一个 unlink RPC 携带同一约束。core 在 history/drain 前检查，server 在 lease/CloseLocal 前检查，Namespace 解析当前 dentry 后原子重验再进入原拓扑事务/owner/orphan流程。最终无保留的普通文件在一次 mu 内移除名字索引和 inode，不再发布随即删除的中间 inode 属性与时间顺序；retained、多链接和目录仍用完整发布 hook，父目录时间、change journal、引擎接收及 Sync 边界保持。Afero通用Remove用Any，blk无路径删除；files13/14拒绝忽略约束的旧端。具体语义见[删除类型](../docs/metadata-typed-unlink.md)及[UNLINK 发布验证](../docs/metadata-unlink-publication-validation-20261117.md)，查询次数与实际吞吐分别验证。
 
 扩展属性沿 raw→go-fuse inode bridge→Node→core.Access→Namespace 的路径处理。Set/Remove 在同一事务修改独立 xattrs 键与 inode ctime，发布不可变 RAM map 并通知属性失效；普通 stat/目录回复省略属性 payload。history 模式先 checkpoint 和校验，再记录完整 preimage；备份、迁移、恢复与复制包含属性。远端读写沿认证 namespace/Gate，活动 direct 租约拒绝属性修改。FUSE 按调用者过滤名单；system.* ACL 与 security.capability 的未支持边界见[扩展属性](../docs/xattrs.md)，不返回会令整个挂载永久禁用 xattr 的 ENOSYS。
 
@@ -346,7 +346,7 @@ checkpoint 两遍校验 epoch，整个 inode 纯追加时从最终 manifest 借�
 
 Data/Compute的请求Guard持有到完整response Flush；Data默认两分钟处理期限，兼容Meta stream受STS/计划较早期限限制。取消时设置连接读写deadline打断阻塞，再join回调并清除deadline。Data/Compute停机：在同一admission锁内置closing → 取消BaseContext与请求 → 停止并等待注册 → 十秒Shutdown，超时Close连接 → join全部已进入handler → 关闭inventory/codec/设备/状态锁；连接关闭不替代handler退出。
 
-直连文件写入：取得单 inode 版本租约 → 客户端按卷格式构建 fixed/CDC 对象 → 选择同节点可达入口（双入口先签名 HEAD 探测）→ RF3 持久签名回执 → Meta 校验原规划并发布 placement → 比较原 inode 版本、保留 history 前镜像并同步新引用。失败不修改原引用，完整覆盖不需要下载旧窗口。读取逐副本/入口回退，编码和原文都验证后交付。
+直连文件写入：取得单 inode 版本租约 → fixed/CDC rawhash 批量查询命名空间内容索引 → 命中复用 canonical Ref，miss 才编码并分配逻辑卷 → 选择同节点可达入口（双入口先签名 HEAD 探测）→ RF3 持久签名回执 → Meta 校验原规划并发布 placement → 比较原 inode 版本、保留 history 前镜像并同步新引用。失败不修改原引用，完整覆盖不需要下载旧窗口。读取逐副本/入口回退，编码和原文都验证后交付。
 
 元数据复制组装：replica.NewEngine注册namespace Apply及watermark → Update在Authority提交gate内用meta.PrepareReplication捕获确定edits → 多数提交后meta.ApplyReplication将edits和marker同事务落盘并Sync → Authority确认后才发布Namespace RAM。快照直接使用已持统一屏障的base；单空间替换继续生成同一批次格式，不改持久wire。
 
@@ -416,3 +416,5 @@ FUSE 的 Create/Mkdir/Mknod/Symlink 返回 child，go-fuse bridge 仅在回调�
 复制专用库更换原语：持外层稳定 writer 锁 → 启动先处理相邻 snapshot-install intent → 稳定 ReplicaStore 准入内检查 Home/游标/receipt → 持久 intent → 私有 job/database 完整安装候选 → 声明 Info 与实际镜像全等 → 关闭旧引擎（Close 失败也不复用指针）→ 一次 EXCHANGE → 同步 job 与活动库父目录 → 重开新库验证并 Sync → 清除 intent。交换后的 job/database 保留旧库；重启按活动 receipt 判别已交换则向前完成，交换前可取消自有候选，无法识别时保留现场拒启。该层无网络、无自动提升。
 
 在线恢复：sender 空闲也检查 peer 回退/待确认快照，先probe receipt再读旧outbox → 缺基线则 cmd 单份 spool owner 取 serial→全部 Files.Quiesce→Home capture(S) → 释放门禁 → 持久 offer → HMAC WS begin/≤1MiB chunks/commit → ReplicaStore 校验/交换/Sync/重开 → 精确 ACK → 源 AckSnapshot → S+1 增量。传输失败关闭reader并重新捕获，lost commit ACK可凭durable pending offer恢复。关闭 capture准入/join→files/core→sender/retention/status join→spool close→Home；临时spool非重启恢复依赖，crash residue不自动扫删。
+
+逻辑卷写入：单inode lease → 分块并计算rawhash → 每页256个内容探测 → 命中跳过编码/上传，miss的同内容pending共享卷/RF3 → 三份持久回执 → canonical完整引用 → inode版本CAS。读：已批准leaf Ref → RAM DataVolume→RF3 → 健康注册成员/本region优先 → 精确批量STS → HTTP数据完整校验。整卷维护：预算覆盖完整卷 → seal+epoch fence → 验证/复制全对象集 → CAS发布新路由；失败沿用原布局。协调快照同事务读取对象与卷，单空间恢复保留其他租户。描述符GC保守保留活对象所有实体，不承诺迁移残留立即回收。

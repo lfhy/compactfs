@@ -197,7 +197,7 @@ func BenchmarkMutationOutboxReadBacklog(b *testing.B) {
 	}
 }
 
-const eventualRangePayload = `{"version":5,"operations":[]}`
+const eventualRangePayload = `{"version":6,"operations":[]}`
 
 func openEventualRangeEngine(tb testing.TB, kind string) Engine {
 	tb.Helper()

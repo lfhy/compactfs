@@ -1,5 +1,9 @@
 # docs：使用说明与实测证据
 
+[DataVolume 功能验证](data-volume-validation-20261118.md)及[JSON](data-volume-validation-20261118.json)绑定 dirty 源码清单与最终 ELF，覆盖全量检查、相关 race、真实多进程 FUSE 去重及 Auth/Meta/Gateway 重启；保留启动与路由就绪失败，物理 payload 字节不含元数据库/分配块，不外推吞吐或自动切主。
+
+[DataVolume 与分布式去重](data-volume.md)记录稳定逻辑定位、namespace+rawhash去重、批量预探测、整卷迁移和协调备份；O(1)只指RAM卷路由，RF3确认边界不变。描述符GC仍保守保留活对象的旧实体，eventual namespace副本不自动包含placement。
+
 [Eventual 多节点功能回归](eventual-meta-functional-validation-20261118.md)及[JSON](eventual-meta-functional-validation-20261118.json)绑定00634d8干净ELF，分开双peer native/bbolt回收门禁、两物理机Gateway恢复、真实双FUSE及错误身份/ACK回归。保留缺stamp探索轮和proxy描述纠正；完整业务KV/receipt/序列及自有进程/挂载核对，不外推副本文件服务、自动切主或跨机Data灾备。
 
 [Eventual Meta 性能基准](eventual-meta-performance-20261118.md)及[JSON](eventual-meta-performance-20261118.json)绑定268ebfb干净测试二进制，分开Home本地持久提交、逐事件复制/积压追平、单Gateway loopback和disk-spool快照各阶段；记录默认interval加显式Sync、完整KV/游标校验、原始hash和CPU profile。保留首轮重叠排除，正式各组串行；不能把同机微基准转换成FUSE/XFS、物理网络、完整应用暂停或峰值RSS。

@@ -17,7 +17,7 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 )
 
-const CurrentVersion = 7
+const CurrentVersion = 8
 
 const (
 	entriesBucket  = "entries"
@@ -1348,12 +1348,17 @@ func encodeEntry(entry Entry) ([]byte, error) {
 	data = appendUvarint(data, uint64(entry.Rdev))
 	data = appendUvarint(data, uint64(len(entry.Chunks)))
 	for _, ref := range entry.Chunks {
+		if err := chunk.ValidateLocation(ref); err != nil {
+			return nil, err
+		}
 		data = appendString(data, ref.Hash)
 		data = appendUvarint(data, uint64(ref.RawSize))
 		data = appendUvarint(data, uint64(ref.StoredSize))
 		data = appendString(data, ref.Codec)
 		data = appendString(data, ref.ContentType)
 		data = appendString(data, ref.Manifest)
+		data = appendString(data, ref.DataVolumeID)
+		data = appendString(data, ref.EncodedHash)
 	}
 	data = appendUvarint(data, uint64(len(entry.Xattrs)))
 	for _, name := range sortedXattrNames(entry.Xattrs) {
@@ -1373,6 +1378,9 @@ func encodeEntryMetadata(entry Entry) ([]byte, error) {
 }
 
 func encodeChunkRef(ref chunk.Ref) ([]byte, error) {
+	if err := chunk.ValidateLocation(ref); err != nil {
+		return nil, err
+	}
 	data := make([]byte, 0, 96)
 	data = appendString(data, ref.Hash)
 	data = appendUvarint(data, uint64(ref.RawSize))
@@ -1380,6 +1388,8 @@ func encodeChunkRef(ref chunk.Ref) ([]byte, error) {
 	data = appendString(data, ref.Codec)
 	data = appendString(data, ref.ContentType)
 	data = appendString(data, ref.Manifest)
+	data = appendString(data, ref.DataVolumeID)
+	data = appendString(data, ref.EncodedHash)
 	return data, nil
 }
 
@@ -1426,6 +1436,15 @@ func decodeChunkRef(data []byte) (chunk.Ref, error) {
 		return chunk.Ref{}, err
 	}
 	if ref.Manifest, err = readString(); err != nil {
+		return chunk.Ref{}, err
+	}
+	if ref.DataVolumeID, err = readString(); err != nil {
+		return chunk.Ref{}, err
+	}
+	if ref.EncodedHash, err = readString(); err != nil {
+		return chunk.Ref{}, err
+	}
+	if err := chunk.ValidateLocation(ref); err != nil {
 		return chunk.Ref{}, err
 	}
 	if offset != len(data) {
@@ -1513,7 +1532,7 @@ func decodeEntry(data []byte) (Entry, error) {
 	}
 	entry.Rdev = uint32(rdev)
 	chunkCount, err := read()
-	if err != nil || chunkCount > uint64(len(data)-offset)/6 {
+	if err != nil || chunkCount > uint64(len(data)-offset)/8 {
 		return Entry{}, errors.New("invalid metadata chunk count")
 	}
 	entry.Chunks = make([]chunk.Ref, 0, int(chunkCount))
@@ -1539,6 +1558,15 @@ func decodeEntry(data []byte) (Entry, error) {
 			return Entry{}, err
 		}
 		if ref.Manifest, err = readString(); err != nil {
+			return Entry{}, err
+		}
+		if ref.DataVolumeID, err = readString(); err != nil {
+			return Entry{}, err
+		}
+		if ref.EncodedHash, err = readString(); err != nil {
+			return Entry{}, err
+		}
+		if err := chunk.ValidateLocation(ref); err != nil {
 			return Entry{}, err
 		}
 		entry.Chunks = append(entry.Chunks, ref)

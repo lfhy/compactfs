@@ -30,6 +30,7 @@ type directFixture struct {
 	fail         *atomic.Bool
 	calls        *atomic.Int64
 	core         *core.FileSystem
+	dataBackends map[string]*backend.Memory
 }
 
 func newDirectFixture(t *testing.T, cdc bool, names ...string) *directFixture {
@@ -46,10 +47,13 @@ func newDirectFixture(t *testing.T, cdc bool, names ...string) *directFixture {
 	var members []clusterstore.Member
 	fail := &atomic.Bool{}
 	calls := &atomic.Int64{}
+	dataBackends := make(map[string]*backend.Memory)
 	for i := 0; i < 3; i++ {
 		id := fmt.Sprint("d", i)
 		k := keys[id]
-		data, err := clusterdata.NewServer(clusterdata.ServerConfig{NodeID: id, StorageIncarnation: "disk", Backend: backend.NewMemory(), StagingDir: t.TempDir(), Authorize: func(r *http.Request, op clusterdata.Operation, tr clusterdata.Transfer) error {
+		objects := backend.NewMemory()
+		dataBackends[id] = objects
+		data, err := clusterdata.NewServer(clusterdata.ServerConfig{NodeID: id, StorageIncarnation: "disk", Backend: objects, StagingDir: t.TempDir(), Authorize: func(r *http.Request, op clusterdata.Operation, tr clusterdata.Transfer) error {
 			_, err := authority.VerifyRequest(r, tr.NodeID, string(op), clusterdata.TransferObject(tr))
 			return err
 		}, SignReceipt: func(r clusterdata.Receipt) (string, error) {
@@ -123,7 +127,7 @@ func newDirectFixture(t *testing.T, cdc bool, names ...string) *directFixture {
 		t.Cleanup(func() { _ = c.Close() })
 		return c
 	}
-	return &directFixture{server, dial(), dial(), fail, calls, fs}
+	return &directFixture{server, dial(), dial(), fail, calls, fs, dataBackends}
 }
 
 func TestDirectCompleteOverwriteNeedsOnlyRF3Uploads(t *testing.T) {

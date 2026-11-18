@@ -69,15 +69,15 @@ XXH3-128 去重、编码及 raw 回退。只在全体子块成功上传后，条
 
 实现采用 [FastCDC 论文](https://www.usenix.org/conference/atc16/technical-sessions/presentation/xia)
 中的跳过 min、Gear 滚动哈希和目标大小前后两阶段判定思路。
-compactfs v1 子块布局固定独立的 SplitMix64 Gear 表、seed、mask 与切点规则，
+compactfs 子块切分固定独立的 SplitMix64 Gear 表、seed、mask 与切点规则，
 不是其他 CDC 实现的边界兼容模式。单元测试固定确定性边界和插入后的重新对齐行为。
 
 边界限定在一个 raw 窗口内，每到下一个窗口重置；没有实现跨整个文件的连续 CDC。
 这样的局部锚点会减少一部分跨窗口去重收益，同时把随机改写限制在受影响窗口，
 避免文件头一次覆盖导致后续全文件重新分块。写请求如何拆分不决定最终内容切点。
 
-顶层引用使用 `compactfs-cdc-v1` 布局，二进制 manifest 内联在 bbolt 的该条 chunk 记录中，
-有序保存叶子哈希、实际长度和 codec。backend 只保存叶子对象，不需要逐个窗口单独存一个索引对象。
+顶层引用使用 `compactfs-cdc-v2` 布局，二进制 manifest 内联在 bbolt 的该条 chunk 记录中，
+有序保存叶子哈希、实际长度、codec及可选DataVolumeID/EncodedHash；本地引用定位为空，分布式引用保留完整canonical表示，见[逻辑卷](data-volume.md)。backend 只保存叶子对象，不需要逐个窗口单独存一个索引对象。
 叶子可跨文件、跨窗口共享。只有一个子块时直接使用叶子引用。
 编码失败仍使用已有重试/CPU 回退；压缩无收益的子块保存 raw。
 失败上传过的叶子可能留下未引用对象，当前仍没有全局 backend GC。

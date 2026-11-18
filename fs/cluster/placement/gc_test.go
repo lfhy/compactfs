@@ -236,3 +236,86 @@ func TestGCRejectsGenerationChangeAndResumesBoundedInventory(t *testing.T) {
 		t.Fatalf("bounded sweep failed to make progress: deleted=%d", deleted)
 	}
 }
+
+func TestGCConservativelyKeepsOldVolumeCopiesAcrossMetadataRestart(t *testing.T) {
+	top := newMaintenanceTopology(t, 4)
+	index := filepath.Join(t.TempDir(), "placement.db")
+	store := top.Open(t, index)
+	t.Cleanup(func() { _ = store.Close() })
+	ctx := context.Background()
+	want := []byte("canonical content survives rebuilding the same logical volume")
+	key, err := chunk.Key(chunk.Hash(want))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.Put(ctx, key, bytes.NewReader(want), int64(len(want))); err != nil {
+		t.Fatal(err)
+	}
+	before, err := store.Lookup(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldVolume, err := store.ResolveVolume(ctx, before.DataVolumeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	drain := before.Replicas[0]
+	top.mu.Lock()
+	for i := range top.members {
+		if top.members[i].NodeID == drain.NodeID {
+			top.members[i].Draining = true
+		}
+	}
+	top.mu.Unlock()
+	opts := MaintenanceOptions{Check: func(context.Context) error { return nil }, VerifyReceipt: func(r clusterdata.Receipt) error {
+		key := strings.Repeat(strings.TrimPrefix(r.NodeID, "n")+"r", 32)
+		return cluster.VerifyReceipt(key, clusterdata.ReceiptBytes(r), r.Signature)
+	}}
+	if report, err := store.Rebalance(ctx, opts); err != nil || report.Moved != 1 || report.Copied != 1 {
+		t.Fatalf("rebalance report=%+v err=%v", report, err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store = top.Open(t, index) // Rebuild only from the durable volume authority.
+	after, err := store.Lookup(ctx, key)
+	if err != nil || after.Reference() != before.Reference() || sameReplicas(after.Replicas, before.Replicas) {
+		t.Fatalf("canonical locator changed across migration/restart: before=%+v after=%+v err=%v", before, after, err)
+	}
+	volume, err := store.ResolveVolume(ctx, before.DataVolumeID)
+	if err != nil || volume.Epoch <= oldVolume.Epoch || !sameReplicas(volume.Replicas, after.Replicas) {
+		t.Fatalf("durable logical volume not rebuilt: %+v err=%v", volume, err)
+	}
+	resolved, err := store.ResolveReference(ctx, before.Reference())
+	if err != nil || !sameReplicas(resolved.Replicas, after.Replicas) {
+		t.Fatalf("old canonical reference did not follow the rebuilt volume: %+v err=%v", resolved, err)
+	}
+	time.Sleep(3 * time.Millisecond)
+	roots := []clusterdata.Descriptor{before.Descriptor}
+	gc := GCOptions{Grace: time.Millisecond, MaxObjects: 100, Freeze: func(_ context.Context, fn func() error) error { return fn() }, Roots: func(context.Context) (GCRoots, error) {
+		return GCRoots{Generation: "frozen-metadata", Descriptors: roots}, nil
+	}, Validate: func(context.Context, string) error { return nil }, Check: func(context.Context) error { return nil }}
+	if report, err := store.GC(ctx, gc); err != nil || report.Deleted != 0 || report.Retained != 4 {
+		t.Fatalf("descriptor root must retain all four physical copies: %+v err=%v", report, err)
+	}
+	member, ok := findMember(top.Members(), drain)
+	if !ok {
+		t.Fatal("old read-plan node disappeared")
+	}
+	got, err := top.client.Get(ctx, clusterdata.Node{NodeID: member.NodeID, Endpoints: member.Endpoints}, clusterdata.Transfer{Descriptor: before.Descriptor, NodeID: drain.NodeID, StorageIncarnation: drain.StorageIncarnation})
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("GC invalidated an old read plan after metadata restart: %q err=%v", got, err)
+	}
+	if got := readObject(t, store, key); !bytes.Equal(got, want) {
+		t.Fatal("current route changed canonical bytes")
+	}
+	roots = nil
+	if report, err := store.GC(ctx, gc); err != nil || report.RemovedPlacements != 1 || report.Deleted != 4 {
+		t.Fatalf("unrooted canonical content must release every historical copy: %+v err=%v", report, err)
+	}
+	for id, node := range top.nodes {
+		if _, err := node.b.Stat(ctx, clusterdata.ObjectKey(before.Descriptor)); !errors.Is(err, backend.ErrNotFound) {
+			t.Fatalf("unrooted copy remains on %s: %v", id, err)
+		}
+	}
+}

@@ -15,6 +15,8 @@ var ErrReplicationSequence = errors.New("invalid replicated metadata sequence")
 
 var replicatedMarkerBucket = []byte("clustermeta_applied_v1")
 
+const replicatedBatchVersion = 6
+
 type replicatedOperation struct {
 	Bucket []byte `json:"bucket"`
 	Key    []byte `json:"key"`
@@ -33,7 +35,7 @@ func PrepareReplication(ctx context.Context, base Engine, fn func(Tx) error) ([]
 	if fn == nil {
 		return nil, errors.New("nil metadata transaction")
 	}
-	batch := replicatedBatch{Version: 5}
+	batch := replicatedBatch{Version: replicatedBatchVersion}
 	err := base.View(ctx, func(base ReadTx) error {
 		tx := &replicatedTx{base: base, edits: map[string]map[string]replicatedOperation{}}
 		if err := fn(tx); err != nil {
@@ -66,7 +68,7 @@ func ApplyReplication(ctx context.Context, base Engine, domain string, seq uint6
 	if err := json.Unmarshal(payload, &batch); err != nil {
 		return err
 	}
-	if batch.Version != 5 || len(batch.Operations) > 1<<20 {
+	if batch.Version != replicatedBatchVersion || len(batch.Operations) > 1<<20 {
 		return errors.New("invalid replicated metadata batch")
 	}
 	err = base.Update(ctx, func(tx Tx) error {

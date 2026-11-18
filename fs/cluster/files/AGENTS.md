@@ -9,7 +9,7 @@
 - 每个命名空间服务端独占一个 core.Access；客户端实现同一接口，三个 export 共享接入方式。不能把远端 KV 当作各客户端的 Namespace。
 - Create/GetAttr/Readdir/SetAttr/Remove/Rename 沿现有 Kind/Entry 传递 socket/FIFO 元数据，仍经过角色、namespace 和 authority 门禁；特殊节点不经 OpenData 分配数据句柄或签发 HTTP/STS 数据计划。IPC 端点由挂载客户端所在主机内核拥有，只持久/复制路径属性，不承诺跨主机或跨挂载通信。
 - Link/Unlink/RenameEntry/RenameEntryFlags 是 writer 控制操作，按已认证 namespace 绑定 inode 和实际 parent/name；响应 Nlink 来自同一共享 inode。rename_entry 的 rename_flags 支持 NoReplace/Exchange；NoReplace 先拒绝已有目标，Exchange 保留两侧 shared DataFile。任一侧活动 direct lease 都挡住实际交换；非最后 unlink/替换不关闭其他名字的 DataFile，不因新增别名复制数据或签发额外传输计划。
-- unlink 在同一个控制 RPC 传 UnlinkKind（Any/NonDirectory/Directory），先验证参数，再查询当前目标并在租约或 CloseLocal 前校验类型，core/meta 最终事务重验；不额外从 FUSE 发 Lookup。Unknown 为 EINVAL，错类不关闭共享 DataFile，不放宽 writer/namespace/Gate。files 协议11/12拒绝会忽略此语义的旧端，不自动重放删除。
+- unlink 在同一个控制 RPC 传 UnlinkKind（Any/NonDirectory/Directory），先验证参数，再查询当前目标并在租约或 CloseLocal 前校验类型，core/meta 最终事务重验；不额外从 FUSE 发 Lookup。Unknown 为 EINVAL，错类不关闭共享 DataFile，不放宽 writer/namespace/Gate。files 协议13/14拒绝会忽略此语义的旧端，不自动重放删除。
 - WebSocket 仅传有界控制消息；文件内容走同端口 HTTP body，以短期、精确范围 STS 授权，完整长度和 XXH3-128 校验后才写入或交付。
 - 每 inode 共享一个 DataFile 并排序操作；句柄绑定认证主体与会话，有界数量、计划期限与会话清理。未完成请求的网络错误不能解释为操作未提交，也不自动重放修改。
 - 本包依赖组装方传入权威 Gate；结果不确定时控制和既有 HTTP 计划一并停止准入。删除/替换打开文件最后链接由 core 保留 orphan，旧远端 FD 可继续 Stat/读写；最终远端 release 归还共享 core 引用。
@@ -20,7 +20,7 @@
 
 - Close失败保留共享文件与句柄；停止RPC后仍可用新context重试，等待后台任务/文件锁遵守期限。服务器文件同步错误不能把内部副本取消映射为EINTR，避免系统调用无限自动重试。
 
-- direct 写入：Meta 单 inode 租约/完整版本 → 客户端编码 → RF3 同表示上传 → 签名 receipt → placement 发布 → backend/history 元数据提交。每次 Write 已确认 backend；proxy 只改变路由。完整覆盖不读旧数据，raw fixed 借用请求拥有的不可变 buffer 到三个 PUT 全部退出。
+- direct 写入：Meta 单 inode 租约/完整版本 → 批量内容去重探测 → miss 才编码/分配 DataVolume → RF3 同表示上传 → 签名 receipt → placement 发布 → backend/history 元数据提交。每次 Write 已确认 backend；proxy 只改变路由。完整覆盖不读旧数据，raw fixed 借用请求拥有的不可变 buffer 到三个 PUT 全部退出。
 - 双入口写入有签名 HEAD 探测，成功入口按 node/incarnation/地址缓存一分钟，上限1024；失败只失效缓存，不自动重放 PUT。读取竞速由 data 管理，解码和完整窗口校验后才交付。
 
 - compute.members/plan 只向 writer 发放 compute-only STS；调度不授予数据或元数据写权限。客户端有界刷新租约成员，按网络/排队成本选节点并保留同格式 CPU 回退；proxy 同样经 /nodes 路由。
@@ -37,12 +37,14 @@
 
 - 新client在direct.read/direct.begin请求grant_format=2，Meta仅对该协商格式按node/incarnation批量签读取STS，每页最多256个精确ObjectScope，并在响应字典只传一次票据；写票的upload/attempt不合并。缺省旧格式继续逐对象inline；新client兼容旧server响应，未知格式和无效字典引用拒绝，签发失败不得返回半计划。
 
-- schema7文件服务协议为默认空间v11/命名空间v12，显式拒绝旧协议；Entry和AttrUpdate传递atime/mtime/ctime与精确atime setter，服务端ctime由权威meta/core维护。direct提交更新时间与本地一致，backend表示替换不更新时间；noatime读取不发额外修改RPC。
+- schema8文件服务协议为默认空间v13/命名空间v14，显式拒绝旧协议；Entry和AttrUpdate传递atime/mtime/ctime与精确atime setter，服务端ctime由权威meta/core维护。direct提交更新时间与本地一致，backend表示替换不更新时间；noatime读取不发额外修改RPC。
 
 - `reference.go` 的 inode.retain/release 为远端目录 FD 保留 core.InodeReference，ID 绑定 namespace/principal/session 与连接 generation，与普通 handle 共用 MaxHandles 预算；读者允许持有目录引用。session 关闭/过期、Server.Close 释放引用，失败保持可重试资源。打开目标替换不预先关闭共享 DataFile；lease 门禁和原有确认边界仍有效。
 
-- symlink 是writer控制操作，readlink是reader查询；均通过已认证namespace和权威Gate。target用显式[]byte的JSON base64字段往返，Entry通用JSON不传target，保留非UTF8路径。Readlink可重新认证重试一次，Symlink结果未知不重放；既有inode数值相同也不允许跨namespace查目标。协议v11/v12拒绝旧客户端/服务端。
+- symlink 是writer控制操作，readlink是reader查询；均通过已认证namespace和权威Gate。target用显式[]byte的JSON base64字段往返，Entry通用JSON不传target，保留非UTF8路径。Readlink可重新认证重试一次，Symlink结果未知不重放；既有inode数值相同也不允许跨namespace查目标。协议v13/v14拒绝旧客户端/服务端。
 
-- mknod是不可自动重放的writer mutation，CreateDevice按认证namespace及权威Gate保存rdev，reader只能查询。设备inode不允许OpenData、HTTP数据计划或STS；远端只复制设备号，不访问服务端的宿主设备。schema7默认/命名空间协议11/12显式拒绝旧协议。
+- mknod是不可自动重放的writer mutation，CreateDevice按认证namespace及权威Gate保存rdev，reader只能查询。设备inode不允许OpenData、HTTP数据计划或STS；远端只复制设备号，不访问服务端的宿主设备。schema8默认/命名空间协议13/14显式拒绝旧协议。
 
-- getxattr/listxattr是可重连重试的reader查询；setxattr/removexattr是不可重放的writer操作，按已认证namespace和权威Gate执行，活动direct租约拒绝修改。name/value使用[]byte控制字段和NUL名单，不能以JSON string/map损坏非UTF8；单值及名单最大64KiB，继续保持有界控制消息。security.capability在共享core处拒绝/隐藏，不能从RPC绕过；服务器仍为整卷角色权限，不声称有逐inode POSIX ACL。协议11/12匹配schema7/history06/batch5。
+- getxattr/listxattr是可重连重试的reader查询；setxattr/removexattr是不可重放的writer操作，按已认证namespace和权威Gate执行，活动direct租约拒绝修改。name/value使用[]byte控制字段和NUL名单，不能以JSON string/map损坏非UTF8；单值及名单最大64KiB，继续保持有界控制消息。security.capability在共享core处拒绝/隐藏，不能从RPC绕过；服务器仍为整卷角色权限，不声称有逐inode POSIX ACL。协议13/14匹配schema8/history07/batch6。
+
+- `direct.lookup` 每页最多256个 `(RawHash, RawSize)`，scope只能来自认证主体；命中先保留可提交引用，不压缩、不上传。`direct.prepare/publish` 必须返回完整 canonical Ref（包括真实 codec、DataVolumeID、EncodedHash），不能仅比较 descriptor。读取从已批准 inode Ref 经 RAM 卷表派生精确对象，不逐内容查位置库；按健康成员批签后仍优先本 region。租约结束、签票失败、会话和服务关闭释放 RAM reservation；不得持文件服务全局锁等待不可取消的 I/O 清理。定位及容量边界见[DataVolume](../../../docs/data-volume.md)。

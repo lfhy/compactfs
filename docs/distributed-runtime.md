@@ -6,7 +6,7 @@
 配置、架构图和当前恢复限制见[最终一致模式](distributed-consistency.md#显式启用-meta-异步复制)。
 以下 quorum、自动换主与协调备份说明描述默认 strict 部署。
 
-Meta 保存 namespace、inode 版本、写租约与 placement，Auth 保存账号、稳定 NamespaceID、AK/revision 和撤销记录。Data 保存不可变编码对象，Compute 只负责计算。地址来自注册租约，持久位置绑定 NodeID 和 storage incarnation；更换磁盘必须产生新的 incarnation。网关发现不参与投票，也不保存文件元数据或 STS 签票密钥。
+Meta 保存 namespace、inode 版本、写租约与 placement，Auth 保存账号、稳定 NamespaceID、AK/revision 和撤销记录。Data 保存不可变编码对象，Compute 只负责计算。地址来自注册租约，文件引用携带稳定 DataVolumeID，卷表保存 RF3 位置，绑定 NodeID 和 storage incarnation；更换磁盘必须产生新的 incarnation。网关发现不参与投票，也不保存文件元数据或 STS 签票密钥。
 
 可选命名空间由 `--namespaces team-a,team-b --namespace-keys 2` 初始化。不同空间使用独立文件树、对象与授权，多个空间共用 Meta 的 namespace/placement 两个应用域及同一共识日志；空名称和 `root` 都表示默认空间。详见[多用户与命名空间](namespace-multiuser.md)。
 
@@ -20,7 +20,7 @@ Meta/Auth 各组的选举、提交和线性化读都要求严格超过本组总�
 
 ## 直连、代理与确认边界
 
-`--data-route direct` 为默认值。Meta 发放精确对象范围的短期 STS，客户端向三个不同 Data 上传，核对持久签名回执，再提交位置索引和 inode 版本。每 inode 同时只有一个写租约，过期票据或版本冲突不能发布引用。Write 返回已确认 RF3 对象和 Meta 多数权重提交，不降级成单份对象确认；失败上传可能留下尚未引用的对象。
+`--data-route direct` 为默认值。客户端先批量查询命名空间内的内容索引，命中复用完整 canonical 引用；miss 才编码并分配逻辑卷。Meta 发放精确对象范围的短期 STS，客户端向三个不同 Data 上传，核对持久签名回执，再提交位置索引和 inode 版本。每 inode 同时只有一个写租约，过期票据或版本冲突不能发布引用。Write 返回已确认 RF3 对象和 Meta 多数权重提交，不降级成单份对象确认；失败上传可能留下尚未引用的对象。
 
 `--data-route proxy` 经接入网关 `/nodes/{nodeID}` 转发相同请求，确认边界不变。跨区域流量先到服务 owner Gateway，再到私网 Data；Data 无需开放公网端口。Data 自动公布 owner Gateway 的固定服务路径，也可显式使用 `--public-domain` 添加入口。同一节点的读可以竞速内外入口，首个合法响应胜出并取消另一个，完整校验后才交付；写入先进行签名 HEAD 探测，再只向一个入口上传，错误不触发 body 重放。
 
@@ -30,6 +30,8 @@ Data 请求默认有两分钟处理期限，可用 `--request-timeout` 或 `[dat
 
 停止 Data/Compute 时先拒绝新请求、取消已有请求并停止注册，再等待最多十秒连接优雅关闭；超时关闭连接后，仍须等待全部已进入 handler 退出，才释放 inventory、worker、设备与状态锁。十秒不表示可以提前释放活跃资源。
 
+DataVolume 的路由、去重键、配置、整卷迁移及版本边界见[逻辑数据卷](data-volume.md)。O(1) 指已批准 chunk 引用到内存卷表的定位；读取仍需 Meta 计划与精确 STS。
+
 ## 压缩服务与调度
 
 `cpfs server compress --codec gzip/lz4/zstd/minlz` 提供 CPU 压缩服务；`--codec fpga-gzip` 等 producer 可复用 `--worker-mode auto|external` 和设备 worker。节点向 Meta 登记算法、编码速率、并发与队列。读取始终按 chunk 保存的 wire codec 解码；远端结果不更小时存 raw，未知 codec、签名错误、长度不符或损坏结果不能发布。远程失败或超时可回退同格式的本地 CPU。
@@ -38,7 +40,7 @@ Data 请求默认有两分钟处理期限，可用 `--request-timeout` 或 `[dat
 
 ## 副本维护与 GC
 
-Meta 默认每十秒执行有界 repair/rebalance，`--maintenance-interval 0` 关闭后台维护。修复完整验证源对象，复制到目标并验证持久签名回执，再在同一共识日志中以 CAS 发布新 RF3 位置。Data 的 `--weight` 覆盖容量权重，`--draining` 避开新放置并由 rebalance 迁出；旧实体不会因位置变更立即删除。要在一个 Data 故障后恢复 RF3，需要健康备用节点与足够容量。
+Meta 默认每十秒执行有界 repair/rebalance，`--maintenance-interval 0` 关闭后台维护。修复完整验证源对象，复制到目标并验证持久签名回执，全部对象成功后再在同一共识日志中以 CAS 一次发布该 DataVolume 的新 RF3 位置。Data 的 `--weight` 覆盖容量权重，`--draining` 避开新放置并由 rebalance 迁出；迁移先封卷并提高 epoch 以拒绝旧上传计划；旧实体不会因位置变更立即删除。要在一个 Data 故障后恢复 RF3，需要健康备用节点与足够容量。
 
 当前 Raft 模式尚未接入跨 leader 的物理删除 fencing，启动时拒绝开启 `--maintenance-gc`；也不能把手动 GC 当成可用的绕行入口。repair/rebalance、备份保护登记与对账仍可使用，命令见[运行维护](distributed-operations.md#修复与迁移)。
 

@@ -40,7 +40,7 @@ func TestNativeReplicatedApplyAndWatermarkRecoverTogether(t *testing.T) {
 	if err := ApplyReplication(ctx, e, "namespace", 9, payload); err != nil {
 		t.Fatal(err)
 	}
-	bad := []byte(`{"version":5,"operations":[{"bucket":"ZnV0dXJlLWV4dGVuc2lvbg==","key":"/y9rZXk=","value":"cGFydGlhbA=="},{"bucket":"","key":"eA=="}]}`)
+	bad := []byte(`{"version":6,"operations":[{"bucket":"ZnV0dXJlLWV4dGVuc2lvbg==","key":"/y9rZXk=","value":"cGFydGlhbA=="},{"bucket":"","key":"eA=="}]}`)
 	if err := ApplyReplication(ctx, e, "namespace", 12, bad); err == nil {
 		t.Fatal("accepted invalid second edit")
 	}

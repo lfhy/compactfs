@@ -15,7 +15,7 @@ func TestVolumeRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const golden = "43465346524d3031000200020000000000400000000000000000000000000000000000000000000000000000000000000000000000000008787868332d313238"
+	const golden = "43465346524d3031000200030000000000400000000000000000000000000000000000000000000000000000000000000000000000000008787868332d313238"
 	if got := fmt.Sprintf("%x", data); got != golden {
 		t.Fatalf("v2 record = %s, want %s", got, golden)
 	}
@@ -51,7 +51,8 @@ func TestVolumeRejectsUnsupportedOrMalformedRecords(t *testing.T) {
 		{name: "magic", data: corrupt(func(value []byte) { value[0] = 'X' }), err: ErrInvalidFormat},
 		{name: "version", data: corrupt(func(value []byte) { value[magicBytes+1] = 3 }), err: ErrUnsupported},
 		{name: "v1 short record", data: corrupt(func(value []byte) { value[magicBytes+1] = 1 })[:38], err: ErrUnsupported},
-		{name: "registry", data: corrupt(func(value []byte) { value[magicBytes+3] = 3 }), err: ErrUnsupported},
+		{name: "registry", data: corrupt(func(value []byte) { value[magicBytes+3] = 4 }), err: ErrUnsupported},
+		{name: "previous registry", data: corrupt(func(value []byte) { value[magicBytes+3] = 2 }), err: ErrUnsupported},
 		{name: "chunk size", data: corrupt(func(value []byte) { clear(value[magicBytes+4 : magicBytes+12]) }), err: ErrInvalidFormat},
 		{name: "features", data: corrupt(func(value []byte) { value[magicBytes+12] = 1 }), err: ErrUnsupported},
 		{name: "hash length", data: corrupt(func(value []byte) { value[magicBytes+46] = 7 }), err: ErrInvalidFormat},

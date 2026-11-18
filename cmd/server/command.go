@@ -21,6 +21,9 @@ import (
 
 // Command owns the cpfs server command and its component lifetimes.
 type Command struct {
+	dataVolumeBytesText                                                                                          string
+	dataVolumeBytes                                                                                              int64
+	dataVolumeObjects, dataVolumeSlots                                                                           int
 	gatewayOptions                                                                                               conf.GatewayOptions
 	externalAuth                                                                                                 bool
 	authServer, gatewayKey                                                                                       string
@@ -165,6 +168,13 @@ func (c *Command) Init(args ...string) error {
 			return errors.New("request-timeout 必须为正数")
 		}
 		if c.action == "meta" || c.action == "promote" {
+			var err error
+			if c.dataVolumeBytes, err = conf.ParseBytes(c.dataVolumeBytesText); err != nil || c.dataVolumeBytes < clusterdata.DefaultMaxObjectBytes || c.dataVolumeBytes > 1<<40 {
+				return errors.New("data-volume-bytes 范围8MiB..1TiB")
+			}
+			if c.dataVolumeObjects < 1 || c.dataVolumeObjects > 10000 || c.dataVolumeSlots < 1 || c.dataVolumeSlots > 4096 {
+				return errors.New("data-volume-objects 范围1..10000，data-volume-slots 范围1..4096")
+			}
 			if c.maintenanceInterval < 0 {
 				return errors.New("maintenance-interval 不能为负数")
 			}
@@ -272,6 +282,9 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 		if c.action == "meta" {
 			c.eventual = bindEventualMetaFlags(flags)
 		}
+		flags.StringConfigVar(&c.dataVolumeBytesText, "data-volume-bytes", "meta.data_volume", "bytes", "32MiB", "每个逻辑DataVolume的编码对象容量上限")
+		flags.IntConfigVar(&c.dataVolumeObjects, "data-volume-objects", "meta.data_volume", "objects", 64, "每个逻辑DataVolume的唯一对象数上限")
+		flags.IntConfigVar(&c.dataVolumeSlots, "data-volume-slots", "meta.data_volume", "slots", 64, "每个命名空间并行分配DataVolume的写入槽数")
 		flags.StringVar(&c.clusterIndex, "cluster-index", "", "RF3 对象索引路径；默认 metadata 路径加 .cluster-objects.db")
 		flags.DurationConfigVar(&c.maintenanceInterval, "maintenance-interval", "meta.maintenance", "interval", 10*time.Second, "后台副本修复与平衡间隔，0关闭")
 		flags.BoolConfigVar(&c.maintenanceGC, "maintenance-gc", "meta.maintenance", "gc", false, "显式启用有界GC，须先登记所有旧备份根")

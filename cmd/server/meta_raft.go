@@ -100,7 +100,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		return err
 	}
 	defer client.Close()
-	store, err := clusterstore.Open(clusterstore.Config{Path: c.indexPath(), Region: cfg.Region, Client: client, Nodes: func() []clusterstore.Member { return storageMembers(registry, cfg) }})
+	store, err := clusterstore.Open(clusterstore.Config{DataVolumeBytes: c.dataVolumeBytes, DataVolumeObjects: c.dataVolumeObjects, DataVolumeSlots: c.dataVolumeSlots, Path: c.indexPath(), Region: cfg.Region, Client: client, Nodes: func() []clusterstore.Member { return storageMembers(registry, cfg) }})
 	if err != nil {
 		return err
 	}

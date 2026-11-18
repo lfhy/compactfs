@@ -195,106 +195,145 @@ func (f *File) writeWindow(ctx context.Context, body []byte, off int64) (err err
 		copy(next, raw)
 	}
 	copy(next[int(off%cs):], body)
-	var memory *backend.Memory
-	var ref chunk.Ref
-	borrowRaw := f.client.encoder.Name() == "raw" && f.client.info.Format.Chunking == "fixed"
-	if borrowRaw {
-		// next belongs to this request until all RF3 uploads finish. Hash and
-		// send it directly, without materializing three in-memory backend copies.
-		ref = chunk.Ref{Hash: chunk.Hash(next), RawSize: size, StoredSize: size, Codec: "raw"}
-	} else {
-		memory = backend.NewMemory()
-		store := &chunk.Store{Backend: memory, Codec: f.client.encoder, Chunking: chunk.ChunkingOptions{Mode: f.client.info.Format.Chunking, MinSize: int(f.client.info.Format.ChunkMin), AvgSize: int(f.client.info.Format.ChunkAvg), MaxSize: int(f.client.info.Format.ChunkMax)}}
-		ref, err = store.Put(ctx, next)
-		if err != nil {
-			return err
-		}
-	}
-	leaves, err := chunk.LeafRefs(ref)
+	options := chunk.ChunkingOptions{Mode: f.client.info.Format.Chunking, MinSize: int(f.client.info.Format.ChunkMin), AvgSize: int(f.client.info.Format.ChunkAvg), MaxSize: int(f.client.info.Format.ChunkMax)}
+	options, err = options.Normalize(int(cs))
 	if err != nil {
 		return err
 	}
-	canonical := make([]chunk.Ref, 0, len(leaves))
-	for _, leaf := range leaves {
-		encoded := next
-		if !borrowRaw {
-			key, _ := chunk.Key(leaf.Hash)
-			reader, readErr := memory.Get(ctx, key)
-			if readErr != nil {
-				return readErr
-			}
-			encoded, err = io.ReadAll(reader)
-			_ = reader.Close()
-			if err != nil {
-				return err
-			}
-		}
-		d, err := clusterdata.NewScopedDescriptor(f.client.info.NamespaceID, leaf.Hash, leaf.RawSize, leaf.Codec, encoded)
+	spans := []chunk.Span{{Start: 0, End: len(next)}}
+	if options.Mode == chunk.FastCDC {
+		spans, err = options.ContentSpans(next)
 		if err != nil {
 			return err
 		}
-		pr, err := f.call(ctx, "direct.prepare", request{Lease: dp.ID, Descriptor: &d, Reference: toWire(leaf)})
-		if err != nil {
-			return err
-		}
-		if pr.Object == nil {
-			return errors.New("missing object upload plan")
-		}
-		obj := *pr.Object
-		if !obj.Existing {
-			receipts := make([]clusterdata.Receipt, len(obj.Grants))
-			var wg sync.WaitGroup
-			errs := make(chan error, len(obj.Grants))
-			for i, g := range obj.Grants {
-				wg.Add(1)
-				go func(i int, g dataGrant) {
-					defer wg.Done()
-					client, e := f.client.dataClient(g)
-					if e != nil {
-						errs <- e
-						return
-					}
-					defer client.Close()
-					node, e := f.client.writeNode(ctx, client, g)
-					if e != nil {
-						errs <- e
-						return
-					}
-					receipt, e := client.Put(ctx, node, g.Transfer, bytes.NewReader(encoded))
-					if e != nil {
-						f.client.forgetWriteRoute(g)
-						errs <- e
-						return
-					}
-					receipts[i] = receipt
-				}(i, g)
-			}
-			wg.Wait()
-			close(errs)
-			for e := range errs {
-				if e != nil {
-					return e
-				}
-			}
-			ack, err := f.call(ctx, "direct.publish", request{Lease: dp.ID, ObjectID: obj.ID, Receipts: receipts})
-			if err != nil {
-				return err
-			}
-			if ack.Object == nil {
-				return errors.New("missing canonical object reference")
-			}
-			obj = *ack.Object
-		}
-		canonical = append(canonical, obj.Ref.ref())
 	}
-	if ref.Codec == chunk.CDCCodec {
-		ref, err = chunk.ManifestReference(ref.Hash, ref.RawSize, canonical)
+	probes := make([]contentProbe, len(spans))
+	for i, span := range spans {
+		probes[i] = contentProbe{Hash: chunk.Hash(next[span.Start:span.End]), RawSize: int64(span.End - span.Start)}
+	}
+	existing := make([]directObject, 0, len(probes))
+	for start := 0; start < len(probes); start += readGrantObjects {
+		page := probes[start:min(start+readGrantObjects, len(probes))]
+		r, err := f.call(ctx, "direct.lookup", request{Lease: dp.ID, Contents: page})
 		if err != nil {
 			return err
 		}
-	} else {
-		ref = canonical[0]
+		if len(r.Objects) != len(page) {
+			return errors.New("invalid deduplication results")
+		}
+		existing = append(existing, r.Objects...)
+	}
+	canonical := make([]chunk.Ref, 0, len(spans))
+	for i, span := range spans {
+		ref, err := f.writeLeaf(ctx, dp.ID, next[span.Start:span.End], probes[i].Hash, existing[i])
+		if err != nil {
+			return err
+		}
+		canonical = append(canonical, ref)
+	}
+	ref, err := chunk.ManifestReference(chunk.Hash(next), size, canonical)
+	if err != nil {
+		return err
 	}
 	_, err = f.call(ctx, "direct.commit", request{Lease: dp.ID, Reference: toWire(ref)})
 	return err
+}
+
+// writeLeaf checks the shared content directory before doing compression. Raw
+// and encoded buffers belong to this call until every replica PUT has exited.
+func (f *File) writeLeaf(ctx context.Context, lease string, raw []byte, hash string, existing directObject) (chunk.Ref, error) {
+	if existing.Existing {
+		return checkedCanonical(existing.Ref.ref(), hash, int64(len(raw)))
+	}
+	var err error
+	encoded := raw
+	leaf := chunk.Ref{Hash: hash, RawSize: int64(len(raw)), StoredSize: int64(len(raw)), Codec: "raw"}
+	if f.client.encoder.Name() != "raw" {
+		memory := backend.NewMemory()
+		store := &chunk.Store{Backend: memory, Codec: f.client.encoder}
+		leaf, err = store.Put(ctx, raw)
+		if err != nil {
+			return chunk.Ref{}, err
+		}
+		key, _ := chunk.Key(leaf.Hash)
+		reader, err := memory.Get(ctx, key)
+		if err != nil {
+			return chunk.Ref{}, err
+		}
+		encoded, err = io.ReadAll(reader)
+		err = errors.Join(err, reader.Close())
+		if err != nil {
+			return chunk.Ref{}, err
+		}
+	}
+	d, err := clusterdata.NewScopedDescriptor(f.client.info.NamespaceID, leaf.Hash, leaf.RawSize, leaf.Codec, encoded)
+	if err != nil {
+		return chunk.Ref{}, err
+	}
+	pr, err := f.call(ctx, "direct.prepare", request{Lease: lease, Descriptor: &d, Reference: toWire(leaf)})
+	if err != nil {
+		return chunk.Ref{}, err
+	}
+	if pr.Object == nil {
+		return chunk.Ref{}, errors.New("missing object upload plan")
+	}
+	obj := *pr.Object
+	if !obj.Existing {
+		receipts := make([]clusterdata.Receipt, len(obj.Grants))
+		var wg sync.WaitGroup
+		errs := make(chan error, len(obj.Grants))
+		for i, g := range obj.Grants {
+			wg.Add(1)
+			go func(i int, g dataGrant) {
+				defer wg.Done()
+				client, e := f.client.dataClient(g)
+				if e != nil {
+					errs <- e
+					return
+				}
+				defer client.Close()
+				node, e := f.client.writeNode(ctx, client, g)
+				if e != nil {
+					errs <- e
+					return
+				}
+				receipt, e := client.Put(ctx, node, g.Transfer, bytes.NewReader(encoded))
+				if e != nil {
+					f.client.forgetWriteRoute(g)
+					errs <- e
+					return
+				}
+				receipts[i] = receipt
+			}(i, g)
+		}
+		wg.Wait()
+		close(errs)
+		for e := range errs {
+			if e != nil {
+				return chunk.Ref{}, e
+			}
+		}
+		ack, err := f.call(ctx, "direct.publish", request{Lease: lease, ObjectID: obj.ID, Receipts: receipts})
+		if err != nil {
+			return chunk.Ref{}, err
+		}
+		if ack.Object == nil {
+			return chunk.Ref{}, errors.New("missing canonical object reference")
+		}
+		obj = *ack.Object
+	}
+	return checkedCanonical(obj.Ref.ref(), hash, int64(len(raw)))
+}
+
+func checkedCanonical(ref chunk.Ref, hash string, size int64) (chunk.Ref, error) {
+	if ref.Hash != hash || ref.RawSize != size || ref.StoredSize < 1 || ref.StoredSize > size || ref.Manifest != "" || ref.Codec == chunk.CDCCodec || ref.Codec == chunk.StagedCodec || ref.DataVolumeID == "" {
+		return chunk.Ref{}, errors.New("invalid canonical object reference")
+	}
+	if _, ok := chunk.LookupCodec(ref.Codec); !ok {
+		return chunk.Ref{}, chunk.ErrUnknownCodec
+	}
+	if err := chunk.ValidateLocation(ref); err != nil {
+		return chunk.Ref{}, err
+	}
+	return ref, nil
 }

@@ -293,6 +293,7 @@ func TestCheckpointRefusesUndrainedLocalRawReferences(t *testing.T) {
 	ctx := context.Background()
 	_, err := f.storage.Namespace().Modify(ctx, f.file.Inode(), func(entry *meta.Entry) error {
 		entry.Chunks[0].Codec = chunk.StagedCodec
+		entry.Chunks[0].DataVolumeID, entry.Chunks[0].EncodedHash = "", ""
 		return nil
 	})
 	if err != nil {

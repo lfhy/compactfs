@@ -385,6 +385,8 @@ Meta/Auth 默认使用独立的加权 Raft 组；未配置成员时加入自身�
 
 Meta 默认后台 repair/rebalance，Data 可 draining 迁出；Raft 模式尚未开放跨 leader 物理 GC。支持协调备份与保护根，独立 Auth 另行备份；严格恢复永久退休用户旧 AK。固定成员暂不支持在线变更票权，完整 WAL 暂不压缩。恢复边界见[Auth Raft](docs/weighted-auth.md)，真实故障与重建证据见[跨机回归](docs/weighted-crosshost-validation-20261109.md)。
 
+[DataVolume](docs/data-volume.md) 将 chunk 的逻辑定位与物理 Data 节点分开；同命名空间按内容去重，命中跳过压缩和上传。
+
 公开集群组件归于 `fs/cluster`：基础 RPC/身份/STS 保留父包，`auth`、`authority`、`placement`、`files`、`backup`、`data`、`gateway` 分别实现账号、共识应用日志、RF3位置、远程文件、备份、对象流和网关。SDK直接导入对应子包，见[目录与导入路径](docs/layout.md)。
 
 ## 性能

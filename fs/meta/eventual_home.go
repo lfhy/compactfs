@@ -195,7 +195,7 @@ func (h *HomeWriter) Mutate(ctx context.Context, fn func(Tx) error) (HomeCommit,
 		if err := fn(recording); err != nil {
 			return err
 		}
-		payload, err := json.Marshal(replicatedBatch{Version: 5, Operations: recording.operations()})
+		payload, err := json.Marshal(replicatedBatch{Version: replicatedBatchVersion, Operations: recording.operations()})
 		if err != nil {
 			return err
 		}

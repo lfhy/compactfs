@@ -18,8 +18,8 @@ import (
 	"github.com/lfhy/compactfs/fs/option"
 )
 
-const Version = 11
-const NamespaceVersion = 12
+const Version = 13
+const NamespaceVersion = 14
 const DefaultMaxIO = 4 << 20
 const controlMessageBytes = 4 << 20
 
@@ -71,6 +71,7 @@ type VolumeInfo struct {
 }
 
 type request struct {
+	Contents     []contentProbe          `json:"contents,omitempty"`
 	ChangesAfter meta.ChangeCursor       `json:"changes_after,omitzero"`
 	XattrName    []byte                  `json:"xattr_name,omitempty"`
 	XattrValue   []byte                  `json:"xattr_value,omitempty"`
@@ -116,6 +117,7 @@ type plan struct {
 }
 
 type reply struct {
+	Objects    []directObject       `json:"objects,omitempty"`
 	Changes    *metadataChangeReply `json:"changes,omitempty"`
 	XattrValue []byte               `json:"xattr_value,omitempty"`
 	Direct     *directPlan          `json:"direct,omitempty"`

@@ -7,8 +7,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sort"
 	"time"
 
+	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/namespace"
 	"github.com/lfhy/compactfs/utils"
 	bolt "go.etcd.io/bbolt"
@@ -61,6 +63,9 @@ func ExportNamespaceSnapshot(ctx context.Context, source, namespaceID, destinati
 			if err != nil {
 				return err
 			}
+			if _, err = to.CreateBucket(volumesBucket); err != nil {
+				return err
+			}
 			if err = from.Bucket(formatBucket).ForEach(func(k, v []byte) error {
 				if err := ctx.Err(); err != nil {
 					return err
@@ -76,12 +81,13 @@ func ExportNamespaceSnapshot(ctx context.Context, source, namespaceID, destinati
 		type entry struct{ k, v []byte }
 		var pending []entry
 		size := 0
+		destinationBucket := volumesBucket
 		flush := func() error {
 			if len(pending) == 0 {
 				return nil
 			}
 			err := output.Update(func(tx *bolt.Tx) error {
-				b := tx.Bucket(objectsBucket)
+				b := tx.Bucket(destinationBucket)
 				for _, record := range pending {
 					if err := b.Put(record.k, record.v); err != nil {
 						return err
@@ -94,6 +100,30 @@ func ExportNamespaceSnapshot(ctx context.Context, source, namespaceID, destinati
 			size = 0
 			return err
 		}
+		if err := from.Bucket(volumesBucket).ForEach(func(k, v []byte) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			var volume DataVolume
+			if err := json.Unmarshal(v, &volume); err != nil {
+				return err
+			}
+			if volume.NamespaceID != namespaceID {
+				return nil
+			}
+			pending = append(pending, entry{bytes.Clone(k), bytes.Clone(v)})
+			size += len(k) + len(v) + 48
+			if size >= 8<<20 {
+				return flush()
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		if err := flush(); err != nil {
+			return err
+		}
+		destinationBucket = objectsBucket
 		if err := from.Bucket(objectsBucket).ForEach(func(k, v []byte) error {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -169,6 +199,8 @@ func namespaceReplacementMutations(ctx context.Context, current, selected, names
 	}); err != nil {
 		return nil, err
 	}
+	deletions := len(payloads)
+	neededVolumes := make(map[string]bool)
 	if err := WalkSnapshotRecords(ctx, selected, limits, func(key string, r Record) error {
 		if r.Descriptor.NamespaceID != namespaceID {
 			return errors.New("selected placement image contains another namespace")
@@ -179,6 +211,7 @@ func namespaceReplacementMutations(ctx context.Context, current, selected, names
 			}
 			delete(keep, key)
 		}
+		neededVolumes[r.DataVolumeID] = true
 		return appendMutation(indexMutation{Key: key, Record: &r})
 	}); err != nil {
 		return nil, err
@@ -186,5 +219,72 @@ func namespaceReplacementMutations(ctx context.Context, current, selected, names
 	if len(keep) != 0 {
 		return nil, errors.New("referenced placement root absent from selected image")
 	}
-	return payloads, nil
+	objectsEnd := len(payloads)
+	if err := replacementVolumeMutations(ctx, current, selected, namespaceID, neededVolumes, appendMutation); err != nil {
+		return nil, err
+	}
+	// The current scope's object deletions first drain its volume accounting.
+	// Install the selected layouts with zero usage before replaying their
+	// objects; normal Apply rebuilds exact counts while preserving other scopes.
+	ordered := make([][]byte, 0, len(payloads))
+	ordered = append(ordered, payloads[:deletions]...)
+	ordered = append(ordered, payloads[objectsEnd:]...)
+	ordered = append(ordered, payloads[deletions:objectsEnd]...)
+	return ordered, nil
+}
+
+func replacementVolumeMutations(ctx context.Context, current, selected, namespaceID string, needed map[string]bool, appendMutation func(indexMutation) error) error {
+	from, err := bolt.Open(selected, 0600, &bolt.Options{ReadOnly: true, Timeout: time.Second})
+	if err != nil {
+		return err
+	}
+	defer from.Close()
+	previous, err := bolt.Open(current, 0600, &bolt.Options{ReadOnly: true, Timeout: time.Second})
+	if err != nil {
+		return err
+	}
+	defer previous.Close()
+	ids := make([]string, 0, len(needed))
+	for id := range needed {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return from.View(func(source *bolt.Tx) error {
+		return previous.View(func(old *bolt.Tx) error {
+			for _, id := range ids {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				volume, err := volumeInTx(source, id)
+				if err != nil {
+					return err
+				}
+				if volume.NamespaceID != namespaceID {
+					return errors.New("selected data volume belongs to another namespace")
+				}
+				volume.Objects, volume.EncodedBytes = 0, 0
+				mutation := indexMutation{Volume: &volume}
+				if raw := old.Bucket(volumesBucket).Get([]byte(id)); raw != nil {
+					var currentVolume DataVolume
+					if json.Unmarshal(raw, &currentVolume) != nil || validateVolume(currentVolume) != nil || currentVolume.NamespaceID != namespaceID {
+						return errors.New("selected data volume conflicts with another namespace")
+					}
+					// Apply's preceding deletions rewrite nonempty volumes with
+					// zero accounting. Already empty rows remain byte-identical.
+					if currentVolume.Objects != 0 {
+						currentVolume.Objects, currentVolume.EncodedBytes = 0, 0
+						raw, err = json.Marshal(currentVolume)
+						if err != nil {
+							return err
+						}
+					}
+					mutation.VolumeExpected = chunk.Hash(raw)
+				}
+				if err := appendMutation(mutation); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	})
 }

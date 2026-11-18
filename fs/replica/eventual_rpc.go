@@ -55,7 +55,7 @@ func validEventualHome(home meta.HomeConfig) bool {
 	if home.Domain == "" || home.HomeIncarnation == "" || home.HomeEpoch == "" {
 		return false
 	}
-	_, err := meta.NewHomeMutationEvent(home.Domain, home.HomeIncarnation, home.HomeEpoch, 1, []byte(`{"version":5,"operations":[]}`))
+	_, err := meta.NewHomeMutationEvent(home.Domain, home.HomeIncarnation, home.HomeEpoch, 1, []byte(`{"version":6,"operations":[]}`))
 	return err == nil
 }
 

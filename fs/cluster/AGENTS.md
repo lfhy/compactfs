@@ -8,7 +8,7 @@
 | --- | --- |
 | [auth](auth/AGENTS.md) | 持久账号/namespace/AK目录、资源策略、撤销feed和精确STS |
 | [authority](authority/AGENTS.md) | Meta/Auth共用应用WAL、确定Apply、quorum门禁和Raft适配 |
-| [placement](placement/AGENTS.md) | RF3选址、持久对象索引、CAS、repair/rebalance与GC原语 |
+| [placement](placement/AGENTS.md) | RF3选址、命名空间内容索引、DataVolume内存路由、整卷CAS迁移与GC原语 |
 | [files](files/AGENTS.md) | 远程core.Access、文件会话/租约与精确传输计划 |
 | [backup](backup/AGENTS.md) | 协调镜像、manifest、完整与单空间离线恢复 |
 | [data](data/AGENTS.md) | 不可变对象HTTP流、完整性校验、签名回执与有界转发 |

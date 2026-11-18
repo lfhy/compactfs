@@ -121,8 +121,7 @@ func (s Store) validateNamespaceLocal(ctx context.Context, c Checkpoint) ([]Obje
 			return nil, fmt.Errorf("selected namespace reference is absent from placement: %s", ref.Hash)
 		}
 		needed[key] = true
-		d := roots[index].Record.Descriptor
-		if d.RawHash != ref.Hash || d.RawSize != ref.RawSize || d.EncodedSize != ref.StoredSize || d.Codec != ref.Codec {
+		if !referenceMatchesRecord(ref, roots[index].Record) {
 			return nil, errors.New("selected namespace reference differs from placement")
 		}
 	}

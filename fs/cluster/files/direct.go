@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
 	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
@@ -45,6 +46,11 @@ type directObject struct {
 	Existing bool        `json:"existing"`
 	Grants   []dataGrant `json:"grants,omitempty"`
 }
+
+type contentProbe struct {
+	Hash    string `json:"hash"`
+	RawSize int64  `json:"raw_size"`
+}
 type preparedObject struct {
 	prepared  clusterstore.Prepared
 	ref       chunk.Ref
@@ -69,7 +75,7 @@ type storedReferences interface {
 func (s *Server) liveLease(f *sharedFile) bool {
 	for id, l := range s.leases {
 		if time.Now().After(l.plan.Expires) {
-			delete(s.leases, id)
+			s.dropLease(id)
 			continue
 		}
 		if l.file == f {
@@ -81,9 +87,18 @@ func (s *Server) liveLease(f *sharedFile) bool {
 func (s *Server) revokeLeases(handle, session string) {
 	for id, l := range s.leases {
 		if handle != "" && l.handle == handle || session != "" && l.session == session {
-			delete(s.leases, id)
+			s.dropLease(id)
 		}
 	}
+}
+
+func (s *Server) dropLease(id string) {
+	if l := s.leases[id]; l != nil && s.cfg.Store != nil {
+		for _, obj := range l.objects {
+			s.cfg.Store.ReleasePrepared(obj.prepared)
+		}
+	}
+	delete(s.leases, id)
 }
 func (s *Server) grants(ctx context.Context, p cluster.Principal, rec clusterstore.Record, op clusterdata.Operation, planID, upload, attempt string, expiry time.Time) ([]dataGrant, error) {
 	var result []dataGrant
@@ -123,12 +138,16 @@ func (s *Server) readGrants(ctx context.Context, p cluster.Principal, records []
 		grant dataGrant
 	}
 	nodes := make(map[target]clusterdata.Node)
+	regions := make(map[target]string)
 	for _, member := range s.cfg.Store.Members() {
 		if member.Healthy {
-			nodes[target{member.NodeID, member.StorageIncarnation}] = clusterdata.Node{NodeID: member.NodeID, Endpoints: member.Endpoints}
+			key := target{member.NodeID, member.StorageIncarnation}
+			nodes[key] = clusterdata.Node{NodeID: member.NodeID, Endpoints: member.Endpoints}
+			regions[key] = member.Region
 		}
 	}
 	groups := make(map[target][]pending)
+	preferred := make(map[string]map[target]int)
 	seen := make(map[string]bool)
 	for _, record := range records {
 		d := record.Descriptor
@@ -139,9 +158,11 @@ func (s *Server) readGrants(ctx context.Context, p cluster.Principal, records []
 			continue
 		}
 		seen[d.ObjectID] = true
+		preferred[d.RawHash] = make(map[target]int, len(record.Replicas))
 		available := false
-		for _, replica := range record.Replicas {
+		for rank, replica := range record.Replicas {
 			key := target{replica.NodeID, replica.StorageIncarnation}
+			preferred[d.RawHash][key] = rank
 			if node, ok := nodes[key]; ok {
 				t := clusterdata.Transfer{Descriptor: d, NodeID: key.node, StorageIncarnation: key.incarnation}
 				groups[key] = append(groups[key], pending{d.RawHash, dataGrant{Node: node, Transfer: t}})
@@ -181,6 +202,18 @@ func (s *Server) readGrants(ctx context.Context, p cluster.Principal, records []
 			}
 		}
 	}
+	for hash, grants := range result {
+		ranks := preferred[hash]
+		region := s.cfg.Store.Region()
+		sort.SliceStable(grants, func(i, j int) bool {
+			a, b := grants[i].Transfer, grants[j].Transfer
+			ak, bk := target{a.NodeID, a.StorageIncarnation}, target{b.NodeID, b.StorageIncarnation}
+			if region != "" && (regions[ak] == region) != (regions[bk] == region) {
+				return regions[ak] == region
+			}
+			return ranks[ak] < ranks[bk]
+		})
+	}
 	return result, nil
 }
 func (s *Server) makeDirectPlan(ctx context.Context, p cluster.Principal, q request, f *sharedFile, e meta.Entry, writing bool) (directPlan, error) {
@@ -216,11 +249,7 @@ func (s *Server) makeDirectPlan(ctx context.Context, p cluster.Principal, q requ
 				continue
 			}
 			seen[leaf.Hash] = true
-			key, err := chunk.Key(leaf.Hash)
-			if err != nil {
-				return directPlan{}, err
-			}
-			rec, err := s.cfg.Store.Lookup(ctx, key)
+			rec, err := s.cfg.Store.ResolveReference(ctx, leaf)
 			if err != nil {
 				return directPlan{}, err
 			}
@@ -280,10 +309,23 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 		return failure(syscall.ESTALE), nil
 	}
 	if method == "direct.abort" {
-		delete(s.leases, q.Lease)
+		s.dropLease(q.Lease)
 		return reply{}, nil
 	}
 	switch method {
+	case "direct.lookup":
+		if len(q.Contents) < 1 || len(q.Contents) > readGrantObjects {
+			return failure(syscall.EINVAL), nil
+		}
+		objects := make([]directObject, len(q.Contents))
+		for i, probe := range q.Contents {
+			obj, err := s.lookupContent(ctx, l, probe)
+			if err != nil {
+				return failure(err), nil
+			}
+			objects[i] = obj
+		}
+		return reply{Objects: objects}, nil
 	case "direct.prepare":
 		if q.Descriptor == nil || len(l.objects) >= 4096 {
 			return failure(syscall.EINVAL), nil
@@ -301,18 +343,10 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 		if err != nil {
 			return failure(err), nil
 		}
-		if pr.Existing {
-			resolver, ok := s.cfg.FileSystem.(storedReferences)
-			if !ok {
-				return failure(syscall.ENOSYS), nil
-			}
-			ref, err = resolver.StoredReference(ctx, ref.Hash, ref.RawSize)
-			if err != nil {
-				return failure(err), nil
-			}
-		}
+		ref = pr.Record.Reference()
 		id, err := cluster.NewSecret()
 		if err != nil {
+			s.cfg.Store.ReleasePrepared(pr)
 			return failure(err), nil
 		}
 		obj := &preparedObject{prepared: pr, ref: ref, published: pr.Existing}
@@ -321,6 +355,7 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 		if !pr.Existing {
 			out.Grants, err = s.grants(ctx, p, pr.Record, clusterdata.Write, l.plan.ID, pr.UploadID, pr.AttemptID, l.plan.Expires)
 			if err != nil {
+				s.cfg.Store.ReleasePrepared(pr)
 				delete(l.objects, id)
 				return failure(err), nil
 			}
@@ -344,14 +379,8 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 		if err != nil {
 			return failure(err), nil
 		}
-		// An immutable-key race can choose another valid codec. Resolve that one.
-		if rec.Descriptor != obj.prepared.Record.Descriptor {
-			resolver := s.cfg.FileSystem.(storedReferences)
-			obj.ref, err = resolver.StoredReference(ctx, obj.ref.Hash, obj.ref.RawSize)
-			if err != nil {
-				return failure(err), nil
-			}
-		}
+		// The winner may be in another volume even with identical encoded bytes.
+		obj.ref = rec.Reference()
 		obj.published = true
 		return reply{Object: &directObject{ID: q.ObjectID, Ref: toWire(obj.ref), Existing: true}}, nil
 	case "direct.commit":
@@ -387,10 +416,51 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 		if err != nil {
 			return failure(err), nil
 		}
-		delete(s.leases, q.Lease)
+		s.dropLease(q.Lease)
 		return reply{}, nil
 	}
 	return failure(syscall.EINVAL), nil
+}
+
+func (s *Server) lookupContent(ctx context.Context, l *writeLease, probe contentProbe) (directObject, error) {
+	if chunk.ValidateHash(probe.Hash) != nil || probe.RawSize < 1 || probe.RawSize > int64(s.cfg.FileSystem.ChunkSize()) {
+		return directObject{}, syscall.EINVAL
+	}
+	for _, obj := range l.objects {
+		if obj.published && obj.ref.Hash == probe.Hash && obj.ref.RawSize == probe.RawSize {
+			return directObject{Ref: toWire(obj.ref), Existing: true}, nil
+		}
+	}
+	key, _ := chunk.Key(probe.Hash)
+	rec, err := s.cfg.Store.Lookup(ctx, key)
+	if errors.Is(err, backend.ErrNotFound) {
+		return directObject{}, nil
+	}
+	if err != nil {
+		return directObject{}, err
+	}
+	if rec.Descriptor.RawHash != probe.Hash || rec.Descriptor.RawSize != probe.RawSize {
+		return directObject{}, syscall.EIO
+	}
+	if len(l.objects) >= 4096 {
+		return directObject{}, syscall.ENOSPC
+	}
+	pr, err := s.cfg.Store.Prepare(ctx, key, rec.Descriptor)
+	if err != nil {
+		return directObject{}, err
+	}
+	if !pr.Existing {
+		s.cfg.Store.ReleasePrepared(pr)
+		return directObject{}, syscall.EAGAIN
+	}
+	id, err := cluster.NewSecret()
+	if err != nil {
+		s.cfg.Store.ReleasePrepared(pr)
+		return directObject{}, err
+	}
+	ref := pr.Record.Reference()
+	l.objects[id] = &preparedObject{prepared: pr, ref: ref, published: true}
+	return directObject{ID: id, Ref: toWire(ref), Existing: true}, nil
 }
 
 // Quiesce blocks control calls and HTTP mutations, drains mutable file owners,

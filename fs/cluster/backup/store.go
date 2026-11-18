@@ -288,13 +288,18 @@ func (s Store) validateLocal(ctx context.Context, c Checkpoint) ([]ObjectRoot, e
 				return nil, fmt.Errorf("namespace %q reference has no checkpoint placement: %s", id, ref.Hash)
 			}
 			needed[key] = true
-			descriptor := roots[index].Record.Descriptor
-			if descriptor.RawHash != ref.Hash || descriptor.RawSize != ref.RawSize || descriptor.EncodedSize != ref.StoredSize || descriptor.Codec != ref.Codec {
+			if !referenceMatchesRecord(ref, roots[index].Record) {
 				return nil, fmt.Errorf("namespace %q reference differs from checkpoint placement: %s", id, ref.Hash)
 			}
 		}
 	}
 	return referencedRoots(roots, needed), nil
+}
+
+func referenceMatchesRecord(ref chunk.Ref, record clusterstore.Record) bool {
+	d := record.Descriptor
+	return d.RawHash == ref.Hash && d.RawSize == ref.RawSize && d.EncodedSize == ref.StoredSize && d.Codec == ref.Codec &&
+		ref.DataVolumeID == record.DataVolumeID && ref.EncodedHash == d.EncodedHash
 }
 
 // referencedRoots retains placement order while excluding objects left by failed
@@ -416,11 +421,30 @@ func (s Store) validateManifest(key string, m Manifest) error {
 	for _, ns := range m.Header.Namespaces {
 		namespaceIDs[ns.ID] = true
 	}
+	type volumeLayout struct {
+		namespace string
+		replicas  []clusterstore.Replica
+	}
+	volumes := make(map[string]volumeLayout)
 	for _, root := range m.Objects {
 		id, logical, err := clusterstore.UnscopeKey(root.Key)
 		expected, keyErr := chunk.Key(root.Record.Descriptor.RawHash)
-		if err != nil || keyErr != nil || !cleanRelative(logical) || logical != expected || !namespaceIDs[id] || root.Record.Descriptor.NamespaceID != id || seen[root.Key] || root.Record.Descriptor.Validate(1<<30) != nil {
+		if err != nil || keyErr != nil || !cleanRelative(logical) || logical != expected || !namespaceIDs[id] || root.Record.Descriptor.NamespaceID != id || seen[root.Key] || root.Record.Descriptor.Validate(1<<30) != nil || chunk.ValidateHash(root.Record.DataVolumeID) != nil || len(root.Record.Replicas) != clusterstore.Replicas {
 			return errors.New("invalid checkpoint object root")
+		}
+		replicas := append([]clusterstore.Replica(nil), root.Record.Replicas...)
+		sort.Slice(replicas, func(i, j int) bool { return replicas[i].NodeID < replicas[j].NodeID })
+		for i, replica := range replicas {
+			if replica.NodeID == "" || replica.StorageIncarnation == "" || i > 0 && replicas[i-1].NodeID == replica.NodeID {
+				return errors.New("invalid checkpoint data volume replica")
+			}
+		}
+		if previous, ok := volumes[root.Record.DataVolumeID]; ok {
+			if previous.namespace != id || !reflect.DeepEqual(previous.replicas, replicas) {
+				return errors.New("checkpoint data volume has inconsistent replica membership")
+			}
+		} else {
+			volumes[root.Record.DataVolumeID] = volumeLayout{id, replicas}
 		}
 		seen[root.Key] = true
 	}

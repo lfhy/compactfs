@@ -161,6 +161,21 @@ def main():
                 return True
         wait(connected, 'listener ready ' + str(value), (process,))
 
+    def authority_ready(url, kind, service_id, generation, process):
+        ready(url, process)
+        with urllib.request.urlopen(url + '/replicaz', timeout=1) as response:
+            status = json.load(response)
+        assert status['active'] and status['role'] == 'leader' and status['term'] > 0, 'authority is not active'
+        term = status['term']
+        def visible():
+            return all(any(item['kind'] == kind and item['id'] == service_id and
+                           item.get('role') == 'leader' and item.get('epoch') == generation and item.get('term') == term
+                           for item in discover(gateway)['services']) for gateway in gateways)
+        wait(visible, kind + ' current leader routes at every gateway', (process,))
+        report.setdefault('authority_readiness', []).append({'kind': kind, 'id': service_id,
+                                                           'generation': generation, 'term': term,
+                                                           'gateways': [discover(gateway) for gateway in gateways]})
+
     def mounted(point):
         target = str(point.resolve())
         for line in Path('/proc/self/mountinfo').read_text().splitlines():
@@ -220,6 +235,22 @@ def main():
             raise RuntimeError('FUSE workload failed: ' + result.stderr[-2000:])
         report['workload_seconds'].append(time.monotonic() - started)
         return result.stdout.strip()
+
+    def data_payload_usage():
+        usage = []
+        for i, node_id in enumerate(data_ids, 1):
+            if remote_root and i == 3:
+                code = ('import json,sys;from pathlib import Path; '
+                        'files=[p for p in Path(sys.argv[1]).glob("*") if p.is_file()]; '
+                        'print(json.dumps({"objects":len(files),"bytes":sum(p.stat().st_size for p in files)}))')
+                values = json.loads(ssh(['python3', '-c', code, remote_root + '/data-3/objects/clusterdata/v1/objects'],
+                                       capture_output=True, text=True).stdout)
+            else:
+                directory = root / ('data-' + str(i)) / 'objects/clusterdata/v1/objects'
+                files = [path for path in directory.glob('*') if path.is_file()]
+                values = {'objects': len(files), 'bytes': sum(path.stat().st_size for path in files)}
+            usage.append({'node_id': node_id, **values})
+        return usage
 
     namespace_mounts = None
 
@@ -415,13 +446,28 @@ assert not __import__("os").path.exists(sys.argv[2]+"/renamed-A")
         if args.namespaces:
             init_args += ['--namespaces', 'team-a,team-b', '--namespace-keys', '2']
         run(init_args)
+        meta_config = json.loads((root / 'credentials/meta.json').read_text())
+        auth_config = json.loads((root / 'credentials/auth.json').read_text())
+        meta_id, auth_id = meta_config['replica_id'], auth_config['replica_id']
+        for config in (meta_config, auth_config):
+            members = config['consensus']['members']
+            assert len(members) == 1 and members[0]['id'] == config['replica_id'], 'single-member Raft configuration required'
+        data_ids = [json.loads((root / ('credentials/data-' + str(i) + '.json')).read_text())['node_id'] for i in range(1, 4)]
+        # Before Meta can expose its active file service, Data must reach its
+        # bootstrap RPC. The owner gateway's physical route also reaches that
+        # initialization endpoint instead of waiting for the default leader.
+        meta_registration = gateways[0] + '/v1/services/meta/' + meta_id
+        report['service_ids'] = {'meta': meta_id, 'auth': auth_id, 'data': data_ids}
+        report['meta_registration_route'] = meta_registration
         if args.namespaces:
-            report['namespace_catalog'] = json.loads((root / 'credentials/auth.json').read_text())['namespaces']
+            report['namespace_catalog'] = auth_config['namespaces']
         auth_port, meta_port = port(), port()
         auth_args = ['-gw', gateways[1], 'auth', '-port', auth_port, '--host', args.local_address,
                      '--cluster-config', root / 'credentials/auth.json', '--state', root / 'auth/state.db']
         auth = start('auth', auth_args)
         tcp_ready(auth_port, auth)
+        authority_ready('http://' + args.local_address + ':' + str(auth_port), 'auth', auth_id,
+                        auth_config['consensus']['generation'], auth)
         meta_url = 'http://' + args.local_address + ':' + str(meta_port)
         meta_args = ['-gw', gateways[0], 'server', 'meta', '-c', empty,
                      '--cluster-config', root / 'credentials/meta.json', '--external-auth',
@@ -439,22 +485,24 @@ assert not __import__("os").path.exists(sys.argv[2]+"/renamed-A")
                 endpoint = 'http://' + remote_ip + ':' + str(remote_port)
                 subprocess.run(['scp', '-q', str(credential), args.remote_host + ':' + remote_root + '/data-3.json'], check=True)
                 ssh(['chmod', '600', remote_root + '/data-3.json'])
-                start_remote('data-3', ['server', 'data', '-gw', gateways[2], '--cluster-config', remote_root + '/data-3.json',
+                start_remote('data-3', ['server', 'data', '-gw', gateways[2], '--meta-server', meta_registration,
+                             '--cluster-config', remote_root + '/data-3.json',
                              '--listen', '0.0.0.0:' + str(remote_port), '--advertise', endpoint,
                              '--directory', remote_root + '/data-3', '--heartbeat', '200ms'])
                 report['topology'] = 'two physical hosts: local 3 gateways + Auth + Meta + 2 Data + real FUSE; remote SSH-owned Data-3, direct HTTP bulk'
             else:
                 endpoint = 'http://' + args.local_address + ':' + str(port())
-                start('data-' + str(i), ['server', 'data', '-gw', gateways[2], '--cluster-config', credential,
+                start('data-' + str(i), ['server', 'data', '-gw', gateways[2], '--meta-server', meta_registration,
+                      '--cluster-config', credential,
                       '--listen', endpoint.removeprefix('http://'), '--advertise', endpoint,
                       '--directory', root / ('data-' + str(i)), '--heartbeat', '200ms'])
         step('wait independent Auth, Meta and all Data through any gateway')
         def all_services():
-            expected = {('auth', 'auth'), ('meta', 'meta'), ('data', 'data-1'), ('data', 'data-2'), ('data', 'data-3')}
+            expected = {('auth', auth_id), ('meta', meta_id)} | {('data', node_id) for node_id in data_ids}
             return all({(item['kind'], item['id']) for item in discover(url)['services']} == expected for url in gateways)
         wait(all_services, 'service discovery convergence', (auth, meta))
-        ready(meta_url, meta)
-        report['checks'].append('Auth at B, Meta at A and three Data at C are discoverable at every gateway; Data register through C to Meta at A')
+        authority_ready(meta_url, 'meta', meta_id, meta_config['consensus']['generation'], meta)
+        report['checks'].append('single-member Raft Auth at B and Meta at A use generated physical replica IDs at every gateway; three Data owned by C bootstrap through the owner gateway physical Meta route')
 
         payload = random.Random(20261109).randbytes(args.mib * 1048576)
         payload_path = root / 'payload'
@@ -465,6 +513,24 @@ assert not __import__("os").path.exists(sys.argv[2]+"/renamed-A")
         workload('import os,sys; data=open(sys.argv[2],"rb").read(); f=open(sys.argv[1]+"/confirmed","wb",buffering=0); assert f.write(data)==len(data); os.fsync(f.fileno()); f.close()', a, payload_path)
         workload('import sys; assert open(sys.argv[1]+"/confirmed","rb").read()==open(sys.argv[2],"rb").read()', b, payload_path)
         report['checks'].append('two FUSE clients use global -gw without --server; direct write through C and proxy read through B to Data owned by C match after RF3/backend fsync')
+        step('write an identical file through the second FUSE and verify physical RF3 deduplication')
+        before_duplicate = data_payload_usage()
+        assert all(value['objects'] > 0 and value['bytes'] > 0 for value in before_duplicate), 'initial RF3 payloads are empty'
+        assert len({(value['objects'], value['bytes']) for value in before_duplicate}) == 1, 'initial RF3 payload accounting differs across nodes'
+        report['dedup'] = {'payload_bytes': len(payload), 'payload_blake2b': hashlib.blake2b(payload).hexdigest(),
+                           'before_duplicate': before_duplicate}
+        workload('import os,sys; data=open(sys.argv[2],"rb").read(); f=open(sys.argv[1]+"/dedup-copy","wb",buffering=0); assert f.write(data)==len(data); os.fsync(f.fileno()); f.close()', b, payload_path)
+        after_duplicate = data_payload_usage()
+        report['dedup']['after_duplicate'] = after_duplicate
+        assert after_duplicate == before_duplicate, 'duplicate FUSE write increased physical Data payloads'
+        workload('import os,sys; os.unlink(sys.argv[1]+"/confirmed"); assert open(sys.argv[1]+"/dedup-copy","rb").read()==open(sys.argv[2],"rb").read()', a, payload_path)
+        after_unlink = data_payload_usage()
+        report['dedup']['after_unlink'] = after_unlink
+        assert after_unlink == before_duplicate, 'unlink changed shared RF3 payloads'
+        # Retain the survivor under the name consumed by the restart checks.
+        workload('import os,sys; os.rename(sys.argv[1]+"/dedup-copy",sys.argv[1]+"/confirmed")', b)
+        report['dedup']['survivor'] = 'confirmed'
+        report['checks'].append('two FUSE clients write identical payloads to different files; all three physical Data payload counts and bytes stay unchanged on the second write; after unlinking the first, the second reads completely from the other mount')
         if args.namespaces:
             namespace_checks('initial')
 
@@ -479,6 +545,8 @@ assert not __import__("os").path.exists(sys.argv[2]+"/renamed-A")
         step('restart Auth with its persistent generation state')
         auth = start('auth-restarted', auth_args)
         tcp_ready(auth_port, auth)
+        authority_ready('http://' + args.local_address + ':' + str(auth_port), 'auth', auth_id,
+                        auth_config['consensus']['generation'], auth)
         workload('import os,sys; f=open(sys.argv[1]+"/after-auth","wb",buffering=0); assert f.write(b"Auth restarted") == 14; os.fsync(f.fileno()); f.close()', a)
         workload('import sys; assert open(sys.argv[1]+"/after-auth","rb").read()==b"Auth restarted"', b)
         report['checks'].append('same Auth state reopens and authorizes new STS; RF3 write/read succeeds after Auth restart')
@@ -546,7 +614,7 @@ else: raise AssertionError("disabled namespace admitted a write")
             stop(meta, signal.SIGKILL)
             meta = start('meta-restarted', meta_args)
             wait(all_services, 'Meta registration renews after restart', (auth, meta))
-            ready(meta_url, meta)
+            authority_ready(meta_url, 'meta', meta_id, meta_config['consensus']['generation'], meta)
             namespace_checks('after-meta-restart')
             if args.accounts:
                 online_f, _ = mount('online-renamed-after-restart', gateways[2], credentials='online-2.json')
@@ -555,10 +623,9 @@ else: raise AssertionError("disabled namespace admitted a write")
         report['dataset_bytes'] = len(payload)
         report['dataset_blake2b'] = hashlib.blake2b(payload).hexdigest()
         report['gateway_ports'] = gateway_ports
-        report['data_object_counts'] = [sum(path.is_file() for path in (root / ('data-' + str(i)) / 'objects/clusterdata/v1/objects').glob('*')) for i in range(1, 4)]
-        if remote_root:
-            count_code = 'from pathlib import Path;import sys;print(sum(p.is_file() for p in Path(sys.argv[1]).glob("*")))'
-            report['data_object_counts'][2] = int(ssh(['python3', '-c', count_code, remote_root + '/data-3/objects/clusterdata/v1/objects'], capture_output=True, text=True).stdout.strip())
+        final_usage = data_payload_usage()
+        report['data_object_counts'] = [value['objects'] for value in final_usage]
+        report['data_payload_bytes'] = [value['bytes'] for value in final_usage]
         assert all(value > 0 for value in report['data_object_counts']), 'RF3 Data object sets are unexpectedly empty'
         report['success'] = True
         step('all gateway/Auth process checks passed')

@@ -184,8 +184,8 @@ func TestScopedPreparePublishRejectsCrossNamespaceAndSharesCommitter(t *testing.
 			t.Fatal(err)
 		}
 	}
-	if sequence != 3 {
-		t.Fatalf("shared committer sequence=%d want3", sequence)
+	if sequence != 6 {
+		t.Fatalf("shared committer sequence=%d want 3 volumes plus 3 objects", sequence)
 	}
 	if seq, err := root.AppliedSequence(ctx); err != nil || seq != sequence {
 		t.Fatalf("shared domain marker=%d err=%v", seq, err)
@@ -198,10 +198,10 @@ func TestScopedPreparePublishRejectsCrossNamespaceAndSharesCommitter(t *testing.
 	record.Descriptor.NamespaceID = "b"
 	record.Descriptor.ObjectID = record.Descriptor.ID()
 	invalid, _ := json.Marshal(indexMutation{Version: 1, Key: key, Record: &record})
-	if err := root.Apply(ctx, 4, invalid); err == nil {
+	if err := root.Apply(ctx, sequence+1, invalid); err == nil {
 		t.Fatal("replication accepted cross-namespace physical index key")
 	}
-	if seq, _ := root.AppliedSequence(ctx); seq != 3 {
+	if seq, _ := root.AppliedSequence(ctx); seq != sequence {
 		t.Fatal("invalid namespace mutation advanced authority marker")
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"time"
 
@@ -62,6 +63,9 @@ func (s *Store) Snapshot(ctx context.Context, w io.Writer) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if err := s.routingError(); err != nil {
+		return err
+	}
 	return s.db.View(func(tx *bolt.Tx) error {
 		_, err := tx.WriteTo(snapshotWriter{ctx, w})
 		return err
@@ -71,11 +75,20 @@ func (s *Store) Snapshot(ctx context.Context, w io.Writer) error {
 func walkRecords(ctx context.Context, tx *bolt.Tx, validator *Store, maxRecords int, fn func(string, Record) error) (int, error) {
 	format := tx.Bucket(formatBucket)
 	objects := tx.Bucket(objectsBucket)
-	if format == nil || objects == nil || !bytes.Equal(format.Get([]byte("version")), []byte("compactfs-clusterstore-v1")) {
+	if format == nil || objects == nil || tx.Bucket(volumesBucket) == nil || !bytes.Equal(format.Get([]byte("version")), []byte("compactfs-clusterstore-v2")) {
 		return 0, errors.New("unsupported cluster index snapshot")
 	}
+	volumes, err := snapshotVolumes(ctx, tx, maxRecords)
+	if err != nil {
+		return 0, err
+	}
+	type usage struct {
+		objects int
+		bytes   int64
+	}
+	used := make(map[string]usage, len(volumes))
 	count := 0
-	err := objects.ForEach(func(key, value []byte) error {
+	err = objects.ForEach(func(key, value []byte) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -90,24 +103,78 @@ func walkRecords(ctx context.Context, tx *bolt.Tx, validator *Store, maxRecords 
 		if err := json.Unmarshal(value, &record); err != nil {
 			return err
 		}
+		if len(record.Replicas) != 0 {
+			return errors.New("snapshot object duplicates volume replica membership")
+		}
+		if err := hydrateRecord(tx, &record); err != nil {
+			return err
+		}
 		if err := validator.validateRecord(record); err != nil {
 			return err
 		}
 		if namespace != record.Descriptor.NamespaceID {
 			return errors.New("snapshot placement key and descriptor namespace mismatch")
 		}
+		volume, ok := volumes[record.DataVolumeID]
+		if !ok || volume.NamespaceID != namespace {
+			return errors.New("snapshot object references a missing or foreign data volume")
+		}
+		u := used[record.DataVolumeID]
+		if record.Descriptor.EncodedSize > math.MaxInt64-u.bytes {
+			return errors.New("snapshot data volume byte accounting overflow")
+		}
+		u.objects++
+		u.bytes += record.Descriptor.EncodedSize
+		used[record.DataVolumeID] = u
 		count++
 		if fn != nil {
 			return fn(string(key), record)
 		}
 		return nil
 	})
+	if err == nil {
+		for id, volume := range volumes {
+			u := used[id]
+			if volume.Objects != u.objects || volume.EncodedBytes != u.bytes {
+				return count, errors.New("snapshot data volume accounting differs from its objects")
+			}
+		}
+	}
 	return count, err
+}
+
+// snapshotVolumes reads the layout from this image's transaction, never the
+// live Store's newer RAM routing table. Empty volumes are valid, but their
+// accounting is checked together with object references by walkRecords.
+func snapshotVolumes(ctx context.Context, tx *bolt.Tx, limit int) (map[string]DataVolume, error) {
+	b := tx.Bucket(volumesBucket)
+	if b == nil {
+		return nil, errors.New("snapshot has no data volume table")
+	}
+	volumes := make(map[string]DataVolume)
+	err := b.ForEach(func(key, value []byte) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if len(volumes) >= limit {
+			return ErrListLimit
+		}
+		var volume DataVolume
+		if len(value) == 0 || len(value) > 16<<10 || json.Unmarshal(value, &volume) != nil || string(key) != volume.ID || validateVolume(volume) != nil {
+			return errors.New("invalid snapshot data volume")
+		}
+		volumes[volume.ID] = volume
+		return nil
+	})
+	return volumes, err
 }
 
 // WalkRecords visits bounded records without materializing the entire index.
 // The callback must not modify this Store or retain borrowed transaction data.
 func (s *Store) WalkRecords(ctx context.Context, fn func(string, Record) error) error {
+	if err := s.routingError(); err != nil {
+		return err
+	}
 	return s.db.View(func(tx *bolt.Tx) error {
 		_, err := walkRecords(ctx, tx, s, s.cfg.MaxListEntries, fn)
 		return err

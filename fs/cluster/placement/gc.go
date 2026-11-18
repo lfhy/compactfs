@@ -55,8 +55,8 @@ type GCOptions struct {
 	MaxBytes        int64
 	MaxDuration     time.Duration
 	PageSize        int
-	// Freeze MUST prevent Prepare, Publish and metadata/root publication until
-	// fn returns, including while network I/O runs. A sequence check outside
+	// Freeze MUST prevent Prepare, Publish, data-volume route changes and
+	// metadata/root publication until fn returns, including during network I/O. A sequence check outside
 	// this freeze cannot prevent a deletion/publication race. Root capture may
 	// briefly take an authority barrier, but must release it before network I/O.
 	Freeze   func(context.Context, func() error) error

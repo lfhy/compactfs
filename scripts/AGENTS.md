@@ -48,7 +48,7 @@
 
 - verify-cluster-ha.py 在新 /data1 目录启动双Meta、三Data、Gateway和自有FUSE；用校验归属PID的fencer隔离旧主，测试promotion、替换standby、Data gate更新、新客户端读写及新主重启。Gateway显式换upstream，现有客户端不自动迁移；回环计时不冒充跨机带宽。
 
-- verify-gateway-cluster.py 在隔离HOME和/data1运行三网关/独立Auth/Meta/RF3/双FUSE，覆盖对等成员和实例TOML、跨入口direct/proxy、Auth故障拒绝/重启和网关重启；只回收Popen与自有mount，配置凭据留测试目录，不把回环读写称跨机吞吐。
+- verify-gateway-cluster.py 在隔离HOME和/data1运行三网关/单成员Raft独立Auth与Meta/RF3/双FUSE，从生成配置读取物理ReplicaID核对发现；Data通过Meta owner网关的固定服务路径完成bootstrap，避免默认leader入口等待RF3形成启动循环。始终执行双FUSE重复文件写入，枚举三份Data payload数量/字节并断言不增长，删除首文件后另一文件完整读回；报告不含inventory/元数据库开销。Meta/Auth初次启动及重启后等待真实healthz/quorum以及所有Gateway当前generation/term的leader路由再执行新操作，报告保存各次观察；TCP监听或本机health就绪不代替入口路由收敛，未知修改不重放。另覆盖对等成员和实例TOML、跨入口direct/proxy、Auth故障拒绝/重启和网关重启；只回收Popen与自有mount，配置凭据留测试目录，不把回环读写称跨机吞吐。
 
 - verify-gateway-cluster.py --namespaces 复用相同自有进程/挂载清理，增加静态team-a/team-b及每空间两组AK/SK；真实FUSE断言同空间多AK共享、跨空间同路径/同inode隔离、reader拒绝修改、错误SK/空间声明在发布挂载前失败，并以同一Auth原状态及Meta原库重启后复核隔离。需要Go工具链，临时SDK probe仅构建在工作目录，以认证RPC核对各空间VolumeID持久且不同AK同空间一致；CGO_ENABLED=0/GOWORK=off、不改全局配置。报告只记namespace/volume ID、校验结果和自有路径，不输出SK，不覆盖历史验证文件。
 

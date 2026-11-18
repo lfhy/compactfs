@@ -467,7 +467,7 @@ func decodeMutationPayload(payload []byte) (replicatedBatch, error) {
 	if err := json.Unmarshal(payload, &batch); err != nil {
 		return batch, errors.Join(ErrMutationEvent, err)
 	}
-	if batch.Version != 5 || len(batch.Operations) > 1<<20 {
+	if batch.Version != replicatedBatchVersion || len(batch.Operations) > 1<<20 {
 		return batch, ErrMutationEvent
 	}
 	for _, op := range batch.Operations {

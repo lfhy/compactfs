@@ -22,7 +22,7 @@ const (
 	historyTreeBucket     = "history_subtrees"
 	historyStateBucket    = "history_state"
 	restoreOriginsBucket  = "restore_origins"
-	historyMagic          = "CPFSHV06"
+	historyMagic          = "CPFSHV07"
 	historyJournalBucket  = "history_journal"
 	MaxHistoryRecordBytes = 64 << 20
 	// A page may return fewer than Limit records to bound manifest memory.
@@ -615,6 +615,9 @@ func validateHistory(v HistoryVersion) error {
 }
 
 func validateHistoryRef(ref chunk.Ref) error {
+	if err := chunk.ValidateLocation(ref); err != nil {
+		return err
+	}
 	if ref.Hash == "" {
 		if ref != (chunk.Ref{}) {
 			return errors.New("invalid history sparse reference")
@@ -661,7 +664,7 @@ func encodeHistory(v HistoryVersion) ([]byte, error) {
 	}
 	capacity := 128 + len(entry) + len(v.Operation) + len(v.Label) + len(v.Path)
 	for _, patch := range v.Patches {
-		capacity += 96 + len(patch.Ref.Manifest) + len(patch.Ref.ContentType)
+		capacity += 96 + len(patch.Ref.Manifest) + len(patch.Ref.ContentType) + len(patch.Ref.DataVolumeID) + len(patch.Ref.EncodedHash)
 	}
 	capacity = min(capacity, MaxHistoryRecordBytes)
 	data := append(make([]byte, 0, capacity), historyMagic...)

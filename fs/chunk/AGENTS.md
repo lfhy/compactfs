@@ -22,3 +22,8 @@
 - ExistingReference 解析去重胜方实际 codec；ManifestReference 复用版本化 CDC 格式。DecodeVerified 只对有界编码表示解码，验证原文长度/XXH3 后交付；未知算法显式失败，不按当前 encoder 猜测。
 
 - 可选Admission在Put、PutFile、PutFileWithHash共用入口限制完整上传任务，CDC所有叶子与重试只占一个许可，并在成功/失败/取消时释放；编码、完整性检查和持久提交顺序不变。由fs/option与core组装，chunk不依赖RPC调度器。
+
+- Ref 的可选 DataVolumeID/EncodedHash 是可比较的定位与完整表示字段，不参与原文hash/Key。ValidateLocation要求两字段同空或均为32位小写hex，raw表示EncodedHash必须等于Hash，staged/sparse/CDC父引用不可带定位。CDC codec/manifest 为 compactfs-cdc-v2/CFSCDC02，每叶保存两个长度前缀字段并严格校验；旧v1 manifest不双读。
+- ReferenceResolver 是Backend可选的 ResolveChunkReference(ctx,hash,rawSize) 能力，返回唯一已提交表示；普通Put的已有对象、新提交、并发ErrExists和ExistingReference都使用它并核对身份、长度和定位，避免远端payload探测并保留去重胜方位置。无该能力的本地Backend保持Stat+编码识别；chunk不导入cluster。
+
+- RepresentationPutter.PutChunk(ctx,Ref,reader)向有内容目录的Backend明确传原文hash、原文长度、实际codec与编码长度，避免把opaque编码payload误认成raw内容；reader借用、返回前消费且不关闭，错误不能降级成丢失表示描述的普通Put。保留本地FileImporter；并发ErrExists和成功后仍解析canonical引用。

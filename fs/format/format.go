@@ -14,7 +14,7 @@ const (
 	// CurrentVersion is the only volume-format schema this package writes.
 	CurrentVersion = uint16(2)
 	// CodecRegistryVersion freezes the codec-name mapping used by chunk refs.
-	CodecRegistryVersion = uint16(2)
+	CodecRegistryVersion = uint16(3)
 
 	magicBytes   = len(Magic)
 	headerBytes  = magicBytes + 2 + 2 + 8 + 8 + 2 + 8 + 8 + 8 + 2

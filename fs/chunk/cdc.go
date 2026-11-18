@@ -10,7 +10,7 @@ import (
 const (
 	Fixed    = "fixed"
 	FastCDC  = "fastcdc"
-	CDCCodec = "compactfs-cdc-v1"
+	CDCCodec = "compactfs-cdc-v2"
 	MaxParts = 65536
 )
 

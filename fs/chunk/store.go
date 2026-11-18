@@ -255,14 +255,10 @@ func (s *Store) putOnce(ctx context.Context, raw []byte, source *os.File, hash s
 	}
 	statStarted := time.Now()
 	s.metrics.backendStatOps.Add(1)
-	object, statErr := s.Backend.Stat(ctx, key)
+	existing, statErr := s.existingReference(ctx, key, hash, int64(len(raw)))
 	s.metrics.backendStatNanos.Add(time.Since(statStarted).Nanoseconds())
 	if statErr == nil {
-		storedCodec, detectErr := s.existingCodec(ctx, key, object.Size, int64(len(raw)))
-		if detectErr != nil {
-			return Ref{}, detectErr
-		}
-		return Ref{Hash: hash, RawSize: int64(len(raw)), StoredSize: object.Size, Codec: storedCodec}, nil
+		return existing, nil
 	} else if !errors.Is(statErr, backend.ErrNotFound) {
 		s.metrics.backendStatErrors.Add(1)
 		return Ref{}, statErr
@@ -401,7 +397,10 @@ func (s *Store) putOnce(ctx context.Context, raw []byte, source *os.File, hash s
 			}
 			return io.NewSectionReader(objectSource, 0, storedSize)
 		}
-		if putter, ok := s.Backend.(backend.ImmutablePutter); ok {
+		if putter, ok := s.Backend.(RepresentationPutter); ok {
+			ref := Ref{Hash: hash, RawSize: int64(len(raw)), StoredSize: storedSize, Codec: storedCodec}
+			err = putter.PutChunk(ctx, ref, reader())
+		} else if putter, ok := s.Backend.(backend.ImmutablePutter); ok {
 			err = putter.PutImmutable(ctx, key, reader(), storedSize)
 			if errors.Is(err, backend.ErrNotSupported) {
 				err = s.Backend.Put(ctx, key, reader(), storedSize)
@@ -414,19 +413,14 @@ func (s *Store) putOnce(ctx context.Context, raw []byte, source *os.File, hash s
 	if errors.Is(err, backend.ErrExists) {
 		// Another writer may have won with another encoding. Preserve its
 		// published inode and return the actual representation.
-		object, statErr := s.Backend.Stat(ctx, key)
-		if statErr != nil {
-			return Ref{}, statErr
-		}
-		name, detectErr := s.existingCodec(ctx, key, object.Size, int64(len(raw)))
-		if detectErr != nil {
-			return Ref{}, detectErr
-		}
-		return Ref{Hash: hash, RawSize: int64(len(raw)), StoredSize: object.Size, Codec: name}, nil
+		return s.existingReference(ctx, key, hash, int64(len(raw)))
 	}
 	if err != nil {
 		s.metrics.backendPutErrors.Add(1)
 		return Ref{}, fmt.Errorf("store chunk %s: %w", hash, err)
+	}
+	if _, ok := s.Backend.(ReferenceResolver); ok {
+		return s.existingReference(ctx, key, hash, int64(len(raw)))
 	}
 	return Ref{Hash: hash, RawSize: int64(len(raw)), StoredSize: storedSize, Codec: storedCodec}, nil
 }

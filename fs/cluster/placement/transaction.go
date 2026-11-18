@@ -1,6 +1,7 @@
 package placement
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -19,13 +20,16 @@ import (
 type CommitFunc func(context.Context, func(context.Context, uint64) ([]byte, error)) error
 
 type indexMutation struct {
-	Version  int     `json:"version"`
-	Identity string  `json:"identity,omitempty"`
-	Init     bool    `json:"init,omitempty"`
-	Key      string  `json:"key"`
-	Record   *Record `json:"record,omitempty"`
-	Delete   bool    `json:"delete,omitempty"`
-	Expected string  `json:"expected,omitempty"`
+	Version        int         `json:"version"`
+	Identity       string      `json:"identity,omitempty"`
+	Init           bool        `json:"init,omitempty"`
+	Key            string      `json:"key"`
+	Record         *Record     `json:"record,omitempty"`
+	Delete         bool        `json:"delete,omitempty"`
+	Expected       string      `json:"expected,omitempty"`
+	Volume         *DataVolume `json:"volume,omitempty"`
+	VolumeExpected string      `json:"volume_expected,omitempty"`
+	VolumeEpoch    uint64      `json:"volume_epoch,omitempty"`
 }
 
 // SetCommitter must be called before exposing the store or starting core.
@@ -38,75 +42,145 @@ func (s *Store) Apply(ctx context.Context, sequence uint64, payload []byte) erro
 	if len(payload) > 64<<10 || json.Unmarshal(payload, &m) != nil || m.Version != 1 {
 		return errors.New("invalid replicated object-index mutation")
 	}
-	if !m.Init {
-		if _, _, err := splitScopedKey(m.Key); err != nil {
+	objectMutation := m.Record != nil || m.Delete
+	if !m.Init && !objectMutation && m.Volume == nil {
+		return errors.New("missing index or volume mutation")
+	}
+	if objectMutation {
+		namespace, _, err := splitScopedKey(m.Key)
+		if err != nil {
 			return err
+		}
+		if m.Record != nil && (s.validateRecord(*m.Record) != nil || m.Record.Descriptor.NamespaceID != namespace || m.Delete) {
+			return clusterdata.ErrIntegrity
 		}
 	}
-	if !m.Init && !m.Delete {
-		if m.Record == nil {
-			return errors.New("missing index record")
-		}
-		if err := s.validateRecord(*m.Record); err != nil {
-			return err
-		}
-		namespace, _, err := splitScopedKey(m.Key)
-		if err != nil || namespace != m.Record.Descriptor.NamespaceID {
-			return errors.New("placement key and descriptor namespace mismatch")
-		}
+	if m.Volume != nil && validateVolume(*m.Volume) != nil {
+		return clusterdata.ErrIntegrity
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	// Serialize Sync and RAM publication with native commits so another Apply
+	// cannot publish a newer route and then be overwritten by this older one.
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	// A previous native transaction may already contain this authority sequence
+	// even though its Sync failed. Flush and rebuild before the replay-prefix
+	// shortcut; otherwise a duplicate Apply would leave RAM permanently stale.
+	if s.routingError() != nil {
+		if err := s.syncIndex(); err != nil {
+			return s.failRouting(err)
+		}
+		if err := s.loadVolumes(); err != nil {
+			return s.failRouting(err)
+		}
+	}
+	changed := make(map[string]DataVolume)
+	applied := false
 	err := s.db.Update(func(tx *bolt.Tx) error {
 		f := tx.Bucket(formatBucket)
-		last := f.Get([]byte("authority-sequence"))
-		var local uint64
-		if len(last) == 8 {
-			local = binary.BigEndian.Uint64(last)
-			if sequence > 0 && sequence <= local {
-				return nil
-			}
+		if last := f.Get([]byte("authority-sequence")); len(last) == 8 && sequence > 0 && sequence <= binary.BigEndian.Uint64(last) {
+			return nil
 		}
-		// Authority sequences are global across domains, so placement mutations
-		// can skip numbers consumed by namespace or aborted entries. Authority
-		// applies domains in journal order; Recover checks the full replicated
-		// prefix and this native watermark before activation.
 		b := tx.Bucket(objectsBucket)
-		if m.Expected != "" && chunk.Hash(b.Get([]byte(m.Key))) != m.Expected {
+		if objectMutation && m.Expected != "" && chunk.Hash(b.Get([]byte(m.Key))) != m.Expected {
 			return ErrPlacementChanged
+		}
+		if m.Volume != nil {
+			v := *m.Volume
+			vb := tx.Bucket(volumesBucket)
+			old := vb.Get([]byte(v.ID))
+			encoded, err := json.Marshal(v)
+			if err != nil {
+				return err
+			}
+			if m.VolumeExpected != "" {
+				if old == nil || chunk.Hash(old) != m.VolumeExpected {
+					return ErrPlacementChanged
+				}
+				previous, err := volumeInTx(tx, v.ID)
+				if err != nil || previous.NamespaceID != v.NamespaceID {
+					return clusterdata.ErrIntegrity
+				}
+			} else if old != nil && !bytes.Equal(old, encoded) {
+				return ErrPlacementChanged
+			}
+			if err := vb.Put([]byte(v.ID), encoded); err != nil {
+				return err
+			}
+			changed[v.ID] = v
+		}
+		if objectMutation {
+			oldBytes := b.Get([]byte(m.Key))
+			var old Record
+			if oldBytes != nil {
+				if json.Unmarshal(oldBytes, &old) != nil || s.validateRecord(old) != nil {
+					return clusterdata.ErrIntegrity
+				}
+			}
+			unchanged := m.Record != nil && oldBytes != nil && sameStoredRecord(old, *m.Record)
+			if !unchanged {
+				if oldBytes != nil {
+					v, err := accountRecord(tx, old, -1)
+					if err != nil {
+						return err
+					}
+					changed[v.ID] = v
+				}
+				if m.Delete {
+					if err := b.Delete([]byte(m.Key)); err != nil {
+						return err
+					}
+				} else {
+					v, err := volumeInTx(tx, m.Record.DataVolumeID)
+					if err != nil {
+						return err
+					}
+					if m.VolumeEpoch != 0 && (v.Epoch != m.VolumeEpoch || v.Objects >= s.cfg.DataVolumeObjects || m.Record.Descriptor.EncodedSize > s.cfg.DataVolumeBytes-v.EncodedBytes) {
+						return ErrPlacementChanged
+					}
+					v, err = accountRecord(tx, *m.Record, 1)
+					if err != nil {
+						return err
+					}
+					changed[v.ID] = v
+					data, err := marshalStoredRecord(*m.Record)
+					if err != nil {
+						return err
+					}
+					if err := b.Put([]byte(m.Key), data); err != nil {
+						return err
+					}
+				}
+			}
 		}
 		if m.Identity != "" {
 			if err := f.Put([]byte("storage-identity"), []byte(m.Identity)); err != nil {
 				return err
 			}
 		}
-		if m.Init {
-		} else if m.Delete {
-			if err := b.Delete([]byte(m.Key)); err != nil {
-				return err
-			}
-		} else {
-			data, err := json.Marshal(m.Record)
-			if err != nil {
-				return err
-			}
-			if err = b.Put([]byte(m.Key), data); err != nil {
-				return err
-			}
-		}
 		if sequence > 0 {
 			var seq [8]byte
 			binary.BigEndian.PutUint64(seq[:], sequence)
-			return f.Put([]byte("authority-sequence"), seq[:])
+			if err := f.Put([]byte("authority-sequence"), seq[:]); err != nil {
+				return err
+			}
 		}
+		applied = true
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	if err := s.db.Sync(); err != nil {
-		return err
+	if err := s.syncIndex(); err != nil {
+		return s.failRouting(err)
+	}
+	if !applied {
+		return nil
+	}
+	for _, v := range changed {
+		s.publishVolume(v)
 	}
 	if m.Identity != "" {
 		s.identityMu.Lock()
@@ -116,6 +190,9 @@ func (s *Store) Apply(ctx context.Context, sequence uint64, payload []byte) erro
 	return nil
 }
 func (s *Store) mutation(ctx context.Context, m indexMutation) error {
+	if err := s.routingError(); err != nil {
+		return err
+	}
 	m.Version = 1
 	s.identityMu.RLock()
 	m.Identity = s.identity
@@ -159,36 +236,71 @@ func (s *Store) preferRegion(r Record, members []Member) Record {
 func (s *Store) Members() []Member { return s.cfg.Nodes() }
 
 type Prepared struct {
-	Key       string    `json:"key"`
-	Record    Record    `json:"record"`
-	UploadID  string    `json:"upload_id"`
-	AttemptID string    `json:"attempt_id"`
-	Existing  bool      `json:"existing"`
-	Expires   time.Time `json:"expires"`
+	Key         string    `json:"key"`
+	Record      Record    `json:"record"`
+	UploadID    string    `json:"upload_id"`
+	AttemptID   string    `json:"attempt_id"`
+	Existing    bool      `json:"existing"`
+	Expires     time.Time `json:"expires"`
+	VolumeEpoch uint64    `json:"volume_epoch"`
+	Expected    string    `json:"expected,omitempty"`
 }
 
 func (s *Store) Prepare(ctx context.Context, key string, d clusterdata.Descriptor) (Prepared, error) {
+	return s.prepareObject(ctx, key, d, false, true)
+}
+
+func (s *Store) prepareObject(ctx context.Context, key string, d clusterdata.Descriptor, replace, protect bool) (Prepared, error) {
 	key, err := cleanKey(key)
 	if err != nil {
 		return Prepared{}, err
 	}
-	if err = d.Validate(s.cfg.MaxObjectBytes); err != nil {
+	if err := d.Validate(s.cfg.MaxObjectBytes); err != nil {
 		return Prepared{}, err
 	}
 	if d.NamespaceID != s.namespaceID {
 		return Prepared{}, errors.New("descriptor outside placement namespace")
 	}
+	unlock, err := s.lockAllocation(ctx)
+	if err != nil {
+		return Prepared{}, err
+	}
+	defer unlock()
+	s.expireReservations(time.Now())
+	var expected string
 	if r, e := s.record(ctx, key); e == nil {
-		expires, err := s.protectPrepared(r.Descriptor)
-		return Prepared{Key: key, Record: r, Existing: true, Expires: expires}, err
+		if !replace || r.Descriptor == d {
+			if r.Descriptor.RawHash != d.RawHash || r.Descriptor.RawSize != d.RawSize {
+				if !replace {
+					return Prepared{}, clusterdata.ErrConflict
+				}
+			} else {
+				expires := time.Now().Add(s.cfg.PrepareTTL)
+				var err error
+				if protect {
+					expires, err = s.protectPrepared(r.Descriptor)
+				}
+				return Prepared{Key: key, Record: r, Existing: true, Expires: expires}, err
+			}
+		}
+		expected = fingerprint(r)
 	} else if !errors.Is(e, backend.ErrNotFound) {
 		return Prepared{}, e
+	}
+	if s.reservationCount() >= s.cfg.MaxListEntries {
+		return Prepared{}, errors.New("pending data volume upload limit reached")
 	}
 	physical, err := s.scopedKey(key)
 	if err != nil {
 		return Prepared{}, err
 	}
-	members, err := placementSize(physical, s.cfg.Nodes(), d.EncodedSize)
+	v, shared, err := s.pendingVolume(ctx, physical, d)
+	if err != nil {
+		return Prepared{}, err
+	}
+	if !shared {
+		v, err = s.allocateVolume(ctx, physical, d.EncodedSize)
+	}
 	if err != nil {
 		return Prepared{}, err
 	}
@@ -200,17 +312,28 @@ func (s *Store) Prepare(ctx context.Context, key string, d clusterdata.Descripto
 	if err != nil {
 		return Prepared{}, err
 	}
-	r := Record{Version: 1, Descriptor: d, ModTime: time.Now().UTC()}
-	for _, m := range members {
-		r.Replicas = append(r.Replicas, Replica{m.NodeID, m.StorageIncarnation})
+	expires := time.Now().Add(s.cfg.PrepareTTL)
+	if protect {
+		expires, err = s.protectPrepared(d)
+		if err != nil {
+			return Prepared{}, err
+		}
 	}
-	expires, err := s.protectPrepared(d)
-	return Prepared{Key: key, Record: r, UploadID: upload, AttemptID: attempt, Expires: expires}, err
+	r := Record{Version: 1, DataVolumeID: v.ID, Descriptor: d, Replicas: append([]Replica(nil), v.Replicas...), ModTime: time.Now().UTC()}
+	s.reservationMu.Lock()
+	s.reservations[upload] = volumeReservation{volume: v.ID, epoch: v.Epoch, key: physical, descriptor: d, expires: expires}
+	s.rebuildPendingVolumes()
+	s.reservationMu.Unlock()
+	return Prepared{Key: key, Record: r, UploadID: upload, AttemptID: attempt, Expires: expires, VolumeEpoch: v.Epoch, Expected: expected}, nil
 }
 
-// Publish must receive cryptographically verified durable receipts from the
-// authority. It checks exact planned transfers and all three distinct replicas.
+// Publish accepts externally verified durable receipts. The content-key lock
+// selects one canonical representation and logical volume across all racers.
 func (s *Store) Publish(ctx context.Context, p Prepared, receipts []clusterdata.Receipt) (Record, error) {
+	return s.publishPrepared(ctx, p, receipts, false)
+}
+
+func (s *Store) publishPrepared(ctx context.Context, p Prepared, receipts []clusterdata.Receipt, keyLocked bool) (Record, error) {
 	if p.Expires.IsZero() || !time.Now().Before(p.Expires) {
 		return Record{}, errors.New("prepared publication lease expired")
 	}
@@ -221,15 +344,43 @@ func (s *Store) Publish(ctx context.Context, p Prepared, receipts []clusterdata.
 	if p.Record.Descriptor.NamespaceID != s.namespaceID {
 		return Record{}, errors.New("prepared record outside placement namespace")
 	}
-	unlock, err := s.keyLock(ctx, physical)
+	if !keyLocked {
+		unlock, err := s.keyLock(ctx, physical)
+		if err != nil {
+			return Record{}, err
+		}
+		defer unlock()
+	}
+	unlock, err := s.lockAllocation(ctx)
 	if err != nil {
 		return Record{}, err
 	}
 	defer unlock()
+	defer s.releaseReservation(p.UploadID)
 	if r, e := s.record(ctx, p.Key); e == nil {
-		return r, nil
+		if p.Expected == "" {
+			return r, nil
+		}
+		if fingerprint(r) != p.Expected {
+			return Record{}, ErrPlacementChanged
+		}
 	} else if !errors.Is(e, backend.ErrNotFound) {
 		return Record{}, e
+	} else if p.Expected != "" {
+		return Record{}, ErrPlacementChanged
+	}
+	s.reservationMu.Lock()
+	reservation, ok := s.reservations[p.UploadID]
+	s.reservationMu.Unlock()
+	if !ok || reservation.key != physical || reservation.volume != p.Record.DataVolumeID || reservation.epoch != p.VolumeEpoch || reservation.descriptor != p.Record.Descriptor || !time.Now().Before(reservation.expires) {
+		return Record{}, ErrPlacementChanged
+	}
+	v, err := s.ResolveVolume(ctx, p.Record.DataVolumeID)
+	if err != nil {
+		return Record{}, err
+	}
+	if v.Epoch != p.VolumeEpoch || !sameReplicas(v.Replicas, p.Record.Replicas) {
+		return Record{}, ErrPlacementChanged
 	}
 	if p.Existing || len(receipts) != Replicas || len(p.Record.Replicas) != Replicas {
 		return Record{}, errors.New("three planned durable receipts required")
@@ -240,9 +391,10 @@ func (s *Store) Publish(ctx context.Context, p Prepared, receipts []clusterdata.
 			return Record{}, errors.New("receipt outside upload plan")
 		}
 		matched := false
-		for _, replica := range p.Record.Replicas {
+		for _, replica := range v.Replicas {
 			if r.NodeID == replica.NodeID && r.StorageIncarnation == replica.StorageIncarnation {
 				matched = true
+				break
 			}
 		}
 		if !matched {
@@ -253,11 +405,30 @@ func (s *Store) Publish(ctx context.Context, p Prepared, receipts []clusterdata.
 	if err := s.validateRecord(p.Record); err != nil {
 		return Record{}, err
 	}
-	if err := s.mutation(ctx, indexMutation{Key: physical, Record: &p.Record}); err != nil {
+	if err := s.mutation(ctx, indexMutation{Key: physical, Record: &p.Record, Expected: p.Expected, VolumeEpoch: p.VolumeEpoch}); err != nil {
 		return Record{}, err
 	}
-	return p.Record, nil
+	s.releaseContentReservations(physical, p.Record.Descriptor.RawHash)
+	return s.record(ctx, p.Key)
 }
+
+// Abort releases only the in-memory capacity reservation. Uploaded entities and
+// descriptor protection remain until normal root-aware GC can reclaim them.
+func (s *Store) Abort(ctx context.Context, p Prepared) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.reservationMu.Lock()
+	defer s.reservationMu.Unlock()
+	if reservation, ok := s.reservations[p.UploadID]; ok && reservation.volume == p.Record.DataVolumeID && reservation.descriptor == p.Record.Descriptor {
+		s.releaseReservationLocked(p.UploadID)
+	}
+	return nil
+}
+
+// ReleasePrepared is idempotent and only releases the bounded RAM capacity
+// reservation. Descriptor/Data protection keeps its original expiry.
+func (s *Store) ReleasePrepared(p Prepared) { _ = s.Abort(context.Background(), p) }
 
 // BindAuthorityIdentity publishes the stable backend identity before namespace
 // initialization, including on an empty volume replicated to another path.
@@ -267,6 +438,9 @@ func (s *Store) BindAuthorityIdentity(ctx context.Context) error {
 
 // AppliedSequence is the placement-domain replay marker, not global WAL head.
 func (s *Store) AppliedSequence(ctx context.Context) (seq uint64, err error) {
+	if err = s.routingError(); err != nil {
+		return
+	}
 	if err = ctx.Err(); err != nil {
 		return
 	}

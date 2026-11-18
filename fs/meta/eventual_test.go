@@ -46,7 +46,7 @@ func TestMutationEventOutboxAppendReadAckAndApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	conflicting := event
-	conflicting.Payload = []byte(`{"version":5,"operations":[{"bucket":"ZW50cmllcw==","key":"aW5vZGU=","value":"b3RoZXI="}]}`)
+	conflicting.Payload = []byte(`{"version":6,"operations":[{"bucket":"ZW50cmllcw==","key":"aW5vZGU=","value":"b3RoZXI="}]}`)
 	conflicting.Hash = mutationPayloadHash(conflicting.Payload)
 	if err := ApplyMutationEvent(ctx, target, conflicting); !errors.Is(err, ErrMutationEventConflict) {
 		t.Fatalf("conflicting applied event err %v", err)
@@ -86,7 +86,7 @@ func TestMutationEventOutboxAppendReadAckAndApply(t *testing.T) {
 func TestMutationEventOutboxAtomicPutAndConflict(t *testing.T) {
 	ctx := context.Background()
 	engine := NewMemoryEngine()
-	payload := []byte(`{"version":5,"operations":[]}`)
+	payload := []byte(`{"version":6,"operations":[]}`)
 	event, err := NewMutationEvent("namespace", 7, payload)
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +117,7 @@ func TestMutationEventOutboxAtomicPutAndConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	conflict := event
-	conflict.Payload = []byte(`{"version":5,"operations":[{"bucket":"YQ==","key":"Yg==","value":"Yw=="}]}`)
+	conflict.Payload = []byte(`{"version":6,"operations":[{"bucket":"YQ==","key":"Yg==","value":"Yw=="}]}`)
 	conflict.Hash = mutationPayloadHash(conflict.Payload)
 	if err := outbox.Enqueue(ctx, conflict); !errors.Is(err, ErrMutationEventConflict) {
 		t.Fatalf("conflicting enqueue err %v", err)
@@ -132,7 +132,7 @@ func TestMutationEventValidationAndOrderedRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, seq := range []uint64{1, 3} {
-		event, err := NewMutationEvent("namespace", seq, []byte(`{"version":5,"operations":[]}`))
+		event, err := NewMutationEvent("namespace", seq, []byte(`{"version":6,"operations":[]}`))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -146,7 +146,7 @@ func TestMutationEventValidationAndOrderedRead(t *testing.T) {
 	if _, err := outbox.Read(ctx, 1, 10); err == nil {
 		t.Fatal("read after gap unexpectedly succeeded")
 	}
-	bad, err := NewMutationEvent("namespace", 4, []byte(`{"version":5,"operations":[]}`))
+	bad, err := NewMutationEvent("namespace", 4, []byte(`{"version":6,"operations":[]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestMutationEventValidationAndOrderedRead(t *testing.T) {
 }
 
 func TestMutationEventIdentityIncludesHomeEpoch(t *testing.T) {
-	payload := []byte(`{"version":5,"operations":[]}`)
+	payload := []byte(`{"version":6,"operations":[]}`)
 	a, err := NewHomeMutationEvent("namespace", "incarnation", "epoch-a", 1, payload)
 	if err != nil {
 		t.Fatal(err)
@@ -181,7 +181,7 @@ func TestMutationEventOutboxSurvivesNativeReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	payload := []byte(`{"version":5,"operations":[]}`)
+	payload := []byte(`{"version":6,"operations":[]}`)
 	event, err := NewMutationEvent("namespace", 1, payload)
 	if err != nil {
 		t.Fatal(err)

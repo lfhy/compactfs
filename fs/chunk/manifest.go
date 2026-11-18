@@ -11,12 +11,15 @@ import (
 	"os"
 )
 
-const manifestMagic = "CFSCDC01"
+const manifestMagic = "CFSCDC02"
 
 // LeafRefs expands a CDC reference without I/O. CDC manifests are inline in
 // metadata and contain leaf codec IDs, lengths and hashes in logical order.
 // Nested manifests are rejected, bounding memory, depth and recovery work.
 func LeafRefs(parent Ref) ([]Ref, error) {
+	if err := ValidateLocation(parent); err != nil {
+		return nil, err
+	}
 	if parent.Codec != CDCCodec {
 		if parent.Manifest != "" {
 			return nil, errors.New("leaf chunk has a CDC manifest")
@@ -28,7 +31,7 @@ func LeafRefs(parent Ref) ([]Ref, error) {
 		return nil, errors.New("invalid CDC manifest header")
 	}
 	count := int(binary.BigEndian.Uint32(data[8:12]))
-	if count < 2 || count > MaxParts || count > (len(data)-12)/33 {
+	if count < 2 || count > MaxParts || count > (len(data)-12)/35 {
 		return nil, errors.New("invalid CDC manifest count")
 	}
 	offset := 12
@@ -46,6 +49,21 @@ func LeafRefs(parent Ref) ([]Ref, error) {
 		}
 		ref.Codec = string(data[offset : offset+n])
 		offset += n
+		for _, field := range []*string{&ref.DataVolumeID, &ref.EncodedHash} {
+			if offset >= len(data) {
+				return nil, io.ErrUnexpectedEOF
+			}
+			n := int(data[offset])
+			offset++
+			if n > len(data)-offset {
+				return nil, io.ErrUnexpectedEOF
+			}
+			*field = string(data[offset : offset+n])
+			offset += n
+		}
+		if err := ValidateLocation(ref); err != nil {
+			return nil, err
+		}
 		if _, ok := LookupCodec(ref.Codec); !ok || ref.Codec == CDCCodec || ref.Codec == StagedCodec {
 			return nil, fmt.Errorf("%w: CDC child %q", ErrUnknownCodec, ref.Codec)
 		}
@@ -70,6 +88,9 @@ func makeManifest(refs []Ref) (string, error) {
 	copy(data, manifestMagic)
 	binary.BigEndian.PutUint32(data[8:], uint32(len(refs)))
 	for _, ref := range refs {
+		if err := ValidateLocation(ref); err != nil {
+			return "", err
+		}
 		hash, err := hex.DecodeString(ref.Hash)
 		if err != nil || len(hash) != HashSize || len(ref.Codec) == 0 || len(ref.Codec) > 255 {
 			return "", errors.New("invalid CDC child reference")
@@ -79,6 +100,10 @@ func makeManifest(refs []Ref) (string, error) {
 		data = binary.BigEndian.AppendUint64(data, uint64(ref.StoredSize))
 		data = append(data, byte(len(ref.Codec)))
 		data = append(data, ref.Codec...)
+		for _, field := range []string{ref.DataVolumeID, ref.EncodedHash} {
+			data = append(data, byte(len(field)))
+			data = append(data, field...)
+		}
 	}
 	return string(data), nil
 }

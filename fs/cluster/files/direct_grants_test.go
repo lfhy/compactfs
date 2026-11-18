@@ -40,12 +40,14 @@ func newReadGrantFixture(t testing.TB, count int) *readGrantFixture {
 	t.Helper()
 	keys := make(map[string]cluster.NodeKeys)
 	var members []clusterstore.Member
-	var replicas []clusterstore.Replica
 	for i := range 3 {
 		id := fmt.Sprintf("data-%d", i)
 		keys[id] = cluster.NodeKeys{TokenKey: strings.Repeat(fmt.Sprintf("%dt", i), 32), SecretKey: strings.Repeat(fmt.Sprintf("%ds", i), 32), ReceiptKey: strings.Repeat(fmt.Sprintf("%dr", i), 32)}
-		members = append(members, clusterstore.Member{NodeID: id, StorageIncarnation: "disk", Healthy: true, Endpoints: []string{"http://127.0.0.1:1"}})
-		replicas = append(replicas, clusterstore.Replica{NodeID: id, StorageIncarnation: "disk"})
+		region := "remote"
+		if i == 2 {
+			region = "local"
+		}
+		members = append(members, clusterstore.Member{NodeID: id, Region: region, StorageIncarnation: "disk", Healthy: true, Endpoints: []string{"http://127.0.0.1:1"}})
 	}
 	authority, err := cluster.NewAuthority(cluster.AuthorityConfig{ClusterID: "batch-plan", Incarnation: "incarnation", Nodes: keys})
 	if err != nil {
@@ -56,7 +58,7 @@ func newReadGrantFixture(t testing.TB, count int) *readGrantFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(client.Close)
-	store, err := clusterstore.Open(clusterstore.Config{Path: filepath.Join(t.TempDir(), "placement.db"), Nodes: func() []clusterstore.Member { return members }, Client: client})
+	store, err := clusterstore.Open(clusterstore.Config{Path: filepath.Join(t.TempDir(), "placement.db"), Region: "local", Nodes: func() []clusterstore.Member { return members }, Client: client})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,14 +76,20 @@ func newReadGrantFixture(t testing.TB, count int) *readGrantFixture {
 		if err != nil {
 			t.Fatal(err)
 		}
-		record := clusterstore.Record{Version: 1, Descriptor: descriptor, Replicas: replicas, ModTime: time.Now()}
 		logical, _ := chunk.Key(descriptor.RawHash)
-		physical, _ := clusterstore.ScopedKey("tenant", logical)
-		body, _ := json.Marshal(map[string]any{"version": 1, "key": physical, "record": record})
-		if err = store.Apply(context.Background(), uint64(i+1), body); err != nil {
+		plan, err := scoped.Prepare(context.Background(), logical, descriptor)
+		if err != nil {
 			t.Fatal(err)
 		}
-		refs = append(refs, chunk.Ref{Hash: descriptor.RawHash, RawSize: descriptor.RawSize, StoredSize: descriptor.EncodedSize, Codec: "raw"})
+		receipts := make([]clusterdata.Receipt, len(plan.Record.Replicas))
+		for i, replica := range plan.Record.Replicas {
+			receipts[i] = clusterdata.Receipt{Transfer: clusterdata.Transfer{Descriptor: descriptor, NodeID: replica.NodeID, StorageIncarnation: replica.StorageIncarnation, UploadID: plan.UploadID, AttemptID: plan.AttemptID}, DurableAt: time.Now()}
+		}
+		record, err := scoped.Publish(context.Background(), plan, receipts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refs = append(refs, record.Reference())
 	}
 	ref, err := chunk.ManifestReference(chunk.Hash(raw), int64(len(raw)), refs)
 	if err != nil {
@@ -155,6 +163,9 @@ func TestDirectReadGrantsBatch128LeavesAndBoundActualWire(t *testing.T) {
 	for _, grants := range plan.Leaves {
 		if len(grants) != 3 {
 			t.Fatal("lost readable replica")
+		}
+		if grants[0].Node.NodeID != "data-2" {
+			t.Fatal("batched Auth signing lost the local-region read preference")
 		}
 		for _, grant := range grants {
 			verifyReadGrant(t, f, plan, grant, 128)

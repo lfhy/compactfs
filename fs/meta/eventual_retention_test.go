@@ -76,14 +76,14 @@ func TestEventualOutboxRetentionAndBackpressure(t *testing.T) {
 
 func TestMutationEventRejectsMalformedPayloadAndIdentity(t *testing.T) {
 	for _, domain := range []string{"bad\nnamespace", string([]byte{0xff})} {
-		if _, err := NewMutationEvent(domain, 1, []byte(`{"version":5,"operations":[]}`)); err == nil {
+		if _, err := NewMutationEvent(domain, 1, []byte(`{"version":6,"operations":[]}`)); err == nil {
 			t.Fatalf("accepted malformed identity %q", domain)
 		}
 	}
 	if _, err := NewMutationEvent("ns", 1, []byte("garbage")); err == nil {
 		t.Fatal("accepted malformed payload")
 	}
-	payload := []byte(`{"version":5,"operations":[{"bucket":"cmVwbGljYV9vdXRib3hfdjE=","key":"a2V5","value":"eA=="}]}`)
+	payload := []byte(`{"version":6,"operations":[{"bucket":"cmVwbGljYV9vdXRib3hfdjE=","key":"a2V5","value":"eA=="}]}`)
 	if _, err := NewMutationEvent("ns", 1, payload); err == nil {
 		t.Fatal("accepted internal bucket mutation")
 	}

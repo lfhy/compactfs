@@ -21,7 +21,7 @@ type CodecInfo struct {
 }
 
 var codecRegistry = []CodecInfo{
-	{Name: CDCCodec, Canonical: CDCCodec, Frame: "inline CDC child manifest v1"},
+	{Name: CDCCodec, Canonical: CDCCodec, Frame: "inline CDC child manifest v2 with optional placement locators"},
 	{Name: "raw", Canonical: "raw", Frame: "raw bytes"},
 	{Name: "gzip", Canonical: "gzip", Frame: "RFC 1952 gzip"},
 	{Name: "fpga-gzip", Canonical: "gzip", Frame: "RFC 1952 gzip"},

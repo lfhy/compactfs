@@ -1,0 +1,280 @@
+{
+  "date": "2026-11-18",
+  "scope": "DataVolume routing and namespace-scoped deduplication functional validation; not a throughput benchmark",
+  "source": {
+    "base_revision": "a4b78492ac0269d04754ae0c551e8ba8bfd33039",
+    "vcs_modified": true,
+    "go": "go1.26.0",
+    "cgo_enabled": "0",
+    "go_files_and_module_files": 1030,
+    "manifest": "go-source-manifest-final.json",
+    "script_sha256": "abc99e3c2bdff3094c81810fc1efb65b334e96d6084b26098ed87a41a7e62bd2"
+  },
+  "raw_root": "/data1/compactfs-datavolume-validation-fsjyNgoE",
+  "artifacts_sha256": {
+    "compactfs-final": "f8031c81ff9840bc5b17a94af1bcd2cfaa6a2066bd474ccc1b9e93d8dba65f3c",
+    "go-source-manifest-final.json": "e6d425c249aa939047d085da3a421ed257fb3d14066b698f14faefb71cd411a3",
+    "test-final.log": "3de67fb0edeca3b78f3021d053d3929920364079f7600f4e59ef948a5b28cb0b",
+    "vet-final.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build-final.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "test-server-final.log": "14795b777c35ebfad6f0ccfda65065ff0c94a460d9c986ac38bb6f3cc17780f4",
+    "race.log": "d5b7d5015fa5b9cfd14c866cc36f6c4add2426f36c39f33067d8cc738644b715",
+    "race-placement-final.log": "f81f70492e28366ffae89f601a0a11513f80d1993907ea1fc2563f8d9046b340",
+    "dedup-counts.log": "6e442521ea85ff0d5b9ca27d32329d237e9a269380cabf36c51c12639de8bef8",
+    "gateway-fuse-routes-report.json": "e38d7a012b75b557c9a89d8fb4e1cf329b7f7f7ea8a7849b6e109115b6dad5ee",
+    "cleanup-final.json": "54eae617bfaedaeda57d53abf85c7d97b93bfe0c54cd10710c9ea4ecd3cb8367"
+  },
+  "gateway_fuse": {
+    "root": "/data1/compactfs-datavolume-validation-fsjyNgoE/compactfs-gateway-regression-tehwutjj",
+    "topology": "one host, loopback TCP, 3 peer gateways + independent Auth + single Meta + RF3 Data + real FUSE",
+    "codec": "raw",
+    "chunk_bytes": 1048576,
+    "sync_boundary": "RF3 objects/descriptors plus local Meta namespace/placement fsync; no Meta standby",
+    "dataset_bytes": 1048576,
+    "dataset_blake2b": "a285012c425f095d630adba3a95d393f726fee9fb10bd24bfcee0077afe69ee724c4dd46d998ee32280b21fc582cb5fa135ec137b8d74905602289da35da657d",
+    "dedup": {
+      "payload_bytes": 1048576,
+      "payload_blake2b": "a285012c425f095d630adba3a95d393f726fee9fb10bd24bfcee0077afe69ee724c4dd46d998ee32280b21fc582cb5fa135ec137b8d74905602289da35da657d",
+      "before_duplicate": [
+        {
+          "node_id": "data-1",
+          "objects": 2,
+          "bytes": 2097104
+        },
+        {
+          "node_id": "data-2",
+          "objects": 2,
+          "bytes": 2097104
+        },
+        {
+          "node_id": "data-3",
+          "objects": 2,
+          "bytes": 2097104
+        }
+      ],
+      "after_duplicate": [
+        {
+          "node_id": "data-1",
+          "objects": 2,
+          "bytes": 2097104
+        },
+        {
+          "node_id": "data-2",
+          "objects": 2,
+          "bytes": 2097104
+        },
+        {
+          "node_id": "data-3",
+          "objects": 2,
+          "bytes": 2097104
+        }
+      ],
+      "after_unlink": [
+        {
+          "node_id": "data-1",
+          "objects": 2,
+          "bytes": 2097104
+        },
+        {
+          "node_id": "data-2",
+          "objects": 2,
+          "bytes": 2097104
+        },
+        {
+          "node_id": "data-3",
+          "objects": 2,
+          "bytes": 2097104
+        }
+      ],
+      "survivor": "confirmed"
+    },
+    "data_object_counts": [
+      8,
+      8,
+      8
+    ],
+    "data_payload_bytes": [
+      2277395,
+      2277395,
+      2277395
+    ],
+    "checks": [
+      "join A/B then C/B creates symmetric three-peer membership; each port-specific TOML persists both peers",
+      "single-member Raft Auth at B and Meta at A use generated physical replica IDs at every gateway; three Data owned by C bootstrap through the owner gateway physical Meta route",
+      "two FUSE clients use global -gw without --server; direct write through C and proxy read through B to Data owned by C match after RF3/backend fsync",
+      "two FUSE clients write identical payloads to different files; all three physical Data payload counts and bytes stay unchanged on the second write; after unlinking the first, the second reads completely from the other mount",
+      "real FUSE: two AKs in team-a share writes; equal inode IDs and same paths in team-a/team-b remain isolated; scoped reader reads and rejects truncate/create/rename",
+      "wrong SK and a correct AK/SK carrying the other namespace expectation both fail before FUSE publication",
+      "SIGKILL independent Auth rejects a fresh client connection and rejects a new STS from an existing authenticated FUSE session",
+      "same Auth state reopens and authorizes new STS; RF3 write/read succeeds after Auth restart",
+      "after-auth-restart: scoped STS, fresh second-AK FUSE sessions, reader restrictions and persisted namespace/VolumeIDs remain unchanged",
+      "SIGKILL gateway C, restart without join/peers flags, recover peers from gateway-PORT.toml, renew services and read from a fresh FUSE client",
+      "after-meta-restart: scoped STS, fresh second-AK FUSE sessions, reader restrictions and persisted namespace/VolumeIDs remain unchanged"
+    ],
+    "success": true
+  },
+  "authority_readiness": [
+    {
+      "kind": "auth",
+      "id": "auth-a",
+      "generation": 1,
+      "term": 1,
+      "observed": [
+        {
+          "gateway": "http://127.0.0.1:34069",
+          "role": "leader",
+          "epoch": 1,
+          "term": 1
+        },
+        {
+          "gateway": "http://127.0.0.1:35661",
+          "role": "leader",
+          "epoch": 1,
+          "term": 1
+        },
+        {
+          "gateway": "http://127.0.0.1:50305",
+          "role": "leader",
+          "epoch": 1,
+          "term": 1
+        }
+      ]
+    },
+    {
+      "kind": "meta",
+      "id": "meta-a",
+      "generation": 1,
+      "term": 1,
+      "observed": [
+        {
+          "gateway": "http://127.0.0.1:34069",
+          "role": "leader",
+          "epoch": 1,
+          "term": 1
+        },
+        {
+          "gateway": "http://127.0.0.1:35661",
+          "role": "leader",
+          "epoch": 1,
+          "term": 1
+        },
+        {
+          "gateway": "http://127.0.0.1:50305",
+          "role": "leader",
+          "epoch": 1,
+          "term": 1
+        }
+      ]
+    },
+    {
+      "kind": "auth",
+      "id": "auth-a",
+      "generation": 1,
+      "term": 2,
+      "observed": [
+        {
+          "gateway": "http://127.0.0.1:34069",
+          "role": "leader",
+          "epoch": 1,
+          "term": 2
+        },
+        {
+          "gateway": "http://127.0.0.1:35661",
+          "role": "leader",
+          "epoch": 1,
+          "term": 2
+        },
+        {
+          "gateway": "http://127.0.0.1:50305",
+          "role": "leader",
+          "epoch": 1,
+          "term": 2
+        }
+      ]
+    },
+    {
+      "kind": "meta",
+      "id": "meta-a",
+      "generation": 1,
+      "term": 2,
+      "observed": [
+        {
+          "gateway": "http://127.0.0.1:34069",
+          "role": "leader",
+          "epoch": 1,
+          "term": 2
+        },
+        {
+          "gateway": "http://127.0.0.1:35661",
+          "role": "leader",
+          "epoch": 1,
+          "term": 2
+        },
+        {
+          "gateway": "http://127.0.0.1:50305",
+          "role": "leader",
+          "epoch": 1,
+          "term": 2
+        }
+      ]
+    }
+  ],
+  "attempts": [
+    {
+      "report": "gateway-fuse-report.json",
+      "sha256": "0bd241a6d27fab8e4d1e116fc72c4b1bf85cac6d6446aba4321db48887a6e961",
+      "success": false,
+      "completed_checks": 1,
+      "phase": "discovery timeout before mount: stale physical IDs and default Meta bootstrap route"
+    },
+    {
+      "report": "gateway-fuse-final-report.json",
+      "sha256": "d27c0c3e8032f03cfe4f79eb3bf5c40b69988e3d3ac87759eba96e5194af884d",
+      "success": false,
+      "completed_checks": 7,
+      "phase": "after Auth restart: FUSE write EIO"
+    },
+    {
+      "report": "gateway-fuse-ready-report.json",
+      "sha256": "d39361ab6a7fa5d2c7663e1c9e89e30f40639a857c606e2fbd8ee6e1dc32f8c2",
+      "success": false,
+      "completed_checks": 7,
+      "phase": "after Auth local health readiness: FUSE write EIO"
+    },
+    {
+      "report": "gateway-auth-diagnostic-report.json",
+      "sha256": "f60c7fa2541f6c4295e5396c56bc9766f489b2a783b5ff0dcf5c1524733663e4",
+      "success": false,
+      "completed_checks": 2,
+      "phase": "initial mount failed before planned SDK diagnostic"
+    },
+    {
+      "report": "gateway-auth-routes-diagnostic-report.json",
+      "sha256": "ae505b17e3827d7bcc7ef408c03ff835953be3301f539a7b1d2c7349e4bd4b21",
+      "success": true,
+      "completed_checks": 7,
+      "phase": "diagnostic without namespace suite: current-term Gateway readiness, passed"
+    },
+    {
+      "report": "gateway-fuse-routes-report.json",
+      "sha256": "e38d7a012b75b557c9a89d8fb4e1cf329b7f7f7ea8a7849b6e109115b6dad5ee",
+      "success": true,
+      "completed_checks": 11,
+      "phase": "final maintained script with namespace suite and current-term readiness, passed"
+    }
+  ],
+  "cleanup": {
+    "production_mount_unchanged": true,
+    "remaining_owned_mounts": [],
+    "remaining_owned_product_processes": [],
+    "source_manifest_matches": true,
+    "source_files": 1030
+  },
+  "limits": [
+    "Single host loopback; no cross-host throughput or power-loss claims.",
+    "Data payload byte totals exclude inventory, metadata, directories and allocated-block overhead.",
+    "FUSE partial writes leave older immutable payloads; conservative GC does not imply exactly RF3-times-logical-byte physical use.",
+    "Initial EIO failures lack original RPC errors; routing readiness is supported by the passing diagnostic and final run, not a captured causal trace.",
+    "Full tests/vet and related race passed; final Region constructor field was subsequently retested with cmd/server tests/vet and product build."
+  ]
+}

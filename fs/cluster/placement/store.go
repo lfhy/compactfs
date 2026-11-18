@@ -37,6 +37,7 @@ var (
 	ErrUnavailable       = errors.New("all recorded data replicas unavailable")
 	ErrListLimit         = errors.New("cluster object listing exceeds configured limit")
 	objectsBucket        = []byte("objects-v1")
+	volumesBucket        = []byte("data-volumes-v1")
 	formatBucket         = []byte("format")
 )
 
@@ -65,7 +66,10 @@ type Config struct {
 	MaxListEntries int
 	// PrepareTTL bounds unpublished plans and their GC retention. It must cover
 	// the caller's maximum data/metadata publication lease (default ten minutes).
-	PrepareTTL time.Duration
+	PrepareTTL        time.Duration
+	DataVolumeBytes   int64
+	DataVolumeObjects int
+	DataVolumeSlots   int
 }
 
 type Replica struct {
@@ -73,10 +77,11 @@ type Replica struct {
 	StorageIncarnation string `json:"storage_incarnation"`
 }
 type Record struct {
-	Version    int                    `json:"version"`
-	Descriptor clusterdata.Descriptor `json:"descriptor"`
-	Replicas   []Replica              `json:"replicas"`
-	ModTime    time.Time              `json:"mod_time"`
+	Version      int                    `json:"version"`
+	DataVolumeID string                 `json:"data_volume_id"`
+	Descriptor   clusterdata.Descriptor `json:"descriptor"`
+	Replicas     []Replica              `json:"replicas,omitempty"`
+	ModTime      time.Time              `json:"mod_time"`
 }
 
 // Store borrows Client and Nodes. Each active Put/Get owns at most one bounded
@@ -99,6 +104,17 @@ type storeState struct {
 	prepareMu        sync.Mutex
 	prepared         map[string]preparedProtection
 	nextPrepareSweep time.Time
+	applyMu          sync.Mutex
+	syncIndex        func() error
+	volumeMu         sync.RWMutex
+	routingErr       error
+	volumes          map[string]DataVolume
+	activeVolumes    map[volumeSlot]string
+	allocation       chan struct{}
+	reservationMu    sync.Mutex
+	reservations     map[string]volumeReservation
+	pendingVolumes   map[string]volumePending
+	volumeLimit      int
 }
 
 func Open(cfg Config) (*Store, error) {
@@ -129,6 +145,18 @@ func Open(cfg Config) (*Store, error) {
 	if cfg.PrepareTTL < 0 || cfg.PrepareTTL > 24*time.Hour {
 		return nil, errors.New("invalid prepared-object protection TTL")
 	}
+	if cfg.DataVolumeBytes == 0 {
+		cfg.DataVolumeBytes = max(32<<20, cfg.MaxObjectBytes)
+	}
+	if cfg.DataVolumeObjects == 0 {
+		cfg.DataVolumeObjects = 64
+	}
+	if cfg.DataVolumeSlots == 0 {
+		cfg.DataVolumeSlots = 64
+	}
+	if cfg.DataVolumeBytes < cfg.MaxObjectBytes || cfg.DataVolumeBytes > 1<<40 || cfg.DataVolumeObjects < 1 || cfg.DataVolumeObjects > 10000 || cfg.DataVolumeSlots < 1 || cfg.DataVolumeSlots > 4096 {
+		return nil, errors.New("invalid data volume capacity, object or slot limits")
+	}
 	if err := os.MkdirAll(filepath.Dir(cfg.Path), 0700); err != nil {
 		return nil, err
 	}
@@ -147,13 +175,16 @@ func Open(cfg Config) (*Store, error) {
 			if err != nil {
 				return err
 			}
-			if err = format.Put([]byte("version"), []byte("compactfs-clusterstore-v1")); err != nil {
+			if err = format.Put([]byte("version"), []byte("compactfs-clusterstore-v2")); err != nil {
 				return err
 			}
-		} else if !bytes.Equal(format.Get([]byte("version")), []byte("compactfs-clusterstore-v1")) {
+		} else if !bytes.Equal(format.Get([]byte("version")), []byte("compactfs-clusterstore-v2")) {
 			return errors.New("unsupported cluster store index version")
 		}
-		_, err := tx.CreateBucketIfNotExists(objectsBucket)
+		if _, err := tx.CreateBucketIfNotExists(objectsBucket); err != nil {
+			return err
+		}
+		_, err := tx.CreateBucketIfNotExists(volumesBucket)
 		return err
 	}); err == nil {
 		err = db.Sync()
@@ -165,7 +196,7 @@ func Open(cfg Config) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	s := &Store{storeState: &storeState{cfg: cfg, db: db, slots: make(chan struct{}, cfg.MaxConcurrent), maintenance: make(chan struct{}, 1), prepared: make(map[string]preparedProtection)}}
+	s := &Store{storeState: &storeState{cfg: cfg, db: db, syncIndex: db.Sync, slots: make(chan struct{}, cfg.MaxConcurrent), maintenance: make(chan struct{}, 1), prepared: make(map[string]preparedProtection), allocation: make(chan struct{}, 1), reservations: make(map[string]volumeReservation), pendingVolumes: make(map[string]volumePending), volumes: make(map[string]DataVolume), activeVolumes: make(map[volumeSlot]string), volumeLimit: max(cfg.MaxListEntries, cfg.DataVolumeSlots)}}
 	for i := range s.locks {
 		s.locks[i] = make(chan struct{}, 1)
 	}
@@ -180,6 +211,10 @@ func Open(cfg Config) (*Store, error) {
 		return f.Put([]byte("storage-identity"), []byte(s.identity))
 	})
 	if err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	if err := s.loadVolumes(); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -202,6 +237,9 @@ func (s *Store) StorageIdentity() string {
 }
 
 func (s *Store) acquire(ctx context.Context) error {
+	if err := s.routingError(); err != nil {
+		return err
+	}
 	select {
 	case s.slots <- struct{}{}:
 		return nil
@@ -327,82 +365,92 @@ func (s *Store) PutImmutable(ctx context.Context, key string, r io.Reader, size 
 }
 
 func (s *Store) put(ctx context.Context, key string, r io.Reader, size int64, immutable bool) error {
-	key, err := s.scopedKey(key)
+	physical, err := s.scopedKey(key)
 	if err != nil {
 		return err
 	}
 	if size < 0 || size > s.cfg.MaxObjectBytes {
 		return errors.New("cluster object size must be known and bounded")
 	}
-	if err = s.acquire(ctx); err != nil {
+	if err := s.acquire(ctx); err != nil {
 		return err
 	}
 	defer func() { <-s.slots }()
-	unlock, err := s.keyLock(ctx, key)
+	unlock, err := s.keyLock(ctx, physical)
 	if err != nil {
 		return err
 	}
 	defer unlock()
 	if immutable {
-		if _, err = s.recordStorage(ctx, key); err == nil {
+		if _, err := s.recordStorage(ctx, physical); err == nil {
 			return backend.ErrExists
 		} else if !errors.Is(err, backend.ErrNotFound) {
 			return err
 		}
 	}
-	members, err := placementSize(key, s.cfg.Nodes(), size)
-	if err != nil {
-		return err
-	}
 	payload := make([]byte, int(size))
-	if _, err = io.ReadFull(contextReader{ctx, r}, payload); err != nil {
+	if _, err := io.ReadFull(contextReader{ctx, r}, payload); err != nil {
 		return err
 	}
 	var extra [1]byte
-	if n, readErr := io.ReadFull(contextReader{ctx, r}, extra[:]); n != 0 || !errors.Is(readErr, io.EOF) {
+	if n, e := io.ReadFull(contextReader{ctx, r}, extra[:]); n != 0 || !errors.Is(e, io.EOF) {
 		return errors.New("cluster object size mismatch")
 	}
 	d, err := clusterdata.NewScopedDescriptor(s.namespaceID, chunk.Hash(payload), size, "raw", payload)
 	if err != nil {
 		return err
 	}
-	upload, err := newID()
+	p, err := s.prepareObject(ctx, key, d, !immutable, false)
 	if err != nil {
 		return err
 	}
-	attempt, err := newID()
-	if err != nil {
-		return err
+	if p.Existing {
+		if immutable {
+			return backend.ErrExists
+		}
+		return nil
 	}
-	record := Record{Version: 1, Descriptor: d, Replicas: make([]Replica, Replicas)}
+	return s.uploadPrepared(ctx, p, payload)
+}
+
+// uploadPrepared borrows payload until every RF3 worker has exited. The caller
+// holds the content-key lock and owns both the bytes and the reservation.
+func (s *Store) uploadPrepared(ctx context.Context, p Prepared, payload []byte) error {
+	defer func() { _ = s.Abort(context.Background(), p) }()
 	uploadCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var wg sync.WaitGroup
 	var firstFailure error
 	var failOnce sync.Once
 	failures := make(chan error, Replicas)
-	for i, m := range members {
-		record.Replicas[i] = Replica{m.NodeID, m.StorageIncarnation}
+	receipts := make([]clusterdata.Receipt, Replicas)
+	members := s.cfg.Nodes()
+	targets := make([]Member, len(p.Record.Replicas))
+	for i, replica := range p.Record.Replicas {
+		member, ok := findMember(members, replica)
+		if !ok {
+			return ErrUnavailable
+		}
+		targets[i] = member
+	}
+	for i, member := range targets {
 		wg.Add(1)
-		go func(m Member) {
+		go func(i int, m Member) {
 			defer wg.Done()
-			tr := clusterdata.Transfer{Descriptor: d, NodeID: m.NodeID, StorageIncarnation: m.StorageIncarnation, UploadID: upload, AttemptID: attempt}
-			_, err := s.cfg.Client.Put(uploadCtx, clusterdata.Node{NodeID: m.NodeID, Endpoints: m.Endpoints}, tr, bytes.NewReader(payload))
+			tr := clusterdata.Transfer{Descriptor: p.Record.Descriptor, NodeID: m.NodeID, StorageIncarnation: m.StorageIncarnation, UploadID: p.UploadID, AttemptID: p.AttemptID}
+			receipt, err := s.cfg.Client.Put(uploadCtx, clusterdata.Node{NodeID: m.NodeID, Endpoints: m.Endpoints}, tr, bytes.NewReader(payload))
 			if err != nil {
 				failure := fmt.Errorf("replica %s: %w", m.NodeID, err)
-				// Record the root failure before canceling sibling uploads. Their
-				// context.Canceled errors describe cleanup, not caller cancellation.
-				failOnce.Do(func() {
-					firstFailure = failure
-					cancel()
-				})
+				failOnce.Do(func() { firstFailure = failure; cancel() })
 				failures <- failure
+				return
 			}
-		}(m)
+			receipts[i] = receipt
+		}(i, member)
 	}
 	wg.Wait()
 	close(failures)
-	if err = ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	var all []error
@@ -415,8 +463,8 @@ func (s *Store) put(ctx context.Context, key string, r io.Reader, size int64, im
 	if len(all) > 0 {
 		return errors.Join(all...)
 	}
-	record.ModTime = time.Now().UTC()
-	return s.mutation(ctx, indexMutation{Key: key, Record: &record})
+	_, err := s.publishPrepared(ctx, p, receipts, true)
+	return err
 }
 
 func (s *Store) record(ctx context.Context, key string) (Record, error) {
@@ -429,6 +477,9 @@ func (s *Store) record(ctx context.Context, key string) (Record, error) {
 
 func (s *Store) recordStorage(ctx context.Context, key string) (Record, error) {
 	var r Record
+	if err := s.routingError(); err != nil {
+		return r, err
+	}
 	if err := ctx.Err(); err != nil {
 		return r, err
 	}
@@ -440,7 +491,10 @@ func (s *Store) recordStorage(ctx context.Context, key string) (Record, error) {
 		if len(b) > 16<<10 {
 			return clusterdata.ErrIntegrity
 		}
-		return json.Unmarshal(b, &r)
+		if err := json.Unmarshal(b, &r); err != nil {
+			return err
+		}
+		return hydrateRecord(tx, &r)
 	})
 	if err != nil {
 		return r, err
@@ -455,7 +509,7 @@ func (s *Store) recordStorage(ctx context.Context, key string) (Record, error) {
 }
 
 func (s *Store) validateRecord(r Record) error {
-	if r.Version != 1 || len(r.Replicas) != Replicas || r.Descriptor.Validate(s.cfg.MaxObjectBytes) != nil {
+	if r.Version != 1 || chunk.ValidateHash(r.DataVolumeID) != nil || len(r.Replicas) != 0 && len(r.Replicas) != Replicas || r.Descriptor.Validate(s.cfg.MaxObjectBytes) != nil {
 		return clusterdata.ErrIntegrity
 	}
 	seen := make(map[string]bool, Replicas)
@@ -547,6 +601,9 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 }
 
 func (s *Store) List(ctx context.Context, prefix string) ([]backend.Object, error) {
+	if err := s.routingError(); err != nil {
+		return nil, err
+	}
 	if prefix != "" {
 		if _, err := cleanKey(strings.TrimSuffix(prefix, "/")); err != nil {
 			return nil, err
@@ -574,7 +631,7 @@ func (s *Store) List(ctx context.Context, prefix string) ([]backend.Object, erro
 				return ErrListLimit
 			}
 			var r Record
-			if len(v) > 16<<10 || json.Unmarshal(v, &r) != nil || s.validateRecord(r) != nil || r.Descriptor.NamespaceID != s.namespaceID {
+			if len(v) > 16<<10 || json.Unmarshal(v, &r) != nil || hydrateRecord(tx, &r) != nil || s.validateRecord(r) != nil || r.Descriptor.NamespaceID != s.namespaceID {
 				return clusterdata.ErrIntegrity
 			}
 			out = append(out, object(logical, r))

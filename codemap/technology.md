@@ -52,7 +52,7 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 | --- | --- | --- |
 | 内容哈希 | `github.com/zeebo/xxh3 v1.1.0` 的 XXH3-128 | 高吞吐非密码学哈希，32 字符小写十六进制，针对原始内容计算 |
 | 分块 | raw 窗口默认 FUSE 4 MiB、blk 64 KiB；backend 可选 fixed/FastCDC | CDC 使用跳过 min、归一化 Gear 切分，默认 min/avg/max 约窗口的 1/32、1/8、1/2；边界限定窗口，保持随机写放大有界 |
-| 卷格式 | `fs/format` v2 二进制标记，metadata schema v7、codec registry v2，元数据事务校验和原子发布 | 固定 raw 窗口、chunking/CDC 参数、哈希、格式与 codec 注册表版本；实际压缩格式逐 chunk 记录，未知值显式拒绝 |
+| 卷格式 | `fs/format` v2 二进制标记，metadata schema v8、codec registry v3，元数据事务校验和原子发布 | 固定 raw 窗口、chunking/CDC 参数、哈希、格式与 codec 注册表版本；实际压缩格式逐 chunk 记录，未知值显式拒绝 |
 | 对象键 | chunks/xxh3-128/ab/cd/hash | 分片目录，raw/压缩共用原始内容标识，Ref.Codec 记录实际表示 |
 | 引用校验 | chunk.ValidateHash + codec/manifest 校验 | 元数据历史直接校验 digest，普通叶子不构造路径/叶子副本；CDC 完整校验，格式与校验和不变 |
 | 元数据 | 自有 Engine + bbolt/Pebble/native（auto 新库默认 bbolt） | 统一事务键空间，bbolt B+tree / Pebble LSM / native AVL+WAL；inode、目录和 chunk 引用保持独立记录，不重写 JSON manifest；旧 `metadata.log` 不自动迁移 |
@@ -92,7 +92,7 @@ race 使用 cgo 只是测试工具要求；产品及正式构建继续保持无 
 
 持久目录索引为 dentries(parent inode + name → inode)，和 inode 同事务更新。Namespace 另用每目录 AVL 服务 RAM 分页，O(log N+page)，与哈希/链接一起在成功 RAM 发布时更新，Open/Load 校验后重建；每页只持短读锁，不再跨数据库 Range/Barrier。属性页直接使用 AVL 节点携带的 inode 与共享 `directoryAttrs` 有界属性视图，避免每项重复查询 children 和完整属性 map；该视图清空 chunks/xattrs，硬链接共享指针，生产发布/删除经统一 helper 与 snapshot 成对更新。两份 RAM 索引在同一锁下成对发布，snapshot 缺失仍返回分歧错误。ReadDirNames只复制inode/name/不可变Kind，完整页另取属性；core可选接口供本地FUSE使用。FUSE显式开启才READDIRPLUS_AUTO，默认携带属性，使用目录fh和有界回复，Lookup复用已有同inode/type适配器但引用继续由上游登记，Afero仍完整属性分页；首次PLUS请求可用当前目录项计数提示 bridge 预留父 inode child slice/map，容量提示不参与快照且失败回到原登记路径，见[容量验证](../docs/metadata-child-index-reserve-validation-20261115.md)。默认256、最多4096条。跨页不持固定快照，远处cookie seek可有界重扫；每dentry额外常驻索引节点及每inode属性副本，代价与实测见[RAM目录](../docs/metadata-ram.md)及[目录属性指针缓存验证](../docs/metadata-directory-attr-pointer-validation-20261115.md)。
 
-生产 Namespace 的硬链接直接复用多对一 dentry 键值；完整 Snapshot.Dentries 保存所有名字，Nlink 派生而不新增 inode 二进制字段，Parent/Name 为 canonical 名称。schema v7 独立保存三时间，旧 schema 卷明确拒绝，不自动迁移。链接不复制内容、不重复计算 quota；最后 unlink 没有 owner 时才退休 inode；持久 orphan bucket 保留打开 inode、chunks 与最后历史路径，Nlink=0，最后 owner 释放后回收。备份/迁移/引用扫描包含 orphan，重启先恢复 journal 再清理无主 inode，原有同步边界保持。
+生产 Namespace 的硬链接直接复用多对一 dentry 键值；完整 Snapshot.Dentries 保存所有名字，Nlink 派生而不新增 inode 二进制字段，Parent/Name 为 canonical 名称。schema v8 独立保存三时间，旧 schema 卷明确拒绝，不自动迁移。链接不复制内容、不重复计算 quota；最后 unlink 没有 owner 时才退休 inode；持久 orphan bucket 保留打开 inode、chunks 与最后历史路径，Nlink=0，最后 owner 释放后回收。备份/迁移/引用扫描包含 orphan，重启先恢复 journal 再清理无主 inode，原有同步边界保持。
 
 实验 `fs/meta/pebble` 固定 `github.com/cockroachdb/pebble/v2 v2.1.7`：紧凑 I/D、只用 block cache、MemTable、Bloom、WAL/WriteBatch/Snapshot；默认每次修改同步 WAL，NoSync 另行显式选择。原型不承担现有 chunk 与备份契约。FreeCache v1.2.7、Ristretto/v2 v2.4.2 只在临时 modfile 的静态读取基准中比较，没有加入产品依赖或可变元数据缓存；[数据与边界](../docs/metadata-pebble.md)。
 
@@ -111,7 +111,7 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 
 `fs/cache/writer/journal.go` 使用纯 Go 文件 I/O、CRC32C 和随机 epoch 实现有界追加文件，复用 raw cache 的元数据 owner/flock。Append 与 fsync 分离，调用方预留容量后才能改变内存；消费结果和 epoch 提交成功后才能 Reset。重开拒绝完整记录损坏，仅截断不完整尾帧。core 显式 journal 模式使用它，默认 backend 逐次确认仍保持。
 
-历史记录 CPFSHV06 可表示不可变 base + packed-object 范围增量，按序回放，备份校验两类引用。core 恢复先物化受影响窗口再原子发布新 inode；metadata 的 epoch 和版本同事务提交，消费重试幂等。backend 模式保留严格写历史，journal 模式逐次追加，fsync 本地确认、checkpoint 后远端确认。
+历史记录 CPFSHV07 可表示不可变 base + packed-object 范围增量，按序回放，备份校验两类引用。core 恢复先物化受影响窗口再原子发布新 inode；metadata 的 epoch 和版本同事务提交，消费重试幂等。backend 模式保留严格写历史，journal 模式逐次追加，fsync 本地确认、checkpoint 后远端确认。
 
 本地历史日志使用既有 `github.com/minio/minlz` 的 SuperFast block，raw 可关闭，不与 backend minlz stream/chunk 格式混用。记录自带类型，CRC 覆盖已存内容，先验证 decoded length 和原文预算；复用编码/解码缓冲。原文/物理预算及 stat.history 同时保留，压缩不是放大队列的理由。
 
@@ -137,13 +137,13 @@ RF3选择先分散region，再按稳定容量/显式weight的weighted rendezvous
 
 时间戳使用 presence + signed Unix秒 + 纳秒；inode属性更新与单chunk提交保持增量。前台时间票据只负责单进程在途写的mtime/ctime排序，持久记录保存真实时间；journal写记录带旧/新ctime，重放恢复精确时间。默认noatime，不给读取增加metadata事务；显式utimens/Chtimes准确设置atime/mtime并刷新ctime。
 
-- metadata schema v7 在三时间/name后保存symlink target原始字节，mode0777、size为1..4095字节且无NUL；history为CPFSHV06，复制batch v5，files默认/命名空间协议v11/v12。其他kind的target为空，未知schema拒绝。files用显式[]byte/base64控制字段避免JSON破坏非UTF8；target元数据不进入chunk或普通文件payload quota。
+- metadata schema v8 在三时间/name后保存symlink target原始字节，mode0777、size为1..4095字节且无NUL；history为CPFSHV07，复制batch v6，files默认/命名空间协议v13/v14。其他kind的target为空，未知schema拒绝。files用显式[]byte/base64控制字段避免JSON破坏非UTF8；target元数据不进入chunk或普通文件payload quota。
 
-- metadata schema v7在symlink target后编码uint32范围的rdev uvarint，kind6/7为字符/块设备；非device的rdev必须0，既有设备号不可改，设备无数据refs/patch。history CPFSHV06、replication batch5、files v11/v12，volume和codec仍v2。dev/nodev为FUSE客户端内核策略，默认nodev。
+- metadata schema v8在symlink target后编码uint32范围的rdev uvarint，kind6/7为字符/块设备；非device的rdev必须0，既有设备号不可改，设备无数据refs/patch。history CPFSHV07、replication batch6、files v13/v14，volume为v2、codec registry为v3。dev/nodev为FUSE客户端内核策略，默认nodev。
 
-- schema v7新增独立xattrs bucket（BE64 inode + raw name → raw value）；live inode不内联属性，历史Entry完整编码追加排序name/value。Namespace以不可变map发布，单值修改只复制map项与新值；stat/目录及首次数据manifest加载省略blob。history06/batch5/files11/12同步拒绝旧格式；属性容量、原始字节及未支持能力见[扩展属性](../docs/xattrs.md)。
+- schema v8新增独立xattrs bucket（BE64 inode + raw name → raw value）；live inode不内联属性，历史Entry完整编码追加排序name/value。Namespace以不可变map发布，单值修改只复制map项与新值；stat/目录及首次数据manifest加载省略blob。history07/batch6/files13/14同步拒绝旧格式；属性容量、原始字节及未支持能力见[扩展属性](../docs/xattrs.md)。
 
-可选 `meta.EngineNative` 使用项目自己的纯 Go AVL 索引、顺序事务 WAL 和手动检查点，在线操作不调用 bbolt/Pebble；默认仍 bbolt。批量准备在已发布不可变树之上复用本轮私有节点，进程唯一代数共用高度字段；迭代换代冻结，耗尽回退完整路径复制，WAL 格式不变。每 attempt 复用一个 callback-scoped Tx；ops暂存延迟增长且最多保留64条描述符，先复制到独立frame再清引用，失败整次重做且不跨attempt建池。启动回放也使用单个局部 owner 复用尚未发布的路径，仍逐帧完成校验和解码，不改变文件/目录同步、坏记录拒绝或尾部截断；这只针对启动构树成本。日志格式独立版本化并校验长度、连续序号和记录校验和，schema v7 保持共享。默认 50ms 后台 SyncInterval，Update 不含 fsync；明确 Sync/Close 建立持久边界。异步写队列容量512、100µs窗口最多256回调，Barrier追平不fsync，Sync追平再fsync；没有自动检查点或 RAM 容量限制；检查点串行 writer，原始 KV 与 Namespace 双索引。备份/迁移冷路径仍用 bbolt 二进制镜像，保留未知 bucket；[设计及验证边界](../docs/metadata-native.md)。
+可选 `meta.EngineNative` 使用项目自己的纯 Go AVL 索引、顺序事务 WAL 和手动检查点，在线操作不调用 bbolt/Pebble；默认仍 bbolt。批量准备在已发布不可变树之上复用本轮私有节点，进程唯一代数共用高度字段；迭代换代冻结，耗尽回退完整路径复制，WAL 格式不变。每 attempt 复用一个 callback-scoped Tx；ops暂存延迟增长且最多保留64条描述符，先复制到独立frame再清引用，失败整次重做且不跨attempt建池。启动回放也使用单个局部 owner 复用尚未发布的路径，仍逐帧完成校验和解码，不改变文件/目录同步、坏记录拒绝或尾部截断；这只针对启动构树成本。日志格式独立版本化并校验长度、连续序号和记录校验和，schema v8 保持共享。默认 50ms 后台 SyncInterval，Update 不含 fsync；明确 Sync/Close 建立持久边界。异步写队列容量512、100µs窗口最多256回调，Barrier追平不fsync，Sync追平再fsync；没有自动检查点或 RAM 容量限制；检查点串行 writer，原始 KV 与 Namespace 双索引。备份/迁移冷路径仍用 bbolt 二进制镜像，保留未知 bucket；[设计及验证边界](../docs/metadata-native.md)。
 
 Native插入两次关系比较合并成一次 `strings.Compare` 的候选有小幅RAM收益，但完整流水线未过预定耗时门；[筛选报告](../docs/metadata-native-put-compare-validation-20261114.md)保留静态汇编、二进制键/冻结回归、96行和48配对。运行时仍保留原关系比较，未据此改变确认边界或声称真实FUSE/XFS性能。
 
@@ -173,3 +173,5 @@ FUSE 连续 READDIRPLUS 页可通过 core 的 `DirectoryPageReuseProvider` 复�
 `ReplicaStore` 的版本化0600 JSON安装 intent 位于交换库之外，只记录固定 Home、引擎、精确 Info、自有候选 job basename 与旧位置/receipt。数据库仍使用 native/bbolt；JSON 只是单条恢复协调记录，不是元数据存储。Linux 使用 RENAME_EXCHANGE，其他平台明确拒绝替换；旧库原地保留，无第二次 rename 窗口。
 
 在线 namespace snapshot 在现有 HMAC WS 上使用有界1MiB分块，不为元数据镜像新增bulk文件协议或TLS实现。独立token/精确offset约束单上传，XXH3验证完整确定流；只有durable install/receipt的精确Info确认源offer。默认1GiB、10分钟总deadline，RPC chunk默认10秒；源所有peers共享一个spoollease，目标每receiver一份upload。配置入口为meta.replication.snapshot_bytes/snapshot_timeout。
+
+- 分布式逻辑定位：placement store `compactfs-clusterstore-v2`，`data-volumes-v1`保存32hex DataVolumeID/namespace/epoch/RF3/封卷与计数；chunk.Ref保存卷ID和编码hash，CDC为`compactfs-cdc-v2`/`CFSCDC02`。内容索引键仍为namespace+rawhash，跨codec命中返回完整旧表示；不同namespace不共用实体。默认卷32MiB/64对象、64分配槽，RAM路由不读内容索引。schema8/history07/batch6/files13/14/registry3拒绝旧格式，不提供隐式迁移。

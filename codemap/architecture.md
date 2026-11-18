@@ -113,7 +113,7 @@ flowchart TD
     end
 ```
 
-- `fs/cluster` 父包直接实现身份、RPC、STS、Registry和持久门禁；各业务子包导入这些基础原语，父包不导入子包。`authority`是Meta/Auth共同应用日志与准入的适配层，`placement`是RF3位置索引，`files`是远程文件语义入口；`meta`、`replica`、`utils/raft`和`codec/cluster`继续各自独立。
+- `fs/cluster` 父包直接实现身份、RPC、STS、Registry和持久门禁；各业务子包导入这些基础原语，父包不导入子包。`authority`是Meta/Auth共同应用日志与准入的适配层，`placement`是命名空间内容索引和DataVolume RF3路由表，`files`是远程文件语义入口；`meta`、`replica`、`utils/raft`和`codec/cluster`继续各自独立。
 - 根`cmd`只做全局解析与真实命令注册。每个顶层命令有自己的包和实际Init/Run，别名复用原命令；命令包之间不互相导入。`cmd/server`拥有Meta/Data/Compute及维护生命周期，`cmd/auth`拥有账号服务与管理，`cmd/gw`拥有对等网关；其他命令见[目录索引](directories.md)。
 - 顶级`conf`拥有路径、URL、全局参数与分层配置，生产代码不依赖cmd。`cmd/config`只实现CLI的config命令，与公共配置实现分开。
 - `cmd/storage`只提供共享Profile、backend、本地bbolt/Pebble/native、缓存和codec构造；`cmd/cluster`只提供共享HTTP/WS生命周期、发现注册和Raft材料组装。`cmd/automount`实现跨mount/setup/service复用的crontab管理，`cmd/control`实现挂载控制接口客户端。这些组件包不注册命令，也不依赖具体命令包。
@@ -250,3 +250,5 @@ Auth灾备恢复永久退休所有client/reader AK、擦除SK并保留身份/配
 
 远端一致性握手显式区分 strict/eventual：files.Server 的可选 MetadataState 回调在原 Gate 后采样实际可见 metadata cursor，失败拒绝握手；strict client 不连接 eventual server。重连固定初次 HomeEpoch 并单调推进 MinSeq 下限。此握手不自动启用缓存或复制，不把副本日志已 Apply 等同于其 core RAM 已发布。
 `Namespace.ViewPublished` 在握手等冷路径排他等待 mutationMu，允许在修改完成 RAM 发布后采样 Home.Position；普通路径读取无新增门禁。callback 负责健康/持久检查，不能递归修改 Namespace。
+
+DataVolume 把逻辑定位与去重分开：chunk.Ref 的 DataVolumeID/EncodedHash 由 fs/chunk 定义，core/meta不依赖cluster；placement用namespace+rawhash索引唯一canonical表示，持久对象行只存卷ID，RAM卷表解析完整RF3。files批量探测后再压缩上传，三导出复用同一链路。整卷迁移先封卷，再复制完整对象集并一次CAS换路由；snapshot/backup携带路由并验证引用、scope和计数。物理Data键与精确STS不变；详情与限制见[DataVolume](../docs/data-volume.md)。

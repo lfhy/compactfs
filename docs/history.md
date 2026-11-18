@@ -161,7 +161,7 @@ cpfs history checkpoint /projects --label before-edit --json
 
 历史列表每页最多 8 MiB 编码记录，单个更大的版本独占一页（单记录最大 64 MiB）。因此可能少于 --limit，SDK/CLI 分页应继续使用最后 ID，直到空页；该限制不等于严格的 Go Heap 字节上限，解码对象仍有额外开销。
 
-历史二进制记录 `CPFSHV06` 支持不可变 base manifest 与 `Patches` 范围列表；保存属性是回放后的状态，增量对象可由多个版本共享。备份、迁移及恢复同时验证两类对象；恢复只物化受修改窗口，完成后再原子发布新 inode。journal 模式产生此类增量版本；backend 模式继续产生完整引用版本。本次 schema7 开发格式不兼容先前的 CPFSHV01/02/03/04/05 测试记录。symlink 历史保留原始 target 字节，设备节点历史保留类型和 rdev，两者均不包含数据 patch；历史 preimage 精确保留 atime/mtime/ctime；恢复保留保存的 atime/mtime，并给新操作分配 ctime。
+历史二进制记录 `CPFSHV07` 支持不可变 base manifest 与 `Patches` 范围列表；保存属性是回放后的状态，增量对象可由多个版本共享。备份、迁移及恢复同时验证两类对象；恢复只物化受修改窗口，完成后再原子发布新 inode。journal 模式产生此类增量版本；backend 模式继续产生完整引用版本。本次 schema8 开发格式不兼容先前的 CPFSHV01/02/03/04/05/06 测试记录，base及patch引用都保留DataVolumeID/EncodedHash。symlink 历史保留原始 target 字节，设备节点历史保留类型和 rdev，两者均不包含数据 patch；历史 preimage 精确保留 atime/mtime/ctime；恢复保留保存的 atime/mtime，并给新操作分配 ctime。
 
 ## 源码参考与验证
 

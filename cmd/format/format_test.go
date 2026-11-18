@@ -11,6 +11,7 @@ import (
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/core"
+	fsformat "github.com/lfhy/compactfs/fs/format"
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
@@ -69,7 +70,7 @@ func TestFormatCommandReportsPersistedVolumeFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = reader.Close()
-	if report.Version != 2 || report.CodecRegistry != 2 || report.ChunkSize != 64<<10 || report.Hash != "xxh3-128" {
+	if report.Version != fsformat.CurrentVersion || report.CodecRegistry != fsformat.CodecRegistryVersion || report.ChunkSize != 64<<10 || report.Hash != "xxh3-128" {
 		t.Fatalf("format report: %+v", report)
 	}
 	if len(report.Codecs) != 1 {

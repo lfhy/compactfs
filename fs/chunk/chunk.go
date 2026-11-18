@@ -30,9 +30,31 @@ type Ref struct {
 	StoredSize  int64  `json:"stored_size"`
 	Codec       string `json:"codec"`
 	ContentType string `json:"content_type,omitempty"`
+	// DataVolumeID is an optional, stable distributed placement locator. It is
+	// independent of the content hash and never names a physical Data server.
+	// EncodedHash pins the exact stored representation without an index lookup.
+	// Local and staged references leave both fields empty.
+	DataVolumeID string `json:"data_volume_id,omitempty"`
+	EncodedHash  string `json:"encoded_hash,omitempty"`
 	// Manifest is a binary immutable list of content-defined child references.
 	// It is non-empty only for CDCCodec; string keeps Ref comparable for CAS.
 	Manifest string `json:"-"`
+}
+
+// ValidateLocation checks the optional distributed representation locator.
+// A locator is all-or-nothing and only belongs to an immutable leaf; CDC
+// parents carry independently located leaves in their manifest instead.
+func ValidateLocation(ref Ref) error {
+	if ref.DataVolumeID == "" && ref.EncodedHash == "" {
+		return nil
+	}
+	if ValidateHash(ref.DataVolumeID) != nil || ValidateHash(ref.EncodedHash) != nil || ValidateHash(ref.Hash) != nil || ref.Codec == CDCCodec || ref.Codec == StagedCodec || ref.Manifest != "" {
+		return errors.New("invalid distributed chunk locator")
+	}
+	if IsRawCodec(ref.Codec) && ref.EncodedHash != ref.Hash {
+		return errors.New("raw chunk encoded hash differs from content hash")
+	}
+	return nil
 }
 
 // Hash returns the canonical 32-character XXH3-128 digest of raw chunk data.

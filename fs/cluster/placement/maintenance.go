@@ -63,6 +63,9 @@ func maintenanceLimits(opts MaintenanceOptions) (MaintenanceOptions, error) {
 }
 
 func (s *Store) maintenancePage(ctx context.Context, after string, limit int) ([]maintenanceEntry, bool, error) {
+	if err := s.routingError(); err != nil {
+		return nil, false, err
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
@@ -87,7 +90,7 @@ func (s *Store) maintenancePage(ctx context.Context, after string, limit int) ([
 			}
 			var record Record
 			namespace, _, err := UnscopeKey(string(key))
-			if err != nil || len(value) > 16<<10 || json.Unmarshal(value, &record) != nil || s.validateRecord(record) != nil || record.Descriptor.NamespaceID != namespace {
+			if err != nil || len(value) > 16<<10 || json.Unmarshal(value, &record) != nil || hydrateRecord(tx, &record) != nil || s.validateRecord(record) != nil || record.Descriptor.NamespaceID != namespace {
 				return clusterdata.ErrIntegrity
 			}
 			entries = append(entries, maintenanceEntry{string(key), record})
@@ -126,16 +129,16 @@ func (s *Store) maintain(ctx context.Context, opts MaintenanceOptions, rebalance
 	if err := opts.Check(ctx); err != nil {
 		return report, err
 	}
-	entries, more, err := s.maintenancePage(ctx, opts.Cursor, opts.MaxObjects)
+	volumes, more, err := s.volumePage(ctx, opts.Cursor, opts.MaxObjects)
 	if err != nil {
 		return report, err
 	}
 	previous := opts.Cursor
-	for _, entry := range entries {
-		if entry.record.Descriptor.EncodedSize > opts.MaxBytes-report.Bytes {
+	for _, volume := range volumes {
+		if volume.Objects > opts.MaxObjects-report.Scanned || volume.EncodedBytes > opts.MaxBytes-report.Bytes {
 			report.Next = previous
 			if report.Scanned == 0 {
-				return report, errors.New("maintenance byte budget is smaller than the next object")
+				return report, errors.New("maintenance budget is smaller than the next complete data volume")
 			}
 			return report, result
 		}
@@ -143,10 +146,11 @@ func (s *Store) maintain(ctx context.Context, opts MaintenanceOptions, rebalance
 			report.Next = previous
 			return report, errors.Join(result, err)
 		}
-		changed, copied, err := s.repairOne(ctx, entry, opts, rebalance)
-		report.Scanned++
-		report.Bytes += entry.record.Descriptor.EncodedSize
-		previous = entry.key
+		changed, copied, err := s.repairVolume(ctx, volume, opts, rebalance)
+		report.Scanned += volume.Objects
+		report.Bytes += volume.EncodedBytes
+		report.Copied += copied
+		previous = volume.ID
 		if changed {
 			if rebalance {
 				report.Moved++
@@ -154,10 +158,9 @@ func (s *Store) maintain(ctx context.Context, opts MaintenanceOptions, rebalance
 				report.Repaired++
 			}
 		}
-		report.Copied += copied // Failed CAS copies remain invisible orphans.
 		if err != nil {
 			report.Unavailable++
-			result = errors.Join(result, fmt.Errorf("maintain %q: %w", entry.key, err))
+			result = errors.Join(result, fmt.Errorf("maintain volume %q: %w", volume.ID, err))
 			if ctx.Err() != nil {
 				report.Next = previous
 				return report, result
@@ -170,64 +173,144 @@ func (s *Store) maintain(ctx context.Context, opts MaintenanceOptions, rebalance
 	return report, result
 }
 
-func (s *Store) repairOne(ctx context.Context, entry maintenanceEntry, opts MaintenanceOptions, rebalance bool) (bool, int, error) {
+func (s *Store) volumePage(ctx context.Context, after string, limit int) ([]DataVolume, bool, error) {
+	if err := s.routingError(); err != nil {
+		return nil, false, err
+	}
+	var volumes []DataVolume
+	more := false
+	err := s.db.View(func(tx *bolt.Tx) error {
+		cursor := tx.Bucket(volumesBucket).Cursor()
+		key, _ := cursor.First()
+		if after != "" {
+			key, _ = cursor.Seek([]byte(after))
+			if bytes.Equal(key, []byte(after)) {
+				key, _ = cursor.Next()
+			}
+		}
+		for ; key != nil; key, _ = cursor.Next() {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			v, err := volumeInTx(tx, string(key))
+			if err != nil {
+				return err
+			}
+			if v.Objects == 0 {
+				continue
+			}
+			if len(volumes) == limit {
+				more = true
+				break
+			}
+			volumes = append(volumes, v)
+		}
+		return nil
+	})
+	return volumes, more, err
+}
+
+func (s *Store) volumeRecords(ctx context.Context, v DataVolume) ([]maintenanceEntry, error) {
+	if err := s.routingError(); err != nil {
+		return nil, err
+	}
+	var entries []maintenanceEntry
+	var total int64
+	err := s.db.View(func(tx *bolt.Tx) error {
+		latest, err := volumeInTx(tx, v.ID)
+		if err != nil {
+			return err
+		}
+		if volumeFingerprint(latest) != volumeFingerprint(v) {
+			return ErrPlacementChanged
+		}
+		return tx.Bucket(objectsBucket).ForEach(func(key, value []byte) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			var r Record
+			if len(value) > 16<<10 || json.Unmarshal(value, &r) != nil {
+				return clusterdata.ErrIntegrity
+			}
+			if r.DataVolumeID != v.ID {
+				return nil
+			}
+			if len(entries) >= s.cfg.MaxListEntries {
+				return ErrListLimit
+			}
+			if err := hydrateRecord(tx, &r); err != nil {
+				return err
+			}
+			if s.validateRecord(r) != nil || r.Descriptor.NamespaceID != v.NamespaceID {
+				return clusterdata.ErrIntegrity
+			}
+			entries = append(entries, maintenanceEntry{string(key), r})
+			total += r.Descriptor.EncodedSize
+			return nil
+		})
+	})
+	if err == nil && (len(entries) != v.Objects || total != v.EncodedBytes) {
+		err = clusterdata.ErrIntegrity
+	}
+	return entries, err
+}
+
+func (s *Store) repairVolume(ctx context.Context, volume DataVolume, opts MaintenanceOptions, rebalance bool) (bool, int, error) {
 	if err := s.acquire(ctx); err != nil {
 		return false, 0, err
 	}
 	defer func() { <-s.slots }()
-	unlock, err := s.keyLock(ctx, entry.key)
+	entries, err := s.volumeRecords(ctx, volume)
 	if err != nil {
 		return false, 0, err
 	}
-	defer unlock()
-	namespace, logical, err := UnscopeKey(entry.key)
-	if err != nil {
-		return false, 0, err
-	}
-	view, _ := s.Scope(namespace)
-	current, err := view.record(ctx, logical)
-	if err != nil {
-		return false, 0, err
-	}
-	if fingerprint(current) != fingerprint(entry.record) {
-		return false, 0, ErrPlacementChanged
+	if len(entries) == 0 {
+		return false, 0, nil
 	}
 	members := s.cfg.Nodes()
-	if _, err := rankedMembers(entry.key, members, current.Descriptor.EncodedSize); err != nil {
+	if _, err := rankedMembers(volume.ID, members, volume.EncodedBytes); err != nil {
 		return false, 0, err
 	}
-	valid := map[string]Replica{}
-	failed := map[string]bool{}
-	var payload []byte
-	var failures []error
-	for _, replica := range current.Replicas {
-		member, ok := findMember(members, replica)
-		if !ok {
-			failed[replica.NodeID] = true
-			continue
-		}
-		tr := clusterdata.Transfer{Descriptor: current.Descriptor, NodeID: replica.NodeID, StorageIncarnation: replica.StorageIncarnation}
-		data, err := s.cfg.Client.Get(ctx, clusterdata.Node{NodeID: member.NodeID, Endpoints: member.Endpoints}, tr)
-		if err != nil {
-			failed[replica.NodeID] = true
-			failures = append(failures, err)
-			continue
-		}
-		valid[replica.NodeID] = replica
-		if payload == nil {
-			payload = data
-		}
+	// Validate each physical copy. Keep only small identity sets between objects;
+	// large encoded buffers are released before the next object is downloaded.
+	valid := make([]map[string]Replica, len(entries))
+	complete := make(map[string]Replica)
+	failed := make(map[string]bool)
+	for _, r := range volume.Replicas {
+		complete[r.NodeID] = r
 	}
-	if len(valid) == 0 {
-		return false, 0, errors.Join(append([]error{ErrUnavailable}, failures...)...)
+	for i, entry := range entries {
+		valid[i] = make(map[string]Replica)
+		var failures []error
+		for _, replica := range volume.Replicas {
+			if err := opts.Check(ctx); err != nil {
+				return false, 0, err
+			}
+			member, ok := findMember(members, replica)
+			if !ok {
+				failed[replica.NodeID] = true
+				delete(complete, replica.NodeID)
+				continue
+			}
+			tr := clusterdata.Transfer{Descriptor: entry.record.Descriptor, NodeID: member.NodeID, StorageIncarnation: member.StorageIncarnation}
+			_, err := s.cfg.Client.Get(ctx, clusterdata.Node{NodeID: member.NodeID, Endpoints: member.Endpoints}, tr)
+			if err != nil {
+				failed[member.NodeID] = true
+				delete(complete, member.NodeID)
+				failures = append(failures, err)
+				continue
+			}
+			valid[i][member.NodeID] = replica
+		}
+		if len(valid[i]) == 0 {
+			return false, 0, errors.Join(append([]error{ErrUnavailable}, failures...)...)
+		}
 	}
 	eligible := make([]Member, 0, len(members))
 	for _, m := range members {
-		// A replacement disk may reuse an unavailable NodeID, but never counts
-		// as that replica; it is populated by a fresh authenticated PUT below.
 		if failed[m.NodeID] {
 			oldIncarnation := ""
-			for _, r := range current.Replicas {
+			for _, r := range volume.Replicas {
 				if r.NodeID == m.NodeID {
 					oldIncarnation = r.StorageIncarnation
 				}
@@ -236,22 +319,19 @@ func (s *Store) repairOne(ctx context.Context, entry maintenanceEntry, opts Main
 				continue
 			}
 		}
-		// Rebalance does not evict an already durable copy merely because its
-		// disk filled after publication. Free space gates additional allocation;
-		// stable capacity weights prevent heartbeat-driven placement churn.
-		if rebalance && valid[m.NodeID] == (Replica{m.NodeID, m.StorageIncarnation}) && m.Capacity > 0 && m.FreeBytes < current.Descriptor.EncodedSize && m.Capacity >= current.Descriptor.EncodedSize {
-			m.FreeBytes = current.Descriptor.EncodedSize
+		if rebalance && complete[m.NodeID] == (Replica{m.NodeID, m.StorageIncarnation}) && m.Capacity > 0 && m.FreeBytes < volume.EncodedBytes && m.Capacity >= volume.EncodedBytes {
+			m.FreeBytes = volume.EncodedBytes
 		}
 		eligible = append(eligible, m)
 	}
-	ranked, err := rankedMembers(entry.key, eligible, current.Descriptor.EncodedSize)
+	ranked, err := rankedMembers(volume.ID, eligible, volume.EncodedBytes)
 	if err != nil {
 		return false, 0, err
 	}
 	var targets []Replica
 	if !rebalance {
-		for _, r := range current.Replicas {
-			if _, ok := valid[r.NodeID]; ok {
+		for _, r := range volume.Replicas {
+			if complete[r.NodeID] == r {
 				targets = append(targets, r)
 			}
 		}
@@ -261,8 +341,8 @@ func (s *Store) repairOne(ctx context.Context, entry maintenanceEntry, opts Main
 			break
 		}
 		present := false
-		for _, target := range targets {
-			present = present || target.NodeID == m.NodeID
+		for _, r := range targets {
+			present = present || r.NodeID == m.NodeID
 		}
 		if !present {
 			targets = append(targets, Replica{m.NodeID, m.StorageIncarnation})
@@ -271,8 +351,41 @@ func (s *Store) repairOne(ctx context.Context, entry maintenanceEntry, opts Main
 	if len(targets) != Replicas {
 		return false, 0, ErrInsufficientNodes
 	}
-	if sameReplicas(current.Replicas, targets) {
+	if sameReplicas(targets, volume.Replicas) {
 		return false, 0, nil
+	}
+	// Fencing pending publishers fixes the volume's complete content set. Reads
+	// continue on the old RF3 while copies are prepared; no per-object route flips.
+	unlock, err := s.lockAllocation(ctx)
+	if err != nil {
+		return false, 0, err
+	}
+	view, _ := s.Scope(volume.NamespaceID)
+	current, err := view.ResolveVolume(ctx, volume.ID)
+	if err == nil && volumeFingerprint(current) != volumeFingerprint(volume) {
+		err = ErrPlacementChanged
+	}
+	sealed := cloneVolume(volume)
+	sealed.Sealed = true
+	sealed.Epoch++
+	if err == nil {
+		err = s.mutation(ctx, indexMutation{Volume: &sealed, VolumeExpected: volumeFingerprint(volume)})
+	}
+	if err == nil {
+		installed, e := view.ResolveVolume(ctx, volume.ID)
+		if e != nil || volumeFingerprint(installed) != volumeFingerprint(sealed) {
+			err = ErrPlacementChanged
+		}
+	}
+	if err == nil {
+		s.releaseVolumeReservations(volume.ID)
+	}
+	unlock()
+	if err != nil {
+		return false, 0, err
+	}
+	if _, err := s.volumeRecords(ctx, sealed); err != nil {
+		return false, 0, err
 	}
 	upload, err := newID()
 	if err != nil {
@@ -283,47 +396,93 @@ func (s *Store) repairOne(ctx context.Context, entry maintenanceEntry, opts Main
 		return false, 0, err
 	}
 	copied := 0
-	for _, target := range targets {
-		if valid[target.NodeID] == target {
+	for i, entry := range entries {
+		needCopy := false
+		for _, r := range targets {
+			if valid[i][r.NodeID] != r {
+				needCopy = true
+			}
+		}
+		if !needCopy {
 			continue
 		}
-		if err := opts.Check(ctx); err != nil {
-			return false, copied, err
+		var payload []byte
+		var failures []error
+		for _, r := range volume.Replicas {
+			if valid[i][r.NodeID] != r {
+				continue
+			}
+			m, ok := findMember(s.cfg.Nodes(), r)
+			if !ok {
+				continue
+			}
+			tr := clusterdata.Transfer{Descriptor: entry.record.Descriptor, NodeID: m.NodeID, StorageIncarnation: m.StorageIncarnation}
+			payload, err = s.cfg.Client.Get(ctx, clusterdata.Node{NodeID: m.NodeID, Endpoints: m.Endpoints}, tr)
+			if err == nil {
+				break
+			}
+			failures = append(failures, err)
 		}
-		member, ok := findMember(s.cfg.Nodes(), target)
-		if !ok || member.Draining {
-			return false, copied, ErrPlacementChanged
-		}
-		tr := clusterdata.Transfer{Descriptor: current.Descriptor, NodeID: target.NodeID, StorageIncarnation: target.StorageIncarnation, UploadID: upload, AttemptID: attempt}
-		receipt, err := s.cfg.Client.Put(ctx, clusterdata.Node{NodeID: member.NodeID, Endpoints: member.Endpoints}, tr, bytes.NewReader(payload))
-		if err != nil {
-			return false, copied, err
-		}
-		if receipt.Transfer != tr || receipt.DurableAt.IsZero() || receipt.Signature == "" {
-			return false, copied, clusterdata.ErrIntegrity
-		}
-		if err := opts.VerifyReceipt(receipt); err != nil {
-			return false, copied, err
-		}
-		copied++
-	}
-	replacement := current
-	replacement.Replicas, replacement.ModTime = targets, time.Now().UTC()
-	prepare := func(ctx context.Context, _ uint64) ([]byte, error) {
-		latest, err := view.record(ctx, logical)
-		if err != nil || fingerprint(latest) != fingerprint(current) {
-			return nil, ErrPlacementChanged
+		if payload == nil {
+			return false, copied, errors.Join(append([]error{ErrUnavailable}, failures...)...)
 		}
 		for _, r := range targets {
-			member, ok := findMember(s.cfg.Nodes(), r)
-			if !ok || rebalance && member.Draining {
+			if valid[i][r.NodeID] == r {
+				continue
+			}
+			if err := opts.Check(ctx); err != nil {
+				return false, copied, err
+			}
+			m, ok := findMember(s.cfg.Nodes(), r)
+			if !ok || m.Draining {
+				return false, copied, ErrPlacementChanged
+			}
+			tr := clusterdata.Transfer{Descriptor: entry.record.Descriptor, NodeID: m.NodeID, StorageIncarnation: m.StorageIncarnation, UploadID: upload, AttemptID: attempt}
+			receipt, err := s.cfg.Client.Put(ctx, clusterdata.Node{NodeID: m.NodeID, Endpoints: m.Endpoints}, tr, bytes.NewReader(payload))
+			if err != nil {
+				return false, copied, err
+			}
+			if receipt.Transfer != tr || receipt.DurableAt.IsZero() || receipt.Signature == "" {
+				return false, copied, clusterdata.ErrIntegrity
+			}
+			if err := opts.VerifyReceipt(receipt); err != nil {
+				return false, copied, err
+			}
+			copied++
+		}
+	}
+	replacement := cloneVolume(sealed)
+	replacement.Replicas = targets
+	replacement.Epoch++
+	prepare := func(ctx context.Context, _ uint64) ([]byte, error) {
+		current, err := view.ResolveVolume(ctx, sealed.ID)
+		if err != nil || volumeFingerprint(current) != volumeFingerprint(sealed) {
+			return nil, ErrPlacementChanged
+		}
+		if _, err := s.volumeRecords(ctx, sealed); err != nil {
+			return nil, err
+		}
+		for _, entry := range entries {
+			namespace, logical, err := UnscopeKey(entry.key)
+			if err != nil {
+				return nil, err
+			}
+			scoped, _ := s.Scope(namespace)
+			current, err := scoped.record(ctx, logical)
+			if err != nil || fingerprint(current) != fingerprint(entry.record) {
+				return nil, ErrPlacementChanged
+			}
+		}
+		for _, r := range targets {
+			m, ok := findMember(s.cfg.Nodes(), r)
+			if !ok || rebalance && m.Draining {
 				return nil, ErrPlacementChanged
 			}
 		}
 		s.identityMu.RLock()
 		identity := s.identity
 		s.identityMu.RUnlock()
-		return json.Marshal(indexMutation{Version: 1, Identity: identity, Key: entry.key, Record: &replacement, Expected: fingerprint(current)})
+		return json.Marshal(indexMutation{Version: 1, Identity: identity, Volume: &replacement, VolumeExpected: volumeFingerprint(sealed)})
 	}
 	if err := opts.Check(ctx); err != nil {
 		return false, copied, err
@@ -341,7 +500,7 @@ func (s *Store) repairOne(ctx context.Context, entry maintenanceEntry, opts Main
 }
 
 func fingerprint(record Record) string {
-	b, _ := json.Marshal(record)
+	b, _ := marshalStoredRecord(record)
 	return chunk.Hash(b)
 }
 func (s *Store) lockMaintenance(ctx context.Context) (func(), error) {

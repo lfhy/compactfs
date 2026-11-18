@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path"
@@ -36,6 +38,7 @@ type protectionFixture struct {
 	identity    string
 	database    string
 	descriptors []clusterdata.Descriptor
+	records     []clusterstore.Record
 }
 
 func newProtectionFixture(t *testing.T) *protectionFixture {
@@ -57,13 +60,74 @@ func newProtectionFixture(t *testing.T) *protectionFixture {
 	}
 	f.store = clusterbackup.Store{Backend: f.archive, ClusterID: "protection-cluster"}
 	f.identity = "local:" + f.archive.Root
+	// Build locator-bearing roots through the real RF3 prepare/upload/publish
+	// path so protection manifests use the same canonical records as backups.
+	var members []clusterstore.Member
+	const receiptKey = "backup-protection-fixture-receipt-key"
+	for i := 0; i < clusterstore.Replicas; i++ {
+		id, inc := fmt.Sprint("n", i), fmt.Sprint("disk", i)
+		server, err := clusterdata.NewServer(clusterdata.ServerConfig{NodeID: id, StorageIncarnation: inc, Backend: backend.NewMemory(), StagingDir: t.TempDir(), Authorize: func(*http.Request, clusterdata.Operation, clusterdata.Transfer) error { return nil }, SignReceipt: func(r clusterdata.Receipt) (string, error) {
+			return cluster.SignReceipt(receiptKey, clusterdata.ReceiptBytes(r)), nil
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = server.Close() })
+		httpServer := httptest.NewServer(server)
+		t.Cleanup(httpServer.Close)
+		members = append(members, clusterstore.Member{NodeID: id, StorageIncarnation: inc, Endpoints: []string{httpServer.URL}, Healthy: true})
+	}
+	client, err := clusterdata.NewClient(clusterdata.ClientConfig{VerifyReceipt: func(r clusterdata.Receipt) error {
+		return cluster.VerifyReceipt(receiptKey, clusterdata.ReceiptBytes(r), r.Signature)
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+	placement, err := clusterstore.Open(clusterstore.Config{Path: filepath.Join(t.TempDir(), "placement.db"), Client: client, Nodes: func() []clusterstore.Member { return members }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = placement.Close() })
 	for _, ns := range []string{"", "a", "b"} {
 		payload := []byte("same exact physical namespace bytes")
 		d, err := clusterdata.NewScopedDescriptor(ns, chunk.Hash(payload), int64(len(payload)), "raw", payload)
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.descriptors = append(f.descriptors, d)
+		scope, err := placement.Scope(ns)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, err := chunk.Key(d.RawHash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prepared, err := scope.Prepare(context.Background(), key, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var receipts []clusterdata.Receipt
+		for _, replica := range prepared.Record.Replicas {
+			var node clusterdata.Node
+			for _, member := range members {
+				if member.NodeID == replica.NodeID {
+					node = clusterdata.Node{NodeID: member.NodeID, Endpoints: member.Endpoints}
+				}
+			}
+			tr := clusterdata.Transfer{Descriptor: d, NodeID: replica.NodeID, StorageIncarnation: replica.StorageIncarnation, UploadID: prepared.UploadID, AttemptID: prepared.AttemptID}
+			receipt, err := client.Put(context.Background(), node, tr, bytes.NewReader(payload))
+			if err != nil {
+				t.Fatal(err)
+			}
+			receipts = append(receipts, receipt)
+		}
+		record, err := scope.Publish(context.Background(), prepared, receipts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.records = append(f.records, record)
+		f.descriptors = append(f.descriptors, record.Descriptor)
 	}
 	return f
 }
@@ -127,10 +191,11 @@ func (f *protectionFixture) info(t *testing.T, id string) clusterbackup.Info {
 		sum := chunk.Hash(data)
 		manifest.Images = append(manifest.Images, clusterbackup.Image{Kind: kind, Key: base + "/" + kind + "-" + sum + ".db", XXH3: sum, Size: int64(len(data))})
 	}
-	for _, d := range f.descriptors {
+	for _, record := range f.records {
+		d := record.Descriptor
 		key, _ := chunk.Key(d.RawHash)
 		key, _ = clusterstore.ScopedKey(d.NamespaceID, key)
-		manifest.Objects = append(manifest.Objects, clusterbackup.ObjectRoot{Key: key, Record: clusterstore.Record{Version: 1, Descriptor: d, ModTime: time.Now().UTC(), Replicas: []clusterstore.Replica{{NodeID: "n0", StorageIncarnation: "disk0"}, {NodeID: "n1", StorageIncarnation: "disk1"}, {NodeID: "n2", StorageIncarnation: "disk2"}}}})
+		manifest.Objects = append(manifest.Objects, clusterbackup.ObjectRoot{Key: key, Record: record})
 	}
 	raw, err := json.Marshal(manifest)
 	if err != nil {

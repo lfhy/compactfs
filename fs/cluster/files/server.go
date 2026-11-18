@@ -962,6 +962,9 @@ func (s *Server) Close(ctx context.Context) error {
 	defer s.mu.Unlock()
 	s.closed = true
 	s.plans = map[string]*transferPlan{}
+	for id := range s.leases {
+		s.dropLease(id)
+	}
 	var result error
 	for id, r := range s.references {
 		if err := r.reference.Close(ctx); err != nil {
