@@ -1,0 +1,3880 @@
+{
+  "title": "Eventual Meta local durable commits, event replication and snapshot baseline",
+  "date": "2026-11-18",
+  "scope": "Single physical host, loopback TCP, one Home and one replica; isolated /data1 NVMe/XFS directories. No FUSE, bulk data, TLS, Gateway peers or cross-host throughput measurement.",
+  "benchmark_revision": "268ebfb463938c78eb7c9f1518b2b1a94f144ddd",
+  "runtime_implementation_revision": "da20597a5fc5974dd562188402d305286a1ce69f",
+  "binary": {
+    "path": "/data1/compactfs-eventual-perf-20261118/run-uMrR59/replica.test",
+    "sha256": "e887948099cd0c89989cfc4d014ab2b9c57e64506967e7f2f4745ec32258e30b"
+  },
+  "environment": {
+    "utc": "2026-11-18T03:06:07.516428+00:00",
+    "revision": "268ebfb463938c78eb7c9f1518b2b1a94f144ddd",
+    "status": "",
+    "go": "go version go1.26.0 linux/amd64",
+    "kernel": "Linux 6.12.0-211.73.1.el10_2.x86_64",
+    "cpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           46 bits physical, 57 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  96\nOn-line CPU(s) list:                     0-95\nVendor ID:                               GenuineIntel\nBIOS Vendor ID:                          Intel(R) Corporation\nModel name:                              Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz\nBIOS Model name:                         Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz  CPU @ 2.4GHz\nBIOS CPU family:                         179\nCPU family:                              6\nModel:                                   106\nThread(s) per core:                      2\nCore(s) per socket:                      24\nSocket(s):                               2\nStepping:                                6\nCPU(s) scaling MHz:                      95%\nCPU max MHz:                             3600.0000\nCPU min MHz:                             800.0000\nBogoMIPS:                                4800.00\nFlags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc art arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf pni pclmulqdq dtes64 ds_cpl vmx smx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid dca sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb cat_l3 intel_ppin ssbd mba ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid cqm rdt_a avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb intel_pt avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves cqm_llc cqm_occup_llc cqm_mbm_total cqm_mbm_local split_lock_detect wbnoinvd dtherm ida arat pln pts vnmi avx512vbmi umip pku ospke avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq la57 rdpid fsrm md_clear pconfig flush_l1d arch_capabilities\nVirtualization:                          VT-x\nL1d cache:                               2.3 MiB (48 instances)\nL1i cache:                               1.5 MiB (48 instances)\nL2 cache:                                60 MiB (48 instances)\nL3 cache:                                72 MiB (2 instances)\nNUMA node(s):                            2\nNUMA node0 CPU(s):                       0-23,48-71\nNUMA node1 CPU(s):                       24-47,72-95\nVulnerability Gather data sampling:      Mitigation; Microcode\nVulnerability Indirect target selection: Mitigation; Aligned branch/return thunks\nVulnerability Itlb multihit:             Not affected\nVulnerability L1tf:                      Not affected\nVulnerability Mds:                       Not affected\nVulnerability Meltdown:                  Not affected\nVulnerability Mmio stale data:           Mitigation; Clear CPU buffers; SMT vulnerable\nVulnerability Old microcode:             Not affected\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Not affected\nVulnerability Spec rstack overflow:      Not affected\nVulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Enhanced / Automatic IBRS; IBPB conditional; PBRSB-eIBRS SW sequence; BHI SW loop, KVM SW loop\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Not affected\nVulnerability Tsx async abort:           Not affected\nVulnerability Vmscape:                   Not affected",
+    "filesystem": "Filesystem     Type  Size  Used Avail Use% Mounted on\n/dev/nvme3n1   xfs   3.5T  2.3T  1.3T  65% /data1\n/dev/sda3      xfs   892G  486G  407G  55% /",
+    "cpfs_before": [
+      "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576"
+    ],
+    "affinity": [
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "env": {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "GOMAXPROCS": "8",
+      "TMPDIR": "/data1/compactfs-eventual-perf-20261118/run-uMrR59/tmp"
+    }
+  },
+  "raw_directory": "/data1/compactfs-eventual-perf-20261118/run-uMrR59",
+  "runner": {
+    "path": "/data1/compactfs-eventual-perf-20261118/run-uMrR59/run.py",
+    "sha256": "7e5fc64debf863360dc84d5b2869b8200375ab5db3f8be26fec974f8f7cf6594"
+  },
+  "supplemental_performance_environment": {
+    "latency": {
+      "COMPACTFS_EVENTUAL_PERF": "1",
+      "COMPACTFS_EVENTUAL_PERF_SAMPLES": "500"
+    },
+    "backlog": {
+      "COMPACTFS_EVENTUAL_PERF": "1"
+    }
+  },
+  "environment_capture_note": "The original per-process JSON did not capture the two opt-in performance environment variables; they are preserved here and in the reproduction commands. The latency log independently records samples=500.",
+  "datasets": {
+    "home": {
+      "business": "one hot key overwritten with 256 or 4096 bytes",
+      "timed_iterations": 2000,
+      "repetitions": 3,
+      "callers": [
+        1,
+        8
+      ],
+      "outbox_limit_bytes": 1073741824,
+      "no_sender": true,
+      "codec": "not applicable (metadata KV only)"
+    },
+    "latency": {
+      "payload_bytes": [
+        256,
+        4096,
+        65536
+      ],
+      "samples_per_case": 500,
+      "repetitions": 1,
+      "warmup_events": 8,
+      "callers": 1
+    },
+    "backlog": {
+      "engine": "native",
+      "payload_bytes": [
+        256,
+        4096,
+        65536
+      ],
+      "prefilled_events": 100,
+      "warmup_events": 1,
+      "repetitions": 3,
+      "callers": 1,
+      "prune_in_timed_window": false
+    },
+    "gateway": {
+      "engine": "native",
+      "payload_bytes": [
+        256,
+        4096,
+        65536
+      ],
+      "timed_events": 100,
+      "repetitions": 5,
+      "warmup_events": 4,
+      "proxy_count": 1,
+      "interleaved_pairs": false,
+      "mesh_key": false
+    },
+    "snapshot": {
+      "records": [
+        1000,
+        10000,
+        50000
+      ],
+      "value_bytes": 128,
+      "key_format": "k%08d",
+      "values": "deterministic, unique index in first 8 bytes",
+      "wire_bytes": [
+        175089,
+        1750089,
+        8750089
+      ],
+      "iterations_per_sample": 3,
+      "repetitions": 3,
+      "rpc_source_engine": "native",
+      "rpc_target_engine": "native",
+      "chunk_limit_bytes": 1048576,
+      "rpc_connection": "cold per snapshot",
+      "core_quiesce_or_pending_data_drain_measured": false
+    }
+  },
+  "durability": "All new fixtures use default SyncInterval (50ms) plus actual product explicit Sync barriers. Home.Update Sync, receiver status Sync, receiver apply Sync, and source ACK Sync are all retained; fixtures do not override product durability or skip integrity validation. Product snapshot staging internally uses SyncNever for bulk loading, followed by explicit Sync, close/reopen validation and durable publication.",
+  "percentile_definition": "Sort 500 (latency) or 100 (backlog) nanosecond samples and use floor((N-1)*q). These are observed percentiles, not an SLA.",
+  "measurements": {
+    "home": {
+      "process": {
+        "name": "home",
+        "utc": "2026-11-18T03:06:44.612677+00:00",
+        "argv": [
+          "taskset",
+          "-c",
+          "8-15",
+          "/data1/compactfs-eventual-perf-20261118/run-uMrR59/replica.test",
+          "-test.run=^$",
+          "-test.bench=^BenchmarkEventualHomeCommit$",
+          "-test.benchtime=2000x",
+          "-test.count=3",
+          "-test.benchmem",
+          "-test.timeout=5m"
+        ],
+        "returncode": 0,
+        "elapsed_seconds": 10.281205476028845,
+        "process_user_seconds_including_setup": 6.178636,
+        "process_system_seconds_including_setup": 2.363205,
+        "binary_sha256": "e887948099cd0c89989cfc4d014ab2b9c57e64506967e7f2f4745ec32258e30b",
+        "log_sha256": "bce9676d54315ff76b3085214ae60347a6f1a54d7c2d867f9d0696601638ddda",
+        "cpfs_after": [
+          "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576"
+        ],
+        "loadavg": "4.85 2.09 1.49 1/2324 2026524"
+      },
+      "rows": [
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/256/base/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 68799.0,
+            "MB/s": 3.72,
+            "commits/s": 14535.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 1123.0,
+            "allocs/op": 13.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/256/base/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 39217.0,
+            "MB/s": 6.53,
+            "commits/s": 25499.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 1123.0,
+            "allocs/op": 13.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/256/base/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 42276.0,
+            "MB/s": 6.06,
+            "commits/s": 23654.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 1123.0,
+            "allocs/op": 13.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/256/base/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 36829.0,
+            "MB/s": 6.95,
+            "commits/s": 27153.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 1140.0,
+            "allocs/op": 12.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/256/base/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 35563.0,
+            "MB/s": 7.2,
+            "commits/s": 28119.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 1137.0,
+            "allocs/op": 12.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/256/base/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 35972.0,
+            "MB/s": 7.12,
+            "commits/s": 27799.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 1134.0,
+            "allocs/op": 12.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/256/home/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 77719.0,
+            "MB/s": 3.29,
+            "commits/s": 12867.0,
+            "pending-bytes": 1718893.0,
+            "pending-bytes/op": 859.4,
+            "B/op": 13807.0,
+            "allocs/op": 150.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/256/home/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 73398.0,
+            "MB/s": 3.49,
+            "commits/s": 13624.0,
+            "pending-bytes": 1718893.0,
+            "pending-bytes/op": 859.4,
+            "B/op": 13798.0,
+            "allocs/op": 150.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/256/home/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 75006.0,
+            "MB/s": 3.41,
+            "commits/s": 13332.0,
+            "pending-bytes": 1718893.0,
+            "pending-bytes/op": 859.4,
+            "B/op": 13802.0,
+            "allocs/op": 150.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/256/home/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 80613.0,
+            "MB/s": 3.18,
+            "commits/s": 12405.0,
+            "pending-bytes": 1718893.0,
+            "pending-bytes/op": 859.4,
+            "B/op": 13829.0,
+            "allocs/op": 150.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/256/home/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 74072.0,
+            "MB/s": 3.46,
+            "commits/s": 13500.0,
+            "pending-bytes": 1718893.0,
+            "pending-bytes/op": 859.4,
+            "B/op": 13804.0,
+            "allocs/op": 150.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/256/home/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 78855.0,
+            "MB/s": 3.25,
+            "commits/s": 12681.0,
+            "pending-bytes": 1718893.0,
+            "pending-bytes/op": 859.4,
+            "B/op": 13811.0,
+            "allocs/op": 150.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/4096/base/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 60908.0,
+            "MB/s": 67.25,
+            "commits/s": 16418.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 9475.0,
+            "allocs/op": 13.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/4096/base/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 64613.0,
+            "MB/s": 63.39,
+            "commits/s": 15477.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 9475.0,
+            "allocs/op": 13.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/4096/base/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 58577.0,
+            "MB/s": 69.92,
+            "commits/s": 17071.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 9475.0,
+            "allocs/op": 13.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/4096/base/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 58332.0,
+            "MB/s": 70.22,
+            "commits/s": 17143.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 9461.0,
+            "allocs/op": 12.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/4096/base/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 58347.0,
+            "MB/s": 70.2,
+            "commits/s": 17139.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 9468.0,
+            "allocs/op": 12.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/4096/base/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 54905.0,
+            "MB/s": 74.6,
+            "commits/s": 18213.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 9463.0,
+            "allocs/op": 12.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/4096/home/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 180560.0,
+            "MB/s": 22.68,
+            "commits/s": 5538.0,
+            "pending-bytes": 15374893.0,
+            "pending-bytes/op": 7687.0,
+            "B/op": 67545.0,
+            "allocs/op": 150.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/4096/home/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 186137.0,
+            "MB/s": 22.01,
+            "commits/s": 5372.0,
+            "pending-bytes": 15374893.0,
+            "pending-bytes/op": 7687.0,
+            "B/op": 67488.0,
+            "allocs/op": 150.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/4096/home/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 183102.0,
+            "MB/s": 22.37,
+            "commits/s": 5461.0,
+            "pending-bytes": 15374893.0,
+            "pending-bytes/op": 7687.0,
+            "B/op": 67374.0,
+            "allocs/op": 150.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/4096/home/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 181842.0,
+            "MB/s": 22.53,
+            "commits/s": 5499.0,
+            "pending-bytes": 15374893.0,
+            "pending-bytes/op": 7687.0,
+            "B/op": 67611.0,
+            "allocs/op": 150.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/4096/home/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 186339.0,
+            "MB/s": 21.98,
+            "commits/s": 5367.0,
+            "pending-bytes": 15374893.0,
+            "pending-bytes/op": 7687.0,
+            "B/op": 67449.0,
+            "allocs/op": 150.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/native/4096/home/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 182298.0,
+            "MB/s": 22.47,
+            "commits/s": 5486.0,
+            "pending-bytes": 15374893.0,
+            "pending-bytes/op": 7687.0,
+            "B/op": 67418.0,
+            "allocs/op": 150.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/256/base/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 28123.0,
+            "MB/s": 9.1,
+            "commits/s": 35558.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 7546.0,
+            "allocs/op": 50.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/256/base/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 28335.0,
+            "MB/s": 9.03,
+            "commits/s": 35293.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 7556.0,
+            "allocs/op": 50.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/256/base/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 28816.0,
+            "MB/s": 8.88,
+            "commits/s": 34703.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 7556.0,
+            "allocs/op": 50.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/256/base/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 16569.0,
+            "MB/s": 15.45,
+            "commits/s": 60355.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 5858.0,
+            "allocs/op": 41.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/256/base/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 18167.0,
+            "MB/s": 14.09,
+            "commits/s": 55044.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 6275.0,
+            "allocs/op": 43.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/256/base/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 16657.0,
+            "MB/s": 15.37,
+            "commits/s": 60033.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 6252.0,
+            "allocs/op": 43.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/256/home/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 133238.0,
+            "MB/s": 1.92,
+            "commits/s": 7505.0,
+            "pending-bytes": 1718893.0,
+            "pending-bytes/op": 859.4,
+            "B/op": 31574.0,
+            "allocs/op": 214.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/256/home/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 121162.0,
+            "MB/s": 2.11,
+            "commits/s": 8253.0,
+            "pending-bytes": 1718893.0,
+            "pending-bytes/op": 859.4,
+            "B/op": 31541.0,
+            "allocs/op": 214.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/256/home/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 123445.0,
+            "MB/s": 2.07,
+            "commits/s": 8101.0,
+            "pending-bytes": 1718893.0,
+            "pending-bytes/op": 859.4,
+            "B/op": 31573.0,
+            "allocs/op": 214.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/256/home/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 122455.0,
+            "MB/s": 2.09,
+            "commits/s": 8166.0,
+            "pending-bytes": 1718893.0,
+            "pending-bytes/op": 859.4,
+            "B/op": 31557.0,
+            "allocs/op": 214.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/256/home/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 124820.0,
+            "MB/s": 2.05,
+            "commits/s": 8012.0,
+            "pending-bytes": 1718893.0,
+            "pending-bytes/op": 859.4,
+            "B/op": 31565.0,
+            "allocs/op": 214.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/256/home/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 121800.0,
+            "MB/s": 2.1,
+            "commits/s": 8210.0,
+            "pending-bytes": 1718893.0,
+            "pending-bytes/op": 859.4,
+            "B/op": 31557.0,
+            "allocs/op": 214.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/4096/base/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 35970.0,
+            "MB/s": 113.87,
+            "commits/s": 27801.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 15404.0,
+            "allocs/op": 58.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/4096/base/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 36459.0,
+            "MB/s": 112.34,
+            "commits/s": 27428.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 15415.0,
+            "allocs/op": 58.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/4096/base/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 36290.0,
+            "MB/s": 112.87,
+            "commits/s": 27555.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 15413.0,
+            "allocs/op": 58.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/4096/base/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 20913.0,
+            "MB/s": 195.86,
+            "commits/s": 47816.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 11772.0,
+            "allocs/op": 47.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/4096/base/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 19663.0,
+            "MB/s": 208.31,
+            "commits/s": 50858.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 10737.0,
+            "allocs/op": 43.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/4096/base/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 19644.0,
+            "MB/s": 208.51,
+            "commits/s": 50906.0,
+            "pending-bytes": 0.0,
+            "pending-bytes/op": 0.0,
+            "B/op": 11199.0,
+            "allocs/op": 45.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/4096/home/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 296761.0,
+            "MB/s": 13.8,
+            "commits/s": 3370.0,
+            "pending-bytes": 15374893.0,
+            "pending-bytes/op": 7687.0,
+            "B/op": 109721.0,
+            "allocs/op": 217.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/4096/home/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 302099.0,
+            "MB/s": 13.56,
+            "commits/s": 3310.0,
+            "pending-bytes": 15374893.0,
+            "pending-bytes/op": 7687.0,
+            "B/op": 109825.0,
+            "allocs/op": 217.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/4096/home/serial",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 296754.0,
+            "MB/s": 13.8,
+            "commits/s": 3370.0,
+            "pending-bytes": 15374893.0,
+            "pending-bytes/op": 7687.0,
+            "B/op": 109860.0,
+            "allocs/op": 218.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/4096/home/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 299245.0,
+            "MB/s": 13.69,
+            "commits/s": 3342.0,
+            "pending-bytes": 15374893.0,
+            "pending-bytes/op": 7687.0,
+            "B/op": 109615.0,
+            "allocs/op": 217.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/4096/home/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 303888.0,
+            "MB/s": 13.48,
+            "commits/s": 3291.0,
+            "pending-bytes": 15374893.0,
+            "pending-bytes/op": 7687.0,
+            "B/op": 109737.0,
+            "allocs/op": 218.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualHomeCommit/bbolt/4096/home/parallel",
+          "iterations": 2000,
+          "metrics": {
+            "ns/op": 326457.0,
+            "MB/s": 12.55,
+            "commits/s": 3063.0,
+            "pending-bytes": 15374893.0,
+            "pending-bytes/op": 7687.0,
+            "B/op": 109706.0,
+            "allocs/op": 217.0
+          }
+        }
+      ],
+      "aggregates": {
+        "BenchmarkEventualHomeCommit/native/256/base/serial": {
+          "ns/op": {
+            "median": 42276.0,
+            "min": 39217.0,
+            "max": 68799.0
+          },
+          "MB/s": {
+            "median": 6.06,
+            "min": 3.72,
+            "max": 6.53
+          },
+          "commits/s": {
+            "median": 23654.0,
+            "min": 14535.0,
+            "max": 25499.0
+          },
+          "pending-bytes": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "pending-bytes/op": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "B/op": {
+            "median": 1123.0,
+            "min": 1123.0,
+            "max": 1123.0
+          },
+          "allocs/op": {
+            "median": 13.0,
+            "min": 13.0,
+            "max": 13.0
+          }
+        },
+        "BenchmarkEventualHomeCommit/native/256/base/parallel": {
+          "ns/op": {
+            "median": 35972.0,
+            "min": 35563.0,
+            "max": 36829.0
+          },
+          "MB/s": {
+            "median": 7.12,
+            "min": 6.95,
+            "max": 7.2
+          },
+          "commits/s": {
+            "median": 27799.0,
+            "min": 27153.0,
+            "max": 28119.0
+          },
+          "pending-bytes": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "pending-bytes/op": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "B/op": {
+            "median": 1137.0,
+            "min": 1134.0,
+            "max": 1140.0
+          },
+          "allocs/op": {
+            "median": 12.0,
+            "min": 12.0,
+            "max": 12.0
+          }
+        },
+        "BenchmarkEventualHomeCommit/native/256/home/serial": {
+          "ns/op": {
+            "median": 75006.0,
+            "min": 73398.0,
+            "max": 77719.0
+          },
+          "MB/s": {
+            "median": 3.41,
+            "min": 3.29,
+            "max": 3.49
+          },
+          "commits/s": {
+            "median": 13332.0,
+            "min": 12867.0,
+            "max": 13624.0
+          },
+          "pending-bytes": {
+            "median": 1718893.0,
+            "min": 1718893.0,
+            "max": 1718893.0
+          },
+          "pending-bytes/op": {
+            "median": 859.4,
+            "min": 859.4,
+            "max": 859.4
+          },
+          "B/op": {
+            "median": 13802.0,
+            "min": 13798.0,
+            "max": 13807.0
+          },
+          "allocs/op": {
+            "median": 150.0,
+            "min": 150.0,
+            "max": 150.0
+          }
+        },
+        "BenchmarkEventualHomeCommit/native/256/home/parallel": {
+          "ns/op": {
+            "median": 78855.0,
+            "min": 74072.0,
+            "max": 80613.0
+          },
+          "MB/s": {
+            "median": 3.25,
+            "min": 3.18,
+            "max": 3.46
+          },
+          "commits/s": {
+            "median": 12681.0,
+            "min": 12405.0,
+            "max": 13500.0
+          },
+          "pending-bytes": {
+            "median": 1718893.0,
+            "min": 1718893.0,
+            "max": 1718893.0
+          },
+          "pending-bytes/op": {
+            "median": 859.4,
+            "min": 859.4,
+            "max": 859.4
+          },
+          "B/op": {
+            "median": 13811.0,
+            "min": 13804.0,
+            "max": 13829.0
+          },
+          "allocs/op": {
+            "median": 150.0,
+            "min": 150.0,
+            "max": 150.0
+          }
+        },
+        "BenchmarkEventualHomeCommit/native/4096/base/serial": {
+          "ns/op": {
+            "median": 60908.0,
+            "min": 58577.0,
+            "max": 64613.0
+          },
+          "MB/s": {
+            "median": 67.25,
+            "min": 63.39,
+            "max": 69.92
+          },
+          "commits/s": {
+            "median": 16418.0,
+            "min": 15477.0,
+            "max": 17071.0
+          },
+          "pending-bytes": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "pending-bytes/op": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "B/op": {
+            "median": 9475.0,
+            "min": 9475.0,
+            "max": 9475.0
+          },
+          "allocs/op": {
+            "median": 13.0,
+            "min": 13.0,
+            "max": 13.0
+          }
+        },
+        "BenchmarkEventualHomeCommit/native/4096/base/parallel": {
+          "ns/op": {
+            "median": 58332.0,
+            "min": 54905.0,
+            "max": 58347.0
+          },
+          "MB/s": {
+            "median": 70.22,
+            "min": 70.2,
+            "max": 74.6
+          },
+          "commits/s": {
+            "median": 17143.0,
+            "min": 17139.0,
+            "max": 18213.0
+          },
+          "pending-bytes": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "pending-bytes/op": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "B/op": {
+            "median": 9463.0,
+            "min": 9461.0,
+            "max": 9468.0
+          },
+          "allocs/op": {
+            "median": 12.0,
+            "min": 12.0,
+            "max": 12.0
+          }
+        },
+        "BenchmarkEventualHomeCommit/native/4096/home/serial": {
+          "ns/op": {
+            "median": 183102.0,
+            "min": 180560.0,
+            "max": 186137.0
+          },
+          "MB/s": {
+            "median": 22.37,
+            "min": 22.01,
+            "max": 22.68
+          },
+          "commits/s": {
+            "median": 5461.0,
+            "min": 5372.0,
+            "max": 5538.0
+          },
+          "pending-bytes": {
+            "median": 15374893.0,
+            "min": 15374893.0,
+            "max": 15374893.0
+          },
+          "pending-bytes/op": {
+            "median": 7687.0,
+            "min": 7687.0,
+            "max": 7687.0
+          },
+          "B/op": {
+            "median": 67488.0,
+            "min": 67374.0,
+            "max": 67545.0
+          },
+          "allocs/op": {
+            "median": 150.0,
+            "min": 150.0,
+            "max": 150.0
+          }
+        },
+        "BenchmarkEventualHomeCommit/native/4096/home/parallel": {
+          "ns/op": {
+            "median": 182298.0,
+            "min": 181842.0,
+            "max": 186339.0
+          },
+          "MB/s": {
+            "median": 22.47,
+            "min": 21.98,
+            "max": 22.53
+          },
+          "commits/s": {
+            "median": 5486.0,
+            "min": 5367.0,
+            "max": 5499.0
+          },
+          "pending-bytes": {
+            "median": 15374893.0,
+            "min": 15374893.0,
+            "max": 15374893.0
+          },
+          "pending-bytes/op": {
+            "median": 7687.0,
+            "min": 7687.0,
+            "max": 7687.0
+          },
+          "B/op": {
+            "median": 67449.0,
+            "min": 67418.0,
+            "max": 67611.0
+          },
+          "allocs/op": {
+            "median": 150.0,
+            "min": 150.0,
+            "max": 150.0
+          }
+        },
+        "BenchmarkEventualHomeCommit/bbolt/256/base/serial": {
+          "ns/op": {
+            "median": 28335.0,
+            "min": 28123.0,
+            "max": 28816.0
+          },
+          "MB/s": {
+            "median": 9.03,
+            "min": 8.88,
+            "max": 9.1
+          },
+          "commits/s": {
+            "median": 35293.0,
+            "min": 34703.0,
+            "max": 35558.0
+          },
+          "pending-bytes": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "pending-bytes/op": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "B/op": {
+            "median": 7556.0,
+            "min": 7546.0,
+            "max": 7556.0
+          },
+          "allocs/op": {
+            "median": 50.0,
+            "min": 50.0,
+            "max": 50.0
+          }
+        },
+        "BenchmarkEventualHomeCommit/bbolt/256/base/parallel": {
+          "ns/op": {
+            "median": 16657.0,
+            "min": 16569.0,
+            "max": 18167.0
+          },
+          "MB/s": {
+            "median": 15.37,
+            "min": 14.09,
+            "max": 15.45
+          },
+          "commits/s": {
+            "median": 60033.0,
+            "min": 55044.0,
+            "max": 60355.0
+          },
+          "pending-bytes": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "pending-bytes/op": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "B/op": {
+            "median": 6252.0,
+            "min": 5858.0,
+            "max": 6275.0
+          },
+          "allocs/op": {
+            "median": 43.0,
+            "min": 41.0,
+            "max": 43.0
+          }
+        },
+        "BenchmarkEventualHomeCommit/bbolt/256/home/serial": {
+          "ns/op": {
+            "median": 123445.0,
+            "min": 121162.0,
+            "max": 133238.0
+          },
+          "MB/s": {
+            "median": 2.07,
+            "min": 1.92,
+            "max": 2.11
+          },
+          "commits/s": {
+            "median": 8101.0,
+            "min": 7505.0,
+            "max": 8253.0
+          },
+          "pending-bytes": {
+            "median": 1718893.0,
+            "min": 1718893.0,
+            "max": 1718893.0
+          },
+          "pending-bytes/op": {
+            "median": 859.4,
+            "min": 859.4,
+            "max": 859.4
+          },
+          "B/op": {
+            "median": 31573.0,
+            "min": 31541.0,
+            "max": 31574.0
+          },
+          "allocs/op": {
+            "median": 214.0,
+            "min": 214.0,
+            "max": 214.0
+          }
+        },
+        "BenchmarkEventualHomeCommit/bbolt/256/home/parallel": {
+          "ns/op": {
+            "median": 122455.0,
+            "min": 121800.0,
+            "max": 124820.0
+          },
+          "MB/s": {
+            "median": 2.09,
+            "min": 2.05,
+            "max": 2.1
+          },
+          "commits/s": {
+            "median": 8166.0,
+            "min": 8012.0,
+            "max": 8210.0
+          },
+          "pending-bytes": {
+            "median": 1718893.0,
+            "min": 1718893.0,
+            "max": 1718893.0
+          },
+          "pending-bytes/op": {
+            "median": 859.4,
+            "min": 859.4,
+            "max": 859.4
+          },
+          "B/op": {
+            "median": 31557.0,
+            "min": 31557.0,
+            "max": 31565.0
+          },
+          "allocs/op": {
+            "median": 214.0,
+            "min": 214.0,
+            "max": 214.0
+          }
+        },
+        "BenchmarkEventualHomeCommit/bbolt/4096/base/serial": {
+          "ns/op": {
+            "median": 36290.0,
+            "min": 35970.0,
+            "max": 36459.0
+          },
+          "MB/s": {
+            "median": 112.87,
+            "min": 112.34,
+            "max": 113.87
+          },
+          "commits/s": {
+            "median": 27555.0,
+            "min": 27428.0,
+            "max": 27801.0
+          },
+          "pending-bytes": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "pending-bytes/op": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "B/op": {
+            "median": 15413.0,
+            "min": 15404.0,
+            "max": 15415.0
+          },
+          "allocs/op": {
+            "median": 58.0,
+            "min": 58.0,
+            "max": 58.0
+          }
+        },
+        "BenchmarkEventualHomeCommit/bbolt/4096/base/parallel": {
+          "ns/op": {
+            "median": 19663.0,
+            "min": 19644.0,
+            "max": 20913.0
+          },
+          "MB/s": {
+            "median": 208.31,
+            "min": 195.86,
+            "max": 208.51
+          },
+          "commits/s": {
+            "median": 50858.0,
+            "min": 47816.0,
+            "max": 50906.0
+          },
+          "pending-bytes": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "pending-bytes/op": {
+            "median": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "B/op": {
+            "median": 11199.0,
+            "min": 10737.0,
+            "max": 11772.0
+          },
+          "allocs/op": {
+            "median": 45.0,
+            "min": 43.0,
+            "max": 47.0
+          }
+        },
+        "BenchmarkEventualHomeCommit/bbolt/4096/home/serial": {
+          "ns/op": {
+            "median": 296761.0,
+            "min": 296754.0,
+            "max": 302099.0
+          },
+          "MB/s": {
+            "median": 13.8,
+            "min": 13.56,
+            "max": 13.8
+          },
+          "commits/s": {
+            "median": 3370.0,
+            "min": 3310.0,
+            "max": 3370.0
+          },
+          "pending-bytes": {
+            "median": 15374893.0,
+            "min": 15374893.0,
+            "max": 15374893.0
+          },
+          "pending-bytes/op": {
+            "median": 7687.0,
+            "min": 7687.0,
+            "max": 7687.0
+          },
+          "B/op": {
+            "median": 109825.0,
+            "min": 109721.0,
+            "max": 109860.0
+          },
+          "allocs/op": {
+            "median": 217.0,
+            "min": 217.0,
+            "max": 218.0
+          }
+        },
+        "BenchmarkEventualHomeCommit/bbolt/4096/home/parallel": {
+          "ns/op": {
+            "median": 303888.0,
+            "min": 299245.0,
+            "max": 326457.0
+          },
+          "MB/s": {
+            "median": 13.48,
+            "min": 12.55,
+            "max": 13.69
+          },
+          "commits/s": {
+            "median": 3291.0,
+            "min": 3063.0,
+            "max": 3342.0
+          },
+          "pending-bytes": {
+            "median": 15374893.0,
+            "min": 15374893.0,
+            "max": 15374893.0
+          },
+          "pending-bytes/op": {
+            "median": 7687.0,
+            "min": 7687.0,
+            "max": 7687.0
+          },
+          "B/op": {
+            "median": 109706.0,
+            "min": 109615.0,
+            "max": 109737.0
+          },
+          "allocs/op": {
+            "median": 217.0,
+            "min": 217.0,
+            "max": 218.0
+          }
+        }
+      }
+    },
+    "latency": {
+      "process": {
+        "name": "latency",
+        "utc": "2026-11-18T03:07:11.662281+00:00",
+        "argv": [
+          "taskset",
+          "-c",
+          "8-15",
+          "/data1/compactfs-eventual-perf-20261118/run-uMrR59/replica.test",
+          "-test.run=^TestEventualReplicationLatency$",
+          "-test.count=1",
+          "-test.v",
+          "-test.timeout=5m"
+        ],
+        "returncode": 0,
+        "elapsed_seconds": 12.294669145951048,
+        "process_user_seconds_including_setup": 12.543582,
+        "process_system_seconds_including_setup": 1.205824,
+        "binary_sha256": "e887948099cd0c89989cfc4d014ab2b9c57e64506967e7f2f4745ec32258e30b",
+        "log_sha256": "711cf79478edbaf2f2720644f67840706f4b0370b19f9aa85c12f2ecb4ac2226",
+        "cpfs_after": [
+          "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576"
+        ],
+        "loadavg": "6.88 2.77 1.73 3/2322 2026542"
+      },
+      "rows": [
+        {
+          "engine": "native",
+          "payload_bytes": "256",
+          "samples": "500",
+          "events/s": "1784.38",
+          "payload_bytes/s": "456801",
+          "p50": "480µs",
+          "p95": "830µs",
+          "p99": "3.527ms",
+          "total": "280.209521ms"
+        },
+        {
+          "engine": "native",
+          "payload_bytes": "4096",
+          "samples": "500",
+          "events/s": "873.70",
+          "payload_bytes/s": "3578659",
+          "p50": "1.087ms",
+          "p95": "1.418ms",
+          "p99": "1.587ms",
+          "total": "572.281414ms"
+        },
+        {
+          "engine": "native",
+          "payload_bytes": "65536",
+          "samples": "500",
+          "events/s": "101.22",
+          "payload_bytes/s": "6633638",
+          "p50": "9.731ms",
+          "p95": "10.719ms",
+          "p99": "11.544ms",
+          "total": "4.939672518s"
+        },
+        {
+          "engine": "bbolt",
+          "payload_bytes": "256",
+          "samples": "500",
+          "events/s": "1733.51",
+          "payload_bytes/s": "443780",
+          "p50": "541µs",
+          "p95": "890µs",
+          "p99": "1.127ms",
+          "total": "288.431486ms"
+        },
+        {
+          "engine": "bbolt",
+          "payload_bytes": "4096",
+          "samples": "500",
+          "events/s": "762.11",
+          "payload_bytes/s": "3121610",
+          "p50": "1.284ms",
+          "p95": "1.676ms",
+          "p99": "1.807ms",
+          "total": "656.071701ms"
+        },
+        {
+          "engine": "bbolt",
+          "payload_bytes": "65536",
+          "samples": "500",
+          "events/s": "94.05",
+          "payload_bytes/s": "6163793",
+          "p50": "10.538ms",
+          "p95": "11.554ms",
+          "p99": "12.389ms",
+          "total": "5.316206782s"
+        }
+      ]
+    },
+    "backlog": {
+      "process": {
+        "name": "backlog",
+        "utc": "2026-11-18T03:07:20.595613+00:00",
+        "argv": [
+          "taskset",
+          "-c",
+          "8-15",
+          "/data1/compactfs-eventual-perf-20261118/run-uMrR59/replica.test",
+          "-test.run=^TestEventualBacklogDrain$",
+          "-test.count=3",
+          "-test.v",
+          "-test.timeout=5m"
+        ],
+        "returncode": 0,
+        "elapsed_seconds": 3.546326957177371,
+        "process_user_seconds_including_setup": 3.360321,
+        "process_system_seconds_including_setup": 0.250471,
+        "binary_sha256": "e887948099cd0c89989cfc4d014ab2b9c57e64506967e7f2f4745ec32258e30b",
+        "log_sha256": "8425710a2147c8c5e243d1685f7c8025b9d6596c3bc8bae18513732c88abf73b",
+        "cpfs_after": [
+          "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576"
+        ],
+        "loadavg": "7.63 3.06 1.84 1/2323 2026557"
+      },
+      "rows": [
+        {
+          "engine": "native",
+          "payload_bytes": "256",
+          "backlog": "100",
+          "drain_events/s": "2370.12",
+          "payload_bytes/s": "606752",
+          "p50": "396µs",
+          "p95": "557µs",
+          "p99": "774µs",
+          "drain": "42.191899ms",
+          "before_head": "101",
+          "before_ack": "1",
+          "before_bytes": "86247",
+          "after_head": "101",
+          "after_ack": "101",
+          "after_bytes": "86247",
+          "after_prune_bytes": "0"
+        },
+        {
+          "engine": "native",
+          "payload_bytes": "4096",
+          "backlog": "100",
+          "drain_events/s": "1012.64",
+          "payload_bytes/s": "4147757",
+          "p50": "930µs",
+          "p95": "1.243ms",
+          "p99": "1.348ms",
+          "drain": "98.752159ms",
+          "before_head": "101",
+          "before_ack": "1",
+          "before_bytes": "775875",
+          "after_head": "101",
+          "after_ack": "101",
+          "after_bytes": "775875",
+          "after_prune_bytes": "0"
+        },
+        {
+          "engine": "native",
+          "payload_bytes": "65536",
+          "backlog": "100",
+          "drain_events/s": "122.29",
+          "payload_bytes/s": "8014672",
+          "p50": "8.076ms",
+          "p95": "8.815ms",
+          "p99": "9.735ms",
+          "drain": "817.700324ms",
+          "before_head": "101",
+          "before_ack": "1",
+          "before_bytes": "11807499",
+          "after_head": "101",
+          "after_ack": "101",
+          "after_bytes": "11807499",
+          "after_prune_bytes": "0"
+        },
+        {
+          "engine": "native",
+          "payload_bytes": "256",
+          "backlog": "100",
+          "drain_events/s": "2444.45",
+          "payload_bytes/s": "625780",
+          "p50": "396µs",
+          "p95": "460µs",
+          "p99": "558µs",
+          "drain": "40.908931ms",
+          "before_head": "101",
+          "before_ack": "1",
+          "before_bytes": "86247",
+          "after_head": "101",
+          "after_ack": "101",
+          "after_bytes": "86247",
+          "after_prune_bytes": "0"
+        },
+        {
+          "engine": "native",
+          "payload_bytes": "4096",
+          "backlog": "100",
+          "drain_events/s": "1050.74",
+          "payload_bytes/s": "4303823",
+          "p50": "902µs",
+          "p95": "1.223ms",
+          "p99": "1.339ms",
+          "drain": "95.171191ms",
+          "before_head": "101",
+          "before_ack": "1",
+          "before_bytes": "775875",
+          "after_head": "101",
+          "after_ack": "101",
+          "after_bytes": "775875",
+          "after_prune_bytes": "0"
+        },
+        {
+          "engine": "native",
+          "payload_bytes": "65536",
+          "backlog": "100",
+          "drain_events/s": "120.83",
+          "payload_bytes/s": "7918703",
+          "p50": "8.071ms",
+          "p95": "9.697ms",
+          "p99": "10.008ms",
+          "drain": "827.610235ms",
+          "before_head": "101",
+          "before_ack": "1",
+          "before_bytes": "11807499",
+          "after_head": "101",
+          "after_ack": "101",
+          "after_bytes": "11807499",
+          "after_prune_bytes": "0"
+        },
+        {
+          "engine": "native",
+          "payload_bytes": "256",
+          "backlog": "100",
+          "drain_events/s": "2521.24",
+          "payload_bytes/s": "645438",
+          "p50": "390µs",
+          "p95": "428µs",
+          "p99": "433µs",
+          "drain": "39.662959ms",
+          "before_head": "101",
+          "before_ack": "1",
+          "before_bytes": "86247",
+          "after_head": "101",
+          "after_ack": "101",
+          "after_bytes": "86247",
+          "after_prune_bytes": "0"
+        },
+        {
+          "engine": "native",
+          "payload_bytes": "4096",
+          "backlog": "100",
+          "drain_events/s": "1047.41",
+          "payload_bytes/s": "4290173",
+          "p50": "904µs",
+          "p95": "1.227ms",
+          "p99": "1.311ms",
+          "drain": "95.474013ms",
+          "before_head": "101",
+          "before_ack": "1",
+          "before_bytes": "775875",
+          "after_head": "101",
+          "after_ack": "101",
+          "after_bytes": "775875",
+          "after_prune_bytes": "0"
+        },
+        {
+          "engine": "native",
+          "payload_bytes": "65536",
+          "backlog": "100",
+          "drain_events/s": "123.29",
+          "payload_bytes/s": "8080232",
+          "p50": "8.017ms",
+          "p95": "8.506ms",
+          "p99": "9.398ms",
+          "drain": "811.065804ms",
+          "before_head": "101",
+          "before_ack": "1",
+          "before_bytes": "11807499",
+          "after_head": "101",
+          "after_ack": "101",
+          "after_bytes": "11807499",
+          "after_prune_bytes": "0"
+        }
+      ]
+    },
+    "gateway": {
+      "process": {
+        "name": "gateway",
+        "utc": "2026-11-18T03:07:46.523433+00:00",
+        "argv": [
+          "taskset",
+          "-c",
+          "8-15",
+          "/data1/compactfs-eventual-perf-20261118/run-uMrR59/replica.test",
+          "-test.run=^$",
+          "-test.bench=^BenchmarkEventualReplicationGateway$",
+          "-test.benchtime=100x",
+          "-test.count=5",
+          "-test.benchmem",
+          "-test.timeout=5m"
+        ],
+        "returncode": 0,
+        "elapsed_seconds": 12.893686898984015,
+        "process_user_seconds_including_setup": 12.059317,
+        "process_system_seconds_including_setup": 1.024186,
+        "binary_sha256": "e887948099cd0c89989cfc4d014ab2b9c57e64506967e7f2f4745ec32258e30b",
+        "log_sha256": "bf2d591d401b72c6538adedcb5fe2514a8e8d2e2f7d45cac79882bf65e4d554e",
+        "cpfs_after": [
+          "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576"
+        ],
+        "loadavg": "9.48 3.85 2.13 3/2359 2026612"
+      },
+      "rows": [
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/direct/256",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 505204.0,
+            "MB/s": 0.51,
+            "events/s": 1979.0,
+            "payload-bytes/s": 506726.0,
+            "B/op": 70276.0,
+            "allocs/op": 964.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/direct/256",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 504906.0,
+            "MB/s": 0.51,
+            "events/s": 1981.0,
+            "payload-bytes/s": 507025.0,
+            "B/op": 70275.0,
+            "allocs/op": 964.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/direct/256",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 504292.0,
+            "MB/s": 0.51,
+            "events/s": 1983.0,
+            "payload-bytes/s": 507642.0,
+            "B/op": 70436.0,
+            "allocs/op": 964.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/direct/256",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 512924.0,
+            "MB/s": 0.5,
+            "events/s": 1950.0,
+            "payload-bytes/s": 499100.0,
+            "B/op": 70456.0,
+            "allocs/op": 964.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/direct/256",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 508866.0,
+            "MB/s": 0.5,
+            "events/s": 1965.0,
+            "payload-bytes/s": 503080.0,
+            "B/op": 70420.0,
+            "allocs/op": 964.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/gateway/256",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 555707.0,
+            "MB/s": 0.46,
+            "events/s": 1800.0,
+            "payload-bytes/s": 460674.0,
+            "B/op": 70529.0,
+            "allocs/op": 964.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/gateway/256",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 555318.0,
+            "MB/s": 0.46,
+            "events/s": 1801.0,
+            "payload-bytes/s": 460997.0,
+            "B/op": 70313.0,
+            "allocs/op": 964.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/gateway/256",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 558076.0,
+            "MB/s": 0.46,
+            "events/s": 1792.0,
+            "payload-bytes/s": 458719.0,
+            "B/op": 70178.0,
+            "allocs/op": 963.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/gateway/256",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 553764.0,
+            "MB/s": 0.46,
+            "events/s": 1806.0,
+            "payload-bytes/s": 462291.0,
+            "B/op": 70550.0,
+            "allocs/op": 964.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/gateway/256",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 550547.0,
+            "MB/s": 0.46,
+            "events/s": 1816.0,
+            "payload-bytes/s": 464992.0,
+            "B/op": 70499.0,
+            "allocs/op": 964.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/direct/4096",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 1169934.0,
+            "MB/s": 3.5,
+            "events/s": 854.7,
+            "payload-bytes/s": 3501052.0,
+            "B/op": 266652.0,
+            "allocs/op": 999.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/direct/4096",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 1161860.0,
+            "MB/s": 3.53,
+            "events/s": 860.7,
+            "payload-bytes/s": 3525382.0,
+            "B/op": 264955.0,
+            "allocs/op": 998.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/direct/4096",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 1146416.0,
+            "MB/s": 3.57,
+            "events/s": 872.3,
+            "payload-bytes/s": 3572875.0,
+            "B/op": 264819.0,
+            "allocs/op": 998.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/direct/4096",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 1153789.0,
+            "MB/s": 3.55,
+            "events/s": 866.7,
+            "payload-bytes/s": 3550044.0,
+            "B/op": 264241.0,
+            "allocs/op": 999.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/direct/4096",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 1139859.0,
+            "MB/s": 3.59,
+            "events/s": 877.3,
+            "payload-bytes/s": 3593426.0,
+            "B/op": 264216.0,
+            "allocs/op": 998.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/gateway/4096",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 1195908.0,
+            "MB/s": 3.43,
+            "events/s": 836.2,
+            "payload-bytes/s": 3425012.0,
+            "B/op": 265994.0,
+            "allocs/op": 999.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/gateway/4096",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 1205648.0,
+            "MB/s": 3.4,
+            "events/s": 829.4,
+            "payload-bytes/s": 3397344.0,
+            "B/op": 265053.0,
+            "allocs/op": 998.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/gateway/4096",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 1202192.0,
+            "MB/s": 3.41,
+            "events/s": 831.8,
+            "payload-bytes/s": 3407109.0,
+            "B/op": 263913.0,
+            "allocs/op": 998.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/gateway/4096",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 1175474.0,
+            "MB/s": 3.48,
+            "events/s": 850.7,
+            "payload-bytes/s": 3484552.0,
+            "B/op": 265849.0,
+            "allocs/op": 999.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/gateway/4096",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 1221648.0,
+            "MB/s": 3.35,
+            "events/s": 818.6,
+            "payload-bytes/s": 3352849.0,
+            "B/op": 264167.0,
+            "allocs/op": 998.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/direct/65536",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 9854250.0,
+            "MB/s": 6.65,
+            "events/s": 101.5,
+            "payload-bytes/s": 6650532.0,
+            "B/op": 3327155.0,
+            "allocs/op": 1061.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/direct/65536",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 9811361.0,
+            "MB/s": 6.68,
+            "events/s": 101.9,
+            "payload-bytes/s": 6679603.0,
+            "B/op": 3148267.0,
+            "allocs/op": 1053.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/direct/65536",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 9838921.0,
+            "MB/s": 6.66,
+            "events/s": 101.6,
+            "payload-bytes/s": 6660893.0,
+            "B/op": 3136439.0,
+            "allocs/op": 1052.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/direct/65536",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 9790807.0,
+            "MB/s": 6.69,
+            "events/s": 102.1,
+            "payload-bytes/s": 6693626.0,
+            "B/op": 3134572.0,
+            "allocs/op": 1053.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/direct/65536",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 9846322.0,
+            "MB/s": 6.66,
+            "events/s": 101.6,
+            "payload-bytes/s": 6655886.0,
+            "B/op": 3124704.0,
+            "allocs/op": 1052.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/gateway/65536",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 10015198.0,
+            "MB/s": 6.54,
+            "events/s": 99.85,
+            "payload-bytes/s": 6543655.0,
+            "B/op": 3246872.0,
+            "allocs/op": 1059.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/gateway/65536",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 9987402.0,
+            "MB/s": 6.56,
+            "events/s": 100.1,
+            "payload-bytes/s": 6561867.0,
+            "B/op": 3120335.0,
+            "allocs/op": 1052.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/gateway/65536",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 10017799.0,
+            "MB/s": 6.54,
+            "events/s": 99.82,
+            "payload-bytes/s": 6541956.0,
+            "B/op": 3128754.0,
+            "allocs/op": 1052.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/gateway/65536",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 9987769.0,
+            "MB/s": 6.56,
+            "events/s": 100.1,
+            "payload-bytes/s": 6561626.0,
+            "B/op": 3132707.0,
+            "allocs/op": 1052.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualReplicationGateway/gateway/65536",
+          "iterations": 100,
+          "metrics": {
+            "ns/op": 9966115.0,
+            "MB/s": 6.58,
+            "events/s": 100.3,
+            "payload-bytes/s": 6575882.0,
+            "B/op": 3147090.0,
+            "allocs/op": 1053.0
+          }
+        }
+      ],
+      "aggregates": {
+        "BenchmarkEventualReplicationGateway/direct/256": {
+          "ns/op": {
+            "median": 505204.0,
+            "min": 504292.0,
+            "max": 512924.0
+          },
+          "MB/s": {
+            "median": 0.51,
+            "min": 0.5,
+            "max": 0.51
+          },
+          "events/s": {
+            "median": 1979.0,
+            "min": 1950.0,
+            "max": 1983.0
+          },
+          "payload-bytes/s": {
+            "median": 506726.0,
+            "min": 499100.0,
+            "max": 507642.0
+          },
+          "B/op": {
+            "median": 70420.0,
+            "min": 70275.0,
+            "max": 70456.0
+          },
+          "allocs/op": {
+            "median": 964.0,
+            "min": 964.0,
+            "max": 964.0
+          }
+        },
+        "BenchmarkEventualReplicationGateway/gateway/256": {
+          "ns/op": {
+            "median": 555318.0,
+            "min": 550547.0,
+            "max": 558076.0
+          },
+          "MB/s": {
+            "median": 0.46,
+            "min": 0.46,
+            "max": 0.46
+          },
+          "events/s": {
+            "median": 1801.0,
+            "min": 1792.0,
+            "max": 1816.0
+          },
+          "payload-bytes/s": {
+            "median": 460997.0,
+            "min": 458719.0,
+            "max": 464992.0
+          },
+          "B/op": {
+            "median": 70499.0,
+            "min": 70178.0,
+            "max": 70550.0
+          },
+          "allocs/op": {
+            "median": 964.0,
+            "min": 963.0,
+            "max": 964.0
+          }
+        },
+        "BenchmarkEventualReplicationGateway/direct/4096": {
+          "ns/op": {
+            "median": 1153789.0,
+            "min": 1139859.0,
+            "max": 1169934.0
+          },
+          "MB/s": {
+            "median": 3.55,
+            "min": 3.5,
+            "max": 3.59
+          },
+          "events/s": {
+            "median": 866.7,
+            "min": 854.7,
+            "max": 877.3
+          },
+          "payload-bytes/s": {
+            "median": 3550044.0,
+            "min": 3501052.0,
+            "max": 3593426.0
+          },
+          "B/op": {
+            "median": 264819.0,
+            "min": 264216.0,
+            "max": 266652.0
+          },
+          "allocs/op": {
+            "median": 998.0,
+            "min": 998.0,
+            "max": 999.0
+          }
+        },
+        "BenchmarkEventualReplicationGateway/gateway/4096": {
+          "ns/op": {
+            "median": 1202192.0,
+            "min": 1175474.0,
+            "max": 1221648.0
+          },
+          "MB/s": {
+            "median": 3.41,
+            "min": 3.35,
+            "max": 3.48
+          },
+          "events/s": {
+            "median": 831.8,
+            "min": 818.6,
+            "max": 850.7
+          },
+          "payload-bytes/s": {
+            "median": 3407109.0,
+            "min": 3352849.0,
+            "max": 3484552.0
+          },
+          "B/op": {
+            "median": 265053.0,
+            "min": 263913.0,
+            "max": 265994.0
+          },
+          "allocs/op": {
+            "median": 998.0,
+            "min": 998.0,
+            "max": 999.0
+          }
+        },
+        "BenchmarkEventualReplicationGateway/direct/65536": {
+          "ns/op": {
+            "median": 9838921.0,
+            "min": 9790807.0,
+            "max": 9854250.0
+          },
+          "MB/s": {
+            "median": 6.66,
+            "min": 6.65,
+            "max": 6.69
+          },
+          "events/s": {
+            "median": 101.6,
+            "min": 101.5,
+            "max": 102.1
+          },
+          "payload-bytes/s": {
+            "median": 6660893.0,
+            "min": 6650532.0,
+            "max": 6693626.0
+          },
+          "B/op": {
+            "median": 3136439.0,
+            "min": 3124704.0,
+            "max": 3327155.0
+          },
+          "allocs/op": {
+            "median": 1053.0,
+            "min": 1052.0,
+            "max": 1061.0
+          }
+        },
+        "BenchmarkEventualReplicationGateway/gateway/65536": {
+          "ns/op": {
+            "median": 9987769.0,
+            "min": 9966115.0,
+            "max": 10017799.0
+          },
+          "MB/s": {
+            "median": 6.56,
+            "min": 6.54,
+            "max": 6.58
+          },
+          "events/s": {
+            "median": 100.1,
+            "min": 99.82,
+            "max": 100.3
+          },
+          "payload-bytes/s": {
+            "median": 6561626.0,
+            "min": 6541956.0,
+            "max": 6575882.0
+          },
+          "B/op": {
+            "median": 3132707.0,
+            "min": 3120335.0,
+            "max": 3246872.0
+          },
+          "allocs/op": {
+            "median": 1052.0,
+            "min": 1052.0,
+            "max": 1059.0
+          }
+        }
+      }
+    },
+    "snapshot-final": {
+      "process": {
+        "name": "snapshot-final",
+        "utc": "2026-11-18T03:10:15.816535+00:00",
+        "argv": [
+          "taskset",
+          "-c",
+          "8-15",
+          "/data1/compactfs-eventual-perf-20261118/run-uMrR59/replica.test",
+          "-test.run=^$",
+          "-test.bench=^BenchmarkEventualSnapshot(Capture|Install|RPC)$",
+          "-test.benchtime=3x",
+          "-test.count=3",
+          "-test.benchmem",
+          "-test.timeout=5m"
+        ],
+        "returncode": 0,
+        "elapsed_seconds": 56.34708731807768,
+        "process_user_seconds_including_setup": 52.48278,
+        "process_system_seconds_including_setup": 12.362688,
+        "binary_sha256": "e887948099cd0c89989cfc4d014ab2b9c57e64506967e7f2f4745ec32258e30b",
+        "log_sha256": "6968d73b427853e4301430d97383bf004ff99f6dc9b634eae47feaae9b2a0cbe",
+        "cpfs_after": [
+          "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576"
+        ],
+        "loadavg": "2.96 3.26 2.17 1/2319 2026862"
+      },
+      "rows": [
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/1000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 214629.0,
+            "MiB/s": 778.0,
+            "capture_us/op": 214.6,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 22336.0,
+            "allocs/op": 1100.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/1000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 212354.0,
+            "MiB/s": 786.3,
+            "capture_us/op": 212.4,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 22336.0,
+            "allocs/op": 1100.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/1000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 197993.0,
+            "MiB/s": 843.4,
+            "capture_us/op": 198.0,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 22336.0,
+            "allocs/op": 1100.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/1000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 3498921.0,
+            "MiB/s": 47.72,
+            "capture_us/op": 3499.0,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 23288.0,
+            "allocs/op": 1109.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/1000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 3452791.0,
+            "MiB/s": 48.36,
+            "capture_us/op": 3453.0,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 23288.0,
+            "allocs/op": 1109.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/1000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 3486546.0,
+            "MiB/s": 47.89,
+            "capture_us/op": 3487.0,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 23288.0,
+            "allocs/op": 1109.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/10000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 2033298.0,
+            "MiB/s": 820.8,
+            "capture_us/op": 2033.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 166688.0,
+            "allocs/op": 10100.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/10000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 2078643.0,
+            "MiB/s": 802.9,
+            "capture_us/op": 2079.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 166698.0,
+            "allocs/op": 10100.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/10000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 1915515.0,
+            "MiB/s": 871.3,
+            "capture_us/op": 1916.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 166688.0,
+            "allocs/op": 10100.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/10000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 33215129.0,
+            "MiB/s": 50.25,
+            "capture_us/op": 33215.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 167645.0,
+            "allocs/op": 10109.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/10000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 32900069.0,
+            "MiB/s": 50.73,
+            "capture_us/op": 32900.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 167640.0,
+            "allocs/op": 10109.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/10000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 32728959.0,
+            "MiB/s": 51.0,
+            "capture_us/op": 32729.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 167640.0,
+            "allocs/op": 10109.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/50000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 9474405.0,
+            "MiB/s": 880.8,
+            "capture_us/op": 9474.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 807392.0,
+            "allocs/op": 50100.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/50000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 9494771.0,
+            "MiB/s": 878.9,
+            "capture_us/op": 9495.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 807392.0,
+            "allocs/op": 50100.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/50000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 9395942.0,
+            "MiB/s": 888.1,
+            "capture_us/op": 9396.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 807392.0,
+            "allocs/op": 50100.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/50000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 162232569.0,
+            "MiB/s": 51.44,
+            "capture_us/op": 162233.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 808344.0,
+            "allocs/op": 50109.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/50000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 164990525.0,
+            "MiB/s": 50.58,
+            "capture_us/op": 164991.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 808344.0,
+            "allocs/op": 50109.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/native/50000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 162318982.0,
+            "MiB/s": 51.41,
+            "capture_us/op": 162319.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 808344.0,
+            "allocs/op": 50109.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/1000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 177801.0,
+            "MiB/s": 939.1,
+            "capture_us/op": 177.8,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 21136.0,
+            "allocs/op": 1104.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/1000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 163493.0,
+            "MiB/s": 1021.0,
+            "capture_us/op": 163.5,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 21136.0,
+            "allocs/op": 1104.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/1000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 162988.0,
+            "MiB/s": 1024.0,
+            "capture_us/op": 163.0,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 21136.0,
+            "allocs/op": 1104.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/1000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 3469202.0,
+            "MiB/s": 48.13,
+            "capture_us/op": 3469.0,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 22088.0,
+            "allocs/op": 1113.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/1000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 3421544.0,
+            "MiB/s": 48.8,
+            "capture_us/op": 3422.0,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 22088.0,
+            "allocs/op": 1113.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/1000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 3460356.0,
+            "MiB/s": 48.25,
+            "capture_us/op": 3460.0,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 22088.0,
+            "allocs/op": 1113.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/10000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 1761559.0,
+            "MiB/s": 947.5,
+            "capture_us/op": 1762.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 165328.0,
+            "allocs/op": 10106.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/10000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 1645884.0,
+            "MiB/s": 1014.0,
+            "capture_us/op": 1646.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 165328.0,
+            "allocs/op": 10106.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/10000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 1587571.0,
+            "MiB/s": 1051.0,
+            "capture_us/op": 1588.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 165328.0,
+            "allocs/op": 10106.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/10000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 32076959.0,
+            "MiB/s": 52.03,
+            "capture_us/op": 32077.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 166280.0,
+            "allocs/op": 10115.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/10000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 32189244.0,
+            "MiB/s": 51.85,
+            "capture_us/op": 32189.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 166280.0,
+            "allocs/op": 10115.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/10000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 32147908.0,
+            "MiB/s": 51.92,
+            "capture_us/op": 32148.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 166280.0,
+            "allocs/op": 10115.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/50000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 7490609.0,
+            "MiB/s": 1114.0,
+            "capture_us/op": 7491.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 805328.0,
+            "allocs/op": 50106.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/50000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 7494800.0,
+            "MiB/s": 1113.0,
+            "capture_us/op": 7495.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 805328.0,
+            "allocs/op": 50106.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/50000/discard",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 8112981.0,
+            "MiB/s": 1029.0,
+            "capture_us/op": 8113.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 805328.0,
+            "allocs/op": 50106.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/50000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 159717937.0,
+            "MiB/s": 52.25,
+            "capture_us/op": 159718.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 806280.0,
+            "allocs/op": 50115.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/50000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 162480916.0,
+            "MiB/s": 51.36,
+            "capture_us/op": 162481.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 806280.0,
+            "allocs/op": 50115.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotCapture/bbolt/50000/spool",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 161763347.0,
+            "MiB/s": 51.59,
+            "capture_us/op": 161763.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 806280.0,
+            "allocs/op": 50115.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/native/1000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 3451702.0,
+            "MiB/s": 48.38,
+            "install_us/op": 3452.0,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 1623282.0,
+            "allocs/op": 14474.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/native/1000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 2187142.0,
+            "MiB/s": 76.35,
+            "install_us/op": 2187.0,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 1623309.0,
+            "allocs/op": 14475.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/native/1000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 2309897.0,
+            "MiB/s": 72.29,
+            "install_us/op": 2310.0,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 1620074.0,
+            "allocs/op": 14473.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/native/10000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 19756119.0,
+            "MiB/s": 84.48,
+            "install_us/op": 19756.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 18461581.0,
+            "allocs/op": 140500.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/native/10000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 18370273.0,
+            "MiB/s": 90.85,
+            "install_us/op": 18370.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 18461218.0,
+            "allocs/op": 140500.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/native/10000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 18805547.0,
+            "MiB/s": 88.75,
+            "install_us/op": 18806.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 18461656.0,
+            "allocs/op": 140501.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/native/50000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 89563305.0,
+            "MiB/s": 93.17,
+            "install_us/op": 89563.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 87300146.0,
+            "allocs/op": 700631.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/native/50000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 92486955.0,
+            "MiB/s": 90.23,
+            "install_us/op": 92487.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 87300136.0,
+            "allocs/op": 700631.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/native/50000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 87222059.0,
+            "MiB/s": 95.67,
+            "install_us/op": 87222.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 87300114.0,
+            "allocs/op": 700631.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/bbolt/1000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 5580817.0,
+            "MiB/s": 29.92,
+            "install_us/op": 5581.0,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 2326357.0,
+            "allocs/op": 28354.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/bbolt/1000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 2837473.0,
+            "MiB/s": 58.85,
+            "install_us/op": 2837.0,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 2326376.0,
+            "allocs/op": 28357.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/bbolt/1000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 2867439.0,
+            "MiB/s": 58.23,
+            "install_us/op": 2867.0,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 2326768.0,
+            "allocs/op": 28357.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/bbolt/10000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 25043351.0,
+            "MiB/s": 66.65,
+            "install_us/op": 25043.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 34266528.0,
+            "allocs/op": 398467.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/bbolt/10000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 24477254.0,
+            "MiB/s": 68.19,
+            "install_us/op": 24477.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 34266128.0,
+            "allocs/op": 398466.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/bbolt/10000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 25197712.0,
+            "MiB/s": 66.24,
+            "install_us/op": 25198.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 34266248.0,
+            "allocs/op": 398467.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/bbolt/50000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 115776345.0,
+            "MiB/s": 72.08,
+            "install_us/op": 115776.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 156290728.0,
+            "allocs/op": 1903166.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/bbolt/50000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 115594383.0,
+            "MiB/s": 72.19,
+            "install_us/op": 115594.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 156328650.0,
+            "allocs/op": 1903183.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotInstall/bbolt/50000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 116192445.0,
+            "MiB/s": 71.82,
+            "install_us/op": 116192.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 156315661.0,
+            "allocs/op": 1903176.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotRPC/1000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 17642472.0,
+            "MiB/s": 9.465,
+            "rpc_us/op": 17642.0,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 6005501.0,
+            "allocs/op": 21025.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotRPC/1000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 17617710.0,
+            "MiB/s": 9.478,
+            "rpc_us/op": 17618.0,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 6005082.0,
+            "allocs/op": 21045.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotRPC/1000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 16980808.0,
+            "MiB/s": 9.833,
+            "rpc_us/op": 16981.0,
+            "snapshot_bytes/op": 175089.0,
+            "B/op": 5920576.0,
+            "allocs/op": 21018.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotRPC/10000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 150986988.0,
+            "MiB/s": 11.05,
+            "rpc_us/op": 150987.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 52279512.0,
+            "allocs/op": 183543.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotRPC/10000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 148205879.0,
+            "MiB/s": 11.26,
+            "rpc_us/op": 148206.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 52285104.0,
+            "allocs/op": 183557.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotRPC/10000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 149798521.0,
+            "MiB/s": 11.14,
+            "rpc_us/op": 149799.0,
+            "snapshot_bytes/op": 1750089.0,
+            "B/op": 51966208.0,
+            "allocs/op": 183553.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotRPC/50000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 711628778.0,
+            "MiB/s": 11.73,
+            "rpc_us/op": 711629.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 247620888.0,
+            "allocs/op": 906730.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotRPC/50000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 712929156.0,
+            "MiB/s": 11.7,
+            "rpc_us/op": 712929.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 248409085.0,
+            "allocs/op": 906739.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkEventualSnapshotRPC/50000",
+          "iterations": 3,
+          "metrics": {
+            "ns/op": 714033202.0,
+            "MiB/s": 11.69,
+            "rpc_us/op": 714033.0,
+            "snapshot_bytes/op": 8750089.0,
+            "B/op": 246076850.0,
+            "allocs/op": 906717.0
+          }
+        }
+      ],
+      "aggregates": {
+        "BenchmarkEventualSnapshotCapture/native/1000/discard": {
+          "ns/op": {
+            "median": 212354.0,
+            "min": 197993.0,
+            "max": 214629.0
+          },
+          "MiB/s": {
+            "median": 786.3,
+            "min": 778.0,
+            "max": 843.4
+          },
+          "capture_us/op": {
+            "median": 212.4,
+            "min": 198.0,
+            "max": 214.6
+          },
+          "snapshot_bytes/op": {
+            "median": 175089.0,
+            "min": 175089.0,
+            "max": 175089.0
+          },
+          "B/op": {
+            "median": 22336.0,
+            "min": 22336.0,
+            "max": 22336.0
+          },
+          "allocs/op": {
+            "median": 1100.0,
+            "min": 1100.0,
+            "max": 1100.0
+          }
+        },
+        "BenchmarkEventualSnapshotCapture/native/1000/spool": {
+          "ns/op": {
+            "median": 3486546.0,
+            "min": 3452791.0,
+            "max": 3498921.0
+          },
+          "MiB/s": {
+            "median": 47.89,
+            "min": 47.72,
+            "max": 48.36
+          },
+          "capture_us/op": {
+            "median": 3487.0,
+            "min": 3453.0,
+            "max": 3499.0
+          },
+          "snapshot_bytes/op": {
+            "median": 175089.0,
+            "min": 175089.0,
+            "max": 175089.0
+          },
+          "B/op": {
+            "median": 23288.0,
+            "min": 23288.0,
+            "max": 23288.0
+          },
+          "allocs/op": {
+            "median": 1109.0,
+            "min": 1109.0,
+            "max": 1109.0
+          }
+        },
+        "BenchmarkEventualSnapshotCapture/native/10000/discard": {
+          "ns/op": {
+            "median": 2033298.0,
+            "min": 1915515.0,
+            "max": 2078643.0
+          },
+          "MiB/s": {
+            "median": 820.8,
+            "min": 802.9,
+            "max": 871.3
+          },
+          "capture_us/op": {
+            "median": 2033.0,
+            "min": 1916.0,
+            "max": 2079.0
+          },
+          "snapshot_bytes/op": {
+            "median": 1750089.0,
+            "min": 1750089.0,
+            "max": 1750089.0
+          },
+          "B/op": {
+            "median": 166688.0,
+            "min": 166688.0,
+            "max": 166698.0
+          },
+          "allocs/op": {
+            "median": 10100.0,
+            "min": 10100.0,
+            "max": 10100.0
+          }
+        },
+        "BenchmarkEventualSnapshotCapture/native/10000/spool": {
+          "ns/op": {
+            "median": 32900069.0,
+            "min": 32728959.0,
+            "max": 33215129.0
+          },
+          "MiB/s": {
+            "median": 50.73,
+            "min": 50.25,
+            "max": 51.0
+          },
+          "capture_us/op": {
+            "median": 32900.0,
+            "min": 32729.0,
+            "max": 33215.0
+          },
+          "snapshot_bytes/op": {
+            "median": 1750089.0,
+            "min": 1750089.0,
+            "max": 1750089.0
+          },
+          "B/op": {
+            "median": 167640.0,
+            "min": 167640.0,
+            "max": 167645.0
+          },
+          "allocs/op": {
+            "median": 10109.0,
+            "min": 10109.0,
+            "max": 10109.0
+          }
+        },
+        "BenchmarkEventualSnapshotCapture/native/50000/discard": {
+          "ns/op": {
+            "median": 9474405.0,
+            "min": 9395942.0,
+            "max": 9494771.0
+          },
+          "MiB/s": {
+            "median": 880.8,
+            "min": 878.9,
+            "max": 888.1
+          },
+          "capture_us/op": {
+            "median": 9474.0,
+            "min": 9396.0,
+            "max": 9495.0
+          },
+          "snapshot_bytes/op": {
+            "median": 8750089.0,
+            "min": 8750089.0,
+            "max": 8750089.0
+          },
+          "B/op": {
+            "median": 807392.0,
+            "min": 807392.0,
+            "max": 807392.0
+          },
+          "allocs/op": {
+            "median": 50100.0,
+            "min": 50100.0,
+            "max": 50100.0
+          }
+        },
+        "BenchmarkEventualSnapshotCapture/native/50000/spool": {
+          "ns/op": {
+            "median": 162318982.0,
+            "min": 162232569.0,
+            "max": 164990525.0
+          },
+          "MiB/s": {
+            "median": 51.41,
+            "min": 50.58,
+            "max": 51.44
+          },
+          "capture_us/op": {
+            "median": 162319.0,
+            "min": 162233.0,
+            "max": 164991.0
+          },
+          "snapshot_bytes/op": {
+            "median": 8750089.0,
+            "min": 8750089.0,
+            "max": 8750089.0
+          },
+          "B/op": {
+            "median": 808344.0,
+            "min": 808344.0,
+            "max": 808344.0
+          },
+          "allocs/op": {
+            "median": 50109.0,
+            "min": 50109.0,
+            "max": 50109.0
+          }
+        },
+        "BenchmarkEventualSnapshotCapture/bbolt/1000/discard": {
+          "ns/op": {
+            "median": 163493.0,
+            "min": 162988.0,
+            "max": 177801.0
+          },
+          "MiB/s": {
+            "median": 1021.0,
+            "min": 939.1,
+            "max": 1024.0
+          },
+          "capture_us/op": {
+            "median": 163.5,
+            "min": 163.0,
+            "max": 177.8
+          },
+          "snapshot_bytes/op": {
+            "median": 175089.0,
+            "min": 175089.0,
+            "max": 175089.0
+          },
+          "B/op": {
+            "median": 21136.0,
+            "min": 21136.0,
+            "max": 21136.0
+          },
+          "allocs/op": {
+            "median": 1104.0,
+            "min": 1104.0,
+            "max": 1104.0
+          }
+        },
+        "BenchmarkEventualSnapshotCapture/bbolt/1000/spool": {
+          "ns/op": {
+            "median": 3460356.0,
+            "min": 3421544.0,
+            "max": 3469202.0
+          },
+          "MiB/s": {
+            "median": 48.25,
+            "min": 48.13,
+            "max": 48.8
+          },
+          "capture_us/op": {
+            "median": 3460.0,
+            "min": 3422.0,
+            "max": 3469.0
+          },
+          "snapshot_bytes/op": {
+            "median": 175089.0,
+            "min": 175089.0,
+            "max": 175089.0
+          },
+          "B/op": {
+            "median": 22088.0,
+            "min": 22088.0,
+            "max": 22088.0
+          },
+          "allocs/op": {
+            "median": 1113.0,
+            "min": 1113.0,
+            "max": 1113.0
+          }
+        },
+        "BenchmarkEventualSnapshotCapture/bbolt/10000/discard": {
+          "ns/op": {
+            "median": 1645884.0,
+            "min": 1587571.0,
+            "max": 1761559.0
+          },
+          "MiB/s": {
+            "median": 1014.0,
+            "min": 947.5,
+            "max": 1051.0
+          },
+          "capture_us/op": {
+            "median": 1646.0,
+            "min": 1588.0,
+            "max": 1762.0
+          },
+          "snapshot_bytes/op": {
+            "median": 1750089.0,
+            "min": 1750089.0,
+            "max": 1750089.0
+          },
+          "B/op": {
+            "median": 165328.0,
+            "min": 165328.0,
+            "max": 165328.0
+          },
+          "allocs/op": {
+            "median": 10106.0,
+            "min": 10106.0,
+            "max": 10106.0
+          }
+        },
+        "BenchmarkEventualSnapshotCapture/bbolt/10000/spool": {
+          "ns/op": {
+            "median": 32147908.0,
+            "min": 32076959.0,
+            "max": 32189244.0
+          },
+          "MiB/s": {
+            "median": 51.92,
+            "min": 51.85,
+            "max": 52.03
+          },
+          "capture_us/op": {
+            "median": 32148.0,
+            "min": 32077.0,
+            "max": 32189.0
+          },
+          "snapshot_bytes/op": {
+            "median": 1750089.0,
+            "min": 1750089.0,
+            "max": 1750089.0
+          },
+          "B/op": {
+            "median": 166280.0,
+            "min": 166280.0,
+            "max": 166280.0
+          },
+          "allocs/op": {
+            "median": 10115.0,
+            "min": 10115.0,
+            "max": 10115.0
+          }
+        },
+        "BenchmarkEventualSnapshotCapture/bbolt/50000/discard": {
+          "ns/op": {
+            "median": 7494800.0,
+            "min": 7490609.0,
+            "max": 8112981.0
+          },
+          "MiB/s": {
+            "median": 1113.0,
+            "min": 1029.0,
+            "max": 1114.0
+          },
+          "capture_us/op": {
+            "median": 7495.0,
+            "min": 7491.0,
+            "max": 8113.0
+          },
+          "snapshot_bytes/op": {
+            "median": 8750089.0,
+            "min": 8750089.0,
+            "max": 8750089.0
+          },
+          "B/op": {
+            "median": 805328.0,
+            "min": 805328.0,
+            "max": 805328.0
+          },
+          "allocs/op": {
+            "median": 50106.0,
+            "min": 50106.0,
+            "max": 50106.0
+          }
+        },
+        "BenchmarkEventualSnapshotCapture/bbolt/50000/spool": {
+          "ns/op": {
+            "median": 161763347.0,
+            "min": 159717937.0,
+            "max": 162480916.0
+          },
+          "MiB/s": {
+            "median": 51.59,
+            "min": 51.36,
+            "max": 52.25
+          },
+          "capture_us/op": {
+            "median": 161763.0,
+            "min": 159718.0,
+            "max": 162481.0
+          },
+          "snapshot_bytes/op": {
+            "median": 8750089.0,
+            "min": 8750089.0,
+            "max": 8750089.0
+          },
+          "B/op": {
+            "median": 806280.0,
+            "min": 806280.0,
+            "max": 806280.0
+          },
+          "allocs/op": {
+            "median": 50115.0,
+            "min": 50115.0,
+            "max": 50115.0
+          }
+        },
+        "BenchmarkEventualSnapshotInstall/native/1000": {
+          "ns/op": {
+            "median": 2309897.0,
+            "min": 2187142.0,
+            "max": 3451702.0
+          },
+          "MiB/s": {
+            "median": 72.29,
+            "min": 48.38,
+            "max": 76.35
+          },
+          "install_us/op": {
+            "median": 2310.0,
+            "min": 2187.0,
+            "max": 3452.0
+          },
+          "snapshot_bytes/op": {
+            "median": 175089.0,
+            "min": 175089.0,
+            "max": 175089.0
+          },
+          "B/op": {
+            "median": 1623282.0,
+            "min": 1620074.0,
+            "max": 1623309.0
+          },
+          "allocs/op": {
+            "median": 14474.0,
+            "min": 14473.0,
+            "max": 14475.0
+          }
+        },
+        "BenchmarkEventualSnapshotInstall/native/10000": {
+          "ns/op": {
+            "median": 18805547.0,
+            "min": 18370273.0,
+            "max": 19756119.0
+          },
+          "MiB/s": {
+            "median": 88.75,
+            "min": 84.48,
+            "max": 90.85
+          },
+          "install_us/op": {
+            "median": 18806.0,
+            "min": 18370.0,
+            "max": 19756.0
+          },
+          "snapshot_bytes/op": {
+            "median": 1750089.0,
+            "min": 1750089.0,
+            "max": 1750089.0
+          },
+          "B/op": {
+            "median": 18461581.0,
+            "min": 18461218.0,
+            "max": 18461656.0
+          },
+          "allocs/op": {
+            "median": 140500.0,
+            "min": 140500.0,
+            "max": 140501.0
+          }
+        },
+        "BenchmarkEventualSnapshotInstall/native/50000": {
+          "ns/op": {
+            "median": 89563305.0,
+            "min": 87222059.0,
+            "max": 92486955.0
+          },
+          "MiB/s": {
+            "median": 93.17,
+            "min": 90.23,
+            "max": 95.67
+          },
+          "install_us/op": {
+            "median": 89563.0,
+            "min": 87222.0,
+            "max": 92487.0
+          },
+          "snapshot_bytes/op": {
+            "median": 8750089.0,
+            "min": 8750089.0,
+            "max": 8750089.0
+          },
+          "B/op": {
+            "median": 87300136.0,
+            "min": 87300114.0,
+            "max": 87300146.0
+          },
+          "allocs/op": {
+            "median": 700631.0,
+            "min": 700631.0,
+            "max": 700631.0
+          }
+        },
+        "BenchmarkEventualSnapshotInstall/bbolt/1000": {
+          "ns/op": {
+            "median": 2867439.0,
+            "min": 2837473.0,
+            "max": 5580817.0
+          },
+          "MiB/s": {
+            "median": 58.23,
+            "min": 29.92,
+            "max": 58.85
+          },
+          "install_us/op": {
+            "median": 2867.0,
+            "min": 2837.0,
+            "max": 5581.0
+          },
+          "snapshot_bytes/op": {
+            "median": 175089.0,
+            "min": 175089.0,
+            "max": 175089.0
+          },
+          "B/op": {
+            "median": 2326376.0,
+            "min": 2326357.0,
+            "max": 2326768.0
+          },
+          "allocs/op": {
+            "median": 28357.0,
+            "min": 28354.0,
+            "max": 28357.0
+          }
+        },
+        "BenchmarkEventualSnapshotInstall/bbolt/10000": {
+          "ns/op": {
+            "median": 25043351.0,
+            "min": 24477254.0,
+            "max": 25197712.0
+          },
+          "MiB/s": {
+            "median": 66.65,
+            "min": 66.24,
+            "max": 68.19
+          },
+          "install_us/op": {
+            "median": 25043.0,
+            "min": 24477.0,
+            "max": 25198.0
+          },
+          "snapshot_bytes/op": {
+            "median": 1750089.0,
+            "min": 1750089.0,
+            "max": 1750089.0
+          },
+          "B/op": {
+            "median": 34266248.0,
+            "min": 34266128.0,
+            "max": 34266528.0
+          },
+          "allocs/op": {
+            "median": 398467.0,
+            "min": 398466.0,
+            "max": 398467.0
+          }
+        },
+        "BenchmarkEventualSnapshotInstall/bbolt/50000": {
+          "ns/op": {
+            "median": 115776345.0,
+            "min": 115594383.0,
+            "max": 116192445.0
+          },
+          "MiB/s": {
+            "median": 72.08,
+            "min": 71.82,
+            "max": 72.19
+          },
+          "install_us/op": {
+            "median": 115776.0,
+            "min": 115594.0,
+            "max": 116192.0
+          },
+          "snapshot_bytes/op": {
+            "median": 8750089.0,
+            "min": 8750089.0,
+            "max": 8750089.0
+          },
+          "B/op": {
+            "median": 156315661.0,
+            "min": 156290728.0,
+            "max": 156328650.0
+          },
+          "allocs/op": {
+            "median": 1903176.0,
+            "min": 1903166.0,
+            "max": 1903183.0
+          }
+        },
+        "BenchmarkEventualSnapshotRPC/1000": {
+          "ns/op": {
+            "median": 17617710.0,
+            "min": 16980808.0,
+            "max": 17642472.0
+          },
+          "MiB/s": {
+            "median": 9.478,
+            "min": 9.465,
+            "max": 9.833
+          },
+          "rpc_us/op": {
+            "median": 17618.0,
+            "min": 16981.0,
+            "max": 17642.0
+          },
+          "snapshot_bytes/op": {
+            "median": 175089.0,
+            "min": 175089.0,
+            "max": 175089.0
+          },
+          "B/op": {
+            "median": 6005082.0,
+            "min": 5920576.0,
+            "max": 6005501.0
+          },
+          "allocs/op": {
+            "median": 21025.0,
+            "min": 21018.0,
+            "max": 21045.0
+          }
+        },
+        "BenchmarkEventualSnapshotRPC/10000": {
+          "ns/op": {
+            "median": 149798521.0,
+            "min": 148205879.0,
+            "max": 150986988.0
+          },
+          "MiB/s": {
+            "median": 11.14,
+            "min": 11.05,
+            "max": 11.26
+          },
+          "rpc_us/op": {
+            "median": 149799.0,
+            "min": 148206.0,
+            "max": 150987.0
+          },
+          "snapshot_bytes/op": {
+            "median": 1750089.0,
+            "min": 1750089.0,
+            "max": 1750089.0
+          },
+          "B/op": {
+            "median": 52279512.0,
+            "min": 51966208.0,
+            "max": 52285104.0
+          },
+          "allocs/op": {
+            "median": 183553.0,
+            "min": 183543.0,
+            "max": 183557.0
+          }
+        },
+        "BenchmarkEventualSnapshotRPC/50000": {
+          "ns/op": {
+            "median": 712929156.0,
+            "min": 711628778.0,
+            "max": 714033202.0
+          },
+          "MiB/s": {
+            "median": 11.7,
+            "min": 11.69,
+            "max": 11.73
+          },
+          "rpc_us/op": {
+            "median": 712929.0,
+            "min": 711629.0,
+            "max": 714033.0
+          },
+          "snapshot_bytes/op": {
+            "median": 8750089.0,
+            "min": 8750089.0,
+            "max": 8750089.0
+          },
+          "B/op": {
+            "median": 247620888.0,
+            "min": 246076850.0,
+            "max": 248409085.0
+          },
+          "allocs/op": {
+            "median": 906730.0,
+            "min": 906717.0,
+            "max": 906739.0
+          }
+        }
+      }
+    },
+    "profile-event-final": {
+      "process": {
+        "name": "profile-event-final",
+        "utc": "2026-11-18T03:10:43.037044+00:00",
+        "argv": [
+          "taskset",
+          "-c",
+          "8-15",
+          "/data1/compactfs-eventual-perf-20261118/run-uMrR59/replica.test",
+          "-test.run=^$",
+          "-test.bench=^BenchmarkEventualReplicationRoundTrip/native/4096$",
+          "-test.benchtime=5s",
+          "-test.count=1",
+          "-test.cpuprofile=/data1/compactfs-eventual-perf-20261118/run-uMrR59/event-final.cpu.pprof",
+          "-test.timeout=5m"
+        ],
+        "returncode": 0,
+        "elapsed_seconds": 5.636227349052206,
+        "process_user_seconds_including_setup": 4.633452,
+        "process_system_seconds_including_setup": 0.7827759999999999,
+        "binary_sha256": "e887948099cd0c89989cfc4d014ab2b9c57e64506967e7f2f4745ec32258e30b",
+        "log_sha256": "000962660120b542359e0d46a3d957503a1c3b0d2fde56df78ff075decc40b39",
+        "cpfs_after": [
+          "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576"
+        ],
+        "loadavg": "2.41 3.09 2.15 1/2393 2026978"
+      }
+    },
+    "profile-spool": {
+      "process": {
+        "name": "profile-spool",
+        "utc": "2026-11-18T03:11:20.118379+00:00",
+        "argv": [
+          "taskset",
+          "-c",
+          "8-15",
+          "/data1/compactfs-eventual-perf-20261118/run-uMrR59/replica.test",
+          "-test.run=^$",
+          "-test.bench=^BenchmarkEventualSnapshotCapture/native/50000/spool$",
+          "-test.benchtime=20x",
+          "-test.count=1",
+          "-test.cpuprofile=/data1/compactfs-eventual-perf-20261118/run-uMrR59/spool.cpu.pprof",
+          "-test.timeout=5m"
+        ],
+        "returncode": 0,
+        "elapsed_seconds": 4.285836511990055,
+        "process_user_seconds_including_setup": 1.989529,
+        "process_system_seconds_including_setup": 2.440704,
+        "binary_sha256": "e887948099cd0c89989cfc4d014ab2b9c57e64506967e7f2f4745ec32258e30b",
+        "log_sha256": "2e00aeeb3971e2aab0ccf911e8fb13eefd4293c607e47622275e344e5ff758e4",
+        "cpfs_after": [
+          "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576"
+        ],
+        "loadavg": "1.87 2.88 2.11 1/2394 2027204"
+      }
+    }
+  },
+  "rejected_runs": [
+    {
+      "name": "snapshot",
+      "reason": "An event CPU profile was accidentally started before this snapshot group had exited. Preserve original output; exclude whole group from formal results."
+    },
+    {
+      "name": "profile-event",
+      "reason": "Overlapped the rejected snapshot group. Replaced by profile-event-final."
+    }
+  ],
+  "validation": {
+    "normal_package_test": "CGO_ENABLED=0 GOWORK=off go test ./fs/replica: passed",
+    "vet": "CGO_ENABLED=0 GOWORK=off go vet ./fs/replica: passed",
+    "normal_race": "CGO_ENABLED=1 GOWORK=off go test -race ./fs/replica: passed",
+    "new_harness_smoke": "All new benchmark leaves at benchtime=1x, opt-in latency samples=10 and backlog: passed",
+    "integrity": [
+      "Home exact business value/head/position/offline ACK=0",
+      "Event target business bytes, exact replica position and source ACK=head",
+      "Backlog ACK=101; retained byte count unchanged until untimed Prune; after Prune Bytes=0",
+      "Snapshot exact Info/receipt/position, full deterministic KV comparison, source ACK, pending offer cleared and source spool deleted"
+    ],
+    "harness_race": {
+      "command": "COMPACTFS_EVENTUAL_PERF=1 COMPACTFS_EVENTUAL_PERF_SAMPLES=10 GOMAXPROCS=8 CGO_ENABLED=1 GOWORK=off go test -race ./fs/replica -run '^TestEventual(ReplicationLatency|BacklogDrain)$' -bench '^BenchmarkEventualHomeCommit/native/256/home/parallel$' -benchtime=100x -count=1 -timeout=5m",
+      "result": "passed",
+      "log": "/data1/compactfs-eventual-perf-20261118/run-uMrR59/race-harness.log",
+      "log_sha256": "22769a2684bce12ce0ce5f89b511c914b9da056b5a47c8d92e34ec1a26782da5"
+    }
+  },
+  "limits": [
+    "No same-run XFS or FUSE benchmark; cannot convert events/s into filesystem operations/s.",
+    "Source and target share one NVMe and one process CPU set; separate rates cannot be subtracted into precise concurrent backlog growth.",
+    "Warm pages and no global drop_caches. CPU affinity does not imply host-wide exclusive CPU.",
+    "Gateway local reverse proxy has no mesh-key peer hop; no TLS or physical-network result.",
+    "Capture/discard is an encoding lower bound. Capture/spool includes local file Sync after Home gate release and is not full application pause.",
+    "Fresh Install is distinct from RPC ReplicaStore exchange. RPC includes receiver durable installation, not just wire transfer.",
+    "B/op is cumulative timed allocation, not peak RSS. Process CPU seconds and CPU profiles include setup and validation.",
+    "Gateway samples are not randomized paired A/B. Medians are descriptive, not a universal overhead bound."
+  ],
+  "profiles": {
+    "event-final.cpu.pprof": {
+      "path": "/data1/compactfs-eventual-perf-20261118/run-uMrR59/event-final.cpu.pprof",
+      "sha256": "ae0e54f96526d35ba7ba2a04680c1e561e67a7406cb5cf835f2a82ac33f7be66"
+    },
+    "spool.cpu.pprof": {
+      "path": "/data1/compactfs-eventual-perf-20261118/run-uMrR59/spool.cpu.pprof",
+      "sha256": "cf47adf79ce7410b85a2fb3a68c8ae8605163597eb50d19e5c7de5dc984140b4"
+    },
+    "event-final.top.txt": {
+      "path": "/data1/compactfs-eventual-perf-20261118/run-uMrR59/event-final.top.txt",
+      "sha256": "0cfcd0b46e9195619331871b380d6d4718d11123aba27bc8a4ac76398e5507ff"
+    },
+    "spool.top.txt": {
+      "path": "/data1/compactfs-eventual-perf-20261118/run-uMrR59/spool.top.txt",
+      "sha256": "966603f35c24a432f98d3dc5303656c0fb6b134a1d6ffb1dd678158e71818a11"
+    },
+    "spool.cumulative.txt": {
+      "path": "/data1/compactfs-eventual-perf-20261118/run-uMrR59/spool.cumulative.txt",
+      "sha256": "425da9c0a80c5d850abf1553366a4f01ad0256fcb9c308231048e370cf4517af"
+    }
+  },
+  "checks": {
+    "all_accepted_return_codes_zero": true,
+    "all_log_hashes_match": true,
+    "one_binary_for_all_groups": true,
+    "cpfs_mountinfo_unchanged": true,
+    "git_status_at_build": "",
+    "go_diff_since_frozen_revision": ""
+  },
+  "lifecycle": {
+    "path": "/data1/compactfs-eventual-perf-20261118/run-uMrR59/lifecycle.json",
+    "sha256": "778453f0c9c1c29548d21a9975960a91b1d05a1dc42ec5e225bc0a699d66c800",
+    "result": {
+      "utc": "2026-11-18T03:16:40.991433+00:00",
+      "cpfs_mountinfo_unchanged": true,
+      "owned_test_executables_running": [],
+      "owned_tmp_entries": [],
+      "accepted_measurement_windows_do_not_overlap": true,
+      "windows": [
+        {
+          "name": "home",
+          "start_epoch": 1794971194.3314717,
+          "finish_epoch": 1794971204.612677
+        },
+        {
+          "name": "latency",
+          "start_epoch": 1794971219.367612,
+          "finish_epoch": 1794971231.662281
+        },
+        {
+          "name": "backlog",
+          "start_epoch": 1794971237.0492861,
+          "finish_epoch": 1794971240.595613
+        },
+        {
+          "name": "gateway",
+          "start_epoch": 1794971253.629746,
+          "finish_epoch": 1794971266.523433
+        },
+        {
+          "name": "snapshot-final",
+          "start_epoch": 1794971359.4694476,
+          "finish_epoch": 1794971415.816535
+        },
+        {
+          "name": "profile-event-final",
+          "start_epoch": 1794971437.4008167,
+          "finish_epoch": 1794971443.037044
+        },
+        {
+          "name": "profile-spool",
+          "start_epoch": 1794971475.8325427,
+          "finish_epoch": 1794971480.118379
+        }
+      ]
+    }
+  }
+}

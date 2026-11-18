@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[Eventual Meta 性能基准](eventual-meta-performance-20261118.md)及[JSON](eventual-meta-performance-20261118.json)分开测量本地持久提交、后台追平、单 Gateway 本机转发和磁盘快照重建：native 256B/4KiB Home 约 13,332/5,461 次/s，单副本追平约 2,444/1,047 事件/s；50k KV 的 8.35MiB 镜像完整重建约713ms。仅同机真实 HMAC/Sync，不换算 FUSE/XFS 或跨机吞吐；保留首轮 profile 重叠的排除记录与正式独立重跑，运行时未改。
+
 [标准 FUSE 通知验证](metadata-fuse-standard-entry-validation-20261117.md)完成普通/race 各6叶18次降权操作，通知后精确拒绝、无通知负控陈旧成功、权限恢复及正常清理均通过；同时修复真实 SDK strict 挂载的 noatime 参数 EINVAL。它是验证夹具和挂载修复，没有新增吞吐样本，也不替代未运行的私有内核候选资格。
 
 [普通 EntryNotify 权限回归编译](metadata-fuse-parent-entry-dac-compile-20261117.md)补齐三引擎的独立通知/无通知负控源码与唯一隔离编译。未来6叶18子进程，内容 oracle 不经挂载路径；控制文件读取可能刷新权限，负控必须仍观察旧权限允许创建。尚未运行，无新增权限或性能结论。
