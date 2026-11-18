@@ -94,10 +94,10 @@ func TestEventualReplicationLatency(t *testing.T) {
 				latencies := make([]int64, samples)
 				started := time.Now()
 				for i := range latencies {
+					one := time.Now()
 					if err := fixture.append(payload); err != nil {
 						t.Fatal(err)
 					}
-					one := time.Now()
 					if progress, err := sender.ReplicateOnce(context.Background()); err != nil || !progress {
 						t.Fatalf("progress=%t error=%v", progress, err)
 					}
