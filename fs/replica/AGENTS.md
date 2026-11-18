@@ -17,3 +17,5 @@
 - `ReplicaStore` 拥有复制专用库的稳定 Engine 入口；native/bbolt 在线替换经统一准入，禁止用于 live Namespace RAM。外层 writer 锁覆盖 Open/恢复/Close；先恢复安装 intent 再打开数据库，缺失活动路径拒绝初始化。候选在自有0700 sibling job 内完整校验、Sync、重开，再关闭旧句柄并单次 EXCHANGE；旧库保留 job/database，两个父目录同步。已发布失败只向前恢复，不能回滚删除；精确 receipt 重试保留 S+1 tail。Apply 跨 Update+Sync，组装方仍须以 receiver gate 覆盖整笔调用。
 
 - `eventual_snapshot_rpc.go` 为可选在线恢复接通有界 begin/chunk/commit 与精确 receipt probe，绑定同一 ReplicaStore。每块≤1MiB、每 receiver一个私有上传，单独 snapshot 总deadline与每次 RPC timeout；新 begin 可替换断线半流。sender 在旧 outbox Read 前确认 durable pending offer，专门 receipt/安装 ACK 校验固定身份、完整 Info 与序列范围后才 AckSnapshot；status 本身不能推进。Capture 回调先释放全部存储门禁，交出的 Reader 由 sender 每条退出路径 close，取消时 Close 解阻并 join；Close 须支持打断 Read。关闭先 RPC join→receiver→store。
+
+- `eventual_*_bench_test.go` 分开测 Home 本地持久提交、逐事件复制、积压追平、loopback Gateway 转发和快照捕获/安装/RPC；不能把一次 event 等同一次文件操作或把 loopback 当物理网络。延迟/追平测试显式设置 `COMPACTFS_EVENTUAL_PERF=1` 才运行。正式比较串行运行各组，使用隔离的 `/data1` TMPDIR，记录 CPU 亲和性、Go/源码/测试二进制与同步边界；数据及游标校验、预热、准备和清理在停表后或计时前完成。快照 discard 测编码下界，磁盘 spool 测源捕获准备，均不包括 core quiesce 排空；RPC 另包含目标原子安装与精确 ACK。

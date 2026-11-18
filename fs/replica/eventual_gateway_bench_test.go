@@ -83,6 +83,7 @@ func BenchmarkEventualReplicationGateway(b *testing.B) {
 					}
 				}
 				b.StopTimer()
+				fixture.verify(b, payload, uint64(b.N+4))
 				if seconds := b.Elapsed().Seconds(); seconds > 0 {
 					b.ReportMetric(float64(b.N)/seconds, "events/s")
 					b.ReportMetric(float64(b.N*payloadSize)/seconds, "payload-bytes/s")

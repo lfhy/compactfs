@@ -5,12 +5,15 @@ package replica
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,38 +21,67 @@ import (
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
-// These benchmarks intentionally separate source preparation from the measured
-// operation. Capture includes the Home Sync/View and canonical stream encoding;
-// Install includes target validation, durable receipt, reopen and atomic
-// publication. The RPC case includes capture, 1 MiB HMAC WebSocket chunks and
-// receiver installation. Setup, temporary directory cleanup and process
-// startup are outside the timer. Run with -benchtime=1x for a bounded cold
-// recovery sample, or a larger -benchtime for in-process steady state.
+// Source preparation and independent result validation are outside the timer.
+// Capture/discard is the Home Sync/View, validation, encoding and XXH3 lower
+// bound. Capture/spool additionally creates, writes, Syncs and rewinds a local
+// temporary file, like the server's capture callback. Neither variant measures
+// core quiescence or staged-data drain, and spool Sync happens after the Home
+// capture gate is released; capture_us is not an application pause measurement.
+// Install builds a fresh destination through meta.InstallMutationSnapshot.
+// RPC uses a cold HMAC WebSocket connection and includes disk-spool capture,
+// 1 MiB chunks, receiver spool Sync, ReplicaStore replacement and durable ACK.
+// Fixture setup, independent full-KV checks and fixture cleanup are excluded.
+// Snapshot Reader.Close and its owned temporary-file deletion are part of RPC.
+// B/op reports total timed allocation, not peak RSS or live heap.
 func BenchmarkEventualSnapshotCapture(b *testing.B) {
 	for _, kind := range []string{meta.EngineNative, meta.EngineBolt} {
 		for _, records := range []int{1000, 10000, 50000} {
-			b.Run(fmt.Sprintf("%s/%d", kind, records), func(b *testing.B) {
-				home, config := benchmarkSnapshotHome(b, kind, records)
-				defer home.Close()
-				b.ReportAllocs()
-				b.ResetTimer()
-				var bytesWritten uint64
-				for range b.N {
-					info, err := home.CaptureMutationSnapshot(context.Background(), io.Discard, meta.MutationSnapshotLimits{})
+			for _, destination := range []string{"discard", "spool"} {
+				b.Run(fmt.Sprintf("%s/%d/%s", kind, records, destination), func(b *testing.B) {
+					home, config := benchmarkSnapshotHome(b, kind, records)
+					defer home.Close()
+					spoolDirectory := b.TempDir()
+					want, err := home.CaptureMutationSnapshot(context.Background(), io.Discard, meta.MutationSnapshotLimits{})
 					if err != nil {
 						b.Fatal(err)
 					}
-					bytesWritten = info.Bytes
-				}
-				b.StopTimer()
-				b.ReportMetric(float64(bytesWritten), "snapshot_bytes/op")
-				elapsed := b.Elapsed()
-				if elapsed > 0 {
-					b.ReportMetric(float64(bytesWritten)*float64(b.N)/elapsed.Seconds()/(1<<20), "MiB/s")
-					b.ReportMetric(elapsed.Seconds()*1e6/float64(b.N), "capture_us/op")
-				}
-				_ = config
-			})
+					verifySnapshotBenchmarkInfo(b, want, config, records)
+					b.ReportAllocs()
+					b.ResetTimer()
+					for range b.N {
+						var info meta.MutationSnapshotInfo
+						var snapshot *EventualSnapshot
+						if destination == "spool" {
+							snapshot, err = captureSnapshotBenchmarkSpool(context.Background(), home, spoolDirectory)
+							if snapshot != nil {
+								info = snapshot.Info
+							}
+						} else {
+							info, err = home.CaptureMutationSnapshot(context.Background(), io.Discard, meta.MutationSnapshotLimits{})
+						}
+						b.StopTimer()
+						if err != nil {
+							b.Fatal(err)
+						}
+						if info != want {
+							b.Fatalf("capture info=%+v; want %+v", info, want)
+						}
+						if snapshot != nil {
+							if err := snapshot.Reader.Close(); err != nil {
+								b.Fatal(err)
+							}
+						}
+						b.StartTimer()
+					}
+					b.StopTimer()
+					b.ReportMetric(float64(want.Bytes), "snapshot_bytes/op")
+					elapsed := b.Elapsed()
+					if elapsed > 0 {
+						b.ReportMetric(float64(want.Bytes)*float64(b.N)/elapsed.Seconds()/(1<<20), "MiB/s")
+						b.ReportMetric(elapsed.Seconds()*1e6/float64(b.N), "capture_us/op")
+					}
+				})
+			}
 		}
 	}
 }
@@ -64,14 +96,23 @@ func BenchmarkEventualSnapshotInstall(b *testing.B) {
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
 					path := filepath.Join(root, "destination-"+strconv.Itoa(i))
-					result, err := meta.InstallMutationSnapshot(context.Background(), bytes.NewReader(wire), config, meta.Options{Path: path, Engine: kind}, meta.MutationSnapshotLimits{})
+					options := meta.Options{Path: path, Engine: kind, SyncPolicy: meta.SyncInterval}
+					result, err := meta.InstallMutationSnapshot(context.Background(), bytes.NewReader(wire), config, options, meta.MutationSnapshotLimits{})
+					b.StopTimer()
 					if err != nil {
 						b.Fatal(err)
 					}
 					if !result.Published || !result.Durable || result.Info != info {
 						b.Fatalf("install result=%+v want published durable exact info", result)
 					}
-					b.StopTimer()
+					target, err := meta.Open(options)
+					if err != nil {
+						b.Fatal(err)
+					}
+					verifySnapshotBenchmarkReplica(b, target, info, records)
+					if err := target.Close(); err != nil {
+						b.Fatal(err)
+					}
 					if err := os.RemoveAll(path); err != nil {
 						b.Fatal(err)
 					}
@@ -109,18 +150,27 @@ func BenchmarkEventualSnapshotRPC(b *testing.B) {
 					b.Fatal(err)
 				}
 				progress, err := sender.ReplicateOnce(context.Background())
+				b.StopTimer()
 				if err != nil || !progress {
-					b.StopTimer()
 					_ = sender.Close()
 					b.Fatal(progress, err)
 				}
-				if sender.config.CaptureSnapshot == nil {
-					b.StopTimer()
-					_ = sender.Close()
-					b.Fatal("snapshot capture was not configured")
+				if fixture.captures != 1 {
+					b.Fatalf("snapshot captures=%d; want 1", fixture.captures)
+				}
+				verifySnapshotBenchmarkInfo(b, fixture.info, fixture.config, records)
+				verifySnapshotBenchmarkReplica(b, fixture.store, fixture.info, records)
+				cursor, err := fixture.outbox.AckCursor(context.Background(), "replica-b")
+				if err != nil || cursor != fixture.info.Sequence {
+					b.Fatalf("source ACK=%d err=%v; want %d", cursor, err, fixture.info.Sequence)
+				}
+				if pending, found, err := fixture.outbox.PendingSnapshot(context.Background(), "replica-b"); err != nil || found {
+					b.Fatalf("unconfirmed source offer=%+v found=%t err=%v", pending, found, err)
+				}
+				if _, err := os.Lstat(fixture.spoolPath); !errors.Is(err, os.ErrNotExist) {
+					b.Fatalf("source snapshot file not removed: %q err=%v", fixture.spoolPath, err)
 				}
 				bytesTransferred = fixture.info.Bytes
-				b.StopTimer()
 				if err := sender.Close(); err != nil {
 					b.Fatal(err)
 				}
@@ -141,7 +191,7 @@ func BenchmarkEventualSnapshotRPC(b *testing.B) {
 func benchmarkSnapshotHome(b *testing.B, kind string, records int) (*HomeEngine, meta.HomeConfig) {
 	b.Helper()
 	path := filepath.Join(b.TempDir(), "home")
-	base, err := meta.Open(meta.Options{Path: path, Engine: kind, SyncPolicy: meta.SyncAlways})
+	base, err := meta.Open(meta.Options{Path: path, Engine: kind, SyncPolicy: meta.SyncInterval})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -151,11 +201,9 @@ func benchmarkSnapshotHome(b *testing.B, kind string, records int) (*HomeEngine,
 		_ = base.Close()
 		b.Fatal(err)
 	}
-	value := bytes.Repeat([]byte("v"), 128)
 	err = home.Update(context.Background(), func(tx meta.Tx) error {
 		for i := 0; i < records; i++ {
-			key := []byte(fmt.Sprintf("k%08d", i))
-			if err := tx.Put([]byte("snapshot-benchmark-values"), key, value); err != nil {
+			if err := tx.Put([]byte(snapshotBenchmarkBucket), snapshotBenchmarkKey(i), snapshotBenchmarkValue(i)); err != nil {
 				return err
 			}
 		}
@@ -165,6 +213,7 @@ func benchmarkSnapshotHome(b *testing.B, kind string, records int) (*HomeEngine,
 		_ = home.Close()
 		b.Fatal(err)
 	}
+	verifySnapshotBenchmarkValues(b, home, records)
 	return home, config
 }
 
@@ -177,25 +226,28 @@ func benchmarkSnapshotWire(b *testing.B, kind string, records int) ([]byte, meta
 	if err != nil {
 		b.Fatal(err)
 	}
+	verifySnapshotBenchmarkInfo(b, info, config, records)
 	return wire.Bytes(), info, config
 }
 
 type snapshotBenchmarkFixture struct {
-	config   meta.HomeConfig
-	home     *HomeEngine
-	outbox   *meta.Outbox
-	store    *ReplicaStore
-	receiver *EventualReceiver
-	rpc      *cluster.RPCServer
-	server   *httptest.Server
-	info     meta.MutationSnapshotInfo
-	capture  func(context.Context) (*EventualSnapshot, error)
+	config    meta.HomeConfig
+	home      *HomeEngine
+	outbox    *meta.Outbox
+	store     *ReplicaStore
+	receiver  *EventualReceiver
+	rpc       *cluster.RPCServer
+	server    *httptest.Server
+	info      meta.MutationSnapshotInfo
+	capture   func(context.Context) (*EventualSnapshot, error)
+	captures  int
+	spoolPath string
 }
 
 func newSnapshotBenchmarkFixture(b *testing.B, records int) *snapshotBenchmarkFixture {
 	b.Helper()
 	root := b.TempDir()
-	base, err := meta.Open(meta.Options{Path: filepath.Join(root, "home"), Engine: meta.EngineNative, SyncPolicy: meta.SyncAlways})
+	base, err := meta.Open(meta.Options{Path: filepath.Join(root, "home"), Engine: meta.EngineNative, SyncPolicy: meta.SyncInterval})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -205,10 +257,9 @@ func newSnapshotBenchmarkFixture(b *testing.B, records int) *snapshotBenchmarkFi
 		_ = base.Close()
 		b.Fatal(err)
 	}
-	value := bytes.Repeat([]byte("v"), 128)
 	if err := home.Update(context.Background(), func(tx meta.Tx) error {
 		for i := 0; i < records; i++ {
-			if err := tx.Put([]byte("snapshot-benchmark-values"), []byte(fmt.Sprintf("k%08d", i)), value); err != nil {
+			if err := tx.Put([]byte(snapshotBenchmarkBucket), snapshotBenchmarkKey(i), snapshotBenchmarkValue(i)); err != nil {
 				return err
 			}
 		}
@@ -217,6 +268,7 @@ func newSnapshotBenchmarkFixture(b *testing.B, records int) *snapshotBenchmarkFi
 		_ = home.Close()
 		b.Fatal(err)
 	}
+	verifySnapshotBenchmarkValues(b, home, records)
 	outbox, err := meta.NewOutbox(home.Base(), config.Domain)
 	if err != nil {
 		_ = home.Close()
@@ -236,7 +288,7 @@ func newSnapshotBenchmarkFixture(b *testing.B, records int) *snapshotBenchmarkFi
 		_ = home.Close()
 		b.Fatal(err)
 	}
-	store, err := OpenReplicaStore(context.Background(), ReplicaStoreConfig{Options: meta.Options{Path: filepath.Join(root, "target"), Engine: meta.EngineNative}, Home: config})
+	store, err := OpenReplicaStore(context.Background(), ReplicaStoreConfig{Options: meta.Options{Path: filepath.Join(root, "target"), Engine: meta.EngineNative, SyncPolicy: meta.SyncInterval}, Home: config})
 	if err != nil {
 		_ = home.Close()
 		b.Fatal(err)
@@ -257,15 +309,137 @@ func newSnapshotBenchmarkFixture(b *testing.B, records int) *snapshotBenchmarkFi
 	server := httptest.NewServer(rpc)
 	fixture := &snapshotBenchmarkFixture{config: config, home: home, outbox: outbox, store: store, receiver: receiver, rpc: rpc, server: server}
 	fixture.capture = func(ctx context.Context) (*EventualSnapshot, error) {
-		var wire bytes.Buffer
-		info, err := home.CaptureMutationSnapshot(ctx, &wire, meta.MutationSnapshotLimits{})
+		snapshot, err := captureSnapshotBenchmarkSpool(ctx, home, root)
 		if err != nil {
 			return nil, err
 		}
-		fixture.info = info
-		return &EventualSnapshot{Info: info, Reader: io.NopCloser(bytes.NewReader(wire.Bytes()))}, nil
+		fixture.captures++
+		fixture.info = snapshot.Info
+		fixture.spoolPath = snapshot.Reader.(*snapshotBenchmarkReader).file.Name()
+		return snapshot, nil
 	}
 	return fixture
+}
+
+const snapshotBenchmarkBucket = "snapshot-benchmark-values"
+
+func snapshotBenchmarkKey(index int) []byte {
+	return []byte(fmt.Sprintf("k%08d", index))
+}
+
+// Distinct deterministic values let the untimed full scan detect missing,
+// duplicated and misassigned records instead of accepting one repeated value.
+func snapshotBenchmarkValue(index int) []byte {
+	value := make([]byte, 128)
+	for i := range value {
+		value[i] = byte(uint64(index)*131 + uint64(i)*17)
+	}
+	binary.BigEndian.PutUint64(value[:8], uint64(index))
+	return value
+}
+
+func verifySnapshotBenchmarkInfo(b *testing.B, info meta.MutationSnapshotInfo, config meta.HomeConfig, records int) {
+	b.Helper()
+	if err := info.Validate(); err != nil {
+		b.Fatal(err)
+	}
+	if info.Domain != config.Domain || info.HomeIncarnation != config.HomeIncarnation || info.HomeEpoch != config.HomeEpoch || info.Sequence != 1 || info.Records != uint64(records) {
+		b.Fatalf("snapshot info=%+v; want fixed Home sequence 1 and %d records", info, records)
+	}
+}
+
+func verifySnapshotBenchmarkValues(b *testing.B, engine meta.Engine, records int) {
+	b.Helper()
+	err := engine.View(context.Background(), func(tx meta.ReadTx) error {
+		seen := 0
+		if err := tx.ForEach([]byte(snapshotBenchmarkBucket), nil, func(key, value []byte) error {
+			if seen >= records || !bytes.Equal(key, snapshotBenchmarkKey(seen)) || !bytes.Equal(value, snapshotBenchmarkValue(seen)) {
+				return fmt.Errorf("snapshot fixture mismatch at record %d: key=%q", seen, key)
+			}
+			seen++
+			return nil
+		}); err != nil {
+			return err
+		}
+		if seen != records {
+			return fmt.Errorf("snapshot fixture has %d records; want %d", seen, records)
+		}
+		return nil
+	})
+	if err != nil {
+		b.Fatal(err)
+	}
+}
+
+func verifySnapshotBenchmarkReplica(b *testing.B, engine meta.Engine, info meta.MutationSnapshotInfo, records int) {
+	b.Helper()
+	receipt, found, err := meta.ReadMutationSnapshotReceipt(context.Background(), engine, info.Domain)
+	if err != nil || !found || receipt != info {
+		b.Fatalf("target receipt=%+v found=%t err=%v; want %+v", receipt, found, err, info)
+	}
+	position, err := meta.ReadMutationPosition(context.Background(), engine, info.Domain)
+	want := meta.MutationPosition{HomeIncarnation: info.HomeIncarnation, HomeEpoch: info.HomeEpoch, Sequence: info.Sequence}
+	if err != nil || position != want {
+		b.Fatalf("target position=%+v err=%v; want %+v", position, err, want)
+	}
+	verifySnapshotBenchmarkValues(b, engine, records)
+}
+
+// captureSnapshotBenchmarkSpool approximates the server's local spool path,
+// without its file-service quiescence, maintenance serial or staging drain.
+// The caller owns directory; success transfers only the newly created file to
+// the returned reader. Reader.Close closes and removes that one owned file.
+func captureSnapshotBenchmarkSpool(ctx context.Context, home *HomeEngine, directory string) (_ *EventualSnapshot, err error) {
+	file, err := os.CreateTemp(directory, "snapshot-benchmark-image-*")
+	if err != nil {
+		return nil, err
+	}
+	transferred := false
+	defer func() {
+		if !transferred {
+			err = errors.Join(err, file.Close(), os.Remove(file.Name()))
+		}
+	}()
+	info, err := home.CaptureMutationSnapshot(ctx, file, meta.MutationSnapshotLimits{})
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := file.Sync(); err != nil {
+		return nil, err
+	}
+	stat, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if stat.Size() < 0 || uint64(stat.Size()) != info.Bytes {
+		return nil, fmt.Errorf("snapshot spool size=%d; want %d", stat.Size(), info.Bytes)
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	transferred = true
+	return &EventualSnapshot{Info: info, Reader: &snapshotBenchmarkReader{file: file}}, nil
+}
+
+type snapshotBenchmarkReader struct {
+	file *os.File
+	once sync.Once
+	err  error
+}
+
+func (r *snapshotBenchmarkReader) Read(p []byte) (int, error) { return r.file.Read(p) }
+
+func (r *snapshotBenchmarkReader) Close() error {
+	r.once.Do(func() {
+		r.err = errors.Join(r.file.Close(), os.Remove(r.file.Name()))
+	})
+	return r.err
 }
 
 func (f *snapshotBenchmarkFixture) close(b *testing.B) {
