@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[Eventual 多节点功能回归](../docs/eventual-meta-functional-validation-20261118.md)验证双peer独立ACK与完整集合回收、两物理机Gateway空库恢复及真实双FUSE语义；仍为单Home文件服务，复制专用副本不自动提升。
+
 [Eventual Meta 性能基准](../docs/eventual-meta-performance-20261118.md)分开记录本地 Home 提交、单副本追平、单 Gateway 本机代理与磁盘快照重建；真实 HMAC/Sync 和完整 KV/游标校验，不外推 FUSE/XFS 或跨机吞吐，运行时未作性能改动。
 
 [最终一致元数据模式](../docs/distributed-consistency.md)已接入 Home/outbox、后台 HMAC 投递、按副本 ACK/回收及 Gateway 固定 follower 路由；同代数完整 namespace DB 的在线 snapshot 已接通精确签发/receipt ACK、可恢复原子替换和空盘重建。自动提升仍未接入，不改变 strict/Raft 路径，也未把 `metadata.changes` 当作复制日志。

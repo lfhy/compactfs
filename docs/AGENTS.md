@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[Eventual 多节点功能回归](eventual-meta-functional-validation-20261118.md)及[JSON](eventual-meta-functional-validation-20261118.json)绑定00634d8干净ELF，分开双peer native/bbolt回收门禁、两物理机Gateway恢复、真实双FUSE及错误身份/ACK回归。保留缺stamp探索轮和proxy描述纠正；完整业务KV/receipt/序列及自有进程/挂载核对，不外推副本文件服务、自动切主或跨机Data灾备。
+
 [Eventual Meta 性能基准](eventual-meta-performance-20261118.md)及[JSON](eventual-meta-performance-20261118.json)绑定268ebfb干净测试二进制，分开Home本地持久提交、逐事件复制/积压追平、单Gateway loopback和disk-spool快照各阶段；记录默认interval加显式Sync、完整KV/游标校验、原始hash和CPU profile。保留首轮重叠排除，正式各组串行；不能把同机微基准转换成FUSE/XFS、物理网络、完整应用暂停或峰值RSS。
 
 [远端一致性与 Home writer fence](distributed-consistency.md)维护客户端门禁和显式 Meta eventual Home/outbox 运行时、后台 ACK/回收、Gateway 固定 follower 路由、同代数离线 namespace 快照及持久精确签发/ACK 库原语及分步目标。区分客户端策略、Home 本地持久和副本 ACK；复制专用副本不提供文件服务，同代数在线快照安装 ACK/自动重建已接入，Data 异步冗余仍列为后续能力，离线 Published/Durable 与源/输出失败边界不能混淆，不声称自动切主或完整备份。

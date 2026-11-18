@@ -19,3 +19,5 @@
 - `eventual_snapshot_rpc.go` 为可选在线恢复接通有界 begin/chunk/commit 与精确 receipt probe，绑定同一 ReplicaStore。每块≤1MiB、每 receiver一个私有上传，单独 snapshot 总deadline与每次 RPC timeout；新 begin 可替换断线半流。sender 在旧 outbox Read 前确认 durable pending offer，专门 receipt/安装 ACK 校验固定身份、完整 Info 与序列范围后才 AckSnapshot；status 本身不能推进。Capture 回调先释放全部存储门禁，交出的 Reader 由 sender 每条退出路径 close，取消时 Close 解阻并 join；Close 须支持打断 Read。关闭先 RPC join→receiver→store。
 
 - `eventual_*_bench_test.go` 分开测 Home 本地持久提交、逐事件复制、积压追平、loopback Gateway 转发和快照捕获/安装/RPC；不能把一次 event 等同一次文件操作或把 loopback 当物理网络。延迟/追平测试显式设置 `COMPACTFS_EVENTUAL_PERF=1` 才运行。正式比较串行运行各组，使用隔离的 `/data1` TMPDIR，记录 CPU 亲和性、Go/源码/测试二进制与同步边界；数据及游标校验、预热、准备和清理在停表后或计时前完成。快照 discard 测编码下界，磁盘 spool 测源捕获准备，均不包括 core quiesce 排空；RPC 另包含目标原子安装与精确 ACK。
+
+- `eventual_multipeer_test.go` 在 native/bbolt 上运行同一 Home 的两条独立 HMAC WS 复制链路：离线 peer 不阻塞本地提交，快 peer ACK 不允许绕过完整 peer 集合回收；全部库关闭重开后检查完整业务 KV、独立 ACK/position，再以新连接续传 S+1。sender 先取消并 join，再停 RPC/receiver 和关闭借用 Engine；它验证复制/回收边界，不证明多写者、提升或副本文件服务。
