@@ -110,17 +110,20 @@ func BenchmarkEventualSnapshotRPC(b *testing.B) {
 				}
 				progress, err := sender.ReplicateOnce(context.Background())
 				if err != nil || !progress {
+					b.StopTimer()
 					_ = sender.Close()
 					b.Fatal(progress, err)
 				}
 				if sender.config.CaptureSnapshot == nil {
+					b.StopTimer()
+					_ = sender.Close()
 					b.Fatal("snapshot capture was not configured")
 				}
 				bytesTransferred = fixture.info.Bytes
+				b.StopTimer()
 				if err := sender.Close(); err != nil {
 					b.Fatal(err)
 				}
-				b.StopTimer()
 				fixture.close(b)
 				b.StartTimer()
 			}
