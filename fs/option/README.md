@@ -155,8 +155,14 @@ HistoryConfig.Mode 默认 backend（每次写远端持久）；journal 需要 St
 
 JournalCodec 默认 minlz，仅压缩本地日志且仅在变小时采用，raw 关闭；backend 算法独立。日志按原文记预算，避免高压缩率导致回放工作无界；stat.history 区分两种字节数。
 
+## 远程文件卷
+
 远程入口包为 `github.com/lfhy/compactfs/fs/cluster/files`。远程卷使用 `files.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{Server: "http://gateway:7420", CredentialsFile: "client.json", DataRoute: "direct"}))`，返回同一个 `core.Access`，可传给 FUSE、Afero 和 blk；停止导出后调用返回值的 Close。远端决定 chunk、缓存、压缩和 fsync 最低边界；客户端不创建本地元数据。CLI 使用 `--server`、`--cluster-credentials`、`--data-route direct|proxy`（TOML `storage.remote`，blk 为 `block.storage.remote`）。Meta/Auth 默认使用独立加权 Raft 自动选主，Gateway 提供入口和跨区域转发，见[运行说明](../../docs/distributed-runtime.md)。
 
+SDK 不读取 CLI 的全局 `-gw` 或 TOML；显式设置 `RemoteConfig.Server`，或使用凭据内的 MetaServer。不要把 `WithRemote` 传给 `core.New`，也不要在远端配置中混入本地 Namespace/Metadata/Chunks/Staging/Cache。完整错误处理和关闭顺序见 [Afero 集群示例](../../export/afero/README.md#连接分布式集群)。
+
 远程凭据可绑定独立命名空间，`files.Open` 自动将 JSON 中的 NamespaceID 与签名卷响应核对。直接传 AK/SK 时同时设置 `RemoteConfig.NamespaceID`；该字段只核对归属。FUSE、Afero、blk 复用同一认证边界，见[多用户隔离](../../docs/namespace-multiuser.md)。
+
+DataVolume 定位与命名空间内容去重在共享 files/chunk 层透明处理，三个导出都不增加 DataVolumeID 或去重参数。卷容量、对象数和分配槽由服务端 `[meta.data_volume]` / `--data-volume-*` 管理；命中跳过编码和上传。direct/proxy 对成功写入窗口保持 RF3 与 Meta 提交边界，eventual Home 不等待全部副本 ACK。读取仍需要 Meta 计划和 STS，格式与容量限制见[逻辑数据卷](../../docs/data-volume.md)。
 
 `Engine: "native"` 使用自研有序 RAM 索引和事务 WAL；所有导出沿同一确认边界，内存与检查点限制见[原生引擎](../../docs/metadata-native.md)。

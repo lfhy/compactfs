@@ -19,6 +19,7 @@
 - New 不隐式启动诊断；SDK 如需 stat/log/sync 或 pprof，通过 fs/stat.Listen 显式借用引擎。先停止应用及适配句柄，并在关闭 core 前关闭和等待诊断服务；诊断服务不会代为关闭 core。
 - Remove/RemoveAll/覆盖 Rename 允许移除已打开 inode 的最后名字；数据句柄通过共享 core.DataFile 保留 orphan，目录通过可选 core.InodeRetainer 保留引用，最后 Close/FS.Close 释放。Stat 继续返回真实 Nlink=0，逻辑配额与 raw pin 由 core 最终回收，不能用保存的假 FileInfo 替代真实生命周期。
 - 可运行接入示例维护在 `examples/afero/main.go`，README 区分 SDK With* 与 CLI TOML；更新配置时同步说明 Afero/FUSE 同卷切换所需的 backend、元数据、分块与关闭/排空顺序，并在隔离目录验证双向读回。
+- README 的分布式示例通过 files.Open/WithRemote 取得同一 core.Access，显式提供 Gateway 或凭据内入口，不读取 CLI 全局配置；DataVolume 和内容去重由共享层透明处理。本地异步 Write 与远端成功窗口的 RF3/Meta 确认分开说明，不能将本地单数据库 writer 限制套用于多个远端客户端。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./export/afero ./fs/option ./fs/core ./fs/meta`，包含实际 afero helpers、io/fs fstest、并发追加、重开与同步失败；fs/option 的跨导出用例覆盖共同选项、阻塞编码器同步和无原缓存的备份恢复。并发变化追加 race。新入口同步更新 codemap 与使用示例。
 

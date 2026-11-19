@@ -1,6 +1,6 @@
 # 在应用内使用 Afero
 
-`github.com/lfhy/compactfs/export/afero` 将 `*core.FileSystem` 导出为 `afero.Fs` / `afero.File`。应用直接调用文件接口，复用 compactfs 的分块、压缩、去重、缓存和备份，不需要 FUSE 挂载或 daemon，支持 `CGO_ENABLED=0`。
+`github.com/lfhy/compactfs/export/afero` 将 `core.Access` 导出为 `afero.Fs` / `afero.File`，可接本地 `*core.FileSystem` 或远端 files 客户端。应用直接调用文件接口，复用 compactfs 的分块、压缩、去重、缓存和备份，不需要 FUSE 挂载或 daemon，支持 `CGO_ENABLED=0`。DataVolume 引入后，Afero 的文件操作 API 保持不变。
 
 ## 先运行一个持久化示例
 
@@ -49,9 +49,67 @@ fmt.Println(string(data))
 
 支持 `afero.ReadFile`、`WriteFile`、`Walk`、`NewBasePathFs`、`NewReadOnlyFs` 等。使用 `afero.NewIOFS(view)` 可接入标准库 `io/fs`、`fs.WalkDir`、模板或 `http.FS`；适配器文件也实现 `io/fs.ReadDirFile`。
 
+## 连接分布式集群
+
+本地用 `core.New`，远端用 `files.Open` 连接已经部署的 Gateway/Meta，之后仍使用相同的 `compactafero.New` 和 Afero 文件 API。下面是包含导入、错误检查和逆序关闭的函数：
+
+```go
+package app
+
+import (
+    "context"
+    "errors"
+
+    compactafero "github.com/lfhy/compactfs/export/afero"
+    "github.com/lfhy/compactfs/fs/cluster/files"
+    "github.com/lfhy/compactfs/fs/option"
+    "github.com/spf13/afero"
+)
+
+func WriteRemote(ctx context.Context) (err error) {
+    storage, err := files.Open(ctx, option.Config{},
+        option.WithRemote(option.RemoteConfig{
+            Server:          "http://127.0.0.1:7420",
+            CredentialsFile: "credentials/client.json",
+            DataRoute:       "proxy",
+        }),
+    )
+    if err != nil {
+        return err
+    }
+    defer func() { err = errors.Join(err, storage.Close()) }()
+
+    view, err := compactafero.New(storage, compactafero.Options{Context: ctx})
+    if err != nil {
+        return err
+    }
+    defer func() { err = errors.Join(err, view.Close()) }()
+
+    if err := view.MkdirAll("documents", 0o750); err != nil {
+        return err
+    }
+    if err := afero.WriteFile(view, "documents/hello.txt", []byte("hello cluster"), 0o640); err != nil {
+        return err
+    }
+    return view.Sync(ctx)
+}
+```
+
+凭据由集群初始化或账号管理生成；`client.json` 可读写，reader 凭据受服务端只读授权限制。SDK 不自动读取 CLI 的全局 `-gw`、`~/.compactfs/config.toml` 或网关实例 TOML；上例显式给出入口，Server 留空时可用凭据中的 MetaServer。`DataRoute` 默认 `direct`，示例 `proxy` 经入口转发数据，二者的完整性和持久确认边界相同。
+
+NamespaceID 自动取自凭据；显式 `RemoteConfig.NamespaceID` 只核对归属，不能选择另一个用户空间。同空间的多个 AK、多个 Afero/FUSE 客户端可以共享文件，不直接共享本地元数据库；不同空间的文件树、对象和授权隔离。多个独立客户端间的复合操作仍遵守[接口边界](#接口边界)，不能由共享空间推导跨客户端原子追加。
+
+DataVolumeID、编码 hash、canonical codec 和节点位置由共享 files/chunk 层维护，应用不传这些字段，也没有额外的去重开关。写入先按命名空间和原始内容探测，命中直接复用，miss 才编码并上传 RF3；同一内容不会因文件名、压缩算法或物理节点变化而改变去重键。Meta 配置 `[meta.data_volume]` 控制卷分配，不属于客户端 With* 选项。读取仍向 Meta 获取计划和短期 STS，O(1) 只指 RAM 卷路由，见[DataVolume 说明](../../docs/data-volume.md)。
+
+远端不要同时传本地 `Metadata`、`Namespace`、`Chunks`、`Staging` 或 `Cache`；`files.Open` 会拒绝这类混合配置。远端决定卷分块、编码和最低同步边界。客户端元数据缓存默认 nil、严格查询；需要 TTL 时显式设置 `RemoteConfig.MetadataCache`，见[缓存说明](../../docs/metadata-client-cache.md)。连接显式 eventual Home 时设置 `Consistency: option.ConsistencyConfig{Mode: "eventual"}`；默认 strict 不会自动放宽。
+
+远端写入对每个成功窗口确认 RF3 对象和 Meta 提交；多窗口写入出错时仍需处理部分成功。`view.Sync(ctx)` 可显式同步，eventual Home 的成功提交与同步均不表示全部元数据副本已 ACK。停止应用请求、关闭文件句柄后依次关闭 view 和 storage；ctx 应保持有效到同步与关闭完成。`view.Close()` 不会关闭连接、停止 Meta 或关闭 Data 服务。
+
+服务部署见[加权 Raft 部署](../../docs/weighted-deployment.md)与[最终一致模式](../../docs/distributed-consistency.md)。当前 DataVolume 的[卷格式边界](../../docs/data-volume.md#格式和验证范围)要求客户端/服务端版本匹配，旧格式明确拒绝，没有隐式迁移。
+
 ## 在哪里配置
 
-**SDK 不读取 `~/.compactfs/config.toml`**。应用用 `core.New(option.Config{...}, options...)` 配置存储；`compactafero.New` 只负责适配接口。公共选项在 [`fs/option`](../../fs/option/README.md)，FUSE/Afero/blk 共用。
+**SDK 不读取 `~/.compactfs/config.toml`**。以下表格描述本地应用通过 `core.New(option.Config{...}, options...)` 配置的资源；`compactafero.New` 只负责适配接口。远端使用上一节的 `files.Open`，不在客户端重复创建存储资源。公共选项在 [`fs/option`](../../fs/option/README.md)，FUSE/Afero/blk 共用。
 
 | 能力 | Go 配置 | 默认或边界 |
 | --- | --- | --- |
@@ -122,7 +180,7 @@ view, err := compactafero.New(storage, compactafero.Options{
 })
 ```
 
-共享 `WithSyncBackend(true)` 会要求所有导出至少等待 backend；适配器不能降低该要求。普通 Write 返回始终不代表已持久化。
+共享 `WithSyncBackend(true)` 会要求所有导出至少等待 backend；适配器不能降低该要求。本地 core 的普通 Write 可能只进入异步提交队列；下面的同步表描述本地路径，远端成功窗口的确认见[分布式接入](#连接分布式集群)。
 
 | 操作 | 有 raw 缓存，默认本地同步 | 无 raw 缓存，或要求 SyncBackend |
 | --- | --- | --- |
@@ -134,14 +192,14 @@ view, err := compactafero.New(storage, compactafero.Options{
 
 Afero 不隐式监听诊断接口。如需通过 stat/log/sync 或 pprof 观察 SDK 引擎，显式调用 `stat.Listen(path, storage)`，关闭顺序为停止应用请求和关闭 view → `stat.Server.Close()` → core → raw/codec 等依赖。诊断只借用引擎，完整 API 见 [fs/stat](../../fs/stat/README.md)。
 
-## 再用 FUSE 访问同一卷
+## 再用 FUSE 访问同一本地卷
 
 示例使用的持久卷可以直接交给 CLI，不用重新导入文件。应用关闭 view/core 后运行：
 
 ```bash
-CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
+make install
 mkdir -p "$HOME/mnt/compactfs-afero"
-./bin/compactfs mount \
+cpfs mount \
   --backend-type local \
   --backend /data1/compactfs-afero-demo/backend \
   --metadata /data1/compactfs-afero-demo/metadata.db \
@@ -152,7 +210,7 @@ mkdir -p "$HOME/mnt/compactfs-afero"
   "$HOME/mnt/compactfs-afero"
 ```
 
-在另一终端读取 `~/mnt/compactfs-afero/documents/hello.txt`。挂载内写入后，先 `./bin/compactfs sync "$HOME/mnt/compactfs-afero"`，再 `fusermount3 -u "$HOME/mnt/compactfs-afero"` 并等待挂载进程结束；应用即可重开读取。
+`make install` 安装 compactfs 并创建相对 `cpfs` 符号链接；自定义安装路径见[项目 README](../../README.md#快速使用)。在另一终端读取 `~/mnt/compactfs-afero/documents/hello.txt`。挂载内写入后运行 `cpfs sync "$HOME/mnt/compactfs-afero"` 和 `cpfs umount "$HOME/mnt/compactfs-afero"`，等待挂载进程结束，应用即可重开读取。
 
 2026-11-04 已在 `/data1` 的独立测试卷验证以上 bbolt/gzip/fixed 流程：Afero 写入 → FUSE 读写 → sync/卸载 → Afero 重开，双向内容检查通过；项目 README 的 TOML 也经过实际挂载读写验证。这是功能验证，吞吐指标另见[性能总览](../../docs/performance.md)。
 

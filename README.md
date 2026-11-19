@@ -194,6 +194,29 @@ fmt.Print(string(data))
 
 关闭顺序是应用文件句柄 → `view.Close()` → `storage.Close()`；`WithMetadata` 创建的数据库由 core 关闭。**SDK 不自动读取 CLI 的 TOML**；缓存、CDC、配额、重试等在创建 core 时通过同一组 With* 配置。异步 NVMe 写回的代码、选项默认值和接口边界见 [Afero 指导](export/afero/README.md)与[共享选项](fs/option/README.md)。
 
+### Afero 连接分布式集群
+
+`afero.Fs` 的读写、目录、重命名和删除用法不变。把本地 `core.New(...)` 换成 `files.Open(...)`，再传给同一个 `compactafero.New(storage)`：
+
+```go
+// 额外导入 github.com/lfhy/compactfs/fs/cluster/files。
+storage, err := files.Open(ctx, option.Config{},
+    option.WithRemote(option.RemoteConfig{
+        Server:          "http://127.0.0.1:7420", // 已部署的 Gateway
+        CredentialsFile: "credentials/client.json",
+        DataRoute:       "proxy", // 默认 direct；proxy 经入口转发数据
+    }),
+)
+if err != nil {
+    return err
+}
+// 后续仍调用 compactafero.New(storage)，关闭顺序仍为 view → storage。
+```
+
+SDK 显式传 Gateway 地址，或使用凭据里的 MetaServer，不自动读取 CLI 的 `-gw` 配置。凭据绑定命名空间；同空间的多个 AK/客户端可共享文件，不同空间隔离。客户端不打开本地元数据库或 raw 缓存，分块、编码、DataVolume 分配与内容去重由共享客户端/服务端处理，应用无需指定 DataVolumeID。
+
+远端 direct/proxy 写入按成功窗口确认 RF3 对象及 Meta 提交；`view.Sync(ctx)` 显式同步，不等待 eventual 元数据副本全部 ACK。完整导入、错误处理、逆序关闭和可选一致性配置见 [Afero 分布式接入](export/afero/README.md#连接分布式集群)。
+
 ### 把 Afero 写入的卷用 FUSE 挂载出来
 
 Afero 和 FUSE 复用同一种文件卷格式。上面的示例退出后，先确认应用已关闭 view/core，再在终端一挂载同一个 backend 和元数据库：
@@ -220,7 +243,7 @@ cpfs sync --timeout 10m "$HOME/mnt/compactfs-afero"
 cpfs umount "$HOME/mnt/compactfs-afero"
 ```
 
-卸载且挂载进程退出后，应用重新打开同一卷即可读取 `documents/from-fuse.txt`。该例为 FUSE 新建了一个缓存目录；如果应用原先启用了 raw 写回，切换前先停止写入并执行 `view.Sync(ctx)`。使用自定义 CDC 或 raw 窗口时，FUSE 必须传入相同分块参数。一个卷同一时刻只能有一个写入实例，不能让两个进程同时打开元数据库。
+卸载且挂载进程退出后，应用重新打开同一卷即可读取 `documents/from-fuse.txt`。该例为 FUSE 新建了一个缓存目录；如果应用原先启用了 raw 写回，切换前先停止写入并执行 `view.Sync(ctx)`。使用自定义 CDC 或 raw 窗口时，FUSE 必须传入相同分块参数。这种本地直开方式要求元数据库只有一个活跃实例；分布式 Afero/FUSE 客户端通过 Meta 共享文件，可同时连接，不直接共享数据库文件。
 
 ## 配置
 
@@ -385,7 +408,17 @@ Meta/Auth 默认使用独立的加权 Raft 组；未配置成员时加入自身�
 
 Meta 默认后台 repair/rebalance，Data 可 draining 迁出；Raft 模式尚未开放跨 leader 物理 GC。支持协调备份与保护根，独立 Auth 另行备份；严格恢复永久退休用户旧 AK。固定成员暂不支持在线变更票权，完整 WAL 暂不压缩。恢复边界见[Auth Raft](docs/weighted-auth.md)，真实故障与重建证据见[跨机回归](docs/weighted-crosshost-validation-20261109.md)。
 
-[DataVolume](docs/data-volume.md) 将 chunk 的逻辑定位与物理 Data 节点分开；同命名空间按内容去重，命中跳过压缩和上传。
+[DataVolume](docs/data-volume.md) 将 chunk 的逻辑定位与物理 Data 节点分开；同命名空间按原始内容去重，命中跳过压缩和上传。Meta 统一分配卷并维护 RAM 路由，迁移后文件引用不变；FUSE/Afero/blk 不需要增加定位或去重参数。卷容量、对象数和分配槽通过 Meta 的 `[meta.data_volume]` / `--data-volume-*` 配置，默认32MiB/64对象/64槽。O(1) 仅指卷表定位，读取仍申请 Meta 计划和 STS。
+
+部署完成后，用自己的凭据连接已有 Gateway：
+
+```bash
+mkdir -p "$HOME/mnt/cpfs-cluster"
+cpfs -gw http://127.0.0.1:7420 mount "$HOME/mnt/cpfs-cluster" \
+  --cluster-credentials ./credentials/client.json --data-route proxy
+```
+
+`direct` 是默认数据路由，`proxy` 通过入口转发；两者使用相同去重和 RF3 确认边界。服务初始化与完整启动顺序见[部署指导](docs/weighted-deployment.md)，Go 接入见上方 [Afero 集群示例](#afero-连接分布式集群)。本次卷/元数据/通信格式已升级，旧格式会明确拒绝且不自动迁移，具体版本见 [DataVolume 格式边界](docs/data-volume.md#格式和验证范围)；真实功能结果见[验证记录](docs/data-volume-validation-20261118.md)。
 
 公开集群组件归于 `fs/cluster`：基础 RPC/身份/STS 保留父包，`auth`、`authority`、`placement`、`files`、`backup`、`data`、`gateway` 分别实现账号、共识应用日志、RF3位置、远程文件、备份、对象流和网关。SDK直接导入对应子包，见[目录与导入路径](docs/layout.md)。
 

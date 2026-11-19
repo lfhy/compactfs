@@ -29,6 +29,7 @@
 - HistoryConfig.JournalCodec=minlz/raw 仅控制本地日志 block，默认轻量 MinLZ 只保留更小的输出；按原文计 JournalBytes，主 chunk/worker 算法保持独立，不能误报其吞吐为 gzip 编码吞吐。
 
 - WithRemote/RemoteConfig 统一三个 export 的服务地址和角色凭据；由 files.Open 选择远程 Access，core.New 显式拒绝 Remote，不能误开本地元数据。远程连接不启动本地 namespace/backend/cache；CLI mount/blk 使用 storage.remote / block.storage.remote。
+- 远端使用文档须明确 SDK 不读取全局 -gw/TOML；DataVolume 的 bytes/objects/slots 属于 Meta 服务配置，不增加客户端 With*。Afero 完整连接/逆序关闭示例与本地异步同步表分开，成功写入窗口仍遵守 RF3/Meta 提交及 eventual Home 边界。
 
 - RemoteConfig.DataRoute 默认为 direct，proxy 经接入服务的 /nodes 转发；三个 export 和 mount/blk 共享参数，不引入客户端 Namespace。
 

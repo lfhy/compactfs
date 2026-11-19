@@ -170,7 +170,7 @@ flowchart LR
 
 ## 嵌入式文件操作
 
-应用先创建 namespace、chunk.Store、可选缓存等资源，将公共 fs/option 传入 core.New。
+本地应用先创建 namespace、chunk.Store、可选缓存等资源，将公共 fs/option 传入 core.New。
 选项从左到右覆盖基础 Config，core 填默认值、核对卷格式并启动任务，然后选择 Afero/FUSE/blk 导出。
 CLI mount/blk 也把解析后的参数转换成同一组选项；换导出不需要复制一套存储配置和管线。
 
@@ -179,6 +179,8 @@ CLI mount/blk 也把解析后的参数转换成同一组选项；换导出不需
 追加写在 inode 锁内选择最新末尾位置并写入；普通定位 IO 不持有全局命名空间锁。
 raw 写回、编码磁盘、解码内存缓存分别由 option.WithStaging、WithCache、WithRead 注入，
 也可使用对应 Config 字段；core 的原配置类型是公共类型别名。导出 Options 只控制协议参数、context 与额外同步要求，不改变已创建引擎的配置。
+
+远端应用经 `files.Open(ctx, option.Config{}, option.WithRemote(...))` 取得 core.Access，再交给同一 `export/afero.New`；显式提供 Gateway 地址或凭据内 MetaServer，不读取 CLI 全局 -gw/TOML。Afero 的文件 API 不变，DataVolume/canonical 去重和节点路由由共享 files/chunk 处理，客户端不打开本地元数据库或 raw 缓存。同 namespace 的多客户端通过 Meta 共享文件，不受本地数据库单 writer 组装约束；完整示例见[Afero 集群接入](../export/afero/README.md#连接分布式集群)。
 
 `core.File` 可以在应用内直接读写。未启用 raw 缓存时，同一 inode 的使用者应共享
 一个 File，避免各自维护可变 manifest。`File.Stat` 包含未落盘的大小且不复制完整引用表；
@@ -193,11 +195,13 @@ raw 写回、编码磁盘、解码内存缓存分别由 option.WithStaging、Wit
 成功后释放目标额度，并在元数据同步后退休其 raw 引用。调用方负责刷新源的可变 manifest，
 以及阻止替换仍打开且没有独立生命周期的目标。事务失败时源与目标均保留；目录不能移入自身子树。
 
-afero 默认 File.Sync/Close、O_SYNC 和 FS.Close 在有 raw 缓存时只确认本地持久化，
+本地 afero 默认 File.Sync/Close、O_SYNC 和 FS.Close 在有 raw 缓存时只确认本地持久化，
 可通过 Options.SyncBackend 等待 backend。FS.Sync(ctx) 总是排空至后端，也支持没有 raw 缓存的引擎。
 共享 option.WithSyncBackend(true) 使这些操作至少等待 backend，并同样约束 blk FLUSH/FUA 和 FUSE Fsync；局部 false 不能降低该要求。
 FS.Close 使适配句柄失效但不关闭调用方的 core；本地关闭后后台上传继续由 core 管理。
 停止写入并完成所需同步后，依次关闭 view、core、raw、metadata 和算法资源。
+
+远端 direct/proxy 对每个成功写入窗口确认 RF3 与 Meta 提交，view.Sync 不额外等待 eventual namespace 副本全部 ACK；停止请求/关闭句柄后依次 view.Close、storage.Close，ctx 最后取消。view 不拥有远端连接，也不停止服务端。
 
 ## 同步边界与恢复
 
