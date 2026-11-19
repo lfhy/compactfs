@@ -424,17 +424,24 @@ cpfs -gw http://127.0.0.1:7420 mount "$HOME/mnt/cpfs-cluster" \
 
 ## 性能
 
-[性能指标总览](docs/performance.md)汇总元数据、FUSE/NBD 数据读写、CPU/FPGA 压缩和解码，并链接逐轮原始报告。这些是对应版本的实测，测试日期为 2026-10-31 至 2026-11-05，各行测量范围不同：
+[近期基准汇总](docs/performance.md#近期可复核基准更新于2026-11-19)按测量路径列出最近一次完整结果，保留各自的源码版本、缓存和同步边界。下表来自 2026-11-11 至 2026-11-18 的冻结版本，不是 DataVolume 合入后 HEAD 的新跑分：
 
-| 测试 | 结果 | 测量范围 |
+| 测试 | 结果 | 条件与原始报告 |
 | --- | ---: | --- |
-| 百万文件树创建，FUSE/bbolt | 17,653 文件/s | 2026-11-04，mdtest，零字节文件，返回不等于逐文件 fsync |
-| 百万目录 `ls -ln` | 20.905 s | 2026-11-04，包含 FUSE、排序与格式化 |
-| FUSE + 四核 FPGA gzip，10 GiB 完整写入 | 1,557 MiB/s | 2026-11-01，三轮中位数，包含 backend 排空 |
-| 同组 raw 缓存顺序读 | 6,619 MiB/s | 热缓存，不测解码或物理盘冷读 |
-| 四核 FPGA gzip 持续编码 | 7.288–7.291 GB/s | 2026-11-01，每轮 96 GiB，64 MiB chunk，RAM 输入/输出 |
+| 五盘 Local/XFS + 项目 RAID0，真实 FUSE | 持久写 **6,697.63 MiB/s**；重挂校验读 **7,460.49 MiB/s** | 11-11，`3a2ee13`，每阶段64GiB、raw/4MiB、32并发、tmpfs spool，三轮中位；[报告](docs/xfs-spdk-final-comparison-20261111.md) |
+| 热 stat，100k 文件，P1 / P16 | **951,562 / 5,905,202 次/s**，为同轮 XFS 的 **99.39% / 99.11%** | 11-16，`b1f4ede`，本地独占内核缓存、完整预热、相对路径；[报告](docs/metadata-warm-matched-xfs-validation-20261116.md) |
+| 热 readdir，100k 项，P1 | **6,999,335 项/s**，为同轮 XFS 的 **116.29%** | 同上；逐项元数据 RPC 为0，反映缓存命中体验 |
+| UNLINK，native，100k 文件/16目录，P1 / P16 | **37,060 / 53,374 次/s** | 11-17，`324514c` 加发布优化；API 返回计时，目录 fsync 另计；[报告](docs/metadata-unlink-publication-validation-20261117.md) |
+| RENAME，native，100k 文件/16目录，P16 | **32,767 次/s** | 11-17，`9df24dc` 归档基点加属性域优化；API 返回计时，目录 fsync 另计；[报告](docs/metadata-rename-getattr-scope-validation-20261117.md) |
+| Eventual Home 本地持久提交，native/P1，256B / 4KiB | **13,332 / 5,461 次/s** | 11-18，`268ebfb`，热点单键加持久 outbox，无发送器；[报告](docs/eventual-meta-performance-20261118.md) |
+| 单副本后台追平，256B / 4KiB | **2,444 / 1,047 事件/s** | 同一报告；预存100事件，真实 HMAC、逐事件持久 ACK，同机 loopback |
+| 完整元数据 RPC 快照重建 | **712.9 ms** | 同一报告；50k KV、8,750,089字节镜像，单副本、磁盘 spool |
 
-压缩组件的 GB/s 为十进制，文件读写使用 MiB/s。FPGA 编码速度、raw 热读和整个文件系统的持久化吞吐需要分别看；详细 CPU 对照、压缩比例、缓存状态和版本见总览。
+热查询与命名修改是不同负载。UNLINK/RENAME 最新长窗只有 A/B、没有同批 XFS，不能借用热 stat 比例；命名修改仍有明显差距。Eventual 的 KV 基准不含 RF3 文件数据，也不是 FUSE/Afero 的文件吞吐。详细版本、默认 bbolt 的命名修改结果和原始 JSON 见总览。
+
+DataVolume 最新完成的是[功能回归](docs/data-volume-validation-20261118.md)：同一1MiB文件第二次写入新增 Data payload **0字节**，尚无该版本吞吐复测。较早的百万文件、NBD、CPU/FPGA 压缩和解码结果继续保留在[性能总览](docs/performance.md)。
+
+压缩组件的 GB/s 为十进制，文件读写使用 MiB/s；组件编码、缓存热读与完整持久化吞吐分别计量。
 
 ## 文档与开发
 

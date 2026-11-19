@@ -1,6 +1,69 @@
 # 性能指标总览
 
-[Eventual Meta 性能基准](eventual-meta-performance-20261118.md)及[JSON](eventual-meta-performance-20261118.json)分开测量本地持久提交、后台追平、单 Gateway 本机转发和磁盘快照重建：native 256B/4KiB Home 约 13,332/5,461 次/s，单副本追平约 2,444/1,047 事件/s；50k KV 的 8.35MiB 镜像完整重建约713ms。仅同机真实 HMAC/Sync，不换算 FUSE/XFS 或跨机吞吐；保留首轮 profile 重叠的排除记录与正式独立重跑，运行时未改。
+## 近期可复核基准（更新于2026-11-19）
+
+这里按测量路径汇总最近一次完整结果，各组保留自己的测试日期与版本。本次整理没有运行新硬件基准，也没有将历史结果改标为当前 HEAD。DataVolume 合入后的真实 FUSE 已验证去重与重启功能，尚未测量新版本吞吐；单次功能操作计时不能代替基准。
+
+### 本地五盘数据读写：2026-11-11
+
+来源：[完整报告](xfs-spdk-final-comparison-20261111.md)、[原始 JSON](xfs-spdk-final-comparison-20261111.json)。测量版本 `3a2ee13`，产品 SHA256 `66b9a7c29e776e8b8c0b59b04ae3af7f361c56771ed2ac4283d11d605da2eaf4`；后续去除 SPDK 的验证/部署版本不能替代这个测量身份。当前保留的路径是 Local/XFS 加项目 `backend.Array` RAID0，按对象 key 分布到五个独立文件系统，无冗余。
+
+| 层次 | 持久写 MiB/s | 完整校验读 MiB/s |
+| --- | ---: | ---: |
+| 真实 FUSE | **6,697.63** | **7,460.49**，CRC32C |
+| 不可变对象 API | **9,428.62** | **11,095.40**，长度与 XXH3-128 |
+
+均为完整 wall 吞吐的三轮中位数，不使用较高的 fio 内部速率。Xeon Gold 6336Y、Go1.26、`GOMAXPROCS=96`，每阶段64GiB；FUSE 为32×2GiB、raw/固定4MiB、32并发、fio 1MiB/libaio/QD4/direct=1，每文件 `end_fsync=1`。关闭 raw 写回、编码缓存和自动元数据备份，解码缓存512MiB、ahead=0；FUSE 对象 spool 在 tmpfs，与最终生产持久 spool 不同。读在正常卸载重挂后逐文件 FADV_DONTNEED，再完整 CRC32C 校验，三轮均 verified。没有全局清页缓存或断电验证，不外推为单盘、RF3、Afero 或当前安装配置的吞吐。
+
+### 本地热元数据与 XFS：2026-11-16
+
+来源：[完整报告](metadata-warm-matched-xfs-validation-20261116.md)、[原始 JSON](metadata-warm-matched-xfs-validation-20261116.json)。冻结产品版本 `b1f4ede`，Go1.26/CGO=0；两边同 `/data1` NVMe/XFS，CPU8–15、`GOMAXPROCS=8`。FUSE 为 bbolt、raw/4MiB、本地独占内核缓存，关闭 writeback/编码缓存/history/backup；每次计时前完整预热，进入 fixture 后用相对路径，六轮配对。表中为吞吐中位数及其中位数之比，P 表示调用并发数。
+
+| 100k 文件/目录项负载 | 并发 | compactfs | 同轮 XFS | compactfs/XFS |
+| --- | ---: | ---: | ---: | ---: |
+| 热 stat，次/s | 1 | **951,562** | 957,450 | **99.39%** |
+| 热 stat，次/s | 16 | **5,905,202** | 5,958,442 | **99.11%** |
+| 热 readdir，项/s | 1 | **6,999,335** | 6,018,863 | **116.29%** |
+| 热 readdir+Info，项/s | 1 | **846,525** | 764,456 | **110.74%** |
+
+计时窗口逐项 LOOKUP/GETATTR/READDIR/READDIRPLUS/GETXATTR 增量均为0，目录仍有 OPENDIR；这是内核缓存命中体验，不是远端或用户态 Meta 的服务吞吐。小热集也有差距：1,024文件的独立新 fixture [复现](metadata-hot1024-fresh-validation-20261116.md)中，P1/P16 为同轮 XFS 的92.69%/93.48%。不把热读比值套用到冷查询或命名修改。
+
+### 命名修改长窗：2026-11-17
+
+来源：[UNLINK 报告](metadata-unlink-publication-validation-20261117.md)与[JSON](metadata-unlink-publication-validation-20261117.json)、[RENAME 报告](metadata-rename-getattr-scope-validation-20261117.md)与[JSON](metadata-rename-getattr-scope-validation-20261117.json)。UNLINK 基点 `324514c`、候选 ELF `4d4d39fe…`；RENAME 归档基点 `9df24dc`、候选 ELF `a0fc48f7…`，完整哈希与逐字重建绑定保存在各报告。下表为已采用候选的吞吐中位数，提升为六轮 A/B **配对比值中位数**，不使用两组中位数之比代替。
+
+| 操作 | 引擎/空文件数/目录数 | 并发 | 次/s | 相对同组基线的配对提升 |
+| --- | --- | ---: | ---: | ---: |
+| UNLINK | native / 100k / 16 | 1 | **37,060** | +0.73% |
+| UNLINK | native / 100k / 16 | 16 | **53,374** | +6.62% |
+| UNLINK | bbolt / 20k / 16 | 16 | **55,695** | +6.37% |
+| RENAME | native / 100k / 16 | 16 | **32,767** | +37.53% |
+| RENAME | bbolt / 20k / 16 | 16 | **33,260** | +33.87% |
+
+标准 `/dev/fuse`、raw/4MiB、独占缓存、无 writeback/编码缓存/backup，CPU8–15、`GOMAXPROCS=8`、Go1.26。API 返回计时与后续目录 fsync 分开，完整预遍历、六轮 AB/BA、普通关闭/fresh 重挂校验。不是逐文件 fsync 吞吐，也不是崩溃恢复验证。
+
+这些长窗/默认 bbolt guard 没有同批 XFS。RENAME 初轮20k/16目录/P16 的另一组同批对照为33,580 vs XFS595,449次/s，中位数之比5.64%；该组仍有明显差距，不能将其 XFS 数据拼接到100k长窗。热 stat 的99%也不能代表命名修改性能。
+
+### Eventual 元数据提交与复制：2026-11-18
+
+来源：[完整报告](eventual-meta-performance-20261118.md)、[原始 JSON](eventual-meta-performance-20261118.json)。干净测试源码 `268ebfb`，运行时实现 `da20597`，测试 ELF SHA256 `e887948099cd0c89989cfc4d014ab2b9c57e64506967e7f2f4745ec32258e30b`。Xeon Gold6336Y、Go1.26/CGO=0、CPU8–15/`GOMAXPROCS=8`，Home 与一个复制副本同机、同 `/data1` NVMe/XFS，保留默认50ms SyncInterval、产品显式 Sync 和真实 HMAC。
+
+| 测量，native | 数据集 | 结果 |
+| --- | --- | ---: |
+| Home 本地持久提交，P1 | 热点单键256B / 4KiB，各2,000次，三轮 | **13,332 / 5,461 次/s** |
+| 单副本后台追平 | 预存100个256B / 4KiB事件，三轮 | **2,444 / 1,047 事件/s** |
+| 经单 Gateway 完整复制往返 | 256B / 4KiB，五轮 | **1,801 / 832 事件/s** |
+| 完整 RPC 快照重建 | 50k KV、每值128B、镜像8,750,089字节，三轮、每轮3次 | **712.9ms，11.7MiB/s** |
+
+Home 组只生成持久 outbox，没有发送器；后台追平另测逐事件投递、目标 Sync、源 ACK Sync，两组不能合成同时运行的积压增长率。Gateway 是单个本机代理，没有 peers/TLS/物理跨机链路。快照使用磁盘 spool，完整 RPC 重建与只捕获到 discard 的速度分开，表中取各轮平均耗时和吞吐的中位数。这些都是元数据 KV 基准，不包含 chunk/codec、RF3 Data 或压缩卡，不能转换成文件系统/Afero 吞吐。快照使用正式独立重跑，首轮 snapshot/profile 重叠仍在原报告排除记录中。
+
+### DataVolume 验证与旧基准
+
+[DataVolume 功能报告](data-volume-validation-20261118.md)及[JSON](data-volume-validation-20261118.json)验证同一1MiB文件从第二个 FUSE 写入后，三台 Data 的 payload 数量和字节不增长，新增 payload 为0字节；删除首文件后幸存者仍完整可读。它是去重/服务重启功能证据，不是压缩比例、理想 RF3 总占用或新吞吐成绩。
+
+较早的百万文件、NBD、CPU/FPGA 压缩与解码数据保留在下方对应章节；每项以原始报告的日期、版本、缓存和确认边界为准，没有为本次汇总改写历史 JSON。
+
+## 历次优化与验证
 
 [标准 FUSE 通知验证](metadata-fuse-standard-entry-validation-20261117.md)完成普通/race 各6叶18次降权操作，通知后精确拒绝、无通知负控陈旧成功、权限恢复及正常清理均通过；同时修复真实 SDK strict 挂载的 noatime 参数 EINVAL。它是验证夹具和挂载修复，没有新增吞吐样本，也不替代未运行的私有内核候选资格。
 
@@ -219,6 +282,8 @@ SPDK 相关条目保留当时的实现、条件与测量值，源码和旧命令
 同日[原生服务优化 A/B](spdk-array-optimization-20261111.md)及[JSON](spdk-array-optimization-20261111.json)固定 Go/Array 和五个 store UUID，按 A/B、B/A、A/B 各三轮执行，仅替换原生二进制。FUSE 持久写 **4,084.48 → 5,311.67 MiB/s（+30.0%）**，完整校验读 **7,173.36 → 7,373.44 MiB/s（+2.8%）**；对象持久写 **5,568.37 → 7,470.66 MiB/s（+34.2%）**。完整校验、故障排空和 COMMIT/anchor 确认保留，报告分开逐步探索、独立 profile、进程 CPU/hugetlb 与历史 Local 参照；本轮未重测 Local。
 
 ## 测量范围与环境
+
+以下为通用计量口径与早期单盘组的环境。上方五盘阵列及各近期元数据组使用各自列明的条件，不能全部视作同一台单盘、同一配置或同一版本。
 
 - 主机：双路 Xeon Gold 6336Y，96 逻辑 CPU；历史报告使用 Go 1.26.0、`CGO_ENABLED=0`。
 - 存储：`/data1`，NVMe `/dev/nvme3n1` 上的 XFS。backend、metadata 和 SSD cache 共用这一块盘；没有覆盖原始 NVMe 设备。

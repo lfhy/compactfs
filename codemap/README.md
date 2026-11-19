@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[近期性能基准](../docs/performance.md#近期可复核基准更新于2026-11-19)按冻结版本记录五盘Local/XFS、热元数据同轮XFS、命名修改长窗和eventual提交/复制；DataVolume仅有功能证据，未混入旧吞吐。README提供同源摘要，完整条件及原始JSON保留在各报告。
+
 [DataVolume 功能验证](../docs/data-volume-validation-20261118.md)记录全量 Go 检查、相关 race 与真实多进程 FUSE：重复文件不增加 Data payload、共享内容删除后可读、空间隔离及独立服务重启。保留失败尝试和路由就绪观察，尚无本功能跨机吞吐结论。
 
 [DataVolume 与分布式去重](../docs/data-volume.md)记录稳定逻辑定位、namespace+rawhash去重、批量预探测、整卷迁移和协调备份；O(1)只指RAM卷路由，RF3确认边界不变。描述符GC仍保守保留活对象的旧实体，eventual namespace副本不自动包含placement。
