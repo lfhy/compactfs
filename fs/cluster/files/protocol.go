@@ -52,6 +52,7 @@ func normalizeMetadataState(state MetadataState) (MetadataState, error) {
 type VolumeInfo struct {
 	NamespaceID       string          `json:"namespace_id,omitempty"`
 	Direct            bool            `json:"direct,omitempty"`
+	AtomicAppend      bool            `json:"atomic_append,omitempty"`
 	Encoder           string          `json:"encoder,omitempty"`
 	Version           int             `json:"version"`
 	VolumeID          string          `json:"volume_id"`
@@ -82,6 +83,7 @@ type request struct {
 	ObjectID     string                  `json:"object_id,omitempty"`
 	Descriptor   *clusterdata.Descriptor `json:"descriptor,omitempty"`
 	Reference    wireRef                 `json:"reference,omitempty"`
+	References   []wireRef               `json:"references,omitempty"`
 	Receipts     []clusterdata.Receipt   `json:"receipts,omitempty"`
 	Session      string                  `json:"session"`
 	Handle       string                  `json:"handle,omitempty"`

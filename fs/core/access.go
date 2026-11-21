@@ -68,6 +68,14 @@ type DataFile interface {
 	CloseLocal(context.Context) error
 }
 
+// AtomicAppender is an optional DataFile capability. It publishes p as one
+// contiguous write at the authoritative EOF and returns its starting offset.
+// Implementations may impose a maximum request size. An error with an unknown
+// outcome (for example a lost reply) must not be blindly retried.
+type AtomicAppender interface {
+	Append(ctx context.Context, p []byte) (offset int64, n int, err error)
+}
+
 func (f *FileSystem) VolumeID() string { return f.namespace.VolumeID() }
 func (f *FileSystem) IsRemote() bool   { return false }
 

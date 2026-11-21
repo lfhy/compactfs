@@ -245,3 +245,5 @@ cpfs mount \
 在共享 `core.New` 中加 `option.WithHistory(option.HistoryConfig{})`，随后 `afero.WriteFile`、WriteAt、Truncate、Remove、Rename 自动保存操作前版本。默认关闭；`HistoryConfig{Mode: "journal"}` 配合持久 Staging 使用本地增量日志，Write 异步聚合、Sync 确认本地（或更强的共享配置）、backend sync/备份提交远端。Mode 默认 backend，每次写等待远端。关闭 Afero 和所有句柄后可通过 `storage.RestoreVersion` 恢复，再创建新 view；同卷 FUSE/NBD 也必须停止。完整用法见[文件历史](../../docs/history.md)。
 
 设备节点可通过所持 `core.Access.CreateDevice` 保存，`Stat/Readdir` 返回 `os.ModeDevice`（字符设备另含 `os.ModeCharDevice`），`FileInfo.Sys().(*meta.Entry).Rdev` 为 Linux 编码设备号。Afero 普通 Open 明确拒绝设备，不访问宿主设备；FUSE 的 `--allow-dev` 仅控制挂载客户端内核。
+
+远端 `OpenFile(..., os.O_APPEND, ...)` 的一次 `Write` 通过 Meta 原子选择 EOF；多个独立客户端可以追加到同一 inode。超过协商的请求上限（默认 4 MiB）会失败；旧 Meta 不支持时也会返回错误。连接中断可能丢失已提交的回复，应用应核对记录 ID 后决定是否重试。参见[原子追加协议](../../fs/cluster/files/README.md#原子追加)。

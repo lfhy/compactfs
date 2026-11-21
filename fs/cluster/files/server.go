@@ -298,7 +298,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		if s.cfg.NamespaceID != "" {
 			version = NamespaceVersion
 		}
-		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
+		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, AtomicAppend: s.cfg.Store != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
 	case "heartbeat":
 		return reply{}, nil
 	case "session.close":

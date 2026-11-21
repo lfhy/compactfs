@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[Multi-Writer 源码审查](../docs/multiwriter-audit.md)区分严格组、eventual 与阵列语义；[原子追加](../fs/cluster/files/README.md#原子追加)通过远端 Native/Afero 共用的单次版本 CAS 发布跨窗口数据。
+
 [近期性能基准](../docs/performance.md#近期可复核基准更新于2026-11-19)按冻结版本记录五盘Local/XFS、热元数据同轮XFS、命名修改长窗和eventual提交/复制；DataVolume仅有功能证据，未混入旧吞吐。README提供同源摘要，完整条件及原始JSON保留在各报告。
 
 [DataVolume 功能验证](../docs/data-volume-validation-20261118.md)记录全量 Go 检查、相关 race 与真实多进程 FUSE：重复文件不增加 Data payload、共享内容删除后可读、空间隔离及独立服务重启。保留失败尝试和路由就绪观察，尚无本功能跨机吞吐结论。

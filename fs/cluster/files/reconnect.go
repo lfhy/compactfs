@@ -150,6 +150,7 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 	c.connectionMu.Lock()
 	c.rpc, c.session = rpc, session
 	c.info.MinSeq, c.info.Consistency = r.Volume.MinSeq, r.Volume.Consistency
+	c.info.AtomicAppend = r.Volume.AtomicAppend
 	c.generation++
 	c.connectionMu.Unlock()
 	_ = previous.Close()

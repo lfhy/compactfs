@@ -61,11 +61,12 @@ type writeLease struct {
 	file            *sharedFile
 	session, handle string
 	end             int64
+	append          bool
 	objects         map[string]*preparedObject
 }
 type externalFile interface {
 	ExternalSnapshot(context.Context) (meta.Entry, error)
-	CommitExternal(context.Context, string, int64, []core.ExternalChunk) (meta.Entry, error)
+	CommitExternalBefore(context.Context, string, int64, []core.ExternalChunk, time.Time) (meta.Entry, error)
 }
 type storedReferences interface {
 	StoredReference(context.Context, string, int64) (chunk.Ref, error)
@@ -282,25 +283,40 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 	if !ok {
 		return failure(syscall.ENOSYS), nil
 	}
-	if method == "direct.read" || method == "direct.begin" {
-		if method == "direct.begin" && (s.liveLease(f) || len(s.leases) >= s.cfg.MaxPlans) {
+	if method == "direct.read" || method == "direct.begin" || method == "direct.append" {
+		writing, appending := method != "direct.read", method == "direct.append"
+		if writing && (s.liveLease(f) || len(s.leases) >= s.cfg.MaxPlans) {
 			return failure(syscall.EAGAIN), nil
 		}
 		e, err := ef.ExternalSnapshot(ctx)
 		if err != nil {
 			return failure(err), nil
 		}
-		dp, err := s.makeDirectPlan(ctx, p, q, f, e, method == "direct.begin")
+		end := q.Offset + q.Size
+		if appending {
+			if q.Size < 1 || q.Size > int64(s.cfg.MaxIO) || e.Size > int64(^uint64(0)>>1)-q.Size {
+				return failure(syscall.EFBIG), nil
+			}
+			cs := int64(s.cfg.FileSystem.ChunkSize())
+			end = e.Size + q.Size
+			if (end-1)/cs-e.Size/cs+1 > 4096 {
+				return failure(syscall.E2BIG), nil
+			}
+			// Only the first window can contain existing data. The full extent
+			// belongs to the lease, but no EOF changes before the final CAS.
+			q.Offset, q.Size = e.Size, min(q.Size, cs-e.Size%cs)
+		}
+		dp, err := s.makeDirectPlan(ctx, p, q, f, e, writing)
 		if err != nil {
 			return failure(err), nil
 		}
-		if method == "direct.begin" {
+		if writing {
 			id, err := cluster.NewSecret()
 			if err != nil {
 				return failure(err), nil
 			}
 			dp.ID = id
-			s.leases[id] = &writeLease{plan: dp, file: f, session: q.Session, handle: q.Handle, end: q.Offset + q.Size, objects: map[string]*preparedObject{}}
+			s.leases[id] = &writeLease{plan: dp, file: f, session: q.Session, handle: q.Handle, end: end, append: appending, objects: map[string]*preparedObject{}}
 		}
 		return reply{Direct: &dp}, nil
 	}
@@ -384,42 +400,68 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 		obj.published = true
 		return reply{Object: &directObject{ID: q.ObjectID, Ref: toWire(obj.ref), Existing: true}}, nil
 	case "direct.commit":
-		ref := q.Reference.ref()
-		newSize := max(l.plan.Size, l.end)
-		cs := int64(s.cfg.FileSystem.ChunkSize())
-		wantSize := min(cs, newSize-int64(l.plan.Index)*cs)
-		if ref.RawSize != wantSize || chunk.ValidateHash(ref.Hash) != nil {
-			return failure(syscall.EINVAL), nil
-		}
-		leaves, err := chunk.LeafRefs(ref)
-		if err != nil {
-			return failure(err), nil
-		}
-		for _, leaf := range leaves {
-			found := false
-			for _, o := range l.objects {
-				if o.published && o.ref == leaf {
-					found = true
-					break
-				}
+		refs := q.References
+		if !l.append {
+			if len(refs) != 0 {
+				return failure(syscall.EINVAL), nil
 			}
-			if !found {
-				return failure(syscall.EACCES), nil
-			}
+			refs = []wireRef{q.Reference}
 		}
-		if ref.Codec == chunk.CDCCodec {
-			if err := s.cfg.FileSystem.(storedReferences).VerifyStoredReference(ctx, ref); err != nil {
-				return failure(err), nil
-			}
-		}
-		_, err = ef.CommitExternal(ctx, l.plan.Version, newSize, []core.ExternalChunk{{Index: l.plan.Index, Ref: ref}})
-		if err != nil {
+		if err := s.commitDirect(ctx, ef, l, refs); err != nil {
 			return failure(err), nil
 		}
 		s.dropLease(q.Lease)
 		return reply{}, nil
 	}
 	return failure(syscall.EINVAL), nil
+}
+
+func (s *Server) commitDirect(ctx context.Context, ef externalFile, l *writeLease, refs []wireRef) error {
+	newSize := max(l.plan.Size, l.end)
+	cs := int64(s.cfg.FileSystem.ChunkSize())
+	count := int64(1)
+	if l.append {
+		count = (l.end-1)/cs - int64(l.plan.Index) + 1
+	}
+	if int64(len(refs)) != count {
+		return syscall.EINVAL
+	}
+	published := make(map[chunk.Ref]struct{}, len(l.objects))
+	for _, o := range l.objects {
+		if o.published {
+			published[o.ref] = struct{}{}
+		}
+	}
+	patches := make([]core.ExternalChunk, len(refs))
+	for i, wire := range refs {
+		ref := wire.ref()
+		index := l.plan.Index + i
+		wantSize := min(cs, newSize-int64(index)*cs)
+		if ref.RawSize != wantSize || chunk.ValidateHash(ref.Hash) != nil {
+			return syscall.EINVAL
+		}
+		leaves, err := chunk.LeafRefs(ref)
+		if err != nil {
+			return err
+		}
+		for _, leaf := range leaves {
+			if _, found := published[leaf]; !found {
+				return syscall.EACCES
+			}
+		}
+		if ref.Codec == chunk.CDCCodec {
+			verifier, ok := s.cfg.FileSystem.(storedReferences)
+			if !ok {
+				return syscall.ENOTSUP
+			}
+			if err := verifier.VerifyStoredReference(ctx, ref); err != nil {
+				return err
+			}
+		}
+		patches[i] = core.ExternalChunk{Index: index, Ref: ref}
+	}
+	_, err := ef.CommitExternalBefore(ctx, l.plan.Version, newSize, patches, l.plan.Expires)
+	return err
 }
 
 func (s *Server) lookupContent(ctx context.Context, l *writeLease, probe contentProbe) (directObject, error) {

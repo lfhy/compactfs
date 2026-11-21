@@ -5,3 +5,6 @@
 - 严格模式保留 Meta/placement 同一加权 Raft 日志；数据由独立 Data 持久化 RF3。已有上传计划按 handle/session 和 inode 失效，最终提交仍由 authority 门禁和 inode CAS 约束。计划没有持久 writer lease 记录。
 - 现有空间、inode、引用和版本不另开元数据库；chunk/CDC/压缩/去重沿用不可变对象。RF3 与 Local/S3 阵列是两个不同保护层。
 - 默认严格客户端验证权威读取；显式缓存允许陈旧视图。已获持久成功的分布式写入经过 RF3 和 Meta 提交；本地缓存接受不是相同确认级别。
+
+- 阶段 4：上一提交 `fdbe6b0` 固化审查基线；本步向 Native/Afero 接入原子追加。Meta 只选 EOF，不提前增长长度；全部 immutable RF3 receipts 后一次 inode CAS，metadata callback 复核计划期限。无额外磁盘格式；旧服务不存在此可选能力。
+- 真实两 writer、direct/代理双路和 Meta 强杀重开见[追加验证](../../docs/multiwriter-append-validation.md)。

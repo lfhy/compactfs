@@ -20,3 +20,9 @@
 CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/files -run '^$' \
   -bench '^BenchmarkDirectReadPlanIssuerRTT$' -benchtime=3x -count=3 -benchmem
 ```
+
+## 原子追加
+
+从 `OpenData` 获取的远端 `core.DataFile` 可断言为 `core.AtomicAppender`；`Append(ctx, payload)` 返回 Meta 分配的起始 offset 和已确认字节数。一次请求最多握手的 MaxIO（默认 4 MiB），还受单计划窗口/叶子与 RPC 控制消息上限约束。它使用 direct Data 协议，支持 Data direct 与 Gateway proxy 两种路由。旧 Meta 或未配置 RF3 Store 的服务明确拒绝非空追加。
+
+同 inode 的计划按权威 EOF 依次授予。旧内容和新窗口在 Data 完成不可变写入后，Meta 用一次完整版本 CAS 发布连续映射与新长度。失败上传和未生效计划不会预先占据 EOF；过期或旧会话也不能再通过 metadata 提交。丢失提交回复时结果可能未知，应使用业务记录 ID 查询状态，不要无条件重放。此能力不改变普通 WriteAt 的逐窗口确认。

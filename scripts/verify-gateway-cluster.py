@@ -31,6 +31,7 @@ def main():
     parser.add_argument('--namespaces', action='store_true',
                         help='also verify two namespaces, multiple AKs and reader isolation')
     parser.add_argument('--accounts', action='store_true', help='exercise online namespace creation, quota, rotation and revocation')
+    parser.add_argument('--append-client', type=Path, help='compiled verify-append-client.go; adds real multi-process append and Meta restart checks')
     parser.add_argument('--remote-host', help='SSH host on which Data-3 runs on a fresh persistent directory')
     parser.add_argument('--local-address', default='127.0.0.1', help='local address reachable from remote Data')
     args = parser.parse_args()
@@ -253,6 +254,48 @@ def main():
         return usage
 
     namespace_mounts = None
+
+    def append_checks(point):
+        name = point / 'append.log'
+        seed = b'!' * ((1 << 20) - 17)
+        name.write_bytes(seed)
+        barrier = root / 'append-barrier'
+        barrier.mkdir()
+        binary = args.append_client.resolve()
+        jobs = []
+        for worker, adapter, route, gateway in ((0, 'native', 'direct', gateways[2]),
+                                                 (1, 'afero', 'proxy', gateways[1])):
+            argv = [str(binary), '-server', gateway, '-credentials', str(root / 'credentials/client.json'),
+                    '-route', route, '-adapter', adapter, '-barrier', str(barrier), '-worker', str(worker)]
+            report['commands'].append(argv)
+            proc = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            jobs.append(proc)
+            processes.append(proc)
+        wait(lambda: all((barrier / ('ready-' + str(i))).exists() for i in range(2)),
+             'separate writers open the same inode', jobs)
+        (barrier / 'start').touch()
+        receipts = []
+        for proc in jobs:
+            stdout, stderr = proc.communicate(timeout=70)
+            if proc.returncode:
+                raise RuntimeError('append writer failed: ' + stderr[-2000:])
+            receipts.extend(json.loads(stdout))
+        expected = bytearray(seed)
+        seen = set()
+        for item in sorted(receipts, key=lambda item: item['offset']):
+            worker, record, offset, size = (item[key] for key in ('worker', 'record', 'offset', 'bytes'))
+            assert offset == len(expected) and size == 256 << 10, 'overlapping or missing append offset'
+            assert (worker, record) not in seen, 'duplicate append record'
+            seen.add((worker, record))
+            marker = ('[%d:%d]' % (worker, record)).encode()
+            expected.extend(marker + bytes([ord('A') + worker]) * (size - len(marker)))
+        assert seen == {(worker, record) for worker in range(2) for record in range(6)}
+        assert name.read_bytes() == expected, 'FUSE readback disagrees with append receipts'
+        report['append'] = {'client_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(),
+                            'receipts': receipts, 'bytes': len(expected),
+                            'sha256': hashlib.sha256(expected).hexdigest()}
+        report['checks'].append('two independent Native direct and Afero proxy writers append to one inode; all cross-window records and authoritative offsets match complete FUSE readback')
+        return expected
 
     def volume_ids():
         # Query authenticated volume metadata without implementing WebSocket or
@@ -531,6 +574,9 @@ assert not __import__("os").path.exists(sys.argv[2]+"/renamed-A")
         workload('import os,sys; os.rename(sys.argv[1]+"/dedup-copy",sys.argv[1]+"/confirmed")', b)
         report['dedup']['survivor'] = 'confirmed'
         report['checks'].append('two FUSE clients write identical payloads to different files; all three physical Data payload counts and bytes stay unchanged on the second write; after unlinking the first, the second reads completely from the other mount')
+        if args.append_client:
+            step('run two independent atomic append writers and compare all bytes via FUSE')
+            appended = append_checks(b)
         if args.namespaces:
             namespace_checks('initial')
 
@@ -608,14 +654,19 @@ else: raise AssertionError("disabled namespace admitted a write")
             assert retired_admin.returncode, 'old administrator authenticated after confirmed self rotation'
             run(['-gw', gateways[0], 'auth', 'namespace', 'list', '--cluster-config', root / 'credentials/admin-rotated.json'])
             report['checks'].append('administrator self rotation saves a new 0600 configuration, confirms revocation using the new identity, rejects old admin authentication and retains management access')
-        if args.namespaces:
+        if args.namespaces or args.append_client:
             step('restart Meta from its original namespace/placement state and remount each namespace')
             unmount_all()
             stop(meta, signal.SIGKILL)
             meta = start('meta-restarted', meta_args)
             wait(all_services, 'Meta registration renews after restart', (auth, meta))
             authority_ready(meta_url, 'meta', meta_id, meta_config['consensus']['generation'], meta)
-            namespace_checks('after-meta-restart')
+            if args.namespaces:
+                namespace_checks('after-meta-restart')
+            if args.append_client:
+                fresh, _ = mount('append-after-meta-restart', gateways[1], data_route='proxy')
+                assert (fresh / 'append.log').read_bytes() == appended, 'confirmed append lost after Meta restart'
+                report['checks'].append('SIGKILL and reopen the same Meta namespace, placement and Raft state; fresh FUSE reads every confirmed append byte')
             if args.accounts:
                 online_f, _ = mount('online-renamed-after-restart', gateways[2], credentials='online-2.json')
                 workload('import sys; assert open(sys.argv[1]+"/shared","rb").read()==b"x"*1048576+b"\\0"*2097152', online_f)

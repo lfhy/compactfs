@@ -217,6 +217,8 @@ SDK 显式传 Gateway 地址，或使用凭据里的 MetaServer，不自动读�
 
 远端 direct/proxy 写入按成功窗口确认 RF3 对象及 Meta 提交；`view.Sync(ctx)` 显式同步，不等待 eventual 元数据副本全部 ACK。完整导入、错误处理、逆序关闭和可选一致性配置见 [Afero 分布式接入](export/afero/README.md#连接分布式集群)。
 
+远端 Afero 的 `O_APPEND` 由 Meta 原子分配 EOF；Native 可使用同一 [AtomicAppender 能力](fs/cluster/files/README.md#原子追加)。一次成功追加在全部 Data 确认后提交连续映射，跨窗口时仍只有一次元数据发布。
+
 ### 把 Afero 写入的卷用 FUSE 挂载出来
 
 Afero 和 FUSE 复用同一种文件卷格式。上面的示例退出后，先确认应用已关闭 view/core，再在终端一挂载同一个 backend 和元数据库：

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
 	aferofs "github.com/spf13/afero"
 )
@@ -153,6 +154,23 @@ func (f *File) Write(data []byte) (int, error) {
 		return 0, nil
 	}
 	if f.flag&os.O_APPEND != 0 {
+		if f.fs.storage.IsRemote() {
+			appender, ok := f.shared.data.(core.AtomicAppender)
+			if !ok {
+				return 0, pathError("write", f.name, syscall.EOPNOTSUPP)
+			}
+			offset, n, err := appender.Append(f.fs.ctx, data)
+			if n > 0 {
+				f.offset = offset + int64(n)
+			}
+			if err == nil && n != len(data) {
+				err = io.ErrShortWrite
+			}
+			if err == nil && f.flag&os.O_SYNC != 0 {
+				err = f.shared.data.Sync(f.fs.ctx, f.fs.syncBackend)
+			}
+			return n, pathError("write", f.name, err)
+		}
 		entry, err := f.shared.data.Stat(f.fs.ctx)
 		if err != nil {
 			return 0, pathError("write", f.name, err)

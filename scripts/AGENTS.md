@@ -67,3 +67,5 @@
 - runner 单元/自有 dummy 进程回归：`PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/verify-xfstests_test.py`，不运行上游/FUSE；真实全集必须另有资源审计、隔离及执行证据。
 
 - `verify-xfstests.py --scratch` 仅显式启用每 attempt 的第二个新 SDK/FUSE 卷；用第二 source/metadata/backend/target，初始真实挂载→普通 umount→join/最终报告成功后才启动 check。namespace 可见 mount.fuse 必须为仓库 adapter；不创建块设备、不伪造 mkfs 或 NOTRUN。两卷所有代际报告分别留证、统一 owned process/整 attempt 子挂载核验；任何残留禁止删除和后继。scratch 模式绑定 run/resume，默认单卷不变；容量与全局资源隔离仍由编排方负责。
+
+- `verify-gateway-cluster.py --append-client` 在原独立 Gateway/Auth/Meta/RF3/FUSE 进程之上启动两个单独的 Native/Afero writer；屏障只控制启动，不排序写入。回执 offset 和全部 payload 由其他 FUSE 端验证，强杀并同库重启 Meta 后读回。原始报告与生成凭据留隔离目录。主测试二进制及 `verify-append-client.go` 用纯 Go 构建。

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"sync"
 	"syscall"
@@ -144,13 +145,89 @@ func (f *File) directWriteAt(ctx context.Context, p []byte, off int64) (int, err
 	return total, nil
 }
 func (f *File) writeWindow(ctx context.Context, body []byte, off int64) (err error) {
+	dp, err := f.beginDirect(ctx, "direct.begin", off, len(body))
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			f.abortDirect(dp.ID)
+		}
+	}()
+	ref, err := f.uploadWindow(ctx, dp, body, off)
+	if err != nil {
+		return err
+	}
+	_, err = f.call(ctx, "direct.commit", request{Lease: dp.ID, Reference: ref})
+	return err
+}
+
+// Append selects EOF at the Meta service and publishes the whole request in
+// one inode transaction. Its size cannot exceed the negotiated MaxIO. It works
+// with either direct Data endpoints or the Data proxy.
+func (f *File) Append(ctx context.Context, p []byte) (offset int64, n int, err error) {
+	if len(p) == 0 {
+		return 0, 0, nil
+	}
+	f.client.connectionMu.RLock()
+	supported := f.client.info.AtomicAppend
+	f.client.connectionMu.RUnlock()
+	if !supported {
+		return 0, 0, syscall.EOPNOTSUPP
+	}
+	if len(p) > f.client.info.MaxIO {
+		return 0, 0, syscall.EFBIG
+	}
+	done := f.client.metadataCache.beginMutation()
+	defer done()
+	f.writeMu.Lock()
+	defer f.writeMu.Unlock()
+	dp, err := f.beginDirect(ctx, "direct.append", 0, len(p))
+	if err != nil {
+		return 0, 0, err
+	}
+	defer func() {
+		if err != nil {
+			f.abortDirect(dp.ID)
+		}
+	}()
+	cs := int64(f.client.ChunkSize())
+	if dp.Size < 0 || dp.Size > math.MaxInt64-int64(len(p)) || int64(dp.Index) != dp.Size/cs {
+		return 0, 0, errors.New("invalid append plan")
+	}
+	end := dp.Size + int64(len(p))
+	count := (end-1)/cs - int64(dp.Index) + 1
+	if count > 4096 {
+		return 0, 0, syscall.E2BIG
+	}
+	refs := make([]wireRef, 0, int(count))
+	window := dp
+	for off := dp.Size; off < end; {
+		size := min(len(p), int(cs-off%cs))
+		ref, err := f.uploadWindow(ctx, window, p[:size], off)
+		if err != nil {
+			return 0, 0, err
+		}
+		refs = append(refs, ref)
+		off += int64(size)
+		p = p[size:]
+		window = directPlan{ID: dp.ID, Index: window.Index + 1, Size: dp.Size}
+	}
+	if _, err := f.call(ctx, "direct.commit", request{Lease: dp.ID, References: refs}); err != nil {
+		return 0, 0, err
+	}
+	return dp.Size, int(end - dp.Size), nil
+}
+
+func (f *File) beginDirect(ctx context.Context, method string, off int64, size int) (directPlan, error) {
 	var r reply
+	var err error
 	// Only a confirmed busy reply is retried. An RPC/network error may have
 	// allocated a lease and must never replay a mutation speculatively.
 	deadline := time.NewTimer(2 * time.Minute)
 	defer deadline.Stop()
 	for {
-		r, err = f.call(ctx, "direct.begin", request{Offset: off, Size: int64(len(body)), GrantFormat: directGrantFormat})
+		r, err = f.call(ctx, method, request{Offset: off, Size: int64(size), GrantFormat: directGrantFormat})
 		if !errors.Is(err, syscall.EAGAIN) {
 			break
 		}
@@ -158,31 +235,33 @@ func (f *File) writeWindow(ctx context.Context, body []byte, off int64) (err err
 		select {
 		case <-ctx.Done():
 			tick.Stop()
-			return ctx.Err()
+			return directPlan{}, ctx.Err()
 		case <-deadline.C:
 			tick.Stop()
-			return syscall.EAGAIN
+			return directPlan{}, syscall.EAGAIN
 		case <-tick.C:
 		}
 	}
 	if err != nil {
-		return err
+		return directPlan{}, err
 	}
-	if r.Direct == nil {
-		return errors.New("missing direct write lease")
+	if r.Direct == nil || r.Direct.ID == "" {
+		return directPlan{}, errors.New("missing direct write lease")
 	}
-	dp := *r.Direct
-	defer func() {
-		if err != nil {
-			cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			_, _ = f.call(cleanup, "direct.abort", request{Lease: dp.ID})
-		}
-	}()
+	return *r.Direct, nil
+}
+
+func (f *File) abortDirect(id string) {
+	cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, _ = f.call(cleanup, "direct.abort", request{Lease: id})
+}
+
+func (f *File) uploadWindow(ctx context.Context, dp directPlan, body []byte, off int64) (wireRef, error) {
 	cs := int64(f.client.ChunkSize())
 	size := min(cs, max(dp.Size, off+int64(len(body)))-int64(dp.Index)*cs)
 	if size < 0 || size > cs {
-		return errors.New("invalid write range")
+		return wireRef{}, errors.New("invalid write range")
 	}
 	next := make([]byte, int(size))
 	// A complete overwrite has no dependency on the old representation. The
@@ -190,21 +269,21 @@ func (f *File) writeWindow(ctx context.Context, body []byte, off int64) (err err
 	if off%cs != 0 || int64(len(body)) < dp.Ref.ref().RawSize {
 		raw, readErr := f.client.readWindow(ctx, dp)
 		if readErr != nil {
-			return readErr
+			return wireRef{}, readErr
 		}
 		copy(next, raw)
 	}
 	copy(next[int(off%cs):], body)
 	options := chunk.ChunkingOptions{Mode: f.client.info.Format.Chunking, MinSize: int(f.client.info.Format.ChunkMin), AvgSize: int(f.client.info.Format.ChunkAvg), MaxSize: int(f.client.info.Format.ChunkMax)}
-	options, err = options.Normalize(int(cs))
+	options, err := options.Normalize(int(cs))
 	if err != nil {
-		return err
+		return wireRef{}, err
 	}
 	spans := []chunk.Span{{Start: 0, End: len(next)}}
 	if options.Mode == chunk.FastCDC {
 		spans, err = options.ContentSpans(next)
 		if err != nil {
-			return err
+			return wireRef{}, err
 		}
 	}
 	probes := make([]contentProbe, len(spans))
@@ -216,10 +295,10 @@ func (f *File) writeWindow(ctx context.Context, body []byte, off int64) (err err
 		page := probes[start:min(start+readGrantObjects, len(probes))]
 		r, err := f.call(ctx, "direct.lookup", request{Lease: dp.ID, Contents: page})
 		if err != nil {
-			return err
+			return wireRef{}, err
 		}
 		if len(r.Objects) != len(page) {
-			return errors.New("invalid deduplication results")
+			return wireRef{}, errors.New("invalid deduplication results")
 		}
 		existing = append(existing, r.Objects...)
 	}
@@ -227,16 +306,15 @@ func (f *File) writeWindow(ctx context.Context, body []byte, off int64) (err err
 	for i, span := range spans {
 		ref, err := f.writeLeaf(ctx, dp.ID, next[span.Start:span.End], probes[i].Hash, existing[i])
 		if err != nil {
-			return err
+			return wireRef{}, err
 		}
 		canonical = append(canonical, ref)
 	}
 	ref, err := chunk.ManifestReference(chunk.Hash(next), size, canonical)
 	if err != nil {
-		return err
+		return wireRef{}, err
 	}
-	_, err = f.call(ctx, "direct.commit", request{Lease: dp.ID, Reference: toWire(ref)})
-	return err
+	return toWire(ref), nil
 }
 
 // writeLeaf checks the shared content directory before doing compression. Raw

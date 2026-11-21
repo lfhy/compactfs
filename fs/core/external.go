@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"sort"
+	"syscall"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/chunk"
@@ -72,6 +73,13 @@ type ExternalChunk struct {
 // The caller owns upload leases and checks durable receipts before calling it.
 // This path confirms backend durability and never manufactures staged refs.
 func (f *File) CommitExternal(ctx context.Context, version string, size int64, patches []ExternalChunk) (meta.Entry, error) {
+	return f.CommitExternalBefore(ctx, version, size, patches, time.Time{})
+}
+
+// CommitExternalBefore additionally checks the upload deadline inside the
+// mutation admission callback. An admitted transaction can finish after the
+// deadline; a transaction waiting for admission cannot use an expired plan.
+func (f *File) CommitExternalBefore(ctx context.Context, version string, size int64, patches []ExternalChunk, expires time.Time) (meta.Entry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.closed {
@@ -115,6 +123,9 @@ func (f *File) CommitExternal(ctx context.Context, version string, size int64, p
 	}
 	publish := func() error {
 		_, err := fs.namespace.Modify(ctx, f.h.inode, func(e *meta.Entry) error {
+			if !expires.IsZero() && !time.Now().Before(expires) {
+				return syscall.ESTALE
+			}
 			if ExternalVersion(*e) != version {
 				return errors.New("external file version conflict")
 			}
