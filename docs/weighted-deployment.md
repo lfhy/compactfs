@@ -109,3 +109,5 @@ CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster ./fs/cluster/auth \
   ./fs/cluster/backup ./fs/cluster/gateway ./fs/cluster/authority \
   ./fs/cluster/placement ./fs/cluster/files ./cmd/...
 ```
+
+没有第二台测试机器时，可用 [三进程 TCP 分区 runner](multiwriter-quorum-validation.md) 的 `--local-only` 验证 quorum、SIGKILL、丢盘和 RF3 替补；该模式不连接 SSH，不修改宿主网络。

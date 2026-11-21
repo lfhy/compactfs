@@ -71,3 +71,5 @@
 - `verify-gateway-cluster.py --append-client` 在原独立 Gateway/Auth/Meta/RF3/FUSE 进程之上启动两个单独的 Native/Afero writer；屏障只控制启动，不排序写入。回执 offset 和全部 payload 由其他 FUSE 端验证，强杀并同库重启 Meta 后读回。原始报告与生成凭据留隔离目录。主测试二进制及 `verify-append-client.go` 用纯 Go 构建。
 
 - `verify-gateway-cluster.py --fuse-append` 由两个独立进程经两个真挂载写同一 inode；每轮仅同步开始，检查 O_APPEND 的 F_SETFL 切换、全部记录与字节、同卷重开。可用旧版作负控，失败不修改预期。NBD 无 append 测项。
+
+- `verify-weighted-cluster.py --local-only` 使用三独立 Meta、两 Gateway、Auth、RF3 与替补 Data；为六个有向 Raft TCP 链路分别创建可断开现有连接的中继，客户端仍走 Gateway 的正常物理路由。先证旧 leader/全组不能确认读写，复联后证实未确认路径不存在，再做 Meta/Data 强杀与 WAL 丢失恢复。模拟丢盘只移动本次新目录的数据；主机网络、现有挂载和用户数据保持。

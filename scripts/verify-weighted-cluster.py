@@ -12,11 +12,14 @@ import os
 from pathlib import Path
 import random
 import secrets
+import select
 import shlex
 import signal
 import socket
+import socketserver
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -26,6 +29,7 @@ import (
  "bytes"
  "context"
  "encoding/json"
+ "errors"
  "fmt"
  "io"
  "os"
@@ -33,9 +37,12 @@ import (
  "github.com/lfhy/compactfs/fs/cluster"
  clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
  clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
+ "github.com/lfhy/compactfs/fs/meta"
 )
 func main() {
- ctx,cancel:=context.WithTimeout(context.Background(),90*time.Second);defer cancel()
+ timeout:=90*time.Second
+ if os.Getenv("CPFS_TEST_NO_QUORUM")=="1" {timeout=4*time.Second}
+ ctx,cancel:=context.WithTimeout(context.Background(),timeout);defer cancel()
  var result any
  var err error
  if os.Args[1]=="placements" {
@@ -60,6 +67,8 @@ func main() {
    got:=make([]byte,len(payload));n,err=f.ReadAt(ctx,got,0)
    if err==io.EOF{err=nil};if err==nil&&(n!=len(payload)||!bytes.Equal(got,payload)){err=fmt.Errorf("complete read-back differs: %d",n)}
    if closeErr:=f.Close(ctx);err==nil{err=closeErr}
+  case "absent":
+   if _,e:=c.Lookup(ctx,1,os.Args[4]); !errors.Is(e,meta.ErrNotFound){err=fmt.Errorf("expected absent path: %v",e)}
   default:err=fmt.Errorf("unknown SDK operation")
   }
   result=map[string]any{"operation":os.Args[1],"path":os.Args[4],"bytes":n,"volume_id":c.VolumeID(),"verified":err==nil}
@@ -71,19 +80,88 @@ func fail(err error){fmt.Fprintln(os.Stderr,err);os.Exit(1)}
 '''
 
 
+class Link:
+    """One owned TCP relay for a directed Raft peer connection."""
+    def __init__(self, target):
+        self.lock = threading.Lock()
+        self.flows = set()
+        self.blocked = False
+        link = self
+
+        class Handler(socketserver.BaseRequestHandler):
+            def handle(self):
+                incoming = self.request
+                with link.lock:
+                    if link.blocked:
+                        return
+                    try:
+                        outgoing = socket.create_connection(target, timeout=1)
+                    except OSError:
+                        return
+                    outgoing.settimeout(None)
+                    flow = (incoming, outgoing)
+                    link.flows.add(flow)
+                try:
+                    while True:
+                        readable, _, _ = select.select(flow, [], [])
+                        for src in readable:
+                            data = src.recv(65536)
+                            if not data:
+                                return
+                            (outgoing if src is incoming else incoming).sendall(data)
+                except OSError:
+                    pass
+                finally:
+                    outgoing.close()
+                    with link.lock:
+                        link.flows.discard(flow)
+
+        self.server = socketserver.ThreadingTCPServer(('127.0.0.1', 0), Handler)
+        self.server.daemon_threads = True
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': .05}, daemon=True)
+        self.thread.start()
+
+    def block(self, blocked):
+        with self.lock:
+            self.blocked = blocked
+            if blocked:
+                # Reset existing WebSockets as well as rejecting new connects.
+                for flow in self.flows:
+                    for sock in flow:
+                        try:
+                            sock.shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass
+
+    def connected(self):
+        with self.lock:
+            return bool(self.flows)
+
+    def close(self):
+        self.block(True)
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--binary', default='bin/compactfs')
     parser.add_argument('--work-root', default='/data1')
     parser.add_argument('--remote-host', default='root@192.168.41.100')
-    parser.add_argument('--local-address', default='192.168.68.254')
+    parser.add_argument('--local-address', help='local Gateway listen address; default loopback in --local-only')
+    parser.add_argument('--local-only', action='store_true', help='run every service locally and partition its directed Raft connections over TCP')
     parser.add_argument('--mib', type=int, default=4)
     parser.add_argument('--report')
     args = parser.parse_args()
-    if args.mib < 1 or args.mib > 32 or args.local_address in ('127.0.0.1', 'localhost'):
-        parser.error('use 1..32 MiB and a routable local NIC address')
+    args.local_address = args.local_address or ('127.0.0.1' if args.local_only else '192.168.68.254')
+    if args.mib < 1 or args.mib > 32 or (not args.local_only and args.local_address in ('127.0.0.1', 'localhost')):
+        parser.error('use 1..32 MiB and a routable local NIC address for two-host mode')
+    if args.local_only and args.local_address != '127.0.0.1':
+        parser.error('--local-only uses loopback')
     binary = Path(args.binary).resolve(strict=True)
-    root = Path(tempfile.mkdtemp(prefix='cpfs-weighted-crosshost-', dir=args.work_root))
+    root = Path(tempfile.mkdtemp(prefix='cpfs-weighted-local-' if args.local_only else 'cpfs-weighted-crosshost-', dir=args.work_root))
     (root / 'owner').write_text('verify-weighted-cluster.py\n')
     home = root / 'home'
     (home / '.compactfs').mkdir(parents=True)
@@ -91,8 +169,9 @@ def main():
     empty.write_text('')
     env = dict(os.environ, HOME=str(home), NO_PROXY='*', no_proxy='*')
     mesh_key = secrets.token_hex(32)
-    remote_ip = args.remote_host.rsplit('@', 1)[-1]
+    remote_ip = '127.0.0.1' if args.local_only else args.remote_host.rsplit('@', 1)[-1]
     processes, logs, used_ports = [], [], set()
+    links = {}
     remote_root = None
     report = {
         'success': False, 'root': str(root), 'remote_host': args.remote_host,
@@ -109,6 +188,10 @@ def main():
         'checks': [], 'operations': [], 'commands': [], 'status_history': [],
         'started_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
     }
+    if args.local_only:
+        report.update(physical_hosts=1, remote_host=None,
+                      topology='3 independent Meta voters, Auth, 2 gateways, RF3 Data plus spare, separate state directories',
+                      network='loopback; each directed Raft link has its own TCP relay; Gateway routes still carry all service traffic')
 
     def step(message):
         print(time.strftime('%H:%M:%S'), message, flush=True)
@@ -124,7 +207,7 @@ def main():
 
     def port(remote=False):
         while True:
-            if remote:
+            if remote and not args.local_only:
                 value = int(ssh(['python3', '-c', 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])'], capture_output=True, text=True).stdout.strip())
             else:
                 with socket.socket() as sock:
@@ -222,7 +305,10 @@ for line in Path('/proc/'+str(pid)+'/net/tcp').read_text().splitlines()[1:]:
  values.append({'local':endpoint(fields[1]),'remote':endpoint(fields[2])})
 print(json.dumps(values))'''
         local = subprocess.run(['python3', '-c', code, str(local_gateway['process'].pid), 'local', str(binary)], capture_output=True, text=True, check=True, timeout=10)
-        remote = ssh(['python3', '-c', code, remote_gateway['pidfile'], 'remote', remote_root+'/compactfs'], capture_output=True, text=True)
+        if args.local_only:
+            remote = subprocess.run(['python3', '-c', code, str(remote_gateway['process'].pid), 'local', str(binary)], capture_output=True, text=True, check=True, timeout=10)
+        else:
+            remote = ssh(['python3', '-c', code, remote_gateway['pidfile'], 'remote', remote_root+'/compactfs'], capture_output=True, text=True)
         found = {'local_gateway': json.loads(local.stdout), 'remote_gateway': json.loads(remote.stdout)}
         assert any(value['remote'] == remote_ip+':'+str(remote_gw_port) for value in found['local_gateway']), 'missing real local-to-remote gateway TCP connection'
         assert any(value['local'] == remote_ip+':'+str(remote_gw_port) and value['remote'].startswith(args.local_address+':') for value in found['remote_gateway']), 'missing remote NIC gateway TCP peer'
@@ -246,9 +332,16 @@ print(json.dumps(values))'''
     def discover(url):
         return get_json(url + '/v1/gateway/discover')
 
-    def sdk(operation, name):
+    def sdk(operation, name, endpoint=None, must_fail=False):
         started = time.monotonic()
-        result = subprocess.run(recorded([root/'probe', operation, credentials/'client.json', local_gw, name, root/'payload']), capture_output=True, text=True, timeout=100)
+        probe_env = dict(env, CPFS_TEST_NO_QUORUM='1' if must_fail else '0')
+        result = subprocess.run(recorded([root/'probe', operation, credentials/'client.json', endpoint or local_gw, name, root/'payload']),
+                                capture_output=True, text=True, env=probe_env, timeout=20 if must_fail else 100)
+        if must_fail:
+            assert result.returncode > 0, 'minority accepted ' + operation + ' on ' + name
+            report['operations'].append({'operation': operation, 'path': name, 'expected_rejection': True,
+                                         'stderr': result.stderr[-2000:], 'seconds': time.monotonic() - started})
+            return
         if result.returncode:
             raise RuntimeError('SDK operation failed: ' + operation + ': ' + result.stderr[-3000:])
         item = json.loads(result.stdout)
@@ -288,6 +381,22 @@ print(json.dumps(values))'''
         report['status_history'].append(values)
         return index
 
+    def wait_data(index):
+        # The old leader may have returned a lease just before losing quorum.
+        # Only count health checks after that lease (configured as 2s) expires.
+        count_after = time.monotonic() + 2.1
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        urls = [meta_bases[index]+'/healthz'] + [f'http://127.0.0.1:{p}/healthz' for p in data_ports[:3]]
+        def registered():
+            if time.monotonic() < count_after:
+                return False
+            for url in urls:
+                with opener.open(url, timeout=2) as response:
+                    if response.status != 200:
+                        return False
+            return True
+        wait(registered, 'all three Data leases reach the elected Meta', seconds=45)
+
     def start_meta(i):
         is_remote = i == 2
         base = remote_root if is_remote else str(root)
@@ -300,7 +409,7 @@ print(json.dumps(values))'''
                 '--external-auth', '--auth-server', gw, '--mesh-key', mesh_key, '--node-lease', '2s',
                 '--maintenance-interval', '300ms', '--cache', '', '--writeback=false', '--metadata-backup=false',
                 '--codec', 'raw', '--worker-mode', 'local', '--chunk-size', '1MiB', '--read-cache-bytes', '0', '--read-ahead', '0', '--sync-mode', 'backend']
-        return start('meta-'+str(i+1), argv, remote=is_remote)
+        return start('meta-'+str(i+1), argv, remote=is_remote and not args.local_only)
 
     def start_data(i):
         is_remote = i == 2
@@ -309,21 +418,24 @@ print(json.dumps(values))'''
                 '--cluster-config', base+'/credentials/data-'+str(i+1)+'.json', '--listen', '127.0.0.1:'+str(data_ports[i]),
                 '--advertise', 'http://127.0.0.1:'+str(data_ports[i]), '--directory', base+'/data-'+str(i+1),
                 '--heartbeat', '200ms', '--mesh-key', mesh_key]
-        return start('data-'+str(i+1), argv, remote=is_remote)
+        return start('data-'+str(i+1), argv, remote=is_remote and not args.local_only)
 
     try:
         report['go_build_info'] = subprocess.run(['go', 'version', '-m', str(binary)], capture_output=True, text=True, check=True, timeout=20).stdout
-        step('create owned remote directory and copy identical binary')
-        remote_root = ssh(['mktemp', '-d', '/root/cpfs-weighted-crosshost-XXXXXXXX'], capture_output=True, text=True).stdout.strip()
-        if not remote_root.startswith('/root/cpfs-weighted-crosshost-'):
-            raise RuntimeError('unexpected remote ownership path')
-        report['remote_root'] = remote_root
-        ssh(['mkdir', '-p', remote_root+'/home/.compactfs', remote_root+'/credentials'])
-        ssh(['python3', '-c', 'from pathlib import Path;import sys;Path(sys.argv[1]).write_text("")', remote_root+'/empty.toml'])
-        subprocess.run(['scp', '-q', str(binary), args.remote_host+':'+remote_root+'/compactfs'], check=True, timeout=90)
-        ssh(['chmod', '700', remote_root+'/compactfs'])
-        copied = ssh(['python3', '-c', 'import hashlib,sys;print(hashlib.blake2b(open(sys.argv[1],"rb").read()).hexdigest())', remote_root+'/compactfs'], capture_output=True, text=True).stdout.strip()
-        assert copied == report['binary_blake2b'], 'remote binary differs'
+        if args.local_only:
+            remote_root = str(root)
+        else:
+            step('create owned remote directory and copy identical binary')
+            remote_root = ssh(['mktemp', '-d', '/root/cpfs-weighted-crosshost-XXXXXXXX'], capture_output=True, text=True).stdout.strip()
+            if not remote_root.startswith('/root/cpfs-weighted-crosshost-'):
+                raise RuntimeError('unexpected remote ownership path')
+            report['remote_root'] = remote_root
+            ssh(['mkdir', '-p', remote_root+'/home/.compactfs', remote_root+'/credentials'])
+            ssh(['python3', '-c', 'from pathlib import Path;import sys;Path(sys.argv[1]).write_text("")', remote_root+'/empty.toml'])
+            subprocess.run(['scp', '-q', str(binary), args.remote_host+':'+remote_root+'/compactfs'], check=True, timeout=90)
+            ssh(['chmod', '700', remote_root+'/compactfs'])
+            copied = ssh(['python3', '-c', 'import hashlib,sys;print(hashlib.blake2b(open(sys.argv[1],"rb").read()).hexdigest())', remote_root+'/compactfs'], capture_output=True, text=True).stdout.strip()
+            assert copied == report['binary_blake2b'], 'remote binary differs'
         local_gw_port, remote_gw_port = port(), port(True)
         local_gw = 'http://'+args.local_address+':'+str(local_gw_port)
         remote_gw = 'http://'+remote_ip+':'+str(remote_gw_port)
@@ -333,7 +445,7 @@ print(json.dumps(values))'''
         meta_bases = [(remote_gw if i == 2 else local_gw)+'/v1/services/meta/meta-'+str(i+1) for i in range(3)]
         report['gateway_addresses'], report['meta_routes'] = gateways, meta_bases
         local_gateway = start('gateway-local', ['gw', '-c', empty, '--host', args.local_address, '--port', local_gw_port, '--advertise', local_gw, '--region', 'local', '--mesh-key', mesh_key])
-        remote_gateway = start('gateway-remote', ['gw', '-c', remote_root+'/empty.toml', '--host', remote_ip, '--port', remote_gw_port, '--advertise', remote_gw, '--region', 'remote', '--mesh-key', mesh_key], remote=True)
+        remote_gateway = start('gateway-remote', ['gw', '-c', remote_root+'/empty.toml', '--host', remote_ip, '--port', remote_gw_port, '--advertise', remote_gw, '--region', 'remote', '--mesh-key', mesh_key], remote=not args.local_only)
         for address, item in zip(gateways, [local_gateway, remote_gateway]):
             wait(lambda address=address: discover(address), 'gateway '+address, [item])
         run(['-gw', local_gw, 'gw', 'join', '--mesh-key', mesh_key, remote_gw])
@@ -353,13 +465,30 @@ print(json.dumps(values))'''
                 member['region'] = 'remote' if member['id'] == 'meta-3' else 'local'
             path.write_text(json.dumps(config))
             path.chmod(0o600)
-        for name in ('meta-3.json', 'data-3.json'):
-            subprocess.run(['scp', '-q', str(credentials/name), args.remote_host+':'+remote_root+'/credentials/'+name], check=True, timeout=30)
-        remote_meta = json.loads((credentials/'meta-3.json').read_text())
-        bootstrap = remote_meta['consensus'].get('bootstrap_file')
-        if bootstrap:
-            subprocess.run(['scp', '-q', str(credentials/bootstrap), args.remote_host+':'+remote_root+'/credentials/'+bootstrap], check=True, timeout=30)
-        ssh(['chmod', '-R', 'go-rwx', remote_root+'/credentials'])
+        if args.local_only:
+            # Endpoint locations are outside Raft's voting hash. Only private
+            # member transport uses these endpoints; clients and status probes
+            # use the real Gateway routes above.
+            for src in range(3):
+                path = credentials / f'meta-{src+1}.json'
+                config = json.loads(path.read_text())
+                for dst, member in enumerate(config['consensus']['members']):
+                    assert member['id'] == f'meta-{dst+1}'
+                    if src != dst:
+                        gateway_port = remote_gw_port if dst == 2 else local_gw_port
+                        link = Link(('127.0.0.1', gateway_port))
+                        links[src, dst] = link
+                        member['endpoint'] = f'http://127.0.0.1:{link.port}/v1/services/meta/meta-{dst+1}'
+                path.write_text(json.dumps(config))
+            report['raft_relay_ports'] = {f'meta-{src+1}->meta-{dst+1}': link.port for (src, dst), link in links.items()}
+        else:
+            for name in ('meta-3.json', 'data-3.json'):
+                subprocess.run(['scp', '-q', str(credentials/name), args.remote_host+':'+remote_root+'/credentials/'+name], check=True, timeout=30)
+            remote_meta = json.loads((credentials/'meta-3.json').read_text())
+            bootstrap = remote_meta['consensus'].get('bootstrap_file')
+            if bootstrap:
+                subprocess.run(['scp', '-q', str(credentials/bootstrap), args.remote_host+':'+remote_root+'/credentials/'+bootstrap], check=True, timeout=30)
+            ssh(['chmod', '-R', 'go-rwx', remote_root+'/credentials'])
         (root/'probe.go').write_text(PROBE)
         subprocess.run(['go', 'build', '-trimpath', '-o', str(root/'probe'), str(root/'probe.go')], cwd=Path(__file__).resolve().parent.parent,
                        env=dict(os.environ, CGO_ENABLED='0', GOWORK='off'), check=True, timeout=120)
@@ -374,22 +503,66 @@ print(json.dumps(values))'''
         first_leader = leader()
         report['initial_leader'] = first_leader+1
         wait(lambda: all(len(discover(address)['services']) >= 7 for address in gateways), 'all private services discoverable at both NIC gateways')
+        if args.local_only:
+            wait_data(first_leader)
         step('write and read through a fresh SDK session and real gateway data streams')
         sdk('write', 'before-failover')
         sdk('read', 'before-failover')
         report['gateway_tcp_connections'] = gateway_connections()
-        report['checks'].append('three physical Meta members replicate over HMAC WebSockets addressed only by public owner gateway routes; RF3 remote Data bytes stream through gateways and match')
+        if args.local_only:
+            report['checks'].append('three independent Meta processes replicate over real TCP and Gateway routes; separate RF3 Data directories return every confirmed byte')
+            step('partition the active Meta from both other voters without stopping any service')
+            wait(lambda: all(links[first_leader, dst].connected() for dst in range(3) if dst != first_leader),
+                 'active leader established both fault-controlled TCP links')
+            for (src, dst), link in links.items():
+                link.block(first_leader in (src, dst))
+            minority = meta_bases[first_leader]
+            sdk('read', 'before-failover', minority, must_fail=True)
+            sdk('write', 'isolated-write', minority, must_fail=True)
+            partition_leader = leader(exclude=(first_leader,))
+            report['partition_isolated'], report['partition_leader'] = first_leader+1, partition_leader+1
+            wait_data(partition_leader)
+            sdk('write', 'after-partition')
+            sdk('read', 'after-partition')
+            sdk('absent', 'isolated-write')
+            assert all(item['process'].poll() is None for item in meta_nodes)
+            report['checks'].append('live old leader loses both Raft directions and rejects read/write; surviving majority chooses a different leader and commits')
+            step('cut all remaining Raft links and require the entire group to reject reads and writes')
+            for link in links.values():
+                link.block(True)
+            sdk('read', 'before-failover', meta_bases[partition_leader], must_fail=True)
+            sdk('write', 'no-quorum-write', meta_bases[partition_leader], must_fail=True)
+            for link in links.values():
+                link.block(False)
+            def converged():
+                values = statuses()
+                active = [v for v in values.values() if v.get('active') and v.get('role') == 'leader']
+                if len(active) > 1 and len({v.get('term') for v in active}) != len(active):
+                    raise RuntimeError('multiple leaders reporting the same term')
+                return len(values) == 3 and len(active) == 1 and len({v.get('term') for v in values.values()}) == 1
+            wait(converged, 'old reports converge after reconnecting live voters')
+            first_leader = leader()
+            wait_data(first_leader)
+            sdk('read', 'before-failover')
+            sdk('read', 'after-partition')
+            sdk('absent', 'no-quorum-write')
+            sdk('absent', 'isolated-write')
+            report['checks'].append('with no connected majority no read or write is confirmed; healing preserves the two confirmed files and both rejected names remain absent')
+        else:
+            report['checks'].append('three physical Meta members replicate over HMAC WebSockets addressed only by public owner gateway routes; RF3 remote Data bytes stream through gateways and match')
         step('kill owned active Meta and wait for automatic quorum failover')
         stop(meta_nodes[first_leader], signal.SIGKILL)
         next_leader = leader(exclude=(first_leader,))
         report['failover_leader'] = next_leader+1
+        if args.local_only:
+            wait_data(next_leader)
         sdk('read', 'before-failover')
         sdk('write', 'after-failover')
         sdk('read', 'after-failover')
         report['checks'].append('SIGKILL of the active Meta elects a new quorum leader without external fencing commands; fresh authenticated sessions read confirmed data and commit new RF3 data')
         meta_nodes[first_leader] = start_meta(first_leader)
         wait(lambda: len(statuses()) == 3 and all(v.get('ready') for v in statuses().values()), 'old Meta native prefix catches up')
-        step('erase only stopped remote Meta runtime and rebuild from surviving quorum')
+        step('remove stopped Meta runtime from service and rebuild from surviving quorum')
         stop(meta_nodes[2], signal.SIGKILL)
         code = r'''import json,shutil,sys
 from pathlib import Path
@@ -400,13 +573,18 @@ cfg=json.loads((root/'credentials/meta-3.json').read_text())
 bootstrap=cfg['consensus'].get('bootstrap_file')
 assert not bootstrap or not (root/'credentials'/bootstrap).exists(), 'initial hard state was not consumed'
 shutil.rmtree(target)'''
-        ssh(['python3', '-c', code, remote_root], capture_output=True)
+        if args.local_only:
+            bootstrap = json.loads((credentials/'meta-3.json').read_text())['consensus'].get('bootstrap_file')
+            assert not bootstrap or not (credentials/bootstrap).exists(), 'initial hard state was not consumed'
+            (root/'meta-3').rename(root/'retired-meta-3-runtime')
+        else:
+            ssh(['python3', '-c', code, remote_root], capture_output=True)
         meta_nodes[2] = start_meta(2)
         wait(lambda: (value := statuses().get(2)) and value.get('ready') and value.get('committed', 0) > 0, 'empty remote Meta reconstructs all native domains and voting hard state')
         sdk('read', 'before-failover')
         sdk('read', 'after-failover')
-        report['checks'].append('remote Meta starts without its owned native DB/WAL/Raft state after bootstrap consumption, obtains quorum-certified recovery and replays all committed namespace/placement domains')
-        step('erase only stopped remote authority while preserving both native databases')
+        report['checks'].append('Meta starts without its owned native DB/WAL/Raft state after bootstrap consumption, obtains quorum-certified recovery and replays all committed namespace/placement domains')
+        step('remove stopped Meta authority from service while preserving both native databases')
         stop(meta_nodes[2], signal.SIGKILL)
         code = r'''import hashlib,json,shutil,sys
 from pathlib import Path
@@ -420,7 +598,15 @@ shutil.rmtree(target)
 after={path.name:hashlib.blake2b(path.read_bytes()).hexdigest() for path in native}
 assert before==after, 'native databases changed during authority-only deletion'
 print(json.dumps(before))'''
-        report['partial_loss_preserved_native_blake2b'] = json.loads(ssh(['python3', '-c', code, remote_root], capture_output=True).stdout)
+        if args.local_only:
+            native = [root/'meta-3'/name for name in ('namespace.db', 'placement.db')]
+            hashes = lambda: {p.name: hashlib.blake2b(p.read_bytes()).hexdigest() for p in native}
+            before = hashes()
+            (root/'meta-3/authority').rename(root/'retired-meta-3-authority')
+            assert hashes() == before
+            report['partial_loss_preserved_native_blake2b'] = before
+        else:
+            report['partial_loss_preserved_native_blake2b'] = json.loads(ssh(['python3', '-c', code, remote_root], capture_output=True).stdout)
         meta_nodes[2] = start_meta(2)
         wait(lambda: (value := statuses().get(2)) and value.get('ready') and value.get('committed', 0) > 0,
              'authority-only loss obtains quorum history before validating retained native watermarks')
@@ -459,7 +645,7 @@ print(json.dumps(before))'''
         report['final_status'] = statuses()
         report['remote_services'] = discover(remote_gw)['services']
         report['success'] = True
-        step('all two-host consensus, recovery and complete gateway stream checks passed')
+        step('all consensus, recovery and complete gateway stream checks passed')
     except BaseException as error:
         report['error'] = repr(error)
         step('failed: '+repr(error))
@@ -471,6 +657,11 @@ print(json.dumps(before))'''
                 stop(item)
             except BaseException as error:
                 cleanup.append(item['name']+': '+repr(error))
+        for link in links.values():
+            try:
+                link.close()
+            except BaseException as error:
+                cleanup.append('Raft relay '+str(link.port)+': '+repr(error))
         for logfile in logs:
             logfile.close()
         if cleanup:

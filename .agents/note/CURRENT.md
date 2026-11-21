@@ -10,3 +10,6 @@
 - 真实两 writer、direct/代理双路和 Meta 强杀重开见[追加验证](../../docs/multiwriter-append-validation.md)。
 
 - 上一步 `b18b684` 实现 Native/Afero 原子追加；本步把远端 FUSE 当前 WRITE flags 接入同一路径，F_SETFL 生效。旧版双挂载丢一半记录，修复版全部可读且 Meta 强杀重启后保持，详见[FUSE 对照](../../docs/multiwriter-fuse-append-validation.md)。
+
+- 上一步 `f6c0f23` 接通远端 FUSE append。本步[三进程严格组验证](../../docs/multiwriter-quorum-validation.md)覆盖真实 TCP 分区、无多数、选主、Meta 强杀和空盘恢复、仅 WAL 丢失、Data 强杀补副本。
+- 本机另外运行原版 `verify-arrays.py`：single/RAID0/1/5/6/10/50/60/EC 九种真实布局均通过；冗余布局验证失盘读取、修复和仅靠后端快照重建 Meta，原始报告 `/data1/cpfs-multiwriter-Racp62/arrays-basic/result.json`。该 runner 串行使用独占卷，不证明跨进程可变阵列安全。
