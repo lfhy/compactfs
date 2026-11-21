@@ -32,6 +32,7 @@ def main():
                         help='also verify two namespaces, multiple AKs and reader isolation')
     parser.add_argument('--accounts', action='store_true', help='exercise online namespace creation, quota, rotation and revocation')
     parser.add_argument('--append-client', type=Path, help='compiled verify-append-client.go; adds real multi-process append and Meta restart checks')
+    parser.add_argument('--fuse-append', action='store_true', help='verify append via two real FUSE mounts and different open flags')
     parser.add_argument('--remote-host', help='SSH host on which Data-3 runs on a fresh persistent directory')
     parser.add_argument('--local-address', default='127.0.0.1', help='local address reachable from remote Data')
     args = parser.parse_args()
@@ -296,6 +297,59 @@ def main():
                             'sha256': hashlib.sha256(expected).hexdigest()}
         report['checks'].append('two independent Native direct and Afero proxy writers append to one inode; all cross-window records and authoritative offsets match complete FUSE readback')
         return expected
+
+    def fuse_append_checks(first, second):
+        name = first / 'fuse-append.log'
+        seed = b'!' * ((1 << 20) - 17)
+        name.write_bytes(seed)
+        barrier = root / 'fuse-append-barrier'
+        barrier.mkdir()
+        code = '''import fcntl,os,sys,time
+point,barrier,writer=sys.argv[1:]
+writer=int(writer)
+flags=os.O_WRONLY | (os.O_APPEND if writer == 0 else 0)
+fd=os.open(point+"/fuse-append.log",flags)
+if writer == 0:
+    fcntl.fcntl(fd,fcntl.F_SETFL,flags & ~os.O_APPEND)
+    assert os.pwrite(fd,b"!",0)==1
+    assert os.fstat(fd).st_size==(1<<20)-17, "clearing O_APPEND must restore positional writes"
+fcntl.fcntl(fd,fcntl.F_SETFL,flags | os.O_APPEND)
+for n in range(24):
+    open(f"{barrier}/{writer}-{n}","x").close()
+    deadline=time.monotonic()+30
+    while not os.path.exists(f"{barrier}/{1-writer}-{n}"):
+        if time.monotonic()>deadline:
+            raise TimeoutError("paired writer did not reach round")
+        time.sleep(.001)
+    record=(f"[{writer}:{n}]".encode()+bytes([65+writer])*4096)[:4096]
+    assert os.write(fd,record)==len(record)
+os.fsync(fd)
+os.close(fd)
+'''
+        jobs = []
+        for writer, point in enumerate((first, second)):
+            argv = ['python3', '-c', code, str(point), str(barrier), str(writer)]
+            report['commands'].append(argv)
+            proc = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            jobs.append(proc)
+            processes.append(proc)
+        for proc in jobs:
+            _, stderr = proc.communicate(timeout=60)
+            if proc.returncode:
+                raise RuntimeError('FUSE append writer failed: ' + stderr[-2000:])
+        actual = name.read_bytes()
+        report['fuse_append'] = {'records': 48, 'record_bytes': 4096, 'bytes': len(actual),
+                                 'sha256': hashlib.sha256(actual).hexdigest()}
+        assert actual[:len(seed)] == seed, 'FUSE append damaged existing data'
+        assert len(actual) == len(seed) + 48 * 4096, 'FUSE append lost records'
+        observed = [actual[off:off + 4096] for off in range(len(seed), len(actual), 4096)]
+        expected = [('[%d:%d]' % (writer, record)).encode().ljust(4096, bytes([65 + writer]))
+                    for writer in range(2) for record in range(24)]
+        assert set(observed) == set(expected), 'FUSE append split or corrupted a record'
+        for point in (first, second):
+            assert (point / 'fuse-append.log').read_bytes() == actual, 'disagreement between mounts'
+        report['checks'].append('two real FUSE mounts concurrently append 48 whole records; toggling O_APPEND with F_SETFL is honored by WRITE and clearing permits positional writes')
+        return actual
 
     def volume_ids():
         # Query authenticated volume metadata without implementing WebSocket or
@@ -577,6 +631,9 @@ assert not __import__("os").path.exists(sys.argv[2]+"/renamed-A")
         if args.append_client:
             step('run two independent atomic append writers and compare all bytes via FUSE')
             appended = append_checks(b)
+        if args.fuse_append:
+            step('append concurrently using two real FUSE mounts and live O_APPEND flags')
+            fuse_appended = fuse_append_checks(a, b)
         if args.namespaces:
             namespace_checks('initial')
 
@@ -654,8 +711,8 @@ else: raise AssertionError("disabled namespace admitted a write")
             assert retired_admin.returncode, 'old administrator authenticated after confirmed self rotation'
             run(['-gw', gateways[0], 'auth', 'namespace', 'list', '--cluster-config', root / 'credentials/admin-rotated.json'])
             report['checks'].append('administrator self rotation saves a new 0600 configuration, confirms revocation using the new identity, rejects old admin authentication and retains management access')
-        if args.namespaces or args.append_client:
-            step('restart Meta from its original namespace/placement state and remount each namespace')
+        if args.namespaces or args.append_client or args.fuse_append:
+            step('restart Meta from its original namespace/placement state and remount')
             unmount_all()
             stop(meta, signal.SIGKILL)
             meta = start('meta-restarted', meta_args)
@@ -663,9 +720,12 @@ else: raise AssertionError("disabled namespace admitted a write")
             authority_ready(meta_url, 'meta', meta_id, meta_config['consensus']['generation'], meta)
             if args.namespaces:
                 namespace_checks('after-meta-restart')
-            if args.append_client:
+            if args.append_client or args.fuse_append:
                 fresh, _ = mount('append-after-meta-restart', gateways[1], data_route='proxy')
-                assert (fresh / 'append.log').read_bytes() == appended, 'confirmed append lost after Meta restart'
+                if args.append_client:
+                    assert (fresh / 'append.log').read_bytes() == appended, 'confirmed append lost after Meta restart'
+                if args.fuse_append:
+                    assert (fresh / 'fuse-append.log').read_bytes() == fuse_appended, 'confirmed FUSE append lost after Meta restart'
                 report['checks'].append('SIGKILL and reopen the same Meta namespace, placement and Raft state; fresh FUSE reads every confirmed append byte')
             if args.accounts:
                 online_f, _ = mount('online-renamed-after-restart', gateways[2], credentials='online-2.json')

@@ -8,3 +8,5 @@
 
 - 阶段 4：上一提交 `fdbe6b0` 固化审查基线；本步向 Native/Afero 接入原子追加。Meta 只选 EOF，不提前增长长度；全部 immutable RF3 receipts 后一次 inode CAS，metadata callback 复核计划期限。无额外磁盘格式；旧服务不存在此可选能力。
 - 真实两 writer、direct/代理双路和 Meta 强杀重开见[追加验证](../../docs/multiwriter-append-validation.md)。
+
+- 上一步 `b18b684` 实现 Native/Afero 原子追加；本步把远端 FUSE 当前 WRITE flags 接入同一路径，F_SETFL 生效。旧版双挂载丢一半记录，修复版全部可读且 Meta 强杀重启后保持，详见[FUSE 对照](../../docs/multiwriter-fuse-append-validation.md)。

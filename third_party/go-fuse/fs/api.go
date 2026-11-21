@@ -715,6 +715,12 @@ type FileWritever interface {
 	Writev(ctx context.Context, data [][]byte, off int64) (written uint32, errno syscall.Errno)
 }
 
+// FileWriteWithFlags can handle a kernel WRITE with nonzero open flags.
+// Returning handled=false leaves the usual file dispatch in control.
+type FileWriteWithFlags interface {
+	TryWriteWithFlags(ctx context.Context, data [][]byte, off int64, flags uint32) (written uint32, errno syscall.Errno, handled bool)
+}
+
 // See NodeGetlker.
 type FileGetlker interface {
 	Getlk(ctx context.Context, owner uint64, lk *fuse.FileLock, flags uint32, out *fuse.FileLock) syscall.Errno

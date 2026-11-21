@@ -9,3 +9,5 @@
 - 本次 getter 不改变 FUSE wire、请求/取消/通知处理、锁顺序、超时、引用回收或挂载选项。默认 `/dev/fuse` 与可选 cpfs 兼容 transport 仍由原组装与 `fuse/` 设备层选择。
 
 验证：从仓库根运行 `CGO_ENABLED=0 GOWORK=off go test ./export/fuse`，涉及并发/生命周期追加 `CGO_ENABLED=1 GOWORK=off go test -race ./export/fuse`；依赖源码修改还需根全量 test/vet/build 和真实 FUSE 资格。三引擎窄路径的 raw 校验后晚 wire 正负控、提交前快照与通知错误见[RENAME 属性域验证](../../../docs/metadata-rename-getattr-scope-validation-20261117.md)。mock、wrapper generic 路径、其他内核 transport 或未运行用例必须分别记录，不作为吞吐证明。
+
+- `FileWriteWithFlags` 将已解析的 WRITE fd flags 转交给可选 file 回调。既有 NodeWriter/NodeWritever 优先；未接管时沿原 FILE/向量回退。桥不解释 O_APPEND、不建立新的句柄或状态。实际负控/正控见[远端 FUSE 追加验证](../../../docs/multiwriter-fuse-append-validation.md)。

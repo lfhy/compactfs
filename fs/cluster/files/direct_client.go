@@ -15,6 +15,7 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
 	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
+	"github.com/lfhy/compactfs/fs/core"
 )
 
 func (c *Client) dataClient(grant dataGrant) (*clusterdata.Client, error) {
@@ -214,7 +215,7 @@ func (f *File) Append(ctx context.Context, p []byte) (offset int64, n int, err e
 		window = directPlan{ID: dp.ID, Index: window.Index + 1, Size: dp.Size}
 	}
 	if _, err := f.call(ctx, "direct.commit", request{Lease: dp.ID, References: refs}); err != nil {
-		return 0, 0, err
+		return 0, 0, errors.Join(core.ErrAppendOutcomeUnknown, err)
 	}
 	return dp.Size, int(end - dp.Size), nil
 }

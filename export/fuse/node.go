@@ -68,7 +68,13 @@ func (n *Node) Open(ctx context.Context, _ uint32) (fusefs.FileHandle, uint32, s
 	if err != nil {
 		return nil, 0, core.RequestErrno(ctx, err)
 	}
-	return newHandle(handle), n.fileOpenFlags(), 0
+	return n.fileHandle(handle), n.fileOpenFlags(), 0
+}
+
+func (n *Node) fileHandle(file core.DataFile) fusefs.FileHandle {
+	handle := newHandle(file)
+	handle.remote = n.FS.IsRemote()
+	return handle
 }
 
 // Every handle, including the first Create FD and reconstructed children, uses
@@ -117,7 +123,7 @@ func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, o
 	if openErr != nil {
 		return nil, nil, 0, core.RequestErrno(openCtx, openErr)
 	}
-	return child, newHandle(handle), n.fileOpenFlags(), 0
+	return child, n.fileHandle(handle), n.fileOpenFlags(), 0
 }
 
 func (n *Node) Mkdir(ctx context.Context, name string, mode uint32, out *gofuse.EntryOut) (*fusefs.Inode, syscall.Errno) {

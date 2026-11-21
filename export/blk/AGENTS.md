@@ -35,3 +35,5 @@
 - 字符/块设备kind及Rdev是共享namespace路径元数据；NBD卷仍必须KindFile，不增加宿主设备节点打开或passthrough。FUSE allow_dev不适用于本层。
 
 - NBD标准协议不提供inode扩展属性请求；卷数据更新沿共享core保留既有Xattrs。应用需要属性时通过自己持有的core.Access调用，不在NBD适配器增设独立属性存储或权限系统。
+
+- NBD WRITE 自带明确块偏移，没有 O_APPEND 或 EOF；远端文件追加不更改块几何、写入、确认或刷新边界。多主机普通块文件系统不可仅凭共享 NBD 就安全并发挂载。

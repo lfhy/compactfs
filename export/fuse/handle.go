@@ -1,6 +1,7 @@
 package fuse
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -15,7 +16,38 @@ import (
 type Handle struct {
 	file     core.DataFile
 	borrower borrowedReader
+	remote   bool
 }
+
+// The kernel's offset can be stale across mounts. Use authoritative EOF for
+// remote appends and defer to the existing bridge for other writes.
+func (h *Handle) TryWriteWithFlags(ctx context.Context, data [][]byte, _ int64, flags uint32) (uint32, syscall.Errno, bool) {
+	if !h.remote || flags&syscall.O_APPEND == 0 {
+		return 0, 0, false
+	}
+	appender, ok := h.file.(core.AtomicAppender)
+	if !ok {
+		return 0, syscall.EOPNOTSUPP, true
+	}
+	var body []byte
+	if len(data) == 1 {
+		body = data[0]
+	} else {
+		body = bytes.Join(data, nil)
+	}
+	_, n, err := appender.Append(ctx, body)
+	status := core.RequestErrno(ctx, err)
+	if status == syscall.EINTR && errors.Is(err, core.ErrAppendOutcomeUnknown) {
+		// EINTR may cause the kernel or libc to repeat an already-committed append.
+		return uint32(n), syscall.EIO, true
+	}
+	if err == nil && n != len(body) {
+		return uint32(n), syscall.EIO, true
+	}
+	return uint32(n), status, true
+}
+
+var _ fusefs.FileWriteWithFlags = (*Handle)(nil)
 
 type borrowedReader interface {
 	ReadBorrowed(context.Context, []byte, int64) (core.ReadResult, syscall.Errno)

@@ -1276,21 +1276,21 @@ func (b *rawBridge) releaseFileEntry(nid uint64, fh uint64) (*nodeEntry, *fileEn
 func (b *rawBridge) Write(cancel <-chan struct{}, input *fuse.WriteIn, data []byte) (written uint32, status fuse.Status) {
 	n, f := b.inode(input.NodeId, input.Fh)
 	ctx := &fuse.Context{Caller: input.Caller, Cancel: cancel}
-	return b.write(ctx, n, f, data, nil, int64(input.Offset))
+	return b.write(ctx, n, f, data, nil, int64(input.Offset), input.Flags)
 }
 
 func (b *rawBridge) Writev(cancel <-chan struct{}, input *fuse.WriteIn, data [][]byte) (written uint32, status fuse.Status) {
 	n, f := b.inode(input.NodeId, input.Fh)
 	ctx := &fuse.Context{Caller: input.Caller, Cancel: cancel}
 	if len(data) == 1 {
-		return b.write(ctx, n, f, data[0], nil, int64(input.Offset))
+		return b.write(ctx, n, f, data[0], nil, int64(input.Offset), input.Flags)
 	}
-	return b.write(ctx, n, f, nil, data, int64(input.Offset))
+	return b.write(ctx, n, f, nil, data, int64(input.Offset), input.Flags)
 }
 
 // write prefers Write for contiguous data, so overriding Write in a
 // type that embeds LoopbackFile works.
-func (b *rawBridge) write(ctx *fuse.Context, n *Inode, f *fileEntry, data []byte, iov [][]byte, off int64) (uint32, fuse.Status) {
+func (b *rawBridge) write(ctx *fuse.Context, n *Inode, f *fileEntry, data []byte, iov [][]byte, off int64, flags uint32) (uint32, fuse.Status) {
 	nw, okW := n.ops.(NodeWriter)
 	nwv, okWv := n.ops.(NodeWritever)
 	switch {
@@ -1307,6 +1307,17 @@ func (b *rawBridge) write(ctx *fuse.Context, n *Inode, f *fileEntry, data []byte
 		return 0, fuse.ENOSYS
 	}
 
+	if flags != 0 {
+		if fw, ok := f.file.(FileWriteWithFlags); ok {
+			parts := iov
+			if parts == nil {
+				parts = [][]byte{data}
+			}
+			if w, errno, handled := fw.TryWriteWithFlags(ctx, parts, off, flags); handled {
+				return w, errnoToStatus(errno)
+			}
+		}
+	}
 	fw, okW := f.file.(FileWriter)
 	fwv, okWv := f.file.(FileWritever)
 	switch {

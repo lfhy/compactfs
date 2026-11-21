@@ -10,6 +10,10 @@ import (
 	"github.com/lfhy/compactfs/fs/quota"
 )
 
+// ErrAppendOutcomeUnknown marks a potentially committed append whose response
+// was not observed. Retrying it without checking can append the record twice.
+var ErrAppendOutcomeUnknown = errors.New("append commit outcome unknown")
+
 // Errno maps storage failures to the corresponding operating-system error.
 func Errno(err error) syscall.Errno {
 	if err == nil {
