@@ -115,3 +115,5 @@
 - `write_range.go` 统一非空 Write 的目标 EOF 与 CreateFile/CommitExternal/SetAttr 大小上限（MaxInt64-raw窗口，与既有truncate一致）；先减法检查再接受quota、history/journal、pending或raw buffer，非法大范围为EFBIG且不得污染sticky error。负Write offset为EINVAL，非负空Write保留no-op。File/Access SetAttr与CommitExternal应在flush已有尾块前拒绝非法size；CreateFile拒绝前不能创建dentry。该整数上限不代表已验证巨大稀疏manifest容量。三导出及直传边界见[写入范围](../../docs/write-range.md)，双引擎staging/history/reopen验证见write_range_test.go。
 
 `AtomicAppender` 是远端 DataFile 的可选能力，不扩宽本地接口及其 fsync 合约。外部 chunk 确认通过 `CommitExternalBefore` 在实际 namespace mutation callback 内复核租约期限，再以完整版本 CAS 原子发布全部映射；过期等待者不得发布，已准入的持久事务可晚于期限完成。系统不在网络层重放丢回复的追加。
+
+`CommitExternalWindow` 只发布已存在范围内的一个窗口：同样在实际 mutation callback 复核期限，CAS 比较当时 EOF 与该窗口的完整旧 `chunk.Ref`（空洞为空引用），保留其他窗口与当前属性。调用方必须协调会改变 EOF 或 inode 生命周期的操作；历史记录、引用计数和元数据持久边界不变。

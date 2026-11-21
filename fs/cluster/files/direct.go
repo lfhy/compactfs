@@ -3,6 +3,7 @@ package files
 import (
 	"context"
 	"errors"
+	"math"
 	"sort"
 	"sync"
 	"syscall"
@@ -62,11 +63,13 @@ type writeLease struct {
 	session, handle string
 	end             int64
 	append          bool
+	window          bool
 	objects         map[string]*preparedObject
 }
 type externalFile interface {
 	ExternalSnapshot(context.Context) (meta.Entry, error)
 	CommitExternalBefore(context.Context, string, int64, []core.ExternalChunk, time.Time) (meta.Entry, error)
+	CommitExternalWindow(context.Context, int64, chunk.Ref, core.ExternalChunk, time.Time) (meta.Entry, error)
 }
 type storedReferences interface {
 	StoredReference(context.Context, string, int64) (chunk.Ref, error)
@@ -74,12 +77,19 @@ type storedReferences interface {
 }
 
 func (s *Server) liveLease(f *sharedFile) bool {
+	return s.conflictingLease(f, -1)
+}
+
+// index < 0 requests exclusive ownership of the complete inode. Incoming
+// ordinary writes inside EOF may reserve a single independent window.
+func (s *Server) conflictingLease(f *sharedFile, index int) bool {
+	now := time.Now()
 	for id, l := range s.leases {
-		if time.Now().After(l.plan.Expires) {
+		if !now.Before(l.plan.Expires) {
 			s.dropLease(id)
 			continue
 		}
-		if l.file == f {
+		if l.file == f && (index < 0 || !l.window || index == l.plan.Index) {
 			return true
 		}
 	}
@@ -285,26 +295,45 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 	}
 	if method == "direct.read" || method == "direct.begin" || method == "direct.append" {
 		writing, appending := method != "direct.read", method == "direct.append"
-		if writing && (s.liveLease(f) || len(s.leases) >= s.cfg.MaxPlans) {
+		cs := int64(s.cfg.FileSystem.ChunkSize())
+		if q.Size < 1 || q.Size > int64(s.cfg.MaxIO) {
+			if appending {
+				return failure(syscall.EFBIG), nil
+			}
+			return failure(syscall.EINVAL), nil
+		}
+		index := -1
+		if !appending {
+			if q.Offset < 0 || q.Offset > math.MaxInt64-q.Size || q.Size > cs-q.Offset%cs || q.Offset/cs > math.MaxInt {
+				return failure(syscall.EINVAL), nil
+			}
+			index = int(q.Offset / cs)
+		}
+		if writing && (s.conflictingLease(f, index) || len(s.leases) >= s.cfg.MaxPlans) {
 			return failure(syscall.EAGAIN), nil
 		}
 		e, err := ef.ExternalSnapshot(ctx)
 		if err != nil {
 			return failure(err), nil
 		}
-		end := q.Offset + q.Size
 		if appending {
-			if q.Size < 1 || q.Size > int64(s.cfg.MaxIO) || e.Size > int64(^uint64(0)>>1)-q.Size {
+			if e.Size > math.MaxInt64-q.Size || (e.Size+q.Size-1)/cs > math.MaxInt {
 				return failure(syscall.EFBIG), nil
 			}
-			cs := int64(s.cfg.FileSystem.ChunkSize())
-			end = e.Size + q.Size
+			q.Offset = e.Size
+		}
+		end := q.Offset + q.Size
+		window := writing && !appending && end <= e.Size
+		if writing && !appending && !window && s.liveLease(f) {
+			return failure(syscall.EAGAIN), nil
+		}
+		if appending {
 			if (end-1)/cs-e.Size/cs+1 > 4096 {
 				return failure(syscall.E2BIG), nil
 			}
 			// Only the first window can contain existing data. The full extent
 			// belongs to the lease, but no EOF changes before the final CAS.
-			q.Offset, q.Size = e.Size, min(q.Size, cs-e.Size%cs)
+			q.Size = min(q.Size, cs-e.Size%cs)
 		}
 		dp, err := s.makeDirectPlan(ctx, p, q, f, e, writing)
 		if err != nil {
@@ -316,7 +345,7 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 				return failure(err), nil
 			}
 			dp.ID = id
-			s.leases[id] = &writeLease{plan: dp, file: f, session: q.Session, handle: q.Handle, end: end, append: appending, objects: map[string]*preparedObject{}}
+			s.leases[id] = &writeLease{plan: dp, file: f, session: q.Session, handle: q.Handle, end: end, append: appending, window: window, objects: map[string]*preparedObject{}}
 		}
 		return reply{Direct: &dp}, nil
 	}
@@ -459,6 +488,10 @@ func (s *Server) commitDirect(ctx context.Context, ef externalFile, l *writeLeas
 			}
 		}
 		patches[i] = core.ExternalChunk{Index: index, Ref: ref}
+	}
+	if l.window {
+		_, err := ef.CommitExternalWindow(ctx, l.plan.Size, l.plan.Ref.ref(), patches[0], l.plan.Expires)
+		return err
 	}
 	_, err := ef.CommitExternalBefore(ctx, l.plan.Version, newSize, patches, l.plan.Expires)
 	return err

@@ -80,6 +80,34 @@ func (f *File) CommitExternal(ctx context.Context, version string, size int64, p
 // mutation admission callback. An admitted transaction can finish after the
 // deadline; a transaction waiting for admission cannot use an expired plan.
 func (f *File) CommitExternalBefore(ctx context.Context, version string, size int64, patches []ExternalChunk, expires time.Time) (meta.Entry, error) {
+	return f.commitExternal(ctx, size, patches, expires, func(e meta.Entry) bool {
+		return ExternalVersion(e) == version
+	})
+}
+
+// CommitExternalWindow replaces one existing logical window without changing
+// EOF. Independent commits can change other windows while this plan uploads.
+// The authority must coordinate exclusive operations (including truncate)
+// against window leases; the comparison here is included in the transaction.
+func (f *File) CommitExternalWindow(ctx context.Context, size int64, previous chunk.Ref, patch ExternalChunk, expires time.Time) (meta.Entry, error) {
+	cs := int64(f.h.fs.ChunkSize())
+	if size <= 0 || patch.Index < 0 || int64(patch.Index) > (size-1)/cs ||
+		patch.Ref.RawSize != min(cs, size-int64(patch.Index)*cs) {
+		return meta.Entry{}, syscall.EINVAL
+	}
+	return f.commitExternal(ctx, size, []ExternalChunk{patch}, expires, func(e meta.Entry) bool {
+		if e.Size != size {
+			return false
+		}
+		var current chunk.Ref
+		if patch.Index < len(e.Chunks) {
+			current = e.Chunks[patch.Index]
+		}
+		return current == previous
+	})
+}
+
+func (f *File) commitExternal(ctx context.Context, size int64, patches []ExternalChunk, expires time.Time, matches func(meta.Entry) bool) (meta.Entry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.closed {
@@ -101,7 +129,7 @@ func (f *File) CommitExternalBefore(ctx context.Context, version string, size in
 	if err != nil {
 		return meta.Entry{}, err
 	}
-	if ExternalVersion(current) != version {
+	if !matches(current) {
 		return meta.Entry{}, errors.New("external file version conflict")
 	}
 	if size < current.Size {
@@ -126,7 +154,7 @@ func (f *File) CommitExternalBefore(ctx context.Context, version string, size in
 			if !expires.IsZero() && !time.Now().Before(expires) {
 				return syscall.ESTALE
 			}
-			if ExternalVersion(*e) != version {
+			if !matches(*e) {
 				return errors.New("external file version conflict")
 			}
 			count := int((size + int64(fs.ChunkSize()) - 1) / int64(fs.ChunkSize()))

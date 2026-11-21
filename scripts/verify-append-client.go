@@ -11,8 +11,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"time"
 
 	compactafero "github.com/lfhy/compactfs/export/afero"
@@ -28,11 +31,49 @@ type receipt struct {
 	Bytes  int   `json:"bytes"`
 }
 
+type uploadBarrier struct {
+	http.RoundTripper
+	dir    string
+	worker int
+	once   sync.Once
+	err    error
+}
+
+func (b *uploadBarrier) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Method == http.MethodPut && strings.Contains(req.URL.Path, "/v1/data/") {
+		b.once.Do(func() {
+			b.err = os.WriteFile(filepath.Join(b.dir, fmt.Sprintf("put-%d", b.worker)), nil, 0600)
+			if b.err == nil {
+				b.err = waitFile(req.Context(), filepath.Join(b.dir, "upload"))
+			}
+		})
+		if b.err != nil {
+			return nil, b.err
+		}
+	}
+	return b.RoundTripper.RoundTrip(req)
+}
+
+func waitFile(ctx context.Context, path string) error {
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-tick.C:
+		}
+	}
+}
+
 func run() (result error) {
 	server := flag.String("server", "", "Gateway URL")
 	credentials := flag.String("credentials", "", "test credentials file")
 	route := flag.String("route", "direct", "Data route")
-	adapter := flag.String("adapter", "native", "native or afero")
+	adapter := flag.String("adapter", "native", "native, afero or window")
 	barrier := flag.String("barrier", "", "existing test coordination directory")
 	worker := flag.Int("worker", -1, "distinct writer index")
 	records := flag.Int("records", 6, "writes per process")
@@ -43,8 +84,15 @@ func run() (result error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	var client *http.Client
+	if *adapter == "window" {
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.Proxy = nil
+		defer transport.CloseIdleConnections()
+		client = &http.Client{Transport: &uploadBarrier{RoundTripper: transport, dir: *barrier, worker: *worker}}
+	}
 	storage, err := files.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{
-		Server: *server, CredentialsFile: *credentials, DataRoute: *route,
+		Server: *server, CredentialsFile: *credentials, DataRoute: *route, HTTPClient: client,
 	}))
 	if err != nil {
 		return err
@@ -52,8 +100,15 @@ func run() (result error) {
 	defer func() { result = errors.Join(result, storage.Close()) }()
 	var appendRecord func([]byte) (int64, int, error)
 	switch *adapter {
-	case "native":
-		entry, err := storage.Lookup(ctx, 1, "append.log")
+	case "native", "window":
+		name := "append.log"
+		if *adapter == "window" {
+			if *records != 1 || *size != storage.ChunkSize() {
+				return errors.New("window workload requires one full window")
+			}
+			name = "windows.bin"
+		}
+		entry, err := storage.Lookup(ctx, 1, name)
 		if err != nil {
 			return err
 		}
@@ -62,6 +117,14 @@ func run() (result error) {
 			return err
 		}
 		defer func() { result = errors.Join(result, file.Close(ctx)) }()
+		if *adapter == "window" {
+			appendRecord = func(data []byte) (int64, int, error) {
+				off := int64(*worker) * int64(*size)
+				n, err := file.WriteAt(ctx, data, off)
+				return off, n, err
+			}
+			break
+		}
 		appender, ok := file.(core.AtomicAppender)
 		if !ok {
 			return errors.New("remote handle has no append capability")
@@ -92,20 +155,8 @@ func run() (result error) {
 	if err := os.WriteFile(filepath.Join(*barrier, fmt.Sprintf("ready-%d", *worker)), nil, 0600); err != nil {
 		return err
 	}
-	tick := time.NewTicker(5 * time.Millisecond)
-	defer tick.Stop()
-	for {
-		if _, err := os.Stat(filepath.Join(*barrier, "start")); !errors.Is(err, os.ErrNotExist) {
-			if err != nil {
-				return err
-			}
-			break
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-tick.C:
-		}
+	if err := waitFile(ctx, filepath.Join(*barrier, "start")); err != nil {
+		return err
 	}
 	out := make([]receipt, 0, *records)
 	for i := 0; i < *records; i++ {

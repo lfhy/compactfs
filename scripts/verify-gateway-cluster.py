@@ -33,6 +33,7 @@ def main():
     parser.add_argument('--accounts', action='store_true', help='exercise online namespace creation, quota, rotation and revocation')
     parser.add_argument('--append-client', type=Path, help='compiled verify-append-client.go; adds real multi-process append and Meta restart checks')
     parser.add_argument('--fuse-append', action='store_true', help='verify append via two real FUSE mounts and different open flags')
+    parser.add_argument('--window-client', type=Path, help='compiled verify-append-client.go; requires concurrent same-file writers to reach Data before either uploads')
     parser.add_argument('--remote-host', help='SSH host on which Data-3 runs on a fresh persistent directory')
     parser.add_argument('--local-address', default='127.0.0.1', help='local address reachable from remote Data')
     args = parser.parse_args()
@@ -351,6 +352,44 @@ os.close(fd)
         report['checks'].append('two real FUSE mounts concurrently append 48 whole records; toggling O_APPEND with F_SETFL is honored by WRITE and clearing permits positional writes')
         return actual
 
+    def window_checks(first, second):
+        name = first / 'windows.bin'
+        window = 1 << 20
+        with name.open('wb') as fp:
+            fp.truncate(2 * window)
+            os.fsync(fp.fileno())
+        barrier = root / 'window-barrier'
+        barrier.mkdir()
+        jobs = []
+        for worker, route, gateway in ((0, 'direct', gateways[2]), (1, 'proxy', gateways[1])):
+            argv = [str(args.window_client.resolve()), '-server', gateway,
+                    '-credentials', str(root / 'credentials/client.json'), '-route', route,
+                    '-adapter', 'window', '-records', '1', '-size', str(window),
+                    '-barrier', str(barrier), '-worker', str(worker)]
+            report['commands'].append(argv)
+            proc = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            jobs.append(proc)
+            processes.append(proc)
+        wait(lambda: all((barrier / f'ready-{i}').exists() for i in range(2)), 'both windows opened', jobs)
+        (barrier / 'start').touch()
+        try:
+            wait(lambda: all((barrier / f'put-{i}').exists() for i in range(2)), 'both held Data PUTs', jobs, seconds=6)
+        finally:
+            report['window_writers_at_put'] = sum((barrier / f'put-{i}').exists() for i in range(2))
+        # Up to this point no payload from either write has reached Data.
+        assert (second / name.name).read_bytes() == bytes(2 * window)
+        (barrier / 'upload').touch()
+        for worker, proc in enumerate(jobs):
+            stdout, stderr = proc.communicate(timeout=65)
+            if proc.returncode:
+                raise RuntimeError('window writer failed: ' + stderr[-2000:])
+            assert json.loads(stdout) == [dict(worker=worker, record=0, offset=worker*window, bytes=window)]
+        want = b''.join((f'[{i}:0]'.encode()).ljust(window, bytes([65+i])) for i in range(2))
+        assert (second / name.name).read_bytes() == want, 'disjoint writes lost or mixed bytes'
+        report['window_sha256'] = hashlib.sha256(want).hexdigest()
+        report['checks'].append('two processes hold same-inode disjoint window leases at real RF3 upload, then both writes commit; cross-mount contents match')
+        return want
+
     def volume_ids():
         # Query authenticated volume metadata without implementing WebSocket or
         # HMAC again in Python. The small SDK probe lives in this owned workdir.
@@ -634,6 +673,9 @@ assert not __import__("os").path.exists(sys.argv[2]+"/renamed-A")
         if args.fuse_append:
             step('append concurrently using two real FUSE mounts and live O_APPEND flags')
             fuse_appended = fuse_append_checks(a, b)
+        if args.window_client:
+            step('require two same-file writers to reach Data upload before letting either finish')
+            windows = window_checks(a, b)
         if args.namespaces:
             namespace_checks('initial')
 
@@ -711,7 +753,7 @@ else: raise AssertionError("disabled namespace admitted a write")
             assert retired_admin.returncode, 'old administrator authenticated after confirmed self rotation'
             run(['-gw', gateways[0], 'auth', 'namespace', 'list', '--cluster-config', root / 'credentials/admin-rotated.json'])
             report['checks'].append('administrator self rotation saves a new 0600 configuration, confirms revocation using the new identity, rejects old admin authentication and retains management access')
-        if args.namespaces or args.append_client or args.fuse_append:
+        if args.namespaces or args.append_client or args.fuse_append or args.window_client:
             step('restart Meta from its original namespace/placement state and remount')
             unmount_all()
             stop(meta, signal.SIGKILL)
@@ -720,13 +762,15 @@ else: raise AssertionError("disabled namespace admitted a write")
             authority_ready(meta_url, 'meta', meta_id, meta_config['consensus']['generation'], meta)
             if args.namespaces:
                 namespace_checks('after-meta-restart')
-            if args.append_client or args.fuse_append:
+            if args.append_client or args.fuse_append or args.window_client:
                 fresh, _ = mount('append-after-meta-restart', gateways[1], data_route='proxy')
                 if args.append_client:
                     assert (fresh / 'append.log').read_bytes() == appended, 'confirmed append lost after Meta restart'
                 if args.fuse_append:
                     assert (fresh / 'fuse-append.log').read_bytes() == fuse_appended, 'confirmed FUSE append lost after Meta restart'
-                report['checks'].append('SIGKILL and reopen the same Meta namespace, placement and Raft state; fresh FUSE reads every confirmed append byte')
+                if args.window_client:
+                    assert (fresh / 'windows.bin').read_bytes() == windows, 'disjoint writes lost after Meta restart'
+                report['checks'].append('SIGKILL and reopen the same Meta namespace, placement and Raft state; fresh FUSE reads every confirmed byte')
             if args.accounts:
                 online_f, _ = mount('online-renamed-after-restart', gateways[2], credentials='online-2.json')
                 workload('import sys; assert open(sys.argv[1]+"/shared","rb").read()==b"x"*1048576+b"\\0"*2097152', online_f)

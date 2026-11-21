@@ -13,3 +13,4 @@
 
 - 上一步 `f6c0f23` 接通远端 FUSE append。本步[三进程严格组验证](../../docs/multiwriter-quorum-validation.md)覆盖真实 TCP 分区、无多数、选主、Meta 强杀和空盘恢复、仅 WAL 丢失、Data 强杀补副本。
 - 本机另外运行原版 `verify-arrays.py`：single/RAID0/1/5/6/10/50/60/EC 九种真实布局均通过；冗余布局验证失盘读取、修复和仅靠后端快照重建 Meta，原始报告 `/data1/cpfs-multiwriter-Racp62/arrays-basic/result.json`。该 runner 串行使用独占卷，不证明跨进程可变阵列安全。
+- 上一步 `fbb6430` 验证三 Meta 严格组。本步缩小已存在范围内的写冲突边界；双 writer 在同一 inode 的不同窗口同时到达 RF3 PUT，与旧版只有一路的负控形成对照。完整数据在 Meta 重开后保持；详见[同文件写入验证](../../docs/multiwriter-window-validation.md)。

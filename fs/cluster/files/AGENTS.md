@@ -50,3 +50,5 @@
 - `direct.lookup` 每页最多256个 `(RawHash, RawSize)`，scope只能来自认证主体；命中先保留可提交引用，不压缩、不上传。`direct.prepare/publish` 必须返回完整 canonical Ref（包括真实 codec、DataVolumeID、EncodedHash），不能仅比较 descriptor。读取从已批准 inode Ref 经 RAM 卷表派生精确对象，不逐内容查位置库；按健康成员批签后仍优先本 region。租约结束、签票失败、会话和服务关闭释放 RAM reservation；不得持文件服务全局锁等待不可取消的 I/O 清理。定位及容量边界见[DataVolume](../../../docs/data-volume.md)。
 
 - `direct.append` 在权威 inode 的当时 EOF 创建同一上传计划，串行同 inode 的写与破坏性操作。前导部分窗口继承旧尾部；全部窗口经 RF3 验证后一次完整 inode CAS。请求须低于 MaxIO 且其映射和叶子受有界预算限制。append 使用可选握手位；旧服务返回 EOPNOTSUPP，不能降级成 Stat/WriteAt。仅确认的 EAGAIN 可重试，丢回复或投票故障不重放。过期在最终 metadata mutation 准入处二次检查。
+
+- EOF 内的 `direct.begin` 按 `ChunkSize` 窗口授予计划，不同窗口的 Data 上传可并行；并排的两个字节范围落在同一窗口仍互斥。扩长、append 和已有 inode 级变更门禁继续等全部冲突计划结束。`direct.commit` 保留 scope/handle/session、计划期限与 RF3 canonical Ref 验证，之后用窗口 CAS 仅合并目标引用。NBD、FUSE、Afero 和 Native 的普通远端写共用此路径，没有新增 CLI/TOML 或格式开关。
