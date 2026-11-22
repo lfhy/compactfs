@@ -1196,6 +1196,7 @@ def upload_guest_tools(args, qemu_host, port, key, token, round_number, binaries
         f"{staging}/compactfs /var/lib/cpfs-powerloss/bin/compactfs && "
         f"sudo -n install -o root -g root -m 0755 "
         f"{staging}/verify-vm-powerloss-client /var/lib/cpfs-powerloss/bin/verify-vm-powerloss-client && "
+        "sudo -n sync -f /var/lib/cpfs-powerloss/bin && "
         "sha256sum /var/lib/cpfs-powerloss/bin/compactfs "
         "/var/lib/cpfs-powerloss/bin/verify-vm-powerloss-client"
     )

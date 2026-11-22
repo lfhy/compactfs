@@ -2,7 +2,9 @@
 
 本页定义 [`verify-vm-powerloss.py`](../scripts/verify-vm-powerloss.py) 的可重复验证边界和运行方式。实现与静态回归已入树；**真实 VM 轮次尚未执行**，因此本文不提供通过结论。
 
-2026-11-23 首次本地真实运行暴露 QEMU 10.1 参数错误：把 `serial=` 放在 `-drive ... format=qcow2` 块驱动参数中被拒绝。runner 现改为 `-drive ...,if=none,id=cpfsdisk` 加 `-device virtio-blk-pci,drive=cpfsdisk,serial=...`，并在身份校验中禁止 drive 级 serial、要求唯一精确 virtio device。失败报告保留在 `/srv/compactfs-xfs/disk4/vm-hardreset-f80bb4c.json`；27 项静态测试已更新，真实轮次仍待重跑。
+2026-11-23 首次本地真实运行暴露 QEMU 10.1 参数错误：把 `serial=` 放在 `-drive ... format=qcow2` 块驱动参数中被拒绝。runner 现改为 `-drive ...,if=none,id=cpfsdisk` 加 `-device virtio-blk-pci,drive=cpfsdisk,serial=...`，并在身份校验中禁止 drive 级 serial、要求唯一精确 virtio device。失败报告保留在 `/srv/compactfs-xfs/disk4/vm-hardreset-f80bb4c.json`。
+
+第二次真实运行完成了第一轮写、确认、QEMU SIGKILL、同 overlay 冷启动和 CompactFS 卷访问，但冷启动后 helper 工具哈希变化。原因是 runner 在 guest 内 `install` 两个工具后没有先持久化工具文件，QEMU 硬复位会丢弃未同步的 guest 页缓存；产品二进制碰巧保留、helper 未保留。现于 install 后执行 `sudo -n sync -f /var/lib/cpfs-powerloss/bin` 再做哈希与 helper 启动，并增加静态测试锁定顺序。失败报告保留在 `/srv/compactfs-xfs/disk4/vm-hardreset-d25219c.json`；28 项静态测试通过，真实轮次仍待重跑。
 
 ## 目标与证据范围
 

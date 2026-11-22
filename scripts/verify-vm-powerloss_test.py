@@ -133,6 +133,35 @@ class QEMUArgumentTest(unittest.TestCase):
 
 
 class PayloadAndSeedTest(unittest.TestCase):
+    def test_uploaded_tools_are_synced_before_the_hard_reset(self):
+        args = types.SimpleNamespace(ssh_user="cpfs", command_timeout=180)
+        binaries = {
+            "product": "/evidence/compactfs", "client": "/evidence/client",
+            "product_sha256": "a" * 64, "client_sha256": "b" * 64,
+        }
+        observed = []
+
+        def fake_guest_run(_args, _host, _port, _key, command, _timeout, check=True):
+            observed.append(command)
+            if command[0] == "install":
+                return {"stdout": "", "stderr": "", "exit_code": 0}
+            return {
+                "stdout": binaries["product_sha256"] + "  /var/lib/cpfs-powerloss/bin/compactfs\n" +
+                          binaries["client_sha256"] + "  /var/lib/cpfs-powerloss/bin/verify-vm-powerloss-client\n",
+                "stderr": "", "exit_code": 0,
+            }
+
+        with mock.patch.object(RUNNER, "guest_run", side_effect=fake_guest_run), \
+                mock.patch.object(RUNNER, "guest_scp_to"):
+            result = RUNNER.upload_guest_tools(
+                args, "", 22, "/tmp/key", "c" * 32, 1, binaries)
+        command = observed[-1][2]
+        self.assertIn("sudo -n sync -f /var/lib/cpfs-powerloss/bin", command)
+        self.assertTrue(result["observed_sha256"] == {
+            "compactfs": binaries["product_sha256"],
+            "verify-vm-powerloss-client": binaries["client_sha256"],
+        })
+
     def test_payload_is_deterministic_bounded_and_round_specific(self):
         first = RUNNER.payload_bytes(TOKEN, 1, 1000)
         self.assertEqual(first, RUNNER.payload_bytes(TOKEN, 1, 1000))
