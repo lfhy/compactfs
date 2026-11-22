@@ -1,0 +1,1043 @@
+//go:build ignore
+
+// Independent SDK workload process for benchmark-multiwriter.py. Each process
+// owns one session and writes one compact JSON result; raw operation samples do
+// not leave the isolation directory.
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"hash"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
+	"github.com/lfhy/compactfs/fs/core"
+	"github.com/lfhy/compactfs/fs/meta"
+)
+
+type bucket struct {
+	UpperUS int64 `json:"upper_us"`
+	Count   int64 `json:"count"`
+}
+
+var resultOutput string
+
+type latencyHistogram struct {
+	counts map[int64]int64
+	maxUS  int64
+}
+
+func newLatencyHistogram() *latencyHistogram {
+	return &latencyHistogram{counts: make(map[int64]int64)}
+}
+
+func (h *latencyHistogram) add(d time.Duration) {
+	us := d.Microseconds()
+	if us < 1 {
+		us = 1
+	}
+	if us > h.maxUS {
+		h.maxUS = us
+	}
+	// About 2% relative bucket width, exact for the first 20 microseconds.
+	var upper int64 = us
+	if us > 20 {
+		index := int64(math.Ceil(math.Log(float64(us)) / math.Log(1.02)))
+		upper = int64(math.Ceil(math.Pow(1.02, float64(index))))
+	}
+	h.counts[upper]++
+}
+
+func (h *latencyHistogram) buckets() []bucket {
+	out := make([]bucket, 0, len(h.counts))
+	for upper, count := range h.counts {
+		out = append(out, bucket{UpperUS: upper, Count: count})
+	}
+	// Sparse result; the compact size keeps workers cheap to parse.
+	for i := 1; i < len(out); i++ {
+		for j := i; j > 0 && out[j].UpperUS < out[j-1].UpperUS; j-- {
+			out[j], out[j-1] = out[j-1], out[j]
+		}
+	}
+	return out
+}
+
+type result struct {
+	Action           string            `json:"action"`
+	Worker           int               `json:"worker"`
+	Workers          int               `json:"workers"`
+	Requested        int               `json:"requested"`
+	Operations       int               `json:"operations"`
+	Failures         int               `json:"failures"`
+	Bytes            int64             `json:"bytes"`
+	Pages            int64             `json:"pages,omitempty"`
+	Entries          int64             `json:"entries,omitempty"`
+	Checksum         string            `json:"checksum_sha256,omitempty"`
+	ChecksumBytes    int64             `json:"checksum_bytes,omitempty"`
+	Verified         int64             `json:"verified,omitempty"`
+	ExecSeconds      float64           `json:"exec_seconds"`
+	MeasurementSecs  float64           `json:"measurement_seconds"`
+	CPUUserNS        int64             `json:"cpu_user_ns"`
+	CPUSystemNS      int64             `json:"cpu_system_ns"`
+	MaxRSSBytes      int64             `json:"max_rss_bytes"`
+	GoNumGC          uint64            `json:"go_num_gc"`
+	GoGCPauseNS      uint64            `json:"go_gc_pause_ns"`
+	GoHeapAllocBytes uint64            `json:"go_heap_alloc_bytes"`
+	GoHeapSysBytes   uint64            `json:"go_heap_sys_bytes"`
+	Latency          []bucket          `json:"latency_buckets"`
+	MaxLatencyUS     int64             `json:"max_latency_us,omitempty"`
+	Error            string            `json:"error,omitempty"`
+	Checks           map[string]string `json:"checks,omitempty"`
+}
+
+type worker struct {
+	client         *clusterfs.Client
+	action         string
+	prefix         string
+	dataset        string
+	datasetWriters int
+	worker         int
+	workers        int
+	start          int
+	count          int
+	payloadBytes   int
+	salt           uint64
+	route          string
+	renameFrom     string
+	renameTo       string
+	path           string
+	sharedBytes    int64
+	sampleEvery    int
+	randomize      bool
+	population     int
+	ctx            context.Context
+	requested      int
+	ops            int
+	failures       int
+	bytes          int64
+	pages          int64
+	entries        int64
+	verified       int64
+	hist           *latencyHistogram
+	checkHash      hash.Hash
+	checksumBytes  int64
+	checks         map[string]string
+	dirCache       map[string]uint64
+	measureStart   time.Time
+	measureFinish  time.Time
+}
+
+func run() (resultData result, runErr error) {
+	server := flag.String("server", "", "Gateway URL")
+	credentials := flag.String("credentials", "", "client.json")
+	route := flag.String("route", "proxy", "direct or proxy")
+	action := flag.String("action", "", "workload action")
+	prefix := flag.String("prefix", "", "unique directory prefix for created files")
+	dataset := flag.String("dataset", "", "existing seed dataset directory prefix")
+	datasetWriters := flag.Int("dataset-writers", 32, "seed writers used for a dataset")
+	workerIndex := flag.Int("worker", 0, "worker index")
+	workerCount := flag.Int("workers", 1, "worker count")
+	start := flag.Int("start", 0, "first global operation index")
+	count := flag.Int("count", 0, "operation count")
+	payloadBytes := flag.Int("payload-bytes", 64<<10, "deterministic payload bytes")
+	salt := flag.Uint64("salt", 1, "payload domain separation")
+	renameFrom := flag.String("rename-from", "f", "source filename prefix")
+	renameTo := flag.String("rename-to", "r", "destination filename prefix")
+	sharedPath := flag.String("path", "", "shared correctness file name")
+	sharedBytes := flag.Int64("shared-bytes", 32<<20, "shared file logical bytes")
+	sampleEvery := flag.Int("sample-every", 0, "verify every Nth data operation, 0 disables per-op sampling")
+	randomize := flag.Bool("randomize", false, "visit dataset files in a deterministic affine-random permutation")
+	population := flag.Int("population", 0, "dataset population for randomized traversal; 0 means count*workers")
+	barrier := flag.String("barrier", "", "coordination directory")
+	resultPath := flag.String("result", "", "result JSON path")
+	timeout := flag.Duration("timeout", 6*time.Hour, "whole worker deadline")
+	flag.Parse()
+	resultOutput = *resultPath
+	resultData = result{
+		Action: *action, Worker: *workerIndex, Workers: *workerCount, Requested: *count,
+		Latency: []bucket{}, Checks: make(map[string]string),
+	}
+	fail := func(err error) (result, error) {
+		if err == nil {
+			err = errors.New("unknown workload failure")
+		}
+		resultData.Error = err.Error()
+		return resultData, err
+	}
+	if *server == "" || *credentials == "" || *action == "" || *barrier == "" || *resultPath == "" ||
+		*workerCount < 1 || *workerIndex < 0 || *workerIndex >= *workerCount || *count < 0 || *payloadBytes < 0 ||
+		*payloadBytes > 8<<20 || *sampleEvery < 0 || *population < 0 || *count > 1_000_000 || *population > 1_000_000 {
+		return fail(errors.New("invalid or missing worker argument"))
+	}
+	if *action != "list" && *action != "prepare_shared" && *action != "verify_shared" && *action != "range_write" &&
+		*action != "delete_shared" && *count < 1 {
+		return fail(errors.New("non-list actions require a positive count"))
+	}
+	if (*action == "range_write" || *action == "verify_shared" || *action == "prepare_shared") && *sharedPath == "" {
+		return fail(errors.New("shared file actions require -path"))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
+	defer cancel()
+	cfg, err := cluster.LoadConfig(*credentials)
+	if err != nil {
+		return fail(err)
+	}
+	client, err := clusterfs.Dial(ctx, clusterfs.ClientConfig{
+		Server: *server, ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID,
+		AccessKeyID: cfg.AccessKeyID, SecretAccessKey: cfg.SecretAccessKey,
+		NamespaceID: cfg.NamespaceID, DataRoute: *route,
+	})
+	if err != nil {
+		return fail(err)
+	}
+	defer func() { runErr = errors.Join(runErr, client.Close()) }()
+	if *population == 0 {
+		*population = *count * *workerCount
+	}
+	w := &worker{client: client, action: *action, prefix: *prefix, dataset: *dataset, datasetWriters: *datasetWriters,
+		worker: *workerIndex, workers: *workerCount, start: *start, count: *count, payloadBytes: *payloadBytes,
+		salt: *salt, route: *route, renameFrom: *renameFrom, renameTo: *renameTo, path: *sharedPath,
+		sharedBytes: *sharedBytes, sampleEvery: *sampleEvery, randomize: *randomize, population: *population,
+		ctx: ctx, requested: *count,
+		hist: newLatencyHistogram(), checks: make(map[string]string), dirCache: make(map[string]uint64)}
+	if w.randomize {
+		w.checks["query_pattern"] = "deterministic-affine-random"
+		w.checks["population"] = strconv.Itoa(w.population)
+	}
+
+	if err = os.WriteFile(filepath.Join(*barrier, fmt.Sprintf("ready-%d", *workerIndex)), []byte("ready\n"), 0600); err != nil {
+		return fail(err)
+	}
+	if err = waitFile(ctx, filepath.Join(*barrier, "start")); err != nil {
+		return fail(err)
+	}
+	started := time.Now()
+	err = w.execute()
+	resultData.ExecSeconds = time.Since(started).Seconds()
+	if !w.measureStart.IsZero() {
+		resultData.MeasurementSecs = w.measureFinish.Sub(w.measureStart).Seconds()
+	}
+	resultData.Operations = w.ops
+	resultData.Failures = w.failures
+	resultData.Bytes = w.bytes
+	resultData.Pages = w.pages
+	resultData.Entries = w.entries
+	resultData.Verified = w.verified
+	resultData.ChecksumBytes = w.checksumBytes
+	if w.checkHash != nil {
+		resultData.Checksum = hex.EncodeToString(w.checkHash.Sum(nil))
+	}
+	resultData.Latency = w.hist.buckets()
+	resultData.MaxLatencyUS = w.hist.maxUS
+	resultData.Checks = w.checks
+	resultData.CPUUserNS, resultData.CPUSystemNS, resultData.MaxRSSBytes = processUsage()
+	resultData.GoNumGC, resultData.GoGCPauseNS, resultData.GoHeapAllocBytes, resultData.GoHeapSysBytes = runtimeUsage()
+	if err != nil {
+		resultData.Error = err.Error()
+		return resultData, err
+	}
+	return resultData, nil
+}
+
+func waitFile(ctx context.Context, path string) error {
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if _, err := os.Stat(path); err == nil {
+			return nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
+	}
+}
+
+func processUsage() (userNS, systemNS, maxRSSBytes int64) {
+	var usage syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &usage); err == nil {
+		userNS = usage.Utime.Nano()
+		systemNS = usage.Stime.Nano()
+		maxRSSBytes = usage.Maxrss * 1024
+	}
+	return
+}
+
+func runtimeUsage() (numGC, pauseNS, heapAlloc, heapSys uint64) {
+	var stats runtime.MemStats
+	runtime.ReadMemStats(&stats)
+	numGC, pauseNS, heapAlloc, heapSys = uint64(stats.NumGC), uint64(stats.PauseTotalNs), stats.HeapAlloc, stats.HeapSys
+	return
+}
+
+func (w *worker) execute() error {
+	switch w.action {
+	case "create", "seed_meta":
+		return w.createEmpty()
+	case "seed_data", "write", "chunk_write":
+		return w.writeNew()
+	case "sync":
+		return w.syncOnly()
+	case "lookup":
+		return w.lookupOnly()
+	case "stat":
+		return w.statOnly()
+	case "open":
+		return w.openOnly()
+	case "list":
+		return w.list()
+	case "random_read":
+		return w.readExisting()
+	case "random_write":
+		return w.writeExisting()
+	case "append":
+		return w.appendExisting()
+	case "rename":
+		return w.renameFiles()
+	case "delete", "cleanup":
+		return w.deleteFiles()
+	case "verify_dataset":
+		return w.verifyDataset()
+	case "prepare_shared":
+		return w.prepareShared()
+	case "range_write":
+		return w.rangeWrite()
+	case "verify_shared":
+		return w.verifyShared()
+	case "delete_shared":
+		return w.deleteShared()
+	default:
+		return fmt.Errorf("unknown action %q", w.action)
+	}
+}
+
+func (w *worker) createdDirName(index int) string {
+	if w.datasetWriters < 1 {
+		return fmt.Sprintf("%s-w00", w.prefix)
+	}
+	return fmt.Sprintf("%s-w%02d", w.prefix, index%w.datasetWriters)
+}
+
+func (w *worker) createdName(index int) string {
+	if w.datasetWriters < 1 {
+		return fmt.Sprintf("f%010d", index)
+	}
+	return fmt.Sprintf("f%010d", index/w.datasetWriters)
+}
+
+func (w *worker) ensureCreatedDir(name string) (meta.Entry, error) {
+	if inode, ok := w.dirCache[name]; ok {
+		return meta.Entry{Inode: inode, Name: name, Kind: meta.KindDirectory}, nil
+	}
+	entry, err := w.client.Create(w.ctx, 1, name, meta.KindDirectory, 0755, 0, 0)
+	if err != nil {
+		entry, err = w.client.Lookup(w.ctx, 1, name)
+	}
+	if err != nil {
+		return meta.Entry{}, err
+	}
+	if entry.Kind != meta.KindDirectory {
+		return meta.Entry{}, fmt.Errorf("%s is not a directory", name)
+	}
+	w.dirCache[name] = entry.Inode
+	return entry, nil
+}
+
+func (w *worker) datasetRef(index int) (string, string) {
+	if w.datasetWriters < 1 {
+		return "", ""
+	}
+	return fmt.Sprintf("%s-w%02d", w.dataset, index%w.datasetWriters), fmt.Sprintf("f%010d", index/w.datasetWriters)
+}
+
+func gcd(a, b int) int {
+	for b != 0 {
+		a, b = b, a%b
+	}
+	return a
+}
+
+// dataIndex is a deterministic affine permutation of the dataset population.
+// Full read/write stages cover every file exactly once, but in reproducible
+// random order rather than one contiguous range per process.
+func (w *worker) dataIndex(logical int) int {
+	if !w.randomize || w.population <= 1 {
+		return logical
+	}
+	multiplier := int(w.salt%uint64(w.population-1)) + 1
+	for gcd(multiplier, w.population) != 1 {
+		multiplier++
+		if multiplier >= w.population {
+			multiplier = 1
+		}
+	}
+	offset := int((w.salt >> 32) % uint64(w.population))
+	return (logical*multiplier + offset) % w.population
+}
+
+func (w *worker) lookupDirName(name string) (meta.Entry, error) {
+	if inode, ok := w.dirCache[name]; ok {
+		return meta.Entry{Inode: inode, Name: name, Kind: meta.KindDirectory}, nil
+	}
+	entry, err := w.client.Lookup(w.ctx, 1, name)
+	if err != nil {
+		return meta.Entry{}, err
+	}
+	if entry.Kind != meta.KindDirectory {
+		return meta.Entry{}, fmt.Errorf("%s is not a directory", name)
+	}
+	w.dirCache[name] = entry.Inode
+	return entry, nil
+}
+
+func (w *worker) op(fn func() error) error {
+	started := time.Now()
+	if w.measureStart.IsZero() {
+		w.measureStart = started
+	}
+	err := fn()
+	elapsed := time.Since(started)
+	w.measureFinish = time.Now()
+	if err != nil {
+		w.failures++
+		return err
+	}
+	w.ops++
+	w.hist.add(elapsed)
+	return nil
+}
+
+func (w *worker) createEmpty() error {
+	for i := 0; i < w.count; i++ {
+		index := w.start + i
+		dir, err := w.ensureCreatedDir(w.createdDirName(index))
+		if err != nil {
+			return err
+		}
+		name := w.createdName(index)
+		if err := w.op(func() error {
+			entry, err := w.client.Create(w.ctx, dir.Inode, name, meta.KindFile, 0644, 0, 0)
+			if err == nil && (entry.Inode == 0 || entry.Kind != meta.KindFile || entry.Name != name) {
+				return fmt.Errorf("create returned mismatched entry %+v", entry)
+			}
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func fillPayload(buffer []byte, seed uint64) {
+	state := seed
+	for i := 0; i+8 <= len(buffer); i += 8 {
+		state += 0x9e3779b97f4a7c15
+		z := state
+		z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9
+		z = (z ^ (z >> 27)) * 0x94d049bb133111eb
+		z ^= z >> 31
+		binary.LittleEndian.PutUint64(buffer[i:i+8], z)
+	}
+	for i := len(buffer) &^ 7; i < len(buffer); i++ {
+		state += 0x9e3779b97f4a7c15
+		z := state
+		z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9
+		z = (z ^ (z >> 27)) * 0x94d049bb133111eb
+		z ^= z >> 31
+		buffer[i] = byte(z)
+	}
+}
+
+func payload(index int, size int, salt uint64) []byte {
+	data := make([]byte, size)
+	fillPayload(data, salt^uint64(index+1)*0xd6e8feb86659fd93)
+	return data
+}
+
+func (w *worker) writeNew() error {
+	if w.checkHash == nil {
+		w.checkHash = sha256.New()
+	}
+	for i := 0; i < w.count; i++ {
+		index := w.start + i
+		dir, err := w.ensureCreatedDir(w.createdDirName(index))
+		if err != nil {
+			return err
+		}
+		name := w.createdName(index)
+		body := payload(index, w.payloadBytes, w.salt)
+		if err := w.op(func() error {
+			file, err := w.client.CreateData(w.ctx, dir.Inode, name, int64(len(body)))
+			if err != nil {
+				return err
+			}
+			n, writeErr := file.WriteAt(w.ctx, body, 0)
+			if writeErr == nil && n != len(body) {
+				writeErr = io.ErrShortWrite
+			}
+			if writeErr == nil {
+				writeErr = file.Sync(w.ctx, true)
+			}
+			closeErr := file.Close(w.ctx)
+			return errors.Join(writeErr, closeErr)
+		}); err != nil {
+			return err
+		}
+		w.bytes += int64(len(body))
+		_, _ = w.checkHash.Write(body)
+		w.checksumBytes += int64(len(body))
+		if w.sampleEvery > 0 && i%w.sampleEvery == 0 {
+			if err := w.verifyFile(dir.Inode, name, body); err != nil {
+				return err
+			}
+			w.verified++
+		}
+	}
+	return nil
+}
+
+func (w *worker) verifyFile(parent uint64, name string, want []byte) error {
+	entry, err := w.client.Lookup(w.ctx, parent, name)
+	if err != nil {
+		return err
+	}
+	file, err := w.client.OpenData(w.ctx, entry.Inode)
+	if err != nil {
+		return err
+	}
+	got := make([]byte, len(want))
+	n, readErr := file.ReadAt(w.ctx, got, 0)
+	closeErr := file.Close(w.ctx)
+	if readErr == io.EOF {
+		readErr = nil
+	}
+	if readErr == nil && n != len(want) {
+		readErr = io.ErrUnexpectedEOF
+	}
+	if readErr == nil && !bytes.Equal(got, want) {
+		readErr = errors.New("checksum payload mismatch")
+	}
+	return errors.Join(readErr, closeErr)
+}
+
+func (w *worker) syncOnly() error {
+	files := make([]core.DataFile, 0, w.count)
+	closeAll := func() error {
+		var err error
+		for _, file := range files {
+			err = errors.Join(err, file.Close(w.ctx))
+		}
+		return err
+	}
+	for i := 0; i < w.count; i++ {
+		index := w.start + i
+		dir, err := w.ensureCreatedDir(w.createdDirName(index))
+		if err != nil {
+			w.failures++
+			_ = closeAll()
+			return err
+		}
+		name := w.createdName(index)
+		body := payload(index, w.payloadBytes, w.salt)
+		file, err := w.client.CreateData(w.ctx, dir.Inode, name, int64(len(body)))
+		if err != nil {
+			w.failures++
+			_ = closeAll()
+			return err
+		}
+		n, err := file.WriteAt(w.ctx, body, 0)
+		if err == nil && n != len(body) {
+			err = io.ErrShortWrite
+		}
+		if err == nil {
+			err = file.Sync(w.ctx, false)
+		}
+		if err != nil {
+			w.failures++
+			_ = file.Close(w.ctx)
+			_ = closeAll()
+			return err
+		}
+		w.bytes += int64(len(body))
+		files = append(files, file)
+	}
+	for _, file := range files {
+		if err := w.op(func() error { return file.Sync(w.ctx, true) }); err != nil {
+			_ = closeAll()
+			return err
+		}
+	}
+	return closeAll()
+}
+
+func (w *worker) lookupOnly() error {
+	for i := 0; i < w.count; i++ {
+		dirName, name := w.datasetRef(w.start + i)
+		if err := w.op(func() error {
+			dir, err := w.lookupDirName(dirName)
+			if err != nil {
+				return err
+			}
+			entry, err := w.client.Lookup(w.ctx, dir.Inode, name)
+			if err == nil && (entry.Kind != meta.KindFile || entry.Name != name) {
+				return fmt.Errorf("lookup returned %s/%s", entry.Name, entry.Kind)
+			}
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (w *worker) statOnly() error {
+	for i := 0; i < w.count; i++ {
+		dirName, name := w.datasetRef(w.start + i)
+		if err := w.op(func() error {
+			dir, err := w.lookupDirName(dirName)
+			if err != nil {
+				return err
+			}
+			entry, err := w.client.Lookup(w.ctx, dir.Inode, name)
+			if err != nil {
+				return err
+			}
+			attr, err := w.client.GetAttr(w.ctx, entry.Inode)
+			if err == nil && attr.Inode != entry.Inode {
+				return fmt.Errorf("stat inode mismatch")
+			}
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (w *worker) openOnly() error {
+	for i := 0; i < w.count; i++ {
+		dirName, name := w.datasetRef(w.start + i)
+		if err := w.op(func() error {
+			dir, err := w.lookupDirName(dirName)
+			if err != nil {
+				return err
+			}
+			entry, err := w.client.Lookup(w.ctx, dir.Inode, name)
+			if err != nil {
+				return err
+			}
+			file, err := w.client.OpenData(w.ctx, entry.Inode)
+			if err != nil {
+				return err
+			}
+			return file.Close(w.ctx)
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (w *worker) list() error {
+	for directory := w.worker; directory < w.datasetWriters; directory += w.workers {
+		name := fmt.Sprintf("%s-w%02d", w.dataset, directory)
+		dir, err := w.lookupDirName(name)
+		if err != nil {
+			return err
+		}
+		cursor := ""
+		for {
+			done := false
+			err := w.op(func() error {
+				var err error
+				entries, err := w.client.ReadDirectory(w.ctx, dir.Inode, cursor, 256)
+				if err != nil {
+					return err
+				}
+				w.entries += int64(len(entries))
+				if len(entries) == 0 {
+					done = true
+					return nil
+				}
+				cursor = entries[len(entries)-1].Name
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+			w.pages++
+			if done {
+				break
+			}
+		}
+	}
+	return nil
+}
+
+func (w *worker) readExisting() error {
+	if w.checkHash == nil {
+		w.checkHash = sha256.New()
+	}
+	for i := 0; i < w.count; i++ {
+		index := w.dataIndex(w.start + i)
+		dirName, name := w.datasetRef(index)
+		want := payload(index, w.payloadBytes, w.salt)
+		dir, err := w.lookupDirName(dirName)
+		if err != nil {
+			return err
+		}
+		got := make([]byte, len(want))
+		if err := w.op(func() error {
+			entry, err := w.client.Lookup(w.ctx, dir.Inode, name)
+			if err != nil {
+				return err
+			}
+			file, err := w.client.OpenData(w.ctx, entry.Inode)
+			if err != nil {
+				return err
+			}
+			n, readErr := file.ReadAt(w.ctx, got, 0)
+			closeErr := file.Close(w.ctx)
+			if readErr == io.EOF {
+				readErr = nil
+			}
+			if readErr == nil && n != len(want) {
+				readErr = io.ErrUnexpectedEOF
+			}
+			if readErr == nil && !bytes.Equal(got, want) {
+				readErr = errors.New("read payload mismatch")
+			}
+			return errors.Join(readErr, closeErr)
+		}); err != nil {
+			return err
+		}
+		w.bytes += int64(len(got))
+		w.verified++
+		_, _ = w.checkHash.Write(got)
+		w.checksumBytes += int64(len(got))
+	}
+	return nil
+}
+
+func (w *worker) writeExisting() error {
+	for i := 0; i < w.count; i++ {
+		index := w.dataIndex(w.start + i)
+		dirName, name := w.datasetRef(index)
+		dir, err := w.lookupDirName(dirName)
+		if err != nil {
+			return err
+		}
+		body := payload(index, w.payloadBytes, w.salt)
+		if err := w.op(func() error {
+			entry, err := w.client.Lookup(w.ctx, dir.Inode, name)
+			if err != nil {
+				return err
+			}
+			file, err := w.client.OpenData(w.ctx, entry.Inode)
+			if err != nil {
+				return err
+			}
+			n, writeErr := file.WriteAt(w.ctx, body, 0)
+			if writeErr == nil && n != len(body) {
+				writeErr = io.ErrShortWrite
+			}
+			if writeErr == nil {
+				writeErr = file.Sync(w.ctx, true)
+			}
+			return errors.Join(writeErr, file.Close(w.ctx))
+		}); err != nil {
+			return err
+		}
+		w.bytes += int64(len(body))
+		if w.sampleEvery > 0 && i%w.sampleEvery == 0 {
+			if err := w.verifyFile(dir.Inode, name, body); err != nil {
+				return err
+			}
+			w.verified++
+		}
+	}
+	return nil
+}
+
+func (w *worker) appendExisting() error {
+	for i := 0; i < w.count; i++ {
+		index := w.start + i
+		dirName, name := w.datasetRef(index)
+		dir, err := w.lookupDirName(dirName)
+		if err != nil {
+			return err
+		}
+		body := payload(index, w.payloadBytes, w.salt)
+		var offset int64
+		if err := w.op(func() error {
+			entry, err := w.client.Lookup(w.ctx, dir.Inode, name)
+			if err != nil {
+				return err
+			}
+			file, err := w.client.OpenData(w.ctx, entry.Inode)
+			if err != nil {
+				return err
+			}
+			appender, ok := file.(core.AtomicAppender)
+			if !ok {
+				_ = file.Close(w.ctx)
+				return errors.New("atomic append capability unavailable")
+			}
+			var n int
+			var appendErr error
+			offset, n, appendErr = appender.Append(w.ctx, body)
+			if appendErr == nil && n != len(body) {
+				appendErr = io.ErrShortWrite
+			}
+			if appendErr == nil {
+				appendErr = file.Sync(w.ctx, true)
+			}
+			return errors.Join(appendErr, file.Close(w.ctx))
+		}); err != nil {
+			return err
+		}
+		if i == 0 {
+			w.checks[fmt.Sprintf("append-%d-offset", index)] = strconv.FormatInt(offset, 10)
+		}
+		w.bytes += int64(len(body))
+		if w.sampleEvery > 0 && i%w.sampleEvery == 0 {
+			entry, lookupErr := w.client.Lookup(w.ctx, dir.Inode, name)
+			if lookupErr != nil {
+				return lookupErr
+			}
+			file, openErr := w.client.OpenData(w.ctx, entry.Inode)
+			if openErr != nil {
+				return openErr
+			}
+			got := make([]byte, len(body))
+			n, readErr := file.ReadAt(w.ctx, got, offset)
+			closeErr := file.Close(w.ctx)
+			if readErr == io.EOF {
+				readErr = nil
+			}
+			if readErr == nil && (n != len(body) || !bytes.Equal(got, body)) {
+				readErr = errors.New("append readback mismatch")
+			}
+			if readErr != nil || closeErr != nil {
+				return errors.Join(readErr, closeErr)
+			}
+			w.verified++
+		}
+	}
+	return nil
+}
+
+func (w *worker) renameFiles() error {
+	for i := 0; i < w.count; i++ {
+		index := w.start + i
+		dirName, base := w.datasetRef(index)
+		dir, err := w.lookupDirName(dirName)
+		if err != nil {
+			return err
+		}
+		from := w.renameFrom + strings.TrimPrefix(base, "f")
+		to := w.renameTo + strings.TrimPrefix(base, "f")
+		if err := w.op(func() error {
+			return w.client.RenameEntry(w.ctx, dir.Inode, from, dir.Inode, to)
+		}); err != nil {
+			return err
+		}
+		if i%1024 == 0 {
+			entry, err := w.client.Lookup(w.ctx, dir.Inode, to)
+			if err != nil {
+				return err
+			}
+			if _, err = w.client.Lookup(w.ctx, dir.Inode, from); !errors.Is(err, meta.ErrNotFound) {
+				return fmt.Errorf("renamed source %s remains: %v", from, err)
+			}
+			w.verified++
+			_ = entry
+		}
+	}
+	return nil
+}
+
+func (w *worker) deleteFiles() error {
+	for i := 0; i < w.count; i++ {
+		index := w.start + i
+		dirName, base := w.datasetRef(index)
+		dir, err := w.lookupDirName(dirName)
+		if err != nil {
+			return err
+		}
+		name := w.renameFrom + strings.TrimPrefix(base, "f")
+		if err := w.op(func() error {
+			return w.client.Unlink(w.ctx, dir.Inode, name, meta.UnlinkNonDirectory)
+		}); err != nil {
+			return err
+		}
+		if i%1024 == 0 {
+			if _, err := w.client.Lookup(w.ctx, dir.Inode, name); !errors.Is(err, meta.ErrNotFound) {
+				return fmt.Errorf("deleted name %s remains: %v", name, err)
+			}
+			w.verified++
+		}
+	}
+	return nil
+}
+
+func (w *worker) verifyDataset() error {
+	if w.checkHash == nil {
+		w.checkHash = sha256.New()
+	}
+	for i := 0; i < w.count; i++ {
+		index := w.dataIndex(w.start + i)
+		dirName, name := w.datasetRef(index)
+		dir, err := w.lookupDirName(dirName)
+		if err != nil {
+			return err
+		}
+		want := payload(index, w.payloadBytes, w.salt)
+		if err := w.op(func() error { return w.verifyFile(dir.Inode, name, want) }); err != nil {
+			return err
+		}
+		w.verified++
+		_, _ = w.checkHash.Write(want)
+		w.checksumBytes += int64(len(want))
+	}
+	return nil
+}
+
+func (w *worker) prepareShared() error {
+	if w.worker != 0 {
+		return nil
+	}
+	if w.sharedBytes < 1 {
+		return errors.New("shared bytes must be positive")
+	}
+	entry, err := w.client.Create(w.ctx, 1, w.path, meta.KindFile, 0644, 0, 0)
+	if err != nil {
+		return err
+	}
+	file, err := w.client.OpenData(w.ctx, entry.Inode)
+	if err != nil {
+		return err
+	}
+	if err = file.Truncate(w.ctx, w.sharedBytes); err == nil {
+		err = file.Sync(w.ctx, true)
+	}
+	return errors.Join(err, file.Close(w.ctx))
+}
+
+func (w *worker) rangeWrite() error {
+	entry, err := w.client.Lookup(w.ctx, 1, w.path)
+	if err != nil {
+		return err
+	}
+	children := int((w.sharedBytes + int64(w.payloadBytes) - 1) / int64(w.payloadBytes))
+	for window := w.worker; window < children; window += w.workers {
+		body := payload(window, w.payloadBytes, w.salt)
+		if err := w.op(func() error {
+			file, err := w.client.OpenData(w.ctx, entry.Inode)
+			if err != nil {
+				return err
+			}
+			n, writeErr := file.WriteAt(w.ctx, body, int64(window*w.payloadBytes))
+			if writeErr == nil && n != len(body) {
+				writeErr = io.ErrShortWrite
+			}
+			return errors.Join(writeErr, file.Close(w.ctx))
+		}); err != nil {
+			return err
+		}
+		w.bytes += int64(len(body))
+	}
+	file, err := w.client.OpenData(w.ctx, entry.Inode)
+	if err != nil {
+		return err
+	}
+	return errors.Join(file.Sync(w.ctx, true), file.Close(w.ctx))
+}
+
+func (w *worker) verifyShared() error {
+	entry, err := w.client.Lookup(w.ctx, 1, w.path)
+	if err != nil {
+		return err
+	}
+	file, err := w.client.OpenData(w.ctx, entry.Inode)
+	if err != nil {
+		return err
+	}
+	defer file.Close(w.ctx)
+	children := int((w.sharedBytes + int64(w.payloadBytes) - 1) / int64(w.payloadBytes))
+	hasher := sha256.New()
+	for window := 0; window < children; window++ {
+		want := payload(window, w.payloadBytes, w.salt)
+		got := make([]byte, len(want))
+		n, readErr := file.ReadAt(w.ctx, got, int64(window*w.payloadBytes))
+		if readErr == io.EOF {
+			readErr = nil
+		}
+		if readErr == nil && n != len(got) {
+			readErr = io.ErrUnexpectedEOF
+		}
+		if readErr == nil && !bytes.Equal(got, want) {
+			readErr = fmt.Errorf("shared range %d checksum mismatch", window)
+		}
+		if readErr != nil {
+			return readErr
+		}
+		_, _ = hasher.Write(got)
+	}
+	w.checksumBytes = w.sharedBytes
+	w.checks["shared_sha256"] = hex.EncodeToString(hasher.Sum(nil))
+	w.verified = int64(children)
+	return nil
+}
+
+func (w *worker) deleteShared() error {
+	entry, err := w.client.Lookup(w.ctx, 1, w.path)
+	if err != nil {
+		return err
+	}
+	if err = w.client.Unlink(w.ctx, 1, w.path, meta.UnlinkNonDirectory); err != nil {
+		return err
+	}
+	if _, err = w.client.Lookup(w.ctx, 1, w.path); !errors.Is(err, meta.ErrNotFound) {
+		return fmt.Errorf("shared file %s remains after unlink: %v", w.path, err)
+	}
+	w.checks["deleted"] = "true"
+	w.checks["unlinked_inode"] = strconv.FormatUint(entry.Inode, 10)
+	return nil
+}
+
+func main() {
+	data, err := run()
+	if resultOutput != "" {
+		encoded, encodeErr := json.MarshalIndent(data, "", "  ")
+		if encodeErr == nil {
+			encoded = append(encoded, '\n')
+			encodeErr = os.WriteFile(resultOutput, encoded, 0600)
+		}
+		err = errors.Join(err, encodeErr)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

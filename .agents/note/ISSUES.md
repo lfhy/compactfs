@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-22 多 Writer benchmark：当前计划尚无正式 evidence 结果；CAS、RAID/EC、SIGKILL/掉电和跨物理机未覆盖，runner 必须报告 SKIP/unsupported。严格上限为每数据集合/每 cell 1,000,000 文件；测试通过后仍只能称共享主机 loopback 多进程，不得外推跨机吞吐。
+
 - 2026-11-22 当前更正：跨 NodeID pending startup 已解除旧 guard，但仅限 durable Raft anchor/hard state 和 `InspectSnapshotForConfig` 完整验证后的 `InstallSnapshotBase` 路径；placement source identity 已从 payload 取得、local identity 从目标/初始化路径独立取得，journal v2 分开保存 source/candidate 摘要，`VerifySnapshotRebase` 在发布前重跑逻辑 fingerprint。剩余阻塞是运行中 InstallSnapshot、`RestoreLocalSnapshot` 后自动重启或活动 Store fresh 替换，以及真实 3 Meta 子进程追赶/分区/强杀。本文下面较早条目中“跨 NodeID 仍被 guard 拒绝”或“尚未传入 source identity”的描述已被本提交取代；旧 v1 installation journal 只会 fail closed，需要停机人工检查，不会自动迁移。
 
 - 2026-11-22：`utils/raft.CompactWAL` 与 `Authority.CompactRaftWAL` 都是未接生产/CLI/admin 的 manual primitive，没有自动触发策略；Authority 门禁虽用真实单节点加权 Raft 和 bbolt 测试覆盖 leader/watermark/proof/重启 tail，测试仍是进程内事务/文件故障注入，尚未在真实子进程写事务或已删除前缀/已写 marker/restart 窗口执行 SIGKILL、掉电或 torn-write。缺失证据包括：进程在删前缀+写 marker 事务提交前后强杀、目录/文件系统持久化返回失败、真实 crash 后 snapshot+tail 恢复和 freelist 页面可复用；不能据此声称生产自动日志压缩或物理文件缩小。启用前还需完成生产 follower InstallSnapshot、可信 placement identity、活动 Store fresh restore 和运营层调用边界。

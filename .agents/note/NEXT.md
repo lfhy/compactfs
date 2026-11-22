@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-22 多 Writer：先在干净 detached worktree 使用已提交 harness 重跑 `smoke`，再运行 `--profile evidence`（1M 仅作为真实32进程 Create setup 后的 lookup/stat/list c=32；100k data 仅 random read c=32），从当前版本重新取 c=1/c>1、CPU/RSS/GC、backend 字节和放大证据，生成 docs 报告。不得复用 smoke 或旧版本数字。
+
 - 2026-11-22 当前下一步：跨 NodeID pending startup、Authority destination base 重写、placement source/local identity、最终 candidate 复核与 journal v2 已接线。接下来先做运行中 follower InstallSnapshot 的真实 transport/上限/取消与 `RestoreLocalSnapshot` 后自动重启或活动 Store fresh 替换，再跑真实 3 Meta 子进程追赶、分区、强杀和 destination 重开；这些完成前不得启用 WAL compaction，也不得宣称运行中 follower 已可恢复。
 
 - 2026-11-22 更新：`utils/raft` 已有 manual-only `Node.CompactWAL(ctx)`，`fs/cluster/authority` 已有同样默认关闭、无生产/CLI/admin 调用者的 `CompactRaftWAL(ctx)` 门禁；它要求 active leader、fresh ReadBarrier、逐域 native watermark 重验、进程内 verified proof，并在 compact 后复核 leader/term。下一步先把生产 follower InstallSnapshot/placement source identity/native fresh restore 完整接线并验证，再由上层提供明确的运营触发、并发/故障策略和真实 SIGKILL/掉电窗口；启用自动压缩前不得把 freelist 页回收表述为文件缩小。
