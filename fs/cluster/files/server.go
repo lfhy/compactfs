@@ -563,7 +563,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 			}
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			if _, err := f.file.SetAttr(ctx, core.AttrUpdate{}); err != nil {
+			if err := f.file.Sync(ctx, true); err != nil {
 				return failure(err), nil
 			}
 		}
@@ -687,7 +687,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		if source := s.files[q.Inode]; source != nil {
 			source.mu.Lock()
 			defer source.mu.Unlock()
-			if _, err := source.file.SetAttr(ctx, core.AttrUpdate{}); err != nil {
+			if err := source.file.Sync(ctx, true); err != nil {
 				return failure(err), nil
 			}
 		}

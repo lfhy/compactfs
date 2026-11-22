@@ -40,7 +40,7 @@ type integrationFixture struct {
 	closed  bool
 }
 
-func newIntegrationFixture(tb testing.TB, root string, staged bool, chunkSize int) *integrationFixture {
+func newIntegrationFixture(tb testing.TB, root string, staged bool, chunkSize int, history ...bool) *integrationFixture {
 	tb.Helper()
 	objects, err := backend.NewLocal(filepath.Join(root, "objects"))
 	if err != nil {
@@ -54,12 +54,16 @@ func newIntegrationFixture(tb testing.TB, root string, staged bool, chunkSize in
 			tb.Fatal(err)
 		}
 	}
-	storage, err := core.New(core.Config{
+	config := core.Config{
 		Metadata: &meta.Options{Path: metadataPath, Engine: meta.EngineBolt},
 		Chunks:   &chunk.Store{Backend: objects, Codec: codec.Raw{}}, Staging: raw,
 		ChunkSize: chunkSize, Workers: 2, WriteQueue: 8,
 		Read: &core.ReadConfig{CacheBytes: int64(4 * chunkSize), Workers: 2},
-	})
+	}
+	if len(history) > 0 && history[0] {
+		config.History = &core.HistoryConfig{MaxVersions: 64}
+	}
+	storage, err := core.New(config)
 	if err != nil {
 		if raw != nil {
 			_ = raw.Close()

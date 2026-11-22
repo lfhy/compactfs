@@ -132,6 +132,42 @@ func TestRemoteEntryVersionCASPublishesOnlyObservedTarget(t *testing.T) {
 	}
 }
 
+func TestRemoteRenamePreflightDoesNotCreateSetattrHistory(t *testing.T) {
+	fixture := newIntegrationFixture(t, t.TempDir(), false, 4096, true)
+	client := fixture.dial("writer", nil)
+	renamer := fixture.dial("writer", nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	entry := createRemoteVersionFile(t, ctx, client, "history-source", []byte("payload"))
+	holder, err := client.OpenData(ctx, entry.Inode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close(ctx)
+	if fixture.server.files[entry.Inode] == nil {
+		t.Fatal("rename source was not cached by the server")
+	}
+	before, err := fixture.storage.HistoryVersions(ctx, meta.HistoryQuery{Inode: entry.Inode, Limit: 64})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := renamer.RenameEntry(ctx, 1, "history-source", 1, "history-renamed"); err != nil {
+		t.Fatal(err)
+	}
+	after, err := fixture.storage.HistoryVersions(ctx, meta.HistoryQuery{Inode: entry.Inode, Limit: 64})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) <= len(before) {
+		t.Fatalf("rename did not record its own history: before=%d after=%d", len(before), len(after))
+	}
+	for _, version := range after {
+		if version.Operation == "setattr" {
+			t.Fatalf("rename preflight recorded a synthetic setattr history: %+v", version)
+		}
+	}
+}
+
 func TestRemoteEntryVersionReplacementHasOneWinner(t *testing.T) {
 	fixture := newIntegrationFixture(t, t.TempDir(), false, 4096)
 	one, two := fixture.dial("writer", nil), fixture.dial("writer", nil)
