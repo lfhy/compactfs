@@ -12,6 +12,8 @@
 
 2026-11-23 九种阵列布局真实回归：[multiwriter-arrays-nine-layout-d23299d.md](multiwriter-arrays-nine-layout-d23299d.md)与[精简 JSON](multiwriter-arrays-nine-layout-d23299d-summary.json)绑定干净 `d23299d`、二进制 SHA、原始 result/run.log SHA。single/raid0/raid1/raid5/raid6/raid10/raid50/raid60/ec 均完成健康 FUSE 写读、sync、8,668,228-byte 完整校验、按容错边界丢失成员后的降级读回、修复 6 个对象与 backend 元数据重建；raid1 负控重复 daemon mount。所有成员是同盘本机目录，只证明布局兼容和本机恢复，不证明并发 Writer、partial-stripe、物理盘、重建期间写或吞吐。
 
+2026-11-23 当前 HEAD 的 RAID/EC 多 Writer 源码边界与真实子进程验证设计见[审计](array-multiwriter-concurrency-audit-766eae3.md)。产品没有共享 partial stripe 原位更新；Put/PutImmutable/Delete/Repair 在所选组主成员的 per-object marker 串行化，同 key 竞争 fail closed。审计明确区分返回值、主记录/tombstone 已发布、Repair/Delete 复活、丢失成员和 RAID10/50/60 非受影响组边界；设计不是并发 PASS 结果，必须另跑并保存原始 report/events/tree/SHA 与清理终态。
+
 2026-11-23 gateway 三 codec 真实回归：[multiwriter-gateway-three-codec-d23299d.md](multiwriter-gateway-three-codec-d23299d.md)与[精简 JSON](multiwriter-gateway-three-codec-d23299d-summary.json)绑定干净 `d23299d`、纯 Go 二进制 SHA、三份外部 report/run.log SHA。raw/gzip/zstd 各一次均 `success=true`、8 checks，三 Data 的重复写去重计数不变、删除首引用后完整读回；raw 不缩小、gzip/zstd 每个 RF3 Data payload 低于 4 MiB 逻辑正文。该证据只升级三网关功能与当前 codec 去重回归，不证明大文件、吞吐、跨机或物理故障。
 
 2026-11-23 weighted local-only 三轮真实回归：[multiwriter-weighted-cluster-98a6f1c.md](multiwriter-weighted-cluster-98a6f1c.md)与[精简 JSON](multiwriter-weighted-cluster-98a6f1c-summary.json)绑定干净 `98a6f1c`、纯 Go 二进制 SHA、三份外部 report/run.log SHA，覆盖 open-handle rename/unlink、多数派与全链路切断、恢复收敛、active Meta SIGKILL、Meta 重启、authority-only 丢失和 RF3 repair；每轮`success=true`、19 owned 进程且 `cleanup=clean`。产品修复 `44ae583` 解释旧进程退出的根因。该证据只升级同机进程故障功能矩阵，不证明物理掉电、跨物理机分区、RAID/EC 或吞吐。
