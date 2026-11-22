@@ -3,7 +3,9 @@ package authority
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,7 +26,7 @@ const (
 	localSnapshotMaxDomains    = 64
 	localSnapshotEntryFrameMax = 4
 	localSnapshotMaxEntryBytes = 64 << 20
-	localSnapshotFormat       = "compactfs-authority-local-snapshot"
+	localSnapshotFormat        = "compactfs-authority-local-snapshot"
 )
 
 // SnapshotDomain is one domain's opaque native state at an Authority applied
@@ -484,7 +486,38 @@ func decodeLocalSnapshot(payload []byte) (localSnapshotHeader, []SnapshotDomain,
 func (a *Authority) RestoreLocalSnapshot(ctx context.Context, snapshot raft.Snapshot) error {
 	header, domains, _, err := a.inspectLocalSnapshot(ctx, snapshot)
 	if err != nil {
-		return err
+		localErr := err
+		if err = ctx.Err(); err != nil {
+			return errors.Join(localErr, err)
+		}
+		// A runtime InstallSnapshot persists its Raft anchor before invoking this
+		// callback. Only a payload that independently validates as a complete v2
+		// cut can be classified for recovery; corrupt snapshots and destination
+		// identity mismatches stay ordinary fail-closed errors.
+		independentHeader, independentDomains, independentJournal, independentErr := inspectSnapshotForConfig(a.cfg, snapshot)
+		if independentErr != nil {
+			return errors.Join(localErr, fmt.Errorf("validate snapshot as a startup base: %w", independentErr))
+		}
+		materialized, restartable, classifyErr := a.classifyLocalSnapshotReplacement(ctx, independentHeader, independentJournal)
+		if classifyErr != nil {
+			return errors.Join(localErr, classifyErr)
+		}
+		if materialized {
+			// Startup installed this exact cut as the destination Authority base
+			// before opening native domains. The payload header retains the source
+			// NodeID, so local inspection cannot apply its normal same-node identity
+			// rule. The independently validated journal and the exact local base
+			// status above prove that this is the same committed application state.
+			header, domains = independentHeader, independentDomains
+		} else if restartable {
+			state := snapshotRestartState(snapshot, independentHeader, a.cfg, a.localCommitted())
+			a.setSnapshotRestartRequired(state)
+			return fmt.Errorf("%w: generation=%d index=%d term=%d source=%s destination=%s local_committed=%d",
+				ErrSnapshotRestartRequired, state.Generation, state.LastIncludedIndex, state.LastIncludedTerm,
+				state.SourceNodeID, state.DestinationNodeID, state.LocalCommitted)
+		} else {
+			return localErr
+		}
 	}
 	a.mu.RLock()
 	participants := make(map[string]SnapshotParticipant, len(a.snapshots))
@@ -512,6 +545,99 @@ func (a *Authority) RestoreLocalSnapshot(ctx context.Context, snapshot raft.Snap
 		}
 	}
 	return nil
+}
+
+// classifyLocalSnapshotReplacement distinguishes an exact base that startup
+// already installed from a behind-but-matching local journal that needs a
+// restart. An ahead, divergent or otherwise unverifiable journal is not eligible
+// for either path. RestoreLocalSnapshot calls it without the Authority gate.
+func (a *Authority) classifyLocalSnapshotReplacement(ctx context.Context, header localSnapshotHeader, journal []Entry) (materialized, restartable bool, err error) {
+	status, _ := a.snapshotState()
+	target := header.Authority.Applied
+	if status.ClusterID != a.cfg.ClusterID || status.NodeID != a.cfg.NodeID || status.PeerNodeID != a.cfg.PeerNodeID ||
+		status.Incarnation != a.cfg.Incarnation || status.Epoch != a.cfg.Epoch || status.Role != a.cfg.Role ||
+		status.Consensus != "weighted-raft" || status.Committed > target || status.Applied > status.Committed ||
+		status.Committed > status.Last {
+		return false, false, errors.New("local Authority state is not a replaceable snapshot prefix")
+	}
+	if status.Committed > 0 {
+		if status.Committed > uint64(len(journal)) || status.HeadHash != journal[status.Committed-1].Hash {
+			return false, false, errors.New("local Authority head differs from the snapshot journal")
+		}
+	}
+	err = a.db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(entriesBucket)
+		if bucket == nil {
+			return ErrSequence
+		}
+		for sequence := uint64(1); sequence <= status.Committed; sequence++ {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			value := bucket.Get(seqKey(sequence))
+			if value == nil {
+				return errors.New("local Authority prefix is missing a journal entry")
+			}
+			expected, err := json.Marshal(journal[sequence-1])
+			if err != nil {
+				return err
+			}
+			if !bytes.Equal(value, expected) {
+				return errors.New("local Authority journal diverges from the snapshot prefix")
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return false, false, err
+	}
+	if status.Committed != target {
+		return false, true, nil
+	}
+	if status.Last != target || status.Applied != target ||
+		status.HeadHash != header.Authority.HeadHash || len(status.DomainApplied) != len(header.Authority.DomainApplied) {
+		return false, true, nil
+	}
+	for domain, sequence := range header.Authority.DomainApplied {
+		if status.DomainApplied[domain] != sequence {
+			return false, true, nil
+		}
+	}
+	return true, false, nil
+}
+
+func (a *Authority) localCommitted() uint64 {
+	status, _ := a.snapshotState()
+	return status.Committed
+}
+
+func snapshotRestartState(snapshot raft.Snapshot, header localSnapshotHeader, cfg Config, localCommitted uint64) SnapshotRestartState {
+	sum := sha256.Sum256(snapshot.Payload)
+	return SnapshotRestartState{
+		Generation: snapshot.Generation, LastIncludedIndex: snapshot.LastIncludedIndex,
+		LastIncludedTerm: snapshot.LastIncludedTerm, Commit: snapshot.Commit, Applied: snapshot.Applied,
+		PayloadSHA256: hex.EncodeToString(sum[:]), SourceNodeID: header.NodeID,
+		DestinationNodeID: cfg.NodeID, LocalCommitted: localCommitted,
+	}
+}
+
+func (a *Authority) setSnapshotRestartRequired(state SnapshotRestartState) {
+	a.restartMu.Lock()
+	if !a.restartSet || state.Generation > a.restart.Generation ||
+		state.Generation == a.restart.Generation && (state.LastIncludedIndex > a.restart.LastIncludedIndex ||
+			state.LastIncludedIndex == a.restart.LastIncludedIndex && state.LastIncludedTerm > a.restart.LastIncludedTerm) {
+		a.restart = state
+		a.restartSet = true
+	}
+	a.restartMu.Unlock()
+}
+
+// SnapshotRestartRequired returns the highest runtime InstallSnapshot cut that
+// was durably published but could not be materialized in this process.
+func (a *Authority) SnapshotRestartRequired() (SnapshotRestartState, bool) {
+	a.restartMu.RLock()
+	defer a.restartMu.RUnlock()
+	return a.restart, a.restartSet
 }
 
 // InspectLocalSnapshot validates a CPFSAUS1 payload against this node's retained

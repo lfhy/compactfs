@@ -35,6 +35,9 @@ type Authority struct {
 	domains     map[string]ApplyFunc
 	watermarks  map[string]func(context.Context) (uint64, error)
 	snapshots   map[string]SnapshotParticipant
+	restartMu   sync.RWMutex
+	restart     SnapshotRestartState
+	restartSet  bool
 	closed      bool
 	raft        *authorityRaft
 	raftApplyMu sync.Mutex

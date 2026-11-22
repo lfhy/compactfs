@@ -27,7 +27,26 @@ var (
 	ErrSequence      = errors.New("invalid metadata authority sequence")
 	ErrFenceRequired = errors.New("successful external fencing is required")
 	ErrClosed        = errors.New("metadata authority is closed")
+	// ErrSnapshotRestartRequired reports a durable runtime InstallSnapshot that
+	// can only be materialized by a controlled process restart. It is never a
+	// substitute for an ordinary validation, identity or journal divergence error.
+	ErrSnapshotRestartRequired = errors.New("runtime snapshot install requires a controlled restart")
 )
+
+// SnapshotRestartState identifies the exact durable snapshot cut whose native
+// state could not be replaced in the running process. A new Authority starts
+// without this state; it is only an in-process handoff to the Meta supervisor.
+type SnapshotRestartState struct {
+	Generation        uint64
+	LastIncludedIndex uint64
+	LastIncludedTerm  uint64
+	Commit            uint64
+	Applied           uint64
+	PayloadSHA256     string
+	SourceNodeID      string
+	DestinationNodeID string
+	LocalCommitted    uint64
+}
 
 type ApplyFunc func(context.Context, uint64, []byte) error
 
