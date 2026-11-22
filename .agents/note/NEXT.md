@@ -1,5 +1,8 @@
 # 恢复与下一步
 
+- 2026-11-22 真实 CLI 活跃 owner 负控已完成并待提交；旧 Writer 覆盖负控也已通过。下一步优先接通活动 placement Store hot swap 或补真实掉电/torn write 的可用证据；正式 evidence 基准仍绑定旧 `bd7d4b6`，继续只读跟进，完成后单独审查 report/summary/SHA。
+
+
 - 2026-11-22 旧 Writer 覆盖负控已实际通过并待提交；下一步补真实 `cpfs array lock inspect/remove` 与暂停/已崩溃 owner 的 CLI 子进程负控（含替换 marker 保留），再把结论写入 ISSUES。正式 evidence 基准仍在跑，完成后单独审查原始 report/summary/SHA，不得与当前脚本语义混写。
 
 

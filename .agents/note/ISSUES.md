@@ -1,5 +1,8 @@
 # 未完成验收
 
+- 2026-11-22 `array lock remove` 没有活性判断：真实产品二进制可在测试进程仍持有 owner marker 时按 fingerprint 删除；错误 fingerprint 保留 marker 只证明条件删除正确，不证明不会误清理活跃 writer。该命令只在全部本地与分布式 writer 已停止时可用，不能替代在线 fencing、TTL 或跨机 takeover。
+
+
 - 2026-11-22 旧/新混跑没有互操作协议：固定 `94f72f7` 旧 Writer 在真实 RAID1 上可覆盖 HEAD Writer 已确认的同 key 内容，两成员提交记录都被改回旧 payload；旧版本不创建/不检查 owner marker，没有格式版本或 capability 让新版本提前拒绝。只能证明“旧 Writer 会覆盖”，不能宣称不会被覆盖。`bin/` 中旧 artifact 元数据版本为 7 或 `vcs.modified`，不得作为基线；必须使用 `scripts/verify-array-legacy-writer.sh` 的隔离 worktree。
 
 

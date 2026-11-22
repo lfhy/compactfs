@@ -1,5 +1,8 @@
 # 当前阶段
 
+- 2026-11-22 真实 CLI 活跃 owner 负控：新增 opt-in `TestArrayLockProcessCleanupDoesNotCheckOwnerLiveness`（`CPFS_ARRAY_LOCK_BINARY`）。测试进程用真实 Local `AcquireOwner` 持有 marker，独立产品二进制 `array lock inspect --json` 读取指纹；错误 fingerprint remove 失败且 marker 保留；正确 fingerprint `remove --yes` 在 owner 仍存活时成功删除，随后 inspect 无可读 marker。`-count=5` 通过。该结果证明 `array lock remove` 是停写后的条件清理，不是活性探测或在线 fencing。
+
+
 - 2026-11-22 旧 Writer 覆盖负控：新增 opt-in `TestLegacyArrayWriterOverwritesNewCommitNegative`、`fs/backend/testdata/array_legacy_writer`（新旧 API 通用 helper）与 `scripts/verify-array-legacy-writer.sh`。脚本从固定 `94f72f7671cfc6cba5199770877f5dc461120419` 建隔离 worktree，复制 helper 后用旧模块纯 Go 构建，`-ldflags -X main.buildRevision` 自报 revision 并核对 worktree HEAD 和二进制 SHA-256。真实 RAID1 两名 Local：旧 Writer 读空 record、上传分片后在提交 record 前被 publication gate 暂停；HEAD Writer Put 成功并读回新 payload；释放后旧 Writer 返回成功并覆盖为旧 payload，两成员 record 一致。实测 helper SHA-256 `03a00d7731bfd3f50c3f967c05c876480f7e7c653fceef8b06aaf70a42d8dd83`。该负控证明旧版本没有互操作 fencing，不构成安全保证；默认测试 skip，随机化 `SIGSTOP` 不作为证据。
 
 

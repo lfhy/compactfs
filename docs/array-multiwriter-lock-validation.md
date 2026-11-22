@@ -188,6 +188,10 @@ legacy writer returned success and restored "payload-from-legacy-94f72f7" after 
 
 这不是安全保证，而是证明旧二进制没有互操作协议：它既不读也不检查 owner marker，没有 `ErrArrayBusy`、等待或版本协商。测试为 opt-in（需要 `CPFS_LEGACY_ARRAY_WRITER`），默认 skip；测试结束后逐成员比较提交记录，避免只靠 `Array.Get` 的 primary 读判定。
 
+## 真实 CLI 活跃 owner 负控
+
+`cmd/array/array_lock_process_test.go` 的 opt-in 测试 `TestArrayLockProcessCleanupDoesNotCheckOwnerLiveness` 需要 `CPFS_ARRAY_LOCK_BINARY` 指向已构建产品二进制。测试进程通过真实 Local `AcquireOwner` 持有 marker，独立 `compactfs array lock inspect --json` 读出指纹；用 64 个 `0` 的 fingerprint 执行 remove 必须失败并保留 marker；再用正确 fingerprint 加 `--yes` 删除成功，即使测试进程（owner）仍存活；之后 inspect 返回失败。该证据说明 `array lock remove` 只能作为停写后的维护操作，不能解释为活性探测、TTL 或在线旧 Writer fencing。
+
 ## 边界
 
 - 跨进程条件性依赖叶 backend 的真实条件创建与 owner-safe 删除语义。Linux Local 与 S3

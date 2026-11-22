@@ -1,6 +1,7 @@
 # cmd/array：阵列修复命令
 
 继承[命令约定](../AGENTS.md)。
+- 2026-11-22 真实 CLI 负控：`TestArrayLockProcessCleanupDoesNotCheckOwnerLiveness` 为 opt-in（`CPFS_ARRAY_LOCK_BINARY` 指向已构建产品二进制）。测试进程持有 owner marker，独立 `compactfs array lock inspect` 读出指纹；错误指纹 remove 必须失败且 marker 保留；正确指纹 remove 在 owner 仍存活时成功，随后 inspect 无可读 marker。该测试证明 CLI 是停写后的离线维护入口，不是活性探测或在线 fencing。
 
 array repair --all/--key 在原配置校验后取得 metadata writer 锁，只打开 backend，不创建 core 或 codec worker。已有 DB 校验持久布局；DB 丢失可先修对象后 rebuild。失败报告已完成数量，不把部分修复当成功。
 
