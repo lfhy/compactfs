@@ -256,6 +256,16 @@ Shutdown，等待 listener 与全部已准入 handler 退出，`errors.Join` 保
 端口 0 将实际地址写到 stderr；路由只允许 `/debug/pprof/`、cmdline、profile、symbol、trace
 和 heap/allocs/goroutine/block/mutex/threadcreate，其他路径 404，不并入 health 或对外端口。
 
+`scripts/profile-multiwriter.py` 只包装现有 multiwriter benchmark，不进入产品调用路径。
+它默认以 `--profile smoke --pprof` 启动子 benchmark，逐行复制 stdout/stderr，只从 aggregate
+stderr 解析六个 listener 端口和 `cluster ready` 的启动 leader，再用字面 `127.0.0.1` 直连
+leader Meta 与选定 Data；不读取子进程日志中的角色行，也不接受外部 host。就绪后并发请求
+有限 CPU `profile?seconds=N`、heap、allocs、goroutine、mutex、block，记录每项状态、字节、
+SHA-256 和错误。benchmark 先退出时取消未完成的 socket 下载；空 body、非法 protobuf、
+非200 或不完整响应不会发布为成功 profile。manifest 绑定原 benchmark report/summary 与
+完整日志，但不改其 success；采样会扰动延迟，不能作为性能资格。当前 wrapper 不改变
+mutex/block 的 runtime sampling rate，零样本只如实记录。
+
 ## 元数据远端恢复点
 
 core.Snapshot → 所选引擎同步与一致二进制镜像 → 在退休锁内给快照 staged 数据增加独立 pin → 释放锁 → 上传 raw 依赖并改写镜像引用 → 页面/文件树校验 → SHA-256 → backend 备份 → 按卷保留。取消和失败释放独立 pin；不修改活动 manifest。备份异步周期运行，退出先封口 raw 后生成最终快照。

@@ -4,7 +4,7 @@
 
 - 2026-11-23 `/data1` 并没有可自动安全回收的大块空间：df used 2.330 TB 中前十大占 98.6%，`datanext2` 1.2026 TB 和 `tiered-vgpu` 837.8 GB 是活动/用户数据；AI、模型、FPGA、xfstests、media-gateway 与 cpfs-xfs 也未解除保护。28.703 GB 复核集合需要明确扩大边界后才能逐叶归档，最大前 10 也只有 12.287 GB；删除或移动它们会改变用户数据布局，不能以“清理”名义自动执行。`du` 与 df 还差约 63.99 GB，无法承诺等量回收。
 
-- 2026-11-23 `eed2ad4` 的 pprof 诊断默认关闭且只绑定回环字面地址；它没有认证、TLS、访问审计或速率限制，profile/trace/heap 可能暴露命令行、堆内容与运行栈。不能经反向代理、SSH 转发或 `0.0.0.0` 暴露；只有显式启用并在本机受控维护时可用。当前尚无基于该入口的 CPU/heap/mutex/block 生产级 profile 或优化前后对比，也没有把采集命令接入 benchmark/harness。
+- 2026-11-23 `eed2ad4` 的 pprof 诊断默认关闭且只绑定回环字面地址；它没有认证、TLS、访问审计或速率限制，profile/trace/heap 可能暴露命令行、堆内容与运行栈。不能经反向代理、SSH 转发或 `0.0.0.0` 暴露；只有显式启用并在本机受控维护时可用。新增 `profile-multiwriter.py` 已接入现有 benchmark 的 aggregate listener 和 `cluster ready`，但尚无基于该入口产出的 current-HEAD 真实 profile 或优化前后对比；wrapper 不启用 mutex/block runtime sampling rate，因此这两类样本可能为零，不能由空样本外推无争用或性能结论。
 
 - 2026-11-23 `/data1` 第六轮清理的 51 个叶已归档并删除，实际 df 净释放 40,374,566,912 B、inode -5,188；但 G2 的 inode 去重 allocated 17,537,691,648 B 仅对应 8,793,772,032 B df 释放，8,743,919,616 B 差额未归因于 XFS reflink 共享 extent 还是并发业务写入。删除前未做 shared-extent 归属扫描，不能承诺全部 allocated 可回收。归档在 disk4 仍占约 49.118 GB，不是物理擦除；`.gen` 12.44 GB、`.runs` 13.71 GB、FIO 1.86 GB、`cpfs-multiwriter-Racp62` 1.13 GB 仍为 NEEDS-REVIEW，不能自动删除。
 

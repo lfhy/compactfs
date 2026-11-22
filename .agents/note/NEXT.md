@@ -4,7 +4,7 @@
 
 - 2026-11-23 `/data1` 第七轮只读审计确认自动 SAFE 为 0；不要执行大规模删除。若需要继续腾空间，只能由用户明确扩大 FPGA/证据边界后，按 FIO 整目录、qz01 成对 `.gen/.runs`、Racp62 的顺序逐批归档、SHA/硬链接校验、按 df 增量结算；AI/模型、datanext2、tiered-vgpu、media-gateway、xfstests、cpfs-xfs 不动。Batch0 的 139 个缺失 worktree 注册只回收根盘约 18.9 MB，对 `/data1` 无收益。详见[第七轮审计](../../docs/data1-audit-20261123f.md)。
 
-- 2026-11-23 `eed2ad4` 已提供默认关闭的 loopback-only Meta/Data pprof；cap1m 完成后先用最新源码启动真实三 Meta/RF3 Data，并显式打开 `--pprof-listen 127.0.0.1:0` 采集 CPU/heap/mutex/block。`c353067` 的 benchmark `--pprof` 可给自有三 Meta/三 Data 自动分配回环端口并打印，采样运行只能作诊断、不能写入验收性能；先从 smoke/定向写路径取得事实，再针对 weighted Authority/`weightedTransact` gate、WAL/bolt、Foreign RF3 PUT 与 metadata apply 做一项一提交的优化，并给出同数据集前后对比。
+- 2026-11-23 `eed2ad4` 已提供默认关闭的 loopback-only Meta/Data pprof；cap1m 完成后先用最新源码启动真实三 Meta/RF3 Data，并显式打开 `--pprof-listen 127.0.0.1:0` 采集 CPU/heap/mutex/block。`c353067` 的 benchmark `--pprof` 可给自有三 Meta/三 Data 自动分配回环端口并打印。新增 `scripts/profile-multiwriter.py` 默认包装 `--profile smoke --pprof`，从 aggregate stderr 取 leader/端口并在 `cluster ready` 后收集六类有限 profile；其 16 项静态测试不启动集群。cap1m 结束且无回环负载后，先用该 wrapper 从干净 committed worktree 验证证据、空/失败路径和进程收尾；采样运行只能作诊断、不能写入验收性能。再针对 weighted Authority/`weightedTransact` gate、WAL/bolt、Foreign RF3 PUT 与 metadata apply 做一项一提交的优化，并给出同数据集前后对比。
 
 - 2026-11-23 `/data1` 第六轮 51 叶归档清理已完成，实际 df 净释放 40.374 GB、inode -5,188；不要改写为 49.118 GB 物理回收，G2 的 8.744 GB 差额仍未归因。当前正式 `cap1m` 在 `/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-bd163ca-KjgFWOzzWA` 运行，不得并发启动第二 benchmark；完成后单独资格化。后续 `NEEDS-REVIEW` 的 `.gen/.runs`、FIO 1.86 GB、`cpfs-multiwriter-Racp62` 1.13 GB 仍需逐叶审计，不可直接删除。详见[清理记录](../../docs/data1-cleanup-20261123e.md)。
 

@@ -261,6 +261,7 @@ compactfs/
 | [benchmark-overwrite.py](../scripts/benchmark-overwrite.py) | 覆盖写与完整性验证 |
 | [benchmark-refill.py](../scripts/benchmark-refill.py) | raw 回填对照 |
 | [profile-cache.py](../scripts/profile-cache.py) | 缓存写入 CPU/磁盘字节与后端读回分析 |
+| [profile-multiwriter.py](../scripts/profile-multiwriter.py)、[unit tests](../scripts/profile-multiwriter_test.py) | 包装真实 multiwriter benchmark，默认 smoke + 回环 pprof；就绪后采 leader Meta/选定 Data 的 CPU、heap、allocs、goroutine、mutex、block，no-replace 保存完整日志与 manifest，失败/空/不完整剖面明确非成功；采样只作诊断、不改 benchmark 判定，静态测试不启动集群 |
 | [verify-writeback-recovery.py](../scripts/verify-writeback-recovery.py) | 原始写回恢复验证 |
 | [verify-refill-recovery.py](../scripts/verify-refill-recovery.py) | 回填后的恢复验证 |
 | [verify-native-block-fsync.py](../scripts/verify-native-block-fsync.py)、[unit tests](../scripts/verify-native-block-fsync_test.py) | 在 disk4 私有 mount namespace 中拥有唯一 backing/loop/dm-flakey/ext4；`error_writes` 验证 Native checkpoint 目录 fsync EIO、poison 与冷重开，`drop_writes` + SIGKILL + 自有块栈重建验证成功返回的 payload 未持久；不声称物理掉电、fsync 失败、目录项删除或 torn write。见[验证边界](../docs/native-block-fsync-fault-validation-20261123.md) |
