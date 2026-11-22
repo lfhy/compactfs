@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-22 交接更正：`a8ee1e0` 已把 pending Authority cut 的 namespace/placement fresh 安装、最终打开、participant/writerlease 注册和 Start 前顺序接入生产 `MetaServer.Run`；`1951598` 修复 Start 前后重复 Close defer。`utils/raft` 的 bounded InstallSnapshot 三节点 loopback 测试已完成并待单独提交；它仍只是 core primitive，远端 Authority 恢复受 placement 路径型 `storage-identity`/rebase 和活动 Store fresh restore 阻塞，WAL compaction 未启用。
+
 - 起始提交：`51f9b7ef53760b3cb5331f4181d4174a4cdd8df9`，工作区初始干净；当前笔记所在提交：`git log -1 --oneline -- .agents/note`。
 - 阶段 1：已完成面向 multi-writer 的[源码审查](../../docs/multiwriter-audit.md)，已在当前机器重跑基础集群回归。环境和命令见[验证环境](../../docs/multiwriter-environment.md)。
 - 严格模式保留 Meta/placement 同一加权 Raft 日志；数据由独立 Data 持久化 RF3。已有上传计划按 handle/session 和 inode 失效，最终提交仍由 authority 门禁和 inode CAS 约束。计划没有持久 writer lease 记录。
@@ -36,3 +38,4 @@
 - 本步新增 `meta.CheckNamespaceSnapshot`：对完整 canonical namespace interchange 做与 fresh install 相同的 catalog/scope/marker/format/VolumeID/history/ref/`MaxManifestSlots` 校验，支持精确 Bytes/SHA-256 绑定，但不创建或发布目标；供 pending Authority 恢复在最终 namespace 路径已存在时先验证候选镜像，普通、race 与 vet 已通过。
 - 提交 `7e56466` 为 placement 注册 Authority `SnapshotParticipant`：Capture 在 applyMu 前后核对 cut/identity，输出 canonical Store.Snapshot；Restore 只验证启动侧安装并已打开的 exact-cut Store，不写活动 DB。提交 `012bbb4` 按审查收紧该路径：删除无法由包内证明独立性的 AdvancedReplay；ahead 一律 fail closed；Capture/Restore 都通过 0600 私有临时文件执行完整 canonical/limit/applied/identity 校验；畸形非空 authority marker 不再当作 0。真实 bbolt 与单节点加权 Raft 测试、普通/race/vet 已通过。CPFSAUS1 被视为本机持久可信状态，不是 Byzantine 认证。
 - 提交 `a4ddaa6` 增加 cmd/server namespace owner 安装事务：先完整验证 Authority cut，再安装同父目录 fresh candidate，要求 Published/Durable 并以独立逻辑指纹复核；旧 final target 以唯一 sibling backup 保留，两次 NOREPLACE rename 之间写持久 journal，重试不重装 candidate、不删除 backup。覆盖 bbolt/native、absent/same/behind/ahead、损坏输入、symlink/类型不符、candidate failure 和两个 rename 中断边界；尚未接生产 `MetaServer.Run`。
+- 本步完成 `utils/raft` 的有界 InstallSnapshot/落后 follower 追赶原语：leader 只流式发送已持久 applied snapshot，按 `MaxSnapshotChunkBytes` 分块；follower 校验已认证 sender/cluster/config/node、term、index/term、generation、durable commit、总长度及整 payload/chunk XXH3，写入私有 staging，全量 sync/校验后才原子发布 snapshot+anchor/hard commit，再调用 `RestoreSnapshot` 并重放 committed `S+1` tail。相同 chunk/完整安装幂等，丢 ACK 不重启传输；失败取消不发布半成品，active snapshot/WAL 不回退。安装响应只用于 `next` 恢复，不更新 leader `match`/`peerVoting`/commit，也不投票。三节点真实 HTTP/TCP 测试覆盖空盘、旧 prefix、更新 generation 后重启、损坏/超限/取消/丢失 ACK/重复安装、跨 staging 冲突、snapshot 非投票/非 Append ACK，以及安装后新提案提交应用；普通/race 目标及 Authority 包已通过。WAL compaction、生产 Authority 启动接线和日志压缩仍未启用。

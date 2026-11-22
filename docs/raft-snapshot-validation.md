@@ -1,6 +1,6 @@
-# Weighted Raft 本机 applied snapshot 验证
+# Weighted Raft 本机与有界 InstallSnapshot 验证
 
-日期：2026-11-22。环境见[分布式多写验证环境](multiwriter-environment.md)。本步新增 `utils/raft` 的本地 snapshot 保存/恢复，不裁剪 WAL，不开放远端 InstallSnapshot，也未把 Authority 的完整应用镜像接入 payload。
+日期：2026-11-22。环境见[分布式多写验证环境](multiwriter-environment.md)。本步记录 `utils/raft` 的本机 snapshot 保存/恢复和有界远端安装原语：leader 可把已持久化、已 applied 的 snapshot 分块发给落后 follower，再由 follower 从 `S+1` 重放。`a8ee1e0` 随后完成 Meta 本机 pending-cut 的 fresh native 安装、participant 注册和 Start 前接线；WAL 前缀压缩仍关闭，跨节点 native restore 的存储身份语义和生产启用仍未完成。
 
 ## 数据与持久格式
 
@@ -25,6 +25,33 @@ CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft -count=1
 - capture 失败不发布 snapshot 文件，也不改变 live anchor；重开仍按完整 WAL 重放。
 - 生成号递增；snapshot 不改变当前 term、commit 或 applied 边界。
 
+## 有界 InstallSnapshot 核心
+
+`install_snapshot` 请求携带一个 `SnapshotInstall` chunk，使用固定 header 的 generation/index/term/commit/applied、总长度、offset、整 payload 与 chunk XXH3。leader 只从已经发布并仍与 live `snapshotState` 一致的 `weighted-raft.snapshot` 流式读取，不对每次传输重新调用 native capture。`MaxSnapshotChunkBytes` 默认受 `MaxBatchBytes`、1 MiB 和 `MaxSnapshotBytes` 约束；RPC 组装方仍须为 JSON/base64 和自身消息上限留余量。普通 chunk 使用 `RPCTimeout`，最终发布使用 `SnapshotInstallTimeout`（默认 30 秒，最大 10 分钟）。
+
+follower 在任何持久写入前核对已认证 physical sender、cluster/config/node、term、snapshot generation、last included index/term、本地 durable commit、payload/chunk 长度及校验。低于本地 durable commit、旧/冲突 generation、落后 applied term、超限、空 chunk 或坏 checksum 都 fail closed。chunk 写入私有 `.weighted-raft.snapshot-install` staging；offset 完全相同且字节一致的早期重试保留已有进度，缺口或跨已 staging 字节的冲突会删除整次 staging，active snapshot 与 WAL 保持不变。
+
+全量 staging 先 fsync/关闭并验证整 payload，再流式构造 `CPFSRSN1` envelope、sync 和回读验证。只有此后才在 `applyMu`/状态锁下重验 leader/term 与 durable commit，原子 rename snapshot、同步目录，并在同一 bbolt 事务发布 anchor 和 hard commit。随后调用 `RestoreSnapshot`，设置 applied=`S`，唤醒从 `S+1` 开始的 committed tail Apply。发布前取消只留下可清理 staging；发布后 native restore 失败则关闭准入，下次 Open 必须先恢复已验证 snapshot，不能退回旧 WAL 宣称成功。
+
+InstallSnapshot 响应包含 `SnapshotGeneration` 和最终 `MatchIndex=S`，但 leader 只用它把该 peer 的 `next` 推到 `S+1`，不更新 `match`、`peerVoting` 或 commit；它不是投票或 AppendEntries ACK。startup 允许被新 snapshot 覆盖的旧 WAL prefix 与 `S` 共存，并要求 `S+1..last` tail 连续，以支持重复更新 snapshot generation 后重启。WAL compaction 仍未启用，受保护的 committed prefix 不会被安装删除。
+
+三节点真实 HTTP/loopback TCP 测试使用 257–700 字节的显式 chunk 上限，实际观察到多块传输。覆盖：
+
+- snapshot 已生成后空盘 follower 安装、调用 native restore、追平 tail，再提交/应用新命令并重启恢复。
+- 落后 follower 保留旧 WAL prefix 时安装；随后安装更新 generation，保留旧 prefix 再重启仍恢复新 snapshot。
+- 损坏 chunk、超限 chunk、RPC context 取消和丢失中间 chunk 响应后重试；早期 offset=0 chunk 重发不会重置 staging。
+- 完整重复安装经真实传输返回成功，但 native restore 计数不增加；跨 staging 字节的冲突重复被拒绝并清理 staging。
+- 分块进行中持续损坏时 snapshot 文件不发布、applied/generation 不前进；停止注入后同一 leader 可重新安装并收敛。
+- 错误 identity/config/sender、旧 term、旧 generation、same-generation 不同内容、回退 base、超出 envelope/chunk 上限均拒绝。
+- InstallSnapshot response 不含 vote；leader 的 peer match 不被 snapshot 更新，阻断真实 append ACK 时提案保持 indeterminate。
+
+```bash
+GOWORK=off go test ./utils/raft -run 'TestWeightedRaftInstallSnapshot' -count=1
+CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft -run 'TestWeightedRaftInstallSnapshot' -count=1
+```
+
+普通目标测试通过（约 4 秒，8 个顶层 InstallSnapshot 测试）；race 对完整 `utils/raft` 与 `fs/cluster/authority` 也通过。当前证据是进程内三 `httptest` TCP server 的真实网络栈，不是跨物理机或掉电注入。
+
 ## writerlease domain 状态镜像
 
 `writerlease.SnapshotState` 已能捕获完整 domain 状态，而不只是当前活动 lease：lease 记录（含绝对 `Expires`）、全局 `fence`、全局事件 `epoch` 和最后 applied Authority 序号原子地从同一读锁视图取得。`RestoreSnapshotState` 只允许 fresh manager，并校验版本、容量、identity/range、fence/epoch、租约冲突和 watermark 关系；恢复过的 manager 拒绝第二个镜像，因此进程内不会用旧镜像回退状态。
@@ -37,7 +64,7 @@ CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft -count=1
 
 创建前要求所有已注册 domain 都有 capture/restore participant，并且 Authority 已处于完整 applied prefix；capture 与普通 Commit/Apply 串行，缺 participant、域长度/校验、header 或总大小错误都不发布。`RestoreLocalSnapshot` 只处理保留全 WAL 的本机恢复：先核对当前 journal 中同一 head 与 domain watermarks，再调用 participant restore，之后 Raft 才从 `S+1` 重放 tail。它不接受独立空盘安装，也不会恢复 Trusted leader 状态。
 
-`Authority.PendingWeightedSnapshot` 通过 `utils/raft.InspectPendingSnapshot` 打开并校验持久 Raft 日志/checkpoint，但不 Start、不恢复 participant、不重放 committed tail；`Authority.InspectLocalSnapshot` 再核对 `CPFSAUS1` 身份、保留 journal 前缀和逐域校验和，返回 caller-owned cut/domain 镜像。`StartWeightedRaft` 在未显式提供 callback 时自动安装 `RestoreLocalSnapshot`，零值快照上限使用 Authority 的 1 GiB 上限。生产启动必须先以该 cut 安装 fresh namespace/placement、再打开最终句柄并注册 participants；当前 Meta 尚未完成这一步，因此本 API 不改变“完整 WAL 仍需保留”的边界。
+`Authority.PendingWeightedSnapshot` 通过 `utils/raft.InspectPendingSnapshot` 打开并校验持久 Raft 日志/checkpoint，但不 Start、不恢复 participant、不重放 committed tail；`Authority.InspectLocalSnapshot` 再核对 `CPFSAUS1` 身份、保留 journal 前缀和逐域校验和，返回 caller-owned cut/domain 镜像。`StartWeightedRaft` 在未显式提供 callback 时自动安装 `RestoreLocalSnapshot`，零值快照上限使用 Authority 的 1 GiB 上限。`a8ee1e0` 已在生产 `MetaServer.Run` 按该 cut 安装 fresh namespace/placement、打开最终句柄、注册 participant 和 writerlease，再 Start Raft 重放 tail；`1951598` 收紧 Start 前后一次性资源关闭。该本机启动顺序仍要求 Authority journal/Raft 前缀可验证，不能仅凭 `CPFSAUS1` 从整个 Authority/Raft 目录丢失中恢复。
 
 writerlease 的 `New` 已注册 participant，`CaptureSnapshot` 将完整 `SnapshotState` 绑定到 Authority cut；restore 只安装到 fresh manager。真实单节点加权 Raft 测试覆盖了 Fence/Acquire/Renew/精确 Revoke 后创建 snapshot、继续追加 tail、关闭重开并自动 restore，再验证 tail 只 Apply 一次、活动 lease/绝对期限保持、撤销 token 仍 stale。另一个 Authority 测试用两个 fake domain 验证 capture 阻塞普通 Commit、domain watermark、head 与 payload 校验，以及缺失 participant 时拒绝创建。
 
@@ -87,6 +114,6 @@ CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 
 ## 仍然明确未完成
 
-- 没有 InstallSnapshot/落后节点快照追赶，没有日志前缀压缩；因此 WAL 仍完整保留。
-- namespace 与 placement 已有经过验证的 fresh DB 安装原语，但尚未注册为 Authority participants，生产启动还未设置 `RestoreSnapshot`。当前服务仍依赖完整 Authority WAL 重放；writerlease 已有完整 participant，但不能单独构成可启动的三域快照。
-- 没有跨文件原子快照、真实断电/torn-write 故障注入或百万级 snapshot 性能数据。
+- `utils/raft` 已实现有界 InstallSnapshot transport/core primitive，但 WAL 前缀裁剪、日志压缩和在线成员变更仍未启用。安装可以避免让落后节点重放 snapshot base 之前的全日志，不等于允许删除保留 WAL。
+- `a8ee1e0` 已把本机 pending-cut 安装接入 `MetaServer.Run`；Authority 的 `authority.raft` 也能透传新 operation。远端 install 仍未在生产启用：`placement` 的当前 `format/storage-identity` 含本地路径，leader 捕获的 `CPFSAUS1` 不能直接通过另一路径 follower 的 exact-cut participant restore。必须先设计可移植身份或受限 rebase，并让远端 restore 在活动 Store 上执行真实 fresh native 替换；在那之前当前服务仍依赖完整 Authority WAL 重放。
+- 没有跨文件原子快照、跨物理机/掉电/torn-write 故障注入、跨路径 follower 恢复或百万级 snapshot 性能数据。

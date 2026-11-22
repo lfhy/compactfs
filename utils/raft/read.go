@@ -38,13 +38,13 @@ func (r *Node) ReadBarrier(ctx context.Context) error {
 	term, target := r.state.Term, r.last
 	currentTermCommitted := false
 	if r.state.Commit > 0 {
-		entry, err := r.entryLocked(r.state.Commit)
+		commitTerm, err := r.termAtLocked(r.state.Commit)
 		if err != nil {
 			r.failLocked(err)
 			r.mu.Unlock()
 			return err
 		}
-		currentTermCommitted = entry.Term == term
+		currentTermCommitted = commitTerm == term
 	}
 	r.mu.Unlock()
 	if !currentTermCommitted {
@@ -113,13 +113,13 @@ func (r *Node) readQuorumRound(parent context.Context, term, target uint64) (boo
 	q.PrevLogIndex = target
 	q.LeaderCommit = r.state.Commit
 	if target > 0 {
-		entry, err := r.entryLocked(target)
+		term, err := r.termAtLocked(target)
 		if err != nil {
 			r.failLocked(err)
 			r.mu.Unlock()
 			return false, err
 		}
-		q.PrevLogTerm = entry.Term
+		q.PrevLogTerm = term
 	}
 	results := make(chan weightedVoteResult, len(r.members))
 	pending := 0

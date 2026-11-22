@@ -117,11 +117,13 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 
 ## 集群开发协议
 
+2026-11-22 更新：Meta 本机 pending-cut fresh native 启动已接线；Raft InstallSnapshot primitive 已完成，但远端追赶尚未生产启用。placement `storage-identity` 当前绑定本地路径，跨路径 follower 的 exact-cut restore 需要可移植身份或受限 rebase；WAL 前缀压缩仍未启用。
+
 `github.com/coder/websocket v1.8.14` 提供握手、帧和取消，cluster 以有界 JSON 和 HMAC-SHA256 认证控制消息；bulk 使用已有 XXH3-128。标准 net/http 提供明文 HTTP stream、签名 HEAD 预探测，Nginx 可在入口终止 TLS。Data 利用 Local FileImporter 避免第二次完整写入，持久确认仍包含 RF3 实体/descriptor 和元数据。
 
 显式 eventual Home 的离线 bootstrap 使用 `CPFSMSNP`/version 1 确定二进制 record 流；同一 View 的 Home 身份/sequence 与所有 catalog/scope 业务 KV 成对捕获。footer 记录完整字节数/条数，XXH3-128 校验除最终摘要外的完整流，不充当认证。安装剥离复制账本并在新目标持久写入 cursor 与 snapshot receipt，Sync/重开验证后 NOREPLACE 发布；Published 与 Durable 分开表示目录同步失败。该格式独立于 mutation event/batch，遵守 native 单 KV 上限；只支持 namespace 副本库原语，不等同 placement/Auth/Data 协调备份、完整集群备份或提升协议；同代数 RPC 自动重建由 fs/replica 组装，见[完整边界](../docs/distributed-consistency.md)。
 
-独立 `utils/raft` 复用 bbolt/XXH3，实现持久 term/vote/commit、PreVote、冲突尾部修正、严格加权多数、当前 term 提交与新 quorum 读屏障。`fs/cluster/authority` 负责应用 WAL 和 native 水位门禁，具体 meta.Engine 适配由 `fs/replica` 拥有。权重直接影响票份额，priority只控制等待；不是标准单票库外包一层角色判断。native edits与应用marker同事务持久，Raft noop不消耗应用seq。一次性离线投票材料启动前持久消费，丢盘节点必须排除自身取得存活多数证据并追齐才能投票。可选本机 snapshot 把 opaque applied payload、term/commit/watermark 与 bbolt anchor 校验后持久，恢复只重放保留 tail；`InspectPendingSnapshot`/Authority pending API 可在 native 打开前只读取得同一校验 cut。它不投票或授权读，当前仍保留全日志，不支持在线票权变更、远端安装或日志压缩，见[共识说明](../docs/weighted-raft.md)。`fs/cluster/backup` 独立保存协调镜像，备份不替代共识。压缩仍复用codec/worker并可CPU回退。
+独立 `utils/raft` 复用 bbolt/XXH3，实现持久 term/vote/commit、PreVote、冲突尾部修正、严格加权多数、当前 term 提交与新 quorum 读屏障。`fs/cluster/authority` 负责应用 WAL 和 native 水位门禁，具体 meta.Engine 适配由 `fs/replica` 拥有。权重直接影响票份额，priority只控制等待；不是标准单票库外包一层角色判断。native edits与应用marker同事务持久，Raft noop不消耗应用seq。一次性离线投票材料启动前持久消费，丢盘节点必须排除自身取得存活多数证据并追齐才能投票。可选本机 snapshot 把 opaque applied payload、term/commit/watermark 与 bbolt anchor 校验后持久，恢复只重放保留 tail；`InspectPendingSnapshot`/Authority pending API 可在 native 打开前只读取得同一校验 cut。leader 还可把同一已持久 applied snapshot 按 `MaxSnapshotChunkBytes` 有界安装到落后 follower：私有 staging 校验整 payload、原子发布 snapshot/anchor、调用 `RestoreSnapshot` 后从 S+1 重放；重复/丢失 ACK 幂等重试，安装响应不投票且不更新 match/commit。WAL 前缀压缩、生产 Authority 启动接线和在线票权变更仍未完成，见[共识说明](../docs/weighted-raft.md)。`fs/cluster/backup` 独立保存协调镜像，备份不替代共识。压缩仍复用codec/worker并可CPU回退。
 
 `writer-lease` domain 的 version 1 事件保持 acquire/renew/release/fence 兼容；admin 批量/精确撤销使用 version 2，并完整携带已校验 targets。新 reader 接受两种版本，未知 version/op 或错配 fail closed；旧 binary 遇到 v2 revoke 也不能静默跳过，因此回滚需要恢复升级前 Authority journal/备份。选择器撤销在同一个 prepare 内读取 applied map、生成 targets 并提交，和 direct metadata admission 共用 Authority gate。完整 `SnapshotState` 已包含活动 lease、绝对期限、fence/epoch/applied，并只允许恢复到 fresh manager，且自动注册 Authority snapshot participant。Authority `CPFSAUS1` 本机 payload 已校验全局 applied/head/domain watermarks 与逐域长度/XXH3，但 namespace/placement fresh DB 安装尚未接入，生产仍依赖完整 WAL。
 

@@ -13,9 +13,8 @@ func (r *Node) requestLocked(op string) Request {
 func (r *Node) responseLocked() Response {
 	resp := Response{NodeID: r.cfg.NodeID, ConfigHash: r.state.ConfigHash, Term: r.state.Term, Role: r.role, LeaderID: r.leader, Commit: r.state.Commit, VotingReady: r.state.VotingReady}
 	if r.state.Commit > 0 {
-		entry, err := r.entryLocked(r.state.Commit)
-		if err == nil {
-			resp.CommitTerm = entry.Term
+		if term, err := r.termAtLocked(r.state.Commit); err == nil {
+			resp.CommitTerm = term
 		}
 	}
 	return resp
@@ -59,6 +58,9 @@ func (r *Node) launchLocked(fn func()) bool {
 func (r *Node) Handle(ctx context.Context, from string, q Request) (Response, error) {
 	if err := ctx.Err(); err != nil {
 		return Response{}, err
+	}
+	if q.Operation == "install_snapshot" {
+		return r.handleInstallSnapshot(ctx, from, q)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -137,25 +139,29 @@ func (r *Node) Handle(ctx context.Context, from string, q Request) (Response, er
 	r.signalLocked()
 	resp := r.responseLocked()
 	resp.ReadID = q.ReadID
+	if r.snapshot.LastIncludedIndex > 0 && q.PrevLogIndex < r.snapshot.LastIncludedIndex {
+		resp.ConflictIndex = r.snapshot.LastIncludedIndex + 1
+		return resp, nil
+	}
 	if q.PrevLogIndex > r.last {
 		resp.ConflictIndex = r.last + 1
 		return resp, nil
 	}
 	if q.PrevLogIndex > 0 {
-		e, err := r.entryLocked(q.PrevLogIndex)
+		term, err := r.termAtLocked(q.PrevLogIndex)
 		if err != nil {
 			r.failLocked(err)
 			return resp, err
 		}
-		if e.Term != q.PrevLogTerm {
+		if term != q.PrevLogTerm {
 			resp.ConflictIndex = q.PrevLogIndex
-			for resp.ConflictIndex > 1 {
-				prior, err := r.entryLocked(resp.ConflictIndex - 1)
+			for resp.ConflictIndex > 1 && resp.ConflictIndex > r.snapshot.LastIncludedIndex {
+				priorTerm, err := r.termAtLocked(resp.ConflictIndex - 1)
 				if err != nil {
 					r.failLocked(err)
 					return resp, err
 				}
-				if prior.Term != e.Term {
+				if priorTerm != term {
 					break
 				}
 				resp.ConflictIndex--
@@ -421,8 +427,6 @@ func (r *Node) broadcastLocked() {
 }
 func (r *Node) replicatePeer(target string, term uint64) {
 	defer func() { r.mu.Lock(); r.inflight[target] = false; r.mu.Unlock() }()
-	ctx, cancel := context.WithTimeout(r.ctx, r.cfg.RPCTimeout)
-	defer cancel()
 	for {
 		r.mu.Lock()
 		if r.availableLocked() != nil || r.role != "leader" || r.state.Term != term {
@@ -436,16 +440,39 @@ func (r *Node) replicatePeer(target string, term uint64) {
 		if next > r.last+1 {
 			next = r.last + 1
 		}
+		if r.snapshot.Generation > 0 && next <= r.snapshot.LastIncludedIndex {
+			r.mu.Unlock()
+			header, file, err := r.persistedSnapshotForInstall(term)
+			if err != nil {
+				return
+			}
+			if err = r.sendSnapshotToPeer(target, term, header, file); err != nil {
+				return
+			}
+			r.mu.Lock()
+			if r.role != "leader" || r.state.Term != term {
+				r.mu.Unlock()
+				return
+			}
+			if r.next[target] <= header.LastIncludedIndex {
+				r.next[target] = header.LastIncludedIndex + 1
+			}
+			// InstallSnapshot proves only that the follower durably restored a
+			// snapshot prefix. It intentionally updates neither match nor
+			// peerVoting and never calls advanceCommitLocked.
+			r.mu.Unlock()
+			continue
+		}
 		q := r.requestLocked("append")
 		q.PrevLogIndex = next - 1
 		if q.PrevLogIndex > 0 {
-			e, err := r.entryLocked(q.PrevLogIndex)
+			prevTerm, err := r.termAtLocked(q.PrevLogIndex)
 			if err != nil {
 				r.failLocked(err)
 				r.mu.Unlock()
 				return
 			}
-			q.PrevLogTerm = e.Term
+			q.PrevLogTerm = prevTerm
 		}
 		q.LeaderCommit = r.state.Commit
 		limit := r.cfg.MaxBatchBytes
@@ -464,7 +491,9 @@ func (r *Node) replicatePeer(target string, term uint64) {
 			bytes += len(e.Data)
 		}
 		r.mu.Unlock()
+		ctx, cancel := context.WithTimeout(r.ctx, r.cfg.RPCTimeout)
 		resp, err := r.cfg.Call(ctx, target, q)
+		cancel()
 		r.mu.Lock()
 		if err != nil || resp.NodeID != target || resp.ConfigHash != r.state.ConfigHash {
 			r.mu.Unlock()
@@ -507,7 +536,7 @@ func (r *Node) replicatePeer(target string, term uint64) {
 			r.next[target] = candidate
 			r.mu.Unlock()
 		}
-		if ctx.Err() != nil {
+		if r.ctx.Err() != nil {
 			return
 		}
 	}

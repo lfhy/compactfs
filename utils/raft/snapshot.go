@@ -60,6 +60,8 @@ type snapshotState struct {
 	LastIncludedTerm  uint64
 	Commit            uint64
 	Applied           uint64
+	PayloadLength     int64
+	PayloadChecksum   string
 }
 
 func weightedSnapshotChecksum(h snapshotHeader) string {
@@ -96,7 +98,7 @@ func (h snapshotHeader) validate(cfg Config) error {
 	return nil
 }
 
-func (r *Node) loadSnapshotLocked() error {
+func (r *Node) loadSnapshotLocked(logFirst, logLast, logLastTerm uint64) error {
 	path := r.snapshotPath()
 	rawAnchor := []byte(nil)
 	if err := r.db.View(func(tx *bolt.Tx) error {
@@ -129,6 +131,7 @@ func (r *Node) loadSnapshotLocked() error {
 	if err := header.validate(r.cfg); err != nil {
 		return err
 	}
+	previousCommit := r.state.Commit
 	if rawAnchor != nil {
 		if header.Generation < anchor.Generation {
 			return errors.New("stale weighted raft snapshot generation")
@@ -140,26 +143,57 @@ func (r *Node) loadSnapshotLocked() error {
 			return errors.New("weighted raft snapshot regresses durable anchor")
 		}
 	}
+	effectiveLogLast, effectiveLogTerm := logLast, logLastTerm
+	supersedesUncommitted := previousCommit < header.LastIncludedIndex && logLast >= header.LastIncludedIndex
+	if supersedesUncommitted {
+		effectiveLogLast = header.LastIncludedIndex - 1
+		effectiveLogTerm = 0
+	}
+	r.last, r.lastTerm = r.snapshot.LastIncludedIndex, r.snapshot.LastIncludedTerm
+	if effectiveLogLast >= r.last {
+		r.last, r.lastTerm = effectiveLogLast, effectiveLogTerm
+	}
 	if header.LastIncludedIndex > r.last {
-		return errors.New("weighted raft snapshot beyond retained log")
+		r.last, r.lastTerm = header.LastIncludedIndex, header.LastIncludedTerm
 	}
-	if header.LastIncludedIndex > r.state.Commit || header.Commit > r.state.Commit {
-		return errors.New("weighted raft snapshot beyond durable commit")
+	if previousCommit >= header.LastIncludedIndex && header.LastIncludedIndex >= logFirst && logFirst > 0 && header.LastIncludedIndex <= logLast {
+		entry, found, err := r.entryOptionalLocked(header.LastIncludedIndex)
+		if err != nil {
+			return err
+		}
+		if found && entry.Term != header.LastIncludedTerm {
+			return errors.New("weighted raft snapshot term does not match retained log")
+		}
 	}
-	entry, err := r.entryLocked(header.LastIncludedIndex)
-	if err != nil {
-		return err
+	commit := previousCommit
+	if header.Commit > commit {
+		commit = header.Commit
 	}
-	if entry.Term != header.LastIncludedTerm {
-		return errors.New("weighted raft snapshot term does not match log")
+	if commit > r.last {
+		return errors.New("weighted raft snapshot beyond durable log tail")
 	}
-	if rawAnchor == nil || header.Generation > anchor.Generation {
+	r.state.Commit = commit
+	update := rawAnchor == nil || header.Generation > anchor.Generation || commit != previousCommit || supersedesUncommitted
+	if update {
 		body, err := json.Marshal(header)
 		if err != nil {
 			return err
 		}
 		if err := r.db.Update(func(tx *bolt.Tx) error {
-			return tx.Bucket(weightedSnapshotBucket).Put([]byte("anchor"), body)
+			if supersedesUncommitted {
+				cursor := tx.Bucket(weightedLogBucket).Cursor()
+				for key, _ := cursor.Seek(weightedKey(header.LastIncludedIndex)); key != nil; key, _ = cursor.Next() {
+					if err := cursor.Delete(); err != nil {
+						return err
+					}
+				}
+			}
+			if rawAnchor == nil || header.Generation > anchor.Generation {
+				if err := tx.Bucket(weightedSnapshotBucket).Put([]byte("anchor"), body); err != nil {
+					return err
+				}
+			}
+			return r.putHard(tx)
 		}); err != nil {
 			return err
 		}
@@ -167,6 +201,7 @@ func (r *Node) loadSnapshotLocked() error {
 	r.snapshot = snapshotState{
 		Generation: header.Generation, LastIncludedIndex: header.LastIncludedIndex,
 		LastIncludedTerm: header.LastIncludedTerm, Commit: header.Commit, Applied: header.Applied,
+		PayloadLength: header.PayloadLength, PayloadChecksum: header.PayloadChecksum,
 	}
 	r.applied = header.LastIncludedIndex
 	snapshot := header.snapshot()
@@ -247,8 +282,10 @@ func InspectPendingSnapshot(cfg Config) (snapshot *Snapshot, err error) {
 // CreateSnapshot captures native state at the current applied prefix, writes a
 // versioned snapshot with a checksummed opaque payload, and publishes it and a
 // local anchor durably. It serializes with Apply, but does not compact the WAL,
-// grant leadership, or permit InstallSnapshot. The retained log must still
-// contain LastIncludedIndex.
+// grant leadership, or permit a snapshot to count as a vote/ACK. The retained
+// log or a previously installed snapshot must still supply LastIncludedIndex's
+// term; a leader may stream this file to lagging followers through a separate
+// bounded InstallSnapshot operation.
 func (r *Node) CreateSnapshot(ctx context.Context, capture func(context.Context, Snapshot) ([]byte, error)) (Snapshot, error) {
 	if capture == nil {
 		return Snapshot{}, errors.New("weighted raft snapshot capture callback required")
@@ -280,14 +317,14 @@ func (r *Node) CreateSnapshot(ctx context.Context, capture func(context.Context,
 		Generation: r.snapshot.Generation + 1, LastIncludedIndex: r.applied,
 		LastIncludedTerm: 0, Commit: r.state.Commit, Applied: r.applied,
 	}
-	entry, err := r.entryLocked(meta.LastIncludedIndex)
+	lastIncludedTerm, err := r.termAtLocked(meta.LastIncludedIndex)
 	if err != nil {
 		r.failLocked(err)
 		r.mu.Unlock()
 		r.applyMu.Unlock()
 		return Snapshot{}, err
 	}
-	meta.LastIncludedTerm = entry.Term
+	meta.LastIncludedTerm = lastIncludedTerm
 	r.mu.Unlock()
 	captureCtx, cancelCapture := context.WithCancel(ctx)
 	stopCapture := context.AfterFunc(r.ctx, cancelCapture)
@@ -340,6 +377,7 @@ func (r *Node) CreateSnapshot(ctx context.Context, capture func(context.Context,
 	r.snapshot = snapshotState{
 		Generation: meta.Generation, LastIncludedIndex: meta.LastIncludedIndex,
 		LastIncludedTerm: meta.LastIncludedTerm, Commit: meta.Commit, Applied: meta.Applied,
+		PayloadLength: header.PayloadLength, PayloadChecksum: header.PayloadChecksum,
 	}
 	r.signalLocked()
 	r.mu.Unlock()
@@ -403,44 +441,14 @@ func publishSnapshot(directory string, header snapshotHeader, payload []byte) (r
 }
 
 func readSnapshotFile(path string, maxPayload int) (snapshotHeader, []byte, bool, error) {
-	var header snapshotHeader
-	file, err := os.Open(path)
+	header, file, err := openSnapshotPayloadFile(path, maxPayload)
 	if errors.Is(err, os.ErrNotExist) {
-		return header, nil, false, nil
+		return snapshotHeader{}, nil, false, nil
 	}
 	if err != nil {
-		return header, nil, false, err
+		return snapshotHeader{}, nil, false, err
 	}
 	defer file.Close()
-	var prefix [12]byte
-	if _, err := io.ReadFull(file, prefix[:]); err != nil {
-		return header, nil, false, fmt.Errorf("read weighted raft snapshot prefix: %w", err)
-	}
-	if !bytes.Equal(prefix[:8], snapshotMagic[:]) {
-		return header, nil, false, errors.New("weighted raft snapshot magic mismatch")
-	}
-	headerLength := binary.BigEndian.Uint32(prefix[8:])
-	if headerLength == 0 || headerLength > maxSnapshotHeaderSize {
-		return header, nil, false, errors.New("weighted raft snapshot header length invalid")
-	}
-	body := make([]byte, headerLength)
-	if _, err := io.ReadFull(file, body); err != nil {
-		return header, nil, false, fmt.Errorf("read weighted raft snapshot header: %w", err)
-	}
-	if err := json.Unmarshal(body, &header); err != nil {
-		return header, nil, false, err
-	}
-	if header.PayloadLength < 0 || header.PayloadLength > int64(maxPayload) {
-		return header, nil, false, errors.New("weighted raft snapshot payload length invalid")
-	}
-	info, err := file.Stat()
-	if err != nil {
-		return header, nil, false, err
-	}
-	wantSize := int64(12) + int64(headerLength) + header.PayloadLength
-	if info.Size() != wantSize {
-		return header, nil, false, errors.New("weighted raft snapshot length does not match file")
-	}
 	payload := make([]byte, int(header.PayloadLength))
 	if _, err := io.ReadFull(file, payload); err != nil {
 		return header, nil, false, fmt.Errorf("read weighted raft snapshot payload: %w", err)
@@ -453,4 +461,49 @@ func readSnapshotFile(path string, maxPayload int) (snapshotHeader, []byte, bool
 		return header, nil, false, errors.New("weighted raft snapshot payload checksum mismatch")
 	}
 	return header, payload, true, nil
+}
+
+// openSnapshotPayloadFile validates the envelope and leaves the returned file
+// positioned at the first payload byte. Callers can stream a bounded payload
+// without allocating the full snapshot in memory.
+func openSnapshotPayloadFile(path string, maxPayload int) (snapshotHeader, *os.File, error) {
+	var header snapshotHeader
+	file, err := os.Open(path)
+	if err != nil {
+		return header, nil, err
+	}
+	fail := func(err error) (snapshotHeader, *os.File, error) {
+		_ = file.Close()
+		return snapshotHeader{}, nil, err
+	}
+	var prefix [12]byte
+	if _, err := io.ReadFull(file, prefix[:]); err != nil {
+		return fail(fmt.Errorf("read weighted raft snapshot prefix: %w", err))
+	}
+	if !bytes.Equal(prefix[:8], snapshotMagic[:]) {
+		return fail(errors.New("weighted raft snapshot magic mismatch"))
+	}
+	headerLength := binary.BigEndian.Uint32(prefix[8:])
+	if headerLength == 0 || headerLength > maxSnapshotHeaderSize {
+		return fail(errors.New("weighted raft snapshot header length invalid"))
+	}
+	body := make([]byte, headerLength)
+	if _, err := io.ReadFull(file, body); err != nil {
+		return fail(fmt.Errorf("read weighted raft snapshot header: %w", err))
+	}
+	if err := json.Unmarshal(body, &header); err != nil {
+		return fail(err)
+	}
+	if header.PayloadLength < 0 || header.PayloadLength > int64(maxPayload) {
+		return fail(errors.New("weighted raft snapshot payload length invalid"))
+	}
+	info, err := file.Stat()
+	if err != nil {
+		return fail(err)
+	}
+	wantSize := int64(12) + int64(headerLength) + header.PayloadLength
+	if info.Size() != wantSize {
+		return fail(errors.New("weighted raft snapshot length does not match file"))
+	}
+	return header, file, nil
 }

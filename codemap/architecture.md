@@ -174,6 +174,8 @@ flowchart TD
 
 ## 已实现范围与扩展点
 
+- 2026-11-22 更新：`a8ee1e0` 已接 Meta 本机 pending-cut fresh native 安装、participant/writerlease 注册、最终打开后再 Start Raft；`utils/raft` 已有有界 InstallSnapshot primitive。远端追赶仍未生产启用，因为 placement `storage-identity` 含本地路径，跨路径 follower 需要先设计可移植身份/rebase 和活动 Store fresh restore；WAL compaction 仍关闭。
+
 - backend 当前实现为 Local、Memory、Afero、S3、Array 和 Prefix 视图；Afero 复用调用方的 Fs，同一 root 只使用一个写入实例，持久性依赖底层 Rename/Sync；AferoOptions 可选复用 fs/cache 的有界本地对象读缓存，默认关闭，实例命名空间隔离。S3 通过 AWS SDK v2 执行带校验的对象请求和条件不可变发布；mount/blk/quota 共用 Local/S3/Array/Memory 选择，默认仍为 Local，自定义 Afero 由嵌入应用注入。
 - 本地文件系统（包括 XFS）通过 Local 接入，多个独立目录通过 Array 聚合；setup/mount 不格式化文件系统。Runtime 先排空 core 再逆序关闭自己拥有的资源，注入资源由调用方释放。
 - ArrayConfig 的 Local/S3/Memory 叶成员共用相同阵列算法；配置打开没有额外常驻连接需要关闭，SDK NewArray 借用调用方成员。布局指纹固定阵列 ID、成员 ID/顺序和几何，不包含叶类型；删除叶实现不改变对象格式或放置规则。
@@ -188,7 +190,7 @@ flowchart TD
 - 标准 net/http 同端口提供 WebSocket 控制 RPC、HTTP stream 和签名 HEAD 探测；Nginx 管公网 TLS。direct 连接注册的 Data 内网/public入口，读只竞速同节点，双入口写先探测再单次PUT；proxy 经 Gateway/Meta 的 /nodes。远程压缩按能力/队列/网络成本选择，失败回退 CPU，结果经完整验证后复用 chunk.Store。
 - afero 已实现完整 Fs/File 方法及 io/fs.ReadDirFile，具体 FS 另提供硬链接 Link；实现afero.Symlinker和core.ResolvePath，不执行宿主权限检查，显式Chtimes支持atime/mtime并维护ctime，默认读取noatime。删除/覆盖打开目标的最后链接由共享 core 保留 orphan，目录 FD 通过可选 InodeRetainer 保留元数据；最后 close 才最终退休。
 
-集群 `fs/cluster/authority` 为 namespace 与 placement 提供统一应用 WAL，独立 `utils/raft` 的 WAL另存 term/vote/commit 与确定命令。多数派提交并完成本机 native Apply 后确认，`replica.Engine` 调用 `meta.ApplyReplication` 应用确定 edits。失主或不确定结果后关闭旧会话并重建 core，不能将正常 Commit/Apply 短暂水位差当成失主。候选必须日志足够新，每 term 单票持久；配置哈希固定，优先级不改变 quorum。可选本机 snapshot 持久 opaque applied payload 与校验锚点，Authority `CPFSAUS1` 在共享 gate 内捕获全局前缀及所有 participant，并核对保留 journal head/domain watermarks 后恢复，随后从 S+1 重放；`PendingWeightedSnapshot`/`InspectLocalSnapshot` 可在 native 打开前取得同一校验 cut，Start 默认自动安装 Authority restore callback。全 WAL 仍保留用于 native 丢失与恢复态节点重建，writerlease 完整 participant 已接入，namespace/placement fresh 安装尚未接入生产启动顺序，快照不授权投票，不能凭丢失的自身权重恢复投票。
+集群 `fs/cluster/authority` 为 namespace 与 placement 提供统一应用 WAL，独立 `utils/raft` 的 WAL另存 term/vote/commit 与确定命令。多数派提交并完成本机 native Apply 后确认，`replica.Engine` 调用 `meta.ApplyReplication` 应用确定 edits。失主或不确定结果后关闭旧会话并重建 core，不能将正常 Commit/Apply 短暂水位差当成失主。候选必须日志足够新，每 term 单票持久；配置哈希固定，优先级不改变 quorum。可选本机 snapshot 持久 opaque applied payload 与校验锚点，Authority `CPFSAUS1` 在共享 gate 内捕获全局前缀及所有 participant，并核对保留 journal head/domain watermarks 后恢复，随后从 S+1 重放；`PendingWeightedSnapshot`/`InspectLocalSnapshot` 可在 native 打开前取得同一校验 cut，Start 默认自动安装 Authority restore callback。核心还能把同一持久 applied snapshot 以有界 chunk 安装给落后 follower：staging、总 payload、identity/term/index/generation/durable commit 校验后发布 snapshot/anchor，再 native restore 和 S+1 tail 重放；重试幂等，安装响应不投票、不更新 match/commit。WAL compaction 仍关闭；Authority transport 可透传新 operation，但生产启动仍需完成 fresh native 安装/participant/callback 接线。快照不授权投票，也不能凭丢失的自身权重恢复投票。
 
 元数据备份由 core 保护快照 raw pin 并上传本地依赖，meta 负责 bbolt 一致镜像、SHA-256、保留策略和恢复校验。cmd 提供离线 backup/compact/rebuild 与进程所有权锁，活动索引仍在本地，备份不提供远程多写协调。
 

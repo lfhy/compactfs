@@ -37,8 +37,9 @@ type Config struct {
 	Apply                                          func(context.Context, uint64, uint64, []byte) error
 	RestoreSnapshot                                func(context.Context, Snapshot) error
 	ElectionTimeout, HeartbeatInterval, RPCTimeout time.Duration
+	SnapshotInstallTimeout                         time.Duration
 	MaxEntryBytes, MaxBatchEntries, MaxBatchBytes  int
-	MaxSnapshotBytes                               int
+	MaxSnapshotBytes, MaxSnapshotChunkBytes        int
 }
 
 type Entry struct {
@@ -50,34 +51,56 @@ type Entry struct {
 }
 
 type Request struct {
-	ReadID       string  `json:"read_id,omitempty"`
-	Operation    string  `json:"operation"`
-	ClusterID    string  `json:"cluster_id"`
-	ConfigHash   string  `json:"config_hash"`
-	NodeID       string  `json:"node_id"`
-	Term         uint64  `json:"term"`
-	LastLogIndex uint64  `json:"last_log_index,omitempty"`
-	LastLogTerm  uint64  `json:"last_log_term,omitempty"`
-	PrevLogIndex uint64  `json:"prev_log_index,omitempty"`
-	PrevLogTerm  uint64  `json:"prev_log_term,omitempty"`
-	Entries      []Entry `json:"entries,omitempty"`
-	LeaderCommit uint64  `json:"leader_commit,omitempty"`
+	ReadID       string           `json:"read_id,omitempty"`
+	Operation    string           `json:"operation"`
+	ClusterID    string           `json:"cluster_id"`
+	ConfigHash   string           `json:"config_hash"`
+	NodeID       string           `json:"node_id"`
+	Term         uint64           `json:"term"`
+	LastLogIndex uint64           `json:"last_log_index,omitempty"`
+	LastLogTerm  uint64           `json:"last_log_term,omitempty"`
+	PrevLogIndex uint64           `json:"prev_log_index,omitempty"`
+	PrevLogTerm  uint64           `json:"prev_log_term,omitempty"`
+	Entries      []Entry          `json:"entries,omitempty"`
+	LeaderCommit uint64           `json:"leader_commit,omitempty"`
+	Snapshot     *SnapshotInstall `json:"snapshot,omitempty"`
+}
+
+// SnapshotInstall carries one bounded chunk of an already durable applied
+// snapshot. Offset is the payload byte offset; identical retries are accepted
+// only when their chunk bytes match. Commit, Applied and LastIncludedIndex all
+// name the transmitted cut S: installing it may advance the receiver only to S,
+// never to a later sender commit. A successful install response is not an
+// AppendEntries acknowledgement or vote and cannot advance the leader's commit
+// index.
+type SnapshotInstall struct {
+	Generation        uint64 `json:"generation"`
+	LastIncludedIndex uint64 `json:"last_included_index"`
+	LastIncludedTerm  uint64 `json:"last_included_term"`
+	Commit            uint64 `json:"commit"`
+	Applied           uint64 `json:"applied"`
+	TotalBytes        int64  `json:"total_bytes"`
+	Offset            int64  `json:"offset"`
+	PayloadChecksum   string `json:"payload_checksum"`
+	ChunkChecksum     string `json:"chunk_checksum"`
+	Data              []byte `json:"data,omitempty"`
 }
 
 type Response struct {
-	ReadID        string `json:"read_id,omitempty"`
-	Role          string `json:"role"`
-	LeaderID      string `json:"leader_id"`
-	Commit        uint64 `json:"commit"`
-	CommitTerm    uint64 `json:"commit_term"`
-	VotingReady   bool   `json:"voting_ready"`
-	NodeID        string `json:"node_id"`
-	ConfigHash    string `json:"config_hash"`
-	Term          uint64 `json:"term"`
-	VoteGranted   bool   `json:"vote_granted,omitempty"`
-	Success       bool   `json:"success,omitempty"`
-	MatchIndex    uint64 `json:"match_index,omitempty"`
-	ConflictIndex uint64 `json:"conflict_index,omitempty"`
+	ReadID             string `json:"read_id,omitempty"`
+	Role               string `json:"role"`
+	LeaderID           string `json:"leader_id"`
+	Commit             uint64 `json:"commit"`
+	CommitTerm         uint64 `json:"commit_term"`
+	VotingReady        bool   `json:"voting_ready"`
+	NodeID             string `json:"node_id"`
+	ConfigHash         string `json:"config_hash"`
+	Term               uint64 `json:"term"`
+	VoteGranted        bool   `json:"vote_granted,omitempty"`
+	Success            bool   `json:"success,omitempty"`
+	MatchIndex         uint64 `json:"match_index,omitempty"`
+	ConflictIndex      uint64 `json:"conflict_index,omitempty"`
+	SnapshotGeneration uint64 `json:"snapshot_generation,omitempty"`
 }
 
 type Status struct {
@@ -112,10 +135,12 @@ var weightedStateBucket = []byte("weighted-raft-state-v1")
 var weightedLogBucket = []byte("weighted-raft-log-v1")
 var weightedSnapshotBucket = []byte("weighted-raft-snapshot-v1")
 
-// Node owns its own WAL. It does not compact: an empty learner/voter
-// receives the complete retained log. Apply must durably and idempotently apply
-// each command; Start replays ALL committed commands on every process restart.
-// No native database is owned or closed by this type.
+// Node owns its own WAL. Log compaction remains disabled. A follower behind
+// the durable applied snapshot base receives bounded install_snapshot chunks;
+// smaller gaps use AppendEntries and committed work resumes from S+1. Apply
+// must durably and idempotently apply each command; Start restores an optional
+// snapshot and replays ALL committed tail commands. No native database is
+// owned or closed by this type.
 type Node struct {
 	cfg                                           Config
 	db                                            *bolt.DB
@@ -129,6 +154,7 @@ type Node struct {
 	last, lastTerm, applied                       uint64
 	snapshot                                      snapshotState
 	pendingSnapshot                               *Snapshot
+	snapshotInstall                               *snapshotInstallState
 	activity                                      uint64
 	role, leader                                  string
 	ready, starting, started, closed, campaigning bool
@@ -184,6 +210,12 @@ func Open(cfg Config) (*Node, error) {
 	if cfg.HeartbeatInterval <= 0 || cfg.HeartbeatInterval > cfg.ElectionTimeout/3 || cfg.RPCTimeout <= 0 {
 		return nil, errors.New("invalid weighted raft timing")
 	}
+	if cfg.SnapshotInstallTimeout == 0 {
+		cfg.SnapshotInstallTimeout = 30 * time.Second
+	}
+	if cfg.SnapshotInstallTimeout < 0 || cfg.SnapshotInstallTimeout > 10*time.Minute {
+		return nil, errors.New("invalid weighted raft snapshot install timeout")
+	}
 	if cfg.MaxEntryBytes == 0 {
 		cfg.MaxEntryBytes = 8 << 20
 	}
@@ -196,6 +228,9 @@ func Open(cfg Config) (*Node, error) {
 	if cfg.MaxSnapshotBytes == 0 {
 		cfg.MaxSnapshotBytes = 64 << 20
 	}
+	if cfg.MaxSnapshotChunkBytes == 0 {
+		cfg.MaxSnapshotChunkBytes = min(cfg.MaxBatchBytes, 1<<20, cfg.MaxSnapshotBytes)
+	}
 	if cfg.MaxBatchBytes < 1 || cfg.MaxBatchBytes > 64<<20 {
 		return nil, errors.New("invalid weighted raft batch byte limit")
 	}
@@ -204,6 +239,9 @@ func Open(cfg Config) (*Node, error) {
 	}
 	if cfg.MaxSnapshotBytes < 1 || cfg.MaxSnapshotBytes > 1<<30 {
 		return nil, errors.New("invalid weighted raft snapshot limit")
+	}
+	if cfg.MaxSnapshotChunkBytes < 1 || cfg.MaxSnapshotChunkBytes > 64<<20 || cfg.MaxSnapshotChunkBytes > cfg.MaxSnapshotBytes {
+		return nil, errors.New("invalid weighted raft snapshot chunk limit")
 	}
 	if len(cfg.Members) == 0 {
 		cfg.Members = []Member{{ID: cfg.NodeID, Weight: 1, Priority: 100}}
@@ -247,9 +285,11 @@ func Open(cfg Config) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
+	_ = os.Remove(filepath.Join(cfg.Directory, snapshotInstallFilename))
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &Node{closeDone: make(chan struct{}), readInflight: map[string]bool{}, cfg: cfg, db: db, members: members, total: total, maxPriority: maxPriority, role: "follower", random: rand.New(rand.NewSource(time.Now().UnixNano() ^ int64(xxh3.HashString(cfg.NodeID)))), next: map[string]uint64{}, match: map[string]uint64{}, inflight: map[string]bool{}, peerVoting: map[string]bool{}, changed: make(chan struct{}), wakeApply: make(chan struct{}, 1), wakeReplication: make(chan struct{}, 1), proposal: make(chan struct{}, 1), ctx: ctx, cancel: cancel}
 	r.proposal <- struct{}{}
+	var logFirst, logLast, logLastTerm, logGapFrom, logGapTo uint64
 	err = db.Update(func(tx *bolt.Tx) error {
 		b, e := tx.CreateBucketIfNotExists(weightedStateBucket)
 		if e != nil {
@@ -286,22 +326,39 @@ func Open(cfg Config) (*Node, error) {
 		c := logs.Cursor()
 		for k, v := c.First(); k != nil; k, v = c.Next() {
 			var entry Entry
-			if len(k) != 8 || json.Unmarshal(v, &entry) != nil || entry.Index != r.last+1 || binary.BigEndian.Uint64(k) != entry.Index || entry.Term < r.lastTerm || entry.Term > s.Term {
+			if len(k) != 8 || json.Unmarshal(v, &entry) != nil || binary.BigEndian.Uint64(k) != entry.Index || entry.Term > s.Term {
 				return errors.New("corrupt weighted raft log prefix")
+			}
+			if logLast > 0 {
+				if entry.Index <= logLast || entry.Term < logLastTerm {
+					return errors.New("corrupt weighted raft log prefix")
+				}
+				if entry.Index != logLast+1 {
+					if logGapFrom != 0 {
+						return errors.New("corrupt weighted raft log has multiple gaps")
+					}
+					logGapFrom, logGapTo = logLast+1, entry.Index-1
+				}
 			}
 			if e = r.validateEntry(entry); e != nil {
 				return e
 			}
-			r.last = entry.Index
-			r.lastTerm = entry.Term
-		}
-		if s.Commit > r.last {
-			return errors.New("weighted raft commit beyond log")
+			if logFirst == 0 {
+				logFirst = entry.Index
+			}
+			logLast, logLastTerm = entry.Index, entry.Term
+			r.last, r.lastTerm = entry.Index, entry.Term
 		}
 		return nil
 	})
 	if err == nil {
-		err = r.loadSnapshotLocked()
+		err = r.loadSnapshotLocked(logFirst, logLast, logLastTerm)
+	}
+	if err == nil {
+		err = r.validateRetainedLogLocked(logFirst, logLast, logGapFrom, logGapTo)
+	}
+	if err == nil && r.state.Commit > r.last {
+		err = errors.New("weighted raft commit beyond log and snapshot")
 	}
 	if err == nil {
 		err = utils.SyncDir(cfg.Directory)
@@ -328,16 +385,52 @@ func (r *Node) putHard(tx *bolt.Tx) error {
 	}
 	return tx.Bucket(weightedStateBucket).Put([]byte("hard"), b)
 }
+func (r *Node) validateRetainedLogLocked(first, last, gapFrom, gapTo uint64) error {
+	snapshotIndex := r.snapshot.LastIncludedIndex
+	if snapshotIndex == 0 {
+		if first != 0 && first != 1 {
+			return errors.New("weighted raft retained log does not begin at one")
+		}
+		if gapFrom != 0 {
+			return fmt.Errorf("weighted raft retained log has a gap %d..%d without a snapshot", gapFrom, gapTo)
+		}
+		return nil
+	}
+	// Entries at or below the applied snapshot base may be a retained prefix
+	// from an older snapshot. They are never replayed. Any entry above the new
+	// base must form the complete S+1..last tail.
+	if gapFrom > snapshotIndex || gapTo > snapshotIndex {
+		return fmt.Errorf("weighted raft retained log gap %d..%d exceeds snapshot base %d", gapFrom, gapTo, snapshotIndex)
+	}
+	if last > snapshotIndex && first > snapshotIndex+1 {
+		return fmt.Errorf("weighted raft retained log begins at %d after snapshot base %d", first, snapshotIndex)
+	}
+	return nil
+}
+
 func (r *Node) entryLocked(i uint64) (Entry, error) {
+	e, found, err := r.entryOptionalLocked(i)
+	if err != nil {
+		return Entry{}, err
+	}
+	if i > 0 && !found {
+		return Entry{}, fmt.Errorf("missing weighted raft index %d", i)
+	}
+	return e, nil
+}
+
+func (r *Node) entryOptionalLocked(i uint64) (Entry, bool, error) {
 	var e Entry
 	if i == 0 {
-		return e, nil
+		return e, true, nil
 	}
+	found := false
 	err := r.db.View(func(tx *bolt.Tx) error {
 		b := tx.Bucket(weightedLogBucket).Get(weightedKey(i))
 		if b == nil {
-			return fmt.Errorf("missing weighted raft index %d", i)
+			return nil
 		}
+		found = true
 		if err := json.Unmarshal(b, &e); err != nil {
 			return err
 		}
@@ -346,8 +439,9 @@ func (r *Node) entryLocked(i uint64) (Entry, error) {
 		}
 		return r.validateEntry(e)
 	})
-	return e, err
+	return e, found, err
 }
+
 func (r *Node) persistLocked(entries []Entry, truncate uint64) error {
 	err := r.db.Update(func(tx *bolt.Tx) error {
 		b := tx.Bucket(weightedLogBucket)
@@ -377,24 +471,42 @@ func (r *Node) persistLocked(entries []Entry, truncate uint64) error {
 		return err
 	}
 	err = r.db.View(func(tx *bolt.Tx) error {
+		r.last, r.lastTerm = r.snapshot.LastIncludedIndex, r.snapshot.LastIncludedTerm
 		k, v := tx.Bucket(weightedLogBucket).Cursor().Last()
 		if k == nil {
-			r.last = 0
-			r.lastTerm = 0
 			return nil
 		}
 		var e Entry
 		if err := json.Unmarshal(v, &e); err != nil {
 			return err
 		}
-		r.last = e.Index
-		r.lastTerm = e.Term
+		if e.Index >= r.last {
+			r.last = e.Index
+			r.lastTerm = e.Term
+		}
 		return nil
 	})
 	if err != nil {
 		r.failLocked(err)
 	}
 	return err
+}
+
+// termAtLocked resolves a log position from either the retained WAL or the
+// durable installed snapshot base. The snapshot is an applied, committed
+// prefix; it never answers a vote or quorum acknowledgement by itself.
+func (r *Node) termAtLocked(index uint64) (uint64, error) {
+	if index == 0 {
+		return 0, nil
+	}
+	if r.snapshot.LastIncludedIndex > 0 && index == r.snapshot.LastIncludedIndex {
+		return r.snapshot.LastIncludedTerm, nil
+	}
+	e, err := r.entryLocked(index)
+	if err != nil {
+		return 0, err
+	}
+	return e.Term, nil
 }
 func (r *Node) signalLocked() { close(r.changed); r.changed = make(chan struct{}) }
 func (r *Node) failLocked(err error) {
@@ -550,6 +662,7 @@ func (r *Node) Close() error {
 	r.mu.Unlock()
 	r.wg.Wait()
 	r.snapshotMu.Lock()
+	r.dropSnapshotInstall()
 	r.mu.Lock()
 	r.closeErr = r.db.Close()
 	close(r.closeDone)

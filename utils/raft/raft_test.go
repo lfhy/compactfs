@@ -20,12 +20,14 @@ import (
 )
 
 type weightedTestMachine struct {
-	mu      sync.Mutex
-	data    map[uint64]string
-	calls   int
-	fail    bool
-	block   <-chan struct{}
-	entered chan<- struct{}
+	mu         sync.Mutex
+	data       map[uint64]string
+	calls      int
+	restores   int
+	restoreErr error
+	fail       bool
+	block      <-chan struct{}
+	entered    chan<- struct{}
 }
 
 func (m *weightedTestMachine) apply(ctx context.Context, index, term uint64, data []byte) error {
@@ -69,8 +71,47 @@ func (m *weightedTestMachine) snapshot() map[uint64]string {
 	return out
 }
 
+func (m *weightedTestMachine) capture(_ context.Context, meta Snapshot) ([]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	data := map[uint64]string{}
+	for index, value := range m.data {
+		if index <= meta.LastIncludedIndex {
+			data[index] = value
+		}
+	}
+	return json.Marshal(data)
+}
+
+func (m *weightedTestMachine) restore(_ context.Context, snapshot Snapshot) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.restores++
+	if m.restoreErr != nil {
+		return m.restoreErr
+	}
+	var data map[uint64]string
+	if err := json.Unmarshal(snapshot.Payload, &data); err != nil {
+		return err
+	}
+	for index := range data {
+		if index > snapshot.LastIncludedIndex {
+			return errors.New("installed snapshot contains a future command")
+		}
+	}
+	m.data = data
+	return nil
+}
+
+func (m *weightedTestMachine) restoreCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.restores
+}
+
 type weightedHTTPCluster struct {
 	responseHook       func(context.Context, string, string, Request, Response) (Response, error)
+	requestHook        func(context.Context, string, string, Request) (Request, error)
 	t                  testing.TB
 	mu                 sync.Mutex
 	members            []Member
@@ -81,8 +122,10 @@ type weightedHTTPCluster struct {
 	blocked            map[string]bool
 	client             *http.Client
 	maxEntry, maxBatch int
+	maxSnapshotChunk   int
 	rpcDelay           time.Duration
 	batches            map[string][][]int
+	installChunks      map[string][]int
 	ctx                context.Context
 	cancel             context.CancelFunc
 }
@@ -91,9 +134,15 @@ func newWeightedHTTPCluster(t testing.TB, members []Member) *weightedHTTPCluster
 	return newWeightedHTTPClusterLimits(t, members, 0, 0)
 }
 func newWeightedHTTPClusterLimits(t testing.TB, members []Member, maxEntry, maxBatch int) *weightedHTTPCluster {
+	return newWeightedHTTPClusterLimitsSnapshot(t, members, maxEntry, maxBatch, 0)
+}
+func newWeightedHTTPClusterSnapshot(t testing.TB, members []Member, maxSnapshotChunk int) *weightedHTTPCluster {
+	return newWeightedHTTPClusterLimitsSnapshot(t, members, 0, 0, maxSnapshotChunk)
+}
+func newWeightedHTTPClusterLimitsSnapshot(t testing.TB, members []Member, maxEntry, maxBatch, maxSnapshotChunk int) *weightedHTTPCluster {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &weightedHTTPCluster{maxEntry: maxEntry, maxBatch: maxBatch, batches: map[string][][]int{}, t: t, members: members, nodes: map[string]*Node{}, machines: map[string]*weightedTestMachine{}, dirs: map[string]string{}, servers: map[string]*httptest.Server{}, blocked: map[string]bool{}, client: &http.Client{Timeout: time.Second}, ctx: ctx, cancel: cancel}
+	c := &weightedHTTPCluster{maxEntry: maxEntry, maxBatch: maxBatch, maxSnapshotChunk: maxSnapshotChunk, batches: map[string][][]int{}, installChunks: map[string][]int{}, t: t, members: members, nodes: map[string]*Node{}, machines: map[string]*weightedTestMachine{}, dirs: map[string]string{}, servers: map[string]*httptest.Server{}, blocked: map[string]bool{}, client: &http.Client{Timeout: time.Second}, ctx: ctx, cancel: cancel}
 	for _, m := range members {
 		id := m.ID
 		c.dirs[id] = filepath.Join(t.TempDir(), id)
@@ -146,7 +195,7 @@ func (c *weightedHTTPCluster) start(id string, fresh bool) {
 		}
 	}
 	machine := &weightedTestMachine{data: map[uint64]string{}}
-	cfg := Config{Bootstrap: !fresh, Directory: c.dirs[id], ClusterID: "weighted-test", NodeID: id, Members: c.members, Apply: machine.apply, ElectionTimeout: 180 * time.Millisecond, HeartbeatInterval: 25 * time.Millisecond, RPCTimeout: 100 * time.Millisecond, MaxBatchEntries: 3, MaxEntryBytes: c.maxEntry, MaxBatchBytes: c.maxBatch}
+	cfg := Config{Bootstrap: !fresh, Directory: c.dirs[id], ClusterID: "weighted-test", NodeID: id, Members: c.members, Apply: machine.apply, RestoreSnapshot: machine.restore, ElectionTimeout: 180 * time.Millisecond, HeartbeatInterval: 25 * time.Millisecond, RPCTimeout: 100 * time.Millisecond, MaxBatchEntries: 3, MaxEntryBytes: c.maxEntry, MaxBatchBytes: c.maxBatch, MaxSnapshotChunkBytes: c.maxSnapshotChunk}
 	if c.maxBatch > 0 {
 		cfg.MaxBatchEntries = 64
 	}
@@ -155,6 +204,7 @@ func (c *weightedHTTPCluster) start(id string, fresh bool) {
 		blocked := c.blocked[id+":"+target]
 		delay := c.rpcDelay
 		responseHook := c.responseHook
+		requestHook := c.requestHook
 		server := c.servers[target]
 		if !blocked && req.Operation == "append" && len(req.Entries) > 0 {
 			sizes := []int{}
@@ -163,9 +213,19 @@ func (c *weightedHTTPCluster) start(id string, fresh bool) {
 			}
 			c.batches[target] = append(c.batches[target], sizes)
 		}
+		if !blocked && req.Operation == "install_snapshot" && req.Snapshot != nil {
+			c.installChunks[target] = append(c.installChunks[target], len(req.Snapshot.Data))
+		}
 		c.mu.Unlock()
 		if blocked {
 			return Response{}, errors.New("partition")
+		}
+		if requestHook != nil {
+			var err error
+			req, err = requestHook(ctx, id, target, req)
+			if err != nil {
+				return Response{}, err
+			}
 		}
 		if delay > 0 {
 			timer := time.NewTimer(delay)
