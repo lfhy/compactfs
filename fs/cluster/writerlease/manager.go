@@ -380,7 +380,7 @@ func (m *Manager) RevokeSelection(ctx context.Context, req RevokeRequest) (Revok
 			targets = append(targets, record)
 		} else {
 			for _, record := range m.state.leases {
-				if selectorMatches(req.Selector, record) {
+				if now.Before(record.Expires) && selectorMatches(req.Selector, record) {
 					targets = append(targets, record)
 				}
 			}

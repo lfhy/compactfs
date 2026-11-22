@@ -293,6 +293,38 @@ func TestManagerSelectorRevokeLinearizesWithRenew(t *testing.T) {
 	}
 }
 
+func TestManagerSelectorRevokeExcludesExpiredLease(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	f := openLeaseFixture(t, ctx, t.TempDir(), true)
+	defer f.authority.Close()
+	record, err := f.manager.Acquire(ctx, leaseRequest("expired", 44, 0, 1<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.manager.mu.Lock()
+	expired := f.manager.state.leases[record.ID]
+	expired.Expires = time.Now().Add(-time.Second)
+	f.manager.state.leases[record.ID] = expired
+	f.manager.mu.Unlock()
+
+	result, err := f.manager.RevokeSelection(ctx, RevokeRequest{
+		Selector: Selector{NamespaceID: "ns", WriterID: record.WriterID}, Reason: "expired selector",
+	})
+	if err != nil || result.Revoked != 0 {
+		t.Fatalf("selector revoke counted an expired lease: result=%+v error=%v", result, err)
+	}
+	if _, err := f.manager.RevokeSelection(ctx, RevokeRequest{
+		ID: record.ID, Epoch: record.Epoch, Fence: record.Fence, Reason: "expired exact",
+	}); !errors.Is(err, ErrStale) {
+		t.Fatalf("exact revoke accepted an expired lease: %v", err)
+	}
+	list, err := f.manager.List(ctx, Selector{NamespaceID: "ns", WriterID: record.WriterID}, 0)
+	if err != nil || len(list.Leases) != 0 {
+		t.Fatalf("expired lease remained visible: %+v error=%v", list, err)
+	}
+}
+
 func TestAdminHandlerRequiresRoleAndReturnsAuthorityState(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
