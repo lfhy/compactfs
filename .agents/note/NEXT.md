@@ -1,5 +1,9 @@
 # 恢复与下一步
 
+- 2026-11-23 Writer Lease ratchet 已完成并提交 `133eefe`：同一 leader Manager 使用不可回退的 `max(previousEffective, wall, anchorWall+monotonicElapsed)`；真实单节点 Authority+Raft 回归覆盖向前/向后墙钟步、suspend、monotonic 到期、Renew epoch 和并发读取，replica external commit 覆盖过期 admission。由于 cap1m 正在 disk4 运行，本步只运行目标普通/race/vet，未启动三进程或正式负载。下一步可在独立窗口用受控 OS/VM 改钟验证真实 NTP step、suspend/resume 与 Manager 重开后的绝对期限边界；若要求跨重启严格 TTL，需要先设计可版本化的持久时钟锚点，不能沿用当前“磁盘格式不变”的前提。
+
+- 2026-11-23 Native 块层故障 harness 已由 `7671891` 提交，最终证据仍待 cap1m 放行：无其他 benchmark/回环测试时，对 `scripts/verify-native-block-fsync.py` 的 `fsync-error` 与 `drop-writes-crash-reset` 各至少复跑3次，核对当前 test ELF/harness/report SHA、每轮 `cleanup_safe=true` 且 `losetup -a`/`dmsetup ls --tree` 无残留。随后运行 Python 单测、`go test ./fs/meta`、全仓 test/vet/build（按风险补 race），把最终命令、report、观察边界和设备清理状态写入 `docs/native-block-fsync-fault-validation-20261123.md`，更新 AGENTS/notes 后独立提交。`drop_writes` 只能证明成功返回的 payload 未持久，不能证明 fsync 失败、目录项删除、物理掉电或 torn write。
+
 - 2026-11-23 `dca050b` 独立 cap1m 已完成：1,000,000 普通文件、0 benchmark 目录、1M entries，lookup/stat c=32 与 list c=1 均各1M操作零错误；原始 report/summary/manifest 与 `/srv/compactfs-xfs/disk4/cpfs-evidence-archive/dca050b-cap1m-20261123/` 哈希一致。该旧客户端不检查 inode 身份或全副作用，报告中 `list_exact_identity_and_uniqueness` 只能按名称/索引完整性解释；见 `docs/multiwriter-cap1m-dca050b-qualification.md` 与 JSON。下一步从 `49330dc` 的干净 worktree 单独运行新 cap1m 以取得 sidecar 证据，再在无其他本 runner workload 的窗口运行 formal evidence；不得把旧 cap1m 与新 sidecar/evidence 矩阵合并。
 
 

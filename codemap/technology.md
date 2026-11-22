@@ -150,6 +150,8 @@ RF3选择先分散region，再按稳定容量/显式weight的weighted rendezvous
 
 可选 `meta.EngineNative` 使用项目自己的纯 Go AVL 索引、顺序事务 WAL 和手动检查点，在线操作不调用 bbolt/Pebble；默认仍 bbolt。批量准备在已发布不可变树之上复用本轮私有节点，进程唯一代数共用高度字段；迭代换代冻结，耗尽回退完整路径复制，WAL 格式不变。每 attempt 复用一个 callback-scoped Tx；ops暂存延迟增长且最多保留64条描述符，先复制到独立frame再清引用，失败整次重做且不跨attempt建池。启动回放也使用单个局部 owner 复用尚未发布的路径，仍逐帧完成校验和解码，不改变文件/目录同步、坏记录拒绝或尾部截断；这只针对启动构树成本。日志格式独立版本化并校验长度、连续序号和记录校验和，schema v8 保持共享。默认 50ms 后台 SyncInterval，Update 不含 fsync；明确 Sync/Close 建立持久边界。异步写队列容量512、100µs窗口最多256回调，Barrier追平不fsync，Sync追平再fsync；没有自动检查点或 RAM 容量限制；检查点串行 writer，原始 KV 与 Namespace 双索引。备份/迁移冷路径仍用 bbolt 二进制镜像，保留未知 bucket；[设计及验证边界](../docs/metadata-native.md)。
 
+Native 的真实块层持久性验证只通过 opt-in Linux 测试命中既有 `syncDirectory` seam：`dm-flakey error_writes` 可证明检查点 rename 后目录 fsync 的 EIO 传播和 fail-closed，`drop_writes` 配合 SIGKILL 与自有 loop/dm/ext4 重建只能证明成功返回的 payload 未持久，不能证明 fsync 失败、目录项删除、物理掉电或 torn write；运行时、WAL 格式与确认边界不变，见[验证](../docs/native-block-fsync-fault-validation-20261123.md)。
+
 Native插入两次关系比较合并成一次 `strings.Compare` 的候选有小幅RAM收益，但完整流水线未过预定耗时门；[筛选报告](../docs/metadata-native-put-compare-validation-20261114.md)保留静态汇编、二进制键/冻结回归、96行和48配对。运行时仍保留原关系比较，未据此改变确认边界或声称真实FUSE/XFS性能。
 
 native 继续使用 pointer queue。按值传递加 writer 固定暂存的候选虽在编译逃逸记录中去掉每次准入的一个 descriptor 对象，实测四个 native 格各少1 alloc/op、约65.5–67B/op，但 hotP1/hotP16/wideP1 未过时间门，只有 wideP16 通过，bbolt四控制通过，联合门仍失败；[报告](../docs/metadata-native-value-queue-validation-20261114.md)及[JSON](../docs/metadata-native-value-queue-validation-20261114.json)保留全部配对。编译记录不等于完整 B/op 收益，候选预计额外固定约28KiB/engine也不等于 RSS；这次是真实队列/Sync组件筛选，无产品 CLI 构建、FUSE/XFS测量或采用。共同回归核对同步拒绝、取消、跨组重试和 fresh 完整键值，不证明内部完成通道自身 exactly-once；三种导出的选项、默认值、运行时与确认边界不变。

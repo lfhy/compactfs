@@ -1,5 +1,9 @@
 # 当前阶段
 
+- 2026-11-23 Writer Lease ratchet 墙钟修复 `133eefe`：Manager 的 Acquire/Renew/List/Revoke/Validate 共用一个线程安全时钟，取 `max(previousEffective, wall, anchorWall+monotonicElapsed)`。向前墙钟校正立即抬升新期限并保守结束旧 lease，向后校正不能回退或复活，suspend 仅推进墙钟时也不会延长旧 TTL。真实单节点 Authority/bbolt/Raft 回归覆盖 `+24h`、`-48h`、Renew epoch、monotonic 到期、suspended wall 和并发读取；目标普通测试、race 与 vet 通过。WAL/snapshot 绝对 `Expires` 和磁盘格式未变；Manager 重启、真实 OS/NTP 改钟、真实 suspend/resume 与跨机时钟仍未实测，外围票据/reservation 仍各自使用墙钟。
+
+- 2026-11-23 Native checkpoint 块层故障注入已由 `7671891` 独立提交：opt-in Go 测试、`scripts/verify-native-block-fsync.py` runner 和9项无设备 Python 单测均在树内。旧命名阶段曾用真实 dm-flakey `error_writes` 得到目录 fsync `EIO`、Compact/Close poison 与冷重开；`drop_writes` 配合已核对 PID/starttime/PGID 的 SIGKILL 和自有块栈重建，曾观察到 file+目录 fsync 成功返回但 sentinel payload 全零。当前最终命名的 `fsync-error` 与 `drop-writes-crash-reset` 至少三重复跑、证据回填和设备清理仍等待 cap1m 放行。该证据不是物理掉电、torn-write、设备缓存重排、真实重启或 Raft Authority/WAL 验收。
+
 - 2026-11-23 `/data1` 第二轮安全清理：只处理 mtime 早于 2026-11-18、顶层名称属于 `compactfs-*`/`cpfs-*`、单目录至少 100 MiB 且无进程 cwd/fd/命令行或嵌套挂载引用的测试草稿目录。先在 `/srv/compactfs-xfs/disk4/cpfs-evidence-archive/data1-cleanup-20261123/` 保存 2,137 条顶层大小清单、377 条候选清单、374 条实际删除清单及 681 个浅层 owner/README/summary/report 元数据文件（共约 49 MiB）；清单 SHA-256 分别为 `f8a4d69c...b29d346`、`dcc42555...adcf2c7`、`e5bab7fc...c99659`。实际删除 `cpfs-nvme-multidisk-validation-vjtskqc2`、`cpfs-spdk-ecq2a0ot` 和 372 个旧实验目录；保留全部名称含 `evidence` 的目录、活动进程仍打开日志的 `compactfs-xfstests-full-5yu7jf78`、用户/长期服务目录及所有当前 benchmark 工作目录。`/data1` 可用空间从约 218 GiB 升至 1,289,692,504,064 bytes（约 1.17 TiB），已用 inode 从约 71.7M 降至约 11.3M；没有删除 `/data1/cpfs-mw-evidence-*` 或其他原始证据。
 
 - 2026-11-22 `/data1` 清理：确认仅 `cpfs-multiwriter-benchmark-szy21c6g` 被运行中的 cap1m 使用，保留该目录和全部 `cpfs-mw-evidence-*` 证据；删除已完成/失败的 88 GiB `cpfs-multiwriter-benchmark-kevryayq` 及另外 20 个废弃 benchmark 工作目录。可用空间由约 102 GiB 提升到约 213 GiB；未触碰用户目录、证据 JSON 和活动进程。bd7d4b6 的 report/summary 已另存到 `/srv/compactfs-xfs/disk4/cpfs-evidence-archive/bd7d4b6` 并复核 SHA-256。

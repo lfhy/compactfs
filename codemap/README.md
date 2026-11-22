@@ -1,8 +1,10 @@
 # compactfs 项目地图
 
+Writer Lease 的 Acquire/Renew/List/Revoke/Validate 共用一个 leader 进程内不可回退的 ratchet 时钟：每次读取取 `max(previousEffective, wall, anchorWall+monotonicElapsed)`，向前墙钟校正立即抬升新期限并保守结束旧 lease，向后校正不能回退或复活，suspend 仅推进墙钟时也不会延长旧 TTL。WAL/snapshot 中的 `Expires` 仍为绝对时间且格式不变。该保证不跨 Manager 重启或跨机器，外围票据/reservation 的墙钟检查只影响可用性。
+
 [本机 Applied Snapshot 控制面](../fs/cluster/authority/admin_snapshot.go)提供 admin-only `authority.snapshot.create` 与 `cpfs server snapshot create`。请求固定为空 `{}`；真实 leader 的 `CreateLocalSnapshot` 在 quorum 读屏障和 participant 完整性检查后持久发布 `CPFSAUS1`，响应只含 generation/index/term/commit/applied/bytes/SHA-256。它不远程安装、不裁剪 WAL，也不表示 follower/native 恢复已经完成。启动侧能对 durable pending cut 做跨 NodeID Authority base 重建，并从 payload 绑定 placement source identity、从目标路径独立取得 local identity。运行中远端 InstallSnapshot 在本地 journal 不覆盖同一 base 时，只有独立 payload 校验与安全前缀分类成功才返回精确 sentinel；weighted Meta 关闭 listener/Raft/native/DB 后受控重开并重跑全部启动门禁，最多三次无进展；任一 close 失败保持普通 fatal error，不会冒险重开。真实三 Meta + 三 Data 产品子进程已验证追赶和恢复 follower 当选后的读回；该路径不是活动 Store hot swap。另有默认关闭的 admin-only [Raft WAL 前缀回收](../docs/distributed-operations.md#显式-raft-wal-前缀回收)：Meta 显式启用后，`cpfs server raft compact-wal` 以严格空 `{}` 调用既有 Authority safe gate；启动、恢复和 snapshot 创建不自动触发，成功不承诺物理文件缩小。跨物理机、分区和掉电仍未验证。
 
-[Multi-Writer 源码审查](../docs/multiwriter-audit.md)区分严格组、eventual 与阵列语义；[原子追加](../fs/cluster/files/README.md#原子追加)通过远端 Native/Afero/FUSE 共用的单次版本 CAS 发布跨窗口数据；[双 FUSE 对照](../docs/multiwriter-fuse-append-validation.md)保留丢记录的基线。
+[Multi-Writer 源码审查](../docs/multiwriter-audit.md)区分严格组、eventual 与阵列语义；[验收总表](../docs/multiwriter-acceptance-matrix.md)固定最终24项证据与未完成边界；[原子追加](../fs/cluster/files/README.md#原子追加)通过远端 Native/Afero/FUSE 共用的单次版本 CAS 发布跨窗口数据；[双 FUSE 对照](../docs/multiwriter-fuse-append-validation.md)保留丢记录的基线。
 
 [同文件定位写验证](../docs/multiwriter-window-validation.md)展示两个 RF3 writer 可以同时上传 EOF 内的不同逻辑窗口，每次 Meta 持久事务只合并自己的引用；扩长、append、截断等仍走 inode 门禁。
 

@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-23 分布式 Multi-Writer 验收总表：[multiwriter-acceptance-matrix.md](multiwriter-acceptance-matrix.md) 按任务最终24项映射源码、真实报告、旧真实/单元证据和未完成边界，基线固定为 `133eefe`。该表是交付索引，不是完成声明；运行中的 cap1m、正式 evidence、块层最终复跑和兼容 smoke 必须回填后才可签收。
+
 2026-11-22 残留 owner-lock 控制面：`array lock inspect/remove` 只在 metadata writer lock、已初始化且匹配的卷/阵列身份下运行，使用 `ArrayConfig.OpenExisting` 避免初始化；inspect 只输出 32-byte marker 的 SHA-256，remove 要求精确摘要和 `--yes` 并按 opaque marker 条件删除。`array lock probe --yes` 显式写入唯一临时 marker，验证 S3 的 `If-None-Match:*`、错误 ETag 412 保留和正确 ETag 条件删除；忽略条件时返回 `ErrOwnerConditionUnsupported`，不得把 loopback 签名服务写成真实云验收。文档必须保持“先停止全部本地/分布式 writer”，不得把 probe 写成 TTL、活性探测、在线 takeover 或旧 writer fencing。
 
 2026-11-22 Array 多 Writer 修复：[array-multiwriter-lock-validation.md](array-multiwriter-lock-validation.md) 保留真实 Local 两实例 Repair/Delete 复活失败、八种布局回归及独立子进程锁竞争；锁不改变 CPFSAO01/卷格式，crash 残留与旧二进制/Afero 边界明确 fail closed。
@@ -504,6 +506,8 @@ README 与 performance.md 的近期基准入口按路径列出最近完整测量
 - metadata-xfs-comparison-20261112.md/.json 记录clean4ee0ee3、e8b0c9e工具与同/data1原生XFS的171个三轮API样本；绑定TTL/热缓存/8CPU、目录及xattr计数、非等价chmod持久边界与完整重开验证。保留19EEXIST、O_PATH EINTR和raw chmod EINTR三份失败，区分已证取消窗口与未逐次追踪根因，不改历史基线。
 
 - metadata-native.md 维护可选 native 引擎的 AVL/WAL/检查点与 Sync 边界、进程锁、坏记录拒绝及 RAM/日志增长限制；私有节点复用需保留跨回调换代冻结、失败整次重做和代数耗尽回退，amd64节点大小不推及32位。启动回放在尚无读者时独立复用局部owner，完整帧校验、尾部截断和Open同步/发布顺序不变；启动构树基准不冒称普通API收益。prepare 的 callback-scoped Tx/ops 仅在单 attempt 内复用，最多保留64条暂存描述符，独立frame和值所有权及失败重试不变；准备阶段微基准与端到端另列。在线元数据不调用数据库，冷备份仍用 bbolt 交换镜像；引擎微基准、真实 FUSE 与原生 XFS 分层，不把 RAM stat 命中或不同 fsync 策略写成引擎提速。
+
+- native-block-fsync-fault-validation-20261123.md 记录 Native checkpoint rename 后真实块层目录 fsync 故障：dm-flakey `error_writes` 证明 EIO 传播、poison 与自有 loop/dm/ext4 重建后的冷重开；`drop_writes` 加 SIGKILL 只证明成功返回的写 payload 未持久，不证明 fsync 失败、目录项删除、物理掉电、torn write、缓存重排或真实重启。报告必须同时保留范围限制、唯一资源清理状态和原始 report 路径/SHA。
 
 - metadata-native-validation-20261112.md/.json 保留首版与批量提交版各 304 个正式样本、45 个微基准样本及干净版本 SHA。四轮位置平衡不是完整顺序效应控制，API 返回不是持久吞吐；明确多数操作尚未超过 bbolt、默认及生产挂载未变。早期工作树集成和最终源码重验分别绑定，18 个内核叶子测试不称全套 xfstests，历史结果不重写。
 

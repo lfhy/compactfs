@@ -1,5 +1,9 @@
 # 未完成验收
 
+- 2026-11-23 Writer Lease ratchet 的保证仅在 Manager 进程生命周期内：重启会以当时墙钟重新比较持久化的绝对 `Expires`，当前没有持久 ratchet、单调时钟锚点或墙钟偏移，也没有修改 WAL/snapshot 格式。真实系统墙钟跳变、NTP step、suspend/resume、跨机器时钟偏差及 Manager 重开后的 TTL 接管仍未实测；fencing/epoch 串行化不依赖该锚点，但外围 client ticket、direct plan 和 placement reservation 仍各自使用墙钟，向前跳可造成保守拒绝。确定性时间源测试不等同于 OS 改钟或物理/虚拟环境验收。
+
+- 2026-11-23 Native checkpoint 块层 harness 已提交 `7671891`，已有真实 `error_writes` EIO 与 `drop_writes` 静默丢失观察，但仍不是掉电验收：运行内核、宿主页缓存和同一 backing file 全程存在；`drop_writes` 的 file+目录 fsync 返回成功，实际 sentinel 路径仍在且 payload 全零，不能声称 fsync 失败或目录项消失。未覆盖 torn write、设备/控制器缓存重排、真实重启、Raft Authority/WAL、`publishSnapshot` 或其他 metadata fsync 点。当前最终命名场景的至少三重复跑、Go test/vet/build 和证据回填仍须在 cap1m 结束后执行，不得把旧 `powerloss` 目录名或开发中 report 外推为当前最终证据。
+
 - 2026-11-22 `bd7d4b6` 正式 evidence 运行失败：1M flat seed 前命名空间残留 416 个 benchmark 目录，runner 以 `files=0 dirs=416` 终止。原始 report/summary 不得作为完整矩阵或 1M 结论；仅可按 `actual_matrix` 引用已完成的 100k 及以下 cell。SHA-256、失败原因和未证明项见 `docs/multiwriter-evidence-bd7d4b6-qualification.md`。目录残留已由 `91cbf24` 修复，完整 evidence 仍待从干净版本重跑；cap1m 也不替代 evidence 矩阵。
 
 
