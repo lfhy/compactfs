@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/lfhy/compactfs/fs/chunk"
 	bolt "go.etcd.io/bbolt"
@@ -90,6 +91,24 @@ func installSnapshotLimits(image []byte) SnapshotLimits {
 	return SnapshotLimits{MaxBytes: int64(len(image)), MaxRecords: 64, MaxObjectBytes: 1 << 20}
 }
 
+func snapshotLogicalFingerprintFile(t *testing.T, path string, limits SnapshotLimits) string {
+	t.Helper()
+	_, fingerprint, err := inspectSnapshotWithFingerprint(context.Background(), path, limits, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fingerprint
+}
+
+func snapshotLogicalFingerprintImage(t *testing.T, image []byte) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "image.db")
+	if err := os.WriteFile(path, image, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return snapshotLogicalFingerprintFile(t, path, participantLimits())
+}
+
 func assertNoSnapshotStaging(t *testing.T, directory string) {
 	t.Helper()
 	entries, err := os.ReadDir(directory)
@@ -117,8 +136,12 @@ func TestInstallSnapshotFreshTargetAndReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	if info.Bytes != int64(len(fixture.image)) || info.Records != fixture.records || info.AppliedSequence != fixture.expect.AppliedSequence ||
-		info.StorageIdentity != fixture.expect.StorageIdentity || info.SHA256 != expect.SHA256 || !info.Published || !info.Durable {
+		info.StorageIdentity != fixture.expect.StorageIdentity || info.SourceStorageIdentity != fixture.expect.StorageIdentity ||
+		info.SHA256 != expect.SHA256 || !info.Published || !info.Durable {
 		t.Fatalf("install info=%+v", info)
+	}
+	if stored := snapshotFileDigest(t, destination); stored != expect.SHA256 {
+		t.Fatalf("same-identity install changed bytes: stored=%s source=%s", stored, expect.SHA256)
 	}
 	assertNoSnapshotStaging(t, parent)
 	stat, err := os.Stat(destination)
@@ -148,6 +171,189 @@ func TestInstallSnapshotFreshTargetAndReopen(t *testing.T) {
 	}
 	if got := readObject(t, view, fixture.key); !bytes.Equal(got, fixture.payload) {
 		t.Fatal("installed image cannot read its scoped object")
+	}
+}
+
+func TestInstallSnapshotRebasesStorageIdentityAcrossPaths(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	sourceIdentity := fixture.expect.StorageIdentity
+	sourceDigest := sha256.Sum256(fixture.image)
+	sourceDigestText := hex.EncodeToString(sourceDigest[:])
+	limits := participantLimits()
+
+	installations := make([]struct {
+		path     string
+		identity string
+	}, 2)
+	for i := range installations {
+		path := filepath.Join(t.TempDir(), fmt.Sprintf("meta-%d", i), "placement.db")
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		identity := "clusterstore/v1:" + path
+		expected := SnapshotExpectation{
+			AppliedSequence:       fixture.expect.AppliedSequence,
+			StorageIdentity:       identity,
+			SourceStorageIdentity: sourceIdentity,
+			Bytes:                 int64(len(fixture.image)),
+			SHA256:                sourceDigestText,
+		}
+		info, err := InstallSnapshot(ctx, bytes.NewReader(fixture.image), path, expected, limits)
+		if err != nil {
+			t.Fatalf("install at %s: %v", path, err)
+		}
+		installedDigest := snapshotFileDigest(t, path)
+		installedStat, statErr := os.Stat(path)
+		if statErr != nil {
+			t.Fatal(statErr)
+		}
+		if info.StorageIdentity != identity || info.SourceStorageIdentity != sourceIdentity ||
+			info.AppliedSequence != fixture.expect.AppliedSequence || info.Records != fixture.records ||
+			info.Bytes != installedStat.Size() || info.SHA256 != installedDigest ||
+			!info.Published || !info.Durable {
+			t.Fatalf("install at %s info=%+v stored digest=%s", path, info, installedDigest)
+		}
+		if installedDigest == sourceDigestText {
+			t.Fatalf("identity rebase at %s did not change the physical image", path)
+		}
+		checked, err := CheckSnapshot(ctx, path, limits)
+		if err != nil || checked.StorageIdentity != identity || checked.AppliedSequence != fixture.expect.AppliedSequence || checked.Records != fixture.records {
+			t.Fatalf("check at %s info=%+v err=%v", path, checked, err)
+		}
+		installed := fixture.top.Open(t, path)
+		if got := installed.StorageIdentity(); got != identity {
+			_ = installed.Close()
+			t.Fatalf("opened identity=%q want %q", got, identity)
+		}
+		if err := installed.WalkRecords(ctx, func(string, Record) error { return nil }); err != nil {
+			_ = installed.Close()
+			t.Fatalf("installed records at %s: %v", path, err)
+		}
+		view, err := installed.Scope(fixture.namespace)
+		if err != nil {
+			_ = installed.Close()
+			t.Fatal(err)
+		}
+		if got := readObject(t, view, fixture.key); !bytes.Equal(got, fixture.payload) {
+			_ = installed.Close()
+			t.Fatal("rebased image cannot read its scoped object")
+		}
+		if err := installed.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if afterOpen := snapshotFileDigest(t, path); afterOpen != installedDigest {
+			t.Fatalf("opening rebased store changed its canonical bytes: %s != %s", afterOpen, installedDigest)
+		}
+		installations[i].path, installations[i].identity = path, identity
+	}
+
+	sourceFingerprint := snapshotLogicalFingerprintImage(t, fixture.image)
+	firstFingerprint := snapshotLogicalFingerprintFile(t, installations[0].path, limits)
+	secondFingerprint := snapshotLogicalFingerprintFile(t, installations[1].path, limits)
+	if firstFingerprint != sourceFingerprint || secondFingerprint != sourceFingerprint {
+		t.Fatalf("logical fingerprints differ after identity rebase: source=%s first=%s second=%s", sourceFingerprint, firstFingerprint, secondFingerprint)
+	}
+	if installations[0].identity == installations[1].identity {
+		t.Fatal("test did not use distinct local identities")
+	}
+}
+
+func TestInstallSnapshotRejectsWrongSourceIdentityBeforeRebase(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	parent := t.TempDir()
+	destination := filepath.Join(parent, "placement.db")
+	localIdentity := "clusterstore/v1:" + destination
+	expected := SnapshotExpectation{
+		AppliedSequence:       fixture.expect.AppliedSequence,
+		StorageIdentity:       localIdentity,
+		SourceStorageIdentity: "clusterstore/v1:not-the-source-image",
+	}
+	_, err := InstallSnapshot(ctx, bytes.NewReader(fixture.image), destination, expected, participantLimits())
+	if err == nil || !strings.Contains(err.Error(), "source storage identity") {
+		t.Fatalf("wrong source identity: %v", err)
+	}
+	if _, statErr := os.Lstat(destination); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("wrong source identity published a destination: %v", statErr)
+	}
+	assertNoSnapshotStaging(t, parent)
+}
+
+func TestSnapshotLogicalFingerprintIgnoresOnlyStorageIdentity(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	limits := participantLimits()
+	rebased := canonicalMutatedSnapshot(t, fixture.image, func(tx *bolt.Tx) error {
+		return tx.Bucket(formatBucket).Put([]byte("storage-identity"), []byte("clusterstore/v1:other-path"))
+	})
+	rebasedPath := filepath.Join(t.TempDir(), "rebased.db")
+	if err := os.WriteFile(rebasedPath, rebased, 0600); err != nil {
+		t.Fatal(err)
+	}
+	sourceFingerprint := snapshotLogicalFingerprintImage(t, fixture.image)
+	if got := snapshotLogicalFingerprintFile(t, rebasedPath, limits); got != sourceFingerprint {
+		t.Fatalf("identity-only change altered logical fingerprint: %s != %s", got, sourceFingerprint)
+	}
+
+	for name, mutate := range map[string]func(*bolt.Tx) error{
+		"record": func(tx *bolt.Tx) error {
+			bucket := tx.Bucket(objectsBucket)
+			key, value := bucket.Cursor().First()
+			var record Record
+			if err := json.Unmarshal(value, &record); err != nil {
+				return err
+			}
+			record.ModTime = record.ModTime.Add(time.Second)
+			encoded, err := json.Marshal(record)
+			if err != nil {
+				return err
+			}
+			return bucket.Put(key, encoded)
+		},
+		"volume": func(tx *bolt.Tx) error {
+			bucket := tx.Bucket(volumesBucket)
+			key, value := bucket.Cursor().First()
+			var volume DataVolume
+			if err := json.Unmarshal(value, &volume); err != nil {
+				return err
+			}
+			volume.Epoch++
+			encoded, err := json.Marshal(volume)
+			if err != nil {
+				return err
+			}
+			return bucket.Put(key, encoded)
+		},
+		"watermark": func(tx *bolt.Tx) error {
+			var marker [8]byte
+			binary.BigEndian.PutUint64(marker[:], fixture.expect.AppliedSequence+1)
+			return tx.Bucket(formatBucket).Put([]byte("authority-sequence"), marker[:])
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "changed.db")
+			if err := os.WriteFile(path, canonicalMutatedSnapshot(t, fixture.image, mutate), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if got := snapshotLogicalFingerprintFile(t, path, limits); got == sourceFingerprint {
+				t.Fatalf("%s change was omitted from logical fingerprint", name)
+			}
+		})
+	}
+
+	tampered := append([]byte(nil), fixture.image[:len(fixture.image)-1]...)
+	destination := filepath.Join(t.TempDir(), "tampered.db")
+	expected := SnapshotExpectation{
+		AppliedSequence:       fixture.expect.AppliedSequence,
+		StorageIdentity:       "clusterstore/v1:" + destination,
+		SourceStorageIdentity: fixture.expect.StorageIdentity,
+	}
+	if _, err := InstallSnapshot(ctx, bytes.NewReader(tampered), destination, expected, limits); err == nil {
+		t.Fatal("corrupt cross-identity payload was installed")
+	}
+	if _, err := os.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("corrupt cross-identity payload published: %v", err)
 	}
 }
 

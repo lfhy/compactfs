@@ -28,26 +28,32 @@ type SnapshotLimits struct {
 }
 
 type SnapshotInfo struct {
-	Bytes           int64
-	Records         int
-	AppliedSequence uint64
-	StorageIdentity string
-	SHA256          string
-	Published       bool
-	Durable         bool
+	Bytes                 int64
+	Records               int
+	AppliedSequence       uint64
+	StorageIdentity       string
+	SourceStorageIdentity string
+	SHA256                string
+	Published             bool
+	Durable               bool
 }
 
 // SnapshotExpectation binds an installed native image to the Authority cut it
 // is restoring. The sequence is the placement-domain Applied watermark, not a
-// Raft index or global sequence. The identity is the exact persisted
-// format/storage-identity value, derived independently from local durable
-// configuration rather than copied out of the candidate image. Bytes and
-// SHA256 optionally bind the exact stream; both must be supplied together.
+// Raft index or global sequence. StorageIdentity is the exact persisted
+// format/storage-identity value expected on the destination, derived
+// independently from local durable configuration rather than copied out of the
+// candidate image. SourceStorageIdentity is the stream's persisted identity; an
+// empty value means it is identical to StorageIdentity. A different source is
+// accepted only by rebasing that one marker in private staging. Bytes and
+// SHA256 optionally bind the exact source stream; both must be supplied
+// together.
 type SnapshotExpectation struct {
-	AppliedSequence uint64
-	StorageIdentity string
-	Bytes           int64
-	SHA256          string
+	AppliedSequence       uint64
+	StorageIdentity       string
+	SourceStorageIdentity string
+	Bytes                 int64
+	SHA256                string
 }
 
 func snapshotLimits(l SnapshotLimits) (SnapshotLimits, error) {
@@ -74,19 +80,8 @@ func explicitSnapshotLimits(l SnapshotLimits) (SnapshotLimits, error) {
 }
 
 func validateSnapshotExpectation(expected SnapshotExpectation) error {
-	if expected.StorageIdentity == "" {
-		return errors.New("cluster index snapshot expectation requires a storage identity")
-	}
-	if expected.Bytes < 0 || expected.Bytes > 1<<40 || (expected.Bytes == 0) != (expected.SHA256 == "") {
-		return errors.New("cluster index snapshot Bytes and SHA256 must be supplied together and bounded")
-	}
-	if expected.SHA256 != "" {
-		digest, err := hex.DecodeString(expected.SHA256)
-		if err != nil || len(digest) != sha256.Size {
-			return errors.New("cluster index snapshot expectation requires a SHA256 digest")
-		}
-	}
-	return nil
+	_, _, err := snapshotExpectationIdentities(expected)
+	return err
 }
 
 func validateSnapshotParent(parent string) error {
@@ -315,7 +310,16 @@ func WalkSnapshotRecords(ctx context.Context, filename string, limits SnapshotLi
 	return err
 }
 
-func inspectSnapshot(ctx context.Context, filename string, limits SnapshotLimits, fn func(string, Record) error, canonicalSize bool) (info SnapshotInfo, err error) {
+func inspectSnapshot(ctx context.Context, filename string, limits SnapshotLimits, fn func(string, Record) error, canonicalSize bool) (SnapshotInfo, error) {
+	info, _, err := inspectSnapshotState(ctx, filename, limits, fn, canonicalSize, false)
+	return info, err
+}
+
+func inspectSnapshotWithFingerprint(ctx context.Context, filename string, limits SnapshotLimits, fn func(string, Record) error, canonicalSize bool) (SnapshotInfo, string, error) {
+	return inspectSnapshotState(ctx, filename, limits, fn, canonicalSize, true)
+}
+
+func inspectSnapshotState(ctx context.Context, filename string, limits SnapshotLimits, fn func(string, Record) error, canonicalSize, wantFingerprint bool) (info SnapshotInfo, fingerprint string, err error) {
 	defer func() {
 		if value := recover(); value != nil {
 			err = fmt.Errorf("corrupt cluster index snapshot: %v", value)
@@ -323,22 +327,22 @@ func inspectSnapshot(ctx context.Context, filename string, limits SnapshotLimits
 	}()
 	limits, err = snapshotLimits(limits)
 	if err != nil {
-		return info, err
+		return info, fingerprint, err
 	}
 	stat, err := os.Stat(filename)
 	if err != nil {
-		return info, err
+		return info, fingerprint, err
 	}
 	if !stat.Mode().IsRegular() || stat.Size() > limits.MaxBytes {
-		return info, errors.New("cluster index image exceeds snapshot limit or is not a regular file")
+		return info, fingerprint, errors.New("cluster index image exceeds snapshot limit or is not a regular file")
 	}
 	info.Bytes = stat.Size()
 	if err := ctx.Err(); err != nil {
-		return info, err
+		return info, fingerprint, err
 	}
 	db, err := bolt.Open(filename, 0600, &bolt.Options{ReadOnly: true, Timeout: time.Second})
 	if err != nil {
-		return info, err
+		return info, fingerprint, err
 	}
 	defer db.Close()
 	err = db.View(func(tx *bolt.Tx) error {
@@ -364,9 +368,12 @@ func inspectSnapshot(ctx context.Context, filename string, limits SnapshotLimits
 			return err
 		}
 		info.AppliedSequence, info.StorageIdentity, err = snapshotMetadata(tx)
+		if err == nil && wantFingerprint {
+			fingerprint, err = snapshotLogicalFingerprintTx(ctx, tx)
+		}
 		return nil
 	})
-	return info, err
+	return info, fingerprint, err
 }
 
 // InstallSnapshot streams one canonical placement bbolt image into a private
@@ -374,13 +381,20 @@ func inspectSnapshot(ctx context.Context, filename string, limits SnapshotLimits
 // with an atomic no-replace hard link. The parent directory must already exist,
 // be private to the restore owner, and contain no symlink components; this
 // function never creates it or replaces an existing destination. The input is
-// consumed but not closed. On failure, only this call's staging file is removed.
-// A successful return means the file and parent directory were synced. The
-// caller must verify the outer Authority domain checksum (or supply expected
-// Bytes/SHA256 to bind the whole stream): a canonical bbolt image has no
-// whole-file checksum. If publication succeeds but a later cleanup or directory
-// sync fails, Published=true and Durable=false remain in the result; destination
-// may already exist and the outer restore intent must reconcile it instead of
+// consumed but not closed. SourceStorageIdentity and StorageIdentity name the
+// stream and destination identities respectively. If they differ, only the
+// format/storage-identity marker is changed in private staging, after a full
+// source validation and before a second full validation with the same logical
+// fingerprint. SnapshotInfo.SHA256 describes the final published bytes; the
+// caller's expected SHA256 continues to bind the source stream.
+//
+// On failure, only this call's staging file is removed. A successful return
+// means the file and parent directory were synced. The caller must verify the
+// outer Authority domain checksum (or supply expected Bytes/SHA256 to bind the
+// whole stream): a canonical bbolt image has no whole-file checksum. If
+// publication succeeds but a later cleanup or directory sync fails,
+// Published=true and Durable=false remain in the result; destination may
+// already exist and the outer restore intent must reconcile it instead of
 // retrying blindly. A reader blocked in Read and bbolt's internal tx.Check scan
 // are not force-interrupted; the reader must observe context cancellation.
 func InstallSnapshot(ctx context.Context, r io.Reader, destination string, expected SnapshotExpectation, limits SnapshotLimits) (info SnapshotInfo, err error) {
@@ -390,7 +404,8 @@ func InstallSnapshot(ctx context.Context, r io.Reader, destination string, expec
 	if r == nil || destination == "" {
 		return info, errors.New("cluster index snapshot reader and fresh destination required")
 	}
-	if err = validateSnapshotExpectation(expected); err != nil {
+	sourceIdentity, localStorageIdentity, err := snapshotExpectationIdentities(expected)
+	if err != nil {
 		return info, err
 	}
 	limits, err = explicitSnapshotLimits(limits)
@@ -501,13 +516,52 @@ func InstallSnapshot(ctx context.Context, r io.Reader, destination string, expec
 	if err = verifySnapshotStaging(temporary, staged); err != nil {
 		return info, err
 	}
-	info, err = inspectSnapshot(ctx, temporary, limits, nil, true)
+	info, fingerprint, err := inspectSnapshotWithFingerprint(ctx, temporary, limits, nil, true)
 	if err != nil {
 		return info, err
 	}
 	info.SHA256 = digest
-	if info.AppliedSequence != expected.AppliedSequence || info.StorageIdentity != expected.StorageIdentity {
-		return info, errors.New("cluster index snapshot does not match expected applied sequence and storage identity")
+	info.SourceStorageIdentity = sourceIdentity
+	if info.AppliedSequence != expected.AppliedSequence || info.StorageIdentity != sourceIdentity {
+		return info, fmt.Errorf("cluster index snapshot does not match expected applied sequence and source storage identity: applied=%d source=%q", info.AppliedSequence, info.StorageIdentity)
+	}
+	if sourceIdentity != localStorageIdentity {
+		if err = ctx.Err(); err != nil {
+			return info, err
+		}
+		if err = verifySnapshotStaging(temporary, staged); err != nil {
+			return info, err
+		}
+		if err = rebaseSnapshotStorageIdentity(ctx, temporary, sourceIdentity, localStorageIdentity); err != nil {
+			return info, err
+		}
+		if staged, err = os.Lstat(temporary); err != nil {
+			return info, err
+		}
+		if staged.Mode()&os.ModeSymlink != 0 || !staged.Mode().IsRegular() || staged.Mode().Perm() != 0600 {
+			return info, errors.New("cluster index snapshot rebased staging is not a private regular file")
+		}
+		if err = verifySnapshotStaging(temporary, staged); err != nil {
+			return info, err
+		}
+		if err = validateBoltSnapshot(ctx, temporary); err != nil {
+			return info, err
+		}
+		if err = verifySnapshotStaging(temporary, staged); err != nil {
+			return info, err
+		}
+		var rebasedFingerprint string
+		info, rebasedFingerprint, err = inspectSnapshotWithFingerprint(ctx, temporary, limits, nil, true)
+		if err != nil {
+			return info, err
+		}
+		if info.AppliedSequence != expected.AppliedSequence || info.StorageIdentity != localStorageIdentity || rebasedFingerprint != fingerprint {
+			return info, errors.New("cluster index snapshot identity rebase changed the logical cut or local identity")
+		}
+		info.SourceStorageIdentity = sourceIdentity
+		if info.SHA256, err = snapshotFileSHA256(ctx, temporary, limits.MaxBytes); err != nil {
+			return info, err
+		}
 	}
 	if err = ctx.Err(); err != nil {
 		return info, err
