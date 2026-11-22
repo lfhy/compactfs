@@ -1,8 +1,12 @@
 package writerlease
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
+
+	"github.com/lfhy/compactfs/fs/cluster/authority"
 )
 
 const snapshotVersion = 1
@@ -17,6 +21,43 @@ type SnapshotState struct {
 	Fence   uint64   `json:"fence"`
 	Epoch   uint64   `json:"epoch"`
 	Applied uint64   `json:"applied"`
+}
+
+// CaptureSnapshot serializes the complete state at the Authority-selected
+// writerlease watermark. The expected applied value prevents a participant
+// from pairing one domain image with a different Authority prefix.
+func (m *Manager) CaptureSnapshot(ctx context.Context, cut authority.SnapshotDomain) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if cut.Version != authority.SnapshotDomainVersion || cut.Domain != Domain {
+		return nil, fmt.Errorf("%w: invalid writerlease snapshot cut", ErrInvalid)
+	}
+	image := m.SnapshotState()
+	if image.Applied != cut.Applied {
+		return nil, fmt.Errorf("%w: writerlease applied watermark differs from snapshot cut", ErrInvalid)
+	}
+	return json.Marshal(image)
+}
+
+// RestoreSnapshot validates and installs the writerlease participant payload.
+// A fresh manager is mandatory; the Authority callback supplies the same
+// domain-applied value that CaptureSnapshot received.
+func (m *Manager) RestoreSnapshot(ctx context.Context, image authority.SnapshotDomain) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if image.Version != authority.SnapshotDomainVersion || image.Domain != Domain {
+		return fmt.Errorf("%w: invalid writerlease snapshot domain", ErrInvalid)
+	}
+	var state SnapshotState
+	if err := json.Unmarshal(image.Payload, &state); err != nil {
+		return fmt.Errorf("%w: decode writerlease snapshot: %v", ErrInvalid, err)
+	}
+	if state.Applied != image.Applied {
+		return fmt.Errorf("%w: writerlease payload watermark differs from snapshot cut", ErrInvalid)
+	}
+	return m.RestoreSnapshotState(state)
 }
 
 // SnapshotState captures one consistent applied view. Leases are sorted by ID

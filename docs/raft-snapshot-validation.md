@@ -31,10 +31,26 @@ CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft -count=1
 
 测试 `TestManagerSnapshotStateRestoresExactFenceAndRevocation` 使用真实加权 Raft Authority，先持久 Fence、Acquire、Renew、精确 Revoke，再关闭重开 inactive Authority/Manager 并仅安装状态镜像；已撤销和旧 epoch token 仍为 `ErrStale`，活动 token 的绝对期限保持，重复恢复被拒绝。`TestManagerSnapshotStateRejectsMalformedAndRollbackImages` 覆盖坏版本、fence/epoch/applied 关系、重复/重叠 lease、零期限与 owner/range 损坏。
 
-这仍不是可启动的 Authority Raft snapshot：namespace/placement native 镜像、Authority 全局 head/committed/applied 与 domain watermark 尚未组成同一 payload，也未接入 `RestoreSnapshot`。因此当前产品启动继续依赖完整 Authority WAL 重放，WAL 不能裁剪。
+## Authority 本机 participant payload
+
+`Authority.CreateLocalSnapshot` 在 `Authority gate -> Raft snapshot/applyMu -> participant` 的锁顺序下捕获完整 applied 前缀。payload 固定标记为 `CPFSAUS1`，包含版本化 JSON header 与按 domain 排序的原生镜像：cluster/node/incarnation/epoch、Raft generation/index/term/commit/applied、Authority `last/committed/applied/head/domain_applied`、每域 applied/长度/XXH3 及总长度。动态 Role/Ready/Active/Term/Leader/Activation/Voting/Ticket 字段被清零，不能由快照授权服务。
+
+创建前要求所有已注册 domain 都有 capture/restore participant，并且 Authority 已处于完整 applied prefix；capture 与普通 Commit/Apply 串行，缺 participant、域长度/校验、header 或总大小错误都不发布。`RestoreLocalSnapshot` 只处理保留全 WAL 的本机恢复：先核对当前 journal 中同一 head 与 domain watermarks，再调用 participant restore，之后 Raft 才从 `S+1` 重放 tail。它不接受独立空盘安装，也不会恢复 Trusted leader 状态。
+
+writerlease 的 `New` 已注册 participant，`CaptureSnapshot` 将完整 `SnapshotState` 绑定到 Authority cut；restore 只安装到 fresh manager。真实单节点加权 Raft 测试覆盖了 Fence/Acquire/Renew/精确 Revoke 后创建 snapshot、继续追加 tail、关闭重开并自动 restore，再验证 tail 只 Apply 一次、活动 lease/绝对期限保持、撤销 token 仍 stale。另一个 Authority 测试用两个 fake domain 验证 capture 阻塞普通 Commit、domain watermark、head 与 payload 校验，以及缺失 participant 时拒绝创建。
+
+```bash
+CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority ./fs/cluster/writerlease -count=1
+CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/authority ./fs/cluster/writerlease -count=1
+CGO_ENABLED=0 GOWORK=off go test ./... -count=1
+CGO_ENABLED=0 GOWORK=off go vet ./...
+CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
+```
+
+以上命令在本机全部通过；全仓测试在隔离测试目录之外运行，没有修改用户数据。
 
 ## 仍然明确未完成
 
 - 没有 InstallSnapshot/落后节点快照追赶，没有日志前缀压缩；因此 WAL 仍完整保留。
-- Authority 的 namespace/placement/writerlease 完整 opaque payload 尚未接入本机 snapshot；当前 writerlease 重启仍依赖完整 Authority WAL 重放。
+- namespace/placement 尚无 fresh native DB 安装或原子 rebind，生产启动还未设置 `RestoreSnapshot`；当前服务仍依赖完整 Authority WAL 重放。writerlease 已有完整 participant，但不能单独构成可启动的三域快照。
 - 没有跨文件原子快照、真实断电/torn-write 故障注入或百万级 snapshot 性能数据。

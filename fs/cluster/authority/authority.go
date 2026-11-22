@@ -34,6 +34,7 @@ type Authority struct {
 	peer        Peer
 	domains     map[string]ApplyFunc
 	watermarks  map[string]func(context.Context) (uint64, error)
+	snapshots   map[string]SnapshotParticipant
 	closed      bool
 	raft        *authorityRaft
 	raftApplyMu sync.Mutex
@@ -62,7 +63,7 @@ func Open(cfg Config) (*Authority, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &Authority{cfg: cfg, db: db, gate: make(chan struct{}, 1), peer: cfg.Peer, domains: map[string]ApplyFunc{}, watermarks: map[string]func(context.Context) (uint64, error){}}
+	a := &Authority{cfg: cfg, db: db, gate: make(chan struct{}, 1), peer: cfg.Peer, domains: map[string]ApplyFunc{}, watermarks: map[string]func(context.Context) (uint64, error){}, snapshots: map[string]SnapshotParticipant{}}
 	a.gate <- struct{}{}
 	err = db.Update(func(tx *bolt.Tx) error {
 		state, err := tx.CreateBucketIfNotExists(stateBucket)

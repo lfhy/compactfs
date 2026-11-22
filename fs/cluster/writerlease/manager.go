@@ -164,6 +164,12 @@ func New(a *authority.Authority, max int) (*Manager, error) {
 	if err := a.RegisterWatermark(Domain, m.AppliedSequence); err != nil {
 		return nil, err
 	}
+	if err := a.RegisterSnapshotParticipant(Domain, authority.SnapshotParticipant{
+		Capture: m.CaptureSnapshot,
+		Restore: m.RestoreSnapshot,
+	}); err != nil {
+		return nil, err
+	}
 	return m, nil
 }
 

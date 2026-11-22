@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster/authority"
+	"github.com/lfhy/compactfs/utils/raft"
 )
 
 func openInactiveLeaseManager(t *testing.T, directory string) (*authority.Authority, *Manager) {
@@ -26,6 +27,52 @@ func openInactiveLeaseManager(t *testing.T, directory string) (*authority.Author
 		t.Fatal(err)
 	}
 	return a, m
+}
+
+func openLeaseSnapshotFixture(t *testing.T, ctx context.Context, directory string, initialize, restore bool) *leaseFixture {
+	t.Helper()
+	a, err := authority.Open(authority.Config{
+		Directory: filepath.Join(directory, "authority"), ClusterID: "writerlease",
+		NodeID: "meta", PeerNodeID: "raft:writerlease", Incarnation: "generation",
+		Epoch: 1, Role: authority.Follower, Weighted: true, ReplicationTimeout: 2 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := New(a, 64)
+	if err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	cfg := raft.Config{
+		Directory: filepath.Join(directory, "raft"), ClusterID: "writerlease", NodeID: "meta",
+		Members:         []raft.Member{{ID: "meta", Weight: 1, Priority: 100}},
+		ElectionTimeout: 100 * time.Millisecond, HeartbeatInterval: 20 * time.Millisecond,
+		RPCTimeout: 100 * time.Millisecond,
+	}
+	if restore {
+		cfg.RestoreSnapshot = a.RestoreLocalSnapshot
+	}
+	if initialize {
+		if err := raft.Initialize(cfg); err != nil {
+			_ = a.Close()
+			t.Fatal(err)
+		}
+	}
+	if err := a.StartWeightedRaft(ctx, cfg, func(context.Context, authority.Status) error { return nil }); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	f := &leaseFixture{ctx: ctx, directory: directory, authority: a, manager: m}
+	for !a.Status().Active {
+		select {
+		case <-ctx.Done():
+			_ = a.Close()
+			t.Fatal("authority never activated")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	return f
 }
 
 func TestManagerSnapshotStateRestoresExactFenceAndRevocation(t *testing.T) {
@@ -161,5 +208,80 @@ func TestManagerSnapshotStateRejectsMalformedAndRollbackImages(t *testing.T) {
 	}
 	if err := target.RestoreSnapshotState(previous); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("nonfresh manager accepted a rollback image: %v", err)
+	}
+}
+
+func TestManagerParticipatesInAuthorityLocalSnapshot(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	dir := t.TempDir()
+	first := openLeaseSnapshotFixture(t, ctx, dir, true, false)
+	if _, err := first.manager.FenceAll(ctx, "snapshot activation"); err != nil {
+		t.Fatal(err)
+	}
+	active, err := first.manager.Acquire(ctx, leaseRequest("active", 61, 0, 1<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	revoked, err := first.manager.Acquire(ctx, leaseRequest("revoked", 61, 1<<20, 2<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = first.manager.RevokeSelection(ctx, RevokeRequest{ID: revoked.ID, Epoch: revoked.Epoch, Fence: revoked.Fence, Reason: "snapshot revocation"}); err != nil {
+		t.Fatal(err)
+	}
+	renewed, err := first.manager.Renew(ctx, active.ID, active.Epoch, 2*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := first.authority.CreateLocalSnapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.LastIncludedIndex == 0 || len(snapshot.Payload) == 0 {
+		t.Fatalf("invalid local snapshot: %+v", snapshot)
+	}
+	tailRequest := leaseRequest("tail", 62, 0, 1<<20)
+	tailRequest.TTL = time.Minute
+	tail, err := first.manager.Acquire(ctx, tailRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := first.manager.SnapshotState()
+	if want.Applied == 0 {
+		t.Fatal("test did not retain a durable writerlease prefix")
+	}
+	if err := first.authority.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	second := openLeaseSnapshotFixture(t, ctx, dir, false, true)
+	defer second.authority.Close()
+	for {
+		applied, _ := second.manager.AppliedSequence(ctx)
+		if second.authority.Status().Active && applied == want.Applied {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("snapshot tail never applied: status=%+v raft=%+v", second.authority.Status(), second.authority.RaftStatus())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	got := second.manager.SnapshotState()
+	if got.Fence != want.Fence || got.Epoch != want.Epoch || got.Applied != want.Applied || len(got.Leases) != 2 {
+		t.Fatalf("restored writerlease state differs: got=%+v want=%+v", got, want)
+	}
+	if err := second.manager.Validate(ctx, renewed); err != nil {
+		t.Fatalf("restored active lease: %v", err)
+	}
+	if err := second.manager.Validate(ctx, revoked); !errors.Is(err, ErrStale) {
+		t.Fatalf("snapshot resurrected revoked lease: %v", err)
+	}
+	if err := second.manager.Validate(ctx, tail); err != nil {
+		t.Fatalf("restored snapshot tail lease: %v", err)
+	}
+	if second.authority.RaftStatus().SnapshotIndex != snapshot.LastIncludedIndex {
+		t.Fatalf("restart did not restore the Raft snapshot: %+v", second.authority.RaftStatus())
 	}
 }
