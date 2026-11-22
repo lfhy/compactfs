@@ -22,7 +22,7 @@ runner 同时编译 `scripts/verify-delayed-writer.go` 和 `scripts/verify-write
 lease epoch=8 fence=1
 ```
 
-随后通过 `writerlease.revoke` 提交精确 `{id, epoch}`，返回 `revoked=1`、writerlease event `epoch=9`。恢复 writer A 后：
+随后通过 `writerlease.revoke` 提交完整 `{id, epoch, fence}`，返回 `revoked=1`、writerlease event `epoch=9`。恢复 writer A 后：
 
 - 已签发的 Data PUT/publish 仍可能完成，这是不可变对象的推测性写入；
 - `direct.commit` 在共享 Authority admission 中拒绝旧 token；
@@ -58,6 +58,19 @@ blake2b ab0e24998ee675c69e9d817cd6ecc1d681e961d52ebc0943d450291e38dac30028c229e3
 ```
 
 场景一 lease 为 `epoch=8, fence=1`，撤销事件为 `epoch=9`，commit 明确返回 stale。场景二旧 lease 为 `epoch=14, fence=1`，新 leader 为 `fence=2` 且无活动 lease；旧 writer 的失败结果为 `metadata authority is not the active leader / context deadline exceeded`。这里不把该 error 冒充 ESTALE；ESTALE 的证明来自场景一的精确撤销。最终重跑前一次在远程 Meta 空盘恢复后遇到 Gateway 路由仍指向非 active Meta；runner 现于该恢复点也等待 discovery 的 active leader/term 收敛，最终成功报告保留。
+
+admin exact revoke 收紧为必须携带完整 `{id, epoch, fence}` 后，runner 已用同一个真实三进程流程重跑：
+
+```text
+报告      /data1/cpfs-exact-fence-Ujjj8i/report.json
+success   true
+checks    10
+revoke    revoked=1 epoch=9 fence=1
+writer    stale: writer lease is absent, revoked or expired
+SHA256    ab4982ed1458f6b595587ff9a516ac5886a3974ee6a5e32a02b4e4907a7c0988
+```
+
+旧的 `yKFEdv` 报告保留为收紧前的独立证据，不用它冒充完整三元组验证。
 
 ## 边界
 

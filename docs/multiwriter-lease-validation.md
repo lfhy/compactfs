@@ -12,7 +12,7 @@
 
 严格 Meta 在认证控制 RPC 上提供三个管理方法，只有 `admin` 角色可调用：
 
-- `writerlease.revoke`：按完整的 `{id, epoch, fence}` 精确撤销，或按 `namespace_id/file_id/writer_id/session_id/handle_id/range` 选择器撤销；`range` 使用与 lease 相同的半开区间重叠语义。
+- `writerlease.revoke`：按完整的 `{id, epoch, fence}` 精确撤销，或按 `namespace_id/file_id/writer_id/session_id/handle_id/range` 选择器撤销；exact 请求缺任一非零字段即拒绝，`range` 使用与 lease 相同的半开区间重叠语义。
 - `writerlease.fence`：必须提交刚观察到的 `expected_fence`，在 prepare 内核对后推进 generation；generation 已变化返回 `conflict`，不会把管理员的旧观察当成无条件覆盖。
 - `writerlease.list`：一次 Authority 读屏障内返回当前活动 lease、writerlease event epoch 和 fence；结果有界并排序。`list` 只用于诊断，不作为随后撤销的选择依据。
 
@@ -47,7 +47,7 @@ CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/writerlease ./fs/replica ./f
 5. writer-new 取得同一范围后成功发布替换内容；
 6. 对 writer-new 的 live token 执行精确 `RevokeSelection`，随后提交被 admission 拒绝，映射和读取内容保持第 5 步结果。
 
-`Manager` 回归覆盖范围冲突、Renew 替换 epoch、旧 token stale、同 ID 重试幂等、伪造 Fence 拒绝、Release 后范围复用、FenceAll 清空旧 token，以及关闭并重开 Authority 后从 WAL 恢复 lease/fence。新增回归覆盖精确/范围选择撤销、错误 epoch/fence、空匹配幂等、条件 Fence、并发 Renew 与选择撤销的 gate 顺序、v1/v2 事件重放，以及真实 HMAC WebSocket 上非 admin 拒绝和 admin list/revoke。
+`Manager` 回归覆盖范围冲突、Renew 替换 epoch、旧 token stale、同 ID 重试幂等、伪造 Fence 拒绝、Release 后范围复用、FenceAll 清空旧 token，以及关闭并重开 Authority 后从 WAL 恢复 lease/fence。新增回归覆盖精确/范围选择撤销、错误 epoch/fence、空匹配幂等、条件 Fence、并发 Renew 与选择撤销的 gate 顺序、v1/v2 事件重放，以及真实 HMAC WebSocket 上非 admin 拒绝和 admin list/revoke。admin exact revoke 还要求完整非零 `{id, epoch, fence}`；缺 fence 在 RPC 参数层返回 invalid argument，错误 fence 在 Authority prepare 内返回 stale。收紧后重新运行真实三进程 runner，报告 `/data1/cpfs-exact-fence-Ujjj8i/report.json` 为 `success=true`、10 项检查，精确撤销返回 `revoked=1, epoch=9, fence=1`，恢复旧 writer 的 commit 得到 stale，产品 SHA256 `ab4982ed1458f6b595587ff9a516ac5886a3974ee6a5e32a02b4e4907a7c0988`。
 
 ## 计划续租
 

@@ -16,6 +16,9 @@ func TestAdminHandlerOverAuthenticatedRPC(t *testing.T) {
 	defer cancel()
 	f := openLeaseFixture(t, ctx, t.TempDir(), true)
 	defer f.authority.Close()
+	if _, err := f.manager.FenceAll(ctx, "rpc test activation"); err != nil {
+		t.Fatal(err)
+	}
 	record, err := f.manager.Acquire(ctx, leaseRequest("rpc", 41, 0, 1<<20))
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +59,10 @@ func TestAdminHandlerOverAuthenticatedRPC(t *testing.T) {
 		t.Fatalf("admin list: result=%+v error=%v", list, err)
 	}
 	var revoked RevokeResult
-	if err = admin.Call(ctx, MethodRevoke, RevokeRequest{ID: record.ID, Epoch: record.Epoch, Reason: "rpc operator revoke"}, &revoked); err != nil || revoked.Revoked != 1 {
+	if err = admin.Call(ctx, MethodRevoke, RevokeRequest{ID: record.ID, Epoch: record.Epoch, Reason: "omit observed fence"}, &revoked); !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodeInvalidArgument {
+		t.Fatalf("exact revoke without a fence: %v", err)
+	}
+	if err = admin.Call(ctx, MethodRevoke, RevokeRequest{ID: record.ID, Epoch: record.Epoch, Fence: record.Fence, Reason: "rpc operator revoke"}, &revoked); err != nil || revoked.Revoked != 1 {
 		t.Fatalf("admin revoke: result=%+v error=%v", revoked, err)
 	}
 	if err = admin.Call(ctx, MethodList, listRequest{}, &list); err != nil || len(list.Leases) != 0 {

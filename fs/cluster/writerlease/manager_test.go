@@ -298,6 +298,9 @@ func TestAdminHandlerRequiresRoleAndReturnsAuthorityState(t *testing.T) {
 	defer cancel()
 	f := openLeaseFixture(t, ctx, t.TempDir(), true)
 	defer f.authority.Close()
+	if _, err := f.manager.FenceAll(ctx, "test activation"); err != nil {
+		t.Fatal(err)
+	}
 	record, err := f.manager.Acquire(ctx, leaseRequest("admin", 31, 0, 1<<20))
 	if err != nil {
 		t.Fatal(err)
@@ -316,7 +319,16 @@ func TestAdminHandlerRequiresRoleAndReturnsAuthorityState(t *testing.T) {
 	if err != nil || len(value.(ListResult).Leases) != 1 {
 		t.Fatalf("admin list: value=%+v error=%v", value, err)
 	}
-	raw, _ := json.Marshal(RevokeRequest{ID: record.ID, Epoch: record.Epoch, Reason: "operator revoke"})
+	raw, _ := json.Marshal(RevokeRequest{ID: record.ID, Epoch: record.Epoch, Reason: "operator omitted fence"})
+	if _, err = handler(ctx, admin, MethodRevoke, raw); err == nil {
+		t.Fatal("admin revoke accepted an exact token without the observed fence")
+	} else {
+		var rpcErr *cluster.RPCError
+		if !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodeInvalidArgument {
+			t.Fatalf("admin revoke without fence: %v", err)
+		}
+	}
+	raw, _ = json.Marshal(RevokeRequest{ID: record.ID, Epoch: record.Epoch, Fence: record.Fence, Reason: "operator revoke"})
 	value, err = handler(ctx, admin, MethodRevoke, raw)
 	if err != nil || value.(RevokeResult).Revoked != 1 {
 		t.Fatalf("admin revoke: value=%+v error=%v", value, err)
@@ -324,9 +336,6 @@ func TestAdminHandlerRequiresRoleAndReturnsAuthorityState(t *testing.T) {
 	value, err = handler(ctx, admin, MethodList, json.RawMessage(`{}`))
 	if err != nil || len(value.(ListResult).Leases) != 0 {
 		t.Fatalf("admin list after revoke: value=%+v error=%v", value, err)
-	}
-	if _, err := f.manager.FenceAll(ctx, "test activation"); err != nil {
-		t.Fatal(err)
 	}
 	raw, _ = json.Marshal(FenceRequest{ExpectedFence: 1, Reason: "operator fence"})
 	value, err = handler(ctx, admin, MethodFence, raw)

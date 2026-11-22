@@ -618,7 +618,7 @@ print(json.dumps(values))'''
             report['delayed_writer_fence_before'] = admin_snapshot['fence']
             report['delayed_writer_revoked_lease'] = {'id': admin_lease['id'], 'epoch': admin_lease['epoch'], 'fence': admin_lease['fence']}
             revoked = admin('revoke', meta_bases[first_leader], {
-                'id': admin_lease['id'], 'epoch': admin_lease['epoch'],
+                'id': admin_lease['id'], 'epoch': admin_lease['epoch'], 'fence': admin_lease['fence'],
                 'reason': 'weighted delayed writer admission regression'})
             assert revoked['revoked'] == 1 and revoked['fence'] == admin_lease['fence'], revoked
             admin_result = resume_writer(admin_writer, admin_barrier)

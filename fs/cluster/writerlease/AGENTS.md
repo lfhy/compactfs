@@ -6,6 +6,6 @@
 - 范围是半开字节区间；不同窗口可并行，Exclusive（扩长、append、truncate 等）与同 inode 任意范围冲突。FenceAll 推进持久 generation 并清空旧 token，新服务激活后先调用。
 - `Validate` 只读取 applied 状态，由严格元数据 Engine 在共享 Authority gate 内执行；不能从 Validate 再调用 Transact/Check，否则会递归取门禁。Release 失败可安全等待到期，但不得继续发布旧映射。
 - Validate 同时核对 token 自带的 Fence，不能只比较 RAM 中的当前 generation。
-- 产品管理只通过 `writerlease.revoke|fence|list` 认证 RPC，并强制 `admin` 角色；`node.*`/`authority.*`/`backup.*` 的装配方式不能绕过。`RevokeSelection` 在一个 Authority prepare 内选择并撤销，禁止上层 `Snapshot` 后逐条 Revoke；`FenceRequest` 必须携带 list 观察到的 `expected_fence`。
+- 产品管理只通过 `writerlease.revoke|fence|list` 认证 RPC，并强制 `admin` 角色；`node.*`/`authority.*`/`backup.*` 的装配方式不能绕过。`RevokeSelection` 在一个 Authority prepare 内选择并撤销，禁止上层 `Snapshot` 后逐条 Revoke；admin 的 exact revoke 必须携带非零 `{id, epoch, fence}`，`FenceRequest` 必须携带 list 观察到的 `expected_fence`。
 - revoke 事件 version 2 保存已校验 targets，version 1 acquire/renew/release/fence 继续可读；未知 version/op 或 version/op 错配必须 fail closed。旧 binary 不能读取 v2 revoke，回滚使用升级前 Authority journal/备份。
 - 无 native 模式升级：普通启动从 Raft Apply 重放；离线恢复验证调用 `Authority.ReplayDomain` 只重放 committed lease 事件，历史 domain 必须有真实 applied watermark。旧日志中没有事件即为空状态。日志压缩/快照仍需沿用 Authority 的现有边界。

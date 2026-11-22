@@ -39,6 +39,9 @@ func AdminHandler(manager *Manager) cluster.RPCHandler {
 			if err := json.Unmarshal(raw, &request); err != nil {
 				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid writer lease revoke request")
 			}
+			if request.ID != "" && (request.Epoch == 0 || request.Fence == 0) {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "exact writer lease revoke requires ID, epoch and fence")
+			}
 			reason, err := actorReason(p, request.Reason)
 			if err != nil {
 				return nil, leaseRPCError(err)
