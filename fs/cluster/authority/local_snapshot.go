@@ -1,6 +1,7 @@
 package authority
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -15,12 +16,15 @@ import (
 
 const (
 	// SnapshotDomainVersion versions the participant-facing cut/image envelope.
-	SnapshotDomainVersion   = 1
-	localSnapshotVersion    = 1
-	localSnapshotHeaderMax  = 64 << 10
-	localSnapshotMagic      = "CPFSAUS1"
-	localSnapshotMaxDomains = 64
-	localSnapshotFormat     = "compactfs-authority-local-snapshot"
+	SnapshotDomainVersion      = 1
+	localSnapshotVersion       = 2
+	localSnapshotLegacyVersion = 1
+	localSnapshotHeaderMax     = 64 << 10
+	localSnapshotMagic         = "CPFSAUS1"
+	localSnapshotMaxDomains    = 64
+	localSnapshotEntryFrameMax = 4
+	localSnapshotMaxEntryBytes = 64 << 20
+	localSnapshotFormat       = "compactfs-authority-local-snapshot"
 )
 
 // SnapshotDomain is one domain's opaque native state at an Authority applied
@@ -42,6 +46,7 @@ type LocalSnapshotInfo struct {
 	Commit            uint64
 	Applied           uint64
 	Authority         Status
+	Journal           []Entry
 	Domains           []SnapshotDomain
 }
 
@@ -77,6 +82,9 @@ type localSnapshotHeader struct {
 	RaftCommit        uint64                      `json:"raft_commit"`
 	RaftApplied       uint64                      `json:"raft_applied"`
 	Authority         Status                      `json:"authority"`
+	JournalEntries    int64                       `json:"journal_entries,omitempty"`
+	JournalBytes      int64                       `json:"journal_bytes,omitempty"`
+	JournalChecksum   string                      `json:"journal_checksum,omitempty"`
 	Domains           []localSnapshotDomainHeader `json:"domains"`
 	DomainBytes       int64                       `json:"domain_bytes"`
 	Checksum          string                      `json:"checksum"`
@@ -92,6 +100,149 @@ func localSnapshotChecksum(header localSnapshotHeader) string {
 func payloadChecksum(payload []byte) string {
 	sum := xxh3.Hash128(payload).Bytes()
 	return fmt.Sprintf("%x", sum[:])
+}
+
+// snapshotJournalStream returns the complete Authority application journal
+// through target as length-framed JSON entries. The snapshot already carries
+// the participant state at target; this stream exists so a fresh follower can
+// rebuild the predecessor/hash chain and accept tail entries after target.
+// Decisions are retained because aborted application sequences still belong to
+// the durable hash chain.
+func (a *Authority) snapshotJournalStream(ctx context.Context, target uint64) (int64, []byte, error) {
+	if target == 0 {
+		return 0, nil, errors.New("authority snapshot journal requires a nonzero applied prefix")
+	}
+	var count int64
+	body := bytes.Buffer{}
+	err := a.db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(entriesBucket)
+		if bucket == nil {
+			return ErrSequence
+		}
+		cursor := bucket.Cursor()
+		var previous string
+		var sequence, lastDecided uint64
+		for key, value := cursor.First(); key != nil; key, value = cursor.Next() {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if len(key) != 8 {
+				return ErrSequence
+			}
+			var entry Entry
+			if err := json.Unmarshal(value, &entry); err != nil {
+				return err
+			}
+			sequence++
+			if binary.BigEndian.Uint64(key) != sequence || entry.Sequence != sequence || entry.Previous != previous ||
+				entry.Hash != entryHash(entry) || entry.Epoch == 0 || entry.Incarnation == "" || entry.Domain == "" ||
+				(entry.Decision != "" && entry.Decision != "commit" && entry.Decision != "abort") {
+				return ErrSequence
+			}
+			if entry.Decision == "commit" || entry.Decision == "abort" {
+				if entry.Sequence != lastDecided+1 {
+					return ErrSequence
+				}
+				lastDecided = entry.Sequence
+			}
+			previous = entry.Hash
+			if sequence > target {
+				return errors.New("authority journal extends beyond the applied snapshot prefix")
+			}
+			record, err := json.Marshal(entry)
+			if err != nil {
+				return err
+			}
+			if len(record) == 0 || len(record) > localSnapshotMaxEntryBytes || int64(len(record)) > MaxSnapshotBytes || body.Len()+localSnapshotEntryFrameMax+len(record) > int(MaxSnapshotBytes) {
+				return errors.New("authority snapshot journal exceeds size limit")
+			}
+			var frame [localSnapshotEntryFrameMax]byte
+			binary.BigEndian.PutUint32(frame[:], uint32(len(record)))
+			body.Write(frame[:])
+			body.Write(record)
+			count++
+		}
+		if sequence != target {
+			return fmt.Errorf("authority snapshot journal has %d entries for applied prefix %d", sequence, target)
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, nil, err
+	}
+	if count == 0 || body.Len() == 0 {
+		return 0, nil, errors.New("authority snapshot journal is empty")
+	}
+	return count, body.Bytes(), nil
+}
+
+func decodeSnapshotJournal(stream []byte, count, size int64) ([]Entry, error) {
+	if count <= 0 || size <= 0 || int64(len(stream)) != size {
+		return nil, errors.New("invalid authority snapshot journal size")
+	}
+	entries := make([]Entry, 0, min(count, 1<<20))
+	var previous string
+	offset := 0
+	for index := int64(0); index < count; index++ {
+		if len(stream)-offset < localSnapshotEntryFrameMax {
+			return nil, errors.New("truncated authority snapshot journal frame")
+		}
+		length := int(binary.BigEndian.Uint32(stream[offset : offset+localSnapshotEntryFrameMax]))
+		offset += localSnapshotEntryFrameMax
+		if length == 0 || length > localSnapshotMaxEntryBytes || length > len(stream)-offset {
+			return nil, errors.New("invalid authority snapshot journal frame length")
+		}
+		var entry Entry
+		if err := json.Unmarshal(stream[offset:offset+length], &entry); err != nil {
+			return nil, err
+		}
+		offset += length
+		if entry.Sequence != uint64(index+1) || entry.Sequence == 0 || entry.Previous != previous ||
+			entry.Hash != entryHash(entry) || entry.Epoch == 0 || entry.Incarnation == "" || entry.Domain == "" ||
+			(entry.Decision != "" && entry.Decision != "commit" && entry.Decision != "abort") {
+			return nil, errors.New("invalid authority snapshot journal entry")
+		}
+		previous = entry.Hash
+		entries = append(entries, entry)
+	}
+	if offset != len(stream) {
+		return nil, errors.New("authority snapshot journal has trailing bytes")
+	}
+	return entries, nil
+}
+
+func validateSnapshotJournal(header localSnapshotHeader, entries []Entry) error {
+	target := header.Authority.Applied
+	if target == 0 || int64(len(entries)) != header.JournalEntries || entries[len(entries)-1].Sequence != target {
+		return errors.New("authority snapshot journal does not cover the applied prefix")
+	}
+	watermarks := make(map[string]uint64)
+	var decided uint64
+	for _, entry := range entries {
+		if entry.Sequence == 0 || entry.Sequence > target || entry.Epoch > header.Authority.Epoch ||
+			entry.Incarnation == "" || entry.Domain == "" || entry.Hash != entryHash(entry) {
+			return errors.New("invalid authority snapshot journal entry identity")
+		}
+		if entry.Decision != "" {
+			if entry.Sequence != decided+1 {
+				return errors.New("authority snapshot journal has a noncontiguous decision")
+			}
+			decided = entry.Sequence
+		}
+		if entry.Decision == "commit" {
+			watermarks[entry.Domain] = entry.Sequence
+		}
+	}
+	if entries[len(entries)-1].Hash != header.Authority.HeadHash || decided != target ||
+		len(watermarks) != len(header.Authority.DomainApplied) {
+		return errors.New("authority snapshot journal head or decision watermark mismatch")
+	}
+	for domain, sequence := range watermarks {
+		if header.Authority.DomainApplied[domain] != sequence {
+			return errors.New("authority snapshot journal domain watermark mismatch")
+		}
+	}
+	return nil
 }
 
 // RegisterSnapshotParticipant makes a registered domain's native state part of
@@ -205,6 +356,15 @@ func (a *Authority) captureLocalSnapshot(ctx context.Context, meta raft.Snapshot
 	if header.DomainBytes > MaxSnapshotBytes || int64(len(payloads)) != header.DomainBytes {
 		return nil, errors.New("authority snapshot domain bytes exceed limit")
 	}
+	journalEntries, journalStream, err := a.snapshotJournalStream(ctx, header.Authority.Applied)
+	if err != nil {
+		return nil, fmt.Errorf("capture authority journal: %w", err)
+	}
+	header.JournalEntries, header.JournalBytes = journalEntries, int64(len(journalStream))
+	header.JournalChecksum = payloadChecksum(journalStream)
+	if header.JournalBytes <= 0 || header.JournalBytes > MaxSnapshotBytes-header.DomainBytes {
+		return nil, errors.New("authority snapshot journal and domains exceed size limit")
+	}
 	header.Checksum = localSnapshotChecksum(header)
 	body, err := json.Marshal(header)
 	if err != nil {
@@ -213,14 +373,15 @@ func (a *Authority) captureLocalSnapshot(ctx context.Context, meta raft.Snapshot
 	if len(body) == 0 || len(body) > localSnapshotHeaderMax {
 		return nil, errors.New("authority snapshot header exceeds limit")
 	}
-	result := make([]byte, 12+len(body)+len(payloads))
+	if int64(12+len(body)+len(journalStream)+len(payloads)) > MaxSnapshotBytes {
+		return nil, errors.New("authority snapshot exceeds size limit")
+	}
+	result := make([]byte, 12+len(body)+len(journalStream)+len(payloads))
 	copy(result[:8], localSnapshotMagic)
 	binary.BigEndian.PutUint32(result[8:12], uint32(len(body)))
 	copy(result[12:], body)
-	copy(result[12+len(body):], payloads)
-	if int64(len(result)) > MaxSnapshotBytes {
-		return nil, errors.New("authority snapshot exceeds size limit")
-	}
+	copy(result[12+len(body):], journalStream)
+	copy(result[12+len(body)+len(journalStream):], payloads)
 	return result, nil
 }
 
@@ -239,47 +400,70 @@ func snapshotAuthorityStatus(status Status, role Role) Status {
 	return status
 }
 
-func decodeLocalSnapshot(payload []byte) (localSnapshotHeader, []SnapshotDomain, error) {
+func decodeLocalSnapshot(payload []byte) (localSnapshotHeader, []SnapshotDomain, []Entry, error) {
 	var header localSnapshotHeader
 	if len(payload) < 12 || string(payload[:8]) != localSnapshotMagic {
-		return header, nil, errors.New("invalid authority snapshot magic")
+		return header, nil, nil, errors.New("invalid authority snapshot magic")
 	}
 	headerLength := binary.BigEndian.Uint32(payload[8:12])
 	if headerLength == 0 || headerLength > localSnapshotHeaderMax || int64(12+headerLength) > MaxSnapshotBytes {
-		return header, nil, errors.New("invalid authority snapshot header length")
+		return header, nil, nil, errors.New("invalid authority snapshot header length")
 	}
 	end := 12 + int(headerLength)
 	if end > len(payload) {
-		return header, nil, errors.New("truncated authority snapshot header")
+		return header, nil, nil, errors.New("truncated authority snapshot header")
 	}
 	if err := json.Unmarshal(payload[12:end], &header); err != nil {
-		return header, nil, err
+		return header, nil, nil, err
 	}
-	if header.Format != localSnapshotFormat || header.Version != localSnapshotVersion ||
+	if header.Format != localSnapshotFormat || (header.Version != localSnapshotVersion && header.Version != localSnapshotLegacyVersion) ||
 		header.Checksum == "" || header.Checksum != localSnapshotChecksum(header) {
-		return header, nil, errors.New("unsupported or corrupt authority snapshot header")
+		return header, nil, nil, errors.New("unsupported or corrupt authority snapshot header")
 	}
 	if len(header.Domains) == 0 || len(header.Domains) > localSnapshotMaxDomains || header.DomainBytes < 0 || header.DomainBytes > MaxSnapshotBytes {
-		return header, nil, errors.New("invalid authority snapshot domain count or size")
+		return header, nil, nil, errors.New("invalid authority snapshot domain count or size")
 	}
 	offset := end
+	var journal []Entry
+	if header.Version == localSnapshotVersion {
+		if header.JournalEntries <= 0 || header.JournalBytes <= 0 || header.JournalChecksum == "" ||
+			header.JournalBytes > MaxSnapshotBytes-header.DomainBytes ||
+			header.JournalBytes > int64(len(payload)-offset) {
+			return header, nil, nil, errors.New("invalid authority snapshot journal header")
+		}
+		stream := payload[offset : offset+int(header.JournalBytes)]
+		if payloadChecksum(stream) != header.JournalChecksum {
+			return header, nil, nil, errors.New("authority snapshot journal checksum mismatch")
+		}
+		var err error
+		journal, err = decodeSnapshotJournal(stream, header.JournalEntries, header.JournalBytes)
+		if err != nil {
+			return header, nil, nil, err
+		}
+		if err = validateSnapshotJournal(header, journal); err != nil {
+			return header, nil, nil, err
+		}
+		offset += int(header.JournalBytes)
+	} else if header.JournalEntries != 0 || header.JournalBytes != 0 || header.JournalChecksum != "" {
+		return header, nil, nil, errors.New("legacy authority snapshot carries journal fields")
+	}
 	var expected int64
 	domains := make([]SnapshotDomain, 0, len(header.Domains))
 	for index, item := range header.Domains {
 		if item.Domain == "" || len(item.Domain) > 128 || item.Length < 0 || item.Length > MaxSnapshotBytes ||
 			index > 0 && header.Domains[index-1].Domain >= item.Domain || item.Checksum == "" {
-			return header, nil, errors.New("invalid authority snapshot domain header")
+			return header, nil, nil, errors.New("invalid authority snapshot domain header")
 		}
 		if item.Length > int64(len(payload)-offset) {
-			return header, nil, errors.New("truncated authority snapshot domain payload")
+			return header, nil, nil, errors.New("truncated authority snapshot domain payload")
 		}
 		expected += item.Length
 		if expected > header.DomainBytes {
-			return header, nil, errors.New("authority snapshot domain bytes overflow")
+			return header, nil, nil, errors.New("authority snapshot domain bytes overflow")
 		}
 		body := payload[offset : offset+int(item.Length)]
 		if payloadChecksum(body) != item.Checksum {
-			return header, nil, fmt.Errorf("authority snapshot domain %q checksum mismatch", item.Domain)
+			return header, nil, nil, fmt.Errorf("authority snapshot domain %q checksum mismatch", item.Domain)
 		}
 		domains = append(domains, SnapshotDomain{
 			Version: SnapshotDomainVersion, Domain: item.Domain, Applied: item.Applied,
@@ -288,9 +472,9 @@ func decodeLocalSnapshot(payload []byte) (localSnapshotHeader, []SnapshotDomain,
 		offset += int(item.Length)
 	}
 	if expected != header.DomainBytes || offset != len(payload) {
-		return header, nil, errors.New("authority snapshot has trailing or missing domain bytes")
+		return header, nil, nil, errors.New("authority snapshot has trailing or missing domain bytes")
 	}
-	return header, domains, nil
+	return header, domains, journal, nil
 }
 
 // RestoreLocalSnapshot validates an opaque payload against this node's retained
@@ -298,7 +482,7 @@ func decodeLocalSnapshot(payload []byte) (localSnapshotHeader, []SnapshotDomain,
 // intended for raft.Config.RestoreSnapshot and must not acquire the Authority
 // gate because StartWeightedRaft already owns it.
 func (a *Authority) RestoreLocalSnapshot(ctx context.Context, snapshot raft.Snapshot) error {
-	header, domains, err := a.inspectLocalSnapshot(ctx, snapshot)
+	header, domains, _, err := a.inspectLocalSnapshot(ctx, snapshot)
 	if err != nil {
 		return err
 	}
@@ -336,14 +520,18 @@ func (a *Authority) RestoreLocalSnapshot(ctx context.Context, snapshot raft.Snap
 // opening their final handles. Participant completeness is checked later by
 // RestoreLocalSnapshot, after those domains are registered.
 func (a *Authority) InspectLocalSnapshot(ctx context.Context, snapshot raft.Snapshot) (LocalSnapshotInfo, error) {
-	header, domains, err := a.inspectLocalSnapshot(ctx, snapshot)
+	header, domains, journal, err := a.inspectLocalSnapshot(ctx, snapshot)
 	if err != nil {
 		return LocalSnapshotInfo{}, err
 	}
 	info := LocalSnapshotInfo{
 		Generation: header.RaftGeneration, LastIncludedIndex: header.LastIncludedIndex,
 		LastIncludedTerm: header.LastIncludedTerm, Commit: header.RaftCommit, Applied: header.RaftApplied,
-		Authority: header.Authority, Domains: make([]SnapshotDomain, len(domains)),
+		Authority: header.Authority, Journal: make([]Entry, len(journal)), Domains: make([]SnapshotDomain, len(domains)),
+	}
+	for index, entry := range journal {
+		entry.Payload = append([]byte(nil), entry.Payload...)
+		info.Journal[index] = entry
 	}
 	for index, domain := range domains {
 		domain.Payload = append([]byte(nil), domain.Payload...)
@@ -352,27 +540,67 @@ func (a *Authority) InspectLocalSnapshot(ctx context.Context, snapshot raft.Snap
 	return info, nil
 }
 
-func (a *Authority) inspectLocalSnapshot(ctx context.Context, snapshot raft.Snapshot) (localSnapshotHeader, []SnapshotDomain, error) {
-	header, domains, err := decodeLocalSnapshot(snapshot.Payload)
+func (a *Authority) inspectLocalSnapshot(ctx context.Context, snapshot raft.Snapshot) (localSnapshotHeader, []SnapshotDomain, []Entry, error) {
+	header, domains, journal, err := decodeLocalSnapshot(snapshot.Payload)
 	if err != nil {
-		return header, nil, err
+		return header, nil, nil, err
 	}
 	if header.ClusterID != a.cfg.ClusterID || header.NodeID != a.cfg.NodeID || header.PeerNodeID != a.cfg.PeerNodeID ||
 		header.Incarnation != a.cfg.Incarnation || header.Epoch != a.cfg.Epoch || header.Consensus != "weighted-raft" ||
 		header.RaftGeneration != snapshot.Generation || header.LastIncludedIndex != snapshot.LastIncludedIndex ||
 		header.LastIncludedTerm != snapshot.LastIncludedTerm || header.RaftCommit != snapshot.Commit || header.RaftApplied != snapshot.Applied {
-		return header, nil, errors.New("authority snapshot identity or Raft prefix mismatch")
+		return header, nil, nil, errors.New("authority snapshot identity or Raft prefix mismatch")
 	}
 	if header.Authority.Version != Version || header.Authority.ClusterID != a.cfg.ClusterID || header.Authority.NodeID != a.cfg.NodeID ||
 		header.Authority.PeerNodeID != a.cfg.PeerNodeID || header.Authority.Incarnation != a.cfg.Incarnation ||
 		header.Authority.Epoch != a.cfg.Epoch || header.Authority.Consensus != "weighted-raft" ||
 		header.Authority.Last != header.Authority.Committed || header.Authority.Applied != header.Authority.Committed || header.Authority.Pending {
-		return header, nil, errors.New("invalid authority snapshot status")
+		return header, nil, nil, errors.New("invalid authority snapshot status")
 	}
 	if err := a.validateLocalSnapshotPrefix(ctx, header); err != nil {
-		return header, nil, err
+		return header, nil, nil, err
 	}
-	return header, domains, nil
+	if header.Version == localSnapshotVersion {
+		if err := a.validateLocalSnapshotJournal(ctx, header, journal); err != nil {
+			return header, nil, nil, err
+		}
+	}
+	return header, domains, journal, nil
+}
+
+func (a *Authority) validateLocalSnapshotJournal(ctx context.Context, header localSnapshotHeader, journal []Entry) error {
+	return a.db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(entriesBucket)
+		if bucket == nil {
+			return ErrSequence
+		}
+		cursor := bucket.Cursor()
+		key, value := cursor.Seek(seqKey(1))
+		for index, expected := range journal {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if key == nil || len(key) != 8 || binary.BigEndian.Uint64(key) != expected.Sequence {
+				return errors.New("authority snapshot journal is missing from the retained journal")
+			}
+			expectedBody, err := json.Marshal(expected)
+			if err != nil {
+				return err
+			}
+			if !bytes.Equal(value, expectedBody) {
+				var actual Entry
+				if err = json.Unmarshal(value, &actual); err != nil {
+					return err
+				}
+				return fmt.Errorf("authority snapshot journal entry %d differs from the retained journal", index+1)
+			}
+			key, value = cursor.Next()
+		}
+		if len(journal) == 0 || journal[len(journal)-1].Sequence != header.Authority.Applied {
+			return errors.New("authority snapshot journal does not cover the retained prefix")
+		}
+		return nil
+	})
 }
 
 func (a *Authority) validateLocalSnapshotPrefix(ctx context.Context, header localSnapshotHeader) error {

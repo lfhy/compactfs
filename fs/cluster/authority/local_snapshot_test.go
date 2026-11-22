@@ -244,15 +244,18 @@ func TestAuthorityLocalSnapshotCaptureAndRestoreTail(t *testing.T) {
 	if result.err != nil {
 		t.Fatal(result.err)
 	}
-	header, domains, err := decodeLocalSnapshot(result.snapshot.Payload)
+	header, domains, journal, err := decodeLocalSnapshot(result.snapshot.Payload)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if header.Authority.Applied != 3 || header.Authority.DomainApplied["alpha"] != 3 ||
 		header.Authority.DomainApplied["beta"] != 2 || len(domains) != 2 ||
 		domains[0].Domain != "alpha" || domains[0].Applied != 3 ||
-		domains[1].Domain != "beta" || domains[1].Applied != 2 {
-		t.Fatalf("unexpected local snapshot prefix: header=%+v domains=%+v", header, domains)
+		domains[1].Domain != "beta" || domains[1].Applied != 2 ||
+		len(journal) != 3 || journal[0].Sequence != 1 || journal[2].Sequence != 3 ||
+		journal[2].Hash != header.Authority.HeadHash || header.JournalEntries != int64(len(journal)) ||
+		header.JournalBytes <= 0 || header.JournalChecksum == "" {
+		t.Fatalf("unexpected local snapshot prefix: header=%+v domains=%+v journal=%+v", header, domains, journal)
 	}
 	if header.Authority.Active || header.Authority.Ready || header.Authority.Role != Follower ||
 		header.Authority.Term != 0 || header.Authority.LeaderID != "" || header.Authority.Activation != 0 {
@@ -279,7 +282,8 @@ func TestAuthorityLocalSnapshotCaptureAndRestoreTail(t *testing.T) {
 		t.Fatal(err)
 	}
 	if info.Authority.Applied != 3 || len(info.Domains) != 2 || info.Domains[0].Domain != "alpha" ||
-		info.Domains[0].Applied != 3 || info.Domains[1].Domain != "beta" || info.Domains[1].Applied != 2 {
+		info.Domains[0].Applied != 3 || info.Domains[1].Domain != "beta" || info.Domains[1].Applied != 2 ||
+		len(info.Journal) != 3 || info.Journal[2].Hash != header.Authority.HeadHash {
 		t.Fatalf("pending local snapshot=%+v", info)
 	}
 
@@ -301,10 +305,10 @@ func TestAuthorityLocalSnapshotCaptureAndRestoreTail(t *testing.T) {
 
 	corrupt := append([]byte(nil), result.snapshot.Payload...)
 	corrupt[len(corrupt)-1] ^= 0xff
-	if _, _, err := decodeLocalSnapshot(corrupt); err == nil {
+	if _, _, _, err := decodeLocalSnapshot(corrupt); err == nil {
 		t.Fatal("corrupt domain payload was accepted")
 	}
-	if _, _, err := decodeLocalSnapshot(result.snapshot.Payload[:len(result.snapshot.Payload)-1]); err == nil {
+	if _, _, _, err := decodeLocalSnapshot(result.snapshot.Payload[:len(result.snapshot.Payload)-1]); err == nil {
 		t.Fatal("truncated authority snapshot was accepted")
 	}
 }

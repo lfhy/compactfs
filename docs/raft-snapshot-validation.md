@@ -83,7 +83,9 @@ GOWORK=off go vet ./utils/raft
 
 ## Authority 本机 participant payload
 
-`Authority.CreateLocalSnapshot` 在 `Authority gate -> Raft snapshot/applyMu -> participant` 的锁顺序下捕获完整 applied 前缀。payload 固定标记为 `CPFSAUS1`，包含版本化 JSON header 与按 domain 排序的原生镜像：cluster/node/incarnation/epoch、Raft generation/index/term/commit/applied、Authority `last/committed/applied/head/domain_applied`、每域 applied/长度/XXH3 及总长度。动态 Role/Ready/Active/Term/Leader/Activation/Voting/Ticket 字段被清零，不能由快照授权服务。
+`Authority.CreateLocalSnapshot` 在 `Authority gate -> Raft snapshot/applyMu -> participant` 的锁顺序下捕获完整 applied 前缀。payload 固定标记为 `CPFSAUS1`，v2 包含版本化 JSON header、完整 length-framed Authority entries、按 domain 排序的原生镜像：cluster/node/incarnation/epoch、Raft generation/index/term/commit/applied、Authority `last/committed/applied/head/domain_applied`、journal 条数/字节/XXH3、每域 applied/长度/XXH3 及总长度。journal 保留 abort 决策，连续校验序号、`Previous`、entry hash、决策序、head 和 domain watermarks；它用于将来重建远端 Authority 前缀，不改变本机 restore 仍复用保留 journal 的边界。动态 Role/Ready/Active/Term/Leader/Activation/Voting/Ticket 字段被清零，不能由快照授权服务。
+
+v1 `CPFSAUS1` 仍由新 binary 解码和本机恢复；v1 携带 journal 字段或 v2 缺少/错配 journal section 均显式拒绝。旧 binary 遇到 v2 必须 fail closed，因此回滚需要先停止写者并保留升级前 Authority/Raft 目录及旧备份。当前没有自动把 v2 降级成 v1 的工具。
 
 创建前要求所有已注册 domain 都有 capture/restore participant，并且 Authority 已处于完整 applied prefix；capture 与普通 Commit/Apply 串行，缺 participant、域长度/校验、header 或总大小错误都不发布。`RestoreLocalSnapshot` 只处理保留全 WAL 的本机恢复：先核对当前 journal 中同一 head 与 domain watermarks，再调用 participant restore，之后 Raft 才从 `S+1` 重放 tail。它不接受独立空盘安装，也不会恢复 Trusted leader 状态。
 
