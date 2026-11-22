@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 Multi-Writer benchmark 新增主机接口网络采样：每个 writer/correctness stage 在 barrier 释放前到 writer 结束后读取 /sys/class/net/<interface>/statistics 的 rx/tx 字节、包、drop、error 增量并写入 stage resources；CLI 默认 lo，拒绝路径式接口名。报告/AGENTS 明确这是 host-wide 计数，包含无关流量，loopback 双向重复，不是应用 payload 或逐 writer 归因。Python 22 项无负载单测和编译检查通过；正在运行的 cap1m 绑定旧 harness，不能回填该字段。Raft commit、fencing latency 和 server Go GC 仍未采集。
+
 - 2026-11-23 Writer Lease ratchet 墙钟修复 `133eefe`：Manager 的 Acquire/Renew/List/Revoke/Validate 共用一个线程安全时钟，取 `max(previousEffective, wall, anchorWall+monotonicElapsed)`。向前墙钟校正立即抬升新期限并保守结束旧 lease，向后校正不能回退或复活，suspend 仅推进墙钟时也不会延长旧 TTL。真实单节点 Authority/bbolt/Raft 回归覆盖 `+24h`、`-48h`、Renew epoch、monotonic 到期、suspended wall 和并发读取；目标普通测试、race 与 vet 通过。WAL/snapshot 绝对 `Expires` 和磁盘格式未变；Manager 重启、真实 OS/NTP 改钟、真实 suspend/resume 与跨机时钟仍未实测，外围票据/reservation 仍各自使用墙钟。
 
 - 2026-11-23 Native checkpoint 块层故障注入已由 `7671891` 独立提交：opt-in Go 测试、`scripts/verify-native-block-fsync.py` runner 和9项无设备 Python 单测均在树内。旧命名阶段曾用真实 dm-flakey `error_writes` 得到目录 fsync `EIO`、Compact/Close poison 与冷重开；`drop_writes` 配合已核对 PID/starttime/PGID 的 SIGKILL 和自有块栈重建，曾观察到 file+目录 fsync 成功返回但 sentinel payload 全零。当前最终命名的 `fsync-error` 与 `drop-writes-crash-reset` 至少三重复跑、证据回填和设备清理仍等待 cap1m 放行。该证据不是物理掉电、torn-write、设备缓存重排、真实重启或 Raft Authority/WAL 验收。

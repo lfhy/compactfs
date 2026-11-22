@@ -282,6 +282,70 @@ def process_group_members(pgid):
     return members
 
 
+NETWORK_STAT_FIELDS = (
+    "rx_bytes",
+    "tx_bytes",
+    "rx_packets",
+    "tx_packets",
+    "rx_dropped",
+    "tx_dropped",
+    "rx_errors",
+    "tx_errors",
+)
+
+
+def interface_counters(name, statistics_root=Path("/sys/class/net")):
+    """Read one interface's host-wide counters without invoking a shell."""
+    if not name or "/" in name or name in (".", ".."):
+        raise ValueError("network interface must be a simple local interface name")
+    root = Path(statistics_root) / name / "statistics"
+    return {field: int((root / field).read_text().strip()) for field in NETWORK_STAT_FIELDS}
+
+
+class InterfaceSampler:
+    """Measure a host interface only; counters are not per process or payload."""
+    def __init__(self, name, statistics_root=Path("/sys/class/net")):
+        self.name = name
+        self.statistics_root = statistics_root
+        self.started = time.monotonic()
+        self.before = None
+        self.error = None
+        try:
+            self.before = interface_counters(name, statistics_root)
+        except (OSError, ValueError) as exc:
+            self.error = repr(exc)
+
+    def finish(self):
+        elapsed = time.monotonic() - self.started
+        result = {
+            "status": "observed" if self.before is not None and self.error is None else "unavailable",
+            "interface": self.name,
+            "scope": (
+                "host-wide /sys/class/net counters; includes unrelated traffic, and loopback "
+                "counts each packet in both rx and tx. This is not application payload throughput."
+            ),
+            "elapsed_seconds": round(elapsed, 6),
+        }
+        if self.error is not None:
+            result["error"] = self.error
+            return result
+        try:
+            after = interface_counters(self.name, self.statistics_root)
+        except (OSError, ValueError) as exc:
+            result.update(status="unavailable", error=repr(exc))
+            return result
+        for field in NETWORK_STAT_FIELDS:
+            result[field] = max(0, int(after[field]) - int(self.before[field]))
+        result["rx_plus_tx_bytes"] = result["rx_bytes"] + result["tx_bytes"]
+        if elapsed > 0:
+            result["rx_MiB_per_second"] = round(result["rx_bytes"] / (1 << 20) / elapsed, 6)
+            result["tx_MiB_per_second"] = round(result["tx_bytes"] / (1 << 20) / elapsed, 6)
+            result["rx_plus_tx_MiB_per_second"] = round(
+                result["rx_plus_tx_bytes"] / (1 << 20) / elapsed, 6
+            )
+        return result
+
+
 class OwnedProcess:
     def __init__(self, name, argv, root, env, record_command=None):
         self.name = name
@@ -906,6 +970,12 @@ class Benchmark:
                 "listen": [f"127.0.0.1:{port}" for port in self.data_ports],
                 "heartbeat": "2s",
             },
+            "network_observation": {
+                "interface": self.args.network_interface,
+                "source": "/sys/class/net/<interface>/statistics",
+                "scope": "host-wide counters; not per-process and not application payload",
+                "loopback_accounting": "each packet is counted once as tx and once as rx",
+            },
             "storage": {
                 "codec": "raw",
                 "chunk_size": "1MiB",
@@ -1110,6 +1180,7 @@ class Benchmark:
                 process.terminate()
             raise
         sampler = ProcSampler([process for process in self.owned if process.poll() is None]).start()
+        interface_sampler = InterfaceSampler(self.args.network_interface)
         stage_started_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         started = time.monotonic()
         (barrier / "start").write_text("")
@@ -1127,6 +1198,7 @@ class Benchmark:
                 raise RuntimeError(f"{key}: writer timeout")
         wall = time.monotonic() - started
         resources = sampler.finish()
+        resources["network_interface"] = interface_sampler.finish()
         results = []
         errors = []
         for process, result_path in runs:
@@ -1535,6 +1607,7 @@ class Benchmark:
             procs, 60,
         )
         sampler = ProcSampler(procs).start()
+        interface_sampler = InterfaceSampler(self.args.network_interface)
         (barrier / "start").write_text("")
         range_results = []
         go_num_gc = go_pause_ns = writer_cpu_ns = 0
@@ -1559,6 +1632,7 @@ class Benchmark:
             for bucket in item.get("latency_buckets") or []:
                 histogram[str(int(bucket.get("upper_us", 0)))] += int(bucket.get("count", 0))
         resources = sampler.finish()
+        resources["network_interface"] = interface_sampler.finish()
         writers_finished = time.monotonic()
         verify = self.work / "correctness-verify.json"
         verify_result = self.run_child_direct(
@@ -2280,7 +2354,14 @@ class Benchmark:
             "skips": self.skips,
             "unsupported": self.skips,
             "measurement_domains": {
-                "network_throughput": {"status": "unsupported", "reason": "no packet or NIC throughput trace"},
+                "network_throughput": {
+                    "status": "observed_host_interface_not_application_payload",
+                    "interface": self.args.network_interface,
+                    "reason": (
+                        "per-stage /sys/class/net counters include unrelated host traffic; loopback "
+                        "counts both tx and rx. They are not per-request or per-writer attribution."
+                    ),
+                },
                 "raft_commit_latency": {"status": "unsupported", "reason": "no per-commit tracing"},
                 "fencing_latency": {"status": "unsupported", "reason": "not exercised by this workload"},
                 "server_go_gc": {"status": "unsupported", "reason": "writer Go GC is reported; server process Go GC is not"},
@@ -2609,7 +2690,12 @@ def parse_args(argv=None):
                         help="stop before a new stage after this wall-time budget")
     parser.add_argument("--min-free-gib", type=float, default=100.0,
                         help="refuse to start below this free space on --work-root")
-    return parser.parse_args(argv)
+    parser.add_argument("--network-interface", default="lo",
+                        help="host interface sampled from /sys/class/net for per-stage network counters")
+    args = parser.parse_args(argv)
+    if not args.network_interface or "/" in args.network_interface or args.network_interface in (".", ".."):
+        parser.error("--network-interface must be a simple local interface name")
+    return args
 
 
 def main(argv=None):

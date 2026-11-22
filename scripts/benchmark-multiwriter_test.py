@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Bounded tests for the multi-writer benchmark runner."""
 
+import contextlib
 import importlib.util
+import io
 from pathlib import Path
 import struct
 from types import SimpleNamespace
@@ -220,6 +222,33 @@ class MeasurementSemanticsTest(unittest.TestCase):
 
 
 class ReportTest(unittest.TestCase):
+    def test_interface_sampler_reports_host_counters_without_payload_claim(self):
+        fields = BENCHMARK.NETWORK_STAT_FIELDS
+        with tempfile.TemporaryDirectory() as temporary:
+            statistics = Path(temporary) / "lo" / "statistics"
+            statistics.mkdir(parents=True)
+            for index, field in enumerate(fields):
+                (statistics / field).write_text(str(100 + index) + "\n")
+            before = BENCHMARK.interface_counters("lo", temporary)
+            self.assertEqual(before["rx_bytes"], 100)
+            for index, field in enumerate(fields):
+                (statistics / field).write_text(str(250 + index) + "\n")
+            after = BENCHMARK.interface_counters("lo", temporary)
+            self.assertEqual(after["tx_errors"] - before["tx_errors"], 150)
+            sampler = BENCHMARK.InterfaceSampler("lo", temporary)
+            result = sampler.finish()
+            self.assertEqual(result["status"], "observed")
+            self.assertEqual(result["interface"], "lo")
+            self.assertIn("not application payload", result["scope"])
+            self.assertGreaterEqual(result["rx_plus_tx_bytes"], 0)
+
+    def test_interface_sampler_rejects_path_like_names(self):
+        with self.assertRaises(ValueError):
+            BENCHMARK.interface_counters("../lo")
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                BENCHMARK.parse_args(["--network-interface", "../lo"])
+
     def test_evidence_arguments_and_compact_report_strip_samples(self):
         args = BENCHMARK.parse_args([
             "--profile", "evidence", "--summary-report", "/tmp/summary.json",

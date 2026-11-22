@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 Multi-Writer benchmark 的接口网络计数不是应用层吞吐：/sys/class/net 统计覆盖整台主机（包括无关进程），loopback 又把每个包计入 rx 和 tx；它只能作为 per-stage 主机负载观察，不能归因给某 writer、某个 Raft RPC 或 RF3 payload。Raft commit latency、fencing latency 和 server Go GC 仍没有采集机制。当前 cap1m 和任何旧 report 不含该字段。
+
 - 2026-11-23 Writer Lease ratchet 的保证仅在 Manager 进程生命周期内：重启会以当时墙钟重新比较持久化的绝对 `Expires`，当前没有持久 ratchet、单调时钟锚点或墙钟偏移，也没有修改 WAL/snapshot 格式。真实系统墙钟跳变、NTP step、suspend/resume、跨机器时钟偏差及 Manager 重开后的 TTL 接管仍未实测；fencing/epoch 串行化不依赖该锚点，但外围 client ticket、direct plan 和 placement reservation 仍各自使用墙钟，向前跳可造成保守拒绝。确定性时间源测试不等同于 OS 改钟或物理/虚拟环境验收。
 
 - 2026-11-23 Native checkpoint 块层 harness 已提交 `7671891`，已有真实 `error_writes` EIO 与 `drop_writes` 静默丢失观察，但仍不是掉电验收：运行内核、宿主页缓存和同一 backing file 全程存在；`drop_writes` 的 file+目录 fsync 返回成功，实际 sentinel 路径仍在且 payload 全零，不能声称 fsync 失败或目录项消失。未覆盖 torn write、设备/控制器缓存重排、真实重启、Raft Authority/WAL、`publishSnapshot` 或其他 metadata fsync 点。当前最终命名场景的至少三重复跑、Go test/vet/build 和证据回填仍须在 cap1m 结束后执行，不得把旧 `powerloss` 目录名或开发中 report 外推为当前最终证据。
