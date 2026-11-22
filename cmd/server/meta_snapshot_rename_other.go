@@ -7,14 +7,14 @@ import (
 	"os"
 )
 
-// renameSnapshotNoReplace has no portable no-replace directory rename. The
-// non-Linux implementation retains the Lstat checks in the caller and rejects a
-// race at this last boundary; production native snapshots are Linux-only.
+// renameSnapshotNoReplace must not pretend that Lstat followed by os.Rename is
+// an atomic no-replace operation. Native database replacement uses Linux
+// renameat2(RENAME_NOREPLACE); other platforms fail closed before publication.
 func renameSnapshotNoReplace(source, destination string) error {
-	if _, err := os.Lstat(destination); err == nil {
-		return &os.LinkError{Op: "rename", Old: source, New: destination, Err: os.ErrExist}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	return os.Rename(source, destination)
+	err := requireSnapshotTargetSwapSupport()
+	return &os.LinkError{Op: "rename", Old: source, New: destination, Err: err}
+}
+
+func requireSnapshotTargetSwapSupport() error {
+	return errors.New("snapshot target replacement requires Linux renameat2 RENAME_NOREPLACE")
 }

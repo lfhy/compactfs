@@ -19,3 +19,7 @@ func renameSnapshotNoReplace(source, destination string) error {
 	}
 	return &os.LinkError{Op: "rename", Old: source, New: destination, Err: errors.Join(err)}
 }
+
+func requireSnapshotTargetSwapSupport() error {
+	return nil
+}

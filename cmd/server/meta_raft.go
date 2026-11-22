@@ -46,23 +46,57 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	if err != nil {
 		return err
 	}
-	unlock, err := utils.LockState(c.storage.MetadataPath())
+	paths, err := normalizeMetaServerPaths(c)
+	if err != nil {
+		return err
+	}
+	selection, err := c.storage.MetadataOptions()
+	if err != nil {
+		return err
+	}
+	selection.Path = paths.Metadata
+	unlock, err := utils.LockState(paths.Metadata)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	unlockIndex, err := utils.LockState(c.indexPath())
+	unlockIndex, err := utils.LockState(paths.Index)
 	if err != nil {
 		return err
 	}
 	defer unlockIndex()
-	authority, err := cm.Open(clusterruntime.AuthorityConfig(cfg, c.authorityPath()))
+
+	// Reserve the final endpoint and consume one-time bootstrap state before
+	// opening the Authority journal. InspectPendingSnapshot must see the exact
+	// Raft hard state that the later Start call will consume.
+	listener, err := net.Listen("tcp", c.listen)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	endpoint, err := clusterruntime.Advertise(listener.Addr(), c.advertise)
+	if err != nil {
+		return err
+	}
+	if err = clusterruntime.InstallBootstrap(cfg, paths.Authority); err != nil {
+		return err
+	}
+	raftCfg, closeTransport, err := clusterruntime.RuntimeConfig(cfg, "/v1/control", endpoint)
+	if err != nil {
+		return err
+	}
+	defer closeTransport()
+
+	authority, err := cm.Open(clusterruntime.AuthorityConfig(cfg, paths.Authority))
 	if err != nil {
 		return err
 	}
 	defer func() { result = errors.Join(result, authority.Close()) }()
-	leases, err := writerlease.New(authority, 4096)
+	pendingInstall, err := prepareMetaSnapshotInstall(ctx, authority, raftCfg, selection, paths.Index)
 	if err != nil {
+		return err
+	}
+	if err = installPreparedMetaSnapshot(ctx, pendingInstall); err != nil {
 		return err
 	}
 	tickets, err := cfg.Authority()
@@ -79,10 +113,6 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			return cluster.Credentials{}, err
 		}
 		return issueCredentials(ctx, tickets, rawIssuer, principal, grant)
-	}
-	selection, err := c.storage.MetadataOptions()
-	if err != nil {
-		return err
 	}
 	base, err := meta.Open(selection)
 	if err != nil {
@@ -105,12 +135,27 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		return err
 	}
 	defer client.Close()
-	store, err := clusterstore.Open(clusterstore.Config{DataVolumeBytes: c.dataVolumeBytes, DataVolumeObjects: c.dataVolumeObjects, DataVolumeSlots: c.dataVolumeSlots, Path: c.indexPath(), Region: cfg.Region, Client: client, Nodes: func() []clusterstore.Member { return storageMembers(registry, cfg) }})
+	store, err := clusterstore.Open(clusterstore.Config{DataVolumeBytes: c.dataVolumeBytes, DataVolumeObjects: c.dataVolumeObjects, DataVolumeSlots: c.dataVolumeSlots, Path: paths.Index, Region: cfg.Region, Client: client, Nodes: func() []clusterstore.Member { return storageMembers(registry, cfg) }})
 	if err != nil {
 		return err
 	}
 	defer func() { result = errors.Join(result, store.Close()) }()
 	if err := registerPlacement(authority, store); err != nil {
+		return err
+	}
+	placementParticipant, err := clusterstore.NewSnapshotParticipant(clusterstore.SnapshotParticipantConfig{
+		Store: store, StorageIdentity: store.StorageIdentity(), Limits: metaPlacementSnapshotLimits(),
+	})
+	if err != nil {
+		return err
+	}
+	if err = authority.RegisterSnapshotParticipant(clusterstore.SnapshotDomain, placementParticipant.Callbacks()); err != nil {
+		return err
+	}
+	// writerlease must be the final domain registration, after every other
+	// state machine has exposed its watermark and snapshot participant.
+	leases, err := writerlease.New(authority, 4096)
+	if err != nil {
 		return err
 	}
 	var active atomic.Pointer[clusterfs.Server]
@@ -205,15 +250,6 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		}
 		http.Error(w, "Meta initializing", http.StatusServiceUnavailable)
 	})
-	listener, err := net.Listen("tcp", c.listen)
-	if err != nil {
-		return err
-	}
-	defer listener.Close()
-	endpoint, err := clusterruntime.Advertise(listener.Addr(), c.advertise)
-	if err != nil {
-		return err
-	}
 	life, cancel := context.WithCancel(ctx)
 	defer cancel()
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
@@ -231,14 +267,6 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			result = errors.Join(result, serveErr)
 		}
 	}()
-	if err := clusterruntime.InstallBootstrap(cfg, c.authorityPath()); err != nil {
-		return err
-	}
-	raftCfg, closeTransport, err := clusterruntime.RuntimeConfig(cfg, "/v1/control", endpoint)
-	if err != nil {
-		return err
-	}
-	defer closeTransport()
 	if err := authority.StartWeightedRaft(life, raftCfg, func(ctx context.Context, _ cm.Status) error {
 		// Every eligible Data node has already acknowledged its persistent gate
 		// in node.register. Missing nodes do not block repair onto healthy spares.

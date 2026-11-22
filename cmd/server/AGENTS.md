@@ -19,11 +19,28 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
   `server writerlease list|revoke|fence` 只使用 admin 身份加载配置并调用认证 RPC；exact revoke 必须显式携带
   list 观察到的非零 `{id, epoch, fence}`，不自动探测或重试 mutation。`-c` 是应用 TOML，
   `--cluster-config` 是 admin 身份 JSON；selector 使用独立参数，file/range 必须带非空 namespace ID。
-- `meta_snapshot_install.go` 提供尚未接入 `MetaServer.Run` 的 owner-only namespace 快照安装事务：
-  完整校验 Authority payload 后安装同父目录 fresh candidate，要求 Published/Durable，再以唯一 backup 保留旧
-  target、NOREPLACE 发布 candidate 并逐次同步父目录；持久 journal 只用于两次 rename 的崩溃恢复，备份永不自动删除。
-  target symlink/类型不符、损坏 payload、未验证 candidate 和 journal/文件系统矛盾均 fail closed；正常启动顺序切换
-  仍等待 placement 安装与 participant 接线完成。
+- `meta_snapshot_install.go` 拥有 namespace/placement 共用的 retained-backup 安装事务：完整校验 Authority
+  payload 后安装同父目录 fresh candidate，要求 Published/Durable，再以唯一 backup 保留旧 target、NOREPLACE
+  发布 candidate 并逐次同步父目录。journal 先写同目录私有临时文件，执行 write、fsync、close 后才以
+  NOREPLACE 原子发布；绝不原地写最终 journal。journal 中的 candidate/backup 必须匹配对应 target 的
+  `.<base>.compactfs-(candidate|backup)-<24 hex>` retained-name 形状，篡改路径或截断 JSON 均拒绝。
+  发布或最终验证失败时，拒绝的 target 移到新的 failed sibling（不删除），原 backup 以 NOREPLACE 恢复为
+  target；只有全部 rename 和父目录 sync 成功后才删除 journal，恢复失败则 journal 和所有路径保留并报告。
+  target 空白/根路径、symlink/类型不符、损坏 payload、未验证 candidate 和 journal/文件系统矛盾均 fail
+  closed；swap 只支持 Linux `renameat2(RENAME_NOREPLACE)`，其他平台在修改目标前明确 unsupported，备份
+  永不自动删除。生产 snapshot 上限覆盖一百万 placement 对象，`MaxBytes` 仍为 Authority 1GiB 总限。
+- `meta_snapshot_startup.go`/`meta_raft.go` 的 weighted Meta 顺序固定为：先把 metadata/index/authority 统一为
+  Abs+Clean；在读取 pending cut 前完成 listener、Advertise、InstallBootstrap 和 RuntimeConfig；Authority 打开后
+  用 `PendingWeightedSnapshot`/`InspectLocalSnapshot` 校验 namespace、placement、writerlease 域。namespace 用
+  `meta.CheckNamespaceSnapshot` 绑定 applied/Bytes/SHA256；placement 从现有 final target 的只读 `CheckSnapshot`
+  或缺失时的 `clusterstore/v1:`+规范化 final path 独立取得 identity，再完整校验 payload。两域都先安装并验证
+  fresh candidate，再各自备份旧 target、原子发布和 sync 父目录；所有替换完成后才 `meta.Open`、
+  `clusterstore.Open` 和注册 domain/participant。跨域失败可能保留已完成的单域替换，但不会打开新句柄，下次启动
+  按 journal 重试。
+- namespace 由 `replica.NewEngine` 自动注册 state machine、watermark 和 snapshot participant；placement 注册
+  `store.Apply`/AppliedSequence/participant；`writerlease.New` 必须最后注册。全部完成后只调用一次
+  `StartWeightedRaft`，不覆盖其默认 `RestoreLocalSnapshot`，因此 target 在 Start 前恰为 candidate cut，同步 Raft
+  tail 再从该 cut 重放。不要在这里启用 WAL compaction 或 Raft InstallSnapshot；无 pending 路径不得重写 native DB。
 - `namespaces.go`、`accounts.go`、`resources.go` 保持共享根 DB、独立 scope/core/cache/codec，
   可信在线 catalog 的资源构造成功后才发布，改名保留 ID。撤销 ACK 用冻结的同一游标；
   先停止全部文件服务，再关各 core 和共享 DB。`storage.ForNamespace` 只借用外层资源。
