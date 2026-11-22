@@ -105,7 +105,7 @@ cpfs server meta --allow-raft-wal-compaction ...
 allow_wal_compaction = true
 ```
 
-未启用时服务端控制方法 `authority.raft.compact-wal` 返回 `not_found`，不会打开 WAL 或调用底层回收。启用后仍必须使用 `role=admin` 的身份文件：
+未启用时，服务端在授权和请求解析前返回 `not_found`：无论调用者角色或请求内容，控制方法都表现为不存在，不会打开 WAL 或调用底层回收。启用后仍必须使用 `role=admin` 的身份文件，并发送严格空对象：
 
 ```bash
 cpfs server raft compact-wal -c ~/.compactfs/config.toml \

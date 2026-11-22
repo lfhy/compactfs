@@ -42,7 +42,7 @@ chunk 只写入同目录私有 staging；缺少 offset 起点、产生缺口、�
 
 ## 手动 WAL 前缀回收
 
-`CompactWAL(ctx)` 不接收调用方 through。生产路径只能经 `Authority.CompactRaftWAL` 的显式 admin 门禁到达 `cpfs server raft compact-wal`；服务端 `--allow-raft-wal-compaction`/`[meta.raft] allow_wal_compaction=true` 默认关闭，关闭时控制方法返回 `not_found`。启动、恢复、snapshot 创建和后台维护都不会自动调用它。唯一上界是当前 active applied snapshot 的 `LastIncludedIndex` `S`；调用前还要求 `S` 不超过 durable commit 和 applied。文件 header、精确长度、payload XXH3、bbolt anchor 与内存 snapshot 必须逐项一致，WAL 全部条目逐条校验且 `S+1..last` 连续，报告中的 live tail 也必须等于扫描 tail。删除范围严格为 `index <= S`，绝不删除 committed-unapplied 或未提交 tail，不能把 applied 当任意回收上界。
+`CompactWAL(ctx)` 不接收调用方 through。生产路径只能经 `Authority.CompactRaftWAL` 的显式 admin 门禁到达 `cpfs server raft compact-wal`；服务端 `--allow-raft-wal-compaction`/`[meta.raft] allow_wal_compaction=true` 默认关闭，关闭时在授权前对所有调用者返回 `not_found`。启动、恢复、snapshot 创建和后台维护都不会自动调用它。唯一上界是当前 active applied snapshot 的 `LastIncludedIndex` `S`；调用前还要求 `S` 不超过 durable commit 和 applied。文件 header、精确长度、payload XXH3、bbolt anchor 与内存 snapshot 必须逐项一致，WAL 全部条目逐条校验且 `S+1..last` 连续，报告中的 live tail 也必须等于扫描 tail。删除范围严格为 `index <= S`，绝不删除 committed-unapplied 或未提交 tail，不能把 applied 当任意回收上界。
 
 成功 restore 只在进程内产生与同 generation/index/term/header checksum 绑定的 proof；Start 还须完成保留 committed tail 全量重放才将 proof 标记为 verified。`RestoreSnapshot` 非 nil、新 `CreateSnapshot` 或重启载入 snapshot 文件本身都不够授权回收；proof 不跨进程。InstallSnapshot 在 native restore 成功且已应用到其 installed commit 后建立同等 proof，因此安装后可显式回收。
 
