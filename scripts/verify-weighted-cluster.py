@@ -939,7 +939,10 @@ print(json.dumps(values))'''
             'remote_result': append_remote_dir+'/result.json',
             'sha256': hashlib.sha256(append_image).hexdigest(), 'readback': append_readback,
         }
-        result['checks'].append('both hosts appended four records through the atomic appender; 16 non-overlapping offsets cover the complete 32 KiB file and match a full read')
+        result['checks'].append(
+            f'both hosts appended {append_records} records each through the atomic appender; '
+            f'{len(local_receipts) + len(remote_receipts)} non-overlapping ranges cover the complete '
+            f'{len(append_image)}-byte file and match a full read')
         step('exactly revoke a writer paused on the remote host and require ESTALE')
         result['dataset'].update({
             'revoke_seed_blake2b': hashlib.blake2b(delayed_revoke_seed).hexdigest(),
