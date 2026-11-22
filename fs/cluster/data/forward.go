@@ -101,6 +101,9 @@ func (f *Forwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if f.cfg.Authorize != nil {
 		if err = f.cfg.Authorize(r, op, t); err != nil {
+			if code := authorizationCode(err); code != "" {
+				w.Header().Set(AuthorizationCodeHeader, code)
+			}
 			http.Error(w, "forwarding denied", http.StatusForbidden)
 			return
 		}

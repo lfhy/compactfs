@@ -2,7 +2,7 @@
 
 README 与 performance.md 的近期基准入口按路径列出最近完整测量的日期/版本/缓存/确认边界，并链接原始 MD/JSON。本地热查询、命名修改、五盘数据及 eventual KV 分组展示；A/B配对提升与中位数之比分开。DataVolume功能去重字节不转换为吞吐，也不把旧结果改标为当前HEAD复测。
 
-[Prepared 上传重签验证](multiwriter-renew-object-validation.md)绑定三进程 strict 组中 `direct.prepare → direct.renew_object → RF3 PUT → publish → commit` 的独立 writer 流程：持久 lease epoch 6→7、三节点/upload/attempt 不变、三张新 STS 完成 durable PUT，publish 后 commit 前 mapping 仍为旧正文。原始报告留在 `/data1`；本次只执行 proxy 路由，上传 heartbeat、PUT 失败自动重试和已准入慢 PUT 的跨 leader 物理 GC 仍未完成。
+[Prepared 上传重签验证](multiwriter-renew-object-validation.md)绑定三进程 strict 组中 `direct.prepare → direct.renew_object → RF3 PUT → publish → commit` 的独立 writer 流程：持久 lease epoch 6→7、三节点/upload/attempt 不变、三张新 STS 完成 durable PUT，publish 后 commit 前 mapping 仍为旧正文。原始报告留在 `/data1`；本次只执行 proxy 路由，上传 heartbeat 和已准入慢 PUT 的跨 leader 物理 GC 仍未完成。PUT 鉴权过期后的有界自动重签已由真实 net/http 协议/单元回归覆盖，尚未在该三进程报告中注入过期。
 
 [Weighted Raft 本机 snapshot 验证](raft-snapshot-validation.md)记录 `utils/raft` applied 前缀捕获、临时文件校验/fsync/原子发布、bbolt anchor、restore 后 tail 一次重放及坏 payload/旧 generation/anchor 缺失 fail closed；同时记录 Authority participant payload、writerlease 完整状态恢复和“必须持有保留 WAL”的边界。WAL 仍完整保留；没有 InstallSnapshot、日志压缩或 namespace/placement fresh DB 安装。
 

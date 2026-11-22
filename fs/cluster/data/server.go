@@ -208,6 +208,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		op = Write
 	}
 	if err := s.cfg.Authorize(r, op, t); err != nil {
+		if code := authorizationCode(err); code != "" {
+			w.Header().Set(AuthorizationCodeHeader, code)
+		}
 		http.Error(w, "data authorization failed", http.StatusForbidden)
 		return
 	}

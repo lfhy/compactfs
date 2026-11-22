@@ -66,6 +66,6 @@ BLAKE2b 05ac117fb8481e38acb3c3d29325ea40448aa28a19fa3b73671049224c75c1fa63d3eb4b
 
 - 本次 runner 执行的是 Data proxy 路由；helper 支持 `direct`，但没有在本次报告中声称已执行 direct 路由。
 - 本测试证明“已 prepare、尚未发 PUT”的对象能通过新 epoch 重签，并用新 STS 完成 RF3/publish/commit。它不撤销已经发出的 bearer PUT。
-- 没有独立 lease heartbeat；上传持续超过 TTL 时仍需其他续租点。`writeLeaf` 当前也不会在 Data PUT 失败后自动重试，本测试用显式阶段屏障触发重签。
+- 没有独立 lease heartbeat；上传持续超过 TTL 时仍需其他续租点。`writeLeaf` 的 Data PUT 鉴权过期自动重试已在本报告之后实现：仅对 403+`unauthenticated` 或本地完整票据过期，每个副本最多一次，同一对象三路共享一次 `direct.renew_object`；没有在该三进程报告中注入过期，验证见 `docs/multiwriter-lease-validation.md` 的自动重签小节。
 - 已准入的慢 PUT 在撤销后仍可能完成并留下不可变 orphan；最终 inode 安全由 commit admission 保证。跨 leader 物理 orphan GC 仍未完成。
 - 本测试是单机多进程、真实 TCP、真实持久目录，不等于跨物理机吞吐或断电持久性测试。

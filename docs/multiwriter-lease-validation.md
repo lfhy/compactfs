@@ -65,7 +65,15 @@ Renew 成功即安装新 token。若随后写票或读票签发失败，服务�
 
 真实三进程回归已用独立 writer 在 unique 1 MiB `direct.prepare` 后调用 `direct.renew_object`：Meta 持久 epoch 6→7、fence 保持 1；ObjectID/Ref、三节点/incarnation、UploadID/AttemptID 均不变，三张 STS 指纹全部更新。writer 只用续签票据完成三个 durable Data PUT 和 publish，runner 在 commit 前用普通 SDK 确认 inode 仍读旧正文，放行 commit 后读回新正文。原始报告和命令见[Prepared 上传重签验证](multiwriter-renew-object-validation.md)。本次执行 Data proxy 路由；direct 路由没有在该报告中执行。
 
-该能力不能撤销已经准入的 HTTP PUT，也不改变最终线性化点：旧 writer 仍可能留下不可变孤儿对象，但 `direct.commit` 的 durable admission 会拒绝发布 inode 映射。上传期间 heartbeat、显式过期 PUT 的有界重试与孤儿 GC 仍是后续工作。
+该能力不能撤销已经准入的 HTTP PUT，也不改变最终线性化点：旧 writer 仍可能留下不可变孤儿对象，但 `direct.commit` 的 durable admission 会拒绝发布 inode 映射。上传期间 heartbeat 与孤儿 GC 仍是后续工作。
+
+## Data PUT 鉴权过期的有界自动重签
+
+Data 的授权拒绝对外保持通用 403；当注入的 `Authorize` 返回带 code 的 `cluster.RPCError` 时，Server 和 Forwarder 都在读取 body/转发前附加 `X-Cpfs-Authorization-Code`。Client 将其保留为 `HTTPStatusError`，只有 403 + `unauthenticated` 才算“票据可能过期”。本地签发阶段若返回控制层 `unauthenticated/missing or expired credentials`，还要求原票据 AK/secret/token 完整且已过期才允许重试。
+
+`writeLeaf` 对每个 RF3 副本最多重试一次。同一对象的三个 worker 共享一个 `directObjectUpload`：首个鉴权过期触发一次不可重放 `direct.renew_object`，其余 worker 使用同一结果；ObjectID、canonical Ref、UploadID、AttemptID、descriptor 和节点/incarnation 转移范围必须保持不变，客户端只安装更新的 STS 与严格前进的 lease epoch。网络错误、503、无码 403、`permission_denied`、重签失败或 `ESTALE` 一律不复用请求体；重签成功后的第二次 403 也直接失败。最终提交仍由 durable admission 校验最新 epoch/fence，因此该重试不扩大旧 writer 的提交权。
+
+真实 net/http direct 与 proxy 协议回归覆盖：三副本各注入一次过期后全部重试成功、6 次 PUT 的 upload/attempt/descriptor/节点范围逐项一致、客户端安装最新 epoch 并通过 commit admission；普通权限拒绝、503 与第二次鉴权失败不重放；显式推进 epoch 后旧计划上传返回 `ESTALE` 且不再发 PUT。该验证仍是单进程内多 HTTP 服务，不是三进程过期注入或跨 leader 慢 PUT；后者仍列在[暂停 writer 与 Fence 验证](multiwriter-delayed-writer-validation.md)的未完成边界。
 
 ## 尚未完成
 

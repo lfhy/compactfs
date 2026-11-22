@@ -305,6 +305,19 @@ func (f *File) renewDirectObjectIfNeeded(ctx context.Context, lease *directPlan,
 	if !supported || obj.Existing || obj.ID == "" || lease.LeaseEpoch == 0 || lease.RenewAfter.IsZero() || time.Now().Before(lease.RenewAfter) {
 		return obj, nil
 	}
+	return f.renewDirectObjectTicket(ctx, lease, obj)
+}
+
+func (f *File) renewDirectObjectSupported() bool {
+	f.client.connectionMu.RLock()
+	defer f.client.connectionMu.RUnlock()
+	return f.client.info.WriterRenewObjects
+}
+
+// renewDirectObjectTicket is non-replayable. An ambiguous control response
+// leaves the caller on its previous epoch and is never retried as part of the
+// Data PUT recovery path.
+func (f *File) renewDirectObjectTicket(ctx context.Context, lease *directPlan, obj directObject) (directObject, error) {
 	previous := *lease
 	r, err := f.call(ctx, "direct.renew_object", request{Lease: lease.ID, LeaseEpoch: lease.LeaseEpoch, LeaseFence: lease.LeaseFence, ObjectID: obj.ID})
 	if err != nil {
@@ -344,6 +357,106 @@ func validRenewedDirectObject(previous, next directObject, planExpires time.Time
 		seen[key] = true
 	}
 	return nil
+}
+
+// directObjectUpload shares one non-replayable renewal across the three
+// concurrent RF3 PUTs. Once a renewal has been attempted, every worker either
+// adopts the returned grants or fails; no worker starts a second renewal.
+type directObjectUpload struct {
+	mu             sync.Mutex
+	plan           *directPlan
+	object         directObject
+	renewAttempted bool
+	err            error
+}
+
+func newDirectObjectUpload(plan *directPlan, object directObject) *directObjectUpload {
+	return &directObjectUpload{plan: plan, object: object}
+}
+
+func (u *directObjectUpload) retryGrant(ctx context.Context, f *File, failed dataGrant) (dataGrant, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if !u.renewAttempted {
+		u.renewAttempted = true
+		if !f.renewDirectObjectSupported() {
+			u.err = errors.New("direct object renewal is not supported")
+		} else {
+			renewed, err := f.renewDirectObjectTicket(ctx, u.plan, u.object)
+			if err != nil {
+				u.err = err
+			} else {
+				u.object = renewed
+			}
+		}
+	}
+	if u.err != nil {
+		return dataGrant{}, u.err
+	}
+	return renewedDirectGrant(u.object, failed)
+}
+
+func renewedDirectGrant(object directObject, failed dataGrant) (dataGrant, error) {
+	for _, grant := range object.Grants {
+		if grant.Node.NodeID != failed.Node.NodeID || grant.Transfer.StorageIncarnation != failed.Transfer.StorageIncarnation {
+			continue
+		}
+		if grant.Transfer != failed.Transfer {
+			return dataGrant{}, errors.New("renewed direct object transfer changed")
+		}
+		if !time.Now().Before(grant.Credentials.Expiration) {
+			return dataGrant{}, errors.New("renewed direct object ticket already expired")
+		}
+		return grant, nil
+	}
+	return dataGrant{}, errors.New("renewed direct object grant is missing")
+}
+
+// directPutAuthRetryable deliberately excludes transport failures, HTTP
+// conflicts/busy responses and unclassified server errors. A server 403 is
+// retryable only when it carries the control layer's unauthenticated code,
+// which is emitted before the Data service reads the PUT body. The local
+// SignRequest error is accepted only for complete, already-expired credentials.
+func directPutAuthRetryable(grant dataGrant, err error) bool {
+	if clusterdata.IsAuthenticationFailure(err) {
+		return true
+	}
+	var rpc *cluster.RPCError
+	if !errors.As(err, &rpc) || rpc.Code != cluster.CodeUnauthenticated || rpc.Message != "missing or expired credentials" {
+		return false
+	}
+	credentials := grant.Credentials
+	return credentials.AccessKeyID != "" && credentials.SecretAccessKey != "" && credentials.SecurityToken != "" &&
+		!time.Now().Before(credentials.Expiration)
+}
+
+func (f *File) putDirectGrant(ctx context.Context, grant dataGrant, encoded []byte) (clusterdata.Receipt, error) {
+	client, err := f.client.dataClient(grant)
+	if err != nil {
+		return clusterdata.Receipt{}, err
+	}
+	defer client.Close()
+	node, err := f.client.writeNode(ctx, client, grant)
+	if err != nil {
+		return clusterdata.Receipt{}, err
+	}
+	receipt, err := client.Put(ctx, node, grant.Transfer, bytes.NewReader(encoded))
+	if err != nil {
+		f.client.forgetWriteRoute(grant)
+	}
+	return receipt, err
+}
+
+func (f *File) putDirectObjectGrant(ctx context.Context, upload *directObjectUpload, grant dataGrant, encoded []byte) (clusterdata.Receipt, error) {
+	receipt, err := f.putDirectGrant(ctx, grant, encoded)
+	if err == nil || !directPutAuthRetryable(grant, err) {
+		return receipt, err
+	}
+	renewed, renewErr := upload.retryGrant(ctx, f, grant)
+	if renewErr != nil {
+		return clusterdata.Receipt{}, errors.Join(err, renewErr)
+	}
+	return f.putDirectGrant(ctx, renewed, encoded)
 }
 
 func (f *File) beginDirect(ctx context.Context, method string, off int64, size int) (directPlan, error) {
@@ -488,6 +601,7 @@ func (f *File) writeLeaf(ctx context.Context, dp *directPlan, raw []byte, hash s
 		if err != nil {
 			return chunk.Ref{}, err
 		}
+		upload := newDirectObjectUpload(dp, obj)
 		receipts := make([]clusterdata.Receipt, len(obj.Grants))
 		var wg sync.WaitGroup
 		errs := make(chan error, len(obj.Grants))
@@ -495,20 +609,8 @@ func (f *File) writeLeaf(ctx context.Context, dp *directPlan, raw []byte, hash s
 			wg.Add(1)
 			go func(i int, g dataGrant) {
 				defer wg.Done()
-				client, e := f.client.dataClient(g)
+				receipt, e := f.putDirectObjectGrant(ctx, upload, g, encoded)
 				if e != nil {
-					errs <- e
-					return
-				}
-				defer client.Close()
-				node, e := f.client.writeNode(ctx, client, g)
-				if e != nil {
-					errs <- e
-					return
-				}
-				receipt, e := client.Put(ctx, node, g.Transfer, bytes.NewReader(encoded))
-				if e != nil {
-					f.client.forgetWriteRoute(g)
 					errs <- e
 					return
 				}

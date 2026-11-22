@@ -8,7 +8,21 @@ import (
 	"github.com/lfhy/compactfs/fs/cluster"
 )
 
-const ResponseSignatureHeader = "X-Cpfs-Response-Signature"
+const (
+	ResponseSignatureHeader = "X-Cpfs-Response-Signature"
+	AuthorizationCodeHeader = "X-Cpfs-Authorization-Code"
+)
+
+// authorizationCode preserves a machine-readable control-layer failure on the
+// otherwise generic HTTP authorization response. The code is advisory: callers
+// still rely on the HTTP status and exact object/ticket identity before acting.
+func authorizationCode(err error) string {
+	var rpc *cluster.RPCError
+	if errors.As(err, &rpc) {
+		return rpc.Code
+	}
+	return ""
+}
 
 func TransferObject(t Transfer) cluster.ObjectScope {
 	return cluster.ObjectScope{ID: t.Descriptor.ObjectID, Size: t.Descriptor.EncodedSize, Hash: t.Descriptor.EncodedHash}

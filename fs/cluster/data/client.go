@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/cluster"
 )
 
 type ClientConfig struct {
@@ -313,7 +314,33 @@ func readVerified(resp *http.Response, d Descriptor) ([]byte, error) {
 	return b, nil
 }
 
+// HTTPStatusError preserves the status and any machine-readable authorization
+// code from a bounded non-success response. Callers must still prove that the
+// exact operation was rejected before deciding whether a retry is safe.
+type HTTPStatusError struct {
+	StatusCode int
+	AuthCode   string
+	Message    string
+}
+
+func (e *HTTPStatusError) Error() string {
+	return fmt.Sprintf("data HTTP %d: %s", e.StatusCode, e.Message)
+}
+
+// IsAuthenticationFailure identifies a definitive 403 whose control-layer
+// authorization error was unauthenticated. The data server authorizes before
+// reading a PUT body, so this response proves that no body was admitted.
+func IsAuthenticationFailure(err error) bool {
+	var status *HTTPStatusError
+	return errors.As(err, &status) && status.StatusCode == http.StatusForbidden &&
+		status.AuthCode == cluster.CodeUnauthenticated
+}
+
 func responseError(resp *http.Response) error {
 	message, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-	return fmt.Errorf("data HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(message)))
+	return &HTTPStatusError{
+		StatusCode: resp.StatusCode,
+		AuthCode:   resp.Header.Get(AuthorizationCodeHeader),
+		Message:    strings.TrimSpace(string(message)),
+	}
 }
