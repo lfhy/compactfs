@@ -272,6 +272,46 @@ func TestDeadNodeFailureDoesNotBecomeCallerCancellation(t *testing.T) {
 	}
 }
 
+func TestReadyUsesCurrentRF3PlacementEligibility(t *testing.T) {
+	top := newTopology(t, 3)
+	store := top.Open(t, filepath.Join(t.TempDir(), "placement.db"))
+	t.Cleanup(func() { _ = store.Close() })
+	if err := store.Ready(); err != nil {
+		t.Fatalf("three healthy nodes were not ready: %v", err)
+	}
+
+	top.mu.Lock()
+	top.members[0].Healthy = false
+	top.mu.Unlock()
+	if err := store.Ready(); !errors.Is(err, ErrInsufficientNodes) {
+		t.Fatalf("unhealthy member still advertised RF3 readiness: %v", err)
+	}
+
+	top.mu.Lock()
+	top.members[0].Healthy = true
+	top.members[1].Draining = true
+	top.mu.Unlock()
+	if err := store.Ready(); !errors.Is(err, ErrInsufficientNodes) {
+		t.Fatalf("draining member still advertised RF3 readiness: %v", err)
+	}
+
+	top.mu.Lock()
+	top.members[1].Draining = false
+	top.members[2].Capacity = store.cfg.MaxObjectBytes
+	top.members[2].FreeBytes = store.cfg.MaxObjectBytes - 1
+	top.mu.Unlock()
+	if err := store.Ready(); !errors.Is(err, ErrInsufficientNodes) {
+		t.Fatalf("member without room for a full object still advertised readiness: %v", err)
+	}
+
+	top.mu.Lock()
+	top.members[2].FreeBytes = store.cfg.MaxObjectBytes
+	top.mu.Unlock()
+	if err := store.Ready(); err != nil {
+		t.Fatalf("recovered capacity did not restore readiness: %v", err)
+	}
+}
+
 func TestPlacementDistributionAndConcurrentImmutable(t *testing.T) {
 	top := newTopology(t, 6)
 	members := top.Members()

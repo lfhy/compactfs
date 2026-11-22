@@ -282,6 +282,19 @@ func (s *Store) preferRegion(r Record, members []Member) Record {
 }
 func (s *Store) Members() []Member { return s.cfg.Nodes() }
 
+// Ready reports whether the current registry snapshot can sustain an RF3
+// placement for the largest permitted object. It applies the same eligibility
+// rules as Placement, without reserving a volume or touching a Data node. The
+// Meta health endpoint uses this before advertising the file service as ready;
+// ordinary writes must still validate the registry when they are admitted.
+func (s *Store) Ready() error {
+	if s == nil || s.storeState == nil || s.cfg.Nodes == nil {
+		return ErrInsufficientNodes
+	}
+	_, err := placementSize("cpfs-placement-readiness", s.cfg.Nodes(), s.cfg.MaxObjectBytes)
+	return err
+}
+
 type Prepared struct {
 	Key         string    `json:"key"`
 	Record      Record    `json:"record"`

@@ -301,6 +301,10 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			http.Error(w, "Meta quorum leader unavailable", http.StatusServiceUnavailable)
 			return
 		}
+		if err := store.Ready(); err != nil {
+			http.Error(w, "Meta placement is waiting for three healthy Data nodes", http.StatusServiceUnavailable)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 	})
 	mux.HandleFunc("/replicaz", func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(authority.Status()) })

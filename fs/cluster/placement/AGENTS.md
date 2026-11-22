@@ -5,6 +5,7 @@
 - 作为 backend.Backend 适配器，复用 data。通用 Put 的 payload 是 opaque raw 表示；chunk.RepresentationPutter 的 PutChunk 接受调用方确定的原文 hash/长度、codec 与编码长度，按实际编码字节生成精确 descriptor，不猜测压缩格式。ResolveChunkReference 返回 canonical codec、DataVolumeID 与 EncodedHash，供普通 core/chunk 写入和并发去重回读。
 - 本地 bbolt 索引属于唯一 Meta writer。外部进程锁、主从复制和 fencing 由组装层承担；本包不声称提供跨 Meta 共识。
 - weighted rendezvous选择三个不同且Healthy、非Draining的NodeID，先分散Region再按加权排名补齐RF3；空Region属于同一未知区域。显式Weight优先，否则按稳定总容量加权；FreeBytes仅准入。读取可优先同区有效副本，但不能修改持久记录或将新盘incarnation当成原副本。所有receipt验签且持久后才通过共识提交索引。
+- `Store.Ready` 使用当前 Registry 快照复用与 `Placement` 相同的身份、健康、draining 和最大对象容量规则，至少需要三个可放置节点；它不保留卷、不访问 Data，也不把一次成功当成后续写入的永久许可。Meta `/healthz` 仅在 file service active、Authority quorum 和该 RF3 readiness 同时成立时返回 200；成员租约过期或容量不足必须返回 503，普通写仍在 admission 时重新校验。竞态测试覆盖健康、draining、容量恢复和不足节点。
 - 索引记录 NodeID 和 storage incarnation；读取重新解析当前入口并校验 incarnation，按副本故障回退，每次完整验证。
 - Put 可更新索引到新实体，PutImmutable 不覆盖既有索引。Delete 只删除索引，不删除实体。元数据枚举设置上限，超限显式失败。
 - 输入归调用方，返回前消费且不关闭；Get 返回已校验内存 reader，调用方拥有。并发及对象长度有界；Close 前调用方停止新操作。

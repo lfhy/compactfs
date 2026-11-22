@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 Meta `/healthz` 已要求当前 placement 有三个可放置 Data；这关闭了“曾 ready 后租约短暂过期仍返回200”的已知窗口，但不保证 health 200 与随后写 admission 之间绝对无租约变化。写入仍以 admission 时校验为准，部分已提交写不能透明重试；真实集群中健康端点刷新间隔、Data 注册重连退避和容量上报延迟仍会影响瞬时可用性，尚未做跨机长期抖动与所有配额饱和矩阵。
+
 - 2026-11-23 `/data1` 第五轮清理是可恢复移动，不是物理删除：42,320,044,032 B 的旧 CompactFS payload 仍在 disk4 归档，`/data1` 减少 42,342,727,680 B 并不等于全系统物理回收。逐文件 SHA 清单一致，但逐叶 `mv` 未保留跨叶硬链接身份，Minlz 组可能比原组去重分配多占块。约 2.2 TB 主体仍为活动 `datanext2`/`tiered-vgpu`，其余约 100 GB FPGA/测试目录包含源码、bitstream、报告、凭据或交叉硬链接，仍为 `NEEDS-REVIEW`，不得自动删除。
 
 - 2026-11-23 QEMU VM 硬复位已由干净 `ea1a7c6` 三轮 PASS，但只证明 VM guest 进程硬复位恢复：`success=true`、3/3 轮、`failures=[]`、`cleanup.safe=true`、六个 QEMU 代次停止、`owned_qemu_after=[]`；每轮确认 Native+Local 写后 `SIGKILL` QEMU，并用同一 overlay 冷启动、产品 format 和 helper 校验完整 1 MiB SHA、inode/size/mode/kind、rename、旧名消失及二次重开。宿主、宿主页缓存和 qcow2 文件系统仍存活，不证明物理市电掉电、宿主重启、torn write、设备/控制器缓存重排、qcow2 宿主文件系统掉电恢复、Raft Authority/WAL 崩溃恢复、分布式 RF3 或跨机。原始 report/`commands.jsonl` 的命令级 `started_utc` 因单调时钟转 UTC 记录成 1970-01-19，不能当作实际 UTC；该缺陷不影响 checks、时长、SHA 或成功判定。更早 `vm-hardreset-{f80bb4c,d25219c}.json` 失败报告必须原样保留。

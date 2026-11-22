@@ -361,7 +361,7 @@ checkpoint 两遍校验 epoch，整个 inode 纯追加时从最终 manifest 借�
 
 三种导出统一依赖 core.Access/DataFile：Lookup/Create/ReadDirectory、GetAttr/SetAttr、打开与数据 I/O、块几何和同步均由存储实现负责。当前本地实现仍调用同一个 Namespace；协议层不再打开元数据 KV 事务。FUSE 远端实现使用零属性/目录项 TTL，Open/Create 都请求 DIRECT_IO；Flush/Release 的异步边界与 Fsync 分开。
 
-独立模式启动：server init一次生成角色0600凭据 → Gateway建立对等成员 → Auth打开账号DB/内存快照（HA先同步auth WAL与digest）→ Meta开放注册WS/503 health → Data持久storage incarnation后注册并续租 → 至少3节点后打开RF3位置索引和本地core → 启用files文件服务；兼容内置Auth与固定upstream网关仍可独立验证。远端mount/blk或files.Open(WithRemote)只建立连接，不打开本地Namespace。
+独立模式启动：server init一次生成角色0600凭据 → Gateway建立对等成员 → Auth打开账号DB/内存快照（HA先同步auth WAL与digest）→ Meta开放注册WS/503 health → Data持久storage incarnation后注册并续租 → 至少3节点后打开RF3位置索引和本地core → 启用files文件服务；active leader 的 `/healthz` 还会按当前 Registry 重算三个 distinct、健康、非 draining 且可容纳最大对象的数据节点，租约瞬断时返回503而不是把旧 ready 当成永久许可；兼容内置Auth与固定upstream网关仍可独立验证。远端mount/blk或files.Open(WithRemote)只建立连接，不打开本地Namespace。
 
 集群备份：admin RPC → 文件服务quiesce活动句柄并drain backend → 持久登记保护根与生命周期 → 统一authority gate内捕获namespace/placement/authority同seq镜像 → 释放门禁后上传独立Local/S3 backend → 最后发布含不可变对象根和XXH3-128的manifest。恢复只写全新目录，校验三镜像与Data副本身份/内容，生成新incarnation/epoch和Meta配置；Data gate ACK前不Ready、不Active。
 

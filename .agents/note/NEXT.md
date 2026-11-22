@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 Meta readiness 修复验证完成后，继续从该干净提交运行独立 `cap1m`，再做数据写路径 pprof 前后对比；不要用旧 `2f211af`/`34ff102` 数字回填 current HEAD。
+
 - 2026-11-23 `/data1` 第五轮清理已用可恢复移动完成，不是物理删除：8 个旧 CompactFS cache/backend 叶目录、14,088 文件和 42,567,997,235 逻辑字节已移到 disk4 `data1-cleanup-20261123d-1795382577`，逐文件 SHA-256 与源一致；`/data1` used 减少 42,342,727,680 B、available 增至 1,468,485,111,808 B。占用主体仍是活动 `datanext2` 1.203 TB 与 `tiered-vgpu` 837.8 GB，不能清；其余约 100 GB FPGA/测试目录因源码、bitstream、报告、凭据或硬链接保持 review。恢复与边界见[清理记录](../../docs/data1-cleanup-20261123d.md)。
 
 - 2026-11-23 Native checkpoint 块层故障注入已在干净 `6c64cc1` 完成 `fsync-error` 3/3 与 `drop-writes-crash-reset` 3/3，六份报告均 `success=true`、`cleanup_safe=true`、空 errors；同一测试 ELF、boot ID、kernel 与 Go 环境，loop/mount/dm/mapper 终态均为 0。下一串行门槛是独立 current-HEAD `cap1m`、全仓 test/vet/race/build 和数据写路径 pprof；后续只在该 Native 写路径、同步边界、runner 或验证环境变化时重跑。此证据不证明物理掉电、kernel crash、torn write、控制器缓存重排、真实重启或 Raft Authority/WAL。详见[六次报告](../../docs/native-block-fsync-fault-validation-20261123.md)与[精简 JSON](../../docs/native-block-fsync-fault-validation-20261123-summary.json)。

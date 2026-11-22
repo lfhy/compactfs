@@ -4,6 +4,8 @@
 
 Meta 的 namespace 与 placement 共用一条应用日志，Auth 的账号变更使用独立共识组。主故障由存活加权多数自动选举；网关成员数量不参与 quorum。维护、备份和新授权必须通过当前 leader 的门禁，少数派不能继续发布文件版本。
 
+Meta `/healthz` 返回 200 的条件是该节点有活动文件服务、当前 Authority quorum 有效，并且 placement 的当前 Registry 快照仍有三个不同的健康、非 draining、容量足以容纳最大对象的 Data。Data 注册租约短暂过期时返回 503；恢复心跳且 readiness 重新成立后自动返回 200。该检查不代替写入时的 admission 或 Raft 提交，也不会重放失败请求；客户端应把 503 当作暂不可用，不应直接重试已经部分提交的写。`/replicaz` 是诊断快照，不是 readiness 判据。
+
 ## 资源与撤销
 
 ```bash
