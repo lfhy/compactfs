@@ -151,6 +151,17 @@ func arrayGeometry(o ArrayOptions) (*Array, error) {
 // initialized; a missing member in a nonempty array stays degraded until Repair.
 // Wrong IDs, order or geometry are rejected, including when data is still cached.
 func NewArray(ctx context.Context, options ArrayOptions) (*Array, error) {
+	return openArray(ctx, options, true)
+}
+
+// NewExistingArray opens only an initialized array layout. It never creates a
+// superblock or initializes an empty replacement namespace. Enabled members
+// must match the configured identity; unavailable members remain degraded.
+func NewExistingArray(ctx context.Context, options ArrayOptions) (*Array, error) {
+	return openArray(ctx, options, false)
+}
+
+func openArray(ctx context.Context, options ArrayOptions, initialize bool) (*Array, error) {
 	a, err := arrayGeometry(options)
 	if err != nil {
 		return nil, err
@@ -179,6 +190,9 @@ func NewArray(ctx context.Context, options ArrayOptions) (*Array, error) {
 		}
 	}
 	if valid == 0 {
+		if !initialize {
+			return nil, ErrArrayUnavailable
+		}
 		if missing != len(a.options.Members) {
 			return nil, ErrArrayUnavailable
 		}
@@ -197,7 +211,7 @@ func NewArray(ctx context.Context, options ArrayOptions) (*Array, error) {
 				return nil, err
 			}
 		}
-	} else if missing > 0 && valid+missing == len(a.options.Members) {
+	} else if initialize && missing > 0 && valid+missing == len(a.options.Members) {
 		// A crash during initial superblock publication must be retryable.
 		// Resume automatically only when every namespace is otherwise empty.
 		empty := true
@@ -344,15 +358,31 @@ type arrayMutationLock struct {
 	stripe chan struct{}
 }
 
+// ArrayMutationLockInfo describes one persistent per-object marker. It is
+// diagnostic data, not a lease and not evidence that the original writer is
+// dead. Fingerprint is the complete marker's SHA-256 identity.
+type ArrayMutationLockInfo struct {
+	Key         string `json:"key"`
+	LockKey     string `json:"lock_key"`
+	MemberID    string `json:"member_id"`
+	MemberIndex int    `json:"member_index"`
+	Fingerprint string `json:"fingerprint"`
+	MarkerBytes int64  `json:"marker_bytes"`
+}
+
 func arrayMutationLockKey(fingerprint [32]byte, key string) string {
 	h := sha256.Sum256([]byte(key))
 	return arrayPrefix + "parts/" + hex.EncodeToString(fingerprint[:]) + "/locks/" + hex.EncodeToString(h[:])
 }
 
+func mutationStripe(lockKey string) chan struct{} {
+	hash := sha256.Sum256([]byte(lockKey))
+	return arrayMutationStripes[int(hash[0])]
+}
+
 func (a *Array) beginMutation(ctx context.Context, key string, wait bool) (*arrayMutationLock, error) {
 	lockKey := arrayMutationLockKey(a.fingerprint, key)
-	hash := sha256.Sum256([]byte(lockKey))
-	stripe := arrayMutationStripes[int(hash[0])]
+	stripe := mutationStripe(lockKey)
 	select {
 	case stripe <- struct{}{}:
 	default:
@@ -383,6 +413,82 @@ func (a *Array) beginMutation(ctx context.Context, key string, wait bool) (*arra
 		return nil, fmt.Errorf("%w: acquire mutation lock: %w", ErrArrayUnavailable, err)
 	}
 	return &arrayMutationLock{store: store, key: lockKey, lease: lease, stripe: stripe}, nil
+}
+
+// InspectMutationLock reads the exact persistent marker that would make a
+// mutation of key return ErrArrayBusy. The marker has no owner identity or
+// expiry, so a successful inspection cannot distinguish an active writer from
+// a crash leftover.
+func (a *Array) InspectMutationLock(ctx context.Context, key string) (ArrayMutationLockInfo, error) {
+	clean, err := cleanKey(key)
+	if err != nil {
+		return ArrayMutationLockInfo{}, err
+	}
+	if len(clean) > 16384 {
+		return ArrayMutationLockInfo{}, errors.New("array object key exceeds 16 KiB")
+	}
+	index := a.members(clean)[0]
+	lockKey := arrayMutationLockKey(a.fingerprint, clean)
+	store, ok := a.options.Members[index].Backend.(ImmutableOwnerMaintenance)
+	if !ok {
+		return ArrayMutationLockInfo{}, fmt.Errorf("%w: %w: member %s cannot inspect per-object locks", ErrArrayUnavailable, ErrNotSupported, a.options.Members[index].ID)
+	}
+	marker, err := store.InspectOwner(ctx, lockKey)
+	if err != nil {
+		return ArrayMutationLockInfo{}, fmt.Errorf("inspect array mutation lock for %q: %w", clean, err)
+	}
+	return ArrayMutationLockInfo{
+		Key: clean, LockKey: lockKey, MemberID: a.options.Members[index].ID,
+		MemberIndex: index, Fingerprint: marker.Fingerprint(), MarkerBytes: marker.Size(),
+	}, nil
+}
+
+// RemoveMutationLock conditionally clears a stale marker. It first serializes
+// with same-process Array mutations and then requires the marker to match the
+// exact inspected fingerprint. Distributed callers must stop every writer and
+// establish an explicit offline barrier before invoking it; this operation is
+// not online takeover or fencing of a writer that is still running.
+func (a *Array) RemoveMutationLock(ctx context.Context, key, fingerprint string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	clean, err := cleanKey(key)
+	if err != nil {
+		return err
+	}
+	if len(clean) > 16384 {
+		return errors.New("array object key exceeds 16 KiB")
+	}
+	index := a.members(clean)[0]
+	lockKey := arrayMutationLockKey(a.fingerprint, clean)
+	stripe := mutationStripe(lockKey)
+	select {
+	case stripe <- struct{}{}:
+		defer func() { <-stripe }()
+	default:
+		return fmt.Errorf("%w: logical object %q is being modified in this process", ErrArrayBusy, clean)
+	}
+	store, ok := a.options.Members[index].Backend.(ImmutableOwnerMaintenance)
+	if !ok {
+		return fmt.Errorf("%w: %w: member %s cannot clean per-object locks", ErrArrayUnavailable, ErrNotSupported, a.options.Members[index].ID)
+	}
+	observed, err := store.InspectOwner(ctx, lockKey)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrNotSupported) || errors.Is(err, ErrNotOwnerMarker) {
+			return fmt.Errorf("inspect array mutation lock for %q: %w", clean, err)
+		}
+		return fmt.Errorf("%w: inspect array mutation lock for %q: %w", ErrArrayUnavailable, clean, err)
+	}
+	if observed.Fingerprint() != fingerprint {
+		return fmt.Errorf("remove array mutation lock for %q: %w", clean, ErrOwnerChanged)
+	}
+	if err := store.RemoveOwnerIfUnchanged(ctx, lockKey, observed); err != nil {
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrOwnerChanged) {
+			return fmt.Errorf("remove array mutation lock for %q: %w", clean, err)
+		}
+		return fmt.Errorf("%w: remove array mutation lock for %q: %w", ErrArrayUnavailable, clean, err)
+	}
+	return nil
 }
 
 func (l *arrayMutationLock) release(ctx context.Context) error {

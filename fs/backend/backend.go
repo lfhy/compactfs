@@ -169,6 +169,20 @@ func (p Prefix) ReleaseOwner(ctx context.Context, key string, lease OwnerLease) 
 	return fmt.Errorf("%w: %w", ErrNotSupported, ErrOwnerLost)
 }
 
+func (p Prefix) InspectOwner(ctx context.Context, key string) (OwnerMarker, error) {
+	if owners, ok := p.Base.(ImmutableOwnerMaintenance); ok {
+		return owners.InspectOwner(ctx, p.key(key))
+	}
+	return OwnerMarker{}, ErrNotSupported
+}
+
+func (p Prefix) RemoveOwnerIfUnchanged(ctx context.Context, key string, observed OwnerMarker) error {
+	if owners, ok := p.Base.(ImmutableOwnerMaintenance); ok {
+		return owners.RemoveOwnerIfUnchanged(ctx, p.key(key), observed)
+	}
+	return ErrNotSupported
+}
+
 func (p Prefix) OpenFile(ctx context.Context, key string) (*os.File, error) {
 	if opener, ok := p.Base.(FileOpener); ok {
 		return opener.OpenFile(ctx, p.key(key))

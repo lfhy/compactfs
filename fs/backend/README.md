@@ -50,6 +50,29 @@ Array 对这类成员的可变操作返回 `ErrNotSupported`/`ErrArrayUnavailabl
 该机制只解决 marker 的迟到释放误删。若在旧 owner 仍在执行时人工删除锁并让新
 owner 接管，旧 owner 的其他提交并不因此自动被撤销；在线接管、TTL 和自动清理仍未实现。
 
+崩溃残留的离线恢复使用另一个可选能力 `ImmutableOwnerMaintenance`。
+`InspectOwner` 只接受本实现发布的 32-byte owner marker，返回完整 marker 的 SHA-256 和长度，
+不暴露 acquisition token，也不生成 `OwnerLease`；它不能判断 owner 是否仍存活。
+`RemoveOwnerIfUnchanged` 接受这个 opaque `OwnerMarker`，并在与 `AcquireOwner` 相同的
+线性化边界重读 marker；只有 key、fingerprint 和 provider generation 精确匹配才删除；缺失返回
+`ErrNotFound`，已经变化则返回 `ErrOwnerChanged` 并保留替代者。Memory 在同锁内执行，
+Linux Local 在目录 `flock` 内执行，S3 重新 GET 后使用该 generation 的
+`DeleteObject.IfMatch`；`Prefix` 只改写一次 key 并透传 fingerprint。Afero、非 Linux Local
+或未实现维护能力的叶返回 `ErrNotSupported`，绝不退回普通 `Delete`。
+
+这不改变“没有自动 TTL”的边界：运维必须先停止所有本地和分布式 writer，再由精确
+fingerprint 显式删除。若旧 writer 仍在执行，删除 marker 后的新 owner 仍可能与旧 writer
+已经开始的物理/记录写入竞争；该清理不是 fencing 协议。阵列运维入口为：
+
+```bash
+cpfs array lock inspect -c /data1/my-volume.toml --key 'chunks/...' --json
+cpfs array lock remove -c /data1/my-volume.toml --key 'chunks/...' \
+  --fingerprint '<lock inspect 输出的 SHA-256>' --yes
+```
+
+两条命令都取得 metadata writer lock，活动本地 core/mount 会使其拒绝执行；该锁不覆盖其他
+机器上的 writer。`--yes` 只确认运维已经建立停写屏障，不是活性证明。
+
 ## Afero 用法与边界
 
 ```go

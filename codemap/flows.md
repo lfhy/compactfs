@@ -120,6 +120,13 @@ S3 复用可 seek 的输入，其他输入以有界内存复制到临时文件�
 中断上传不发布逻辑对象，中断记录复制由 Stat 补齐后才能作为去重命中。读取校验分片、按需读取 parity 并重建；Repair 重写缺失/损坏片，Delete 先复制 tombstone 防止旧副本复活。
 Put/PutImmutable/Delete/Repair 在旧记录读取前，以主成员 `cpfs-array/v1/parts/<layout>/locks/<key-hash>` 的 `ImmutableOwnerStore` 条件创建短生命周期 per-object owner marker；独立进程并发修改同一 key 返回 ErrArrayBusy，避免 Repair 复活 Delete 或未完成恢复被去重确认。释放携带 acquisition lease：Linux Local 在对象目录 flock 内比较 token，Memory 在同一锁内核对代次，S3 使用 PutObject 返回 ETag + DeleteObject.IfMatch；旧 owner 迟到释放返回 ErrOwnerLost 且不删除替代者，Afero/非 Linux Local/缺少能力的叶 fail closed。锁不进入逻辑 List，不改变 superblock/CPFSAO01/卷格式；同实例不同对象仍并行。崩溃或释放失败时锁保持 fail-closed，须停机确认无 writer 后离线清理；旧二进制与 Afero 叶的跨进程保证不在该锁覆盖范围内。
 
+`ImmutableOwnerMaintenance` 与 lease 分离：inspect 只接受 32-byte marker 并返回 SHA-256/size；
+remove 接受 opaque marker，在 acquire/release 同一线性化边界核对 key、fingerprint 和 provider
+generation，变化返回 `ErrOwnerChanged` 并保留替代者。`cpfs array lock inspect/remove` 先取得
+metadata writer lock，要求已存在且匹配的卷/阵列身份，使用 `ArrayConfig.OpenExisting` 避免创建
+成员、spool 或 superblock；remove 另需公开 fingerprint 与 `--yes`。命令只支持停写后的精确
+残留锁恢复，不判断活性、不 fence 旧 writer，也不是跨机器 barrier。
+
 cache 为空或 `writeback=false` 时，`writeback.go` 使用有界编码提交队列：
 可变块 → 编码/去重 → backend → 元数据。此时 fsync 等待该路径的后端提交，
 无法提供依赖原始 NVMe 层的“先本地确认、稍后压缩”边界。

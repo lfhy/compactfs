@@ -39,6 +39,7 @@ type s3TestServer struct {
 	objects     map[string][]byte
 	etags       map[string]string
 	omitPutETag bool
+	omitGetETag bool
 	requests    []s3Request
 	fault       func(http.ResponseWriter, *http.Request) bool // called with mu held
 }
@@ -139,7 +140,9 @@ func (f *s3TestServer) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 		w.Header().Set("Last-Modified", time.Unix(1700000000, 0).UTC().Format(http.TimeFormat))
-		w.Header().Set("ETag", f.etag(key, data))
+		if !f.omitGetETag {
+			w.Header().Set("ETag", f.etag(key, data))
+		}
 		if r.Method == http.MethodGet {
 			_, _ = w.Write(data)
 		}
@@ -443,6 +446,123 @@ func TestS3OwnerReleaseUsesHTTPPreconditionStatus(t *testing.T) {
 	}
 	if _, err := b.Stat(ctx, "locks/status"); err != nil {
 		t.Fatalf("failed conditional release changed the marker: %v", err)
+	}
+}
+
+func TestS3OwnerInspectionAndConditionalCleanup(t *testing.T) {
+	f := newS3TestServer(t)
+	b := f.backend(t, "volumes/owner/", t.TempDir())
+	ctx := context.Background()
+	const key = "locks/crash-leftover"
+	if _, err := b.AcquireOwner(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	marker, err := b.InspectOwner(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !marker.Valid() || marker.Size() != 32 {
+		t.Fatalf("inspected marker: %+v", marker)
+	}
+	changed := marker
+	changed.fingerprint = strings.Repeat("0", 64)
+	if err := b.RemoveOwnerIfUnchanged(ctx, key, changed); !errors.Is(err, ErrOwnerChanged) {
+		t.Fatalf("changed fingerprint cleanup: %v", err)
+	}
+	if _, err := b.Stat(ctx, key); err != nil {
+		t.Fatalf("rejected cleanup deleted the marker: %v", err)
+	}
+	if err := b.RemoveOwnerIfUnchanged(ctx, key, marker); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.InspectOwner(ctx, key); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cleaned marker remains: %v", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	sawGET, sawConditionalDelete := false, false
+	for _, request := range f.requests {
+		if request.key != "volumes/owner/"+key {
+			continue
+		}
+		if request.method == http.MethodGet {
+			sawGET = true
+		}
+		if request.method == http.MethodDelete && request.ifMatch != "" {
+			sawConditionalDelete = true
+		}
+	}
+	if !sawGET || !sawConditionalDelete {
+		t.Fatalf("cleanup did not use GET plus conditional DELETE: get=%v delete=%v", sawGET, sawConditionalDelete)
+	}
+}
+
+func TestS3OwnerCleanupPreservesReplacementAndFailsClosedWithoutETag(t *testing.T) {
+	f := newS3TestServer(t)
+	b := f.backend(t, "", t.TempDir())
+	ctx := context.Background()
+	const key = "locks/replaced"
+	first, err := b.AcquireOwner(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstMarker, err := b.InspectOwner(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Delete(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	second, err := b.AcquireOwner(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.RemoveOwnerIfUnchanged(ctx, key, firstMarker); !errors.Is(err, ErrOwnerChanged) {
+		t.Fatalf("stale S3 cleanup: %v", err)
+	}
+	if _, err := b.Stat(ctx, key); err != nil {
+		t.Fatalf("stale S3 cleanup deleted the replacement: %v", err)
+	}
+	if err := b.ReleaseOwner(ctx, key, first); !errors.Is(err, ErrOwnerLost) {
+		t.Fatalf("old S3 release: %v", err)
+	}
+	if err := b.ReleaseOwner(ctx, key, second); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := b.AcquireOwner(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	f.omitGetETag = true
+	f.mu.Unlock()
+	if _, err := b.InspectOwner(ctx, key); err == nil {
+		t.Fatal("owner inspection without a GET ETag succeeded")
+	}
+	f.mu.Lock()
+	f.omitGetETag = false
+	f.mu.Unlock()
+	if _, err := b.Stat(ctx, key); err != nil {
+		t.Fatalf("failed S3 inspection changed the marker: %v", err)
+	}
+	current, err := b.InspectOwner(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	f.fault = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method != http.MethodDelete {
+			return false
+		}
+		s3TestError(w, http.StatusPreconditionFailed, "CompatibleServicePrecondition")
+		return true
+	}
+	f.mu.Unlock()
+	if err := b.RemoveOwnerIfUnchanged(ctx, key, current); !errors.Is(err, ErrOwnerChanged) {
+		t.Fatalf("cleanup precondition failure: %v", err)
+	}
+	if _, err := b.Stat(ctx, key); err != nil {
+		t.Fatalf("failed S3 conditional cleanup changed the marker: %v", err)
 	}
 }
 

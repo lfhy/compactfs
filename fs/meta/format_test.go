@@ -93,3 +93,19 @@ func TestEnsureBackendIdentity(t *testing.T) {
 		t.Fatal("silently switched existing objects to an empty array")
 	}
 }
+
+func TestReadBackendIdentityDoesNotCreateBinding(t *testing.T) {
+	ctx := context.Background()
+	engine := NewMemoryEngine()
+	identity, found, err := ReadBackendIdentity(ctx, engine)
+	if err != nil || found || identity != "" {
+		t.Fatalf("unbound identity = %q, %t, %v", identity, found, err)
+	}
+	if err := EnsureBackendIdentity(ctx, engine, "array-v1:layout"); err != nil {
+		t.Fatal(err)
+	}
+	identity, found, err = ReadBackendIdentity(ctx, engine)
+	if err != nil || !found || identity != "array-v1:layout" {
+		t.Fatalf("bound identity = %q, %t, %v", identity, found, err)
+	}
+}

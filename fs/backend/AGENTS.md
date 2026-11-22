@@ -5,7 +5,7 @@
 ## 架构与开发思路
 
 - `backend.go` 定义基础接口、Prefix 视图及可选的 FileOpener/FileImporter/ImmutablePutter/ImmutableOwnerStore；owner marker 的 Release 必须绑定 acquisition token，不能先查后删。
-- `owner.go`/`owner_linux.go`/`owner_other.go` 定义 owner lease 及条件释放：Memory 在同锁内核对代次，Linux Local 在对象目录 `flock` 内发布、比较和删除随机 32-byte marker 并 fsync 目录，S3 从 PutObject 响应绑定 ETag 后使用 `DeleteObject.IfMatch`；Afero、非 Linux Local 和不支持该接口的自定义叶不可用于 Array 可变操作，必须 fail closed。包装器必须显式转发该能力，不能依赖具体叶方法意外提升而绕过键改写/故障注入。
+- `owner.go`/`owner_linux.go`/`owner_other.go` 定义 owner lease、条件释放及独立维护能力：Memory 在同锁内核对代次，Linux Local 在对象目录 `flock` 内发布、比较和删除随机 32-byte marker 并 fsync 目录，S3 从 PutObject 响应绑定 ETag 后使用 `DeleteObject.IfMatch`；Afero、非 Linux Local 和不支持该接口的自定义叶不可用于 Array 可变操作，必须 fail closed。`ImmutableOwnerMaintenance` 只返回完整 marker 的 SHA-256/size，不生成 lease；清理必须重读并比较同一 fingerprint，变化返回 `ErrOwnerChanged` 且保留替代 marker。它无 TTL、无 owner 身份，不是活性探测或在线 takeover。包装器必须显式转发两种能力，不能依赖具体叶方法意外提升而绕过键改写/故障注入。
 - `space.go` 的可选 SpaceReporter 报告物理文件系统池，不扫描对象。Linux Local 通过一次临时目录 FD 的 fstat/fstatfs 取得设备/fsid 和容量，返回前释放 FD；Prefix 保留同一池身份，RAID0 按池 ID 去重、重复采样取保守最小值，不能将同盘多个目录相加。所有叶必须支持且成功，否则整次返回不支持或错误；镜像/EC、S3、Memory、Afero 和非 Linux Local 当前不报告物理容量。逻辑配额与未知容量的显示策略由 core/导出负责。
 - `local.go` 是本地持久实现，`memory.go` 用于内存场景与测试，`afero.go` 适配调用方拥有的 Fs，`s3.go` 使用 AWS SDK v2 访问 S3 及兼容服务。
 - Afero 要求底层原子 Rename 和文件/目录 Sync；同一 root 只允许一个适配器写入，不扩大实例内不可变发布锁的保证范围。能力与所有权见 [README](README.md)。
@@ -14,6 +14,7 @@
 - Local 使用临时文件、原子发布和目录同步；优化硬链接不能改变不可变对象和持久化语义。
 - array.go/array_object.go 在编码对象之下提供对象条带、镜像及 Reed-Solomon EC。superblock 固定阵列 ID、成员 ID/顺序与几何；先持久化全部分片，再由主成员条件发布表示，最后复制提交记录。不得把部分上传当成去重命中；Stat 完成中断的记录复制后才成功。支持降级读，写入要求所选组全部成员成功。
 - Array 的 Put/PutImmutable/Delete/Repair 在读取、写入和发布前，于所选组主成员的既有 `parts/<layout>/` 空间条件创建 per-object owner marker；并发的独立进程可变修改返回 ErrArrayBusy，Repair 不得覆盖并发 Delete tombstone。释放用 acquisition lease 条件删除，旧 owner 迟到释放得到 ErrOwnerLost 且不能删除新 marker；不支持 `ImmutableOwnerStore` 的成员使变更 fail closed。崩溃/释放失败保持锁现场；锁对象不进 List、不改 superblock/CPFSAO01/指纹或卷格式。同实例不同对象并行，同进程不可变竞争保持等待后 ErrExists；旧二进制忽略锁，升级前不得并发写，Afero 叶仍只有实例级保证。
+- 残留锁维护必须是独立、显式的停写流程：`InspectOwner` 只返回 marker 长度与完整 SHA-256；`RemoveOwnerIfUnchanged` 在 acquire/release 同一线性化边界重读并比较 fingerprint，变化返回 `ErrOwnerChanged` 且保留替代者。Array 的 `InspectMutationLock`/`RemoveMutationLock` 返回逻辑 key、物理 lock key、成员身份，并在本进程 stripe 忙时拒绝清理。该能力没有 TTL、owner 身份或活性判断，不构造 `OwnerLease`，不能 fence 仍在执行的旧 writer；CLI 必须要求精确 fingerprint、显式 `--yes` 和 metadata writer lock，并记录全部本地/分布式 writer 已停止这一运维前提。
 - 阵列校验每片和重建全文 SHA-256；损坏片按丢失处理。大对象/备份通过私有临时文件和有界 stripe 流式处理，Get 的临时输出由调用方 Close 删除。Repair 不改变布局，删除使用持久 tombstone 防止回退读复活。独立阵列实例的可变写入由上述条件锁串行化，竞争方返回 ErrArrayBusy；不得绕过锁实现并发修改。
 - Array spool 的 CopyBuffer 借用共享池中固定 1 MiB 缓冲至复制结束才归还，SHA 与私有文件快照、输入一次消费、错误/取消删除和 Get Close 所有权不变；不是按对象大小缓存。更大的固定缓冲需计入并发内存；可重读输入的双 SHA 候选因微基准退化未启用，不让普通 ReaderAt 隐含承诺不可变。
 - `Put` 必须在返回前消费输入，不保留调用方缓冲；不可变导入不得覆盖已存在的并发对象。

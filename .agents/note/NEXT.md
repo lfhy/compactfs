@@ -1,6 +1,6 @@
 # 恢复与下一步
 
-- 2026-11-22 Array owner-safe release 已完成本地普通/Local/S3/Memory 测试，下一步实现 crash 遗留锁的只读诊断与显式离线清理控制面，限定停写、精确成员/key/owner token、拒绝活动 lease；随后补真实 S3 条件锁与旧二进制混跑负控、活动 Store hot swap/WAL crash 窗口和百万级正式报告。不得把 owner-safe release 宣称为在线 takeover 或活动旧 writer fencing。
+- 2026-11-22 Array crash 遗留锁的只读诊断和显式离线条件清理已完成：`array lock inspect/remove` 绑定已有 metadata identity、精确主成员/key 和 32-byte marker SHA-256，Local 真实子进程 SIGKILL 后可由另一进程 inspect、错误摘要拒绝、精确摘要清理并重新 acquire；Memory/S3/Prefix 和 replacement 保留负控已覆盖。下一步补真实云 S3 `DeleteObject.IfMatch` capability probe、服务端静默忽略条件的负控、旧二进制/Afero 混跑矩阵，以及活动 Store hot swap、WAL crash 窗口和百万级正式报告。不得把该离线清理宣称在线 takeover、TTL 自动接管或活动旧 writer fencing。
 
 - 2026-11-22 基准 runner 报告语义已改为 observed-only 并机器标注未采集域；正式 evidence 仍由旧 bd7d4b6 harness 生成，必须原样保留 report/summary/manifest 与 SHA，用单独 qualification 解释旧 `scaling_vs_c1` 字段、list page latency、RF3 seed-only 和未跑单元。不得把当前脚本修复回填到旧 report，也不得在正式结果外推纯并发加速或旧版单 Writer 对比。
 
@@ -27,4 +27,4 @@
 3. 本机 snapshot 核心、Authority `CPFSAUS1` participant payload、writerlease 完整域镜像、pending cut 检查、Authority base 安装、namespace/placement fresh DB 安装、替换事务和 `MetaServer.Run` 启动顺序已完成；真实 1 Meta + 3 Data 产品子进程的 SIGKILL/Authority 删除/同 NodeID 重启也已通过。下一步补真实掉电窗口与跨 NodeID provenance，再做三 Meta follower InstallSnapshot；WAL 不会自动裁剪；显式 admin 操作仅默认关闭接入且真实 crash 窗口仍未验收。
 4. `utils/raft` 的有界 InstallSnapshot transport/core primitive 已完成并通过三节点 HTTP/TCP 与 race：空盘/落后 follower、generation 替换、损坏/超限/取消/丢失 ACK 重试、幂等、snapshot 非投票/非 Append ACK 及安装后提交。`b927ef3` 后的崩溃复核又覆盖 commit 不回退、envelope/bbolt 发布窗口、restore 失败重启、staging 丢弃后 offset 0 重启和精确有界内存读取。下一步只在生产启动接线具备 fresh native cut 后，把该 operation 接到真实 Meta follower 并按 RPC 消息上限启用；自动 WAL compaction/日志压缩仍需最后单独启用；显式 admin 入口已默认关闭接入。
 5. Data PUT 鉴权过期后的有界自动重签已实现（403+`unauthenticated`，每副本一次、三路共享一次 `direct.renew_object`），并有 direct/proxy 真实 httptest 回归；下一步把过期注入放进三进程/跨 leader 场景，补上传期间 heartbeat，并推进跨 leader 物理 orphan GC；验证旧 binary 读取 v2 journal 的 fail-closed 和升级前备份回滚。
-6. 阵列八种布局的真实 Local 可变对象竞争、独立子进程锁竞争及 Repair/Delete 复活回归已完成，见 [验证](../../docs/array-multiwriter-lock-validation.md)。下一步补 crash 残留锁的显式离线清理/诊断、真实 S3 条件锁与旧版混合 writer 负控矩阵，再做旧格式迁移与百万级基准；不得把当前锁外推为 TTL 自动接管或完整跨节点物理 GC。
+6. 阵列八种布局的真实 Local 可变对象竞争、独立子进程锁竞争、Repair/Delete 复活回归，以及 crash 残留锁的显式离线 inspect/条件 remove 已完成，见 [验证](../../docs/array-multiwriter-lock-validation.md)。离线命令不会探测 owner 活性，也不 fence 仍在运行的旧 writer；下一步补真实云 S3 条件删除能力探测、旧二进制/Afero 混跑负控矩阵、旧格式迁移与百万级基准，不得把当前锁外推为 TTL 自动接管或完整跨节点物理 GC。

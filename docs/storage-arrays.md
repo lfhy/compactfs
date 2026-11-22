@@ -58,6 +58,13 @@ Memory 内容随进程退出消失，只用于测试。
 锁对象位于既有 `parts/<layout>/` 命名空间，不进入逻辑 List，也不改 superblock、提交记录或卷格式。
 若进程在持锁时崩溃或释放失败，锁会保留为 fail-closed 标记；必须先确认没有写进程，再离线清理该物理锁。
 旧二进制不认识锁对象，不能与新版并发修改同一阵列；Afero 叶的跨进程保证仍受其自身单写实例约束。
+残留锁必须由运维先停止所有本地和分布式 writer，再诊断和精确清理；owner marker 没有身份或
+TTL，工具不能据此判断 writer 是否死亡。`array lock inspect` 在 metadata writer lock 下只读
+检查已存在的阵列和卷身份，并输出主成员、物理 lock key、marker SHA-256 与长度；
+`array lock remove` 需要该 SHA-256 和 `--yes`，会重新 inspect 并按 opaque marker 条件删除，
+marker 已变化时返回 `ErrOwnerChanged` 并保留替代者。该流程不是在线 takeover，也不能 fence
+仍在执行的旧 writer。配置了活动本地 core/mount 时命令拒绝执行；其他机器上的 writer 必须由
+运维显式停写。
 新写入要求所选组全部成员完成分片和记录持久化，任一失败就报错，
 上层可保留 raw 缓存并重试。混合 S3 的后台排空速度受远端服务约束。
 已提交对象可降级读取；每片 SHA-256 检测损坏并重建，最终再次校验全文。
@@ -72,6 +79,9 @@ fusermount3 -u /mnt/my-volume
 # 保留成员 ID/顺序，仅将故障成员 path/prefix 改到空的新存储：
 cpfs array repair -c /data1/my-volume.toml --all --timeout 1h
 # 块模式：追加 --block；单对象：用 --key 'chunks/...' 代替 --all。
+cpfs array lock inspect -c /data1/my-volume.toml --key 'chunks/...' --json
+cpfs array lock remove -c /data1/my-volume.toml --key 'chunks/...' \
+  --fingerprint '<inspect 输出的 SHA-256>' --yes
 cpfs mount -c /data1/my-volume.toml
 ```
 

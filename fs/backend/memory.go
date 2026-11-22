@@ -108,6 +108,63 @@ func (b *Memory) ReleaseOwner(ctx context.Context, key string, lease OwnerLease)
 	return nil
 }
 
+// InspectOwner reports the marker under the same mutex as acquisition. The
+// sequence generation remains internal and is not exposed as a lease.
+func (b *Memory) InspectOwner(ctx context.Context, key string) (OwnerMarker, error) {
+	if err := ctx.Err(); err != nil {
+		return OwnerMarker{}, err
+	}
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	if err := ctx.Err(); err != nil {
+		return OwnerMarker{}, err
+	}
+	obj, exists := b.objects[key]
+	if !exists {
+		return OwnerMarker{}, ErrNotFound
+	}
+	if obj.owner == 0 {
+		return OwnerMarker{}, ErrNotOwnerMarker
+	}
+	owner, err := inspectOwnerMarker(ctx, key, strconv.FormatUint(obj.owner, 10), bytes.NewReader(obj.data))
+	if err != nil {
+		return OwnerMarker{}, err
+	}
+	return owner, nil
+}
+
+// RemoveOwnerIfUnchanged compares the complete marker under the mutation
+// mutex, so a replacement cannot be deleted by a stale inspection.
+func (b *Memory) RemoveOwnerIfUnchanged(ctx context.Context, key string, observed OwnerMarker) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !observed.Valid() || observed.key != key {
+		return ErrOwnerChanged
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	obj, exists := b.objects[key]
+	if !exists {
+		return ErrNotFound
+	}
+	if obj.owner == 0 {
+		return ErrOwnerChanged
+	}
+	owner, err := inspectOwnerMarker(ctx, key, strconv.FormatUint(obj.owner, 10), bytes.NewReader(obj.data))
+	if err != nil {
+		return err
+	}
+	if owner.Fingerprint() != observed.Fingerprint() || owner.condition != observed.condition {
+		return ErrOwnerChanged
+	}
+	delete(b.objects, key)
+	return nil
+}
+
 func (b *Memory) Put(ctx context.Context, key string, r io.Reader, size int64) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -187,3 +244,4 @@ func (b *Memory) List(ctx context.Context, prefix string) ([]Object, error) {
 
 var _ Backend = (*Memory)(nil)
 var _ ImmutableOwnerStore = (*Memory)(nil)
+var _ ImmutableOwnerMaintenance = (*Memory)(nil)

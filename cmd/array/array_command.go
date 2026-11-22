@@ -2,6 +2,7 @@ package array
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,28 +18,57 @@ import (
 
 // Command owns the array CLI configuration and execution lifecycle.
 type Command struct {
-	storage          *storage.Profile
-	key, prefix      string
-	all, block, json bool
-	timeout          time.Duration
+	storage                  *storage.Profile
+	action                   string
+	key, prefix, fingerprint string
+	all, block, json, yes    bool
+	timeout                  time.Duration
 }
 
 func (*Command) Name() string { return "array" }
 func (*Command) Help() string {
-	return "离线修复 RAID/EC 对象：array repair -c 配置 --all"
+	return "离线修复 RAID/EC 对象或清理残留 owner lock：array repair、array lock inspect/remove"
 }
 func (c *Command) Init(args ...string) error {
-	if len(args) > 0 && args[0] == "repair" {
+	c.action, c.key, c.prefix, c.fingerprint = "", "", "", ""
+	c.all, c.block, c.json, c.yes = false, false, false, false
+	c.storage = nil
+	if len(args) == 0 {
+		return errors.New("array 子命令为 repair 或 lock inspect/remove")
+	}
+	switch {
+	case args[0] == "repair":
+		c.action = "repair"
 		args = args[1:]
-	} else if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		return errors.New("array 子命令为 repair")
+	case args[0] == "lock":
+		if len(args) < 2 || strings.HasPrefix(args[1], "-") {
+			return errors.New("array lock 子命令为 inspect 或 remove")
+		}
+		switch args[1] {
+		case "inspect":
+			c.action = "lock-inspect"
+		case "remove":
+			c.action = "lock-remove"
+		default:
+			return errors.New("array lock 子命令为 inspect 或 remove")
+		}
+		args = args[2:]
+	case strings.HasPrefix(args[0], "-"):
+		// Preserve the original `array -c ... --all` repair spelling.
+		c.action = "repair"
+	default:
+		return errors.New("array 子命令为 repair 或 lock inspect/remove")
 	}
 	for _, arg := range args {
 		if arg == "--block" || arg == "--block=true" {
 			c.block = true
 		}
 	}
-	profile, flags, err := storage.Flags("compactfs array repair", c.block)
+	commandName := "compactfs array " + c.action
+	if c.action == "lock-inspect" || c.action == "lock-remove" {
+		commandName = "compactfs array lock " + strings.TrimPrefix(c.action, "lock-")
+	}
+	profile, flags, err := storage.Flags(commandName, c.block)
 	if err != nil {
 		return err
 	}
@@ -47,24 +77,55 @@ func (c *Command) Init(args ...string) error {
 	flags.BoolVar(&c.all, "all", false, "枚举并重建全部逻辑对象")
 	flags.BoolVar(&c.block, "block", c.block, "使用 block.storage 配置")
 	flags.BoolVar(&c.json, "json", false, "输出 JSON")
-	flags.DurationVar(&c.timeout, "timeout", time.Hour, "整次离线修复超时")
+	flags.StringVar(&c.fingerprint, "fingerprint", "", "待清理 owner marker 的 SHA-256（由 lock inspect 输出）")
+	flags.BoolVar(&c.yes, "yes", false, "确认已停止全部 writer，并允许按 fingerprint 条件清理残留锁")
+	flags.DurationVar(&c.timeout, "timeout", time.Hour, "整次离线操作超时")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	if len(flags.Args()) != 0 || c.all == (c.key != "") {
-		return errors.New("array repair 需要 --all 或 --key，不能同时使用")
-	}
 	if c.timeout <= 0 {
 		return errors.New("timeout 必须大于 0")
-	}
-	if c.prefix != "" && !c.all {
-		return errors.New("prefix 仅供 --all 使用")
 	}
 	if err := profile.Validate(); err != nil {
 		return err
 	}
 	if profile.Kind != "array" {
-		return errors.New("array repair 需要 backend_type=array")
+		return errors.New("array 命令需要 backend_type=array")
+	}
+	if len(flags.Args()) != 0 {
+		return errors.New("array 命令不接受位置参数")
+	}
+	switch c.action {
+	case "repair":
+		if c.all == (c.key != "") {
+			return errors.New("array repair 需要 --all 或 --key，不能同时使用")
+		}
+		if c.prefix != "" && !c.all {
+			return errors.New("prefix 仅供 --all 使用")
+		}
+		if c.fingerprint != "" || c.yes {
+			return errors.New("--fingerprint 和 --yes 仅供 array lock remove 使用")
+		}
+	case "lock-inspect":
+		if c.key == "" {
+			return errors.New("array lock inspect 需要 --key")
+		}
+		if c.all || c.prefix != "" || c.fingerprint != "" || c.yes {
+			return errors.New("array lock inspect 只接受 --key、--json、--block 和存储配置")
+		}
+	case "lock-remove":
+		if c.key == "" || c.fingerprint == "" {
+			return errors.New("array lock remove 需要 --key 和 --fingerprint；先运行 array lock inspect")
+		}
+		if !c.yes {
+			return errors.New("array lock remove 需要 --yes；执行前必须停止全部本地和分布式 writer")
+		}
+		if !validOwnerFingerprint(c.fingerprint) {
+			return errors.New("fingerprint 必须是 64 位小写十六进制 SHA-256")
+		}
+		if c.all || c.prefix != "" {
+			return errors.New("array lock remove 只接受一个 --key")
+		}
 	}
 	c.storage = profile
 	return nil
@@ -73,6 +134,13 @@ func (c *Command) Run(...string) error {
 	if c.storage == nil {
 		return errors.New("array 参数未初始化")
 	}
+	if c.action == "lock-inspect" || c.action == "lock-remove" {
+		return c.runLock()
+	}
+	return c.runRepair()
+}
+
+func (c *Command) runRepair() error {
 	unlock, err := utils.LockState(c.storage.MetadataPath())
 	if err != nil {
 		return err
@@ -129,4 +197,97 @@ func (c *Command) Run(...string) error {
 	}
 	fmt.Printf("阵列 %s 已修复 %d 个对象（%s）\n", c.storage.Description(), len(keys), time.Since(start).Round(time.Millisecond))
 	return nil
+}
+
+func (c *Command) runLock() error {
+	unlock, err := utils.LockState(c.storage.MetadataPath())
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
+	defer cancel()
+	if _, err := os.Stat(c.storage.MetadataPath()); errors.Is(err, os.ErrNotExist) {
+		return errors.New("metadata is missing; lock maintenance requires an existing configured volume")
+	} else if err != nil {
+		return err
+	}
+	array, err := c.storage.Array.OpenExisting(ctx)
+	if err != nil {
+		return err
+	}
+	if err := c.verifyMetadataIdentity(ctx, array); err != nil {
+		return err
+	}
+	info, err := array.InspectMutationLock(ctx, c.key)
+	if err != nil {
+		return err
+	}
+	removed := false
+	if c.action == "lock-remove" {
+		if info.Fingerprint != c.fingerprint {
+			return fmt.Errorf("%w: inspected %s, requested %s", backend.ErrOwnerChanged, info.Fingerprint, c.fingerprint)
+		}
+		if err := array.RemoveMutationLock(ctx, c.key, c.fingerprint); err != nil {
+			return err
+		}
+		removed = true
+	}
+	return c.printLock(info, removed)
+}
+
+func (c *Command) verifyMetadataIdentity(ctx context.Context, array *backend.Array) error {
+	if _, err := os.Stat(c.storage.MetadataPath()); errors.Is(err, os.ErrNotExist) {
+		return errors.New("metadata is missing; lock maintenance requires an existing configured volume")
+	} else if err != nil {
+		return err
+	}
+	options, err := c.storage.MetadataOptions()
+	if err != nil {
+		return err
+	}
+	engine, err := meta.Open(options)
+	if err != nil {
+		return err
+	}
+	_, formatFound, formatErr := meta.ReadFormat(ctx, engine)
+	identity, identityFound, identityErr := meta.ReadBackendIdentity(ctx, engine)
+	closeErr := engine.Close()
+	if err := errors.Join(formatErr, identityErr, closeErr); err != nil {
+		return err
+	}
+	if !formatFound {
+		return errors.New("metadata has no initialized volume format; refusing lock maintenance")
+	}
+	if !identityFound || identity != array.StorageIdentity() {
+		return errors.New("metadata has no matching array identity; refusing lock maintenance")
+	}
+	return nil
+}
+
+func (c *Command) printLock(info backend.ArrayMutationLockInfo, removed bool) error {
+	if c.json {
+		return json.NewEncoder(os.Stdout).Encode(struct {
+			Array       string `json:"array"`
+			Action      string `json:"action"`
+			Key         string `json:"key"`
+			LockKey     string `json:"lock_key"`
+			MemberID    string `json:"member_id"`
+			MemberIndex int    `json:"member_index"`
+			Fingerprint string `json:"fingerprint"`
+			MarkerBytes int64  `json:"marker_bytes"`
+			Removed     bool   `json:"removed"`
+		}{c.storage.Description(), c.action, info.Key, info.LockKey, info.MemberID, info.MemberIndex, info.Fingerprint, info.MarkerBytes, removed})
+	}
+	if removed {
+		fmt.Printf("阵列 %s 已清理对象 %q 的 owner marker（成员 %s，SHA-256 %s，%d bytes）\n", c.storage.Description(), info.Key, info.MemberID, info.Fingerprint, info.MarkerBytes)
+		return nil
+	}
+	fmt.Printf("阵列 %s 对象 %q 存在 owner marker（成员 %s，SHA-256 %s，%d bytes）；先停止全部 writer，再将其传给 lock remove\n", c.storage.Description(), info.Key, info.MemberID, info.Fingerprint, info.MarkerBytes)
+	return nil
+}
+
+func validOwnerFingerprint(value string) bool {
+	raw, err := hex.DecodeString(value)
+	return err == nil && len(raw) == 32 && hex.EncodeToString(raw) == value
 }

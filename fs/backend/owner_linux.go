@@ -116,6 +116,123 @@ func (b *Local) ReleaseOwner(ctx context.Context, key string, lease OwnerLease) 
 	return nil
 }
 
+// InspectOwner reads the exact marker under the directory lock shared with
+// acquisition and release. It is diagnostic only and creates no lease.
+func (b *Local) InspectOwner(ctx context.Context, key string) (OwnerMarker, error) {
+	if err := ctx.Err(); err != nil {
+		return OwnerMarker{}, err
+	}
+	clean, err := cleanKey(key)
+	if err != nil {
+		return OwnerMarker{}, err
+	}
+	name, err := b.filename(clean)
+	if err != nil {
+		return OwnerMarker{}, err
+	}
+	directory := filepath.Dir(name)
+	dir, err := os.Open(directory)
+	if errors.Is(err, os.ErrNotExist) {
+		return OwnerMarker{}, ErrNotFound
+	}
+	if err != nil {
+		return OwnerMarker{}, fmt.Errorf("open owner directory: %w", err)
+	}
+	defer dir.Close()
+	if err := lockOwnerDirectory(ctx, dir); err != nil {
+		return OwnerMarker{}, err
+	}
+	defer unlockOwnerDirectory(dir)
+	if err := ctx.Err(); err != nil {
+		return OwnerMarker{}, err
+	}
+	return readOwnerMarkerFile(ctx, clean, name)
+}
+
+// RemoveOwnerIfUnchanged re-reads and compares the complete marker while
+// holding the directory lock, then deletes it and syncs the directory. It is
+// an offline recovery primitive, not evidence that an owner is dead.
+func (b *Local) RemoveOwnerIfUnchanged(ctx context.Context, key string, observed OwnerMarker) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	clean, err := cleanKey(key)
+	if err != nil {
+		return err
+	}
+	if !observed.Valid() || observed.key != clean {
+		return ErrOwnerChanged
+	}
+	name, err := b.filename(clean)
+	if err != nil {
+		return err
+	}
+	directory := filepath.Dir(name)
+	dir, err := os.Open(directory)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("open owner directory: %w", err)
+	}
+	defer dir.Close()
+	if err := lockOwnerDirectory(ctx, dir); err != nil {
+		return err
+	}
+	defer unlockOwnerDirectory(dir)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	owner, err := readOwnerMarkerFile(ctx, clean, name)
+	if err != nil {
+		return err
+	}
+	if owner.Fingerprint() != observed.Fingerprint() || owner.condition != observed.condition {
+		return ErrOwnerChanged
+	}
+	if err := os.Remove(name); errors.Is(err, os.ErrNotExist) {
+		return ErrNotFound
+	} else if err != nil {
+		return fmt.Errorf("delete owner marker: %w", err)
+	}
+	if err := unix.Fsync(int(dir.Fd())); err != nil {
+		return fmt.Errorf("sync owner directory: %w", err)
+	}
+	return nil
+}
+
+func readOwnerMarkerFile(ctx context.Context, key, name string) (OwnerMarker, error) {
+	fd, err := unix.Open(name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if errors.Is(err, syscall.ENOENT) {
+		return OwnerMarker{}, ErrNotFound
+	}
+	if err != nil {
+		return OwnerMarker{}, fmt.Errorf("open owner marker: %w", err)
+	}
+	marker := os.NewFile(uintptr(fd), name)
+	if marker == nil {
+		_ = unix.Close(fd)
+		return OwnerMarker{}, errors.New("open owner marker: invalid file descriptor")
+	}
+	info, statErr := marker.Stat()
+	if statErr == nil && !info.Mode().IsRegular() {
+		statErr = errors.New("owner marker is not a regular file")
+	}
+	if statErr != nil {
+		_ = marker.Close()
+		return OwnerMarker{}, fmt.Errorf("stat owner marker: %w", statErr)
+	}
+	owner, readErr := inspectOwnerMarker(ctx, key, "", marker)
+	closeErr := marker.Close()
+	if err := errors.Join(readErr, closeErr); err != nil {
+		return OwnerMarker{}, fmt.Errorf("read owner marker: %w", err)
+	}
+	if owner.Size() != info.Size() {
+		return OwnerMarker{}, errors.New("owner marker changed while reading")
+	}
+	return owner, nil
+}
+
 func lockOwnerDirectory(ctx context.Context, dir *os.File) error {
 	for {
 		if err := ctx.Err(); err != nil {
@@ -141,3 +258,4 @@ func unlockOwnerDirectory(dir *os.File) {
 }
 
 var _ ImmutableOwnerStore = (*Local)(nil)
+var _ ImmutableOwnerMaintenance = (*Local)(nil)

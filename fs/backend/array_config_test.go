@@ -3,6 +3,7 @@ package backend
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -126,5 +127,51 @@ func TestArrayConfigOpensWithUnconstructableMember(t *testing.T) {
 	}
 	if _, err := array.Stat(ctx, "object"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestArrayConfigOpenExistingNeverInitializesStorage(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	spool := filepath.Join(root, "spool")
+	config := ArrayConfig{ID: "read-only-open", Level: "raid1", TempDir: spool, Members: []MemberConfig{
+		{ID: "a", Type: "local", Path: filepath.Join(root, "a")},
+		{ID: "b", Type: "local", Path: filepath.Join(root, "b")},
+	}}
+	if _, err := config.OpenExisting(ctx); !errors.Is(err, ErrArrayUnavailable) {
+		t.Fatalf("empty existing open: %v", err)
+	}
+	for _, path := range []string{config.Members[0].Path, config.Members[1].Path, spool} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("read-only open created %s: %v", path, err)
+		}
+	}
+	array, err := config.Open(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := array.PutImmutable(ctx, "object", bytes.NewReader([]byte("payload")), 7); err != nil {
+		t.Fatal(err)
+	}
+	existing, err := config.OpenExisting(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readArray(t, existing, "object"); string(got) != "payload" {
+		t.Fatalf("existing array read: %q", got)
+	}
+	missing := config.Members[1].Path
+	if err := os.Rename(missing, missing+".removed"); err != nil {
+		t.Fatal(err)
+	}
+	degraded, err := config.OpenExisting(ctx)
+	if err != nil {
+		t.Fatalf("degraded existing open: %v", err)
+	}
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Fatalf("degraded existing open recreated missing member: %v", err)
+	}
+	if got := readArray(t, degraded, "object"); string(got) != "payload" {
+		t.Fatalf("degraded existing read: %q", got)
 	}
 }

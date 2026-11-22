@@ -304,6 +304,83 @@ func (b *S3) ReleaseOwner(ctx context.Context, key string, lease OwnerLease) err
 	return nil
 }
 
+// InspectOwner reads the marker body and requires an ETag from the same GET so
+// later cleanup can use a server-side conditional delete. Missing ETags fail
+// closed rather than exposing a fingerprint that cannot be enforced.
+func (b *S3) InspectOwner(ctx context.Context, key string) (OwnerMarker, error) {
+	owner, _, err := b.inspectOwnerObject(ctx, key)
+	return owner, err
+}
+
+// RemoveOwnerIfUnchanged re-reads the marker, checks its full body digest, and
+// deletes that exact S3 generation with DeleteObject.IfMatch. A replacement
+// marker is preserved when the service rejects the stale ETag.
+func (b *S3) RemoveOwnerIfUnchanged(ctx context.Context, key string, observed OwnerMarker) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	objectKey, err := b.key(key)
+	if err != nil {
+		return err
+	}
+	if !observed.Valid() || observed.key != objectKey {
+		return ErrOwnerChanged
+	}
+	owner, etag, err := b.inspectOwnerObject(ctx, key)
+	if err != nil {
+		return err
+	}
+	if owner.Fingerprint() != observed.Fingerprint() || owner.condition != observed.condition {
+		return ErrOwnerChanged
+	}
+	_, err = b.client.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: aws.String(b.bucket), Key: aws.String(objectKey), IfMatch: aws.String(etag),
+	})
+	if err != nil {
+		var api smithy.APIError
+		code := ""
+		if errors.As(err, &api) {
+			code = api.ErrorCode()
+		}
+		switch {
+		case code == "PreconditionFailed" || s3HTTPStatus(err) == http.StatusPreconditionFailed:
+			return fmt.Errorf("%w: %w", ErrOwnerChanged, err)
+		case code == "NoSuchKey" || code == "NotFound" || s3HTTPStatus(err) == http.StatusNotFound:
+			return fmt.Errorf("%w: %w", ErrNotFound, err)
+		}
+		return s3Error(err)
+	}
+	return nil
+}
+
+func (b *S3) inspectOwnerObject(ctx context.Context, key string) (OwnerMarker, string, error) {
+	if err := ctx.Err(); err != nil {
+		return OwnerMarker{}, "", err
+	}
+	objectKey, err := b.key(key)
+	if err != nil {
+		return OwnerMarker{}, "", err
+	}
+	output, err := b.client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(b.bucket), Key: aws.String(objectKey)})
+	if err != nil {
+		return OwnerMarker{}, "", s3Error(err)
+	}
+	if output == nil || output.Body == nil {
+		return OwnerMarker{}, "", errors.New("s3 owner inspection returned no body")
+	}
+	etag := strings.Trim(aws.ToString(output.ETag), `"`)
+	if etag == "" {
+		_ = output.Body.Close()
+		return OwnerMarker{}, "", errors.New("s3 owner inspection omitted ETag")
+	}
+	owner, inspectErr := inspectOwnerMarker(ctx, objectKey, etag, output.Body)
+	closeErr := output.Body.Close()
+	if err := errors.Join(inspectErr, closeErr); err != nil {
+		return OwnerMarker{}, "", fmt.Errorf("read s3 owner marker: %w", err)
+	}
+	return owner, etag, nil
+}
+
 func s3HTTPStatus(err error) int {
 	var response *smithyhttp.ResponseError
 	if errors.As(err, &response) {
@@ -485,3 +562,4 @@ func s3Error(err error) error {
 var _ Backend = (*S3)(nil)
 var _ ImmutablePutter = (*S3)(nil)
 var _ ImmutableOwnerStore = (*S3)(nil)
+var _ ImmutableOwnerMaintenance = (*S3)(nil)

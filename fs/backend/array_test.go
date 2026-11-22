@@ -388,6 +388,104 @@ func TestArrayMutationReleaseDoesNotDeleteReplacement(t *testing.T) {
 	}
 }
 
+func TestArrayMutationLockInspectAndConditionalCleanup(t *testing.T) {
+	ctx := context.Background()
+	options := ArrayOptions{ID: "lock-cleanup", Level: "raid1", TempDir: t.TempDir()}
+	for i := range 2 {
+		options.Members = append(options.Members, ArrayMember{ID: string(rune('a' + i)), Backend: NewMemory()})
+	}
+	array, err := NewArray(ctx, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key = "chunks/crash-leftover"
+	index := array.members(key)[0]
+	primary := array.options.Members[index].Backend
+	store := primary.(ImmutableOwnerStore)
+	lockKey := arrayMutationLockKey(array.fingerprint, key)
+	lease, err := store.AcquireOwner(ctx, lockKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := array.InspectMutationLock(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Key != key || info.LockKey != lockKey || info.MemberID != "a" || info.MemberIndex != index || info.MarkerBytes != 32 || len(info.Fingerprint) != 64 {
+		t.Fatalf("mutation lock description: %+v", info)
+	}
+	if err := array.RemoveMutationLock(ctx, key, strings.Repeat("0", 64)); !errors.Is(err, ErrOwnerChanged) {
+		t.Fatalf("changed fingerprint cleanup: %v", err)
+	}
+	if _, err := primary.Stat(ctx, lockKey); err != nil {
+		t.Fatalf("rejected cleanup deleted the marker: %v", err)
+	}
+	if err := store.ReleaseOwner(ctx, lockKey, lease); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := store.AcquireOwner(ctx, lockKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := array.RemoveMutationLock(ctx, key, info.Fingerprint); !errors.Is(err, ErrOwnerChanged) {
+		t.Fatalf("stale inspection cleanup: %v", err)
+	}
+	if _, err := primary.Stat(ctx, lockKey); err != nil {
+		t.Fatalf("stale cleanup deleted the replacement: %v", err)
+	}
+	current, err := array.InspectMutationLock(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := array.RemoveMutationLock(ctx, key, current.Fingerprint); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := array.InspectMutationLock(ctx, key); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cleaned marker remains: %v", err)
+	}
+	if err := store.ReleaseOwner(ctx, lockKey, replacement); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cleaned acquisition remained releasable: %v", err)
+	}
+
+	// A live same-process mutation must not be cleared through the maintenance
+	// API. Cross-process recovery still requires an explicit stop-writes gate.
+	const activeKey = "chunks/active"
+	active, err := array.beginMutation(ctx, activeKey, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	activeInfo, err := array.InspectMutationLock(ctx, activeKey)
+	if err != nil {
+		_ = active.release(ctx)
+		t.Fatal(err)
+	}
+	if err := array.RemoveMutationLock(ctx, activeKey, activeInfo.Fingerprint); !errors.Is(err, ErrArrayBusy) {
+		_ = active.release(ctx)
+		t.Fatalf("live mutation was not protected: %v", err)
+	}
+	if err := active.release(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestArrayMutationLockMaintenanceRequiresOwnerCapability(t *testing.T) {
+	ctx := context.Background()
+	options := ArrayOptions{ID: "lock-unsupported", Level: "raid1", TempDir: t.TempDir()}
+	for i := range 2 {
+		options.Members = append(options.Members, ArrayMember{ID: string(rune('a' + i)), Backend: immutableOnlyMemory{inner: NewMemory()}})
+	}
+	array, err := NewArray(ctx, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := array.InspectMutationLock(ctx, "object"); !errors.Is(err, ErrArrayUnavailable) || !errors.Is(err, ErrNotSupported) {
+		t.Fatalf("unsupported inspection: %v", err)
+	}
+	if err := array.RemoveMutationLock(ctx, "object", strings.Repeat("0", 64)); !errors.Is(err, ErrArrayUnavailable) || !errors.Is(err, ErrNotSupported) {
+		t.Fatalf("unsupported cleanup: %v", err)
+	}
+}
+
 type arrayFault struct {
 	*Memory
 	down            atomic.Bool

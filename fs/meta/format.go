@@ -52,6 +52,27 @@ func EnsureBackendIdentity(ctx context.Context, engine Engine, identity string) 
 	return nil
 }
 
+// ReadBackendIdentity reports the persisted array binding without creating or
+// changing metadata. found is false for a volume which has not bound an array
+// identity yet.
+func ReadBackendIdentity(ctx context.Context, engine Engine) (identity string, found bool, err error) {
+	if engine == nil {
+		return "", false, errors.New("metadata engine is nil")
+	}
+	err = engine.View(ctx, func(view ReadTx) error {
+		value, readErr := view.Get([]byte(formatBucket), []byte(backendIdentityKey))
+		if errors.Is(readErr, ErrNotFound) {
+			return nil
+		}
+		if readErr != nil {
+			return readErr
+		}
+		identity, found = string(value), true
+		return nil
+	})
+	return identity, found, err
+}
+
 // ErrLegacyVolume means chunk refs exist without the versioned volume-format
 // marker. Such a volume cannot be assigned a chunk size or codec registry
 // safely from current defaults.

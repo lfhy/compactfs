@@ -135,6 +135,48 @@ func (c ArrayConfig) Open(ctx context.Context) (*Array, error) {
 	return array, nil
 }
 
+// OpenExisting opens an already initialized array without creating temporary
+// directories, member roots or superblocks. Missing local roots become
+// unavailable members; at least one valid member must carry this exact layout.
+func (c ArrayConfig) OpenExisting(ctx context.Context) (*Array, error) {
+	if err := c.Validate(); err != nil {
+		return nil, err
+	}
+	o := c.options()
+	var memberErrors []error
+	for i, m := range c.Members {
+		var b Backend
+		var err error
+		switch strings.ToLower(m.Type) {
+		case "local", "disk":
+			info, statErr := os.Stat(m.Path)
+			if statErr != nil || !info.IsDir() {
+				if statErr == nil {
+					statErr = fmt.Errorf("array member %s path is not a directory", m.ID)
+				}
+				err = statErr
+			} else {
+				b, err = NewLocal(m.Path)
+			}
+		case "s3":
+			b, err = NewS3(ctx, m.S3)
+		case "memory":
+			b = NewMemory()
+		}
+		if err != nil {
+			failure := fmt.Errorf("open existing member %s: %w", m.ID, err)
+			memberErrors = append(memberErrors, failure)
+			b = unavailableArrayMember{failure}
+		}
+		o.Members[i].Backend = b
+	}
+	array, err := NewExistingArray(ctx, o)
+	if err != nil {
+		return nil, errors.Join(append([]error{err}, memberErrors...)...)
+	}
+	return array, nil
+}
+
 // A member that failed construction cannot be treated as an empty namespace.
 // Reopen the config after fixing its storage/credentials before repairing it.
 type unavailableArrayMember struct{ err error }
@@ -153,6 +195,12 @@ func (b unavailableArrayMember) AcquireOwner(context.Context, string) (OwnerLeas
 	return OwnerLease{}, b.err
 }
 func (b unavailableArrayMember) ReleaseOwner(context.Context, string, OwnerLease) error {
+	return b.err
+}
+func (b unavailableArrayMember) InspectOwner(context.Context, string) (OwnerMarker, error) {
+	return OwnerMarker{}, b.err
+}
+func (b unavailableArrayMember) RemoveOwnerIfUnchanged(context.Context, string, OwnerMarker) error {
 	return b.err
 }
 

@@ -97,6 +97,47 @@ S3 分支仍只连接进程内签名兼容服务，尚未连接真实云 bucket�
 precondition，客户端无法事后区分“条件成功”和“忽略条件后成功”，因此兼容服务必须
 由部署方验证该能力。
 
+## Crash-leftover inspection and offline cleanup
+
+新增可选的 `ImmutableOwnerMaintenance`，与 `ImmutableOwnerStore` 分开。`InspectOwner`
+只接受本实现发布的 32-byte marker，返回完整 body 的 SHA-256 与长度，不返回 acquisition
+token 或 `OwnerLease`。`RemoveOwnerIfUnchanged` 接受 inspection 返回的 opaque marker，
+并在 acquire/release 同一串行化边界重读：key、fingerprint 或实现代次（Memory owner
+sequence、S3 ETag）任一变化都返回 `ErrOwnerChanged`，替代 marker 保留。Memory 的普通
+`Put` 使 owner generation 归零，诊断会返回 `ErrNotOwnerMarker`，条件清理不会把普通对象
+当锁删除。Linux Local 以 `O_NOFOLLOW` 打开普通文件并在目录 `flock` 内比较；S3 重新 GET
+后使用与当前响应绑定的 `DeleteObject.IfMatch`；`Prefix` 只改写一次 key 并透传 opaque marker。
+
+阵列入口为：
+
+```bash
+cpfs array lock inspect -c /data1/my-volume.toml --key 'chunks/...' --json
+cpfs array lock remove -c /data1/my-volume.toml --key 'chunks/...' \
+  --fingerprint '<lock inspect 输出的 SHA-256>' --yes
+```
+
+两条命令都取得 metadata writer lock，并要求已初始化 metadata、卷格式和匹配的阵列身份；
+使用 `ArrayConfig.OpenExisting` 而不创建成员目录、spool 或 superblock。inspect 不改
+metadata 内容或 mtime。remove 先重新 inspect 并核对运维提供的公开摘要，再执行 backend
+条件删除。`--yes` 只表示运维已停止全部本地和分布式 writer，不是活性判断。
+
+真实回归包括：独立子进程 `AcquireOwner` 后收到 `SIGKILL`，父进程 inspect、错误摘要拒绝、
+精确摘要清理、随后另一个子进程成功 acquire；Local 子进程持有目录 flock 时 inspect/remove
+都按 context deadline 拒绝；Memory + Local + Prefix 的 replacement、普通对象 ABA、错误
+长度和 symlink 负控；S3 本地签名服务验证 replacement、缺 ETag、412 与条件 DELETE；CLI
+验证活动 metadata writer、stale fingerprint、metadata 缺失和只读 inspect。
+
+```text
+$ CGO_ENABLED=0 GOWORK=off go test ./fs/backend ./fs/meta ./cmd/array -count=1
+ok   github.com/lfhy/compactfs/fs/backend
+ok   github.com/lfhy/compactfs/fs/meta
+ok   github.com/lfhy/compactfs/cmd/array
+
+$ CGO_ENABLED=1 GOWORK=off go test -race ./fs/backend ./fs/meta ./cmd/array \
+    -run 'TestImmutableOwner|TestArrayMutation|TestS3Owner|TestOwnerCrash|TestOwnerInspection|TestOwnerMaintenance|TestArrayLock|TestArrayConfigOpenExisting|TestReadBackendIdentity' -count=1
+ok
+```
+
 ## 边界
 
 - 跨进程条件性依赖叶 backend 的真实条件创建与 owner-safe 删除语义。Linux Local 与 S3
@@ -105,7 +146,8 @@ precondition，客户端无法事后区分“条件成功”和“忽略条件�
 - 旧二进制不读取该锁。升级后的多 Writer 阵列必须统一使用支持此锁和条件释放的版本；
   旧 Writer 与新 Writer 不得并发修改。
 - crash、取消后释放失败或外部删除锁失败都 fail closed。当前没有 TTL、自动猜测遗留 owner
-  或在线强删物理锁；恢复前必须停止所有 Writer 并由运维确认后清理对应成员上的锁对象。
+  或在线 takeover；恢复必须在停止所有本地和分布式 Writer 后使用精确 fingerprint 条件清理。
+  工具的 metadata writer lock 只能排除同一路径上的本地 core/mount。
 - owner-safe release 只阻止旧 owner 的迟到释放误删新 marker。人工在旧 owner 仍在执行时
   删除锁并让新 owner 接管，旧 owner 已开始的其他数据或记录写入不会因此自动回滚；这不是
   在线接管协议。

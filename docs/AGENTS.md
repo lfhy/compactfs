@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-22 残留 owner-lock 控制面：`array lock inspect/remove` 只在 metadata writer lock、已初始化且匹配的卷/阵列身份下运行，使用 `ArrayConfig.OpenExisting` 避免初始化；inspect 只输出 32-byte marker 的 SHA-256，remove 要求精确摘要和 `--yes` 并按 opaque marker 条件删除。文档必须保持“先停止全部本地/分布式 writer”，不得把它写成 TTL、活性探测、在线 takeover 或旧 writer fencing；S3 仍要求服务端真正执行 `DeleteObject.IfMatch`。
+
 2026-11-22 Array 多 Writer 修复：[array-multiwriter-lock-validation.md](array-multiwriter-lock-validation.md) 保留真实 Local 两实例 Repair/Delete 复活失败、八种布局回归及独立子进程锁竞争；锁不改变 CPFSAO01/卷格式，crash 残留与旧二进制/Afero 边界明确 fail closed。
 
 2026-11-22 更新：Meta 的 pending-cut 与跨 NodeID 启动恢复已接线；运行中远端 `InstallSnapshot` 现在只在本地 `InspectLocalSnapshot` 失败而独立 `InspectSnapshotForConfig` 完整验证同一 payload、且本地 journal 可安全替换时返回精确 `ErrSnapshotRestartRequired`。weighted Meta 会在关闭 listener、Raft、native Store 和数据库后受控重开 `MetaServer.Run`，仅对 typed sentinel 做最多三次无进展重试；任一资源 close 失败则不重开并返回普通 fatal error。真实三 Meta + 三 Data 产品子进程已验证落后 follower 自动重开、restore/tail replay 和恢复 follower 当选后的读回。该路径不是活动 native hot swap，也不会自动触发 WAL compaction；显式 admin-only 的 `server raft compact-wal` 默认关闭，跨物理机、分区和掉电未验证。
