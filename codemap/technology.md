@@ -123,7 +123,7 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 
 独立 `utils/raft` 复用 bbolt/XXH3，实现持久 term/vote/commit、PreVote、冲突尾部修正、严格加权多数、当前 term 提交与新 quorum 读屏障。`fs/cluster/authority` 负责应用 WAL 和 native 水位门禁，具体 meta.Engine 适配由 `fs/replica` 拥有。权重直接影响票份额，priority只控制等待；不是标准单票库外包一层角色判断。native edits与应用marker同事务持久，Raft noop不消耗应用seq。一次性离线投票材料启动前持久消费，丢盘节点必须排除自身取得存活多数证据并追齐才能投票。可选本机 snapshot 把 opaque applied payload、term/commit/watermark 与 bbolt anchor 校验后持久，恢复只重放保留 tail；它不投票或授权读，当前仍保留全日志，不支持在线票权变更、远端安装或日志压缩，见[共识说明](../docs/weighted-raft.md)。`fs/cluster/backup` 独立保存协调镜像，备份不替代共识。压缩仍复用codec/worker并可CPU回退。
 
-`writer-lease` domain 的 version 1 事件保持 acquire/renew/release/fence 兼容；admin 批量/精确撤销使用 version 2，并完整携带已校验 targets。新 reader 接受两种版本，未知 version/op 或错配 fail closed；旧 binary 遇到 v2 revoke 也不能静默跳过，因此回滚需要恢复升级前 Authority journal/备份。选择器撤销在同一个 prepare 内读取 applied map、生成 targets 并提交，和 direct metadata admission 共用 Authority gate。
+`writer-lease` domain 的 version 1 事件保持 acquire/renew/release/fence 兼容；admin 批量/精确撤销使用 version 2，并完整携带已校验 targets。新 reader 接受两种版本，未知 version/op 或错配 fail closed；旧 binary 遇到 v2 revoke 也不能静默跳过，因此回滚需要恢复升级前 Authority journal/备份。选择器撤销在同一个 prepare 内读取 applied map、生成 targets 并提交，和 direct metadata admission 共用 Authority gate。完整 `SnapshotState` 已包含活动 lease、绝对期限、fence/epoch/applied，并只允许恢复到 fresh manager；它尚未与 namespace/placement native 镜像组成可启动的 Authority Raft snapshot。
 
 独立Auth采用已认证Meta到Auth的WebSocket小型RPC，代数状态以独占bbolt保存；角色AK/SK和精确STS继续复用cluster。对等网关以有界HTTP反熵交换成员/服务，不实现Raft；HTTP/WS使用原net/http转发，管理共享key可选、默认可信内网。服务全局、公共、端口实例和显式配置正式使用lfhy/flag v1.1.3的原生ConfigFiles合并，CLI保持最高优先级；表递归合并、数组整体替换，不再维护应用内旧版兼容层或依赖本地replace。
 

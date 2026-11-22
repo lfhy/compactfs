@@ -25,6 +25,14 @@ CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft -count=1
 - capture 失败不发布 snapshot 文件，也不改变 live anchor；重开仍按完整 WAL 重放。
 - 生成号递增；snapshot 不改变当前 term、commit 或 applied 边界。
 
+## writerlease domain 状态镜像
+
+`writerlease.SnapshotState` 已能捕获完整 domain 状态，而不只是当前活动 lease：lease 记录（含绝对 `Expires`）、全局 `fence`、全局事件 `epoch` 和最后 applied Authority 序号原子地从同一读锁视图取得。`RestoreSnapshotState` 只允许 fresh manager，并校验版本、容量、identity/range、fence/epoch、租约冲突和 watermark 关系；恢复过的 manager 拒绝第二个镜像，因此进程内不会用旧镜像回退状态。
+
+测试 `TestManagerSnapshotStateRestoresExactFenceAndRevocation` 使用真实加权 Raft Authority，先持久 Fence、Acquire、Renew、精确 Revoke，再关闭重开 inactive Authority/Manager 并仅安装状态镜像；已撤销和旧 epoch token 仍为 `ErrStale`，活动 token 的绝对期限保持，重复恢复被拒绝。`TestManagerSnapshotStateRejectsMalformedAndRollbackImages` 覆盖坏版本、fence/epoch/applied 关系、重复/重叠 lease、零期限与 owner/range 损坏。
+
+这仍不是可启动的 Authority Raft snapshot：namespace/placement native 镜像、Authority 全局 head/committed/applied 与 domain watermark 尚未组成同一 payload，也未接入 `RestoreSnapshot`。因此当前产品启动继续依赖完整 Authority WAL 重放，WAL 不能裁剪。
+
 ## 仍然明确未完成
 
 - 没有 InstallSnapshot/落后节点快照追赶，没有日志前缀压缩；因此 WAL 仍完整保留。

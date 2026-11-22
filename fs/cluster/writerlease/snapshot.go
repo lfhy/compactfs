@@ -1,0 +1,117 @@
+package writerlease
+
+import (
+	"fmt"
+	"sort"
+)
+
+const snapshotVersion = 1
+
+// SnapshotState is the complete writerlease state-machine image. It includes
+// the domain-global event epoch and fence, which cannot be reconstructed from
+// the active lease list alone. Expires values are absolute leader-selected
+// deadlines so a restored replica never substitutes its own wall clock.
+type SnapshotState struct {
+	Version int      `json:"version"`
+	Leases  []Record `json:"leases"`
+	Fence   uint64   `json:"fence"`
+	Epoch   uint64   `json:"epoch"`
+	Applied uint64   `json:"applied"`
+}
+
+// SnapshotState captures one consistent applied view. Leases are sorted by ID
+// so equal states have a deterministic serialization.
+func (m *Manager) SnapshotState() SnapshotState {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	result := SnapshotState{
+		Version: snapshotVersion,
+		Leases:  make([]Record, 0, len(m.state.leases)),
+		Fence:   m.state.fence,
+		Epoch:   m.state.epoch,
+		Applied: m.state.applied,
+	}
+	for _, record := range m.state.leases {
+		result.Leases = append(result.Leases, record)
+	}
+	sort.Slice(result.Leases, func(i, j int) bool { return result.Leases[i].ID < result.Leases[j].ID })
+	return result
+}
+
+// RestoreSnapshotState installs a complete image only into a fresh manager.
+// Accepting a second image would make fence/epoch/applied rollback possible.
+// The caller must restore before Raft replay starts; tail events are then
+// applied normally from their greater Authority sequence numbers.
+func (m *Manager) RestoreSnapshotState(image SnapshotState) error {
+	if err := m.validateSnapshotState(image); err != nil {
+		return err
+	}
+	leases := make(map[string]Record, len(image.Leases))
+	for _, record := range image.Leases {
+		leases[record.ID] = record
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.state.applied != 0 || m.state.epoch != 0 || m.state.fence != 0 || len(m.state.leases) != 0 {
+		return fmt.Errorf("%w: writerlease snapshot restore requires a fresh state machine", ErrInvalid)
+	}
+	m.state = state{
+		leases:  leases,
+		fence:   image.Fence,
+		epoch:   image.Epoch,
+		applied: image.Applied,
+	}
+	return nil
+}
+
+func (m *Manager) validateSnapshotState(image SnapshotState) error {
+	if image.Version != snapshotVersion {
+		return fmt.Errorf("%w: unsupported writerlease snapshot version %d", ErrInvalid, image.Version)
+	}
+	if len(image.Leases) > m.max {
+		return fmt.Errorf("%w: writerlease snapshot exceeds capacity", ErrInvalid)
+	}
+	if image.Applied == 0 && (image.Epoch != 0 || len(image.Leases) != 0) {
+		return fmt.Errorf("%w: empty writerlease snapshot carries state", ErrInvalid)
+	}
+	if image.Applied != 0 && image.Epoch == 0 {
+		return fmt.Errorf("%w: applied writerlease snapshot has no event epoch", ErrInvalid)
+	}
+	if image.Fence > image.Epoch || image.Applied < image.Epoch {
+		return fmt.Errorf("%w: writerlease snapshot watermark regresses event history", ErrInvalid)
+	}
+	seen := make(map[string]Record, len(image.Leases))
+	for _, record := range image.Leases {
+		if err := validateSnapshotRecord(record, image); err != nil {
+			return err
+		}
+		if previous, duplicate := seen[record.ID]; duplicate {
+			return fmt.Errorf("%w: duplicate writerlease snapshot ID %q (%+v, %+v)", ErrInvalid, record.ID, previous, record)
+		}
+		for _, held := range seen {
+			if rangesConflict(record, held) {
+				return fmt.Errorf("%w: writerlease snapshot ranges overlap: %q and %q", ErrInvalid, record.ID, held.ID)
+			}
+		}
+		seen[record.ID] = record
+	}
+	return nil
+}
+
+func validateSnapshotRecord(record Record, image SnapshotState) error {
+	if record.ID == "" || len(record.ID) > 128 ||
+		len(record.NamespaceID) > 256 || record.FileID == 0 ||
+		record.WriterID == "" || len(record.WriterID) > 512 ||
+		record.SessionID == "" || len(record.SessionID) > 128 ||
+		record.HandleID == "" || len(record.HandleID) > 128 {
+		return fmt.Errorf("%w: invalid writerlease snapshot identity %q", ErrInvalid, record.ID)
+	}
+	if record.Start < 0 || record.End <= record.Start {
+		return fmt.Errorf("%w: invalid writerlease snapshot range for %q", ErrInvalid, record.ID)
+	}
+	if record.Fence != image.Fence || record.Epoch == 0 || record.Epoch > image.Epoch || record.Expires.IsZero() {
+		return fmt.Errorf("%w: invalid writerlease snapshot token %q", ErrInvalid, record.ID)
+	}
+	return nil
+}

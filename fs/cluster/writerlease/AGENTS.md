@@ -9,3 +9,4 @@
 - 产品管理只通过 `writerlease.revoke|fence|list` 认证 RPC，并强制 `admin` 角色；`node.*`/`authority.*`/`backup.*` 的装配方式不能绕过。`RevokeSelection` 在一个 Authority prepare 内选择并撤销，禁止上层 `Snapshot` 后逐条 Revoke；admin 的 exact revoke 必须携带非零 `{id, epoch, fence}`，`FenceRequest` 必须携带 list 观察到的 `expected_fence`。
 - revoke 事件 version 2 保存已校验 targets，version 1 acquire/renew/release/fence 继续可读；未知 version/op 或 version/op 错配必须 fail closed。旧 binary 不能读取 v2 revoke，回滚使用升级前 Authority journal/备份。
 - 无 native 模式升级：普通启动从 Raft Apply 重放；离线恢复验证调用 `Authority.ReplayDomain` 只重放 committed lease 事件，历史 domain 必须有真实 applied watermark。旧日志中没有事件即为空状态。日志压缩/快照仍需沿用 Authority 的现有边界。
+- `SnapshotState` 是完整 domain 镜像，不只保存活动 lease：包含绝对 `Expires`、全局 `fence/epoch` 与 applied Authority 序号。`RestoreSnapshotState` 只接受 fresh manager，校验版本、容量、lease owner/range/fence/epoch 和 watermark 单调关系；重复恢复或回退镜像必须拒绝。恢复后仍须由 Authority 校验 apply 序号/domain watermark，不能先裁剪 WAL 再声称 recovery。
