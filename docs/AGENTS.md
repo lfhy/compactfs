@@ -1,12 +1,14 @@
 # docs：使用说明与实测证据
 
-2026-11-23 两物理主机 Multi-Writer 验收入口：[multiwriter-crosshost-validation.md](multiwriter-crosshost-validation.md) 记录 `verify-weighted-cluster.py --crosshost-multiwriter --yes` 的拓扑、双 host writer 窗口/append/精确 revoke/Meta SIGKILL FenceAll/恢复读回、SHA 与 PID 证据字段和 cap1m 结束后的准确命令。实现及静态单测已完成，真实两机尚未执行；在报告 `success=true`、`crosshost_multiwriter.status=passed` 和 `cleanup.status=clean` 产生前，不得改写总体验收矩阵的跨机状态。
+2026-11-23 两物理主机 Multi-Writer 验收入口：[multiwriter-crosshost-validation.md](multiwriter-crosshost-validation.md) 记录 `verify-weighted-cluster.py --crosshost-multiwriter --yes` 的拓扑、双 host writer 窗口/append/精确 revoke/Meta SIGKILL FenceAll/恢复读回、SHA 与 PID 证据字段和在无其他本 runner workload 时的准确命令。实现及静态单测已完成，真实两机尚未执行；在报告 `success=true`、`crosshost_multiwriter.status=passed` 和 `cleanup.status=clean` 产生前，不得改写总体验收矩阵的跨机状态。
 
-2026-11-23 分布式 Multi-Writer 验收总表：[multiwriter-acceptance-matrix.md](multiwriter-acceptance-matrix.md) 按任务最终24项映射源码、真实报告、旧真实/单元证据和未完成边界，基线固定为 `133eefe`。该表是交付索引，不是完成声明；运行中的 cap1m、正式 evidence、块层最终复跑和兼容 smoke 必须回填后才可签收。
+2026-11-23 分布式 Multi-Writer 验收总表：[multiwriter-acceptance-matrix.md](multiwriter-acceptance-matrix.md) 按任务最终24项映射源码、真实报告、旧真实/单元证据和未完成边界，静态审计基线为 `133eefe`。新 cap1m 已完成并绑定 `2f211af`，本次文档编辑前的源码 HEAD 为 `07a2a72`；后者及 `133eefe`/`ae2048e`/`73a79c1` 未回填该测量。该表是交付索引，不是完成声明；正式 evidence、块层最终复跑和兼容 smoke 必须回填后才可签收。
 
 2026-11-22 残留 owner-lock 控制面：`array lock inspect/remove` 只在 metadata writer lock、已初始化且匹配的卷/阵列身份下运行，使用 `ArrayConfig.OpenExisting` 避免初始化；inspect 只输出 32-byte marker 的 SHA-256，remove 要求精确摘要和 `--yes` 并按 opaque marker 条件删除。`array lock probe --yes` 显式写入唯一临时 marker，验证 S3 的 `If-None-Match:*`、错误 ETag 412 保留和正确 ETag 条件删除；忽略条件时返回 `ErrOwnerConditionUnsupported`，不得把 loopback 签名服务写成真实云验收。文档必须保持“先停止全部本地/分布式 writer”，不得把 probe 写成 TTL、活性探测、在线 takeover 或旧 writer fencing。
 
 2026-11-22 Array 多 Writer 修复：[array-multiwriter-lock-validation.md](array-multiwriter-lock-validation.md) 保留真实 Local 两实例 Repair/Delete 复活失败、八种布局回归及独立子进程锁竞争；锁不改变 CPFSAO01/卷格式，crash 残留与旧二进制/Afero 边界明确 fail closed。
+
+2026-11-23 `2f211af` cap1m 严格版资格说明：[multiwriter-cap1m-2f211af-qualification.md](multiwriter-cap1m-2f211af-qualification.md)及[精简 JSON](multiwriter-cap1m-2f211af-qualification.json)绑定当时干净 source `2f211af`、真实产品/客户端/harness SHA、外部 report/summary/manifest/qualification/sidecar SHA、50m48s、1M 普通文件/0 目录、c=32 lookup/stat 与 c=1 list 的吞吐/延迟和唯一 inode sidecar。该 run 不是后续 `133eefe`/`ae2048e`/`73a79c1`/`07a2a72` 或 current HEAD 峰值；共享主机 loopback、非隔离、多进程边界和未证明项以 Markdown/JSON 为准，原始大报告不复制进 Git。
 
 2026-11-23 `dca050b` cap1m 资格说明：[multiwriter-cap1m-dca050b-qualification.md](multiwriter-cap1m-dca050b-qualification.md)及[精简 JSON](multiwriter-cap1m-dca050b-qualification.json)固定真实1M文件、零目录、lookup/stat/list零错误及 artifact 大小/SHA/归档路径；旧客户端 list 只证明名称/索引完整性，不检查 inode 身份或全副作用，不能当作新 sidecar 证据。该次共享主机有非隔离负载，不是干净峰值；报告不得合并进 evidence 矩阵。
 

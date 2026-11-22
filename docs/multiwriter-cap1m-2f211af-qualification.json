@@ -1,0 +1,249 @@
+{
+  "schema_version": 1,
+  "report": "multiwriter cap1m qualification",
+  "source_commit": "2f211af4db1d28002d627e0ffcf9f056860cae09",
+  "source_commit_short": "2f211af",
+  "source_worktree": "/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC/src",
+  "source_status_clean": true,
+  "documentation_base_head": "07a2a7211d46b032ddd490b754ee50ae92a8052b",
+  "runner_exit_code": 0,
+  "started_utc": "2026-11-22T16:31:45Z",
+  "finished_utc": "2026-11-22T17:22:33Z",
+  "elapsed_seconds": 3048,
+  "elapsed_display": "50m48s",
+  "success": true,
+  "error": null,
+  "all_stage_errors_empty": true,
+  "topology": {
+    "hosting": "single shared host over loopback TCP",
+    "hostname": "pve30.ihep.ac.cn",
+    "gateway_processes": 1,
+    "independent_auth_processes": 1,
+    "meta_processes": 3,
+    "meta_raft_voters": 3,
+    "meta_voter_weights": [120, 100, 80],
+    "data_processes": 3,
+    "replication_factor": 3,
+    "metadata_engine": "bbolt",
+    "codec": "raw",
+    "sync_mode": "backend",
+    "writeback": false,
+    "route": "Gateway proxy",
+    "dynamic_ports": true,
+    "ports": {
+      "gateway": 34905,
+      "auth": 55449,
+      "meta": [48099, 48471, 50931],
+      "data": [50379, 39669, 54267]
+    },
+    "data_volumes": {
+      "chunk_size": "1MiB",
+      "volume_bytes": "32MiB",
+      "volume_objects": 64,
+      "volume_slots": 64
+    },
+    "load_average_start": "8.37 8.78 7.21 3/3427 1305427",
+    "work_root_free_bytes_at_start": 3635476885504,
+    "run_isolation": "owned processes used an isolated disk4 tree; no other runner benchmark was started concurrently, but the host was shared and not otherwise performance-isolated"
+  },
+  "artifacts": {
+    "report": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC/cap1m/report.json",
+      "bytes": 69587,
+      "sha256": "77070b55512281112a55bbfc378f34cb32497f4da56568090596b22209f72e4c"
+    },
+    "summary": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC/cap1m/summary.json",
+      "bytes": 52041,
+      "sha256": "b9bca698ec39d2c99bb321b6d6e9c777ae2877608844ede7e8e609c2f8681280"
+    },
+    "manifest": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC/cap1m/summary.json.artifacts.json",
+      "bytes": 423,
+      "sha256": "37a5b279f51774236a6663b33e69e8a9b826f5bf6427bd93d7f4d8dc4c0f30a2"
+    },
+    "external_qualification": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC/cap1m/qualification.json",
+      "bytes": 7257,
+      "sha256": "d58825ed05f2765bda2de310ca6086e83ba0dc440bff49b45156b0f01bd001d8"
+    },
+    "list_inode_sidecar": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC/work/cpfs-multiwriter-benchmark-7hc7vou0/results/list-n1000000-c1/worker-0.inodes.bin",
+      "bytes": 8000000,
+      "sha256": "3e6c8adb95865e56d07129354b8e1fccf14d933575ef9f9a2297844022fce917",
+      "entries": 1000000,
+      "first_inode": 3,
+      "last_inode": 1000002,
+      "strictly_sorted_unique_nonzero": true
+    },
+    "raw_workdir": "/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC/work/cpfs-multiwriter-benchmark-7hc7vou0",
+    "raw_workdir_du_bytes": 15032385536,
+    "manifest_hash_crosscheck": "PASS",
+    "paths_distinct": true
+  },
+  "binaries": {
+    "product": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC/src/bin/compactfs",
+      "bytes": 57504550,
+      "sha256": "fe4f0afaa28ca980e4faa7aa9a0ec95f228224fd7f53f912bb02ae1d0ef5ad50"
+    },
+    "client": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC/work/cpfs-multiwriter-benchmark-7hc7vou0/compactfs-multiwriter-client",
+      "bytes": 30155452,
+      "sha256": "9047ffb5f1fd2fee236a00be8493e74d8ce2e9f7a0962a83ea704201fdbaa2d4"
+    },
+    "harness": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC/src/scripts/benchmark-multiwriter.py",
+      "sha256": "63fcb37cfc5946eda95d8af2bf9194a29ab58ec05ad13541e19fbf9d528cb1e3"
+    }
+  },
+  "runner_command": [
+    "/opt/miniconda3/bin/python3",
+    "/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC/src/scripts/benchmark-multiwriter.py",
+    "--profile", "cap1m",
+    "--source-root", "/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC/src",
+    "--binary", "/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC/src/bin/compactfs",
+    "--build-binary",
+    "--work-root", "/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC/work",
+    "--report", "/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC/cap1m/report.json",
+    "--summary-report", "/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC/cap1m/summary.json",
+    "--min-free-gib", "60",
+    "--stage-timeout", "7200",
+    "--max-total-hours", "2"
+  ],
+  "cap_domains": {
+    "maximum_per_domain": 1000000,
+    "regular_files_live": 1000000,
+    "regular_files_high_water": 1000000,
+    "benchmark_directories_live": 0,
+    "benchmark_directories_high_water": 0,
+    "namespace_entries_live": 1000000,
+    "namespace_entries_high_water": 1000000,
+    "max_measured_operations_per_stage": 1000000,
+    "max_requested_operations_per_stage": 1000000,
+    "cumulative_measured_operations_all_stages": 3000032,
+    "cumulative_setup_only_operations_all_stages": 1000000,
+    "volume_root_inode_counted": false,
+    "physical_backend_object_files_observed_peak": 192,
+    "physical_backend_object_files_cap_enforced_against_1m": false,
+    "cumulative_operation_cap_enforced": false
+  },
+  "stages": [
+    {
+      "action": "seed_meta",
+      "scale": 1000000,
+      "concurrency": 32,
+      "operations": 1000000,
+      "ops_per_second": 456.403,
+      "p50_us": 70876,
+      "p95_us": 75214,
+      "p99_us": 91686,
+      "failures": 0,
+      "errors": [],
+      "setup_only": true
+    },
+    {
+      "action": "lookup",
+      "scale": 1000000,
+      "concurrency": 32,
+      "operations": 1000000,
+      "ops_per_second": 3711.776,
+      "p50_us": 8517,
+      "p95_us": 9592,
+      "p99_us": 10382,
+      "failures": 0,
+      "errors": []
+    },
+    {
+      "action": "stat",
+      "scale": 1000000,
+      "concurrency": 32,
+      "operations": 1000000,
+      "ops_per_second": 1847.637,
+      "p50_us": 17033,
+      "p95_us": 19182,
+      "p99_us": 20356,
+      "failures": 0,
+      "errors": []
+    },
+    {
+      "action": "list",
+      "scale": 1000000,
+      "concurrency": 1,
+      "operations": 1000000,
+      "ops_per_second": 72842.89,
+      "throughput_unit": "entries_per_second",
+      "latency_unit": "directory_page",
+      "p50_us": 3494,
+      "p95_us": 3708,
+      "p99_us": 4014,
+      "pages_per_second": 284.67,
+      "list_expected_entries": 1000000,
+      "list_unique_entries": 1000000,
+      "list_global_unique_inodes": 1000000,
+      "list_global_inode_uniqueness_verified": true,
+      "failures": 0,
+      "errors": []
+    }
+  ],
+  "cleanup": {
+    "owned_processes": 110,
+    "startup_processes": 8,
+    "writer_processes": 100,
+    "still_running_owned": [],
+    "cleanup_errors": null,
+    "benchmark_ports_listening_after_run": false
+  },
+  "list_semantics": {
+    "actual_concurrency": 1,
+    "global_inode_sidecar_union_verified": true,
+    "single_global_set_proven_for_this_cell": true,
+    "cross_worker_alias_merge_exercised_by_this_cell": false,
+    "cross_worker_alias_merge_source": "separate c=2 harness smoke at 49330dc"
+  },
+  "qualification": {
+    "exact_1m_regular_file_namespace_cap": true,
+    "zero_benchmark_directories": true,
+    "one_million_lookup_operations_with_zero_errors": true,
+    "one_million_stat_operations_with_zero_errors": true,
+    "one_million_list_entries_with_zero_errors": true,
+    "single_global_inode_set_verified_at_list_c1": true,
+    "clean_peak_performance": false,
+    "cross_physical_host": false,
+    "current_head_peak": false,
+    "single_writer_comparison": false
+  },
+  "later_commits": [
+    {
+      "commit": "133eefe",
+      "subject": "fix(writerlease): ratchet lease clock across wall corrections",
+      "relationship": "postdates the measured binary; does not retroactively qualify this run or make it a current-HEAD result"
+    },
+    {
+      "commit": "ae2048e",
+      "subject": "feat(scripts): sample host interface traffic per benchmark stage",
+      "relationship": "adds host-wide interface counters to later harness runs; this report predates and lacks that field, while namespace-cap measurement semantics are unchanged"
+    },
+    {
+      "commit": "73a79c1",
+      "subject": "docs: add distributed multiwriter acceptance matrix",
+      "relationship": "documentation only; no namespace-cap measurement effect"
+    },
+    {
+      "commit": "07a2a72",
+      "subject": "feat(scripts): add two-host multiwriter acceptance mode",
+      "relationship": "adds a separate two-host verifier mode; it did not execute in this cap1m run and does not qualify current HEAD throughput"
+    }
+  ],
+  "not_proven": [
+    "timed 1M create/delete/rename/open or data/CAS matrix",
+    "snapshot creation at 1M",
+    "RAID or erasure-coded layouts",
+    "SIGKILL, power loss or torn-write recovery",
+    "cross-physical-host scaling",
+    "old or same-commit single-writer performance comparison",
+    "clean isolated peak performance",
+    "current-HEAD performance or namespace-cap replication after later commits",
+    "physical RF3 backend-object cap below 1M"
+  ]
+}
