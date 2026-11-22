@@ -1,5 +1,8 @@
 # 当前阶段
 
+- 2026-11-22 旧 evidence 运行资格审查：`bd7d4b6` 的正式 evidence 在 1M flat seed 处以 `files=0 dirs=416` 失败终止，report/summary 已固定在 `docs/multiwriter-evidence-bd7d4b6-qualification.md` 并记录三个 SHA-256。该运行只可作为 100k 及以下逐 cell 的原始观察，不能宣称 1M、完整矩阵或最终性能验收；1M 目录残留由 `91cbf24` 修复。`dca050b` 的独立 cap1m（32 writer、零字节文件）正在 `/data1` 运行，完成后单独审查，不与失败报告混写。
+
+
 - 2026-11-22 真实 CLI 活跃 owner 负控：新增 opt-in `TestArrayLockProcessCleanupDoesNotCheckOwnerLiveness`（`CPFS_ARRAY_LOCK_BINARY`）。测试进程用真实 Local `AcquireOwner` 持有 marker，独立产品二进制 `array lock inspect --json` 读取指纹；错误 fingerprint remove 失败且 marker 保留；正确 fingerprint `remove --yes` 在 owner 仍存活时成功删除，随后 inspect 无可读 marker。`-count=5` 通过。该结果证明 `array lock remove` 是停写后的条件清理，不是活性探测或在线 fencing。
 
 

@@ -1,5 +1,8 @@
 # 未完成验收
 
+- 2026-11-22 `bd7d4b6` 正式 evidence 运行失败：1M flat seed 前命名空间残留 416 个 benchmark 目录，runner 以 `files=0 dirs=416` 终止。原始 report/summary 不得作为完整矩阵或 1M 结论；仅可按 `actual_matrix` 引用已完成的 100k 及以下 cell。SHA-256、失败原因和未证明项见 `docs/multiwriter-evidence-bd7d4b6-qualification.md`。目录残留已由 `91cbf24` 修复，完整 evidence 仍待从干净版本重跑；cap1m 也不替代 evidence 矩阵。
+
+
 - 2026-11-22 `array lock remove` 没有活性判断：真实产品二进制可在测试进程仍持有 owner marker 时按 fingerprint 删除；错误 fingerprint 保留 marker 只证明条件删除正确，不证明不会误清理活跃 writer。该命令只在全部本地与分布式 writer 已停止时可用，不能替代在线 fencing、TTL 或跨机 takeover。
 
 

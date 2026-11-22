@@ -1,5 +1,8 @@
 # 恢复与下一步
 
+- 2026-11-22 跟进独立 cap1m（PID 989136，源 `dca050b`，/data1，min-free 60GiB）：当前 32 writer flat 1M seed 约 231k/1M，之后跑 lookup/stat c=32 与唯一性 list c=1。完成后审查 success、regular_files/directories=0 与 entries=1,000,000 的精确口径、manifest/SHA 和清理结果。随后从新的干净 commit 重跑 full evidence；不得把 cap1m 与 evidence 合并。失败 bd7d4b6 的 qualification 已写入 `docs/multiwriter-evidence-bd7d4b6-qualification.md`。
+
+
 - 2026-11-22 真实 CLI 活跃 owner 负控已完成并待提交；旧 Writer 覆盖负控也已通过。下一步优先接通活动 placement Store hot swap 或补真实掉电/torn write 的可用证据；正式 evidence 基准仍绑定旧 `bd7d4b6`，继续只读跟进，完成后单独审查 report/summary/SHA。
 
 
