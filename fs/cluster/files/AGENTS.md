@@ -14,7 +14,7 @@
 - 每 inode 共享一个 DataFile 并排序操作；句柄绑定认证主体与会话，有界数量、计划期限与会话清理。未完成请求的网络错误不能解释为操作未提交，也不自动重放修改。
 - 本包依赖组装方传入权威 Gate；结果不确定时控制和既有 HTTP 计划一并停止准入。删除/替换打开文件最后链接由 core 保留 orphan，旧远端 FD 可继续 Stat/读写；最终远端 release 归还共享 core 引用。
 - 身份在所属命名空间内按整卷授予只读/读写能力，不能宣称服务端逐 inode POSIX ACL。Gateway 只转发，不取得签票密钥。
-- `node.*`、`authority.*`、`backup.*` 属于控制扩展，必须交给 `ServerConfig.Other` 的专用 handler 自行校验角色；不能把它们当普通文件方法，也不能在文件服务层复用 client/reader 权限放行。
+- `node.*`、`authority.*`、`backup.*`、`writerlease.*` 属于控制扩展，必须交给 `ServerConfig.Other` 的专用 handler 自行校验角色；`writerlease.*` 仅接受 admin，不能把它们当普通文件方法，也不能在文件服务层复用 client/reader 权限放行。
 
 验证：真实 net/http + WebSocket、跨客户端覆盖与同步、坏签名/过期/截断/取消、关闭恢复；生命周期改动追加 race。
 

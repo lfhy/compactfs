@@ -130,4 +130,30 @@ func TestWriterLeaseFenceRejectsExternalCommitAtAuthority(t *testing.T) {
 	if _, err = file.ReadAt(ctx, got, 0); err != nil || !bytes.Equal(got, replacement) {
 		t.Fatalf("fenced commit replacement was not published: error=%v equal=%t", err, bytes.Equal(got, replacement))
 	}
+	published, err := file.ExternalSnapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if revoked, err := leases.RevokeSelection(ctx, writerlease.RevokeRequest{ID: current.ID, Epoch: current.Epoch, Fence: current.Fence, Reason: "test administrative revoke"}); err != nil || revoked.Revoked != 1 {
+		t.Fatalf("administrative revoke: result=%+v error=%v", revoked, err)
+	}
+	replacement2 := bytes.Repeat([]byte("nxt"), 300)
+	replacementRef2, err := objects.Put(ctx, replacement2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = file.CommitExternalBeforeAdmitted(ctx, core.ExternalVersion(published), before.Size, []core.ExternalChunk{{Index: 0, Ref: replacementRef2}}, time.Time{}, func(ctx context.Context) error {
+		return leases.Validate(ctx, current)
+	})
+	if !errors.Is(err, writerlease.ErrStale) {
+		t.Fatalf("administratively revoked commit error=%v", err)
+	}
+	afterRevoke, err := file.ExternalSnapshot(ctx)
+	if err != nil || core.ExternalVersion(afterRevoke) != core.ExternalVersion(published) {
+		t.Fatalf("revoked commit changed metadata: %v", err)
+	}
+	got = make([]byte, len(replacement))
+	if _, err = file.ReadAt(ctx, got, 0); err != nil || !bytes.Equal(got, replacement) {
+		t.Fatalf("revoked commit changed data: error=%v equal=%t", err, bytes.Equal(got, replacement))
+	}
 }

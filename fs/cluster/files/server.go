@@ -243,11 +243,11 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 			return nil, err
 		}
 	}
-	// Registration, authority replication and maintenance RPCs are owned by
-	// their dedicated handlers. Keep the volume method table from mistaking
-	// them for filesystem operations while their handlers enforce their own
-	// role and authority checks.
-	if s.cfg.Other != nil && (strings.HasPrefix(method, "node.") || strings.HasPrefix(method, "authority.") || strings.HasPrefix(method, "backup.")) {
+	// Registration, authority replication, maintenance and writer-lease
+	// administration RPCs are owned by their dedicated handlers. Keep the
+	// volume method table from mistaking them for filesystem operations while
+	// their handlers enforce their own role and authority checks.
+	if s.cfg.Other != nil && (strings.HasPrefix(method, "node.") || strings.HasPrefix(method, "authority.") || strings.HasPrefix(method, "backup.") || strings.HasPrefix(method, "writerlease.")) {
 		return s.cfg.Other(ctx, p, method, raw)
 	}
 	if p.NamespaceID != s.cfg.NamespaceID {

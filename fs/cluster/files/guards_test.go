@@ -33,7 +33,7 @@ func TestControlExtensionRPCsRouteToOwningHandler(t *testing.T) {
 		got = method
 		return "ok", nil
 	}}}
-	for _, method := range []string{"node.register", "authority.prepare", "backup.create"} {
+	for _, method := range []string{"node.register", "authority.prepare", "backup.create", "writerlease.revoke"} {
 		got = ""
 		value, err := server.handle(context.Background(), cluster.Principal{Roles: []string{"client"}}, method, nil)
 		if err != nil || value != "ok" || got != method {

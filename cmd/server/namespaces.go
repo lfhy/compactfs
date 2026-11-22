@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -31,6 +32,9 @@ const namespaceCapability = "namespace:v2"
 // joining a multi-user pool and failing only after a client starts uploading.
 func namespaceRegistry(cfg cluster.Config, next cluster.RPCHandler) cluster.RPCHandler {
 	return func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+		if strings.HasPrefix(method, "writerlease.") {
+			return nil, cluster.Error(cluster.CodeUnavailable, "durable writer leases are unavailable")
+		}
 		if cfg.MultiUser && (method == "node.register" || method == "node.heartbeat") {
 			var node cluster.NodeRegistration
 			if err := json.Unmarshal(raw, &node); err == nil {

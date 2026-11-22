@@ -2,11 +2,14 @@ package writerlease
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/cluster/authority"
 	"github.com/lfhy/compactfs/utils/raft"
 )
@@ -167,5 +170,170 @@ func TestManagerAcquireRetryAndFenceTokenValidation(t *testing.T) {
 	foreign.WriterID = "writer-other"
 	if _, err := f.manager.Acquire(ctx, foreign); !errors.Is(err, ErrConflict) {
 		t.Fatalf("lease ID was reused by another owner: %v", err)
+	}
+}
+
+func TestManagerSelectiveRevokeConditionalFenceAndReplay(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	dir := t.TempDir()
+	f := openLeaseFixture(t, ctx, dir, true)
+	a, err := f.manager.Acquire(ctx, leaseRequest("a", 7, 0, 1<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := f.manager.Acquire(ctx, leaseRequest("b", 7, 1<<20, 2<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := f.manager.Acquire(ctx, leaseRequest("c", 8, 0, 1<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.manager.RevokeSelection(ctx, RevokeRequest{ID: a.ID, Epoch: a.Epoch + 1, Reason: "wrong epoch"}); !errors.Is(err, ErrStale) {
+		t.Fatalf("exact revoke accepted a superseded epoch: %v", err)
+	}
+	revoked, err := f.manager.RevokeSelection(ctx, RevokeRequest{ID: a.ID, Epoch: a.Epoch, Fence: a.Fence, Reason: "precise revoke"})
+	if err != nil || revoked.Revoked != 1 || revoked.Fence != a.Fence || revoked.Epoch <= a.Epoch {
+		t.Fatalf("exact revoke: result=%+v error=%v", revoked, err)
+	}
+	if err := f.manager.Validate(ctx, a); !errors.Is(err, ErrStale) {
+		t.Fatalf("exact revoked lease remained valid: %v", err)
+	}
+	if err := f.manager.Validate(ctx, b); err != nil {
+		t.Fatalf("exact revoke affected another lease: %v", err)
+	}
+	list, err := f.manager.List(ctx, Selector{NamespaceID: "ns", FileID: 7}, 0)
+	if err != nil || len(list.Leases) != 1 || list.Leases[0].ID != b.ID || list.Fence != a.Fence {
+		t.Fatalf("file lease list: %+v error=%v", list, err)
+	}
+	_, err = f.manager.RevokeSelection(ctx, RevokeRequest{ID: b.ID, Epoch: b.Epoch, Fence: b.Fence + 1, Reason: "wrong fence"})
+	if !errors.Is(err, ErrStale) {
+		t.Fatalf("exact revoke accepted a forged fence: %v", err)
+	}
+	revoked, err = f.manager.RevokeSelection(ctx, RevokeRequest{Selector: Selector{NamespaceID: "ns", FileID: 7, Range: &Span{Start: 0, End: 2 << 20}}, Reason: "range revoke"})
+	if err != nil || revoked.Revoked != 1 || revoked.Fence != b.Fence {
+		t.Fatalf("range revoke: result=%+v error=%v", revoked, err)
+	}
+	if err := f.manager.Validate(ctx, b); !errors.Is(err, ErrStale) {
+		t.Fatalf("range revoked lease remained valid: %v", err)
+	}
+	revoked, err = f.manager.RevokeSelection(ctx, RevokeRequest{Selector: Selector{NamespaceID: "ns", FileID: 7}, Reason: "no match"})
+	if err != nil || revoked.Revoked != 0 {
+		t.Fatalf("idempotent selector revoke: result=%+v error=%v", revoked, err)
+	}
+	fenced, err := f.manager.FenceAll(ctx, "test activation")
+	if err != nil || fenced != 1 {
+		t.Fatalf("initial fence=%d error=%v", fenced, err)
+	}
+	if err := f.manager.Validate(ctx, c); !errors.Is(err, ErrStale) {
+		t.Fatalf("FenceAll retained an old token: %v", err)
+	}
+	d, err := f.manager.Acquire(ctx, leaseRequest("d", 9, 0, 1<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := f.manager.FenceExpected(ctx, 1, "conditional fence")
+	if err != nil || next.Fence != 2 || next.Epoch <= d.Epoch {
+		t.Fatalf("conditional fence: result=%+v error=%v", next, err)
+	}
+	if _, err := f.manager.FenceExpected(ctx, 1, "stale conditional fence"); !errors.Is(err, ErrStale) {
+		t.Fatalf("conditional fence accepted a stale generation: %v", err)
+	}
+	if err := f.authority.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f = openLeaseFixture(t, ctx, dir, false)
+	defer f.authority.Close()
+	list, err = f.manager.List(ctx, Selector{}, 0)
+	if err != nil || len(list.Leases) != 0 || list.Fence != 2 {
+		t.Fatalf("replayed administrative state: %+v error=%v", list, err)
+	}
+}
+
+func TestManagerSelectorRevokeLinearizesWithRenew(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	f := openLeaseFixture(t, ctx, t.TempDir(), true)
+	defer f.authority.Close()
+	for i := 0; i < 6; i++ {
+		id := fmt.Sprintf("race-%d", i)
+		record, err := f.manager.Acquire(ctx, leaseRequest(id, uint64(20+i), 0, 1<<20))
+		if err != nil {
+			t.Fatal(err)
+		}
+		renewed := make(chan struct {
+			record Record
+			err    error
+		}, 1)
+		go func() {
+			value, err := f.manager.Renew(ctx, record.ID, record.Epoch, 20*time.Second)
+			renewed <- struct {
+				record Record
+				err    error
+			}{value, err}
+		}()
+		revoked, err := f.manager.RevokeSelection(ctx, RevokeRequest{Selector: Selector{NamespaceID: "ns", WriterID: record.WriterID}, Reason: "race revoke"})
+		if err != nil || revoked.Revoked != 1 {
+			t.Fatalf("iteration %d selector revoke: result=%+v error=%v", i, revoked, err)
+		}
+		result := <-renewed
+		if result.err != nil && !errors.Is(result.err, ErrStale) {
+			t.Fatalf("iteration %d renew failed unexpectedly: %v", i, result.err)
+		}
+		list, err := f.manager.List(ctx, Selector{NamespaceID: "ns", WriterID: record.WriterID}, 0)
+		if err != nil || len(list.Leases) != 0 {
+			t.Fatalf("iteration %d lease survived revoke: %+v error=%v", i, list, err)
+		}
+		if result.err == nil {
+			if err := f.manager.Validate(ctx, result.record); !errors.Is(err, ErrStale) {
+				t.Fatalf("iteration %d renewed lease survived revoke: %v", i, err)
+			}
+		}
+	}
+}
+
+func TestAdminHandlerRequiresRoleAndReturnsAuthorityState(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	f := openLeaseFixture(t, ctx, t.TempDir(), true)
+	defer f.authority.Close()
+	record, err := f.manager.Acquire(ctx, leaseRequest("admin", 31, 0, 1<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := AdminHandler(f.manager)
+	if _, err := handler(ctx, cluster.Principal{ID: "writer", Roles: []string{"client"}}, MethodList, json.RawMessage(`{}`)); err == nil {
+		t.Fatal("non-admin listed leases")
+	} else {
+		var rpcErr *cluster.RPCError
+		if !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodePermissionDenied {
+			t.Fatalf("non-admin error: %v", err)
+		}
+	}
+	admin := cluster.Principal{ID: "operator", Roles: []string{"admin"}}
+	value, err := handler(ctx, admin, MethodList, json.RawMessage(`{}`))
+	if err != nil || len(value.(ListResult).Leases) != 1 {
+		t.Fatalf("admin list: value=%+v error=%v", value, err)
+	}
+	raw, _ := json.Marshal(RevokeRequest{ID: record.ID, Epoch: record.Epoch, Reason: "operator revoke"})
+	value, err = handler(ctx, admin, MethodRevoke, raw)
+	if err != nil || value.(RevokeResult).Revoked != 1 {
+		t.Fatalf("admin revoke: value=%+v error=%v", value, err)
+	}
+	value, err = handler(ctx, admin, MethodList, json.RawMessage(`{}`))
+	if err != nil || len(value.(ListResult).Leases) != 0 {
+		t.Fatalf("admin list after revoke: value=%+v error=%v", value, err)
+	}
+	if _, err := f.manager.FenceAll(ctx, "test activation"); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ = json.Marshal(FenceRequest{ExpectedFence: 1, Reason: "operator fence"})
+	value, err = handler(ctx, admin, MethodFence, raw)
+	if err != nil || value.(FenceResult).Fence != 2 {
+		t.Fatalf("admin fence: value=%+v error=%v", value, err)
+	}
+	if _, err = handler(ctx, admin, MethodFence, raw); err == nil {
+		t.Fatal("admin fence accepted a stale generation")
 	}
 }

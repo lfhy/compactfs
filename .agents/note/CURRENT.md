@@ -17,3 +17,4 @@
 - 上一步 `ef951d0` 合并同 inode 独立窗口。本步加入元数据事务 admission 基础：严格 `replica.Engine` 在 Authority prepare 内执行外部检查，非严格引擎拒绝带检查的外部提交。下一步把 Raft 持久 writer lease 接到该边界。
 - 提交 `1b86227` 把 `writer-lease` domain 接入同一加权 Authority：direct 写计划在 Data 上传前持久 Acquire，提交在 admission 中验证 token；新激活先 FenceAll 再开放文件服务。旧 writer 的同门禁提交拒绝、旧映射不变、新 token 可提交及完整/单空间恢复均已验证。
 - 本步在可选 `volume.writer_renew` 握手下加入 `direct.renew`：计划返回 lease epoch/fence 与到期半程时间；客户端在跨窗口上传及最终提交前刷新，Meta 校验 handle/session/文件、精确 epoch/fence，先持久 Renew，再更新本地期限和窗口读取 STS。旧 epoch、伪造 fence 返回 ESTALE；关闭句柄继续按最新 epoch Release。协议测试覆盖慢计划续租、STS 期限前移、客户端安装新计划和能力降级拒绝；三进程暂停/迟到提交仍未执行。
+- 本步加入 admin-only `writerlease.revoke|fence|list` 控制 RPC。精确撤销核对 ID/epoch/可选 fence；选择器覆盖 namespace/inode/writer/session/handle/range，并在单个 Authority prepare 内完成选择与撤销。product Fence 必须携带 list 的 generation。revoke 使用 version 2 事件并完整携带 targets；新 reader 兼容 v1 acquire/renew/release/fence，未知版本/操作 fail closed。真实 HMAC RPC、并发 Renew、WAL 重开及撤销后 external commit 拒绝已覆盖。

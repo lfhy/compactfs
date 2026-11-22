@@ -8,6 +8,18 @@
 
 新 Meta term 激活时，在开放 namespace/file 服务之前持久执行 `FenceAll`，推进 generation 并清空所有旧 token。严格文件服务必须配置 lease manager；`ServerConfig.RequireDurableLeases` 缺少 manager 时拒绝启动，带 admission 的写入缺 durable token 时 fail closed。
 
+## 产品侧精确撤销
+
+严格 Meta 在认证控制 RPC 上提供三个管理方法，只有 `admin` 角色可调用：
+
+- `writerlease.revoke`：按完整的 `{id, epoch, fence}` 精确撤销，或按 `namespace_id/file_id/writer_id/session_id/handle_id/range` 选择器撤销；`range` 使用与 lease 相同的半开区间重叠语义。
+- `writerlease.fence`：必须提交刚观察到的 `expected_fence`，在 prepare 内核对后推进 generation；generation 已变化返回 `conflict`，不会把管理员的旧观察当成无条件覆盖。
+- `writerlease.list`：一次 Authority 读屏障内返回当前活动 lease、writerlease event epoch 和 fence；结果有界并排序。`list` 只用于诊断，不作为随后撤销的选择依据。
+
+选择器在场内读取 applied lease map，并在同一个 `Authority.Transact` prepare 中生成撤销事件。若 Renew 先取得 Authority gate，撤销看到并移除续租后的 epoch；若撤销先提交，Renew 返回 stale。不会先 `Snapshot` 再由客户端逐条 Revoke，因此不存在选择到撤销之间的 TOCTOU。撤销与严格 `direct.commit` 共用同一个 gate：撤销先提交则 admission 失败，提交先进入 prepare 则撤销等待提交结束。
+
+撤销返回实际移除数量、撤销事件的 writerlease epoch 和撤销时的 fence；选择器无匹配时返回数量 0，不写 WAL。事件 handler 把认证后的 admin principal 绑定进 reason。单条或批量撤销使用 writerlease event version 2 和完整 `targets` 记录；新 reader 继续接受 version 1 的 acquire/renew/release/fence 事件。旧 binary 遇到 version 2 revoke 会 fail closed，因此若曾执行管理撤销，回滚必须恢复升级前的 Authority journal/备份，不能静默改用旧 binary 读取新日志。
+
 ## 恢复
 
 `writer-lease` 故意不建立第二个 native DB，状态完全由 Authority WAL 重建。正常启动由 Raft Apply 重放。离线完整/单 namespace 恢复在 `AppendRestoreRecords` 验证历史 watermark 前，调用 `Authority.ReplayDomain` 只重放该 domain 的 committed 事件；不会用伪造的零 watermark 跳过检查。全量恢复和单 namespace 恢复回归均覆盖该路径。
@@ -17,11 +29,13 @@
 环境见[实际验证环境](multiwriter-environment.md)。以下命令全部成功：
 
 ```sh
-CGO_ENABLED=0 GOWORK=off go test ./cmd/server \
-  -run 'TestMetaRaft(FullBackupRestoreGenesisAndFreshReplica|NamespaceBackupRestoreGenesisPreservesOtherTenant)' -count=1
+CGO_ENABLED=0 GOWORK=off go test ./... -count=1
+CGO_ENABLED=0 GOWORK=off go vet ./...
+CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 CGO_ENABLED=0 GOWORK=off go test ./cmd/server ./fs/cluster/writerlease \
   ./fs/cluster/backup ./fs/meta ./fs/replica ./fs/core ./fs/cluster/files -count=1
-CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/writerlease -count=1
+CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/writerlease ./fs/replica ./fs/cluster/files -count=1
+CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/writerlease ./fs/replica ./fs/cluster/files -count=1
 ```
 
 `fs/replica/TestWriterLeaseFenceRejectsExternalCommitAtAuthority` 使用真实单节点 Authority、`replica.Engine`、bbolt namespace 和 core external commit：
@@ -30,9 +44,10 @@ CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/writerlease -count=1
 2. `FenceAll` 持久递增 generation；
 3. 旧 writer 带原 token 的 external commit 在 admission 返回 `writerlease.ErrStale`；
 4. 目标窗口旧 `Ref`、文件长度和读取内容保持不变；
-5. writer-new 取得同一范围后成功发布替换内容。
+5. writer-new 取得同一范围后成功发布替换内容；
+6. 对 writer-new 的 live token 执行精确 `RevokeSelection`，随后提交被 admission 拒绝，映射和读取内容保持第 5 步结果。
 
-`Manager` 回归覆盖范围冲突、Renew 替换 epoch、旧 token stale、同 ID 重试幂等、伪造 Fence 拒绝、Release 后范围复用、FenceAll 清空旧 token，以及关闭并重开 Authority 后从 WAL 恢复 lease/fence。
+`Manager` 回归覆盖范围冲突、Renew 替换 epoch、旧 token stale、同 ID 重试幂等、伪造 Fence 拒绝、Release 后范围复用、FenceAll 清空旧 token，以及关闭并重开 Authority 后从 WAL 恢复 lease/fence。新增回归覆盖精确/范围选择撤销、错误 epoch/fence、空匹配幂等、条件 Fence、并发 Renew 与选择撤销的 gate 顺序、v1/v2 事件重放，以及真实 HMAC WebSocket 上非 admin 拒绝和 admin list/revoke。
 
 ## 计划续租
 
@@ -42,6 +57,7 @@ CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/writerlease -count=1
 
 ## 尚未完成
 
-- 管理侧精确 Revoke 还没有产品命令入口；慢上传路径已有协议续租，但尚无三进程暂停/选主后的真实端到端故障证明。
+- 管理侧精确 Revoke/Fence 已提供仅 admin 可用的认证 RPC；尚未封装独立的 `cpfs` 管理子命令。慢上传路径已有协议续租，但尚无三进程暂停/选主后的真实端到端故障证明。
 - 本轮没有运行三进程“暂停旧 writer、选主、恢复迟到 commit”的真实故障用例；下一步必须保留并在 runner 中执行。
-- 数据对象本身不可变，被 fence 的 writer 已上传的孤儿对象仍按现有安全回收边界处理；不能据此宣称跨 leader 物理 GC 已完成。
+- writerlease event version 2 已覆盖新 reader 对 v1/v2 的 WAL 重放与 mismatch fail-closed；尚未在升级/回滚演练中启动旧 binary 读取新日志。回滚边界保持“恢复旧 Authority journal/备份”，不提供降级重写。
+- 数据对象本身不可变，被 fence 或撤销的 writer 已上传的孤儿对象仍按现有安全回收边界处理；不能据此宣称跨 leader 物理 GC 已完成。

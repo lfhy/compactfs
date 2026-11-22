@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,17 +18,23 @@ import (
 )
 
 const (
-	Domain       = "writer-lease"
-	eventVersion = 1
-	DefaultMax   = 4096
-	MinTTL       = time.Second
-	MaxTTL       = 5 * time.Minute
+	Domain             = "writer-lease"
+	eventVersion       = 1
+	revokeEventVersion = 2
+	DefaultMax         = 4096
+	DefaultListLimit   = 256
+	MaxReasonBytes     = 512
+	MinTTL             = time.Second
+	MaxTTL             = 5 * time.Minute
 )
 
 var (
 	ErrConflict = errors.New("writer lease range is held by another writer")
 	ErrStale    = errors.New("writer lease is absent, revoked or expired")
 	ErrCapacity = errors.New("writer lease capacity exhausted")
+	ErrInvalid  = errors.New("invalid writer lease request")
+
+	errNoMatch = errors.New("writer lease selection matched no active lease")
 )
 
 // Record is the durable ownership granted to one writer plan. Start and End
@@ -60,12 +68,64 @@ type Request struct {
 	TTL         time.Duration
 }
 
+// Span selects active leases whose half-open byte ranges overlap it.
+type Span struct {
+	Start int64 `json:"start"`
+	End   int64 `json:"end"`
+}
+
+// Selector narrows a product-side lease operation. An empty selector lists all
+// leases; revocation requires at least one predicate. FileID and Span require a
+// NamespaceID because inode and byte numbering are namespace-local.
+type Selector struct {
+	NamespaceID string `json:"namespace_id,omitempty"`
+	FileID      uint64 `json:"file_id,omitempty"`
+	WriterID    string `json:"writer_id,omitempty"`
+	SessionID   string `json:"session_id,omitempty"`
+	HandleID    string `json:"handle_id,omitempty"`
+	Range       *Span  `json:"range,omitempty"`
+}
+
+// RevokeRequest is either an exact token revoke (ID/Epoch/Fence) or a selector
+// revoke. The selector is evaluated inside the same Authority prepare as the
+// mutation, so a concurrent Renew cannot create a check-then-revoke gap.
+type RevokeRequest struct {
+	ID       string   `json:"id,omitempty"`
+	Epoch    uint64   `json:"epoch,omitempty"`
+	Fence    uint64   `json:"fence,omitempty"`
+	Selector Selector `json:"selector,omitempty"`
+	Reason   string   `json:"reason"`
+}
+
+type RevokeResult struct {
+	Revoked int    `json:"revoked"`
+	Epoch   uint64 `json:"epoch"`
+	Fence   uint64 `json:"fence"`
+}
+
+type FenceRequest struct {
+	ExpectedFence uint64 `json:"expected_fence,omitempty"`
+	Reason        string `json:"reason"`
+}
+
+type FenceResult struct {
+	Fence uint64 `json:"fence"`
+	Epoch uint64 `json:"epoch"`
+}
+
+type ListResult struct {
+	Leases []Record `json:"leases"`
+	Epoch  uint64   `json:"epoch"`
+	Fence  uint64   `json:"fence"`
+}
+
 type event struct {
 	Version   int       `json:"version"`
 	Operation string    `json:"operation"`
 	Fence     uint64    `json:"fence"`
 	Epoch     uint64    `json:"epoch"`
 	Record    Record    `json:"record,omitempty"`
+	Targets   []Record  `json:"targets,omitempty"`
 	Remove    []string  `json:"remove,omitempty"`
 	Expires   time.Time `json:"expires,omitempty"`
 	Reason    string    `json:"reason,omitempty"`
@@ -138,6 +198,45 @@ func normalize(req Request) (Request, error) {
 		return req, errors.New("writerlease ID too long")
 	}
 	return req, nil
+}
+
+func normalizeReason(reason string) (string, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" || len(reason) > MaxReasonBytes {
+		return "", fmt.Errorf("%w: reason must be 1..%d bytes", ErrInvalid, MaxReasonBytes)
+	}
+	return reason, nil
+}
+
+func normalizeSelector(sel Selector, required bool) (Selector, error) {
+	if len(sel.NamespaceID) > 256 || len(sel.WriterID) > 512 || len(sel.SessionID) > 128 || len(sel.HandleID) > 128 {
+		return sel, fmt.Errorf("%w: selector identity is too long", ErrInvalid)
+	}
+	if sel.Range != nil && (sel.Range.Start < 0 || sel.Range.End <= sel.Range.Start) {
+		return sel, fmt.Errorf("%w: selector range must be nonempty and nonnegative", ErrInvalid)
+	}
+	if (sel.FileID != 0 || sel.Range != nil) && sel.NamespaceID == "" {
+		return sel, fmt.Errorf("%w: file or range selector requires namespace", ErrInvalid)
+	}
+	if required && selectorEmpty(sel) {
+		return sel, fmt.Errorf("%w: at least one selector predicate is required", ErrInvalid)
+	}
+	return sel, nil
+}
+
+func selectorEmpty(sel Selector) bool {
+	return sel.NamespaceID == "" && sel.FileID == 0 && sel.WriterID == "" && sel.SessionID == "" && sel.HandleID == "" && sel.Range == nil
+}
+
+func selectorMatches(sel Selector, record Record) bool {
+	if sel.NamespaceID != "" && record.NamespaceID != sel.NamespaceID ||
+		sel.FileID != 0 && record.FileID != sel.FileID ||
+		sel.WriterID != "" && record.WriterID != sel.WriterID ||
+		sel.SessionID != "" && record.SessionID != sel.SessionID ||
+		sel.HandleID != "" && record.HandleID != sel.HandleID {
+		return false
+	}
+	return sel.Range == nil || sel.Range.Start < record.End && record.Start < sel.Range.End
 }
 
 func rangesConflict(a, b Record) bool {
@@ -237,6 +336,138 @@ func (m *Manager) Revoke(ctx context.Context, id string, epoch uint64, reason st
 	return err
 }
 
+// RevokeSelection performs an exact-token or selector-based revoke in one
+// Authority prepare. The returned epoch is the writerlease event epoch assigned
+// to the committed revoke; Fence is the authorization generation in force.
+func (m *Manager) RevokeSelection(ctx context.Context, req RevokeRequest) (RevokeResult, error) {
+	reason, err := normalizeReason(req.Reason)
+	if err != nil {
+		return RevokeResult{}, err
+	}
+	if req.ID != "" {
+		if req.Epoch == 0 || !selectorEmpty(req.Selector) {
+			return RevokeResult{}, fmt.Errorf("%w: exact revoke requires ID, epoch and no selector", ErrInvalid)
+		}
+		if len(req.ID) > 128 {
+			return RevokeResult{}, fmt.Errorf("%w: writerlease ID too long", ErrInvalid)
+		}
+	} else if req.Epoch != 0 || req.Fence != 0 {
+		return RevokeResult{}, fmt.Errorf("%w: selector revoke has no expected token", ErrInvalid)
+	}
+	if req.ID == "" {
+		if _, err := normalizeSelector(req.Selector, true); err != nil {
+			return RevokeResult{}, err
+		}
+	}
+	var result RevokeResult
+	_, err = m.authority.Transact(ctx, Domain, func(context.Context, uint64) ([]byte, error) {
+		now := time.Now().UTC()
+		m.mu.RLock()
+		fence, epoch := m.state.fence, m.state.epoch
+		targets := make([]Record, 0)
+		if req.ID != "" {
+			record, ok := m.state.leases[req.ID]
+			if !ok || record.Epoch != req.Epoch || req.Fence != 0 && (record.Fence != req.Fence || req.Fence != fence) || !now.Before(record.Expires) {
+				m.mu.RUnlock()
+				return nil, ErrStale
+			}
+			targets = append(targets, record)
+		} else {
+			for _, record := range m.state.leases {
+				if selectorMatches(req.Selector, record) {
+					targets = append(targets, record)
+				}
+			}
+		}
+		m.mu.RUnlock()
+		result = RevokeResult{Revoked: len(targets), Epoch: epoch, Fence: fence}
+		if len(targets) == 0 {
+			return nil, errNoMatch
+		}
+		sort.Slice(targets, func(i, j int) bool { return targets[i].ID < targets[j].ID })
+		result.Epoch = epoch + 1
+		e := event{Version: revokeEventVersion, Operation: "revoke", Fence: fence, Epoch: result.Epoch, Targets: targets, Reason: reason}
+		return json.Marshal(e)
+	})
+	if errors.Is(err, errNoMatch) {
+		return result, nil
+	}
+	return result, err
+}
+
+// FenceExpected advances the durable fence only if the caller observed the
+// current generation (when expected is nonzero). It is used by the product
+// administrator and remains linearized with lease validation and metadata
+// commits by the shared Authority gate.
+func (m *Manager) FenceExpected(ctx context.Context, expected uint64, reason string) (FenceResult, error) {
+	reason, err := normalizeReason(reason)
+	if err != nil {
+		return FenceResult{}, err
+	}
+	var result FenceResult
+	_, err = m.authority.Transact(ctx, Domain, func(context.Context, uint64) ([]byte, error) {
+		m.mu.RLock()
+		current, sequence := m.state.fence, m.state.epoch+1
+		m.mu.RUnlock()
+		if expected != 0 && current != expected {
+			return nil, ErrStale
+		}
+		result = FenceResult{Fence: current + 1, Epoch: sequence}
+		e := event{Version: eventVersion, Operation: "fence", Fence: result.Fence, Epoch: sequence, Reason: reason}
+		return json.Marshal(e)
+	})
+	return result, err
+}
+
+// List reads one barrier-ordered view of active leases. It is diagnostic and
+// never used for a later mutation decision; RevokeSelection evaluates its
+// selector under the same prepare gate as the mutation.
+func (m *Manager) List(ctx context.Context, selector Selector, limit int) (ListResult, error) {
+	selector, err := normalizeSelector(selector, false)
+	if err != nil {
+		return ListResult{}, err
+	}
+	if limit == 0 {
+		limit = DefaultListLimit
+	}
+	if limit < 1 || limit > DefaultMax {
+		return ListResult{}, fmt.Errorf("%w: list limit must be 1..%d", ErrInvalid, DefaultMax)
+	}
+	var result ListResult
+	err = m.authority.ViewBarrier(ctx, func(authority.Status) error {
+		now := time.Now()
+		m.mu.RLock()
+		defer m.mu.RUnlock()
+		result.Epoch, result.Fence = m.state.epoch, m.state.fence
+		for _, record := range m.state.leases {
+			if now.Before(record.Expires) && selectorMatches(selector, record) {
+				result.Leases = append(result.Leases, record)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return ListResult{}, err
+	}
+	sort.Slice(result.Leases, func(i, j int) bool {
+		a, b := result.Leases[i], result.Leases[j]
+		if a.NamespaceID != b.NamespaceID {
+			return a.NamespaceID < b.NamespaceID
+		}
+		if a.FileID != b.FileID {
+			return a.FileID < b.FileID
+		}
+		if a.Start != b.Start {
+			return a.Start < b.Start
+		}
+		return a.ID < b.ID
+	})
+	if len(result.Leases) > limit {
+		result.Leases = result.Leases[:limit]
+	}
+	return result, nil
+}
+
 func (m *Manager) revoke(ctx context.Context, id string, epoch uint64, reason string) (uint64, error) {
 	if id == "" || epoch == 0 {
 		return 0, errors.New("invalid writerlease identity")
@@ -260,16 +491,8 @@ func (m *Manager) revoke(ctx context.Context, id string, epoch uint64, reason st
 // FenceAll revokes every old token by advancing the durable fence generation.
 // A new serving Meta calls it before accepting client plans after activation.
 func (m *Manager) FenceAll(ctx context.Context, reason string) (uint64, error) {
-	var fence uint64
-	_, err := m.authority.Transact(ctx, Domain, func(context.Context, uint64) ([]byte, error) {
-		m.mu.RLock()
-		current, sequence := m.state.fence, m.state.epoch+1
-		m.mu.RUnlock()
-		fence = current + 1
-		e := event{Version: eventVersion, Operation: "fence", Fence: fence, Epoch: sequence, Reason: reason}
-		return json.Marshal(e)
-	})
-	return fence, err
+	result, err := m.FenceExpected(ctx, 0, reason)
+	return result.Fence, err
 }
 
 // Validate checks one token against the current applied lease state. It never
@@ -332,7 +555,7 @@ func (m *Manager) apply(_ context.Context, sequence uint64, payload []byte) erro
 	if err := json.Unmarshal(payload, &e); err != nil {
 		return err
 	}
-	if e.Version != eventVersion || e.Epoch == 0 {
+	if (e.Version != eventVersion && e.Version != revokeEventVersion) || e.Operation == "revoke" && e.Version != revokeEventVersion || e.Version == revokeEventVersion && e.Operation != "revoke" || e.Epoch == 0 {
 		return errors.New("unsupported writerlease event")
 	}
 	m.mu.Lock()
@@ -376,6 +599,27 @@ func (m *Manager) apply(_ context.Context, sequence uint64, payload []byte) erro
 			return ErrStale
 		}
 		delete(m.state.leases, e.Record.ID)
+	case "revoke":
+		if len(e.Targets) == 0 || strings.TrimSpace(e.Reason) == "" || len(e.Reason) > MaxReasonBytes {
+			return errors.New("invalid writerlease revoke")
+		}
+		seen := make(map[string]struct{}, len(e.Targets))
+		for _, target := range e.Targets {
+			if target.ID == "" || target.Epoch == 0 || target.Fence != e.Fence {
+				return errors.New("invalid writerlease revoke target")
+			}
+			if _, duplicate := seen[target.ID]; duplicate {
+				return errors.New("duplicate writerlease revoke target")
+			}
+			seen[target.ID] = struct{}{}
+			old, ok := m.state.leases[target.ID]
+			if !ok || !sameOwner(old, target) || old.Epoch != target.Epoch || old.Fence != target.Fence {
+				return ErrStale
+			}
+		}
+		for _, target := range e.Targets {
+			delete(m.state.leases, target.ID)
+		}
 	case "fence":
 		if e.Fence != m.state.fence+1 {
 			return errors.New("writerlease fence did not advance exactly once")

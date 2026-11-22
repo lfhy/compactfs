@@ -121,7 +121,11 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	defer transport.CloseIdleConnections()
 	gateClient := &http.Client{Transport: transport, Timeout: 5 * time.Second}
 	registration := namespaceRegistry(cfg, registry.Handle)
+	leaseAdmin := writerlease.AdminHandler(leases)
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+		if strings.HasPrefix(method, "writerlease.") {
+			return leaseAdmin(ctx, p, method, raw)
+		}
 		if method == "authority.raft" {
 			return authority.HandleRPC(ctx, p, method, raw)
 		}
