@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 weighted 第四次真实运行已通过 open-handle（同 inode、Nlink 1→0、正文完整、clean close）和多数派分区/FenceAll，但在完全切断后 90 s 未收敛：`status_history` 显示 meta-1 仍以 term 1 active leader、meta-2 以 term 2 active leader 并存，旧 leader 没有在窗口内降级。已把等待延长到 300 s，并在超时记录三节点 statuses 与六条 relay 的连接状态；这次失败 report 保留在 `/srv/compactfs-xfs/disk4/cpfs-weighted-evidence-cd6b7bc/report.json`。若 300 s 仍不收敛，必须审查产品旧 leader 重连/降级或 relay 恢复，不能把双重 active 报告写成 PASS。
+
 - 2026-11-23 weighted 第三次真实运行通过 open-handle 阶段，但在多数派分区处暴露 TCP relay 的 `select.select` 在 fd≥1024 时抛 `ValueError: filedescriptor out of range`，连接转发出错并阻塞。已把双向转发改为 `selectors.DefaultSelector`（Linux epoll），高 fd 不再受 `FD_SETSIZE` 限制；12 项 Python 测试通过。该次 run 由 SIGINT 中止并完成自有进程清理，report 保留在 `/srv/compactfs-xfs/disk4/cpfs-weighted-evidence-7da45a1/report.json`，不能算 PASS。
 
 - 2026-11-23 weighted 第二次真实运行已通过 truncate 唯一 payload 阶段，但在 open-handle 最后 close 处暴露 runner 竞态：holder 已写出 `final.json`、`closed=true`、`verified=true` 并以 0 退出，`wait()` 却先看到进程退出而抛错。已改为等待 `final.json`，只在文件缺失且进程已退出时失败，然后 `wait(timeout=10)` 并核对返回码；12 项 Python 测试通过。失败 report 保留在 `/srv/compactfs-xfs/disk4/cpfs-weighted-evidence-63c40e2/report.json`，修复提交后重跑。

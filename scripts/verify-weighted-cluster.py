@@ -1483,7 +1483,13 @@ print(json.dumps(values))'''
                 if len(active) > 1 and len({v.get('term') for v in active}) != len(active):
                     raise RuntimeError('multiple leaders reporting the same term')
                 return len(values) == 3 and len(active) == 1 and len({v.get('term') for v in values.values()}) == 1
-            wait(converged, 'old reports converge after reconnecting live voters')
+            try:
+                wait(converged, 'old reports converge after reconnecting live voters', seconds=300)
+            except RuntimeError:
+                report['convergence_failure_statuses'] = statuses()
+                report['convergence_failure_links'] = {str(key): link.connected() for key, link in links.items()}
+                raise
+            report['status_after_full_cut_heal'] = statuses()
             first_leader = leader()
             wait_data(first_leader)
             sdk('read', 'before-failover')
