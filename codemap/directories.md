@@ -185,7 +185,7 @@ compactfs/
 | 独立 Auth / 对等 Gateway / 分层配置 | [Auth入口](../cmd/auth/command.go)、[Gateway入口](../cmd/gw/command.go)、[全局入口](../conf/global.go)、[配置层次](../conf/service.go)、[部署说明](../docs/gateway-auth.md) |
 | 可选多用户隔离与多 AK/SK | [runtime 组装](../cmd/server/namespaces.go)、[metadata scope](../fs/meta/scope.go)、[placement scope](../fs/cluster/placement/scope.go)、[使用与隔离边界](../docs/namespace-multiuser.md) |
 | 在线账号、资源预算与撤销ACK | [Auth管理](../cmd/auth/manage.go)、[Auth身份库](../fs/cluster/auth/store.go)、[Meta账号同步](../cmd/server/accounts.go)、[预算](../cmd/server/resources.go)、[撤销门禁](../fs/cluster/revocation.go) |
-| Meta/Auth加权共识与重建 | [MetaServer](../cmd/server/meta_raft.go)、[AuthServer](../cmd/auth/raft.go)、[authority适配](../fs/cluster/authority/weighted_authority.go)、[加权协议](../utils/raft/protocol.go)、[安全空盘恢复](../utils/raft/recovery.go)、[部署](../docs/weighted-deployment.md) |
+| Meta/Auth加权共识与重建 | [MetaServer](../cmd/server/meta_raft.go)、[运行中安装受控重启](../cmd/server/meta_restart.go)、[AuthServer](../cmd/auth/raft.go)、[authority适配](../fs/cluster/authority/weighted_authority.go)、[加权协议](../utils/raft/protocol.go)、[安全空盘恢复](../utils/raft/recovery.go)、[部署](../docs/weighted-deployment.md) |
 | Meta离线新组与完整日志恢复 | [genesis](../fs/cluster/authority/weighted_genesis.go)、[恢复材料命令](../cmd/server/raft_recovery.go)、[完整及单空间回归](../cmd/server/raft_backup_e2e_test.go)、[恢复指南](../docs/weighted-meta-recovery.md) |
 | DataVolume逻辑定位与去重 | [卷表与精确表示](../fs/cluster/placement/volumes.go)、[分配与发布](../fs/cluster/placement/transaction.go)、[客户端批量探测](../fs/cluster/files/direct_client.go)、[设计与限制](../docs/data-volume.md) |
 | Data修复、迁移、GC与备份保护 | [维护CLI/循环](../cmd/server/maintenance.go)、[全空间根](../cmd/server/roots.go)、[备份生命周期](../cmd/server/backup_protection.go)、[单空间备份CLI](../cmd/server/namespace_backup.go) |

@@ -1,6 +1,6 @@
-# Weighted Raft 本机与有界 InstallSnapshot 验证
+# Weighted Raft 本机、有界 InstallSnapshot 与受控自动重启验证
 
-日期：2026-11-22。环境见[分布式多写验证环境](multiwriter-environment.md)。本步记录 `utils/raft` 的本机 snapshot 保存/恢复、有界远端安装原语和手动 WAL 前缀回收 primitive：leader 可把已持久化、已 applied 的 snapshot 分块发给落后 follower，再由 follower 从 `S+1` 重放；`CompactWAL` 只在显式调用时删除已验证 active snapshot 覆盖的 `<=S` 前缀。`a8ee1e0` 随后完成 Meta 本机 pending-cut 的 fresh native 安装、participant 注册和 Start 前接线；当前进一步完成跨 NodeID pending startup、placement source/local identity rebase 与双摘要 journal。运行中 InstallSnapshot、自动重启/活动 Store 替换、真实三 Meta 子进程/分区和生产 Authority/CLI 自动压缩仍未完成。
+日期：2026-11-22。环境见[分布式多写验证环境](multiwriter-environment.md)。本步记录 `utils/raft` 的本机 snapshot 保存/恢复、有界远端安装原语和手动 WAL 前缀回收 primitive：leader 可把已持久化、已 applied 的 snapshot 分块发给落后 follower，再由 follower 从 `S+1` 重放；`CompactWAL` 只在显式调用时删除已验证 active snapshot 覆盖的 `<=S` 前缀。`a8ee1e0` 随后完成 Meta 本机 pending-cut 的 fresh native 安装、participant 注册和 Start 前接线；跨 NodeID pending startup、placement source/local identity rebase 与双摘要 journal 也已接通。本阶段在不修改 `utils/raft` 的前提下，为运行中远端 `InstallSnapshot` 增加精确的可恢复分类和受控进程内 `MetaServer.Run` 重开，并用真实三 Meta + 三 Data 子进程覆盖追赶与选主后的读回。该重启重新执行全部启动门禁，不是活动 native Store 热替换；WAL 自动压缩仍未启用，跨物理机、分区和掉电未验证。
 
 ## 数据与持久格式
 
@@ -109,7 +109,7 @@ v1 `CPFSAUS1` 仍由新 binary 解码和本机恢复；v1 携带 journal 字段�
 
 创建前要求所有已注册 domain 都有 capture/restore participant，并且 Authority 已处于完整 applied prefix；capture 与普通 Commit/Apply 串行，缺 participant、域长度/校验、header 或总大小错误都不发布。`RestoreLocalSnapshot` 只处理保留全 WAL 的本机恢复：先核对当前 journal 中同一 head 与 domain watermarks，再调用 participant restore，之后 Raft 才从 `S+1` 重放 tail。它不接受独立空盘安装，也不会恢复 Trusted leader 状态。
 
-`Authority.PendingWeightedSnapshot` 通过 `utils/raft.InspectPendingSnapshot` 打开并校验持久 Raft 日志/checkpoint，但不 Start、不恢复 participant、不重放 committed tail；`Authority.InspectLocalSnapshot` 再核对 `CPFSAUS1` 身份、保留 journal 前缀和逐域校验和，返回 caller-owned cut/domain 镜像。`StartWeightedRaft` 在未显式提供 callback 时自动安装 `RestoreLocalSnapshot`，零值快照上限使用 Authority 的 1 GiB 上限。`a8ee1e0` 已在生产 `MetaServer.Run` 按该 cut 安装 fresh namespace/placement、打开最终句柄、注册 participant 和 writerlease，再 Start Raft 重放 tail；`1951598` 收紧 Start 前后一次性资源关闭。该启动路径只处理启动前 durable pending cut；运行中 `RestoreLocalSnapshot` 仍可能要求重启，实时 InstallSnapshot/自动重启或活动 Store 替换尚未接线。
+`Authority.PendingWeightedSnapshot` 通过 `utils/raft.InspectPendingSnapshot` 打开并校验持久 Raft 日志/checkpoint，但不 Start、不恢复 participant、不重放 committed tail；`Authority.InspectLocalSnapshot` 再核对 `CPFSAUS1` 身份、保留 journal 前缀和逐域校验和，返回 caller-owned cut/domain 镜像。`StartWeightedRaft` 在未显式提供 callback 时自动安装 `RestoreLocalSnapshot`，零值快照上限使用 Authority 的 1 GiB 上限。`a8ee1e0` 已在生产 `MetaServer.Run` 按该 cut 安装 fresh namespace/placement、打开最终句柄、注册 participant 和 writerlease，再 Start Raft 重放 tail；`1951598` 收紧 Start 前后一次性资源关闭。该启动路径处理启动前 durable pending cut；运行中的落后 follower 现在通过精确 sentinel 和 Meta supervisor 走同一条受控重开路径，而不是替换活动 Store，详见下节。
 
 后续启动接线进一步允许本机 Authority bbolt 丢失或落后：`prepareMetaSnapshotStartup` 先读取 durable pending v2 cut，要求本地 Raft anchor/hard state 与独立 `InspectSnapshotForConfig` 完整验证，再尝试用保留 journal 校验。若 journal 不可验证，先关闭临时 Authority，`InstallSnapshotBase` 以硬链接 backup 和原子 rename 重建基线，写回 destination NodeID，重开后逐字段核对 version/cluster/peer/incarnation/epoch/role/consensus、last/committed/applied/head/domain watermarks，并确认 Ready/Active/Pending/Term/Leader/Activation/Voting/Fence 均为零。随后才执行 namespace/placement fresh 安装、最终打开、participant/writerlease 注册和 Raft tail 重放。source NodeID 可以不同于 destination，但只能走这条已验证的 base 重写路径；payload、Raft cut、source/destination 身份任一未验证均 fail closed。
 
@@ -207,7 +207,32 @@ CGO_ENABLED=0 GOWORK=off go test ./cmd/server \
   失败时隔离根目录、report 和各子进程日志保留并通过 `t.Log` 输出；成功默认清理，
   `CPFS_META_RESTART_KEEP=1` 时保留。`CPFS_META_RESTART_WORK_ROOT` 只选择隔离父目录。
 
-该真实子进程回归固定在本机同 NodeID 的 base install 路径；跨 NodeID 另有进程内真实 bbolt/weighted Raft 组装测试，但它不是多 Meta 子进程证明。两者都不覆盖多 Meta 选主、真实掉电/torn write/目录 fsync 注入、运行中 InstallSnapshot、WAL 裁剪、跨物理机或吞吐。
+该真实子进程回归固定在本机同 NodeID 的 base install 路径；跨 NodeID 另有进程内真实 bbolt/weighted Raft 组装测试，但它不是多 Meta 子进程证明。这两项早期回归都不覆盖运行中 InstallSnapshot；下一节的三 Meta + 三 Data 子进程测试单独补这一路径。它们仍不覆盖真实掉电/torn write/目录 fsync 注入、WAL 裁剪、跨物理机或吞吐。
+
+## 运行中 InstallSnapshot 的受控自动重启
+
+`fd5e1b1` 在 Authority 增加 `ErrSnapshotRestartRequired` 和进程内 `SnapshotRestartState`。运行中 `RestoreLocalSnapshot` 只有在本地 `InspectLocalSnapshot` 失败、同一已持久 payload 又通过独立的 `InspectSnapshotForConfig` 完整 v2 校验，并且本机 Authority 是可由该 journal 覆盖的安全前缀时，才记录最高 generation/index/term、payload SHA-256、source/destination NodeID 和本地 committed 水位并返回 sentinel-wrapped error。损坏的 `CPFSAUS1`、cluster/node/incarnation/epoch 不符、本地 committed prefix/head 分叉、participant restore 失败以及其他不满足前缀关系的错误仍保持原普通 fail-closed 错误，不会设置重启标记。
+
+`1554ed1` 让 `MetaServer.Run` 在 `StartWeightedRaft` 成功后轮询 typed in-process 标记，不解析日志或错误字符串。命中后先退出运行循环，再由既有 defer 顺序停止 files/native Services、Raft、Authority、HTTP serving/listener、transport、bootstrap 和数据库/路径锁，最后返回携带同一 cut 的 typed sentinel。进程入口的 weighted Meta supervisor 只重试该类型错误：非 sentinel 立即返回；退避从 200 ms 指数增长并响应 ctx；连续相同 generation/index/term 最多重试三次，更高 generation，或同 generation 下更高 index/term，视为进展并重置计数。取消或 SIGTERM 正常返回 nil，不改变正常退出码。
+
+`05f892c` 把“请求重启”和“资源已全部关闭”分开判定。`namespaceServices.Close` 会尝试关闭全部 file services 和 native runtimes，即使其中一个先失败；`MetaServer.Run` 捕获 transport、Authority、HTTP shutdown 及 runtime close 错误。只有所有 cleanup defer 都成功时才返回 sentinel；任一 close 失败就返回不满足 sentinel 检查的 blocked error，记录原 cut 和 cleanup 错误，supervisor 立即退出，不会在旧数据库锁或 listener 可能仍被持有时重新打开。
+
+每次重试都新建 `MetaServer` 并重新执行完整启动门禁：重新绑定 listener、读取/消费 bootstrap 与 Raft durable pending cut、按需安装 Authority base、安装/验证 namespace、placement、writerlease 的 fresh native cut、打开最终句柄、注册 domain/participant、Start Raft restore 并从 `S+1` 重放 tail。它不从未关闭的 listener、Store 或数据库 handle 直接打开第二个实例。
+
+真实 bbolt + 单节点 weighted Raft 测试 `TestRuntimeInstallSnapshotRequiresRestartAndPreservesPublishedCut` 通过实际 `raft.Node.Handle("install_snapshot")` 发出完整 payload，验证 sentinel/typed cut、Raft fail-closed 状态、snapshot 文件关闭前后字节一致，以及重开后 generation/index/term/commit/applied 和 pending payload 未回退。`TestRuntimeInstallSnapshotRestartClassificationFailClosed` 覆盖坏 `CPFSAUS1`、destination identity 不符、本地 journal committed prefix 分叉和本地 inspect 成功但 participant restore 失败，均不设置重启标记。`TestWeightedMetaSupervisor*` 覆盖只重试 typed 信号、无进展上限、更高 cut 进展、取消和成功退出；`TestNamespaceCloseAttemptsAllOwnersAfterFailure` 与 `TestMetaSnapshotRestartCleanupFailureBlocksSupervisorRetry` 注入 file/runtime/Authority close 失败，要求继续尝试其余 owner，并禁止 supervisor 重开。
+
+`bf89cb9` 增加 opt-in 真实产品二进制回归 `TestMetaRuntimeSnapshotInstallAutoRestartRealProcess`：启动三个真实 Meta 和三个真实 Data，写入并 backend-sync `baseline.bin`，SIGKILL 一个落后的 Meta follower，leader 继续写入 `gap.bin` 并通过认证 admin RPC 创建 snapshot，再提交 `tail.bin` 后重新启动该 follower。leader 的真实 `InstallSnapshot` 使该进程记录 `attempt=1` 的 typed 重启，并在同一产品 PID 内重新完成 listener bind、Authority/native base 安装和 tail 重放。测试核对 Authority、namespace、placement 的旧 target backup，已安装 Raft snapshot 的 generation/index/term/payload SHA-256，Raft/namespace/placement 水位，以及 baseline/gap/tail/probe 的逐字节读回。第三个 Meta 配置为 priority 0 不参选，因此停掉原 leader 后只有恢复后的 follower 能当选；最终读回明确经过该自动重开的 Meta。最后以 SIGTERM 停止所有子进程，并检查全部端口可重绑及 Authority 数据库锁已释放。
+
+本机在 `05f892c` 上实际运行一次观察到初始 leader `meta-2`、被停 follower `meta-1`、snapshot generation 1/Raft index 55/term 1/payload 109953 字节；tail 后 Raft last/applied 77、namespace 76、placement 63。命令连续三次通过，总耗时 12.123 秒；三次 snapshot 分别落在 Raft index 55 或 56，payload 长度随选中的 applied cut 变化：
+
+```bash
+CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
+CPFS_META_RESTART_BINARY=/root/compactfs/bin/compactfs \
+  CGO_ENABLED=0 GOWORK=off go test ./cmd/server \
+  -run '^TestMetaRuntimeSnapshotInstallAutoRestartRealProcess$' -count=3
+```
+
+该证据是同机 loopback 的真实 HTTP/产品子进程，不是 mock；它证明自动重开可在三 Meta quorum 与三 Data RF3 路由下完成 follower 追赶和后续选主读回。它仍是受控进程内重启，不是活动 native hot swap，也没有覆盖跨物理机网络、分区、掉电/torn write、WAL 自动压缩或长时间运营压力。
 
 ## Fresh namespace 安装原语
 
@@ -255,6 +280,7 @@ CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 
 ## 仍然明确未完成
 
-- `utils/raft` 已实现有界 InstallSnapshot transport/core primitive 和显式 `CompactWAL` 前缀回收 primitive；WAL 自动裁剪、生产 Authority/CLI 接线和在线成员变更仍未启用。安装可以避免让落后节点重放 snapshot base 之前的全日志，但 InstallSnapshot 本身不删除保留 WAL。
-- 本机 pending-cut、跨 NodeID Authority base 安装和 tail 重放已接入 `MetaServer.Run`；Authority 的 `authority.raft` 也能透传新 operation。placement 启动安装已从 payload 取得 source identity、从目标/初始化路径取得 local identity，以 `VerifySnapshotRebase` 复核最终 candidate，并在 journal v2 分开保存 source/candidate 摘要；旧 journal fail closed。远端 install 的剩余阻塞是运行中 InstallSnapshot、自动重启或活动 Store fresh 替换，以及真实三 Meta 子进程/分区验证。在这些接线完成前不能宣称生产 follower 已可在线追赶，也不能启用 Raft InstallSnapshot/WAL 自动压缩。核心 `CompactWAL` 仍是 manual-only，没有生产调用者。
-- 没有跨文件原子快照、跨物理机/掉电/torn-write 故障注入、跨路径 follower 恢复或百万级 snapshot 性能数据。
+- 运行中远端 `InstallSnapshot` 现在由精确 Authority sentinel 和 weighted Meta supervisor 触发受控进程内 `Run` 重启；这是关闭 listener、Raft、native Store 和数据库后的完整重开，不是活动 native hot swap。
+- 该重启尚未接入 WAL compaction 或 admin 自动触发；`utils/raft.CompactWAL` 与 `Authority.CompactRaftWAL` 仍是 manual-only，没有生产/CLI/admin 调用者。安装本身不删除保留 WAL。
+- 已验证的是本机 loopback 三 Meta + 三 Data 的真实产品子进程自动重开、追赶和新 leader 读回。跨物理机网络、分区、掉电/torn write、目录 fsync 故障注入、跨路径 follower 恢复和百万级 snapshot 性能仍未验证。
+- 没有跨文件原子快照或在线成员变更；客户端仍可能在选主/重开窗口短暂 unavailable，不能把本验证外推为持续可用性或任意故障自动恢复。

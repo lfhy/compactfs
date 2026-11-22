@@ -2,7 +2,7 @@
 
 继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
 
-2026-11-22 更新：`a8ee1e0` 已把 pending `CPFSAUS1` cut 的 fresh namespace/placement 安装、最终打开、participant/writerlease 注册和最后 Start Raft 接入生产；其下第 4 条关于“生产仍未安装 fresh native”的历史描述以本更新为准。远端 Raft InstallSnapshot 仍不得启用，直到跨路径 placement storage identity/rebase 与活动 Store fresh restore 完成。本包新增 manual-only `CompactRaftWAL` 库内门禁，但默认、生产启动、CLI/admin 均未调用；它不替代 InstallSnapshot 或启动重放。
+2026-11-22 更新：pending `CPFSAUS1` cut 的 fresh namespace/placement 安装、最终打开、participant/writerlease 注册和最后 Start Raft 已接入生产。运行中远端 InstallSnapshot 现在只在本地 `InspectLocalSnapshot` 失败、独立 `InspectSnapshotForConfig` 完整验证同一 payload、且本地 journal 是安全可替换前缀时设置进程内 `SnapshotRestartState` 并返回 `ErrSnapshotRestartRequired`；坏 payload、身份不匹配、ahead/分叉和 participant 失败保持普通 fail closed。该标记不授权 hot swap，只供 `cmd/server` 关闭 Meta 全部资源后受控重开。manual-only `CompactRaftWAL` 仍默认关闭且无生产/CLI/admin 调用者；它不替代启动重放，也未由本次重启自动触发。
 
 - namespace 和 placement 使用同一个 Authority 的严格有序提交 gate 与 WAL；不能各自复制后冒充一致前缀。
 - PREPARE 仅持久化，不对客户端暴露。持久 COMMIT 决定不能因超时、取消或 ACK 丢失而回滚；不确定期间关闭客户端读写，恢复对齐后才能重新激活。
@@ -16,7 +16,7 @@
 
 - 单namespace离线恢复必须保留当前完整WAL与所有domain marker。RestoreRecord的AppendRecords显式预留新代数、未发布的副本；AppendRestoreRecords只追加确定mutation，持久化全batch摘要以同计划续作。batch封存前禁止Recover/镜像验证，成功后仍须fresh standby完整重放和门禁激活；普通inactive leader不能借此绕过同步提交。
 
-验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority ./fs/meta`；取消、分区、崩溃、重复及坏序号追加相关 race。
+验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority ./fs/meta`；取消、分区、崩溃、重复及坏序号追加相关 race。运行中 snapshot 恢复另由 `TestRuntimeInstallSnapshotRequiresRestartAndPreservesPublishedCut` 使用真实 bbolt/weighted Raft 和实际 `Handle` 安装，并由 `TestRuntimeInstallSnapshotRestartClassificationFailClosed` 覆盖坏 payload、身份不符、journal 分叉和 participant 失败。
 
 - ReplicaRestoreExactGeneration仅把完整、稳定、inactive的leader检查点克隆为同generation、身份互换的fresh follower；保留全部WAL/hash/domain水位，清Ready/Active，不推进代数或授权领导。调用方必须fence旧身份并配对相同检查点的native DB；缺少Auth灾备seed时不能靠旧JSON+新WAL重建。整套材料的原子发布由组装方负责。
 
@@ -28,7 +28,7 @@
 - `CompactRaftWAL(ctx)` 是 manual-only、默认关闭且无生产/CLI/admin 调用者的 Authority 库门禁。前置必须同时满足 weighted、Authority 未关闭、Raft 已 Start、当前 `Active` leader、一次新 `ReadBarrier` 成功、全部已注册 domain 都有本地 applied watermark 且等于 Authority 的逐域 applied，以及 Raft 进程内 verified snapshot proof 与实际文件/anchor/WAL 校验成功。watermark callback 不在 Authority gate、Raft applyMu 或 writer domain 锁内执行；applyMu 只用于取稳定 cut，并在回调返回后再次核对 status/Raft index/snapshot 未变化。随后把原 ctx 交给 `raft.Node.CompactWAL`，取消原样传播。compact 后重新核对同一 leader/term；变化时即使本地前缀已安全删除也返回错误，结果绝不充当新 term 的读证明。成功结果只描述 `<= active snapshot LastIncludedIndex` 的回收及保留尾部，不承诺 bbolt 文件缩小。新建 snapshot、InstallSnapshot 和 restore 后的 S+1 tail 重放必须完成并在本进程重新建立 proof 后才能再次调用；Runtime install/startup 顺序仍前置于 compaction。
 - `AdminSnapshotHandler` 是 `authority.snapshot.create` 的 admin-only 控制面：只接受严格单个空 `{}`，不接收路径、generation 或 payload；仅调用 `CreateLocalSnapshot`，并把 nil/inactive/非 leader Authority 映射为 unavailable。结果只返回持久检查点描述和 payload SHA-256，不提供 payload、远端安装或 WAL 裁剪能力。
 - Authority payload 使用 `CPFSAUS1` 版本头，v2 绑定 cluster/node/incarnation/epoch、Raft generation/index/term/commit/applied、Authority 静态状态、journal head/domain watermarks、完整 length-framed Authority entries（含 abort）及按 domain 排序的长度/XXH3 镜像；v1 仍可读取，但不能携带 journal section，旧 binary 对新 v2 fail closed。新 v2 的 journal 依次校验连续序号、`Previous`/entry hash、决策连续性、head 和 domain watermarks；本机 inspect 还逐条比对保留 bbolt journal。restore 先核对当前保留 journal 的同一 applied 前缀和 domain watermarks，再调用各 participant；动态 Role/Ready/Active/Term/leader/activation/Ticket 状态不得从快照信任。
-- `StartWeightedRaft` 在调用方未提供 callback 时自动设置本 Authority `RestoreLocalSnapshot`，并把零值 `MaxSnapshotBytes` 提到 Authority 上限；`PendingWeightedSnapshot`/`InspectLocalSnapshot` 允许在 native 打开前读取并校验同一 `CPFSAUS1` cut/domain 镜像（并返回 v2 journal），但仍须在注册全部 domain/participant 后只 Start 一次。v2 journal 目前只进入持久 payload 与校验，尚未用于重建远端 Authority bbolt；Meta 生产启动已接 fresh native 安装，但远端 InstallSnapshot 仍不得启用。该 Authority 本机协调路径仍不是空盘 InstallSnapshot；`utils/raft` 核心已提供有界远端安装原语。现有 `authority.raft` 按 opaque `raft.Request` 转发，`install_snapshot` 不需要新增 Authority RPC；生产启用仍须完成 native cut 安装、callback 和 transport 上限接线。
+- `StartWeightedRaft` 在调用方未提供 callback 时自动设置本 Authority `RestoreLocalSnapshot`，并把零值 `MaxSnapshotBytes` 提到 Authority 上限；`PendingWeightedSnapshot`/`InspectLocalSnapshot` 允许在 native 打开前读取并校验同一 `CPFSAUS1` cut/domain 镜像（并返回 v2 journal），但仍须在注册全部 domain/participant 后只 Start 一次。`RestoreLocalSnapshot` 的正常路径仍要求保留 journal 覆盖同一 head；本地 inspect 失败后只有独立 v2 payload 校验和 `classifyLocalSnapshotReplacement` 的精确前缀关系成功才设置重启状态，任何其他差异原样 fail closed。生产 Meta 启动、跨 NodeID base 安装、fresh native 和 tail 已接线；`authority.raft` 按 opaque `raft.Request` 转发 `install_snapshot`，运行中命中该状态时由外层重启并重新执行这些门禁。该 API 不是活动 Store 替换，也不执行 WAL compaction。
 - `InspectSnapshotForConfig`/`InstallSnapshotBase`/`OpenWithSnapshot` 是隐藏的 Authority bbolt 基线安装原语：只接受经独立来源验证的 v2 `CPFSAUS1`，校验 source/destination 身份、完整 journal/hash/watermark 与 Raft cut，目标必须是未打开的 inactive Authority。已有目标的 committed prefix 必须与新 journal 完全相同；ahead 或分叉 fail closed。替换时先为旧 inode 建唯一 hard-link backup 并同步目录，再原子 rename 已 fsync 的新 DB 并再次同步目录，因此 authority 路径不会出现被移走的窗口；exact-cut 重试只重做目录屏障、不制造 backup。它不安装 Raft DB/native domains，也不替代远端 `install_snapshot` 生产接线。
 
 - [`utils/raft`](../../../utils/raft/AGENTS.md) 独占固定成员加权协议、hard-state/WAL、有界复制和安全空盘票权恢复；本包不读取其私有数据库。算法、权重、日志保留及生命周期约束在其指南维护。

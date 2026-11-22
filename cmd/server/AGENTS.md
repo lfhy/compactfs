@@ -60,9 +60,14 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
   `store.Apply`/AppliedSequence/participant；`writerlease.New` 必须最后注册。全部完成后只调用一次
   `StartWeightedRaft`，不覆盖其默认 `RestoreLocalSnapshot`，因此 target 在 Start 前恰为 candidate cut，同步 Raft
   tail 再从该 cut 重放。跨 NodeID placement participant 必须携带可信 source identity，让 source-authored tail 在
-  local identity pin 下应用。这里只处理启动前 durable pending snapshot；运行中 `RestoreLocalSnapshot` 仍可能要求
-  重启，实时 InstallSnapshot、自动重启或活动 Store 替换、真实三 Meta 子进程/分区验证均未完成。无 pending 路径
-  不得重写 native DB；不要在这里启用 WAL compaction 或运行中 Raft InstallSnapshot。
+  local identity pin 下应用。启动前 durable pending snapshot 走上述安装门禁；运行中 InstallSnapshot 若因本地
+  Authority journal 不覆盖 base 而命中精确 `ErrSnapshotRestartRequired`，`MetaServer.Run` 必须先关闭 Raft、
+  native Services/Store、HTTP listener、transport、Authority 和路径锁，再返回携带 cut 的 typed error。weighted
+  入口只对该类型错误做 200 ms 起指数退避、最多三次无进展的 `MetaServer.Run` 重试；更高 generation/index/term
+  视为进展，非 sentinel 不重试，ctx/SIGTERM 保持正常退出。每次重试都重新绑定 listener 并重跑 pending inspect、
+  Authority base/native install、participant 注册和 Raft restore/tail replay，不能复用未关闭的活动资源。只有全部
+  cleanup defer 成功才返回 sentinel；`namespaceServices.Close` 即使 file service 先失败也继续关闭 native runtimes，
+  任一 runtime/Authority/HTTP/transport close 失败都会转成普通 blocked error，禁止 supervisor 重开。
 - `namespaces.go`、`accounts.go`、`resources.go` 保持共享根 DB、独立 scope/core/cache/codec，
   可信在线 catalog 的资源构造成功后才发布，改名保留 ID。撤销 ACK 用冻结的同一游标；
   先停止全部文件服务，再关各 core 和共享 DB。`storage.ForNamespace` 只借用外层资源。
@@ -91,8 +96,12 @@ Meta leader 切换后的现有正文读取用 2 秒单次、8 秒总限的有界
 NodeID/端口重启；测试核对base/tail读回、新probe提交、`.authority.db.backup-*`的`Last=0`、端口释放和
 子进程归属。`CPFS_META_RESTART_WORK_ROOT`选择隔离父目录，失败保留日志并`t.Log`，
 `CPFS_META_RESTART_KEEP=1`保留成功现场。该子进程回归只覆盖本机Self NodeID base install；跨NodeID另有
-进程内真实bbolt/weighted Raft组装测试，但不是多Meta子进程证明。两者都不表示多Meta、掉电/torn write、
-运行中InstallSnapshot或WAL compaction已启用。详见
+进程内真实bbolt/weighted Raft组装测试，但不是多Meta子进程证明。`TestMetaRuntimeSnapshotInstallAutoRestartRealProcess`
+同样由`CPFS_META_RESTART_BINARY`启用，真实启动3 Meta + 3 Data、SIGKILL落后follower、由leader创建snapshot并写tail，
+再启动follower以触发运行中InstallSnapshot；要求同产品PID内的typed restart、Authority/native backup、精确payload
+SHA与tail重放。第三个Meta为priority 0不参选，停掉原leader后由恢复follower当选并读回全部文件，最终核对端口和
+Authority锁释放。它不覆盖真实掉电/
+torn write、跨物理机/分区、活动native hot swap或WAL compaction。详见
 [快照验证](../../docs/raft-snapshot-validation.md)。
 
 - eventual 在线恢复由 `meta_eventual_snapshot.go` 拥有单份源 spool lease，维护 serial→Files.Quiesce→Home capture 顺序，不反向取 services.mu；捕获释放全部门禁后才传输。StopCaptures 封闭/cancel/join在 services.Close 前，delivery.Close 后才关闭 reader/spool，最后 Home；constructor失败同序回收。目标先 OpenReplicaStore 恢复 intent 再创建receiver，绑定同一稳定引擎，RPC MaxCallDuration覆盖配置snapshot时限；flags/TOML在meta.replication统一绑定snapshot_bytes/snapshot_timeout。

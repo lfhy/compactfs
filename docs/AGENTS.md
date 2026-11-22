@@ -2,13 +2,13 @@
 
 2026-11-22 Array 多 Writer 修复：[array-multiwriter-lock-validation.md](array-multiwriter-lock-validation.md) 保留真实 Local 两实例 Repair/Delete 复活失败、八种布局回归及独立子进程锁竞争；锁不改变 CPFSAO01/卷格式，crash 残留与旧二进制/Afero 边界明确 fail closed。
 
-2026-11-22 更新：`a8ee1e0` 已接 Meta 本机 pending-cut 安装；后续跨 NodeID 启动恢复只在 durable Raft anchor/hard state 与 `InspectSnapshotForConfig` 完整验证后重建 destination Authority base。placement source/local identity、final candidate 复核与 journal v2 双摘要已接线；`utils/raft` 有界 InstallSnapshot primitive 已通过 loopback 多节点测试，另有手动、未接生产调用者的 `CompactWAL` 安全前缀回收 core primitive。运行中 InstallSnapshot、自动重启或活动 Store fresh restore、真实三 Meta 子进程/分区仍阻塞生产远端追赶；生产 Authority/CLI 自动 WAL 压缩未启用。
+2026-11-22 更新：Meta 的 pending-cut 与跨 NodeID 启动恢复已接线；运行中远端 `InstallSnapshot` 现在只在本地 `InspectLocalSnapshot` 失败而独立 `InspectSnapshotForConfig` 完整验证同一 payload、且本地 journal 可安全替换时返回精确 `ErrSnapshotRestartRequired`。weighted Meta 会在关闭 listener、Raft、native Store 和数据库后受控重开 `MetaServer.Run`，仅对 typed sentinel 做最多三次无进展重试；任一资源 close 失败则不重开并返回普通 fatal error。真实三 Meta + 三 Data 产品子进程已验证落后 follower 自动重开、restore/tail replay 和恢复 follower 当选后的读回。该路径不是活动 native hot swap，未接 WAL compaction/CLI/admin 自动触发；跨物理机、分区和掉电未验证。
 
 README 与 performance.md 的近期基准入口按路径列出最近完整测量的日期/版本/缓存/确认边界，并链接原始 MD/JSON。本地热查询、命名修改、五盘数据及 eventual KV 分组展示；A/B配对提升与中位数之比分开。DataVolume功能去重字节不转换为吞吐，也不把旧结果改标为当前HEAD复测。
 
 [Prepared 上传重签验证](multiwriter-renew-object-validation.md)绑定三进程 strict 组中 `direct.prepare → direct.renew_object → RF3 PUT → publish → commit` 的独立 writer 流程：持久 lease epoch 6→7、三节点/upload/attempt 不变、三张新 STS 完成 durable PUT，publish 后 commit 前 mapping 仍为旧正文。原始报告留在 `/data1`；本次只执行 proxy 路由，上传 heartbeat 和已准入慢 PUT 的跨 leader 物理 GC 仍未完成。PUT 鉴权过期后的有界自动重签已由真实 net/http 协议/单元回归覆盖，尚未在该三进程报告中注入过期。
 
-[Weighted Raft 本机与 InstallSnapshot 验证](raft-snapshot-validation.md)记录 `utils/raft` applied 前缀捕获、临时文件校验/fsync/原子发布、bbolt anchor、restore 后 tail 一次重放及坏 payload/旧 generation/anchor 缺失 fail closed；同时记录有界远端 snapshot 分块、staging、durable commit/长度/校验、native restore 与 S+1 追赶、幂等/取消/重试及“快照不投票/不构成 Append ACK”的边界，以及 Authority participant payload、writerlease 完整状态恢复、pending cut 检查和 fresh namespace/placement 安装。WAL 前缀压缩仍未启用，生产 Meta 启动顺序尚未完成。
+[Weighted Raft 本机、InstallSnapshot 与受控自动重启验证](raft-snapshot-validation.md)记录 `utils/raft` applied 前缀捕获、临时文件校验/fsync/原子发布、bbolt anchor、restore 后 tail 一次重放及坏 payload/旧 generation/anchor 缺失 fail closed；同时记录有界远端 snapshot 分块、staging、durable commit/长度/校验、native restore 与 S+1 追赶、幂等/取消/重试及“快照不投票/不构成 Append ACK”的边界。Authority sentinel、Meta 全资源关闭与三次无进展上限、close 失败禁止重开、负控、真实三 Meta + 三 Data 子进程自动重开均有独立测试；WAL 前缀压缩和运营自动触发仍未启用。
 
 [暂停 writer 与 Fence 验证](multiwriter-delayed-writer-validation.md)绑定三进程 strict 组的独立 writer、真实 Data PUT 前 SIGSTOP、admin 精确撤销后的 ESTALE commit，以及跨多数分区和新 leader `FenceAll` 的旧窗口不发布；原始报告留在 `/data1` 隔离目录。暂停点不是已发送 commit frame；已准入的 Data PUT/publish 可以完成但 mapping 不提交，上传 heartbeat、PUT 自动重试和跨 leader 物理 GC 仍明确未完成。
 
