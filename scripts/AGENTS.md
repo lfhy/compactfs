@@ -52,6 +52,8 @@
 
 - `verify-arrays-multiwriter.py` 与 `array-multiwriter-evidence.go` 是 RAID0/1/5/6/10/50/60/EC 的真实多进程 Array 验证入口：helper 通过公开 backend API 打开真实 Local 目录，runner 只用独立子进程、统一 start gate、part/record/tombstone publication gate 和成员目录隔离来测同 key fail-closed、partial-final-stripe 同几何竞争、记录/删除确认边界、丢失/Repair、压缩去重和 SIGKILL marker。直接 Array 布局卷用 `new --config-only` 加 helper `NewArray` 初始化，避免把 core 后台 metadata backup 的额外对象混入阵列集合；EC FUSE 场景关闭 metadata backup。所有证据根必须位于 `/srv/compactfs-xfs/disk4`，运行前拒绝活动 cap1m，源码必须 clean。静态回归：`PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/verify-arrays-multiwriter_test.py`；helper 编译：`CGO_ENABLED=0 GOWORK=off go build -trimpath -o <out> scripts/array-multiwriter-evidence.go`。该工具不把 healthy Local 目录外推为物理盘/跨机、旧 Writer、Afero 或无 TTL 在线接管安全。
 
+  最终 `766eae3` 产品的八布局运行已由 clean `38ea61f` 工具完成，原始 report/artifact SHA 和 unsupported 边界见[并发证据](../docs/multiwriter-arrays-concurrency-766eae3.md)；后续产品路径或 helper 变化必须新跑，不能复用该 report。
+
 - verify-history.py 在新卷真实挂载，比较历史开关，验证覆盖/truncate/rename/unlink、raw preimage 不可变、SIGKILL 与独立 cache 的 backup/rebuild；强杀前核对 PID 命令行属于本次配置，finally 卸载自有挂载。计时之外生成数据，报告记录 dedup 首轮/复用差异，不能当成 fio 或纯编码速度。
 
 - verify-history.py --history-mode backend/journal/both 可比较两种历史模式；journal 功能用例先建立不可压缩 raw baseline 再覆盖，不能把 packed 对象的压缩比例误认为原始单次请求的 codec。不同 Write 确认边界单列，不冒充等价持久性倍数。

@@ -1,0 +1,265 @@
+{
+  "kind": "compactfs-raid-ec-multiwriter-evidence-v1",
+  "date": "2026-11-23",
+  "verdict": "pass",
+  "source": {
+    "base_commit": "766eae32769e0a531c73528afefaaf9495466e7d",
+    "harness_commit": "38ea61ff21d271446932032e35213cb782f01042",
+    "harness_tree": "be96c0591881aa6f03ba4143ea0f593bde86d51e",
+    "product_diff_from_base": [],
+    "source_clean_initial": true,
+    "source_clean_final": true,
+    "source_head_unchanged": true,
+    "source_tree_unchanged": true,
+    "source_files_stable": true,
+    "main_head_observed": "ed59ea5bc24e0a9c0a69253a9cdab6bff9246e6f",
+    "main_clean_at_run": true,
+    "main_product_diff_base_to_observed": []
+  },
+  "artifacts": {
+    "evidence_root": "/srv/compactfs-xfs/disk4/cpfs-raid-ec-mw-766eae3-final",
+    "report": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raid-ec-mw-766eae3-final/matrix/report.json",
+      "sha256": "b697ded18ed941d0792914607aaf1eb417e9f70b6f8c7152927490373707d59c"
+    },
+    "events": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raid-ec-mw-766eae3-final/events.jsonl",
+      "sha256": "519afefa461cf1fc2d0d7775b609ebb81b7c1586edc4e2fcfaa982f048500dec"
+    },
+    "binary": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raid-ec-mw-766eae3.StIGkkas/bin/compactfs-final",
+      "sha256": "2b91fa933c7db75679f6e192aefc17e628d86ba33a6de242df27845143370d24"
+    },
+    "helper": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raid-ec-mw-766eae3.StIGkkas/harness/array_evidence-final",
+      "sha256": "a274e52053a9566f4837484561cd954ca7bffca51c63f71cfcb0a6482ee24457"
+    },
+    "helper_source_sha256": "343741a9854c260a1047b5822ca89017ba82e74c427e5aff341c57f8f91db07f",
+    "runner_sha256": "d21d65f4ef7d230b9241f6be27b42cc8d3aaed6cda3c39ced0b3d23172dd1911",
+    "runner_test_sha256": "521d1829da19ebc0dad6b92d72e242e702dce3f7454d4380cdaebde51d0173b8",
+    "files": 3332,
+    "disk_usage": "685M",
+    "artifacts_stable": true
+  },
+  "commands": [
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/backend ./fs/chunk -count=1",
+      "result": "pass: fs/backend 2.259s, fs/chunk 0.363s"
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/verify-arrays-multiwriter_test.py",
+      "result": "pass: Ran 5 tests, OK"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o ../bin/compactfs-final .",
+      "result": "pass"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o ../harness/array_evidence-final scripts/array-multiwriter-evidence.go",
+      "result": "pass"
+    },
+    {
+      "command": "python3 -B scripts/verify-arrays.py --binary ../bin/compactfs-final --directory ../raid5-smoke-final --levels raid5",
+      "result": "pass",
+      "encoded_bytes": 4221800,
+      "repaired_objects": 6,
+      "elapsed_seconds": 1.098
+    },
+    {
+      "command": "python3 -B scripts/verify-arrays-multiwriter.py --root /srv/compactfs-xfs/disk4/cpfs-raid-ec-mw-766eae3-final --binary /srv/compactfs-xfs/disk4/cpfs-raid-ec-mw-766eae3.StIGkkas/bin/compactfs-final --helper /srv/compactfs-xfs/disk4/cpfs-raid-ec-mw-766eae3.StIGkkas/harness/array_evidence-final --source /srv/compactfs-xfs/disk4/cpfs-raid-ec-mw-766eae3.StIGkkas/src --levels raid0,raid1,raid5,raid6,raid10,raid50,raid60,ec",
+      "result": "pass"
+    }
+  ],
+  "run": {
+    "started_at": "2026-11-22T23:10:02.905962+00:00",
+    "completed_at": "2026-11-22T23:10:21.975709+00:00",
+    "matrix_validation": {
+      "ok": true,
+      "errors": []
+    },
+    "failures": []
+  },
+  "matrix": [
+    {
+      "level": "raid0",
+      "members": 2,
+      "geometry": "1 selected member per object",
+      "final_objects": 7,
+      "final_logical_bytes": 11404353,
+      "concurrent_helpers": 4,
+      "degraded_read_after_loss": false,
+      "redundancy_readback": "unsupported"
+    },
+    {
+      "level": "raid1",
+      "members": 2,
+      "geometry": "2 mirrors",
+      "final_objects": 10,
+      "final_logical_bytes": 14288592,
+      "concurrent_helpers": 4,
+      "degraded_read_after_loss": true,
+      "redundancy_readback": "10 objects, 1 mirror shard lost each"
+    },
+    {
+      "level": "raid5",
+      "members": 3,
+      "geometry": "2 data + 1 parity",
+      "final_objects": 13,
+      "final_logical_bytes": 15876587,
+      "concurrent_helpers": 4,
+      "degraded_read_after_loss": true,
+      "redundancy_readback": "13 objects, 1 data shard lost each"
+    },
+    {
+      "level": "raid6",
+      "members": 4,
+      "geometry": "2 data + 2 parity",
+      "final_objects": 10,
+      "final_logical_bytes": 14288592,
+      "concurrent_helpers": 4,
+      "degraded_read_after_loss": true,
+      "redundancy_readback": "10 objects, 2 data shards lost each"
+    },
+    {
+      "level": "raid10",
+      "members": 4,
+      "geometry": "2 mirror pairs",
+      "final_objects": 11,
+      "final_logical_bytes": 15337487,
+      "concurrent_helpers": 4,
+      "degraded_read_after_loss": true,
+      "redundancy_readback": "11 objects, 1 mirror shard lost each"
+    },
+    {
+      "level": "raid50",
+      "members": 6,
+      "geometry": "2 x (2 data + 1 parity)",
+      "final_objects": 11,
+      "final_logical_bytes": 15337487,
+      "concurrent_helpers": 4,
+      "degraded_read_after_loss": true,
+      "redundancy_readback": "11 objects, 1 data shard lost each"
+    },
+    {
+      "level": "raid60",
+      "members": 8,
+      "geometry": "2 x (2 data + 2 parity)",
+      "final_objects": 11,
+      "final_logical_bytes": 15337487,
+      "concurrent_helpers": 4,
+      "degraded_read_after_loss": true,
+      "redundancy_readback": "11 objects, 2 data shards lost each"
+    },
+    {
+      "level": "ec",
+      "members": 6,
+      "geometry": "4 data + 2 parity",
+      "final_objects": 13,
+      "final_logical_bytes": 15876587,
+      "concurrent_helpers": 4,
+      "degraded_read_after_loss": true,
+      "redundancy_readback": "13 objects, 2 data shards lost each"
+    }
+  ],
+  "totals": {
+    "final_objects": 86,
+    "final_logical_bytes": 117747172,
+    "distinct_concurrent_payload_bytes": 2097409
+  },
+  "capabilities": {
+    "distinct_object_multiwriter_all_levels": true,
+    "same_object_last_commit_unique_all_levels": true,
+    "same_object_competitors_busy_all_levels": true,
+    "same_object_geometry_race_all_levels": true,
+    "same_geometry_partial_final_stripe_levels": ["raid5", "raid6", "raid50", "raid60", "ec"],
+    "busy_competitor_parts_absent_all_levels": true,
+    "lost_member_affected_key_write_fail_closed_all_levels": true,
+    "lost_primary_lock_fail_closed_all_levels": true,
+    "replacement_repair_during_write": true,
+    "rebuilt_member_survives_second_member_loss": true,
+    "repair_delete_no_resurrection": true,
+    "successful_delete_survives_primary_loss_and_repair": true,
+    "failed_write_primary_new_payload_visible": true,
+    "failed_delete_primary_tombstone_or_fallback_boundary_recorded": true,
+    "raid10_50_60_unrelated_group_write_and_sha_readback": true,
+    "raid5_ec_chunk_gzip_dedup_and_busy": true,
+    "raid5_ec_sigkill_lock_fail_closed_and_exact_fingerprint_cleanup": true,
+    "ec_fuse_direct_writer_operation_overlap": true,
+    "partial_stripe_in_place_shared_update": false,
+    "partial_stripe_reason": "not a product primitive; update is whole immutable representation and per-object commit"
+  },
+  "same_object_geometry": {
+    "raid0": {"part_size": 1310731, "stripe_bytes": 0, "partial_final_stripe": false},
+    "raid1": {"part_size": 1310731, "stripe_bytes": 0, "partial_final_stripe": false},
+    "raid5": {"part_size": 786432, "stripe_bytes": 262144, "partial_final_stripe": true},
+    "raid6": {"part_size": 786432, "stripe_bytes": 262144, "partial_final_stripe": true},
+    "raid10": {"part_size": 1310731, "stripe_bytes": 0, "partial_final_stripe": false},
+    "raid50": {"part_size": 786432, "stripe_bytes": 262144, "partial_final_stripe": true},
+    "raid60": {"part_size": 786432, "stripe_bytes": 262144, "partial_final_stripe": true},
+    "ec": {"part_size": 524288, "stripe_bytes": 262144, "partial_final_stripe": true}
+  },
+  "chunk": {
+    "levels": ["raid5", "ec"],
+    "raw_bytes": 2228233,
+    "raw_sha256": "696320d44a7a8859c3863aedc0a38ac2dac4305b27e15f29bf577a3cc85f88dd",
+    "winner_codec": "gzip",
+    "winner_stored_size": 14817,
+    "concurrent_raw_duplicate_class": "busy",
+    "duplicate_gzip_and_zstd_resolve_to_gzip": true,
+    "dedup_tree_unchanged": true,
+    "degraded_and_repaired_read_ok": true
+  },
+  "fuse": {
+    "level": "ec",
+    "members": 6,
+    "geometry": "4 data + 2 parity",
+    "direct_mutation_started_at": "2026-11-22T23:10:21.524363+00:00",
+    "fuse_io_finished_at": "2026-11-22T23:10:21.538416+00:00",
+    "operation_windows_overlap": true,
+    "direct_payload_bytes": 5242897,
+    "direct_payload_sha256": "d27f15205283699c4bdf0bd761020e64fce98f7e2d3d8beedf8ccb98988a0c0b",
+    "fuse_payload_bytes": 9437189,
+    "fuse_payload_sha256": "c5a6e4fd771be383a6406c5cfa96477b7ed430016bd86afa35689744d6765d98",
+    "verified_objects": 4,
+    "verified_bytes": 14680086,
+    "remount_sha256": "c5a6e4fd771be383a6406c5cfa96477b7ed430016bd86afa35689744d6765d98",
+    "unmounted_verify_ok": true,
+    "tcp_ports": []
+  },
+  "cleanup": {
+    "mounts": 0,
+    "owned_processes": 0,
+    "background_children_terminated": 0,
+    "active_cap1m_processes": 0,
+    "data_retained_as_evidence": true,
+    "abandoned_member_locks": 0,
+    "abandoned_member_temporaries": 0,
+    "deliberate_sigkill_spool": {
+      "raid5": {"files": 4, "bytes": 3407179},
+      "ec": {"files": 7, "bytes": 4194611},
+      "other_levels": {"files": 0, "bytes": 0}
+    }
+  },
+  "preflight_observation": {
+    "classification": "unexplained background metadata-backup interference; not reproduced as a RAID/EC concurrency bug",
+    "failure": "metadata/backups/9398.../20261122T230227...db: array members unavailable",
+    "context": "anonymous preflight used full compactfs new and removed a member during background metadata backup",
+    "fresh_probe": {
+      "evidence_root": "/srv/compactfs-xfs/disk4/cpfs-metadata-backup-probe-766eae3",
+      "objects": 1,
+      "bytes": 20480,
+      "verify_ok": true
+    },
+    "final_matrix_mitigation": "new --config-only + backend.NewArray; EC FUSE used --metadata-backup=false"
+  },
+  "not_proven": [
+    "physical disk/controller failure, power loss or torn write",
+    "cross-host backend or shared block-device fencing",
+    "S3 conditional owner semantics against a real provider",
+    "legacy binary or Afero writer interoperability",
+    "online TTL-based owner takeover",
+    "in-place shared partial stripe/parity update",
+    "throughput or performance",
+    "TCP listener or dynamic port allocation; this direct Local/FUSE path has none"
+  ]
+}

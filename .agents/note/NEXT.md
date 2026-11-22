@@ -1,8 +1,8 @@
 # 恢复与下一步
 
-- 2026-11-23 `/data1` 第八轮清理已释放 9,074,425,856 B 并减少 7,421,777 inode，但归档仍占 disk4，受保护用户/AI/FPGA 数据仍在；继续使用 `/srv/compactfs-xfs/disk1`–`disk4` 的隔离工作根，不把新 benchmark、profile 或证据默认写回 `/data1`。
+- 2026-11-23 cap1m（`bd163ca`）与 RAID/EC 八布局多进程并发矩阵（`766eae3` 产品 + clean harness `38ea61f`）均已完成并资格化。阵列矩阵覆盖不同对象并发、同 key/同 partial-final-stripe 几何 fail closed、丢成员/Repair 中写、repair/delete 不复活、chunk 去重与 SIGKILL marker、EC FUSE 操作重叠；详见[证据](../../docs/multiwriter-arrays-concurrency-766eae3.md)。共享 partial stripe 原位更新明确 unsupported，物理盘/掉电、旧 Writer/Afero、S3 和在线 TTL takeover 仍未闭合。下一项用最新 HEAD 的 `benchmark-multiwriter.py --profile smoke --pprof` 采集 CPU/heap/goroutine，并针对数据 PUT 的两次 inventory bbolt fsync、descriptor/object 双 fsync、Meta JSON/base64 编解码和 Raft read-barrier/gate 做逐项优化。每项必须以相同 smoke 数据集和最新 HEAD 的 cap1m/目标回归证明前后差异，不能把 pprof 采样 run 当性能资格。
 
-- 2026-11-23 cap1m 已完成并资格化（`bd163ca`）；下一项立即放行 RAID/EC 八布局真实并发矩阵，随后用最新 HEAD 的 `benchmark-multiwriter.py --profile smoke --pprof` 采集 CPU/heap/goroutine，并针对数据 PUT 的两次 inventory bbolt fsync、descriptor/object 双 fsync、Meta JSON/base64 编解码和 Raft read-barrier/gate 做逐项优化。每项必须以相同 smoke 数据集和最新 HEAD 的 cap1m/目标回归证明前后差异，不能把 pprof 采样 run 当性能资格。
+- 2026-11-23 `/data1` 第八轮清理已释放 9,074,425,856 B 并减少 7,421,777 inode，但归档仍占 disk4，受保护用户/AI/FPGA 数据仍在；继续使用 `/srv/compactfs-xfs/disk1`–`disk4` 的隔离工作根，不把新 benchmark、profile 或证据默认写回 `/data1`。
 
 - 2026-11-23 `/data1` 第七轮只读审计确认自动 SAFE 为 0；不要执行大规模删除。若需要继续腾空间，只能由用户明确扩大 FPGA/证据边界后，按 FIO 整目录、qz01 成对 `.gen/.runs`、Racp62 的顺序逐批归档、SHA/硬链接校验、按 df 增量结算；AI/模型、datanext2、tiered-vgpu、media-gateway、xfstests、cpfs-xfs 不动。Batch0 的 139 个缺失 worktree 注册只回收根盘约 18.9 MB，对 `/data1` 无收益。详见[第七轮审计](../../docs/data1-audit-20261123f.md)。
 

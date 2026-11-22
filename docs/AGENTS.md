@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-23 RAID/EC 八布局真实多进程并发证据见[矩阵](multiwriter-arrays-concurrency-766eae3.md)与[精简 JSON](multiwriter-arrays-concurrency-766eae3.json)：绑定产品基线 `766eae3`、clean harness `38ea61f` 和原始 report/events SHA；覆盖不同对象 4-process 并发、同 key/同 partial-final-stripe 几何 fail closed、丢成员与 Repair 中写、repair/delete 不复活、chunk 去重/SIGKILL marker 和 EC FUSE 操作重叠。共享 partial stripe 原位更新明确 unsupported；证据只限同盘 Local 目录成员，不是物理故障、跨机或吞吐结果。
+
 > 2026-11-23 后续实跑补充：VM hard-reset runner 当前为 28 项静态测试；干净 `ea1a7c6` 的真实三轮已 PASS，见 [VM 证据](vm-hardreset-ea1a7c6.md) 与[精简 JSON](vm-hardreset-ea1a7c6-summary.json)。下文历史条目中的“22/27 项”是增补前数量。
 
 2026-11-23 `server meta|data` 新增显式 opt-in 的独立回环 pprof listener，默认关闭；地址必须为字面 `127.0.0.0/8` 或 `::1`，路由限定标准索引、cmdline、CPU profile、symbol、trace 和六个命名剖面。它不进入业务或 health mux，context 取消与进程退出会 Shutdown 并等待请求；端口 0 的实际地址输出到 stderr。使用和敏感信息边界见[分布式运行与维护](distributed-operations.md#显式回环-pprof-诊断)。

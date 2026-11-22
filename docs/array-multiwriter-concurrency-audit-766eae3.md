@@ -90,3 +90,6 @@ core 的后台 metadata backup，避免把额外的 `metadata/backups/*` 对象�
   原位更新。真实运行验证的是同几何、同 key 竞争在 owner marker 处 fail closed。
 - 不覆盖旧/新二进制混跑、Afero、非 Linux Local、S3 真实条件删除、无 TTL 锁定
   接管、物理盘/控制器故障、跨机 Writer、持续吞吐或全部对象类型的业务栈集成。
+
+本轮设计已在 clean harness `38ea61f` 上用真实产品进程执行并通过；结果、原始
+artifact SHA、失败边界和终态见[并发验证](multiwriter-arrays-concurrency-766eae3.md)。
