@@ -24,7 +24,9 @@ PreVote 不推进接收方 term；真正投票必须先持久 term/votedFor 再�
 
 `ReadBarrier` 使用同一 gate，捕获本机完整日志尾部。当前 term 尚无已提交日志时，先以本次新 noop 建立安全前缀；稳态读取使用本轮新 ReadID 的空 AppendEntries，要求相同 term、精确确认捕获尾部的投票成员权重严格超过一半，再等待这一尾部完整 commit 和 native Apply。旧的心跳、先前轮次的 ACK、缓存 leader 角色或旧 commitIndex 都不能满足本轮屏障。它覆盖先前超时的写入，正常读取不增长 WAL。noop 不调用业务 Apply；Raft index 因此不同于业务 seq。
 
-核心只对 committed command 串行调用 Apply。Apply 必须把数据修改和 native marker 放进同一持久事务；失败会关闭服务准入。每次 Start 都重放全部已提交 WAL，允许 native 空库重新构建，回调必须按 marker 幂等处理。核心不拥有 native 数据库，也不允许 Apply 递归调用 Propose、ReadBarrier 或 Close。
+核心只对 committed command 串行调用 Apply。Apply 必须把数据修改和 native marker 放进同一持久事务；失败会关闭服务准入。每次 Start 先恢复可选的本机 applied snapshot，再从 `S+1` 重放保留的已提交 WAL，允许 native 空库重新构建，回调必须按 marker 幂等处理。核心不拥有 native 数据库，也不允许 Apply 递归调用 Propose、ReadBarrier 或 Close。
+
+`CreateSnapshot(ctx, capture)` 在 `applyMu` 与当前状态锁内取得精确 applied prefix，`capture` 返回 opaque payload；快照 header 记录 generation、lastIncludedIndex/term、commit、applied、cluster/node/config hash、长度和 XXH3。payload 与 header 先写同目录临时文件、校验、fsync，再原子 rename 并 Sync 目录，随后在 bbolt 写本地 anchor。恢复要求 hard commit 不早于快照、term 与保留日志锚点一致；restore 成功后才重放 tail。它不裁剪 WAL、不发送 InstallSnapshot，也不让快照参与选举、ACK 或读屏障。`MaxSnapshotBytes` 默认 64 MiB，旧 generation、缺文件、缺 restore callback、半发布或校验失败均拒绝启动。
 
 ## 首次初始化与空盘恢复
 
@@ -47,7 +49,7 @@ PreVote 不推进接收方 term；真正投票必须先持久 term/votedFor 再�
 
 Open 只打开和验证磁盘；Start 先重放 committed WAL，再开始选举和复制。Call/Apply 必须响应 context 取消。Close 取消内部任务，等待 RPC、选举和 Apply 退出后关闭 bbolt；并发 Close 等待同一次关闭结果。
 
-日志目前完整保留，不做 snapshot 安装或压缩，也没有在线 weighted membership change。落后节点从保留的完整 WAL 重建。追赶受 MaxBatchEntries 与 MaxBatchBytes 双重限制；MaxBatchBytes 默认 8 MiB，单条大日志可以独占一批，但仍受 MaxEntryBytes 限制。RPC 组装方还必须为 JSON/base64 封装预留消息上限。
+日志目前完整保留，也不做远端 snapshot 安装或压缩；没有在线 weighted membership change。本机 snapshot 只是 applied 恢复锚点，落后节点仍从保留的完整 WAL 重建。追赶受 MaxBatchEntries 与 MaxBatchBytes 双重限制；MaxBatchBytes 默认 8 MiB，单条大日志可以独占一批，但仍受 MaxEntryBytes 限制。RPC 组装方还必须为 JSON/base64 封装预留消息上限。
 
 namespace、placement 的 native marker 和一致快照仍由 Authority 组装层协调。不能把两个独立时点的 native 文件称为同一个 checkpoint；本核心也没有承诺对多个独立数据库提供跨库原子事务。FUSE、Afero 与 blk 的远程入口复用上层 core 和同一元数据门禁，不另设导出协议的共识路径。
 
@@ -59,6 +61,6 @@ CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft ./fs/cluster/authority -coun
 CGO_ENABLED=0 GOWORK=off go vet ./utils/raft ./fs/cluster/authority
 ```
 
-测试以真实 HTTP 三节点覆盖加权分区、旧 leader 的读写屏障、冲突日志尾替换、有界批次与单条大日志、重启完整重放、空盘 voter 安全恢复、丢失权重多数时拒绝恢复、同 term 投票持久化、committed prefix 不可覆盖、Apply 失败关门以及取消和并发关闭。它们验证这些实现边界，不代表 snapshot 压缩或在线成员变更已经实现。
+测试以真实 HTTP 三节点覆盖加权分区、旧 leader 的读写屏障、冲突日志尾替换、有界批次与单条大日志、重启完整重放、空盘 voter 安全恢复、丢失权重多数时拒绝恢复、同 term 投票持久化、committed prefix 不可覆盖、Apply 失败关门以及取消和并发关闭。本地 snapshot 测试另外覆盖 applied 捕获与 Apply 串行、restore 后 tail 一次重放、payload/长度/generation/anchor 失败关闭。它们验证这些实现边界，不代表远端 snapshot 安装、日志压缩或在线成员变更已经实现；详见[本地 snapshot 验证](raft-snapshot-validation.md)。
 
 控制面读屏障的测量条件与前后对照见 [weighted-raft-validation-20261109.md](weighted-raft-validation-20261109.md)。

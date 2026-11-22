@@ -35,8 +35,10 @@ type Config struct {
 	Bootstrap                                      bool // Only provision an entirely new cluster; never use to reopen a lost voter disk.
 	Call                                           func(context.Context, string, Request) (Response, error)
 	Apply                                          func(context.Context, uint64, uint64, []byte) error
+	RestoreSnapshot                                func(context.Context, Snapshot) error
 	ElectionTimeout, HeartbeatInterval, RPCTimeout time.Duration
 	MaxEntryBytes, MaxBatchEntries, MaxBatchBytes  int
+	MaxSnapshotBytes                               int
 }
 
 type Entry struct {
@@ -79,16 +81,19 @@ type Response struct {
 }
 
 type Status struct {
-	VotingReady bool   `json:"voting_ready"`
-	Term        uint64 `json:"term"`
-	Role        string `json:"role"`
-	LeaderID    string `json:"leader_id"`
-	Commit      uint64 `json:"commit"`
-	Applied     uint64 `json:"applied"`
-	Last        uint64 `json:"last"`
-	ConfigHash  string `json:"config_hash"`
-	Ready       bool   `json:"ready"`
-	Error       string `json:"error,omitempty"`
+	VotingReady        bool   `json:"voting_ready"`
+	Term               uint64 `json:"term"`
+	Role               string `json:"role"`
+	LeaderID           string `json:"leader_id"`
+	Commit             uint64 `json:"commit"`
+	Applied            uint64 `json:"applied"`
+	Last               uint64 `json:"last"`
+	SnapshotIndex      uint64 `json:"snapshot_index,omitempty"`
+	SnapshotTerm       uint64 `json:"snapshot_term,omitempty"`
+	SnapshotGeneration uint64 `json:"snapshot_generation,omitempty"`
+	ConfigHash         string `json:"config_hash"`
+	Ready              bool   `json:"ready"`
+	Error              string `json:"error,omitempty"`
 }
 
 type weightedHardState struct {
@@ -105,6 +110,7 @@ type weightedHardState struct {
 
 var weightedStateBucket = []byte("weighted-raft-state-v1")
 var weightedLogBucket = []byte("weighted-raft-log-v1")
+var weightedSnapshotBucket = []byte("weighted-raft-snapshot-v1")
 
 // Node owns its own WAL. It does not compact: an empty learner/voter
 // receives the complete retained log. Apply must durably and idempotently apply
@@ -114,11 +120,15 @@ type Node struct {
 	cfg                                           Config
 	db                                            *bolt.DB
 	mu                                            sync.Mutex
+	applyMu                                       sync.Mutex
+	snapshotMu                                    sync.Mutex
 	state                                         weightedHardState
 	members                                       map[string]Member
 	total                                         uint64
 	maxPriority                                   uint32
 	last, lastTerm, applied                       uint64
+	snapshot                                      snapshotState
+	pendingSnapshot                               *Snapshot
 	activity                                      uint64
 	role, leader                                  string
 	ready, starting, started, closed, campaigning bool
@@ -149,6 +159,12 @@ func weightedChecksum(v any) string {
 func weightedEntryChecksum(e Entry) string            { e.Checksum = ""; return weightedChecksum(e) }
 func weightedHardChecksum(s weightedHardState) string { s.Checksum = ""; return weightedChecksum(s) }
 func weightedKey(i uint64) []byte                     { var b [8]byte; binary.BigEndian.PutUint64(b[:], i); return b[:] }
+func weightedConfigHash(clusterID string, members []Member) string {
+	return weightedChecksum(struct {
+		ClusterID string
+		Members   []Member
+	}{clusterID, members})
+}
 
 // Open validates durable identity, checksums and the entire log.
 // It does not elect, accept RPC, or invoke Apply until Start is called.
@@ -177,11 +193,17 @@ func Open(cfg Config) (*Node, error) {
 	if cfg.MaxBatchBytes == 0 {
 		cfg.MaxBatchBytes = 8 << 20
 	}
+	if cfg.MaxSnapshotBytes == 0 {
+		cfg.MaxSnapshotBytes = 64 << 20
+	}
 	if cfg.MaxBatchBytes < 1 || cfg.MaxBatchBytes > 64<<20 {
 		return nil, errors.New("invalid weighted raft batch byte limit")
 	}
 	if cfg.MaxEntryBytes < 1 || cfg.MaxEntryBytes > 64<<20 || cfg.MaxBatchEntries < 1 || cfg.MaxBatchEntries > 1024 {
 		return nil, errors.New("invalid weighted raft limits")
+	}
+	if cfg.MaxSnapshotBytes < 1 || cfg.MaxSnapshotBytes > 1<<30 {
+		return nil, errors.New("invalid weighted raft snapshot limit")
 	}
 	if len(cfg.Members) == 0 {
 		cfg.Members = []Member{{ID: cfg.NodeID, Weight: 1, Priority: 100}}
@@ -217,10 +239,7 @@ func Open(cfg Config) (*Node, error) {
 	if len(members) > 1 && cfg.Call == nil {
 		return nil, errors.New("weighted raft transport required")
 	}
-	hash := weightedChecksum(struct {
-		ClusterID string
-		Members   []Member
-	}{cfg.ClusterID, cfg.Members})
+	hash := weightedConfigHash(cfg.ClusterID, cfg.Members)
 	if err := os.MkdirAll(cfg.Directory, 0700); err != nil {
 		return nil, err
 	}
@@ -238,6 +257,9 @@ func Open(cfg Config) (*Node, error) {
 		}
 		logs, e := tx.CreateBucketIfNotExists(weightedLogBucket)
 		if e != nil {
+			return e
+		}
+		if _, e = tx.CreateBucketIfNotExists(weightedSnapshotBucket); e != nil {
 			return e
 		}
 		raw := b.Get([]byte("hard"))
@@ -278,6 +300,9 @@ func Open(cfg Config) (*Node, error) {
 		}
 		return nil
 	})
+	if err == nil {
+		err = r.loadSnapshotLocked()
+	}
 	if err == nil {
 		err = utils.SyncDir(cfg.Directory)
 	}
@@ -406,7 +431,7 @@ func (r *Node) resetElectionLocked() {
 func (r *Node) Status() Status {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := Status{VotingReady: r.state.VotingReady, Term: r.state.Term, Role: r.role, LeaderID: r.leader, Commit: r.state.Commit, Applied: r.applied, Last: r.last, ConfigHash: r.state.ConfigHash, Ready: r.ready && !r.closed && r.fatal == nil}
+	s := Status{VotingReady: r.state.VotingReady, Term: r.state.Term, Role: r.role, LeaderID: r.leader, Commit: r.state.Commit, Applied: r.applied, Last: r.last, SnapshotIndex: r.snapshot.LastIncludedIndex, SnapshotTerm: r.snapshot.LastIncludedTerm, SnapshotGeneration: r.snapshot.Generation, ConfigHash: r.state.ConfigHash, Ready: r.ready && !r.closed && r.fatal == nil}
 	if r.fatal != nil {
 		s.Error = r.fatal.Error()
 	}
@@ -438,7 +463,10 @@ func (r *Node) Start(ctx context.Context) error {
 	stopClose := context.AfterFunc(r.ctx, stop)
 	defer stop()
 	defer stopClose()
-	err := r.applyCommitted(startup)
+	err := r.restoreSnapshot(startup)
+	if err == nil {
+		err = r.applyCommitted(startup)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.starting = false
@@ -462,24 +490,29 @@ func (r *Node) Start(ctx context.Context) error {
 }
 func (r *Node) applyCommitted(ctx context.Context) error {
 	for {
+		r.applyMu.Lock()
 		r.mu.Lock()
 		if r.fatal != nil {
 			err := r.fatal
 			r.mu.Unlock()
+			r.applyMu.Unlock()
 			return err
 		}
 		if err := ctx.Err(); err != nil {
 			r.mu.Unlock()
+			r.applyMu.Unlock()
 			return err
 		}
 		if r.applied >= r.state.Commit {
 			r.mu.Unlock()
+			r.applyMu.Unlock()
 			return nil
 		}
 		e, err := r.entryLocked(r.applied + 1)
 		if err != nil {
 			r.failLocked(err)
 			r.mu.Unlock()
+			r.applyMu.Unlock()
 			return err
 		}
 		r.mu.Unlock()
@@ -490,11 +523,13 @@ func (r *Node) applyCommitted(ctx context.Context) error {
 		if err != nil {
 			r.failLocked(err)
 			r.mu.Unlock()
+			r.applyMu.Unlock()
 			return err
 		}
 		r.applied = e.Index
 		r.signalLocked()
 		r.mu.Unlock()
+		r.applyMu.Unlock()
 	}
 }
 func (r *Node) Close() error {
@@ -514,10 +549,12 @@ func (r *Node) Close() error {
 	r.signalLocked()
 	r.mu.Unlock()
 	r.wg.Wait()
+	r.snapshotMu.Lock()
 	r.mu.Lock()
 	r.closeErr = r.db.Close()
 	close(r.closeDone)
 	err := r.closeErr
 	r.mu.Unlock()
+	r.snapshotMu.Unlock()
 	return err
 }
