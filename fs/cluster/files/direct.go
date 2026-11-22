@@ -561,7 +561,10 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 			refs = []wireRef{q.Reference}
 		}
 		if err := s.commitDirect(ctx, ef, l, refs); err != nil {
-			return failure(err), nil
+			// Admission failures are ownership outcomes, not generic I/O. Keep
+			// ESTALE visible through the wire so a delayed writer can distinguish a
+			// fenced commit from an ambiguous backend error.
+			return failure(s.leaseError(err)), nil
 		}
 		s.dropLease(q.Lease)
 		return reply{}, nil

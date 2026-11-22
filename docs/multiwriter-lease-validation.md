@@ -57,7 +57,6 @@ CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/writerlease ./fs/replica ./f
 
 ## 尚未完成
 
-- 管理侧精确 Revoke/Fence 已提供仅 admin 可用的认证 RPC；尚未封装独立的 `cpfs` 管理子命令。慢上传路径已有协议续租，但尚无三进程暂停/选主后的真实端到端故障证明。
-- 本轮没有运行三进程“暂停旧 writer、选主、恢复迟到 commit”的真实故障用例；下一步必须保留并在 runner 中执行。
+- 三进程暂停 writer、admin 精确撤销后迟到 commit 和跨选主 `FenceAll` 已完成真实回归；旧 writer 不能在撤销/换代后发布窗口，新 writer 映射在后续 Meta 强杀、authority 丢失和 RF3 修复后保持，详见[暂停 writer 与 Fence 验证](multiwriter-delayed-writer-validation.md)。管理侧 Revoke/Fence 仍只有认证 RPC，尚未封装独立 `cpfs` 管理子命令。
 - writerlease event version 2 已覆盖新 reader 对 v1/v2 的 WAL 重放与 mismatch fail-closed；尚未在升级/回滚演练中启动旧 binary 读取新日志。回滚边界保持“恢复旧 Authority journal/备份”，不提供降级重写。
 - 数据对象本身不可变，被 fence 或撤销的 writer 已上传的孤儿对象仍按现有安全回收边界处理；不能据此宣称跨 leader 物理 GC 已完成。

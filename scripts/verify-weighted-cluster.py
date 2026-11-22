@@ -33,6 +33,7 @@ import (
  "fmt"
  "io"
  "os"
+ "strconv"
  "time"
  "github.com/lfhy/compactfs/fs/cluster"
  clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
@@ -55,6 +56,8 @@ func main() {
   c,err=clusterfs.Dial(ctx,clusterfs.ClientConfig{Server:os.Args[3],ClusterID:cfg.ClusterID,NodeID:cfg.MetaNodeID,AccessKeyID:cfg.AccessKeyID,SecretAccessKey:cfg.SecretAccessKey,NamespaceID:cfg.NamespaceID,DataRoute:"proxy"})
   if err!=nil{fail(err)};defer c.Close()
   payload,e:=os.ReadFile(os.Args[5]);if e!=nil{fail(e)}
+  offset:=int64(0)
+  if len(os.Args)>6 {offset,e=strconv.ParseInt(os.Args[6],10,64);if e!=nil{fail(e)}}
   var n int
   switch os.Args[1] {
   case "write":
@@ -67,11 +70,22 @@ func main() {
    got:=make([]byte,len(payload));n,err=f.ReadAt(ctx,got,0)
    if err==io.EOF{err=nil};if err==nil&&(n!=len(payload)||!bytes.Equal(got,payload)){err=fmt.Errorf("complete read-back differs: %d",n)}
    if closeErr:=f.Close(ctx);err==nil{err=closeErr}
+  case "write-range":
+   entry,e:=c.Lookup(ctx,1,os.Args[4]);if e!=nil{fail(e)}
+   f,e:=c.OpenData(ctx,entry.Inode);if e!=nil{fail(e)}
+   n,err=f.WriteAt(ctx,payload,offset);if err==nil&&n!=len(payload){err=io.ErrShortWrite};if err==nil{err=f.Sync(ctx,true)}
+   if closeErr:=f.Close(ctx);err==nil{err=closeErr}
+  case "read-range":
+   entry,e:=c.Lookup(ctx,1,os.Args[4]);if e!=nil{fail(e)}
+   f,e:=c.OpenData(ctx,entry.Inode);if e!=nil{fail(e)}
+   got:=make([]byte,len(payload));n,err=f.ReadAt(ctx,got,offset)
+   if err==io.EOF{err=nil};if err==nil&&(n!=len(payload)||!bytes.Equal(got,payload)){err=fmt.Errorf("range read-back differs: offset=%d bytes=%d",offset,n)}
+   if closeErr:=f.Close(ctx);err==nil{err=closeErr}
   case "absent":
    if _,e:=c.Lookup(ctx,1,os.Args[4]); !errors.Is(e,meta.ErrNotFound){err=fmt.Errorf("expected absent path: %v",e)}
   default:err=fmt.Errorf("unknown SDK operation")
   }
-  result=map[string]any{"operation":os.Args[1],"path":os.Args[4],"bytes":n,"volume_id":c.VolumeID(),"verified":err==nil}
+  result=map[string]any{"operation":os.Args[1],"path":os.Args[4],"offset":offset,"bytes":n,"volume_id":c.VolumeID(),"verified":err==nil}
  }
  if err!=nil{fail(err)}
  if err=json.NewEncoder(os.Stdout).Encode(result);err!=nil{fail(err)}
@@ -253,6 +267,9 @@ finally:terminate()
 
     def stop(item, sig=signal.SIGTERM):
         process = item['process']
+        if item.get('paused') and process.poll() is None:
+            process.send_signal(signal.SIGCONT)
+            item['paused'] = False
         if process.poll() is not None:
             return
         def remote_signal(value):
@@ -332,10 +349,13 @@ print(json.dumps(values))'''
     def discover(url):
         return get_json(url + '/v1/gateway/discover')
 
-    def sdk(operation, name, endpoint=None, must_fail=False):
+    def sdk(operation, name, endpoint=None, must_fail=False, payload_file=None, offset=None):
         started = time.monotonic()
         probe_env = dict(env, CPFS_TEST_NO_QUORUM='1' if must_fail else '0')
-        result = subprocess.run(recorded([root/'probe', operation, credentials/'client.json', endpoint or local_gw, name, root/'payload']),
+        argv = [root/'probe', operation, credentials/'client.json', endpoint or local_gw, name, payload_file or root/'payload']
+        if offset is not None:
+            argv.append(offset)
+        result = subprocess.run(recorded(argv),
                                 capture_output=True, text=True, env=probe_env, timeout=20 if must_fail else 100)
         if must_fail:
             assert result.returncode > 0, 'minority accepted ' + operation + ' on ' + name
@@ -348,6 +368,64 @@ print(json.dumps(values))'''
         item['seconds'] = time.monotonic() - started
         report['operations'].append(item)
         return item
+
+    def start_helper(name, helper, argv):
+        logfile = open(root / (name + '.log'), 'ab', buffering=0)
+        logs.append(logfile)
+        process = subprocess.Popen(recorded([helper] + [str(value) for value in argv]), env=env, stdout=logfile, stderr=logfile)
+        item = {'process': process, 'remote': False, 'name': name}
+        processes.append(item)
+        return item
+
+    def admin(action, endpoint, request=None):
+        argv = [root/'writerlease-admin', '-action', action, '-cluster-config', credentials/'admin.json', '-endpoint', endpoint]
+        if request is not None:
+            request_path = root / ('writerlease-' + action + '.json')
+            request_path.write_text(json.dumps(request))
+            argv += ['-request', request_path]
+        result = subprocess.run(recorded(argv), env=env, capture_output=True, text=True, timeout=30)
+        if result.returncode:
+            raise RuntimeError('writerlease ' + action + ' failed: ' + result.stderr[-3000:])
+        return json.loads(result.stdout)
+
+    def paused_writer(name, file_name, payload, offset, barrier, expect):
+        directory = root / barrier
+        directory.mkdir()
+        payload_path = root / (barrier + '.payload')
+        payload_path.write_bytes(payload)
+        item = start_helper(name, root/'delayed-writer', [
+            '-server', local_gw, '-credentials', credentials/'client.json', '-route', 'proxy',
+            '-barrier', directory, '-path', file_name, '-payload', payload_path, '-offset', str(offset),
+            '-marker', 'writer-put', '-resume', 'writer-resume', '-result', directory/'result.json',
+            '-expect', expect])
+        wait(lambda: (directory/'writer-put').exists(), name + ' reaches the first Data PUT', [item])
+        plan = json.loads((directory/'writer-plan.json').read_text())
+        assert plan['inode'] > 0 and plan['offset'] == offset and plan['bytes'] == len(payload), plan
+        item['process'].send_signal(signal.SIGSTOP)
+        item['paused'] = True
+        return item, directory, plan
+
+    def matching_lease(endpoint, plan):
+        def found():
+            result = admin('list', endpoint)
+            matches = [record for record in (result.get('leases') or [])
+                       if record['file_id'] == plan['inode'] and record['start'] == plan['offset']
+                       and record['end'] == plan['offset'] + plan['bytes'] and record['writer_id'] == 'client']
+            return (result, matches[0]) if len(matches) == 1 else None
+        return wait(found, 'the paused writer has exactly one durable lease')
+
+    def resume_writer(item, directory):
+        (directory/'writer-resume').write_text('')
+        item['process'].send_signal(signal.SIGCONT)
+        item['paused'] = False
+        wait(lambda: item['process'].poll() is not None, item['name'] + ' exits after its delayed RPC', seconds=60)
+        result_path = directory/'result.json'
+        if not result_path.exists():
+            raise RuntimeError(item['name'] + ' produced no result; log=' + str(root/(item['name']+'.log')))
+        result = json.loads(result_path.read_text())
+        if item['process'].returncode:
+            raise RuntimeError(item['name'] + ' rejected an expected outcome: ' + repr(result))
+        return result
 
     def statuses():
         values = {}
@@ -492,9 +570,23 @@ print(json.dumps(values))'''
         (root/'probe.go').write_text(PROBE)
         subprocess.run(['go', 'build', '-trimpath', '-o', str(root/'probe'), str(root/'probe.go')], cwd=Path(__file__).resolve().parent.parent,
                        env=dict(os.environ, CGO_ENABLED='0', GOWORK='off'), check=True, timeout=120)
+        for name in ('delayed-writer', 'writerlease-admin'):
+            subprocess.run(['go', 'build', '-trimpath', '-o', str(root/name), str(Path(__file__).resolve().parent/('verify-'+name+'.go'))],
+                           cwd=Path(__file__).resolve().parent.parent,
+                           env=dict(os.environ, CGO_ENABLED='0', GOWORK='off'), check=True, timeout=120)
         payload = random.Random(20261109).randbytes(args.mib*1048576)
         (root/'payload').write_bytes(payload)
         report['dataset_blake2b'] = hashlib.blake2b(payload).hexdigest()
+        delayed_window = 1 << 20
+        delayed_seed = bytes([0x11]) * delayed_window + bytes([0x22]) * delayed_window
+        delayed_old = bytes([0xA1]) * delayed_window
+        delayed_old_failover = bytes([0xA3]) * delayed_window
+        delayed_new = bytes([0xB2]) * delayed_window
+        report['delayed_writer_window'] = delayed_window
+        report['delayed_writer_seed_blake2b'] = hashlib.blake2b(delayed_seed).hexdigest()
+        report['delayed_writer_old_blake2b'] = hashlib.blake2b(delayed_old).hexdigest()
+        report['delayed_writer_failover_old_blake2b'] = hashlib.blake2b(delayed_old_failover).hexdigest()
+        report['delayed_writer_new_blake2b'] = hashlib.blake2b(delayed_new).hexdigest()
         auth_port = port()
         auth = start('auth', ['-gw', local_gw, 'auth', '-c', empty, '--cluster-config', credentials/'auth.json', '--host', '127.0.0.1', '--port', auth_port,
                               '--advertise', 'http://127.0.0.1:'+str(auth_port), '--state', root/'auth/state.db', '--mesh-key', mesh_key])
@@ -511,6 +603,36 @@ print(json.dumps(values))'''
         report['gateway_tcp_connections'] = gateway_connections()
         if args.local_only:
             report['checks'].append('three independent Meta processes replicate over real TCP and Gateway routes; separate RF3 Data directories return every confirmed byte')
+            step('pause an independent writer, revoke its durable lease, and require its delayed commit to fail stale')
+            (root/'delayed-seed').write_bytes(delayed_seed)
+            (root/'delayed-seed-0').write_bytes(delayed_seed[:delayed_window])
+            (root/'delayed-seed-1').write_bytes(delayed_seed[delayed_window:])
+            (root/'delayed-old').write_bytes(delayed_old)
+            (root/'delayed-old-failover').write_bytes(delayed_old_failover)
+            (root/'delayed-new').write_bytes(delayed_new)
+            sdk('write', 'delayed-window.bin', payload_file=root/'delayed-seed')
+            sdk('read', 'delayed-window.bin', payload_file=root/'delayed-seed')
+            admin_writer, admin_barrier, admin_plan = paused_writer(
+                'admin-delayed-writer', 'delayed-window.bin', delayed_old, delayed_window, 'admin-delay', 'stale')
+            admin_snapshot, admin_lease = matching_lease(meta_bases[first_leader], admin_plan)
+            report['delayed_writer_fence_before'] = admin_snapshot['fence']
+            report['delayed_writer_revoked_lease'] = {'id': admin_lease['id'], 'epoch': admin_lease['epoch'], 'fence': admin_lease['fence']}
+            revoked = admin('revoke', meta_bases[first_leader], {
+                'id': admin_lease['id'], 'epoch': admin_lease['epoch'],
+                'reason': 'weighted delayed writer admission regression'})
+            assert revoked['revoked'] == 1 and revoked['fence'] == admin_lease['fence'], revoked
+            admin_result = resume_writer(admin_writer, admin_barrier)
+            assert admin_result['outcome'] == 'stale' and 'writer lease' in admin_result.get('error', '').lower(), admin_result
+            sdk('read', 'delayed-window.bin', payload_file=root/'delayed-seed')
+            report['delayed_admin_revoke'] = {'result': admin_result, 'revoked': revoked}
+            report['checks'].append('a SIGSTOP-paused independent writer keeps a durable lease; an authenticated admin exact revoke reaches the shared admission gate and its resumed Data PUT/publish cannot commit the old window')
+            step('pause a second writer across a real Meta majority partition and inspect the new leader fence generation')
+            sdk('write', 'failover-window.bin', payload_file=root/'delayed-seed')
+            sdk('read', 'failover-window.bin', payload_file=root/'delayed-seed')
+            failover_writer, failover_barrier, failover_plan = paused_writer(
+                'failover-delayed-writer', 'failover-window.bin', delayed_old_failover, delayed_window, 'failover-delay', 'error')
+            failover_snapshot, failover_lease = matching_lease(meta_bases[first_leader], failover_plan)
+            report['paused_failover_lease'] = {'id': failover_lease['id'], 'epoch': failover_lease['epoch'], 'fence': failover_lease['fence']}
             step('partition the active Meta from both other voters without stopping any service')
             wait(lambda: all(links[first_leader, dst].connected() for dst in range(3) if dst != first_leader),
                  'active leader established both fault-controlled TCP links')
@@ -522,6 +644,23 @@ print(json.dumps(values))'''
             partition_leader = leader(exclude=(first_leader,))
             report['partition_isolated'], report['partition_leader'] = first_leader+1, partition_leader+1
             wait_data(partition_leader)
+            def paused_lease_fenced():
+                value = admin('list', meta_bases[partition_leader])
+                live = {record['id'] for record in (value.get('leases') or [])}
+                if failover_lease['id'] in live or value['fence'] <= failover_snapshot['fence']:
+                    return None
+                return value
+            fenced = wait(paused_lease_fenced, 'new Meta leader durably fences the paused writer generation')
+            report['paused_failover_fenced'] = {'fence': fenced['fence'], 'leases': fenced['leases']}
+            sdk('write-range', 'failover-window.bin', payload_file=root/'delayed-new', offset=0)
+            sdk('read-range', 'failover-window.bin', payload_file=root/'delayed-new', offset=0)
+            sdk('read-range', 'failover-window.bin', payload_file=root/'delayed-seed-1', offset=delayed_window)
+            failover_result = resume_writer(failover_writer, failover_barrier)
+            assert failover_result['outcome'] != 'success', failover_result
+            sdk('read-range', 'failover-window.bin', payload_file=root/'delayed-new', offset=0)
+            sdk('read-range', 'failover-window.bin', payload_file=root/'delayed-seed-1', offset=delayed_window)
+            report['paused_failover_result'] = failover_result
+            report['checks'].append('the paused old writer cannot publish after the isolated old leader and new leader FenceAll; the new writer window remains visible and the old window remains unchanged on the same inode')
             sdk('write', 'after-partition')
             sdk('read', 'after-partition')
             sdk('absent', 'isolated-write')
@@ -581,6 +720,7 @@ shutil.rmtree(target)'''
             ssh(['python3', '-c', code, remote_root], capture_output=True)
         meta_nodes[2] = start_meta(2)
         wait(lambda: (value := statuses().get(2)) and value.get('ready') and value.get('committed', 0) > 0, 'empty remote Meta reconstructs all native domains and voting hard state')
+        leader()
         sdk('read', 'before-failover')
         sdk('read', 'after-failover')
         report['checks'].append('Meta starts without its owned native DB/WAL/Raft state after bootstrap consumption, obtains quorum-certified recovery and replays all committed namespace/placement domains')
@@ -642,6 +782,10 @@ print(json.dumps(before))'''
         report['checks'].append('a failed Data is replaced by the healthy spare through background durable-copy/CAS repair; stopped applied Meta index has three distinct replicas per object and excludes the dead node')
         sdk('read', 'before-failover')
         sdk('read', 'after-failover')
+        sdk('read', 'delayed-window.bin', payload_file=root/'delayed-seed')
+        sdk('read-range', 'failover-window.bin', payload_file=root/'delayed-new', offset=0)
+        sdk('read-range', 'failover-window.bin', payload_file=root/'delayed-seed-1', offset=delayed_window)
+        report['checks'].append('after Meta SIGKILL/reopen, authority-only loss and RF3 repair, the revoked writer window is still absent while the fenced-generation writer window remains committed')
         report['final_status'] = statuses()
         report['remote_services'] = discover(remote_gw)['services']
         report['success'] = True

@@ -2,6 +2,8 @@
 
 README 与 performance.md 的近期基准入口按路径列出最近完整测量的日期/版本/缓存/确认边界，并链接原始 MD/JSON。本地热查询、命名修改、五盘数据及 eventual KV 分组展示；A/B配对提升与中位数之比分开。DataVolume功能去重字节不转换为吞吐，也不把旧结果改标为当前HEAD复测。
 
+[暂停 writer 与 Fence 验证](multiwriter-delayed-writer-validation.md)绑定三进程 strict 组的独立 writer、真实 Data PUT 前 SIGSTOP、admin 精确撤销后的 ESTALE commit，以及跨多数分区和新 leader `FenceAll` 的旧窗口不发布；原始报告留在 `/data1` 隔离目录。暂停点不是已发送 commit frame，Data bearer STS 的已准入 orphan、上传 heartbeat/写票重签和跨 leader 物理 GC 仍明确未完成。
+
 [DataVolume 功能验证](data-volume-validation-20261118.md)及[JSON](data-volume-validation-20261118.json)绑定 dirty 源码清单与最终 ELF，覆盖全量检查、相关 race、真实多进程 FUSE 去重及 Auth/Meta/Gateway 重启；保留启动与路由就绪失败，物理 payload 字节不含元数据库/分配块，不外推吞吐或自动切主。
 
 [DataVolume 与分布式去重](data-volume.md)记录稳定逻辑定位、namespace+rawhash去重、批量预探测、整卷迁移和协调备份；O(1)只指RAM卷路由，RF3确认边界不变。描述符GC仍保守保留活对象的旧实体，eventual namespace副本不自动包含placement。

@@ -23,6 +23,6 @@ python3 -B scripts/verify-weighted-cluster.py --local-only \
 
 失败也保留：`quorum-first.json` 的 no-quorum Go probe 使用通用 90 秒 timeout，外部进程等待过早结束；调整为专用 4 秒 context。`quorum-second.json` 复联瞬间采到不同 term 的两个本地 leader/active 报告，旧进程已在独立路由探针中被 quorum 屏障挡住。修正 runner 复联等待三节点 term 跟进；同 term 的重复 active 仍判失败。服务本身仍应用每次强读/提交的多数派门禁，不能把本地状态字段当作可写结论。
 
-该回归不覆盖物理链路、已打开旧 writer 的中途上传、Raft 快照压缩或成员变更。`--local-only` 未运行任何 SSH 操作。
+该回归目前还在同一流程内暂停独立 writer：先以 admin 精确撤销验证迟到 commit 返回 stale，再跨真实多数分区和 `FenceAll` 验证旧 writer 不能发布、新 writer 窗口保持，见[暂停 writer 与 Fence 验证](multiwriter-delayed-writer-validation.md)。暂停发生在首个 Data PUT 前，不是已发送 commit frame 的网络延迟；也不覆盖 Data 写票撤销、物理链路、Raft 快照压缩或成员变更。`--local-only` 未运行任何 SSH 操作。
 
 集中重启时 Meta 就绪可能先于 Data lease 续期，曾得到可重试的 `required replicas unavailable`；另一次初步尝试的 registry 查询未在严格服务上提供。最终 runner 等旧 Data 租约窗口经过后，要求当选 Meta 和三个 Data 的实际 `/healthz` 全部就绪，之后才执行完整校验；文件 mutation 不重试。最终报告 `/data1/cpfs-multiwriter-Racp62/quorum-health.json` 成功，共 7 项检查及 23 个 SDK 操作，产品 SHA256 `7f64e49025a2b85b79b84611b798e5348797f13a0f85a17698de9e1250b06bdf`，仅 runner 与构建基线 `f6c0f23` 存在未提交差异。
