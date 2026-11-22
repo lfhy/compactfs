@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 `eed2ad4` 的 pprof 诊断默认关闭且只绑定回环字面地址；它没有认证、TLS、访问审计或速率限制，profile/trace/heap 可能暴露命令行、堆内容与运行栈。不能经反向代理、SSH 转发或 `0.0.0.0` 暴露；只有显式启用并在本机受控维护时可用。当前尚无基于该入口的 CPU/heap/mutex/block 生产级 profile 或优化前后对比，也没有把采集命令接入 benchmark/harness。
+
 - 2026-11-23 `/data1` 第六轮清理的 51 个叶已归档并删除，实际 df 净释放 40,374,566,912 B、inode -5,188；但 G2 的 inode 去重 allocated 17,537,691,648 B 仅对应 8,793,772,032 B df 释放，8,743,919,616 B 差额未归因于 XFS reflink 共享 extent 还是并发业务写入。删除前未做 shared-extent 归属扫描，不能承诺全部 allocated 可回收。归档在 disk4 仍占约 49.118 GB，不是物理擦除；`.gen` 12.44 GB、`.runs` 13.71 GB、FIO 1.86 GB、`cpfs-multiwriter-Racp62` 1.13 GB 仍为 NEEDS-REVIEW，不能自动删除。
 
 - 2026-11-23 Meta `/healthz` 已要求当前 placement 有三个可放置 Data；这关闭了“曾 ready 后租约短暂过期仍返回200”的已知窗口，但不保证 health 200 与随后写 admission 之间绝对无租约变化。写入仍以 admission 时校验为准，部分已提交写不能透明重试；真实集群中健康端点刷新间隔、Data 注册重连退避和容量上报延迟仍会影响瞬时可用性，尚未做跨机长期抖动与所有配额饱和矩阵。

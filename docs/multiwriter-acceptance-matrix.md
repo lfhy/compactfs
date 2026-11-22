@@ -4,6 +4,8 @@
 
 `98a6f1c` 的干净 worktree 已完成三节点 local-only 三轮真实回归，覆盖 open-handle rename/unlink、多数派与全链路切断、恢复收敛、active Meta SIGKILL、重启、authority-only 丢失和 RF3 repair；三轮 `success=true` 且清理干净。该结果升级第 6/10/16 项的进程故障功能证据，但不覆盖物理掉电、RAID/EC、跨物理机或正式性能。
 
+`eed2ad4` 增加默认关闭的 loopback-only Meta/Data pprof 诊断（`--pprof-listen` / TOML `[meta].pprof_listen`、`[data].pprof_listen`），只接受字面回环地址，使用独立 listener 与白名单路由，不并入业务 mux；无认证，仅限本机受控维护。它不构成性能证据；正式数据写路径 profile 仍须在最新源码的真实集群上显式启用后采集。
+
 `ea1a7c6` 的干净 worktree 已完成 QEMU VM 三轮真实硬复位：每轮确认 Native+Local 写后，精确复核 QEMU 身份并 `SIGKILL`，同一 qcow2 overlay 冷启动后由产品 `format` 和 helper 校验完整 payload、元数据、rename 和二次重开；3/3 轮 `success=true`、`failures=[]`、`cleanup.safe=true`、六个 QEMU 代次停止。该结果只升级第 16 项的 VM guest 进程硬复位功能证据，不证明物理市电/宿主重启、torn write、控制器缓存重排、Raft Authority/WAL 崩溃恢复或跨机。
 
 `6c64cc1` 的干净 worktree 已完成 Native checkpoint 块层六次真实 PASS：`fsync-error` 3/3、`drop-writes-crash-reset` 3/3，六份报告均 `success=true`、`cleanup_safe=true`、`errors=[]`、`cleanup_errors=[]`，相同测试 ELF、boot ID、kernel、Go 和空设备终态均有原始 report/`commands.jsonl` SHA 绑定。该结果补充第 15/16/20/21/24 项的 Native checkpoint 目录 fsync EIO、fail-closed、`SIGKILL` 加自有块栈重建证据；不证明物理掉电、kernel crash、torn write、设备/控制器缓存重排、真实重启或 Raft Authority/WAL，也不代表全仓 test/vet/build 通过。

@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 `eed2ad4` 增加 loopback-only Meta/Data pprof 诊断入口：`server meta|data --pprof-listen`（TOML `[meta].pprof_listen` / `[data].pprof_listen`），默认关闭；只接受字面 `127.0.0.0/8` 或 `::1`，拒绝 wildcard/hostname/zone，bind 后再核对实际地址。独立 listener/白名单路由，不并入 health/Gateway/Data/Meta 业务 mux；context 取消时 Shutdown 并等待 handler 结束。该入口无认证，只能本机受控维护使用，不能经反向代理或 SSH 暴露；当前它只是诊断能力，不是性能结果。`go test ./cmd/server`、目标 race、全仓 vet 与纯 Go build 已通过。正在运行的 `cap1m` 绑定其父提交 `bd163ca`，不含该 listener，不能用于 profile。
+
 - 2026-11-23 `/data1` 第六轮 SAFE 归档清理已完成：上一轮只读盘点的 51 个叶、2,529 个文件、5,307 entries 先归档到 disk4 `data1-cleanup-20261123e-1795383371-exact`，逐文件 SHA/size/mode/mtime/symlink/hardlink 与父证据校验通过后删除，51/51 ABSENT。`/data1` used 2,370,395,242,496→2,330,020,675,584 B，实际净释放 40,374,566,912 B，inode 8,989,306→8,984,118；G1 29,170,376,704 B、G3 2,410,418,176 B、G2 df 8,793,772,032 B。G2 的 inode 去重 allocated 17,537,691,648 B 比 df 净释放多 8,743,919,616 B，受 XFS reflink/并发业务写入影响，未完全归因，不能把 49,118,388,224 B 全部当已回收。归档仍占 disk4；datanext2、tiered-vgpu、models/AI、jcache、media-gateway、xfstests、cpfs-xfs、FPGA 源码/bitstream/report 与未知路径未触碰。详见[第六轮清理记录](../../docs/data1-cleanup-20261123e.md)。
 
 - 2026-11-23 修复 Meta readiness：全仓一次失败暴露了 Data 注册租约、Meta `/healthz` 与首写之间的可见性窗口。placement 新增 `Store.Ready`，按当前 Registry 重算三个 distinct、健康、非 draining 且容量足以容纳最大对象的成员；Meta 只有在 file service active、Authority quorum 和 RF3 readiness 同时成立时返回 200，成员丢失返回 503。写入仍须在 admission 时重新校验，不透明重放部分已提交写。目标 `cmd/server` 3/3、全仓 `go test ./...`、placement/server 目标 race、vet 和纯 Go build 均通过；本次修复前全仓失败未复现，原失败日志保留。
