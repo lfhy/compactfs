@@ -4,6 +4,8 @@
 
 2026-11-23 `server meta|data` 新增显式 opt-in 的独立回环 pprof listener，默认关闭；地址必须为字面 `127.0.0.0/8` 或 `::1`，路由限定标准索引、cmdline、CPU profile、symbol、trace 和六个命名剖面。它不进入业务或 health mux，context 取消与进程退出会 Shutdown 并等待请求；端口 0 的实际地址输出到 stderr。使用和敏感信息边界见[分布式运行与维护](distributed-operations.md#显式回环-pprof-诊断)。
 
+2026-11-23 `bd163ca` 完成当前最新独立 cap1m：[资格](multiwriter-cap1m-bd163ca-qualification.md)与[精简 JSON](multiwriter-cap1m-bd163ca-qualification.json)绑定 clean detached source/tree、纯 Go product/client/harness SHA、原始 report/summary/manifest 和 44 项独立 verification。50m59s、`success=true`、110 个 owned 进程清理干净；1M 零字节普通文件/0 目录、c=32 seed/lookup/stat 与 c=1 list 各 1M 零错误，sidecar 非零/全局唯一/严格递增。该结果只代表 namespace 基数、setup-only seed 和共享主机 loopback，不覆盖 RAID/EC、崩溃、跨机或数据吞吐；仍须在最终 HEAD/优化后复跑。
+
 2026-11-23 `/data1` 第七轮只读审计见[审计记录](data1-audit-20261123f.md)与[精简 JSON](data1-audit-20261123f-summary.json)。实际 used 2.330 TB、avail 1.509 TB；当前规则下自动 SAFE 为 0 叶/0 B，前十大占 98.6%，主体是活动 `datanext2` 和 `tiered-vgpu`，AI/模型、FPGA 构建与 xfstests 均受保护。139 个缺失 worktree 注册的 prune 只回收根盘约 18.9 MB，对 `/data1` 为 0 B；本轮没有删除、移动或 prune。扩大 FPGA/证据边界后最大前 10 可回收 12.287 GB，但必须先获明确批准并逐叶归档校验。
 
 2026-11-23 真实 `/dev/nbd0` 端到端 PASS：[nbd-real-device-34787775.md](nbd-real-device-34787775.md)与[精简 JSON](nbd-real-device-34787775-summary.json)绑定干净 `46781d8`、带 VCS stamp 的纯 Go 二进制、原始 report 和两阶段 server log SHA。四个独立 writer 各写 16 MiB，文件/目录 fsync、syncfs、FLUSH、fstrim 后冷重挂，`e2fsck -fn` 与全部 SHA 通过；设备最终空闲。该证据只升级单主机 Local block NBD 功能，不证明多主机块 fencing、物理掉电或吞吐。

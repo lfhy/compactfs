@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "kind": "multiwriter-cap1m-qualification",
+  "success": true,
+  "source": {
+    "commit": "bd163cac35034511bfab0c32ac1cf1d4c527fcde",
+    "tree": "a97d9666f4f15247c38a69685200ead40cf2eddb",
+    "clean_detached": true,
+    "binary_sha256": "551c879058eac62c0d25cf6c53d38ff4aa11a7ea939df25a9038306a5c9aa6ab",
+    "client_sha256": "a5114b9821f307bbfeb8913598cc955967002837358b3f72e448b582ff9f7144",
+    "harness_sha256": "419ae3eb2c4fac1e32784a3c71743bc9024da9c415407504ad5fa7818747107d",
+    "cgo_enabled": "0",
+    "go": "go1.26.0 linux/amd64"
+  },
+  "artifacts": {
+    "report_sha256": "7f954837686cd780ffbe2f7891e0efbfc68984e3f7a3b668d16aa7f9d4d50f08",
+    "summary_sha256": "9512e03e1d5e9c829326e5622aadf841d6a825b519c7230b2b36513cc80ccada",
+    "manifest_sha256": "d623c0be49b9d741c5fbc3902b6d352dd0485c7fc5fc054b03efa65446b6f340",
+    "sha256sums_self_sha256": "95c69ac2c9ab2c7b8797e6f1c946686413e473c95300fe4a9137fff539a5cd98",
+    "verification_checks": 44,
+    "verification_failures": []
+  },
+  "timing": {
+    "started_utc": "2026-11-22T22:01:07Z",
+    "finished_utc": "2026-11-22T22:52:06Z",
+    "elapsed_seconds": 3059
+  },
+  "namespace": {
+    "regular_files": 1000000,
+    "benchmark_directories": 0,
+    "namespace_entries": 1000000,
+    "payload_bytes_per_file": 0,
+    "interpretation": "namespace cardinality, not one million bytes or one million large data objects"
+  },
+  "stages": [
+    {"name": "seed-meta1000000", "concurrency": 32, "operations": 1000000, "successes": 1000000, "failures": 0, "wall_seconds": 2198.390044, "ops_per_second": 454.88, "p50_us": 70876, "p95_us": 75214, "p99_us": 95390, "setup_only": true},
+    {"name": "lookup-n1000000-c32", "concurrency": 32, "operations": 1000000, "successes": 1000000, "failures": 0, "wall_seconds": 269.83759, "ops_per_second": 3705.998, "p50_us": 8517, "p95_us": 9592, "p99_us": 10179},
+    {"name": "stat-n1000000-c32", "concurrency": 32, "operations": 1000000, "successes": 1000000, "failures": 0, "wall_seconds": 543.262924, "ops_per_second": 1840.749, "p50_us": 17374, "p95_us": 19182, "p99_us": 20763},
+    {"name": "list-n1000000-c1", "concurrency": 1, "entries": 1000000, "successes": 1000000, "failures": 0, "wall_seconds": 14.080462, "entries_per_second": 72230.421, "p50_us_per_page": 3564, "p95_us_per_page": 3708, "p99_us_per_page": 4176}
+  ],
+  "correctness": {
+    "disjoint_range_writers": 2,
+    "disjoint_range_operations": 32,
+    "complete_sha256_verified": true,
+    "list_sidecar_bytes": 8000000,
+    "list_sidecar_sha256": "3e6c8adb95865e56d07129354b8e1fccf14d933575ef9f9a2297844022fce917",
+    "list_sidecar_entries": 1000000,
+    "list_sidecar_all_nonzero": true,
+    "list_sidecar_all_unique": true,
+    "list_sidecar_strictly_increasing": true,
+    "list_sidecar_min_inode": 3,
+    "list_sidecar_max_inode": 1000002
+  },
+  "cleanup": {
+    "owned_processes": 110,
+    "startup_processes": 8,
+    "writer_processes": 100,
+    "still_running_owned": [],
+    "cleanup_errors": null,
+    "benchmark_ports_still_listening": [],
+    "residual_processes_with_evidence_root": [],
+    "evidence_mounts": []
+  },
+  "storage": {
+    "work_directory_allocated_bytes": 14375350272,
+    "work_directory_files": 14021,
+    "meta_namespace_db_bytes_each": 318844928,
+    "meta_namespace_db_count": 3
+  },
+  "environment": {
+    "topology": "single shared host, loopback TCP, one Gateway, independent Auth, three Meta Raft voters, three independent RF3 Local Data processes",
+    "meta_weights": [120, 100, 80],
+    "metadata_engine": "bbolt",
+    "codec": "raw",
+    "chunk_size": "1MiB",
+    "writeback": false,
+    "sync_mode": "backend",
+    "route": "Gateway proxy"
+  },
+  "boundaries": [
+    "bound to bd163ca only, not current or later HEAD",
+    "1M zero-byte namespace entries, not 1M data objects or 1M bytes",
+    "seed is setup-only and is not Create-with-sync throughput",
+    "shared-host loopback, not isolated peak or cross-host throughput",
+    "list concurrency is one; it does not exercise cross-worker sidecar merge",
+    "does not cover RAID/EC, power loss, torn writes, cross-host faults, or an older single-writer binary",
+    "stage rss_peak_sum_bytes is a sum across sampled processes and is not per-server attribution"
+  ],
+  "evidence_root": "/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-bd163ca-KjgFWOzzWA"
+}
+

@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 cap1m 已完成并资格化（`bd163ca`）；下一项立即放行 RAID/EC 八布局真实并发矩阵，随后用最新 HEAD 的 `benchmark-multiwriter.py --profile smoke --pprof` 采集 CPU/heap/goroutine，并针对数据 PUT 的两次 inventory bbolt fsync、descriptor/object 双 fsync、Meta JSON/base64 编解码和 Raft read-barrier/gate 做逐项优化。每项必须以相同 smoke 数据集和最新 HEAD 的 cap1m/目标回归证明前后差异，不能把 pprof 采样 run 当性能资格。
+
 - 2026-11-23 `/data1` 第七轮只读审计确认自动 SAFE 为 0；不要执行大规模删除。若需要继续腾空间，只能由用户明确扩大 FPGA/证据边界后，按 FIO 整目录、qz01 成对 `.gen/.runs`、Racp62 的顺序逐批归档、SHA/硬链接校验、按 df 增量结算；AI/模型、datanext2、tiered-vgpu、media-gateway、xfstests、cpfs-xfs 不动。Batch0 的 139 个缺失 worktree 注册只回收根盘约 18.9 MB，对 `/data1` 无收益。详见[第七轮审计](../../docs/data1-audit-20261123f.md)。
 
 - 2026-11-23 `eed2ad4` 已提供默认关闭的 loopback-only Meta/Data pprof；cap1m 完成后先用最新源码启动真实三 Meta/RF3 Data，并显式打开 `--pprof-listen 127.0.0.1:0` 采集 CPU/heap/mutex/block。`c353067` 的 benchmark `--pprof` 可给自有三 Meta/三 Data 自动分配回环端口并打印，采样运行只能作诊断、不能写入验收性能；先从 smoke/定向写路径取得事实，再针对 weighted Authority/`weightedTransact` gate、WAL/bolt、Foreign RF3 PUT 与 metadata apply 做一项一提交的优化，并给出同数据集前后对比。

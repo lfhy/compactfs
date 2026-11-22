@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 `bd163ca` cap1m 只证明 1M 空文件 namespace、c=32 lookup/stat 和 c=1 list；seed 是 setup-only，不代表带持久化的 Create 吞吐，list 为单 worker，不覆盖跨 worker sidecar 归并，也不覆盖 RAID/EC、崩溃、跨物理机或旧版单 Writer 对照。结果绑定 `bd163ca`，当前/最终 HEAD 仍须复跑最终门禁；阶段 `rss_peak_sum_bytes` 是全部采样进程的 RSS 峰值之和，不能当单个 Meta/Data server 的内存。
+
 - 2026-11-23 `/data1` 并没有可自动安全回收的大块空间：df used 2.330 TB 中前十大占 98.6%，`datanext2` 1.2026 TB 和 `tiered-vgpu` 837.8 GB 是活动/用户数据；AI、模型、FPGA、xfstests、media-gateway 与 cpfs-xfs 也未解除保护。28.703 GB 复核集合需要明确扩大边界后才能逐叶归档，最大前 10 也只有 12.287 GB；删除或移动它们会改变用户数据布局，不能以“清理”名义自动执行。`du` 与 df 还差约 63.99 GB，无法承诺等量回收。
 
 - 2026-11-23 `eed2ad4` 的 pprof 诊断默认关闭且只绑定回环字面地址；它没有认证、TLS、访问审计或速率限制，profile/trace/heap 可能暴露命令行、堆内容与运行栈。不能经反向代理、SSH 转发或 `0.0.0.0` 暴露；只有显式启用并在本机受控维护时可用。当前尚无基于该入口的 CPU/heap/mutex/block 生产级 profile 或优化前后对比，也没有把采集命令接入 benchmark/harness。
