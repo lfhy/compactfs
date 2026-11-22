@@ -1,0 +1,43 @@
+{
+  "date": "2026-11-23",
+  "commit": "d23299db2aac4ce5cebd20105949d1739e25eb1b",
+  "binary_sha256": "4a1ac19144dcca790aca1d2bd99e1a00d6f169941809910d0c139dc54b110959",
+  "binary_blake2b": "a2789cdcfa0f99823cd24a6d530bf3176b51d75da4b455c455cf60369a816c656dce0b3e4b9d1d46b5cdba6322f0d9fb5fda440c38a5e889521ff3d26ef80064",
+  "payload_bytes": 4194304,
+  "runs": [
+    {
+      "codec": "raw",
+      "report": "/srv/compactfs-xfs/disk4/cpfs-gateway-evidence-d23299d/raw.json",
+      "report_sha256": "c9fc057dccab3692464ecb565eb8c52b1c31457f85877680459b95d923a0d8d8",
+      "run_log_sha256": "29369a53a578ac0549c3bb5d15582c0da9de64d7e24fc850a30bfe806c3342bd",
+      "success": true,
+      "checks": 8,
+      "per_data_payload_bytes": [8388430, 8388430, 8388430],
+      "per_data_objects": [9, 9, 9],
+      "dedup_invariant": true
+    },
+    {
+      "codec": "gzip",
+      "report": "/srv/compactfs-xfs/disk4/cpfs-gateway-evidence-d23299d/gzip.json",
+      "report_sha256": "857cf744c0c65e2979b4ed2a63b4a9bc9ef7ec4a47189ffb4a3f49de47a60415",
+      "run_log_sha256": "defb1516e8aaaadcde6e767995c71984e64b51458ea0bc4eabdc0ef039d84cbb",
+      "success": true,
+      "checks": 8,
+      "per_data_payload_bytes": [48690, 48690, 48690],
+      "per_data_objects": [9, 9, 9],
+      "dedup_invariant": true
+    },
+    {
+      "codec": "zstd",
+      "report": "/srv/compactfs-xfs/disk4/cpfs-gateway-evidence-d23299d/zstd.json",
+      "report_sha256": "a973265ed2c2d198100932fcd63b07caf9e5addea58f2d080ae6dd1c03df0d84",
+      "run_log_sha256": "2f79f00f4e178189da70c5102e4bb67b7f682ca6d3e77ccffe48343d8d7ea709",
+      "success": true,
+      "checks": 8,
+      "per_data_payload_bytes": [35916, 35916, 35916],
+      "per_data_objects": [9, 9, 9],
+      "dedup_invariant": true
+    }
+  ],
+  "scope": "single-host loopback three-Gateway/Auth/Meta/RF3/two-FUSE functional verification for raw, gzip and zstd with compressible 4 MiB payload; not throughput, physical failure or multi-host evidence"
+}

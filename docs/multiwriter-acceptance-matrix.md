@@ -25,7 +25,7 @@
 | 10 | Rename/Delete 原子 | 真实（local-only 三轮） | [路径项 CAS](entry-version-cas.md)、[开放句柄 unlink/orphan](../fs/cluster/files/unlink_kind_test.go)、真实 FUSE 删除共享对象回归；[98a6f1c local-only 三轮](multiwriter-weighted-cluster-98a6f1c.md)由独立 SDK 进程持句柄跨真实三 voter/RF3 rename/unlink，核对同 inode、Nlink 1→0、正文和 close；活跃 writer 持窗口时另行验证 truncate 拒绝 | 活跃 writer 与 open handle 同路径重叠、跨机 rename/unlink 和任意故障组合仍未形成完整矩阵 |
 | 11 | Chunk Mapping 一致 | 真实（两物理主机 RF3，单次功能） | `direct.publish` 要求三 Data 持久 receipt，随后 Meta CAS/同步；[两机报告](multiwriter-crosshost-validation.md)验证两台本机 Data 加一台远端 Data 的 RF3 字节路径与恢复；[窗口验证](multiwriter-window-validation.md)与[Quorum 验证](multiwriter-quorum-validation.md) | 条件对象存储、全部 Data 故障/修复组合、物理掉电和长期 durability 仍待补 |
 | 12 | RAID/EC 多 Writer 安全 | 实现，证据部分 | [Array 多 Writer](array-multiwriter-lock-validation.md)：九种布局、真实 Local、独立子进程互斥、Repair/Delete 不复活 | 无 TTL/在线 takeover；Afero 与非合作旧 Writer 会绕过；旧版本可覆盖新提交，缺互操作 fail-closed |
-| 13 | 压缩与去重不回归 | 待证（当前版本） | [DataVolume 功能验证](data-volume-validation-20261118.md)真实多进程去重；codec/raw fallback 与跨 codec 去重有单元/集成回归 | 旧报告绑定 dirty 源码；当前干净提交的两个 writer gzip/zstd/raw、并发 miss/winner 与删除首引用读回尚待跑 |
+| 13 | 压缩与去重不回归 | 真实（三 codec 单次功能） | [DataVolume 功能验证](data-volume-validation-20261118.md)真实多进程去重；[d23299d 三 codec 报告](multiwriter-gateway-three-codec-d23299d.md)：raw/gzip/zstd 各一次，两个 FUSE 客户端重复写后三 Data objects/bytes 不变，删除首引用后另一挂载完整读回 | 仅 4 MiB 单数据集、单机 loopback；未覆盖大文件、压缩 CPU 饱和、并发 miss/winner 压力和跨物理机 |
 | 14 | 缓存一致 | 实现，证据部分 | [客户端元数据缓存](metadata-client-cache.md)默认 TTL=0 严格读取；正 TTL 是版本/代数/游标驱动的有界陈旧；[远端缓存验证](metadata-remote-fuse-lease-validation-20261116.md) | 正 TTL 不提供跨客户端线性一致；本地 cached FUSE 与另一导出/挂载之间没有页缓存失效协议 |
 | 15 | Backend Durable | 真实（API 边界） | RF3 durable receipts → placement publish → metadata commit/sync；NBD FLUSH/FUA 走共享 `Sync` | API 成功返回不等于物理介质/易失缓存掉电保证；后者仅在块层故障负控中部分观察 |
 | 16 | 崩溃恢复 | 真实（进程故障） | Meta SIGKILL/重选/读回、InstallSnapshot、自动重开、WAL compaction 两个 SIGKILL 窗口；[两机 PASS](multiwriter-crosshost-validation.md)另覆盖本轮 Meta SIGKILL/FenceAll、Meta 重启、远端 authority-only 丢失恢复和 spare Data repair 后四路读回；[98a6f1c local-only 三轮](multiwriter-weighted-cluster-98a6f1c.md)在完整切断恢复后 SIGKILL active Meta，新 leader 提交读回并在被告知 Meta 重启、authority-only 丢失和 Data repair 后恢复 | 不是物理掉电或 torn-write；Authority/Raft 在所有 fsync 故障点仍未完成真实块层注入；两机单次运行未覆盖全部 leader 恢复路径、Meta/Data 故障组合或 Auth crash/HA |
@@ -41,7 +41,7 @@
 ## 最短收口顺序
 
 1. `98a6f1c` 的三节点 local-only 三轮已 PASS，cleanup、open-handle、全断网恢复和 SIGKILL leader 已回填；后续代码变化触及这些路径时必须从新干净提交重跑，不能回填本轮结果。
-2. 用当前干净版本补 gateway raw/gzip/zstd、RAID/EC 九种布局和真实 NBD 的一次性功能 smoke；不把这些结果外推为物理故障或跨机性能。
+2. gateway raw/gzip/zstd 已在 `d23299d` 三次 PASS；继续用当前干净版本补 RAID/EC 九种布局和真实 NBD 的一次性功能 smoke；不把这些结果外推为物理故障或跨机性能。
 3. 在无其他回环负载时，至少三次复跑 Native 块层 `fsync-error` 和 `drop-writes-crash-reset`，保留原始报告、SHA、kernel/boot ID 与空设备终态。
 4. 完成 QEMU 三轮硬复位，随后从干净 current HEAD 构建并运行独立 `cap1m`；不得把 `2f211af` 的 1M 或 `34ff102` 的 100k 回填为 current-HEAD 1M 峰值。
 5. `34ff102` 的正式 `evidence` 已完成并单独资格化（326 stages、`success=true`、无残留）；两物理主机 Multi-Writer 仅为单次功能 PASS。代码变化或正式复验要求出现时再从干净 current HEAD 重跑。

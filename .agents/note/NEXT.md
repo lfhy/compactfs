@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 gateway raw/gzip/zstd 已在干净 `d23299d` 三次 PASS；下一步继续串行：九种 arrays/RAID/EC、真实 `/dev/nbdN`、QEMU 三轮硬复位、Native 块层 `fsync-error` 与 `drop-writes-crash-reset` 各三次、当前 HEAD `cap1m`、全仓 test/vet/race/build，最后对数据写路径做 pprof 前后对比。每项先确认无其他串行设备/FUSE/回环负载。
+
 - 2026-11-23 weighted local-only 已在干净 `98a6f1c` 连续三轮 PASS，open-handle、全断网恢复、SIGKILL leader、重启、authority-only 丢失和 RF3 repair 已闭合。下一步全部串行：1) gateway raw/gzip/zstd；2) 九种 arrays/RAID/EC；3) NBD 真实设备；4) QEMU 三轮硬复位；5) Native 块层两种场景各三次；6) 独立 current-HEAD `cap1m`；7) 全仓 test/vet/build；8) 用 pprof 优化约 58–72 ops/s 的数据写提交路径并提供同数据集前后对比。
 
 - 2026-11-23 下一步在正式 evidence benchmark 结束且无其他回环负载后，运行 `verify-weighted-cluster.py --local-only` 以真实触发新 open-handle rename/unlink trace；校验 `report.open_handle_rename_unlink`、holder PID 清理和无 mount/进程残留后，再把结果写回矩阵第10项。静态 harness 不得替代该运行。

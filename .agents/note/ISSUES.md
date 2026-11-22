@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 gateway raw/gzip/zstd 三 codec 只在单一 4 MiB 可压缩正文、单机 loopback、一次/ codec 运行；未覆盖大文件、多种压缩比、CPU 压缩饱和、三个 FUSE 以上、跨物理机和长期并发。报告证明当前提交的功能与去重引用保持，不证明吞吐或生产网络时延。
+
 - 2026-11-23 `44ae583` 修复了 Meta 失去 leadership 时因本地 service retirement 失败而退出 voter 的问题；节点现在保留进程、继续参与 Raft，并在全部 owner 关闭前拒绝重新激活。持久本地 I/O 故障仍会令该节点长期保持 inactive，且当前只有每秒 stderr 重试记录，没有 Metrics/Health 告警、退避上限或运维清理命令；本轮只证明 authority-not-leader 的可恢复场景，不证明永久磁盘故障下的继续服务。
 
 - 2026-11-23 `34ff102` evidence 虽 `success=true` 且有 326 stages，但性能明显偏低且扩展性有限：create/rename/delete 约 415–487 ops/s，write 48.8→58.2 ops/s（1.19×），append 58.4→62.7 ops/s（1.07×），random write 57.7→72.1 ops/s（1.25×），random read 189.7→276.2 ops/s（1.46×）；write 仅约 3.6 MiB/s、append 0.245 MiB/s。cell 按并发升序各执行一次并复用热数据，不能称因果扩展性；也没有旧版单 Writer 同提交对照。这是下一阶段 pprof 优化的基线，不得把当前数字称为高性能完成。

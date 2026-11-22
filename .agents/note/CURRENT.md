@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 从干净 `d23299d` worktree 构建纯 Go 二进制后，gateway 三 codec 已真实 PASS：raw/gzip/zstd 各一次，均 `success=true`、8 checks、`cleanup_error=null`，每轮真实启动三 Gateway/独立 Auth/Meta/三个 RF3 Data/两个 FUSE。4 MiB 确定性可压缩正文在两客户端重复写入后三 Data objects/bytes 保持不变，删除首引用后另一挂载完整读回；raw 每 Data 8,388,430 bytes，gzip 48,690 bytes，zstd 35,916 bytes。二进制 SHA-256 `4a1ac19...b110959`，report SHA 分别为 `c9fc057...d8d8`、`857cf74...415`、`a973265...d84`。详见[报告](../../docs/multiwriter-gateway-three-codec-d23299d.md)与[精简 JSON](../../docs/multiwriter-gateway-three-codec-d23299d-summary.json)。这不是吞吐、跨机或物理故障证据。
+
 - 2026-11-23 当前 HEAD 已推进到 `98a6f1c`（产品修复 `44ae583`）。真实故障调查发现：Meta 失去 leadership 后，本地 file service 的 `Close()` 仍可能需要 authority 操作；旧 supervisor 把 `metadata authority is not the active leader` 当作致命错误并退出 Meta 进程，导致全断网恢复后只剩两个 voter，随后 SIGKILL leader 时失去 quorum。`44ae583` 改为保留未关闭 owner、记录错误并每秒重试，进程继续作为 Raft voter；全部 owner 真正关闭前禁止重新激活，即使同 term 再 active 也继续 retirement。
 
 - 2026-11-23 从干净 `98a6f1c` worktree 构建纯 Go 二进制并连续三次运行 weighted local-only，三轮均 `success=true`、14 checks、19 owned 进程、`cleanup.status=clean`、`residual_owned_processes=[]`；全切断恢复后 leader 分别为 meta-2/meta-1/meta-3，随后 SIGKILL active Meta、重启、authority-only 丢失和 RF3 repair 均通过。二进制 SHA-256 `4a1ac19144dcca790aca1d2bd99e1a00d6f169941809910d0c139dc54b110959`。原始 report/log 留在 `/srv/compactfs-xfs/disk4/cpfs-weighted-evidence-98a6f1c-{1,2,3}`，Git 收录[报告](../../docs/multiwriter-weighted-cluster-98a6f1c.md)与[精简 JSON](../../docs/multiwriter-weighted-cluster-98a6f1c-summary.json)。这不是物理掉电、跨机或吞吐证据。
