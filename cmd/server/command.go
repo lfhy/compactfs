@@ -46,6 +46,7 @@ type Command struct {
 	dataWeight                                                                                                   float64
 	dataDraining                                                                                                 bool
 	action, directory, config, listen, advertise, publicDomain, upstream, metaServer, clusterIndex, capabilities string
+	pprofListen                                                                                                  string
 	dataNodes                                                                                                    int
 	computeNodes                                                                                                 int
 	initNamespaces                                                                                               string
@@ -151,6 +152,12 @@ func (c *Command) Init(args ...string) error {
 		}
 		c.listen = net.JoinHostPort(host, strconv.Itoa(c.port))
 	}
+	if c.pprofListen != "" {
+		c.pprofListen, err = normalizePprofListen(c.pprofListen)
+		if err != nil {
+			return err
+		}
+	}
 	if c.gatewayOptions.Explicit && (c.action == "data" || c.action == "compress") && c.metaServer == "" {
 		c.metaServer = c.gatewayOptions.Gateway
 	}
@@ -224,7 +231,7 @@ func (c *Command) Init(args ...string) error {
 	}
 	return nil
 }
-func (c *Command) Run(...string) error {
+func (c *Command) Run(...string) (result error) {
 	if c.raftInitRecovery != nil {
 		return c.raftInitRecovery.Run()
 	}
@@ -266,6 +273,15 @@ func (c *Command) Run(...string) error {
 	}
 	if cfg.Role != c.action && !(c.action == "promote" && cfg.Role == "meta") {
 		return fmt.Errorf("%s 配置不能启动 %s 服务", cfg.Role, c.action)
+	}
+	if c.action == "meta" || c.action == "data" {
+		diagnostics, err := c.startPprof(ctx)
+		if err != nil {
+			return err
+		}
+		if diagnostics != nil {
+			defer func() { result = errors.Join(result, diagnostics.Close()) }()
+		}
 	}
 	if c.action == "promote" {
 		return c.runPromote(ctx, cfg)
@@ -348,6 +364,9 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 			port = "127.0.0.1:7411"
 		}
 		flags.StringConfigVar(&c.listen, "listen", c.action, "listen", port, "明文 HTTP/WebSocket 监听地址")
+		if c.action == "meta" || c.action == "data" {
+			flags.StringConfigVar(&c.pprofListen, "pprof-listen", c.action, "pprof_listen", "", "仅回环IP的诊断监听；默认关闭，不并入业务端口")
+		}
 		if c.action == "promote" {
 			flags.StringVar(&c.fenceCommand, "fence-command", "", "必须实际执行的外部fence命令JSON数组，不使用shell")
 			flags.StringVar(&c.newPeerReplica, "new-peer-id", "", "替换standby的物理Replica ID")

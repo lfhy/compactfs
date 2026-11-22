@@ -2,6 +2,8 @@
 
 > 2026-11-23 后续实跑补充：VM hard-reset runner 当前为 28 项静态测试；干净 `ea1a7c6` 的真实三轮已 PASS，见 [VM 证据](vm-hardreset-ea1a7c6.md) 与[精简 JSON](vm-hardreset-ea1a7c6-summary.json)。下文历史条目中的“22/27 项”是增补前数量。
 
+2026-11-23 `server meta|data` 新增显式 opt-in 的独立回环 pprof listener，默认关闭；地址必须为字面 `127.0.0.0/8` 或 `::1`，路由限定标准索引、cmdline、CPU profile、symbol、trace 和六个命名剖面。它不进入业务或 health mux，context 取消与进程退出会 Shutdown 并等待请求；端口 0 的实际地址输出到 stderr。使用和敏感信息边界见[分布式运行与维护](distributed-operations.md#显式回环-pprof-诊断)。
+
 2026-11-23 真实 `/dev/nbd0` 端到端 PASS：[nbd-real-device-34787775.md](nbd-real-device-34787775.md)与[精简 JSON](nbd-real-device-34787775-summary.json)绑定干净 `46781d8`、带 VCS stamp 的纯 Go 二进制、原始 report 和两阶段 server log SHA。四个独立 writer 各写 16 MiB，文件/目录 fsync、syncfs、FLUSH、fstrim 后冷重挂，`e2fsck -fn` 与全部 SHA 通过；设备最终空闲。该证据只升级单主机 Local block NBD 功能，不证明多主机块 fencing、物理掉电或吞吐。
 
 2026-11-23 九种阵列布局真实回归：[multiwriter-arrays-nine-layout-d23299d.md](multiwriter-arrays-nine-layout-d23299d.md)与[精简 JSON](multiwriter-arrays-nine-layout-d23299d-summary.json)绑定干净 `d23299d`、二进制 SHA、原始 result/run.log SHA。single/raid0/raid1/raid5/raid6/raid10/raid50/raid60/ec 均完成健康 FUSE 写读、sync、8,668,228-byte 完整校验、按容错边界丢失成员后的降级读回、修复 6 个对象与 backend 元数据重建；raid1 负控重复 daemon mount。所有成员是同盘本机目录，只证明布局兼容和本机恢复，不证明并发 Writer、partial-stripe、物理盘、重建期间写或吞吐。

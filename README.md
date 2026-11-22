@@ -139,6 +139,8 @@ cpfs umount "$HOME/mnt/compactfs"
 
 本地 CLI 由组装层显式启动 Unix socket 诊断服务。SDK 的 `core.New`、`fuse.Mount` 和 `afero.New` 只创建各自资源；需要统计、同步控制或 pprof 时使用 [fs/stat](fs/stat/README.md)，并在关闭引擎前停止和等待诊断服务。
 
+分布式 `server meta`/`server data` 的进程级 Go pprof 默认关闭，与卷诊断 socket 和业务端口分离；仅在受控本机维护时显式设置 `--pprof-listen`（只允许 `127.0.0.0/8` 或 `::1`），用法和安全边界见[显式回环 pprof 诊断](docs/distributed-operations.md#显式回环-pprof-诊断)。
+
 ## 在 Go 应用中使用 Afero
 
 可运行的[完整示例](examples/afero/main.go)包含引擎初始化、读写、错误检查和逆序关闭。在仓库根目录运行，数据目录可换成自己的路径：

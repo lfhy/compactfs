@@ -200,7 +200,7 @@ compactfs/
 | 读取、预取和 raw 回填 | [read.go](../fs/core/read.go)、[raw_refill.go](../fs/core/raw_refill.go) |
 | 属性、错误与统计/日志ring | [attributes.go](../fs/core/attributes.go)、[errors.go](../fs/core/errors.go)、[diagnostics.go](../fs/core/diagnostics.go) |
 | 可选逻辑/物理容量查询、配额与 FUSE Statfs | [core/statfs.go](../fs/core/statfs.go)、[fuse/statfs.go](../export/fuse/statfs.go)、[共享配置](../fs/option/config.go) |
-| 诊断socket、HTTP/pprof与关闭join | [fs/stat/server.go](../fs/stat/server.go)、[SDK与所有权](../fs/stat/README.md) |
+| 诊断socket、HTTP/pprof与关闭join | [fs/stat/server.go](../fs/stat/server.go)、[SDK与所有权](../fs/stat/README.md)、[Meta/Data独立回环pprof](../cmd/server/pprof.go)、[运行边界](../docs/distributed-operations.md#显式回环-pprof-诊断) |
 | 原子替换重命名与目标配额/引用退休 | [fs/core/rename.go](../fs/core/rename.go)、[Namespace.RenameReplace](../fs/meta/store.go) |
 | 确定元数据复制与 Authority 组装 | [replica.Engine](../fs/replica/engine.go)、[批次与持久 marker](../fs/meta/replication.go)、[共享空间规则](../fs/namespace/identity.go) |
 | 最终一致 Home 与后台复制 | [HomeEngine](../fs/replica/home.go)、[outbox/Apply](../fs/meta/eventual.go)、[离线 snapshot](../fs/meta/eventual_snapshot.go)、[持久快照签发/ACK](../fs/meta/eventual_snapshot_ack.go)、[可恢复副本库](../fs/replica/replica_store.go)、[在线快照协议](../fs/replica/eventual_snapshot_rpc.go)、[源捕获协调](../cmd/server/meta_eventual_snapshot.go)、[HMAC sender/receiver](../fs/replica/eventual_rpc.go)、[Meta 运行时](../cmd/server/meta_eventual_home.go)、[双机 Gateway 回归工具](../scripts/verify-eventual-cluster.py) |

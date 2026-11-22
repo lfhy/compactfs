@@ -248,6 +248,14 @@ stat/log/sync 命令通过相同 SocketPath 定位服务。Server.Close 先停�
 HTTP宽限结束后关闭连接，并join全部handler，再允许调用方关闭引擎。SDK自行Listen/Close，
 FUSE Mount和Afero/NBD适配器不隐式监听。性能诊断同时观察前台、本地任务、后台积压与设备 IO。
 
+`server meta|data` 可显式设置 `--pprof-listen` 或 `[meta|data].pprof_listen` 启动进程级 pprof；
+它与 `fs/stat` 的卷诊断 socket 和业务 HTTP mux 相互独立，默认不监听。参数只接受字面
+`127.0.0.0/8` 或 `::1`，bind 前拒绝其他地址，取得 listener 后再核对实际地址。
+启动顺序为参数解析/回环校验 → 独立 listener → 角色服务；`Command.Run` defer 在服务返回后请求
+Shutdown，等待 listener 与全部已准入 handler 退出，`errors.Join` 保留主服务结果和关闭错误。
+端口 0 将实际地址写到 stderr；路由只允许 `/debug/pprof/`、cmdline、profile、symbol、trace
+和 heap/allocs/goroutine/block/mutex/threadcreate，其他路径 404，不并入 health 或对外端口。
+
 ## 元数据远端恢复点
 
 core.Snapshot → 所选引擎同步与一致二进制镜像 → 在退休锁内给快照 staged 数据增加独立 pin → 释放锁 → 上传 raw 依赖并改写镜像引用 → 页面/文件树校验 → SHA-256 → backend 备份 → 按卷保留。取消和失败释放独立 pin；不修改活动 manifest。备份异步周期运行，退出先封口 raw 后生成最终快照。

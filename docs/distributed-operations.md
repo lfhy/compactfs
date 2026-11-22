@@ -6,6 +6,39 @@ Meta 的 namespace 与 placement 共用一条应用日志，Auth 的账号变更
 
 Meta `/healthz` 返回 200 的条件是该节点有活动文件服务、当前 Authority quorum 有效，并且 placement 的当前 Registry 快照仍有三个不同的健康、非 draining、容量足以容纳最大对象的 Data。Data 注册租约短暂过期时返回 503；恢复心跳且 readiness 重新成立后自动返回 200。该检查不代替写入时的 admission 或 Raft 提交，也不会重放失败请求；客户端应把 503 当作暂不可用，不应直接重试已经部分提交的写。`/replicaz` 是诊断快照，不是 readiness 判据。
 
+## 显式回环 pprof 诊断
+
+`server meta` 与 `server data` 默认不启动 Go pprof。只有显式传入 `--pprof-listen`，或在对应角色的 TOML 表中设置 `pprof_listen`，才打开独立诊断 HTTP listener；它不并入 `/healthz`、Gateway、Data 或 Meta 的业务端口。
+
+```bash
+cpfs server meta -c ~/.compactfs/config.toml \
+  --cluster-config ./credentials/meta-a1.json \
+  --listen 127.0.0.1:7410 --pprof-listen 127.0.0.1:0
+cpfs server data -c ~/.compactfs/config.toml \
+  --cluster-config ./credentials/data-1.json \
+  --listen 127.0.0.1:7411 --directory /data1/cpfs/data-1 \
+  --pprof-listen '[::1]:6061'
+```
+
+```toml
+[meta]
+pprof_listen = "127.0.0.1:6060"
+
+[data]
+pprof_listen = "127.0.0.1:6061"
+```
+
+地址必须是字面回环 IP：`127.0.0.0/8` 或 `::1`。`0.0.0.0`、`::`、主机名、IPv6 zone 和其他接口地址在打开 listener 前拒绝。端口 `0` 由内核分配，启动时 stderr 输出实际 `compactfs pprof role=... listen=...`。该 listener 随服务 context 取消，退出时先 `Shutdown`、等待在途请求后再返回；关闭错误与主服务终态合并报告。
+
+只提供 `/debug/pprof/`、`cmdline`、`profile`、`symbol`、`trace`，以及 `heap`、`allocs`、`goroutine`、`block`、`mutex`、`threadcreate` 六个命名剖面；其他路径返回 404。例如：
+
+```bash
+go tool pprof 'http://127.0.0.1:6060/debug/pprof/profile?seconds=30'
+curl 'http://127.0.0.1:6060/debug/pprof/heap?debug=1'
+```
+
+pprof 不提供认证，并可能暴露命令行、堆内容和运行栈。仅在受控本机维护窗口显式启用；不要通过反向代理、SSH 远程转发或容器端口发布到非回环接口。
+
 ## 资源与撤销
 
 ```bash

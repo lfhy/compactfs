@@ -85,6 +85,12 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
 - `http_lifecycle.go` 仅组装 Data/Compute：关闭准入、取消 BaseContext、停止并等待注册，
   有界 Shutdown/Close 连接后仍 join 全部已进入 handler，最后关 inventory/codec/设备/锁。
   不用普通 WebSocket listener helper替代这个资源安全边界。
+- `pprof.go` 仅为显式配置的 `server meta|data` 提供独立诊断 listener，默认关闭；
+  `--pprof-listen`/`[meta|data].pprof_listen` 只接受字面 `127.0.0.0/8` 或 `::1`，
+  在 bind 前和取得实际 listener 后双重拒绝非回环。路由白名单只含 `/debug/pprof/`、
+  `cmdline`、`profile`、`symbol`、`trace` 与六个命名剖面，不进入业务/health mux；
+  context 取消和 `Command.Run` 退出均 Shutdown、等待 handler 并合并关闭错误。
+  端口 0 的实际地址写 stderr，测试通过真实 net/http listener 覆盖，不新增 compress/gateway 入口。
 - `node_failover.go` 只重试幂等 register/heartbeat；不能用于重放存储写入。
   `failover.go` supervisor须实际 fence/provision、fresh standby全重放及门禁ACK，不能用发现替代选举。
 - `meta_eventual_*.go` 通过显式 `--meta-consistency eventual` 选择 HomeEngine/后台 sender 或 typed MetadataReplicaServer，先于默认 Raft 分发。一个 Home 包含共享 namespace DB 的全部 scope/catalog，Data 仍 RF3。MetadataState 在 Namespace.ViewPublished 内采样 Home.Position；读热路径不加该屏障。复制专用副本不打开 core/placement、不进入默认文件路由，以目标 replica ID 向 Gateway 注册固定 follower 路径。后台只按完整 peer 集合 ACK 有界回收；先关闭文件服务/排空 core，再停止并 join sender、retention 和诊断 Status，最后关闭 Home/native DB。诊断准入与 Close 同锁避免 Wait/Add 竞态。新模式不隐式提升副本，不把缺快照的丢盘副本当成已恢复。
