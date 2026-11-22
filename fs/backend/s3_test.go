@@ -28,22 +28,24 @@ import (
 )
 
 type s3Request struct {
-	method, key, condition, payloadHash string
-	body                                []byte
+	method, key, condition, ifMatch, payloadHash string
+	body                                         []byte
 }
 
 type s3TestServer struct {
-	t        *testing.T
-	server   *httptest.Server
-	mu       sync.Mutex
-	objects  map[string][]byte
-	requests []s3Request
-	fault    func(http.ResponseWriter, *http.Request) bool // called with mu held
+	t           *testing.T
+	server      *httptest.Server
+	mu          sync.Mutex
+	objects     map[string][]byte
+	etags       map[string]string
+	omitPutETag bool
+	requests    []s3Request
+	fault       func(http.ResponseWriter, *http.Request) bool // called with mu held
 }
 
 func newS3TestServer(t *testing.T, secure ...bool) *s3TestServer {
 	t.Helper()
-	f := &s3TestServer{t: t, objects: make(map[string][]byte)}
+	f := &s3TestServer{t: t, objects: make(map[string][]byte), etags: make(map[string]string)}
 	if len(secure) > 0 && secure[0] {
 		f.server = httptest.NewTLSServer(http.HandlerFunc(f.serve))
 	} else {
@@ -86,7 +88,7 @@ func (f *s3TestServer) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := strings.TrimPrefix(r.URL.Path, "/bucket/")
-	request := s3Request{method: r.Method, key: key, condition: r.Header.Get("If-None-Match"), payloadHash: r.Header.Get("X-Amz-Content-Sha256")}
+	request := s3Request{method: r.Method, key: key, condition: r.Header.Get("If-None-Match"), ifMatch: r.Header.Get("If-Match"), payloadHash: r.Header.Get("X-Amz-Content-Sha256")}
 	if r.Method == http.MethodPut {
 		var err error
 		request.body, err = io.ReadAll(r.Body)
@@ -124,8 +126,12 @@ func (f *s3TestServer) serve(w http.ResponseWriter, r *http.Request) {
 			s3TestError(w, 412, "PreconditionFailed")
 			return
 		}
+		md5sum := md5.Sum(request.body)
 		f.objects[key] = request.body
-		w.Header().Set("ETag", `"opaque-etag"`)
+		f.etags[key] = fmt.Sprintf(`"%x"`, md5sum)
+		if !f.omitPutETag {
+			w.Header().Set("ETag", f.etags[key])
+		}
 	case http.MethodGet, http.MethodHead:
 		if !exists {
 			s3TestError(w, 404, "NoSuchKey")
@@ -133,16 +139,33 @@ func (f *s3TestServer) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 		w.Header().Set("Last-Modified", time.Unix(1700000000, 0).UTC().Format(http.TimeFormat))
-		w.Header().Set("ETag", `"opaque-etag"`)
+		w.Header().Set("ETag", f.etag(key, data))
 		if r.Method == http.MethodGet {
 			_, _ = w.Write(data)
 		}
 	case http.MethodDelete:
+		if !exists {
+			s3TestError(w, 404, "NoSuchKey")
+			return
+		}
+		if request.ifMatch != "" && strings.Trim(request.ifMatch, `"`) != strings.Trim(f.etag(key, data), `"`) {
+			s3TestError(w, 412, "PreconditionFailed")
+			return
+		}
 		delete(f.objects, key)
+		delete(f.etags, key)
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		s3TestError(w, 405, "MethodNotAllowed")
 	}
+}
+
+func (f *s3TestServer) etag(key string, data []byte) string {
+	if etag := f.etags[key]; etag != "" {
+		return etag
+	}
+	// Preloaded list fixtures have no PUT receipt.
+	return `"opaque-etag"`
 }
 
 func (f *s3TestServer) list(w http.ResponseWriter, r *http.Request) {
@@ -168,7 +191,7 @@ func (f *s3TestServer) list(w http.ResponseWriter, r *http.Request) {
 	start, _ := strconv.Atoi(r.URL.Query().Get("continuation-token"))
 	end := min(start+2, len(keys)) // force pagination even for small test sets
 	for _, key := range keys[start:end] {
-		page.Contents = append(page.Contents, item{Key: key, Size: int64(len(f.objects[key])), ETag: `"opaque-etag"`, LastModified: "2023-11-14T22:13:20Z"})
+		page.Contents = append(page.Contents, item{Key: key, Size: int64(len(f.objects[key])), ETag: f.etag(key, f.objects[key]), LastModified: "2023-11-14T22:13:20Z"})
 	}
 	if end < len(keys) {
 		page.IsTruncated = true
@@ -195,7 +218,7 @@ func TestS3ObjectsPaginationAndNamespaceIsolation(t *testing.T) {
 	var keys []string
 	for _, object := range objects {
 		keys = append(keys, object.Key)
-		if object.Size != 7 || object.ETag != "opaque-etag" || object.ModTime.IsZero() {
+		if object.Size != 7 || object.ETag == "" || object.ModTime.IsZero() {
 			t.Errorf("listed metadata: %+v", object)
 		}
 	}
@@ -203,7 +226,7 @@ func TestS3ObjectsPaginationAndNamespaceIsolation(t *testing.T) {
 		t.Fatalf("paginated prefix listing: %+v %v", objects, err)
 	}
 	info, err := b.Stat(ctx, "space +/中文")
-	if err != nil || info.Key != "space +/中文" || info.Size != 7 || info.ETag != "opaque-etag" {
+	if err != nil || info.Key != "space +/中文" || info.Size != 7 || info.ETag == "" {
 		t.Fatalf("object attributes: %+v %v", info, err)
 	}
 	r, err := b.Get(ctx, "space +/中文")
@@ -332,6 +355,94 @@ func TestS3SeekableOffsetAndInputOwnership(t *testing.T) {
 	defer f.mu.Unlock()
 	if string(f.objects["key"]) != "content" {
 		t.Fatalf("seekable upload ignored initial offset: %q", f.objects["key"])
+	}
+}
+
+func TestS3OwnerLeaseConditionalRelease(t *testing.T) {
+	f := newS3TestServer(t)
+	b := f.backend(t, "volumes/owner/", t.TempDir())
+	ctx := context.Background()
+	first, err := b.AcquireOwner(ctx, "locks/object")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.Valid() {
+		t.Fatal("first acquisition returned an invalid lease")
+	}
+	if _, err := b.AcquireOwner(ctx, "locks/object"); !errors.Is(err, ErrExists) {
+		t.Fatalf("occupied owner marker: %v", err)
+	}
+	if err := b.Delete(ctx, "locks/object"); err != nil {
+		t.Fatal(err)
+	}
+	second, err := b.AcquireOwner(ctx, "locks/object")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.ReleaseOwner(ctx, "locks/object", first); !errors.Is(err, ErrOwnerLost) {
+		t.Fatalf("late release: %v", err)
+	}
+	if _, err := b.Stat(ctx, "locks/object"); err != nil {
+		t.Fatalf("late release deleted the replacement: %v", err)
+	}
+	if err := b.ReleaseOwner(ctx, "locks/object", second); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Stat(ctx, "locks/object"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("released owner marker remains: %v", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	found := false
+	for _, request := range f.requests {
+		if request.method == http.MethodDelete && request.key == "volumes/owner/locks/object" && request.ifMatch != "" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("conditional owner release did not send If-Match")
+	}
+}
+
+func TestS3OwnerAcquisitionFailsClosedWithoutETag(t *testing.T) {
+	f := newS3TestServer(t)
+	b := f.backend(t, "volumes/owner/", t.TempDir())
+	f.mu.Lock()
+	f.omitPutETag = true
+	f.mu.Unlock()
+	if _, err := b.AcquireOwner(context.Background(), "locks/no-etag"); err == nil {
+		t.Fatal("owner acquisition without an ETag succeeded")
+	}
+	f.mu.Lock()
+	f.omitPutETag = false
+	f.mu.Unlock()
+	if _, err := b.Stat(context.Background(), "locks/no-etag"); err != nil {
+		t.Fatalf("failed acquisition removed its fail-closed marker: %v", err)
+	}
+}
+
+func TestS3OwnerReleaseUsesHTTPPreconditionStatus(t *testing.T) {
+	f := newS3TestServer(t)
+	b := f.backend(t, "volumes/owner/", t.TempDir())
+	ctx := context.Background()
+	lease, err := b.AcquireOwner(ctx, "locks/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	f.fault = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method != http.MethodDelete {
+			return false
+		}
+		s3TestError(w, 412, "CompatibleServicePrecondition")
+		return true
+	}
+	f.mu.Unlock()
+	if err := b.ReleaseOwner(ctx, "locks/status", lease); !errors.Is(err, ErrOwnerLost) {
+		t.Fatalf("nonstandard 412 did not map to ErrOwnerLost: %v", err)
+	}
+	if _, err := b.Stat(ctx, "locks/status"); err != nil {
+		t.Fatalf("failed conditional release changed the marker: %v", err)
 	}
 }
 

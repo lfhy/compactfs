@@ -65,17 +65,50 @@ ok   github.com/lfhy/compactfs/fs/backend
 覆盖继续包括既有失败上传重试、成员替换、损坏分片重建、tombstone 清理和所有布局的
 Local/Memory 既有回归。
 
+## Owner-safe release
+
+此后的锁 acquisition 改由可选 `ImmutableOwnerStore.AcquireOwner` 生成唯一 owner marker。
+`ReleaseOwner` 必须把 acquisition 返回的 opaque lease 带到删除边界：
+
+- Memory 在同一对象锁内核对 acquisition 代次和 token；
+- Linux Local 在 marker 所在对象目录的 `flock` 内创建、完整比较 32-byte token、删除并同步目录；
+- S3 从 PutObject 响应绑定 ETag，再用 `DeleteObject.IfMatch` 条件删除；
+- `Prefix` 透传 lease，Afero、非 Linux Local 和缺少此能力的自定义叶使 Array 变更
+  fail closed，返回 `ErrArrayUnavailable`/`ErrNotSupported`。
+
+真实回归先取得第一个 owner，人工删除旧 marker 后由第二个 owner 接管，再执行旧 lease 的
+迟到 release。它必须返回 `ErrOwnerLost`，第二 owner marker 必须仍存在；随后第二 lease
+可正常删除，再次 release 返回 `ErrNotFound`。Memory、Local 和 Prefix 都执行该矩阵。
+Array 层另验证 `arrayMutationLock.release` 的同一行为，并保留父进程持锁、独立子进程得到
+`ErrArrayBusy` 的真实多进程回归。Linux Local 还有一个真实子进程持目录 `flock` 的测试：
+父进程的 `ReleaseOwner` 在子进程解锁前必须以 context deadline 结束，解锁后才成功删除，
+证明比较与删除确实位于跨进程临界区。
+
+```text
+$ CGO_ENABLED=0 GOWORK=off go test ./fs/backend -count=1
+ok   github.com/lfhy/compactfs/fs/backend
+
+$ CGO_ENABLED=1 GOWORK=off go test -race ./fs/backend \
+    -run 'TestImmutableOwner|TestArrayMutation|TestS3Owner|TestOwnerDirectoryFlock' -count=5
+ok   github.com/lfhy/compactfs/fs/backend
+```
+
+S3 分支仍只连接进程内签名兼容服务，尚未连接真实云 bucket。服务端若不执行 ETag
+precondition，客户端无法事后区分“条件成功”和“忽略条件后成功”，因此兼容服务必须
+由部署方验证该能力。
+
 ## 边界
 
-- 跨进程条件性依赖叶 backend 的真实 `PutImmutable` 语义。Local 与 S3 已有条件发布实现；
-  Afero 公开契约仍只保证单个适配器实例，因此不能借 Array 锁获得超出叶能力的跨进程保证。
-- 旧二进制不读取该锁。升级后的多 Writer 阵列必须统一使用支持此锁的版本；旧 Writer 与新
-  Writer 不得并发修改。
+- 跨进程条件性依赖叶 backend 的真实条件创建与 owner-safe 删除语义。Linux Local 与 S3
+  已实现；Afero 公开契约仍只保证单个适配器实例，非 Linux Local 和没有该可选能力的叶会
+  让 Array 变更 fail closed。
+- 旧二进制不读取该锁。升级后的多 Writer 阵列必须统一使用支持此锁和条件释放的版本；
+  旧 Writer 与新 Writer 不得并发修改。
 - crash、取消后释放失败或外部删除锁失败都 fail closed。当前没有 TTL、自动猜测遗留 owner
   或在线强删物理锁；恢复前必须停止所有 Writer 并由运维确认后清理对应成员上的锁对象。
-- 锁对象没有可供条件删除的 fencing token，释放是无条件 `Delete`。人工清理必须在确认所有旧
-  owner 已停止后进行；若在旧 owner 仍可能运行时删锁，旧 owner 的迟到释放可能误删新 owner
-  的锁，当前实现不声称能安全接管。
+- owner-safe release 只阻止旧 owner 的迟到释放误删新 marker。人工在旧 owner 仍在执行时
+  删除锁并让新 owner 接管，旧 owner 已开始的其他数据或记录写入不会因此自动回滚；这不是
+  在线接管协议。
 - 锁无法识别升级前已经分叉的成员提交记录。`readRecord` 仍取配置顺序中的第一个有效记录，
   `Repair` 可能据此选择旧副本；这类历史状态不能靠本锁自动裁决，需要单独诊断或离线修复。
 - 读取可并发；`Get` 在另一进程修改同一对象时可能返回暂时不可用，但不会把未完成 representation

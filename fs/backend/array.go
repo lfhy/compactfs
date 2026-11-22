@@ -3,7 +3,6 @@ package backend
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -53,10 +52,12 @@ type ArrayOptions struct {
 
 // Array borrows resources supplied to NewArray. Operations on one instance are
 // concurrency safe. Separate instances coordinate Put/PutImmutable/Delete/Repair
-// with a per-object conditional lock; a competing mutable operation returns
-// ErrArrayBusy. All selected members must persist data and commit records before
-// a write succeeds. Reads can reconstruct already committed objects with failed
-// members.
+// with a per-object owner marker; a competing mutable operation returns
+// ErrArrayBusy. The marker's release is conditional on the exact owner token,
+// so a delayed old owner cannot delete a replacement. Members that cannot
+// provide that owner-safe primitive fail mutation closed. All selected members
+// must persist data and commit records before a write succeeds. Reads can
+// reconstruct already committed objects with failed members.
 type Array struct {
 	options             ArrayOptions
 	width, data, parity int
@@ -337,9 +338,10 @@ func init() {
 }
 
 type arrayMutationLock struct {
-	backend Backend
-	key     string
-	stripe  chan struct{}
+	store  ImmutableOwnerStore
+	key    string
+	lease  OwnerLease
+	stripe chan struct{}
 }
 
 func arrayMutationLockKey(fingerprint [32]byte, key string) string {
@@ -366,12 +368,12 @@ func (a *Array) beginMutation(ctx context.Context, key string, wait bool) (*arra
 
 	indices := a.members(key)
 	index := indices[0]
-	token := make([]byte, 32)
-	if _, err := rand.Read(token); err != nil {
+	store, ok := a.options.Members[index].Backend.(ImmutableOwnerStore)
+	if !ok {
 		<-stripe
-		return nil, fmt.Errorf("create array mutation owner: %w", err)
+		return nil, fmt.Errorf("%w: %w: member %s cannot safely release per-object locks", ErrArrayUnavailable, ErrNotSupported, a.options.Members[index].ID)
 	}
-	err := a.options.Members[index].Backend.(ImmutablePutter).PutImmutable(ctx, lockKey, bytes.NewReader(token), int64(len(token)))
+	lease, err := store.AcquireOwner(ctx, lockKey)
 	if errors.Is(err, ErrExists) {
 		<-stripe
 		return nil, fmt.Errorf("%w: logical object %q; lock %q on member %s", ErrArrayBusy, key, lockKey, a.options.Members[index].ID)
@@ -380,7 +382,7 @@ func (a *Array) beginMutation(ctx context.Context, key string, wait bool) (*arra
 		<-stripe
 		return nil, fmt.Errorf("%w: acquire mutation lock: %w", ErrArrayUnavailable, err)
 	}
-	return &arrayMutationLock{backend: a.options.Members[index].Backend, key: lockKey, stripe: stripe}, nil
+	return &arrayMutationLock{store: store, key: lockKey, lease: lease, stripe: stripe}, nil
 }
 
 func (l *arrayMutationLock) release(ctx context.Context) error {
@@ -389,7 +391,7 @@ func (l *arrayMutationLock) release(ctx context.Context) error {
 	// transient failure would leave a permanent fail-closed mutation lock.
 	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	if err := l.backend.Delete(releaseCtx, l.key); err != nil {
+	if err := l.store.ReleaseOwner(releaseCtx, l.key, l.lease); err != nil {
 		return fmt.Errorf("release array mutation lock %q: %w", l.key, err)
 	}
 	return nil

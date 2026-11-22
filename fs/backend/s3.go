@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"bytes"
 	"context"
 	"crypto/md5"
 	"encoding/base64"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"sort"
@@ -18,6 +20,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/smithy-go"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Single-request uploads keep conditional publication atomic. Compactfs chunks
@@ -198,21 +201,26 @@ func (b *S3) PutImmutable(ctx context.Context, key string, r io.Reader, size int
 }
 
 func (b *S3) put(ctx context.Context, key string, r io.Reader, size int64, immutable bool) error {
+	_, err := b.putObject(ctx, key, r, size, immutable)
+	return err
+}
+
+func (b *S3) putObject(ctx context.Context, key string, r io.Reader, size int64, immutable bool) (*s3.PutObjectOutput, error) {
 	if err := ctx.Err(); err != nil {
-		return err
+		return nil, err
 	}
 	objectKey, err := b.key(key)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	body, length, cleanup, err := b.prepareBody(ctx, r, size)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer cleanup()
 	checksum, err := s3BodyChecksum(ctx, body, length)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	input := &s3.PutObjectInput{
 		Bucket: aws.String(b.bucket), Key: aws.String(objectKey),
@@ -223,14 +231,85 @@ func (b *S3) put(ctx context.Context, key string, r io.Reader, size int64, immut
 	if immutable {
 		input.IfNoneMatch = aws.String("*")
 	}
-	_, err = b.client.PutObject(ctx, input)
+	output, err := b.client.PutObject(ctx, input)
 	if immutable {
 		var api smithy.APIError
 		if errors.As(err, &api) && api.ErrorCode() == "PreconditionFailed" {
-			return fmt.Errorf("%w: %w", ErrExists, err)
+			return nil, fmt.Errorf("%w: %w", ErrExists, err)
 		}
 	}
-	return s3Error(err)
+	if err != nil {
+		return nil, s3Error(err)
+	}
+	return output, nil
+}
+
+// AcquireOwner publishes a unique marker with If-None-Match and binds the
+// returned lease to the ETag from the same PutObject response.
+func (b *S3) AcquireOwner(ctx context.Context, key string) (OwnerLease, error) {
+	token, err := newOwnerToken()
+	if err != nil {
+		return OwnerLease{}, err
+	}
+	marker, err := ownerBytes(token)
+	if err != nil {
+		return OwnerLease{}, err
+	}
+	output, err := b.putObject(ctx, key, bytes.NewReader(marker), int64(len(marker)), true)
+	if err != nil {
+		return OwnerLease{}, err
+	}
+	if output == nil {
+		return OwnerLease{}, errors.New("s3 conditional owner publication returned no response")
+	}
+	etag := strings.Trim(aws.ToString(output.ETag), `"`)
+	if etag == "" {
+		// A published marker without its acquisition receipt is fail-closed;
+		// unconditionally deleting it could remove a concurrent replacement.
+		return OwnerLease{}, errors.New("s3 conditional owner publication omitted ETag")
+	}
+	return OwnerLease{value: etag}, nil
+}
+
+// ReleaseOwner uses S3's conditional DELETE. The service requires
+// s3:DeleteObject and s3:GetObject for an ETag If-Match precondition.
+func (b *S3) ReleaseOwner(ctx context.Context, key string, lease OwnerLease) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if lease.value == "" {
+		return ErrOwnerLost
+	}
+	objectKey, err := b.key(key)
+	if err != nil {
+		return err
+	}
+	_, err = b.client.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: aws.String(b.bucket), Key: aws.String(objectKey), IfMatch: aws.String(lease.value),
+	})
+	if err != nil {
+		var api smithy.APIError
+		code := ""
+		if errors.As(err, &api) {
+			code = api.ErrorCode()
+		}
+		switch {
+		case code == "PreconditionFailed" || s3HTTPStatus(err) == http.StatusPreconditionFailed:
+			return fmt.Errorf("%w: %w", ErrOwnerLost, err)
+		case code == "NoSuchKey" || code == "NotFound" || s3HTTPStatus(err) == http.StatusNotFound:
+			return fmt.Errorf("%w: %w", ErrNotFound, err)
+		}
+		return s3Error(err)
+	}
+	return nil
+}
+
+func s3HTTPStatus(err error) int {
+	var response *smithyhttp.ResponseError
+	if errors.As(err, &response) {
+		return response.HTTPStatusCode()
+	}
+	return 0
 }
 
 func (b *S3) Get(ctx context.Context, key string) (io.ReadCloser, error) {
@@ -405,3 +484,4 @@ func s3Error(err error) error {
 
 var _ Backend = (*S3)(nil)
 var _ ImmutablePutter = (*S3)(nil)
+var _ ImmutableOwnerStore = (*S3)(nil)

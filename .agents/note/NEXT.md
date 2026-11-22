@@ -1,6 +1,6 @@
 # 恢复与下一步
 
-- 2026-11-22 应用级 CAS 本步实现并准备提交（详细边界见 CURRENT）：Native `core.VersionedAccess`/`VersionedPathAccess`、Afero 具体 FS 和 files capability/RPC 均已接入，真实两客户端 create-if-absent/目标替换竞争、路径祖先移动、同 inode、stale source/target、条件丢回复不重放与重连覆盖通过。下一步是 Array per-object lock 的持久 owner/fencing token 与安全回收；随后等待正式 evidence 基准完成、原样保留旧 report 并另写 qualification。不得把当前 digest token 宣称为单调 revision 或 exactly-once 幂等。
+- 2026-11-22 Array owner-safe release 已完成本地普通/Local/S3/Memory 测试，下一步实现 crash 遗留锁的只读诊断与显式离线清理控制面，限定停写、精确成员/key/owner token、拒绝活动 lease；随后补真实 S3 条件锁与旧二进制混跑负控、活动 Store hot swap/WAL crash 窗口和百万级正式报告。不得把 owner-safe release 宣称为在线 takeover 或活动旧 writer fencing。
 
 - 2026-11-22 基准 runner 报告语义已改为 observed-only 并机器标注未采集域；正式 evidence 仍由旧 bd7d4b6 harness 生成，必须原样保留 report/summary/manifest 与 SHA，用单独 qualification 解释旧 `scaling_vs_c1` 字段、list page latency、RF3 seed-only 和未跑单元。不得把当前脚本修复回填到旧 report，也不得在正式结果外推纯并发加速或旧版单 Writer 对比。
 

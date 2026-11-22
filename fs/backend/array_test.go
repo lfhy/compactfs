@@ -220,6 +220,48 @@ func TestArrayConcurrentPutDeleteDoesNotLeaveDanglingCommit(t *testing.T) {
 	}
 }
 
+type immutableOnlyMemory struct{ inner *Memory }
+
+func (b immutableOnlyMemory) Put(ctx context.Context, key string, r io.Reader, size int64) error {
+	return b.inner.Put(ctx, key, r, size)
+}
+func (b immutableOnlyMemory) PutImmutable(ctx context.Context, key string, r io.Reader, size int64) error {
+	return b.inner.PutImmutable(ctx, key, r, size)
+}
+func (b immutableOnlyMemory) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	return b.inner.Get(ctx, key)
+}
+func (b immutableOnlyMemory) Stat(ctx context.Context, key string) (Object, error) {
+	return b.inner.Stat(ctx, key)
+}
+func (b immutableOnlyMemory) Delete(ctx context.Context, key string) error {
+	return b.inner.Delete(ctx, key)
+}
+func (b immutableOnlyMemory) List(ctx context.Context, prefix string) ([]Object, error) {
+	return b.inner.List(ctx, prefix)
+}
+
+func TestArrayMutationRequiresOwnerSafeRelease(t *testing.T) {
+	ctx := context.Background()
+	options := ArrayOptions{ID: "unsafe-owner", Level: "raid1", TempDir: t.TempDir()}
+	for i := range 2 {
+		options.Members = append(options.Members, ArrayMember{
+			ID: string(rune('a' + i)), Backend: immutableOnlyMemory{inner: NewMemory()},
+		})
+	}
+	array, err := NewArray(ctx, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = array.PutImmutable(ctx, "object", strings.NewReader("payload"), 7)
+	if !errors.Is(err, ErrArrayUnavailable) || !errors.Is(err, ErrNotSupported) {
+		t.Fatalf("owner-unsafe mutation was not fail closed: %v", err)
+	}
+	if _, err := array.Stat(ctx, "object"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("owner-unsafe mutation published data: %v", err)
+	}
+}
+
 func TestArrayMutationLockExcludesAnotherProcess(t *testing.T) {
 	const rootsEnv, keyEnv = "CPFS_TEST_ARRAY_MUTATION_ROOTS", "CPFS_TEST_ARRAY_MUTATION_KEY"
 	const key = "chunks/process-contended"
@@ -303,6 +345,46 @@ func TestArrayMutationLockExcludesAnotherProcess(t *testing.T) {
 	lockKey := arrayMutationLockKey(array.fingerprint, key)
 	if _, err := array.options.Members[array.members(key)[0]].Backend.Stat(ctx, lockKey); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("mutation lock was not released: %v", err)
+	}
+}
+
+func TestArrayMutationReleaseDoesNotDeleteReplacement(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	options := ArrayOptions{ID: "fenced-release", Level: "raid1", TempDir: t.TempDir()}
+	for i := range 2 {
+		local, err := NewLocal(filepath.Join(root, string(rune('a'+i))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		options.Members = append(options.Members, ArrayMember{ID: string(rune('a' + i)), Backend: local})
+	}
+	array, err := NewArray(ctx, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key = "object"
+	first, err := array.beginMutation(ctx, key, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	primary := array.options.Members[array.members(key)[0]].Backend
+	store := primary.(ImmutableOwnerStore)
+	if err := primary.Delete(ctx, first.key); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := store.AcquireOwner(ctx, first.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.release(ctx); !errors.Is(err, ErrOwnerLost) {
+		t.Fatalf("old owner release: %v", err)
+	}
+	if _, err := primary.Stat(ctx, first.key); err != nil {
+		t.Fatalf("old owner deleted the replacement: %v", err)
+	}
+	if err := store.ReleaseOwner(ctx, first.key, replacement); err != nil {
+		t.Fatal(err)
 	}
 }
 

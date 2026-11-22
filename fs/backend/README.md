@@ -30,6 +30,26 @@ RAID0 仅在所有叶支持且查询成功时返回完整列表，任何未知�
 
 FUSE 的 `df` 口径由共享 core 的 `Config.StatFSMode` / `option.WithStatFSMode` 选择，CLI 为 `--statfs-mode logical|physical`，TOML 为 `[storage] statfs_mode`（blk 为 `[block.storage]`）。默认 logical：有 quota 时显示独立逻辑额度；无 quota 时总量为逻辑已用加物理空闲，空闲/可用保留物理采样，物理容量未知则只报告已知逻辑用量和零可用。physical 始终显示真实物理池，不被 quota 遮盖。逻辑统计单位为 1 字节、inode 容量未知，物理单位为 4096 字节。显示模式不改变配额准入、卷格式或 NBD 几何；完整说明见[容量与 df](../../docs/storage-arrays.md#容量与-df)。
 
+## Owner-safe mutation markers
+
+可选 `ImmutableOwnerStore` 为短生命周期协调对象提供条件创建与条件删除。
+`AcquireOwner` 原子发布唯一 owner marker，占用时返回 `ErrExists`；`ReleaseOwner`
+只删除同一次 acquisition 的 marker，缺失返回 `ErrNotFound`，已被替换则返回
+`ErrOwnerLost` 且保留替代者。发布后再读取 `Stat` 再 `Delete` 不满足该契约。
+
+Memory 在对象锁内比较代次；Linux Local 在对象目录的 `flock` 内发布和比较完整
+32-byte token，再删除并同步目录；S3 用 `If-None-Match:*` 发布并从同一响应取得
+ETag，用 `DeleteObject.IfMatch` 删除。S3 ETag 条件删除需要
+`s3:DeleteObject` 与 `s3:GetObject` 权限，并依赖服务端真正执行条件删除。
+非 Linux Local、Afero 以及未实现该可选接口的自定义 backend 不提供此保证；
+Array 对这类成员的可变操作返回 `ErrNotSupported`/`ErrArrayUnavailable`，不会退回
+无条件删除。包装 backend 时必须显式转发 owner 能力；只嵌入 `Backend` 接口会自然失去
+能力并 fail closed，嵌入具体 `*Local`/`*S3`/`*Memory` 会把方法提升到包装类型，可能绕过
+包装器自己的键改写或故障注入。
+
+该机制只解决 marker 的迟到释放误删。若在旧 owner 仍在执行时人工删除锁并让新
+owner 接管，旧 owner 的其他提交并不因此自动被撤销；在线接管、TTL 和自动清理仍未实现。
+
 ## Afero 用法与边界
 
 ```go
@@ -118,13 +138,18 @@ Region 优先使用显式配置和 SDK 配置，均为空时使用 `us-east-1`�
 - `PutImmutable` 使用服务端 `If-None-Match: *`；412 映射为 `ErrExists`，409 冲突及
   其他错误向上传播，交由 SDK 或 chunk 重试。条件写不支持时返回错误，绝不退回覆盖写。
   语义依据 [S3 条件写入](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html)。
+- `AcquireOwner` 在同一 PutObject 响应中取得 ETag，`ReleaseOwner` 使用
+  `DeleteObject.IfMatch` 条件删除；412 映射 `ErrOwnerLost`，不会退回无条件 DELETE。
+  该操作需要 `s3:DeleteObject` 与 `s3:GetObject`，并要求兼容服务真正执行 ETag
+  precondition。语义依据 [S3 条件删除](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-deletes.html)。
 - 上传验证长度并发送服务端校验的 `Content-MD5`。可 seek 的输入直接复用；其他 reader
   先以有界内存复制到 `TempDir`（默认系统临时目录），供签名和重试读取。
   临时文件在请求及重试完成或失败后关闭、删除；不关闭调用方的输入。
 - 单对象使用原子的 PutObject，最大 5 GiB，不使用 multipart；通常 chunk 远小于此限制。
   Get 返回流由调用方关闭，不提供本地 FD 或文件硬链接导入能力。
 - 访问需要对象的 GetObject、PutObject、DeleteObject 权限以及 bucket 的 ListBucket 权限；
-  Stat/删除存在检查通过 HeadObject 完成。服务端加密等额外策略需配套授权。
+  ETag 条件删除还要求 GetObject。Stat/普通删除存在检查通过 HeadObject 完成。
+  服务端加密等额外策略需配套授权。
 - 切换对象后端不迁移元数据或 raw 缓存。恢复仍需要对应的本地元数据数据库；
   条件对象发布也不提供多个命名空间写进程之间的协调。
 
@@ -227,7 +252,7 @@ ID、成员顺序和布局固定在各成员的二进制 superblock 中，重开
 
 正常写入要求所有选定成员的分片和提交记录落盘，再确认成功；本地 + S3 镜像的 backend 同步会等待 S3。前台异步性能仍由 core 的 NVMe raw 写回层提供。读取可以在容错范围内降级，校验每片和重建全文；`objects.Repair(ctx, key)` 重建损坏/缺失片和记录，可在更换空成员命名空间后使用原成员 ID 修复。布局变更需要另建阵列并复制逻辑对象，不提供原地 reshape。
 
-`Stat` 要求组内记录完整，必要时补齐中断的复制，因此成员故障期间可能拒绝新写入/去重；已知引用的 `Get` 仍可降级。删除先完整复制 tombstone，再删除分片；旧版本、失败上传留下的孤立分片尚无自动空间回收。阵列的可变 `Put`、`PutImmutable`、`Delete` 和 `Repair` 会在所选组主成员上条件创建短生命周期 per-object 锁，覆盖旧记录读取、分片写入、提交记录发布及删除；另一个进程同时修改同一逻辑对象时返回 `ErrArrayBusy`。同实例不同对象仍并行，同进程不可变竞争等待后按原路径返回 `ErrExists`。锁位于既有 `parts/<layout>/` 名称空间，不进入逻辑 List，不改 superblock、`CPFSAO01` 提交记录、指纹或卷格式；进程崩溃或释放失败会留下 fail-closed 锁，需确认无 writer 后离线清理。旧二进制忽略该锁，不能与新版并发修改；Afero 叶仍不具备跨进程条件发布保证。
+`Stat` 要求组内记录完整，必要时补齐中断的复制，因此成员故障期间可能拒绝新写入/去重；已知引用的 `Get` 仍可降级。删除先完整复制 tombstone，再删除分片；旧版本、失败上传留下的孤立分片尚无自动空间回收。阵列的可变 `Put`、`PutImmutable`、`Delete` 和 `Repair` 会在所选组主成员上创建短生命周期 per-object owner marker，覆盖旧记录读取、分片写入、提交记录发布及删除；另一个进程同时修改同一逻辑对象时返回 `ErrArrayBusy`。释放必须使用 acquisition 返回的 owner lease 条件删除；旧 owner 的迟到释放不能删除新 owner marker，失去所有权时返回 `ErrOwnerLost`。同实例不同对象仍并行，同进程不可变竞争等待后按原路径返回 `ErrExists`。锁位于既有 `parts/<layout>/` 名称空间，不进入逻辑 List，不改 superblock、`CPFSAO01` 提交记录、指纹或卷格式；进程崩溃或释放失败会留下 fail-closed 锁，需确认无 writer 后离线清理。旧二进制忽略该锁，不能与新版并发修改；Afero、非 Linux Local 和缺少 `ImmutableOwnerStore` 的自定义叶对阵列可变操作 fail closed。
 
 编码复用 [klauspost/reedsolomon](https://github.com/klauspost/reedsolomon/tree/v1.12.4)，支持无 cgo 构建。逐对象最多使用组宽 × 256 KiB 的编码 stripe，元数据备份不整体读入内存；物理容量还包括 padding、提交记录和校验片，List/Stat 的 Size 返回逻辑编码对象长度。
 

@@ -155,6 +155,20 @@ func (p Prefix) PutImmutable(ctx context.Context, key string, r io.Reader, size 
 	return ErrNotSupported
 }
 
+func (p Prefix) AcquireOwner(ctx context.Context, key string) (OwnerLease, error) {
+	if owners, ok := p.Base.(ImmutableOwnerStore); ok {
+		return owners.AcquireOwner(ctx, p.key(key))
+	}
+	return OwnerLease{}, ErrNotSupported
+}
+
+func (p Prefix) ReleaseOwner(ctx context.Context, key string, lease OwnerLease) error {
+	if owners, ok := p.Base.(ImmutableOwnerStore); ok {
+		return owners.ReleaseOwner(ctx, p.key(key), lease)
+	}
+	return fmt.Errorf("%w: %w", ErrNotSupported, ErrOwnerLost)
+}
+
 func (p Prefix) OpenFile(ctx context.Context, key string) (*os.File, error) {
 	if opener, ok := p.Base.(FileOpener); ok {
 		return opener.OpenFile(ctx, p.key(key))

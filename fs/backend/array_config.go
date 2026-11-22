@@ -149,6 +149,12 @@ func (b unavailableArrayMember) Get(context.Context, string) (io.ReadCloser, err
 func (b unavailableArrayMember) Stat(context.Context, string) (Object, error)   { return Object{}, b.err }
 func (b unavailableArrayMember) Delete(context.Context, string) error           { return b.err }
 func (b unavailableArrayMember) List(context.Context, string) ([]Object, error) { return nil, b.err }
+func (b unavailableArrayMember) AcquireOwner(context.Context, string) (OwnerLease, error) {
+	return OwnerLease{}, b.err
+}
+func (b unavailableArrayMember) ReleaseOwner(context.Context, string, OwnerLease) error {
+	return b.err
+}
 
 // Resolve the existing ancestor before appending a not-yet-created leaf.
 func resolveMemberPath(path string) (string, error) {
