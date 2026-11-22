@@ -5,7 +5,7 @@
 ## 架构与开发思路
 
 - `backend.go` 定义基础接口、Prefix 视图及可选的 FileOpener/FileImporter/ImmutablePutter/ImmutableOwnerStore；owner marker 的 Release 必须绑定 acquisition token，不能先查后删。
-- `owner.go`/`owner_linux.go`/`owner_other.go` 定义 owner lease、条件释放及独立维护能力：Memory 在同锁内核对代次，Linux Local 在对象目录 `flock` 内发布、比较和删除随机 32-byte marker 并 fsync 目录，S3 从 PutObject 响应绑定 ETag 后使用 `DeleteObject.IfMatch`；Afero、非 Linux Local 和不支持该接口的自定义叶不可用于 Array 可变操作，必须 fail closed。`ImmutableOwnerMaintenance` 只返回完整 marker 的 SHA-256/size，不生成 lease；清理必须重读并比较同一 fingerprint，变化返回 `ErrOwnerChanged` 且保留替代 marker。它无 TTL、无 owner 身份，不是活性探测或在线 takeover。包装器必须显式转发两种能力，不能依赖具体叶方法意外提升而绕过键改写/故障注入。
+- `owner.go`/`owner_linux.go`/`owner_other.go` 定义 owner lease、条件释放及独立维护能力：Memory 在同锁内核对代次，Linux Local 在对象目录 `flock` 内发布、比较和删除随机 32-byte marker 并 fsync 目录，S3 从 PutObject 响应绑定 ETag 后使用 `DeleteObject.IfMatch`；Afero、非 Linux Local 和不支持该接口的自定义叶不可用于 Array 可变操作，必须 fail closed。Linux inspect/release 先以 `O_PATH|O_NOFOLLOW` 验证普通文件，再以 `O_RDONLY|O_NOFOLLOW|O_NONBLOCK` 重开并复核 dev/inode/size；FIFO、设备、目录和路径替换必须无阻塞拒绝，不能仅为读 32 字节标记而打开可能阻塞的特殊文件。`ImmutableOwnerMaintenance` 只返回完整 marker 的 SHA-256/size，不生成 lease；清理必须重读并比较同一 fingerprint，变化返回 `ErrOwnerChanged` 且保留替代 marker。它无 TTL、无 owner 身份，不是活性探测或在线 takeover。包装器必须显式转发两种能力，不能依赖具体叶方法意外提升而绕过键改写/故障注入。
 - `space.go` 的可选 SpaceReporter 报告物理文件系统池，不扫描对象。Linux Local 通过一次临时目录 FD 的 fstat/fstatfs 取得设备/fsid 和容量，返回前释放 FD；Prefix 保留同一池身份，RAID0 按池 ID 去重、重复采样取保守最小值，不能将同盘多个目录相加。所有叶必须支持且成功，否则整次返回不支持或错误；镜像/EC、S3、Memory、Afero 和非 Linux Local 当前不报告物理容量。逻辑配额与未知容量的显示策略由 core/导出负责。
 - `local.go` 是本地持久实现，`memory.go` 用于内存场景与测试，`afero.go` 适配调用方拥有的 Fs，`s3.go` 使用 AWS SDK v2 访问 S3 及兼容服务。
 - Afero 要求底层原子 Rename 和文件/目录 Sync；同一 root 只允许一个适配器写入，不扩大实例内不可变发布锁的保证范围。能力与所有权见 [README](README.md)。

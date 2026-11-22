@@ -89,20 +89,23 @@ func (b *Local) ReleaseOwner(ctx context.Context, key string, lease OwnerLease) 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	marker, err := os.Open(name)
-	if errors.Is(err, os.ErrNotExist) {
-		return ErrNotFound
-	}
+	marker, _, err := openOwnerMarkerFile(name)
 	if err != nil {
-		return fmt.Errorf("open owner marker: %w", err)
+		switch {
+		case errors.Is(err, ErrNotFound):
+			return ErrNotFound
+		case errors.Is(err, ErrNotOwnerMarker), errors.Is(err, ErrOwnerChanged):
+			return ErrOwnerLost
+		default:
+			return fmt.Errorf("open owner marker: %w", err)
+		}
 	}
-	info, statErr := marker.Stat()
 	data, readErr := io.ReadAll(io.LimitReader(marker, 65))
 	closeErr := marker.Close()
-	if err := errors.Join(statErr, readErr, closeErr); err != nil {
+	if err := errors.Join(readErr, closeErr); err != nil {
 		return fmt.Errorf("read owner marker: %w", err)
 	}
-	if !info.Mode().IsRegular() || !sameOwnerToken(data, lease.value) {
+	if !sameOwnerToken(data, lease.value) {
 		return ErrOwnerLost
 	}
 	if err := os.Remove(name); errors.Is(err, os.ErrNotExist) {
@@ -202,35 +205,64 @@ func (b *Local) RemoveOwnerIfUnchanged(ctx context.Context, key string, observed
 }
 
 func readOwnerMarkerFile(ctx context.Context, key, name string) (OwnerMarker, error) {
-	fd, err := unix.Open(name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if errors.Is(err, syscall.ENOENT) {
-		return OwnerMarker{}, ErrNotFound
-	}
+	marker, info, err := openOwnerMarkerFile(name)
 	if err != nil {
-		return OwnerMarker{}, fmt.Errorf("open owner marker: %w", err)
-	}
-	marker := os.NewFile(uintptr(fd), name)
-	if marker == nil {
-		_ = unix.Close(fd)
-		return OwnerMarker{}, errors.New("open owner marker: invalid file descriptor")
-	}
-	info, statErr := marker.Stat()
-	if statErr == nil && !info.Mode().IsRegular() {
-		statErr = errors.New("owner marker is not a regular file")
-	}
-	if statErr != nil {
-		_ = marker.Close()
-		return OwnerMarker{}, fmt.Errorf("stat owner marker: %w", statErr)
+		return OwnerMarker{}, err
 	}
 	owner, readErr := inspectOwnerMarker(ctx, key, "", marker)
 	closeErr := marker.Close()
 	if err := errors.Join(readErr, closeErr); err != nil {
 		return OwnerMarker{}, fmt.Errorf("read owner marker: %w", err)
 	}
-	if owner.Size() != info.Size() {
+	if owner.Size() != info.Size {
 		return OwnerMarker{}, errors.New("owner marker changed while reading")
 	}
 	return owner, nil
+}
+
+// openOwnerMarkerFile avoids blocking on FIFOs or invoking device drivers. It
+// first obtains an O_PATH descriptor, requires a regular file, then reopens the
+// same inode read-only with O_NONBLOCK and verifies that path replacement did
+// not occur between the two opens.
+func openOwnerMarkerFile(name string) (*os.File, unix.Stat_t, error) {
+	var expected unix.Stat_t
+	pathFD, err := unix.Open(name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if errors.Is(err, syscall.ENOENT) {
+		return nil, expected, ErrNotFound
+	}
+	if err != nil {
+		return nil, expected, fmt.Errorf("open owner marker path: %w", err)
+	}
+	statErr := unix.Fstat(pathFD, &expected)
+	closeErr := unix.Close(pathFD)
+	if err := errors.Join(statErr, closeErr); err != nil {
+		return nil, expected, fmt.Errorf("stat owner marker path: %w", err)
+	}
+	if expected.Mode&uint32(unix.S_IFMT) != uint32(unix.S_IFREG) {
+		return nil, expected, ErrNotOwnerMarker
+	}
+	fd, err := unix.Open(name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	if errors.Is(err, syscall.ENOENT) {
+		return nil, expected, ErrNotFound
+	}
+	if err != nil {
+		return nil, expected, fmt.Errorf("open owner marker: %w", err)
+	}
+	var actual unix.Stat_t
+	if err := unix.Fstat(fd, &actual); err != nil {
+		_ = unix.Close(fd)
+		return nil, expected, fmt.Errorf("stat owner marker: %w", err)
+	}
+	if actual.Mode&uint32(unix.S_IFMT) != uint32(unix.S_IFREG) || actual.Dev != expected.Dev || actual.Ino != expected.Ino || actual.Size != expected.Size {
+		_ = unix.Close(fd)
+		return nil, expected, ErrOwnerChanged
+	}
+	marker := os.NewFile(uintptr(fd), name)
+	if marker == nil {
+		_ = unix.Close(fd)
+		return nil, expected, errors.New("open owner marker: invalid file descriptor")
+	}
+	return marker, actual, nil
 }
 
 func lockOwnerDirectory(ctx context.Context, dir *os.File) error {

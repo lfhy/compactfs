@@ -151,6 +151,14 @@ func nativeDecodePayload(payload []byte) ([]nativeMutation, error) {
 }
 
 func nativeReplay(file *os.File) (*nativeNode, uint64, error) {
+	return nativeReplayMode(file, true)
+}
+
+func nativeReplayReadOnly(file *os.File) (*nativeNode, uint64, error) {
+	return nativeReplayMode(file, false)
+}
+
+func nativeReplayMode(file *os.File, truncateTail bool) (*nativeNode, uint64, error) {
 	checkpointEnd, checkpointCount, err := nativeReadHeader(file)
 	if err != nil {
 		return nil, 0, err
@@ -175,6 +183,9 @@ func nativeReplay(file *os.File) (*nativeNode, uint64, error) {
 			if uint64(offset) < checkpointEnd {
 				return nil, 0, errors.New("truncated native checkpoint frame")
 			}
+			if !truncateTail {
+				return nil, 0, fmt.Errorf("incomplete native transaction tail at %d", offset)
+			}
 			if err := file.Truncate(offset); err != nil {
 				return nil, 0, err
 			}
@@ -195,6 +206,9 @@ func nativeReplay(file *os.File) (*nativeNode, uint64, error) {
 		if size > uint64(remaining-nativeFrameSize) {
 			if uint64(offset) < checkpointEnd {
 				return nil, 0, errors.New("truncated native checkpoint transaction")
+			}
+			if !truncateTail {
+				return nil, 0, fmt.Errorf("incomplete native transaction payload at %d", offset)
 			}
 			if err := file.Truncate(offset); err != nil {
 				return nil, 0, err

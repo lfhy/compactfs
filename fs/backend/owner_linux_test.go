@@ -257,3 +257,54 @@ func TestOwnerInspectionRejectsSymlinkMarker(t *testing.T) {
 		t.Fatalf("failed cleanup changed the symlink: %+v %v", info, err)
 	}
 }
+
+func TestOwnerMaintenanceRejectsFIFOWithoutBlocking(t *testing.T) {
+	root := t.TempDir()
+	b, err := NewLocal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key = "locks/fifo"
+	name, err := b.filename(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Mkfifo(name, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := b.InspectOwner(ctx, key)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrNotOwnerMarker) {
+			t.Fatalf("FIFO inspection: %v", err)
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("FIFO inspection blocked on open")
+	}
+	observed, err := inspectOwnerMarker(ctx, key, "", bytes.NewReader(bytes.Repeat([]byte{0x42}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.RemoveOwnerIfUnchanged(ctx, key, observed); !errors.Is(err, ErrNotOwnerMarker) {
+		t.Fatalf("FIFO cleanup: %v", err)
+	}
+	leaseToken, err := newOwnerToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.ReleaseOwner(ctx, key, OwnerLease{value: leaseToken}); !errors.Is(err, ErrOwnerLost) {
+		t.Fatalf("FIFO release: %v", err)
+	}
+	if info, err := os.Lstat(name); err != nil || info.Mode()&os.ModeNamedPipe == 0 {
+		t.Fatalf("failed owner operation changed the FIFO: %+v %v", info, err)
+	}
+}

@@ -269,7 +269,7 @@ func (c *Command) verifyMetadataIdentity(ctx context.Context, array *backend.Arr
 	if err != nil {
 		return err
 	}
-	engine, err := meta.Open(options)
+	engine, err := meta.OpenReadOnly(options)
 	if err != nil {
 		return err
 	}

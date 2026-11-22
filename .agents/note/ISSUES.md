@@ -4,6 +4,8 @@
 
 - 2026-11-22 Array crash 遗留 owner lock 已有离线诊断和条件清理，但没有在线 takeover 能力：`array lock inspect/remove` 只读取 opaque 32-byte marker 指纹并按条件删除；marker 无 TTL、无 owner 身份、无活性证明，`--yes` 不是 fencing，metadata writer lock 只排除同一路径本地 core/mount。执行前仍必须停止全部本地与分布式 writer；旧二进制、Afero、非合作直接覆盖/删除者不在 flock 或条件发布保护范围内。S3 路径只在本地签名服务验证，部署兼容 S3 前仍必须真实探测 `DeleteObject.IfMatch`，服务端静默忽略条件时客户端无法事后识别。真实云 bucket、旧二进制/Afero 混跑负控和跨进程清理失败后的自动恢复仍未验收。
 
+- 2026-11-22 `meta.OpenReadOnly` 的“不修改文件”只约束自身 open/read 路径，不提供跨进程快照隔离：Pebble 包装抑制了目录 `LOCK`，因此调用方若未先持 metadata writer lock，可能与活动 writer 并发并得到不一致视图。当前生产调用方仅 `cpfs array lock inspect/remove`，其先取得同一路径 writer lock；其他机器 writer 仍需显式停写。不要把该 helper 当作只读多进程安全打开或在线诊断能力。
+
 - 2026-11-22 条件命名发布（`EntryVersion`/`RenameEntryCAS`/`UnlinkEntryCAS`）已实现，但不是完整“文件 revision CAS”：token 是实际 dentry accepted image+Nlink 的 SHA-256，不是单调持久 revision，精确状态回环会复用 token；还不覆盖原地整文件 CAS、跨卷 token、FS/FUSE ioctl 应用 helper、NBD 条件语义、物理掉电/torn-write 下的 metadata fsync 故障或 exactly-once 丢回复重试。成功返回不等于 backend/data sync 或 metadata fsync；调用方必须自行同步正文并显式建立所需持久边界。正式 benchmark 尚未采集该 API。详见[条件命名发布](../docs/entry-version-cas.md)。
 
 - 2026-11-22 已修正 `distributed-operations.md` 对运行中安装/三 Meta 子进程的陈旧“待验收”表述、把备用 Data RF3 修复误写为自动成员重建，以及 `setup.md` 的 schema6 陈旧值；当前仍未完成的是物理掉电、torn write、目录 fsync 故障、任意非 relay 分区、在线成员变更和自动成员重建。

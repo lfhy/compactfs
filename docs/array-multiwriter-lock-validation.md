@@ -105,8 +105,10 @@ token 或 `OwnerLease`。`RemoveOwnerIfUnchanged` 接受 inspection 返回的 op
 并在 acquire/release 同一串行化边界重读：key、fingerprint 或实现代次（Memory owner
 sequence、S3 ETag）任一变化都返回 `ErrOwnerChanged`，替代 marker 保留。Memory 的普通
 `Put` 使 owner generation 归零，诊断会返回 `ErrNotOwnerMarker`，条件清理不会把普通对象
-当锁删除。Linux Local 以 `O_NOFOLLOW` 打开普通文件并在目录 `flock` 内比较；S3 重新 GET
-后使用与当前响应绑定的 `DeleteObject.IfMatch`；`Prefix` 只改写一次 key 并透传 opaque marker。
+当锁删除。Linux Local 先以 `O_PATH|O_NOFOLLOW` 确认普通文件，再以
+`O_RDONLY|O_NOFOLLOW|O_NONBLOCK` 重开并复核 dev/inode/size，FIFO、设备、目录和路径替换
+均无阻塞拒绝；比较和删除仍在目录 `flock` 内完成。S3 重新 GET 后使用与当前响应绑定的
+`DeleteObject.IfMatch`；`Prefix` 只改写一次 key 并透传 opaque marker。
 
 阵列入口为：
 
@@ -117,15 +119,18 @@ cpfs array lock remove -c /data1/my-volume.toml --key 'chunks/...' \
 ```
 
 两条命令都取得 metadata writer lock，并要求已初始化 metadata、卷格式和匹配的阵列身份；
-使用 `ArrayConfig.OpenExisting` 而不创建成员目录、spool 或 superblock。inspect 不改
-metadata 内容或 mtime。remove 先重新 inspect 并核对运维提供的公开摘要，再执行 backend
-条件删除。`--yes` 只表示运维已停止全部本地和分布式 writer，不是活性判断。
+使用 `ArrayConfig.OpenExisting` 而不创建成员目录、spool 或 superblock。身份核验使用
+`meta.OpenReadOnly`：缺失路径、外来目录或 native 不完整尾都拒绝，不创建目录/header/LOCK，
+不截断 WAL；bbolt 原生只读，Pebble 先 `Peek` 再用只读 FS 抑制 `LOCK` 的创建/截断。
+inspect 不改变 metadata 内容、mtime 或文件树。remove 先重新 inspect 并核对运维提供的公开
+摘要，再执行 backend 条件删除。`--yes` 只表示运维已停止全部本地和分布式 writer，不是活性判断。
 
 真实回归包括：独立子进程 `AcquireOwner` 后收到 `SIGKILL`，父进程 inspect、错误摘要拒绝、
 精确摘要清理、随后另一个子进程成功 acquire；Local 子进程持有目录 flock 时 inspect/remove
 都按 context deadline 拒绝；Memory + Local + Prefix 的 replacement、普通对象 ABA、错误
-长度和 symlink 负控；S3 本地签名服务验证 replacement、缺 ETag、412 与条件 DELETE；CLI
-验证活动 metadata writer、stale fingerprint、metadata 缺失和只读 inspect。
+长度、symlink 与 FIFO 无阻塞负控；S3 本地签名服务验证 replacement、缺 ETag、412 与条件
+DELETE；CLI 验证活动 metadata writer、stale fingerprint、metadata 缺失、缺失 format、
+缺失/不匹配 identity 的 inspect 与 remove 拒绝、拒绝后 marker 保留，以及只读 inspect。
 
 ### S3 capability probe
 

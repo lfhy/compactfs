@@ -59,12 +59,13 @@ Memory 内容随进程退出消失，只用于测试。
 若进程在持锁时崩溃或释放失败，锁会保留为 fail-closed 标记；必须先确认没有写进程，再离线清理该物理锁。
 旧二进制不认识锁对象，不能与新版并发修改同一阵列；Afero 叶的跨进程保证仍受其自身单写实例约束。
 残留锁必须由运维先停止所有本地和分布式 writer，再诊断和精确清理；owner marker 没有身份或
-TTL，工具不能据此判断 writer 是否死亡。`array lock inspect` 在 metadata writer lock 下只读
-检查已存在的阵列和卷身份，并输出主成员、物理 lock key、marker SHA-256 与长度；
+TTL，工具不能据此判断 writer 是否死亡。`array lock inspect` 在 metadata writer lock 下以
+`meta.OpenReadOnly` 检查已存在的阵列和卷身份，不初始化缺失数据库、不创建/更新 Pebble
+`LOCK`、不修复 native 崩溃尾，并输出主成员、物理 lock key、marker SHA-256 与长度；
 `array lock remove` 需要该 SHA-256 和 `--yes`，会重新 inspect 并按 opaque marker 条件删除，
-marker 已变化时返回 `ErrOwnerChanged` 并保留替代者。该流程不是在线 takeover，也不能 fence
-仍在执行的旧 writer。配置了活动本地 core/mount 时命令拒绝执行；其他机器上的 writer 必须由
-运维显式停写。
+marker 已变化时返回 `ErrOwnerChanged` 并保留替代者；FIFO、设备、目录等非普通 marker 无阻塞
+拒绝。该流程不是在线 takeover，也不能 fence 仍在执行的旧 writer。配置了活动本地 core/mount
+时命令拒绝执行；其他机器上的 writer 必须由运维显式停写。
 新写入要求所选组全部成员完成分片和记录持久化，任一失败就报错，
 上层可保留 raw 缓存并重试。混合 S3 的后台排空速度受远端服务约束。
 已提交对象可降级读取；每片 SHA-256 检测损坏并重建，最终再次校验全文。

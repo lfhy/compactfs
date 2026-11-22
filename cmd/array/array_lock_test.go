@@ -16,6 +16,7 @@ import (
 	"github.com/lfhy/compactfs/cmd/storage"
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/utils"
 )
 
@@ -188,5 +189,144 @@ func TestArrayLockMaintenanceRequiresExistingMetadata(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "volumes", "array", "members", "member-01")); !os.IsNotExist(err) {
 		t.Fatalf("read-only maintenance initialized a member directory: %v", err)
+	}
+}
+
+type lockCLIFixture struct {
+	file     string
+	profile  *storage.Profile
+	leaf     *backend.Local
+	key      string
+	lockKey  string
+	identity string
+}
+
+func newLockCLIFixture(t *testing.T) *lockCLIFixture {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	file := filepath.Join(t.TempDir(), "array.toml")
+	setup := setupcli.New()
+	if err := setup.Init("-c", file, "--yes", "--config-only", "--level", "raid1", "--codec", "none", "--cache", "none"); err != nil {
+		t.Fatal(err)
+	}
+	if err := setup.Run(); err != nil {
+		t.Fatal(err)
+	}
+	mount := mountcli.New(conf.GatewayOptions{})
+	if err := mount.Init("-c", file); err != nil {
+		t.Fatal(err)
+	}
+	runtime, err := storage.Open(mount.Profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runtime.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	array, err := mount.Profile.Array.Open(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := array.StorageIdentity()
+	const key = "chunks/crash-leftover"
+	keyHash := sha256.Sum256([]byte(key))
+	lockKey := "cpfs-array/v1/parts/" + strings.TrimPrefix(identity, "array-v1:") + "/locks/" + hex.EncodeToString(keyHash[:])
+	leaf, err := backend.NewLocal(mount.Profile.Array.Members[0].Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := leaf.AcquireOwner(ctx, lockKey); err != nil {
+		t.Fatal(err)
+	}
+	return &lockCLIFixture{file: file, profile: mount.Profile, leaf: leaf, key: key, lockKey: lockKey, identity: identity}
+}
+
+func (f *lockCLIFixture) mutateMetadata(t *testing.T, mutate func(meta.Tx) error) {
+	t.Helper()
+	options, err := f.profile.MetadataOptions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine, err := meta.Open(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := engine.Update(ctx, mutate); err != nil {
+		_ = engine.Close()
+		t.Fatal(err)
+	}
+	if syncer, ok := engine.(meta.Syncer); ok {
+		if err := syncer.Sync(ctx); err != nil {
+			_ = engine.Close()
+			t.Fatal(err)
+		}
+	}
+	if err := engine.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *lockCLIFixture) assertMarkerRetained(t *testing.T) {
+	t.Helper()
+	if _, err := f.leaf.InspectOwner(context.Background(), f.lockKey); err != nil {
+		t.Fatalf("rejected maintenance changed the owner marker: %v", err)
+	}
+}
+
+func TestArrayLockMaintenanceRejectsInvalidVolumeIdentity(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(meta.Tx) error
+		want   string
+	}{
+		{
+			name: "missing volume format",
+			mutate: func(tx meta.Tx) error {
+				return tx.Delete([]byte("format"), []byte("volume"))
+			},
+			want: "no initialized volume format",
+		},
+		{
+			name: "missing array identity",
+			mutate: func(tx meta.Tx) error {
+				return tx.Delete([]byte("format"), []byte("backend_identity"))
+			},
+			want: "no matching array identity",
+		},
+		{
+			name: "mismatched array identity",
+			mutate: func(tx meta.Tx) error {
+				return tx.Put([]byte("format"), []byte("backend_identity"), []byte("array-v1:"+strings.Repeat("0", 64)))
+			},
+			want: "no matching array identity",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newLockCLIFixture(t)
+			fixture.mutateMetadata(t, tc.mutate)
+			observed, err := fixture.leaf.InspectOwner(context.Background(), fixture.lockKey)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, command := range []struct {
+				name string
+				args []string
+			}{
+				{name: "inspect", args: []string{"lock", "inspect", "-c", fixture.file, "--key", fixture.key}},
+				{name: "remove", args: []string{"lock", "remove", "-c", fixture.file, "--key", fixture.key, "--fingerprint", observed.Fingerprint(), "--yes"}},
+			} {
+				cmd := &Command{}
+				if err := cmd.Init(command.args...); err != nil {
+					t.Fatalf("%s args: %v", command.name, err)
+				}
+				if err := cmd.Run(); err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("%s accepted invalid identity: %v (want %q)", command.name, err, tc.want)
+				}
+				fixture.assertMarkerRetained(t)
+			}
+		})
 	}
 }

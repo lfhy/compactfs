@@ -124,8 +124,10 @@ Put/PutImmutable/Delete/Repair 在旧记录读取前，以主成员 `cpfs-array/
 remove 接受 opaque marker，在 acquire/release 同一线性化边界核对 key、fingerprint 和 provider
 generation，变化返回 `ErrOwnerChanged` 并保留替代者。`cpfs array lock inspect/remove` 先取得
 metadata writer lock，要求已存在且匹配的卷/阵列身份，使用 `ArrayConfig.OpenExisting` 避免创建
-成员、spool 或 superblock；remove 另需公开 fingerprint 与 `--yes`。命令只支持停写后的精确
-残留锁恢复，不判断活性、不 fence 旧 writer，也不是跨机器 barrier。
+成员、spool 或 superblock；身份读取走不初始化、不修复、不创建 LOCK 的 `meta.OpenReadOnly`，
+remove 另需公开 fingerprint 与 `--yes`。Linux marker 先用 O_PATH 验证普通文件再非阻塞重开，
+FIFO/设备/目录/替换均拒绝。命令只支持停写后的精确残留锁恢复，不判断活性、不 fence 旧 writer，
+也不是跨机器 barrier。
 
 `OwnerCleanupProber` 是独立显式 preflight：`array lock probe --yes` 在各支持成员的唯一临时
 marker 上验证 `If-None-Match:*` 排他、错误 ETag 的 `DeleteObject.IfMatch` 被拒并保留对象、
