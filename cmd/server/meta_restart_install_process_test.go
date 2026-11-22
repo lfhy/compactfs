@@ -524,7 +524,7 @@ func waitMetaRuntimeRestartLog(t *testing.T, ctx context.Context, process *metaR
 	t.Fatalf("runtime InstallSnapshot did not log %q and %q; log follows:\n%s", want, wantBase, body)
 }
 
-func waitMetaRuntimeFollowerApplied(t *testing.T, ctx context.Context, endpoint string, process *metaRestartProcess, want clustermeta.Status, client *http.Client) {
+func waitMetaRuntimeFollowerApplied(t *testing.T, ctx context.Context, endpoint string, process *metaRestartProcess, want clustermeta.Status, client *http.Client) clustermeta.Status {
 	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
 	var last clustermeta.Status
@@ -541,12 +541,13 @@ func waitMetaRuntimeFollowerApplied(t *testing.T, ctx context.Context, endpoint 
 			last, lastErr = status, nil
 			if status.Ready && !status.Pending && status.Last >= want.Last && status.Applied >= want.Applied &&
 				metaRuntimeDomainApplied(status, want) {
-				return
+				return status
 			}
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("runtime-restarted follower did not catch up to %+v: last=%+v err=%v ctx=%v", want, last, lastErr, ctx.Err())
+	return clustermeta.Status{}
 }
 
 func metaRuntimeDomainApplied(got, want clustermeta.Status) bool {

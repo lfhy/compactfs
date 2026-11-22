@@ -1,6 +1,6 @@
 # Weighted Raft 本机、有界 InstallSnapshot 与受控自动重启验证
 
-日期：2026-11-22。环境见[分布式多写验证环境](multiwriter-environment.md)。本步记录 `utils/raft` 的本机 snapshot 保存/恢复、有界远端安装原语和手动 WAL 前缀回收 primitive：leader 可把已持久化、已 applied 的 snapshot 分块发给落后 follower，再由 follower 从 `S+1` 重放；`CompactWAL` 只在显式调用时删除已验证 active snapshot 覆盖的 `<=S` 前缀。`a8ee1e0` 随后完成 Meta 本机 pending-cut 的 fresh native 安装、participant 注册和 Start 前接线；跨 NodeID pending startup、placement source/local identity rebase 与双摘要 journal 也已接通。本阶段在不修改 `utils/raft` 的前提下，为运行中远端 `InstallSnapshot` 增加精确的可恢复分类和受控进程内 `MetaServer.Run` 重开，并用真实三 Meta + 三 Data 子进程覆盖追赶与选主后的读回。该重启重新执行全部启动门禁，不是活动 native Store 热替换；随后通过默认关闭的 admin-only `authority.raft.compact-wal` 与 `cpfs server raft compact-wal` 暴露同一 manual store gate。启动、恢复和 snapshot 创建仍不会自动压缩 WAL。跨物理机、分区和掉电未验证。
+日期：2026-11-22。环境见[分布式多写验证环境](multiwriter-environment.md)。本步记录 `utils/raft` 的本机 snapshot 保存/恢复、有界远端安装原语和手动 WAL 前缀回收 primitive：leader 可把已持久化、已 applied 的 snapshot 分块发给落后 follower，再由 follower 从 `S+1` 重放；`CompactWAL` 只在显式调用时删除已验证 active snapshot 覆盖的 `<=S` 前缀。`a8ee1e0` 随后完成 Meta 本机 pending-cut 的 fresh native 安装、participant 注册和 Start 前接线；跨 NodeID pending startup、placement source/local identity rebase 与双摘要 journal 也已接通。本阶段在不修改 `utils/raft` 的前提下，为运行中远端 `InstallSnapshot` 增加精确的可恢复分类和受控进程内 `MetaServer.Run` 重开，并用真实三 Meta + 三 Data 子进程覆盖追赶与选主后的读回。该重启重新执行全部启动门禁，不是活动 native Store 热替换；随后通过默认关闭的 admin-only `authority.raft.compact-wal` 与 `cpfs server raft compact-wal` 暴露同一 manual store gate。启动、恢复和 snapshot 创建仍不会自动压缩 WAL。本机 TCP relay 分区与旧 leader 进程 `SIGSTOP` 已实测；跨物理机、无 relay 的任意网络分区和掉电仍未验证。
 
 ## 数据与持久格式
 
@@ -232,7 +232,37 @@ CPFS_META_RESTART_BINARY=/root/compactfs/bin/compactfs \
   -run '^TestMetaRuntimeSnapshotInstallAutoRestartRealProcess$' -count=3
 ```
 
-该证据是同机 loopback 的真实 HTTP/产品子进程，不是 mock；它证明自动重开可在三 Meta quorum 与三 Data RF3 路由下完成 follower 追赶和后续选主读回。它仍是受控进程内重启，不是活动 native hot swap，也没有覆盖跨物理机网络、分区、掉电/torn write、WAL 自动压缩或长时间运营压力。
+该证据是同机 loopback 的真实 HTTP/产品子进程，不是 mock；它证明自动重开可在三 Meta quorum 与三 Data RF3 路由下完成 follower 追赶和后续选主读回。它仍是受控进程内重启，不是活动 native hot swap，也没有覆盖跨物理机网络、掉电/torn write、WAL 自动压缩或长时间运营压力。
+
+## 运行中 follower 传输隔离与旧 leader 暂停
+
+`TestMetaRuntimeSnapshotNetworkIsolationRealProcess` 是另一个由 `CPFS_META_RESTART_BINARY` 启用的真实产品子进程回归。测试先启动三个 Meta voter 和三个 Data；每个 Meta 的 advertised endpoint 都是测试进程拥有的 loopback TCP relay，产品实际监听另一个内部地址。因此，relay 关闭已接受连接并拒绝新连接时，其他成员无法通过该成员声明的 endpoint 建立双向连接，而该 Meta 的进程、bbolt 和 Raft 文件仍保持存活。这个机制是测试拥有的 relay，不是 Linux netfilter、容器网络或跨物理机故障。
+
+执行顺序如下：
+
+1. 通过 leader 写入并 `Sync(ctx, true)` `baseline.bin`，确认精确读回。
+2. 选择一个存活 follower 并阻断其 relay；确认外部 endpoint 不可达且进程未退出。
+3. leader 写入 `gap.bin`，通过认证 admin RPC 创建 snapshot，再写入和 backend-sync `tail.bin`。
+4. 恢复 follower relay。该 follower 接收真实 `InstallSnapshot`，命中 typed restart，在同一 OS PID 内完整关闭并重开 `MetaServer.Run`，安装 Authority/native old-target backups，并从安装 cut 后重放 tail。
+5. 独立解析 follower 的 `weighted-raft.snapshot`，核对 generation、last included index/term、payload bytes 和 SHA-256 与 admin 返回完全一致；随后验证 Raft/namespace/placement applied 水位。
+6. 用 `SIGSTOP` 暂停旧 leader 整个进程，另外两个 voter 选出 replacement leader、提升 term 并提交 `replacement.bin`；`SIGCONT` 后验证旧 leader 追赶且不能覆盖新提交。
+7. 停止 replacement leader，仅保留恢复后的旧 leader 与 priority-0 非候选 voter；恢复后的旧 leader 最终当选，经其 endpoint 逐字节读回 baseline/gap/tail/replacement。
+
+本机在 `68355fd` 工作树上构建的产品 ELF 为 57,254,320 字节，SHA-256 `4cc2026faae2f42cf0c64643fe8ec885248f0f980c4232b01c4852544cfdd02d`。一次保留现场运行观察到初始 leader `meta-1`、隔离 follower `meta-2`、snapshot generation 1 / Raft index 37 / term 1 / 92,203 字节 / SHA-256 `55b5b53cd2abe60aee879eb48ceb74a5a0df79d8f64309bf498f986509f8618d`，隔离期间 leader tail applied 到 43；恢复 relay 后 follower 日志记录 `restart attempt=1 ... progress=true`，独立解析的安装文件与 admin payload 的 bytes/SHA 完全一致，follower 实测 applied 43。旧 leader 暂停后 `meta-2` 成为 term 2 replacement leader 并先读回 baseline/gap/tail、再提交 replacement；最终 `meta-1` 在 term 3 当选。
+
+```bash
+CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
+CPFS_META_RESTART_BINARY=/root/compactfs/bin/compactfs \
+  CGO_ENABLED=0 GOWORK=off go test ./cmd/server \
+  -run '^TestMetaRuntimeSnapshotNetworkIsolationRealProcess$' -count=2
+CPFS_META_RESTART_BINARY=/root/compactfs/bin/compactfs \
+  CGO_ENABLED=1 GOWORK=off go test -race ./cmd/server \
+  -run '^TestMetaRuntimeSnapshotNetworkIsolationRealProcess$' -count=1
+```
+
+本轮 `-count=2` 用时 10.874 秒，目标 race 用时 7.152 秒，均通过；随后保留现场的单次运行用时 6.167 秒（`elapsed_seconds` 6.098）。报告和成功日志放在隔离临时根目录，不提交凭据或运行数据。
+
+这个测试明确有两项边界：旧 leader 使用 `SIGSTOP` 暂停整个进程，并不是只阻断其单条 advertised relay；测试没有证明单 relay 一定能阻止 leader 已有的 outbound heartbeat。它也没有注入内核丢包、双向多路径、跨物理机时钟/网络、断电或 torn write。`SIGSTOP` 不销毁旧 leader 的持久状态，`SIGCONT` 后能够收到新 term 的日志并拒绝旧状态。测试证明的是同机 loopback 上的真实 TCP/HTTP 产品进程、真实 Raft snapshot 安装、真实数据库重开和新的选主读回，不外推为任意分区下持续可用。
 
 ## Fresh namespace 安装原语
 
@@ -283,5 +313,5 @@ CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 - 运行中远端 `InstallSnapshot` 现在由精确 Authority sentinel 和 weighted Meta supervisor 触发受控进程内 `Run` 重启；这是关闭 listener、Raft、native Store 和数据库后的完整重开，不是活动 native hot swap。
 - 该重启路径本身不调用 WAL compaction，安装也不会删除保留 WAL。
 - 本步新增的是显式运营入口，不是自动策略：Meta 默认关闭，必须用 `--allow-raft-wal-compaction` 或 `[meta.raft] allow_wal_compaction=true` 开启；只有 admin 身份可调用 `authority.raft.compact-wal`，请求必须严格为空 `{}`。它只调用既有 `Authority.CompactRaftWAL`，裁剪上界仍仅来自 Authority 当前 active、已验证 snapshot，leader/read-barrier/domain watermark/verified-proof 和 WAL/anchor 检查不变；重复调用幂等。启动、恢复和 `authority.snapshot.create` 都不会触发它。成功不证明新 term 可读，也不保证 bbolt 物理文件缩小。测试覆盖 disabled 零调用、non-admin/错误 method/非空 body、真实 weighted Raft 成功/重复调用、snapshot 创建不改 WAL 前缀以及 CLI 精确 `{}` RPC；真实 SIGKILL/掉电/torn write 窗口仍未验收。
-- 已验证的是本机 loopback 三 Meta + 三 Data 的真实产品子进程自动重开、追赶和新 leader 读回。跨物理机网络、分区、掉电/torn write、目录 fsync 故障注入、跨路径 follower 恢复和百万级 snapshot 性能仍未验证。
+- 已验证的是本机 loopback 三 Meta + 三 Data 的真实产品子进程自动重开、测试拥有的 follower TCP relay 隔离、旧 leader `SIGSTOP` 暂停后的 replacement commit、追赶和新 leader 读回。跨物理机网络、非 relay 的任意网络分区、掉电/torn write、目录 fsync 故障注入和百万级 snapshot 性能仍未验证。
 - 没有跨文件原子快照或在线成员变更；客户端仍可能在选主/重开窗口短暂 unavailable，不能把本验证外推为持续可用性或任意故障自动恢复。

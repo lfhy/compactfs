@@ -106,8 +106,11 @@ NodeID/端口重启；测试核对base/tail读回、新probe提交、`.authority
 同样由`CPFS_META_RESTART_BINARY`启用，真实启动3 Meta + 3 Data、SIGKILL落后follower、由leader创建snapshot并写tail，
 再启动follower以触发运行中InstallSnapshot；要求同产品PID内的typed restart、Authority/native backup、精确payload
 SHA与tail重放。第三个Meta为priority 0不参选，停掉原leader后由恢复follower当选并读回全部文件，最终核对端口和
-Authority锁释放。它不覆盖真实掉电/
-torn write、跨物理机/分区、活动native hot swap或WAL compaction。详见
+Authority锁释放。`TestMetaRuntimeSnapshotNetworkIsolationRealProcess`用每个Meta自有的双向TCP relay阻断一个存活
+follower，验证同PID重开、精确snapshot SHA与tail追赶；随后`SIGSTOP`整个旧leader，由另外两个voter提交replacement，
+`SIGCONT`后确认旧leader追赶且最终当选读回全部文件。它是loopback relay加进程暂停，不是单relay leader隔离或跨主机
+网络分区。两个测试都不覆盖真实掉电/
+torn write、跨物理机、活动native hot swap或WAL compaction。详见
 [快照验证](../../docs/raft-snapshot-validation.md)。
 
 - eventual 在线恢复由 `meta_eventual_snapshot.go` 拥有单份源 spool lease，维护 serial→Files.Quiesce→Home capture 顺序，不反向取 services.mu；捕获释放全部门禁后才传输。StopCaptures 封闭/cancel/join在 services.Close 前，delivery.Close 后才关闭 reader/spool，最后 Home；constructor失败同序回收。目标先 OpenReplicaStore 恢复 intent 再创建receiver，绑定同一稳定引擎，RPC MaxCallDuration覆盖配置snapshot时限；flags/TOML在meta.replication统一绑定snapshot_bytes/snapshot_timeout。
