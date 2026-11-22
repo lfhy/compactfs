@@ -19,6 +19,8 @@ const (
 	Domain       = "writer-lease"
 	eventVersion = 1
 	DefaultMax   = 4096
+	MinTTL       = time.Second
+	MaxTTL       = 5 * time.Minute
 )
 
 var (
@@ -129,7 +131,7 @@ func normalize(req Request) (Request, error) {
 	if req.TTL == 0 {
 		req.TTL = 30 * time.Second
 	}
-	if req.TTL < time.Second || req.TTL > 5*time.Minute {
+	if req.TTL < MinTTL || req.TTL > MaxTTL {
 		return req, errors.New("writerlease TTL must be 1s..5m")
 	}
 	if req.ID != "" && len(req.ID) > 128 {
@@ -204,7 +206,7 @@ func (m *Manager) Acquire(ctx context.Context, req Request) (Record, error) {
 // Renew extends only the exact currently active token. All replicas apply the
 // leader-selected deadline as data; they never compare their own wall clocks.
 func (m *Manager) Renew(ctx context.Context, id string, epoch uint64, ttl time.Duration) (Record, error) {
-	if id == "" || epoch == 0 || ttl < time.Second || ttl > 5*time.Minute {
+	if id == "" || epoch == 0 || ttl < MinTTL || ttl > MaxTTL {
 		return Record{}, errors.New("invalid writerlease renewal")
 	}
 	var renewed Record

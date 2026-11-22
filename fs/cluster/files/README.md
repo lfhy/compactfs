@@ -36,3 +36,5 @@ Linux 远端 FUSE 将每个带 `O_APPEND` 的 WRITE 请求交给同一能力，�
 ## 持久 Writer Lease
 
 严格 Meta 的 direct 写计划先在同一加权 Authority 中持久登记半开字节范围、writer/session/handle、epoch、fence generation 和到期时间，之后才签发上传与提交路径。独立窗口可并行，同一窗口、扩长、追加、截断和其他整 inode 操作互斥。`direct.commit` 的 lease 检查与 namespace chunk 映射在同一 Authority prepare/admission 边界内完成；新 Meta 激活先 FenceAll。旧 token、伪造 fence、过期、撤销或重放迟到请求不能发布映射。严格服务缺少 lease manager 时拒绝启动。完整恢复通过 WAL 重放 lease domain，不使用伪造 watermark。验证与当前缺口见[报告](../../../docs/multiwriter-lease-validation.md)。
+
+支持持久 lease 的服务在 `volume` 握手返回 `writer_renew`。计划在到期一半时由客户端发送 `direct.renew`，携带原 lease ID、epoch 和 fence；Meta 只对当前 handle/session/文件精确续租，旧 epoch 或伪造 fence 返回 `ESTALE`。续租先持久提交新 epoch，再更新本地提交期限并重签该窗口不可变前像的读取 STS。下一个 `direct.prepare` 使用新期限签发上传票据；最终 `direct.commit` 仍由更新后的 durable token 在同一 Authority 提交边界复核。旧服务不声明该能力，新客户端不会发送未知 mutation。

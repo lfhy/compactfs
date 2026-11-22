@@ -34,8 +34,14 @@ CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/writerlease -count=1
 
 `Manager` 回归覆盖范围冲突、Renew 替换 epoch、旧 token stale、同 ID 重试幂等、伪造 Fence 拒绝、Release 后范围复用、FenceAll 清空旧 token，以及关闭并重开 Authority 后从 WAL 恢复 lease/fence。
 
+## 计划续租
+
+支持持久 lease 的 Meta 在 volume 握手声明 `writer_renew`。`direct.begin`/`direct.append` 返回 `lease_epoch`、`lease_fence`、新的提交期限和 `renew_after`（到期半程）。客户端在跨窗口上传和最终提交前按需调用不可重放的 `direct.renew`；Meta 同时校验原 handle/session/文件、精确 epoch/fence，先在同一 Authority 中 durable Renew 并更新本地 token，再重签该窗口原不可变前像的读取 STS。下一个 `direct.prepare` 用新期限签 upload/attempt 票据；最终 metadata admission 使用更新后的 token。旧 epoch、伪造 fence、过期或失配计划返回 `ESTALE`，但已上传的不可变对象仍不会改变 inode 映射。
+
+该能力为可选握手位，旧客户端不调用；新客户端在旧服务上保持原 PlanTTL 行为。重连基线拒绝 `writer_renew` 降级，避免同一句柄在续租过程中悄悄失去持久 lease 语义。单元/协议回归覆盖旧 epoch 和伪造 fence、续租后的读取 STS 到期时间前移、客户端安装新计划，以及关闭句柄按新 epoch 释放。
+
 ## 尚未完成
 
-- 文件协议还没有 `direct.renew`；超过 `PlanTTL` 的上传仍必须重新开始，管理侧 Revoke 也还没有产品命令入口。
+- 管理侧精确 Revoke 还没有产品命令入口；慢上传路径已有协议续租，但尚无三进程暂停/选主后的真实端到端故障证明。
 - 本轮没有运行三进程“暂停旧 writer、选主、恢复迟到 commit”的真实故障用例；下一步必须保留并在 runner 中执行。
 - 数据对象本身不可变，被 fence 的 writer 已上传的孤儿对象仍按现有安全回收边界处理；不能据此宣称跨 leader 物理 GC 已完成。

@@ -35,12 +35,15 @@ type dataGrant struct {
 type directPlan struct {
 	GrantFormat int                    `json:"grant_format,omitempty"`
 	ID          string                 `json:"id,omitempty"`
+	LeaseEpoch  uint64                 `json:"lease_epoch,omitempty"`
+	LeaseFence  uint64                 `json:"lease_fence,omitempty"`
 	Version     string                 `json:"version"`
 	Size        int64                  `json:"size"`
 	Index       int                    `json:"index"`
 	Ref         wireRef                `json:"ref"`
 	Leaves      map[string][]dataGrant `json:"leaves,omitempty"`
 	Expires     time.Time              `json:"expires"`
+	RenewAfter  time.Time              `json:"renew_after,omitempty"`
 }
 type directObject struct {
 	ID       string      `json:"id"`
@@ -306,6 +309,68 @@ func (s *Server) makeDirectPlan(ctx context.Context, p cluster.Principal, q requ
 	return plan, nil
 }
 
+func (s *Server) writerLeaseTTL() time.Duration {
+	return min(max(s.cfg.PlanTTL, writerlease.MinTTL), writerlease.MaxTTL)
+}
+
+func renewAfter(now, expires time.Time) time.Time {
+	if !now.Before(expires) {
+		return expires
+	}
+	return now.Add(expires.Sub(now) / 2)
+}
+
+func applyWriterLease(plan *directPlan, record writerlease.Record) {
+	plan.LeaseEpoch, plan.LeaseFence = record.Epoch, record.Fence
+	plan.Expires = record.Expires
+	plan.RenewAfter = renewAfter(time.Now(), record.Expires)
+}
+
+// refreshReadGrants signs the immutable preimage again after a durable lease
+// renewal. Keeping the old ref is intentional: a range lease protects exactly
+// that window and disjoint windows may commit independently.
+func (s *Server) refreshReadGrants(ctx context.Context, p cluster.Principal, l *writeLease) error {
+	ref := l.plan.Ref.ref()
+	if ref.Hash == "" {
+		l.plan.Leaves = map[string][]dataGrant{}
+		return nil
+	}
+	leaves, err := chunk.LeafRefs(ref)
+	if err != nil {
+		return err
+	}
+	result := make(map[string][]dataGrant)
+	var records []clusterstore.Record
+	seen := make(map[string]bool)
+	for _, leaf := range leaves {
+		if seen[leaf.Hash] {
+			continue
+		}
+		seen[leaf.Hash] = true
+		record, err := s.cfg.Store.ResolveReference(ctx, leaf)
+		if err != nil {
+			return err
+		}
+		if l.plan.GrantFormat == directGrantFormat {
+			records = append(records, record)
+			continue
+		}
+		grants, err := s.grants(ctx, p, record, clusterdata.Read, l.plan.Version, "", "", l.plan.Expires)
+		if err != nil {
+			return err
+		}
+		result[leaf.Hash] = grants
+	}
+	if l.plan.GrantFormat == directGrantFormat {
+		result, err = s.readGrants(ctx, p, records, l.plan.Version, l.plan.Expires)
+		if err != nil {
+			return err
+		}
+	}
+	l.plan.Leaves = result
+	return nil
+}
+
 // directHandle is called while both the session and inode gates are held.
 func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method string, q request, f *sharedFile) (reply, error) {
 	if s.cfg.Store == nil {
@@ -365,7 +430,7 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 				return failure(err), nil
 			}
 			if s.cfg.Leases != nil {
-				record, err := s.cfg.Leases.Acquire(ctx, writerlease.Request{ID: id, NamespaceID: s.cfg.NamespaceID, FileID: f.file.Inode(), WriterID: p.ID, SessionID: q.Session, HandleID: q.Handle, Start: q.Offset, End: end, Exclusive: !window, TTL: s.cfg.PlanTTL})
+				record, err := s.cfg.Leases.Acquire(ctx, writerlease.Request{ID: id, NamespaceID: s.cfg.NamespaceID, FileID: f.file.Inode(), WriterID: p.ID, SessionID: q.Session, HandleID: q.Handle, Start: q.Offset, End: end, Exclusive: !window, TTL: s.writerLeaseTTL()})
 				if err != nil {
 					return failure(s.leaseError(err)), nil
 				}
@@ -379,8 +444,8 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 			}
 			return failure(err), nil
 		}
-		if durable != nil && durable.Expires.Before(dp.Expires) {
-			dp.Expires = durable.Expires
+		if durable != nil {
+			applyWriterLease(&dp, *durable)
 		}
 		if writing {
 			dp.ID = id
@@ -397,6 +462,26 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 		return reply{}, nil
 	}
 	switch method {
+	case "direct.renew":
+		if s.cfg.Leases == nil {
+			return failure(syscall.ENOTSUP), nil
+		}
+		if l.durable == nil || q.LeaseEpoch == 0 || q.LeaseFence == 0 || q.LeaseEpoch != l.durable.Epoch || q.LeaseFence != l.durable.Fence {
+			return failure(syscall.ESTALE), nil
+		}
+		record, err := s.cfg.Leases.Renew(ctx, l.plan.ID, q.LeaseEpoch, s.writerLeaseTTL())
+		if err != nil {
+			return failure(s.leaseError(err)), nil
+		}
+		l.durable = &record
+		applyWriterLease(&l.plan, record)
+		// Renewal must refresh the signed read credentials as well as the local
+		// deadline. Otherwise a slow append would still hold tokens that expire
+		// on the old duration even though admission accepted the new epoch.
+		if err := s.refreshReadGrants(ctx, p, l); err != nil {
+			return failure(err), nil
+		}
+		return reply{Direct: &l.plan}, nil
 	case "direct.lookup":
 		if len(q.Contents) < 1 || len(q.Contents) > readGrantObjects {
 			return failure(syscall.EINVAL), nil

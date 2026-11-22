@@ -53,6 +53,7 @@ type VolumeInfo struct {
 	NamespaceID       string          `json:"namespace_id,omitempty"`
 	Direct            bool            `json:"direct,omitempty"`
 	AtomicAppend      bool            `json:"atomic_append,omitempty"`
+	WriterRenew       bool            `json:"writer_renew,omitempty"`
 	Encoder           string          `json:"encoder,omitempty"`
 	Version           int             `json:"version"`
 	VolumeID          string          `json:"volume_id"`
@@ -80,6 +81,8 @@ type request struct {
 	Rdev         uint32                  `json:"rdev,omitempty"`
 	GrantFormat  int                     `json:"grant_format,omitempty"`
 	Lease        string                  `json:"lease,omitempty"`
+	LeaseEpoch   uint64                  `json:"lease_epoch,omitempty"`
+	LeaseFence   uint64                  `json:"lease_fence,omitempty"`
 	ObjectID     string                  `json:"object_id,omitempty"`
 	Descriptor   *clusterdata.Descriptor `json:"descriptor,omitempty"`
 	Reference    wireRef                 `json:"reference,omitempty"`

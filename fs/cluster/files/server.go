@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"syscall"
@@ -55,7 +56,7 @@ type ServerConfig struct {
 	ClusterID, NodeID           string
 	Keys                        map[string]cluster.Identity
 	Authority                   *cluster.Authority
-	Leases                      *writerlease.Manager
+	Leases                      WriterLeases
 	RequireDurableLeases        bool
 	Issue                       cluster.Issuer
 	Authenticate                cluster.Authenticator
@@ -64,6 +65,28 @@ type ServerConfig struct {
 	// Other handles node registration and discovery without exposing storage KV.
 	Other   cluster.RPCHandler
 	Compute cluster.RPCHandler
+}
+
+// WriterLeases is the narrow durable ownership surface used by direct write
+// plans. Keeping it separate from the concrete manager makes the commit
+// boundary explicit and lets protocol tests verify expiry and refreshes without
+// granting access to the rest of the lease state machine.
+type WriterLeases interface {
+	Acquire(context.Context, writerlease.Request) (writerlease.Record, error)
+	Renew(context.Context, string, uint64, time.Duration) (writerlease.Record, error)
+	Release(context.Context, string, uint64) error
+	Validate(context.Context, writerlease.Record) error
+}
+
+func normalizeWriterLeases(leases WriterLeases) WriterLeases {
+	if leases == nil {
+		return nil
+	}
+	v := reflect.ValueOf(leases)
+	if v.Kind() == reflect.Ptr && v.IsNil() {
+		return nil
+	}
+	return leases
 }
 
 type sharedFile struct {
@@ -121,6 +144,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	if cfg.FileSystem == nil || cfg.Authority == nil || cfg.ClusterID == "" || cfg.NodeID == "" {
 		return nil, errors.New("filesystem, authority, cluster and node identity required")
 	}
+	cfg.Leases = normalizeWriterLeases(cfg.Leases)
 	if cfg.RequireDurableLeases && cfg.Leases == nil {
 		return nil, errors.New("strict file service requires durable writer leases")
 	}
@@ -305,7 +329,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		if s.cfg.NamespaceID != "" {
 			version = NamespaceVersion
 		}
-		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, AtomicAppend: s.cfg.Store != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
+		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
 	case "heartbeat":
 		return reply{}, nil
 	case "session.close":

@@ -15,4 +15,5 @@
 - 本机另外运行原版 `verify-arrays.py`：single/RAID0/1/5/6/10/50/60/EC 九种真实布局均通过；冗余布局验证失盘读取、修复和仅靠后端快照重建 Meta，原始报告 `/data1/cpfs-multiwriter-Racp62/arrays-basic/result.json`。该 runner 串行使用独占卷，不证明跨进程可变阵列安全。
 - 上一步 `fbb6430` 验证三 Meta 严格组。本步缩小已存在范围内的写冲突边界；双 writer 在同一 inode 的不同窗口同时到达 RF3 PUT，与旧版只有一路的负控形成对照。完整数据在 Meta 重开后保持；详见[同文件写入验证](../../docs/multiwriter-window-validation.md)。
 - 上一步 `ef951d0` 合并同 inode 独立窗口。本步加入元数据事务 admission 基础：严格 `replica.Engine` 在 Authority prepare 内执行外部检查，非严格引擎拒绝带检查的外部提交。下一步把 Raft 持久 writer lease 接到该边界。
-- 上一步 `ac788e3` 提供 admission。当前未提交垂直功能把 `writer-lease` domain 接入同一加权 Authority：direct 写计划在 Data 上传前持久 Acquire，提交在 admission 中验证 token；新激活先 FenceAll 再开放文件服务。离线恢复通过 `ReplayDomain` 重放 WAL-only lease 状态，不伪造 watermark。真实单进程 Authority/core external commit 已验证 fence 后旧提交 ESTALE 类错误、旧映射不变、新 token 可提交；完整与单空间恢复回归通过。验证见[持久 Lease 报告](../../docs/multiwriter-lease-validation.md)。
+- 提交 `1b86227` 把 `writer-lease` domain 接入同一加权 Authority：direct 写计划在 Data 上传前持久 Acquire，提交在 admission 中验证 token；新激活先 FenceAll 再开放文件服务。旧 writer 的同门禁提交拒绝、旧映射不变、新 token 可提交及完整/单空间恢复均已验证。
+- 本步在可选 `volume.writer_renew` 握手下加入 `direct.renew`：计划返回 lease epoch/fence 与到期半程时间；客户端在跨窗口上传及最终提交前刷新，Meta 校验 handle/session/文件、精确 epoch/fence，先持久 Renew，再更新本地期限和窗口读取 STS。旧 epoch、伪造 fence 返回 ESTALE；关闭句柄继续按最新 epoch Release。协议测试覆盖慢计划续租、STS 期限前移、客户端安装新计划和能力降级拒绝；三进程暂停/迟到提交仍未执行。

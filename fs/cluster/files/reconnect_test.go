@@ -169,7 +169,7 @@ func TestReconnectNeverReplaysUnknownMutation(t *testing.T) {
 }
 
 func TestReconnectRejectsChangedVolumeOrNamespace(t *testing.T) {
-	for _, changed := range []string{"volume", "namespace", "format", "protocol"} {
+	for _, changed := range []string{"volume", "namespace", "format", "protocol", "writer_renew"} {
 		t.Run(changed, func(t *testing.T) {
 			f := newReconnectFixture(t)
 			next := *f.volume.Load()
@@ -183,6 +183,8 @@ func TestReconnectRejectsChangedVolumeOrNamespace(t *testing.T) {
 				next.Format.ChunkSize *= 2
 			case "protocol":
 				next.Version = 99
+			case "writer_renew":
+				next.WriterRenew = true
 			}
 			f.volume.Store(&next)
 			f.disconnect()

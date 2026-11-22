@@ -155,7 +155,15 @@ func (f *File) writeWindow(ctx context.Context, body []byte, off int64) (err err
 			f.abortDirect(dp.ID)
 		}
 	}()
+	dp, err = f.renewDirectIfNeeded(ctx, dp)
+	if err != nil {
+		return err
+	}
 	ref, err := f.uploadWindow(ctx, dp, body, off)
+	if err != nil {
+		return err
+	}
+	dp, err = f.renewDirectIfNeeded(ctx, dp)
 	if err != nil {
 		return err
 	}
@@ -202,8 +210,15 @@ func (f *File) Append(ctx context.Context, p []byte) (offset int64, n int, err e
 		return 0, 0, syscall.E2BIG
 	}
 	refs := make([]wireRef, 0, int(count))
-	window := dp
 	for off := dp.Size; off < end; {
+		dp, err = f.renewDirectIfNeeded(ctx, dp)
+		if err != nil {
+			return 0, 0, err
+		}
+		window := directPlan{ID: dp.ID, GrantFormat: dp.GrantFormat, LeaseEpoch: dp.LeaseEpoch, LeaseFence: dp.LeaseFence, Version: dp.Version, Size: dp.Size, Index: int(off / cs), Expires: dp.Expires, RenewAfter: dp.RenewAfter}
+		if off == dp.Size {
+			window.Ref, window.Leaves = dp.Ref, dp.Leaves
+		}
 		size := min(len(p), int(cs-off%cs))
 		ref, err := f.uploadWindow(ctx, window, p[:size], off)
 		if err != nil {
@@ -212,12 +227,35 @@ func (f *File) Append(ctx context.Context, p []byte) (offset int64, n int, err e
 		refs = append(refs, ref)
 		off += int64(size)
 		p = p[size:]
-		window = directPlan{ID: dp.ID, Index: window.Index + 1, Size: dp.Size}
+	}
+	dp, err = f.renewDirectIfNeeded(ctx, dp)
+	if err != nil {
+		return 0, 0, err
 	}
 	if _, err := f.call(ctx, "direct.commit", request{Lease: dp.ID, References: refs}); err != nil {
 		return 0, 0, errors.Join(core.ErrAppendOutcomeUnknown, err)
 	}
 	return dp.Size, int(end - dp.Size), nil
+}
+
+// renewDirectIfNeeded refreshes the durable half-life before another upload or
+// the final metadata commit. direct.renew is a mutation and is never replayed
+// by reconnect handling after an unknown transport outcome.
+func (f *File) renewDirectIfNeeded(ctx context.Context, dp directPlan) (directPlan, error) {
+	f.client.connectionMu.RLock()
+	supported := f.client.info.WriterRenew
+	f.client.connectionMu.RUnlock()
+	if !supported || dp.LeaseEpoch == 0 || dp.RenewAfter.IsZero() || time.Now().Before(dp.RenewAfter) {
+		return dp, nil
+	}
+	r, err := f.call(ctx, "direct.renew", request{Lease: dp.ID, LeaseEpoch: dp.LeaseEpoch, LeaseFence: dp.LeaseFence})
+	if err != nil {
+		return dp, err
+	}
+	if r.Direct == nil || r.Direct.ID != dp.ID || r.Direct.LeaseEpoch != dp.LeaseEpoch+1 || r.Direct.LeaseFence != dp.LeaseFence || !r.Direct.RenewAfter.After(time.Now()) || !r.Direct.Expires.After(time.Now()) {
+		return dp, errors.New("invalid renewed direct write lease")
+	}
+	return *r.Direct, nil
 }
 
 func (f *File) beginDirect(ctx context.Context, method string, off int64, size int) (directPlan, error) {

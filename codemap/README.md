@@ -6,7 +6,7 @@
 
 [commit admission](../fs/meta/commit_admission.go) 让严格 `replica.Engine` 在共享 Authority gate 的 prepare 阶段执行外部所有权检查；租约撤销与元数据提案因此不能被延迟请求穿插。未声明支持该能力的引擎显式拒绝带检查的 external commit。
 
-[持久 Writer Lease](../fs/cluster/writerlease/manager.go)把 direct 写计划范围、epoch 和 fence generation 写入 Meta 加权 Raft；新激活在开放文件服务前 FenceAll。离线恢复用 `Authority.ReplayDomain` 重建 WAL-only 状态。旧 writer 的同门禁 admission 与真实单进程 external commit 拒绝见[验证报告](../docs/multiwriter-lease-validation.md)；三进程暂停/迟到 writer 仍未完成。
+[持久 Writer Lease](../fs/cluster/writerlease/manager.go)把 direct 写计划范围、epoch 和 fence generation 写入 Meta 加权 Raft；新激活在开放文件服务前 FenceAll。支持续租的服务通过可选 `writer_renew` 握手让客户端在 PlanTTL 半程刷新精确 epoch，Meta 持久 Renew 后重签读取 STS；旧 epoch/伪造 fence 仍拒绝。离线恢复用 `Authority.ReplayDomain` 重建 WAL-only 状态。旧 writer 的同门禁 admission 与真实单进程 external commit 拒绝见[验证报告](../docs/multiwriter-lease-validation.md)；三进程暂停/迟到 writer 仍未完成。
 
 [近期性能基准](../docs/performance.md#近期可复核基准更新于2026-11-19)按冻结版本记录五盘Local/XFS、热元数据同轮XFS、命名修改长窗和eventual提交/复制；DataVolume仅有功能证据，未混入旧吞吐。README提供同源摘要，完整条件及原始JSON保留在各报告。
 

@@ -5,4 +5,4 @@
 - 严格共识没有 snapshot 安装、WAL compaction 或成员变更；不能将 eventual follower 的 namespace snapshot 当作 Raft 快照。DataVolume 新旧格式之间没有自动迁移。
 - 没有严格组跨 leader 物理 GC；阵列可变操作和修复仍需单写者，待验证对象竞争、成员失败和跨进程重建。
 - 已验证单机三进程 quorum 选主、分区、原库重启和 RF3 替补；缺少旧 writer 中途上传、完整故障矩阵、跨物理机新测与百万级多 Writer 对照。
-- 持久 writer lease 当前只覆盖 direct 写计划，尚无文件协议 `direct.renew` 和产品 Revoke 命令；慢于 PlanTTL 的上传会按设计失败。Lease 是 WAL-only domain，普通重启依赖完整 Authority 重放，尚未实现 Raft snapshot/install 或日志压缩。fence 后孤儿不可变对象的跨 leader 物理 GC 仍未完成。
+- 持久 writer lease 已覆盖 direct 写计划的 Acquire/Renew/Release 和提交 admission，但尚无产品侧精确 Revoke/Fence 管理命令。Renew 会重签窗口读取 STS，后续 `direct.prepare` 使用新期限；已签发但尚未使用的单对象上传票仍只到旧期限，慢路径依赖在窗口边界续租。Lease 是 WAL-only domain，普通重启依赖完整 Authority 重放，尚未实现 Raft snapshot/install 或日志压缩。fence 后孤儿不可变对象的跨 leader 物理 GC、三进程迟到 writer 故障证明仍未完成。
