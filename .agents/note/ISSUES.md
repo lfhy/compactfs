@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-22：admin `authority.snapshot.create`/`cpfs server snapshot create` 只能生成当前 Meta leader 的本机持久 `CPFSAUS1` 检查点，不能安装远端快照、裁剪 WAL 或证明 follower/native 可恢复。远端生产追赶仍缺可信 source identity provenance、源 payload SHA 与 rebase 后 local candidate Bytes/SHA 的分离校验，以及活动 Store fresh native 替换；在这些完成前不能启用 InstallSnapshot/WAL compaction。
+
 - 2026-11-22：placement 跨路径原语已由 `57fdf48`/`b623496` 提供，原先“路径型 identity 使 exact-cut restore 必然失败”的 primitive blocker 已解除。剩余边界是生产接线：`cmd/server` 必须从独立可信的 snapshot provenance/manifest 传入 source identity（不能回填 candidate 自报值），分别保存源 payload SHA 与 rebase 后最终 local candidate 的 Bytes/SHA，用它校验 target 并在跨重启恢复 journal 中区分二者；当前 `verifyPlacementSnapshotTarget` 仍要求 target physical SHA 等于源 payload，故尚未启用生产远端追赶。跨身份证明是逻辑 fingerprint 而非 physical bytes 相等；CPFSAUS1 不独立认证 source identity，活动 Store 的 fresh 替换仍未接入。
 
 - 2026-11-22：namespace/placement 安装 journal 的 rollback 完成态和旧 phase-less 残留已可重放，exact-cut pending 重试不再制造新 backup。candidate 在 journal 首次发布前验证/发布失败时仍会留在最终 target 的 unique sibling：该路径可能已与并发替换者换名，没有 inode/所有权证明时自动清理会删除他人数据，因此本步保留现场并记录为 ISSUE；后续若清理，需要 candidate 创建身份、父目录锁和 NOREPLACE/identity 复核。当前崩溃窗口测试仍以真实文件操作注入重启状态，不覆盖真实掉电、torn write 或跨物理机。

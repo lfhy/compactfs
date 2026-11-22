@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[本机 Applied Snapshot 控制面](../fs/cluster/authority/admin_snapshot.go)提供 admin-only `authority.snapshot.create` 与 `cpfs server snapshot create`。请求固定为空 `{}`；真实 leader 的 `CreateLocalSnapshot` 在 quorum 读屏障和 participant 完整性检查后持久发布 `CPFSAUS1`，响应只含 generation/index/term/commit/applied/bytes/SHA-256。它不远程安装、不裁剪 WAL，也不表示 follower/native 恢复已经完成；生产远端追赶仍受活动 Store fresh restore 和可信 source identity 接线约束。
+
 [Multi-Writer 源码审查](../docs/multiwriter-audit.md)区分严格组、eventual 与阵列语义；[原子追加](../fs/cluster/files/README.md#原子追加)通过远端 Native/Afero/FUSE 共用的单次版本 CAS 发布跨窗口数据；[双 FUSE 对照](../docs/multiwriter-fuse-append-validation.md)保留丢记录的基线。
 
 [同文件定位写验证](../docs/multiwriter-window-validation.md)展示两个 RF3 writer 可以同时上传 EOF 内的不同逻辑窗口，每次 Meta 持久事务只合并自己的引用；扩长、append、截断等仍走 inode 门禁。

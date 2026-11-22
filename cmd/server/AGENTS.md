@@ -19,6 +19,10 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
   `server writerlease list|revoke|fence` 只使用 admin 身份加载配置并调用认证 RPC；exact revoke 必须显式携带
   list 观察到的非零 `{id, epoch, fence}`，不自动探测或重试 mutation。`-c` 是应用 TOML，
   `--cluster-config` 是 admin 身份 JSON；selector 使用独立参数，file/range 必须带非空 namespace ID。
+- `snapshot.go` 的 `server snapshot create` 只通过 admin 身份调用 `authority.snapshot.create`，wire 请求是严格的
+  空 `{}`；成功输出 generation/index/term/commit/applied/bytes/SHA-256，不把描述误当成远端安装、WAL 裁剪或
+  可恢复声明。`MetaServer.Run` 按精确 method 把 RPC 交给 `authority.AdminSnapshotHandler`；真实 leader 仍由
+  `CreateLocalSnapshot` 的 quorum gate、participant 完整性和持久发布决定，CLI 不做自动重试或覆盖 generation。
 - `meta_snapshot_install.go` 拥有 namespace/placement 共用的 retained-backup 安装事务：完整校验 Authority
   payload 后安装同父目录 fresh candidate，要求 Published/Durable，再以唯一 backup 保留旧 target、NOREPLACE
   发布 candidate 并逐次同步父目录。journal 初始内容先写同目录私有临时文件，执行 write、fsync、close 后才以

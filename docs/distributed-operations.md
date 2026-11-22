@@ -73,6 +73,23 @@ exact revoke 必须原样携带 `list` 返回的非零 `{id, epoch, fence}`；CL
 
 Revoke 与外部 Writer 的 metadata commit 在同一 Authority gate 线性化。撤销先提交时旧 token 后续 commit 返回 stale，但已经准入的 Data PUT 仍可能完成并留下不可变 orphan；在撤销前已经确认提交的映射按提交顺序保留。Fence 必须携带刚观察到的 generation，旧观察返回冲突。paired/eventual Meta 没有持久 lease manager 时明确返回 unavailable。
 
+## 本机 Applied Snapshot 检查点
+
+管理员可以让当前 Meta leader 在完整应用前沿捕获一个带校验的本机 Authority 检查点。命令先执行新的 quorum 读屏障，并要求全部已注册 domain 都有 capture/restore participant；不接受操作员指定路径、generation 或 payload。
+
+```bash
+cpfs server snapshot create -c ~/.compactfs/config.toml \
+  --cluster-config ./cluster/admin.json
+```
+
+输出只描述已持久发布的检查点，不返回 payload：
+
+```json
+{"generation":1,"last_included_index":19,"last_included_term":3,"commit":21,"applied":19,"bytes":4096,"sha256":"..."}
+```
+
+`last_included_index` 是 Raft 应用前缀，不是业务 namespace 的文件数量；`bytes` 与 `sha256` 覆盖 opaque `CPFSAUS1` payload。成功结果只保证该 Meta 本机的检查点文件与 Raft anchor 已发布，不表示 follower 已安装、WAL 已裁剪或远端崩溃后可独立恢复。当前生产远端 InstallSnapshot、活动 Store 替换和日志压缩仍未启用，不能把它当作在线恢复完成。
+
 ## 备份保护与 GC 边界
 
 当前 Raft 模式没有接入跨 leader 的物理删除 fencing，启动时拒绝 `--maintenance-gc`，手动 `--operation gc` 也保持禁用。不要在配置中开启 `gc = true`。自动 repair/rebalance 会改变位置记录，但不会主动删除迁移遗留的 Data 实体。
