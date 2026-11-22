@@ -1,6 +1,6 @@
 # compactfs 项目地图
 
-[本机 Applied Snapshot 控制面](../fs/cluster/authority/admin_snapshot.go)提供 admin-only `authority.snapshot.create` 与 `cpfs server snapshot create`。请求固定为空 `{}`；真实 leader 的 `CreateLocalSnapshot` 在 quorum 读屏障和 participant 完整性检查后持久发布 `CPFSAUS1`，响应只含 generation/index/term/commit/applied/bytes/SHA-256。它不远程安装、不裁剪 WAL，也不表示 follower/native 恢复已经完成；生产远端追赶仍受活动 Store fresh restore 和可信 source identity 接线约束。
+[本机 Applied Snapshot 控制面](../fs/cluster/authority/admin_snapshot.go)提供 admin-only `authority.snapshot.create` 与 `cpfs server snapshot create`。请求固定为空 `{}`；真实 leader 的 `CreateLocalSnapshot` 在 quorum 读屏障和 participant 完整性检查后持久发布 `CPFSAUS1`，响应只含 generation/index/term/commit/applied/bytes/SHA-256。它不远程安装、不裁剪 WAL，也不表示 follower/native 恢复已经完成。启动侧现在已经能对 durable pending cut 做跨 NodeID Authority base 重建，并从 payload 绑定 placement source identity、从目标路径独立取得 local identity；journal 分开保存 source/local candidate 摘要。运行中 InstallSnapshot、自动重启或活动 Store fresh 替换、真实三 Meta 子进程/分区仍未完成，因此不能据此宣称生产 follower 已可在线追赶。
 
 [Multi-Writer 源码审查](../docs/multiwriter-audit.md)区分严格组、eventual 与阵列语义；[原子追加](../fs/cluster/files/README.md#原子追加)通过远端 Native/Afero/FUSE 共用的单次版本 CAS 发布跨窗口数据；[双 FUSE 对照](../docs/multiwriter-fuse-append-validation.md)保留丢记录的基线。
 

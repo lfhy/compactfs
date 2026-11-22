@@ -3,6 +3,8 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,6 +26,20 @@ import (
 	"github.com/lfhy/compactfs/fs/replica"
 	"github.com/lfhy/compactfs/utils/raft"
 )
+
+func testSnapshotMetadata(seed []byte) snapshotCandidateMetadata {
+	digest := sha256.Sum256(seed)
+	return snapshotCandidateMetadata{Bytes: int64(len(seed)), SHA256: hex.EncodeToString(digest[:])}
+}
+
+func seedSnapshotInstallJournal(journal *snapshotInstallJournal, source, candidate []byte) {
+	sourceMetadata := testSnapshotMetadata(source)
+	candidateMetadata := testSnapshotMetadata(candidate)
+	journal.SourceBytes = sourceMetadata.Bytes
+	journal.SourceSHA256 = sourceMetadata.SHA256
+	journal.CandidateBytes = candidateMetadata.Bytes
+	journal.CandidateSHA256 = candidateMetadata.SHA256
+}
 
 func TestNormalizeMetaServerPathsUsesOneAbsoluteSpelling(t *testing.T) {
 	working := t.TempDir()
@@ -167,13 +183,14 @@ func TestPlacementStorageIdentityDoesNotLearnFromCandidate(t *testing.T) {
 		t.Fatalf("existing identity=%q want=%q err=%v", got, identity, err)
 	}
 	valid := clustermeta.SnapshotDomain{Version: clustermeta.SnapshotDomainVersion, Domain: clusterstore.SnapshotDomain, Payload: image}
-	if err := checkPlacementSnapshotPayload(ctx, valid, "clusterstore/v1:not-the-target", limits); err == nil {
-		t.Fatal("placement payload with a foreign storage identity passed preflight")
+	payloadInfo, err := checkPlacementSnapshotPayload(ctx, valid, limits)
+	if err != nil || payloadInfo.StorageIdentity != identity {
+		t.Fatalf("placement payload source identity=%q want=%q err=%v", payloadInfo.StorageIdentity, identity, err)
 	}
 	corrupt := append([]byte(nil), image...)
 	corrupt[0] ^= 0xff
 	domain := clustermeta.SnapshotDomain{Version: clustermeta.SnapshotDomainVersion, Domain: clusterstore.SnapshotDomain, Payload: corrupt}
-	if err := checkPlacementSnapshotPayload(ctx, domain, identity, limits); err == nil {
+	if _, err := checkPlacementSnapshotPayload(ctx, domain, limits); err == nil {
 		t.Fatal("corrupt placement payload passed preflight")
 	}
 }
@@ -492,9 +509,9 @@ func TestPendingMetaSnapshotInstallsNamespaceAndPlacementBeforeRaft(t *testing.T
 				_ = authority.Close()
 				t.Fatal(err)
 			}
-			if prepared == nil || prepared.PlacementIdentity != sourceIdentity {
+			if prepared == nil || prepared.PlacementSourceIdentity != sourceIdentity || prepared.PlacementStorageIdentity != sourceIdentity {
 				_ = authority.Close()
-				t.Fatalf("prepared cut=%+v identity=%q want=%q", prepared, prepared.PlacementIdentity, sourceIdentity)
+				t.Fatalf("prepared cut=%+v source=%q local=%q want=%q", prepared, prepared.PlacementSourceIdentity, prepared.PlacementStorageIdentity, sourceIdentity)
 			}
 			if err = installPreparedMetaSnapshot(restartCtx, prepared); err != nil {
 				_ = authority.Close()
@@ -554,9 +571,9 @@ func TestPendingMetaSnapshotInstallsNamespaceAndPlacementBeforeRaft(t *testing.T
 				_ = authority.Close()
 				t.Fatal(err)
 			}
-			if installedPlacement.AppliedSequence != prepared.Placement.Applied || installedPlacement.StorageIdentity != prepared.PlacementIdentity {
+			if installedPlacement.AppliedSequence != prepared.Placement.Applied || installedPlacement.StorageIdentity != prepared.PlacementStorageIdentity {
 				_ = authority.Close()
-				t.Fatalf("installed placement=%+v want cut=%d identity=%q", installedPlacement, prepared.Placement.Applied, prepared.PlacementIdentity)
+				t.Fatalf("installed placement=%+v want cut=%d identity=%q", installedPlacement, prepared.Placement.Applied, prepared.PlacementStorageIdentity)
 			}
 
 			base, err := meta.Open(meta.Options{Path: metadataPath, Engine: engineKind, SyncPolicy: meta.SyncAlways})
@@ -604,7 +621,8 @@ func TestPendingMetaSnapshotInstallsNamespaceAndPlacementBeforeRaft(t *testing.T
 				t.Fatal(err)
 			}
 			participant, err := clusterstore.NewSnapshotParticipant(clusterstore.SnapshotParticipantConfig{
-				Store: store, StorageIdentity: prepared.PlacementIdentity, Limits: metaPlacementSnapshotLimits(),
+				Store: store, StorageIdentity: prepared.PlacementStorageIdentity,
+				SourceStorageIdentity: prepared.PlacementSourceIdentity, Limits: metaPlacementSnapshotLimits(),
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -892,8 +910,9 @@ func TestPendingMetaSnapshotInstallsIntoAbsentTargets(t *testing.T) {
 			if prepared == nil {
 				t.Fatal("absent targets did not expose a pending snapshot")
 			}
-			if prepared.PlacementIdentity != wantIdentity || prepared.PlacementIdentity != sourceIdentity {
-				t.Fatalf("absent target prepared=%+v identity=%q source=%q want=%q", prepared, prepared.PlacementIdentity, sourceIdentity, wantIdentity)
+			if prepared.PlacementStorageIdentity != wantIdentity || prepared.PlacementSourceIdentity != sourceIdentity {
+				t.Fatalf("absent target prepared=%+v source=%q local=%q want-local=%q",
+					prepared, prepared.PlacementSourceIdentity, prepared.PlacementStorageIdentity, wantIdentity)
 			}
 			if err = installPreparedMetaSnapshot(ctx, prepared); err != nil {
 				t.Fatal(err)

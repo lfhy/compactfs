@@ -192,8 +192,13 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	if err := registerPlacement(authority, store); err != nil {
 		return err
 	}
+	placementSourceIdentity := ""
+	if pendingStartup != nil && pendingStartup.PreparedNativeInstall != nil {
+		placementSourceIdentity = pendingStartup.PreparedNativeInstall.PlacementSourceIdentity
+	}
 	placementParticipant, err := clusterstore.NewSnapshotParticipant(clusterstore.SnapshotParticipantConfig{
-		Store: store, StorageIdentity: store.StorageIdentity(), Limits: metaPlacementSnapshotLimits(),
+		Store: store, StorageIdentity: store.StorageIdentity(), SourceStorageIdentity: placementSourceIdentity,
+		Limits: metaPlacementSnapshotLimits(),
 	})
 	if err != nil {
 		return err

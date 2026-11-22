@@ -102,13 +102,14 @@ func metaPlacementSnapshotLimits() clusterstore.SnapshotLimits {
 }
 
 type preparedMetaSnapshotInstall struct {
-	Namespace         clustermeta.SnapshotDomain
-	Placement         clustermeta.SnapshotDomain
-	PlacementIdentity string
-	MetadataOptions   meta.Options
-	IndexPath         string
-	NamespaceLimits   meta.NamespaceLimits
-	PlacementLimits   clusterstore.SnapshotLimits
+	Namespace                clustermeta.SnapshotDomain
+	Placement                clustermeta.SnapshotDomain
+	PlacementSourceIdentity  string
+	PlacementStorageIdentity string
+	MetadataOptions          meta.Options
+	IndexPath                string
+	NamespaceLimits          meta.NamespaceLimits
+	PlacementLimits          clusterstore.SnapshotLimits
 }
 
 type preparedMetaSnapshotStartup struct {
@@ -142,9 +143,10 @@ func prepareMetaSnapshotStartup(ctx context.Context, authority *clustermeta.Auth
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if info.Authority.NodeID != authorityCfg.NodeID {
-			return nil, errors.New("Meta startup cannot restore a cross-node Authority snapshot before remote native identity is enabled")
-		}
+		// The pending payload has already passed the Raft durable-anchor check
+		// and the source-independent CPFSAUS1 journal/hash-chain validation above.
+		// A remote source NodeID is safe to rebuild locally only through
+		// InstallSnapshotBase, which writes this destination's Authority identity.
 		installBase = true
 	}
 	prepared, err := prepareMetaSnapshotInstallFromInfo(ctx, info, metadataOptions, indexPath)
@@ -246,14 +248,16 @@ func prepareMetaSnapshotInstallFromInfo(ctx context.Context, info clustermeta.Lo
 			}
 			placementFound = true
 			result.Placement = domain
-			identity, identityErr := metaPlacementStorageIdentity(ctx, result.IndexPath, result.PlacementLimits)
+			localIdentity, identityErr := metaPlacementStorageIdentity(ctx, result.IndexPath, result.PlacementLimits)
 			if identityErr != nil {
 				return nil, identityErr
 			}
-			result.PlacementIdentity = identity
-			if err = checkPlacementSnapshotPayload(ctx, domain, identity, result.PlacementLimits); err != nil {
-				return nil, fmt.Errorf("validate pending placement snapshot: %w", err)
+			sourceInfo, payloadErr := checkPlacementSnapshotPayload(ctx, domain, result.PlacementLimits)
+			if payloadErr != nil {
+				return nil, fmt.Errorf("validate pending placement snapshot: %w", payloadErr)
 			}
+			result.PlacementSourceIdentity = sourceInfo.StorageIdentity
+			result.PlacementStorageIdentity = localIdentity
 		case writerlease.Domain:
 			if leaseFound {
 				return nil, errors.New("pending Authority snapshot repeats the writerlease domain")
@@ -328,60 +332,60 @@ func metaPlacementStorageIdentity(ctx context.Context, target string, limits clu
 	return info.StorageIdentity, nil
 }
 
-func checkPlacementSnapshotPayload(ctx context.Context, image clustermeta.SnapshotDomain, identity string, limits clusterstore.SnapshotLimits) error {
+func checkPlacementSnapshotPayload(ctx context.Context, image clustermeta.SnapshotDomain, limits clusterstore.SnapshotLimits) (clusterstore.SnapshotInfo, error) {
 	if image.Version != clustermeta.SnapshotDomainVersion || image.Domain != clusterstore.SnapshotDomain {
-		return fmt.Errorf("placement snapshot domain/version mismatch: version=%d domain=%q", image.Version, image.Domain)
+		return clusterstore.SnapshotInfo{}, fmt.Errorf("placement snapshot domain/version mismatch: version=%d domain=%q", image.Version, image.Domain)
 	}
 	if len(image.Payload) == 0 || int64(len(image.Payload)) > limits.MaxBytes {
-		return fmt.Errorf("placement snapshot payload size %d is invalid", len(image.Payload))
+		return clusterstore.SnapshotInfo{}, fmt.Errorf("placement snapshot payload size %d is invalid", len(image.Payload))
 	}
 	file, err := os.CreateTemp("", ".compactfs-placement-payload-verify-*")
 	if err != nil {
-		return err
+		return clusterstore.SnapshotInfo{}, err
 	}
 	path := file.Name()
 	defer os.Remove(path)
 	_, writeErr := file.Write(image.Payload)
 	closeErr := file.Close()
 	if err = errors.Join(writeErr, closeErr); err != nil {
-		return err
+		return clusterstore.SnapshotInfo{}, err
 	}
 	info, err := clusterstore.CheckSnapshot(ctx, path, limits)
 	if err != nil {
-		return err
+		return clusterstore.SnapshotInfo{}, err
 	}
-	if info.Bytes != int64(len(image.Payload)) || info.AppliedSequence != image.Applied || info.StorageIdentity != identity {
-		return fmt.Errorf("placement payload size/applied/identity mismatch: info=%+v expected=%d/%d/%q",
-			info, len(image.Payload), image.Applied, identity)
+	if info.Bytes != int64(len(image.Payload)) || info.AppliedSequence != image.Applied || info.StorageIdentity == "" {
+		return clusterstore.SnapshotInfo{}, fmt.Errorf("placement payload size/applied/source-identity mismatch: info=%+v expected=%d/%d",
+			info, len(image.Payload), image.Applied)
 	}
-	return nil
+	return info, nil
 }
 
-func verifyPlacementSnapshotTarget(ctx context.Context, path string, image clustermeta.SnapshotDomain, identity string, limits clusterstore.SnapshotLimits) error {
+func verifyPlacementSnapshotTarget(ctx context.Context, path string, image clustermeta.SnapshotDomain, sourceIdentity, localStorageIdentity string, limits clusterstore.SnapshotLimits) (snapshotCandidateMetadata, error) {
 	exists, err := validateSnapshotTargetEntry(path, snapshotTargetFile)
 	if err != nil {
-		return err
+		return snapshotCandidateMetadata{}, err
 	}
 	if !exists {
-		return errors.New("placement snapshot target disappeared")
+		return snapshotCandidateMetadata{}, errors.New("placement snapshot target disappeared")
 	}
-	size, digest, err := hashSnapshotFile(ctx, path)
+	digest := sha256.Sum256(image.Payload)
+	info, err := clusterstore.VerifySnapshotRebase(ctx, image.Payload, path, clusterstore.SnapshotExpectation{
+		AppliedSequence:       image.Applied,
+		StorageIdentity:       localStorageIdentity,
+		SourceStorageIdentity: sourceIdentity,
+		Bytes:                 int64(len(image.Payload)),
+		SHA256:                hex.EncodeToString(digest[:]),
+	}, limits)
 	if err != nil {
-		return err
+		return snapshotCandidateMetadata{}, err
 	}
-	want := sha256.Sum256(image.Payload)
-	wantDigest := hex.EncodeToString(want[:])
-	if size != int64(len(image.Payload)) || !strings.EqualFold(digest, wantDigest) {
-		return fmt.Errorf("placement target is not the exact payload: size=%d/%d sha256=%s/%s", size, len(image.Payload), digest, wantDigest)
+	if info.SourceStorageIdentity != sourceIdentity || info.StorageIdentity != localStorageIdentity ||
+		info.AppliedSequence != image.Applied || info.Bytes <= 0 || info.SHA256 == "" {
+		return snapshotCandidateMetadata{}, fmt.Errorf("placement target metadata mismatch: info=%+v source=%q local=%q applied=%d",
+			info, sourceIdentity, localStorageIdentity, image.Applied)
 	}
-	info, err := clusterstore.CheckSnapshot(ctx, path, limits)
-	if err != nil {
-		return err
-	}
-	if info.Bytes != size || info.AppliedSequence != image.Applied || info.StorageIdentity != identity {
-		return fmt.Errorf("placement target metadata mismatch: info=%+v expected=%d/%d/%q", info, size, image.Applied, identity)
-	}
-	return nil
+	return snapshotCandidateMetadata{Bytes: info.Bytes, SHA256: info.SHA256}, nil
 }
 
 // installPreparedMetaSnapshot runs the two independent retained-backup swaps.
@@ -397,28 +401,39 @@ func installPreparedMetaSnapshot(ctx context.Context, prepared *preparedMetaSnap
 	if _, err := installNamespaceSnapshotTarget(ctx, prepared.Namespace, prepared.MetadataOptions); err != nil {
 		return fmt.Errorf("install pending namespace snapshot: %w", err)
 	}
+	if _, err := installPlacementSnapshotTarget(ctx, prepared, snapshotTargetOps{}); err != nil {
+		return fmt.Errorf("install pending placement snapshot: %w", err)
+	}
+	return nil
+}
+
+func installPlacementSnapshotTarget(ctx context.Context, prepared *preparedMetaSnapshotInstall, ops snapshotTargetOps) (snapshotTargetInstallResult, error) {
+	if prepared == nil {
+		return snapshotTargetInstallResult{}, errors.New("placement snapshot preparation required")
+	}
 	digest := sha256.Sum256(prepared.Placement.Payload)
 	digestText := hex.EncodeToString(digest[:])
 	expected := clusterstore.SnapshotExpectation{
-		AppliedSequence: prepared.Placement.Applied,
-		StorageIdentity: prepared.PlacementIdentity,
-		Bytes:           int64(len(prepared.Placement.Payload)),
-		SHA256:          digestText,
+		AppliedSequence:       prepared.Placement.Applied,
+		StorageIdentity:       prepared.PlacementStorageIdentity,
+		SourceStorageIdentity: prepared.PlacementSourceIdentity,
+		Bytes:                 int64(len(prepared.Placement.Payload)),
+		SHA256:                digestText,
 	}
 	plan := snapshotTargetPlan{
 		Domain: prepared.Placement.Domain, Applied: prepared.Placement.Applied,
-		PayloadBytes: int64(len(prepared.Placement.Payload)), PayloadSHA256: digestText,
+		SourceBytes: int64(len(prepared.Placement.Payload)), SourceSHA256: digestText,
+		SourceStorageIdentity: prepared.PlacementSourceIdentity, StorageIdentity: prepared.PlacementStorageIdentity,
 		Target: prepared.IndexPath, Engine: meta.EngineBolt, TargetKind: snapshotTargetFile,
 		InstallCandidate: func(ctx context.Context, candidate string) (snapshotCandidatePublication, error) {
 			info, err := clusterstore.InstallSnapshot(ctx, bytes.NewReader(prepared.Placement.Payload), candidate, expected, prepared.PlacementLimits)
 			return snapshotCandidatePublication{Published: info.Published, Durable: info.Durable}, err
 		},
-		VerifyCandidate: func(ctx context.Context, path string) error {
-			return verifyPlacementSnapshotTarget(ctx, path, prepared.Placement, prepared.PlacementIdentity, prepared.PlacementLimits)
+		VerifyCandidate: func(ctx context.Context, path string) (snapshotCandidateMetadata, error) {
+			return verifyPlacementSnapshotTarget(ctx, path, prepared.Placement,
+				prepared.PlacementSourceIdentity, prepared.PlacementStorageIdentity, prepared.PlacementLimits)
 		},
+		Ops: ops,
 	}
-	if _, err := replaceSnapshotTarget(ctx, plan); err != nil {
-		return fmt.Errorf("install pending placement snapshot: %w", err)
-	}
-	return nil
+	return replaceSnapshotTarget(ctx, plan)
 }

@@ -43,20 +43,26 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
   Abs+Clean，并拒绝 authority 与 metadata/index 相等或任一方为另一方 ancestor 的路径；在读取 pending cut 前
   完成 listener、Advertise、InstallBootstrap 和 RuntimeConfig；临时 Authority 打开后先用
   `PendingWeightedSnapshot` 和独立 `InspectSnapshotForConfig` 验证 durable v2 cut，再尝试 `InspectLocalSnapshot`。
-  本机 journal 不能验证且 source NodeID 等于 destination 时，关闭临时 Authority，调用 `InstallSnapshotBase`、
-  重开并逐字段核对安装后的 cut，之后才处理 native 域；跨 NodeID Authority 恢复在可信 placement provenance 和
-  fresh Store 替换可用前明确拒绝。namespace 用
-  `meta.CheckNamespaceSnapshot` 绑定 applied/Bytes/SHA256；placement 从现有 final target 的只读 `CheckSnapshot`
-  或缺失时的 `clusterstore/v1:`+规范化 final path 独立取得 identity，再完整校验 payload；writerlease 在真实临时
-  Authority + `writerlease.Manager.RestoreSnapshot` 上复用生产 decoder/validator，不接受仅 `{version,applied}`。
-  两域都先安装并验证
-  fresh candidate，再各自备份旧 target、原子发布和 sync 父目录；所有替换完成后才 `meta.Open`、
-  `clusterstore.Open` 和注册 domain/participant。跨域失败可能保留已完成的单域替换，但不会打开新句柄，下次启动
-  按 journal 重试。
+  只有 durable Raft anchor/hard state 与独立 `InspectSnapshotForConfig` 完整验证通过后，本机 journal 不可验证才
+  关闭临时 Authority、调用 `InstallSnapshotBase` 重建 destination NodeID 的 base、重开并逐字段核对安装后的 cut，
+  之后才处理 native 域。跨 NodeID 只允许走这条 base 重写路径；payload、Raft cut 或身份任一未验证均 fail closed。
+  namespace 用 `meta.CheckNamespaceSnapshot` 绑定 applied/Bytes/SHA256。placement 从已认证/已提交 payload 的
+  只读 `CheckSnapshot` 取得 source `format/storage-identity`，从现有 final target 或缺失时 Open 将初始化的
+  `clusterstore/v1:`+规范化 final path 独立取得 local identity；`InstallSnapshot` 显式接收 source/local 双身份，
+  最终 target 由 `VerifySnapshotRebase` 重新绑定完整源 Bytes/SHA256、local identity、applied 与仅排除 identity 的
+  逻辑 fingerprint。journal v2 分开保存 source payload 与 rebase 后 local candidate 的 Bytes/SHA256，exact-cut 和
+  crash retry 都按 candidate 元数据复核，不能把 source 物理摘要当成 local 文件摘要；旧 v1 journal 严格拒绝。
+  writerlease 在真实临时 Authority + `writerlease.Manager.RestoreSnapshot` 上复用生产
+  decoder/validator，不接受仅 `{version,applied}`。两域都先安装并验证 fresh candidate，再各自备份旧 target、原子
+  发布和 sync 父目录；所有替换完成后才 `meta.Open`、`clusterstore.Open` 和注册 domain/participant。跨域失败可能
+  保留已完成的单域替换，但不会打开新句柄，下次启动按 journal 重试。
 - namespace 由 `replica.NewEngine` 自动注册 state machine、watermark 和 snapshot participant；placement 注册
   `store.Apply`/AppliedSequence/participant；`writerlease.New` 必须最后注册。全部完成后只调用一次
   `StartWeightedRaft`，不覆盖其默认 `RestoreLocalSnapshot`，因此 target 在 Start 前恰为 candidate cut，同步 Raft
-  tail 再从该 cut 重放。不要在这里启用 WAL compaction 或 Raft InstallSnapshot；无 pending 路径不得重写 native DB。
+  tail 再从该 cut 重放。跨 NodeID placement participant 必须携带可信 source identity，让 source-authored tail 在
+  local identity pin 下应用。这里只处理启动前 durable pending snapshot；运行中 `RestoreLocalSnapshot` 仍可能要求
+  重启，实时 InstallSnapshot、自动重启或活动 Store 替换、真实三 Meta 子进程/分区验证均未完成。无 pending 路径
+  不得重写 native DB；不要在这里启用 WAL compaction 或运行中 Raft InstallSnapshot。
 - `namespaces.go`、`accounts.go`、`resources.go` 保持共享根 DB、独立 scope/core/cache/codec，
   可信在线 catalog 的资源构造成功后才发布，改名保留 ID。撤销 ACK 用冻结的同一游标；
   先停止全部文件服务，再关各 core 和共享 DB。`storage.ForNamespace` 只借用外层资源。
@@ -84,8 +90,9 @@ Meta leader 切换后的现有正文读取用 2 秒单次、8 秒总限的有界
 `server snapshot create`后SIGKILL Meta、仅删除Authority bbolt、保留Raft snapshot/WAL并以同一
 NodeID/端口重启；测试核对base/tail读回、新probe提交、`.authority.db.backup-*`的`Last=0`、端口释放和
 子进程归属。`CPFS_META_RESTART_WORK_ROOT`选择隔离父目录，失败保留日志并`t.Log`，
-`CPFS_META_RESTART_KEEP=1`保留成功现场。该回归只覆盖本机Self NodeID base install，不表示跨NodeID、
-多Meta、掉电/torn write、远端InstallSnapshot或WAL compaction已启用。详见
+`CPFS_META_RESTART_KEEP=1`保留成功现场。该子进程回归只覆盖本机Self NodeID base install；跨NodeID另有
+进程内真实bbolt/weighted Raft组装测试，但不是多Meta子进程证明。两者都不表示多Meta、掉电/torn write、
+运行中InstallSnapshot或WAL compaction已启用。详见
 [快照验证](../../docs/raft-snapshot-validation.md)。
 
 - eventual 在线恢复由 `meta_eventual_snapshot.go` 拥有单份源 spool lease，维护 serial→Files.Quiesce→Home capture 顺序，不反向取 services.mu；捕获释放全部门禁后才传输。StopCaptures 封闭/cancel/join在 services.Close 前，delivery.Close 后才关闭 reader/spool，最后 Home；constructor失败同序回收。目标先 OpenReplicaStore 恢复 intent 再创建receiver，绑定同一稳定引擎，RPC MaxCallDuration覆盖配置snapshot时限；flags/TOML在meta.replication统一绑定snapshot_bytes/snapshot_timeout。

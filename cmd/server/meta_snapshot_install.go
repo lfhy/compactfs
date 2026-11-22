@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	snapshotInstallJournalVersion  = 1
+	snapshotInstallJournalVersion  = 2
 	snapshotInstallJournalLimit    = 64 << 10
 	snapshotInstallPhasePrepared   = "prepared"
 	snapshotInstallPhaseRollback   = "rolling_back"
@@ -45,28 +45,39 @@ const (
 // a rollback. Phase, RollbackTarget and the private sibling paths make every
 // filesystem mutation replayable without inferring an unverified candidate.
 type snapshotInstallJournal struct {
-	Version        int                `json:"version"`
-	Domain         string             `json:"domain"`
-	Applied        uint64             `json:"applied"`
-	PayloadBytes   int64              `json:"payload_bytes"`
-	PayloadSHA256  string             `json:"payload_sha256"`
-	Target         string             `json:"target"`
-	Candidate      string             `json:"candidate"`
-	Backup         string             `json:"backup,omitempty"`
-	Engine         string             `json:"engine"`
-	TargetKind     snapshotTargetKind `json:"target_kind"`
-	HadTarget      bool               `json:"had_target"`
-	Phase          string             `json:"phase,omitempty"`
-	Failed         string             `json:"failed,omitempty"`
-	RollbackTarget bool               `json:"rollback_target,omitempty"`
+	Version               int                `json:"version"`
+	Domain                string             `json:"domain"`
+	Applied               uint64             `json:"applied"`
+	SourceBytes           int64              `json:"source_bytes"`
+	SourceSHA256          string             `json:"source_sha256"`
+	SourceStorageIdentity string             `json:"source_storage_identity,omitempty"`
+	StorageIdentity       string             `json:"storage_identity,omitempty"`
+	CandidateBytes        int64              `json:"candidate_bytes"`
+	CandidateSHA256       string             `json:"candidate_sha256"`
+	Target                string             `json:"target"`
+	Candidate             string             `json:"candidate"`
+	Backup                string             `json:"backup,omitempty"`
+	Engine                string             `json:"engine"`
+	TargetKind            snapshotTargetKind `json:"target_kind"`
+	HadTarget             bool               `json:"had_target"`
+	Phase                 string             `json:"phase,omitempty"`
+	Failed                string             `json:"failed,omitempty"`
+	RollbackTarget        bool               `json:"rollback_target,omitempty"`
 }
 
 type snapshotTargetInstallResult struct {
-	Target  string
-	Backup  string
-	Applied uint64
-	Bytes   int64
-	SHA256  string
+	Target          string
+	Backup          string
+	Applied         uint64
+	SourceBytes     int64
+	SourceSHA256    string
+	CandidateBytes  int64
+	CandidateSHA256 string
+}
+
+type snapshotCandidateMetadata struct {
+	Bytes  int64
+	SHA256 string
 }
 
 type snapshotCandidatePublication struct {
@@ -104,16 +115,18 @@ func (j *snapshotInstallJournal) phase() string {
 // Namespace and placement owners supply different validated candidate
 // installers while sharing the same two-rename, retained-backup transaction.
 type snapshotTargetPlan struct {
-	Domain           string
-	Applied          uint64
-	PayloadBytes     int64
-	PayloadSHA256    string
-	Target           string
-	Engine           string
-	TargetKind       snapshotTargetKind
-	InstallCandidate func(context.Context, string) (snapshotCandidatePublication, error)
-	VerifyCandidate  func(context.Context, string) error
-	Ops              snapshotTargetOps
+	Domain                string
+	Applied               uint64
+	SourceBytes           int64
+	SourceSHA256          string
+	SourceStorageIdentity string
+	StorageIdentity       string
+	Target                string
+	Engine                string
+	TargetKind            snapshotTargetKind
+	InstallCandidate      func(context.Context, string) (snapshotCandidatePublication, error)
+	VerifyCandidate       func(context.Context, string) (snapshotCandidateMetadata, error)
+	Ops                   snapshotTargetOps
 }
 
 // installNamespaceSnapshotTarget validates one complete Authority namespace
@@ -189,13 +202,13 @@ func installNamespaceSnapshotTargetWithOps(ctx context.Context, image clustermet
 	}
 
 	plan := snapshotTargetPlan{
-		Domain:        image.Domain,
-		Applied:       image.Applied,
-		PayloadBytes:  int64(len(image.Payload)),
-		PayloadSHA256: digestText,
-		Target:        target,
-		Engine:        engine,
-		TargetKind:    kind,
+		Domain:       image.Domain,
+		Applied:      image.Applied,
+		SourceBytes:  int64(len(image.Payload)),
+		SourceSHA256: digestText,
+		Target:       target,
+		Engine:       engine,
+		TargetKind:   kind,
 		InstallCandidate: func(ctx context.Context, candidate string) (snapshotCandidatePublication, error) {
 			candidateOptions := options
 			candidateOptions.Path = candidate
@@ -203,7 +216,7 @@ func installNamespaceSnapshotTargetWithOps(ctx context.Context, image clustermet
 			info, installErr := meta.InstallFreshNamespace(ctx, bytes.NewReader(image.Payload), candidateOptions, expected, meta.NamespaceLimits{})
 			return snapshotCandidatePublication{Published: info.Published, Durable: info.Durable}, installErr
 		},
-		VerifyCandidate: func(ctx context.Context, candidate string) error {
+		VerifyCandidate: func(ctx context.Context, candidate string) (snapshotCandidateMetadata, error) {
 			return verifyNamespaceSnapshotTarget(ctx, candidate, engine, image)
 		},
 		Ops: ops,
@@ -218,16 +231,16 @@ func installNamespaceSnapshotTargetWithOps(ctx context.Context, image clustermet
 // closed before the caller may rename the path. Physical bbolt page layout is
 // deliberately not trusted: InstallFreshNamespace may rebuild a native or
 // Pebble database into a different but equivalent canonical bbolt file.
-func verifyNamespaceSnapshotTarget(ctx context.Context, path, engine string, image clustermeta.SnapshotDomain) error {
+func verifyNamespaceSnapshotTarget(ctx context.Context, path, engine string, image clustermeta.SnapshotDomain) (snapshotCandidateMetadata, error) {
 	if err := ctx.Err(); err != nil {
-		return err
+		return snapshotCandidateMetadata{}, err
 	}
 	if image.Version != clustermeta.SnapshotDomainVersion || image.Domain != "namespace" || len(image.Payload) == 0 {
-		return errors.New("verify namespace snapshot target received an invalid cut")
+		return snapshotCandidateMetadata{}, errors.New("verify namespace snapshot target received an invalid cut")
 	}
 	target, err := meta.Open(meta.Options{Path: path, Engine: engine, SyncPolicy: meta.SyncNever})
 	if err != nil {
-		return err
+		return snapshotCandidateMetadata{}, err
 	}
 	closeTarget := func() error {
 		if target == nil {
@@ -239,17 +252,17 @@ func verifyNamespaceSnapshotTarget(ctx context.Context, path, engine string, ima
 	}
 	defer closeTarget()
 	if applied, readErr := meta.ReadReplicatedSequence(ctx, target, image.Domain); readErr != nil {
-		return readErr
+		return snapshotCandidateMetadata{}, readErr
 	} else if applied != image.Applied {
-		return fmt.Errorf("namespace target applied %d does not match snapshot cut %d", applied, image.Applied)
+		return snapshotCandidateMetadata{}, fmt.Errorf("namespace target applied %d does not match snapshot cut %d", applied, image.Applied)
 	}
 	snapshotter, ok := target.(meta.Snapshotter)
 	if !ok {
-		return errors.New("namespace target cannot produce a canonical snapshot")
+		return snapshotCandidateMetadata{}, errors.New("namespace target cannot produce a canonical snapshot")
 	}
 	file, err := os.CreateTemp("", ".compactfs-namespace-target-verify-*")
 	if err != nil {
-		return err
+		return snapshotCandidateMetadata{}, err
 	}
 	pathCurrent := file.Name()
 	defer os.Remove(pathCurrent)
@@ -258,36 +271,36 @@ func verifyNamespaceSnapshotTarget(ctx context.Context, path, engine string, ima
 	syncErr := file.Sync()
 	closeErr := file.Close()
 	if err = errors.Join(snapshotErr, syncErr, closeErr, closeTarget()); err != nil {
-		return err
+		return snapshotCandidateMetadata{}, err
 	}
 	size, digest, err := hashSnapshotFile(ctx, pathCurrent)
 	if err != nil {
-		return err
+		return snapshotCandidateMetadata{}, err
 	}
 	current, err := os.Open(pathCurrent)
 	if err != nil {
-		return err
+		return snapshotCandidateMetadata{}, err
 	}
 	_, checkErr := meta.CheckNamespaceSnapshot(ctx, current, meta.NamespaceExpectation{
 		Domain: image.Domain, AppliedSequence: image.Applied, Bytes: size, SHA256: digest,
 	}, meta.NamespaceLimits{})
 	closeErr = current.Close()
 	if err = errors.Join(checkErr, closeErr); err != nil {
-		return fmt.Errorf("validate current namespace canonical image: %w", err)
+		return snapshotCandidateMetadata{}, fmt.Errorf("validate current namespace canonical image: %w", err)
 	}
 	got, err := namespaceCanonicalFingerprint(ctx, pathCurrent)
 	if err != nil {
-		return err
+		return snapshotCandidateMetadata{}, err
 	}
 	expected, err := namespacePayloadFingerprint(ctx, image.Payload)
 	if err != nil {
-		return err
+		return snapshotCandidateMetadata{}, err
 	}
 	if got != expected {
-		return fmt.Errorf("namespace target records=%d bytes=%d sha256=%x, payload records=%d bytes=%d sha256=%x",
+		return snapshotCandidateMetadata{}, fmt.Errorf("namespace target records=%d bytes=%d sha256=%x, payload records=%d bytes=%d sha256=%x",
 			got.records, got.dataBytes, got.sha256, expected.records, expected.dataBytes, expected.sha256)
 	}
-	return nil
+	return snapshotCandidateMetadata{Bytes: size, SHA256: digest}, nil
 }
 
 type namespaceCanonicalState struct {
@@ -505,10 +518,11 @@ func replaceSnapshotTarget(ctx context.Context, plan snapshotTargetPlan) (snapsh
 		// A prior successful swap can have completed while deletion of its journal
 		// or the parent sync after deletion failed. Exact revalidation makes a retry
 		// idempotent without allocating another backup around the same cut.
-		if verifyErr := plan.VerifyCandidate(ctx, plan.Target); verifyErr == nil {
+		if candidate, verifyErr := plan.VerifyCandidate(ctx, plan.Target); verifyErr == nil {
 			return snapshotTargetInstallResult{
 				Target: plan.Target, Applied: plan.Applied,
-				Bytes: plan.PayloadBytes, SHA256: plan.PayloadSHA256,
+				SourceBytes: plan.SourceBytes, SourceSHA256: plan.SourceSHA256,
+				CandidateBytes: candidate.Bytes, CandidateSHA256: candidate.SHA256,
 			}, nil
 		} else if ctx.Err() != nil {
 			return snapshotTargetInstallResult{}, ctx.Err()
@@ -539,22 +553,27 @@ func replaceSnapshotTarget(ctx context.Context, plan snapshotTargetPlan) (snapsh
 	if !exists {
 		return snapshotTargetInstallResult{}, errors.New("snapshot candidate disappeared after successful installation")
 	}
-	if err = plan.VerifyCandidate(ctx, candidate); err != nil {
-		return snapshotTargetInstallResult{}, fmt.Errorf("verify installed snapshot candidate: %w", err)
+	candidateMetadata, err := verifySnapshotCandidate(ctx, plan.VerifyCandidate, candidate, nil, "installed snapshot candidate")
+	if err != nil {
+		return snapshotTargetInstallResult{}, err
 	}
 	journal = &snapshotInstallJournal{
-		Version:       snapshotInstallJournalVersion,
-		Domain:        plan.Domain,
-		Applied:       plan.Applied,
-		PayloadBytes:  plan.PayloadBytes,
-		PayloadSHA256: plan.PayloadSHA256,
-		Target:        plan.Target,
-		Candidate:     candidate,
-		Backup:        backup,
-		Engine:        plan.Engine,
-		TargetKind:    plan.TargetKind,
-		HadTarget:     hadTarget,
-		Phase:         snapshotInstallPhasePrepared,
+		Version:               snapshotInstallJournalVersion,
+		Domain:                plan.Domain,
+		Applied:               plan.Applied,
+		SourceBytes:           plan.SourceBytes,
+		SourceSHA256:          plan.SourceSHA256,
+		SourceStorageIdentity: plan.SourceStorageIdentity,
+		StorageIdentity:       plan.StorageIdentity,
+		CandidateBytes:        candidateMetadata.Bytes,
+		CandidateSHA256:       candidateMetadata.SHA256,
+		Target:                plan.Target,
+		Candidate:             candidate,
+		Backup:                backup,
+		Engine:                plan.Engine,
+		TargetKind:            plan.TargetKind,
+		HadTarget:             hadTarget,
+		Phase:                 snapshotInstallPhasePrepared,
 	}
 	if err = writeSnapshotInstallJournal(journal, plan.Ops); err != nil {
 		return snapshotTargetInstallResult{}, err
@@ -584,7 +603,7 @@ func snapshotJournalShowsLegacyCompletedRollback(journal *snapshotInstallJournal
 	return !targetExists && !backupExists && !candidateExists, nil
 }
 
-func advanceSnapshotTargetReplacement(ctx context.Context, journal *snapshotInstallJournal, ops snapshotTargetOps, verify func(context.Context, string) error) (snapshotTargetInstallResult, error) {
+func advanceSnapshotTargetReplacement(ctx context.Context, journal *snapshotInstallJournal, ops snapshotTargetOps, verify func(context.Context, string) (snapshotCandidateMetadata, error)) (snapshotTargetInstallResult, error) {
 	if err := ctx.Err(); err != nil {
 		return snapshotTargetInstallResult{}, err
 	}
@@ -618,8 +637,10 @@ func advanceSnapshotTargetReplacement(ctx context.Context, journal *snapshotInst
 
 	if journal.HadTarget {
 		if candidateExists {
-			if err = verify(ctx, journal.Candidate); err != nil {
-				verifyErr := fmt.Errorf("verify snapshot candidate before replacement: %w", err)
+			if _, err = verifySnapshotCandidate(ctx, verify, journal.Candidate, &snapshotCandidateMetadata{
+				Bytes: journal.CandidateBytes, SHA256: journal.CandidateSHA256,
+			}, "snapshot candidate before replacement"); err != nil {
+				verifyErr := err
 				if !targetExists && backupExists {
 					return snapshotTargetInstallResult{}, rollbackSnapshotTargetPublication(journal, ops, verifyErr)
 				}
@@ -680,7 +701,9 @@ func advanceSnapshotTargetReplacement(ctx context.Context, journal *snapshotInst
 		}
 	} else {
 		if candidateExists {
-			if err = verify(ctx, journal.Candidate); err != nil {
+			if _, err = verifySnapshotCandidate(ctx, verify, journal.Candidate, &snapshotCandidateMetadata{
+				Bytes: journal.CandidateBytes, SHA256: journal.CandidateSHA256,
+			}, "absent-target snapshot candidate before replacement"); err != nil {
 				return snapshotTargetInstallResult{}, fmt.Errorf("verify absent-target candidate before replacement: %w", err)
 			}
 			if candidateIdentity, err = os.Lstat(journal.Candidate); err != nil {
@@ -705,7 +728,9 @@ func advanceSnapshotTargetReplacement(ctx context.Context, journal *snapshotInst
 			return snapshotTargetInstallResult{}, errors.New("snapshot install journal and absent-target state disagree")
 		}
 	}
-	if err = verify(ctx, journal.Target); err != nil {
+	if _, err = verifySnapshotCandidate(ctx, verify, journal.Target, &snapshotCandidateMetadata{
+		Bytes: journal.CandidateBytes, SHA256: journal.CandidateSHA256,
+	}, "final snapshot target"); err != nil {
 		verifyErr := fmt.Errorf("verify final snapshot target: %w", err)
 		if journal.HadTarget {
 			return snapshotTargetInstallResult{}, rollbackSnapshotTargetPublication(journal, ops, verifyErr)
@@ -729,7 +754,8 @@ func advanceSnapshotTargetReplacement(ctx context.Context, journal *snapshotInst
 	}
 	return snapshotTargetInstallResult{
 		Target: journal.Target, Backup: journal.Backup, Applied: journal.Applied,
-		Bytes: journal.PayloadBytes, SHA256: journal.PayloadSHA256,
+		SourceBytes: journal.SourceBytes, SourceSHA256: journal.SourceSHA256,
+		CandidateBytes: journal.CandidateBytes, CandidateSHA256: journal.CandidateSHA256,
 	}, nil
 }
 
@@ -904,13 +930,42 @@ func removeSnapshotInstallJournal(journal *snapshotInstallJournal, ops snapshotT
 	return nil
 }
 
-func validateSnapshotTargetPlan(plan snapshotTargetPlan) error {
-	if plan.Domain == "" || len(plan.Domain) > 128 || plan.PayloadBytes <= 0 || plan.PayloadBytes > clustermeta.MaxSnapshotBytes {
-		return errors.New("snapshot target plan requires a bounded domain and payload")
+func validateSnapshotCandidateMetadata(metadata snapshotCandidateMetadata) error {
+	if metadata.Bytes <= 0 || metadata.Bytes > clustermeta.MaxSnapshotBytes {
+		return errors.New("snapshot candidate requires bounded Bytes")
 	}
-	digest, err := hex.DecodeString(plan.PayloadSHA256)
+	digest, err := hex.DecodeString(metadata.SHA256)
 	if err != nil || len(digest) != sha256.Size {
-		return errors.New("snapshot target plan requires a SHA256 payload digest")
+		return errors.New("snapshot candidate requires a SHA256 digest")
+	}
+	return nil
+}
+
+func verifySnapshotCandidate(ctx context.Context, verify func(context.Context, string) (snapshotCandidateMetadata, error), path string, expected *snapshotCandidateMetadata, label string) (snapshotCandidateMetadata, error) {
+	metadata, err := verify(ctx, path)
+	if err != nil {
+		return metadata, fmt.Errorf("verify %s: %w", label, err)
+	}
+	if err = validateSnapshotCandidateMetadata(metadata); err != nil {
+		return metadata, fmt.Errorf("verify %s: %w", label, err)
+	}
+	if expected != nil && (metadata.Bytes != expected.Bytes || !strings.EqualFold(metadata.SHA256, expected.SHA256)) {
+		return metadata, fmt.Errorf("verify %s: Bytes/SHA256 %d/%s differ from journal %d/%s",
+			label, metadata.Bytes, metadata.SHA256, expected.Bytes, expected.SHA256)
+	}
+	return metadata, nil
+}
+
+func validateSnapshotTargetPlan(plan snapshotTargetPlan) error {
+	if plan.Domain == "" || len(plan.Domain) > 128 || plan.SourceBytes <= 0 || plan.SourceBytes > clustermeta.MaxSnapshotBytes {
+		return errors.New("snapshot target plan requires a bounded domain and source image")
+	}
+	digest, err := hex.DecodeString(plan.SourceSHA256)
+	if err != nil || len(digest) != sha256.Size {
+		return errors.New("snapshot target plan requires a SHA256 source digest")
+	}
+	if err = validateSnapshotTargetIdentities(plan.Domain, plan.SourceStorageIdentity, plan.StorageIdentity); err != nil {
+		return err
 	}
 	if plan.Target == "" || plan.Engine == "" || plan.InstallCandidate == nil || plan.VerifyCandidate == nil {
 		return errors.New("snapshot target plan requires target, engine, candidate installer and verifier")
@@ -922,6 +977,24 @@ func validateSnapshotTargetPlan(plan snapshotTargetPlan) error {
 	kind, err := snapshotKindForEngine(engine)
 	if err != nil || kind != plan.TargetKind {
 		return errors.New("snapshot target plan kind does not match engine")
+	}
+	return nil
+}
+
+func validateSnapshotTargetIdentities(domain, source, local string) error {
+	if domain != "namespace" && domain != "placement" {
+		return fmt.Errorf("snapshot target has unsupported domain %q", domain)
+	}
+	if domain == "namespace" {
+		if source != "" || local != "" {
+			return errors.New("namespace snapshot target must not carry placement storage identities")
+		}
+		return nil
+	}
+	for label, identity := range map[string]string{"source": source, "local": local} {
+		if identity == "" || len(identity) > 64<<10 {
+			return fmt.Errorf("placement snapshot %s storage identity must be non-empty and at most 64 KiB", label)
+		}
 	}
 	return nil
 }
@@ -1199,13 +1272,22 @@ func updateSnapshotInstallJournal(journal *snapshotInstallJournal, ops snapshotT
 }
 
 func validateSnapshotInstallJournalShape(journal snapshotInstallJournal, target string) error {
-	if journal.Version != snapshotInstallJournalVersion || journal.Domain == "" || len(journal.Domain) > 128 ||
-		journal.PayloadBytes <= 0 || journal.PayloadBytes > clustermeta.MaxSnapshotBytes {
+	if journal.Version != snapshotInstallJournalVersion {
+		return fmt.Errorf("unsupported snapshot install journal version %d", journal.Version)
+	}
+	if journal.Domain == "" || len(journal.Domain) > 128 ||
+		journal.SourceBytes <= 0 || journal.SourceBytes > clustermeta.MaxSnapshotBytes {
 		return errors.New("invalid snapshot install journal header")
 	}
-	digest, err := hex.DecodeString(journal.PayloadSHA256)
+	digest, err := hex.DecodeString(journal.SourceSHA256)
 	if err != nil || len(digest) != sha256.Size {
-		return errors.New("invalid snapshot install journal payload digest")
+		return errors.New("invalid snapshot install journal source digest")
+	}
+	if err = validateSnapshotTargetIdentities(journal.Domain, journal.SourceStorageIdentity, journal.StorageIdentity); err != nil {
+		return err
+	}
+	if err = validateSnapshotCandidateMetadata(snapshotCandidateMetadata{Bytes: journal.CandidateBytes, SHA256: journal.CandidateSHA256}); err != nil {
+		return fmt.Errorf("invalid snapshot install journal candidate metadata: %w", err)
 	}
 	if !filepath.IsAbs(journal.Target) || filepath.Clean(journal.Target) != filepath.Clean(target) ||
 		filepath.Clean(journal.Target) == filepath.Dir(filepath.Clean(journal.Target)) {
@@ -1271,10 +1353,12 @@ func validateSnapshotSiblingShape(target, sibling, label string) error {
 }
 
 func validateSnapshotInstallJournal(plan snapshotTargetPlan, journal *snapshotInstallJournal) error {
-	if journal.Domain != plan.Domain || journal.Applied != plan.Applied || journal.PayloadBytes != plan.PayloadBytes ||
-		!strings.EqualFold(journal.PayloadSHA256, plan.PayloadSHA256) || filepath.Clean(journal.Target) != filepath.Clean(plan.Target) ||
+	if journal.Domain != plan.Domain || journal.Applied != plan.Applied || journal.SourceBytes != plan.SourceBytes ||
+		!strings.EqualFold(journal.SourceSHA256, plan.SourceSHA256) ||
+		journal.SourceStorageIdentity != plan.SourceStorageIdentity || journal.StorageIdentity != plan.StorageIdentity ||
+		filepath.Clean(journal.Target) != filepath.Clean(plan.Target) ||
 		journal.Engine != plan.Engine || journal.TargetKind != plan.TargetKind {
-		return errors.New("pending snapshot install journal belongs to a different cut, engine or target")
+		return errors.New("pending snapshot install journal belongs to a different cut, source/local identity, engine or target")
 	}
 	return nil
 }

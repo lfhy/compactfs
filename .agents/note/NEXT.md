@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-22 当前下一步：跨 NodeID pending startup、Authority destination base 重写、placement source/local identity、最终 candidate 复核与 journal v2 已接线。接下来先做运行中 follower InstallSnapshot 的真实 transport/上限/取消与 `RestoreLocalSnapshot` 后自动重启或活动 Store fresh 替换，再跑真实 3 Meta 子进程追赶、分区、强杀和 destination 重开；这些完成前不得启用 WAL compaction，也不得宣称运行中 follower 已可恢复。
+
 - 2026-11-22 更新：`utils/raft` 已有 manual-only `Node.CompactWAL(ctx)`，`fs/cluster/authority` 已有同样默认关闭、无生产/CLI/admin 调用者的 `CompactRaftWAL(ctx)` 门禁；它要求 active leader、fresh ReadBarrier、逐域 native watermark 重验、进程内 verified proof，并在 compact 后复核 leader/term。下一步先把生产 follower InstallSnapshot/placement source identity/native fresh restore 完整接线并验证，再由上层提供明确的运营触发、并发/故障策略和真实 SIGKILL/掉电窗口；启用自动压缩前不得把 freelist 页回收表述为文件缩小。
 
 - 2026-11-22 更新：真实 `1 Meta + 3 Data` 产品子进程回归已用 `CPFS_META_RESTART_BINARY` 跑通本机 Self NodeID base install：admin snapshot 后 SIGKILL Meta、只删 `authority.db`、保留 Raft snapshot/WAL、同 NodeID/端口重启，baseline/tail/probe、空 backup `Last=0` 与干净关闭均通过。下一步仍是跨 NodeID provenance、独立进程 follower InstallSnapshot/追赶、真实掉电/torn write 和 WAL compaction；不得把本机重启证据外推为这些能力。

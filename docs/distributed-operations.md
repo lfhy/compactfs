@@ -88,7 +88,7 @@ cpfs server snapshot create -c ~/.compactfs/config.toml \
 {"generation":1,"last_included_index":19,"last_included_term":3,"commit":21,"applied":19,"bytes":4096,"sha256":"..."}
 ```
 
-`last_included_index` 是 Raft 应用前缀，不是业务 namespace 的文件数量；`bytes` 与 `sha256` 覆盖 opaque `CPFSAUS1` payload。成功结果只保证该 Meta 本机的检查点文件与 Raft anchor 已发布，不表示 follower 已安装、WAL 已裁剪或远端崩溃后可独立恢复。当前生产远端 InstallSnapshot、活动 Store 替换和日志压缩仍未启用，不能把它当作在线恢复完成。
+`last_included_index` 是 Raft 应用前缀，不是业务 namespace 的文件数量；`bytes` 与 `sha256` 覆盖 opaque `CPFSAUS1` payload。成功结果只保证该 Meta 本机的检查点文件与 Raft anchor 已发布，不表示 follower 已安装、WAL 已裁剪或远端崩溃后可独立恢复。启动恢复现可从验证过的 durable pending cut 跨 NodeID 重建 Authority base，并按 placement source/local 双身份安装 native；运行中 InstallSnapshot、自动重启/活动 Store 替换、真实三 Meta 子进程/分区和日志压缩仍未启用，不能把它当作在线恢复完成。
 
 ## 备份保护与 GC 边界
 
