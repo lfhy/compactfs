@@ -4,6 +4,8 @@
 
 2026-11-23 VM 硬复位验收入口：[vm-powerloss-validation.md](vm-powerloss-validation.md) 记录 `verify-vm-powerloss.py` 的一次性 qcow2 VM、临时 SSH/cloud-init、真实 Native+Local 确认写、启动时 starttime/完整 argv 复核与远端原子 SIGKILL、同一 overlay dev/inode 冷重启、统一非 root workload UID 的产品 `format` 与 helper 正文/元数据/rename/二次重开校验。至少 3 轮、原子 no-replace 报告、finalization 失败仍发布、preflight/ownership/全代次 cleanup/hash/JSON、临时 key 失败清理和 22 项 Python 静态单测已实现；真实 QEMU 阶段在正式 evidence benchmark 完成后才可执行。`dm-flakey`/`drop_writes`/ACPI/QMP shutdown 不是本验证的掉电模型；宿主仍存活，因此不证明物理机房掉电、torn write 或控制器缓存丢失。
 
+2026-11-23 真实 NBD 端到端验收入口：[nbd-real-device-validation.md](nbd-real-device-validation.md) 记录 `verify-nbd-e2e.py` 的空闲 `/dev/nbdN` 所有权、私有 mount namespace、干净纯 Go 构建、产品 NBD + ext4、四进程写、fsync/syncfs/FLUSH/fstrim、冷重挂、`e2fsck -fn` 和完整 SHA-256 校验。服务 PID/starttime/PGID/完整 argv/kernel attachment 在每个终止边界复核，已知 benchmark/块层/VM 负载活动时拒绝设备 I/O。当前只有 16 项无设备静态测试，真实设备阶段尚待正式 evidence 和后续负载结束；单主机 ext4 可写挂载不证明多主机块设备 fencing、物理掉电或吞吐。
+
 2026-11-23 两物理主机 Multi-Writer 已真实 PASS：[multiwriter-crosshost-validation.md](multiwriter-crosshost-validation.md) 绑定干净 clone `34ff102`、两个不同 boot ID 的主机、产品/runner SHA、外部 report/log SHA、同 inode 两窗口、两 host append、远端精确 revoke、Meta SIGKILL/FenceAll、19 个自有进程的全停止清理和恢复后四路读回。报告的人类可读 append check 写 16 offset，但 receipts 实际是 8 个 4 KiB 不重叠范围；文档以 receipts 为准并保留该文案缺陷。该结果是单次功能运行，不是吞吐基准，也不证明受控任意网络分区、跨机 direct、物理掉电或全部 leader/Data/Auth 故障组合；矩阵仅升级真正对应多节点的第 4 项，单机第 2 项不据此升级。
 
 2026-11-23 分布式 Multi-Writer 验收总表：[multiwriter-acceptance-matrix.md](multiwriter-acceptance-matrix.md) 按任务最终24项映射源码、真实报告、旧真实/单元证据和未完成边界，静态审计基线为 `133eefe`。cap1m 绑定 `2f211af`，两物理主机功能报告绑定 `34ff102`，两者不互相回填为性能或 current-HEAD 结果。该表是交付索引，不是完成声明；正式 evidence、块层最终复跑和兼容 smoke 必须回填后才可签收。

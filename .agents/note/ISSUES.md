@@ -2,6 +2,8 @@
 
 - 2026-11-23 VM 硬复位 harness 尚未执行任何真实轮次，因此没有 `report.success=true`，不能升级总验收矩阵的崩溃/掉电状态。QEMU `SIGKILL` + 同一 overlay 冷重开只覆盖 VM guest 硬复位；宿主仍存活，且不注入 torn write，不证明物理市电掉电、宿主重启、控制器/设备易失缓存丢失或 qcow2 所在文件系统掉电恢复。真实运行后仍须核对三轮 QEMU/guest PID、boot ID 变化、machine/disk/overlay dev-inode 保留、正文/元数据/rename/二次重开、失败明细、临时 key 删除和 `cleanup_safe`；任何残留 owned QEMU 都必须保留现场并阻塞签收。
 
+- 2026-11-23 NBD harness 尚无真实设备证据：16 项 Python 测试不加载 `nbd`、不打开 `/dev/nbdN`、不执行 mkfs/mount，因此没有 server PID、kernel PID、设备 attach、ext4 冷重挂、`e2fsck`、命令日志或 cleanup 终态。当前环境仅有空闲设备候选的先前观察，不等同本轮运行；普通单主机可写 ext4 挂载也不能证明多主机共享块设备 fencing。真实结果必须绑定干净 source/runner/binary SHA 与原始 report SHA 后才能补入矩阵第17项的一部分。
+
 - 2026-11-23 两物理主机 Multi-Writer 已在 `34ff102` 单次功能 PASS：不同 boot ID、同 inode 两窗口、两 host append、远端精确 revoke、Meta SIGKILL 后 FenceAll、恢复四路读回和19进程清理均有外部 report。但该运行未注入受控任意跨机网络分区，未覆盖跨机 `direct`、物理掉电/torn write/真实 crash，也未覆盖所有 leader 恢复路径、Meta/Data 故障组合或 Auth crash/HA 恢复；单成员 Auth 本轮未重启。报告不提供吞吐、扩展性或 clean peak，不能外推。
 
 - 2026-11-23 两机 append 的机器可读 receipts 与人类可读 check 文案不一致：2 workers×4 records×4096 bytes 为8个不重叠范围、总32768 bytes，`receipts` 也实际为8项；runner 的 check 字符串却写 “16 non-overlapping offsets”，且16×4 KiB会是64 KiB。本轮文档只采纳 receipts 的8-range 事实，未修改脚本；若需修文案，应作为独立代码提交并重新执行两机回归。
