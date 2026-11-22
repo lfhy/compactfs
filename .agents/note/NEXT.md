@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-22 文档陈旧表述已修正；下一步优先公开应用级 CAS 与 Array per-object lock 的 owner/fencing 缺口。正式 evidence 仍由旧 bd7d4b6 harness 运行，禁止修改其 source/run 目录；完成后原样保留报告并用独立 qualification 说明旧字段。
+
 - 2026-11-22 基准 runner 报告语义已改为 observed-only 并机器标注未采集域；正式 evidence 仍由旧 bd7d4b6 harness 生成，必须原样保留 report/summary/manifest 与 SHA，用单独 qualification 解释旧 `scaling_vs_c1` 字段、list page latency、RF3 seed-only 和未跑单元。不得把当前脚本修复回填到旧 report，也不得在正式结果外推纯并发加速或旧版单 Writer 对比。
 
 - 2026-11-22 当前状态：真实三 Meta + 三 Data 的运行中 InstallSnapshot 已有两类 opt-in 子进程证据：SIGKILL 落后 follower 后重启触发安装，以及保持进程存活但阻断其自有 TCP relay 后恢复触发安装；后者继续用旧 leader `SIGSTOP`/replacement commit/SIGCONT 覆盖新 term 追赶与最终选主读回。下一步是等待并审查正式 evidence 基准，不重启同负载；之后补跨物理机、非 relay 任意分区、真实掉电/torn write 和 WAL compaction crash 窗口。单 relay 不能证明 leader 已有 outbound heartbeat 被隔离。

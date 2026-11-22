@@ -88,7 +88,7 @@ cpfs server snapshot create -c ~/.compactfs/config.toml \
 {"generation":1,"last_included_index":19,"last_included_term":3,"commit":21,"applied":19,"bytes":4096,"sha256":"..."}
 ```
 
-`last_included_index` 是 Raft 应用前缀，不是业务 namespace 的文件数量；`bytes` 与 `sha256` 覆盖 opaque `CPFSAUS1` payload。成功结果只保证该 Meta 本机的检查点文件与 Raft anchor 已发布，不表示 follower 已安装、WAL 已裁剪或远端崩溃后可独立恢复。启动恢复现可从验证过的 durable pending cut 跨 NodeID 重建 Authority base，并按 placement source/local 双身份安装 native；运行中 InstallSnapshot 由受控 Meta 重开关闭并重跑完整启动门禁。创建检查点本身不会调用下述 WAL compaction；运行中安装、真实三 Meta 子进程/分区和物理掉电仍需分别验收，不能把它当作在线恢复完成。
+`last_included_index` 是 Raft 应用前缀，不是业务 namespace 的文件数量；`bytes` 与 `sha256` 覆盖 opaque `CPFSAUS1` payload。成功结果只保证该 Meta 本机的检查点文件与 Raft anchor 已发布，不表示 follower 已安装、WAL 已裁剪或远端崩溃后可独立恢复。启动恢复现可从验证过的 durable pending cut 跨 NodeID 重建 Authority base，并按 placement source/local 双身份安装 native；运行中 InstallSnapshot 由受控 Meta 重开关闭并重跑完整启动门禁。创建检查点本身不会调用下述 WAL compaction。真实三 Meta 子进程已覆盖 follower 重启和测试自有 relay 隔离后的安装、旧 leader 整进程 `SIGSTOP`、replacement 提交及恢复后追赶；这些仍是同机 loopback 证据，物理掉电、torn write 和任意非 relay 网络分区未验收，详见[快照安装验证](raft-snapshot-validation.md)。不能把它当作在线恢复完成。
 
 ## 显式 Raft WAL 前缀回收
 
@@ -154,7 +154,7 @@ cpfs server namespace-backup list --namespace team-a --backend /backup/cpfs
 
 单空间恢复以当前完整集群为基底，仅替换目标空间，保留其他用户的最新数据、当前备份保护与完整 WAL 历史。恢复输出到新目录，拒绝覆盖来源；全组灾备前必须停止并隔离旧组，避免旧服务继续使用原身份和票据代数。
 
-恢复后的完整应用 journal 通过 `cpfs server raft-init --journal` 转换为新共识 generation 的 genesis，再从全空 native 状态重放，不能只改 GroupID 或把旧 DB 放到空 Raft 组旁边。完整备份及单空间恢复、三成员重建、恢复后写入和再次切主已通过真实 HTTP 的正常及 race 回归，步骤见[Meta Raft 灾备恢复](weighted-meta-recovery.md)。单个丢盘成员从存活 quorum 自动重建另见[跨机验证](weighted-crosshost-validation-20261109.md)。
+恢复后的完整应用 journal 通过 `cpfs server raft-init --journal` 转换为新共识 generation 的 genesis，再从全空 native 状态重放，不能只改 GroupID 或把旧 DB 放到空 Raft 组旁边。完整备份及单空间恢复、三成员重建、恢复后写入和再次切主已通过真实 HTTP 的正常及 race 回归，步骤见[Meta Raft 灾备恢复](weighted-meta-recovery.md)。[跨机验证](weighted-crosshost-validation-20261109.md)是在 SIGKILL 一个 Data 后启动一个由运行器管理的备用 Data，并验证 RF3 后台修复和读回；它不是进程、成员或节点自动重建，也不代表在线成员变更。
 
 Auth 身份库单独备份。严格恢复永久退休备份中的 client/reader AK、擦除所存 SK，保留账号和配额，再为用户发放全新 AK。新 Auth 组必须使用一致恢复 seed，旧进程和旧 WAL 不得重新加入；保留的管理与服务身份仍需按最新可信撤销记录核对。完整命令见[Auth Raft](weighted-auth.md)。
 

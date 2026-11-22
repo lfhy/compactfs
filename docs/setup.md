@@ -148,7 +148,7 @@ readlink /mnt/my-volume/current
 cat /mnt/my-volume/current
 ```
 
-当前开发格式为 metadata schema6；旧 schema3/4/5 卷明确拒绝，不自动升级。卷格式和 codec registry 仍为 v2，详见[持久格式](format.md)。
+当前开发格式为 metadata schema8；更旧 schema 卷明确拒绝，不自动升级。卷格式和 codec registry 仍为 v2，详见[持久格式](format.md)。
 
 ## 设备节点
 
