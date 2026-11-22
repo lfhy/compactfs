@@ -9,7 +9,12 @@ import contextlib
 import hashlib
 import importlib.util
 import io
+import json
+import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -86,6 +91,28 @@ class AppendCompositionTest(unittest.TestCase):
 
 
 class ProcessEvidenceTest(unittest.TestCase):
+    def test_proc_identity_reads_at_file_pid_source(self):
+        sleep = shutil.which("sleep")
+        if not sleep:
+            self.skipTest("sleep executable is unavailable")
+        expected = os.path.realpath(sleep)
+        process = subprocess.Popen([expected, "30"])
+        try:
+            with tempfile.TemporaryDirectory() as temporary:
+                pidfile = Path(temporary) / "owned.pid"
+                pidfile.write_text(str(process.pid))
+                result = subprocess.run(
+                    [sys.executable, "-c", RUNNER.PROC_IDENTITY,
+                     "@file:" + str(pidfile), expected],
+                    check=True, capture_output=True, text=True, timeout=10)
+                identity = json.loads(result.stdout)
+                self.assertEqual(identity["pid"], process.pid)
+                self.assertEqual(identity["exe"], expected)
+                self.assertTrue(identity["ownership_verified"])
+        finally:
+            process.terminate()
+            process.wait(timeout=5)
+
     def test_proc_stat_uses_pgrp_and_starttime_fields(self):
         fields = ["S"] + ["0"] * 20
         fields[2] = "4242"

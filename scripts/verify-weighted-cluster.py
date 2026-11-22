@@ -28,7 +28,7 @@ import urllib.request
 PROC_IDENTITY = r'''import json,os,re,socket,sys
 from pathlib import Path
 source,expected=sys.argv[1],sys.argv[2]
-pid=int(Path(source).read_text()) if source.startswith("@file:") else int(source)
+pid=int(Path(source[6:]).read_text()) if source.startswith("@file:") else int(source)
 base=Path("/proc")/str(pid)
 cmd=(base/"cmdline").read_bytes().split(b"\0")
 assert cmd and cmd[0].decode()==expected, "foreign executable: "+repr(cmd[:1])
