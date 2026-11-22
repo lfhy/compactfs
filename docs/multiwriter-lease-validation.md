@@ -53,7 +53,7 @@ CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/writerlease ./fs/replica ./f
 
 支持持久 lease 的 Meta 在 volume 握手声明 `writer_renew`。`direct.begin`/`direct.append` 返回 `lease_epoch`、`lease_fence`、新的提交期限和 `renew_after`（到期半程）。客户端在跨窗口上传和最终提交前按需调用不可重放的 `direct.renew`；Meta 同时校验原 handle/session/文件、精确 epoch/fence，先在同一 Authority 中 durable Renew 并更新本地 token，再重签该窗口原不可变前像的读取 STS。下一个 `direct.prepare` 用新期限签 upload/attempt 票据；最终 metadata admission 使用更新后的 token。旧 epoch、伪造 fence、过期或失配计划返回 `ESTALE`，但已上传的不可变对象仍不会改变 inode 映射。
 
-该能力为可选握手位，旧客户端不调用；新客户端在旧服务上保持原 PlanTTL 行为。重连基线拒绝 `writer_renew` 降级，避免同一句柄在续租过程中悄悄失去持久 lease 语义。单元/协议回归覆盖旧 epoch 和伪造 fence、续租后的读取 STS 到期时间前移、客户端安装新计划，以及关闭句柄按新 epoch 释放。
+该能力为可选握手位，旧客户端不调用；新客户端在旧服务上保持原 PlanTTL 行为。重连基线拒绝 `writer_renew` 降级，避免同一句柄在续租过程中悄悄失去持久 lease 语义。单元/协议回归覆盖旧 epoch 和伪造 fence、续租后的读取 STS 到期时间前移、客户端安装新计划，以及关闭句柄按新 epoch 释放。`lease_epoch` 是整个 `writer-lease` domain 的全局事件序号；其他 Writer 在两次客户端调用之间的 Acquire/Release/Renew/Revoke 会让续租结果跳号。客户端因此只接受同一 lease ID、fence 精确不变、epoch 严格前进且新期限均在未来的响应，并已用另一 Writer 的 Acquire/Release 构造跳号回归。
 
 ## 尚未完成
 

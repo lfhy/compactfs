@@ -125,7 +125,7 @@ func TestDirectRenewAdvancesEpochAndRefreshesGrantExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if renewed.Direct == nil || renewed.Direct.ID != plan.ID || renewed.Direct.LeaseEpoch != plan.LeaseEpoch+1 || !renewed.Direct.Expires.After(oldExpiry) {
+	if renewed.Direct == nil || renewed.Direct.ID != plan.ID || renewed.Direct.LeaseEpoch <= plan.LeaseEpoch || !renewed.Direct.Expires.After(oldExpiry) {
 		t.Fatalf("renewed plan: %+v", renewed.Direct)
 	}
 	for _, grants := range renewed.Direct.Leaves {
@@ -184,13 +184,27 @@ func TestDirectClientRenewsBeforeUploadAndCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan := *begin.Direct
+	// Epoch is the writer-lease domain event sequence, not a per-lease counter.
+	// Another writer can advance it before this lease is renewed, so the client
+	// must accept a strictly newer epoch rather than requiring exactly +1.
+	other, err := leases.Acquire(ctx, writerlease.Request{
+		ID: "other-writer", NamespaceID: f.server.cfg.NamespaceID, FileID: file.Inode() + 1,
+		WriterID: "other", SessionID: "other-session", HandleID: "other-handle",
+		Start: 0, End: 1, TTL: time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := leases.Release(ctx, other.ID, other.Epoch); err != nil {
+		t.Fatal(err)
+	}
 	plan.RenewAfter = time.Now().Add(-time.Second)
 	plan, err = cli.renewDirectIfNeeded(ctx, plan)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.LeaseEpoch != begin.Direct.LeaseEpoch+1 || !plan.RenewAfter.After(time.Now()) {
-		t.Fatalf("client did not install refreshed plan: before=%+v after=%+v", begin.Direct, plan)
+	if plan.LeaseEpoch <= begin.Direct.LeaseEpoch+1 || !plan.RenewAfter.After(time.Now()) {
+		t.Fatalf("client did not install a skipped refreshed plan: before=%+v after=%+v", begin.Direct, plan)
 	}
 	if _, err := cli.call(ctx, "direct.abort", request{Lease: plan.ID}); err != nil {
 		t.Fatal(err)

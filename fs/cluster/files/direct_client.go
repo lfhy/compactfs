@@ -252,7 +252,7 @@ func (f *File) renewDirectIfNeeded(ctx context.Context, dp directPlan) (directPl
 	if err != nil {
 		return dp, err
 	}
-	if r.Direct == nil || r.Direct.ID != dp.ID || r.Direct.LeaseEpoch != dp.LeaseEpoch+1 || r.Direct.LeaseFence != dp.LeaseFence || !r.Direct.RenewAfter.After(time.Now()) || !r.Direct.Expires.After(time.Now()) {
+	if r.Direct == nil || r.Direct.ID != dp.ID || r.Direct.LeaseEpoch <= dp.LeaseEpoch || r.Direct.LeaseFence != dp.LeaseFence || !r.Direct.RenewAfter.After(time.Now()) || !r.Direct.Expires.After(time.Now()) {
 		return dp, errors.New("invalid renewed direct write lease")
 	}
 	return *r.Direct, nil
