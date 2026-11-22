@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -122,44 +123,67 @@ func testMetaRaftBackupRestoreGenesisAndFreshReplica(t *testing.T, namespace boo
 		return -1
 	}
 	credentials := load(filepath.Join(roles, "client.json"))
-	fileIO := func(endpoint string, want []byte, writing, create bool, account *cluster.Config) {
-		t.Helper()
-		ctx, stop := context.WithTimeout(context.Background(), 8*time.Second)
-		defer stop()
+	fileIOAttempt := func(ctx context.Context, endpoint string, want []byte, writing, create bool, account *cluster.Config) (result error) {
 		identity := credentials
 		if account != nil {
 			identity = *account
 		}
 		client, err := clusterfs.Dial(ctx, clusterfs.ClientConfig{Server: endpoint, ClusterID: identity.ClusterID, NodeID: identity.MetaNodeID, AccessKeyID: identity.AccessKeyID, SecretAccessKey: identity.SecretAccessKey, NamespaceID: identity.NamespaceID, DataRoute: "direct"})
 		if err != nil {
-			t.Fatal(err)
+			return err
 		}
-		defer client.Close()
+		defer func() { result = errors.Join(result, client.Close()) }()
 		var file core.DataFile
 		if create {
 			file, err = client.CreateData(ctx, 1, "restored-file", 0)
 		} else {
 			entry, lookupErr := client.Lookup(ctx, 1, "restored-file")
 			if lookupErr != nil {
-				t.Fatal(lookupErr)
+				return lookupErr
 			}
 			file, err = client.OpenData(ctx, entry.Inode)
 		}
 		if err != nil {
-			t.Fatal(err)
+			return err
 		}
-		defer file.Close(ctx)
+		defer func() { result = errors.Join(result, file.Close(ctx)) }()
 		if writing {
 			if n, err := file.WriteAt(ctx, want, 0); err != nil || n != len(want) {
-				t.Fatal("write", n, err)
+				return fmt.Errorf("write %d/%d: %v", n, len(want), err)
 			}
 			if err = file.Sync(ctx, true); err != nil {
-				t.Fatal(err)
+				return err
 			}
 		}
 		got := make([]byte, len(want))
 		if n, err := file.ReadAt(ctx, got, 0); err != nil || n != len(want) || !bytes.Equal(got, want) {
-			t.Fatal("restored RF3 payload mismatch", n, err)
+			return fmt.Errorf("restored RF3 payload mismatch %d/%d: %v", n, len(want), err)
+		}
+		return nil
+	}
+	fileIO := func(endpoint string, want []byte, writing, create bool, account *cluster.Config) {
+		t.Helper()
+		ctx, stop := context.WithTimeout(context.Background(), 8*time.Second)
+		defer stop()
+		if err := fileIOAttempt(ctx, endpoint, want, writing, create, account); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitFileRead := func(endpoint string, want []byte, account *cluster.Config) {
+		t.Helper()
+		deadline := time.Now().Add(8 * time.Second)
+		var lastErr error
+		for {
+			attempt, stop := context.WithTimeout(context.Background(), 2*time.Second)
+			lastErr = fileIOAttempt(attempt, endpoint, want, false, false, account)
+			stop()
+			if lastErr == nil {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("RF3 read did not recover after Meta leadership change: %v", lastErr)
+			}
+			time.Sleep(25 * time.Millisecond)
 		}
 	}
 	leader := findLeader()
@@ -264,9 +288,9 @@ func testMetaRaftBackupRestoreGenesisAndFreshReplica(t *testing.T, namespace boo
 		start(i)
 	}
 	leader = findLeader()
-	fileIO("http://"+addresses[leader], bytes.Repeat([]byte("B"), 100000), false, false, nil)
+	waitFileRead("http://"+addresses[leader], bytes.Repeat([]byte("B"), 100000), nil)
 	if namespace {
-		fileIO("http://"+addresses[leader], bytes.Repeat([]byte("T"), 100000), false, false, &other)
+		waitFileRead("http://"+addresses[leader], bytes.Repeat([]byte("T"), 100000), &other)
 	}
 	fileIO("http://"+addresses[leader], bytes.Repeat([]byte("C"), 100000), true, false, nil)
 	erased := (leader + 1) % 3
@@ -295,8 +319,8 @@ func testMetaRaftBackupRestoreGenesisAndFreshReplica(t *testing.T, namespace boo
 	}
 	nodes[leader].stop(t)
 	leader = findLeader()
-	fileIO("http://"+addresses[leader], bytes.Repeat([]byte("C"), 100000), false, false, nil)
+	waitFileRead("http://"+addresses[leader], bytes.Repeat([]byte("C"), 100000), nil)
 	if namespace {
-		fileIO("http://"+addresses[leader], bytes.Repeat([]byte("T"), 100000), false, false, &other)
+		waitFileRead("http://"+addresses[leader], bytes.Repeat([]byte("T"), 100000), &other)
 	}
 }

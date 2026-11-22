@@ -1,6 +1,6 @@
 # 未完成验收
 
-- 2026-11-22：整仓并行 `CGO_ENABLED=0 GOWORK=off go test ./...` 在隔离工作树复现既有 `TestMetaRaftNamespaceBackupRestoreGenesisPreservesOtherTenant` 失败（`restored RF3 payload mismatch 0 required replicas unavailable`），单独重跑该测试与 `cmd/server` 包测试通过；需继续定位整仓负载下的节点就绪/超时竞争，当前不能把全仓并行测试记为稳定通过。
+- 2026-11-22：整仓并行 `go test ./...` 曾使 `TestMetaRaftNamespaceBackupRestoreGenesisPreservesOtherTenant` 在 leader 切换后立即读到 `0 required replicas unavailable`。测试已改为仅对既有正文读取等待 Data 路由重新就绪（2 秒单次、8 秒总限），写入仍单次；修复后目标 `-count=3`、race 与连续两次全仓测试通过。产品在选主窗口仍允许短暂 unavailable，本项继续由压力/百万级测试观察，不把测试重试当作一致性修复。
 
 - 2026-11-22：`InstallSnapshotBase` 只重建 Authority bbolt 基线，不安装 Raft hard state/WAL、namespace DB 或 placement DB，也不执行 trusted leader activation；生产启动已按 pending cut、base install、重开 cut 校验、fresh native、participant/writerlease 和 tail 顺序接线。跨 NodeID 仍被 guard 拒绝。替换使用 hard-link backup 和两个目录 fsync，但测试通过进程内数据库/启动组装/取消/中间产物覆盖，尚未注入真实掉电、torn write 或目录 fsync 返回失败；stale `.authority.db.install-*` 不是权威状态，当前不自动清理。
 

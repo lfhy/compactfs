@@ -121,7 +121,7 @@ CGO_ENABLED=0 GOWORK=off go vet ./...
 CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 ```
 
-上述构建、server 包与全仓 vet 通过，目标 race 通过。整仓并行 `go test ./...` 再次触发既有 `TestMetaRaftNamespaceBackupRestoreGenesisPreservesOtherTenant` 的 `0 required replicas unavailable`，单独重跑该测试通过；这是整仓负载下的现有测试稳定性问题，不把整仓并行运行记为通过。
+上述构建、server 包与全仓 vet 通过，目标 race 通过。整仓并行 `go test ./...` 初次再次触发 `TestMetaRaftNamespaceBackupRestoreGenesisPreservesOtherTenant` 的 `0 required replicas unavailable`，定位为 leader 切换后立即读取、Data 路由尚未重新就绪的测试竞态。测试现在只对既有正文读取做 2 秒单次、8 秒总限的有界等待，写入仍单次执行；随后连续两次整仓 `go test ./... -count=1` 通过。
 
 ## Fresh namespace 安装原语
 

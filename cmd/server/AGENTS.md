@@ -75,6 +75,8 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/server`；生命周期/并发变更追加 race。
 真实进程测试从仓库根定位二进制，`CPFS_COMPUTE_BINARY`显式指定真实产品，不冒充进程验证。
+Meta leader 切换后的现有正文读取用 2 秒单次、8 秒总限的有界重试等待 Data 路由重新就绪；写入仍只尝试一次，
+不得用重试掩盖写入失败或损坏。
 `CPFS_SUPERVISOR_BINARY`启用真实fence/replacement进程回归；paired场景必须显式生成paired测试材料，
 不能在默认Raft init后假定存在meta-a/meta-b。Compute持久门禁的独立换代阶段使用受认证的后继控制面，
 由生产注册handler实际安装门禁并取得ACK后发租约；不得让新代数节点向旧Meta注册成功。
