@@ -1,8 +1,9 @@
 # Multi-Writer 开发环境与基线
 
-## 2026-11-22 环境增量
+## 2026-11-23 环境增量
 
-- `/data1` 为 3.5 TiB XFS；正式 evidence 失败后可用空间约 102 GiB。清理 88 GiB 的废弃 benchmark 工作目录和另外 20 个旧目录后恢复到约 213 GiB；只删除 `cpfs-multiwriter-benchmark-*` 废弃工作目录，保留活动 cap1m 与全部 `cpfs-mw-evidence-*` 证据。
+- 2026-11-23 `/data1` 清理后可用空间为 1,289,692,504,064 bytes（约 1.17 TiB），已用 inode 11,316,743；清理只删除 374 个早于 2026-11-18、至少 100 MiB 的旧 `cpfs-*`/`compactfs-*` 测试草稿目录，保留证据、用户服务和活动 fd 引用。清单与 681 个浅层元数据文件归档在 `/srv/compactfs-xfs/disk4/cpfs-evidence-archive/data1-cleanup-20261123/`；`inventory-all-top-level.tsv`、`candidates.tsv`、`delete.list` 的 SHA-256 分别为 `f8a4d69c45a9901b3fb90a54ad5c1ba17fd0a080a28111f3b62aa8e40b29d346`、`dcc425553649503c3638c40feedf5f75070751104a935b60a3c2ba0eaadcf2c7`、`e5bab7fc70726e325519f449677e1b9e15b45474c9032686e56b359833c99659`。
+- `/data1` 为 3.5 TiB XFS；2026-11-22 正式 evidence 失败后可用空间约 102 GiB，先清理 88 GiB 废弃 benchmark 和另外 20 个旧目录恢复约 213 GiB。该天只删除 `cpfs-multiwriter-benchmark-*` 废弃工作目录，保留活动 cap1m 与全部 `cpfs-mw-evidence-*` 证据。当前大目录清理见上一条，全部证据仍未触碰。
 - 大容量备用盘：`/srv/compactfs-xfs/disk4` 约 3.4 TiB 可用（XFS，独立 NVMe），可用于后续完整 evidence 或大 payload 运行；`disk1`/`disk2` 各约 2.8 TiB 可用。
 - 失败 evidence 原始 JSON 已归档到 `/srv/compactfs-xfs/disk4/cpfs-evidence-archive/bd7d4b6/`，SHA-256 与 `/data1` 原文件一致。
 - 1M cap 证明使用专用 `cap1m` profile：32 个独立 SDK writer 创建 1,000,000 个零字节 regular files，再测 lookup/stat c=32 和 list c=1；该 profile 不保留数据 payload，不替代数据吞吐矩阵。
