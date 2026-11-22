@@ -785,9 +785,16 @@ print(json.dumps(values))'''
         assert unlinked['size'] == ready['size'] and unlinked['matches'] is True, unlinked
 
         (state/'close').write_text('')
-        final = wait(lambda: json.loads((state/'final.json').read_text())
-                     if (state/'final.json').exists() and holder['process'].poll() is not None else None,
-                     'held descriptor closes after unlink', [holder], seconds=30)
+        final_path = state/'final.json'
+        deadline = time.monotonic() + 30
+        while not final_path.exists():
+            if holder['process'].poll() is not None:
+                raise RuntimeError('held descriptor exited without final state; log=' + str(root/'open-handle-holder.log'))
+            if time.monotonic() >= deadline:
+                raise RuntimeError('held descriptor did not publish final state')
+            time.sleep(.05)
+        final = json.loads(final_path.read_text())
+        holder['process'].wait(timeout=10)
         assert holder['process'].returncode == 0, holder['process'].returncode
         assert final['verified'] is True and final['closed'] is True and final['inode'] == ready['inode'], final
         report['open_handle_rename_unlink'] = {

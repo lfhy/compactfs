@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 weighted 第二次真实运行已通过 truncate 唯一 payload 阶段，但在 open-handle 最后 close 处暴露 runner 竞态：holder 已写出 `final.json`、`closed=true`、`verified=true` 并以 0 退出，`wait()` 却先看到进程退出而抛错。已改为等待 `final.json`，只在文件缺失且进程已退出时失败，然后 `wait(timeout=10)` 并核对返回码；12 项 Python 测试通过。失败 report 保留在 `/srv/compactfs-xfs/disk4/cpfs-weighted-evidence-63c40e2/report.json`，修复提交后重跑。
+
 - 2026-11-23 weighted local-only 首次真实运行在 `truncate-delayed-writer` 处失败：截断窗口复用了上一 admin 阶段的 `delayed_old`，dedup 快路径直接完成，没有产生 Data PUT，helper 在无 `writer-put` marker 的情况下以 success 退出。已把 truncate 窗口改为每轮 `secrets.token_bytes` 的唯一 1 MiB 正文并记录 blake2b；12 项 Python harness 测试通过。失败 report 保留在 `/srv/compactfs-xfs/disk4/cpfs-weighted-evidence-80f9da5/report.json`，修复提交后用新 worktree 重跑，不能把这次失败改写成 PASS。
 
 - 2026-11-23 `34ff102` 正式 evidence benchmark 已自然完成并单独资格化：326 stages、`success=true`、退出码 0、`error=null`、6105 个 owned 进程全停、`still_running_owned=[]`、无自有 mount/端口/进程残留；report/summary/manifest/run.log SHA-256 分别为 `10e0ac77...5de30`、`e3743e16...cd229`、`68478e5e...7f9bb`、`22f61f08...54376`。覆盖 1k/10k 全并发与 100k c=1/32 的 metadata/data 读、CAS、rename/delete 和 RF3 seed spot check；关键观测为 create 415–436 ops/s、write 约 58 ops/s/3.6 MiB/s、append 约 63 ops/s/0.245 MiB/s、random read 276 ops/s/17.3 MiB/s。原始证据在 `/srv/compactfs-xfs/disk4/cpfs-mw-evidence-current-Uqw8VdAu`，Git 只收录 [资格](docs/multiwriter-evidence-34ff102-qualification.md)与[精简 JSON](docs/multiwriter-evidence-34ff102-summary.json)。该运行不含 1M、RAID/EC、崩溃恢复或跨机吞吐。
