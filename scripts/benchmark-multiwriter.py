@@ -1221,17 +1221,32 @@ class Benchmark:
             sample_every=0 if empty else max(1, count // 64), requested=count, setup=True, flat=flat,
         )
 
+    def remove_dataset_directories(self, dataset, count):
+        """Remove only the empty directory containers owned by one generated dataset."""
+        if count <= 0:
+            return None
+        directory_count = min(count, 32)
+        return self.run_workers(
+            f"cleanup-dirs-{dataset}", "remove_dirs", directory_count,
+            min(32, directory_count), dataset=dataset, requested=directory_count, setup=True,
+        )
+
     def delete_dataset(self, dataset, count, rename_from="f", flat=False):
         result = self.run_workers(
             f"cleanup-{dataset}", "delete", count, 32, dataset=dataset, rename_from=rename_from, setup=True,
             flat=flat,
         )
-        if not flat and count > 0:
-            directory_count = min(count, 32)
-            self.run_workers(
-                f"cleanup-dirs-{dataset}", "remove_dirs", directory_count,
-                min(32, directory_count), dataset=dataset, requested=directory_count, setup=True,
-            )
+        if not flat:
+            self.remove_dataset_directories(dataset, count)
+        return result
+
+    def delete_mutation_cell(self, scale, concurrency, prefix):
+        """Keep the measured file delete separate from setup-only directory cleanup."""
+        result = self.run_workers(
+            f"delete-n{scale}-c{concurrency}", "delete", scale, concurrency,
+            dataset=prefix, rename_from="f",
+        )
+        self.remove_dataset_directories(prefix, scale)
         return result
 
     def delete_shared_file(self, barrier, path):
@@ -1268,8 +1283,7 @@ class Benchmark:
         for concurrency in concurrency_values:
             prefix = f"mut{scale}c{concurrency}"
             self.run_workers(f"create-n{scale}-c{concurrency}", "create", scale, concurrency, prefix=prefix)
-            self.run_workers(f"delete-n{scale}-c{concurrency}", "delete", scale, concurrency,
-                             dataset=prefix, rename_from="f")
+            self.delete_mutation_cell(scale, concurrency, prefix)
 
 
     def snapshot(self, label):

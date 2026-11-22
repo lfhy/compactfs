@@ -58,6 +58,37 @@ class SplitTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             BENCHMARK.project_namespace("remove_dirs", 1, -1, 0, 0)
 
+    def test_measured_mutation_delete_removes_owned_directories(self):
+        runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+        runner.namespace_files_live = 0
+        runner.namespace_directories_live = 0
+        runner.namespace_entries_live = 0
+        runner.namespace_files_high_water = 0
+        runner.namespace_directories_high_water = 0
+        runner.namespace_entries_high_water = 0
+        runner.account_objects("create", 1_000, directories=32)
+        calls = []
+
+        def fake_run_workers(key, action, count, workers, **kwargs):
+            calls.append((key, action, count, workers, kwargs))
+            if action == "delete":
+                runner.account_objects(action, count)
+            elif action == "remove_dirs":
+                runner.account_objects(action, 0, directories=-count)
+
+        runner.run_workers = fake_run_workers
+        runner.delete_mutation_cell(1_000, 32, "mut1000c32")
+
+        self.assertEqual([(call[1], call[2], call[3]) for call in calls], [
+            ("delete", 1_000, 32),
+            ("remove_dirs", 32, 32),
+        ])
+        self.assertTrue(calls[1][4]["setup"])
+        self.assertEqual(calls[1][4]["requested"], 32)
+        self.assertEqual(runner.namespace_files_live, 0)
+        self.assertEqual(runner.namespace_directories_live, 0)
+        self.assertEqual(runner.namespace_entries_live, 0)
+
 
 class MeasurementWindowTest(unittest.TestCase):
     def test_window_is_union_of_all_workers_not_max_individual_span(self):
