@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-22 更新：真实 `1 Meta + 3 Data` 产品子进程回归已用 `CPFS_META_RESTART_BINARY` 跑通本机 Self NodeID base install：admin snapshot 后 SIGKILL Meta、只删 `authority.db`、保留 Raft snapshot/WAL、同 NodeID/端口重启，baseline/tail/probe、空 backup `Last=0` 与干净关闭均通过。下一步仍是跨 NodeID provenance、独立进程 follower InstallSnapshot/追赶、真实掉电/torn write 和 WAL compaction；不得把本机重启证据外推为这些能力。
+
 - 2026-11-22 更新：placement 已有活动 root Store 本机替换 primitive `InstallActiveSnapshot`（真实 bbolt/HTTP、并发/失败/race 测试通过，未接入生产）。下一步在 `cmd/server` 可信 cut 后调用并保证重启/启动路径在 source-authored tail 前由 participant `Restore`（source!=local）或显式 pin 重建 local identity；同时完成可信 source identity、源 payload 与 rebase 后 local candidate Bytes/SHA 分离校验。远端 InstallSnapshot/WAL compaction 仍关闭。
 
 - 2026-11-22 更新：本机 pending Authority base 已接入 `MetaServer.Run`，启动测试覆盖 journal 丢失、空 backup、fresh native 与 tail。下一步审查并行中的 placement 活动 Store fresh restore，补可信 placement source identity、源 payload SHA 与 rebase 后本地 candidate Bytes/SHA 的分离校验；接入独立进程 follower 的 Authority+native InstallSnapshot，并跑真实三进程追赶/分区/重启。全部完成后才启用 WAL compaction。
@@ -8,7 +10,7 @@
 
 1. 先读根 AGENTS、CURRENT、ISSUES、最近提交和[验证环境](../../docs/multiwriter-environment.md)，检查 git status。
 2. 已用 `verify-weighted-cluster.py` 完成 SIGSTOP writer、admin 精确撤销后的 ESTALE commit，以及跨多数分区、新 leader FenceAll 和后续 Meta/Data 恢复；见[暂停 writer 验证](../../docs/multiwriter-delayed-writer-validation.md)。
-3. 本机 snapshot 核心、Authority `CPFSAUS1` participant payload、writerlease 完整域镜像、pending cut 检查、Authority base 安装、namespace/placement fresh DB 安装、替换事务和 `MetaServer.Run` 启动顺序已完成。下一步补独立子进程重启/掉电窗口与跨 NodeID provenance，再做真实三进程 follower InstallSnapshot；仍不裁剪 WAL。
+3. 本机 snapshot 核心、Authority `CPFSAUS1` participant payload、writerlease 完整域镜像、pending cut 检查、Authority base 安装、namespace/placement fresh DB 安装、替换事务和 `MetaServer.Run` 启动顺序已完成；真实 1 Meta + 3 Data 产品子进程的 SIGKILL/Authority 删除/同 NodeID 重启也已通过。下一步补真实掉电窗口与跨 NodeID provenance，再做三 Meta follower InstallSnapshot；仍不裁剪 WAL。
 4. `utils/raft` 的有界 InstallSnapshot transport/core primitive 已完成并通过三节点 HTTP/TCP 与 race：空盘/落后 follower、generation 替换、损坏/超限/取消/丢失 ACK 重试、幂等、snapshot 非投票/非 Append ACK 及安装后提交。`b927ef3` 后的崩溃复核又覆盖 commit 不回退、envelope/bbolt 发布窗口、restore 失败重启、staging 丢弃后 offset 0 重启和精确有界内存读取。下一步只在生产启动接线具备 fresh native cut 后，把该 operation 接到真实 Meta follower 并按 RPC 消息上限启用；WAL compaction/日志压缩仍最后单独一步。
 5. Data PUT 鉴权过期后的有界自动重签已实现（403+`unauthenticated`，每副本一次、三路共享一次 `direct.renew_object`），并有 direct/proxy 真实 httptest 回归；下一步把过期注入放进三进程/跨 leader 场景，补上传期间 heartbeat，并推进跨 leader 物理 orphan GC；验证旧 binary 读取 v2 journal 的 fail-closed 和升级前备份回滚。
 6. 阵列八种布局的真实 Local 可变对象竞争、独立子进程锁竞争及 Repair/Delete 复活回归已完成，见 [验证](../../docs/array-multiwriter-lock-validation.md)。下一步补 crash 残留锁的显式离线清理/诊断、真实 S3 条件锁与旧版混合 writer 负控矩阵，再做旧格式迁移与百万级基准；不得把当前锁外推为 TTL 自动接管或完整跨节点物理 GC。

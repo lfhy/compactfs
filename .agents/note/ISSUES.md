@@ -4,7 +4,7 @@
 
 - 2026-11-22：整仓并行 `go test ./...` 曾使 `TestMetaRaftNamespaceBackupRestoreGenesisPreservesOtherTenant` 在 leader 切换后立即读到 `0 required replicas unavailable`。测试已改为仅对既有正文读取等待 Data 路由重新就绪（2 秒单次、8 秒总限），写入仍单次；修复后目标 `-count=3`、race 与连续两次全仓测试通过。产品在选主窗口仍允许短暂 unavailable，本项继续由压力/百万级测试观察，不把测试重试当作一致性修复。
 
-- 2026-11-22：`InstallSnapshotBase` 只重建 Authority bbolt 基线，不安装 Raft hard state/WAL、namespace DB 或 placement DB，也不执行 trusted leader activation；生产启动已按 pending cut、base install、重开 cut 校验、fresh native、participant/writerlease 和 tail 顺序接线。跨 NodeID 仍被 guard 拒绝。替换使用 hard-link backup 和两个目录 fsync，但测试通过进程内数据库/启动组装/取消/中间产物覆盖，尚未注入真实掉电、torn write 或目录 fsync 返回失败；stale `.authority.db.install-*` 不是权威状态，当前不自动清理。
+- 2026-11-22：`InstallSnapshotBase` 只重建 Authority bbolt 基线，不安装 Raft hard state/WAL、namespace DB 或 placement DB，也不执行 trusted leader activation；生产启动已按 pending cut、base install、重开 cut 校验、fresh native、participant/writerlease 和 tail 顺序接线。跨 NodeID 仍被 guard 拒绝。新增真实产品子进程回归已覆盖 1 Meta + 3 Data 下的 SIGKILL、仅删 `authority.db`、保留 Raft snapshot/WAL、同 NodeID/端口重启、baseline/tail/probe 和空 backup `Last=0`；它仍是 loopback 单 Meta，不含真实掉电、torn write、目录 fsync 返回失败或跨物理机。stale `.authority.db.install-*` 不是权威状态，当前不自动清理。
 
 - 2026-11-22：Array per-object 可变锁以 fail-closed 处理 crash：若持锁进程崩溃或锁对象 Delete 失败，后续同 key 的 Put/PutImmutable/Delete/Repair 会返回 `ErrArrayBusy`，当前没有 TTL、自动 owner 探测或经过停写确认的公共清理命令。释放是无条件 Delete，没有 fencing token 条件删除；人工清理必须在确认所有旧 owner 停止后进行。该锁依赖叶 `ImmutablePutter` 的跨进程条件创建语义；Afero 叶仍只保证单实例，旧二进制忽略锁，混跑不安全。锁也不能识别升级前已分叉的成员提交记录，`readRecord` 仍取配置顺序第一个有效记录，Repair 可能选旧副本。真实 S3 条件路径仅由本地签名服务验证，尚未接真实云 bucket；读取、List 和 Stat 的并发语义也不由该锁串行化。见[验证](../docs/array-multiwriter-lock-validation.md)。
 

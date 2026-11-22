@@ -80,6 +80,13 @@ Meta leader 切换后的现有正文读取用 2 秒单次、8 秒总限的有界
 `CPFS_SUPERVISOR_BINARY`启用真实fence/replacement进程回归；paired场景必须显式生成paired测试材料，
 不能在默认Raft init后假定存在meta-a/meta-b。Compute持久门禁的独立换代阶段使用受认证的后继控制面，
 由生产注册handler实际安装门禁并取得ACK后发租约；不得让新代数节点向旧Meta注册成功。
+`CPFS_META_RESTART_BINARY`以同一产品二进制启动真实`1 Meta + 3 Data`子进程，验证admin
+`server snapshot create`后SIGKILL Meta、仅删除Authority bbolt、保留Raft snapshot/WAL并以同一
+NodeID/端口重启；测试核对base/tail读回、新probe提交、`.authority.db.backup-*`的`Last=0`、端口释放和
+子进程归属。`CPFS_META_RESTART_WORK_ROOT`选择隔离父目录，失败保留日志并`t.Log`，
+`CPFS_META_RESTART_KEEP=1`保留成功现场。该回归只覆盖本机Self NodeID base install，不表示跨NodeID、
+多Meta、掉电/torn write、远端InstallSnapshot或WAL compaction已启用。详见
+[快照验证](../../docs/raft-snapshot-validation.md)。
 
 - eventual 在线恢复由 `meta_eventual_snapshot.go` 拥有单份源 spool lease，维护 serial→Files.Quiesce→Home capture 顺序，不反向取 services.mu；捕获释放全部门禁后才传输。StopCaptures 封闭/cancel/join在 services.Close 前，delivery.Close 后才关闭 reader/spool，最后 Home；constructor失败同序回收。目标先 OpenReplicaStore 恢复 intent 再创建receiver，绑定同一稳定引擎，RPC MaxCallDuration覆盖配置snapshot时限；flags/TOML在meta.replication统一绑定snapshot_bytes/snapshot_timeout。
 

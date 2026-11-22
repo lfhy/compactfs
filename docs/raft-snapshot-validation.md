@@ -123,6 +123,56 @@ CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 
 上述构建、server 包与全仓 vet 通过，目标 race 通过。整仓并行 `go test ./...` 初次再次触发 `TestMetaRaftNamespaceBackupRestoreGenesisPreservesOtherTenant` 的 `0 required replicas unavailable`，定位为 leader 切换后立即读取、Data 路由尚未重新就绪的测试竞态。测试现在只对既有正文读取做 2 秒单次、8 秒总限的有界等待，写入仍单次执行；随后连续两次整仓 `go test ./... -count=1` 通过。
 
+## 真实 Meta 子进程 Authority 丢失恢复
+
+2026-11-22 在基于 `34688cb` 的干净 detached worktree 中新增
+`TestMetaAuthorityBaseInstallRealProcessRestart`。测试仅由
+`CPFS_META_RESTART_BINARY` 启用，使用同一真实产品二进制分别启动 `init`、1 个
+Meta、3 个 Data 和 `server snapshot create`；不设置该变量时明确 Skip。端口先由
+测试进程以 `127.0.0.1:0` 预留再释放，Meta、Data、临时 Gateway 占位地址互不重复，
+目录和角色凭据全部位于本次 `MkdirTemp` 根目录。Meta 显式使用隔离且未启动服务的
+临时 Gateway 地址，避免访问默认 `127.0.0.1:7420`。长驻子进程记录 `/proc` start
+time 和包含隔离根目录的 cmdline，停止前再次核对归属。
+
+实际命令：
+
+```bash
+TREE=/path/to/detached-34688cb-tree
+cd "$TREE"
+mkdir -p bin run
+CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
+CPFS_META_RESTART_BINARY="$TREE/bin/compactfs" \
+CPFS_META_RESTART_WORK_ROOT="$TREE/run" \
+CPFS_META_RESTART_KEEP=1 \
+CGO_ENABLED=0 GOWORK=off go test ./cmd/server \
+  -run '^TestMetaAuthorityBaseInstallRealProcessRestart$' \
+  -count=3 -v -timeout 5m
+```
+
+构建产物 SHA-256 为
+`c3c36d11b9f56fef3b493d6ed68d3b15aeda7da39870ff15e203e3c6587b3c12`。三次目标
+运行均 PASS，单次约 3.55、3.59、4.55 秒，`go test` 总计约 11.88 秒。每轮实际流程：
+
+- Meta 创建 `baseline.bin` 的 524288 字节并经 `Sync(ctx, true)` 确认，再通过经过
+  认证的 admin control RPC 创建 snapshot。三次均为 generation 1、Raft index 37、
+  term 1，payload 约 74.4 KiB。
+- snapshot 后创建 393216 字节 `tail.bin` 并确认提交，随后以
+  `os.Process.Kill`（SIGKILL）强制终止 Meta，记录实际 PID/方式和退出状态。
+- 只删除 `authority/authority.db`；`authority/raft/weighted-raft.db`（262144 字节）
+  与 `authority/raft/weighted-raft.snapshot`（约 74.8 KiB）仍在。
+- 使用相同配置、`meta-a` NodeID 和同一已分配端口重启；测试先确认端口释放，再等待
+  `/healthz` 和 `/replicaz` 显示 `Active+Ready+Leader`。三次均恢复为 term 2、
+  Authority last/applied 64。
+- 重启后精确读回 baseline 与 tail，再创建、提交并读回 131072 字节新 probe；证明
+  恢复后仍能接受新提交。`.authority.db.backup-*` 恰好一份，独立解析得到同一
+  `meta-a` 身份和 `Last=0` 的安装前空 journal。
+- 最后全部 Meta/Data 以 SIGTERM 干净退出，并确认原 Meta/Data 监听地址重新可绑定。
+  失败时隔离根目录、report 和各子进程日志保留并通过 `t.Log` 输出；成功默认清理，
+  `CPFS_META_RESTART_KEEP=1` 时保留。`CPFS_META_RESTART_WORK_ROOT` 只选择隔离父目录。
+
+该回归固定在本机同 NodeID 的 base install 路径，不覆盖跨 NodeID、多 Meta 选主、
+真实掉电/torn write/目录 fsync 注入、远端 InstallSnapshot、WAL 裁剪、跨物理机或吞吐。
+
 ## Fresh namespace 安装原语
 
 `fs/meta.InstallFreshNamespace` 接受一个完整 namespace interchange 镜像，并把经过验证的 bbolt、Pebble 或 native 目标安装到不存在的新路径。调用方必须已经验证 Authority payload 的域身份；本 API 可在 `NamespaceExpectation` 中额外要求精确的字节长度和 SHA-256，二者必须同时给出或不给出。结构合法但内容被替换的镜像不能靠 bbolt meta checksum 发现，因此生产接线应使用这两个字段绑定 `CPFSAUS1` 的域长度/摘要。
