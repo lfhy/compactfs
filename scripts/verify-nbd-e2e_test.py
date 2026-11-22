@@ -139,6 +139,30 @@ class OwnershipTest(unittest.TestCase):
 
 
 class CleanBuildTest(unittest.TestCase):
+    def test_server_leader_waits_for_child_exec(self):
+        class Process:
+            pid = 9876
+            returncode = None
+
+            def poll(self):
+                return None
+
+        expected = ["/owned/compactfs", "blk", "serve"]
+        observations = iter([None, [], {"pid": 9876, "pgid": 9876}, expected])
+
+        def fake_info(_pid):
+            return next(observations)
+
+        def fake_argv(_pid):
+            return next(observations)
+
+        with mock.patch.object(RUNNER, "process_info", side_effect=fake_info), \
+                mock.patch.object(RUNNER, "process_argv", side_effect=fake_argv), \
+                mock.patch.object(RUNNER.time, "sleep"):
+            info, argv = RUNNER.wait_server_leader(Process(), expected)
+        self.assertEqual(info["pgid"], 9876)
+        self.assertEqual(argv, expected)
+
     def test_remove_checkout_refuses_foreign_or_symlinked_paths(self):
         with tempfile.TemporaryDirectory() as temporary:
             base = pathlib.Path(temporary)

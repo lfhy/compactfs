@@ -63,4 +63,4 @@ PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/verify-nbd-e2e.py \
 
 ## 当前未完成项
 
-截至本文提交，真实设备运行已开始并暴露两个 harness 缺陷：linked worktree 不产生 Go VCS stamp，以及 server 停止后活动 `connections` 已归零却被误判为失败。前者改用 shared clone，后者改为校验 requests/write bytes/flushes/trims/errors；18 项 Python 静态测试通过，但尚未生成最终 `success=true` 的真实报告。失败报告原样保留，真实结论须在修复后重跑并单独回填。
+截至本文提交，真实设备运行已开始并暴露三个 harness 缺陷：linked worktree 不产生 Go VCS stamp、server 停止后活动 `connections` 已归零却被误判、以及冷启动在子进程 exec 前过早读取 argv/PGID。现在分别使用 shared clone、基于 requests/write bytes/flushes/trims/errors 的 stats 判定，以及有界等待 exec 完成；19 项 Python 静态测试通过，但尚未生成最终 `success=true` 的真实报告。失败报告原样保留，真实结论须在修复后重跑并单独回填。

@@ -470,6 +470,21 @@ def require_server_identity(record, stage):
     return current
 
 
+def wait_server_leader(process, expected_argv, timeout=10):
+    deadline = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise HarnessError(f"NBD server exited during exec with status {process.returncode}")
+        info = process_info(process.pid)
+        argv = process_argv(process.pid)
+        last = {"process": info, "argv": argv}
+        if info is not None and info["pgid"] == process.pid and argv == expected_argv:
+            return info, argv
+        time.sleep(0.02)
+    raise HarnessError("NBD server did not become a matching process-group leader: " + json.dumps(last))
+
+
 def start_server(binary, state, device, size_text, read_only, log_path):
     config = state / "config.toml"
     if not config.exists():
@@ -499,16 +514,18 @@ def start_server(binary, state, device, size_text, read_only, log_path):
         )
     finally:
         os.close(fd)
-    info = process_info(process.pid)
-    observed_argv = process_argv(process.pid)
-    if (info is None or info["pgid"] != process.pid or
-            observed_argv != expected_argv):
+    try:
+        info, observed_argv = wait_server_leader(process, expected_argv)
+    except BaseException:
         try:
             os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
-        process.wait(timeout=5)
-        raise HarnessError("NBD server did not become a matching process-group leader")
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        raise
     return {
         "process": process,
         "pid": process.pid,
