@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 NBD 真实设备尚未 PASS：前两次运行分别因 linked worktree 无 Go VCS stamp、以及 stop 后活动 `connections=0` 被误判而失败；两份失败 report 原样保留。当前只修复了 harness 并增加 18 项静态测试，仍须从干净提交重跑并证明真实 ext4/e2fsck/冷重挂/完整 SHA 与设备终态。
+
 - 2026-11-23 九布局阵列报告只覆盖本机目录成员、单 Writer、固定 8 MiB 数据集、整 namespace 丢失与离线修复；没有证明并发 Writer、同 parity stripe 竞争、重建期间写、物理盘/控制器故障、跨机后端或自动成员替换。现有 per-object 锁、旧 Writer 负控和 Afero fail-closed 仍是独立边界，不能由本次 `passed=true` 推出生产阵列多 Writer 安全。
 
 - 2026-11-23 gateway raw/gzip/zstd 三 codec 只在单一 4 MiB 可压缩正文、单机 loopback、一次/ codec 运行；未覆盖大文件、多种压缩比、CPU 压缩饱和、三个 FUSE 以上、跨物理机和长期并发。报告证明当前提交的功能与去重引用保持，不证明吞吐或生产网络时延。

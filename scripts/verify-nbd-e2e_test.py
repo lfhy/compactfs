@@ -139,6 +139,22 @@ class OwnershipTest(unittest.TestCase):
 
 
 class CleanBuildTest(unittest.TestCase):
+    def test_remove_checkout_refuses_foreign_or_symlinked_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = pathlib.Path(temporary)
+            root = base / "owned"
+            root.mkdir()
+            outside = base / "outside"
+            outside.mkdir()
+            with self.assertRaisesRegex(RUNNER.OwnershipError, "outside"):
+                RUNNER.remove_clean_checkout(root, outside)
+            self.assertTrue(outside.is_dir())
+            link = root / "src"
+            link.symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(RUNNER.OwnershipError, "symlinked"):
+                RUNNER.remove_clean_checkout(root, link)
+            self.assertTrue(outside.is_dir())
+
     def test_failed_build_removes_only_the_new_clone(self):
         with tempfile.TemporaryDirectory() as temporary:
             repo = pathlib.Path(temporary) / "repo"
@@ -207,6 +223,13 @@ class PayloadTest(unittest.TestCase):
 
 
 class MountAndStatsTest(unittest.TestCase):
+    def test_first_stats_allow_zero_active_connections_after_disconnect(self):
+        stats = {"connections": 0, "requests": 286, "write_bytes": 67_524_608,
+                 "flushes": 13, "trims": 28, "errors": 0}
+        RUNNER.require_first_stats(stats, 64 << 20)
+        with self.assertRaisesRegex(RUNNER.HarnessError, "flush/trim/write"):
+            RUNNER.require_first_stats({**stats, "trims": 0}, 64 << 20)
+
     def test_mountinfo_parser_unescapes_and_filters_exact_target(self):
         text = (
             "36 1 8:1 / /tmp/owned rw,noatime - ext4 /dev/nbd3 rw\n"

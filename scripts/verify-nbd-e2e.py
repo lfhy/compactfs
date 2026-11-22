@@ -620,15 +620,31 @@ def build_clean_worktree(repo, root, head, report):
     except BaseException as error:
         report["build_worktree_error_cleanup"] = {"error": type(error).__name__ + ": " + str(error)}
         try:
-            if worktree.exists():
-                parent = root.resolve(strict=True)
-                if worktree.is_symlink() or worktree.resolve(strict=True).parent != parent:
-                    raise OwnershipError("refusing to remove a changed build checkout")
-                shutil.rmtree(worktree)
+            remove_clean_checkout(root, worktree)
             report["build_worktree_error_cleanup"]["removed"] = not worktree.exists()
         except BaseException as cleanup:
             report["build_worktree_error_cleanup"]["cleanup_error"] = type(cleanup).__name__ + ": " + str(cleanup)
         raise
+
+
+def remove_clean_checkout(root, checkout):
+    root = pathlib.Path(root)
+    checkout = pathlib.Path(checkout)
+    if not checkout.exists():
+        return False
+    if checkout.is_symlink():
+        raise OwnershipError("refusing to remove a symlinked build checkout")
+    if checkout.resolve(strict=True).parent != root.resolve(strict=True):
+        raise OwnershipError("refusing to remove a build checkout outside its owned root")
+    shutil.rmtree(checkout)
+    return True
+
+
+def require_first_stats(stats, expected_write_bytes):
+    if (stats.get("errors") != 0 or stats.get("requests", 0) < 1 or
+            stats.get("flushes", 0) < 1 or stats.get("trims", 0) < 1 or
+            stats.get("write_bytes", 0) < expected_write_bytes):
+        raise HarnessError("first NBD stats do not support flush/trim/write coverage: " + json.dumps(stats))
 
 
 def pattern_block(seed, block_index, length=1 << 20):
@@ -877,8 +893,7 @@ def main(argv=None):
         report["server_first_stop"] = stop_server(server, device)
         server_active = False
         first_stats = parse_server_stats(evidence / "server-first.log")
-        if first_stats.get("errors") != 0 or first_stats.get("connections", 0) < 4 or first_stats.get("flushes", 0) < 1 or first_stats.get("trims", 0) < 1 or first_stats.get("write_bytes", 0) < file_bytes * args.workers:
-            raise HarnessError("first NBD stats do not support flush/trim/write coverage: " + json.dumps(first_stats))
+        require_first_stats(first_stats, file_bytes * args.workers)
         report["server_first_stats"] = first_stats
         server = start_server(binary, state, device, "0", True, evidence / "server-cold.log")
         server_active = True
@@ -898,8 +913,8 @@ def main(argv=None):
         report["server_cold_stats"] = cold_stats
         report["checks"] = [
             "a real Linux /dev/nbdN was selected only after size=0, no owner, holders, partitions, mounts or openers",
-            "the product binary was built with CGO_ENABLED=0 from a clean detached worktree and VCS revision verified",
-            f"a fresh {volume_bytes} byte CompactFS block volume served through four kernel NBD connections",
+            "the product binary was built with CGO_ENABLED=0 from a clean shared-clone detached checkout and VCS revision verified",
+            f"a fresh {volume_bytes} byte CompactFS block volume served through the real kernel NBD path to {args.workers} independent writers",
             "ext4 mkfs, writable mount, independent-process writes, file and directory fsync, syncfs, FLUSH and fstrim completed",
             "after unmount and graceful server stop, the same metadata/backend reopened read-only with cache disabled",
             "e2fsck -fn passed and every deterministic file retained exact size and SHA-256 after cold reattach",
@@ -929,8 +944,8 @@ def main(argv=None):
                 cleanup_errors.append(f"device idle check: {type(error).__name__}: {error}")
         if build_worktree is not None:
             try:
-                run(["git", "worktree", "remove", "--force", str(build_worktree)], timeout=120, cwd=repo)
-                report["build_worktree_removed"] = True
+                remove_clean_checkout(root, build_worktree)
+                report["build_worktree_removed"] = not build_worktree.exists()
             except BaseException as error:
                 cleanup_errors.append(f"build worktree cleanup: {type(error).__name__}: {error}")
         report["cleanup_errors"] = cleanup_errors

@@ -56,11 +56,11 @@ PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/verify-nbd-e2e.py \
 - host/uname/OS、boot ID、NBD module 参数、候选设备和初始/终态设备 identity；
 - server PID/starttime/PGID/argv/kernel PID、mount source/type/target；
 - 四个 worker PID/starttime/PGID、正文大小/SHA-256；
-- 两阶段 server 统计、sync/trim/e2fsck 命令结果、冷重挂读回；
+- 两阶段 server 统计、sync/trim/e2fsck 命令结果、冷重挂读回；首个 server 停止后的 `connections=0` 是活动连接计数的自然终态，判定改用 requests、write bytes、flushes、trims 和 errors；
 - checks、errors、cleanup errors 与 `cleanup_safe`。
 
-只有上述步骤全部完成、`e2fsck -fn` 返回 0、两阶段哈希一致、设备终态空闲且 cleanup 无错误时，`success` 才为 true。失败报告必须原样保留，不能改写为 PASS。
+只有上述步骤全部完成、`e2fsck -fn` 返回 0、两阶段哈希一致、设备终态空闲且 cleanup 无错误时，`success` 才为 true。失败报告必须原样保留，不能改写为 PASS。构建 clone 和失败现场只能按 run-root 身份清理；普通 linked worktree 不提供 Go VCS stamp，不能作为该证据来源。
 
 ## 当前未完成项
 
-截至本文提交，正式 evidence benchmark 仍占用机器，因此**没有选择设备、执行 mkfs/mount、启动 NBD I/O 或生成真实报告**. 只有 16 项 Python 静态测试和语法检查；这些测试不加载模块、不打开 `/dev/nbdN`、不挂载文件系统。真实结果必须在安静窗口执行后，以报告路径、SHA-256、环境、checks 和清理终态单独回填。
+截至本文提交，真实设备运行已开始并暴露两个 harness 缺陷：linked worktree 不产生 Go VCS stamp，以及 server 停止后活动 `connections` 已归零却被误判为失败。前者改用 shared clone，后者改为校验 requests/write bytes/flushes/trims/errors；18 项 Python 静态测试通过，但尚未生成最终 `success=true` 的真实报告。失败报告原样保留，真实结论须在修复后重跑并单独回填。
