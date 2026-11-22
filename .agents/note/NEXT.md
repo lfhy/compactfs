@@ -2,15 +2,17 @@
 
 - 2026-11-23 `/data1` 第五轮清理已用可恢复移动完成，不是物理删除：8 个旧 CompactFS cache/backend 叶目录、14,088 文件和 42,567,997,235 逻辑字节已移到 disk4 `data1-cleanup-20261123d-1795382577`，逐文件 SHA-256 与源一致；`/data1` used 减少 42,342,727,680 B、available 增至 1,468,485,111,808 B。占用主体仍是活动 `datanext2` 1.203 TB 与 `tiered-vgpu` 837.8 GB，不能清；其余约 100 GB FPGA/测试目录因源码、bitstream、报告、凭据或硬链接保持 review。恢复与边界见[清理记录](../../docs/data1-cleanup-20261123d.md)。
 
-- 2026-11-23 QEMU VM 硬复位已由干净 `ea1a7c6` 真实 PASS：3/3 轮、`success=true`、`failures=[]`、`cleanup.safe=true`、65.132 s，每轮确认 Native+Local 写后精确复核并 `SIGKILL` QEMU，再以同一 overlay 冷启动并由产品/helper 完成正文、元数据、rename 和二次重开校验。下一串行门槛为 Native 块层 `fsync-error`/`drop-writes-crash-reset` 各三次、当前 HEAD `cap1m`、全仓 test/vet/race/build 和数据写路径 pprof；只有 VM 写路径、同步边界、卷格式或 helper 校验再次变化时才重跑 VM 三轮。该 PASS 不证明物理市电/宿主重启、torn write、控制器缓存重排、Raft Authority/WAL 崩溃恢复或跨机。证据见[VM 三轮报告](../../docs/vm-hardreset-ea1a7c6.md)与[精简 JSON](../../docs/vm-hardreset-ea1a7c6-summary.json)。
+- 2026-11-23 Native checkpoint 块层故障注入已在干净 `6c64cc1` 完成 `fsync-error` 3/3 与 `drop-writes-crash-reset` 3/3，六份报告均 `success=true`、`cleanup_safe=true`、空 errors；同一测试 ELF、boot ID、kernel 与 Go 环境，loop/mount/dm/mapper 终态均为 0。下一串行门槛是独立 current-HEAD `cap1m`、全仓 test/vet/race/build 和数据写路径 pprof；后续只在该 Native 写路径、同步边界、runner 或验证环境变化时重跑。此证据不证明物理掉电、kernel crash、torn write、控制器缓存重排、真实重启或 Raft Authority/WAL。详见[六次报告](../../docs/native-block-fsync-fault-validation-20261123.md)与[精简 JSON](../../docs/native-block-fsync-fault-validation-20261123-summary.json)。
 
-- 2026-11-23 真实 NBD 已在干净 `46781d8` PASS；该序列中的 QEMU 三轮硬复位随后已由 `ea1a7c6` PASS，下一步 Native `fsync-error`/`drop-writes-crash-reset` 各三次、当前 HEAD `cap1m`、全仓 test/vet/race/build 和 pprof。NBD 只证明单主机 Local 块导出，仍缺多主机共享块盘 fencing。
+- 2026-11-23 QEMU VM 硬复位已由干净 `ea1a7c6` 真实 PASS：3/3 轮、`success=true`、`failures=[]`、`cleanup.safe=true`、65.132 s，每轮确认 Native+Local 写后精确复核并 `SIGKILL` QEMU，再以同一 overlay 冷启动并由产品/helper 完成正文、元数据、rename 和二次重开校验。Native 块层门槛已由 `6c64cc1` 完成；剩余串行门槛为独立 current-HEAD `cap1m`、全仓 test/vet/race/build 和数据写路径 pprof。只有 VM 写路径、同步边界、卷格式或 helper 校验再次变化时才重跑 VM 三轮。该 PASS 不证明物理市电/宿主重启、torn write、控制器缓存重排、Raft Authority/WAL 崩溃恢复或跨机。证据见[VM 三轮报告](../../docs/vm-hardreset-ea1a7c6.md)与[精简 JSON](../../docs/vm-hardreset-ea1a7c6-summary.json)。
 
-- 2026-11-23 九种阵列布局已在干净 `d23299d` 功能/恢复 PASS；该序列中的真实 `/dev/nbdN` 已由 `46781d8`、QEMU 三轮已由 `ea1a7c6` 完成，下一步 Native 块层故障各三次、当前 HEAD `cap1m`、全仓 test/vet/race/build 与数据写路径 pprof。阵列并发 Writer 和 partial-stripe 压力仍是独立缺口，不能用本轮目录成员恢复外推。
+- 2026-11-23 真实 NBD 已在干净 `46781d8` PASS；该序列中的 QEMU 三轮硬复位随后已由 `ea1a7c6` PASS，Native `fsync-error`/`drop-writes-crash-reset` 各三次已由 `6c64cc1` PASS。剩余门槛为独立 current-HEAD `cap1m`、全仓 test/vet/race/build 和 pprof。NBD 只证明单主机 Local 块导出，仍缺多主机共享块盘 fencing。
 
-- 2026-11-23 gateway raw/gzip/zstd 已在干净 `d23299d` 三次 PASS；该序列中的 arrays/RAID/EC、真实 `/dev/nbdN` 和 QEMU 三轮均已分别由 `d23299d`、`46781d8`、`ea1a7c6` PASS，下一步 Native 块层 `fsync-error` 与 `drop-writes-crash-reset` 各三次、当前 HEAD `cap1m`、全仓 test/vet/race/build，最后对数据写路径做 pprof 前后对比。每项先确认无其他串行设备/FUSE/回环负载。
+- 2026-11-23 九种阵列布局已在干净 `d23299d` 功能/恢复 PASS；该序列中的真实 `/dev/nbdN`、QEMU 三轮和 Native 块层故障各三次已分别由 `46781d8`、`ea1a7c6`、`6c64cc1` 完成，剩余为独立 current-HEAD `cap1m`、全仓 test/vet/race/build 与数据写路径 pprof。阵列并发 Writer 和 partial-stripe 压力仍是独立缺口，不能用本轮目录成员恢复外推。
 
-- 2026-11-23 weighted local-only 已在干净 `98a6f1c` 连续三轮 PASS，open-handle、全断网恢复、SIGKILL leader、重启、authority-only 丢失和 RF3 repair 已闭合。原串行序列中的 gateway、九种 arrays/RAID/EC、NBD 和 QEMU 已分别有 `d23299d`、`d23299d`、`46781d8`、`ea1a7c6` 证据；下一步为 Native 块层两种场景各三次、独立 current-HEAD `cap1m`、全仓 test/vet/build，再用 pprof 优化约 58–72 ops/s 的数据写提交路径并提供同数据集前后对比。
+- 2026-11-23 gateway raw/gzip/zstd 已在干净 `d23299d` 三次 PASS；该序列中的 arrays/RAID/EC、真实 `/dev/nbdN`、QEMU 三轮和 Native 块层两场景均已分别由 `d23299d`、`46781d8`、`ea1a7c6`、`6c64cc1` PASS，剩余为当前 HEAD `cap1m`、全仓 test/vet/race/build，最后对数据写路径做 pprof 前后对比。每项先确认无其他串行设备/FUSE/回环负载。
+
+- 2026-11-23 weighted local-only 已在干净 `98a6f1c` 连续三轮 PASS，open-handle、全断网恢复、SIGKILL leader、重启、authority-only 丢失和 RF3 repair 已闭合。原串行序列中的 gateway、九种 arrays/RAID/EC、NBD、QEMU 和 Native 块层两种场景已分别有 `d23299d`、`d23299d`、`46781d8`、`ea1a7c6`、`6c64cc1` 证据；剩余为独立 current-HEAD `cap1m`、全仓 test/vet/build，再用 pprof 优化约 58–72 ops/s 的数据写提交路径并提供同数据集前后对比。
 
 - 2026-11-23 下一步在正式 evidence benchmark 结束且无其他回环负载后，运行 `verify-weighted-cluster.py --local-only` 以真实触发新 open-handle rename/unlink trace；校验 `report.open_handle_rename_unlink`、holder PID 清理和无 mount/进程残留后，再把结果写回矩阵第10项。静态 harness 不得替代该运行。
 
@@ -32,7 +34,7 @@
 
 - 2026-11-23 Writer Lease ratchet 已完成并提交 `133eefe`：同一 leader Manager 使用不可回退的 `max(previousEffective, wall, anchorWall+monotonicElapsed)`；真实单节点 Authority+Raft 回归覆盖向前/向后墙钟步、suspend、monotonic 到期、Renew epoch 和并发读取，replica external commit 覆盖过期 admission。该步发生时 cap1m 正在 disk4 运行，因此只运行了目标普通/race/vet，未启动三进程或正式负载。下一步可在独立窗口用受控 OS/VM 改钟验证真实 NTP step、suspend/resume 与 Manager 重开后的绝对期限边界；若要求跨重启严格 TTL，需要先设计可版本化的持久时钟锚点，不能沿用当前“磁盘格式不变”的前提。
 
-- 2026-11-23 Native 块层故障 harness 已由 `7671891` 提交，cap1m 已结束并解除门禁；在无其他 benchmark/回环测试的独立窗口，对 `scripts/verify-native-block-fsync.py` 的 `fsync-error` 与 `drop-writes-crash-reset` 各至少复跑3次，核对当前 test ELF/harness/report SHA、每轮 `cleanup_safe=true` 且 `losetup -a`/`dmsetup ls --tree` 无残留。随后运行 Python 单测、`go test ./fs/meta`、全仓 test/vet/build（按风险补 race），把最终命令、report、观察边界和设备清理状态写入 `docs/native-block-fsync-fault-validation-20261123.md`，更新 AGENTS/notes 后独立提交。`drop_writes` 只能证明成功返回的 payload 未持久，不能证明 fsync 失败、目录项删除、物理掉电或 torn write。
+- 历史计划阶段（已由顶部 `6c64cc1` 六次 PASS 覆盖）：2026-11-23 Native 块层故障 harness 由 `7671891` 提交；当时计划在独立窗口对两种场景各至少复跑 3 次、核对报告/ELF/harness SHA 和清理终态，再回填文档。最终运行完成了 `fsync-error` 3/3 与 `drop-writes-crash-reset` 3/3，Python 无设备测试 10/10；证据与边界见[六次报告](../../docs/native-block-fsync-fault-validation-20261123.md)。`drop_writes` 只证明成功返回的 payload 未持久，不能证明 fsync 失败、目录项删除、物理掉电或 torn write；本次也没有据此声称全仓 test/vet/build 已通过。
 
 - 2026-11-23 `dca050b` 独立 cap1m 已完成：1,000,000 普通文件、0 benchmark 目录、1M entries，lookup/stat c=32 与 list c=1 均各1M操作零错误；原始 report/summary/manifest 与 `/srv/compactfs-xfs/disk4/cpfs-evidence-archive/dca050b-cap1m-20261123/` 哈希一致。该旧客户端不检查 inode 身份或全副作用，报告中 `list_exact_identity_and_uniqueness` 只能按名称/索引完整性解释；见 `docs/multiwriter-cap1m-dca050b-qualification.md` 与 JSON。新 `2f211af` cap1m 已补 sidecar 证据，下一步在无其他本 runner workload 的窗口从干净 current HEAD 运行 formal evidence；不得把任一 cap1m 与 evidence 矩阵合并。
 

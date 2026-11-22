@@ -527,7 +527,7 @@ README 与 performance.md 的近期基准入口按路径列出最近完整测量
 
 - metadata-native.md 维护可选 native 引擎的 AVL/WAL/检查点与 Sync 边界、进程锁、坏记录拒绝及 RAM/日志增长限制；私有节点复用需保留跨回调换代冻结、失败整次重做和代数耗尽回退，amd64节点大小不推及32位。启动回放在尚无读者时独立复用局部owner，完整帧校验、尾部截断和Open同步/发布顺序不变；启动构树基准不冒称普通API收益。prepare 的 callback-scoped Tx/ops 仅在单 attempt 内复用，最多保留64条暂存描述符，独立frame和值所有权及失败重试不变；准备阶段微基准与端到端另列。在线元数据不调用数据库，冷备份仍用 bbolt 交换镜像；引擎微基准、真实 FUSE 与原生 XFS 分层，不把 RAM stat 命中或不同 fsync 策略写成引擎提速。
 
-- native-block-fsync-fault-validation-20261123.md 记录 Native checkpoint rename 后真实块层目录 fsync 故障：dm-flakey `error_writes` 证明 EIO 传播、poison 与自有 loop/dm/ext4 重建后的冷重开；`drop_writes` 加 SIGKILL 只证明成功返回的写 payload 未持久，不证明 fsync 失败、目录项删除、物理掉电、torn write、缓存重排或真实重启。报告必须同时保留范围限制、唯一资源清理状态和原始 report 路径/SHA。
+- native-block-fsync-fault-validation-20261123.md/.json 记录干净 `6c64cc1` 的 Native checkpoint 块层六次真实 PASS：`fsync-error` 3/3 以 `error_writes` 证明 EIO 传播、Compact/Close poison 与自有 loop/dm/ext4 重建后的冷重开；`drop-writes-crash-reset` 3/3 只证明 file+目录 fsync 成功返回后，经真实 `SIGKILL` 和同一 backing 换 loop 重建，sentinel payload 未持久、路径仍存在。文档绑定相同测试 ELF、boot ID、kernel、Go、六个原始 report/`commands.jsonl` 路径与 SHA、每次 observations、失败历史和空设备终态，并说明 10 项无设备测试不替代真实报告。不得改写成 fsync 失败、目录项删除、物理掉电、torn write、缓存重排、真实重启、Raft Authority/WAL 或全仓 test/vet/build 通过；不得覆盖修复前失败报告。
 
 - metadata-native-validation-20261112.md/.json 保留首版与批量提交版各 304 个正式样本、45 个微基准样本及干净版本 SHA。四轮位置平衡不是完整顺序效应控制，API 返回不是持久吞吐；明确多数操作尚未超过 bbolt、默认及生产挂载未变。早期工作树集成和最终源码重验分别绑定，18 个内核叶子测试不称全套 xfstests，历史结果不重写。
 

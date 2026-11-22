@@ -1,0 +1,245 @@
+{
+  "comment": "Compact summary extracted from the six passing reports and one retained failure report. See the Markdown record for evidence boundaries.",
+  "date": "2026-11-23",
+  "format": "compactfs-native-block-fsync-fault-summary-v1",
+  "source": {
+    "commit": "6c64cc15444253a38ec77895e53da5d85dbfd0da",
+    "status_short": "",
+    "repo": "/root/compactfs"
+  },
+  "environment": {
+    "boot_id": "27f346fc-637d-4d0f-9ddc-b23b94a5dcd6",
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "go_version": "go version go1.26.0 linux/amd64",
+    "test_elf_sha256": "ff10ba151f6199dc6d94b0f726749d9989216fcd992c6607e88d78144608c9c6",
+    "runner_sha256": "6fb9f359b8a7db1cf79eeced1b6f4266c2f88229e7812164eae368948554eb3d",
+    "namespace_before": "mnt:[4026531841]",
+    "namespace_after": "mnt:[4026532877]",
+    "dm_sectors": 524288,
+    "backing_bytes": 268435456,
+    "ext4_options": "rw,noatime,nodiratime"
+  },
+  "harness": {
+    "path": "scripts/verify-native-block-fsync.py",
+    "report_format": "compactfs-block-fsync-fault-v2",
+    "python_unit_tests": {
+      "ran": 10,
+      "passed": 10,
+      "device_or_mount_started": false
+    }
+  },
+  "summary": {
+    "pass_count": 6,
+    "scenario_counts": {
+      "fsync-error": 3,
+      "drop-writes-crash-reset": 3
+    },
+    "all_success": true,
+    "all_cleanup_safe": true,
+    "all_errors_empty": true,
+    "all_cleanup_errors_empty": true
+  },
+  "passes": [
+    {
+      "run": "fsync-1",
+      "scenario": "fsync-error",
+      "report": "/srv/compactfs-xfs/disk4/cpfs-blockfault-evidence-4a332212f3f0a9e4edb67bacd3fe81fb/report.json",
+      "report_sha256": "ec8b19f18522255b67016069c82f279407927b623ed9803f877b56a1021766d6",
+      "commands": "/srv/compactfs-xfs/disk4/cpfs-blockfault-evidence-4a332212f3f0a9e4edb67bacd3fe81fb/commands.jsonl",
+      "commands_sha256": "aa744c4a265cc13286902b41ac74110c74f52aff1397e6646e1f9873823ded24",
+      "token": "4a332212f3f0a9e4edb67bacd3fe81fb",
+      "started_utc": "2026-11-22T21:32:40Z",
+      "finished_utc": "2026-11-22T21:32:42Z",
+      "seconds": 1.400471,
+      "success": true,
+      "cleanup_safe": true,
+      "errors": [],
+      "cleanup_errors": [],
+      "directory_sync_result": "error=sync /srv/compactfs-xfs/disk4/cpfs-blockfault-4a332212f3f0a9e4edb67bacd3fe81fb/mount/metadata: input/output error",
+      "injection_test_pass": true,
+      "cold_reopen_pass": true
+    },
+    {
+      "run": "fsync-2",
+      "scenario": "fsync-error",
+      "report": "/srv/compactfs-xfs/disk4/cpfs-blockfault-evidence-dc14b7f12b7d487a878da7bbb6c996f7/report.json",
+      "report_sha256": "2870d5424cffbcdf8b4ecebf57ef21d4e9a9fb3fc17123de4b53b84e1e1c29f5",
+      "commands": "/srv/compactfs-xfs/disk4/cpfs-blockfault-evidence-dc14b7f12b7d487a878da7bbb6c996f7/commands.jsonl",
+      "commands_sha256": "58b2c5ce3a43fe842010a966157586b27384046d4ed71edb3683ebad3f694c73",
+      "token": "dc14b7f12b7d487a878da7bbb6c996f7",
+      "started_utc": "2026-11-22T21:32:42Z",
+      "finished_utc": "2026-11-22T21:32:43Z",
+      "seconds": 1.40865,
+      "success": true,
+      "cleanup_safe": true,
+      "errors": [],
+      "cleanup_errors": [],
+      "directory_sync_result": "error=sync /srv/compactfs-xfs/disk4/cpfs-blockfault-dc14b7f12b7d487a878da7bbb6c996f7/mount/metadata: input/output error",
+      "injection_test_pass": true,
+      "cold_reopen_pass": true
+    },
+    {
+      "run": "fsync-3",
+      "scenario": "fsync-error",
+      "report": "/srv/compactfs-xfs/disk4/cpfs-blockfault-evidence-435c859a8b2393c057714607cb3d489e/report.json",
+      "report_sha256": "9431896cabd451fd6fde5b1267bcb27f90fb6a4eb0f9719a1a970041ab012142",
+      "commands": "/srv/compactfs-xfs/disk4/cpfs-blockfault-evidence-435c859a8b2393c057714607cb3d489e/commands.jsonl",
+      "commands_sha256": "4303480fa9d792173f7dc6b52a0a99ca676ae32c532b698189b9430db7caf642",
+      "token": "435c859a8b2393c057714607cb3d489e",
+      "started_utc": "2026-11-22T21:32:43Z",
+      "finished_utc": "2026-11-22T21:32:45Z",
+      "seconds": 1.460538,
+      "success": true,
+      "cleanup_safe": true,
+      "errors": [],
+      "cleanup_errors": [],
+      "directory_sync_result": "error=sync /srv/compactfs-xfs/disk4/cpfs-blockfault-435c859a8b2393c057714607cb3d489e/mount/metadata: input/output error",
+      "injection_test_pass": true,
+      "cold_reopen_pass": true
+    },
+    {
+      "run": "drop-1",
+      "scenario": "drop-writes-crash-reset",
+      "report": "/srv/compactfs-xfs/disk4/cpfs-blockfault-evidence-96d7a175ddde0d3f992c09cbf787f4e9/report.json",
+      "report_sha256": "4eb417e7a74b5d27b5644b1c5a189dee4337651a59274a94100dfe2dc9adff93",
+      "commands": "/srv/compactfs-xfs/disk4/cpfs-blockfault-evidence-96d7a175ddde0d3f992c09cbf787f4e9/commands.jsonl",
+      "commands_sha256": "8a5772f2093dca19c25fa5b8b0eb8b92917f40ff6625790e4ff8ea9b5235a69b",
+      "token": "96d7a175ddde0d3f992c09cbf787f4e9",
+      "started_utc": "2026-11-22T21:32:48Z",
+      "finished_utc": "2026-11-22T21:32:49Z",
+      "seconds": 1.411937,
+      "success": true,
+      "cleanup_safe": true,
+      "errors": [],
+      "cleanup_errors": [],
+      "directory_sync_result": "success",
+      "crash": {
+        "pid": 2425633,
+        "start_ticks": 161064634,
+        "signal": 9,
+        "returncode": -9
+      },
+      "sentinel": {
+        "bytes": 50,
+        "file_and_directory_fsync": "success",
+        "expected_sha256": "78bc42d5dce729f5c2b5e0a2dea0e487baade27a993d236d760aa806807e9f7f",
+        "observed_sha256": "cc2786e1f9910a9d811400edcddaf7075195f7a16b216dcbefba3bc7c4f2ae51",
+        "present_after_reset": true,
+        "all_zero_after_reset": true
+      },
+      "cold_reopen_pass": true
+    },
+    {
+      "run": "drop-2",
+      "scenario": "drop-writes-crash-reset",
+      "report": "/srv/compactfs-xfs/disk4/cpfs-blockfault-evidence-587ab53bf78efe2d098403f7b363e9ba/report.json",
+      "report_sha256": "0106978daa36b8be7e8b664e9e1ac59e83f2f8080802af9c5c90be3206c79817",
+      "commands": "/srv/compactfs-xfs/disk4/cpfs-blockfault-evidence-587ab53bf78efe2d098403f7b363e9ba/commands.jsonl",
+      "commands_sha256": "876ba1a5623c7f220f96b185ea31287ead548c1c9dfc4a9852af9a8c47a328d1",
+      "token": "587ab53bf78efe2d098403f7b363e9ba",
+      "started_utc": "2026-11-22T21:32:49Z",
+      "finished_utc": "2026-11-22T21:32:50Z",
+      "seconds": 1.328391,
+      "success": true,
+      "cleanup_safe": true,
+      "errors": [],
+      "cleanup_errors": [],
+      "directory_sync_result": "success",
+      "crash": {
+        "pid": 2425959,
+        "start_ticks": 161064775,
+        "signal": 9,
+        "returncode": -9
+      },
+      "sentinel": {
+        "bytes": 50,
+        "file_and_directory_fsync": "success",
+        "expected_sha256": "1eccdd49c78cfa323327ae8dc0d31760a442050f000c2c4c97f4d1b48d272e4c",
+        "observed_sha256": "cc2786e1f9910a9d811400edcddaf7075195f7a16b216dcbefba3bc7c4f2ae51",
+        "present_after_reset": true,
+        "all_zero_after_reset": true
+      },
+      "cold_reopen_pass": true
+    },
+    {
+      "run": "drop-3",
+      "scenario": "drop-writes-crash-reset",
+      "report": "/srv/compactfs-xfs/disk4/cpfs-blockfault-evidence-ce1e0354ba87e514e2cd297198ef1919/report.json",
+      "report_sha256": "4aa5d95f478ff63ce000de304913ee4b42222b483db714e58c6ac3d3d91a6196",
+      "commands": "/srv/compactfs-xfs/disk4/cpfs-blockfault-evidence-ce1e0354ba87e514e2cd297198ef1919/commands.jsonl",
+      "commands_sha256": "8e70f06c8086223e9f9d7f2bd42bb0c0f1ebea6b17ed43838c1d18a60a8b122a",
+      "token": "ce1e0354ba87e514e2cd297198ef1919",
+      "started_utc": "2026-11-22T21:32:51Z",
+      "finished_utc": "2026-11-22T21:32:52Z",
+      "seconds": 1.360878,
+      "success": true,
+      "cleanup_safe": true,
+      "errors": [],
+      "cleanup_errors": [],
+      "directory_sync_result": "success",
+      "crash": {
+        "pid": 2426290,
+        "start_ticks": 161064917,
+        "signal": 9,
+        "returncode": -9
+      },
+      "sentinel": {
+        "bytes": 50,
+        "file_and_directory_fsync": "success",
+        "expected_sha256": "fc80f3f3582806dfb34ce69bf7141c6bb70559b156f96df9f28b3440f677802a",
+        "observed_sha256": "cc2786e1f9910a9d811400edcddaf7075195f7a16b216dcbefba3bc7c4f2ae51",
+        "present_after_reset": true,
+        "all_zero_after_reset": true
+      },
+      "cold_reopen_pass": true
+    }
+  ],
+  "failure_history": [
+    {
+      "run": "fsync-failure-before-fix",
+      "scenario": "fsync-error",
+      "report": "/srv/compactfs-xfs/disk4/cpfs-blockfault-evidence-b4eecd4c7db108e07448a6e84971dda2/report.json",
+      "report_sha256": "f1c8fa7a0064c8f6cad2b04d3f0f4d0bd91fe42c58a0dd675214cb413c6a177a",
+      "commands": "/srv/compactfs-xfs/disk4/cpfs-blockfault-evidence-b4eecd4c7db108e07448a6e84971dda2/commands.jsonl",
+      "commands_sha256": "564b539771c26b3616d956c9b8b17807da2920291ce581835de727cc483d5813",
+      "token": "b4eecd4c7db108e07448a6e84971dda2",
+      "source_commit": "7e3b85874a486629dc3706f415c4a741e96f2092",
+      "started_utc": "2026-11-22T21:32:12Z",
+      "finished_utc": "2026-11-22T21:32:15Z",
+      "seconds": 3.319532,
+      "success": false,
+      "cleanup_safe": true,
+      "errors": [
+        "NameError: name 'record' is not defined"
+      ],
+      "cleanup_errors": [],
+      "directory_sync_result": null,
+      "excluded_from_pass_count": true
+    }
+  ],
+  "cleanup": {
+    "all_reports_cleanup_safe": true,
+    "all_cleanup_errors_empty": true,
+    "all_owned_run_roots_absent": true,
+    "checked_utc": "2026-11-22T21:37:39Z",
+    "losetup_count": 0,
+    "cpfs_mount_count": 0,
+    "cpfs_dm_count": 0,
+    "cpfs_mapper_node_count": 0
+  },
+  "scope": {
+    "proven": [
+      "dm-flakey error_writes propagated a real EIO through the Native checkpoint directory fsync and the engine failed closed",
+      "a sentinel file and its directory fsync returned success under drop_writes, but the exact payload did not survive SIGKILL and an owned loop/dm/ext4 reset",
+      "the pre-fault Native WAL reopened and the cold verification test passed after the owned reset",
+      "the same live kernel and host remained up, and all reported cleanup completed without error"
+    ],
+    "not_proven": [
+      "physical power loss, kernel crash, real reboot or torn write",
+      "device or controller volatile-cache loss, cache reordering or arbitrary replay of unwritten pages",
+      "that drop_writes caused an fsync error or removed the sentinel directory entry",
+      "Raft Authority/WAL, publishSnapshot or metadata fsync points outside the Native checkpoint directory",
+      "distributed RF3, FUSE, NBD, RAID/EC, cross-host behavior, throughput or full-repository test/vet/build"
+    ]
+  }
+}
