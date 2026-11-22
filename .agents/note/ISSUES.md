@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-22：`utils/raft.CompactWAL` 当前只是未接线的 manual primitive；没有 Authority/生产启动/CLI 调用者，也没有自动触发策略。测试是进程内 bbolt 事务/文件故障注入，尚未在真实子进程写事务或已删除前缀/已写 marker/restart 窗口执行 SIGKILL、掉电或 torn-write。缺失证据包括：进程在删前缀+写 marker 事务提交前后强杀、目录/文件系统持久化返回失败、真实 crash 后 snapshot+tail 恢复和 freelist 页面可复用；不能据此声称生产自动日志压缩或物理文件缩小。启用前还需完成生产 follower InstallSnapshot、可信 placement identity、活动 Store fresh restore 和运营层调用边界。
+
 - 2026-11-22：placement `InstallActiveSnapshot` 是本地 primitive，尚未接入 `cmd/server` 的活动 Store。identity pin 仅进程内，重启后 `Open` 不 pin；必须在 source-authored tail 前由 startup participant `Restore`（source!=local）或等价显式 pin 重建。远端安装、可信 source identity/最终 candidate 校验分离、crash 遗留 candidate/backup 自动清理和真实掉电仍未覆盖；不得据此宣称生产 follower 追赶。
 
 - 2026-11-22：整仓并行 `go test ./...` 曾使 `TestMetaRaftNamespaceBackupRestoreGenesisPreservesOtherTenant` 在 leader 切换后立即读到 `0 required replicas unavailable`。测试已改为仅对既有正文读取等待 Data 路由重新就绪（2 秒单次、8 秒总限），写入仍单次；修复后目标 `-count=3`、race 与连续两次全仓测试通过。产品在选主窗口仍允许短暂 unavailable，本项继续由压力/百万级测试观察，不把测试重试当作一致性修复。

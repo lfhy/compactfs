@@ -26,7 +26,7 @@ PreVote 不推进接收方 term；真正投票必须先持久 term/votedFor 再�
 
 核心只对 committed command 串行调用 Apply。Apply 必须把数据修改和 native marker 放进同一持久事务；失败会关闭服务准入。每次 Start 先恢复可选的本机 applied snapshot，再从 `S+1` 重放保留的已提交 WAL，允许 native 空库重新构建，回调必须按 marker 幂等处理。核心不拥有 native 数据库，也不允许 Apply 递归调用 Propose、ReadBarrier 或 Close。
 
-`CreateSnapshot(ctx, capture)` 在 `applyMu` 与当前状态锁内取得精确 applied prefix，`capture` 返回 opaque payload；快照 header 记录 generation、lastIncludedIndex/term、commit、applied、cluster/node/config hash、长度和 XXH3。payload 与 header 先写同目录临时文件、校验、fsync，再原子 rename 并 Sync 目录，随后在 bbolt 写本地 anchor。恢复要求 hard commit 不早于快照、term 与保留日志锚点一致；restore 成功后才重放 tail。它不裁剪 WAL，也不让快照参与选举、ACK 或读屏障。`MaxSnapshotBytes` 默认 64 MiB，旧 generation、缺文件、缺 restore callback、半发布或校验失败均拒绝启动。
+`CreateSnapshot(ctx, capture)` 在 `applyMu` 与当前状态锁内取得精确 applied prefix，`capture` 返回 opaque payload；快照 header 记录 generation、lastIncludedIndex/term、commit、applied、cluster/node/config hash、长度和 XXH3。payload 与 header 先写同目录临时文件、校验、fsync，再原子 rename 并 Sync 目录，随后在 bbolt 写本地 anchor。恢复要求 hard commit 不早于快照、term 与保留日志锚点一致；restore 成功后才重放 tail。创建 snapshot 本身不裁剪 WAL；删除前缀只能调用下述显式 `CompactWAL`。快照不让自身参与选举、ACK 或读屏障。`MaxSnapshotBytes` 默认 64 MiB，旧 generation、缺文件、缺 restore callback、半发布或校验失败均拒绝启动。
 
 ## 有界 InstallSnapshot
 
@@ -38,9 +38,19 @@ chunk 只写入同目录私有 staging；缺少 offset 起点、产生缺口、�
 
 收尾路径不使用 `os.ReadFile`，但 `RestoreSnapshot` 仍要求一次完整 payload，所以安装峰值至少包含一份应用 payload，硬上限为 `MaxSnapshotBytes` 1 GiB，另加最多一个 chunk、header 与组装层 JSON/base64 缓冲；这个上限与磁盘 staging 的额外尾随字节无关，API 改流式前不能宣称常量内存。完整 envelope 已 rename、目录已 sync 但 bbolt anchor/hard 尚未提交时，Open 会重新校验 active envelope 并补写 durable state，commit 不回退；bbolt 已提交而 native restore 仍失败时，Close/Open 也必须从该 checkpoint 恢复。Open 会清理尚未激活的 staging 和 envelope temp，leader 则从 offset 0 重启传输。
 
-最终响应只用于确认该 follower 已持久安装到 `S`。核心只把 leader 的 `next` 推进到 `S+1`，绝不更新 `match`、`peerVoting` 或 `advanceCommitLocked`；它不含投票语义，也不能替代后续 AppendEntries ACK。相同 generation 已完整安装时返回成功而不再次调用 native restore；即使本地 commit 已高于该 snapshot，也只保留更高 commit/applied/term/generation，并继续用真实 Append 修复进度。startup 允许旧 snapshot 留下的已覆盖 WAL prefix 与新 snapshot base 共存；只要求新 base 之上的 tail 连续。WAL compaction 仍关闭，安装不会删除受保护的 committed prefix，也不能让 durable commit 回退。
+最终响应只用于确认该 follower 已持久安装到 `S`。核心只把 leader 的 `next` 推进到 `S+1`，绝不更新 `match`、`peerVoting` 或 `advanceCommitLocked`；它不含投票语义，也不能替代后续 AppendEntries ACK。相同 generation 已完整安装时返回成功而不再次调用 native restore；即使本地 commit 已高于该 snapshot，也只保留更高 commit/applied/term/generation，并继续用真实 Append 修复进度。startup 允许旧 snapshot 留下的已覆盖 WAL prefix 与新 snapshot base 共存；只要求新 base 之上的 tail 连续。InstallSnapshot 不会删除受保护的 committed prefix，也不能让 durable commit 回退；需要回收更早前缀时必须显式调用 `CompactWAL`。
+
+## 手动 WAL 前缀回收
+
+`CompactWAL(ctx)` 是未接入 Authority、生产启动或 CLI 的手动 primitive，不接收调用方 through。唯一上界是当前 active applied snapshot 的 `LastIncludedIndex` `S`；调用前还要求 `S` 不超过 durable commit 和 applied。文件 header、精确长度、payload XXH3、bbolt anchor 与内存 snapshot 必须逐项一致，WAL 全部条目逐条校验且 `S+1..last` 连续，报告中的 live tail 也必须等于扫描 tail。删除范围严格为 `index <= S`，绝不删除 committed-unapplied 或未提交 tail，不能把 applied 当任意回收上界。
+
+成功 restore 只在进程内产生与同 generation/index/term/header checksum 绑定的 proof；Start 还须完成保留 committed tail 全量重放才将 proof 标记为 verified。`RestoreSnapshot` 非 nil、新 `CreateSnapshot` 或重启载入 snapshot 文件本身都不够授权回收；proof 不跨进程。InstallSnapshot 在 native restore 成功且已应用到其 installed commit 后建立同等 proof，因此安装后可显式回收。
+
+回收 frontier 与当前 snapshot anchor 写在独立的 `weighted-raft-compaction-v1/marker`，不给 v1 hard state 或 snapshot header 加字段。删前缀与写 marker 在同一 bbolt 事务内，失败整体回滚；重复调用幂等。Open 严格校验 marker 版本、身份、checksum、当前 snapshot generation/index/term/anchor checksum、durable commit 和保留 WAL，坏 marker、缺 snapshot/anchor、stale generation、前缀残留或 tail gap 均 fail closed。旧库没有 marker 仍可打开，但任何缺失前缀必须由 active snapshot 覆盖。该操作只把页面放入 bbolt freelist，不搬移/在线复制整个 DB，也不保证物理文件缩小。
 
 `Authority.CreateLocalSnapshot` 以 `gate -> Raft snapshot/applyMu -> participant` 顺序生成 `CPFSAUS1` payload，要求每个已注册 domain 提供 capture/restore，并保存 Raft 元数据、Authority static status/head/watermarks 与逐域长度/XXH3。`RestoreLocalSnapshot` 只接受与当前保留 journal 同一 head 的本机前缀，先恢复 participant 再重放 tail；`StartWeightedRaft` 未显式给定 callback 时自动使用该恢复函数。`PendingWeightedSnapshot` 与 `InspectLocalSnapshot` 可在 native 打开前取得并校验同一 cut，但生产必须先把 namespace/placement 安装到 fresh 目标、再打开最终句柄和注册 participants。当前 Meta 尚未完成该顺序，writerlease 已接入，完整 WAL 仍不可裁剪；Authority 的 `authority.raft` 已能透明转发新 `install_snapshot` 请求，但生产启用仍取决于上述 native 安装、callback 与传输上限接线。
+
+marker 还要求 compacted term 不大于 anchor term，同 index 时 term 精确相等；存在但为零长度的 marker 值、坏 marker、缺 snapshot/anchor、stale generation、前缀残留或保留 tail gap 都在 Open 拒绝。`CompactWAL` 遇到持久完整性错误会使节点 fail closed；调用取消、瞬时 I/O 错误和可回滚事务错误不 poison 节点。
 
 ## 首次初始化与空盘恢复
 
@@ -63,7 +73,7 @@ chunk 只写入同目录私有 staging；缺少 offset 起点、产生缺口、�
 
 Open 只打开和验证磁盘；Start 先重放 committed WAL，再开始选举和复制。Call/Apply 必须响应 context 取消。Close 取消内部任务，等待 RPC、选举和 Apply 退出后关闭 bbolt；并发 Close 等待同一次关闭结果。
 
-固定成员日志目前没有前缀裁剪，也没有在线 weighted membership change。落后节点在 snapshot base 之后仍有完整 tail 时按 `MaxBatchEntries` 与 `MaxBatchBytes` 有界 Append；开始时 next 位于 snapshot base 或更早则走上述有界 InstallSnapshot，再恢复 Append 追赶。`MaxBatchBytes` 默认 8 MiB，单条大日志可以独占一批，但仍受 `MaxEntryBytes` 限制；snapshot chunk 与普通 RPC 的组装层消息上限必须分别配置。WAL compaction 与生产日志压缩仍是独立步骤，本安装原语不会把保留 prefix 删除。
+固定成员日志没有自动前缀裁剪，也没有在线 weighted membership change；只有调用方显式调用 `CompactWAL` 才可能回收已验证 snapshot 覆盖的 `<=S` 前缀。落后节点在 snapshot base 之后仍有完整 tail 时按 `MaxBatchEntries` 与 `MaxBatchBytes` 有界 Append；开始时 next 位于 snapshot base 或更早则走上述有界 InstallSnapshot，再恢复 Append 追赶。`MaxBatchBytes` 默认 8 MiB，单条大日志可以独占一批，但仍受 `MaxEntryBytes` 限制；snapshot chunk 与普通 RPC 的组装层消息上限必须分别配置。生产日志压缩接线仍是独立步骤，本安装原语不会自行删除保留 prefix。
 
 namespace、placement 的 native marker 和一致快照仍由 Authority 组装层协调。不能把两个独立时点的 native 文件称为同一个 checkpoint；本核心也没有承诺对多个独立数据库提供跨库原子事务。FUSE、Afero 与 blk 的远程入口复用上层 core 和同一元数据门禁，不另设导出协议的共识路径。
 
@@ -75,6 +85,6 @@ CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft ./fs/cluster/authority -coun
 CGO_ENABLED=0 GOWORK=off go vet ./utils/raft ./fs/cluster/authority
 ```
 
-测试以真实 HTTP 三节点覆盖加权分区、旧 leader 的读写屏障、冲突日志尾替换、有界批次与单条大日志、重启完整重放、空盘 voter 安全恢复、丢失权重多数时拒绝恢复、同 term 投票持久化、committed prefix 不可覆盖、Apply 失败关门以及取消和并发关闭。本地 snapshot 测试另外覆盖 applied 捕获与 Apply 串行、restore 后 tail 一次重放、payload/长度/generation/anchor 失败关闭。InstallSnapshot 测试覆盖空盘和保留旧前缀的落后 follower、已安装 snapshot 的新 generation 替换及重启、损坏/超限/取消/丢失 chunk ACK 重试、重复早期 chunk 与跨 staging 冲突、完整重复安装不重调 native restore、失败不发布半成品、response 不成为投票或 Append ACK，以及安装后经真实 append 提交和应用新命令。它们仍不代表生产 Authority 启动接线、WAL compaction 或在线成员变更已经完成；详见[本机与安装 snapshot 验证](raft-snapshot-validation.md)。
+测试以真实 HTTP 三节点覆盖加权分区、旧 leader 的读写屏障、冲突日志尾替换、有界批次与单条大日志、重启完整重放、空盘 voter 安全恢复、丢失权重多数时拒绝恢复、同 term 投票持久化、committed prefix 不可覆盖、Apply 失败关门以及取消和并发关闭。本地 snapshot 测试另外覆盖 applied 捕获与 Apply 串行、restore 后 tail 一次重放、payload/长度/generation/anchor 失败关闭。InstallSnapshot 测试覆盖空盘和保留旧前缀的落后 follower、已安装 snapshot 的新 generation 替换及重启、损坏/超限/取消/丢失 chunk ACK 重试、重复早期 chunk 与跨 staging 冲突、完整重复安装不重调 native restore、失败不发布半成品、response 不成为投票或 Append ACK，以及安装后经真实 append 提交和应用新命令。`TestRaftCompactWAL*` 使用真实 bbolt 覆盖 verified restore 门槛、committed-unapplied/未提交 tail 保留、幂等、旧库无 marker、坏 marker/anchor/generation、缺 snapshot、gap、事务回滚、payload 篡改、restart 恢复、InstallSnapshot 后回收和 marker anchor 推进。生产 Authority 启动接线、自动日志压缩和在线成员变更仍未完成，真实子进程 SIGKILL 未覆盖；详见[本机与安装 snapshot 验证](raft-snapshot-validation.md)。
 
 控制面读屏障的测量条件与前后对照见 [weighted-raft-validation-20261109.md](weighted-raft-validation-20261109.md)。

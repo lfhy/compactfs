@@ -62,6 +62,7 @@ type snapshotState struct {
 	Applied           uint64
 	PayloadLength     int64
 	PayloadChecksum   string
+	Checksum          string
 }
 
 func weightedSnapshotChecksum(h snapshotHeader) string {
@@ -173,11 +174,34 @@ func (r *Node) loadSnapshotLocked(logFirst, logLast, logLastTerm uint64) error {
 		return errors.New("weighted raft snapshot beyond durable log tail")
 	}
 	r.state.Commit = commit
-	update := rawAnchor == nil || header.Generation > anchor.Generation || commit != previousCommit || supersedesUncommitted
+	nextSnapshot := snapshotState{
+		Generation: header.Generation, LastIncludedIndex: header.LastIncludedIndex,
+		LastIncludedTerm: header.LastIncludedTerm, Commit: header.Commit, Applied: header.Applied,
+		PayloadLength: header.PayloadLength, PayloadChecksum: header.PayloadChecksum,
+		Checksum: header.Checksum,
+	}
+	anchorChanged := rawAnchor == nil || header.Generation > anchor.Generation
+	nextMarker := r.compaction
+	markerChanged := false
+	if anchorChanged && nextMarker.CompactedIndex > 0 {
+		nextMarker, err = bindCompactionMarkerAnchor(nextMarker, nextSnapshot)
+		if err != nil {
+			return err
+		}
+		markerChanged = true
+	}
+	update := anchorChanged || commit != previousCommit || supersedesUncommitted
 	if update {
 		body, err := json.Marshal(header)
 		if err != nil {
 			return err
+		}
+		var markerBody []byte
+		if markerChanged {
+			markerBody, err = json.Marshal(nextMarker)
+			if err != nil {
+				return err
+			}
 		}
 		if err := r.db.Update(func(tx *bolt.Tx) error {
 			if supersedesUncommitted {
@@ -188,8 +212,13 @@ func (r *Node) loadSnapshotLocked(logFirst, logLast, logLastTerm uint64) error {
 					}
 				}
 			}
-			if rawAnchor == nil || header.Generation > anchor.Generation {
+			if anchorChanged {
 				if err := tx.Bucket(weightedSnapshotBucket).Put([]byte("anchor"), body); err != nil {
+					return err
+				}
+			}
+			if markerChanged {
+				if err := tx.Bucket(weightedCompactionBucket).Put([]byte(compactionMarkerKey), markerBody); err != nil {
 					return err
 				}
 			}
@@ -198,11 +227,10 @@ func (r *Node) loadSnapshotLocked(logFirst, logLast, logLastTerm uint64) error {
 			return err
 		}
 	}
-	r.snapshot = snapshotState{
-		Generation: header.Generation, LastIncludedIndex: header.LastIncludedIndex,
-		LastIncludedTerm: header.LastIncludedTerm, Commit: header.Commit, Applied: header.Applied,
-		PayloadLength: header.PayloadLength, PayloadChecksum: header.PayloadChecksum,
+	if markerChanged {
+		r.compaction = nextMarker
 	}
+	r.snapshot = nextSnapshot
 	r.applied = header.LastIncludedIndex
 	snapshot := header.snapshot()
 	snapshot.Payload = append([]byte(nil), payload...)
@@ -232,6 +260,10 @@ func (r *Node) restoreSnapshot(ctx context.Context) error {
 		return fmt.Errorf("restore weighted raft snapshot: %w", err)
 	}
 	r.mu.Lock()
+	if r.snapshot.Generation == pending.Generation && r.snapshot.LastIncludedIndex == pending.LastIncludedIndex &&
+		r.snapshot.LastIncludedTerm == pending.LastIncludedTerm {
+		r.restoredSnapshot = r.snapshotProofLocked()
+	}
 	r.pendingSnapshot = nil
 	r.signalLocked()
 	r.mu.Unlock()
@@ -367,18 +399,47 @@ func (r *Node) CreateSnapshot(ctx context.Context, capture func(context.Context,
 	if err != nil {
 		return Snapshot{}, err
 	}
+	nextSnapshot := snapshotState{
+		Generation: meta.Generation, LastIncludedIndex: meta.LastIncludedIndex,
+		LastIncludedTerm: meta.LastIncludedTerm, Commit: meta.Commit, Applied: meta.Applied,
+		PayloadLength: header.PayloadLength, PayloadChecksum: header.PayloadChecksum,
+		Checksum: header.Checksum,
+	}
+	nextMarker := r.compaction
+	markerChanged := false
+	if nextMarker.CompactedIndex > 0 {
+		nextMarker, err = bindCompactionMarkerAnchor(nextMarker, nextSnapshot)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		markerChanged = true
+	}
+	var markerBody []byte
+	if markerChanged {
+		markerBody, err = json.Marshal(nextMarker)
+		if err != nil {
+			return Snapshot{}, err
+		}
+	}
 	if err := r.db.Update(func(tx *bolt.Tx) error {
-		return tx.Bucket(weightedSnapshotBucket).Put([]byte("anchor"), body)
+		if err := tx.Bucket(weightedSnapshotBucket).Put([]byte("anchor"), body); err != nil {
+			return err
+		}
+		if markerChanged {
+			return tx.Bucket(weightedCompactionBucket).Put([]byte(compactionMarkerKey), markerBody)
+		}
+		return nil
 	}); err != nil {
 		return Snapshot{}, err
 	}
 	meta.Payload = append([]byte(nil), payload...)
 	r.mu.Lock()
-	r.snapshot = snapshotState{
-		Generation: meta.Generation, LastIncludedIndex: meta.LastIncludedIndex,
-		LastIncludedTerm: meta.LastIncludedTerm, Commit: meta.Commit, Applied: meta.Applied,
-		PayloadLength: header.PayloadLength, PayloadChecksum: header.PayloadChecksum,
+	r.snapshot = nextSnapshot
+	if markerChanged {
+		r.compaction = nextMarker
 	}
+	r.restoredSnapshot = snapshotProof{}
+	r.verifiedSnapshot = snapshotProof{}
 	r.signalLocked()
 	r.mu.Unlock()
 	return meta, nil

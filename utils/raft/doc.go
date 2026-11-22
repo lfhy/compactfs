@@ -11,8 +11,11 @@
 // obtains a fresh quorum for each call; Status is diagnostic and does not
 // authorize a linearizable read.
 //
-// The implementation retains the complete WAL. Snapshots do not grant a vote,
-// quorum acknowledgement or read permission, and InstallSnapshot progress is
-// not an AppendEntries acknowledgement. It does not implement log compaction or
-// online membership changes.
+// CompactWAL is an explicit, manual primitive that removes only the prefix at
+// or below a verified active applied snapshot and records that frontier in a
+// separate versioned bbolt bucket. It never accepts a caller-selected cutoff,
+// retains the complete S+1..last tail, and is not invoked automatically. Snapshot
+// support does not grant a vote, quorum acknowledgement or read permission, and
+// InstallSnapshot progress is not an AppendEntries acknowledgement. Online
+// membership changes are not implemented.
 package raft

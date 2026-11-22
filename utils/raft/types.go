@@ -134,13 +134,15 @@ type weightedHardState struct {
 var weightedStateBucket = []byte("weighted-raft-state-v1")
 var weightedLogBucket = []byte("weighted-raft-log-v1")
 var weightedSnapshotBucket = []byte("weighted-raft-snapshot-v1")
+var weightedCompactionBucket = []byte("weighted-raft-compaction-v1")
 
-// Node owns its own WAL. Log compaction remains disabled. A follower behind
-// the durable applied snapshot base receives bounded install_snapshot chunks;
-// smaller gaps use AppendEntries and committed work resumes from S+1. Apply
-// must durably and idempotently apply each command; Start restores an optional
-// snapshot and replays ALL committed tail commands. No native database is
-// owned or closed by this type.
+// Node owns its own WAL. Automatic log compaction remains disabled. An
+// explicit CompactWAL call may reclaim only the prefix covered by a verified
+// active applied snapshot. A follower behind the durable applied snapshot base
+// receives bounded install_snapshot chunks; smaller gaps use AppendEntries and
+// committed work resumes from S+1. Apply must durably and idempotently apply
+// each command; Start restores an optional snapshot and replays ALL committed
+// tail commands. No native database is owned or closed by this type.
 type Node struct {
 	cfg                                           Config
 	db                                            *bolt.DB
@@ -153,6 +155,9 @@ type Node struct {
 	maxPriority                                   uint32
 	last, lastTerm, applied                       uint64
 	snapshot                                      snapshotState
+	compaction                                    compactionMarker
+	restoredSnapshot                              snapshotProof
+	verifiedSnapshot                              snapshotProof
 	pendingSnapshot                               *Snapshot
 	snapshotInstall                               *snapshotInstallState
 	activity                                      uint64
@@ -290,6 +295,8 @@ func Open(cfg Config) (*Node, error) {
 	r := &Node{closeDone: make(chan struct{}), readInflight: map[string]bool{}, cfg: cfg, db: db, members: members, total: total, maxPriority: maxPriority, role: "follower", random: rand.New(rand.NewSource(time.Now().UnixNano() ^ int64(xxh3.HashString(cfg.NodeID)))), next: map[string]uint64{}, match: map[string]uint64{}, inflight: map[string]bool{}, peerVoting: map[string]bool{}, changed: make(chan struct{}), wakeApply: make(chan struct{}, 1), wakeReplication: make(chan struct{}, 1), proposal: make(chan struct{}, 1), ctx: ctx, cancel: cancel}
 	r.proposal <- struct{}{}
 	var logFirst, logLast, logLastTerm, logGapFrom, logGapTo uint64
+	var rawCompactionMarker []byte
+	var compactionMarkerFound bool
 	err = db.Update(func(tx *bolt.Tx) error {
 		b, e := tx.CreateBucketIfNotExists(weightedStateBucket)
 		if e != nil {
@@ -301,6 +308,14 @@ func Open(cfg Config) (*Node, error) {
 		}
 		if _, e = tx.CreateBucketIfNotExists(weightedSnapshotBucket); e != nil {
 			return e
+		}
+		compaction, e := tx.CreateBucketIfNotExists(weightedCompactionBucket)
+		if e != nil {
+			return e
+		}
+		if value := compaction.Get([]byte("marker")); value != nil {
+			rawCompactionMarker = append([]byte(nil), value...)
+			compactionMarkerFound = true
 		}
 		raw := b.Get([]byte("hard"))
 		if raw == nil {
@@ -352,7 +367,13 @@ func Open(cfg Config) (*Node, error) {
 		return nil
 	})
 	if err == nil {
+		err = r.loadCompactionMarkerLocked(rawCompactionMarker, compactionMarkerFound)
+	}
+	if err == nil {
 		err = r.loadSnapshotLocked(logFirst, logLast, logLastTerm)
+	}
+	if err == nil {
+		err = r.validateCompactionMarkerLocked(logFirst, logGapFrom)
 	}
 	if err == nil {
 		err = r.validateRetainedLogLocked(logFirst, logLast, logGapFrom, logGapTo)
@@ -616,6 +637,7 @@ func (r *Node) applyCommitted(ctx context.Context) error {
 			return err
 		}
 		if r.applied >= r.state.Commit {
+			r.markSnapshotVerifiedLocked()
 			r.mu.Unlock()
 			r.applyMu.Unlock()
 			return nil

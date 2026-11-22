@@ -1,6 +1,6 @@
 # Weighted Raft 本机与有界 InstallSnapshot 验证
 
-日期：2026-11-22。环境见[分布式多写验证环境](multiwriter-environment.md)。本步记录 `utils/raft` 的本机 snapshot 保存/恢复和有界远端安装原语：leader 可把已持久化、已 applied 的 snapshot 分块发给落后 follower，再由 follower 从 `S+1` 重放。`a8ee1e0` 随后完成 Meta 本机 pending-cut 的 fresh native 安装、participant 注册和 Start 前接线；WAL 前缀压缩仍关闭，跨节点 native restore 的存储身份语义和生产启用仍未完成。
+日期：2026-11-22。环境见[分布式多写验证环境](multiwriter-environment.md)。本步记录 `utils/raft` 的本机 snapshot 保存/恢复、有界远端安装原语和手动 WAL 前缀回收 primitive：leader 可把已持久化、已 applied 的 snapshot 分块发给落后 follower，再由 follower 从 `S+1` 重放；`CompactWAL` 只在显式调用时删除已验证 active snapshot 覆盖的 `<=S` 前缀。`a8ee1e0` 随后完成 Meta 本机 pending-cut 的 fresh native 安装、participant 注册和 Start 前接线；跨节点 native restore 的存储身份语义、生产 Authority/CLI 自动压缩接线仍未完成。
 
 ## 数据与持久格式
 
@@ -33,7 +33,7 @@ follower 在任何持久写入前核对已认证 physical sender、cluster/confi
 
 全量 staging 先 fsync/关闭并验证整 payload，再流式构造 `CPFSRSN1` envelope、sync 和回读验证。只有此后才在 `applyMu`/状态锁下重验 leader/term 与 durable commit，原子 rename snapshot、同步目录，并在同一 bbolt 事务发布 anchor 和 hard commit。随后调用 `RestoreSnapshot`，设置 applied=`S`，唤醒从 `S+1` 开始的 committed tail Apply。发布前取消只留下可清理 staging；发布后 native restore 失败则关闭准入，下次 Open 必须先恢复已验证 snapshot，不能退回旧 WAL 宣称成功。
 
-InstallSnapshot 响应包含 `SnapshotGeneration` 和最终 `MatchIndex=S`，但 leader 只用它把该 peer 的 `next` 推到 `S+1`，不更新 `match`、`peerVoting` 或 commit；它不是投票或 AppendEntries ACK。startup 允许被新 snapshot 覆盖的旧 WAL prefix 与 `S` 共存，并要求 `S+1..last` tail 连续，以支持重复更新 snapshot generation 后重启。WAL compaction 仍未启用，受保护的 committed prefix 不会被安装删除。
+InstallSnapshot 响应包含 `SnapshotGeneration` 和最终 `MatchIndex=S`，但 leader 只用它把该 peer 的 `next` 推到 `S+1`，不更新 `match`、`peerVoting` 或 commit；它不是投票或 AppendEntries ACK。startup 允许被新 snapshot 覆盖的旧 WAL prefix 与 `S` 共存，并要求 `S+1..last` tail 连续，以支持重复更新 snapshot generation 后重启。InstallSnapshot 不删除受保护的 committed prefix；更早前缀只能由后续显式 `CompactWAL` 回收。
 
 三节点真实 HTTP/loopback TCP 测试使用 257–700 字节的显式 chunk 上限，实际观察到多块传输。覆盖：
 
@@ -74,6 +74,26 @@ GOWORK=off go test ./utils/raft -run 'TestWeightedRaftInstallSnapshotDurableComm
 CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft -count=1
 GOWORK=off go vet ./utils/raft
 ```
+
+## 手动 WAL 前缀回收
+
+`Node.CompactWAL(ctx)` 不接受调用方 through。唯一目标上界是 active applied snapshot 的 `LastIncludedIndex` `S`，并要求 `S` 不晚于 durable commit 和 applied；删除集合严格为 bbolt log key `index <= S`，`S+1..last` 全部保留，因此 committed-unapplied 与未提交 tail 都不会被回收。这里不使用 applied 作为任意前缀上界。
+
+写入前在同目录流式重验 active envelope：文件 magic/header、精确文件长度、payload 长度与 XXH3、bbolt anchor 和内存 generation/index/term/commit/applied/长度/checksum 必须完全一致。随后逐条验证完整 WAL，要求 `S+1..last` 连续、durable commit 位于保留 tail、live `last` 与磁盘 tail 一致。删除前缀和写独立版本化 `weighted-raft-compaction-v1/marker` 在同一 bbolt 事务中完成；包内错误注入证明任意事务错误会同时回滚删除与 marker。重复调用检查相同 frontier 后直接幂等成功。
+
+snapshot restore proof 仅存在进程内并绑定 generation/index/term/header checksum。只有 `RestoreSnapshot` 成功且同一 snapshot 的 committed tail 全量重放完成，Start 才把它标记为 verified；配置了回调、创建新 snapshot 或重启读到文件都不算 proof。InstallSnapshot 在 durable envelope 发布、native restore 成功且 installed commit 已 applied 后建立同等 proof。新 snapshot 会清除旧 proof，因而同一进程内必须重新经历严格恢复边界才能继续 forward compact。
+
+`Open` 验证 marker 的格式版本/身份/checksum、snapshot anchor 的 generation/index/term/checksum、marker frontier 不超过 anchor 与 durable commit，并拒绝 compacted prefix 残留或 gap。旧库没有 marker 仍可打开，但缺失前缀必须由 active snapshot 覆盖；无 snapshot 的缺前缀、缺 snapshot 文件/anchor、stale generation、坏 marker 和 tail gap 均 fail closed。页面删除只进入 bbolt freelist，不 copy/rename 在线 DB，也不声称物理文件缩小。
+
+```bash
+CGO_ENABLED=0 GOWORK=off go test ./utils/raft -run '^TestRaftCompactWAL' -count=1
+CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft -count=1
+CGO_ENABLED=0 GOWORK=off go vet ./utils/raft
+```
+
+`TestRaftCompactWAL*` 覆盖 verified restore 门槛、保留 committed-unapplied/未提交 tail、二次幂等、旧库无 marker、坏 marker/anchor/generation、缺 snapshot、前缀残留、tail gap、事务回滚、payload 篡改、restart snapshot+tail 恢复、InstallSnapshot 后回收、新 snapshot 推进 marker anchor，以及文件已 rename 但 bbolt 未更新时的接管。当前是进程内文件/事务故障注入；本步没有真实子进程 SIGKILL WAL 回收崩溃测试，已留在 ISSUE。
+
+校验还要求 compacted term 不大于 anchor term，同 index 时精确相等；存在但为零长度的 marker 值显式拒绝。持久完整性错误（`ErrSequence`/`ErrDiverged`、snapshot/anchor 内容不一致等）在 `CompactWAL` 返回后使节点 fail closed，`Status.Ready=false`；取消、瞬时 I/O 与测试注入的可回滚普通事务错误不关闭节点。新增测试同时验证完整性错误事务回滚 WAL/marker 后仍 poison，以及 snapshot payload 篡改拒绝并关闭准入、修复后必须重启才能回收。
 
 ## writerlease domain 状态镜像
 
@@ -219,6 +239,6 @@ CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 
 ## 仍然明确未完成
 
-- `utils/raft` 已实现有界 InstallSnapshot transport/core primitive，但 WAL 前缀裁剪、日志压缩和在线成员变更仍未启用。安装可以避免让落后节点重放 snapshot base 之前的全日志，不等于允许删除保留 WAL。
-- 本机 pending-cut、Authority base 安装和 tail 重放已接入 `MetaServer.Run`；Authority 的 `authority.raft` 也能透传新 operation。远端 install 仍未在生产启用：placement 已有 staging identity rebase 与 participant 逻辑 fingerprint，但 `cmd/server` 尚未从独立可信 provenance 传入 source identity、按最终 local candidate 校验并替换活动 Store。跨 NodeID Authority snapshot 因此仍被启动 guard 拒绝；在这些接线完成前不能启用 Raft InstallSnapshot/WAL compaction。
+- `utils/raft` 已实现有界 InstallSnapshot transport/core primitive 和显式 `CompactWAL` 前缀回收 primitive；WAL 自动裁剪、生产 Authority/CLI 接线和在线成员变更仍未启用。安装可以避免让落后节点重放 snapshot base 之前的全日志，但 InstallSnapshot 本身不删除保留 WAL。
+- 本机 pending-cut、Authority base 安装和 tail 重放已接入 `MetaServer.Run`；Authority 的 `authority.raft` 也能透传新 operation。远端 install 仍未在生产启用：placement 已有 staging identity rebase 与 participant 逻辑 fingerprint，但 `cmd/server` 尚未从独立可信 provenance 传入 source identity、按最终 local candidate 校验并替换活动 Store。跨 NodeID Authority snapshot 因此仍被启动 guard 拒绝；在这些接线完成前不能启用生产 Raft InstallSnapshot/WAL 自动压缩。核心 `CompactWAL` 仍是 manual-only，没有生产调用者。
 - 没有跨文件原子快照、跨物理机/掉电/torn-write 故障注入、跨路径 follower 恢复或百万级 snapshot 性能数据。

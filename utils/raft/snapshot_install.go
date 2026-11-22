@@ -443,8 +443,10 @@ func (r *Node) finishSnapshotInstall(ctx context.Context, from string, term uint
 	r.snapshot = snapshotState{
 		Generation: chunk.Generation, LastIncludedIndex: chunk.LastIncludedIndex, LastIncludedTerm: chunk.LastIncludedTerm,
 		Commit: chunk.LastIncludedIndex, Applied: chunk.LastIncludedIndex,
-		PayloadLength: chunk.TotalBytes, PayloadChecksum: chunk.PayloadChecksum,
+		PayloadLength: chunk.TotalBytes, PayloadChecksum: chunk.PayloadChecksum, Checksum: header.Checksum,
 	}
+	r.restoredSnapshot = snapshotProof{}
+	r.verifiedSnapshot = snapshotProof{}
 	r.state.Commit = chunk.LastIncludedIndex
 	r.last, r.lastTerm = chunk.LastIncludedIndex, chunk.LastIncludedTerm
 	r.pendingSnapshot = nil
@@ -476,7 +478,9 @@ func (r *Node) finishSnapshotInstall(ctx context.Context, from string, term uint
 		r.mu.Unlock()
 		return resp, err
 	}
+	r.restoredSnapshot = r.snapshotProofLocked()
 	r.applied = chunk.LastIncludedIndex
+	r.markSnapshotVerifiedLocked()
 	r.signalLocked()
 	if r.state.Commit > r.applied {
 		r.notifyApply()
@@ -576,11 +580,32 @@ func (r *Node) publishStagedSnapshotLocked(temp string, header snapshotHeader) e
 	if err != nil {
 		return err
 	}
+	nextSnapshot := snapshotState{
+		Generation: header.Generation, LastIncludedIndex: header.LastIncludedIndex,
+		LastIncludedTerm: header.LastIncludedTerm, Commit: header.Commit, Applied: header.Applied,
+		PayloadLength: header.PayloadLength, PayloadChecksum: header.PayloadChecksum, Checksum: header.Checksum,
+	}
+	nextMarker := r.compaction
+	markerChanged := false
+	if nextMarker.CompactedIndex > 0 {
+		nextMarker, err = bindCompactionMarkerAnchor(nextMarker, nextSnapshot)
+		if err != nil {
+			return err
+		}
+		markerChanged = true
+	}
+	var markerBody []byte
+	if markerChanged {
+		markerBody, err = json.Marshal(nextMarker)
+		if err != nil {
+			return err
+		}
+	}
 	truncateFrom := header.LastIncludedIndex + 1
 	if r.state.Commit < header.LastIncludedIndex {
 		truncateFrom = header.LastIncludedIndex
 	}
-	return r.db.Update(func(tx *bolt.Tx) error {
+	if err := r.db.Update(func(tx *bolt.Tx) error {
 		logs := tx.Bucket(weightedLogBucket)
 		cursor := logs.Cursor()
 		for key, _ := cursor.Seek(weightedKey(truncateFrom)); key != nil; key, _ = cursor.Next() {
@@ -591,9 +616,20 @@ func (r *Node) publishStagedSnapshotLocked(temp string, header snapshotHeader) e
 		if err := tx.Bucket(weightedSnapshotBucket).Put([]byte("anchor"), body); err != nil {
 			return err
 		}
+		if markerChanged {
+			if err := tx.Bucket(weightedCompactionBucket).Put([]byte(compactionMarkerKey), markerBody); err != nil {
+				return err
+			}
+		}
 		r.state.Commit = header.LastIncludedIndex
 		return r.putHard(tx)
-	})
+	}); err != nil {
+		return err
+	}
+	if markerChanged {
+		r.compaction = nextMarker
+	}
+	return nil
 }
 
 func (r *Node) persistedSnapshotForInstall(term uint64) (snapshotHeader, *os.File, error) {

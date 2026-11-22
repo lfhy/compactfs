@@ -155,7 +155,7 @@ compactfs/
 | `codec/decoder/` | 独立的纯 Go 解码接口与实现 | [AGENTS](../codec/decoder/AGENTS.md) |
 | `codec/worker/` | 独立算法进程、Unix 协议及监督 | [AGENTS](../codec/worker/AGENTS.md) |
 | `utils/` | 标准库任务池、持久化与不可变文件视图 | [AGENTS](../utils/AGENTS.md) |
-| `utils/raft/` | 独立固定成员加权共识、持久WAL、有界离线初始化、恢复态重建及 snapshot 安装/追赶 | [AGENTS](../utils/raft/AGENTS.md) |
+| `utils/raft/` | 独立固定成员加权共识、持久WAL、有界离线初始化、恢复态重建、snapshot 安装/追赶及 manual-only 安全前缀回收 | [AGENTS](../utils/raft/AGENTS.md) |
 | `scripts/` | 构建、fio/恢复验证与性能采样 | [AGENTS](../scripts/AGENTS.md) |
 | `examples/` | 使用公开 API 的可运行接入程序 | [AGENTS](../examples/AGENTS.md) |
 | `examples/afero/` | 本地持久化、gzip、备份与 Afero 读写示例 | [AGENTS](../examples/afero/AGENTS.md) |

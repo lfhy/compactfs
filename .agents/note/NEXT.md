@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-22 更新：`utils/raft` 已有 manual-only `Node.CompactWAL(ctx)`，只回收已验证 active snapshot 覆盖的 `<=S` 前缀，并持久独立 compaction marker；默认、Authority、生产启动和 CLI 均未调用。下一步先把生产 follower InstallSnapshot/placement source identity/native fresh restore 完整接线并验证，再由上层提供明确的运营触发、并发/故障策略和真实 SIGKILL/掉电窗口；启用自动压缩前不得把 freelist 页回收表述为文件缩小。
+
 - 2026-11-22 更新：真实 `1 Meta + 3 Data` 产品子进程回归已用 `CPFS_META_RESTART_BINARY` 跑通本机 Self NodeID base install：admin snapshot 后 SIGKILL Meta、只删 `authority.db`、保留 Raft snapshot/WAL、同 NodeID/端口重启，baseline/tail/probe、空 backup `Last=0` 与干净关闭均通过。下一步仍是跨 NodeID provenance、独立进程 follower InstallSnapshot/追赶、真实掉电/torn write 和 WAL compaction；不得把本机重启证据外推为这些能力。
 
 - 2026-11-22 更新：placement 已有活动 root Store 本机替换 primitive `InstallActiveSnapshot`（真实 bbolt/HTTP、并发/失败/race 测试通过，未接入生产）。下一步在 `cmd/server` 可信 cut 后调用并保证重启/启动路径在 source-authored tail 前由 participant `Restore`（source!=local）或显式 pin 重建 local identity；同时完成可信 source identity、源 payload 与 rebase 后 local candidate Bytes/SHA 分离校验。远端 InstallSnapshot/WAL compaction 仍关闭。
