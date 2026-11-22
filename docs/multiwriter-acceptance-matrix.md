@@ -2,6 +2,8 @@
 
 日期：2026-11-23。静态审计基线：`133eefe`。本矩阵只记录源码、自动化回归、真实产品进程报告和已归档原始 JSON 能支持的结论；运行中的任务不计为通过。`2f211af` cap1m 绑定其当时源码；新的两物理主机 Multi-Writer 功能报告绑定干净 clone `34ff102`。两者是不同运行，不能互相回填为性能、扩展性或 current-HEAD 峰值。最终签收仍须从当前干净提交重新构建并复跑门禁。
 
+`98a6f1c` 的干净 worktree 已完成三节点 local-only 三轮真实回归，覆盖 open-handle rename/unlink、多数派与全链路切断、恢复收敛、active Meta SIGKILL、重启、authority-only 丢失和 RF3 repair；三轮 `success=true` 且清理干净。该结果升级第 6/10/16 项的进程故障功能证据，但不覆盖物理掉电、RAID/EC、跨物理机或正式性能。
+
 状态含义：
 
 - **真实**：有本机真实多进程/网络/产品二进制证据。
@@ -16,17 +18,17 @@
 | 3 | 同机多进程 Multi-Writer | 真实 | [暂停 writer 与 Fence](multiwriter-delayed-writer-validation.md)的10项检查；[Quorum 验证](multiwriter-quorum-validation.md)的真实 Meta/Data 故障；[不同窗口写](multiwriter-window-validation.md) | 已充分覆盖同机逻辑节点；正式性能矩阵仍待补 |
 | 4 | 多节点 Multi-Writer | 真实（单次两物理主机功能） | `34ff102` 的[两机 PASS 报告](multiwriter-crosshost-validation.md)：不同 boot ID、同 inode 两个 1 MiB 窗口、两 host append、远端精确 revoke ESTALE、Meta SIGKILL 后 fence 前进/旧 writer 不发布/新 writer 可写、恢复后四路读回 | 单次功能运行，不是吞吐基准；未做受控任意跨机网络分区、跨机 direct、物理掉电或全部 leader/Data/Auth 故障组合 |
 | 5 | 分布式元数据一致 | 真实 | namespace/placement/writerlease 共用 [Authority](../fs/cluster/authority/weighted_authority.go)；[Raft 快照验证](raft-snapshot-validation.md) | 活动 Store hot swap 与自动成员变更不在已验收范围 |
-| 6 | Raft 选主 | 真实 | [Quorum 验证](multiwriter-quorum-validation.md)的多数分区、无多数拒绝、SIGKILL 选主；[两机 SIGKILL/FenceAll](multiwriter-crosshost-validation.md)；[快照安装](raft-snapshot-validation.md) | 两机运行的实际 killed leader 与 replacement 都在本机；远端 leader、任意非 relay 分区、全部恢复路径和长期压力仍待证 |
+| 6 | Raft 选主 | 真实 | [Quorum 验证](multiwriter-quorum-validation.md)的多数分区、无多数拒绝、SIGKILL 选主；[两机 SIGKILL/FenceAll](multiwriter-crosshost-validation.md)；[快照安装](raft-snapshot-validation.md)；[98a6f1c local-only 三轮](multiwriter-weighted-cluster-98a6f1c.md)每轮全断网恢复后单一 active leader，再 SIGKILL 并自动选出替代者，三轮 leader 分别为 meta-2/meta-1/meta-3 | 两机运行的实际 killed leader 与 replacement 都在本机；远端 leader、任意非 relay 分区、全部恢复路径和长期压力仍待证 |
 | 7 | Lease 与旧 Writer Fencing | 真实 | [Writer Lease 验证](multiwriter-lease-validation.md)：提交门禁、精确撤销、ESTALE、epoch/fence；[暂停 writer](multiwriter-delayed-writer-validation.md) | 上传 heartbeat、跨 leader 物理 GC、真实 OS 改钟和 Manager 重启后的严格 TTL 尚未闭合 |
 | 8 | 同文件并发无 Lost Update | 真实（不同范围） | [不同窗口](multiwriter-window-validation.md)两个独立 writer 逆序提交仍保留两窗口；[原子追加](multiwriter-append-validation.md) | 重叠范围按 lease 确定性拒绝，不提供并发读改写合并；当前证据主要为 raw/固定窗口 |
 | 9 | CAS | 实现，证据部分 | [路径项 CAS](entry-version-cas.md)：`EntryVersion`/`RenameEntryCAS`/`UnlinkEntryCAS`，真实两客户端一 winner；benchmark harness 已增加两进程竞争 | token 是完整 dentry image 的 SHA-256，不是单调 revision；无整文件正文 CAS、持久 idempotency 与 lost-reply exactly-once |
-| 10 | Rename/Delete 原子 | 实现，证据部分 | [路径项 CAS](entry-version-cas.md)、[开放句柄 unlink/orphan](../fs/cluster/files/unlink_kind_test.go)、真实 FUSE 删除共享对象回归；weighted runner 已加入独立 SDK 进程持句柄跨 rename/unlink 的结构化 trace（`scripts/verify-open-handle.go`） | 该 trace 尚未在真实三 voter/RF3 运行；活跃 writer 与 open handle 同时存在时的并发矩阵仍待补 |
+| 10 | Rename/Delete 原子 | 真实（local-only 三轮） | [路径项 CAS](entry-version-cas.md)、[开放句柄 unlink/orphan](../fs/cluster/files/unlink_kind_test.go)、真实 FUSE 删除共享对象回归；[98a6f1c local-only 三轮](multiwriter-weighted-cluster-98a6f1c.md)由独立 SDK 进程持句柄跨真实三 voter/RF3 rename/unlink，核对同 inode、Nlink 1→0、正文和 close；活跃 writer 持窗口时另行验证 truncate 拒绝 | 活跃 writer 与 open handle 同路径重叠、跨机 rename/unlink 和任意故障组合仍未形成完整矩阵 |
 | 11 | Chunk Mapping 一致 | 真实（两物理主机 RF3，单次功能） | `direct.publish` 要求三 Data 持久 receipt，随后 Meta CAS/同步；[两机报告](multiwriter-crosshost-validation.md)验证两台本机 Data 加一台远端 Data 的 RF3 字节路径与恢复；[窗口验证](multiwriter-window-validation.md)与[Quorum 验证](multiwriter-quorum-validation.md) | 条件对象存储、全部 Data 故障/修复组合、物理掉电和长期 durability 仍待补 |
-| 12 | RAID/EC 多 Writer 安全 | 实现，证据部分 | [Array 多 Writer](array-multiwriter-lock-validation.md)：八种布局、真实 Local、独立子进程互斥、Repair/Delete 不复活 | 无 TTL/在线 takeover；Afero 与非合作旧 Writer 会绕过；旧版本可覆盖新提交，缺互操作 fail-closed |
+| 12 | RAID/EC 多 Writer 安全 | 实现，证据部分 | [Array 多 Writer](array-multiwriter-lock-validation.md)：九种布局、真实 Local、独立子进程互斥、Repair/Delete 不复活 | 无 TTL/在线 takeover；Afero 与非合作旧 Writer 会绕过；旧版本可覆盖新提交，缺互操作 fail-closed |
 | 13 | 压缩与去重不回归 | 待证（当前版本） | [DataVolume 功能验证](data-volume-validation-20261118.md)真实多进程去重；codec/raw fallback 与跨 codec 去重有单元/集成回归 | 旧报告绑定 dirty 源码；当前干净提交的两个 writer gzip/zstd/raw、并发 miss/winner 与删除首引用读回尚待跑 |
 | 14 | 缓存一致 | 实现，证据部分 | [客户端元数据缓存](metadata-client-cache.md)默认 TTL=0 严格读取；正 TTL 是版本/代数/游标驱动的有界陈旧；[远端缓存验证](metadata-remote-fuse-lease-validation-20261116.md) | 正 TTL 不提供跨客户端线性一致；本地 cached FUSE 与另一导出/挂载之间没有页缓存失效协议 |
 | 15 | Backend Durable | 真实（API 边界） | RF3 durable receipts → placement publish → metadata commit/sync；NBD FLUSH/FUA 走共享 `Sync` | API 成功返回不等于物理介质/易失缓存掉电保证；后者仅在块层故障负控中部分观察 |
-| 16 | 崩溃恢复 | 真实（进程故障） | Meta SIGKILL/重选/读回、InstallSnapshot、自动重开、WAL compaction 两个 SIGKILL 窗口；[两机 PASS](multiwriter-crosshost-validation.md)另覆盖本轮 Meta SIGKILL/FenceAll、Meta 重启、远端 authority-only 丢失恢复和 spare Data repair 后四路读回 | 不是物理掉电或 torn-write；Authority/Raft 在所有 fsync 故障点仍未完成真实块层注入；两机单次运行未覆盖全部 leader 恢复路径、Meta/Data 故障组合或 Auth crash/HA |
+| 16 | 崩溃恢复 | 真实（进程故障） | Meta SIGKILL/重选/读回、InstallSnapshot、自动重开、WAL compaction 两个 SIGKILL 窗口；[两机 PASS](multiwriter-crosshost-validation.md)另覆盖本轮 Meta SIGKILL/FenceAll、Meta 重启、远端 authority-only 丢失恢复和 spare Data repair 后四路读回；[98a6f1c local-only 三轮](multiwriter-weighted-cluster-98a6f1c.md)在完整切断恢复后 SIGKILL active Meta，新 leader 提交读回并在被告知 Meta 重启、authority-only 丢失和 Data repair 后恢复 | 不是物理掉电或 torn-write；Authority/Raft 在所有 fsync 故障点仍未完成真实块层注入；两机单次运行未覆盖全部 leader 恢复路径、Meta/Data 故障组合或 Auth crash/HA |
 | 17 | Native/Afero/FUSE/NBD 兼容 | 实现，证据部分 | Native+Afero+FUSE 的真实追加、CAS、窗口与导出回归；[NBD 协议/卷测试](../export/blk/server_test.go) | 当前环境未挂载真实 `/dev/nbd` 做端到端回归；NBD 不提供多主机共享块盘 fencing |
 | 18 | 百万级真实基准 | 1M 为 `2f211af` 真实；100k evidence 为 `34ff102` 真实 | `2f211af` 的[新 cap1m 资格](multiwriter-cap1m-2f211af-qualification.md)及[精简 JSON](multiwriter-cap1m-2f211af-qualification.json)：1M 普通文件、0 目录、c=32 lookup/stat、c=1 list 和全局 inode sidecar 均零错误；`34ff102` 的 [evidence 资格](multiwriter-evidence-34ff102-qualification.md)与[精简 JSON](multiwriter-evidence-34ff102-summary.json)：326 stages、100k 文件、成功退出；旧 `dca050b` 名称级[资格](multiwriter-cap1m-dca050b-qualification.md)保留 | 1M 结果绑定 `2f211af`，100k evidence 绑定 `34ff102`；两者都不是当前 HEAD 的独立 1M 峰值。RAID/EC、崩溃恢复和跨物理主机吞吐不由这两个报告覆盖 |
 | 19 | 多 Writer 扩展性数据 | 真实（`34ff102` evidence，观测非因果） | [evidence 资格](multiwriter-evidence-34ff102-qualification.md)：1k/10k 全并发与 100k c=1/32；c=1→c=32 观测比值 create 1.05×、rename 1.07×、delete 1.07×、write 1.19×、append 1.07×、random read 1.46×、random write 1.25×、list 3.93×；write 约 58 ops/s、3.6 MiB/s，append 约 63 ops/s | cell 按并发升序各执行一次并复用热数据，不能称纯并发加速；没有旧版单 Writer 同提交对照；数据写吞吐明显是下一阶段 pprof 优化对象 |
@@ -38,9 +40,10 @@
 
 ## 最短收口顺序
 
-1. `34ff102` 的正式 `evidence` 已完成并单独资格化（326 stages、`success=true`、无残留）。下一步在无其他本 runner workload 的窗口从干净 current HEAD 构建，运行独立 `cap1m`；不得把 `2f211af` 的 1M 或 `34ff102` 的 100k 回填为 current-HEAD 1M 峰值。
-2. 两物理主机 Multi-Writer 已在 `34ff102` 单次 PASS，报告和清理边界已回填；代码变化、正式复验或更广故障组合要求出现时再从干净 current HEAD 重跑，不能把这次功能运行外推为吞吐、任意网络分区或物理掉电证据。
+1. `98a6f1c` 的三节点 local-only 三轮已 PASS，cleanup、open-handle、全断网恢复和 SIGKILL leader 已回填；后续代码变化触及这些路径时必须从新干净提交重跑，不能回填本轮结果。
+2. 用当前干净版本补 gateway raw/gzip/zstd、RAID/EC 九种布局和真实 NBD 的一次性功能 smoke；不把这些结果外推为物理故障或跨机性能。
 3. 在无其他回环负载时，至少三次复跑 Native 块层 `fsync-error` 和 `drop-writes-crash-reset`，保留原始报告、SHA、kernel/boot ID 与空设备终态。
-4. 用当前干净版本补压缩/去重、并发 Rename/Delete、RAID/EC 八布局和真实 NBD 的一次性功能 smoke；不把这些结果外推为物理故障或跨机性能。
-5. 串行完成全仓 `go test ./...`、vet、race 目标和 `CGO_ENABLED=0` build，更新本矩阵、notes/codemap 后提交。
-6. 对仍不能闭合的物理掉电、跨物理主机、旧 Writer/Array 互操作和严格跨重启 lease TTL，保留为真实阻塞或明确能力边界，不以单元测试或本地 loopback 替代。
+4. 完成 QEMU 三轮硬复位，随后从干净 current HEAD 构建并运行独立 `cap1m`；不得把 `2f211af` 的 1M 或 `34ff102` 的 100k 回填为 current-HEAD 1M 峰值。
+5. `34ff102` 的正式 `evidence` 已完成并单独资格化（326 stages、`success=true`、无残留）；两物理主机 Multi-Writer 仅为单次功能 PASS。代码变化或正式复验要求出现时再从干净 current HEAD 重跑。
+6. 串行完成全仓 `go test ./...`、vet、race 目标和 `CGO_ENABLED=0` build，更新本矩阵、notes/codemap 后提交。
+7. 对仍不能闭合的物理掉电、跨物理主机、旧 Writer/Array 互操作和严格跨重启 lease TTL，保留为真实阻塞或明确能力边界，不以单元测试或本地 loopback 替代。

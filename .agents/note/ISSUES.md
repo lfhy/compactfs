@@ -1,10 +1,12 @@
 # 未完成验收
 
+- 2026-11-23 `44ae583` 修复了 Meta 失去 leadership 时因本地 service retirement 失败而退出 voter 的问题；节点现在保留进程、继续参与 Raft，并在全部 owner 关闭前拒绝重新激活。持久本地 I/O 故障仍会令该节点长期保持 inactive，且当前只有每秒 stderr 重试记录，没有 Metrics/Health 告警、退避上限或运维清理命令；本轮只证明 authority-not-leader 的可恢复场景，不证明永久磁盘故障下的继续服务。
+
 - 2026-11-23 `34ff102` evidence 虽 `success=true` 且有 326 stages，但性能明显偏低且扩展性有限：create/rename/delete 约 415–487 ops/s，write 48.8→58.2 ops/s（1.19×），append 58.4→62.7 ops/s（1.07×），random write 57.7→72.1 ops/s（1.25×），random read 189.7→276.2 ops/s（1.46×）；write 仅约 3.6 MiB/s、append 0.245 MiB/s。cell 按并发升序各执行一次并复用热数据，不能称因果扩展性；也没有旧版单 Writer 同提交对照。这是下一阶段 pprof 优化的基线，不得把当前数字称为高性能完成。
 
 - 2026-11-23 `/data1` 第四轮是移动到 disk4 归档，不是物理删除；125,207,093,248 bytes 的释放依赖归档仍保留在 disk4。`moved/` 与 `moved-topfiles/` 可按 `candidates.tsv`/`topfiles.tsv` 恢复；归档本身占用 disk4 约 124 GB。若需要真正回收这些字节，只能由用户确认后删除归档，不能把移动说成删除。`datanext2-s3-2t-20261118` 与 `tiered-vgpu` 等仍是未识别用户数据，未清理。
 
-- 2026-11-23 weighted open-handle trace 只有静态证据：`verify-open-handle.go` 的 Go test/build/vet 和 12 项 Python harness 通过，但没有真实三 voter/RF3 报告。因此 open handle 跨 rename/unlink 的同 inode、Nlink 1→0 和正文完整性仍未由产品外部进程证明；活跃 writer 与 open handle 的并发组合也未覆盖。
+- 2026-11-23 weighted open-handle 已由干净 `98a6f1c` 的真实三 voter/RF3 三轮报告证明：独立 SDK 进程持句柄跨 rename/unlink 后核对同 inode、Nlink 1→0、正文和 close；同轮还覆盖活跃 writer 下 truncate 拒绝、全断网恢复和 SIGKILL active Meta。仍缺的是 open handle 与活跃 writer 在同一路径/同一窗口的重叠组合、跨机 open-handle 和任意故障组合，不能把三轮 local loopback 外推为完整并发矩阵。
 
 - 2026-11-23 `/data1` 第三轮清理归档能复算461个候选、10,336,534,528 bytes及前后容量/inode，但归档未保存清理工具/命令 SHA、完整 mount/report 排除清单或当时的进程扫描快照；因此“未删除报告目录、未触碰挂载”只能依据操作记录，不能仅凭 `candidates.json` 独立重现筛选逻辑。不得把该归档外推为空闲设备或其他主机的清理证明。
 

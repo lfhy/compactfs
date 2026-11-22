@@ -1,0 +1,38 @@
+{
+  "date": "2026-11-23",
+  "commit": "98a6f1c",
+  "product_fix_commit": "44ae583",
+  "harness_fix_commit": "98a6f1c",
+  "binary_sha256": "4a1ac19144dcca790aca1d2bd99e1a00d6f169941809910d0c139dc54b110959",
+  "runs": [
+    {
+      "report": "/srv/compactfs-xfs/disk4/cpfs-weighted-evidence-98a6f1c-1/report.json",
+      "report_sha256": "863752cf98d0009f90e9ceea2284c4e46019436725fcdaf07681636b98e6f66f",
+      "run_log_sha256": "cf64586210b72246498130269bce9c4a31b7a246c7cb11362e0768f6520f5da5",
+      "success": true,
+      "cleanup": "clean",
+      "owned_process_count": 19,
+      "leader_after_full_cut_heal": "meta-2"
+    },
+    {
+      "report": "/srv/compactfs-xfs/disk4/cpfs-weighted-evidence-98a6f1c-2/report.json",
+      "report_sha256": "60e808fe43097e9b451c7d5393f8fbca7837e97f0f2d391c155d9da391c5e7aa",
+      "run_log_sha256": "fe35ea90a3a29cbe8c9d351a2d4a7c9c0044da8464d7428d48ca5ae8680f4f59",
+      "success": true,
+      "cleanup": "clean",
+      "owned_process_count": 19,
+      "leader_after_full_cut_heal": "meta-1"
+    },
+    {
+      "report": "/srv/compactfs-xfs/disk4/cpfs-weighted-evidence-98a6f1c-3/report.json",
+      "report_sha256": "14e8fd49bf38697c8e198b6eeba8bd41f49e4f83807967aaf162aa7d97cca003",
+      "run_log_sha256": "77720adde5f0dd71af69e9870cba1e858f01d1fd9884754528ee4acde30e8058",
+      "success": true,
+      "cleanup": "clean",
+      "owned_process_count": 19,
+      "leader_after_full_cut_heal": "meta-3"
+    }
+  ],
+  "checks_per_run": 14,
+  "scope": "local loopback three-Meta/two-Gateway/Auth/RF3/two-FUSE weighted functional regression; not a throughput or physical-power-loss claim"
+}
