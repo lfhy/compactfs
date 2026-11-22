@@ -4,6 +4,8 @@
 
 2026-11-22 Array 多 Writer 修复：[array-multiwriter-lock-validation.md](array-multiwriter-lock-validation.md) 保留真实 Local 两实例 Repair/Delete 复活失败、八种布局回归及独立子进程锁竞争；锁不改变 CPFSAO01/卷格式，crash 残留与旧二进制/Afero 边界明确 fail closed。
 
+2026-11-23 `dca050b` cap1m 资格说明：[multiwriter-cap1m-dca050b-qualification.md](multiwriter-cap1m-dca050b-qualification.md)及[精简 JSON](multiwriter-cap1m-dca050b-qualification.json)固定真实1M文件、零目录、lookup/stat/list零错误及 artifact 大小/SHA/归档路径；旧客户端 list 只证明名称/索引完整性，不检查 inode 身份或全副作用，不能当作新 sidecar 证据。该次共享主机有非隔离负载，不是干净峰值；报告不得合并进 evidence 矩阵。
+
 2026-11-22 更新：Meta 的 pending-cut 与跨 NodeID 启动恢复已接线；运行中远端 `InstallSnapshot` 现在只在本地 `InspectLocalSnapshot` 失败而独立 `InspectSnapshotForConfig` 完整验证同一 payload、且本地 journal 可安全替换时返回精确 `ErrSnapshotRestartRequired`。weighted Meta 会在关闭 listener、Raft、native Store 和数据库后受控重开 `MetaServer.Run`，仅对 typed sentinel 做最多三次无进展重试；任一资源 close 失败则不重开并返回普通 fatal error。真实三 Meta + 三 Data 产品子进程已验证落后 follower 自动重开、restore/tail replay 和恢复 follower 当选后的读回。该路径不是活动 native hot swap，也不会自动触发 WAL compaction；显式 admin-only 的 `server raft compact-wal` 默认关闭，跨物理机、分区和掉电未验证。
 
 README 与 performance.md 的近期基准入口按路径列出最近完整测量的日期/版本/缓存/确认边界，并链接原始 MD/JSON。本地热查询、命名修改、五盘数据及 eventual KV 分组展示；A/B配对提升与中位数之比分开。DataVolume功能去重字节不转换为吞吐，也不把旧结果改标为当前HEAD复测。

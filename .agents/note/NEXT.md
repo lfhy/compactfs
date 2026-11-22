@@ -1,12 +1,12 @@
 # 恢复与下一步
 
-- 2026-11-22 跟进独立 cap1m（PID 989136，源 `dca050b`，/data1，min-free 60GiB）：当前 32 writer flat 1M seed 约 231k/1M，之后跑 lookup/stat c=32 与唯一性 list c=1。完成后审查 success、regular_files/directories=0 与 entries=1,000,000 的精确口径、manifest/SHA 和清理结果。随后从新的干净 commit 重跑 full evidence；不得把 cap1m 与 evidence 合并。失败 bd7d4b6 的 qualification 已写入 `docs/multiwriter-evidence-bd7d4b6-qualification.md`。
+- 2026-11-23 `dca050b` 独立 cap1m 已完成：1,000,000 普通文件、0 benchmark 目录、1M entries，lookup/stat c=32 与 list c=1 均各1M操作零错误；原始 report/summary/manifest 与 `/srv/compactfs-xfs/disk4/cpfs-evidence-archive/dca050b-cap1m-20261123/` 哈希一致。该旧客户端不检查 inode 身份或全副作用，报告中 `list_exact_identity_and_uniqueness` 只能按名称/索引完整性解释；见 `docs/multiwriter-cap1m-dca050b-qualification.md` 与 JSON。下一步从 `49330dc` 的干净 worktree 单独运行新 cap1m 以取得 sidecar 证据，再在无其他本 runner workload 的窗口运行 formal evidence；不得把旧 cap1m 与新 sidecar/evidence 矩阵合并。
 
 
-- 2026-11-22 真实 CLI 活跃 owner 负控已完成并待提交；旧 Writer 覆盖负控也已通过。下一步优先接通活动 placement Store hot swap 或补真实掉电/torn write 的可用证据；正式 evidence 基准仍绑定旧 `bd7d4b6`，继续只读跟进，完成后单独审查 report/summary/SHA。
+- 2026-11-22 真实 CLI 活跃 owner 负控已完成并待提交；旧 Writer 覆盖负控也已通过。下一步优先接通活动 placement Store hot swap 或补真实掉电/torn write 的可用证据；旧 `bd7d4b6` evidence 已失败并单独资格审查，新 harness 的正式 evidence 仍待从干净提交运行。
 
 
-- 2026-11-22 旧 Writer 覆盖负控已实际通过并待提交；下一步补真实 `cpfs array lock inspect/remove` 与暂停/已崩溃 owner 的 CLI 子进程负控（含替换 marker 保留），再把结论写入 ISSUES。正式 evidence 基准仍在跑，完成后单独审查原始 report/summary/SHA，不得与当前脚本语义混写。
+- 2026-11-22 旧 Writer 覆盖负控已实际通过并待提交；下一步补真实 `cpfs array lock inspect/remove` 与暂停/已崩溃 owner 的 CLI 子进程负控（含替换 marker 保留），再把结论写入 ISSUES。旧 `bd7d4b6` evidence 已失败，不能与当前脚本语义混写；新 harness 的正式 evidence 尚待运行和审查。
 
 
 - 2026-11-22 Afero 跨进程负控与 Array fail-closed 已完成并待提交；下一步按矩阵实现固定 `94f72f7` 的旧 Writer 覆盖负控（opt-in、隔离 worktree 构建、helper 不得用 mock），以及真实 CLI `array lock inspect/remove` 在活跃 writer 下的负控。正式 evidence 报告一经完成仍须单独 qualification。

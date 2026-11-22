@@ -3,7 +3,10 @@
 - 2026-11-22 `/data1` 清理：确认仅 `cpfs-multiwriter-benchmark-szy21c6g` 被运行中的 cap1m 使用，保留该目录和全部 `cpfs-mw-evidence-*` 证据；删除已完成/失败的 88 GiB `cpfs-multiwriter-benchmark-kevryayq` 及另外 20 个废弃 benchmark 工作目录。可用空间由约 102 GiB 提升到约 213 GiB；未触碰用户目录、证据 JSON 和活动进程。bd7d4b6 的 report/summary 已另存到 `/srv/compactfs-xfs/disk4/cpfs-evidence-archive/bd7d4b6` 并复核 SHA-256。
 
 
-- 2026-11-22 旧 evidence 运行资格审查：`bd7d4b6` 的正式 evidence 在 1M flat seed 处以 `files=0 dirs=416` 失败终止，report/summary 已固定在 `docs/multiwriter-evidence-bd7d4b6-qualification.md` 并记录三个 SHA-256。该运行只可作为 100k 及以下逐 cell 的原始观察，不能宣称 1M、完整矩阵或最终性能验收；1M 目录残留由 `91cbf24` 修复。`dca050b` 的独立 cap1m（32 writer、零字节文件）正在 `/data1` 运行，完成后单独审查，不与失败报告混写。
+- 2026-11-22 旧 evidence 运行资格审查：`bd7d4b6` 的正式 evidence 在 1M flat seed 处以 `files=0 dirs=416` 失败终止，report/summary 已固定在 `docs/multiwriter-evidence-bd7d4b6-qualification.md` 并记录三个 SHA-256。该运行只可作为 100k 及以下逐 cell 的原始观察，不能宣称 1M、完整矩阵或最终性能验收；1M 目录残留由 `91cbf24` 修复。`dca050b` 的独立 cap1m 已完成并归档，资格见 `docs/multiwriter-cap1m-dca050b-qualification.md` 与精简 JSON；它使用旧 list 客户端，不能作为新 sidecar 证据，也不与失败报告混写。
+
+
+- 2026-11-23 `49330dc` 收紧 multi-writer harness：聚合吞吐改为全部 writer 首个计时操作到最后一个计时操作；list 写严格排序 uint64 inode sidecar 并归并证明跨 worker 全局唯一；公开 `EntryVersion`+`RenameEntryCAS` 进入 CAS scale/双进程竞争；`syncOnly` 在全部 worker 完成 Create/Write/`Sync(false)` 后经 barrier 一起开始计时 `Sync(true)`，setup bytes 单列。独立 disk4 smoke `cpfs-multiwriter-benchmark-jvgidbyb` 为 `success=true`、零 cleanup 残留，list c=1/c=2 全局 sidecar union 验证、CAS 一 winner/一 loser、sync `setup_or_untimed_bytes=524288` 均实测；report SHA-256 `e1c0646f...a78206`，summary `b89221fe...34fa0`。
 
 
 - 2026-11-22 真实 CLI 活跃 owner 负控：新增 opt-in `TestArrayLockProcessCleanupDoesNotCheckOwnerLiveness`（`CPFS_ARRAY_LOCK_BINARY`）。测试进程用真实 Local `AcquireOwner` 持有 marker，独立产品二进制 `array lock inspect --json` 读取指纹；错误 fingerprint remove 失败且 marker 保留；正确 fingerprint `remove --yes` 在 owner 仍存活时成功删除，随后 inspect 无可读 marker。`-count=5` 通过。该结果证明 `array lock remove` 是停写后的条件清理，不是活性探测或在线 fencing。
