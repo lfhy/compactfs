@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/lfhy/compactfs/utils"
@@ -21,7 +22,12 @@ var (
 	ErrActiveSnapshotChanged     = errors.New("placement store changed while a snapshot was staged")
 	ErrActiveSnapshotStale       = errors.New("active placement snapshot is older than the open store")
 	ErrActiveSnapshotUnsequenced = errors.New("active placement snapshot requires authority-sequenced writes")
+	ErrActiveSnapshotCleanup     = errors.New("active placement snapshot installed with cleanup error")
 )
+
+// activeSnapshotSyncDir is an in-package fault-injection point for exercising
+// the durability boundary after the active candidate has already been synced.
+var activeSnapshotSyncDir = utils.SyncDir
 
 // activeSnapshotStage is an in-package fault-injection point. Tests coordinate
 // real concurrent operations and file failures without replacing bbolt or the
@@ -54,18 +60,33 @@ func (s *Store) beginOperation(ctx context.Context) error {
 // holds this Store's operation gate, such as GC's Freeze/Roots/Check callbacks.
 // A public read or write issued with that context is admitted while a
 // replacement writer waits, and remains counted in active so the writer still
-// drains it before excluding the database.
+// drains it before excluding the database. The session is invalidated by its
+// outer operation before that operation releases its own admission, so a
+// goroutine retaining the context cannot keep bypassing a queued writer.
 type operationSessionKey struct{}
 
-type operationSession struct{ store *storeState }
+type operationSession struct {
+	store  *storeState
+	active atomic.Bool
+}
 
-func (s *Store) withOperationSession(ctx context.Context) context.Context {
-	return context.WithValue(ctx, operationSessionKey{}, &operationSession{store: s.storeState})
+func (s *Store) withOperationSession(ctx context.Context) (context.Context, *operationSession) {
+	session := &operationSession{store: s.storeState}
+	session.active.Store(true)
+	s.storeState.sessions.Add(1)
+	return context.WithValue(ctx, operationSessionKey{}, session), session
+}
+
+func (session *operationSession) invalidate() {
+	if session == nil || !session.active.CompareAndSwap(true, false) {
+		return
+	}
+	session.store.sessions.Add(-1)
 }
 
 func (s *Store) hasOperationSession(ctx context.Context) bool {
 	session, _ := ctx.Value(operationSessionKey{}).(*operationSession)
-	return session != nil && session.store == s.storeState
+	return session != nil && session.store == s.storeState && session.active.Load()
 }
 
 func (s *Store) beginAuthorityApply(ctx context.Context) error {
@@ -138,9 +159,16 @@ func (s *Store) poison(err error) error {
 // applied marker is rejected with ErrActiveSnapshotStale. Prepared upload
 // plans issued before the swap are fenced by an in-memory generation and their
 // capacity reservations are cleared, so Publish fails closed instead of
-// publishing against a snapshot that they did not plan against. Published and
-// Durable describe the final active path; both are true only for an installed,
-// reopened and durable swap.
+// publishing against a snapshot that they did not plan against. Immediately
+// before publication, the opened candidate handle is reconciled with the
+// active path inode; divergence poisons the Store and leaves the unique
+// old-database backup in place. Published and Durable describe the final active
+// path; both are true only for an installed, reopened and durable swap. Once
+// that durable swap has succeeded, a failure to remove the old backup or to
+// sync the directory is returned with ErrActiveSnapshotCleanup while Published
+// and Durable remain true: the new active database stays installed, usable and
+// durable, and any surviving backup is retained rather than risking active
+// data.
 func (s *Store) InstallActiveSnapshot(ctx context.Context, r io.Reader, expected SnapshotExpectation, limits SnapshotLimits) (SnapshotInfo, error) {
 	return s.installActiveSnapshot(ctx, r, expected, limits, nil)
 }
@@ -340,7 +368,7 @@ func (s *Store) installActiveSnapshot(ctx context.Context, r io.Reader, expected
 	}
 	candidatePath = ""
 	replaced := true
-	if err = utils.SyncDir(parent); err != nil {
+	if err = activeSnapshotSyncDir(parent); err != nil {
 		return info, s.rollbackActiveSnapshot(activePath, backupPath, backupInfo, replaced, localIdentity, currentSequence, identityPinned, nil, err)
 	}
 	if hook != nil {
@@ -386,6 +414,17 @@ func (s *Store) installActiveSnapshot(ctx context.Context, r io.Reader, expected
 	if err != nil {
 		return info, s.rollbackActiveSnapshot(activePath, backupPath, backupInfo, replaced, localIdentity, currentSequence, identityPinned, newDB, err)
 	}
+	// The candidate handle was opened before loadVolumeState. A concurrent or
+	// callback-driven rename after that point must not let this process publish
+	// a database that is no longer reachable at cfg.Path, nor remove the only
+	// hard-link backup of the old database. This final ownership check is the
+	// boundary immediately before s.db becomes visible to other operations.
+	if err = verifyActiveSnapshotReplacement(activePath, replacedInfo, newDB); err != nil {
+		if closeErr := newDB.Close(); closeErr != nil {
+			err = errors.Join(err, errors.New("close path-diverged candidate placement database"), closeErr)
+		}
+		return info, s.poison(err)
+	}
 	s.db = newDB
 	s.dbFile = replacedInfo
 	s.syncIndex = newDB.Sync
@@ -399,13 +438,17 @@ func (s *Store) installActiveSnapshot(ctx context.Context, r io.Reader, expected
 	s.reservations = make(map[string]volumeReservation)
 	s.pendingVolumes = make(map[string]volumePending)
 	s.reservationMu.Unlock()
-	if removeErr := removeActiveSnapshot(backupPath, backupInfo); removeErr == nil {
-		_ = utils.SyncDir(parent)
-	}
 	info.Published = true
 	info.Durable = true
 	info.StorageIdentity = localIdentity
 	info.SourceStorageIdentity = sourceIdentity
+	cleanupErr := removeActiveSnapshot(backupPath, backupInfo)
+	if cleanupErr == nil {
+		cleanupErr = activeSnapshotSyncDir(parent)
+	}
+	if cleanupErr != nil {
+		return info, fmt.Errorf("%w: %w", ErrActiveSnapshotCleanup, cleanupErr)
+	}
 	return info, nil
 }
 
@@ -502,6 +545,27 @@ func verifyActiveSnapshotPath(path string, expected os.FileInfo) error {
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || !os.SameFile(expected, info) {
 		return errors.New("active placement snapshot path no longer names the expected database inode")
+	}
+	return nil
+}
+
+func verifyActiveSnapshotReplacement(path string, replacedInfo os.FileInfo, db *bolt.DB) error {
+	if replacedInfo == nil || db == nil {
+		return errors.New("active placement snapshot replacement ownership is unknown")
+	}
+	activeNow, err := os.Lstat(path)
+	if err != nil {
+		return fmt.Errorf("active placement snapshot path changed after reopening the candidate: %w", err)
+	}
+	if activeNow.Mode()&os.ModeSymlink != 0 || !activeNow.Mode().IsRegular() || !os.SameFile(replacedInfo, activeNow) {
+		return errors.New("active placement snapshot path no longer names the reopened candidate inode")
+	}
+	dbInfo, err := os.Stat(db.Path())
+	if err != nil {
+		return fmt.Errorf("stat reopened active placement database: %w", err)
+	}
+	if !dbInfo.Mode().IsRegular() || !os.SameFile(dbInfo, activeNow) {
+		return errors.New("reopened placement database path does not match the active path inode")
 	}
 	return nil
 }

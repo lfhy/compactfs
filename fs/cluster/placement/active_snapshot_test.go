@@ -118,6 +118,21 @@ func activeCandidatePath(t *testing.T, directory string) string {
 	return found
 }
 
+func activeBackupPaths(t *testing.T, directory string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".placement-active-backup-") {
+			found = append(found, filepath.Join(directory, entry.Name()))
+		}
+	}
+	return found
+}
+
 func TestActiveSnapshotRebasesPinsAndPersists(t *testing.T) {
 	ctx := context.Background()
 	fixture := newSnapshotInstallFixture(t)
@@ -342,6 +357,135 @@ func TestActiveSnapshotOpenFailureRollsBack(t *testing.T) {
 	defer reopened.Close()
 	if got := readObject(t, reopened, "old"); !bytes.Equal(got, old) {
 		t.Fatal("rollback did not persist old database")
+	}
+}
+
+func TestActiveSnapshotAfterOpenPathReplacementFailsClosed(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	target, path := activeSnapshotTarget(t, fixture.top)
+	old := []byte("the unique old database must survive path divergence")
+	if err := target.Put(ctx, "old", bytes.NewReader(old), int64(len(old))); err != nil {
+		t.Fatal(err)
+	}
+	expect := activeSnapshotExpectation(t, target, fixture, true)
+	displaced := path + ".displaced-candidate"
+	info, err := target.installActiveSnapshot(ctx, bytes.NewReader(fixture.image), expect, participantLimits(), func(stage activeSnapshotStage) {
+		if stage != activeSnapshotAfterOpen {
+			return
+		}
+		if renameErr := os.Rename(path, displaced); renameErr != nil {
+			t.Fatal(renameErr)
+		}
+	})
+	if !errors.Is(err, ErrStoreUnavailable) {
+		t.Fatalf("candidate path replacement: %v", err)
+	}
+	if info.Published || info.Durable {
+		t.Fatalf("path-diverged candidate reported published=%v durable=%v", info.Published, info.Durable)
+	}
+	if _, err := target.Get(ctx, "old"); !errors.Is(err, ErrStoreUnavailable) {
+		t.Fatalf("path-diverged replacement did not fail closed: %v", err)
+	}
+	backups := activeBackupPaths(t, filepath.Dir(path))
+	if len(backups) != 1 {
+		t.Fatalf("unique old-database backup count=%d paths=%v", len(backups), backups)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("fail-closed replacement changed the foreign active path: %v", err)
+	}
+	if _, err := os.Lstat(displaced); err != nil {
+		t.Fatalf("displaced candidate is not preserved: %v", err)
+	}
+	if err := target.Close(); err != nil {
+		t.Fatalf("close failed-closed store: %v", err)
+	}
+	oldDB := fixture.top.Open(t, backups[0])
+	defer oldDB.Close()
+	if got := readObject(t, oldDB, "old"); !bytes.Equal(got, old) {
+		t.Fatal("the preserved backup is not the old database")
+	}
+}
+
+func TestActiveSnapshotCleanupFailurePreservesNewActiveData(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	target, path := activeSnapshotTarget(t, fixture.top)
+	old := []byte("old database retained outside the cleanup path")
+	if err := target.Put(ctx, "old", bytes.NewReader(old), int64(len(old))); err != nil {
+		t.Fatal(err)
+	}
+	expect := activeSnapshotExpectation(t, target, fixture, true)
+	var keptBackup string
+	info, err := target.installActiveSnapshot(ctx, bytes.NewReader(fixture.image), expect, participantLimits(), func(stage activeSnapshotStage) {
+		if stage != activeSnapshotAfterOpen {
+			return
+		}
+		backups := activeBackupPaths(t, filepath.Dir(path))
+		if len(backups) != 1 {
+			t.Fatalf("backup count=%d paths=%v", len(backups), backups)
+		}
+		keptBackup = backups[0] + ".kept"
+		if renameErr := os.Rename(backups[0], keptBackup); renameErr != nil {
+			t.Fatal(renameErr)
+		}
+		if mkdirErr := os.Mkdir(backups[0], 0700); mkdirErr != nil {
+			t.Fatal(mkdirErr)
+		}
+	})
+	if !errors.Is(err, ErrActiveSnapshotCleanup) {
+		t.Fatalf("cleanup failure: %v", err)
+	}
+	if !info.Published || !info.Durable {
+		t.Fatalf("durable active replacement reported published=%v durable=%v", info.Published, info.Durable)
+	}
+	view := activeSnapshotScope(t, target, fixture.namespace)
+	if got := readObject(t, view, fixture.key); !bytes.Equal(got, fixture.payload) {
+		t.Fatal("cleanup failure damaged the new active database")
+	}
+	if _, err := target.Stat(ctx, "old"); !errors.Is(err, backend.ErrNotFound) {
+		t.Fatalf("cleanup failure reverted the active database: %v", err)
+	}
+	if _, err := os.Lstat(keptBackup); err != nil {
+		t.Fatalf("cleanup failure lost the old database: %v", err)
+	}
+}
+
+func TestActiveSnapshotCleanupSyncFailurePreservesNewActiveData(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	target, _ := activeSnapshotTarget(t, fixture.top)
+	old := []byte("old database before cleanup directory sync")
+	if err := target.Put(ctx, "old", bytes.NewReader(old), int64(len(old))); err != nil {
+		t.Fatal(err)
+	}
+	expect := activeSnapshotExpectation(t, target, fixture, true)
+	syncFailure := errors.New("injected cleanup directory sync failure")
+	originalSyncDir := activeSnapshotSyncDir
+	var calls atomic.Int32
+	activeSnapshotSyncDir = func(name string) error {
+		if calls.Add(1) == 2 {
+			return syncFailure
+		}
+		return originalSyncDir(name)
+	}
+	defer func() { activeSnapshotSyncDir = originalSyncDir }()
+	info, err := target.InstallActiveSnapshot(ctx, bytes.NewReader(fixture.image), expect, participantLimits())
+	if !errors.Is(err, syncFailure) || !errors.Is(err, ErrActiveSnapshotCleanup) {
+		t.Fatalf("cleanup sync failure: %v", err)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("directory sync calls=%d want 2", calls.Load())
+	}
+	if !info.Published || !info.Durable {
+		t.Fatalf("durable active replacement reported published=%v durable=%v", info.Published, info.Durable)
+	}
+	view := activeSnapshotScope(t, target, fixture.namespace)
+	if got := readObject(t, view, fixture.key); !bytes.Equal(got, fixture.payload) {
+		t.Fatal("cleanup sync failure damaged the new active database")
+	}
+	if _, err := target.Stat(ctx, "old"); !errors.Is(err, backend.ErrNotFound) {
+		t.Fatalf("cleanup sync failure reverted the active database: %v", err)
 	}
 }
 
@@ -729,6 +873,157 @@ func startQueuedActiveSnapshot(t *testing.T, store *Store, image []byte, expect 
 		time.Sleep(time.Millisecond)
 	}
 	return done
+}
+
+func TestActiveSnapshotOperationSessionEndsWithOuterOperation(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	top := newMaintenanceTopology(t, 3)
+	store := top.Open(t, filepath.Join(t.TempDir(), "placement.db"))
+	defer store.Close()
+	setActiveSnapshotCommitter(t, store)
+	var sessionCtx context.Context
+	if _, err := store.GC(ctx, GCOptions{
+		Grace: time.Millisecond, MaxObjects: 1,
+		Freeze: func(ctx context.Context, fn func() error) error { return fn() },
+		Roots: func(ctx context.Context) (GCRoots, error) {
+			sessionCtx = context.WithoutCancel(ctx)
+			return GCRoots{Generation: "session-generation"}, nil
+		},
+		Validate: func(context.Context, string) error { return nil },
+		Check:    func(context.Context) error { return nil },
+	}); err != nil {
+		t.Fatalf("GC to capture operation session: %v", err)
+	}
+	if sessionCtx == nil {
+		t.Fatal("GC did not provide an operation-session context")
+	}
+	image, expect := activeSnapshotSelfImage(t, store)
+	if err := store.beginOperation(ctx); err != nil {
+		t.Fatal(err)
+	}
+	held := true
+	defer func() {
+		if held {
+			store.endOperation()
+		}
+	}()
+	swapDone := startQueuedActiveSnapshot(t, store, image, expect)
+	staleDone := make(chan error, 1)
+	go func() {
+		_, err := store.Get(sessionCtx, "after-outer-return")
+		staleDone <- err
+	}()
+	select {
+	case err := <-staleDone:
+		if !errors.Is(err, ErrActiveSnapshotBusy) {
+			t.Fatalf("expired operation session received nested admission: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatalf("expired-session operation did not finish: %v", ctx.Err())
+	}
+	store.endOperation()
+	held = false
+	select {
+	case err := <-swapDone:
+		if err != nil {
+			t.Fatalf("replacement after expired session: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatalf("replacement did not drain the expired session: %v", ctx.Err())
+	}
+}
+
+func TestActiveSnapshotNestedMaintenanceFailsFast(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	top := newMaintenanceTopology(t, 3)
+	store := top.Open(t, filepath.Join(t.TempDir(), "placement.db"))
+	defer store.Close()
+	var nested []error
+	var once sync.Once
+	if _, err := store.GC(ctx, GCOptions{
+		Grace: time.Millisecond, MaxObjects: 1,
+		Freeze: func(ctx context.Context, fn func() error) error { return fn() },
+		Roots: func(ctx context.Context) (GCRoots, error) {
+			once.Do(func() {
+				_, repairErr := store.Repair(ctx, testMaintenanceOptions())
+				_, rebalanceErr := store.Rebalance(ctx, testMaintenanceOptions())
+				nested = append(nested, repairErr, rebalanceErr)
+			})
+			return GCRoots{Generation: "nested-maintenance-generation"}, nil
+		},
+		Validate: func(context.Context, string) error { return nil },
+		Check:    func(context.Context) error { return nil },
+	}); err != nil {
+		t.Fatalf("outer GC: %v", err)
+	}
+	opts := testMaintenanceOptions()
+	once = sync.Once{}
+	opts.Check = func(ctx context.Context) error {
+		once.Do(func() {
+			_, err := store.GC(ctx, GCOptions{
+				Grace: time.Millisecond, MaxObjects: 1,
+				Freeze: func(ctx context.Context, fn func() error) error { return fn() },
+				Roots: func(context.Context) (GCRoots, error) {
+					return GCRoots{Generation: "nested-gc-generation"}, nil
+				},
+				Validate: func(context.Context, string) error { return nil },
+				Check:    func(context.Context) error { return nil },
+			})
+			nested = append(nested, err)
+		})
+		return nil
+	}
+	if _, err := store.Repair(ctx, opts); err != nil {
+		t.Fatalf("outer maintenance: %v", err)
+	}
+	if len(nested) != 3 {
+		t.Fatalf("nested maintenance results=%d want 3", len(nested))
+	}
+	for i, err := range nested {
+		if !errors.Is(err, ErrActiveSnapshotBusy) {
+			t.Fatalf("nested maintenance %d did not fail fast: %v", i, err)
+		}
+	}
+}
+
+func TestActiveSnapshotCloseInsideSessionFailsFast(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	top := newMaintenanceTopology(t, 3)
+	store := top.Open(t, filepath.Join(t.TempDir(), "placement.db"))
+	closeResult := make(chan error, 1)
+	var once sync.Once
+	_, err := store.GC(ctx, GCOptions{
+		Grace: time.Millisecond, MaxObjects: 1,
+		Freeze: func(ctx context.Context, fn func() error) error { return fn() },
+		Roots: func(context.Context) (GCRoots, error) {
+			once.Do(func() {
+				go func() { closeResult <- store.Close() }()
+				select {
+				case closeErr := <-closeResult:
+					if !errors.Is(closeErr, ErrActiveSnapshotBusy) {
+						t.Fatalf("Close inside operation session: %v", closeErr)
+					}
+				case <-time.After(2 * time.Second):
+					t.Fatal("Close waited behind its own operation session")
+				}
+			})
+			return GCRoots{Generation: "close-session-generation"}, nil
+		},
+		Validate: func(context.Context, string) error { return nil },
+		Check:    func(context.Context) error { return nil },
+	})
+	if err != nil {
+		t.Fatalf("outer GC after rejected Close: %v", err)
+	}
+	if _, err := store.Stat(ctx, "still-open"); !errors.Is(err, backend.ErrNotFound) {
+		t.Fatalf("rejected callback Close damaged the store: %v", err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatalf("close after GC: %v", err)
+	}
 }
 
 func TestActiveSnapshotGCCommitDoesNotDeadlockQueuedWriter(t *testing.T) {

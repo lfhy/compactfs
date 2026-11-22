@@ -104,7 +104,8 @@ func (s *Store) GC(ctx context.Context, opts GCOptions) (report GCReport, result
 	// context-carried session lets a callback's public Store reads or writes
 	// (for example the production Roots -> WalkRecords path) join the existing
 	// admission instead of blocking a queued replacement writer.
-	ctx = s.withOperationSession(ctx)
+	ctx, session := s.withOperationSession(ctx)
+	defer session.invalidate()
 	if opts.Grace == 0 {
 		opts.Grace = 24 * time.Hour
 	}

@@ -98,6 +98,7 @@ type storeState struct {
 	db               *bolt.DB
 	dbFile           os.FileInfo
 	operationMu      operationGate
+	sessions         atomic.Int64
 	closed           bool
 	closeErr         error
 	failure          error
@@ -403,6 +404,13 @@ func Open(cfg Config) (*Store, error) {
 func (s *Store) Close() error {
 	if s.borrowed {
 		return nil
+	}
+	// Close has no context parameter. If it is called from inside a GC or
+	// maintenance callback, waiting for the writer gate would deadlock behind
+	// the operation that made the call. Any live operation session therefore
+	// rejects Close immediately; callers must join maintenance before closing.
+	if s.sessions.Load() != 0 {
+		return ErrActiveSnapshotBusy
 	}
 	// Close must still release resources after replacement has poisoned the
 	// Store. It bypasses operationError but remains exclusive with every

@@ -125,7 +125,8 @@ func (s *Store) maintain(ctx context.Context, opts MaintenanceOptions, rebalance
 	// Check/VerifyReceipt run inside this admitted pass; a callback that uses
 	// the supplied context to read this Store joins the admission instead of
 	// failing behind a queued replacement writer.
-	ctx = s.withOperationSession(ctx)
+	ctx, session := s.withOperationSession(ctx)
+	defer session.invalidate()
 	opts, err := maintenanceLimits(opts)
 	if err != nil {
 		return report, err
@@ -515,6 +516,14 @@ func fingerprint(record Record) string {
 	return chunk.Hash(b)
 }
 func (s *Store) lockMaintenance(ctx context.Context) (func(), error) {
+	select {
+	case s.maintenance <- struct{}{}:
+		return func() { <-s.maintenance }, nil
+	default:
+		if s.hasOperationSession(ctx) {
+			return nil, ErrActiveSnapshotBusy
+		}
+	}
 	select {
 	case s.maintenance <- struct{}{}:
 		return func() { <-s.maintenance }, nil
