@@ -107,12 +107,31 @@ func snapshotImage(ctx context.Context, source Engine, output io.Writer) error {
 	if err != nil {
 		return err
 	}
+	check, err := bolt.Open(file.Name(), 0o600, &bolt.Options{ReadOnly: true, Timeout: time.Second})
+	if err != nil {
+		return err
+	}
+	var size int64
+	err = check.View(func(tx *bolt.Tx) error {
+		size = tx.Size()
+		return nil
+	})
+	err = errors.Join(err, check.Close())
+	if err != nil {
+		return err
+	}
+	if size < int64(2*boltPageSizeMin) {
+		return errors.New("metadata snapshot image is truncated")
+	}
 	input, err := os.Open(file.Name())
 	if err != nil {
 		return err
 	}
 	defer input.Close()
-	_, err = io.Copy(output, contextReader{ctx, input})
+	// Copy exactly the active bbolt high-water mark. Live bbolt files may be
+	// preallocated beyond it, but a canonical interchange image has no trailing
+	// pages that an installer could mistake for validated content.
+	_, err = io.CopyN(output, contextReader{ctx, input}, size)
 	return err
 }
 

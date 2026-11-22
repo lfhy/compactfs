@@ -29,7 +29,7 @@ const (
 	boltBucketLeafFlag     = uint32(0x01)
 	boltPageSizeMin        = uint64(1024)
 	boltPageSizeMax        = uint64(16 << 20)
-	boltMaxPageSpan        = uint64(64 << 20)
+	boltMaxPageSpan        = uint64(MaxHistoryRecordBytes) + boltPageSizeMax
 	boltMaxTreeDepth       = 256
 	boltPgidNoFreelist     = ^uint64(0)
 	boltMetaPageHeaderSize = boltPageHeaderBytes + boltMetaBytes
@@ -50,7 +50,7 @@ type boltImagePage struct {
 	bytes    []byte
 }
 
-func precheckBoltImage(ctx context.Context, filename string, maxBytes int64) error {
+func precheckBoltImage(ctx context.Context, filename string, maxBytes int64, canonical bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -107,8 +107,12 @@ func precheckBoltImage(ctx context.Context, filename string, maxBytes int64) err
 		active.freelist != boltPgidNoFreelist && (active.freelist < 2 || active.freelist >= active.pgid || active.freelist == active.root) {
 		return errors.New("invalid bbolt root, freelist or high-water mark")
 	}
-	if active.pgid > uint64(size)/pageSize {
+	filePages := uint64(size) / pageSize
+	if active.pgid > filePages {
 		return errors.New("bbolt image is shorter than its high-water mark")
+	}
+	if canonical && active.pgid != filePages {
+		return errors.New("canonical bbolt image has trailing pages")
 	}
 	if active.pgid > uint64(^uint(0)>>1) {
 		return errors.New("bbolt page count exceeds the platform limit")

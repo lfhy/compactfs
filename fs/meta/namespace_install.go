@@ -16,12 +16,15 @@ import (
 )
 
 // NamespaceLimits bounds a snapshot stream before bbolt or an engine sees it.
-// Zero fields select 1 GiB, the 64-namespace catalog ceiling and 1,000,000
-// entries/history versions across all namespaces.
+// Zero fields select 1 GiB, the 64-namespace catalog ceiling, 1,000,000
+// entries/history versions and 1,000,000 sparse manifest slots across all
+// namespaces. MaxManifestSlots also bounds one inode's highest chunk index, so
+// EngineStore.Load cannot materialize an attacker-selected huge slice.
 type NamespaceLimits struct {
-	MaxBytes      int64
-	MaxNamespaces int
-	MaxRecords    int
+	MaxBytes         int64
+	MaxNamespaces    int
+	MaxRecords       int
+	MaxManifestSlots int
 }
 
 // NamespaceExpectation binds a fresh namespace image to the Authority cut it
@@ -63,8 +66,11 @@ func namespaceLimits(l NamespaceLimits) (NamespaceLimits, error) {
 	if l.MaxRecords == 0 {
 		l.MaxRecords = 1000000
 	}
+	if l.MaxManifestSlots == 0 {
+		l.MaxManifestSlots = 1000000
+	}
 	if l.MaxBytes < 1 || l.MaxBytes > 1<<40 || l.MaxNamespaces < 1 || l.MaxNamespaces > 64 ||
-		l.MaxRecords < 1 || l.MaxRecords > 1<<24 {
+		l.MaxRecords < 1 || l.MaxRecords > 1<<24 || l.MaxManifestSlots < 1 || l.MaxManifestSlots > 1<<24 {
 		return l, errors.New("invalid namespace snapshot limits")
 	}
 	return l, nil
@@ -151,12 +157,17 @@ func checkNamespaceExpectation(ctx context.Context, base Engine, expected Namesp
 }
 
 func inspectValidatedImage(ctx context.Context, filename string, expected NamespaceExpectation, limits NamespaceLimits) (db interface{ Close() error }, base Engine, names map[string]string, inspections map[string]BoltInspection, records int, err error) {
-	opened, image, catalog, err := inspectBoltImage(ctx, filename)
+	opened, image, catalog, err := inspectBoltImage(ctx, filename, true)
 	if err != nil {
 		return nil, nil, nil, nil, 0, err
 	}
 	inspections = make(map[string]BoltInspection, len(catalog))
+	var manifestSlots uint64
 	for _, id := range namespaceIDs(catalog) {
+		if inspectErr := preflightNamespaceAllocations(ctx, image, id, &manifestSlots, uint64(limits.MaxManifestSlots)); inspectErr != nil {
+			_ = opened.Close()
+			return nil, nil, nil, nil, 0, inspectErr
+		}
 		inspection, inspectErr := inspectNamespaceEngine(ctx, image, id)
 		if inspectErr != nil {
 			_ = opened.Close()
@@ -200,10 +211,6 @@ func InstallFreshNamespace(ctx context.Context, r io.Reader, destination Options
 		return info, err
 	}
 	destination.Path = filepath.Clean(destination.Path)
-	kind, err := destination.Kind()
-	if err != nil {
-		return info, err
-	}
 	parent := filepath.Dir(destination.Path)
 	parentInfo, err := os.Lstat(parent)
 	if err != nil {
@@ -215,6 +222,10 @@ func InstallFreshNamespace(ctx context.Context, r io.Reader, destination Options
 	if _, err = os.Lstat(destination.Path); err == nil {
 		return info, os.ErrExist
 	} else if !errors.Is(err, os.ErrNotExist) {
+		return info, err
+	}
+	kind, err := destination.Kind()
+	if err != nil {
 		return info, err
 	}
 
@@ -350,7 +361,11 @@ func validateFreshTarget(ctx context.Context, engine Engine, expected NamespaceE
 		return err
 	}
 	inspections := make(map[string]BoltInspection, len(names))
+	var manifestSlots uint64
 	for _, id := range namespaceIDs(names) {
+		if err := preflightNamespaceAllocations(ctx, engine, id, &manifestSlots, uint64(limits.MaxManifestSlots)); err != nil {
+			return err
+		}
 		inspection, err := inspectNamespaceEngine(ctx, engine, id)
 		if err != nil {
 			return err

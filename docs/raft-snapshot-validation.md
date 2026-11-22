@@ -45,20 +45,20 @@ writerlease 的 `New` 已注册 participant，`CaptureSnapshot` 将完整 `Snaps
 
 安装器只接受已存在且本身不是 symlink 的父目录，要求 metadata 所有权锁阻止并发打开/替换；目标已存在时返回 `os.ErrExist`，不覆盖用户数据。流式输入先受 `MaxBytes` 限制并写入同目录私有临时文件，随后：
 
-- 验证 bbolt meta、freelist、HWM、page span、reachable tree、bucket root、inline bucket 和元素范围；该预检用普通有界读取，避免损坏镜像令 bbolt mmap 触发 SIGBUS。之后才运行 bbolt `tx.Check`。
-- 读取完整 namespace catalog，验证每个 scope、`namespace` replication marker/data domain 精确序号、format、VolumeID、schema/引用和 history；拒绝 staged raw-cache 引用。
+- 验证 bbolt meta、freelist、HWM、page span、reachable tree、bucket root、inline bucket 和元素范围；canonical 流的文件长度必须恰好等于 active HWM，额外整页不能被 HWM 之外的 bbolt 检查漏过。该预检用普通有界读取，避免损坏镜像令 bbolt mmap 触发 SIGBUS。之后才运行 bbolt `tx.Check`。
+- 读取完整 namespace catalog，在 `EngineStore.Load` 前按 `MaxManifestSlots` 累计每个 namespace 的稀疏 manifest 槽位，拒绝单个巨大 index 触发大分配；读取后验证每个 scope、`namespace` replication marker/data domain 精确序号、format、VolumeID、schema/引用和 history，空 hash 的 sparse slot 必须整个 `chunk.Ref` 为零值，并拒绝 staged raw-cache 引用。
 - 在同一父目录构建私有目标 engine，复制全部 bucket，执行 engine Sync、关闭、重开并再次验证完整 catalog/marker/format/VolumeID 和 records 上限。
 - 使用 Linux `RENAME_NOREPLACE` 发布文件或目录，最后同步父目录；返回 `Published` 与 `Durable` 分开确认。发布后重开失败或目录同步失败会保留可见目标并返回错误，调用方必须以持久 restore intent 前向核对，不能盲目重试安装。
 
 `Read` 本身不能被强制中断，借用的 reader 必须响应 context；bbolt 内部 `tx.Check` 也是不可打断阶段。当前 API 不注册 Authority participant、不打开最终服务句柄，也不接入生产 `StartWeightedRaft`；Raft tail 重放和无整文件摘要的 outer container 校验仍由后续启动编排负责。
 
 ```bash
-CGO_ENABLED=0 GOWORK=off go test ./fs/meta -run 'TestInstallFreshNamespace|TestBoltPrecheck' -count=1
+CGO_ENABLED=0 GOWORK=off go test ./fs/meta -run 'TestInstallFreshNamespace|TestBolt' -count=1
 CGO_ENABLED=0 GOWORK=off go test ./fs/meta -count=1
 CGO_ENABLED=1 GOWORK=off go test -race ./fs/meta -count=1
 ```
 
-以上目标测试及包级普通测试通过；race 结果在提交前门禁中复核。测试覆盖三引擎成功安装、marker/domain/VolumeID/format/不完整 map、精确长度/摘要、截断和超限、staged raw refs、空流、已有目标保持、读取中/读取前取消和临时文件清理，并直接破坏 bbolt page range 证明预检在 mmap 前拒绝输入。
+以上目标测试及包级普通测试通过；race 结果在提交前门禁中复核。测试覆盖三引擎成功安装、marker/domain/VolumeID/format/不完整 map、精确长度/摘要、截断和超限、尾随整页、巨大 sparse index、非零空 hash ref、staged raw refs、空流、已有目标保持、读取中/读取前取消和临时文件清理，并直接破坏 bbolt page range 证明预检在 mmap 前拒绝输入。快照写出端只复制 active HWM，避免把 bbolt 文件预分配尾部当成交互格式的一部分；接近 64 MiB 的合法 history page span 仍受支持。
 
 ```bash
 CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority ./fs/cluster/writerlease -count=1
@@ -73,5 +73,5 @@ CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 ## 仍然明确未完成
 
 - 没有 InstallSnapshot/落后节点快照追赶，没有日志前缀压缩；因此 WAL 仍完整保留。
-- namespace 已有 fresh native/bbolt/Pebble 安装原语；placement 尚无已提交的 fresh DB 安装，生产启动还未设置 `RestoreSnapshot`。当前服务仍依赖完整 Authority WAL 重放；writerlease 已有完整 participant，但不能单独构成可启动的三域快照。
+- namespace 已有经过验证的 fresh DB 安装原语，但尚未注册为 Authority participant，生产启动还未设置 `RestoreSnapshot`。当前服务仍依赖完整 Authority WAL 重放；writerlease 已有完整 participant，但不能单独构成可启动的快照。
 - 没有跨文件原子快照、真实断电/torn-write 故障注入或百万级 snapshot 性能数据。

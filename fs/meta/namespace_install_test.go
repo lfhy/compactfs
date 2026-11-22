@@ -268,14 +268,115 @@ func TestInstallFreshNamespacePreservesExistingDestination(t *testing.T) {
 	if err := os.WriteFile(destination, []byte("existing user data"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := InstallFreshNamespace(context.Background(), bytes.NewReader(fixture.image), Options{Path: destination, Engine: EngineBolt}, NamespaceExpectation{
-		Domain: "namespace", AppliedSequence: 7,
-	}, NamespaceLimits{}); !errors.Is(err, os.ErrExist) {
-		t.Fatalf("existing destination install=%v", err)
+	for _, engine := range []string{EngineBolt, EngineNative} {
+		if _, err := InstallFreshNamespace(context.Background(), bytes.NewReader(fixture.image), Options{Path: destination, Engine: engine}, NamespaceExpectation{
+			Domain: "namespace", AppliedSequence: 7,
+		}, NamespaceLimits{}); !errors.Is(err, os.ErrExist) {
+			t.Fatalf("existing destination install with %s=%v", engine, err)
+		}
 	}
 	got, err := os.ReadFile(destination)
 	if err != nil || string(got) != "existing user data" {
 		t.Fatalf("existing destination changed: %q %v", got, err)
+	}
+}
+
+func newNamespaceChunkImage(t *testing.T, index uint64, ref chunk.Ref) []byte {
+	t.Helper()
+	ctx := context.Background()
+	engine, err := OpenBolt(filepath.Join(t.TempDir(), "source.db"), BoltOptions{SyncPolicy: SyncAlways})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+	volumeFormat, err := fsformat.New(64 << 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnsureFormat(ctx, engine, volumeFormat); err != nil {
+		t.Fatal(err)
+	}
+	namespace, err := OpenNamespace(ctx, engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := namespace.Create(ctx, 1, "file", KindFile, 0o600, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := encodeChunkRef(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.Update(ctx, func(tx Tx) error {
+		return tx.Put([]byte(chunksBucket), chunkKey(entry.Inode, index), encoded)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var marker [8]byte
+	binary.BigEndian.PutUint64(marker[:], 7)
+	if err := engine.Update(ctx, func(tx Tx) error {
+		return tx.Put(replicatedMarkerBucket, []byte("namespace"), marker[:])
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var image bytes.Buffer
+	if err := snapshotImage(ctx, engine, &image); err != nil {
+		t.Fatal(err)
+	}
+	return image.Bytes()
+}
+
+func TestInstallFreshNamespaceRejectsMalformedChunkManifests(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		index uint64
+		ref   chunk.Ref
+		limit NamespaceLimits
+	}{
+		{
+			name: "nonempty sparse reference",
+			ref:  chunk.Ref{Hash: "", RawSize: 1, StoredSize: 1},
+		},
+		{
+			name:  "huge sparse index",
+			index: 1 << 32,
+			limit: NamespaceLimits{MaxManifestSlots: 1024},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			image := newNamespaceChunkImage(t, test.index, test.ref)
+			destination := filepath.Join(t.TempDir(), "target")
+			if _, err := InstallFreshNamespace(context.Background(), bytes.NewReader(image), Options{Path: destination, Engine: EngineNative}, NamespaceExpectation{
+				Domain: "namespace", AppliedSequence: 7,
+			}, test.limit); err == nil {
+				t.Fatal("malformed chunk manifest installed")
+			}
+			if _, err := os.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("malformed manifest published destination: %v", err)
+			}
+		})
+	}
+}
+
+func TestInstallFreshNamespaceRejectsTrailingPage(t *testing.T) {
+	fixture := newNamespaceInstallFixture(t)
+	pageSize := int(binary.NativeEndian.Uint32(fixture.image[24:28]))
+	if pageSize < 1024 {
+		t.Fatalf("invalid fixture page size %d", pageSize)
+	}
+	image := append(append([]byte(nil), fixture.image...), make([]byte, pageSize)...)
+	destination := filepath.Join(t.TempDir(), "target")
+	if _, err := InstallFreshNamespace(context.Background(), bytes.NewReader(image), Options{Path: destination, Engine: EngineBolt}, NamespaceExpectation{
+		Domain: "namespace", AppliedSequence: 7,
+	}, NamespaceLimits{}); err == nil {
+		t.Fatal("namespace image with trailing page installed")
+	}
+	if _, err := os.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("trailing page published destination: %v", err)
 	}
 }
 

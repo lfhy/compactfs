@@ -83,7 +83,7 @@ func InspectBoltNamespace(ctx context.Context, filename, namespaceID string) (Bo
 }
 
 func inspectBoltNamespace(ctx context.Context, filename, namespaceID string, shared bool) (result BoltInspection, err error) {
-	db, base, names, err := inspectBoltImage(ctx, filename)
+	db, base, names, err := inspectBoltImage(ctx, filename, false)
 	if err != nil {
 		return result, err
 	}
@@ -98,12 +98,18 @@ func inspectBoltNamespace(ctx context.Context, filename, namespaceID string, sha
 	if !present {
 		return result, errors.New("namespace absent from metadata catalog")
 	}
+	var manifestSlots uint64
+	if err := preflightNamespaceAllocations(ctx, base, namespaceID, &manifestSlots, defaultNamespaceManifestSlots); err != nil {
+		return result, err
+	}
 	return inspectNamespaceEngine(ctx, base, namespaceID)
 }
 
 // inspectBoltImage performs the page and scope-catalog checks shared by every
-// offline image reader. The caller owns the returned database handle.
-func inspectBoltImage(ctx context.Context, filename string) (db *bolt.DB, base Engine, names map[string]string, err error) {
+// offline image reader. canonical rejects preallocated pages beyond the bbolt
+// high-water mark; maintenance inspection permits them for an existing DB.
+// The caller owns the returned database handle.
+func inspectBoltImage(ctx context.Context, filename string, canonical bool) (db *bolt.DB, base Engine, names map[string]string, err error) {
 	defer func() {
 		if value := recover(); value != nil {
 			if db != nil {
@@ -112,7 +118,7 @@ func inspectBoltImage(ctx context.Context, filename string) (db *bolt.DB, base E
 			db, base, names, err = nil, nil, nil, fmt.Errorf("corrupt bbolt metadata: %v", value)
 		}
 	}()
-	if err = precheckBoltImage(ctx, filename, 0); err != nil {
+	if err = precheckBoltImage(ctx, filename, 0, canonical); err != nil {
 		return nil, nil, nil, err
 	}
 	db, err = bolt.Open(filename, 0o600, &bolt.Options{ReadOnly: true, Timeout: time.Second})
@@ -169,6 +175,80 @@ func inspectBoltImage(ctx context.Context, filename string) (db *bolt.DB, base E
 	return db, base, names, nil
 }
 
+const defaultNamespaceManifestSlots = uint64(1_000_000)
+
+// preflightNamespaceAllocations bounds sparse manifest expansion before
+// EngineStore.Load materializes index+1 slots. It also rejects chunk data
+// embedded in the canonical entry metadata bucket and accounts history
+// manifests against the same global manifest budget.
+func preflightNamespaceAllocations(ctx context.Context, base Engine, namespaceID string, spent *uint64, limit uint64) error {
+	engine, err := Scope(base, namespaceID)
+	if err != nil {
+		return err
+	}
+	return engine.View(ctx, func(tx ReadTx) error {
+		if err := tx.ForEach([]byte(entriesBucket), nil, func(_, value []byte) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			chunks, err := mutationSnapshotEntrySlots(value)
+			if err != nil {
+				return err
+			}
+			if chunks != 0 {
+				return errors.New("noncanonical inline namespace chunks")
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		high := make(map[uint64]uint64)
+		manifests := uint64(0)
+		if err := tx.ForEach([]byte(chunksBucket), nil, func(key, _ []byte) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			inode, index, err := decodeChunkKey(key)
+			if err != nil {
+				return err
+			}
+			manifests++
+			if manifests > limit {
+				return errors.New("snapshot manifest record limit")
+			}
+			if index >= limit {
+				return errors.New("snapshot manifest slot limit")
+			}
+			n := index + 1
+			if n > high[inode] {
+				delta := n - high[inode]
+				if *spent > limit || delta > limit-*spent {
+					return errors.New("snapshot manifest slot limit")
+				}
+				*spent += delta
+				high[inode] = n
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		return tx.ForEach([]byte(historyBucket), nil, func(_, value []byte) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			n, err := mutationSnapshotHistorySlots(value)
+			if err != nil {
+				return err
+			}
+			if *spent > limit || n > limit-*spent {
+				return errors.New("snapshot history manifest slot limit")
+			}
+			*spent += n
+			return nil
+		})
+	})
+}
+
 // inspectNamespaceEngine validates one namespace through an already opened
 // engine or page-checked image. It never mutates the source.
 func inspectNamespaceEngine(ctx context.Context, base Engine, namespaceID string) (result BoltInspection, err error) {
@@ -220,6 +300,9 @@ func inspectNamespaceEngine(ctx context.Context, base Engine, namespaceID string
 	checkRefs := func(entry Entry, history bool) error {
 		for _, ref := range entry.Chunks {
 			if ref.Hash == "" {
+				if ref != (chunk.Ref{}) {
+					return errors.New("invalid sparse snapshot reference")
+				}
 				continue
 			}
 			if _, err := chunk.Key(ref.Hash); err != nil {
