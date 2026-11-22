@@ -1,6 +1,6 @@
 # 恢复与下一步
 
-- 2026-11-23 `eed2ad4` 已提供默认关闭的 loopback-only Meta/Data pprof；cap1m 完成后先用最新源码启动真实三 Meta/RF3 Data，并显式打开 `--pprof-listen 127.0.0.1:0` 采集 CPU/heap/mutex/block。该入口无认证，只限本机维护；benchmark/harness 尚未透传该参数，可用隔离手工集群或另加可选参数。先采集事实，再针对 weighted Authority/`weightedTransact` gate、WAL/bolt、Foreign RF3 PUT 与 metadata apply 做一项一提交的优化，并给出同数据集前后对比。
+- 2026-11-23 `eed2ad4` 已提供默认关闭的 loopback-only Meta/Data pprof；cap1m 完成后先用最新源码启动真实三 Meta/RF3 Data，并显式打开 `--pprof-listen 127.0.0.1:0` 采集 CPU/heap/mutex/block。`c353067` 的 benchmark `--pprof` 可给自有三 Meta/三 Data 自动分配回环端口并打印，采样运行只能作诊断、不能写入验收性能；先从 smoke/定向写路径取得事实，再针对 weighted Authority/`weightedTransact` gate、WAL/bolt、Foreign RF3 PUT 与 metadata apply 做一项一提交的优化，并给出同数据集前后对比。
 
 - 2026-11-23 `/data1` 第六轮 51 叶归档清理已完成，实际 df 净释放 40.374 GB、inode -5,188；不要改写为 49.118 GB 物理回收，G2 的 8.744 GB 差额仍未归因。当前正式 `cap1m` 在 `/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-bd163ca-KjgFWOzzWA` 运行，不得并发启动第二 benchmark；完成后单独资格化。后续 `NEEDS-REVIEW` 的 `.gen/.runs`、FIO 1.86 GB、`cpfs-multiwriter-Racp62` 1.13 GB 仍需逐叶审计，不可直接删除。详见[清理记录](../../docs/data1-cleanup-20261123e.md)。
 

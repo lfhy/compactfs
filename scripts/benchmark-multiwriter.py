@@ -852,6 +852,14 @@ class Benchmark:
             "topology": "single shared host, loopback TCP, one Gateway + independent Auth + 3 Meta Raft voters + 3 independent RF3 Data processes + independent writer processes",
             "codec": "raw",
             "sync": "strict metadata reads; data route proxy; Write uses RF3 backend commit plus explicit File.Sync(true)",
+            "pprof": {
+                "enabled": bool(self.args.pprof),
+                "scope": "loopback-only Go runtime profiles on every Meta and Data process",
+                "warning": (
+                    "diagnostic only: sampling perturbs measured latency; not a performance qualification"
+                    if self.args.pprof else "disabled; no profiling listener opened"
+                ),
+            },
         }
 
     def start_cluster(self):
@@ -884,41 +892,57 @@ class Benchmark:
         )
         wait_until("auth health", lambda: http_ok(f"http://127.0.0.1:{self.auth_port}/healthz"), (auth,), 60)
         self.meta_ports = [self.port() for _ in range(3)]
+        self.meta_pprof_ports = []
         self.meta_routes = [f"{self.gateway}/v1/services/meta/meta-{i}" for i in range(1, 4)]
         self.metas = []
         for i in range(3):
             directory = self.work / f"meta-{i+1}"
             directory.mkdir()
-            process = self.start(
-                f"meta-{i+1}",
-                ["-gw", self.gateway, "server", "meta", "-c", self.empty,
-                 "--cluster-config", self.credentials / f"meta-{i+1}.json",
-                 "--listen", f"127.0.0.1:{self.meta_ports[i]}",
-                 "--advertise", f"http://127.0.0.1:{self.meta_ports[i]}",
-                 "--metadata", directory / "namespace.db", "--cluster-index", directory / "placement.db",
-                 "--authority-directory", directory / "authority", "--external-auth", "--auth-server", self.gateway,
-                 "--mesh-key", self.mesh_key, "--node-lease", "30s", "--maintenance-interval", "0",
-                 "--metadata-engine", "bbolt", "--cache", "", "--writeback=false", "--metadata-backup=false",
-                 "--codec", "raw", "--worker-mode", "local", "--chunk-size", "1MiB",
-                 "--read-cache-bytes", "0", "--read-ahead", "0", "--sync-mode", "backend",
-                 "--data-volume-bytes", "32MiB", "--data-volume-objects", "64", "--data-volume-slots", "64"],
-            )
+            argv = [
+                "-gw", self.gateway, "server", "meta", "-c", self.empty,
+                "--cluster-config", self.credentials / f"meta-{i+1}.json",
+                "--listen", f"127.0.0.1:{self.meta_ports[i]}",
+                "--advertise", f"http://127.0.0.1:{self.meta_ports[i]}",
+                "--metadata", directory / "namespace.db", "--cluster-index", directory / "placement.db",
+                "--authority-directory", directory / "authority", "--external-auth", "--auth-server", self.gateway,
+                "--mesh-key", self.mesh_key, "--node-lease", "30s", "--maintenance-interval", "0",
+                "--metadata-engine", "bbolt", "--cache", "", "--writeback=false", "--metadata-backup=false",
+                "--codec", "raw", "--worker-mode", "local", "--chunk-size", "1MiB",
+                "--read-cache-bytes", "0", "--read-ahead", "0", "--sync-mode", "backend",
+                "--data-volume-bytes", "32MiB", "--data-volume-objects", "64", "--data-volume-slots", "64",
+            ]
+            if self.args.pprof:
+                port = self.port()
+                self.meta_pprof_ports.append(port)
+                argv.extend(["--pprof-listen", f"127.0.0.1:{port}"])
+            process = self.start(f"meta-{i+1}", argv)
             self.metas.append(process)
         self.data_ports = [self.port() for _ in range(3)]
+        self.data_pprof_ports = []
         self.datas = []
         for i in range(3):
             directory = self.work / f"data-{i+1}"
             directory.mkdir()
-            process = self.start(
-                f"data-{i+1}",
-                ["-gw", self.gateway, "server", "data", "-c", self.empty,
-                 "--cluster-config", self.credentials / f"data-{i+1}.json",
-                 "--listen", f"127.0.0.1:{self.data_ports[i]}",
-                 "--advertise", f"http://127.0.0.1:{self.data_ports[i]}",
-                 "--directory", directory, "--heartbeat", "2s", "--mesh-key", self.mesh_key,
-                 "--request-timeout", "2m"],
-            )
+            argv = [
+                "-gw", self.gateway, "server", "data", "-c", self.empty,
+                "--cluster-config", self.credentials / f"data-{i+1}.json",
+                "--listen", f"127.0.0.1:{self.data_ports[i]}",
+                "--advertise", f"http://127.0.0.1:{self.data_ports[i]}",
+                "--directory", directory, "--heartbeat", "2s", "--mesh-key", self.mesh_key,
+                "--request-timeout", "2m",
+            ]
+            if self.args.pprof:
+                port = self.port()
+                self.data_pprof_ports.append(port)
+                argv.extend(["--pprof-listen", f"127.0.0.1:{port}"])
+            process = self.start(f"data-{i+1}", argv)
             self.datas.append(process)
+        if self.args.pprof:
+            eprint(
+                "pprof diagnostic listeners: "
+                f"meta={','.join(str(port) for port in self.meta_pprof_ports)} "
+                f"data={','.join(str(port) for port in self.data_pprof_ports)}"
+            )
 
         def discover():
             return read_json_url(
@@ -2685,6 +2709,8 @@ def parse_args(argv=None):
     parser.add_argument("--overwrite-artifacts", action="store_true",
                         help="allow explicit replacement of existing report/summary/manifest destinations")
     parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "full"), default="full")
+    parser.add_argument("--pprof", action="store_true",
+                        help="open loopback-only Go pprof listeners on all Meta/Data processes; diagnostic runs, not performance qualification")
     parser.add_argument("--stage-timeout", type=int, default=6 * 60 * 60, help="seconds per writer stage / snapshot command")
     parser.add_argument("--max-total-hours", type=float, default=12.0,
                         help="stop before a new stage after this wall-time budget")
