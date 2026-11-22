@@ -183,6 +183,69 @@ func inspectValidatedImage(ctx context.Context, filename string, expected Namesp
 	return opened, image, catalog, inspections, records, nil
 }
 
+// CheckNamespaceSnapshot consumes and validates one complete canonical
+// namespace interchange image without installing or modifying a destination.
+// The input is borrowed and is never closed. Supplying Bytes and SHA256 binds
+// the complete stream to the caller's Authority domain envelope; structural
+// checks still validate the catalog, every namespace, formats, markers,
+// records and references. Published and Durable are always false.
+func CheckNamespaceSnapshot(ctx context.Context, r io.Reader, expected NamespaceExpectation, limits NamespaceLimits) (info NamespaceInstallInfo, err error) {
+	if err = validateNamespaceExpectation(expected); err != nil {
+		return info, err
+	}
+	limits, err = namespaceLimits(limits)
+	if err != nil {
+		return info, err
+	}
+	if r == nil {
+		return info, errors.New("namespace snapshot reader is required")
+	}
+	if err = ctx.Err(); err != nil {
+		return info, err
+	}
+	image, err := os.CreateTemp("", ".compactfs-namespace-check-*")
+	if err != nil {
+		return info, err
+	}
+	imagePath := image.Name()
+	defer func() {
+		err = errors.Join(err, os.Remove(imagePath))
+	}()
+	hash := sha256.New()
+	size, err := io.Copy(io.MultiWriter(image, hash), contextReader{ctx, io.LimitReader(r, limits.MaxBytes+1)})
+	if err != nil {
+		return info, errors.Join(err, image.Close())
+	}
+	if size == 0 {
+		return info, errors.Join(errors.New("namespace snapshot is empty"), image.Close())
+	}
+	if size > limits.MaxBytes {
+		return info, errors.Join(errors.New("namespace snapshot exceeds size limit"), image.Close())
+	}
+	digest := hex.EncodeToString(hash.Sum(nil))
+	if expected.Bytes != 0 && size != expected.Bytes {
+		return info, errors.Join(fmt.Errorf("namespace snapshot size %d does not match expected %d", size, expected.Bytes), image.Close())
+	}
+	if expected.SHA256 != "" && !strings.EqualFold(digest, expected.SHA256) {
+		return info, errors.Join(errors.New("namespace snapshot SHA256 does not match expectation"), image.Close())
+	}
+	if err = image.Close(); err != nil {
+		return info, err
+	}
+	source, _, names, inspections, records, err := inspectValidatedImage(ctx, imagePath, expected, limits)
+	if err != nil {
+		return info, err
+	}
+	if err = source.Close(); err != nil {
+		return info, err
+	}
+	info = NamespaceInstallInfo{Bytes: size, SHA256: digest, Namespaces: len(names), Records: records, VolumeIDs: make(map[string]string, len(inspections))}
+	for id, inspection := range inspections {
+		info.VolumeIDs[id] = inspection.VolumeID
+	}
+	return info, nil
+}
+
 // InstallFreshNamespace consumes one complete namespace bbolt interchange
 // image, validates every namespace and replication marker, builds a private
 // native/bbolt/pebble destination, and publishes it without replacing any

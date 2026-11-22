@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/lfhy/compactfs/fs/chunk"
@@ -80,6 +81,72 @@ func newNamespaceInstallFixture(t *testing.T) namespaceInstallFixture {
 	}
 	fixture.image = image.Bytes()
 	return fixture
+}
+
+func TestCheckNamespaceSnapshotValidatesWithoutPublishing(t *testing.T) {
+	ctx := context.Background()
+	fixture := newNamespaceInstallFixture(t)
+	digest := sha256.Sum256(fixture.image)
+	expected := NamespaceExpectation{
+		Domain: "namespace", AppliedSequence: 7,
+		Bytes: int64(len(fixture.image)), SHA256: hex.EncodeToString(digest[:]),
+		Volumes: fixture.volumes, Formats: fixture.formats,
+	}
+	info, err := CheckNamespaceSnapshot(ctx, bytes.NewReader(fixture.image), expected, NamespaceLimits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Bytes != int64(len(fixture.image)) || info.SHA256 != expected.SHA256 ||
+		info.Namespaces != len(fixture.names) || info.Records < len(fixture.names) ||
+		len(info.VolumeIDs) != len(fixture.volumes) || info.Published || info.Durable {
+		t.Fatalf("namespace snapshot check info=%+v", info)
+	}
+	for id, want := range fixture.volumes {
+		if got := info.VolumeIDs[id]; got != want {
+			t.Fatalf("namespace %q volume=%q want=%q", id, got, want)
+		}
+	}
+}
+
+func TestCheckNamespaceSnapshotRejectsMalformedImages(t *testing.T) {
+	ctx := context.Background()
+	fixture := newNamespaceInstallFixture(t)
+	digest := sha256.Sum256(fixture.image)
+	valid := NamespaceExpectation{
+		Domain: "namespace", AppliedSequence: 7,
+		Bytes: int64(len(fixture.image)), SHA256: hex.EncodeToString(digest[:]),
+	}
+	tests := []struct {
+		name  string
+		image []byte
+		want  NamespaceExpectation
+	}{
+		{name: "empty", image: nil, want: valid},
+		{name: "truncated", image: fixture.image[:len(fixture.image)-1], want: valid},
+		{name: "wrong size", image: fixture.image, want: func() NamespaceExpectation { value := valid; value.Bytes++; return value }()},
+		{name: "wrong digest", image: fixture.image, want: func() NamespaceExpectation {
+			value := valid
+			value.SHA256 = strings.Repeat("0", sha256.Size*2)
+			return value
+		}()},
+		{name: "wrong domain watermark", image: fixture.image, want: func() NamespaceExpectation { value := valid; value.AppliedSequence++; return value }()},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := CheckNamespaceSnapshot(ctx, bytes.NewReader(test.image), test.want, NamespaceLimits{}); err == nil {
+				t.Fatal("malformed namespace snapshot was accepted")
+			}
+		})
+	}
+}
+
+func TestCheckNamespaceSnapshotHonorsCancellation(t *testing.T) {
+	fixture := newNamespaceInstallFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := CheckNamespaceSnapshot(ctx, bytes.NewReader(fixture.image), NamespaceExpectation{Domain: "namespace"}, NamespaceLimits{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled namespace snapshot check: %v", err)
+	}
 }
 
 func TestInstallFreshNamespaceAllEngines(t *testing.T) {
