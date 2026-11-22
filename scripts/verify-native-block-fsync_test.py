@@ -108,6 +108,34 @@ class DroppedSentinelTest(unittest.TestCase):
             RUNNER.verify_dropped_sentinel(self.args, report)
 
 
+class StartTestRecordTest(unittest.TestCase):
+    def test_start_test_returns_owned_process_record(self):
+        class Process:
+            pid = 4321
+
+            def poll(self):
+                return None
+
+            def wait(self, timeout=None):
+                return 0
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = pathlib.Path(temporary) / "inject.log"
+            binary = pathlib.Path(temporary) / "fault.test"
+            binary.write_bytes(b"test binary")
+            with mock.patch.object(RUNNER.subprocess, "Popen", return_value=Process()) as popen, mock.patch.object(
+                RUNNER,
+                "process_info",
+                return_value={"pgid": 4321, "start_ticks": 123},
+            ), mock.patch.object(RUNNER, "process_argv", return_value=[str(binary)]):
+                record = RUNNER.start_test(binary, {"A": "B"}, output)
+        self.assertEqual(record["pid"], 4321)
+        self.assertEqual(record["start_ticks"], 123)
+        self.assertEqual(record["argv"], [str(binary)])
+        self.assertEqual(record["log"], str(output))
+        self.assertIs(record["process"], popen.return_value)
+
+
 class CleanupContinuationTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

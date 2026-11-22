@@ -595,6 +595,7 @@ def start_test(binary, env, output_path):
         )
     finally:
         os.close(fd)
+    record = {}
     try:
         info = process_info(process.pid)
         if info is None or info["pgid"] != process.pid:
