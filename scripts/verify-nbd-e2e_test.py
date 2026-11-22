@@ -139,6 +139,10 @@ class OwnershipTest(unittest.TestCase):
 
 
 class CleanBuildTest(unittest.TestCase):
+    def test_process_visible_argv_omits_explicit_empty_arguments(self):
+        self.assertEqual(RUNNER.process_visible_argv(["bin", "--cache", "", "--read-only"]),
+                         ["bin", "--cache", "--read-only"])
+
     def test_server_leader_waits_for_child_exec(self):
         class Process:
             pid = 9876

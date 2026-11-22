@@ -145,6 +145,11 @@ def process_argv(pid, limit=256 << 10):
     return [part.decode(errors="replace") for part in raw.split(b"\0") if part]
 
 
+def process_visible_argv(argv):
+    """Match /proc/PID/cmdline, which omits empty argument strings."""
+    return [str(item) for item in argv if str(item)]
+
+
 def run(argv, timeout, cwd=None, env=None, check=True):
     started = time.monotonic()
     process = subprocess.Popen(
@@ -501,12 +506,13 @@ def start_server(binary, state, device, size_text, read_only, log_path):
         argv += ["--read-only", "--cache", ""]
     else:
         argv += ["--cache", state / "cache", "--cache-bytes", "128MiB", "--size", size_text]
-    expected_argv = [str(item) for item in argv]
+    launch_argv = [str(item) for item in argv]
+    expected_argv = process_visible_argv(launch_argv)
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC | os.O_NOFOLLOW
     fd = os.open(log_path, flags, 0o600)
     try:
         process = subprocess.Popen(
-            expected_argv,
+            launch_argv,
             stdin=subprocess.DEVNULL,
             stdout=fd,
             stderr=subprocess.STDOUT,

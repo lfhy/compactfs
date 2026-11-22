@@ -1,6 +1,6 @@
 # 当前阶段
 
-- 2026-11-23 真实 `/dev/nbd0` 运行已开始，并暴露/修复三个 harness 缺陷：linked worktree 构建的 Go ELF 没有 VCS stamp，改为一次性 shared clone 的 detached checkout；server 停止后活动 `connections=0` 是自然终态，旧检查误要求仍≥4，改为校验 requests/write bytes/flushes/trims/errors；冷启动在子进程 exec 前过早读取 argv/PGID，改为有界轮询。对应失败报告保留在 `/srv/compactfs-xfs/disk4/cpfs-nbd-realdevice-{ec2253f2...,c6f2e0a2...,1ae6df38...}/evidence/report.json`，不得改写为 PASS。修复提交与最终真实报告待完成。
+- 2026-11-23 真实 `/dev/nbd0` 运行已开始，并暴露/修复四个 harness 缺陷：linked worktree 构建的 Go ELF 没有 VCS stamp，改为一次性 shared clone 的 detached checkout；server 停止后活动 `connections=0` 是自然终态，旧检查误要求仍≥4，改为校验 requests/write bytes/flushes/trims/errors；冷启动在子进程 exec 前过早读取 argv/PGID，改为有界轮询；只读服务显式空 `--cache ""` 不出现在 `/proc` cmdline，期望 argv 改为按进程可见参数归一化。对应失败报告保留在 `/srv/compactfs-xfs/disk4/cpfs-nbd-realdevice-{ec2253f2...,c6f2e0a2...,1ae6df38...,48a5fd6f...}/evidence/report.json`，不得改写为 PASS。修复提交与最终真实报告待完成。
 
 - 2026-11-23 干净 `d23299d` 的九种阵列布局已在同一 XFS 的本机目录上真实 PASS：single/raid0/raid1/raid5/raid6/raid10/raid50/raid60/ec 均完成健康 FUSE 写读、`sync`、完整 8,668,228-byte SHA 校验；除 single/raid0 外的布局按容错边界丢失成员后降级完整读回，各修复 6 个对象，并删除本机 metadata DB 后从 backend 重建、再次读回和写入。raid1 还负控第二个 daemon mount。`result.json` SHA `535fd67...dd8f9`，run.log SHA `bf7660c...4d403`；详见[报告](../../docs/multiwriter-arrays-nine-layout-d23299d.md)与[精简 JSON](../../docs/multiwriter-arrays-nine-layout-d23299d-summary.json)。成员都是目录，不是物理盘；不含并发 Writer/partial stripe/重建中写，不能升级阵列多 Writer 安全结论。
 
