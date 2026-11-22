@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 `/data1` 顶层散落测试工件已完成可恢复清理：264 个未被当前 Git 引用、未被进程打开、名称/扩展名符合 CompactFS 测试输出的顶层文件先复制到 `/srv/compactfs-xfs/disk4/data1-loose-20261123i.GSB5IH`，逐文件 SHA-256/size/mode/mtime 全部一致，`sha256sum -c` 264/264 OK 后删除源；后置独立检查 264/264 payload present、0 missing、0 source present。逻辑 3,767,923 B，`/data1` used 净减少 6,316,032 B，inode 减少 264；归档仍占 disk4，不是物理擦除。没有触碰用户/AI/模型/FPGA/xfstests/多 Writer 证据或活动 worktree，剩余 54 个 name-matched 文件仍被引用或类型不匹配。详见[清理记录](../../docs/data1-loose-cleanup-20261123i.md)与[精简 JSON](../../docs/data1-loose-cleanup-20261123i-summary.json)。
+
 - 2026-11-23 `/data1` stale worktree registry 已清理：先保存 before/dry-run，再执行 `git worktree prune -v`，139 个缺失注册被移除，306→167，立即复跑 dry-run 为0。原始四文件和 SHA 在 `/srv/compactfs-xfs/disk4/cpfs-worktree-prune-20261123h.ZivUYI`；没有删除、移动或改写 `/data1` 文件，9 个仍位于 `/data1` 的 live worktree 与受保护用户/证据目录均未触碰。证据见[清理记录](../../docs/data1-worktree-prune-20261123h.md)与[精简 JSON](../../docs/data1-worktree-prune-20261123h-summary.json)。
 
 

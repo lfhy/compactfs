@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "kind": "data1-loose-artifact-cleanup",
+  "date": "2026-11-23",
+  "status": "pass",
+  "archive_root": "/srv/compactfs-xfs/disk4/data1-loose-20261123i.GSB5IH",
+  "selection": {
+    "top_level_only": true,
+    "name_prefixes": ["compactfs-", "cpfs-"],
+    "extensions": [".json", ".log", ".txt", ".mod", ".sum", ".patch", ".pprof", ".prof", "current", "-current-path.txt", ".current"],
+    "excluded_referenced_by_tracked_git": true,
+    "excluded_open_by_process": true,
+    "excluded_protected_paths": true
+  },
+  "result": {
+    "source_entries": 264,
+    "payload_files": 264,
+    "missing_archive_entries": 0,
+    "sources_still_present": 0,
+    "logical_bytes": 3767923,
+    "archive_du_bytes": 3804719,
+    "archive_allocated_bytes": 4513792,
+    "sha256_verification": "264/264 OK"
+  },
+  "data1": {
+    "used_before_bytes": 2320946249728,
+    "used_after_bytes": 2320939933696,
+    "used_released_bytes": 6316032,
+    "available_before_bytes": 1517934145536,
+    "available_after_bytes": 1517940461568,
+    "inode_used_before": 1562341,
+    "inode_used_after": 1562077,
+    "inode_released": 264,
+    "remaining_name_matched_top_level_files": 54
+  },
+  "hashes": {
+    "source_list_sha256": "50f80699143da9a3edc214b73bb4bc99e2f70d42b9b560cf055da720f3f7ad56",
+    "sha256sums_file_sha256": "f88da0dccef543b5b83bfba86ae9f3827d4adde7a92331b77743b8b9191fa4cb"
+  },
+  "boundaries": [
+    "This is a recoverable copy-and-verify archive, not physical erasure.",
+    "Only unreferenced top-level loose test artifacts were moved; referenced evidence, live worktrees, user data, AI/model data, FPGA sources/results, xfstests and multiwriter evidence were not touched.",
+    "The delete step is not counted as pass unless every archived file matches source SHA-256, size, mode and mtime before unlinking.",
+    "An error in the final reporting expression occurred after all 264 sources had been deleted; independent post-delete verification confirmed 264/264 archived payloads, zero missing entries and zero source paths still present.",
+    "No claim is made that the remaining 54 name-matched files are disposable or that the protected user data can be removed."
+  ]
+}
