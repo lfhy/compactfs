@@ -451,8 +451,6 @@ def main():
         return value
 
     def capture_process(item, expected, host):
-        if not args.crosshost_multiwriter:
-            return
         if host == 'remote':
             ssh(['python3', '-c', REMOTE_WAIT_FILE, item['pidfile'], '10'], timeout=15)
             value = read_process_identity(item['pidfile'], expected, host)
@@ -1637,32 +1635,31 @@ print(json.dumps(before))'''
             except BaseException as error:
                 cleanup.append(item['name']+': '+repr(error))
         residual = []
-        if args.crosshost_multiwriter:
-            for item in processes:
-                if not item.get('identity'):
-                    cleanup.append(item['name']+': missing captured process identity')
-                    continue
-                try:
-                    if residual_item(item):
-                        residual.append(item['identity'])
-                except BaseException as error:
-                    cleanup.append(item['name']+': residual verification failed: '+repr(error))
-            if residual:
-                cleanup.append('owned process residuals: '+repr([(item['host'], item['pid']) for item in residual]))
-            report['cleanup'] = {
-                'status': 'clean' if not residual and not cleanup else 'failed',
-                'owned_process_count': len(processes),
-                'residual_owned_processes': residual,
-                'processes': [{'name': item['name'], 'stopped': bool(item.get('stopped')),
-                               'identity': item.get('identity')} for item in processes],
-                'remote_runtime_preserved_for_evidence': remote_root if not args.local_only else None,
-            }
+        for item in processes:
+            if not item.get('identity'):
+                cleanup.append(item['name']+': missing captured process identity')
+                continue
+            try:
+                if residual_item(item):
+                    residual.append(item['identity'])
+            except BaseException as error:
+                cleanup.append(item['name']+': residual verification failed: '+repr(error))
+        if residual:
+            cleanup.append('owned process residuals: '+repr([(item['host'], item['pid']) for item in residual]))
+        report['cleanup'] = {
+            'status': 'clean' if not residual and not cleanup else 'failed',
+            'owned_process_count': len(processes),
+            'residual_owned_processes': residual,
+            'processes': [{'name': item['name'], 'stopped': bool(item.get('stopped')),
+                           'identity': item.get('identity')} for item in processes],
+            'remote_runtime_preserved_for_evidence': remote_root if not args.local_only else None,
+        }
         for link in links.values():
             try:
                 link.close()
             except BaseException as error:
                 cleanup.append('Raft relay '+str(link.port)+': '+repr(error))
-        if args.crosshost_multiwriter and 'cleanup' in report:
+        if 'cleanup' in report:
             if cleanup and report['cleanup'].get('status') == 'clean':
                 report['cleanup']['status'] = 'failed'
             report['cleanup']['errors'] = cleanup
