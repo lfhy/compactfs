@@ -638,7 +638,7 @@ func OpenNamespace(ctx context.Context, engine Engine) (*Namespace, error) {
 	if engine == nil {
 		return nil, errors.New("metadata engine is nil")
 	}
-	if _, scoped := engine.(*scopedEngine); !scoped {
+	if _, scoped := engine.(scopedView); !scoped {
 		names, err := ReadNamespaces(ctx, engine)
 		if err != nil {
 			return nil, err

@@ -130,9 +130,9 @@ func NewHomeWriter(ctx context.Context, base Engine, config HomeConfig) (*HomeWr
 
 func homeOwnerKey(base Engine, domain string) string {
 	var prefix []byte
-	if scoped, ok := base.(*scopedEngine); ok {
-		prefix = scoped.prefix
-		base = scoped.base
+	if scoped, ok := base.(scopedView); ok {
+		prefix = scoped.scopePrefix()
+		base = scoped.scopedBase()
 	}
 	v := reflect.ValueOf(base)
 	if v.IsValid() && v.Kind() == reflect.Pointer {

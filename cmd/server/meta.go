@@ -216,7 +216,7 @@ func (c *Command) runMeta(ctx context.Context, cfg cluster.Config) (result error
 			delivery.Close()
 		}
 	}()
-	services, err := c.openNamespaceServices(ctx, cfg, namespace, store, authority, registry, issuer, authenticate, authKeys, registration, nil)
+	services, err := c.openNamespaceServices(ctx, cfg, namespace, store, authority, registry, issuer, authenticate, authKeys, registration, nil, nil, false)
 	if err != nil {
 		return err
 	}

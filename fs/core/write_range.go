@@ -7,14 +7,8 @@ import (
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
-// commitAdmissionEngine is implemented by the strict replicated metadata
-// engine, which evaluates meta.CommitAdmission inside the authority gate.
-type commitAdmissionEngine interface {
-	HonorsCommitAdmission()
-}
-
 func implementsCommitAdmission(store meta.Engine) bool {
-	_, ok := store.(commitAdmissionEngine)
+	_, ok := store.(meta.CommitAdmissionEngine)
 	return ok
 }
 

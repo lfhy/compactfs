@@ -28,10 +28,14 @@ func Scope(base Engine, namespaceID string) (Engine, error) {
 	if base == nil || !validNamespaceID(namespaceID) {
 		return nil, errors.New("metadata base and valid namespace ID required")
 	}
-	if _, ok := base.(*scopedEngine); ok {
+	if _, ok := base.(scopedView); ok {
 		return nil, errors.New("cannot scope an already scoped metadata engine")
 	}
-	return &scopedEngine{base: base, prefix: namespaceScopePrefix(namespaceID)}, nil
+	scoped := &scopedEngine{base: base, prefix: namespaceScopePrefix(namespaceID)}
+	if _, ok := base.(CommitAdmissionEngine); ok {
+		return &scopedAdmissionEngine{scopedEngine: scoped}, nil
+	}
+	return scoped, nil
 }
 
 func namespaceScopePrefix(namespaceID string) []byte {
@@ -51,6 +55,23 @@ type scopedEngine struct {
 	base   Engine
 	prefix []byte
 }
+
+// scopedView recognizes both the borrowed and admission-aware views without
+// depending on their concrete wrapper type. The embedded form promotes the
+// same identity methods, including from scopedAdmissionEngine.
+type scopedView interface {
+	scopedBase() Engine
+	scopePrefix() []byte
+}
+
+func (s *scopedEngine) scopedBase() Engine  { return s.base }
+func (s *scopedEngine) scopePrefix() []byte { return s.prefix }
+
+// scopedAdmissionEngine is selected at construction time so a wrapper never
+// advertises fencing support that its base cannot enforce.
+type scopedAdmissionEngine struct{ *scopedEngine }
+
+func (*scopedAdmissionEngine) HonorsCommitAdmission() {}
 
 func (s *scopedEngine) View(ctx context.Context, fn func(ReadTx) error) error {
 	return s.base.View(ctx, func(tx ReadTx) error { return fn(scopedReadTx{tx: tx, prefix: s.prefix}) })
@@ -185,7 +206,7 @@ func EnsureNamespaces(ctx context.Context, engine Engine, requested map[string]s
 	if engine == nil {
 		return errors.New("metadata engine required")
 	}
-	if _, scoped := engine.(*scopedEngine); scoped {
+	if _, scoped := engine.(scopedView); scoped {
 		return errors.New("namespace catalog requires the unscoped metadata engine")
 	}
 	wanted, err := canonicalNamespaceNames(requested)
@@ -229,7 +250,7 @@ func ReconcileNamespaces(ctx context.Context, engine Engine, requested map[strin
 	if engine == nil {
 		return errors.New("metadata engine required")
 	}
-	if _, scoped := engine.(*scopedEngine); scoped {
+	if _, scoped := engine.(scopedView); scoped {
 		return errors.New("namespace catalog requires the unscoped metadata engine")
 	}
 	wanted, err := canonicalNamespaceNames(requested)

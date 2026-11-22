@@ -8,6 +8,13 @@ import "context"
 // must not recursively update, commit or wait on the metadata engine.
 type CommitAdmission func(context.Context) error
 
+// CommitAdmissionEngine is implemented by a metadata engine that runs
+// CommitAdmission inside the same durable serialization point as its update.
+// Wrappers must expose this method only when their underlying engine does.
+type CommitAdmissionEngine interface {
+	HonorsCommitAdmission()
+}
+
 type commitAdmissionKey struct{}
 
 // WithCommitAdmission attaches an optional admission check to one metadata

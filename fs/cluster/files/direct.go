@@ -14,6 +14,7 @@ import (
 	"github.com/lfhy/compactfs/fs/cluster"
 	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
+	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
 )
@@ -65,11 +66,12 @@ type writeLease struct {
 	append          bool
 	window          bool
 	objects         map[string]*preparedObject
+	durable         *writerlease.Record
 }
 type externalFile interface {
 	ExternalSnapshot(context.Context) (meta.Entry, error)
-	CommitExternalBefore(context.Context, string, int64, []core.ExternalChunk, time.Time) (meta.Entry, error)
-	CommitExternalWindow(context.Context, int64, chunk.Ref, core.ExternalChunk, time.Time) (meta.Entry, error)
+	CommitExternalBeforeAdmitted(context.Context, string, int64, []core.ExternalChunk, time.Time, meta.CommitAdmission) (meta.Entry, error)
+	CommitExternalWindowAdmitted(context.Context, int64, chunk.Ref, core.ExternalChunk, time.Time, meta.CommitAdmission) (meta.Entry, error)
 }
 type storedReferences interface {
 	StoredReference(context.Context, string, int64) (chunk.Ref, error)
@@ -104,12 +106,32 @@ func (s *Server) revokeLeases(handle, session string) {
 }
 
 func (s *Server) dropLease(id string) {
-	if l := s.leases[id]; l != nil && s.cfg.Store != nil {
-		for _, obj := range l.objects {
-			s.cfg.Store.ReleasePrepared(obj.prepared)
+	if l := s.leases[id]; l != nil {
+		if s.cfg.Store != nil {
+			for _, obj := range l.objects {
+				s.cfg.Store.ReleasePrepared(obj.prepared)
+			}
+		}
+		if l.durable != nil {
+			s.releaseDurableLease(*l.durable)
 		}
 	}
 	delete(s.leases, id)
+}
+
+// releaseDurableLease runs off the server request lock. A failed release is
+// safe because admission rejects the plan at its recorded expiry.
+func (s *Server) releaseDurableLease(record writerlease.Record) {
+	if s.cfg.Leases == nil {
+		return
+	}
+	s.releaseWG.Add(1)
+	go func() {
+		defer s.releaseWG.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = s.cfg.Leases.Release(ctx, record.ID, record.Epoch)
+	}()
 }
 func (s *Server) grants(ctx context.Context, p cluster.Principal, rec clusterstore.Record, op clusterdata.Operation, planID, upload, attempt string, expiry time.Time) ([]dataGrant, error) {
 	var result []dataGrant
@@ -335,17 +357,34 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 			// belongs to the lease, but no EOF changes before the final CAS.
 			q.Size = min(q.Size, cs-e.Size%cs)
 		}
-		dp, err := s.makeDirectPlan(ctx, p, q, f, e, writing)
-		if err != nil {
-			return failure(err), nil
-		}
+		var id string
+		var durable *writerlease.Record
 		if writing {
-			id, err := cluster.NewSecret()
+			id, err = cluster.NewSecret()
 			if err != nil {
 				return failure(err), nil
 			}
+			if s.cfg.Leases != nil {
+				record, err := s.cfg.Leases.Acquire(ctx, writerlease.Request{ID: id, NamespaceID: s.cfg.NamespaceID, FileID: f.file.Inode(), WriterID: p.ID, SessionID: q.Session, HandleID: q.Handle, Start: q.Offset, End: end, Exclusive: !window, TTL: s.cfg.PlanTTL})
+				if err != nil {
+					return failure(s.leaseError(err)), nil
+				}
+				durable = &record
+			}
+		}
+		dp, err := s.makeDirectPlan(ctx, p, q, f, e, writing)
+		if err != nil {
+			if durable != nil {
+				s.releaseDurableLease(*durable)
+			}
+			return failure(err), nil
+		}
+		if durable != nil && durable.Expires.Before(dp.Expires) {
+			dp.Expires = durable.Expires
+		}
+		if writing {
 			dp.ID = id
-			s.leases[id] = &writeLease{plan: dp, file: f, session: q.Session, handle: q.Handle, end: end, append: appending, window: window, objects: map[string]*preparedObject{}}
+			s.leases[id] = &writeLease{plan: dp, file: f, session: q.Session, handle: q.Handle, end: end, append: appending, window: window, objects: map[string]*preparedObject{}, durable: durable}
 		}
 		return reply{Direct: &dp}, nil
 	}
@@ -490,11 +529,33 @@ func (s *Server) commitDirect(ctx context.Context, ef externalFile, l *writeLeas
 		patches[i] = core.ExternalChunk{Index: index, Ref: ref}
 	}
 	if l.window {
-		_, err := ef.CommitExternalWindow(ctx, l.plan.Size, l.plan.Ref.ref(), patches[0], l.plan.Expires)
+		_, err := ef.CommitExternalWindowAdmitted(ctx, l.plan.Size, l.plan.Ref.ref(), patches[0], l.plan.Expires, s.leaseAdmission(l))
 		return err
 	}
-	_, err := ef.CommitExternalBefore(ctx, l.plan.Version, newSize, patches, l.plan.Expires)
+	_, err := ef.CommitExternalBeforeAdmitted(ctx, l.plan.Version, newSize, patches, l.plan.Expires, s.leaseAdmission(l))
 	return err
+}
+
+func (s *Server) leaseAdmission(l *writeLease) meta.CommitAdmission {
+	if s.cfg.Leases == nil {
+		return nil
+	}
+	if l.durable == nil {
+		return func(context.Context) error { return writerlease.ErrStale }
+	}
+	record := *l.durable
+	return func(ctx context.Context) error { return s.cfg.Leases.Validate(ctx, record) }
+}
+
+func (s *Server) leaseError(err error) error {
+	switch {
+	case errors.Is(err, writerlease.ErrConflict), errors.Is(err, writerlease.ErrCapacity):
+		return errors.Join(syscall.EAGAIN, err)
+	case errors.Is(err, writerlease.ErrStale):
+		return errors.Join(syscall.ESTALE, err)
+	default:
+		return err
+	}
 }
 
 func (s *Server) lookupContent(ctx context.Context, l *writeLease, probe contentProbe) (directObject, error) {

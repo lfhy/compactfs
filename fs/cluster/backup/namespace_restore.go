@@ -18,6 +18,7 @@ import (
 	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
+	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/replica"
 	"github.com/lfhy/compactfs/utils"
@@ -349,6 +350,13 @@ func appendNamespaceRestore(ctx context.Context, directory, namespace, placement
 		return clustermeta.Status{}, err
 	}
 	defer index.Close()
+	leases, err := writerlease.New(authority, writerlease.DefaultMax)
+	if err != nil {
+		return clustermeta.Status{}, err
+	}
+	if err = leases.Replay(ctx); err != nil {
+		return clustermeta.Status{}, err
+	}
 	if err = authority.Register("placement", index.Apply); err != nil {
 		return clustermeta.Status{}, err
 	}

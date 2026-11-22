@@ -132,6 +132,7 @@ compactfs/
 | `fs/cluster/data/` | HTTP immutable对象、入口竞速与流式forward | [AGENTS](../fs/cluster/data/AGENTS.md) |
 | `fs/cluster/placement/` | 容量权重RF3、DataVolume内存路由/整卷CAS迁移、内容去重及显式GC | [AGENTS](../fs/cluster/placement/AGENTS.md) |
 | `fs/cluster/files/` | 共享文件RPC、直连版本租约、批量读STS与远程core.Access | [AGENTS](../fs/cluster/files/AGENTS.md)、[协议说明](../fs/cluster/files/README.md) |
+| `fs/cluster/writerlease/` | Meta Authority 中的持久范围 Writer Lease、epoch、FenceAll 与 WAL 重放 | [AGENTS](../fs/cluster/writerlease/AGENTS.md) |
 | `fs/cluster/authority/` | 统一应用WAL、Raft状态机适配、quorum门禁及离线恢复材料 | [AGENTS](../fs/cluster/authority/AGENTS.md) |
 | `fs/cluster/backup/` | 协调三库与单scope备份、独立manifest、当前全库保留的单空间恢复 | [AGENTS](../fs/cluster/backup/AGENTS.md) |
 | `fs/core/` | 共享文件引擎、队列、读取、统计快照和日志ring | [AGENTS](../fs/core/AGENTS.md) |

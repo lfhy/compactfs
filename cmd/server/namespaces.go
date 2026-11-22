@@ -18,6 +18,7 @@ import (
 	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
+	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/namespace"
 	"github.com/lfhy/compactfs/fs/option"
@@ -159,7 +160,7 @@ func (s *namespaceServices) reconcileCatalog(ctx context.Context, engine meta.En
 	return nil
 }
 
-func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config, engine meta.Engine, store *clusterstore.Store, authority *cluster.Authority, registry *cluster.Registry, issuer cluster.Issuer, authenticate cluster.Authenticator, keys map[string]cluster.Identity, other cluster.RPCHandler, gate func(context.Context) error, replicas ...*cm.Authority) (_ *namespaceServices, err error) {
+func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config, engine meta.Engine, store *clusterstore.Store, authority *cluster.Authority, registry *cluster.Registry, issuer cluster.Issuer, authenticate cluster.Authenticator, keys map[string]cluster.Identity, other cluster.RPCHandler, gate func(context.Context) error, leases *writerlease.Manager, requireLeases bool, replicas ...*cm.Authority) (_ *namespaceServices, err error) {
 	accounts, err := c.openAccounts(ctx, cfg)
 	if err != nil {
 		return nil, err
@@ -268,7 +269,7 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 		if _, err := ns.EnableChangeJournal(1024); err != nil {
 			return nil, errors.Join(err, runtime.Close())
 		}
-		fileConfig := clusterfs.ServerConfig{NamespaceID: id, FileSystem: runtime.FileSystem, Store: scopedStore, DataKeys: cfg.NodeKeys, Encoder: runtime.Codec.Name(), Gate: gate, ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: keys, Authenticate: authenticate, Issue: issuer, Authority: authority, Compute: compute, Admission: admission}
+		fileConfig := clusterfs.ServerConfig{NamespaceID: id, FileSystem: runtime.FileSystem, Store: scopedStore, DataKeys: cfg.NodeKeys, Encoder: runtime.Codec.Name(), Gate: gate, ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: keys, Authenticate: authenticate, Issue: issuer, Authority: authority, Leases: leases, RequireDurableLeases: requireLeases, Compute: compute, Admission: admission}
 		fileConfig.ReadMetadataChanges = func(ctx context.Context, after meta.ChangeCursor, limit int) (meta.ChangePage, error) {
 			if err := ctx.Err(); err != nil {
 				return meta.ChangePage{}, err

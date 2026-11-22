@@ -21,6 +21,7 @@
 - Close失败保留共享文件与句柄；停止RPC后仍可用新context重试，等待后台任务/文件锁遵守期限。服务器文件同步错误不能把内部副本取消映射为EINTR，避免系统调用无限自动重试。
 
 - direct 写入：Meta 单 inode 租约/完整版本 → 批量内容去重探测 → miss 才编码/分配 DataVolume → RF3 同表示上传 → 签名 receipt → placement 发布 → backend/history 元数据提交。每次 Write 已确认 backend；proxy 只改变路由。完整覆盖不读旧数据，raw fixed 借用请求拥有的不可变 buffer 到三个 PUT 全部退出。
+- 严格 Meta 的 direct 写计划在 Data 上传前取得 Authority 持久 `writer-lease`，计划 ID 即 lease ID；窗口范围可并行，扩长/append/截断为 Exclusive。`direct.commit` 的 external metadata admission 在共享 Authority gate 内验证 namespace/inode/writer/session/handle/range/epoch/fence/expiry，撤销或换代后返回 stale 类错误且不发布旧映射。新 term 必须先 FenceAll 才开放服务；`RequireDurableLeases` 缺 manager 拒绝启动，缺 durable token 的 admission fail closed。Release 异步、失败可等过期，但关闭时必须等待释放任务结束。
 - 双入口写入有签名 HEAD 探测，成功入口按 node/incarnation/地址缓存一分钟，上限1024；失败只失效缓存，不自动重放 PUT。读取竞速由 data 管理，解码和完整窗口校验后才交付。
 
 - compute.members/plan 只向 writer 发放 compute-only STS；调度不授予数据或元数据写权限。客户端有界刷新租约成员，按网络/排队成本选节点并保留同格式 CPU 回退；proxy 同样经 /nodes 路由。

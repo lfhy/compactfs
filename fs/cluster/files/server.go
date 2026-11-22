@@ -15,6 +15,7 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
 	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
+	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/option"
@@ -54,6 +55,8 @@ type ServerConfig struct {
 	ClusterID, NodeID           string
 	Keys                        map[string]cluster.Identity
 	Authority                   *cluster.Authority
+	Leases                      *writerlease.Manager
+	RequireDurableLeases        bool
 	Issue                       cluster.Issuer
 	Authenticate                cluster.Authenticator
 	MaxIO, MaxHandles, MaxPlans int
@@ -108,6 +111,7 @@ type Server struct {
 	ctx              context.Context
 	cancel           context.CancelFunc
 	wg               sync.WaitGroup
+	releaseWG        sync.WaitGroup
 	closed           bool
 	metadataInstance string
 	metadataWatchers map[string]struct{}
@@ -116,6 +120,9 @@ type Server struct {
 func NewServer(cfg ServerConfig) (*Server, error) {
 	if cfg.FileSystem == nil || cfg.Authority == nil || cfg.ClusterID == "" || cfg.NodeID == "" {
 		return nil, errors.New("filesystem, authority, cluster and node identity required")
+	}
+	if cfg.RequireDurableLeases && cfg.Leases == nil {
+		return nil, errors.New("strict file service requires durable writer leases")
 	}
 	for id, child := range cfg.Namespaces {
 		if id == cfg.NamespaceID || child == nil || child.cfg.NamespaceID != id || len(child.cfg.Namespaces) != 0 || child.cfg.ClusterID != cfg.ClusterID || child.cfg.NodeID != cfg.NodeID {
@@ -965,6 +972,7 @@ func (s *Server) Close(ctx context.Context) error {
 	for id := range s.leases {
 		s.dropLease(id)
 	}
+	s.releaseWG.Wait()
 	var result error
 	for id, r := range s.references {
 		if err := r.reference.Close(ctx); err != nil {

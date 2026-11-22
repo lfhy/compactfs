@@ -123,7 +123,7 @@ func TestEventualMetaOnlineAuthCatalogReplaysAllNamespaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closeAuth()
-	services, err := command.openNamespaceServices(ctx, cfg, home, store, authority, registry, issuer, authenticate, keys, registry.Handle, nil)
+	services, err := command.openNamespaceServices(ctx, cfg, home, store, authority, registry, issuer, authenticate, keys, registry.Handle, nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}

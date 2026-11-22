@@ -134,7 +134,7 @@ func NamespaceReplacementMutations(ctx context.Context, current, selected, names
 	if err != nil {
 		return nil, err
 	}
-	prefix := scoped.(*scopedEngine).prefix
+	prefix := scoped.(scopedView).scopePrefix()
 	var payloads [][]byte
 	var batch []replicatedOperation
 	size, total := 0, 0

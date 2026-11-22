@@ -20,6 +20,7 @@ import (
 	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 	clustergateway "github.com/lfhy/compactfs/fs/cluster/gateway"
 	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
+	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/replica"
 	"github.com/lfhy/compactfs/utils"
@@ -60,6 +61,10 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, authority.Close()) }()
+	leases, err := writerlease.New(authority, 4096)
+	if err != nil {
+		return err
+	}
 	tickets, err := cfg.Authority()
 	if err != nil {
 		return err
@@ -255,6 +260,8 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	var serviceCancel context.CancelFunc
 	var serviceTerm uint64
 	var serviceActivation uint64
+	var leaseFenceTerm uint64
+	var leaseFenceActivation uint64
 	closeServices := func() {
 		active.Store(nil)
 		backupMu.Lock()
@@ -279,6 +286,16 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		}
 		if services == nil && v.Active {
 			serviceCtx, stop := context.WithCancel(life)
+			if leaseFenceTerm != v.Term || leaseFenceActivation != v.Activation {
+				if _, err := leases.FenceAll(serviceCtx, "Meta activation generation "+v.Incarnation); err != nil {
+					stop()
+					if life.Err() != nil {
+						return nil
+					}
+					continue
+				}
+				leaseFenceTerm, leaseFenceActivation = v.Term, v.Activation
+			}
 			c.storage = c.storage.WithoutMetadataBackup()
 			if err := store.BindAuthorityIdentity(serviceCtx); err != nil {
 				stop()
@@ -287,7 +304,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 				}
 				continue
 			}
-			opened, err := c.openNamespaceServices(serviceCtx, cfg, namespace, store, tickets, registry, issuer, authenticate, authKeys, other, authority.Check, authority)
+			opened, err := c.openNamespaceServices(serviceCtx, cfg, namespace, store, tickets, registry, issuer, authenticate, authKeys, other, authority.Check, leases, true, authority)
 			if err != nil {
 				stop()
 				if life.Err() != nil {

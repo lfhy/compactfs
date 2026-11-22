@@ -8,6 +8,7 @@
 | `github.com/lfhy/compactfs/fs/cluster/authority` | `authority` | Meta/Auth共用应用WAL、确定Apply、quorum门禁与共识适配 |
 | `github.com/lfhy/compactfs/fs/cluster/placement` | `placement` | RF3位置索引、对象发布、修复和再均衡 |
 | `github.com/lfhy/compactfs/fs/cluster/files` | `files` | 远程core.Access、文件会话与传输计划 |
+| `github.com/lfhy/compactfs/fs/cluster/writerlease` | `writerlease` | 持久范围 Writer Lease、epoch 与 FenceAll |
 | `github.com/lfhy/compactfs/fs/cluster/backup` | `backup` | 协调镜像、manifest及离线恢复 |
 | `github.com/lfhy/compactfs/fs/cluster/data` | `data` | 不可变对象HTTP流、完整性与签名回执 |
 | `github.com/lfhy/compactfs/fs/cluster/gateway` | `gateway` | 对等发现、服务租约与HTTP/WS转发 |
