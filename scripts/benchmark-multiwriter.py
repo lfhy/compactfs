@@ -452,6 +452,30 @@ def percentile_from_buckets(histogram, percent):
     return max(counts)
 
 
+def measurement_semantics(action, effective_seconds, pages, entries):
+    is_list = action == "list"
+    return {
+        "throughput_unit": "entries_per_second" if is_list else "operations_per_second",
+        "latency_unit": "directory_page" if is_list else "operation",
+        "pages_per_second": round(pages / effective_seconds, 3) if is_list and effective_seconds > 0 else None,
+        "entries_per_page": round(entries / pages, 3) if is_list and pages else None,
+        "comparison_class": "ordered_observed_only",
+        "dataset_reuse": action in {"random_write", "append", "rename"},
+    }
+
+
+def object_limit_resolution(files_high_water, directories_high_water, entries_high_water):
+    reached = files_high_water == MAX_OBJECTS and directories_high_water == 0 and entries_high_water == MAX_OBJECTS
+    return (
+        "regular files, benchmark-created directories, total namespace entries, and measured operation "
+        "records are separately enforced at <=1,000,000; this run observed "
+        f"files_high_water={files_high_water}, directories_high_water={directories_high_water}, "
+        f"namespace_entries_high_water={entries_high_water}. "
+        + ("The flat 1,000,000-file cap-scale condition was reached."
+           if reached else "This profile did not reach the flat 1M cap-scale condition.")
+    )
+
+
 class Stage:
     def __init__(self, key, result):
         self.key = key
@@ -478,6 +502,7 @@ class Benchmark:
         self.stages = []
         self.plan = []
         self.checks = []
+        self.rf3_verified = []
         self.skips = []
         self.usage_snapshots = []
         self.logical_written_bytes = 0
@@ -897,6 +922,11 @@ class Benchmark:
             f"{label}: {len(new_sets[0])} new backend object paths and every SHA-256 digest were identical "
             "across three independent Data backends (RF3 object/byte correlation)"
         )
+        self.rf3_verified.append({
+            "label": label,
+            "new_object_count": len(new_sets[0]),
+            "method": "set difference across three Data roots, then per-path raw SHA-256 correlation",
+        })
         return len(new_sets[0])
 
     def split(self, total, workers):
@@ -1114,6 +1144,7 @@ class Benchmark:
             "p95_us": percentile_from_buckets(histogram, 95),
             "p99_us": percentile_from_buckets(histogram, 99),
             "percentile_method": "aggregated sparse histogram, roughly 2% width above 20us; reported value is bucket upper bound",
+            "latency_sample_count": sum(histogram.values()),
             "throughput_window": window_quality,
             "throughput_byte_basis": (
                 "coverage bytes of explicit Sync(true) calls across distinct files; server --sync-mode backend "
@@ -1141,6 +1172,7 @@ class Benchmark:
             "results_directory": str(stage_dir),
             "worker_command_template": writer_argv[0] if writer_argv else None,
         }
+        stage.update(measurement_semantics(action, effective_seconds, pages, entries))
         self.stages.append(stage)
         self.max_measured_operations_per_stage = max(self.max_measured_operations_per_stage, measured)
         self.max_requested_operations_per_stage = max(self.max_requested_operations_per_stage, expected)
@@ -1450,7 +1482,7 @@ class Benchmark:
             "setup_create_1m": "the 1M empty-file namespace is created flat under the volume root by 32 real independent SDK writer processes through strict Create RPC; it has 1,000,000 regular files and no benchmark directories, and is recorded as setup-only because the same dataset is then read rather than mutated",
             "chunk_and_sync": "operation-only cells: 1MiB chunk writes and explicit backend Sync at representative concurrency; operations per cell capped at 128/256 and scale labels are operation counts, not seeded populations",
             "snapshot": "one real Authority CPFSAUS1 snapshot at a live 100k-file namespace, before the journal and namespace grow toward 1M; 1M snapshot create is not attempted because the documented Authority payload ceiling is 1 GiB",
-            "omitted_reason": "The 1M read cells and setup seed are prioritized. Timed 1M create/delete/rename and 100k data mutation cells are omitted to bound retained RF3 history and wall time; every scale and concurrency still has real evidence elsewhere in the matrix.",
+            "omitted_reason": "The 1M read cells and setup seed are prioritized. Timed 1M create/delete/rename and 100k data mutation cells are omitted to bound retained RF3 history and wall time; actual_matrix, not_run, and skips are the only coverage authority, and missing cells must not be inferred from another scale or concurrency.",
         }
 
     def plan_smoke(self):
@@ -1839,11 +1871,28 @@ class Benchmark:
                     "ops_per_second": row.get("ops_per_second"),
                     "MiB_per_second": row.get("MiB_per_second"),
                     "p99_us": row.get("p99_us"),
-                    "speedup_vs_c1": round(
+                    "observed_ratio_vs_first_cell": round(
                         float(row["ops_per_second"]) / float(baseline["ops_per_second"]), 6
                     ) if baseline.get("ops_per_second") else None,
                 })
-            scaling.append({"action": action, "scale": scale, "points": points})
+            confounders = [
+                "each cell executes once in ascending concurrency order",
+                "there is no repeated or interleaved c=1 confirmation",
+            ]
+            if action in {"random_write", "append"}:
+                confounders.extend([
+                    "later cells reuse a warm mutable dataset",
+                    "random_write retains another immutable version per cell",
+                    "append permanently enlarges every file in the dataset",
+                ])
+            scaling.append({
+                "action": action,
+                "scale": scale,
+                "comparison_class": "ordered_observed_only",
+                "causal_concurrency_effect_supported": False,
+                "confounders": confounders,
+                "points": points,
+            })
         matrix_reasons = {
             "chunk_sync": "operation-only cells: 128 chunk-write and 256 backend-sync caps; scale is an operation-count label, not a seeded namespace population",
             "raid_ec": "SKIP: this run uses three independent Local RF3 Data backends, not RAID/EC layouts",
@@ -1885,10 +1934,10 @@ class Benchmark:
                     "namespace_entries_live_and_high_water",
                     "measured_operation_records_per_stage",
                 ],
-                "resolution": (
-                    "regular files, benchmark-created directories, total namespace entries, and measured "
-                    "operation records are separately enforced at <=1,000,000; the cap-scale namespace is "
-                    "flat and contains exactly 1,000,000 regular files with no benchmark-created directories"
+                "resolution": object_limit_resolution(
+                    self.namespace_files_high_water,
+                    self.namespace_directories_high_water,
+                    self.namespace_entries_high_water,
                 ),
                 "regular_files_live": self.namespace_files_live,
                 "directories_live": self.namespace_directories_live,
@@ -1916,6 +1965,28 @@ class Benchmark:
             "matrix_reasons": matrix_reasons,
             "skips": self.skips,
             "unsupported": self.skips,
+            "measurement_domains": {
+                "network_throughput": {"status": "unsupported", "reason": "no packet or NIC throughput trace"},
+                "raft_commit_latency": {"status": "unsupported", "reason": "no per-commit tracing"},
+                "fencing_latency": {"status": "unsupported", "reason": "not exercised by this workload"},
+                "server_go_gc": {"status": "unsupported", "reason": "writer Go GC is reported; server process Go GC is not"},
+                "original_single_writer_comparison": {
+                    "status": "unsupported",
+                    "reason": "the c=1 cell is this distributed product with one writer, not an older single-writer binary",
+                },
+                "shared_host_loopback": {"status": "observed", "reason": "results are not isolated peak-capacity measurements"},
+            },
+            "rf3_verification": {
+                "status": "partial",
+                "verified_checkpoints": self.rf3_verified,
+                "method": "filesystem path-set difference and per-object raw SHA-256 correlation across three Data roots",
+                "receipt_semantics": "content correlation, not an API receipt transcript",
+                "not_verified": [
+                    "objects produced by later random_write cells",
+                    "immutable versions produced by append cells",
+                    "new write and chunk_write cells",
+                ],
+            },
             "not_run": self.not_run(),
             "checks": self.checks,
             "environment": getattr(self, "environment", None),
@@ -1941,7 +2012,7 @@ class Benchmark:
                 ),
             },
             "actual_matrix": actual_matrix,
-            "scaling_vs_c1": scaling,
+            "observed_concurrency_cells": scaling,
             "writer_processes_started": self.writer_process_count,
             "stages": self.stages,
             "usage_checkpoints": self.usage_snapshots,
@@ -2048,7 +2119,9 @@ class Benchmark:
             "work_directory": report["work_directory"],
             "commands": report["commands"],
             "actual_matrix": report["actual_matrix"],
-            "scaling_vs_c1": report["scaling_vs_c1"],
+            "observed_concurrency_cells": report["observed_concurrency_cells"],
+            "measurement_domains": report.get("measurement_domains"),
+            "rf3_verification": report.get("rf3_verification"),
             "writer_processes_started": report["writer_processes_started"],
             "stages": stages,
             "usage_checkpoints": report["usage_checkpoints"],

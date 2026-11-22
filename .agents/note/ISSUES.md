@@ -1,6 +1,6 @@
 # 未完成验收
 
-- 2026-11-22 多 Writer benchmark：当前计划尚无正式 evidence 结果；CAS、RAID/EC、SIGKILL/掉电和跨物理机未覆盖，runner 必须报告 SKIP/unsupported。严格上限为每数据集合/每 cell 1,000,000 文件；测试通过后仍只能称共享主机 loopback 多进程，不得外推跨机吞吐。
+- 2026-11-22 多 Writer benchmark：正式 evidence 正在运行且绑定 bd7d4b6；结果完成前没有可引用性能数字。当前 harness 已把并发序列限为升序 observed-only、标出 random_write/append 数据集复用、list page 延迟、seed-only partial RF3 和缺失的 network/Raft/fencing/server-GC 域。矩阵仍明确缺 timed 1M mutation/open、100k mutable data 和旧版单 Writer 对照；CAS、RAID/EC、SIGKILL/掉电和跨物理机未覆盖。严格上限为每数据集合/每 cell 1,000,000 文件；完成后也只能称共享主机 loopback 多进程，不得外推跨机吞吐或纯并发加速。
 
 - 2026-11-22 当前更正：跨 NodeID pending startup 已解除旧 guard，但仅限 durable Raft anchor/hard state 和 `InspectSnapshotForConfig` 完整验证后的 `InstallSnapshotBase` 路径；placement source identity 已从 payload 取得、local identity 从目标/初始化路径独立取得，journal v2 分开保存 source/candidate 摘要，`VerifySnapshotRebase` 在发布前重跑逻辑 fingerprint。运行中 InstallSnapshot 已完成真实三 Meta + 三 Data 的 SIGKILL follower 重启追赶，以及保持 follower 进程存活的 TCP relay 隔离、同 PID 重开和精确 snapshot SHA 验证；另用 `SIGSTOP` 旧 leader 覆盖 replacement commit、SIGCONT 追赶和最终选主读回。仍缺跨物理机、非 relay 任意网络分区、真实掉电/torn write、目录 fsync 故障和长期压力；不能把 loopback relay 或进程暂停外推为生产网络分区保证。旧 v1 installation journal 只会 fail closed，需要停机人工检查，不会自动迁移。
 

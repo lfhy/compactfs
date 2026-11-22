@@ -113,6 +113,28 @@ class PercentileTest(unittest.TestCase):
         self.assertIsNone(BENCHMARK.percentile_from_buckets({}, 50))
 
 
+class MeasurementSemanticsTest(unittest.TestCase):
+    def test_list_units_distinguish_entries_from_directory_pages(self):
+        semantics = BENCHMARK.measurement_semantics("list", 2.0, 50, 1_000)
+        self.assertEqual(semantics["throughput_unit"], "entries_per_second")
+        self.assertEqual(semantics["latency_unit"], "directory_page")
+        self.assertEqual(semantics["pages_per_second"], 25)
+        self.assertEqual(semantics["entries_per_page"], 20)
+
+    def test_stateful_reuse_and_one_shot_comparison_are_explicit(self):
+        semantics = BENCHMARK.measurement_semantics("append", 1.0, 0, 0)
+        self.assertTrue(semantics["dataset_reuse"])
+        self.assertEqual(semantics["comparison_class"], "ordered_observed_only")
+
+    def test_object_limit_wording_tracks_observed_high_water(self):
+        reached = BENCHMARK.object_limit_resolution(
+            BENCHMARK.MAX_OBJECTS, 0, BENCHMARK.MAX_OBJECTS
+        )
+        self.assertIn("was reached", reached)
+        smoke = BENCHMARK.object_limit_resolution(5_000, 0, 5_000)
+        self.assertIn("did not reach", smoke)
+
+
 class ReportTest(unittest.TestCase):
     def test_evidence_arguments_and_compact_report_strip_samples(self):
         args = BENCHMARK.parse_args([
@@ -128,7 +150,9 @@ class ReportTest(unittest.TestCase):
             "environment": {"binary_module": "large", "binary_sha256": "abc"},
             "configuration": {}, "discovery": {}, "raft_readiness": {}, "roles": {},
             "ports": {}, "work_directory": "/tmp/work", "commands": {}, "actual_matrix": {},
-            "scaling_vs_c1": [], "writer_processes_started": 2,
+            "observed_concurrency_cells": [], "writer_processes_started": 2,
+            "measurement_domains": {"raft_commit_latency": {"status": "unsupported"}},
+            "rf3_verification": {"status": "partial", "verified_checkpoints": []},
             "stages": [{"key": "s", "results_directory": "/tmp/raw",
                          "worker_commands": ["raw"], "worker_results": ["raw"],
                          "worker_command_template": ["repeated", "command"]}],
@@ -140,6 +164,8 @@ class ReportTest(unittest.TestCase):
         self.assertNotIn("results_directory", compact["stages"][0])
         self.assertNotIn("worker_commands", compact["stages"][0])
         self.assertNotIn("worker_command_template", compact["stages"][0])
+        self.assertEqual(compact["observed_concurrency_cells"], [])
+        self.assertEqual(compact["rf3_verification"]["status"], "partial")
 
 
 if __name__ == "__main__":
