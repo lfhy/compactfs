@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster/authority"
+	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 	"github.com/lfhy/compactfs/utils/raft"
 	bolt "go.etcd.io/bbolt"
 )
@@ -28,17 +29,24 @@ func participantCut(applied uint64) authority.SnapshotDomain {
 }
 
 func installParticipantSnapshot(t *testing.T, top *topology, path string, image []byte, identity string, sequence uint64) *Store {
+	return installParticipantSnapshotWithSource(t, top, path, image, identity, identity, sequence)
+}
+
+func installParticipantSnapshotWithSource(t *testing.T, top *topology, path string, image []byte, sourceIdentity, localIdentity string, sequence uint64) *Store {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		t.Fatal(err)
 	}
 	digest := sha256.Sum256(image)
-	expect := SnapshotExpectation{AppliedSequence: sequence, StorageIdentity: identity, Bytes: int64(len(image)), SHA256: hex.EncodeToString(digest[:])}
+	expect := SnapshotExpectation{
+		AppliedSequence: sequence, StorageIdentity: localIdentity, SourceStorageIdentity: sourceIdentity,
+		Bytes: int64(len(image)), SHA256: hex.EncodeToString(digest[:]),
+	}
 	info, err := InstallSnapshot(context.Background(), bytes.NewReader(image), path, expect, participantLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !info.Published || !info.Durable || info.AppliedSequence != sequence || info.StorageIdentity != identity {
+	if !info.Published || !info.Durable || info.AppliedSequence != sequence || info.StorageIdentity != localIdentity || info.SourceStorageIdentity != sourceIdentity {
 		t.Fatalf("install info=%+v", info)
 	}
 	return top.Open(t, path)
@@ -144,6 +152,95 @@ func TestPlacementSnapshotParticipantCaptureAndExactRestore(t *testing.T) {
 	}
 	if after := snapshotFileDigest(t, destination); after != before {
 		t.Fatal("failed restore changed the active database bytes")
+	}
+}
+
+func TestPlacementSnapshotParticipantRestoresAcrossLocalIdentity(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	sourceIdentity := fixture.expect.StorageIdentity
+	destination := filepath.Join(t.TempDir(), "follower", "placement.db")
+	if err := os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
+		t.Fatal(err)
+	}
+	localIdentity := "clusterstore/v1:" + destination
+	restored := installParticipantSnapshotWithSource(t, fixture.top, destination, fixture.image, sourceIdentity, localIdentity, fixture.expect.AppliedSequence)
+	defer restored.Close()
+	if got := restored.StorageIdentity(); got != localIdentity {
+		t.Fatalf("restored store identity=%q want %q", got, localIdentity)
+	}
+	participant, err := NewSnapshotParticipant(SnapshotParticipantConfig{
+		Store: restored, StorageIdentity: localIdentity, SourceStorageIdentity: sourceIdentity, Limits: participantLimits(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cut := participantCut(fixture.expect.AppliedSequence)
+	captured, err := participant.Capture(ctx, cut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(captured, fixture.image) {
+		t.Fatal("cross-path capture unexpectedly retained the source physical identity")
+	}
+	if got := snapshotLogicalFingerprintImage(t, captured); got != snapshotLogicalFingerprintImage(t, fixture.image) {
+		t.Fatalf("capture logical state differs after rebase: %s", got)
+	}
+	before := snapshotFileDigest(t, destination)
+	image := authority.SnapshotDomain{Version: cut.Version, Domain: cut.Domain, Applied: cut.Applied, Payload: fixture.image}
+	if err = participant.Restore(ctx, image); err != nil {
+		t.Fatalf("cross-path restore: %v", err)
+	}
+	if err = participant.Restore(ctx, image); err != nil {
+		t.Fatalf("repeated cross-path restore: %v", err)
+	}
+	if after := snapshotFileDigest(t, destination); after != before {
+		t.Fatal("cross-path restore changed the active database bytes")
+	}
+
+	differentRecord := canonicalMutatedSnapshot(t, fixture.image, func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(objectsBucket)
+		key, value := bucket.Cursor().First()
+		var record Record
+		if err := json.Unmarshal(value, &record); err != nil {
+			return err
+		}
+		record.ModTime = record.ModTime.Add(time.Second)
+		encoded, err := json.Marshal(record)
+		if err != nil {
+			return err
+		}
+		return bucket.Put(key, encoded)
+	})
+	image.Payload = differentRecord
+	if err = participant.Restore(ctx, image); !errors.Is(err, ErrSnapshotMismatch) {
+		t.Fatalf("cross-path restore accepted a different logical record: %v", err)
+	}
+	if after := snapshotFileDigest(t, destination); after != before {
+		t.Fatal("rejected cross-path restore changed the active database bytes")
+	}
+
+	wrongSource, err := NewSnapshotParticipant(SnapshotParticipantConfig{
+		Store: restored, StorageIdentity: localIdentity, SourceStorageIdentity: "clusterstore/v1:wrong-source", Limits: participantLimits(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	image.Payload = fixture.image
+	if err = wrongSource.Restore(ctx, image); !errors.Is(err, ErrSnapshotIdentity) {
+		t.Fatalf("wrong source identity: %v", err)
+	}
+	wrongLocal, err := NewSnapshotParticipant(SnapshotParticipantConfig{
+		Store: restored, StorageIdentity: "clusterstore/v1:wrong-local", SourceStorageIdentity: sourceIdentity, Limits: participantLimits(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = wrongLocal.Restore(ctx, image); !errors.Is(err, ErrSnapshotIdentity) {
+		t.Fatalf("wrong local identity: %v", err)
+	}
+	if after := snapshotFileDigest(t, destination); after != before {
+		t.Fatal("identity rejection changed the active database bytes")
 	}
 }
 
@@ -292,7 +389,7 @@ func TestPlacementSnapshotParticipantWaitHonorsCancellation(t *testing.T) {
 	}
 }
 
-func startPlacementParticipantAuthority(t *testing.T, ctx context.Context, directory string, store *Store, participant *SnapshotParticipant, initialize bool) *authority.Authority {
+func startPlacementParticipantAuthority(t *testing.T, ctx context.Context, directory string, store *Store, participant *SnapshotParticipant, initialize bool) (*authority.Authority, *writerlease.Manager) {
 	t.Helper()
 	a, err := authority.Open(authority.Config{
 		Directory: filepath.Join(directory, "authority"), ClusterID: "placement-participant",
@@ -315,6 +412,10 @@ func startPlacementParticipantAuthority(t *testing.T, ctx context.Context, direc
 		_, err := a.Transact(ctx, SnapshotDomain, prepare)
 		return err
 	})
+	leases, err := writerlease.New(a, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
 	raftConfig := raft.Config{
 		Directory: filepath.Join(directory, "authority", "raft"), ClusterID: "placement-participant",
 		NodeID: "meta", Members: []raft.Member{{ID: "meta", Weight: 1, Priority: 1}},
@@ -328,38 +429,52 @@ func startPlacementParticipantAuthority(t *testing.T, ctx context.Context, direc
 	if err = a.StartWeightedRaft(ctx, raftConfig, func(context.Context, authority.Status) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	return a
+	return a, leases
 }
 
 func waitPlacementParticipantAuthority(t *testing.T, ctx context.Context, a *authority.Authority, applied uint64) authority.Status {
+	return waitPlacementParticipantDomain(t, ctx, a, SnapshotDomain, applied)
+}
+
+func waitPlacementParticipantDomain(t *testing.T, ctx context.Context, a *authority.Authority, domain string, applied uint64) authority.Status {
 	t.Helper()
 	for {
 		status := a.Status()
-		if status.Active && status.Role == authority.Leader && status.DomainApplied[SnapshotDomain] >= applied {
+		if status.Active && status.Role == authority.Leader && status.DomainApplied[domain] >= applied {
 			return status
 		}
 		select {
 		case <-ctx.Done():
-			t.Fatalf("authority never reached placement applied %d: status=%+v raft=%+v", applied, status, a.RaftStatus())
+			t.Fatalf("authority never reached %s applied %d: status=%+v raft=%+v", domain, applied, status, a.RaftStatus())
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
 }
 
-func TestPlacementSnapshotParticipantAuthorityCaptureAndTailRestore(t *testing.T) {
+func TestPlacementSnapshotParticipantAuthorityCrossPathRestore(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	directory := t.TempDir()
 	top := newTopology(t, 3)
 	firstPath := filepath.Join(directory, "first", "placement.db")
 	first := top.Open(t, firstPath)
-	identity := first.StorageIdentity()
-	firstParticipant, err := NewSnapshotParticipant(SnapshotParticipantConfig{Store: first, StorageIdentity: identity, Limits: participantLimits()})
+	sourceIdentity := first.StorageIdentity()
+	firstParticipant, err := NewSnapshotParticipant(SnapshotParticipantConfig{Store: first, StorageIdentity: sourceIdentity, Limits: participantLimits()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	firstAuthority := startPlacementParticipantAuthority(t, ctx, directory, first, firstParticipant, true)
+	firstAuthority, firstLeases := startPlacementParticipantAuthority(t, ctx, directory, first, firstParticipant, true)
 	waitPlacementParticipantAuthority(t, ctx, firstAuthority, 0)
+	if _, err = firstLeases.FenceAll(ctx, "cross-path snapshot"); err != nil {
+		t.Fatal(err)
+	}
+	preLease, err := firstLeases.Acquire(ctx, writerlease.Request{
+		NamespaceID: "tenant-a", FileID: 101, WriterID: "writer-a", SessionID: "session-a", HandleID: "handle-a",
+		Start: 0, End: 1 << 20, Exclusive: true, TTL: 5 * time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	body := []byte("placement participant snapshot body")
 	if err = first.Put(ctx, "first/object", bytes.NewReader(body), int64(len(body))); err != nil {
 		t.Fatal(err)
@@ -368,7 +483,12 @@ func TestPlacementSnapshotParticipantAuthorityCaptureAndTailRestore(t *testing.T
 	if err != nil || cut == 0 {
 		t.Fatalf("placement cut=%d err=%v", cut, err)
 	}
+	leaseCut, err := firstLeases.AppliedSequence(ctx)
+	if err != nil || leaseCut == 0 {
+		t.Fatalf("writerlease cut=%d err=%v", leaseCut, err)
+	}
 	waitPlacementParticipantAuthority(t, ctx, firstAuthority, cut)
+	waitPlacementParticipantDomain(t, ctx, firstAuthority, writerlease.Domain, leaseCut)
 	snapshot, err := firstAuthority.CreateLocalSnapshot(ctx)
 	if err != nil {
 		t.Fatalf("authority capture: %v", err)
@@ -377,12 +497,23 @@ func TestPlacementSnapshotParticipantAuthorityCaptureAndTailRestore(t *testing.T
 	if err != nil {
 		t.Fatalf("authority inspect: %v", err)
 	}
-	if snapshotInfo.Authority.DomainApplied[SnapshotDomain] != cut || len(snapshotInfo.Domains) != 1 {
+	if snapshotInfo.Authority.DomainApplied[SnapshotDomain] != cut ||
+		snapshotInfo.Authority.DomainApplied[writerlease.Domain] != leaseCut ||
+		len(snapshotInfo.Domains) != 2 {
 		t.Fatalf("authority cut=%+v domains=%+v", snapshotInfo.Authority.DomainApplied, snapshotInfo.Domains)
 	}
-	image := snapshotInfo.Domains[0]
-	if image.Domain != SnapshotDomain || image.Applied != cut {
-		t.Fatalf("placement domain=%+v", image)
+	var image authority.SnapshotDomain
+	var leaseDomain authority.SnapshotDomain
+	for _, domain := range snapshotInfo.Domains {
+		switch domain.Domain {
+		case SnapshotDomain:
+			image = domain
+		case writerlease.Domain:
+			leaseDomain = domain
+		}
+	}
+	if image.Domain != SnapshotDomain || image.Applied != cut || leaseDomain.Domain != writerlease.Domain || leaseDomain.Applied != leaseCut || len(leaseDomain.Payload) == 0 {
+		t.Fatalf("snapshot domains placement=%+v writerlease=%+v", image, leaseDomain)
 	}
 	if captured, err := firstParticipant.Capture(ctx, participantCut(cut)); err != nil || !bytes.Equal(captured, image.Payload) {
 		t.Fatalf("participant payload differs from authority snapshot: err=%v", err)
@@ -392,29 +523,53 @@ func TestPlacementSnapshotParticipantAuthorityCaptureAndTailRestore(t *testing.T
 	if err = first.Put(ctx, "tail/object", bytes.NewReader(tail), int64(len(tail))); err != nil {
 		t.Fatal(err)
 	}
+	tailLease, err := firstLeases.Acquire(ctx, writerlease.Request{
+		NamespaceID: "tenant-a", FileID: 102, WriterID: "writer-b", SessionID: "session-b", HandleID: "handle-b",
+		Start: 0, End: 1 << 20, Exclusive: true, TTL: 5 * time.Minute,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	finalSequence, err := first.AppliedSequence(ctx)
 	if err != nil || finalSequence <= cut {
 		t.Fatalf("tail sequence=%d cut=%d err=%v", finalSequence, cut, err)
 	}
+	finalLeaseSequence, err := firstLeases.AppliedSequence(ctx)
+	if err != nil || finalLeaseSequence <= leaseCut {
+		t.Fatalf("tail writerlease sequence=%d cut=%d err=%v", finalLeaseSequence, leaseCut, err)
+	}
 	waitPlacementParticipantAuthority(t, ctx, firstAuthority, finalSequence)
+	waitPlacementParticipantDomain(t, ctx, firstAuthority, writerlease.Domain, finalLeaseSequence)
 	finalImage, err := firstParticipant.Capture(ctx, participantCut(finalSequence))
 	if err != nil {
 		t.Fatalf("capture final source state: %v", err)
 	}
+	finalLeaseState := firstLeases.SnapshotState()
 
 	restoredPath := filepath.Join(directory, "restored", "placement.db")
-	restored := installParticipantSnapshot(t, top, restoredPath, image.Payload, identity, cut)
+	localIdentity := "clusterstore/v1:" + restoredPath
+	restored := installParticipantSnapshotWithSource(t, top, restoredPath, image.Payload, sourceIdentity, localIdentity, cut)
 	defer restored.Close()
-	restoredParticipant, err := NewSnapshotParticipant(SnapshotParticipantConfig{Store: restored, StorageIdentity: identity, Limits: participantLimits()})
+	if got := restored.StorageIdentity(); got != localIdentity {
+		t.Fatalf("restored local identity=%q want %q", got, localIdentity)
+	}
+	restoredParticipant, err := NewSnapshotParticipant(SnapshotParticipantConfig{
+		Store: restored, StorageIdentity: localIdentity, SourceStorageIdentity: sourceIdentity, Limits: participantLimits(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if captured, err := restoredParticipant.Capture(ctx, participantCut(cut)); err != nil || !bytes.Equal(captured, image.Payload) {
-		t.Fatalf("restored pre-tail capture mismatch err=%v", err)
+	cutCapture, err := restoredParticipant.Capture(ctx, participantCut(cut))
+	if err != nil || bytes.Equal(cutCapture, image.Payload) ||
+		snapshotLogicalFingerprintImage(t, cutCapture) != snapshotLogicalFingerprintImage(t, image.Payload) {
+		t.Fatalf("restored pre-tail capture differs logically or retained source bytes: err=%v", err)
 	}
 	cutDomain := authority.SnapshotDomain{Version: authority.SnapshotDomainVersion, Domain: SnapshotDomain, Applied: cut, Payload: image.Payload}
 	if err = restoredParticipant.Restore(ctx, cutDomain); err != nil {
 		t.Fatalf("exact-cut production candidate rejected: %v", err)
+	}
+	if err = restoredParticipant.Restore(ctx, cutDomain); err != nil {
+		t.Fatalf("repeated exact-cut restore: %v", err)
 	}
 	if err = firstAuthority.Close(); err != nil {
 		t.Fatal(err)
@@ -423,11 +578,12 @@ func TestPlacementSnapshotParticipantAuthorityCaptureAndTailRestore(t *testing.T
 		t.Fatal(err)
 	}
 
-	secondAuthority := startPlacementParticipantAuthority(t, ctx, directory, restored, restoredParticipant, false)
+	secondAuthority, secondLeases := startPlacementParticipantAuthority(t, ctx, directory, restored, restoredParticipant, false)
 	defer secondAuthority.Close()
 	status := waitPlacementParticipantAuthority(t, ctx, secondAuthority, finalSequence)
-	if status.DomainApplied[SnapshotDomain] != finalSequence {
-		t.Fatalf("final authority watermark=%d want %d", status.DomainApplied[SnapshotDomain], finalSequence)
+	waitPlacementParticipantDomain(t, ctx, secondAuthority, writerlease.Domain, finalLeaseSequence)
+	if status.DomainApplied[SnapshotDomain] != finalSequence || status.DomainApplied[writerlease.Domain] != finalLeaseSequence {
+		t.Fatalf("final authority watermarks=%+v want placement=%d writerlease=%d", status.DomainApplied, finalSequence, finalLeaseSequence)
 	}
 	if sequence, err := restored.AppliedSequence(ctx); err != nil || sequence != finalSequence {
 		t.Fatalf("restored store watermark=%d want %d err=%v", sequence, finalSequence, err)
@@ -435,9 +591,30 @@ func TestPlacementSnapshotParticipantAuthorityCaptureAndTailRestore(t *testing.T
 	if got := readObject(t, restored, "tail/object"); !bytes.Equal(got, tail) {
 		t.Fatal("committed tail was not replayed into the restored store")
 	}
+	if got := restored.StorageIdentity(); got != localIdentity {
+		t.Fatalf("post-tail local identity=%q want %q", got, localIdentity)
+	}
+	wantLeaseJSON, err := json.Marshal(finalLeaseState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotLeaseJSON, err := json.Marshal(secondLeases.SnapshotState())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(gotLeaseJSON, wantLeaseJSON) {
+		t.Fatalf("restored writerlease state differs after snapshot and tail: got=%s want=%s", gotLeaseJSON, wantLeaseJSON)
+	}
 	before := snapshotFileDigest(t, restoredPath)
-	if captured, err := restoredParticipant.Capture(ctx, participantCut(finalSequence)); err != nil || !bytes.Equal(captured, finalImage) {
-		t.Fatalf("replayed store differs from source state: err=%v", err)
+	if captured, err := restoredParticipant.Capture(ctx, participantCut(finalSequence)); err != nil ||
+		snapshotLogicalFingerprintImage(t, captured) != snapshotLogicalFingerprintImage(t, finalImage) {
+		t.Fatalf("replayed store differs logically from source state: err=%v", err)
+	}
+	if err := secondLeases.Validate(ctx, preLease); err != nil {
+		t.Fatalf("pre-cut lease was not restored: %v", err)
+	}
+	if err := secondLeases.Validate(ctx, tailLease); err != nil {
+		t.Fatalf("tail lease was not replayed: %v", err)
 	}
 	if after := snapshotFileDigest(t, restoredPath); after != before {
 		t.Fatal("post-tail capture changed the restored database bytes")

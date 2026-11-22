@@ -100,6 +100,7 @@ type storeState struct {
 	commit           CommitFunc
 	identity         string
 	identityMu       sync.RWMutex
+	identityPinned   bool
 	maintenance      chan struct{}
 	prepareMu        sync.Mutex
 	prepared         map[string]preparedProtection
@@ -251,6 +252,20 @@ func (s *Store) StorageIdentity() string {
 		return s.identity + ":namespace:" + base64.RawURLEncoding.EncodeToString([]byte(s.namespaceID))
 	}
 	return s.identity
+}
+
+// pinStorageIdentity prevents replicated mutations from replacing the local
+// identity of a store that was installed from a differently identified source
+// snapshot. The pin is process-local: the next Store.Open already reads the
+// locally rebased durable identity from format/storage-identity.
+func (s *Store) pinStorageIdentity(local string) bool {
+	s.identityMu.Lock()
+	defer s.identityMu.Unlock()
+	if s.identity != local {
+		return false
+	}
+	s.identityPinned = true
+	return true
 }
 
 func (s *Store) acquire(ctx context.Context) error {

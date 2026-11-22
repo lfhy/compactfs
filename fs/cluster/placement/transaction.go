@@ -86,6 +86,10 @@ func (s *Store) Apply(ctx context.Context, sequence uint64, payload []byte) erro
 		return err
 	}
 	defer s.unlockApply()
+	s.identityMu.RLock()
+	pinnedIdentity, localIdentity := s.identityPinned, s.identity
+	s.identityMu.RUnlock()
+	writeIdentity := m.Identity != "" && (!pinnedIdentity || m.Identity == localIdentity)
 	// A previous native transaction may already contain this authority sequence
 	// even though its Sync failed. Flush and rebuild before the replay-prefix
 	// shortcut; otherwise a duplicate Apply would leave RAM permanently stale.
@@ -176,7 +180,7 @@ func (s *Store) Apply(ctx context.Context, sequence uint64, payload []byte) erro
 				}
 			}
 		}
-		if m.Identity != "" {
+		if writeIdentity {
 			if err := f.Put([]byte("storage-identity"), []byte(m.Identity)); err != nil {
 				return err
 			}
@@ -203,7 +207,7 @@ func (s *Store) Apply(ctx context.Context, sequence uint64, payload []byte) erro
 	for _, v := range changed {
 		s.publishVolume(v)
 	}
-	if m.Identity != "" {
+	if writeIdentity {
 		s.identityMu.Lock()
 		s.identity = m.Identity
 		s.identityMu.Unlock()

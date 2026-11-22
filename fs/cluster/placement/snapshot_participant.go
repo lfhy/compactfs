@@ -29,18 +29,25 @@ var (
 
 // SnapshotParticipantConfig binds one open placement Store to the trusted local
 // storage identity and explicit restore budgets. StorageIdentity must come from
-// durable local configuration, not from the candidate snapshot. Limits apply to
-// both captured streams and restore payloads.
+// durable local configuration, not from the candidate snapshot. An optional
+// SourceStorageIdentity identifies the CPFSAUS1 stream; it must also come from
+// an independent install/snapshot intent, never from candidate metadata. An
+// empty SourceStorageIdentity preserves the exact same-path behavior. Limits
+// apply to both captured streams and restore payloads.
 //
 // The domain image comes from the CPFSAUS1 local persisted checkpoint. This API
 // treats it as trusted local state, not as Byzantine-authenticated data from a
 // remote peer. Exact-cut verification proves that the installed Store and the
-// supplied payload are the same canonical bbolt stream; it does not reconstruct
-// or authenticate that stream from the Authority WAL.
+// supplied payload contain the same complete logical placement cut. Same-
+// identity payloads additionally require exact canonical bbolt bytes; cross-
+// identity payloads are compared by a domain-separated logical fingerprint that
+// omits only format/storage-identity. It does not reconstruct or authenticate
+// that stream from the Authority WAL.
 type SnapshotParticipantConfig struct {
-	Store           *Store
-	StorageIdentity string
-	Limits          SnapshotLimits
+	Store                 *Store
+	StorageIdentity       string
+	SourceStorageIdentity string
+	Limits                SnapshotLimits
 }
 
 // SnapshotParticipant implements the placement side of an Authority local
@@ -48,28 +55,37 @@ type SnapshotParticipantConfig struct {
 // Restore verifies a Store that was installed before Open; it never replaces or
 // rewrites the active database.
 type SnapshotParticipant struct {
-	store    *Store
-	identity string
-	limits   SnapshotLimits
+	store          *Store
+	identity       string
+	sourceIdentity string
+	limits         SnapshotLimits
 }
 
 // NewSnapshotParticipant validates a root Store binding and explicit limits.
 // StorageIdentity is a durable local expectation, not a value learned from the
-// candidate image. Restore accepts only the exact-cut Store installed before
-// Open; a Store already ahead of the cut is never treated as reconstructed
-// state.
+// candidate image. SourceStorageIdentity is an independent trusted expectation
+// for the incoming CPFSAUS1 image and defaults to StorageIdentity. Restore
+// accepts only the exact-cut Store installed before Open; a Store already ahead
+// of the cut is never treated as reconstructed state.
 func NewSnapshotParticipant(cfg SnapshotParticipantConfig) (*SnapshotParticipant, error) {
 	if cfg.Store == nil || cfg.Store.db == nil || cfg.Store.borrowed || cfg.Store.namespaceID != "" {
 		return nil, errors.New("placement snapshot participant requires the root open store")
 	}
-	if cfg.StorageIdentity == "" || len(cfg.StorageIdentity) > 64<<10 {
-		return nil, errors.New("placement snapshot participant requires the persisted storage identity")
+	if err := validateSnapshotStorageIdentity("placement snapshot local", cfg.StorageIdentity); err != nil {
+		return nil, err
+	}
+	sourceIdentity := cfg.SourceStorageIdentity
+	if sourceIdentity == "" {
+		sourceIdentity = cfg.StorageIdentity
+	}
+	if err := validateSnapshotStorageIdentity("placement snapshot source", sourceIdentity); err != nil {
+		return nil, err
 	}
 	limits, err := explicitSnapshotLimits(cfg.Limits)
 	if err != nil {
 		return nil, err
 	}
-	return &SnapshotParticipant{store: cfg.Store, identity: cfg.StorageIdentity, limits: limits}, nil
+	return &SnapshotParticipant{store: cfg.Store, identity: cfg.StorageIdentity, sourceIdentity: sourceIdentity, limits: limits}, nil
 }
 
 // Callbacks returns the callbacks accepted by Authority.RegisterSnapshotParticipant.
@@ -144,17 +160,22 @@ func (p *SnapshotParticipant) Capture(ctx context.Context, cut authority.Snapsho
 
 // Restore verifies a Store that the caller installed with InstallSnapshot and
 // opened before Raft starts. The CPFSAUS1 payload is trusted local persisted
-// state, not Byzantine authentication from a remote peer. Equal cuts require
-// exact canonical stream equality after validating the payload and the current
-// stream under all SnapshotLimits values. Equal-cut success proves only that the
-// installed Store and payload are the same canonical bbolt stream; it does not
-// reconstruct or authenticate the image from the Authority WAL.
+// state, not Byzantine authentication from a remote peer. Equal cuts require the
+// payload's independently configured source identity and the Store's local
+// identity, then validate both complete streams under all SnapshotLimits values.
+// Equal source/local identities retain exact canonical byte/SHA-256 equality.
+// Different identities require equality of the complete logical fingerprint,
+// which excludes only format/storage-identity; it still includes every object,
+// data-volume entry, format marker and the authority watermark. Equal-cut
+// success does not reconstruct or authenticate the image from the Authority WAL.
 //
 // A behind marker reports ErrSnapshotBehind. An ahead marker always reports
 // ErrSnapshotAhead: production opens the exact-cut candidate installed before
 // Raft starts, so there is no advanced-replay path here. Restore never writes
 // or advances the database. The outer Authority tail replay and final
 // DomainApplied check remain responsible for the final watermark.
+// A successful cross-identity restore pins the local identity in process so
+// subsequent source-authored tail mutations cannot overwrite it.
 func (p *SnapshotParticipant) Restore(ctx context.Context, image authority.SnapshotDomain) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -199,11 +220,18 @@ func (p *SnapshotParticipant) Restore(ctx context.Context, image authority.Snaps
 	if actual.info.AppliedSequence != image.Applied {
 		return fmt.Errorf("%w: current applied %d cut applied %d", ErrSnapshotCut, actual.info.AppliedSequence, image.Applied)
 	}
-	if actual.info.Bytes != payload.info.Bytes || !strings.EqualFold(actual.digest(), payload.digest()) {
-		return fmt.Errorf("%w: store %d bytes/%s payload %d bytes/%s", ErrSnapshotMismatch, actual.info.Bytes, actual.digest(), payload.info.Bytes, payload.digest())
+	if p.sourceIdentity == p.identity {
+		if actual.info.Bytes != payload.info.Bytes || !strings.EqualFold(actual.digest(), payload.digest()) {
+			return fmt.Errorf("%w: store %d bytes/%s payload %d bytes/%s", ErrSnapshotMismatch, actual.info.Bytes, actual.digest(), payload.info.Bytes, payload.digest())
+		}
+	} else if actual.logicalFingerprint == "" || payload.logicalFingerprint == "" || actual.logicalFingerprint != payload.logicalFingerprint {
+		return fmt.Errorf("%w: store logical %s payload logical %s", ErrSnapshotMismatch, actual.logicalFingerprint, payload.logicalFingerprint)
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if p.sourceIdentity != p.identity && !p.store.pinStorageIdentity(p.identity) {
+		return fmt.Errorf("%w: store changed before local identity pin", ErrSnapshotIdentity)
 	}
 	return nil
 }
@@ -287,8 +315,8 @@ func (p *SnapshotParticipant) inspectPayload(ctx context.Context, image authorit
 	if info.AppliedSequence != image.Applied {
 		return nil, fmt.Errorf("%w: payload applied %d cut applied %d", ErrSnapshotCut, info.AppliedSequence, image.Applied)
 	}
-	if info.StorageIdentity != p.identity {
-		return nil, fmt.Errorf("%w: payload identity %q expected %q", ErrSnapshotIdentity, info.StorageIdentity, p.identity)
+	if info.StorageIdentity != p.sourceIdentity {
+		return nil, fmt.Errorf("%w: payload identity %q expected source %q", ErrSnapshotIdentity, info.StorageIdentity, p.sourceIdentity)
 	}
 	stream.info = info
 	keep = true
@@ -296,12 +324,13 @@ func (p *SnapshotParticipant) inspectPayload(ctx context.Context, image authorit
 }
 
 type participantSnapshotFile struct {
-	path  string
-	file  *os.File
-	limit int64
-	size  int64
-	hash  hash.Hash
-	info  SnapshotInfo
+	path               string
+	file               *os.File
+	limit              int64
+	size               int64
+	hash               hash.Hash
+	info               SnapshotInfo
+	logicalFingerprint string
 }
 
 func newParticipantSnapshotFile(pattern string, limit int64) (*participantSnapshotFile, error) {
@@ -375,7 +404,11 @@ func (f *participantSnapshotFile) discard() {
 }
 
 func (f *participantSnapshotFile) inspect(ctx context.Context, limits SnapshotLimits) (SnapshotInfo, error) {
-	return inspectSnapshot(ctx, f.path, limits, nil, true)
+	info, fingerprint, err := inspectSnapshotWithFingerprint(ctx, f.path, limits, nil, true)
+	if err == nil {
+		f.logicalFingerprint = fingerprint
+	}
+	return info, err
 }
 
 func (f *participantSnapshotFile) digest() string {
