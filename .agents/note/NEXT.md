@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 `/data1` 第五轮清理已用可恢复移动完成，不是物理删除：8 个旧 CompactFS cache/backend 叶目录、14,088 文件和 42,567,997,235 逻辑字节已移到 disk4 `data1-cleanup-20261123d-1795382577`，逐文件 SHA-256 与源一致；`/data1` used 减少 42,342,727,680 B、available 增至 1,468,485,111,808 B。占用主体仍是活动 `datanext2` 1.203 TB 与 `tiered-vgpu` 837.8 GB，不能清；其余约 100 GB FPGA/测试目录因源码、bitstream、报告、凭据或硬链接保持 review。恢复与边界见[清理记录](../../docs/data1-cleanup-20261123d.md)。
+
 - 2026-11-23 QEMU VM 硬复位已由干净 `ea1a7c6` 真实 PASS：3/3 轮、`success=true`、`failures=[]`、`cleanup.safe=true`、65.132 s，每轮确认 Native+Local 写后精确复核并 `SIGKILL` QEMU，再以同一 overlay 冷启动并由产品/helper 完成正文、元数据、rename 和二次重开校验。下一串行门槛为 Native 块层 `fsync-error`/`drop-writes-crash-reset` 各三次、当前 HEAD `cap1m`、全仓 test/vet/race/build 和数据写路径 pprof；只有 VM 写路径、同步边界、卷格式或 helper 校验再次变化时才重跑 VM 三轮。该 PASS 不证明物理市电/宿主重启、torn write、控制器缓存重排、Raft Authority/WAL 崩溃恢复或跨机。证据见[VM 三轮报告](../../docs/vm-hardreset-ea1a7c6.md)与[精简 JSON](../../docs/vm-hardreset-ea1a7c6-summary.json)。
 
 - 2026-11-23 真实 NBD 已在干净 `46781d8` PASS；该序列中的 QEMU 三轮硬复位随后已由 `ea1a7c6` PASS，下一步 Native `fsync-error`/`drop-writes-crash-reset` 各三次、当前 HEAD `cap1m`、全仓 test/vet/race/build 和 pprof。NBD 只证明单主机 Local 块导出，仍缺多主机共享块盘 fencing。

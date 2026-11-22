@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "cleanup_id": "data1-cleanup-20261123d-1795382577",
+  "source_mount": "/data1",
+  "archive_root": "/srv/compactfs-xfs/disk4/cpfs-evidence-archive/data1-cleanup-20261123d-1795382577",
+  "inventory": {
+    "report": "/srv/compactfs-xfs/disk4/cpfs-data1-inventory-20261123b.md",
+    "safe_json": "/srv/compactfs-xfs/disk4/cpfs-data1-inventory-20261123b-safe.json",
+    "sha256_manifest": "/srv/compactfs-xfs/disk4/cpfs-data1-inventory-20261123b.sha256"
+  },
+  "moved_leaves": [
+    "/data1/fpga-compression-optimize-20261031-235541/compactfs-writeback-recovery-y9nz7633/cache",
+    "/data1/fpga-compression-optimize-20261031-235541/compactfs-writeback-recovery-y9nz7633/backend",
+    "/data1/fpga-sixgb-20261101-133035/compactfs-fpga-wmyqh6z2/r1-cores4-fe31til3/cache",
+    "/data1/fpga-sixgb-20261101-133035/compactfs-fpga-wmyqh6z2/r1-cores4-fe31til3/backend",
+    "/data1/fpga-minlz-20261101-ivc6h9nl/fuse-125/fuse-write/cache",
+    "/data1/fpga-minlz-20261101-ivc6h9nl/fuse-125/fuse-write/backend",
+    "/data1/fpga-minlz-20261101-ivc6h9nl/fuse-250/fuse-write/cache",
+    "/data1/fpga-minlz-20261101-ivc6h9nl/fuse-250/fuse-write/backend"
+  ],
+  "source_absent_after_move": true,
+  "parent_evidence_retained": true,
+  "protected_paths_touched": [],
+  "archived_files": 14088,
+  "archived_directories": 10361,
+  "logical_file_bytes": 42567997235,
+  "inventory_group_unique_allocated_bytes": 42320044032,
+  "source_and_archive_sha256_manifests_equal": true,
+  "file_sha256_manifest_sha256": "0732344a2e9704cf9d69423845faba579ebe3b94aa8df46193e5982530df3980",
+  "cross_leaf_hardlink_identity_preserved": false,
+  "df_before": {
+    "used_bytes": 2412738011136,
+    "available_bytes": 1426142384128,
+    "inodes_used": 9013679
+  },
+  "df_after": {
+    "used_bytes": 2370395283456,
+    "available_bytes": 1468485111808,
+    "inodes_used": 8989306
+  },
+  "used_decrease_bytes": 42342727680,
+  "note": "Recoverable move, not physical deletion. The archive remains on disk4 and can be restored from source-paths.txt and the verified SHA manifests.",
+  "remaining_large_active_paths": [
+    "/data1/datanext2-s3-2t-20261118",
+    "/data1/tiered-vgpu"
+  ]
+}

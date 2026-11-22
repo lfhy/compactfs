@@ -16,6 +16,8 @@
 
 2026-11-23 两物理主机 Multi-Writer 已真实 PASS：[multiwriter-crosshost-validation.md](multiwriter-crosshost-validation.md) 绑定干净 clone `34ff102`、两个不同 boot ID 的主机、产品/runner SHA、外部 report/log SHA、同 inode 两窗口、两 host append、远端精确 revoke、Meta SIGKILL/FenceAll、19 个自有进程的全停止清理和恢复后四路读回。报告的人类可读 append check 写 16 offset，但 receipts 实际是 8 个 4 KiB 不重叠范围；文档以 receipts 为准并保留该文案缺陷。该结果是单次功能运行，不是吞吐基准，也不证明受控任意网络分区、跨机 direct、物理掉电或全部 leader/Data/Auth 故障组合；矩阵仅升级真正对应多节点的第 4 项，单机第 2 项不据此升级。
 
+2026-11-23 `/data1` 第五轮可恢复清理：[data1-cleanup-20261123d.md](data1-cleanup-20261123d.md)与[精简 JSON](data1-cleanup-20261123d-summary.json)记录 8 个旧 CompactFS cache/backend 叶目录、14,088 文件和 42,567,997,235 逻辑字节移动到 disk4 归档；逐文件 SHA-256 清单与源一致，`/data1` used 减少 42,342,727,680 B、inode 减少 24,373。文档必须区分可恢复移动与物理删除，保留父目录 evidence、活动 datanext2/tiered-vgpu 和其它 `NEEDS-REVIEW` 路径，不得把归档仍占 disk4 写成全系统回收。
+
 2026-11-23 分布式 Multi-Writer 验收总表：[multiwriter-acceptance-matrix.md](multiwriter-acceptance-matrix.md) 按任务最终24项映射源码、真实报告、旧真实/单元证据和未完成边界，静态审计基线为 `133eefe`。cap1m 绑定 `2f211af`，两物理主机功能报告绑定 `34ff102`，两者不互相回填为性能或 current-HEAD 结果。该表是交付索引，不是完成声明；正式 evidence、块层最终复跑和兼容 smoke 必须回填后才可签收。
 
 2026-11-22 残留 owner-lock 控制面：`array lock inspect/remove` 只在 metadata writer lock、已初始化且匹配的卷/阵列身份下运行，使用 `ArrayConfig.OpenExisting` 避免初始化；inspect 只输出 32-byte marker 的 SHA-256，remove 要求精确摘要和 `--yes` 并按 opaque marker 条件删除。`array lock probe --yes` 显式写入唯一临时 marker，验证 S3 的 `If-None-Match:*`、错误 ETag 412 保留和正确 ETag 条件删除；忽略条件时返回 `ErrOwnerConditionUnsupported`，不得把 loopback 签名服务写成真实云验收。文档必须保持“先停止全部本地/分布式 writer”，不得把 probe 写成 TTL、活性探测、在线 takeover 或旧 writer fencing。
