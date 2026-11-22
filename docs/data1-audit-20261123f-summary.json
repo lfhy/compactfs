@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "kind": "data1-read-only-cleanup-audit",
+  "date": "2026-11-23",
+  "executed_cleanup": false,
+  "mutated_repository": false,
+  "mount": {
+    "device": "/dev/nvme3n1",
+    "filesystem": "xfs",
+    "used_bytes": 2330020675584,
+    "available_bytes": 1508859719680,
+    "inodes_used": 8984118,
+    "top_level_du_allocated_bytes": 2266031112192,
+    "df_du_difference_bytes": 63989563392
+  },
+  "automatic_safe": {
+    "leaves": 0,
+    "bytes": 0
+  },
+  "needs_review": {
+    "bytes": 28702760960,
+    "fpga_generated_leaves": 60,
+    "fio_bytes": 1862914048,
+    "racp62_bytes": 1129603072
+  },
+  "top_allocated": [
+    {"path": "/data1/datanext2-s3-2t-20261118", "allocated_bytes": 1202595422208, "classification": "ACTIVE-USER-DATA"},
+    {"path": "/data1/tiered-vgpu", "allocated_bytes": 837831856128, "classification": "USER-DATA"},
+    {"path": "/data1/codex-ai-suite-20261119", "allocated_bytes": 69410316288, "classification": "AI-DATA-DO-NOT-TOUCH"},
+    {"path": "/data1/models", "allocated_bytes": 46311763968, "classification": "AI-DATA-DO-NOT-TOUCH"},
+    {"path": "/data1/ai-bench", "allocated_bytes": 20000026624, "classification": "AI-DATA-DO-NOT-TOUCH"},
+    {"path": "/data1/fpga-multialgo-20261101-155656", "allocated_bytes": 19452043264, "classification": "FPGA-DO-NOT-TOUCH"},
+    {"path": "/data1/codex-ai-ckpt-20261119", "allocated_bytes": 19013705728, "classification": "AI-DATA-DO-NOT-TOUCH"},
+    {"path": "/data1/fpga-gzip-eightgb-20261101-ll4j3905", "allocated_bytes": 8565137408, "classification": "FPGA-DO-NOT-TOUCH"},
+    {"path": "/data1/fpga-algorithm-opt-20261101-xnr5z9nf", "allocated_bytes": 7149293568, "classification": "FPGA-DO-NOT-TOUCH"},
+    {"path": "/data1/fpga-minlz-20261101-ivc6h9nl", "allocated_bytes": 3888209920, "classification": "FPGA-DO-NOT-TOUCH"}
+  ],
+  "worktrees": {
+    "existing": 9,
+    "allocated_bytes": 530075648,
+    "open_references": 0,
+    "dirty": 3,
+    "clean": 6,
+    "missing_registrations": 139,
+    "missing_admin_bytes": 18878464,
+    "missing_admin_device": "/dev/sda3",
+    "data1_reclaim_bytes": 0
+  },
+  "hardlinks": {
+    "fpga_entries": 984,
+    "fpga_unique_inodes": 492,
+    "fpga_allocated_once_bytes": 446025728,
+    "racp62_entries": 2,
+    "racp62_unique_inodes": 1
+  },
+  "evidence": {
+    "root": "/srv/compactfs-xfs/disk4/cpfs-data1-audit-round7-1795386673",
+    "report_sha256": "b77fbd60101f486cc38346d9b034da5df7e055110d56e415ef191d94cd0d3e50",
+    "sha256sums_verified_files": 32
+  },
+  "recommended_batch0": {
+    "action": "archive worktree admin metadata, then git worktree prune",
+    "missing_registrations": 139,
+    "root_disk_reclaim_bytes": 18878464,
+    "data1_reclaim_bytes": 0,
+    "requires_explicit_approval": true
+  }
+}
+

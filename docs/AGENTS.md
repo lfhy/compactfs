@@ -4,6 +4,8 @@
 
 2026-11-23 `server meta|data` 新增显式 opt-in 的独立回环 pprof listener，默认关闭；地址必须为字面 `127.0.0.0/8` 或 `::1`，路由限定标准索引、cmdline、CPU profile、symbol、trace 和六个命名剖面。它不进入业务或 health mux，context 取消与进程退出会 Shutdown 并等待请求；端口 0 的实际地址输出到 stderr。使用和敏感信息边界见[分布式运行与维护](distributed-operations.md#显式回环-pprof-诊断)。
 
+2026-11-23 `/data1` 第七轮只读审计见[审计记录](data1-audit-20261123f.md)与[精简 JSON](data1-audit-20261123f-summary.json)。实际 used 2.330 TB、avail 1.509 TB；当前规则下自动 SAFE 为 0 叶/0 B，前十大占 98.6%，主体是活动 `datanext2` 和 `tiered-vgpu`，AI/模型、FPGA 构建与 xfstests 均受保护。139 个缺失 worktree 注册的 prune 只回收根盘约 18.9 MB，对 `/data1` 为 0 B；本轮没有删除、移动或 prune。扩大 FPGA/证据边界后最大前 10 可回收 12.287 GB，但必须先获明确批准并逐叶归档校验。
+
 2026-11-23 真实 `/dev/nbd0` 端到端 PASS：[nbd-real-device-34787775.md](nbd-real-device-34787775.md)与[精简 JSON](nbd-real-device-34787775-summary.json)绑定干净 `46781d8`、带 VCS stamp 的纯 Go 二进制、原始 report 和两阶段 server log SHA。四个独立 writer 各写 16 MiB，文件/目录 fsync、syncfs、FLUSH、fstrim 后冷重挂，`e2fsck -fn` 与全部 SHA 通过；设备最终空闲。该证据只升级单主机 Local block NBD 功能，不证明多主机块 fencing、物理掉电或吞吐。
 
 2026-11-23 九种阵列布局真实回归：[multiwriter-arrays-nine-layout-d23299d.md](multiwriter-arrays-nine-layout-d23299d.md)与[精简 JSON](multiwriter-arrays-nine-layout-d23299d-summary.json)绑定干净 `d23299d`、二进制 SHA、原始 result/run.log SHA。single/raid0/raid1/raid5/raid6/raid10/raid50/raid60/ec 均完成健康 FUSE 写读、sync、8,668,228-byte 完整校验、按容错边界丢失成员后的降级读回、修复 6 个对象与 backend 元数据重建；raid1 负控重复 daemon mount。所有成员是同盘本机目录，只证明布局兼容和本机恢复，不证明并发 Writer、partial-stripe、物理盘、重建期间写或吞吐。
