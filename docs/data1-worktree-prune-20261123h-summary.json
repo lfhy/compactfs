@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "kind": "data1-stale-worktree-registry-cleanup",
+  "date": "2026-11-23",
+  "evidence_root": "/srv/compactfs-xfs/disk4/cpfs-worktree-prune-20261123h.ZivUYI",
+  "before_registered_worktrees": 306,
+  "stale_registrations_removed": 139,
+  "after_registered_worktrees": 167,
+  "second_dry_run_entries": 0,
+  "data1_live_worktrees": 9,
+  "mutates_data1_data": false,
+  "data1_data_bytes_reclaimed": 0,
+  "artifacts": {
+    "worktree_list_before_sha256": "abaf50b4bf48a1ec34cabffff77144011dbd55442a1d09ba8f005589e8d720a7",
+    "prune_dry_run_sha256": "8e5ab64f9add405eee8d8f01d12f4aa391d6f3b61e2e659260db327b7a6ff3b9",
+    "prune_execute_sha256": "8e5ab64f9add405eee8d8f01d12f4aa391d6f3b61e2e659260db327b7a6ff3b9",
+    "worktree_list_after_sha256": "bc472ae964413f12b9c0f15df71e32860a40e376d5c0c511f4acdc492d526dd8",
+    "sha256sums_sha256": "409f7a3cf088cddd9944696b4c14f9343b3b8b4f2642c1115711124c40b44f8e"
+  },
+  "retained_boundary": [
+    "datanext2",
+    "tiered-vgpu",
+    "AI/model data",
+    "FPGA sources/bitstreams/reports",
+    "media-gateway",
+    "active xfstests",
+    "cpfs-xfs",
+    "referenced evidence",
+    "live worktrees"
+  ],
+  "note": "Administrative Git cleanup only; it does not increase /data1 filesystem free space."
+}

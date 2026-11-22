@@ -1,5 +1,8 @@
 # docs：使用说明与实测证据
 
+2026-11-23 `/data1` stale worktree registry prune 记录见[清理记录](data1-worktree-prune-20261123h.md)与[精简 JSON](data1-worktree-prune-20261123h-summary.json)：仅清除139个目标已不存在的 Git 注册，306→167，立即 dry-run 为0；没有删除、移动或改写 `/data1` 数据，`/data1` 数据空间回收为0。9个仍位于 `/data1` 的活动 worktree 与全部受保护用户/证据目录未触碰。
+
+
 2026-11-23 RAID/EC 八布局真实多进程并发证据见[矩阵](multiwriter-arrays-concurrency-766eae3.md)与[精简 JSON](multiwriter-arrays-concurrency-766eae3.json)：绑定产品基线 `766eae3`、clean harness `38ea61f` 和原始 report/events SHA；覆盖不同对象 4-process 并发、同 key/同 partial-final-stripe 几何 fail closed、丢成员与 Repair 中写、repair/delete 不复活、chunk 去重/SIGKILL marker 和 EC FUSE 操作重叠。共享 partial stripe 原位更新明确 unsupported；证据只限同盘 Local 目录成员，不是物理故障、跨机或吞吐结果。
 
 > 2026-11-23 后续实跑补充：VM hard-reset runner 当前为 28 项静态测试；干净 `ea1a7c6` 的真实三轮已 PASS，见 [VM 证据](vm-hardreset-ea1a7c6.md) 与[精简 JSON](vm-hardreset-ea1a7c6-summary.json)。下文历史条目中的“22/27 项”是增补前数量。
