@@ -18,7 +18,7 @@ import (
 	"github.com/lfhy/compactfs/utils/raft"
 )
 
-func TestWriterLeaseFenceRejectsExternalCommitAtAuthority(t *testing.T) {
+func TestWriterLeaseAdmissionRejectsFencedRevokedAndExpiredCommits(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	dir := t.TempDir()
@@ -155,5 +155,40 @@ func TestWriterLeaseFenceRejectsExternalCommitAtAuthority(t *testing.T) {
 	got = make([]byte, len(replacement))
 	if _, err = file.ReadAt(ctx, got, 0); err != nil || !bytes.Equal(got, replacement) {
 		t.Fatalf("revoked commit changed data: error=%v equal=%t", err, bytes.Equal(got, replacement))
+	}
+	expired, err := leases.Acquire(ctx, writerlease.Request{FileID: file.Inode(), WriterID: "writer-expired", SessionID: "session-expired", HandleID: "handle-expired", Start: 0, End: before.Size, TTL: writerlease.MinTTL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expiredReplacement := bytes.Repeat([]byte("exp"), 300)
+	expiredRef, err := objects.Put(ctx, expiredReplacement)
+	if err != nil {
+		t.Fatal(err)
+	}
+	timer := time.NewTimer(time.Until(expired.Expires) + 100*time.Millisecond)
+	select {
+	case <-ctx.Done():
+		timer.Stop()
+		t.Fatal(ctx.Err())
+	case <-timer.C:
+	}
+	if err := leases.Validate(ctx, expired); !errors.Is(err, writerlease.ErrStale) {
+		t.Fatalf("expired lease validation error=%v", err)
+	}
+	// A still-future plan deadline isolates the durable writerlease admission
+	// from the separate plan-deadline check inside core.external.
+	_, err = file.CommitExternalBeforeAdmitted(ctx, core.ExternalVersion(published), before.Size, []core.ExternalChunk{{Index: 0, Ref: expiredRef}}, time.Now().Add(time.Minute), func(ctx context.Context) error {
+		return leases.Validate(ctx, expired)
+	})
+	if !errors.Is(err, writerlease.ErrStale) {
+		t.Fatalf("expired commit error=%v", err)
+	}
+	afterExpiry, err := file.ExternalSnapshot(ctx)
+	if err != nil || core.ExternalVersion(afterExpiry) != core.ExternalVersion(published) {
+		t.Fatalf("expired commit changed metadata: %v", err)
+	}
+	got = make([]byte, len(replacement))
+	if _, err = file.ReadAt(ctx, got, 0); err != nil || !bytes.Equal(got, replacement) {
+		t.Fatalf("expired commit changed data: error=%v equal=%t", err, bytes.Equal(got, replacement))
 	}
 }

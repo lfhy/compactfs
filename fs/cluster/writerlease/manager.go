@@ -141,6 +141,7 @@ type state struct {
 type Manager struct {
 	authority *authority.Authority
 	max       int
+	now       func() time.Time
 	mu        sync.RWMutex
 	state     state
 }
@@ -148,8 +149,16 @@ type Manager struct {
 // New registers the writerlease state machine. It must run before a weighted
 // authority starts and after every other event domain is registered.
 func New(a *authority.Authority, max int) (*Manager, error) {
+	clock := newSteadyLeaseClock(newSystemLeaseTimeSource())
+	return newManager(a, max, clock.Now)
+}
+
+func newManager(a *authority.Authority, max int, now func() time.Time) (*Manager, error) {
 	if a == nil {
 		return nil, errors.New("writerlease authority required")
+	}
+	if now == nil {
+		return nil, errors.New("writerlease clock required")
 	}
 	if max == 0 {
 		max = DefaultMax
@@ -157,7 +166,7 @@ func New(a *authority.Authority, max int) (*Manager, error) {
 	if max < 1 || max > 65536 {
 		return nil, errors.New("writerlease capacity must be 1..65536")
 	}
-	m := &Manager{authority: a, max: max, state: state{leases: make(map[string]Record)}}
+	m := &Manager{authority: a, max: max, now: now, state: state{leases: make(map[string]Record)}}
 	if err := a.Register(Domain, m.apply); err != nil {
 		return nil, err
 	}
@@ -255,9 +264,10 @@ func rangesConflict(a, b Record) bool {
 	return a.Start < b.End && b.Start < a.End
 }
 
-// Acquire appends one acquisition decision under the authority gate. Live
-// conflicting leases are rejected; expired records are deterministically
-// named in the event before the new record is installed.
+// Acquire appends one acquisition decision under the authority gate. Lease TTL
+// and expiry checks use the manager's steady clock; conflicting leases are
+// rejected and expired records are deterministically named in the event before
+// the new record is installed.
 func (m *Manager) Acquire(ctx context.Context, req Request) (Record, error) {
 	req, err := normalize(req)
 	if err != nil {
@@ -271,7 +281,7 @@ func (m *Manager) Acquire(ctx context.Context, req Request) (Record, error) {
 	}
 	record := Record{ID: req.ID, NamespaceID: req.NamespaceID, FileID: req.FileID, WriterID: req.WriterID, SessionID: req.SessionID, HandleID: req.HandleID, Start: req.Start, End: req.End, Exclusive: req.Exclusive}
 	_, err = m.authority.Transact(ctx, Domain, func(context.Context, uint64) ([]byte, error) {
-		now := time.Now().UTC()
+		now := m.now()
 		record.Expires = now.Add(req.TTL)
 		m.mu.RLock()
 		leases, fence, epoch := cloneState(m.state)
@@ -309,14 +319,15 @@ func (m *Manager) Acquire(ctx context.Context, req Request) (Record, error) {
 }
 
 // Renew extends only the exact currently active token. All replicas apply the
-// leader-selected deadline as data; they never compare their own wall clocks.
+// leader-selected deadline as data; they never compare their own clocks, and
+// the leader computes the new deadline from its monotonic lease clock.
 func (m *Manager) Renew(ctx context.Context, id string, epoch uint64, ttl time.Duration) (Record, error) {
 	if id == "" || epoch == 0 || ttl < MinTTL || ttl > MaxTTL {
 		return Record{}, errors.New("invalid writerlease renewal")
 	}
 	var renewed Record
 	_, err := m.authority.Transact(ctx, Domain, func(context.Context, uint64) ([]byte, error) {
-		now := time.Now().UTC()
+		now := m.now()
 		m.mu.RLock()
 		record, ok := m.state.leases[id]
 		fence, next := m.state.fence, m.state.epoch+1
@@ -367,7 +378,7 @@ func (m *Manager) RevokeSelection(ctx context.Context, req RevokeRequest) (Revok
 	}
 	var result RevokeResult
 	_, err = m.authority.Transact(ctx, Domain, func(context.Context, uint64) ([]byte, error) {
-		now := time.Now().UTC()
+		now := m.now()
 		m.mu.RLock()
 		fence, epoch := m.state.fence, m.state.epoch
 		targets := make([]Record, 0)
@@ -441,7 +452,7 @@ func (m *Manager) List(ctx context.Context, selector Selector, limit int) (ListR
 	}
 	var result ListResult
 	err = m.authority.ViewBarrier(ctx, func(authority.Status) error {
-		now := time.Now()
+		now := m.now()
 		m.mu.RLock()
 		defer m.mu.RUnlock()
 		result.Epoch, result.Fence = m.state.epoch, m.state.fence
@@ -503,12 +514,14 @@ func (m *Manager) FenceAll(ctx context.Context, reason string) (uint64, error) {
 
 // Validate checks one token against the current applied lease state. It never
 // acquires the authority gate, so a strict metadata engine can call it from an
-// already serialized prepare without recursion.
+// already serialized prepare without recursion. Expiry uses the same steady
+// clock as Acquire and Renew, so a process wall-clock step cannot revive or
+// prematurely expire a token.
 func (m *Manager) Validate(_ context.Context, want Record) error {
 	if want.ID == "" || want.Epoch == 0 {
 		return ErrStale
 	}
-	now := time.Now()
+	now := m.now()
 	m.mu.RLock()
 	got, ok := m.state.leases[want.ID]
 	fence := m.state.fence

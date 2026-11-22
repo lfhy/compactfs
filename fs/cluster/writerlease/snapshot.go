@@ -13,8 +13,9 @@ const snapshotVersion = 1
 
 // SnapshotState is the complete writerlease state-machine image. It includes
 // the domain-global event epoch and fence, which cannot be reconstructed from
-// the active lease list alone. Expires values are absolute leader-selected
-// deadlines so a restored replica never substitutes its own wall clock.
+// the active lease list alone. Expires values are absolute deadlines from the
+// leader's steady lease clock. Apply and restore treat them as data and never
+// substitute a replica's local clock.
 type SnapshotState struct {
 	Version int      `json:"version"`
 	Leases  []Record `json:"leases"`

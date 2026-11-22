@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,13 +22,43 @@ type leaseFixture struct {
 	manager   *Manager
 }
 
+type testLeaseTimeSource struct {
+	mu        sync.Mutex
+	wall      time.Time
+	monotonic time.Duration
+}
+
+func (s *testLeaseTimeSource) Read() leaseTimeReading {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return leaseTimeReading{wall: s.wall, monotonic: s.monotonic}
+}
+
+func (s *testLeaseTimeSource) advance(elapsed time.Duration) {
+	s.mu.Lock()
+	s.monotonic += elapsed
+	s.mu.Unlock()
+}
+
+func (s *testLeaseTimeSource) stepWall(step time.Duration) {
+	s.mu.Lock()
+	s.wall = s.wall.Add(step)
+	s.mu.Unlock()
+}
+
 func openLeaseFixture(t *testing.T, ctx context.Context, directory string, initialize bool) *leaseFixture {
+	t.Helper()
+	return openLeaseClockFixture(t, ctx, directory, initialize, newSystemLeaseTimeSource())
+}
+
+func openLeaseClockFixture(t *testing.T, ctx context.Context, directory string, initialize bool, source leaseTimeSource) *leaseFixture {
 	t.Helper()
 	a, err := authority.Open(authority.Config{Directory: filepath.Join(directory, "authority"), ClusterID: "writerlease", NodeID: "meta", PeerNodeID: "raft:writerlease", Incarnation: "generation", Epoch: 1, Role: authority.Follower, Weighted: true, ReplicationTimeout: 2 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := New(a, 64)
+	clock := newSteadyLeaseClock(source)
+	m, err := newManager(a, 64, clock.Now)
 	if err != nil {
 		_ = a.Close()
 		t.Fatal(err)
@@ -119,6 +150,79 @@ func TestManagerLeaseRangesRenewalFenceAndReplay(t *testing.T) {
 	}
 	if err := f.manager.Validate(ctx, e); err != nil {
 		t.Fatalf("durable lease was not replayed: %v", err)
+	}
+}
+
+func TestManagerLeaseClockIgnoresWallClockSteps(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	base := time.Date(2026, time.November, 23, 12, 0, 0, 0, time.UTC)
+	source := &testLeaseTimeSource{wall: base}
+	f := openLeaseClockFixture(t, ctx, t.TempDir(), true, source)
+	defer f.authority.Close()
+
+	old, err := f.manager.Acquire(ctx, leaseRequest("clock-old", 70, 0, 1<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !old.Expires.Equal(base.Add(10 * time.Second)) {
+		t.Fatalf("initial expiry=%s", old.Expires)
+	}
+
+	// A forward wall step must not consume the monotonic ten-second TTL or
+	// shorten the renewed absolute deadline.
+	source.advance(5 * time.Second)
+	source.stepWall(24 * time.Hour)
+	renewed, err := f.manager.Renew(ctx, old.ID, old.Epoch, 10*time.Second)
+	if err != nil {
+		t.Fatalf("renew after forward wall step: %v", err)
+	}
+	if !renewed.Expires.Equal(base.Add(15 * time.Second)) {
+		t.Fatalf("renewed expiry=%s", renewed.Expires)
+	}
+	if err := f.manager.Validate(ctx, old); !errors.Is(err, ErrStale) {
+		t.Fatalf("superseded epoch survived renewal: %v", err)
+	}
+	rollback, err := f.manager.Acquire(ctx, leaseRequest("clock-rollback", 70, 1<<20, 2<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A backward wall step must neither extend the lease nor make its fresh
+	// epoch look stale. List and selector revocation use the same live view.
+	source.advance(5 * time.Second)
+	source.stepWall(-48 * time.Hour)
+	if err := f.manager.Validate(ctx, renewed); err != nil {
+		t.Fatalf("backward wall step invalidated a live lease: %v", err)
+	}
+	listed, err := f.manager.List(ctx, Selector{NamespaceID: "ns", FileID: 70}, 0)
+	if err != nil || len(listed.Leases) != 2 {
+		t.Fatalf("backward wall step list=%+v error=%v", listed, err)
+	}
+	if revoked, err := f.manager.RevokeSelection(ctx, RevokeRequest{ID: rollback.ID, Epoch: rollback.Epoch, Reason: "clock test"}); err != nil || revoked.Revoked != 1 {
+		t.Fatalf("backward wall step revoke=%+v error=%v", revoked, err)
+	}
+	if err := f.manager.Validate(ctx, rollback); !errors.Is(err, ErrStale) {
+		t.Fatalf("revoked lease stayed valid: %v", err)
+	}
+
+	// Expiry is based on the monotonic ten-second deadline even though the
+	// wall clock was stepped far backwards. The old lease must stay stale
+	// after a replacement acquires the same range.
+	source.advance(5 * time.Second)
+	if err := f.manager.Validate(ctx, renewed); !errors.Is(err, ErrStale) {
+		t.Fatalf("expired lease remained valid: %v", err)
+	}
+	current, err := f.manager.Acquire(ctx, leaseRequest("clock-new", 70, 0, 1<<20))
+	if err != nil {
+		t.Fatalf("replacement after monotonic expiry: %v", err)
+	}
+	source.stepWall(-24 * time.Hour)
+	if err := f.manager.Validate(ctx, renewed); !errors.Is(err, ErrStale) {
+		t.Fatalf("wall rollback revived the old lease: %v", err)
+	}
+	if err := f.manager.Validate(ctx, current); err != nil {
+		t.Fatalf("wall rollback invalidated the replacement: %v", err)
 	}
 }
 

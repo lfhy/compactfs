@@ -8,6 +8,14 @@
 
 新 Meta term 激活时，在开放 namespace/file 服务之前持久执行 `FenceAll`，推进 generation 并清空所有旧 token。严格文件服务必须配置 lease manager；`ServerConfig.RequireDurableLeases` 缺少 manager 时拒绝启动，带 admission 的写入缺 durable token 时 fail closed。
 
+## 时钟与提交边界
+
+`writerlease.Manager` 创建时只取一次墙钟作为绝对期限锚点，之后 Acquire、Renew、List、RevokeSelection 和 Validate 全部使用锚点加 Go runtime 单调 elapsed 的稳定租约时钟。因此同一 leader 进程内 wall clock 向前或向后跳变，不会延长或提前 lease TTL、改变续租期限、让过期 token 复活，或改变最终 admission 结果。绝对 `Expires` 仍按现有事件写入 Authority WAL/snapshot，磁盘或 Raft 格式没有变化；Apply 和恢复仍只把 leader 选择的值当数据，不读取 follower 时钟。
+
+修复前这些路径直接读取 `time.Now().UTC()`。向后跳可让已过期 lease 重新有效并延长提交权，还可能使 Renew 生成早于旧期限的新期限后失败；向前跳会提前过期。所有 lease 变更与 metadata admission 仍由同一个 Authority gate 串行化，新的 Acquire 会确定性地删除已过期 ID，旧 token 不能与新 lease 并存，因此该缺陷破坏的是有界 TTL/接管时机而非 fencing generation 或双 writer 互斥。修复后向后跳不再延长提交权，向前跳也不再提前结束 lease 本身；客户端票据、placement reservation 和 direct plan 的其他绝对期限仍使用各自墙钟，向前跳可使这些外围检查更保守地拒绝请求，只影响可用性。
+
+该进程内保证从 Manager 创建持续到进程结束。重启后没有持久单调时钟锚点，已有绝对 `Expires` 会按新进程当时的墙钟解释；跨机器仍依赖既有部署时钟约束。未新增磁盘格式、墙钟偏移持久化或时钟同步服务。
+
 ## 产品侧精确撤销
 
 严格 Meta 在认证控制 RPC 上提供三个管理方法，只有 `admin` 角色可调用：
@@ -38,14 +46,15 @@ CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/writerlease ./fs/replica ./fs/clus
 CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/writerlease ./fs/replica ./fs/cluster/files -count=1
 ```
 
-`fs/replica/TestWriterLeaseFenceRejectsExternalCommitAtAuthority` 使用真实单节点 Authority、`replica.Engine`、bbolt namespace 和 core external commit：
+`fs/replica/TestWriterLeaseAdmissionRejectsFencedRevokedAndExpiredCommits` 使用真实单节点 Authority、`replica.Engine`、bbolt namespace 和 core external commit：
 
 1. writer-old 在固定范围取得持久 lease，并写出一版已确认数据；
 2. `FenceAll` 持久递增 generation；
 3. 旧 writer 带原 token 的 external commit 在 admission 返回 `writerlease.ErrStale`；
 4. 目标窗口旧 `Ref`、文件长度和读取内容保持不变；
 5. writer-new 取得同一范围后成功发布替换内容；
-6. 对 writer-new 的 live token 执行精确 `RevokeSelection`，随后提交被 admission 拒绝，映射和读取内容保持第 5 步结果。
+6. 对 writer-new 的 live token 执行精确 `RevokeSelection`，随后提交被 admission 拒绝，映射和读取内容保持第 5 步结果；
+7. writer-expired 取得 `MinTTL` lease，等待单调期限实际到期后 Validate 返回 stale；即使 external plan deadline 仍在未来，提交仍由 writerlease admission 拒绝，映射和读取内容保持第 5 步结果。
 
 `Manager` 回归覆盖范围冲突、Renew 替换 epoch、旧 token stale、同 ID 重试幂等、伪造 Fence 拒绝、Release 后范围复用、FenceAll 清空旧 token，以及关闭并重开 Authority 后从 WAL 恢复 lease/fence。新增回归覆盖精确/范围选择撤销、错误 epoch/fence、空匹配幂等、条件 Fence、并发 Renew 与选择撤销的 gate 顺序、v1/v2 事件重放，以及真实 HMAC WebSocket 上非 admin 拒绝和 admin list/revoke。admin exact revoke 还要求完整非零 `{id, epoch, fence}`；缺 fence 在 RPC 参数层返回 invalid argument，非零但错误的 fence 经认证 RPC 返回 conflict 且 lease 保持不变，正确 fence 才撤销。收紧后重新运行真实三进程 runner，报告 `/data1/cpfs-exact-fence-Ujjj8i/report.json` 为 `success=true`、10 项检查，精确撤销返回 `revoked=1, epoch=9, fence=1`，恢复旧 writer 的 commit 得到 stale，产品 SHA256 `ab4982ed1458f6b595587ff9a516ac5886a3974ee6a5e32a02b4e4907a7c0988`。
 
