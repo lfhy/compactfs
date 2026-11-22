@@ -941,10 +941,14 @@ print(json.dumps(values))'''
         }
         result['checks'].append('both hosts appended four records through the atomic appender; 16 non-overlapping offsets cover the complete 32 KiB file and match a full read')
         step('exactly revoke a writer paused on the remote host and require ESTALE')
-        (root/'crosshost-revoke-seed').write_bytes(delayed_seed)
+        result['dataset'].update({
+            'revoke_seed_blake2b': hashlib.blake2b(delayed_revoke_seed).hexdigest(),
+            'revoke_old_blake2b': hashlib.blake2b(delayed_revoke_old).hexdigest(),
+        })
+        (root/'crosshost-revoke-seed').write_bytes(delayed_revoke_seed)
         sdk('write', 'crosshost-revoke.bin', payload_file=root/'crosshost-revoke-seed')
         revoke_writer, revoke_barrier, revoke_plan, revoke_remote = launch_crosshost_delayed(
-            'crosshost-revoke-writer', 'crosshost-revoke.bin', delayed_old, 0,
+            'crosshost-revoke-writer', 'crosshost-revoke.bin', delayed_revoke_old, 0,
             'crosshost-revoke-barrier', 'stale', True)
         revoke_snapshot, revoke_lease = matching_lease(meta_bases[leader_index], revoke_plan)
         revoked = admin('revoke', meta_bases[leader_index], {
@@ -959,10 +963,14 @@ print(json.dumps(values))'''
                                   'barrier': str(revoke_barrier), 'remote_writer': revoke_remote}
         result['checks'].append('a remote-host SDK writer paused before its first real Data PUT held one durable lease; exact id/epoch/fence revoke made its resumed commit ESTALE and preserved the old body')
         step('SIGKILL the active Meta, require the new leader FenceAll, and resume the old writer')
-        (root/'crosshost-fence-seed').write_bytes(delayed_seed)
+        result['dataset'].update({
+            'fence_seed_blake2b': hashlib.blake2b(delayed_fence_seed).hexdigest(),
+            'fence_old_blake2b': hashlib.blake2b(delayed_fence_old).hexdigest(),
+        })
+        (root/'crosshost-fence-seed').write_bytes(delayed_fence_seed)
         sdk('write', 'crosshost-fence.bin', payload_file=root/'crosshost-fence-seed')
         fence_writer, fence_barrier, fence_plan, fence_remote = launch_crosshost_delayed(
-            'crosshost-fence-writer', 'crosshost-fence.bin', delayed_old_failover, 0,
+            'crosshost-fence-writer', 'crosshost-fence.bin', delayed_fence_old, 0,
             'crosshost-fence-barrier', 'error', False)
         fence_snapshot, fence_lease = matching_lease(meta_bases[leader_index], fence_plan)
         stop(meta_nodes[leader_index], signal.SIGKILL)
@@ -1128,6 +1136,13 @@ print(json.dumps(values))'''
         delayed_old = bytes([0xA1]) * delayed_window
         delayed_old_failover = bytes([0xA3]) * delayed_window
         delayed_new = bytes([0xB2]) * delayed_window
+        # Lease/revoke and leader-fence phases must reach a real Data PUT.
+        # Reusing a payload already published by the window phase makes the
+        # dedup fast path finish before the runner can observe and pause it.
+        delayed_revoke_seed = secrets.token_bytes(delayed_window)
+        delayed_revoke_old = secrets.token_bytes(delayed_window)
+        delayed_fence_seed = secrets.token_bytes(delayed_window)
+        delayed_fence_old = secrets.token_bytes(delayed_window)
         renewed_window = 1 << 20
         renewed_old = bytes([0xC3]) * renewed_window
         renewed_new = random.Random(20261122).randbytes(renewed_window)
