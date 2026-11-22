@@ -259,6 +259,112 @@ func TestInstallSnapshotRebasesStorageIdentityAcrossPaths(t *testing.T) {
 	}
 }
 
+func TestVerifySnapshotRebaseRequiresIndependentSourceAndLocalEvidence(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	limits := participantLimits()
+	sourceIdentity := fixture.expect.StorageIdentity
+	sourceDigest := sha256.Sum256(fixture.image)
+	sourceSHA := hex.EncodeToString(sourceDigest[:])
+	parent := t.TempDir()
+	destination := filepath.Join(parent, "meta-destination", "placement.db")
+	if err := os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
+		t.Fatal(err)
+	}
+	localIdentity := "clusterstore/v1:" + destination
+	expect := SnapshotExpectation{
+		AppliedSequence:       fixture.expect.AppliedSequence,
+		StorageIdentity:       localIdentity,
+		SourceStorageIdentity: sourceIdentity,
+		Bytes:                 int64(len(fixture.image)),
+		SHA256:                sourceSHA,
+	}
+	installed, err := InstallSnapshot(ctx, bytes.NewReader(fixture.image), destination, expect, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidateSHA := snapshotFileDigest(t, destination)
+	if installed.SHA256 != candidateSHA || candidateSHA == sourceSHA {
+		t.Fatalf("installed candidate digest=%s source=%s", installed.SHA256, sourceSHA)
+	}
+	before := candidateSHA
+	info, err := VerifySnapshotRebase(ctx, fixture.image, destination, expect, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidateStat, err := os.Stat(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Bytes != candidateStat.Size() || info.SHA256 != candidateSHA || info.Records != fixture.records ||
+		info.AppliedSequence != fixture.expect.AppliedSequence || info.StorageIdentity != localIdentity ||
+		info.SourceStorageIdentity != sourceIdentity {
+		t.Fatalf("verified rebase info=%+v candidate digest=%s", info, candidateSHA)
+	}
+	if after := snapshotFileDigest(t, destination); after != before {
+		t.Fatalf("verification mutated the candidate: %s != %s", after, before)
+	}
+	if checked, err := CheckSnapshot(ctx, destination, limits); err != nil || checked.StorageIdentity != localIdentity ||
+		checked.AppliedSequence != fixture.expect.AppliedSequence || checked.Records != fixture.records {
+		t.Fatalf("candidate after verification=%+v err=%v", checked, err)
+	}
+
+	candidateImage, err := os.ReadFile(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tamperedCandidate := filepath.Join(parent, "tampered-candidate.db")
+	tamperedImage := canonicalMutatedSnapshot(t, candidateImage, func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(objectsBucket)
+		key, value := bucket.Cursor().First()
+		var record Record
+		if err := json.Unmarshal(value, &record); err != nil {
+			return err
+		}
+		record.ModTime = record.ModTime.Add(time.Second)
+		encoded, err := json.Marshal(record)
+		if err != nil {
+			return err
+		}
+		return bucket.Put(key, encoded)
+	})
+	if err := os.WriteFile(tamperedCandidate, tamperedImage, 0600); err != nil {
+		t.Fatal(err)
+	}
+	wrongSourceIdentity := expect
+	wrongSourceIdentity.SourceStorageIdentity = "clusterstore/v1:untrusted-source"
+	wrongLocalIdentity := expect
+	wrongLocalIdentity.StorageIdentity = "clusterstore/v1:untrusted-local"
+	wrongHash := expect
+	wrongHash.SHA256 = "0" + sourceSHA[1:]
+	if wrongHash.SHA256 == sourceSHA {
+		wrongHash.SHA256 = "1" + sourceSHA[1:]
+	}
+	wrongSize := expect
+	wrongSize.Bytes++
+	cases := map[string]struct {
+		source    []byte
+		candidate string
+		expect    SnapshotExpectation
+	}{
+		"source identity": {fixture.image, destination, wrongSourceIdentity},
+		"source hash":     {fixture.image, destination, wrongHash},
+		"source size":     {fixture.image, destination, wrongSize},
+		"local identity":  {fixture.image, destination, wrongLocalIdentity},
+		"logical content": {fixture.image, tamperedCandidate, expect},
+	}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := VerifySnapshotRebase(ctx, test.source, test.candidate, test.expect, limits); err == nil {
+				t.Fatal("untrusted rebase evidence was accepted")
+			}
+			if after := snapshotFileDigest(t, destination); after != before {
+				t.Fatalf("failed verification mutated the candidate: %s != %s", after, before)
+			}
+		})
+	}
+}
+
 func TestInstallSnapshotRejectsWrongSourceIdentityBeforeRebase(t *testing.T) {
 	ctx := context.Background()
 	fixture := newSnapshotInstallFixture(t)

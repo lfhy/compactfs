@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
@@ -177,6 +178,111 @@ func rebaseSnapshotStorageIdentity(ctx context.Context, filename, source, local 
 	}
 	renamed = true
 	return nil
+}
+
+// VerifySnapshotRebase reopens and independently verifies a local candidate
+// against the complete, already-bound source stream. The source Bytes/SHA256
+// bind the Authority domain payload; the returned SnapshotInfo describes the
+// final local candidate bytes and its SHA256. Source and local storage
+// identities must be supplied independently. Both images must name the exact
+// applied cut and have equal logical fingerprints; only
+// format/storage-identity may differ. This verification never trusts the
+// installer's returned metadata and never publishes or mutates the candidate.
+func VerifySnapshotRebase(ctx context.Context, source []byte, candidate string, expected SnapshotExpectation, limits SnapshotLimits) (info SnapshotInfo, err error) {
+	if err = ctx.Err(); err != nil {
+		return info, err
+	}
+	sourceIdentity, localStorageIdentity, err := snapshotExpectationIdentities(expected)
+	if err != nil {
+		return info, err
+	}
+	expectedBytes := SnapshotExpectation{
+		AppliedSequence: expected.AppliedSequence, StorageIdentity: localStorageIdentity,
+		SourceStorageIdentity: sourceIdentity, Bytes: expected.Bytes, SHA256: expected.SHA256,
+	}
+	if err = validateSnapshotExpectation(expectedBytes); err != nil {
+		return info, err
+	}
+	limits, err = explicitSnapshotLimits(limits)
+	if err != nil {
+		return info, err
+	}
+	if expected.Bytes <= 0 || expected.Bytes > limits.MaxBytes || int64(len(source)) != expected.Bytes {
+		return info, fmt.Errorf("placement snapshot source size %d does not match expectation %d", len(source), expected.Bytes)
+	}
+	sourceDigest := sha256.Sum256(source)
+	if !strings.EqualFold(hex.EncodeToString(sourceDigest[:]), expected.SHA256) {
+		return info, errors.New("placement snapshot source SHA256 does not match expectation")
+	}
+	if strings.TrimSpace(candidate) == "" {
+		return info, errors.New("placement snapshot candidate path required")
+	}
+	candidate = filepath.Clean(candidate)
+	staged, err := os.Lstat(candidate)
+	if err != nil {
+		return info, err
+	}
+	if staged.Mode()&os.ModeSymlink != 0 || !staged.Mode().IsRegular() || staged.Size() <= 0 || staged.Size() > limits.MaxBytes {
+		return info, errors.New("placement snapshot candidate must be a bounded regular non-symlink file")
+	}
+
+	sourceFile, err := os.CreateTemp("", ".compactfs-placement-source-verify-*")
+	if err != nil {
+		return info, err
+	}
+	sourcePath := sourceFile.Name()
+	defer os.Remove(sourcePath)
+	for offset := 0; offset < len(source); {
+		if err = ctx.Err(); err != nil {
+			_ = sourceFile.Close()
+			return info, err
+		}
+		n, writeErr := sourceFile.Write(source[offset:])
+		offset += n
+		if writeErr != nil {
+			err = errors.Join(writeErr, sourceFile.Close())
+			return info, err
+		}
+		if n == 0 {
+			err = errors.Join(io.ErrShortWrite, sourceFile.Close())
+			return info, err
+		}
+	}
+	if err = errors.Join(sourceFile.Sync(), sourceFile.Close()); err != nil {
+		return info, err
+	}
+	sourceInfo, sourceFingerprint, err := inspectSnapshotWithFingerprint(ctx, sourcePath, limits, nil, true)
+	if err != nil {
+		return info, fmt.Errorf("inspect placement snapshot source: %w", err)
+	}
+	if sourceInfo.Bytes != expected.Bytes || sourceInfo.AppliedSequence != expected.AppliedSequence || sourceInfo.StorageIdentity != sourceIdentity {
+		return info, fmt.Errorf("placement snapshot source metadata mismatch: info=%+v expected=%d/%d/%q",
+			sourceInfo, expected.Bytes, expected.AppliedSequence, sourceIdentity)
+	}
+
+	info, candidateFingerprint, err := inspectSnapshotWithFingerprint(ctx, candidate, limits, nil, true)
+	if err != nil {
+		return info, fmt.Errorf("inspect placement snapshot candidate: %w", err)
+	}
+	if info.AppliedSequence != expected.AppliedSequence || info.StorageIdentity != localStorageIdentity {
+		return info, fmt.Errorf("placement snapshot candidate metadata mismatch: info=%+v expected=%d/%q",
+			info, expected.AppliedSequence, localStorageIdentity)
+	}
+	if sourceFingerprint == "" || candidateFingerprint == "" || sourceFingerprint != candidateFingerprint {
+		return info, fmt.Errorf("%w: candidate logical %s source logical %s", ErrSnapshotMismatch, candidateFingerprint, sourceFingerprint)
+	}
+	if info.SHA256, err = snapshotFileSHA256(ctx, candidate, limits.MaxBytes); err != nil {
+		return info, err
+	}
+	after, err := os.Lstat(candidate)
+	if err != nil {
+		return info, err
+	}
+	if after.Mode()&os.ModeSymlink != 0 || !os.SameFile(staged, after) {
+		return info, errors.New("placement snapshot candidate changed during verification")
+	}
+	info.SourceStorageIdentity = sourceIdentity
+	return info, nil
 }
 
 // snapshotFileSHA256 hashes one already validated physical staging image. The
