@@ -52,6 +52,29 @@ CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft -run 'TestWeightedRaftInstal
 
 普通目标测试通过（约 4 秒，8 个顶层 InstallSnapshot 测试）；race 对完整 `utils/raft` 与 `fs/cluster/authority` 也通过。当前证据是进程内三 `httptest` TCP server 的真实网络栈，不是跨物理机或掉电注入。
 
+## b927ef3 后崩溃与内存复核
+
+独立复核以 `b927ef3` 为基线，新增测试而不扩张 WAL compaction 或生产 Authority 接线。durable commit 的行为由以下逐点证据固定：
+
+- 低于本地 commit 的 snapshot 返回 `ErrDiverged`，commit/applied/generation/base 全部不变。
+- index 等于本地 commit 但 term 不匹配时拒绝；更高 request term 可以按 Raft 规则触发 step-down，但 durable commit/applied/base 不变。
+- generation 低于 active snapshot 时即使 index 看似可接受也拒绝，已有 commit 与 base 不变。
+- active snapshot 已完整安装而本地 commit 更高时，重复 install 命中 shortcut：返回成功和 `MatchIndex=S`、`VoteGranted=false`，但保留更高 commit/applied/term/generation，不重复 native restore，也不会被 leader 计为 Append ACK。
+- 完整 envelope 已 rename 且目录已 sync、但 bbolt anchor/hard 仍停留在旧 commit 时，`Open` 会重验 active envelope、补写 anchor/hard，并从 snapshot 的 `S` 建立 commit/applied；`S+1` tail 仍按原规则恢复。
+- 发布事务已提交但 `RestoreSnapshot` 失败时，节点 fail closed；`Close` 后以成功 callback `Open`，status 仍显示同一 durable commit/base，`Start` 先恢复 snapshot 再打开准入，不能靠回退旧 WAL 绕过。
+- 崩溃遗留的 `.weighted-raft.snapshot-install` 和未 rename 的 `snapshot-install-envelope-*` 都不是权威状态；`Open` 清理它们，后续 install 从 offset 0 重建并成功。
+- 真实三节点 loopback 测试在非最终 chunk 成功后主动丢弃 follower staging。leader 的同 chunk 重试因 offset>0 无匹配 staging 而失败，下一次复制周期观察到新的 offset=0 并最终收敛，证明整次丢弃策略可从零安全接管。
+
+内存方面，完成路径已删除 `os.ReadFile(stagingPath)`。staging 在 sync/close 后按声明的 `TotalBytes` 精确 `stat`、分配、`ReadFull`，并额外读取一字节拒绝 trailing data；随后同一 bytes 构造并流式回读校验 `CPFRSRSN1`。现有 `RestoreSnapshot(ctx, Snapshot)` API 仍需要一份完整 `[]byte`，因此不能宣称常量内存：硬上限是 `MaxSnapshotBytes` 1 GiB，峰值至少包含该 payload，另加一个 `MaxSnapshotChunkBytes` chunk、header 和组装层 JSON/base64 工作区。该上限不再由文件实际大小或验证后的第二次 `os.ReadFile` 决定。
+
+chunk 写入改为显式 `WriteAt(offset=staged size)`，不再依赖文件当前 seek position；短写继续写剩余部分，零写或任何错误返回失败并整次删除 staging。单元测试用最大 2 字节的 `WriterAt` 证明短写在正确 offset 接续，并覆盖零写、写错误和取消。由于失败后 `snapshotInstall=nil`，后续非零 offset 会被拒绝，网络测试证明 leader 从 offset 0 重启。
+
+```bash
+GOWORK=off go test ./utils/raft -run 'TestWeightedRaftInstallSnapshotDurableCommitNeverRegresses|TestWeightedRaftInstallSnapshotCrashPublicationRecovery|TestWeightedRaftInstallSnapshotStagingLossRestartsAtZero|TestWriteSnapshotChunkUsesExplicitOffsets|TestReadSnapshotInstallPayloadIsExactAndBounded' -count=1
+CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft -count=1
+GOWORK=off go vet ./utils/raft
+```
+
 ## writerlease domain 状态镜像
 
 `writerlease.SnapshotState` 已能捕获完整 domain 状态，而不只是当前活动 lease：lease 记录（含绝对 `Expires`）、全局 `fence`、全局事件 `epoch` 和最后 applied Authority 序号原子地从同一读锁视图取得。`RestoreSnapshotState` 只允许 fresh manager，并校验版本、容量、identity/range、fence/epoch、租约冲突和 watermark 关系；恢复过的 manager 拒绝第二个镜像，因此进程内不会用旧镜像回退状态。

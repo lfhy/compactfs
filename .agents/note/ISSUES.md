@@ -1,6 +1,6 @@
 # 未完成验收
 
-- 2026-11-22 更新：Meta 本机 pending-cut 安装已在 `a8ee1e0` 接入 `MetaServer.Run`，`1951598` 保证 authority 生命周期只 Close 一次。Raft bounded InstallSnapshot primitive 已有真实 loopback 三节点测试，但尚未生产启用；placement `format/storage-identity` 含本地路径，跨路径 follower 的 CPFSAUS1 exact-cut restore 会失败。下一步需设计可移植身份或受限 rebase，并在活动 Store 上完成 fresh native 替换后才可宣称远端追赶；WAL 仍不能裁剪。
+- 2026-11-22 更新：Meta 本机 pending-cut 安装已在 `a8ee1e0` 接入 `MetaServer.Run`，`1951598` 保证 authority 生命周期只 Close 一次。Raft bounded InstallSnapshot primitive 已在 `b927ef3` 提交，并在随后独立复核提交补齐 durable commit 不回退、文件已发布/bbolt/restore 失败重启和精确有界读取测试；但尚未生产启用。placement `format/storage-identity` 含本地路径，跨路径 follower 的 CPFSAUS1 exact-cut restore 会失败。下一步需设计可移植身份或受限 rebase，并在活动 Store 上完成 fresh native 替换后才可宣称远端追赶；WAL 仍不能裁剪。当前崩溃测试是进程内构造持久化中间状态，不含真实掉电、torn write 或跨物理机。
 
 - Native/Afero/FUSE 已用 Meta EOF 修复追加覆盖。FUSE 原子边界是单个内核 WRITE，不能在回复返回全局 offset。没有分布式 POSIX advisory lock。
 - 已存在范围内同 inode 不同窗口可并行，重叠同窗口或改变 EOF 仍互斥。共享 Meta RPC 锁仍覆盖多个控制调用，尚未做负载下细分；并行验证没有得出吞吐结论。

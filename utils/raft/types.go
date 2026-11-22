@@ -285,7 +285,7 @@ func Open(cfg Config) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	_ = os.Remove(filepath.Join(cfg.Directory, snapshotInstallFilename))
+	removeSnapshotInstallArtifacts(cfg.Directory)
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &Node{closeDone: make(chan struct{}), readInflight: map[string]bool{}, cfg: cfg, db: db, members: members, total: total, maxPriority: maxPriority, role: "follower", random: rand.New(rand.NewSource(time.Now().UnixNano() ^ int64(xxh3.HashString(cfg.NodeID)))), next: map[string]uint64{}, match: map[string]uint64{}, inflight: map[string]bool{}, peerVoting: map[string]bool{}, changed: make(chan struct{}), wakeApply: make(chan struct{}, 1), wakeReplication: make(chan struct{}, 1), proposal: make(chan struct{}, 1), ctx: ctx, cancel: cancel}
 	r.proposal <- struct{}{}

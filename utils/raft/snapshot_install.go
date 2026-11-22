@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/lfhy/compactfs/utils"
@@ -18,8 +19,9 @@ import (
 )
 
 const (
-	snapshotInstallFilename = ".weighted-raft.snapshot-install"
-	snapshotChunkAttempts   = 3
+	snapshotInstallFilename       = ".weighted-raft.snapshot-install"
+	snapshotInstallEnvelopePrefix = ".weighted-raft.snapshot-install-envelope-"
+	snapshotChunkAttempts         = 3
 )
 
 type snapshotInstallState struct {
@@ -98,6 +100,25 @@ func (r *Node) validateIncomingSnapshotLocked(chunk *SnapshotInstall) error {
 
 func (r *Node) snapshotInstallPath() string {
 	return filepath.Join(r.cfg.Directory, snapshotInstallFilename)
+}
+
+// removeSnapshotInstallArtifacts removes only unpublished per-install files.
+// Open calls it before reading hard state: a crash may leave the payload
+// staging file or a fully verified envelope temp that was never renamed into
+// the active snapshot path. Neither is authoritative, so leader retry starts a
+// fresh install from offset zero.
+func removeSnapshotInstallArtifacts(directory string) {
+	_ = os.Remove(filepath.Join(directory, snapshotInstallFilename))
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasPrefix(entry.Name(), snapshotInstallEnvelopePrefix) {
+			continue
+		}
+		_ = os.Remove(filepath.Join(directory, entry.Name()))
+	}
 }
 
 // dropSnapshotInstall abandons only the unpublished staging file. The active
@@ -261,7 +282,7 @@ func (r *Node) consumeSnapshotChunk(ctx context.Context, from string, term uint6
 			return Response{}, fmt.Errorf("%w: weighted raft snapshot retry differs", ErrDiverged)
 		}
 	} else if chunk.Offset == state.size {
-		if err := writeSnapshotChunk(ctx, state.file, chunk.Data); err != nil {
+		if err := writeSnapshotChunk(ctx, state.file, chunk.Offset, chunk.Data); err != nil {
 			r.dropSnapshotInstall()
 			return Response{}, err
 		}
@@ -283,45 +304,62 @@ func (r *Node) consumeSnapshotChunk(ctx context.Context, from string, term uint6
 	return r.finishSnapshotInstall(ctx, from, term, chunk, state)
 }
 
-func writeSnapshotChunk(ctx context.Context, file *os.File, data []byte) error {
+func writeSnapshotChunk(ctx context.Context, file io.WriterAt, offset int64, data []byte) error {
 	for len(data) > 0 {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		n, err := file.Write(data)
+		n, err := file.WriteAt(data, offset)
+		if n < 0 || n > len(data) {
+			return io.ErrShortWrite
+		}
+		if n > 0 {
+			offset += int64(n)
+			data = data[n:]
+		}
 		if err != nil {
 			return err
 		}
 		if n == 0 {
 			return io.ErrShortWrite
 		}
-		data = data[n:]
 	}
 	return nil
 }
 
-func verifySnapshotPayloadFile(path string, size int64, checksum string) error {
+// readSnapshotInstallPayload reads exactly the declared payload once. The
+// staging path is private, but stat-before-read and the trailing-byte check keep
+// a concurrent or corrupted file from turning os.ReadFile into an unbounded
+// allocation. RestoreSnapshot still requires one in-memory payload, bounded by
+// MaxSnapshotBytes.
+func readSnapshotInstallPayload(path string, size int64, checksum string) ([]byte, error) {
+	if size < 0 || size > 1<<30 {
+		return nil, errors.New("weighted raft snapshot install payload exceeds the 1 GiB hard limit")
+	}
 	file, err := os.Open(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if info.Size() != size {
-		return errors.New("weighted raft snapshot install length mismatch")
+		return nil, errors.New("weighted raft snapshot install length mismatch")
 	}
-	hasher := xxh3.New128()
-	copied, err := io.CopyN(hasher, file, size)
-	if err != nil || copied != size {
-		return errors.Join(errors.New("read weighted raft snapshot install payload"), err)
+	payload := make([]byte, int(size))
+	if _, err := io.ReadFull(file, payload); err != nil {
+		return nil, fmt.Errorf("read weighted raft snapshot install payload: %w", err)
 	}
-	if fmt.Sprintf("%x", hasher.Sum128().Bytes()) != checksum {
-		return errors.New("weighted raft snapshot install checksum mismatch")
+	var trailing [1]byte
+	if n, err := file.Read(trailing[:]); n != 0 || !errors.Is(err, io.EOF) {
+		return nil, errors.New("weighted raft snapshot install payload changed during verification")
 	}
-	return nil
+	if weightedBytesChecksum(payload) != checksum {
+		return nil, errors.New("weighted raft snapshot install checksum mismatch")
+	}
+	return payload, nil
 }
 
 func (r *Node) finishSnapshotInstall(ctx context.Context, from string, term uint64, chunk *SnapshotInstall, state *snapshotInstallState) (Response, error) {
@@ -340,22 +378,14 @@ func (r *Node) finishSnapshotInstall(ctx context.Context, from string, term uint
 	}
 	state.file = nil
 	stagingPath := r.snapshotInstallPath()
-	if err := verifySnapshotPayloadFile(stagingPath, chunk.TotalBytes, chunk.PayloadChecksum); err != nil {
+	payload, err := readSnapshotInstallPayload(stagingPath, chunk.TotalBytes, chunk.PayloadChecksum)
+	if err != nil {
 		r.dropSnapshotInstall()
 		return Response{}, err
 	}
 	if err := ctx.Err(); err != nil {
 		r.dropSnapshotInstall()
 		return Response{}, err
-	}
-	payload, err := os.ReadFile(stagingPath)
-	if err != nil {
-		r.dropSnapshotInstall()
-		return Response{}, err
-	}
-	if int64(len(payload)) != chunk.TotalBytes {
-		r.dropSnapshotInstall()
-		return Response{}, errors.New("weighted raft snapshot install payload changed before publication")
 	}
 	header := snapshotHeader{
 		Format: "compactfs-weighted-raft-snapshot", Version: snapshotFormatVersion,
@@ -365,7 +395,7 @@ func (r *Node) finishSnapshotInstall(ctx context.Context, from string, term uint
 		PayloadLength: chunk.TotalBytes, PayloadChecksum: chunk.PayloadChecksum,
 	}
 	header.Checksum = weightedSnapshotChecksum(header)
-	temp, err := stageSnapshotEnvelope(r.cfg.Directory, header, stagingPath)
+	temp, err := stageSnapshotEnvelope(ctx, r.cfg.Directory, header, payload)
 	if err != nil {
 		r.dropSnapshotInstall()
 		return Response{}, err
@@ -456,24 +486,18 @@ func (r *Node) finishSnapshotInstall(ctx context.Context, from string, term uint
 	return resp, nil
 }
 
-func stageSnapshotEnvelope(directory string, header snapshotHeader, payloadPath string) (string, error) {
+func stageSnapshotEnvelope(ctx context.Context, directory string, header snapshotHeader, payload []byte) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	body, err := encodeSnapshotHeader(header)
 	if err != nil {
 		return "", err
 	}
-	payload, err := os.Open(payloadPath)
-	if err != nil {
-		return "", err
+	if int64(len(payload)) != header.PayloadLength || weightedBytesChecksum(payload) != header.PayloadChecksum {
+		return "", errors.New("weighted raft snapshot staged payload differs from its header")
 	}
-	defer payload.Close()
-	info, err := payload.Stat()
-	if err != nil {
-		return "", err
-	}
-	if info.Size() != header.PayloadLength {
-		return "", errors.New("weighted raft snapshot staged payload length mismatch")
-	}
-	file, err := os.CreateTemp(directory, ".weighted-raft.snapshot-install-envelope-*")
+	file, err := os.CreateTemp(directory, snapshotInstallEnvelopePrefix+"*")
 	if err != nil {
 		return "", err
 	}
@@ -501,7 +525,7 @@ func stageSnapshotEnvelope(directory string, header snapshotHeader, payloadPath 
 	if _, err := file.Write(body); err != nil {
 		return "", err
 	}
-	if _, err := io.CopyN(file, payload, header.PayloadLength); err != nil {
+	if err := writeSnapshotChunk(ctx, file, int64(len(prefix)+len(body)), payload); err != nil {
 		return "", err
 	}
 	if err := file.Sync(); err != nil {
