@@ -3,6 +3,7 @@
 
 import importlib.util
 from pathlib import Path
+import tempfile
 import unittest
 
 
@@ -25,12 +26,82 @@ class SplitTest(unittest.TestCase):
     def test_object_cap_rejects_overflow_and_tracks_high_water(self):
         runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
         runner.namespace_files_live = 0
+        runner.namespace_directories_live = 0
         runner.namespace_files_high_water = 0
+        runner.namespace_directories_high_water = 0
+        runner.namespace_entries_high_water = 0
         runner.account_objects("create", BENCHMARK.MAX_OBJECTS)
         self.assertEqual(runner.namespace_files_live, BENCHMARK.MAX_OBJECTS)
         self.assertEqual(runner.namespace_files_high_water, BENCHMARK.MAX_OBJECTS)
         with self.assertRaises(RuntimeError):
             runner.account_objects("create", 1)
+
+    def test_directories_count_against_namespace_entries(self):
+        files, directories, entries = BENCHMARK.project_namespace(
+            "create", 0, 32, 999_968, 0
+        )
+        self.assertEqual((files, directories, entries), (999_968, 32, 1_000_000))
+        with self.assertRaises(RuntimeError):
+            BENCHMARK.project_namespace("create", 1, 0, files, directories)
+        with self.assertRaises(RuntimeError):
+            BENCHMARK.project_namespace("create", 32, 32, 999_968, 0)
+
+    def test_flat_cap_cell_and_one_extra_directory_are_bounded(self):
+        files, directories, entries = BENCHMARK.project_namespace(
+            "create", BENCHMARK.MAX_OBJECTS, 0, 0, 0
+        )
+        self.assertEqual((files, directories, entries), (1_000_000, 0, 1_000_000))
+        with self.assertRaises(RuntimeError):
+            BENCHMARK.project_namespace("create", 1, 1, files, directories)
+
+    def test_remove_dirs_cannot_underflow(self):
+        with self.assertRaises(RuntimeError):
+            BENCHMARK.project_namespace("remove_dirs", 1, -1, 0, 0)
+
+
+class MeasurementWindowTest(unittest.TestCase):
+    def test_window_is_union_of_all_workers_not_max_individual_span(self):
+        first, last, seconds, quality = BENCHMARK.global_measurement_window(
+            [100, 200], [250, 300], 999
+        )
+        self.assertEqual((first, last, seconds), (100, 300, 0.0000002))
+        self.assertIn("global first timed-operation start", quality)
+
+    def test_window_falls_back_only_without_timed_operations(self):
+        first, last, seconds, quality = BENCHMARK.global_measurement_window([], [], 12.5)
+        self.assertEqual((first, last, seconds), (None, None, 12.5))
+        self.assertIn("fallback", quality)
+
+
+class ArtifactTest(unittest.TestCase):
+    def test_paths_are_distinct_and_existing_destinations_require_opt_in(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary) / "isolated"
+            report, summary, manifest = BENCHMARK.resolve_artifact_paths(
+                temporary + "/report.json", temporary + "/summary.json", work
+            )
+            self.assertEqual(len({report, summary, manifest}), 3)
+            with self.assertRaises(ValueError):
+                BENCHMARK.resolve_artifact_paths(
+                    temporary + "/same.json", temporary + "/same.json", work
+                )
+            with self.assertRaises(ValueError):
+                BENCHMARK.resolve_artifact_paths(
+                    temporary + "/summary.json.artifacts.json",
+                    temporary + "/summary.json",
+                    work,
+                )
+            summary.write_text("existing\n")
+            with self.assertRaises(ValueError):
+                BENCHMARK.ensure_artifact_destinations_available(
+                    (report, summary, manifest), overwrite=False
+                )
+            self.assertEqual(
+                BENCHMARK.ensure_artifact_destinations_available(
+                    (report, summary, manifest), overwrite=True
+                ),
+                [str(summary)],
+            )
 
 
 class PercentileTest(unittest.TestCase):

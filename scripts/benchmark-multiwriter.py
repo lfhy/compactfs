@@ -34,8 +34,69 @@ CLIENT_SOURCE = ROOT / "scripts" / "benchmark-multiwriter-client.go"
 CLK_TCK = os.sysconf("SC_CLK_TCK")
 PAGE_SIZE = os.sysconf("SC_PAGE_SIZE")
 MAX_OBJECTS = 1_000_000
-GROWING_ACTIONS = {"seed_meta", "seed_data", "create", "write", "chunk_write", "sync"}
+DIRECTORY_CREATING_ACTIONS = {"seed_meta", "seed_data", "create", "write", "chunk_write", "sync"}
+GROWING_ACTIONS = DIRECTORY_CREATING_ACTIONS
 SHRINKING_ACTIONS = {"delete", "cleanup"}
+
+
+def project_namespace(action, count, directory_delta, files_live, directories_live):
+    """Return a projected namespace and reject an invalid cap-domain update."""
+    file_delta = count if action in GROWING_ACTIONS else -count if action in SHRINKING_ACTIONS else 0
+    files_after = files_live + file_delta
+    directories_after = directories_live + directory_delta
+    entries_after = files_after + directories_after
+    if files_after < 0 or directories_after < 0:
+        raise RuntimeError(
+            f"namespace object accounting underflow: files={files_after} dirs={directories_after}"
+        )
+    if files_after > MAX_OBJECTS or directories_after > MAX_OBJECTS or entries_after > MAX_OBJECTS:
+        raise RuntimeError(
+            "benchmark namespace cap exceeded: "
+            f"files={files_after} dirs={directories_after} entries={entries_after}"
+        )
+    return files_after, directories_after, entries_after
+
+
+def global_measurement_window(start_ns, finish_ns, fallback_seconds):
+    """Use the union of every worker's timed operations, never a max worker span."""
+    starts = [int(value) for value in start_ns if int(value) > 0]
+    finishes = [int(value) for value in finish_ns if int(value) > 0]
+    if not starts or not finishes:
+        return None, None, float(fallback_seconds), (
+            "stage wall fallback because no timed operation was recorded"
+        )
+    first, last = min(starts), max(finishes)
+    if last < first:
+        raise RuntimeError(f"invalid global measurement window: {first} > {last}")
+    return first, last, (last - first) / 1e9, (
+        "global first timed-operation start to last timed-operation finish across all workers"
+    )
+
+
+def resolve_artifact_paths(report, summary, work):
+    """Resolve three distinct report artifacts; manifest is derived from summary."""
+    report_path = Path(report).resolve() if report else (Path(work) / "report.json").resolve()
+    if summary:
+        summary_path = Path(summary).resolve()
+    else:
+        summary_path = report_path.with_name(report_path.stem + "-summary" + report_path.suffix)
+    manifest_path = summary_path.with_name(summary_path.name + ".artifacts.json")
+    paths = [report_path, summary_path, manifest_path]
+    if len(set(paths)) != len(paths):
+        raise ValueError("--report, --summary-report, and derived artifact manifest must be distinct paths")
+    return report_path, summary_path, manifest_path
+
+
+def ensure_artifact_destinations_available(paths, overwrite):
+    """Refuse accidental replacement before a long benchmark starts."""
+    existing = [str(path) for path in paths if Path(path).exists()]
+    if existing and not overwrite:
+        raise ValueError(
+            "refusing to overwrite existing report artifacts (pass --overwrite-artifacts to replace): "
+            + ", ".join(existing)
+        )
+    return existing
+
 FULL_MATRIX = {
     "all_concurrency": [1, 2, 4, 8, 16, 32],
     "metadata_scales": [1_000, 10_000, 100_000, 1_000_000],
@@ -64,7 +125,7 @@ EVIDENCE_MATRIX = {
     "all_concurrency": [1, 2, 4, 8, 16, 32],
     "metadata_scales_all_concurrency": [1_000, 10_000],
     "metadata_100k_concurrency": [1, 32],
-    "metadata_1m_actions": {"lookup": [32], "stat": [32], "list": [32], "open": []},
+    "metadata_1m_actions": {"lookup": [32], "stat": [32], "list": [1], "open": []},
     "mutation_scales_all_concurrency": [1_000, 10_000],
     "mutation_large_scale": 100_000,
     "mutation_large_concurrency": [32],
@@ -298,6 +359,29 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
+def write_bytes_atomic(path, data):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        directory = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+        raise
+
+
 def read_mem_total():
     values = {}
     for line in Path("/proc/meminfo").read_text().splitlines():
@@ -338,6 +422,20 @@ def directory_usage(path):
             apparent += info.st_size
             allocated += info.st_blocks * 512
     return {"files": files, "apparent_bytes": apparent, "allocated_bytes": allocated}
+
+
+def backend_relative_files(root):
+    root = Path(root)
+    if not root.exists():
+        return set()
+    return {str(path.relative_to(root)) for path in root.rglob("*") if path.is_file()}
+
+
+def hash_replicated_file(root, relative, cache):
+    key = (str(root), relative)
+    if key not in cache:
+        cache[key] = sha256_file(Path(root) / relative)
+    return cache[key]
 
 
 def percentile_from_buckets(histogram, percent):
@@ -385,7 +483,15 @@ class Benchmark:
         self.logical_written_bytes = 0
         self.data_payload_bytes_written = 0
         self.namespace_files_live = 0
+        self.namespace_directories_live = 0
+        self.namespace_entries_live = 0
         self.namespace_files_high_water = 0
+        self.namespace_directories_high_water = 0
+        self.namespace_entries_high_water = 0
+        self.backend_object_files_peak = 0
+        self.max_measured_operations_per_stage = 0
+        self.max_requested_operations_per_stage = 0
+        self.total_measured_operations = 0
         self.startup_commands = []
         self.one_shot_commands = []
         self.startup_processes = []
@@ -394,6 +500,7 @@ class Benchmark:
         self.discovery = None
         self.raft_readiness = None
         self.cleanup = None
+        self.storage_usage = None
         self.mesh_key = secrets.token_hex(24)
         self.args_stage_timeout = args.stage_timeout
 
@@ -763,24 +870,34 @@ class Benchmark:
             "objects": sum(value["files"] for value in items),
             "apparent_bytes": sum(value["apparent_bytes"] for value in items),
             "allocated_bytes": sum(value["allocated_bytes"] for value in items),
+            "logical_write_bytes_at_checkpoint": self.logical_written_bytes,
         }
+        self.backend_object_files_peak = max(self.backend_object_files_peak, item["objects"])
         self.usage_snapshots.append(item)
         return item
 
-    def assert_rf3_growth(self, before, after, label):
-        before_counts = [int(item["files"]) for item in before["data_backends"]]
-        after_counts = [int(item["files"]) for item in after["data_backends"]]
-        deltas = [current - prior for prior, current in zip(before_counts, after_counts)]
-        if len(deltas) != 3 or any(delta <= 0 for delta in deltas) or len(set(deltas)) != 1:
+    def backend_roots(self):
+        return [self.work / f"data-{i}" / "objects" for i in range(1, 4)]
+
+    def assert_rf3_replication(self, before, after, label):
+        roots = self.backend_roots()
+        after_sets = [backend_relative_files(root) for root in after]
+        new_sets = [current - prior for prior, current in zip(before, after_sets)]
+        if any(not items for items in new_sets) or len(set(map(frozenset, new_sets))) != 1:
             raise RuntimeError(
-                f"{label}: RF3 backend growth is not present on all three Data processes: "
-                f"before={before_counts} after={after_counts} deltas={deltas}"
+                f"{label}: RF3 object identities differ across Data backends: "
+                f"new_counts={[len(items) for items in new_sets]}"
             )
+        cache = {}
+        for relative in sorted(new_sets[0]):
+            digests = [hash_replicated_file(root, relative, cache) for root in roots]
+            if len(set(digests)) != 1:
+                raise RuntimeError(f"{label}: replicated object bytes differ for {relative}: {digests}")
         self.checks.append(
-            f"{label}: all three independent Data backends grew by the same {deltas[0]} files, "
-            "demonstrating physical RF3 publication rather than logical registration alone"
+            f"{label}: {len(new_sets[0])} new backend object paths and every SHA-256 digest were identical "
+            "across three independent Data backends (RF3 object/byte correlation)"
         )
-        return deltas
+        return len(new_sets[0])
 
     def split(self, total, workers):
         base, remainder = divmod(total, workers)
@@ -792,32 +909,42 @@ class Benchmark:
             start += count
         return pieces
 
-    def account_objects(self, action, count):
-        delta = 0
-        if action in GROWING_ACTIONS:
-            delta = count
-        elif action in SHRINKING_ACTIONS:
-            delta = -count
-        self.namespace_files_live += delta
+    def account_objects(self, action, count, directories=0):
+        files_after, directories_after, entries_after = project_namespace(
+            action, count, directories, self.namespace_files_live, self.namespace_directories_live
+        )
+        self.namespace_files_live = files_after
+        self.namespace_directories_live = directories_after
+        self.namespace_entries_live = entries_after
         self.namespace_files_high_water = max(self.namespace_files_high_water, self.namespace_files_live)
-        if self.namespace_files_live < 0:
-            raise RuntimeError("namespace file accounting underflow")
-        if self.namespace_files_live > MAX_OBJECTS:
-            raise RuntimeError(
-                f"benchmark object cap exceeded: live={self.namespace_files_live} high={self.namespace_files_high_water}"
-            )
+        self.namespace_directories_high_water = max(
+            self.namespace_directories_high_water, self.namespace_directories_live
+        )
+        self.namespace_entries_high_water = max(self.namespace_entries_high_water, self.namespace_entries_live)
 
     def run_workers(self, key, action, count, workers, dataset=None, prefix=None, payload_bytes=65536, salt=1,
                     sample_every=0, rename_from="f", rename_to="r", path=None, shared_bytes=None,
-                    route="proxy", requested=None, setup=False, randomize=False, population=None):
+                    route="proxy", requested=None, setup=False, randomize=False, population=None,
+                    flat=False, scale_label=None):
         if hasattr(self, "deadline") and time.monotonic() >= self.deadline:
             raise RuntimeError(f"{key}: max total wall-time budget exhausted before new stage")
-        if count > MAX_OBJECTS or int(population or 0) > MAX_OBJECTS:
+        requested_value = int(requested if requested is not None else count)
+        if count < 0 or count > MAX_OBJECTS or int(population or 0) > MAX_OBJECTS:
             raise RuntimeError(f"{key}: count/population exceeds strict {MAX_OBJECTS} object limit")
-        if action in GROWING_ACTIONS and self.namespace_files_live + count > MAX_OBJECTS:
-            raise RuntimeError(
-                f"{key}: would exceed {MAX_OBJECTS} live files: {self.namespace_files_live}+{count}"
-            )
+        if requested_value < 0 or requested_value > MAX_OBJECTS:
+            raise RuntimeError(f"{key}: requested operations exceeds strict {MAX_OBJECTS} limit")
+        if action == "list" and population is None:
+            population = count
+        if action == "list" and int(population or 0) < 1:
+            raise RuntimeError(f"{key}: list requires its true dataset population")
+        directory_delta = 0
+        if action in DIRECTORY_CREATING_ACTIONS and not flat:
+            directory_delta = min(count, 32)
+        elif action == "remove_dirs":
+            directory_delta = -count
+        project_namespace(
+            action, count, directory_delta, self.namespace_files_live, self.namespace_directories_live
+        )
         stage_dir = self.work / "results" / key
         stage_dir.mkdir(parents=True)
         barrier = stage_dir / "barrier"
@@ -844,6 +971,10 @@ class Benchmark:
                 argv += ["-shared-bytes", str(shared_bytes)]
             if randomize:
                 argv += ["-randomize", "-population", str(population or count)]
+            elif population is not None:
+                argv += ["-population", str(population)]
+            if flat:
+                argv += ["-flat"]
             writer_argv.append(self.recorded(argv))
             process = OwnedProcess(
                 f"{key}-writer-{worker}", argv, stage_dir, self.env, record_command=self.recorded(argv)
@@ -900,6 +1031,9 @@ class Benchmark:
         operations = failures = bytes_done = pages = entries = verified = checksum_bytes = 0
         go_num_gc = go_pause_ns = writer_cpu_ns = 0
         measurement_seconds_max = exec_seconds_max = 0.0
+        measure_start_ns = []
+        measure_finish_ns = []
+        timed_bytes = 0
         checksums = []
         checks = {}
         for item in results:
@@ -915,6 +1049,11 @@ class Benchmark:
             writer_cpu_ns += int(item.get("cpu_user_ns", 0)) + int(item.get("cpu_system_ns", 0))
             measurement_seconds_max = max(measurement_seconds_max, float(item.get("measurement_seconds", 0)))
             exec_seconds_max = max(exec_seconds_max, float(item.get("exec_seconds", 0)))
+            timed_bytes += int(item.get("timed_bytes", 0))
+            if int(item.get("measure_start_unix_ns", 0)) > 0:
+                measure_start_ns.append(int(item["measure_start_unix_ns"]))
+            if int(item.get("measure_finish_unix_ns", 0)) > 0:
+                measure_finish_ns.append(int(item["measure_finish_unix_ns"]))
             if item.get("checksum_sha256"):
                 checksums.append(item["checksum_sha256"])
             for name, value in (item.get("checks") or {}).items():
@@ -928,17 +1067,30 @@ class Benchmark:
         requested = int(requested if requested is not None else count)
         measured = entries if action == "list" else operations
         expected = requested if action != "list" else requested
-        success = not errors and measured == expected
-        effective_seconds = measurement_seconds_max if measurement_seconds_max > 0 else wall
+        list_expected = sum(int(item.get("list_expected", 0)) for item in results)
+        list_unique = sum(int(item.get("list_unique", 0)) for item in results)
+        if action == "list":
+            success = (not errors and measured == expected and list_expected == expected and
+                       list_unique == expected and
+                       all(item.get("checks", {}).get("list_exact_identity_and_uniqueness") == "true"
+                           for item in results))
+        else:
+            success = not errors and measured == expected
+        first_start_ns, last_finish_ns, effective_seconds, window_quality = global_measurement_window(
+            measure_start_ns, measure_finish_ns, wall
+        )
         ops_per_second = measured / effective_seconds if effective_seconds > 0 else None
-        mib_per_second = bytes_done / (1 << 20) / effective_seconds if effective_seconds > 1e-9 else None
+        mib_per_second = timed_bytes / (1 << 20) / effective_seconds if effective_seconds > 1e-9 else None
+        scale_value = scale_label if scale_label is not None else self.current_scale
         stage = {
             "key": key,
             "action": action,
-            "scale": self.current_scale,
+            "scale": scale_value,
+            "scale_kind": "operations" if scale_label is not None else "namespace-population",
             "concurrency": workers,
             "operations": measured,
             "requested": expected,
+            "operation_record_domain": "measured client workload operations; one record may contain multiple RPCs",
             "setup_only": setup,
             "pages": pages,
             "entries": entries,
@@ -946,9 +1098,14 @@ class Benchmark:
             "failures": failures,
             "errors": errors,
             "bytes": bytes_done,
+            "timed_bytes": timed_bytes,
             "MiB": round(bytes_done / (1 << 20), 6),
+            "timed_MiB": round(timed_bytes / (1 << 20), 6),
             "wall_seconds": round(wall, 6),
             "measurement_seconds_max": round(measurement_seconds_max, 6),
+            "global_measurement_seconds": round(effective_seconds, 9),
+            "global_first_start_unix_ns": first_start_ns,
+            "global_last_finish_unix_ns": last_finish_ns,
             "worker_exec_seconds_max": round(exec_seconds_max, 6),
             "stage_ops_per_second": round(measured / wall, 3) if wall > 0 else None,
             "ops_per_second": round(ops_per_second, 3) if ops_per_second is not None else None,
@@ -957,10 +1114,19 @@ class Benchmark:
             "p95_us": percentile_from_buckets(histogram, 95),
             "p99_us": percentile_from_buckets(histogram, 99),
             "percentile_method": "aggregated sparse histogram, roughly 2% width above 20us; reported value is bucket upper bound",
-            "throughput_window": "first to last timed operation across concurrent worker processes; excludes process startup, barrier, result publication and teardown",
+            "throughput_window": window_quality,
+            "throughput_byte_basis": (
+                "coverage bytes of explicit Sync(true) calls across distinct files; server --sync-mode backend "
+                "means setup Writes/Sync(false) and later Close are backend durable, so this is an idempotent "
+                "barrier cost, not first-time upload throughput; setup duration is outside the global window"
+                if action == "sync" else
+                "bytes moved or durably covered inside timed operations; excludes setup bytes"
+            ),
             "checksum_sha256": hashlib.sha256("".join(checksums).encode()).hexdigest() if checksums else None,
             "checksum_bytes": checksum_bytes,
             "verified_operations": verified,
+            "list_expected_entries": list_expected if action == "list" else None,
+            "list_unique_entries": list_unique if action == "list" else None,
             "checks": checks,
             "confirmation_boundary": self.boundary_for(action),
             "query_pattern": "random affine permutation" if randomize else "deterministic sequential partition",
@@ -976,7 +1142,13 @@ class Benchmark:
             "worker_command_template": writer_argv[0] if writer_argv else None,
         }
         self.stages.append(stage)
-        self.account_objects(action, count)
+        self.max_measured_operations_per_stage = max(self.max_measured_operations_per_stage, measured)
+        self.max_requested_operations_per_stage = max(self.max_requested_operations_per_stage, expected)
+        self.total_measured_operations += measured
+        if action == "remove_dirs":
+            self.account_objects(action, 0, directories=-count)
+        else:
+            self.account_objects(action, count, directories=directory_delta if action in GROWING_ACTIONS else 0)
         if action in {"write", "chunk_write", "random_write", "sync", "seed_data", "append"}:
             self.logical_written_bytes += bytes_done
             self.data_payload_bytes_written += bytes_done
@@ -1002,25 +1174,33 @@ class Benchmark:
             "write": "CreateData + WriteAt + File.Sync(true) + Close; RF3 object receipts and Meta mapping commit complete before success",
             "chunk_write": "same as write with one full 1MiB chunk payload per object; not a direct Data-object API",
             "random_write": "Lookup + OpenData + full overwrite + File.Sync(true) + Close",
-            "sync": "all create/write/Sync(false) setup completes before the measured window; only explicit File.Sync(true) operations are timed; stage wall still includes setup and close",
+            "sync": "create/write/Sync(false) setup completed before the measured Sync(true) calls; with server --sync-mode backend the setup is already backend durable, so timed MiB/s is an explicit barrier workload, not first-upload throughput; stage wall includes setup and final close",
             "random_read": "authoritative Lookup + OpenData + full read + byte comparison + Close",
             "append": "AtomicAppender.Append returns Meta-assigned offset after RF3 + inode CAS; explicit File.Sync(true); sampled readback",
         }
         return values.get(action, "see action semantics")
 
-    def seed_dataset(self, dataset, count, payload_bytes, salt, empty=False):
+    def seed_dataset(self, dataset, count, payload_bytes, salt, empty=False, flat=False):
         key = f"seed-{dataset}"
         eprint(f"seed {dataset}: {count} files, {payload_bytes} bytes")
         action = "seed_meta" if empty else "seed_data"
         return self.run_workers(
             key, action, count, 32, prefix=dataset, payload_bytes=payload_bytes, salt=salt,
-            sample_every=0 if empty else max(1, count // 64), requested=count, setup=True,
+            sample_every=0 if empty else max(1, count // 64), requested=count, setup=True, flat=flat,
         )
 
-    def delete_dataset(self, dataset, count, rename_from="f"):
-        return self.run_workers(
+    def delete_dataset(self, dataset, count, rename_from="f", flat=False):
+        result = self.run_workers(
             f"cleanup-{dataset}", "delete", count, 32, dataset=dataset, rename_from=rename_from, setup=True,
+            flat=flat,
         )
+        if not flat and count > 0:
+            directory_count = min(count, 32)
+            self.run_workers(
+                f"cleanup-dirs-{dataset}", "remove_dirs", directory_count,
+                min(32, directory_count), dataset=dataset, requested=directory_count, setup=True,
+            )
+        return result
 
     def delete_shared_file(self, barrier, path):
         result = self.run_child_direct(
@@ -1034,12 +1214,12 @@ class Benchmark:
             raise RuntimeError(f"shared file cleanup failed: {result}")
         self.account_objects("delete", 1)
 
-    def run_metadata_reads(self, scale, concurrency_values, dataset):
+    def run_metadata_reads(self, scale, concurrency_values, dataset, flat=False):
         for action in ("lookup", "stat", "open", "list"):
             for concurrency in concurrency_values:
                 self.current_scale = scale
                 self.run_workers(f"{action}-n{scale}-c{concurrency}", action, scale, concurrency,
-                                 dataset=dataset)
+                                 dataset=dataset, population=scale, flat=flat)
 
     def run_mutation_scale(self, scale, concurrency_values):
         self.current_scale = scale
@@ -1072,23 +1252,40 @@ class Benchmark:
         )
         elapsed = time.monotonic() - started
         data = json.loads(result.stdout)
+        snapshot_bytes = int(data.get("bytes", 0))
+        elapsed_us = max(1, int(elapsed * 1_000_000))
         stage = {
             "key": label,
             "action": "snapshot_create",
             "scale": self.current_scale,
+            "scale_kind": "namespace-population",
             "concurrency": 1,
             "operations": 1,
+            "operation_record_domain": "one admin snapshot-create operation (internally multiple Authority writes)",
             "requested": 1,
             "successes": 1,
             "failures": 0,
             "errors": [],
-            "bytes": int(data.get("bytes", 0)),
+            "bytes": snapshot_bytes,
+            "timed_bytes": snapshot_bytes,
+            "MiB": round(snapshot_bytes / (1 << 20), 6),
             "wall_seconds": round(elapsed, 6),
+            "global_measurement_seconds": round(elapsed, 9),
             "ops_per_second": round(1 / elapsed, 6),
+            "MiB_per_second": round(snapshot_bytes / (1 << 20) / elapsed, 6) if elapsed > 0 else None,
+            "p50_us": elapsed_us,
+            "p95_us": elapsed_us,
+            "p99_us": elapsed_us,
+            "percentile_method": "single synchronous admin operation; all percentiles equal its wall duration",
+            "throughput_window": "single admin command start to completion",
+            "throughput_byte_basis": "CPFSAUS1 snapshot bytes returned by the command",
             "confirmation_boundary": "admin-only authority.snapshot.create through Gateway; local active applied CPFSAUS1 checkpoint on the current Meta leader; no remote install or WAL compaction",
             "snapshot": data,
         }
         self.stages.append(stage)
+        self.max_measured_operations_per_stage = max(self.max_measured_operations_per_stage, 1)
+        self.max_requested_operations_per_stage = max(self.max_requested_operations_per_stage, 1)
+        self.total_measured_operations += 1
         return data
 
     def correctness_ranges(self):
@@ -1108,6 +1305,9 @@ class Benchmark:
         argv_record = []
         histogram = Counter()
         measurement_seconds_max = 0.0
+        measure_start_ns = []
+        measure_finish_ns = []
+        timed_bytes = 0
         for worker in range(2):
             result_path = self.work / f"correctness-range-{worker}.json"
             result_paths.append(result_path)
@@ -1140,6 +1340,11 @@ class Benchmark:
                 raise RuntimeError(f"correctness range writer mismatch: {item}")
             range_results.append(item)
             measurement_seconds_max = max(measurement_seconds_max, float(item.get("measurement_seconds", 0)))
+            timed_bytes += int(item.get("timed_bytes", 0))
+            if int(item.get("measure_start_unix_ns", 0)) > 0:
+                measure_start_ns.append(int(item["measure_start_unix_ns"]))
+            if int(item.get("measure_finish_unix_ns", 0)) > 0:
+                measure_finish_ns.append(int(item["measure_finish_unix_ns"]))
             for bucket in item.get("latency_buckets") or []:
                 histogram[str(int(bucket.get("upper_us", 0)))] += int(bucket.get("count", 0))
         writers_finished = time.monotonic()
@@ -1157,29 +1362,41 @@ class Benchmark:
         writer_wall = writers_finished - started
         verify_wall = verified_at - writers_finished
         total_bytes = 32 << 20
+        range_operations = sum(int(item.get("operations", 0)) for item in range_results)
+        first_start_ns, last_finish_ns, measurement_seconds, window_quality = global_measurement_window(
+            measure_start_ns, measure_finish_ns, writer_wall
+        )
+        if first_start_ns is None:
+            raise RuntimeError("shared range writers recorded no timed operations")
         stage = {
             "key": "correctness-disjoint-ranges",
             "action": "multi_writer_disjoint_ranges",
             "scale": 32,
             "concurrency": 2,
-            "operations": 32,
-            "requested": 32,
-            "successes": 32,
+            "operations": range_operations,
+            "requested": range_operations,
+            "successes": range_operations,
             "failures": 0,
             "bytes": total_bytes,
+            "timed_bytes": timed_bytes,
             "MiB": 32.0,
             "wall_seconds": round(verified_at - started, 6),
             "writer_wall_seconds": round(writer_wall, 6),
             "measurement_seconds_max": round(measurement_seconds_max, 6),
+            "global_measurement_seconds": round(measurement_seconds, 9),
+            "global_first_start_unix_ns": first_start_ns,
+            "global_last_finish_unix_ns": last_finish_ns,
+            "throughput_window": window_quality,
+            "throughput_byte_basis": "32 MiB written and explicitly backend-synced inside timed operations; verification is after the reported durable window",
             "verification_wall_seconds": round(verify_wall, 6),
-            "ops_per_second": round(32 / measurement_seconds_max, 3) if measurement_seconds_max > 0 else None,
-            "MiB_per_second": round(32 / measurement_seconds_max, 6) if measurement_seconds_max > 0 else None,
+            "ops_per_second": round(range_operations / measurement_seconds, 3) if measurement_seconds > 0 else None,
+            "MiB_per_second": round(timed_bytes / (1 << 20) / measurement_seconds, 6) if measurement_seconds > 0 else None,
             "p50_us": percentile_from_buckets(histogram, 50),
             "p95_us": percentile_from_buckets(histogram, 95),
             "p99_us": percentile_from_buckets(histogram, 99),
             "percentile_method": "two-writer sparse histogram; reported value is bucket upper bound",
             "errors": [],
-            "confirmation_boundary": "real separate SDK processes; 32 MiB shared inode, 1 MiB windows, per-process final File.Sync(true), full SHA-256 readback by a third process",
+            "confirmation_boundary": "real separate SDK processes; 32 MiB shared inode, each 1 MiB window includes File.Sync(true) inside the timed operation, then full SHA-256 readback by a third process",
             "details": verify_result.get("checks", {}),
             "worker_results": [str(path) for path in result_paths],
             "checks": {"prepare_wall_seconds": run.result["wall_seconds"]},
@@ -1188,6 +1405,13 @@ class Benchmark:
             "query_pattern": "alternating 1MiB windows; each writer is a separate SDK process",
         }
         self.stages.append(stage)
+        self.max_measured_operations_per_stage = max(
+            self.max_measured_operations_per_stage, range_operations
+        )
+        self.max_requested_operations_per_stage = max(
+            self.max_requested_operations_per_stage, range_operations
+        )
+        self.total_measured_operations += range_operations
         self.checks.append("two independent writers updated disjoint ranges of one inode and a third process verified the complete 32 MiB SHA-256 payload")
         self.delete_shared_file(barrier, path)
         return stage
@@ -1212,7 +1436,7 @@ class Benchmark:
             "metadata_reads": "lookup/stat/open/list at 1k/10k/100k for all concurrency, and at 1M for c=1 and c=32",
             "metadata_mutations": "create+delete at 1k/10k all concurrency, 100k c=32 and 1M c=32; rename at 1k/10k all concurrency and 100k c=32",
             "data": "write/read/write-overwrite/append at 1k/10k all concurrency and 100k c=32; payload 64KiB; append 4KiB",
-            "chunk_and_sync": "full 1MiB write and explicit backend sync at representative concurrency; operation count capped at 128 per cell",
+            "chunk_and_sync": "operation-only cells: 1MiB writes and explicit backend sync at representative concurrency, capped per cell; no larger namespace population is seeded for these cells",
             "omitted_reason": "1M data mutations were not run because 1M x RF3 payloads and retained immutable history exceed the measured free space/time envelope; RAID/EC are separate layouts not configured on this RF3 cluster",
         }
 
@@ -1220,11 +1444,11 @@ class Benchmark:
         return {
             "name": "evidence",
             "matrix": EVIDENCE_MATRIX,
-            "metadata_reads": "lookup/stat/open/list at 1k and 10k for c=1,2,4,8,16,32; 100k for c=1 and 32; 1M lookup/stat/list at c=32",
+            "metadata_reads": "lookup/stat/open/list at 1k and 10k for c=1,2,4,8,16,32; 100k for c=1 and 32; 1M flat-namespace lookup/stat at c=32 and identity-checked list at c=1",
             "metadata_mutations": "create+delete and rename at 1k/10k for all six concurrency values and at 100k/c=32",
             "data": "random read/write, append and new write at 1k/10k for all six concurrency values; 100k random read at c=32; 64KiB payload and 4KiB append",
-            "setup_create_1m": "the 1M empty-file namespace is created by 32 real independent SDK writer processes through strict Create RPC; it is recorded as setup-only because the same dataset is then read rather than mutated",
-            "chunk_and_sync": "1MiB chunk writes at 1k/10k/100k populations and explicit backend Sync at 1k/10k; operations per cell capped at 128/256",
+            "setup_create_1m": "the 1M empty-file namespace is created flat under the volume root by 32 real independent SDK writer processes through strict Create RPC; it has 1,000,000 regular files and no benchmark directories, and is recorded as setup-only because the same dataset is then read rather than mutated",
+            "chunk_and_sync": "operation-only cells: 1MiB chunk writes and explicit backend Sync at representative concurrency; operations per cell capped at 128/256 and scale labels are operation counts, not seeded populations",
             "snapshot": "one real Authority CPFSAUS1 snapshot at a live 100k-file namespace, before the journal and namespace grow toward 1M; 1M snapshot create is not attempted because the documented Authority payload ceiling is 1 GiB",
             "omitted_reason": "The 1M read cells and setup seed are prioritized. Timed 1M create/delete/rename and 100k data mutation cells are omitted to bound retained RF3 history and wall time; every scale and concurrency still has real evidence elsewhere in the matrix.",
         }
@@ -1253,9 +1477,10 @@ class Benchmark:
                 self.run_workers(f"smoke-{action}-c{concurrency}", action, 1000, concurrency, dataset="smoke-meta")
         self.current_scale = 1000
         before_seed = self.usage_snapshots[-1]
+        before_backends = [backend_relative_files(root) for root in self.backend_roots()]
         self.seed_dataset("smoke-data", 1000, 65536, 0x1111, empty=False)
         after_seed = self.usage("smoke-rf3-check")
-        self.assert_rf3_growth(before_seed, after_seed, "RF3 smoke-data")
+        self.assert_rf3_replication(before_backends, self.backend_roots(), "RF3 smoke-data")
         for concurrency in (1, 2):
             self.run_workers(f"smoke-read-c{concurrency}", "random_read", 1000, concurrency,
                              dataset="smoke-data", payload_bytes=65536, salt=0x1111)
@@ -1321,10 +1546,11 @@ class Benchmark:
             read_dataset = f"readdata{scale}"
             append_dataset = f"appenddata{scale}"
             before_seed = self.usage_snapshots[-1]
+            before_backends = [backend_relative_files(root) for root in self.backend_roots()]
             self.seed_dataset(read_dataset, scale, 65536, 0x1111, empty=False)
             if not rf3_checked:
                 after_seed = self.usage(f"rf3-check-{scale}")
-                self.assert_rf3_growth(before_seed, after_seed, f"RF3 seed-{scale}")
+                self.assert_rf3_replication(before_backends, self.backend_roots(), f"RF3 seed-{scale}")
                 rf3_checked = True
             self.seed_dataset(append_dataset, scale, 0, 1, empty=True)
             for concurrency in all_c:
@@ -1377,7 +1603,8 @@ class Benchmark:
                 prefix = f"chunk{scale}c{concurrency}"
                 self.run_workers(f"chunkwrite-n{scale}-c{concurrency}", "chunk_write", cap, concurrency,
                                  prefix=prefix, payload_bytes=matrix["chunk_scale"],
-                                 salt=0x5000 + concurrency + scale, sample_every=32)
+                                 salt=0x5000 + concurrency + scale, sample_every=32,
+                                 scale_label=f"operations={cap}")
                 self.delete_dataset(prefix, cap)
         for scale, concurrency_values in matrix["sync_cells"].items():
             cap = min(scale, matrix["sync_operation_cap"])
@@ -1386,22 +1613,26 @@ class Benchmark:
                 prefix = f"sync{scale}c{concurrency}"
                 self.run_workers(f"sync-n{scale}-c{concurrency}", "sync", cap, concurrency,
                                  prefix=prefix, payload_bytes=65536,
-                                 salt=0x6000 + concurrency + scale, sample_every=64)
+                                 salt=0x6000 + concurrency + scale, sample_every=64,
+                                 scale_label=f"operations={cap}")
                 self.delete_dataset(prefix, cap)
 
         # The final namespace is exactly the 1M-file dataset. It is created by
         # 32 independent strict-Create clients; reads then prove lookup/stat/list
         # keep working at the cap and at maximum benchmark concurrency.
-        if self.namespace_files_live != 0:
-            raise RuntimeError(f"1M seed requires an empty namespace, live={self.namespace_files_live}")
+        if self.namespace_entries_live != 0:
+            raise RuntimeError(
+                "1M flat seed requires an empty namespace, "
+                f"files={self.namespace_files_live} dirs={self.namespace_directories_live}"
+            )
         scale = 1_000_000
         dataset = "meta1000000"
         self.current_scale = scale
-        self.seed_dataset(dataset, scale, 0, 1, empty=True)
+        self.seed_dataset(dataset, scale, 0, 1, empty=True, flat=True)
         for action, concurrency_values in matrix["metadata_1m_actions"].items():
             for concurrency in concurrency_values:
                 self.run_workers(f"{action}-n{scale}-c{concurrency}", action, scale, concurrency,
-                                 dataset=dataset)
+                                 dataset=dataset, population=scale, flat=True)
         self.usage("final")
 
     def run_full(self):
@@ -1413,15 +1644,17 @@ class Benchmark:
         for scale in matrix["metadata_scales"]:
             self.current_scale = scale
             dataset = f"meta{scale}"
-            self.seed_dataset(dataset, scale, 0, 1, empty=True)
+            flat = scale == 1_000_000
+            self.seed_dataset(dataset, scale, 0, 1, empty=True, flat=flat)
             if scale == 100_000:
                 self.snapshot("snapshot-before-1m-n100000")
             concurrency_values = matrix["metadata_1m_concurrency"] if scale == 1_000_000 else all_c
             for action in ("lookup", "stat", "open", "list"):
-                for concurrency in concurrency_values:
+                values = [1] if flat and action == "list" else concurrency_values
+                for concurrency in values:
                     self.run_workers(f"{action}-n{scale}-c{concurrency}", action, scale, concurrency,
-                                     dataset=dataset)
-            self.delete_dataset(dataset, scale)
+                                     dataset=dataset, population=scale, flat=flat)
+            self.delete_dataset(dataset, scale, flat=flat)
 
         # Rename mutates only dedicated datasets and keeps one generation marker.
         for scale in matrix["metadata_scales"][:3]:
@@ -1448,9 +1681,10 @@ class Benchmark:
             for concurrency in values:
                 self.current_scale = scale
                 prefix = f"mut{scale}c{concurrency}"
-                self.run_workers(f"create-n{scale}-c{concurrency}", "create", scale, concurrency, prefix=prefix)
-                self.run_workers(f"delete-n{scale}-c{concurrency}", "delete", scale, concurrency,
-                                 dataset=prefix, rename_from="f")
+                flat = scale == 1_000_000
+                self.run_workers(f"create-n{scale}-c{concurrency}", "create", scale, concurrency,
+                                 prefix=prefix, flat=flat)
+                self.delete_dataset(prefix, scale, flat=flat)
                 self.usage(f"after-create-delete-{scale}-c{concurrency}")
 
         # Data datasets and data-side workloads.
@@ -1463,10 +1697,11 @@ class Benchmark:
             read_dataset = f"readdata{scale}"
             append_dataset = f"appenddata{scale}"
             before_seed = self.usage_snapshots[-1]
+            before_backends = [backend_relative_files(root) for root in self.backend_roots()]
             self.seed_dataset(read_dataset, scale, 65536, 0x1111, empty=False)
             if not rf3_checked:
                 after_seed = self.usage(f"rf3-check-{scale}")
-                self.assert_rf3_growth(before_seed, after_seed, f"RF3 seed-{scale}")
+                self.assert_rf3_replication(before_backends, self.backend_roots(), f"RF3 seed-{scale}")
                 rf3_checked = True
             self.seed_dataset(append_dataset, scale, 0, 1, empty=True)
             values = [32] if scale == matrix["large_data_scale"] else all_c
@@ -1520,11 +1755,13 @@ class Benchmark:
                 chunk_prefix = f"chunk{scale}c{concurrency}"
                 self.run_workers(f"chunkwrite-n{scale}-c{concurrency}", "chunk_write", cap, concurrency,
                                  prefix=chunk_prefix, payload_bytes=matrix["chunk_scale"],
-                                 salt=0x5000 + concurrency + scale, sample_every=64)
+                                 salt=0x5000 + concurrency + scale, sample_every=64,
+                                 scale_label=f"operations={cap}")
                 sync_prefix = f"sync{scale}c{concurrency}"
                 self.run_workers(f"sync-n{scale}-c{concurrency}", "sync", cap, concurrency,
                                  prefix=sync_prefix, payload_bytes=65536,
-                                 salt=0x6000 + concurrency + scale, sample_every=128)
+                                 salt=0x6000 + concurrency + scale, sample_every=128,
+                                 scale_label=f"operations={cap}")
                 self.delete_dataset(chunk_prefix, cap)
                 self.delete_dataset(sync_prefix, cap)
 
@@ -1541,7 +1778,10 @@ class Benchmark:
             final_usage["logical_write_bytes_recorded"] = logical
             final_usage["data_payload_bytes_written"] = self.data_payload_bytes_written
             final_usage["namespace_files_live"] = self.namespace_files_live
+            final_usage["namespace_directories_live"] = self.namespace_directories_live
+            final_usage["namespace_entries_live"] = self.namespace_entries_live
             final_usage["namespace_files_high_water"] = self.namespace_files_high_water
+            final_usage["namespace_entries_high_water"] = self.namespace_entries_high_water
             try:
                 final_usage["work_directory_usage"] = directory_usage(self.work)
                 disk = shutil.disk_usage(self.work_root)
@@ -1551,20 +1791,21 @@ class Benchmark:
             except OSError as exc:
                 final_usage["usage_error"] = repr(exc)
         if peak_usage:
+            peak_logical = int(peak_usage.get("logical_write_bytes_at_checkpoint", 0))
             self.storage_usage = {
                 "checkpoint_label": peak_usage["label"],
                 "objects": peak_usage["objects"],
                 "apparent_bytes": peak_usage["apparent_bytes"],
                 "allocated_bytes": peak_usage["allocated_bytes"],
-                "logical_write_bytes_recorded": logical,
-                "backend_to_logical_ratio": round(peak_usage["apparent_bytes"] / logical, 6) if logical else None,
-                "allocated_to_logical_ratio": round(peak_usage["allocated_bytes"] / logical, 6) if logical else None,
+                "logical_write_bytes_at_peak_checkpoint": peak_logical,
+                "backend_to_logical_ratio": round(peak_usage["apparent_bytes"] / peak_logical, 6) if peak_logical else None,
+                "allocated_to_logical_ratio": round(peak_usage["allocated_bytes"] / peak_logical, 6) if peak_logical else None,
                 "codec": "raw",
                 "payload_compression_ratio": 1.0 if logical else None,
                 "deduplication": "not separately claimed; deterministic payloads vary by file index and salt",
                 "ratio_scope": (
-                    "peak observed backend RF3 object files divided by all logical API write bytes recorded "
-                    "through the final stage; includes replication and object/inventory overhead; not a codec ratio"
+                    "same-checkpoint observed backend RF3 bytes divided by logical API write bytes recorded "
+                    "at that checkpoint; includes replication and object/inventory overhead; not a codec ratio"
                 ),
             }
         else:
@@ -1573,11 +1814,11 @@ class Benchmark:
         for stage in self.stages:
             if stage.get("setup_only"):
                 continue
-            coverage[stage["action"]][int(stage["scale"])].append(int(stage["concurrency"]))
+            coverage[stage["action"]][stage["scale"]].append(int(stage["concurrency"]))
         actual_matrix = {
             action: [
                 {"scale": scale, "concurrency": sorted(set(values))}
-                for scale, values in sorted(by_scale.items())
+                for scale, values in sorted(by_scale.items(), key=lambda item: (isinstance(item[0], str), str(item[0])))
             ]
             for action, by_scale in sorted(coverage.items())
         }
@@ -1585,9 +1826,9 @@ class Benchmark:
         for stage in self.stages:
             if stage.get("setup_only") or not stage.get("ops_per_second"):
                 continue
-            grouped[(stage["action"], int(stage["scale"]))].append(stage)
+            grouped[(stage["action"], stage["scale"])].append(stage)
         scaling = []
-        for (action, scale), rows in sorted(grouped.items()):
+        for (action, scale), rows in sorted(grouped.items(), key=lambda item: (item[0][0], isinstance(item[0][1], str), str(item[0][1]))):
             baseline = next((row for row in rows if int(row["concurrency"]) == 1), None)
             if not baseline:
                 continue
@@ -1604,19 +1845,19 @@ class Benchmark:
                 })
             scaling.append({"action": action, "scale": scale, "points": points})
         matrix_reasons = {
-            "chunk_sync": "operation count capped at 128 chunk writes and 256 sync operations per cell; scale identifies namespace population",
+            "chunk_sync": "operation-only cells: 128 chunk-write and 256 backend-sync caps; scale is an operation-count label, not a seeded namespace population",
             "raid_ec": "SKIP: this run uses three independent Local RF3 Data backends, not RAID/EC layouts",
         }
         if self.args.profile == "evidence":
             matrix_reasons.update({
-                "1m_metadata_reads": "lookup/stat/list at c=32 after a 32-process 1M Create setup; open and other concurrency values at 1M were not run",
+                "1m_metadata_reads": "lookup/stat at c=32 after a 32-process flat 1M Create setup; identity-checked list at c=1 because the SDK directory cursor is global; open and other concurrency values were not run",
                 "1m_mutations": "timed create/delete/rename stop at 100k; the 1M setup itself is measured as setup-only Create evidence",
                 "1m_data": "not run: 1M unique RF3 payloads plus retained immutable history exceed the measured device/time envelope",
                 "100k_data": "random read at c=32 only; mutable 100k data workloads were omitted to bound retained RF3 history",
             })
         else:
             matrix_reasons.update({
-                "1m_metadata_reads": "only concurrency 1 and 32 for lookup/stat/open/list; other concurrency cells use 1k/10k/100k",
+                "1m_metadata_reads": "lookup/stat/open at c=1/32 and identity-checked list at c=1 for the flat 1M namespace; other cells use 1k/10k/100k",
                 "1m_data": "not run: 1M unique RF3 payloads plus retained immutable history exceed the measured device/time envelope",
             })
         result = {
@@ -1627,11 +1868,50 @@ class Benchmark:
             "finished_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "profile": self.args.profile,
             "plan": self.plan,
+            "artifact_contract": {
+                "report": str(self.artifact_paths[0]),
+                "summary": str(self.artifact_paths[1]),
+                "size_sha256_manifest": str(self.artifact_paths[2]),
+                "note": (
+                    "the summary embeds final report bytes/SHA256; the manifest embeds final report "
+                    "and summary bytes/SHA256; existing destinations are refused unless explicitly allowed"
+                ),
+            },
             "object_limit": {
-                "maximum": MAX_OBJECTS,
-                "resolution": "per-benchmark live file objects and per-stage operations; the 1M namespace is the final dataset",
-                "live_files": self.namespace_files_live,
-                "high_water_files": self.namespace_files_high_water,
+                "maximum_per_domain": MAX_OBJECTS,
+                "hard_cap_domains": [
+                    "regular_file_objects_live_and_high_water",
+                    "benchmark_created_directories_live_and_high_water",
+                    "namespace_entries_live_and_high_water",
+                    "measured_operation_records_per_stage",
+                ],
+                "resolution": (
+                    "regular files, benchmark-created directories, total namespace entries, and measured "
+                    "operation records are separately enforced at <=1,000,000; the cap-scale namespace is "
+                    "flat and contains exactly 1,000,000 regular files with no benchmark-created directories"
+                ),
+                "regular_files_live": self.namespace_files_live,
+                "directories_live": self.namespace_directories_live,
+                "namespace_entries_live": self.namespace_entries_live,
+                "regular_files_high_water": self.namespace_files_high_water,
+                "directories_high_water": self.namespace_directories_high_water,
+                "namespace_entries_high_water": self.namespace_entries_high_water,
+                "max_measured_operations_per_stage": self.max_measured_operations_per_stage,
+                "max_requested_operations_per_stage": self.max_requested_operations_per_stage,
+                "cumulative_measured_operations_all_stages": self.total_measured_operations,
+                "operation_record_definition": (
+                    "one client workload operation; a data operation may execute several RPCs and a list "
+                    "entry is counted as one record while pagination is not counted as thousands of records"
+                ),
+                "backend_object_files_observed_peak": self.backend_object_files_peak,
+                "backend_object_files_cap": {
+                    "enforced_against_1m": False,
+                    "reason": (
+                        "RF3 physically replicates storage objects across independent Data backends; this is "
+                        "reported as storage amplification, not silently mixed into client-visible namespace "
+                        "object or operation caps"
+                    ),
+                },
             },
             "matrix_reasons": matrix_reasons,
             "skips": self.skips,
@@ -1702,7 +1982,7 @@ class Benchmark:
                 {
                     "actions": ["chunk_write"],
                     "scales": [1_000, 10_000, 100_000],
-                    "reason": "each measured cell is capped at 128 operations; scale is namespace population",
+                    "reason": "operation-only cells are capped at 128 writes; their labels are operation counts, not seeded namespace populations",
                 },
             ]
         return [
@@ -1724,7 +2004,7 @@ class Benchmark:
             {
                 "actions": ["chunk_write"],
                 "scales": [1_000, 10_000, 100_000],
-                "reason": "each measured cell is capped at 128 operations; scale is namespace population, not 100% chunk coverage",
+                "reason": "operation-only cells are capped at 128 writes; their labels are operation counts, not seeded namespace populations or 100% chunk coverage",
             },
             {
                 "actions": ["snapshot_create"],
@@ -1752,6 +2032,7 @@ class Benchmark:
             "finished_utc": report["finished_utc"],
             "profile": report["profile"],
             "plan": report["plan"],
+            "artifact_contract": report.get("artifact_contract"),
             "object_limit": report["object_limit"],
             "matrix_reasons": report["matrix_reasons"],
             "not_run": report["not_run"],
@@ -1807,10 +2088,16 @@ class Benchmark:
 
     def execute(self):
         self.started_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        report_path = Path(self.args.report) if self.args.report else self.work / "report.json"
-        summary_path = Path(self.args.summary_report) if self.args.summary_report else report_path.with_name(
-            report_path.stem + "-summary" + report_path.suffix
-        )
+        try:
+            self.artifact_paths = resolve_artifact_paths(
+                self.args.report, self.args.summary_report, self.work
+            )
+            ensure_artifact_destinations_available(
+                self.artifact_paths, self.args.overwrite_artifacts
+            )
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+        report_path, summary_path, manifest_path = self.artifact_paths
         self.runner_command = self.recorded([sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]])
         self.deadline = time.monotonic() + self.args.max_total_hours * 3600
         report = None
@@ -1841,7 +2128,7 @@ class Benchmark:
             eprint(f"cluster ready: work={self.work} gateway={self.gateway} leader=meta-{self.leader_index+1}")
             self.run_plan()
             report = self.report(True)
-        except Exception as exc:
+        except BaseException as exc:
             eprint(f"benchmark failed: {exc}")
             report = self.report(False, repr(exc))
         finally:
@@ -1851,12 +2138,36 @@ class Benchmark:
                 if report.get("success"):
                     report["success"] = False
             report["cleanup"] = self.cleanup
-            report_path.parent.mkdir(parents=True, exist_ok=True)
-            report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
-            summary_path.parent.mkdir(parents=True, exist_ok=True)
-            summary_path.write_text(json.dumps(self.compact_report(report), indent=2, sort_keys=True) + "\n")
+            report_bytes = (json.dumps(report, indent=2, sort_keys=True) + "\n").encode()
+            write_bytes_atomic(report_path, report_bytes)
+            summary = self.compact_report(report)
+            summary["report_artifact"] = {
+                "path": str(report_path),
+                "bytes": len(report_bytes),
+                "sha256": hashlib.sha256(report_bytes).hexdigest(),
+            }
+            summary["artifact_manifest_path"] = str(manifest_path)
+            summary_bytes = (json.dumps(summary, indent=2, sort_keys=True) + "\n").encode()
+            write_bytes_atomic(summary_path, summary_bytes)
+            manifest = {
+                "version": 1,
+                "report": {
+                    "path": str(report_path), "bytes": len(report_bytes),
+                    "sha256": hashlib.sha256(report_bytes).hexdigest(),
+                },
+                "summary": {
+                    "path": str(summary_path), "bytes": len(summary_bytes),
+                    "sha256": hashlib.sha256(summary_bytes).hexdigest(),
+                },
+            }
+            manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
+            write_bytes_atomic(manifest_path, manifest_bytes)
             eprint(f"report: {report_path}")
             eprint(f"summary: {summary_path}")
+            eprint(
+                f"artifacts: {manifest_path} report_sha256={manifest['report']['sha256']} "
+                f"summary_sha256={manifest['summary']['sha256']}"
+            )
             eprint(f"raw work directory retained: {self.work}")
         return 0 if report.get("success") else 1
 
@@ -1873,6 +2184,8 @@ def parse_args(argv=None):
     parser.add_argument("--work-root", default="/data1", help="parent for a newly created isolated directory")
     parser.add_argument("--report", help="report JSON; default is inside the isolated work directory")
     parser.add_argument("--summary-report", help="compact JSON; default is <report>-summary.json")
+    parser.add_argument("--overwrite-artifacts", action="store_true",
+                        help="allow explicit replacement of existing report/summary/manifest destinations")
     parser.add_argument("--profile", choices=("smoke", "evidence", "full"), default="full")
     parser.add_argument("--stage-timeout", type=int, default=6 * 60 * 60, help="seconds per writer stage / snapshot command")
     parser.add_argument("--max-total-hours", type=float, default=12.0,

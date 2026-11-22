@@ -94,6 +94,11 @@ type result struct {
 	Verified         int64             `json:"verified,omitempty"`
 	ExecSeconds      float64           `json:"exec_seconds"`
 	MeasurementSecs  float64           `json:"measurement_seconds"`
+	MeasureStartNS   int64             `json:"measure_start_unix_ns,omitempty"`
+	MeasureFinishNS  int64             `json:"measure_finish_unix_ns,omitempty"`
+	TimedBytes       int64             `json:"timed_bytes,omitempty"`
+	ListExpected     int64             `json:"list_expected,omitempty"`
+	ListUnique       int64             `json:"list_unique,omitempty"`
 	CPUUserNS        int64             `json:"cpu_user_ns"`
 	CPUSystemNS      int64             `json:"cpu_system_ns"`
 	MaxRSSBytes      int64             `json:"max_rss_bytes"`
@@ -113,6 +118,7 @@ type worker struct {
 	prefix         string
 	dataset        string
 	datasetWriters int
+	flat           bool
 	worker         int
 	workers        int
 	start          int
@@ -142,6 +148,9 @@ type worker struct {
 	dirCache       map[string]uint64
 	measureStart   time.Time
 	measureFinish  time.Time
+	timedBytes     int64
+	listExpected   int64
+	listUnique     int64
 }
 
 func run() (resultData result, runErr error) {
@@ -152,6 +161,7 @@ func run() (resultData result, runErr error) {
 	prefix := flag.String("prefix", "", "unique directory prefix for created files")
 	dataset := flag.String("dataset", "", "existing seed dataset directory prefix")
 	datasetWriters := flag.Int("dataset-writers", 32, "seed writers used for a dataset")
+	flat := flag.Bool("flat", false, "place created files directly under the volume root")
 	workerIndex := flag.Int("worker", 0, "worker index")
 	workerCount := flag.Int("workers", 1, "worker count")
 	start := flag.Int("start", 0, "first global operation index")
@@ -212,6 +222,7 @@ func run() (resultData result, runErr error) {
 		*population = *count * *workerCount
 	}
 	w := &worker{client: client, action: *action, prefix: *prefix, dataset: *dataset, datasetWriters: *datasetWriters,
+		flat:   *flat,
 		worker: *workerIndex, workers: *workerCount, start: *start, count: *count, payloadBytes: *payloadBytes,
 		salt: *salt, route: *route, renameFrom: *renameFrom, renameTo: *renameTo, path: *sharedPath,
 		sharedBytes: *sharedBytes, sampleEvery: *sampleEvery, randomize: *randomize, population: *population,
@@ -233,6 +244,8 @@ func run() (resultData result, runErr error) {
 	resultData.ExecSeconds = time.Since(started).Seconds()
 	if !w.measureStart.IsZero() {
 		resultData.MeasurementSecs = w.measureFinish.Sub(w.measureStart).Seconds()
+		resultData.MeasureStartNS = w.measureStart.UnixNano()
+		resultData.MeasureFinishNS = w.measureFinish.UnixNano()
 	}
 	resultData.Operations = w.ops
 	resultData.Failures = w.failures
@@ -240,6 +253,9 @@ func run() (resultData result, runErr error) {
 	resultData.Pages = w.pages
 	resultData.Entries = w.entries
 	resultData.Verified = w.verified
+	resultData.TimedBytes = w.timedBytes
+	resultData.ListExpected = w.listExpected
+	resultData.ListUnique = w.listUnique
 	resultData.ChecksumBytes = w.checksumBytes
 	if w.checkHash != nil {
 		resultData.Checksum = hex.EncodeToString(w.checkHash.Sum(nil))
@@ -316,6 +332,8 @@ func (w *worker) execute() error {
 		return w.renameFiles()
 	case "delete", "cleanup":
 		return w.deleteFiles()
+	case "remove_dirs":
+		return w.removeDirectories()
 	case "verify_dataset":
 		return w.verifyDataset()
 	case "prepare_shared":
@@ -332,6 +350,9 @@ func (w *worker) execute() error {
 }
 
 func (w *worker) createdDirName(index int) string {
+	if w.flat {
+		return ""
+	}
 	if w.datasetWriters < 1 {
 		return fmt.Sprintf("%s-w00", w.prefix)
 	}
@@ -339,6 +360,9 @@ func (w *worker) createdDirName(index int) string {
 }
 
 func (w *worker) createdName(index int) string {
+	if w.flat {
+		return fmt.Sprintf("%s-f%010d", w.prefix, index)
+	}
 	if w.datasetWriters < 1 {
 		return fmt.Sprintf("f%010d", index)
 	}
@@ -346,6 +370,9 @@ func (w *worker) createdName(index int) string {
 }
 
 func (w *worker) ensureCreatedDir(name string) (meta.Entry, error) {
+	if w.flat && name == "" {
+		return meta.Entry{Inode: 1, Name: "", Kind: meta.KindDirectory}, nil
+	}
 	if inode, ok := w.dirCache[name]; ok {
 		return meta.Entry{Inode: inode, Name: name, Kind: meta.KindDirectory}, nil
 	}
@@ -364,6 +391,9 @@ func (w *worker) ensureCreatedDir(name string) (meta.Entry, error) {
 }
 
 func (w *worker) datasetRef(index int) (string, string) {
+	if w.flat {
+		return "", fmt.Sprintf("%s-f%010d", w.dataset, index)
+	}
 	if w.datasetWriters < 1 {
 		return "", ""
 	}
@@ -396,6 +426,9 @@ func (w *worker) dataIndex(logical int) int {
 }
 
 func (w *worker) lookupDirName(name string) (meta.Entry, error) {
+	if w.flat && name == "" {
+		return meta.Entry{Inode: 1, Name: "", Kind: meta.KindDirectory}, nil
+	}
 	if inode, ok := w.dirCache[name]; ok {
 		return meta.Entry{Inode: inode, Name: name, Kind: meta.KindDirectory}, nil
 	}
@@ -424,6 +457,14 @@ func (w *worker) op(fn func() error) error {
 	}
 	w.ops++
 	w.hist.add(elapsed)
+	return nil
+}
+
+func (w *worker) opBytes(moved int64, fn func() error) error {
+	if err := w.op(fn); err != nil {
+		return err
+	}
+	w.timedBytes += moved
 	return nil
 }
 
@@ -486,7 +527,7 @@ func (w *worker) writeNew() error {
 		}
 		name := w.createdName(index)
 		body := payload(index, w.payloadBytes, w.salt)
-		if err := w.op(func() error {
+		if err := w.opBytes(int64(len(body)), func() error {
 			file, err := w.client.CreateData(w.ctx, dir.Inode, name, int64(len(body)))
 			if err != nil {
 				return err
@@ -582,7 +623,7 @@ func (w *worker) syncOnly() error {
 		files = append(files, file)
 	}
 	for _, file := range files {
-		if err := w.op(func() error { return file.Sync(w.ctx, true) }); err != nil {
+		if err := w.opBytes(int64(w.payloadBytes), func() error { return file.Sync(w.ctx, true) }); err != nil {
 			_ = closeAll()
 			return err
 		}
@@ -659,17 +700,19 @@ func (w *worker) openOnly() error {
 }
 
 func (w *worker) list() error {
-	for directory := w.worker; directory < w.datasetWriters; directory += w.workers {
-		name := fmt.Sprintf("%s-w%02d", w.dataset, directory)
-		dir, err := w.lookupDirName(name)
-		if err != nil {
-			return err
-		}
+	if w.flat && w.workers != 1 {
+		return errors.New("flat list requires exactly one reader because the SDK cursor is directory-global")
+	}
+	if w.population < 1 || w.population > 1_000_000 {
+		return errors.New("list requires a bounded population")
+	}
+	seen := make([]uint64, (w.population+63)/64)
+	unique := 0
+	listDirectory := func(dir meta.Entry, directory int) error {
 		cursor := ""
 		for {
 			done := false
 			err := w.op(func() error {
-				var err error
 				entries, err := w.client.ReadDirectory(w.ctx, dir.Inode, cursor, 256)
 				if err != nil {
 					return err
@@ -678,6 +721,21 @@ func (w *worker) list() error {
 				if len(entries) == 0 {
 					done = true
 					return nil
+				}
+				for _, entry := range entries {
+					index, ok := w.parseListIndex(entry.Name, directory)
+					if !ok || index < 0 || index >= w.population {
+						return fmt.Errorf("list returned unexpected name %q in directory %d", entry.Name, directory)
+					}
+					if !w.flat && index%w.datasetWriters != directory {
+						return fmt.Errorf("list name %q belongs to directory %d", entry.Name, index%w.datasetWriters)
+					}
+					word, bit := index/64, uint(index%64)
+					if seen[word]&(1<<bit) != 0 {
+						return fmt.Errorf("list returned duplicate index %d", index)
+					}
+					seen[word] |= 1 << bit
+					unique++
 				}
 				cursor = entries[len(entries)-1].Name
 				return nil
@@ -690,8 +748,64 @@ func (w *worker) list() error {
 				break
 			}
 		}
+		return nil
 	}
+	if w.flat {
+		if err := listDirectory(meta.Entry{Inode: 1, Kind: meta.KindDirectory}, 0); err != nil {
+			return err
+		}
+	} else {
+		for directory := w.worker; directory < w.datasetWriters; directory += w.workers {
+			name := fmt.Sprintf("%s-w%02d", w.dataset, directory)
+			dir, err := w.lookupDirName(name)
+			if err != nil {
+				return err
+			}
+			if err = listDirectory(dir, directory); err != nil {
+				return err
+			}
+		}
+	}
+	expected := 0
+	if w.flat {
+		expected = w.population
+	} else {
+		for directory := w.worker; directory < w.datasetWriters && directory < w.population; directory += w.workers {
+			expected += (w.population-1-directory)/w.datasetWriters + 1
+		}
+	}
+	w.listExpected = int64(expected)
+	w.listUnique = int64(unique)
+	if unique != expected {
+		return fmt.Errorf("list identity validation expected %d entries, observed %d", expected, unique)
+	}
+	w.checks["list_exact_identity_and_uniqueness"] = "true"
+	w.checks["list_expected_entries"] = strconv.Itoa(expected)
+	w.checks["list_unique_entries"] = strconv.Itoa(unique)
 	return nil
+}
+
+func (w *worker) parseListIndex(name string, directory int) (int, bool) {
+	if w.flat {
+		prefix := w.dataset + "-f"
+		if !strings.HasPrefix(name, prefix) {
+			return 0, false
+		}
+		suffix := strings.TrimPrefix(name, prefix)
+		if len(suffix) != 10 {
+			return 0, false
+		}
+		value, err := strconv.Atoi(suffix)
+		return value, err == nil && value >= 0
+	}
+	if len(name) != 11 || name[0] != 'f' {
+		return 0, false
+	}
+	seq, err := strconv.Atoi(name[1:])
+	if err != nil || seq < 0 {
+		return 0, false
+	}
+	return seq*w.datasetWriters + directory, true
 }
 
 func (w *worker) readExisting() error {
@@ -707,7 +821,7 @@ func (w *worker) readExisting() error {
 			return err
 		}
 		got := make([]byte, len(want))
-		if err := w.op(func() error {
+		if err := w.opBytes(int64(len(got)), func() error {
 			entry, err := w.client.Lookup(w.ctx, dir.Inode, name)
 			if err != nil {
 				return err
@@ -748,7 +862,7 @@ func (w *worker) writeExisting() error {
 			return err
 		}
 		body := payload(index, w.payloadBytes, w.salt)
-		if err := w.op(func() error {
+		if err := w.opBytes(int64(len(body)), func() error {
 			entry, err := w.client.Lookup(w.ctx, dir.Inode, name)
 			if err != nil {
 				return err
@@ -789,7 +903,7 @@ func (w *worker) appendExisting() error {
 		}
 		body := payload(index, w.payloadBytes, w.salt)
 		var offset int64
-		if err := w.op(func() error {
+		if err := w.opBytes(int64(len(body)), func() error {
 			entry, err := w.client.Lookup(w.ctx, dir.Inode, name)
 			if err != nil {
 				return err
@@ -901,6 +1015,21 @@ func (w *worker) deleteFiles() error {
 	return nil
 }
 
+func (w *worker) removeDirectories() error {
+	if w.flat {
+		return errors.New("flat datasets do not own directory containers")
+	}
+	for index := w.start; index < w.start+w.count; index++ {
+		name := fmt.Sprintf("%s-w%02d", w.dataset, index)
+		if err := w.op(func() error {
+			return w.client.Unlink(w.ctx, 1, name, meta.UnlinkDirectory)
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (w *worker) verifyDataset() error {
 	if w.checkHash == nil {
 		w.checkHash = sha256.New()
@@ -913,9 +1042,10 @@ func (w *worker) verifyDataset() error {
 			return err
 		}
 		want := payload(index, w.payloadBytes, w.salt)
-		if err := w.op(func() error { return w.verifyFile(dir.Inode, name, want) }); err != nil {
+		if err := w.opBytes(int64(len(want)), func() error { return w.verifyFile(dir.Inode, name, want) }); err != nil {
 			return err
 		}
+		w.bytes += int64(len(want))
 		w.verified++
 		_, _ = w.checkHash.Write(want)
 		w.checksumBytes += int64(len(want))
@@ -952,7 +1082,7 @@ func (w *worker) rangeWrite() error {
 	children := int((w.sharedBytes + int64(w.payloadBytes) - 1) / int64(w.payloadBytes))
 	for window := w.worker; window < children; window += w.workers {
 		body := payload(window, w.payloadBytes, w.salt)
-		if err := w.op(func() error {
+		if err := w.opBytes(int64(len(body)), func() error {
 			file, err := w.client.OpenData(w.ctx, entry.Inode)
 			if err != nil {
 				return err
@@ -961,17 +1091,16 @@ func (w *worker) rangeWrite() error {
 			if writeErr == nil && n != len(body) {
 				writeErr = io.ErrShortWrite
 			}
+			if writeErr == nil {
+				writeErr = file.Sync(w.ctx, true)
+			}
 			return errors.Join(writeErr, file.Close(w.ctx))
 		}); err != nil {
 			return err
 		}
 		w.bytes += int64(len(body))
 	}
-	file, err := w.client.OpenData(w.ctx, entry.Inode)
-	if err != nil {
-		return err
-	}
-	return errors.Join(file.Sync(w.ctx, true), file.Close(w.ctx))
+	return nil
 }
 
 func (w *worker) verifyShared() error {
