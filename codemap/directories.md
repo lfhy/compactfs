@@ -264,6 +264,7 @@ compactfs/
 | [verify-writeback-recovery.py](../scripts/verify-writeback-recovery.py) | 原始写回恢复验证 |
 | [verify-refill-recovery.py](../scripts/verify-refill-recovery.py) | 回填后的恢复验证 |
 | [verify-native-block-fsync.py](../scripts/verify-native-block-fsync.py)、[unit tests](../scripts/verify-native-block-fsync_test.py) | 在 disk4 私有 mount namespace 中拥有唯一 backing/loop/dm-flakey/ext4；`error_writes` 验证 Native checkpoint 目录 fsync EIO、poison 与冷重开，`drop_writes` + SIGKILL + 自有块栈重建验证成功返回的 payload 未持久；不声称物理掉电、fsync 失败、目录项删除或 torn write。见[验证边界](../docs/native-block-fsync-fault-validation-20261123.md) |
+| [verify-vm-powerloss.py](../scripts/verify-vm-powerloss.py)、[Go helper](../scripts/verify-vm-powerloss-client.go)、[unit tests](../scripts/verify-vm-powerloss_test.py) | 一次性 qcow2 VM + 临时 NoCloud/SSH：真实 Native+Local 确认写后以启动时 starttime/完整发布 argv 复核 QEMU，远端原子重复核对并直接 SIGKILL；同一 overlay dev/inode 冷重启，统一非 root workload UID 执行产品 format 和正文/元数据/rename/二次重开校验；至少 3 轮，含 source/build/host/guest SHA、PID、UID、checks、失败、finalization 和 cleanup。只因 guest VM 进程硬复位，不证明物理掉电、宿主重启、torn write 或控制器缓存丢失；见[验证边界](../docs/vm-powerloss-validation.md) |
 
 使用说明分别见 [卷格式](../docs/format.md)、[worker](../docs/worker.md)、[writeback](../docs/writeback.md)、
 [read](../docs/read.md)、[block](../docs/block.md)、[应用内 afero](../export/afero/README.md)、[compressibility](../docs/compressibility.md)。
