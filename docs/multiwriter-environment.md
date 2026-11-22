@@ -1,5 +1,13 @@
 # Multi-Writer 开发环境与基线
 
+## 2026-11-22 环境增量
+
+- `/data1` 为 3.5 TiB XFS；正式 evidence 失败后可用空间约 102 GiB。清理 88 GiB 的废弃 benchmark 工作目录和另外 20 个旧目录后恢复到约 213 GiB；只删除 `cpfs-multiwriter-benchmark-*` 废弃工作目录，保留活动 cap1m 与全部 `cpfs-mw-evidence-*` 证据。
+- 大容量备用盘：`/srv/compactfs-xfs/disk4` 约 3.4 TiB 可用（XFS，独立 NVMe），可用于后续完整 evidence 或大 payload 运行；`disk1`/`disk2` 各约 2.8 TiB 可用。
+- 失败 evidence 原始 JSON 已归档到 `/srv/compactfs-xfs/disk4/cpfs-evidence-archive/bd7d4b6/`，SHA-256 与 `/data1` 原文件一致。
+- 1M cap 证明使用专用 `cap1m` profile：32 个独立 SDK writer 创建 1,000,000 个零字节 regular files，再测 lookup/stat c=32 和 list c=1；该 profile 不保留数据 payload，不替代数据吞吐矩阵。
+- 清理或重启基准前必须用 PID/PGID 与工作目录确认没有活动子进程引用目标目录。
+
 实际检测（2026-11-21，本机）：
 
 | 项目 | 检测结果 |
