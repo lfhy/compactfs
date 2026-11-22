@@ -183,6 +183,8 @@ raw 写回、编码磁盘、解码内存缓存分别由 option.WithStaging、Wit
 
 远端应用经 `files.Open(ctx, option.Config{}, option.WithRemote(...))` 取得 core.Access，再交给同一 `export/afero.New`；显式提供 Gateway 地址或凭据内 MetaServer，不读取 CLI 全局 -gw/TOML。Afero 的文件 API 不变，DataVolume/canonical 去重和节点路由由共享 files/chunk 处理，客户端不打开本地元数据库或 raw 缓存。同 namespace 的多客户端通过 Meta 共享文件，不受本地数据库单 writer 组装约束；完整示例见[Afero 集群接入](../export/afero/README.md#连接分布式集群)。
 
+条件命名发布走可选 `core.VersionedAccess`：应用先 backend-sync 唯一临时 inode，再读取源和目标 token，一次 CAS 在同一 metadata topology 事务内比较两者并替换/删除目标。Afero 具体 FS 通过 `VersionedPathAccess` 采集实际 root-to-parent 目录 token 并在采样后重解析源/目标，files 以 `entry_versioning`、`entry_path_versioning` capability 和单次不可重放 RPC 同时核对祖先与最终 dentry，FUSE/NBD 保持原 POSIX 接口。冲突映射 ESTALE；成功只表示 namespace 接受，正文同步和 `SyncMetadata` 仍需调用方明确完成。见[条件命名发布](../docs/entry-version-cas.md)。
+
 `core.File` 可以在应用内直接读写。未启用 raw 缓存时，同一 inode 的使用者应共享
 一个 File，避免各自维护可变 manifest。`File.Stat` 包含未落盘的大小且不复制完整引用表；
 `File.SetAttr`/`Truncate` 与该文件的写入排序，先处理旧 manifest，再修改属性并重载。

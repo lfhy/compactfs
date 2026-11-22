@@ -39,6 +39,10 @@ func storageError(err error) error {
 		return os.ErrNotExist
 	case errors.Is(err, meta.ErrExists), errors.Is(err, backend.ErrExists):
 		return os.ErrExist
+	case errors.Is(err, meta.ErrVersionConflict):
+		// Preserve the typed compare-and-swap cause while exposing the stable
+		// POSIX status to afero callers.
+		return errors.Join(syscall.ESTALE, err)
 	case errors.Is(err, meta.ErrNotDirectory), errors.Is(err, meta.ErrIsDirectory),
 		errors.Is(err, meta.ErrNotEmpty), errors.Is(err, meta.ErrInvalidName),
 		errors.Is(err, meta.ErrInvalidMove), errors.Is(err, meta.ErrRootMutation),

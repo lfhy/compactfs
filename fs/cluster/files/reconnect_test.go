@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -17,7 +18,8 @@ import (
 )
 
 // Reconnection tests use the production authenticated WebSocket protocol. The
-// handler can lose a response after committing without replacing the listener.
+// handler can accept a mutation and lose only its response without replacing
+// the listener.
 type reconnectFixture struct {
 	client          *Client
 	authentications atomic.Int64
@@ -141,7 +143,7 @@ func TestReconnectNeverReplaysUnknownMutation(t *testing.T) {
 		}
 		commits.Add(1)
 		close(committed)
-		<-ctx.Done() // The mutation committed, but its response is lost.
+		<-ctx.Done() // The mutation was accepted, but its response is lost.
 		return reply{Entry: meta.Entry{Inode: 2}}, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -165,6 +167,129 @@ func TestReconnectNeverReplaysUnknownMutation(t *testing.T) {
 	}
 	if commits.Load() != 1 {
 		t.Fatalf("mutation replayed %d times", commits.Load())
+	}
+}
+
+func TestReconnectNeverReplaysUnknownConditionalMutation(t *testing.T) {
+	version := meta.EntryVersion{Inode: 7, Digest: strings.Repeat("4", 64)}
+	for _, test := range []struct {
+		name   string
+		method string
+		call   func(context.Context, *Client) error
+	}{
+		{
+			name:   "rename_entry",
+			method: "rename_entry",
+			call: func(ctx context.Context, client *Client) error {
+				return client.RenameEntryCAS(ctx, 1, "source", 1, "target", version, version)
+			},
+		},
+		{
+			name:   "unlink",
+			method: "unlink",
+			call: func(ctx context.Context, client *Client) error {
+				return client.UnlinkEntryCAS(ctx, 1, "target", meta.UnlinkAny, version)
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newReconnectFixture(t, func(volume *VolumeInfo, _ *ClientConfig) {
+				volume.EntryVersioning = true
+			})
+			var commits atomic.Int64
+			committed := make(chan struct{})
+			previous := f.handler
+			f.handler = func(ctx context.Context, method string, raw json.RawMessage) (any, error) {
+				if method != test.method {
+					return previous(ctx, method, raw)
+				}
+				commits.Add(1)
+				close(committed)
+				<-ctx.Done() // The conditional mutation was accepted; only its response is lost.
+				return reply{}, nil
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { done <- test.call(ctx, f.client) }()
+			select {
+			case <-committed:
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			f.disconnect()
+			if err := <-done; err == nil {
+				t.Fatal("lost conditional mutation response must be returned to caller")
+			}
+			if f.authentications.Load() != 1 {
+				t.Fatal("conditional mutation triggered reconnection/replay")
+			}
+			if _, err := f.client.GetAttr(ctx, 1); err != nil {
+				t.Fatal(err)
+			}
+			if commits.Load() != 1 {
+				t.Fatalf("conditional mutation replayed %d times", commits.Load())
+			}
+		})
+	}
+}
+
+func TestReconnectRejectsEntryVersioningDowngrade(t *testing.T) {
+	f := newReconnectFixture(t, func(volume *VolumeInfo, _ *ClientConfig) {
+		volume.EntryVersioning = true
+	})
+	f.disconnect()
+	next := *f.volume.Load()
+	next.EntryVersioning = false
+	f.volume.Store(&next)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := f.client.GetAttr(ctx, 1); !errors.Is(err, syscall.ESTALE) {
+		t.Fatalf("entry-version capability downgrade: %v", err)
+	}
+	if f.client.connectionGeneration() != 1 {
+		t.Fatal("downgraded server installed as live session")
+	}
+}
+
+func TestReconnectRejectsEntryPathVersioningDowngrade(t *testing.T) {
+	f := newReconnectFixture(t, func(volume *VolumeInfo, _ *ClientConfig) {
+		volume.EntryVersioning = true
+		volume.EntryPathVersioning = true
+	})
+	f.disconnect()
+	next := *f.volume.Load()
+	next.EntryPathVersioning = false
+	f.volume.Store(&next)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := f.client.GetAttr(ctx, 1); !errors.Is(err, syscall.ESTALE) {
+		t.Fatalf("entry-path capability downgrade: %v", err)
+	}
+	if f.client.connectionGeneration() != 1 {
+		t.Fatal("downgraded server installed as live session")
+	}
+}
+
+func TestEntryVersionRejectsMissingOrZeroReply(t *testing.T) {
+	for name, response := range map[string]reply{
+		"missing":   {},
+		"zero":      {Version: &meta.EntryVersion{}},
+		"malformed": {Version: &meta.EntryVersion{Inode: 2, Digest: "not-a-digest"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newReconnectFixture(t, func(volume *VolumeInfo, _ *ClientConfig) {
+				volume.EntryVersioning = true
+			})
+			f.handler = func(context.Context, string, json.RawMessage) (any, error) {
+				return response, nil
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if _, err := f.client.EntryVersion(ctx, 1, "entry"); err == nil {
+				t.Fatalf("accepted malformed %s version reply", name)
+			}
+		})
 	}
 }
 
@@ -219,12 +344,12 @@ func TestReconnectRejectsWriterObjectRenewalDowngrade(t *testing.T) {
 }
 
 func TestReplayableMethodBoundary(t *testing.T) {
-	for _, method := range []string{"volume", "getattr", "lookup", "readdir", "heartbeat", "compute.members"} {
+	for _, method := range []string{"volume", "getattr", "lookup", "readdir", "entry_version", "heartbeat", "compute.members"} {
 		if !replayableQuery(method) {
 			t.Errorf("query %s cannot reconnect", method)
 		}
 	}
-	for _, method := range []string{"create", "create_data", "open", "write.plan", "direct.write.plan", "direct.write.commit", "direct.write.abort", "direct.renew", "direct.renew_object", "file.sync", "file.close", "file.truncate", "lease.renew", "rename", "remove", "setattr", "sync", "compute.plan", "future.method"} {
+	for _, method := range []string{"create", "create_data", "open", "write.plan", "direct.write.plan", "direct.write.commit", "direct.write.abort", "direct.renew", "direct.renew_object", "file.sync", "file.close", "file.truncate", "lease.renew", "rename", "rename_entry", "unlink", "remove", "setattr", "sync", "compute.plan", "future.method"} {
 		if replayableQuery(method) {
 			t.Errorf("operation %s would be replayed", method)
 		}

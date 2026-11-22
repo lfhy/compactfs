@@ -21,6 +21,19 @@ var ErrLinkDirectory = errors.New("cannot hard link a directory")
 // preflight path.
 type MutationPlan struct {
 	Retain bool
+	// Expected conditionally checks the destination dentry. For rename it is
+	// the overwritten destination; for unlink it is the deleted target. A zero
+	// token means the destination must be absent. Nil preserves the existing
+	// unconditional mutation semantics.
+	Expected *EntryVersion
+	// ExpectedSource conditionally checks the source dentry of a rename. A zero
+	// token is invalid because publication cannot create its source. The source
+	// and destination comparisons share the namespace commit lock.
+	ExpectedSource *EntryVersion
+	// Ancestry binds the resolved directory chain to the same transaction. Path
+	// adapters use it so a concurrent rename of an ancestor cannot redirect a
+	// conditional operation after the caller resolved its final parent inode.
+	Ancestry []DentryVersion
 }
 
 func snapshotDentries(snapshot Snapshot) []Dentry {
@@ -254,7 +267,7 @@ func (n *Namespace) UnlinkWithPlan(ctx context.Context, parent uint64, name stri
 	defer n.mutationMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.unlinkLocked(ctx, parent, name, kind, plan.Retain)
+	return n.unlinkLocked(ctx, parent, name, kind, plan)
 }
 
 func (n *Namespace) unlinkCanonical(ctx context.Context, inode uint64) (Entry, error) {
@@ -281,11 +294,17 @@ func (n *Namespace) UnlinkInodeWithPlan(ctx context.Context, inode uint64, plan 
 	if !ok || n.snapshot.Orphans[inode] != "" {
 		return Entry{}, ErrNotFound
 	}
-	return n.unlinkLocked(ctx, entry.Parent, entry.Name, UnlinkAny, plan.Retain)
+	return n.unlinkLocked(ctx, entry.Parent, entry.Name, UnlinkAny, plan)
 }
 
-func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string, kind UnlinkKind, retain bool) (Entry, error) {
+func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string, kind UnlinkKind, plan MutationPlan) (Entry, error) {
+	if err := n.checkAncestryLocked(plan.Ancestry, parent); err != nil {
+		return Entry{}, err
+	}
 	inode := n.children[parent][name]
+	if err := n.checkExpectedLocked(parent, name, inode, plan.Expected); err != nil {
+		return Entry{}, err
+	}
 	entry, ok := n.snapshot.Entries[inode]
 	if !ok {
 		return Entry{}, ErrNotFound
@@ -310,7 +329,7 @@ func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string
 	if len(n.links[inode]) == 1 {
 		removed = cloneEntry(entry)
 		removed.Nlink = 0
-		if retain {
+		if plan.Retain {
 			var err error
 			orphanPath, err = n.pathLocked(inode)
 			if err != nil {
@@ -340,7 +359,7 @@ func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string
 	}); err != nil {
 		return Entry{}, err
 	}
-	if removed.Inode != 0 && !retain && entry.Kind == KindFile {
+	if removed.Inode != 0 && !plan.Retain && entry.Kind == KindFile {
 		// This final, unretained regular inode is deleted below before mu is
 		// released. Publishing its changed ctime and then its zero Nlink would
 		// be unobservable intermediate states and only adds map writes.
@@ -386,7 +405,7 @@ func (n *Namespace) RenameEntryWithPlan(ctx context.Context, parent uint64, name
 	defer n.mutationMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.renameEntryLocked(ctx, parent, name, newParent, newName, true, plan.Retain)
+	return n.renameEntryLocked(ctx, parent, name, newParent, newName, true, plan)
 }
 
 func (n *Namespace) renameCanonical(ctx context.Context, inode, newParent uint64, newName string, replace bool) (Entry, error) {
@@ -405,17 +424,23 @@ func (n *Namespace) renameCanonicalWithPlan(ctx context.Context, inode, newParen
 	if !ok || n.snapshot.Orphans[inode] != "" {
 		return Entry{}, ErrNotFound
 	}
-	return n.renameEntryLocked(ctx, entry.Parent, entry.Name, newParent, newName, replace, plan.Retain)
+	return n.renameEntryLocked(ctx, entry.Parent, entry.Name, newParent, newName, replace, plan)
 }
 
-func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name string, newParent uint64, newName string, replace, retain bool) (Entry, error) {
+func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name string, newParent uint64, newName string, replace bool, plan MutationPlan) (Entry, error) {
 	if err := validateName(newName); err != nil {
 		return Entry{}, err
 	}
 	if err := ctx.Err(); err != nil {
 		return Entry{}, err
 	}
+	if err := n.checkAncestryLocked(plan.Ancestry, parent, newParent); err != nil {
+		return Entry{}, err
+	}
 	inode := n.children[parent][name]
+	if err := n.checkSourceExpectedLocked(parent, name, inode, plan.ExpectedSource); err != nil {
+		return Entry{}, err
+	}
 	entry, ok := n.snapshot.Entries[inode]
 	if !ok {
 		return Entry{}, ErrNotFound
@@ -444,6 +469,9 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 	var removed, target Entry
 	var orphanPath string
 	targetID := n.children[newParent][newName]
+	if err := n.checkExpectedLocked(newParent, newName, targetID, plan.Expected); err != nil {
+		return Entry{}, err
+	}
 	// A rename onto another name of the same inode is an atomic no-op. Avoid
 	// allocating a write stamp until after this check: no timestamps, change
 	// journal entry or ordering clock advance belong to the no-op.
@@ -469,7 +497,7 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 		if len(n.links[targetID]) == 1 {
 			removed = cloneEntry(target)
 			removed.Nlink = 0
-			if retain {
+			if plan.Retain {
 				var err error
 				orphanPath, err = n.pathLocked(targetID)
 				if err != nil {

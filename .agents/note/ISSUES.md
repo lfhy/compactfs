@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-22 条件命名发布（`EntryVersion`/`RenameEntryCAS`/`UnlinkEntryCAS`）已实现，但不是完整“文件 revision CAS”：token 是实际 dentry accepted image+Nlink 的 SHA-256，不是单调持久 revision，精确状态回环会复用 token；还不覆盖原地整文件 CAS、跨卷 token、FS/FUSE ioctl 应用 helper、NBD 条件语义、物理掉电/torn-write 下的 metadata fsync 故障或 exactly-once 丢回复重试。成功返回不等于 backend/data sync 或 metadata fsync；调用方必须自行同步正文并显式建立所需持久边界。正式 benchmark 尚未采集该 API。详见[条件命名发布](../docs/entry-version-cas.md)。
+
 - 2026-11-22 已修正 `distributed-operations.md` 对运行中安装/三 Meta 子进程的陈旧“待验收”表述、把备用 Data RF3 修复误写为自动成员重建，以及 `setup.md` 的 schema6 陈旧值；当前仍未完成的是物理掉电、torn write、目录 fsync 故障、任意非 relay 分区、在线成员变更和自动成员重建。
 
 - 2026-11-22 多 Writer benchmark：正式 evidence 正在运行且绑定 bd7d4b6；结果完成前没有可引用性能数字。当前 harness 已把并发序列限为升序 observed-only、标出 random_write/append 数据集复用、list page 延迟、seed-only partial RF3 和缺失的 network/Raft/fencing/server-GC 域。矩阵仍明确缺 timed 1M mutation/open、100k mutable data 和旧版单 Writer 对照；CAS、RAID/EC、SIGKILL/掉电和跨物理机未覆盖。严格上限为每数据集合/每 cell 1,000,000 文件；完成后也只能称共享主机 loopback 多进程，不得外推跨机吞吐或纯并发加速。

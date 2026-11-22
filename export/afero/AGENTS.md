@@ -38,6 +38,7 @@
 - Chtimes精确设置atime/mtime，ctime经共享core/meta更新；Stat.Sys返回meta.Entry包含三时间。默认noatime，Read/ReadAt和目录枚举不产生时间持久更新；不能给读取额外添加每次事务。
 
 - afero.Fs.Rename 只定义普通替换，沿共享 RenameEntry 的 flags=0；没有 renameat2 标志接口。需要 NoReplace/Exchange 的 SDK 调用方使用同一 core.Access.RenameEntryFlags，不能在适配器以两次 Rename 拼装交换。
+- 具体 `*FS` 另提供 `EntryVersion`、`RenameCAS`、`RemoveCAS`，走可选的 `core.VersionedPathAccess`；标准 `afero.Fs` 不获得条件语义。`RenameCAS`/`RemoveCAS` 从实际 root-to-parent 链采集目录 token，再重新解析源/目标路径，随后在一个携带 ancestry 的 core 事务中比较祖先与最终 dentry。该事务是提交边界；路径在采样后消失或祖先被移动/替换均返回 typed conflict 与 ESTALE，不能提交到数值 parent inode 的新位置。`RenameCAS` 必须同时传源/目标 token，且不能在这里 flush 源句柄，否则会提前推进客户端观察的 token；调用方先 Sync 到所需 backend 边界再取 token。旧 Access 返回 ENOTSUP。详见[条件命名发布](../../docs/entry-version-cas.md)。
 
 - 实现 afero.Symlinker（LstatIfPossible、SymlinkIfPossible、ReadlinkIfPossible），路径解析复用 core.ResolvePath；中间链接始终跟随，Stat/Open 跟随最后链接，Lstat/Readlink/Remove/Rename/Link 保留最后链接。相对目标从实际 dentry 的父目录解析，绝对目标从当前 Access 根解析，最多跟随 40 次；不得先 path.Clean 折叠 link/..。不执行宿主权限检查。
 

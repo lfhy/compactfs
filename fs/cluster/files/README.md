@@ -21,6 +21,12 @@ CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/files -run '^$' \
   -bench '^BenchmarkDirectReadPlanIssuerRTT$' -benchtime=3x -count=3 -benchmem
 ```
 
+## 条件命名发布
+
+服务端在支持条件命名能力时于 `volume` 握手声明 `entry_versioning`。`Client.EntryVersion` 返回精确 dentry 的 opaque token；`RenameEntryCAS` 一次 RPC 同时比较已同步源和目标的 token，`UnlinkEntryCAS` 只删除观察到的目标。零目标 token 表示 create-if-absent，零源 token 非法。声明 `entry_path_versioning` 时，`RenameEntryPathCAS`/`UnlinkEntryPathCAS` 还发送 `path_guarded=true` 和最多 256 项 `ancestry`，让服务端在同一最终事务中核对实际 root-to-parent 目录链；Afero 采样后还会重新解析路径，祖先移动或替换不能把操作重定向到同一 inode 的新名称。
+
+条件比较由服务端 core/meta 在最终 namespace 事务内完成，不由客户端先查后改拼接。冲突同时保留 `meta.ErrVersionConflict` 与 `ESTALE`；旧 peer 返回 `ENOTSUP`，重连不能降级基础或路径 capability。条件 mutation 的丢失回复结果未知，不能自动重放；调用方负责在 CAS 前持久化正文，并在需要时另行建立 metadata sync 边界。接口、ABA 边界、Afero 用法和测试见[条件命名发布](../../../docs/entry-version-cas.md)。
+
 ## 原子追加
 
 从 `OpenData` 获取的远端 `core.DataFile` 可断言为 `core.AtomicAppender`；`Append(ctx, payload)` 返回 Meta 分配的起始 offset 和已确认字节数。一次请求最多握手的 MaxIO（默认 4 MiB），还受单计划窗口/叶子与 RPC 控制消息上限约束。它使用 direct Data 协议，支持 Data direct 与 Gateway proxy 两种路由。旧 Meta 或未配置 RF3 Store 的服务明确拒绝非空追加。

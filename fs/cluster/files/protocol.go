@@ -64,6 +64,11 @@ type VolumeInfo struct {
 	MaxIO              int             `json:"max_io"`
 	NodeID             string          `json:"node_id"`
 	MetadataChanges    bool            `json:"metadata_changes,omitempty"`
+	// EntryVersioning advertises accepted-image compare-and-swap publication.
+	// EntryPathVersioning additionally advertises atomic ancestry checks for
+	// adapters that resolve textual paths before the final CAS.
+	EntryVersioning     bool `json:"entry_versioning,omitempty"`
+	EntryPathVersioning bool `json:"entry_path_versioning,omitempty"`
 	// HomeEpoch and MinSeq fence clients to an authority generation and the
 	// minimum committed sequence observed by this service.
 	HomeEpoch string `json:"home_epoch,omitempty"`
@@ -74,43 +79,47 @@ type VolumeInfo struct {
 }
 
 type request struct {
-	Contents     []contentProbe          `json:"contents,omitempty"`
-	ChangesAfter meta.ChangeCursor       `json:"changes_after,omitzero"`
-	XattrName    []byte                  `json:"xattr_name,omitempty"`
-	XattrValue   []byte                  `json:"xattr_value,omitempty"`
-	XattrFlags   uint32                  `json:"xattr_flags,omitempty"`
-	Rdev         uint32                  `json:"rdev,omitempty"`
-	GrantFormat  int                     `json:"grant_format,omitempty"`
-	Lease        string                  `json:"lease,omitempty"`
-	LeaseEpoch   uint64                  `json:"lease_epoch,omitempty"`
-	LeaseFence   uint64                  `json:"lease_fence,omitempty"`
-	ObjectID     string                  `json:"object_id,omitempty"`
-	Descriptor   *clusterdata.Descriptor `json:"descriptor,omitempty"`
-	Reference    wireRef                 `json:"reference,omitempty"`
-	References   []wireRef               `json:"references,omitempty"`
-	Receipts     []clusterdata.Receipt   `json:"receipts,omitempty"`
-	Session      string                  `json:"session"`
-	Handle       string                  `json:"handle,omitempty"`
-	Inode        uint64                  `json:"inode,omitempty"`
-	Parent       uint64                  `json:"parent,omitempty"`
-	Name         string                  `json:"name,omitempty"`
-	NewParent    uint64                  `json:"new_parent,omitempty"`
-	NewName      string                  `json:"new_name,omitempty"`
-	RenameFlags  meta.RenameFlags        `json:"rename_flags,omitempty"`
-	UnlinkKind   meta.UnlinkKind         `json:"unlink_kind,omitempty"`
-	Target       []byte                  `json:"target,omitempty"`
-	Kind         meta.Kind               `json:"kind,omitempty"`
-	Mode         uint32                  `json:"mode,omitempty"`
-	UID          uint32                  `json:"uid,omitempty"`
-	GID          uint32                  `json:"gid,omitempty"`
-	Cursor       string                  `json:"cursor,omitempty"`
-	Limit        int                     `json:"limit,omitempty"`
-	Attr         core.AttrUpdate         `json:"attr,omitempty"`
-	Offset       int64                   `json:"offset,omitempty"`
-	Size         int64                   `json:"size,omitempty"`
-	Hash         string                  `json:"hash,omitempty"`
-	Backend      bool                    `json:"backend,omitempty"`
-	ReadOnly     bool                    `json:"read_only,omitempty"`
+	Contents       []contentProbe          `json:"contents,omitempty"`
+	ChangesAfter   meta.ChangeCursor       `json:"changes_after,omitzero"`
+	XattrName      []byte                  `json:"xattr_name,omitempty"`
+	XattrValue     []byte                  `json:"xattr_value,omitempty"`
+	XattrFlags     uint32                  `json:"xattr_flags,omitempty"`
+	Rdev           uint32                  `json:"rdev,omitempty"`
+	GrantFormat    int                     `json:"grant_format,omitempty"`
+	Lease          string                  `json:"lease,omitempty"`
+	LeaseEpoch     uint64                  `json:"lease_epoch,omitempty"`
+	LeaseFence     uint64                  `json:"lease_fence,omitempty"`
+	ObjectID       string                  `json:"object_id,omitempty"`
+	Descriptor     *clusterdata.Descriptor `json:"descriptor,omitempty"`
+	Reference      wireRef                 `json:"reference,omitempty"`
+	References     []wireRef               `json:"references,omitempty"`
+	Receipts       []clusterdata.Receipt   `json:"receipts,omitempty"`
+	Session        string                  `json:"session"`
+	Handle         string                  `json:"handle,omitempty"`
+	Inode          uint64                  `json:"inode,omitempty"`
+	Parent         uint64                  `json:"parent,omitempty"`
+	Name           string                  `json:"name,omitempty"`
+	NewParent      uint64                  `json:"new_parent,omitempty"`
+	NewName        string                  `json:"new_name,omitempty"`
+	RenameFlags    meta.RenameFlags        `json:"rename_flags,omitempty"`
+	UnlinkKind     meta.UnlinkKind         `json:"unlink_kind,omitempty"`
+	Target         []byte                  `json:"target,omitempty"`
+	Kind           meta.Kind               `json:"kind,omitempty"`
+	Mode           uint32                  `json:"mode,omitempty"`
+	UID            uint32                  `json:"uid,omitempty"`
+	GID            uint32                  `json:"gid,omitempty"`
+	Cursor         string                  `json:"cursor,omitempty"`
+	Limit          int                     `json:"limit,omitempty"`
+	Attr           core.AttrUpdate         `json:"attr,omitempty"`
+	Offset         int64                   `json:"offset,omitempty"`
+	Size           int64                   `json:"size,omitempty"`
+	Hash           string                  `json:"hash,omitempty"`
+	Backend        bool                    `json:"backend,omitempty"`
+	ReadOnly       bool                    `json:"read_only,omitempty"`
+	Expected       *meta.EntryVersion      `json:"expected,omitempty"`
+	SourceExpected *meta.EntryVersion      `json:"source_expected,omitempty"`
+	PathGuarded    bool                    `json:"path_guarded,omitempty"`
+	Ancestry       []meta.DentryVersion    `json:"ancestry,omitempty"`
 }
 
 type plan struct {
@@ -137,13 +146,15 @@ type reply struct {
 	Plan       *plan                `json:"plan,omitempty"`
 	N          int                  `json:"n,omitempty"`
 	Target     []byte               `json:"target,omitempty"`
+	Version    *meta.EntryVersion   `json:"version,omitempty"`
+	Conflict   bool                 `json:"conflict,omitempty"`
 }
 
 func failure(err error) reply {
 	if err == nil {
 		return reply{}
 	}
-	return reply{Errno: uint32(core.Errno(err)), Message: err.Error()}
+	return reply{Errno: uint32(core.Errno(err)), Message: err.Error(), Conflict: errors.Is(err, meta.ErrVersionConflict)}
 }
 
 func (r reply) err() error {
@@ -163,6 +174,9 @@ func (r reply) err() error {
 		storage = meta.ErrIsDirectory
 	case syscall.ENOTEMPTY:
 		storage = meta.ErrNotEmpty
+	}
+	if r.Conflict {
+		storage = errors.Join(storage, meta.ErrVersionConflict)
 	}
 	return fmt.Errorf("%s: %w", r.Message, errors.Join(status, storage))
 }

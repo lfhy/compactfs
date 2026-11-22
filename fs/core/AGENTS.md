@@ -1,5 +1,7 @@
 # core：共享文件读写引擎
 
+`core.VersionedAccess` 是可选的命名空间 CAS 边界：`EntryVersion` 读取 accepted dentry token，`RenameEntryCAS` 同时比较源和目标的精确 observation，`UnlinkEntryCAS` 删除精确观察的 inode 名称。`VersionedPathAccess` 额外接收 root-to-parent 的 `[]meta.DentryVersion`，在最终 topology 事务中核对祖先路径；Afero 用它并重新解析路径以覆盖采样窗口。本地与远端实现把比较和最终 topology 提交放进同一元数据事务；Afero 只在具体 `*FS` 暴露便捷方法，FUSE/NBD 不伪造 POSIX/CAS 请求。冲突在 core 边界同时保留 typed conflict 与 ESTALE。成功不是 backend 或 metadata fsync 承诺，Bolt/native 异步入口仍可能只完成队列准入；源数据同步和事务后的持久屏障由调用方显式完成，详见[条件命名发布](../../docs/entry-version-cas.md)。
+
 `DirectoryEntryCounter` 是仅供 FUSE child-index 容量提示的可选 sizing 接口；`FileSystem.DirectoryEntryCount` 只返回当前 RAM 目录项数量和错误，不建立快照、不改变 `ReadDirectory` 的分页或同步边界。调用方必须把错误视为提示不可用并继续原路径。真实范围见[child 索引容量提示验证](../../docs/metadata-child-index-reserve-validation-20261115.md)。
 
 可选 `DirectoryNamesProvider` 为本地目录名字扫描提供紧凑页；Access契约保持不变，未实现者走 ReadDirectory。名字页不获取可变属性、不建立持久屏障；FUSE按请求类型选择，Afero仍使用完整属性页，blk不枚举目录。实现与游标语义见[RAM目录](../../docs/metadata-ram.md)。

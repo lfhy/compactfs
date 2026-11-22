@@ -9,6 +9,7 @@
 - 每个命名空间服务端独占一个 core.Access；客户端实现同一接口，三个 export 共享接入方式。不能把远端 KV 当作各客户端的 Namespace。
 - Create/GetAttr/Readdir/SetAttr/Remove/Rename 沿现有 Kind/Entry 传递 socket/FIFO 元数据，仍经过角色、namespace 和 authority 门禁；特殊节点不经 OpenData 分配数据句柄或签发 HTTP/STS 数据计划。IPC 端点由挂载客户端所在主机内核拥有，只持久/复制路径属性，不承诺跨主机或跨挂载通信。
 - Link/Unlink/RenameEntry/RenameEntryFlags 是 writer 控制操作，按已认证 namespace 绑定 inode 和实际 parent/name；响应 Nlink 来自同一共享 inode。rename_entry 的 rename_flags 支持 NoReplace/Exchange；NoReplace 先拒绝已有目标，Exchange 保留两侧 shared DataFile。任一侧活动 direct lease 都挡住实际交换；非最后 unlink/替换不关闭其他名字的 DataFile，不因新增别名复制数据或签发额外传输计划。
+- 可选 `entry_versioning` capability 增加 `entry_version`、条件 rename 的 `source_expected`/`expected` 和条件 unlink 的 `expected`；`entry_path_versioning` 另允许 `path_guarded` 与有界 `ancestry`，由 core 在最终事务核对完整 root-to-parent 目录链。条件 rename 必须在同一 RPC 中核对源和目标；同一 inode 的 no-op 也不能绕过目标 token。冲突同时保留 `meta.ErrVersionConflict` 与 `ESTALE`，只读查询可重连重试，条件 mutation 永不自动重放；两个 capability 在重连时都不得升降级，`path_guarded` 不能发给只声明基础能力的旧 peer。旧 peer 返回 ENOTSUP，协议仍为兼容的 13/14 可选扩展。详见[条件命名发布](../../../docs/entry-version-cas.md)。
 - unlink 在同一个控制 RPC 传 UnlinkKind（Any/NonDirectory/Directory），先验证参数，再查询当前目标并在租约或 CloseLocal 前校验类型，core/meta 最终事务重验；不额外从 FUSE 发 Lookup。Unknown 为 EINVAL，错类不关闭共享 DataFile，不放宽 writer/namespace/Gate。files 协议13/14拒绝会忽略此语义的旧端，不自动重放删除。
 - WebSocket 仅传有界控制消息；文件内容走同端口 HTTP body，以短期、精确范围 STS 授权，完整长度和 XXH3-128 校验后才写入或交付。
 - 每 inode 共享一个 DataFile 并排序操作；句柄绑定认证主体与会话，有界数量、计划期限与会话清理。未完成请求的网络错误不能解释为操作未提交，也不自动重放修改。

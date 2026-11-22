@@ -329,7 +329,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		if s.cfg.NamespaceID != "" {
 			version = NamespaceVersion
 		}
-		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
+		_, entryVersioning := versionedAccess(fs)
+		_, entryPathVersioning := versionedPathAccess(fs)
+		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
 	case "heartbeat":
 		return reply{}, nil
 	case "session.close":
@@ -382,6 +384,17 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		e, err := fs.Lookup(ctx, q.Parent, q.Name)
 		r := failure(err)
 		r.Entry = stripEntry(e)
+		return r, nil
+	case "entry_version":
+		versioned, ok := versionedAccess(fs)
+		if !ok {
+			return failure(syscall.ENOTSUP), nil
+		}
+		version, err := versioned.EntryVersion(ctx, q.Parent, q.Name)
+		r := failure(err)
+		if err == nil {
+			r.Version = &version
+		}
 		return r, nil
 	case "readlink":
 		target, err := fs.Readlink(ctx, q.Inode)
@@ -438,6 +451,33 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		if err := q.UnlinkKind.Validate(); err != nil {
 			return failure(err), nil
 		}
+		versioned, versionedOK := versionedAccess(fs)
+		pathVersioned, pathVersionedOK := versionedPathAccess(fs)
+		if q.SourceExpected != nil {
+			return failure(syscall.EINVAL), nil
+		}
+		if q.PathGuarded && !pathVersionedOK {
+			return failure(syscall.ENOTSUP), nil
+		}
+		if q.Ancestry != nil && !q.PathGuarded || len(q.Ancestry) > 256 {
+			return failure(syscall.EINVAL), nil
+		}
+		if q.Expected != nil {
+			if !versionedOK {
+				return failure(syscall.ENOTSUP), nil
+			}
+			if q.PathGuarded && len(q.Ancestry) == 0 && q.Parent != 1 {
+				return failure(syscall.EINVAL), nil
+			}
+			if q.Expected.IsZero() {
+				return failure(meta.ErrVersionConflict), nil
+			}
+			if err := checkExpectedVersion(ctx, versioned, q.Parent, q.Name, *q.Expected); err != nil {
+				return failure(err), nil
+			}
+		} else if q.PathGuarded {
+			return failure(syscall.EINVAL), nil
+		}
 		e, err := fs.Lookup(ctx, q.Parent, q.Name)
 		if err != nil {
 			return failure(err), nil
@@ -459,10 +499,46 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 				delete(s.files, e.Inode)
 			}
 		}
+		if q.Expected != nil {
+			if q.PathGuarded {
+				return failure(pathVersioned.UnlinkEntryPathCAS(ctx, q.Parent, q.Name, q.UnlinkKind, *q.Expected, q.Ancestry)), nil
+			}
+			return failure(versioned.UnlinkEntryCAS(ctx, q.Parent, q.Name, q.UnlinkKind, *q.Expected)), nil
+		}
 		return failure(fs.Unlink(ctx, q.Parent, q.Name, q.UnlinkKind)), nil
 	case "rename_entry":
 		if err := meta.ValidateRenameFlags(q.RenameFlags); err != nil {
 			return failure(err), nil
+		}
+		versioned, versionedOK := versionedAccess(fs)
+		pathVersioned, pathVersionedOK := versionedPathAccess(fs)
+		if q.PathGuarded && !pathVersionedOK {
+			return failure(syscall.ENOTSUP), nil
+		}
+		if q.Ancestry != nil && !q.PathGuarded || len(q.Ancestry) > 256 {
+			return failure(syscall.EINVAL), nil
+		}
+		if q.Expected != nil {
+			if !versionedOK {
+				return failure(syscall.ENOTSUP), nil
+			}
+			if q.SourceExpected == nil || q.SourceExpected.IsZero() {
+				return failure(syscall.EINVAL), nil
+			}
+			if q.RenameFlags == meta.RenameExchange {
+				return failure(meta.ErrRenameFlags), nil
+			}
+			if q.PathGuarded && len(q.Ancestry) == 0 && (q.Parent != 1 || q.NewParent != 1) {
+				return failure(syscall.EINVAL), nil
+			}
+			if err := checkExpectedVersion(ctx, versioned, q.Parent, q.Name, *q.SourceExpected); err != nil {
+				return failure(err), nil
+			}
+			if err := checkExpectedVersion(ctx, versioned, q.NewParent, q.NewName, *q.Expected); err != nil {
+				return failure(err), nil
+			}
+		} else if q.SourceExpected != nil || q.PathGuarded {
+			return failure(syscall.EINVAL), nil
 		}
 		source, err := fs.Lookup(ctx, q.Parent, q.Name)
 		if err != nil {
@@ -478,7 +554,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		if q.RenameFlags == meta.RenameExchange && dstErr != nil {
 			return failure(dstErr), nil
 		}
-		if dstErr == nil && dst.Inode == source.Inode {
+		if dstErr == nil && dst.Inode == source.Inode && q.Expected == nil {
 			return failure(fs.RenameEntryFlags(ctx, q.Parent, q.Name, q.NewParent, q.NewName, q.RenameFlags)), nil
 		}
 		if f := s.files[source.Inode]; f != nil {
@@ -506,6 +582,12 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 					delete(s.files, dst.Inode)
 				}
 			}
+		}
+		if q.Expected != nil {
+			if q.PathGuarded {
+				return failure(pathVersioned.RenameEntryPathCAS(ctx, q.Parent, q.Name, q.NewParent, q.NewName, *q.SourceExpected, *q.Expected, q.Ancestry)), nil
+			}
+			return failure(versioned.RenameEntryCAS(ctx, q.Parent, q.Name, q.NewParent, q.NewName, *q.SourceExpected, *q.Expected)), nil
 		}
 		return failure(fs.RenameEntryFlags(ctx, q.Parent, q.Name, q.NewParent, q.NewName, q.RenameFlags)), nil
 	case "open", "create_data":

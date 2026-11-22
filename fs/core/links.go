@@ -38,18 +38,27 @@ func (f *FileSystem) Link(ctx context.Context, inode, parent uint64, name string
 }
 
 func (f *FileSystem) Unlink(ctx context.Context, parent uint64, name string, kind meta.UnlinkKind) error {
+	return f.unlinkWithPlan(ctx, parent, name, kind, meta.MutationPlan{})
+}
+
+func (f *FileSystem) unlinkWithPlan(ctx context.Context, parent uint64, name string, kind meta.UnlinkKind, plan meta.MutationPlan) error {
 	if err := kind.Validate(); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if plan.Expected != nil {
+		if err := plan.Expected.Validate(); err != nil {
+			return err
+		}
+	}
 	if f.history != nil {
 		f.history.topology.Lock()
 		defer f.history.topology.Unlock()
 		// Reject a wrong operation type before a history checkpoint can flush
 		// data or record a preimage. The final namespace edit rechecks it.
-		if _, err := f.unlinkTarget(parent, name, kind); err != nil {
+		if _, err := f.unlinkTarget(parent, name, kind, plan.Expected); err != nil {
 			return err
 		}
 		if err := f.checkpointHistoryJournalLocked(ctx); err != nil {
@@ -62,15 +71,15 @@ func (f *FileSystem) Unlink(ctx context.Context, parent uint64, name string, kin
 		if _, err := f.namespace.Store().RecordHistory(ctx, []meta.HistoryVersion{v}, f.history.retention); err != nil {
 			return err
 		}
-		if err := f.unlinkEntry(ctx, parent, name, kind); err != nil {
+		if err := f.unlinkEntry(ctx, parent, name, kind, plan); err != nil {
 			return err
 		}
 		return f.syncHistoryMetadata(ctx)
 	}
-	return f.unlinkEntry(ctx, parent, name, kind)
+	return f.unlinkEntry(ctx, parent, name, kind, plan)
 }
 
-func (f *FileSystem) unlinkTarget(parent uint64, name string, kind meta.UnlinkKind) (meta.Entry, error) {
+func (f *FileSystem) unlinkTarget(parent uint64, name string, kind meta.UnlinkKind, expected *meta.EntryVersion) (meta.Entry, error) {
 	entry, err := f.namespace.LookupAttr(parent, name)
 	if err != nil {
 		return meta.Entry{}, err
@@ -78,12 +87,15 @@ func (f *FileSystem) unlinkTarget(parent uint64, name string, kind meta.UnlinkKi
 	if err := kind.Check(entry.Kind); err != nil {
 		return meta.Entry{}, err
 	}
+	if err := f.verifyEntryVersion(parent, name, expected); err != nil {
+		return meta.Entry{}, err
+	}
 	return entry, nil
 }
 
-func (f *FileSystem) unlinkEntry(ctx context.Context, parent uint64, name string, kind meta.UnlinkKind) error {
+func (f *FileSystem) unlinkEntry(ctx context.Context, parent uint64, name string, kind meta.UnlinkKind, plan meta.MutationPlan) error {
 	if removed, fast, err := f.tryClosedDentry(ctx, func(_ bool) (meta.Entry, error) {
-		return f.namespace.UnlinkWithPlan(ctx, parent, name, kind, meta.MutationPlan{})
+		return f.namespace.UnlinkWithPlan(ctx, parent, name, kind, plan)
 	}); fast {
 		if err != nil || removed.Inode == 0 {
 			return err
@@ -96,12 +108,11 @@ func (f *FileSystem) unlinkEntry(ctx context.Context, parent uint64, name string
 	}
 	removed, err := f.mutateDentry(ctx, func() (meta.Entry, error) {
 		// mutateDentry retries this check before any released-handle drain.
-		return f.unlinkTarget(parent, name, kind)
+		return f.unlinkTarget(parent, name, kind, plan.Expected)
 	}, func(retain bool) (meta.Entry, error) {
-		if retain {
-			return f.namespace.UnlinkRetained(ctx, parent, name, kind)
-		}
-		return f.namespace.Unlink(ctx, parent, name, kind)
+		next := plan
+		next.Retain = retain
+		return f.namespace.UnlinkWithPlan(ctx, parent, name, kind, next)
 	})
 	if err != nil || removed.Inode == 0 {
 		return err
@@ -118,11 +129,28 @@ func (f *FileSystem) RenameEntry(ctx context.Context, parent uint64, name string
 }
 
 func (f *FileSystem) RenameEntryFlags(ctx context.Context, parent uint64, name string, newParent uint64, newName string, flags meta.RenameFlags) error {
+	return f.renameEntryFlagsWithPlan(ctx, parent, name, newParent, newName, flags, meta.MutationPlan{})
+}
+
+func (f *FileSystem) renameEntryFlagsWithPlan(ctx context.Context, parent uint64, name string, newParent uint64, newName string, flags meta.RenameFlags, plan meta.MutationPlan) error {
 	if err := meta.ValidateRenameFlags(flags); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	for _, expected := range []*meta.EntryVersion{plan.ExpectedSource, plan.Expected} {
+		if expected != nil {
+			if err := expected.Validate(); err != nil {
+				return err
+			}
+		}
+	}
+	if plan.ExpectedSource != nil && plan.ExpectedSource.IsZero() {
+		return meta.ErrVersionConflict
+	}
+	if flags == meta.RenameExchange && (plan.ExpectedSource != nil || plan.Expected != nil || len(plan.Ancestry) != 0) {
+		return meta.ErrRenameFlags
 	}
 	if f.history != nil {
 		// History topology mutations (including Link) must finish before the
@@ -130,6 +158,12 @@ func (f *FileSystem) RenameEntryFlags(ctx context.Context, parent uint64, name s
 		// an alias published while Rename waits, then mistake it for a no-op.
 		f.history.topology.Lock()
 		defer f.history.topology.Unlock()
+	}
+	if err := f.verifyEntryVersion(parent, name, plan.ExpectedSource); err != nil {
+		return err
+	}
+	if err := f.verifyEntryVersion(newParent, newName, plan.Expected); err != nil {
+		return err
 	}
 	if flags != 0 {
 		if _, err := f.namespace.LookupAttr(parent, name); err != nil {
@@ -162,7 +196,11 @@ func (f *FileSystem) RenameEntryFlags(ctx context.Context, parent uint64, name s
 				return meta.ErrExists
 			}
 			if target.Inode == source.Entry.Inode {
-				return nil
+				// Even a same-inode rename is a conditional operation at the
+				// protocol boundary. Route it through the namespace mutation so
+				// the expectation is compared under the commit lock; recording a
+				// history preimage would be wrong because the namespace no-ops.
+				return f.renameEntryFlags(ctx, parent, name, newParent, newName, flags, plan)
 			}
 			targetOperation := "replace"
 			if flags == meta.RenameExchange {
@@ -179,21 +217,21 @@ func (f *FileSystem) RenameEntryFlags(ctx context.Context, parent uint64, name s
 		if _, err := f.namespace.Store().RecordHistory(ctx, versions, f.history.retention); err != nil {
 			return err
 		}
-		if err := f.renameEntryFlags(ctx, parent, name, newParent, newName, flags); err != nil {
+		if err := f.renameEntryFlags(ctx, parent, name, newParent, newName, flags, plan); err != nil {
 			return err
 		}
 		return f.syncHistoryMetadata(ctx)
 	}
-	return f.renameEntryFlags(ctx, parent, name, newParent, newName, flags)
+	return f.renameEntryFlags(ctx, parent, name, newParent, newName, flags, plan)
 }
 
 func (f *FileSystem) renameEntry(ctx context.Context, parent uint64, name string, newParent uint64, newName string) error {
-	return f.renameEntryFlags(ctx, parent, name, newParent, newName, 0)
+	return f.renameEntryFlags(ctx, parent, name, newParent, newName, 0, meta.MutationPlan{})
 }
 
-func (f *FileSystem) renameEntryFlags(ctx context.Context, parent uint64, name string, newParent uint64, newName string, flags meta.RenameFlags) error {
+func (f *FileSystem) renameEntryFlags(ctx context.Context, parent uint64, name string, newParent uint64, newName string, flags meta.RenameFlags, plan meta.MutationPlan) error {
 	if removed, fast, err := f.tryClosedDentry(ctx, func(_ bool) (meta.Entry, error) {
-		return f.namespace.RenameEntryFlagsWithPlan(ctx, parent, name, newParent, newName, flags, meta.MutationPlan{})
+		return f.namespace.RenameEntryFlagsWithPlan(ctx, parent, name, newParent, newName, flags, plan)
 	}); fast {
 		if err != nil || removed.Inode == 0 {
 			return err
@@ -209,6 +247,9 @@ func (f *FileSystem) renameEntryFlags(ctx context.Context, parent uint64, name s
 		if err != nil {
 			return meta.Entry{}, err
 		}
+		if err := f.verifyEntryVersion(parent, name, plan.ExpectedSource); err != nil {
+			return meta.Entry{}, err
+		}
 		if flags == meta.RenameExchange {
 			return meta.Entry{}, nil
 		}
@@ -218,14 +259,20 @@ func (f *FileSystem) renameEntryFlags(ctx context.Context, parent uint64, name s
 			} else if !errors.Is(err, meta.ErrNotFound) {
 				return meta.Entry{}, err
 			}
-			return meta.Entry{}, nil
+			return meta.Entry{}, f.verifyEntryVersion(newParent, newName, plan.Expected)
 		}
-		return f.renameTarget(source.Inode, newParent, newName)
+		target, err := f.renameTarget(source.Inode, newParent, newName)
+		if err != nil {
+			return meta.Entry{}, err
+		}
+		if err := f.verifyEntryVersion(newParent, newName, plan.Expected); err != nil {
+			return meta.Entry{}, err
+		}
+		return target, nil
 	}, func(retain bool) (meta.Entry, error) {
-		if retain {
-			return f.namespace.RenameEntryFlagsRetained(ctx, parent, name, newParent, newName, flags)
-		}
-		return f.namespace.RenameEntryFlags(ctx, parent, name, newParent, newName, flags)
+		next := plan
+		next.Retain = retain
+		return f.namespace.RenameEntryFlagsWithPlan(ctx, parent, name, newParent, newName, flags, next)
 	})
 	if err != nil || removed.Inode == 0 {
 		return err

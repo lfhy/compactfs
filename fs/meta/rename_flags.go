@@ -33,7 +33,7 @@ func (n *Namespace) RenameEntryFlags(ctx context.Context, parent uint64, name st
 // holding the namespace mutation lock. The caller supplies only the owner
 // retention decision; all dentry and flag checks remain in this package.
 func (n *Namespace) RenameEntryFlagsWithPlan(ctx context.Context, parent uint64, name string, newParent uint64, newName string, flags RenameFlags, plan MutationPlan) (Entry, error) {
-	return n.renameFlags(ctx, parent, name, newParent, newName, flags, plan.Retain)
+	return n.renameFlags(ctx, parent, name, newParent, newName, flags, plan)
 }
 
 // RenameEntryFlagsRetained preserves an overwritten last-link target for owners.
@@ -42,7 +42,7 @@ func (n *Namespace) RenameEntryFlagsRetained(ctx context.Context, parent uint64,
 	return n.RenameEntryFlagsWithPlan(ctx, parent, name, newParent, newName, flags, MutationPlan{Retain: true})
 }
 
-func (n *Namespace) renameFlags(ctx context.Context, parent uint64, name string, newParent uint64, newName string, flags RenameFlags, retain bool) (Entry, error) {
+func (n *Namespace) renameFlags(ctx context.Context, parent uint64, name string, newParent uint64, newName string, flags RenameFlags, plan MutationPlan) (Entry, error) {
 	if err := ValidateRenameFlags(flags); err != nil {
 		return Entry{}, err
 	}
@@ -52,6 +52,9 @@ func (n *Namespace) renameFlags(ctx context.Context, parent uint64, name string,
 	if err := validateName(newName); err != nil {
 		return Entry{}, err
 	}
+	if flags == RenameExchange && (plan.Expected != nil || plan.ExpectedSource != nil || len(plan.Ancestry) != 0) {
+		return Entry{}, ErrRenameFlags
+	}
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
 	n.mu.Lock()
@@ -59,7 +62,7 @@ func (n *Namespace) renameFlags(ctx context.Context, parent uint64, name string,
 	if flags == RenameExchange {
 		return Entry{}, n.exchangeLocked(ctx, parent, name, newParent, newName)
 	}
-	return n.renameEntryLocked(ctx, parent, name, newParent, newName, flags != RenameNoReplace, retain)
+	return n.renameEntryLocked(ctx, parent, name, newParent, newName, flags != RenameNoReplace, plan)
 }
 
 func (n *Namespace) exchangeLocked(ctx context.Context, parent uint64, name string, newParent uint64, newName string) error {

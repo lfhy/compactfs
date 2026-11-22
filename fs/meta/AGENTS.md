@@ -1,5 +1,7 @@
 # meta：命名空间与事务引擎
 
+`Namespace.EntryVersion` 以实际 dentry 的完整 accepted inode image 加 Nlink 计算 SHA-256；`MutationPlan.ExpectedSource` 与 `Expected` 在同一个 `mutationMu`/`mu` 拓扑事务内比较后才提交。token 绑定实际遍历的 parent/name，所以非 canonical 硬链接也必须可比较；零目标表示名称不存在，零源永远拒绝。`MutationPlan.Ancestry` 可把 adapter 观察到的 root-to-parent 目录 dentry/token 一并纳入同一提交检查，并验证它们恰好是各最终 parent 的可达链；不完整、无关、环或与最终 parent 不连通的列表均拒绝，防止祖先移动后按旧路径名提交到新位置。exchange 必须拒绝所有条件字段。该能力不增 schema 字段、不是单调 revision，也不包含 core pending 数据或 fsync 承诺；语义与持久边界见[条件命名发布](../../docs/entry-version-cas.md)。
+
 `WithCommitAdmission` 为单次元数据事务附加可选所有权前置条件；严格复制引擎必须在共享 Authority gate 内、编码并追加业务批次之前执行。条件被拒绝时不能生成或发布元数据批次。普通内存/eventual 引擎不自行承诺该能力，调用方依靠引擎能力标记确保 FUSE、Afero、blk 与 Native 的外部提交不会被未兑现的 fencing 放行。
 
 RENAME 的 AVL 节点复用与普通文件最终一次属性发布均未采用：[微优化完整筛选](../../docs/metadata-rename-micro-screen-20261117.md)保留 108/24/12 样本与组件两轮，唯一确认配对 +2.58% 未达采前门且 P95 回退；主线仍原目录 delete/insert 与 rename 发布流程，UNLINK 的已采用优化另行记录。

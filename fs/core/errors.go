@@ -30,6 +30,9 @@ func Errno(err error) syscall.Errno {
 	if errors.Is(err, meta.ErrHomeEpoch) {
 		return syscall.ESTALE
 	}
+	if errors.Is(err, meta.ErrVersionConflict) {
+		return syscall.ESTALE
+	}
 	if errors.Is(err, quota.ErrExceeded) || errors.Is(err, meta.ErrHistoryCapacity) {
 		return syscall.ENOSPC
 	}
