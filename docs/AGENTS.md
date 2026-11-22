@@ -2,6 +2,8 @@
 
 > 2026-11-23 后续静态复核补充：VM hard-reset 单测现为 27 项；下文 VM 条目中的 “22 项” 是增补前数量。
 
+2026-11-23 真实 `/dev/nbd0` 端到端 PASS：[nbd-real-device-34787775.md](nbd-real-device-34787775.md)与[精简 JSON](nbd-real-device-34787775-summary.json)绑定干净 `46781d8`、带 VCS stamp 的纯 Go 二进制、原始 report 和两阶段 server log SHA。四个独立 writer 各写 16 MiB，文件/目录 fsync、syncfs、FLUSH、fstrim 后冷重挂，`e2fsck -fn` 与全部 SHA 通过；设备最终空闲。该证据只升级单主机 Local block NBD 功能，不证明多主机块 fencing、物理掉电或吞吐。
+
 2026-11-23 九种阵列布局真实回归：[multiwriter-arrays-nine-layout-d23299d.md](multiwriter-arrays-nine-layout-d23299d.md)与[精简 JSON](multiwriter-arrays-nine-layout-d23299d-summary.json)绑定干净 `d23299d`、二进制 SHA、原始 result/run.log SHA。single/raid0/raid1/raid5/raid6/raid10/raid50/raid60/ec 均完成健康 FUSE 写读、sync、8,668,228-byte 完整校验、按容错边界丢失成员后的降级读回、修复 6 个对象与 backend 元数据重建；raid1 负控重复 daemon mount。所有成员是同盘本机目录，只证明布局兼容和本机恢复，不证明并发 Writer、partial-stripe、物理盘、重建期间写或吞吐。
 
 2026-11-23 gateway 三 codec 真实回归：[multiwriter-gateway-three-codec-d23299d.md](multiwriter-gateway-three-codec-d23299d.md)与[精简 JSON](multiwriter-gateway-three-codec-d23299d-summary.json)绑定干净 `d23299d`、纯 Go 二进制 SHA、三份外部 report/run.log SHA。raw/gzip/zstd 各一次均 `success=true`、8 checks，三 Data 的重复写去重计数不变、删除首引用后完整读回；raw 不缩小、gzip/zstd 每个 RF3 Data payload 低于 4 MiB 逻辑正文。该证据只升级三网关功能与当前 codec 去重回归，不证明大文件、吞吐、跨机或物理故障。

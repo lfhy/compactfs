@@ -1,5 +1,5 @@
 # NBD 真实设备端到端验证入口
-日期：2026-11-23。状态：**实现和静态单测完成，真实设备阶段尚未执行**。本文不是 NBD PASS 报告，也不升级总验收矩阵第 17 项。
+日期：2026-11-23。状态：**实现完成；真实 `/dev/nbd0` 已在干净 `46781d8` 单次 PASS**。成功报告见 [nbd-real-device-34787775.md](nbd-real-device-34787775.md) 与[精简 JSON](nbd-real-device-34787775-summary.json)；本文保留 harness 设计、运行条件和失败边界。
 ## 目标与边界
 
 [verify-nbd-e2e.py](../scripts/verify-nbd-e2e.py) 用一个真实空闲 `/dev/nbdN`、私有 mount namespace、新 CompactFS 本地块卷和 ext4 验证：

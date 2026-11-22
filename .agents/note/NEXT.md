@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 真实 NBD 已在干净 `46781d8` PASS；下一步 QEMU 三轮硬复位，随后 Native `fsync-error`/`drop-writes-crash-reset` 各三次、当前 HEAD `cap1m`、全仓 test/vet/race/build 和 pprof。NBD 只证明单主机 Local 块导出，仍缺多主机共享块盘 fencing。
+
 - 2026-11-23 九种阵列布局已在干净 `d23299d` 功能/恢复 PASS；下一步真实 `/dev/nbdN` 端到端，随后 QEMU 三轮硬复位、Native 块层故障各三次、当前 HEAD `cap1m`、全仓 test/vet/race/build 与数据写路径 pprof。阵列并发 Writer 和 partial-stripe 压力仍是独立缺口，不能用本轮目录成员恢复外推。
 
 - 2026-11-23 gateway raw/gzip/zstd 已在干净 `d23299d` 三次 PASS；下一步继续串行：九种 arrays/RAID/EC、真实 `/dev/nbdN`、QEMU 三轮硬复位、Native 块层 `fsync-error` 与 `drop-writes-crash-reset` 各三次、当前 HEAD `cap1m`、全仓 test/vet/race/build，最后对数据写路径做 pprof 前后对比。每项先确认无其他串行设备/FUSE/回环负载。

@@ -1,0 +1,36 @@
+{
+  "date": "2026-11-23",
+  "commit": "46781d8401a19bcbdfd28b290ece4cdc90e2545c",
+  "binary_sha256": "4e2622b6b51903886a2e159ca6f8fd2ca37aab891f9abd6ac9e70406d721e193",
+  "report_sha256": "76063b57e619f4b523639b5e126332e8b5c57531986dd8ea1f3b707c628f9dae",
+  "report_path": "/srv/compactfs-xfs/disk4/cpfs-nbd-realdevice-34787775de3d972e393cbffa32bcf145/evidence/report.json",
+  "success": true,
+  "cleanup_safe": true,
+  "errors": [],
+  "cleanup_errors": [],
+  "device": "/dev/nbd0",
+  "volume_bytes": 268435456,
+  "workers": 4,
+  "file_bytes_each": 16777216,
+  "server_first_stats": {
+    "connections": 0,
+    "requests": 289,
+    "write_bytes": 67526656,
+    "flushes": 13,
+    "trims": 29,
+    "errors": 0
+  },
+  "server_cold_stats": {
+    "connections": 0,
+    "requests": 108,
+    "read_bytes": 68657152,
+    "flushes": 1,
+    "write_bytes": 0,
+    "errors": 0
+  },
+  "e2fsck_exit_code": 0,
+  "files_before_restart": ["e193a137b6682f26d5c3b020fb616806df86f5d7fa08a5ce233f4a5ae199ca69", "e6b5c950d1136ae41dc53d07c2f21b6d3ec9e3ec5c2f30afaaadafc2f291f439", "71173e7466531d54212be1406208f6ff07bd8e851e44e2cef48aa4c22f112a9b", "3e97b1912c5bb6a95ecc7adebd2cd86e88443ebc87ddd75758358879693043bc"],
+  "files_after_cold_restart": ["e193a137b6682f26d5c3b020fb616806df86f5d7fa08a5ce233f4a5ae199ca69", "e6b5c950d1136ae41dc53d07c2f21b6d3ec9e3ec5c2f30afaaadafc2f291f439", "71173e7466531d54212be1406208f6ff07bd8e851e44e2cef48aa4c22f112a9b", "3e97b1912c5bb6a95ecc7adebd2cd86e88443ebc87ddd75758358879693043bc"],
+  "duration_seconds": 3.242475,
+  "scope": "single-host real /dev/nbd0 kernel path, ext4, four independent writers, backend sync, cold reopen, e2fsck and complete SHA verification; not physical power loss, multi-host block fencing or throughput"
+}
