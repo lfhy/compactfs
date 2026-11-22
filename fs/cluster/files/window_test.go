@@ -41,11 +41,11 @@ func TestDistinctWindowLeasesMergeWithoutLostUpdate(t *testing.T) {
 		t.Fatalf("truncate with active windows: %v", err)
 	}
 	prefix, suffix := bytes.Repeat([]byte{'a'}, cs), bytes.Repeat([]byte{'b'}, cs)
-	p1, err := a.uploadWindow(ctx, one, prefix, 0)
+	p1, err := a.uploadWindow(ctx, &one, prefix, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p2, err := b.uploadWindow(ctx, *two.Direct, suffix, int64(cs))
+	p2, err := b.uploadWindow(ctx, two.Direct, suffix, int64(cs))
 	if err != nil {
 		t.Fatal(err)
 	}

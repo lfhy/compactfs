@@ -326,18 +326,17 @@ func applyWriterLease(plan *directPlan, record writerlease.Record) {
 	plan.RenewAfter = renewAfter(time.Now(), record.Expires)
 }
 
-// refreshReadGrants signs the immutable preimage again after a durable lease
+// readGrantsForPlan signs the immutable preimage again after a durable lease
 // renewal. Keeping the old ref is intentional: a range lease protects exactly
 // that window and disjoint windows may commit independently.
-func (s *Server) refreshReadGrants(ctx context.Context, p cluster.Principal, l *writeLease) error {
-	ref := l.plan.Ref.ref()
+func (s *Server) readGrantsForPlan(ctx context.Context, p cluster.Principal, plan directPlan) (map[string][]dataGrant, error) {
+	ref := plan.Ref.ref()
 	if ref.Hash == "" {
-		l.plan.Leaves = map[string][]dataGrant{}
-		return nil
+		return map[string][]dataGrant{}, nil
 	}
 	leaves, err := chunk.LeafRefs(ref)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	result := make(map[string][]dataGrant)
 	var records []clusterstore.Record
@@ -349,26 +348,50 @@ func (s *Server) refreshReadGrants(ctx context.Context, p cluster.Principal, l *
 		seen[leaf.Hash] = true
 		record, err := s.cfg.Store.ResolveReference(ctx, leaf)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if l.plan.GrantFormat == directGrantFormat {
+		if plan.GrantFormat == directGrantFormat {
 			records = append(records, record)
 			continue
 		}
-		grants, err := s.grants(ctx, p, record, clusterdata.Read, l.plan.Version, "", "", l.plan.Expires)
+		grants, err := s.grants(ctx, p, record, clusterdata.Read, plan.Version, "", "", plan.Expires)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		result[leaf.Hash] = grants
 	}
-	if l.plan.GrantFormat == directGrantFormat {
-		result, err = s.readGrants(ctx, p, records, l.plan.Version, l.plan.Expires)
+	if plan.GrantFormat == directGrantFormat {
+		result, err = s.readGrants(ctx, p, records, plan.Version, plan.Expires)
 		if err != nil {
-			return err
+			return nil, err
 		}
 	}
-	l.plan.Leaves = result
-	return nil
+	return result, nil
+}
+
+// renewWriteLease persists the next writerlease epoch. A caller must validate
+// any prepared object before invoking it so an invalid object ID never consumes
+// an epoch. Once Renew succeeds the caller must install the record before any
+// best-effort ticket signing; a later local error cannot roll back the epoch.
+func (s *Server) renewWriteLease(ctx context.Context, l *writeLease, q request) (writerlease.Record, error) {
+	if s.cfg.Leases == nil {
+		return writerlease.Record{}, syscall.ENOTSUP
+	}
+	if l.durable == nil || q.LeaseEpoch == 0 || q.LeaseFence == 0 || q.LeaseEpoch != l.durable.Epoch || q.LeaseFence != l.durable.Fence {
+		return writerlease.Record{}, syscall.ESTALE
+	}
+	previous := *l.durable
+	record, err := s.cfg.Leases.Renew(ctx, l.plan.ID, q.LeaseEpoch, s.writerLeaseTTL())
+	if err != nil {
+		return writerlease.Record{}, s.leaseError(err)
+	}
+	if record.ID != previous.ID || record.NamespaceID != previous.NamespaceID || record.FileID != previous.FileID ||
+		record.WriterID != previous.WriterID || record.SessionID != previous.SessionID || record.HandleID != previous.HandleID ||
+		record.Start != previous.Start || record.End != previous.End || record.Exclusive != previous.Exclusive ||
+		record.Fence != previous.Fence || record.Epoch <= previous.Epoch || !time.Now().Before(record.Expires) {
+		return writerlease.Record{}, errors.New("invalid renewed writer lease")
+	}
+	return record, nil
 }
 
 // directHandle is called while both the session and inode gates are held.
@@ -463,25 +486,65 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 	}
 	switch method {
 	case "direct.renew":
-		if s.cfg.Leases == nil {
-			return failure(syscall.ENOTSUP), nil
-		}
-		if l.durable == nil || q.LeaseEpoch == 0 || q.LeaseFence == 0 || q.LeaseEpoch != l.durable.Epoch || q.LeaseFence != l.durable.Fence {
-			return failure(syscall.ESTALE), nil
-		}
-		record, err := s.cfg.Leases.Renew(ctx, l.plan.ID, q.LeaseEpoch, s.writerLeaseTTL())
+		record, err := s.renewWriteLease(ctx, l, q)
 		if err != nil {
-			return failure(s.leaseError(err)), nil
+			return failure(err), nil
 		}
-		l.durable = &record
-		applyWriterLease(&l.plan, record)
+		// The durable epoch is already committed. Install it before any
+		// best-effort ticket signing so a sign failure cannot leave the server
+		// on a superseded epoch or pair old read credentials with a new expiry.
+		plan := l.plan
+		applyWriterLease(&plan, record)
+		plan.Leaves = map[string][]dataGrant{}
+		l.durable, l.plan = &record, plan
 		// Renewal must refresh the signed read credentials as well as the local
 		// deadline. Otherwise a slow append would still hold tokens that expire
 		// on the old duration even though admission accepted the new epoch.
-		if err := s.refreshReadGrants(ctx, p, l); err != nil {
+		leaves, err := s.readGrantsForPlan(ctx, p, plan)
+		if err != nil {
 			return failure(err), nil
 		}
+		l.plan.Leaves = leaves
 		return reply{Direct: &l.plan}, nil
+	case "direct.renew_object":
+		if q.ObjectID == "" || len(q.ObjectID) > 128 {
+			return failure(syscall.EINVAL), nil
+		}
+		obj := l.objects[q.ObjectID]
+		if obj == nil || obj.published || obj.prepared.Existing || obj.ref != obj.prepared.Record.Reference() ||
+			obj.prepared.UploadID == "" || obj.prepared.AttemptID == "" ||
+			obj.prepared.Record.Descriptor.NamespaceID != s.cfg.NamespaceID ||
+			obj.prepared.Record.Descriptor.Validate(int64(s.cfg.FileSystem.ChunkSize())) != nil {
+			return failure(syscall.EINVAL), nil
+		}
+		if !time.Now().Before(obj.prepared.Expires) {
+			return failure(syscall.ESTALE), nil
+		}
+		record, err := s.renewWriteLease(ctx, l, q)
+		if err != nil {
+			return failure(err), nil
+		}
+		plan := l.plan
+		applyWriterLease(&plan, record)
+		plan.Leaves = map[string][]dataGrant{}
+		l.durable, l.plan = &record, plan
+		expires := record.Expires
+		if obj.prepared.Expires.Before(expires) {
+			expires = obj.prepared.Expires
+		}
+		grants, err := s.grants(ctx, p, obj.prepared.Record, clusterdata.Write, plan.ID, obj.prepared.UploadID, obj.prepared.AttemptID, expires)
+		if err != nil {
+			// The durable epoch is already committed and cannot be rolled back.
+			// Keep the server aligned with it, but return no partial object grant.
+			return failure(s.leaseError(err)), nil
+		}
+		leaves, err := s.readGrantsForPlan(ctx, p, plan)
+		if err != nil {
+			return failure(s.leaseError(err)), nil
+		}
+		plan.Leaves = leaves
+		l.plan = plan
+		return reply{Direct: &l.plan, Object: &directObject{ID: q.ObjectID, Ref: toWire(obj.ref), Grants: grants}}, nil
 	case "direct.lookup":
 		if len(q.Contents) < 1 || len(q.Contents) > readGrantObjects {
 			return failure(syscall.EINVAL), nil

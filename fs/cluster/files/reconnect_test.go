@@ -200,13 +200,31 @@ func TestReconnectRejectsChangedVolumeOrNamespace(t *testing.T) {
 	}
 }
 
+func TestReconnectRejectsWriterObjectRenewalDowngrade(t *testing.T) {
+	f := newReconnectFixture(t, func(volume *VolumeInfo, _ *ClientConfig) {
+		volume.WriterRenewObjects = true
+	})
+	next := *f.volume.Load()
+	next.WriterRenewObjects = false
+	f.volume.Store(&next)
+	f.disconnect()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := f.client.GetAttr(ctx, 1); !errors.Is(err, syscall.ESTALE) {
+		t.Fatalf("writer object renewal downgrade: %v", err)
+	}
+	if f.client.connectionGeneration() != 1 {
+		t.Fatal("downgraded capability installed as live session")
+	}
+}
+
 func TestReplayableMethodBoundary(t *testing.T) {
 	for _, method := range []string{"volume", "getattr", "lookup", "readdir", "heartbeat", "compute.members"} {
 		if !replayableQuery(method) {
 			t.Errorf("query %s cannot reconnect", method)
 		}
 	}
-	for _, method := range []string{"create", "create_data", "open", "write.plan", "direct.write.plan", "direct.write.commit", "direct.write.abort", "file.sync", "file.close", "file.truncate", "lease.renew", "rename", "remove", "setattr", "sync", "compute.plan", "future.method"} {
+	for _, method := range []string{"create", "create_data", "open", "write.plan", "direct.write.plan", "direct.write.commit", "direct.write.abort", "direct.renew", "direct.renew_object", "file.sync", "file.close", "file.truncate", "lease.renew", "rename", "remove", "setattr", "sync", "compute.plan", "future.method"} {
 		if replayableQuery(method) {
 			t.Errorf("operation %s would be replayed", method)
 		}

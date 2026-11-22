@@ -55,6 +55,16 @@ CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/writerlease ./fs/replica ./f
 
 该能力为可选握手位，旧客户端不调用；新客户端在旧服务上保持原 PlanTTL 行为。重连基线拒绝 `writer_renew` 降级，避免同一句柄在续租过程中悄悄失去持久 lease 语义。单元/协议回归覆盖旧 epoch 和伪造 fence、续租后的读取 STS 到期时间前移、客户端安装新计划，以及关闭句柄按新 epoch 释放。`lease_epoch` 是整个 `writer-lease` domain 的全局事件序号；其他 Writer 在两次客户端调用之间的 Acquire/Release/Renew/Revoke 会让续租结果跳号。客户端因此只接受同一 lease ID、fence 精确不变、epoch 严格前进且新期限均在未来的响应，并已用另一 Writer 的 Acquire/Release 构造跳号回归。
 
+## 已准备对象写票重签
+
+`writer_renew_objects` 是独立于 `writer_renew` 的可选能力。客户端在 `direct.prepare` 后、三副本 PUT 前发现计划已到 `renew_after` 时，调用 `direct.renew_object`；请求携带原 lease、精确 epoch/fence 和 ObjectID。服务端只查找该计划下的精确对象，要求尚未 publish、不是 Existing、Ref 等于 placement Record、descriptor 属于当前 namespace、UploadID/AttemptID 非空且 reservation 未过期，并通过或拒绝后才持久 Renew。错误 ObjectID、已发布对象和已过期 reservation 不会推进 epoch；撤销、换代和旧 epoch 返回 `ESTALE`。
+
+Renew 成功即安装新 token。若随后写票或读票签发失败，服务端保留新 epoch、清空与新期限不匹配的旧读票，并返回整体失败，不发送部分 Object。每张新写票的到期时间取 durable lease 与 `Prepared.Expires` 的较早值；客户端还检查 ObjectID、canonical Ref、三副本、Transfer/UploadID/AttemptID、节点和票据期限均未改变。Append 的第二窗口只有 Index/Ref 与完整计划不同，客户端因此只合并 lease 公共字段，不套用完整计划相等检查。
+
+协议测试覆盖成功重签、新 HMAC STS 实际完成 RF3 PUT 与 publish、reservation 期限封顶、错误 ObjectID/已发布对象/过期 reservation/撤销在 Renew 前拒绝、签发失败后新 epoch 保留且旧读票清空、旧 epoch 返回 `ESTALE`、Append 第二窗口，以及缺少能力时不发送未知 mutation。重连同时禁止 `writer_renew_objects` 从 true 降为 false。
+
+该能力不能撤销已经准入的 HTTP PUT，也不改变最终线性化点：旧 writer 仍可能留下不可变孤儿对象，但 `direct.commit` 的 durable admission 会拒绝发布 inode 映射。上传期间 heartbeat、显式过期 PUT 的有界重试与孤儿 GC 仍是后续工作。
+
 ## 尚未完成
 
 - 三进程暂停 writer、admin 精确撤销后迟到 commit 和跨选主 `FenceAll` 已完成真实回归；旧 writer 不能在撤销/换代后发布窗口，新 writer 映射在后续 Meta 强杀、authority 丢失和 RF3 修复后保持，详见[暂停 writer 与 Fence 验证](multiwriter-delayed-writer-validation.md)。管理侧 Revoke/Fence 已封装为 `cpfs server writerlease list|revoke|fence` 并复用认证 RPC；CLI 单测覆盖真实 HMAC 控制面、参数约束和 non-admin 拒绝，见[分布式运行](distributed-operations.md)。

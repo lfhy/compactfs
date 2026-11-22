@@ -139,7 +139,7 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 		return err
 	}
 	r, err := call(ctx, rpc, "volume", request{Session: session})
-	if err != nil || r.Volume == nil || r.Volume.Version != baseline.Version || r.Volume.MaxIO < 1 || r.Volume.MaxIO > 64<<20 || r.Volume.NamespaceID != baseline.NamespaceID || r.Volume.VolumeID != baseline.VolumeID || r.Volume.Format != baseline.Format || r.Volume.Encoder != baseline.Encoder || r.Volume.Direct != baseline.Direct || r.Volume.AtomicAppend != baseline.AtomicAppend || r.Volume.WriterRenew != baseline.WriterRenew || r.Volume.HomeEpoch != baseline.HomeEpoch || r.Volume.MinSeq < baseline.MinSeq || (c.metadataCache != nil && !r.Volume.MetadataChanges) {
+	if err != nil || r.Volume == nil || r.Volume.Version != baseline.Version || r.Volume.MaxIO < 1 || r.Volume.MaxIO > 64<<20 || r.Volume.NamespaceID != baseline.NamespaceID || r.Volume.VolumeID != baseline.VolumeID || r.Volume.Format != baseline.Format || r.Volume.Encoder != baseline.Encoder || r.Volume.Direct != baseline.Direct || r.Volume.AtomicAppend != baseline.AtomicAppend || r.Volume.WriterRenew != baseline.WriterRenew || r.Volume.WriterRenewObjects != baseline.WriterRenewObjects || r.Volume.HomeEpoch != baseline.HomeEpoch || r.Volume.MinSeq < baseline.MinSeq || (c.metadataCache != nil && !r.Volume.MetadataChanges) {
 		_ = rpc.Close()
 		return errors.Join(syscall.ESTALE, err)
 	}
@@ -152,6 +152,7 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 	c.info.MinSeq, c.info.Consistency = r.Volume.MinSeq, r.Volume.Consistency
 	c.info.AtomicAppend = r.Volume.AtomicAppend
 	c.info.WriterRenew = r.Volume.WriterRenew
+	c.info.WriterRenewObjects = r.Volume.WriterRenewObjects
 	c.generation++
 	c.connectionMu.Unlock()
 	_ = previous.Close()

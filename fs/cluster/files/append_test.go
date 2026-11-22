@@ -41,7 +41,7 @@ func TestDirectAppendPublishesAllWindowsTogether(t *testing.T) {
 			if err != nil || dp.Size != start {
 				t.Fatalf("plan EOF=%d err=%v", dp.Size, err)
 			}
-			first, err := writer.uploadWindow(ctx, dp, body[:3], start)
+			first, err := writer.uploadWindow(ctx, &dp, body[:3], start)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -159,7 +159,7 @@ func (f *File) writeWindow(ctx context.Context, body []byte, off int64) (err err
 	if err != nil {
 		return err
 	}
-	ref, err := f.uploadWindow(ctx, dp, body, off)
+	ref, err := f.uploadWindow(ctx, &dp, body, off)
 	if err != nil {
 		return err
 	}
@@ -220,10 +220,11 @@ func (f *File) Append(ctx context.Context, p []byte) (offset int64, n int, err e
 			window.Ref, window.Leaves = dp.Ref, dp.Leaves
 		}
 		size := min(len(p), int(cs-off%cs))
-		ref, err := f.uploadWindow(ctx, window, p[:size], off)
+		ref, err := f.uploadWindow(ctx, &window, p[:size], off)
 		if err != nil {
 			return 0, 0, err
 		}
+		mergeDirectLease(&dp, window)
 		refs = append(refs, ref)
 		off += int64(size)
 		p = p[size:]
@@ -252,10 +253,97 @@ func (f *File) renewDirectIfNeeded(ctx context.Context, dp directPlan) (directPl
 	if err != nil {
 		return dp, err
 	}
-	if r.Direct == nil || r.Direct.ID != dp.ID || r.Direct.LeaseEpoch <= dp.LeaseEpoch || r.Direct.LeaseFence != dp.LeaseFence || !r.Direct.RenewAfter.After(time.Now()) || !r.Direct.Expires.After(time.Now()) {
+	if !validRenewedDirectPlan(dp, r.Direct) {
 		return dp, errors.New("invalid renewed direct write lease")
 	}
 	return *r.Direct, nil
+}
+
+func validRenewedDirectPlan(previous directPlan, next *directPlan) bool {
+	return next != nil && next.ID == previous.ID && next.GrantFormat == previous.GrantFormat &&
+		next.Version == previous.Version && next.Size == previous.Size && next.Index == previous.Index &&
+		next.Ref.ref() == previous.Ref.ref() && next.LeaseEpoch > previous.LeaseEpoch &&
+		next.LeaseFence == previous.LeaseFence && next.RenewAfter.After(time.Now()) && next.Expires.After(time.Now())
+}
+
+func validRenewedDirectObjectPlan(previous directPlan, next *directPlan) bool {
+	// An Append window has its own Index and, after the first window, no
+	// preimage Ref. The server response describes the original full plan, so
+	// object-ticket renewal checks only identity and the common lease fields.
+	return next != nil && next.ID == previous.ID && next.GrantFormat == previous.GrantFormat &&
+		next.Version == previous.Version && next.Size == previous.Size &&
+		next.LeaseEpoch > previous.LeaseEpoch && next.LeaseFence == previous.LeaseFence &&
+		next.RenewAfter.After(time.Now()) && next.Expires.After(time.Now())
+}
+
+// mergeDirectLease installs the domain-wide lease fields from a refreshed
+// plan. It intentionally leaves a call-local window's index and preimage
+// grant map untouched, so Append can refresh one upload without replacing the
+// window that identifies the leaf currently being written.
+func mergeDirectLease(dst *directPlan, src directPlan) {
+	dst.ID = src.ID
+	dst.GrantFormat = src.GrantFormat
+	dst.LeaseEpoch = src.LeaseEpoch
+	dst.LeaseFence = src.LeaseFence
+	dst.Version = src.Version
+	dst.Size = src.Size
+	dst.Expires = src.Expires
+	dst.RenewAfter = src.RenewAfter
+	if src.Leaves != nil {
+		dst.Leaves = src.Leaves
+	}
+}
+
+// renewDirectObjectIfNeeded refreshes an already prepared, unpublished upload
+// attempt before a later PUT or retry. It deliberately uses a separate method
+// so a server that only supports plan renewal cannot silently claim that the
+// bearer write ticket was re-signed.
+func (f *File) renewDirectObjectIfNeeded(ctx context.Context, lease *directPlan, obj directObject) (directObject, error) {
+	f.client.connectionMu.RLock()
+	supported := f.client.info.WriterRenewObjects
+	f.client.connectionMu.RUnlock()
+	if !supported || obj.Existing || obj.ID == "" || lease.LeaseEpoch == 0 || lease.RenewAfter.IsZero() || time.Now().Before(lease.RenewAfter) {
+		return obj, nil
+	}
+	previous := *lease
+	r, err := f.call(ctx, "direct.renew_object", request{Lease: lease.ID, LeaseEpoch: lease.LeaseEpoch, LeaseFence: lease.LeaseFence, ObjectID: obj.ID})
+	if err != nil {
+		return obj, err
+	}
+	if !validRenewedDirectObjectPlan(previous, r.Direct) || r.Object == nil {
+		return obj, errors.New("invalid renewed direct object lease")
+	}
+	if err := validRenewedDirectObject(obj, *r.Object, r.Direct.Expires); err != nil {
+		return obj, err
+	}
+	mergeDirectLease(lease, *r.Direct)
+	return *r.Object, nil
+}
+
+func validRenewedDirectObject(previous, next directObject, planExpires time.Time) error {
+	if next.ID != previous.ID || next.Ref.ref() != previous.Ref.ref() || next.Existing || len(previous.Grants) != 3 || len(next.Grants) != 3 {
+		return errors.New("renewed direct object identity changed")
+	}
+	expected := make(map[string]dataGrant, len(previous.Grants))
+	for _, grant := range previous.Grants {
+		key := grant.Node.NodeID + "\x00" + grant.Transfer.StorageIncarnation
+		if grant.Node.NodeID == "" || grant.Transfer.NodeID != grant.Node.NodeID || expected[key].Node.NodeID != "" {
+			return errors.New("invalid direct object grant set")
+		}
+		expected[key] = grant
+	}
+	seen := make(map[string]bool, len(next.Grants))
+	now := time.Now()
+	for _, grant := range next.Grants {
+		key := grant.Node.NodeID + "\x00" + grant.Transfer.StorageIncarnation
+		old, ok := expected[key]
+		if !ok || seen[key] || grant.Node.NodeID == "" || grant.Transfer != old.Transfer ||
+			!grant.Credentials.Expiration.After(now) || grant.Credentials.Expiration.After(planExpires) {
+			return errors.New("renewed direct object grant scope changed")
+		}
+		seen[key] = true
+	}
+	return nil
 }
 
 func (f *File) beginDirect(ctx context.Context, method string, off int64, size int) (directPlan, error) {
@@ -296,7 +384,7 @@ func (f *File) abortDirect(id string) {
 	_, _ = f.call(cleanup, "direct.abort", request{Lease: id})
 }
 
-func (f *File) uploadWindow(ctx context.Context, dp directPlan, body []byte, off int64) (wireRef, error) {
+func (f *File) uploadWindow(ctx context.Context, dp *directPlan, body []byte, off int64) (wireRef, error) {
 	cs := int64(f.client.ChunkSize())
 	size := min(cs, max(dp.Size, off+int64(len(body)))-int64(dp.Index)*cs)
 	if size < 0 || size > cs {
@@ -306,7 +394,7 @@ func (f *File) uploadWindow(ctx context.Context, dp directPlan, body []byte, off
 	// A complete overwrite has no dependency on the old representation. The
 	// lease still binds the current inode version, but no old Data GET is needed.
 	if off%cs != 0 || int64(len(body)) < dp.Ref.ref().RawSize {
-		raw, readErr := f.client.readWindow(ctx, dp)
+		raw, readErr := f.client.readWindow(ctx, *dp)
 		if readErr != nil {
 			return wireRef{}, readErr
 		}
@@ -343,7 +431,7 @@ func (f *File) uploadWindow(ctx context.Context, dp directPlan, body []byte, off
 	}
 	canonical := make([]chunk.Ref, 0, len(spans))
 	for i, span := range spans {
-		ref, err := f.writeLeaf(ctx, dp.ID, next[span.Start:span.End], probes[i].Hash, existing[i])
+		ref, err := f.writeLeaf(ctx, dp, next[span.Start:span.End], probes[i].Hash, existing[i])
 		if err != nil {
 			return wireRef{}, err
 		}
@@ -358,7 +446,7 @@ func (f *File) uploadWindow(ctx context.Context, dp directPlan, body []byte, off
 
 // writeLeaf checks the shared content directory before doing compression. Raw
 // and encoded buffers belong to this call until every replica PUT has exited.
-func (f *File) writeLeaf(ctx context.Context, lease string, raw []byte, hash string, existing directObject) (chunk.Ref, error) {
+func (f *File) writeLeaf(ctx context.Context, dp *directPlan, raw []byte, hash string, existing directObject) (chunk.Ref, error) {
 	if existing.Existing {
 		return checkedCanonical(existing.Ref.ref(), hash, int64(len(raw)))
 	}
@@ -387,7 +475,7 @@ func (f *File) writeLeaf(ctx context.Context, lease string, raw []byte, hash str
 	if err != nil {
 		return chunk.Ref{}, err
 	}
-	pr, err := f.call(ctx, "direct.prepare", request{Lease: lease, Descriptor: &d, Reference: toWire(leaf)})
+	pr, err := f.call(ctx, "direct.prepare", request{Lease: dp.ID, Descriptor: &d, Reference: toWire(leaf)})
 	if err != nil {
 		return chunk.Ref{}, err
 	}
@@ -396,6 +484,10 @@ func (f *File) writeLeaf(ctx context.Context, lease string, raw []byte, hash str
 	}
 	obj := *pr.Object
 	if !obj.Existing {
+		obj, err = f.renewDirectObjectIfNeeded(ctx, dp, obj)
+		if err != nil {
+			return chunk.Ref{}, err
+		}
 		receipts := make([]clusterdata.Receipt, len(obj.Grants))
 		var wg sync.WaitGroup
 		errs := make(chan error, len(obj.Grants))
@@ -430,7 +522,7 @@ func (f *File) writeLeaf(ctx context.Context, lease string, raw []byte, hash str
 				return chunk.Ref{}, e
 			}
 		}
-		ack, err := f.call(ctx, "direct.publish", request{Lease: lease, ObjectID: obj.ID, Receipts: receipts})
+		ack, err := f.call(ctx, "direct.publish", request{Lease: dp.ID, ObjectID: obj.ID, Receipts: receipts})
 		if err != nil {
 			return chunk.Ref{}, err
 		}

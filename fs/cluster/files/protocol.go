@@ -50,19 +50,20 @@ func normalizeMetadataState(state MetadataState) (MetadataState, error) {
 }
 
 type VolumeInfo struct {
-	NamespaceID       string          `json:"namespace_id,omitempty"`
-	Direct            bool            `json:"direct,omitempty"`
-	AtomicAppend      bool            `json:"atomic_append,omitempty"`
-	WriterRenew       bool            `json:"writer_renew,omitempty"`
-	Encoder           string          `json:"encoder,omitempty"`
-	Version           int             `json:"version"`
-	VolumeID          string          `json:"volume_id"`
-	Format            fsformat.Volume `json:"format"`
-	DirectoryPageSize int             `json:"directory_page_size"`
-	HasWriteback      bool            `json:"has_writeback"`
-	MaxIO             int             `json:"max_io"`
-	NodeID            string          `json:"node_id"`
-	MetadataChanges   bool            `json:"metadata_changes,omitempty"`
+	NamespaceID        string          `json:"namespace_id,omitempty"`
+	Direct             bool            `json:"direct,omitempty"`
+	AtomicAppend       bool            `json:"atomic_append,omitempty"`
+	WriterRenew        bool            `json:"writer_renew,omitempty"`
+	WriterRenewObjects bool            `json:"writer_renew_objects,omitempty"`
+	Encoder            string          `json:"encoder,omitempty"`
+	Version            int             `json:"version"`
+	VolumeID           string          `json:"volume_id"`
+	Format             fsformat.Volume `json:"format"`
+	DirectoryPageSize  int             `json:"directory_page_size"`
+	HasWriteback       bool            `json:"has_writeback"`
+	MaxIO              int             `json:"max_io"`
+	NodeID             string          `json:"node_id"`
+	MetadataChanges    bool            `json:"metadata_changes,omitempty"`
 	// HomeEpoch and MinSeq fence clients to an authority generation and the
 	// minimum committed sequence observed by this service.
 	HomeEpoch string `json:"home_epoch,omitempty"`

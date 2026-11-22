@@ -14,7 +14,7 @@ import (
 )
 
 func TestVolumeInfoHomeFenceJSONRoundTrip(t *testing.T) {
-	input := VolumeInfo{Version: Version, VolumeID: "v", HomeEpoch: "epoch-a", MinSeq: 19, Consistency: option.ConsistencyEventual}
+	input := VolumeInfo{Version: Version, VolumeID: "v", HomeEpoch: "epoch-a", MinSeq: 19, Consistency: option.ConsistencyEventual, WriterRenewObjects: true}
 	raw, err := json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
@@ -23,7 +23,7 @@ func TestVolumeInfoHomeFenceJSONRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.HomeEpoch != input.HomeEpoch || got.MinSeq != input.MinSeq || got.Consistency != input.Consistency {
+	if got.HomeEpoch != input.HomeEpoch || got.MinSeq != input.MinSeq || got.Consistency != input.Consistency || got.WriterRenewObjects != input.WriterRenewObjects {
 		t.Fatalf("volume fence changed over wire: input=%+v got=%+v json=%s", input, got, raw)
 	}
 }
