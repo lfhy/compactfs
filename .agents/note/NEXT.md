@@ -4,6 +4,8 @@
 
 - 2026-11-23 NBD 真实设备阶段在正式 evidence benchmark 与其他回环/块层/VM 负载全部结束后执行：先确认 16 项静态测试、干净 current HEAD、`/dev/nbdN` 为 `size=0` 且无 owner/holders/partitions/mounts/openers，再运行 `verify-nbd-e2e.py --yes --workers 4 --file-mib 16`。保留 original report/report SHA/commands/binary/server logs，核对两阶段四文件 SHA、`e2fsck -fn`、冷重挂、`cleanup_safe=true` 和设备终态；失败不得改写成 PASS，也不得外推多主机块盘 fencing、物理掉电或性能。
 
+- 2026-11-23 正式 evidence、local-only、RAID/EC 和 NBD 都结束后，从干净提交构建并分别运行 `verify-gateway-cluster.py --codec raw`、`--codec gzip --compressible`、`--codec zstd --compressible`，每次保存原始 report、binary/source/runner SHA、payload hash 和三份 Data payload 统计。只有双挂载完整读回、重复写不增物理字节、删除首引用后幸存文件可读且压缩边界断言通过才可回填第13项；不得把先前 dirty-source DataVolume 报告或只用 Go 单元测试外推为 current-HEAD 实测。
+
 - 2026-11-23 两物理主机 Multi-Writer 已 PASS（`34ff102`，单次功能运行）：双 host/boot、同 inode 两窗口、两 host append、远端 revoke、leader SIGKILL/FenceAll、恢复四路读回和19进程清理均有外部 report。下一步从干净 current HEAD 运行正式 evidence/性能矩阵；除非代码变化或正式故障矩阵要求，不再以“尚未执行”重复两机功能门槛。不得追加受控任意网络分区、跨机 direct、物理掉电或吞吐结论。
 
 - 2026-11-23 `2f211af` 新版 cap1m 已完成并单独资格化：1M 普通文件/0 目录、c=32 lookup/stat 与 c=1 list 各1M零错误、全局 inode sidecar 严格唯一；原始证据位于 `/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC`，Git 只收录[Markdown](../../docs/multiwriter-cap1m-2f211af-qualification.md)与[精简 JSON](../../docs/multiwriter-cap1m-2f211af-qualification.json)。下一步从干净 current HEAD 构建运行 formal evidence；不得将该 run 的吞吐或 namespace cap 回填为 `133eefe`/`ae2048e`/`73a79c1`/`07a2a72`/当前 HEAD 结果。

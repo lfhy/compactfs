@@ -22,11 +22,30 @@ import tomllib
 import urllib.request
 
 
+def make_payload(mib, compressible):
+    if mib < 1:
+        raise ValueError('mib must be positive')
+    total = mib * 1048576
+    if not compressible:
+        return random.Random(20261109).randbytes(total)
+    chunks = []
+    for index in range((total + 1048575) // 1048576):
+        size = min(1048576, total - index * 1048576)
+        prefix = (f'compactfs compressible chunk {index:08d}\n'.encode() * 1024)[:65536]
+        seed = random.Random(20261123 + index).randbytes(4096)
+        chunks.append((prefix + seed + b'A' * size)[:size])
+    return b''.join(chunks)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--binary', default='bin/compactfs')
     parser.add_argument('--work-root', default='/data1')
     parser.add_argument('--mib', type=int, default=4)
+    parser.add_argument('--codec', choices=('raw', 'gzip', 'zstd'), default='raw',
+                        help='Meta CPU codec for the FUSE regression (default raw)')
+    parser.add_argument('--compressible', action='store_true',
+                        help='use deterministic, compressible payload data instead of incompressible random bytes')
     parser.add_argument('--report')
     parser.add_argument('--namespaces', action='store_true',
                         help='also verify two namespaces, multiple AKs and reader isolation')
@@ -72,7 +91,8 @@ def main():
         'root': str(root), 'binary': binary,
         'binary_blake2b': hashlib.blake2b(Path(binary).read_bytes()).hexdigest(),
         'topology': 'one host, loopback TCP, 3 peer gateways + independent Auth + single Meta + RF3 Data + real FUSE',
-        'codec': 'raw', 'chunk_bytes': 1048576,
+        'codec': args.codec, 'payload_mode': 'compressible' if args.compressible else 'incompressible-random',
+        'chunk_bytes': 1048576,
         'sync_boundary': 'RF3 objects/descriptors plus local Meta namespace/placement fsync; no Meta standby',
         'checks': [], 'commands': [],
         'namespaces': args.namespaces,
@@ -609,7 +629,7 @@ assert not __import__("os").path.exists(sys.argv[2]+"/renamed-A")
                      '--cluster-config', root / 'credentials/meta.json', '--external-auth',
                      '--listen', args.local_address + ':' + str(meta_port), '--metadata', root / 'meta/namespace.db',
                      '--cluster-index', root / 'meta/placement.db', '--cache', '', '--writeback=false',
-                     '--metadata-backup=false', '--codec', 'raw', '--worker-mode', 'local',
+                     '--metadata-backup=false', '--codec', args.codec, '--worker-mode', 'local',
                      '--chunk-size', '1MiB', '--read-cache-bytes', '0', '--read-ahead', '0', '--sync-mode', 'backend']
         meta = start('meta', meta_args)
         for i in range(1, 4):
@@ -640,8 +660,8 @@ assert not __import__("os").path.exists(sys.argv[2]+"/renamed-A")
         authority_ready(meta_url, 'meta', meta_id, meta_config['consensus']['generation'], meta)
         report['checks'].append('single-member Raft Auth at B and Meta at A use generated physical replica IDs at every gateway; three Data owned by C bootstrap through the owner gateway physical Meta route')
 
-        payload = random.Random(20261109).randbytes(args.mib * 1048576)
         payload_path = root / 'payload'
+        payload = make_payload(args.mib, args.compressible)
         payload_path.write_bytes(payload)
         step('mount two real FUSE clients using only global -gw')
         a, _ = mount('mount-c-direct', gateways[2])
@@ -655,6 +675,15 @@ assert not __import__("os").path.exists(sys.argv[2]+"/renamed-A")
         assert len({(value['objects'], value['bytes']) for value in before_duplicate}) == 1, 'initial RF3 payload accounting differs across nodes'
         report['dedup'] = {'payload_bytes': len(payload), 'payload_blake2b': hashlib.blake2b(payload).hexdigest(),
                            'before_duplicate': before_duplicate}
+        if args.codec == 'raw':
+            assert all(value['bytes'] >= len(payload) for value in before_duplicate), \
+                'raw codec unexpectedly stored less than the logical payload'
+            report['checks'].append('raw codec stored complete RF3 payload data without reported logical-byte shrinking')
+        else:
+            assert all(value['bytes'] < len(payload) for value in before_duplicate), \
+                f'{args.codec} codec did not reduce the physical Data payload below the logical dataset'
+            report['checks'].append(
+                f'{args.codec} codec preserved a complete FUSE readback while each RF3 Data payload total stayed below the logical dataset')
         workload('import os,sys; data=open(sys.argv[2],"rb").read(); f=open(sys.argv[1]+"/dedup-copy","wb",buffering=0); assert f.write(data)==len(data); os.fsync(f.fileno()); f.close()', b, payload_path)
         after_duplicate = data_payload_usage()
         report['dedup']['after_duplicate'] = after_duplicate
