@@ -337,6 +337,12 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		}
 		return nil
 	}); err != nil {
+		if _, marked := authority.SnapshotRestartRequired(); marked {
+			// A restart marker before Start returns means the startup base was
+			// not materialized. Do not let its wrapped diagnostic enter the
+			// post-Start supervisor as a recoverable runtime signal.
+			return fmt.Errorf("Meta snapshot restart was requested before Raft started: %v", err)
+		}
 		return err
 	}
 	// Stop consensus Apply before closing the native DBs it borrows.
@@ -375,6 +381,10 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	}
 	defer closeServices()
 	for {
+		if state, marked := authority.SnapshotRestartRequired(); marked {
+			result = &metaSnapshotRestartError{state: state}
+			return result
+		}
 		v := authority.Status()
 		if services != nil && (!v.Active || v.Term != serviceTerm || v.Activation != serviceActivation) {
 			closeServices()
@@ -417,6 +427,10 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		}
 		select {
 		case <-life.Done():
+			if state, marked := authority.SnapshotRestartRequired(); marked {
+				result = &metaSnapshotRestartError{state: state}
+				return result
+			}
 			return nil
 		case <-ticker.C:
 		}

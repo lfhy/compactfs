@@ -277,7 +277,7 @@ func (c *Command) Run(...string) error {
 		return c.runMeta(ctx, cfg)
 	}
 	if cfg.Consensus != nil {
-		return (&MetaServer{command: c, Identity: cfg}).Run(ctx)
+		return c.runWeightedMeta(ctx, cfg)
 	}
 	if cfg.ReplicaID != "" || cfg.AuthorityRole != "" {
 		return c.runPairedMeta(ctx, cfg)
