@@ -62,6 +62,12 @@ func TestAdminHandlerOverAuthenticatedRPC(t *testing.T) {
 	if err = admin.Call(ctx, MethodRevoke, RevokeRequest{ID: record.ID, Epoch: record.Epoch, Reason: "omit observed fence"}, &revoked); !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodeInvalidArgument {
 		t.Fatalf("exact revoke without a fence: %v", err)
 	}
+	if err = admin.Call(ctx, MethodRevoke, RevokeRequest{ID: record.ID, Epoch: record.Epoch, Fence: record.Fence + 1, Reason: "stale observed fence"}, &revoked); !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodeConflict {
+		t.Fatalf("exact revoke with a mismatched non-zero fence: %v", err)
+	}
+	if err = admin.Call(ctx, MethodList, ListRequest{}, &list); err != nil || len(list.Leases) != 1 || list.Leases[0].ID != record.ID {
+		t.Fatalf("mismatched fence mutated the lease: result=%+v error=%v", list, err)
+	}
 	if err = admin.Call(ctx, MethodRevoke, RevokeRequest{ID: record.ID, Epoch: record.Epoch, Fence: record.Fence, Reason: "rpc operator revoke"}, &revoked); err != nil || revoked.Revoked != 1 {
 		t.Fatalf("admin revoke: result=%+v error=%v", revoked, err)
 	}
