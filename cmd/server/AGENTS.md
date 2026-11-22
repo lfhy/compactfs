@@ -16,6 +16,9 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
   RF3就绪后才激活文件服务。新 term/Activation 撤下旧服务再关闭 core；停止 Apply 后才关 native DB。
   weighted Raft Meta 把 `writerlease.revoke|fence|list` 转交 `writerlease.AdminHandler`；
   paired/eventual 等无持久 lease manager 的路径由 `namespaceRegistry` 明确拒绝，不能落到节点注册 handler。
+  `server writerlease list|revoke|fence` 只使用 admin 身份加载配置并调用认证 RPC；exact revoke 必须显式携带
+  list 观察到的非零 `{id, epoch, fence}`，不自动探测或重试 mutation。`-c` 是应用 TOML，
+  `--cluster-config` 是 admin 身份 JSON；selector 使用独立参数，file/range 必须带非空 namespace ID。
 - `namespaces.go`、`accounts.go`、`resources.go` 保持共享根 DB、独立 scope/core/cache/codec，
   可信在线 catalog 的资源构造成功后才发布，改名保留 ID。撤销 ACK 用冻结的同一游标；
   先停止全部文件服务，再关各 core 和共享 DB。`storage.ForNamespace` 只借用外层资源。

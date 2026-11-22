@@ -50,12 +50,12 @@ func TestAdminHandlerOverAuthenticatedRPC(t *testing.T) {
 	}
 	writer, admin := dial("client"), dial("admin")
 	var list ListResult
-	err = writer.Call(ctx, MethodList, listRequest{}, &list)
+	err = writer.Call(ctx, MethodList, ListRequest{}, &list)
 	var rpcErr *cluster.RPCError
 	if !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodePermissionDenied {
 		t.Fatalf("non-admin list: %v", err)
 	}
-	if err = admin.Call(ctx, MethodList, listRequest{}, &list); err != nil || len(list.Leases) != 1 || list.Leases[0].ID != record.ID {
+	if err = admin.Call(ctx, MethodList, ListRequest{}, &list); err != nil || len(list.Leases) != 1 || list.Leases[0].ID != record.ID {
 		t.Fatalf("admin list: result=%+v error=%v", list, err)
 	}
 	var revoked RevokeResult
@@ -65,7 +65,7 @@ func TestAdminHandlerOverAuthenticatedRPC(t *testing.T) {
 	if err = admin.Call(ctx, MethodRevoke, RevokeRequest{ID: record.ID, Epoch: record.Epoch, Fence: record.Fence, Reason: "rpc operator revoke"}, &revoked); err != nil || revoked.Revoked != 1 {
 		t.Fatalf("admin revoke: result=%+v error=%v", revoked, err)
 	}
-	if err = admin.Call(ctx, MethodList, listRequest{}, &list); err != nil || len(list.Leases) != 0 {
+	if err = admin.Call(ctx, MethodList, ListRequest{}, &list); err != nil || len(list.Leases) != 0 {
 		t.Fatalf("list after revoke: result=%+v error=%v", list, err)
 	}
 }

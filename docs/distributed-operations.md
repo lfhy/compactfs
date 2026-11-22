@@ -52,6 +52,27 @@ cpfs server maintain -gw http://gateway:7420 --cluster-config ./cluster/admin.js
 
 返回游标可继续下一页，出错时保留已确认进度。复制完成后以共识日志中的 CAS 发布新 RF3 位置；失败或取消不会删除旧实体。RF3 至少需要三个可写且身份不同的 Data；一个节点故障后，要恢复三个副本，需要健康备用节点承接。
 
+## Writer Lease 管理
+
+严格 Meta 的 durable writer lease 可通过 admin 身份诊断、精确撤销或条件换代。`-c` 指向应用 TOML，`--cluster-config` 必须指向 `role=admin` 的 JSON；端点默认取身份文件的 `meta_server`，也可用 `--server` 或全局 `-gw` 覆盖。
+
+```bash
+cpfs server writerlease list -c ~/.compactfs/config.toml \
+  --cluster-config ./cluster/admin.json --writer-id writer-a --limit 64
+cpfs server writerlease revoke -c ~/.compactfs/config.toml \
+  --cluster-config ./cluster/admin.json --id LEASE_ID --epoch 8 --fence 1 \
+  --reason "operator fenced delayed writer"
+cpfs server writerlease revoke -c ~/.compactfs/config.toml \
+  --cluster-config ./cluster/admin.json --namespace-id NS_ID --file-id 42 \
+  --range-start 1048576 --range-end 2097152 --reason "stop writer range"
+cpfs server writerlease fence -c ~/.compactfs/config.toml \
+  --cluster-config ./cluster/admin.json --expected-fence 1 --reason "replace Meta generation"
+```
+
+exact revoke 必须原样携带 `list` 返回的非零 `{id, epoch, fence}`；CLI 不会自动补齐，也不会在超时后重试 mutation。selector revoke 的无匹配结果是成功且 `revoked=0`。`list` 的 `--limit` 是单页上限，当前没有 continuation cursor。默认空间的 namespace ID 是空字符串，因此 file/range selector 需要非空 namespace ID；默认空间应先 `list` 再按完整 token 精确撤销。
+
+Revoke 与外部 Writer 的 metadata commit 在同一 Authority gate 线性化。撤销先提交时旧 token 后续 commit 返回 stale，但已经准入的 Data PUT 仍可能完成并留下不可变 orphan；在撤销前已经确认提交的映射按提交顺序保留。Fence 必须携带刚观察到的 generation，旧观察返回冲突。paired/eventual Meta 没有持久 lease manager 时明确返回 unavailable。
+
 ## 备份保护与 GC 边界
 
 当前 Raft 模式没有接入跨 leader 的物理删除 fencing，启动时拒绝 `--maintenance-gc`，手动 `--operation gc` 也保持禁用。不要在配置中开启 `gc = true`。自动 repair/rebalance 会改变位置记录，但不会主动删除迁移遗留的 Data 实体。

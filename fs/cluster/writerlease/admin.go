@@ -17,7 +17,9 @@ const (
 	MethodList   = "writerlease.list"
 )
 
-type listRequest struct {
+// ListRequest is the authenticated diagnostic query shared by the RPC handler
+// and command-line client. Limit is a one-page cap, not a pagination cursor.
+type ListRequest struct {
 	Selector Selector `json:"selector,omitempty"`
 	Limit    int      `json:"limit,omitempty"`
 }
@@ -64,7 +66,7 @@ func AdminHandler(manager *Manager) cluster.RPCHandler {
 			result, err := manager.FenceExpected(ctx, request.ExpectedFence, reason)
 			return result, leaseRPCError(err)
 		case MethodList:
-			var request listRequest
+			var request ListRequest
 			if err := json.Unmarshal(raw, &request); err != nil {
 				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid writer lease list request")
 			}
