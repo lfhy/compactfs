@@ -149,7 +149,7 @@ type Manager struct {
 // New registers the writerlease state machine. It must run before a weighted
 // authority starts and after every other event domain is registered.
 func New(a *authority.Authority, max int) (*Manager, error) {
-	clock := newSteadyLeaseClock(newSystemLeaseTimeSource())
+	clock := newRatchetLeaseClock(newSystemLeaseTimeSource())
 	return newManager(a, max, clock.Now)
 }
 
@@ -265,7 +265,7 @@ func rangesConflict(a, b Record) bool {
 }
 
 // Acquire appends one acquisition decision under the authority gate. Lease TTL
-// and expiry checks use the manager's steady clock; conflicting leases are
+// and expiry checks use the manager's ratcheted clock; conflicting leases are
 // rejected and expired records are deterministically named in the event before
 // the new record is installed.
 func (m *Manager) Acquire(ctx context.Context, req Request) (Record, error) {
@@ -320,7 +320,7 @@ func (m *Manager) Acquire(ctx context.Context, req Request) (Record, error) {
 
 // Renew extends only the exact currently active token. All replicas apply the
 // leader-selected deadline as data; they never compare their own clocks, and
-// the leader computes the new deadline from its monotonic lease clock.
+// the leader computes the new deadline from its ratcheted lease clock.
 func (m *Manager) Renew(ctx context.Context, id string, epoch uint64, ttl time.Duration) (Record, error) {
 	if id == "" || epoch == 0 || ttl < MinTTL || ttl > MaxTTL {
 		return Record{}, errors.New("invalid writerlease renewal")
@@ -514,9 +514,9 @@ func (m *Manager) FenceAll(ctx context.Context, reason string) (uint64, error) {
 
 // Validate checks one token against the current applied lease state. It never
 // acquires the authority gate, so a strict metadata engine can call it from an
-// already serialized prepare without recursion. Expiry uses the same steady
-// clock as Acquire and Renew, so a process wall-clock step cannot revive or
-// prematurely expire a token.
+// already serialized prepare without recursion. Expiry uses the same ratcheted
+// clock as Acquire and Renew, so a backward wall step cannot revive a token and
+// a forward wall or suspend catches existing leases up conservatively.
 func (m *Manager) Validate(_ context.Context, want Record) error {
 	if want.ID == "" || want.Epoch == 0 {
 		return ErrStale

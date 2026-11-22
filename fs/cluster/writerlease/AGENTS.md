@@ -2,7 +2,7 @@
 
 继承[集群层约定](../AGENTS.md)和[根约定](../../../AGENTS.md)。
 
-- Lease 事件与 Meta namespace/placement 进入同一个 Authority 加权 Raft 日志；Acquire/Renew/List/RevokeSelection/Validate 使用 leader 进程内由构造时墙钟锚点加单调 elapsed 得到的稳定租约时钟，选择过期/被替换 ID 并安装新租约；同 ID、同 owner 的请求重试幂等刷新 epoch，其他 owner 不能复用 ID。进程内 wall-clock 向前或向后跳变不改变 TTL、续租或 admission 边界；Apply 按日志顺序重建，不依赖 follower 时钟。
+- Lease 事件与 Meta namespace/placement 进入同一个 Authority 加权 Raft 日志；Acquire/Renew/List/RevokeSelection/Validate 使用 leader 进程内线程安全的 ratchet 租约时钟，每次读取取 `max(previousEffective, wall, anchorWall+monotonicElapsed)`：wall 向后不回退，向前立即抬升，单调 elapsed 保证正常推进，suspend 仅推进 wall 时也会保守结束旧 TTL。新 Acquire 的绝对期限位于当前校正后的 wall 时间线；前跳造成的活动 lease 过期属于保守可用性损失，不改变 Fence/Admission 或双 writer 边界。Apply 按日志顺序重建，不依赖 follower 时钟。
 - 范围是半开字节区间；不同窗口可并行，Exclusive（扩长、append、truncate 等）与同 inode 任意范围冲突。FenceAll 推进持久 generation 并清空旧 token，新服务激活后先调用。
 - `Validate` 只读取 applied 状态，由严格元数据 Engine 在共享 Authority gate 内执行；不能从 Validate 再调用 Transact/Check，否则会递归取门禁。Release 失败可安全等待到期，但不得继续发布旧映射。
 - Validate 同时核对 token 自带的 Fence，不能只比较 RAM 中的当前 generation。

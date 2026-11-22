@@ -36,6 +36,7 @@ func (s *testLeaseTimeSource) Read() leaseTimeReading {
 
 func (s *testLeaseTimeSource) advance(elapsed time.Duration) {
 	s.mu.Lock()
+	s.wall = s.wall.Add(elapsed)
 	s.monotonic += elapsed
 	s.mu.Unlock()
 }
@@ -57,7 +58,7 @@ func openLeaseClockFixture(t *testing.T, ctx context.Context, directory string, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	clock := newSteadyLeaseClock(source)
+	clock := newRatchetLeaseClock(source)
 	m, err := newManager(a, 64, clock.Now)
 	if err != nil {
 		_ = a.Close()
@@ -153,7 +154,7 @@ func TestManagerLeaseRangesRenewalFenceAndReplay(t *testing.T) {
 	}
 }
 
-func TestManagerLeaseClockIgnoresWallClockSteps(t *testing.T) {
+func TestManagerLeaseClockRatchetsWallAndMonotonic(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	base := time.Date(2026, time.November, 23, 12, 0, 0, 0, time.UTC)
@@ -169,18 +170,32 @@ func TestManagerLeaseClockIgnoresWallClockSteps(t *testing.T) {
 		t.Fatalf("initial expiry=%s", old.Expires)
 	}
 
-	// A forward wall step must not consume the monotonic ten-second TTL or
-	// shorten the renewed absolute deadline.
+	// A forward wall correction must expire the old lease conservatively and
+	// put a replacement's absolute deadline on the corrected wall timeline.
 	source.advance(5 * time.Second)
 	source.stepWall(24 * time.Hour)
-	renewed, err := f.manager.Renew(ctx, old.ID, old.Epoch, 10*time.Second)
+	if err := f.manager.Validate(ctx, old); !errors.Is(err, ErrStale) {
+		t.Fatalf("forward wall step did not expire the old lease: %v", err)
+	}
+	jumped := base.Add(24*time.Hour + 5*time.Second)
+	forward, err := f.manager.Acquire(ctx, leaseRequest("clock-forward", 70, 0, 1<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !forward.Expires.Equal(jumped.Add(10 * time.Second)) {
+		t.Fatalf("forward acquisition expiry=%s, want %s", forward.Expires, jumped.Add(10*time.Second))
+	}
+
+	// Renew advances the epoch; the prior token remains stale.
+	source.advance(time.Second)
+	renewed, err := f.manager.Renew(ctx, forward.ID, forward.Epoch, 10*time.Second)
 	if err != nil {
 		t.Fatalf("renew after forward wall step: %v", err)
 	}
-	if !renewed.Expires.Equal(base.Add(15 * time.Second)) {
+	if !renewed.Expires.Equal(jumped.Add(11 * time.Second)) {
 		t.Fatalf("renewed expiry=%s", renewed.Expires)
 	}
-	if err := f.manager.Validate(ctx, old); !errors.Is(err, ErrStale) {
+	if err := f.manager.Validate(ctx, forward); !errors.Is(err, ErrStale) {
 		t.Fatalf("superseded epoch survived renewal: %v", err)
 	}
 	rollback, err := f.manager.Acquire(ctx, leaseRequest("clock-rollback", 70, 1<<20, 2<<20))
@@ -188,9 +203,9 @@ func TestManagerLeaseClockIgnoresWallClockSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A backward wall step must neither extend the lease nor make its fresh
-	// epoch look stale. List and selector revocation use the same live view.
-	source.advance(5 * time.Second)
+	// A backward wall step must neither extend the lease nor make it stale.
+	// List and selector revocation use the same ratcheted live view.
+	source.advance(4 * time.Second)
 	source.stepWall(-48 * time.Hour)
 	if err := f.manager.Validate(ctx, renewed); err != nil {
 		t.Fatalf("backward wall step invalidated a live lease: %v", err)
@@ -206,10 +221,10 @@ func TestManagerLeaseClockIgnoresWallClockSteps(t *testing.T) {
 		t.Fatalf("revoked lease stayed valid: %v", err)
 	}
 
-	// Expiry is based on the monotonic ten-second deadline even though the
-	// wall clock was stepped far backwards. The old lease must stay stale
-	// after a replacement acquires the same range.
-	source.advance(5 * time.Second)
+	// Expiry follows the ratcheted monotonic deadline even though the wall
+	// clock remains far behind the forward correction. A later rollback must
+	// not revive it.
+	source.advance(24*time.Hour + 6*time.Second)
 	if err := f.manager.Validate(ctx, renewed); !errors.Is(err, ErrStale) {
 		t.Fatalf("expired lease remained valid: %v", err)
 	}
@@ -223,6 +238,75 @@ func TestManagerLeaseClockIgnoresWallClockSteps(t *testing.T) {
 	}
 	if err := f.manager.Validate(ctx, current); err != nil {
 		t.Fatalf("wall rollback invalidated the replacement: %v", err)
+	}
+}
+
+func TestManagerLeaseClockSuspendAdvancesWallOnly(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	base := time.Date(2026, time.November, 23, 12, 0, 0, 0, time.UTC)
+	source := &testLeaseTimeSource{wall: base}
+	f := openLeaseClockFixture(t, ctx, t.TempDir(), true, source)
+	defer f.authority.Close()
+
+	old, err := f.manager.Acquire(ctx, leaseRequest("suspend-old", 72, 0, 1<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	source.advance(5 * time.Second)
+	// Go's monotonic clock does not include system suspend time, while
+	// CLOCK_REALTIME does. The forward wall reading must end the old TTL rather
+	// than leaving the lease valid against an obsolete wall timeline.
+	source.stepWall(4 * time.Hour)
+	if err := f.manager.Validate(ctx, old); !errors.Is(err, ErrStale) {
+		t.Fatalf("suspend wall advance extended the old lease: %v", err)
+	}
+	resumed, err := f.manager.Acquire(ctx, leaseRequest("suspend-new", 72, 0, 1<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := base.Add(4*time.Hour + 15*time.Second)
+	if !resumed.Expires.Equal(want) {
+		t.Fatalf("post-suspend expiry=%s, want %s", resumed.Expires, want)
+	}
+}
+
+func TestRatchetLeaseClockConcurrentReads(t *testing.T) {
+	base := time.Date(2026, time.November, 23, 12, 0, 0, 0, time.UTC)
+	source := &testLeaseTimeSource{wall: base}
+	clock := newRatchetLeaseClock(source)
+
+	const readers = 16
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for range readers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			var previous time.Time
+			for range 1000 {
+				now := clock.Now()
+				if now.Before(base) || !previous.IsZero() && now.Before(previous) {
+					t.Errorf("clock moved backward: previous=%s now=%s", previous, now)
+					return
+				}
+				previous = now
+			}
+		}()
+	}
+	close(start)
+	for i := range 500 {
+		source.advance(time.Millisecond)
+		if i%2 == 0 {
+			source.stepWall(-time.Hour)
+		} else {
+			source.stepWall(time.Hour)
+		}
+	}
+	wg.Wait()
+	if got := clock.Now(); got.Before(base.Add(500 * time.Millisecond)) {
+		t.Fatalf("concurrent clock did not advance: %s", got)
 	}
 }
 
