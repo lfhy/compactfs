@@ -1,0 +1,371 @@
+{
+  "version": 1,
+  "kind": "compactfs-multiwriter-pprof-diagnostic-analysis",
+  "status": "diagnostic_data_window_incomplete",
+  "claim_scope": {
+    "performance_qualification": false,
+    "before_after_optimization": false,
+    "data_hotspot_attribution": false,
+    "overall_diagnostic_completion": false
+  },
+  "source": {
+    "commit": "f97823cf699471a0483180d7cda15a2ebe17aa06",
+    "clean": true,
+    "source_root": "/root/compactfs",
+    "wrapper": "profile-multiwriter.py/1",
+    "wrapper_source": "f97823c:scripts/profile-multiwriter.py",
+    "wrapper_source_sha256": "5045c03f806b440c5fcf7dcd259c7f428b90ef19961643f01e760838555b4edf",
+    "product_binary": "/root/compactfs/bin/compactfs",
+    "product_binary_sha256": "3bf8c1dca6885d88b4e09e6bc256daa58a630a420f404ab68ee52e4ef2480b1f",
+    "product_binary_go": "go1.26.0",
+    "product_binary_build": "CGO_ENABLED=0 GOWORK=off go build -trimpath; vcs.modified=false",
+    "harness_sha256": "91653986d304c55eb776c7bee0aa63b4c34ccea7536a0b35dcc148c5254b389f",
+    "client_binary_sha256": "a5114b9821f307bbfeb8913598cc955967002837358b3f72e448b582ff9f7144",
+    "client_source_sha256": "d6fecc80aef49b38d85e74469462f433ff2c594ee7073ca4123842889790bdd7"
+  },
+  "evidence": {
+    "path": "/srv/compactfs-xfs/disk4/compactfs-pprof-dukwps4r",
+    "benchmark_started_utc": "2026-11-22T23:19:17Z",
+    "benchmark_finished_utc": "2026-11-22T23:22:25Z",
+    "wrapper_complete": true,
+    "wrapper_errors": [],
+    "manifest": {
+      "path": "manifest.json",
+      "bytes": 20410,
+      "sha256": "f9886ed1f5144026c6989eb30da3af7bb2a183c7e8cff2ddb70b30bc018f40c4"
+    },
+    "benchmark_report": {
+      "path": "benchmark-report.json",
+      "bytes": 207817,
+      "sha256": "6955cdc65764d5460b00f3c231bc1539489ddc79b3651bbd03482932ae66877c",
+      "success": true
+    },
+    "benchmark_summary": {
+      "path": "benchmark-summary.json",
+      "bytes": 160311,
+      "sha256": "8aa025b0337bc6dc07d130381294a086a8f658702c939d08cba100ea68982cef",
+      "success": true
+    },
+    "benchmark_artifact_manifest": {
+      "path": "benchmark-summary.json.artifacts.json",
+      "bytes": 437,
+      "sha256": "2298b69c7db8e247d6578227f816d0226b427d81ef4e39c2470bfd3506543d4e"
+    },
+    "benchmark_stderr": {
+      "path": "benchmark.stderr.log",
+      "bytes": 3805,
+      "sha256": "7ab878c438f5e67901293e92664e54ca39f268780a160cfae9223ef497c2a9f3"
+    },
+    "benchmark_stdout": {
+      "path": "benchmark.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "environment": {
+    "hostname": "pve30.ihep.ac.cn",
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "os": "Linux-6.12.0-211.73.1.el10_2.x86_64-x86_64-with-glibc2.39",
+    "logical_cpus": 96,
+    "cpu_models": [
+      "Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz"
+    ],
+    "physical_sockets_seen": 2,
+    "memory_total_kib": 461141080,
+    "load_average_start": "3.63 2.49 2.77 1/3341 2873607",
+    "python": "3.14.8",
+    "profile_tool": "Go 1.26.0 go tool pprof",
+    "topology": "single shared host, loopback TCP, one Gateway + independent Auth + 3 Meta Raft voters + 3 independent RF3 Data processes + independent writer processes",
+    "codec": "raw",
+    "sync": "strict metadata reads; data route proxy; Write uses RF3 backend commit plus explicit File.Sync(true)",
+    "work_root": "/srv/compactfs-xfs/disk4",
+    "work_root_free_bytes": 3273442799616
+  },
+  "capture": {
+    "benchmark_profile": "smoke",
+    "benchmark_stage_count": 33,
+    "benchmark_success": true,
+    "benchmark_cleanup": {
+      "owned_processes": 248,
+      "still_running_owned": []
+    },
+    "target_mode": "leader",
+    "leader": "meta-1",
+    "listeners": {
+      "meta": [38703, 56473, 44165],
+      "data": [51649, 55853, 36851]
+    },
+    "cpu_seconds": 10,
+    "http_status_all": 200,
+    "captures_complete": 12,
+    "captures_failed": 0,
+    "cpu_window": {
+      "started_utc": "2026-11-22T23:20:11.318Z",
+      "ended_utc": "2026-11-22T23:20:21.319Z",
+      "meta_request_finished_utc": "2026-11-22T23:20:21.508Z"
+    },
+    "heap_snapshot_window": {
+      "first_started_utc": "2026-11-22T23:20:11.313Z",
+      "last_finished_utc": "2026-11-22T23:20:11.454Z"
+    }
+  },
+  "profiles": [
+    {
+      "name": "cpu",
+      "target": "meta-1",
+      "path": "profiles/meta-1-cpu.pprof",
+      "bytes": 46810,
+      "sha256": "317130b37f70f2445f84d5d37539e6fea6f64000fe3b42b7fe4ced250dfffedd",
+      "sample_count": 745,
+      "http_status": 200,
+      "url": "http://127.0.0.1:38703/debug/pprof/profile?seconds=10"
+    },
+    {
+      "name": "cpu",
+      "target": "data-1",
+      "path": "profiles/data-1-cpu.pprof",
+      "bytes": 2886,
+      "sha256": "792b1da65049a045bc8ab685dd67d1750143c0484472d423d184feaf10de7074",
+      "sample_count": 6,
+      "http_status": 200,
+      "url": "http://127.0.0.1:51649/debug/pprof/profile?seconds=10"
+    },
+    {
+      "name": "heap",
+      "target": "meta-1",
+      "path": "profiles/meta-1-heap.pprof",
+      "bytes": 7186,
+      "sha256": "967846ada6c421351033dcb5a6fb9aec893f557008ca3271b4607f91e5051aa5",
+      "sample_count": 29,
+      "http_status": 200,
+      "url": "http://127.0.0.1:38703/debug/pprof/heap"
+    },
+    {
+      "name": "heap",
+      "target": "data-1",
+      "path": "profiles/data-1-heap.pprof",
+      "bytes": 4809,
+      "sha256": "fddca7f266cea69e028331237b98c16550e6620cf7f1a09130a15071e2841763",
+      "sample_count": 18,
+      "http_status": 200,
+      "url": "http://127.0.0.1:51649/debug/pprof/heap"
+    },
+    {
+      "name": "allocs",
+      "target": "meta-1",
+      "path": "profiles/meta-1-allocs.pprof",
+      "bytes": 7188,
+      "sha256": "bf256b4944dc521f433829370119b69f23719d21cb1c3ac82c30ab95c6723011",
+      "sample_count": 29,
+      "http_status": 200,
+      "url": "http://127.0.0.1:38703/debug/pprof/allocs"
+    },
+    {
+      "name": "allocs",
+      "target": "data-1",
+      "path": "profiles/data-1-allocs.pprof",
+      "bytes": 4661,
+      "sha256": "84cc9f62f4db8909f5a6c6a2ac6b460f2d0b67990f9e9f35ab8bff7715de9632",
+      "sample_count": 17,
+      "http_status": 200,
+      "url": "http://127.0.0.1:51649/debug/pprof/allocs"
+    },
+    {
+      "name": "goroutine",
+      "target": "meta-1",
+      "path": "profiles/meta-1-goroutine.pprof",
+      "bytes": 5220,
+      "sha256": "ab2cba3aabd4999675ccee533bdb4a2ad5748db789ea1a5bf187e245e34c8ae7",
+      "sample_count": 31,
+      "http_status": 200,
+      "url": "http://127.0.0.1:38703/debug/pprof/goroutine"
+    },
+    {
+      "name": "goroutine",
+      "target": "data-1",
+      "path": "profiles/data-1-goroutine.pprof",
+      "bytes": 4205,
+      "sha256": "c2e360b01061d80ddd8c55e4c3bf261da7eed95f54503ca85ac11cdd5cf2d472",
+      "sample_count": 22,
+      "http_status": 200,
+      "url": "http://127.0.0.1:51649/debug/pprof/goroutine"
+    },
+    {
+      "name": "mutex",
+      "target": "meta-1",
+      "path": "profiles/meta-1-mutex.pprof",
+      "bytes": 240,
+      "sha256": "728656d7a327833269fff19b64de663795eaed40a0c6daae9ac6aafce85e9ec5",
+      "sample_count": 0,
+      "http_status": 200,
+      "url": "http://127.0.0.1:38703/debug/pprof/mutex"
+    },
+    {
+      "name": "mutex",
+      "target": "data-1",
+      "path": "profiles/data-1-mutex.pprof",
+      "bytes": 240,
+      "sha256": "c535d64bc15502d26b4993d6dcb2715530dd53033a8548802a132453e0bf7fb1",
+      "sample_count": 0,
+      "http_status": 200,
+      "url": "http://127.0.0.1:51649/debug/pprof/mutex"
+    },
+    {
+      "name": "block",
+      "target": "meta-1",
+      "path": "profiles/meta-1-block.pprof",
+      "bytes": 239,
+      "sha256": "184157ed1f7c9c207d8cdcead53e321e084d3c28efa6db01af3573ccd6486b5f",
+      "sample_count": 0,
+      "http_status": 200,
+      "url": "http://127.0.0.1:38703/debug/pprof/block"
+    },
+    {
+      "name": "block",
+      "target": "data-1",
+      "path": "profiles/data-1-block.pprof",
+      "bytes": 241,
+      "sha256": "c50caa6e6c024e59b5237995dc23552329ef8215b34d6f32bbdee35ef07feed3",
+      "sample_count": 0,
+      "http_status": 200,
+      "url": "http://127.0.0.1:51649/debug/pprof/block"
+    }
+  ],
+  "stage_context": {
+    "cpu_overlap": [
+      {"stage": "correctness-prepare", "started_utc": "2026-11-22T23:20:11Z", "wall_seconds": 0.015354, "setup_only": true},
+      {"stage": "correctness-disjoint-ranges", "started_utc": "2026-11-22T23:20:11.536Z", "ended_utc": "2026-11-22T23:20:12.017Z", "wall_seconds": 0.831144, "operations": 32},
+      {"stage": "seed-smoke-meta", "started_utc": "2026-11-22T23:20:12.432Z", "ended_utc": "2026-11-22T23:20:15.094Z", "wall_seconds": 2.668419, "operations": 1000, "setup_only": true},
+      {"stage": "smoke-lookup-c1", "started_utc": "2026-11-22T23:20:15.205Z", "ended_utc": "2026-11-22T23:20:15.654Z", "operations": 1000},
+      {"stage": "smoke-lookup-c2", "started_utc": "2026-11-22T23:20:15.772Z", "ended_utc": "2026-11-22T23:20:16.089Z", "operations": 1000},
+      {"stage": "smoke-stat-c1", "started_utc": "2026-11-22T23:20:16.239Z", "ended_utc": "2026-11-22T23:20:17.121Z", "operations": 1000},
+      {"stage": "smoke-stat-c2", "started_utc": "2026-11-22T23:20:17.257Z", "ended_utc": "2026-11-22T23:20:17.873Z", "operations": 1000},
+      {"stage": "smoke-open-c1", "started_utc": "2026-11-22T23:20:18.024Z", "ended_utc": "2026-11-22T23:20:19.711Z", "operations": 1000},
+      {"stage": "smoke-open-c2", "started_utc": "2026-11-22T23:20:19.844Z", "ended_utc": "2026-11-22T23:20:21.042Z", "operations": 1000},
+      {"stage": "smoke-list-c1", "started_utc": "2026-11-22T23:20:21.163Z", "ended_utc": "2026-11-22T23:20:21.220Z", "operations": 1000}
+    ],
+    "first_data_stage_after_cpu": {
+      "stage": "seed-smoke-data",
+      "started_utc": "2026-11-22T23:20:21.572Z",
+      "ended_utc": "2026-11-22T23:20:39.526Z",
+      "operations": 1000,
+      "setup_only": true
+    },
+    "interpretation": "The CPU window covers startup, disjoint-range correctness, metadata seed/lookup/stat/open/list, and ends before the data seed and data read/write stages. It does not characterize a data-serving workload."
+  },
+  "observations": {
+    "meta_cpu": {
+      "duration_seconds": 10.001270706,
+      "sample_count": 745,
+      "reported_total_sampled_cpu_seconds": 9.25,
+      "measurement_note": "pprof CPU weights; cumulative stacks overlap and must not be summed",
+      "hotspots": [
+        {"stack": "encoding/json.Unmarshal", "cum_seconds": 1.54, "cum_percent": 16.65},
+        {"stack": "encoding/json.Marshal", "cum_seconds": 0.78, "cum_percent": 8.43},
+        {"stack": "utils/raft.(*Node).ReadBarrier", "cum_seconds": 0.83, "cum_percent": 8.97},
+        {"stack": "utils/raft.(*Node).entryLocked", "cum_seconds": 0.77, "cum_percent": 8.32},
+        {"stack": "fs/cluster/authority.(*Authority).weightedView", "cum_seconds": 0.90, "cum_percent": 9.73},
+        {"stack": "fs/cluster/authority.(*Authority).Check", "cum_seconds": 0.77, "cum_percent": 8.32},
+        {"stack": "fs/cluster.readFrame", "cum_seconds": 1.17, "cum_percent": 12.65},
+        {"stack": "fs/cluster.writeFrame", "cum_seconds": 0.85, "cum_percent": 9.19},
+        {"stack": "fs/cluster.(*RPCServer).serveConnection.func4", "cum_seconds": 1.76, "cum_percent": 19.03},
+        {"stack": "fs/cluster/files.(*Server).handle", "cum_seconds": 1.56, "cum_percent": 16.86},
+        {"stack": "fs/cluster.runWriter", "cum_seconds": 1.33, "cum_percent": 14.38},
+        {"stack": "runtime.gcBgMarkWorker", "cum_seconds": 1.41, "cum_percent": 15.24},
+        {"stack": "runtime.gcDrain", "cum_seconds": 1.36, "cum_percent": 14.70},
+        {"stack": "runtime.mallocgc", "cum_seconds": 0.96, "cum_percent": 10.38},
+        {"stack": "internal/runtime/syscall/linux.Syscall6 flat", "flat_seconds": 0.84, "flat_percent": 9.08}
+      ],
+      "json_caller_context": {
+        "unmarshal_from_readFrame_seconds": 0.52,
+        "unmarshal_from_entryOptionalLocked_seconds": 0.56,
+        "unmarshal_from_files_decodeRequest_seconds": 0.23,
+        "marshal_from_writeFrame_seconds": 0.19,
+        "marshal_from_weightedChecksum_seconds": 0.11
+      },
+      "read_barrier_context": {
+        "under_weightedView_seconds": 0.77,
+        "readQuorumRound_seconds": 0.53,
+        "termAtLocked_seconds": 0.29
+      }
+    },
+    "meta_heap": {
+      "alloc_space": {
+        "profile": "profiles/meta-1-allocs.pprof",
+        "sample_count": 29,
+        "total_bytes": 10005118,
+        "top": [
+          {"function": "runtime.mallocgc", "flat_bytes": 3697848, "flat_percent": 36.96},
+          {"function": "sync.(*Pool).pinSlow", "flat_bytes": 1586494, "flat_percent": 15.86},
+          {"function": "io.ReadAll", "flat_bytes": 1049088, "flat_percent": 10.49}
+        ]
+      },
+      "inuse_space": {
+        "profile": "profiles/meta-1-heap.pprof",
+        "sample_count": 29,
+        "total_bytes": 8431978,
+        "top": [
+          {"function": "runtime.mallocgc", "flat_bytes": 3697848, "flat_percent": 43.86},
+          {"function": "sync.(*Pool).pinSlow", "flat_bytes": 1062202, "flat_percent": 12.60}
+        ]
+      },
+      "state": "captured about 100-140 ms after cluster readiness and before the first workload stage; startup/init dominated, no forced GC"
+    },
+    "data_cpu": {
+      "duration_seconds": 10.007423,
+      "sample_count": 6,
+      "reported_total_sampled_cpu_seconds": 0.06,
+      "starvation": "capture ends before seed-smoke-data and all later data read/write stages",
+      "observed_call_path": [
+        {"stack": "cmd/server.(*Command).runData.func1", "cum_seconds": 0.04},
+        {"stack": "fs/cluster/data.(*Server).ServeHTTP", "cum_seconds": 0.04},
+        {"stack": "fs/cluster/data.(*Server).put", "cum_seconds": 0.04},
+        {"stack": "fs/backend.(*Local).PutImmutable", "cum_seconds": 0.01},
+        {"stack": "fs/cluster/data.(*Server).recordInventory", "cum_seconds": 0.01},
+        {"stack": "go.etcd.io/bbolt.(*DB).Update", "cum_seconds": 0.01},
+        {"stack": "go.etcd.io/bbolt.(*Tx).Commit", "cum_seconds": 0.01},
+        {"stack": "go.etcd.io/bbolt.(*Tx).write", "cum_seconds": 0.01},
+        {"stack": "internal/poll.(*FD).Fsync", "cum_seconds": 0.01}
+      ],
+      "bbolt_fsync_visibility": "one sampled stack contains recordInventory -> bbolt DB.Update -> Tx.Commit/Tx.write and fsync; 10 ms is stack visibility only, not a Data bottleneck estimate",
+      "attribution_allowed": false
+    },
+    "data_heap": {
+      "alloc_space": {
+        "profile": "profiles/data-1-allocs.pprof",
+        "sample_count": 17,
+        "total_bytes": 12678277,
+        "top": [
+          {"function": "runtime.mallocgc", "flat_bytes": 6338263, "flat_percent": 49.99},
+          {"function": "sync.(*Pool).pinSlow", "flat_bytes": 1062202, "flat_percent": 8.38}
+        ]
+      },
+      "inuse_space": {
+        "profile": "profiles/data-1-heap.pprof",
+        "sample_count": 18,
+        "total_bytes": 12137435,
+        "top": [
+          {"function": "runtime.mallocgc", "flat_bytes": 6338263, "flat_percent": 52.22},
+          {"function": "sync.(*Pool).pinSlow", "flat_bytes": 1062202, "flat_percent": 8.75}
+        ]
+      },
+      "state": "captured about 100-140 ms after cluster readiness and before the first workload stage; startup/init dominated, no forced GC"
+    },
+    "other_profiles": {
+      "goroutine_samples": {"meta-1": 31, "data-1": 22},
+      "mutex_samples": {"meta-1": 0, "data-1": 0},
+      "block_samples": {"meta-1": 0, "data-1": 0},
+      "mutex_block_note": "runtime sampling rates were not changed; zero samples cannot establish absence of contention or blocking"
+    }
+  },
+  "boundaries": [
+    "The wrapper and benchmark completed successfully, and all 12 captures are valid HTTP 200 pprof files; that does not make this a performance qualification.",
+    "CPU profiling and heap/allocation collection perturb runtime and latency. No latency or throughput result is derived here.",
+    "Only startup leader meta-1 and data-1 were captured. Later elections and other Meta/Data processes are not represented.",
+    "The CPU window covers metadata-heavy smoke stages and ends before seed-smoke-data; Data CPU has six samples and heap snapshots are at startup readiness.",
+    "The visible bbolt fsync stack is not evidence of a Data bottleneck, fsync frequency, or fsync cost distribution.",
+    "Mutex and block profiles have zero samples because runtime rates were not enabled; no contention conclusion is available.",
+    "This is one shared-host loopback smoke run with raw codec. RAID/EC, crash, cross-host, and sustained data-serving behavior are not covered.",
+    "There is no before/after optimization comparison and no overall Data-path diagnostic completion claim."
+  ]
+}

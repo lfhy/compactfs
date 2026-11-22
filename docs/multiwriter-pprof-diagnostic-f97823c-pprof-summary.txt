@@ -1,0 +1,229 @@
+# compactfs pprof text summaries: f97823c smoke diagnostic
+
+Evidence: /srv/compactfs-xfs/disk4/compactfs-pprof-dukwps4r
+Binary: /root/compactfs/bin/compactfs (SHA-256 3bf8c1dca6885d88b4e09e6bc256daa58a630a420f404ab68ee52e4ef2480b1f)
+Tooling: Go 1.26.0 go tool pprof. All commands below used GOWORK=off CGO_ENABLED=0.
+Scope: one leader Meta (meta-1) and one Data (data-1), target_mode=leader, CPU seconds=10.
+These are selected rows from pprof output, not normalized measurements or a performance result.
+
+Commands:
+  go tool pprof -top -nodecount=25 <binary> profiles/meta-1-cpu.pprof
+  go tool pprof -top -cum -nodecount=40 <binary> profiles/meta-1-cpu.pprof
+  go tool pprof -top -nodecount=25 <binary> profiles/data-1-cpu.pprof
+  go tool pprof -top -cum -nodecount=40 <binary> profiles/data-1-cpu.pprof
+  go tool pprof -top -sample_index=alloc_space <binary> profiles/meta-1-allocs.pprof
+  go tool pprof -top -cum -sample_index=alloc_space <binary> profiles/meta-1-allocs.pprof
+  go tool pprof -top -sample_index=inuse_space <binary> profiles/meta-1-heap.pprof
+  go tool pprof -top -cum -sample_index=inuse_space <binary> profiles/meta-1-heap.pprof
+  go tool pprof -top -sample_index=alloc_space <binary> profiles/data-1-allocs.pprof
+  go tool pprof -top -cum -sample_index=alloc_space <binary> profiles/data-1-allocs.pprof
+  go tool pprof -top -sample_index=inuse_space <binary> profiles/data-1-heap.pprof
+  go tool pprof -top -cum -sample_index=inuse_space <binary> profiles/data-1-heap.pprof
+
+## Meta CPU: flat top
+
+Duration 10 s; 745 samples; total sampled CPU 9.25 s; Build ID 94edc4a463d35491613f911fd9b2518c32383930.
+
+      flat  flat%   cum   cum%
+     0.84s  9.08%  0.84s  9.08%  internal/runtime/syscall/linux.Syscall6
+     0.34s  3.68%  0.34s  3.68%  runtime.futex
+     0.34s  3.68%  0.77s  8.32%  runtime.stealWork
+     0.29s  3.14%  0.29s  3.14%  runtime.(*lfstack).pop
+     0.26s  2.81%  0.42s  4.54%  encoding/json.checkValid
+     0.25s  2.70%  0.25s  2.70%  runtime.nextFreeFast (inline)
+     0.19s  2.05%  0.19s  2.05%  runtime.pMask.read (inline)
+     0.18s  1.95%  0.28s  3.03%  encoding/json.unquoteBytes
+     0.17s  1.84%  0.26s  2.81%  encoding/json.appendCompact
+     0.15s  1.62%  0.28s  3.03%  runtime.tryDeferToSpanScan
+     0.12s  1.30%  0.12s  1.30%  encoding/json.stateInString
+     0.11s  1.19%  0.11s  1.19%  crypto/internal/fips140/sha256.blockSHANI
+
+## Meta CPU: cumulative top
+
+          flat  flat%    cum   cum%
+             0     0%   1.84s 19.89%  runtime.systemstack
+          0.02s  0.22%   1.76s 19.03%  fs/cluster.(*RPCServer).serveConnection.func4
+          0.02s  0.22%   1.56s 16.86%  fs/cluster/files.(*Server).handle
+             0     0%   1.54s 16.65%  encoding/json.Unmarshal
+             0     0%   1.41s 15.24%  runtime.gcBgMarkWorker
+             0     0%   1.36s 14.70%  runtime.gcDrain
+          0.06s  0.65%   1.33s 14.38%  fs/cluster.runWriter
+          0.01s  0.11%   1.17s 12.65%  fs/cluster.readFrame
+          0.04s  0.43%   0.96s 10.38%  runtime.mallocgc
+          0.02s  0.22%   0.90s  9.73%  fs/cluster/authority.(*Authority).weightedView
+             0     0%   0.88s  9.51%  go.etcd.io/bbolt.(*DB).View
+          0.00s  0.00%   0.85s  9.19%  fs/cluster.writeFrame
+          0.00s  0.00%   0.83s  8.97%  utils/raft.(*Node).ReadBarrier
+             0     0%   0.78s  8.43%  encoding/json.Marshal
+             0     0%   0.77s  8.32%  fs/cluster/authority.(*Authority).Check
+             0     0%   0.77s  8.32%  utils/raft.(*Node).entryLocked
+          0.00s  0.00%   0.77s  8.32%  utils/raft.(*Node).entryOptionalLocked
+
+Caller context (selected):
+  encoding/json.Unmarshal <- readFrame 0.52s, entryOptionalLocked.func1 0.56s,
+    files.decodeRequest 0.23s, RPCClient.Call 0.11s.
+  encoding/json.Marshal <- writeFrame 0.19s; weightedChecksum 0.11s.
+  ReadBarrier <- weightedView 0.77s, plus other callers; readQuorumRound 0.53s,
+    termAtLocked 0.29s.
+  entryLocked <- entryOptionalLocked 0.77s.
+  readFrame <- RPCClient.readLoop 0.79s and RPCServer.serveConnection 0.38s.
+
+## Data CPU: flat top
+
+Duration 10 s; 6 samples; total sampled CPU 60 ms (0.6%); Build ID matches Meta.
+
+      flat  flat%   cum   cum%
+      30ms 50.00%  30ms 50.00%  internal/runtime/syscall/linux.Syscall6
+      10ms 16.67%  10ms 16.67%  github.com/zeebo/xxh3.accumBlockAVX512
+      10ms 16.67%  10ms 16.67%  runtime.findfunc
+      10ms 16.67%  10ms 16.67%  runtime.getempty
+
+## Data CPU: cumulative top
+
+              flat  flat%    cum   cum%
+                 0     0%    40ms 66.67%  cmd/server.(*Command).runData.func1
+                 0     0%    40ms 66.67%  fs/cluster/data.(*Server).ServeHTTP
+                 0     0%    40ms 66.67%  fs/cluster/data.(*Server).put
+                 0     0%    30ms 50.00%  internal/runtime/syscall/linux.Syscall6
+                 0     0%    20ms 33.33%  runtime.gcBgMarkWorker
+                 0     0%    20ms 33.33%  runtime.gcDrain
+                 0     0%    10ms 16.67%  fs/backend.(*Local).PutImmutable
+                 0     0%    10ms 16.67%  fs/backend.(*Local).put
+                 0     0%    10ms 16.67%  fs/cluster/data.(*Server).recordInventory
+                 0     0%    10ms 16.67%  go.etcd.io/bbolt.(*DB).Update
+                 0     0%    10ms 16.67%  go.etcd.io/bbolt.(*Tx).Commit
+                 0     0%    10ms 16.67%  go.etcd.io/bbolt.(*Tx).write
+                 0     0%    10ms 16.67%  internal/poll.(*FD).Fsync
+
+The bbolt chain visible in these six samples is:
+  data.(*Server).recordInventory -> bbolt.(*DB).Update -> bbolt.(*Tx).Commit ->
+  bbolt.(*Tx).write -> os.(*File).Sync -> internal/poll.(*FD).Fsync -> syscall.Fsync.
+This is 10 ms cumulative in one sampled stack. It is stack visibility only; six samples
+cannot attribute a Data bottleneck or estimate fsync cost for the benchmark.
+
+## Meta heap: alloc_space
+
+Snapshot at 2026-11-23 07:20:11 CST, 29 samples, total 10,005,118 B.
+
+      flat  flat%   cum   cum%
+  3697848B 36.96% 3697848B 36.96%  runtime.mallocgc
+  1586494B 15.86% 1586494B 15.86%  sync.(*Pool).pinSlow
+  1049088B 10.49% 1049088B 10.49%  io.ReadAll
+   524992B  5.25%  524992B  5.25%  regexp/syntax.(*compiler).inst
+   524864B  5.25%  524864B  5.25%  regexp.onePassCopy
+   524544B  5.24%  524544B  5.24%  encoding/json.Marshal
+   524384B  5.24%  524384B  5.24%  net/http.NewServeMux
+   524304B  5.24%  524304B  5.24%  github.com/coder/websocket/internal/errd.Wrap
+   524304B  5.24%  524304B  5.24%  prometheus.(*Registry).Register
+   524296B  5.24%  524296B  5.24%  fs/cluster.(*RPCServer).serveConnection.func4
+
+Cumulative top:
+        cum   cum%  function
+  3697848B 36.96%  runtime.mallocgc
+  3697848B 36.96%  runtime.newobject
+  3685038B 36.83%  runtime.main
+  2629553B 26.28%  runtime.doInit (inline)
+  2629553B 26.28%  runtime.doInit1
+  1597567B 15.97%  runtime.procresize
+  1597567B 15.97%  runtime.rt0_go
+  1597567B 15.97%  runtime.schedinit
+  1586494B 15.86%  sync.(*Pool).Get
+  1586494B 15.86%  sync.(*Pool).pin
+  1586494B 15.86%  sync.(*Pool).pinSlow
+  1575937B 15.75%  runtime.allocm
+
+## Meta heap: inuse_space
+
+Snapshot at 2026-11-23 07:20:11 CST, 29 samples, total 8,431,978 B.
+
+      flat  flat%   cum   cum%
+  3697848B 43.86% 3697848B 43.86%  runtime.mallocgc
+  1062202B 12.60% 1062202B 12.60%  sync.(*Pool).pinSlow
+   524992B  6.23%  524992B  6.23%  regexp/syntax.(*compiler).inst
+   524864B  6.22%  524864B  6.22%  regexp.onePassCopy
+   524544B  6.22%  524544B  6.22%  encoding/json.Marshal
+   524544B  6.22%  524544B  6.22%  io.ReadAll
+   524384B  6.22%  524384B  6.22%  net/http.NewServeMux
+   524304B  6.22%  524304B  6.22%  websocket/internal/errd.Wrap
+   524296B  6.22%  524296B  6.22%  fs/cluster.(*RPCServer).serveConnection.func4
+
+Cumulative top:
+        cum   cum%  function
+  3697848B 43.86%  runtime.mallocgc
+  3697848B 43.86%  runtime.newobject
+  2636442B 31.27%  runtime.main
+  1597567B 18.95%  runtime.procresize
+  1597567B 18.95%  runtime.rt0_go
+  1597567B 18.95%  runtime.schedinit
+  1580957B 18.75%  runtime.doInit (inline)
+  1580957B 18.75%  runtime.doInit1
+  1575937B 18.69%  runtime.allocm
+  1575937B 18.69%  runtime.mstart
+  1575937B 18.69%  runtime.mstart0
+  1575937B 18.69%  runtime.mstart1
+
+## Data heap: alloc_space
+
+Snapshot at 2026-11-23 07:20:11 CST, 17 samples, total 12,678,277 B.
+
+      flat  flat%   cum   cum%
+  6338263B 49.99% 6338263B 49.99%  runtime.mallocgc
+  1062202B  8.38% 1062202B  8.38%  sync.(*Pool).pinSlow
+   540842B  4.27%  540842B  4.27%  compress/flate.(*dictDecoder).init (inline)
+   540842B  4.27%  540842B  4.27%  net/http.init.func16
+   524992B  4.14%  524992B  4.14%  regexp/syntax.(*compiler).inst
+   524928B  4.14%  524928B  4.14%  protobuf/internal/filedesc.(*File).initDecls
+   524448B  4.14%  524448B  4.14%  encoding/json.typeFields
+   524416B  4.14%  524416B  4.14%  cockroachdb/errors/withstack.callers
+   524400B  4.14%  524400B  4.14%  github.com/aws/smithy-go.NewSchema
+   524344B  4.14%  524344B  4.14%  fs/cluster/data.NewServer
+
+Cumulative top:
+        cum   cum%  function
+  6338263B 49.99%  runtime.mallocgc
+  6338263B 49.99%  runtime.newobject
+  4743623B 37.42%  runtime.main
+  3694983B 29.14%  runtime.doInit (inline)
+  3694983B 29.14%  runtime.doInit1
+  2662613B 21.00%  runtime.procresize
+  2662613B 21.00%  runtime.rt0_go
+  2662613B 21.00%  runtime.schedinit
+  2626562B 20.72%  runtime.allocm
+  2626562B 20.72%  runtime.newm
+  2626562B 20.72%  runtime.schedule
+  2626562B 20.72%  runtime.startm
+
+## Data heap: inuse_space
+
+Snapshot at 2026-11-23 07:20:11 CST, 18 samples, total 12,137,435 B.
+
+      flat  flat%   cum   cum%
+  6338263B 52.22% 6338263B 52.22%  runtime.mallocgc
+  1062202B  8.75% 1062202B  8.75%  sync.(*Pool).pinSlow
+   540842B  4.46%  540842B  4.46%  net/http.init.func16
+   524992B  4.33%  524992B  4.33%  regexp/syntax.(*compiler).inst
+   524928B  4.32%  524928B  4.32%  protobuf/internal/filedesc.(*File).initDecls
+   524448B  4.32%  524448B  4.32%  encoding/json.typeFields
+   524416B  4.32%  524416B  4.32%  cockroachdb/errors/withstack.callers
+   524400B  4.32%  524400B  4.32%  github.com/aws/smithy-go.NewSchema
+   524344B  4.32%  524344B  4.32%  fs/cluster/data.NewServer
+   524288B  4.32%  524288B  4.32%  os/signal.NotifyContext
+
+Cumulative top:
+        cum   cum%  function
+  6338263B 52.22%  runtime.mallocgc
+  6338263B 52.22%  runtime.newobject
+  4202781B 34.63%  runtime.main
+  3154141B 25.99%  runtime.doInit (inline)
+  3154141B 25.99%  runtime.doInit1
+  2662613B 21.94%  runtime.procresize
+  2662613B 21.94%  runtime.rt0_go
+  2662613B 21.94%  runtime.schedinit
+  2626562B 21.64%  runtime.allocm
+  2626562B 21.64%  runtime.newm
+  2626562B 21.64%  runtime.schedule
+  2626562B 21.64%  runtime.startm
+
+All heap/allocs snapshots were taken about 100-140 ms after cluster readiness and before
+the first seed/read/write stage. They reflect process initialization and do not characterize
+a workload steady state. No gc=1 was requested.

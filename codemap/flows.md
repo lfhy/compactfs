@@ -264,7 +264,9 @@ leader Meta 与选定 Data；不读取子进程日志中的角色行，也不接
 SHA-256 和错误。benchmark 先退出时取消未完成的 socket 下载；空 body、非法 protobuf、
 非200 或不完整响应不会发布为成功 profile。manifest 绑定原 benchmark report/summary 与
 完整日志，但不改其 success；采样会扰动延迟，不能作为性能资格。当前 wrapper 不改变
-mutex/block 的 runtime sampling rate，零样本只如实记录。
+mutex/block 的 runtime sampling rate，零样本只如实记录。CPU 从 `cluster ready` 立即开始，
+不会等待 Data 数据阶段预热；`f97823c` smoke 的首个10秒窗口在 `seed-smoke-data` 前结束，
+Data 仅6样本，因此该证据不用于 Data 热点归因。
 
 ## 元数据远端恢复点
 
