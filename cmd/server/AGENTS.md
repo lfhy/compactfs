@@ -19,6 +19,11 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
   `server writerlease list|revoke|fence` 只使用 admin 身份加载配置并调用认证 RPC；exact revoke 必须显式携带
   list 观察到的非零 `{id, epoch, fence}`，不自动探测或重试 mutation。`-c` 是应用 TOML，
   `--cluster-config` 是 admin 身份 JSON；selector 使用独立参数，file/range 必须带非空 namespace ID。
+- `meta_snapshot_install.go` 提供尚未接入 `MetaServer.Run` 的 owner-only namespace 快照安装事务：
+  完整校验 Authority payload 后安装同父目录 fresh candidate，要求 Published/Durable，再以唯一 backup 保留旧
+  target、NOREPLACE 发布 candidate 并逐次同步父目录；持久 journal 只用于两次 rename 的崩溃恢复，备份永不自动删除。
+  target symlink/类型不符、损坏 payload、未验证 candidate 和 journal/文件系统矛盾均 fail closed；正常启动顺序切换
+  仍等待 placement 安装与 participant 接线完成。
 - `namespaces.go`、`accounts.go`、`resources.go` 保持共享根 DB、独立 scope/core/cache/codec，
   可信在线 catalog 的资源构造成功后才发布，改名保留 ID。撤销 ACK 用冻结的同一游标；
   先停止全部文件服务，再关各 core 和共享 DB。`storage.ForNamespace` 只借用外层资源。
