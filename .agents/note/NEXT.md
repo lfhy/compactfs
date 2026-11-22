@@ -1,6 +1,6 @@
 # 恢复与下一步
 
-- 2026-11-23 当前正在运行正式 evidence benchmark（PID `1362156`，工作目录 `/srv/compactfs-xfs/disk4/cpfs-mw-evidence-current-Uqw8VdAu`）。其产品源码选择点 `34ff102` 与 `6a78e46` 之间的产品代码差异为空，后续只有 scripts/docs/notes/codemap 变更。先等待正常 stage 结束并取得 report/summary/run.log、source/binary SHA、1M cell 和 cleanup 终态，再单独作资格报告；不并发启动 QEMU/NBD/RAID/FUSE 或回环故障重负载。`/data1` 第三轮安全清理已完成，461 个目录/10,336,534,528 bytes、零错误，归档 SHA 已复核；带 report 的约 267 个旧目录未删除。
+- 2026-11-23 当前正在运行正式 evidence benchmark（PID `1362156`，工作目录 `/srv/compactfs-xfs/disk4/cpfs-mw-evidence-current-Uqw8VdAu`）。其产品源码选择点 `34ff102` 与 `HEAD` 之间排除 `.agents/`、`codemap/`、`docs/`、`scripts/` 后产品代码差异为空。先等待正常 stage 结束并取得 report/summary/run.log、source/binary SHA、`actual_matrix/not_run/skips` 和 cleanup 终态，再单独作资格报告；`evidence` 不含 1M cell，1M 必须由独立 cap1m 证明。不并发启动 QEMU/NBD/RAID/FUSE 或回环故障重负载。`/data1` 第三轮安全清理已完成，461 个目录/10,336,534,528 bytes、零错误，归档 SHA 已复核；归档 provenance 缺口见 ISSUES。
 
 - 2026-11-23 VM 硬复位 runner 已静态完成，真实轮次必须等正式 evidence benchmark 完全结束且无重负载、由用户明确放行后，从干净 current HEAD 依次运行 `--preflight-only` 与至少3轮命令。先人工确认 work root owner/mode/free space、无活动 benchmark，并核对 `cleanup_safe=true`、无 owned QEMU、临时 key 已删、report 外部 SHA/三轮 checks。不得启动/修改 `alma9-250`，不得用 dm-flakey/drop_writes/ACPI shutdown 替代；guest VM 硬复位不等于物理盘或控制器缓存掉电。
 
