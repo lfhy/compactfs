@@ -1,0 +1,22 @@
+{
+  "date": "2026-11-23",
+  "commit": "d23299db2aac4ce5cebd20105949d1739e25eb1b",
+  "binary_sha256": "4a1ac19144dcca790aca1d2bd99e1a00d6f169941809910d0c139dc54b110959",
+  "result_sha256": "535fd67f374565176a3c582262065d0a0bfffce9be15b067d26b45bfac2dd8f9",
+  "run_log_sha256": "bf7660c8e38f9fb2dfd3d36fa18bfeaff3987af998ba7d3bde30335ed714d403",
+  "dataset_bytes": 8668228,
+  "dataset_sha256": "b25de5a679f057202d002b2662e5bc187719773c20073f7dbf04371ee80e5a7b",
+  "filesystem": "/dev/nvme0n1 xfs",
+  "layouts": [
+    {"level": "single", "passed": true, "lost_members": [], "degraded_read": null, "repaired_objects": null, "metadata_rebuild": true, "elapsed_seconds": 0.550},
+    {"level": "raid0", "passed": true, "lost_members": [], "degraded_read": null, "repaired_objects": null, "metadata_rebuild": true, "elapsed_seconds": 0.599},
+    {"level": "raid1", "passed": true, "lost_members": [0], "degraded_read": true, "repaired_objects": 6, "metadata_rebuild": true, "elapsed_seconds": 0.868, "duplicate_mount_rejected": true},
+    {"level": "raid5", "passed": true, "lost_members": [0], "degraded_read": true, "repaired_objects": 6, "metadata_rebuild": true, "elapsed_seconds": 0.865},
+    {"level": "raid6", "passed": true, "lost_members": [0, 1], "degraded_read": true, "repaired_objects": 6, "metadata_rebuild": true, "elapsed_seconds": 0.898},
+    {"level": "raid10", "passed": true, "lost_members": [0, 2], "degraded_read": true, "repaired_objects": 6, "metadata_rebuild": true, "elapsed_seconds": 0.838},
+    {"level": "raid50", "passed": true, "lost_members": [0, 3], "degraded_read": true, "repaired_objects": 6, "metadata_rebuild": true, "elapsed_seconds": 0.893},
+    {"level": "raid60", "passed": true, "lost_members": [0, 1, 4, 5], "degraded_read": true, "repaired_objects": 6, "metadata_rebuild": true, "elapsed_seconds": 0.886},
+    {"level": "ec", "passed": true, "lost_members": [0, 1], "degraded_read": true, "repaired_objects": 6, "metadata_rebuild": true, "elapsed_seconds": 0.916}
+  ],
+  "scope": "single-host directory-backed nine-layout functional recovery; not concurrent-writer, physical disk, power-loss or throughput evidence"
+}

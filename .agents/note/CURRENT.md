@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 干净 `d23299d` 的九种阵列布局已在同一 XFS 的本机目录上真实 PASS：single/raid0/raid1/raid5/raid6/raid10/raid50/raid60/ec 均完成健康 FUSE 写读、`sync`、完整 8,668,228-byte SHA 校验；除 single/raid0 外的布局按容错边界丢失成员后降级完整读回，各修复 6 个对象，并删除本机 metadata DB 后从 backend 重建、再次读回和写入。raid1 还负控第二个 daemon mount。`result.json` SHA `535fd67...dd8f9`，run.log SHA `bf7660c...4d403`；详见[报告](../../docs/multiwriter-arrays-nine-layout-d23299d.md)与[精简 JSON](../../docs/multiwriter-arrays-nine-layout-d23299d-summary.json)。成员都是目录，不是物理盘；不含并发 Writer/partial stripe/重建中写，不能升级阵列多 Writer 安全结论。
+
 - 2026-11-23 从干净 `d23299d` worktree 构建纯 Go 二进制后，gateway 三 codec 已真实 PASS：raw/gzip/zstd 各一次，均 `success=true`、8 checks、`cleanup_error=null`，每轮真实启动三 Gateway/独立 Auth/Meta/三个 RF3 Data/两个 FUSE。4 MiB 确定性可压缩正文在两客户端重复写入后三 Data objects/bytes 保持不变，删除首引用后另一挂载完整读回；raw 每 Data 8,388,430 bytes，gzip 48,690 bytes，zstd 35,916 bytes。二进制 SHA-256 `4a1ac19...b110959`，report SHA 分别为 `c9fc057...d8d8`、`857cf74...415`、`a973265...d84`。详见[报告](../../docs/multiwriter-gateway-three-codec-d23299d.md)与[精简 JSON](../../docs/multiwriter-gateway-three-codec-d23299d-summary.json)。这不是吞吐、跨机或物理故障证据。
 
 - 2026-11-23 当前 HEAD 已推进到 `98a6f1c`（产品修复 `44ae583`）。真实故障调查发现：Meta 失去 leadership 后，本地 file service 的 `Close()` 仍可能需要 authority 操作；旧 supervisor 把 `metadata authority is not the active leader` 当作致命错误并退出 Meta 进程，导致全断网恢复后只剩两个 voter，随后 SIGKILL leader 时失去 quorum。`44ae583` 改为保留未关闭 owner、记录错误并每秒重试，进程继续作为 Raft voter；全部 owner 真正关闭前禁止重新激活，即使同 term 再 active 也继续 retirement。
