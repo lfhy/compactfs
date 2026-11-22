@@ -32,6 +32,19 @@ type SnapshotDomain struct {
 	Payload []byte `json:"payload,omitempty"`
 }
 
+// LocalSnapshotInfo is the validated, caller-owned description of one
+// CPFSAUS1 applied prefix. Domains are sorted by name and include defensive
+// payload copies. It intentionally omits the Raft payload envelope bytes.
+type LocalSnapshotInfo struct {
+	Generation        uint64
+	LastIncludedIndex uint64
+	LastIncludedTerm  uint64
+	Commit            uint64
+	Applied           uint64
+	Authority         Status
+	Domains           []SnapshotDomain
+}
+
 // SnapshotParticipant couples one registered event domain to its native state
 // capture and startup restore. Both callbacks run without an Authority gate.
 // Capture runs with Raft Apply serialized; it must read one stable native state
@@ -285,23 +298,8 @@ func decodeLocalSnapshot(payload []byte) (localSnapshotHeader, []SnapshotDomain,
 // intended for raft.Config.RestoreSnapshot and must not acquire the Authority
 // gate because StartWeightedRaft already owns it.
 func (a *Authority) RestoreLocalSnapshot(ctx context.Context, snapshot raft.Snapshot) error {
-	header, domains, err := decodeLocalSnapshot(snapshot.Payload)
+	header, domains, err := a.inspectLocalSnapshot(ctx, snapshot)
 	if err != nil {
-		return err
-	}
-	if header.ClusterID != a.cfg.ClusterID || header.NodeID != a.cfg.NodeID || header.PeerNodeID != a.cfg.PeerNodeID ||
-		header.Incarnation != a.cfg.Incarnation || header.Epoch != a.cfg.Epoch || header.Consensus != "weighted-raft" ||
-		header.RaftGeneration != snapshot.Generation || header.LastIncludedIndex != snapshot.LastIncludedIndex ||
-		header.LastIncludedTerm != snapshot.LastIncludedTerm || header.RaftCommit != snapshot.Commit || header.RaftApplied != snapshot.Applied {
-		return errors.New("authority snapshot identity or Raft prefix mismatch")
-	}
-	if header.Authority.Version != Version || header.Authority.ClusterID != a.cfg.ClusterID || header.Authority.NodeID != a.cfg.NodeID ||
-		header.Authority.PeerNodeID != a.cfg.PeerNodeID || header.Authority.Incarnation != a.cfg.Incarnation ||
-		header.Authority.Epoch != a.cfg.Epoch || header.Authority.Consensus != "weighted-raft" ||
-		header.Authority.Last != header.Authority.Committed || header.Authority.Applied != header.Authority.Committed || header.Authority.Pending {
-		return errors.New("invalid authority snapshot status")
-	}
-	if err := a.validateLocalSnapshotPrefix(ctx, header); err != nil {
 		return err
 	}
 	a.mu.RLock()
@@ -324,11 +322,57 @@ func (a *Authority) RestoreLocalSnapshot(ctx context.Context, snapshot raft.Snap
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		domain.Payload = append([]byte(nil), domain.Payload...)
 		if err := participant.Restore(ctx, domain); err != nil {
 			return fmt.Errorf("restore authority domain %q: %w", domain.Domain, err)
 		}
 	}
 	return nil
+}
+
+// InspectLocalSnapshot validates a CPFSAUS1 payload against this node's retained
+// journal without restoring a participant or replaying Raft. Startup can use
+// the returned cut and domain images to install fresh native paths before
+// opening their final handles. Participant completeness is checked later by
+// RestoreLocalSnapshot, after those domains are registered.
+func (a *Authority) InspectLocalSnapshot(ctx context.Context, snapshot raft.Snapshot) (LocalSnapshotInfo, error) {
+	header, domains, err := a.inspectLocalSnapshot(ctx, snapshot)
+	if err != nil {
+		return LocalSnapshotInfo{}, err
+	}
+	info := LocalSnapshotInfo{
+		Generation: header.RaftGeneration, LastIncludedIndex: header.LastIncludedIndex,
+		LastIncludedTerm: header.LastIncludedTerm, Commit: header.RaftCommit, Applied: header.RaftApplied,
+		Authority: header.Authority, Domains: make([]SnapshotDomain, len(domains)),
+	}
+	for index, domain := range domains {
+		domain.Payload = append([]byte(nil), domain.Payload...)
+		info.Domains[index] = domain
+	}
+	return info, nil
+}
+
+func (a *Authority) inspectLocalSnapshot(ctx context.Context, snapshot raft.Snapshot) (localSnapshotHeader, []SnapshotDomain, error) {
+	header, domains, err := decodeLocalSnapshot(snapshot.Payload)
+	if err != nil {
+		return header, nil, err
+	}
+	if header.ClusterID != a.cfg.ClusterID || header.NodeID != a.cfg.NodeID || header.PeerNodeID != a.cfg.PeerNodeID ||
+		header.Incarnation != a.cfg.Incarnation || header.Epoch != a.cfg.Epoch || header.Consensus != "weighted-raft" ||
+		header.RaftGeneration != snapshot.Generation || header.LastIncludedIndex != snapshot.LastIncludedIndex ||
+		header.LastIncludedTerm != snapshot.LastIncludedTerm || header.RaftCommit != snapshot.Commit || header.RaftApplied != snapshot.Applied {
+		return header, nil, errors.New("authority snapshot identity or Raft prefix mismatch")
+	}
+	if header.Authority.Version != Version || header.Authority.ClusterID != a.cfg.ClusterID || header.Authority.NodeID != a.cfg.NodeID ||
+		header.Authority.PeerNodeID != a.cfg.PeerNodeID || header.Authority.Incarnation != a.cfg.Incarnation ||
+		header.Authority.Epoch != a.cfg.Epoch || header.Authority.Consensus != "weighted-raft" ||
+		header.Authority.Last != header.Authority.Committed || header.Authority.Applied != header.Authority.Committed || header.Authority.Pending {
+		return header, nil, errors.New("invalid authority snapshot status")
+	}
+	if err := a.validateLocalSnapshotPrefix(ctx, header); err != nil {
+		return header, nil, err
+	}
+	return header, domains, nil
 }
 
 func (a *Authority) validateLocalSnapshotPrefix(ctx context.Context, header localSnapshotHeader) error {

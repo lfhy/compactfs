@@ -37,6 +37,8 @@ CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft -count=1
 
 创建前要求所有已注册 domain 都有 capture/restore participant，并且 Authority 已处于完整 applied prefix；capture 与普通 Commit/Apply 串行，缺 participant、域长度/校验、header 或总大小错误都不发布。`RestoreLocalSnapshot` 只处理保留全 WAL 的本机恢复：先核对当前 journal 中同一 head 与 domain watermarks，再调用 participant restore，之后 Raft 才从 `S+1` 重放 tail。它不接受独立空盘安装，也不会恢复 Trusted leader 状态。
 
+`Authority.PendingWeightedSnapshot` 通过 `utils/raft.InspectPendingSnapshot` 打开并校验持久 Raft 日志/checkpoint，但不 Start、不恢复 participant、不重放 committed tail；`Authority.InspectLocalSnapshot` 再核对 `CPFSAUS1` 身份、保留 journal 前缀和逐域校验和，返回 caller-owned cut/domain 镜像。`StartWeightedRaft` 在未显式提供 callback 时自动安装 `RestoreLocalSnapshot`，零值快照上限使用 Authority 的 1 GiB 上限。生产启动必须先以该 cut 安装 fresh namespace/placement、再打开最终句柄并注册 participants；当前 Meta 尚未完成这一步，因此本 API 不改变“完整 WAL 仍需保留”的边界。
+
 writerlease 的 `New` 已注册 participant，`CaptureSnapshot` 将完整 `SnapshotState` 绑定到 Authority cut；restore 只安装到 fresh manager。真实单节点加权 Raft 测试覆盖了 Fence/Acquire/Renew/精确 Revoke 后创建 snapshot、继续追加 tail、关闭重开并自动 restore，再验证 tail 只 Apply 一次、活动 lease/绝对期限保持、撤销 token 仍 stale。另一个 Authority 测试用两个 fake domain 验证 capture 阻塞普通 Commit、domain watermark、head 与 payload 校验，以及缺失 participant 时拒绝创建。
 
 ## Fresh namespace 安装原语

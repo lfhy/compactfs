@@ -112,6 +112,15 @@ func localSnapshotAuthorityConfig(directory string) Config {
 	}
 }
 
+func localSnapshotRaftConfig(directory string) raft.Config {
+	return raft.Config{
+		Directory: filepath.Join(directory, "authority", "raft"), ClusterID: "authority-snapshot",
+		NodeID: "meta", Members: []raft.Member{{ID: "meta", Weight: 1, Priority: 1}},
+		ElectionTimeout: 100 * time.Millisecond, HeartbeatInterval: 20 * time.Millisecond,
+		RPCTimeout: 100 * time.Millisecond,
+	}
+}
+
 func openLocalSnapshotNode(t *testing.T, ctx context.Context, directory string, initialize bool, restore bool) *localSnapshotTestNode {
 	t.Helper()
 	a, err := Open(localSnapshotAuthorityConfig(directory))
@@ -137,12 +146,7 @@ func openLocalSnapshotNode(t *testing.T, ctx context.Context, directory string, 
 	if err = a.RegisterSnapshotParticipant("beta", beta.participant()); err != nil {
 		t.Fatal(err)
 	}
-	cfg := raft.Config{
-		Directory: filepath.Join(directory, "authority", "raft"), ClusterID: "authority-snapshot",
-		NodeID: "meta", Members: []raft.Member{{ID: "meta", Weight: 1, Priority: 1}},
-		ElectionTimeout: 100 * time.Millisecond, HeartbeatInterval: 20 * time.Millisecond,
-		RPCTimeout: 100 * time.Millisecond,
-	}
+	cfg := localSnapshotRaftConfig(directory)
 	if restore {
 		cfg.RestoreSnapshot = a.RestoreLocalSnapshot
 	}
@@ -258,6 +262,25 @@ func TestAuthorityLocalSnapshotCaptureAndRestoreTail(t *testing.T) {
 	waitLocalSnapshotApplied(t, ctx, first.authority, 4)
 	if err := first.authority.Close(); err != nil {
 		t.Fatal(err)
+	}
+
+	observer, err := Open(localSnapshotAuthorityConfig(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending, err := observer.PendingWeightedSnapshot(ctx, localSnapshotRaftConfig(dir))
+	if err != nil {
+		_ = observer.Close()
+		t.Fatal(err)
+	}
+	info, err := observer.InspectLocalSnapshot(ctx, *pending)
+	err = errors.Join(err, observer.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Authority.Applied != 3 || len(info.Domains) != 2 || info.Domains[0].Domain != "alpha" ||
+		info.Domains[0].Applied != 3 || info.Domains[1].Domain != "beta" || info.Domains[1].Applied != 2 {
+		t.Fatalf("pending local snapshot=%+v", info)
 	}
 
 	second := openLocalSnapshotNode(t, ctx, dir, false, true)

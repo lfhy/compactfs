@@ -24,7 +24,7 @@
 - Prepare 的结果必须通过 ProposeInTerm 绑定准备时的 term，在 proposal gate 后、追加前原子核对，不能提交跨任期陈旧结果。Raft 启动后不允许再注册 domain/watermark。仅 authority/WAL 丢失而 native 保留时，恢复态可先追完整存活前缀；任何激活仍须在新 quorum 屏障后严格核对 native 水位，不能吞掉不一致。
 - `CreateLocalSnapshot` 的锁顺序固定为 Authority gate -> Raft snapshot/apply -> participant native lock；不能在 Raft `CreateSnapshot` 内回取 gate，否则与正常 `gate -> applyMu` 路径死锁。每个已注册 domain 必须提供 capture/restore participant，缺一个就拒绝发布。
 - Authority payload 使用 `CPFSAUS1` 版本头，绑定 cluster/node/incarnation/epoch、Raft generation/index/term/commit/applied、Authority 静态状态、journal head 和按 domain 排序的长度/XXH3 镜像。restore 先核对当前保留 journal 的同一 applied 前缀和 domain watermarks，再调用各 participant；动态 Role/Ready/Active/Term/leader/activation/Ticket 状态不得从快照信任。
-- 当前只实现本机 snapshot 的 Authority participant 协调，`StartWeightedRaft` 尚未自动设置 restore callback；namespace/placement 的 fresh native DB 安装或原子 rebind 未完成，生产仍按完整 WAL 重放。该能力不是 InstallSnapshot、日志压缩、WAL 前裁剪或在线成员变更。
+- `StartWeightedRaft` 在调用方未提供 callback 时自动设置本 Authority `RestoreLocalSnapshot`，并把零值 `MaxSnapshotBytes` 提到 Authority 上限；`PendingWeightedSnapshot`/`InspectLocalSnapshot` 允许在 native 打开前读取并校验同一 `CPFSAUS1` cut/domain 镜像，但仍须在注册全部 domain/participant 后只 Start 一次。Meta 生产启动顺序尚未改为“安装 fresh native 后再 Open”，namespace/placement participant 未全部接入，所以生产仍按完整 WAL 重放。该能力不是 InstallSnapshot、日志压缩、WAL 前裁剪或在线成员变更。
 
 - [`utils/raft`](../../../utils/raft/AGENTS.md) 独占固定成员加权协议、hard-state/WAL、有界复制和安全空盘票权恢复；本包不读取其私有数据库。算法、权重、日志保留及生命周期约束在其指南维护。
 - `raft.Initialize` 仅离线首次预建投票身份，组装方在网络准入前持久消费一次性 bootstrap 材料。runtime 不用 Bootstrap=true 重建丢盘票权；节点须由排除自身的存活 weighted quorum 认证并完整追齐。

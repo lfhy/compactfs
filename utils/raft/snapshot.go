@@ -203,6 +203,47 @@ func (r *Node) restoreSnapshot(ctx context.Context) error {
 	return nil
 }
 
+// PendingSnapshot returns a defensive copy of the validated applied snapshot
+// loaded by Open. Start restores and clears it before replaying the retained
+// tail. An unstarted Node may be closed after inspection without applying it.
+func (r *Node) PendingSnapshot() (Snapshot, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.pendingSnapshot == nil {
+		return Snapshot{}, false
+	}
+	snapshot := *r.pendingSnapshot
+	snapshot.Payload = append([]byte(nil), r.pendingSnapshot.Payload...)
+	return snapshot, true
+}
+
+// InspectPendingSnapshot opens and validates the durable Raft state without
+// starting elections or replaying Apply, then returns any pending applied
+// snapshot. The caller must provide the same RestoreSnapshot callback it will
+// use for Start when a snapshot file exists. Opening may update the durable
+// snapshot anchor, but this helper never restores the payload or applies a
+// committed entry.
+func InspectPendingSnapshot(cfg Config) (snapshot *Snapshot, err error) {
+	if cfg.Apply == nil {
+		cfg.Apply = func(context.Context, uint64, uint64, []byte) error { return nil }
+	}
+	node, err := Open(cfg)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		err = errors.Join(err, node.Close())
+		if err != nil {
+			snapshot = nil
+		}
+	}()
+	pending, found := node.PendingSnapshot()
+	if !found {
+		return nil, nil
+	}
+	return &pending, nil
+}
+
 // CreateSnapshot captures native state at the current applied prefix, writes a
 // versioned snapshot with a checksummed opaque payload, and publishes it and a
 // local anchor durably. It serializes with Apply, but does not compact the WAL,

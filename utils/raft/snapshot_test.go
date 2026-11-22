@@ -1,6 +1,7 @@
 package raft
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -141,6 +142,15 @@ func TestRaftSnapshotRestoresAppliedPrefixAndReplaysTail(t *testing.T) {
 	}
 	closeSnapshotTestNode(t, node)
 
+	inspected, err := InspectPendingSnapshot(snapshotTestConfig(directory, newSnapshotTestFSM(), true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inspected == nil || inspected.Generation != snapshot.Generation || inspected.LastIncludedIndex != snapshot.LastIncludedIndex ||
+		inspected.Applied != snapshot.Applied || !bytes.Equal(inspected.Payload, snapshot.Payload) {
+		t.Fatalf("pending snapshot inspection=%+v want=%+v", inspected, snapshot)
+	}
+
 	secondFSM := newSnapshotTestFSM()
 	reopened, err := Open(snapshotTestConfig(directory, secondFSM, true))
 	if err != nil {
@@ -165,6 +175,17 @@ func TestRaftSnapshotRestoresAppliedPrefixAndReplaysTail(t *testing.T) {
 	}
 	if reopened.Status().Applied != reopened.Status().Commit {
 		t.Fatalf("committed tail was not applied: %+v", reopened.Status())
+	}
+}
+
+func TestRaftSnapshotInspectionWithoutCheckpoint(t *testing.T) {
+	directory := t.TempDir()
+	snapshot, err := InspectPendingSnapshot(snapshotTestConfig(directory, newSnapshotTestFSM(), true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot != nil {
+		t.Fatalf("fresh directory exposed pending snapshot %+v", snapshot)
 	}
 }
 

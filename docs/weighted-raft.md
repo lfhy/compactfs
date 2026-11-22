@@ -28,7 +28,7 @@ PreVote 不推进接收方 term；真正投票必须先持久 term/votedFor 再�
 
 `CreateSnapshot(ctx, capture)` 在 `applyMu` 与当前状态锁内取得精确 applied prefix，`capture` 返回 opaque payload；快照 header 记录 generation、lastIncludedIndex/term、commit、applied、cluster/node/config hash、长度和 XXH3。payload 与 header 先写同目录临时文件、校验、fsync，再原子 rename 并 Sync 目录，随后在 bbolt 写本地 anchor。恢复要求 hard commit 不早于快照、term 与保留日志锚点一致；restore 成功后才重放 tail。它不裁剪 WAL、不发送 InstallSnapshot，也不让快照参与选举、ACK 或读屏障。`MaxSnapshotBytes` 默认 64 MiB，旧 generation、缺文件、缺 restore callback、半发布或校验失败均拒绝启动。
 
-`Authority.CreateLocalSnapshot` 以 `gate -> Raft snapshot/applyMu -> participant` 顺序生成 `CPFSAUS1` payload，要求每个已注册 domain 提供 capture/restore，并保存 Raft 元数据、Authority static status/head/watermarks 与逐域长度/XXH3。`RestoreLocalSnapshot` 只接受与当前保留 journal 同一 head 的本机前缀，先恢复 participant 再重放 tail；writerlease 已接入，namespace/placement 需要 fresh target 或原子 rebind 后才能接入。该路径不是空盘 InstallSnapshot，生产启动尚未自动接线，完整 WAL 仍不可裁剪。
+`Authority.CreateLocalSnapshot` 以 `gate -> Raft snapshot/applyMu -> participant` 顺序生成 `CPFSAUS1` payload，要求每个已注册 domain 提供 capture/restore，并保存 Raft 元数据、Authority static status/head/watermarks 与逐域长度/XXH3。`RestoreLocalSnapshot` 只接受与当前保留 journal 同一 head 的本机前缀，先恢复 participant 再重放 tail；`StartWeightedRaft` 未显式给定 callback 时自动使用该恢复函数。`PendingWeightedSnapshot` 与 `InspectLocalSnapshot` 可在 native 打开前取得并校验同一 cut，但生产必须先把 namespace/placement 安装到 fresh 目标、再打开最终句柄和注册 participants。当前 Meta 尚未完成该顺序，writerlease 已接入，完整 WAL 仍不可裁剪；该路径不是空盘 InstallSnapshot。
 
 ## 首次初始化与空盘恢复
 

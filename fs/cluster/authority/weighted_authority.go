@@ -42,6 +42,20 @@ func (r *authorityRaft) decorate(s *Status) {
 	s.Active = s.Ready && s.Role == Leader && r.activeTerm.Load() == v.Term
 }
 
+func (a *Authority) weightedRaftConfig(cfg raft.Config) raft.Config {
+	if cfg.Directory == "" {
+		cfg.Directory = filepath.Join(a.cfg.Directory, "raft")
+	}
+	cfg.Apply = a.applyWeighted
+	if cfg.RestoreSnapshot == nil {
+		cfg.RestoreSnapshot = a.RestoreLocalSnapshot
+	}
+	if cfg.MaxSnapshotBytes == 0 {
+		cfg.MaxSnapshotBytes = int(MaxSnapshotBytes)
+	}
+	return cfg
+}
+
 // StartWeightedRaft starts durable replay and automatic election only after all
 // native domains have registered. Each new leader term must pass a fresh quorum
 // barrier and the admission hook before becoming visible to clients. The hook
@@ -66,10 +80,7 @@ func (a *Authority) StartWeightedRaft(ctx context.Context, cfg raft.Config, acti
 	if cfg.NodeID != a.cfg.NodeID {
 		return errors.New("Raft and authority node identities differ")
 	}
-	if cfg.Directory == "" {
-		cfg.Directory = filepath.Join(a.cfg.Directory, "raft")
-	}
-	cfg.Apply = a.applyWeighted
+	cfg = a.weightedRaftConfig(cfg)
 	engine, err := raft.Open(cfg)
 	if err != nil {
 		return authorityRaftError(err)
@@ -141,6 +152,36 @@ func (a *Authority) StartWeightedRaft(ctx context.Context, cfg raft.Config, acti
 		}
 	}()
 	return nil
+}
+
+// PendingWeightedSnapshot opens and validates the durable Raft state without
+// starting elections, restoring native state or applying the committed tail.
+// Startup uses it to install opaque Authority domains into fresh final paths
+// before those handles are opened. The returned payload is caller-owned. A nil
+// snapshot means the retained WAL has no pending applied checkpoint. Calling
+// this method does not reserve the runtime: StartWeightedRaft must still be
+// called exactly once after every domain and participant is registered.
+func (a *Authority) PendingWeightedSnapshot(ctx context.Context, cfg raft.Config) (*raft.Snapshot, error) {
+	if !a.cfg.Weighted {
+		return nil, errors.New("pending weighted snapshot requires weighted Raft")
+	}
+	if err := a.acquire(ctx); err != nil {
+		return nil, err
+	}
+	defer a.release()
+	a.mu.RLock()
+	started, closed := a.raft != nil, a.closed
+	a.mu.RUnlock()
+	if closed {
+		return nil, ErrClosed
+	}
+	if started {
+		return nil, errors.New("weighted Raft already started")
+	}
+	if cfg.NodeID != a.cfg.NodeID {
+		return nil, errors.New("Raft and authority node identities differ")
+	}
+	return raft.InspectPendingSnapshot(a.weightedRaftConfig(cfg))
 }
 
 func (a *Authority) weightedRuntime() (*authorityRaft, error) {
