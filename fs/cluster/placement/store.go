@@ -104,7 +104,7 @@ type storeState struct {
 	prepareMu        sync.Mutex
 	prepared         map[string]preparedProtection
 	nextPrepareSweep time.Time
-	applyMu          sync.Mutex
+	applyMu          chan struct{}
 	syncIndex        func() error
 	volumeMu         sync.RWMutex
 	routingErr       error
@@ -164,29 +164,59 @@ func Open(cfg Config) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = db.Update(func(tx *bolt.Tx) error {
+	// Opening an already initialized index must not commit a no-op bbolt
+	// transaction: an installed canonical snapshot is compared byte-for-byte
+	// before Raft tail replay. Only legacy or empty databases need a write.
+	var identity string
+	needsInitialization := false
+	err = db.View(func(tx *bolt.Tx) error {
 		format := tx.Bucket(formatBucket)
 		if format == nil {
 			if k, _ := tx.Cursor().First(); k != nil {
 				return errors.New("unrecognized cluster store index")
 			}
-			var err error
-			format, err = tx.CreateBucket(formatBucket)
-			if err != nil {
-				return err
-			}
-			if err = format.Put([]byte("version"), []byte("compactfs-clusterstore-v2")); err != nil {
-				return err
-			}
-		} else if !bytes.Equal(format.Get([]byte("version")), []byte("compactfs-clusterstore-v2")) {
+			needsInitialization = true
+			return nil
+		}
+		if !bytes.Equal(format.Get([]byte("version")), []byte("compactfs-clusterstore-v2")) {
 			return errors.New("unsupported cluster store index version")
 		}
-		if _, err := tx.CreateBucketIfNotExists(objectsBucket); err != nil {
-			return err
+		storedIdentity := format.Get([]byte("storage-identity"))
+		if tx.Bucket(objectsBucket) == nil || tx.Bucket(volumesBucket) == nil || len(storedIdentity) == 0 {
+			needsInitialization = true
+			return nil
 		}
-		_, err := tx.CreateBucketIfNotExists(volumesBucket)
-		return err
-	}); err == nil {
+		identity = string(storedIdentity)
+		return nil
+	})
+	if err == nil && needsInitialization {
+		identity = "clusterstore/v1:" + filepath.Clean(cfg.Path)
+		err = db.Update(func(tx *bolt.Tx) error {
+			format := tx.Bucket(formatBucket)
+			if format == nil {
+				var err error
+				format, err = tx.CreateBucket(formatBucket)
+				if err != nil {
+					return err
+				}
+				if err = format.Put([]byte("version"), []byte("compactfs-clusterstore-v2")); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.CreateBucketIfNotExists(objectsBucket); err != nil {
+				return err
+			}
+			if _, err := tx.CreateBucketIfNotExists(volumesBucket); err != nil {
+				return err
+			}
+			if stored := format.Get([]byte("storage-identity")); len(stored) > 0 {
+				identity = string(stored)
+				return nil
+			}
+			return format.Put([]byte("storage-identity"), []byte(identity))
+		})
+	}
+	if err == nil {
 		err = db.Sync()
 	}
 	if err == nil {
@@ -196,23 +226,10 @@ func Open(cfg Config) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	s := &Store{storeState: &storeState{cfg: cfg, db: db, syncIndex: db.Sync, slots: make(chan struct{}, cfg.MaxConcurrent), maintenance: make(chan struct{}, 1), prepared: make(map[string]preparedProtection), allocation: make(chan struct{}, 1), reservations: make(map[string]volumeReservation), pendingVolumes: make(map[string]volumePending), volumes: make(map[string]DataVolume), activeVolumes: make(map[volumeSlot]string), volumeLimit: max(cfg.MaxListEntries, cfg.DataVolumeSlots)}}
+	s := &Store{storeState: &storeState{cfg: cfg, db: db, syncIndex: db.Sync, slots: make(chan struct{}, cfg.MaxConcurrent), maintenance: make(chan struct{}, 1), applyMu: make(chan struct{}, 1), prepared: make(map[string]preparedProtection), allocation: make(chan struct{}, 1), reservations: make(map[string]volumeReservation), pendingVolumes: make(map[string]volumePending), volumes: make(map[string]DataVolume), activeVolumes: make(map[volumeSlot]string), volumeLimit: max(cfg.MaxListEntries, cfg.DataVolumeSlots)}}
+	s.identity = identity
 	for i := range s.locks {
 		s.locks[i] = make(chan struct{}, 1)
-	}
-	err = s.db.Update(func(tx *bolt.Tx) error {
-		f := tx.Bucket(formatBucket)
-		id := f.Get([]byte("storage-identity"))
-		if len(id) > 0 {
-			s.identity = string(id)
-			return nil
-		}
-		s.identity = "clusterstore/v1:" + filepath.Clean(cfg.Path)
-		return f.Put([]byte("storage-identity"), []byte(s.identity))
-	})
-	if err != nil {
-		_ = db.Close()
-		return nil, err
 	}
 	if err := s.loadVolumes(); err != nil {
 		_ = db.Close()

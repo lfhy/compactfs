@@ -66,6 +66,13 @@ func snapshotLimits(l SnapshotLimits) (SnapshotLimits, error) {
 	return l, nil
 }
 
+func explicitSnapshotLimits(l SnapshotLimits) (SnapshotLimits, error) {
+	if l.MaxBytes <= 0 || l.MaxRecords <= 0 || l.MaxObjectBytes <= 0 {
+		return l, errors.New("cluster index snapshot limits must be explicit and positive")
+	}
+	return snapshotLimits(l)
+}
+
 func validateSnapshotExpectation(expected SnapshotExpectation) error {
 	if expected.StorageIdentity == "" {
 		return errors.New("cluster index snapshot expectation requires a storage identity")
@@ -386,10 +393,7 @@ func InstallSnapshot(ctx context.Context, r io.Reader, destination string, expec
 	if err = validateSnapshotExpectation(expected); err != nil {
 		return info, err
 	}
-	if limits.MaxBytes <= 0 || limits.MaxRecords <= 0 || limits.MaxObjectBytes <= 0 {
-		return info, errors.New("cluster index snapshot install limits must be explicit and positive")
-	}
-	limits, err = snapshotLimits(limits)
+	limits, err = explicitSnapshotLimits(limits)
 	if err != nil {
 		return info, err
 	}

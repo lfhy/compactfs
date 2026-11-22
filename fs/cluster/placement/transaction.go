@@ -35,6 +35,24 @@ type indexMutation struct {
 // SetCommitter must be called before exposing the store or starting core.
 func (s *Store) SetCommitter(commit CommitFunc) { s.commit = commit }
 
+func (s *Store) lockApply(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	select {
+	case s.applyMu <- struct{}{}:
+		if err := ctx.Err(); err != nil {
+			<-s.applyMu
+			return err
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *Store) unlockApply() { <-s.applyMu }
+
 // Apply atomically records the authority sequence with the mutation. Replaying
 // an already applied prefix cannot restore an older object index.
 func (s *Store) Apply(ctx context.Context, sequence uint64, payload []byte) error {
@@ -63,8 +81,10 @@ func (s *Store) Apply(ctx context.Context, sequence uint64, payload []byte) erro
 	}
 	// Serialize Sync and RAM publication with native commits so another Apply
 	// cannot publish a newer route and then be overwritten by this older one.
-	s.applyMu.Lock()
-	defer s.applyMu.Unlock()
+	if err := s.lockApply(ctx); err != nil {
+		return err
+	}
+	defer s.unlockApply()
 	// A previous native transaction may already contain this authority sequence
 	// even though its Sync failed. Flush and rebuild before the replay-prefix
 	// shortcut; otherwise a duplicate Apply would leave RAM permanently stale.
