@@ -21,8 +21,9 @@
 - Initialize 仅离线首次预建投票身份，拒绝覆盖；runtime 不可用 Bootstrap=true 掩盖丢盘。空盘恢复排除自身，取得存活 weighted quorum 对同 term/leader 的证明、当前 term commit、完整 native Apply 后，同事务持久 leader vote 与 VotingReady。
 - InitializeFromCommands 只接收可信离线 opaque command 流，复制 bytes 后有界持久，再 commit 和 NOREPLACE 发布；流错误、取消和过大 command 不发布，yield 错误保持 sticky。不得调用业务 Apply/Call。原 voters 必须停止隔离；业务镜像校验由调用方负责。
 - Start 先串行重放所有 committed commands，再启动选举；noop 不调用 Apply。调用方拥有 native DB，Apply 必须通过同事务 marker 幂等。Call/Apply 响应取消；Apply 不得递归 Propose、ReadBarrier 或 Close。Close 等待任务退出后关闭 WAL。
-- 移动或重命名不能改变 wire JSON、配置哈希、WAL bucket/key/checksum、文件名或持久确认边界。
+- 2026-11-22 真实强杀证据：Linux `TestRaftCompactWALCrash*` 以 `os.Args[0]` 启动子进程并 `SIGKILL`。`compactWALWithHook` 只给包内测试注入“事务提交后、内存 marker 发布前”回调，生产两处均为 nil。`before-commit` 场景验证前缀删除与 marker 一起回滚、snapshot+tail 恢复、重试成功；`after-commit` 场景验证 durable marker/已删前缀保留、数据正确、幂等重试与第二次重开水位。仍缺真实掉电、torn write、目录 fsync 失败证据，不能据此声称生产自动压缩或物理文件缩小。
 
+- 移动或重命名不能改变 wire JSON、配置哈希、WAL bucket/key/checksum、文件名或持久确认边界。
 验证：`CGO_ENABLED=0 GOWORK=off go test ./utils/raft ./fs/cluster/authority ./cmd/...`，以及
 `CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft ./fs/cluster/authority`。
 真实 HTTP 测试覆盖加权分区、当前任期绑定、新轮读屏障、完整重放、空盘恢复、冲突尾部、坏日志、取消与并发关闭；离线导入覆盖流错误/取消/超限不发布和重放。本地 snapshot 测试覆盖 applied 边界捕获、Apply 阻塞、tail 恰好一次重放、restore 失败、payload/长度/过期 generation 拒绝及 anchor 缺失 fail closed。InstallSnapshot 的三节点 TCP/HTTP 测试还覆盖空盘与保留旧前缀的落后 follower、已安装 snapshot 被更新 generation 替换后重启、损坏/超限/取消/丢失 chunk ACK 重试、重复完整安装不重调 native restore、失败不发布半成品、snapshot response 不成为投票或 Append ACK，以及安装后真实 append 提交并应用新命令。崩溃复核另覆盖低于本地 commit、同 index 错 term、旧 generation、active snapshot shortcut 在更高本地 commit 下不回退、rename 后 bbolt 前崩溃、bbolt 后 restore 失败 Close/Open、Open 清理未激活 staging/envelope temp、staging 丢弃后真实 leader 从 offset 0 重启收敛，以及 `WriteAt` 短写/零写/错误和精确读取拒绝 trailing data。

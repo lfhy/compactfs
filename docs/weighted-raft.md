@@ -52,6 +52,8 @@ chunk 只写入同目录私有 staging；缺少 offset 起点、产生缺口、�
 
 marker 还要求 compacted term 不大于 anchor term，同 index 时 term 精确相等；存在但为零长度的 marker 值、坏 marker、缺 snapshot/anchor、stale generation、前缀残留或保留 tail gap 都在 Open 拒绝。`CompactWAL` 遇到持久完整性错误会使节点 fail closed；调用取消、瞬时 I/O 错误和可回滚事务错误不 poison 节点。
 
+`utils/raft`另有 Linux 真实子进程 `SIGKILL` 回归：在 bbolt 删除前缀+写 marker 事务 callback 内强杀时，前缀删除和 marker 必须一起回滚；在事务已提交、内存 marker 尚未发布时强杀，重开后 durable marker 与已删 WAL 前缀都在，snapshot+tail 数据完整，重试幂等且第二次重开 commit/applied 不回退。测试通过 `os.Args[0]` 启动子进程，不经 Mock；`compactWALWithHook` 只向包内测试暴露该边界，生产传 nil。页缓存仍在，不覆盖掉电、torn write、目录 fsync 失败或物理文件缩小。
+
 ## 首次初始化与空盘恢复
 
 `raft.Initialize(cfg)` 离线预建初始 voting identity，输出 `cfg.Directory/weighted-raft.db`，拒绝覆盖已有文件，不启动选举。Apply 和 Call 可以留空。`Bootstrap=true` 仅供这个首次预建过程和明确的隔离测试使用，运行进程不能用它把丢盘节点重新变成初始 voter。

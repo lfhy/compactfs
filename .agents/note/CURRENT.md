@@ -1,5 +1,8 @@
 # 当前阶段
 
+- 2026-11-22 WAL 前缀回收真实强杀窗口：`compactWAL` 增加包内 `compactWALWithHook`（生产两处 hook 均 nil），Linux 测试以 `os.Args[0]` 启动真实子进程并在两个边界自我 `SIGKILL`。fixture 先记录完整 durable 基线：WAL 全部 Entry、hard state、snapshot anchor 原始 JSON、snapshot 文件字节、commit/last 和 native 数据。`before-commit` 在 bbolt 删除前缀+写 marker 事务 callback 内强杀，断言 WAL/marker/anchor/hard/snapshot 字节完全回滚，重开 snapshot+tail 恢复一次且 tail 恰好重放，重试 compaction 后只保留 `S+1..L` 并发布可校验 marker。`after-commit` 在事务已提交、内存 marker 尚未发布时强杀，断言 durable marker 全字段、精确 tail、hard/anchor/snapshot 不变，重开幂等 compaction 不改盘，第二次重开 commit/applied 正确。两个场景都断言 `Open` 后 `Applied=S`、`Ready=false`，未 Start 时 `CompactWAL` 返回 `ErrNotReady` 且盘面不变。目标普通 `-count=3`、目标 race `-count=3` 通过。仍缺掉电、torn write、目录 fsync 失败；不宣称自动压缩或物理缩小。
+
+
 - 2026-11-22 Array lock CLI 只读回归补强：新增 native 元数据崩溃尾的端到端 `array lock inspect/remove` 负控，断言命令拒绝、`native.wal` 内容/尺寸/mtime 不变，并把拒绝后的 owner marker 完整 SHA-256 与操作前比较。已实际把 CLI 入口临时回退到 `meta.Open` 验证该测试失败，随后恢复 `meta.OpenReadOnly`；目标普通测试和目标 race `-count=3` 通过。该测试避免健康 bbolt 路径让只读修复“假通过”。
 
 - 2026-11-22 Array lock 只读与特殊文件审计修复：新增 `meta.OpenReadOnly`，bbolt 使用原生只读模式，Pebble 先 `Peek` 既有 manifest 再以只读 FS 包装抑制 `LOCK` 创建/截断，native 只读重放不取 owner lock、不截断不完整尾；缺失路径、外来目录和未知/不完整格式均拒绝且 `Update` 返回 `ErrReadOnly`。CLI `verifyMetadataIdentity` 改走该入口；新增三生产引擎树内容/mtime 不变、缺失不初始化、外来目录不创建 LOCK、native 崩溃尾不修复测试，以及缺失 format、缺失/不匹配 identity 下 inspect/remove 拒绝且 marker 保留的 CLI 测试。Linux Local owner marker 改为 `O_PATH|O_NOFOLLOW` 先验证普通文件，再以 `O_RDONLY|O_NOFOLLOW|O_NONBLOCK` 重开并复核 dev/inode/size；FIFO/设备/目录/替换无阻塞拒绝，inspect/remove/release 均不改特殊文件。目标普通测试、目标 race `-count=3` 与只读树断言通过。该只读保证不替代跨机器停写：Pebble 包装刻意不获取其目录锁，调用方必须先持 metadata writer lock。

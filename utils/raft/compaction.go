@@ -358,7 +358,13 @@ func (r *Node) CompactWAL(ctx context.Context) error {
 	return r.compactWAL(ctx, nil)
 }
 
-func (r *Node) compactWAL(ctx context.Context, afterDelete func() error) (err error) {
+func (r *Node) compactWAL(ctx context.Context, afterDelete func() error) error {
+	return r.compactWALWithHook(ctx, afterDelete, nil)
+}
+
+// compactWALWithHook exposes the exact post-commit, pre-memory-publication
+// boundary to crash tests. Production always passes nil for both hooks.
+func (r *Node) compactWALWithHook(ctx context.Context, afterDelete func() error, afterCommit func()) (err error) {
 	defer func() {
 		if !compactionIntegrityError(err) {
 			return
@@ -421,6 +427,9 @@ func (r *Node) compactWAL(ctx context.Context, afterDelete func() error) (err er
 	marker := r.compactionMarkerLocked()
 	if err := r.compactWALTransaction(active.LastIncludedIndex, marker, afterDelete); err != nil {
 		return err
+	}
+	if afterCommit != nil {
+		afterCommit()
 	}
 	r.compaction = marker
 	return nil

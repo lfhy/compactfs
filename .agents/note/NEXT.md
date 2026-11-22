@@ -1,5 +1,8 @@
 # 恢复与下一步
 
+- 2026-11-22 WAL compaction 真实 `SIGKILL` 两窗口（事务 callback 内、事务已提交但内存 marker 未发布）已由 Linux 子进程测试覆盖并提交；`Open` 后 `Applied=S`/`Ready=false`、未 Start 时 `CompactWAL` 返回 `ErrNotReady` 且零改盘也已断言。下一项按优先级继续补真实掉电/torn write/目录 fsync 失败证据，或处理 Afero 旧 Writer 跨进程负控矩阵与正式 evidence 报告审查；自动 WAL compaction 仍保持关闭。
+
+
 - 2026-11-22 Array crash 遗留锁与 S3 条件能力已完成本地闭环：`array lock inspect/remove` 在停写前提和已有 metadata/阵列身份下诊断/条件清理 32-byte marker；`array lock probe --yes` 显式验证 `If-None-Match:*` 排他、错误 ETag 条件删除被拒且保真、正确 ETag 条件清理无残留，Local 签名服务和忽略任一条件的负控均通过。下一步必须在真实云/兼容 S3 bucket 执行 probe 并保存输出，再补旧二进制/Afero 混跑矩阵、活动 Store hot swap、WAL crash 窗口和百万级正式报告。不得把该离线清理或 loopback probe 宣称在线 takeover、真实云验收、TTL 自动接管或活动旧 writer fencing。
 
 - 2026-11-22 基准 runner 报告语义已改为 observed-only 并机器标注未采集域；正式 evidence 仍由旧 bd7d4b6 harness 生成，必须原样保留 report/summary/manifest 与 SHA，用单独 qualification 解释旧 `scaling_vs_c1` 字段、list page latency、RF3 seed-only 和未跑单元。不得把当前脚本修复回填到旧 report，也不得在正式结果外推纯并发加速或旧版单 Writer 对比。

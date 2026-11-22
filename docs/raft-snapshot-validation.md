@@ -95,6 +95,8 @@ CGO_ENABLED=0 GOWORK=off go vet ./utils/raft
 
 校验还要求 compacted term 不大于 anchor term，同 index 时精确相等；存在但为零长度的 marker 值显式拒绝。持久完整性错误（`ErrSequence`/`ErrDiverged`、snapshot/anchor 内容不一致等）在 `CompactWAL` 返回后使节点 fail closed，`Status.Ready=false`；取消、瞬时 I/O 与测试注入的可回滚普通事务错误不关闭节点。新增测试同时验证完整性错误事务回滚 WAL/marker 后仍 poison，以及 snapshot payload 篡改拒绝并关闭准入、修复后必须重启才能回收。
 
+新增 `TestRaftCompactWALCrash*`（Linux，真实子进程）证据：父测试先用真实 weighted Raft 生成 snapshot、tail 和状态镜像后关闭节点；辅助进程以 `os.Args[0]` 重开同一目录。在 bbolt 删除前缀+写 marker 事务 callback 内 `SIGKILL` 自己时，前缀删除与 marker 必须一起回滚，重开 snapshot+tail 数据逐项一致，重试 compaction 成功且无前缀残留。在事务已提交、内存 marker 尚未发布时写 ready 文件再 `SIGKILL` 自己时，重开后 durable marker 与删除后的 WAL 前缀都在，数据正确，幂等重试和第二次重开 commit/applied 水位正确。`compactWALWithHook` 只暴露该包内测试边界，生产两处 hook 均为 nil。该证据是进程强杀而非掉电：页缓存仍在，不覆盖 torn write、目录 fsync 返回失败或物理页缩小。
+
 ## writerlease domain 状态镜像
 
 `writerlease.SnapshotState` 已能捕获完整 domain 状态，而不只是当前活动 lease：lease 记录（含绝对 `Expires`）、全局 `fence`、全局事件 `epoch` 和最后 applied Authority 序号原子地从同一读锁视图取得。`RestoreSnapshotState` 只允许 fresh manager，并校验版本、容量、identity/range、fence/epoch、租约冲突和 watermark 关系；恢复过的 manager 拒绝第二个镜像，因此进程内不会用旧镜像回退状态。
