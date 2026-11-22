@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -99,6 +100,7 @@ type result struct {
 	TimedBytes       int64             `json:"timed_bytes,omitempty"`
 	ListExpected     int64             `json:"list_expected,omitempty"`
 	ListUnique       int64             `json:"list_unique,omitempty"`
+	ListUniqueInodes int64             `json:"list_unique_inodes,omitempty"`
 	CPUUserNS        int64             `json:"cpu_user_ns"`
 	CPUSystemNS      int64             `json:"cpu_system_ns"`
 	MaxRSSBytes      int64             `json:"max_rss_bytes"`
@@ -113,44 +115,47 @@ type result struct {
 }
 
 type worker struct {
-	client         *clusterfs.Client
-	action         string
-	prefix         string
-	dataset        string
-	datasetWriters int
-	flat           bool
-	worker         int
-	workers        int
-	start          int
-	count          int
-	payloadBytes   int
-	salt           uint64
-	route          string
-	renameFrom     string
-	renameTo       string
-	path           string
-	sharedBytes    int64
-	sampleEvery    int
-	randomize      bool
-	population     int
-	ctx            context.Context
-	requested      int
-	ops            int
-	failures       int
-	bytes          int64
-	pages          int64
-	entries        int64
-	verified       int64
-	hist           *latencyHistogram
-	checkHash      hash.Hash
-	checksumBytes  int64
-	checks         map[string]string
-	dirCache       map[string]uint64
-	measureStart   time.Time
-	measureFinish  time.Time
-	timedBytes     int64
-	listExpected   int64
-	listUnique     int64
+	client           *clusterfs.Client
+	action           string
+	prefix           string
+	dataset          string
+	datasetWriters   int
+	flat             bool
+	worker           int
+	workers          int
+	start            int
+	count            int
+	payloadBytes     int
+	salt             uint64
+	route            string
+	renameFrom       string
+	renameTo         string
+	path             string
+	sharedBytes      int64
+	sampleEvery      int
+	randomize        bool
+	population       int
+	barrier          string
+	ctx              context.Context
+	requested        int
+	ops              int
+	failures         int
+	bytes            int64
+	pages            int64
+	entries          int64
+	verified         int64
+	hist             *latencyHistogram
+	checkHash        hash.Hash
+	checksumBytes    int64
+	checks           map[string]string
+	dirCache         map[string]uint64
+	measureStart     time.Time
+	measureFinish    time.Time
+	timedBytes       int64
+	listExpected     int64
+	listUnique       int64
+	listUniqueInodes int64
+	inodeList        string
 }
 
 func run() (resultData result, runErr error) {
@@ -177,6 +182,7 @@ func run() (resultData result, runErr error) {
 	population := flag.Int("population", 0, "dataset population for randomized traversal; 0 means count*workers")
 	barrier := flag.String("barrier", "", "coordination directory")
 	resultPath := flag.String("result", "", "result JSON path")
+	inodeList := flag.String("inode-list", "", "binary sorted list of observed inodes for global list validation")
 	timeout := flag.Duration("timeout", 6*time.Hour, "whole worker deadline")
 	flag.Parse()
 	resultOutput = *resultPath
@@ -203,6 +209,9 @@ func run() (resultData result, runErr error) {
 	if (*action == "range_write" || *action == "verify_shared" || *action == "prepare_shared") && *sharedPath == "" {
 		return fail(errors.New("shared file actions require -path"))
 	}
+	if *action == "list" && *inodeList == "" {
+		return fail(errors.New("list requires -inode-list for cross-worker validation"))
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
 	cfg, err := cluster.LoadConfig(*credentials)
@@ -226,8 +235,9 @@ func run() (resultData result, runErr error) {
 		worker: *workerIndex, workers: *workerCount, start: *start, count: *count, payloadBytes: *payloadBytes,
 		salt: *salt, route: *route, renameFrom: *renameFrom, renameTo: *renameTo, path: *sharedPath,
 		sharedBytes: *sharedBytes, sampleEvery: *sampleEvery, randomize: *randomize, population: *population,
-		ctx: ctx, requested: *count,
-		hist: newLatencyHistogram(), checks: make(map[string]string), dirCache: make(map[string]uint64)}
+		barrier: *barrier, ctx: ctx, requested: *count,
+		inodeList: *inodeList,
+		hist:      newLatencyHistogram(), checks: make(map[string]string), dirCache: make(map[string]uint64)}
 	if w.randomize {
 		w.checks["query_pattern"] = "deterministic-affine-random"
 		w.checks["population"] = strconv.Itoa(w.population)
@@ -256,6 +266,7 @@ func run() (resultData result, runErr error) {
 	resultData.TimedBytes = w.timedBytes
 	resultData.ListExpected = w.listExpected
 	resultData.ListUnique = w.listUnique
+	resultData.ListUniqueInodes = w.listUniqueInodes
 	resultData.ChecksumBytes = w.checksumBytes
 	if w.checkHash != nil {
 		resultData.Checksum = hex.EncodeToString(w.checkHash.Sum(nil))
@@ -277,6 +288,77 @@ func waitFile(ctx context.Context, path string) error {
 	defer ticker.Stop()
 	for {
 		if _, err := os.Stat(path); err == nil {
+			return nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
+	}
+}
+
+func syncSetupBarrier(ctx context.Context, barrier string, worker, workers int) error {
+	if barrier == "" {
+		return errors.New("sync setup barrier directory is empty")
+	}
+	if workers < 1 || worker < 0 || worker >= workers {
+		return fmt.Errorf("invalid sync setup barrier worker=%d workers=%d", worker, workers)
+	}
+	readyPath := filepath.Join(barrier, fmt.Sprintf("sync-setup-ready-%d", worker))
+	if err := os.WriteFile(readyPath, []byte("ready\n"), 0600); err != nil {
+		return fmt.Errorf("publish sync setup ready: %w", err)
+	}
+	observeFailure := func() error {
+		for peer := 0; peer < workers; peer++ {
+			path := filepath.Join(barrier, fmt.Sprintf("sync-setup-failed-%d", peer))
+			body, err := os.ReadFile(path)
+			if err == nil {
+				return fmt.Errorf("peer %d sync setup failed: %s", peer, strings.TrimSpace(string(body)))
+			}
+			if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+		return nil
+	}
+	if worker == 0 {
+		for peer := 1; peer < workers; peer++ {
+			ticker := time.NewTicker(5 * time.Millisecond)
+			for {
+				if err := observeFailure(); err != nil {
+					ticker.Stop()
+					return err
+				}
+				if _, err := os.Stat(filepath.Join(barrier, fmt.Sprintf("sync-setup-ready-%d", peer))); err == nil {
+					break
+				} else if !errors.Is(err, os.ErrNotExist) {
+					ticker.Stop()
+					return err
+				}
+				select {
+				case <-ctx.Done():
+					ticker.Stop()
+					return ctx.Err()
+				case <-ticker.C:
+				}
+			}
+			ticker.Stop()
+		}
+		if err := os.WriteFile(filepath.Join(barrier, "sync-setup-go"), []byte("go\n"), 0600); err != nil {
+			return fmt.Errorf("publish sync setup go: %w", err)
+		}
+		return nil
+	}
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if err := observeFailure(); err != nil {
+			return err
+		}
+		if _, err := os.Stat(filepath.Join(barrier, "sync-setup-go")); err == nil {
 			return nil
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -330,6 +412,10 @@ func (w *worker) execute() error {
 		return w.appendExisting()
 	case "rename":
 		return w.renameFiles()
+	case "cas_rename":
+		return w.casRenameFiles()
+	case "cas_race":
+		return w.casRace()
 	case "delete", "cleanup":
 		return w.deleteFiles()
 	case "remove_dirs":
@@ -581,8 +667,14 @@ func (w *worker) verifyFile(parent uint64, name string, want []byte) error {
 	return errors.Join(readErr, closeErr)
 }
 
-func (w *worker) syncOnly() error {
+func (w *worker) syncOnly() (err error) {
 	files := make([]core.DataFile, 0, w.count)
+	defer func() {
+		if err != nil && w.measureStart.IsZero() {
+			path := filepath.Join(w.barrier, fmt.Sprintf("sync-setup-failed-%d", w.worker))
+			_ = os.WriteFile(path, []byte(err.Error()+"\n"), 0600)
+		}
+	}()
 	closeAll := func() error {
 		var err error
 		for _, file := range files {
@@ -622,6 +714,11 @@ func (w *worker) syncOnly() error {
 		w.bytes += int64(len(body))
 		files = append(files, file)
 	}
+	if err := syncSetupBarrier(w.ctx, w.barrier, w.worker, w.workers); err != nil {
+		_ = closeAll()
+		return err
+	}
+	w.checks["sync_setup_barrier"] = "all workers completed Create/Write/Sync(false) setup before timed Sync(true)"
 	for _, file := range files {
 		if err := w.opBytes(int64(w.payloadBytes), func() error { return file.Sync(w.ctx, true) }); err != nil {
 			_ = closeAll()
@@ -641,7 +738,7 @@ func (w *worker) lookupOnly() error {
 			}
 			entry, err := w.client.Lookup(w.ctx, dir.Inode, name)
 			if err == nil && (entry.Kind != meta.KindFile || entry.Name != name) {
-				return fmt.Errorf("lookup returned %s/%s", entry.Name, entry.Kind)
+				return fmt.Errorf("lookup returned %s/%v", entry.Name, entry.Kind)
 			}
 			return err
 		}); err != nil {
@@ -707,6 +804,7 @@ func (w *worker) list() error {
 		return errors.New("list requires a bounded population")
 	}
 	seen := make([]uint64, (w.population+63)/64)
+	seenInodes := make(map[uint64]struct{}, w.population)
 	unique := 0
 	listDirectory := func(dir meta.Entry, directory int) error {
 		cursor := ""
@@ -717,12 +815,17 @@ func (w *worker) list() error {
 				if err != nil {
 					return err
 				}
-				w.entries += int64(len(entries))
 				if len(entries) == 0 {
 					done = true
 					return nil
 				}
 				for _, entry := range entries {
+					if entry.Kind != meta.KindFile {
+						return fmt.Errorf("list returned non-regular entry %q kind=%v", entry.Name, entry.Kind)
+					}
+					if entry.Inode == 0 {
+						return fmt.Errorf("list returned zero inode for %q", entry.Name)
+					}
 					index, ok := w.parseListIndex(entry.Name, directory)
 					if !ok || index < 0 || index >= w.population {
 						return fmt.Errorf("list returned unexpected name %q in directory %d", entry.Name, directory)
@@ -734,9 +837,14 @@ func (w *worker) list() error {
 					if seen[word]&(1<<bit) != 0 {
 						return fmt.Errorf("list returned duplicate index %d", index)
 					}
+					if _, exists := seenInodes[entry.Inode]; exists {
+						return fmt.Errorf("list returned duplicate inode %d at index %d", entry.Inode, index)
+					}
 					seen[word] |= 1 << bit
+					seenInodes[entry.Inode] = struct{}{}
 					unique++
 				}
+				w.entries += int64(len(entries))
 				cursor = entries[len(entries)-1].Name
 				return nil
 			})
@@ -776,13 +884,46 @@ func (w *worker) list() error {
 	}
 	w.listExpected = int64(expected)
 	w.listUnique = int64(unique)
+	w.listUniqueInodes = int64(len(seenInodes))
 	if unique != expected {
 		return fmt.Errorf("list identity validation expected %d entries, observed %d", expected, unique)
 	}
-	w.checks["list_exact_identity_and_uniqueness"] = "true"
+	w.checks["list_exact_name_and_per_worker_inode_uniqueness"] = "true"
 	w.checks["list_expected_entries"] = strconv.Itoa(expected)
 	w.checks["list_unique_entries"] = strconv.Itoa(unique)
+	w.checks["list_unique_inodes"] = strconv.Itoa(len(seenInodes))
+	inodes := make([]uint64, 0, len(seenInodes))
+	for inode := range seenInodes {
+		inodes = append(inodes, inode)
+	}
+	sort.Slice(inodes, func(i, j int) bool { return inodes[i] < inodes[j] })
+	if err := writeUint64Sidecar(w.inodeList, inodes); err != nil {
+		return fmt.Errorf("write inode sidecar: %w", err)
+	}
 	return nil
+}
+
+func writeUint64Sidecar(path string, values []uint64) (err error) {
+	if path == "" {
+		return errors.New("empty inode sidecar path")
+	}
+	body := make([]byte, len(values)*8)
+	for index, value := range values {
+		binary.LittleEndian.PutUint64(body[index*8:], value)
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+	n, writeErr := file.Write(body)
+	if writeErr != nil {
+		return writeErr
+	}
+	if n != len(body) {
+		return io.ErrShortWrite
+	}
+	return file.Sync()
 }
 
 func (w *worker) parseListIndex(name string, directory int) (int, bool) {
@@ -989,6 +1130,153 @@ func (w *worker) renameFiles() error {
 		}
 	}
 	return nil
+}
+
+func (w *worker) casRenameFiles() error {
+	for i := 0; i < w.count; i++ {
+		index := w.start + i
+		dirName, base := w.datasetRef(index)
+		dir, err := w.lookupDirName(dirName)
+		if err != nil {
+			return err
+		}
+		from := w.renameFrom + strings.TrimPrefix(base, "f")
+		to := w.renameTo + strings.TrimPrefix(base, "f")
+		observed, err := w.client.EntryVersion(w.ctx, dir.Inode, from)
+		if err != nil {
+			return fmt.Errorf("observe CAS source %s: %w", from, err)
+		}
+		if observed.Inode == 0 {
+			return fmt.Errorf("CAS source %s has zero inode", from)
+		}
+		if err := w.op(func() error {
+			return w.client.RenameEntryCAS(w.ctx, dir.Inode, from, dir.Inode, to, observed, meta.EntryVersion{})
+		}); err != nil {
+			return err
+		}
+		if i%1024 == 0 {
+			entry, err := w.client.Lookup(w.ctx, dir.Inode, to)
+			if err != nil {
+				return err
+			}
+			if entry.Inode != observed.Inode {
+				return fmt.Errorf("CAS destination %s inode=%d want %d", to, entry.Inode, observed.Inode)
+			}
+			if _, err = w.client.Lookup(w.ctx, dir.Inode, from); !errors.Is(err, meta.ErrNotFound) {
+				return fmt.Errorf("CAS source %s remains: %v", from, err)
+			}
+			w.verified++
+		}
+	}
+	return nil
+}
+
+func (w *worker) casRace() error {
+	if !w.flat || w.workers != 2 || w.count != 1 || w.start < 0 || w.start > 1 {
+		return errors.New("cas_race requires two workers, one operation each, and a flat two-file dataset")
+	}
+	dirName, source := w.datasetRef(w.worker)
+	if dirName != "" {
+		return errors.New("cas_race requires flat source names")
+	}
+	sourceVersion, err := w.client.EntryVersion(w.ctx, 1, source)
+	if err != nil {
+		return fmt.Errorf("observe CAS race source %s: %w", source, err)
+	}
+	if sourceVersion.Inode == 0 {
+		return fmt.Errorf("CAS race source %s has zero inode", source)
+	}
+	if err := os.WriteFile(filepath.Join(w.barrier, fmt.Sprintf("cas-ready-%d", w.worker)), []byte("ready\n"), 0600); err != nil {
+		return err
+	}
+	if w.worker == 0 {
+		if err := waitFile(w.ctx, filepath.Join(w.barrier, "cas-ready-1")); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(w.barrier, "cas-go"), []byte("go\n"), 0600); err != nil {
+			return err
+		}
+	} else if err := waitFile(w.ctx, filepath.Join(w.barrier, "cas-go")); err != nil {
+		return err
+	}
+	target := "bench-cas-race-target"
+	started := time.Now()
+	if w.measureStart.IsZero() {
+		w.measureStart = started
+	}
+	casErr := w.client.RenameEntryCAS(w.ctx, 1, source, 1, target, sourceVersion, meta.EntryVersion{})
+	w.measureFinish = time.Now()
+	w.hist.add(w.measureFinish.Sub(started))
+	w.ops++
+	outcome := "winner"
+	conflict := errors.Is(casErr, meta.ErrVersionConflict)
+	if casErr != nil && !conflict {
+		w.failures++
+		return fmt.Errorf("CAS race unexpected error: %w", casErr)
+	}
+	if conflict {
+		outcome = "loser"
+	}
+
+	entry, err := w.client.Lookup(w.ctx, 1, target)
+	if err != nil {
+		return fmt.Errorf("CAS race target missing: %w", err)
+	}
+	file, err := w.client.OpenData(w.ctx, entry.Inode)
+	if err != nil {
+		return err
+	}
+	targetBody := make([]byte, w.payloadBytes)
+	n, readErr := file.ReadAt(w.ctx, targetBody, 0)
+	closeErr := file.Close(w.ctx)
+	if readErr == io.EOF {
+		readErr = nil
+	}
+	if readErr == nil && n != len(targetBody) {
+		readErr = io.ErrUnexpectedEOF
+	}
+	if err := errors.Join(readErr, closeErr); err != nil {
+		return err
+	}
+	first, second := payload(0, w.payloadBytes, w.salt), payload(1, w.payloadBytes, w.salt)
+	var targetMatches int
+	switch {
+	case bytes.Equal(targetBody, first):
+		targetMatches = 0
+	case bytes.Equal(targetBody, second):
+		targetMatches = 1
+	default:
+		return errors.New("CAS race target payload matched neither source")
+	}
+	switch outcome {
+	case "winner":
+		if targetMatches != w.worker {
+			return fmt.Errorf("CAS winner source=%d but target payload came from %d", w.worker, targetMatches)
+		}
+		if _, err := w.client.Lookup(w.ctx, 1, source); !errors.Is(err, meta.ErrNotFound) {
+			return fmt.Errorf("CAS winner source %s remains: %v", source, err)
+		}
+		w.checks["cas_race_source_checksum"] = "absent"
+	case "loser":
+		if targetMatches == w.worker {
+			return fmt.Errorf("CAS loser source=%d unexpectedly owns target payload", w.worker)
+		}
+		own := payload(w.worker, w.payloadBytes, w.salt)
+		if err := w.verifyFile(1, source, own); err != nil {
+			return fmt.Errorf("CAS loser source verification: %w", err)
+		}
+		w.checks["cas_race_source_checksum"] = hex.EncodeToString(digest(own))
+	}
+	w.checks["cas_race_outcome"] = outcome
+	w.checks["cas_race_target_checksum"] = hex.EncodeToString(digest(targetBody))
+	w.checks["cas_race_verified"] = "true"
+	w.verified++
+	return nil
+}
+
+func digest(data []byte) []byte {
+	sum := sha256.Sum256(data)
+	return sum[:]
 }
 
 func (w *worker) deleteFiles() error {

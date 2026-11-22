@@ -3,6 +3,8 @@
 
 import importlib.util
 from pathlib import Path
+import struct
+from types import SimpleNamespace
 import tempfile
 import unittest
 
@@ -104,6 +106,29 @@ class MeasurementWindowTest(unittest.TestCase):
         self.assertIn("fallback", quality)
 
 
+class InodeSidecarTest(unittest.TestCase):
+    def write(self, root, worker, values):
+        body = b"".join(struct.pack("<Q", value) for value in values)
+        (root / f"worker-{worker}.inodes.bin").write_bytes(body)
+
+    def test_cross_worker_alias_reduces_the_global_union(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.write(root, 0, [5, 7])
+            self.write(root, 1, [7, 9])
+            result = BENCHMARK.read_inode_sidecars(root, 2, {0: 2, 1: 2})
+            self.assertEqual(result["global_unique_inodes"], 3)
+            self.assertEqual(result["files"], 2)
+            self.assertEqual(result["errors"], [])
+
+    def test_unsorted_or_duplicate_worker_sidecar_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.write(root, 0, [5, 5])
+            result = BENCHMARK.read_inode_sidecars(root, 1, {0: 2})
+            self.assertTrue(any("strictly sorted" in error for error in result["errors"]))
+
+
 class ArtifactTest(unittest.TestCase):
     def test_paths_are_distinct_and_existing_destinations_require_opt_in(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -157,13 +182,41 @@ class MeasurementSemanticsTest(unittest.TestCase):
         self.assertTrue(semantics["dataset_reuse"])
         self.assertEqual(semantics["comparison_class"], "ordered_observed_only")
 
+    def test_sync_setup_barrier_precedes_timed_window(self):
+        semantics = BENCHMARK.measurement_semantics("sync", 1.0, 0, 0)
+        self.assertIn("before the first timed Sync(true)", semantics["setup_barrier"])
+        self.assertIsNone(BENCHMARK.measurement_semantics("write", 1.0, 0, 0)["setup_barrier"])
+
+    def test_sync_setup_bytes_are_not_lost_from_untimed_coverage(self):
+        self.assertEqual(BENCHMARK.setup_or_untimed_bytes("sync", 262_144, 262_144), 262_144)
+        self.assertEqual(BENCHMARK.setup_or_untimed_bytes("write", 262_144, 196_608), 65_536)
+
     def test_object_limit_wording_tracks_observed_high_water(self):
         reached = BENCHMARK.object_limit_resolution(
             BENCHMARK.MAX_OBJECTS, 0, BENCHMARK.MAX_OBJECTS
         )
         self.assertIn("was reached", reached)
+        self.assertIn("Physical RF3 object files", reached)
         smoke = BENCHMARK.object_limit_resolution(5_000, 0, 5_000)
         self.assertIn("did not reach", smoke)
+
+    def test_evidence_owns_no_one_million_cell(self):
+        runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+        plan = runner.plan_evidence()
+        self.assertNotIn("metadata_1m_actions", plan["matrix"])
+        self.assertIn("separate cap1m", plan["cap_scale"])
+        runner.args = SimpleNamespace(profile="evidence")
+        unrun = runner.not_run()
+        cap_scale = next(item for item in unrun if 1_000_000 in item["scales"])
+        self.assertIn("separate fresh-cluster cap1m", cap_scale["reason"])
+
+    def test_cap_profile_and_cas_matrix_are_explicit(self):
+        self.assertEqual(
+            BENCHMARK.CAP_1M_MATRIX["actions"],
+            {"lookup": [32], "stat": [32], "list": [1]},
+        )
+        self.assertEqual(BENCHMARK.EVIDENCE_MATRIX["cas_scale_all_concurrency"], 1_000)
+        self.assertEqual(BENCHMARK.EVIDENCE_MATRIX["cas_10k_concurrency"], [1, 32])
 
 
 class ReportTest(unittest.TestCase):
@@ -186,7 +239,7 @@ class ReportTest(unittest.TestCase):
             "ports": {}, "work_directory": "/tmp/work", "commands": {}, "actual_matrix": {},
             "observed_concurrency_cells": [], "writer_processes_started": 2,
             "measurement_domains": {"raft_commit_latency": {"status": "unsupported"}},
-            "rf3_verification": {"status": "partial", "verified_checkpoints": []},
+            "rf3_verification": {"status": "spot_check_content_correlation_only", "verified_checkpoints": []},
             "stages": [{"key": "s", "results_directory": "/tmp/raw",
                          "worker_commands": ["raw"], "worker_results": ["raw"],
                          "worker_command_template": ["repeated", "command"]}],
@@ -199,7 +252,9 @@ class ReportTest(unittest.TestCase):
         self.assertNotIn("worker_commands", compact["stages"][0])
         self.assertNotIn("worker_command_template", compact["stages"][0])
         self.assertEqual(compact["observed_concurrency_cells"], [])
-        self.assertEqual(compact["rf3_verification"]["status"], "partial")
+        self.assertEqual(
+            compact["rf3_verification"]["status"], "spot_check_content_correlation_only"
+        )
 
 
 if __name__ == "__main__":

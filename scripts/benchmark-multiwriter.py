@@ -5,11 +5,12 @@ The runner owns one Gateway, three independent Meta Raft voters, three RF3 Data
 processes and an independent Auth process. Every workload invocation is a
 separate Go SDK process. It never talks to or signals an unowned cpfs process.
 
-The full matrix intentionally limits 1M metadata reads to concurrency 1 and 32,
-and data mutations to 1k/10k (plus one 100k/32 case). The dedicated cap1m
-profile proves the flat million-file cap and c=32 reads on a fresh cluster.
-These are explicit resource bounds, not omitted-success claims; the emitted
-plan records them.
+The evidence profile keeps every dataset below the cap envelope and the
+dedicated cap1m profile proves the flat million-file cap, c=32 reads and an
+identity-checked c=1 list on a fresh cluster. The two profiles are separate
+resources: no cap1m result is inferred from the evidence profile. These are
+explicit resource bounds, not omitted-success claims; the emitted plan records
+them.
 """
 import argparse
 from collections import Counter, defaultdict
@@ -22,6 +23,7 @@ import secrets
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -73,6 +75,62 @@ def global_measurement_window(start_ns, finish_ns, fallback_seconds):
     return first, last, (last - first) / 1e9, (
         "global first timed-operation start to last timed-operation finish across all workers"
     )
+
+
+def setup_or_untimed_bytes(action, bytes_done, timed_bytes):
+    """Separate setup coverage from timed Sync(true) coverage.
+
+    Sync workers report ``bytes`` for the pre-barrier Create/Write/Sync(false)
+    setup and report their timed Sync(true) coverage separately. Other actions
+    report total coverage in ``bytes`` and their timed subset in ``timed_bytes``.
+    """
+    if action == "sync":
+        return int(bytes_done)
+    return max(0, int(bytes_done) - int(timed_bytes))
+
+
+def read_inode_sidecars(worker_directory, workers, result_counts):
+    """Read sorted per-worker uint64 sidecars and prove a global unique inode union."""
+    errors = []
+    inodes = set()
+    files = 0
+    total_bytes = 0
+    transcript = hashlib.sha256()
+    worker_directory = Path(worker_directory)
+    for worker in range(workers):
+        path = worker_directory / f"worker-{worker}.inodes.bin"
+        try:
+            body = path.read_bytes()
+        except OSError as exc:
+            errors.append(f"missing inode sidecar worker-{worker}: {exc}")
+            continue
+        if len(body) % 8:
+            errors.append(f"malformed inode sidecar worker-{worker} bytes={len(body)}")
+            continue
+        values = [value[0] for value in struct.iter_unpack("<Q", body)]
+        if len(values) != result_counts.get(worker, -1):
+            errors.append(
+                f"sidecar/result inode count mismatch worker-{worker} "
+                f"sidecar={len(values)} result={result_counts.get(worker)}"
+            )
+            continue
+        if any(value == 0 for value in values):
+            errors.append(f"zero inode in sidecar worker-{worker}")
+            continue
+        if any(left >= right for left, right in zip(values, values[1:])):
+            errors.append(f"sidecar worker-{worker} is not strictly sorted with unique inodes")
+            continue
+        inodes.update(values)
+        files += 1
+        total_bytes += len(body)
+        transcript.update(body)
+    return {
+        "global_unique_inodes": len(inodes),
+        "files": files,
+        "bytes": total_bytes,
+        "sha256_of_concatenated_worker_sidecars": transcript.hexdigest(),
+        "errors": errors,
+    }
 
 
 def resolve_artifact_paths(report, summary, work):
@@ -127,12 +185,13 @@ EVIDENCE_MATRIX = {
     "all_concurrency": [1, 2, 4, 8, 16, 32],
     "metadata_scales_all_concurrency": [1_000, 10_000],
     "metadata_100k_concurrency": [1, 32],
-    "metadata_1m_actions": {"lookup": [32], "stat": [32], "list": [1], "open": []},
     "mutation_scales_all_concurrency": [1_000, 10_000],
     "mutation_large_scale": 100_000,
     "mutation_large_concurrency": [32],
     "data_scales_all_concurrency": [1_000, 10_000],
     "data_large_read_scale": 100_000,
+    "cas_scale_all_concurrency": 1_000,
+    "cas_10k_concurrency": [1, 32],
     "chunk_scale": 1_048_576,
     "chunk_cells": {
         1_000: [1, 2, 4, 8, 16, 32],
@@ -146,7 +205,11 @@ EVIDENCE_MATRIX = {
 CAP_1M_MATRIX = {
     "file_count": 1_000_000,
     "seed_concurrency": 32,
-    "actions": {"lookup": [32], "stat": [32], "list": [1]},
+    "actions": {
+        "lookup": [32],
+        "stat": [32],
+        "list": [1],
+    },
 }
 
 
@@ -467,15 +530,22 @@ def measurement_semantics(action, effective_seconds, pages, entries):
         "pages_per_second": round(pages / effective_seconds, 3) if is_list and effective_seconds > 0 else None,
         "entries_per_page": round(entries / pages, 3) if is_list and pages else None,
         "comparison_class": "ordered_observed_only",
-        "dataset_reuse": action in {"random_write", "append", "rename"},
+        "dataset_reuse": action in {"random_write", "append", "rename", "cas_rename"},
+        "setup_barrier": (
+            "all writers publish setup-ready after every Create/Write/Sync(false) and wait for the "
+            "worker-0 go marker before the first timed Sync(true)"
+            if action == "sync" else None
+        ),
     }
 
 
 def object_limit_resolution(files_high_water, directories_high_water, entries_high_water):
     reached = files_high_water == MAX_OBJECTS and directories_high_water == 0 and entries_high_water == MAX_OBJECTS
     return (
-        "regular files, benchmark-created directories, total namespace entries, and measured operation "
-        "records are separately enforced at <=1,000,000; this run observed "
+        "Regular files, benchmark-created directories, total namespace entries, and measured operation "
+        "records are separately enforced at <=1,000,000. The volume-root inode is excluded from these "
+        "named-entry counters. Physical RF3 object files and cumulative RPCs are diagnostics, not cap "
+        "domains. This run observed "
         f"files_high_water={files_high_water}, directories_high_water={directories_high_water}, "
         f"namespace_entries_high_water={entries_high_water}. "
         + ("The flat 1,000,000-file cap-scale condition was reached."
@@ -559,15 +629,17 @@ class Benchmark:
             logical = 512 << 20
             metadata = 1 << 30
         elif self.args.profile == "cap1m":
-            # One flat million-file namespace plus replicated Raft metadata;
-            # no client data objects are created by this profile.
-            logical = 0
+            # One flat million-file namespace plus replicated Raft metadata.
+            # A small shared-range correctness workload is created and removed
+            # before the cap seed; its physical objects are not namespace files.
+            logical = 1 << 30
             metadata = 32 << 30
         elif self.args.profile == "evidence":
-            # Conservative upper bound for 1k/10k data write, overwrite, append,
-            # 100k read seed, 1MiB chunk cells and the empty 1M metadata tree.
+            # Conservative upper bound for the 1k/10k matrix, 100k read seed,
+            # 1MiB chunk cells and bounded CAS rename cells. The 1M namespace
+            # deliberately belongs to the separate cap1m profile.
             logical = 5 << 30
-            metadata = 12 << 30
+            metadata = 6 << 30
         else:
             # The broader full matrix retains larger mutable/96k chunk data and
             # adds 1M create/delete workloads; reserve for >4x RF3/object overhead.
@@ -1018,6 +1090,8 @@ class Benchmark:
                 argv += ["-population", str(population)]
             if flat:
                 argv += ["-flat"]
+            if action == "list":
+                argv += ["-inode-list", str(stage_dir / f"worker-{worker}.inodes.bin")]
             writer_argv.append(self.recorded(argv))
             process = OwnedProcess(
                 f"{key}-writer-{worker}", argv, stage_dir, self.env, record_command=self.recorded(argv)
@@ -1073,12 +1147,14 @@ class Benchmark:
         histogram = Counter()
         operations = failures = bytes_done = pages = entries = verified = checksum_bytes = 0
         go_num_gc = go_pause_ns = writer_cpu_ns = 0
+        go_heap_alloc_bytes = go_heap_sys_bytes = 0
         measurement_seconds_max = exec_seconds_max = 0.0
         measure_start_ns = []
         measure_finish_ns = []
         timed_bytes = 0
         checksums = []
         checks = {}
+        cas_race_outcomes = []
         for item in results:
             operations += int(item.get("operations", 0))
             failures += int(item.get("failures", 0))
@@ -1089,6 +1165,8 @@ class Benchmark:
             checksum_bytes += int(item.get("checksum_bytes", 0))
             go_num_gc += int(item.get("go_num_gc", 0))
             go_pause_ns += int(item.get("go_gc_pause_ns", 0))
+            go_heap_alloc_bytes += int(item.get("go_heap_alloc_bytes", 0))
+            go_heap_sys_bytes += int(item.get("go_heap_sys_bytes", 0))
             writer_cpu_ns += int(item.get("cpu_user_ns", 0)) + int(item.get("cpu_system_ns", 0))
             measurement_seconds_max = max(measurement_seconds_max, float(item.get("measurement_seconds", 0)))
             exec_seconds_max = max(exec_seconds_max, float(item.get("exec_seconds", 0)))
@@ -1101,6 +1179,13 @@ class Benchmark:
                 checksums.append(item["checksum_sha256"])
             for name, value in (item.get("checks") or {}).items():
                 checks[name] = value
+            if action == "cas_race":
+                cas_race_outcomes.append({
+                    "worker": int(item.get("worker", -1)),
+                    "outcome": (item.get("checks") or {}).get("cas_race_outcome"),
+                    "target_checksum": (item.get("checks") or {}).get("cas_race_target_checksum"),
+                    "source_checksum": (item.get("checks") or {}).get("cas_race_source_checksum"),
+                })
             for bucket in item.get("latency_buckets") or []:
                 if isinstance(bucket, dict):
                     upper, amount = bucket.get("upper_us", 0), bucket.get("count", 0)
@@ -1112,10 +1197,39 @@ class Benchmark:
         expected = requested if action != "list" else requested
         list_expected = sum(int(item.get("list_expected", 0)) for item in results)
         list_unique = sum(int(item.get("list_unique", 0)) for item in results)
+        list_unique_inodes_per_worker = sum(int(item.get("list_unique_inodes", 0)) for item in results)
+        inode_sidecars = {
+            "global_unique_inodes": 0,
+            "files": 0,
+            "bytes": 0,
+            "sha256_of_concatenated_worker_sidecars": None,
+            "errors": [],
+        }
+        if action == "list":
+            result_inodes = {
+                int(item.get("worker", -1)): int(item.get("list_unique_inodes", 0))
+                for item in results
+            }
+            inode_sidecars = read_inode_sidecars(stage_dir, workers, result_inodes)
+            errors.extend(f"{key}: {message}" for message in inode_sidecars["errors"])
+        list_global_unique_inodes = int(inode_sidecars["global_unique_inodes"])
         if action == "list":
             success = (not errors and measured == expected and list_expected == expected and
                        list_unique == expected and
-                       all(item.get("checks", {}).get("list_exact_identity_and_uniqueness") == "true"
+                       list_unique_inodes_per_worker == expected and
+                       list_global_unique_inodes == expected and
+                       int(inode_sidecars["files"]) == workers and
+                       all(item.get("checks", {}).get(
+                               "list_exact_name_and_per_worker_inode_uniqueness") == "true"
+                           for item in results))
+        elif action == "cas_race":
+            success = (not errors and measured == 2 and
+                       sorted(outcome.get("outcome") for outcome in cas_race_outcomes) == ["loser", "winner"] and
+                       all(item.get("checks", {}).get("cas_race_verified") == "true" for item in results))
+        elif action == "sync":
+            success = (not errors and measured == expected and
+                       all(item.get("checks", {}).get("sync_setup_barrier") ==
+                           "all workers completed Create/Write/Sync(false) setup before timed Sync(true)"
                            for item in results))
         else:
             success = not errors and measured == expected
@@ -1130,6 +1244,7 @@ class Benchmark:
             "action": action,
             "scale": scale_value,
             "scale_kind": "operations" if scale_label is not None else "namespace-population",
+            "seeded_dataset_population": 0 if scale_label is not None else int(population or 0),
             "concurrency": workers,
             "operations": measured,
             "requested": expected,
@@ -1142,6 +1257,7 @@ class Benchmark:
             "errors": errors,
             "bytes": bytes_done,
             "timed_bytes": timed_bytes,
+            "setup_or_untimed_bytes": setup_or_untimed_bytes(action, bytes_done, timed_bytes),
             "MiB": round(bytes_done / (1 << 20), 6),
             "timed_MiB": round(timed_bytes / (1 << 20), 6),
             "wall_seconds": round(wall, 6),
@@ -1162,7 +1278,9 @@ class Benchmark:
             "throughput_byte_basis": (
                 "coverage bytes of explicit Sync(true) calls across distinct files; server --sync-mode backend "
                 "means setup Writes/Sync(false) and later Close are backend durable, so this is an idempotent "
-                "barrier cost, not first-time upload throughput; setup duration is outside the global window"
+                "barrier cost, not first-time upload throughput. Setup bytes are excluded, all workers complete "
+                "setup before worker 0 releases timed Sync(true), and the union window therefore starts after "
+                "every worker's setup barrier"
                 if action == "sync" else
                 "bytes moved or durably covered inside timed operations; excludes setup bytes"
             ),
@@ -1171,7 +1289,21 @@ class Benchmark:
             "verified_operations": verified,
             "list_expected_entries": list_expected if action == "list" else None,
             "list_unique_entries": list_unique if action == "list" else None,
+            "list_unique_inodes_per_worker_sum": list_unique_inodes_per_worker if action == "list" else None,
+            "list_global_unique_inodes": list_global_unique_inodes if action == "list" else None,
+            "list_global_inode_uniqueness_verified": (
+                list_global_unique_inodes == expected if action == "list" else None
+            ),
+            "list_inode_sidecars": {
+                "files": inode_sidecars["files"],
+                "bytes": inode_sidecars["bytes"],
+                "sha256_of_concatenated_worker_sidecars": (
+                    inode_sidecars["sha256_of_concatenated_worker_sidecars"]
+                ),
+                "encoding": "per-worker strictly sorted little-endian uint64 inode arrays under the isolated stage directory",
+            } if action == "list" else None,
             "checks": checks,
+            "cas_race_outcomes": cas_race_outcomes if action == "cas_race" else None,
             "confirmation_boundary": self.boundary_for(action),
             "query_pattern": "random affine permutation" if randomize else "deterministic sequential partition",
             "started_utc": stage_started_utc,
@@ -1181,6 +1313,8 @@ class Benchmark:
                 "gc_pause_ns": go_pause_ns,
                 "cpu_seconds": writer_cpu_ns / 1e9,
                 "max_rss_bytes_sum": sum(int(item.get("max_rss_bytes", 0)) for item in results),
+                "heap_alloc_bytes_sum": go_heap_alloc_bytes,
+                "heap_sys_bytes_sum": go_heap_sys_bytes,
             },
             "results_directory": str(stage_dir),
             "worker_command_template": writer_argv[0] if writer_argv else None,
@@ -1218,6 +1352,16 @@ class Benchmark:
             "list": "authoritative paginated ReadDirectory through Gateway; entries are counted, latency is per page",
             "create": "authoritative strict metadata Create RPC; RF3 data is not involved",
             "rename": "authoritative strict metadata RenameEntry RPC",
+            "cas_rename": (
+                "public SDK EntryVersion observation is setup outside the timed operation; the reported "
+                "operation is RenameEntryCAS to an absent destination with source and destination version "
+                "preconditions committed through authoritative Meta"
+            ),
+            "cas_race": (
+                "two independent SDK processes observe distinct sources and then race RenameEntryCAS into "
+                "the same absent destination; exactly one Meta version conflict is expected, followed by "
+                "full target and surviving-source payload verification"
+            ),
             "delete": "authoritative strict metadata Unlink; successful op verified by sampled absence lookup",
             "write": "CreateData + WriteAt + File.Sync(true) + Close; RF3 object receipts and Meta mapping commit complete before success",
             "chunk_write": "same as write with one full 1MiB chunk payload per object; not a direct Data-object API",
@@ -1228,12 +1372,12 @@ class Benchmark:
         }
         return values.get(action, "see action semantics")
 
-    def seed_dataset(self, dataset, count, payload_bytes, salt, empty=False, flat=False):
+    def seed_dataset(self, dataset, count, payload_bytes, salt, empty=False, flat=False, workers=32):
         key = f"seed-{dataset}"
-        eprint(f"seed {dataset}: {count} files, {payload_bytes} bytes")
+        eprint(f"seed {dataset}: {count} files, {payload_bytes} bytes, workers={workers}")
         action = "seed_meta" if empty else "seed_data"
         return self.run_workers(
-            key, action, count, 32, prefix=dataset, payload_bytes=payload_bytes, salt=salt,
+            key, action, count, workers, prefix=dataset, payload_bytes=payload_bytes, salt=salt,
             sample_every=0 if empty else max(1, count // 64), requested=count, setup=True, flat=flat,
         )
 
@@ -1390,8 +1534,10 @@ class Benchmark:
             lambda: all((barrier / f"ready-{i}").exists() for i in range(2)),
             procs, 60,
         )
+        sampler = ProcSampler(procs).start()
         (barrier / "start").write_text("")
         range_results = []
+        go_num_gc = go_pause_ns = writer_cpu_ns = 0
         for process, result_path in zip(procs, result_paths):
             process.process.wait(timeout=max(1, min(self.args_stage_timeout, self.remaining_budget())))
             process.log.close()
@@ -1401,6 +1547,9 @@ class Benchmark:
             if item.get("error") or int(item.get("failures", 0)) != 0 or int(item.get("bytes", 0)) != 16 << 20:
                 raise RuntimeError(f"correctness range writer mismatch: {item}")
             range_results.append(item)
+            go_num_gc += int(item.get("go_num_gc", 0))
+            go_pause_ns += int(item.get("go_gc_pause_ns", 0))
+            writer_cpu_ns += int(item.get("cpu_user_ns", 0)) + int(item.get("cpu_system_ns", 0))
             measurement_seconds_max = max(measurement_seconds_max, float(item.get("measurement_seconds", 0)))
             timed_bytes += int(item.get("timed_bytes", 0))
             if int(item.get("measure_start_unix_ns", 0)) > 0:
@@ -1409,6 +1558,7 @@ class Benchmark:
                 measure_finish_ns.append(int(item["measure_finish_unix_ns"]))
             for bucket in item.get("latency_buckets") or []:
                 histogram[str(int(bucket.get("upper_us", 0)))] += int(bucket.get("count", 0))
+        resources = sampler.finish()
         writers_finished = time.monotonic()
         verify = self.work / "correctness-verify.json"
         verify_result = self.run_child_direct(
@@ -1465,6 +1615,13 @@ class Benchmark:
             "worker_commands": argv_record,
             "range_writer_operations": sum(int(item.get("operations", 0)) for item in range_results),
             "query_pattern": "alternating 1MiB windows; each writer is a separate SDK process",
+            "resources": resources,
+            "writer_go": {
+                "num_gc": go_num_gc,
+                "gc_pause_ns": go_pause_ns,
+                "cpu_seconds": writer_cpu_ns / 1e9,
+                "max_rss_bytes_sum": sum(int(item.get("max_rss_bytes", 0)) for item in range_results),
+            },
         }
         self.stages.append(stage)
         self.max_measured_operations_per_stage = max(
@@ -1476,6 +1633,56 @@ class Benchmark:
         self.total_measured_operations += range_operations
         self.checks.append("two independent writers updated disjoint ranges of one inode and a third process verified the complete 32 MiB SHA-256 payload")
         self.delete_shared_file(barrier, path)
+        return stage
+
+    def run_cas_scale(self, scale, concurrency_values):
+        """Measure public-SDK conditional rename without pretending it is plain rename."""
+        self.current_scale = scale
+        for concurrency in concurrency_values:
+            dataset = f"cas{scale}c{concurrency}"
+            self.seed_dataset(dataset, scale, 0, 1, empty=True)
+            self.run_workers(
+                f"cas-rename-n{scale}-c{concurrency}", "cas_rename", scale, concurrency,
+                dataset=dataset, rename_from="f", rename_to="r",
+            )
+            self.delete_dataset(dataset, scale, rename_from="r")
+
+    def run_cas_race(self):
+        """Race two independent SDK sessions into one absent CAS destination."""
+        eprint("correctness: two independent writers race one public-SDK CAS destination")
+        count = 2
+        payload_bytes = 65536
+        salt = 0xCA5
+        dataset = "casrace"
+        target = "bench-cas-race-target"
+        self.current_scale = count
+        self.seed_dataset(dataset, count, payload_bytes, salt, empty=False, flat=True, workers=count)
+        stage = self.run_workers(
+            "correctness-cas-one-winner", "cas_race", count, count,
+            dataset=dataset, payload_bytes=payload_bytes, salt=salt, flat=True,
+            population=count, requested=count,
+        ).result
+        outcomes = stage.get("cas_race_outcomes") or []
+        winners = [item for item in outcomes if item.get("outcome") == "winner"]
+        losers = [item for item in outcomes if item.get("outcome") == "loser"]
+        if len(winners) != 1 or len(losers) != 1:
+            raise RuntimeError(f"CAS race did not produce one winner and one loser: {outcomes}")
+        stage["performance_claim"] = False
+        stage["verification"] = (
+            "both processes verified the target payload against the two deterministic source "
+            "payloads; winner source is absent, loser source and payload remain intact"
+        )
+        self.checks.append(
+            "two independent SDK processes observed distinct sources, then RenameEntryCAS into the same "
+            "absent destination produced exactly one winner, one ErrVersionConflict, intact loser source, "
+            "and full target payload verification"
+        )
+        barrier = self.work / "cas-race-delete-barrier"
+        barrier.mkdir()
+        (barrier / "start").write_text("")
+        self.delete_shared_file(barrier, target)
+        loser_source = f"{dataset}-f{int(losers[0]['worker']):010d}"
+        self.delete_shared_file(barrier, loser_source)
         return stage
 
     def run_child_direct(self, argv, result_path, barrier=None):
@@ -1506,13 +1713,14 @@ class Benchmark:
         return {
             "name": "evidence",
             "matrix": EVIDENCE_MATRIX,
-            "metadata_reads": "lookup/stat/open/list at 1k and 10k for c=1,2,4,8,16,32; 100k for c=1 and 32; 1M flat-namespace lookup/stat at c=32 and identity-checked list at c=1",
+            "metadata_reads": "lookup/stat/open/list at 1k and 10k for c=1,2,4,8,16,32; 100k for c=1 and 32",
             "metadata_mutations": "create+delete and rename at 1k/10k for all six concurrency values and at 100k/c=32",
+            "cas": "public-SDK RenameEntryCAS at 1k for all six concurrency values and 10k at c=1/32; one two-process same-destination one-winner race with full payload/source verification",
             "data": "random read/write, append and new write at 1k/10k for all six concurrency values; 100k random read at c=32; 64KiB payload and 4KiB append",
-            "setup_create_1m": "the 1M empty-file namespace is created flat under the volume root by 32 real independent SDK writer processes through strict Create RPC; it has 1,000,000 regular files and no benchmark directories, and is recorded as setup-only because the same dataset is then read rather than mutated",
-            "chunk_and_sync": "operation-only cells: 1MiB chunk writes and explicit backend Sync at representative concurrency; operations per cell capped at 128/256 and scale labels are operation counts, not seeded populations",
-            "snapshot": "one real Authority CPFSAUS1 snapshot at a live 100k-file namespace, before the journal and namespace grow toward 1M; 1M snapshot create is not attempted because the documented Authority payload ceiling is 1 GiB",
-            "omitted_reason": "The 1M read cells and setup seed are prioritized. Timed 1M create/delete/rename and 100k data mutation cells are omitted to bound retained RF3 history and wall time; actual_matrix, not_run, and skips are the only coverage authority, and missing cells must not be inferred from another scale or concurrency.",
+            "cap_scale": "not part of this profile: the separate cap1m report owns the flat 1,000,000-file seed, c=32 lookup/stat and identity-checked c=1 list; no 1M result is inferred or copied into this evidence matrix",
+            "chunk_and_sync": "operation-only cells: 1MiB chunk writes and explicit backend Sync at representative concurrency; operations per cell capped at 128/256, with seeded_dataset_population=0 and scale labels that are operation counts, not namespace populations",
+            "snapshot": "one real Authority CPFSAUS1 snapshot at a live 100k-file namespace before that dataset is deleted; 1M snapshot create is not attempted because the documented Authority payload ceiling is 1 GiB",
+            "omitted_reason": "This profile bounds retained RF3 history and wall time by stopping data mutations at 100k. Cap-scale metadata is a separate fresh-cluster cap1m run. actual_matrix, not_run, and skips are the only coverage authority, and missing cells must not be inferred from another scale or concurrency.",
         }
 
     def plan_cap_1m(self):
@@ -1522,10 +1730,13 @@ class Benchmark:
             "purpose": (
                 "Dedicated strict-cap proof on a fresh owned cluster: create exactly 1,000,000 "
                 "flat regular files with 32 independent SDK processes, then test lookup/stat at "
-                "c=32 and an identity-checked list at c=1. The seed is setup-only, not timed "
-                "Create throughput."
+                "c=32 and an exact-name, unique-inode, regular-file-only list at c=1. The seed is "
+                "setup-only, not timed Create throughput."
             ),
-            "data": "not run: this profile proves the namespace cap and cap-scale reads without retaining RF3 payload history",
+            "data": (
+                "no data-performance matrix; a fixed 32 MiB shared-range correctness file is created, "
+                "verified and removed before the flat cap seed"
+            ),
             "snapshot": "not run: snapshot create is covered by the separate evidence profile at 100k files",
         }
 
@@ -1585,6 +1796,8 @@ class Benchmark:
                          payload_bytes=1 << 20, salt=0x5555, sample_every=2)
         self.run_workers("smoke-sync-c2", "sync", 8, 2, prefix="smoke-sync", payload_bytes=65536,
                          salt=0x6666, sample_every=2)
+        self.run_cas_scale(64, (2,))
+        self.run_cas_race()
         self.snapshot("smoke-snapshot")
         self.usage("smoke-final")
 
@@ -1639,6 +1852,9 @@ class Benchmark:
         for scale in matrix["mutation_scales_all_concurrency"]:
             self.run_mutation_scale(scale, all_c)
         self.run_mutation_scale(matrix["mutation_large_scale"], matrix["mutation_large_concurrency"])
+        self.run_cas_scale(matrix["cas_scale_all_concurrency"], all_c)
+        self.run_cas_scale(10_000, matrix["cas_10k_concurrency"])
+        self.run_cas_race()
 
         rf3_checked = False
         for scale in matrix["data_scales_all_concurrency"]:
@@ -1717,22 +1933,6 @@ class Benchmark:
                                  scale_label=f"operations={cap}")
                 self.delete_dataset(prefix, cap)
 
-        # The final namespace is exactly the 1M-file dataset. It is created by
-        # 32 independent strict-Create clients; reads then prove lookup/stat/list
-        # keep working at the cap and at maximum benchmark concurrency.
-        if self.namespace_entries_live != 0:
-            raise RuntimeError(
-                "1M flat seed requires an empty namespace, "
-                f"files={self.namespace_files_live} dirs={self.namespace_directories_live}"
-            )
-        scale = 1_000_000
-        dataset = "meta1000000"
-        self.current_scale = scale
-        self.seed_dataset(dataset, scale, 0, 1, empty=True, flat=True)
-        for action, concurrency_values in matrix["metadata_1m_actions"].items():
-            for concurrency in concurrency_values:
-                self.run_workers(f"{action}-n{scale}-c{concurrency}", action, scale, concurrency,
-                                 dataset=dataset, population=scale, flat=True)
         self.usage("final")
 
     def run_full(self):
@@ -1967,15 +2167,16 @@ class Benchmark:
         }
         if self.args.profile == "evidence":
             matrix_reasons.update({
-                "1m_metadata_reads": "lookup/stat at c=32 after a 32-process flat 1M Create setup; identity-checked list at c=1 because the SDK directory cursor is global; open and other concurrency values were not run",
-                "1m_mutations": "timed create/delete/rename stop at 100k; the 1M setup itself is measured as setup-only Create evidence",
+                "1m_metadata_reads": "not in evidence: the separate cap1m profile proves flat 1M lookup/stat at c=32 and identity-checked list at c=1",
+                "1m_mutations": "timed create/delete/rename stop at 100k; no 1M mutation is inferred from cap1m",
                 "1m_data": "not run: 1M unique RF3 payloads plus retained immutable history exceed the measured device/time envelope",
                 "100k_data": "random read at c=32 only; mutable 100k data workloads were omitted to bound retained RF3 history",
+                "cas": "public EntryVersion + RenameEntryCAS; CAS cell latencies time only the RenameEntryCAS RPC, while the version observation is setup; the two-process create-if-absent race requires one version-conflict loser",
             })
         elif self.args.profile == "cap1m":
             matrix_reasons.update({
                 "1m_setup_create": "exactly 1,000,000 flat regular files created by 32 independent SDK processes; setup-only, not timed Create throughput",
-                "1m_metadata_reads": "lookup/stat at c=32 and identity-checked list at c=1 after the cap-scale seed",
+                "1m_metadata_reads": "lookup/stat at c=32 and exact-name+unique-inode identity-checked list at c=1 after the cap-scale seed",
                 "other_actions": "not run in this dedicated cap profile; actual_matrix and not_run are authoritative",
             })
         else:
@@ -1995,9 +2196,12 @@ class Benchmark:
                 "report": str(self.artifact_paths[0]),
                 "summary": str(self.artifact_paths[1]),
                 "size_sha256_manifest": str(self.artifact_paths[2]),
+                "manifest": str(self.artifact_paths[2]),
+                "paths_distinct": True,
+                "overwrite_requires_explicit_flag": True,
                 "note": (
                     "the summary embeds final report bytes/SHA256; the manifest embeds final report "
-                    "and summary bytes/SHA256; existing destinations are refused unless explicitly allowed"
+                    "and summary bytes/SHA256; report bytes cannot contain their own final digest"
                 ),
             },
             "object_limit": {
@@ -2008,12 +2212,36 @@ class Benchmark:
                     "namespace_entries_live_and_high_water",
                     "measured_operation_records_per_stage",
                 ],
+                "cap_domain_details": {
+                    "regular_files": {
+                        "enforced": True,
+                        "scope": "live and high-water named regular files created by this runner",
+                    },
+                    "directories": {
+                        "enforced": True,
+                        "scope": ("live and high-water benchmark-created directories; cap1m additionally "
+                                  "uses an exact root ReadDirectory that rejects every unexpected kind/name"),
+                    },
+                    "namespace_entries": {
+                        "enforced": True,
+                        "scope": "regular files plus benchmark-created directories, excluding the volume root",
+                    },
+                    "operation_records": {
+                        "enforced": True,
+                        "scope": "logical workload records per stage; not cumulative and not RPC count",
+                    },
+                    "backend_object_files": {
+                        "enforced": False,
+                        "scope": "observed checkpoint-only RF3 physical files; replication is reported separately",
+                    },
+                },
+                "root_directory_inode_counted": False,
                 "cap_scope_note": (
                     "The 1,000,000 limit is enforced independently for live/high-water regular files, "
                     "benchmark-created directories, total namespace entries, and logical operation records "
                     "within one stage. It is not a cumulative all-stage operation cap, an RPC cap, or a "
                     "physical RF3 backend-object cap; those values are reported separately and are not claimed "
-                    "to remain below 1,000,000."
+                    "to remain below 1,000,000. The volume root inode is not included."
                 ),
                 "operation_cap_scope": "per_stage_logical_workload_records",
                 "cumulative_operation_cap_enforced": False,
@@ -2038,6 +2266,7 @@ class Benchmark:
                     "entry is counted as one record while pagination is not counted as thousands of records"
                 ),
                 "backend_object_files_observed_peak": self.backend_object_files_peak,
+                "backend_object_files_observation_scope": "checkpoint samples only; transient peaks can be missed",
                 "backend_object_files_cap": {
                     "enforced_against_1m": False,
                     "reason": (
@@ -2062,15 +2291,17 @@ class Benchmark:
                 "shared_host_loopback": {"status": "observed", "reason": "results are not isolated peak-capacity measurements"},
             },
             "rf3_verification": {
-                "status": "partial" if self.rf3_verified else "not_run",
+                "status": "spot_check_content_correlation_only" if self.rf3_verified else "not_run",
                 "verified_checkpoints": self.rf3_verified,
                 "verified_checkpoint_count": len(self.rf3_verified),
                 "dataset_coverage_complete": False,
+                "durability_receipt_correlation_supported": False,
                 "method": "filesystem path-set difference and per-object raw SHA-256 correlation across three Data roots",
-                "receipt_semantics": "content correlation, not an API receipt transcript",
+                "receipt_semantics": "content correlation only; no API receipt transcript or per-success write-object mapping",
                 "coverage_note": (
                     "Only the explicit RF3 seed checkpoint(s) recorded in verified_checkpoints are covered. "
-                    "No later random_write, append, new write, chunk_write, or sync object set is inferred to be verified."
+                    "This does not prove RF3 durability for every successful write. No later random_write, "
+                    "append, new write, chunk_write, or sync object set is inferred to be verified."
                 ),
                 "not_verified": [
                     "later read/append dataset seed checkpoints",
@@ -2170,9 +2401,9 @@ class Benchmark:
             ]
         return [
             {
-                "actions": ["create", "delete", "rename"],
+                "actions": ["create", "delete", "rename", "lookup", "stat", "list"],
                 "scales": [1_000_000],
-                "reason": "the 1M file namespace is created by 32 independent SDK processes as setup and then read; a second timed 1M mutation matrix would exceed the retained-history and wall-time bound",
+                "reason": "the evidence profile intentionally stops at 100k; cap-scale metadata is owned by the separate fresh-cluster cap1m report and is never inferred from evidence",
             },
             {
                 "actions": ["random_write", "write", "append"],
@@ -2182,12 +2413,12 @@ class Benchmark:
             {
                 "actions": ["open"],
                 "scales": [1_000_000],
-                "reason": "1M lookup/stat/list are the representative cap-scale metadata reads; open at 1M was not measured",
+                "reason": "cap1m measures lookup/stat at c=32 and an identity-checked list at c=1; 1M open is not measured",
             },
             {
-                "actions": ["chunk_write"],
+                "actions": ["chunk_write", "sync"],
                 "scales": [1_000, 10_000, 100_000],
-                "reason": "operation-only cells are capped at 128 writes; their labels are operation counts, not seeded namespace populations or 100% chunk coverage",
+                "reason": "these are operation-only cells with seeded_dataset_population=0; labels are operation counts, not seeded namespace populations or 100% chunk coverage",
             },
             {
                 "actions": ["snapshot_create"],
@@ -2306,7 +2537,6 @@ class Benchmark:
             else:
                 self.plan = self.plan_full()
             self.skips.extend([
-                {"action": "CAS", "reason": "no public files SDK or control-plane compare-and-swap primitive; internal Meta CAS is not an application API"},
                 {"action": "RAID/EC", "reason": "the reproducible RF3 topology uses three independent Local backend directories; safe RAID/EC integration is a separate layout"},
                 {"action": "SIGKILL/power loss", "reason": "this benchmark measures normal process and durability boundaries; crash/power-loss recovery is covered by separate regressions and is not claimed here"},
                 {"action": "cross-physical-host scaling", "reason": "all processes share one host and loopback TCP"},
