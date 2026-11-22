@@ -317,7 +317,8 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, t Transfer) error {
 	if err != nil {
 		return err
 	}
-	if err := s.recordInventory(r.Context(), t.Descriptor, time.Now().UTC(), true); err != nil {
+	intentProtectedUntil, err := s.recordInventory(r.Context(), t.Descriptor, time.Now().UTC(), true)
+	if err != nil {
 		return err
 	}
 	// The verified staging inode is immutable from here onward. A durable file
@@ -339,8 +340,21 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, t Transfer) error {
 	if err != nil {
 		return err
 	}
-	if err := s.recordInventory(r.Context(), t.Descriptor, time.Now().UTC(), true); err != nil {
-		return err
+	// The descriptor intent lease was committed before payload publication.
+	// Keep a second synchronous catalog commit only when publication consumed
+	// part of the configured protection window. The retained floor is TTL, or
+	// RequestTimeout when TTL is larger: successful publication must keep at
+	// least that much protection before the receipt is allowed to escape.
+	if s.inventory != nil {
+		protectedFloor := s.cfg.ProtectionTTL
+		if protectedFloor > s.cfg.RequestTimeout {
+			protectedFloor = s.cfg.RequestTimeout
+		}
+		if !intentProtectedUntil.After(time.Now().UTC().Add(protectedFloor)) {
+			if _, err := s.recordInventory(r.Context(), t.Descriptor, time.Now().UTC(), true); err != nil {
+				return err
+			}
+		}
 	}
 	receipt := Receipt{Transfer: t, DurableAt: time.Now().UTC()}
 	if s.cfg.SignReceipt != nil {

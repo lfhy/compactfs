@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-23 Data PUT inventory 提交候选见[候选记录](multiwriter-data-put-inventory-candidate.md)：真实 Local/bbolt 回归证明默认新对象/已存在对象各一次 inventory writable commit，短 TTL 或慢发布仍执行第二次保护提交；发布失败、取消、descriptor-only 重启扫描、GC 过期边界和 body 取消均有真实磁盘覆盖。没有三 Meta/RF3 Data、benchmark、吞吐前后对比或性能资格，`cap1m` 未参与。
+
 2026-11-23 `/data1` 顶层散落测试工件清理：[data1-loose-cleanup-20261123i.md](data1-loose-cleanup-20261123i.md)与[精简 JSON](data1-loose-cleanup-20261123i-summary.json)记录 264 个未被 Git 引用、未被进程打开且扩展名/名称符合测试输出的顶层文件先归档到 disk4，逐文件 SHA/size/mode/mtime 零差异、`sha256sum -c` 264/264 后才删除源；逻辑 3,767,923 B，`/data1` used 净减少 6,316,032 B、inode -264。归档仍占 disk4，不是物理擦除；用户/AI/模型/FPGA/xfstests/多 Writer 证据与活动 worktree 未触碰，剩余 54 个引用或不匹配候选未处理。
 
 2026-11-23 `/data1` stale worktree registry prune 记录见[清理记录](data1-worktree-prune-20261123h.md)与[精简 JSON](data1-worktree-prune-20261123h-summary.json)：仅清除139个目标已不存在的 Git 注册，306→167，立即 dry-run 为0；没有删除、移动或改写 `/data1` 数据，`/data1` 数据空间回收为0。9个仍位于 `/data1` 的活动 worktree 与全部受保护用户/证据目录未触碰。

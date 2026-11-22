@@ -390,7 +390,7 @@ checkpoint 两遍校验 epoch，整个 inode 纯追加时从最终 manifest 借�
 
 文件传输：控制RPC获取精确短期STS计划 → HTTP body完整长度/XXH3校验 → 同inode共享DataFile下排序写入/读取 → backend sync压缩并把同一opaque表示并行上传3 Data → 校验签名持久receipt → 同步位置索引 → 核心替换引用并同步namespace。普通Write ACK只表示Meta接收；启用staging的local fsync只确认Meta本机恢复边界。未完成PUT在实际WriteAt前重新检查会话/句柄/计划门禁；Close先撤销计划，失败保留文件状态供重试。网络错误不自动重放修改。
 
-Data/Compute的请求Guard持有到完整response Flush；Data默认两分钟处理期限，兼容Meta stream受STS/计划较早期限限制。取消时设置连接读写deadline打断阻塞，再join回调并清除deadline。Data/Compute停机：在同一admission锁内置closing → 取消BaseContext与请求 → 停止并等待注册 → 十秒Shutdown，超时Close连接 → join全部已进入handler → 关闭inventory/codec/设备/状态锁；连接关闭不替代handler退出。
+Data/Compute的请求Guard持有到完整response Flush；Data默认两分钟处理期限，兼容Meta stream受STS/计划较早期限限制。取消时设置连接读写deadline打断阻塞，再join回调并清除deadline。DATA PUT在body完整校验后先持久descriptor，再提交首条inventory intent，最后发布payload；payload成功后的第二次inventory同步提交仅在首条`ProtectedUntil`不足`min(ProtectionTTL, RequestTimeout)`时执行，否则默认10m/2m配置跳过重复提交并保留首次`DurableAt`。短TTL、慢发布和续保护仍走第二次提交；两种路径都必须全持久后才返回receipt。Data/Compute停机：在同一admission锁内置closing → 取消BaseContext与请求 → 停止并等待注册 → 十秒Shutdown，超时Close连接 → join全部已进入handler → 关闭inventory/codec/设备/状态锁；连接关闭不替代handler退出。
 
 直连文件写入：取得单 inode 版本租约 → fixed/CDC rawhash 批量查询命名空间内容索引 → 命中复用 canonical Ref，miss 才编码并分配逻辑卷 → 选择同节点可达入口（双入口先签名 HEAD 探测）→ RF3 持久签名回执 → Meta 校验原规划并发布 placement → 比较原 inode 版本、保留 history 前镜像并同步新引用。失败不修改原引用，完整覆盖不需要下载旧窗口。读取逐副本/入口回退，编码和原文都验证后交付。
 

@@ -1,6 +1,7 @@
 # 未完成验收
 
 - 2026-11-23 `f97823c` cap1m 已真实 PASS 并独立验证 51 checks，但它只证明 1M 零字节 namespace 基数、c=32 lookup/stat 和 c=1 list；seed 是 setup-only，不代表带持久化的 Create 吞吐，不覆盖 1M Open/mutation/data/Sync、RAID/EC、崩溃、跨物理机、旧版单 Writer 或数据吞吐。结果绑定 `f97823c`，之后任何代码变化都必须重新运行受影响门禁。阶段 `rss_peak_sum_bytes` 是全部采样进程的 RSS 峰值之和，不能当单个 Meta/Data server 内存。验证器在首次 postflight 前修正过 seed 语义期望；资格报告使用的是修正后 SHA `05bf5d5c...c57d` 和随后生成的 verification SHA `6d0a4486...9e55`，不能引用先前草稿哈希。
+- 2026-11-23 Data PUT 第二次 inventory 提交候选只有真实 Local/bbolt、无集群证据：默认/已存在对象各1个写事务 commit，短 TTL 或慢发布仍2个；测试按 bbolt meta transaction ID 计数，不是 fsync 耗时或端到端延迟。没有三 Meta/RF3 Data、真实 SIGKILL/掉电、product benchmark 或优化前后吞吐，不能声称 PUT 延迟已改善或性能资格。条件跳过只保证 receipt 前至少保留 `min(ProtectionTTL, RequestTimeout)`，默认10m/2m路径不再把 `ProtectedUntil` 精确锚定到发布完成后的整10m；若上层 publication lease 放宽或配置改变，需重新核对此边界。
 
 - 2026-11-23 `/data1` 顶层 264 个未引用测试工件已可恢复归档并删除源（3,767,923 B 逻辑，df used -6,316,032 B，inode -264）；这只缓和根目录 clutter，不改变约 2.2 TB 主体仍是活动/受保护 `datanext2`、`tiered-vgpu`、AI/模型与 FPGA 数据。剩余 54 个 `compactfs-*`/`cpfs-*` 顶层文件被 Git 引用或不属于保守扩展名白名单，不能自动删除。归档在 disk4 仍占 4,513,792 B 分配空间；回收报告 shell 在删除后误 stat 源导致 exit 123，后置独立检查确认 264/264 archive payload、0 missing、0 source present，必须保留而不改写成一次无错误命令。
 - 2026-11-23 pprof v2 的 `--cpu-trigger first-data-write` 只有无集群静态验证：结构化 marker 在 barrier 后发出，测试证明非 Data stage 不释放 CPU、缺 marker 非成功、触发前取消可 join；但没有真实三 Meta/RF3 Data 运行，所以尚不知道 `seed-smoke-data` 的实际耗时、20 秒采样是否覆盖其工作窗口或 Data CPU 最终样本数。CPU 请求在 marker 后才开始，固有调度延迟也不保证覆盖完整短 stage；manifest 的 UTC 和样本数必须逐次核验。不得把“已触发”写成“已完整覆盖”，也不得由此给出 Data 热点、优化收益或性能资格。

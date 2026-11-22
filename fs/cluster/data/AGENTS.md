@@ -4,6 +4,7 @@
 
 - 只负责不可变对象的 HTTP PUT/GET、签名 HEAD 写入预探测、XXH3-128 校验、多入口读取与有界转发，不拥有 namespace、布局或元数据提交。
 - Server 必须显式配置 Authorize，底层要求 ImmutablePutter；body 收齐、长度和摘要核验后先持久精确 descriptor intent，再发布 payload。两者及启用时的 inventory catalog 全持久后才返回 receipt；descriptor-first 使未来崩溃残留仍可精确授权 GC。已存在表示必须重验，不用覆盖写回退。
+- 普通 PUT 的首次 inventory 写入必须在 payload 前完成；payload 成功后的第二次 writable inventory 提交只在首条 `ProtectedUntil` 已不足 `min(ProtectionTTL, RequestTimeout)` 时执行，否则默认 10m/2m 配置只保留首条同步提交。`DurableAt` 始终保留首次值，短 TTL/慢发布仍回到续保护路径；不得改成 payload-first、先返回 receipt 或无条件删除保护。真实 Local/bbolt 回归与提交计数见[候选记录](../../../docs/multiwriter-data-put-inventory-candidate.md)。
 - 校验后的 staging inode 不再写入；有 FileImporter 时优先持久原子导入，跨盘/不支持时回退 ImmutablePutter。导入后也保留 staging FD 到 handler 完成，再关闭/删除；后端共享 inode 仍有效。
 - 输入 reader 仍归调用方，Put 返回前消费。Get 返回完整验证后的字节；临时文件和后端 reader 由本层关闭，错误/取消释放槽位与文件。最大对象、并发请求和响应 header 有明确上限。
 - 内/外地址属于同一 Node；GET 竞速在合法响应头处选流并关闭败方，验证失败再有界重试。PUT 只选一个地址，不对结果未知的写隐式竞争/换入口。

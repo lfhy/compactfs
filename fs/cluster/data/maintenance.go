@@ -150,7 +150,7 @@ func (s *Server) importLocalInventory(ctx context.Context) error {
 			if err != nil || info.Size != d.EncodedSize {
 				return errors.Join(err, ErrIntegrity)
 			}
-			if err := s.recordInventory(ctx, d, info.ModTime.UTC(), false); err != nil {
+			if _, err := s.recordInventory(ctx, d, info.ModTime.UTC(), false); err != nil {
 				return err
 			}
 		}
@@ -173,16 +173,18 @@ func (s *Server) RegisterObject(ctx context.Context, d Descriptor, durableAt tim
 	if err := s.verifyExisting(ctx, d, make([]byte, 64<<10)); err != nil {
 		return err
 	}
-	return s.recordInventory(ctx, d, durableAt, false)
+	_, err := s.recordInventory(ctx, d, durableAt, false)
+	return err
 }
-func (s *Server) recordInventory(ctx context.Context, d Descriptor, durableAt time.Time, renew bool) error {
+func (s *Server) recordInventory(ctx context.Context, d Descriptor, durableAt time.Time, renew bool) (time.Time, error) {
 	if s.inventory == nil {
-		return nil
+		return time.Time{}, nil
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return time.Time{}, err
 	}
-	return s.inventory.Update(func(tx *bolt.Tx) error {
+	var protectedUntil time.Time
+	err := s.inventory.Update(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket(inventoryObjects)
 		info := ObjectInfo{Descriptor: d, DurableAt: durableAt, ProtectedUntil: time.Now().UTC().Add(s.cfg.ProtectionTTL)}
 		if old := bucket.Get([]byte(d.ObjectID)); old != nil {
@@ -191,6 +193,7 @@ func (s *Server) recordInventory(ctx context.Context, d Descriptor, durableAt ti
 				return ErrIntegrity
 			}
 			if !renew {
+				protectedUntil = existing.ProtectedUntil
 				return nil
 			}
 			info.DurableAt = existing.DurableAt
@@ -198,9 +201,11 @@ func (s *Server) recordInventory(ctx context.Context, d Descriptor, durableAt ti
 		if info.DurableAt.IsZero() {
 			info.DurableAt = time.Now().UTC()
 		}
+		protectedUntil = info.ProtectedUntil
 		b, _ := json.Marshal(info)
 		return bucket.Put([]byte(d.ObjectID), b)
 	})
+	return protectedUntil, err
 }
 
 func (s *Server) serveManagement(w http.ResponseWriter, r *http.Request) bool {
