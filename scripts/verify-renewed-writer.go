@@ -194,7 +194,9 @@ type result struct {
 	PublishedHash     string    `json:"published_hash"`
 	PublishedVolumeID string    `json:"published_volume_id"`
 	Receipts          int       `json:"receipts"`
-	ReadbackHash      string    `json:"readback_hash"`
+	CommitOutcome     string    `json:"commit_outcome"`
+	CommitError       string    `json:"commit_error,omitempty"`
+	ReadbackHash      string    `json:"readback_hash,omitempty"`
 	ReadbackVerified  bool      `json:"readback_verified"`
 	GrantTokensStable bool      `json:"grant_tokens_unchanged"`
 	GrantScopeStable  bool      `json:"grant_scope_unchanged"`
@@ -437,6 +439,7 @@ func run() (runErr error) {
 	name := flag.String("path", "", "existing one-chunk file under the namespace root")
 	payloadPath := flag.String("payload", "", "unique replacement bytes")
 	route := flag.String("route", "proxy", "direct or proxy")
+	expectCommit := flag.String("expect-commit", "success", "success or stale")
 	resultPath := flag.String("result", "", "JSON result path")
 	flag.Parse()
 	if *server == "" || *credentials == "" || *directory == "" || *name == "" || *payloadPath == "" || *resultPath == "" {
@@ -444,6 +447,9 @@ func run() (runErr error) {
 	}
 	if *route != "direct" && *route != "proxy" {
 		return errors.New("route must be direct or proxy")
+	}
+	if *expectCommit != "success" && *expectCommit != "stale" {
+		return errors.New("expect-commit must be success or stale")
 	}
 	payload, err := os.ReadFile(*payloadPath)
 	if err != nil {
@@ -484,11 +490,14 @@ func run() (runErr error) {
 		return err
 	}
 	ctl := &control{rpc: rpc, session: session}
+	ignoreExpectedLeaseLossClose := false
 	defer func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
 		defer stop()
 		_, closeErr := ctl.call(cleanup, "session.close", request{})
-		runErr = errors.Join(runErr, closeErr)
+		if !ignoreExpectedLeaseLossClose {
+			runErr = errors.Join(runErr, closeErr)
+		}
 	}()
 
 	volume, err := ctl.call(ctx, "volume", request{})
@@ -518,7 +527,9 @@ func run() (runErr error) {
 		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
 		defer stop()
 		_, closeErr := ctl.call(cleanup, "file.close", request{Handle: handle})
-		runErr = errors.Join(runErr, closeErr)
+		if !ignoreExpectedLeaseLossClose {
+			runErr = errors.Join(runErr, closeErr)
+		}
 	}()
 
 	begin, err := ctl.call(ctx, "direct.begin", request{Handle: handle, Offset: 0, Size: int64(len(payload)), GrantFormat: directGrantFormat})
@@ -646,26 +657,76 @@ func run() (runErr error) {
 	if err := waitFile(ctx, filepath.Join(*directory, "continue-commit")); err != nil {
 		return fmt.Errorf("wait before commit: %w", err)
 	}
-	if _, err := ctl.call(ctx, "direct.commit", request{Handle: handle, Lease: plan.ID, Reference: published.Object.Ref}); err != nil {
+	commitErr := func() error {
+		_, err := ctl.call(ctx, "direct.commit", request{Handle: handle, Lease: plan.ID, Reference: published.Object.Ref})
 		return err
-	}
-
-	readHash, err := readBack(ctx, *server, *route, cfg, httpClient, *name, payload)
-	if err != nil {
-		return err
+	}()
+	commitOutcome := "success"
+	if commitErr != nil {
+		commitOutcome = "error"
+		if errors.Is(commitErr, syscall.ESTALE) {
+			commitOutcome = "stale"
+		}
 	}
 	item := result{
-		Success: true, Path: *name, Inode: lookup.Entry.Inode, PayloadHash: hash,
+		Path: *name, Inode: lookup.Entry.Inode, PayloadHash: hash,
 		PreparedEpoch: previousEpoch, RenewedEpoch: plan.LeaseEpoch, Fence: plan.LeaseFence,
 		ObjectID: object.ID, PublishedHash: published.Object.Ref.ref().Hash,
 		PublishedVolumeID: published.Object.Ref.ref().DataVolumeID, Receipts: len(receipts),
-		ReadbackHash: readHash, ReadbackVerified: readHash == hash,
+		CommitOutcome:     commitOutcome,
 		GrantTokensStable: tokensStable,
 		GrantScopeStable: reflect.DeepEqual(oldNodes, newNodes) && reflect.DeepEqual(oldIncs, newIncs) &&
 			reflect.DeepEqual(oldUploads, newUploads) && reflect.DeepEqual(oldAttempts, newAttempts),
 		Completed: time.Now().UTC(),
 	}
-	return writeJSON(*resultPath, item)
+	if commitErr != nil {
+		item.CommitError = commitErr.Error()
+	}
+	if commitOutcome == "stale" {
+		if *expectCommit == "stale" {
+			ignoreExpectedLeaseLossClose = true
+			item.Success = true
+			return writeJSON(*resultPath, item)
+		}
+		if err := writeJSON(*resultPath, item); err != nil {
+			return err
+		}
+		return errors.Join(errors.New("direct.commit unexpectedly returned stale"), commitErr)
+	}
+	if commitErr != nil {
+		if err := writeJSON(*resultPath, item); err != nil {
+			return errors.Join(commitErr, err)
+		}
+		return commitErr
+	}
+
+	readHash, err := readBack(ctx, *server, *route, cfg, httpClient, *name, payload)
+	if err != nil {
+		item.CommitError = err.Error()
+		if writeErr := writeJSON(*resultPath, item); writeErr != nil {
+			return errors.Join(err, writeErr)
+		}
+		return err
+	}
+	item.ReadbackHash = readHash
+	item.ReadbackVerified = readHash == hash
+	if !item.ReadbackVerified {
+		item.CommitError = "read-back hash differs from the published payload"
+		if err := writeJSON(*resultPath, item); err != nil {
+			return errors.Join(errors.New(item.CommitError), err)
+		}
+		return errors.New(item.CommitError)
+	}
+	if *expectCommit == "success" {
+		item.Success = true
+	}
+	if err := writeJSON(*resultPath, item); err != nil {
+		return err
+	}
+	if *expectCommit != "success" {
+		return errors.New("direct.commit unexpectedly succeeded")
+	}
+	return nil
 }
 
 func main() {

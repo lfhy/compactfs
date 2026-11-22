@@ -235,6 +235,15 @@ func main() {
     if err==nil&&(read!=len(got)||!bytes.Equal(got,payload)){err=fmt.Errorf("complete read-back differs: got=%d expected=%d",read,len(payload))}
     if closeErr:=f.Close(ctx);err==nil{err=closeErr}
    }
+  case "truncate":
+   entry,e:=c.Lookup(ctx,1,os.Args[4]);if e!=nil{fail(e)}
+   f,e:=c.OpenData(ctx,entry.Inode);if e!=nil{fail(e)}
+   err=f.Truncate(ctx,offset)
+   if closeErr:=f.Close(ctx);err==nil{err=closeErr}
+  case "rename-self":
+   err=c.RenameEntry(ctx,1,os.Args[4],1,os.Args[4]+".renamed")
+  case "unlink":
+   err=c.Unlink(ctx,1,os.Args[4],meta.UnlinkNonDirectory)
   case "absent":
    if _,e:=c.Lookup(ctx,1,os.Args[4]); !errors.Is(e,meta.ErrNotFound){err=fmt.Errorf("expected absent path: %v",e)}
   default:err=fmt.Errorf("unknown SDK operation")
@@ -659,7 +668,8 @@ print(json.dumps(values))'''
     def discover(url):
         return get_json(url + '/v1/gateway/discover')
 
-    def sdk(operation, name, endpoint=None, must_fail=False, payload_file=None, offset=None):
+    def sdk(operation, name, endpoint=None, must_fail=False, payload_file=None, offset=None,
+            error_contains=None):
         started = time.monotonic()
         probe_env = dict(env, CPFS_TEST_NO_QUORUM='1' if must_fail else '0')
         argv = [root/'probe', operation, credentials/'client.json', endpoint or local_gw, name, payload_file or root/'payload']
@@ -669,7 +679,10 @@ print(json.dumps(values))'''
                                 capture_output=True, text=True, env=probe_env, timeout=20 if must_fail else 100)
         if must_fail:
             assert result.returncode > 0, 'minority accepted ' + operation + ' on ' + name
+            if error_contains is not None:
+                assert error_contains.lower() in result.stderr.lower(), (operation, error_contains, result.stderr[-2000:])
             report['operations'].append({'operation': operation, 'path': name, 'expected_rejection': True,
+                                         'expected_error_contains': error_contains,
                                          'stderr': result.stderr[-2000:], 'seconds': time.monotonic() - started})
             return
         if result.returncode:
@@ -1149,9 +1162,11 @@ print(json.dumps(values))'''
         renewed_window = 1 << 20
         renewed_old = bytes([0xC3]) * renewed_window
         renewed_new = random.Random(20261122).randbytes(renewed_window)
+        renewed_stale_new = random.Random(20261123).randbytes(renewed_window)
         report['renewed_writer_window'] = renewed_window
         report['renewed_writer_old_blake2b'] = hashlib.blake2b(renewed_old).hexdigest()
         report['renewed_writer_new_blake2b'] = hashlib.blake2b(renewed_new).hexdigest()
+        report['renewed_stale_commit_new_blake2b'] = hashlib.blake2b(renewed_stale_new).hexdigest()
         report['delayed_writer_window'] = delayed_window
         report['delayed_writer_seed_blake2b'] = hashlib.blake2b(delayed_seed).hexdigest()
         report['delayed_writer_old_blake2b'] = hashlib.blake2b(delayed_old).hexdigest()
@@ -1243,6 +1258,63 @@ print(json.dumps(values))'''
                 'initial_fence': initial_snapshot['fence'], 'renewed_fence': renewed_snapshot['fence'],
                 'initial_lease': initial_lease, 'renewed_lease': renewed_lease}
             report['checks'].append('an independent writer renews a prepared immutable upload through a durable Meta epoch, uses only the new STS for all three RF3 PUTs, publishes the object, and leaves the inode mapping unchanged until direct.commit')
+            step('hold a renewed immutable commit after publication, revoke its exact lease, and require the delayed commit to fail stale')
+            (root/'renewed-stale-old').write_bytes(renewed_new)
+            (root/'renewed-stale-new').write_bytes(renewed_stale_new)
+            sdk('write', 'renewed-stale-window.bin', payload_file=root/'renewed-stale-old')
+            sdk('read', 'renewed-stale-window.bin', payload_file=root/'renewed-stale-old')
+            stale_directory = root/'renewed-stale-upload'
+            stale_directory.mkdir()
+            stale_item = start_helper('renewed-stale-writer', root/'renewed-writer', [
+                '-server', local_gw, '-credentials', credentials/'client.json', '-route', 'proxy',
+                '-barrier', stale_directory, '-path', 'renewed-stale-window.bin',
+                '-payload', root/'renewed-stale-new', '-result', stale_directory/'result.json',
+                '-expect-commit', 'stale'])
+            wait(lambda: (stale_directory/'prepared.json').exists(),
+                 'stale-commit writer prepares a unique immutable object', [stale_item])
+            stale_prepared = json.loads((stale_directory/'prepared.json').read_text())
+            stale_initial_snapshot, stale_initial_lease = matching_lease(meta_bases[first_leader], stale_prepared)
+            assert stale_initial_lease['id'] == stale_prepared['lease_id'], stale_initial_lease
+            (stale_directory/'continue-prepared').write_text('')
+            wait(lambda: (stale_directory/'renewed.json').exists(),
+                 'stale-commit writer renews its durable lease before RF3 PUT', [stale_item])
+            stale_renewed = json.loads((stale_directory/'renewed.json').read_text())
+            assert stale_renewed['lease_id'] == stale_prepared['lease_id'] and stale_renewed['lease_fence'] == stale_prepared['lease_fence'], stale_renewed
+            assert stale_renewed['lease_epoch'] > stale_prepared['lease_epoch'], stale_renewed
+            (stale_directory/'continue-put').write_text('')
+            wait(lambda: (stale_directory/'published.json').exists(),
+                 'stale-commit writer publishes all three immutable replicas without changing the mapping', [stale_item])
+            stale_published = json.loads((stale_directory/'published.json').read_text())
+            assert len(stale_published['receipts']) == 3, stale_published
+            assert len({receipt['node_id'] for receipt in stale_published['receipts']}) == 3, stale_published
+            sdk('read', 'renewed-stale-window.bin', payload_file=root/'renewed-stale-old')
+            stale_snapshot, stale_lease = matching_lease(meta_bases[first_leader], stale_published)
+            stale_revoked = admin('revoke', meta_bases[first_leader], {
+                'id': stale_lease['id'], 'epoch': stale_lease['epoch'], 'fence': stale_lease['fence'],
+                'reason': 'published object delayed commit fencing regression'})
+            assert stale_revoked['revoked'] == 1 and stale_revoked['fence'] == stale_lease['fence'], stale_revoked
+            (stale_directory/'continue-commit').write_text('')
+            def stale_complete():
+                if (stale_directory/'result.json').exists():
+                    return True
+                if stale_item['process'].poll() is not None:
+                    raise RuntimeError('stale-commit writer exited without a result; log=' + str(root/'renewed-stale-writer.log'))
+                return False
+            wait(stale_complete, 'revoked writer sends its delayed direct.commit and records ESTALE', seconds=90)
+            stale_item['process'].wait(timeout=15)
+            if stale_item['process'].returncode:
+                raise RuntimeError('stale-commit writer failed; log=' + str(root/'renewed-stale-writer.log'))
+            stale_result = json.loads((stale_directory/'result.json').read_text())
+            assert stale_result['success'] and stale_result['commit_outcome'] == 'stale', stale_result
+            assert 'writer lease' in stale_result.get('commit_error', '').lower(), stale_result
+            assert not stale_result['readback_verified'], stale_result
+            sdk('read', 'renewed-stale-window.bin', payload_file=root/'renewed-stale-old')
+            report['renewed_stale_commit'] = {
+                'prepared': stale_prepared, 'renewed': stale_renewed, 'published': stale_published,
+                'initial_lease': stale_initial_lease, 'commit_lease': stale_lease,
+                'initial_fence': stale_initial_snapshot['fence'], 'commit_fence': stale_snapshot['fence'],
+                'revoked': stale_revoked, 'result': stale_result}
+            report['checks'].append('a writer published a new three-replica immutable object, then its exact durable lease was revoked before the delayed direct.commit; the commit returned ESTALE and the original file body remained visible')
             step('pause an independent writer, revoke its durable lease, and require its delayed commit to fail stale')
             (root/'delayed-seed').write_bytes(delayed_seed)
             (root/'delayed-seed-0').write_bytes(delayed_seed[:delayed_window])
@@ -1266,6 +1338,33 @@ print(json.dumps(values))'''
             sdk('read', 'delayed-window.bin', payload_file=root/'delayed-seed')
             report['delayed_admin_revoke'] = {'result': admin_result, 'revoked': revoked}
             report['checks'].append('a SIGSTOP-paused independent writer keeps a durable lease; an authenticated admin exact revoke makes its resumed direct.commit fail stale, while its speculative immutable PUT/publish may complete without changing the old mapping')
+            step('reject truncate while an independent writer owns a window, then truncate and read the empty file')
+            sdk('write', 'truncate-window.bin', payload_file=root/'delayed-seed')
+            sdk('read', 'truncate-window.bin', payload_file=root/'delayed-seed')
+            (root/'truncate-complete').write_bytes(delayed_seed[:delayed_window] + delayed_old)
+            (root/'truncate-empty').write_bytes(b'')
+            truncate_writer, truncate_barrier, truncate_plan = paused_writer(
+                'truncate-delayed-writer', 'truncate-window.bin', delayed_old, delayed_window, 'truncate-delay', 'success')
+            truncate_rejected = sdk('truncate', 'truncate-window.bin', payload_file=root/'truncate-empty', offset=0,
+                                    must_fail=True, error_contains='temporarily unavailable')
+            rename_rejected = sdk('rename-self', 'truncate-window.bin', payload_file=root/'truncate-empty',
+                                  must_fail=True, error_contains='temporarily unavailable')
+            unlink_rejected = sdk('unlink', 'truncate-window.bin', payload_file=root/'truncate-empty',
+                                  must_fail=True, error_contains='temporarily unavailable')
+            truncate_result = resume_writer(truncate_writer, truncate_barrier)
+            sdk('read-full', 'truncate-window.bin', payload_file=root/'truncate-complete')
+            sdk('truncate', 'truncate-window.bin', payload_file=root/'truncate-empty', offset=0)
+            sdk('read-full', 'truncate-window.bin', payload_file=root/'truncate-empty')
+            sdk('rename-self', 'truncate-window.bin', payload_file=root/'truncate-empty')
+            sdk('absent', 'truncate-window.bin', payload_file=root/'truncate-empty')
+            sdk('read-full', 'truncate-window.bin.renamed', payload_file=root/'truncate-empty')
+            sdk('unlink', 'truncate-window.bin.renamed', payload_file=root/'truncate-empty')
+            sdk('absent', 'truncate-window.bin.renamed', payload_file=root/'truncate-empty')
+            report['truncate_with_active_writer'] = {
+                'plan': truncate_plan, 'rejected': truncate_rejected,
+                'rename_rejected': rename_rejected, 'unlink_rejected': unlink_rejected,
+                'writer_result': truncate_result, 'barrier': str(truncate_barrier)}
+            report['checks'].append('a live independent write lease made truncate, rename and unlink return EAGAIN with the writer window still present; after commit, truncate/rename/unlink and fresh reads observed the exact empty-file transitions')
             step('pause a second writer across a real Meta majority partition and inspect the new leader fence generation')
             sdk('write', 'failover-window.bin', payload_file=root/'delayed-seed')
             sdk('read', 'failover-window.bin', payload_file=root/'delayed-seed')
