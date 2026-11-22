@@ -9,7 +9,7 @@
 - 卸载并停止首个服务后，以同一 metadata/backend、禁用 cache、只读重新挂接；
 - `e2fsck -fn`、只读挂载及完整文件大小/SHA-256 核对；
 - 每次停止后 NBD 设备回到 `size=0`、无 owner/holders/partitions/mounts/openers；
-- 构建使用根提交的干净 detached worktree、`CGO_ENABLED=0`、`GOWORK=off`，并核对 ELF 的 VCS revision 与 `vcs.modified=false`。
+- 构建从根提交创建一次性 shared clone 并 detached checkout，使用 `CGO_ENABLED=0`、`GOWORK=off`，再核对 ELF 的 VCS revision 与 `vcs.modified=false`。不能继续使用 linked worktree：Go 对 `.git` 指针文件不写 VCS stamp，会生成无法追溯到 revision 的 ELF。
 
 本验证只覆盖单主机用户态块导出。普通块文件系统不能被多台主机同时可写挂载，因此不证明多主机共享块盘 fencing；也不证明物理掉电、torn write、控制器缓存丢失、长期压力或吞吐。RAID/EC 与分布式 Multi-Writer 由其他 runner 验证。
 

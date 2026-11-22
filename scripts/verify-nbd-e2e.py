@@ -581,7 +581,11 @@ def source_snapshot(repo):
 def build_clean_worktree(repo, root, head, report):
     worktree = root / "src"
     try:
-        run(["git", "worktree", "add", "--detach", str(worktree), head], timeout=60, cwd=repo)
+        # Go does not stamp VCS metadata when .git is a worktree pointer file.
+        # A shared local clone checks out the same commit with a real gitdir so
+        # the preserved binary can be tied to the clean source revision.
+        run(["git", "clone", "--shared", "--no-checkout", str(repo), str(worktree)], timeout=120)
+        run(["git", "checkout", "--detach", head], timeout=60, cwd=worktree)
         observed = run(["git", "rev-parse", "HEAD"], timeout=10, cwd=worktree)["stdout"].strip()
         status = run(["git", "status", "--porcelain"], timeout=10, cwd=worktree)["stdout"]
         if observed != head or status.strip():
@@ -617,7 +621,10 @@ def build_clean_worktree(repo, root, head, report):
         report["build_worktree_error_cleanup"] = {"error": type(error).__name__ + ": " + str(error)}
         try:
             if worktree.exists():
-                run(["git", "worktree", "remove", "--force", str(worktree)], timeout=120, cwd=repo)
+                parent = root.resolve(strict=True)
+                if worktree.is_symlink() or worktree.resolve(strict=True).parent != parent:
+                    raise OwnershipError("refusing to remove a changed build checkout")
+                shutil.rmtree(worktree)
             report["build_worktree_error_cleanup"]["removed"] = not worktree.exists()
         except BaseException as cleanup:
             report["build_worktree_error_cleanup"]["cleanup_error"] = type(cleanup).__name__ + ": " + str(cleanup)

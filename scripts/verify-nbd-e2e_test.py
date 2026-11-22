@@ -139,7 +139,7 @@ class OwnershipTest(unittest.TestCase):
 
 
 class CleanBuildTest(unittest.TestCase):
-    def test_failed_build_removes_only_the_new_worktree(self):
+    def test_failed_build_removes_only_the_new_clone(self):
         with tempfile.TemporaryDirectory() as temporary:
             repo = pathlib.Path(temporary) / "repo"
             root = pathlib.Path(temporary) / "run"
@@ -152,8 +152,10 @@ class CleanBuildTest(unittest.TestCase):
             def fake_run(argv, **kwargs):
                 values = [str(value) for value in argv]
                 calls.append(values)
-                if values[:3] == ["git", "worktree", "add"]:
-                    pathlib.Path(values[4]).mkdir()
+                if values[:2] == ["git", "clone"]:
+                    pathlib.Path(values[5]).mkdir()
+                    return {"stdout": "", "stderr": "", "exit_code": 0}
+                if values[:2] == ["git", "checkout"]:
                     return {"stdout": "", "stderr": "", "exit_code": 0}
                 if values[:2] == ["git", "rev-parse"]:
                     return {"stdout": "a" * 40 + "\n", "stderr": "", "exit_code": 0}
@@ -163,9 +165,6 @@ class CleanBuildTest(unittest.TestCase):
                     return {"stdout": "go version go-test\n", "stderr": "", "exit_code": 0}
                 if values[:2] == ["go", "build"]:
                     raise RUNNER.HarnessError("synthetic build failure")
-                if values[:3] == ["git", "worktree", "remove"]:
-                    shutil.rmtree(values[4])
-                    return {"stdout": "", "stderr": "", "exit_code": 0}
                 raise AssertionError("unexpected command: " + repr(values))
 
             with mock.patch.object(RUNNER, "run", side_effect=fake_run):
@@ -175,7 +174,8 @@ class CleanBuildTest(unittest.TestCase):
             cleanup = report["build_worktree_error_cleanup"]
             self.assertTrue(cleanup["removed"])
             self.assertIn("synthetic build failure", cleanup["error"])
-            self.assertTrue(any(call[:3] == ["git", "worktree", "remove"] for call in calls))
+            self.assertTrue(any(call[:2] == ["git", "clone"] for call in calls))
+            self.assertTrue(any(call[:2] == ["git", "checkout"] for call in calls))
 
 
 class PayloadTest(unittest.TestCase):
