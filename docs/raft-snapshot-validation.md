@@ -39,6 +39,27 @@ CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft -count=1
 
 writerlease 的 `New` 已注册 participant，`CaptureSnapshot` 将完整 `SnapshotState` 绑定到 Authority cut；restore 只安装到 fresh manager。真实单节点加权 Raft 测试覆盖了 Fence/Acquire/Renew/精确 Revoke 后创建 snapshot、继续追加 tail、关闭重开并自动 restore，再验证 tail 只 Apply 一次、活动 lease/绝对期限保持、撤销 token 仍 stale。另一个 Authority 测试用两个 fake domain 验证 capture 阻塞普通 Commit、domain watermark、head 与 payload 校验，以及缺失 participant 时拒绝创建。
 
+## Fresh namespace 安装原语
+
+`fs/meta.InstallFreshNamespace` 接受一个完整 namespace interchange 镜像，并把经过验证的 bbolt、Pebble 或 native 目标安装到不存在的新路径。调用方必须已经验证 Authority payload 的域身份；本 API 可在 `NamespaceExpectation` 中额外要求精确的字节长度和 SHA-256，二者必须同时给出或不给出。结构合法但内容被替换的镜像不能靠 bbolt meta checksum 发现，因此生产接线应使用这两个字段绑定 `CPFSAUS1` 的域长度/摘要。
+
+安装器只接受已存在且本身不是 symlink 的父目录，要求 metadata 所有权锁阻止并发打开/替换；目标已存在时返回 `os.ErrExist`，不覆盖用户数据。流式输入先受 `MaxBytes` 限制并写入同目录私有临时文件，随后：
+
+- 验证 bbolt meta、freelist、HWM、page span、reachable tree、bucket root、inline bucket 和元素范围；该预检用普通有界读取，避免损坏镜像令 bbolt mmap 触发 SIGBUS。之后才运行 bbolt `tx.Check`。
+- 读取完整 namespace catalog，验证每个 scope、`namespace` replication marker/data domain 精确序号、format、VolumeID、schema/引用和 history；拒绝 staged raw-cache 引用。
+- 在同一父目录构建私有目标 engine，复制全部 bucket，执行 engine Sync、关闭、重开并再次验证完整 catalog/marker/format/VolumeID 和 records 上限。
+- 使用 Linux `RENAME_NOREPLACE` 发布文件或目录，最后同步父目录；返回 `Published` 与 `Durable` 分开确认。发布后重开失败或目录同步失败会保留可见目标并返回错误，调用方必须以持久 restore intent 前向核对，不能盲目重试安装。
+
+`Read` 本身不能被强制中断，借用的 reader 必须响应 context；bbolt 内部 `tx.Check` 也是不可打断阶段。当前 API 不注册 Authority participant、不打开最终服务句柄，也不接入生产 `StartWeightedRaft`；Raft tail 重放和无整文件摘要的 outer container 校验仍由后续启动编排负责。
+
+```bash
+CGO_ENABLED=0 GOWORK=off go test ./fs/meta -run 'TestInstallFreshNamespace|TestBoltPrecheck' -count=1
+CGO_ENABLED=0 GOWORK=off go test ./fs/meta -count=1
+CGO_ENABLED=1 GOWORK=off go test -race ./fs/meta -count=1
+```
+
+以上目标测试及包级普通测试通过；race 结果在提交前门禁中复核。测试覆盖三引擎成功安装、marker/domain/VolumeID/format/不完整 map、精确长度/摘要、截断和超限、staged raw refs、空流、已有目标保持、读取中/读取前取消和临时文件清理，并直接破坏 bbolt page range 证明预检在 mmap 前拒绝输入。
+
 ```bash
 CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority ./fs/cluster/writerlease -count=1
 CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/authority ./fs/cluster/writerlease -count=1
@@ -52,5 +73,5 @@ CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 ## 仍然明确未完成
 
 - 没有 InstallSnapshot/落后节点快照追赶，没有日志前缀压缩；因此 WAL 仍完整保留。
-- namespace/placement 尚无 fresh native DB 安装或原子 rebind，生产启动还未设置 `RestoreSnapshot`；当前服务仍依赖完整 Authority WAL 重放。writerlease 已有完整 participant，但不能单独构成可启动的三域快照。
+- namespace 已有 fresh native/bbolt/Pebble 安装原语；placement 尚无已提交的 fresh DB 安装，生产启动还未设置 `RestoreSnapshot`。当前服务仍依赖完整 Authority WAL 重放；writerlease 已有完整 participant，但不能单独构成可启动的三域快照。
 - 没有跨文件原子快照、真实断电/torn-write 故障注入或百万级 snapshot 性能数据。

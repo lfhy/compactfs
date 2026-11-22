@@ -20,10 +20,12 @@ import (
 )
 
 type BoltInspection struct {
-	VolumeID     string
-	Format       fsformat.Volume
-	StagedChunks int64
-	References   []chunk.Ref
+	VolumeID       string
+	Format         fsformat.Volume
+	StagedChunks   int64
+	Entries        int
+	HistoryEntries int
+	References     []chunk.Ref
 }
 
 type readOnlyBolt struct{ db *bolt.DB }
@@ -81,19 +83,43 @@ func InspectBoltNamespace(ctx context.Context, filename, namespaceID string) (Bo
 }
 
 func inspectBoltNamespace(ctx context.Context, filename, namespaceID string, shared bool) (result BoltInspection, err error) {
-	// bbolt can panic on deeply damaged page headers. Maintenance treats this
-	// as invalid input and leaves the live database untouched.
-	defer func() {
-		if value := recover(); value != nil {
-			err = fmt.Errorf("corrupt bbolt metadata: %v", value)
-		}
-	}()
-	db, err := bolt.Open(filename, 0o600, &bolt.Options{ReadOnly: true, Timeout: time.Second})
+	db, base, names, err := inspectBoltImage(ctx, filename)
 	if err != nil {
 		return result, err
 	}
 	defer db.Close()
-	if err := db.View(func(tx *bolt.Tx) error {
+	if !shared && len(names) > 1 {
+		return result, errors.New("shared namespace metadata requires all-namespace backup or maintenance")
+	}
+	present := false
+	for _, id := range names {
+		present = present || id == namespaceID
+	}
+	if !present {
+		return result, errors.New("namespace absent from metadata catalog")
+	}
+	return inspectNamespaceEngine(ctx, base, namespaceID)
+}
+
+// inspectBoltImage performs the page and scope-catalog checks shared by every
+// offline image reader. The caller owns the returned database handle.
+func inspectBoltImage(ctx context.Context, filename string) (db *bolt.DB, base Engine, names map[string]string, err error) {
+	defer func() {
+		if value := recover(); value != nil {
+			if db != nil {
+				_ = db.Close()
+			}
+			db, base, names, err = nil, nil, nil, fmt.Errorf("corrupt bbolt metadata: %v", value)
+		}
+	}()
+	if err = precheckBoltImage(ctx, filename, 0); err != nil {
+		return nil, nil, nil, err
+	}
+	db, err = bolt.Open(filename, 0o600, &bolt.Options{ReadOnly: true, Timeout: time.Second})
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if err = db.View(func(tx *bolt.Tx) error {
 		var first error
 		for checkErr := range tx.Check() {
 			if first == nil {
@@ -105,24 +131,20 @@ func inspectBoltNamespace(ctx context.Context, filename, namespaceID string, sha
 		}
 		return ctx.Err()
 	}); err != nil {
-		return result, err
+		_ = db.Close()
+		return nil, nil, nil, err
 	}
-	base := readOnlyBolt{db}
-	names, err := ReadNamespaces(ctx, base)
+	base = readOnlyBolt{db}
+	names, err = ReadNamespaces(ctx, base)
 	if err != nil {
-		return result, err
-	}
-	if !shared && len(names) > 1 {
-		return result, errors.New("shared namespace metadata requires all-namespace backup or maintenance")
+		_ = db.Close()
+		return nil, nil, nil, err
 	}
 	ids := make(map[string]bool, len(names))
 	for _, id := range names {
 		ids[id] = true
 	}
-	if !ids[namespaceID] {
-		return result, errors.New("namespace absent from metadata catalog")
-	}
-	if err := db.View(func(tx *bolt.Tx) error {
+	if err = db.View(func(tx *bolt.Tx) error {
 		return tx.ForEach(func(bucket []byte, _ *bolt.Bucket) error {
 			if !bytes.HasPrefix(bucket, []byte("\x00compactfs-scope-")) {
 				return nil
@@ -141,8 +163,21 @@ func inspectBoltNamespace(ctx context.Context, filename, namespaceID string, sha
 			return nil
 		})
 	}); err != nil {
-		return result, err
+		_ = db.Close()
+		return nil, nil, nil, err
 	}
+	return db, base, names, nil
+}
+
+// inspectNamespaceEngine validates one namespace through an already opened
+// engine or page-checked image. It never mutates the source.
+func inspectNamespaceEngine(ctx context.Context, base Engine, namespaceID string) (result BoltInspection, err error) {
+	defer func() {
+		if value := recover(); value != nil {
+			result = BoltInspection{}
+			err = fmt.Errorf("corrupt metadata namespace: %v", value)
+		}
+	}()
 	engine, err := Scope(base, namespaceID)
 	if err != nil {
 		return result, err
@@ -180,6 +215,7 @@ func inspectBoltNamespace(ctx context.Context, filename, namespaceID string, sha
 	} else if active {
 		return result, errors.New("snapshot has an unconsumed history journal; sync through core before export/backup")
 	}
+	result.Entries = len(snapshot.Entries)
 	seen := make(map[chunk.Ref]bool)
 	checkRefs := func(entry Entry, history bool) error {
 		for _, ref := range entry.Chunks {
@@ -225,6 +261,7 @@ func inspectBoltNamespace(ctx context.Context, filename, namespaceID string, sha
 		if v.Entry.Inode >= snapshot.NextInode {
 			return errors.New("history inode exceeds allocator")
 		}
+		result.HistoryEntries++
 		entry := v.Entry
 		entry.Chunks = v.References()
 		return checkRefs(entry, true)

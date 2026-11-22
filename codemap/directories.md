@@ -282,7 +282,7 @@ Python runner 的 `--relative-paths` 默认关闭；启用后仅非 seed 的 Go 
 
 FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 READDIR/PLUS 回复及部分消费，`directory_mount_linux_test.go` 进行可选真实挂载回归。raw 将 Get/Set/Remove xattr 交给上游 inode bridge，`xattr.go` 实现属性、名单及权限边界；持久值由共享 core/meta 管理，见[扩展属性](../docs/xattrs.md)。[旧能力应答验证](../docs/xfstests-xattr-capability-20261112.md)保留未实现阶段的原始证据。
 
-生产元数据选择与交换：`fs/meta/open.go` 选择本地 bbolt/Pebble/native，`pebble.go` 实现通用 bucket 事务，`transfer.go` 提供公共二进制快照和双向导入/迁移/恢复；`install_linux.go` 原子安装并保留替换前数据库。独立研究 Store 仍位于 meta/pebble。
+生产元数据选择与交换：`fs/meta/open.go` 选择本地 bbolt/Pebble/native，`pebble.go` 实现通用 bucket 事务，`transfer.go` 提供公共二进制快照和双向导入/迁移/恢复；`install_linux.go` 原子安装并保留替换前数据库。`namespace_install.go`/`bolt_precheck.go` 提供带精确长度/摘要、完整多空间校验、mmap 前页面预检及 Published/Durable 结果的 fresh namespace 安装；独立研究 Store 仍位于 meta/pebble。
 
 `fs/option.WithMetadata` 配置 bbolt/Pebble/native；core/filesystem.go 负责所创建数据库的失败清理与幂等 Close，metadata_test.go 验证资源所有权；跨导出 engine/CDC/恢复验证在 fs/option/export_test.go。
 
