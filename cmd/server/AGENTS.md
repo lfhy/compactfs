@@ -23,6 +23,12 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
   空 `{}`；成功输出 generation/index/term/commit/applied/bytes/SHA-256，不把描述误当成远端安装、WAL 裁剪或
   可恢复声明。`MetaServer.Run` 按精确 method 把 RPC 交给 `authority.AdminSnapshotHandler`；真实 leader 仍由
   `CreateLocalSnapshot` 的 quorum gate、participant 完整性和持久发布决定，CLI 不做自动重试或覆盖 generation。
+- `raft.go` 的 `server raft compact-wal` 只通过 admin 身份调用 `authority.raft.compact-wal`，wire 请求严格为空
+  `{}`，成功输出 typed `RaftWALCompaction` JSON。该控制方法默认关闭；Meta 只有显式传入
+  `--allow-raft-wal-compaction` 或设置 `[meta.raft] allow_wal_compaction=true` 才暴露，未启用返回 not-found 且
+  不调用 compaction。CLI 没有 index/generation/term/boundary 参数；server 继续由 Authority 的 guarded active
+  snapshot、leader、read barrier、domain watermark 和 verified proof 决定唯一 cut。启动、恢复和 snapshot 创建
+  均不自动调用。
 - `meta_snapshot_install.go` 拥有 namespace/placement 共用的 retained-backup 安装事务：完整校验 Authority
   payload 后安装同父目录 fresh candidate，要求 Published/Durable，再以唯一 backup 保留旧 target、NOREPLACE
   发布 candidate 并逐次同步父目录。journal 初始内容先写同目录私有临时文件，执行 write、fsync、close 后才以

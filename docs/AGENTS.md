@@ -2,13 +2,13 @@
 
 2026-11-22 Array 多 Writer 修复：[array-multiwriter-lock-validation.md](array-multiwriter-lock-validation.md) 保留真实 Local 两实例 Repair/Delete 复活失败、八种布局回归及独立子进程锁竞争；锁不改变 CPFSAO01/卷格式，crash 残留与旧二进制/Afero 边界明确 fail closed。
 
-2026-11-22 更新：Meta 的 pending-cut 与跨 NodeID 启动恢复已接线；运行中远端 `InstallSnapshot` 现在只在本地 `InspectLocalSnapshot` 失败而独立 `InspectSnapshotForConfig` 完整验证同一 payload、且本地 journal 可安全替换时返回精确 `ErrSnapshotRestartRequired`。weighted Meta 会在关闭 listener、Raft、native Store 和数据库后受控重开 `MetaServer.Run`，仅对 typed sentinel 做最多三次无进展重试；任一资源 close 失败则不重开并返回普通 fatal error。真实三 Meta + 三 Data 产品子进程已验证落后 follower 自动重开、restore/tail replay 和恢复 follower 当选后的读回。该路径不是活动 native hot swap，未接 WAL compaction/CLI/admin 自动触发；跨物理机、分区和掉电未验证。
+2026-11-22 更新：Meta 的 pending-cut 与跨 NodeID 启动恢复已接线；运行中远端 `InstallSnapshot` 现在只在本地 `InspectLocalSnapshot` 失败而独立 `InspectSnapshotForConfig` 完整验证同一 payload、且本地 journal 可安全替换时返回精确 `ErrSnapshotRestartRequired`。weighted Meta 会在关闭 listener、Raft、native Store 和数据库后受控重开 `MetaServer.Run`，仅对 typed sentinel 做最多三次无进展重试；任一资源 close 失败则不重开并返回普通 fatal error。真实三 Meta + 三 Data 产品子进程已验证落后 follower 自动重开、restore/tail replay 和恢复 follower 当选后的读回。该路径不是活动 native hot swap，也不会自动触发 WAL compaction；显式 admin-only 的 `server raft compact-wal` 默认关闭，跨物理机、分区和掉电未验证。
 
 README 与 performance.md 的近期基准入口按路径列出最近完整测量的日期/版本/缓存/确认边界，并链接原始 MD/JSON。本地热查询、命名修改、五盘数据及 eventual KV 分组展示；A/B配对提升与中位数之比分开。DataVolume功能去重字节不转换为吞吐，也不把旧结果改标为当前HEAD复测。
 
 [Prepared 上传重签验证](multiwriter-renew-object-validation.md)绑定三进程 strict 组中 `direct.prepare → direct.renew_object → RF3 PUT → publish → commit` 的独立 writer 流程：持久 lease epoch 6→7、三节点/upload/attempt 不变、三张新 STS 完成 durable PUT，publish 后 commit 前 mapping 仍为旧正文。原始报告留在 `/data1`；本次只执行 proxy 路由，上传 heartbeat 和已准入慢 PUT 的跨 leader 物理 GC 仍未完成。PUT 鉴权过期后的有界自动重签已由真实 net/http 协议/单元回归覆盖，尚未在该三进程报告中注入过期。
 
-[Weighted Raft 本机、InstallSnapshot 与受控自动重启验证](raft-snapshot-validation.md)记录 `utils/raft` applied 前缀捕获、临时文件校验/fsync/原子发布、bbolt anchor、restore 后 tail 一次重放及坏 payload/旧 generation/anchor 缺失 fail closed；同时记录有界远端 snapshot 分块、staging、durable commit/长度/校验、native restore 与 S+1 追赶、幂等/取消/重试及“快照不投票/不构成 Append ACK”的边界。Authority sentinel、Meta 全资源关闭与三次无进展上限、close 失败禁止重开、负控、真实三 Meta + 三 Data 子进程自动重开均有独立测试；WAL 前缀压缩和运营自动触发仍未启用。
+[Weighted Raft 本机、InstallSnapshot 与受控自动重启验证](raft-snapshot-validation.md)记录 `utils/raft` applied 前缀捕获、临时文件校验/fsync/原子发布、bbolt anchor、restore 后 tail 一次重放及坏 payload/旧 generation/anchor 缺失 fail closed；同时记录有界远端 snapshot 分块、staging、durable commit/长度/校验、native restore 与 S+1 追赶、幂等/取消/重试及“快照不投票/不构成 Append ACK”的边界。Authority sentinel、Meta 全资源关闭与三次无进展上限、close 失败禁止重开、负控、真实三 Meta + 三 Data 子进程自动重开均有独立测试；WAL 前缀压缩没有自动触发。显式 admin-only `authority.raft.compact-wal`/`cpfs server raft compact-wal` 必须由 Meta 的 `--allow-raft-wal-compaction`（或 `[meta.raft] allow_wal_compaction=true`）开启，默认 not-found；snapshot 创建不调用它。
 
 [暂停 writer 与 Fence 验证](multiwriter-delayed-writer-validation.md)绑定三进程 strict 组的独立 writer、真实 Data PUT 前 SIGSTOP、admin 精确撤销后的 ESTALE commit，以及跨多数分区和新 leader `FenceAll` 的旧窗口不发布；原始报告留在 `/data1` 隔离目录。暂停点不是已发送 commit frame；已准入的 Data PUT/publish 可以完成但 mapping 不提交，上传 heartbeat、PUT 自动重试和跨 leader 物理 GC 仍明确未完成。
 
@@ -399,7 +399,7 @@ README 与 performance.md 的近期基准入口按路径列出最近完整测量
 - spdk-array-raid0-performance-20261111.md/.json 记录相同 Array 连接五个 Local/XFS 或五个独立单盘 SPDK store 的三轮对照；FUSE spool 同为 tmpfs、对象主组同为 /data1，另列敏感性。保留各盘 RPC、完整校验与正常重启、FUSE/sidecar CPU/RSS/hugetlb 以及部署恢复证据；不同构建的算法审计不称同二进制 A/B，整对象工具 CPU 不虚拆读写，不以相同 Array 推导纯 NVMe 驱动差值。
 - spdk-array-optimization-20261111.md/.json 记录仅替换原生服务、固定 Go/Array/五个 store UUID 的三轮 A/B、B/A、A/B。分开单步诊断、独立 Go profile 和正式中位数；保留全部校验、逐盘 bdev 请求、故障 drain、实际 SDK/race、恢复部署与二进制摘要。组中位数比值不称配对收益，busy-poll CPU、生命周期 RSS、hugetlb 和物理命令分开；旧 Local 只作历史参照，不使用有分母错误的 recovery 辅助 CPU。
 
-- 当前默认部署入口weighted-deployment.md：typed MetaServer/AuthServer组装独立固定成员加权Raft，未配成员加入自身；weight改变票份额，priority仅影响等待。Gateway按Consensus.Generation/Term路由、物理路径经owner转发，region只作网络标签。全WAL暂不压缩、在线票权变更未实现，Raft在线GC拒启。两物理机仅Gateway公开的证据在weighted-crosshost-validation-20261109.md，不以功能短测宣称峰值。
+- 当前默认部署入口weighted-deployment.md：typed MetaServer/AuthServer组装独立固定成员加权Raft，未配成员加入自身；weight改变票份额，priority仅影响等待。Gateway按Consensus.Generation/Term路由、物理路径经owner转发，region只作网络标签。WAL不自动压缩，显式 admin-only 前缀回收默认关闭；在线票权变更未实现，Raft在线GC拒启。两物理机仅Gateway公开的证据在weighted-crosshost-validation-20261109.md，不以功能短测宣称峰值。
 
 - metadata-timestamps-validation-20261112.md/.json 记录三种独立时间、noatime、运行期写票据及 schema/history/journal/复制版本变化；保留双引擎 26 例的 FAIL/NOTRUN 和首次挂载 race 失败，后继孤儿、符号链接、设备能力的结果另行绑定源码，不称全套 xfstests 或吞吐测量。
 - 用户操作说明写在对应主题文档，代码导航、分层依赖与流程维护在 `codemap/`；避免复制大段地图形成不同版本。
@@ -449,7 +449,7 @@ README 与 performance.md 的近期基准入口按路径列出最近完整测量
 
 - namespace-multiuser.md 描述已实现的可选多用户：空名字/root为默认空间，init生成每空间多组AK/SK，挂载读取私有凭据而不交互。独立core/缓存和同DB前缀隔离，共用namespace/placement两域WAL；STS、Data/Compute、去重及v2协调备份均绑定空间。在线namespace/key管理以Auth DB事务与atomic内存快照发布，AK revision撤销的集群边界以--wait全体持久ACK确认；Meta在线加载空间并共享资源总预算。v3单空间恢复保留其他租户当前状态及WAL，备份保护取当前与选定并集；当前命令来自源码，旧namespace-validation保留历史版本证据。
 
-- distributed-operations.md维护在线资源、撤销、repair/rebalance、draining、GC限制及备份保护生命周期的操作顺序。cluster-maintenance-validation-20261109与read-grants-validation-20261109分别保留此前跨物理机数据故障回归和人工RTT控制计划对照，不能混称当前文件吞吐提升。
+- distributed-operations.md维护在线资源、撤销、repair/rebalance、draining、GC限制、admin-only Raft WAL 前缀回收及备份保护生命周期的操作顺序。Raft WAL compaction 默认关闭，只允许 admin 在既有 snapshot/leader/watermark/proof 门禁下显式触发，启动/恢复/snapshot 创建不自动调用。cluster-maintenance-validation-20261109与read-grants-validation-20261109分别保留此前跨物理机数据故障回归和人工RTT控制计划对照，不能混称当前文件吞吐提升。
 
 - weighted-auth.md维护默认typed AuthServer的独立Raft组、真实投票权重与priority、一次性初始hard-state及丢盘quorum恢复。初始化默认本机单成员，不承诺容错；Auth选举term、发现Consensus.Generation与STS generation分开，少数派关闭账号读写和新签票。离线raft-init整目录发布新共识材料，不隐式复制nativeDB，Auth灾备必须永久退休旧用户AK且使用新signing generation。回归注明真实HTTP与跨物理机故障的差别，不用新说明改写旧paired验证记录。
 - weighted-meta-recovery.md维护协调备份→稳定新代数authority日志→server raft-init --journal→空native多副本重建的离线恢复流程。省略journal只创建空卷材料，不得声称恢复元数据；必须隔离原voters，Auth/Data签票代数对齐及持久ACK后才恢复客户端流量。

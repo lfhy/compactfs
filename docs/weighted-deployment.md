@@ -91,7 +91,7 @@ Meta 的 namespace 和 placement 共用一条确定日志。写入确认 RF3 Dat
 
 Data 后台 repair/rebalance 会校验源对象与签名回执，然后通过同一共识日志发布 RF3 新位置；有健康备用容量时可自动恢复副本数。只剩不足三台 Data 时不确认新 RF3 写入。无需等所有历史配置 Data 重启；新盘 incarnation 必须重新上传，不能复用旧盘回执。
 
-Auth 的严格灾备、账号退休与离线 `raft-init` 见[Auth Raft](weighted-auth.md)。[Meta 灾备恢复](weighted-meta-recovery.md)须保留已校验完整应用 journal，再为新共识组生成全部成员的 genesis 投票材料；不能只把空 Raft 组指向旧 native DB。当前固定成员不支持在线修改票权，完整日志暂不压缩。Raft 模式在线物理 GC 尚未接入跨 leader 删除 fencing，启动时拒绝开启，避免旧主删除新主引用的数据。
+Auth 的严格灾备、账号退休与离线 `raft-init` 见[Auth Raft](weighted-auth.md)。[Meta 灾备恢复](weighted-meta-recovery.md)须保留已校验完整应用 journal，再为新共识组生成全部成员的 genesis 投票材料；不能只把空 Raft 组指向旧 native DB。当前固定成员不支持在线修改票权，完整日志默认不自动压缩；具备现有 active snapshot/leader/watermark/proof 条件时，可由默认关闭的 admin-only [显式 Raft WAL 前缀回收](distributed-operations.md#显式-raft-wal-前缀回收)处理，不承诺文件缩小。Raft 模式在线物理 GC 尚未接入跨 leader 删除 fencing，启动时拒绝开启，避免旧主删除新主引用的数据。
 
 ## 验证
 

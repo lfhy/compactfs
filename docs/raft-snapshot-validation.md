@@ -1,6 +1,6 @@
 # Weighted Raft 本机、有界 InstallSnapshot 与受控自动重启验证
 
-日期：2026-11-22。环境见[分布式多写验证环境](multiwriter-environment.md)。本步记录 `utils/raft` 的本机 snapshot 保存/恢复、有界远端安装原语和手动 WAL 前缀回收 primitive：leader 可把已持久化、已 applied 的 snapshot 分块发给落后 follower，再由 follower 从 `S+1` 重放；`CompactWAL` 只在显式调用时删除已验证 active snapshot 覆盖的 `<=S` 前缀。`a8ee1e0` 随后完成 Meta 本机 pending-cut 的 fresh native 安装、participant 注册和 Start 前接线；跨 NodeID pending startup、placement source/local identity rebase 与双摘要 journal 也已接通。本阶段在不修改 `utils/raft` 的前提下，为运行中远端 `InstallSnapshot` 增加精确的可恢复分类和受控进程内 `MetaServer.Run` 重开，并用真实三 Meta + 三 Data 子进程覆盖追赶与选主后的读回。该重启重新执行全部启动门禁，不是活动 native Store 热替换；WAL 自动压缩仍未启用，跨物理机、分区和掉电未验证。
+日期：2026-11-22。环境见[分布式多写验证环境](multiwriter-environment.md)。本步记录 `utils/raft` 的本机 snapshot 保存/恢复、有界远端安装原语和手动 WAL 前缀回收 primitive：leader 可把已持久化、已 applied 的 snapshot 分块发给落后 follower，再由 follower 从 `S+1` 重放；`CompactWAL` 只在显式调用时删除已验证 active snapshot 覆盖的 `<=S` 前缀。`a8ee1e0` 随后完成 Meta 本机 pending-cut 的 fresh native 安装、participant 注册和 Start 前接线；跨 NodeID pending startup、placement source/local identity rebase 与双摘要 journal 也已接通。本阶段在不修改 `utils/raft` 的前提下，为运行中远端 `InstallSnapshot` 增加精确的可恢复分类和受控进程内 `MetaServer.Run` 重开，并用真实三 Meta + 三 Data 子进程覆盖追赶与选主后的读回。该重启重新执行全部启动门禁，不是活动 native Store 热替换；随后通过默认关闭的 admin-only `authority.raft.compact-wal` 与 `cpfs server raft compact-wal` 暴露同一 manual store gate。启动、恢复和 snapshot 创建仍不会自动压缩 WAL。跨物理机、分区和掉电未验证。
 
 ## 数据与持久格式
 
@@ -281,6 +281,7 @@ CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 ## 仍然明确未完成
 
 - 运行中远端 `InstallSnapshot` 现在由精确 Authority sentinel 和 weighted Meta supervisor 触发受控进程内 `Run` 重启；这是关闭 listener、Raft、native Store 和数据库后的完整重开，不是活动 native hot swap。
-- 该重启尚未接入 WAL compaction 或 admin 自动触发；`utils/raft.CompactWAL` 与 `Authority.CompactRaftWAL` 仍是 manual-only，没有生产/CLI/admin 调用者。安装本身不删除保留 WAL。
+- 该重启路径本身不调用 WAL compaction，安装也不会删除保留 WAL。
+- 本步新增的是显式运营入口，不是自动策略：Meta 默认关闭，必须用 `--allow-raft-wal-compaction` 或 `[meta.raft] allow_wal_compaction=true` 开启；只有 admin 身份可调用 `authority.raft.compact-wal`，请求必须严格为空 `{}`。它只调用既有 `Authority.CompactRaftWAL`，裁剪上界仍仅来自 Authority 当前 active、已验证 snapshot，leader/read-barrier/domain watermark/verified-proof 和 WAL/anchor 检查不变；重复调用幂等。启动、恢复和 `authority.snapshot.create` 都不会触发它。成功不证明新 term 可读，也不保证 bbolt 物理文件缩小。测试覆盖 disabled 零调用、non-admin/错误 method/非空 body、真实 weighted Raft 成功/重复调用、snapshot 创建不改 WAL 前缀以及 CLI 精确 `{}` RPC；真实 SIGKILL/掉电/torn write 窗口仍未验收。
 - 已验证的是本机 loopback 三 Meta + 三 Data 的真实产品子进程自动重开、追赶和新 leader 读回。跨物理机网络、分区、掉电/torn write、目录 fsync 故障注入、跨路径 follower 恢复和百万级 snapshot 性能仍未验证。
 - 没有跨文件原子快照或在线成员变更；客户端仍可能在选主/重开窗口短暂 unavailable，不能把本验证外推为持续可用性或任意故障自动恢复。

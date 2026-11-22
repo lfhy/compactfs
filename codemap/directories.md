@@ -133,7 +133,7 @@ compactfs/
 | `fs/cluster/placement/` | 容量权重RF3、DataVolume内存路由/整卷CAS迁移、内容去重、fresh snapshot 安装及显式GC | [AGENTS](../fs/cluster/placement/AGENTS.md) |
 | `fs/cluster/files/` | 共享文件RPC、直连版本租约、批量读STS与远程core.Access | [AGENTS](../fs/cluster/files/AGENTS.md)、[协议说明](../fs/cluster/files/README.md) |
 | `fs/cluster/writerlease/` | Meta Authority 中的持久范围 Writer Lease、epoch、FenceAll、admin 精确/选择撤销与 WAL 重放 | [AGENTS](../fs/cluster/writerlease/AGENTS.md) |
-| `fs/cluster/authority/` | 统一应用WAL、Raft状态机适配、quorum门禁及离线恢复材料 | [AGENTS](../fs/cluster/authority/AGENTS.md) |
+| `fs/cluster/authority/` | 统一应用WAL、Raft状态机适配、quorum门禁、admin snapshot/WAL控制面及离线恢复材料 | [AGENTS](../fs/cluster/authority/AGENTS.md) |
 | `fs/cluster/backup/` | 协调三库与单scope备份、独立manifest、当前全库保留的单空间恢复 | [AGENTS](../fs/cluster/backup/AGENTS.md) |
 | `fs/core/` | 共享文件引擎、队列、读取、统计快照和日志ring | [AGENTS](../fs/core/AGENTS.md) |
 | `fs/stat/` | 显式Unix HTTP诊断服务、socket路径、pprof与请求生命周期 | [AGENTS](../fs/stat/AGENTS.md)、[API](../fs/stat/README.md) |
@@ -189,7 +189,7 @@ compactfs/
 | Meta离线新组与完整日志恢复 | [genesis](../fs/cluster/authority/weighted_genesis.go)、[恢复材料命令](../cmd/server/raft_recovery.go)、[完整及单空间回归](../cmd/server/raft_backup_e2e_test.go)、[恢复指南](../docs/weighted-meta-recovery.md) |
 | DataVolume逻辑定位与去重 | [卷表与精确表示](../fs/cluster/placement/volumes.go)、[分配与发布](../fs/cluster/placement/transaction.go)、[客户端批量探测](../fs/cluster/files/direct_client.go)、[设计与限制](../docs/data-volume.md) |
 | Data修复、迁移、GC与备份保护 | [维护CLI/循环](../cmd/server/maintenance.go)、[全空间根](../cmd/server/roots.go)、[备份生命周期](../cmd/server/backup_protection.go)、[单空间备份CLI](../cmd/server/namespace_backup.go) |
-| 集群命令与部署 | [cmd/server/command.go](../cmd/server/command.go)、[协调备份](../cmd/server/backup.go)、[Raft部署](../docs/weighted-deployment.md)、[两机仅网关公开回归](../scripts/verify-weighted-cluster.py)、[跨机证据](../docs/weighted-crosshost-validation-20261109.md) |
+| 集群命令与部署 | [cmd/server/command.go](../cmd/server/command.go)、[admin Raft compaction](../cmd/server/raft.go)、[协调备份](../cmd/server/backup.go)、[Raft部署](../docs/weighted-deployment.md)、[两机仅网关公开回归](../scripts/verify-weighted-cluster.py)、[跨机证据](../docs/weighted-crosshost-validation-20261109.md) |
 | 核心配置、创建和关闭 | [fs/core/filesystem.go](../fs/core/filesystem.go) |
 | 公共配置、可重用选项及各导出对照 | [fs/option/config.go](../fs/option/config.go)、[option.go](../fs/option/option.go)、[README](../fs/option/README.md)、[跨导出验证](../fs/option/export_test.go) |
 | 文件句柄、Stat/SetAttr/Truncate/CloseLocal 与读取结果所有权 | [handle.go](../fs/core/handle.go)、[file.go](../fs/core/file.go)、[result.go](../fs/core/result.go) |

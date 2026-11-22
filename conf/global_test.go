@@ -26,6 +26,7 @@ func TestGlobalGatewayInterspersedCommandAndJoinArguments(t *testing.T) {
 		{name: "last wins", args: []string{"-gw=http://old:8000", "auth", "-gw", "localhost:9000", "-port", "7000"}, want: []string{"auth", "-port", "7000"}},
 		{name: "bool before gateway", args: []string{"mount", "--foreground", "-gw", "localhost:9000", "/mount"}, want: []string{"mount", "--foreground", "/mount"}},
 		{name: "external auth bool", args: []string{"server", "meta", "--external-auth", "-gw", "localhost:9000"}, want: []string{"server", "meta", "--external-auth"}},
+		{name: "raft compaction bool", args: []string{"server", "meta", "--allow-raft-wal-compaction", "-gw", "localhost:9000"}, want: []string{"server", "meta", "--allow-raft-wal-compaction"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			opts, remaining, err := prepareGlobalGatewayAt(tc.args, defaultPath)

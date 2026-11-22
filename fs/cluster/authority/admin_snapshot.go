@@ -40,7 +40,7 @@ type SnapshotCreateResult struct {
 // history or claims that followers have already received the generation.
 func AdminSnapshotHandler(a *Authority) cluster.RPCHandler {
 	return func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
-		if !adminSnapshotRole(p, "admin") {
+		if !hasPrincipalRole(p, "admin") {
 			return nil, cluster.Error(cluster.CodePermissionDenied, "applied snapshot creation requires admin role")
 		}
 		if method != MethodSnapshotCreate {
@@ -75,7 +75,7 @@ func AdminSnapshotHandler(a *Authority) cluster.RPCHandler {
 	}
 }
 
-func adminSnapshotRole(p cluster.Principal, role string) bool {
+func hasPrincipalRole(p cluster.Principal, role string) bool {
 	for _, current := range p.Roles {
 		if current == role {
 			return true

@@ -38,9 +38,11 @@ type Command struct {
 	namespaceBackup                                                                                              *namespaceBackupCommand
 	writerlease                                                                                                  *writerleaseCommand
 	snapshot                                                                                                     *snapshotCommand
+	raft                                                                                                         *raftCommand
 	maintenanceInterval                                                                                          time.Duration
 	dataRequestTimeout                                                                                           time.Duration
 	maintenanceGC                                                                                                bool
+	allowRaftWALCompaction                                                                                       bool
 	dataWeight                                                                                                   float64
 	dataDraining                                                                                                 bool
 	action, directory, config, listen, advertise, publicDomain, upstream, metaServer, clusterIndex, capabilities string
@@ -60,11 +62,11 @@ type Command struct {
 
 func (*Command) Name() string { return "server" }
 func (*Command) Help() string {
-	return "集群服务：init、meta/data/compress、supervise/promote、maintain、backup/namespace-backup、writerlease、snapshot"
+	return "集群服务：init、meta/data/compress、supervise/promote、maintain、backup/namespace-backup、writerlease、snapshot、raft compact-wal"
 }
 func (c *Command) Init(args ...string) error {
 	if len(args) == 0 {
-		return errors.New("server 需要 init、raft-init、meta、data、compress、gateway、supervise、promote、maintain、backup、namespace-backup、writerlease 或 snapshot 子命令")
+		return errors.New("server 需要 init、raft-init、meta、data、compress、gateway、supervise、promote、maintain、backup、namespace-backup、writerlease、snapshot 或 raft 子命令")
 	}
 	c.action, args = args[0], args[1:]
 	if c.action == "raft-init" {
@@ -98,6 +100,10 @@ func (c *Command) Init(args ...string) error {
 	if c.action == "snapshot" {
 		c.snapshot = &snapshotCommand{gatewayOptions: c.gatewayOptions}
 		return c.snapshot.Init(args...)
+	}
+	if c.action == "raft" {
+		c.raft = &raftCommand{gatewayOptions: c.gatewayOptions}
+		return c.raft.Init(args...)
 	}
 	flags, err := c.flagSet()
 	if err != nil {
@@ -240,6 +246,9 @@ func (c *Command) Run(...string) error {
 	if c.snapshot != nil {
 		return c.snapshot.Run()
 	}
+	if c.raft != nil {
+		return c.raft.Run()
+	}
 	if c.action == "backup" {
 		return c.backup.Run()
 	}
@@ -297,6 +306,7 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 		c.compression = bindClusterCompressionFlags(flags, false)
 		if c.action == "meta" {
 			c.eventual = bindEventualMetaFlags(flags)
+			flags.BoolConfigVar(&c.allowRaftWALCompaction, "allow-raft-wal-compaction", "meta.raft", "allow_wal_compaction", false, "显式允许 admin Raft WAL 前缀回收；默认关闭，不自动触发")
 		}
 		flags.StringConfigVar(&c.dataVolumeBytesText, "data-volume-bytes", "meta.data_volume", "bytes", "32MiB", "每个逻辑DataVolume的编码对象容量上限")
 		flags.IntConfigVar(&c.dataVolumeObjects, "data-volume-objects", "meta.data_volume", "objects", 64, "每个逻辑DataVolume的唯一对象数上限")
@@ -362,7 +372,7 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 		flags.StringVar(&c.listen, "listen", "127.0.0.1:7420", "HTTP/WebSocket 监听地址")
 		flags.StringVar(&c.upstream, "upstream", "", "Meta 内网 http(s) base URL；/nodes 转发由 Meta 的 registry 解析")
 	default:
-		return nil, errors.New("server 子命令为 init、meta、data、compress、gateway、promote、backup、writerlease 或 snapshot")
+		return nil, errors.New("server 子命令为 init、meta、data、compress、gateway、promote、backup、writerlease、snapshot 或 raft")
 	}
 	if c.action == "meta" || c.action == "data" || c.action == "compress" {
 		flags.IntConfigVar(&c.port, "port", c.action, "port", 0, "监听端口，覆盖 listen 的端口")

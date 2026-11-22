@@ -408,7 +408,7 @@ Meta/Auth 默认使用独立的加权 Raft 组；未配置成员时加入自身�
 
 远程挂载通过AK/SK的HMAC认证。`server init --namespaces team-a,team-b --namespace-keys 2` 初始化隔离空间与多组凭据，空名字/root是默认空间。独立Auth将账号、空间、AK revision和撤销日志事务持久化，再发布内存快照；在线namespace/key管理支持配额、共享资源预算和 `--wait` 撤销门禁确认。挂载只读取自己的0600私有凭据，不需要交互密码，见[多用户与命名空间](docs/namespace-multiuser.md)。
 
-Meta 默认后台 repair/rebalance，Data 可 draining 迁出；Raft 模式尚未开放跨 leader 物理 GC。支持协调备份与保护根，独立 Auth 另行备份；严格恢复永久退休用户旧 AK。固定成员暂不支持在线变更票权，完整 WAL 暂不压缩。恢复边界见[Auth Raft](docs/weighted-auth.md)，真实故障与重建证据见[跨机回归](docs/weighted-crosshost-validation-20261109.md)。
+Meta 默认后台 repair/rebalance，Data 可 draining 迁出；Raft 模式尚未开放跨 leader 物理 GC。支持协调备份与保护根，独立 Auth 另行备份；严格恢复永久退休用户旧 AK。固定成员暂不支持在线变更票权，WAL 默认不自动压缩；只有显式开启且通过 active snapshot/leader/verified-proof 门禁后，admin 才能发起前缀回收，见[运行维护](docs/distributed-operations.md#显式-raft-wal-前缀回收)。恢复边界见[Auth Raft](docs/weighted-auth.md)，真实故障与重建证据见[跨机回归](docs/weighted-crosshost-validation-20261109.md)。
 
 [DataVolume](docs/data-volume.md) 将 chunk 的逻辑定位与物理 Data 节点分开；同命名空间按原始内容去重，命中跳过压缩和上传。Meta 统一分配卷并维护 RAM 路由，迁移后文件引用不变；FUSE/Afero/blk 不需要增加定位或去重参数。卷容量、对象数和分配槽通过 Meta 的 `[meta.data_volume]` / `--data-volume-*` 配置，默认32MiB/64对象/64槽。O(1) 仅指卷表定位，读取仍申请 Meta 计划和 STS。
 

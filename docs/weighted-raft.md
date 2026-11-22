@@ -42,7 +42,7 @@ chunk 只写入同目录私有 staging；缺少 offset 起点、产生缺口、�
 
 ## 手动 WAL 前缀回收
 
-`CompactWAL(ctx)` 是未接入 Authority、生产启动或 CLI 的手动 primitive，不接收调用方 through。唯一上界是当前 active applied snapshot 的 `LastIncludedIndex` `S`；调用前还要求 `S` 不超过 durable commit 和 applied。文件 header、精确长度、payload XXH3、bbolt anchor 与内存 snapshot 必须逐项一致，WAL 全部条目逐条校验且 `S+1..last` 连续，报告中的 live tail 也必须等于扫描 tail。删除范围严格为 `index <= S`，绝不删除 committed-unapplied 或未提交 tail，不能把 applied 当任意回收上界。
+`CompactWAL(ctx)` 不接收调用方 through。生产路径只能经 `Authority.CompactRaftWAL` 的显式 admin 门禁到达 `cpfs server raft compact-wal`；服务端 `--allow-raft-wal-compaction`/`[meta.raft] allow_wal_compaction=true` 默认关闭，关闭时控制方法返回 `not_found`。启动、恢复、snapshot 创建和后台维护都不会自动调用它。唯一上界是当前 active applied snapshot 的 `LastIncludedIndex` `S`；调用前还要求 `S` 不超过 durable commit 和 applied。文件 header、精确长度、payload XXH3、bbolt anchor 与内存 snapshot 必须逐项一致，WAL 全部条目逐条校验且 `S+1..last` 连续，报告中的 live tail 也必须等于扫描 tail。删除范围严格为 `index <= S`，绝不删除 committed-unapplied 或未提交 tail，不能把 applied 当任意回收上界。
 
 成功 restore 只在进程内产生与同 generation/index/term/header checksum 绑定的 proof；Start 还须完成保留 committed tail 全量重放才将 proof 标记为 verified。`RestoreSnapshot` 非 nil、新 `CreateSnapshot` 或重启载入 snapshot 文件本身都不够授权回收；proof 不跨进程。InstallSnapshot 在 native restore 成功且已应用到其 installed commit 后建立同等 proof，因此安装后可显式回收。
 
@@ -73,7 +73,7 @@ marker 还要求 compacted term 不大于 anchor term，同 index 时 term 精�
 
 Open 只打开和验证磁盘；Start 先重放 committed WAL，再开始选举和复制。Call/Apply 必须响应 context 取消。Close 取消内部任务，等待 RPC、选举和 Apply 退出后关闭 bbolt；并发 Close 等待同一次关闭结果。
 
-固定成员日志没有自动前缀裁剪，也没有在线 weighted membership change；只有调用方显式调用 `CompactWAL` 才可能回收已验证 snapshot 覆盖的 `<=S` 前缀。落后节点在 snapshot base 之后仍有完整 tail 时按 `MaxBatchEntries` 与 `MaxBatchBytes` 有界 Append；开始时 next 位于 snapshot base 或更早则走上述有界 InstallSnapshot，再恢复 Append 追赶。接收端若本地 Authority journal 不覆盖该 base，只能由 Meta 层关闭资源并受控重开，不能在本进程把旧 native handle 直接换掉。`MaxBatchBytes` 默认 8 MiB，单条大日志可以独占一批，但仍受 `MaxEntryBytes` 限制；snapshot chunk 与普通 RPC 的组装层消息上限必须分别配置。WAL 自动压缩和运营触发仍是独立步骤，本安装/重启路径不会自行删除保留 prefix。
+固定成员日志没有自动前缀裁剪，也没有在线 weighted membership change；只有调用方显式调用 `CompactWAL` 才可能回收已验证 snapshot 覆盖的 `<=S` 前缀。产品中该调用只经默认关闭的 Authority admin 门禁和 `server raft compact-wal` 暴露。落后节点在 snapshot base 之后仍有完整 tail 时按 `MaxBatchEntries` 与 `MaxBatchBytes` 有界 Append；开始时 next 位于 snapshot base 或更早则走上述有界 InstallSnapshot，再恢复 Append 追赶。接收端若本地 Authority journal 不覆盖该 base，只能由 Meta 层关闭资源并受控重开，不能在本进程把旧 native handle 直接换掉。`MaxBatchBytes` 默认 8 MiB，单条大日志可以独占一批，但仍受 `MaxEntryBytes` 限制；snapshot chunk 与普通 RPC 的组装层消息上限必须分别配置。WAL 自动压缩策略仍是独立工作；显式运营入口已存在但默认关闭，本安装/重启路径不会自行删除保留 prefix。
 
 namespace、placement 的 native marker 和一致快照仍由 Authority 组装层协调。不能把两个独立时点的 native 文件称为同一个 checkpoint；本核心也没有承诺对多个独立数据库提供跨库原子事务。FUSE、Afero 与 blk 的远程入口复用上层 core 和同一元数据门禁，不另设导出协议的共识路径。
 
@@ -85,6 +85,6 @@ CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft ./fs/cluster/authority -coun
 CGO_ENABLED=0 GOWORK=off go vet ./utils/raft ./fs/cluster/authority
 ```
 
-测试以真实 HTTP 三节点覆盖加权分区、旧 leader 的读写屏障、冲突日志尾替换、有界批次与单条大日志、重启完整重放、空盘 voter 安全恢复、丢失权重多数时拒绝恢复、同 term 投票持久化、committed prefix 不可覆盖、Apply 失败关门以及取消和并发关闭。本地 snapshot 测试另外覆盖 applied 捕获与 Apply 串行、restore 后 tail 一次重放、payload/长度/generation/anchor 失败关闭。InstallSnapshot 测试覆盖空盘和保留旧前缀的落后 follower、已安装 snapshot 的新 generation 替换及重启、损坏/超限/取消/丢失 chunk ACK 重试、重复早期 chunk 与跨 staging 冲突、完整重复安装不重调 native restore、失败不发布半成品、response 不成为投票或 Append ACK，以及安装后经真实 append 提交和应用新命令。Authority 新增真实 bbolt + weighted Raft 运行中安装分类测试和坏 payload/身份/journal 分叉/participant 负控；weighted Meta 测试覆盖 sentinel-only、三次无进展、更高 cut 进展、取消、cleanup 全 owner 尝试与 close 失败禁止重开。真实产品三 Meta + 三 Data 子进程测试进一步覆盖落后 follower 自动重开、base/native 安装、tail 追赶和恢复 follower 当选后的读回。`TestRaftCompactWAL*` 使用真实 bbolt 覆盖 verified restore 门槛、committed-unapplied/未提交 tail 保留、幂等、旧库无 marker、坏 marker/anchor/generation、缺 snapshot、gap、事务回滚、payload 篡改、restart 恢复、InstallSnapshot 后回收和 marker anchor 推进。自动日志压缩、CLI/admin 触发和在线成员变更仍未完成；跨物理机/分区/掉电未验证。详见[本机与安装 snapshot 验证](raft-snapshot-validation.md)。
+测试以真实 HTTP 三节点覆盖加权分区、旧 leader 的读写屏障、冲突日志尾替换、有界批次与单条大日志、重启完整重放、空盘 voter 安全恢复、丢失权重多数时拒绝恢复、同 term 投票持久化、committed prefix 不可覆盖、Apply 失败关门以及取消和并发关闭。本地 snapshot 测试另外覆盖 applied 捕获与 Apply 串行、restore 后 tail 一次重放、payload/长度/generation/anchor 失败关闭。InstallSnapshot 测试覆盖空盘和保留旧前缀的落后 follower、已安装 snapshot 的新 generation 替换及重启、损坏/超限/取消/丢失 chunk ACK 重试、重复早期 chunk 与跨 staging 冲突、完整重复安装不重调 native restore、失败不发布半成品、response 不成为投票或 Append ACK，以及安装后经真实 append 提交和应用新命令。Authority 新增真实 bbolt + weighted Raft 运行中安装分类测试和坏 payload/身份/journal 分叉/participant 负控；weighted Meta 测试覆盖 sentinel-only、三次无进展、更高 cut 进展、取消、cleanup 全 owner 尝试与 close 失败禁止重开。真实产品三 Meta + 三 Data 子进程测试进一步覆盖落后 follower 自动重开、base/native 安装、tail 追赶和恢复 follower 当选后的读回。`TestRaftCompactWAL*` 使用真实 bbolt 覆盖 verified restore 门槛、committed-unapplied/未提交 tail 保留、幂等、旧库无 marker、坏 marker/anchor/generation、缺 snapshot、gap、事务回滚、payload 篡改、restart 恢复、InstallSnapshot 后回收和 marker anchor 推进。Authority admin handler 另有真实 weighted Raft + bbolt 成功/重复调用及 disabled 零调用测试；CLI 测试覆盖 config 默认关闭、启用、严格 `{}`、admin 预检和真实 HMAC RPC。自动日志压缩和在线成员变更仍未完成；显式操作不会缩小物理文件。跨物理机/分区/真实掉电未验证。详见[本机与安装 snapshot 验证](raft-snapshot-validation.md)和[运行维护](distributed-operations.md#显式-raft-wal-前缀回收)。
 
 控制面读屏障的测量条件与前后对照见 [weighted-raft-validation-20261109.md](weighted-raft-validation-20261109.md)。

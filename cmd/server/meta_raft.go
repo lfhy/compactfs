@@ -227,12 +227,16 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	registration := namespaceRegistry(cfg, registry.Handle)
 	leaseAdmin := writerlease.AdminHandler(leases)
 	snapshotAdmin := cm.AdminSnapshotHandler(authority)
+	raftCompactionAdmin := cm.AdminRaftWALCompactionHandler(authority, c.allowRaftWALCompaction)
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		if strings.HasPrefix(method, "writerlease.") {
 			return leaseAdmin(ctx, p, method, raw)
 		}
 		if method == cm.MethodSnapshotCreate {
 			return snapshotAdmin(ctx, p, method, raw)
+		}
+		if method == cm.MethodRaftWALCompaction {
+			return raftCompactionAdmin(ctx, p, method, raw)
 		}
 		if method == "authority.raft" {
 			return authority.HandleRPC(ctx, p, method, raw)

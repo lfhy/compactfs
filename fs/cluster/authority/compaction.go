@@ -18,14 +18,14 @@ import (
 // The result is not a read barrier or admission token. Callers must still use
 // Check/ReadBarrier for linearizable work after compaction.
 type RaftWALCompaction struct {
-	LeaderTerm         uint64
-	SnapshotGeneration uint64
-	CompactedThrough   uint64
-	CompactedTerm      uint64
-	DurableCommit      uint64
-	RaftApplied        uint64
-	RaftLast           uint64
-	RetainedFirst      uint64
+	LeaderTerm         uint64 `json:"leader_term"`
+	SnapshotGeneration uint64 `json:"snapshot_generation"`
+	CompactedThrough   uint64 `json:"compacted_through"`
+	CompactedTerm      uint64 `json:"compacted_term"`
+	DurableCommit      uint64 `json:"durable_commit"`
+	RaftApplied        uint64 `json:"raft_applied"`
+	RaftLast           uint64 `json:"raft_last"`
+	RetainedFirst      uint64 `json:"retained_first"`
 }
 
 type authorityCompactionCut struct {
@@ -36,8 +36,10 @@ type authorityCompactionCut struct {
 }
 
 // CompactRaftWAL removes only the Raft WAL prefix covered by the active,
-// process-local verified snapshot. It is a manual library primitive: the
-// default runtime never calls it and no CLI or admin RPC enables it.
+// process-local verified snapshot. It is manual-only: the default runtime and
+// every automatic recovery path leave it untouched. The explicit admin RPC and
+// CLI added by cmd/server are gated by allow-raft-wal-compaction, which is
+// disabled by default. Snapshot creation does not call this method.
 //
 // The gate fails closed unless this process has a weighted, started Authority,
 // currently active as leader, with a successful fresh ReadBarrier. It then

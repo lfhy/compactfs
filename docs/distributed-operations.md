@@ -88,7 +88,39 @@ cpfs server snapshot create -c ~/.compactfs/config.toml \
 {"generation":1,"last_included_index":19,"last_included_term":3,"commit":21,"applied":19,"bytes":4096,"sha256":"..."}
 ```
 
-`last_included_index` 是 Raft 应用前缀，不是业务 namespace 的文件数量；`bytes` 与 `sha256` 覆盖 opaque `CPFSAUS1` payload。成功结果只保证该 Meta 本机的检查点文件与 Raft anchor 已发布，不表示 follower 已安装、WAL 已裁剪或远端崩溃后可独立恢复。启动恢复现可从验证过的 durable pending cut 跨 NodeID 重建 Authority base，并按 placement source/local 双身份安装 native；运行中 InstallSnapshot、自动重启/活动 Store 替换、真实三 Meta 子进程/分区和日志压缩仍未启用，不能把它当作在线恢复完成。
+`last_included_index` 是 Raft 应用前缀，不是业务 namespace 的文件数量；`bytes` 与 `sha256` 覆盖 opaque `CPFSAUS1` payload。成功结果只保证该 Meta 本机的检查点文件与 Raft anchor 已发布，不表示 follower 已安装、WAL 已裁剪或远端崩溃后可独立恢复。启动恢复现可从验证过的 durable pending cut 跨 NodeID 重建 Authority base，并按 placement source/local 双身份安装 native；运行中 InstallSnapshot 由受控 Meta 重开关闭并重跑完整启动门禁。创建检查点本身不会调用下述 WAL compaction；运行中安装、真实三 Meta 子进程/分区和物理掉电仍需分别验收，不能把它当作在线恢复完成。
+
+## 显式 Raft WAL 前缀回收
+
+本操作默认关闭，只由 Admin 在明确维护窗口发起，不会由启动、恢复、snapshot 创建或后台维护自动调用。先在 Meta 启动参数启用：
+
+```bash
+cpfs server meta --allow-raft-wal-compaction ...
+```
+
+或在 TOML 中设置：
+
+```toml
+[meta.raft]
+allow_wal_compaction = true
+```
+
+未启用时服务端控制方法 `authority.raft.compact-wal` 返回 `not_found`，不会打开 WAL 或调用底层回收。启用后仍必须使用 `role=admin` 的身份文件：
+
+```bash
+cpfs server raft compact-wal -c ~/.compactfs/config.toml \
+  --cluster-config ./cluster/admin.json
+```
+
+请求固定为空 `{}`，没有 index、generation、term、snapshot 路径或保留起点参数。唯一裁剪上界来自 Authority 当前 active、已应用且在本进程重新验证过的 snapshot；当前 Meta 还必须是 active leader，fresh `ReadBarrier`、全部注册 domain 的 native applied watermark、进程内 snapshot proof、文件/anchor/WAL 完整性以及保留 tail 检查都必须通过。任何条件不满足都会 fail closed。该操作不创建 snapshot，也不把创建 snapshot 当作验证 proof。
+
+成功输出描述本次可证明的前缀回收：
+
+```json
+{"leader_term":7,"snapshot_generation":3,"compacted_through":19,"compacted_term":5,"durable_commit":23,"raft_applied":23,"raft_last":25,"retained_first":20}
+```
+
+重复执行是幂等的，不会越过同一 active snapshot 扩大边界。成功只说明已验证 snapshot 覆盖的 WAL 前缀不再被该 Meta 保留，不是新 term 的读证明，也不保证 bbolt 物理文件缩小或主机磁盘立即释放；被删除页只进入 freelist。真实 SIGKILL、掉电、torn write、目录 fsync 故障和跨物理机仍未验证。
 
 ## 备份保护与 GC 边界
 
