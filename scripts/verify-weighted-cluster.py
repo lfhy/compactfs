@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 import random
 import secrets
-import select
+import selectors
 import shlex
 import signal
 import socket
@@ -279,13 +279,19 @@ class Link:
                     flow = (incoming, outgoing)
                     link.flows.add(flow)
                 try:
-                    while True:
-                        readable, _, _ = select.select(flow, [], [])
-                        for src in readable:
-                            data = src.recv(65536)
-                            if not data:
-                                return
-                            (outgoing if src is incoming else incoming).sendall(data)
+                    selector = selectors.DefaultSelector()
+                    try:
+                        selector.register(incoming, selectors.EVENT_READ)
+                        selector.register(outgoing, selectors.EVENT_READ)
+                        while True:
+                            for key, _ in selector.select():
+                                src = key.fileobj
+                                data = src.recv(65536)
+                                if not data:
+                                    return
+                                (outgoing if src is incoming else incoming).sendall(data)
+                    finally:
+                        selector.close()
                 except OSError:
                     pass
                 finally:

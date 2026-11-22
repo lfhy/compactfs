@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 weighted 第三次真实运行通过 open-handle 阶段，但在多数派分区处暴露 TCP relay 的 `select.select` 在 fd≥1024 时抛 `ValueError: filedescriptor out of range`，连接转发出错并阻塞。已把双向转发改为 `selectors.DefaultSelector`（Linux epoll），高 fd 不再受 `FD_SETSIZE` 限制；12 项 Python 测试通过。该次 run 由 SIGINT 中止并完成自有进程清理，report 保留在 `/srv/compactfs-xfs/disk4/cpfs-weighted-evidence-7da45a1/report.json`，不能算 PASS。
+
 - 2026-11-23 weighted 第二次真实运行已通过 truncate 唯一 payload 阶段，但在 open-handle 最后 close 处暴露 runner 竞态：holder 已写出 `final.json`、`closed=true`、`verified=true` 并以 0 退出，`wait()` 却先看到进程退出而抛错。已改为等待 `final.json`，只在文件缺失且进程已退出时失败，然后 `wait(timeout=10)` 并核对返回码；12 项 Python 测试通过。失败 report 保留在 `/srv/compactfs-xfs/disk4/cpfs-weighted-evidence-63c40e2/report.json`，修复提交后重跑。
 
 - 2026-11-23 weighted local-only 首次真实运行在 `truncate-delayed-writer` 处失败：截断窗口复用了上一 admin 阶段的 `delayed_old`，dedup 快路径直接完成，没有产生 Data PUT，helper 在无 `writer-put` marker 的情况下以 success 退出。已把 truncate 窗口改为每轮 `secrets.token_bytes` 的唯一 1 MiB 正文并记录 blake2b；12 项 Python harness 测试通过。失败 report 保留在 `/srv/compactfs-xfs/disk4/cpfs-weighted-evidence-80f9da5/report.json`，修复提交后用新 worktree 重跑，不能把这次失败改写成 PASS。
