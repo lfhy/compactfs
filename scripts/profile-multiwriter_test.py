@@ -202,7 +202,7 @@ class EvidenceTest(unittest.TestCase):
         for path in (PROFILE.ROOT, PROFILE.ROOT / "profile-evidence",
                      PROFILE.MAIN_REPO, PROFILE.MAIN_REPO / "profile-evidence"):
             with self.subTest(path=path), self.assertRaises(PROFILE.WrapperError):
-                PROFILE.prepare_evidence_directory(path, "/data1", False)
+                PROFILE.prepare_evidence_directory(path, PROFILE.DEFAULT_BENCH_ROOT, False)
 
     def test_default_command_forces_smoke_pprof_and_no_dirty_override(self):
         args = PROFILE.parse_args(["--evidence-dir", "/tmp/unused-profile-evidence"])
@@ -210,7 +210,9 @@ class EvidenceTest(unittest.TestCase):
         self.assertIn("--pprof", command)
         self.assertEqual(command[command.index("--profile") + 1], "smoke")
         self.assertNotIn("--allow-dirty-source", command)
-        self.assertEqual(command[command.index("--work-root") + 1], "/data1")
+        self.assertEqual(command[command.index("--work-root") + 1], PROFILE.DEFAULT_BENCH_ROOT)
+        self.assertEqual(PROFILE.parse_args(["--evidence-dir", "/tmp/unused-profile-evidence"]).evidence_root,
+                         PROFILE.DEFAULT_BENCH_ROOT)
 
 
 class CollectorTest(unittest.TestCase):

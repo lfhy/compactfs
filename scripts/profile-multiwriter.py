@@ -34,8 +34,29 @@ from urllib.parse import urlsplit
 
 
 ROOT = Path(__file__).resolve().parent.parent
-MAIN_REPO = Path("/root/compactfs")
+DEFAULT_BENCH_ROOT = "/srv/compactfs-xfs/disk4"
 DEFAULT_BENCHMARK = ROOT / "scripts" / "benchmark-multiwriter.py"
+
+
+def _git_common_root():
+    """Return the main checkout for linked-worktree source-tree protection."""
+    try:
+        common = subprocess.check_output(
+            ["git", "rev-parse", "--git-common-dir"],
+            cwd=ROOT,
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ROOT.resolve()
+    path = Path(common)
+    if not path.is_absolute():
+        path = ROOT / path
+    path = path.resolve(strict=False)
+    return path.parent if path.name == ".git" else path
+
+
+MAIN_REPO = _git_common_root()
 LOOPBACK_HOSTS = ("127.0.0.1", "::1")
 PROFILE_NAMES = ("cpu", "heap", "allocs", "goroutine", "mutex", "block")
 KNOWN_EVIDENCE_NAMES = (
@@ -910,7 +931,7 @@ def parse_args(argv=None):
     )
     parser.add_argument("--benchmark", default=str(DEFAULT_BENCHMARK), help="existing benchmark-multiwriter.py")
     parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "full"), default="smoke")
-    parser.add_argument("--work-root", default="/data1", help="benchmark work parent; forwarded unchanged")
+    parser.add_argument("--work-root", default=DEFAULT_BENCH_ROOT, help="benchmark work parent; forwarded unchanged")
     parser.add_argument("--source-root", help="clean benchmark source root; forwarded if supplied")
     parser.add_argument("--binary", help="existing product binary; forwarded if supplied")
     parser.add_argument("--build-binary", action="store_true", help="forward benchmark binary build")
@@ -925,7 +946,7 @@ def parse_args(argv=None):
                         help="non-CPU HTTP timeout; CPU waits cpu-seconds+15 at minimum")
     parser.add_argument("--max-profile-bytes", type=int, default=512 << 20,
                         help="per-profile hard byte limit")
-    parser.add_argument("--evidence-root", default="/data1", help="parent for a minted no-replace evidence directory")
+    parser.add_argument("--evidence-root", default=DEFAULT_BENCH_ROOT, help="parent for a minted no-replace evidence directory")
     parser.add_argument("--evidence-dir", help="exact evidence directory; must be new unless --overwrite")
     parser.add_argument("--overwrite", action="store_true",
                         help="replace this wrapper's known evidence files in an existing directory")
