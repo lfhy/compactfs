@@ -153,7 +153,7 @@ func (f *s3TestServer) serve(w http.ResponseWriter, r *http.Request) {
 			s3TestError(w, 404, "NoSuchKey")
 			return
 		}
-		if request.ifMatch != "" && !f.ignoreDeletePrecondition && strings.Trim(request.ifMatch, `"`) != strings.Trim(f.etag(key, data), `"`) {
+		if request.ifMatch != "" && !f.ignoreDeletePrecondition && request.ifMatch != f.etag(key, data) {
 			s3TestError(w, 412, "PreconditionFailed")
 			return
 		}
@@ -401,6 +401,9 @@ func TestS3OwnerLeaseConditionalRelease(t *testing.T) {
 	found := false
 	for _, request := range f.requests {
 		if request.method == http.MethodDelete && request.key == "volumes/owner/locks/object" && request.ifMatch != "" {
+			if len(request.ifMatch) < 2 || request.ifMatch[0] != '"' || request.ifMatch[len(request.ifMatch)-1] != '"' {
+				t.Fatalf("conditional owner release sent an unquoted If-Match: %q", request.ifMatch)
+			}
 			found = true
 		}
 	}
@@ -448,6 +451,36 @@ func TestS3OwnerReleaseUsesHTTPPreconditionStatus(t *testing.T) {
 	}
 	if _, err := b.Stat(ctx, "locks/status"); err != nil {
 		t.Fatalf("failed conditional release changed the marker: %v", err)
+	}
+}
+
+func TestS3ImmutablePutUsesHTTPPreconditionStatus(t *testing.T) {
+	f := newS3TestServer(t)
+	b := f.backend(t, "", t.TempDir())
+	if err := b.PutImmutable(context.Background(), "key", strings.NewReader("first"), 5); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	f.fault = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method != http.MethodPut {
+			return false
+		}
+		s3TestError(w, http.StatusPreconditionFailed, "CompatibleServicePrecondition")
+		return true
+	}
+	f.mu.Unlock()
+	err := b.PutImmutable(context.Background(), "key", strings.NewReader("second"), 6)
+	if !errors.Is(err, ErrExists) {
+		t.Fatalf("nonstandard immutable PUT 412 did not map to ErrExists: %v", err)
+	}
+	reader, err := b.Get(context.Background(), "key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	body, err := io.ReadAll(reader)
+	if err != nil || string(body) != "first" {
+		t.Fatalf("failed conditional PUT changed the object: body=%q err=%v", body, err)
 	}
 }
 

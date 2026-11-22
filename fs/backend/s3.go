@@ -234,7 +234,8 @@ func (b *S3) putObject(ctx context.Context, key string, r io.Reader, size int64,
 	output, err := b.client.PutObject(ctx, input)
 	if immutable {
 		var api smithy.APIError
-		if errors.As(err, &api) && api.ErrorCode() == "PreconditionFailed" {
+		preconditionCode := errors.As(err, &api) && api.ErrorCode() == "PreconditionFailed"
+		if preconditionCode || s3HTTPStatus(err) == http.StatusPreconditionFailed {
 			return nil, fmt.Errorf("%w: %w", ErrExists, err)
 		}
 	}
@@ -262,11 +263,11 @@ func (b *S3) AcquireOwner(ctx context.Context, key string) (OwnerLease, error) {
 	if output == nil {
 		return OwnerLease{}, errors.New("s3 conditional owner publication returned no response")
 	}
-	etag := strings.Trim(aws.ToString(output.ETag), `"`)
-	if etag == "" {
+	etag, err := s3ETagCondition(aws.ToString(output.ETag))
+	if err != nil {
 		// A published marker without its acquisition receipt is fail-closed;
 		// unconditionally deleting it could remove a concurrent replacement.
-		return OwnerLease{}, errors.New("s3 conditional owner publication omitted ETag")
+		return OwnerLease{}, fmt.Errorf("s3 conditional owner publication did not return a usable ETag: %w", err)
 	}
 	return OwnerLease{value: etag}, nil
 }
@@ -280,12 +281,16 @@ func (b *S3) ReleaseOwner(ctx context.Context, key string, lease OwnerLease) err
 	if lease.value == "" {
 		return ErrOwnerLost
 	}
+	ifMatch, err := s3ETagCondition(lease.value)
+	if err != nil {
+		return fmt.Errorf("%w: invalid S3 owner ETag: %v", ErrOwnerLost, err)
+	}
 	objectKey, err := b.key(key)
 	if err != nil {
 		return err
 	}
 	_, err = b.client.DeleteObject(ctx, &s3.DeleteObjectInput{
-		Bucket: aws.String(b.bucket), Key: aws.String(objectKey), IfMatch: aws.String(lease.value),
+		Bucket: aws.String(b.bucket), Key: aws.String(objectKey), IfMatch: aws.String(ifMatch),
 	})
 	if err != nil {
 		var api smithy.APIError
@@ -337,11 +342,12 @@ func (b *S3) RemoveOwnerIfUnchanged(ctx context.Context, key string, observed Ow
 }
 
 func (b *S3) deleteOwnerIfMatch(ctx context.Context, objectKey, etag string) error {
-	if etag == "" {
+	ifMatch, err := s3ETagCondition(etag)
+	if err != nil {
 		return ErrOwnerChanged
 	}
-	_, err := b.client.DeleteObject(ctx, &s3.DeleteObjectInput{
-		Bucket: aws.String(b.bucket), Key: aws.String(objectKey), IfMatch: aws.String(etag),
+	_, err = b.client.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: aws.String(b.bucket), Key: aws.String(objectKey), IfMatch: aws.String(ifMatch),
 	})
 	if err != nil {
 		var api smithy.APIError
@@ -421,9 +427,9 @@ func (b *S3) ProbeOwnerCleanup(ctx context.Context, namespace string) (retErr er
 	if err != nil {
 		return fmt.Errorf("probe inspect marker: %w", err)
 	}
-	wrong := strings.Repeat("0", len(marker.condition))
-	if wrong == "" || wrong == marker.condition {
-		wrong = strings.Repeat("1", len(marker.condition)+1)
+	wrong, err := differentS3ETag(marker.condition)
+	if err != nil {
+		return fmt.Errorf("%w: malformed probe marker ETag: %v", ErrOwnerConditionUnsupported, err)
 	}
 	if err := b.deleteOwnerIfMatch(ctx, marker.key, wrong); err == nil {
 		return fmt.Errorf("%w: stale If-Match deleted a probe marker", ErrOwnerConditionUnsupported)
@@ -462,10 +468,10 @@ func (b *S3) inspectOwnerObject(ctx context.Context, key string) (OwnerMarker, s
 	if output == nil || output.Body == nil {
 		return OwnerMarker{}, "", errors.New("s3 owner inspection returned no body")
 	}
-	etag := strings.Trim(aws.ToString(output.ETag), `"`)
-	if etag == "" {
+	etag, err := s3ETagCondition(aws.ToString(output.ETag))
+	if err != nil {
 		_ = output.Body.Close()
-		return OwnerMarker{}, "", errors.New("s3 owner inspection omitted ETag")
+		return OwnerMarker{}, "", fmt.Errorf("s3 owner inspection returned an unusable ETag: %w", err)
 	}
 	owner, inspectErr := inspectOwnerMarker(ctx, objectKey, etag, output.Body)
 	closeErr := output.Body.Close()
@@ -481,6 +487,36 @@ func s3HTTPStatus(err error) int {
 		return response.HTTPStatusCode()
 	}
 	return 0
+}
+
+// s3ETagCondition returns the RFC 7232 entity-tag form required by the
+// If-Match header. S3 response ETags are normally quoted, but some compatible
+// services omit the quotes. Reject weak or malformed values rather than
+// sending an unenforceable conditional request.
+func s3ETagCondition(raw string) (string, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" || strings.HasPrefix(value, "W/") {
+		return "", errors.New("missing or weak ETag")
+	}
+	value = strings.Trim(value, `"`)
+	if value == "" || strings.ContainsAny(value, "\"\\\r\n") {
+		return "", errors.New("malformed ETag")
+	}
+	return `"` + value + `"`, nil
+}
+
+func differentS3ETag(raw string) (string, error) {
+	condition, err := s3ETagCondition(raw)
+	if err != nil {
+		return "", err
+	}
+	value := []byte(condition[1 : len(condition)-1])
+	if value[0] == '0' {
+		value[0] = '1'
+	} else {
+		value[0] = '0'
+	}
+	return `"` + string(value) + `"`, nil
 }
 
 func (b *S3) Get(ctx context.Context, key string) (io.ReadCloser, error) {
