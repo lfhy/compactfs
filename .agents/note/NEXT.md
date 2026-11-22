@@ -1,18 +1,20 @@
 # 恢复与下一步
 
-- 2026-11-23 真实 NBD 已在干净 `46781d8` PASS；下一步 QEMU 三轮硬复位，随后 Native `fsync-error`/`drop-writes-crash-reset` 各三次、当前 HEAD `cap1m`、全仓 test/vet/race/build 和 pprof。NBD 只证明单主机 Local 块导出，仍缺多主机共享块盘 fencing。
+- 2026-11-23 QEMU VM 硬复位已由干净 `ea1a7c6` 真实 PASS：3/3 轮、`success=true`、`failures=[]`、`cleanup.safe=true`、65.132 s，每轮确认 Native+Local 写后精确复核并 `SIGKILL` QEMU，再以同一 overlay 冷启动并由产品/helper 完成正文、元数据、rename 和二次重开校验。下一串行门槛为 Native 块层 `fsync-error`/`drop-writes-crash-reset` 各三次、当前 HEAD `cap1m`、全仓 test/vet/race/build 和数据写路径 pprof；只有 VM 写路径、同步边界、卷格式或 helper 校验再次变化时才重跑 VM 三轮。该 PASS 不证明物理市电/宿主重启、torn write、控制器缓存重排、Raft Authority/WAL 崩溃恢复或跨机。证据见[VM 三轮报告](../../docs/vm-hardreset-ea1a7c6.md)与[精简 JSON](../../docs/vm-hardreset-ea1a7c6-summary.json)。
 
-- 2026-11-23 九种阵列布局已在干净 `d23299d` 功能/恢复 PASS；下一步真实 `/dev/nbdN` 端到端，随后 QEMU 三轮硬复位、Native 块层故障各三次、当前 HEAD `cap1m`、全仓 test/vet/race/build 与数据写路径 pprof。阵列并发 Writer 和 partial-stripe 压力仍是独立缺口，不能用本轮目录成员恢复外推。
+- 2026-11-23 真实 NBD 已在干净 `46781d8` PASS；该序列中的 QEMU 三轮硬复位随后已由 `ea1a7c6` PASS，下一步 Native `fsync-error`/`drop-writes-crash-reset` 各三次、当前 HEAD `cap1m`、全仓 test/vet/race/build 和 pprof。NBD 只证明单主机 Local 块导出，仍缺多主机共享块盘 fencing。
 
-- 2026-11-23 gateway raw/gzip/zstd 已在干净 `d23299d` 三次 PASS；下一步继续串行：九种 arrays/RAID/EC、真实 `/dev/nbdN`、QEMU 三轮硬复位、Native 块层 `fsync-error` 与 `drop-writes-crash-reset` 各三次、当前 HEAD `cap1m`、全仓 test/vet/race/build，最后对数据写路径做 pprof 前后对比。每项先确认无其他串行设备/FUSE/回环负载。
+- 2026-11-23 九种阵列布局已在干净 `d23299d` 功能/恢复 PASS；该序列中的真实 `/dev/nbdN` 已由 `46781d8`、QEMU 三轮已由 `ea1a7c6` 完成，下一步 Native 块层故障各三次、当前 HEAD `cap1m`、全仓 test/vet/race/build 与数据写路径 pprof。阵列并发 Writer 和 partial-stripe 压力仍是独立缺口，不能用本轮目录成员恢复外推。
 
-- 2026-11-23 weighted local-only 已在干净 `98a6f1c` 连续三轮 PASS，open-handle、全断网恢复、SIGKILL leader、重启、authority-only 丢失和 RF3 repair 已闭合。下一步全部串行：1) gateway raw/gzip/zstd；2) 九种 arrays/RAID/EC；3) NBD 真实设备；4) QEMU 三轮硬复位；5) Native 块层两种场景各三次；6) 独立 current-HEAD `cap1m`；7) 全仓 test/vet/build；8) 用 pprof 优化约 58–72 ops/s 的数据写提交路径并提供同数据集前后对比。
+- 2026-11-23 gateway raw/gzip/zstd 已在干净 `d23299d` 三次 PASS；该序列中的 arrays/RAID/EC、真实 `/dev/nbdN` 和 QEMU 三轮均已分别由 `d23299d`、`46781d8`、`ea1a7c6` PASS，下一步 Native 块层 `fsync-error` 与 `drop-writes-crash-reset` 各三次、当前 HEAD `cap1m`、全仓 test/vet/race/build，最后对数据写路径做 pprof 前后对比。每项先确认无其他串行设备/FUSE/回环负载。
+
+- 2026-11-23 weighted local-only 已在干净 `98a6f1c` 连续三轮 PASS，open-handle、全断网恢复、SIGKILL leader、重启、authority-only 丢失和 RF3 repair 已闭合。原串行序列中的 gateway、九种 arrays/RAID/EC、NBD 和 QEMU 已分别有 `d23299d`、`d23299d`、`46781d8`、`ea1a7c6` 证据；下一步为 Native 块层两种场景各三次、独立 current-HEAD `cap1m`、全仓 test/vet/build，再用 pprof 优化约 58–72 ops/s 的数据写提交路径并提供同数据集前后对比。
 
 - 2026-11-23 下一步在正式 evidence benchmark 结束且无其他回环负载后，运行 `verify-weighted-cluster.py --local-only` 以真实触发新 open-handle rename/unlink trace；校验 `report.open_handle_rename_unlink`、holder PID 清理和无 mount/进程残留后，再把结果写回矩阵第10项。静态 harness 不得替代该运行。
 
 - 2026-11-23 当前正在运行正式 evidence benchmark（PID `1362156`，工作目录 `/srv/compactfs-xfs/disk4/cpfs-mw-evidence-current-Uqw8VdAu`）。其产品源码选择点 `34ff102` 与 `HEAD` 之间排除 `.agents/`、`codemap/`、`docs/`、`scripts/` 后产品代码差异为空。先等待正常 stage 结束并取得 report/summary/run.log、source/binary SHA、`actual_matrix/not_run/skips` 和 cleanup 终态，再单独作资格报告；`evidence` 不含 1M cell，1M 必须由独立 cap1m 证明。不并发启动 QEMU/NBD/RAID/FUSE 或回环故障重负载。`/data1` 第三轮安全清理已完成，461 个目录/10,336,534,528 bytes、零错误，归档 SHA 已复核；归档 provenance 缺口见 ISSUES。
 
-- 2026-11-23 VM 硬复位 runner 已静态完成，真实轮次必须等正式 evidence benchmark 完全结束且无重负载、由用户明确放行后，从干净 current HEAD 依次运行 `--preflight-only` 与至少3轮命令。先人工确认 work root owner/mode/free space、无活动 benchmark，并核对 `cleanup_safe=true`、无 owned QEMU、临时 key 已删、report 外部 SHA/三轮 checks。不得启动/修改 `alma9-250`，不得用 dm-flakey/drop_writes/ACPI shutdown 替代；guest VM 硬复位不等于物理盘或控制器缓存掉电。
+- 2026-11-23 VM 硬复位 runner 已由干净 `ea1a7c6` 完成真实三轮 PASS：3/3 轮、`success=true`、`failures=[]`、`cleanup.safe=true`、`owned_qemu_after=[]`，六个 QEMU 代次确认停止，临时 key 与自有 run root 删除。每轮 boot ID 改变，machine ID、非 root UID、guest `virtio-cpfs-21c430cd3f-rNN` serial 与同 overlay dev/inode 保留；产品 format、完整 payload SHA、inode/size/mode/kind、rename、旧名消失及二次重开均通过。后续只在该验证涉及的写路径、同步边界、卷格式或 helper 校验变化时重跑；不得启动/修改 `alma9-250`，不得用 dm-flakey/drop_writes/ACPI shutdown 替代；guest VM 硬复位不等于物理盘或控制器缓存掉电。
 
 - 2026-11-23 NBD 真实设备阶段在正式 evidence benchmark 与其他回环/块层/VM 负载全部结束后执行：先确认 16 项静态测试、干净 current HEAD、`/dev/nbdN` 为 `size=0` 且无 owner/holders/partitions/mounts/openers，再运行 `verify-nbd-e2e.py --yes --workers 4 --file-mib 16`。保留 original report/report SHA/commands/binary/server logs，核对两阶段四文件 SHA、`e2fsck -fn`、冷重挂、`cleanup_safe=true` 和设备终态；失败不得改写成 PASS，也不得外推多主机块盘 fencing、物理掉电或性能。
 

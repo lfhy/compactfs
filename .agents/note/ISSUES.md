@@ -1,6 +1,6 @@
 # 未完成验收
 
-- 2026-11-23 QEMU VM 硬复位尚无 PASS：前两次真实运行分别因 QEMU 10.1 拒绝 drive 级 `serial=`、以及 guest 内上传工具未 sync 导致硬复位后 helper 哈希变化而失败，报告 `vm-hardreset-{f80bb4c,d25219c}.json` 已保留；已改为 virtio device serial、install 后 `sync -f` 并更新 28 项静态测试，但必须重跑三轮、两次启动/轮并证明恢复与 cleanup。
+- 2026-11-23 QEMU VM 硬复位已由干净 `ea1a7c6` 三轮 PASS，但只证明 VM guest 进程硬复位恢复：`success=true`、3/3 轮、`failures=[]`、`cleanup.safe=true`、六个 QEMU 代次停止、`owned_qemu_after=[]`；每轮确认 Native+Local 写后 `SIGKILL` QEMU，并用同一 overlay 冷启动、产品 format 和 helper 校验完整 1 MiB SHA、inode/size/mode/kind、rename、旧名消失及二次重开。宿主、宿主页缓存和 qcow2 文件系统仍存活，不证明物理市电掉电、宿主重启、torn write、设备/控制器缓存重排、qcow2 宿主文件系统掉电恢复、Raft Authority/WAL 崩溃恢复、分布式 RF3 或跨机。原始 report/`commands.jsonl` 的命令级 `started_utc` 因单调时钟转 UTC 记录成 1970-01-19，不能当作实际 UTC；该缺陷不影响 checks、时长、SHA 或成功判定。更早 `vm-hardreset-{f80bb4c,d25219c}.json` 失败报告必须原样保留。
 
 - 2026-11-23 NBD 单主机真实设备已 PASS，但仍是单次 4 writer×16 MiB、Local backend；不证明多主机共享块盘 fencing、物理掉电、torn write、长期压力、RAID/EC 或吞吐。前四次 harness 失败报告仍原样保留，不能与最终 PASS 混写成一次成功。
 
@@ -17,8 +17,6 @@
 - 2026-11-23 weighted open-handle 已由干净 `98a6f1c` 的真实三 voter/RF3 三轮报告证明：独立 SDK 进程持句柄跨 rename/unlink 后核对同 inode、Nlink 1→0、正文和 close；同轮还覆盖活跃 writer 下 truncate 拒绝、全断网恢复和 SIGKILL active Meta。仍缺的是 open handle 与活跃 writer 在同一路径/同一窗口的重叠组合、跨机 open-handle 和任意故障组合，不能把三轮 local loopback 外推为完整并发矩阵。
 
 - 2026-11-23 `/data1` 第三轮清理归档能复算461个候选、10,336,534,528 bytes及前后容量/inode，但归档未保存清理工具/命令 SHA、完整 mount/report 排除清单或当时的进程扫描快照；因此“未删除报告目录、未触碰挂载”只能依据操作记录，不能仅凭 `candidates.json` 独立重现筛选逻辑。不得把该归档外推为空闲设备或其他主机的清理证明。
-
-- 2026-11-23 VM 硬复位 harness 尚未执行任何真实轮次，因此没有 `report.success=true`，不能升级总验收矩阵的崩溃/掉电状态。QEMU `SIGKILL` + 同一 overlay 冷重开只覆盖 VM guest 硬复位；宿主仍存活，且不注入 torn write，不证明物理市电掉电、宿主重启、控制器/设备易失缓存丢失或 qcow2 所在文件系统掉电恢复。真实运行后仍须核对三轮 QEMU/guest PID、boot ID 变化、machine/disk/overlay dev-inode 保留、正文/元数据/rename/二次重开、失败明细、临时 key 删除和 `cleanup_safe`；任何残留 owned QEMU 都必须保留现场并阻塞签收。
 
 - 2026-11-23 NBD harness 尚无真实设备证据：16 项 Python 测试不加载 `nbd`、不打开 `/dev/nbdN`、不执行 mkfs/mount，因此没有 server PID、kernel PID、设备 attach、ext4 冷重挂、`e2fsck`、命令日志或 cleanup 终态。当前环境仅有空闲设备候选的先前观察，不等同本轮运行；普通单主机可写 ext4 挂载也不能证明多主机共享块设备 fencing。真实结果必须绑定干净 source/runner/binary SHA 与原始 report SHA 后才能补入矩阵第17项的一部分。
 

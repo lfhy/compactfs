@@ -1,0 +1,249 @@
+{
+  "date": "2026-11-23",
+  "commit": "ea1a7c6aab99eefec6787af9e3cd9d4c4ae4f4b6",
+  "source_worktree_clean": true,
+  "source": {
+    "runner_sha256": "3b07258875876fa9ba2ec2581c50012fd52ff5e8cb60d7769e5a8fa44b7f9bc1",
+    "helper_source_sha256": "17d6ade6a0513e49dafa637b046ab75beadab71cd954f02960af7bf5056d0aa8"
+  },
+  "build": {
+    "cgo_enabled": "0",
+    "gowork": "off",
+    "trimpath": true,
+    "product_sha256": "d5d733cfa931a34395ce3607df173d1f60f64c1306f0ca92bc1ec341b9ef3698",
+    "helper_sha256": "da222505bd39bcfefb7324c98c0d0e425bdc5c21277bb13cccfcf997e55e1719"
+  },
+  "report": {
+    "path": "/srv/compactfs-xfs/disk4/vm-hardreset-ea1a7c6.json",
+    "bytes": 152916,
+    "sha256": "a3a4b7f2f1b46d94e7010c19ec636dc570b6977c7cb79539e3a3a643305db3c2",
+    "format": "compactfs-vm-powerloss-v1",
+    "started_utc": "2026-11-22T21:12:52Z",
+    "finished_utc": "2026-11-22T21:13:57Z"
+  },
+  "controller_stdout": {
+    "path": "/srv/compactfs-xfs/disk4/vm-hardreset-ea1a7c6-console.json",
+    "bytes": 1228,
+    "sha256": "6a8cf7db4d9c5d5952d39eaf211f0bc65c866a662a4d83bf7924329779bdc6c8"
+  },
+  "controller_stderr": {
+    "path": "/srv/compactfs-xfs/disk4/vm-hardreset-ea1a7c6-stderr.log",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "commands": {
+    "path": "/srv/compactfs-xfs/disk4/cpfs-vmpowerloss-evidence-21c430cd3fef78625273bd8b0418f073/commands.jsonl",
+    "bytes": 276665,
+    "sha256": "e2ea3b51112aaf6172fecf520c518ef666732a2d8ef07e03a83e58ea79b19bef"
+  },
+  "evidence_root": "/srv/compactfs-xfs/disk4/cpfs-vmpowerloss-evidence-21c430cd3fef78625273bd8b0418f073",
+  "success": true,
+  "rounds_requested": 3,
+  "rounds_completed": 3,
+  "elapsed_seconds": 65.132,
+  "failures": [],
+  "checks": {
+    "top": {
+      "all_requested_rounds_completed": true,
+      "all_round_checks": true,
+      "cleanup_safe": true,
+      "no_failures": true,
+      "rounds_minimum_met": true
+    },
+    "round_checks_per_round": 18,
+    "round_check_names": [
+      "all_helper_checks",
+      "cold_reopen_exact_payload",
+      "cold_reopen_metadata",
+      "cold_reopen_old_name_absent",
+      "cold_reopen_rename",
+      "cold_reopen_second_close",
+      "confirmed_write_receipt",
+      "guest_boot_id_changed",
+      "guest_machine_id_preserved",
+      "guest_workload_uid_preserved",
+      "helper_alive_before_sigkill",
+      "owned_disk_serial_preserved",
+      "product_and_helper_hashes_preserved",
+      "product_format_uses_volume_owner",
+      "product_format_volume",
+      "qemu_identity_verified_before_sigkill",
+      "qemu_process_gone",
+      "sigkill_not_acpi_or_qmp"
+    ],
+    "helper_result_checks_per_round": 13,
+    "helper_wrapper_checks_per_round": 21,
+    "product_format_checks_per_round": 4
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "disk_serial": "cpfs-21c430cd3f-r01",
+      "guest_disk_serial": "virtio-cpfs-21c430cd3f-r01",
+      "boot_ids": {
+        "first": "caccf9d8-4502-4184-b980-96f9c6e91231",
+        "cold": "df304bc7-0563-4e49-9599-fba066de7a5d"
+      },
+      "machine_id": "6b97e2c0082a453daf5a64125b5a0aec",
+      "overlay": {
+        "dev": 66304,
+        "inode": 8191039553,
+        "same_after_first_reset": true,
+        "same_final": true
+      },
+      "payload_sha256": "3c361ebabb907177710af572d1fa498a43b842db39a83207a0d0307aa4f676bb",
+      "volume_id": "de10e178e1e2e6b073661e2cb59d457b",
+      "file": {
+        "bytes": 1048576,
+        "inode": 2,
+        "mode": 384,
+        "mode_octal": "0600",
+        "kind": 2
+      },
+      "format": {
+        "metadata_engine": "native",
+        "version": 2,
+        "chunk_size": 65536,
+        "chunking": "fixed",
+        "raw_chunks": 16
+      },
+      "console_sha256": {
+        "first": "399d927035fd5f3603774e91ec831c1ef64acd7124473c9e9ebc0a900066ed25",
+        "cold": "83755e413da0f2c9e08fc515a3cdd0bb6034bdf361381bc0a6a01ddbb6213fc8"
+      },
+      "checks_all_true": true,
+      "failures": []
+    },
+    {
+      "round": 2,
+      "disk_serial": "cpfs-21c430cd3f-r02",
+      "guest_disk_serial": "virtio-cpfs-21c430cd3f-r02",
+      "boot_ids": {
+        "first": "e902dd20-d5cf-416b-b86b-26f5b0a5ca2d",
+        "cold": "6c853125-ac53-46fa-892e-9e5b98075e56"
+      },
+      "machine_id": "a9f630fbc6f548798ad0807b596bb59c",
+      "overlay": {
+        "dev": 66304,
+        "inode": 9127122370,
+        "same_after_first_reset": true,
+        "same_final": true
+      },
+      "payload_sha256": "292b73b4478933b66861578740bed33c3e0e5d423ba5a4e5b81e687115e948a8",
+      "volume_id": "fd2b4172f924f7ef16527559cc59da47",
+      "file": {
+        "bytes": 1048576,
+        "inode": 2,
+        "mode": 384,
+        "mode_octal": "0600",
+        "kind": 2
+      },
+      "format": {
+        "metadata_engine": "native",
+        "version": 2,
+        "chunk_size": 65536,
+        "chunking": "fixed",
+        "raw_chunks": 16
+      },
+      "console_sha256": {
+        "first": "852af023233057c9e3b212b9fb331a364b46f8b7078f05903363abf00c88fd08",
+        "cold": "be4f12c7e0f05e1ac430925d7956b5634c3d4978af4163a502a3e924f7e083fe"
+      },
+      "checks_all_true": true,
+      "failures": []
+    },
+    {
+      "round": 3,
+      "disk_serial": "cpfs-21c430cd3f-r03",
+      "guest_disk_serial": "virtio-cpfs-21c430cd3f-r03",
+      "boot_ids": {
+        "first": "b1d88b9a-29ce-42fb-81d5-52b003fda899",
+        "cold": "05a885e4-a9e2-4da0-8d91-be3c1decc962"
+      },
+      "machine_id": "d7a11e6a05a045579ab883e693cc91a2",
+      "overlay": {
+        "dev": 66304,
+        "inode": 10070338757,
+        "same_after_first_reset": true,
+        "same_final": true
+      },
+      "payload_sha256": "b61a73251fd40ceb2d6a3115d7dbeaa5b146e6fb5d04648fe36dbce71a85cc48",
+      "volume_id": "f8831c1a4dac1552bdadef3b1208a49a",
+      "file": {
+        "bytes": 1048576,
+        "inode": 2,
+        "mode": 384,
+        "mode_octal": "0600",
+        "kind": 2
+      },
+      "format": {
+        "metadata_engine": "native",
+        "version": 2,
+        "chunk_size": 65536,
+        "chunking": "fixed",
+        "raw_chunks": 16
+      },
+      "console_sha256": {
+        "first": "30a274631818c172c6dd83f4f06173c0c6ed22cd1b3e1737b8be8379b734ac9c",
+        "cold": "d01c0e0312b2b6cd648f4c8817ec25e31035502102c3618d528dfc31fb19f928"
+      },
+      "checks_all_true": true,
+      "failures": []
+    }
+  ],
+  "cleanup": {
+    "safe": true,
+    "errors": [],
+    "owned_qemu_after": [],
+    "qemu_generations_stopped_and_verified": 6,
+    "private_key_removed": true,
+    "run_root_removed": true,
+    "parent_fsynced": true
+  },
+  "environment": {
+    "controller": {
+      "hostname": "pve30.ihep.ac.cn",
+      "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+      "boot_id": "27f346fc-637d-4d0f-9ddc-b23b94a5dcd6"
+    },
+    "qemu_host": {
+      "hostname": "pve30.ihep.ac.cn",
+      "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+      "boot_id": "27f346fc-637d-4d0f-9ddc-b23b94a5dcd6",
+      "qemu_version": "10.1.0",
+      "drive_cache": "none",
+      "base_image_sha256": "d27f95df642863924ff192382b8ef786e88448d5167945fa1fa750788591af26"
+    },
+    "guest": {
+      "kernel": "5.14.0-687.53.1.el9_8.x86_64",
+      "arch": "x86_64",
+      "vcpus": 2,
+      "memory_mib": 1024,
+      "workload_uid": 1000
+    }
+  },
+  "known_observation": {
+    "command_started_utc_anomaly": true,
+    "note": "commands[].started_utc in the raw report/jsonl reads 1970-01-19 rather than the actual UTC date; use top-level run bounds and guest receipt/reopen timestamps instead. Checks, durations, SHA-256 values and the success decision are unaffected."
+  },
+  "scope": {
+    "power_model": "SIGKILL of a verified QEMU process; same qcow2 overlay cold rebooted",
+    "guest_physical_power_loss": false,
+    "host_power_loss": false,
+    "host_rebooted": false,
+    "host_survived": true,
+    "host_page_cache_survived": true,
+    "torn_write_injected": false,
+    "storage_device_cache_ordering_proven": false,
+    "controller_or_device_cache_loss_proven": false,
+    "acpi_or_qmp_shutdown_used": false,
+    "proven": "confirmed 1 MiB Native+Local write survives QEMU SIGKILL and complete product/helper reopening on the same overlay",
+    "not_proven": [
+      "physical facility power loss or host reboot",
+      "torn write, volatile controller cache loss or storage cache reordering",
+      "qcow2 host filesystem recovery after host power loss",
+      "Raft Authority/WAL crash recovery or distributed RF3 behavior",
+      "FUSE, NBD, RAID/EC, cross-host Multi-Writer or throughput"
+    ]
+  }
+}

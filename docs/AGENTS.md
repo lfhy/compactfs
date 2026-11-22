@@ -1,6 +1,6 @@
 # docs：使用说明与实测证据
 
-> 2026-11-23 后续静态复核补充：VM hard-reset 单测现为 27 项；下文 VM 条目中的 “22 项” 是增补前数量。
+> 2026-11-23 后续实跑补充：VM hard-reset runner 当前为 28 项静态测试；干净 `ea1a7c6` 的真实三轮已 PASS，见 [VM 证据](vm-hardreset-ea1a7c6.md) 与[精简 JSON](vm-hardreset-ea1a7c6-summary.json)。下文历史条目中的“22/27 项”是增补前数量。
 
 2026-11-23 真实 `/dev/nbd0` 端到端 PASS：[nbd-real-device-34787775.md](nbd-real-device-34787775.md)与[精简 JSON](nbd-real-device-34787775-summary.json)绑定干净 `46781d8`、带 VCS stamp 的纯 Go 二进制、原始 report 和两阶段 server log SHA。四个独立 writer 各写 16 MiB，文件/目录 fsync、syncfs、FLUSH、fstrim 后冷重挂，`e2fsck -fn` 与全部 SHA 通过；设备最终空闲。该证据只升级单主机 Local block NBD 功能，不证明多主机块 fencing、物理掉电或吞吐。
 
@@ -10,7 +10,7 @@
 
 2026-11-23 weighted local-only 三轮真实回归：[multiwriter-weighted-cluster-98a6f1c.md](multiwriter-weighted-cluster-98a6f1c.md)与[精简 JSON](multiwriter-weighted-cluster-98a6f1c-summary.json)绑定干净 `98a6f1c`、纯 Go 二进制 SHA、三份外部 report/run.log SHA，覆盖 open-handle rename/unlink、多数派与全链路切断、恢复收敛、active Meta SIGKILL、Meta 重启、authority-only 丢失和 RF3 repair；每轮`success=true`、19 owned 进程且 `cleanup=clean`。产品修复 `44ae583` 解释旧进程退出的根因。该证据只升级同机进程故障功能矩阵，不证明物理掉电、跨物理机分区、RAID/EC 或吞吐。
 
-2026-11-23 VM 硬复位验收入口：[vm-powerloss-validation.md](vm-powerloss-validation.md) 记录 `verify-vm-powerloss.py` 的一次性 qcow2 VM、临时 SSH/cloud-init、真实 Native+Local 确认写、启动时 starttime/完整 argv 复核与远端原子 SIGKILL、同一 overlay dev/inode 冷重启、统一非 root workload UID 的产品 `format` 与 helper 正文/元数据/rename/二次重开校验。至少 3 轮、原子 no-replace 报告、finalization 失败仍发布、preflight/ownership/全代次 cleanup/hash/JSON、临时 key 失败清理和 22 项 Python 静态单测已实现；真实 QEMU 阶段在正式 evidence benchmark 完成后才可执行。`dm-flakey`/`drop_writes`/ACPI/QMP shutdown 不是本验证的掉电模型；宿主仍存活，因此不证明物理机房掉电、torn write 或控制器缓存丢失。
+2026-11-23 VM 硬复位真实 PASS：[vm-hardreset-ea1a7c6.md](vm-hardreset-ea1a7c6.md)与[精简 JSON](vm-hardreset-ea1a7c6-summary.json)绑定干净 `ea1a7c6` 的纯 Go 产品/helper ELF、外部 report、runner stdout console 和 commands SHA。一次运行完成 3/3 轮确认写、QEMU 身份复核、`SIGKILL`、同 overlay 冷启动、boot ID 改变和产品 format；每轮 18 项 round checks、helper result 13 项、wrapper 21 项及 format 4 项均 all true，完整 1 MiB SHA、inode/size/mode/kind、rename、旧名称消失和二次重开通过。`cleanup.safe=true`、六个 QEMU 代次均已确认停止、`owned_qemu_after=[]`，临时 key 与 run root 删除。该证据只证明 VM guest 进程硬复位和 Native+Local 同 overlay 冷重开，不证明物理机房掉电、宿主重启、torn write、设备/控制器缓存重排、Raft Authority/WAL 崩溃恢复或跨机；更早两次失败报告原样保留。`dm-flakey`/`drop_writes`/ACPI/QMP shutdown 不是本验证的模型。
 
 2026-11-23 真实 NBD 端到端验收入口：[nbd-real-device-validation.md](nbd-real-device-validation.md) 记录 `verify-nbd-e2e.py` 的空闲 `/dev/nbdN` 所有权、私有 mount namespace、干净纯 Go 构建、产品 NBD + ext4、四进程写、fsync/syncfs/FLUSH/fstrim、冷重挂、`e2fsck -fn` 和完整 SHA-256 校验。服务 PID/starttime/PGID/完整 argv/kernel attachment 在每个终止边界复核，已知 benchmark/块层/VM 负载活动时拒绝设备 I/O。当前只有 16 项无设备静态测试，真实设备阶段尚待正式 evidence 和后续负载结束；单主机 ext4 可写挂载不证明多主机块设备 fencing、物理掉电或吞吐。
 

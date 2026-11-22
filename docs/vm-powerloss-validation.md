@@ -1,10 +1,14 @@
 # VM 硬复位恢复验证
 
-本页定义 [`verify-vm-powerloss.py`](../scripts/verify-vm-powerloss.py) 的可重复验证边界和运行方式。实现与静态回归已入树；**真实 VM 轮次尚未执行**，因此本文不提供通过结论。
+本页定义 [`verify-vm-powerloss.py`](../scripts/verify-vm-powerloss.py) 的可重复验证边界和运行方式。2026-11-23，干净提交 `ea1a7c6` 已完成一次真实三轮 VM 硬复位 PASS；报告、轮次数据、SHA 和环境见[VM 硬复位证据](vm-hardreset-ea1a7c6.md)与[精简 JSON](vm-hardreset-ea1a7c6-summary.json)。
 
-2026-11-23 首次本地真实运行暴露 QEMU 10.1 参数错误：把 `serial=` 放在 `-drive ... format=qcow2` 块驱动参数中被拒绝。runner 现改为 `-drive ...,if=none,id=cpfsdisk` 加 `-device virtio-blk-pci,drive=cpfsdisk,serial=...`，并在身份校验中禁止 drive 级 serial、要求唯一精确 virtio device。失败报告保留在 `/srv/compactfs-xfs/disk4/vm-hardreset-f80bb4c.json`。
+此前失败尝试原样保留：
 
-第二次真实运行完成了第一轮写、确认、QEMU SIGKILL、同 overlay 冷启动和 CompactFS 卷访问，但冷启动后 helper 工具哈希变化。原因是 runner 在 guest 内 `install` 两个工具后没有先持久化工具文件，QEMU 硬复位会丢弃未同步的 guest 页缓存；产品二进制碰巧保留、helper 未保留。现于 install 后执行 `sudo -n sync -f /var/lib/cpfs-powerloss/bin` 再做哈希与 helper 启动，并增加静态测试锁定顺序。失败报告保留在 `/srv/compactfs-xfs/disk4/vm-hardreset-d25219c.json`；28 项静态测试通过，真实轮次仍待重跑。
+- 首次本地真实运行暴露 QEMU 10.1 参数错误：把 `serial=` 放在 `-drive ... format=qcow2` 块驱动参数中被拒绝。runner 现改为 `-drive ...,if=none,id=cpfsdisk` 加 `-device virtio-blk-pci,drive=cpfsdisk,serial=...`，并在身份校验中禁止 drive 级 serial、要求唯一精确 virtio device。失败报告保留在 `/srv/compactfs-xfs/disk4/vm-hardreset-f80bb4c.json`。
+- 第二次真实运行完成了第一轮写、确认、QEMU SIGKILL、同 overlay 冷启动和 CompactFS 卷访问，但冷启动后 helper 工具哈希变化。原因是 runner 在 guest 内 `install` 两个工具后没有先持久化工具文件，QEMU 硬复位会丢弃未同步的 guest 页缓存；产品二进制碰巧保留、helper 未保留。现于 install 后执行 `sudo -n sync -f /var/lib/cpfs-powerloss/bin` 再做哈希与 helper 启动。失败报告保留在 `/srv/compactfs-xfs/disk4/vm-hardreset-d25219c.json`。
+
+修复后的 `ea1a7c6` 运行 `success=true`、3/3 轮完成、`failures=[]`、`cleanup.safe=true`、`elapsed_seconds=65.132`，`owned_qemu_after=[]`；产品 ELF、helper、原始 report 和外层 console SHA 均记录在证据页。更早失败报告不得改写为 PASS，也不与最终三轮合并。
+
 
 ## 目标与证据范围
 
@@ -20,7 +24,7 @@ helper 输出确认 receipt 后，controller 复核 QEMU PID、启动时登记�
 
 prepare、产品 `format` 和 verify 都通过同一个固定的非 root guest SSH 用户运行。receipt 后及冷重开后均独立检查 `volume/metadata/backend` 是真实目录、无符号链接且 owner UID 与该用户一致，避免把 root-owned 卷交给普通用户读取或用无关目录冒充卷。
 
-这能证明的是：
+本轮证据证明的是：
 
 - 已确认写入的 VM guest 在下一次启动时仍能由真实产品读回；
 - 断电模型是 QEMU 进程被不可捕获的 `SIGKILL` 终止，未发送 ACPI power button，未连接 QMP/HMP，未使用 guest 正常 shutdown；
@@ -138,8 +142,10 @@ CGO_ENABLED=0 GOWORK=off go build -trimpath \
   -o /tmp/verify-vm-powerloss-client ./scripts/verify-vm-powerloss-client.go
 ```
 
-这些 27 项测试只证明参数/路径、生产 `build_qemu_argv` 的 `file=...` 完整 argv 与 starttime 绑定、实际 `/proc` 身份字段、payload、cloud-init、receipt、scope、严格 create-new run root 及 mkdir 半失败回滚、非 root workload 目录/format 接线、Popen 前登记与失败保留、未确认停止时保留 `current_qemu`、原子 no-replace report、finalization 失败仍发布报告、临时 key 中途失败清理、全部 QEMU 代次 cleanup 调度和自有目录删除逻辑；不能替代真实 VM 轮次。
+这些 28 项测试只证明参数/路径、生产 `build_qemu_argv` 的 `file=...` 完整 argv 与 starttime 绑定、实际 `/proc` 身份字段、payload、cloud-init、receipt、scope、严格 create-new run root 及 mkdir 半失败回滚、非 root workload 目录/format 接线、Popen 前登记与失败保留、未确认停止时保留 `current_qemu`、原子 no-replace report、finalization 失败仍发布报告、临时 key 中途失败清理、全部 QEMU 代次 cleanup 调度和自有目录删除逻辑；它们不能替代已记录的 `ea1a7c6` 真实三轮报告。
 
-## 当前未执行项
+## 当前状态与剩余边界
 
-截至本页提交，正式 evidence benchmark 正在占用磁盘/CPU；为不干扰正式证据，**没有启动 QEMU/KVM**。因此当前没有 VM 硬复位 `report.success=true`，也没有可回填进总验收矩阵的物理或 VM 掉电结论。执行后必须把 report/commands/console SHA、实际 QEMU/主机环境、三轮 checks、失败与 cleanup 终态绑定到具体 source commit，再更新 `.agents/note/` 和总验收矩阵。
+截至本页更新，已由干净 `ea1a7c6` 完成三轮真实硬复位、冷重开、产品 format、完整 payload/元数据/rename/二次重开校验和清理；本次文档提交没有再启动 QEMU、VM、FUSE、NBD 或设备测试。
+
+该证据只升级 VM guest 硬复位恢复。宿主、qcow2 所在文件系统和 QEMU 宿主进程仍存活；仍未证明物理机房市电掉电、宿主重启、torn write、设备/控制器缓存重排或丢失、Raft Authority/WAL 崩溃恢复及跨机行为。后续若提交改变 VM 写路径、同步边界、卷格式或 helper 校验，必须从新的干净提交重跑至少三轮，不能回填本报告。
