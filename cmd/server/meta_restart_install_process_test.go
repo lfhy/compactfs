@@ -166,7 +166,15 @@ func TestMetaRuntimeSnapshotInstallAutoRestartRealProcess(t *testing.T) {
 	}
 	specs := make([]string, 0, len(metaAddresses))
 	for i, address := range metaAddresses {
-		specs = append(specs, fmt.Sprintf("meta-%d@http://%s@1@%d", i+1, address, 100-i))
+		// Keep one voting member with priority zero. The two campaigners then
+		// alternate leadership initially, and after the old leader stops only the
+		// recovered campaigner can win. This makes final readback prove service
+		// through the follower which actually performed the runtime restart.
+		priority := uint32(0)
+		if i < 2 {
+			priority = uint32(100 - i)
+		}
+		specs = append(specs, fmt.Sprintf("meta-%d@http://%s@1@%d", i+1, address, priority))
 	}
 	initArgs := []string{
 		"server", "init", "--directory", credentials,
@@ -261,7 +269,20 @@ func TestMetaRuntimeSnapshotInstallAutoRestartRealProcess(t *testing.T) {
 	}
 	t.Logf("baseline replicated through all three Meta replicas: bytes=%d", len(baseline))
 
-	followerIndex := (leader.index + 1) % len(metaProcesses)
+	followerIndex := -1
+	for i, cfg := range metaConfigs {
+		if i == leader.index {
+			continue
+		}
+		for _, member := range cfg.Consensus.Members {
+			if member.ID == cfg.ReplicaID && member.Priority > 0 {
+				followerIndex = i
+			}
+		}
+	}
+	if followerIndex < 0 {
+		t.Fatal("no campaigner follower available for runtime restart")
+	}
 	followerName := fmt.Sprintf("meta-%d", followerIndex+1)
 	followerState := filepath.Join(root, followerName)
 	followerSnapshot := filepath.Join(followerState, "authority", "raft", "weighted-raft.snapshot")
@@ -376,8 +397,8 @@ func TestMetaRuntimeSnapshotInstallAutoRestartRealProcess(t *testing.T) {
 	metaProcesses[leader.index].terminate(t)
 	metaProcesses[leader.index] = nil
 	newLeader := waitMetaRuntimeLeader(t, ctx, metaAddresses, metaProcesses, clientHTTP)
-	if newLeader.index == leader.index {
-		t.Fatal("stopped Meta was still reported as the active leader")
+	if newLeader.index != followerIndex {
+		t.Fatalf("replacement leader index=%d, want runtime-restarted follower index=%d", newLeader.index, followerIndex)
 	}
 	setReport("post_restart_leader", newLeader.status)
 	client = dial("http://" + metaAddresses[newLeader.index])

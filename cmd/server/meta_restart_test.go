@@ -108,6 +108,55 @@ func TestWeightedMetaSupervisorStopsAfterSuccessfulRestart(t *testing.T) {
 	}
 }
 
+func TestNamespaceCloseAttemptsAllOwnersAfterFailure(t *testing.T) {
+	fileErr := errors.New("file service close failed")
+	runtimeErr := errors.New("runtime close failed")
+	var calls []string
+	err := closeNamespaceOwned(context.Background(), func(context.Context) error {
+		calls = append(calls, "files")
+		return fileErr
+	}, []func() error{
+		func() error {
+			calls = append(calls, "runtime-1")
+			return nil
+		},
+		func() error {
+			calls = append(calls, "runtime-2")
+			return runtimeErr
+		},
+	})
+	if !errors.Is(err, fileErr) || !errors.Is(err, runtimeErr) {
+		t.Fatalf("close errors=%v", err)
+	}
+	if got := strings.Join(calls, ","); got != "files,runtime-2,runtime-1" {
+		t.Fatalf("close order=%q", got)
+	}
+}
+
+func TestMetaSnapshotRestartCleanupFailureBlocksSupervisorRetry(t *testing.T) {
+	runtimeErr := errors.New("runtime service close failed")
+	authorityErr := errors.New("authority close failed")
+	cleanup := errors.Join(runtimeErr, authorityErr)
+	restart := &metaSnapshotRestartError{state: clustermeta.SnapshotRestartState{
+		Generation: 1, LastIncludedIndex: 20, LastIncludedTerm: 2, DestinationNodeID: "meta",
+	}}
+	result := resolveMetaRunResult(cleanup, restart)
+	if result == nil || errors.Is(result, clustermeta.ErrSnapshotRestartRequired) {
+		t.Fatalf("cleanup failure remained restartable: %v", result)
+	}
+	if !errors.Is(result, runtimeErr) || !errors.Is(result, authorityErr) || !strings.Contains(result.Error(), "index=20") {
+		t.Fatalf("cleanup classification=%v", result)
+	}
+	runs := 0
+	err := superviseWeightedMetaRestartsWithBackoff(context.Background(), func(context.Context) error {
+		runs++
+		return result
+	}, nil, 0)
+	if runs != 1 || !errors.Is(err, result) {
+		t.Fatalf("cleanup failure was retried: err=%v runs=%d", err, runs)
+	}
+}
+
 func TestRestartCutAdvancedUsesGenerationIndexAndTerm(t *testing.T) {
 	base := clustermeta.SnapshotRestartState{Generation: 2, LastIncludedIndex: 20, LastIncludedTerm: 3}
 	for name, next := range map[string]clustermeta.SnapshotRestartState{

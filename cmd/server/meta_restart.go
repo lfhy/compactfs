@@ -30,6 +30,35 @@ func (e *metaSnapshotRestartError) Unwrap() error {
 	return clustermeta.ErrSnapshotRestartRequired
 }
 
+// metaSnapshotRestartBlockedError reports that a restart was requested but a
+// prior Run could not prove every owned resource closed. It deliberately does
+// not unwrap ErrSnapshotRestartRequired, so the supervisor cannot re-open a
+// database or listener which may still be held by the failed attempt.
+type metaSnapshotRestartBlockedError struct {
+	state   clustermeta.SnapshotRestartState
+	cleanup error
+}
+
+func (e *metaSnapshotRestartBlockedError) Error() string {
+	return fmt.Sprintf("runtime snapshot restart blocked by incomplete resource cleanup: generation=%d index=%d term=%d source=%s destination=%s: %v",
+		e.state.Generation, e.state.LastIncludedIndex, e.state.LastIncludedTerm,
+		e.state.SourceNodeID, e.state.DestinationNodeID, e.cleanup)
+}
+
+func (e *metaSnapshotRestartBlockedError) Unwrap() error {
+	return e.cleanup
+}
+
+func resolveMetaRunResult(result error, restart *metaSnapshotRestartError) error {
+	if restart == nil {
+		return result
+	}
+	if result != nil {
+		return &metaSnapshotRestartBlockedError{state: restart.state, cleanup: result}
+	}
+	return restart
+}
+
 func metaSnapshotRestartState(err error) (clustermeta.SnapshotRestartState, bool) {
 	var restart *metaSnapshotRestartError
 	if !errors.As(err, &restart) || restart == nil {

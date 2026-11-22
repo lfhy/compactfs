@@ -47,6 +47,11 @@ func onceErrorCloser(close func() error) func() error {
 }
 
 func (s *MetaServer) Run(ctx context.Context) (result error) {
+	var restartSignal *metaSnapshotRestartError
+	// This defer is registered before every resource owner and therefore runs
+	// last. A restart signal is only returned after all cleanup defers succeeded;
+	// a failed close remains an ordinary fatal error and cannot be retried.
+	defer func() { result = resolveMetaRunResult(result, restartSignal) }()
 	c, cfg := s.command, s.Identity
 	clusterruntime.ResolveBootstrap(&cfg, c.config)
 	if cfg.Consensus == nil {
@@ -103,7 +108,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	if err != nil {
 		return err
 	}
-	defer closeTransport()
+	defer func() { result = errors.Join(result, closeTransport()) }()
 
 	authorityCfg := clusterruntime.AuthorityConfig(cfg, paths.Authority)
 	authority, err := cm.Open(authorityCfg)
@@ -156,7 +161,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	if err != nil {
 		return err
 	}
-	defer closeAuth()
+	defer func() { result = errors.Join(result, closeAuth()) }()
 	issuer := func(ctx context.Context, principal string, grant cluster.Grant) (cluster.Credentials, error) {
 		if err := authority.Check(ctx); err != nil {
 			return cluster.Credentials{}, err
@@ -322,7 +327,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		stop, end := context.WithTimeout(context.Background(), 10*time.Second)
 		defer end()
 		if err := server.Shutdown(stop); err != nil {
-			_ = server.Close()
+			result = errors.Join(result, fmt.Errorf("shutdown Meta HTTP server: %w", err), server.Close())
 		}
 		serveErr := <-done
 		if !errors.Is(serveErr, http.ErrServerClosed) {
@@ -363,7 +368,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	var serviceActivation uint64
 	var leaseFenceTerm uint64
 	var leaseFenceActivation uint64
-	closeServices := func() {
+	closeServices := func() error {
 		active.Store(nil)
 		backupMu.Lock()
 		backupHandler = nil
@@ -372,22 +377,26 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			serviceCancel()
 			serviceCancel = nil
 		}
+		var closeErr error
 		if services != nil {
-			if err := services.Close(); err != nil {
-				fmt.Fprintf(os.Stderr, "compactfs retired Meta runtime: %v\n", err)
+			if closeErr = services.Close(); closeErr != nil {
+				fmt.Fprintf(os.Stderr, "compactfs retired Meta runtime: %v\n", closeErr)
 			}
 			services = nil
 		}
+		return closeErr
 	}
-	defer closeServices()
+	defer func() { result = errors.Join(result, closeServices()) }()
 	for {
 		if state, marked := authority.SnapshotRestartRequired(); marked {
-			result = &metaSnapshotRestartError{state: state}
-			return result
+			restartSignal = &metaSnapshotRestartError{state: state}
+			return nil
 		}
 		v := authority.Status()
 		if services != nil && (!v.Active || v.Term != serviceTerm || v.Activation != serviceActivation) {
-			closeServices()
+			if err := closeServices(); err != nil {
+				return fmt.Errorf("close retired Meta runtime: %w", err)
+			}
 		}
 		if services == nil && v.Active {
 			serviceCtx, stop := context.WithCancel(life)
@@ -428,8 +437,8 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		select {
 		case <-life.Done():
 			if state, marked := authority.SnapshotRestartRequired(); marked {
-				result = &metaSnapshotRestartError{state: state}
-				return result
+				restartSignal = &metaSnapshotRestartError{state: state}
+				return nil
 			}
 			return nil
 		case <-ticker.C:

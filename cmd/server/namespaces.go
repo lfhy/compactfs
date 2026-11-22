@@ -71,7 +71,7 @@ type namespaceServices struct {
 	stopMaintenance func()
 }
 
-func (s *namespaceServices) Close() error {
+func (s *namespaceServices) Close() (result error) {
 	s.closeMu.Lock()
 	defer s.closeMu.Unlock()
 	if s.stopMaintenance != nil {
@@ -85,24 +85,41 @@ func (s *namespaceServices) Close() error {
 	s.closed = true
 	s.mu.Unlock()
 	if s.accounts != nil {
-		defer s.accounts.Close()
+		defer func() { result = errors.Join(result, s.accounts.Close()) }()
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	var result error
 	// Files owns all child file services once the default router is published.
+	var closeFiles func(context.Context) error
 	if s.Files != nil {
-		result = s.Files.Close(ctx)
+		closeFiles = s.Files.Close
 	} else {
-		for _, f := range s.files {
-			result = errors.Join(result, f.Close(ctx))
+		closeFiles = func(ctx context.Context) error {
+			var result error
+			for _, f := range s.files {
+				result = errors.Join(result, f.Close(ctx))
+			}
+			return result
 		}
 	}
-	if result != nil {
-		return result
+	closeRuntimes := make([]func() error, len(s.runtimes))
+	for index, runtime := range s.runtimes {
+		closeRuntimes[index] = runtime.Close
 	}
-	for i := len(s.runtimes) - 1; i >= 0; i-- {
-		result = errors.Join(result, s.runtimes[i].Close())
+	return closeNamespaceOwned(ctx, closeFiles, closeRuntimes)
+}
+
+// closeNamespaceOwned attempts every owned closer even after one reports a
+// failure. Callers may only treat a snapshot restart as complete when all of
+// them succeeded.
+func closeNamespaceOwned(ctx context.Context, closeFiles func(context.Context) error, closeRuntimes []func() error) (result error) {
+	if closeFiles != nil {
+		result = errors.Join(result, closeFiles(ctx))
+	}
+	for index := len(closeRuntimes) - 1; index >= 0; index-- {
+		if closeRuntimes[index] != nil {
+			result = errors.Join(result, closeRuntimes[index]())
+		}
 	}
 	return result
 }
