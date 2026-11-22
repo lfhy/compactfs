@@ -41,6 +41,25 @@ MAX_OBJECTS = 1_000_000
 DIRECTORY_CREATING_ACTIONS = {"seed_meta", "seed_data", "create", "write", "chunk_write", "sync"}
 GROWING_ACTIONS = DIRECTORY_CREATING_ACTIONS
 SHRINKING_ACTIONS = {"delete", "cleanup"}
+DATA_STAGE_ACTIONS = {"seed_data", "write", "random_write", "append", "chunk_write", "sync"}
+STAGE_START_PREFIX = "stage started: "
+
+
+def stage_start_event_line(key, action, started_utc):
+    """Return the bounded structured marker consumed by the pprof wrapper.
+
+    The event deliberately contains only stage identity and timing. Work roots,
+    endpoints, commands, credentials and dataset contents are not diagnostic
+    triggers and must not be copied into a profile orchestration stream.
+    """
+    event = {
+        "event": "stage-start",
+        "key": str(key),
+        "action": str(action),
+        "data_io": str(action) in DATA_STAGE_ACTIONS,
+        "started_utc": str(started_utc),
+    }
+    return STAGE_START_PREFIX + json.dumps(event, sort_keys=True, separators=(",", ":"))
 
 
 def project_namespace(action, count, directory_delta, files_live, directories_live):
@@ -1205,9 +1224,11 @@ class Benchmark:
             raise
         sampler = ProcSampler([process for process in self.owned if process.poll() is None]).start()
         interface_sampler = InterfaceSampler(self.args.network_interface)
-        stage_started_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         started = time.monotonic()
         (barrier / "start").write_text("")
+        stage_started_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        if self.args.pprof:
+            eprint(stage_start_event_line(key, action, stage_started_utc))
         deadline = started + self.args_stage_timeout
         for process, _ in runs:
             remaining = min(max(1.0, deadline - time.monotonic()), self.remaining_budget())

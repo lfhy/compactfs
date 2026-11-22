@@ -4,6 +4,7 @@
 import contextlib
 import importlib.util
 import io
+import json
 from pathlib import Path
 import struct
 from types import SimpleNamespace
@@ -15,6 +16,31 @@ MODULE_PATH = Path(__file__).with_name("benchmark-multiwriter.py")
 SPEC = importlib.util.spec_from_file_location("benchmark_multiwriter", MODULE_PATH)
 BENCHMARK = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(BENCHMARK)
+
+
+class StageEventTest(unittest.TestCase):
+    def test_stage_event_is_bounded_json_and_marks_data_io(self):
+        line = BENCHMARK.stage_start_event_line(
+            "seed-smoke-data", "seed_data", "2026-11-23T01:02:03Z"
+        )
+        self.assertTrue(line.startswith(BENCHMARK.STAGE_START_PREFIX))
+        event = json.loads(line[len(BENCHMARK.STAGE_START_PREFIX):])
+        self.assertEqual(event, {
+            "event": "stage-start",
+            "key": "seed-smoke-data",
+            "action": "seed_data",
+            "data_io": True,
+            "started_utc": "2026-11-23T01:02:03Z",
+        })
+        lookup = json.loads(
+            BENCHMARK.stage_start_event_line("smoke-lookup-c1", "lookup", "s")[
+                len(BENCHMARK.STAGE_START_PREFIX):
+            ]
+        )
+        self.assertFalse(lookup["data_io"])
+        self.assertIn("seed_data", BENCHMARK.DATA_STAGE_ACTIONS)
+        self.assertIn("random_write", BENCHMARK.DATA_STAGE_ACTIONS)
+        self.assertNotIn("lookup", BENCHMARK.DATA_STAGE_ACTIONS)
 
 
 class SplitTest(unittest.TestCase):

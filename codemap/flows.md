@@ -259,14 +259,17 @@ Shutdown，等待 listener 与全部已准入 handler 退出，`errors.Join` 保
 `scripts/profile-multiwriter.py` 只包装现有 multiwriter benchmark，不进入产品调用路径。
 它默认以 `--profile smoke --pprof` 启动子 benchmark，逐行复制 stdout/stderr，只从 aggregate
 stderr 解析六个 listener 端口和 `cluster ready` 的启动 leader，再用字面 `127.0.0.1` 直连
-leader Meta 与选定 Data；不读取子进程日志中的角色行，也不接受外部 host。就绪后并发请求
-有限 CPU `profile?seconds=N`、heap、allocs、goroutine、mutex、block，记录每项状态、字节、
-SHA-256 和错误。benchmark 先退出时取消未完成的 socket 下载；空 body、非法 protobuf、
-非200 或不完整响应不会发布为成功 profile。manifest 绑定原 benchmark report/summary 与
-完整日志，但不改其 success；采样会扰动延迟，不能作为性能资格。当前 wrapper 不改变
-mutex/block 的 runtime sampling rate，零样本只如实记录。CPU 从 `cluster ready` 立即开始，
-不会等待 Data 数据阶段预热；`f97823c` smoke 的首个10秒窗口在 `seed-smoke-data` 前结束，
-Data 仅6样本，因此该证据不用于 Data 热点归因。
+leader Meta 与选定 Data；不读取子进程日志中的角色行，也不接受外部 host。就绪时并发请求
+heap、allocs、goroutine、mutex、block；CPU 的默认 `--cpu-trigger ready` 也在这里开始，
+显式 `first-data-write` 则等待 benchmark 在 start barrier 后发出的严格 stage-start JSON。
+marker 只允许固定 key/action/boolean data_io/UTC，并按 `seed_data`、`write`、
+`random_write`、`append`、`chunk_write`、`sync` 分类；非 Data stage 不能提供 URL 或释放
+CPU。无 marker、触发前取消、空 body、非法 protobuf、非200 或不完整响应都令 capture/overall
+非成功。manifest v2 的 `pprof.cpu_schedule` 保存 marker 与首个 Data stage；benchmark
+report success 不改写。采样会扰动延迟且不改变 mutex/block runtime sampling rate，零样本只
+如实记录。触发仅证明请求发生在 stage 开始后，不保证20秒窗口覆盖完整短 stage，也不是
+Data 热点归因或性能资格；`f97823c` readiness 窗口的局限仍由
+[诊断边界](../docs/multiwriter-pprof-diagnostic-f97823c.md)保留。
 
 ## 元数据远端恢复点
 

@@ -2,6 +2,7 @@
 """Bounded tests for the multiwriter pprof diagnostic wrapper."""
 
 import gzip
+import hashlib
 import http.server
 import importlib.util
 import json
@@ -17,9 +18,15 @@ import unittest
 
 
 SCRIPT = Path(__file__).with_name("profile-multiwriter.py")
+BENCHMARK_SCRIPT = Path(__file__).with_name("benchmark-multiwriter.py")
 SPEC = importlib.util.spec_from_file_location("profile_multiwriter", SCRIPT)
 PROFILE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PROFILE)
+BENCHMARK_SPEC = importlib.util.spec_from_file_location(
+    "profile_trigger_benchmark_multiwriter", BENCHMARK_SCRIPT
+)
+BENCHMARK = importlib.util.module_from_spec(BENCHMARK_SPEC)
+BENCHMARK_SPEC.loader.exec_module(BENCHMARK)
 
 
 def varint(value):
@@ -49,13 +56,16 @@ class ProfileServer:
         self.hang = hang
         self.partial = partial
         self.paths = []
+        self.path_condition = threading.Condition()
         self.started = threading.Event()
         self.release = threading.Event()
         owner = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
-                owner.paths.append(self.path)
+                with owner.path_condition:
+                    owner.paths.append(self.path)
+                    owner.path_condition.notify_all()
                 if owner.hang:
                     self.send_response(owner.status)
                     self.send_header("Content-Type", "application/octet-stream")
@@ -90,6 +100,16 @@ class ProfileServer:
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(2)
+
+    def wait_for_path(self, substring, timeout=2.0):
+        deadline = time.monotonic() + timeout
+        with self.path_condition:
+            while not any(substring in path for path in self.paths):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                self.path_condition.wait(remaining)
+        return True
 
 
 def closed_port():
@@ -142,6 +162,47 @@ class ParseTest(unittest.TestCase):
         )
         targets = PROFILE.select_targets([5001, 5002], [6001], 1, "first")
         self.assertEqual([target["name"] for target in targets], ["meta-1", "data-1"])
+
+    def test_stage_start_marker_is_strict_and_classifies_data_write(self):
+        line = PROFILE.STAGE_START_PREFIX + json.dumps({
+            "event": "stage-start",
+            "key": "seed-smoke-data",
+            "action": "seed_data",
+            "data_io": True,
+            "started_utc": "2026-11-23T01:02:03Z",
+        })
+        self.assertEqual(PROFILE.parse_stage_start_line(line), {
+            "event": "stage-start",
+            "key": "seed-smoke-data",
+            "action": "seed_data",
+            "data_io": True,
+            "started_utc": "2026-11-23T01:02:03Z",
+        })
+        lookup = PROFILE.STAGE_START_PREFIX + json.dumps({
+            "event": "stage-start", "key": "lookup-c1", "action": "lookup",
+            "data_io": False, "started_utc": "2026-11-23T01:02:03Z",
+        })
+        self.assertFalse(PROFILE.parse_stage_start_line(lookup)["data_io"])
+        self.assertEqual(PROFILE.DATA_STAGE_ACTIONS, BENCHMARK.DATA_STAGE_ACTIONS)
+        self.assertEqual(PROFILE.STAGE_START_PREFIX, BENCHMARK.STAGE_START_PREFIX)
+
+    def test_malformed_stage_markers_are_rejected(self):
+        valid = {
+            "event": "stage-start", "key": "seed-smoke-data", "action": "seed_data",
+            "data_io": True, "started_utc": "2026-11-23T01:02:03Z",
+        }
+        cases = [
+            "stage started: not-json",
+            "stage started: " + json.dumps({**valid, "event": "other"}),
+            "stage started: " + json.dumps({**valid, "key": "../secret"}),
+            "stage started: " + json.dumps({**valid, "action": "Seed Data"}),
+            "stage started: " + json.dumps({**valid, "data_io": False}),
+            "stage started: " + json.dumps({**valid, "started_utc": "now"}),
+            "stage started: " + json.dumps({**valid, "host": "example.com"}),
+        ]
+        for line in cases:
+            with self.subTest(line=line), self.assertRaises(PROFILE.WrapperError):
+                PROFILE.parse_stage_start_line(line)
 
 
 class LoopbackTest(unittest.TestCase):
@@ -213,6 +274,9 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(command[command.index("--work-root") + 1], PROFILE.DEFAULT_BENCH_ROOT)
         self.assertEqual(PROFILE.parse_args(["--evidence-dir", "/tmp/unused-profile-evidence"]).evidence_root,
                          PROFILE.DEFAULT_BENCH_ROOT)
+        self.assertEqual(PROFILE.parse_args(
+            ["--evidence-dir", "/tmp/unused-profile-evidence"]
+        ).cpu_trigger, "ready")
 
 
 class CollectorTest(unittest.TestCase):
@@ -230,6 +294,28 @@ class CollectorTest(unittest.TestCase):
             self.assertEqual(items[0]["http_status"], 200)
             self.assertEqual(items[0]["bytes"], 0)
             self.assertIn("empty profile", items[0]["error"])
+            partial = evidence / "profiles" / "meta-1-heap.pprof.part"
+            self.assertTrue(partial.exists())
+            self.assertEqual(partial.stat().st_size, 0)
+            self.assertFalse((evidence / "profiles" / "meta-1-heap.pprof").exists())
+            self.assertEqual(items[0]["sha256"], hashlib.sha256(b"").hexdigest())
+
+    def test_non_200_body_is_retained_but_not_published(self):
+        with tempfile.TemporaryDirectory() as temporary, ProfileServer(status=503) as server:
+            evidence = Path(temporary)
+            targets = [{"role": "data", "index": 0, "name": "data-1",
+                        "host": "127.0.0.1", "port": server.port}]
+            collector = PROFILE.ProfileCollector(
+                evidence, targets, cpu_seconds=1, http_timeout=2, names=("heap",)
+            ).start()
+            items = collector.join(timeout=3)
+            self.assertEqual(items[0]["http_status"], 503)
+            self.assertFalse(items[0]["complete"])
+            self.assertIn("HTTP 503", items[0]["error"])
+            part = evidence / "profiles" / "data-1-heap.pprof.part"
+            self.assertTrue(part.exists())
+            self.assertGreater(part.stat().st_size, 0)
+            self.assertFalse((evidence / "profiles" / "data-1-heap.pprof").exists())
 
     def test_cancel_stops_an_incomplete_download(self):
         with tempfile.TemporaryDirectory() as temporary, ProfileServer(
@@ -248,6 +334,54 @@ class CollectorTest(unittest.TestCase):
             self.assertTrue(items[0]["canceled"])
             self.assertTrue(all(not thread.is_alive() for thread in collector.threads))
             self.assertIn("profile", server.paths[0])
+            partial = evidence / "profiles" / "meta-1-cpu.pprof.part"
+            self.assertTrue(partial.exists())
+            self.assertGreater(partial.stat().st_size, 0)
+            self.assertGreater(items[0]["bytes"], 0)
+            self.assertNotEqual(items[0]["sha256"], hashlib.sha256(b"").hexdigest())
+
+    def test_deferred_cpu_waits_for_explicit_stage_trigger(self):
+        with tempfile.TemporaryDirectory() as temporary, ProfileServer() as server:
+            evidence = Path(temporary)
+            targets = [{"role": "data", "index": 0, "name": "data-1",
+                        "host": "127.0.0.1", "port": server.port}]
+            collector = PROFILE.ProfileCollector(
+                evidence, targets, cpu_seconds=1, http_timeout=2,
+                names=("cpu", "heap"), defer_cpu=True,
+            ).start()
+            self.assertTrue(server.wait_for_path("/debug/pprof/heap"))
+            self.assertFalse(any("/debug/pprof/profile" in path for path in server.paths))
+            event = {
+                "event": "stage-start", "key": "seed-smoke-data", "action": "seed_data",
+                "data_io": True, "started_utc": "2026-11-23T01:02:03Z",
+            }
+            self.assertTrue(collector.trigger_cpu(event))
+            self.assertFalse(collector.trigger_cpu(event))
+            self.assertTrue(server.wait_for_path("/debug/pprof/profile"))
+            items = collector.join(timeout=3)
+            self.assertTrue(all(item["complete"] for item in items))
+            cpu = next(item for item in items if item["name"] == "cpu")
+            self.assertIsNotNone(cpu["started_utc"])
+            self.assertEqual(collector.cpu_trigger_event, event)
+
+    def test_deferred_cpu_can_be_canceled_before_trigger(self):
+        with tempfile.TemporaryDirectory() as temporary, ProfileServer() as server:
+            evidence = Path(temporary)
+            targets = [{"role": "meta", "index": 0, "name": "meta-1",
+                        "host": "127.0.0.1", "port": server.port}]
+            collector = PROFILE.ProfileCollector(
+                evidence, targets, cpu_seconds=1, http_timeout=2,
+                names=("cpu",), defer_cpu=True,
+            ).start()
+            collector.cancel()
+            items = collector.join(timeout=2)
+            self.assertEqual(server.paths, [])
+            self.assertFalse(items[0]["complete"])
+            self.assertTrue(items[0]["canceled"])
+            self.assertIsNone(items[0]["started_utc"])
+            self.assertIn("canceled", items[0]["error"])
+            self.assertTrue(all(not thread.is_alive() for thread in collector.threads))
+            self.assertFalse((evidence / "profiles" / "meta-1-cpu.pprof.part").exists())
 
 
 FAKE_BENCHMARK = r'''#!/usr/bin/env python3
@@ -267,6 +401,16 @@ print("pprof diagnostic listeners: meta=" + os.environ["FAKE_META_PORTS"] +
       " data=" + os.environ["FAKE_DATA_PORTS"], file=sys.stderr, flush=True)
 print("cluster ready: work=/tmp/fake gateway=http://127.0.0.1:1 leader=meta-2",
       file=sys.stderr, flush=True)
+for action in filter(None, os.environ.get("FAKE_STAGE_EVENTS", "").split(",")):
+    event = {
+        "event": "stage-start",
+        "key": "fake-" + action,
+        "action": action,
+        "data_io": action in {"seed_data", "write", "random_write", "append", "chunk_write", "sync"},
+        "started_utc": "2026-11-23T01:02:03Z",
+    }
+    print("stage started: " + json.dumps(event, sort_keys=True, separators=(",", ":")),
+          file=sys.stderr, flush=True)
 time.sleep(float(os.environ.get("FAKE_SLEEP", "0.5")))
 if os.environ.get("FAKE_RC", "0") == "0":
     report = Path(args.report)
@@ -321,9 +465,14 @@ class WrapperProcessTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 manifest = json.loads((evidence / "manifest.json").read_text())
                 self.assertTrue(manifest["complete"])
+                self.assertEqual(manifest["version"], 2)
+                self.assertEqual(manifest["profile_tool"]["wrapper"], "profile-multiwriter.py/2")
                 self.assertTrue(manifest["benchmark"]["success"])
                 self.assertEqual(manifest["pprof"]["leader"], "meta-2")
                 self.assertEqual(len(manifest["pprof"]["captures"]), 12)
+                self.assertEqual(manifest["pprof"]["cpu_schedule"]["mode"], "ready")
+                self.assertEqual(manifest["pprof"]["cpu_schedule"]["state"],
+                                 "released_at_cluster_ready")
                 self.assertTrue(all(item["complete"] for item in manifest["pprof"]["captures"]))
                 self.assertTrue(all(item["bytes"] > 0 for item in manifest["pprof"]["captures"]))
                 self.assertTrue(all(item["url"].startswith("http://127.0.0.1:")
@@ -375,6 +524,81 @@ class WrapperProcessTest(unittest.TestCase):
             self.assertTrue(manifest["pprof"]["capture_started"])
             self.assertTrue(any(not item["complete"] for item in manifest["pprof"]["captures"]))
 
+    def test_first_data_write_opt_in_releases_cpu_after_structured_marker(self):
+        servers = [ProfileServer() for _ in range(6)]
+        try:
+            for server in servers:
+                server.__enter__()
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                fake = self.fake_benchmark(root)
+                result, evidence = self.run_wrapper(
+                    root, fake,
+                    {
+                        "FAKE_META_PORTS": ",".join(str(server.port) for server in servers[:3]),
+                        "FAKE_DATA_PORTS": ",".join(str(server.port) for server in servers[3:]),
+                        "FAKE_STAGE_EVENTS": "lookup,seed_data",
+                        "FAKE_SLEEP": "0.5",
+                    },
+                    extra_args=("--cpu-trigger", "first-data-write"),
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                manifest = json.loads((evidence / "manifest.json").read_text())
+                schedule = manifest["pprof"]["cpu_schedule"]
+                self.assertTrue(manifest["complete"])
+                self.assertEqual(schedule["mode"], "first-data-write")
+                self.assertEqual(schedule["state"], "released_after_first_data_write")
+                self.assertEqual(schedule["stage_markers_observed"], 2)
+                self.assertEqual(schedule["first_data_stage"]["key"], "fake-seed_data")
+                self.assertEqual(schedule["trigger_event"]["action"], "seed_data")
+                self.assertEqual(schedule["cpu_targets_started"], 2)
+                self.assertTrue(all(item["complete"] for item in manifest["pprof"]["captures"]))
+        finally:
+            for server in servers:
+                server.__exit__(None, None, None)
+
+    def test_non_data_marker_keeps_non_cpu_profiles_but_fails(self):
+        servers = [ProfileServer() for _ in range(6)]
+        try:
+            for server in servers:
+                server.__enter__()
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                fake = self.fake_benchmark(root)
+                result, evidence = self.run_wrapper(
+                    root, fake,
+                    {
+                        "FAKE_META_PORTS": ",".join(str(server.port) for server in servers[:3]),
+                        "FAKE_DATA_PORTS": ",".join(str(server.port) for server in servers[3:]),
+                        "FAKE_STAGE_EVENTS": "lookup",
+                        "FAKE_SLEEP": "0.2",
+                    },
+                    extra_args=("--cpu-trigger", "first-data-write"),
+                )
+                self.assertNotEqual(result.returncode, 0)
+                manifest = json.loads((evidence / "manifest.json").read_text())
+                captures = manifest["pprof"]["captures"]
+                cpu = [item for item in captures if item["name"] == "cpu"]
+                non_cpu = [item for item in captures if item["name"] != "cpu"]
+                self.assertFalse(manifest["complete"])
+                self.assertTrue(manifest["benchmark"]["success"])
+                self.assertTrue(manifest["pprof"]["capture_started"])
+                self.assertEqual(manifest["pprof"]["cpu_schedule"]["state"],
+                                 "not_triggered_before_benchmark_exit")
+                self.assertEqual(manifest["pprof"]["cpu_schedule"]["stage_markers_observed"], 1)
+                self.assertIsNone(manifest["pprof"]["cpu_schedule"]["first_data_stage"])
+                self.assertEqual(len(cpu), 2)
+                self.assertTrue(all(not item["complete"] for item in cpu))
+                self.assertTrue(all(item["started_utc"] is None for item in cpu))
+                self.assertTrue(all(item["complete"] for item in non_cpu))
+                self.assertTrue(any("CPU trigger was not observed" in error
+                                    for error in manifest["errors"]))
+                self.assertFalse((evidence / "profiles" / "meta-2-cpu.pprof").exists())
+                self.assertFalse((evidence / "profiles" / "data-1-cpu.pprof").exists())
+        finally:
+            for server in servers:
+                server.__exit__(None, None, None)
+
     def test_help_is_a_short_smoke(self):
         result = subprocess.run(
             [sys.executable, "-B", str(SCRIPT), "-h"],
@@ -383,6 +607,7 @@ class WrapperProcessTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("usage:", result.stdout)
         self.assertIn("--evidence-dir", result.stdout)
+        self.assertIn("--cpu-trigger", result.stdout)
 
 
 if __name__ == "__main__":

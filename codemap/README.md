@@ -16,6 +16,8 @@ Writer Lease 的 Acquire/Renew/List/Revoke/Validate 共用一个 leader 进程�
 
 [f97823c Multi-Writer pprof 诊断边界](../docs/multiwriter-pprof-diagnostic-f97823c.md)及[精简 JSON](../docs/multiwriter-pprof-diagnostic-f97823c-summary.json)记录 clean current-HEAD smoke 的一次 complete evidence：Meta CPU 745 样本出现 JSON、Raft 读屏障/entry 锁、Authority 检查和 RPC frame/GC 栈；Data CPU 只有 6 样本，窗口在 `seed-smoke-data` 前结束。heap 是 readiness 快照，mutex/block 为 0 样本，单个 bbolt fsync 栈只作可见性。该证据不提供 Data 热点归因、性能资格或优化前后结论。
 
+[Data 阶段 CPU 触发设计](../docs/multiwriter-pprof-trigger.md)记录 wrapper 的显式 `--cpu-trigger first-data-write`：benchmark 的 `--pprof` 从 writer stage start barrier 后发出受限 stage-start JSON，wrapper 严格校验并仅对首个 Data 写 `seed_data|write|random_write|append|chunk_write|sync` 释放 CPU；其他五类 profile 仍在 readiness 采集，默认 `ready` 不变。缺少 marker/取消/空 body 均为非成功，no-replace、回环 host 和 benchmark success 不变。该路径只有无集群静态测试，尚未证明真实 20 秒窗口完整覆盖 Data stage，也不是性能资格。
+
 [DataVolume 功能验证](../docs/data-volume-validation-20261118.md)记录全量 Go 检查、相关 race 与真实多进程 FUSE：重复文件不增加 Data payload、共享内容删除后可读、空间隔离及独立服务重启。保留失败尝试和路由就绪观察，尚无本功能跨机吞吐结论。
 
 [DataVolume 与分布式去重](../docs/data-volume.md)记录稳定逻辑定位、namespace+rawhash去重、批量预探测、整卷迁移和协调备份；O(1)只指RAM卷路由，RF3确认边界不变。描述符GC仍保守保留活对象的旧实体，eventual namespace副本不自动包含placement。
