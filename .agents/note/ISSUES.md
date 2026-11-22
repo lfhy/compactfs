@@ -1,5 +1,8 @@
 # 未完成验收
 
+- 2026-11-22 Afero 不能作为跨进程 immutable 叶：两个真实进程各自 `NewAfero(afero.NewOsFs(), sameRoot)` 可都从 `PutImmutable` 得到 nil，最终只保留一份 payload；全 Afero 主成员的 Array 变更已 fail closed，但那只保护新版 Array 路径。旧二进制 Writer、非合作直接写、数组成员选择只检查主成员、以及无 TTL/活性证明的离线 marker 清理仍不安全；禁止把 Afero 加回 Array 变更允许列表，禁止把实例内 mutex 外推为跨进程互斥。
+
+
 - 2026-11-22 WAL compaction 提交边界强杀已覆盖：`utils/raft` Linux 真实子进程在 bbolt 删除前缀+写 marker 事务 callback 内被 `SIGKILL` 时前缀/marker 一起回滚且可重试；事务提交后、内存 marker 发布前被 `SIGKILL` 时 durable marker 与已删前缀保留，重开后精确 tail、数据、幂等重试和第二次重开 commit/applied 正确。该项从“仅进程内事务/文件注入”升级为真实进程强杀；仍缺真实掉电、torn write、目录 fsync 返回失败、freelist 页复用物理验证与自动压缩策略，不得外推为掉电验收。
 
 

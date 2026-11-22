@@ -1,5 +1,8 @@
 # 恢复与下一步
 
+- 2026-11-22 Afero 跨进程负控与 Array fail-closed 已完成并待提交；下一步按矩阵实现固定 `94f72f7` 的旧 Writer 覆盖负控（opt-in、隔离 worktree 构建、helper 不得用 mock），以及真实 CLI `array lock inspect/remove` 在活跃 writer 下的负控。正式 evidence 报告一经完成仍须单独 qualification。
+
+
 - 2026-11-22 WAL compaction 真实 `SIGKILL` 两窗口（事务 callback 内、事务已提交但内存 marker 未发布）已由 Linux 子进程测试覆盖并提交；`Open` 后 `Applied=S`/`Ready=false`、未 Start 时 `CompactWAL` 返回 `ErrNotReady` 且零改盘也已断言。下一项按优先级继续补真实掉电/torn write/目录 fsync 失败证据，或处理 Afero 旧 Writer 跨进程负控矩阵与正式 evidence 报告审查；自动 WAL compaction 仍保持关闭。
 
 

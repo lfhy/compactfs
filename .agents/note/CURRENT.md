@@ -1,5 +1,8 @@
 # 当前阶段
 
+- 2026-11-22 Afero 跨进程负控：新增 `TestAferoImmutablePublicationIsNotCrossProcessAtomic`（两个真实子进程、两阶段 Stat 屏障）证明两边 `PutImmutable` 都返回 nil 但只存活一份 payload 且无临时文件残留；新增 `TestArrayRejectsAferoOwnerMembersWithoutMutation` 证明全 Afero 主成员在 Put/PutImmutable/Delete/Repair 上 fail closed（`ErrArrayUnavailable`+`ErrNotSupported`）且对象树逐文件 SHA-256 不变。目标普通 `-count=20` 和目标 race 通过。该结果只固定 Afero 不能作为跨进程条件叶/Array 变更主成员，不证明旧二进制混跑安全。
+
+
 - 2026-11-22 WAL 前缀回收真实强杀窗口：`compactWAL` 增加包内 `compactWALWithHook`（生产两处 hook 均 nil），Linux 测试以 `os.Args[0]` 启动真实子进程并在两个边界自我 `SIGKILL`。fixture 先记录完整 durable 基线：WAL 全部 Entry、hard state、snapshot anchor 原始 JSON、snapshot 文件字节、commit/last 和 native 数据。`before-commit` 在 bbolt 删除前缀+写 marker 事务 callback 内强杀，断言 WAL/marker/anchor/hard/snapshot 字节完全回滚，重开 snapshot+tail 恢复一次且 tail 恰好重放，重试 compaction 后只保留 `S+1..L` 并发布可校验 marker。`after-commit` 在事务已提交、内存 marker 尚未发布时强杀，断言 durable marker 全字段、精确 tail、hard/anchor/snapshot 不变，重开幂等 compaction 不改盘，第二次重开 commit/applied 正确。两个场景都断言 `Open` 后 `Applied=S`、`Ready=false`，未 Start 时 `CompactWAL` 返回 `ErrNotReady` 且盘面不变。目标普通 `-count=3`、目标 race `-count=3` 通过。仍缺掉电、torn write、目录 fsync 失败；不宣称自动压缩或物理缩小。
 
 

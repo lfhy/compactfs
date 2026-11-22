@@ -166,6 +166,15 @@ $ CGO_ENABLED=1 GOWORK=off go test -race ./fs/backend ./fs/meta ./cmd/array \
 ok
 ```
 
+## Afero 跨进程负控
+
+`fs/backend/afero_crossprocess_test.go` 增加两个默认运行的负控：
+
+- `TestAferoImmutablePublicationIsNotCrossProcessAtomic` 启动两个真实子进程，各自构造 `NewAfero(afero.NewOsFs(), sameRoot)`。测试 FS 在目标 key 的 Stat 前后各设一道屏障，保证双方都先观察到 NotFound 再发布。结果两边 `PutImmutable` 都返回 nil，最终对象只剩一份 payload，且没有 `.compactfs-put-*` 残留。这说明 Afero 的 Stat+Rename 不具备跨进程 create-if-absent 语义，实例内 mutex 不能外推为跨进程锁。
+- `TestArrayRejectsAferoOwnerMembersWithoutMutation` 用两个真实 Afero 成员初始化 RAID1，随后 Put/PutImmutable/Delete/Repair 都必须返回 `ErrArrayUnavailable` 且 `errors.Is(err, ErrNotSupported)`；操作前后逐文件大小与 SHA-256 完全一致，只允许初始化时写入的 superblock。
+
+这两项不证明旧二进制或 Afero 叶在混跑时安全，只固定“Afero 不能作为 Array 变更主成员”的 fail-closed 边界，并为后续真实旧 Writer 覆盖负控保留基线。
+
 ## 边界
 
 - 跨进程条件性依赖叶 backend 的真实条件创建与 owner-safe 删除语义。Linux Local 与 S3
