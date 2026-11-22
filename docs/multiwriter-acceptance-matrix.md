@@ -28,17 +28,17 @@
 | 15 | Backend Durable | 真实（API 边界） | RF3 durable receipts → placement publish → metadata commit/sync；NBD FLUSH/FUA 走共享 `Sync` | API 成功返回不等于物理介质/易失缓存掉电保证；后者仅在块层故障负控中部分观察 |
 | 16 | 崩溃恢复 | 真实（进程故障） | Meta SIGKILL/重选/读回、InstallSnapshot、自动重开、WAL compaction 两个 SIGKILL 窗口；[两机 PASS](multiwriter-crosshost-validation.md)另覆盖本轮 Meta SIGKILL/FenceAll、Meta 重启、远端 authority-only 丢失恢复和 spare Data repair 后四路读回 | 不是物理掉电或 torn-write；Authority/Raft 在所有 fsync 故障点仍未完成真实块层注入；两机单次运行未覆盖全部 leader 恢复路径、Meta/Data 故障组合或 Auth crash/HA |
 | 17 | Native/Afero/FUSE/NBD 兼容 | 实现，证据部分 | Native+Afero+FUSE 的真实追加、CAS、窗口与导出回归；[NBD 协议/卷测试](../export/blk/server_test.go) | 当前环境未挂载真实 `/dev/nbd` 做端到端回归；NBD 不提供多主机共享块盘 fencing |
-| 18 | 百万级真实基准 | 新真实（绑定 `2f211af`），current HEAD 待证 | `2f211af` 的[新 cap1m 资格](multiwriter-cap1m-2f211af-qualification.md)及[精简 JSON](multiwriter-cap1m-2f211af-qualification.json)：1M 普通文件、0 目录、c=32 lookup/stat、c=1 list 和全局 inode sidecar 均零错误；旧 `dca050b` 名称级[资格](multiwriter-cap1m-dca050b-qualification.md)保留 | 该结果绑定 `2f211af`；后续 `133eefe`/`ae2048e`/`73a79c1`/`07a2a72` 未回填，不能称 `07a2a72` 或当前 HEAD 峰值。正式 evidence 与全副作用矩阵仍未运行 |
-| 19 | 多 Writer 扩展性数据 | 待证 | `49330dc` 已完成 harness smoke：全局测量窗口、inode sidecar 全局唯一、CAS 一 winner、Sync setup barrier | 正式 evidence 矩阵尚未产出；新 cap1m 的 c=1 list 不是多 Writer 扩展性数据，也没有同提交单 Writer 对照 |
+| 18 | 百万级真实基准 | 1M 为 `2f211af` 真实；100k evidence 为 `34ff102` 真实 | `2f211af` 的[新 cap1m 资格](multiwriter-cap1m-2f211af-qualification.md)及[精简 JSON](multiwriter-cap1m-2f211af-qualification.json)：1M 普通文件、0 目录、c=32 lookup/stat、c=1 list 和全局 inode sidecar 均零错误；`34ff102` 的 [evidence 资格](multiwriter-evidence-34ff102-qualification.md)与[精简 JSON](multiwriter-evidence-34ff102-summary.json)：326 stages、100k 文件、成功退出；旧 `dca050b` 名称级[资格](multiwriter-cap1m-dca050b-qualification.md)保留 | 1M 结果绑定 `2f211af`，100k evidence 绑定 `34ff102`；两者都不是当前 HEAD 的独立 1M 峰值。RAID/EC、崩溃恢复和跨物理主机吞吐不由这两个报告覆盖 |
+| 19 | 多 Writer 扩展性数据 | 真实（`34ff102` evidence，观测非因果） | [evidence 资格](multiwriter-evidence-34ff102-qualification.md)：1k/10k 全并发与 100k c=1/32；c=1→c=32 观测比值 create 1.05×、rename 1.07×、delete 1.07×、write 1.19×、append 1.07×、random read 1.46×、random write 1.25×、list 3.93×；write 约 58 ops/s、3.6 MiB/s，append 约 63 ops/s | cell 按并发升序各执行一次并复用热数据，不能称纯并发加速；没有旧版单 Writer 同提交对照；数据写吞吐明显是下一阶段 pprof 优化对象 |
 | 20 | 测试环境可复现 | 真实，部分待补 | [实际环境](multiwriter-environment.md)、固定动态端口/隔离目录/所有权校验/清理规则；[两机报告](multiwriter-crosshost-validation.md)记录双 host/boot、kernel、binary/runner/helper SHA、work root 和原始 report/log SHA；块层私有 mount namespace runner | 最终性能与块层报告的 kernel/boot、二进制 SHA、原始 artifact SHA 和设备清理终态尚待回填 |
-| 21 | 文档与研发记忆 | 实现，持续收敛 | 分层 `AGENTS.md`、`codemap/`、`.agents/note/{CURRENT,NEXT,ISSUES}.md`；cap1m 与两机 PASS 的 Markdown、精简索引和外部原始 artifact SHA 均已回填 | current-HEAD 性能复跑、正式 evidence、块层复跑和兼容 smoke 仍未闭合 |
+| 21 | 文档与研发记忆 | 实现，持续收敛 | 分层 `AGENTS.md`、`codemap/`、`.agents/note/{CURRENT,NEXT,ISSUES}.md`；cap1m、evidence 与两机 PASS 的 Markdown、精简索引和外部原始 artifact SHA 均已回填 | current-HEAD 1M 复跑、块层复跑和兼容 smoke 仍未闭合 |
 | 22 | Git 历史清晰 | 真实 | 每个独立修复/验证有独立 commit；本轮 lease ratchet 为 `133eefe` | 最终干净 worktree、最新门禁和最终报告 commit 尚待完成 |
 | 23 | 无已知严重数据一致性问题 | 不能签收 | 已有锁、fencing、CAS、候选校验和 fail-closed 修复 | ISSUES 仍记录旧 Writer/Afero 绕过、无在线 Array takeover、有界陈旧缓存、跨重启时钟等边界 |
-| 24 | 未完成能力明确标记 | 真实 | 本矩阵与 [ISSUES](../.agents/note/ISSUES.md)逐项列出能力边界 | 仍需把正式 evidence、块层最终复跑和兼容 smoke 的结果回填；两机 PASS 仅是单次功能，不是 current-HEAD 峰值或全部故障组合 |
+| 24 | 未完成能力明确标记 | 真实 | 本矩阵与 [ISSUES](../.agents/note/ISSUES.md)逐项列出能力边界 | 仍需把 current-HEAD 1M、块层最终复跑和兼容 smoke 的结果回填；evidence 与两机 PASS 均不是全部故障组合或物理掉电证据 |
 
 ## 最短收口顺序
 
-1. `2f211af` 的新 cap1m 已完成并单独资格化；下一步在无其他本 runner workload 的窗口从干净 current HEAD 构建，运行正式 `evidence`。不得把 `2f211af` 的 1M/吞吐或 sidecar 结果回填为 current-HEAD 峰值。
+1. `34ff102` 的正式 `evidence` 已完成并单独资格化（326 stages、`success=true`、无残留）。下一步在无其他本 runner workload 的窗口从干净 current HEAD 构建，运行独立 `cap1m`；不得把 `2f211af` 的 1M 或 `34ff102` 的 100k 回填为 current-HEAD 1M 峰值。
 2. 两物理主机 Multi-Writer 已在 `34ff102` 单次 PASS，报告和清理边界已回填；代码变化、正式复验或更广故障组合要求出现时再从干净 current HEAD 重跑，不能把这次功能运行外推为吞吐、任意网络分区或物理掉电证据。
 3. 在无其他回环负载时，至少三次复跑 Native 块层 `fsync-error` 和 `drop-writes-crash-reset`，保留原始报告、SHA、kernel/boot ID 与空设备终态。
 4. 用当前干净版本补压缩/去重、并发 Rename/Delete、RAID/EC 八布局和真实 NBD 的一次性功能 smoke；不把这些结果外推为物理故障或跨机性能。

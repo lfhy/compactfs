@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 evidence 已结束并资格化，`/data1` 第四轮移动清理已完成。下一步全部串行：1) 从干净 current HEAD worktree 运行 `verify-weighted-cluster.py --local-only`，真实触发 open-handle rename/unlink trace；2) gateway raw/gzip/zstd；3) 九种 arrays/RAID/EC；4) NBD 真实设备；5) QEMU 三轮硬复位；6) Native 块层两种场景各三次；7) 独立 current-HEAD `cap1m`；8) 全仓 test/vet/build。evidence 基线显示数据写只有约 58–72 ops/s，功能闭合后必须用 pprof 分析 gateway/data/metadata 提交路径，并以同提交基线对比优化前后。
+
 - 2026-11-23 下一步在正式 evidence benchmark 结束且无其他回环负载后，运行 `verify-weighted-cluster.py --local-only` 以真实触发新 open-handle rename/unlink trace；校验 `report.open_handle_rename_unlink`、holder PID 清理和无 mount/进程残留后，再把结果写回矩阵第10项。静态 harness 不得替代该运行。
 
 - 2026-11-23 当前正在运行正式 evidence benchmark（PID `1362156`，工作目录 `/srv/compactfs-xfs/disk4/cpfs-mw-evidence-current-Uqw8VdAu`）。其产品源码选择点 `34ff102` 与 `HEAD` 之间排除 `.agents/`、`codemap/`、`docs/`、`scripts/` 后产品代码差异为空。先等待正常 stage 结束并取得 report/summary/run.log、source/binary SHA、`actual_matrix/not_run/skips` 和 cleanup 终态，再单独作资格报告；`evidence` 不含 1M cell，1M 必须由独立 cap1m 证明。不并发启动 QEMU/NBD/RAID/FUSE 或回环故障重负载。`/data1` 第三轮安全清理已完成，461 个目录/10,336,534,528 bytes、零错误，归档 SHA 已复核；归档 provenance 缺口见 ISSUES。

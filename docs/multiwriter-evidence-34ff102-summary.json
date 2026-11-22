@@ -1,0 +1,1367 @@
+{
+  "qualification_version": 1,
+  "product": {
+    "source_root": "/srv/compactfs-xfs/disk4/cpfs-crosshost-run-9Hpx7Pyh/src",
+    "commit": "34ff102fa982ba3325a0f1786e12069cccbf925e",
+    "parent": "47873d9954104c1aed8b436da8bbb3eb5aa5277b",
+    "dirty": false,
+    "binary_sha256": "29c83cf9431d0d45f08b751a9e22a236c1c6a9363c85258619d6c1da9063f29e",
+    "harness_sha256": "419ae3eb2c4fac1e32784a3c71743bc9024da9c415407504ad5fa7818747107d",
+    "codec": "raw"
+  },
+  "artifacts": {
+    "report_sha256": "10e0ac77b268a4050189d23571bbb545666ea5bf12c417ca80e09622db55de30",
+    "report_bytes": 1753382,
+    "summary_sha256": "e3743e16144e3a0d495aa424443f1a4b2b5d8904ce00c8f69ef57bb0729cd229",
+    "summary_bytes": 1283187,
+    "manifest_sha256": "68478e5e2bed47ca6af84f6d85de3f6c7affa872c945932cbbfc31d39d77f9bb",
+    "run_log_sha256": "22f61f080a7802825fb27cf910a6c16b0513677efad2af647dae679b7a054376"
+  },
+  "run": {
+    "profile": "evidence",
+    "success": true,
+    "error": null,
+    "started_utc": "2026-11-22T17:43:47Z",
+    "finished_utc": "2026-11-22T20:16:47Z",
+    "stages": 326,
+    "failed_stages": 0,
+    "topology": "single shared host, loopback TCP, one Gateway + independent Auth + 3 Meta Raft voters + 3 independent RF3 Data processes + independent writer processes",
+    "host": "pve30.ihep.ac.cn",
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "cpus": 96,
+    "memory_kb": "461141080 kB"
+  },
+  "coverage": {
+    "actual_matrix": {
+      "append": [
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 1000
+        },
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 10000
+        }
+      ],
+      "cas_race": [
+        {
+          "concurrency": [
+            2
+          ],
+          "scale": 2
+        }
+      ],
+      "cas_rename": [
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 1000
+        },
+        {
+          "concurrency": [
+            1,
+            32
+          ],
+          "scale": 10000
+        }
+      ],
+      "chunk_write": [
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": "operations=128"
+        }
+      ],
+      "create": [
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 1000
+        },
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 10000
+        },
+        {
+          "concurrency": [
+            32
+          ],
+          "scale": 100000
+        }
+      ],
+      "delete": [
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 1000
+        },
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 10000
+        },
+        {
+          "concurrency": [
+            32
+          ],
+          "scale": 100000
+        }
+      ],
+      "list": [
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 1000
+        },
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 10000
+        },
+        {
+          "concurrency": [
+            1,
+            32
+          ],
+          "scale": 100000
+        }
+      ],
+      "lookup": [
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 1000
+        },
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 10000
+        },
+        {
+          "concurrency": [
+            1,
+            32
+          ],
+          "scale": 100000
+        }
+      ],
+      "multi_writer_disjoint_ranges": [
+        {
+          "concurrency": [
+            2
+          ],
+          "scale": 32
+        }
+      ],
+      "open": [
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 1000
+        },
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 10000
+        },
+        {
+          "concurrency": [
+            1,
+            32
+          ],
+          "scale": 100000
+        }
+      ],
+      "random_read": [
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 1000
+        },
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 10000
+        },
+        {
+          "concurrency": [
+            32
+          ],
+          "scale": 100000
+        }
+      ],
+      "random_write": [
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 1000
+        },
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 10000
+        }
+      ],
+      "rename": [
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 1000
+        },
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 10000
+        },
+        {
+          "concurrency": [
+            32
+          ],
+          "scale": 100000
+        }
+      ],
+      "snapshot_create": [
+        {
+          "concurrency": [
+            1
+          ],
+          "scale": 100000
+        }
+      ],
+      "stat": [
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 1000
+        },
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 10000
+        },
+        {
+          "concurrency": [
+            1,
+            32
+          ],
+          "scale": 100000
+        }
+      ],
+      "sync": [
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": "operations=256"
+        }
+      ],
+      "verify_dataset": [
+        {
+          "concurrency": [
+            1
+          ],
+          "scale": 1000
+        },
+        {
+          "concurrency": [
+            1
+          ],
+          "scale": 10000
+        }
+      ],
+      "write": [
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 1000
+        },
+        {
+          "concurrency": [
+            1,
+            2,
+            4,
+            8,
+            16,
+            32
+          ],
+          "scale": 10000
+        }
+      ]
+    },
+    "not_run": [
+      {
+        "actions": [
+          "create",
+          "delete",
+          "rename",
+          "lookup",
+          "stat",
+          "list"
+        ],
+        "reason": "the evidence profile intentionally stops at 100k; cap-scale metadata is owned by the separate fresh-cluster cap1m report and is never inferred from evidence",
+        "scales": [
+          1000000
+        ]
+      },
+      {
+        "actions": [
+          "random_write",
+          "write",
+          "append"
+        ],
+        "reason": "100k read is measured at c=32; larger mutable data matrices were omitted to keep RF3 immutable history and runtime bounded",
+        "scales": [
+          100000,
+          1000000
+        ]
+      },
+      {
+        "actions": [
+          "open"
+        ],
+        "reason": "cap1m measures lookup/stat at c=32 and an identity-checked list at c=1; 1M open is not measured",
+        "scales": [
+          1000000
+        ]
+      },
+      {
+        "actions": [
+          "chunk_write",
+          "sync"
+        ],
+        "reason": "these are operation-only cells with seeded_dataset_population=0; labels are operation counts, not seeded namespace populations or 100% chunk coverage",
+        "scales": [
+          1000,
+          10000,
+          100000
+        ]
+      },
+      {
+        "actions": [
+          "snapshot_create"
+        ],
+        "reason": "a successful snapshot is measured at 100k files; the Authority CPFSAUS1 payload limit is 1 GiB and no 1M snapshot was attempted beyond that documented bound",
+        "scales": [
+          1000000
+        ]
+      }
+    ],
+    "skips": [
+      {
+        "action": "RAID/EC",
+        "reason": "the reproducible RF3 topology uses three independent Local backend directories; safe RAID/EC integration is a separate layout"
+      },
+      {
+        "action": "SIGKILL/power loss",
+        "reason": "this benchmark measures normal process and durability boundaries; crash/power-loss recovery is covered by separate regressions and is not claimed here"
+      },
+      {
+        "action": "cross-physical-host scaling",
+        "reason": "all processes share one host and loopback TCP"
+      }
+    ],
+    "unsupported": [
+      {
+        "action": "RAID/EC",
+        "reason": "the reproducible RF3 topology uses three independent Local backend directories; safe RAID/EC integration is a separate layout"
+      },
+      {
+        "action": "SIGKILL/power loss",
+        "reason": "this benchmark measures normal process and durability boundaries; crash/power-loss recovery is covered by separate regressions and is not claimed here"
+      },
+      {
+        "action": "cross-physical-host scaling",
+        "reason": "all processes share one host and loopback TCP"
+      }
+    ]
+  },
+  "performance_selected": [
+    {
+      "action": "lookup",
+      "scale": 10000,
+      "concurrency": 1,
+      "operations": 10000,
+      "ops_per_second": 2182.802,
+      "MiB_per_second": 0.0,
+      "p50_us": 455,
+      "p95_us": 512,
+      "p99_us": 840
+    },
+    {
+      "action": "lookup",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 3350.27,
+      "MiB_per_second": 0.0,
+      "p50_us": 8688,
+      "p95_us": 17033,
+      "p99_us": 18437
+    },
+    {
+      "action": "stat",
+      "scale": 10000,
+      "concurrency": 1,
+      "operations": 10000,
+      "ops_per_second": 1099.847,
+      "MiB_per_second": 0.0,
+      "p50_us": 909,
+      "p95_us": 1004,
+      "p99_us": 1434
+    },
+    {
+      "action": "stat",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 1709.786,
+      "MiB_per_second": 0.0,
+      "p50_us": 17721,
+      "p95_us": 27945,
+      "p99_us": 29655
+    },
+    {
+      "action": "open",
+      "scale": 10000,
+      "concurrency": 1,
+      "operations": 10000,
+      "ops_per_second": 619.823,
+      "MiB_per_second": 0.0,
+      "p50_us": 1614,
+      "p95_us": 1782,
+      "p99_us": 2399
+    },
+    {
+      "action": "open",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 881.881,
+      "MiB_per_second": 0.0,
+      "p50_us": 36149,
+      "p95_us": 44065,
+      "p99_us": 46763
+    },
+    {
+      "action": "list",
+      "scale": 10000,
+      "concurrency": 1,
+      "operations": 10000,
+      "ops_per_second": 55236.234,
+      "MiB_per_second": 0.0,
+      "p50_us": 1153,
+      "p95_us": 3708,
+      "p99_us": 4892
+    },
+    {
+      "action": "list",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 216894.898,
+      "MiB_per_second": 0.0,
+      "p50_us": 9784,
+      "p95_us": 14538,
+      "p99_us": 15736
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 480.35,
+      "MiB_per_second": 0.0,
+      "p50_us": 65479,
+      "p95_us": 69486,
+      "p99_us": 70876
+    },
+    {
+      "action": "lookup",
+      "scale": 100000,
+      "concurrency": 1,
+      "operations": 100000,
+      "ops_per_second": 2425.092,
+      "MiB_per_second": 0.0,
+      "p50_us": 412,
+      "p95_us": 455,
+      "p99_us": 533
+    },
+    {
+      "action": "lookup",
+      "scale": 100000,
+      "concurrency": 32,
+      "operations": 100000,
+      "ops_per_second": 4037.228,
+      "MiB_per_second": 0.0,
+      "p50_us": 7869,
+      "p95_us": 8688,
+      "p99_us": 14538
+    },
+    {
+      "action": "stat",
+      "scale": 100000,
+      "concurrency": 1,
+      "operations": 100000,
+      "ops_per_second": 1213.227,
+      "MiB_per_second": 0.0,
+      "p50_us": 824,
+      "p95_us": 909,
+      "p99_us": 1087
+    },
+    {
+      "action": "stat",
+      "scale": 100000,
+      "concurrency": 32,
+      "operations": 100000,
+      "ops_per_second": 2041.653,
+      "MiB_per_second": 0.0,
+      "p50_us": 15736,
+      "p95_us": 17374,
+      "p99_us": 22475
+    },
+    {
+      "action": "open",
+      "scale": 100000,
+      "concurrency": 1,
+      "operations": 100000,
+      "ops_per_second": 679.311,
+      "MiB_per_second": 0.0,
+      "p50_us": 1462,
+      "p95_us": 1614,
+      "p99_us": 1929
+    },
+    {
+      "action": "open",
+      "scale": 100000,
+      "concurrency": 32,
+      "operations": 100000,
+      "ops_per_second": 1035.538,
+      "MiB_per_second": 0.0,
+      "p50_us": 30853,
+      "p95_us": 34064,
+      "p99_us": 38362
+    },
+    {
+      "action": "list",
+      "scale": 100000,
+      "concurrency": 1,
+      "operations": 100000,
+      "ops_per_second": 72442.725,
+      "MiB_per_second": 0.0,
+      "p50_us": 3426,
+      "p95_us": 3858,
+      "p99_us": 4014
+    },
+    {
+      "action": "list",
+      "scale": 100000,
+      "concurrency": 32,
+      "operations": 100000,
+      "ops_per_second": 598229.821,
+      "MiB_per_second": 0.0,
+      "p50_us": 10382,
+      "p95_us": 15736,
+      "p99_us": 17721
+    },
+    {
+      "action": "delete",
+      "scale": 100000,
+      "concurrency": 32,
+      "operations": 100000,
+      "ops_per_second": 487.445,
+      "MiB_per_second": 0.0,
+      "p50_us": 65479,
+      "p95_us": 69486,
+      "p99_us": 72294
+    },
+    {
+      "action": "rename",
+      "scale": 10000,
+      "concurrency": 1,
+      "operations": 10000,
+      "ops_per_second": 413.681,
+      "MiB_per_second": 0.0,
+      "p50_us": 2399,
+      "p95_us": 2810,
+      "p99_us": 3426
+    },
+    {
+      "action": "rename",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 444.452,
+      "MiB_per_second": 0.0,
+      "p50_us": 70876,
+      "p95_us": 73739,
+      "p99_us": 76719
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 477.049,
+      "MiB_per_second": 0.0,
+      "p50_us": 66788,
+      "p95_us": 70876,
+      "p99_us": 72294
+    },
+    {
+      "action": "create",
+      "scale": 10000,
+      "concurrency": 1,
+      "operations": 10000,
+      "ops_per_second": 415.28,
+      "MiB_per_second": 0.0,
+      "p50_us": 2399,
+      "p95_us": 2810,
+      "p99_us": 3358
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 1,
+      "operations": 10000,
+      "ops_per_second": 444.329,
+      "MiB_per_second": 0.0,
+      "p50_us": 2260,
+      "p95_us": 2648,
+      "p99_us": 3042
+    },
+    {
+      "action": "create",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 436.21,
+      "MiB_per_second": 0.0,
+      "p50_us": 72294,
+      "p95_us": 75214,
+      "p99_us": 76719
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 475.319,
+      "MiB_per_second": 0.0,
+      "p50_us": 66788,
+      "p95_us": 70876,
+      "p99_us": 72294
+    },
+    {
+      "action": "rename",
+      "scale": 100000,
+      "concurrency": 32,
+      "operations": 100000,
+      "ops_per_second": 449.612,
+      "MiB_per_second": 0.0,
+      "p50_us": 70876,
+      "p95_us": 76719,
+      "p99_us": 79818
+    },
+    {
+      "action": "delete",
+      "scale": 100000,
+      "concurrency": 32,
+      "operations": 100000,
+      "ops_per_second": 487.997,
+      "MiB_per_second": 0.0,
+      "p50_us": 65479,
+      "p95_us": 69486,
+      "p99_us": 72294
+    },
+    {
+      "action": "create",
+      "scale": 100000,
+      "concurrency": 32,
+      "operations": 100000,
+      "ops_per_second": 442.713,
+      "MiB_per_second": 0.0,
+      "p50_us": 70876,
+      "p95_us": 88125,
+      "p99_us": 103253
+    },
+    {
+      "action": "delete",
+      "scale": 100000,
+      "concurrency": 32,
+      "operations": 100000,
+      "ops_per_second": 488.933,
+      "MiB_per_second": 0.0,
+      "p50_us": 65479,
+      "p95_us": 69486,
+      "p99_us": 72294
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 487.636,
+      "MiB_per_second": 0.0,
+      "p50_us": 65479,
+      "p95_us": 68124,
+      "p99_us": 69486
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 486.938,
+      "MiB_per_second": 0.0,
+      "p50_us": 65479,
+      "p95_us": 68124,
+      "p99_us": 75214
+    },
+    {
+      "action": "random_read",
+      "scale": 10000,
+      "concurrency": 1,
+      "operations": 10000,
+      "ops_per_second": 189.707,
+      "MiB_per_second": 11.856688,
+      "p50_us": 5090,
+      "p95_us": 5847,
+      "p99_us": 6455
+    },
+    {
+      "action": "random_read",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 276.24,
+      "MiB_per_second": 17.264993,
+      "p50_us": 116279,
+      "p95_us": 120977,
+      "p99_us": 123397
+    },
+    {
+      "action": "random_write",
+      "scale": 10000,
+      "concurrency": 1,
+      "operations": 10000,
+      "ops_per_second": 57.732,
+      "MiB_per_second": 3.60823,
+      "p50_us": 17374,
+      "p95_us": 18806,
+      "p99_us": 21179
+    },
+    {
+      "action": "random_write",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 72.127,
+      "MiB_per_second": 4.507944,
+      "p50_us": 447006,
+      "p95_us": 455946,
+      "p99_us": 465065
+    },
+    {
+      "action": "append",
+      "scale": 10000,
+      "concurrency": 1,
+      "operations": 10000,
+      "ops_per_second": 58.411,
+      "MiB_per_second": 0.228168,
+      "p50_us": 17033,
+      "p95_us": 18806,
+      "p99_us": 21179
+    },
+    {
+      "action": "append",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 62.682,
+      "MiB_per_second": 0.244853,
+      "p50_us": 513469,
+      "p95_us": 523739,
+      "p99_us": 534213
+    },
+    {
+      "action": "write",
+      "scale": 10000,
+      "concurrency": 1,
+      "operations": 10000,
+      "ops_per_second": 48.805,
+      "MiB_per_second": 3.05033,
+      "p50_us": 20356,
+      "p95_us": 22034,
+      "p99_us": 24327
+    },
+    {
+      "action": "write",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 58.226,
+      "MiB_per_second": 3.639149,
+      "p50_us": 555796,
+      "p95_us": 566912,
+      "p99_us": 578250
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 445.247,
+      "MiB_per_second": 0.0,
+      "p50_us": 70876,
+      "p95_us": 75214,
+      "p99_us": 79818
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 456.821,
+      "MiB_per_second": 0.0,
+      "p50_us": 69486,
+      "p95_us": 73739,
+      "p99_us": 76719
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 458.093,
+      "MiB_per_second": 0.0,
+      "p50_us": 69486,
+      "p95_us": 73739,
+      "p99_us": 75214
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 446.505,
+      "MiB_per_second": 0.0,
+      "p50_us": 70876,
+      "p95_us": 75214,
+      "p99_us": 78253
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 441.476,
+      "MiB_per_second": 0.0,
+      "p50_us": 72294,
+      "p95_us": 75214,
+      "p99_us": 78253
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 451.641,
+      "MiB_per_second": 0.0,
+      "p50_us": 69486,
+      "p95_us": 75214,
+      "p99_us": 79818
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 463.326,
+      "MiB_per_second": 0.0,
+      "p50_us": 68124,
+      "p95_us": 72294,
+      "p99_us": 73739
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 10000,
+      "ops_per_second": 451.268,
+      "MiB_per_second": 0.0,
+      "p50_us": 70876,
+      "p95_us": 73739,
+      "p99_us": 75214
+    },
+    {
+      "action": "random_read",
+      "scale": 100000,
+      "concurrency": 32,
+      "operations": 100000,
+      "ops_per_second": 278.636,
+      "MiB_per_second": 17.41476,
+      "p50_us": 116279,
+      "p95_us": 120977,
+      "p99_us": 125865
+    },
+    {
+      "action": "delete",
+      "scale": 100000,
+      "concurrency": 32,
+      "operations": 100000,
+      "ops_per_second": 453.763,
+      "MiB_per_second": 0.0,
+      "p50_us": 70876,
+      "p95_us": 75214,
+      "p99_us": 78253
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 128,
+      "ops_per_second": 413.261,
+      "MiB_per_second": 0.0,
+      "p50_us": 33396,
+      "p95_us": 55885,
+      "p99_us": 59306
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 128,
+      "ops_per_second": 336.755,
+      "MiB_per_second": 0.0,
+      "p50_us": 39129,
+      "p95_us": 84703,
+      "p99_us": 89888
+    },
+    {
+      "action": "delete",
+      "scale": 100000,
+      "concurrency": 32,
+      "operations": 128,
+      "ops_per_second": 339.897,
+      "MiB_per_second": 0.0,
+      "p50_us": 38362,
+      "p95_us": 75214,
+      "p99_us": 76719
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 256,
+      "ops_per_second": 406.038,
+      "MiB_per_second": 0.0,
+      "p50_us": 39911,
+      "p95_us": 61702,
+      "p99_us": 62936
+    },
+    {
+      "action": "delete",
+      "scale": 10000,
+      "concurrency": 32,
+      "operations": 256,
+      "ops_per_second": 405.09,
+      "MiB_per_second": 0.0,
+      "p50_us": 37609,
+      "p95_us": 61702,
+      "p99_us": 64195
+    },
+    {
+      "action": "snapshot_create",
+      "scale": 100000,
+      "concurrency": 1,
+      "operations": 1,
+      "ops_per_second": 0.552975,
+      "MiB_per_second": 66.133157,
+      "p50_us": 1808401,
+      "p95_us": 1808401,
+      "p99_us": 1808401
+    },
+    {
+      "action": "chunk_write",
+      "scale": "operations=128",
+      "concurrency": 1,
+      "operations": 128,
+      "ops_per_second": 41.468,
+      "MiB_per_second": 41.467565,
+      "p50_us": 22034,
+      "p95_us": 23850,
+      "p99_us": 27397
+    },
+    {
+      "action": "chunk_write",
+      "scale": "operations=128",
+      "concurrency": 2,
+      "operations": 128,
+      "ops_per_second": 53.68,
+      "MiB_per_second": 53.679656,
+      "p50_us": 34745,
+      "p95_us": 37609,
+      "p99_us": 40710
+    },
+    {
+      "action": "chunk_write",
+      "scale": "operations=128",
+      "concurrency": 4,
+      "operations": 128,
+      "ops_per_second": 53.888,
+      "MiB_per_second": 53.888078,
+      "p50_us": 65479,
+      "p95_us": 72294,
+      "p99_us": 75214
+    },
+    {
+      "action": "chunk_write",
+      "scale": "operations=128",
+      "concurrency": 8,
+      "operations": 128,
+      "ops_per_second": 53.655,
+      "MiB_per_second": 53.654531,
+      "p50_us": 128382,
+      "p95_us": 138965,
+      "p99_us": 141744
+    },
+    {
+      "action": "chunk_write",
+      "scale": "operations=128",
+      "concurrency": 16,
+      "operations": 128,
+      "ops_per_second": 55.245,
+      "MiB_per_second": 55.244973,
+      "p50_us": 256749,
+      "p95_us": 277913,
+      "p99_us": 277913
+    },
+    {
+      "action": "chunk_write",
+      "scale": "operations=128",
+      "concurrency": 32,
+      "operations": 128,
+      "ops_per_second": 52.369,
+      "MiB_per_second": 52.368876,
+      "p50_us": 534213,
+      "p95_us": 566912,
+      "p99_us": 566912
+    },
+    {
+      "action": "chunk_write",
+      "scale": "operations=128",
+      "concurrency": 1,
+      "operations": 128,
+      "ops_per_second": 41.93,
+      "MiB_per_second": 41.929906,
+      "p50_us": 22034,
+      "p95_us": 23850,
+      "p99_us": 26333
+    },
+    {
+      "action": "chunk_write",
+      "scale": "operations=128",
+      "concurrency": 32,
+      "operations": 128,
+      "ops_per_second": 48.315,
+      "MiB_per_second": 48.31539,
+      "p50_us": 555796,
+      "p95_us": 651203,
+      "p99_us": 664227
+    },
+    {
+      "action": "chunk_write",
+      "scale": "operations=128",
+      "concurrency": 32,
+      "operations": 128,
+      "ops_per_second": 49.314,
+      "MiB_per_second": 49.313878,
+      "p50_us": 578250,
+      "p95_us": 625916,
+      "p99_us": 638434
+    },
+    {
+      "action": "sync",
+      "scale": "operations=256",
+      "concurrency": 1,
+      "operations": 256,
+      "ops_per_second": 1507.492,
+      "MiB_per_second": 94.218274,
+      "p50_us": 662,
+      "p95_us": 717,
+      "p99_us": 761
+    },
+    {
+      "action": "sync",
+      "scale": "operations=256",
+      "concurrency": 2,
+      "operations": 256,
+      "ops_per_second": 1886.448,
+      "MiB_per_second": 117.903021,
+      "p50_us": 1044,
+      "p95_us": 1130,
+      "p99_us": 1298
+    },
+    {
+      "action": "sync",
+      "scale": "operations=256",
+      "concurrency": 4,
+      "operations": 256,
+      "ops_per_second": 1753.188,
+      "MiB_per_second": 109.574279,
+      "p50_us": 2216,
+      "p95_us": 2352,
+      "p99_us": 2447
+    },
+    {
+      "action": "sync",
+      "scale": "operations=256",
+      "concurrency": 8,
+      "operations": 256,
+      "ops_per_second": 1822.992,
+      "MiB_per_second": 113.936994,
+      "p50_us": 4259,
+      "p95_us": 4431,
+      "p99_us": 4431
+    },
+    {
+      "action": "sync",
+      "scale": "operations=256",
+      "concurrency": 16,
+      "operations": 256,
+      "ops_per_second": 1898.947,
+      "MiB_per_second": 118.684205,
+      "p50_us": 8026,
+      "p95_us": 8861,
+      "p99_us": 9039
+    },
+    {
+      "action": "sync",
+      "scale": "operations=256",
+      "concurrency": 32,
+      "operations": 256,
+      "ops_per_second": 1845.95,
+      "MiB_per_second": 115.371865,
+      "p50_us": 16699,
+      "p95_us": 17721,
+      "p99_us": 17721
+    },
+    {
+      "action": "sync",
+      "scale": "operations=256",
+      "concurrency": 1,
+      "operations": 256,
+      "ops_per_second": 1383.985,
+      "MiB_per_second": 86.499045,
+      "p50_us": 717,
+      "p95_us": 824,
+      "p99_us": 1004
+    },
+    {
+      "action": "sync",
+      "scale": "operations=256",
+      "concurrency": 32,
+      "operations": 256,
+      "ops_per_second": 1781.722,
+      "MiB_per_second": 111.35761,
+      "p50_us": 17374,
+      "p95_us": 18437,
+      "p99_us": 18437
+    }
+  ],
+  "storage": {
+    "allocated_bytes": 56280735744,
+    "allocated_to_logical_ratio": 3.209093,
+    "apparent_bytes": 52782387510,
+    "backend_to_logical_ratio": 3.00962,
+    "checkpoint_label": "final",
+    "codec": "raw",
+    "deduplication": "not separately claimed; deterministic payloads vary by file index and salt",
+    "logical_write_bytes_at_peak_checkpoint": 17537892352,
+    "objects": 1807404,
+    "payload_compression_ratio": 1.0,
+    "ratio_scope": "same-checkpoint observed backend RF3 bytes divided by logical API write bytes recorded at that checkpoint; includes replication and object/inventory overhead; not a codec ratio"
+  },
+  "rf3": {
+    "coverage_note": "Only the explicit RF3 seed checkpoint(s) recorded in verified_checkpoints are covered. This does not prove RF3 durability for every successful write. No later random_write, append, new write, chunk_write, or sync object set is inferred to be verified.",
+    "dataset_coverage_complete": false,
+    "durability_receipt_correlation_supported": false,
+    "method": "filesystem path-set difference and per-object raw SHA-256 correlation across three Data roots",
+    "not_verified": [
+      "later read/append dataset seed checkpoints",
+      "objects produced by random_write cells",
+      "immutable versions produced by append cells",
+      "new write cells",
+      "chunk_write cells",
+      "sync cells"
+    ],
+    "receipt_semantics": "content correlation only; no API receipt transcript or per-success write-object mapping",
+    "status": "spot_check_content_correlation_only",
+    "verified_checkpoint_count": 1,
+    "verified_checkpoints": [
+      {
+        "label": "RF3 seed-1000",
+        "method": "set difference across three Data roots, then per-path raw SHA-256 correlation",
+        "new_object_count": 2000
+      }
+    ]
+  },
+  "cleanup": {
+    "owned_processes": 6105,
+    "startup_processes": 8,
+    "still_running_owned": [],
+    "writer_processes": 6093
+  },
+  "boundaries": [
+    "evidence profile is not the 1M cap proof; a separate cap1m run is required",
+    "c=1 is this distributed product's single writer, not the legacy single-writer CompactFS",
+    "RAID/EC, crash/power loss and cross-physical-host scaling are not covered",
+    "RF3 verification is seed-1000 spot-check content correlation only"
+  ]
+}
