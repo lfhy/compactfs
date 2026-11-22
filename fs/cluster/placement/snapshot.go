@@ -36,6 +36,7 @@ type SnapshotInfo struct {
 	SHA256                string
 	Published             bool
 	Durable               bool
+	publishedFile         os.FileInfo
 }
 
 // SnapshotExpectation binds an installed native image to the Authority cut it
@@ -126,6 +127,14 @@ func (w snapshotWriter) Write(p []byte) (int, error) {
 // the unified authority checkpoint barrier when pairing it with namespace and
 // authority images; an isolated index snapshot is not a cluster checkpoint.
 func (s *Store) Snapshot(ctx context.Context, w io.Writer) error {
+	if err := s.beginOperation(ctx); err != nil {
+		return err
+	}
+	defer s.endOperation()
+	return s.snapshot(ctx, w)
+}
+
+func (s *Store) snapshot(ctx context.Context, w io.Writer) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -287,8 +296,13 @@ func snapshotVolumes(ctx context.Context, tx *bolt.Tx, limit int) (map[string]Da
 }
 
 // WalkRecords visits bounded records without materializing the entire index.
-// The callback must not modify this Store or retain borrowed transaction data.
+// The callback must not re-enter or modify this Store, and must not retain
+// borrowed transaction data.
 func (s *Store) WalkRecords(ctx context.Context, fn func(string, Record) error) error {
+	if err := s.beginOperation(ctx); err != nil {
+		return err
+	}
+	defer s.endOperation()
 	if err := s.routingError(); err != nil {
 		return err
 	}
@@ -575,6 +589,7 @@ func InstallSnapshot(ctx context.Context, r io.Reader, destination string, expec
 		return info, err
 	}
 	info.Published = true
+	info.publishedFile = staged
 	published, err := os.Stat(destination)
 	if err != nil {
 		return info, err

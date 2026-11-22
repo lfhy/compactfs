@@ -101,17 +101,26 @@ func marshalStoredRecord(r Record) ([]byte, error) {
 
 func volumeFingerprint(v DataVolume) string { b, _ := json.Marshal(v); return chunk.Hash(b) }
 
-func (s *Store) loadVolumes() error {
+type volumeState struct {
+	identity      string
+	volumes       map[string]DataVolume
+	activeVolumes map[volumeSlot]string
+}
+
+func (s *Store) loadVolumeState(db *bolt.DB) (volumeState, error) {
+	state := volumeState{
+		volumes:       make(map[string]DataVolume),
+		activeVolumes: make(map[volumeSlot]string),
+	}
 	loaded := make(map[string]DataVolume)
-	var identity string
-	err := s.db.View(func(tx *bolt.Tx) error {
+	err := db.View(func(tx *bolt.Tx) error {
 		b := tx.Bucket(volumesBucket)
 		format := tx.Bucket(formatBucket)
 		if b == nil || format == nil {
 			return clusterdata.ErrIntegrity
 		}
-		identity = string(format.Get([]byte("storage-identity")))
-		if identity == "" {
+		state.identity = string(format.Get([]byte("storage-identity")))
+		if state.identity == "" {
 			return clusterdata.ErrIntegrity
 		}
 		return b.ForEach(func(k, v []byte) error {
@@ -127,24 +136,37 @@ func (s *Store) loadVolumes() error {
 		})
 	})
 	if err != nil {
-		return err
+		return volumeState{}, err
 	}
-	s.identityMu.Lock()
-	s.identity = identity
-	s.identityMu.Unlock()
-	s.volumeMu.Lock()
-	s.volumes = loaded
-	s.routingErr = nil
-	s.activeVolumes = make(map[volumeSlot]string)
+	state.volumes = loaded
 	for id, v := range loaded {
 		if !v.Sealed {
 			slot := volumeSlot{v.NamespaceID, v.Slot}
-			if current := s.activeVolumes[slot]; current == "" || id > current {
-				s.activeVolumes[slot] = id
+			if current := state.activeVolumes[slot]; current == "" || id > current {
+				state.activeVolumes[slot] = id
 			}
 		}
 	}
+	return state, nil
+}
+
+func (s *Store) publishVolumeState(state volumeState) {
+	s.identityMu.Lock()
+	s.identity = state.identity
+	s.identityMu.Unlock()
+	s.volumeMu.Lock()
+	s.volumes = state.volumes
+	s.routingErr = nil
+	s.activeVolumes = state.activeVolumes
 	s.volumeMu.Unlock()
+}
+
+func (s *Store) loadVolumes() error {
+	state, err := s.loadVolumeState(s.db)
+	if err != nil {
+		return err
+	}
+	s.publishVolumeState(state)
 	return nil
 }
 
@@ -165,6 +187,14 @@ func (s *Store) publishVolume(v DataVolume) {
 // ResolveVolume is an O(1) in-memory lookup. Returned slices belong to the
 // caller; a scoped view cannot resolve another namespace's volume.
 func (s *Store) ResolveVolume(ctx context.Context, id string) (DataVolume, error) {
+	if err := s.beginOperation(ctx); err != nil {
+		return DataVolume{}, err
+	}
+	defer s.endOperation()
+	return s.resolveVolume(ctx, id)
+}
+
+func (s *Store) resolveVolume(ctx context.Context, id string) (DataVolume, error) {
 	if err := ctx.Err(); err != nil {
 		return DataVolume{}, err
 	}
@@ -191,10 +221,14 @@ func (s *Store) ResolveVolume(ctx context.Context, id string) (DataVolume, error
 // approved reference, then resolves only its logical volume in RAM. It does not
 // probe the per-content object index or read Data bytes.
 func (s *Store) ResolveReference(ctx context.Context, ref chunk.Ref) (Record, error) {
+	if err := s.beginOperation(ctx); err != nil {
+		return Record{}, err
+	}
+	defer s.endOperation()
 	if ref.Codec == chunk.CDCCodec || ref.Manifest != "" || ref.RawSize < 1 || ref.RawSize > s.cfg.MaxObjectBytes {
 		return Record{}, clusterdata.ErrIntegrity
 	}
-	v, err := s.ResolveVolume(ctx, ref.DataVolumeID)
+	v, err := s.resolveVolume(ctx, ref.DataVolumeID)
 	if err != nil {
 		return Record{}, err
 	}
@@ -239,6 +273,10 @@ func CanonicalReference(r Record) chunk.Ref { return r.Reference() }
 // content deduplication. The namespace remains the store view's authenticated
 // scope; a caller cannot widen it by choosing a hash or volume.
 func (s *Store) ResolveChunkReference(ctx context.Context, hash string, rawSize int64) (chunk.Ref, error) {
+	if err := s.beginOperation(ctx); err != nil {
+		return chunk.Ref{}, err
+	}
+	defer s.endOperation()
 	key, err := chunk.Key(hash)
 	if err != nil {
 		return chunk.Ref{}, err
@@ -257,6 +295,10 @@ func (s *Store) ResolveChunkReference(ctx context.Context, hash string, rawSize 
 // the opaque Backend.Put interface, it preserves the original content identity
 // and wire codec rather than treating encoded bytes as a new raw chunk.
 func (s *Store) PutChunk(ctx context.Context, ref chunk.Ref, encoded io.Reader) error {
+	if err := s.beginOperation(ctx); err != nil {
+		return err
+	}
+	defer s.endOperation()
 	if ref.Manifest != "" || ref.Codec == chunk.CDCCodec || ref.RawSize < 0 || ref.RawSize > s.cfg.MaxObjectBytes || ref.StoredSize < 0 || ref.StoredSize > s.cfg.MaxObjectBytes || chunk.ValidateHash(ref.Hash) != nil {
 		return clusterdata.ErrIntegrity
 	}
@@ -425,7 +467,7 @@ func (s *Store) pendingVolume(ctx context.Context, key string, d clusterdata.Des
 		s.reservationMu.Unlock()
 		return DataVolume{}, false, nil
 	}
-	v, err := s.ResolveVolume(ctx, chosen.volume)
+	v, err := s.resolveVolume(ctx, chosen.volume)
 	if err != nil {
 		s.reservationMu.Unlock()
 		return v, true, err

@@ -20,6 +20,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/backend"
@@ -95,6 +96,11 @@ type Store struct {
 type storeState struct {
 	cfg              Config
 	db               *bolt.DB
+	dbFile           os.FileInfo
+	operationMu      operationGate
+	closed           bool
+	closeErr         error
+	failure          error
 	slots            chan struct{}
 	locks            [128]chan struct{}
 	commit           CommitFunc
@@ -105,6 +111,8 @@ type storeState struct {
 	prepareMu        sync.Mutex
 	prepared         map[string]preparedProtection
 	nextPrepareSweep time.Time
+	indexEpoch       uint64
+	mutationEpoch    atomic.Uint64
 	applyMu          chan struct{}
 	syncIndex        func() error
 	volumeMu         sync.RWMutex
@@ -118,10 +126,152 @@ type storeState struct {
 	volumeLimit      int
 }
 
+// operationGate admits ordinary Store operations concurrently while no
+// replacement is pending. Once replacement or Close publishes writer intent,
+// new ordinary operations fail fast with ErrActiveSnapshotBusy; existing
+// operations continue and the writer waits for them to drain. This bounded
+// rejection avoids writer-preference re-entry deadlocks: a context-carried
+// operation session (GC callbacks) and a commit's synchronous Apply are
+// admitted while their outer operation remains active, and a callback that
+// re-enters without that session fails instead of wedging an existing
+// operation behind an uninterruptible writer.
+type operationGate struct {
+	mu        sync.Mutex
+	changed   chan struct{}
+	active    int
+	writers   int
+	commits   int
+	replacing bool
+	exclusive bool
+}
+
+func (g *operationGate) initLocked() {
+	if g.changed == nil {
+		g.changed = make(chan struct{})
+	}
+}
+
+func (g *operationGate) signalLocked() {
+	g.initLocked()
+	close(g.changed)
+	g.changed = make(chan struct{})
+}
+
+func (g *operationGate) begin(ctx context.Context, authorityApply, nested bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.initLocked()
+	// A synchronous Authority Apply belongs to an already admitted CommitFunc,
+	// and a nested call carrying an operation session belongs to an already
+	// admitted outer operation. Both must run to completion so that the outer
+	// operation can release the gate; they remain counted in active.
+	if !g.exclusive && (!g.replacing || nested || authorityApply && g.commits > 0) {
+		g.active++
+		return nil
+	}
+	return ErrActiveSnapshotBusy
+}
+
+func (g *operationGate) end() {
+	g.mu.Lock()
+	g.active--
+	if g.active < 0 {
+		g.mu.Unlock()
+		panic("placement operation gate released without an operation")
+	}
+	if g.active == 0 {
+		g.signalLocked()
+	}
+	g.mu.Unlock()
+}
+
+func (g *operationGate) beginExclusive(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	g.mu.Lock()
+	g.initLocked()
+	g.writers++
+	g.replacing = true
+	g.signalLocked()
+	for g.exclusive || g.active != 0 {
+		changed := g.changed
+		g.mu.Unlock()
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			g.mu.Lock()
+			g.writers--
+			if g.writers == 0 && !g.exclusive {
+				g.replacing = false
+				g.signalLocked()
+			}
+			g.mu.Unlock()
+			return ctx.Err()
+		}
+		g.mu.Lock()
+	}
+	g.writers--
+	g.exclusive = true
+	g.signalLocked()
+	g.mu.Unlock()
+	return nil
+}
+
+func (g *operationGate) endExclusive() {
+	g.mu.Lock()
+	if !g.exclusive {
+		g.mu.Unlock()
+		panic("placement operation gate released without exclusivity")
+	}
+	g.exclusive = false
+	if g.writers == 0 {
+		g.replacing = false
+	}
+	g.signalLocked()
+	g.mu.Unlock()
+}
+
+func (g *operationGate) beginCommit() {
+	g.mu.Lock()
+	g.commits++
+	g.mu.Unlock()
+}
+
+func (g *operationGate) endCommit() {
+	g.mu.Lock()
+	g.commits--
+	if g.commits < 0 {
+		g.mu.Unlock()
+		panic("placement operation gate released without a commit")
+	}
+	g.mu.Unlock()
+}
+
+func (g *operationGate) commitInProgress() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.commits > 0
+}
+
+func (g *operationGate) replacementInProgress() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.replacing || g.exclusive
+}
+
 func Open(cfg Config) (*Store, error) {
 	if cfg.Path == "" || cfg.Nodes == nil || cfg.Client == nil {
 		return nil, errors.New("cluster store requires index path, nodes and client")
 	}
+	absolute, err := filepath.Abs(cfg.Path)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Path = absolute
 	if cfg.MaxObjectBytes == 0 {
 		cfg.MaxObjectBytes = clusterdata.DefaultMaxObjectBytes
 	}
@@ -163,6 +313,17 @@ func Open(cfg Config) (*Store, error) {
 	}
 	db, err := bolt.Open(cfg.Path, 0600, &bolt.Options{Timeout: time.Second})
 	if err != nil {
+		return nil, err
+	}
+	// Bind this open handle to the inode behind cfg.Path. An active replacement
+	// verifies this binding before closing the handle so that a path already
+	// naming another database cannot be silently swapped out from under it.
+	dbFile, err := os.Lstat(cfg.Path)
+	if err != nil || dbFile.Mode()&os.ModeSymlink != 0 || !dbFile.Mode().IsRegular() {
+		_ = db.Close()
+		if err == nil {
+			err = errors.New("cluster store path is not a regular database file")
+		}
 		return nil, err
 	}
 	// Opening an already initialized index must not commit a no-op bbolt
@@ -227,7 +388,7 @@ func Open(cfg Config) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	s := &Store{storeState: &storeState{cfg: cfg, db: db, syncIndex: db.Sync, slots: make(chan struct{}, cfg.MaxConcurrent), maintenance: make(chan struct{}, 1), applyMu: make(chan struct{}, 1), prepared: make(map[string]preparedProtection), allocation: make(chan struct{}, 1), reservations: make(map[string]volumeReservation), pendingVolumes: make(map[string]volumePending), volumes: make(map[string]DataVolume), activeVolumes: make(map[volumeSlot]string), volumeLimit: max(cfg.MaxListEntries, cfg.DataVolumeSlots)}}
+	s := &Store{storeState: &storeState{cfg: cfg, db: db, dbFile: dbFile, syncIndex: db.Sync, slots: make(chan struct{}, cfg.MaxConcurrent), maintenance: make(chan struct{}, 1), applyMu: make(chan struct{}, 1), prepared: make(map[string]preparedProtection), allocation: make(chan struct{}, 1), reservations: make(map[string]volumeReservation), pendingVolumes: make(map[string]volumePending), volumes: make(map[string]DataVolume), activeVolumes: make(map[volumeSlot]string), volumeLimit: max(cfg.MaxListEntries, cfg.DataVolumeSlots)}}
 	s.identity = identity
 	for i := range s.locks {
 		s.locks[i] = make(chan struct{}, 1)
@@ -243,7 +404,24 @@ func (s *Store) Close() error {
 	if s.borrowed {
 		return nil
 	}
-	return s.db.Close()
+	// Close must still release resources after replacement has poisoned the
+	// Store. It bypasses operationError but remains exclusive with every
+	// operation and with another InstallActiveSnapshot.
+	if err := s.operationMu.beginExclusive(context.Background()); err != nil {
+		return err
+	}
+	defer s.operationMu.endExclusive()
+	if s.closed {
+		return s.closeErr
+	}
+	s.closed = true
+	if s.db != nil {
+		s.closeErr = s.db.Close()
+	}
+	if s.closeErr != nil {
+		s.failure = errors.Join(s.failure, s.closeErr)
+	}
+	return s.closeErr
 }
 func (s *Store) StorageIdentity() string {
 	s.identityMu.RLock()
@@ -397,6 +575,10 @@ func (s *Store) PutImmutable(ctx context.Context, key string, r io.Reader, size 
 }
 
 func (s *Store) put(ctx context.Context, key string, r io.Reader, size int64, immutable bool) error {
+	if err := s.beginOperation(ctx); err != nil {
+		return err
+	}
+	defer s.endOperation()
 	physical, err := s.scopedKey(key)
 	if err != nil {
 		return err
@@ -448,7 +630,7 @@ func (s *Store) put(ctx context.Context, key string, r io.Reader, size int64, im
 // uploadPrepared borrows payload until every RF3 worker has exited. The caller
 // holds the content-key lock and owns both the bytes and the reservation.
 func (s *Store) uploadPrepared(ctx context.Context, p Prepared, payload []byte) error {
-	defer func() { _ = s.Abort(context.Background(), p) }()
+	defer func() { _ = s.abort(context.Background(), p) }()
 	uploadCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var wg sync.WaitGroup
@@ -557,6 +739,10 @@ func (s *Store) validateRecord(r Record) error {
 // Get retries recorded replicas, never a replacement disk incarnation which
 // happens to reuse the same NodeID. Bytes are verified before reader delivery.
 func (s *Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	if err := s.beginOperation(ctx); err != nil {
+		return nil, err
+	}
+	defer s.endOperation()
 	key, err := s.scopedKey(key)
 	if err != nil {
 		return nil, err
@@ -601,6 +787,10 @@ func (s *Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 }
 
 func (s *Store) Stat(ctx context.Context, key string) (backend.Object, error) {
+	if err := s.beginOperation(ctx); err != nil {
+		return backend.Object{}, err
+	}
+	defer s.endOperation()
 	logical, err := cleanKey(key)
 	if err != nil {
 		return backend.Object{}, err
@@ -617,6 +807,10 @@ func object(key string, r Record) backend.Object {
 
 // Delete deliberately leaves immutable Data objects for future offline GC.
 func (s *Store) Delete(ctx context.Context, key string) error {
+	if err := s.beginOperation(ctx); err != nil {
+		return err
+	}
+	defer s.endOperation()
 	key, err := s.scopedKey(key)
 	if err != nil {
 		return err
@@ -633,6 +827,10 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 }
 
 func (s *Store) List(ctx context.Context, prefix string) ([]backend.Object, error) {
+	if err := s.beginOperation(ctx); err != nil {
+		return nil, err
+	}
+	defer s.endOperation()
 	if err := s.routingError(); err != nil {
 		return nil, err
 	}

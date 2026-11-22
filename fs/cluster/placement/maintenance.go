@@ -19,8 +19,11 @@ var ErrPlacementChanged = errors.New("placement changed during maintenance")
 // the durable signature with the target node's receipt key. Check must enforce
 // the current metadata authority gate; it runs before I/O and before submitting
 // the replacement to CommitFunc, which enforces admission under its own gate.
-// Check is never reentered from a commit callback. OnResult reports background
-// iterations; it must not modify the store from inside a commit callback.
+// Check and VerifyReceipt run inside this admitted pass. The supplied context
+// carries the operation session, so a callback that reads this Store joins the
+// existing admission rather than failing behind a queued replacement writer.
+// Callbacks must not start InstallActiveSnapshot or Close. OnResult reports
+// background iterations after maintain returns.
 type MaintenanceOptions struct {
 	Cursor        string
 	MaxObjects    int
@@ -115,6 +118,14 @@ func (s *Store) maintain(ctx context.Context, opts MaintenanceOptions, rebalance
 	if s.namespaceID != "" {
 		return report, errors.New("maintenance requires the root placement store")
 	}
+	if err := s.beginOperation(ctx); err != nil {
+		return report, err
+	}
+	defer s.endOperation()
+	// Check/VerifyReceipt run inside this admitted pass; a callback that uses
+	// the supplied context to read this Store joins the admission instead of
+	// failing behind a queued replacement writer.
+	ctx = s.withOperationSession(ctx)
 	opts, err := maintenanceLimits(opts)
 	if err != nil {
 		return report, err
@@ -361,7 +372,7 @@ func (s *Store) repairVolume(ctx context.Context, volume DataVolume, opts Mainte
 		return false, 0, err
 	}
 	view, _ := s.Scope(volume.NamespaceID)
-	current, err := view.ResolveVolume(ctx, volume.ID)
+	current, err := view.resolveVolume(ctx, volume.ID)
 	if err == nil && volumeFingerprint(current) != volumeFingerprint(volume) {
 		err = ErrPlacementChanged
 	}
@@ -372,7 +383,7 @@ func (s *Store) repairVolume(ctx context.Context, volume DataVolume, opts Mainte
 		err = s.mutation(ctx, indexMutation{Volume: &sealed, VolumeExpected: volumeFingerprint(volume)})
 	}
 	if err == nil {
-		installed, e := view.ResolveVolume(ctx, volume.ID)
+		installed, e := view.resolveVolume(ctx, volume.ID)
 		if e != nil || volumeFingerprint(installed) != volumeFingerprint(sealed) {
 			err = ErrPlacementChanged
 		}
@@ -455,7 +466,7 @@ func (s *Store) repairVolume(ctx context.Context, volume DataVolume, opts Mainte
 	replacement.Replicas = targets
 	replacement.Epoch++
 	prepare := func(ctx context.Context, _ uint64) ([]byte, error) {
-		current, err := view.ResolveVolume(ctx, sealed.ID)
+		current, err := view.resolveVolume(ctx, sealed.ID)
 		if err != nil || volumeFingerprint(current) != volumeFingerprint(sealed) {
 			return nil, ErrPlacementChanged
 		}
@@ -488,12 +499,12 @@ func (s *Store) repairVolume(ctx context.Context, volume DataVolume, opts Mainte
 		return false, copied, err
 	}
 	if s.commit != nil {
-		err = s.commit(ctx, prepare)
+		err = s.commitPrepare(ctx, prepare)
 	} else {
 		var data []byte
 		data, err = prepare(ctx, 0)
 		if err == nil {
-			err = s.Apply(ctx, 0, data)
+			err = s.apply(ctx, 0, data)
 		}
 	}
 	return err == nil, copied, err

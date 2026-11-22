@@ -36,6 +36,15 @@ type indexMutation struct {
 // SetCommitter must be called before exposing the store or starting core.
 func (s *Store) SetCommitter(commit CommitFunc) { s.commit = commit }
 
+// commitPrepare brackets every production CommitFunc invocation. Authority
+// applies synchronously from inside these callbacks; the operation gate uses
+// this counter to admit that Apply without weakening replacement exclusion.
+func (s *Store) commitPrepare(ctx context.Context, prepare func(context.Context, uint64) ([]byte, error)) error {
+	s.operationMu.beginCommit()
+	defer s.operationMu.endCommit()
+	return s.commit(ctx, prepare)
+}
+
 func (s *Store) lockApply(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -57,6 +66,14 @@ func (s *Store) unlockApply() { <-s.applyMu }
 // Apply atomically records the authority sequence with the mutation. Replaying
 // an already applied prefix cannot restore an older object index.
 func (s *Store) Apply(ctx context.Context, sequence uint64, payload []byte) error {
+	if err := s.beginAuthorityApply(ctx); err != nil {
+		return err
+	}
+	defer s.endOperation()
+	return s.apply(ctx, sequence, payload)
+}
+
+func (s *Store) apply(ctx context.Context, sequence uint64, payload []byte) error {
 	var m indexMutation
 	if len(payload) > 64<<10 || json.Unmarshal(payload, &m) != nil || m.Version != 1 {
 		return errors.New("invalid replicated object-index mutation")
@@ -204,6 +221,7 @@ func (s *Store) Apply(ctx context.Context, sequence uint64, payload []byte) erro
 	if !applied {
 		return nil
 	}
+	s.mutationEpoch.Add(1)
 	for _, v := range changed {
 		s.publishVolume(v)
 	}
@@ -223,18 +241,22 @@ func (s *Store) mutation(ctx context.Context, m indexMutation) error {
 	m.Identity = s.identity
 	s.identityMu.RUnlock()
 	if s.commit != nil {
-		return s.commit(ctx, func(context.Context, uint64) ([]byte, error) { return json.Marshal(m) })
+		return s.commitPrepare(ctx, func(context.Context, uint64) ([]byte, error) { return json.Marshal(m) })
 	}
 	data, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}
-	return s.Apply(ctx, 0, data)
+	return s.apply(ctx, 0, data)
 }
 
 // Lookup returns an immutable placement record. Endpoint changes are resolved
 // from Registry without rewriting the persisted replica identities.
 func (s *Store) Lookup(ctx context.Context, key string) (Record, error) {
+	if err := s.beginOperation(ctx); err != nil {
+		return Record{}, err
+	}
+	defer s.endOperation()
 	r, err := s.record(ctx, key)
 	if err != nil {
 		return r, err
@@ -269,9 +291,14 @@ type Prepared struct {
 	Expires     time.Time `json:"expires"`
 	VolumeEpoch uint64    `json:"volume_epoch"`
 	Expected    string    `json:"expected,omitempty"`
+	indexEpoch  uint64
 }
 
 func (s *Store) Prepare(ctx context.Context, key string, d clusterdata.Descriptor) (Prepared, error) {
+	if err := s.beginOperation(ctx); err != nil {
+		return Prepared{}, err
+	}
+	defer s.endOperation()
 	return s.prepareObject(ctx, key, d, false, true)
 }
 
@@ -305,7 +332,7 @@ func (s *Store) prepareObject(ctx context.Context, key string, d clusterdata.Des
 				if protect {
 					expires, err = s.protectPrepared(r.Descriptor)
 				}
-				return Prepared{Key: key, Record: r, Existing: true, Expires: expires}, err
+				return Prepared{Key: key, Record: r, Existing: true, Expires: expires, indexEpoch: s.indexEpoch}, err
 			}
 		}
 		expected = fingerprint(r)
@@ -349,16 +376,23 @@ func (s *Store) prepareObject(ctx context.Context, key string, d clusterdata.Des
 	s.reservations[upload] = volumeReservation{volume: v.ID, epoch: v.Epoch, key: physical, descriptor: d, expires: expires}
 	s.rebuildPendingVolumes()
 	s.reservationMu.Unlock()
-	return Prepared{Key: key, Record: r, UploadID: upload, AttemptID: attempt, Expires: expires, VolumeEpoch: v.Epoch, Expected: expected}, nil
+	return Prepared{Key: key, Record: r, UploadID: upload, AttemptID: attempt, Expires: expires, VolumeEpoch: v.Epoch, Expected: expected, indexEpoch: s.indexEpoch}, nil
 }
 
 // Publish accepts externally verified durable receipts. The content-key lock
 // selects one canonical representation and logical volume across all racers.
 func (s *Store) Publish(ctx context.Context, p Prepared, receipts []clusterdata.Receipt) (Record, error) {
+	if err := s.beginOperation(ctx); err != nil {
+		return Record{}, err
+	}
+	defer s.endOperation()
 	return s.publishPrepared(ctx, p, receipts, false)
 }
 
 func (s *Store) publishPrepared(ctx context.Context, p Prepared, receipts []clusterdata.Receipt, keyLocked bool) (Record, error) {
+	if p.indexEpoch != s.indexEpoch {
+		return Record{}, ErrPlacementChanged
+	}
 	if p.Expires.IsZero() || !time.Now().Before(p.Expires) {
 		return Record{}, errors.New("prepared publication lease expired")
 	}
@@ -400,7 +434,7 @@ func (s *Store) publishPrepared(ctx context.Context, p Prepared, receipts []clus
 	if !ok || reservation.key != physical || reservation.volume != p.Record.DataVolumeID || reservation.epoch != p.VolumeEpoch || reservation.descriptor != p.Record.Descriptor || !time.Now().Before(reservation.expires) {
 		return Record{}, ErrPlacementChanged
 	}
-	v, err := s.ResolveVolume(ctx, p.Record.DataVolumeID)
+	v, err := s.resolveVolume(ctx, p.Record.DataVolumeID)
 	if err != nil {
 		return Record{}, err
 	}
@@ -439,7 +473,14 @@ func (s *Store) publishPrepared(ctx context.Context, p Prepared, receipts []clus
 
 // Abort releases only the in-memory capacity reservation. Uploaded entities and
 // descriptor protection remain until normal root-aware GC can reclaim them.
+// It intentionally bypasses the replacement gate: it touches no bbolt state and
+// must always be able to release a bounded reservation, including while a
+// replacement writer waits or after the store has been poisoned.
 func (s *Store) Abort(ctx context.Context, p Prepared) error {
+	return s.abort(ctx, p)
+}
+
+func (s *Store) abort(ctx context.Context, p Prepared) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -458,6 +499,10 @@ func (s *Store) ReleasePrepared(p Prepared) { _ = s.Abort(context.Background(), 
 // BindAuthorityIdentity publishes the stable backend identity before namespace
 // initialization, including on an empty volume replicated to another path.
 func (s *Store) BindAuthorityIdentity(ctx context.Context) error {
+	if err := s.beginOperation(ctx); err != nil {
+		return err
+	}
+	defer s.endOperation()
 	return s.mutation(ctx, indexMutation{Init: true})
 }
 
@@ -465,13 +510,25 @@ func (s *Store) BindAuthorityIdentity(ctx context.Context) error {
 // An absent marker is the zero watermark. A present marker must be exactly eight
 // bytes; a malformed local marker is an explicit integrity error, never 0.
 func (s *Store) AppliedSequence(ctx context.Context) (seq uint64, err error) {
+	if err = s.beginOperation(ctx); err != nil {
+		return 0, err
+	}
+	defer s.endOperation()
+	return s.appliedSequence(ctx)
+}
+
+func (s *Store) appliedSequence(ctx context.Context) (seq uint64, err error) {
 	if err = s.routingError(); err != nil {
 		return
 	}
 	if err = ctx.Err(); err != nil {
 		return
 	}
-	err = s.db.View(func(tx *bolt.Tx) error {
+	return appliedSequenceDB(s.db)
+}
+
+func appliedSequenceDB(db *bolt.DB) (seq uint64, err error) {
+	err = db.View(func(tx *bolt.Tx) error {
 		format := tx.Bucket(formatBucket)
 		if format == nil {
 			return errors.New("cluster store index has no format bucket")

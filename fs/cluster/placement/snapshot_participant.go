@@ -68,7 +68,15 @@ type SnapshotParticipant struct {
 // accepts only the exact-cut Store installed before Open; a Store already ahead
 // of the cut is never treated as reconstructed state.
 func NewSnapshotParticipant(cfg SnapshotParticipantConfig) (*SnapshotParticipant, error) {
-	if cfg.Store == nil || cfg.Store.db == nil || cfg.Store.borrowed || cfg.Store.namespaceID != "" {
+	if cfg.Store == nil || cfg.Store.borrowed || cfg.Store.namespaceID != "" {
+		return nil, errors.New("placement snapshot participant requires the root open store")
+	}
+	if err := cfg.Store.beginOperation(context.Background()); err != nil {
+		return nil, errors.New("placement snapshot participant requires the root open store")
+	}
+	open := cfg.Store.db != nil
+	cfg.Store.endOperation()
+	if !open {
 		return nil, errors.New("placement snapshot participant requires the root open store")
 	}
 	if err := validateSnapshotStorageIdentity("placement snapshot local", cfg.StorageIdentity); err != nil {
@@ -100,6 +108,10 @@ func (p *SnapshotParticipant) Callbacks() authority.SnapshotParticipant {
 // callback with Apply; the second watermark read rejects accidental concurrent
 // advancement outside that contract.
 func (p *SnapshotParticipant) Capture(ctx context.Context, cut authority.SnapshotDomain) ([]byte, error) {
+	if err := p.store.beginOperation(ctx); err != nil {
+		return nil, err
+	}
+	defer p.store.endOperation()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -116,7 +128,7 @@ func (p *SnapshotParticipant) Capture(ctx context.Context, cut authority.Snapsho
 		return nil, err
 	}
 	defer p.store.unlockApply()
-	before, err := p.store.AppliedSequence(ctx)
+	before, err := p.store.appliedSequence(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +143,7 @@ func (p *SnapshotParticipant) Capture(ctx context.Context, cut authority.Snapsho
 	if stream.info.AppliedSequence != cut.Applied {
 		return nil, fmt.Errorf("%w: captured applied %d cut applied %d", ErrSnapshotCut, stream.info.AppliedSequence, cut.Applied)
 	}
-	after, err := p.store.AppliedSequence(ctx)
+	after, err := p.store.appliedSequence(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -177,6 +189,10 @@ func (p *SnapshotParticipant) Capture(ctx context.Context, cut authority.Snapsho
 // A successful cross-identity restore pins the local identity in process so
 // subsequent source-authored tail mutations cannot overwrite it.
 func (p *SnapshotParticipant) Restore(ctx context.Context, image authority.SnapshotDomain) error {
+	if err := p.store.beginOperation(ctx); err != nil {
+		return err
+	}
+	defer p.store.endOperation()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -196,7 +212,7 @@ func (p *SnapshotParticipant) Restore(ctx context.Context, image authority.Snaps
 	if identity := p.store.StorageIdentity(); identity != p.identity {
 		return fmt.Errorf("%w: store %q expected %q", ErrSnapshotIdentity, identity, p.identity)
 	}
-	current, err := p.store.AppliedSequence(ctx)
+	current, err := p.store.appliedSequence(ctx)
 	if err != nil {
 		return err
 	}
@@ -258,7 +274,7 @@ func (p *SnapshotParticipant) snapshotStore(ctx context.Context, label string) (
 			stream.discard()
 		}
 	}()
-	if err = p.store.Snapshot(ctx, stream); err != nil {
+	if err = p.store.snapshot(ctx, stream); err != nil {
 		return nil, err
 	}
 	if err = stream.close(); err != nil {

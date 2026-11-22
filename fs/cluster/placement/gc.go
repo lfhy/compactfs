@@ -59,6 +59,12 @@ type GCOptions struct {
 	// metadata/root publication until fn returns, including during network I/O. A sequence check outside
 	// this freeze cannot prevent a deletion/publication race. Root capture may
 	// briefly take an authority barrier, but must release it before network I/O.
+	// Freeze, Roots, Validate and Check run inside this admitted operation. The
+	// supplied context carries the operation session, so a callback that calls a
+	// public Store method is joined to the existing admission instead of waiting
+	// behind a queued replacement writer. A callback must still not start
+	// InstallActiveSnapshot or Close, and must release any authority barrier
+	// before network I/O.
 	Freeze   func(context.Context, func() error) error
 	Roots    func(context.Context) (GCRoots, error)
 	Validate func(context.Context, string) error
@@ -90,6 +96,15 @@ func (s *Store) GC(ctx context.Context, opts GCOptions) (report GCReport, result
 	if s.namespaceID != "" || opts.Freeze == nil || opts.Roots == nil || opts.Validate == nil || opts.Check == nil {
 		return report, errors.New("GC requires root store, complete roots, authority validation and publication freeze")
 	}
+	if err := s.beginOperation(ctx); err != nil {
+		return report, err
+	}
+	defer s.endOperation()
+	// Freeze/Roots/Validate/Check execute inside this admitted operation. A
+	// context-carried session lets a callback's public Store reads or writes
+	// (for example the production Roots -> WalkRecords path) join the existing
+	// admission instead of blocking a queued replacement writer.
+	ctx = s.withOperationSession(ctx)
 	if opts.Grace == 0 {
 		opts.Grace = 24 * time.Hour
 	}
@@ -328,11 +343,11 @@ func (s *Store) gcPrune(ctx context.Context, entry maintenanceEntry) error {
 		return json.Marshal(indexMutation{Version: 1, Identity: identity, Key: entry.key, Delete: true, Expected: fingerprint(entry.record)})
 	}
 	if s.commit != nil {
-		return s.commit(ctx, prepare)
+		return s.commitPrepare(ctx, prepare)
 	}
 	data, err := prepare(ctx, 0)
 	if err != nil {
 		return err
 	}
-	return s.Apply(ctx, 0, data)
+	return s.apply(ctx, 0, data)
 }

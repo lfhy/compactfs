@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-22 更新：placement 已有活动 root Store 本机替换 primitive `InstallActiveSnapshot`（真实 bbolt/HTTP、并发/失败/race 测试通过，未接入生产）。下一步在 `cmd/server` 可信 cut 后调用并保证重启/启动路径在 source-authored tail 前由 participant `Restore`（source!=local）或显式 pin 重建 local identity；同时完成可信 source identity、源 payload 与 rebase 后 local candidate Bytes/SHA 分离校验。远端 InstallSnapshot/WAL compaction 仍关闭。
+
 - 2026-11-22 更新：本机 pending Authority base 已接入 `MetaServer.Run`，启动测试覆盖 journal 丢失、空 backup、fresh native 与 tail。下一步审查并行中的 placement 活动 Store fresh restore，补可信 placement source identity、源 payload SHA 与 rebase 后本地 candidate Bytes/SHA 的分离校验；接入独立进程 follower 的 Authority+native InstallSnapshot，并跑真实三进程追赶/分区/重启。全部完成后才启用 WAL compaction。
 
 - 2026-11-22 更新：本步已增加 admin `authority.snapshot.create` 与 `cpfs server snapshot create`，只创建本机持久检查点，不启用远端安装或 WAL 裁剪。阵列多 Writer 可变对象已增加真实 Local 验证的 per-object 条件锁，Repair/Delete 复活已修复；剩余是锁 crash 残留的离线清理流程、旧二进制/Afero 跨进程边界以及阵列级压力和百万级基准。本机 pending-cut 接线已由 `a8ee1e0`/`1951598` 完成；随后启动事务修复补齐 rollback 完成态/旧 journal 迁移、exact-cut 幂等、真实 writerlease validator 和 authority 路径嵌套拒绝。`utils/raft` bounded InstallSnapshot primitive 已由 `b927ef3` 提交，随后独立复核提交补齐 durable commit/发布窗口/restore 失败/有界读取证据。placement 跨路径双身份安装与 participant restore 已由 `57fdf48`/`b623496` 提供；下一步在生产从可信 provenance 传入 source identity、按最终 local candidate Bytes/SHA 校验并完成活动 Store fresh native 替换，之后才启用远端追赶；最后才做 WAL compaction。
