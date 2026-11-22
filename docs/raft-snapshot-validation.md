@@ -60,6 +60,19 @@ CGO_ENABLED=1 GOWORK=off go test -race ./fs/meta -count=1
 
 以上目标测试及包级普通测试通过；race 结果在提交前门禁中复核。测试覆盖三引擎成功安装、marker/domain/VolumeID/format/不完整 map、精确长度/摘要、截断和超限、尾随整页、巨大 sparse index、非零空 hash ref、staged raw refs、空流、已有目标保持、读取中/读取前取消和临时文件清理，并直接破坏 bbolt page range 证明预检在 mmap 前拒绝输入。快照写出端只复制 active HWM，避免把 bbolt 文件预分配尾部当成交互格式的一部分；接近 64 MiB 的合法 history page span 仍受支持。
 
+## Fresh placement 安装原语
+
+`fs/cluster/placement.InstallSnapshot` 接受同一 `Store.Snapshot` 产生的 canonical bbolt 流，要求 placement-domain applied 序号和持久 `format/storage-identity` 精确匹配；`SnapshotExpectation` 也可同时要求完整流的 Bytes/SHA-256。安装器拒绝缺失父目录、父目录树任意 symlink、已有目标和隐式 limits，先以 64 KiB 有界读取写同目录 0600 staging，并处理短写、`(n>0, EOF)`、源错误、100 次空读和取消。
+
+`validateBoltSnapshot` 在任何 bbolt mmap 前验证 meta checksum/page size/HWM、两种 active meta page、freelist、page span、全部元素范围、bucket root、循环引用和 inline bucket 严格 key 顺序；随后 `CheckSnapshot` 在同一只读事务执行 `tx.Check`、schema/unknown bucket、对象/卷外键、计数、authority marker 和 identity 校验。文件 Sync 后使用 hard-link NOREPLACE 发布，核对发布 inode，再删除 staging 和 Sync 父目录。结果明确返回 `Published/Durable`；link 后清理或 Sync 失败保留目标，外层 restore intent 必须核对。
+
+```bash
+CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/placement ./fs/cluster/backup -count=1
+CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/placement -count=1
+```
+
+目标的普通测试与 race 均通过。回归覆盖安装后 Store 重开/对象读取、精确长度/摘要、截断/尾随/meta/page/freelist/schema/record/卷计数损坏、已有目标字节不变、父目录契约、并发 NOREPLACE、源失败、取消清理、marker/identity mismatch、第二 meta page active 和 inline bucket 重复/乱序 key。
+
 ```bash
 CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority ./fs/cluster/writerlease -count=1
 CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/authority ./fs/cluster/writerlease -count=1
@@ -73,5 +86,5 @@ CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 ## 仍然明确未完成
 
 - 没有 InstallSnapshot/落后节点快照追赶，没有日志前缀压缩；因此 WAL 仍完整保留。
-- namespace 已有经过验证的 fresh DB 安装原语，但尚未注册为 Authority participant，生产启动还未设置 `RestoreSnapshot`。当前服务仍依赖完整 Authority WAL 重放；writerlease 已有完整 participant，但不能单独构成可启动的快照。
+- namespace 与 placement 已有经过验证的 fresh DB 安装原语，但尚未注册为 Authority participants，生产启动还未设置 `RestoreSnapshot`。当前服务仍依赖完整 Authority WAL 重放；writerlease 已有完整 participant，但不能单独构成可启动的三域快照。
 - 没有跨文件原子快照、真实断电/torn-write 故障注入或百万级 snapshot 性能数据。

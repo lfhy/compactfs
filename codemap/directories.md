@@ -130,7 +130,7 @@ compactfs/
 | `fs/cluster/gateway/` | 对等网关成员、服务租约、跨入口HTTP/WS路由 | [AGENTS](../fs/cluster/gateway/AGENTS.md) |
 | `fs/cluster/auth/` | 类型化账号/空间/AK库、内存快照、精确STS、撤销feed及严格灾备 | [AGENTS](../fs/cluster/auth/AGENTS.md) |
 | `fs/cluster/data/` | HTTP immutable对象、入口竞速与流式forward | [AGENTS](../fs/cluster/data/AGENTS.md) |
-| `fs/cluster/placement/` | 容量权重RF3、DataVolume内存路由/整卷CAS迁移、内容去重及显式GC | [AGENTS](../fs/cluster/placement/AGENTS.md) |
+| `fs/cluster/placement/` | 容量权重RF3、DataVolume内存路由/整卷CAS迁移、内容去重、fresh snapshot 安装及显式GC | [AGENTS](../fs/cluster/placement/AGENTS.md) |
 | `fs/cluster/files/` | 共享文件RPC、直连版本租约、批量读STS与远程core.Access | [AGENTS](../fs/cluster/files/AGENTS.md)、[协议说明](../fs/cluster/files/README.md) |
 | `fs/cluster/writerlease/` | Meta Authority 中的持久范围 Writer Lease、epoch、FenceAll、admin 精确/选择撤销与 WAL 重放 | [AGENTS](../fs/cluster/writerlease/AGENTS.md) |
 | `fs/cluster/authority/` | 统一应用WAL、Raft状态机适配、quorum门禁及离线恢复材料 | [AGENTS](../fs/cluster/authority/AGENTS.md) |

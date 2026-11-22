@@ -1,0 +1,574 @@
+package placement
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/lfhy/compactfs/fs/chunk"
+	bolt "go.etcd.io/bbolt"
+)
+
+type snapshotInstallFixture struct {
+	top       *topology
+	source    string
+	image     []byte
+	expect    SnapshotExpectation
+	key       string
+	payload   []byte
+	namespace string
+	records   int
+}
+
+func newSnapshotInstallFixture(t *testing.T) snapshotInstallFixture {
+	t.Helper()
+	ctx := context.Background()
+	top := newTopology(t, 3)
+	source := filepath.Join(t.TempDir(), "source.db")
+	index := top.Open(t, source)
+	const identity = "clusterstore/v1:snapshot-install-test"
+	namespace := "tenant-a"
+	view, err := index.Scope(namespace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var key string
+	var payload []byte
+	const records = 32
+	for i := 0; i < records; i++ {
+		body := []byte(fmt.Sprintf("placement snapshot installation payload %02d", i))
+		objectKey, err := chunk.Key(chunk.Hash(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = view.Put(ctx, objectKey, bytes.NewReader(body), int64(len(body))); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			key, payload = objectKey, body
+		}
+	}
+	mutation, err := json.Marshal(indexMutation{Version: 1, Init: true, Identity: identity})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = index.Apply(ctx, 23, mutation); err != nil {
+		t.Fatal(err)
+	}
+	var image bytes.Buffer
+	if err = index.Snapshot(ctx, &image); err != nil {
+		t.Fatal(err)
+	}
+	if seq, err := index.AppliedSequence(ctx); err != nil || seq != 23 {
+		t.Fatalf("source sequence=%d err=%v", seq, err)
+	}
+	if got := index.StorageIdentity(); got != identity {
+		t.Fatalf("source identity=%q", got)
+	}
+	if err = index.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return snapshotInstallFixture{
+		top: top, source: source, image: image.Bytes(),
+		expect: SnapshotExpectation{AppliedSequence: 23, StorageIdentity: identity},
+		key:    key, payload: payload, namespace: namespace, records: records,
+	}
+}
+
+func installSnapshotLimits(image []byte) SnapshotLimits {
+	return SnapshotLimits{MaxBytes: int64(len(image)), MaxRecords: 64, MaxObjectBytes: 1 << 20}
+}
+
+func assertNoSnapshotStaging(t *testing.T, directory string) {
+	t.Helper()
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".placement-install-") {
+			t.Fatalf("private staging file %q was left behind", entry.Name())
+		}
+	}
+}
+
+func TestInstallSnapshotFreshTargetAndReopen(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	parent := t.TempDir()
+	destination := filepath.Join(parent, "placement.db")
+	digest := sha256.Sum256(fixture.image)
+	expect := fixture.expect
+	expect.Bytes = int64(len(fixture.image))
+	expect.SHA256 = hex.EncodeToString(digest[:])
+	info, err := InstallSnapshot(ctx, bytes.NewReader(fixture.image), destination, expect, installSnapshotLimits(fixture.image))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Bytes != int64(len(fixture.image)) || info.Records != fixture.records || info.AppliedSequence != fixture.expect.AppliedSequence ||
+		info.StorageIdentity != fixture.expect.StorageIdentity || info.SHA256 != expect.SHA256 || !info.Published || !info.Durable {
+		t.Fatalf("install info=%+v", info)
+	}
+	assertNoSnapshotStaging(t, parent)
+	stat, err := os.Stat(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stat.Mode().IsRegular() || stat.Mode().Perm() != 0600 {
+		t.Fatalf("installed mode=%v", stat.Mode())
+	}
+	if checked, err := CheckSnapshot(ctx, destination, installSnapshotLimits(fixture.image)); err != nil || checked.AppliedSequence != 23 || checked.StorageIdentity != fixture.expect.StorageIdentity {
+		t.Fatalf("check installed=%+v err=%v", checked, err)
+	}
+	restored := fixture.top.Open(t, destination)
+	defer restored.Close()
+	if seq, err := restored.AppliedSequence(ctx); err != nil || seq != fixture.expect.AppliedSequence {
+		t.Fatalf("installed sequence=%d err=%v", seq, err)
+	}
+	if got := restored.StorageIdentity(); got != fixture.expect.StorageIdentity {
+		t.Fatalf("installed identity=%q", got)
+	}
+	if err = restored.WalkRecords(ctx, func(string, Record) error { return nil }); err != nil {
+		t.Fatalf("installed records do not validate: %v", err)
+	}
+	view, err := restored.Scope(fixture.namespace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readObject(t, view, fixture.key); !bytes.Equal(got, fixture.payload) {
+		t.Fatal("installed image cannot read its scoped object")
+	}
+}
+
+func TestInstallSnapshotRejectsExistingDestinationAndLeavesItUntouched(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	active := fixture.top.Open(t, fixture.source)
+	defer active.Close()
+	_, err := InstallSnapshot(ctx, bytes.NewReader(fixture.image), fixture.source, fixture.expect, installSnapshotLimits(fixture.image))
+	if !errors.Is(err, os.ErrExist) {
+		t.Fatalf("existing destination: %v", err)
+	}
+	if seq, err := active.AppliedSequence(ctx); err != nil || seq != fixture.expect.AppliedSequence {
+		t.Fatalf("active sequence changed: %d %v", seq, err)
+	}
+	view, _ := active.Scope(fixture.namespace)
+	if got := readObject(t, view, fixture.key); !bytes.Equal(got, fixture.payload) {
+		t.Fatal("existing database content changed")
+	}
+	assertNoSnapshotStaging(t, filepath.Dir(fixture.source))
+}
+
+func TestInstallSnapshotPathContract(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	parent := t.TempDir()
+	t.Run("missing parent", func(t *testing.T) {
+		destination := filepath.Join(parent, "missing", "placement.db")
+		_, err := InstallSnapshot(ctx, bytes.NewReader(fixture.image), destination, fixture.expect, installSnapshotLimits(fixture.image))
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("missing parent: %v", err)
+		}
+		if _, statErr := os.Lstat(destination); !errors.Is(statErr, os.ErrNotExist) {
+			t.Fatalf("missing parent created a destination: %v", statErr)
+		}
+	})
+	t.Run("parent is a file", func(t *testing.T) {
+		blocker := filepath.Join(parent, "not-a-directory")
+		if err := os.WriteFile(blocker, []byte("x"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := InstallSnapshot(ctx, bytes.NewReader(fixture.image), filepath.Join(blocker, "placement.db"), fixture.expect, installSnapshotLimits(fixture.image))
+		if err == nil {
+			t.Fatal("file parent accepted")
+		}
+	})
+	t.Run("parent symlink", func(t *testing.T) {
+		real := filepath.Join(parent, "real")
+		if err := os.Mkdir(real, 0700); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(parent, "linked")
+		if err := os.Symlink(real, link); err != nil {
+			t.Skipf("symlink unavailable: %v", err)
+		}
+		_, err := InstallSnapshot(ctx, bytes.NewReader(fixture.image), filepath.Join(link, "placement.db"), fixture.expect, installSnapshotLimits(fixture.image))
+		if err == nil {
+			t.Fatal("symlink parent accepted")
+		}
+	})
+}
+
+func canonicalMutatedSnapshot(t *testing.T, image []byte, mutate func(*bolt.Tx) error) []byte {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "mutated.db")
+	if err := os.WriteFile(path, image, 0600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := bolt.Open(path, 0600, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Update(mutate); err != nil {
+		_ = db.Close()
+		t.Fatal(err)
+	}
+	var result bytes.Buffer
+	if err = db.View(func(tx *bolt.Tx) error {
+		written, err := tx.WriteTo(&result)
+		if err == nil && written != tx.Size() {
+			err = errors.New("incomplete mutated snapshot")
+		}
+		return err
+	}); err != nil {
+		_ = db.Close()
+		t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return result.Bytes()
+}
+
+func TestInstallSnapshotRejectsCorruptImages(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	parent := t.TempDir()
+	checksum := append([]byte(nil), fixture.image...)
+	checksum[72] ^= 0xff
+	badPage := append([]byte(nil), fixture.image...)
+	pageSize := uint64(binary.NativeEndian.Uint32(badPage[24:28]))
+	root := binary.NativeEndian.Uint64(badPage[32:40])
+	binary.NativeEndian.PutUint16(badPage[root*pageSize+8:root*pageSize+10], 0xff)
+	truncatedPage := append([]byte(nil), fixture.image[:int(pageSize)*3]...)
+	record := canonicalMutatedSnapshot(t, fixture.image, func(tx *bolt.Tx) error {
+		key, _ := tx.Bucket(objectsBucket).Cursor().First()
+		return tx.Bucket(objectsBucket).Put(key, []byte("{"))
+	})
+	accounting := canonicalMutatedSnapshot(t, fixture.image, func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(volumesBucket)
+		key, value := bucket.Cursor().First()
+		var volume DataVolume
+		if err := json.Unmarshal(value, &volume); err != nil {
+			return err
+		}
+		volume.Objects++
+		encoded, err := json.Marshal(volume)
+		if err != nil {
+			return err
+		}
+		return bucket.Put(key, encoded)
+	})
+	marker := canonicalMutatedSnapshot(t, fixture.image, func(tx *bolt.Tx) error {
+		return tx.Bucket(formatBucket).Put([]byte("authority-sequence"), []byte{1, 2, 3})
+	})
+	emptyMarker := canonicalMutatedSnapshot(t, fixture.image, func(tx *bolt.Tx) error {
+		return tx.Bucket(formatBucket).Put([]byte("authority-sequence"), nil)
+	})
+	missingIdentity := canonicalMutatedSnapshot(t, fixture.image, func(tx *bolt.Tx) error {
+		return tx.Bucket(formatBucket).Delete([]byte("storage-identity"))
+	})
+	unknownSchema := canonicalMutatedSnapshot(t, fixture.image, func(tx *bolt.Tx) error {
+		_, err := tx.CreateBucket([]byte("unexpected-v1"))
+		return err
+	})
+	cases := map[string][]byte{
+		"truncated":        fixture.image[:len(fixture.image)-1],
+		"truncated page":   truncatedPage,
+		"trailing":         append(append([]byte(nil), fixture.image...), 0),
+		"meta checksum":    checksum,
+		"bad page":         badPage,
+		"bad record":       record,
+		"bad accounting":   accounting,
+		"bad marker":       marker,
+		"empty marker":     emptyMarker,
+		"missing identity": missingIdentity,
+		"unknown schema":   unknownSchema,
+	}
+	for name, image := range cases {
+		t.Run(name, func(t *testing.T) {
+			destination := filepath.Join(parent, strings.ReplaceAll(name, " ", "-")+".db")
+			limits := installSnapshotLimits(image)
+			limits.MaxBytes++
+			_, err := InstallSnapshot(ctx, bytes.NewReader(image), destination, fixture.expect, limits)
+			if err == nil {
+				t.Fatal("corrupt image was installed")
+			}
+			if _, statErr := os.Lstat(destination); !errors.Is(statErr, os.ErrNotExist) {
+				t.Fatalf("corrupt image published: %v", statErr)
+			}
+			assertNoSnapshotStaging(t, parent)
+		})
+	}
+}
+
+func TestInstallSnapshotRejectsMarkerAndIdentityMismatch(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	for name, expect := range map[string]SnapshotExpectation{
+		"sequence": {AppliedSequence: fixture.expect.AppliedSequence + 1, StorageIdentity: fixture.expect.StorageIdentity},
+		"identity": {AppliedSequence: fixture.expect.AppliedSequence, StorageIdentity: "clusterstore/v1:another-identity"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parent := t.TempDir()
+			destination := filepath.Join(parent, "placement.db")
+			_, err := InstallSnapshot(ctx, bytes.NewReader(fixture.image), destination, expect, installSnapshotLimits(fixture.image))
+			if err == nil {
+				t.Fatal("mismatched expectation was installed")
+			}
+			if _, statErr := os.Lstat(destination); !errors.Is(statErr, os.ErrNotExist) {
+				t.Fatalf("mismatched image published: %v", statErr)
+			}
+			assertNoSnapshotStaging(t, parent)
+		})
+	}
+}
+
+type failingSnapshotReader struct {
+	data []byte
+	err  error
+}
+
+func (r *failingSnapshotReader) Read(p []byte) (int, error) {
+	if len(r.data) == 0 {
+		return 0, r.err
+	}
+	n := copy(p, r.data)
+	r.data = r.data[n:]
+	return n, nil
+}
+
+type cancelingSnapshotReader struct {
+	data   []byte
+	cancel context.CancelFunc
+}
+
+func (r *cancelingSnapshotReader) Read(p []byte) (int, error) {
+	if len(r.data) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(p, r.data)
+	r.data = r.data[n:]
+	r.cancel()
+	return n, nil
+}
+
+func TestInstallSnapshotReaderFailureAndCancellationCleanStaging(t *testing.T) {
+	fixture := newSnapshotInstallFixture(t)
+	sourceFailure := errors.New("source read failed")
+	parent := t.TempDir()
+	failing := &failingSnapshotReader{data: append([]byte(nil), fixture.image[:4096]...), err: sourceFailure}
+	_, err := InstallSnapshot(context.Background(), failing, filepath.Join(parent, "failed.db"), fixture.expect, installSnapshotLimits(fixture.image))
+	if !errors.Is(err, sourceFailure) {
+		t.Fatalf("source failure: %v", err)
+	}
+	assertNoSnapshotStaging(t, parent)
+	ctx, cancel := context.WithCancel(context.Background())
+	reader := &cancelingSnapshotReader{data: append([]byte(nil), fixture.image...), cancel: cancel}
+	_, err = InstallSnapshot(ctx, reader, filepath.Join(parent, "canceled.db"), fixture.expect, installSnapshotLimits(fixture.image))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancellation: %v", err)
+	}
+	if _, statErr := os.Lstat(filepath.Join(parent, "canceled.db")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("canceled install published: %v", statErr)
+	}
+	assertNoSnapshotStaging(t, parent)
+}
+
+func TestInstallSnapshotConcurrentNoReplace(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	parent := t.TempDir()
+	destination := filepath.Join(parent, "placement.db")
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, err := InstallSnapshot(ctx, bytes.NewReader(fixture.image), destination, fixture.expect, installSnapshotLimits(fixture.image))
+			results <- err
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	success := 0
+	for err := range results {
+		switch {
+		case err == nil:
+			success++
+		case errors.Is(err, os.ErrExist):
+		default:
+			t.Fatalf("concurrent install: %v", err)
+		}
+	}
+	if success != 1 {
+		t.Fatalf("successful concurrent installs=%d", success)
+	}
+	assertNoSnapshotStaging(t, parent)
+	info, err := CheckSnapshot(ctx, destination, installSnapshotLimits(fixture.image))
+	if err != nil || info.AppliedSequence != fixture.expect.AppliedSequence || info.StorageIdentity != fixture.expect.StorageIdentity {
+		t.Fatalf("published image=%+v err=%v", info, err)
+	}
+}
+
+func TestInstallSnapshotZeroMarkerRequiresAbsentOrExact(t *testing.T) {
+	ctx := context.Background()
+	top := newTopology(t, 3)
+	source := filepath.Join(t.TempDir(), "zero.db")
+	index := top.Open(t, source)
+	identity := index.StorageIdentity()
+	var image bytes.Buffer
+	if err := index.Snapshot(ctx, &image); err != nil {
+		t.Fatal(err)
+	}
+	if err := index.Close(); err != nil {
+		t.Fatal(err)
+	}
+	parent := t.TempDir()
+	destination := filepath.Join(parent, "zero-installed.db")
+	info, err := InstallSnapshot(ctx, bytes.NewReader(image.Bytes()), destination, SnapshotExpectation{StorageIdentity: identity}, installSnapshotLimits(image.Bytes()))
+	if err != nil || info.AppliedSequence != 0 {
+		t.Fatalf("zero-marker install=%+v err=%v", info, err)
+	}
+	otherParent := t.TempDir()
+	_, err = InstallSnapshot(ctx, bytes.NewReader(image.Bytes()), filepath.Join(otherParent, "wrong.db"), SnapshotExpectation{AppliedSequence: 1, StorageIdentity: identity}, installSnapshotLimits(image.Bytes()))
+	if err == nil {
+		t.Fatal("expected non-zero sequence accepted an absent marker")
+	}
+}
+
+func TestInstallSnapshotSizeLimit(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	parent := t.TempDir()
+	limits := installSnapshotLimits(fixture.image)
+	limits.MaxBytes--
+	_, err := InstallSnapshot(ctx, bytes.NewReader(fixture.image), filepath.Join(parent, "too-large.db"), fixture.expect, limits)
+	if err == nil || !strings.Contains(fmt.Sprint(err), "size limit") {
+		t.Fatalf("size limit: %v", err)
+	}
+	assertNoSnapshotStaging(t, parent)
+}
+
+func TestInstallSnapshotRequiresExplicitLimits(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	parent := t.TempDir()
+	for name, limits := range map[string]SnapshotLimits{
+		"unset":           {},
+		"missing records": {MaxBytes: int64(len(fixture.image)), MaxObjectBytes: 1 << 20},
+	} {
+		t.Run(name, func(t *testing.T) {
+			destination := filepath.Join(parent, strings.ReplaceAll(name, " ", "-")+".db")
+			if _, err := InstallSnapshot(ctx, bytes.NewReader(fixture.image), destination, fixture.expect, limits); err == nil {
+				t.Fatal("implicit snapshot limits were accepted")
+			}
+			if _, err := os.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("invalid limits published a target: %v", err)
+			}
+		})
+	}
+	assertNoSnapshotStaging(t, parent)
+}
+
+func TestInstallSnapshotRejectsDigestMismatch(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	digest := sha256.Sum256(fixture.image)
+	badDigest := hex.EncodeToString(digest[:])
+	if badDigest[0] == '0' {
+		badDigest = "1" + badDigest[1:]
+	} else {
+		badDigest = "0" + badDigest[1:]
+	}
+	for name, expect := range map[string]SnapshotExpectation{
+		"size":         {AppliedSequence: fixture.expect.AppliedSequence, StorageIdentity: fixture.expect.StorageIdentity, Bytes: int64(len(fixture.image)) + 1, SHA256: hex.EncodeToString(digest[:])},
+		"digest":       {AppliedSequence: fixture.expect.AppliedSequence, StorageIdentity: fixture.expect.StorageIdentity, Bytes: int64(len(fixture.image)), SHA256: badDigest},
+		"missing size": {AppliedSequence: fixture.expect.AppliedSequence, StorageIdentity: fixture.expect.StorageIdentity, SHA256: hex.EncodeToString(digest[:])},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parent := t.TempDir()
+			destination := filepath.Join(parent, "placement.db")
+			_, err := InstallSnapshot(ctx, bytes.NewReader(fixture.image), destination, expect, installSnapshotLimits(fixture.image))
+			if err == nil {
+				t.Fatal("mismatched stream expectation was installed")
+			}
+			if _, statErr := os.Lstat(destination); !errors.Is(statErr, os.ErrNotExist) {
+				t.Fatalf("mismatched stream published: %v", statErr)
+			}
+			assertNoSnapshotStaging(t, parent)
+		})
+	}
+}
+
+func TestValidateSnapshotAcceptsSecondActiveMetaPage(t *testing.T) {
+	fixture := newSnapshotInstallFixture(t)
+	image := append([]byte(nil), fixture.image...)
+	pageSize := int(binary.NativeEndian.Uint32(image[24:28]))
+	if len(image) < 2*pageSize {
+		t.Fatal("fixture lacks two meta pages")
+	}
+	metaSize := int(snapshotBoltPageHeaderSize + snapshotBoltMetaSize)
+	first := append([]byte(nil), image[:metaSize]...)
+	copy(image[:metaSize], image[pageSize:pageSize+metaSize])
+	copy(image[pageSize:pageSize+metaSize], first)
+	binary.NativeEndian.PutUint64(image[0:8], 0)
+	binary.NativeEndian.PutUint64(image[pageSize:pageSize+8], 1)
+	filename := filepath.Join(t.TempDir(), "second-meta.db")
+	if err := os.WriteFile(filename, image, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateBoltSnapshot(context.Background(), filename); err != nil {
+		t.Fatalf("valid second active meta page rejected: %v", err)
+	}
+}
+
+func TestValidateSnapshotInlineBucketKeyOrder(t *testing.T) {
+	page := func(keys ...string) []byte {
+		const header = 16
+		size := header + header*len(keys)
+		for _, key := range keys {
+			size += len(key)
+		}
+		buffer := make([]byte, size)
+		binary.NativeEndian.PutUint16(buffer[8:10], snapshotBoltLeafPage)
+		binary.NativeEndian.PutUint16(buffer[10:12], uint16(len(keys)))
+		data := header + header*len(keys)
+		for index, key := range keys {
+			element := header + header*index
+			binary.NativeEndian.PutUint32(buffer[element+4:element+8], uint32(data-element))
+			binary.NativeEndian.PutUint32(buffer[element+8:element+12], uint32(len(key)))
+			copy(buffer[data:data+len(key)], key)
+			data += len(key)
+		}
+		return buffer
+	}
+	if err := validateSnapshotInlineBucket(context.Background(), page("a", "b"), 1024); err != nil {
+		t.Fatalf("ordered inline bucket: %v", err)
+	}
+	for name, inline := range map[string][]byte{
+		"duplicate":  page("a", "a"),
+		"descending": page("b", "a"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := validateSnapshotInlineBucket(context.Background(), inline, 1024); err == nil {
+				t.Fatal("unordered inline bucket accepted")
+			}
+		})
+	}
+}
