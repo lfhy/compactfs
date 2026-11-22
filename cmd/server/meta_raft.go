@@ -370,8 +370,10 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	var serviceCancel context.CancelFunc
 	var serviceTerm uint64
 	var serviceActivation uint64
+	var serviceRetiring bool
 	var leaseFenceTerm uint64
 	var leaseFenceActivation uint64
+	var retirementRetry time.Time
 	closeServices := func() error {
 		active.Store(nil)
 		backupMu.Lock()
@@ -383,10 +385,10 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		}
 		var closeErr error
 		if services != nil {
-			if closeErr = services.Close(); closeErr != nil {
-				fmt.Fprintf(os.Stderr, "compactfs retired Meta runtime: %v\n", closeErr)
+			closeErr = services.Close()
+			if closeErr == nil {
+				services = nil
 			}
-			services = nil
 		}
 		return closeErr
 	}
@@ -397,9 +399,21 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			return nil
 		}
 		v := authority.Status()
-		if services != nil && (!v.Active || v.Term != serviceTerm || v.Activation != serviceActivation) {
-			if err := closeServices(); err != nil {
-				return fmt.Errorf("close retired Meta runtime: %w", err)
+		if services != nil && (serviceRetiring || !v.Active || v.Term != serviceTerm || v.Activation != serviceActivation) {
+			// Losing leadership must not terminate this Raft voter. A local
+			// service can still be draining a handle whose CloseLocal needs an
+			// authority operation, so retry retirement while remaining available
+			// to vote and receive the committed prefix. Re-activation stays
+			// blocked until every local owner has actually closed.
+			if !time.Now().Before(retirementRetry) {
+				serviceRetiring = true
+				if err := closeServices(); err != nil {
+					fmt.Fprintf(os.Stderr, "compactfs Meta runtime retirement incomplete; retrying while Raft stays available: %v\n", err)
+					retirementRetry = time.Now().Add(time.Second)
+				} else {
+					serviceRetiring = false
+					retirementRetry = time.Time{}
+				}
 			}
 		}
 		if services == nil && v.Active {
