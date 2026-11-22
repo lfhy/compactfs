@@ -33,6 +33,19 @@ type MetaServer struct {
 	Identity cluster.Config
 }
 
+// onceErrorCloser preserves the first close result while making every later
+// call replay that result. Run registers two conditional defers:
+// the early one only fires before Raft starts, and the late one fires after Raft
+// starts so consensus Apply stops before the native DB owners close.
+func onceErrorCloser(close func() error) func() error {
+	var once sync.Once
+	var closeErr error
+	return func() error {
+		once.Do(func() { closeErr = close() })
+		return closeErr
+	}
+}
+
 func (s *MetaServer) Run(ctx context.Context) (result error) {
 	c, cfg := s.command, s.Identity
 	clusterruntime.ResolveBootstrap(&cfg, c.config)
@@ -73,7 +86,12 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	if err != nil {
 		return err
 	}
-	defer listener.Close()
+	listenerOwned := true
+	defer func() {
+		if listenerOwned {
+			_ = listener.Close()
+		}
+	}()
 	endpoint, err := clusterruntime.Advertise(listener.Addr(), c.advertise)
 	if err != nil {
 		return err
@@ -91,7 +109,13 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	if err != nil {
 		return err
 	}
-	defer func() { result = errors.Join(result, authority.Close()) }()
+	closeAuthority := onceErrorCloser(authority.Close)
+	raftStarted := false
+	defer func() {
+		if !raftStarted {
+			result = errors.Join(result, closeAuthority())
+		}
+	}()
 	pendingInstall, err := prepareMetaSnapshotInstall(ctx, authority, raftCfg, selection, paths.Index)
 	if err != nil {
 		return err
@@ -254,6 +278,10 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	defer cancel()
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
 	done := make(chan error, 1)
+	// Serve owns the listener once launched and closes it on every return. The
+	// shutdown defer below joins Serve, so only failures before this handoff use
+	// Run's early listener cleanup.
+	listenerOwned = false
 	go func() { done <- server.Serve(listener); cancel() }()
 	defer func() {
 		cancel()
@@ -278,7 +306,8 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		return err
 	}
 	// Stop consensus Apply before closing the native DBs it borrows.
-	defer func() { result = errors.Join(result, authority.Close()) }()
+	raftStarted = true
+	defer func() { result = errors.Join(result, closeAuthority()) }()
 	stopGW := clusterruntime.RegisterGatewayDynamic(life, clusterruntime.GatewayDefault(c.gatewayOptions), c.gatewayKey, func() clustergateway.Registration {
 		v := authority.Status()
 		role := string(v.Role)

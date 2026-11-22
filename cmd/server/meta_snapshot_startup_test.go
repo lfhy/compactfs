@@ -639,6 +639,9 @@ func TestMetaServerRunInstallsPendingSnapshotAndReplaysTail(t *testing.T) {
 	})
 	waitMetaServerRunApplied(t, service, "http://"+address, tailStatus)
 	service.stop(t)
+	if err = checkMetaAuthorityReleased(cfg, root); err != nil {
+		t.Fatalf("production startup retained its Authority journal after shutdown: %v", err)
+	}
 
 	namespaceBackups := snapshotBackupPaths(t, metadataPath)
 	if len(namespaceBackups) == 0 {
