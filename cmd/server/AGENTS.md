@@ -21,19 +21,28 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
   `--cluster-config` 是 admin 身份 JSON；selector 使用独立参数，file/range 必须带非空 namespace ID。
 - `meta_snapshot_install.go` 拥有 namespace/placement 共用的 retained-backup 安装事务：完整校验 Authority
   payload 后安装同父目录 fresh candidate，要求 Published/Durable，再以唯一 backup 保留旧 target、NOREPLACE
-  发布 candidate 并逐次同步父目录。journal 先写同目录私有临时文件，执行 write、fsync、close 后才以
-  NOREPLACE 原子发布；绝不原地写最终 journal。journal 中的 candidate/backup 必须匹配对应 target 的
-  `.<base>.compactfs-(candidate|backup)-<24 hex>` retained-name 形状，篡改路径或截断 JSON 均拒绝。
+  发布 candidate 并逐次同步父目录。journal 初始内容先写同目录私有临时文件，执行 write、fsync、close 后才以
+  NOREPLACE 原子发布；后续 `prepared -> rolling_back -> rolled_back` 状态更新也以临时文件、fsync 和原子替换
+  发布，绝不原地写最终 journal。journal 中的 candidate/backup/failed 必须匹配对应 target 的
+  `.<base>.compactfs-(candidate|backup|failed)-<24 hex>` retained-name 形状，篡改路径或截断 JSON 均拒绝。
   发布或最终验证失败时，拒绝的 target 移到新的 failed sibling（不删除），原 backup 以 NOREPLACE 恢复为
-  target；只有全部 rename 和父目录 sync 成功后才删除 journal，恢复失败则 journal 和所有路径保留并报告。
+  target；`rolling_back` 在移动任何 target 前持久化，恢复完成后再持久化 `rolled_back`，只有全部 rename 和
+  父目录 sync 成功后才删除 journal。即使 target 已恢复、backup/candidate 已消失而 journal 尚存，下一次启动也能
+  完成清理并从 fresh candidate 重装；旧版无 phase 的同类残留只按此保守路径清理，绝不把未验证 target 当作安装成功。
+  无 journal 且现有 target 已通过完整 payload/cut 复核时不创建 candidate 或新 backup，重复 pending 启动幂等；
+  任何已有 backup 均保留。
   target 空白/根路径、symlink/类型不符、损坏 payload、未验证 candidate 和 journal/文件系统矛盾均 fail
   closed；swap 只支持 Linux `renameat2(RENAME_NOREPLACE)`，其他平台在修改目标前明确 unsupported，备份
-  永不自动删除。生产 snapshot 上限覆盖一百万 placement 对象，`MaxBytes` 仍为 Authority 1GiB 总限。
+  永不自动删除。candidate 在 journal 发布前验证/发布失败时没有独立所有权证明，当前不自动清理并作为 ISSUE
+  保留；生产 snapshot 上限覆盖一百万 placement 对象，`MaxBytes` 仍为 Authority 1GiB 总限。
 - `meta_snapshot_startup.go`/`meta_raft.go` 的 weighted Meta 顺序固定为：先把 metadata/index/authority 统一为
-  Abs+Clean；在读取 pending cut 前完成 listener、Advertise、InstallBootstrap 和 RuntimeConfig；Authority 打开后
+  Abs+Clean，并拒绝 authority 与 metadata/index 相等或任一方为另一方 ancestor 的路径；在读取 pending cut 前
+  完成 listener、Advertise、InstallBootstrap 和 RuntimeConfig；Authority 打开后
   用 `PendingWeightedSnapshot`/`InspectLocalSnapshot` 校验 namespace、placement、writerlease 域。namespace 用
   `meta.CheckNamespaceSnapshot` 绑定 applied/Bytes/SHA256；placement 从现有 final target 的只读 `CheckSnapshot`
-  或缺失时的 `clusterstore/v1:`+规范化 final path 独立取得 identity，再完整校验 payload。两域都先安装并验证
+  或缺失时的 `clusterstore/v1:`+规范化 final path 独立取得 identity，再完整校验 payload；writerlease 在真实临时
+  Authority + `writerlease.Manager.RestoreSnapshot` 上复用生产 decoder/validator，不接受仅 `{version,applied}`。
+  两域都先安装并验证
   fresh candidate，再各自备份旧 target、原子发布和 sync 父目录；所有替换完成后才 `meta.Open`、
   `clusterstore.Open` 和注册 domain/participant。跨域失败可能保留已完成的单域替换，但不会打开新句柄，下次启动
   按 journal 重试。

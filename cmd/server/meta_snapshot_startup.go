@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -51,7 +50,26 @@ func normalizeMetaServerPathValues(metadataPath, indexPath, authorityPath string
 	if metadata == index {
 		return metaServerPaths{}, errors.New("cluster-index and metadata must be different paths")
 	}
+	for _, state := range []struct {
+		label string
+		path  string
+	}{{"metadata", metadata}, {"cluster-index", index}} {
+		if metaStatePathsNest(authority, state.path) || metaStatePathsNest(state.path, authority) {
+			return metaServerPaths{}, fmt.Errorf("Meta authority and %s paths must not be equal or nested: %q and %q",
+				state.label, authority, state.path)
+		}
+	}
 	return metaServerPaths{Metadata: metadata, Index: index, Authority: authority}, nil
+}
+
+func metaStatePathsNest(parent, child string) bool {
+	relative, err := filepath.Rel(parent, child)
+	if err != nil {
+		// Both inputs are already absolute. Treat an unclassifiable relationship
+		// as unsafe rather than allowing an authority directory to be renamed.
+		return true
+	}
+	return relative == "." || relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }
 
 func normalizeMetaStatePath(label, path string) (string, error) {
@@ -175,15 +193,8 @@ func prepareMetaSnapshotInstall(ctx context.Context, authority *clustermeta.Auth
 			if len(domain.Payload) == 0 || len(domain.Payload) > int(clustermeta.MaxSnapshotBytes) {
 				return nil, errors.New("pending writerlease snapshot has an invalid payload size")
 			}
-			var state struct {
-				Version int    `json:"version"`
-				Applied uint64 `json:"applied"`
-			}
-			if err = json.Unmarshal(domain.Payload, &state); err != nil {
-				return nil, fmt.Errorf("decode pending writerlease snapshot: %w", err)
-			}
-			if state.Version != 1 || state.Applied != domain.Applied {
-				return nil, errors.New("pending writerlease snapshot version or applied watermark mismatch")
+			if err = validatePendingWriterleaseSnapshot(ctx, domain); err != nil {
+				return nil, fmt.Errorf("validate pending writerlease snapshot: %w", err)
 			}
 		default:
 			return nil, fmt.Errorf("pending Authority snapshot has unsupported native domain %q", domain.Domain)
@@ -193,6 +204,35 @@ func prepareMetaSnapshotInstall(ctx context.Context, authority *clustermeta.Auth
 		return nil, errors.New("pending Authority snapshot must include namespace, placement and writerlease domains")
 	}
 	return result, nil
+}
+
+// validatePendingWriterleaseSnapshot deliberately exercises the production
+// writerlease decoder and state-machine validator on a fresh real Authority.
+// This keeps snapshot preflight tied to the same fence/epoch/lease invariants
+// used by RestoreLocalSnapshot without duplicating that validation here.
+func validatePendingWriterleaseSnapshot(ctx context.Context, image clustermeta.SnapshotDomain) (result error) {
+	directory, err := os.MkdirTemp("", ".compactfs-writerlease-snapshot-validate-*")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if removeErr := os.RemoveAll(directory); removeErr != nil {
+			result = errors.Join(result, fmt.Errorf("remove writerlease validation directory: %w", removeErr))
+		}
+	}()
+	authority, err := clustermeta.Open(clustermeta.Config{
+		Directory: directory, ClusterID: "writerlease-snapshot-validation",
+		NodeID: "validator", PeerNodeID: "raft:writerlease-snapshot-validation",
+		Incarnation: "validation", Epoch: 1, Role: clustermeta.Follower,
+	})
+	if err != nil {
+		return err
+	}
+	manager, err := writerlease.New(authority, writerlease.DefaultMax)
+	if err == nil {
+		err = manager.RestoreSnapshot(ctx, image)
+	}
+	return errors.Join(err, authority.Close())
 }
 
 // metaPlacementStorageIdentity obtains the local durable expectation without

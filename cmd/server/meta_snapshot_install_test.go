@@ -350,8 +350,12 @@ func TestReplaceSnapshotTargetCandidateFailurePreservesTarget(t *testing.T) {
 	image := newNamespaceInstallImage(t, 4, "candidate")
 	var installs atomic.Int32
 	failure := errors.New("injected candidate verification failure")
+	candidatePath := ""
 	plan := testNamespaceTargetPlan(t, image, meta.Options{Path: target, Engine: meta.EngineBolt}, snapshotTargetOps{},
-		&installs, func(context.Context, string) error { return failure })
+		&installs, func(_ context.Context, path string) error {
+			candidatePath = path
+			return failure
+		})
 	if _, err := replaceSnapshotTarget(ctx, plan); !errors.Is(err, failure) {
 		t.Fatalf("replace error=%v", err)
 	}
@@ -363,6 +367,12 @@ func TestReplaceSnapshotTargetCandidateFailurePreservesTarget(t *testing.T) {
 	}
 	if _, found, err := readSnapshotInstallJournal(target); err != nil || found {
 		t.Fatalf("failed candidate journal found=%v err=%v", found, err)
+	}
+	if candidatePath == "" {
+		t.Fatal("candidate verifier did not receive a path")
+	}
+	if _, err := os.Lstat(candidatePath); err != nil {
+		t.Fatalf("pre-journal candidate evidence was removed without ownership proof: %v", err)
 	}
 }
 
@@ -663,8 +673,15 @@ func TestSnapshotTargetRollbackFailurePreservesJournalAndPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	rollbackFailure := errors.New("injected rollback sync failure")
-	err = rollbackSnapshotTargetPublication(journal, snapshotTargetOps{SyncDir: func(string) error {
-		return rollbackFailure
+	var syncs atomic.Int32
+	err = rollbackSnapshotTargetPublication(journal, snapshotTargetOps{SyncDir: func(parent string) error {
+		// The first sync durably publishes rolling_back before any path move. Fail
+		// the following quarantine sync to leave a replayable, evidence-preserving
+		// journal rather than changing paths without a durable rollback intent.
+		if syncs.Add(1) == 2 {
+			return rollbackFailure
+		}
+		return utils.SyncDir(parent)
 	}}, errors.New("final verification failed"))
 	if err == nil || !errors.Is(err, rollbackFailure) || !strings.Contains(err.Error(), "journal") {
 		t.Fatalf("rollback failure=%v", err)
@@ -674,6 +691,10 @@ func TestSnapshotTargetRollbackFailurePreservesJournalAndPaths(t *testing.T) {
 	}
 	if _, err = os.Lstat(backup); err != nil {
 		t.Fatalf("rollback failure removed backup: %v", err)
+	}
+	pending, found, readErr := readSnapshotInstallJournal(target)
+	if readErr != nil || !found || pending.phase() != snapshotInstallPhaseRollback {
+		t.Fatalf("rollback intent was not durable: pending=%+v found=%v err=%v", pending, found, readErr)
 	}
 	failed, err := filepath.Glob(filepath.Join(root, ".target.compactfs-failed-*"))
 	if err != nil || len(failed) != 1 {
@@ -773,6 +794,378 @@ func TestReplaceSnapshotTargetResumesBothRenameBoundaries(t *testing.T) {
 			}
 			if _, found, err := readSnapshotInstallJournal(target); err != nil || found {
 				t.Fatalf("completed journal found=%v err=%v", found, err)
+			}
+		})
+	}
+}
+
+func TestReplaceSnapshotTargetExactCutIsIdempotent(t *testing.T) {
+	ctx := context.Background()
+	for _, engine := range []string{meta.EngineBolt, meta.EngineNative} {
+		t.Run(engine, func(t *testing.T) {
+			root := t.TempDir()
+			target := filepath.Join(root, "target")
+			image := newNamespaceInstallImage(t, 4, "already-exact")
+			installNamespaceImageAt(t, image, target, engine)
+			targetDigest := namespaceTargetDigest(t, target)
+			backup, err := newSnapshotSiblingPath(target, "backup")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if engine == meta.EngineBolt {
+				if err = os.WriteFile(backup, []byte("retained old backup"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			} else if err = os.Mkdir(backup, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			var installs atomic.Int32
+			plan := testNamespaceTargetPlan(t, image, meta.Options{Path: target, Engine: engine}, snapshotTargetOps{}, &installs, nil)
+			result, err := replaceSnapshotTarget(ctx, plan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if installs.Load() != 0 {
+				t.Fatalf("exact-cut retry installed %d candidates", installs.Load())
+			}
+			if result.Applied != image.Applied || result.Backup != "" {
+				t.Fatalf("exact-cut retry result=%+v", result)
+			}
+			if got := namespaceTargetDigest(t, target); got != targetDigest {
+				t.Fatal("exact-cut retry rewrote the target")
+			}
+			if _, err = os.Lstat(backup); err != nil {
+				t.Fatalf("exact-cut retry removed the retained backup: %v", err)
+			}
+			backups, err := filepath.Glob(filepath.Join(root, ".target.compactfs-backup-*"))
+			if err != nil || len(backups) != 1 || backups[0] != backup {
+				t.Fatalf("exact-cut retry created a new backup: paths=%v err=%v", backups, err)
+			}
+			if _, found, err := readSnapshotInstallJournal(target); err != nil || found {
+				t.Fatalf("exact-cut retry left journal found=%v err=%v", found, err)
+			}
+		})
+	}
+}
+
+func TestReplaceSnapshotTargetResumesRollbackAfterJournalRemovalFailure(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	target := filepath.Join(root, "target")
+	old := newNamespaceInstallImage(t, 2, "old-rollback")
+	installNamespaceImageAt(t, old, target, meta.EngineBolt)
+	oldDigest := namespaceTargetDigest(t, target)
+	image := newNamespaceInstallImage(t, 4, "new-rollback")
+	actualVerify := func(ctx context.Context, path string) error {
+		return verifyNamespaceSnapshotTarget(ctx, path, meta.EngineBolt, image)
+	}
+	finalRejected := false
+	verify := func(ctx context.Context, path string) error {
+		if path == target && !finalRejected {
+			if err := actualVerify(ctx, path); err == nil {
+				finalRejected = true
+				return errors.New("reject published target to force rollback")
+			}
+		}
+		return actualVerify(ctx, path)
+	}
+	removeFailure := errors.New("injected journal removal failure")
+	var removes atomic.Int32
+	ops := snapshotTargetOps{Remove: func(path string) error {
+		if path == snapshotInstallJournalPath(target) && removes.Add(1) == 1 {
+			return removeFailure
+		}
+		return os.Remove(path)
+	}}
+	var installs atomic.Int32
+	plan := testNamespaceTargetPlan(t, image, meta.Options{Path: target, Engine: meta.EngineBolt}, ops, &installs, verify)
+	if _, err := replaceSnapshotTarget(ctx, plan); !errors.Is(err, removeFailure) {
+		t.Fatalf("rollback journal removal error=%v", err)
+	}
+	if !finalRejected || installs.Load() != 1 {
+		t.Fatalf("rollback setup rejected=%t installs=%d", finalRejected, installs.Load())
+	}
+	if got := namespaceTargetDigest(t, target); got != oldDigest {
+		t.Fatalf("rollback did not restore the old target before journal cleanup: got=%s want=%s", got, oldDigest)
+	}
+	if _, err := os.Lstat(snapshotInstallJournalPath(target)); err != nil {
+		t.Fatalf("injected journal removal did not preserve journal: %v", err)
+	}
+	if backups, err := filepath.Glob(filepath.Join(root, ".target.compactfs-backup-*")); err != nil || len(backups) != 0 {
+		t.Fatalf("restored rollback unexpectedly retained backup paths=%v err=%v", backups, err)
+	}
+	failed, err := filepath.Glob(filepath.Join(root, ".target.compactfs-failed-*"))
+	if err != nil || len(failed) != 1 {
+		t.Fatalf("rollback failed evidence=%v err=%v", failed, err)
+	}
+
+	// Simulate a process restart: the target is restored, backup and candidate are
+	// gone, but the durable rollback-complete journal was not removed.
+	retryPlan := testNamespaceTargetPlan(t, image, meta.Options{Path: target, Engine: meta.EngineBolt}, snapshotTargetOps{}, &installs, nil)
+	if _, err = replaceSnapshotTarget(ctx, retryPlan); err != nil {
+		t.Fatalf("restart could not finish the durable rollback: %v", err)
+	}
+	if installs.Load() != 2 {
+		t.Fatalf("restart install calls=%d want=2", installs.Load())
+	}
+	base, _, marker := openNamespaceInstallTarget(t, target, meta.EngineBolt)
+	if marker != image.Applied {
+		_ = base.Close()
+		t.Fatalf("restart target marker=%d want=%d", marker, image.Applied)
+	}
+	if err = base.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Lstat(failed[0]); err != nil {
+		t.Fatalf("retry removed retained rollback evidence: %v", err)
+	}
+	if _, found, err := readSnapshotInstallJournal(target); err != nil || found {
+		t.Fatalf("restart left journal found=%v err=%v", found, err)
+	}
+}
+
+func TestReplaceSnapshotTargetResumesRollbackAfterJournalRemovalSyncFailure(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	target := filepath.Join(root, "target")
+	old := newNamespaceInstallImage(t, 2, "old-sync")
+	installNamespaceImageAt(t, old, target, meta.EngineBolt)
+	image := newNamespaceInstallImage(t, 4, "new-sync")
+	actualVerify := func(ctx context.Context, path string) error {
+		return verifyNamespaceSnapshotTarget(ctx, path, meta.EngineBolt, image)
+	}
+	finalRejected := false
+	verify := func(ctx context.Context, path string) error {
+		if path == target && !finalRejected {
+			if err := actualVerify(ctx, path); err == nil {
+				finalRejected = true
+				return errors.New("force durable rollback before parent sync failure")
+			}
+		}
+		return actualVerify(ctx, path)
+	}
+	journalPath := snapshotInstallJournalPath(target)
+	syncFailure := errors.New("injected journal-removal directory sync failure")
+	var failedOnce atomic.Bool
+	ops := snapshotTargetOps{SyncDir: func(parent string) error {
+		if _, err := os.Lstat(journalPath); errors.Is(err, os.ErrNotExist) && failedOnce.CompareAndSwap(false, true) {
+			return syncFailure
+		}
+		return utils.SyncDir(parent)
+	}}
+	var installs atomic.Int32
+	plan := testNamespaceTargetPlan(t, image, meta.Options{Path: target, Engine: meta.EngineBolt}, ops, &installs, verify)
+	if _, err := replaceSnapshotTarget(ctx, plan); !errors.Is(err, syncFailure) {
+		t.Fatalf("journal removal sync error=%v", err)
+	}
+	if !finalRejected {
+		t.Fatal("rollback was not triggered")
+	}
+	if _, err := os.Lstat(journalPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("journal removal was not durable before sync failure: %v", err)
+	}
+	retryPlan := testNamespaceTargetPlan(t, image, meta.Options{Path: target, Engine: meta.EngineBolt}, snapshotTargetOps{}, &installs, nil)
+	if _, err := replaceSnapshotTarget(ctx, retryPlan); err != nil {
+		t.Fatalf("restart after journal-removal sync failure: %v", err)
+	}
+	base, _, marker := openNamespaceInstallTarget(t, target, meta.EngineBolt)
+	if marker != image.Applied {
+		_ = base.Close()
+		t.Fatalf("target marker=%d want=%d", marker, image.Applied)
+	}
+	if err := base.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReplaceSnapshotTargetFinishesAbsentRollbackJournal(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	target := filepath.Join(root, "target")
+	image := newNamespaceInstallImage(t, 4, "absent-rollback")
+	candidate, err := newSnapshotSiblingPath(target, "candidate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed, err := newSnapshotSiblingPath(target, "failed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(failed, []byte("rejected absent candidate"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(image.Payload)
+	journal := &snapshotInstallJournal{
+		Version: snapshotInstallJournalVersion, Domain: "namespace", Applied: image.Applied,
+		PayloadBytes: int64(len(image.Payload)), PayloadSHA256: hex.EncodeToString(digest[:]),
+		Target: target, Candidate: candidate, Engine: meta.EngineBolt, TargetKind: snapshotTargetFile,
+		Phase: snapshotInstallPhaseRollback, Failed: failed,
+	}
+	if err = writeSnapshotInstallJournal(journal, snapshotTargetOps{}); err != nil {
+		t.Fatal(err)
+	}
+	removalFailure := errors.New("injected absent rollback journal removal")
+	var installs atomic.Int32
+	firstPlan := testNamespaceTargetPlan(t, image, meta.Options{Path: target, Engine: meta.EngineBolt}, snapshotTargetOps{
+		Remove: func(path string) error {
+			if path == snapshotInstallJournalPath(target) {
+				return removalFailure
+			}
+			return os.Remove(path)
+		},
+	}, &installs, nil)
+	if _, err = replaceSnapshotTarget(ctx, firstPlan); !errors.Is(err, removalFailure) {
+		t.Fatalf("absent rollback removal error=%v", err)
+	}
+	if _, found, err := readSnapshotInstallJournal(target); err != nil || !found {
+		t.Fatalf("absent rollback journal found=%v err=%v", found, err)
+	}
+	retryPlan := testNamespaceTargetPlan(t, image, meta.Options{Path: target, Engine: meta.EngineBolt}, snapshotTargetOps{}, &installs, nil)
+	if _, err = replaceSnapshotTarget(ctx, retryPlan); err != nil {
+		t.Fatal(err)
+	}
+	if installs.Load() != 1 {
+		t.Fatalf("absent rollback retry installs=%d", installs.Load())
+	}
+	base, namespace, marker := openNamespaceInstallTarget(t, target, meta.EngineBolt)
+	if marker != image.Applied {
+		_ = base.Close()
+		t.Fatalf("target marker=%d want=%d", marker, image.Applied)
+	}
+	if _, err = namespace.Lookup(1, "absent-rollback"); err != nil {
+		_ = base.Close()
+		t.Fatal(err)
+	}
+	if err = base.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Lstat(failed); err != nil {
+		t.Fatalf("retry removed absent rollback evidence: %v", err)
+	}
+	if _, found, err := readSnapshotInstallJournal(target); err != nil || found {
+		t.Fatalf("retry left journal found=%v err=%v", found, err)
+	}
+}
+
+func TestReplaceSnapshotTargetResumesRollbackThatStartedWithoutFinalTarget(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	target := filepath.Join(root, "target")
+	old := newNamespaceInstallImage(t, 2, "restored-without-target")
+	installNamespaceImageAt(t, old, target, meta.EngineBolt)
+	oldDigest := namespaceTargetDigest(t, target)
+	image := newNamespaceInstallImage(t, 4, "after-without-target")
+	candidate, err := newSnapshotSiblingPath(target, "candidate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed, err := newSnapshotSiblingPath(target, "failed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup, err := newSnapshotSiblingPath(target, "backup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(image.Payload)
+	journal := &snapshotInstallJournal{
+		Version: snapshotInstallJournalVersion, Domain: "namespace", Applied: image.Applied,
+		PayloadBytes: int64(len(image.Payload)), PayloadSHA256: hex.EncodeToString(digest[:]),
+		Target: target, Candidate: candidate, Backup: backup, Failed: failed,
+		Engine: meta.EngineBolt, TargetKind: snapshotTargetFile, HadTarget: true,
+		Phase: snapshotInstallPhaseRollback,
+	}
+	if err = writeSnapshotInstallJournal(journal, snapshotTargetOps{}); err != nil {
+		t.Fatal(err)
+	}
+	var installs atomic.Int32
+	plan := testNamespaceTargetPlan(t, image, meta.Options{Path: target, Engine: meta.EngineBolt}, snapshotTargetOps{}, &installs, nil)
+	if _, err = replaceSnapshotTarget(ctx, plan); err != nil {
+		t.Fatal(err)
+	}
+	if installs.Load() != 1 {
+		t.Fatalf("rollback recovery install calls=%d", installs.Load())
+	}
+	base, _, marker := openNamespaceInstallTarget(t, target, meta.EngineBolt)
+	if marker != image.Applied {
+		_ = base.Close()
+		t.Fatalf("target marker=%d want=%d", marker, image.Applied)
+	}
+	if err = base.Close(); err != nil {
+		t.Fatal(err)
+	}
+	backups, err := filepath.Glob(filepath.Join(root, ".target.compactfs-backup-*"))
+	if err != nil || len(backups) != 1 {
+		t.Fatalf("rollback-start-without-target backup paths=%v err=%v", backups, err)
+	}
+	if got := namespaceTargetDigest(t, backups[0]); got != oldDigest {
+		t.Fatal("rollback-start-without-target did not preserve the restored old target as backup")
+	}
+	if matches, err := filepath.Glob(filepath.Join(root, ".target.compactfs-failed-*")); err != nil || len(matches) != 0 {
+		t.Fatalf("restored target was quarantined as failed: %v err=%v", matches, err)
+	}
+}
+
+func TestReplaceSnapshotTargetReplaysLegacyRollbackResidue(t *testing.T) {
+	ctx := context.Background()
+	for _, hadTarget := range []bool{true, false} {
+		name := "absent-target"
+		if hadTarget {
+			name = "had-target"
+		}
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			target := filepath.Join(root, "target")
+			image := newNamespaceInstallImage(t, 4, "legacy-"+name)
+			if hadTarget {
+				installNamespaceImageAt(t, newNamespaceInstallImage(t, 2, "legacy-old"), target, meta.EngineBolt)
+			}
+			candidate, err := newSnapshotSiblingPath(target, "candidate")
+			if err != nil {
+				t.Fatal(err)
+			}
+			backup := ""
+			if hadTarget {
+				backup, err = newSnapshotSiblingPath(target, "backup")
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			digest := sha256.Sum256(image.Payload)
+			legacy := &snapshotInstallJournal{
+				Version: snapshotInstallJournalVersion, Domain: "namespace", Applied: image.Applied,
+				PayloadBytes: int64(len(image.Payload)), PayloadSHA256: hex.EncodeToString(digest[:]),
+				Target: target, Candidate: candidate, Backup: backup,
+				Engine: meta.EngineBolt, TargetKind: snapshotTargetFile, HadTarget: hadTarget,
+			}
+			if err = writeSnapshotInstallJournal(legacy, snapshotTargetOps{}); err != nil {
+				t.Fatal(err)
+			}
+			var installs atomic.Int32
+			plan := testNamespaceTargetPlan(t, image, meta.Options{Path: target, Engine: meta.EngineBolt}, snapshotTargetOps{}, &installs, nil)
+			if _, err = replaceSnapshotTarget(ctx, plan); err != nil {
+				t.Fatal(err)
+			}
+			if installs.Load() != 1 {
+				t.Fatalf("legacy rollback did not reinstall: calls=%d", installs.Load())
+			}
+			base, _, marker := openNamespaceInstallTarget(t, target, meta.EngineBolt)
+			if marker != image.Applied {
+				_ = base.Close()
+				t.Fatalf("legacy rollback target marker=%d want=%d", marker, image.Applied)
+			}
+			if err = base.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if hadTarget {
+				if backups := snapshotBackupPaths(t, target); len(backups) != 1 {
+					t.Fatalf("legacy had-target reinstall backups=%v", backups)
+				}
+			} else if backups := snapshotBackupPaths(t, target); len(backups) != 0 {
+				t.Fatalf("legacy absent-target reinstall backups=%v", backups)
+			}
+			if _, found, err := readSnapshotInstallJournal(target); err != nil || found {
+				t.Fatalf("legacy journal found=%v err=%v", found, err)
 			}
 		})
 	}

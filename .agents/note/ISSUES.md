@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-22：namespace/placement 安装 journal 的 rollback 完成态和旧 phase-less 残留已可重放，exact-cut pending 重试不再制造新 backup。candidate 在 journal 首次发布前验证/发布失败时仍会留在最终 target 的 unique sibling：该路径可能已与并发替换者换名，没有 inode/所有权证明时自动清理会删除他人数据，因此本步保留现场并记录为 ISSUE；后续若清理，需要 candidate 创建身份、父目录锁和 NOREPLACE/identity 复核。当前崩溃窗口测试仍以真实文件操作注入重启状态，不覆盖真实掉电、torn write 或跨物理机。
+
 - 2026-11-22 更新：Meta 本机 pending-cut 安装已在 `a8ee1e0` 接入 `MetaServer.Run`，`1951598` 保证 authority 生命周期只 Close 一次。Raft bounded InstallSnapshot primitive 已在 `b927ef3` 提交，并在随后独立复核提交补齐 durable commit 不回退、文件已发布/bbolt/restore 失败重启和精确有界读取测试；但尚未生产启用。placement `format/storage-identity` 含本地路径，跨路径 follower 的 CPFSAUS1 exact-cut restore 会失败。下一步需设计可移植身份或受限 rebase，并在活动 Store 上完成 fresh native 替换后才可宣称远端追赶；WAL 仍不能裁剪。当前崩溃测试是进程内构造持久化中间状态，不含真实掉电、torn write 或跨物理机。
 
 - Native/Afero/FUSE 已用 Meta EOF 修复追加覆盖。FUSE 原子边界是单个内核 WRITE，不能在回复返回全局 offset。没有分布式 POSIX advisory lock。

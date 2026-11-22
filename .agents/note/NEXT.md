@@ -1,6 +1,6 @@
 # 恢复与下一步
 
-- 2026-11-22 更新：本机 pending-cut 接线已由 `a8ee1e0`/`1951598` 完成；`utils/raft` bounded InstallSnapshot primitive 已由 `b927ef3` 提交，随后独立复核提交补齐 durable commit/发布窗口/restore 失败/有界读取证据。之后必须先解决跨路径 placement storage identity/rebase 与活动 Store fresh native restore，再启用生产远端追赶；最后才做 WAL compaction。
+- 2026-11-22 更新：本机 pending-cut 接线已由 `a8ee1e0`/`1951598` 完成；随后启动事务修复补齐 rollback 完成态/旧 journal 迁移、exact-cut 幂等、真实 writerlease validator 和 authority 路径嵌套拒绝。`utils/raft` bounded InstallSnapshot primitive 已由 `b927ef3` 提交，随后独立复核提交补齐 durable commit/发布窗口/restore 失败/有界读取证据。之后必须先解决跨路径 placement storage identity/rebase 与活动 Store fresh native restore，再启用生产远端追赶；最后才做 WAL compaction。
 
 1. 先读根 AGENTS、CURRENT、ISSUES、最近提交和[验证环境](../../docs/multiwriter-environment.md)，检查 git status。
 2. 已用 `verify-weighted-cluster.py` 完成 SIGSTOP writer、admin 精确撤销后的 ESTALE commit，以及跨多数分区、新 leader FenceAll 和后续 Meta/Data 恢复；见[暂停 writer 验证](../../docs/multiwriter-delayed-writer-validation.md)。

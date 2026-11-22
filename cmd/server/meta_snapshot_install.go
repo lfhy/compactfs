@@ -24,8 +24,11 @@ import (
 )
 
 const (
-	snapshotInstallJournalVersion = 1
-	snapshotInstallJournalLimit   = 64 << 10
+	snapshotInstallJournalVersion  = 1
+	snapshotInstallJournalLimit    = 64 << 10
+	snapshotInstallPhasePrepared   = "prepared"
+	snapshotInstallPhaseRollback   = "rolling_back"
+	snapshotInstallPhaseRolledBack = "rolled_back"
 )
 
 // snapshotTargetKind is the filesystem shape of a native domain database.
@@ -38,20 +41,24 @@ const (
 )
 
 // snapshotInstallJournal survives the interval between publishing a validated
-// candidate and moving the old target aside. The filesystem state plus HadTarget
-// is sufficient to resume either rename; no unverified candidate is inferred.
+// candidate and either completing its retained-backup swap or durably starting
+// a rollback. Phase, RollbackTarget and the private sibling paths make every
+// filesystem mutation replayable without inferring an unverified candidate.
 type snapshotInstallJournal struct {
-	Version       int                `json:"version"`
-	Domain        string             `json:"domain"`
-	Applied       uint64             `json:"applied"`
-	PayloadBytes  int64              `json:"payload_bytes"`
-	PayloadSHA256 string             `json:"payload_sha256"`
-	Target        string             `json:"target"`
-	Candidate     string             `json:"candidate"`
-	Backup        string             `json:"backup,omitempty"`
-	Engine        string             `json:"engine"`
-	TargetKind    snapshotTargetKind `json:"target_kind"`
-	HadTarget     bool               `json:"had_target"`
+	Version        int                `json:"version"`
+	Domain         string             `json:"domain"`
+	Applied        uint64             `json:"applied"`
+	PayloadBytes   int64              `json:"payload_bytes"`
+	PayloadSHA256  string             `json:"payload_sha256"`
+	Target         string             `json:"target"`
+	Candidate      string             `json:"candidate"`
+	Backup         string             `json:"backup,omitempty"`
+	Engine         string             `json:"engine"`
+	TargetKind     snapshotTargetKind `json:"target_kind"`
+	HadTarget      bool               `json:"had_target"`
+	Phase          string             `json:"phase,omitempty"`
+	Failed         string             `json:"failed,omitempty"`
+	RollbackTarget bool               `json:"rollback_target,omitempty"`
 }
 
 type snapshotTargetInstallResult struct {
@@ -69,6 +76,7 @@ type snapshotCandidatePublication struct {
 
 type snapshotTargetOps struct {
 	SyncDir func(string) error
+	Remove  func(string) error
 }
 
 func (o snapshotTargetOps) syncDir(path string) error {
@@ -76,6 +84,20 @@ func (o snapshotTargetOps) syncDir(path string) error {
 		return o.SyncDir(path)
 	}
 	return utils.SyncDir(path)
+}
+
+func (o snapshotTargetOps) remove(path string) error {
+	if o.Remove != nil {
+		return o.Remove(path)
+	}
+	return os.Remove(path)
+}
+
+func (j *snapshotInstallJournal) phase() string {
+	if j.Phase == "" {
+		return snapshotInstallPhasePrepared
+	}
+	return j.Phase
 }
 
 // snapshotTargetPlan deliberately contains no authority or placement types.
@@ -443,12 +465,54 @@ func replaceSnapshotTarget(ctx context.Context, plan snapshotTargetPlan) (snapsh
 		if err := validateSnapshotInstallJournal(plan, journal); err != nil {
 			return snapshotTargetInstallResult{}, err
 		}
-		return advanceSnapshotTargetReplacement(ctx, journal, plan.Ops, plan.VerifyCandidate)
+		if journal.Phase == "" && journal.Failed == "" {
+			legacy, legacyErr := snapshotJournalShowsLegacyCompletedRollback(journal)
+			if legacyErr != nil {
+				return snapshotTargetInstallResult{}, legacyErr
+			}
+			if legacy {
+				// Version 1 journals written before explicit rollback phases can
+				// remain after the old target was restored. That shape is never
+				// treated as a successful install: delete only the proven residue
+				// and install a fresh candidate through the normal transaction.
+				if err := removeSnapshotInstallJournal(journal, plan.Ops); err != nil {
+					return snapshotTargetInstallResult{}, fmt.Errorf("remove legacy completed snapshot rollback journal: %w", err)
+				}
+				return replaceSnapshotTarget(ctx, plan)
+			}
+		}
+		switch journal.phase() {
+		case snapshotInstallPhasePrepared:
+			return advanceSnapshotTargetReplacement(ctx, journal, plan.Ops, plan.VerifyCandidate)
+		case snapshotInstallPhaseRollback, snapshotInstallPhaseRolledBack:
+			if err := completeSnapshotTargetRollback(journal, plan.Ops); err != nil {
+				return snapshotTargetInstallResult{}, fmt.Errorf("complete pending snapshot target rollback: %w", err)
+			}
+			// Rollback restored the pre-install namespace and removed its journal.
+			// Re-enter the normal path so this startup installs a fresh candidate;
+			// a merely restored target is never reported as a successful install.
+			return replaceSnapshotTarget(ctx, plan)
+		default:
+			return snapshotTargetInstallResult{}, fmt.Errorf("snapshot install journal has unknown phase %q", journal.Phase)
+		}
 	}
 
 	hadTarget, err := validateSnapshotTargetEntry(plan.Target, plan.TargetKind)
 	if err != nil {
 		return snapshotTargetInstallResult{}, err
+	}
+	if hadTarget {
+		// A prior successful swap can have completed while deletion of its journal
+		// or the parent sync after deletion failed. Exact revalidation makes a retry
+		// idempotent without allocating another backup around the same cut.
+		if verifyErr := plan.VerifyCandidate(ctx, plan.Target); verifyErr == nil {
+			return snapshotTargetInstallResult{
+				Target: plan.Target, Applied: plan.Applied,
+				Bytes: plan.PayloadBytes, SHA256: plan.PayloadSHA256,
+			}, nil
+		} else if ctx.Err() != nil {
+			return snapshotTargetInstallResult{}, ctx.Err()
+		}
 	}
 	candidate, err := newSnapshotSiblingPath(plan.Target, "candidate")
 	if err != nil {
@@ -490,6 +554,7 @@ func replaceSnapshotTarget(ctx context.Context, plan snapshotTargetPlan) (snapsh
 		Engine:        plan.Engine,
 		TargetKind:    plan.TargetKind,
 		HadTarget:     hadTarget,
+		Phase:         snapshotInstallPhasePrepared,
 	}
 	if err = writeSnapshotInstallJournal(journal, plan.Ops); err != nil {
 		return snapshotTargetInstallResult{}, err
@@ -497,9 +562,34 @@ func replaceSnapshotTarget(ctx context.Context, plan snapshotTargetPlan) (snapsh
 	return advanceSnapshotTargetReplacement(ctx, journal, plan.Ops, plan.VerifyCandidate)
 }
 
+func snapshotJournalShowsLegacyCompletedRollback(journal *snapshotInstallJournal) (bool, error) {
+	targetExists, err := validateSnapshotTargetEntry(journal.Target, journal.TargetKind)
+	if err != nil {
+		return false, err
+	}
+	candidateExists, err := validateSnapshotTargetEntry(journal.Candidate, journal.TargetKind)
+	if err != nil {
+		return false, err
+	}
+	backupExists := false
+	if journal.Backup != "" {
+		backupExists, err = validateSnapshotTargetEntry(journal.Backup, journal.TargetKind)
+		if err != nil {
+			return false, err
+		}
+	}
+	if journal.HadTarget {
+		return targetExists && !backupExists && !candidateExists, nil
+	}
+	return !targetExists && !backupExists && !candidateExists, nil
+}
+
 func advanceSnapshotTargetReplacement(ctx context.Context, journal *snapshotInstallJournal, ops snapshotTargetOps, verify func(context.Context, string) error) (snapshotTargetInstallResult, error) {
 	if err := ctx.Err(); err != nil {
 		return snapshotTargetInstallResult{}, err
+	}
+	if journal.phase() != snapshotInstallPhasePrepared {
+		return snapshotTargetInstallResult{}, fmt.Errorf("snapshot install journal phase %q is not a prepared replacement", journal.Phase)
 	}
 	parent := filepath.Dir(journal.Target)
 	targetExists, err := validateSnapshotTargetEntry(journal.Target, journal.TargetKind)
@@ -631,7 +721,7 @@ func advanceSnapshotTargetReplacement(ctx context.Context, journal *snapshotInst
 		return snapshotTargetInstallResult{}, syncErr
 	}
 	journalPath := snapshotInstallJournalPath(journal.Target)
-	if err = os.Remove(journalPath); err != nil {
+	if err = ops.remove(journalPath); err != nil {
 		return snapshotTargetInstallResult{}, fmt.Errorf("remove completed snapshot install journal: %w", err)
 	}
 	if err = ops.syncDir(parent); err != nil {
@@ -643,91 +733,175 @@ func advanceSnapshotTargetReplacement(ctx context.Context, journal *snapshotInst
 	}, nil
 }
 
-// rollbackSnapshotTargetPublication is used after the retained-backup
-// transaction has moved an old target. It never deletes the rejected final
-// path: that path is moved to a new failed sibling, then the unique backup is
-// restored with NOREPLACE. The journal is removed only after both renames and
-// parent syncs succeed. Any failure leaves every path and the journal in place.
+// rollbackSnapshotTargetPublication starts a durable rollback. The journal is
+// changed to rolling_back before any target path moves, so a crash after the
+// backup is restored is replayable even though backup and candidate are gone.
 func rollbackSnapshotTargetPublication(journal *snapshotInstallJournal, ops snapshotTargetOps, cause error) error {
-	parent := filepath.Dir(journal.Target)
-	targetExists, err := validateSnapshotTargetEntry(journal.Target, journal.TargetKind)
-	if err != nil {
-		return errors.Join(cause, fmt.Errorf("snapshot target rollback cannot inspect rejected target; journal %q and backup %q preserved: %w",
-			snapshotInstallJournalPath(journal.Target), journal.Backup, err))
-	}
-	failedPath := ""
-	if targetExists {
-		failedPath, err = newSnapshotSiblingPath(journal.Target, "failed")
-		if err != nil {
-			return errors.Join(cause, fmt.Errorf("snapshot target rollback cannot allocate failed sibling; journal %q and backup %q preserved: %w",
-				snapshotInstallJournalPath(journal.Target), journal.Backup, err))
-		}
-		if err = renameSnapshotNoReplace(journal.Target, failedPath); err != nil {
-			return errors.Join(cause, fmt.Errorf("snapshot target rollback cannot preserve rejected target as %q; journal %q and backup %q preserved: %w",
-				failedPath, snapshotInstallJournalPath(journal.Target), journal.Backup, err))
-		}
-		if err = ops.syncDir(parent); err != nil {
-			return errors.Join(cause, fmt.Errorf("snapshot target rollback cannot sync rejected target %q; journal %q and backup %q preserved: %w",
-				failedPath, snapshotInstallJournalPath(journal.Target), journal.Backup, err))
-		}
-		targetExists = false
-	}
-	if journal.HadTarget {
-		backupExists, backupErr := validateSnapshotTargetEntry(journal.Backup, journal.TargetKind)
-		if backupErr != nil {
-			return errors.Join(cause, fmt.Errorf("snapshot target rollback cannot inspect backup %q; journal %q preserved: %w",
-				journal.Backup, snapshotInstallJournalPath(journal.Target), backupErr))
-		}
-		if !backupExists {
-			return errors.Join(cause, fmt.Errorf("snapshot target rollback cannot find backup %q; journal %q preserved", journal.Backup, snapshotInstallJournalPath(journal.Target)))
-		}
-		if targetExists {
-			return errors.Join(cause, fmt.Errorf("snapshot target rollback found an unexpected final target; journal %q and backup %q preserved",
-				snapshotInstallJournalPath(journal.Target), journal.Backup))
-		}
-		if err = renameSnapshotNoReplace(journal.Backup, journal.Target); err != nil {
-			return errors.Join(cause, fmt.Errorf("snapshot target rollback cannot restore backup %q; journal %q preserved: %w",
-				journal.Backup, snapshotInstallJournalPath(journal.Target), err))
-		}
-		if err = ops.syncDir(parent); err != nil {
-			return errors.Join(cause, fmt.Errorf("snapshot target rollback restored backup %q but cannot sync parent; journal %q preserved: %w",
-				journal.Backup, snapshotInstallJournalPath(journal.Target), err))
-		}
-		backupExists = false
-	}
-	if err = os.Remove(snapshotInstallJournalPath(journal.Target)); err != nil {
-		return errors.Join(cause, fmt.Errorf("snapshot target rollback restored paths but cannot remove journal %q: %w",
+	if err := beginSnapshotTargetRollback(journal, ops); err != nil {
+		return errors.Join(cause, fmt.Errorf("start snapshot target rollback; journal %q preserved: %w",
 			snapshotInstallJournalPath(journal.Target), err))
 	}
-	if err = ops.syncDir(parent); err != nil {
-		return errors.Join(cause, fmt.Errorf("snapshot target rollback cannot sync journal removal: %w", err))
+	if err := finishSnapshotTargetRollback(journal, ops); err != nil {
+		return errors.Join(cause, err)
 	}
 	return cause
 }
 
 func rollbackAbsentSnapshotTarget(journal *snapshotInstallJournal, ops snapshotTargetOps, cause error) error {
-	parent := filepath.Dir(journal.Target)
+	return rollbackSnapshotTargetPublication(journal, ops, cause)
+}
+
+func beginSnapshotTargetRollback(journal *snapshotInstallJournal, ops snapshotTargetOps) error {
+	if journal.phase() != snapshotInstallPhasePrepared {
+		return fmt.Errorf("rollback requires a prepared journal, got %q", journal.Phase)
+	}
 	failedPath, err := newSnapshotSiblingPath(journal.Target, "failed")
 	if err != nil {
-		return errors.Join(cause, fmt.Errorf("snapshot absent-target rollback cannot allocate failed sibling; journal %q preserved: %w",
-			snapshotInstallJournalPath(journal.Target), err))
+		return fmt.Errorf("allocate failed sibling: %w", err)
 	}
-	if err = renameSnapshotNoReplace(journal.Target, failedPath); err != nil {
-		return errors.Join(cause, fmt.Errorf("snapshot absent-target rollback cannot preserve rejected target as %q; journal %q preserved: %w",
-			failedPath, snapshotInstallJournalPath(journal.Target), err))
+	targetExists, err := validateSnapshotTargetEntry(journal.Target, journal.TargetKind)
+	if err != nil {
+		return fmt.Errorf("inspect target before persisting rollback: %w", err)
 	}
-	if err = ops.syncDir(parent); err != nil {
-		return errors.Join(cause, fmt.Errorf("snapshot absent-target rollback cannot sync rejected target %q; journal %q preserved: %w",
-			failedPath, snapshotInstallJournalPath(journal.Target), err))
+	journal.Phase = snapshotInstallPhaseRollback
+	journal.Failed = failedPath
+	journal.RollbackTarget = targetExists
+	if err = updateSnapshotInstallJournal(journal, ops); err != nil {
+		return fmt.Errorf("persist rollback intent: %w", err)
 	}
-	if err = os.Remove(snapshotInstallJournalPath(journal.Target)); err != nil {
-		return errors.Join(cause, fmt.Errorf("snapshot absent-target rollback quarantined %q but cannot remove journal %q: %w",
-			failedPath, snapshotInstallJournalPath(journal.Target), err))
+	return nil
+}
+
+func completeSnapshotTargetRollback(journal *snapshotInstallJournal, ops snapshotTargetOps) error {
+	if journal.phase() == snapshotInstallPhaseRollback {
+		if err := finishSnapshotTargetRollback(journal, ops); err != nil {
+			return err
+		}
+		return nil
 	}
-	if err = ops.syncDir(parent); err != nil {
-		return errors.Join(cause, fmt.Errorf("snapshot absent-target rollback cannot sync journal removal: %w", err))
+	if journal.phase() != snapshotInstallPhaseRolledBack {
+		return fmt.Errorf("complete rollback requires rolling_back or rolled_back journal, got %q", journal.Phase)
 	}
-	return cause
+	if err := validateCompletedSnapshotRollback(journal); err != nil {
+		return err
+	}
+	return removeSnapshotInstallJournal(journal, ops)
+}
+
+// finishSnapshotTargetRollback is deliberately state driven. A rejected final
+// target is retained under journal.Failed, the old target is restored from the
+// unique backup with NOREPLACE, and only then is rolled_back published. Every
+// prefix of these operations can therefore be replayed after process death.
+func finishSnapshotTargetRollback(journal *snapshotInstallJournal, ops snapshotTargetOps) error {
+	if journal.phase() != snapshotInstallPhaseRollback {
+		return fmt.Errorf("finish rollback requires rolling_back journal, got %q", journal.Phase)
+	}
+	if journal.Failed == "" {
+		return errors.New("rolling_back journal has no failed sibling")
+	}
+	parent := filepath.Dir(journal.Target)
+	targetExists, err := validateSnapshotTargetEntry(journal.Target, journal.TargetKind)
+	if err != nil {
+		return fmt.Errorf("inspect rollback target; journal %q preserved: %w", snapshotInstallJournalPath(journal.Target), err)
+	}
+	backupExists := false
+	if journal.Backup != "" {
+		backupExists, err = validateSnapshotTargetEntry(journal.Backup, journal.TargetKind)
+		if err != nil {
+			return fmt.Errorf("inspect rollback backup %q; journal %q preserved: %w",
+				journal.Backup, snapshotInstallJournalPath(journal.Target), err)
+		}
+	}
+	failedExists, err := validateSnapshotTargetEntry(journal.Failed, journal.TargetKind)
+	if err != nil {
+		return fmt.Errorf("inspect rollback quarantine %q; journal %q preserved: %w",
+			journal.Failed, snapshotInstallJournalPath(journal.Target), err)
+	}
+
+	if journal.RollbackTarget && targetExists && !failedExists {
+		// RollbackTarget records whether the final path existed when rollback was
+		// durably requested. When it was absent, a target appearing here is the
+		// restored backup, never a second rejected target to quarantine.
+		if err = renameSnapshotNoReplace(journal.Target, journal.Failed); err != nil {
+			return fmt.Errorf("quarantine rejected target as %q; journal %q preserved: %w",
+				journal.Failed, snapshotInstallJournalPath(journal.Target), err)
+		}
+		if err = ops.syncDir(parent); err != nil {
+			return fmt.Errorf("sync rollback quarantine %q; journal %q preserved: %w",
+				journal.Failed, snapshotInstallJournalPath(journal.Target), err)
+		}
+		targetExists, failedExists = false, true
+	}
+	if !targetExists && backupExists {
+		if err = renameSnapshotNoReplace(journal.Backup, journal.Target); err != nil {
+			return fmt.Errorf("restore backup %q as target; journal %q preserved: %w",
+				journal.Backup, snapshotInstallJournalPath(journal.Target), err)
+		}
+		if err = ops.syncDir(parent); err != nil {
+			return fmt.Errorf("sync restored target; journal %q preserved: %w",
+				snapshotInstallJournalPath(journal.Target), err)
+		}
+		backupExists, targetExists = false, true
+	}
+	journal.Phase = snapshotInstallPhaseRolledBack
+	if err = validateCompletedSnapshotRollback(journal); err != nil {
+		// Keep the old Phase only if rolled_back was not yet persisted. A crash
+		// after the backup restore is replayed from the rolling_back state above.
+		journal.Phase = snapshotInstallPhaseRollback
+		return fmt.Errorf("rollback filesystem state is incomplete; journal %q preserved: %w",
+			snapshotInstallJournalPath(journal.Target), err)
+	}
+	if err = updateSnapshotInstallJournal(journal, ops); err != nil {
+		journal.Phase = snapshotInstallPhaseRollback
+		return fmt.Errorf("persist completed rollback; journal %q preserved: %w",
+			snapshotInstallJournalPath(journal.Target), err)
+	}
+	return removeSnapshotInstallJournal(journal, ops)
+}
+
+func validateCompletedSnapshotRollback(journal *snapshotInstallJournal) error {
+	targetExists, err := validateSnapshotTargetEntry(journal.Target, journal.TargetKind)
+	if err != nil {
+		return err
+	}
+	candidateExists, err := validateSnapshotTargetEntry(journal.Candidate, journal.TargetKind)
+	if err != nil {
+		return err
+	}
+	_ = candidateExists // an unverified candidate is retained, never promoted.
+	backupExists := false
+	if journal.Backup != "" {
+		backupExists, err = validateSnapshotTargetEntry(journal.Backup, journal.TargetKind)
+		if err != nil {
+			return err
+		}
+	}
+	failedExists, err := validateSnapshotTargetEntry(journal.Failed, journal.TargetKind)
+	if err != nil {
+		return err
+	}
+	if journal.HadTarget {
+		if !targetExists || backupExists {
+			return fmt.Errorf("had-target rollback expected restored target without backup: target=%t backup=%t", targetExists, backupExists)
+		}
+		return nil
+	}
+	if targetExists || backupExists || !failedExists {
+		return fmt.Errorf("absent-target rollback expected absent target with failed evidence: target=%t backup=%t failed=%t",
+			targetExists, backupExists, failedExists)
+	}
+	return nil
+}
+
+func removeSnapshotInstallJournal(journal *snapshotInstallJournal, ops snapshotTargetOps) error {
+	path := snapshotInstallJournalPath(journal.Target)
+	if err := ops.remove(path); err != nil {
+		return fmt.Errorf("remove rollback-complete snapshot install journal %q: %w", path, err)
+	}
+	if err := ops.syncDir(filepath.Dir(journal.Target)); err != nil {
+		return fmt.Errorf("sync snapshot install journal removal %q: %w", path, err)
+	}
+	return nil
 }
 
 func validateSnapshotTargetPlan(plan snapshotTargetPlan) error {
@@ -957,6 +1131,73 @@ func writeSnapshotInstallJournal(journal *snapshotInstallJournal, ops snapshotTa
 	return nil
 }
 
+// updateSnapshotInstallJournal atomically replaces an already published private
+// journal. The initial publication above stays NOREPLACE; state transitions can
+// safely replace only this target-derived journal path.
+func updateSnapshotInstallJournal(journal *snapshotInstallJournal, ops snapshotTargetOps) (result error) {
+	if journal == nil {
+		return errors.New("snapshot install journal required")
+	}
+	if err := validateSnapshotInstallJournalShape(*journal, journal.Target); err != nil {
+		return err
+	}
+	path := snapshotInstallJournalPath(journal.Target)
+	info, err := os.Lstat(path)
+	if err != nil {
+		return fmt.Errorf("inspect snapshot install journal before update: %w", err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return fmt.Errorf("snapshot install journal %q is not a regular file", path)
+	}
+	body, err := json.Marshal(journal)
+	if err != nil {
+		return err
+	}
+	if len(body) == 0 || len(body) > snapshotInstallJournalLimit {
+		return errors.New("snapshot install journal exceeds limit")
+	}
+	parent := filepath.Dir(path)
+	temp, err := os.CreateTemp(parent, filepath.Base(path)+".update-*")
+	if err != nil {
+		return fmt.Errorf("create snapshot install journal update: %w", err)
+	}
+	tempPath := temp.Name()
+	renamed := false
+	defer func() {
+		if temp != nil {
+			result = errors.Join(result, temp.Close())
+		}
+		if !renamed {
+			removeErr := os.Remove(tempPath)
+			if removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+				result = errors.Join(result, fmt.Errorf("remove snapshot install journal update: %w", removeErr))
+			}
+		}
+	}()
+	written, err := temp.Write(body)
+	if err != nil || written != len(body) {
+		if err == nil {
+			err = io.ErrShortWrite
+		}
+		return fmt.Errorf("write snapshot install journal update: %w", err)
+	}
+	if err = temp.Sync(); err != nil {
+		return fmt.Errorf("sync snapshot install journal update: %w", err)
+	}
+	if err = temp.Close(); err != nil {
+		return fmt.Errorf("close snapshot install journal update: %w", err)
+	}
+	temp = nil
+	if err = os.Rename(tempPath, path); err != nil {
+		return fmt.Errorf("publish snapshot install journal update: %w", err)
+	}
+	renamed = true
+	if err = ops.syncDir(parent); err != nil {
+		return fmt.Errorf("sync snapshot install journal update: %w", err)
+	}
+	return nil
+}
+
 func validateSnapshotInstallJournalShape(journal snapshotInstallJournal, target string) error {
 	if journal.Version != snapshotInstallJournalVersion || journal.Domain == "" || len(journal.Domain) > 128 ||
 		journal.PayloadBytes <= 0 || journal.PayloadBytes > clustermeta.MaxSnapshotBytes {
@@ -982,6 +1223,24 @@ func validateSnapshotInstallJournalShape(journal snapshotInstallJournal, target 
 		}
 	} else if journal.Backup != "" {
 		return errors.New("absent snapshot target journal must not carry a backup")
+	}
+	switch journal.phase() {
+	case snapshotInstallPhasePrepared:
+		if journal.Failed != "" || journal.RollbackTarget {
+			return errors.New("prepared snapshot install journal must not carry rollback evidence")
+		}
+	case snapshotInstallPhaseRollback, snapshotInstallPhaseRolledBack:
+		if journal.Failed == "" {
+			return errors.New("rollback snapshot install journal requires a failed sibling")
+		}
+		if err = validateSnapshotSiblingShape(journal.Target, journal.Failed, "failed"); err != nil {
+			return err
+		}
+		if journal.Failed == journal.Candidate || journal.Failed == journal.Backup {
+			return errors.New("snapshot install journal rollback paths collide")
+		}
+	default:
+		return fmt.Errorf("snapshot install journal has unknown phase %q", journal.Phase)
 	}
 	engine, err := meta.NormalizeEngine(journal.Engine)
 	if err != nil || engine == meta.EngineAuto {

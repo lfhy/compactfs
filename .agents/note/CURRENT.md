@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-22 在 `b927ef3` 后完成 `a8ee1e0` 启动事务复核修复：namespace/placement retained-backup journal 现在持久化 `prepared/rolling_back/rolled_back`，在移动 rejected target 前先发布 rollback intent 和 failed sibling，恢复 backup 后再发布完成态；即使 target 已恢复而 backup/candidate 消失，重启也可安全收尾并重装 fresh candidate，旧版无 phase 的同类残留只清理后重装、绝不当安装成功。无 journal 且现有 target 已通过完整 canonical/cut 校验时直接幂等返回，不创建新 backup；已有 backup 永不删除。writerlease preflight 改为真实临时 Authority + `Manager.RestoreSnapshot`，拒绝仅 `{version,applied}`；authority 与 metadata/index 的双向 ancestor 路径在打开 WAL/目录 rename 前拒绝。真实 cmd/server 测试覆盖 journal 删除失败/目录 sync 失败重启、absent rollback 残留、exact-cut 零备份、旧 journal 迁移、无效 writerlease 两域零改动及路径嵌套；未把 candidate-journal 发布前孤立的 candidate 自动删除。
+
 - 2026-11-22 交接更正：`a8ee1e0` 已把 pending Authority cut 的 namespace/placement fresh 安装、最终打开、participant/writerlease 注册和 Start 前顺序接入生产 `MetaServer.Run`；`1951598` 修复 Start 前后重复 Close defer。`utils/raft` 的 bounded InstallSnapshot 三节点 loopback 测试已完成并待单独提交；它仍只是 core primitive，远端 Authority 恢复受 placement 路径型 `storage-identity`/rebase 和活动 Store fresh restore 阻塞，WAL compaction 未启用。
 
 - 起始提交：`51f9b7ef53760b3cb5331f4181d4174a4cdd8df9`，工作区初始干净；当前笔记所在提交：`git log -1 --oneline -- .agents/note`。

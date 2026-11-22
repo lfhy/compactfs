@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -70,6 +72,34 @@ func TestNormalizeMetaServerPathsUsesOneAbsoluteSpelling(t *testing.T) {
 		t.Fatal(err)
 	}
 	client.Close()
+}
+
+func TestNormalizeMetaServerPathsRejectsAuthorityNesting(t *testing.T) {
+	root := t.TempDir()
+	metadata := filepath.Join(root, "state", "meta.db")
+	index := filepath.Join(root, "state", "objects.db")
+	authority := filepath.Join(root, "state", "authority")
+	for name, paths := range map[string][3]string{
+		"authority-equals-metadata": {metadata, index, metadata},
+		"authority-equals-index":    {metadata, index, index},
+		"authority-parent-metadata": {filepath.Join(authority, "meta.db"), index, authority},
+		"authority-parent-index":    {metadata, filepath.Join(authority, "objects.db"), authority},
+		"metadata-parent-authority": {metadata, index, filepath.Join(metadata, "authority")},
+		"index-parent-authority":    {metadata, index, filepath.Join(index, "authority")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := normalizeMetaServerPathValues(paths[0], paths[1], paths[2]); err == nil {
+				t.Fatalf("nested Meta paths were accepted: %+v", paths)
+			}
+		})
+	}
+	if _, err := normalizeMetaServerPathValues(
+		filepath.Join(root, "metadata-extra", "meta.db"),
+		filepath.Join(root, "index-extra", "objects.db"),
+		filepath.Join(root, "authority-extra"),
+	); err != nil {
+		t.Fatalf("common path prefix was mistaken for nesting: %v", err)
+	}
 }
 
 func TestMetaSnapshotLimitsCoverProductObjectCount(t *testing.T) {
@@ -197,6 +227,11 @@ type placementPendingNode struct {
 }
 
 func newPlacementPendingNode(t *testing.T, root, metadataPath, indexPath, engineKind string, initialize bool) *placementPendingNode {
+	return newPlacementPendingNodeWithWriterlease(t, root, metadataPath, indexPath, engineKind, initialize, nil)
+}
+
+func newPlacementPendingNodeWithWriterlease(t *testing.T, root, metadataPath, indexPath, engineKind string, initialize bool,
+	registerWriterlease func(*clustermeta.Authority) error) *placementPendingNode {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	authority, err := clustermeta.Open(namespaceInstallAuthorityConfig(root))
@@ -259,7 +294,12 @@ func newPlacementPendingNode(t *testing.T, root, metadataPath, indexPath, engine
 		cancel()
 		t.Fatal(err)
 	}
-	leases, err := writerlease.New(authority, 4096)
+	var leases *writerlease.Manager
+	if registerWriterlease != nil {
+		err = registerWriterlease(authority)
+	} else {
+		leases, err = writerlease.New(authority, 4096)
+	}
 	if err != nil {
 		_ = store.Close()
 		client.Close()
@@ -291,6 +331,30 @@ func newPlacementPendingNode(t *testing.T, root, metadataPath, indexPath, engine
 	node := &placementPendingNode{ctx: ctx, cancel: cancel, authority: authority, namespace: namespace, store: store, client: client, leases: leases}
 	t.Cleanup(func() { node.close(t) })
 	return node
+}
+
+func registerInvalidPendingWriterlease(authority *clustermeta.Authority) error {
+	var applied atomic.Uint64
+	if err := authority.Register(writerlease.Domain, func(_ context.Context, sequence uint64, _ []byte) error {
+		applied.Store(sequence)
+		return nil
+	}); err != nil {
+		return err
+	}
+	if err := authority.RegisterWatermark(writerlease.Domain, func(context.Context) (uint64, error) {
+		return applied.Load(), nil
+	}); err != nil {
+		return err
+	}
+	return authority.RegisterSnapshotParticipant(writerlease.Domain, clustermeta.SnapshotParticipant{
+		Capture: func(_ context.Context, cut clustermeta.SnapshotDomain) ([]byte, error) {
+			// This is exactly the insufficient {version,applied} shape the old
+			// preflight accepted. A real SnapshotState restore must reject it
+			// because nonzero applied state requires an event epoch.
+			return []byte(fmt.Sprintf(`{"version":1,"applied":%d}`, cut.Applied)), nil
+		},
+		Restore: func(context.Context, clustermeta.SnapshotDomain) error { return nil },
+	})
 }
 
 func (n *placementPendingNode) close(t *testing.T) {
@@ -822,6 +886,81 @@ func TestPendingMetaSnapshotInstallsIntoAbsentTargets(t *testing.T) {
 			}
 			client.Close()
 		})
+	}
+}
+
+func TestPendingMetaSnapshotRejectsInvalidWriterleaseBeforeTargetMutation(t *testing.T) {
+	root := t.TempDir()
+	metadataPath := filepath.Join(root, "meta.db")
+	indexPath := filepath.Join(root, "objects.db")
+	source := newPlacementPendingNodeWithWriterlease(t, root, metadataPath, indexPath, meta.EngineBolt, true,
+		registerInvalidPendingWriterlease)
+	volumeFormat, err := fsformat.New(64 << 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = meta.EnsureFormat(source.ctx, source.namespace, volumeFormat); err != nil {
+		t.Fatal(err)
+	}
+	namespace, err := meta.OpenNamespace(source.ctx, source.namespace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = namespace.Create(source.ctx, 1, "before-invalid-lease", meta.KindFile, 0o600, 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = source.authority.Commit(source.ctx, writerlease.Domain, []byte("advance-weak-writerlease-image")); err != nil {
+		t.Fatal(err)
+	}
+	waitNamespaceInstallAuthority(t, source.ctx, source.authority)
+	snapshot, err := source.authority.CreateLocalSnapshot(source.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = source.authority.InspectLocalSnapshot(source.ctx, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if err = source.store.BindAuthorityIdentity(source.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = namespace.Create(source.ctx, 1, "after-invalid-lease-cut", meta.KindFile, 0o600, 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	waitNamespaceInstallAuthority(t, source.ctx, source.authority)
+	source.close(t)
+
+	namespaceBefore := namespaceTargetDigest(t, metadataPath)
+	placementBefore := namespaceTargetDigest(t, indexPath)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	authority, err := clustermeta.Open(namespaceInstallAuthorityConfig(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := prepareMetaSnapshotInstall(ctx, authority, namespaceInstallRaftConfig(root), meta.Options{
+		Path: metadataPath, Engine: meta.EngineBolt, SyncPolicy: meta.SyncNever,
+	}, indexPath)
+	closeErr := authority.Close()
+	if err == nil || !strings.Contains(err.Error(), "writerlease") {
+		t.Fatalf("invalid writerlease prepare result=%+v err=%v close=%v", prepared, err, closeErr)
+	}
+	if closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if got := namespaceTargetDigest(t, metadataPath); got != namespaceBefore {
+		t.Fatal("writerlease preflight changed the namespace target")
+	}
+	if got := namespaceTargetDigest(t, indexPath); got != placementBefore {
+		t.Fatal("writerlease preflight changed the placement target")
+	}
+	for _, target := range []string{metadataPath, indexPath} {
+		if _, found, err := readSnapshotInstallJournal(target); err != nil || found {
+			t.Fatalf("writerlease preflight left journal for %q: found=%v err=%v", target, found, err)
+		}
+		backups, err := filepath.Glob(filepath.Join(root, "."+filepath.Base(target)+".compactfs-*"))
+		if err != nil || len(backups) != 0 {
+			t.Fatalf("writerlease preflight left siblings for %q: paths=%v err=%v", target, backups, err)
+		}
 	}
 }
 
