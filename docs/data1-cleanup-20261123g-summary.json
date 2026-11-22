@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "kind": "data1-recoverable-archive-cleanup",
+  "date": "2026-11-23",
+  "executed_cleanup": true,
+  "mutated_repository": true,
+  "archive_root": "/srv/compactfs-xfs/disk4/data1-cleanup-20261123g-1795388767",
+  "selection": {
+    "top_level_prefixes": [
+      "compactfs-",
+      "cpfs-"
+    ],
+    "excluded_registered_worktrees": true,
+    "excluded_git_tracked_text_references": true,
+    "protected_exact_names": [
+      "cpfs-xfs",
+      "compactfs-xfstests-full-5yu7jf78",
+      "cpfs-multiwriter-Racp62"
+    ]
+  },
+  "candidates": {
+    "directories": 213,
+    "non_directory_entries": 7370555,
+    "regular_files": 7370552,
+    "directories_nested": 51026,
+    "symlinks": 3,
+    "source_logical_bytes": 6082472030,
+    "source_deduplicated_allocated_bytes": 5246332928,
+    "verification_problems": 0,
+    "source_absent_after_delete": 213,
+    "archive_present": 213
+  },
+  "archive": {
+    "allocated_bytes": 7060733952,
+    "recoverable": true,
+    "source_list_sha256": "6b3e0086226699c12b631f59c0df98ff48d47e8cf5714d99b8258adbc0dacb35",
+    "inventory_sha256": "2932d392b4afa084b47bde3d6d8d57b211a5e06218cb12036e38c07485e0f2ec",
+    "sha256sums_file_sha256": "337067f7616b5bd9edda3040dddd30a165b6ee6ba860bc327730b3e00536e186"
+  },
+  "mount": {
+    "device": "/dev/nvme3n1",
+    "filesystem": "xfs",
+    "used_before_bytes": 2330020675584,
+    "used_after_bytes": 2320946249728,
+    "used_reclaimed_bytes": 9074425856,
+    "available_before_bytes": 1508859719680,
+    "available_after_bytes": 1517934145536,
+    "available_gain_bytes": 9074425856,
+    "inodes_used_before": 8984118,
+    "inodes_used_after": 1562341,
+    "inode_reduction": 7421777
+  },
+  "preserved": [
+    "/data1/datanext2-s3-2t-20261118",
+    "/data1/tiered-vgpu",
+    "/data1/codex-ai-suite-20261119",
+    "/data1/codex-ai-ckpt-20261119",
+    "/data1/models",
+    "/data1/ai-bench",
+    "/data1/fpga-*",
+    "/data1/cpfs-xfs",
+    "/data1/compactfs-xfstests-full-5yu7jf78",
+    "/data1/cpfs-multiwriter-Racp62"
+  ],
+  "boundary": "The source set was limited to unreferenced generated test drafts. The archive remains on disk4 and is not physical erasure; protected user, AI, FPGA, active service, xfstests and cited evidence data were not moved or deleted."
+}
