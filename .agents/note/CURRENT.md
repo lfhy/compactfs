@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 `scripts/verify-open-handle.go` 与 weighted runner 接线已完成静态验证：独立 SDK 进程完整读取远程 inode 后，由另一客户端 rename、unlink，再核对持有句柄的同 inode、Nlink 1→0、size 和完整 SHA-256，最后 close；状态以 0600 原子发布且拒绝覆盖。Go test/vet/build、`verify-open-handle_test.go` 和 12 项 weighted Python harness 通过。真实三 voter/RF3 仍未运行，矩阵第10项保持“实现，证据部分”。
+
 - 2026-11-23 `/data1` 第三轮安全清理已实际完成：按清理工具对该轮 cutoff `2026-11-19T16:00:00Z`、顶层名称和当时活动进程引用的筛选结果，删除 461 个旧 `compactfs-*`/`cpfs-*` 测试草稿目录，共 `10,336,534,528` bytes、零错误。已用 inode 从 `11,316,743` 降至 `9,014,160`，可用空间从 `1,289,692,504,064` 升至 `1,300,935,061,504` bytes（约 1.183 TiB）。候选/顶层清单/结果的 SHA-256 分别为 `6ecd87a8c3fde8cabc2e176c96b556f2ba9958dd23476268de3459a9597f1e1c`、`d42907f32dfc1ace3cf7cbcef5d30ca3a456c52f0a5aee36fa6d68d566af0dcc`、`0c7b1bc0c5653c01f6784c2f06a39e6f72c19d0cdd43330ab6a8e8b454732bbc`，归档在 `/srv/compactfs-xfs/disk4/cpfs-evidence-archive/data1-cleanup-20261123b-1795370454/` 且 `SHA256SUMS` 已复核。归档能复算候选、删除数和字节数，但不包含清理工具本身、完整 mount/report 排除清单或可复算的进程扫描快照；该 provenance 缺口已记入 ISSUES。
 
 - 2026-11-23 正式 evidence benchmark 正在 `/srv/compactfs-xfs/disk4/cpfs-mw-evidence-current-Uqw8VdAu/` 运行，父 PID `1361982`、benchmark PID `1362156`；源与二进制为 `/srv/compactfs-xfs/disk4/cpfs-crosshost-run-9Hpx7Pyh/src`，绑定 `34ff102`。排除 `.agents/`、`codemap/`、`docs/`、`scripts/` 后，`git diff 34ff102..HEAD` 的产品代码差异为空；因此本次产品内核数据不变，但仍须等 report/summary 完整结束、审查 source/binary SHA 与 cleanup 后才能资格化，不能把运行中数字当最终结果。evidence profile 本身不含 1M cell，1M 由独立 cap1m 证明。

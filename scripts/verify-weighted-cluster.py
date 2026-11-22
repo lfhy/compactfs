@@ -747,6 +747,54 @@ print(json.dumps(values))'''
             raise RuntimeError(item['name'] + ' rejected an expected outcome: ' + repr(result))
         return result
 
+    def verify_open_handle_transitions():
+        path = 'open-handle-window.bin'
+        renamed_path = path + '.renamed'
+        payload = root / 'open-handle-payload'
+        payload.write_bytes((b'compactfs-open-handle\0' + bytes(range(256))) * 64)
+        sdk('write', path, payload_file=payload)
+        sdk('read-full', path, payload_file=payload)
+        state = root / 'open-handle-state'
+        state.mkdir()
+        holder = start_helper('open-handle-holder', root/'open-handle', [
+            '-server', local_gw, '-credentials', credentials/'client.json',
+            '-path', path, '-payload', payload, '-state', state])
+        ready = wait(lambda: json.loads((state/'ready.json').read_text())
+                     if (state/'ready.json').exists() else None,
+                     'open handle reaches its initial read', [holder], seconds=30)
+        assert ready['inode'] > 0 and ready['nlink'] == 1, ready
+        assert ready['size'] == len(payload.read_bytes()) and ready['matches'] is True, ready
+
+        sdk('rename-self', path, payload_file=payload)
+        sdk('absent', path, payload_file=payload)
+        sdk('read-full', renamed_path, payload_file=payload)
+        (state/'rename').write_text('')
+        renamed = wait(lambda: json.loads((state/'after-rename.json').read_text())
+                       if (state/'after-rename.json').exists() else None,
+                       'held descriptor reads after rename', [holder], seconds=30)
+        assert renamed['inode'] == ready['inode'] and renamed['nlink'] == 1, renamed
+        assert renamed['size'] == ready['size'] and renamed['matches'] is True, renamed
+
+        sdk('unlink', renamed_path, payload_file=payload)
+        sdk('absent', renamed_path, payload_file=payload)
+        (state/'unlink').write_text('')
+        unlinked = wait(lambda: json.loads((state/'after-unlink.json').read_text())
+                        if (state/'after-unlink.json').exists() else None,
+                        'held descriptor reads after unlink', [holder], seconds=30)
+        assert unlinked['inode'] == ready['inode'] and unlinked['nlink'] == 0, unlinked
+        assert unlinked['size'] == ready['size'] and unlinked['matches'] is True, unlinked
+
+        (state/'close').write_text('')
+        final = wait(lambda: json.loads((state/'final.json').read_text())
+                     if (state/'final.json').exists() and holder['process'].poll() is not None else None,
+                     'held descriptor closes after unlink', [holder], seconds=30)
+        assert holder['process'].returncode == 0, holder['process'].returncode
+        assert final['verified'] is True and final['closed'] is True and final['inode'] == ready['inode'], final
+        report['open_handle_rename_unlink'] = {
+            'initial': ready, 'after_rename': renamed, 'after_unlink': unlinked, 'final': final,
+            'state': str(state), 'holder_pid': holder['process'].pid}
+        report['checks'].append('a separate SDK process held the inode open while another client renamed and then unlinked its path; the holder reread the exact body with the same inode, observed nlink 1 after rename and 0 after unlink, then closed cleanly')
+
     def launch_crosshost_delayed(name, file_name, payload, offset, barrier_name, expect, remote):
         local_payload = root / (barrier_name + '.payload')
         local_payload.write_bytes(payload)
@@ -1114,7 +1162,7 @@ print(json.dumps(values))'''
         (root/'probe.go').write_text(PROBE)
         subprocess.run(['go', 'build', '-trimpath', '-o', str(root/'probe'), str(root/'probe.go')], cwd=Path(__file__).resolve().parent.parent,
                        env=dict(os.environ, CGO_ENABLED='0', GOWORK='off'), check=True, timeout=120)
-        helper_names = ['delayed-writer', 'renewed-writer', 'writerlease-admin']
+        helper_names = ['delayed-writer', 'renewed-writer', 'writerlease-admin', 'open-handle']
         if args.crosshost_multiwriter:
             helper_names.append('append-client')
         report['helper_binaries'] = {}
@@ -1365,6 +1413,7 @@ print(json.dumps(values))'''
                 'rename_rejected': rename_rejected, 'unlink_rejected': unlink_rejected,
                 'writer_result': truncate_result, 'barrier': str(truncate_barrier)}
             report['checks'].append('a live independent write lease made truncate, rename and unlink return EAGAIN with the writer window still present; after commit, truncate/rename/unlink and fresh reads observed the exact empty-file transitions')
+            verify_open_handle_transitions()
             step('pause a second writer across a real Meta majority partition and inspect the new leader fence generation')
             sdk('write', 'failover-window.bin', payload_file=root/'delayed-seed')
             sdk('read', 'failover-window.bin', payload_file=root/'delayed-seed')

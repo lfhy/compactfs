@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 weighted open-handle trace 只有静态证据：`verify-open-handle.go` 的 Go test/build/vet 和 12 项 Python harness 通过，但没有真实三 voter/RF3 报告。因此 open handle 跨 rename/unlink 的同 inode、Nlink 1→0 和正文完整性仍未由产品外部进程证明；活跃 writer 与 open handle 的并发组合也未覆盖。
+
 - 2026-11-23 `/data1` 第三轮清理归档能复算461个候选、10,336,534,528 bytes及前后容量/inode，但归档未保存清理工具/命令 SHA、完整 mount/report 排除清单或当时的进程扫描快照；因此“未删除报告目录、未触碰挂载”只能依据操作记录，不能仅凭 `candidates.json` 独立重现筛选逻辑。不得把该归档外推为空闲设备或其他主机的清理证明。
 
 - 2026-11-23 VM 硬复位 harness 尚未执行任何真实轮次，因此没有 `report.success=true`，不能升级总验收矩阵的崩溃/掉电状态。QEMU `SIGKILL` + 同一 overlay 冷重开只覆盖 VM guest 硬复位；宿主仍存活，且不注入 torn write，不证明物理市电掉电、宿主重启、控制器/设备易失缓存丢失或 qcow2 所在文件系统掉电恢复。真实运行后仍须核对三轮 QEMU/guest PID、boot ID 变化、machine/disk/overlay dev-inode 保留、正文/元数据/rename/二次重开、失败明细、临时 key 删除和 `cleanup_safe`；任何残留 owned QEMU 都必须保留现场并阻塞签收。
