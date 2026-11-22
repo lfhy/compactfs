@@ -82,6 +82,8 @@ cpfs array repair -c /data1/my-volume.toml --all --timeout 1h
 cpfs array lock inspect -c /data1/my-volume.toml --key 'chunks/...' --json
 cpfs array lock remove -c /data1/my-volume.toml --key 'chunks/...' \
   --fingerprint '<inspect 输出的 SHA-256>' --yes
+# 对配置中的条件后端执行显式写/删能力探测：
+cpfs array lock probe -c /data1/my-volume.toml --yes --json
 cpfs mount -c /data1/my-volume.toml
 ```
 

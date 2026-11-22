@@ -27,7 +27,7 @@ type Command struct {
 
 func (*Command) Name() string { return "array" }
 func (*Command) Help() string {
-	return "离线修复 RAID/EC 对象或清理残留 owner lock：array repair、array lock inspect/remove"
+	return "离线修复 RAID/EC 对象、检查/清理残留 owner lock 或探测条件删除能力：array repair、array lock inspect/remove/probe"
 }
 func (c *Command) Init(args ...string) error {
 	c.action, c.key, c.prefix, c.fingerprint = "", "", "", ""
@@ -42,15 +42,17 @@ func (c *Command) Init(args ...string) error {
 		args = args[1:]
 	case args[0] == "lock":
 		if len(args) < 2 || strings.HasPrefix(args[1], "-") {
-			return errors.New("array lock 子命令为 inspect 或 remove")
+			return errors.New("array lock 子命令为 inspect、remove 或 probe")
 		}
 		switch args[1] {
 		case "inspect":
 			c.action = "lock-inspect"
 		case "remove":
 			c.action = "lock-remove"
+		case "probe":
+			c.action = "lock-probe"
 		default:
-			return errors.New("array lock 子命令为 inspect 或 remove")
+			return errors.New("array lock 子命令为 inspect、remove 或 probe")
 		}
 		args = args[2:]
 	case strings.HasPrefix(args[0], "-"):
@@ -65,7 +67,7 @@ func (c *Command) Init(args ...string) error {
 		}
 	}
 	commandName := "compactfs array " + c.action
-	if c.action == "lock-inspect" || c.action == "lock-remove" {
+	if strings.HasPrefix(c.action, "lock-") {
 		commandName = "compactfs array lock " + strings.TrimPrefix(c.action, "lock-")
 	}
 	profile, flags, err := storage.Flags(commandName, c.block)
@@ -78,7 +80,7 @@ func (c *Command) Init(args ...string) error {
 	flags.BoolVar(&c.block, "block", c.block, "使用 block.storage 配置")
 	flags.BoolVar(&c.json, "json", false, "输出 JSON")
 	flags.StringVar(&c.fingerprint, "fingerprint", "", "待清理 owner marker 的 SHA-256（由 lock inspect 输出）")
-	flags.BoolVar(&c.yes, "yes", false, "确认已停止全部 writer，并允许按 fingerprint 条件清理残留锁")
+	flags.BoolVar(&c.yes, "yes", false, "确认停写与临时探测写入，并允许按 fingerprint 条件清理或执行 capability probe")
 	flags.DurationVar(&c.timeout, "timeout", time.Hour, "整次离线操作超时")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -126,6 +128,13 @@ func (c *Command) Init(args ...string) error {
 		if c.all || c.prefix != "" {
 			return errors.New("array lock remove 只接受一个 --key")
 		}
+	case "lock-probe":
+		if !c.yes {
+			return errors.New("array lock probe 需要 --yes；该探测会在各具备能力的后端写入并条件删除唯一临时 marker")
+		}
+		if c.key != "" || c.all || c.prefix != "" || c.fingerprint != "" {
+			return errors.New("array lock probe 只接受 --json、--block、--timeout 和存储配置")
+		}
 	}
 	c.storage = profile
 	return nil
@@ -134,7 +143,7 @@ func (c *Command) Run(...string) error {
 	if c.storage == nil {
 		return errors.New("array 参数未初始化")
 	}
-	if c.action == "lock-inspect" || c.action == "lock-remove" {
+	if strings.HasPrefix(c.action, "lock-") {
 		return c.runLock()
 	}
 	return c.runRepair()
@@ -219,6 +228,9 @@ func (c *Command) runLock() error {
 	if err := c.verifyMetadataIdentity(ctx, array); err != nil {
 		return err
 	}
+	if c.action == "lock-probe" {
+		return c.runLockProbe(ctx, array)
+	}
 	info, err := array.InspectMutationLock(ctx, c.key)
 	if err != nil {
 		return err
@@ -234,6 +246,17 @@ func (c *Command) runLock() error {
 		removed = true
 	}
 	return c.printLock(info, removed)
+}
+
+func (c *Command) runLockProbe(ctx context.Context, array *backend.Array) error {
+	probes, probeErr := array.ProbeOwnerCleanup(ctx)
+	if probeErr != nil {
+		return probeErr
+	}
+	if err := c.printLockProbes(probes); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (c *Command) verifyMetadataIdentity(ctx context.Context, array *backend.Array) error {
@@ -284,6 +307,22 @@ func (c *Command) printLock(info backend.ArrayMutationLockInfo, removed bool) er
 		return nil
 	}
 	fmt.Printf("阵列 %s 对象 %q 存在 owner marker（成员 %s，SHA-256 %s，%d bytes）；先停止全部 writer，再将其传给 lock remove\n", c.storage.Description(), info.Key, info.MemberID, info.Fingerprint, info.MarkerBytes)
+	return nil
+}
+
+func (c *Command) printLockProbes(probes []backend.ArrayOwnerCleanupProbe) error {
+	if c.json {
+		return json.NewEncoder(os.Stdout).Encode(struct {
+			Array  string                           `json:"array"`
+			Action string                           `json:"action"`
+			Probes []backend.ArrayOwnerCleanupProbe `json:"probes"`
+		}{c.storage.Description(), c.action, probes})
+	}
+	members := make([]string, 0, len(probes))
+	for _, probe := range probes {
+		members = append(members, probe.MemberID)
+	}
+	fmt.Printf("阵列 %s 已验证 %d 个成员的 owner marker 条件创建与条件删除语义（成员 %s）\n", c.storage.Description(), len(probes), strings.Join(members, ", "))
 	return nil
 }
 

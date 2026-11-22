@@ -1,6 +1,6 @@
 # 恢复与下一步
 
-- 2026-11-22 Array crash 遗留锁的只读诊断和显式离线条件清理已完成：`array lock inspect/remove` 绑定已有 metadata identity、精确主成员/key 和 32-byte marker SHA-256，Local 真实子进程 SIGKILL 后可由另一进程 inspect、错误摘要拒绝、精确摘要清理并重新 acquire；Memory/S3/Prefix 和 replacement 保留负控已覆盖。下一步补真实云 S3 `DeleteObject.IfMatch` capability probe、服务端静默忽略条件的负控、旧二进制/Afero 混跑矩阵，以及活动 Store hot swap、WAL crash 窗口和百万级正式报告。不得把该离线清理宣称在线 takeover、TTL 自动接管或活动旧 writer fencing。
+- 2026-11-22 Array crash 遗留锁与 S3 条件能力已完成本地闭环：`array lock inspect/remove` 在停写前提和已有 metadata/阵列身份下诊断/条件清理 32-byte marker；`array lock probe --yes` 显式验证 `If-None-Match:*` 排他、错误 ETag 条件删除被拒且保真、正确 ETag 条件清理无残留，Local 签名服务和忽略任一条件的负控均通过。下一步必须在真实云/兼容 S3 bucket 执行 probe 并保存输出，再补旧二进制/Afero 混跑矩阵、活动 Store hot swap、WAL crash 窗口和百万级正式报告。不得把该离线清理或 loopback probe 宣称在线 takeover、真实云验收、TTL 自动接管或活动旧 writer fencing。
 
 - 2026-11-22 基准 runner 报告语义已改为 observed-only 并机器标注未采集域；正式 evidence 仍由旧 bd7d4b6 harness 生成，必须原样保留 report/summary/manifest 与 SHA，用单独 qualification 解释旧 `scaling_vs_c1` 字段、list page latency、RF3 seed-only 和未跑单元。不得把当前脚本修复回填到旧 report，也不得在正式结果外推纯并发加速或旧版单 Writer 对比。
 

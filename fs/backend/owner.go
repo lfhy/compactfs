@@ -23,6 +23,12 @@ var ErrOwnerChanged = errors.New("backend owner marker changed since inspection"
 // acquisition receipt. Diagnostic cleanup refuses to treat it as a lock.
 var ErrNotOwnerMarker = errors.New("backend object is not an owner marker")
 
+// ErrOwnerConditionUnsupported means an explicit capability probe observed a
+// provider that does not enforce owner marker preconditions. It is not
+// returned by ordinary release or cleanup operations, which fail closed on an
+// unexplained result instead of guessing provider behavior.
+var ErrOwnerConditionUnsupported = errors.New("backend owner marker preconditions are not enforced")
+
 // OwnerLease is an opaque receipt for one successful AcquireOwner call. Its
 // zero value is invalid. It is not a general object version and must only be
 // returned to the same store and key that issued it.
@@ -81,6 +87,16 @@ type ImmutableOwnerStore interface {
 type ImmutableOwnerMaintenance interface {
 	InspectOwner(ctx context.Context, key string) (OwnerMarker, error)
 	RemoveOwnerIfUnchanged(ctx context.Context, key string, observed OwnerMarker) error
+}
+
+// OwnerCleanupProber is an optional explicit deployment preflight for owner
+// marker preconditions. It creates only uniquely named temporary markers below
+// namespace and verifies conditional create, stale conditional delete and
+// conditional cleanup. It may modify the backend and must not be called by an
+// ordinary read path. Implementations must reject a provider which silently
+// ignores any required precondition. A missing capability is ErrNotSupported.
+type OwnerCleanupProber interface {
+	ProbeOwnerCleanup(ctx context.Context, namespace string) error
 }
 
 const markerBytes int64 = 32

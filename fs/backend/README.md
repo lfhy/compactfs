@@ -73,6 +73,22 @@ cpfs array lock remove -c /data1/my-volume.toml --key 'chunks/...' \
 两条命令都取得 metadata writer lock，活动本地 core/mount 会使其拒绝执行；该锁不覆盖其他
 机器上的 writer。`--yes` 只确认运维已经建立停写屏障，不是活性证明。
 
+兼容 S3 的部署还必须在启用残留锁清理前显式验证服务端确实执行条件发布与条件删除。
+`OwnerCleanupProber` 是可选能力，`array lock probe` 会在每个支持探测的成员下写入唯一临时
+32-byte marker，验证重复 `If-None-Match:*` 被拒绝、错误 ETag 的 `DeleteObject.IfMatch`
+返回 precondition failure、marker 未被该失败删除，最后按当前 ETag 条件清理并确认对象消失。
+任何服务端静默忽略条件或返回不符合预期的结果都会使命令失败（能力不成立时报告
+`ErrOwnerConditionUnsupported`），不会打印“已验证”。探测只输出成员 ID/index，不输出临时
+key、token 或 ETag；它同样取得 metadata writer lock 并要求已存在的匹配阵列身份。
+
+```bash
+cpfs array lock probe -c /data1/my-volume.toml --yes --json
+```
+
+该命令仅用于部署/升级前的显式兼容性检查，不会自动在普通启动、inspect 或 mount 路径运行。
+真实云 bucket、IAM 限制和对象锁策略仍需使用目标环境实际执行；本地签名服务测试不等于云上
+部署已经验证。
+
 ## Afero 用法与边界
 
 ```go

@@ -100,7 +100,7 @@ compactfs/
 | `cmd/setup/` | 新卷和配置引导，new/mkfs别名 | [AGENTS](../cmd/setup/AGENTS.md) |
 | `cmd/service/` | 当前用户开机挂载任务管理 | [AGENTS](../cmd/service/AGENTS.md) |
 | `cmd/umount/` | 同步并卸载，unmount别名 | [AGENTS](../cmd/umount/AGENTS.md) |
-| `cmd/array/` | 离线阵列修复与残留 owner-lock 诊断/条件清理 | [AGENTS](../cmd/array/AGENTS.md) |
+| `cmd/array/` | 离线阵列修复、残留 owner-lock 诊断/条件清理与条件后端能力探测 | [AGENTS](../cmd/array/AGENTS.md) |
 | `cmd/history/` | 历史版本查看、检查点和恢复 | [AGENTS](../cmd/history/AGENTS.md) |
 | `cmd/blk/` | NBD服务、挂接和设备所有权 | [AGENTS](../cmd/blk/AGENTS.md) |
 | `cmd/worker/` | 独立算法进程 | [AGENTS](../cmd/worker/AGENTS.md) |
@@ -218,7 +218,7 @@ compactfs/
 | 不可变文件输入、raw 范围/流读取、输出池 | `fs/chunk/file*.go`、[range.go](../fs/chunk/range.go)、[raw_read.go](../fs/chunk/raw_read.go)、[output_pool.go](../fs/chunk/output_pool.go) |
 | 解码缓存回复借用和在途容量预算 | [borrowed_read.go](../fs/core/borrowed_read.go)、[read.go](../fs/core/read.go)、[FUSE 回复](../export/fuse/handle.go) |
 | Backend 与可选文件能力、本地原子发布 | [backend.go](../fs/backend/backend.go)、[local.go](../fs/backend/local.go)、`fs/backend/import_*.go` |
-| Owner marker 的 acquisition lease、只读诊断与 opaquely conditional cleanup | [owner.go](../fs/backend/owner.go)、[Linux flock/NOFOLLOW](../fs/backend/owner_linux.go)、[owner tests](../fs/backend/owner_test.go) |
+| Owner marker 的 acquisition lease、只读诊断、opaque 条件清理与 S3 条件能力探测 | [owner.go](../fs/backend/owner.go)、[Linux flock/NOFOLLOW](../fs/backend/owner_linux.go)、[owner tests](../fs/backend/owner_test.go) |
 | 物理文件系统空间、Prefix 转发与 RAID0 去重 | [space.go](../fs/backend/space.go)、[Linux 采样](../fs/backend/space_linux.go)、[其他平台](../fs/backend/space_other.go) |
 | 混合存储 RAID/EC、分片校验及修复 | [array.go](../fs/backend/array.go)、[array_object.go](../fs/backend/array_object.go)、[故障测试](../fs/backend/array_test.go) |
 | Afero 对象适配、可选缓存与所有权 | [afero.go](../fs/backend/afero.go)、[缓存边界测试](../fs/backend/afero_cache_test.go)、[README](../fs/backend/README.md) |

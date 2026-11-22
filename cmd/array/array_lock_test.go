@@ -134,6 +134,14 @@ func TestArrayLockInspectAndConditionalCleanup(t *testing.T) {
 	if err := leaf.ReleaseOwner(ctx, lockKey, lease); !errors.Is(err, backend.ErrNotFound) {
 		t.Fatalf("cleaned acquisition remained releasable: %v", err)
 	}
+
+	probe := &Command{}
+	if err := probe.Init("lock", "probe", "-c", file, "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	if err := probe.Run(); !errors.Is(err, backend.ErrNotSupported) {
+		t.Fatalf("probe without a conditional backend: %v", err)
+	}
 }
 
 func TestArrayLockCommandRequiresExplicitOfflineConfirmation(t *testing.T) {
@@ -149,6 +157,9 @@ func TestArrayLockCommandRequiresExplicitOfflineConfirmation(t *testing.T) {
 		{"lock", "inspect", "-c", file},
 		{"lock", "remove", "-c", file, "--key", "chunks/x", "--fingerprint", strings.Repeat("0", 64)},
 		{"lock", "remove", "-c", file, "--key", "chunks/x", "--fingerprint", "ABC", "--yes"},
+		{"lock", "probe", "-c", file},
+		{"lock", "probe", "-c", file, "--yes", "--key", "chunks/x"},
+		{"lock", "probe", "-c", file, "--yes", "--fingerprint", strings.Repeat("0", 64)},
 		{"repair", "-c", file, "--all", "--yes"},
 	} {
 		command := &Command{}

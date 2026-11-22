@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-22 S3 owner lock `If-Match` 已知风险已有显式 mitigation，但真实 provider 仍未验收：`array lock probe --yes` 会在目标 backend 写入唯一临时 marker，验证 `If-None-Match:*` 排他、错误 ETag 的 `DeleteObject.IfMatch` 返回412且保真、正确 ETag 条件清理后消失；本地签名服务正确/忽略 PUT/忽略 DELETE 三种路径与 Prefix 单次改写测试通过。该命令是显式 preflight，不进入普通启动、inspect、mount 或写路径，也不自动修复一个忽略条件的服务。真实云 bucket、IAM 最小权限、对象锁/版本策略、厂商兼容层和探测故障后的临时对象人工处理仍需在实际部署执行并保存证据。
+
 - 2026-11-22 Array crash 遗留 owner lock 已有离线诊断和条件清理，但没有在线 takeover 能力：`array lock inspect/remove` 只读取 opaque 32-byte marker 指纹并按条件删除；marker 无 TTL、无 owner 身份、无活性证明，`--yes` 不是 fencing，metadata writer lock 只排除同一路径本地 core/mount。执行前仍必须停止全部本地与分布式 writer；旧二进制、Afero、非合作直接覆盖/删除者不在 flock 或条件发布保护范围内。S3 路径只在本地签名服务验证，部署兼容 S3 前仍必须真实探测 `DeleteObject.IfMatch`，服务端静默忽略条件时客户端无法事后识别。真实云 bucket、旧二进制/Afero 混跑负控和跨进程清理失败后的自动恢复仍未验收。
 
 - 2026-11-22 条件命名发布（`EntryVersion`/`RenameEntryCAS`/`UnlinkEntryCAS`）已实现，但不是完整“文件 revision CAS”：token 是实际 dentry accepted image+Nlink 的 SHA-256，不是单调持久 revision，精确状态回环会复用 token；还不覆盖原地整文件 CAS、跨卷 token、FS/FUSE ioctl 应用 helper、NBD 条件语义、物理掉电/torn-write 下的 metadata fsync 故障或 exactly-once 丢回复重试。成功返回不等于 backend/data sync 或 metadata fsync；调用方必须自行同步正文并显式建立所需持久边界。正式 benchmark 尚未采集该 API。详见[条件命名发布](../docs/entry-version-cas.md)。

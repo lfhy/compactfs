@@ -241,6 +241,20 @@ func (b immutableOnlyMemory) List(ctx context.Context, prefix string) ([]Object,
 	return b.inner.List(ctx, prefix)
 }
 
+type ownerProbeMemory struct {
+	*Memory
+	mu         sync.Mutex
+	namespaces []string
+	err        error
+}
+
+func (b *ownerProbeMemory) ProbeOwnerCleanup(_ context.Context, namespace string) error {
+	b.mu.Lock()
+	b.namespaces = append(b.namespaces, namespace)
+	b.mu.Unlock()
+	return b.err
+}
+
 func TestArrayMutationRequiresOwnerSafeRelease(t *testing.T) {
 	ctx := context.Background()
 	options := ArrayOptions{ID: "unsafe-owner", Level: "raid1", TempDir: t.TempDir()}
@@ -483,6 +497,45 @@ func TestArrayMutationLockMaintenanceRequiresOwnerCapability(t *testing.T) {
 	}
 	if err := array.RemoveMutationLock(ctx, "object", strings.Repeat("0", 64)); !errors.Is(err, ErrArrayUnavailable) || !errors.Is(err, ErrNotSupported) {
 		t.Fatalf("unsupported cleanup: %v", err)
+	}
+}
+
+func TestArrayOwnerCleanupProbeReportsEveryCapableMember(t *testing.T) {
+	ctx := context.Background()
+	first := &ownerProbeMemory{Memory: NewMemory()}
+	second := &ownerProbeMemory{Memory: NewMemory(), err: errors.New("provider precondition mismatch")}
+	options := ArrayOptions{ID: "probe-owner", Level: "raid1", TempDir: t.TempDir(), Members: []ArrayMember{
+		{ID: "a", Backend: first}, {ID: "b", Backend: second},
+	}}
+	array, err := NewArray(ctx, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probes, err := array.ProbeOwnerCleanup(ctx)
+	if err == nil || !strings.Contains(err.Error(), "member b") {
+		t.Fatalf("probe failure was not attributed: %v", err)
+	}
+	if len(probes) != 1 || probes[0].MemberID != "a" || probes[0].MemberIndex != 0 {
+		t.Fatalf("successful probes: %+v", probes)
+	}
+	for name, member := range map[string]*ownerProbeMemory{"a": first, "b": second} {
+		member.mu.Lock()
+		namespaces := append([]string(nil), member.namespaces...)
+		member.mu.Unlock()
+		if len(namespaces) != 1 || namespaces[0] != arrayPrefix+"probes/owner-cleanup" {
+			t.Fatalf("member %s namespaces: %v", name, namespaces)
+		}
+	}
+
+	plain := ArrayOptions{ID: "probe-unsupported", Level: "raid1", TempDir: t.TempDir(), Members: []ArrayMember{
+		{ID: "a", Backend: NewMemory()}, {ID: "b", Backend: NewMemory()},
+	}}
+	unsupported, err := NewArray(ctx, plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := unsupported.ProbeOwnerCleanup(ctx); !errors.Is(err, ErrNotSupported) {
+		t.Fatalf("unsupported probe: %v", err)
 	}
 }
 

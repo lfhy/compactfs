@@ -203,6 +203,7 @@ func (b unavailableArrayMember) InspectOwner(context.Context, string) (OwnerMark
 func (b unavailableArrayMember) RemoveOwnerIfUnchanged(context.Context, string, OwnerMarker) error {
 	return b.err
 }
+func (b unavailableArrayMember) ProbeOwnerCleanup(context.Context, string) error { return b.err }
 
 // Resolve the existing ancestor before appending a not-yet-created leaf.
 func resolveMemberPath(path string) (string, error) {

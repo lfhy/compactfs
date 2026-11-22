@@ -243,6 +243,9 @@ func TestImmutableOwnerMaintenanceUnsupportedPrefix(t *testing.T) {
 	if err := maintenance.RemoveOwnerIfUnchanged(context.Background(), "locks/object", OwnerMarker{}); !errors.Is(err, ErrNotSupported) {
 		t.Fatalf("unsupported cleanup: %v", err)
 	}
+	if err := p.ProbeOwnerCleanup(context.Background(), "probes/owner"); !errors.Is(err, ErrNotSupported) {
+		t.Fatalf("unsupported probe: %v", err)
+	}
 }
 
 func TestMemoryOwnerMaintenanceRejectsPlainObjectABA(t *testing.T) {

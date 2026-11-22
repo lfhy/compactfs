@@ -127,6 +127,27 @@ metadata 内容或 mtime。remove 先重新 inspect 并核对运维提供的公�
 长度和 symlink 负控；S3 本地签名服务验证 replacement、缺 ETag、412 与条件 DELETE；CLI
 验证活动 metadata writer、stale fingerprint、metadata 缺失和只读 inspect。
 
+### S3 capability probe
+
+`array lock probe -c <config> --yes [--json]` 使用相同的 metadata writer lock、已有卷格式
+和匹配阵列身份，调用 `Array.ProbeOwnerCleanup`。每个暴露 `OwnerCleanupProber` 的成员会在
+`cpfs-array/v1/probes/owner-cleanup/` 下获得唯一 32-byte marker；探测要求：
+
+1. 第二次 `AcquireOwner` 的 `If-None-Match:*` 必须返回 `ErrExists`；
+2. 故意使用错误 ETag 的 `DeleteObject.IfMatch` 必须返回 412/`ErrOwnerChanged`，随后 GET 仍读到
+   同一 body 与同一 ETag；
+3. 使用当前 ETag 的条件清理必须成功，并再次 GET 返回 `ErrNotFound`。
+
+服务端静默忽略任一条件、在失败 DELETE 后删除对象、返回缺失 ETag 或清理后对象仍存在时，
+命令失败；明确观察到忽略条件时返回 `ErrOwnerConditionUnsupported`。成功和失败只输出成员
+ID/index，不输出临时 key、marker token 或 ETag。临时 marker 失败时走同一条件删除路径，
+不会退化为无条件删除未知对象。
+
+本地签名服务回归同时覆盖正确实现、忽略 `If-None-Match`、忽略 `DeleteObject.IfMatch`
+三种服务端，并验证 Prefix 下探测键只改写一次且没有残留临时对象；CLI 回归覆盖 `--yes`、
+互斥参数和无可探测成员 fail closed。该测试仍是 loopback 签名服务，不证明真实云 bucket、
+IAM policy、对象锁或厂商兼容层已经支持条件删除。
+
 ```text
 $ CGO_ENABLED=0 GOWORK=off go test ./fs/backend ./fs/meta ./cmd/array -count=1
 ok   github.com/lfhy/compactfs/fs/backend
@@ -134,7 +155,7 @@ ok   github.com/lfhy/compactfs/fs/meta
 ok   github.com/lfhy/compactfs/cmd/array
 
 $ CGO_ENABLED=1 GOWORK=off go test -race ./fs/backend ./fs/meta ./cmd/array \
-    -run 'TestImmutableOwner|TestArrayMutation|TestS3Owner|TestOwnerCrash|TestOwnerInspection|TestOwnerMaintenance|TestArrayLock|TestArrayConfigOpenExisting|TestReadBackendIdentity' -count=1
+    -run 'TestImmutableOwner|TestArrayMutation|TestS3Owner|TestOwnerCrash|TestOwnerInspection|TestOwnerMaintenance|TestArrayLock|TestArrayConfigOpenExisting|TestReadBackendIdentity' -count=3
 ok
 ```
 
@@ -156,4 +177,5 @@ ok
 - 读取可并发；`Get` 在另一进程修改同一对象时可能返回暂时不可用，但不会把未完成 representation
   当成功数据返回。`Stat` 只做条件补齐，不做覆盖式提交。
 - 仍未实现失败上传孤立分片的自动 GC、跨节点物理 GC、在线 reshape 或真实掉电/torn-write
-  注入。S3 条件路径由本地签名服务测试，本次没有连接真实云 bucket。
+  注入。S3 条件路径由本地签名服务测试，本次没有连接真实云 bucket；capability probe 只能
+  证明被探测 endpoint 的条件语义，部署方仍需为目标云/兼容服务实际运行并保存结果。

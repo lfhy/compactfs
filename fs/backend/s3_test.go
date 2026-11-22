@@ -33,15 +33,17 @@ type s3Request struct {
 }
 
 type s3TestServer struct {
-	t           *testing.T
-	server      *httptest.Server
-	mu          sync.Mutex
-	objects     map[string][]byte
-	etags       map[string]string
-	omitPutETag bool
-	omitGetETag bool
-	requests    []s3Request
-	fault       func(http.ResponseWriter, *http.Request) bool // called with mu held
+	t                        *testing.T
+	server                   *httptest.Server
+	mu                       sync.Mutex
+	objects                  map[string][]byte
+	etags                    map[string]string
+	omitPutETag              bool
+	omitGetETag              bool
+	ignorePutPrecondition    bool
+	ignoreDeletePrecondition bool
+	requests                 []s3Request
+	fault                    func(http.ResponseWriter, *http.Request) bool // called with mu held
 }
 
 func newS3TestServer(t *testing.T, secure ...bool) *s3TestServer {
@@ -123,7 +125,7 @@ func (f *s3TestServer) serve(w http.ResponseWriter, r *http.Request) {
 	data, exists := f.objects[key]
 	switch r.Method {
 	case http.MethodPut:
-		if exists && request.condition == "*" {
+		if exists && request.condition == "*" && !f.ignorePutPrecondition {
 			s3TestError(w, 412, "PreconditionFailed")
 			return
 		}
@@ -151,7 +153,7 @@ func (f *s3TestServer) serve(w http.ResponseWriter, r *http.Request) {
 			s3TestError(w, 404, "NoSuchKey")
 			return
 		}
-		if request.ifMatch != "" && strings.Trim(request.ifMatch, `"`) != strings.Trim(f.etag(key, data), `"`) {
+		if request.ifMatch != "" && !f.ignoreDeletePrecondition && strings.Trim(request.ifMatch, `"`) != strings.Trim(f.etag(key, data), `"`) {
 			s3TestError(w, 412, "PreconditionFailed")
 			return
 		}
@@ -495,6 +497,68 @@ func TestS3OwnerInspectionAndConditionalCleanup(t *testing.T) {
 	if !sawGET || !sawConditionalDelete {
 		t.Fatalf("cleanup did not use GET plus conditional DELETE: get=%v delete=%v", sawGET, sawConditionalDelete)
 	}
+}
+
+func TestS3OwnerCleanupProbeRequiresEnforcedPreconditions(t *testing.T) {
+	t.Run("enforced", func(t *testing.T) {
+		f := newS3TestServer(t)
+		b := f.backend(t, "base", t.TempDir())
+		if err := (Prefix{Base: b, Prefix: "tenant"}).ProbeOwnerCleanup(context.Background(), "probes/owner"); err != nil {
+			t.Fatal(err)
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for key := range f.objects {
+			if strings.HasPrefix(key, "base/tenant/probes/owner/") {
+				t.Fatalf("probe left a temporary object: %s", key)
+			}
+		}
+		sawConditionalDelete := false
+		for _, request := range f.requests {
+			if request.method == http.MethodDelete && request.ifMatch != "" && strings.HasPrefix(request.key, "base/tenant/probes/owner/") {
+				sawConditionalDelete = true
+			}
+		}
+		if !sawConditionalDelete {
+			t.Fatal("probe did not exercise a conditional delete in the prefixed namespace")
+		}
+	})
+
+	t.Run("ignored delete precondition", func(t *testing.T) {
+		f := newS3TestServer(t)
+		b := f.backend(t, "", t.TempDir())
+		f.mu.Lock()
+		f.ignoreDeletePrecondition = true
+		f.mu.Unlock()
+		err := b.ProbeOwnerCleanup(context.Background(), "probes/owner")
+		if !errors.Is(err, ErrOwnerConditionUnsupported) {
+			t.Fatalf("ignored delete precondition: %v", err)
+		}
+		f.mu.Lock()
+		objects := len(f.objects)
+		f.mu.Unlock()
+		if objects != 0 {
+			t.Fatalf("unsafe provider retained %d probe objects", objects)
+		}
+	})
+
+	t.Run("ignored create precondition", func(t *testing.T) {
+		f := newS3TestServer(t)
+		b := f.backend(t, "", t.TempDir())
+		f.mu.Lock()
+		f.ignorePutPrecondition = true
+		f.mu.Unlock()
+		err := b.ProbeOwnerCleanup(context.Background(), "probes/owner")
+		if !errors.Is(err, ErrOwnerConditionUnsupported) {
+			t.Fatalf("ignored create precondition: %v", err)
+		}
+		f.mu.Lock()
+		objects := len(f.objects)
+		f.mu.Unlock()
+		if objects != 0 {
+			t.Fatalf("conditional cleanup retained %d probe objects", objects)
+		}
+	})
 }
 
 func TestS3OwnerCleanupPreservesReplacementAndFailsClosedWithoutETag(t *testing.T) {

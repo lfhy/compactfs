@@ -370,6 +370,14 @@ type ArrayMutationLockInfo struct {
 	MarkerBytes int64  `json:"marker_bytes"`
 }
 
+// ArrayOwnerCleanupProbe identifies one member whose provider completed the
+// explicit owner-marker precondition probe. It contains no temporary key,
+// token or provider ETag.
+type ArrayOwnerCleanupProbe struct {
+	MemberID    string `json:"member_id"`
+	MemberIndex int    `json:"member_index"`
+}
+
 func arrayMutationLockKey(fingerprint [32]byte, key string) string {
 	h := sha256.Sum256([]byte(key))
 	return arrayPrefix + "parts/" + hex.EncodeToString(fingerprint[:]) + "/locks/" + hex.EncodeToString(h[:])
@@ -489,6 +497,36 @@ func (a *Array) RemoveMutationLock(ctx context.Context, key, fingerprint string)
 		return fmt.Errorf("%w: remove array mutation lock for %q: %w", ErrArrayUnavailable, clean, err)
 	}
 	return nil
+}
+
+// ProbeOwnerCleanup explicitly verifies conditional owner create/delete
+// semantics on every member backend which exposes OwnerCleanupProber. It
+// writes only uniquely named temporary markers. Members without that probe
+// capability are skipped; if no member exposes it, ErrNotSupported is returned.
+// Probe failures are aggregated and never converted to a successful result.
+func (a *Array) ProbeOwnerCleanup(ctx context.Context) ([]ArrayOwnerCleanupProbe, error) {
+	const namespace = arrayPrefix + "probes/owner-cleanup"
+	probes := make([]ArrayOwnerCleanupProbe, 0, len(a.options.Members))
+	var failures []error
+	for index, member := range a.options.Members {
+		if err := ctx.Err(); err != nil {
+			failures = append(failures, err)
+			break
+		}
+		prober, ok := member.Backend.(OwnerCleanupProber)
+		if !ok {
+			continue
+		}
+		if err := prober.ProbeOwnerCleanup(ctx, namespace); err != nil {
+			failures = append(failures, fmt.Errorf("member %s owner cleanup probe: %w", member.ID, err))
+			continue
+		}
+		probes = append(probes, ArrayOwnerCleanupProbe{MemberID: member.ID, MemberIndex: index})
+	}
+	if len(probes) == 0 && len(failures) == 0 {
+		return nil, fmt.Errorf("%w: no member exposes owner cleanup preconditions", ErrNotSupported)
+	}
+	return probes, errors.Join(failures...)
 }
 
 func (l *arrayMutationLock) release(ctx context.Context) error {

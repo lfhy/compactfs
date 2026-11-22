@@ -183,6 +183,13 @@ func (p Prefix) RemoveOwnerIfUnchanged(ctx context.Context, key string, observed
 	return ErrNotSupported
 }
 
+func (p Prefix) ProbeOwnerCleanup(ctx context.Context, namespace string) error {
+	if prober, ok := p.Base.(OwnerCleanupProber); ok {
+		return prober.ProbeOwnerCleanup(ctx, p.key(namespace))
+	}
+	return ErrNotSupported
+}
+
 func (p Prefix) OpenFile(ctx context.Context, key string) (*os.File, error) {
 	if opener, ok := p.Base.(FileOpener); ok {
 		return opener.OpenFile(ctx, p.key(key))

@@ -127,6 +127,13 @@ metadata writer lock，要求已存在且匹配的卷/阵列身份，使用 `Arr
 成员、spool 或 superblock；remove 另需公开 fingerprint 与 `--yes`。命令只支持停写后的精确
 残留锁恢复，不判断活性、不 fence 旧 writer，也不是跨机器 barrier。
 
+`OwnerCleanupProber` 是独立显式 preflight：`array lock probe --yes` 在各支持成员的唯一临时
+marker 上验证 `If-None-Match:*` 排他、错误 ETag 的 `DeleteObject.IfMatch` 被拒并保留对象、
+正确 ETag 条件清理成功。服务端静默忽略条件或异常结果 fail closed（能力不符为
+`ErrOwnerConditionUnsupported`），成功后无临时对象残留；命令复用 metadata writer lock、卷
+格式和阵列身份校验，只输出成员 ID/index，不输出 key/token/ETag。普通启动、inspect 和 mount
+不会触发该写入探测；真实云 bucket 与 IAM 仍需目标环境实测。
+
 cache 为空或 `writeback=false` 时，`writeback.go` 使用有界编码提交队列：
 可变块 → 编码/去重 → backend → 元数据。此时 fsync 等待该路径的后端提交，
 无法提供依赖原始 NVMe 层的“先本地确认、稍后压缩”边界。

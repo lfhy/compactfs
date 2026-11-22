@@ -333,7 +333,14 @@ func (b *S3) RemoveOwnerIfUnchanged(ctx context.Context, key string, observed Ow
 	if owner.Fingerprint() != observed.Fingerprint() || owner.condition != observed.condition {
 		return ErrOwnerChanged
 	}
-	_, err = b.client.DeleteObject(ctx, &s3.DeleteObjectInput{
+	return b.deleteOwnerIfMatch(ctx, objectKey, etag)
+}
+
+func (b *S3) deleteOwnerIfMatch(ctx context.Context, objectKey, etag string) error {
+	if etag == "" {
+		return ErrOwnerChanged
+	}
+	_, err := b.client.DeleteObject(ctx, &s3.DeleteObjectInput{
 		Bucket: aws.String(b.bucket), Key: aws.String(objectKey), IfMatch: aws.String(etag),
 	})
 	if err != nil {
@@ -349,6 +356,93 @@ func (b *S3) RemoveOwnerIfUnchanged(ctx context.Context, key string, observed Ow
 			return fmt.Errorf("%w: %w", ErrNotFound, err)
 		}
 		return s3Error(err)
+	}
+	return nil
+}
+
+// ProbeOwnerCleanup verifies the exact S3 preconditions used by owner markers
+// against a uniquely named temporary object. A provider which accepts a stale
+// If-Match, silently ignores If-None-Match, or reports a missing marker keeps
+// this method from succeeding. Probe objects are removed through the same
+// conditional path; failures retain a unique diagnostic key instead of
+// deleting an unknown object.
+func (b *S3) ProbeOwnerCleanup(ctx context.Context, namespace string) (retErr error) {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	cleanNamespace, err := cleanKey(strings.TrimSuffix(namespace, "/"))
+	if err != nil {
+		return fmt.Errorf("invalid owner cleanup probe namespace: %w", err)
+	}
+	var probeKey string
+	var lease OwnerLease
+	for attempt := 0; attempt < 4; attempt++ {
+		token, err := newOwnerToken()
+		if err != nil {
+			return err
+		}
+		probeKey = cleanNamespace + "/" + token
+		lease, err = b.AcquireOwner(ctx, probeKey)
+		if errors.Is(err, ErrExists) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("probe conditional create: %w", err)
+		}
+		break
+	}
+	if !lease.Valid() {
+		return errors.New("owner cleanup probe could not allocate a unique marker")
+	}
+	cleanup := true
+	defer func() {
+		if !cleanup {
+			return
+		}
+		marker, inspectErr := b.InspectOwner(ctx, probeKey)
+		if errors.Is(inspectErr, ErrNotFound) {
+			return
+		}
+		if inspectErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("clean probe marker after failure: inspect: %w", inspectErr))
+			return
+		}
+		if removeErr := b.RemoveOwnerIfUnchanged(ctx, probeKey, marker); removeErr != nil && !errors.Is(removeErr, ErrNotFound) {
+			retErr = errors.Join(retErr, fmt.Errorf("clean probe marker after failure: %w", removeErr))
+		}
+	}()
+
+	if _, err := b.AcquireOwner(ctx, probeKey); err == nil {
+		return fmt.Errorf("%w: If-None-Match replaced an existing probe marker", ErrOwnerConditionUnsupported)
+	} else if !errors.Is(err, ErrExists) {
+		return fmt.Errorf("probe conditional create exclusion: %w", err)
+	}
+	marker, err := b.InspectOwner(ctx, probeKey)
+	if err != nil {
+		return fmt.Errorf("probe inspect marker: %w", err)
+	}
+	wrong := strings.Repeat("0", len(marker.condition))
+	if wrong == "" || wrong == marker.condition {
+		wrong = strings.Repeat("1", len(marker.condition)+1)
+	}
+	if err := b.deleteOwnerIfMatch(ctx, marker.key, wrong); err == nil {
+		return fmt.Errorf("%w: stale If-Match deleted a probe marker", ErrOwnerConditionUnsupported)
+	} else if !errors.Is(err, ErrOwnerChanged) {
+		return fmt.Errorf("probe stale conditional delete: %w", err)
+	}
+	after, err := b.InspectOwner(ctx, probeKey)
+	if err != nil {
+		return fmt.Errorf("%w: marker was not preserved after a rejected stale delete: %w", ErrOwnerConditionUnsupported, err)
+	}
+	if after.Fingerprint() != marker.Fingerprint() || after.condition != marker.condition {
+		return fmt.Errorf("%w: rejected stale delete changed the probe marker generation", ErrOwnerConditionUnsupported)
+	}
+	if err := b.RemoveOwnerIfUnchanged(ctx, probeKey, after); err != nil {
+		return fmt.Errorf("probe conditional cleanup: %w", err)
+	}
+	cleanup = false
+	if _, err := b.InspectOwner(ctx, probeKey); !errors.Is(err, ErrNotFound) {
+		return fmt.Errorf("%w: successful conditional cleanup left the probe marker", ErrOwnerConditionUnsupported)
 	}
 	return nil
 }
@@ -563,3 +657,4 @@ var _ Backend = (*S3)(nil)
 var _ ImmutablePutter = (*S3)(nil)
 var _ ImmutableOwnerStore = (*S3)(nil)
 var _ ImmutableOwnerMaintenance = (*S3)(nil)
+var _ OwnerCleanupProber = (*S3)(nil)
