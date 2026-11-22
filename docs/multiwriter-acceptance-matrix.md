@@ -14,7 +14,7 @@
 | 1 | Pure Go、`CGO_ENABLED=0` 构建 | 实现，证据部分 | 根 `AGENTS.md` 的统一 test/vet/build 门禁；当前提交历史持续使用纯 Go 构建 | lease ratchet 与块层 harness 合入后的全仓 test/vet/build 尚待最终串行运行 |
 | 2 | 单机模式不回归 | 实现，证据部分 | 本地 FUSE/native/Afero 既有回归和[缓存/写回恢复](writeback.md) | 最终版本的全仓测试、真实挂载 smoke 与单 Writer 对照尚未在同一干净提交绑定 |
 | 3 | 同机多进程 Multi-Writer | 真实 | [暂停 writer 与 Fence](multiwriter-delayed-writer-validation.md)的10项检查；[Quorum 验证](multiwriter-quorum-validation.md)的真实 Meta/Data 故障；[不同窗口写](multiwriter-window-validation.md) | 已充分覆盖同机逻辑节点；正式性能矩阵仍待补 |
-| 4 | 多节点 Multi-Writer | 真实（同机逻辑节点） | 三 Meta voter、三 RF3 Data、独立 Auth/Gateway 和多个 SDK/FUSE writer 的真实子进程报告 | 未在两台物理主机复跑；不能外推跨机网络、时钟和吞吐 |
+| 4 | 多节点 Multi-Writer | 实现，真实证据缺失 | 三 Meta voter、三 RF3 Data、独立 Auth/Gateway 和多个 SDK/FUSE writer 的真实同机子进程报告；[两机验收模式](multiwriter-crosshost-validation.md)及 `verify-weighted-cluster.py --crosshost-multiwriter` 已实现双物理主机窗口/append/revoke/FenceAll/恢复读回的进程与报告门禁 | 新两机模式尚未从干净提交执行；不得把本机逻辑节点结果或 runner 静态单测外推为跨物理主机、网络分区或跨机吞吐证据 |
 | 5 | 分布式元数据一致 | 真实 | namespace/placement/writerlease 共用 [Authority](../fs/cluster/authority/weighted_authority.go)；[Raft 快照验证](raft-snapshot-validation.md) | 活动 Store hot swap 与自动成员变更不在已验收范围 |
 | 6 | Raft 选主 | 真实 | [Quorum 验证](multiwriter-quorum-validation.md)的多数分区、无多数拒绝、SIGKILL 选主；[快照安装](raft-snapshot-validation.md) | 任意非 relay 分区、跨物理机和长期压力仍待证 |
 | 7 | Lease 与旧 Writer Fencing | 真实 | [Writer Lease 验证](multiwriter-lease-validation.md)：提交门禁、精确撤销、ESTALE、epoch/fence；[暂停 writer](multiwriter-delayed-writer-validation.md) | 上传 heartbeat、跨 leader 物理 GC、真实 OS 改钟和 Manager 重启后的严格 TTL 尚未闭合 |
@@ -39,7 +39,8 @@
 ## 最短收口顺序
 
 1. 完成当前 cap1m，核对 sidecar 全局唯一、1M seed 后 c=32 lookup/stat 与 c=1 list、artifact SHA 和清理残留；从同一干净提交运行正式 `evidence`。
-2. cap1m 结束且无其他回环负载后，至少三次复跑 Native 块层 `fsync-error` 和 `drop-writes-crash-reset`，保留原始报告、SHA、kernel/boot ID 与空设备终态。
-3. 用当前干净版本补压缩/去重、并发 Rename/Delete、RAID/EC 八布局和真实 NBD 的一次性功能 smoke；不把这些结果外推为物理故障或跨机性能。
-4. 串行完成全仓 `go test ./...`、vet、race 目标和 `CGO_ENABLED=0` build，更新本矩阵、notes/codemap 后提交。
-5. 对仍不能闭合的物理掉电、跨物理主机、旧 Writer/Array 互操作和严格跨重启 lease TTL，保留为真实阻塞或明确能力边界，不以单元测试或本地 loopback 替代。
+2. cap1m 与其他跨机/块层负载结束后，从干净提交运行 `verify-weighted-cluster.py --crosshost-multiwriter --yes`，只以 `report.success=true`、双 host PID/starttime/PGID、窗口/append/revoke/FenceAll 原始结果及 `cleanup.status=clean` 判定两机验收；命令和证据字段见[两机模式](multiwriter-crosshost-validation.md)。
+3. cap1m 结束且无其他回环负载后，至少三次复跑 Native 块层 `fsync-error` 和 `drop-writes-crash-reset`，保留原始报告、SHA、kernel/boot ID 与空设备终态。
+4. 用当前干净版本补压缩/去重、并发 Rename/Delete、RAID/EC 八布局和真实 NBD 的一次性功能 smoke；不把这些结果外推为物理故障或跨机性能。
+5. 串行完成全仓 `go test ./...`、vet、race 目标和 `CGO_ENABLED=0` build，更新本矩阵、notes/codemap 后提交。
+6. 对仍不能闭合的物理掉电、跨物理主机、旧 Writer/Array 互操作和严格跨重启 lease TTL，保留为真实阻塞或明确能力边界，不以单元测试或本地 loopback 替代。

@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-23 两物理主机 Multi-Writer 验收入口：[multiwriter-crosshost-validation.md](multiwriter-crosshost-validation.md) 记录 `verify-weighted-cluster.py --crosshost-multiwriter --yes` 的拓扑、双 host writer 窗口/append/精确 revoke/Meta SIGKILL FenceAll/恢复读回、SHA 与 PID 证据字段和 cap1m 结束后的准确命令。实现及静态单测已完成，真实两机尚未执行；在报告 `success=true`、`crosshost_multiwriter.status=passed` 和 `cleanup.status=clean` 产生前，不得改写总体验收矩阵的跨机状态。
+
 2026-11-23 分布式 Multi-Writer 验收总表：[multiwriter-acceptance-matrix.md](multiwriter-acceptance-matrix.md) 按任务最终24项映射源码、真实报告、旧真实/单元证据和未完成边界，基线固定为 `133eefe`。该表是交付索引，不是完成声明；运行中的 cap1m、正式 evidence、块层最终复跑和兼容 smoke 必须回填后才可签收。
 
 2026-11-22 残留 owner-lock 控制面：`array lock inspect/remove` 只在 metadata writer lock、已初始化且匹配的卷/阵列身份下运行，使用 `ArrayConfig.OpenExisting` 避免初始化；inspect 只输出 32-byte marker 的 SHA-256，remove 要求精确摘要和 `--yes` 并按 opaque marker 条件删除。`array lock probe --yes` 显式写入唯一临时 marker，验证 S3 的 `If-None-Match:*`、错误 ETag 412 保留和正确 ETag 条件删除；忽略条件时返回 `ErrOwnerConditionUnsupported`，不得把 loopback 签名服务写成真实云验收。文档必须保持“先停止全部本地/分布式 writer”，不得把 probe 写成 TTL、活性探测、在线 takeover 或旧 writer fencing。

@@ -7,6 +7,7 @@ No existing process, mount, network rule or storage directory is modified.
 """
 import argparse
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,132 @@ import threading
 import time
 import urllib.error
 import urllib.request
+
+PROC_IDENTITY = r'''import json,os,re,socket,sys
+from pathlib import Path
+source,expected=sys.argv[1],sys.argv[2]
+pid=int(Path(source).read_text()) if source.startswith("@file:") else int(source)
+base=Path("/proc")/str(pid)
+cmd=(base/"cmdline").read_bytes().split(b"\0")
+assert cmd and cmd[0].decode()==expected, "foreign executable: "+repr(cmd[:1])
+stat=(base/"stat").read_text()
+end=stat.rfind(")")
+assert end>0
+fields=stat[end+2:].split()
+assert len(fields)>19
+starttime=int(fields[19]);pgrp=int(fields[2])
+status={}
+for line in (base/"status").read_text().splitlines():
+ if ":" in line:
+  key,value=line.split(":",1);status[key]=value.strip()
+exe=os.readlink(base/"exe")
+assert exe==expected, "foreign executable link: "+repr(exe)
+print(json.dumps({"pid":pid,"starttime":starttime,"pgid":pgrp,"uid":status.get("Uid","").split()[0] if status.get("Uid") else None,"exe":exe,"hostname":socket.gethostname(),"boot_id":Path("/proc/sys/kernel/random/boot_id").read_text().strip(),"ownership_verified":True}))'''
+
+REMOTE_WAIT_FILE = r'''import sys,time
+from pathlib import Path
+path=Path(sys.argv[1]);deadline=time.monotonic()+float(sys.argv[2])
+while time.monotonic()<deadline:
+ if path.exists():sys.exit(0)
+ time.sleep(.05)
+raise SystemExit("timeout waiting for owned file "+str(path))'''
+
+REMOTE_PROC_ALIVE = r'''import json,sys
+from pathlib import Path
+source,expected,starttime=sys.argv[1],sys.argv[2],int(sys.argv[3])
+try:pid=int(Path(source[6:]).read_text()) if source.startswith("@file:") else int(source)
+except FileNotFoundError:print("false");raise SystemExit(0)
+base=Path("/proc")/str(pid)
+try:
+ cmd=(base/"cmdline").read_bytes().split(b"\0")
+ stat=(base/"stat").read_text();fields=stat[stat.rfind(")")+2:].split()
+ current=int(fields[19])
+except (FileNotFoundError,ProcessLookupError,IndexError):print("false");raise SystemExit(0)
+print("true" if cmd and cmd[0].decode()==expected and current==starttime else "false")'''
+
+
+def sha256_path(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as stream:
+        for block in iter(lambda: stream.read(1 << 20), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def parse_proc_stat(value):
+    """Return the ownership-relevant fields from /proc/<pid>/stat."""
+    end = value.rfind(')')
+    if end < 1:
+        raise ValueError('invalid proc stat')
+    pid = int(value[:value.find('(')].strip())
+    fields = value[end + 2:].split()
+    if len(fields) <= 19:
+        raise ValueError('short proc stat')
+    return {'pid': pid, 'pgid': int(fields[2]), 'starttime': int(fields[19])}
+
+
+def append_record(worker, record, size):
+    if not 0 <= worker <= 25 or size < 64:
+        raise ValueError('invalid append worker or size')
+    body = bytearray([ord('A') + worker]) * size
+    marker = f'[{worker}:{record}]'.encode()
+    if len(marker) > size:
+        raise ValueError('append marker exceeds record')
+    body[:len(marker)] = marker
+    return bytes(body)
+
+
+def compose_append(receipts, workers, records, size):
+    total = workers * records * size
+    image = bytearray(total)
+    covered = bytearray(total)
+    seen = set()
+    for receipt in receipts:
+        key = (int(receipt['worker']), int(receipt['record']))
+        if key in seen or not (0 <= key[0] < workers and 0 <= key[1] < records):
+            raise ValueError(f'duplicate or invalid append identity: {key}')
+        seen.add(key)
+        offset, count = int(receipt['offset']), int(receipt['bytes'])
+        if offset < 0 or count != size or offset + size > total:
+            raise ValueError(f'invalid append receipt range: {receipt}')
+        if any(covered[offset:offset + size]):
+            raise ValueError(f'overlapping append range: {receipt}')
+        image[offset:offset + size] = append_record(key[0], key[1], size)
+        covered[offset:offset + size] = b'\1' * size
+    if len(seen) != workers * records or not all(covered):
+        raise ValueError('append receipts do not cover the complete file')
+    return bytes(image)
+
+
+def cap1m_conflicts(process_table, self_pid):
+    conflicts = []
+    for line in process_table.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        raw_pid, _, command = line.partition(' ')
+        try:
+            pid = int(raw_pid)
+        except ValueError:
+            continue
+        if pid == self_pid:
+            continue
+        args = command.split()
+        if any('benchmark-multiwriter.py' in arg for arg in args):
+            if 'cap1m' in args or any(arg in ('--profile=cap1m', '--profile cap1m') for arg in args):
+                conflicts.append({'pid': pid, 'command': command})
+    return conflicts
+
+
+def build_info_fields(value):
+    fields = {}
+    for line in value.splitlines():
+        parts = line.strip().split('\t')
+        if len(parts) >= 2 and parts[0] == 'build' and '=' in parts[1]:
+            key, field_value = parts[1].split('=', 1)
+            fields[key] = field_value
+    return fields
+
 
 PROBE = r'''package main
 import (
@@ -81,6 +208,19 @@ func main() {
    got:=make([]byte,len(payload));n,err=f.ReadAt(ctx,got,offset)
    if err==io.EOF{err=nil};if err==nil&&(n!=len(payload)||!bytes.Equal(got,payload)){err=fmt.Errorf("range read-back differs: offset=%d bytes=%d",offset,n)}
    if closeErr:=f.Close(ctx);err==nil{err=closeErr}
+  case "read-full":
+   entry,e:=c.Lookup(ctx,1,os.Args[4]);if e!=nil{fail(e)}
+   if entry.Size<0||entry.Size>32<<20{err=fmt.Errorf("unexpected complete file size: %d",entry.Size)} else {
+    f,e:=c.OpenData(ctx,entry.Inode);if e!=nil{fail(e)}
+    got:=make([]byte,int(entry.Size));read:=0
+    for read<len(got)&&err==nil{
+     var m int;m,err=f.ReadAt(ctx,got[read:],int64(read));read+=m
+     if err==io.EOF{err=nil;break};if err==nil&&m==0{err=fmt.Errorf("read-full made no progress at %d",read)}
+    }
+    n=read
+    if err==nil&&(read!=len(got)||!bytes.Equal(got,payload)){err=fmt.Errorf("complete read-back differs: got=%d expected=%d",read,len(payload))}
+    if closeErr:=f.Close(ctx);err==nil{err=closeErr}
+   }
   case "absent":
    if _,e:=c.Lookup(ctx,1,os.Args[4]); !errors.Is(e,meta.ErrNotFound){err=fmt.Errorf("expected absent path: %v",e)}
   default:err=fmt.Errorf("unknown SDK operation")
@@ -159,21 +299,58 @@ class Link:
         self.thread.join()
 
 
-def main():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--binary', default='bin/compactfs')
     parser.add_argument('--work-root', default='/data1')
     parser.add_argument('--remote-host', default='root@192.168.41.100')
     parser.add_argument('--local-address', help='local Gateway listen address; default loopback in --local-only')
     parser.add_argument('--local-only', action='store_true', help='run every service locally and partition its directed Raft connections over TCP')
+    parser.add_argument('--crosshost-multiwriter', action='store_true',
+                        help='add the two-host, two-SDK-writer lease/append/fencing acceptance phase')
+    parser.add_argument('--yes', action='store_true',
+                        help='confirm the explicit two-host run and active-benchmark preflight')
     parser.add_argument('--mib', type=int, default=4)
     parser.add_argument('--report')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     args.local_address = args.local_address or ('127.0.0.1' if args.local_only else '192.168.68.254')
-    if args.mib < 1 or args.mib > 32 or (not args.local_only and args.local_address in ('127.0.0.1', 'localhost')):
+    try:
+        loopback_address = ipaddress.ip_address(args.local_address).is_loopback
+    except ValueError:
+        loopback_address = args.local_address == 'localhost'
+    if args.mib < 1 or args.mib > 32 or (not args.local_only and loopback_address):
         parser.error('use 1..32 MiB and a routable local NIC address for two-host mode')
     if args.local_only and args.local_address != '127.0.0.1':
         parser.error('--local-only uses loopback')
+    if args.crosshost_multiwriter and args.local_only:
+        parser.error('--crosshost-multiwriter requires the two-host topology')
+    if args.crosshost_multiwriter and not args.yes:
+        parser.error('--crosshost-multiwriter requires --yes after checking active benchmark and peer-host ownership')
+    if args.crosshost_multiwriter and not args.report:
+        parser.error('--crosshost-multiwriter requires a new --report path for durable evidence')
+    return args
+
+
+def main():
+    args = parse_args()
+    repo = Path(__file__).resolve().parent.parent
+    source_revision = subprocess.run(
+        ['git', '-C', str(repo), 'rev-parse', 'HEAD'],
+        check=True, capture_output=True, text=True, timeout=10).stdout.strip()
+    source_status = subprocess.run(
+        ['git', '-C', str(repo), 'status', '--porcelain=v1', '--untracked-files=all'],
+        check=True, capture_output=True, text=True, timeout=10).stdout.splitlines()
+    active_benchmarks = cap1m_conflicts(
+        subprocess.run(['ps', '-eo', 'pid=,args='], check=True, capture_output=True, text=True, timeout=10).stdout,
+        os.getpid())
+    if args.crosshost_multiwriter:
+        if source_status:
+            raise SystemExit('--crosshost-multiwriter evidence requires a clean source worktree: ' + repr(source_status[:20]))
+        if active_benchmarks:
+            raise SystemExit('refusing two-host acceptance while cap1m is active: ' + repr(active_benchmarks))
+        report_path = Path(args.report)
+        if report_path.exists():
+            raise SystemExit('--crosshost-multiwriter refuses to replace an existing report: ' + str(report_path))
     binary = Path(args.binary).resolve(strict=True)
     root = Path(tempfile.mkdtemp(prefix='cpfs-weighted-local-' if args.local_only else 'cpfs-weighted-crosshost-', dir=args.work_root))
     (root / 'owner').write_text('verify-weighted-cluster.py\n')
@@ -190,7 +367,12 @@ def main():
     report = {
         'success': False, 'root': str(root), 'remote_host': args.remote_host,
         'binary': str(binary), 'binary_blake2b': hashlib.blake2b(binary.read_bytes()).hexdigest(),
+        'binary_sha256': sha256_path(binary),
         'runner_blake2b': hashlib.blake2b(Path(__file__).read_bytes()).hexdigest(),
+        'runner_sha256': sha256_path(Path(__file__)),
+        'source': {'revision': source_revision, 'worktree_clean': not source_status,
+                   'worktree_status': source_status},
+        'preflight': {'active_cap1m': active_benchmarks, 'requires_clean_worktree': args.crosshost_multiwriter},
         'physical_hosts': 2, 'local_address': args.local_address,
         'topology': 'two local Meta + one remote Meta, independent single-member Raft Auth, two gateways, RF3 from two local Data + one remote Data and a local spare',
         'network': 'only gateways listen on NIC addresses; every Meta member endpoint is an owner gateway physical-service URL; Meta/Auth/Data private listeners are loopback',
@@ -199,9 +381,17 @@ def main():
         'cache': 'new client session per operation; decoded read cache/read-ahead/staging disabled; host page cache retained',
         'sync_boundary': 'RF3 durable objects and majority-weight Meta namespace/placement commit; backend fsync before success',
         'performance_scope': 'functional regression timings, not a physical link throughput benchmark',
-        'checks': [], 'operations': [], 'commands': [], 'status_history': [],
+        'checks': [], 'operations': [], 'commands': [], 'status_history': [], 'owned_processes': [],
         'started_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+        'cleanup': {'status': 'not_checked', 'residual_owned_processes': []},
     }
+    if args.crosshost_multiwriter:
+        report['crosshost_multiwriter'] = {
+            'requested': True, 'executed': False, 'status': 'not_started',
+            'checks': [], 'failures': [], 'helpers': {}, 'hosts': {},
+            'dataset': {'window_bytes': 1 << 20, 'append_workers': 2,
+                        'append_records_per_writer': 4, 'append_record_bytes': 4096},
+        }
     if args.local_only:
         report.update(physical_hosts=1, remote_host=None,
                       topology='3 independent Meta voters, Auth, 2 gateways, RF3 Data plus spare, separate state directories',
@@ -218,6 +408,114 @@ def main():
     def ssh(argv, timeout=40, **kwargs):
         return subprocess.run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', args.remote_host,
                                shlex.join([str(value) for value in argv])], check=True, timeout=timeout, **kwargs)
+
+    def read_process_identity(pid_source, expected, host):
+        if host == 'remote':
+            result = ssh(['python3', '-c', PROC_IDENTITY, '@file:' + pid_source, expected],
+                         capture_output=True, text=True, timeout=15)
+        else:
+            result = subprocess.run(['python3', '-c', PROC_IDENTITY, str(pid_source), expected],
+                                    check=True, capture_output=True, text=True, timeout=15)
+        value = json.loads(result.stdout)
+        value['host'] = host
+        value['expected_executable'] = expected
+        return value
+
+    def capture_process(item, expected, host):
+        if not args.crosshost_multiwriter:
+            return
+        if host == 'remote':
+            ssh(['python3', '-c', REMOTE_WAIT_FILE, item['pidfile'], '10'], timeout=15)
+            value = read_process_identity(item['pidfile'], expected, host)
+        else:
+            value = read_process_identity(item['process'].pid, expected, host)
+        value['role'] = item['name']
+        item['identity'] = value
+        report['owned_processes'].append(value)
+
+    def signal_item(item, sig):
+        if not item['remote']:
+            # Popen owns this PID; never locate a process by executable name.
+            item['process'].send_signal(sig)
+            return
+        identity = item.get('identity') or {}
+        code = r'''import os,sys
+from pathlib import Path
+pid=int(Path(sys.argv[1][6:]).read_text()) if sys.argv[1].startswith('@file:') else int(sys.argv[1])
+cmd=Path('/proc/'+str(pid)+'/cmdline').read_bytes().split(b'\0')
+assert cmd[0].decode()==sys.argv[2], 'foreign PID'
+if len(sys.argv)>4 and int(sys.argv[4])>=0:
+ stat=Path('/proc/'+str(pid)+'/stat').read_text()
+ assert int(stat[stat.rfind(')')+2:].split()[19])==int(sys.argv[4]), 'PID reused'
+os.kill(pid,int(sys.argv[3]))'''
+        source = str(identity['pid']) if identity.get('pid') else '@file:' + item['pidfile']
+        ssh(['python3', '-c', code, source, item['remote_program'], int(sig),
+             identity.get('starttime', -1)], capture_output=True, timeout=15)
+
+    def residual_item(item):
+        identity = item.get('identity')
+        if not identity:
+            return False
+        if item['remote']:
+            result = ssh(['python3', '-c', REMOTE_PROC_ALIVE, str(identity['pid']), item['remote_program'],
+                          identity['starttime']], capture_output=True, text=True, timeout=15)
+            return result.stdout.strip() == 'true'
+        try:
+            stat = Path(f"/proc/{identity['pid']}/stat").read_text()
+            return parse_proc_stat(stat)['starttime'] == identity['starttime']
+        except (FileNotFoundError, ProcessLookupError, ValueError):
+            return False
+
+    def host_identity(host):
+        code = r'''import json,platform,socket,sys
+from pathlib import Path
+print(json.dumps({"hostname":socket.gethostname(),"node":platform.node(),"machine":platform.machine(),"system":platform.system(),"release":platform.release(),"version":platform.version(),"python":platform.python_version(),"boot_id":Path("/proc/sys/kernel/random/boot_id").read_text().strip(),"boot_time_epoch":float(Path("/proc/stat").read_text().split("btime ")[1].split()[0])}))'''
+        if host == 'remote':
+            result = ssh(['python3', '-c', code], capture_output=True, text=True, timeout=20)
+        else:
+            result = subprocess.run(['python3', '-c', code], check=True, capture_output=True, text=True, timeout=20)
+        return json.loads(result.stdout)
+
+    def remote_wait(path, seconds=90):
+        ssh(['python3', '-c', REMOTE_WAIT_FILE, path, str(seconds)], timeout=seconds + 10)
+
+    def barrier_exists(path, remote):
+        if remote:
+            result = ssh(['python3', '-c', 'import os,sys;print("true" if os.path.exists(sys.argv[1]) else "false")', path],
+                         capture_output=True, text=True, timeout=15)
+            return result.stdout.strip() == 'true'
+        return Path(path).exists()
+
+    def barrier_touch(path, remote, content=''):
+        if remote:
+            ssh(['python3', '-c',
+                 'import sys;from pathlib import Path;Path(sys.argv[1]).write_text(sys.argv[2])', path, content],
+                timeout=15)
+        else:
+            Path(path).write_text(content)
+
+    def barrier_json(path, remote):
+        if remote:
+            result = ssh(['python3', '-c', 'import sys;print(open(sys.argv[1]).read())', path],
+                         capture_output=True, text=True, timeout=15)
+            return json.loads(result.stdout)
+        return json.loads(Path(path).read_text())
+
+    def barrier_mkdir(path, remote):
+        if remote:
+            ssh(['mkdir', '-p', path], timeout=15)
+        else:
+            Path(path).mkdir()
+
+    def copy_payload_to_remote(path, remote_path):
+        subprocess.run(['scp', '-q', str(path), args.remote_host + ':' + str(remote_path)],
+                       check=True, timeout=60)
+        digest = sha256_path(path)
+        result = ssh(['python3', '-c',
+                      'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())',
+                      str(remote_path)], capture_output=True, text=True, timeout=20)
+        assert result.stdout.strip() == digest, f'remote payload digest differs: {remote_path}'
+        return digest
 
     def port(remote=False):
         while True:
@@ -237,9 +535,11 @@ def main():
             raise RuntimeError('owned command failed: ' + repr(argv) + ': ' + result.stderr[-3000:])
         return result.stdout
 
-    def start(name, argv, remote=False):
+    def start(name, argv, remote=False, program=None, remote_program=None):
         logfile = open(root / (name + '.log'), 'ab', buffering=0)
         logs.append(logfile)
+        local_program = str(program or binary)
+        remote_executable = str(remote_program or (remote_root + '/compactfs'))
         if remote:
             pidfile = remote_root + '/' + name + '.pid'
             code = '''import os,sys,signal,subprocess,threading
@@ -255,46 +555,51 @@ threading.Thread(target=input_end,daemon=True).start()
 try:sys.exit(p.wait())
 finally:terminate()
 '''
-            remote_argv = ['env', 'HOME=' + remote_root + '/home', 'python3', '-c', code, pidfile, remote_root + '/compactfs'] + [str(v) for v in argv]
+            remote_argv = ['env', 'HOME=' + remote_root + '/home', 'python3', '-c', code, pidfile, remote_executable] + [str(v) for v in argv]
             recorded(['ssh-owned-supervisor', args.remote_host] + remote_argv)
             process = subprocess.Popen(['ssh', '-T', '-o', 'BatchMode=yes', args.remote_host, shlex.join(remote_argv)], stdin=subprocess.PIPE, stdout=logfile, stderr=logfile)
-            item = {'process': process, 'remote': True, 'name': name, 'pidfile': pidfile}
+            item = {'process': process, 'remote': True, 'name': name, 'pidfile': pidfile,
+                    'remote_program': remote_executable, 'executable': remote_executable}
         else:
-            process = subprocess.Popen(recorded([binary] + list(argv)), env=env, stdout=logfile, stderr=logfile)
-            item = {'process': process, 'remote': False, 'name': name}
+            process = subprocess.Popen(recorded([local_program] + list(argv)), env=env, stdout=logfile, stderr=logfile)
+            item = {'process': process, 'remote': False, 'name': name,
+                    'executable': local_program}
         processes.append(item)
+        capture_process(item, item['executable'], 'remote' if remote else 'local')
         return item
 
     def stop(item, sig=signal.SIGTERM):
         process = item['process']
         if item.get('paused') and process.poll() is None:
-            process.send_signal(signal.SIGCONT)
+            signal_item(item, signal.SIGCONT)
             item['paused'] = False
         if process.poll() is not None:
+            if item['remote'] and item.get('identity') and residual_item(item):
+                signal_item(item, signal.SIGCONT)
+                signal_item(item, signal.SIGTERM)
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline and residual_item(item):
+                    time.sleep(.1)
+                if residual_item(item):
+                    signal_item(item, signal.SIGKILL)
+                    deadline = time.monotonic() + 2
+                    while time.monotonic() < deadline and residual_item(item):
+                        time.sleep(.1)
+                if residual_item(item):
+                    raise RuntimeError('owned remote child survived supervisor exit: ' + repr(item['identity']))
+            item['stopped'] = True
             return
-        def remote_signal(value):
-            code = r'''import os,sys,signal
-from pathlib import Path
-pid=int(Path(sys.argv[1]).read_text())
-cmd=Path('/proc/'+str(pid)+'/cmdline').read_bytes().split(b'\0')
-assert cmd[0].decode()==sys.argv[2], 'foreign PID'
-assert any(sys.argv[3].encode() in value for value in cmd), 'foreign directory'
-os.kill(pid,int(sys.argv[4]))'''
-            ssh(['python3', '-c', code, item['pidfile'], remote_root + '/compactfs', remote_root, int(value)], capture_output=True)
-        if item['remote']:
-            remote_signal(sig)
-        else:
-            # Popen owns this PID; never locate a process by executable name.
-            process.send_signal(sig)
+        signal_item(item, sig)
         try:
             process.wait(timeout=25)
         except subprocess.TimeoutExpired:
             if item['remote']:
-                remote_signal(signal.SIGKILL)
+                signal_item(item, signal.SIGKILL)
                 process.wait(timeout=15)
             else:
                 process.kill()
                 process.wait(timeout=15)
+        item['stopped'] = True
 
     def get_json(url):
         request = urllib.request.Request(url, headers={'X-Cpfs-Mesh-Key': mesh_key})
@@ -369,13 +674,10 @@ print(json.dumps(values))'''
         report['operations'].append(item)
         return item
 
-    def start_helper(name, helper, argv):
-        logfile = open(root / (name + '.log'), 'ab', buffering=0)
-        logs.append(logfile)
-        process = subprocess.Popen(recorded([helper] + [str(value) for value in argv]), env=env, stdout=logfile, stderr=logfile)
-        item = {'process': process, 'remote': False, 'name': name}
-        processes.append(item)
-        return item
+    def start_helper(name, helper, argv, remote=False):
+        helper = Path(helper)
+        return start(name, argv, remote=remote, program=root / helper.name,
+                     remote_program=(remote_root + '/' + helper.name) if remote else None)
 
     def admin(action, endpoint, request=None):
         argv = [root/'writerlease-admin', '-action', action, '-cluster-config', credentials/'admin.json', '-endpoint', endpoint]
@@ -426,6 +728,59 @@ print(json.dumps(values))'''
         if item['process'].returncode:
             raise RuntimeError(item['name'] + ' rejected an expected outcome: ' + repr(result))
         return result
+
+    def launch_crosshost_delayed(name, file_name, payload, offset, barrier_name, expect, remote):
+        local_payload = root / (barrier_name + '.payload')
+        local_payload.write_bytes(payload)
+        if remote:
+            directory = remote_root + '/' + barrier_name
+            payload_path = remote_root + '/' + barrier_name + '.payload'
+            credentials_path = remote_root + '/credentials/client.json'
+            result_path = directory + '/result.json'
+            barrier_mkdir(directory, True)
+            copy_payload_to_remote(local_payload, payload_path)
+        else:
+            directory = root / barrier_name
+            payload_path = local_payload
+            credentials_path = credentials / 'client.json'
+            result_path = directory / 'result.json'
+            barrier_mkdir(directory, False)
+        item = start_helper(name, root/'delayed-writer', [
+            '-server', remote_gw if remote else local_gw, '-credentials', credentials_path,
+            '-route', 'proxy', '-barrier', directory, '-path', file_name,
+            '-payload', payload_path, '-offset', str(offset), '-marker', 'writer-put',
+            '-resume', 'writer-resume', '-result', result_path, '-expect', expect], remote=remote)
+        marker = directory + '/writer-put' if remote else directory / 'writer-put'
+        if remote:
+            remote_wait(marker, 90)
+        else:
+            wait(lambda: marker.exists(), name + ' reaches the first Data PUT', [item])
+        plan = barrier_json(directory + '/writer-plan.json' if remote else directory / 'writer-plan.json', remote)
+        assert plan['inode'] > 0 and plan['offset'] == offset and plan['bytes'] == len(payload), plan
+        signal_item(item, signal.SIGSTOP)
+        item['paused'] = True
+        return item, directory, plan, remote
+
+    def release_crosshost_delayed(item, directory, remote):
+        resume_path = (directory + '/writer-resume') if remote else (Path(directory) / 'writer-resume')
+        barrier_touch(resume_path, remote)
+        signal_item(item, signal.SIGCONT)
+        item['paused'] = False
+
+    def finish_crosshost_delayed(item, directory, remote):
+        wait(lambda: item['process'].poll() is not None,
+             item['name'] + ' exits after its delayed RPC', [item], seconds=60)
+        result_path = directory + '/result.json' if remote else Path(directory) / 'result.json'
+        if not barrier_exists(result_path, remote):
+            raise RuntimeError(item['name'] + ' produced no result; log=' + str(root/(item['name']+'.log')))
+        result = barrier_json(result_path, remote)
+        if item['process'].returncode:
+            raise RuntimeError(item['name'] + ' rejected an expected outcome: ' + repr(result))
+        return result
+
+    def resume_crosshost_delayed(item, directory, remote):
+        release_crosshost_delayed(item, directory, remote)
+        return finish_crosshost_delayed(item, directory, remote)
 
     def statuses():
         values = {}
@@ -498,8 +853,144 @@ print(json.dumps(values))'''
                 '--heartbeat', '200ms', '--mesh-key', mesh_key]
         return start('data-'+str(i+1), argv, remote=is_remote and not args.local_only)
 
+    def run_crosshost_multiwriter(leader_index):
+        result = report['crosshost_multiwriter']
+        result['status'] = 'running'
+        (root/'crosshost-window-seed').write_bytes(delayed_seed)
+        sdk('write', 'crosshost-windows.bin', payload_file=root/'crosshost-window-seed')
+        sdk('read-full', 'crosshost-windows.bin', payload_file=root/'crosshost-window-seed')
+        step('submit two different 1 MiB windows of one inode from two hosts')
+        local_writer, local_barrier, local_plan, local_remote = launch_crosshost_delayed(
+            'crosshost-window-local', 'crosshost-windows.bin', delayed_old, 0,
+            'crosshost-window-local-barrier', 'success', False)
+        remote_writer, remote_barrier, remote_plan, remote_remote = launch_crosshost_delayed(
+            'crosshost-window-remote', 'crosshost-windows.bin', delayed_new, delayed_window,
+            'crosshost-window-remote-barrier', 'success', True)
+        assert local_plan['inode'] == remote_plan['inode'], (local_plan, remote_plan)
+        local_snapshot, local_lease = matching_lease(meta_bases[leader_index], local_plan)
+        remote_snapshot, remote_lease = matching_lease(meta_bases[leader_index], remote_plan)
+        assert local_snapshot['fence'] == remote_snapshot['fence'], (local_snapshot, remote_snapshot)
+        release_crosshost_delayed(local_writer, local_barrier, local_remote)
+        release_crosshost_delayed(remote_writer, remote_barrier, remote_remote)
+        local_result = finish_crosshost_delayed(local_writer, local_barrier, local_remote)
+        remote_result = finish_crosshost_delayed(remote_writer, remote_barrier, remote_remote)
+        assert local_result['outcome'] == remote_result['outcome'] == 'success', (local_result, remote_result)
+        expected_windows = delayed_old + delayed_new
+        (root/'crosshost-window-expected').write_bytes(expected_windows)
+        readback = sdk('read-full', 'crosshost-windows.bin', payload_file=root/'crosshost-window-expected')
+        result['two_host_windows'] = {
+            'inode': local_plan['inode'], 'local_plan': local_plan, 'remote_plan': remote_plan,
+            'local_result': local_result, 'remote_result': remote_result,
+            'local_lease': local_lease, 'remote_lease': remote_lease,
+            'local_barrier': str(local_barrier), 'remote_barrier': str(remote_barrier),
+            'fence_before': local_snapshot['fence'], 'readback': readback,
+            'sha256': hashlib.sha256(expected_windows).hexdigest(),
+        }
+        result['checks'].append('two independent SDK processes, one on each physical host, committed different 1 MiB windows of the same inode; a full third read returned both windows')
+        step('append fixed records to one inode from independent SDK processes on both hosts')
+        (root/'empty-payload').write_bytes(b'')
+        sdk('write', 'append.log', payload_file=root/'empty-payload')
+        append_workers, append_records, append_size = 2, 4, 4096
+        append_local_dir = root/'crosshost-append-local'
+        append_remote_dir = remote_root + '/crosshost-append-remote'
+        barrier_mkdir(append_local_dir, False)
+        barrier_mkdir(append_remote_dir, True)
+        local_append_item = start_helper('crosshost-append-local', root/'append-client', [
+            '-server', local_gw, '-credentials', credentials/'client.json', '-route', 'proxy',
+            '-adapter', 'native', '-barrier', append_local_dir, '-worker', '0',
+            '-records', str(append_records), '-size', str(append_size),
+            '-result', append_local_dir/'result.json'], remote=False)
+        remote_append_item = start_helper('crosshost-append-remote', root/'append-client', [
+            '-server', remote_gw, '-credentials', remote_root+'/credentials/client.json', '-route', 'proxy',
+            '-adapter', 'native', '-barrier', append_remote_dir, '-worker', '1',
+            '-records', str(append_records), '-size', str(append_size),
+            '-result', append_remote_dir+'/result.json'], remote=True)
+        wait(lambda: (append_local_dir/'ready-0').exists(), 'local append client is ready',
+             [local_append_item])
+        remote_wait(append_remote_dir + '/ready-1', 30)
+        barrier_touch(append_local_dir/'start', False)
+        barrier_touch(append_remote_dir + '/start', True)
+        wait(lambda: local_append_item['process'].poll() is not None and remote_append_item['process'].poll() is not None,
+             'both cross-host append clients exit', [local_append_item, remote_append_item], seconds=90)
+        if local_append_item['process'].returncode or remote_append_item['process'].returncode:
+            raise RuntimeError('an append client failed; inspect '+str(root/'crosshost-append-*.log'))
+        local_receipts = barrier_json(append_local_dir/'result.json', False)
+        remote_receipts = barrier_json(append_remote_dir+'/result.json', True)
+        append_image = compose_append(local_receipts + remote_receipts, append_workers,
+                                      append_records, append_size)
+        (root/'crosshost-append-expected').write_bytes(append_image)
+        append_readback = sdk('read-full', 'append.log', payload_file=root/'crosshost-append-expected')
+        result['two_host_append'] = {
+            'receipts': local_receipts + remote_receipts, 'bytes': len(append_image),
+            'local_barrier': str(append_local_dir), 'remote_barrier': append_remote_dir,
+            'local_result': str(append_local_dir/'result.json'),
+            'remote_result': append_remote_dir+'/result.json',
+            'sha256': hashlib.sha256(append_image).hexdigest(), 'readback': append_readback,
+        }
+        result['checks'].append('both hosts appended four records through the atomic appender; 16 non-overlapping offsets cover the complete 32 KiB file and match a full read')
+        step('exactly revoke a writer paused on the remote host and require ESTALE')
+        (root/'crosshost-revoke-seed').write_bytes(delayed_seed)
+        sdk('write', 'crosshost-revoke.bin', payload_file=root/'crosshost-revoke-seed')
+        revoke_writer, revoke_barrier, revoke_plan, revoke_remote = launch_crosshost_delayed(
+            'crosshost-revoke-writer', 'crosshost-revoke.bin', delayed_old, 0,
+            'crosshost-revoke-barrier', 'stale', True)
+        revoke_snapshot, revoke_lease = matching_lease(meta_bases[leader_index], revoke_plan)
+        revoked = admin('revoke', meta_bases[leader_index], {
+            'id': revoke_lease['id'], 'epoch': revoke_lease['epoch'], 'fence': revoke_lease['fence'],
+            'reason': 'cross-host multiwriter exact revoke acceptance'})
+        assert revoked['revoked'] == 1 and revoked['fence'] == revoke_lease['fence'], revoked
+        revoke_result = resume_crosshost_delayed(revoke_writer, revoke_barrier, revoke_remote)
+        assert revoke_result['outcome'] == 'stale' and 'writer lease' in revoke_result.get('error', '').lower(), revoke_result
+        revoke_readback = sdk('read-full', 'crosshost-revoke.bin', payload_file=root/'crosshost-revoke-seed')
+        result['exact_revoke'] = {'lease': revoke_lease, 'fence_before': revoke_snapshot['fence'],
+                                  'revoked': revoked, 'result': revoke_result, 'readback': revoke_readback,
+                                  'barrier': str(revoke_barrier), 'remote_writer': revoke_remote}
+        result['checks'].append('a remote-host SDK writer paused before its first real Data PUT held one durable lease; exact id/epoch/fence revoke made its resumed commit ESTALE and preserved the old body')
+        step('SIGKILL the active Meta, require the new leader FenceAll, and resume the old writer')
+        (root/'crosshost-fence-seed').write_bytes(delayed_seed)
+        sdk('write', 'crosshost-fence.bin', payload_file=root/'crosshost-fence-seed')
+        fence_writer, fence_barrier, fence_plan, fence_remote = launch_crosshost_delayed(
+            'crosshost-fence-writer', 'crosshost-fence.bin', delayed_old_failover, 0,
+            'crosshost-fence-barrier', 'error', False)
+        fence_snapshot, fence_lease = matching_lease(meta_bases[leader_index], fence_plan)
+        stop(meta_nodes[leader_index], signal.SIGKILL)
+        replacement = leader(exclude=(leader_index,))
+        def fenced():
+            value = admin('list', meta_bases[replacement])
+            live = {record['id'] for record in (value.get('leases') or [])}
+            if fence_lease['id'] in live or value['fence'] <= fence_snapshot['fence']:
+                return None
+            return value
+        fenced_state = wait(fenced, 'replacement leader durably fences the paused cross-host writer')
+        sdk('read-full', 'crosshost-fence.bin', payload_file=root/'crosshost-fence-seed')
+        fence_result = resume_crosshost_delayed(fence_writer, fence_barrier, fence_remote)
+        assert fence_result['outcome'] != 'success', fence_result
+        fence_readback = sdk('read-full', 'crosshost-fence.bin', payload_file=root/'crosshost-fence-seed')
+        sdk('write', 'crosshost-after-fence.bin', payload_file=root/'crosshost-window-seed')
+        sdk('read-full', 'crosshost-after-fence.bin', payload_file=root/'crosshost-window-seed')
+        result['leader_fence'] = {
+            'killed_leader': leader_index+1, 'replacement_leader': replacement+1,
+            'paused_lease': fence_lease, 'fence_before': fence_snapshot['fence'],
+            'fenced_state': fenced_state, 'old_writer': fence_result,
+            'old_window_readback': fence_readback, 'barrier': str(fence_barrier),
+            'remote_writer': fence_remote,
+        }
+        result['checks'].append('SIGKILL of the active Meta elected a replacement whose durable FenceAll removed the paused generation; the resumed old writer could not publish and a fresh writer read/write succeeded')
+        result['status'] = 'passed'
+        result['executed'] = True
+        return replacement
+
     try:
         report['go_build_info'] = subprocess.run(['go', 'version', '-m', str(binary)], capture_output=True, text=True, check=True, timeout=20).stdout
+        product_build = build_info_fields(report['go_build_info'])
+        report['product_build'] = product_build
+        if args.crosshost_multiwriter:
+            if product_build.get('vcs.revision') != source_revision:
+                raise RuntimeError('product binary revision does not match the clean source: ' +
+                                   repr(product_build.get('vcs.revision')) + ' != ' + source_revision)
+            if product_build.get('vcs.modified') != 'false':
+                raise RuntimeError('product binary was built from a modified worktree: ' +
+                                   repr(product_build.get('vcs.modified')))
         if args.local_only:
             remote_root = str(root)
         else:
@@ -514,6 +1005,23 @@ print(json.dumps(values))'''
             ssh(['chmod', '700', remote_root+'/compactfs'])
             copied = ssh(['python3', '-c', 'import hashlib,sys;print(hashlib.blake2b(open(sys.argv[1],"rb").read()).hexdigest())', remote_root+'/compactfs'], capture_output=True, text=True).stdout.strip()
             assert copied == report['binary_blake2b'], 'remote binary differs'
+            remote_sha256 = ssh(['python3', '-c', 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())', remote_root+'/compactfs'], capture_output=True, text=True).stdout.strip()
+            assert remote_sha256 == report['binary_sha256'], 'remote binary SHA-256 differs'
+            report['remote_binary_sha256'] = remote_sha256
+        report['hosts'] = {'local': host_identity('local')}
+        if not args.local_only:
+            report['hosts']['remote'] = host_identity('remote')
+            remote_processes = ssh(['ps', '-eo', 'pid=,args='], capture_output=True, text=True).stdout
+            remote_benchmarks = cap1m_conflicts(remote_processes, -1)
+            report['preflight']['remote_active_cap1m'] = remote_benchmarks
+            if args.crosshost_multiwriter:
+                if remote_benchmarks:
+                    raise RuntimeError('refusing two-host acceptance while remote cap1m is active: ' +
+                                       repr(remote_benchmarks))
+                if report['hosts']['local']['boot_id'] == report['hosts']['remote']['boot_id']:
+                    raise RuntimeError('local and remote endpoints resolve to the same boot ID')
+        if args.crosshost_multiwriter:
+            report['crosshost_multiwriter']['hosts'] = report['hosts']
         local_gw_port, remote_gw_port = port(), port(True)
         local_gw = 'http://'+args.local_address+':'+str(local_gw_port)
         remote_gw = 'http://'+remote_ip+':'+str(remote_gw_port)
@@ -570,10 +1078,36 @@ print(json.dumps(values))'''
         (root/'probe.go').write_text(PROBE)
         subprocess.run(['go', 'build', '-trimpath', '-o', str(root/'probe'), str(root/'probe.go')], cwd=Path(__file__).resolve().parent.parent,
                        env=dict(os.environ, CGO_ENABLED='0', GOWORK='off'), check=True, timeout=120)
-        for name in ('delayed-writer', 'renewed-writer', 'writerlease-admin'):
+        helper_names = ['delayed-writer', 'renewed-writer', 'writerlease-admin']
+        if args.crosshost_multiwriter:
+            helper_names.append('append-client')
+        report['helper_binaries'] = {}
+        for name in helper_names:
             subprocess.run(['go', 'build', '-trimpath', '-o', str(root/name), str(Path(__file__).resolve().parent/('verify-'+name+'.go'))],
                            cwd=Path(__file__).resolve().parent.parent,
                            env=dict(os.environ, CGO_ENABLED='0', GOWORK='off'), check=True, timeout=120)
+            report['helper_binaries'][name] = {'path': str(root/name), 'sha256': sha256_path(root/name)}
+        if args.crosshost_multiwriter:
+            assert remote_root
+            for name in ('delayed-writer', 'append-client'):
+                local_helper, remote_helper = root/name, remote_root+'/'+name
+                subprocess.run(['scp', '-q', str(local_helper), args.remote_host+':'+remote_helper], check=True, timeout=90)
+                ssh(['chmod', '700', remote_helper])
+                remote_digest = ssh(['python3', '-c', 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())', remote_helper], capture_output=True, text=True).stdout.strip()
+                assert remote_digest == report['helper_binaries'][name]['sha256'], 'remote helper SHA-256 differs: '+name
+                report['helper_binaries'][name]['remote_path'] = remote_helper
+                report['helper_binaries'][name]['remote_sha256'] = remote_digest
+            client_credential = remote_root+'/credentials/client.json'
+            subprocess.run(['scp', '-q', str(credentials/'client.json'), args.remote_host+':'+client_credential], check=True, timeout=30)
+            ssh(['chmod', '600', client_credential])
+            credential_sha256 = sha256_path(credentials/'client.json')
+            remote_credential_sha256 = ssh([
+                'python3', '-c',
+                'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())',
+                client_credential], capture_output=True, text=True).stdout.strip()
+            assert remote_credential_sha256 == credential_sha256, 'remote client credentials differ'
+            report['crosshost_multiwriter']['helpers'] = report['helper_binaries']
+            report['crosshost_multiwriter']['client_credential_sha256'] = credential_sha256
         payload = random.Random(20261109).randbytes(args.mib*1048576)
         (root/'payload').write_bytes(payload)
         report['dataset_blake2b'] = hashlib.blake2b(payload).hexdigest()
@@ -765,16 +1299,28 @@ print(json.dumps(values))'''
             report['checks'].append('with no connected majority no read or write is confirmed; healing preserves the two confirmed files and both rejected names remain absent')
         else:
             report['checks'].append('three physical Meta members replicate over HMAC WebSockets addressed only by public owner gateway routes; RF3 remote Data bytes stream through gateways and match')
-        step('kill owned active Meta and wait for automatic quorum failover')
-        stop(meta_nodes[first_leader], signal.SIGKILL)
-        next_leader = leader(exclude=(first_leader,))
+            if args.crosshost_multiwriter:
+                replacement = run_crosshost_multiwriter(first_leader)
+                report['crosshost_multiwriter']['replacement_leader'] = replacement+1
+                report['checks'].append('the explicit two-host Multi-Writer phase passed its window, append, revoke and leader-fence checks')
+        if args.crosshost_multiwriter:
+            next_leader = leader(exclude=(first_leader,))
+            expected = report['crosshost_multiwriter']['replacement_leader']-1
+            if next_leader != expected:
+                raise RuntimeError('cross-host leader changed after the explicit SIGKILL phase: ' +
+                                   repr((expected, next_leader)))
+            report['checks'].append('the replacement elected by the explicit two-host Meta SIGKILL remains active and accepts new SDK traffic')
+        else:
+            step('kill owned active Meta and wait for automatic quorum failover')
+            stop(meta_nodes[first_leader], signal.SIGKILL)
+            next_leader = leader(exclude=(first_leader,))
+            report['checks'].append('SIGKILL of the active Meta elects a new quorum leader without external fencing commands; fresh authenticated sessions read confirmed data and commit new RF3 data')
         report['failover_leader'] = next_leader+1
         if args.local_only:
             wait_data(next_leader)
         sdk('read', 'before-failover')
         sdk('write', 'after-failover')
         sdk('read', 'after-failover')
-        report['checks'].append('SIGKILL of the active Meta elects a new quorum leader without external fencing commands; fresh authenticated sessions read confirmed data and commit new RF3 data')
         meta_nodes[first_leader] = start_meta(first_leader)
         wait(lambda: len(statuses()) == 3 and all(v.get('ready') for v in statuses().values()), 'old Meta native prefix catches up')
         step('remove stopped Meta runtime from service and rebuild from surviving quorum')
@@ -858,16 +1404,29 @@ print(json.dumps(before))'''
         report['checks'].append('a failed Data is replaced by the healthy spare through background durable-copy/CAS repair; stopped applied Meta index has three distinct replicas per object and excludes the dead node')
         sdk('read', 'before-failover')
         sdk('read', 'after-failover')
-        sdk('read', 'delayed-window.bin', payload_file=root/'delayed-seed')
-        sdk('read-range', 'failover-window.bin', payload_file=root/'delayed-new', offset=0)
-        sdk('read-range', 'failover-window.bin', payload_file=root/'delayed-seed-1', offset=delayed_window)
-        report['checks'].append('after Meta SIGKILL/reopen, authority-only loss and RF3 repair, the revoked writer window is still absent while the fenced-generation writer window remains committed')
+        if args.local_only:
+            sdk('read', 'delayed-window.bin', payload_file=root/'delayed-seed')
+            sdk('read-range', 'failover-window.bin', payload_file=root/'delayed-new', offset=0)
+            sdk('read-range', 'failover-window.bin', payload_file=root/'delayed-seed-1', offset=delayed_window)
+            report['checks'].append('after Meta SIGKILL/reopen, authority-only loss and RF3 repair, the revoked writer window is still absent while the fenced-generation writer window remains committed')
+        if args.crosshost_multiwriter:
+            result = report['crosshost_multiwriter']
+            result['recovery'] = {
+                'windows': sdk('read-full', 'crosshost-windows.bin', payload_file=root/'crosshost-window-expected'),
+                'append': sdk('read-full', 'append.log', payload_file=root/'crosshost-append-expected'),
+                'revoked_writer': sdk('read-full', 'crosshost-revoke.bin', payload_file=root/'crosshost-revoke-seed'),
+                'fenced_writer': sdk('read-full', 'crosshost-fence.bin', payload_file=root/'crosshost-fence-seed'),
+            }
+            report['checks'].append('after Meta restart, partial authority loss and RF3 repair, all two-host windows, append records, revoked body and fenced body read back intact')
         report['final_status'] = statuses()
         report['remote_services'] = discover(remote_gw)['services']
         report['success'] = True
         step('all consensus, recovery and complete gateway stream checks passed')
     except BaseException as error:
         report['error'] = repr(error)
+        if args.crosshost_multiwriter:
+            report['crosshost_multiwriter']['status'] = 'failed'
+            report['crosshost_multiwriter']['failures'].append(repr(error))
         step('failed: '+repr(error))
         raise
     finally:
@@ -877,11 +1436,36 @@ print(json.dumps(before))'''
                 stop(item)
             except BaseException as error:
                 cleanup.append(item['name']+': '+repr(error))
+        residual = []
+        if args.crosshost_multiwriter:
+            for item in processes:
+                if not item.get('identity'):
+                    cleanup.append(item['name']+': missing captured process identity')
+                    continue
+                try:
+                    if residual_item(item):
+                        residual.append(item['identity'])
+                except BaseException as error:
+                    cleanup.append(item['name']+': residual verification failed: '+repr(error))
+            if residual:
+                cleanup.append('owned process residuals: '+repr([(item['host'], item['pid']) for item in residual]))
+            report['cleanup'] = {
+                'status': 'clean' if not residual and not cleanup else 'failed',
+                'owned_process_count': len(processes),
+                'residual_owned_processes': residual,
+                'processes': [{'name': item['name'], 'stopped': bool(item.get('stopped')),
+                               'identity': item.get('identity')} for item in processes],
+                'remote_runtime_preserved_for_evidence': remote_root if not args.local_only else None,
+            }
         for link in links.values():
             try:
                 link.close()
             except BaseException as error:
                 cleanup.append('Raft relay '+str(link.port)+': '+repr(error))
+        if args.crosshost_multiwriter and 'cleanup' in report:
+            if cleanup and report['cleanup'].get('status') == 'clean':
+                report['cleanup']['status'] = 'failed'
+            report['cleanup']['errors'] = cleanup
         for logfile in logs:
             logfile.close()
         if cleanup:

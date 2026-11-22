@@ -189,7 +189,7 @@ compactfs/
 | Meta离线新组与完整日志恢复 | [genesis](../fs/cluster/authority/weighted_genesis.go)、[恢复材料命令](../cmd/server/raft_recovery.go)、[完整及单空间回归](../cmd/server/raft_backup_e2e_test.go)、[恢复指南](../docs/weighted-meta-recovery.md) |
 | DataVolume逻辑定位与去重 | [卷表与精确表示](../fs/cluster/placement/volumes.go)、[分配与发布](../fs/cluster/placement/transaction.go)、[客户端批量探测](../fs/cluster/files/direct_client.go)、[设计与限制](../docs/data-volume.md) |
 | Data修复、迁移、GC与备份保护 | [维护CLI/循环](../cmd/server/maintenance.go)、[全空间根](../cmd/server/roots.go)、[备份生命周期](../cmd/server/backup_protection.go)、[单空间备份CLI](../cmd/server/namespace_backup.go) |
-| 集群命令与部署 | [cmd/server/command.go](../cmd/server/command.go)、[admin Raft compaction](../cmd/server/raft.go)、[协调备份](../cmd/server/backup.go)、[Raft部署](../docs/weighted-deployment.md)、[两机仅网关公开回归](../scripts/verify-weighted-cluster.py)、[跨机证据](../docs/weighted-crosshost-validation-20261109.md) |
+| 集群命令与部署 | [cmd/server/command.go](../cmd/server/command.go)、[admin Raft compaction](../cmd/server/raft.go)、[协调备份](../cmd/server/backup.go)、[Raft部署](../docs/weighted-deployment.md)、[两机仅网关公开与显式 Multi-Writer 回归](../scripts/verify-weighted-cluster.py)、[跨机基础证据](../docs/weighted-crosshost-validation-20261109.md)、[两机 Multi-Writer 运行契约](../docs/multiwriter-crosshost-validation.md) |
 | 核心配置、创建和关闭 | [fs/core/filesystem.go](../fs/core/filesystem.go) |
 | 公共配置、可重用选项及各导出对照 | [fs/option/config.go](../fs/option/config.go)、[option.go](../fs/option/option.go)、[README](../fs/option/README.md)、[跨导出验证](../fs/option/export_test.go) |
 | 文件句柄、Stat/SetAttr/Truncate/CloseLocal 与读取结果所有权 | [handle.go](../fs/core/handle.go)、[file.go](../fs/core/file.go)、[result.go](../fs/core/result.go) |

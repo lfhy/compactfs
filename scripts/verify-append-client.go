@@ -78,6 +78,7 @@ func run() (result error) {
 	worker := flag.Int("worker", -1, "distinct writer index")
 	records := flag.Int("records", 6, "writes per process")
 	size := flag.Int("size", 256<<10, "record bytes")
+	resultPath := flag.String("result", "", "optional JSON result file")
 	flag.Parse()
 	if *server == "" || *credentials == "" || *barrier == "" || *worker < 0 || *worker > 25 || *records < 1 || *records > 1000 || *size < 64 || *size > 4<<20 {
 		return errors.New("invalid append workload")
@@ -168,7 +169,17 @@ func run() (result error) {
 		}
 		out = append(out, receipt{*worker, i, offset, n})
 	}
-	return json.NewEncoder(os.Stdout).Encode(out)
+	encoded, err := json.Marshal(out)
+	if err != nil {
+		return err
+	}
+	if *resultPath != "" {
+		if err := os.WriteFile(*resultPath, append(encoded, '\n'), 0600); err != nil {
+			return err
+		}
+	}
+	_, err = fmt.Fprintln(os.Stdout, string(encoded))
+	return err
 }
 
 func main() {

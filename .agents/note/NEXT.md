@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 两物理主机 Multi-Writer runner 已完成静态实现与 9 项无负载单测，仍未执行真实跨机阶段。cap1m 结束后先确认工作树干净，再按 `docs/multiwriter-crosshost-validation.md` 构建并运行 `--crosshost-multiwriter --yes`；只以 `report.success=true`、双 host 进程身份、`crosshost_multiwriter.status=passed` 和 `cleanup.status=clean` 判定通过。失败或未运行不得回填总体验收矩阵；本阶段使用 Meta SIGKILL 触发 FenceAll，不是受控跨机网络分区。
+
 - 2026-11-23 新 harness 已增加每 stage host-interface 网络计数并保持 Python 22 项测试通过；正式 evidence 将从该提交后的干净 worktree 构建，报告只把网络字段解释为共享主机/lo 计数。已运行的 cap1m 和旧 bd7d4b6 evidence 均无该字段，不能回填。
 
 - 2026-11-23 Writer Lease ratchet 已完成并提交 `133eefe`：同一 leader Manager 使用不可回退的 `max(previousEffective, wall, anchorWall+monotonicElapsed)`；真实单节点 Authority+Raft 回归覆盖向前/向后墙钟步、suspend、monotonic 到期、Renew epoch 和并发读取，replica external commit 覆盖过期 admission。由于 cap1m 正在 disk4 运行，本步只运行目标普通/race/vet，未启动三进程或正式负载。下一步可在独立窗口用受控 OS/VM 改钟验证真实 NTP step、suspend/resume 与 Manager 重开后的绝对期限边界；若要求跨重启严格 TTL，需要先设计可版本化的持久时钟锚点，不能沿用当前“磁盘格式不变”的前提。
