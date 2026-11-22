@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-22：`InstallSnapshotBase` 只重建 Authority bbolt 基线，不安装 Raft hard state/WAL、namespace DB 或 placement DB，也不执行 trusted leader activation。它要求调用方已经拥有可信 v2 snapshot；生产启动仍需从 pending Raft snapshot 执行完整顺序、拒绝半恢复服务并验证 tail。替换使用 hard-link backup 和两个目录 fsync，但测试通过进程内数据库/取消/中间产物覆盖，尚未注入真实掉电或目录 fsync 返回失败；stale `.authority.db.install-*` 不是权威状态，当前不自动清理。
+
 - 2026-11-22：Array per-object 可变锁以 fail-closed 处理 crash：若持锁进程崩溃或锁对象 Delete 失败，后续同 key 的 Put/PutImmutable/Delete/Repair 会返回 `ErrArrayBusy`，当前没有 TTL、自动 owner 探测或经过停写确认的公共清理命令。释放是无条件 Delete，没有 fencing token 条件删除；人工清理必须在确认所有旧 owner 停止后进行。该锁依赖叶 `ImmutablePutter` 的跨进程条件创建语义；Afero 叶仍只保证单实例，旧二进制忽略锁，混跑不安全。锁也不能识别升级前已分叉的成员提交记录，`readRecord` 仍取配置顺序第一个有效记录，Repair 可能选旧副本。真实 S3 条件路径仅由本地签名服务验证，尚未接真实云 bucket；读取、List 和 Stat 的并发语义也不由该锁串行化。见[验证](../docs/array-multiwriter-lock-validation.md)。
 
 - 2026-11-22：admin `authority.snapshot.create`/`cpfs server snapshot create` 只能生成当前 Meta leader 的本机持久 `CPFSAUS1` 检查点，不能安装远端快照、裁剪 WAL 或证明 follower/native 可恢复。远端生产追赶仍缺可信 source identity provenance、源 payload SHA 与 rebase 后 local candidate Bytes/SHA 的分离校验，以及活动 Store fresh native 替换；在这些完成前不能启用 InstallSnapshot/WAL compaction。

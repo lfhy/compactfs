@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-22 更新：Authority journal 基线安装原语已完成真实 bbolt 测试，但尚未接入生产 `MetaServer.Run`。下一步在取得并验证 durable pending Raft snapshot 后，停止/关闭临时 Authority，调用 `InstallSnapshotBase`，重开 Authority，再安装 namespace/placement fresh native、注册 participants/writerlease，最后 Start Raft 重放 tail；任一失败必须关闭准入并保留旧 target/backup。随后 review placement active Store fresh restore，补可信 placement source identity，再完成真实三进程 follower 追赶。
+
 - 2026-11-22 更新：本步已增加 admin `authority.snapshot.create` 与 `cpfs server snapshot create`，只创建本机持久检查点，不启用远端安装或 WAL 裁剪。阵列多 Writer 可变对象已增加真实 Local 验证的 per-object 条件锁，Repair/Delete 复活已修复；剩余是锁 crash 残留的离线清理流程、旧二进制/Afero 跨进程边界以及阵列级压力和百万级基准。本机 pending-cut 接线已由 `a8ee1e0`/`1951598` 完成；随后启动事务修复补齐 rollback 完成态/旧 journal 迁移、exact-cut 幂等、真实 writerlease validator 和 authority 路径嵌套拒绝。`utils/raft` bounded InstallSnapshot primitive 已由 `b927ef3` 提交，随后独立复核提交补齐 durable commit/发布窗口/restore 失败/有界读取证据。placement 跨路径双身份安装与 participant restore 已由 `57fdf48`/`b623496` 提供；下一步在生产从可信 provenance 传入 source identity、按最终 local candidate Bytes/SHA 校验并完成活动 Store fresh native 替换，之后才启用远端追赶；最后才做 WAL compaction。
 
 1. 先读根 AGENTS、CURRENT、ISSUES、最近提交和[验证环境](../../docs/multiwriter-environment.md)，检查 git status。

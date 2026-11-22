@@ -93,6 +93,23 @@ v1 `CPFSAUS1` 仍由新 binary 解码和本机恢复；v1 携带 journal 字段�
 
 writerlease 的 `New` 已注册 participant，`CaptureSnapshot` 将完整 `SnapshotState` 绑定到 Authority cut；restore 只安装到 fresh manager。真实单节点加权 Raft 测试覆盖了 Fence/Acquire/Renew/精确 Revoke 后创建 snapshot、继续追加 tail、关闭重开并自动 restore，再验证 tail 只 Apply 一次、活动 lease/绝对期限保持、撤销 token 仍 stale。另一个 Authority 测试用两个 fake domain 验证 capture 阻塞普通 Commit、domain watermark、head 与 payload 校验，以及缺失 participant 时拒绝创建。
 
+## Authority journal 基线安装
+
+`authority.InspectSnapshotForConfig` 仅验证 v2 `CPFSAUS1` 与 destination 的 cluster/peer/incarnation/epoch 和 source Raft cut，不去比对本地保留 journal；`InstallSnapshotBase` 再把它重建为一个真实 bbolt Authority 基线。source 与 destination 可使用不同 NodeID；source Authority 必须处于零动态状态的完整 follower cut，journal/domain image/watermark 必须一致。已有目标只允许相同 committed prefix 被替换；本地已 ahead 或同序号历史不同都会 fail closed，目标字节不变。
+
+替换不把旧 authority 路径先移走：先对旧 inode 创建唯一 `.backup-*` hard link 并 fsync 目录，再把已 `Sync`/关闭/重新验证的 `.install-*` 文件原子 rename 到固定 target，最后再次 fsync 目录。崩溃最多留下旧 target、新 target 或额外 backup link，不会留下 target 缺失；exact-cut 重试只重做目录屏障，不创建新 backup。安装失败保留旧 target 和 backup 供检查，私有未发布 install 文件不是权威状态。
+
+测试使用真实单节点加权 Raft 生成 v2 cut，再安装到另一个 NodeID、另一个绝对路径；覆盖空目标、旧 target 保留 inode、ahead/分叉零改动、损坏/错身份/legacy/journal watermark 拒绝、1025 条含 abort 的 journal、预取消和事务中第 1024 条后的取消、exact-cut 幂等。`OpenWithSnapshot` 是“安装后打开”的组合入口，不启动 Raft，也不安装 namespace/placement/Raft hard state。
+
+```bash
+CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority -run 'TestInstallSnapshotBase' -count=1
+CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/authority -run 'TestInstallSnapshotBase' -count=1
+CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority -count=1
+CGO_ENABLED=0 GOWORK=off go vet ./fs/cluster/authority
+```
+
+以上目标测试、Authority 包测试、race 与 vet 通过。该原语尚未接入 `MetaServer.Run`；生产启用仍须在 pending snapshot 验证后按“临时 Authority 关闭 → base 安装 → 重开 → fresh native 安装 → participant/writerlease 注册 → Start Raft 重放 tail”的顺序执行，任何一步失败都不得开放准入。
+
 ## Fresh namespace 安装原语
 
 `fs/meta.InstallFreshNamespace` 接受一个完整 namespace interchange 镜像，并把经过验证的 bbolt、Pebble 或 native 目标安装到不存在的新路径。调用方必须已经验证 Authority payload 的域身份；本 API 可在 `NamespaceExpectation` 中额外要求精确的字节长度和 SHA-256，二者必须同时给出或不给出。结构合法但内容被替换的镜像不能靠 bbolt meta checksum 发现，因此生产接线应使用这两个字段绑定 `CPFSAUS1` 的域长度/摘要。
