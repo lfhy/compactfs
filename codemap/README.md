@@ -4,6 +4,8 @@
 
 [同文件定位写验证](../docs/multiwriter-window-validation.md)展示两个 RF3 writer 可以同时上传 EOF 内的不同逻辑窗口，每次 Meta 持久事务只合并自己的引用；扩长、append、截断等仍走 inode 门禁。
 
+[commit admission](../fs/meta/commit_admission.go) 让严格 `replica.Engine` 在共享 Authority gate 的 prepare 阶段执行外部所有权检查；租约撤销与元数据提案因此不能被延迟请求穿插。未声明支持该能力的引擎显式拒绝带检查的 external commit。
+
 [近期性能基准](../docs/performance.md#近期可复核基准更新于2026-11-19)按冻结版本记录五盘Local/XFS、热元数据同轮XFS、命名修改长窗和eventual提交/复制；DataVolume仅有功能证据，未混入旧吞吐。README提供同源摘要，完整条件及原始JSON保留在各报告。
 
 [DataVolume 功能验证](../docs/data-volume-validation-20261118.md)记录全量 Go 检查、相关 race 与真实多进程 FUSE：重复文件不增加 Data payload、共享内容删除后可读、空间隔离及独立服务重启。保留失败尝试和路由就绪观察，尚无本功能跨机吞吐结论。

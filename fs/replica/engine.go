@@ -23,6 +23,10 @@ type Engine struct {
 	closeErr  error
 }
 
+// HonorsCommitAdmission marks the strict engine as supporting metadata
+// preconditions in the same authority transaction as Write/Apply.
+func (*Engine) HonorsCommitAdmission() {}
+
 // NewEngine registers the domain state machine and native watermark. On success
 // it transfers ownership of base; the authority remains borrowed.
 func NewEngine(base meta.Engine, authority *clustermeta.Authority, domain string) (*Engine, error) {
@@ -50,6 +54,14 @@ func (e *Engine) Update(ctx context.Context, fn func(meta.Tx) error) error {
 		return errors.New("nil metadata transaction")
 	}
 	_, err := e.authority.Transact(ctx, e.domain, func(ctx context.Context, _ uint64) ([]byte, error) {
+		// Transact runs prepare while holding the common authority gate. Check
+		// external ownership here so a revoke cannot interleave between a
+		// successful validation and this metadata proposal.
+		if check, ok := meta.CommitAdmissionFrom(ctx); ok {
+			if err := check(ctx); err != nil {
+				return nil, err
+			}
+		}
 		return meta.PrepareReplication(ctx, e.base, fn)
 	})
 	return err

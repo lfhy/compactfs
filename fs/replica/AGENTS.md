@@ -3,6 +3,7 @@
 继承[存储层约定](../AGENTS.md)与[根约定](../../AGENTS.md)。
 
 - `Engine` 真正实现 `meta.Engine`，将 Update 的确定 edits 提交到共享 `authority.Authority`；构造时注册 Apply 和 native watermark。不保留旧 `meta.ReplicatedEngine` API 或转发。
+- `Engine` 识别 `meta.WithCommitAdmission`：检查在 `Authority.Transact` 的 prepare 内执行，因而与持久 Lease 撤销处于同一全局门禁；拒绝时不生成批次，允许时才编码并提案。该可选 precondition 只由会兑现它的严格引擎声明，其他引擎不提供虚假 fencing。
 - 批次编码、原子修改及 marker 属于 `meta.PrepareReplication` / `ApplyReplication`；本包只连接 Authority 的注册、串行提交、读屏障和错误边界。`meta.ErrReplicationSequence` 在此转换为 Authority 的序号错误。
 - 当前批次为 version 6，包含 DataVolume 定位字段；Home 身份资格检查使用同版本空批次，不允许旧批次绕过格式拒绝。
 - 不实现 AsyncUpdater：Namespace RAM 只能在 Authority 确认提交及本机持久 Apply 后发布。namespace 与 placement 继续共享同一个有序应用日志；全局序号跨域/abort 允许跳号。

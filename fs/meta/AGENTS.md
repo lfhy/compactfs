@@ -1,5 +1,7 @@
 # meta：命名空间与事务引擎
 
+`WithCommitAdmission` 为单次元数据事务附加可选所有权前置条件；严格复制引擎必须在共享 Authority gate 内、编码并追加业务批次之前执行。条件被拒绝时不能生成或发布元数据批次。普通内存/eventual 引擎不自行承诺该能力，调用方依靠引擎能力标记确保 FUSE、Afero、blk 与 Native 的外部提交不会被未兑现的 fencing 放行。
+
 RENAME 的 AVL 节点复用与普通文件最终一次属性发布均未采用：[微优化完整筛选](../../docs/metadata-rename-micro-screen-20261117.md)保留 108/24/12 样本与组件两轮，唯一确认配对 +2.58% 未达采前门且 P95 回退；主线仍原目录 delete/insert 与 rename 发布流程，UNLINK 的已采用优化另行记录。
 
 按目录放宽 RENAME/UNLINK 准入的外部候选未采用：[真实 FUSE 筛选](../../docs/metadata-topology-admission-screen-20261117.md)中 100k UNLINK 未复现短窗收益、并发 RENAME 的 P95 变差；主线保留原串行修改及 owner 门禁。不同目录可并行的正确性证明不等于实际吞吐收益。

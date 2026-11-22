@@ -117,3 +117,5 @@
 `AtomicAppender` 是远端 DataFile 的可选能力，不扩宽本地接口及其 fsync 合约。外部 chunk 确认通过 `CommitExternalBefore` 在实际 namespace mutation callback 内复核租约期限，再以完整版本 CAS 原子发布全部映射；过期等待者不得发布，已准入的持久事务可晚于期限完成。系统不在网络层重放丢回复的追加。
 
 `CommitExternalWindow` 只发布已存在范围内的一个窗口：同样在实际 mutation callback 复核期限，CAS 比较当时 EOF 与该窗口的完整旧 `chunk.Ref`（空洞为空引用），保留其他窗口与当前属性。调用方必须协调会改变 EOF 或 inode 生命周期的操作；历史记录、引用计数和元数据持久边界不变。
+
+`CommitExternalBeforeAdmitted` / `CommitExternalWindowAdmitted` 可把调用方所有权检查附加到同一元数据事务。只接受声明支持 `CommitAdmission` 的严格引擎；检查与权威日志 prepare 在同一门禁中执行，普通本地引擎显式拒绝而不是静默忽略。旧方法保留无附加检查的兼容路径。

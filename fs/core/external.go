@@ -80,7 +80,15 @@ func (f *File) CommitExternal(ctx context.Context, version string, size int64, p
 // mutation admission callback. An admitted transaction can finish after the
 // deadline; a transaction waiting for admission cannot use an expired plan.
 func (f *File) CommitExternalBefore(ctx context.Context, version string, size int64, patches []ExternalChunk, expires time.Time) (meta.Entry, error) {
-	return f.commitExternal(ctx, size, patches, expires, func(e meta.Entry) bool {
+	return f.commitExternal(ctx, size, patches, expires, nil, func(e meta.Entry) bool {
+		return ExternalVersion(e) == version
+	})
+}
+
+// CommitExternalBeforeAdmitted adds an ownership check evaluated inside the
+// strict metadata engine's common authority gate.
+func (f *File) CommitExternalBeforeAdmitted(ctx context.Context, version string, size int64, patches []ExternalChunk, expires time.Time, admit meta.CommitAdmission) (meta.Entry, error) {
+	return f.commitExternal(ctx, size, patches, expires, admit, func(e meta.Entry) bool {
 		return ExternalVersion(e) == version
 	})
 }
@@ -90,12 +98,18 @@ func (f *File) CommitExternalBefore(ctx context.Context, version string, size in
 // The authority must coordinate exclusive operations (including truncate)
 // against window leases; the comparison here is included in the transaction.
 func (f *File) CommitExternalWindow(ctx context.Context, size int64, previous chunk.Ref, patch ExternalChunk, expires time.Time) (meta.Entry, error) {
+	return f.CommitExternalWindowAdmitted(ctx, size, previous, patch, expires, nil)
+}
+
+// CommitExternalWindowAdmitted is CommitExternalWindow with an ownership check
+// evaluated in the same serialized metadata transaction as the window CAS.
+func (f *File) CommitExternalWindowAdmitted(ctx context.Context, size int64, previous chunk.Ref, patch ExternalChunk, expires time.Time, admit meta.CommitAdmission) (meta.Entry, error) {
 	cs := int64(f.h.fs.ChunkSize())
 	if size <= 0 || patch.Index < 0 || int64(patch.Index) > (size-1)/cs ||
 		patch.Ref.RawSize != min(cs, size-int64(patch.Index)*cs) {
 		return meta.Entry{}, syscall.EINVAL
 	}
-	return f.commitExternal(ctx, size, []ExternalChunk{patch}, expires, func(e meta.Entry) bool {
+	return f.commitExternal(ctx, size, []ExternalChunk{patch}, expires, admit, func(e meta.Entry) bool {
 		if e.Size != size {
 			return false
 		}
@@ -107,7 +121,7 @@ func (f *File) CommitExternalWindow(ctx context.Context, size int64, previous ch
 	})
 }
 
-func (f *File) commitExternal(ctx context.Context, size int64, patches []ExternalChunk, expires time.Time, matches func(meta.Entry) bool) (meta.Entry, error) {
+func (f *File) commitExternal(ctx context.Context, size int64, patches []ExternalChunk, expires time.Time, admit meta.CommitAdmission, matches func(meta.Entry) bool) (meta.Entry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.closed {
@@ -124,6 +138,12 @@ func (f *File) commitExternal(ctx context.Context, size int64, patches []Externa
 	}
 	if err := f.sync(ctx, true); err != nil {
 		return meta.Entry{}, err
+	}
+	if admit != nil {
+		if !implementsCommitAdmission(fs.namespace.Store().Engine) {
+			return meta.Entry{}, errors.New("metadata engine cannot enforce external ownership admission")
+		}
+		ctx = meta.WithCommitAdmission(ctx, admit)
 	}
 	current, err := fs.namespace.Get(f.h.inode)
 	if err != nil {

@@ -3,7 +3,20 @@ package core
 import (
 	"math"
 	"syscall"
+
+	"github.com/lfhy/compactfs/fs/meta"
 )
+
+// commitAdmissionEngine is implemented by the strict replicated metadata
+// engine, which evaluates meta.CommitAdmission inside the authority gate.
+type commitAdmissionEngine interface {
+	HonorsCommitAdmission()
+}
+
+func implementsCommitAdmission(store meta.Engine) bool {
+	_, ok := store.(commitAdmissionEngine)
+	return ok
+}
 
 // maxFileSize leaves room for rounding a logical size up to a raw window and
 // for computing the end of that window. It matches the existing truncate limit.

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/meta"
@@ -172,5 +173,34 @@ func TestExternalWriteVersionConflictDoesNotReplaceNewerData(t *testing.T) {
 	got := make([]byte, 5)
 	if _, err := file.ReadAt(ctx, got, 0); err != nil || string(got) != "newer" {
 		t.Fatalf("stale write changed published bytes: %q error=%v", got, err)
+	}
+}
+
+func TestExternalAdmissionRequiresStrictMetadataEngine(t *testing.T) {
+	ctx := context.Background()
+	fs := newHistoryFixture(t, false)
+	file, err := fs.CreateFile(ctx, 1, "admission", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close(ctx)
+	before, err := file.ExternalSnapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := fs.chunks.Put(ctx, []byte("fenced"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	_, err = file.CommitExternalBeforeAdmitted(ctx, ExternalVersion(before), 6, []ExternalChunk{{Index: 0, Ref: ref}}, time.Time{}, func(context.Context) error {
+		called = true
+		return nil
+	})
+	if err == nil || called {
+		t.Fatalf("non-strict engine reported admission success: called=%t error=%v", called, err)
+	}
+	if after, err := file.ExternalSnapshot(ctx); err != nil || ExternalVersion(after) != ExternalVersion(before) {
+		t.Fatalf("unsupported admission changed the file: %v", err)
 	}
 }
