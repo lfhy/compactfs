@@ -2,7 +2,9 @@
 
 继承[存储层约定](../AGENTS.md)与[根约定](../../AGENTS.md)。
 
-- `Engine` 真正实现 `meta.Engine`，将 Update 的确定 edits 提交到共享 `authority.Authority`；构造时注册 Apply 和 native watermark。不保留旧 `meta.ReplicatedEngine` API 或转发。
+- `Engine` 真正实现 `meta.Engine`，将 Update 的确定 edits 提交到共享 `authority.Authority`；构造时注册 Apply、native watermark 和 namespace `SnapshotParticipant`。不保留旧 `meta.ReplicatedEngine` API 或转发。
+- namespace participant 的 Capture 在 `snapshotMu` 内先核对 `SnapshotDomain` 版本/域名及持久 `clustermeta_applied_v1/namespace` marker 精确等于 cut，再输出完整 canonical bbolt interchange，结束后复核 marker；输出有界并拒绝损坏、尾随页或不支持的嵌套 bucket。Restore 不安装、不重开、不覆盖活动 DB：marker 落后 cut 拒绝；marker 等于 cut 时对 payload 与当前引擎重新快照的完整逻辑 bucket/key/value 树做长度帧化 SHA-256 精确比对（fresh install 会重排 bbolt 页面，不能比较原始文件页）；marker 超前 cut 只能由本 Engine 先验证同一 payload、再通过精确 Authority tail Apply 推进的 process-local receipt 放行，不能只凭 marker。receipt 不写 native DB，Authority Start 后的最终 watermark 校验仍是最后边界。
+- 生产启动仍须在打开最终 Authority/native DB 前用 `Authority.InspectLocalSnapshot` 取完整 domain payload，并以 `meta.InstallFreshNamespace` 安装；本 participant 只验证已打开状态，不负责启动顺序或安装。真实 Authority+weighted Raft 测试覆盖 capture cut、规范化安装后的 bbolt/native 重开、snapshot+tail 重启、marker 落后/超前、重复 Restore、坏 identity/payload 以及 Restore 不修改当前 DB。
 - `Engine` 识别 `meta.WithCommitAdmission`：检查在 `Authority.Transact` 的 prepare 内执行，因而与持久 Lease 撤销处于同一全局门禁；拒绝时不生成批次，允许时才编码并提案。该可选 precondition 只由会兑现它的严格引擎声明，其他引擎不提供虚假 fencing。
 - 批次编码、原子修改及 marker 属于 `meta.PrepareReplication` / `ApplyReplication`；本包只连接 Authority 的注册、串行提交、读屏障和错误边界。`meta.ErrReplicationSequence` 在此转换为 Authority 的序号错误。
 - 当前批次为 version 6，包含 DataVolume 定位字段；Home 身份资格检查使用同版本空批次，不允许旧批次绕过格式拒绝。
@@ -14,7 +16,7 @@
 - Home 的 `Position` 与 `Snapshot` 共用准入锁：Position 只证明引擎的持久游标与固定 Home 身份，不保证调用者 Namespace 的 RAM 发布已经完成。Snapshot 委托原生 Snapshotter，不额外执行 Sync；输出失败不毒化 Home，原生 snapshot 的源端同步仍遵守其自身错误契约，Close 必须等待捕获结束。
 - `HomeEngine.CaptureMutationSnapshot` 在一次准入锁内借用 base 执行整个 namespace DB 的离线 bootstrap 捕获；组装方必须事先停导出或 quiesce 全部文件服务并排空 backend/staged 写入，不能拿 Home 锁代替 core/RAM 协调。输出 writer 由调用方拥有，Close 等其返回；网络发送须在捕获完成释放锁后执行。源 Sync 失败返回并粘住 ErrHomeUnavailable，目标输出/校验错误不毒化 Home。该方法不自动安装、推进源 ACK 或提升副本。
 
-验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/replica ./fs/meta ./fs/cluster/authority ./fs/cluster/backup ./cmd/...`，复制、取消及关闭回归追加相关包 race。现有 Authority 集成测试覆盖真实 HTTP、native 重建、完整/单空间恢复及提交失败；目录迁移不改变 wire、批次限制或确认边界。
+验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/replica ./fs/meta ./fs/cluster/authority ./fs/cluster/backup ./cmd/...`，复制、取消及关闭回归追加相关包 race。namespace snapshot participant 另跑 `CGO_ENABLED=1 GOWORK=off go test -race ./fs/replica -run NamespaceSnapshotParticipant -count=1`。现有 Authority 集成测试覆盖真实 HTTP、native 重建、完整/单空间恢复及提交失败；目录迁移不改变 wire、批次限制或确认边界。
 
 - `ReplicaStore` 拥有复制专用库的稳定 Engine 入口；native/bbolt 在线替换经统一准入，禁止用于 live Namespace RAM。外层 writer 锁覆盖 Open/恢复/Close；先恢复安装 intent 再打开数据库，缺失活动路径拒绝初始化。候选在自有0700 sibling job 内完整校验、Sync、重开，再关闭旧句柄并单次 EXCHANGE；旧库保留 job/database，两个父目录同步。已发布失败只向前恢复，不能回滚删除；精确 receipt 重试保留 S+1 tail。Apply 跨 Update+Sync，组装方仍须以 receiver gate 覆盖整笔调用。
 

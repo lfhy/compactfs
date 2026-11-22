@@ -16,19 +16,22 @@ import (
 // deliberately does not implement meta.AsyncUpdater: namespace RAM must not
 // publish changes before commit and local application are confirmed.
 type Engine struct {
-	base      meta.Engine
-	authority *clustermeta.Authority
-	domain    string
-	once      sync.Once
-	closeErr  error
+	base           meta.Engine
+	authority      *clustermeta.Authority
+	domain         string
+	snapshotMu     sync.Mutex
+	restoreReceipt *namespaceSnapshotReceipt
+	once           sync.Once
+	closeErr       error
 }
 
 // HonorsCommitAdmission marks the strict engine as supporting metadata
 // preconditions in the same authority transaction as Write/Apply.
 func (*Engine) HonorsCommitAdmission() {}
 
-// NewEngine registers the domain state machine and native watermark. On success
-// it transfers ownership of base; the authority remains borrowed.
+// NewEngine registers the domain state machine, native watermark and snapshot
+// participant. On success it transfers ownership of base; the authority remains
+// borrowed.
 func NewEngine(base meta.Engine, authority *clustermeta.Authority, domain string) (*Engine, error) {
 	if base == nil || authority == nil || domain == "" {
 		return nil, errors.New("base engine, authority and domain required")
@@ -38,6 +41,12 @@ func NewEngine(base meta.Engine, authority *clustermeta.Authority, domain string
 		return nil, err
 	}
 	if err := authority.RegisterWatermark(domain, func(ctx context.Context) (uint64, error) { return meta.ReadReplicatedSequence(ctx, base, domain) }); err != nil {
+		return nil, err
+	}
+	if err := authority.RegisterSnapshotParticipant(domain, clustermeta.SnapshotParticipant{
+		Capture: e.captureSnapshot,
+		Restore: e.restoreSnapshot,
+	}); err != nil {
 		return nil, err
 	}
 	return e, nil
@@ -70,11 +79,16 @@ func (e *Engine) Update(ctx context.Context, fn func(meta.Tx) error) error {
 // Apply persists edits and their native watermark before the authority can
 // confirm application. Metadata owns the durable batch format and validation.
 func (e *Engine) Apply(ctx context.Context, seq uint64, payload []byte) error {
+	e.snapshotMu.Lock()
+	defer e.snapshotMu.Unlock()
 	err := meta.ApplyReplication(ctx, e.base, e.domain, seq, payload)
 	if errors.Is(err, meta.ErrReplicationSequence) {
 		return clustermeta.ErrSequence
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return e.advanceSnapshotReceipt(ctx, seq)
 }
 func (e *Engine) Barrier(ctx context.Context) error {
 	return e.authority.ViewBarrier(ctx, func(clustermeta.Status) error { return nil })
