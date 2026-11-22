@@ -1,8 +1,10 @@
 # 恢复与下一步
 
+- 2026-11-23 两物理主机 Multi-Writer 已 PASS（`34ff102`，单次功能运行）：双 host/boot、同 inode 两窗口、两 host append、远端 revoke、leader SIGKILL/FenceAll、恢复四路读回和19进程清理均有外部 report。下一步从干净 current HEAD 运行正式 evidence/性能矩阵；除非代码变化或正式故障矩阵要求，不再以“尚未执行”重复两机功能门槛。不得追加受控任意网络分区、跨机 direct、物理掉电或吞吐结论。
+
 - 2026-11-23 `2f211af` 新版 cap1m 已完成并单独资格化：1M 普通文件/0 目录、c=32 lookup/stat 与 c=1 list 各1M零错误、全局 inode sidecar 严格唯一；原始证据位于 `/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-NS3jEUMC`，Git 只收录[Markdown](../../docs/multiwriter-cap1m-2f211af-qualification.md)与[精简 JSON](../../docs/multiwriter-cap1m-2f211af-qualification.json)。下一步从干净 current HEAD 构建运行 formal evidence；不得将该 run 的吞吐或 namespace cap 回填为 `133eefe`/`ae2048e`/`73a79c1`/`07a2a72`/当前 HEAD 结果。
 
-- 2026-11-23 两物理主机 Multi-Writer runner 已完成静态实现与 9 项无负载单测，仍未执行真实跨机阶段。cap1m 已完成；先确认工作树干净且没有其他本 runner workload，再按 `docs/multiwriter-crosshost-validation.md` 构建并运行 `--crosshost-multiwriter --yes`；只以 `report.success=true`、双 host 进程身份、`crosshost_multiwriter.status=passed` 和 `cleanup.status=clean` 判定通过。失败或未运行不得回填总体验收矩阵；本阶段使用 Meta SIGKILL 触发 FenceAll，不是受控跨机网络分区。
+- 2026-11-23 两机 PASS 的 append 人类可读 check 文案写 “16 non-overlapping offsets”，但机器可读 receipts 只有 8 个 4 KiB 范围，总字节32 KiB；后续若修 runner 文案须作为独立代码提交并重跑，不得在当前文档中把8改成16。
 
 - 2026-11-23 新 harness 已增加每 stage host-interface 网络计数并保持 Python 22 项测试通过；正式 evidence 将从该提交后的干净 worktree 构建，报告只把网络字段解释为共享主机/lo 计数。已完成的 `2f211af` cap1m 和旧 bd7d4b6 evidence 均无该字段，不能回填。
 

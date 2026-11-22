@@ -1,6 +1,8 @@
 # 未完成验收
 
-- 2026-11-23 两物理主机 Multi-Writer runner 已实现但尚无可签收运行：`--crosshost-multiwriter` 覆盖双 host 独立 SDK writer 不同窗口、原子 append、远端精确 revoke ESTALE、Meta leader SIGKILL 后 FenceAll 与恢复读回，并报告 SHA/进程身份/清理。cap1m 已结束，真实两机阶段仍未执行，且该模式未注入跨机网络分区、未覆盖跨机 direct、物理掉电或吞吐；必须从干净提交在无其他本 runner workload 的窗口运行并通过 `report.success=true` 和 `cleanup.status=clean`。
+- 2026-11-23 两物理主机 Multi-Writer 已在 `34ff102` 单次功能 PASS：不同 boot ID、同 inode 两窗口、两 host append、远端精确 revoke、Meta SIGKILL 后 FenceAll、恢复四路读回和19进程清理均有外部 report。但该运行未注入受控任意跨机网络分区，未覆盖跨机 `direct`、物理掉电/torn write/真实 crash，也未覆盖所有 leader 恢复路径、Meta/Data 故障组合或 Auth crash/HA 恢复；单成员 Auth 本轮未重启。报告不提供吞吐、扩展性或 clean peak，不能外推。
+
+- 2026-11-23 两机 append 的机器可读 receipts 与人类可读 check 文案不一致：2 workers×4 records×4096 bytes 为8个不重叠范围、总32768 bytes，`receipts` 也实际为8项；runner 的 check 字符串却写 “16 non-overlapping offsets”，且16×4 KiB会是64 KiB。本轮文档只采纳 receipts 的8-range 事实，未修改脚本；若需修文案，应作为独立代码提交并重新执行两机回归。
 
 - 2026-11-23 Multi-Writer benchmark 的接口网络计数不是应用层吞吐：/sys/class/net 统计覆盖整台主机（包括无关进程），loopback 又把每个包计入 rx 和 tx；它只能作为 per-stage 主机负载观察，不能归因给某 writer、某个 Raft RPC 或 RF3 payload。Raft commit latency、fencing latency 和 server Go GC 仍没有采集机制。当前 cap1m 和任何旧 report 不含该字段。
 

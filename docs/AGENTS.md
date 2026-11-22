@@ -1,8 +1,8 @@
 # docs：使用说明与实测证据
 
-2026-11-23 两物理主机 Multi-Writer 验收入口：[multiwriter-crosshost-validation.md](multiwriter-crosshost-validation.md) 记录 `verify-weighted-cluster.py --crosshost-multiwriter --yes` 的拓扑、双 host writer 窗口/append/精确 revoke/Meta SIGKILL FenceAll/恢复读回、SHA 与 PID 证据字段和在无其他本 runner workload 时的准确命令。实现及静态单测已完成，真实两机尚未执行；在报告 `success=true`、`crosshost_multiwriter.status=passed` 和 `cleanup.status=clean` 产生前，不得改写总体验收矩阵的跨机状态。
+2026-11-23 两物理主机 Multi-Writer 已真实 PASS：[multiwriter-crosshost-validation.md](multiwriter-crosshost-validation.md) 绑定干净 clone `34ff102`、两个不同 boot ID 的主机、产品/runner SHA、外部 report/log SHA、同 inode 两窗口、两 host append、远端精确 revoke、Meta SIGKILL/FenceAll、19 个自有进程的全停止清理和恢复后四路读回。报告的人类可读 append check 写 16 offset，但 receipts 实际是 8 个 4 KiB 不重叠范围；文档以 receipts 为准并保留该文案缺陷。该结果是单次功能运行，不是吞吐基准，也不证明受控任意网络分区、跨机 direct、物理掉电或全部 leader/Data/Auth 故障组合；矩阵仅升级真正对应多节点的第 4 项，单机第 2 项不据此升级。
 
-2026-11-23 分布式 Multi-Writer 验收总表：[multiwriter-acceptance-matrix.md](multiwriter-acceptance-matrix.md) 按任务最终24项映射源码、真实报告、旧真实/单元证据和未完成边界，静态审计基线为 `133eefe`。新 cap1m 已完成并绑定 `2f211af`，本次文档编辑前的源码 HEAD 为 `07a2a72`；后者及 `133eefe`/`ae2048e`/`73a79c1` 未回填该测量。该表是交付索引，不是完成声明；正式 evidence、块层最终复跑和兼容 smoke 必须回填后才可签收。
+2026-11-23 分布式 Multi-Writer 验收总表：[multiwriter-acceptance-matrix.md](multiwriter-acceptance-matrix.md) 按任务最终24项映射源码、真实报告、旧真实/单元证据和未完成边界，静态审计基线为 `133eefe`。cap1m 绑定 `2f211af`，两物理主机功能报告绑定 `34ff102`，两者不互相回填为性能或 current-HEAD 结果。该表是交付索引，不是完成声明；正式 evidence、块层最终复跑和兼容 smoke 必须回填后才可签收。
 
 2026-11-22 残留 owner-lock 控制面：`array lock inspect/remove` 只在 metadata writer lock、已初始化且匹配的卷/阵列身份下运行，使用 `ArrayConfig.OpenExisting` 避免初始化；inspect 只输出 32-byte marker 的 SHA-256，remove 要求精确摘要和 `--yes` 并按 opaque marker 条件删除。`array lock probe --yes` 显式写入唯一临时 marker，验证 S3 的 `If-None-Match:*`、错误 ETag 412 保留和正确 ETag 条件删除；忽略条件时返回 `ErrOwnerConditionUnsupported`，不得把 loopback 签名服务写成真实云验收。文档必须保持“先停止全部本地/分布式 writer”，不得把 probe 写成 TTL、活性探测、在线 takeover 或旧 writer fencing。
 
