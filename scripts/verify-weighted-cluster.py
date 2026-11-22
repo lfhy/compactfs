@@ -1207,6 +1207,7 @@ print(json.dumps(values))'''
         delayed_revoke_old = secrets.token_bytes(delayed_window)
         delayed_fence_seed = secrets.token_bytes(delayed_window)
         delayed_fence_old = secrets.token_bytes(delayed_window)
+        truncate_window_bytes = secrets.token_bytes(delayed_window)
         renewed_window = 1 << 20
         renewed_old = bytes([0xC3]) * renewed_window
         renewed_new = random.Random(20261122).randbytes(renewed_window)
@@ -1220,6 +1221,7 @@ print(json.dumps(values))'''
         report['delayed_writer_old_blake2b'] = hashlib.blake2b(delayed_old).hexdigest()
         report['delayed_writer_failover_old_blake2b'] = hashlib.blake2b(delayed_old_failover).hexdigest()
         report['delayed_writer_new_blake2b'] = hashlib.blake2b(delayed_new).hexdigest()
+        report['truncate_window_blake2b'] = hashlib.blake2b(truncate_window_bytes).hexdigest()
         auth_port = port()
         auth = start('auth', ['-gw', local_gw, 'auth', '-c', empty, '--cluster-config', credentials/'auth.json', '--host', '127.0.0.1', '--port', auth_port,
                               '--advertise', 'http://127.0.0.1:'+str(auth_port), '--state', root/'auth/state.db', '--mesh-key', mesh_key])
@@ -1389,10 +1391,11 @@ print(json.dumps(values))'''
             step('reject truncate while an independent writer owns a window, then truncate and read the empty file')
             sdk('write', 'truncate-window.bin', payload_file=root/'delayed-seed')
             sdk('read', 'truncate-window.bin', payload_file=root/'delayed-seed')
-            (root/'truncate-complete').write_bytes(delayed_seed[:delayed_window] + delayed_old)
+            (root/'truncate-window').write_bytes(truncate_window_bytes)
+            (root/'truncate-complete').write_bytes(delayed_seed[:delayed_window] + truncate_window_bytes)
             (root/'truncate-empty').write_bytes(b'')
             truncate_writer, truncate_barrier, truncate_plan = paused_writer(
-                'truncate-delayed-writer', 'truncate-window.bin', delayed_old, delayed_window, 'truncate-delay', 'success')
+                'truncate-delayed-writer', 'truncate-window.bin', truncate_window_bytes, delayed_window, 'truncate-delay', 'success')
             truncate_rejected = sdk('truncate', 'truncate-window.bin', payload_file=root/'truncate-empty', offset=0,
                                     must_fail=True, error_contains='temporarily unavailable')
             rename_rejected = sdk('rename-self', 'truncate-window.bin', payload_file=root/'truncate-empty',
