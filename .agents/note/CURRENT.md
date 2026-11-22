@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 `/data1` 第六轮 SAFE 归档清理已完成：上一轮只读盘点的 51 个叶、2,529 个文件、5,307 entries 先归档到 disk4 `data1-cleanup-20261123e-1795383371-exact`，逐文件 SHA/size/mode/mtime/symlink/hardlink 与父证据校验通过后删除，51/51 ABSENT。`/data1` used 2,370,395,242,496→2,330,020,675,584 B，实际净释放 40,374,566,912 B，inode 8,989,306→8,984,118；G1 29,170,376,704 B、G3 2,410,418,176 B、G2 df 8,793,772,032 B。G2 的 inode 去重 allocated 17,537,691,648 B 比 df 净释放多 8,743,919,616 B，受 XFS reflink/并发业务写入影响，未完全归因，不能把 49,118,388,224 B 全部当已回收。归档仍占 disk4；datanext2、tiered-vgpu、models/AI、jcache、media-gateway、xfstests、cpfs-xfs、FPGA 源码/bitstream/report 与未知路径未触碰。详见[第六轮清理记录](../../docs/data1-cleanup-20261123e.md)。
+
 - 2026-11-23 修复 Meta readiness：全仓一次失败暴露了 Data 注册租约、Meta `/healthz` 与首写之间的可见性窗口。placement 新增 `Store.Ready`，按当前 Registry 重算三个 distinct、健康、非 draining 且容量足以容纳最大对象的成员；Meta 只有在 file service active、Authority quorum 和 RF3 readiness 同时成立时返回 200，成员丢失返回 503。写入仍须在 admission 时重新校验，不透明重放部分已提交写。目标 `cmd/server` 3/3、全仓 `go test ./...`、placement/server 目标 race、vet 和纯 Go build 均通过；本次修复前全仓失败未复现，原失败日志保留。
 
 - 2026-11-23 `/data1` 第五轮可恢复清理已完成：8 个旧 CompactFS cache/backend 叶目录移动到 disk4 `data1-cleanup-20261123d-1795382577`。14,088 文件、10,349 源目录、42,567,997,235 逻辑字节；源/归档 SHA-256 清单逐字相同、`sha256sum -c` 通过、源叶 ABSENT。`df` used 减少 42,342,727,680 B 至 2,370,395,283,456 B，available 增至 1,468,485,111,808 B，inode 9,013,679→8,989,306。父目录 evidence、datanext2、tiered-vgpu、models/AI、media-gateway、jcache、xfstests、FPGA 源码/bitstream/报告未触碰；这是可恢复移动而非物理删除，42.3 GB 仍占 disk4，跨叶硬链接身份未保留。详见[清理记录](../../docs/data1-cleanup-20261123d.md)。

@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 `/data1` 第六轮清理的 51 个叶已归档并删除，实际 df 净释放 40,374,566,912 B、inode -5,188；但 G2 的 inode 去重 allocated 17,537,691,648 B 仅对应 8,793,772,032 B df 释放，8,743,919,616 B 差额未归因于 XFS reflink 共享 extent 还是并发业务写入。删除前未做 shared-extent 归属扫描，不能承诺全部 allocated 可回收。归档在 disk4 仍占约 49.118 GB，不是物理擦除；`.gen` 12.44 GB、`.runs` 13.71 GB、FIO 1.86 GB、`cpfs-multiwriter-Racp62` 1.13 GB 仍为 NEEDS-REVIEW，不能自动删除。
+
 - 2026-11-23 Meta `/healthz` 已要求当前 placement 有三个可放置 Data；这关闭了“曾 ready 后租约短暂过期仍返回200”的已知窗口，但不保证 health 200 与随后写 admission 之间绝对无租约变化。写入仍以 admission 时校验为准，部分已提交写不能透明重试；真实集群中健康端点刷新间隔、Data 注册重连退避和容量上报延迟仍会影响瞬时可用性，尚未做跨机长期抖动与所有配额饱和矩阵。
 
 - 2026-11-23 `/data1` 第五轮清理是可恢复移动，不是物理删除：42,320,044,032 B 的旧 CompactFS payload 仍在 disk4 归档，`/data1` 减少 42,342,727,680 B 并不等于全系统物理回收。逐文件 SHA 清单一致，但逐叶 `mv` 未保留跨叶硬链接身份，Minlz 组可能比原组去重分配多占块。约 2.2 TB 主体仍为活动 `datanext2`/`tiered-vgpu`，其余约 100 GB FPGA/测试目录包含源码、bitstream、报告、凭据或交叉硬链接，仍为 `NEEDS-REVIEW`，不得自动删除。

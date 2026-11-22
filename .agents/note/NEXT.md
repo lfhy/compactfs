@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 `/data1` 第六轮 51 叶归档清理已完成，实际 df 净释放 40.374 GB、inode -5,188；不要改写为 49.118 GB 物理回收，G2 的 8.744 GB 差额仍未归因。当前正式 `cap1m` 在 `/srv/compactfs-xfs/disk4/cpfs-mw-cap1m-bd163ca-KjgFWOzzWA` 运行，不得并发启动第二 benchmark；完成后单独资格化。后续 `NEEDS-REVIEW` 的 `.gen/.runs`、FIO 1.86 GB、`cpfs-multiwriter-Racp62` 1.13 GB 仍需逐叶审计，不可直接删除。详见[清理记录](../../docs/data1-cleanup-20261123e.md)。
+
 - 2026-11-23 Meta readiness 修复验证完成后，继续从该干净提交运行独立 `cap1m`，再做数据写路径 pprof 前后对比；不要用旧 `2f211af`/`34ff102` 数字回填 current HEAD。
 
 - 2026-11-23 `/data1` 第五轮清理已用可恢复移动完成，不是物理删除：8 个旧 CompactFS cache/backend 叶目录、14,088 文件和 42,567,997,235 逻辑字节已移到 disk4 `data1-cleanup-20261123d-1795382577`，逐文件 SHA-256 与源一致；`/data1` used 减少 42,342,727,680 B、available 增至 1,468,485,111,808 B。占用主体仍是活动 `datanext2` 1.203 TB 与 `tiered-vgpu` 837.8 GB，不能清；其余约 100 GB FPGA/测试目录因源码、bitstream、报告、凭据或硬链接保持 review。恢复与边界见[清理记录](../../docs/data1-cleanup-20261123d.md)。

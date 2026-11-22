@@ -16,6 +16,8 @@
 
 2026-11-23 两物理主机 Multi-Writer 已真实 PASS：[multiwriter-crosshost-validation.md](multiwriter-crosshost-validation.md) 绑定干净 clone `34ff102`、两个不同 boot ID 的主机、产品/runner SHA、外部 report/log SHA、同 inode 两窗口、两 host append、远端精确 revoke、Meta SIGKILL/FenceAll、19 个自有进程的全停止清理和恢复后四路读回。报告的人类可读 append check 写 16 offset，但 receipts 实际是 8 个 4 KiB 不重叠范围；文档以 receipts 为准并保留该文案缺陷。该结果是单次功能运行，不是吞吐基准，也不证明受控任意网络分区、跨机 direct、物理掉电或全部 leader/Data/Auth 故障组合；矩阵仅升级真正对应多节点的第 4 项，单机第 2 项不据此升级。
 
+2026-11-23 `/data1` 第六轮 SAFE 归档清理：[data1-cleanup-20261123e.md](data1-cleanup-20261123e.md)与[精简 JSON](data1-cleanup-20261123e-summary.json)记录 51 个叶、2,529 文件和 5,307 entries 先归档到 disk4 后删除；51/51 ABSENT，逐文件 SHA/元数据/硬链接/父证据校验通过，`/data1` df 实际净释放 40,374,566,912 B、inode -5,188。必须保留 G2 inode 去重 17,537,691,648 B 与 df 8,793,772,032 B 的 8,743,919,616 B 差额，不能写成 49.118 GB 物理回收；归档仍占 disk4，`.gen/.runs`、FIO、`cpfs-multiwriter-Racp62` 仍是 `NEEDS-REVIEW`，活动 datanext2/tiered-vgpu/models/AI 等未触碰。
+
 2026-11-23 `/data1` 第五轮可恢复清理：[data1-cleanup-20261123d.md](data1-cleanup-20261123d.md)与[精简 JSON](data1-cleanup-20261123d-summary.json)记录 8 个旧 CompactFS cache/backend 叶目录、14,088 文件和 42,567,997,235 逻辑字节移动到 disk4 归档；逐文件 SHA-256 清单与源一致，`/data1` used 减少 42,342,727,680 B、inode 减少 24,373。文档必须区分可恢复移动与物理删除，保留父目录 evidence、活动 datanext2/tiered-vgpu 和其它 `NEEDS-REVIEW` 路径，不得把归档仍占 disk4 写成全系统回收。
 
 2026-11-23 分布式 Multi-Writer 验收总表：[multiwriter-acceptance-matrix.md](multiwriter-acceptance-matrix.md) 按任务最终24项映射源码、真实报告、旧真实/单元证据和未完成边界，静态审计基线为 `133eefe`。cap1m 绑定 `2f211af`，两物理主机功能报告绑定 `34ff102`，两者不互相回填为性能或 current-HEAD 结果。该表是交付索引，不是完成声明；正式 evidence、块层最终复跑和兼容 smoke 必须回填后才可签收。

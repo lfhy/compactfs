@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "date": "2026-11-23",
+  "source_commit": "bd163cac35034511bfab0c32ac1cf1d4c527fcde",
+  "scope": "recoverable archive-then-delete of 51 audited SAFE leaves under /data1",
+  "started_local": "2026-11-23T05:57:43+08:00",
+  "finished_local": "2026-11-23T06:07:33+08:00",
+  "elapsed_seconds": 590,
+  "archive_root": "/srv/compactfs-xfs/disk4/cpfs-evidence-archive/data1-cleanup-20261123e-1795383371-exact",
+  "evidence_root": "/srv/compactfs-xfs/disk4/cpfs-data1-cleanup-20261123e-1795383371",
+  "source_inventory": {
+    "root": "/srv/compactfs-xfs/disk4/cpfs-data1-inventory-20261123e-1795383371",
+    "report_sha256": "467542c6e5e723aab84b11a3870d310ea45e985a208b57143ff0afd1c9d48fd8",
+    "safe_leaves_sha256": "2d3b2cbae054c5dfda980fed039ca26f40273e193fe4d08a1ebcd8c15a4aef8b",
+    "safe_groups_summary_sha256": "b06a76e2aa52be594eb28bf5bde812da3e650ca546bdf6407143da38b4d6dd5b"
+  },
+  "groups": {
+    "G1": {
+      "description": "regenerable RTL/FIO inputs",
+      "deleted_leaves": 10,
+      "files": 10,
+      "unique_allocated_bytes": 29170376704,
+      "archive_allocated_bytes": 29170376704,
+      "df_used_release_bytes": 29170376704,
+      "inode_release": 10,
+      "sha256_source_checks": 10,
+      "sha256_archive_checks": 10
+    },
+    "G3": {
+      "description": "old CompactFS cache/backend leaves",
+      "deleted_leaves": 10,
+      "files": 810,
+      "unique_allocated_bytes": 2410319872,
+      "archive_allocated_bytes": 2410319872,
+      "df_used_release_bytes": 2410418176,
+      "inode_release": 2790,
+      "sha256_source_checks": 810,
+      "sha256_archive_checks": 810
+    },
+    "G2": {
+      "description": "Vivado .cache leaves",
+      "deleted_leaves": 31,
+      "files": 1709,
+      "unique_allocated_bytes": 17537691648,
+      "archive_allocated_bytes": 17537708032,
+      "df_used_release_bytes": 8793772032,
+      "inode_release": 2388,
+      "sha256_source_checks": 1709,
+      "sha256_archive_checks": 1709,
+      "accounting_difference_bytes": 8743919616
+    },
+    "TOTAL": {
+      "deleted_leaves": 51,
+      "entries": 5307,
+      "files": 2529,
+      "directories": 2778,
+      "hardlink_groups": 119,
+      "hardlink_dedup_bytes": 851390464,
+      "unique_allocated_bytes": 49118388224,
+      "archive_allocated_bytes": 49118404608,
+      "df_used_release_bytes": 40374566912,
+      "inode_release": 5188,
+      "sha256_source_checks": 2529,
+      "sha256_archive_checks": 2529,
+      "compare_passed": true,
+      "parent_evidence_unchanged": true,
+      "absent_leaves": 51
+    }
+  },
+  "df": {
+    "data1_before_used_bytes": 2370395242496,
+    "data1_after_used_bytes": 2330020675584,
+    "data1_available_after_bytes": 1508859719680,
+    "data1_inode_used_before": 8989306,
+    "data1_inode_used_after": 8984118,
+    "disk4_after_used_bytes": 537140006912,
+    "disk4_after_available_bytes": 3301740388352
+  },
+  "safety": {
+    "archive_no_clobber": true,
+    "candidate_active_refs": 0,
+    "data1_deleted_fds": 0,
+    "content_failures": [],
+    "sha_failures": 0,
+    "metadata_failures": [],
+    "hardlink_group_failures": [],
+    "parent_evidence_failures": []
+  },
+  "report_sha256": "8d28f478797f797370f3419976c9aa288866b2e81f24274300daf0cd363867b2",
+  "sha256sums_sha256": "ea428b8074d40a9298bc0a871bcef72ef9f12ce7cf4923adeb67affe98b5135a",
+  "limitations": [
+    "archive remains on disk4; this is not physical erasure or an off-site backup",
+    "G2 df release is 8743919616 bytes lower than inode-deduplicated allocation; XFS reflink sharing and concurrent non-candidate writes were not disambiguated",
+    "NEEDS-REVIEW .gen/.runs/FIO/cpfs-multiwriter-Racp62 paths were not removed",
+    "active datanext2, tiered-vgpu, models/AI, jcache, media-gateway, xfstests, cpfs-xfs and FPGA source/bitstream/report paths were not touched"
+  ]
+}
