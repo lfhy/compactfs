@@ -77,4 +77,4 @@ SHA256    ab4982ed1458f6b595587ff9a516ac5886a3974ee6a5e32a02b4e4907a7c0988
 - 这是单台主机上的多进程、真实 TCP 和真实持久目录测试，不代表跨物理机吞吐或断电持久性。
 - 屏障在首个 Data PUT 前。已验证暂停上传后恢复的 publish/commit 边界，没有构造 WebSocket commit 帧已在网络中延迟的确定性网络注入。
 - Data STS 仍是 bearer token。撤销/FenceAll 后，已经准入的 PUT 可以完成并生成不可变 orphan；当前没有跨 leader 物理 GC 的证明。
-- 未覆盖上传中途 heartbeat 和已 prepare 写票重签；这些是单独的数据协议能力，不能用本测试替代。
+- 未覆盖上传中途 heartbeat；已 prepare 写票重签已由独立的[重签真实回归](multiwriter-renew-object-validation.md)覆盖，不能再用本测试替代该能力。

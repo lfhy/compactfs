@@ -570,7 +570,7 @@ print(json.dumps(values))'''
         (root/'probe.go').write_text(PROBE)
         subprocess.run(['go', 'build', '-trimpath', '-o', str(root/'probe'), str(root/'probe.go')], cwd=Path(__file__).resolve().parent.parent,
                        env=dict(os.environ, CGO_ENABLED='0', GOWORK='off'), check=True, timeout=120)
-        for name in ('delayed-writer', 'writerlease-admin'):
+        for name in ('delayed-writer', 'renewed-writer', 'writerlease-admin'):
             subprocess.run(['go', 'build', '-trimpath', '-o', str(root/name), str(Path(__file__).resolve().parent/('verify-'+name+'.go'))],
                            cwd=Path(__file__).resolve().parent.parent,
                            env=dict(os.environ, CGO_ENABLED='0', GOWORK='off'), check=True, timeout=120)
@@ -582,6 +582,12 @@ print(json.dumps(values))'''
         delayed_old = bytes([0xA1]) * delayed_window
         delayed_old_failover = bytes([0xA3]) * delayed_window
         delayed_new = bytes([0xB2]) * delayed_window
+        renewed_window = 1 << 20
+        renewed_old = bytes([0xC3]) * renewed_window
+        renewed_new = random.Random(20261122).randbytes(renewed_window)
+        report['renewed_writer_window'] = renewed_window
+        report['renewed_writer_old_blake2b'] = hashlib.blake2b(renewed_old).hexdigest()
+        report['renewed_writer_new_blake2b'] = hashlib.blake2b(renewed_new).hexdigest()
         report['delayed_writer_window'] = delayed_window
         report['delayed_writer_seed_blake2b'] = hashlib.blake2b(delayed_seed).hexdigest()
         report['delayed_writer_old_blake2b'] = hashlib.blake2b(delayed_old).hexdigest()
@@ -603,6 +609,76 @@ print(json.dumps(values))'''
         report['gateway_tcp_connections'] = gateway_connections()
         if args.local_only:
             report['checks'].append('three independent Meta processes replicate over real TCP and Gateway routes; separate RF3 Data directories return every confirmed byte')
+            (root/'renewed-old').write_bytes(renewed_old)
+            (root/'renewed-new').write_bytes(renewed_new)
+            step('renew a prepared immutable upload, use its new STS for RF3, and keep the mapping unpublished until commit')
+            sdk('write', 'renewed-window.bin', payload_file=root/'renewed-old')
+            sdk('read', 'renewed-window.bin', payload_file=root/'renewed-old')
+            renewed_directory = root/'renewed-upload'
+            renewed_directory.mkdir()
+            renewed_item = start_helper('renewed-writer', root/'renewed-writer', [
+                '-server', local_gw, '-credentials', credentials/'client.json', '-route', 'proxy',
+                '-barrier', renewed_directory, '-path', 'renewed-window.bin',
+                '-payload', root/'renewed-new', '-result', renewed_directory/'result.json'])
+            wait(lambda: (renewed_directory/'prepared.json').exists(),
+                 'independent writer prepares the unique immutable object', [renewed_item])
+            renewed_prepared = json.loads((renewed_directory/'prepared.json').read_text())
+            assert renewed_prepared['grant_format'] == 2 and len(renewed_prepared['grant_nodes']) == 3, renewed_prepared
+            assert len(set(renewed_prepared['grant_nodes'])) == 3, renewed_prepared
+            initial_snapshot, initial_lease = matching_lease(meta_bases[first_leader], renewed_prepared)
+            assert initial_lease['id'] == renewed_prepared['lease_id'] and initial_lease['fence'] == renewed_prepared['lease_fence'], initial_lease
+            (renewed_directory/'continue-prepared').write_text('')
+            wait(lambda: (renewed_directory/'renewed.json').exists(),
+                 'independent writer renews the prepared object before RF3 PUT', [renewed_item])
+            renewed_plan = json.loads((renewed_directory/'renewed.json').read_text())
+            assert renewed_plan['previous_lease_epoch'] == renewed_prepared['lease_epoch'], renewed_plan
+            assert renewed_plan['lease_epoch'] > renewed_prepared['lease_epoch'], renewed_plan
+            assert renewed_plan['lease_id'] == renewed_prepared['lease_id'] and renewed_plan['lease_fence'] == renewed_prepared['lease_fence'], renewed_plan
+            assert renewed_plan['object_id'] == renewed_prepared['object_id'] and renewed_plan['object_ref'] == renewed_prepared['object_ref'], renewed_plan
+            for field in ('grant_nodes', 'grant_incarnations', 'upload_ids', 'attempt_ids'):
+                assert renewed_plan[field] == renewed_prepared[field], (field, renewed_prepared, renewed_plan)
+            assert renewed_plan['token_sha256'] != renewed_prepared['token_sha256'], renewed_plan
+            def renewed_lease_visible():
+                result = admin('list', meta_bases[first_leader])
+                matches = [record for record in (result.get('leases') or []) if record['id'] == renewed_plan['lease_id']]
+                if len(matches) != 1:
+                    return None
+                record = matches[0]
+                if record['epoch'] != renewed_plan['lease_epoch'] or record['fence'] != renewed_plan['lease_fence']:
+                    return None
+                return result, record
+            renewed_snapshot, renewed_lease = wait(renewed_lease_visible, 'renewed writer lease epoch is durable in Meta consensus')
+            (renewed_directory/'continue-put').write_text('')
+            wait(lambda: (renewed_directory/'published.json').exists(),
+                 'renewed grants complete all three immutable PUTs and publish', [renewed_item])
+            renewed_published = json.loads((renewed_directory/'published.json').read_text())
+            assert len(renewed_published['receipts']) == 3, renewed_published
+            assert len({receipt['node_id'] for receipt in renewed_published['receipts']}) == 3, renewed_published
+            # Publish is only the immutable-object commit. The inode mapping must
+            # still point at the original bytes until the delayed direct.commit.
+            sdk('read', 'renewed-window.bin', payload_file=root/'renewed-old')
+            (renewed_directory/'continue-commit').write_text('')
+            def renewed_complete():
+                if (renewed_directory/'result.json').exists():
+                    return True
+                if renewed_item['process'].poll() is not None:
+                    raise RuntimeError('renewed writer exited without a result; log=' + str(root/'renewed-writer.log'))
+                return False
+            wait(renewed_complete, 'renewed writer commits and reads back its payload', seconds=90)
+            renewed_item['process'].wait(timeout=15)
+            if renewed_item['process'].returncode:
+                raise RuntimeError('renewed writer failed; log=' + str(root/'renewed-writer.log'))
+            renewed_result = json.loads((renewed_directory/'result.json').read_text())
+            assert renewed_result['success'] and renewed_result['receipts'] == 3 and renewed_result['readback_verified'], renewed_result
+            assert renewed_result['renewed_epoch'] > renewed_result['prepared_epoch'], renewed_result
+            assert renewed_result['published_hash'] == renewed_prepared['payload_hash'], renewed_result
+            sdk('read', 'renewed-window.bin', payload_file=root/'renewed-new')
+            report['renewed_writer'] = {
+                'prepared': renewed_prepared, 'renewed': renewed_plan,
+                'published': renewed_published, 'result': renewed_result,
+                'initial_fence': initial_snapshot['fence'], 'renewed_fence': renewed_snapshot['fence'],
+                'initial_lease': initial_lease, 'renewed_lease': renewed_lease}
+            report['checks'].append('an independent writer renews a prepared immutable upload through a durable Meta epoch, uses only the new STS for all three RF3 PUTs, publishes the object, and leaves the inode mapping unchanged until direct.commit')
             step('pause an independent writer, revoke its durable lease, and require its delayed commit to fail stale')
             (root/'delayed-seed').write_bytes(delayed_seed)
             (root/'delayed-seed-0').write_bytes(delayed_seed[:delayed_window])
@@ -625,7 +701,7 @@ print(json.dumps(values))'''
             assert admin_result['outcome'] == 'stale' and 'writer lease' in admin_result.get('error', '').lower(), admin_result
             sdk('read', 'delayed-window.bin', payload_file=root/'delayed-seed')
             report['delayed_admin_revoke'] = {'result': admin_result, 'revoked': revoked}
-            report['checks'].append('a SIGSTOP-paused independent writer keeps a durable lease; an authenticated admin exact revoke reaches the shared admission gate and its resumed Data PUT/publish cannot commit the old window')
+            report['checks'].append('a SIGSTOP-paused independent writer keeps a durable lease; an authenticated admin exact revoke makes its resumed direct.commit fail stale, while its speculative immutable PUT/publish may complete without changing the old mapping')
             step('pause a second writer across a real Meta majority partition and inspect the new leader fence generation')
             sdk('write', 'failover-window.bin', payload_file=root/'delayed-seed')
             sdk('read', 'failover-window.bin', payload_file=root/'delayed-seed')
@@ -660,7 +736,7 @@ print(json.dumps(values))'''
             sdk('read-range', 'failover-window.bin', payload_file=root/'delayed-new', offset=0)
             sdk('read-range', 'failover-window.bin', payload_file=root/'delayed-seed-1', offset=delayed_window)
             report['paused_failover_result'] = failover_result
-            report['checks'].append('the paused old writer cannot publish after the isolated old leader and new leader FenceAll; the new writer window remains visible and the old window remains unchanged on the same inode')
+            report['checks'].append('the paused old writer did not establish its window after the isolated old leader and new leader FenceAll; the new writer window remains visible and the old window remains unchanged, without attributing the old writer failure solely to token validation')
             sdk('write', 'after-partition')
             sdk('read', 'after-partition')
             sdk('absent', 'isolated-write')

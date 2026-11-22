@@ -2,7 +2,9 @@
 
 README 与 performance.md 的近期基准入口按路径列出最近完整测量的日期/版本/缓存/确认边界，并链接原始 MD/JSON。本地热查询、命名修改、五盘数据及 eventual KV 分组展示；A/B配对提升与中位数之比分开。DataVolume功能去重字节不转换为吞吐，也不把旧结果改标为当前HEAD复测。
 
-[暂停 writer 与 Fence 验证](multiwriter-delayed-writer-validation.md)绑定三进程 strict 组的独立 writer、真实 Data PUT 前 SIGSTOP、admin 精确撤销后的 ESTALE commit，以及跨多数分区和新 leader `FenceAll` 的旧窗口不发布；原始报告留在 `/data1` 隔离目录。暂停点不是已发送 commit frame，Data bearer STS 的已准入 orphan、上传 heartbeat/写票重签和跨 leader 物理 GC 仍明确未完成。
+[Prepared 上传重签验证](multiwriter-renew-object-validation.md)绑定三进程 strict 组中 `direct.prepare → direct.renew_object → RF3 PUT → publish → commit` 的独立 writer 流程：持久 lease epoch 6→7、三节点/upload/attempt 不变、三张新 STS 完成 durable PUT，publish 后 commit 前 mapping 仍为旧正文。原始报告留在 `/data1`；本次只执行 proxy 路由，上传 heartbeat、PUT 失败自动重试和已准入慢 PUT 的跨 leader 物理 GC 仍未完成。
+
+[暂停 writer 与 Fence 验证](multiwriter-delayed-writer-validation.md)绑定三进程 strict 组的独立 writer、真实 Data PUT 前 SIGSTOP、admin 精确撤销后的 ESTALE commit，以及跨多数分区和新 leader `FenceAll` 的旧窗口不发布；原始报告留在 `/data1` 隔离目录。暂停点不是已发送 commit frame；已准入的 Data PUT/publish 可以完成但 mapping 不提交，上传 heartbeat、PUT 自动重试和跨 leader 物理 GC 仍明确未完成。
 
 [DataVolume 功能验证](data-volume-validation-20261118.md)及[JSON](data-volume-validation-20261118.json)绑定 dirty 源码清单与最终 ELF，覆盖全量检查、相关 race、真实多进程 FUSE 去重及 Auth/Meta/Gateway 重启；保留启动与路由就绪失败，物理 payload 字节不含元数据库/分配块，不外推吞吐或自动切主。
 

@@ -72,6 +72,6 @@
 
 - `verify-gateway-cluster.py --fuse-append` 由两个独立进程经两个真挂载写同一 inode；每轮仅同步开始，检查 O_APPEND 的 F_SETFL 切换、全部记录与字节、同卷重开。可用旧版作负控，失败不修改预期。NBD 无 append 测项。
 
-- `verify-weighted-cluster.py --local-only` 使用三独立 Meta、两 Gateway、Auth、RF3 与替补 Data；为六个有向 Raft TCP 链路分别创建可断开现有连接的中继，客户端仍走 Gateway 的正常物理路由。先证旧 leader/全组不能确认读写，复联后证实未确认路径不存在，再做 Meta/Data 强杀与 WAL 丢失恢复。runner 还编译 `verify-delayed-writer.go` 和 `verify-writerlease-admin.go`：两个独立 writer 在首个真实 Data PUT 前写 marker 并被 SIGSTOP；一个经精确 admin revoke 后必须得到 stale commit，另一个跨多数分区和新 leader `FenceAll` 后不得发布旧窗口。恢复/清理前先 SIGCONT；旧 writer 的网络失败不能冒充 stale 证据。模拟丢盘只移动本次新目录的数据；主机网络、现有挂载和用户数据保持。
+- `verify-weighted-cluster.py --local-only` 使用三独立 Meta、两 Gateway、Auth、RF3 与替补 Data；为六个有向 Raft TCP 链路分别创建可断开现有连接的中继，客户端仍走 Gateway 的正常物理路由。先证旧 leader/全组不能确认读写，复联后证实未确认路径不存在，再做 Meta/Data 强杀与 WAL 丢失恢复。runner 还编译 `verify-delayed-writer.go`、`verify-renewed-writer.go` 和 `verify-writerlease-admin.go`：两个独立 writer 在首个真实 Data PUT 前写 marker 并被 SIGSTOP；一个经精确 admin revoke 后必须得到 stale commit，另一个跨多数分区和新 leader `FenceAll` 后不得发布旧窗口。重签 helper 在 unique 1 MiB `direct.prepare` 后经屏障调用 `direct.renew_object`，核对持久 epoch/fence/upload/attempt/三节点并只用新 STS 完成 RF3、publish，再在 publish 后 commit 前用普通 SDK 证明 mapping 仍是旧正文。恢复/清理前先 SIGCONT；旧 writer 的网络失败不能冒充 stale 证据。模拟丢盘只移动本次新目录的数据；主机网络、现有挂载和用户数据保持。
 
 - `verify-gateway-cluster.py --window-client` 使用同一 Go helper 的 `window` 模式，两个独立 writer 在实际 HTTP Data PUT 前暂停，核对两边均有上传计划且另一挂载仍读到空洞；放行后核对两个窗口和 Meta 强杀重开后的完整内容。一次负控失败是并行能力对照，不代表旧版返回了错误内容。

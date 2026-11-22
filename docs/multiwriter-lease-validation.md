@@ -63,6 +63,8 @@ Renew 成功即安装新 token。若随后写票或读票签发失败，服务�
 
 协议测试覆盖成功重签、新 HMAC STS 实际完成 RF3 PUT 与 publish、reservation 期限封顶、错误 ObjectID/已发布对象/过期 reservation/撤销在 Renew 前拒绝、签发失败后新 epoch 保留且旧读票清空、旧 epoch 返回 `ESTALE`、Append 第二窗口，以及缺少能力时不发送未知 mutation。重连同时禁止 `writer_renew_objects` 从 true 降为 false。
 
+真实三进程回归已用独立 writer 在 unique 1 MiB `direct.prepare` 后调用 `direct.renew_object`：Meta 持久 epoch 6→7、fence 保持 1；ObjectID/Ref、三节点/incarnation、UploadID/AttemptID 均不变，三张 STS 指纹全部更新。writer 只用续签票据完成三个 durable Data PUT 和 publish，runner 在 commit 前用普通 SDK 确认 inode 仍读旧正文，放行 commit 后读回新正文。原始报告和命令见[Prepared 上传重签验证](multiwriter-renew-object-validation.md)。本次执行 Data proxy 路由；direct 路由没有在该报告中执行。
+
 该能力不能撤销已经准入的 HTTP PUT，也不改变最终线性化点：旧 writer 仍可能留下不可变孤儿对象，但 `direct.commit` 的 durable admission 会拒绝发布 inode 映射。上传期间 heartbeat、显式过期 PUT 的有界重试与孤儿 GC 仍是后续工作。
 
 ## 尚未完成
