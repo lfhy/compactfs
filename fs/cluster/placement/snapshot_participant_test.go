@@ -10,6 +10,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -51,15 +52,6 @@ func snapshotFileDigest(t *testing.T, path string) string {
 	}
 	digest := sha256.Sum256(data)
 	return hex.EncodeToString(digest[:])
-}
-
-func snapshotStoreBytes(t *testing.T, store *Store) []byte {
-	t.Helper()
-	var output bytes.Buffer
-	if err := store.Snapshot(context.Background(), &output); err != nil {
-		t.Fatal(err)
-	}
-	return output.Bytes()
 }
 
 func TestPlacementSnapshotParticipantCaptureAndExactRestore(t *testing.T) {
@@ -106,17 +98,32 @@ func TestPlacementSnapshotParticipantCaptureAndExactRestore(t *testing.T) {
 
 	tampered := append([]byte(nil), fixture.image...)
 	tampered[len(tampered)-1] ^= 0xff
+	differentStream := canonicalMutatedSnapshot(t, fixture.image, func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(objectsBucket)
+		key, value := bucket.Cursor().First()
+		var record Record
+		if err := json.Unmarshal(value, &record); err != nil {
+			return err
+		}
+		record.ModTime = record.ModTime.Add(time.Second)
+		encoded, err := json.Marshal(record)
+		if err != nil {
+			return err
+		}
+		return bucket.Put(key, encoded)
+	})
 	for name, test := range map[string]struct {
 		domain authority.SnapshotDomain
 		want   error
 	}{
-		"wrong version": {authority.SnapshotDomain{Version: cut.Version + 1, Domain: cut.Domain, Payload: fixture.image}, ErrSnapshotCut},
-		"wrong domain":  {authority.SnapshotDomain{Version: cut.Version, Domain: "namespace", Payload: fixture.image}, ErrSnapshotCut},
-		"behind cut":    {authority.SnapshotDomain{Version: cut.Version, Domain: cut.Domain, Applied: cut.Applied + 1, Payload: fixture.image}, ErrSnapshotBehind},
-		"ahead cut":     {authority.SnapshotDomain{Version: cut.Version, Domain: cut.Domain, Applied: cut.Applied - 1, Payload: fixture.image}, ErrSnapshotAhead},
-		"missing data":  {authority.SnapshotDomain{Version: cut.Version, Domain: cut.Domain, Applied: cut.Applied}, ErrSnapshotIntegrity},
-		"tampered":      {authority.SnapshotDomain{Version: cut.Version, Domain: cut.Domain, Applied: cut.Applied, Payload: tampered}, ErrSnapshotMismatch},
-		"truncated":     {authority.SnapshotDomain{Version: cut.Version, Domain: cut.Domain, Applied: cut.Applied, Payload: fixture.image[:len(fixture.image)-1]}, ErrSnapshotMismatch},
+		"wrong version":    {authority.SnapshotDomain{Version: cut.Version + 1, Domain: cut.Domain, Payload: fixture.image}, ErrSnapshotCut},
+		"wrong domain":     {authority.SnapshotDomain{Version: cut.Version, Domain: "namespace", Payload: fixture.image}, ErrSnapshotCut},
+		"behind cut":       {authority.SnapshotDomain{Version: cut.Version, Domain: cut.Domain, Applied: cut.Applied + 1, Payload: fixture.image}, ErrSnapshotBehind},
+		"ahead cut":        {authority.SnapshotDomain{Version: cut.Version, Domain: cut.Domain, Applied: cut.Applied - 1, Payload: fixture.image}, ErrSnapshotAhead},
+		"missing data":     {authority.SnapshotDomain{Version: cut.Version, Domain: cut.Domain, Applied: cut.Applied}, ErrSnapshotIntegrity},
+		"tampered":         {authority.SnapshotDomain{Version: cut.Version, Domain: cut.Domain, Applied: cut.Applied, Payload: tampered}, ErrSnapshotMismatch},
+		"truncated":        {authority.SnapshotDomain{Version: cut.Version, Domain: cut.Domain, Applied: cut.Applied, Payload: fixture.image[:len(fixture.image)-1]}, ErrSnapshotIntegrity},
+		"different stream": {authority.SnapshotDomain{Version: cut.Version, Domain: cut.Domain, Applied: cut.Applied, Payload: differentStream}, ErrSnapshotMismatch},
 	} {
 		t.Run("restore "+name, func(t *testing.T) {
 			if err := participant.Restore(ctx, test.domain); !errors.Is(err, test.want) {
@@ -166,7 +173,7 @@ func TestPlacementSnapshotParticipantRejectsStoreBehindCut(t *testing.T) {
 	}
 }
 
-func TestPlacementSnapshotParticipantAdvancedWatermarkRequiresIndependentReplay(t *testing.T) {
+func TestPlacementSnapshotParticipantRejectsAheadCutWithoutReplay(t *testing.T) {
 	ctx := context.Background()
 	fixture := newSnapshotInstallFixture(t)
 	destination := filepath.Join(t.TempDir(), "placement.db")
@@ -176,92 +183,86 @@ func TestPlacementSnapshotParticipantAdvancedWatermarkRequiresIndependentReplay(
 	if err != nil {
 		t.Fatal(err)
 	}
-	cut := participantCut(fixture.expect.AppliedSequence)
-
-	replay := installParticipantSnapshot(t, fixture.top, filepath.Join(t.TempDir(), "replay.db"), fixture.image, fixture.expect.StorageIdentity, fixture.expect.AppliedSequence)
 	mutation, err := json.Marshal(indexMutation{Version: 1, Init: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	finalSequence := fixture.expect.AppliedSequence + 1
-	if err = replay.Apply(ctx, finalSequence, mutation); err != nil {
-		t.Fatal(err)
-	}
-	independentlyReplayed := snapshotStoreBytes(t, replay)
-	if err = replay.Close(); err != nil {
-		t.Fatal(err)
-	}
 	if err = restored.Apply(ctx, finalSequence, mutation); err != nil {
 		t.Fatal(err)
 	}
 	before := snapshotFileDigest(t, destination)
-	image := authority.SnapshotDomain{Version: cut.Version, Domain: cut.Domain, Applied: cut.Applied, Payload: fixture.image}
-	if err = participant.Restore(ctx, image); !errors.Is(err, ErrSnapshotAhead) {
-		t.Fatalf("ahead restore without independent replay: %v", err)
-	}
-
-	wrongBytes := append([]byte(nil), independentlyReplayed...)
-	wrongBytes[len(wrongBytes)-1] ^= 0xff
-	wrong, err := NewSnapshotParticipant(SnapshotParticipantConfig{
-		Store: restored, StorageIdentity: fixture.expect.StorageIdentity, Limits: participantLimits(),
-		ReplayAdvanced: func(context.Context, authority.SnapshotDomain, uint64) ([]byte, error) {
-			return wrongBytes, nil
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = wrong.Restore(ctx, image); !errors.Is(err, ErrSnapshotMismatch) {
-		t.Fatalf("incorrect independent replay: %v", err)
-	}
-	failure := errors.New("tail replay unavailable")
-	failing, err := NewSnapshotParticipant(SnapshotParticipantConfig{
-		Store: restored, StorageIdentity: fixture.expect.StorageIdentity, Limits: participantLimits(),
-		ReplayAdvanced: func(context.Context, authority.SnapshotDomain, uint64) ([]byte, error) {
-			return nil, failure
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = failing.Restore(ctx, image); !errors.Is(err, failure) {
-		t.Fatalf("tail replay failure: %v", err)
-	}
-
-	replayCalls := 0
-	advanced, err := NewSnapshotParticipant(SnapshotParticipantConfig{
-		Store: restored, StorageIdentity: fixture.expect.StorageIdentity, Limits: participantLimits(),
-		ReplayAdvanced: func(ctx context.Context, base authority.SnapshotDomain, current uint64) ([]byte, error) {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			if base.Version != cut.Version || base.Domain != cut.Domain || base.Applied != cut.Applied || !bytes.Equal(base.Payload, fixture.image) {
-				return nil, errors.New("unexpected base image")
-			}
-			if current != finalSequence {
-				return nil, errors.New("unexpected current watermark")
-			}
-			replayCalls++
-			return independentlyReplayed, nil
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = advanced.Restore(ctx, image); err != nil {
-		t.Fatalf("independent replay restore: %v", err)
-	}
-	if err = advanced.Restore(ctx, image); err != nil {
-		t.Fatalf("repeated independent replay restore: %v", err)
-	}
-	if replayCalls != 2 {
-		t.Fatalf("independent replay calls=%d", replayCalls)
+	cut := participantCut(fixture.expect.AppliedSequence)
+	err = participant.Restore(ctx, authority.SnapshotDomain{Version: cut.Version, Domain: cut.Domain, Applied: cut.Applied, Payload: fixture.image})
+	if !errors.Is(err, ErrSnapshotAhead) {
+		t.Fatalf("ahead restore without replay: %v", err)
 	}
 	if sequence, err := restored.AppliedSequence(ctx); err != nil || sequence != finalSequence {
-		t.Fatalf("restore changed final watermark: %d %v", sequence, err)
+		t.Fatalf("ahead rejection changed watermark: %d %v", sequence, err)
 	}
 	if after := snapshotFileDigest(t, destination); after != before {
-		t.Fatal("ahead restore changed the active database bytes")
+		t.Fatal("ahead rejection changed the active database bytes")
+	}
+}
+
+func TestPlacementSnapshotParticipantRejectsMalformedAuthorityMarker(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	for name, marker := range map[string][]byte{
+		"short": {1, 2, 3},
+		"empty": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			image := canonicalMutatedSnapshot(t, fixture.image, func(tx *bolt.Tx) error {
+				return tx.Bucket(formatBucket).Put([]byte("authority-sequence"), marker)
+			})
+			destination := filepath.Join(t.TempDir(), "placement.db")
+			if err := os.WriteFile(destination, image, 0600); err != nil {
+				t.Fatal(err)
+			}
+			store := fixture.top.Open(t, destination)
+			defer store.Close()
+			if _, err := store.AppliedSequence(ctx); err == nil || !strings.Contains(err.Error(), "authority sequence") {
+				t.Fatalf("malformed marker was not rejected explicitly: %v", err)
+			}
+			participant, err := NewSnapshotParticipant(SnapshotParticipantConfig{Store: store, StorageIdentity: fixture.expect.StorageIdentity, Limits: participantLimits()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = participant.Capture(ctx, participantCut(fixture.expect.AppliedSequence)); err == nil {
+				t.Fatal("capture accepted a malformed marker")
+			}
+			if err = participant.Restore(ctx, authority.SnapshotDomain{Version: authority.SnapshotDomainVersion, Domain: SnapshotDomain, Applied: fixture.expect.AppliedSequence, Payload: fixture.image}); err == nil {
+				t.Fatal("restore accepted a malformed marker")
+			}
+		})
+	}
+}
+
+func TestPlacementSnapshotParticipantEnforcesRecordAndObjectLimits(t *testing.T) {
+	ctx := context.Background()
+	fixture := newSnapshotInstallFixture(t)
+	destination := filepath.Join(t.TempDir(), "placement.db")
+	restored := installParticipantSnapshot(t, fixture.top, destination, fixture.image, fixture.expect.StorageIdentity, fixture.expect.AppliedSequence)
+	defer restored.Close()
+	base := participantLimits()
+	for name, limits := range map[string]SnapshotLimits{
+		"records":      {MaxBytes: base.MaxBytes, MaxRecords: 1, MaxObjectBytes: base.MaxObjectBytes},
+		"object bytes": {MaxBytes: base.MaxBytes, MaxRecords: base.MaxRecords, MaxObjectBytes: 8},
+	} {
+		t.Run(name, func(t *testing.T) {
+			participant, err := NewSnapshotParticipant(SnapshotParticipantConfig{Store: restored, StorageIdentity: fixture.expect.StorageIdentity, Limits: limits})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = participant.Capture(ctx, participantCut(fixture.expect.AppliedSequence)); !errors.Is(err, ErrSnapshotIntegrity) {
+				t.Fatalf("capture did not enforce %s: %v", name, err)
+			}
+			err = participant.Restore(ctx, authority.SnapshotDomain{Version: authority.SnapshotDomainVersion, Domain: SnapshotDomain, Applied: fixture.expect.AppliedSequence, Payload: fixture.image})
+			if !errors.Is(err, ErrSnapshotIntegrity) {
+				t.Fatalf("restore did not enforce %s: %v", name, err)
+			}
+		})
 	}
 }
 
@@ -396,33 +397,24 @@ func TestPlacementSnapshotParticipantAuthorityCaptureAndTailRestore(t *testing.T
 		t.Fatalf("tail sequence=%d cut=%d err=%v", finalSequence, cut, err)
 	}
 	waitPlacementParticipantAuthority(t, ctx, firstAuthority, finalSequence)
-	independentlyReplayed, err := firstParticipant.Capture(ctx, participantCut(finalSequence))
+	finalImage, err := firstParticipant.Capture(ctx, participantCut(finalSequence))
 	if err != nil {
-		t.Fatalf("capture independently replayed state: %v", err)
+		t.Fatalf("capture final source state: %v", err)
 	}
 
 	restoredPath := filepath.Join(directory, "restored", "placement.db")
 	restored := installParticipantSnapshot(t, top, restoredPath, image.Payload, identity, cut)
 	defer restored.Close()
-	replayCalls := 0
-	restoredParticipant, err := NewSnapshotParticipant(SnapshotParticipantConfig{
-		Store: restored, StorageIdentity: identity, Limits: participantLimits(),
-		ReplayAdvanced: func(ctx context.Context, base authority.SnapshotDomain, current uint64) ([]byte, error) {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			if base.Domain != SnapshotDomain || base.Applied != cut || current != finalSequence {
-				return nil, errors.New("authority replay request differs from the captured cut")
-			}
-			replayCalls++
-			return independentlyReplayed, nil
-		},
-	})
+	restoredParticipant, err := NewSnapshotParticipant(SnapshotParticipantConfig{Store: restored, StorageIdentity: identity, Limits: participantLimits()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if captured, err := restoredParticipant.Capture(ctx, participantCut(cut)); err != nil || !bytes.Equal(captured, image.Payload) {
 		t.Fatalf("restored pre-tail capture mismatch err=%v", err)
+	}
+	cutDomain := authority.SnapshotDomain{Version: authority.SnapshotDomainVersion, Domain: SnapshotDomain, Applied: cut, Payload: image.Payload}
+	if err = restoredParticipant.Restore(ctx, cutDomain); err != nil {
+		t.Fatalf("exact-cut production candidate rejected: %v", err)
 	}
 	if err = firstAuthority.Close(); err != nil {
 		t.Fatal(err)
@@ -443,22 +435,11 @@ func TestPlacementSnapshotParticipantAuthorityCaptureAndTailRestore(t *testing.T
 	if got := readObject(t, restored, "tail/object"); !bytes.Equal(got, tail) {
 		t.Fatal("committed tail was not replayed into the restored store")
 	}
-	if captured, err := restoredParticipant.Capture(ctx, participantCut(finalSequence)); err != nil || !bytes.Equal(captured, independentlyReplayed) {
-		t.Fatalf("replayed store differs from independent source: err=%v", err)
-	}
-
 	before := snapshotFileDigest(t, restoredPath)
-	cutDomain := authority.SnapshotDomain{Version: authority.SnapshotDomainVersion, Domain: SnapshotDomain, Applied: cut, Payload: image.Payload}
-	if err = restoredParticipant.Restore(ctx, cutDomain); err != nil {
-		t.Fatalf("post-tail advanced restore: %v", err)
-	}
-	if err = restoredParticipant.Restore(ctx, cutDomain); err != nil {
-		t.Fatalf("post-tail repeated restore: %v", err)
-	}
-	if replayCalls != 2 {
-		t.Fatalf("authority advanced replay calls=%d", replayCalls)
+	if captured, err := restoredParticipant.Capture(ctx, participantCut(finalSequence)); err != nil || !bytes.Equal(captured, finalImage) {
+		t.Fatalf("replayed store differs from source state: err=%v", err)
 	}
 	if after := snapshotFileDigest(t, restoredPath); after != before {
-		t.Fatal("post-tail verification changed the restored database bytes")
+		t.Fatal("post-tail capture changed the restored database bytes")
 	}
 }

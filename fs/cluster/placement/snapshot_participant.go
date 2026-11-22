@@ -1,13 +1,14 @@
 package placement
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"hash"
+	"io"
+	"os"
 	"strings"
 
 	"github.com/lfhy/compactfs/fs/cluster/authority"
@@ -22,31 +23,24 @@ var (
 	ErrSnapshotCut       = errors.New("placement snapshot cut or domain mismatch")
 	ErrSnapshotBehind    = errors.New("placement store is behind the snapshot cut")
 	ErrSnapshotMismatch  = errors.New("placement store does not match the canonical snapshot stream")
-	ErrSnapshotAhead     = errors.New("placement store advanced beyond the cut without independently replayed state")
+	ErrSnapshotAhead     = errors.New("placement store advanced beyond the snapshot cut; exact-cut restore required")
 	ErrSnapshotIntegrity = errors.New("placement snapshot is invalid")
 )
-
-// AdvancedReplay reconstructs the canonical placement stream at currentApplied
-// from the base payload and the retained Authority tail. It is required before
-// a Store ahead of the cut can be accepted. The callback must reconstruct the
-// state independently: returning bytes from the current Store, or deriving them
-// only from its marker, does not prove the required prefix relationship. The
-// reconstructed stream embeds currentApplied; after this check, the outer
-// Authority tail and final DomainApplied comparison still own the commit
-// watermark boundary.
-type AdvancedReplay func(context.Context, authority.SnapshotDomain, uint64) ([]byte, error)
 
 // SnapshotParticipantConfig binds one open placement Store to the trusted local
 // storage identity and explicit restore budgets. StorageIdentity must come from
 // durable local configuration, not from the candidate snapshot. Limits apply to
-// both the captured stream and the stream reconstructed during restore.
-// ReplayAdvanced is optional for equal cuts and mandatory before a Store ahead
-// of the cut can be accepted.
+// both captured streams and restore payloads.
+//
+// The domain image comes from the CPFSAUS1 local persisted checkpoint. This API
+// treats it as trusted local state, not as Byzantine-authenticated data from a
+// remote peer. Exact-cut verification proves that the installed Store and the
+// supplied payload are the same canonical bbolt stream; it does not reconstruct
+// or authenticate that stream from the Authority WAL.
 type SnapshotParticipantConfig struct {
 	Store           *Store
 	StorageIdentity string
 	Limits          SnapshotLimits
-	ReplayAdvanced  AdvancedReplay
 }
 
 // SnapshotParticipant implements the placement side of an Authority local
@@ -57,13 +51,13 @@ type SnapshotParticipant struct {
 	store    *Store
 	identity string
 	limits   SnapshotLimits
-	replay   AdvancedReplay
 }
 
 // NewSnapshotParticipant validates a root Store binding and explicit limits.
 // StorageIdentity is a durable local expectation, not a value learned from the
-// candidate image. ReplayAdvanced may be nil until a Store ahead of the cut is
-// supplied; in that case only exact-cut restore is accepted.
+// candidate image. Restore accepts only the exact-cut Store installed before
+// Open; a Store already ahead of the cut is never treated as reconstructed
+// state.
 func NewSnapshotParticipant(cfg SnapshotParticipantConfig) (*SnapshotParticipant, error) {
 	if cfg.Store == nil || cfg.Store.db == nil || cfg.Store.borrowed || cfg.Store.namespaceID != "" {
 		return nil, errors.New("placement snapshot participant requires the root open store")
@@ -75,7 +69,7 @@ func NewSnapshotParticipant(cfg SnapshotParticipantConfig) (*SnapshotParticipant
 	if err != nil {
 		return nil, err
 	}
-	return &SnapshotParticipant{store: cfg.Store, identity: cfg.StorageIdentity, limits: limits, replay: cfg.ReplayAdvanced}, nil
+	return &SnapshotParticipant{store: cfg.Store, identity: cfg.StorageIdentity, limits: limits}, nil
 }
 
 // Callbacks returns the callbacks accepted by Authority.RegisterSnapshotParticipant.
@@ -84,7 +78,9 @@ func (p *SnapshotParticipant) Callbacks() authority.SnapshotParticipant {
 }
 
 // Capture validates the Authority cut against the live placement watermark and
-// writes one bounded canonical Store.Snapshot stream. Authority serializes this
+// writes one canonical Store.Snapshot stream into a private temporary file.
+// The stream is reopened with canonicalSize=true and inspected under every
+// SnapshotLimits value before any bytes are returned. Authority serializes this
 // callback with Apply; the second watermark read rejects accidental concurrent
 // advancement outside that contract.
 func (p *SnapshotParticipant) Capture(ctx context.Context, cut authority.SnapshotDomain) ([]byte, error) {
@@ -111,10 +107,13 @@ func (p *SnapshotParticipant) Capture(ctx context.Context, cut authority.Snapsho
 	if before != cut.Applied {
 		return nil, fmt.Errorf("%w: cut applied %d store applied %d", ErrSnapshotCut, cut.Applied, before)
 	}
-	var output boundedSnapshotBuffer
-	output.limit = p.limits.MaxBytes
-	if err = p.store.Snapshot(ctx, &output); err != nil {
+	stream, err := p.snapshotStore(ctx, "capture")
+	if err != nil {
 		return nil, err
+	}
+	defer stream.discard()
+	if stream.info.AppliedSequence != cut.Applied {
+		return nil, fmt.Errorf("%w: captured applied %d cut applied %d", ErrSnapshotCut, stream.info.AppliedSequence, cut.Applied)
 	}
 	after, err := p.store.AppliedSequence(ctx)
 	if err != nil {
@@ -129,14 +128,31 @@ func (p *SnapshotParticipant) Capture(ctx context.Context, cut authority.Snapsho
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return output.Bytes(), nil
+	data, err := os.ReadFile(stream.path)
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) != stream.info.Bytes {
+		return nil, fmt.Errorf("%w: captured stream read %d bytes, inspected %d", ErrSnapshotIntegrity, len(data), stream.info.Bytes)
+	}
+	digest := sha256.Sum256(data)
+	if !strings.EqualFold(hex.EncodeToString(digest[:]), stream.digest()) {
+		return nil, fmt.Errorf("%w: captured stream changed after inspection", ErrSnapshotIntegrity)
+	}
+	return data, nil
 }
 
 // Restore verifies a Store that the caller installed with InstallSnapshot and
-// opened before Raft starts. Equal cuts require exact canonical stream equality.
-// A Store ahead of the cut is accepted only when ReplayAdvanced independently
-// reconstructs its canonical stream from the base payload and retained tail;
-// a marker or a local receipt is not sufficient evidence. Restore never writes
+// opened before Raft starts. The CPFSAUS1 payload is trusted local persisted
+// state, not Byzantine authentication from a remote peer. Equal cuts require
+// exact canonical stream equality after validating the payload and the current
+// stream under all SnapshotLimits values. Equal-cut success proves only that the
+// installed Store and payload are the same canonical bbolt stream; it does not
+// reconstruct or authenticate the image from the Authority WAL.
+//
+// A behind marker reports ErrSnapshotBehind. An ahead marker always reports
+// ErrSnapshotAhead: production opens the exact-cut candidate installed before
+// Raft starts, so there is no advanced-replay path here. Restore never writes
 // or advances the database. The outer Authority tail replay and final
 // DomainApplied check remain responsible for the final watermark.
 func (p *SnapshotParticipant) Restore(ctx context.Context, image authority.SnapshotDomain) error {
@@ -149,9 +165,6 @@ func (p *SnapshotParticipant) Restore(ctx context.Context, image authority.Snaps
 	if len(image.Payload) == 0 || int64(len(image.Payload)) > p.limits.MaxBytes {
 		return fmt.Errorf("%w: payload size %d", ErrSnapshotIntegrity, len(image.Payload))
 	}
-	digest := sha256.Sum256(image.Payload)
-	payloadDigest := hex.EncodeToString(digest[:])
-
 	if identity := p.store.StorageIdentity(); identity != p.identity {
 		return fmt.Errorf("%w: store %q expected %q", ErrSnapshotIdentity, identity, p.identity)
 	}
@@ -166,47 +179,33 @@ func (p *SnapshotParticipant) Restore(ctx context.Context, image authority.Snaps
 	if err != nil {
 		return err
 	}
-	switch {
-	case current < image.Applied:
+	if current < image.Applied {
 		return fmt.Errorf("%w: store applied %d cut applied %d", ErrSnapshotBehind, current, image.Applied)
-	case current == image.Applied:
-		actualBytes, actualDigest, err := p.currentStream(ctx)
-		if err != nil {
-			return err
-		}
-		if actualBytes != int64(len(image.Payload)) || !strings.EqualFold(actualDigest, payloadDigest) {
-			return fmt.Errorf("%w: store %d bytes/%s payload %d bytes/%s", ErrSnapshotMismatch, actualBytes, actualDigest, len(image.Payload), payloadDigest)
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		return nil
-	case current > image.Applied:
-		if p.replay == nil {
-			return fmt.Errorf("%w: store applied %d cut applied %d", ErrSnapshotAhead, current, image.Applied)
-		}
-		expected, err := p.replay(ctx, image, current)
-		if err != nil {
-			return err
-		}
-		if len(expected) == 0 || int64(len(expected)) > p.limits.MaxBytes {
-			return fmt.Errorf("%w: replayed stream size %d", ErrSnapshotIntegrity, len(expected))
-		}
-		expectedDigest := sha256.Sum256(expected)
-		actualBytes, actualDigest, err := p.currentStream(ctx)
-		if err != nil {
-			return err
-		}
-		if actualBytes != int64(len(expected)) || !strings.EqualFold(actualDigest, hex.EncodeToString(expectedDigest[:])) {
-			return fmt.Errorf("%w: store %d bytes/%s independently replayed %d bytes", ErrSnapshotMismatch, actualBytes, actualDigest, len(expected))
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		return nil
-	default:
-		return fmt.Errorf("%w: unreachable applied state", ErrSnapshotIntegrity)
 	}
+	if current > image.Applied {
+		return fmt.Errorf("%w: store applied %d cut applied %d", ErrSnapshotAhead, current, image.Applied)
+	}
+
+	payload, err := p.inspectPayload(ctx, image)
+	if err != nil {
+		return err
+	}
+	defer payload.discard()
+	actual, err := p.snapshotStore(ctx, "current")
+	if err != nil {
+		return err
+	}
+	defer actual.discard()
+	if actual.info.AppliedSequence != image.Applied {
+		return fmt.Errorf("%w: current applied %d cut applied %d", ErrSnapshotCut, actual.info.AppliedSequence, image.Applied)
+	}
+	if actual.info.Bytes != payload.info.Bytes || !strings.EqualFold(actual.digest(), payload.digest()) {
+		return fmt.Errorf("%w: store %d bytes/%s payload %d bytes/%s", ErrSnapshotMismatch, actual.info.Bytes, actual.digest(), payload.info.Bytes, payload.digest())
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return nil
 }
 
 func validatePlacementSnapshotDomain(image authority.SnapshotDomain) error {
@@ -216,42 +215,169 @@ func validatePlacementSnapshotDomain(image authority.SnapshotDomain) error {
 	return nil
 }
 
-func (p *SnapshotParticipant) currentStream(ctx context.Context) (int64, string, error) {
-	var output snapshotDigestWriter
-	output.hash = sha256.New()
-	output.limit = p.limits.MaxBytes
-	if err := p.store.Snapshot(ctx, &output); err != nil {
-		return 0, "", err
+// snapshotStore writes the live Store image to a private temporary file, then
+// validates the complete file with inspectSnapshot(canonicalSize=true). This is
+// what applies MaxRecords and MaxObjectBytes to Capture and to the current
+// exact-cut comparison in Restore; the file is never published or reused.
+func (p *SnapshotParticipant) snapshotStore(ctx context.Context, label string) (_ *participantSnapshotFile, err error) {
+	stream, err := newParticipantSnapshotFile("compactfs-placement-"+label+"-*", p.limits.MaxBytes)
+	if err != nil {
+		return nil, err
 	}
-	if err := ctx.Err(); err != nil {
-		return 0, "", err
+	keep := false
+	defer func() {
+		if !keep {
+			stream.discard()
+		}
+	}()
+	if err = p.store.Snapshot(ctx, stream); err != nil {
+		return nil, err
 	}
-	return output.size, hex.EncodeToString(output.hash.Sum(nil)), nil
+	if err = stream.close(); err != nil {
+		return nil, err
+	}
+	info, err := stream.inspect(ctx, p.limits)
+	if err != nil {
+		return nil, fmt.Errorf("%w: inspect %s stream: %w", ErrSnapshotIntegrity, label, err)
+	}
+	if info.Bytes != stream.size {
+		return nil, fmt.Errorf("%w: %s stream wrote %d bytes, inspected %d", ErrSnapshotIntegrity, label, stream.size, info.Bytes)
+	}
+	if info.StorageIdentity != p.identity {
+		return nil, fmt.Errorf("%w: %s stream identity %q expected %q", ErrSnapshotIdentity, label, info.StorageIdentity, p.identity)
+	}
+	stream.info = info
+	keep = true
+	return stream, nil
 }
 
-type boundedSnapshotBuffer struct {
-	bytes.Buffer
+// inspectPayload copies an Authority domain payload into a private temporary
+// file under MaxBytes, then validates the exact canonical bbolt image and the
+// payload's applied sequence, identity, record count and object sizes.
+func (p *SnapshotParticipant) inspectPayload(ctx context.Context, image authority.SnapshotDomain) (_ *participantSnapshotFile, err error) {
+	if len(image.Payload) == 0 || int64(len(image.Payload)) > p.limits.MaxBytes {
+		return nil, fmt.Errorf("%w: payload size %d", ErrSnapshotIntegrity, len(image.Payload))
+	}
+	stream, err := newParticipantSnapshotFile("compactfs-placement-restore-*", p.limits.MaxBytes)
+	if err != nil {
+		return nil, err
+	}
+	keep := false
+	defer func() {
+		if !keep {
+			stream.discard()
+		}
+	}()
+	if err = stream.writeAll(ctx, image.Payload); err != nil {
+		return nil, err
+	}
+	if err = stream.close(); err != nil {
+		return nil, err
+	}
+	if stream.size != int64(len(image.Payload)) {
+		return nil, fmt.Errorf("%w: payload wrote %d bytes, expected %d", ErrSnapshotIntegrity, stream.size, len(image.Payload))
+	}
+	info, err := stream.inspect(ctx, p.limits)
+	if err != nil {
+		return nil, fmt.Errorf("%w: inspect payload: %w", ErrSnapshotIntegrity, err)
+	}
+	if info.Bytes != int64(len(image.Payload)) {
+		return nil, fmt.Errorf("%w: payload inspected %d bytes, expected %d", ErrSnapshotIntegrity, info.Bytes, len(image.Payload))
+	}
+	if info.AppliedSequence != image.Applied {
+		return nil, fmt.Errorf("%w: payload applied %d cut applied %d", ErrSnapshotCut, info.AppliedSequence, image.Applied)
+	}
+	if info.StorageIdentity != p.identity {
+		return nil, fmt.Errorf("%w: payload identity %q expected %q", ErrSnapshotIdentity, info.StorageIdentity, p.identity)
+	}
+	stream.info = info
+	keep = true
+	return stream, nil
+}
+
+type participantSnapshotFile struct {
+	path  string
+	file  *os.File
 	limit int64
-}
-
-func (w *boundedSnapshotBuffer) Write(p []byte) (int, error) {
-	if int64(len(p)) > w.limit-int64(w.Len()) {
-		return 0, errors.New("cluster index snapshot exceeds size limit")
-	}
-	return w.Buffer.Write(p)
-}
-
-type snapshotDigestWriter struct {
-	hash  hash.Hash
 	size  int64
-	limit int64
+	hash  hash.Hash
+	info  SnapshotInfo
 }
 
-func (w *snapshotDigestWriter) Write(p []byte) (int, error) {
-	if int64(len(p)) > w.limit-w.size {
+func newParticipantSnapshotFile(pattern string, limit int64) (*participantSnapshotFile, error) {
+	if limit <= 0 {
+		return nil, errors.New("participant snapshot requires a positive byte limit")
+	}
+	file, err := os.CreateTemp("", pattern)
+	if err != nil {
+		return nil, err
+	}
+	path := file.Name()
+	if err = file.Chmod(0600); err != nil {
+		_ = file.Close()
+		_ = os.Remove(path)
+		return nil, err
+	}
+	return &participantSnapshotFile{path: path, file: file, limit: limit, hash: sha256.New()}, nil
+}
+
+func (f *participantSnapshotFile) Write(p []byte) (int, error) {
+	if f.file == nil {
+		return 0, os.ErrClosed
+	}
+	if int64(len(p)) > f.limit-f.size {
 		return 0, errors.New("cluster index snapshot exceeds size limit")
 	}
-	n, err := w.hash.Write(p)
-	w.size += int64(n)
+	n, err := f.file.Write(p)
+	if n > 0 {
+		_, _ = f.hash.Write(p[:n])
+		f.size += int64(n)
+	}
 	return n, err
+}
+
+func (f *participantSnapshotFile) writeAll(ctx context.Context, payload []byte) error {
+	for len(payload) > 0 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		chunk := payload
+		if len(chunk) > 64<<10 {
+			chunk = chunk[:64<<10]
+		}
+		n, err := f.Write(chunk)
+		if err != nil {
+			return err
+		}
+		if n != len(chunk) {
+			return io.ErrShortWrite
+		}
+		payload = payload[n:]
+	}
+	return nil
+}
+
+func (f *participantSnapshotFile) close() error {
+	if f.file == nil {
+		return nil
+	}
+	err := f.file.Close()
+	f.file = nil
+	return err
+}
+
+func (f *participantSnapshotFile) discard() {
+	_ = f.close()
+	if f.path != "" {
+		_ = os.Remove(f.path)
+		f.path = ""
+	}
+}
+
+func (f *participantSnapshotFile) inspect(ctx context.Context, limits SnapshotLimits) (SnapshotInfo, error) {
+	return inspectSnapshot(ctx, f.path, limits, nil, true)
+}
+
+func (f *participantSnapshotFile) digest() string {
+	return hex.EncodeToString(f.hash.Sum(nil))
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sort"
 	"time"
 
@@ -457,6 +458,8 @@ func (s *Store) BindAuthorityIdentity(ctx context.Context) error {
 }
 
 // AppliedSequence is the placement-domain replay marker, not global WAL head.
+// An absent marker is the zero watermark. A present marker must be exactly eight
+// bytes; a malformed local marker is an explicit integrity error, never 0.
 func (s *Store) AppliedSequence(ctx context.Context) (seq uint64, err error) {
 	if err = s.routingError(); err != nil {
 		return
@@ -465,10 +468,18 @@ func (s *Store) AppliedSequence(ctx context.Context) (seq uint64, err error) {
 		return
 	}
 	err = s.db.View(func(tx *bolt.Tx) error {
-		v := tx.Bucket(formatBucket).Get([]byte("authority-sequence"))
-		if len(v) == 8 {
-			seq = binary.BigEndian.Uint64(v)
+		format := tx.Bucket(formatBucket)
+		if format == nil {
+			return errors.New("cluster store index has no format bucket")
 		}
+		v := format.Get([]byte("authority-sequence"))
+		if v == nil {
+			return nil
+		}
+		if len(v) != 8 {
+			return fmt.Errorf("invalid cluster index authority sequence marker length %d, want 8", len(v))
+		}
+		seq = binary.BigEndian.Uint64(v)
 		return nil
 	})
 	return
