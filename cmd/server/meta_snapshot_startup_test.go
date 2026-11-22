@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -640,7 +641,7 @@ func TestPendingMetaSnapshotInstallsNamespaceAndPlacementBeforeRaft(t *testing.T
 	}
 }
 
-func TestMetaServerRunInstallsPendingSnapshotAndReplaysTail(t *testing.T) {
+func TestMetaServerRunRebuildsLostAuthorityBeforeNativeSnapshotAndTail(t *testing.T) {
 	root := t.TempDir()
 	metadataPath := filepath.Join(root, "namespace.db")
 	indexPath := filepath.Join(root, "placement.db")
@@ -690,6 +691,10 @@ func TestMetaServerRunInstallsPendingSnapshotAndReplaysTail(t *testing.T) {
 		t.Fatalf("source tail did not advance both domains: %+v", tailStatus)
 	}
 	source.close(t)
+	authorityDatabase := filepath.Join(root, "authority", "authority.db")
+	if err = os.Remove(authorityDatabase); err != nil {
+		t.Fatalf("remove source Authority journal: %v", err)
+	}
 
 	address := backupFreeAddress(t)
 	configPath, cfg := metaSnapshotRunConfig(t, root, address)
@@ -705,6 +710,29 @@ func TestMetaServerRunInstallsPendingSnapshotAndReplaysTail(t *testing.T) {
 	service.stop(t)
 	if err = checkMetaAuthorityReleased(cfg, root); err != nil {
 		t.Fatalf("production startup retained its Authority journal after shutdown: %v", err)
+	}
+	authorityBackups, err := filepath.Glob(filepath.Join(filepath.Dir(authorityDatabase), ".authority.db.backup-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(authorityBackups) == 0 {
+		t.Fatal("Authority base install did not retain the empty pre-snapshot journal")
+	}
+	emptyBackup := false
+	for _, path := range authorityBackups {
+		file, openErr := os.Open(path)
+		if openErr != nil {
+			t.Fatal(openErr)
+		}
+		backupStatus, inspectErr := clustermeta.InspectRecord(file)
+		closeErr := file.Close()
+		if err = errors.Join(inspectErr, closeErr); err != nil {
+			t.Fatal(err)
+		}
+		emptyBackup = emptyBackup || backupStatus.Last == 0
+	}
+	if !emptyBackup {
+		t.Fatal("Authority backups do not retain the empty journal replaced by the pending cut")
 	}
 
 	namespaceBackups := snapshotBackupPaths(t, metadataPath)
@@ -761,6 +789,46 @@ func TestMetaServerRunInstallsPendingSnapshotAndReplaysTail(t *testing.T) {
 	defer store.Close()
 	if got, err := store.AppliedSequence(context.Background()); err != nil || got != tailStatus.DomainApplied[clusterstore.SnapshotDomain] {
 		t.Fatalf("production startup placement applied=%d want=%d err=%v", got, tailStatus.DomainApplied[clusterstore.SnapshotDomain], err)
+	}
+}
+
+func TestVerifyMetaAuthorityBaseCutRejectsDynamicOrWatermarkChanges(t *testing.T) {
+	expected := clustermeta.LocalSnapshotInfo{Authority: clustermeta.Status{
+		Version: clustermeta.Version, ClusterID: "cluster", NodeID: "source-meta", PeerNodeID: "raft:group",
+		Incarnation: "incarnation", Epoch: 7, Role: clustermeta.Follower, Consensus: "weighted-raft",
+		Last: 4, Committed: 4, Applied: 4, HeadHash: "head",
+		DomainApplied: map[string]uint64{"namespace": 2, clusterstore.SnapshotDomain: 4},
+	}}
+	installed := expected.Authority
+	installed.NodeID = "destination-meta"
+	if err := verifyMetaAuthorityBaseCut(installed, expected, "destination-meta"); err != nil {
+		t.Fatalf("valid installed base rejected: %v", err)
+	}
+
+	testcases := []struct {
+		name   string
+		mutate func(*clustermeta.Status)
+	}{
+		{name: "ready", mutate: func(status *clustermeta.Status) { status.Ready = true }},
+		{name: "term", mutate: func(status *clustermeta.Status) { status.Term = 9 }},
+		{name: "head", mutate: func(status *clustermeta.Status) { status.HeadHash = "different" }},
+		{name: "watermark", mutate: func(status *clustermeta.Status) { status.DomainApplied["namespace"] = 1 }},
+		{name: "extra domain", mutate: func(status *clustermeta.Status) { status.DomainApplied["extra"] = 5 }},
+		{name: "missing domain", mutate: func(status *clustermeta.Status) { delete(status.DomainApplied, "namespace") }},
+		{name: "wrong destination", mutate: func(status *clustermeta.Status) { status.NodeID = "other-meta" }},
+		{name: "destination aliases peer", mutate: func(status *clustermeta.Status) { status.NodeID = status.PeerNodeID }},
+	}
+	for _, testcase := range testcases {
+		t.Run(testcase.name, func(t *testing.T) {
+			status := installed
+			status.DomainApplied = map[string]uint64{
+				"namespace": 2, clusterstore.SnapshotDomain: 4,
+			}
+			testcase.mutate(&status)
+			if err := verifyMetaAuthorityBaseCut(status, expected, "destination-meta"); err == nil {
+				t.Fatal("mutated installed base was accepted")
+			}
+		})
 	}
 }
 

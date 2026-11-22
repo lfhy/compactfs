@@ -41,8 +41,11 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
   保留；生产 snapshot 上限覆盖一百万 placement 对象，`MaxBytes` 仍为 Authority 1GiB 总限。
 - `meta_snapshot_startup.go`/`meta_raft.go` 的 weighted Meta 顺序固定为：先把 metadata/index/authority 统一为
   Abs+Clean，并拒绝 authority 与 metadata/index 相等或任一方为另一方 ancestor 的路径；在读取 pending cut 前
-  完成 listener、Advertise、InstallBootstrap 和 RuntimeConfig；Authority 打开后
-  用 `PendingWeightedSnapshot`/`InspectLocalSnapshot` 校验 namespace、placement、writerlease 域。namespace 用
+  完成 listener、Advertise、InstallBootstrap 和 RuntimeConfig；临时 Authority 打开后先用
+  `PendingWeightedSnapshot` 和独立 `InspectSnapshotForConfig` 验证 durable v2 cut，再尝试 `InspectLocalSnapshot`。
+  本机 journal 不能验证且 source NodeID 等于 destination 时，关闭临时 Authority，调用 `InstallSnapshotBase`、
+  重开并逐字段核对安装后的 cut，之后才处理 native 域；跨 NodeID Authority 恢复在可信 placement provenance 和
+  fresh Store 替换可用前明确拒绝。namespace 用
   `meta.CheckNamespaceSnapshot` 绑定 applied/Bytes/SHA256；placement 从现有 final target 的只读 `CheckSnapshot`
   或缺失时的 `clusterstore/v1:`+规范化 final path 独立取得 identity，再完整校验 payload；writerlease 在真实临时
   Authority + `writerlease.Manager.RestoreSnapshot` 上复用生产 decoder/validator，不接受仅 `{version,applied}`。

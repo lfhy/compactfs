@@ -105,7 +105,8 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	}
 	defer closeTransport()
 
-	authority, err := cm.Open(clusterruntime.AuthorityConfig(cfg, paths.Authority))
+	authorityCfg := clusterruntime.AuthorityConfig(cfg, paths.Authority)
+	authority, err := cm.Open(authorityCfg)
 	if err != nil {
 		return err
 	}
@@ -116,11 +117,35 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			result = errors.Join(result, closeAuthority())
 		}
 	}()
-	pendingInstall, err := prepareMetaSnapshotInstall(ctx, authority, raftCfg, selection, paths.Index)
+	pendingStartup, err := prepareMetaSnapshotStartup(ctx, authority, authorityCfg, raftCfg, selection, paths.Index)
 	if err != nil {
 		return err
 	}
-	if err = installPreparedMetaSnapshot(ctx, pendingInstall); err != nil {
+	if pendingStartup != nil && pendingStartup.InstallAuthorityBase {
+		if err = closeAuthority(); err != nil {
+			return fmt.Errorf("close Authority before snapshot base install: %w", err)
+		}
+		backup, installErr := cm.InstallSnapshotBase(ctx, authorityCfg, pendingStartup.Snapshot)
+		if installErr != nil {
+			return fmt.Errorf("install pending Authority snapshot base: %w", installErr)
+		}
+		authority, err = cm.Open(authorityCfg)
+		if err != nil {
+			return fmt.Errorf("reopen installed Authority snapshot base: %w", err)
+		}
+		closeAuthority = onceErrorCloser(authority.Close)
+		if err = verifyMetaAuthorityBaseCut(authority.Status(), pendingStartup.Info, authorityCfg.NodeID); err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "compactfs Meta Authority snapshot base installed generation=%d index=%d backup=%s\n",
+			pendingStartup.Snapshot.Generation, pendingStartup.Snapshot.LastIncludedIndex, backup)
+	}
+	if pendingStartup != nil {
+		if err = installPreparedMetaSnapshot(ctx, pendingStartup.PreparedNativeInstall); err != nil {
+			return err
+		}
+	}
+	if err = ctx.Err(); err != nil {
 		return err
 	}
 	tickets, err := cfg.Authority()

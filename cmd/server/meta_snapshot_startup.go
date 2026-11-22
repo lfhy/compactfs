@@ -111,6 +111,71 @@ type preparedMetaSnapshotInstall struct {
 	PlacementLimits   clusterstore.SnapshotLimits
 }
 
+type preparedMetaSnapshotStartup struct {
+	Snapshot              raft.Snapshot
+	Info                  clustermeta.LocalSnapshotInfo
+	InstallAuthorityBase  bool
+	PreparedNativeInstall *preparedMetaSnapshotInstall
+}
+
+// prepareMetaSnapshotStartup validates the durable pending Raft payload twice:
+// first without relying on this node's retained Authority journal, then against
+// that journal when it is available. The independent result is what permits a
+// lost/behind Authority bbolt to be rebuilt before native domains are opened.
+func prepareMetaSnapshotStartup(ctx context.Context, authority *clustermeta.Authority, authorityCfg clustermeta.Config, raftCfg raft.Config, metadataOptions meta.Options, indexPath string) (*preparedMetaSnapshotStartup, error) {
+	if authority == nil {
+		return nil, errors.New("Meta snapshot startup requires authority")
+	}
+	pending, err := authority.PendingWeightedSnapshot(ctx, raftCfg)
+	if err != nil {
+		return nil, err
+	}
+	if pending == nil {
+		return nil, nil
+	}
+	info, err := clustermeta.InspectSnapshotForConfig(ctx, authorityCfg, *pending)
+	if err != nil {
+		return nil, fmt.Errorf("validate pending Authority snapshot identity and journal: %w", err)
+	}
+	installBase := false
+	if _, localErr := authority.InspectLocalSnapshot(ctx, *pending); localErr != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if info.Authority.NodeID != authorityCfg.NodeID {
+			return nil, errors.New("Meta startup cannot restore a cross-node Authority snapshot before remote native identity is enabled")
+		}
+		installBase = true
+	}
+	prepared, err := prepareMetaSnapshotInstallFromInfo(ctx, info, metadataOptions, indexPath)
+	if err != nil {
+		return nil, err
+	}
+	return &preparedMetaSnapshotStartup{
+		Snapshot: *pending, Info: info, InstallAuthorityBase: installBase,
+		PreparedNativeInstall: prepared,
+	}, nil
+}
+
+func verifyMetaAuthorityBaseCut(status clustermeta.Status, info clustermeta.LocalSnapshotInfo, destinationNodeID string) error {
+	expected := info.Authority
+	if status.Version != expected.Version || status.ClusterID != expected.ClusterID || status.PeerNodeID != expected.PeerNodeID ||
+		status.Incarnation != expected.Incarnation || status.Epoch != expected.Epoch || status.Role != expected.Role ||
+		status.Consensus != expected.Consensus || status.Last != expected.Last || status.Committed != expected.Committed ||
+		status.Applied != expected.Applied || status.HeadHash != expected.HeadHash || destinationNodeID == "" ||
+		status.NodeID != destinationNodeID || status.NodeID == status.PeerNodeID || status.Ready || status.Active || status.Pending || status.Term != 0 ||
+		status.LeaderID != "" || status.Activation != 0 || status.VotingReady || status.FenceID != "" ||
+		len(status.DomainApplied) != len(expected.DomainApplied) {
+		return errors.New("installed Authority base status differs from the pending snapshot cut")
+	}
+	for domain, sequence := range expected.DomainApplied {
+		if status.DomainApplied[domain] != sequence {
+			return errors.New("installed Authority base domain watermarks differ from the pending snapshot cut")
+		}
+	}
+	return nil
+}
+
 // prepareMetaSnapshotInstall decodes one pending Authority cut and fully
 // validates every native image before either final path is changed. Native
 // images are installed only after this function succeeds; writerlease state is
@@ -120,6 +185,21 @@ func prepareMetaSnapshotInstall(ctx context.Context, authority *clustermeta.Auth
 	if authority == nil {
 		return nil, errors.New("Meta snapshot preparation requires authority")
 	}
+	pending, err := authority.PendingWeightedSnapshot(ctx, raftCfg)
+	if err != nil {
+		return nil, err
+	}
+	if pending == nil {
+		return nil, nil
+	}
+	info, err := authority.InspectLocalSnapshot(ctx, *pending)
+	if err != nil {
+		return nil, err
+	}
+	return prepareMetaSnapshotInstallFromInfo(ctx, info, metadataOptions, indexPath)
+}
+
+func prepareMetaSnapshotInstallFromInfo(ctx context.Context, info clustermeta.LocalSnapshotInfo, metadataOptions meta.Options, indexPath string) (*preparedMetaSnapshotInstall, error) {
 	if strings.TrimSpace(metadataOptions.Path) == "" || strings.TrimSpace(indexPath) == "" {
 		return nil, errors.New("Meta snapshot preparation requires metadata and cluster-index paths")
 	}
@@ -135,17 +215,6 @@ func prepareMetaSnapshotInstall(ctx context.Context, authority *clustermeta.Auth
 		return nil, errors.New("cluster-index and metadata must be different paths")
 	}
 	metadataOptions.Path = metadataPath
-	pending, err := authority.PendingWeightedSnapshot(ctx, raftCfg)
-	if err != nil {
-		return nil, err
-	}
-	if pending == nil {
-		return nil, nil
-	}
-	info, err := authority.InspectLocalSnapshot(ctx, *pending)
-	if err != nil {
-		return nil, err
-	}
 	result := &preparedMetaSnapshotInstall{
 		MetadataOptions: metadataOptions,
 		IndexPath:       indexPath,

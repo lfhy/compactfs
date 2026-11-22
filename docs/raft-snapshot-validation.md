@@ -91,6 +91,8 @@ v1 `CPFSAUS1` 仍由新 binary 解码和本机恢复；v1 携带 journal 字段�
 
 `Authority.PendingWeightedSnapshot` 通过 `utils/raft.InspectPendingSnapshot` 打开并校验持久 Raft 日志/checkpoint，但不 Start、不恢复 participant、不重放 committed tail；`Authority.InspectLocalSnapshot` 再核对 `CPFSAUS1` 身份、保留 journal 前缀和逐域校验和，返回 caller-owned cut/domain 镜像。`StartWeightedRaft` 在未显式提供 callback 时自动安装 `RestoreLocalSnapshot`，零值快照上限使用 Authority 的 1 GiB 上限。`a8ee1e0` 已在生产 `MetaServer.Run` 按该 cut 安装 fresh namespace/placement、打开最终句柄、注册 participant 和 writerlease，再 Start Raft 重放 tail；`1951598` 收紧 Start 前后一次性资源关闭。该本机启动顺序仍要求 Authority journal/Raft 前缀可验证，不能仅凭 `CPFSAUS1` 从整个 Authority/Raft 目录丢失中恢复。
 
+后续启动接线进一步允许本机 Authority bbolt 丢失或落后：`prepareMetaSnapshotStartup` 先读取并独立验证 durable pending v2 cut，再尝试用保留 journal 校验。若 journal 不可验证且 snapshot source NodeID 等于 destination，先关闭临时 Authority，`InstallSnapshotBase` 以硬链接 backup 和原子 rename 重建基线，重开后逐字段核对 version/cluster/peer/incarnation/epoch/role/consensus、last/committed/applied/head/domain watermarks，并确认 Ready/Active/Pending/Term/Leader/Activation/Voting/Fence 均为零。随后才执行 namespace/placement fresh 安装、最终打开、participant/writerlease 注册和 Raft tail 重放。跨 NodeID 路径仍 fail closed。
+
 writerlease 的 `New` 已注册 participant，`CaptureSnapshot` 将完整 `SnapshotState` 绑定到 Authority cut；restore 只安装到 fresh manager。真实单节点加权 Raft 测试覆盖了 Fence/Acquire/Renew/精确 Revoke 后创建 snapshot、继续追加 tail、关闭重开并自动 restore，再验证 tail 只 Apply 一次、活动 lease/绝对期限保持、撤销 token 仍 stale。另一个 Authority 测试用两个 fake domain 验证 capture 阻塞普通 Commit、domain watermark、head 与 payload 校验，以及缺失 participant 时拒绝创建。
 
 ## Authority journal 基线安装
@@ -108,7 +110,18 @@ CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority -count=1
 CGO_ENABLED=0 GOWORK=off go vet ./fs/cluster/authority
 ```
 
-以上目标测试、Authority 包测试、race 与 vet 通过。该原语尚未接入 `MetaServer.Run`；生产启用仍须在 pending snapshot 验证后按“临时 Authority 关闭 → base 安装 → 重开 → fresh native 安装 → participant/writerlease 注册 → Start Raft 重放 tail”的顺序执行，任何一步失败都不得开放准入。
+以上目标测试、Authority 包测试、race 与 vet 通过。`cmd/server` 的真实 bbolt/weighted Raft 组装回归删除源 `authority.db` 后启动生产 `MetaServer.Run`，确认空 journal backup、namespace/placement ahead backup、两域 pending cut 安装、Start 后 tail 重放和关闭释放；另验证安装后 cut 校验拒绝动态状态、head 与 watermark 偏移。任何一步失败都发生在 listener 服务启用前且不开放准入。
+
+本轮在基于 `2a2d54e` 的隔离工作树运行：
+
+```bash
+CGO_ENABLED=0 GOWORK=off go test ./cmd/server -count=1
+CGO_ENABLED=1 GOWORK=off go test -race ./cmd/server -run 'Test(VerifyMetaAuthorityBaseCut|MetaServerRunRebuildsLostAuthority)' -count=1
+CGO_ENABLED=0 GOWORK=off go vet ./...
+CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
+```
+
+上述构建、server 包与全仓 vet 通过，目标 race 通过。整仓并行 `go test ./...` 再次触发既有 `TestMetaRaftNamespaceBackupRestoreGenesisPreservesOtherTenant` 的 `0 required replicas unavailable`，单独重跑该测试通过；这是整仓负载下的现有测试稳定性问题，不把整仓并行运行记为通过。
 
 ## Fresh namespace 安装原语
 
@@ -157,5 +170,5 @@ CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 ## 仍然明确未完成
 
 - `utils/raft` 已实现有界 InstallSnapshot transport/core primitive，但 WAL 前缀裁剪、日志压缩和在线成员变更仍未启用。安装可以避免让落后节点重放 snapshot base 之前的全日志，不等于允许删除保留 WAL。
-- `a8ee1e0` 已把本机 pending-cut 安装接入 `MetaServer.Run`；Authority 的 `authority.raft` 也能透传新 operation。远端 install 仍未在生产启用：`placement` 的当前 `format/storage-identity` 含本地路径，leader 捕获的 `CPFSAUS1` 不能直接通过另一路径 follower 的 exact-cut participant restore。必须先设计可移植身份或受限 rebase，并让远端 restore 在活动 Store 上执行真实 fresh native 替换；在那之前当前服务仍依赖完整 Authority WAL 重放。
+- 本机 pending-cut、Authority base 安装和 tail 重放已接入 `MetaServer.Run`；Authority 的 `authority.raft` 也能透传新 operation。远端 install 仍未在生产启用：placement 已有 staging identity rebase 与 participant 逻辑 fingerprint，但 `cmd/server` 尚未从独立可信 provenance 传入 source identity、按最终 local candidate 校验并替换活动 Store。跨 NodeID Authority snapshot 因此仍被启动 guard 拒绝；在这些接线完成前不能启用 Raft InstallSnapshot/WAL compaction。
 - 没有跨文件原子快照、跨物理机/掉电/torn-write 故障注入、跨路径 follower 恢复或百万级 snapshot 性能数据。
