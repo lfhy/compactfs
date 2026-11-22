@@ -173,6 +173,9 @@ class ReportTest(unittest.TestCase):
         ])
         self.assertEqual(args.profile, "evidence")
         self.assertEqual(args.summary_report, "/tmp/summary.json")
+        cap_args = BENCHMARK.parse_args(["--profile", "cap1m"])
+        self.assertEqual(cap_args.profile, "cap1m")
+        self.assertEqual(BENCHMARK.CAP_1M_MATRIX["file_count"], BENCHMARK.MAX_OBJECTS)
         runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
         report = {
             "version": 1, "success": True, "error": None, "started_utc": "s",

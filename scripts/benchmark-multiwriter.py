@@ -6,8 +6,10 @@ processes and an independent Auth process. Every workload invocation is a
 separate Go SDK process. It never talks to or signals an unowned cpfs process.
 
 The full matrix intentionally limits 1M metadata reads to concurrency 1 and 32,
-and data mutations to 1k/10k (plus one 100k/32 case). This is an explicit
-resource bound, not an omitted-success claim; the emitted plan records it.
+and data mutations to 1k/10k (plus one 100k/32 case). The dedicated cap1m
+profile proves the flat million-file cap and c=32 reads on a fresh cluster.
+These are explicit resource bounds, not omitted-success claims; the emitted
+plan records them.
 """
 import argparse
 from collections import Counter, defaultdict
@@ -140,6 +142,11 @@ EVIDENCE_MATRIX = {
     "chunk_operation_cap": 128,
     "sync_operation_cap": 256,
     "sync_cells": {1_000: [1, 2, 4, 8, 16, 32], 10_000: [1, 32]},
+}
+CAP_1M_MATRIX = {
+    "file_count": 1_000_000,
+    "seed_concurrency": 32,
+    "actions": {"lookup": [32], "stat": [32], "list": [1]},
 }
 
 
@@ -550,6 +557,11 @@ class Benchmark:
         if self.args.profile == "smoke":
             logical = 512 << 20
             metadata = 1 << 30
+        elif self.args.profile == "cap1m":
+            # One flat million-file namespace plus replicated Raft metadata;
+            # no client data objects are created by this profile.
+            logical = 0
+            metadata = 32 << 30
         elif self.args.profile == "evidence":
             # Conservative upper bound for 1k/10k data write, overwrite, append,
             # 100k read seed, 1MiB chunk cells and the empty 1M metadata tree.
@@ -652,8 +664,8 @@ class Benchmark:
             raise RuntimeError("executing harness differs from the clean tracked source tree")
 
     def build(self):
-        if self.args.profile in ("evidence", "full") and not self.args.build_binary:
-            raise RuntimeError("evidence/full runs require --build-binary from the clean source tree")
+        if self.args.profile in ("evidence", "full", "cap1m") and not self.args.build_binary:
+            raise RuntimeError("evidence/full/cap1m runs require --build-binary from the clean source tree")
         self.binary_built_by_runner = bool(self.args.build_binary)
         if self.args.build_binary:
             self.binary.parent.mkdir(parents=True, exist_ok=True)
@@ -1499,6 +1511,20 @@ class Benchmark:
             "omitted_reason": "The 1M read cells and setup seed are prioritized. Timed 1M create/delete/rename and 100k data mutation cells are omitted to bound retained RF3 history and wall time; actual_matrix, not_run, and skips are the only coverage authority, and missing cells must not be inferred from another scale or concurrency.",
         }
 
+    def plan_cap_1m(self):
+        return {
+            "name": "cap1m",
+            "matrix": CAP_1M_MATRIX,
+            "purpose": (
+                "Dedicated strict-cap proof on a fresh owned cluster: create exactly 1,000,000 "
+                "flat regular files with 32 independent SDK processes, then test lookup/stat at "
+                "c=32 and an identity-checked list at c=1. The seed is setup-only, not timed "
+                "Create throughput."
+            ),
+            "data": "not run: this profile proves the namespace cap and cap-scale reads without retaining RF3 payload history",
+            "snapshot": "not run: snapshot create is covered by the separate evidence profile at 100k files",
+        }
+
     def plan_smoke(self):
         return {
             "name": "smoke",
@@ -1511,6 +1537,8 @@ class Benchmark:
             return self.run_smoke()
         if self.args.profile == "evidence":
             return self.run_evidence()
+        if self.args.profile == "cap1m":
+            return self.run_cap_1m()
         return self.run_full()
 
     def run_smoke(self):
@@ -1555,6 +1583,28 @@ class Benchmark:
                          salt=0x6666, sample_every=2)
         self.snapshot("smoke-snapshot")
         self.usage("smoke-final")
+
+    def run_cap_1m(self):
+        matrix = CAP_1M_MATRIX
+        self.correctness_ranges()
+        if self.namespace_entries_live != 0:
+            raise RuntimeError(
+                "1M flat seed requires an empty namespace, "
+                f"files={self.namespace_files_live} dirs={self.namespace_directories_live}"
+            )
+        scale = int(matrix["file_count"])
+        dataset = "meta1000000"
+        self.current_scale = scale
+        self.seed_dataset(
+            dataset, scale, 0, 1, empty=True, flat=True,
+        )
+        for action, concurrency_values in matrix["actions"].items():
+            for concurrency in concurrency_values:
+                self.run_workers(
+                    f"{action}-n{scale}-c{concurrency}", action, scale, concurrency,
+                    dataset=dataset, population=scale, flat=True,
+                )
+        self.usage("final")
 
     def run_evidence(self):
         matrix = EVIDENCE_MATRIX
@@ -1918,6 +1968,12 @@ class Benchmark:
                 "1m_data": "not run: 1M unique RF3 payloads plus retained immutable history exceed the measured device/time envelope",
                 "100k_data": "random read at c=32 only; mutable 100k data workloads were omitted to bound retained RF3 history",
             })
+        elif self.args.profile == "cap1m":
+            matrix_reasons.update({
+                "1m_setup_create": "exactly 1,000,000 flat regular files created by 32 independent SDK processes; setup-only, not timed Create throughput",
+                "1m_metadata_reads": "lookup/stat at c=32 and identity-checked list at c=1 after the cap-scale seed",
+                "other_actions": "not run in this dedicated cap profile; actual_matrix and not_run are authoritative",
+            })
         else:
             matrix_reasons.update({
                 "1m_metadata_reads": "lookup/stat/open at c=1/32 and identity-checked list at c=1 for the flat 1M namespace; other cells use 1k/10k/100k",
@@ -2052,6 +2108,24 @@ class Benchmark:
                 "scales": [],
                 "reason": "smoke validates lifecycle, SDK processes and checksum plumbing; it is not a performance matrix",
             }]
+        if self.args.profile == "cap1m":
+            return [
+                {
+                    "actions": ["create", "delete", "rename"],
+                    "scales": [1_000_000],
+                    "reason": "strict-cap profiles create the 1M namespace as setup-only evidence and do not allocate headroom for a second 1M mutation generation",
+                },
+                {
+                    "actions": ["write", "random_read", "random_write", "append", "chunk_write", "sync", "snapshot_create"],
+                    "scales": [1_000_000],
+                    "reason": "not run in the dedicated cap profile; the separate evidence profile covers those action classes at smaller/representative scales",
+                },
+                {
+                    "actions": ["open"],
+                    "scales": [1_000_000],
+                    "reason": "lookup and stat are the representative cap-scale read cells at c=32; 1M open is not claimed",
+                },
+            ]
         if self.args.profile == "full":
             return [
                 {
@@ -2203,6 +2277,8 @@ class Benchmark:
                 self.plan = self.plan_smoke()
             elif self.args.profile == "evidence":
                 self.plan = self.plan_evidence()
+            elif self.args.profile == "cap1m":
+                self.plan = self.plan_cap_1m()
             else:
                 self.plan = self.plan_full()
             self.skips.extend([
@@ -2273,7 +2349,7 @@ def parse_args(argv=None):
     parser.add_argument("--summary-report", help="compact JSON; default is <report>-summary.json")
     parser.add_argument("--overwrite-artifacts", action="store_true",
                         help="allow explicit replacement of existing report/summary/manifest destinations")
-    parser.add_argument("--profile", choices=("smoke", "evidence", "full"), default="full")
+    parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "full"), default="full")
     parser.add_argument("--stage-timeout", type=int, default=6 * 60 * 60, help="seconds per writer stage / snapshot command")
     parser.add_argument("--max-total-hours", type=float, default=12.0,
                         help="stop before a new stage after this wall-time budget")
