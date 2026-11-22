@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 QEMU 三轮硬复位首次本地实跑在启动前失败并定位 harness 缺陷：QEMU 10.1 拒绝 `-drive ...,format=qcow2,...,serial=...`，因为 serial 不是 qcow2 块驱动参数。现已改为 `-drive ...,if=none,id=cpfsdisk` + `-device virtio-blk-pci,drive=cpfsdisk,serial=...`，并在身份校验中要求唯一精确 device、禁止 drive 级 serial；27 项静态测试与 helper 构建通过。失败报告保留在 `/srv/compactfs-xfs/disk4/vm-hardreset-f80bb4c.json`，真实三轮仍待重跑。
+
 - 2026-11-23 真实 `/dev/nbd0` 端到端已 PASS。干净 `46781d8` 的纯 Go ELF（SHA-256 `4e2622b...1e193`，带 `vcs.modified=false`）在私有 mount namespace 中建立 256 MiB Local block volume，四个独立进程各写 16 MiB，完成文件/目录 fsync、`sync -f`、FLUSH、fstrim；首次统计 289 requests、67,526,656 write bytes、13 flushes、29 trims、0 errors。卸载停服后同 metadata/backend 禁 cache 只读冷重开，`e2fsck -fn` 为 0，四个文件冷前后完整 SHA 相同（冷读 68,657,152 bytes），设备最终 size=0 且无 owner/holders/mounts/openers。`report.json` success/cleanup_safe 均为 true，SHA `76063b5...f9dae`；详见[报告](../../docs/nbd-real-device-34787775.md)与[精简 JSON](../../docs/nbd-real-device-34787775-summary.json)。这是单主机功能证据，不含物理掉电、多主机块 fencing 或吞吐。
 
 - 2026-11-23 真实 `/dev/nbd0` 运行已开始，并暴露/修复四个 harness 缺陷：linked worktree 构建的 Go ELF 没有 VCS stamp，改为一次性 shared clone 的 detached checkout；server 停止后活动 `connections=0` 是自然终态，旧检查误要求仍≥4，改为校验 requests/write bytes/flushes/trims/errors；冷启动在子进程 exec 前过早读取 argv/PGID，改为有界轮询；只读服务显式空 `--cache ""` 不出现在 `/proc` cmdline，期望 argv 改为按进程可见参数归一化。对应失败报告保留在 `/srv/compactfs-xfs/disk4/cpfs-nbd-realdevice-{ec2253f2...,c6f2e0a2...,1ae6df38...,48a5fd6f...}/evidence/report.json`，不得改写为 PASS。修复提交与最终真实报告待完成。

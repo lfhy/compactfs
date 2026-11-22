@@ -2,6 +2,8 @@
 
 本页定义 [`verify-vm-powerloss.py`](../scripts/verify-vm-powerloss.py) 的可重复验证边界和运行方式。实现与静态回归已入树；**真实 VM 轮次尚未执行**，因此本文不提供通过结论。
 
+2026-11-23 首次本地真实运行暴露 QEMU 10.1 参数错误：把 `serial=` 放在 `-drive ... format=qcow2` 块驱动参数中被拒绝。runner 现改为 `-drive ...,if=none,id=cpfsdisk` 加 `-device virtio-blk-pci,drive=cpfsdisk,serial=...`，并在身份校验中禁止 drive 级 serial、要求唯一精确 virtio device。失败报告保留在 `/srv/compactfs-xfs/disk4/vm-hardreset-f80bb4c.json`；27 项静态测试已更新，真实轮次仍待重跑。
+
 ## 目标与证据范围
 
 每个轮次创建一个由本次运行独占的 qcow2 overlay，从既有 cloud image 启动一次性 VM。guest 内由真实 Go helper 使用 Native 元数据和 Local backend 创建 CompactFS 卷，写确定正文，并等待以下调用全部成功返回：

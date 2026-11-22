@@ -113,6 +113,10 @@ class QEMUArgumentTest(unittest.TestCase):
         drives = [argv[index + 1] for index, value in enumerate(argv[:-1]) if value == "-drive"]
         overlay_drive = next(value for value in drives if "/srv/run/disk.qcow2" in value)
         self.assertIn("cache=none", overlay_drive)
+        self.assertIn("if=none", overlay_drive)
+        self.assertNotIn(",serial=", overlay_drive)
+        devices = [argv[index + 1] for index, value in enumerate(argv[:-1]) if value == "-device"]
+        self.assertIn("virtio-blk-pci,drive=cpfsdisk,serial=" + SERIAL, devices)
         netdev = next(argv[index + 1] for index, value in enumerate(argv[:-1]) if value == "-netdev")
         self.assertIn("restrict=on", netdev)
         self.assertIn("hostfwd=tcp:127.0.0.1:22222-:22", netdev)
@@ -208,12 +212,10 @@ class ReceiptAndScopeTest(unittest.TestCase):
 class ProcessOwnershipTest(unittest.TestCase):
     def test_actual_proc_identity_must_match_every_owned_marker(self):
         code = "import time; time.sleep(30)"
-        argv = [sys.executable, "-c", code,
-                "-machine", "q35,accel=kvm", "-no-reboot", "-monitor", "none",
-                "-drive", "file=/tmp/disk.qcow2,if=virtio,format=qcow2,cache=none",
-                "-drive", "file=/tmp/seed.iso,if=virtio,format=raw,readonly=on",
-                "-netdev", "user,id=net0,restrict=on,hostfwd=tcp:127.0.0.1:22222-:22",
-                "-name", QEMU_NAME, "-pidfile", "/tmp/qemu.pid"]
+        argv = RUNNER.build_qemu_argv(
+            sys.executable, QEMU_NAME, "/tmp/disk.qcow2", "/tmp/seed.iso",
+            SERIAL, "/tmp/qemu.pid", 22222, "/tmp/console.log")
+        argv[1:1] = ["-c", code]
         process = subprocess.Popen(
             argv,
             start_new_session=True,

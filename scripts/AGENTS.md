@@ -4,6 +4,8 @@
 
 > 2026-11-23 NBD runner 后续补充：`verify-nbd-e2e_test.py` 当前为 20 项；构建改从一次性 shared clone 获取 Go VCS stamp，server 启动轮询子进程完成 exec 后再核对 PGID/期望可见 argv（忽略 `/proc` 不保留的空参数），停止 server 后不再要求活动 `connections` 仍为 4，而以 requests/write bytes/flushes/trims/errors 判定。
 
+> 2026-11-23 VM runner 实跑补充：QEMU 10.1 不接受 `-drive` 的 qcow2 块驱动选项 `serial=`；当前 argv 使用 `if=none,id=cpfsdisk`，再由 `virtio-blk-pci,drive=cpfsdisk,serial=...` 暴露 owned serial。真实首轮原失败报告保留，27 项静态测试已覆盖新形状。
+
 > 2026-11-23 后续静态复核补充：`verify-vm-powerloss_test.py` 当前为 27 项；下文 “22 项” 是增补前的历史数量。新增覆盖 run-root mkdir 半失败回滚、非 root workload 目录/format 接线、Popen 前登记和未确认停止时保留 `current_qemu`。
 
 ## 架构与开发思路

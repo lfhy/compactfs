@@ -467,7 +467,8 @@ def build_qemu_argv(qemu, qemu_name, overlay, seed_iso, serial, pidfile, port, c
         "-monitor", "none",
         "-serial", "file:" + console,
         "-device", "virtio-rng-pci",
-        "-drive", "file=" + overlay + ",if=virtio,format=qcow2,cache=none,aio=threads,serial=" + serial,
+        "-drive", "file=" + overlay + ",if=none,id=cpfsdisk,format=qcow2,cache=none,aio=threads",
+        "-device", "virtio-blk-pci,drive=cpfsdisk,serial=" + serial,
         "-drive", "file=" + seed_iso + ",if=virtio,format=raw,readonly=on",
         "-netdev", "user,id=net0,restrict=on,hostfwd=tcp:127.0.0.1:" + str(port) + "-:22",
         "-device", "virtio-net-pci,netdev=net0",
@@ -547,6 +548,11 @@ def validate_qemu_identity(identity, qemu, qemu_realpath, qemu_argv, qemu_name, 
     if sum(value.startswith("file=" + overlay + ",") and "cache=none" in value
            for value in drives) != 1:
         raise OwnershipError("QEMU overlay must use cache=none")
+    if any(",serial=" in value for value in drives):
+        raise OwnershipError("QEMU drive serial is not a valid block-driver option")
+    devices = [argv[index + 1] for index, value in enumerate(argv[:-1]) if value == "-device"]
+    if sum(value.startswith("virtio-blk-pci,drive=cpfsdisk,serial=") for value in devices) != 1:
+        raise OwnershipError("QEMU owned overlay must expose its exact virtio serial")
     if sum(value.startswith("file=" + seed_iso + ",") and "readonly=on" in value
            for value in drives) != 1:
         raise OwnershipError("QEMU seed must be the exact read-only owned ISO")

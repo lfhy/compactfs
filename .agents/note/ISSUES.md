@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 QEMU VM 硬复位尚无 PASS：首次真实运行在 QEMU 10.1 启动阶段因 drive 级 `serial=` 被拒绝，失败报告 `vm-hardreset-f80bb4c.json` 已保留；已改为 virtio device serial 并更新 27 项静态测试，但必须重跑三轮、两次启动/轮并证明恢复与 cleanup。
+
 - 2026-11-23 NBD 单主机真实设备已 PASS，但仍是单次 4 writer×16 MiB、Local backend；不证明多主机共享块盘 fencing、物理掉电、torn write、长期压力、RAID/EC 或吞吐。前四次 harness 失败报告仍原样保留，不能与最终 PASS 混写成一次成功。
 
 - 2026-11-23 九布局阵列报告只覆盖本机目录成员、单 Writer、固定 8 MiB 数据集、整 namespace 丢失与离线修复；没有证明并发 Writer、同 parity stripe 竞争、重建期间写、物理盘/控制器故障、跨机后端或自动成员替换。现有 per-object 锁、旧 Writer 负控和 Afero fail-closed 仍是独立边界，不能由本次 `passed=true` 推出生产阵列多 Writer 安全。
