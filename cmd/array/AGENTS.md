@@ -8,4 +8,4 @@ array lock inspect/remove 是停写后的精确残留 owner-lock 控制面。两
 
 array lock probe 是显式的 S3 兼容性 preflight，使用同一 metadata writer lock、已有卷格式和匹配阵列身份。它在每个暴露 `OwnerCleanupProber` 的成员下写入唯一临时 32-byte marker，验证 `If-None-Match:*` 排他、错误 ETag 的 `DeleteObject.IfMatch` 被拒且保留对象、正确 ETag 条件清理成功；任何静默忽略、缺 ETag 或异常结果都失败。命令要求 `--yes`，只输出成员 ID/index，不输出 key/token/ETag；不得把本地签名服务或模拟测试说成真实云 bucket 已验收。
 
-验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/array`；跨命令接线执行 `go test ./cmd/...`，生命周期或并发变更追加对应包的 `CGO_ENABLED=1 GOWORK=off go test -race`。残留锁测试须覆盖活动 metadata writer 拒绝、inspect/remove 对缺失 format、缺失或不匹配 identity 的拒绝、inspect 不改 metadata、stale fingerprint 保留 marker、精确 fingerprint 删除，以及 metadata 缺失时零 backend 初始化；probe 须覆盖 `--yes`/冲突参数拒绝和无可探测成员 fail closed。
+验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/array`；跨命令接线执行 `go test ./cmd/...`，生命周期或并发变更追加对应包的 `CGO_ENABLED=1 GOWORK=off go test -race`。残留锁测试须覆盖活动 metadata writer 拒绝、inspect/remove 对缺失 format、缺失或不匹配 identity 的拒绝、inspect 不改 metadata、stale fingerprint 保留 marker、精确 fingerprint 删除，以及 metadata 缺失时零 backend 初始化；CLI 还须对 native 崩溃尾做端到端负控并断言 WAL 尺寸/mtime/内容不变，把入口临时回退到 `meta.Open` 时必须失败；probe 须覆盖 `--yes`/冲突参数拒绝和无可探测成员 fail closed。

@@ -199,9 +199,10 @@ type lockCLIFixture struct {
 	key      string
 	lockKey  string
 	identity string
+	metadata []string
 }
 
-func newLockCLIFixture(t *testing.T) *lockCLIFixture {
+func newLockCLIFixture(t *testing.T, metadataArgs ...string) *lockCLIFixture {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	file := filepath.Join(t.TempDir(), "array.toml")
@@ -213,7 +214,8 @@ func newLockCLIFixture(t *testing.T) *lockCLIFixture {
 		t.Fatal(err)
 	}
 	mount := mountcli.New(conf.GatewayOptions{})
-	if err := mount.Init("-c", file); err != nil {
+	mountArgs := append([]string{"-c", file}, metadataArgs...)
+	if err := mount.Init(mountArgs...); err != nil {
 		t.Fatal(err)
 	}
 	runtime, err := storage.Open(mount.Profile)
@@ -239,7 +241,7 @@ func newLockCLIFixture(t *testing.T) *lockCLIFixture {
 	if _, err := leaf.AcquireOwner(ctx, lockKey); err != nil {
 		t.Fatal(err)
 	}
-	return &lockCLIFixture{file: file, profile: mount.Profile, leaf: leaf, key: key, lockKey: lockKey, identity: identity}
+	return &lockCLIFixture{file: file, profile: mount.Profile, leaf: leaf, key: key, lockKey: lockKey, identity: identity, metadata: append([]string(nil), metadataArgs...)}
 }
 
 func (f *lockCLIFixture) mutateMetadata(t *testing.T, mutate func(meta.Tx) error) {
@@ -268,10 +270,20 @@ func (f *lockCLIFixture) mutateMetadata(t *testing.T, mutate func(meta.Tx) error
 	}
 }
 
-func (f *lockCLIFixture) assertMarkerRetained(t *testing.T) {
+func (f *lockCLIFixture) args(prefix ...string) []string {
+	args := append([]string(nil), prefix...)
+	args = append(args, "-c", f.file)
+	return append(args, f.metadata...)
+}
+
+func (f *lockCLIFixture) assertMarkerRetained(t *testing.T, fingerprint string) {
 	t.Helper()
-	if _, err := f.leaf.InspectOwner(context.Background(), f.lockKey); err != nil {
+	marker, err := f.leaf.InspectOwner(context.Background(), f.lockKey)
+	if err != nil {
 		t.Fatalf("rejected maintenance changed the owner marker: %v", err)
+	}
+	if marker.Fingerprint() != fingerprint {
+		t.Fatalf("rejected maintenance replaced the owner marker: got=%s want=%s", marker.Fingerprint(), fingerprint)
 	}
 }
 
@@ -315,8 +327,8 @@ func TestArrayLockMaintenanceRejectsInvalidVolumeIdentity(t *testing.T) {
 				name string
 				args []string
 			}{
-				{name: "inspect", args: []string{"lock", "inspect", "-c", fixture.file, "--key", fixture.key}},
-				{name: "remove", args: []string{"lock", "remove", "-c", fixture.file, "--key", fixture.key, "--fingerprint", observed.Fingerprint(), "--yes"}},
+				{name: "inspect", args: fixture.args("lock", "inspect", "--key", fixture.key)},
+				{name: "remove", args: fixture.args("lock", "remove", "--key", fixture.key, "--fingerprint", observed.Fingerprint(), "--yes")},
 			} {
 				cmd := &Command{}
 				if err := cmd.Init(command.args...); err != nil {
@@ -325,8 +337,61 @@ func TestArrayLockMaintenanceRejectsInvalidVolumeIdentity(t *testing.T) {
 				if err := cmd.Run(); err == nil || !strings.Contains(err.Error(), tc.want) {
 					t.Fatalf("%s accepted invalid identity: %v (want %q)", command.name, err, tc.want)
 				}
-				fixture.assertMarkerRetained(t)
+				fixture.assertMarkerRetained(t, observed.Fingerprint())
 			}
 		})
+	}
+}
+
+func TestArrayLockCLIReadOnlyPreservesNativeCrashTail(t *testing.T) {
+	nativeDirectory := filepath.Join(t.TempDir(), "native-metadata")
+	fixture := newLockCLIFixture(t, "--metadata", nativeDirectory, "--metadata-engine", "native")
+	walPath := filepath.Join(nativeDirectory, "native.wal")
+	file, err := os.OpenFile(walPath, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write([]byte{1, 2, 3}); err != nil {
+		_ = file.Close()
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(walPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(walPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observed, err := fixture.leaf.InspectOwner(context.Background(), fixture.lockKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		fixture.args("lock", "inspect", "--key", fixture.key),
+		fixture.args("lock", "remove", "--key", fixture.key, "--fingerprint", observed.Fingerprint(), "--yes"),
+	} {
+		command := &Command{}
+		if err := command.Init(args...); err != nil {
+			t.Fatal(err)
+		}
+		if err := command.Run(); err == nil || !strings.Contains(err.Error(), "incomplete native transaction") {
+			t.Fatalf("native crash tail was accepted or misreported: %v", err)
+		}
+		after, err := os.ReadFile(walPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		afterInfo, err := os.Stat(walPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(after, before) || afterInfo.Size() != info.Size() || !afterInfo.ModTime().Equal(info.ModTime()) {
+			t.Fatalf("CLI repaired the native crash tail: before=%d/%v after=%d/%v", info.Size(), info.ModTime(), afterInfo.Size(), afterInfo.ModTime())
+		}
+		fixture.assertMarkerRetained(t, observed.Fingerprint())
 	}
 }

@@ -130,7 +130,9 @@ inspect 不改变 metadata 内容、mtime 或文件树。remove 先重新 inspec
 都按 context deadline 拒绝；Memory + Local + Prefix 的 replacement、普通对象 ABA、错误
 长度、symlink 与 FIFO 无阻塞负控；S3 本地签名服务验证 replacement、缺 ETag、412 与条件
 DELETE；CLI 验证活动 metadata writer、stale fingerprint、metadata 缺失、缺失 format、
-缺失/不匹配 identity 的 inspect 与 remove 拒绝、拒绝后 marker 保留，以及只读 inspect。
+缺失/不匹配 identity 的 inspect 与 remove 拒绝、拒绝后 marker 完整指纹保留，以及只读
+inspect。CLI 另有 native 崩溃尾端到端负控：inspect/remove 必须拒绝，WAL 尺寸、内容和
+mtime 不变；把入口回退到可修复的 `meta.Open` 时该测试实际失败，避免只由 helper 单测掩盖。
 
 ### S3 capability probe
 
