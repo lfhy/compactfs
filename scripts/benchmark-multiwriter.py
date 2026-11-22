@@ -524,6 +524,7 @@ class Benchmark:
         self.max_measured_operations_per_stage = 0
         self.max_requested_operations_per_stage = 0
         self.total_measured_operations = 0
+        self.total_setup_operations = 0
         self.startup_commands = []
         self.one_shot_commands = []
         self.startup_processes = []
@@ -1188,7 +1189,10 @@ class Benchmark:
         self.stages.append(stage)
         self.max_measured_operations_per_stage = max(self.max_measured_operations_per_stage, measured)
         self.max_requested_operations_per_stage = max(self.max_requested_operations_per_stage, expected)
-        self.total_measured_operations += measured
+        if setup:
+            self.total_setup_operations += measured
+        else:
+            self.total_measured_operations += measured
         if action == "remove_dirs":
             self.account_objects(action, 0, directories=-count)
         else:
@@ -2004,6 +2008,16 @@ class Benchmark:
                     "namespace_entries_live_and_high_water",
                     "measured_operation_records_per_stage",
                 ],
+                "cap_scope_note": (
+                    "The 1,000,000 limit is enforced independently for live/high-water regular files, "
+                    "benchmark-created directories, total namespace entries, and logical operation records "
+                    "within one stage. It is not a cumulative all-stage operation cap, an RPC cap, or a "
+                    "physical RF3 backend-object cap; those values are reported separately and are not claimed "
+                    "to remain below 1,000,000."
+                ),
+                "operation_cap_scope": "per_stage_logical_workload_records",
+                "cumulative_operation_cap_enforced": False,
+                "physical_rf3_object_cap_enforced": False,
                 "resolution": object_limit_resolution(
                     self.namespace_files_high_water,
                     self.namespace_directories_high_water,
@@ -2018,6 +2032,7 @@ class Benchmark:
                 "max_measured_operations_per_stage": self.max_measured_operations_per_stage,
                 "max_requested_operations_per_stage": self.max_requested_operations_per_stage,
                 "cumulative_measured_operations_all_stages": self.total_measured_operations,
+                "cumulative_setup_only_operations_all_stages": self.total_setup_operations,
                 "operation_record_definition": (
                     "one client workload operation; a data operation may execute several RPCs and a list "
                     "entry is counted as one record while pagination is not counted as thousands of records"
@@ -2047,14 +2062,23 @@ class Benchmark:
                 "shared_host_loopback": {"status": "observed", "reason": "results are not isolated peak-capacity measurements"},
             },
             "rf3_verification": {
-                "status": "partial",
+                "status": "partial" if self.rf3_verified else "not_run",
                 "verified_checkpoints": self.rf3_verified,
+                "verified_checkpoint_count": len(self.rf3_verified),
+                "dataset_coverage_complete": False,
                 "method": "filesystem path-set difference and per-object raw SHA-256 correlation across three Data roots",
                 "receipt_semantics": "content correlation, not an API receipt transcript",
+                "coverage_note": (
+                    "Only the explicit RF3 seed checkpoint(s) recorded in verified_checkpoints are covered. "
+                    "No later random_write, append, new write, chunk_write, or sync object set is inferred to be verified."
+                ),
                 "not_verified": [
-                    "objects produced by later random_write cells",
+                    "later read/append dataset seed checkpoints",
+                    "objects produced by random_write cells",
                     "immutable versions produced by append cells",
-                    "new write and chunk_write cells",
+                    "new write cells",
+                    "chunk_write cells",
+                    "sync cells",
                 ],
             },
             "not_run": self.not_run(),

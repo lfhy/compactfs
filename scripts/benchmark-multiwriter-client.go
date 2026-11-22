@@ -1103,7 +1103,7 @@ func (w *worker) rangeWrite() error {
 	return nil
 }
 
-func (w *worker) verifyShared() error {
+func (w *worker) verifyShared() (err error) {
 	entry, err := w.client.Lookup(w.ctx, 1, w.path)
 	if err != nil {
 		return err
@@ -1112,7 +1112,7 @@ func (w *worker) verifyShared() error {
 	if err != nil {
 		return err
 	}
-	defer file.Close(w.ctx)
+	defer func() { err = errors.Join(err, file.Close(w.ctx)) }()
 	children := int((w.sharedBytes + int64(w.payloadBytes) - 1) / int64(w.payloadBytes))
 	hasher := sha256.New()
 	for window := 0; window < children; window++ {
