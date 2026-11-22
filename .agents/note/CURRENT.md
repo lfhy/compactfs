@@ -1,5 +1,9 @@
 # 当前阶段
 
+- 2026-11-23 `/data1` 第三轮安全清理已实际完成：只删除 mtime 早于 2026-11-19T16:00:00Z、顶层无 report、无进程 cwd/fd/命令行或嵌套挂载引用的 461 个旧 `compactfs-*`/`cpfs-*` 测试草稿目录，共 `10,336,534,528` bytes、零错误。已用 inode 从 `11,316,743` 降至 `9,014,160`，可用空间从 `1,289,692,504,064` 升至 `1,300,935,061,504` bytes。候选/顶层清单/结果的 SHA-256 分别为 `6ecd87a8c3fde8cabc2e176c96b556f2ba9958dd23476268de3459a9597f1e1c`、`d42907f32dfc1ace3cf7cbcef5d30ca3a456c52f0a5aee36fa6d68d566af0dcc`、`0c7b1bc0c5653c01f6784c2f06a39e6f72c19d0cdd43330ab6a8e8b454732bbc`，归档在 `/srv/compactfs-xfs/disk4/cpfs-evidence-archive/data1-cleanup-20261123b-1795370454/` 且 `SHA256SUMS` 已复核。保留用户数据、`evidence`、活动 benchmark 目录、报告目录和仍被运行的 cap1m/weighted/Meta 进程引用目录；另约 267 个带 report 的旧测试目录约 6.39 GiB 仍属潜在证据，未直接删除。
+
+- 2026-11-23 正式 evidence benchmark 正在 `/srv/compactfs-xfs/disk4/cpfs-mw-evidence-current-Uqw8VdAu/` 运行，父 PID `1361982`、benchmark PID `1362156`；源与二进制为 `/srv/compactfs-xfs/disk4/cpfs-crosshost-run-9Hpx7Pyh/src`，绑定 `34ff102`。`git diff 34ff102..6a78e46` 的产品代码差异为空，只有 scripts/docs/notes/codemap；因此本次产品内核数据不变，但仍须等 report/summary 完整结束、审查 source/binary SHA 与 cleanup 后才能资格化，不能把运行中数字当最终结果。
+
 - 2026-11-23 VM runner 静态复核增补：`verify-vm-powerloss_test.py` 现为 27 项，新增 run-root 半失败回滚、非 root workload 接线、Popen 前登记和未确认停止时保留 `current_qemu` 覆盖；实际 QEMU 轮次仍未执行。上文“22 项”是这些增补前的数量。
 
 - 2026-11-23 真实 NBD 端到端 harness 已实现并完成 16 项无设备静态测试：`scripts/verify-nbd-e2e.py` 只选择空闲 `/dev/nbdN`，在 disk4 私有 mount namespace 中从干净提交构建纯 Go 产品，启动块 NBD + ext4，四独立进程写入，执行文件/目录 fsync、syncfs、FLUSH、fstrim；卸载停服后禁 cache 冷重挂，运行 `e2fsck -fn` 并核对完整 SHA-256。PID/starttime/PGID/完整 argv/kernel attachment 在 attach、SIGTERM、超时 SIGKILL 和错误退出时复核；构建失败会清理本次 worktree；源码不干净或已知 benchmark/块层/VM 负载活动时在设备 I/O 前拒绝。真实设备阶段仍未执行，当前没有 NBD report/PASS，不能证明多主机块盘 fencing、物理掉电或吞吐。详见 [NBD 验证](../../docs/nbd-real-device-validation.md)。
