@@ -1,5 +1,8 @@
 # 当前阶段
 
+- 2026-11-22 旧 Writer 覆盖负控：新增 opt-in `TestLegacyArrayWriterOverwritesNewCommitNegative`、`fs/backend/testdata/array_legacy_writer`（新旧 API 通用 helper）与 `scripts/verify-array-legacy-writer.sh`。脚本从固定 `94f72f7671cfc6cba5199770877f5dc461120419` 建隔离 worktree，复制 helper 后用旧模块纯 Go 构建，`-ldflags -X main.buildRevision` 自报 revision 并核对 worktree HEAD 和二进制 SHA-256。真实 RAID1 两名 Local：旧 Writer 读空 record、上传分片后在提交 record 前被 publication gate 暂停；HEAD Writer Put 成功并读回新 payload；释放后旧 Writer 返回成功并覆盖为旧 payload，两成员 record 一致。实测 helper SHA-256 `03a00d7731bfd3f50c3f967c05c876480f7e7c653fceef8b06aaf70a42d8dd83`。该负控证明旧版本没有互操作 fencing，不构成安全保证；默认测试 skip，随机化 `SIGSTOP` 不作为证据。
+
+
 - 2026-11-22 Afero 跨进程负控：新增 `TestAferoImmutablePublicationIsNotCrossProcessAtomic`（两个真实子进程、两阶段 Stat 屏障）证明两边 `PutImmutable` 都返回 nil 但只存活一份 payload 且无临时文件残留；新增 `TestArrayRejectsAferoOwnerMembersWithoutMutation` 证明全 Afero 主成员在 Put/PutImmutable/Delete/Repair 上 fail closed（`ErrArrayUnavailable`+`ErrNotSupported`）且对象树逐文件 SHA-256 不变。目标普通 `-count=20` 和目标 race 通过。该结果只固定 Afero 不能作为跨进程条件叶/Array 变更主成员，不证明旧二进制混跑安全。
 
 

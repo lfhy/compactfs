@@ -32,6 +32,7 @@
 - xfstests helper 的预挂载 flags 必须同步产品默认策略：当前 NOSUID/NODEV/NOATIME；runner 的 MOUNT_OPTIONS 必须完整记录 `-o dev,nosuid,noatime` 或 `-o nodev,nosuid,noatime`，使上游配置前置判断与实际策略一致。不能假设交给 `/dev/fd/N` 后 go-fuse 会重写已生效的内核 mount flags。设备用例的 dev 策略需另行显式配置和核验。
 
 - 由脚本拥有进程/PID 的 FUSE 调用必须显式 --foreground，避免 -c 的默认 daemon 让脚本失去生命周期控制。
+- 2026-11-22 `verify-array-legacy-writer.sh` 从固定 `94f72f7671cfc6cba5199770877f5dc461120419` 建隔离 worktree，把 `fs/backend/testdata/array_legacy_writer/main.go` 复制进去并用旧模块编译；helper 通过 `-ldflags -X main.buildRevision` 自报 revision，脚本同时核对 worktree HEAD 与二进制 SHA-256。随后以 `CPFS_LEGACY_ARRAY_WRITER`/`CPFS_LEGACY_ARRAY_REV` 运行 opt-in 负控。成功默认清理隔离 worktree，CPFS_LEGACY_KEEP=1 或失败时保留现场；不得使用 `bin/` 旧 artifact。
 
 - verify-arrays.py 只在新目录运行 setup/new、daemon mount、raw/gzip 读写、按组容错丢成员、array repair 和 metadata rebuild；所有卸载后等待 writer 锁释放。所有成员共用本机 NVMe，结果仅验证功能，不能解释为多盘性能或物理拔盘测试。
 

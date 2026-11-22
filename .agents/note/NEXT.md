@@ -1,5 +1,8 @@
 # 恢复与下一步
 
+- 2026-11-22 旧 Writer 覆盖负控已实际通过并待提交；下一步补真实 `cpfs array lock inspect/remove` 与暂停/已崩溃 owner 的 CLI 子进程负控（含替换 marker 保留），再把结论写入 ISSUES。正式 evidence 基准仍在跑，完成后单独审查原始 report/summary/SHA，不得与当前脚本语义混写。
+
+
 - 2026-11-22 Afero 跨进程负控与 Array fail-closed 已完成并待提交；下一步按矩阵实现固定 `94f72f7` 的旧 Writer 覆盖负控（opt-in、隔离 worktree 构建、helper 不得用 mock），以及真实 CLI `array lock inspect/remove` 在活跃 writer 下的负控。正式 evidence 报告一经完成仍须单独 qualification。
 
 

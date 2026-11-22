@@ -1,5 +1,8 @@
 # 未完成验收
 
+- 2026-11-22 旧/新混跑没有互操作协议：固定 `94f72f7` 旧 Writer 在真实 RAID1 上可覆盖 HEAD Writer 已确认的同 key 内容，两成员提交记录都被改回旧 payload；旧版本不创建/不检查 owner marker，没有格式版本或 capability 让新版本提前拒绝。只能证明“旧 Writer 会覆盖”，不能宣称不会被覆盖。`bin/` 中旧 artifact 元数据版本为 7 或 `vcs.modified`，不得作为基线；必须使用 `scripts/verify-array-legacy-writer.sh` 的隔离 worktree。
+
+
 - 2026-11-22 Afero 不能作为跨进程 immutable 叶：两个真实进程各自 `NewAfero(afero.NewOsFs(), sameRoot)` 可都从 `PutImmutable` 得到 nil，最终只保留一份 payload；全 Afero 主成员的 Array 变更已 fail closed，但那只保护新版 Array 路径。旧二进制 Writer、非合作直接写、数组成员选择只检查主成员、以及无 TTL/活性证明的离线 marker 清理仍不安全；禁止把 Afero 加回 Array 变更允许列表，禁止把实例内 mutex 外推为跨进程互斥。
 
 

@@ -175,6 +175,19 @@ ok
 
 这两项不证明旧二进制或 Afero 叶在混跑时安全，只固定“Afero 不能作为 Array 变更主成员”的 fail-closed 边界，并为后续真实旧 Writer 覆盖负控保留基线。
 
+## 旧 Writer 覆盖负控
+
+`scripts/verify-array-legacy-writer.sh` 从固定提交 `94f72f7671cfc6cba5199770877f5dc461120419`（首个 per-object marker 提交的父提交，元数据版本仍为 8）创建隔离 worktree，把 `fs/backend/testdata/array_legacy_writer/main.go` 复制进旧模块并从旧源码编译；helper 使用 `-ldflags -X main.buildRevision` 自报 revision，脚本同时核对 worktree HEAD 和二进制 SHA-256。
+
+负控流程使用两个真实 Local 成员和 RAID1：旧 Writer 读取空 record 并上传分片后，在提交记录发布前停在 publication gate；HEAD Writer 完成同 key 的 `Put` 并读回新 payload；释放 gate 后旧 Writer 发布自己的 record，最终读取旧 payload。实测输出：
+
+```text
+legacy writer returned success and restored "payload-from-legacy-94f72f7" after the new writer acknowledged "payload-from-new-writer"
+{"legacy_revision":"94f72f7671cfc6cba5199770877f5dc461120419","helper_sha256":"03a00d7731bfd3f50c3f967c05c876480f7e7c653fceef8b06aaf70a42d8dd83","result":"legacy-negative-control-passed"}
+```
+
+这不是安全保证，而是证明旧二进制没有互操作协议：它既不读也不检查 owner marker，没有 `ErrArrayBusy`、等待或版本协商。测试为 opt-in（需要 `CPFS_LEGACY_ARRAY_WRITER`），默认 skip；测试结束后逐成员比较提交记录，避免只靠 `Array.Get` 的 primary 读判定。
+
 ## 边界
 
 - 跨进程条件性依赖叶 backend 的真实条件创建与 owner-safe 删除语义。Linux Local 与 S3
