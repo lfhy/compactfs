@@ -1,8 +1,10 @@
 # 未完成验收
 
+- 2026-11-22：placement 跨路径原语已由 `57fdf48`/`b623496` 提供，原先“路径型 identity 使 exact-cut restore 必然失败”的 primitive blocker 已解除。剩余边界是生产接线：`cmd/server` 必须从独立可信的 snapshot provenance/manifest 传入 source identity（不能回填 candidate 自报值），分别保存源 payload SHA 与 rebase 后最终 local candidate 的 Bytes/SHA，用它校验 target 并在跨重启恢复 journal 中区分二者；当前 `verifyPlacementSnapshotTarget` 仍要求 target physical SHA 等于源 payload，故尚未启用生产远端追赶。跨身份证明是逻辑 fingerprint 而非 physical bytes 相等；CPFSAUS1 不独立认证 source identity，活动 Store 的 fresh 替换仍未接入。
+
 - 2026-11-22：namespace/placement 安装 journal 的 rollback 完成态和旧 phase-less 残留已可重放，exact-cut pending 重试不再制造新 backup。candidate 在 journal 首次发布前验证/发布失败时仍会留在最终 target 的 unique sibling：该路径可能已与并发替换者换名，没有 inode/所有权证明时自动清理会删除他人数据，因此本步保留现场并记录为 ISSUE；后续若清理，需要 candidate 创建身份、父目录锁和 NOREPLACE/identity 复核。当前崩溃窗口测试仍以真实文件操作注入重启状态，不覆盖真实掉电、torn write 或跨物理机。
 
-- 2026-11-22 更新：Meta 本机 pending-cut 安装已在 `a8ee1e0` 接入 `MetaServer.Run`，`1951598` 保证 authority 生命周期只 Close 一次。Raft bounded InstallSnapshot primitive 已在 `b927ef3` 提交，并在随后独立复核提交补齐 durable commit 不回退、文件已发布/bbolt/restore 失败重启和精确有界读取测试；但尚未生产启用。placement `format/storage-identity` 含本地路径，跨路径 follower 的 CPFSAUS1 exact-cut restore 会失败。下一步需设计可移植身份或受限 rebase，并在活动 Store 上完成 fresh native 替换后才可宣称远端追赶；WAL 仍不能裁剪。当前崩溃测试是进程内构造持久化中间状态，不含真实掉电、torn write 或跨物理机。
+- 2026-11-22 更新：Meta 本机 pending-cut 安装已在 `a8ee1e0` 接入 `MetaServer.Run`，`1951598` 保证 authority 生命周期只 Close 一次。Raft bounded InstallSnapshot primitive 已在 `b927ef3` 提交，并在随后独立复核提交补齐 durable commit 不回退、文件已发布/bbolt/restore 失败重启和精确有界读取测试；但尚未生产启用。placement 双身份 rebase/participant restore 已由 `57fdf48`/`b623496` 提供，仍须在生产传入可信 source identity、校验最终 local candidate 并完成活动 Store fresh native 替换后才可宣称远端追赶；WAL 仍不能裁剪。当前崩溃测试是进程内构造持久化中间状态，不含真实掉电、torn write 或跨物理机。
 
 - Native/Afero/FUSE 已用 Meta EOF 修复追加覆盖。FUSE 原子边界是单个内核 WRITE，不能在回复返回全局 offset。没有分布式 POSIX advisory lock。
 - 已存在范围内同 inode 不同窗口可并行，重叠同窗口或改变 EOF 仍互斥。共享 Meta RPC 锁仍覆盖多个控制调用，尚未做负载下细分；并行验证没有得出吞吐结论。

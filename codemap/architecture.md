@@ -174,7 +174,7 @@ flowchart TD
 
 ## 已实现范围与扩展点
 
-- 2026-11-22 更新：`a8ee1e0` 已接 Meta 本机 pending-cut fresh native 安装、participant/writerlease 注册、最终打开后再 Start Raft；`utils/raft` 已有有界 InstallSnapshot primitive。远端追赶仍未生产启用，因为 placement `storage-identity` 含本地路径，跨路径 follower 需要先设计可移植身份/rebase 和活动 Store fresh restore；WAL compaction 仍关闭。
+- 2026-11-22 更新：`a8ee1e0` 已接 Meta 本机 pending-cut fresh native 安装、participant/writerlease 注册、最终打开后再 Start Raft；`utils/raft` 已有有界 InstallSnapshot primitive。placement 已提供双身份安装/participant restore 原语：源镜像经完整校验后仅在私有 staging rebase `format/storage-identity`，跨身份 restore 以仅排除 identity 的完整逻辑 fingerprint 证明对象/引用/卷/marker 相等，并在 tail Apply 时保持 local identity。生产远端追赶仍要完成 `cmd/server` source-identity manifest、候选最终字节验证与活动 Store 替换接线；WAL compaction 仍关闭。
 
 - backend 当前实现为 Local、Memory、Afero、S3、Array 和 Prefix 视图；Afero 复用调用方的 Fs，同一 root 只使用一个写入实例，持久性依赖底层 Rename/Sync；AferoOptions 可选复用 fs/cache 的有界本地对象读缓存，默认关闭，实例命名空间隔离。S3 通过 AWS SDK v2 执行带校验的对象请求和条件不可变发布；mount/blk/quota 共用 Local/S3/Array/Memory 选择，默认仍为 Local，自定义 Afero 由嵌入应用注入。
 - 本地文件系统（包括 XFS）通过 Local 接入，多个独立目录通过 Array 聚合；setup/mount 不格式化文件系统。Runtime 先排空 core 再逆序关闭自己拥有的资源，注入资源由调用方释放。

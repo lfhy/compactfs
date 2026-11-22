@@ -117,7 +117,7 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 
 ## 集群开发协议
 
-2026-11-22 更新：Meta 本机 pending-cut fresh native 启动已接线；Raft InstallSnapshot primitive 已完成，但远端追赶尚未生产启用。placement `storage-identity` 当前绑定本地路径，跨路径 follower 的 exact-cut restore 需要可移植身份或受限 rebase；WAL 前缀压缩仍未启用。
+2026-11-22 更新：Meta 本机 pending-cut fresh native 启动已接线；Raft InstallSnapshot primitive 已完成，但远端追赶尚未生产启用。placement 原语现已支持源/目标 local 双身份安装与跨身份 exact-cut restore：仅在私有 staging rebase `format/storage-identity`，restore 使用覆盖对象/卷/marker/applied、仅排除 identity 的逻辑 fingerprint，并在 tail 重放期间保持本地身份；生产 `cmd/server` 仍需传入可信 source identity 并按最终 local 字节校验 candidate。WAL 前缀压缩仍未启用。
 
 `github.com/coder/websocket v1.8.14` 提供握手、帧和取消，cluster 以有界 JSON 和 HMAC-SHA256 认证控制消息；bulk 使用已有 XXH3-128。标准 net/http 提供明文 HTTP stream、签名 HEAD 预探测，Nginx 可在入口终止 TLS。Data 利用 Local FileImporter 避免第二次完整写入，持久确认仍包含 RF3 实体/descriptor 和元数据。
 
