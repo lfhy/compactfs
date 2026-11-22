@@ -227,7 +227,7 @@ ID、成员顺序和布局固定在各成员的二进制 superblock 中，重开
 
 正常写入要求所有选定成员的分片和提交记录落盘，再确认成功；本地 + S3 镜像的 backend 同步会等待 S3。前台异步性能仍由 core 的 NVMe raw 写回层提供。读取可以在容错范围内降级，校验每片和重建全文；`objects.Repair(ctx, key)` 重建损坏/缺失片和记录，可在更换空成员命名空间后使用原成员 ID 修复。布局变更需要另建阵列并复制逻辑对象，不提供原地 reshape。
 
-`Stat` 要求组内记录完整，必要时补齐中断的复制，因此成员故障期间可能拒绝新写入/去重；已知引用的 `Get` 仍可降级。删除先完整复制 tombstone，再删除分片；旧版本、失败上传留下的孤立分片尚无自动空间回收。阵列可变 Put/Delete/Repair 要求单 writer；同实例并发安全，普通不可变对象竞争由主成员条件写选择表示。
+`Stat` 要求组内记录完整，必要时补齐中断的复制，因此成员故障期间可能拒绝新写入/去重；已知引用的 `Get` 仍可降级。删除先完整复制 tombstone，再删除分片；旧版本、失败上传留下的孤立分片尚无自动空间回收。阵列的可变 `Put`、`PutImmutable`、`Delete` 和 `Repair` 会在所选组主成员上条件创建短生命周期 per-object 锁，覆盖旧记录读取、分片写入、提交记录发布及删除；另一个进程同时修改同一逻辑对象时返回 `ErrArrayBusy`。同实例不同对象仍并行，同进程不可变竞争等待后按原路径返回 `ErrExists`。锁位于既有 `parts/<layout>/` 名称空间，不进入逻辑 List，不改 superblock、`CPFSAO01` 提交记录、指纹或卷格式；进程崩溃或释放失败会留下 fail-closed 锁，需确认无 writer 后离线清理。旧二进制忽略该锁，不能与新版并发修改；Afero 叶仍不具备跨进程条件发布保证。
 
 编码复用 [klauspost/reedsolomon](https://github.com/klauspost/reedsolomon/tree/v1.12.4)，支持无 cgo 构建。逐对象最多使用组宽 × 256 KiB 的编码 stripe，元数据备份不整体读入内存；物理容量还包括 padding、提交记录和校验片，List/Stat 的 Size 返回逻辑编码对象长度。
 

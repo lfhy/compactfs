@@ -3,6 +3,7 @@ package backend
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -12,12 +13,18 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // ErrArrayUnavailable means the requested durability or reconstruction threshold
 // cannot be met. Missing/corrupt pieces are never returned as successful data.
 var ErrArrayUnavailable = errors.New("array members unavailable")
 var ErrArrayLayout = errors.New("array layout mismatch")
+
+// ErrArrayBusy means another process or Array instance currently owns the
+// per-object mutation lock. Read-only operations remain available; callers may
+// retry the mutation after the active operation completes.
+var ErrArrayBusy = errors.New("array object mutation is busy")
 
 const arrayPrefix = "cpfs-array/v1/"
 
@@ -44,10 +51,12 @@ type ArrayOptions struct {
 	Parallel int
 }
 
-// Array borrows resources supplied to NewArray. One writer instance must own an
-// array; operations on that instance are concurrency safe. All selected members
-// must persist data and commit records before a write succeeds. Reads can
-// reconstruct already committed objects with failed members.
+// Array borrows resources supplied to NewArray. Operations on one instance are
+// concurrency safe. Separate instances coordinate Put/PutImmutable/Delete/Repair
+// with a per-object conditional lock; a competing mutable operation returns
+// ErrArrayBusy. All selected members must persist data and commit records before
+// a write succeeds. Reads can reconstruct already committed objects with failed
+// members.
 type Array struct {
 	options             ArrayOptions
 	width, data, parity int
@@ -314,6 +323,78 @@ func (a *Array) lock(key string) *sync.RWMutex {
 	return &a.locks[int(h[0])%len(a.locks)]
 }
 
+// A persistent per-object lock coordinates separate Array instances and
+// processes. The short-lived object lives below the parts namespace, so old
+// readers ignore it and the commit format does not change. The in-process
+// stripe preserves the existing behavior where concurrent immutable writers
+// wait for the current representation and then observe ErrExists.
+var arrayMutationStripes [256]chan struct{}
+
+func init() {
+	for i := range arrayMutationStripes {
+		arrayMutationStripes[i] = make(chan struct{}, 1)
+	}
+}
+
+type arrayMutationLock struct {
+	backend Backend
+	key     string
+	stripe  chan struct{}
+}
+
+func arrayMutationLockKey(fingerprint [32]byte, key string) string {
+	h := sha256.Sum256([]byte(key))
+	return arrayPrefix + "parts/" + hex.EncodeToString(fingerprint[:]) + "/locks/" + hex.EncodeToString(h[:])
+}
+
+func (a *Array) beginMutation(ctx context.Context, key string, wait bool) (*arrayMutationLock, error) {
+	lockKey := arrayMutationLockKey(a.fingerprint, key)
+	hash := sha256.Sum256([]byte(lockKey))
+	stripe := arrayMutationStripes[int(hash[0])]
+	select {
+	case stripe <- struct{}{}:
+	default:
+		if !wait {
+			return nil, fmt.Errorf("%w: logical object %q is already being modified", ErrArrayBusy, key)
+		}
+		select {
+		case stripe <- struct{}{}:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+
+	indices := a.members(key)
+	index := indices[0]
+	token := make([]byte, 32)
+	if _, err := rand.Read(token); err != nil {
+		<-stripe
+		return nil, fmt.Errorf("create array mutation owner: %w", err)
+	}
+	err := a.options.Members[index].Backend.(ImmutablePutter).PutImmutable(ctx, lockKey, bytes.NewReader(token), int64(len(token)))
+	if errors.Is(err, ErrExists) {
+		<-stripe
+		return nil, fmt.Errorf("%w: logical object %q; lock %q on member %s", ErrArrayBusy, key, lockKey, a.options.Members[index].ID)
+	}
+	if err != nil {
+		<-stripe
+		return nil, fmt.Errorf("%w: acquire mutation lock: %w", ErrArrayUnavailable, err)
+	}
+	return &arrayMutationLock{backend: a.options.Members[index].Backend, key: lockKey, stripe: stripe}, nil
+}
+
+func (l *arrayMutationLock) release(ctx context.Context) error {
+	defer func() { <-l.stripe }()
+	// Release even when the operation's context was canceled; otherwise a
+	// transient failure would leave a permanent fail-closed mutation lock.
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if err := l.backend.Delete(releaseCtx, l.key); err != nil {
+		return fmt.Errorf("release array mutation lock %q: %w", l.key, err)
+	}
+	return nil
+}
+
 // parallel waits for every submitted member; no goroutine retains the caller's
 // data or file after return, including cancellation and failure.
 func (a *Array) parallel(indices []int, fn func(int, int) error) error {
@@ -342,7 +423,7 @@ func (a *Array) PutImmutable(ctx context.Context, key string, r io.Reader, size 
 	return a.put(ctx, key, r, size, true)
 }
 
-func (a *Array) put(ctx context.Context, key string, r io.Reader, size int64, immutable bool) error {
+func (a *Array) put(ctx context.Context, key string, r io.Reader, size int64, immutable bool) (retErr error) {
 	clean, err := cleanKey(key)
 	if err != nil {
 		return err
@@ -354,6 +435,11 @@ func (a *Array) put(ctx context.Context, key string, r io.Reader, size int64, im
 	mu := a.lock(key)
 	mu.Lock()
 	defer mu.Unlock()
+	mutation, err := a.beginMutation(ctx, key, immutable)
+	if err != nil {
+		return err
+	}
+	defer func() { retErr = errors.Join(retErr, mutation.release(ctx)) }()
 	old, err := a.readRecord(ctx, key)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return err
@@ -593,7 +679,7 @@ func (a *Array) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	return a.decode(ctx, record)
 }
 
-func (a *Array) Delete(ctx context.Context, key string) error {
+func (a *Array) Delete(ctx context.Context, key string) (retErr error) {
 	clean, err := cleanKey(key)
 	if err != nil {
 		return err
@@ -602,6 +688,11 @@ func (a *Array) Delete(ctx context.Context, key string) error {
 	mu := a.lock(key)
 	mu.Lock()
 	defer mu.Unlock()
+	mutation, err := a.beginMutation(ctx, key, false)
+	if err != nil {
+		return err
+	}
+	defer func() { retErr = errors.Join(retErr, mutation.release(ctx)) }()
 	record, err := a.readRecord(ctx, key)
 	if err != nil {
 		return err
@@ -694,7 +785,7 @@ func (a *Array) List(ctx context.Context, prefix string) ([]Object, error) {
 // Repair verifies the logical object, reconstructs missing/corrupt parts, and
 // restores the selected group's member identities and commit records. Member
 // configuration/IDs must match the original array; this does not reshape it.
-func (a *Array) Repair(ctx context.Context, key string) error {
+func (a *Array) Repair(ctx context.Context, key string) (retErr error) {
 	clean, err := cleanKey(key)
 	if err != nil {
 		return err
@@ -703,6 +794,11 @@ func (a *Array) Repair(ctx context.Context, key string) error {
 	mu := a.lock(key)
 	mu.Lock()
 	defer mu.Unlock()
+	mutation, err := a.beginMutation(ctx, key, false)
+	if err != nil {
+		return err
+	}
+	defer func() { retErr = errors.Join(retErr, mutation.release(ctx)) }()
 	record, err := a.readRecord(ctx, key)
 	if err != nil {
 		return err

@@ -208,7 +208,7 @@ Namespace 创建通过 `fs/meta/create.go` 预编码独立事务，避免通用 
 
 Namespace 的可选 `change.go` journal 只在完整成功 RAM 发布后记录有界 inode/dentry invalidation，带运行期 incarnation/generation/sequence；点属性与目录页可原子携带该 cursor。Namespace默认关闭，Meta服务开启1024笔；journal本身不创建goroutine，不等待订阅ACK。files认证长轮询和显式客户端缓存已消费该记录，RESET后清空重取；完整core pending事件和跨导出/远端内核通知尚未实现，不替代authority Gate、复制序号或fsync。契约见[metadata-changes](../docs/metadata-changes.md)和[客户端缓存](../docs/metadata-client-cache.md)。
 
-对象阵列由 fs/backend.Array 包装 Local/S3/Memory，实现同一 Backend 契约；cmd 通过 ArrayConfig 打开，fs/option.WithChunks 供三个导出注入。ID、成员顺序和几何固化于成员 superblock 及元数据扩展键；不引入协议专属 RAID 状态。配置成员命名空间不得相同或嵌套，Memory 只用于测试。
+对象阵列由 fs/backend.Array 包装 Local/S3/Memory，实现同一 Backend 契约；cmd 通过 ArrayConfig 打开，fs/option.WithChunks 供三个导出注入。ID、成员顺序和几何固化于成员 superblock 及元数据扩展键；不引入协议专属 RAID 状态。Put/PutImmutable/Delete/Repair 使用主成员既有 parts 空间中的条件 per-object 锁协调独立进程，不改提交格式；并发可变修改返回 ErrArrayBusy，锁残留按 fail-closed 处理。配置成员命名空间不得相同或嵌套，Memory 只用于测试。
 
 历史记录位于现有 meta Engine 的扩展 bucket，引用不可变 backend chunk；增量对象也按内容寻址并共享，不进入 Namespace 全量索引。镜像交换和备份包含历史及其独占引用。RestoreEntry 以新 inode 原子发布，调用方必须管理导出生命周期。
 

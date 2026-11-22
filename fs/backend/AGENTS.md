@@ -12,7 +12,8 @@
 - S3 不可变发布必须保留 If-None-Match；条件写失败不能返回 ErrNotSupported 触发覆盖写。保持上传校验，非 seek reader 使用临时文件准备重试，返回前释放临时文件，不关闭调用方输入。
 - Local 使用临时文件、原子发布和目录同步；优化硬链接不能改变不可变对象和持久化语义。
 - array.go/array_object.go 在编码对象之下提供对象条带、镜像及 Reed-Solomon EC。superblock 固定阵列 ID、成员 ID/顺序与几何；先持久化全部分片，再由主成员条件发布表示，最后复制提交记录。不得把部分上传当成去重命中；Stat 完成中断的记录复制后才成功。支持降级读，写入要求所选组全部成员成功。
-- 阵列校验每片和重建全文 SHA-256；损坏片按丢失处理。大对象/备份通过私有临时文件和有界 stripe 流式处理，Get 的临时输出由调用方 Close 删除。Repair 不改变布局，删除使用持久 tombstone 防止回退读复活。独立阵列实例不允许并发可变写入。
+- Array 的 Put/PutImmutable/Delete/Repair 在读取、写入和发布前，于所选组主成员的既有 `parts/<layout>/` 空间条件创建 per-object 锁；并发的独立进程可变修改返回 ErrArrayBusy，Repair 不得覆盖并发 Delete tombstone。锁在返回前删除，崩溃/释放失败保持 fail-closed；锁对象不进 List、不改 superblock/CPFSAO01/指纹或卷格式。同实例不同对象并行，同进程不可变竞争保持等待后 ErrExists；旧二进制忽略锁，升级前不得并发写，Afero 叶仍只有实例级保证。
+- 阵列校验每片和重建全文 SHA-256；损坏片按丢失处理。大对象/备份通过私有临时文件和有界 stripe 流式处理，Get 的临时输出由调用方 Close 删除。Repair 不改变布局，删除使用持久 tombstone 防止回退读复活。独立阵列实例的可变写入由上述条件锁串行化，竞争方返回 ErrArrayBusy；不得绕过锁实现并发修改。
 - Array spool 的 CopyBuffer 借用共享池中固定 1 MiB 缓冲至复制结束才归还，SHA 与私有文件快照、输入一次消费、错误/取消删除和 Get Close 所有权不变；不是按对象大小缓存。更大的固定缓冲需计入并发内存；可重读输入的双 SHA 候选因微基准退化未启用，不让普通 ReaderAt 隐含承诺不可变。
 - `Put` 必须在返回前消费输入，不保留调用方缓冲；不可变导入不得覆盖已存在的并发对象。
 - 不支持文件能力时返回 `ErrNotSupported`，让上层回退流式路径，不能偷偷下载再冒充本地零复制能力。

@@ -51,7 +51,13 @@ CLI 使用 `--statfs-mode logical|physical`，TOML 使用 `[storage] statfs_mode
 同一物理盘上的两个目录不提供磁盘故障保护；S3 不同 prefix 也不自动代表独立服务故障域。
 Memory 内容随进程退出消失，只用于测试。
 
-一个阵列由单 writer 拥有；同实例内部支持并发。
+一个阵列原先把可变写入限定为单 writer；现在 `Put`、`PutImmutable`、`Delete` 和 `Repair`
+会在所选组的主成员上条件创建一个短生命周期 per-object 锁，覆盖读取旧表示、分片发布、
+提交记录复制和删除。另一个独立进程正在修改同一逻辑对象时，可变操作返回 `ErrArrayBusy`；
+同实例不同对象仍可并行。同进程的不可变竞争会等待当前表示后再按原条件发布返回 `ErrExists`。
+锁对象位于既有 `parts/<layout>/` 命名空间，不进入逻辑 List，也不改 superblock、提交记录或卷格式。
+若进程在持锁时崩溃或释放失败，锁会保留为 fail-closed 标记；必须先确认没有写进程，再离线清理该物理锁。
+旧二进制不认识锁对象，不能与新版并发修改同一阵列；Afero 叶的跨进程保证仍受其自身单写实例约束。
 新写入要求所选组全部成员完成分片和记录持久化，任一失败就报错，
 上层可保留 raw 缓存并重试。混合 S3 的后台排空速度受远端服务约束。
 已提交对象可降级读取；每片 SHA-256 检测损坏并重建，最终再次校验全文。
@@ -103,6 +109,9 @@ storage, err := core.New(option.Config{},
 
 2026-11-04 在 /data1（NVMe XFS）完成全部 9 种布局的真实 FUSE 流程：后台挂载、raw/gzip 写入、显式 backend sync、按容错能力移走成员、新缓存降级读、离线修复、从 backend 重建 metadata.db，再重挂读写。RAID10/50 对每个组分别丢失 1 个成员，RAID60 对每组分别丢失 2 个成员，校验全部通过。
 复现、完整结果和限制见[实机验证记录](storage-arrays-validation-20261104.md)及[原始 JSON](storage-arrays-validation-20261104.json)。
+
+并发可变对象锁的修复前复活复现、八种布局真实 Local 回归、独立子进程竞争和剩余边界见
+[Array 多 Writer 锁验证](array-multiwriter-lock-validation.md)。
 
 以下为保留的历史测试，所用 SPDK 实现与旧工具见[归档](spdk-archive.md)。2026-11-11 的五盘独立 NVMe 测试分开记录 XFS direct fio、Array 对象 API 和 FUSE。旧[性能对照](xfs-array-raid0-performance-20261111.md)的 SPDK 列使用原生服务自身多盘聚合；复用同一 `backend.Array`、只替换五个 Local/SPDK 叶成员的比较见[后续实测](spdk-array-raid0-performance-20261111.md)。RAID0 仍是对象散列分布且无冗余；两条 Array 路径保留相同 spool、SHA-256 和提交记录，不能用裸设备吞吐推算 FUSE，也不能把不同聚合实现的差值解释成叶 backend 收益。
 

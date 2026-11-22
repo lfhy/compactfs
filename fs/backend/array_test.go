@@ -4,13 +4,307 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
+
+type arrayPartBarrier struct {
+	armed       atomic.Bool
+	entered     chan struct{}
+	release     chan struct{}
+	enteredOnce sync.Once
+	releaseOnce sync.Once
+}
+
+func newArrayPartBarrier() *arrayPartBarrier {
+	return &arrayPartBarrier{entered: make(chan struct{}), release: make(chan struct{})}
+}
+
+func (b *arrayPartBarrier) unblock() {
+	b.releaseOnce.Do(func() { close(b.release) })
+}
+
+type arrayPartPutGate struct {
+	*Local
+	barrier *arrayPartBarrier
+}
+
+func (b *arrayPartPutGate) Put(ctx context.Context, key string, r io.Reader, size int64) error {
+	if b.barrier.armed.Load() && strings.Contains(key, "/parts/") {
+		b.barrier.enteredOnce.Do(func() {
+			close(b.barrier.entered)
+			<-b.barrier.release
+		})
+	}
+	return b.Local.Put(ctx, key, r, size)
+}
+
+type arrayRecordPutGate struct {
+	*Local
+	barrier *arrayPartBarrier
+}
+
+func (b *arrayRecordPutGate) Put(ctx context.Context, key string, r io.Reader, size int64) error {
+	if b.barrier.armed.Load() && strings.Contains(key, "/objects/") {
+		b.barrier.enteredOnce.Do(func() {
+			close(b.barrier.entered)
+			<-b.barrier.release
+		})
+	}
+	return b.Local.Put(ctx, key, r, size)
+}
+
+func (b *arrayRecordPutGate) PutImmutable(ctx context.Context, key string, r io.Reader, size int64) error {
+	if b.barrier.armed.Load() && strings.Contains(key, "/objects/") {
+		b.barrier.enteredOnce.Do(func() {
+			close(b.barrier.entered)
+			<-b.barrier.release
+		})
+	}
+	return b.Local.PutImmutable(ctx, key, r, size)
+}
+
+func TestArrayConcurrentRepairDeleteDoesNotResurrect(t *testing.T) {
+	cases := []struct {
+		level          string
+		n, group, k, m int
+	}{
+		{"raid0", 3, 0, 0, 0}, {"raid1", 3, 0, 0, 0},
+		{"raid5", 4, 0, 0, 0}, {"raid6", 5, 0, 0, 0},
+		{"raid10", 6, 0, 0, 0}, {"raid50", 6, 3, 0, 0}, {"raid60", 8, 4, 0, 0},
+		{"ec", 6, 0, 4, 2},
+	}
+	for _, c := range cases {
+		t.Run(c.level, func(t *testing.T) {
+			ctx := context.Background()
+			root := t.TempDir()
+			barrier := newArrayPartBarrier()
+			options := ArrayOptions{ID: "repair-delete-" + c.level, Level: c.level, GroupSize: c.group, DataShards: c.k, ParityShards: c.m, TempDir: t.TempDir()}
+			for i := 0; i < c.n; i++ {
+				local, err := NewLocal(filepath.Join(root, string(rune('a'+i))))
+				if err != nil {
+					t.Fatal(err)
+				}
+				gate := &arrayPartPutGate{Local: local, barrier: barrier}
+				options.Members = append(options.Members, ArrayMember{ID: string(rune('a' + i)), Backend: gate})
+			}
+			writer, err := NewArray(ctx, options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			repairer, err := NewArray(ctx, options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			payload := bytes.Repeat([]byte("repair/delete race\n"), 2048)
+			const key = "chunks/repair-delete"
+			if err := writer.PutImmutable(ctx, key, bytes.NewReader(payload), int64(len(payload))); err != nil {
+				t.Fatal(err)
+			}
+			barrier.armed.Store(true)
+			repairDone := make(chan error, 1)
+			go func() { repairDone <- repairer.Repair(ctx, key) }()
+			deleted := false
+			select {
+			case <-barrier.entered:
+				if err := writer.Delete(ctx, key); err != nil {
+					if !errors.Is(err, ErrArrayBusy) {
+						barrier.unblock()
+						t.Fatal(err)
+					}
+				} else {
+					deleted = true
+				}
+				barrier.unblock()
+				select {
+				case err := <-repairDone:
+					if err != nil {
+						t.Fatalf("repair after concurrent delete: %v", err)
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("repair did not finish")
+				}
+			case err := <-repairDone:
+				if err == nil {
+					t.Fatal("repair completed without reaching its part publication")
+				}
+			case <-time.After(5 * time.Second):
+				barrier.unblock()
+				t.Fatal("repair did not reach its part publication")
+			}
+			if !deleted {
+				if err := writer.Delete(ctx, key); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := writer.Get(ctx, key); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("concurrent repair resurrected a completed delete: %v", err)
+			}
+		})
+	}
+}
+
+// A mutable Put must not publish a non-deleted commit record after another
+// instance completed a Delete and removed the shared parts. The test pauses a
+// real Local record publication, lets Delete run, then verifies the observable
+// state is either the completed delete or the completed replacement.
+func TestArrayConcurrentPutDeleteDoesNotLeaveDanglingCommit(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	barrier := newArrayPartBarrier()
+	defer barrier.unblock()
+	options := ArrayOptions{ID: "put-delete", Level: "raid1", TempDir: t.TempDir()}
+	for i := 0; i < 3; i++ {
+		local, err := NewLocal(filepath.Join(root, string(rune('a'+i))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		options.Members = append(options.Members, ArrayMember{ID: string(rune('a' + i)), Backend: &arrayRecordPutGate{Local: local, barrier: barrier}})
+	}
+	writer, err := NewArray(ctx, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleter, err := NewArray(ctx, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key = "chunks/put-delete"
+	seed := []byte("seed")
+	if err := writer.PutImmutable(ctx, key, bytes.NewReader(seed), int64(len(seed))); err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("replacement published with all parts")
+	barrier.armed.Store(true)
+	putDone := make(chan error, 1)
+	go func() { putDone <- writer.Put(ctx, key, bytes.NewReader(payload), int64(len(payload))) }()
+	select {
+	case <-barrier.entered:
+	case err := <-putDone:
+		t.Fatalf("put finished before record publication: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("put did not reach record publication")
+	}
+	deleteErr := deleter.Delete(ctx, key)
+	if deleteErr != nil && !errors.Is(deleteErr, ErrArrayBusy) {
+		barrier.unblock()
+		t.Fatalf("delete after blocked put: %v", deleteErr)
+	}
+	barrier.unblock()
+	select {
+	case putErr := <-putDone:
+		if deleteErr == nil {
+			// A successful delete owns the final state; a concurrent loser may
+			// report an error, but it must not leave a readable dangling record.
+			if _, err := writer.Get(ctx, key); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("concurrent put left a dangling commit after delete: %v", err)
+			}
+			return
+		}
+		if putErr != nil {
+			t.Fatalf("put after busy delete: %v", putErr)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("put did not finish")
+	}
+	if got := readArray(t, writer, key); !bytes.Equal(got, payload) {
+		t.Fatalf("committed replacement mismatch: %q", got)
+	}
+}
+
+func TestArrayMutationLockExcludesAnotherProcess(t *testing.T) {
+	const rootsEnv, keyEnv = "CPFS_TEST_ARRAY_MUTATION_ROOTS", "CPFS_TEST_ARRAY_MUTATION_KEY"
+	const key = "chunks/process-contended"
+	if roots := os.Getenv(rootsEnv); roots != "" {
+		ctx := context.Background()
+		options := ArrayOptions{ID: "process-lock", Level: "raid1", TempDir: os.Getenv("TMPDIR")}
+		for i, root := range strings.Split(roots, string(os.PathListSeparator)) {
+			local, err := NewLocal(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			options.Members = append(options.Members, ArrayMember{ID: string(rune('a' + i)), Backend: local})
+		}
+		array, err := NewArray(ctx, options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = array.Put(ctx, os.Getenv(keyEnv), strings.NewReader("child is coordinated"), 20)
+		if os.Getenv("CPFS_TEST_ARRAY_MUTATION_EXPECT_BUSY") == "1" {
+			if !errors.Is(err, ErrArrayBusy) {
+				t.Fatalf("child mutable write was not rejected: %v", err)
+			}
+			return
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+
+	ctx := context.Background()
+	parent := t.TempDir()
+	roots := []string{filepath.Join(parent, "a"), filepath.Join(parent, "b")}
+	options := ArrayOptions{ID: "process-lock", Level: "raid1", TempDir: t.TempDir()}
+	for i, root := range roots {
+		local, err := NewLocal(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		options.Members = append(options.Members, ArrayMember{ID: string(rune('a' + i)), Backend: local})
+	}
+	array, err := NewArray(ctx, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := array.PutImmutable(ctx, key, strings.NewReader("seed"), 4); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := array.beginMutation(ctx, key, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := func(expectBusy bool) error {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestArrayMutationLockExcludesAnotherProcess$")
+		cmd.Env = append(os.Environ(),
+			rootsEnv+"="+strings.Join(roots, string(os.PathListSeparator)),
+			keyEnv+"="+key)
+		if expectBusy {
+			cmd.Env = append(cmd.Env, "CPFS_TEST_ARRAY_MUTATION_EXPECT_BUSY=1")
+		}
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("%w: %s", err, output)
+		}
+		return nil
+	}
+	if err := command(true); err != nil {
+		_ = lock.release(ctx)
+		t.Fatalf("concurrent child process acquired the mutation: %v", err)
+	}
+	if got := readArray(t, array, key); string(got) != "seed" {
+		_ = lock.release(ctx)
+		t.Fatalf("busy child changed committed data: %q", got)
+	}
+	if err := lock.release(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := command(false); err != nil {
+		t.Fatalf("child process could not mutate after release: %v", err)
+	}
+	lockKey := arrayMutationLockKey(array.fingerprint, key)
+	if _, err := array.options.Members[array.members(key)[0]].Backend.Stat(ctx, lockKey); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("mutation lock was not released: %v", err)
+	}
+}
 
 type arrayFault struct {
 	*Memory

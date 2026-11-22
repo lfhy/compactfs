@@ -75,6 +75,7 @@ Local 在已有文件系统上执行文件与目录同步，独立 XFS 成员仍
 
 RAID/EC 位于编码对象 backend 层，使用 `klauspost/reedsolomon v1.12.4`，无需 cgo。
 对象条带与组内镜像/校验复用同一 Backend，superblock 固定布局；SHA-256 校验分片、提交记录及重建全文。
+可变对象写和 Repair/Delete 以主成员 parts 空间中的现有 ImmutablePutter 条件创建 per-object 锁，独立进程冲突返回 ErrArrayBusy；锁不进入逻辑枚举或提交格式，崩溃残留 fail-closed。
 
 Array 的私有 spool 用共享池中固定 1 MiB CopyBuffer 逐段复制和计算原 SHA-256，输入只消费一次，错误删除与 Get Close 所有权不变；并发复制各自独占缓冲，不按对象大小驻留。可重读输入的双 SHA 方案未启用。
 临时文件承接大对象，有界 stripe 不随备份体积增长；只有所有选定成员持久化成功才确认写入。详见 [backend 指导](../fs/backend/README.md)。

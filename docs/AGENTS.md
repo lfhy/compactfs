@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-22 Array 多 Writer 修复：[array-multiwriter-lock-validation.md](array-multiwriter-lock-validation.md) 保留真实 Local 两实例 Repair/Delete 复活失败、八种布局回归及独立子进程锁竞争；锁不改变 CPFSAO01/卷格式，crash 残留与旧二进制/Afero 边界明确 fail closed。
+
 2026-11-22 更新：`a8ee1e0` 已接 Meta 本机 pending-cut 安装；`utils/raft` 有界 InstallSnapshot primitive 已通过 loopback 多节点测试，但远端生产启用仍被跨路径 placement identity/rebase 与活动 Store fresh restore 阻塞。WAL 前缀压缩未启用。
 
 README 与 performance.md 的近期基准入口按路径列出最近完整测量的日期/版本/缓存/确认边界，并链接原始 MD/JSON。本地热查询、命名修改、五盘数据及 eventual KV 分组展示；A/B配对提升与中位数之比分开。DataVolume功能去重字节不转换为吞吐，也不把旧结果改标为当前HEAD复测。
