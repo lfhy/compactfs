@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -91,6 +92,33 @@ class AppendCompositionTest(unittest.TestCase):
 
 
 class ProcessEvidenceTest(unittest.TestCase):
+    def test_remote_signal_script_tolerates_an_already_exited_pid(self):
+        result = subprocess.run(
+            [sys.executable, "-c", RUNNER.REMOTE_SIGNAL_PROCESS,
+             "999999999", "/definitely/not/an/executable", str(signal.SIGTERM), "-1"],
+            capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_remote_signal_script_checks_identity_and_signals_exact_process(self):
+        sleep = shutil.which("sleep")
+        if not sleep:
+            self.skipTest("sleep executable is unavailable")
+        expected = os.path.realpath(sleep)
+        process = subprocess.Popen([expected, "30"])
+        try:
+            stat = Path(f"/proc/{process.pid}/stat").read_text()
+            starttime = int(stat[stat.rfind(")") + 2:].split()[19])
+            result = subprocess.run(
+                [sys.executable, "-c", RUNNER.REMOTE_SIGNAL_PROCESS,
+                 str(process.pid), expected, str(signal.SIGTERM), str(starttime)],
+                capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(process.wait(timeout=5), -signal.SIGTERM)
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                process.wait(timeout=5)
+
     def test_proc_identity_reads_at_file_pid_source(self):
         sleep = shutil.which("sleep")
         if not sleep:

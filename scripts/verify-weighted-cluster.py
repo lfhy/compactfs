@@ -67,6 +67,20 @@ try:
 except (FileNotFoundError,ProcessLookupError,IndexError):print("false");raise SystemExit(0)
 print("true" if cmd and cmd[0].decode()==expected and current==starttime else "false")'''
 
+REMOTE_SIGNAL_PROCESS = r'''import os,sys
+from pathlib import Path
+pid=int(Path(sys.argv[1][6:]).read_text()) if sys.argv[1].startswith('@file:') else int(sys.argv[1])
+try:
+ cmd=Path('/proc/'+str(pid)+'/cmdline').read_bytes().split(b'\0')
+except (FileNotFoundError,ProcessLookupError):sys.exit(0)
+assert cmd[0].decode()==sys.argv[2], 'foreign PID'
+if len(sys.argv)>4 and int(sys.argv[4])>=0:
+ try:stat=Path('/proc/'+str(pid)+'/stat').read_text()
+ except (FileNotFoundError,ProcessLookupError):sys.exit(0)
+ assert int(stat[stat.rfind(')')+2:].split()[19])==int(sys.argv[4]), 'PID reused'
+try:os.kill(pid,int(sys.argv[3]))
+except ProcessLookupError:pass'''
+
 
 def sha256_path(path):
     digest = hashlib.sha256()
@@ -439,17 +453,8 @@ def main():
             item['process'].send_signal(sig)
             return
         identity = item.get('identity') or {}
-        code = r'''import os,sys
-from pathlib import Path
-pid=int(Path(sys.argv[1][6:]).read_text()) if sys.argv[1].startswith('@file:') else int(sys.argv[1])
-cmd=Path('/proc/'+str(pid)+'/cmdline').read_bytes().split(b'\0')
-assert cmd[0].decode()==sys.argv[2], 'foreign PID'
-if len(sys.argv)>4 and int(sys.argv[4])>=0:
- stat=Path('/proc/'+str(pid)+'/stat').read_text()
- assert int(stat[stat.rfind(')')+2:].split()[19])==int(sys.argv[4]), 'PID reused'
-os.kill(pid,int(sys.argv[3]))'''
         source = str(identity['pid']) if identity.get('pid') else '@file:' + item['pidfile']
-        ssh(['python3', '-c', code, source, item['remote_program'], int(sig),
+        ssh(['python3', '-c', REMOTE_SIGNAL_PROCESS, source, item['remote_program'], int(sig),
              identity.get('starttime', -1)], capture_output=True, timeout=15)
 
     def residual_item(item):
@@ -768,12 +773,19 @@ print(json.dumps(values))'''
         item['paused'] = False
 
     def finish_crosshost_delayed(item, directory, remote):
-        wait(lambda: item['process'].poll() is not None,
-             item['name'] + ' exits after its delayed RPC', [item], seconds=60)
         result_path = directory + '/result.json' if remote else Path(directory) / 'result.json'
-        if not barrier_exists(result_path, remote):
-            raise RuntimeError(item['name'] + ' produced no result; log=' + str(root/(item['name']+'.log')))
+        deadline = time.monotonic() + 60
+        while not barrier_exists(result_path, remote):
+            if item['process'].poll() is not None:
+                raise RuntimeError(item['name'] + ' exited without a result; log=' + str(root/(item['name']+'.log')))
+            if time.monotonic() >= deadline:
+                raise RuntimeError(item['name'] + ' produced no result before timeout; log=' + str(root/(item['name']+'.log')))
+            time.sleep(.2)
         result = barrier_json(result_path, remote)
+        try:
+            item['process'].wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(item['name'] + ' wrote a result but did not exit; log=' + str(root/(item['name']+'.log')))
         if item['process'].returncode:
             raise RuntimeError(item['name'] + ' rejected an expected outcome: ' + repr(result))
         return result
@@ -911,7 +923,7 @@ print(json.dumps(values))'''
         barrier_touch(append_local_dir/'start', False)
         barrier_touch(append_remote_dir + '/start', True)
         wait(lambda: local_append_item['process'].poll() is not None and remote_append_item['process'].poll() is not None,
-             'both cross-host append clients exit', [local_append_item, remote_append_item], seconds=90)
+             'both cross-host append clients exit', seconds=90)
         if local_append_item['process'].returncode or remote_append_item['process'].returncode:
             raise RuntimeError('an append client failed; inspect '+str(root/'crosshost-append-*.log'))
         local_receipts = barrier_json(append_local_dir/'result.json', False)
