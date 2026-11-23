@@ -1,5 +1,7 @@
 # scripts：构建、基准与恢复验证
 
+- 独立 helper 源码与按文件测试必须使用 `//go:build ignore`，避免多个 `main` 污染 `go test ./...`；需要运行时才显式 `go test scripts/<helper>.go scripts/<helper>_test.go` 或 `go build scripts/<helper>.go`。`array-multiwriter-evidence.go`、`verify-open-handle.go` 与其测试已按此约束固定。
+
 - `verify-cache-consistency.py` 是真实双 FUSE 缓存一致性矩阵 harness，不是已完成的 PASS 证据。它只允许在干净 Git worktree 上执行，拒绝 `/data1`、受保护路径、FUSE 路径、symlink 组件、bind-mount 与 stacked mount；所有构建、集群、挂载和 helper 子进程先登记 PID/starttime/PGID，信号前复核身份，leader 在进程组清空前不 reap，启动/readiness 失败也进入统一清理。报告通过固定目录 fd、`O_NOFOLLOW`、独占 hard-link 与目录 fsync 原子发布，拒绝覆盖；Git 检查禁用系统/全局配置、hooks、fsmonitor、attributes 和 replace refs。`--help`/dry plan 可安全运行；真实 `--execute` 必须先提交并取得干净 worktree，且只有完整双挂载、旧 FD、append、rename/delete/recreate 与 full SHA 实测后才可称为通过。61 项 tempfile/真实子进程生命周期回归通过，未启动真实集群或 FUSE；按路径 `fusermount3 -u` 与 mount-ID 检查间的替换竞态、当前 mount namespace 之外的对象及主动新建 session 的子进程仍保留限制。
 
 继承[根开发约定](../AGENTS.md)。这里是开发工具，不参与产品运行依赖。

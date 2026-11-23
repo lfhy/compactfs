@@ -1,3 +1,5 @@
+//go:build ignore
+
 // Command array_evidence exercises CompactFS's public array/backend APIs as a
 // real subprocess. It performs no protocol mocking: every member is a real
 // on-disk backend.Local and every operation goes through backend.Array.

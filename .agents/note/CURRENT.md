@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 全仓 `go test ./...` 暴露 `scripts` 目录同时编译两个未加构建约束的 `main`：独立 RAID/EC helper 与 open-handle helper 冲突。两者及其按文件测试现统一加 `//go:build ignore`，保留显式 `go test file.go test.go` 与 `go build file.go` 用法；这是全仓门禁修复，不改变任何 helper 逻辑或证据。
+
 - 2026-11-23 真实双 FUSE 缓存一致性矩阵 harness 已独立提交：源码/manifest 必须来自干净且 self-hashed 的 Git worktree；构建、集群、FUSE 与 helper 子进程均先登记 PID/starttime/PGID 并在信号前复核，启动/readiness 失败和 leader 提前退出都走统一清理；报告用固定目录 fd、`O_NOFOLLOW`、独占 hard-link 与目录 fsync 原子发布。`--help`/dry plan 可用，真实 `--execute` 仍需提交后从干净 worktree 串行运行完整双挂载矩阵。61 项 Python tempfile/真实进程生命周期回归通过；未启动真实集群/FUSE，测试通过不等于缓存一致性 PASS。
 
 - 2026-11-23 `/data1` 只读 relocation preflight 已收口：文件和目录逐组件 `O_PATH|O_NOFOLLOW` 固定、经 `/proc/self/fd` 以 `O_NOATIME` 重开并前后核对路径身份；源/归档父目录、旧工具和 manifest 均拒绝 symlink 替换。源扫描拒绝内部 symlink、特殊文件、已登记 worktree、活动进程、候选挂载和已知 benchmark，错位或不可核实时 fail closed。CLI 始终只输出 `INCOMPLETE_READ_ONLY`/`INCOMPLETE_REFUSED`，不执行复制、交换、删除、持久报告或授权迁移；57 项 tempfile 回归通过。仍不检查非主线程私有 fd 或源外 unlink 硬链接，也不是锁/快照。

@@ -1,3 +1,5 @@
+//go:build ignore
+
 // Command verify-open-handle holds a real remote CompactFS file descriptor
 // across rename and unlink, recording server-observed link count and data
 // after each transition. It is built only by the weighted-cluster verifier.
