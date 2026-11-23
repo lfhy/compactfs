@@ -25,7 +25,16 @@
 
 legacy helper 和 current client 均由 `go build` 直接编译文件列表，`go version -m` 不包含 Go VCS stamp；current product 使用 `go build -trimpath .`，可能存在 `vcs.revision`/`vcs.modified`，但协调器不把 VCS stamp 当作唯一身份。统一身份依据是可信协调器在 clean detached 源码上取得的 commit/tree、实际执行命令、runner 构建标志以及协调器重新测量的最终 ELF SHA-256。协调器强制 legacy helper 与 `--current-source/scripts/benchmark-singlewriter.go` 为同一文件、SHA 相同且被 Git 跟踪，避免构建来自未受 guard 覆盖的旁路副本。
 
-legacy 二进制额外由协调器在编译时通过 `-ldflags -X` 注入 `buildSourceCommit`、`buildSourceTree`、`buildHarnessSHA` 和 `buildVariant`。helper 把这些值以及 variant、files、payload/append 和 workload 写入每份 report，协调器逐项核对。legacy ELF 在每轮执行前后都重新计算 SHA-256；current product/client 也由协调器重新哈希，并要求与 runner 报告及所有轮次一致。报告另列 `harness_source_sha256`、`binary_source_commit` 和 `binary_source_tree`，不会把 harness SHA 冒充二进制 SHA。
+legacy 二进制额外由协调器在编译时通过 `-ldflags -X` 注入 `buildSourceCommit`、`buildSourceTree`、`buildHarnessSHA` 和 `buildVariant`。helper 把这些值以及 variant、files、payload/append、`verify_every` 和 workload 写入每份 report，协调器逐项核对。legacy ELF 在每轮执行前后都重新计算 SHA-256；current product/client 也由协调器重新哈希，并要求与 runner 报告及所有轮次一致。报告另列 `harness_source_sha256`、`binary_source_commit` 和 `binary_source_tree`，不会把 harness SHA 冒充二进制 SHA。
+
+## 报告与证据校验
+
+- legacy report 必须与 runner 创建的精确 volume root、workload、scale、payload/append、bbolt/raw/1 MiB、backend sync、零读缓存、单 worker、队列、warmup、GOMAXPROCS 和 `verify_every` 一致。
+- current report 必须来自固定 `oldcmp-c1` plan、c=1、完整且有序的十二阶段 operation 集、相同 payload/append；configuration 必须绑定 1 Gateway、独立 Auth、3 Meta bbolt Raft voter、权重 `[120,100,80]`、3 个 RF3 Local Data、raw/1 MiB、backend sync、关闭 writeback/backup/read-ahead 和 Gateway proxy 路径。
+- current 集群目录必须是本轮 `rounds/r*/current-n*/work` 下新建、带 `cpfs-multiwriter-benchmark-` 前缀的直接子目录；`environment.work_root`、client 父目录和报告均指向该目录。product 与 client 路径还会重新哈希。
+- current 的 report、summary 和 manifest 三条 artifact 路径必须互异、非 symlink；summary 的 report 字节数/SHA-256 和 manifest 的 report/summary 字节数/SHA-256 都会重新计算并核对。只保留失败 partial report，不覆盖已有证据。
+- 每个 measured stage 必须显式包含 `failures`、`errors` 和 `successes`；缺失不会被当成零失败。legacy 恰好三个 `verify_samples` 阶段，每阶段 `operations=successes=verified_operations=ceil(scale/verify_every)`。current `random_write`、`append`、`write` 的 verified 数必须等于 `ceil(scale/64)`，positive random-read 必须逐文件等于 scale。
+- SCP 形式 remote 只有在恰好一个 `@` 且余下部分可无歧义识别为 `host:path` 时保留去身份后的 host/path；凭据或路径中再出现 `@` 时写固定 `<redacted-scp-remote>`，绝不回退原始字符串。URL 始终去除 userinfo、query 和 fragment。
 
 ## 对比工具
 
@@ -64,8 +73,8 @@ legacy 二进制额外由协调器在编译时通过 `-ldflags -X` 注入 `build
 - 当前侧每个阶段创建短生命周期 SDK 进程；旧侧每个 round 创建一个 Native Afero 进程。两者都不是进程内 goroutine 冒充 writer。
 - 两侧都固定 `GOMAXPROCS`、`GOGC`，raw codec、1 MiB chunk、零读缓存、关闭 writeback，并可选 `taskset`。系统页缓存不全局丢弃；通过重复轮次和交替顺序控制漂移。
 - 旧侧最终磁盘观测是完整 benchmark 卷（bbolt、Local backend、保留的 data/written）的 apparent/allocated 字节；当前侧只在“metadata/mutable 已删除、data/written 尚保留”的对应命名空间状态采集三个 Data object root，并包含 immutable overwrite/append 的保留版本。报告明确 suppression 跨域物理占用比率，不把缺少 Meta/WAL/inventory 的数值冒充同口径。
-- 两侧的 positive random-read 每个文件都做完整 payload 字节比较；write、append 和 new-write 在计时写完成后按各自 sample interval 回读抽样，不是逐写全量校验。两侧 `List` 的 entries 必须等于配置 scale，每个非 list action 的 operations/successes 必须等于 scale，数据 action 的 bytes 必须等于 `scale × payload` 或 `scale × append`；任一配置 scale 缺少完整 action 集时协调器失败。
-- 任一侧失败、来源变脏、每轮 ELF hash 漂移、构建不是由 runner 完成、构建路径/harness SHA 不一致、缺少同动作操作数或 payload 字节不一致时，协调器失败并保留 partial report，不补造 PASS。
+- 两侧的 positive random-read 每个文件都做完整 payload 字节比较；write、append 和 new-write 在计时写完成后按各自 sample interval 回读抽样，不是逐写全量校验。抽样期望值由 independent operation payload 生成，不把 append 数据误当成 `offset+length` 流的尾部。两侧 `List` 的 entries 必须等于配置 scale，每个非 list action 的 operations/successes 必须等于 scale，数据 action 的 bytes 必须等于 `scale × payload` 或 `scale × append`；任一配置 scale 缺少完整 action 集时协调器失败。
+- 任一侧失败、来源变脏、每轮 ELF hash 漂移、构建不是由 runner 完成、构建路径/harness SHA 不一致、report/summary/manifest 链不一致、work root 不是本轮新目录、缺少同动作操作数或 payload 字节不一致时，协调器失败并保留 partial report，不补造 PASS。
 
 ## 执行
 

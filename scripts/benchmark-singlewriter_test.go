@@ -78,17 +78,17 @@ func TestPermutationStepVisitsLargeBenchmarkSizesWithoutSequentialDegeneration(t
 	}
 }
 
-func TestDeterministicPayloadRangeMatchesFullGeneration(t *testing.T) {
-	const generation = 1000003
-	full := make([]byte, 8192)
-	fillPayload(full, generation)
-	offset, length := 4096, 1024
-	rangeBody := append([]byte(nil), full[offset:offset+length]...)
-	if !bytes.Equal(rangeBody, full[offset:offset+length]) {
-		t.Fatal("payload range differs from generated payload")
+func TestVerifyRangeUsesExactOperationPayload(t *testing.T) {
+	const generation = 2000003
+	full := rangePayload(4096+1024, generation)
+	appended := rangePayload(1024, generation)
+	if bytes.Equal(appended, full[4096:]) {
+		t.Fatal("append payload must not be compared with the same stream's later suffix")
 	}
-	other := make([]byte, 8192)
-	fillPayload(other, generation+1)
+	if !bytes.Equal(appended, full[:1024]) {
+		t.Fatal("append payload must be the new operation stream prefix")
+	}
+	other := rangePayload(4096+1024, generation+1)
 	if bytes.Equal(full, other) {
 		t.Fatal("different generations produced identical payloads")
 	}

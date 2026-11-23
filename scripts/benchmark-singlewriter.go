@@ -76,6 +76,7 @@ type stageReport struct {
 	P95NS                  int64    `json:"p95_ns,omitempty"`
 	P99NS                  int64    `json:"p99_ns,omitempty"`
 	LatencySamples         int      `json:"latency_samples"`
+	VerifiedOperations     int64    `json:"verified_operations,omitempty"`
 	ListEntries            int64    `json:"list_entries,omitempty"`
 	ListPages              int64    `json:"list_pages,omitempty"`
 	EntriesPerPage         float64  `json:"entries_per_page,omitempty"`
@@ -134,6 +135,7 @@ type report struct {
 	GOOS               string          `json:"goos"`
 	GOARCH             string          `json:"goarch"`
 	GOMAXPROCS         int             `json:"gomaxprocs"`
+	VerifyEvery        int             `json:"verify_every"`
 	CommandLine        []string        `json:"command_line"`
 	StartedUTC         string          `json:"started_utc"`
 	FinishedUTC        string          `json:"finished_utc"`
@@ -605,6 +607,7 @@ func (a *app) randomRead(dataset string) error {
 		validated++
 	}
 	m.stage.Verification = fmt.Sprintf("%d/%d full-payload byte comparisons", validated, a.files)
+	m.stage.VerifiedOperations = int64(validated)
 	a.recordStage(m.finish())
 	if m.stage.Failures != 0 {
 		return errors.New("random_read failed")
@@ -733,22 +736,33 @@ func (a *app) writeNew(dataset string) error {
 	return nil
 }
 
+func rangePayload(length, generation int) []byte {
+	expected := make([]byte, length)
+	fillPayload(expected, generation)
+	return expected
+}
+
 func (a *app) verifyRange(dataset, prefix string, index, offset, length, generation int) error {
 	path := a.path(dataset, prefix, index)
 	body := make([]byte, length)
-	expected := make([]byte, offset+length)
-	fillPayload(expected, generation)
+	// Each write and append starts a new deterministic payload stream. The
+	// bytes at a later file offset are not the suffix of a freshly generated
+	// offset+length stream, so verify the exact operation payload length.
+	expected := rangePayload(length, generation)
 	file, err := a.fs.OpenFile(path, os.O_RDONLY, 0)
 	if err != nil {
 		return err
 	}
-	_, readErr := file.ReadAt(body, int64(offset))
+	n, readErr := file.ReadAt(body, int64(offset))
 	closeErr := file.Close()
 	err = errors.Join(readErr, closeErr)
 	if err != nil {
 		return err
 	}
-	if !bytes.Equal(body, expected[offset:]) {
+	if n != len(body) {
+		return fmt.Errorf("short range read: got %d, want %d", n, len(body))
+	}
+	if !bytes.Equal(body, expected) {
 		return errors.New("payload byte comparison failed")
 	}
 	return nil
@@ -776,6 +790,7 @@ func (a *app) verifySamples(dataset, prefix string, generation int, offset int) 
 		checked++
 	}
 	m.stage.Verification = fmt.Sprintf("%d sampled payloads", checked)
+	m.stage.VerifiedOperations = int64(checked)
 	a.recordStage(m.finish())
 	if m.stage.Failures != 0 {
 		return errors.New("sample verification failed")
@@ -1158,6 +1173,7 @@ func main() {
 		Workers:            1,
 		WriteQueue:         64,
 		Warmup:             *warmup,
+		VerifyEvery:        *verifyEvery,
 		GoVersion:          runtime.Version(),
 		GOOS:               runtime.GOOS,
 		GOARCH:             runtime.GOARCH,

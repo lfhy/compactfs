@@ -261,10 +261,19 @@ def sanitize_remote(remote):
         # Never retain URL credentials, query tokens or fragments in a report
         # that may be committed or shared as benchmark evidence.
         return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
-    scp_like = re.fullmatch(r"[^/@\s]+@(\[[^\]]+\]|[^/:\s]+):(.+)", remote)
-    if scp_like:
-        return f"{scp_like.group(1)}:{scp_like.group(2)}"
-    return remote
+    if remote.startswith("/"):
+        return remote
+    separators = remote.count("@")
+    if separators == 0:
+        return remote
+    if separators > 1:
+        # SCP syntax is ambiguous when both credentials and path contain '@'.
+        # An unparseable value must not fall back to the original string.
+        return "<redacted-scp-remote>"
+    suffix = remote.split("@", 1)[1]
+    if re.fullmatch(r"\[[^\]]+\]:.+|[^/:@\s]+:.+", suffix):
+        return suffix
+    return "<redacted-scp-remote>"
 
 
 def filesystem_description(path):
@@ -494,9 +503,11 @@ def build_legacy(work, legacy, provenance, args):
     }
 
 
-def validate_legacy_report(report, binary, args, scale):
+def validate_legacy_report(report, binary, args, scale, root):
     if not report.get("success"):
         raise CompareError(f"legacy workload failed: {report.get('error') or report.get('errors')}")
+    if Path(report.get("root", "")).resolve() != root.resolve():
+        raise CompareError(f"legacy report root mismatch: {report.get('root')!r} != {root}")
     expected_provenance = binary["embedded_provenance"]
     expected_fields = {
         "source_commit": args.legacy_commit,
@@ -510,6 +521,17 @@ def validate_legacy_report(report, binary, args, scale):
         "files": scale,
         "payload_bytes": args.payload_bytes,
         "append_bytes": args.append_bytes,
+        "directory_page_size": 256,
+        "chunk_size": 1 << 20,
+        "codec": "raw",
+        "metadata_engine": "bbolt",
+        "sync_backend": True,
+        "read_cache_bytes": 0,
+        "workers": 1,
+        "write_queue": 64,
+        "warmup": True,
+        "verify_every": args.verify_every,
+        "gomaxprocs": args.gomaxprocs,
     }
     for field, expected in expected_fields.items():
         if report.get(field) != expected:
@@ -568,7 +590,7 @@ def run_legacy(work, round_index, scale, binary, args):
     if output.is_symlink() or not output.is_file():
         raise CompareError(f"legacy report missing: {output}")
     report = json.loads(output.read_text())
-    validate_legacy_report(report, binary, args, scale)
+    validate_legacy_report(report, binary, args, scale, root)
     expected_provenance = binary["embedded_provenance"]
     return {
         "variant": "legacy",
@@ -587,6 +609,148 @@ def run_legacy(work, round_index, scale, binary, args):
     }
 
 
+def validate_current_plan(report, scale, args):
+    if report.get("profile") != "oldcmp":
+        raise CompareError("current report is not the oldcmp profile")
+    plan = report.get("plan") or {}
+    if plan.get("name") != "oldcmp-c1":
+        raise CompareError(f"current report plan is not oldcmp-c1: {plan.get('name')!r}")
+    matrix = plan.get("matrix") or {}
+    if int(matrix.get("scale", -1)) != scale:
+        raise CompareError("current report scale does not match request")
+    if matrix.get("concurrency") != [1]:
+        raise CompareError("current report is not the required c=1 profile")
+    expected_operations = [
+        "lookup", "stat", "open", "list", "create", "rename", "delete",
+        "random_read", "random_write", "append", "write", "sync_reopen",
+    ]
+    if matrix.get("operations") != expected_operations:
+        raise CompareError(
+            f"current report operations do not match the fixed c=1 matrix: "
+            f"{matrix.get('operations')!r}"
+        )
+    if int(matrix.get("payload_bytes", -1)) != args.payload_bytes:
+        raise CompareError("current report payload does not match request")
+    if int(matrix.get("append_bytes", -1)) != args.append_bytes:
+        raise CompareError("current report append size does not match request")
+    topology = report.get("configuration") or {}
+    expected_topology = {
+        "gateway": {"count": 1, "region": "benchmark"},
+        "auth": {"count": 1, "independent_process": True},
+        "meta": {
+            "count": 3, "raft_voters": 3, "voter_weights": [120, 100, 80],
+            "metadata_engine": "bbolt", "maintenance_interval": "0",
+        },
+        "data": {
+            "count": 3, "replication_factor": 3,
+            "backend": "independent Local object directories", "heartbeat": "2s",
+        },
+        "network_observation": {"interface": "lo"},
+        "storage": {
+            "codec": "raw", "chunk_size": "1MiB", "writeback": False,
+            "metadata_backup": False, "read_cache_bytes": 0, "read_ahead": 0,
+            "sync_mode": "backend", "data_volume_bytes": "32MiB",
+            "data_volume_objects": 64, "data_volume_slots": 64,
+        },
+    }
+    for section, fields in expected_topology.items():
+        observed = topology.get(section) or {}
+        for field, expected in fields.items():
+            if observed.get(field) != expected:
+                raise CompareError(
+                    f"current topology mismatch: {section}.{field}={observed.get(field)!r}, "
+                    f"expected {expected!r}"
+                )
+    if topology.get("workload_route") != "Gateway proxy":
+        raise CompareError(f"current workload route is not Gateway proxy: {topology.get('workload_route')!r}")
+    return plan
+
+
+def validate_current_work_directory(report, directory):
+    expected_parent = (directory / "work").resolve()
+    recorded = Path(report.get("work_directory", ""))
+    if recorded.is_symlink() or not recorded.is_dir():
+        raise CompareError(f"current work directory is absent or a symlink: {recorded}")
+    work = recorded.resolve()
+    if work.parent != expected_parent:
+        raise CompareError(
+            f"current work directory was not freshly created under {expected_parent}: {work}"
+        )
+    if not work.name.startswith("cpfs-multiwriter-benchmark-"):
+        raise CompareError(f"current work directory has an unexpected name: {work.name}")
+    environment = report.get("environment") or {}
+    if Path(environment.get("work_root", "")).resolve() != expected_parent:
+        raise CompareError(
+            f"current report work root mismatch: {environment.get('work_root')!r} "
+            f"!= {expected_parent}"
+        )
+    return work
+
+
+def validate_current_artifacts(report, report_path, summary_path, manifest_path):
+    paths = {
+        "report": report_path.resolve(),
+        "summary": summary_path.resolve(),
+        "size_sha256_manifest": manifest_path.resolve(),
+    }
+    for label, path in paths.items():
+        if path.is_symlink() or not path.is_file():
+            raise CompareError(f"current {label} artifact is absent or a symlink: {path}")
+    if paths["size_sha256_manifest"] != manifest_path.with_name(manifest_path.name).resolve():
+        raise CompareError("current manifest path resolution changed")
+    if len(set(paths.values())) != 3:
+        raise CompareError("current report, summary and manifest paths are not distinct")
+    contract = report.get("artifact_contract") or {}
+    for field, path in paths.items():
+        if Path(contract.get(field, "")).resolve() != path:
+            raise CompareError(f"current artifact contract {field} mismatch: {contract.get(field)!r}")
+    if contract.get("manifest") and Path(contract["manifest"]).resolve() != paths["size_sha256_manifest"]:
+        raise CompareError("current artifact contract manifest alias mismatch")
+    if contract.get("paths_distinct") is not True:
+        raise CompareError("current artifact contract does not assert distinct paths")
+    if contract.get("overwrite_requires_explicit_flag") is not True:
+        raise CompareError("current artifact contract does not forbid replacement")
+
+    report_bytes = report_path.read_bytes()
+    report_sha256 = hashlib.sha256(report_bytes).hexdigest()
+    summary = json.loads(summary_path.read_text())
+    report_artifact = summary.get("report_artifact") or {}
+    if Path(report_artifact.get("path", "")).resolve() != paths["report"]:
+        raise CompareError("current summary report-artifact path mismatch")
+    if int(report_artifact.get("bytes", -1)) != len(report_bytes):
+        raise CompareError("current summary report-artifact byte count mismatch")
+    if report_artifact.get("sha256") != report_sha256:
+        raise CompareError("current summary report-artifact SHA-256 mismatch")
+    if Path(summary.get("artifact_manifest_path", "")).resolve() != paths["size_sha256_manifest"]:
+        raise CompareError("current summary manifest path mismatch")
+    if summary.get("profile") != report.get("profile") or summary.get("success") != report.get("success"):
+        raise CompareError("current summary does not describe the parsed report")
+
+    summary_bytes = summary_path.read_bytes()
+    summary_sha256 = hashlib.sha256(summary_bytes).hexdigest()
+    manifest = json.loads(manifest_path.read_text())
+    if manifest.get("version") != 1:
+        raise CompareError(f"current manifest version mismatch: {manifest.get('version')!r}")
+    for label, body, digest, path in (
+        ("report", report_bytes, report_sha256, paths["report"]),
+        ("summary", summary_bytes, summary_sha256, paths["summary"]),
+    ):
+        reference = manifest.get(label) or {}
+        if Path(reference.get("path", "")).resolve() != path:
+            raise CompareError(f"current manifest {label} path mismatch")
+        if int(reference.get("bytes", -1)) != len(body):
+            raise CompareError(f"current manifest {label} byte count mismatch")
+        if reference.get("sha256") != digest:
+            raise CompareError(f"current manifest {label} SHA-256 mismatch")
+    return {
+        "summary": summary,
+        "manifest": manifest,
+        "report_sha256": report_sha256,
+        "summary_sha256": summary_sha256,
+        "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+    }
+
+
 def run_current(work, round_index, scale, current, provenance, args):
     revalidate_source(args, current, "current")
     directory = work / "rounds" / f"r{round_index + 1}" / f"current-n{scale}"
@@ -595,6 +759,7 @@ def run_current(work, round_index, scale, current, provenance, args):
     directory.mkdir(parents=True)
     report_path = directory / "report.json"
     summary_path = directory / "summary.json"
+    manifest_path = summary_path.with_name(summary_path.name + ".artifacts.json")
     binary_path = directory / "bin" / "compactfs"
     current_script = args.current_source / "scripts" / "benchmark-multiwriter.py"
     env = child_env(work / "home", args)
@@ -625,10 +790,9 @@ def run_current(work, round_index, scale, current, provenance, args):
     report = json.loads(report_path.read_text())
     if not report.get("success"):
         raise CompareError(f"current workload failed: {report.get('error') or report.get('errors')}")
-    if report.get("profile") != "oldcmp":
-        raise CompareError("current report is not the oldcmp profile")
-    if int((report.get("plan") or {}).get("matrix", {}).get("scale", -1)) != scale:
-        raise CompareError("current report scale does not match request")
+    validate_current_plan(report, scale, args)
+    fresh_work = validate_current_work_directory(report, directory)
+    artifacts = validate_current_artifacts(report, report_path, summary_path, manifest_path)
     current_environment = report.get("environment") or {}
     expected_environment = {
         "git_commit": current["commit"],
@@ -656,8 +820,7 @@ def run_current(work, round_index, scale, current, provenance, args):
     if actual_binary_sha256 != current_environment.get("binary_sha256"):
         raise CompareError("current product SHA-256 differs from the report")
     actual_client = Path(current_environment.get("client", "")).resolve()
-    raw_work = Path(report.get("work_directory", "")).resolve()
-    if actual_client.parent != raw_work:
+    if actual_client.parent != fresh_work:
         raise CompareError(f"current client is outside its fresh work directory: {actual_client}")
     if actual_client.is_symlink() or not actual_client.is_file():
         raise CompareError(f"current client binary is absent or a symlink: {actual_client}")
@@ -671,10 +834,12 @@ def run_current(work, round_index, scale, current, provenance, args):
         "scale": scale,
         "command": command,
         "report_path": str(report_path),
-        "report_sha256": sha256_file(report_path),
+        "report_sha256": artifacts["report_sha256"],
         "summary_path": str(summary_path),
-        "summary_sha256": sha256_file(summary_path),
-        "raw_work_directory": report.get("work_directory"),
+        "summary_sha256": artifacts["summary_sha256"],
+        "manifest_path": str(manifest_path),
+        "manifest_sha256": artifacts["manifest_sha256"],
+        "raw_work_directory": str(fresh_work),
         "binary_sha256": actual_binary_sha256,
         "client_sha256": actual_client_sha256,
         "binary_source_commit": current["commit"],
@@ -700,6 +865,11 @@ def stage_index(report, *, legacy):
         key = (action, scale)
         if key in result:
             raise CompareError(f"duplicate measured stage {key} in {'legacy' if legacy else 'current'} report")
+        for required in ("failures", "errors", "successes"):
+            if required not in stage:
+                raise CompareError(f"stage {key} lacks explicit {required}")
+        if not isinstance(stage.get("errors"), list) or not isinstance(stage.get("failures"), int):
+            raise CompareError(f"stage {key} has malformed failure evidence")
         if int(stage.get("failures", 0)) != 0 or stage.get("errors"):
             raise CompareError(f"failed stage {key}: {stage.get('errors')}")
         p50 = stage.get("p50_us")
@@ -717,7 +887,7 @@ def stage_index(report, *, legacy):
         if operations != scale:
             raise CompareError(f"stage {key} operations={operations}, expected {scale}")
         successes = stage.get("successes")
-        if successes is not None and int(successes) != operations:
+        if successes is None or int(successes) != operations:
             raise CompareError(f"stage {key} successes={successes}, expected {operations}")
         result[key] = {
             "operations": operations,
@@ -738,6 +908,26 @@ def stage_index(report, *, legacy):
             "resources": stage.get("resources"),
         }
     return result
+
+
+def auxiliary_verification(report):
+    stages = [
+        stage for stage in report.get("stages") or []
+        if stage.get("setup_only") and stage.get("action") == "verify_samples"
+    ]
+    for stage in stages:
+        if (int(stage.get("failures", 0)) != 0 or stage.get("errors") or
+                int(stage.get("operations", 0)) < 1 or
+                int(stage.get("successes", 0)) != int(stage.get("operations", 0)) or
+                int(stage.get("verified_operations", 0)) != int(stage.get("operations", 0))):
+            raise CompareError(f"legacy sample verification failed: {stage.get('errors')}")
+    return {
+        "stage_count": len(stages),
+        "operations": sum(int(stage.get("operations", 0)) for stage in stages),
+        "successes": sum(int(stage.get("successes", 0)) for stage in stages),
+        "verified_operations": sum(int(stage.get("verified_operations", 0)) for stage in stages),
+        "verification": [stage.get("verification") for stage in stages],
+    }
 
 
 def numeric_median(rows, *path):
@@ -793,9 +983,14 @@ def summarize_round(entry, *, legacy):
         "scale": entry["scale"],
         "report_path": entry["report_path"],
         "report_sha256": entry["report_sha256"],
+        "summary_path": entry.get("summary_path"),
+        "summary_sha256": entry.get("summary_sha256"),
+        "manifest_path": entry.get("manifest_path"),
+        "manifest_sha256": entry.get("manifest_sha256"),
         "command": entry.get("command"),
         "success": bool(report.get("success")),
         "stages": stages,
+        "sample_verification": auxiliary_verification(report) if legacy else None,
         "process_cpu_seconds": (
             (float(report.get("process_after", {}).get("utime_seconds", 0)) +
              float(report.get("process_after", {}).get("stime_seconds", 0))) -
@@ -1131,8 +1326,10 @@ def correctness_checks(report):
     configured_rounds = int(configuration.get("rounds") or 0)
     payload_bytes = int(configuration.get("payload_bytes") or 0)
     append_bytes = int(configuration.get("append_bytes") or 0)
-    if not configured_scales or configured_rounds < 1 or payload_bytes < 1 or append_bytes < 1:
-        raise CompareError("report lacks configured rounds/scales/payloads")
+    verify_every = int(configuration.get("verify_every") or 0)
+    if (not configured_scales or configured_rounds < 1 or payload_bytes < 1 or
+            append_bytes < 1 or verify_every < 1):
+        raise CompareError("report lacks configured rounds/scales/payloads/verification interval")
     expected_pairs = {
         (round_number, scale)
         for round_number in range(1, configured_rounds + 1)
@@ -1181,9 +1378,24 @@ def correctness_checks(report):
             if not row.get("binary_sha256"):
                 raise CompareError(f"{variant} round/scale {key} lacks an ELF SHA-256")
             binary_hashes.setdefault(variant, set()).add(row["binary_sha256"])
+            if variant == "legacy":
+                samples = row.get("sample_verification") or {}
+                expected_samples = (key[1] + verify_every - 1) // verify_every
+                if (int(samples.get("stage_count", 0)) != 3 or
+                        int(samples.get("operations", 0)) != 3 * expected_samples or
+                        int(samples.get("successes", 0)) != 3 * expected_samples or
+                        int(samples.get("verified_operations", 0)) != 3 * expected_samples or
+                        len(samples.get("verification") or []) != 3):
+                    raise CompareError(
+                        f"legacy round/scale {key} lacks exact positive sampled verification evidence: "
+                        f"expected 3 stages x {expected_samples} checks, got {samples}"
+                    )
             if variant == "current":
                 if not row.get("client_binary_sha256"):
                     raise CompareError(f"current round/scale {key} lacks a client ELF SHA-256")
+                for field in ("summary_path", "summary_sha256", "manifest_path", "manifest_sha256"):
+                    if not row.get(field):
+                        raise CompareError(f"current round/scale {key} lacks {field}")
                 client_hashes.setdefault(variant, set()).add(row["client_binary_sha256"])
         if seen != expected_pairs:
             missing = sorted(expected_pairs - seen)
@@ -1240,6 +1452,12 @@ def correctness_checks(report):
         if key[0] in {"random_read", "random_write", "write", "append"}:
             expected_bytes = key[1] * (append_bytes if key[0] == "append" else payload_bytes)
             expected_byte_counts = [expected_bytes] * configured_rounds
+            expected_verified = ([key[1]] * configured_rounds if key[0] == "random_read"
+                                 else None)
+            expected_sampled = (
+                [(key[1] + 63) // 64] * configured_rounds
+                if key[0] in {"random_write", "append", "write"} else None
+            )
             for variant in ("legacy", "current"):
                 observed = row[variant].get("bytes")
                 if observed != expected_byte_counts:
@@ -1247,6 +1465,27 @@ def correctness_checks(report):
                         f"payload byte mismatch {variant} {key[0]} n={key[1]}: "
                         f"{observed} != {expected_byte_counts}"
                     )
+                verified = row[variant].get("verified_operations") or []
+                if len(verified) != configured_rounds:
+                    raise CompareError(
+                        f"missing verification count {variant} {key[0]} n={key[1]}: {verified}"
+                    )
+                if variant == "current" or key[0] == "random_read":
+                    wanted = expected_verified if key[0] == "random_read" else None
+                    if any(int(count) < 1 for count in verified):
+                        raise CompareError(
+                            f"no positive verification count {variant} {key[0]} n={key[1]}: {verified}"
+                        )
+                    if wanted is not None and verified != wanted:
+                        raise CompareError(
+                            f"verification count mismatch {variant} {key[0]} n={key[1]}: "
+                            f"{verified} != {wanted}"
+                        )
+                    if variant == "current" and expected_sampled is not None and verified != expected_sampled:
+                        raise CompareError(
+                            f"sampled verification count mismatch {variant} {key[0]} n={key[1]}: "
+                            f"{verified} != {expected_sampled}"
+                        )
         if key[0] == "list":
             expected_entries = [key[1]] * configured_rounds
             for variant in ("legacy", "current"):

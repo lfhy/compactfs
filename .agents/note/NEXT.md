@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 提交本轮 old-singlewriter 证据加固后，从该 commit 新建 clean detached worktree，先在全新目录做 dry-run；确认 current tree 绑定新提交、legacy 仍为 `f761ef6...`。随后用新输出路径先跑 n=1000 单轮 smoke（4 KiB payload、1 KiB append），核对 append/新写抽样、fresh work root、summary/manifest 与旧卷 root；PASS 后串行运行正式 3 轮、`1000,10000,100000`。任何失败 report 原样保留，不覆盖、不并发启动第二个 benchmark。
+
 - 2026-11-23 `6c4e105` dry-run 已 PASS，下一项是在确认无其他 benchmark/FUSE/RAID/回环重负载后，在现有 clean detached review worktree 用同一参数显式 `--execute`，输出必须是 new file（不得覆盖 `reports/compare.json`）。运行前后记录 `date`、`df -B1`、负载进程、产品/helper SHA、3×3 轮原始报告与进程/端口清理；100k 是文件/操作数，4 KiB payload/1 KiB append。完成后单独资格化，真实结果出现前仍不得称旧/新性能已完成。
 
 - 2026-11-23 old-singlewriter provenance/JSON 发布修复完成后，先运行 Python 24 项、benchmark Python 25 项、两个 Go helper 单测/vet，再提交独立 commit。之后从该 clean detached commit 在新隔离根生成 dry-run；旧 `T3bJ` 报告只作历史 provenance。dry-run PASS 后才在无其他 benchmark/FUSE/RAID 负载时显式 `--execute --scales 1000,10000,100000 --rounds 3`，保存原始报告、环境、SHA 和进程清理结果。

@@ -7,6 +7,7 @@ import contextlib
 import json
 from pathlib import Path
 import tempfile
+import types
 import unittest
 
 
@@ -46,6 +47,20 @@ class StageNormalizationTest(unittest.TestCase):
         self.assertIn(("stat", 1000), stages)
         self.assertEqual(stages[("stat", 1000)]["p50_us"], 500.0)
         self.assertEqual(stages[("stat", 1000)]["p99_us"], 900.0)
+
+    def test_missing_failure_evidence_is_not_treated_as_success(self):
+        base = {
+            "action": "stat", "scale": 1000, "concurrency": 1, "setup_only": False,
+            "failures": 0, "errors": [], "operations": 1000, "successes": 1000,
+            "ops_per_second": 1, "p50_us": 1, "p95_us": 2, "p99_us": 3,
+        }
+        for legacy in (False, True):
+            for field in ("failures", "errors"):
+                stage = dict(base)
+                del stage[field]
+                with self.subTest(legacy=legacy, field=field):
+                    with self.assertRaisesRegex(COMPARE.CompareError, f"lacks explicit {field}"):
+                        COMPARE.stage_index({"stages": [stage]}, legacy=legacy)
 
     def test_duplicate_measured_stage_is_rejected(self):
         stage = {
@@ -116,6 +131,14 @@ class ProvenanceTest(unittest.TestCase):
                 "github.com:lfhy/compactfs.git",
             "user:secret@example.com:org/repo.git":
                 "example.com:org/repo.git",
+            "user:p@ss@example.com:org/repo.git":
+                "<redacted-scp-remote>",
+            "user:p@ss@[2001:db8::3]:org/repo.git":
+                "<redacted-scp-remote>",
+            "user:p@ss@example.com:org/repo@v1.git":
+                "<redacted-scp-remote>",
+            "git@[2001:db8::2]:org/repo@v1.git":
+                "<redacted-scp-remote>",
             "user@[2001:db8::2]:org/repo.git":
                 "[2001:db8::2]:org/repo.git",
             "/srv/local@archive/repository":
@@ -150,9 +173,12 @@ class ProvenanceTest(unittest.TestCase):
             "legacy_commit": legacy_commit,
             "payload_bytes": 4096,
             "append_bytes": 1024,
+            "verify_every": 64,
+            "gomaxprocs": 2,
         })()
         report = {
             "success": True,
+            "root": "/tmp/legacy-volume",
             "source_commit": legacy_commit,
             "variant": "legacy-dddddddddddd",
             "harness_sha256": "f" * 64,
@@ -164,22 +190,62 @@ class ProvenanceTest(unittest.TestCase):
             "files": 1000,
             "payload_bytes": 4096,
             "append_bytes": 1024,
+            "directory_page_size": 256,
+            "chunk_size": 1 << 20,
+            "codec": "raw",
+            "metadata_engine": "bbolt",
+            "sync_backend": True,
+            "read_cache_bytes": 0,
+            "workers": 1,
+            "write_queue": 64,
+            "warmup": True,
+            "verify_every": 64,
+            "gomaxprocs": 2,
         }
-        COMPARE.validate_legacy_report(report, binary, args, 1000)
+        root = Path("/tmp/legacy-volume")
+        COMPARE.validate_legacy_report(report, binary, args, 1000, root)
         for field in (
             "source_commit", "variant", "harness_sha256",
             "build_source_commit", "build_source_tree",
             "build_harness_sha256", "build_variant",
             "workload", "files", "payload_bytes", "append_bytes",
+            "directory_page_size", "chunk_size", "codec", "metadata_engine",
+            "sync_backend", "read_cache_bytes", "workers", "write_queue",
+            "warmup", "verify_every", "gomaxprocs",
         ):
             mutated = dict(report)
             mutated[field] = "wrong"
             with self.subTest(field=field):
                 with self.assertRaises(COMPARE.CompareError):
-                    COMPARE.validate_legacy_report(mutated, binary, args, 1000)
+                    COMPARE.validate_legacy_report(mutated, binary, args, 1000, root)
+        mutated = dict(report, root="/tmp/other-volume")
+        with self.assertRaises(COMPARE.CompareError):
+            COMPARE.validate_legacy_report(mutated, binary, args, 1000, root)
         mutated = dict(report, success=False)
         with self.assertRaises(COMPARE.CompareError):
-            COMPARE.validate_legacy_report(mutated, binary, args, 1000)
+            COMPARE.validate_legacy_report(mutated, binary, args, 1000, root)
+
+    def test_sample_verification_requires_positive_exact_counts(self):
+        def stage():
+            return {
+                "action": "verify_samples", "setup_only": True,
+                "operations": 16, "successes": 16, "verified_operations": 16,
+                "failures": 0, "errors": [], "verification": "16 sampled payloads",
+            }
+        report = {"stages": [stage(), stage(), stage()]}
+        summary = COMPARE.auxiliary_verification(report)
+        self.assertEqual(summary["stage_count"], 3)
+        self.assertEqual(summary["verified_operations"], 48)
+        for field in ("successes", "verified_operations"):
+            mutated = {"stages": [stage(), stage(), stage()]}
+            del mutated["stages"][1][field]
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(COMPARE.CompareError, "sample verification failed"):
+                    COMPARE.auxiliary_verification(mutated)
+        mutated = {"stages": [stage(), stage(), stage()]}
+        mutated["stages"][2]["errors"] = ["payload byte comparison failed"]
+        with self.assertRaisesRegex(COMPARE.CompareError, "sample verification failed"):
+            COMPARE.auxiliary_verification(mutated)
 
     def test_round_summary_records_real_binary_sha_not_harness_sha(self):
         stage = {
@@ -252,6 +318,10 @@ class CorrectnessTest(unittest.TestCase):
         ]
         legacy_round = {
             "round": 1, "scale": 1000, "success": True, "stages": legacy_stages,
+            "sample_verification": {
+                "stage_count": 3, "operations": 48, "successes": 48,
+                "verified_operations": 48, "verification": ["16 sampled payloads"] * 3,
+            },
             "binary_source_commit": legacy_source["commit"],
             "binary_source_tree": legacy_source["tree"],
             "binary_sha256": legacy_binary,
@@ -264,6 +334,10 @@ class CorrectnessTest(unittest.TestCase):
             "binary_source_tree": current_source["tree"],
             "binary_sha256": current_binary,
             "client_binary_sha256": current_client,
+            "summary_path": "/tmp/summary.json",
+            "summary_sha256": "6" * 64,
+            "manifest_path": "/tmp/summary.json.artifacts.json",
+            "manifest_sha256": "7" * 64,
             "harness_source_sha256": provenance["current_benchmark_sha256"],
         }
         stages = []
@@ -275,18 +349,24 @@ class CorrectnessTest(unittest.TestCase):
                 bytes_value = 1024 * 1000
             entries = 1000 if action == "list" else 0
             pages = 4 if action == "list" else 0
+            verified = 1000 if action == "random_read" else (
+                16 if action in {"random_write", "write", "append"} else 0
+            )
+            legacy_verified = verified if action == "random_read" else 0
+            current_verified = verified
             stages.append({
                 "action": action, "scale": 1000,
                 "legacy": {"operations": [1000], "successes": [1000],
-                           "verified_operations": [0], "bytes": [bytes_value],
+                           "verified_operations": [legacy_verified], "bytes": [bytes_value],
                            "entries": [entries], "pages": [pages]},
                 "current": {"operations": [1000], "successes": [1000],
-                            "verified_operations": [0], "bytes": [bytes_value],
+                            "verified_operations": [current_verified], "bytes": [bytes_value],
                             "entries": [entries], "pages": [pages]},
             })
         return {
             "configuration": {"rounds": 1, "scales": [1000],
-                              "payload_bytes": 4096, "append_bytes": 1024},
+                              "payload_bytes": 4096, "append_bytes": 1024,
+                              "verify_every": 64},
             "legacy_source": legacy_source,
             "current_source": current_source,
             "provenance": provenance,
@@ -327,6 +407,42 @@ class CorrectnessTest(unittest.TestCase):
                     with self.assertRaisesRegex(COMPARE.CompareError, "count"):
                         COMPARE.correctness_checks(report)
 
+    def test_missing_success_count_is_rejected(self):
+        report = self.report()
+        row = next(item for item in report["stages"] if item["action"] == "write")
+        del row["legacy"]["successes"]
+        with self.assertRaisesRegex(COMPARE.CompareError, "success count"):
+            COMPARE.correctness_checks(report)
+
+    def test_missing_or_zero_verification_count_is_rejected(self):
+        for mutation in ("legacy_round", "current_write"):
+            report = self.report()
+            if mutation == "legacy_round":
+                report["rounds"]["legacy"][0]["sample_verification"]["verified_operations"] = 0
+                expected = "sampled verification"
+            else:
+                row = next(item for item in report["stages"] if item["action"] == "write")
+                row["current"]["verified_operations"] = [0]
+                expected = "positive verification"
+            with self.subTest(mutation=mutation):
+                with self.assertRaisesRegex(COMPARE.CompareError, expected):
+                    COMPARE.correctness_checks(report)
+
+    def test_inexact_sample_counts_are_rejected(self):
+        report = self.report()
+        report["rounds"]["legacy"][0]["sample_verification"].update({
+            "stage_count": 1, "operations": 1, "successes": 1, "verified_operations": 1,
+            "verification": ["1 sampled payloads"],
+        })
+        with self.assertRaisesRegex(COMPARE.CompareError, "exact positive sampled verification"):
+            COMPARE.correctness_checks(report)
+
+        report = self.report()
+        row = next(item for item in report["stages"] if item["action"] == "write")
+        row["current"]["verified_operations"] = [1]
+        with self.assertRaisesRegex(COMPARE.CompareError, "sampled verification count mismatch"):
+            COMPARE.correctness_checks(report)
+
     def test_list_without_pages_is_rejected(self):
         report = self.report()
         row = next(item for item in report["stages"] if item["action"] == "list")
@@ -351,6 +467,157 @@ class CorrectnessTest(unittest.TestCase):
         report = self.report()
         loaded = json.loads(json.dumps(report))
         self.assertTrue(COMPARE.correctness_checks(loaded))
+
+
+class CurrentReportValidationTest(unittest.TestCase):
+    def current_report(self):
+        return {
+            "profile": "oldcmp",
+            "plan": {
+                "name": "oldcmp-c1",
+                "matrix": {
+                    "scale": 1000,
+                    "concurrency": [1],
+                    "operations": [
+                        "lookup", "stat", "open", "list", "create", "rename", "delete",
+                        "random_read", "random_write", "append", "write", "sync_reopen",
+                    ],
+                    "payload_bytes": 4096,
+                    "append_bytes": 1024,
+                },
+            },
+            "configuration": {
+                "gateway": {"count": 1, "region": "benchmark"},
+                "auth": {"count": 1, "independent_process": True},
+                "meta": {
+                    "count": 3, "raft_voters": 3, "voter_weights": [120, 100, 80],
+                    "metadata_engine": "bbolt", "maintenance_interval": "0",
+                },
+                "data": {
+                    "count": 3, "replication_factor": 3,
+                    "backend": "independent Local object directories", "heartbeat": "2s",
+                },
+                "network_observation": {"interface": "lo"},
+                "storage": {
+                    "codec": "raw", "chunk_size": "1MiB", "writeback": False,
+                    "metadata_backup": False, "read_cache_bytes": 0, "read_ahead": 0,
+                    "sync_mode": "backend", "data_volume_bytes": "32MiB",
+                    "data_volume_objects": 64, "data_volume_slots": 64,
+                },
+                "workload_route": "Gateway proxy",
+            },
+        }
+
+    def test_fixed_plan_and_distributed_topology_are_required(self):
+        args = types.SimpleNamespace(payload_bytes=4096, append_bytes=1024)
+        report = self.current_report()
+        COMPARE.validate_current_plan(report, 1000, args)
+        mutations = {
+            ("plan", "name"): "something-else",
+            ("plan", "matrix", "concurrency"): [1, 2],
+            ("plan", "matrix", "operations"): ["lookup", "sync_reopen"],
+            ("plan", "matrix", "payload_bytes"): 8192,
+            ("configuration", "gateway", "count"): 2,
+            ("configuration", "auth", "independent_process"): False,
+            ("configuration", "meta", "count"): 1,
+            ("configuration", "meta", "raft_voters"): 1,
+            ("configuration", "meta", "voter_weights"): [1],
+            ("configuration", "data", "count"): 1,
+            ("configuration", "data", "replication_factor"): 1,
+            ("configuration", "storage", "writeback"): True,
+            ("configuration", "storage", "read_cache_bytes"): 4096,
+            ("configuration", "storage", "sync_mode"): "local",
+        }
+        for path, value in mutations.items():
+            mutated = json.loads(json.dumps(report))
+            node = mutated
+            for key in path[:-1]:
+                node = node[key]
+            node[path[-1]] = value
+            with self.subTest(path=path):
+                with self.assertRaises(COMPARE.CompareError):
+                    COMPARE.validate_current_plan(mutated, 1000, args)
+
+    def test_current_artifacts_bind_report_summary_and_manifest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            report_path = directory / "report.json"
+            summary_path = directory / "summary.json"
+            manifest_path = directory / "summary.json.artifacts.json"
+            report = {
+                "profile": "oldcmp",
+                "success": True,
+                "artifact_contract": {
+                    "report": str(report_path),
+                    "summary": str(summary_path),
+                    "size_sha256_manifest": str(manifest_path),
+                    "manifest": str(manifest_path),
+                    "paths_distinct": True,
+                    "overwrite_requires_explicit_flag": True,
+                },
+            }
+            report_bytes = (json.dumps(report, sort_keys=True) + "\n").encode()
+            report_path.write_bytes(report_bytes)
+            report_sha = COMPARE.hashlib.sha256(report_bytes).hexdigest()
+            summary = {
+                "profile": "oldcmp",
+                "success": True,
+                "report_artifact": {
+                    "path": str(report_path), "bytes": len(report_bytes), "sha256": report_sha,
+                },
+                "artifact_manifest_path": str(manifest_path),
+            }
+            summary_bytes = (json.dumps(summary, sort_keys=True) + "\n").encode()
+            summary_path.write_bytes(summary_bytes)
+            summary_sha = COMPARE.hashlib.sha256(summary_bytes).hexdigest()
+            manifest = {
+                "version": 1,
+                "report": {"path": str(report_path), "bytes": len(report_bytes), "sha256": report_sha},
+                "summary": {"path": str(summary_path), "bytes": len(summary_bytes), "sha256": summary_sha},
+            }
+            manifest_path.write_text(json.dumps(manifest, sort_keys=True) + "\n")
+            result = COMPARE.validate_current_artifacts(
+                report, report_path, summary_path, manifest_path
+            )
+            self.assertEqual(result["report_sha256"], report_sha)
+            self.assertEqual(result["summary_sha256"], summary_sha)
+            broken = json.loads(json.dumps(summary))
+            broken["report_artifact"]["sha256"] = "0" * 64
+            summary_path.write_text(json.dumps(broken, sort_keys=True) + "\n")
+            with self.assertRaisesRegex(COMPARE.CompareError, "report-artifact SHA-256"):
+                COMPARE.validate_current_artifacts(report, report_path, summary_path, manifest_path)
+
+    def test_current_work_directory_must_be_fresh_under_round_work_root(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary) / "round"
+            work_parent = directory / "work"
+            work_parent.mkdir(parents=True)
+            fresh = work_parent / "cpfs-multiwriter-benchmark-real"
+            fresh.mkdir()
+            report = {
+                "work_directory": str(fresh),
+                "environment": {"work_root": str(work_parent)},
+            }
+            self.assertEqual(COMPARE.validate_current_work_directory(report, directory), fresh.resolve())
+
+            stale = work_parent / "not-benchmark-owned"
+            stale.mkdir()
+            bad = dict(report, work_directory=str(stale))
+            with self.assertRaisesRegex(COMPARE.CompareError, "unexpected name"):
+                COMPARE.validate_current_work_directory(bad, directory)
+            bad = dict(report, environment={"work_root": str(Path(temporary))})
+            with self.assertRaisesRegex(COMPARE.CompareError, "work root mismatch"):
+                COMPARE.validate_current_work_directory(bad, directory)
+            outside = Path(temporary) / "cpfs-multiwriter-benchmark-outside"
+            outside.mkdir()
+            bad = dict(report, work_directory=str(outside))
+            with self.assertRaisesRegex(COMPARE.CompareError, "not freshly created"):
+                COMPARE.validate_current_work_directory(bad, directory)
+            linked = work_parent / "cpfs-multiwriter-benchmark-linked"
+            linked.symlink_to(fresh, target_is_directory=True)
+            bad = dict(report, work_directory=str(linked))
+            with self.assertRaisesRegex(COMPARE.CompareError, "symlink"):
+                COMPARE.validate_current_work_directory(bad, directory)
 
 
 class AggregationTest(unittest.TestCase):
