@@ -1,6 +1,6 @@
 # 恢复与下一步
 
-- 2026-11-24 `rename_entry` 状态锁边界已完成并待提交：目标 idle close、源 Sync 与 core 条件/普通 rename 都不再持 `Server.mu`，源 `f.mu` 保持到提交结束。下一步只处理普通 `rename` 的 inode 路径：保留 `Sync(f.mu)` 与旧名字 tail flush 的顺序，把目标 retire 与 core `fs.Rename` 移出状态锁，并补真实阻塞/失败/Quiesce/取消回归；不能把单机测试外推为 Raft 写所有权或吞吐证据。
+- 2026-11-24 `rename_entry` 状态锁边界已完成并提交 `a8e132b`：目标 idle close、源 Sync 与 core 条件/普通 rename 都不再持 `Server.mu`，源 `f.mu` 保持到提交结束。下一步只处理普通 `rename` 的 inode 路径：保留 `Sync(f.mu)` 与旧名字 tail flush 的顺序，把目标 retire 与 core `fs.Rename` 移出状态锁，并补真实阻塞/失败/Quiesce/取消回归；不能把单机测试外推为 Raft 写所有权或吞吐证据。
 
 - 2026-11-24 Authority engine 目录门禁已并入 main（`fa15c61`）。下一步从该门禁之后只做一项：Authority FSM participants 的确定性 command/apply/snapshot 接线；authenticated transport bridge 和持久 migration manifest 仍须独立切片，不能把本步 marker 当迁移 manifest、认证或生产能力。HashiCorp 仍不是生产默认。
 
