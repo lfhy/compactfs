@@ -96,6 +96,10 @@ type sharedFile struct {
 	file       core.DataFile
 	refs       int
 	writeEpoch *writePlanEpoch // protected by Server.mu; nil is the initial epoch
+	// retiring is set while an idle cache entry is being closed for eviction.
+	// It is protected by Server.mu. Open waits for a retiring target instead of
+	// attaching a new handle to a file whose CloseLocal is in flight.
+	retiring bool
 }
 type remoteHandle struct {
 	file               *sharedFile
@@ -178,9 +182,13 @@ type Server struct {
 	// installed. mutationOps counts admissions which continue after Server.mu
 	// is released; quiesceDrained is closed when the last one finishes.
 	// All three fields are protected by Server.mu.
-	quiescing        bool
-	mutationOps      int
-	quiesceDrained   chan struct{}
+	quiescing      bool
+	mutationOps    int
+	quiesceDrained chan struct{}
+	// pendingHandles reserves handle budget for an open whose core OpenData is
+	// running after Server.mu is released. It is protected by Server.mu and is
+	// included in every handle/reference admission check.
+	pendingHandles   int
 	metadataInstance string
 	metadataWatchers map[string]struct{}
 }
@@ -338,6 +346,11 @@ func (s *Server) handleSharedStat(ctx context.Context, p cluster.Principal, q re
 			f = h.file
 		} else {
 			f = s.files[q.Inode]
+		}
+		if f != nil && f.retiring {
+			// An idle entry is being closed for eviction. Read the namespace
+			// instead of blocking on a DataFile whose CloseLocal is in flight.
+			f = nil
 		}
 		current = s.touchSession(q.Session, p.ID)
 		if !admitted {
@@ -592,6 +605,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if linkOperation(method) {
 		return s.handleLink(ctx, p, q)
 	}
+	if openOperation(method) {
+		return s.handleOpen(ctx, p, q)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -648,6 +664,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		}
 		if err := q.UnlinkKind.Check(e.Kind); err != nil {
 			return failure(err), nil
+		}
+		if s.retiringFileLocked(e.Inode) {
+			return failure(syscall.EAGAIN), nil
 		}
 		if f := s.files[e.Inode]; f != nil {
 			if s.liveLease(f) {
@@ -718,6 +737,12 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		if q.RenameFlags == meta.RenameExchange && dstErr != nil {
 			return failure(dstErr), nil
 		}
+		if s.retiringFileLocked(source.Inode) {
+			return failure(syscall.EAGAIN), nil
+		}
+		if dstErr == nil && dst.Inode != source.Inode && s.retiringFileLocked(dst.Inode) {
+			return failure(syscall.EAGAIN), nil
+		}
 		if dstErr == nil && dst.Inode == source.Inode && q.Expected == nil {
 			return failure(fs.RenameEntryFlags(ctx, q.Parent, q.Name, q.NewParent, q.NewName, q.RenameFlags)), nil
 		}
@@ -759,24 +784,27 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 			return failure(versioned.RenameEntryCAS(ctx, q.Parent, q.Name, q.NewParent, q.NewName, *q.SourceExpected, *q.Expected)), nil
 		}
 		return failure(fs.RenameEntryFlags(ctx, q.Parent, q.Name, q.NewParent, q.NewName, q.RenameFlags)), nil
-	case "open", "create_data":
-		if len(s.handles)+len(s.references) >= s.cfg.MaxHandles {
+	case "create_data":
+		if len(s.handles)+len(s.references)+s.pendingHandles >= s.cfg.MaxHandles {
 			return failure(syscall.EMFILE), nil
 		}
-		inode := q.Inode
-		var data core.DataFile
-		if method == "create_data" {
-			data, err = fs.CreateData(ctx, q.Parent, q.Name, q.Size)
-			if err != nil {
-				return failure(err), nil
-			}
-			inode = data.Inode()
+		data, err := fs.CreateData(ctx, q.Parent, q.Name, q.Size)
+		if err != nil {
+			return failure(err), nil
+		}
+		inode := data.Inode()
+		// Allocate the handle identity before publishing the shared file. A
+		// random-source failure must not leave a zero-reference entry in files.
+		id, err := cluster.NewSecret()
+		if err != nil {
+			_ = data.CloseLocal(ctx)
+			return failure(err), nil
 		}
 		f := s.files[inode]
 		if f == nil {
 			if len(s.files) >= s.cfg.MaxHandles {
 				for oldID, old := range s.files {
-					if old.refs == 0 {
+					if old.refs == 0 && !old.retiring {
 						old.mu.Lock()
 						e := old.file.CloseLocal(ctx)
 						old.mu.Unlock()
@@ -793,25 +821,18 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 					return failure(syscall.EMFILE), nil
 				}
 			}
-			if data == nil {
-				data, err = fs.OpenData(ctx, inode)
-				if err != nil {
-					return failure(err), nil
-				}
-			}
 			f = &sharedFile{file: data}
 			s.files[inode] = f
-		} else if data != nil {
+		} else {
 			_ = data.CloseLocal(ctx)
-		}
-		id, err := cluster.NewSecret()
-		if err != nil {
-			return failure(err), nil
 		}
 		s.handles[id] = remoteHandle{f, p.ID, q.Session}
 		f.refs++
 		return reply{Handle: id, Entry: meta.Entry{Inode: inode}}, nil
 	case "remove":
+		if s.retiringFileLocked(q.Inode) {
+			return failure(syscall.EAGAIN), nil
+		}
 		entry, err := fs.GetAttr(ctx, q.Inode)
 		if err != nil {
 			return failure(err), nil
@@ -832,6 +853,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		}
 		return failure(fs.Remove(ctx, q.Inode)), nil
 	case "rename":
+		if s.retiringFileLocked(q.Inode) {
+			return failure(syscall.EAGAIN), nil
+		}
 		if f := s.files[q.Inode]; f != nil && s.liveLease(f) {
 			return failure(syscall.EAGAIN), nil
 		}
@@ -845,6 +869,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 			}
 		}
 		if dst, e := fs.Lookup(ctx, q.Parent, q.Name); e == nil && dst.Inode != q.Inode {
+			if s.retiringFileLocked(dst.Inode) {
+				return failure(syscall.EAGAIN), nil
+			}
 			if f := s.files[dst.Inode]; f != nil && s.liveLease(f) {
 				return failure(syscall.EAGAIN), nil
 			}

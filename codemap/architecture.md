@@ -11,6 +11,8 @@ worker。目录导航见[代码索引](directories.md)，运行顺序见[核心�
 
 `link` 同样使用短锁准入：会话、活动 direct lease 探测和 mutation pin 完成后，dentry、Nlink 与 inode/目录时间戳由 `meta.Namespace.Link` 的 `mutationMu` 在 `Server.mu` 外原子提交，Quiesce/全局同步排空已准入 link。见[link 锁边界](../docs/server-link-lock-boundary-20261124.md)。
 
+`open` 使用 `pendingHandles` 短锁预算准入，真实 `OpenData` 在 `Server.mu` 外执行，发布前复核 session epoch/closing；空闲缓存关闭以 `retiring` 标记并在锁外 `CloseLocal`，namespace mutation 对 retiring 目标返回 `EAGAIN`，避免与文件锁形成反向等待。见[open 锁边界](../docs/server-open-lock-boundary-20261124.md)。
+
 Authority 另有 engine-neutral、版本化命令 envelope：reader 严格接受新版和既有 raw Entry JSON，weighted writer 继续输出完全相同的 legacy 命令字节。快照 journal 仍只认 raw Entry，不能混用命令 envelope。见[命令 codec](../docs/authority-command-codec-20261124.md)。
 
 Authority 的快照核心现在先构造无 consensus metadata 的内存 `AuthoritySnapshotImage`，并有独立 `CPFSAIM1` v1 codec；weighted flat `CPFSAUS1` v2 只是注入 Raft generation/index/term/commit/applied 与 source 身份的适配器，不嵌入 neutral envelope。capture 单次扫描 journal 同时保留 raw entries 和 framed stream，neutral/weighted 分层校验 domain 与 watermark，v1 CPFSAUS1 保留独立读取路径。完整字节 golden、restore/base-install 语义和内存/迁移边界见[快照 image](../docs/authority-snapshot-image-20261124.md)。

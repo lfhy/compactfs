@@ -44,7 +44,7 @@ func (s *Server) handleInodeRetain(ctx context.Context, p cluster.Principal, q r
 		s.mu.Unlock()
 		return failure(syscall.EMFILE), nil
 	}
-	if len(s.references)+len(s.handles) >= s.cfg.MaxHandles {
+	if len(s.references)+len(s.handles)+s.pendingHandles >= s.cfg.MaxHandles {
 		s.mu.Unlock()
 		return failure(syscall.EMFILE), nil
 	}
@@ -84,7 +84,7 @@ func (s *Server) handleInodeRetain(ctx context.Context, p cluster.Principal, q r
 			refusal = syscall.EBADF
 		}
 	}
-	if refusal == nil && len(s.references)+len(s.handles) >= s.cfg.MaxHandles {
+	if refusal == nil && len(s.references)+len(s.handles)+s.pendingHandles >= s.cfg.MaxHandles {
 		refusal = syscall.EMFILE
 	}
 	if refusal != nil {
