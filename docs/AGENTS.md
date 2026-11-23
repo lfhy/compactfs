@@ -10,7 +10,7 @@
 
 2026-11-24 `/data1` 46 个旧 CompactFS 测试根已按 no-atime 计划、完整 SHA/metadata/xattr/硬链接校验、restore 演练后精确删除：[清理记录](data1-cleanup-20261124a-report.md)绑定 204,561 条与固定清单，归档和恢复副本都在 disk4，是可恢复迁移而非物理擦除；`/data1` used 观测减少 606,199,808 B。
 
-2026-11-24 `/data1` 顶层 [no-atime 尺寸图](data1-size-map-20261124.md)：2,211,511,517,184 B 分配中 `datanext2`（1.20 TB）与 `tiered-vgpu`（0.84 TB）约占 90%，其余大块为 AI/模型、FPGA/QZ、xfstests、media-gateway、jcache 等受保护数据；清理后无可直接安全删除的大块，进一步回收需业务决定或用户显式批准 xfstests 草稿。
+2026-11-24 `/data1` 顶层 [no-atime 尺寸图](data1-size-map-20261124.md)：2,211,511,517,184 B 分配中 `datanext2`（1.20 TB）与 `tiered-vgpu`（0.84 TB）占 92.3%，其余大块为 AI/模型、FPGA/QZ、xfstests、media-gateway、jcache 等受保护数据；清理后无可直接安全删除的大块，进一步回收需业务决定或用户显式批准 xfstests 草稿。
 
 2026-11-24 [session.close 并发边界](server-session-close-concurrency-20261124.md)：关闭先置 `closing` 撤销该会话新准入，显式关闭与 TTL 回收共享每会话票据，等待 `f.mu` 与关闭参考时不再持 `s.mu`；`CloseLocal` 失败保留句柄供重试，取锁后的 core 关闭仍不可取消，且只覆盖单机真实 RPC + Local。
 

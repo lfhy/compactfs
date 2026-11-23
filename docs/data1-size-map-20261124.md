@@ -31,7 +31,7 @@ disk4 的 `/srv/compactfs-xfs/disk4/data1-size-map-20261124/`
 | 其余（ipdiff、cpfsnative、旧审计目录、零散脚本/JSON/log） | 每项 ≤ 37 MB，合计约 100 MB 级 | — | — | 旧草稿 |
 
 `datanext2-s3-2t-20261118` 加 `tiered-vgpu` 合计约 `2.04 TB`，即 `/data1`
-已用空间的约 90%；两者都有运行中的进程（压力采样器、dataCenter/cron/
+已用空间的 92.3%（2,040,532,242,432 B）；两者都有运行中的进程（压力采样器、dataCenter/cron/
 fileGateway/dataNode、jcache 挂载）。它们不是可回收垃圾。
 
 ## 结论

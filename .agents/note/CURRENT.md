@@ -14,7 +14,7 @@
 
 - 2026-11-24 `session.close`/TTL 回收已移出长 `s.mu`：准入即置 `closing` 撤销该会话新计划/租约/句柄/状态读，显式关闭与过期共享每会话 `closeMu` 票据，等待 `f.mu` 与关闭参考时释放状态锁；`CloseLocal` 失败保留所有权供同票据重试，取消不消费重试者。真实 RPC + Local 注入暂停/失败、重开读回通过；取锁后 core 关闭本身仍不响应 context，且不证明跨节点/物理故障。见[边界](../../docs/server-session-close-concurrency-20261124.md)。
 
-- 2026-11-24 `/data1` 顶层 no-atime 尺寸图完成：378 项、87,311 文件、2,211,511,517,184 B 分配，0 拒绝、0.859 s。`datanext2`（1.20 TB）与 `tiered-vgpu`（0.84 TB）约占 90% 且均为活动负载；其余大块是 AI/模型、FPGA/QZ、xfstests、media-gateway 与 jcache，均属受保护。46 根清理之后不存在可直接安全删除的大块；唯一 >1 GB 的旧测试草稿是策略保护的 `compactfs-xfstests-full-5yu7jf78`（1.5 GB/59,774 文件），需用户显式批准才能走同一归档流程。详见[尺寸图](../../docs/data1-size-map-20261124.md)。
+- 2026-11-24 `/data1` 顶层 no-atime 尺寸图完成：378 项、87,311 文件、2,211,511,517,184 B 分配，0 拒绝、0.859 s。`datanext2`（1.20 TB）与 `tiered-vgpu`（0.84 TB）占 92.3% 且均为活动负载；其余大块是 AI/模型、FPGA/QZ、xfstests、media-gateway 与 jcache，均属受保护。46 根清理之后不存在可直接安全删除的大块；唯一 >1 GB 的旧测试草稿是策略保护的 `compactfs-xfstests-full-5yu7jf78`（1.5 GB/59,774 文件），需用户显式批准才能走同一归档流程。详见[尺寸图](../../docs/data1-size-map-20261124.md)。
 
 - 2026-11-23 官方上游补充核查：HashiCorp Raft 最新正式 `v1.8.0`、MPL-2.0、Go 1.25；etcd Raft `v3.7.0`、Apache-2.0、Go 1.26；HashiCorp raft-boltdb/v2 最新 `v2.4.2` 也要求 Go 1.26，而项目当前 Go 1.25。较旧版本及组合的纯 Go 构建、持久化和性能均未测试，现行 weighted 组未迁移；见[审计补充](../../docs/raft-engine-maturity-audit-20261123.md)。
 
