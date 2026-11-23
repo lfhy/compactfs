@@ -19,7 +19,7 @@
 
 验证：真实 net/http + WebSocket、跨客户端覆盖与同步、坏签名/过期/截断/取消、关闭恢复；生命周期改动追加 race。
 
-- Close失败保留共享文件与句柄；停止RPC后仍可用新context重试，等待后台任务/文件锁遵守期限。服务器文件同步错误不能把内部副本取消映射为EINTR，避免系统调用无限自动重试。
+- Close失败保留共享文件与句柄；完整 Server.Close 停止RPC后可用新context重试，其后台任务/文件锁等待遵守期限。现有 `file.close*`/session close 的服务状态路径在持状态锁等待文件锁时尚不响应 context，不能把前者的保证外推至这两类 RPC。服务器文件同步错误不能把内部副本取消映射为EINTR，避免系统调用无限自动重试。
 
 - direct 写入：Meta 单 inode 租约/完整版本 → 批量内容去重探测 → miss 才编码/分配 DataVolume → RF3 同表示上传 → 签名 receipt → placement 发布 → backend/history 元数据提交。每次 Write 已确认 backend；proxy 只改变路由。完整覆盖不读旧数据，raw fixed 借用请求拥有的不可变 buffer 到三个 PUT 全部退出。
 - 固定 CPU raw 单叶没有编码/lookahead 可省，客户端在 `direct.prepare` 前跳过 `direct.lookup`；`Store.Prepare` 仍是权威去重、canonical Ref、容量 reservation 与三副本票据边界。`fpga-raw`、压缩 codec 和多叶 CDC 保留预探测。该优化不改变 RF3、receipt/publish、metadata CAS、lease admission 或 Sync；raw miss/hit 的精确 RPC 数和 canonical 存储不变性由目标协议测试覆盖。
@@ -60,7 +60,7 @@
 
 - 普通控制 RPC、`metadata.changes` 和兼容 HTTP 写计划的 authority Gate 调用不得占用 namespace 的 `s.mu`；Gate 返回后必须在短锁内重新核对 closed、session/handle/plan 归属和活动 lease。该改动只缩短等待 Gate 时对同 namespace 状态表的阻塞，不改变 Gate 的失败语义、HTTP 最终重验、Writer Lease admission、Store/Raft 线性化点或关闭排空；跨 inode 的 Store/Authority 全局串行仍需单独优化和真实基准证明。
 
-- `volume`、`heartbeat`、`getattr`、`lookup`、`entry_version`、`readlink`、xattr 读、`readdir` 和 `file.stat` 只在短锁内登记/校验 session，随后可在状态锁外并发执行。`file.stat` 必须按 handle/principal/session 精确绑定并暂时持有 shared-file 引用；`getattr` 命中共享数据文件时也同样 pin，closeSession 不得在其 `Stat` 完成前 `CloseLocal`。末句柄关闭与临时 pin 并发时的资源归零和错误传播仍有待修复，见 `.agents/note/ISSUES.md`。该分支不得访问 plan、writer lease 或未 pin 的共享对象；完整 `Close` 仍先停止 RPC 并等待全部 handler。除下述短锁分支外，句柄关闭、rename/unlink、direct 和 Store/Raft 路径保留原状态锁与生命周期门禁；本步没有吞吐结论。见[并发回归](../../../docs/server-read-concurrency-20261123.md)。
+- `volume`、`heartbeat`、`getattr`、`lookup`、`entry_version`、`readlink`、xattr 读、`readdir` 和 `file.stat` 在短锁准入后可在状态锁外执行。`file.stat` 必须精确校验 handle/principal/session/file 和会话身份；`getattr` 每次等待后重查对象。共享文件 Stat 在 `s.mu -> f.mu` 顺序取得文件锁后释放状态锁，不得以临时读引用改变代表真实句柄的 `refs`；末句柄关闭或零引用清理等待读取后必须执行自己的关闭边界并传播错误。Stat 等待锁可取消，但既有 `file.close*`/session close 持 `s.mu` 等待 `f.mu` 尚不可取消并可能阻塞其他 inode。完整 `Close` 仍先停止 RPC 并等待全部 handler；见[生命周期](../../../docs/server-stat-lifecycle-20261123.md)。
 
 - `file.setattr`、`file.truncate`、`file.discard`、`file.sync`、`file.flush`、`file.fsync` 使用独立 handle-data 路径：在 `s.mu` 下复核 closed/session/handle、租约冲突和 session 预算，并在同一锁序内 `TryLock` 共享文件；获得 `f.mu` 后立即释放 `s.mu` 再调用 core。不同 inode 可并行，等待文件锁和取消不占用状态表；活动 direct lease 对 setattr/truncate/discard 仍返回 EAGAIN。`file.close*`、direct、全局 sync、rename/unlink 和生命周期继续在状态路径，等待文件锁或关闭失败仍不能绕过 session/lease/同步门禁。该改动没有正式集群 A/B，不得用它回填吞吐结论。
 

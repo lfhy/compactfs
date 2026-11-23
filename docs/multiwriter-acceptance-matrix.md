@@ -2,11 +2,13 @@
 
 日期：2026-11-23。静态审计基线曾是 `21855b8`；strict 远端双 FUSE 矩阵绑定 clean `ef98deb`（tree `179a9ef`），old/current 非合格资格记录绑定 clean `8f8c9b6`。本矩阵只记录源码、自动化回归、真实产品进程报告和已归档原始 JSON 能支持的结论；运行中的任务不计为通过。`2f211af` cap1m 绑定其当时源码；两物理主机 Multi-Writer 功能报告绑定干净 clone `34ff102`。这些是不同运行，不能互相回填为性能、扩展性或 current-HEAD 峰值。最终签收仍须从当前干净提交重新构建并复跑门禁。正式 old/current 3×3 已完成，但独立 verifier 返回 `INCOMPLETE`：r2 n=10000、r3 n=1000、r3 n=100000 三个整秒边界无法证明配对顺序，且 producer 未发布 coordinator SHA/argv；不升级第 2/19 项。current HEAD 的百万级报告和最终 test/vet/race/build 也均未完成。
 
-`e903556` 已把 volume/heartbeat、namespace/inode 只读、xattr 读、readdir 和已绑定 file.stat 的会话准入缩为短锁，并在锁外执行；全包普通/race、vet 和纯 Go build 通过。写、句柄同步/关闭、plan、direct、Store/Raft 和 Quiesce 仍串行。`74ea2fe` 已把 authority Gate 等待移出 `s.mu`。两步都只是并发安全基础，尚无干净隔离的吞吐 A/B；详见[锁审计](server-handle-lock-audit-20261123.md)与[只读并发](server-read-concurrency-20261123.md)。现行共识仍是自维护 weighted Raft，不是已验证的 HashiCorp/etcd 成熟引擎；原地替换与无损升级不可行，必须新增版本化的 fresh equal-weight/single-voter 模式并完成离线迁移，详见[Raft 成熟性审计](raft-engine-maturity-audit-20261123.md)。
+`e903556` 曾把 volume/heartbeat、namespace/inode 只读、xattr 读、readdir 和已绑定 file.stat 的会话准入缩为短锁，并在锁外执行；后续修复了其 Stat 临时引用与最终关闭的竞争，也外移了部分句柄数据和计划的慢路径。句柄关闭、direct、Store/Raft 和 Quiesce 仍有全局串行边界。`74ea2fe` 已把 authority Gate 等待移出 `s.mu`。这些只是并发安全基础，尚无干净隔离的吞吐 A/B；详见[锁审计](server-handle-lock-audit-20261123.md)与[只读并发](server-read-concurrency-20261123.md)。现行共识仍是自维护 weighted Raft，不是已验证的 HashiCorp/etcd 成熟引擎；原地替换与无损升级不可行，必须新增版本化的 fresh equal-weight/single-voter 模式并完成离线迁移，详见[Raft 成熟性审计](raft-engine-maturity-audit-20261123.md)。
 
 当前 `file.setattr/truncate/discard/sync/flush/fsync` 也已在短锁 admission 后释放 `s.mu` 执行，目标全包普通/race、vet 与 Pure Go build 通过；不同 inode 不再是该组操作的全局串行点，但 plan/direct/close/sync/命名与 Store/Raft 仍保留原门禁，且尚无正式 before/after。详见[handle-data 并发](server-file-operation-concurrency-20261123.md)。
 
 兼容 HTTP 的 `read.plan/write.plan` 已进一步缩小状态锁，使用 pending 容量、session epoch 和签票后句柄/活动 lease/期限复核；目标全包普通/race、vet 与 Pure Go build 通过。direct/close/全局 sync/命名和 Store/Raft 仍按原门禁；兼容 HTTP 旧计划尚未绑定 lease 代次，不能声称跨 lease 更替具有 durable fencing。受控阻塞诊断有前后对照，但没有正式吞吐 A/B，也不替代真实多进程故障验收。详见[传输计划并发](server-transfer-plan-concurrency-20261123.md)。
+
+`getattr/file.stat` 与最后句柄关闭的临时引用误计已修复：共享 Stat 只在文件锁下执行，真实最后关闭和零引用清理不会因读引用跳过 `Close/Release/CloseLocal`。受控失败/并发回归及真实 HTTP/RPC + Local 重开覆盖了该边界；close 在状态锁内等待文件锁仍不可取消，条件同 inode rename 自锁也须独立修复。详见[生命周期](server-stat-lifecycle-20261123.md)。
 
 `ef98deb` 的 clean detached source 已完成真实串行 strict 双 FUSE 缓存一致性矩阵：独立 Gateway/Auth、三 Meta voter、三 RF3 Data，direct 与 proxy 两套真实挂载；49/49 required checks PASS、1 observational、0 failure，覆盖旧 FD 的外部写/truncate/扩展、rename/unlink/同名重建、双 writer append、不同窗口与重叠窗口，source/binary/harness SHA 前后绑定、cleanup 和 `/cpfs` 不变均有原始 JSON。该证据只升级第 14 项的 strict TTL0 路径，不覆盖正 TTL、本地 cached FUSE、Afero/NBD 外部页失效、跨主机或物理故障；详见[缓存矩阵](multiwriter-cache-consistency-20261123.md)。
 

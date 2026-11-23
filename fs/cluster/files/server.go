@@ -260,13 +260,100 @@ func stateReadOnly(method string) bool {
 	return false
 }
 
+// handleSharedStat protects a cached file with f.mu, not a handle reference.
+// This lets the last real handle perform its normal Close/Release and return
+// any failure to its caller after the admitted Stat has completed. Acquiring
+// f.mu while holding s.mu also keeps zero-ref namespace cleanup ordered after
+// Stat. Contention is retried outside the state lock so other inodes proceed.
+func (s *Server) handleSharedStat(ctx context.Context, p cluster.Principal, q request, method string) (any, error) {
+	var tick *time.Ticker
+	defer func() {
+		if tick != nil {
+			tick.Stop()
+		}
+	}()
+
+	var admitted bool
+	var admittedEpoch *sessionEpoch
+	var admittedFile *sharedFile
+	for {
+		if err := lockContext(ctx, &s.mu); err != nil {
+			return nil, err
+		}
+		if s.closed {
+			s.mu.Unlock()
+			return failure(syscall.ESHUTDOWN), nil
+		}
+		current, exists := s.sessions[q.Session]
+		if exists && current.principal != p.ID {
+			s.mu.Unlock()
+			return failure(syscall.EACCES), nil
+		}
+		if admitted && (!exists || current.epoch != admittedEpoch) {
+			s.mu.Unlock()
+			return failure(syscall.EBADF), nil
+		}
+		if !exists && len(s.sessions) >= s.cfg.MaxHandles {
+			s.mu.Unlock()
+			return failure(syscall.EMFILE), nil
+		}
+
+		var f *sharedFile
+		if method == "file.stat" {
+			h, ok := s.handles[q.Handle]
+			if !exists || !ok || h.principal != p.ID || h.session != q.Session || admitted && h.file != admittedFile {
+				s.mu.Unlock()
+				return failure(syscall.EBADF), nil
+			}
+			f = h.file
+		} else {
+			f = s.files[q.Inode]
+		}
+		current = s.touchSession(q.Session, p.ID)
+		if !admitted {
+			admitted = true
+			admittedEpoch = current.epoch
+			admittedFile = f
+		}
+		if f == nil {
+			fs := s.cfg.FileSystem
+			s.mu.Unlock()
+			e, err := fs.GetAttr(ctx, q.Inode)
+			r := failure(err)
+			r.Entry = stripEntry(e)
+			return r, nil
+		}
+		if f.mu.TryLock() {
+			s.mu.Unlock()
+			e, err := func() (meta.Entry, error) {
+				defer f.mu.Unlock()
+				return f.file.Stat(ctx)
+			}()
+			r := failure(err)
+			r.Entry = stripEntry(e)
+			return r, nil
+		}
+		s.mu.Unlock()
+		if tick == nil {
+			tick = time.NewTicker(time.Millisecond)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-tick.C:
+		}
+	}
+}
+
 func (s *Server) handleStateRead(ctx context.Context, p cluster.Principal, q request, method string) (any, error) {
+	if method == "getattr" || method == "file.stat" {
+		return s.handleSharedStat(ctx, p, q, method)
+	}
 	// Admit the session under the short state lock. The namespace and inode
 	// reads below can then run concurrently: closeSession may retire this
-	// session while an admitted read is in flight, but it cannot close a shared
-	// file pinned by getattr or file.stat. A full Server.Close first closes RPC
-	// and waits for all handlers, so it cannot free storage beneath this
-	// function.
+	// session while an admitted read is in flight. A full Server.Close first
+	// closes RPC and waits for all handlers, so it cannot free storage beneath
+	// this function.
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -282,33 +369,7 @@ func (s *Server) handleStateRead(ctx context.Context, p cluster.Principal, q req
 	}
 	s.touchSession(q.Session, p.ID)
 	fs := s.cfg.FileSystem
-	var pinned *sharedFile
-	switch method {
-	case "getattr":
-		if f := s.files[q.Inode]; f != nil {
-			// Keep the cached shared file alive while stat runs. refs already
-			// owns open handles; a temporary increment prevents session close
-			// from calling CloseLocal underneath this read.
-			f.refs++
-			pinned = f
-		}
-	case "file.stat":
-		h, ok := s.handles[q.Handle]
-		if !ok || h.principal != p.ID || h.session != q.Session {
-			s.mu.Unlock()
-			return failure(syscall.EBADF), nil
-		}
-		h.file.refs++
-		pinned = h.file
-	}
 	s.mu.Unlock()
-	if pinned != nil {
-		defer func() {
-			s.mu.Lock()
-			pinned.refs--
-			s.mu.Unlock()
-		}()
-	}
 
 	switch method {
 	case "volume":
@@ -333,29 +394,6 @@ func (s *Server) handleStateRead(ctx context.Context, p cluster.Principal, q req
 		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
 	case "heartbeat":
 		return reply{}, nil
-	case "file.stat":
-		if pinned == nil {
-			return failure(syscall.EBADF), nil
-		}
-		pinned.mu.Lock()
-		e, err := pinned.file.Stat(ctx)
-		pinned.mu.Unlock()
-		r := failure(err)
-		r.Entry = stripEntry(e)
-		return r, nil
-	case "getattr":
-		if pinned != nil {
-			pinned.mu.Lock()
-			e, err := pinned.file.Stat(ctx)
-			pinned.mu.Unlock()
-			r := failure(err)
-			r.Entry = stripEntry(e)
-			return r, nil
-		}
-		e, err := fs.GetAttr(ctx, q.Inode)
-		r := failure(err)
-		r.Entry = stripEntry(e)
-		return r, nil
 	case "lookup":
 		e, err := fs.Lookup(ctx, q.Parent, q.Name)
 		r := failure(err)

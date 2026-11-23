@@ -1,8 +1,10 @@
 # 未完成验收
 
-- 2026-11-23 已定位 `getattr`/`file.stat` 并发末句柄关闭的资源泄漏：临时 `refs++` 可使 close 错把临时读取视作另一个句柄；close 删除最后 handle 后，读结束仅 `refs--`，可能留下 `refs==0` 的打开文件，且不会向关闭调用者传播本应发生的 `CloseLocal` 失败。独立确定性回归和修复待下一提交，不得称该生命周期已完整验收。
+- 2026-11-23 `getattr`/`file.stat` 并发末句柄关闭的临时 `refs++` 错误已修复并完成整仓/目标 race 验证；它不解决 `file.close*`/session close 在持 `s.mu` 时阻塞于 `f.mu` 且不响应 context 的既有可用性问题，也不证明真实多节点或掉电恢复。见[生命周期](../../docs/server-stat-lifecycle-20261123.md)。
 
-- 兼容 HTTP `write.plan` 尚未绑定 direct lease 代次：body 延迟时若 direct lease 从获取变为释放，旧计划仍可能随后提交；活动 lease 会阻止提交，但不能据此宣称 lease 更替后的旧 writer 均已 fencing。HTTP GET 已获得计划引用后，session close 也不保证撤回已准入快照。详见[并发边界](../../docs/server-transfer-plan-concurrency-20261123.md)。
+- 条件 `rename_entry` 若源和目标为同一 inode、`Expected != nil` 且共享文件零引用，目标清理可在仍持源 `f.mu` 时二次锁同一对象而自锁；须单独修复并保留原子 CAS 正确/错误版本判断。普通无条件同路径分支不代表条件路径已安全。
+
+- 兼容 HTTP `write.plan` 尚未绑定 direct lease 代次：body 延迟时若 direct lease 从获取变为释放，旧计划仍可能随后提交；活动 lease 会阻止提交，但不能据此宣称 lease 更替后的旧 writer 均已 fencing。即便增加进程内代次，HTTP 写回的后台元数据提交也未继承请求的 lease admission，不能据此声称跨 leader 持久 fencing。HTTP GET 已获得计划引用后，session close 也不保证撤回已准入快照。详见[并发边界](../../docs/server-transfer-plan-concurrency-20261123.md)。
 
 - 本轮停止的 `5098761` evidence 已进入缺少 `setup_only` 的特殊 stage；producer 的成功/失败/fallback 报告均会 KeyError，原始目录须保留，不能构造或冒充缺失报告。脚本修复后需全新隔离重跑，并独立核验进程/监听清理。部分阶段日志不是正式 benchmark PASS。
 
@@ -10,7 +12,7 @@
 
 - 2026-11-23 `file.setattr/truncate/discard/sync/flush/fsync` 已移出长时间 `s.mu`，但只是 handle-data 子集：`read.plan`/`write.plan`、per-lease direct、file close、session close/Quiesce、全局 sync、create/open/rename/unlink 和 Store/Raft/Authority 提交仍会串行或持原状态锁。当前证明缺少干净隔离的 before/after 吞吐、多节点故障、跨机压力与百万级数据路径结果；目标测试与 disk4 formal evidence 有 CPU 时间重叠，不能作为性能证据。
 
-- 2026-11-23 状态只读并发只覆盖 `volume`、heartbeat、namespace/inode 读取、xattr 读、readdir 和已绑定 `file.stat`。`Server.handle` 仍对 open/create/remove/rename/unlink、句柄同步/关闭、plan、direct、sync/Quiesce 及 Store/Raft/Sync 路径持全局状态锁；Store allocation/key 和 Authority 提交仍会跨 inode 串行。`getattr`/`file.stat` 通过临时 shared-file 引用避免 close 穿透，但恰好同时关闭最后句柄时可能留下有界 idle 文件到复用或 Close。此次全包/race 测试与 disk4 evidence benchmark 有时间重叠，不能作为吞吐、隔离或大规模扩展证据。
+- 2026-11-23 状态只读并发覆盖 `volume`、heartbeat、namespace/inode 读取、xattr 读、readdir 和已绑定 `file.stat`；旧临时引用 pin 的最后关闭误判由上方候选更正。后续还分步移出了若干 handle-data 与 plan 的慢路径，但 open/create/remove/rename/unlink、direct、关闭、sync/Quiesce 及 Store/Raft 提交仍有全局状态锁覆盖；Store allocation/key 和 Authority 提交仍会跨 inode 串行。当时全包/race 测试与 disk4 evidence benchmark 有时间重叠，不能作为吞吐、隔离或大规模扩展证据。
 
 - 2026-11-23 Gate 已移出 `s.mu`，但 `Server.handle` 仍在同一状态锁内覆盖元数据、句柄、direct 控制及 Store/Raft/Sync 路径；跨 inode 的 placement allocation/key lock 和 Authority 全局提交 gate 仍会串行。新增测试只证明 Gate 等待不阻塞状态表，不能外推为整体并发扩展或吞吐改善。
 

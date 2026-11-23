@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-23 [Stat 生命周期](server-stat-lifecycle-20261123.md)更正旧临时引用对最后句柄关闭的误计；受控失败注入与真实 HTTP/Local 重开覆盖其范围，close 等锁不可取消、同 inode 条件重命名死锁和跨 leader 持久 fencing 仍是独立问题，不能把该测试外推为故障验收。
+
 2026-11-23 `5098761` evidence 因 special stage 缺 `setup_only` 必定无法构造报告，在精确核验身份后主动中断并保留原始目录；report/summary/manifest 未生成，不能当作通过。只读采样的进程与端口终态、局限和旧日志 SHA 见[中断记录](multiwriter-evidence-5098761-interrupted-20261123.md)。候选修复另以 `bac8bc9` 产品和 dirty harness 实际执行 33-stage 小规模独立进程 smoke、检查三件套 SHA；它不是 clean HEAD 正式性能或旧证据恢复。
 
 2026-11-23 strict 远端双 FUSE 缓存一致性真实 PASS：[矩阵](multiwriter-cache-consistency-20261123.md)绑定 clean `ef98deb`/tree、产品与 harness SHA、62 operations/40 commands、49/49 required checks；覆盖旧 FD 外部写/truncate/扩展、rename/unlink/同名重建、双 writer append、不同与重叠窗口，source/binary 前后稳定、cleanup 和 `/cpfs` 不变均有原始 JSON。正 TTL、本地 cached FUSE/Afero/NBD 外部页失效、跨主机 NBD 和物理故障不在范围；不能把该矩阵写成全缓存模式签收或吞吐结果。

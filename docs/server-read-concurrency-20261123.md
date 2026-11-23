@@ -1,5 +1,7 @@
 # `Server.handle` 状态只读并发（2026-11-23）
 
+后续更正：本文最初的临时引用方案会让最后句柄关闭误判真实引用数，并可能遗留文件或丢失关闭错误；当前实现已改为在 `s.mu -> f.mu` 下安全固定文件、只持文件锁执行 Stat，不再对临时读取增加 `refs`。确定性失败回归、真实 RPC/Local 重开及仍未解决的 close 等锁取消边界见[生命周期修复](server-stat-lifecycle-20261123.md)。以下历史步骤和测试结果保留其当时范围，不表示所有后继行为仍相同。
+
 ## 本步行为
 
 `fs/cluster/files.Server` 的以下请求不再在整个执行期间持有 namespace 的
@@ -11,9 +13,9 @@
 - 已绑定句柄的 `file.stat`
 
 请求仍先在短时 `s.mu` 临界区内完成 `closed`、session principal 和会话数量检查，
-并登记 heartbeat；随后释放状态锁并调用 core/Access。`getattr` 命中
-`sharedFile` 时和 `file.stat` 都会暂时增加文件引用，直到 `Stat` 完成才释放；
-`closeSession` 只能在引用归零后调用 `CloseLocal`。
+并登记 heartbeat；随后释放状态锁并调用 core/Access。历史实现中 `getattr` 命中
+`sharedFile` 时和 `file.stat` 会暂时增加文件引用；当前改用上述文件锁保护，
+最后关闭等待已准入 Stat 完成，再按真实句柄数执行正确的关闭边界。
 
 `file.stat` 另外在短锁内核对精确 handle、principal 与 session 绑定，拒绝跨会话
 或未知 handle。`file.stat` 不再进入原先通用“取出 handle 后执行整个文件方法表”的
@@ -32,10 +34,10 @@
 这些路径仍需单独的 operation pin、对象所有权和生命周期排空设计。完整
 `Server.Close` 继续先关闭并等待 RPC handler，再取得状态锁关闭 storage。
 
-`file.stat`/`getattr` 的临时引用可能让一个恰好同时关闭最后句柄的共享文件留在有界
-idle map 中，直到下一次复用、句柄预算回收或服务器关闭；它不会让已释放文件在
-pin 期间被 `CloseLocal`。这个生命周期差异由全包和 race 测试覆盖，未改磁盘格式、
-wire 协议或确认等级。
+旧版 `file.stat`/`getattr` 的临时引用可能让恰好同时关闭最后句柄的共享文件留在
+idle map 中并跳过关闭错误，早期全包和 race 测试没有覆盖该问题；不能据此宣称
+它们证明了该生命周期正确。当前修复和仍存限制见文首链接；未改磁盘格式、wire
+协议或确认等级。
 
 ## 确定性回归
 

@@ -1,6 +1,8 @@
 # 当前阶段
 
-- 当前已提交基线为 `bac8bc9`（兼容 HTTP transfer plan 的容量、会话身份和期限重验）；下一独立提交正在修复 benchmark special-stage 报告 KeyError。Python tempfile 测试 37/37 PASS；产品代码与 `bac8bc9` 相同、含候选脚本的隔离 clone 通过整仓 Go test/vet/纯 Go build。真实三 Meta/三 Data、33-stage smoke 已在隔离 clone 和 disk4 目录运行并检查三件套 SHA，producer success=true/248 个 owned 进程零残留、8 节点/端口独立采样为零；harness dirty，不构成正式性能资格。详见[记录](../../docs/multiwriter-evidence-5098761-interrupted-20261123.md)。末句柄 Stat 竞争修复在独立工作中，尚未提交。
+- 当前已提交基线为 `5b42a67`，benchmark special-stage 报告 KeyError 修复已提交。Python tempfile 测试 37/37 PASS；产品代码与 `bac8bc9` 相同、含候选脚本的隔离 clone 通过整仓 Go test/vet/纯 Go build。真实三 Meta/三 Data、33-stage smoke 已在隔离 clone 和 disk4 目录运行并检查三件套 SHA，producer success=true/248 个 owned 进程零残留、8 节点/端口独立采样为零；harness dirty，不构成正式性能资格。详见[记录](../../docs/multiwriter-evidence-5098761-interrupted-20261123.md)。
+
+- 2026-11-23 已验证 `getattr`/`file.stat` 与最后句柄关闭竞争：不再把临时读取计入真实 handle 的 `refs`，而以 `s.mu -> f.mu` 顺序固定共享文件，文件锁竞争时释放状态锁、可取消并重新核验 session/handle。受控失败矩阵覆盖最后关闭、零引用 unlink 和不同 inode rename 替换，旧代码相关 22 个组合负控失败；另有真实 HTTP/WebSocket + core Local backend 的注入失败、重试和持久正文重开。整仓 Go test（大部分缓存）、vet、纯 Go build 及 files 全包 race PASS；关闭持状态锁等待文件锁仍不可取消，条件同 inode `rename_entry` 零引用自锁和兼容 HTTP 旧计划跨租约代次仍待独立修复；参见[生命周期](../../docs/server-stat-lifecycle-20261123.md)。
 
 - 2026-11-23 兼容 HTTP `read.plan/write.plan` 的 core 读与签票已离开长时间状态锁；read 在 `s.mu -> f.mu` 固定共享文件后复制快照，签票前 `pendingPlans` 与已发布 plans 共同受 MaxPlans 限制。会话每次关闭尝试更新进程内身份，失败时保留句柄但拒绝关闭前已等待/签票的请求；发布前复核 context、有效期限、session/principal/handle/file、容量/ID 与 write 的活动 direct lease，lease 清理后再复核 context/期限。新增成功/失败关闭、过期、取消、容量及 HTTP body/lease 顺序回归；`fs/cluster/files` 全包普通/race PASS。兼容 HTTP 旧计划在 direct lease 获取后又释放时仍可提交，不是完整 durable fencing；签票 callback 若忽略 context，slot/快照将保留至返回。部分测试与 disk4 formal evidence 重叠，不作为性能证据。详见[计划并发边界](../../docs/server-transfer-plan-concurrency-20261123.md)。
 
@@ -16,7 +18,7 @@
 
 - 2026-11-23 两条只读审计已固化为可执行收口路径：State 锁审计区分 74ea2fe/e903556 已完成部分、必须保留的 Gate/Lease/Store/CAS/Sync/Close 线性化点和后续 operation pin 顺序；Raft 成熟性审计确认现行固定成员 weighted 引擎不能原地切换 HashiCorp/etcd，可行范围仅是显式版本化的 fresh equal-weight/single-voter 引擎加 source-neutral 离线迁移。两者都未新增能力或测试通过声明。
 
-- 2026-11-23 `files.Server` 的 volume/heartbeat、namespace/inode 只读、xattr 读取、readdir 与已绑定 `file.stat` 已从长时间 `s.mu` 覆盖中拆出：短锁内复核 closed/session/principal，`file.stat` 精确校验 handle/session，`getattr`/`file.stat` 对共享文件临时 pin 后才在锁外执行。同步、写入、句柄关闭、rename/unlink、direct 与 Store/Raft 提交仍保留原锁和生命周期门禁。新增阻塞 `readdir` 时独立 `lookup` 必须完成的确定性 RPC 回归；全包普通/race、vet 与 Pure Go build 在 CPU94–95、nice 19 通过。此步没有吞吐结论，且与正在运行的 disk4 evidence benchmark 有时间重叠。
+- 2026-11-23 `files.Server` 的 volume/heartbeat、namespace/inode 只读、xattr 读取、readdir 与已绑定 `file.stat` 曾从长时间 `s.mu` 覆盖中拆出；当时临时引用 pin 存在最后关闭误判，后由上述 Stat 生命周期修复更正。新增阻塞 `readdir` 时独立 `lookup` 必须完成的确定性 RPC 回归；当时全包普通/race、vet 与 Pure Go build 在 CPU94–95、nice 19 通过。此步没有吞吐结论，且与当时运行的 disk4 evidence benchmark 有时间重叠。
 
 - 2026-11-23 控制 RPC 的 authority Gate 已移出 namespace 状态锁：普通 `handle`、`metadata.changes` 和兼容 HTTP 写计划在 Gate 等待期间不再占 `s.mu`，返回后短锁重验 closed/session/handle/plan/lease；新增确定性阻塞测试证明 Gate 等待时 `TryLock` 成功，完整 `fs/cluster/files`、目标 race、vet 与 Pure Go build 通过。此项不改变 Store/Raft/fencing/Sync 语义，也没有集群吞吐 A/B；全局 Store/Authority 提交串行仍是独立瓶颈。
 
