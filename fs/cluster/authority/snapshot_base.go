@@ -22,7 +22,7 @@ import (
 // intended for a follower that will install the committed prefix before Raft
 // starts. Domain payload semantics remain the caller's responsibility.
 func InspectSnapshotForConfig(ctx context.Context, cfg Config, snapshot raft.Snapshot) (LocalSnapshotInfo, error) {
-	header, domains, journal, err := inspectSnapshotForConfig(cfg, snapshot)
+	header, image, err := inspectSnapshotForConfig(cfg, snapshot)
 	if err != nil {
 		return LocalSnapshotInfo{}, err
 	}
@@ -32,31 +32,21 @@ func InspectSnapshotForConfig(ctx context.Context, cfg Config, snapshot raft.Sna
 	info := LocalSnapshotInfo{
 		Generation: header.RaftGeneration, LastIncludedIndex: header.LastIncludedIndex,
 		LastIncludedTerm: header.LastIncludedTerm, Commit: header.RaftCommit, Applied: header.RaftApplied,
-		Authority: header.Authority, Journal: make([]Entry, len(journal)), Domains: make([]SnapshotDomain, len(domains)),
-	}
-	for index, entry := range journal {
-		entry.Payload = append([]byte(nil), entry.Payload...)
-		info.Journal[index] = entry
-	}
-	for index, domain := range domains {
-		domain.Payload = append([]byte(nil), domain.Payload...)
-		info.Domains[index] = domain
+		Authority: header.Authority, Journal: cloneSnapshotEntries(image.Journal), Domains: cloneSnapshotDomains(image.Domains),
 	}
 	return info, nil
 }
 
-func inspectSnapshotForConfig(cfg Config, snapshot raft.Snapshot) (localSnapshotHeader, []SnapshotDomain, []Entry, error) {
+func inspectSnapshotForConfig(cfg Config, snapshot raft.Snapshot) (localSnapshotHeader, AuthoritySnapshotImage, error) {
 	var header localSnapshotHeader
+	var zero AuthoritySnapshotImage
 	if !cfg.Weighted || cfg.ClusterID == "" || cfg.NodeID == "" || cfg.PeerNodeID == "" || cfg.NodeID == cfg.PeerNodeID ||
 		cfg.Incarnation == "" || cfg.Epoch == 0 || (cfg.Role != Leader && cfg.Role != Follower) {
-		return header, nil, nil, errors.New("snapshot base install requires a complete weighted authority identity")
+		return header, zero, errors.New("snapshot base install requires a complete weighted authority identity")
 	}
-	header, domains, journal, err := decodeLocalSnapshot(snapshot.Payload)
+	header, image, err := decodeLocalSnapshotImage(snapshot.Payload)
 	if err != nil {
-		return header, nil, nil, err
-	}
-	if header.Version != localSnapshotVersion {
-		return header, nil, nil, errors.New("snapshot base install requires a CPFSAUS1 v2 journal")
+		return header, zero, err
 	}
 	if header.ClusterID != cfg.ClusterID || header.PeerNodeID != cfg.PeerNodeID ||
 		header.Incarnation != cfg.Incarnation || header.Epoch != cfg.Epoch || header.Consensus != "weighted-raft" ||
@@ -65,33 +55,22 @@ func inspectSnapshotForConfig(cfg Config, snapshot raft.Snapshot) (localSnapshot
 		header.LastIncludedTerm != snapshot.LastIncludedTerm || header.RaftCommit != snapshot.Commit ||
 		header.RaftApplied != snapshot.Applied || snapshot.Generation == 0 || snapshot.LastIncludedIndex == 0 ||
 		snapshot.LastIncludedTerm == 0 || snapshot.Applied != snapshot.LastIncludedIndex || snapshot.Commit < snapshot.Applied {
-		return header, nil, nil, errors.New("snapshot base identity or Raft prefix mismatch")
+		return header, zero, errors.New("snapshot base identity or Raft prefix mismatch")
 	}
 	source := header.Authority
 	if source.Version != Version || source.ClusterID != cfg.ClusterID || source.NodeID != header.NodeID ||
 		source.PeerNodeID != cfg.PeerNodeID || source.Incarnation != cfg.Incarnation || source.Epoch != cfg.Epoch ||
 		source.Consensus != "weighted-raft" || source.Role != Follower ||
-		source.Last != source.Committed || source.Applied != source.Committed || source.Last != uint64(len(journal)) ||
+		source.Last != source.Committed || source.Applied != source.Committed || source.Last != uint64(len(image.Journal)) ||
 		source.Pending || source.Ready || source.Active || source.Term != 0 || source.LeaderID != "" ||
 		source.Activation != 0 || source.VotingReady || source.FenceID != "" {
-		return header, nil, nil, errors.New("invalid source Authority snapshot state")
+		return header, zero, errors.New("invalid source Authority snapshot state")
 	}
-	domainsByName := make(map[string]struct{}, len(domains))
-	for _, domain := range domains {
-		if domain.Version != SnapshotDomainVersion || domain.Domain == "" || domain.Applied != source.DomainApplied[domain.Domain] {
-			return header, nil, nil, errors.New("source domain image differs from its applied watermark")
-		}
-		domainsByName[domain.Domain] = struct{}{}
+	if image.SourceNodeID != header.NodeID || image.SourceIncarnation != header.Incarnation ||
+		image.SourceEpoch != header.Epoch || image.Applied != source.Applied || image.HeadHash != source.HeadHash {
+		return header, zero, errors.New("neutral Authority image differs from its CPFSAUS1 wrapper")
 	}
-	for domain := range source.DomainApplied {
-		if _, exists := domainsByName[domain]; !exists {
-			return header, nil, nil, errors.New("source Authority watermarks differ from its domain images")
-		}
-	}
-	if err := validateSnapshotJournal(header, journal); err != nil {
-		return header, nil, nil, err
-	}
-	return header, domains, journal, nil
+	return header, image, nil
 }
 
 // InstallSnapshotBase reconstructs this inactive Authority's application
@@ -102,7 +81,7 @@ func inspectSnapshotForConfig(cfg Config, snapshot raft.Snapshot) (localSnapshot
 // the authority pathname absent. It cannot run while Raft or a native domain is
 // registered.
 func InstallSnapshotBase(ctx context.Context, cfg Config, snapshot raft.Snapshot) (backup string, err error) {
-	header, _, journal, err := inspectSnapshotForConfig(cfg, snapshot)
+	_, image, err := inspectSnapshotForConfig(cfg, snapshot)
 	if err != nil {
 		return "", err
 	}
@@ -118,11 +97,11 @@ func InstallSnapshotBase(ctx context.Context, cfg Config, snapshot raft.Snapshot
 		return "", err
 	}
 	if exists {
-		targetCut := header.Authority.Applied
+		targetCut := image.Applied
 		if existing.Committed > targetCut {
 			return "", fmt.Errorf("local authority committed prefix %d is ahead of snapshot base %d", existing.Committed, targetCut)
 		}
-		if err := verifyExistingAuthorityPrefix(ctx, target, existing, journal, targetCut); err != nil {
+		if err := verifyExistingAuthorityPrefix(ctx, target, existing, image.Journal, targetCut); err != nil {
 			return "", err
 		}
 		if existing.Last == targetCut && existing.Committed == targetCut && existing.Applied == targetCut {
@@ -133,7 +112,7 @@ func InstallSnapshotBase(ctx context.Context, cfg Config, snapshot raft.Snapshot
 		}
 	}
 
-	temp, err := prepareSnapshotBaseDatabase(ctx, cfg, header, journal)
+	temp, err := prepareSnapshotBaseDatabase(ctx, cfg, image)
 	if err != nil {
 		return "", err
 	}
@@ -258,7 +237,7 @@ func withAuthoritySnapshotFile(path string, fn func(*bolt.DB) error) error {
 	return fn(db)
 }
 
-func prepareSnapshotBaseDatabase(ctx context.Context, cfg Config, header localSnapshotHeader, journal []Entry) (string, error) {
+func prepareSnapshotBaseDatabase(ctx context.Context, cfg Config, image AuthoritySnapshotImage) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -270,15 +249,11 @@ func prepareSnapshotBaseDatabase(ctx context.Context, cfg Config, header localSn
 	if err != nil {
 		return "", err
 	}
-	status := header.Authority
-	status.ClusterID, status.NodeID, status.PeerNodeID = cfg.ClusterID, cfg.NodeID, cfg.PeerNodeID
-	status.Incarnation, status.Epoch, status.Role = cfg.Incarnation, cfg.Epoch, cfg.Role
-	status.Ready, status.Active, status.Pending = false, false, false
-	status.FenceID, status.LeaderID = "", ""
-	status.Term, status.Activation, status.VotingReady = 0, 0, false
-	status.DomainApplied = make(map[string]uint64, len(header.Authority.DomainApplied))
-	for domain, sequence := range header.Authority.DomainApplied {
-		status.DomainApplied[domain] = sequence
+	status := Status{
+		Version: image.AuthorityVersion, ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, PeerNodeID: cfg.PeerNodeID,
+		Incarnation: cfg.Incarnation, Epoch: cfg.Epoch, Role: cfg.Role,
+		Last: image.Last, Committed: image.Committed, Applied: image.Applied, HeadHash: image.HeadHash,
+		Consensus: "weighted-raft", DomainApplied: cloneDomainApplied(image.DomainApplied),
 	}
 	err = db.Update(func(tx *bolt.Tx) error {
 		_, err := tx.CreateBucket(stateBucket)
@@ -289,7 +264,7 @@ func prepareSnapshotBaseDatabase(ctx context.Context, cfg Config, header localSn
 		if err != nil {
 			return err
 		}
-		for index, entry := range journal {
+		for index, entry := range image.Journal {
 			body, err := json.Marshal(entry)
 			if err != nil {
 				return err
@@ -320,7 +295,7 @@ func prepareSnapshotBaseDatabase(ctx context.Context, cfg Config, header localSn
 	}
 	if installed.ClusterID != cfg.ClusterID || installed.NodeID != cfg.NodeID || installed.PeerNodeID != cfg.PeerNodeID ||
 		installed.Incarnation != cfg.Incarnation || installed.Epoch != cfg.Epoch || installed.Role != cfg.Role ||
-		installed.Last != header.Authority.Applied || installed.HeadHash != header.Authority.HeadHash ||
+		installed.Last != image.Applied || installed.HeadHash != image.HeadHash ||
 		installed.Consensus != "weighted-raft" {
 		_ = os.Remove(temp)
 		return "", errors.New("installed authority base does not match the snapshot cut")

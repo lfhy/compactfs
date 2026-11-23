@@ -13,6 +13,8 @@ worker。目录导航见[代码索引](directories.md)，运行顺序见[核心�
 
 Authority 另有 engine-neutral、版本化命令 envelope：reader 严格接受新版和既有 raw Entry JSON，weighted writer 继续输出完全相同的 legacy 命令字节。快照 journal 仍只认 raw Entry，不能混用命令 envelope。见[命令 codec](../docs/authority-command-codec-20261124.md)。
 
+Authority 的快照核心现在先构造无 consensus metadata 的内存 `AuthoritySnapshotImage`，并有独立 `CPFSAIM1` v1 codec；weighted flat `CPFSAUS1` v2 只是注入 Raft generation/index/term/commit/applied 与 source 身份的适配器，不嵌入 neutral envelope。capture 单次扫描 journal 同时保留 raw entries 和 framed stream，neutral/weighted 分层校验 domain 与 watermark，v1 CPFSAUS1 保留独立读取路径。完整字节 golden、restore/base-install 语义和内存/迁移边界见[快照 image](../docs/authority-snapshot-image-20261124.md)。
+
 ## 主要 Go 包依赖
 
 下图的箭头表示生产代码的导入方向，命令只画主要入口，省略部分命令和辅助依赖。worker 与 core 的运行时

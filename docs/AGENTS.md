@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-24 [Authority engine-neutral snapshot image](authority-snapshot-image-20261124.md)记录内存 cut、独立 `CPFSAIM1` v1 codec、weighted `CPFSAUS1` v2 adapter、raw-only journal、v1 兼容和 golden/真实 capture 字节等价；重构前 golden 为 1766 B、SHA-256 `e252ee5b...d087cc4`。它不接生产 HashiCorp/RPC，不提供发布 manifest 或跨调用分叉检测；峰值仍包含完整 journal/domain/final payload。
+
 2026-11-24 [小载荷 100k evidence 资格](multiwriter-evidence-small-100k-db20639-qualification.md)与[JSON](multiwriter-evidence-small-100k-db20639-qualification.json)绑定 clean `db20639`、三 Meta Raft voter/三 RF3 Data、256 B 数据 payload、100k 文件、326 stages/196 measured cells 和 2h26m39s producer 运行；三件套、product/client/harness/source SHA 与 325 个 raw stage 均保留，工作根约 45 GiB。独立 verifier 返回 `INCOMPLETE`、0 failure、20 项 degraded，不能把 producer `success=true` 写成性能 PASS；它也不是 1M、current HEAD、RAID/EC、崩溃/跨机或旧单 Writer 对照。
 
 2026-11-24 [file.close* 等锁取消](server-close-wait-cancellation-20261124.md)使用真实 HTTP/WebSocket、Local backend 和持久重开覆盖三个关闭方法，证明无关 inode 可进展、取消不消费句柄且重试成功；`session.close` 持状态锁等待和 core 关闭不响应 context 仍是独立限制，不是多节点故障或性能验收。

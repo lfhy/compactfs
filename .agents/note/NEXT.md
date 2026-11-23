@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 Authority engine-neutral snapshot image 已实现（未提交）：weighted v2 仍逐字节兼容，`CPFSAIM1` 只作独立可选 codec，v1/base/restore 路径保留。下一步做 source-neutral 离线迁移设计时，必须另增持久 no-replace manifest/digest registry 才能发现相同 source/cut 的分叉；不得把 codec digest 当跨调用 fork 证明，也不要直接接生产 HashiCorp/RPC。
+
 - 2026-11-24 `link` 状态锁边界已完成（未提交）。下一步继续审查 `Server.handle` 中仍跨 core 持 `s.mu` 的 `remove`/`rename`/`unlink`/`rename_entry` 与 open/create_data：`remove`/`rename` 需先解决共享文件 `f.mu`+`CloseLocal` 的所有权和锁序，open/create_data 需要 pending handle 预占；不能用 link/xattr 模板直接搬移。共享 worktree 的 authority snapshot 改动仍在进行，本步干净证据来自 `git archive 3a8e8d0` 叠加。
 
 - 2026-11-24 `block.geometry` 状态锁边界已完成并提交为 `3a8e8d0`。下一步继续审查 `Server.handle` 中仍跨 core/Store/Authority 持 `s.mu` 的 mutation（`link`、open/remove/rename/unlink 等）；direct begin/append/commit、session close/Quiesce、全局同步与 Store/Raft 提交保持原门禁。

@@ -104,19 +104,68 @@ func payloadChecksum(payload []byte) string {
 	return fmt.Sprintf("%x", sum[:])
 }
 
-// snapshotJournalStream returns the complete Authority application journal
-// through target as length-framed JSON entries. The snapshot already carries
-// the participant state at target; this stream exists so a fresh follower can
-// rebuild the predecessor/hash chain and accept tail entries after target.
-// Decisions are retained because aborted application sequences still belong to
-// the durable hash chain.
-func (a *Authority) snapshotJournalStream(ctx context.Context, target uint64) (int64, []byte, error) {
-	if target == 0 {
-		return 0, nil, errors.New("authority snapshot journal requires a nonzero applied prefix")
+// snapshotJournalEntries returns the complete Authority application journal
+// through target. The snapshot already carries the participant state at target;
+// this stream exists so a fresh follower can rebuild the predecessor/hash chain
+// and accept tail entries after target. Decisions are retained because aborted
+// application sequences still belong to the durable hash chain.
+func (a *Authority) snapshotJournalEntries(ctx context.Context, target uint64) ([]Entry, error) {
+	return a.snapshotJournalEntriesLimited(ctx, target, MaxSnapshotBytes)
+}
+
+func (a *Authority) snapshotJournalEntriesLimited(ctx context.Context, target uint64, limit int64) ([]Entry, error) {
+	var journal []Entry
+	accumulator := snapshotJournalAccumulator{limit: limit}
+	err := a.scanSnapshotJournal(ctx, target, func(entry Entry) error {
+		if _, err := accumulator.add(entry); err != nil {
+			return err
+		}
+		journal = accumulator.entries
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	var count int64
+	if len(journal) == 0 {
+		return nil, errors.New("authority snapshot journal is empty")
+	}
+	return journal, nil
+}
+
+// snapshotJournalSections scans the retained journal once, retaining Entry
+// structs for the image while directly building the canonical framed stream.
+// It still holds the complete journal and stream simultaneously, but avoids
+// materializing a second whole-journal stream after capture.
+func (a *Authority) snapshotJournalSections(ctx context.Context, target uint64, limit int64) ([]Entry, int64, []byte, error) {
+	accumulator := snapshotJournalAccumulator{limit: limit}
 	body := bytes.Buffer{}
-	err := a.db.View(func(tx *bolt.Tx) error {
+	var journal []Entry
+	err := a.scanSnapshotJournal(ctx, target, func(entry Entry) error {
+		record, err := accumulator.add(entry)
+		if err != nil {
+			return err
+		}
+		var frame [snapshotImageEntryFrameMax]byte
+		binary.BigEndian.PutUint32(frame[:], uint32(len(record)))
+		_, _ = body.Write(frame[:])
+		_, _ = body.Write(record)
+		journal = accumulator.entries
+		return nil
+	})
+	if err != nil {
+		return nil, 0, nil, err
+	}
+	if len(journal) == 0 || body.Len() == 0 {
+		return nil, 0, nil, errors.New("authority snapshot journal is empty")
+	}
+	return journal, int64(len(journal)), body.Bytes(), nil
+}
+
+func (a *Authority) scanSnapshotJournal(ctx context.Context, target uint64, visit func(Entry) error) error {
+	if target == 0 {
+		return errors.New("authority snapshot journal requires a nonzero applied prefix")
+	}
+	return a.db.View(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket(entriesBucket)
 		if bucket == nil {
 			return ErrSequence
@@ -151,100 +200,30 @@ func (a *Authority) snapshotJournalStream(ctx context.Context, target uint64) (i
 			if sequence > target {
 				return errors.New("authority journal extends beyond the applied snapshot prefix")
 			}
-			record, err := json.Marshal(entry)
-			if err != nil {
+			if err := visit(entry); err != nil {
 				return err
 			}
-			if len(record) == 0 || len(record) > localSnapshotMaxEntryBytes || int64(len(record)) > MaxSnapshotBytes || body.Len()+localSnapshotEntryFrameMax+len(record) > int(MaxSnapshotBytes) {
-				return errors.New("authority snapshot journal exceeds size limit")
-			}
-			var frame [localSnapshotEntryFrameMax]byte
-			binary.BigEndian.PutUint32(frame[:], uint32(len(record)))
-			body.Write(frame[:])
-			body.Write(record)
-			count++
 		}
 		if sequence != target {
 			return fmt.Errorf("authority snapshot journal has %d entries for applied prefix %d", sequence, target)
 		}
 		return nil
 	})
+}
+
+func (a *Authority) snapshotJournalStream(ctx context.Context, target uint64) (int64, []byte, error) {
+	journal, err := a.snapshotJournalEntries(ctx, target)
 	if err != nil {
 		return 0, nil, err
 	}
-	if count == 0 || body.Len() == 0 {
+	count, stream, err := encodeSnapshotJournal(journal)
+	if err != nil {
+		return 0, nil, err
+	}
+	if count == 0 || len(stream) == 0 {
 		return 0, nil, errors.New("authority snapshot journal is empty")
 	}
-	return count, body.Bytes(), nil
-}
-
-func decodeSnapshotJournal(stream []byte, count, size int64) ([]Entry, error) {
-	if count <= 0 || size <= 0 || int64(len(stream)) != size {
-		return nil, errors.New("invalid authority snapshot journal size")
-	}
-	entries := make([]Entry, 0, min(count, 1<<20))
-	var previous string
-	offset := 0
-	for index := int64(0); index < count; index++ {
-		if len(stream)-offset < localSnapshotEntryFrameMax {
-			return nil, errors.New("truncated authority snapshot journal frame")
-		}
-		length := int(binary.BigEndian.Uint32(stream[offset : offset+localSnapshotEntryFrameMax]))
-		offset += localSnapshotEntryFrameMax
-		if length == 0 || length > localSnapshotMaxEntryBytes || length > len(stream)-offset {
-			return nil, errors.New("invalid authority snapshot journal frame length")
-		}
-		var entry Entry
-		if err := json.Unmarshal(stream[offset:offset+length], &entry); err != nil {
-			return nil, err
-		}
-		offset += length
-		if entry.Sequence != uint64(index+1) || entry.Sequence == 0 || entry.Previous != previous ||
-			entry.Hash != entryHash(entry) || entry.Epoch == 0 || entry.Incarnation == "" || entry.Domain == "" ||
-			(entry.Decision != "" && entry.Decision != "commit" && entry.Decision != "abort") {
-			return nil, errors.New("invalid authority snapshot journal entry")
-		}
-		previous = entry.Hash
-		entries = append(entries, entry)
-	}
-	if offset != len(stream) {
-		return nil, errors.New("authority snapshot journal has trailing bytes")
-	}
-	return entries, nil
-}
-
-func validateSnapshotJournal(header localSnapshotHeader, entries []Entry) error {
-	target := header.Authority.Applied
-	if target == 0 || int64(len(entries)) != header.JournalEntries || entries[len(entries)-1].Sequence != target {
-		return errors.New("authority snapshot journal does not cover the applied prefix")
-	}
-	watermarks := make(map[string]uint64)
-	var decided uint64
-	for _, entry := range entries {
-		if entry.Sequence == 0 || entry.Sequence > target || entry.Epoch > header.Authority.Epoch ||
-			entry.Incarnation == "" || entry.Domain == "" || entry.Hash != entryHash(entry) {
-			return errors.New("invalid authority snapshot journal entry identity")
-		}
-		if entry.Decision != "" {
-			if entry.Sequence != decided+1 {
-				return errors.New("authority snapshot journal has a noncontiguous decision")
-			}
-			decided = entry.Sequence
-		}
-		if entry.Decision == "commit" {
-			watermarks[entry.Domain] = entry.Sequence
-		}
-	}
-	if entries[len(entries)-1].Hash != header.Authority.HeadHash || decided != target ||
-		len(watermarks) != len(header.Authority.DomainApplied) {
-		return errors.New("authority snapshot journal head or decision watermark mismatch")
-	}
-	for domain, sequence := range watermarks {
-		if header.Authority.DomainApplied[domain] != sequence {
-			return errors.New("authority snapshot journal domain watermark mismatch")
-		}
-	}
-	return nil
+	return count, stream, nil
 }
 
 // RegisterSnapshotParticipant makes a registered domain's native state part of
@@ -326,46 +305,117 @@ func (a *Authority) captureLocalSnapshot(ctx context.Context, meta raft.Snapshot
 		return nil, errors.New("all authority domains require snapshot participants")
 	}
 	sort.Strings(domains)
-	header := localSnapshotHeader{
-		Format: localSnapshotFormat, Version: localSnapshotVersion,
-		ClusterID: a.cfg.ClusterID, NodeID: a.cfg.NodeID, PeerNodeID: a.cfg.PeerNodeID,
-		Incarnation: a.cfg.Incarnation, Epoch: a.cfg.Epoch, Consensus: status.Consensus,
-		RaftGeneration: meta.Generation, LastIncludedIndex: meta.LastIncludedIndex,
-		LastIncludedTerm: meta.LastIncludedTerm, RaftCommit: meta.Commit, RaftApplied: meta.Applied,
-		Authority: snapshotAuthorityStatus(status, a.cfg.Role),
-	}
-	payloads := make([]byte, 0)
+	images := make([]SnapshotDomain, 0, len(domains))
+	var domainBytes int64
 	for _, domain := range domains {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		applied := header.Authority.DomainApplied[domain]
+		applied := status.DomainApplied[domain]
 		body, err := participants[domain].Capture(ctx, SnapshotDomain{
 			Version: SnapshotDomainVersion, Domain: domain, Applied: applied,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("capture authority domain %q: %w", domain, err)
 		}
-		if len(body) > 0 && int64(len(body)) > MaxSnapshotBytes-int64(len(payloads)) {
+		if len(body) > 0 && int64(len(body)) > MaxSnapshotBytes-domainBytes {
 			return nil, errors.New("authority snapshot exceeds size limit")
 		}
-		header.Domains = append(header.Domains, localSnapshotDomainHeader{
-			Domain: domain, Applied: applied, Length: int64(len(body)), Checksum: payloadChecksum(body),
+		domainBytes += int64(len(body))
+		images = append(images, SnapshotDomain{
+			Version: SnapshotDomainVersion, Domain: domain, Applied: applied, Payload: body,
 		})
-		header.DomainBytes += int64(len(body))
-		payloads = append(payloads, body...)
 	}
-	if header.DomainBytes > MaxSnapshotBytes || int64(len(payloads)) != header.DomainBytes {
+	if domainBytes > MaxSnapshotBytes {
 		return nil, errors.New("authority snapshot domain bytes exceed limit")
 	}
-	journalEntries, journalStream, err := a.snapshotJournalStream(ctx, header.Authority.Applied)
+	journal, journalEntries, journalStream, err := a.snapshotJournalSections(ctx, status.Applied, MaxSnapshotBytes)
 	if err != nil {
 		return nil, fmt.Errorf("capture authority journal: %w", err)
 	}
-	header.JournalEntries, header.JournalBytes = journalEntries, int64(len(journalStream))
-	header.JournalChecksum = payloadChecksum(journalStream)
-	if header.JournalBytes <= 0 || header.JournalBytes > MaxSnapshotBytes-header.DomainBytes {
-		return nil, errors.New("authority snapshot journal and domains exceed size limit")
+	image := AuthoritySnapshotImage{
+		AuthorityVersion: status.Version, ClusterID: a.cfg.ClusterID,
+		SourceNodeID: a.cfg.NodeID, SourceIncarnation: a.cfg.Incarnation, SourceEpoch: a.cfg.Epoch,
+		Last: status.Last, Committed: status.Committed, Applied: status.Applied, HeadHash: status.HeadHash,
+		DomainApplied: cloneDomainApplied(status.DomainApplied), Journal: journal, Domains: images,
+	}
+	domainSections, domainStream, err := encodeSnapshotDomains(images)
+	if err != nil {
+		return nil, err
+	}
+	return encodeWeightedLocalSnapshotSections(encodedAuthoritySnapshotImage{
+		Image: image, JournalEntries: journalEntries, JournalStream: journalStream,
+		JournalBytes: int64(len(journalStream)), JournalChecksum: payloadChecksum(journalStream),
+		Domains: domainSections, DomainStream: domainStream, DomainBytes: int64(len(domainStream)),
+	}, weightedSnapshotMetadata{
+		NodeID: a.cfg.NodeID, PeerNodeID: a.cfg.PeerNodeID, Role: a.cfg.Role,
+		Consensus: status.Consensus, Generation: meta.Generation,
+		LastIncludedIndex: meta.LastIncludedIndex, LastIncludedTerm: meta.LastIncludedTerm,
+		Commit: meta.Commit, Applied: meta.Applied,
+	})
+}
+
+// weightedSnapshotMetadata contains exactly the consensus- and destination-
+// scoped fields that a CPFSAUS1 wrapper injects around an engine-neutral
+// Authority image. It is intentionally absent from CPFSAIM1.
+type weightedSnapshotMetadata struct {
+	NodeID            string
+	PeerNodeID        string
+	Role              Role
+	Consensus         string
+	Generation        uint64
+	LastIncludedIndex uint64
+	LastIncludedTerm  uint64
+	Commit            uint64
+	Applied           uint64
+}
+
+// encodeWeightedLocalSnapshot adapts neutral image sections into the frozen
+// flat CPFSAUS1 v2 wrapper. The wrapper does not contain a CPFSAIM1 envelope;
+// its header bytes, journal stream, domain stream, and checksums stay exactly
+// as the pre-image implementation emitted them.
+func encodeWeightedLocalSnapshot(image AuthoritySnapshotImage, meta weightedSnapshotMetadata) ([]byte, error) {
+	sections, err := encodeAuthoritySnapshotImageSections(image)
+	if err != nil {
+		return nil, err
+	}
+	return encodeWeightedLocalSnapshotSections(sections, meta)
+}
+
+func encodeWeightedLocalSnapshotSections(sections encodedAuthoritySnapshotImage, meta weightedSnapshotMetadata) ([]byte, error) {
+	image := sections.Image
+	if err := validateWeightedSnapshotImage(image); err != nil {
+		return nil, err
+	}
+	if sections.JournalEntries != int64(len(image.Journal)) ||
+		sections.JournalBytes != int64(len(sections.JournalStream)) || sections.JournalBytes <= 0 ||
+		sections.JournalChecksum != payloadChecksum(sections.JournalStream) ||
+		sections.DomainBytes != int64(len(sections.DomainStream)) || sections.DomainBytes < 0 ||
+		len(sections.Domains) != len(image.Domains) {
+		return nil, errors.New("incomplete authority snapshot image sections")
+	}
+	authority := snapshotAuthorityStatus(Status{
+		Version: image.AuthorityVersion, ClusterID: image.ClusterID,
+		NodeID: meta.NodeID, PeerNodeID: meta.PeerNodeID,
+		Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch,
+		Role: meta.Role, Last: image.Last, Committed: image.Committed, Applied: image.Applied,
+		HeadHash: image.HeadHash, DomainApplied: image.DomainApplied, Consensus: meta.Consensus,
+	}, meta.Role)
+	domains := make([]localSnapshotDomainHeader, len(sections.Domains))
+	for index, domain := range sections.Domains {
+		domains[index] = localSnapshotDomainHeader{
+			Domain: domain.Domain, Applied: domain.Applied, Length: domain.Length, Checksum: domain.Checksum,
+		}
+	}
+	header := localSnapshotHeader{
+		Format: localSnapshotFormat, Version: localSnapshotVersion,
+		ClusterID: image.ClusterID, NodeID: meta.NodeID, PeerNodeID: meta.PeerNodeID,
+		Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch, Consensus: meta.Consensus,
+		RaftGeneration: meta.Generation, LastIncludedIndex: meta.LastIncludedIndex,
+		LastIncludedTerm: meta.LastIncludedTerm, RaftCommit: meta.Commit, RaftApplied: meta.Applied,
+		Authority: authority, JournalEntries: sections.JournalEntries,
+		JournalBytes: sections.JournalBytes, JournalChecksum: sections.JournalChecksum,
+		Domains: domains, DomainBytes: sections.DomainBytes,
 	}
 	header.Checksum = localSnapshotChecksum(header)
 	body, err := json.Marshal(header)
@@ -375,15 +425,15 @@ func (a *Authority) captureLocalSnapshot(ctx context.Context, meta raft.Snapshot
 	if len(body) == 0 || len(body) > localSnapshotHeaderMax {
 		return nil, errors.New("authority snapshot header exceeds limit")
 	}
-	if int64(12+len(body)+len(journalStream)+len(payloads)) > MaxSnapshotBytes {
+	if int64(12+len(body)+len(sections.JournalStream)+len(sections.DomainStream)) > MaxSnapshotBytes {
 		return nil, errors.New("authority snapshot exceeds size limit")
 	}
-	result := make([]byte, 12+len(body)+len(journalStream)+len(payloads))
+	result := make([]byte, 12+len(body)+len(sections.JournalStream)+len(sections.DomainStream))
 	copy(result[:8], localSnapshotMagic)
 	binary.BigEndian.PutUint32(result[8:12], uint32(len(body)))
 	copy(result[12:], body)
-	copy(result[12+len(body):], journalStream)
-	copy(result[12+len(body)+len(journalStream):], payloads)
+	copy(result[12+len(body):], sections.JournalStream)
+	copy(result[12+len(body)+len(sections.JournalStream):], sections.DomainStream)
 	return result, nil
 }
 
@@ -442,41 +492,66 @@ func decodeLocalSnapshot(payload []byte) (localSnapshotHeader, []SnapshotDomain,
 		if err != nil {
 			return header, nil, nil, err
 		}
-		if err = validateSnapshotJournal(header, journal); err != nil {
-			return header, nil, nil, err
-		}
 		offset += int(header.JournalBytes)
 	} else if header.JournalEntries != 0 || header.JournalBytes != 0 || header.JournalChecksum != "" {
 		return header, nil, nil, errors.New("legacy authority snapshot carries journal fields")
 	}
-	var expected int64
-	domains := make([]SnapshotDomain, 0, len(header.Domains))
-	for index, item := range header.Domains {
-		if item.Domain == "" || len(item.Domain) > 128 || item.Length < 0 || item.Length > MaxSnapshotBytes ||
-			index > 0 && header.Domains[index-1].Domain >= item.Domain || item.Checksum == "" {
-			return header, nil, nil, errors.New("invalid authority snapshot domain header")
+	sections := make([]snapshotDomainSection, len(header.Domains))
+	for index, domain := range header.Domains {
+		sections[index] = snapshotDomainSection{
+			Version: SnapshotDomainVersion, Domain: domain.Domain, Applied: domain.Applied,
+			Length: domain.Length, Checksum: domain.Checksum,
 		}
-		if item.Length > int64(len(payload)-offset) {
-			return header, nil, nil, errors.New("truncated authority snapshot domain payload")
-		}
-		expected += item.Length
-		if expected > header.DomainBytes {
-			return header, nil, nil, errors.New("authority snapshot domain bytes overflow")
-		}
-		body := payload[offset : offset+int(item.Length)]
-		if payloadChecksum(body) != item.Checksum {
-			return header, nil, nil, fmt.Errorf("authority snapshot domain %q checksum mismatch", item.Domain)
-		}
-		domains = append(domains, SnapshotDomain{
-			Version: SnapshotDomainVersion, Domain: item.Domain, Applied: item.Applied,
-			Payload: append([]byte(nil), body...),
-		})
-		offset += int(item.Length)
 	}
-	if expected != header.DomainBytes || offset != len(payload) {
-		return header, nil, nil, errors.New("authority snapshot has trailing or missing domain bytes")
+	if header.DomainBytes > int64(len(payload)-offset) {
+		return header, nil, nil, errors.New("truncated authority snapshot domain payload")
+	}
+	domains, err := decodeSnapshotDomains(sections, payload[offset:offset+int(header.DomainBytes)], header.DomainBytes)
+	if err != nil {
+		return header, nil, nil, err
+	}
+	offset += int(header.DomainBytes)
+	if offset != len(payload) {
+		return header, nil, nil, errors.New("authority snapshot has trailing bytes")
+	}
+	if header.Version == localSnapshotVersion {
+		image := authoritySnapshotImageFromLocal(header, journal, domains)
+		// CPFSAUS1 v2 has always required its Authority domain map, journal
+		// commit watermarks, and section framing to agree exactly. Keep that
+		// frozen weighted rule at the low-level decoder so no same-package
+		// production entry can consume a merely neutral-valid domain set. The
+		// standalone CPFSAIM1 codec remains the layer that permits an extra
+		// registered domain at Applied=0.
+		if err := validateWeightedSnapshotImage(image); err != nil {
+			return header, nil, nil, err
+		}
 	}
 	return header, domains, journal, nil
+}
+
+func authoritySnapshotImageFromLocal(header localSnapshotHeader, journal []Entry, domains []SnapshotDomain) AuthoritySnapshotImage {
+	return AuthoritySnapshotImage{
+		AuthorityVersion: header.Authority.Version, ClusterID: header.ClusterID,
+		SourceNodeID: header.NodeID, SourceIncarnation: header.Incarnation, SourceEpoch: header.Epoch,
+		Last: header.Authority.Last, Committed: header.Authority.Committed, Applied: header.Authority.Applied,
+		HeadHash: header.Authority.HeadHash, DomainApplied: cloneDomainApplied(header.Authority.DomainApplied),
+		Journal: cloneSnapshotEntries(journal), Domains: cloneSnapshotDomains(domains),
+	}
+}
+
+func decodeLocalSnapshotImage(payload []byte) (localSnapshotHeader, AuthoritySnapshotImage, error) {
+	header, domains, journal, err := decodeLocalSnapshot(payload)
+	if err != nil {
+		return header, AuthoritySnapshotImage{}, err
+	}
+	if header.Version != localSnapshotVersion {
+		return header, AuthoritySnapshotImage{}, errors.New("authority snapshot image requires a CPFSAUS1 v2 journal")
+	}
+	image := authoritySnapshotImageFromLocal(header, journal, domains)
+	if err := validateWeightedSnapshotImage(image); err != nil {
+		return header, AuthoritySnapshotImage{}, err
+	}
+	return header, image, nil
 }
 
 // RestoreLocalSnapshot validates an opaque payload against this node's retained
@@ -494,10 +569,12 @@ func (a *Authority) RestoreLocalSnapshot(ctx context.Context, snapshot raft.Snap
 		// callback. Only a payload that independently validates as a complete v2
 		// cut can be classified for recovery; corrupt snapshots and destination
 		// identity mismatches stay ordinary fail-closed errors.
-		independentHeader, independentDomains, independentJournal, independentErr := inspectSnapshotForConfig(a.cfg, snapshot)
+		independentHeader, independentImage, independentErr := inspectSnapshotForConfig(a.cfg, snapshot)
 		if independentErr != nil {
 			return errors.Join(localErr, fmt.Errorf("validate snapshot as a startup base: %w", independentErr))
 		}
+		independentDomains := cloneSnapshotDomains(independentImage.Domains)
+		independentJournal := cloneSnapshotEntries(independentImage.Journal)
 		materialized, restartable, classifyErr := a.classifyLocalSnapshotReplacement(ctx, independentHeader, independentJournal)
 		if classifyErr != nil {
 			return errors.Join(localErr, classifyErr)
