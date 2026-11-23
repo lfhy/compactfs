@@ -44,7 +44,7 @@
 
 - schema8文件服务协议为默认空间v13/命名空间v14，显式拒绝旧协议；Entry和AttrUpdate传递atime/mtime/ctime与精确atime setter，服务端ctime由权威meta/core维护。direct提交更新时间与本地一致，backend表示替换不更新时间；noatime读取不发额外修改RPC。
 
-- `reference.go` 的 inode.retain/release 为远端目录 FD 保留 core.InodeReference，ID 绑定 namespace/principal/session 与连接 generation，与普通 handle 共用 MaxHandles 预算；读者允许持有目录引用。`inode.release` 在短锁内校验所有权并计入 mutation，core Close 在锁外执行；成功后短锁删除映射，失败保留以便重试，已经准入的关闭也会被 Quiesce 排空。session 关闭/过期、Server.Close 仍拥有最终引用清理，失败保持可重试资源。打开目标替换不预先关闭共享 DataFile；lease 门禁和原有确认边界仍有效。
+- `reference.go` 的 inode.retain/release 为远端目录 FD 保留 core.InodeReference，ID 绑定 namespace/principal/session 与连接 generation，与普通 handle 共用 MaxHandles 预算；读者允许持有目录引用。`inode.retain` 在短锁准入后锁外调用 core RetainInode，发布前复核 closed/quiesce/session epoch 与预算，拒绝时关闭新引用；`inode.release` 在短锁内校验所有权并计入 mutation，core Close 在锁外执行；成功后短锁删除映射，失败保留以便重试，已经准入的 retain/close 也会被 Quiesce 排空。session 关闭/过期、Server.Close 仍拥有最终引用清理，失败保持可重试资源。打开目标替换不预先关闭共享 DataFile；lease 门禁和原有确认边界仍有效。
 
 - symlink 是writer控制操作，readlink是reader查询；均通过已认证namespace和权威Gate。target用显式[]byte的JSON base64字段往返，Entry通用JSON不传target，保留非UTF8路径。Readlink可重新认证重试一次，Symlink结果未知不重放；既有inode数值相同也不允许跨namespace查目标。协议v13/v14拒绝旧客户端/服务端。
 

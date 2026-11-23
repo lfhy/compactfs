@@ -577,6 +577,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if method == "inode.release" {
 		return s.handleInodeRelease(ctx, p, q)
 	}
+	if method == "inode.retain" {
+		return s.handleInodeRetain(ctx, p, q)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -596,27 +599,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	s.touchSession(q.Session, p.ID)
 	fs := s.cfg.FileSystem
 	switch method {
-	case "inode.retain":
-		if len(s.references)+len(s.handles) >= s.cfg.MaxHandles {
-			return failure(syscall.EMFILE), nil
-		}
-		provider, ok := fs.(core.InodeRetainer)
-		if !ok {
-			return failure(syscall.ENOTSUP), nil
-		}
-		id, err := cluster.NewSecret()
-		if err != nil {
-			return failure(err), nil
-		}
-		reference, err := provider.RetainInode(ctx, q.Inode)
-		if err != nil {
-			return failure(err), nil
-		}
-		if s.references == nil {
-			s.references = make(map[string]remoteReference)
-		}
-		s.references[id] = remoteReference{reference, p.ID, q.Session}
-		return reply{Handle: id}, nil
 	case "setxattr", "removexattr":
 		if f := s.files[q.Inode]; f != nil && s.liveLease(f) {
 			return failure(syscall.EAGAIN), nil

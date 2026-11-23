@@ -4,7 +4,7 @@
 
 - 2026-11-24 `utils/hashicorpraft` adapter 已通过独立复审并提交，下一步不是直接替换生产 Raft，而是先定义 Authority 命令与 snapshot payload 的稳定版本/迁移/回滚，再把 namespace、placement、writerlease participants 接成确定性 FSM；之后必须用真实独立进程覆盖生产启动、leader kill、follower 追赶、snapshot 安装、日志损坏和 watermark。动态 membership、TLS/ACL、source-neutral 旧 weighted journal 迁移仍为硬前置。
 
-- 2026-11-24 `inode.release` 的状态锁边界已完成并单独验证。下一步继续审查 `Server.handle` 仍跨 core/Store/Authority 持 `s.mu` 的 mutation 路径；`inode.retain` 正由独立工作继续，未完成前不得混入 release 提交。core reference Close 与取锁后的关闭仍不可取消，也不构成多节点 fencing 证据。
+- 2026-11-24 `inode.release`/`inode.retain` 的状态锁边界均已完成。下一步继续审查 `Server.handle` 仍跨 core/Store/Authority 持 `s.mu` 的 mutation 路径；core reference Close 与取锁后的关闭仍不可取消，也不构成多节点 fencing 证据。
 
 - 2026-11-24 old/current 单 Writer 对比的 provenance 工具已加固并通过 Python 41+58 项测试。下一步必须从 clean HEAD 用纳秒 producer 做正式 3×3，并独立验证 coordinator、raw 和 retained client；在此之前历史 `INCOMPLETE` 不变，也不得引用旧吞吐数字。当前代码优先项是 files 包状态锁边界与 Authority FSM 接线。
 
