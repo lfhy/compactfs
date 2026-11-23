@@ -1,13 +1,14 @@
 # 恢复与下一步
 
+- 2026-11-23 `/data1` B 批已完成，归档 `/srv/compactfs-xfs/disk4/data1-b-evidence-20261123.mtw7Fi` 与 cleanup 日志 `/srv/compactfs-xfs/disk4/data1-b-cleanup-20261123.mtw7Fi` 是当前数据所有者，不得删除。下一步若继续扩容回收，只能重新审计 C 级证据生命周期或另行获得明确授权的活动/用户数据迁移；不得把受保护 jcache/datanext2/media-gateway/tiered-vgpu/AI/models/FPGA/xfstests 当垃圾。
 - 2026-11-23 Array 现在对观测到的 divergent live records fail closed；下一步必须用真实独立进程制造“主成员保留旧 live record、另一个成员是新提交”的持久现场，验证所有读/写/Repair 拒绝，再按显式停写和权威副本恢复流程收敛；并补 primary 发布后、副本复制中、part 删除中的 SIGKILL 矩阵。该保护不改 CPFSAO01，不能外推为已选最新版本或物理盘安全。
 - 2026-11-23 远端 FUSE strict capability 已 fail closed；下一步在隔离卷启动真实三 Meta/三 Data 与两个独立 FUSE mount，用独立 helper 覆盖旧 FD 的 pread/fstat、rename/unlink/recreate、truncate/O_APPEND 和双挂载严格读回。不得把当前单元测试外推为跨挂载缓存一致 PASS；本地 cached FUSE/Afero/NBD 的外部 writer 页失效仍是已知缺口。
 - 2026-11-23 `c7cf0d6`/`f584d45` 后，正式3×3继续使用旧 producer 的旧源码副本；完成后必须如实运行新 verifier，预期至少一个同秒 pair 因旧 raw 量化输出 degraded/incomplete。后续最终HEAD正式复跑必须重新固定 commit/tree 并使用纳秒 producer；不得把旧报告改写为 PASS。
 - 2026-11-23 `39d19bb`/`6bb232d` 已提交 replicated replay Sync 与 durable capability；`fs/core` 跳过重复 external-commit barrier 仍只留在工作树。正式 benchmark 自然退出后先跑 `fs/core` 定向测试与相关 race，再用同一 n=1000 数据集 alternate-order 至少三对 A/B；仅当 ops/s 和 P50/P95/P99 有可重复收益且正确性全过时提交 core 候选，否则删除该优化、只保留已提交的持久性修复并记录负结果。
 
-- 2026-11-23 `/data1` 扩展审计和 B 级清理摘要已记录在 [B 审计](../../docs/data1-b-evidence-cleanup-audit-20261123.md)。正式 benchmark 退出并重新通过进程/mount/worktree/manifest 门禁后，先让独立 helper 对 B2 做整根归档试点，再 B1、B3；每根必须保存完整 wrapper、三个 admin、真实 HEAD bundle、双向 SHA/metadata/index 校验，no-replace 发布后才能无 `--force` 移除 worktree 和精确删源。
+- 2026-11-23 `/data1` 扩展审计和 B 级执行记录已保存为 [B 审计](../../docs/data1-b-evidence-cleanup-audit-20261123.md)与[执行记录](../../docs/data1-b-evidence-cleanup-20261123.md)。B2/B1/B3 已按整根 wrapper+admin+bundle 归档、双向 SHA/metadata/hardlink 校验、no-replace 发布、无 `--force` worktree 解除和 manifest 精确删源完成；后续只能从归档做恢复演练，不得删除归档。
 
-- 2026-11-23 `/data1` A 级清理已完成为可恢复归档 `/srv/compactfs-xfs/disk4/data1-safe-r-20261123T062319Z-3c2135ae`；该归档是当前数据所有者，不得删除。B 级三个 old smoke evidence 根仍需整根归档且必须先解除 registered worktree，C 级保持文档/证据引用保护，D 级活动用户数据不触碰。下一轮只有正式 benchmark 结束、重新验证进程/mount/worktree/ref 后才能处理 B；不得直接搬 `src` 或先删源。
+- 2026-11-23 `/data1` A 级清理已完成为可恢复归档 `/srv/compactfs-xfs/disk4/data1-safe-r-20261123T062319Z-3c2135ae`；B 级三个 old smoke evidence 根也已完成归档到 `data1-b-evidence-20261123.mtw7Fi` 并解除 registered worktree，三源路径 ABSENT。两个归档都是当前数据所有者，不得删除；C 级保持文档/证据引用保护，D 级活动用户数据不触碰。详见[执行记录](../../docs/data1-b-evidence-cleanup-20261123.md)。
 
 - 2026-11-23 `e67b933` 的 Authority drop-writes proof 已静态闭合，下一步仍必须等正式 old-singlewriter benchmark、FUSE/RAID/NBD/VM/profile 等回环重负载全部退出后，才在 `/srv/compactfs-xfs/disk4` 串行执行 `namespace`/`snapshot` × `fsync-error`/`drop-writes-crash-reset` 各三轮。每轮必须 `success=true`、`cleanup_safe=true`、空 errors/cleanup_errors、command/event chain 成立，终态 loop/mount/dm/mapper 为零；不得用 Python 67 项或 dry-run 替代真实 PASS，也不得外推物理掉电/torn write。
 

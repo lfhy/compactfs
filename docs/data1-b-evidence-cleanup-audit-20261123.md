@@ -19,9 +19,12 @@ xfstests 和受保护的 CompactFS 证据，不能当作垃圾目录清理。
 registered detached worktree；`329bfab` 不在任何命名 ref 中，必须为每个精确
 HEAD 保存并验证真实 Git bundle 后才能解除登记。
 
-**当前状态是 BLOCKED。** 正式 old-singlewriter benchmark 的驱动、协调器和
-workload 仍在运行；本轮没有向 `/data1` 写入、复制、移动、删除，没有执行
-`git worktree remove/prune`，也没有修改仓库证据。
+**执行更新：本批已于 2026-11-23 在正式 benchmark 仍运行于独立 disk1 时完成。**
+三个根先整根归档到 disk4 并完成源/归档双向校验、HEAD bundle/clone 和实际恢复
+演练，再以无 `--force` 的 `git worktree remove` 解除登记，最后用源 manifest
+逐项 `unlink`/`rmdir`。原路径均 ABSENT，归档与删除日志见
+[执行记录](data1-b-evidence-cleanup-20261123.md)。下面的门禁和恢复要求保留为
+已执行协议与后续审计依据；归档是当前数据所有者，不得再次删除。
 
 ## 其它审计结果
 
