@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 `/data1` 只读 relocation preflight 已收口：文件和目录逐组件 `O_PATH|O_NOFOLLOW` 固定、经 `/proc/self/fd` 以 `O_NOATIME` 重开并前后核对路径身份；源/归档父目录、旧工具和 manifest 均拒绝 symlink 替换。源扫描拒绝内部 symlink、特殊文件、已登记 worktree、活动进程、候选挂载和已知 benchmark，错位或不可核实时 fail closed。CLI 始终只输出 `INCOMPLETE_READ_ONLY`/`INCOMPLETE_REFUSED`，不执行复制、交换、删除、持久报告或授权迁移；57 项 tempfile 回归通过。仍不检查非主线程私有 fd 或源外 unlink 硬链接，也不是锁/快照。
+
 - 2026-11-23 benchmark 产物收尾已独立提交：`finalize_artifacts()` 统一原子写 report/summary/manifest 的字节和 SHA 链，interruption 或首次错误报告构造再次中断时仍尝试生成失败报告，并在清理后发布三件套；未接受 plan 不再被误报为 accepted。Python 35 项 tempfile 回归通过；此提交不产生或改写任何真实性能结果。
 
 - 2026-11-23 Array `CPFSAO01` 顺序安全边界已在本步收紧并有真实 Local 回归：tombstone 仅在与全部可达 live 记录具有同一 representation（仅 `deleted` 位不同）时优先，保留精确的 partial-Delete 收敛；tombstone 与不同 live 并存、或两份 live 不同，均返回 `ErrArrayUnavailable`+`ErrArrayRecordDivergence` 且不改各成员 record。Put/PutImmutable/Delete/Repair/Stat 使用严格读，任一选中成员 record Get/parse 失败即 fail closed，避免覆盖无法比较的未读记录；Get/List 仍可从一致可见副本降级读。新增六成员顺序、旧 tombstone 晚于已确认重建、record 读取失败后四种变更和显式全成员权威副本恢复测试；`fs/backend` 全包、目标 race、vet 与 Pure Go build 通过。未改 CPFSAO01/超块/part key/卷格式，仍无 generation/epoch，不会自动裁决历史新旧，旧二进制/Afero 混跑和物理掉电仍未验收。详见[记录](../../docs/array-record-ordering-fail-closed-20261123.md)。
