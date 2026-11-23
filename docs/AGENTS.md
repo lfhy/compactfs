@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-23 strict 远端双 FUSE 缓存一致性真实 PASS：[矩阵](multiwriter-cache-consistency-20261123.md)绑定 clean `ef98deb`/tree、产品与 harness SHA、62 operations/40 commands、49/49 required checks；覆盖旧 FD 外部写/truncate/扩展、rename/unlink/同名重建、双 writer append、不同与重叠窗口，source/binary 前后稳定、cleanup 和 `/cpfs` 不变均有原始 JSON。正 TTL、本地 cached FUSE/Afero/NBD 外部页失效、跨主机 NBD 和物理故障不在范围；不能把该矩阵写成全缓存模式签收或吞吐结果。
+
 2026-11-23 `/data1` safe-P 的 14 个历史测试根已完成可恢复迁移：[记录](data1-safe-p-relocation-20261123.md)。10,475 entries/7,688 文件/1,064,745,886 logical bytes 先复制到 disk4 `data1-safe-p-20261123.92xlFs0V`，四次零差异 compare、restore drill、7,688/7,688 SHA、fsync 和精确 manifest 删除通过；`/data1` used 减少 3,537,907,712 B、inode 减少 10,475。归档是数据所有者，不是物理擦除；源为 relatime，atime 未被保存/恢复。
 
 2026-11-23 多次人工 `/data1` 空间审计（含恢复上下文后误执行的递归遍历及两次 `du`）可能改变目录和符号链接的访问时间，disk4 也有 `find` 和文件读取；操作前值未记录、不可恢复，无主动文件内容写入/删除，具体范围见[记录](data1-manual-audit-atime-20261123.md)。后续扫描须明确避开这种副作用。

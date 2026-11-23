@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 当前主线 strict 远端双 FUSE 矩阵已有 clean `ef98deb` 的真实 PASS；后续应保持该 harness 的真实运行门禁。仍需单独实测正 metadata TTL 的两层陈旧窗口、本地 cached FUSE 对另一导出/挂载的页失效、Afero/NBD 外部 writer 和跨主机 NBD。不得把本次 TTL0/DIRECT_IO 结果回填到这些路径。
+
 - 2026-11-23 `/data1` 六个精确注册 worktree 已整根归档到 disk4 并解除注册，源根和 Git admin 均 ABSENT；归档 `/srv/compactfs-xfs/disk4/data1-six-worktrees-20261123T123733Z.5_xa4wrr` 与 restore 副本均不得删除。后续不得重新清理这六个路径；其余 worktree 仍须逐个核验 Git identity、dirty payload、引用和活动 fd，不能把“已有一个批量成功”外推为通用 `--force` 删除。记录见[迁移报告](../../docs/data1-six-worktree-relocation-20261123T123733Z.md)。
 
 - 固定 raw 单叶优化只完成进程内协议 A/B，下一步须在 disk4 cache 双挂载与正式 benchmark 退出后，用同一 clean-head 数据集做 c=1/2/4/8/16/32 三 Meta/RF3 对照并记录 control RPC、Data PUT/fsync、p50/p95/p99。随后优先按文件/会话拆分 `Server.handle` 的全局 `s.mu` 覆盖，保留 commit admission 和同步门禁。
