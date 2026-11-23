@@ -850,16 +850,17 @@ func (a *Array) Delete(ctx context.Context, key string) (retErr error) {
 	if err := a.replicateRecord(ctx, record, true); err != nil {
 		return err
 	}
-	if wasDeleted {
-		return ErrNotFound
-	}
-	return a.parallel(a.members(key), func(pos, index int) error {
+	cleanupErr := a.parallel(a.members(key), func(pos, index int) error {
 		err := a.options.Members[index].Backend.Delete(ctx, record.partKey(pos))
 		if errors.Is(err, ErrNotFound) {
 			return nil
 		}
 		return err
 	})
+	if wasDeleted {
+		return errors.Join(ErrNotFound, cleanupErr)
+	}
+	return cleanupErr
 }
 
 func (a *Array) List(ctx context.Context, prefix string) ([]Object, error) {
@@ -950,6 +951,13 @@ func (a *Array) Repair(ctx context.Context, key string) (retErr error) {
 		return err
 	}
 	if record.deleted {
+		// Delete can fail after publishing its primary tombstone but before every
+		// selected member receives it. Repair must converge that partial tombstone
+		// before returning not-found; otherwise a later primary loss can expose an
+		// older live record and resurrect the object.
+		if err := a.replicateRecord(ctx, record, true); err != nil {
+			return err
+		}
 		return ErrNotFound
 	}
 	source, err := a.decode(ctx, record)

@@ -585,6 +585,63 @@ func TestArrayDedupRejectsMissingPartsAfterPartialRepair(t *testing.T) {
 	}
 }
 
+func TestArrayRepairConvergesPartialTombstone(t *testing.T) {
+	ctx := context.Background()
+	a, faults := testArray(t, "raid1", 2, 0, 0, 0)
+	const key = "chunks/partial-tombstone"
+	payload := []byte("delete must stay deleted after primary loss")
+	if err := a.PutImmutable(ctx, key, bytes.NewReader(payload), int64(len(payload))); err != nil {
+		t.Fatal(err)
+	}
+	indices := a.members(key)
+	// Let the primary publish the tombstone while the other member still has
+	// its old live record. Delete returns unavailable after that partial commit.
+	faults[indices[1]].failRecords.Store(true)
+	if err := a.Delete(ctx, key); err == nil {
+		t.Fatal("partial tombstone replication succeeded")
+	}
+	faults[indices[1]].failRecords.Store(false)
+	if err := a.Repair(ctx, key); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("repair of tombstoned object: %v", err)
+	}
+	// Without converging the tombstone, losing the primary exposes the member's
+	// old live record and resurrects the object.
+	faults[indices[0]].down.Store(true)
+	if _, err := a.Get(ctx, key); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("repair left a resurrectable live record: %v", err)
+	}
+}
+
+func TestArrayDeleteRetryCleansPartsAfterTombstone(t *testing.T) {
+	ctx := context.Background()
+	a, faults := testArray(t, "raid1", 2, 0, 0, 0)
+	const key = "chunks/delete-retry"
+	payload := []byte("remove every immutable part before reporting not-found")
+	if err := a.PutImmutable(ctx, key, bytes.NewReader(payload), int64(len(payload))); err != nil {
+		t.Fatal(err)
+	}
+	record, err := a.readRecord(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	indices := a.members(key)
+	faults[indices[1]].failParts.Store(true)
+	if err := a.Delete(ctx, key); err == nil {
+		t.Fatal("delete with one part failure succeeded")
+	}
+	faults[indices[1]].failParts.Store(false)
+	// The tombstone is already durable. Retrying Delete must still complete the
+	// pending part cleanup instead of returning ErrNotFound before trying.
+	if err := a.Delete(ctx, key); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("delete retry after tombstone: %v", err)
+	}
+	for pos, index := range indices {
+		if _, err := faults[index].Memory.Stat(ctx, record.partKey(pos)); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("member %d part %d survived delete retry: %v", index, pos, err)
+		}
+	}
+}
+
 func TestArrayInterruptedInitializationAndForeignReplacement(t *testing.T) {
 	ctx := context.Background()
 	first, second := &arrayFault{Memory: NewMemory()}, &arrayFault{Memory: NewMemory()}
