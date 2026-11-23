@@ -1,5 +1,6 @@
 # 当前阶段
 
+- 2026-11-23 `/data1` B 级扩展审计没有发现新的大块安全回收项：唯一明确 B 级批次仍是三个旧 Multi-Writer smoke evidence 根，5,708 entries/5,382 files/248,983,552 B 分配块，均为 clean detached worktree，除 ignored `src/bin` 无差异；formal benchmark 仍运行，因此保持 BLOCKED。新增确定失败产物 `cpfs-xfests-current-20261116` 只有 104 KiB；11.25 MiB 脏 evidence worktree、15 个 192 KiB scratch/patch/backup 和 102 个 560 KiB 无来源小文件均默认保留。详见[审计摘要](../../docs/data1-b-evidence-cleanup-audit-20261123.md)。
 - 2026-11-23 `c7cf0d6` 已将正式 old-singlewriter verifier 从报告自述提升为固定 Git object/checkout/27-stage/topology/时间顺序证明，55 项 verifier 与 37 项 compare 回归通过；`f584d45` 将 current benchmark 的 report/summary/stage-start 时间改为 RFC3339 纳秒，28+24 项 Python 回归通过。正式 3×3 仍由旧的整秒 producer `8f8c9b6` 运行，已有 r2 n10000 边界因量化进入 degraded/incomplete，不能补造为 PASS；新 producer 只约束后续正式复跑。
 - 2026-11-23 `39d19bb` 修复 replicated Apply 的幂等持久边界：新 seq 和已应用/更旧 seq 都走同一原生 `Syncer.Sync`，先前 Sync 失败不会被同 seq 重试误报为 durable。`fs/meta` 定向测试和 vet 通过；真实 weighted Bolt 测试证明成功 Apply 在原生 Sync 返回前不完成、同 seq live replay 仍再次 Sync，Sync 注入失败则 Raft fail closed 并保留原因。
 - 2026-11-23 `6bb232d` 增加显式 `DurableReplicatedCommitter` capability：仅 base 具有经 Scope 可穿透的原生 Syncer 时，`replica.Engine` 声明成功 Update 已同事务提交 edits+marker 并完成原生 Sync；未知/standalone/无 Syncer 保守返回 false。`fs/meta fs/replica` 全包测试、目标 vet 与 Pure Go build 通过。`fs/core` 的重复 barrier 跳过仍是未提交候选，必须完成同数据集 A/B 后才可提交或宣称吞吐收益。

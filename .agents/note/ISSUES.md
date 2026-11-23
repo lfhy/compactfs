@@ -1,5 +1,6 @@
 # 未完成验收
 
+- 2026-11-23 `/data1` 扩展审计没有新的自动 SAFE 大块：除 B 级三个 237.45 MiB smoke evidence 根外，明确失败产物仅 104 KiB，11.25 MiB 脏 evidence worktree 有独有 staged 内容，15 个 192 KiB scratch/patch/backup 和 102 个 560 KiB 无来源文件都不能自动删除。B 级当前被活动 formal benchmark 门禁阻塞；disk4 审计与未来归档都是当前数据所有者，不是垃圾。
 - 2026-11-23 旧正式 raw 由整秒 producer 生成，`c7cf0d6` 的严格时间量化会把至少一个 pair 判为 degraded/incomplete；这不是实际重叠，也不能用报告声明替代。`f584d45` 只修复后续纳秒输出，当前旧运行无法追溯升级，最终正式资格必须从新 HEAD 重跑并重新绑定固定 source/tree。
 - 2026-11-23 replicated Apply 的 Sync 失败会 fail closed：weighted Raft 将 Apply 错误标为 fatal、取消运行并需要重启/重建，不能在 live 节点直接重试恢复。`39d19bb` 保证重启后的幂等重放仍执行 Sync；当前证据只覆盖进程内注入，未覆盖真实介质 EIO、重启重放全程或掉电。`6bb232d` 的 capability 还要求未来引擎不得实现未同步 `AsyncUpdater` 且所有成功 Update 都经 `ApplyReplication`；违反该前提不得声明 capability。
 
