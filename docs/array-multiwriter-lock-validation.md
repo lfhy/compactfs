@@ -220,6 +220,31 @@ Local 成员目录，在主 Writer 已发布新 record 后把保存的旧 record
 最后发布，不证明旧二进制能在运行中与新 Writer 安全互操作；恢复仍要求停止全部 Writer 后由
 运维选择权威副本。
 
+## 2026-11-23 CPFSAO01 记录顺序负控
+
+本次在三个真实 Local 临时成员上通过普通 Array API 和故障注入构造混合记录：一份 part 保留的
+tombstone、两份不同的 live record；再以六种成员顺序覆盖 Get，另覆盖 Stat、List、Repair、
+Put/PutImmutable/Delete。不同 live record 以及不同 live 与 tombstone 并存不能证明先后，均必须
+fail closed，且测试重新读取每个成员的完整 record 字节确认零改动。只有运维在隔离目录显式把同一
+tombstone 代表覆盖掉一个 live 后，Repair 才可收敛；该操作不是自动选择，也不声称 tombstone 比
+live 更新。
+
+第二个 fixture 从已确认 live 记录出发，在全部成员确认 Delete（tombstone）和随后重建后，仅向
+指定 Local 成员回放旧 tombstone，验证 Get/Stat/Repair 拒绝并保留所有已确认 part。第三个 fixture
+让其中一个成员的 commit record 读取失败，验证可见副本仍可降级读，但 Repair/Delete/Put/Immutable
+在发布前均拒绝；成员恢复读取后，两个不同 representation 仍要求离线人工选择。
+
+```text
+CGO_ENABLED=0 GOWORK=off go test ./fs/backend -count=1
+CGO_ENABLED=1 GOWORK=off go test -race ./fs/backend \
+  -run 'TestArray(MixedLiveDivergence|TombstoneDivergence)' -count=3
+```
+
+两项均通过；普通包测试 7.193s，目标 race 1.201s。此证据是真实 Local 文件与完整 SHA/part 检查的
+进程内故障注入，不替代 `TestArrayDivergentLiveRecordsFromAnotherProcess` 的独立进程边界，也不
+覆盖物理掉电、SIGKILL 中间发布窗口、真实跨节点网络或全部 RAID/EC 布局。CPFSAO01、part key、
+superblock 和卷格式未改变；升级不需要磁盘迁移，但仍禁止旧二进制与新 Writer 并发修改。
+
 ## 边界
 
 - 跨进程条件性依赖叶 backend 的真实条件创建与 owner-safe 删除语义。Linux Local 与 S3
@@ -233,11 +258,13 @@ Local 成员目录，在主 Writer 已发布新 record 后把保存的旧 record
 - owner-safe release 只阻止旧 owner 的迟到释放误删新 marker。人工在旧 owner 仍在执行时
   删除锁并让新 owner 接管，旧 owner 已开始的其他数据或记录写入不会因此自动回滚；这不是
   在线接管协议。
-- 锁无法为 CPFSAO01 恢复 generation/epoch。修复后 `readRecord` 会比较全部可达选中成员的完整有效记录：
-  任一见到的 tombstone 优先以支持部分 Delete 收敛；所有 live 记录必须字节一致，否则读取、Stat、
-  Repair 和写入都返回 `ErrArrayUnavailable` 包裹的 `ErrArrayRecordDivergence`，并在修改前停止。
-  这是 fail-closed，不是“自动选择最新副本”。恢复必须停止所有 Writer，由运维按可信备份/版本
-  明确选择权威成员，再在隔离副本验证后执行 Repair；旧版本或历史分叉不得通过成员顺序静默裁决。
+- 锁无法为 CPFSAO01 恢复 generation/epoch。`readRecord` 会比较全部可达选中成员的完整有效记录：
+  只有 tombstone 与所有可观 live 记录的 representation 完全一致时，才作为部分 Delete 的中间态
+  优先收敛；不同 live 记录、或 tombstone 与不同 live 记录并存，均返回 `ErrArrayUnavailable`
+  包裹的 `ErrArrayRecordDivergence`。严格读取还要求每个选中成员的 record 可读可解析，避免未读
+  成员隐藏已确认数据；Stat、Repair、Put/PutImmutable/Delete 遇此立即停止。这是 fail-closed，不是
+  “自动选择最新副本”。恢复必须停止所有 Writer，由运维按可信备份/版本明确选择权威副本记录，
+  再在隔离副本验证后统一发布；旧版本或历史分叉不得通过成员顺序静默裁决。
 - 读取可并发；`Get` 在另一进程修改同一对象时可能返回暂时不可用，但不会把未完成 representation
   当成功数据返回。`Stat` 只做条件补齐，不做覆盖式提交。
 - 仍未实现失败上传孤立分片的自动 GC、跨节点物理 GC、在线 reshape 或真实掉电/torn-write
