@@ -49,6 +49,7 @@
 - symlink 是writer控制操作，readlink是reader查询；均通过已认证namespace和权威Gate。target用显式[]byte的JSON base64字段往返，Entry通用JSON不传target，保留非UTF8路径。Readlink可重新认证重试一次，Symlink结果未知不重放；既有inode数值相同也不允许跨namespace查目标。协议v13/v14拒绝旧客户端/服务端。
 
 - mknod是不可自动重放的writer mutation，CreateDevice按认证namespace及权威Gate保存rdev，reader只能查询。设备inode不允许OpenData、HTTP数据计划或STS；远端只复制设备号，不访问服务端的宿主设备。schema8默认/命名空间协议13/14显式拒绝旧协议。
+- `create`/`mknod`/`symlink` 在短锁 admission 与 `beginMutationLocked` 后移到锁外，仅 core namespace 提交目录项；它们不读取 handle/plan/lease 表。Quiesce 和全局同步会排空在飞提交，barrier 期间新 create 返回 `EBUSY`。见[namespace create 边界](../../../docs/server-namespace-create-lock-boundary-20261124.md)。
 
 - getxattr/listxattr是可重连重试的reader查询；setxattr/removexattr是不可重放的writer操作，按已认证namespace和权威Gate执行，活动direct租约拒绝修改。name/value使用[]byte控制字段和NUL名单，不能以JSON string/map损坏非UTF8；单值及名单最大64KiB，继续保持有界控制消息。security.capability在共享core处拒绝/隐藏，不能从RPC绕过；服务器仍为整卷角色权限，不声称有逐inode POSIX ACL。协议13/14匹配schema8/history07/batch6。
 

@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 `create`/`mknod`/`symlink` 已移出长 `Server.mu`：短锁完成 closed/quiesce/session 准入并计入 mutation，锁外由 core namespace 原子提交；Quiesce/filesystem sync 仍排空已准入 create，barrier 期间新 create 返回 `EBUSY`。真实 WebSocket/Local 测试覆盖阻塞 Create 时无关 create_data/symlink/lookup 进展、Quiesce 等待/拒绝和 symlink/char-device 属性；目标 `-count=5` 0.577s、race `-count=5` 1.747s、files 包 7.999s 通过。见[锁边界](../../docs/server-namespace-create-lock-boundary-20261124.md)。
+
 - 2026-11-24 远端 `inode.retain` 已移出长 `Server.mu`：短锁完成 closed/quiesce/session/预算准入并计入 mutation，锁外调用 core RetainInode，发布前再次复核服务、barrier、session epoch/closing/principal 和 reference+handle 预算；失败会关闭新建引用，成功才发布 handle。真实 WebSocket/Local 阻塞测试覆盖无关 CreateData/Lookup 进展、Quiesce 拒绝/排空与发布竞态，未链接 inode 证明弃用引用被再次关闭。目标 `-count=5` 0.067s、race `-count=5` 1.207s、files 包 8.012s 通过。见[锁边界](../../docs/server-inode-retain-lock-boundary-20261124.md)。
 
 - 2026-11-24 `/data1` 第四批清理完成：只读审计确认唯一可回收的 `>100 MiB` 草稿是被旧 `/cpfs` 挂载持有的 `compactfs-xfstests-full-5yu7jf78`。先正常卸载无打开用户的 `/cpfs`，PID 3157507 自然退出，再将该固定根 76,568 entries / 59,774 files / 1,348,085,319 逻辑字节复制到 disk4 隔离归档；archive 与独立非 reflink restore 均 `entries=76568` 全量验证，按清单/manifest/源 inode 精确删除后发布兼容 symlink。`/data1` used 减少 1,380,278,272 B、available 等量增加、IUsed 从 104,506 降至 27,939。`cpfs-xfs` 卷与配置保留，可在需要时重启；活跃 datanext2/tiered-vgpu 等仍未触碰。见[记录](../../docs/data1-cleanup-20261124d-report.md)。

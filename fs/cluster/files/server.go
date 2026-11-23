@@ -580,6 +580,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if method == "inode.retain" {
 		return s.handleInodeRetain(ctx, p, q)
 	}
+	if namespaceCreateOperation(method) {
+		return s.handleNamespaceCreate(ctx, p, q, method)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -607,21 +610,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 			return failure(fs.SetXattr(ctx, q.Inode, string(q.XattrName), q.XattrValue, q.XattrFlags)), nil
 		}
 		return failure(fs.RemoveXattr(ctx, q.Inode, string(q.XattrName))), nil
-	case "symlink":
-		e, err := fs.Symlink(ctx, q.Parent, q.Name, string(q.Target), q.UID, q.GID)
-		r := failure(err)
-		r.Entry = stripEntry(e)
-		return r, nil
-	case "mknod":
-		e, err := fs.CreateDevice(ctx, q.Parent, q.Name, q.Kind, q.Mode, q.UID, q.GID, q.Rdev)
-		r := failure(err)
-		r.Entry = stripEntry(e)
-		return r, nil
-	case "create":
-		e, err := fs.Create(ctx, q.Parent, q.Name, q.Kind, q.Mode, q.UID, q.GID)
-		r := failure(err)
-		r.Entry = stripEntry(e)
-		return r, nil
 	case "link":
 		if f := s.files[q.Inode]; f != nil && s.liveLease(f) {
 			return failure(syscall.EAGAIN), nil
