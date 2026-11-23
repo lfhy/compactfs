@@ -1,5 +1,9 @@
 # Multi-Writer 开发环境与基线
 
+## 2026-11-24 环境增量
+
+- `/data1` 完成第三批可恢复迁移：17 个已停止 CompactFS/测试工件根、2,150 entries、55,328,387 逻辑字节归档到 disk1 `data1-cleanup-20261124c.Cc2DEsZS`，archive 与独立 restore 均全量 verify，再替换为兼容 symlink。`/data1` observed used `2,175,740,792,832 → 2,175,682,560,000 B`，available `1,663,139,602,432 → 1,663,197,835,264 B`；`IUsed=104,506`（未保存精确 before inode，故不报告 delta）。`compactfs-xfstests-full-5yu7jf78` 被活进程 PID 3157507（`cpfs mount`）通过 stdout/stderr 引用，已从候选移除并保持运行。见[清理记录](data1-cleanup-20261124c-report.md)。
+
 ## 2026-11-23 环境增量
 
 - 2026-11-23 晚间实际检测：Linux `6.12.0-211.73.1.el10_2.x86_64`、2× Xeon Gold 6336Y / 96 逻辑 CPU、`MemTotal=461141080 kB`、Go `1.26.0`、Git `2.52.0`。`df -hT` 显示 `/data1` XFS 约 2.1 TiB used / 1.5 TiB available（60%），disk4 XFS 约 579 GiB used / 3.0 TiB available（17%）。已完成的历史跨盘清理是可恢复迁移，保留归档；其余活动或未知用户数据不因有空间需求而视为可删除。
