@@ -118,4 +118,3 @@ The remaining 2.286 TB used on `/data1` is not an unreviewed cleanup backlog.
 The latest read-only audit found no new large automatic-safe candidates; its
 major consumers are protected active/user data. Expanding into those paths
 requires explicit scope approval and a separate per-root archive migration.
-
