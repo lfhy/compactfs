@@ -1,6 +1,8 @@
 # 恢复与下一步
 
-- 2026-11-24 `file.close*` 的共享文件锁等待取消与 `session.close` 的会话级 closing/epoch/closeMu 路径均已修复并经真实 RPC/持久重开验证。下一步处理 `Quiesce` 仍持 `s.mu` 等待 `f.mu` 的全局阻塞，以及 reference Close、core Close 不响应 context 的边界；不得用 session.close 的保证外推。
+- 2026-11-24 当前 HEAD `34319c7`：Array 混合 tombstone fail-closed（`89d8526`）、`/data1` 46 根归档清理与尺寸图（`65a5333`/`50ec9f6`/`b3a8497`/`e93483a`/`7656620`）、HTTP 410→ESTALE（`33fcbd1`）、`session.close` 锁外关闭（`93a5691`/`1abfd1f`/`34319c7`）均已提交。`go vet ./...` 与 `CGO_ENABLED=0 go build` 在 HEAD 通过。下一步：等 100k evidence 自然结束后审计三件套/覆盖/清理；随后从该 HEAD 的干净 clone 跑 RAID/EC 八布局矩阵（`--root` 与 binary 必须在 disk4）与全仓 test/race/build，再更新矩阵；最后处理 `Quiesce` 持 `s.mu` 等 `f.mu`。
+
+- `TestMetadataReplicaServerAuthenticatedStreamCancelAndReopen` 的 2026-11-23 单次时序失败未复现：精确测试 `-count=300` 与整个 `TestMetadataReplica` 族 `-count=50` 均 PASS（4.835 s / 2.140 s）。仍保留为低概率观察，不删除断言。
 
 - 本步父提交 `7460e0a`；Stat、同 inode rename、报告修复、历史覆盖更正、HTTP 写计划进程内代次及 Array 混合 tombstone 均独立处理，并保留 `5098761` 失败证据。下一步处理 `file.close*` 服务端等锁取消及 `TestMetadataReplicaServerAuthenticatedStreamCancelAndReopen` 单次时序失败；保留用户已有 benchmark/verifier 文件和他人未提交 close 工作，不得混入本步。
 
