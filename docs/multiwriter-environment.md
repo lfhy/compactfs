@@ -2,6 +2,8 @@
 
 ## 2026-11-23 环境增量
 
+- 2026-11-23 `/data1` 六个注册 worktree 完成后实际 `df -B1`：used `2,281,070,055,424 B`、available `1,557,810,339,840 B`、IUsed `313,400`；disk4 used `590,697,467,904 B`、available `3,248,182,927,360 B`。该批仅回收约278 MiB，主体仍是受保护/活动数据，不应继续盲目扫描或删除。归档与 restore 都保留在 disk4，记录见[六 worktree 迁移](data1-six-worktree-relocation-20261123T123733Z.md)。
+
 - 2026-11-23 17:50 CST 左右人工空间审计在 `/data1` 的 relatime 挂载上使用普通 `du`、14 个候选根 `os.walk` 与 7 个内部 symlink `readlink`，可能更新被遍历目录和链接的访问时间；操作前 atime 未记录，不能确认变动数量或恢复原值。未对这些目录执行文件内容写入、迁移或删除；后续不把此次审计称为零元数据副作用。[记录](data1-manual-audit-atime-20261123.md)。
 
 - 2026-11-23 `/data1` 第二轮六组工件可恢复迁移已完成并独立复核 PASS：57 个顶层目录、861,807 文件、15,726 子目录、877,536 后代 entries、2,952,819,683 普通文件逻辑字节；原路径均为指向 disk2 归档 `/srv/compactfs-xfs/disk2/data1-relocate-20261123k.gwbftO/data1` 的绝对 symlink。`/data1` used `2,290,138,906,624 → 2,287,352,426,496`，净释放 `2,786,480,128 B`；inode `1,332,024 → 454,488`。四份比较均 PASS，861,807/861,807 文件通过原路径和直接归档两套完整 SHA，metadata/xattr/symlink 零差异；staging 已删除，无活动引用、worktree 或嵌套挂载。归档是当前数据所有者，不得删除。详见[迁移记录](data1-relocation-20261123k.md)与[精简 JSON](data1-relocation-20261123k-summary.json)。

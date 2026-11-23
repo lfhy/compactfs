@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 `/data1` 六个精确注册 worktree 已完成可恢复归档并解除注册：8,077 个普通文件、517 个子目录、262,458,810 logical bytes 与对应 Git admin 先归档到 disk4 `data1-six-worktrees-20261123T123733Z.5_xa4wrr`，并从独立 restore 副本全量校验；`SHA256SUMS` 独立复算 8,136/8,136 OK，源↔归档↔restore 的 size/SHA/mode/UID/GID/mtime/xattr 零差异。六个源根与六个 Git admin 均 ABSENT，精确注册为0，`/data1` used 减少291,856,384 B、inode 减少8,600。归档和 restore 是数据所有者，不得删除；详见[记录](../../docs/data1-six-worktree-relocation-20261123T123733Z.md)。
+
 - 2026-11-23 detached 性能根因步骤新增固定 CPU raw 单叶直写优化：客户端跳过编码前已无收益的 `direct.lookup`，由 `direct.prepare` 的 placement 权威查找负责既有 canonical Ref、容量 reservation 和三副本票据；`fpga-raw`、压缩和 CDC 多叶不变。无 wire/卷格式/同步/fencing/RF3 改动。独立 RPC observer 和 raw 去重回归、`fs/cluster/files` 普通/目标 race 通过；同数据集进程内 1 KiB/4 KiB 微基准交错两轮，candidate median 分别约快 3.71%/4.57%，alloc/op 约少 8.2%。完整三 Meta/c=1..32 和正式 benchmark 未运行，见[记录](../../docs/direct-raw-write-preprobe-20261123.md)。
 
 - 2026-11-23 MinLZ 单 CPU 解码栈溢出已修复：上游 `Reader.WriteTo` 固定按 `runtime.NumCPU` 选择并发，CPUs=1 时 `DecodeConcurrent(1)` 再经 `io.CopyBuffer` 重入同一 `WriteTo`。实现改为受 `GOMAXPROCS` 上限 8 的有界并行；单 worker 以只暴露 `Read` 的包装走复制路径。`GOMAXPROCS=1` 全 MinLZ 测试、`codec/decoder`、`fs/chunk` 与目标 race 通过；格式/卷兼容不变。

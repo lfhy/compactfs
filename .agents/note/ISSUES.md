@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 `/data1` 六个 worktree 的清理是跨盘可恢复迁移，不是物理擦除：归档和 restore 副本都位于 disk4，仍占用约589,520,896 B；设备丢失会同时失去这两个副本。活动扫描只覆盖当前 mount namespace 可达 FD/进程/挂载，不能排除其他 namespace、非主线程私有 fd、源外 unlink 硬链接或检查后的新引用。报告中的 `CLEANUP-RESULT.sha256sums_ok=8132` 是最终四个 archive record 加入前的快照；独立复核当前 `SHA256SUMS` 为8,136/8,136 OK。详见[迁移报告](../../docs/data1-six-worktree-relocation-20261123T123733Z.md)。
+
 - 2026-11-23 fixed raw 单叶跳过预探测仅有进程内 1 KiB/4 KiB 同数据集 A/B，且与 disk4 串行任务共享主机；不能作为三 Meta/RF3 端到端收益或 c>1 扩展性结论。当前主要串行点仍是 `Server.handle` 对几乎所有控制 RPC 持 `s.mu`，并跨越 Store/Raft/Sync；正式集群矩阵和该锁的细分尚未完成。
 
 - 2026-11-23 约 19:09–19:12 CST 又对 `/data1` 递归 `du` 两次并读取顶层链接，可能改变目录/链接 atime；原值未知，不能恢复。隔离 benchmark 临时 mesh key 再次出现在工具输出中，不得重复打印或提交；在运行结束后确认自有进程和监听停止。同期六个未限优先级的 Go/Python 定向测试与 benchmark 重叠，可能影响性能，须限定结论。见[审计记录](../../docs/data1-manual-audit-atime-20261123.md)。
