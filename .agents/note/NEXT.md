@@ -1,7 +1,7 @@
 # 恢复与下一步
 
 - 2026-11-23 clean `f97823c` cap1m 已 PASS 并资格化（51 checks、1M 文件、0 目录、c=32 seed/lookup/stat 与 c=1 list）。benchmark 已停止，当前无该证据根进程/端口。下一步严格串行：先审查并 cherry-pick 数据 PUT inventory 候选 `10fbaa0`，重跑 `./fs/cluster/data`、目标 race、placement/backup 和 vet；再审查 old-singlewriter harness 五提交并做 dry-run/真实对比；随后用 `--cpu-trigger first-data-write` 运行真实 Data pprof，最后执行全仓 test/vet/build、race 和兼容 smoke。任何新代码变化后不得沿用 cap1m 原始身份；性能前后对比必须使用同一数据集和真实命令/SHA。
-- 2026-11-23 Data PUT inventory 单提交候选尚无真实集群或性能证据。cap1m 与 disk4 重载结束后，从候选 commit 的 clean detached worktree 构建，先用相同 smoke 数据验证普通新对象/已存在对象仍成功、manifest 或产品日志不出现失败，再单独做同数据/同二进制前后的 fsync/latency 对照；不得把 bbolt transaction 计数下降直接当吞吐收益。短 TTL、慢发布、取消、发布失败、重启 descriptor-only 扫描和 GC 仍须在实际配置下抽验。当前未 cherry-pick 或 push。
+- 2026-11-23 Data PUT inventory 已合入 `5a604c4` 并有真实 smoke A/B，但端到端结果中性（-1.94%～+0.88%），不能声称吞吐提升。下一步审查并 cherry-pick old-singlewriter harness 五提交，先在无其他重负载时做 dry-run 校验来源/命令/哈希，再用新隔离报告目录显式 `--execute` 运行旧版单 Writer 与 distributed c=1 的配对矩阵；不得把 distributed c=1 或当前 cap1m 冒充旧版单 Writer。随后进行真实 Data pprof、最终全仓门禁和兼容 smoke。证据见[A/B 记录](../../docs/multiwriter-data-put-inventory-ab.md)与[精简 JSON](../../docs/multiwriter-data-put-inventory-ab.json)。
 
 - 2026-11-23 `/data1` 顶层散落测试工件已完成可恢复清理，264 文件/3,767,923 B，df used 减少 6,316,032 B、inode -264；继续仅在明确未引用/未打开且属于测试工件时清理小文件，不把 54 个引用项或用户/AI/FPGA 主体纳入自动 SAFE。后续 benchmark/profile/证据继续写 disk1–disk4，不回 `/data1`。证据见[清理记录](../../docs/data1-loose-cleanup-20261123i.md)与[精简 JSON](../../docs/data1-loose-cleanup-20261123i-summary.json)。
 

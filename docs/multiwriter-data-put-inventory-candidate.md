@@ -1,8 +1,9 @@
 # Data PUT inventory 提交候选
 
-> 状态：实现与真实 Local/bbolt 单元回归完成；未启动三 Meta/RF3 Data，也未运行
-> benchmark、FUSE 或 RAID。本文是正确性和提交次数候选记录，不是吞吐优化前后证据，
-> 更不是性能资格。
+> 状态：已合入 `5a604c4`；真实 Local/bbolt 单测、目标 race、placement/backup 与 vet 通过，并在
+> 同一 smoke 数据集上完成三次优化前/三次优化后的真实三 Meta/RF3 Data A/B。A/B 证明
+> 默认 catalog 提交降至一次且正确性保持，但没有观察到可区分的端到端吞吐提升。
+> 结论与原始 SHA 见 [A/B 记录](multiwriter-data-put-inventory-ab.md)及[精简 JSON](multiwriter-data-put-inventory-ab.json)。
 
 ## 当前路径
 
@@ -94,7 +95,16 @@ GOWORK=off CGO_ENABLED=0 go test ./fs/cluster/placement ./fs/cluster/backup -cou
 GOWORK=off CGO_ENABLED=0 go vet ./fs/cluster/data
 ```
 
-本证据不包含真实请求延迟、fsync 耗时、吞吐前后对比、真实进程 SIGKILL 或三节点集群。
-短 TTL 和慢发布由真实 HTTP、Local backend 与 bbolt 驱动，但发布失败通过可控后端包装
-注入；它不改变 Local 的实际持久化路径之外的产品安全结论。后续性能结论仍需在无
-cap1m 重载的窗口用同一数据、同一二进制/commit 基线和独立验收验证。
+合入后实际结果：`TestPUT|TestPUTCancel` 连跑 3 次 9.217s PASS，完整包 4.301s PASS，
+目标 race 5.515s PASS，placement/backup 3.040s/1.525s PASS，vet PASS。
+
+真实 smoke A/B 使用 clean `b5573c7` 基线二进制与 clean `5a604c4` 优化二进制，每个三个新
+集群；六个 run 全部成功、owned 进程和动态端口清零。默认 catalog 提交从 2 次降到 1 次，
+但 `seed-smoke-data`、write、random write、append 和 chunk write 的 median 变化在
+-1.94%～+0.88%，没有可区分的吞吐收益。详细 P50/P95/P99、CPU/RSS/GC 观察、命令和
+12 个 report/summary/manifest SHA 见 [A/B 记录](multiwriter-data-put-inventory-ab.md)。
+
+本证据仍不包含真实请求 fsync 耗时、Raft commit latency、真实进程 SIGKILL、物理掉电或
+RAID/EC；短 TTL 和慢发布由真实 HTTP、Local backend 与 bbolt 驱动，但发布失败通过可控
+后端包装注入。由于端到端收益未被证明，不能把该提交称为已经验证的吞吐优化，更不能把它
+用于放宽持久化或一致性边界。

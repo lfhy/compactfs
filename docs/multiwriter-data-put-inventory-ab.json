@@ -1,0 +1,178 @@
+{
+  "version": 1,
+  "kind": "multiwriter-data-put-inventory-ab",
+  "date": "2026-11-23",
+  "status": "pass",
+  "performance_conclusion": "neutral",
+  "question": "Does skipping the redundant post-publication inventory bbolt commit improve end-to-end smoke data writes without changing correctness?",
+  "answer": "Correctness remained intact and the catalog path uses one commit for the default case, but no material end-to-end throughput improvement was observed in three smoke runs per side.",
+  "source": {
+    "before_commit": "b5573c789bb78665e2ad702f80d0e331f69749df",
+    "after_commit": "5a604c48f95555a5f9f0c25fe23723c9e03b2539",
+    "before_binary_sha256": "5c37f006bae15f72b232717b181c532dbc6a5eefa09f97d2528685eddb3f6db0",
+    "after_binary_sha256": "da3619d0ad2a61b98cabe1591fc0c02f8d42f22f8e49fa6828e7e0eabbd167da",
+    "go": "go1.26.0 linux/amd64",
+    "cgo_enabled": "0",
+    "clean_source": true
+  },
+  "method": {
+    "profile": "smoke",
+    "runner": "scripts/benchmark-multiwriter.py",
+    "runs_per_side": 3,
+    "payload_files": 1000,
+    "payload_bytes": 65536,
+    "topology": "single shared host, loopback TCP, one Gateway, independent Auth, three Meta Raft voters, three independent RF3 Local Data processes",
+    "codec": "raw",
+    "chunk_size": "1MiB",
+    "writeback": false,
+    "sync_mode": "backend",
+    "route": "Gateway proxy",
+    "ordering": "before1-before3 then after1-after3, not interleaved or randomized",
+    "evidence_root": "/srv/compactfs-xfs/disk1/cpfs-data-inventory-ab-kDPtCl"
+  },
+  "catalog_commits": {
+    "default_new_object": 1,
+    "default_existing_object": 1,
+    "short_ttl_or_slow_publication": 2,
+    "failed_or_canceled_after_descriptor": 1,
+    "canceled_before_descriptor": 0,
+    "evidence": "real HTTP, backend.Local and bbolt transaction-id delta tests in fs/cluster/data/put_inventory_test.go"
+  },
+  "results_median": [
+    {
+      "stage": "seed-smoke-data",
+      "before_ops_per_second": 55.588,
+      "after_ops_per_second": 55.234,
+      "delta_percent": -0.64,
+      "before_MiB_per_second": 3.474,
+      "after_MiB_per_second": 3.452,
+      "before_p50_us": 534213,
+      "before_p95_us": 555796,
+      "before_p99_us": 589815,
+      "after_p50_us": 534213,
+      "after_p95_us": 566912,
+      "after_p99_us": 601611
+    },
+    {
+      "stage": "smoke-write-c1",
+      "before_ops_per_second": 48.87,
+      "after_ops_per_second": 49.149,
+      "delta_percent": 0.57,
+      "before_MiB_per_second": 3.054,
+      "after_MiB_per_second": 3.072,
+      "before_p50_us": 20356,
+      "before_p95_us": 22034,
+      "before_p99_us": 22475,
+      "after_p50_us": 20356,
+      "after_p95_us": 22034,
+      "after_p99_us": 22475
+    },
+    {
+      "stage": "smoke-write-c2",
+      "before_ops_per_second": 57.3,
+      "after_ops_per_second": 56.171,
+      "delta_percent": -1.97,
+      "before_MiB_per_second": 3.581,
+      "after_MiB_per_second": 3.511,
+      "before_p50_us": 34745,
+      "before_p95_us": 37609,
+      "before_p99_us": 39911,
+      "after_p50_us": 35440,
+      "after_p95_us": 38362,
+      "after_p99_us": 40710
+    },
+    {
+      "stage": "smoke-randomwrite-c2",
+      "before_ops_per_second": 71.538,
+      "after_ops_per_second": 70.741,
+      "delta_percent": -1.11,
+      "before_MiB_per_second": 4.471,
+      "after_MiB_per_second": 4.421,
+      "before_p50_us": 27945,
+      "before_p95_us": 29655,
+      "before_p99_us": 30853,
+      "after_p50_us": 27945,
+      "after_p95_us": 30248,
+      "after_p99_us": 32741
+    },
+    {
+      "stage": "smoke-append-c1",
+      "before_ops_per_second": 58.105,
+      "after_ops_per_second": 58.616,
+      "delta_percent": 0.88,
+      "before_MiB_per_second": 0.227,
+      "after_MiB_per_second": 0.229,
+      "before_p50_us": 17033,
+      "before_p95_us": 19182,
+      "before_p99_us": 22034,
+      "after_p50_us": 17033,
+      "after_p95_us": 19182,
+      "after_p99_us": 21179
+    },
+    {
+      "stage": "smoke-append-c2",
+      "before_ops_per_second": 61.482,
+      "after_ops_per_second": 61.302,
+      "delta_percent": -0.29,
+      "before_MiB_per_second": 0.24,
+      "after_MiB_per_second": 0.239,
+      "before_p50_us": 32741,
+      "before_p95_us": 34745,
+      "before_p99_us": 36149,
+      "after_p50_us": 32741,
+      "after_p95_us": 34745,
+      "after_p99_us": 36149
+    },
+    {
+      "stage": "smoke-chunkwrite-c2",
+      "before_ops_per_second": 42.73,
+      "after_ops_per_second": 41.901,
+      "delta_percent": -1.94,
+      "before_MiB_per_second": 42.73,
+      "after_MiB_per_second": 41.901,
+      "before_p50_us": 37609,
+      "before_p95_us": 45846,
+      "before_p99_us": 45846,
+      "after_p50_us": 37609,
+      "after_p95_us": 47698,
+      "after_p99_us": 47698
+    }
+  ],
+  "raw_ranges": {
+    "seed-smoke-data": {"before": [55.153, 55.588, 55.703], "after": [54.714, 55.234, 55.409]},
+    "smoke-write-c1": {"before": [48.428, 48.87, 49.299], "after": [48.679, 49.149, 49.518]},
+    "smoke-write-c2": {"before": [55.492, 57.3, 57.452], "after": [56.117, 56.171, 57.247]},
+    "smoke-randomwrite-c2": {"before": [69.802, 71.538, 71.688], "after": [70.433, 70.741, 71.39]},
+    "smoke-append-c1": {"before": [57.928, 58.105, 58.385], "after": [58.22, 58.616, 58.901]},
+    "smoke-append-c2": {"before": [61.231, 61.482, 61.556], "after": [61.105, 61.302, 61.488]},
+    "smoke-chunkwrite-c2": {"before": [42.349, 42.73, 44.265], "after": [41.534, 41.901, 42.881]}
+  },
+  "resource_observations": {
+    "cpu_seconds_are_sampled_process_sum_not_per_server": true,
+    "seed_smoke_data_median_cpu_seconds_before_after": [60.05, 59.52],
+    "write_c1_median_cpu_seconds_before_after": [55.13, 55.58],
+    "write_c2_median_cpu_seconds_before_after": [56.22, 56.02]
+  },
+  "validation": {
+    "all_six_runs_success": true,
+    "still_running_owned_all": 0,
+    "ports_still_listening_all": 0,
+    "data_checksums": "all harness data and correctness checks passed",
+    "target_tests": "data PUT/cancel count=3, package, race, placement/backup and vet all passed after cherry-pick"
+  },
+  "artifacts": [
+    {"run": "before1", "report_sha256": "35f65a1590bea68c5f3f8f6c384ccb7a27152c199e03de690bc2288d8febcbbe", "summary_sha256": "c839a382a73c7938fa40e98b308055eb9d78d24c66dea2019c9b25807bce74af", "manifest_sha256": "987766e245bfad52e45da12f0cf8d89dd3955f7f841036c5cead181c9856adc6"},
+    {"run": "before2", "report_sha256": "a8b1e94c653cf1bd332f5bcbc132db208b9a878173bc4e8164093f9824acbdcd", "summary_sha256": "5cee6c2ac3c08f03f1908d74f453f0aee8e4eb5d5ab8c1ccfddc5d0fe6ce99f5", "manifest_sha256": "5ca7ecb18bc55a42e95ae6a02444e52a364233d5739f9daef8012638aceed8e9"},
+    {"run": "before3", "report_sha256": "3469843491eb17885be1b61aa487c5443967d60b5229ef25f2869194a621bd2a", "summary_sha256": "bdc0735f3d16afa044aa1dfbdeb02b7aa989b324da197c9d2de49f00ad335a1c", "manifest_sha256": "ab56353fea598b4fe45e122450385326ca2f8b9949bc1025fb1a8c7ea7342dd0"},
+    {"run": "after1", "report_sha256": "76b5358cb638b0feb4af4e2864f42e979d1ec3226aa19e0da258744989b3a45a", "summary_sha256": "0f398288a1cca056717e2f480297e4e05b49a2aa770fac5b2802e8dfd2a5aee7", "manifest_sha256": "eb1808475ff05ad67c447a512cad41782d647baaf8288ddb93593eef038ec1a4"},
+    {"run": "after2", "report_sha256": "1852163bbeb0966f3f77fbddf92877506b292a280158ab9fbbb6fed3d46dbb75", "summary_sha256": "4445c637465d92d1b93abf65a47309171189b39af57903354584e7b73cce8b2f", "manifest_sha256": "c9798543264a332df1bf9cb238753c1d9d0620146609087b2d42734edec03937"},
+    {"run": "after3", "report_sha256": "14aad069dc86f21e307cdd6ea8746af36f6a96ff40e59aa2c01b2410395c46fe", "summary_sha256": "692d2f0a7cc5c709adb2c176f372d073570eaf2cd5872e62b20322e3392226dd", "manifest_sha256": "9b4addb373fe8a77b3b43de6ae6cc5fe6925a7afe66bd9c5df6083a106f55bdb"}
+  ],
+  "boundaries": [
+    "Smoke scale is 1000 x 64 KiB, not a 100k or 1M data throughput matrix.",
+    "Shared-host loopback and sequential before/after ordering do not support isolated peak or statistical-significance claims.",
+    "Host-wide /sys/class/net counters include unrelated traffic and double-count loopback; they are not application payload throughput.",
+    "No Raft commit latency, fsync latency, Data CPU profile, SIGKILL, physical power loss, RAID/EC or cross-host result is claimed.",
+    "The one-commit catalog reduction is proved by bbolt transaction IDs, not by a measured end-to-end speedup."
+  ]
+}
