@@ -283,6 +283,18 @@ def _close_errors_are_empty(value, required=False):
     )
 
 
+def _observation_errors_are_empty(value):
+    # The Go fixture uses omitempty, so successful events omit this field.
+    # A present field must be an empty JSON array; any reported observation
+    # invalidates the event even if the primary action otherwise succeeded.
+    if not isinstance(value, dict):
+        return False
+    if "observation_errors" not in value:
+        return True
+    errors = value["observation_errors"]
+    return isinstance(errors, list) and not errors
+
+
 def _cold_consistency_ok(cold):
     consistency = cold.get("consistency") if isinstance(cold, dict) else None
     if not isinstance(consistency, dict):
@@ -1026,6 +1038,8 @@ def validate_event(payload, event, token, case, scenario, runner=False):
     for key, value in required.items():
         if payload.get(key) != value:
             raise HarnessError("event {} identity mismatch at {}".format(event, key))
+    if not _observation_errors_are_empty(payload):
+        raise HarnessError("event {} contains observation_errors".format(event))
     if "close_errors" in payload and not _close_errors_are_empty(payload):
         raise HarnessError("event {} contains close_errors".format(event))
     return payload
@@ -1417,6 +1431,10 @@ def require_safe_drop_reset():
 
 def evaluate_verdict(scenario, case, baseline, operation, fault, cold, complete=None):
     complete = complete or {}
+    observation_errors_empty = all(
+        _observation_errors_are_empty(event)
+        for event in (baseline, operation, fault, cold, complete)
+    )
     if case == "namespace":
         classification = classify_namespace_cold(scenario, baseline, operation, cold)
     elif case == "snapshot":
@@ -1497,6 +1515,7 @@ def evaluate_verdict(scenario, case, baseline, operation, fault, cold, complete=
         )
         real_eio_scope = False
         whole_fault_scope = drop_scope
+    harness_success = harness_success and observation_errors_empty
     return {
         "case": case,
         "scenario": scenario,
@@ -1505,6 +1524,7 @@ def evaluate_verdict(scenario, case, baseline, operation, fault, cold, complete=
         "action_returned_error": action_error,
         "action_reported_eio": action_eio,
         "operation_success_receipt": receipt_success,
+        "observation_errors_empty": observation_errors_empty,
         "post_fault_fail_closed": post_fault_closed,
         "post_fault_probe_policy_ok": post_fault_policy_ok,
         "real_block_eio_active_for_public_action_window": real_eio_scope,

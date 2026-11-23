@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 Authority 块层 runner 已拒绝非空 `observation_errors`，但这只是报告门禁修复。真实运行前仍缺：drop-writes sentinel/故障效力控制、由实际 mountinfo/dm/backing 观测派生的 reset proof、对 compare-old-singlewriter/legacy、VM、NBD、arrays、gateway、weighted 等活动负载的完整预检（并避免误判 runner 祖先 shell），以及不导入 runner 的独立 report/sidecar verifier。不能以 Python 44 项静态测试或本次修复宣称真实块层 PASS。
+
 - 2026-11-23 源码级评估确认超级块 v2 不是在线旧 Writer fencing：它能让旧进程下次打开/检查时报 layout mismatch，但已打开旧 Writer 可在最后一次检查与 primary record 发布之间留下迟到 `CPFSAO01` 记录，新 Reader 仍会接受。RAID1/RAID5/EC 和 primary 旋转也不存在部分成员升级顺序能关闭该窗口。因此第 23 项仍未闭合；真正要求是停写并确认旧进程退出，或由存储服务撤销其写权限/凭据，不能把 metadata lock、owner marker 或格式升级单独外推为撤销机制。当前没有修改数组格式。
 
 - 2026-11-23 `/data1` 第 m 轮清理是跨盘可恢复迁移，不是物理擦除：11 父路径已删除，内容在 disk4 归档 `/srv/compactfs-xfs/disk4/data1-safe-ab-20261123m.3nYyzuIv`；该归档现在是数据所有者，不得删除。B 级 4 个 profile 只能从归档或重新采样恢复；A 级 7 文件另有 Git 内容副本，但原文件名/位置也只由归档保留。`/data1` 仅实测减少 192,512 B、15 inode，剩余 2.286 TB 仍是受保护用户/AI/FPGA/xfstests/Multi-Writer 证据与活动数据，不能把“没有新的自动 SAFE 大块”写成 `/data1` 已清空或存在可无条件删除的数据。

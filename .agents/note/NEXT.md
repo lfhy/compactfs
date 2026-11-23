@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 Authority 块层真实矩阵前继续补齐 fail-closed 门禁：非空 `observation_errors` 已拒；下一步必须加入独立 drop-writes sentinel/效力控制、从实际 unmount/mountinfo/dm/backing 观测派生 reset proof，并扩展 ACTIVE_WORKLOAD_MARKERS 覆盖 compare-old-singlewriter/legacy、VM、NBD、arrays、gateway、weighted 等，同时避免把启动 runner 的祖先 shell 误报为活动负载。完成后补独立 report verifier，再等待所有 benchmark/FUSE/RAID/块层负载退出，串行执行 2 case ×2 scenario ×3 轮。
+
 - 2026-11-23 正式 3×3 结束后，使用新提交的 verifier 重新计算 `rename`/`delete`/`sync_reopen` 的 `ceil(scale/1024)`（1k/10k/100k 为 1/10/98），不得沿用旧 smoke 的固定 1 结论。仍需先读取最终报告和原始 stage 确认实际计数；若 client 或抽查间隔变化，必须同步 verifier、文档和独立常量测试后再验证。
 
 - 2026-11-23 旧 Writer 的“v2 superblock”仅可作为离线升级门禁，不能 fence 已打开旧进程；不要在最终文档或验收中把它写成在线互操作安全。若未来实现，必须先完成停写/凭据撤销外部屏障、journal/备份、v1→v2 显式迁移、部分成员崩溃恢复、Repair/初始化拒绝隐式升级、Afero fail-closed、S3 条件写能力和 Local RAID1/RAID5/EC/旧 helper 真实混跑。当前不修改数组格式，保持旧卷兼容。

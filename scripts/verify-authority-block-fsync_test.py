@@ -285,6 +285,63 @@ class EventStateMachineTest(unittest.TestCase):
                 payload, "baseline-ready", "a" * 32, "snapshot", "fsync-error"
             )
 
+    def test_observation_errors_missing_and_empty_are_compatible_for_all_events(self):
+        token = "b" * 32
+        for event in (
+            "baseline-ready",
+            "operation-result",
+            "inject-complete",
+            "cold-verify-ok",
+        ):
+            base = {
+                "format": RUNNER.TEST_FORMAT,
+                "event": event,
+                "token": token,
+                "case": "namespace",
+                "scenario": "fsync-error",
+            }
+            for observation_errors in (None, []):
+                with self.subTest(event=event, observation_errors=observation_errors):
+                    payload = dict(base)
+                    if observation_errors is not None:
+                        payload["observation_errors"] = observation_errors
+                    self.assertEqual(
+                        RUNNER.validate_event(
+                            payload,
+                            event,
+                            token,
+                            "namespace",
+                            "fsync-error",
+                        ),
+                        payload,
+                    )
+
+    def test_nonempty_observation_errors_fail_every_test_event(self):
+        token = "c" * 32
+        for event in (
+            "baseline-ready",
+            "operation-result",
+            "inject-complete",
+            "cold-verify-ok",
+        ):
+            payload = {
+                "format": RUNNER.TEST_FORMAT,
+                "event": event,
+                "token": token,
+                "case": "namespace",
+                "scenario": "fsync-error",
+                "observation_errors": ["read namespace marker: input/output error"],
+            }
+            with self.subTest(event=event):
+                with self.assertRaisesRegex(RUNNER.HarnessError, "observation_errors"):
+                    RUNNER.validate_event(
+                        payload,
+                        event,
+                        token,
+                        "namespace",
+                        "fsync-error",
+                    )
+
 
 class ColdClassificationTest(unittest.TestCase):
     def namespace_cold(
@@ -396,6 +453,56 @@ class ColdClassificationTest(unittest.TestCase):
         self.assertTrue(verdict["storage_contract_violation"])
         self.assertFalse(verdict["product_durability_success"])
         self.assertFalse(verdict["harness_success"])
+
+    def _passing_fsync_events(self):
+        return {
+            "baseline": self.namespace_baseline(),
+            "operation": {
+                "action_success": False,
+                "action_eio": True,
+            },
+            "fault": {
+                "eio_table_before_action": True,
+                "eio_table_after_action": True,
+                "raw_probe_eio": True,
+                "post_fault_fail_closed": True,
+            },
+            "cold": self.namespace_cold(
+                {"before": present(), "after": absent()}
+            ),
+            "complete": {"close_errors": []},
+        }
+
+    def test_verdict_accepts_missing_and_empty_observation_errors(self):
+        events = self._passing_fsync_events()
+        missing = RUNNER.evaluate_verdict(
+            "fsync-error", "namespace", **events
+        )
+        self.assertTrue(missing["observation_errors_empty"])
+        self.assertTrue(missing["harness_success"])
+        for name in events:
+            with self.subTest(event=name):
+                mutated = {key: dict(value) for key, value in events.items()}
+                mutated[name]["observation_errors"] = []
+                verdict = RUNNER.evaluate_verdict(
+                    "fsync-error", "namespace", **mutated
+                )
+                self.assertTrue(verdict["observation_errors_empty"])
+                self.assertTrue(verdict["harness_success"])
+
+    def test_verdict_rejects_nonempty_observation_errors_in_any_event(self):
+        events = self._passing_fsync_events()
+        for name in events:
+            with self.subTest(event=name):
+                mutated = {key: dict(value) for key, value in events.items()}
+                mutated[name]["observation_errors"] = [
+                    "read namespace marker: input/output error"
+                ]
+                verdict = RUNNER.evaluate_verdict(
+                    "fsync-error", "namespace", **mutated
+                )
+                self.assertFalse(verdict["observation_errors_empty"])
+                self.assertFalse(verdict["harness_success"])
 
     def snapshot_fixture(
         self,
