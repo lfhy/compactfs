@@ -62,6 +62,206 @@ class StageNormalizationTest(unittest.TestCase):
             COMPARE.stage_index({"stages": [stage]}, legacy=True)
 
 
+class ProvenanceTest(unittest.TestCase):
+    def test_remote_sanitization_removes_credentials_and_url_secrets(self):
+        cases = {
+            "https://token@example.com/org/repo.git?access_token=secret":
+                "https://example.com/org/repo.git",
+            "ssh://user:password@[2001:db8::1]:2222/org/repo.git#fragment":
+                "ssh://[2001:db8::1]:2222/org/repo.git",
+            "git@github.com:lfhy/compactfs.git":
+                "github.com:lfhy/compactfs.git",
+            "user@[2001:db8::2]:org/repo.git":
+                "[2001:db8::2]:org/repo.git",
+            "/srv/local@archive/repository":
+                "/srv/local@archive/repository",
+        }
+        for remote, expected in cases.items():
+            with self.subTest(remote=remote):
+                self.assertEqual(COMPARE.sanitize_remote(remote), expected)
+
+    def test_legacy_link_flags_bind_source_and_harness_identity(self):
+        legacy = {"commit": "a" * 40, "tree": "b" * 40}
+        provenance = {"harness_go_sha256": "c" * 64}
+        flags = COMPARE.legacy_link_flags(legacy, provenance, "legacy-aaaaaaaaaaaa")
+        self.assertIn(f"-X main.buildSourceCommit={legacy['commit']}", flags)
+        self.assertIn(f"-X main.buildSourceTree={legacy['tree']}", flags)
+        self.assertIn(f"-X main.buildHarnessSHA={provenance['harness_go_sha256']}", flags)
+        self.assertIn("-X main.buildVariant=legacy-aaaaaaaaaaaa", flags)
+
+    def test_legacy_report_rejects_every_linker_provenance_mismatch(self):
+        legacy_commit = "d" * 40
+        binary = {
+            "embedded_provenance": {
+                "source_commit": legacy_commit,
+                "source_tree": "e" * 40,
+                "harness_sha256": "f" * 64,
+                "variant": "legacy-dddddddddddd",
+            }
+        }
+        args = type("Args", (), {"legacy_commit": legacy_commit})()
+        report = {
+            "success": True,
+            "source_commit": legacy_commit,
+            "build_source_commit": legacy_commit,
+            "build_source_tree": "e" * 40,
+            "build_harness_sha256": "f" * 64,
+            "build_variant": "legacy-dddddddddddd",
+        }
+        COMPARE.validate_legacy_report(report, binary, args)
+        for field in (
+            "build_source_commit", "build_source_tree",
+            "build_harness_sha256", "build_variant",
+        ):
+            mutated = dict(report)
+            mutated[field] = "wrong"
+            with self.subTest(field=field):
+                with self.assertRaises(COMPARE.CompareError):
+                    COMPARE.validate_legacy_report(mutated, binary, args)
+        mutated = dict(report, success=False)
+        with self.assertRaises(COMPARE.CompareError):
+            COMPARE.validate_legacy_report(mutated, binary, args)
+
+    def test_round_summary_records_real_binary_sha_not_harness_sha(self):
+        stage = {
+            "action": "stat", "scale": 1000, "concurrency": 1, "setup_only": False,
+            "failures": 0, "errors": [], "operations": 1000, "bytes": 0,
+            "ops_per_second": 100, "MiB_per_second": 0,
+            "p50_us": 10, "p95_us": 20, "p99_us": 30,
+        }
+        entry = {
+            "variant": "legacy", "round": 1, "scale": 1000,
+            "report_path": "/tmp/report.json", "report_sha256": "1" * 64,
+            "binary_sha256": "2" * 64, "harness_source_sha256": "3" * 64,
+            "binary_source_commit": "4" * 40, "binary_source_tree": "5" * 40,
+            "report": {"success": True, "stages": [stage], "disk_usage": {}},
+        }
+        summary = COMPARE.summarize_round(entry, legacy=True)
+        self.assertEqual(summary["binary_sha256"], "2" * 64)
+        self.assertEqual(summary["harness_source_sha256"], "3" * 64)
+        self.assertNotEqual(summary["binary_sha256"], summary["harness_source_sha256"])
+
+        entry["variant"] = "current"
+        entry["client_sha256"] = "6" * 64
+        entry["report"] = {
+            "success": True,
+            "stages": [{
+                "action": "sync_reopen", "scale": 1000, "concurrency": 1,
+                "setup_only": False, "failures": 0, "errors": [],
+                "operations": 1, "bytes": 0, "ops_per_second": 1,
+                "p50_us": 1, "p95_us": 2, "p99_us": 3,
+            }],
+            "usage_checkpoints": [{
+                "label": "oldcmp-c1-n1000-legacy-equivalent",
+                "objects": 1, "apparent_bytes": 1, "allocated_bytes": 1,
+            }],
+        }
+        current = COMPARE.summarize_round(entry, legacy=False)
+        self.assertEqual(current["binary_sha256"], "2" * 64)
+        self.assertEqual(current["client_binary_sha256"], "6" * 64)
+        self.assertIn(("sync", 1000), current["stages"])
+
+    def test_public_round_summary_is_json_serializable(self):
+        entry = {
+            "variant": "legacy", "round": 1, "scale": 1000,
+            "stages": {("stat", 1000): {"operations": 1}},
+        }
+        published = COMPARE.public_round_summary(entry)
+        encoded = json.dumps(published)
+        decoded = json.loads(encoded)
+        self.assertEqual(decoded["stages"], [{"action": "stat", "scale": 1000, "operations": 1}])
+
+
+class CorrectnessTest(unittest.TestCase):
+    def report(self):
+        legacy_source = {"commit": "a" * 40, "tree": "b" * 40}
+        current_source = {"commit": "c" * 40, "tree": "d" * 40}
+        provenance = {
+            "harness_go_sha256": "1" * 64,
+            "current_benchmark_sha256": "2" * 64,
+        }
+        legacy_binary = "3" * 64
+        current_binary = "4" * 64
+        current_client = "5" * 64
+        legacy_stages = [
+            {"action": action, "scale": 1000}
+            for action in COMPARE.ACTIONS
+        ]
+        current_stages = [
+            {"action": action, "scale": 1000}
+            for action in COMPARE.ACTIONS
+        ]
+        legacy_round = {
+            "round": 1, "scale": 1000, "success": True, "stages": legacy_stages,
+            "binary_source_commit": legacy_source["commit"],
+            "binary_source_tree": legacy_source["tree"],
+            "binary_sha256": legacy_binary,
+            "client_binary_sha256": None,
+            "harness_source_sha256": provenance["harness_go_sha256"],
+        }
+        current_round = {
+            "round": 1, "scale": 1000, "success": True, "stages": current_stages,
+            "binary_source_commit": current_source["commit"],
+            "binary_source_tree": current_source["tree"],
+            "binary_sha256": current_binary,
+            "client_binary_sha256": current_client,
+            "harness_source_sha256": provenance["current_benchmark_sha256"],
+        }
+        stages = []
+        for action in COMPARE.ACTIONS:
+            bytes_value = 0 if action == "list" else 4096
+            entries = 1000 if action == "list" else 0
+            stages.append({
+                "action": action, "scale": 1000,
+                "legacy": {"operations": [1000], "bytes": [bytes_value],
+                           "entries": [entries], "pages": [4]},
+                "current": {"operations": [1000], "bytes": [bytes_value],
+                            "entries": [entries], "pages": [4]},
+            })
+        return {
+            "configuration": {"rounds": 1, "scales": [1000]},
+            "legacy_source": legacy_source,
+            "current_source": current_source,
+            "provenance": provenance,
+            "legacy_binary": {"sha256": legacy_binary},
+            "current_product_binary_sha256": current_binary,
+            "current_client_binary_sha256": current_client,
+            "rounds": {"legacy": [legacy_round], "current": [current_round]},
+            "stages": stages,
+        }
+
+    def test_complete_matrix_passes(self):
+        checks = COMPARE.correctness_checks(self.report())
+        self.assertTrue(any("full expected action set" in item or "every expected action" in item
+                            for item in checks))
+
+    def test_missing_action_in_one_round_is_rejected(self):
+        report = self.report()
+        report["rounds"]["current"][0]["stages"].pop()
+        with self.assertRaisesRegex(COMPARE.CompareError, "incomplete action coverage"):
+            COMPARE.correctness_checks(report)
+
+    def test_list_entry_mismatch_is_rejected(self):
+        report = self.report()
+        list_row = next(row for row in report["stages"] if row["action"] == "list")
+        list_row["current"]["entries"] = [999]
+        with self.assertRaisesRegex(COMPARE.CompareError, "list entry mismatch"):
+            COMPARE.correctness_checks(report)
+
+    def test_payload_bytes_cannot_be_masked_by_another_round(self):
+        report = self.report()
+        write = next(row for row in report["stages"] if row["action"] == "write")
+        write["current"]["bytes"] = [1024]
+        with self.assertRaisesRegex(COMPARE.CompareError, "payload byte mismatch"):
+            COMPARE.correctness_checks(report)
+
+    def test_round_binary_identity_must_match_published_product(self):
+        report = self.report()
+        report["rounds"]["current"][0]["binary_sha256"] = "6" * 64
+        with self.assertRaisesRegex(COMPARE.CompareError, "does not match the published product"):
+            COMPARE.correctness_checks(report)
+
+
 class AggregationTest(unittest.TestCase):
     def point(self, ops, p50):
         return {

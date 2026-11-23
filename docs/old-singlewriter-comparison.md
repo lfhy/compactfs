@@ -4,9 +4,10 @@
 
 已完成的非负载验证：
 
-- 当前工具提交 `7725939` 的默认 dry-run 通过，报告位于 `/srv/compactfs-xfs/disk1/cpfs-oldcmp-dryrun.T3bJHzDl/compare.json`，SHA-256 为 `371bf97fe664ea7733cb5f6966b4ee944c21f637dad6fe10257332b71238f1dc`，状态为 `planned_dry_run`。
-- 该 dry-run 绑定旧提交 `f761ef6...` 和当时的 clean detached 当前提交 `7725939...`，确认首个分布式后代为 `0213c49...`、旧树不含 `fs/cluster`，没有构建或启动任何 workload。
+- 旧分支曾生成 `7725939` 的默认 dry-run，报告位于 `/srv/compactfs-xfs/disk1/cpfs-oldcmp-dryrun.T3bJHzDl/compare.json`，SHA-256 为 `371bf97fe664ea7733cb5f6966b4ee944c21f637dad6fe10257332b71238f1dc`，状态为 `planned_dry_run`。该报告发生在 cherry-pick 和 provenance 修复之前，只能作为历史分支 provenance，**不是**当前目标树的 dry-run，也不能作为性能结果。
+- 该历史 dry-run 曾绑定旧提交 `f761ef6...` 和当时的 clean detached 当前提交 `7725939...`，确认首个分布式后代为 `0213c49...`、旧树不含 `fs/cluster`，没有构建或启动任何 workload。
 - 三个纯 Go helper/binary 均静态链接：旧 `benchmark-singlewriter` 直接针对旧模块编译，当前 `benchmark-singlewriter` 和 `benchmark-multiwriter-client` 针对当前模块编译；目标 Go 单测、`go vet` 与 Python 单测通过。它们不构成性能证据。
+- 当前 provenance 加固覆盖 remote credential 清洗、legacy 编译时 provenance 注入、每轮真实 ELF SHA、完整 action 集和跨侧 list entries 校验；必须从新的 clean detached commit 重新生成 dry-run。
 
 ## 基线与真实性
 
@@ -19,6 +20,12 @@
 - 旧提交不包含可复用的独立“单 Writer 性能 CLI”；旧 CLI 的 FUSE 路径会额外引入内核协议成本。因此旧侧使用该提交公共 Go 包直接组装 Afero、bbolt、raw codec 和 Local backend，记录为 adapter-normalized 对照。
 
 当前侧保持真正分布式产品拓扑：3 个 Meta Raft voter、1 个 Gateway、独立 Auth 和 3 个 RF3 Data 进程；每个计量阶段只有一个独立 SDK writer 进程。当前侧的 `c=1` 必须始终称为“分布式产品单 writer”，不能称为旧实现。
+
+## 二进制与源码身份
+
+两侧都不声称 Go 的 VCS stamp 已验证。三个 helper 均由 `go build` 直接编译文件列表，`go version -m` 中没有 `vcs.revision` 或 `vcs.modified`；身份依据是可信协调器在 clean detached 源码上取得的 commit/tree、编译命令以及最终 ELF SHA-256。
+
+legacy 二进制额外由协调器在编译时通过 `-ldflags -X` 注入 `buildSourceCommit`、`buildSourceTree`、`buildHarnessSHA` 和 `buildVariant`。helper 把这些值写入每份 report，协调器逐项核对；不匹配时立即失败。每轮 summary 记录的是真实 ELF 的 `binary_sha256`，另列 `harness_source_sha256`、`binary_source_commit` 和 `binary_source_tree`，不会把 harness SHA 冒充二进制 SHA。当前产品与 client 的 ELF SHA 也必须在所有轮次保持一致。
 
 ## 对比工具
 
@@ -40,7 +47,7 @@
 | Create | `OpenFile(O_CREATE|O_EXCL)+Close` | Create RPC，RF3 数据不参与 |
 | Stat / Open | 本地 Stat；Open+Close | strict Lookup/GetAttr；Lookup+OpenData+Close |
 | List | 单目录 256 项分页 ReadDir | 分页 ReadDirectory，延迟按页、吞吐按 entry |
-| Random read | 确定性置换后的全量读和字节比较 | SDK 全量读、抽样字节校验、Close |
+| Random read | 确定性置换后的全量读和字节比较 | 确定性置换后的全量读、逐文件完整字节比较、Close |
 | Random write | 全量覆盖 + `File.Sync` + Close | 全量覆盖 + `Sync(true)` + Close |
 | Append | `O_APPEND` + Write + Sync | `AtomicAppender.Append` + RF3 + inode CAS + `Sync(true)` |
 | Sync | 已持久文件 Open + Sync + Close | `sync_reopen`：Lookup + OpenData + `Sync(true)` + Close |
@@ -51,13 +58,13 @@
 
 ## 公平性与限制
 
-- 这是同一宿主机、同一文件系统、交替顺序的端到端比较；不是相同代码路径 A/B。
+- 这是同一宿主机、同一文件系统、交替顺序的端到端比较；不是相同代码路径 A/B。两侧使用相同 payload/append 参数和操作数量，但路径形状不同（旧侧 `d/f/r/w` 分目录与 9 位名字；当前旧对比用根目录 `<dataset>-f` 与 10 位名字），因此数据集只是 adapter-normalized，不是字节级完全相同的 namespace。
 - 旧侧只有一个进程，当前侧始终保留三个 Meta 和三个 Data 进程；网络为 loopback TCP。不能把结果外推为跨物理机吞吐。
 - 当前 `sync_reopen` 是适配器归一化：把路径查找和远端打开放进旧侧 open+Sync+close 的同类边界。它不是产品原有的已建队列 Sync 屏障。
 - 当前侧每个阶段创建短生命周期 SDK 进程；旧侧每个 round 创建一个 Native Afero 进程。两者都不是进程内 goroutine 冒充 writer。
 - 两侧都固定 `GOMAXPROCS`、`GOGC`，raw codec、1 MiB chunk、零读缓存、关闭 writeback，并可选 `taskset`。系统页缓存不全局丢弃；通过重复轮次和交替顺序控制漂移。
 - 旧侧最终磁盘观测是完整 benchmark 卷（bbolt、Local backend、保留的 data/written）的 apparent/allocated 字节；当前侧只在“metadata/mutable 已删除、data/written 尚保留”的对应命名空间状态采集三个 Data object root，并包含 immutable overwrite/append 的保留版本。报告明确 suppression 跨域物理占用比率，不把缺少 Meta/WAL/inventory 的数值冒充同口径。
-- 旧侧 full-payload 校验每个第 `--verify-every` 文件；当前侧按相同抽样间隔比较 payload。两侧 `List` 都要求完整条目数。
+- 两侧的正向数据读取和写后校验都做完整 payload 字节比较，不使用抽样判定正确性；旧侧报告另列 `--verify-every` 的独立抽样字段。两侧 `List` 都要求跨侧 entries 相同，且协调器拒绝任一配置 scale 缺少完整 action 集。
 - 任一侧失败、来源变脏、二进制 hash 漂移、构建未由 runner 完成、缺少同动作操作数或 payload 字节不一致时，协调器失败并保留 partial report，不补造 PASS。
 
 ## 执行

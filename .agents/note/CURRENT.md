@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 old-singlewriter comparison 正在加固 provenance 与完成报告序列化：remote URL 去除 credential/query/fragment 并覆盖 IPv6/port/scp-like，legacy helper 通过 linker 注入 source commit/tree、harness SHA 和 variant，每轮记录真实 ELF SHA 而非 harness SHA；完成报告把 tuple stage key 转为 JSON stage 列表，修复实际 `--execute` 最终发布不可序列化的问题。正确性现在逐轮要求完整 action 集、list entries 跨侧一致、payload bytes 全轮一致和 binary identity 稳定。Python 24 项测试通过；尚未提交、尚未生成新 dry-run。
+
 - 2026-11-23 修复 legacy single-writer 随机访问基准的 `int` 乘法溢出：100,000 规模此前把置换步长退化为1、实际顺序遍历。现用 `math/bits` 128-bit multiply/divide 计算黄金比例步长，强制奇数并在目标 1,000/10,000/100,000/1,000,000 上增加非退化、互素、完整无重复/遗漏回归；尚未生成新 dry-run 或性能结果。
 
 - 2026-11-23 old-singlewriter comparison 文档已绑定原分支最终 dry-run 的 commit/tree/SHA，但该 dry-run 仍是 `planned_dry_run`，且目标 cherry-pick 后身份已改变；它只作历史 provenance，不得作为新合并树或正式性能结果。

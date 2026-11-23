@@ -20,6 +20,7 @@ import math
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import socket
 import statistics
@@ -27,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import urlsplit, urlunsplit
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -227,7 +229,7 @@ def source_record(path, expected_commit, label, allow_nondetached):
         raise CompareError(f"{label} source must be detached; pass --allow-nondetached for a clean branch")
     remote = None
     if "origin" in git(path, "remote").splitlines():
-        remote = git(path, "remote", "get-url", "origin")
+        remote = sanitize_remote(git(path, "remote", "get-url", "origin"))
     return {
         "label": label,
         "path": str(path),
@@ -236,7 +238,30 @@ def source_record(path, expected_commit, label, allow_nondetached):
         "detached": detached,
         "status_clean": True,
         "remote": remote,
+        "remote_sanitized": True,
     }
+
+
+def sanitize_remote(remote):
+    if not remote:
+        return None
+    if "://" in remote:
+        parts = urlsplit(remote)
+        host = parts.hostname or ""
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
+        try:
+            port = parts.port
+        except ValueError:
+            port = None
+        netloc = f"{host}:{port}" if port is not None else host
+        # Never retain URL credentials, query tokens or fragments in a report
+        # that may be committed or shared as benchmark evidence.
+        return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
+    scp_like = re.fullmatch(r"[^/@:\s]+@(\[[^\]]+\]|[^/:\s]+):(.+)", remote)
+    if scp_like:
+        return f"{scp_like.group(1)}:{scp_like.group(2)}"
+    return remote
 
 
 def filesystem_description(path):
@@ -393,12 +418,24 @@ def maybe_taskset(argv, args):
     return ["taskset", "-c", args.cpu_list, *argv]
 
 
+def legacy_link_flags(legacy, provenance, variant):
+    return " ".join((
+        f"-X main.buildSourceCommit={legacy['commit']}",
+        f"-X main.buildSourceTree={legacy['tree']}",
+        f"-X main.buildHarnessSHA={provenance['harness_go_sha256']}",
+        f"-X main.buildVariant={variant}",
+    ))
+
+
 def build_legacy(work, legacy, provenance, args):
     artifact = work / "bin" / "compactfs-legacy-singlewriter"
     artifact.parent.mkdir(parents=True)
     env = child_env(work / "home", args)
+    variant = f"legacy-{args.legacy_commit[:12]}"
+    link_flags = legacy_link_flags(legacy, provenance, variant)
     command = [
-        "go", "build", "-trimpath", "-o", str(artifact),
+        "go", "build", "-trimpath", "-ldflags", link_flags,
+        "-o", str(artifact),
         provenance["harness_go_path"],
     ]
     eprint("building legacy native-singlewriter helper")
@@ -410,13 +447,43 @@ def build_legacy(work, legacy, provenance, args):
     return {
         "path": str(artifact),
         "sha256": sha256_file(artifact),
-        "build": "CGO_ENABLED=0 GOWORK=off go build -trimpath <harness>",
+        "build": "CGO_ENABLED=0 GOWORK=off go build -trimpath -ldflags <provenance> <harness>",
+        "build_link_flags": link_flags,
         "go_version_metadata": module,
         "file": file_description,
         "source_commit": legacy["commit"],
         "source_tree": legacy["tree"],
         "harness_sha256": provenance["harness_go_sha256"],
+        "embedded_provenance": {
+            "source_commit": legacy["commit"],
+            "source_tree": legacy["tree"],
+            "harness_sha256": provenance["harness_go_sha256"],
+            "variant": variant,
+        },
+        "identity_basis": (
+            "trusted coordinator linker injection from a clean detached source commit, "
+            "validated by the helper report, plus the final ELF SHA-256; no Go VCS stamp is claimed"
+        ),
     }
+
+
+def validate_legacy_report(report, binary, args):
+    if not report.get("success"):
+        raise CompareError(f"legacy workload failed: {report.get('error') or report.get('errors')}")
+    if report.get("source_commit") != args.legacy_commit:
+        raise CompareError("legacy report source commit does not match")
+    expected_provenance = binary["embedded_provenance"]
+    for field, expected in (
+        ("build_source_commit", expected_provenance["source_commit"]),
+        ("build_source_tree", expected_provenance["source_tree"]),
+        ("build_harness_sha256", expected_provenance["harness_sha256"]),
+        ("build_variant", expected_provenance["variant"]),
+    ):
+        if report.get(field) != expected:
+            raise CompareError(
+                f"legacy binary provenance mismatch: {field}={report.get(field)!r}, "
+                f"expected {expected!r}"
+            )
 
 
 def run_legacy(work, round_index, scale, binary, args):
@@ -445,10 +512,8 @@ def run_legacy(work, round_index, scale, binary, args):
     if output.is_symlink() or not output.is_file():
         raise CompareError(f"legacy report missing: {output}")
     report = json.loads(output.read_text())
-    if not report.get("success"):
-        raise CompareError(f"legacy workload failed: {report.get('error') or report.get('errors')}")
-    if report.get("source_commit") != args.legacy_commit:
-        raise CompareError("legacy report source commit does not match")
+    validate_legacy_report(report, binary, args)
+    expected_provenance = binary["embedded_provenance"]
     return {
         "variant": "legacy",
         "round": round_index + 1,
@@ -458,6 +523,10 @@ def run_legacy(work, round_index, scale, binary, args):
         "stdout": result.stdout,
         "stderr": result.stderr,
         "report": report,
+        "binary_sha256": binary["sha256"],
+        "binary_source_commit": expected_provenance["source_commit"],
+        "binary_source_tree": expected_provenance["source_tree"],
+        "harness_source_sha256": binary["harness_sha256"],
     }
 
 
@@ -514,6 +583,9 @@ def run_current(work, round_index, scale, current, provenance, args):
         "raw_work_directory": report.get("work_directory"),
         "binary_sha256": report.get("environment", {}).get("binary_sha256"),
         "client_sha256": report.get("environment", {}).get("client_sha256"),
+        "binary_source_commit": current["commit"],
+        "binary_source_tree": current["tree"],
+        "harness_source_sha256": provenance["current_benchmark_sha256"],
         "stdout": result.stdout,
         "stderr": result.stderr,
         "report": report,
@@ -643,11 +715,29 @@ def summarize_round(entry, *, legacy):
             "current three-RF3-Data backend object roots at the legacy-equivalent "
             "namespace state; excludes Meta bbolt/WAL, inventory, logs and source"
         ),
-        "binary_sha256": (
-            entry.get("binary_sha256") if not legacy
-            else report.get("harness_sha256")
+        "binary_sha256": entry.get("binary_sha256"),
+        "client_binary_sha256": entry.get("client_sha256"),
+        "harness_source_sha256": entry.get("harness_source_sha256"),
+        "binary_source_commit": entry.get("binary_source_commit"),
+        "binary_source_tree": entry.get("binary_source_tree"),
+        "binary_identity_basis": (
+            "source commit/tree from the trusted runner plus final ELF SHA-256; "
+            "the legacy helper additionally validates linker-injected build provenance; "
+            "no Go VCS stamp is claimed"
         ),
     }
+
+
+def public_round_summary(entry):
+    # Tuple dictionary keys are intentionally used internally for fast pairing,
+    # but JSON only supports scalar object keys. Publish stages as a list so a
+    # completed workload can always be durably recorded.
+    result = dict(entry)
+    result["stages"] = [
+        {"action": action, "scale": scale, **stage}
+        for (action, scale), stage in sorted(entry["stages"].items())
+    ]
+    return result
 
 
 def storage_observation(rounds):
@@ -722,6 +812,8 @@ def aggregate(rounds, scales):
                 "round_values": [{field: row[field] for field in l_med} for row in legacy],
                 "operations": [row["operations"] for row in legacy],
                 "bytes": [row["bytes"] for row in legacy],
+                "entries": [row["entries"] for row in legacy],
+                "pages": [row["pages"] for row in legacy],
                 "confirmation_boundary": legacy[0].get("confirmation_boundary"),
                 "percentile_method": legacy[0].get("percentile_method"),
             },
@@ -730,6 +822,8 @@ def aggregate(rounds, scales):
                 "round_values": [{field: row[field] for field in c_med} for row in current],
                 "operations": [row["operations"] for row in current],
                 "bytes": [row["bytes"] for row in current],
+                "entries": [row["entries"] for row in current],
+                "pages": [row["pages"] for row in current],
                 "confirmation_boundary": current[0].get("confirmation_boundary"),
                 "percentile_method": current[0].get("percentile_method"),
                 "resource_observation": {
@@ -875,8 +969,8 @@ def execute(args, report):
         report["current_product_binary_sha256"] = next(iter(current_binary_hashes))
         report["current_client_binary_sha256"] = next(iter(current_client_hashes))
         report["rounds"] = {
-            "legacy": legacy_rounds,
-            "current": current_rounds,
+            "legacy": [public_round_summary(item) for item in legacy_rounds],
+            "current": [public_round_summary(item) for item in current_rounds],
         }
         merged_rounds = merge_round_records(legacy_rounds, current_rounds)
         report["stages"] = aggregate(merged_rounds, args.scales)
@@ -914,25 +1008,134 @@ def merge_round_records(legacy_rounds, current_rounds):
 def correctness_checks(report):
     checks = [
         "every recorded legacy and current report has success=true",
-        "each measured action/scale has exactly one c=1 stage in every paired round",
-        "legacy full-payload checks and current sampled payload checks succeeded",
+        "each configured round/scale appears exactly once for both variants",
+        "every recorded round contains exactly one c=1 stage for every expected action",
+        "legacy and current full-payload byte comparisons succeeded",
+        "legacy and current report payload bytes agree in every paired round",
+        "list entries agree across legacy and current rounds",
         "current product and client binaries retained one SHA-256 each across all rounds",
+        "legacy helper ELF and linked provenance retained one identity across all rounds",
         "every run used a fresh volume/root and a fresh current cluster directory",
         "source commits and trees were clean before execution",
     ]
+    configuration = report.get("configuration") or {}
+    configured_scales = tuple(int(value) for value in configuration.get("scales") or [])
+    configured_rounds = int(configuration.get("rounds") or 0)
+    if not configured_scales or configured_rounds < 1:
+        raise CompareError("report lacks configured rounds/scales")
+    expected_pairs = {
+        (round_number, scale)
+        for round_number in range(1, configured_rounds + 1)
+        for scale in configured_scales
+    }
+    expected_actions = set(ACTIONS)
+    expected_stage_keys = {(action, scale) for action in ACTIONS for scale in configured_scales}
+
+    published_rounds = report.get("rounds") or {}
+    binary_hashes = {}
+    client_hashes = {}
+    for variant in ("legacy", "current"):
+        rows = published_rounds.get(variant) or []
+        seen = set()
+        for row in rows:
+            key = (int(row.get("round", 0)), int(row.get("scale", 0)))
+            if key not in expected_pairs:
+                raise CompareError(f"unexpected round/scale {key} for {variant}")
+            if key in seen:
+                raise CompareError(f"duplicate round/scale {key} for {variant}")
+            seen.add(key)
+            if not row.get("success"):
+                raise CompareError(f"{variant} round/scale {key} is not successful")
+            stages = row.get("stages")
+            if not isinstance(stages, list):
+                raise CompareError(f"{variant} round/scale {key} has no published stage list")
+            actions = []
+            for stage in stages:
+                if not isinstance(stage, dict):
+                    raise CompareError(f"{variant} round/scale {key} has a malformed stage")
+                if int(stage.get("scale", 0)) != key[1]:
+                    raise CompareError(f"{variant} round/scale {key} contains a foreign-scale stage")
+                actions.append(str(stage.get("action")))
+            if len(actions) != len(expected_actions) or set(actions) != expected_actions:
+                missing = sorted(expected_actions - set(actions))
+                extra = sorted(set(actions) - expected_actions)
+                raise CompareError(
+                    f"incomplete action coverage {variant} round/scale {key}: "
+                    f"missing={missing} extra={extra} duplicates={len(actions) - len(set(actions))}"
+                )
+            source = report.get(f"{variant}_source") or {}
+            if row.get("binary_source_commit") != source.get("commit"):
+                raise CompareError(f"{variant} round/scale {key} source commit does not match")
+            if row.get("binary_source_tree") != source.get("tree"):
+                raise CompareError(f"{variant} round/scale {key} source tree does not match")
+            if not row.get("binary_sha256"):
+                raise CompareError(f"{variant} round/scale {key} lacks an ELF SHA-256")
+            binary_hashes.setdefault(variant, set()).add(row["binary_sha256"])
+            if variant == "current":
+                if not row.get("client_binary_sha256"):
+                    raise CompareError(f"current round/scale {key} lacks a client ELF SHA-256")
+                client_hashes.setdefault(variant, set()).add(row["client_binary_sha256"])
+        if seen != expected_pairs:
+            missing = sorted(expected_pairs - seen)
+            raise CompareError(f"missing {variant} round/scale records: {missing}")
+
+    if len(binary_hashes.get("legacy", set())) != 1:
+        raise CompareError("legacy helper ELF SHA-256 changed across rounds")
+    if len(binary_hashes.get("current", set())) != 1:
+        raise CompareError("current product ELF SHA-256 changed across rounds")
+    if len(client_hashes.get("current", set())) != 1:
+        raise CompareError("current client ELF SHA-256 changed across rounds")
+    legacy_binary = (report.get("legacy_binary") or {}).get("sha256")
+    if binary_hashes["legacy"] != {legacy_binary}:
+        raise CompareError("legacy round ELF SHA-256 does not match the imported helper")
+    if binary_hashes["current"] != {report.get("current_product_binary_sha256")}:
+        raise CompareError("current round ELF SHA-256 does not match the published product")
+    if client_hashes["current"] != {report.get("current_client_binary_sha256")}:
+        raise CompareError("current round client SHA-256 does not match the published client")
+    provenance = report.get("provenance") or {}
+    for variant, expected in (
+        ("legacy", provenance.get("harness_go_sha256")),
+        ("current", provenance.get("current_benchmark_sha256")),
+    ):
+        observed = {row.get("harness_source_sha256") for row in published_rounds.get(variant) or []}
+        if observed != {expected}:
+            raise CompareError(f"{variant} harness SHA-256 changed or is missing across rounds")
+
+    observed_stage_keys = set()
     for row in report.get("stages") or []:
-        if row["legacy"]["operations"] != row["current"]["operations"] and row["action"] != "list":
+        key = (str(row.get("action")), int(row.get("scale", 0)))
+        if key in observed_stage_keys:
+            raise CompareError(f"duplicate aggregate stage {key}")
+        observed_stage_keys.add(key)
+        if key not in expected_stage_keys:
+            raise CompareError(f"unexpected aggregate stage {key}")
+        if row["legacy"]["operations"] != row["current"]["operations"] and key[0] != "list":
             raise CompareError(
-                f"operation count mismatch {row['action']} n={row['scale']}: "
+                f"operation count mismatch {key[0]} n={key[1]}: "
                 f"{row['legacy']['operations']} != {row['current']['operations']}"
             )
-        if row["action"] in {"random_read", "random_write", "write", "append"}:
-            lb = max(row["legacy"]["bytes"])
-            cb = max(row["current"]["bytes"])
-            if lb != cb:
+        if len(row["legacy"].get("operations") or []) != configured_rounds:
+            raise CompareError(f"aggregate stage {key} does not cover every legacy round")
+        if len(row["current"].get("operations") or []) != configured_rounds:
+            raise CompareError(f"aggregate stage {key} does not cover every current round")
+        if key[0] in {"random_read", "random_write", "write", "append"}:
+            if row["legacy"].get("bytes") != row["current"].get("bytes"):
                 raise CompareError(
-                    f"timed payload mismatch {row['action']} n={row['scale']}: {lb} != {cb}"
+                    f"payload byte mismatch {key[0]} n={key[1]}: "
+                    f"{row['legacy'].get('bytes')} != {row['current'].get('bytes')}"
                 )
+        if key[0] == "list":
+            legacy_entries = row["legacy"].get("entries") or []
+            current_entries = row["current"].get("entries") or []
+            if (not legacy_entries or legacy_entries != current_entries or
+                    len(legacy_entries) != configured_rounds):
+                raise CompareError(
+                    f"list entry mismatch n={key[1]}: "
+                    f"legacy={legacy_entries} current={current_entries}"
+                )
+    if observed_stage_keys != expected_stage_keys:
+        missing = sorted(expected_stage_keys - observed_stage_keys)
+        raise CompareError(f"incomplete aggregate action coverage: missing={missing}")
     return checks
 
 

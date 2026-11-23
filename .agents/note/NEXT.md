@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 old-singlewriter provenance/JSON 发布修复完成后，先运行 Python 24 项、benchmark Python 25 项、两个 Go helper 单测/vet，再提交独立 commit。之后从该 clean detached commit 在新隔离根生成 dry-run；旧 `T3bJ` 报告只作历史 provenance。dry-run PASS 后才在无其他 benchmark/FUSE/RAID 负载时显式 `--execute --scales 1000,10000,100000 --rounds 3`，保存原始报告、环境、SHA 和进程清理结果。
+
 - 2026-11-23 16 个旧 FPGA/QZ 工件已迁移且原路径 symlink 可用；迁移根 `/srv/compactfs-xfs/disk1/data1-relocate-20261123j.OcyNDj` 是当前数据所有者，不得删除。先完成独立 evidence review 和 `/data1` 新候选只读审计；若再迁移，必须整组复制、保留硬链接、原子发布、删除前后全量 SHA/元数据复核并用 df 增量结算。随后串行处理 old-singlewriter harness review、真实旧/新对比、Data pprof 和全仓门禁。详见[迁移记录](../../docs/data1-relocation-20261123j.md)。
 
 - 2026-11-23 clean `f97823c` cap1m 已 PASS 并资格化（51 checks、1M 文件、0 目录、c=32 seed/lookup/stat 与 c=1 list）。benchmark 已停止，当前无该证据根进程/端口。下一步严格串行：先审查并 cherry-pick 数据 PUT inventory 候选 `10fbaa0`，重跑 `./fs/cluster/data`、目标 race、placement/backup 和 vet；再审查 old-singlewriter harness 五提交并做 dry-run/真实对比；随后用 `--cpu-trigger first-data-write` 运行真实 Data pprof，最后执行全仓 test/vet/build、race 和兼容 smoke。任何新代码变化后不得沿用 cap1m 原始身份；性能前后对比必须使用同一数据集和真实命令/SHA。
