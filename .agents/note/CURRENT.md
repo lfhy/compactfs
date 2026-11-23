@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 RAID/EC 八布局矩阵的 `commit_boundary_test` 时序缺陷已修正：成员缺失时只断言唯一可读主记录返回新 payload，恢复成员后再断言分叉 `Get`/`Repair` fail closed；矩阵新增未确认 payload 可见性观测，最终输出改为真实 `matrix/report.json`。临时同修正的诊断矩阵在 `a34cbf8` 上 8/8 layout、`matrix_validation.ok=true`、零失败，但尚未作为本提交后的正式运行。见[修正记录](../../docs/raid-ec-runner-boundary-fix-20261124.md)。
+
 - 2026-11-24 `/data1` 第三批清理完成：17 个已停止 CompactFS/测试工件根共 2,150 entries / 55,328,387 逻辑字节，复制到 disk1 隔离归档，archive 与独立 non-reflink restore 均按 manifest 全量 verify（`entries=2150`），随后按清单 SHA 和 (dev,ino,mode) 精确删除并发布兼容 symlink。`/data1` observed used 减少 58,232,832 B，available 等量增加；`IUsed` 当前 104,506。初次清单中的 `compactfs-xfstests-full-5yu7jf78` 被工具拒绝，复核发现 PID 3157507 是仍在运行的 `cpfs mount` 且 stdout/stderr 指向其中日志，因此移出清单、未停服务。活动 datanext2/tiered-vgpu/jcache/media/cpfs-xfs/models/FPGA 未触碰；archive 与 restore 是数据所有者。见[记录](../../docs/data1-cleanup-20261124c-report.md)。
 
 - 2026-11-24 小载荷 100k evidence 已自然结束并固化：`db20639` clean source、三 Meta/三 RF3 Data、单机 loopback，100k 文件、256 B data/64 B append，producer `success=true`，326 stages、325 raw stage dirs、196/196 expected matrix cells、0 failures；独立 verifier 仍为 **INCOMPLETE**、20 项 degraded。高层 100k `create/rename/delete` c=32 约 212.643/223.476/199.487 s，`seed_data` 1,556.128 s，`random_read` 344.534 s / 290.27 IOPS。RF3 只有单 checkpoint 内容 spot-check，不能声明所有写持久性；RAID/EC、故障、跨主机和 snapshot raw proof 未覆盖。产物和 SHA 见[资格记录](../../docs/multiwriter-evidence-small-100k-db20639-qualification.md)与[JSON](../../docs/multiwriter-evidence-small-100k-db20639-qualification.json)，运行根约 45 GB，保留不删。

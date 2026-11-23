@@ -60,6 +60,7 @@ class AssertionTests(unittest.TestCase):
 
     def test_failed_write_requires_fail_closed_and_authorized_recovery(self):
         properties = RUN.commit_boundary_properties({
+            "read_with_missing_member": {"ok": True, "sha256": "ab" * 32},
             "read_after_failed_ack": {
                 "class": "unavailable",
                 "error": "array unavailable: array commit records diverged",
@@ -73,10 +74,12 @@ class AssertionTests(unittest.TestCase):
         self.assertEqual(properties, {
             "failed_write_read_fails_closed": True,
             "failed_write_requires_authorized_recovery": True,
+            "failed_write_payload_visible_during_member_loss": True,
         })
 
     def test_failed_write_that_selects_a_record_is_rejected(self):
         properties = RUN.commit_boundary_properties({
+            "read_with_missing_member": {"class": "not_found"},
             "read_after_failed_ack": {"ok": True, "sha256": "ab" * 32},
             "failed_repair": {"class": "ok"},
             "authorized_record": {"ok": False},
@@ -87,6 +90,7 @@ class AssertionTests(unittest.TestCase):
         self.assertEqual(properties, {
             "failed_write_read_fails_closed": False,
             "failed_write_requires_authorized_recovery": False,
+            "failed_write_payload_visible_during_member_loss": False,
         })
 
 

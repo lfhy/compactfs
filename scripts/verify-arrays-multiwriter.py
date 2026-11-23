@@ -781,14 +781,13 @@ class MatrixRunner:
             failed = self.helper_json(self.ev.finish(pending, timeout=300), "put")
             if failed.get("ok"):
                 raise RuntimeError(f"{level}: primary-record failure window falsely acknowledged success: {failed}")
-            # The primary published a new live record while the restored member
-            # still has the old one. The legacy record has no generation, so a
-            # read must fail closed instead of selecting either complete copy.
-            during = self.get_raw(spec, key, f"{level}-commit-boundary-during-get")
-            if (during.get("class") != "unavailable" or
-                    "array commit records diverged" not in during.get("error", "")):
+            # While the replica is unavailable the primary's published but
+            # unacknowledged record is the only readable copy, so a degraded
+            # read must expose exactly that new payload.
+            during_missing = self.get_raw(spec, key, f"{level}-commit-boundary-during-get")
+            if not during_missing.get("ok") or during_missing.get("sha256") != new["sha256"]:
                 raise RuntimeError(
-                    f"{level}: divergent live records did not fail closed: {during}"
+                    f"{level}: primary record was not visible during member loss: {during_missing}"
                 )
             tree_partial = self.tree(spec, f"{level}-commit-boundary-partial-tree", require_ok=False)
             if tree_partial.get("ok"):
@@ -805,6 +804,17 @@ class MatrixRunner:
                     record_copies[member["index"]] = entry["sha256"]
         if len(set(record_copies.values())) < 2:
             raise RuntimeError(f"{level}: expected divergent commit records at failure boundary: {record_copies}")
+        # With every selected member readable again, the two complete live
+        # records are directly comparable. Without a generation the read must
+        # fail closed instead of selecting either copy.
+        divergent_read = self.get_raw(
+            spec, key, f"{level}-commit-boundary-divergent-get",
+        )
+        if (divergent_read.get("class") != "unavailable" or
+                "array commit records diverged" not in divergent_read.get("error", "")):
+            raise RuntimeError(
+                f"{level}: divergent live records did not fail closed: {divergent_read}"
+            )
         failed_repair = self.repair(
             spec, key, f"{level}-commit-boundary-repair-fail-closed",
             expected="unavailable",
@@ -833,7 +843,9 @@ class MatrixRunner:
             raise RuntimeError(f"{level}: repair did not reunify commit records: {final_records}")
         sequence["objects"][key] = {"payload": new, "plan": plan}
         return {"key": key, "lost_index": lost_index, "write_result": failed, "new_payload": new,
-                "read_after_failed_ack": during, "partial_tree": str(self.ev.logs / f"{safe_name(f'{level}-commit-boundary-partial-tree')}.tree.json"),
+                "read_with_missing_member": during_missing,
+                "read_after_failed_ack": divergent_read,
+                "partial_tree": str(self.ev.logs / f"{safe_name(f'{level}-commit-boundary-partial-tree')}.tree.json"),
                 "divergent_records_before_recovery": record_copies,
                 "failed_repair": failed_repair, "authorized_record": authorized,
                 "final_get": final_get, "unified_records_after_authorization": final_records}
@@ -1882,7 +1894,9 @@ def main():
             runner.save()
         ev.close()
     print(json.dumps({"status": "pass" if status == 0 else "fail",
-                      "report": str(root / "report.json")}, sort_keys=True))
+                      "report": str(Path(runner.report["root"]) / "report.json")
+                      if runner is not None else str(root / "matrix" / "report.json")},
+                     sort_keys=True))
     raise SystemExit(0 if status == 0 else 1)
 
 
@@ -2085,12 +2099,14 @@ def supported_matrix(report):
 
 
 def commit_boundary_properties(write_boundary, level):
-    """Derive the fail-closed write-boundary claims from observed evidence."""
+    """Derive fail-closed write-boundary claims from observed evidence."""
     if level == "raid0":
         return {
             "failed_write_read_fails_closed": None,
             "failed_write_requires_authorized_recovery": None,
+            "failed_write_payload_visible_during_member_loss": None,
         }
+    missing_member_read = write_boundary.get("read_with_missing_member", {})
     failed_read = write_boundary.get("read_after_failed_ack", {})
     final_get = write_boundary.get("final_get", {})
     return {
@@ -2104,6 +2120,10 @@ def commit_boundary_properties(write_boundary, level):
             final_get.get("ok", False) and
             final_get.get("sha256") == write_boundary.get("new_payload", {}).get("sha256") and
             bool(write_boundary.get("unified_records_after_authorization"))
+        ),
+        "failed_write_payload_visible_during_member_loss": (
+            bool(missing_member_read.get("ok")) and
+            missing_member_read.get("sha256") == write_boundary.get("new_payload", {}).get("sha256")
         ),
     }
 
