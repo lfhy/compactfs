@@ -10,7 +10,7 @@
 
 - 条件 `rename_entry` 若源和目标为同一 inode 且共享文件零引用，旧实现会重复获取源 `f.mu` 自锁；现已修复并经旧代码真实 RPC 超时负控、新代码目标普通/race 验证，仍执行最终 CAS/PathCAS。该回归不证明跨节点网络分区或物理故障；见[记录](../../docs/server-rename-same-inode-20261123.md)。
 
-- 兼容 HTTP `write.plan` 已绑定单服务进程内代次，direct lease 获取后又释放的旧 body 会被拒绝；但代次不持久，普通 HTTP 写/truncate 不更换它，HTTP 写回的后台元数据提交未继承请求的持久 lease admission，不能据此声称跨 leader 持久 fencing。客户端目前把 HTTP 410 映射成通用错误而非 ESTALE；不应自动重放结果未知的写。HTTP GET 已获得计划引用后，session close 也不保证撤回已准入快照。详见[写代次](../../docs/server-http-write-epoch-20261123.md)。
+- 兼容 HTTP `write.plan` 已绑定单服务进程内代次，direct lease 获取后又释放的旧 body 会被拒绝；但代次不持久，普通 HTTP 写/truncate 不更换它，HTTP 写回的后台元数据提交未继承请求的持久 lease admission，不能据此声称跨 leader 持久 fencing。客户端已把 HTTP 410 映射成 `syscall.ESTALE`；仍不应自动重放结果未知的写。HTTP GET 已获得计划引用后，session close 也不保证撤回已准入快照。详见[写代次](../../docs/server-http-write-epoch-20261123.md)。
 
 - 2026-11-23 隔离全仓测试在 Array 候选 clone 上遇到两个与 Array 改动无关的时序失败：`TestMetadataReplicaServerAuthenticatedStreamCancelAndReopen` 一次失败；`TestPUTCancelDuringPublicationKeepsProtectedIntent` 在 30 次定向重复中至少一次在取消返回后暂存目录仍有条目（`put_inventory_test.go:446`）。后者已确认是客户端先观察到取消而 HTTP handler 的 defer 清理尚未完成的测试同步假设，改为有界等待 staging 为空，50 次定向重复通过；仍须复现前者，不得删除其断言。
 

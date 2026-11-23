@@ -266,7 +266,7 @@ func TestHTTPWriteEpochRejectsAfterDirectLeaseExpiry(t *testing.T) {
 	if active || retained {
 		t.Fatal("expired direct lease was not retired")
 	}
-	if _, err := f.client.transfer(ctx, *p, stale); err == nil || err.Error() != "file transfer HTTP 410" {
+	if _, err := f.client.transfer(ctx, *p, stale); !errors.Is(err, syscall.ESTALE) {
 		t.Fatalf("old HTTP plan after direct expiry: %v", err)
 	}
 	checkEpochContents(t, ctx, peer, want)

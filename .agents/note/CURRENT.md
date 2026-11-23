@@ -4,7 +4,7 @@
 
 - 本步父提交为 `ea6d9be`，已记录小载荷预检和运行中的 100k 测试；同 inode 条件重命名修复为 `db20639`，历史覆盖更正为 `f891429`，Stat 生命周期修复为 `0fadd6e`，benchmark special-stage 报告修复为 `5b42a67`。真实三 Meta/三 Data、33-stage smoke 曾在隔离 clone 和 disk4 目录运行并检查三件套 SHA，producer success=true/248 个 owned 进程零残留、8 节点/端口独立采样为零；harness dirty，不构成正式性能资格。详见[记录](../../docs/multiwriter-evidence-5098761-interrupted-20261123.md)。
 
-- 2026-11-23 兼容 HTTP 写计划已绑定同一文件服务进程内的 `writeEpoch`：同 inode direct lease 成功建立会更换代次，签票后及完整 body 写入前重验；被拒的未完成计划只在表项指针匹配时回收容量。真实独立 writer 子进程完成 direct 写与 backend Sync 后，旧半包返回 410，三个 Local Data、单 Meta/Bolt 正常关闭重开后内容一致；目标测试 5 次、完整 files race 通过。该代次不持久、只覆盖 direct lease，本地 HTTP 后台写回的元数据提交仍未带持久 admission；客户端把 410 映射成通用错误，尚未解决跨 leader fencing。见[验证边界](../../docs/server-http-write-epoch-20261123.md)。
+- 2026-11-23 兼容 HTTP 写计划已绑定同一文件服务进程内的 `writeEpoch`：同 inode direct lease 成功建立会更换代次，签票后及完整 body 写入前重验；被拒的未完成计划只在表项指针匹配时回收容量。真实独立 writer 子进程完成 direct 写与 backend Sync 后，旧半包返回 410，三个 Local Data、单 Meta/Bolt 正常关闭重开后内容一致；目标测试 5 次、完整 files race 通过。该代次不持久、只覆盖 direct lease，本地 HTTP 后台写回的元数据提交仍未带持久 admission；客户端现把 HTTP 410 映射为 `syscall.ESTALE`（不自动重试），尚未解决跨 leader fencing。见[验证边界](../../docs/server-http-write-epoch-20261123.md)。
 
 - 2026-11-23 Array 读取不再只保留首个 tombstone：两个不同 tombstone representation 同时存在时，Get/Stat/List/Repair/Put/PutImmutable/Delete 全部 fail closed 且不改成员对象；相同部分 Delete tombstone 仍收敛 NotFound。RAID1/RAID5 真实独立子进程在 primary record 发布、replica 间隔和 shard Delete 间隔被 SIGKILL，父进程重开后验证 stopped owner marker 阻止写入、分叉记录不被自动选择，停写后人工选择完整代次、显式复制 record 再 Repair/重开读回。目标测试 5 次、backend race/vet/Pure Go build 通过；负控在 `f66f46f` 上确实接受旧 tombstone 返回 NotFound。见[记录](../../docs/array-record-ordering-fail-closed-20261123.md)。
 

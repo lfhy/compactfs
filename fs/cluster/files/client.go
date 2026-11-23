@@ -515,6 +515,12 @@ func (c *Client) transfer(ctx context.Context, p plan, body []byte) ([]byte, err
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		if resp.StatusCode == http.StatusGone {
+			// A revoked plan is a stale write: the server refused to publish
+			// it, so the caller must not treat the body as committed and must
+			// revalidate ownership instead of blindly retrying.
+			return nil, errors.Join(syscall.ESTALE, errors.New("file transfer HTTP 410"))
+		}
 		return nil, fmt.Errorf("file transfer HTTP %d", resp.StatusCode)
 	}
 	limit := int64(16 << 10)
