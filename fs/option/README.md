@@ -1,6 +1,6 @@
 # 各导出共用的存储选项
 
-远端 `WithRemote` 可配置 `MetadataCache: &option.MetadataCacheConfig{TTL: time.Second}`，默认 4096 条、8MiB；nil 为严格查询。`RemoteConfig.Consistency` 默认为 `strict`，需要放宽读策略时显式设为 `eventual`，并可提供 `HomeEpoch`/`MinSeq` 作为 authority fence。客户端在初次 volume 握手和重连时拒绝旧代或未达到序列的服务；这只是连接门禁，不实现 durable outbox，也不改变写入或 fsync 确认。FUSE/Afero/blk 共享 files 客户端的属性、Lookup、目录页缓存及异步失效。显式缓存允许有界陈旧；配置、生命周期及限制见[客户端元数据缓存](../../docs/metadata-client-cache.md)。
+远端 `WithRemote` 可配置 `MetadataCache: &option.MetadataCacheConfig{TTL: time.Second}`，默认 4096 条、8MiB；nil 关闭客户端元数据缓存，但不单独决定服务端一致性。`RemoteConfig.Consistency` 默认为 `strict`，需要放宽读策略时显式设为 `eventual`，并可提供 `HomeEpoch`/`MinSeq` 作为 authority fence。客户端在初次 volume 握手和重连时拒绝旧代或未达到序列的服务；这只是连接门禁，不实现 durable outbox，也不改变写入或 fsync 确认。FUSE/Afero/blk 共享 files 客户端的属性、Lookup、目录页缓存及异步失效。显式缓存允许陈旧；FUSE 普通 Lookup/Getattr 可叠加内核 TTL，在途响应或 eventual 服务可能进一步延迟可见性，配置、生命周期及限制见[客户端元数据缓存](../../docs/metadata-client-cache.md)。
 
 `github.com/lfhy/compactfs/fs/option` 定义公共 `Config` 与 `With*` 选项。
 在 `core.New` 中配置一次，再选择 Afero、FUSE 或 blk 导出；切换导出时复用同一份配置代码。

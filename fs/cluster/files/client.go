@@ -253,10 +253,12 @@ func validateHomeWriter(info *VolumeInfo, cfg option.ConsistencyConfig) error {
 }
 
 // MetadataCacheTTL reports the explicitly configured bounded-stale lease for
-// metadata queries. A zero result means strict metadata RPCs (or a client
-// which has no cache). Export adapters may use this optional capability to
-// align positive FUSE attribute/dentry leases with the same policy; it does
-// not enable directory page caching or alter data I/O.
+// metadata queries. A zero result means no client metadata cache; it does not
+// establish that the selected server uses strict rather than eventual
+// consistency. Export adapters may use this optional capability to align
+// positive FUSE attribute/dentry leases with the configured TTL. A cache hit
+// may already be old, so a subsequent full kernel TTL can extend visibility
+// beyond that TTL. This does not alter data I/O.
 func (c *Client) MetadataCacheTTL() time.Duration {
 	if c == nil || c.metadataCache == nil {
 		return 0

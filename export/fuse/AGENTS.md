@@ -26,7 +26,7 @@ READDIRPLUS 的属性格式化沿用目录句柄锁内的 `currentMeta`，通过
 
 raw.OpenDir 复用标准 bridge `ParentInode` 的 `StableAttr` 和目录类型构造有界句柄；`Node.OpendirHandle` 已完成同一 Access 属性校验，因此标准路径不再重复查询，无法解析 bridge inode 的自定义 raw bridge 保留 GETATTR 回退。bridge 的 OpenDir、句柄 retain/release 和失败清理由 go-fuse 继续负责。`TestRawOpenDirDoesNotRepeatAccessAttr` 固定标准路径只查询一次，不能借此跳过真正的目录类型或 inode 验证。
 
-远端元数据可通过共享 RemoteConfig.MetadataCache 缓存在挂载进程的 files.Client，默认严格。默认 FUSE 内核 TTL 为0；显式启用缓存时，正属性/dentry 租约可对齐 `MetadataCacheTTL` 的 bounded-stale TTL，但不启用 FOPEN_CACHE_DIR，数据仍强制DIRECT_IO。远端 Access 必须显式保留该能力；仅 `IsRemote=true` 而未报告 TTL 的 wrapper 无法证明底层没有正 TTL 用户态缓存，Mount 必须 fail closed；负值/超过1m 也拒绝。失效/断连不会收回已发出的内核租约，不能宣称严格回退或跨客户端线性一致缓存命中。生命周期/参数见[缓存说明](../../docs/metadata-client-cache.md)。
+远端元数据可通过共享 RemoteConfig.MetadataCache 缓存在挂载进程的 files.Client；默认 strict 且无客户端缓存。默认 FUSE 内核 TTL 为0；显式启用缓存时，普通 Lookup/Getattr 可发放同一正 TTL 的内核租约，但两层缓存可能使旧值可见接近 2×TTL，且在途响应或 eventual 服务可能进一步延长，不能宣称无条件实时上界。远端 Access 必须显式保留 TTL 能力；仅 `IsRemote=true` 而未报告 TTL 的 wrapper 必须 fail closed；零 TTL 不证明服务端是 strict。失效/断连不会收回已发出的内核租约。远端目录每次新 wire 请求从最后消费名重新读取未消费页，READDIRPLUS 发零 EntryOut/NodeId，不将可能迟到的旧 inode 或属性安装进内核；后续路径访问重新 Lookup，不宣称目录流是跨客户端快照。本地 PLUS 快路径不变；真实远端挂载与性能回归仍须独立验证。生命周期/参数见[缓存说明](../../docs/metadata-client-cache.md)。
 
 继承[根约定](../../AGENTS.md)与 [export 指南](../AGENTS.md)。
 

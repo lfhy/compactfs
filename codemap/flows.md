@@ -316,7 +316,7 @@ SDK OpenFile 通过 LookupAttr 只取 kind/inode，再进入 Open 的共享 Hand
 
 目录读取：fh 名字游标 → Namespace 短 RAM 读锁 → 每目录 AVL seek(name) → 有限当前属性页，不等待引擎队列或数据库事务；属性页用 AVL 节点 inode 直接取共享的有界属性视图，省掉每项的 children 和完整属性 map 查询。Open/Load 从完整持久 dentry 重建，成功拓扑、属性、哈希与有序树同时发布；属性视图不含 chunks/xattrs，生产修改统一维护。FUSE cookie 记录序号，Afero 同样分页；rename/unlink 的持久记录仍与 inode 同事务，显式 Sync 排空边界不变。CLI 的 directory-page-size 经 fs/option 作用到同一个 core；见[RAM 目录](../docs/metadata-ram.md)及[目录属性指针缓存验证](../docs/metadata-directory-attr-pointer-validation-20261115.md)。
 
-目录的 READDIR/PLUS 由 `export/fuse/raw.go` 写协议回复，以名字游标处理部分消费和模式切换；READDIRPLUS 的已有 child 以 24 项窗口交给 go-fuse bridge 批量复核 parent dentry、stable identity 并增加 lookup 引用，批内 miss 回退原有 child/Lookup 路径。compactfs Node bridge 路径复用已解析父 inode 后执行一次权威 Node.Lookup，再由 go-fuse bridge 完成 child、lookup 引用、超时和 FORGET 登记，其他 bridge/失败路径仍走普通 Lookup。每次请求仅保留一页与一条有限回复，完整目录不进句柄缓存。
+目录的 READDIR/PLUS 由 `export/fuse/raw.go` 写协议回复，以名字游标处理部分消费和模式切换。本地 READDIRPLUS 的已有 child 以 24 项窗口交给 go-fuse bridge 批量复核 parent dentry、stable identity 并增加 lookup 引用，批内 miss 回退原有 child/Lookup 路径。远端每个新 wire 请求丢弃尚未消费的旧页并从最后消费的名字重取；READDIRPLUS 仅发名字/cookie 等目录项，EntryOut/NodeId 为零，不将可能在 RPC 后过期的 inode/属性注册进内核，路径访问使用普通 Lookup。EOF 和已消费名字之前的并发插入不是跨客户端目录快照。每次请求仅保留一页与一条有限回复，完整目录不进句柄缓存。
 
 FUSE unlink/rmdir → Access.Unlink 的 NonDirectory/Directory 参数，不发外层 Lookup；远端一个 unlink RPC 携带同一约束。core 在 history/drain 前检查，server 在 lease/CloseLocal 前检查，Namespace 解析当前 dentry 后原子重验再进入原拓扑事务/owner/orphan流程。最终无保留的普通文件在一次 mu 内移除名字索引和 inode，不再发布随即删除的中间 inode 属性与时间顺序；retained、多链接和目录仍用完整发布 hook，父目录时间、change journal、引擎接收及 Sync 边界保持。Afero通用Remove用Any，blk无路径删除；files13/14拒绝忽略约束的旧端。具体语义见[删除类型](../docs/metadata-typed-unlink.md)及[UNLINK 发布验证](../docs/metadata-unlink-publication-validation-20261117.md)，查询次数与实际吞吐分别验证。
 
@@ -342,7 +342,7 @@ CLI 迁移：停止写入并 Sync backend → 卸载/停止 blk → 校验源/�
 
 同步卸载：umount 从配置或位置参数确定目标 → Linux mountinfo 核对 compactfs 身份 → /sync 等待 backend → 再核对 mount ID → fusermount3 -u → 等待同程序的挂载进程退出。同步失败保留挂载；不自动禁用开机任务，不改变 Afero/NBD 生命周期。
 
-FUSE 权限：cmd/storage/fuse.go 合并 CLI 与 fuse 配置 → 校验 UID/GID 和八进制掩码 → export/fuse.Mount 复制不可变策略、启用 default_permissions 和 NullPermissions → Lookup/Getattr/READDIRPLUS 返回相同的有效属性，由内核检查 DAC/补充组/sticky。Create/Mkdir 使用实际 Caller 或显式身份覆盖，并读取实时父目录继承 setgid；创建/chmod 的有效模式持久化，挂载本身不批量改写原属主或模式。新卷根属主由初始化进程有效身份产生；该 FUSE 策略不进入共享 core/Afero/NBD 的数据路径。
+FUSE 权限：cmd/storage/fuse.go 合并 CLI 与 fuse 配置 → 校验 UID/GID 和八进制掩码 → export/fuse.Mount 复制不可变策略、启用 default_permissions 和 NullPermissions → Lookup/Getattr 及本地 READDIRPLUS 返回有效属性，由内核检查 DAC/补充组/sticky；远端 READDIRPLUS 不预取 inode/属性，后续路径访问通过 Lookup 取得。Create/Mkdir 使用实际 Caller 或显式身份覆盖，并读取实时父目录继承 setgid；创建/chmod 的有效模式持久化，挂载本身不批量改写原属主或模式。新卷根属主由初始化进程有效身份产生；该 FUSE 策略不进入共享 core/Afero/NBD 的数据路径。
 
 CLI allow-other 在读取配置前按有效 UID 选择默认值（root=true，普通用户=false），显式 TOML/参数继续覆盖，default_permissions 始终独立。new/setup/mkfs 保存解析后的布尔值；后台和开机挂载沿用配置与显式参数，不根据文件属主猜挂载进程身份。
 

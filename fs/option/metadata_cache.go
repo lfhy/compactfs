@@ -8,7 +8,9 @@ import (
 // MetadataCacheConfig enables a bounded remote-client metadata replica. Reads
 // may observe another client's prior state until invalidation arrives or TTL
 // expires. It does not change mutation or fsync acknowledgement boundaries.
-// A nil RemoteConfig.MetadataCache preserves strict remote reads.
+// A nil RemoteConfig.MetadataCache bypasses this client cache; the separate
+// RemoteConfig.Consistency setting determines whether an eventual server may
+// be selected.
 type MetadataCacheConfig struct {
 	TTL        time.Duration
 	MaxEntries int

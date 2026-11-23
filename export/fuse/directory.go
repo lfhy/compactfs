@@ -67,6 +67,28 @@ func (h *directoryHandle) setNamesOnly(namesOnly bool) {
 	h.currentMetaValid = false
 }
 
+// refreshRemotePage discards an unread suffix before a new wire request.
+// A remote page has no cross-client invalidation attached to this handle: an
+// otherwise idle reader could retain old names and attributes indefinitely.
+// Resume after the last emitted name, preserving the caller's ordinal cookie.
+// After a non-final page is consumed, the next read fetches another page. A
+// consumed final page can retain EOF; rewinding or reopening starts a new traversal.
+func (h *directoryHandle) refreshRemotePage() {
+	if !h.node.FS.IsRemote() || h.position >= h.pageLen() {
+		return
+	}
+	cursor := h.pageCursor
+	if h.position > 0 {
+		cursor = h.pageName(h.position - 1)
+	}
+	h.page, h.names = nil, nil
+	h.position, h.pageStart = 0, h.offset
+	h.pageCursor, h.cursor = cursor, cursor
+	h.eof = false
+	h.currentMeta = meta.Entry{}
+	h.currentMetaValid = false
+}
+
 func (n *Node) OpendirHandle(ctx context.Context, _ uint32) (fusefs.FileHandle, uint32, syscall.Errno) {
 	entry, err := n.FS.GetAttr(ctx, n.Entry.Inode)
 	if err != nil {

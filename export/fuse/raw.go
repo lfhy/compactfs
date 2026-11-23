@@ -255,6 +255,10 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 		}
 	}
 	h.setNamesOnly(!plus)
+	// Remote clients cannot invalidate a page retained by this directory
+	// handle when another client mutates the namespace or inode attributes.
+	// Re-fetch its unread suffix for each new READDIR/READDIRPLUS request.
+	h.refreshRemotePage()
 	dir.response = dir.response[:0]
 	flushExistingBatch := func() {
 		if len(dir.existingBatch) == 0 {
@@ -355,6 +359,14 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 		}
 		dir.response = append(dir.response, *e)
 		if plus && e.Name != "." && e.Name != ".." {
+			if h.node.FS.IsRemote() {
+				// Another client can replace this name or mutate its attributes
+				// after ReadDirectory returns and before the reply reaches the
+				// kernel. A zero EntryOut is the FUSE name-only PLUS form: it
+				// does not register an inode or install these possibly old attrs.
+				// A later path lookup must resolve the current remote entry.
+				continue
+			}
 			// Linux ignores the zero EntryOut for virtual dot entries. They
 			// must not acquire lookup references in the upstream inode tree.
 			// Upstream owns lookup counts, node IDs, child registration and

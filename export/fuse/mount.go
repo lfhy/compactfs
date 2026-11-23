@@ -143,19 +143,19 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 	return server, nil
 }
 
-// remoteMetadataTTL reads the optional, explicit bounded-stale policy exposed
-// by a remote Access. core.Access intentionally stays protocol-neutral: a
-// wrapper which does not preserve this capability keeps the strict zero-TTL
-// behavior. The files client normalizes TTL to (0, 1m]; reject values outside
-// that bound from custom implementations rather than creating an unbounded
-// kernel lease.
+// remoteMetadataTTL reads the explicit client-cache policy exposed by a remote
+// Access. core.Access stays protocol-neutral: a wrapper that does not preserve
+// this capability is rejected. Zero means no client metadata cache, not proof
+// that an independently configured eventual server provides strict reads. The
+// files client normalizes positive TTL to (0, 1m]; reject values outside that
+// bound from custom implementations rather than creating an unbounded lease.
 func remoteMetadataTTL(storage core.Access) (time.Duration, error) {
 	if storage == nil || !storage.IsRemote() {
 		return 0, nil
 	}
 	provider, ok := storage.(interface{ MetadataCacheTTL() time.Duration })
 	if !ok {
-		return 0, errors.New("remote storage must explicitly report MetadataCacheTTL (0 for strict reads)")
+		return 0, errors.New("remote storage must explicitly report MetadataCacheTTL (0 for uncached metadata queries)")
 	}
 	ttl := provider.MetadataCacheTTL()
 	if ttl == 0 {

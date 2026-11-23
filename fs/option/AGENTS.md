@@ -1,6 +1,6 @@
 # option：共享存储配置与选项
 
-远端 `RemoteConfig.MetadataCache` 使用共享 `MetadataCacheConfig`；nil 默认严格查询，显式 TTL 允许有界陈旧。`RemoteConfig.Consistency` 默认 `strict`，可显式设为 `eventual`；`HomeEpoch`/`MinSeq` 是连接和重连时的 authority fence，不启动本地 outbox，也不改变 fsync 边界。`WithRemote` 复制策略值，选项本身不启动订阅；FUSE/Afero/blk 均由 files.Client 执行同一缓存。条目/字节预算、TTL 和跨导出验证见 metadata_cache_test.go、remote_namespaces_test.go 与[使用说明](../../docs/metadata-client-cache.md)。
+远端 `RemoteConfig.MetadataCache` 使用共享 `MetadataCacheConfig`；nil 关闭客户端元数据缓存，但服务端是否严格仍由独立的一致性策略决定。`RemoteConfig.Consistency` 默认 `strict`，可显式设为 `eventual`；`HomeEpoch`/`MinSeq` 是连接和重连时的 authority fence，不启动本地 outbox，也不改变 fsync 边界。`WithRemote` 复制策略值，选项本身不启动订阅；FUSE/Afero/blk 均由 files.Client 执行同一缓存。FUSE 普通路径的内核租约与该缓存可能叠加；TTL 不是无条件端到端时限。条目/字节预算、TTL 和跨导出验证见 metadata_cache_test.go、remote_namespaces_test.go 与[使用说明](../../docs/metadata-client-cache.md)。
 
 继承[根约定](../../AGENTS.md)与 [fs 指南](../AGENTS.md)。
 
