@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 `/data1` 已先提交两段可恢复迁移文档；此后只读审计结论维持“无其他自动 SAFE 大块”。不要删除 disk2/disk4 归档、57 个原路径 symlink 或受保护数据。后续 benchmark、profile、证据默认在 `/srv/compactfs-xfs/disk1`–`disk4` 的隔离根，全部完成后如需继续腾空间，必须先得到用户明确扩大 FPGA/证据边界。先记录并留存 n=1000 smoke，再从当前提交的新 clean detached worktree 串行运行正式 `3 rounds × 1000,10000,100000`；安静后再做最终全仓门禁。
+
 - 2026-11-23 提交本轮 old-singlewriter 证据加固后，从该 commit 新建 clean detached worktree，先在全新目录做 dry-run；确认 current tree 绑定新提交、legacy 仍为 `f761ef6...`。随后用新输出路径先跑 n=1000 单轮 smoke（4 KiB payload、1 KiB append），核对 append/新写抽样、fresh work root、summary/manifest 与旧卷 root；PASS 后串行运行正式 3 轮、`1000,10000,100000`。任何失败 report 原样保留，不覆盖、不并发启动第二个 benchmark。
 
 - 2026-11-23 `6c4e105` dry-run 已 PASS，下一项是在确认无其他 benchmark/FUSE/RAID/回环重负载后，在现有 clean detached review worktree 用同一参数显式 `--execute`，输出必须是 new file（不得覆盖 `reports/compare.json`）。运行前后记录 `date`、`df -B1`、负载进程、产品/helper SHA、3×3 轮原始报告与进程/端口清理；100k 是文件/操作数，4 KiB payload/1 KiB append。完成后单独资格化，真实结果出现前仍不得称旧/新性能已完成。

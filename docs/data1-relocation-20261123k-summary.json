@@ -1,0 +1,221 @@
+{
+  "version": 1,
+  "kind": "data1-artifact-relocation",
+  "date": "2026-11-23",
+  "status": "pass",
+  "relocation_root": "/srv/compactfs-xfs/disk2/data1-relocate-20261123k.gwbftO",
+  "archive_root": "/srv/compactfs-xfs/disk2/data1-relocate-20261123k.gwbftO/data1",
+  "source_mount": {
+    "target": "/data1",
+    "source": "/dev/nvme3n1",
+    "fstype": "xfs"
+  },
+  "archive_mount": {
+    "target": "/srv/compactfs-xfs/disk2",
+    "source": "/dev/nvme2n1",
+    "fstype": "xfs"
+  },
+  "candidate_count": 57,
+  "groups": {
+    "G-AB": 23,
+    "G-CTX": 1,
+    "G-SPDK": 2,
+    "G-CODEC": 1,
+    "G-GW": 3,
+    "G-PF": 27
+  },
+  "excluded_gmf_roots": 11,
+  "safety_gate": {
+    "active_process_references": 0,
+    "registered_candidate_worktrees": 0,
+    "nested_git_markers": 0,
+    "nested_mounts": 0,
+    "preexisting_broken_symlinks": 0,
+    "protected_paths_touched": false,
+    "copy_command": "cd / && cp -a --reflink=never --parents -- <exact-57-paths> <relocation-root>"
+  },
+  "tree": {
+    "top_level_published_symlinks": 57,
+    "regular_files": 861807,
+    "child_directories": 15726,
+    "internal_symlinks": 3,
+    "descendant_entries": 877536,
+    "records_including_top_roots": 877593,
+    "hardlink_groups": 0,
+    "regular_file_logical_bytes": 2952819683,
+    "archive_apparent_bytes": 2952819751,
+    "archive_allocated_bytes": 2977882112,
+    "archive_group_allocated_sum_bytes": 2977878016
+  },
+  "groups_detail": [
+    {
+      "name": "G-AB",
+      "roots": 23,
+      "files": 380703,
+      "child_directories": 13876,
+      "internal_symlinks": 0,
+      "logical_bytes": 1473971016,
+      "allocated_bytes": 1482420224
+    },
+    {
+      "name": "G-CTX",
+      "roots": 1,
+      "files": 480050,
+      "child_directories": 1614,
+      "internal_symlinks": 0,
+      "logical_bytes": 311815809,
+      "allocated_bytes": 329003008
+    },
+    {
+      "name": "G-SPDK",
+      "roots": 2,
+      "files": 522,
+      "child_directories": 76,
+      "internal_symlinks": 3,
+      "logical_bytes": 555471922,
+      "allocated_bytes": 555438080
+    },
+    {
+      "name": "G-CODEC",
+      "roots": 1,
+      "files": 79,
+      "child_directories": 3,
+      "internal_symlinks": 0,
+      "logical_bytes": 291017832,
+      "allocated_bytes": 291192832
+    },
+    {
+      "name": "G-GW",
+      "roots": 3,
+      "files": 374,
+      "child_directories": 104,
+      "internal_symlinks": 0,
+      "logical_bytes": 119213467,
+      "allocated_bytes": 120090624
+    },
+    {
+      "name": "G-PF",
+      "roots": 27,
+      "files": 79,
+      "child_directories": 53,
+      "internal_symlinks": 0,
+      "logical_bytes": 201329637,
+      "allocated_bytes": 199733248
+    }
+  ],
+  "verification": {
+    "file_sha256_checked_per_pass": 861807,
+    "metadata_checked_per_comparison": {
+      "files": 861807,
+      "child_directories": 15726,
+      "internal_symlinks": 3,
+      "top_level_symlinks": 57
+    },
+    "xattr_digests_checked": {
+      "source_vs_archive": 877593,
+      "original_paths_descendants": 877536
+    },
+    "missing": 0,
+    "extra": 0,
+    "sha256_mismatches": 0,
+    "metadata_mismatches": 0,
+    "hardlink_group_mismatches": 0,
+    "source_vs_archive": "PASS",
+    "source_vs_post1": "PASS",
+    "source_vs_post2": "PASS",
+    "source_vs_post_cleanup": "PASS",
+    "symlink_targets_exact": true,
+    "broken_after": 0,
+    "preexisting_broken_before": 0,
+    "internal_symlink_targets": [
+      "/usr/lib64/libaio.so.1",
+      "/usr/lib64/libnuma.so.1",
+      "/usr/lib64/libuuid.so.1"
+    ],
+    "manifest_sha256": {
+      "source": "27eb8da2e5b66ae061e3bec86651f89a5ad9e1d27fe43df3e73807395437d3c9",
+      "archive": "cca5d4bf3c7af59377173cededb89328c19fb7bab3a1dd94eb72a9a182d4b920",
+      "post1": "63638f084a77bb9d54277109a7f20f9edf086368f82f9a2ea26f0727627d1636",
+      "post2": "63638f084a77bb9d54277109a7f20f9edf086368f82f9a2ea26f0727627d1636",
+      "post_cleanup": "63638f084a77bb9d54277109a7f20f9edf086368f82f9a2ea26f0727627d1636"
+    },
+    "evidence_index_sha256": "e95fadc775254c7d5071e1c8e527ea95dc4213316b994ef6cb3f402c8cab1556",
+    "evidence_index_files": 65,
+    "evidence_index_self_check": "PASS"
+  },
+  "publication": {
+    "method": "Linux renameat2(RENAME_EXCHANGE) between each original directory and a pre-created absolute symlink",
+    "symlink_target_prefix": "/srv/compactfs-xfs/disk2/data1-relocate-20261123k.gwbftO/data1",
+    "source_staging_root": "/data1/.data1-relocate-20261123k.jCGHWB",
+    "staging_exists_after": false,
+    "staging_deleted_only_after_full_verification": true
+  },
+  "space_delta": {
+    "data1_used_before_bytes": 2290138906624,
+    "data1_used_after_bytes": 2287352426496,
+    "data1_used_released_bytes": 2786480128,
+    "data1_inodes_before": 1332024,
+    "data1_inodes_after": 454488,
+    "data1_inode_released": 877536,
+    "disk2_used_before_bytes": 848131866624,
+    "disk2_used_after_bytes": 852610871296,
+    "disk2_used_delta_bytes": 4479004672,
+    "disk2_delta_note": "Includes the archive, evidence manifests, and unrelated concurrent disk2 activity; archive du is authoritative."
+  },
+  "evidence": {
+    "root": "/srv/compactfs-xfs/disk2/data1-relocate-20261123k.gwbftO/docs",
+    "final_report": "FINAL_REPORT.md",
+    "candidates": {
+      "path": "candidates-57.txt",
+      "sha256": "177547c7b7b74964d7cef3ddcdc23fb098857c27f921a5af169cb72d06e44ab6"
+    },
+    "published_symlinks": {
+      "path": "published-symlinks.tsv",
+      "sha256": "7f084b91f97da8a6d9701cfecb684b289c93af8039a45a8175caa701da513ec5"
+    },
+    "checksums_sha256": "e95fadc775254c7d5071e1c8e527ea95dc4213316b994ef6cb3f402c8cab1556",
+    "comparison_reports": [
+      "compare-source-archive.json",
+      "compare-source-post1.json",
+      "compare-source-post2.json",
+      "compare-source-post-cleanup.json"
+    ],
+    "large_payloads_not_in_git": [
+      "docs/source-manifest.tsv",
+      "docs/archive-manifest.tsv",
+      "docs/post1-original-paths-manifest.tsv",
+      "docs/post2-original-paths-manifest.tsv",
+      "docs/post-cleanup-original-paths-manifest.tsv"
+    ]
+  },
+  "recovery": {
+    "data_still_readable_through_original_paths": true,
+    "archive_is_authoritative": true,
+    "do_not_delete": [
+      "/srv/compactfs-xfs/disk2/data1-relocate-20261123k.gwbftO"
+    ],
+    "method": "Stop users, validate the archive, copy the exact directory back to a new real /data1 directory, compare all SHA/metadata/xattrs/links, then atomically exchange it with the symlink."
+  },
+  "protected_and_not_touched": [
+    "G-MF 11 explicit exclusions",
+    "datanext2-s3-2t-20261118",
+    "tiered-vgpu",
+    "models and AI data",
+    "active jcache and media-gateway data",
+    "xfstests and cpfs-xfs",
+    "CompactFS and Multi-Writer evidence",
+    "registered Git worktrees",
+    "all paths outside candidates-57.txt"
+  ],
+  "failure_notes": [
+    "An initial post1 manifest traversal did not descend through a symlink supplied as its root, so the comparison correctly reported 877536 missing records. No data or paths changed; the traversal was fixed and the full pass rerun.",
+    "Archive allocated size is 515252224 B above the earlier audit six-group allocated sum because cross-filesystem extent allocation differs."
+  ],
+  "boundaries": [
+    "This is a verified cross-filesystem relocation, not physical erasure or an independent-host backup.",
+    "The archive remains on disk2 and loss of disk2 breaks the original-path symlinks.",
+    "The 57 top-level roots are now absolute symlinks; tools that reject symlink roots must adapt or use the archive path explicitly.",
+    "No FUSE, Raft, benchmark, RAID, power-loss, or hardware-fault test was executed for this relocation.",
+    "The remaining approximately 2.287 TB of /data1 usage is predominantly protected data and was not treated as disposable."
+  ]
+}

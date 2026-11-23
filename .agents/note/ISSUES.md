@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 `/data1` 两段瘦身都是跨文件系统可恢复迁移，不是物理擦除：57 个原路径已变为指向 disk2 归档的绝对 symlink，`/data1/xfs-random-stat` 的内容在 disk4 归档。disk2 或 disk4 故障仍会使相应归档不可用；工具若拒绝 symlink 根或依赖 `find` 非 `-L` 语义必须显式适配。当前 `/data1` 仍占 2.287 TB，主要是用户/AI/FPGA、`datanext2`、`tiered-vgpu`、xfstests 与 CompactFS 证据；没有其他自动 SAFE 大块，不能把清理未完成误报成存在可删垃圾。两个归档都不得删除，恢复步骤见[迁移记录](../../docs/data1-relocation-20261123k.md)和[退役记录](../../docs/data1-xfs-random-stat-retirement-20261123.md)。
+
 - 2026-11-23 old-singlewriter append 校验误报已定位为 harness 公式错误，并非 Append/持久化损坏：旧代码把独立生成的 append stream 与同 generation 全文件流的后缀比较。修复与精确抽样、fresh work root、artifact 链测试通过，但尚未从新 commit 重跑 dry-run、n=1000 smoke 或正式 3×3；因此旧/新 Writer 性能仍无结果。`sample verification` 抽检按每64个操作抽样，不是逐写全量校验；报告必须保留该边界。
 - 2026-11-23 `/data1` 第二轮 57 目录迁移已完成全量 SHA/metadata/xattr/链接复核并 PASS：861,807 files、2,952,819,683 logical bytes、df used -2,786,480,128 B、inode -877,536；原路径现为指向 disk2 归档的绝对 symlink。归档 `/srv/compactfs-xfs/disk2/data1-relocate-20261123k.gwbftO` 不得删除。随后审计只发现 `/data1/xfs-random-stat` 3,895,296 B / 100,001 inode 为可重建候选；主体仍是受保护用户/AI/FPGA/datanext2/tiered-vgpu 数据，不能把这些 symlink 或真实目录当垃圾清理。
 - 2026-11-23 `/data1` 的 16 个旧 FPGA/QZ 工件已迁移，但原路径根类型已从目录变为绝对 symlink；依赖 lstat 非 symlink、禁止根 symlink 或 `find -L` 语义的旧脚本必须显式适配。迁移根位于 disk1，不是独立主机备份；disk1 故障会让原路径失效。`/data1` 仍使用约 2.29 TB，主体是未获删除授权的活动/用户数据。已证明复制、硬链接、元数据、删除前后 SHA 和 df 增量，但没有 FUSE/Raft/benchmark/掉电硬件测试。详见[迁移记录](../../docs/data1-relocation-20261123j.md)。
