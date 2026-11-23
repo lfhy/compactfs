@@ -1,6 +1,6 @@
 # 恢复与下一步
 
-- 2026-11-24 `remove` 与 idle `CloseLocal` 边界已完成并待提交：真实 core remove 与失败可重试的 retiring close 都不再持 `Server.mu`。下一步处理 `unlink`；先抽出/复用在短锁下验证 owner、锁外 close、尾部 CAS 提交的边界，再处理 `rename_entry`、`rename`。不能把单机测试外推为 Raft 写所有权或吞吐证据。
+- 2026-11-24 `remove` 与 idle `CloseLocal` 边界已完成并提交 `ed7da1f`：真实 core remove 与失败可重试的 retiring close 都不再持 `Server.mu`。下一步处理 `unlink`；先抽出/复用在短锁下验证 owner、锁外 close、尾部 CAS 提交的边界，再处理 `rename_entry`、`rename`。不能把单机测试外推为 Raft 写所有权或吞吐证据。
 
 - 2026-11-24 HashiCorp static-group binding 已完成并待提交，下一步不是直接替换生产 Raft：先补 Authority engine ID/version 与双向目录拒绝、authenticated transport bridge、Authority FSM 和持久 migration manifest。标准配置日志不含 group/generation，同成员集跨组仍需 transport/group fence。
 
