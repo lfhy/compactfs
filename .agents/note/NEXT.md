@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 固定 raw 单叶优化只完成进程内协议 A/B，下一步须在 disk4 cache 双挂载与正式 benchmark 退出后，用同一 clean-head 数据集做 c=1/2/4/8/16/32 三 Meta/RF3 对照并记录 control RPC、Data PUT/fsync、p50/p95/p99。随后优先按文件/会话拆分 `Server.handle` 的全局 `s.mu` 覆盖，保留 commit admission 和同步门禁。
+
 - 紧急防再犯：不要递归 `du`/`find`、读取 `/data1` 链接或打印完整进程 argv；此前多次误操作和临时 benchmark key 泄露已在[审计记录](../../docs/data1-manual-audit-atime-20261123.md)注明。仅观察已知自有 PID 的 `pid,ppid,comm,stat,etime`；结束后核验自有端口/进程停止。最终性能资格必须披露 19:09–19:12 的递归读取与六项未限优先级测试等重叠。
 
 - 共识验收仍须处理现有自维护加权 `utils/raft` 与成熟 Raft、在线成员变更的差距：先分析加权 quorum、原持久日志和快照的兼容迁移及回滚，再选择可验证实现；不得将当前选主实测包装为成熟引擎或无迁移代价地替换旧卷。

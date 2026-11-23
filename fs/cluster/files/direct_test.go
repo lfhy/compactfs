@@ -34,7 +34,7 @@ type directFixture struct {
 	dataAuth     map[string]*directDataAuth
 }
 
-func newDirectFixture(t *testing.T, cdc bool, names ...string) *directFixture {
+func newDirectFixture(t testing.TB, cdc bool, names ...string) *directFixture {
 	t.Helper()
 	ctx := context.Background()
 	keys := map[string]cluster.NodeKeys{}

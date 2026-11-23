@@ -530,17 +530,20 @@ func (f *File) uploadWindow(ctx context.Context, dp *directPlan, body []byte, of
 	for i, span := range spans {
 		probes[i] = contentProbe{Hash: chunk.Hash(next[span.Start:span.End]), RawSize: int64(span.End - span.Start)}
 	}
-	existing := make([]directObject, 0, len(probes))
-	for start := 0; start < len(probes); start += readGrantObjects {
-		page := probes[start:min(start+readGrantObjects, len(probes))]
-		r, err := f.call(ctx, "direct.lookup", request{Lease: dp.ID, Contents: page})
-		if err != nil {
-			return wireRef{}, err
+	existing := make([]directObject, len(spans))
+	if probeBeforePrepare(f.client.encoder.Name(), len(spans)) {
+		existing = existing[:0]
+		for start := 0; start < len(probes); start += readGrantObjects {
+			page := probes[start:min(start+readGrantObjects, len(probes))]
+			r, err := f.call(ctx, "direct.lookup", request{Lease: dp.ID, Contents: page})
+			if err != nil {
+				return wireRef{}, err
+			}
+			if len(r.Objects) != len(page) {
+				return wireRef{}, errors.New("invalid deduplication results")
+			}
+			existing = append(existing, r.Objects...)
 		}
-		if len(r.Objects) != len(page) {
-			return wireRef{}, errors.New("invalid deduplication results")
-		}
-		existing = append(existing, r.Objects...)
 	}
 	canonical := make([]chunk.Ref, 0, len(spans))
 	for i, span := range spans {
@@ -555,6 +558,17 @@ func (f *File) uploadWindow(ctx context.Context, dp *directPlan, body []byte, of
 		return wireRef{}, err
 	}
 	return toWire(ref), nil
+}
+
+// probeBeforePrepare avoids encoding data that is already in the shared
+// content directory. For a single fixed raw leaf encoding is a no-op, and
+// direct.prepare already performs the authoritative lookup and returns the
+// canonical Existing record. Deferring the probe therefore removes one control
+// round trip and placement read without changing upload or publish semantics.
+// Compressed and multi-leaf requests retain the pre-probe because they can
+// avoid substantial local encoding work on a hit.
+func probeBeforePrepare(codec string, spans int) bool {
+	return spans != 1 || codec != "raw"
 }
 
 // writeLeaf checks the shared content directory before doing compression. Raw

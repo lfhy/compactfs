@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 detached 性能根因步骤新增固定 CPU raw 单叶直写优化：客户端跳过编码前已无收益的 `direct.lookup`，由 `direct.prepare` 的 placement 权威查找负责既有 canonical Ref、容量 reservation 和三副本票据；`fpga-raw`、压缩和 CDC 多叶不变。无 wire/卷格式/同步/fencing/RF3 改动。独立 RPC observer 和 raw 去重回归、`fs/cluster/files` 普通/目标 race 通过；同数据集进程内 1 KiB/4 KiB 微基准交错两轮，candidate median 分别约快 3.71%/4.57%，alloc/op 约少 8.2%。完整三 Meta/c=1..32 和正式 benchmark 未运行，见[记录](../../docs/direct-raw-write-preprobe-20261123.md)。
+
 - 2026-11-23 MinLZ 单 CPU 解码栈溢出已修复：上游 `Reader.WriteTo` 固定按 `runtime.NumCPU` 选择并发，CPUs=1 时 `DecodeConcurrent(1)` 再经 `io.CopyBuffer` 重入同一 `WriteTo`。实现改为受 `GOMAXPROCS` 上限 8 的有界并行；单 worker 以只暴露 `Read` 的包装走复制路径。`GOMAXPROCS=1` 全 MinLZ 测试、`codec/decoder`、`fs/chunk` 与目标 race 通过；格式/卷兼容不变。
 
 - 2026-11-23 全仓 `go test ./...` 暴露 `scripts` 目录同时编译两个未加构建约束的 `main`：独立 RAID/EC helper 与 open-handle helper 冲突。两者及其按文件测试现统一加 `//go:build ignore`，保留显式 `go test file.go test.go` 与 `go build file.go` 用法；这是全仓门禁修复，不改变任何 helper 逻辑或证据。

@@ -253,4 +253,4 @@ Auth灾备恢复永久退休所有client/reader AK、擦除SK并保留身份/配
 远端一致性握手显式区分 strict/eventual：files.Server 的可选 MetadataState 回调在原 Gate 后采样实际可见 metadata cursor，失败拒绝握手；strict client 不连接 eventual server。重连固定初次 HomeEpoch 并单调推进 MinSeq 下限。此握手不自动启用缓存或复制，不把副本日志已 Apply 等同于其 core RAM 已发布。
 `Namespace.ViewPublished` 在握手等冷路径排他等待 mutationMu，允许在修改完成 RAM 发布后采样 Home.Position；普通路径读取无新增门禁。callback 负责健康/持久检查，不能递归修改 Namespace。
 
-DataVolume 把逻辑定位与去重分开：chunk.Ref 的 DataVolumeID/EncodedHash 由 fs/chunk 定义，core/meta不依赖cluster；placement用namespace+rawhash索引唯一canonical表示，持久对象行只存卷ID，RAM卷表解析完整RF3。files批量探测后再压缩上传，三导出复用同一链路。整卷迁移先封卷，再复制完整对象集并一次CAS换路由；snapshot/backup携带路由并验证引用、scope和计数。物理Data键与精确STS不变；详情与限制见[DataVolume](../docs/data-volume.md)。
+DataVolume 把逻辑定位与去重分开：chunk.Ref 的 DataVolumeID/EncodedHash 由 fs/chunk 定义，core/meta不依赖cluster；placement用namespace+rawhash索引唯一canonical表示，持久对象行只存卷ID，RAM卷表解析完整RF3。固定 CPU raw 单叶由 `direct.prepare` 内的 placement 权威查询去重，其余编码/多叶路径先批量探测再压缩上传；三导出复用同一链路，RF3/publish/CAS/同步边界不变。整卷迁移先封卷，再复制完整对象集并一次CAS换路由；snapshot/backup携带路由并验证引用、scope和计数。物理Data键与精确STS不变；详情与限制见[DataVolume](../docs/data-volume.md)。

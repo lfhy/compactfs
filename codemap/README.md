@@ -22,7 +22,7 @@ Writer Lease 的 Acquire/Renew/List/Revoke/Validate 共用一个 leader 进程�
 
 [DataVolume 功能验证](../docs/data-volume-validation-20261118.md)记录全量 Go 检查、相关 race 与真实多进程 FUSE：重复文件不增加 Data payload、共享内容删除后可读、空间隔离及独立服务重启。保留失败尝试和路由就绪观察，尚无本功能跨机吞吐结论。
 
-[DataVolume 与分布式去重](../docs/data-volume.md)记录稳定逻辑定位、namespace+rawhash去重、批量预探测、整卷迁移和协调备份；O(1)只指RAM卷路由，RF3确认边界不变。描述符GC仍保守保留活对象的旧实体，eventual namespace副本不自动包含placement。
+[DataVolume 与分布式去重](../docs/data-volume.md)记录稳定逻辑定位、namespace+rawhash去重、批量预探测、整卷迁移和协调备份；固定 CPU raw 单叶直接由 `direct.prepare` 的权威查询去重，其余编码/多叶路径保留预探测。O(1)只指RAM卷路由，RF3确认边界不变。描述符GC仍保守保留活对象的旧实体，eventual namespace副本不自动包含placement。
 
 [Eventual 多节点功能回归](../docs/eventual-meta-functional-validation-20261118.md)验证双peer独立ACK与完整集合回收、两物理机Gateway空库恢复及真实双FUSE语义；仍为单Home文件服务，复制专用副本不自动提升。
 

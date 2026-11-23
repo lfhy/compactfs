@@ -1,0 +1,206 @@
+package files
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"sync"
+	"testing"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+)
+
+type observedRPCs struct {
+	mu     sync.Mutex
+	counts map[string]uint64
+}
+
+func (o *observedRPCs) add(method string) {
+	o.mu.Lock()
+	o.counts[method]++
+	o.mu.Unlock()
+}
+
+func (o *observedRPCs) snapshot() map[string]uint64 {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	result := make(map[string]uint64, len(o.counts))
+	for method, count := range o.counts {
+		result[method] = count
+	}
+	return result
+}
+
+func observeDirectRPCs(t *testing.T, f *directFixture) *observedRPCs {
+	t.Helper()
+	ctx := context.Background()
+	clientConfig, peerConfig := f.client.config, f.peer.config
+	if err := f.client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.peer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	old := f.server.rpc
+	observed := &observedRPCs{counts: make(map[string]uint64)}
+	rpc, err := cluster.NewRPCServer(cluster.RPCServerConfig{
+		ClusterID:       f.server.cfg.ClusterID,
+		NodeID:          f.server.cfg.NodeID,
+		Keys:            f.server.cfg.Keys,
+		Authenticate:    f.server.cfg.Authenticate,
+		MaxMessageBytes: controlMessageBytes,
+		MaxInflight:     64,
+		Handler: func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+			observed.add(method)
+			return f.server.handle(ctx, p, method, raw)
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.server.rpc = rpc
+	if err := old.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if f.client, err = Dial(ctx, clientConfig); err != nil {
+		t.Fatal(err)
+	}
+	if f.peer, err = Dial(ctx, peerConfig); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = f.client.Close()
+		_ = f.peer.Close()
+	})
+	return observed
+}
+
+func TestProbeBeforePrepareOnlySkipsFixedRawLeaf(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		codec string
+		spans int
+		want  bool
+	}{
+		{name: "cpu raw one leaf", codec: "raw", spans: 1, want: false},
+		{name: "fpga raw keeps hardware lookahead", codec: "fpga-raw", spans: 1, want: true},
+		{name: "compressed", codec: "gzip", spans: 1, want: true},
+		{name: "raw cdc", codec: "raw", spans: 2, want: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := probeBeforePrepare(test.codec, test.spans); got != test.want {
+				t.Fatalf("probeBeforePrepare(%q, %d) = %t, want %t", test.codec, test.spans, got, test.want)
+			}
+		})
+	}
+}
+
+func TestDirectFixedRawDedupUsesPrepareCanonicalRef(t *testing.T) {
+	f := newDirectFixture(t, false, "raw")
+	observed := observeDirectRPCs(t, f)
+	ctx := context.Background()
+	beforeRPCs := observed.snapshot()
+	first, err := f.client.CreateData(ctx, 1, "raw-first", 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := volumeDedupPayload(4 << 10)
+	if n, err := first.WriteAt(ctx, raw, 0); err != nil || n != len(raw) {
+		t.Fatalf("first raw write n=%d err=%v", n, err)
+	}
+	afterRPCs := observed.snapshot()
+	if got := afterRPCs["direct.lookup"] - beforeRPCs["direct.lookup"]; got != 0 {
+		t.Fatalf("fresh fixed raw write issued %d direct.lookup calls", got)
+	}
+	if got := afterRPCs["direct.prepare"] - beforeRPCs["direct.prepare"]; got != 1 {
+		t.Fatalf("fresh fixed raw write issued %d direct.prepare calls, want 1", got)
+	}
+	if got := afterRPCs["direct.publish"] - beforeRPCs["direct.publish"]; got != 1 {
+		t.Fatalf("fresh fixed raw write issued %d direct.publish calls, want 1", got)
+	}
+	if got := afterRPCs["direct.commit"] - beforeRPCs["direct.commit"]; got != 1 {
+		t.Fatalf("fresh fixed raw write issued %d direct.commit calls, want 1", got)
+	}
+	firstRefs := volumeFileReferences(t, f, first.Inode())
+	before := volumeMeasureStorage(t, f)
+	requests := volumeCountDataRequests(t, f.peer)
+	beforeRPCs = observed.snapshot()
+	second, err := f.peer.CreateData(ctx, 1, "raw-second", 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := second.WriteAt(ctx, raw, 0); err != nil || n != len(raw) {
+		t.Fatalf("deduplicated raw write n=%d err=%v", n, err)
+	}
+	afterRPCs = observed.snapshot()
+	if got := afterRPCs["direct.lookup"] - beforeRPCs["direct.lookup"]; got != 0 {
+		t.Fatalf("deduplicated fixed raw write issued %d direct.lookup calls", got)
+	}
+	if got := afterRPCs["direct.prepare"] - beforeRPCs["direct.prepare"]; got != 1 {
+		t.Fatalf("deduplicated fixed raw write issued %d direct.prepare calls, want 1", got)
+	}
+	if got := afterRPCs["direct.publish"] - beforeRPCs["direct.publish"]; got != 0 {
+		t.Fatalf("deduplicated fixed raw write issued %d direct.publish calls, want 0", got)
+	}
+	if requests.puts.Load() != 0 || requests.gets.Load() != 0 {
+		t.Fatalf("deduplicated raw write transferred data: PUT=%d GET=%d", requests.puts.Load(), requests.gets.Load())
+	}
+	if refs := volumeFileReferences(t, f, second.Inode()); !reflect.DeepEqual(refs, firstRefs) {
+		t.Fatalf("deduplicated raw write changed canonical refs: first=%+v second=%+v", firstRefs, refs)
+	}
+	if after := volumeMeasureStorage(t, f); after != before {
+		t.Fatalf("deduplicated raw write increased storage: before=%+v after=%+v", before, after)
+	}
+	volumeReadback(t, ctx, f.peer, first.Inode(), raw)
+	volumeReadback(t, ctx, f.client, second.Inode(), raw)
+	if err := first.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The pre-probe only removes a lookup for one fixed CPU-raw leaf. All writes
+// remain complete RF3 direct commits; the benchmark keeps traversal, encoding,
+// publication and metadata durability in the timed path.
+func BenchmarkDirectFixedRawWriteMiss(b *testing.B) {
+	for _, size := range []int{1 << 10, 4 << 10} {
+		b.Run(fmt.Sprintf("bytes=%d", size), func(b *testing.B) {
+			f := newDirectFixture(b, false, "raw")
+			ctx := context.Background()
+			file, err := f.client.CreateData(ctx, 1, "raw-write-miss", 0600)
+			if err != nil {
+				b.Fatal(err)
+			}
+			chunkSize := int64(f.client.ChunkSize())
+			payload := make([]byte, size)
+			for i := range payload {
+				payload[i] = byte(i*31 + 7)
+			}
+			b.SetBytes(int64(size))
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				binary.LittleEndian.PutUint64(payload, uint64(i+1))
+				if _, err := file.WriteAt(ctx, payload, int64(i)*chunkSize); err != nil {
+					b.Fatal(err)
+				}
+			}
+			b.StopTimer()
+			got := make([]byte, size)
+			if n, err := file.ReadAt(ctx, got, int64(b.N-1)*chunkSize); err != nil || n != size || !bytes.Equal(got, payload) {
+				b.Fatalf("last write readback n=%d err=%v equal=%t", n, err, bytes.Equal(got, payload))
+			}
+			if err := file.Sync(ctx, true); err != nil {
+				b.Fatal(err)
+			}
+			if err := file.Close(ctx); err != nil {
+				b.Fatal(err)
+			}
+		})
+	}
+}
