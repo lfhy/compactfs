@@ -572,6 +572,35 @@ def write_bytes_atomic(path, data):
         raise
 
 
+def finalize_artifacts(report, report_path, summary_path, manifest_path, compact):
+    """Write report, summary and manifest with deterministic byte-level links."""
+    report_bytes = (json.dumps(report, indent=2, sort_keys=True) + "\n").encode()
+    write_bytes_atomic(report_path, report_bytes)
+    summary = compact(report)
+    summary["report_artifact"] = {
+        "path": str(report_path),
+        "bytes": len(report_bytes),
+        "sha256": hashlib.sha256(report_bytes).hexdigest(),
+    }
+    summary["artifact_manifest_path"] = str(manifest_path)
+    summary_bytes = (json.dumps(summary, indent=2, sort_keys=True) + "\n").encode()
+    write_bytes_atomic(summary_path, summary_bytes)
+    manifest = {
+        "version": 1,
+        "report": {
+            "path": str(report_path), "bytes": len(report_bytes),
+            "sha256": hashlib.sha256(report_bytes).hexdigest(),
+        },
+        "summary": {
+            "path": str(summary_path), "bytes": len(summary_bytes),
+            "sha256": hashlib.sha256(summary_bytes).hexdigest(),
+        },
+    }
+    manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
+    write_bytes_atomic(manifest_path, manifest_bytes)
+    return manifest
+
+
 def read_mem_total():
     values = {}
     for line in Path("/proc/meminfo").read_text().splitlines():
@@ -698,6 +727,7 @@ class Benchmark:
         self.roles = {}
         self.stages = []
         self.plan = []
+        self.plan_accepted = False
         self.checks = []
         self.rf3_verified = []
         self.skips = []
@@ -2553,13 +2583,13 @@ class Benchmark:
             "started_utc": getattr(self, "started_utc", None),
             "finished_utc": utc_now_nanoseconds(),
             "profile": self.args.profile,
-            "plan": getattr(self, "plan", None) or unaccepted_plan(
+            "plan": self.plan if getattr(self, "plan_accepted", False) else unaccepted_plan(
                 self.args.profile,
                 getattr(self.args, "data_payload_bytes", None),
                 getattr(self.args, "append_payload_bytes", None),
             ),
             "execution_progress": {
-                "plan_accepted": hasattr(self, "plan"),
+                "plan_accepted": getattr(self, "plan_accepted", False),
                 "cluster_started": bool(self.startup_processes),
                 "stages_recorded": len(self.stages),
                 "stages_scope": (
@@ -2939,6 +2969,7 @@ class Benchmark:
                 self.plan = self.plan_cap_1m()
             else:
                 self.plan = self.plan_full()
+            self.plan_accepted = True
             self.skips.extend([
                 {"action": "RAID/EC", "reason": "the reproducible RF3 topology uses three independent Local backend directories; safe RAID/EC integration is a separate layout"},
                 {"action": "SIGKILL/power loss", "reason": "this benchmark measures normal process and durability boundaries; crash/power-loss recovery is covered by separate regressions and is not claimed here"},
@@ -2953,35 +2984,16 @@ class Benchmark:
             report = self.report(False, repr(exc))
         finally:
             cleanup_errors = self.close()
+            if report is None:
+                report = self.report(False, "interrupted before report construction")
             if cleanup_errors:
                 report["cleanup_errors"] = cleanup_errors
                 if report.get("success"):
                     report["success"] = False
             report["cleanup"] = self.cleanup
-            report_bytes = (json.dumps(report, indent=2, sort_keys=True) + "\n").encode()
-            write_bytes_atomic(report_path, report_bytes)
-            summary = self.compact_report(report)
-            summary["report_artifact"] = {
-                "path": str(report_path),
-                "bytes": len(report_bytes),
-                "sha256": hashlib.sha256(report_bytes).hexdigest(),
-            }
-            summary["artifact_manifest_path"] = str(manifest_path)
-            summary_bytes = (json.dumps(summary, indent=2, sort_keys=True) + "\n").encode()
-            write_bytes_atomic(summary_path, summary_bytes)
-            manifest = {
-                "version": 1,
-                "report": {
-                    "path": str(report_path), "bytes": len(report_bytes),
-                    "sha256": hashlib.sha256(report_bytes).hexdigest(),
-                },
-                "summary": {
-                    "path": str(summary_path), "bytes": len(summary_bytes),
-                    "sha256": hashlib.sha256(summary_bytes).hexdigest(),
-                },
-            }
-            manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
-            write_bytes_atomic(manifest_path, manifest_bytes)
+            manifest = finalize_artifacts(
+                report, report_path, summary_path, manifest_path, self.compact_report
+            )
             eprint(f"report: {report_path}")
             eprint(f"summary: {summary_path}")
             eprint(

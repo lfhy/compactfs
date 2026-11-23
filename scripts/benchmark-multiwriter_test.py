@@ -246,6 +246,47 @@ class ArtifactTest(unittest.TestCase):
                 [str(summary)],
             )
 
+    def test_finalize_writes_linked_report_summary_manifest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            paths = [Path(temporary) / name for name in ("report.json", "summary.json", "manifest.json")]
+            manifest = BENCHMARK.finalize_artifacts(
+                {"version": 1, "success": False, "error": "interrupted"},
+                *paths, lambda report: {"success": report["success"], "artifacts": []},
+            )
+            self.assertTrue(all(path.is_file() for path in paths))
+            summary = json.loads(paths[1].read_text())
+            self.assertEqual(summary["report_artifact"]["sha256"], manifest["report"]["sha256"])
+            self.assertEqual(summary["artifact_manifest_path"], str(paths[2]))
+            self.assertEqual(manifest["summary"]["path"], str(paths[1]))
+
+    def test_interrupt_during_error_report_retries_after_cleanup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            args = BENCHMARK.parse_args([
+                "--profile", "evidence", "--work-root", temporary,
+                "--report", str(root / "report.json"),
+                "--summary-report", str(root / "summary.json"),
+            ])
+            runner = BENCHMARK.Benchmark(args)
+            runner.assert_clean_source = mock.Mock(side_effect=KeyboardInterrupt())
+            reports = []
+
+            def report(success, error):
+                reports.append((success, error))
+                if len(reports) == 1:
+                    raise KeyboardInterrupt()
+                return {"success": success, "error": error}
+
+            runner.report = report
+            runner.compact_report = lambda report: dict(report)
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(KeyboardInterrupt):
+                    runner.execute()
+            self.assertEqual(len(reports), 2)
+            self.assertEqual(reports[-1], (False, "interrupted before report construction"))
+            self.assertEqual(json.loads((root / "report.json").read_text())["success"], False)
+            self.assertTrue((root / "summary.json.artifacts.json").is_file())
+
 
 class PercentileTest(unittest.TestCase):
     def test_percentiles_return_bucket_upper_bounds(self):
@@ -511,6 +552,7 @@ class PayloadConfigurationTest(unittest.TestCase):
         self.assertEqual(plan["append_payload_bytes"], 301)
         self.assertIn("plan was accepted", plan["status"])
         self.assertNotIn("matrix", plan)
+
 
 
 class ReportTest(unittest.TestCase):
