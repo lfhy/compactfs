@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 `inode.release` 的状态锁边界已完成并单独验证。下一步继续审查 `Server.handle` 仍跨 core/Store/Authority 持 `s.mu` 的 mutation 路径；`inode.retain` 正由独立工作继续，未完成前不得混入 release 提交。core reference Close 与取锁后的关闭仍不可取消，也不构成多节点 fencing 证据。
+
 - 2026-11-24 old/current 单 Writer 对比的 provenance 工具已加固并通过 Python 41+58 项测试。下一步必须从 clean HEAD 用纳秒 producer 做正式 3×3，并独立验证 coordinator、raw 和 retained client；在此之前历史 `INCOMPLETE` 不变，也不得引用旧吞吐数字。当前代码优先项仍是 `utils/hashicorpraft` must-fix 和 files 包状态锁边界。
 
 - 2026-11-24 `setattr` 缓存命中路径的状态锁边界已完成。下一步继续审查 `Server.handle` 中无缓存 inode 的 `setattr` 与 namespace remove/rename 的串行边界，以及其他仍持 `s.mu` 跨核心调用的方法；`remove/rename/create/open/unlink` 及 Store/Raft 提交路径仍是全局串行热点。HashiCorp adapter 存在独立审查确认的 must-fix（shutdown 前已提交提案的确定性错误、状态丢失静默 re-bootstrap、restore 失败未 poison），修复前不得提交。

@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 远端 `inode.release` 已移出长 `Server.mu`：短锁完成 closed/quiesce/session/handle/reference 准入并计入 mutation，锁外关闭只保留 metadata owner 的 core reference；成功后才删除 map，失败与取消保留可重试，未知 handle 不创建 session。真实 WebSocket/Local 测试覆盖无关 Create/Lookup 进展、取消后重试、Quiesce 排空/拒绝与 mutation pin 清零；目标 `-count=3` 0.348s、race `-count=5` 1.728s、files 包 8.116s 通过。core Close 本身仍不可取消，客户端 release 的元数据缓存失效边界未改变。见[锁边界](../../docs/server-inode-release-lock-boundary-20261124.md)。
+
 - 2026-11-24 旧/当前单 Writer 对比工具已加固：新运行的 coordinator 发布纳秒时间、文件 SHA/cwd/argv，保留 current client ELF；verifier 将 argv 绑定 source/work root/output/矩阵/环境，并要求 coordinator 与固定 current source 一致。Python 41+58 项临时目录测试通过；这只服务未来重跑，不升级历史 3×3 `INCOMPLETE`。见[加固记录](../../docs/old-singlewriter-provenance-hardening-20261124.md)。
 
 - 2026-11-24 RAID/EC 八布局 current-product-path 功能证据已回填验收矩阵：clean `9c9b16d` 的 8/8 layout、86 objects/117,747,172 bytes 全 SHA 读回、EC FUSE+direct 4 objects、零残留 PASS；`9c9b16d..95d8585` 对 `fs/backend`、`fs/chunk`、`fs/core`、array runner/helper 无 diff，因此该证据适用于未改动的 Array 产品路径，但不是在同一 HEAD 重跑。剩余边界仍明确：未确认写+成员缺失可见性、generation/epoch、双成员 rebuild、全布局压缩/去重、同宿主 Local 成员和 metadata backup 关闭。见[验收](../../docs/raid-ec-current-head-9c9b16d-acceptance.md)与[矩阵](../../docs/multiwriter-acceptance-matrix.md)。

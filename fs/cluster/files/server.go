@@ -574,7 +574,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if method == "setattr" {
 		return s.handleSetattr(ctx, p, q)
 	}
-
+	if method == "inode.release" {
+		return s.handleInodeRelease(ctx, p, q)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -615,16 +617,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		}
 		s.references[id] = remoteReference{reference, p.ID, q.Session}
 		return reply{Handle: id}, nil
-	case "inode.release":
-		r, ok := s.references[q.Handle]
-		if !ok || r.principal != p.ID || r.session != q.Session {
-			return failure(syscall.EBADF), nil
-		}
-		if err := r.reference.Close(ctx); err != nil {
-			return failure(err), nil
-		}
-		delete(s.references, q.Handle)
-		return reply{}, nil
 	case "setxattr", "removexattr":
 		if f := s.files[q.Inode]; f != nil && s.liveLease(f) {
 			return failure(syscall.EAGAIN), nil
