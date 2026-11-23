@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -50,64 +51,98 @@ func snapshotTestRaftConfig(directory string) raft.Config {
 
 func newNamespaceSnapshotTestNode(t *testing.T) *namespaceSnapshotTestNode {
 	t.Helper()
+	return newNamespaceSnapshotTestNodeAt(t, t.TempDir())
+}
+
+func newNamespaceSnapshotTestNodeAt(t *testing.T, root string) *namespaceSnapshotTestNode {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
-	root := t.TempDir()
-	authority, err := clustermeta.Open(snapshotTestAuthorityConfig(filepath.Join(root, "authority")))
+	node, err := openNamespaceSnapshotTestNode(ctx, root, true)
 	if err != nil {
 		cancel()
 		t.Fatal(err)
+	}
+	node.cancel = cancel
+	t.Cleanup(func() { node.close(t) })
+	return node
+}
+
+// openNamespaceSnapshotTestNode owns every partially-created handle on error.
+// Initialization is optional so a caller testing recovery reopens an existing
+// Authority/Raft directory instead of replacing its genesis files. A cold
+// caller receives no live Namespace: it must inspect EngineStore.Load directly
+// and must not replay an EnsureFormat transaction during verification.
+func openNamespaceSnapshotTestNode(ctx context.Context, root string, initialize bool) (*namespaceSnapshotTestNode, error) {
+	return openNamespaceSnapshotTestNodeWithRaftContext(ctx, ctx, root, initialize)
+}
+
+func openNamespaceSnapshotTestNodeWithRaftContext(startupCtx, raftCtx context.Context, root string, initialize bool) (*namespaceSnapshotTestNode, error) {
+	authority, err := clustermeta.Open(snapshotTestAuthorityConfig(filepath.Join(root, "authority")))
+	if err != nil {
+		return nil, err
 	}
 	base, err := meta.OpenBolt(filepath.Join(root, "namespace.db"), meta.BoltOptions{SyncPolicy: meta.SyncAlways})
 	if err != nil {
-		_ = authority.Close()
-		cancel()
-		t.Fatal(err)
+		return nil, errors.Join(err, authority.Close())
 	}
 	engine, err := NewEngine(base, authority, "namespace")
 	if err != nil {
-		_ = base.Close()
-		_ = authority.Close()
-		cancel()
-		t.Fatal(err)
+		authorityErr := authority.Close()
+		baseErr := base.Close()
+		return nil, errors.Join(err, authorityErr, baseErr)
+	}
+	closeStarted := func(cause error) error {
+		// Raft Apply borrows base through Engine. Stop Authority before closing
+		// the native engine so no late Apply can observe a closed database.
+		authorityErr := authority.Close()
+		engineErr := engine.Close()
+		return errors.Join(cause, authorityErr, engineErr)
 	}
 	cfg := snapshotTestRaftConfig(filepath.Join(root, "authority"))
-	if err = raft.Initialize(cfg); err != nil {
-		_ = engine.Close()
-		_ = authority.Close()
-		cancel()
-		t.Fatal(err)
+	if initialize {
+		if err = raft.Initialize(cfg); err != nil {
+			return nil, closeStarted(err)
+		}
 	}
-	if err = authority.StartWeightedRaft(ctx, cfg, func(context.Context, clustermeta.Status) error { return nil }); err != nil {
-		_ = engine.Close()
-		_ = authority.Close()
-		cancel()
-		t.Fatal(err)
+	if err = authority.StartWeightedRaft(raftCtx, cfg, func(context.Context, clustermeta.Status) error { return nil }); err != nil {
+		return nil, closeStarted(err)
 	}
-	waitNamespaceSnapshotNode(t, ctx, authority)
-	namespace, err := meta.OpenNamespace(ctx, engine)
-	if err != nil {
-		_ = engine.Close()
-		_ = authority.Close()
-		cancel()
-		t.Fatal(err)
+	if _, err = waitNamespaceSnapshotNodeReady(startupCtx, authority); err != nil {
+		return nil, closeStarted(err)
 	}
 	volumeFormat, err := fsformat.New(64 << 10)
 	if err != nil {
-		_ = engine.Close()
-		_ = authority.Close()
-		cancel()
-		t.Fatal(err)
+		return nil, closeStarted(err)
 	}
-	if _, err = meta.EnsureFormat(ctx, engine, volumeFormat); err != nil {
-		_ = engine.Close()
-		_ = authority.Close()
-		cancel()
-		t.Fatal(err)
+	var namespace *meta.Namespace
+	if initialize {
+		namespace, err = meta.OpenNamespace(startupCtx, engine)
+		if err != nil {
+			return nil, closeStarted(err)
+		}
+		if _, err = meta.EnsureFormat(startupCtx, engine, volumeFormat); err != nil {
+			return nil, closeStarted(err)
+		}
+	} else {
+		storedFormat, found, readErr := meta.ReadFormat(startupCtx, engine)
+		if readErr != nil {
+			return nil, closeStarted(readErr)
+		}
+		if !found || !storedFormat.Equal(volumeFormat) {
+			return nil, closeStarted(fmt.Errorf("cold namespace format marker is missing or differs from expected"))
+		}
+		stored, loadErr := (&meta.EngineStore{Engine: engine}).Load(startupCtx)
+		if loadErr != nil {
+			return nil, closeStarted(loadErr)
+		}
+		if err = stored.Validate(); err != nil {
+			return nil, closeStarted(fmt.Errorf("cold namespace snapshot validation: %w", err))
+		}
 	}
-	waitNamespaceSnapshotNode(t, ctx, authority)
-	node := &namespaceSnapshotTestNode{ctx: ctx, cancel: cancel, root: root, authority: authority, base: base, engine: engine, namespace: namespace}
-	t.Cleanup(func() { node.close(t) })
-	return node
+	if _, err = waitNamespaceSnapshotNodeReady(startupCtx, authority); err != nil {
+		return nil, closeStarted(err)
+	}
+	return &namespaceSnapshotTestNode{ctx: startupCtx, root: root, authority: authority, base: base, engine: engine, namespace: namespace}, nil
 }
 
 func (n *namespaceSnapshotTestNode) close(t *testing.T) {
@@ -116,26 +151,37 @@ func (n *namespaceSnapshotTestNode) close(t *testing.T) {
 		return
 	}
 	n.closed = true
-	if err := n.engine.Close(); err != nil {
-		t.Errorf("close namespace engine: %v", err)
-	}
 	if err := n.authority.Close(); err != nil {
 		t.Errorf("close authority: %v", err)
 	}
-	n.cancel()
+	if err := n.engine.Close(); err != nil {
+		t.Errorf("close namespace engine: %v", err)
+	}
+	if n.cancel != nil {
+		n.cancel()
+	}
 }
 
 func waitNamespaceSnapshotNode(t *testing.T, ctx context.Context, authority *clustermeta.Authority) clustermeta.Status {
 	t.Helper()
+	status, err := waitNamespaceSnapshotNodeReady(ctx, authority)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return status
+}
+
+func waitNamespaceSnapshotNodeReady(ctx context.Context, authority *clustermeta.Authority) (clustermeta.Status, error) {
 	for {
 		status := authority.Status()
 		if status.Active && status.Ready && !status.Pending &&
 			status.Last == status.Committed && status.Applied == status.Committed {
-			return status
+			return status, nil
 		}
 		select {
 		case <-ctx.Done():
-			t.Fatalf("authority did not reach a stable active prefix: %+v / %+v", status, authority.RaftStatus())
+			return status, fmt.Errorf("authority did not reach a stable active prefix: %+v / %+v: %w",
+				status, authority.RaftStatus(), ctx.Err())
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
