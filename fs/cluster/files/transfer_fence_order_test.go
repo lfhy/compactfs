@@ -134,27 +134,15 @@ func TestHTTPWritePlanRechecksDirectLeaseAfterPartialBody(t *testing.T) {
 				abort()
 			}
 			got := finishOrderedUpload(t, writer, result, payload)
+			if got.status != http.StatusGone {
+				t.Fatalf("new direct lease allowed older HTTP commit: status=%d", got.status)
+			}
 			if activeLease {
-				if got.status != http.StatusGone {
-					t.Fatalf("active lease allowed HTTP commit: status=%d", got.status)
-				}
 				abort()
-			} else {
-				if got.status != http.StatusOK {
-					t.Fatalf("released lease blocked later HTTP write: status=%d", got.status)
-				}
-				var ack reply
-				if err := json.Unmarshal(got.body, &ack); err != nil || ack.err() != nil || ack.N != len(payload) {
-					t.Fatalf("HTTP write acknowledgement: n=%d err=%v parse=%v", ack.N, ack.err(), err)
-				}
 			}
-			want := old
-			if !activeLease {
-				want = payload
-			}
-			read := make([]byte, len(want))
-			if n, err := peer.ReadAt(ctx, read, 0); err != nil || n != len(want) || !bytes.Equal(read, want) {
-				t.Fatalf("peer readback n=%d err=%v equal=%t", n, err, bytes.Equal(read, want))
+			read := make([]byte, len(old))
+			if n, err := peer.ReadAt(ctx, read, 0); err != nil || n != len(old) || !bytes.Equal(read, old) {
+				t.Fatalf("peer readback n=%d err=%v equal=%t", n, err, bytes.Equal(read, old))
 			}
 		})
 	}

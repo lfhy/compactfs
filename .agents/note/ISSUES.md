@@ -10,11 +10,11 @@
 
 - 条件 `rename_entry` 若源和目标为同一 inode 且共享文件零引用，旧实现会重复获取源 `f.mu` 自锁；现已修复并经旧代码真实 RPC 超时负控、新代码目标普通/race 验证，仍执行最终 CAS/PathCAS。该回归不证明跨节点网络分区或物理故障；见[记录](../../docs/server-rename-same-inode-20261123.md)。
 
-- 兼容 HTTP `write.plan` 尚未绑定 direct lease 代次：body 延迟时若 direct lease 从获取变为释放，旧计划仍可能随后提交；活动 lease 会阻止提交，但不能据此宣称 lease 更替后的旧 writer 均已 fencing。即便增加进程内代次，HTTP 写回的后台元数据提交也未继承请求的 lease admission，不能据此声称跨 leader 持久 fencing。HTTP GET 已获得计划引用后，session close 也不保证撤回已准入快照。详见[并发边界](../../docs/server-transfer-plan-concurrency-20261123.md)。
+- 兼容 HTTP `write.plan` 已绑定单服务进程内代次，direct lease 获取后又释放的旧 body 会被拒绝；但代次不持久，普通 HTTP 写/truncate 不更换它，HTTP 写回的后台元数据提交未继承请求的持久 lease admission，不能据此声称跨 leader 持久 fencing。客户端目前把 HTTP 410 映射成通用错误而非 ESTALE；不应自动重放结果未知的写。HTTP GET 已获得计划引用后，session close 也不保证撤回已准入快照。详见[写代次](../../docs/server-http-write-epoch-20261123.md)。
 
 - 本轮停止的 `5098761` evidence 已进入缺少 `setup_only` 的特殊 stage；producer 的成功/失败/fallback 报告均会 KeyError，原始目录须保留，不能构造或冒充缺失报告。脚本修复后需全新隔离重跑，并独立核验进程/监听清理。部分阶段日志不是正式 benchmark PASS。
 
-- 2026-11-23 `read.plan/write.plan` 只拆出兼容 HTTP 计划的 core 读和签票；请求在发布前复核 session/handle/lease，pending buffer 受 MaxPlans 约束。direct lease/Store/Raft、文件关闭、全局 sync 和故障恢复没有因本步改变，仍缺干净隔离 before/after、真实多进程竞争和 current-HEAD 最终回归；目标测试与 disk4 formal evidence 重叠。
+- 2026-11-23 `read.plan/write.plan` 只拆出兼容 HTTP 计划的 core 读和签票；请求在发布前复核 session/handle/lease，pending buffer 受 MaxPlans 约束。后续已增加独立 writer 子进程与单 Meta/三 Local Data 的进程内代次竞争测试，但 direct lease/Store/Raft、文件关闭、全局 sync 和故障恢复没有因此改变，仍缺干净隔离 before/after、跨 leader 竞争和 current-HEAD 最终回归；目标测试与 disk4 formal evidence 重叠。
 
 - 2026-11-23 `file.setattr/truncate/discard/sync/flush/fsync` 已移出长时间 `s.mu`，但只是 handle-data 子集：`read.plan`/`write.plan`、per-lease direct、file close、session close/Quiesce、全局 sync、create/open/rename/unlink 和 Store/Raft/Authority 提交仍会串行或持原状态锁。当前证明缺少干净隔离的 before/after 吞吐、多节点故障、跨机压力与百万级数据路径结果；目标测试与 disk4 formal evidence 有 CPU 时间重叠，不能作为性能证据。
 

@@ -473,6 +473,10 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 		if writing {
 			dp.ID = id
 			s.leases[id] = &writeLease{plan: dp, file: f, session: q.Session, handle: q.Handle, end: end, append: appending, window: window, objects: map[string]*preparedObject{}, durable: durable}
+			// The inode and state locks serialize this transition with HTTP
+			// write admission. Keep existing completed ACKs replayable; pending
+			// signers and uncommitted plans will reject the old token instead.
+			f.writeEpoch = &writePlanEpoch{}
 		}
 		return reply{Direct: &dp}, nil
 	}

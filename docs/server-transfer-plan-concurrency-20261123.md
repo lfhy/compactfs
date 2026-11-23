@@ -9,12 +9,12 @@
 3. 计划在离开状态锁前保留一个 pending slot；`len(plans)+pendingPlans <= MaxPlans`。待签 read 的 `MaxIO` 缓冲也受该上限约束。
 4. `f.mu` 释放后签发精确 STS。任何失败、取消或 panic 都归还 pending slot；`ReadAt` panic 时也释放文件锁。
 5. 每次会话关闭尝试都会更换仅驻留进程内的 session 身份，即使 `CloseLocal` 失败、句柄留待重试也是如此。等待文件锁和签票的操作必须仍属于第一次准入时的同一身份；它不能在成功关闭后重建会话，也不能在关闭失败后复活旧计划。
-6. 发布前重新取得 `s.mu`，检查 context、closed、session/principal/handle/file、ID/容量及 write 的活动 direct lease；在可能耗时的 lease 清理之后再次检查 context 和期限。计划期限不得超过返回的 credential 期限，过期或超过请求期限的 credential 被拒绝。会话关闭或 lease **仍处于活动状态**时，迟到签票不会发布计划。
+6. 发布前重新取得 `s.mu`，检查 context、closed、session/principal/handle/file、ID/容量及 write 的活动 direct lease；在可能耗时的 lease 清理之后再次检查 context 和期限。计划期限不得超过返回的 credential 期限，过期或超过请求期限的 credential 被拒绝。会话关闭、lease 仍活动或同进程 direct lease 代次更替后，迟到签票不会发布旧计划。
 7. HTTP body 仍在 transfer 入口校验 STS、长度、hash、计划和会话，写入仍受文件锁与后续门禁约束；请求失败不能解释为已提交或自动重放。
 
 `file.close*`、session close/Quiesce、全局 sync、direct lease/Store/Raft 路径仍保留原状态锁和权威边界。read 计划的数据是持 `f.mu` 时复制的快照；签票期间其他合法操作可以推进，不能把后续签发时间解释为新鲜读取时间。HTTP GET 一旦已经取得计划引用，后续 session close 不保证撤回已经准入的快照传输。签票回调如果不响应取消，可持续持有一个有界 pending slot 和 read 快照直至返回；回调必须允许并发、响应 context 且不得 panic。
 
-兼容 HTTP 写计划目前并未绑定持久 lease 代次：如果竞争 direct lease 已获取且释放，先前签发但尚未完成的 HTTP 写仍可能随后成功；本步没有提供这种旧计划的 durable fencing。只有 lease 活动期间提交会按现有检查拒绝。不得将这种顺序语义表述成旧 Writer 在任意 lease 更替后均已被 fencing；需要独立协议改造和真实跨进程/故障测试。
+本页对应的早期版本只检查活动 lease，direct lease 获取后又释放的旧计划仍可能提交。后续已补充同一服务进程内的代次拒绝和独立 writer 子进程回归；该代次并不持久，也不覆盖兼容 HTTP 写回的后台元数据提交。完整条件与限制见[HTTP 写代次](server-http-write-epoch-20261123.md)，不能将其表述成跨 leader 的 durable fencing。
 
 ## 测试与限制
 

@@ -1,10 +1,10 @@
 # 恢复与下一步
 
-- 当前已提交基线 `f37eda3`；Stat、同 inode rename、报告修复和历史覆盖更正均已独立提交，并保留 `5098761` 失败证据。继续处理兼容 HTTP 写计划跨 direct lease 代次的进程内 fencing；保留用户已有四个未提交 benchmark/verifier 文件，不得混入本步。
+- 本步父提交 `ea6d9be`；Stat、同 inode rename、报告修复、历史覆盖更正及 HTTP 写计划进程内代次均独立处理，并保留 `5098761` 失败证据。下一步修复 Array 不同 tombstone 顺序导致的错误 NotFound，再处理 `file.close*` 服务端等锁取消；保留用户已有四个未提交 benchmark/verifier 文件，不得混入其他提交。
 
 - 已启动 disk4 新 100k evidence，路径 `/srv/compactfs-xfs/disk4/cpfs-evidence-small-100k-rrEGv3Xb/`，基线 `db20639`、256 B data / 64 B append；它自然退出前只可报告 RUNNING，续接时从安全解析的 stage 标记检查，不打印日志内身份或完整命令。若退出，核验三件套及 8 个自有节点 PID/starttime 和 8 端口，再记录实际覆盖；失败产物不得重建伪造。它的 100k create/delete/rename/random read 仅 c=32，1M、100k 写/append 与多物理机不在此 profile。
 
-- 2026-11-23 `rename_entry` CAS 同 inode/零 refs 目标重复加锁修复已验证，必须继续保留真实 CAS 版本检查；下一步处理兼容 HTTP 旧写计划跨 direct lease 获取/释放的进程内代次拒绝。后者不等于跨 leader 持久 fencing；HTTP 后台写回必须把所有权落实到真实元数据提交或严格模式 fail closed。另行处理 close 持 `s.mu` 等待 `f.mu` 不可取消的问题。
+- 2026-11-23 `rename_entry` CAS 同 inode/零 refs 目标重复加锁修复已验证，必须继续保留真实 CAS 版本检查；兼容 HTTP 旧写计划跨 direct lease 的进程内代次拒绝也已覆盖独立 writer 子进程，但不等于跨 leader 持久 fencing；HTTP 后台写回必须把所有权落实到真实元数据提交或严格模式 fail closed。另行处理 close 持 `s.mu` 等待 `f.mu` 不可取消的问题，以及客户端同句柄锁自身不响应 context 的独立边界。
 
 - `5098761` 正式 evidence 的 producer 在 special stage 无 `setup_only` 时报告生成必定 KeyError，已停止该次自有 run 并保留工作目录，不能当 PASS。报告修复已提交；需从 clean HEAD 在独立新目录重新运行，并核验全部自有节点/端口退出。100k 指文件/操作数量，不要求大 payload；小 payload 和运行配置必须如实记录，不能混同对象数与字节数。
 

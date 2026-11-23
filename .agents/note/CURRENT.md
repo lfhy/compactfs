@@ -1,6 +1,8 @@
 # 当前阶段
 
-- 当前已提交基线为 `f37eda3`，已记录小载荷预检和运行中的 100k 测试；同 inode 条件重命名修复为 `db20639`，历史覆盖更正为 `f891429`，Stat 生命周期修复为 `0fadd6e`，benchmark special-stage 报告修复为 `5b42a67`。真实三 Meta/三 Data、33-stage smoke 曾在隔离 clone 和 disk4 目录运行并检查三件套 SHA，producer success=true/248 个 owned 进程零残留、8 节点/端口独立采样为零；harness dirty，不构成正式性能资格。详见[记录](../../docs/multiwriter-evidence-5098761-interrupted-20261123.md)。
+- 本步父提交为 `ea6d9be`，已记录小载荷预检和运行中的 100k 测试；同 inode 条件重命名修复为 `db20639`，历史覆盖更正为 `f891429`，Stat 生命周期修复为 `0fadd6e`，benchmark special-stage 报告修复为 `5b42a67`。真实三 Meta/三 Data、33-stage smoke 曾在隔离 clone 和 disk4 目录运行并检查三件套 SHA，producer success=true/248 个 owned 进程零残留、8 节点/端口独立采样为零；harness dirty，不构成正式性能资格。详见[记录](../../docs/multiwriter-evidence-5098761-interrupted-20261123.md)。
+
+- 2026-11-23 兼容 HTTP 写计划已绑定同一文件服务进程内的 `writeEpoch`：同 inode direct lease 成功建立会更换代次，签票后及完整 body 写入前重验；被拒的未完成计划只在表项指针匹配时回收容量。真实独立 writer 子进程完成 direct 写与 backend Sync 后，旧半包返回 410，三个 Local Data、单 Meta/Bolt 正常关闭重开后内容一致；目标测试 5 次、完整 files race 通过。该代次不持久、只覆盖 direct lease，本地 HTTP 后台写回的元数据提交仍未带持久 admission；客户端把 410 映射成通用错误，尚未解决跨 leader fencing。见[验证边界](../../docs/server-http-write-epoch-20261123.md)。
 
 - 2026-11-23 官方上游补充核查：HashiCorp Raft 最新正式 `v1.8.0`、MPL-2.0、Go 1.25；etcd Raft `v3.7.0`、Apache-2.0、Go 1.26；HashiCorp raft-boltdb/v2 最新 `v2.4.2` 也要求 Go 1.26，而项目当前 Go 1.25。较旧版本及组合的纯 Go 构建、持久化和性能均未测试，现行 weighted 组未迁移；见[审计补充](../../docs/raft-engine-maturity-audit-20261123.md)。
 
@@ -12,9 +14,9 @@
 
 - 2026-11-23 独立重读历史 `34ff102` report（SHA-256 `10e0ac77b268a4050189d23571bbb545666ea5bf12c417ca80e09622db55de30`，326 stages）后纠正历史覆盖：100k lookup/stat/list/open 为 c=1/32，而 create/delete/rename/random read 仅 c=32；100k 不是所有操作全并发。未改原始产物，也未把历史数据外推到当前提交。
 
-- 2026-11-23 已验证 `getattr`/`file.stat` 与最后句柄关闭竞争：不再把临时读取计入真实 handle 的 `refs`，而以 `s.mu -> f.mu` 顺序固定共享文件，文件锁竞争时释放状态锁、可取消并重新核验 session/handle。受控失败矩阵覆盖最后关闭、零引用 unlink 和不同 inode rename 替换，旧代码相关 22 个组合负控失败；另有真实 HTTP/WebSocket + core Local backend 的注入失败、重试和持久正文重开。整仓 Go test（大部分缓存）、vet、纯 Go build 及 files 全包 race PASS；关闭持状态锁等待文件锁仍不可取消，条件同 inode `rename_entry` 零引用自锁和兼容 HTTP 旧计划跨租约代次仍待独立修复；参见[生命周期](../../docs/server-stat-lifecycle-20261123.md)。
+- 2026-11-23 已验证 `getattr`/`file.stat` 与最后句柄关闭竞争：不再把临时读取计入真实 handle 的 `refs`，而以 `s.mu -> f.mu` 顺序固定共享文件，文件锁竞争时释放状态锁、可取消并重新核验 session/handle。受控失败矩阵覆盖最后关闭、零引用 unlink 和不同 inode rename 替换，旧代码相关 22 个组合负控失败；另有真实 HTTP/WebSocket + core Local backend 的注入失败、重试和持久正文重开。整仓 Go test（大部分缓存）、vet、纯 Go build 及 files 全包 race PASS；关闭持状态锁等待文件锁仍不可取消，条件同 inode 自锁与兼容 HTTP 进程内跨租约代次问题已在后续分别修复；参见[生命周期](../../docs/server-stat-lifecycle-20261123.md)。
 
-- 2026-11-23 兼容 HTTP `read.plan/write.plan` 的 core 读与签票已离开长时间状态锁；read 在 `s.mu -> f.mu` 固定共享文件后复制快照，签票前 `pendingPlans` 与已发布 plans 共同受 MaxPlans 限制。会话每次关闭尝试更新进程内身份，失败时保留句柄但拒绝关闭前已等待/签票的请求；发布前复核 context、有效期限、session/principal/handle/file、容量/ID 与 write 的活动 direct lease，lease 清理后再复核 context/期限。新增成功/失败关闭、过期、取消、容量及 HTTP body/lease 顺序回归；`fs/cluster/files` 全包普通/race PASS。兼容 HTTP 旧计划在 direct lease 获取后又释放时仍可提交，不是完整 durable fencing；签票 callback 若忽略 context，slot/快照将保留至返回。部分测试与 disk4 formal evidence 重叠，不作为性能证据。详见[计划并发边界](../../docs/server-transfer-plan-concurrency-20261123.md)。
+- 2026-11-23 兼容 HTTP `read.plan/write.plan` 的 core 读与签票已离开长时间状态锁；read 在 `s.mu -> f.mu` 固定共享文件后复制快照，签票前 `pendingPlans` 与已发布 plans 共同受 MaxPlans 限制。会话每次关闭尝试更新进程内身份，失败时保留句柄但拒绝关闭前已等待/签票的请求；发布前复核 context、有效期限、session/principal/handle/file、容量/ID 与 write 的活动 direct lease，lease 清理后再复核 context/期限。新增成功/失败关闭、过期、取消、容量及 HTTP body/lease 顺序回归；`fs/cluster/files` 全包普通/race PASS。该早期实现的旧计划跨 direct lease 问题已由上方本地代次修正，但仍不是完整 durable fencing；签票 callback 若忽略 context，slot/快照将保留至返回。部分测试与 disk4 formal evidence 重叠，不作为性能证据。详见[计划并发边界](../../docs/server-transfer-plan-concurrency-20261123.md)。
 
 - 2026-11-23 旧 benchmark 停止后，同一真实 HTTP/RPC fixture 在 baseline `1b19c01` 与候选间交错两轮，在一个文件的读取被刻意阻塞 150 ms 时，另一个文件 Truncate 的 10 样本中位数分别为 150360 µs、286.5 µs；测试源码 SHA、逐样本和环境见[诊断对照](../../docs/server-transfer-plan-concurrency-20261123.md)。它不是常态吞吐、持久化或跨进程集群性能。
 

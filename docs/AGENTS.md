@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-23 [HTTP 写代次](server-http-write-epoch-20261123.md)只覆盖单文件服务进程内 direct lease 更替；真实独立 writer 子进程、三 Local Data 和正常重开回归不等于跨 leader 持久 fencing，也不代表故障或性能验收。
+
 2026-11-23 [Raft 上游补充核查](raft-engine-maturity-audit-20261123.md)记录官方 release/许可证、Go 版本和持久化接口：etcd Raft v3.7.0 与 HashiCorp raft-boltdb/v2 v2.4.2 均要求 Go 1.26，不能无声提高本仓库 Go 1.25 下限；纯 Go 构建、组合兼容和性能 A/B 均未验证，上游引擎仍未集成。
 
 2026-11-23 条件同 inode rename 的零引用文件锁自锁已修复：[回归](server-rename-same-inode-20261123.md)包含旧版真实 RPC 子进程超时负控与新版本最终 CAS/PathCAS、错误版本、受控失败重试；这不等于跨节点故障验收。

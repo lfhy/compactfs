@@ -31,6 +31,7 @@ func (s *Server) handlePlanOperation(ctx context.Context, p cluster.Principal, q
 
 	var f *sharedFile
 	var admittedEpoch *sessionEpoch
+	var admittedWriteEpoch *writePlanEpoch
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -93,6 +94,7 @@ func (s *Server) handlePlanOperation(ctx context.Context, p cluster.Principal, q
 			}
 			continue
 		}
+		admittedWriteEpoch = f.writeEpoch
 		s.pendingPlans.Add(1)
 		s.mu.Unlock()
 		break
@@ -144,7 +146,7 @@ func (s *Server) handlePlanOperation(ctx context.Context, p cluster.Principal, q
 	}
 	expires = credentials.Expiration
 
-	t := &transferPlan{file: f, offset: q.Offset, data: data, session: q.Session, handle: q.Handle}
+	t := &transferPlan{file: f, writeEpoch: admittedWriteEpoch, offset: q.Offset, data: data, session: q.Session, handle: q.Handle}
 	t.plan = plan{id, object, credentials, operation, s.cfg.NodeID, expires}
 
 	if err := ctx.Err(); err != nil {
@@ -179,6 +181,9 @@ func (s *Server) handlePlanOperation(ctx context.Context, p cluster.Principal, q
 	}
 	if writing && s.liveLease(f) {
 		return failure(syscall.EAGAIN), nil
+	}
+	if writing && f.writeEpoch != admittedWriteEpoch {
+		return failure(syscall.ESTALE), nil
 	}
 	// liveLease may release expired reservations and wait for storage locks.
 	// Recheck after that work, immediately before the plan becomes visible.

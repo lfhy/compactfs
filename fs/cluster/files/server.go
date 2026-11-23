@@ -92,9 +92,10 @@ func normalizeWriterLeases(leases WriterLeases) WriterLeases {
 }
 
 type sharedFile struct {
-	mu   sync.Mutex
-	file core.DataFile
-	refs int
+	mu         sync.Mutex
+	file       core.DataFile
+	refs       int
+	writeEpoch *writePlanEpoch // protected by Server.mu; nil is the initial epoch
 }
 type remoteHandle struct {
 	file               *sharedFile
@@ -116,6 +117,11 @@ type session struct {
 // an in-flight operation admitted before session revocation.
 type sessionEpoch struct{ _ byte }
 
+// writePlanEpoch identifies one interval between locally granted direct write
+// leases. Its non-zero size makes pointer identity unique while an older plan
+// still retains its token. It is not a durable, cross-leader fencing token.
+type writePlanEpoch struct{ _ byte }
+
 // touchSession is called only with s.mu held, after the caller validates the
 // principal and session budget. It preserves the epoch across heartbeats.
 func (s *Server) touchSession(id, principal string) session {
@@ -129,15 +135,16 @@ func (s *Server) touchSession(id, principal string) session {
 }
 
 type transferPlan struct {
-	mu      sync.Mutex
-	plan    plan
-	file    *sharedFile
-	offset  int64
-	data    []byte
-	done    bool
-	result  reply
-	session string
-	handle  string
+	mu         sync.Mutex
+	plan       plan
+	file       *sharedFile
+	writeEpoch *writePlanEpoch
+	offset     int64
+	data       []byte
+	done       bool
+	result     reply
+	session    string
+	handle     string
 }
 
 type Server struct {
@@ -1005,7 +1012,13 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 	}
 	_, sessionLive := s.sessions[t.session]
 	_, handleLive := s.handles[t.handle]
-	if s.closed || s.plans[id] != t || !sessionLive || !handleLive || s.liveLease(t.file) {
+	if s.closed || s.plans[id] != t || !sessionLive || !handleLive || s.liveLease(t.file) || t.file.writeEpoch != t.writeEpoch {
+		// t.mu is held and t.done was checked above. A superseded,
+		// uncommitted plan can never be used, so release its slot while
+		// preserving any different plan currently registered under this ID.
+		if s.plans[id] == t && t.file.writeEpoch != t.writeEpoch {
+			delete(s.plans, id)
+		}
 		s.mu.Unlock()
 		http.Error(w, "plan revoked", http.StatusGone)
 		return
@@ -1022,7 +1035,11 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 	}
 	_, sessionLive = s.sessions[t.session]
 	_, handleLive = s.handles[t.handle]
-	if s.closed || s.plans[id] != t || !sessionLive || !handleLive || s.liveLease(t.file) {
+	if s.closed || s.plans[id] != t || !sessionLive || !handleLive || s.liveLease(t.file) || t.file.writeEpoch != t.writeEpoch {
+		// The epoch can also change while the authority gate is waiting.
+		if s.plans[id] == t && t.file.writeEpoch != t.writeEpoch {
+			delete(s.plans, id)
+		}
 		s.mu.Unlock()
 		http.Error(w, "plan revoked", http.StatusGone)
 		return
