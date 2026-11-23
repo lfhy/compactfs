@@ -10,6 +10,27 @@ import (
 	fsformat "github.com/lfhy/compactfs/fs/format"
 )
 
+type asyncDurableScopeEngine struct{ Engine }
+
+func (*asyncDurableScopeEngine) UpdateAsync(context.Context, func(Tx) error) error { return nil }
+func (*asyncDurableScopeEngine) DurableReplicatedCommit() bool                     { return true }
+
+func TestScopeDoesNotForwardDurableCapabilityPastAsyncUpdater(t *testing.T) {
+	base := NewMemoryEngine()
+	defer base.Close()
+	view, err := Scope(&asyncDurableScopeEngine{Engine: base}, "async-durable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	capability, ok := view.(DurableReplicatedCommitter)
+	if !ok {
+		t.Fatal("scope does not expose the conservative capability decision")
+	}
+	if capability.DurableReplicatedCommit() {
+		t.Fatal("scope forwarded durable commit while hiding an asynchronous updater")
+	}
+}
+
 func TestScopedNamespacesKeepInodesDirectoriesAndVolumeIDsIndependent(t *testing.T) {
 	for _, kind := range []string{"memory", EngineBolt, EnginePebble, EngineNative} {
 		t.Run(kind, func(t *testing.T) {

@@ -32,8 +32,14 @@ func Scope(base Engine, namespaceID string) (Engine, error) {
 		return nil, errors.New("cannot scope an already scoped metadata engine")
 	}
 	durableCommit := false
-	if capability, ok := base.(DurableReplicatedCommitter); ok {
-		durableCommit = capability.DurableReplicatedCommit()
+	// Scope hides AsyncUpdater so Namespace takes its synchronous Update path.
+	// A base that still advertises an asynchronous mutation surface cannot
+	// provide core's self-contained proof that every successful Update waited
+	// for native Sync, so do not forward the durable barrier capability.
+	if _, asynchronous := base.(AsyncUpdater); !asynchronous {
+		if capability, ok := base.(DurableReplicatedCommitter); ok {
+			durableCommit = capability.DurableReplicatedCommit()
+		}
 	}
 	scoped := &scopedEngine{base: base, prefix: namespaceScopePrefix(namespaceID), durableCommit: durableCommit}
 	if _, ok := base.(CommitAdmissionEngine); ok {
