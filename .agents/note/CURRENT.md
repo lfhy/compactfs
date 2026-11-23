@@ -8,7 +8,7 @@
 
 - 2026-11-23 Array 读取不再只保留首个 tombstone：两个不同 tombstone representation 同时存在时，Get/Stat/List/Repair/Put/PutImmutable/Delete 全部 fail closed 且不改成员对象；相同部分 Delete tombstone 仍收敛 NotFound。RAID1/RAID5 真实独立子进程在 primary record 发布、replica 间隔和 shard Delete 间隔被 SIGKILL，父进程重开后验证 stopped owner marker 阻止写入、分叉记录不被自动选择，停写后人工选择完整代次、显式复制 record 再 Repair/重开读回。目标测试 5 次、backend race/vet/Pure Go build 通过；负控在 `f66f46f` 上确实接受旧 tombstone 返回 NotFound。见[记录](../../docs/array-record-ordering-fail-closed-20261123.md)。
 
-- 2026-11-24 对 `/data1` 只做顶层只读安全快照：424 个顶层项（84 目录/264 文件/76 symlink），`/proc` 有 29 条活动引用，disk1/disk2/disk4 仍各有约 2.9–3.2 TB 可用；没有递归遍历、复制、迁移或删除，也不是清理授权。清理继续须按 no-atime、完整校验和可恢复归档流程逐根批准。详见[快照](../../docs/data1-top-level-safety-snapshot-20261124.md)。
+- 2026-11-24 对 `/data1` 顶层只读安全快照后，用户明确要求清理，本轮对固定 46 个旧 CompactFS 测试根完成 no-atime `O_NOATIME` 扫描、逐文件 SHA/元数据/xattr/硬链接组比较、`sync -f`、restore 演练，再按 (dev,ino,mode) 身份精确删除 204,561 条：`/data1` used 观测减少 606,199,808 B、free inode +147,999。归档与 restore 均在 disk4，是可恢复迁移而非物理擦除；主体 2.28 TB 仍是活动 `datanext2`/jcache/模型/FPGA 数据。详见[清理记录](../../docs/data1-cleanup-20261124a-report.md)。
 
 - 2026-11-23 官方上游补充核查：HashiCorp Raft 最新正式 `v1.8.0`、MPL-2.0、Go 1.25；etcd Raft `v3.7.0`、Apache-2.0、Go 1.26；HashiCorp raft-boltdb/v2 最新 `v2.4.2` 也要求 Go 1.26，而项目当前 Go 1.25。较旧版本及组合的纯 Go 构建、持久化和性能均未测试，现行 weighted 组未迁移；见[审计补充](../../docs/raft-engine-maturity-audit-20261123.md)。
 

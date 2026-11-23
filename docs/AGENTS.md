@@ -8,6 +8,8 @@
 
 2026-11-24 `/data1` 只做了顶层只读安全快照：[快照](data1-top-level-safety-snapshot-20261124.md)记录 424 个顶层项、磁盘可用空间和活动 `/proc` 引用；没有递归遍历、复制、迁移或删除，也不构成清理授权。任何后续候选仍须按 no-atime、完整校验与可恢复归档流程逐根批准。
 
+2026-11-24 `/data1` 46 个旧 CompactFS 测试根已按 no-atime 计划、完整 SHA/metadata/xattr/硬链接校验、restore 演练后精确删除：[清理记录](data1-cleanup-20261124a-report.md)绑定 204,561 条与固定清单，归档和恢复副本都在 disk4，是可恢复迁移而非物理擦除；`/data1` used 观测减少 606,199,808 B。
+
 2026-11-23 [Raft 上游补充核查](raft-engine-maturity-audit-20261123.md)记录官方 release/许可证、Go 版本和持久化接口：etcd Raft v3.7.0 与 HashiCorp raft-boltdb/v2 v2.4.2 均要求 Go 1.26，不能无声提高本仓库 Go 1.25 下限；纯 Go 构建、组合兼容和性能 A/B 均未验证，上游引擎仍未集成。
 
 2026-11-23 条件同 inode rename 的零引用文件锁自锁已修复：[回归](server-rename-same-inode-20261123.md)包含旧版真实 RPC 子进程超时负控与新版本最终 CAS/PathCAS、错误版本、受控失败重试；这不等于跨节点故障验收。
