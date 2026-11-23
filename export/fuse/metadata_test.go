@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"syscall"
 	"testing"
+	"time"
 
 	fusefs "github.com/hanwen/go-fuse/v2/fs"
 	gofuse "github.com/hanwen/go-fuse/v2/fuse"
@@ -25,7 +26,8 @@ func fixtureStorage(root *Node) *core.FileSystem { return root.FS.(*core.FileSys
 
 type remoteAccess struct{ core.Access }
 
-func (remoteAccess) IsRemote() bool { return true }
+func (remoteAccess) IsRemote() bool                  { return true }
+func (remoteAccess) MetadataCacheTTL() time.Duration { return 0 }
 
 func TestRemoteCreateAndOpenUseDirectIO(t *testing.T) {
 	root, _ := metadataFixture(t)

@@ -3,6 +3,7 @@ package fuse
 import (
 	"context"
 	"errors"
+	"fmt"
 	"runtime"
 	"syscall"
 	"time"
@@ -67,9 +68,16 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 	if storage.IsRemote() {
 		// A remote Client may explicitly opt into bounded-stale metadata. Keep
 		// the kernel's positive attribute/dentry leases aligned with that policy
-		// while leaving strict clients at zero. This does not enable FOPEN_CACHE_DIR
+		// while leaving strict clients at zero. An unknown wrapper is not proof
+		// of a strict end-to-end client: its underlying client may still serve a
+		// bounded-stale user-space cache with positive TTL. Reject it rather than
+		// falsely labeling the mount strict. This does not enable FOPEN_CACHE_DIR
 		// (directory page caching) and remote data remains DIRECT_IO.
-		options.AttrTTL = remoteMetadataTTL(storage)
+		ttl, err := remoteMetadataTTL(storage)
+		if err != nil {
+			return nil, err
+		}
+		options.AttrTTL = ttl
 	} else if options.AttrTTL <= 0 {
 		options.AttrTTL = time.Second
 	}
@@ -141,19 +149,22 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 // behavior. The files client normalizes TTL to (0, 1m]; reject values outside
 // that bound from custom implementations rather than creating an unbounded
 // kernel lease.
-func remoteMetadataTTL(storage core.Access) time.Duration {
+func remoteMetadataTTL(storage core.Access) (time.Duration, error) {
 	if storage == nil || !storage.IsRemote() {
-		return 0
+		return 0, nil
 	}
 	provider, ok := storage.(interface{ MetadataCacheTTL() time.Duration })
 	if !ok {
-		return 0
+		return 0, errors.New("remote storage must explicitly report MetadataCacheTTL (0 for strict reads)")
 	}
 	ttl := provider.MetadataCacheTTL()
-	if ttl <= 0 || ttl > time.Minute {
-		return 0
+	if ttl == 0 {
+		return 0, nil
 	}
-	return ttl
+	if ttl < 0 || ttl > time.Minute {
+		return 0, fmt.Errorf("remote metadata cache TTL %s is outside (0, 1m]", ttl)
+	}
+	return ttl, nil
 }
 
 func applyDirectoryCachePolicy(options *gofuse.MountOptions, automatic bool) {

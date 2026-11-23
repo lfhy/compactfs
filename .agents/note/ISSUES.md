@@ -1,5 +1,6 @@
 # 未完成验收
 
+- 2026-11-23 缓存一致性审计结论仍为整体 FAIL：远端 strict FUSE 数据路径已强制 DIRECT_IO 且元数据直达 RPC，但真实双挂载旧 FD/rename/delete/truncate 矩阵未执行；正 TTL 已发出的内核 attr/dentry 租约不能撤回；默认本地 cached FUSE 与 SDK/Afero/NBD/另一挂载之间没有页失效协议；多主机 NBD guest page cache 无协议支持。新的 `MetadataCacheTTL` fail-closed 只关闭“wrapper 丢失能力却宣称 strict”的契约漏洞，不改变这些边界。
 - 2026-11-23 Array `Repair` 的 partial-tombstone 收敛与 `Delete` 重试 part 清理已修复，但没有改变 record 格式：record 仍无 generation/epoch，`readRecord` 仍按成员顺序取首个有效记录。旧 Writer、升级前已分叉成员或人工恢复错成员留下的两份不同 live record 仍可能把旧正文复制到全组；Repair 对不一致 live record 尚未 fail closed。真实子进程 kill 在 primary tombstone 后/副本复制中/part 删除中的故障矩阵也未执行。
 - 2026-11-23 `/data1` 扩展审计没有新的自动 SAFE 大块：除 B 级三个 237.45 MiB smoke evidence 根外，明确失败产物仅 104 KiB，11.25 MiB 脏 evidence worktree 有独有 staged 内容，15 个 192 KiB scratch/patch/backup 和 102 个 560 KiB 无来源文件都不能自动删除。B 级当前被活动 formal benchmark 门禁阻塞；disk4 审计与未来归档都是当前数据所有者，不是垃圾。
 - 2026-11-23 旧正式 raw 由整秒 producer 生成，`c7cf0d6` 的严格时间量化会把至少一个 pair 判为 degraded/incomplete；这不是实际重叠，也不能用报告声明替代。`f584d45` 只修复后续纳秒输出，当前旧运行无法追溯升级，最终正式资格必须从新 HEAD 重跑并重新绑定固定 source/tree。
