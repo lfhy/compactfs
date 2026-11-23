@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 17:50 CST 左右人工空间审计的 `du`、14 根 `os.walk` 和 7 个 symlink `readlink` 可能更新 `/data1` 受遍历目录及符号链接的 relatime atime；未有操作前记录，无法确认实际数量或恢复原值。文件内容没有因此被写入/删除，但不能称此轮扫描零元数据影响。后续避免普通递归遍历或 readlink，保守使用 `O_NOATIME` 并拒绝不能无副作用核查的对象；见[记录](../../docs/data1-manual-audit-atime-20261123.md)。
+
 - 2026-11-23 `meta.Scope` 已对 async+durable base 关闭 capability 转发，但任何未来新包装器仍必须证明自己同事务完成 edits+marker+原生 Sync，且不得隐藏 AsyncUpdater 后又宣称 durable；当前生产 `replica.Engine` 满足，未知包装器一律保守同步。
 - 2026-11-23 历史 Array 多进程矩阵 `766eae3` 不能直接作为 current HEAD 证据：其中写提交边界预期失败写返回后主成员新 record 可读、Repair 自动统一分叉记录；`21a1616` 后该现场会使读取与 Repair fail closed。runner 已改为验证拒绝并调用 `authorize-record` 做停写人工权威选择，但真实八布局矩阵尚未重跑。
 - 2026-11-23 Array divergent live records 已在观测到两份不同完整有效 record 时 fail closed；但这只是安全拒绝，不是版本裁决。CPFSAO01 仍无 generation/epoch，若某成员不可达而其上存在唯一新记录，或者恢复流程人工选错权威副本，系统仍无法自动判断最新版本。部分 tombstone 优先允许 Delete 收敛，但无法证明多份不同 tombstone 引用何者应保留。真实多进程写入故障导致的持久分叉、旧 Writer 混跑、SIGKILL 三阶段、Afero 跨进程叶、真实 S3 条件删除、跨机与物理掉电仍 UNPROVEN；恢复必须停写、保留现场并由运维明确选择副本。

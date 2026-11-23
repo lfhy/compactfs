@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-23 人工 `/data1` 空间审计可能改变目录和 7 个 symlink 的访问时间，操作前值未记录、不可恢复；无文件内容写入/删除，见[记录](data1-manual-audit-atime-20261123.md)。后续扫描须明确避开这种副作用。
+
 2026-11-23 external commit 的重复 Sync 优化候选经独立审查发现会改变原错误边界，已撤回；[记录](metadata-external-sync-boundary-20261123.md)包含真实 weighted Raft/Bolt 回归及去掉 Sync 的负控，不是性能提升或物理掉电证据。
 
 2026-11-23 `/data1` audit-2 的 4 个 SAFE 文件已完成可恢复精确清理：[记录](data1-safe-audit2-cleanup-20261123.md)。三个 Git-backed 顶层源码快照与 fuse-coexist 证据树中唯一一个 `__pycache__/support.cpython-314.pyc` 先归档到 disk4 唯一 no-replace 根 `/srv/compactfs-xfs/disk4/data1-safe-audit2-20261123T1648Z.BkuVMCJQ`；4/4 payload SHA、元数据、xattr 清单、`sync -f` 和删前/删后恢复演练通过，随后只对 4 个文件精确 `unlink`、对确认唯一的空 `__pycache__` 精确 `rmdir`。已删除文件合计 27,659 logical bytes/32,768 B 分配块，`/data1` inode `-5`，紧邻 `df -B1` used 观测 `-65,536 B`，但 formal benchmark 同时写入，不能把该差额全部归因于本批。归档自身占 disk4 65,536 B，是可恢复迁移而非物理擦除；全部 UNKNOWN、worktree、symlink 和受保护用户/AI/FPGA/xfstests 数据未处理。

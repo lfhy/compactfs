@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 本轮人工 `du` 遍历 `/data1` 和候选 `os.walk`/`readlink` 在 relatime 下可能更新目录/符号链接访问时间；没有操作前 atime，不能声称未修改元数据，也不得试图猜测恢复。后续对源只用经过审查的 `O_NOATIME` 预检，并保留无锁/TOCTOU/进程别名的局限；见[记录](../../docs/data1-manual-audit-atime-20261123.md)。
+
 - 2026-11-23 RAID/EC 历史 `766eae3` 矩阵的“失败写后 Repair 自动统一记录”已被 divergent fail-closed 取代；runner 已静态适配，但必须在正式 old-singlewriter 和重负载静默后，从 clean current HEAD 于 disk4 重跑至少 RAID1/RAID5/EC（最终仍应覆盖八布局）并保存新 report。没有新 report 前不得把历史 PASS 当 current-HEAD Array 多 Writer 通过。
 - 2026-11-23 Array 的进程内与真实独立子进程分叉防护均已覆盖；下一步仍需补 primary record 发布后、副本复制中、part 删除中三个持久边界的 SIGKILL 矩阵，并验证停写恢复流程能从归档/权威副本收敛。不要把子进程直接写旧 record 的负控写成旧二进制在线互操作安全证据。
 - 2026-11-23 `/data1` B 批已完成，归档 `/srv/compactfs-xfs/disk4/data1-b-evidence-20261123.mtw7Fi` 与 cleanup 日志 `/srv/compactfs-xfs/disk4/data1-b-cleanup-20261123.mtw7Fi` 是当前数据所有者，不得删除。下一步若继续扩容回收，只能重新审计 C 级证据生命周期或另行获得明确授权的活动/用户数据迁移；不得把受保护 jcache/datanext2/media-gateway/tiered-vgpu/AI/models/FPGA/xfstests 当垃圾。

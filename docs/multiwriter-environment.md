@@ -2,6 +2,8 @@
 
 ## 2026-11-23 环境增量
 
+- 2026-11-23 17:50 CST 左右人工空间审计在 `/data1` 的 relatime 挂载上使用普通 `du`、14 个候选根 `os.walk` 与 7 个内部 symlink `readlink`，可能更新被遍历目录和链接的访问时间；操作前 atime 未记录，不能确认变动数量或恢复原值。未对这些目录执行文件内容写入、迁移或删除；后续不把此次审计称为零元数据副作用。[记录](data1-manual-audit-atime-20261123.md)。
+
 - 2026-11-23 `/data1` 第二轮六组工件可恢复迁移已完成并独立复核 PASS：57 个顶层目录、861,807 文件、15,726 子目录、877,536 后代 entries、2,952,819,683 普通文件逻辑字节；原路径均为指向 disk2 归档 `/srv/compactfs-xfs/disk2/data1-relocate-20261123k.gwbftO/data1` 的绝对 symlink。`/data1` used `2,290,138,906,624 → 2,287,352,426,496`，净释放 `2,786,480,128 B`；inode `1,332,024 → 454,488`。四份比较均 PASS，861,807/861,807 文件通过原路径和直接归档两套完整 SHA，metadata/xattr/symlink 零差异；staging 已删除，无活动引用、worktree 或嵌套挂载。归档是当前数据所有者，不得删除。详见[迁移记录](data1-relocation-20261123k.md)与[精简 JSON](data1-relocation-20261123k-summary.json)。
 - 2026-11-23 `/data1` 后续只读审计只找到 `/data1/xfs-random-stat` 为可重建候选：100,000 个零字节 `f000000`–`f099999`、3,895,296 B allocated、初始 100,001 inode；可由 `/data1/statbench.go -create` 重建。已无活动引用地将精确目录移到 disk4 唯一归档，不再位于 `/data1`。随后实际 `df`：used `2,287,297,314,816 B`、available `1,551,583,080,448 B`、inode `354,487`；相对移动前 used 减少 `55,111,680 B`、inode 减少 `100,001`。主体仍是受保护用户/AI/FPGA/`datanext2`/`tiered-vgpu` 数据，不能把迁移 symlink 或真实目录当垃圾删除。详见[退役记录](data1-xfs-random-stat-retirement-20261123.md)。disk1/disk2/disk4 各约 2.9–3.3 TB available，Benchmark 使用 disk1/disk2/disk4，不回写 `/data1`。
 

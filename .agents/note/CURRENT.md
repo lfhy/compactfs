@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 17:50 CST 左右人工空间审计使用 `du -x -d1 -B1 /data1`、对 14 个候选根 `os.walk` 和 7 个内部 symlink `readlink`；`/data1` 为 relatime，目录及 symlink 的 atime **可能被更新**，未保存操作前值，数量与原值不可确定。没有对这些目录执行文件内容写入、迁移、交换或删除；不应声称此次审计无任何元数据副作用，也不要猜测/尝试恢复原 atime。后续预检须使用经测试的 `O_NOATIME` 并在无法无副作用读取 symlink 时拒绝。详见[记录](../../docs/data1-manual-audit-atime-20261123.md)。
+
 - 2026-11-23 `/data1` audit-2 的 4 个 SAFE 文件已精确清理：3 个 Git-backed 顶层源码快照和 fuse-coexist `harness/__pycache__/support.cpython-314.pyc` 先归档到 disk4 唯一 no-replace 根 `/srv/compactfs-xfs/disk4/data1-safe-audit2-20261123T1648Z.BkuVMCJQ`。4/4 SHA、size/mode/uid/gid/mtime/xattr 清单、`sync -f`、删前/删后及重定位脚本恢复演练全部通过；随后只按精确路径 `unlink` 四个文件，并在确认唯一空的 `__pycache__` 后精确 `rmdir`。已删除文件 27,659 logical bytes/32,768 B 分配块、inode -5；紧邻 `df -B1` used 观测 `2,284,899,917,824 -> 2,284,899,852,288 B`（-65,536 B），但 formal benchmark 同时写入，不能把差额全部归因于本批。归档自身占 disk4 65,536 B，是可恢复迁移而非物理擦除；worktree、symlink、约 4.06 GiB 文档/证据 UNKNOWN 及全部用户/AI/FPGA/xfstests 数据未处理。详见[执行记录](../../docs/data1-safe-audit2-cleanup-20261123.md)。
 
 - 2026-11-23 `meta.Scope` 的 durable capability 门禁已补齐：如果 base 自己实现 `AsyncUpdater`，即使同时声明 `DurableReplicatedCommitter`，Scope 也返回 false，避免 view 隐藏唯一的异步 surface 后让 core 误跳过元数据屏障。新增独立 scope 测试与目标 race 通过；生产 `replica.Engine` 不实现 AsyncUpdater，因此当前严格链行为不变。
