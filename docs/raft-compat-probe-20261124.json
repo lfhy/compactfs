@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "date_utc": "2026-11-24",
+  "status": "compatibility_probe_only",
+  "scope": "single-node HashiCorp Raft v1.7.3 with raft-boltdb/v2 v2.4.1 and Go 1.25.0, CGO disabled; not CompactFS integration or qualification",
+  "environment": {
+    "os": "Linux",
+    "arch": "x86_64",
+    "go": "go1.25.0 linux/amd64",
+    "toolchain_selector": "GOTOOLCHAIN=go1.25.0",
+    "cgo_enabled": false,
+    "gowork": "off",
+    "gotoolchain": "go1.25.0",
+    "telemetry": "off",
+    "isolation_root": "/srv/compactfs-xfs/disk4/cpfs-raft-version-probe-BiLkIryk/"
+  },
+  "modules": {
+    "github.com/hashicorp/raft": "v1.7.3",
+    "github.com/hashicorp/raft-boltdb/v2": "v2.4.1",
+    "go.etcd.io/bbolt": "v1.5.0",
+    "golang.org/x/sys": "v0.45.0"
+  },
+  "artifacts": {
+    "probe_binary_sha256": "20b53ac953ee2815582de45530bff12004e7cf3dad91dac953429f4f495c795f",
+    "go_mod_sha256": "00f8256d0643c6c7593f7f9b2f061687ccc4f294bf88a47851bb021538627fe7",
+    "go_sum_sha256": "6eaa15cab96bffa160b3c8658392e7689a5659892b05ef3cc446e89b87977f9e",
+    "raft_db_sha256": "8e04345703b61fbac7f3c4413cb34c4192ef2b66542b7d383a6b6bf667b72971",
+    "raft_db_bytes": 32768
+  },
+  "phases": [
+    {
+      "phase": "write",
+      "process": 1,
+      "term_before": 0,
+      "term_after": 2,
+      "first_index": 1,
+      "last_index": 5,
+      "commands": ["isolated-probe-command-1"],
+      "fsm_replayed": false,
+      "exit_code": 0
+    },
+    {
+      "phase": "reopen",
+      "process": 2,
+      "term_before": 2,
+      "term_after": 3,
+      "first_index": 1,
+      "last_index": 9,
+      "commands": ["isolated-probe-command-1", "isolated-probe-command-2"],
+      "fsm_replayed": true,
+      "exit_code": 0
+    },
+    {
+      "phase": "inspect",
+      "process": 3,
+      "term_before": 3,
+      "term_after": 3,
+      "first_index": 1,
+      "last_index": 9,
+      "commands": ["isolated-probe-command-1", "isolated-probe-command-2"],
+      "fsm_replayed": false,
+      "exit_code": 0
+    }
+  ],
+  "verified": [
+    "pure Go build with CGO_ENABLED=0",
+    "real bbolt-backed Raft LogStore and StableStore",
+    "single-node bootstrap and loopback TCP transport",
+    "normal shutdown and process restart",
+    "term and log prefix persistence",
+    "FSM replay of the first committed command",
+    "second-process append and third-process read-only inspection"
+  ],
+  "not_verified": [
+    "HashiCorp Raft v1.8.0",
+    "etcd Raft",
+    "multi-node quorum or leader election",
+    "network partition or delayed messages",
+    "snapshot install or log compaction",
+    "membership change",
+    "crash/power loss or torn writes",
+    "fsync failure injection",
+    "performance comparison",
+    "CompactFS integration or weighted-raft migration"
+  ],
+  "repository_changes": "none; CompactFS go.mod and source were not modified",
+  "notes": "The probe is retained outside the repository. Do not treat this result as a Raft engine adoption or acceptance qualification."
+}
+
