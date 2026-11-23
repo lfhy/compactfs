@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"sync"
 	"testing"
 )
@@ -103,5 +104,22 @@ func TestMinLZConcurrentIndependentStreams(t *testing.T) {
 	close(errs)
 	for err := range errs {
 		t.Fatal(err)
+	}
+}
+
+func TestMinLZDecodeSingleCPUDoesNotRecurse(t *testing.T) {
+	previous := runtime.GOMAXPROCS(1)
+	defer runtime.GOMAXPROCS(previous)
+	raw := bytes.Repeat([]byte("single CPU MinLZ stream\n"), 1<<15)
+	var encoded, decoded bytes.Buffer
+	c := &MinLZ{}
+	if _, err := c.Encode(context.Background(), raw, &encoded); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Decode(context.Background(), &encoded, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(raw, decoded.Bytes()) {
+		t.Fatal("single CPU decoded payload mismatch")
 	}
 }

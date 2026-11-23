@@ -1,5 +1,7 @@
 # decoder：纯 Go 解码
 
+- MinLZ 解码不得直接让 `io.Copy` 选择 `minlz.Reader.WriteTo`：该上游方法固定请求 `runtime.NumCPU` 个 worker；在单 CPU affinity 下 `DecodeConcurrent(1)` 又会经 `io.CopyBuffer` 重新选择同一个 `WriteTo`，造成递归栈溢出。实现使用受 `GOMAXPROCS` 上限 8 约束的并行路径，单 worker 时以只暴露 `Read` 的包装绕过 `WriterTo`；两种路径仍保留输入校验、短写错误和 context 检查。纯 Go 单 CPU 与目标 race 回归见 `codec/minlz_test.go`。
+
 继承[根约定](../../AGENTS.md)与 [codec 指南](../AGENTS.md)。
 
 ## 架构与开发思路
