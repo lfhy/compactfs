@@ -1,0 +1,71 @@
+{
+  "schema": "compactfs-old-singlewriter-dryrun-summary-v1",
+  "date_local": "2026-11-23",
+  "status": "planned_dry_run_pass",
+  "workload_executed": false,
+  "performance_result": false,
+  "current_source": {
+    "commit": "6c4e105e82c936360f5890f27381dda069dbf545",
+    "tree": "400360c072a85d629129c13c150ab3b4f6da912c",
+    "detached": true,
+    "clean": true
+  },
+  "legacy_source": {
+    "commit": "f761ef6e81df0251e7d88975bea052b35d62916c",
+    "tree": "12c5a669cb345c45d94996a6805a4b35e434297f",
+    "detached": true,
+    "clean": true
+  },
+  "first_distributed_descendant": {
+    "commit": "0213c4937e59f96449be7f6cc24e30b852e2617c",
+    "parent_is_legacy": true,
+    "introduced_fs_cluster": true,
+    "introduced_server_command_paths": true
+  },
+  "report": {
+    "path": "/srv/compactfs-xfs/disk1/cpfs-oldcmp-merged-f9b7Y5rC/reports/compare.json",
+    "sha256": "2fbec02e16b361ade3b0e6fd10c96ff56379c1ed595a0719ce04cfc103ed9084",
+    "bytes": 5641,
+    "kind": "compactfs-legacy-singlewriter-vs-distributed-c1",
+    "status": "planned_dry_run",
+    "success": null,
+    "rounds": 0,
+    "stages": 0,
+    "errors": []
+  },
+  "review_root": "/srv/compactfs-xfs/disk1/cpfs-oldcmp-merged-f9b7Y5rC",
+  "current_worktree": "/srv/compactfs-xfs/disk1/cpfs-oldcmp-merged-f9b7Y5rC/current",
+  "harness_sha256": {
+    "legacy_singlewriter_go": "b04f2d87ef764c78eee309ae41e72f8c79b4be31c4cee70aeffc5eb21b507f3e",
+    "current_benchmark_py": "cf2ebdc18adf5369abb11a882b30cf457d8ccd72d0ba76a04eec1e6197add294",
+    "current_client_go": "3fc6f11524f2591aec35f53b152d36d6bff647e1465446336e017e6fd17297b7"
+  },
+  "plan": {
+    "rounds": 3,
+    "scales": [1000, 10000, 100000],
+    "payload_bytes": 4096,
+    "append_bytes": 1024,
+    "gomaxprocs": 2,
+    "gogc": 200,
+    "min_free_gib": 10
+  },
+  "environment": {
+    "hostname": "pve30.ihep.ac.cn",
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "machine": "x86_64",
+    "cpu_model": "Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz",
+    "logical_cpus": 96,
+    "memory_total_bytes": 472208465920,
+    "filesystem": "xfs",
+    "go": "go version go1.26.0 linux/amd64",
+    "git": "git version 2.52.0",
+    "work_root": "/srv/compactfs-xfs/disk1",
+    "work_root_free_bytes_at_preflight": 2935414415360
+  },
+  "boundaries": [
+    "No benchmark helper was built and no FUSE, RAID, cluster or benchmark process was started.",
+    "This dry-run is not a performance result.",
+    "The actual execute run must use a new output path and must not overwrite this report.",
+    "Current c=1 is the distributed product topology with one SDK writer, never the legacy implementation."
+  ]
+}

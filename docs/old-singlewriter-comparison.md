@@ -1,13 +1,13 @@
 # 旧单 Writer 与当前分布式 c=1 的同机对比
 
-状态：**harness 已准备，尚未执行真实基准**。2026-11-23 准备本工具时，`cap1m`/`disk4` 仍有活动重载；本轮只做源码核验、纯 Go 轻量构建、静态/单元测试和 dry-run，不启动 benchmark、FUSE、RAID 或多进程负载。本文不得被引用为性能结果。
+状态：**harness dry-run 已通过，尚未执行真实基准**。2026-11-23 从 clean detached `6c4e105` 生成了新的 `planned_dry_run`，见[dry-run 记录](old-singlewriter-dryrun-6c4e105.md)和[精简 JSON](old-singlewriter-dryrun-6c4e105-summary.json)；`cap1m`/`disk4` 重载期没有启动 benchmark、FUSE、RAID 或多进程负载。真实的旧/新性能数字仍不存在，本文不得被引用为性能结果。
 
 已完成的非负载验证：
 
 - 旧分支曾生成 `7725939` 的默认 dry-run，报告位于 `/srv/compactfs-xfs/disk1/cpfs-oldcmp-dryrun.T3bJHzDl/compare.json`，SHA-256 为 `371bf97fe664ea7733cb5f6966b4ee944c21f637dad6fe10257332b71238f1dc`，状态为 `planned_dry_run`。该报告发生在 cherry-pick 和 provenance 修复之前，只能作为历史分支 provenance，**不是**当前目标树的 dry-run，也不能作为性能结果。
 - 该历史 dry-run 曾绑定旧提交 `f761ef6...` 和当时的 clean detached 当前提交 `7725939...`，确认首个分布式后代为 `0213c49...`、旧树不含 `fs/cluster`，没有构建或启动任何 workload。
 - 三个纯 Go helper/binary 均静态链接：旧 `benchmark-singlewriter` 直接针对旧模块编译，当前 `benchmark-singlewriter` 和 `benchmark-multiwriter-client` 针对当前模块编译；目标 Go 单测、`go vet` 与 Python 单测通过。它们不构成性能证据。
-- 当前 provenance 加固覆盖 remote credential 清洗、legacy 编译时 provenance 注入、每轮真实 ELF SHA、完整 action 集和跨侧 list entries 校验；必须从新的 clean detached commit 重新生成 dry-run。
+- `6c4e105` 的 clean detached dry-run 已通过：原始报告 SHA-256 为 `2fbec02e16b361ade3b0e6fd10c96ff56379c1ed595a0719ce04cfc103ed9084`，`status=planned_dry_run`、无 rounds/stages/errors，未构建 workload helper 或启动集群。详见[dry-run 记录](old-singlewriter-dryrun-6c4e105.md)。
 
 ## 基线与真实性
 

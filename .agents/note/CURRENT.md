@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 `6c4e105` 的 clean detached old-singlewriter dry-run 已通过：original report SHA-256 `2fbec02e16b361ade3b0e6fd10c96ff56379c1ed595a0719ce04cfc103ed9084`，`status=planned_dry_run`、无 rounds/stages/errors，current tree `400360c...`，legacy `f761ef6...`。未构建 workload helper、未启动 FUSE/RAID/集群/benchmark。详见[记录](../../docs/old-singlewriter-dryrun-6c4e105.md)。
+
 - 2026-11-23 old-singlewriter comparison 正在加固 provenance 与完成报告序列化：remote URL 去除 credential/query/fragment 并覆盖 IPv6/port/scp-like，legacy helper 通过 linker 注入 source commit/tree、harness SHA 和 variant，每轮记录真实 ELF SHA 而非 harness SHA；完成报告把 tuple stage key 转为 JSON stage 列表，修复实际 `--execute` 最终发布不可序列化的问题。正确性现在逐轮要求完整 action 集、list entries 跨侧一致、payload bytes 全轮一致和 binary identity 稳定。Python 24 项测试通过；尚未提交、尚未生成新 dry-run。
 
 - 2026-11-23 修复 legacy single-writer 随机访问基准的 `int` 乘法溢出：100,000 规模此前把置换步长退化为1、实际顺序遍历。现用 `math/bits` 128-bit multiply/divide 计算黄金比例步长，强制奇数并在目标 1,000/10,000/100,000/1,000,000 上增加非退化、互素、完整无重复/遗漏回归；尚未生成新 dry-run 或性能结果。

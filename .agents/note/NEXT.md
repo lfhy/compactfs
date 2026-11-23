@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 `6c4e105` dry-run 已 PASS，下一项是在确认无其他 benchmark/FUSE/RAID/回环重负载后，在现有 clean detached review worktree 用同一参数显式 `--execute`，输出必须是 new file（不得覆盖 `reports/compare.json`）。运行前后记录 `date`、`df -B1`、负载进程、产品/helper SHA、3×3 轮原始报告与进程/端口清理；100k 是文件/操作数，4 KiB payload/1 KiB append。完成后单独资格化，真实结果出现前仍不得称旧/新性能已完成。
+
 - 2026-11-23 old-singlewriter provenance/JSON 发布修复完成后，先运行 Python 24 项、benchmark Python 25 项、两个 Go helper 单测/vet，再提交独立 commit。之后从该 clean detached commit 在新隔离根生成 dry-run；旧 `T3bJ` 报告只作历史 provenance。dry-run PASS 后才在无其他 benchmark/FUSE/RAID 负载时显式 `--execute --scales 1000,10000,100000 --rounds 3`，保存原始报告、环境、SHA 和进程清理结果。
 
 - 2026-11-23 16 个旧 FPGA/QZ 工件已迁移且原路径 symlink 可用；迁移根 `/srv/compactfs-xfs/disk1/data1-relocate-20261123j.OcyNDj` 是当前数据所有者，不得删除。先完成独立 evidence review 和 `/data1` 新候选只读审计；若再迁移，必须整组复制、保留硬链接、原子发布、删除前后全量 SHA/元数据复核并用 df 增量结算。随后串行处理 old-singlewriter harness review、真实旧/新对比、Data pprof 和全仓门禁。详见[迁移记录](../../docs/data1-relocation-20261123j.md)。
