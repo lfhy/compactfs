@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 old-singlewriter comparison 文档已绑定原分支最终 dry-run 的 commit/tree/SHA，但该 dry-run 仍是 `planned_dry_run`，且目标 cherry-pick 后身份已改变；它只作历史 provenance，不得作为新合并树或正式性能结果。
+
 - 2026-11-23 `/data1` 迁移已由独立只读复核接受：原路径与归档各完整重算 226,953/226,953 SHA、元数据、1,466 个硬链接组零差异，active refs/worktree/嵌套挂载/staging 均为0。补充边界：30 个内部 symlink 中 12 个相对链接有效，18 个绝对链接在迁移前源清单已悬空，本次只逐字保留 target、未引入新断链。空间增量与 inode 释放声明成立；复核未修改源、归档或仓库。
 
 - 2026-11-23 old-singlewriter comparison 的既有 dry-run provenance 已记录，但该报告绑定分叉源 `7725939`，只证明 `planned_dry_run`、无 workload；cherry-pick 后不得复用它作为目标树身份或性能证据。后续必须在新 clean 合并树重新生成 dry-run。
