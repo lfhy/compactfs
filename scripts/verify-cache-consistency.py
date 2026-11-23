@@ -125,18 +125,26 @@ def git_text(source_root, *arguments, command_runner=None):
     git_env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     git_env["GIT_NO_REPLACE_OBJECTS"] = "1"
     git_env["GIT_CONFIG_NOSYSTEM"] = "1"
-    git_env["GIT_CONFIG_GLOBAL"] = os.devnull
-    git_env["GIT_CONFIG_SYSTEM"] = os.devnull
     git_env["GIT_ATTR_NOSYSTEM"] = "1"
     git_env["GIT_TERMINAL_PROMPT"] = "0"
-    command = [
-        "git", "--no-optional-locks", "-C", str(source_root),
-        "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
-        "-c", "core.attributesFile=/dev/null", "-c", "gc.auto=0", *arguments,
-    ]
     if command_runner is None:
         raise HarnessError("an owned command runner is required for Git inspection")
-    result = command_runner(command, timeout=60, env=git_env, check=False)
+    # Git 2.52 can mistake the /dev/null config path for malformed config when
+    # its stderr is also /dev/null. Use a real empty regular file so the
+    # capture=False process path remains safe and functional.
+    with tempfile.NamedTemporaryFile(
+            mode="w", prefix="compactfs-empty-gitconfig-", delete=True
+    ) as empty_config:
+        empty_config.flush()
+        git_env["GIT_CONFIG_GLOBAL"] = empty_config.name
+        git_env["GIT_CONFIG_SYSTEM"] = empty_config.name
+        command = [
+            "git", "--no-optional-locks", "-C", str(source_root),
+            "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+            "-c", f"core.attributesFile={empty_config.name}", "-c", "gc.auto=0",
+            *arguments,
+        ]
+        result = command_runner(command, timeout=60, env=git_env, check=False)
     if result.returncode:
         # Tool diagnostics may include inherited proxy credentials or URIs.
         raise HarnessError(f"git command failed in {source_root}: rc={result.returncode}")
@@ -2611,6 +2619,8 @@ class ConsistencyRunner:
         output = self.root / "bin" / "compactfs"
         output.parent.mkdir()
         build_env = self.env.copy()
+        empty_attributes = self.root / "empty.gitattributes"
+        empty_attributes.write_text("")
         # A clean git status does not include ignored files. Build from a fresh
         # detached clone of HEAD so ignored/untracked .go or embed inputs in
         # the caller's checkout cannot silently enter the acceptance binary.
@@ -2620,13 +2630,13 @@ class ConsistencyRunner:
             raise HarnessError("git executable is unavailable for source snapshot")
         self.run_command(
             [git, "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
-             "-c", "core.attributesFile=/dev/null", "-c", "gc.auto=0",
+             "-c", f"core.attributesFile={empty_attributes}", "-c", "gc.auto=0",
              "clone", "--shared", "--no-checkout", "--", self.source_root, snapshot],
             timeout=300, cwd=self.root, env=build_env, capture=False,
         )
         self.run_command(
             [git, "-C", snapshot, "-c", "core.hooksPath=/dev/null",
-             "-c", "core.fsmonitor=false", "-c", "core.attributesFile=/dev/null",
+             "-c", "core.fsmonitor=false", "-c", f"core.attributesFile={empty_attributes}",
              "-c", "gc.auto=0", "checkout", "--detach", source["head"]],
             timeout=300, cwd=self.root, env=build_env, capture=False,
         )
@@ -2775,6 +2785,8 @@ class ConsistencyRunner:
             )
         self.root = Path(tempfile.mkdtemp(prefix="compactfs-cache-consistency-", dir=work_root))
         (self.root / "owner").write_text("scripts/verify-cache-consistency.py\n")
+        empty_git_config = self.root / "empty.gitconfig"
+        empty_git_config.write_text("")
         home = self.root / "home"
         config_root = home / ".compactfs"
         config_root.mkdir(parents=True)
@@ -2786,8 +2798,8 @@ class ConsistencyRunner:
                 self.env.pop(key)
         self.env["GIT_NO_REPLACE_OBJECTS"] = "1"
         self.env["GIT_CONFIG_NOSYSTEM"] = "1"
-        self.env["GIT_CONFIG_GLOBAL"] = os.devnull
-        self.env["GIT_CONFIG_SYSTEM"] = os.devnull
+        self.env["GIT_CONFIG_GLOBAL"] = str(empty_git_config)
+        self.env["GIT_CONFIG_SYSTEM"] = str(empty_git_config)
         self.env["GIT_ATTR_NOSYSTEM"] = "1"
         self.env["GIT_TERMINAL_PROMPT"] = "0"
         private_tmp = self.root / "tmp"

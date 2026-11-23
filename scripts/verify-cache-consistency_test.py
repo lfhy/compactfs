@@ -308,6 +308,29 @@ class PlanAndValidationTests(TempOnlyTestCase):
             self.assertIn("--untracked-files=all", command.call_args.args)
             self.assertEqual(state["porcelain"], ["?? new.go"])
 
+    def test_git_text_uses_empty_regular_config_instead_of_devnull(self):
+        with tempfile.TemporaryDirectory() as directory:
+            seen = {}
+
+            def command_runner(command, timeout, env, check):
+                self.assertEqual(timeout, 60)
+                self.assertFalse(check)
+                for key in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"):
+                    path = Path(env[key])
+                    self.assertTrue(path.is_file())
+                    self.assertEqual(path.read_bytes(), b"")
+                self.assertNotEqual(env["GIT_CONFIG_GLOBAL"], os.devnull)
+                attributes = next(item for item in command if item.startswith(
+                    "core.attributesFile="))
+                self.assertTrue(Path(attributes.split("=", 1)[1]).is_file())
+                seen["config"] = env["GIT_CONFIG_GLOBAL"]
+                seen["command"] = command
+                return types.SimpleNamespace(returncode=0, stdout="ok\n", stderr="")
+
+            self.assertEqual(RUNNER.git_text(directory, "status",
+                                              command_runner=command_runner), "ok\n")
+            self.assertFalse(Path(seen["config"]).exists())
+
     def test_go_vcs_stamp_and_clean_source_are_both_required(self):
         source = {"head": "a" * 40, "tree": "b" * 40, "clean": True}
         raw = ("/tmp/compactfs: go1.26.0\n\tbuild\tvcs=git\n"
