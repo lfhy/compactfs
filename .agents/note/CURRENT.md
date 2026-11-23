@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 `/data1` 下一轮只读审计完成：[报告](../../docs/data1-next-cleanup-audit-20261123.md)确认 A 级 8 路径/12 文件/117,706,752 B 分配块可在唯一归档后精确回收，B 级 3 个 old smoke evidence 根/336,429,056 B 必须整根归档并先解除 Git worktree 登记，C 级仍被文档/证据/worktree 引用，D 级活动 jcache、用户/AI/FPGA/xfstests/迁移目标禁止触碰。审计期间零删除/移动/写入 `/data1`；formal benchmark 仍运行，因此本轮只提交审计，不执行 A/B 清理。
+
 - 2026-11-23 `e67b933` 已在 Authority 块层 runner 内补齐 `drop-writes-crash-reset` 的 fault 效力证明：正常模式下先写并 fsync sentinel baseline，激活 drop-writes 后用同长度不同正文覆盖并 fsync 文件/目录，要求普通非 lazy/force unmount 发生在 drop 仍有效时，再移除 owned dm、detach old loop、同 backing 换新 loop/ext4 冷挂。冷读必须 baseline 保留、attempted 未持久、inode 不变，fs UUID 与 backing dev/inode 不变；`drop_reset_proof` v2 从 mountinfo/dm table/loop/executable SHA/冷读重新派生四项 reset 条件，拒绝 legacy boolean-only 和所有不一致证据。Python 67/67、两个 dry-run 通过；真实 `fsync-error`/`drop-writes-crash-reset` × `namespace`/`snapshot` 四格仍未执行，不能记为 PASS。详见[证明门禁](../../docs/authority-block-fsync-proof-20261123.md)。
 
 - 2026-11-23 正式 old-singlewriter verifier 已由 `d4fd9fd` 闭合 raw→最终报告数值链：从 18 份 raw measured stage 和 usage checkpoint 独立重建逐轮计数/字节/吞吐/percentile、current `resources`/`writer_go`、33 个聚合 stage 的 `round_values`/median/`current_over_legacy`/资源/存储数值，最终报告必须逐项回连。新增单点 p99、全组 round_values+median+ratio、resources、writer_go、storage 和 raw/final 不一致负例；producer 未发布的逐轮/聚合 `failures`/`errors` 及描述性 scope 字段明确进入 degraded，不以报告内自证。Verifier 33 项与 compare 37 项通过，正式 3×3 仍在运行。
