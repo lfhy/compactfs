@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 `/data1` 的 16 个旧 FPGA/QZ 工件已迁移，但原路径根类型已从目录变为绝对 symlink；依赖 lstat 非 symlink、禁止根 symlink 或 `find -L` 语义的旧脚本必须显式适配。迁移根位于 disk1，不是独立主机备份；disk1 故障会让原路径失效。`/data1` 仍使用约 2.29 TB，主体是未获删除授权的活动/用户数据。已证明复制、硬链接、元数据、删除前后 SHA 和 df 增量，但没有 FUSE/Raft/benchmark/掉电硬件测试。详见[迁移记录](../../docs/data1-relocation-20261123j.md)。
+
 - 2026-11-23 `f97823c` cap1m 已真实 PASS 并独立验证 51 checks，但它只证明 1M 零字节 namespace 基数、c=32 lookup/stat 和 c=1 list；seed 是 setup-only，不代表带持久化的 Create 吞吐，不覆盖 1M Open/mutation/data/Sync、RAID/EC、崩溃、跨物理机、旧版单 Writer 或数据吞吐。结果绑定 `f97823c`，之后任何代码变化都必须重新运行受影响门禁。阶段 `rss_peak_sum_bytes` 是全部采样进程的 RSS 峰值之和，不能当单个 Meta/Data server 内存。验证器在首次 postflight 前修正过 seed 语义期望；资格报告使用的是修正后 SHA `05bf5d5c...c57d` 和随后生成的 verification SHA `6d0a4486...9e55`，不能引用先前草稿哈希。
 - 2026-11-23 Data PUT inventory `5a604c4` 已用真实 Local/bbolt 测试证明默认/已存在对象各1个写事务 commit，短 TTL 或慢发布仍2个；目标测试、race、placement/backup、vet 与六个真实 smoke 集群均通过。但三轮 before/after 没有可区分的端到端吞吐提升（data 阶段 median -1.94%～+0.88%），不能声称 PUT 延迟或吞吐已改善。条件跳过只保证 receipt 前至少保留 `min(ProtectionTTL, RequestTimeout)`，默认10m/2m路径不再把 `ProtectedUntil` 精确锚定到发布完成后的整10m；若上层 publication lease 放宽或配置改变，需重新核对此边界。该 A/B 未覆盖 SIGKILL、物理掉电、RAID/EC、跨机或长时间负载。详见[A/B 记录](../../docs/multiwriter-data-put-inventory-ab.md)与[精简 JSON](../../docs/multiwriter-data-put-inventory-ab.json)。
 

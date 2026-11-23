@@ -56,7 +56,7 @@ CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 不要为简单移动、重命名新增仅复述实现的测试；新行为和修复应覆盖真实边界与失败场景。
 
 性能变更记录数据集、chunk/codec、CPU/FPGA、缓存状态、同步边界、并发、二进制版本及校验结果。
-本机大文件基准使用 `/data1` 的隔离目录，区分 fio 写入返回、本地 fsync 和后台排空时间。
+本机大文件基准使用 `/data1` 的隔离目录，区分 fio 写入返回、本地 fsync 和后台排空时间。2026-11-23 迁移的 16 个旧 FPGA/QZ 路径现为指向 `/srv/compactfs-xfs/disk1/data1-relocate-20261123j.OcyNDj/data1/` 的 symlink；该迁移根是数据所有者，不得作为临时目录清理。新增 `/data1` 清理前必须复核进程/worktree/mount、整组与硬链接、逐文件 SHA/元数据和删除前后全量读回。
 设备初始化仅针对本次创建且确认归属的测试资源；保留用户现有挂载和块设备。
 
 正式依赖以 `go.mod` 为准。验证本地新版 FPGA SDK 时使用临时 modfile：

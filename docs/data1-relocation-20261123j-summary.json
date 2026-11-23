@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "kind": "data1-artifact-relocation",
+  "date": "2026-11-23",
+  "status": "pass",
+  "relocation_root": "/srv/compactfs-xfs/disk1/data1-relocate-20261123j.OcyNDj",
+  "archive_root": "/srv/compactfs-xfs/disk1/data1-relocate-20261123j.OcyNDj/data1",
+  "source_mount": {
+    "target": "/data1",
+    "source": "/dev/nvme3n1",
+    "fstype": "xfs",
+    "nested_mounts_under_candidates": 0
+  },
+  "archive_mount": {
+    "target": "/srv/compactfs-xfs/disk1",
+    "source": "/dev/nvme4n1",
+    "fstype": "xfs"
+  },
+  "candidates": [
+    "fpga-multialgo-20261101-155656",
+    "fpga-algorithm-opt-20261101-xnr5z9nf",
+    "fpga-minlz-20261101-ivc6h9nl",
+    "fpga-algorithm-test-20261030",
+    "fpga-sixgb-20261101-133035",
+    "fpga-compression-optimize-20261031-235541",
+    "fpga-qz01-fix",
+    "fpga-qz01-rtlonly",
+    "fpga-qz01-resetall",
+    "fpga-qz01-fifo2048",
+    "fpga-qz01-hls2025",
+    "fpga-qz01-hls1536",
+    "fpga-hls-regenerate",
+    "fpga-hls-regenerate-1536",
+    "qz01-hls-avoid-static",
+    "qz01-hls-reset-patched"
+  ],
+  "safety_gate": {
+    "source_paths_were_real_directories": true,
+    "destination_paths_absent_before_copy": true,
+    "active_references": 0,
+    "registered_worktrees": 0,
+    "nested_mounts": 0,
+    "protected_paths_touched": false,
+    "destructive_test_scope": "static old artifacts below /data1 only",
+    "copy_command": "cd / && cp -a --reflink=never --parents -- <exact-16-paths> <relocation-root>"
+  },
+  "tree": {
+    "entries": 232981,
+    "files": 226953,
+    "directories": 5997,
+    "symlinks": 30,
+    "other": 1,
+    "other_types": [
+      {
+        "path": "fpga-multialgo-20261101-155656/fs-pre-reboot/worker.sock",
+        "type": "unix_socket",
+        "size_bytes": 0
+      }
+    ],
+    "regular_file_logical_bytes": 40214187903,
+    "archive_du_logical_bytes_hardlink_deduplicated": 39640995370,
+    "archive_du_allocated_bytes": 40119734272,
+    "hardlink_groups": 1466,
+    "hardlink_paths": 4378
+  },
+  "verification": {
+    "missing_paths": 0,
+    "extra_paths": 0,
+    "sha256_mismatches": 0,
+    "metadata_mismatches": 0,
+    "hardlink_group_mismatches": 0,
+    "source_and_archive_file_sha256_manifests_identical": true,
+    "source_and_archive_hardlink_group_manifests_identical": true,
+    "symlink_count_published": 16,
+    "symlink_targets_exact": true,
+    "sha256_checks_before_source_deletion": "226953/226953 OK, 0 FAILED",
+    "sha256_checks_after_source_deletion": "226953/226953 OK, 0 FAILED",
+    "hardlink_paths_checked_after_publish": 4378,
+    "hardlink_group_failures_after_publish": 0,
+    "compare_passed": true
+  },
+  "publication": {
+    "method": "Linux renameat2(RENAME_EXCHANGE) between each source directory and a pre-created absolute symlink",
+    "symlink_target_prefix": "/srv/compactfs-xfs/disk1/data1-relocate-20261123j.OcyNDj/data1",
+    "old_source_staging": "/data1/.compactfs-relocate-20261123j.old",
+    "old_source_deleted_only_after_full_path_verification": true,
+    "staging_absent_after": true
+  },
+  "space_delta": {
+    "data1_used_before_bytes": 2320938237952,
+    "data1_used_after_bytes": 2290138906624,
+    "data1_used_released_bytes": 30799331328,
+    "data1_available_before_bytes": 1517942157312,
+    "data1_available_after_bytes": 1548741488640,
+    "data1_available_gained_bytes": 30799331328,
+    "data1_inode_used_before": 1562077,
+    "data1_inode_used_after": 1332024,
+    "data1_inode_released": 230053,
+    "disk1_used_before_bytes": 862912655360,
+    "disk1_used_after_bytes": 903352598528,
+    "disk1_used_growth_bytes": 40439943168
+  },
+  "evidence_hashes_sha256": {
+    "compare.json": "d1f6033e0ebe39eb3c7af4d717d4d0493c176d074832760fedc5a46bd2e75aab",
+    "source-files.sha256": "ddf94e4d082b9070afd0f92da50db786fef9fa1d81bb90cb88df267d25261c2c",
+    "archive-files.sha256": "ddf94e4d082b9070afd0f92da50db786fef9fa1d81bb90cb88df267d25261c2c",
+    "source-metadata.tsv": "59da6247a58c201bf2d69e08aa9e83ab7c198aa68bcb5815578ba6eb4a947d77",
+    "archive-metadata.tsv": "89c48158a41249742df4475e080d71b779ab673512c4433c3b99753c192760b0",
+    "source-hardlink-groups.tsv": "98dc11c41c688d3c595557dcc0912e722654c54efc13de5360aab25185c7cde7",
+    "archive-hardlink-groups.tsv": "98dc11c41c688d3c595557dcc0912e722654c54efc13de5360aab25185c7cde7",
+    "path-files-sha256-check.txt": "bd1de867ba64d6ef47afda94ab2c22f252b87f6a631c21c7763dfdc0b005fde7",
+    "final-path-files-sha256-check.txt": "bd1de867ba64d6ef47afda94ab2c22f252b87f6a631c21c7763dfdc0b005fde7",
+    "published-symlinks.json": "0d0ccc0b28ccb76993bee37849751ca09b7e1a31cebd2530892f790507524905",
+    "active-reference-check.txt": "34d56e6c92f47c64c45c9f7babc7819d5647ff0f552648e7eba6bd9579e9fe89",
+    "df-after.txt": "92b340f5bd73a61b57c08de45248a97b0ead0b053c482b52f0ccd4915d7dff79"
+  },
+  "recovery": {
+    "data_still_readable_through_original_paths": true,
+    "to_materialize_again": "Stop users, remove the exact original symlink only after validation, copy the archive back with cp -a --reflink=never, then recompute SHA-256 and metadata/hardlink checks before removing either copy.",
+    "do_not_delete": [
+      "/srv/compactfs-xfs/disk1/data1-relocate-20261123j.OcyNDj",
+      "/data1/fpga-* exact relocations",
+      "/data1/qz01-hls-* exact relocations"
+    ]
+  },
+  "protected_and_not_touched": [
+    "datanext2-s3-2t-20261118",
+    "tiered-vgpu",
+    "models and AI data",
+    "active jcache and media-gateway data",
+    "xfstests and cpfs-xfs",
+    "current CompactFS and Multi-Writer evidence",
+    "active Git worktrees",
+    "other FPGA sources, bitstreams and reports outside the exact candidate list"
+  ],
+  "boundaries": [
+    "This is a verified cross-filesystem relocation, not physical erasure; the archive remains on disk1.",
+    "The 30.799 GB /data1 df release is the authoritative source-side freeing. It is smaller than the 40.214 GB regular-file logical total because of hardlinks and filesystem allocation.",
+    "No FUSE, Raft, benchmark, RAID, power-loss or hardware-fault test was executed for this relocation.",
+    "The archive is not an independent-host backup. Loss of disk1 breaks the original-path symlinks.",
+    "The old absolute internal symlinks resolve only while the original /data1 path remains a symlink to the archive.",
+    "The remaining approximately 2.29 TB of /data1 usage was not declared disposable and was not touched."
+  ]
+}
