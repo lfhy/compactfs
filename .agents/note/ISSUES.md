@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 `e67b933` 只完成 Authority `drop-writes-crash-reset` 的静态证明门禁：Python 67/67 与两个 dry-run 通过，真实 loop/dm/ext4 尚未运行。proof v2 要求 fault 前 sentinel baseline、drop 激活后同长度覆盖及文件/目录 fsync、drop 有效期间普通 umount、owned dm/loop 重建、同 backing dev/inode 与 ext4 UUID、baseline 保留/attempted 未持久/inode 不变；legacy boolean-only 被拒。该证据不证明 fsync 返回错误、目录项删除、物理掉电、kernel crash、torn write、控制器缓存重排、真实重启、多节点 Raft 分区或性能。见[证明门禁](../../docs/authority-block-fsync-proof-20261123.md)。
+
 - 2026-11-23 `d4fd9fd` 已让正式 verifier 从18份 raw 重建逐轮/聚合数值；但 producer 不发布逐轮和聚合 `failures`/`errors`，verifier 只能要求 raw measured stages 零失败/空错误并在 `degraded_fields` 明示。`disk_usage_scope`、storage/resource/comparison scope、ratio suppression reason 等描述性字段也尚未由 raw 严谨复算。current source/tree 固定、coordinator argv 自证、raw topology/stage 顺序和 keep-work 契约仍是独立未闭合项，不得因 raw 数值链通过就宣称正式报告已全部独立认证。
 
 - 2026-11-23 Authority 块层 runner 已拒绝非空 `observation_errors`，但这只是报告门禁修复。真实运行前仍缺：drop-writes sentinel/故障效力控制、由实际 mountinfo/dm/backing 观测派生的 reset proof、对 compare-old-singlewriter/legacy、VM、NBD、arrays、gateway、weighted 等活动负载的完整预检（并避免误判 runner 祖先 shell），以及不导入 runner 的独立 report/sidecar verifier。不能以 Python 44 项静态测试或本次修复宣称真实块层 PASS。

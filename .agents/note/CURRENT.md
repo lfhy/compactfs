@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 `e67b933` 已在 Authority 块层 runner 内补齐 `drop-writes-crash-reset` 的 fault 效力证明：正常模式下先写并 fsync sentinel baseline，激活 drop-writes 后用同长度不同正文覆盖并 fsync 文件/目录，要求普通非 lazy/force unmount 发生在 drop 仍有效时，再移除 owned dm、detach old loop、同 backing 换新 loop/ext4 冷挂。冷读必须 baseline 保留、attempted 未持久、inode 不变，fs UUID 与 backing dev/inode 不变；`drop_reset_proof` v2 从 mountinfo/dm table/loop/executable SHA/冷读重新派生四项 reset 条件，拒绝 legacy boolean-only 和所有不一致证据。Python 67/67、两个 dry-run 通过；真实 `fsync-error`/`drop-writes-crash-reset` × `namespace`/`snapshot` 四格仍未执行，不能记为 PASS。详见[证明门禁](../../docs/authority-block-fsync-proof-20261123.md)。
+
 - 2026-11-23 正式 old-singlewriter verifier 已由 `d4fd9fd` 闭合 raw→最终报告数值链：从 18 份 raw measured stage 和 usage checkpoint 独立重建逐轮计数/字节/吞吐/percentile、current `resources`/`writer_go`、33 个聚合 stage 的 `round_values`/median/`current_over_legacy`/资源/存储数值，最终报告必须逐项回连。新增单点 p99、全组 round_values+median+ratio、resources、writer_go、storage 和 raw/final 不一致负例；producer 未发布的逐轮/聚合 `failures`/`errors` 及描述性 scope 字段明确进入 degraded，不以报告内自证。Verifier 33 项与 compare 37 项通过，正式 3×3 仍在运行。
 
 - 2026-11-23 正式 old-singlewriter verifier 的 runtime 契约已修正：残留 argv 扫描排除 verifier 自身及 `/proc` 启动祖先 shell，避免按文档命令验证时把自己的 `--report`/`--run-root` 判成残留 benchmark；`--skip-runtime-probe` 不再是 PASS，只输出 `status=incomplete`、`success=false` 和 `runtime_probe_qualified=false`。新增临时 `/proc` 回归覆盖自我/祖先豁免与真实残留识别，Python 27 项通过。

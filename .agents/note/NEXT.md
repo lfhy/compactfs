@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 `e67b933` 的 Authority drop-writes proof 已静态闭合，下一步仍必须等正式 old-singlewriter benchmark、FUSE/RAID/NBD/VM/profile 等回环重负载全部退出后，才在 `/srv/compactfs-xfs/disk4` 串行执行 `namespace`/`snapshot` × `fsync-error`/`drop-writes-crash-reset` 各三轮。每轮必须 `success=true`、`cleanup_safe=true`、空 errors/cleanup_errors、command/event chain 成立，终态 loop/mount/dm/mapper 为零；不得用 Python 67 项或 dry-run 替代真实 PASS，也不得外推物理掉电/torn write。
+
 - 2026-11-23 正式 verifier 的 raw→最终数值链已由 `d4fd9fd` 闭合，33 项 verifier 和37项 compare 回归通过。下一步仍是等正式 3×3 自然结束，检查最终报告/summary/manifest、9+9 raw、进程/端口/挂载清理，再运行正式 verifier；随后审计 current source/tree、raw topology/stage 顺序、keep-work 现场策略和 coordinator provenance。`--skip-runtime-probe` 只可作单元测试，不能写入最终资格 JSON。
 
 - 2026-11-23 Authority 块层真实矩阵前继续补齐 fail-closed 门禁：非空 `observation_errors` 已拒；下一步必须加入独立 drop-writes sentinel/效力控制、从实际 unmount/mountinfo/dm/backing 观测派生 reset proof，并扩展 ACTIVE_WORKLOAD_MARKERS 覆盖 compare-old-singlewriter/legacy、VM、NBD、arrays、gateway、weighted 等，同时避免把启动 runner 的祖先 shell 误报为活动负载。完成后补独立 report verifier，再等待所有 benchmark/FUSE/RAID/块层负载退出，串行执行 2 case ×2 scenario ×3 轮。
