@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 正式 old-singlewriter verifier 已由 `d4fd9fd` 闭合 raw→最终报告数值链：从 18 份 raw measured stage 和 usage checkpoint 独立重建逐轮计数/字节/吞吐/percentile、current `resources`/`writer_go`、33 个聚合 stage 的 `round_values`/median/`current_over_legacy`/资源/存储数值，最终报告必须逐项回连。新增单点 p99、全组 round_values+median+ratio、resources、writer_go、storage 和 raw/final 不一致负例；producer 未发布的逐轮/聚合 `failures`/`errors` 及描述性 scope 字段明确进入 degraded，不以报告内自证。Verifier 33 项与 compare 37 项通过，正式 3×3 仍在运行。
+
 - 2026-11-23 正式 old-singlewriter verifier 的 runtime 契约已修正：残留 argv 扫描排除 verifier 自身及 `/proc` 启动祖先 shell，避免按文档命令验证时把自己的 `--report`/`--run-root` 判成残留 benchmark；`--skip-runtime-probe` 不再是 PASS，只输出 `status=incomplete`、`success=false` 和 `runtime_probe_qualified=false`。新增临时 `/proc` 回归覆盖自我/祖先豁免与真实残留识别，Python 27 项通过。
 
 - 2026-11-23 Authority 块层 runner 的启动预检已扩展到 old-singlewriter compare/legacy、Multi-Writer client、Native/Authority、VM、NBD、arrays、gateway、weighted、eventual/HA、crosshost、xfstests、profile 与 cap1m 标记；同时跳过 runner 自身及 `/proc` 祖先 shell，避免把启动命令误报为并发负载。新增 19 个 marker 的固定集合回归、祖先豁免和 `related_workload` 检测测试，Python 47 项通过；这仍是启动时一次扫描，不取代串行运行前的人工窗口确认。

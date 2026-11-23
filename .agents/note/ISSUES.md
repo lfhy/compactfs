@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 `d4fd9fd` 已让正式 verifier 从18份 raw 重建逐轮/聚合数值；但 producer 不发布逐轮和聚合 `failures`/`errors`，verifier 只能要求 raw measured stages 零失败/空错误并在 `degraded_fields` 明示。`disk_usage_scope`、storage/resource/comparison scope、ratio suppression reason 等描述性字段也尚未由 raw 严谨复算。current source/tree 固定、coordinator argv 自证、raw topology/stage 顺序和 keep-work 契约仍是独立未闭合项，不得因 raw 数值链通过就宣称正式报告已全部独立认证。
+
 - 2026-11-23 Authority 块层 runner 已拒绝非空 `observation_errors`，但这只是报告门禁修复。真实运行前仍缺：drop-writes sentinel/故障效力控制、由实际 mountinfo/dm/backing 观测派生的 reset proof、对 compare-old-singlewriter/legacy、VM、NBD、arrays、gateway、weighted 等活动负载的完整预检（并避免误判 runner 祖先 shell），以及不导入 runner 的独立 report/sidecar verifier。不能以 Python 44 项静态测试或本次修复宣称真实块层 PASS。
 
 - 2026-11-23 源码级评估确认超级块 v2 不是在线旧 Writer fencing：它能让旧进程下次打开/检查时报 layout mismatch，但已打开旧 Writer 可在最后一次检查与 primary record 发布之间留下迟到 `CPFSAO01` 记录，新 Reader 仍会接受。RAID1/RAID5/EC 和 primary 旋转也不存在部分成员升级顺序能关闭该窗口。因此第 23 项仍未闭合；真正要求是停写并确认旧进程退出，或由存储服务撤销其写权限/凭据，不能把 metadata lock、owner marker 或格式升级单独外推为撤销机制。当前没有修改数组格式。
