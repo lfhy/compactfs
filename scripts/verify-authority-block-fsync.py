@@ -40,6 +40,12 @@ EVENT_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 TEST_FORMAT = "compactfs-authority-block-fault-test-v1"
 RUNNER_FORMAT = "compactfs-authority-block-fault-runner-v1"
 REPORT_FORMAT = "compactfs-authority-block-fault-report-v1"
+REPORT_FORMAT_COMPATIBILITY = {
+    "base_report": REPORT_FORMAT,
+    "drop_reset_proof": "compactfs-authority-drop-reset-proof-v2",
+    "legacy_drop_reset_booleans_accepted": False,
+    "compatibility_mode": "v1 additive fields with mandatory versioned drop-reset proof",
+}
 MAX_EVENT_BYTES = 1 << 20
 MAX_COMMAND_CAPTURE = 64 << 10
 MAX_GO_EVENT_TIMEOUT = 300
@@ -59,6 +65,14 @@ CONSISTENCY_KEYS = frozenset(
 NAMESPACE_DIGEST_COMPONENTS = ("entries", "dentries", "chunks", "xattrs")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 AUTHORITY_HASH_RE = re.compile(r"^[0-9a-f]{32}$")
+FILESYSTEM_UUID_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+)
+EXT4_SUPERBLOCK_OFFSET = 1024
+EXT4_SUPERBLOCK_BYTES = 1024
+EXT4_MAGIC_OFFSET = 0x38
+EXT4_UUID_OFFSET = 0x68
+EXT4_UUID_BYTES = 16
 # drop_writes is restored only after the owned ext4 mount has completed a
 # non-lazy unmount while the fault is still active. That drains writeback
 # through the dropping target and releases the superblock's page cache before
@@ -66,6 +80,20 @@ AUTHORITY_HASH_RE = re.compile(r"^[0-9a-f]{32}$")
 DROP_WRITES_SAFE_RESET_IMPLEMENTED = True
 DROP_WRITES_SAFE_RESET_BLOCKER = "drop-writes reset implementation is not enabled"
 DROP_WRITES_PROOF_INCOMPLETE = "drop-writes reset proof is missing or incomplete"
+DROP_RESET_PROOF_FORMAT = "compactfs-authority-drop-reset-proof-v2"
+DROP_SENTINEL_PROOF_FORMAT = "compactfs-authority-drop-sentinel-proof-v1"
+DROP_UNMOUNT_EVIDENCE_FORMAT = "compactfs-authority-drop-unmount-evidence-v1"
+DROP_RESET_EVIDENCE_FORMAT = "compactfs-authority-drop-reset-evidence-v1"
+DROP_SENTINEL_BYTES = 4096
+DROP_SENTINEL_PREFIX = ".cpfs-drop-sentinel-"
+DROP_RESET_DERIVED_KEYS = frozenset(
+    {
+        "unmounted_while_drop_writes_active",
+        "writeback_drained_before_normal",
+        "page_cache_dropped_before_normal",
+        "same_backing_dev_inode",
+    }
+)
 ACTIVE_WORKLOAD_MARKERS = (
     "benchmark-multiwriter.py",
     "compare-old-singlewriter.py",
@@ -134,8 +162,50 @@ def _is_sha256(value):
     return isinstance(value, str) and SHA256_RE.fullmatch(value) is not None
 
 
+def _is_filesystem_uuid(value):
+    return isinstance(value, str) and FILESYSTEM_UUID_RE.fullmatch(value) is not None
+
+
 def _is_authority_hash(value):
     return isinstance(value, str) and AUTHORITY_HASH_RE.fullmatch(value) is not None
+
+
+def _is_positive_uint(value):
+    return _is_uint(value) and value > 0
+
+
+def _is_nonempty_string(value):
+    return isinstance(value, str) and bool(value)
+
+
+def _is_mount_id(value):
+    return (
+        isinstance(value, str)
+        and value.isascii()
+        and value.isdigit()
+        and int(value) > 0
+    )
+
+
+def _evidence_errors_are_empty(value):
+    return isinstance(value, list) and not value
+
+
+def drop_sentinel_payload(token, phase):
+    if not TOKEN_RE.fullmatch(str(token)):
+        raise ValueError("invalid drop-writes sentinel token")
+    if phase not in ("baseline", "attempted"):
+        raise ValueError("invalid drop-writes sentinel phase")
+    seed = hashlib.sha256(
+        ("compactfs-authority-drop-sentinel-{}-{}".format(phase, token)).encode()
+    ).digest()
+    return seed * (DROP_SENTINEL_BYTES // len(seed))
+
+
+def drop_sentinel_path(mountpoint, token):
+    if not TOKEN_RE.fullmatch(str(token)):
+        raise ValueError("invalid drop-writes sentinel token")
+    return pathlib.Path(mountpoint) / (DROP_SENTINEL_PREFIX + token)
 
 
 def _namespace_digest(value):
@@ -442,6 +512,33 @@ def read_owned_file(path, limit=MAX_EVENT_BYTES):
         if len(body) > limit:
             raise OwnershipError("owned file exceeds limit: " + str(path))
         return body
+    finally:
+        os.close(fd)
+
+
+def read_owned_file_info(path, limit):
+    """Read one regular inode and return evidence from that same open file."""
+    path = pathlib.Path(path)
+    flags = os.O_RDONLY | os.O_CLOEXEC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise OwnershipError("owned file is not regular: " + str(path))
+        if info.st_size < 0 or info.st_size > limit:
+            raise OwnershipError("owned file has unexpected size: " + str(path))
+        chunks = []
+        remaining = info.st_size + 1
+        while remaining:
+            chunk = os.read(fd, min(remaining, 64 << 10))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        body = b"".join(chunks)
+        if len(body) != info.st_size:
+            raise OwnershipError("owned file changed while being read: " + str(path))
+        return body, info
     finally:
         os.close(fd)
 
@@ -755,6 +852,36 @@ def verify_backing_identity(path, expected):
     return current
 
 
+def ext4_filesystem_uuid(path):
+    """Read the ext4 UUID from the runner-owned backing image."""
+    path = pathlib.Path(path)
+    reject_data1(path)
+    flags = os.O_RDONLY | os.O_CLOEXEC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    try:
+        superblock = os.pread(fd, EXT4_SUPERBLOCK_BYTES, EXT4_SUPERBLOCK_OFFSET)
+        if len(superblock) != EXT4_SUPERBLOCK_BYTES:
+            raise OwnershipError("ext4 superblock is truncated: " + str(path))
+        if superblock[EXT4_MAGIC_OFFSET:EXT4_MAGIC_OFFSET + 2] != b"\x53\xef":
+            raise OwnershipError("owned backing is not ext4: " + str(path))
+        raw = superblock[EXT4_UUID_OFFSET:EXT4_UUID_OFFSET + EXT4_UUID_BYTES]
+    finally:
+        os.close(fd)
+    if len(raw) != EXT4_UUID_BYTES or raw == b"\0" * EXT4_UUID_BYTES:
+        raise OwnershipError("ext4 filesystem UUID is absent: " + str(path))
+    value = raw.hex()
+    return "{}-{}-{}-{}-{}".format(
+        value[0:8], value[8:12], value[12:16], value[16:20], value[20:32]
+    )
+
+
+def executable_identity(path):
+    resolved = pathlib.Path(path).resolve(strict=True)
+    identity = filesystem_identity(resolved)
+    identity["sha256"] = sha256_file(resolved)
+    return identity
+
+
 def create_backing(path, size):
     path = pathlib.Path(path)
     reject_data1(path)
@@ -885,7 +1012,13 @@ def verify_loop(loop, backing, backing_identity):
     listing = [line for line in run(["losetup", "-j", str(backing)], timeout=10)["stdout"].splitlines() if line.strip()]
     if len(listing) != 1 or listing[0].split()[0].rstrip(":") != loop:
         raise OwnershipError("losetup does not uniquely identify the owned loop: " + repr(listing))
-    return {"loop": loop, "observed_backing": observed, "losetup": listing[0]}
+    return {
+        "loop": loop,
+        "observed_backing": observed,
+        "backing_device": observed_info.st_dev,
+        "backing_inode": observed_info.st_ino,
+        "losetup": listing[0],
+    }
 
 
 def loops_for_backing(backing):
@@ -913,6 +1046,11 @@ def verify_loop_detached(loop, backing):
     loops = loops_for_backing(backing)
     if loops:
         raise OwnershipError("owned backing is still attached: " + json.dumps(loops))
+    return {
+        "loop": loop,
+        "sysfs_backing_file": observed,
+        "losetup_backing": loops,
+    }
 
 
 def pwrite_all(fd, data, offset):
@@ -950,6 +1088,187 @@ def raw_fault_probe(dm, token):
         return result
     finally:
         os.close(fd)
+
+
+def compact_mount_evidence(record):
+    return {
+        name: record[name]
+        for name in ("mount_id", "source", "fstype", "target", "options")
+    }
+
+
+def compact_dm_evidence(record):
+    return {
+        name: record[name]
+        for name in ("name", "uuid", "loop", "mapper", "real", "table", "mode")
+    }
+
+
+def write_drop_sentinel_baseline(args, report):
+    dm = dm_owned(args.dm["name"], args.dm["uuid"], args.dm["loop"])
+    if dm["mode"] != "normal":
+        raise OwnershipError("drop-writes sentinel baseline must be written before the fault")
+    path = drop_sentinel_path(args.mountpoint, args.token)
+    payload = drop_sentinel_payload(args.token, "baseline")
+    mount = verify_mount(args.dm["mapper"], args.mountpoint)
+    backing = filesystem_identity(args.backing)
+    filesystem_uuid = ext4_filesystem_uuid(args.backing)
+    write_new(path, payload)
+    observed, observed_info = read_owned_file_info(path, len(payload))
+    if observed != payload or observed_info.st_size != len(payload):
+        raise HarnessError("drop-writes sentinel baseline readback mismatch")
+    filesystem_device = os.stat(args.mountpoint).st_dev
+    if filesystem_device != observed_info.st_dev:
+        raise OwnershipError("drop-writes sentinel is not on the guarded ext4 mount")
+    evidence = {
+        "format": DROP_SENTINEL_PROOF_FORMAT,
+        "path": str(path),
+        "mountpoint": str(args.mountpoint),
+        "baseline": {
+            "phase": "before-fault",
+            "fault_mode": dm["mode"],
+            "mount": compact_mount_evidence(mount),
+            "dm": compact_dm_evidence(dm),
+            "backing": backing,
+            "filesystem_uuid": filesystem_uuid,
+            "filesystem_device": filesystem_device,
+            "length": len(payload),
+            "sha256": hashlib.sha256(payload).hexdigest(),
+            "device": observed_info.st_dev,
+            "inode": observed_info.st_ino,
+            "file_fsync": "success",
+            "directory_fsync": "success",
+            "readback": "success",
+            "errors": [],
+        },
+        "attempted": None,
+        "cold": None,
+        "errors": [],
+    }
+    report["drop_sentinel"] = evidence
+    return evidence
+
+
+def overwrite_drop_sentinel_after_fault(args, report):
+    sentinel = report.get("drop_sentinel")
+    if not isinstance(sentinel, dict):
+        raise HarnessError("drop-writes sentinel baseline evidence is missing")
+    path = drop_sentinel_path(args.mountpoint, args.token)
+    if sentinel.get("path") != str(path):
+        raise OwnershipError("drop-writes sentinel path changed after setup")
+    baseline = sentinel.get("baseline")
+    if not isinstance(baseline, dict):
+        raise HarnessError("drop-writes sentinel baseline payload is missing")
+    payload = drop_sentinel_payload(args.token, "attempted")
+    if (
+        baseline.get("length") != len(payload)
+        or baseline.get("sha256") == hashlib.sha256(payload).hexdigest()
+    ):
+        raise HarnessError("drop-writes sentinel baseline/attempted payloads are invalid")
+    dm_before = dm_owned(args.dm["name"], args.dm["uuid"], args.dm["loop"])
+    if dm_before["mode"] != "drop-writes":
+        raise OwnershipError("refusing sentinel overwrite before drop-writes is active")
+
+    flags = os.O_WRONLY | os.O_CLOEXEC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    try:
+        before_info = os.fstat(fd)
+        if not stat.S_ISREG(before_info.st_mode):
+            raise OwnershipError("drop-writes sentinel is not a regular file")
+        if before_info.st_size != len(payload):
+            raise OwnershipError("drop-writes sentinel length changed before overwrite")
+        pwrite_all(fd, payload, 0)
+        os.fsync(fd)
+        after_info = os.fstat(fd)
+    finally:
+        os.close(fd)
+    sync_directory(path.parent)
+    dm_after = dm_owned(args.dm["name"], args.dm["uuid"], args.dm["loop"])
+    if dm_after["mode"] != "drop-writes":
+        raise OwnershipError("drop-writes was not active for the sentinel overwrite")
+    sentinel["attempted"] = {
+        "phase": "drop-writes-before-action",
+        "fault_mode_before": dm_before["mode"],
+        "fault_mode_after": dm_after["mode"],
+        "length": len(payload),
+        "sha256": hashlib.sha256(payload).hexdigest(),
+        "device": after_info.st_dev,
+        "inode": after_info.st_ino,
+        "file_fsync": "success",
+        "directory_fsync": "success",
+        "errors": [],
+    }
+    report["drop_sentinel"] = sentinel
+    return sentinel["attempted"]
+
+
+def observe_drop_sentinel_after_cold(args, report):
+    sentinel = report.get("drop_sentinel")
+    if not isinstance(sentinel, dict):
+        raise HarnessError("drop-writes sentinel evidence is missing after reset")
+    baseline = sentinel.get("baseline")
+    attempted = sentinel.get("attempted")
+    if not isinstance(baseline, dict) or not isinstance(attempted, dict):
+        raise HarnessError("drop-writes sentinel phases are incomplete before cold mount")
+    mount = verify_mount(args.dm["mapper"], args.mountpoint)
+    path = drop_sentinel_path(args.mountpoint, args.token)
+    filesystem_device = os.stat(args.mountpoint).st_dev
+    filesystem_uuid = ext4_filesystem_uuid(args.backing)
+    cold = {
+        "status": "absent",
+        "mount_id": mount["mount_id"],
+        "filesystem_uuid": filesystem_uuid,
+        "filesystem_device": filesystem_device,
+        "present": False,
+        "regular": False,
+        "length": 0,
+        "sha256": None,
+        "device": None,
+        "inode": None,
+        "inode_matches_baseline": False,
+        "matches_baseline": False,
+        "matches_attempted": False,
+        "attempted_not_persisted": False,
+        "errors": [],
+    }
+    try:
+        payload, info = read_owned_file_info(path, DROP_SENTINEL_BYTES)
+        if info.st_dev != filesystem_device:
+            raise OwnershipError("cold drop-writes sentinel is not on the guarded ext4 mount")
+        cold.update(
+            {
+                "present": True,
+                "regular": True,
+                "length": info.st_size,
+                "device": info.st_dev,
+                "inode": info.st_ino,
+            }
+        )
+        baseline_payload = drop_sentinel_payload(args.token, "baseline")
+        attempted_payload = drop_sentinel_payload(args.token, "attempted")
+        cold["sha256"] = hashlib.sha256(payload).hexdigest()
+        cold["matches_baseline"] = payload == baseline_payload
+        cold["matches_attempted"] = payload == attempted_payload
+        cold["attempted_not_persisted"] = payload != attempted_payload
+        cold["inode_matches_baseline"] = info.st_ino == baseline.get("inode")
+        if payload == baseline_payload:
+            cold["status"] = "baseline-preserved"
+        elif payload == attempted_payload:
+            cold["status"] = "attempted-persisted"
+        else:
+            cold["status"] = "unexpected-payload"
+        if cold["inode_matches_baseline"] is not True:
+            cold["status"] = "inode-changed"
+    except (OSError, OwnershipError) as error:
+        if isinstance(error, FileNotFoundError) or getattr(error, "errno", None) == errno.ENOENT:
+            cold["status"] = "absent"
+        else:
+            cold["status"] = "observation-error"
+        cold["errors"] = ["{}: {}".format(type(error).__name__, error)]
+    sentinel["cold"] = cold
+    report["drop_sentinel"] = sentinel
+    report["drop_sentinel_after_cold_mount"] = cold
+    return cold
 
 
 def ensure_tools():
@@ -1447,21 +1766,579 @@ def _drop_side_effect_bound(case, baseline, operation):
     raise ValueError("unsupported drop-writes case")
 
 
+def _drop_mount_evidence_ok(record, mountpoint, mapper, mapper_real):
+    required = {"mount_id", "source", "fstype", "target", "options"}
+    if not isinstance(record, dict) or set(record) != required:
+        return False
+    if not _is_mount_id(record["mount_id"]):
+        return False
+    if not all(
+        _is_nonempty_string(record[name])
+        for name in ("source", "fstype", "target", "options")
+    ):
+        return False
+    option_names = set(record["options"].split(","))
+    if "rw" not in option_names or "ro" in option_names:
+        return False
+    return (
+        record["fstype"] == "ext4"
+        and record["target"] == mountpoint
+        and record["source"] in {mapper, mapper_real}
+    )
+
+
+def _drop_dm_evidence_ok(record, expected_mode):
+    required = {"name", "uuid", "loop", "mapper", "real", "table", "mode"}
+    if not isinstance(record, dict) or set(record) != required:
+        return False
+    if not all(_is_nonempty_string(record[name]) for name in required):
+        return False
+    if not DM_NAME_RE.fullmatch(record["name"]) or record["uuid"] != record["name"]:
+        return False
+    if not LOOP_RE.fullmatch(record["loop"]):
+        return False
+    if record["mapper"] != str(pathlib.PurePosixPath("/dev/mapper") / record["name"]):
+        return False
+    if not pathlib.PurePosixPath(record["real"]).is_absolute():
+        return False
+    fields = record["table"].split()
+    if (
+        len(fields) < 8
+        or fields[0] != "0"
+        or fields[2] != "flakey"
+        or fields[3] != record["loop"]
+    ):
+        return False
+    try:
+        sectors = int(fields[1])
+        up = int(fields[5])
+        down = int(fields[6])
+    except (IndexError, ValueError):
+        return False
+    if sectors <= 0:
+        return False
+    if expected_mode == "normal":
+        mode_ok = up > 0 and down == 0 and fields[7:] == ["0"]
+    elif expected_mode == "drop-writes":
+        mode_ok = up == 0 and down > 0 and fields[7:] == ["1", "drop_writes"]
+    else:
+        return False
+    return mode_ok and record["mode"] == expected_mode
+
+
+def _drop_backing_evidence_ok(record):
+    required = {"path", "device", "inode", "uid", "gid", "size", "mode"}
+    if not isinstance(record, dict) or set(record) != required:
+        return False
+    if not _is_nonempty_string(record["path"]):
+        return False
+    if not pathlib.PurePosixPath(record["path"]).is_absolute():
+        return False
+    if not all(
+        _is_uint(record[name]) for name in ("device", "inode", "uid", "gid")
+    ):
+        return False
+    if not _is_positive_uint(record["inode"]):
+        return False
+    if not _is_positive_uint(record["size"]):
+        return False
+    return (
+        isinstance(record["mode"], str)
+        and re.fullmatch(r"0o[0-7]+", record["mode"]) is not None
+    )
+
+
+def _drop_dm_sectors(record):
+    if not isinstance(record, dict) or not isinstance(record.get("table"), str):
+        return None
+    fields = record["table"].split()
+    if len(fields) < 2 or fields[0] != "0":
+        return None
+    try:
+        sectors = int(fields[1])
+    except ValueError:
+        return None
+    return sectors if sectors > 0 else None
+
+
+def _drop_executable_evidence_ok(record):
+    required = {"path", "device", "inode", "uid", "gid", "size", "mode", "sha256"}
+    if not isinstance(record, dict) or set(record) != required:
+        return False
+    if not _drop_backing_evidence_ok(
+        {key: record[key] for key in ("path", "device", "inode", "uid", "gid", "size", "mode")}
+    ) or not _is_sha256(record["sha256"]):
+        return False
+    executable = pathlib.PurePosixPath(record["path"])
+    if str(executable.parent) not in {"/bin", "/usr/bin", "/sbin", "/usr/sbin"}:
+        return False
+    if record["uid"] != 0 or (int(record["mode"][2:], 8) & 0o022):
+        return False
+    return True
+
+
+def _drop_loop_backing_evidence_ok(record, expected_loop, backing):
+    required = {
+        "loop",
+        "observed_backing",
+        "backing_device",
+        "backing_inode",
+        "losetup",
+    }
+    if not isinstance(record, dict) or set(record) != required:
+        return False
+    if (
+        record["loop"] != expected_loop
+        or not LOOP_RE.fullmatch(record["loop"])
+        or not _is_nonempty_string(record["observed_backing"])
+        or not pathlib.PurePosixPath(record["observed_backing"]).is_absolute()
+        or not _is_uint(record["backing_device"])
+        or not _is_positive_uint(record["backing_inode"])
+        or not _is_nonempty_string(record["losetup"])
+        or record["backing_device"] != backing["device"]
+        or record["backing_inode"] != backing["inode"]
+    ):
+        return False
+    losetup = record["losetup"].split()
+    return bool(losetup) and losetup[0].rstrip(":") == expected_loop
+
+
+def _drop_sentinel_evidence_ok(sentinel, unmount, reset):
+    if not isinstance(unmount, dict) or not _drop_unmount_evidence_ok(unmount):
+        return False
+    if not isinstance(reset, dict):
+        return False
+    required = {"format", "path", "mountpoint", "baseline", "attempted", "cold", "errors"}
+    if not isinstance(sentinel, dict) or set(sentinel) != required:
+        return False
+    if sentinel["format"] != DROP_SENTINEL_PROOF_FORMAT:
+        return False
+    if not _evidence_errors_are_empty(sentinel["errors"]):
+        return False
+    if not all(
+        _is_nonempty_string(sentinel[name]) for name in ("path", "mountpoint")
+    ):
+        return False
+    sentinel_path = pathlib.PurePosixPath(sentinel["path"])
+    mountpoint = pathlib.PurePosixPath(sentinel["mountpoint"])
+    if not sentinel_path.is_absolute() or sentinel_path.parent != mountpoint:
+        return False
+    if not sentinel_path.name.startswith(DROP_SENTINEL_PREFIX) or not TOKEN_RE.fullmatch(
+        sentinel_path.name[len(DROP_SENTINEL_PREFIX):]
+    ):
+        return False
+    token = sentinel_path.name[len(DROP_SENTINEL_PREFIX):]
+    run_token = unmount["dm_before"]["name"][len("cpfs-authority-blockfault-"):]
+    if token != run_token:
+        return False
+    expected_baseline_sha256 = hashlib.sha256(
+        drop_sentinel_payload(token, "baseline")
+    ).hexdigest()
+    expected_attempted_sha256 = hashlib.sha256(
+        drop_sentinel_payload(token, "attempted")
+    ).hexdigest()
+    if sentinel["mountpoint"] != unmount.get("mountpoint"):
+        return False
+
+    baseline = sentinel["baseline"]
+    baseline_required = {
+        "phase",
+        "fault_mode",
+        "mount",
+        "dm",
+        "backing",
+        "filesystem_uuid",
+        "filesystem_device",
+        "length",
+        "sha256",
+        "device",
+        "inode",
+        "file_fsync",
+        "directory_fsync",
+        "readback",
+        "errors",
+    }
+    if not isinstance(baseline, dict) or set(baseline) != baseline_required:
+        return False
+    if (
+        baseline["phase"] != "before-fault"
+        or baseline["fault_mode"] != "normal"
+        or not _is_filesystem_uuid(baseline["filesystem_uuid"])
+        or not _is_uint(baseline["filesystem_device"])
+        or baseline["length"] != DROP_SENTINEL_BYTES
+        or baseline["sha256"] != expected_baseline_sha256
+        or not _is_uint(baseline["device"])
+        or not _is_positive_uint(baseline["inode"])
+        or baseline["filesystem_device"] != baseline["device"]
+        or baseline["file_fsync"] != "success"
+        or baseline["directory_fsync"] != "success"
+        or baseline["readback"] != "success"
+        or not _evidence_errors_are_empty(baseline["errors"])
+    ):
+        return False
+    if not _drop_dm_evidence_ok(baseline["dm"], "normal"):
+        return False
+    if not _drop_mount_evidence_ok(
+        baseline["mount"],
+        sentinel["mountpoint"],
+        baseline["dm"]["mapper"],
+        baseline["dm"]["real"],
+    ):
+        return False
+    if baseline["mount"] != unmount["mount_before"]:
+        return False
+    if any(
+        baseline["dm"][name] != unmount["dm_before"][name]
+        for name in ("name", "uuid", "loop", "mapper", "real")
+    ):
+        return False
+    baseline_sectors = _drop_dm_sectors(baseline["dm"])
+    if baseline_sectors is None or baseline_sectors != _drop_dm_sectors(
+        unmount["dm_before"]
+    ):
+        return False
+    if not _drop_backing_evidence_ok(baseline["backing"]):
+        return False
+    if (
+        baseline["backing"] != reset.get("backing_before")
+        or baseline["backing"] != reset.get("backing_after")
+        or baseline["filesystem_uuid"] != reset.get("filesystem_uuid")
+    ):
+        return False
+
+    attempted = sentinel["attempted"]
+    attempted_required = {
+        "phase",
+        "fault_mode_before",
+        "fault_mode_after",
+        "length",
+        "sha256",
+        "device",
+        "inode",
+        "file_fsync",
+        "directory_fsync",
+        "errors",
+    }
+    if not isinstance(attempted, dict) or set(attempted) != attempted_required:
+        return False
+    if (
+        attempted["phase"] != "drop-writes-before-action"
+        or attempted["fault_mode_before"] != "drop-writes"
+        or attempted["fault_mode_after"] != "drop-writes"
+        or attempted["length"] != baseline["length"]
+        or attempted["sha256"] != expected_attempted_sha256
+        or not _is_uint(attempted["device"])
+        or not _is_positive_uint(attempted["inode"])
+        or attempted["sha256"] == baseline["sha256"]
+        or attempted["device"] != baseline["device"]
+        or attempted["inode"] != baseline["inode"]
+        or attempted["file_fsync"] != "success"
+        or attempted["directory_fsync"] != "success"
+        or not _evidence_errors_are_empty(attempted["errors"])
+    ):
+        return False
+
+    cold = sentinel["cold"]
+    cold_required = {
+        "status",
+        "mount_id",
+        "filesystem_uuid",
+        "filesystem_device",
+        "present",
+        "regular",
+        "length",
+        "sha256",
+        "device",
+        "inode",
+        "inode_matches_baseline",
+        "matches_baseline",
+        "matches_attempted",
+        "attempted_not_persisted",
+        "errors",
+    }
+    if not isinstance(cold, dict) or set(cold) != cold_required:
+        return False
+    if (
+        cold["status"] != "baseline-preserved"
+        or not _is_mount_id(cold["mount_id"])
+        or not _is_filesystem_uuid(cold["filesystem_uuid"])
+        or not _is_uint(cold["filesystem_device"])
+        or cold["filesystem_uuid"] != baseline["filesystem_uuid"]
+        or cold["filesystem_device"] != cold["device"]
+        or cold["present"] is not True
+        or cold["regular"] is not True
+        or cold["length"] != baseline["length"]
+        or cold["sha256"] != expected_baseline_sha256
+        or not _is_uint(cold["device"])
+        or not _is_positive_uint(cold["inode"])
+        or cold["inode"] != baseline["inode"]
+        or cold["inode_matches_baseline"] is not True
+        or cold["matches_baseline"] is not True
+        or cold["matches_attempted"] is not False
+        or cold["attempted_not_persisted"] is not True
+        or not _evidence_errors_are_empty(cold["errors"])
+    ):
+        return False
+    mount_after = reset.get("mount_after")
+    return isinstance(mount_after, dict) and cold["mount_id"] == mount_after.get(
+        "mount_id"
+    )
+
+
+def _drop_unmount_evidence_ok(unmount):
+    required = {
+        "format",
+        "mountpoint",
+        "mapper",
+        "mapper_real",
+        "plain_umount",
+        "mount_before",
+        "mount_after_unmount",
+        "dm_before",
+        "dm_after",
+        "errors",
+    }
+    if not isinstance(unmount, dict) or set(unmount) != required:
+        return False
+    if unmount["format"] != DROP_UNMOUNT_EVIDENCE_FORMAT:
+        return False
+    if not all(
+        _is_nonempty_string(unmount[name])
+        for name in ("mountpoint", "mapper", "mapper_real")
+    ):
+        return False
+    if not (
+        pathlib.PurePosixPath(unmount["mountpoint"]).is_absolute()
+        and pathlib.PurePosixPath(unmount["mapper"]).is_absolute()
+        and pathlib.PurePosixPath(unmount["mapper_real"]).is_absolute()
+    ):
+        return False
+    if not _evidence_errors_are_empty(unmount["errors"]):
+        return False
+
+    plain = unmount["plain_umount"]
+    plain_required = {"argv", "executable", "exit_code", "timed_out", "errors"}
+    if not isinstance(plain, dict) or set(plain) != plain_required:
+        return False
+    executable = plain["executable"]
+    if not _drop_executable_evidence_ok(executable):
+        return False
+    if pathlib.PurePosixPath(executable["path"]).name != "umount":
+        return False
+    argv = plain["argv"]
+    if (
+        not isinstance(argv, list)
+        or len(argv) != 2
+        or not all(_is_nonempty_string(item) for item in argv)
+        or argv[0] != executable["path"]
+        or argv[1] != unmount["mountpoint"]
+        or not _is_uint(plain["exit_code"])
+        or plain["exit_code"] != 0
+        or plain["timed_out"] is not False
+        or not _evidence_errors_are_empty(plain["errors"])
+    ):
+        return False
+    if not _drop_mount_evidence_ok(
+        unmount["mount_before"],
+        unmount["mountpoint"],
+        unmount["mapper"],
+        unmount["mapper_real"],
+    ):
+        return False
+    if unmount["mount_after_unmount"] != []:
+        return False
+    if not _drop_dm_evidence_ok(unmount["dm_before"], "drop-writes"):
+        return False
+    if not _drop_dm_evidence_ok(unmount["dm_after"], "drop-writes"):
+        return False
+    if not (
+        unmount["mapper"]
+        == unmount["dm_before"]["mapper"]
+        == unmount["dm_after"]["mapper"]
+        and unmount["mapper_real"]
+        == unmount["dm_before"]["real"]
+        == unmount["dm_after"]["real"]
+    ):
+        return False
+    mountpoint = pathlib.PurePosixPath(unmount["mountpoint"])
+    if (
+        mountpoint.name != "mount"
+        or mountpoint.parent.name != unmount["dm_before"]["name"]
+    ):
+        return False
+    return all(
+        unmount["dm_before"][name] == unmount["dm_after"][name]
+        for name in ("name", "uuid", "loop", "mapper", "real", "table", "mode")
+    )
+
+
+def _drop_reset_evidence_ok(reset, unmount):
+    if not isinstance(unmount, dict) or not _drop_unmount_evidence_ok(unmount):
+        return False
+    required = {
+        "format",
+        "mount_before",
+        "mount_after",
+        "mounts_before_reset",
+        "dm_before_reset",
+        "dm_after_reset",
+        "backing_before",
+        "backing_after",
+        "filesystem_uuid",
+        "old_loop_backing",
+        "old_loop_detached",
+        "new_loop_backing",
+        "old_loop",
+        "new_loop",
+        "errors",
+    }
+    if not isinstance(reset, dict) or set(reset) != required:
+        return False
+    if reset["format"] != DROP_RESET_EVIDENCE_FORMAT:
+        return False
+    if not _evidence_errors_are_empty(reset["errors"]):
+        return False
+    if not _is_filesystem_uuid(reset["filesystem_uuid"]):
+        return False
+    if reset["mount_before"] != unmount.get("mount_before"):
+        return False
+    if reset["mounts_before_reset"] != []:
+        return False
+    if not _drop_dm_evidence_ok(reset["dm_before_reset"], "normal"):
+        return False
+    if not _drop_dm_evidence_ok(reset["dm_after_reset"], "normal"):
+        return False
+    if not (
+        _is_nonempty_string(reset["old_loop"])
+        and _is_nonempty_string(reset["new_loop"])
+        and LOOP_RE.fullmatch(reset["old_loop"])
+        and LOOP_RE.fullmatch(reset["new_loop"])
+        and reset["old_loop"] != reset["new_loop"]
+    ):
+        return False
+    for name in ("name", "uuid", "mapper"):
+        if not (
+            reset["dm_before_reset"][name]
+            == reset["dm_after_reset"][name]
+            == unmount["dm_after"][name]
+        ):
+            return False
+    if (
+        reset["dm_before_reset"]["loop"] != reset["old_loop"]
+        or reset["dm_after_reset"]["loop"] != reset["new_loop"]
+        or reset["old_loop"] != unmount["dm_after"]["loop"]
+        or reset["dm_before_reset"]["real"] != unmount["dm_after"]["real"]
+    ):
+        return False
+    if not _drop_mount_evidence_ok(
+        reset["mount_after"],
+        unmount["mountpoint"],
+        reset["dm_after_reset"]["mapper"],
+        reset["dm_after_reset"]["real"],
+    ):
+        return False
+    if reset["mount_before"]["mount_id"] == reset["mount_after"]["mount_id"]:
+        return False
+    if not _drop_backing_evidence_ok(reset["backing_before"]):
+        return False
+    if not _drop_backing_evidence_ok(reset["backing_after"]):
+        return False
+    if reset["backing_before"] != reset["backing_after"]:
+        return False
+    backing_path = pathlib.PurePosixPath(reset["backing_before"]["path"])
+    if (
+        backing_path.name != "backing.img"
+        or backing_path.parent.name != unmount["dm_before"]["name"]
+    ):
+        return False
+    sectors = _drop_dm_sectors(reset["dm_before_reset"])
+    if (
+        sectors is None
+        or sectors != _drop_dm_sectors(reset["dm_after_reset"])
+        or sectors != _drop_dm_sectors(unmount["dm_before"])
+        or sectors != _drop_dm_sectors(unmount["dm_after"])
+    ):
+        return False
+    if not _drop_loop_backing_evidence_ok(
+        reset["old_loop_backing"], reset["old_loop"], reset["backing_before"]
+    ):
+        return False
+    if not _drop_loop_backing_evidence_ok(
+        reset["new_loop_backing"], reset["new_loop"], reset["backing_after"]
+    ):
+        return False
+    if reset["old_loop_detached"] != {
+        "loop": reset["old_loop"],
+        "sysfs_backing_file": None,
+        "losetup_backing": [],
+    }:
+        return False
+    return True
+
+
+def _drop_reset_evidence_status(proof):
+    required = {"format", "sentinel", "unmount", "reset", "derived", "errors"}
+    if not isinstance(proof, dict) or set(proof) != required:
+        return None
+    if proof["format"] != DROP_RESET_PROOF_FORMAT:
+        return None
+    if not _evidence_errors_are_empty(proof["errors"]):
+        return None
+    unmount_ok = _drop_unmount_evidence_ok(proof["unmount"])
+    reset_ok = _drop_reset_evidence_ok(proof["reset"], proof["unmount"])
+    sentinel_ok = _drop_sentinel_evidence_ok(
+        proof["sentinel"], proof["unmount"], proof["reset"]
+    )
+    unmounted = bool(unmount_ok)
+    drained = bool(
+        unmounted
+        and reset_ok
+        and _drop_dm_evidence_ok(
+            proof["reset"].get("dm_before_reset"), "normal"
+        )
+    )
+    derived = {
+        "unmounted_while_drop_writes_active": unmounted,
+        "writeback_drained_before_normal": drained,
+        "page_cache_dropped_before_normal": drained,
+        "same_backing_dev_inode": bool(reset_ok),
+    }
+    return derived, bool(sentinel_ok)
+
+
 def _drop_reset_safety(_fault):
     if DROP_WRITES_SAFE_RESET_IMPLEMENTED is not True:
         return False, DROP_WRITES_SAFE_RESET_BLOCKER
-    # Reserved strict schema for a future reset implementation. The proof must
-    # be explicit; a generic timeout/cancel or an absent field never passes.
     proof = _fault.get("drop_reset_proof") if isinstance(_fault, dict) else None
-    required = {
-        "unmounted_while_drop_writes_active": True,
-        "writeback_drained_before_normal": True,
-        "page_cache_dropped_before_normal": True,
-        "same_backing_dev_inode": True,
-    }
-    if not isinstance(proof, dict) or any(proof.get(key) is not True for key in required):
+    status = _drop_reset_evidence_status(proof)
+    if status is None:
+        return False, DROP_WRITES_PROOF_INCOMPLETE
+    derived, sentinel_ok = status
+    recorded = proof.get("derived")
+    if (
+        not isinstance(recorded, dict)
+        or set(recorded) != DROP_RESET_DERIVED_KEYS
+        or any(recorded[key] is not derived[key] for key in DROP_RESET_DERIVED_KEYS)
+        or sentinel_ok is not True
+        or any(derived[key] is not True for key in DROP_RESET_DERIVED_KEYS)
+    ):
         return False, DROP_WRITES_PROOF_INCOMPLETE
     return True, ""
+
+
+def compose_drop_reset_proof(report):
+    proof = {
+        "format": DROP_RESET_PROOF_FORMAT,
+        "sentinel": report.get("drop_sentinel") if isinstance(report, dict) else None,
+        "unmount": report.get("drop_reset_unmount") if isinstance(report, dict) else None,
+        "reset": report.get("drop_reset_evidence") if isinstance(report, dict) else None,
+        "derived": {key: False for key in DROP_RESET_DERIVED_KEYS},
+        "errors": [],
+    }
+    status = _drop_reset_evidence_status(proof)
+    if status is not None:
+        proof["derived"] = status[0]
+    return proof
 
 
 def require_safe_drop_reset():
@@ -1689,7 +2566,16 @@ def result_scope():
             "durability success when a successful receipt recovered only as an older prefix",
         ],
         "drop_writes_semantics": (
-            "SIGKILL plus owned loop/dm/ext4 reset on the same backing file; not a machine crash."
+            "A runner-owned ext4-root sentinel is fsynced before the fault, overwritten "
+            "under drop_writes, and checked after SIGKILL plus owned loop/dm/ext4 reset "
+            "on the same backing file; this is not a machine crash."
+        ),
+        "drop_reset_proof_format": DROP_RESET_PROOF_FORMAT,
+        "drop_sentinel_proof_format": DROP_SENTINEL_PROOF_FORMAT,
+        "format_compatibility": dict(REPORT_FORMAT_COMPATIBILITY),
+        "drop_reset_proof_compatibility": (
+            "report-v1 remains the outer report; the additive nested proof formats are "
+            "versioned, and legacy boolean-only drop_reset_proof values are rejected"
         ),
     }
 
@@ -1822,6 +2708,8 @@ def setup_resources(args, tools, report, state):
     if read_owned_file(probe).decode().strip() != args.token:
         raise HarnessError("normal ext4 probe readback failed")
     report["test_root_initial"] = state["test_root_identity"]
+    if args.scenario == "drop-writes-crash-reset":
+        write_drop_sentinel_baseline(args, report)
 
 
 def terminate_and_reap(process, grace=3):
@@ -2015,7 +2903,7 @@ def run_inject_fsync(args, binary, report, state):
     return machine, baseline, operation, complete, {"verified_sigkill": False, **report["fault_observed"]}
 
 
-def run_inject_drop(args, binary, report, state):
+def run_inject_drop(args, tools, binary, report, state):
     require_safe_drop_reset()
     child = start_test(binary, test_environment(args, "inject", args.event_timeout), args.evidence / "inject.log")
     state["child"] = child
@@ -2027,6 +2915,7 @@ def run_inject_drop(args, binary, report, state):
     )
     report["baseline"] = baseline
     report["fault_table"] = switch_fault(args, "drop-writes")
+    overwrite_drop_sentinel_after_fault(args, report)
     machine.accept("runner", "armed")
     publish_event(args.coord, args.token, "armed", simple_armed(args.token))
     operation = wait_event(args.coord, args.token, "operation-result", event_wait_timeout(args), child)
@@ -2043,44 +2932,53 @@ def run_inject_drop(args, binary, report, state):
         "drop_writes_table_before_action": report["fault_table"]["mode"] == "drop-writes",
         "drop_writes_table_after_action": after_action["mode"] == "drop-writes",
     }
-    drop_reset_proof = unmount_while_drop_active(args, report, state)
+    drop_reset_unmount = unmount_while_drop_active(args, tools, report, state)
     report["fault_table"] = switch_fault(args, "normal")
     machine.accept("runner", "restored")
     report["inject_output"] = read_owned_file(args.evidence / "inject.log", limit=1 << 20).decode(errors="replace")
     return machine, baseline, operation, None, {
         "verified_sigkill": True,
         **drop_window,
-        "drop_reset_proof": drop_reset_proof,
+        "drop_reset_unmount": drop_reset_unmount,
     }
 
 
-def unmount_while_drop_active(args, report, state):
+def unmount_while_drop_active(args, tools, report, state):
     """Drain the owned ext4 superblock before restoring normal writes."""
     mount_before = verify_mount(args.dm["mapper"], args.mountpoint)
     dm_before = dm_owned(args.dm["name"], args.dm["uuid"], args.dm["loop"])
     if dm_before["mode"] != "drop-writes":
         raise OwnershipError("refusing drop-writes unmount outside the fault window")
-    run(["umount", str(args.mountpoint)], timeout=30)
-    if mount_records(args.mountpoint):
+    umount_path = pathlib.Path(tools["umount"]).resolve(strict=True)
+    umount_identity = executable_identity(umount_path)
+    plain_umount = run([umount_path, str(args.mountpoint)], timeout=30)
+    mount_after_unmount = mount_records(args.mountpoint)
+    if mount_after_unmount:
         raise HarnessError("owned drop-writes mount remains after unmount")
     dm_after = dm_owned(args.dm["name"], args.dm["uuid"], args.dm["loop"])
     if dm_after["mode"] != "drop-writes":
         raise OwnershipError("drop-writes was removed before writeback drain completed")
     state["mount_unmounted_while_drop"] = True
-    proof = {
-        "unmounted_while_drop_writes_active": True,
-        "writeback_drained_before_normal": True,
-        "page_cache_dropped_before_normal": True,
-        "same_backing_dev_inode": False,
+    evidence = {
+        "format": DROP_UNMOUNT_EVIDENCE_FORMAT,
+        "mountpoint": str(args.mountpoint),
+        "mapper": args.dm["mapper"],
+        "mapper_real": args.dm["real"],
+        "plain_umount": {
+            "argv": plain_umount["argv"],
+            "executable": umount_identity,
+            "exit_code": plain_umount["exit_code"],
+            "timed_out": plain_umount["timed_out"],
+            "errors": [],
+        },
+        "mount_before": compact_mount_evidence(mount_before),
+        "mount_after_unmount": mount_after_unmount,
+        "dm_before": compact_dm_evidence(dm_before),
+        "dm_after": compact_dm_evidence(dm_after),
+        "errors": [],
     }
-    report["drop_reset_unmount"] = {
-        "proof": proof,
-        "mount_before": mount_before,
-        "dm_before": dm_before,
-        "dm_after": dm_after,
-        "mount_after_unmount": [],
-    }
-    return proof
+    report["drop_reset_unmount"] = evidence
+    return evidence
 
 
 def attach_loop_for_reset(tools, backing, backing_identity, avoid_loop):
@@ -2112,27 +3010,38 @@ def attach_loop_for_reset(tools, backing, backing_identity, avoid_loop):
 
 def reset_owned_block_stack(args, tools, report, state):
     already_unmounted = state.get("mount_unmounted_while_drop") is True
+    unmount_evidence = report.get("drop_reset_unmount")
     if already_unmounted:
         if mount_records(args.mountpoint):
             raise HarnessError("owned mount reappeared before cold reset")
-        mount_before = None
+        if not isinstance(unmount_evidence, dict) or not isinstance(
+            unmount_evidence.get("mount_before"), dict
+        ):
+            raise HarnessError("drop-writes unmount evidence is missing before reset")
+        mount_before = unmount_evidence["mount_before"]
     else:
         mount_before = verify_mount(args.dm["mapper"], args.mountpoint)
         run([tools["umount"], str(args.mountpoint)], timeout=20)
         if mount_records(args.mountpoint):
             raise HarnessError("owned mount remains before cold reset")
+    mounts_before_reset = mount_records(args.mountpoint)
+    if mounts_before_reset:
+        raise HarnessError("owned mount remains immediately before cold reset")
     dm = dm_owned(args.dm["name"], args.dm["uuid"], args.loop)
     if dm["mode"] != "normal":
         raise OwnershipError("refusing cold reset while dm is not normal")
+    dm_before_reset = compact_dm_evidence(dm)
+    backing_before = verify_backing_identity(args.backing, state["backing_identity"])
+    filesystem_uuid = ext4_filesystem_uuid(args.backing)
     old_loop = args.loop
     name, uuid, sectors = dm["name"], dm["uuid"], int(dm["table"].split()[1])
     run(["dmsetup", "remove", name], timeout=15)
     if dm_sysfs_optional(name) is not None:
         raise HarnessError("owned dm remains during cold reset")
     state["dm_created"] = False
-    verify_loop(old_loop, args.backing, state["backing_identity"])
+    old_loop_backing = verify_loop(old_loop, args.backing, state["backing_identity"])
     run(["losetup", "--detach", old_loop], timeout=15)
-    verify_loop_detached(old_loop, args.backing)
+    old_loop_detached = verify_loop_detached(old_loop, args.backing)
     state["loop"] = None
     new_loop, loop_identity, attempts = attach_loop_for_reset(
         tools, args.backing, state["backing_identity"], old_loop
@@ -2156,6 +3065,28 @@ def reset_owned_block_stack(args, tools, report, state):
         timeout=30,
     )
     mount_after = verify_mount(dm["mapper"], args.mountpoint)
+    dm_after_reset = compact_dm_evidence(dm)
+    backing_after = verify_backing_identity(args.backing, state["backing_identity"])
+    if ext4_filesystem_uuid(args.backing) != filesystem_uuid:
+        raise OwnershipError("ext4 filesystem UUID changed during cold reset")
+    evidence = {
+        "format": DROP_RESET_EVIDENCE_FORMAT,
+        "mount_before": compact_mount_evidence(mount_before),
+        "mount_after": compact_mount_evidence(mount_after),
+        "mounts_before_reset": mounts_before_reset,
+        "dm_before_reset": dm_before_reset,
+        "dm_after_reset": dm_after_reset,
+        "backing_before": backing_before,
+        "backing_after": backing_after,
+        "filesystem_uuid": filesystem_uuid,
+        "old_loop_backing": old_loop_backing,
+        "old_loop_detached": old_loop_detached,
+        "new_loop_backing": loop_identity,
+        "old_loop": old_loop,
+        "new_loop": new_loop,
+        "errors": [],
+    }
+    report["drop_reset_evidence"] = evidence
     report["cold_block_stack_reset"] = {
         "mount_before": mount_before,
         "old_loop": old_loop,
@@ -2165,8 +3096,9 @@ def reset_owned_block_stack(args, tools, report, state):
         "mount_after": mount_after,
         "unmounted_before_reset": already_unmounted,
         "mkfs_repeated": False,
-        "same_backing_dev_inode": verify_backing_identity(args.backing, state["backing_identity"]),
+        "same_backing_dev_inode": backing_after,
     }
+    return evidence
 
 
 def run_cold(args, binary, report, state, machine):
@@ -2453,6 +3385,7 @@ def main(argv=None):
     started = time.monotonic()
     report = {
         "format": REPORT_FORMAT,
+        "format_compatibility": dict(REPORT_FORMAT_COMPATIBILITY),
         "mode": "real_block_fault",
         "case": args.case,
         "scenario": args.scenario,
@@ -2520,14 +3453,17 @@ def main(argv=None):
         if args.scenario == "fsync-error":
             machine, baseline, operation, complete, fault = run_inject_fsync(args, binary, report, state)
         else:
-            machine, baseline, operation, complete, fault = run_inject_drop(args, binary, report, state)
+            machine, baseline, operation, complete, fault = run_inject_drop(args, tools, binary, report, state)
         reset_owned_block_stack(args, tools, report, state)
-        if args.scenario == "drop-writes-crash-reset":
-            reset = report.get("cold_block_stack_reset") or {}
-            proof = fault.get("drop_reset_proof")
-            if isinstance(proof, dict) and reset.get("same_backing_dev_inode"):
-                proof["same_backing_dev_inode"] = True
         run_cold(args, binary, report, state, machine)
+        if args.scenario == "drop-writes-crash-reset":
+            observe_drop_sentinel_after_cold(args, report)
+            proof = compose_drop_reset_proof(report)
+            fault["drop_reset_proof"] = proof
+            report["drop_reset_proof"] = proof
+            safe, reason = _drop_reset_safety(fault)
+            if not safe:
+                raise HarnessError(reason)
         machine.require_done()
         cold = report["cold"]
         verdict = evaluate_verdict(

@@ -8,6 +8,7 @@ accepted safe refusal and a product durability PASS.
 """
 
 import importlib.util
+import copy
 import contextlib
 import hashlib
 import io
@@ -97,6 +98,217 @@ def snapshot_identity(
             }
         ],
     }
+
+
+DROP_TEST_TOKEN = "d" * 32
+DROP_TEST_ROOT = (
+    "/srv/compactfs-xfs/disk4/cpfs-authority-blockfault-" + DROP_TEST_TOKEN
+)
+DROP_TEST_MOUNT = DROP_TEST_ROOT + "/mount"
+DROP_TEST_DM_NAME = "cpfs-authority-blockfault-" + DROP_TEST_TOKEN
+DROP_TEST_MAPPER = "/dev/mapper/" + DROP_TEST_DM_NAME
+DROP_TEST_BACKING = DROP_TEST_ROOT + "/backing.img"
+
+
+def drop_mount_fixture(mount_id, source=DROP_TEST_MAPPER):
+    return {
+        "mount_id": mount_id,
+        "source": source,
+        "fstype": "ext4",
+        "target": DROP_TEST_MOUNT,
+        "options": "rw,noatime,nodiratime,errors=continue",
+    }
+
+
+def drop_dm_fixture(loop, mode, real):
+    if mode == "normal":
+        table = "0 524288 flakey {} 0 86400 0 0".format(loop)
+    elif mode == "drop-writes":
+        table = "0 524288 flakey {} 0 0 86400 1 drop_writes".format(loop)
+    else:
+        raise ValueError("unsupported test dm mode")
+    return {
+        "name": DROP_TEST_DM_NAME,
+        "uuid": DROP_TEST_DM_NAME,
+        "loop": loop,
+        "mapper": DROP_TEST_MAPPER,
+        "real": real,
+        "table": table,
+        "mode": mode,
+    }
+
+
+def drop_backing_fixture():
+    return {
+        "path": DROP_TEST_BACKING,
+        "device": 66307,
+        "inode": 4242,
+        "uid": 0,
+        "gid": 0,
+        "size": 256 << 20,
+        "mode": "0o600",
+    }
+
+
+def drop_umount_fixture():
+    return {
+        "path": "/usr/bin/umount",
+        "device": 2049,
+        "inode": 5151,
+        "uid": 0,
+        "gid": 0,
+        "size": 43016,
+        "mode": "0o755",
+        "sha256": "e" * 64,
+    }
+
+
+def drop_loop_fixture(loop, real):
+    return {
+        "loop": loop,
+        "observed_backing": DROP_TEST_BACKING,
+        "backing_device": 66307,
+        "backing_inode": 4242,
+        "losetup": "{}: []: ({})".format(loop, DROP_TEST_BACKING),
+    }
+
+
+def drop_reset_proof_fixture():
+    baseline_sha256 = "621c181ca30599e2537326817a28167dea66cd4efa69c2f2d8f18addb26efe2c"
+    attempted_sha256 = "7a835df9fef5e79fe7e57a144ec539eca89a5111c211601bb29a9d1996cf7a04"
+    filesystem_uuid = "12345678-1234-5678-9abc-def012345678"
+    mount_before = drop_mount_fixture("41")
+    mount_after = drop_mount_fixture("42")
+    dm_before = drop_dm_fixture("/dev/loop7", "drop-writes", "/dev/dm-7")
+    dm_after = drop_dm_fixture("/dev/loop7", "drop-writes", "/dev/dm-7")
+    backing = drop_backing_fixture()
+    return {
+        "format": "compactfs-authority-drop-reset-proof-v2",
+        "sentinel": {
+            "format": "compactfs-authority-drop-sentinel-proof-v1",
+            "path": DROP_TEST_MOUNT + "/.cpfs-drop-sentinel-" + DROP_TEST_TOKEN,
+            "mountpoint": DROP_TEST_MOUNT,
+            "baseline": {
+                "phase": "before-fault",
+                "fault_mode": "normal",
+                "mount": copy.deepcopy(mount_before),
+                "dm": drop_dm_fixture("/dev/loop7", "normal", "/dev/dm-7"),
+                "backing": copy.deepcopy(backing),
+                "filesystem_uuid": filesystem_uuid,
+                "filesystem_device": 66307,
+                "length": 4096,
+                "sha256": baseline_sha256,
+                "device": 66307,
+                "inode": 9001,
+                "file_fsync": "success",
+                "directory_fsync": "success",
+                "readback": "success",
+                "errors": [],
+            },
+            "attempted": {
+                "phase": "drop-writes-before-action",
+                "fault_mode_before": "drop-writes",
+                "fault_mode_after": "drop-writes",
+                "length": 4096,
+                "sha256": attempted_sha256,
+                "device": 66307,
+                "inode": 9001,
+                "file_fsync": "success",
+                "directory_fsync": "success",
+                "errors": [],
+            },
+            "cold": {
+                "status": "baseline-preserved",
+                "mount_id": "42",
+                "filesystem_uuid": filesystem_uuid,
+                "filesystem_device": 66308,
+                "present": True,
+                "regular": True,
+                "length": 4096,
+                "sha256": baseline_sha256,
+                "device": 66308,
+                "inode": 9001,
+                "inode_matches_baseline": True,
+                "matches_baseline": True,
+                "matches_attempted": False,
+                "attempted_not_persisted": True,
+                "errors": [],
+            },
+            "errors": [],
+        },
+        "unmount": {
+            "format": "compactfs-authority-drop-unmount-evidence-v1",
+            "mountpoint": DROP_TEST_MOUNT,
+            "mapper": DROP_TEST_MAPPER,
+            "mapper_real": "/dev/dm-7",
+            "plain_umount": {
+                "argv": ["/usr/bin/umount", DROP_TEST_MOUNT],
+                "executable": drop_umount_fixture(),
+                "exit_code": 0,
+                "timed_out": False,
+                "errors": [],
+            },
+            "mount_before": mount_before,
+            "mount_after_unmount": [],
+            "dm_before": dm_before,
+            "dm_after": dm_after,
+            "errors": [],
+        },
+        "reset": {
+            "format": "compactfs-authority-drop-reset-evidence-v1",
+            "mount_before": copy.deepcopy(mount_before),
+            "mount_after": mount_after,
+            "mounts_before_reset": [],
+            "dm_before_reset": drop_dm_fixture(
+                "/dev/loop7", "normal", "/dev/dm-7"
+            ),
+            "dm_after_reset": drop_dm_fixture(
+                "/dev/loop8", "normal", "/dev/dm-8"
+            ),
+            "backing_before": copy.deepcopy(backing),
+            "backing_after": copy.deepcopy(backing),
+            "filesystem_uuid": filesystem_uuid,
+            "old_loop_backing": drop_loop_fixture("/dev/loop7", "/dev/dm-7"),
+            "old_loop_detached": {
+                "loop": "/dev/loop7",
+                "sysfs_backing_file": None,
+                "losetup_backing": [],
+            },
+            "new_loop_backing": drop_loop_fixture("/dev/loop8", "/dev/dm-8"),
+            "old_loop": "/dev/loop7",
+            "new_loop": "/dev/loop8",
+            "errors": [],
+        },
+        "derived": {
+            "unmounted_while_drop_writes_active": True,
+            "writeback_drained_before_normal": True,
+            "page_cache_dropped_before_normal": True,
+            "same_backing_dev_inode": True,
+        },
+        "errors": [],
+    }
+
+
+def field_paths(value, prefix=()):
+    paths = []
+    if isinstance(value, dict):
+        for key, child in value.items():
+            path = prefix + (key,)
+            paths.append(path)
+            paths.extend(field_paths(child, path))
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            path = prefix + (index,)
+            paths.append(path)
+            paths.extend(field_paths(child, path))
+    return paths
+
+
+def remove_path(value, path):
+    parent = value
+    for key in path[:-1]:
+        parent = parent[key]
+    del parent[path[-1]]
 
 
 class CliAndLayoutTest(unittest.TestCase):
@@ -215,6 +427,21 @@ class FlakeyTableTest(unittest.TestCase):
             RUNNER.flakey_table("/dev/sda", 4096, "normal")
         with self.assertRaises(ValueError):
             RUNNER.flakey_table("/dev/loop7", 4096, "error_writes_typo")
+
+
+class DropSentinelPayloadTest(unittest.TestCase):
+    def test_baseline_and_attempted_payloads_are_same_length_but_distinct(self):
+        token = "e" * 32
+        baseline = RUNNER.drop_sentinel_payload(token, "baseline")
+        attempted = RUNNER.drop_sentinel_payload(token, "attempted")
+        self.assertEqual(len(baseline), RUNNER.DROP_SENTINEL_BYTES)
+        self.assertEqual(len(attempted), len(baseline))
+        self.assertNotEqual(attempted, baseline)
+        self.assertEqual(baseline, RUNNER.drop_sentinel_payload(token, "baseline"))
+        self.assertEqual(
+            RUNNER.drop_sentinel_path(DROP_TEST_MOUNT, token).parent,
+            pathlib.Path(DROP_TEST_MOUNT),
+        )
 
 
 class EventStateMachineTest(unittest.TestCase):
@@ -932,12 +1159,7 @@ class ColdClassificationTest(unittest.TestCase):
         self.assertFalse(verdict["harness_success"])
 
         proven_fault = dict(fault)
-        proven_fault["drop_reset_proof"] = {
-            "unmounted_while_drop_writes_active": True,
-            "writeback_drained_before_normal": True,
-            "page_cache_dropped_before_normal": True,
-            "same_backing_dev_inode": True,
-        }
+        proven_fault["drop_reset_proof"] = drop_reset_proof_fixture()
         proven = RUNNER.evaluate_verdict(
             "drop-writes-crash-reset",
             "namespace",
@@ -949,6 +1171,25 @@ class ColdClassificationTest(unittest.TestCase):
         )
         self.assertTrue(proven["drop_reset_safe"])
         self.assertTrue(proven["harness_success"])
+
+        for event_name in ("fault", "cold"):
+            with self.subTest(observation_errors=event_name):
+                tainted_fault = dict(proven_fault)
+                tainted_cold = dict(new_cold)
+                if event_name == "fault":
+                    tainted_fault["observation_errors"] = ["mount check failed"]
+                else:
+                    tainted_cold["observation_errors"] = ["cold read failed"]
+                tainted = RUNNER.evaluate_verdict(
+                    "drop-writes-crash-reset",
+                    "namespace",
+                    baseline,
+                    operation,
+                    tainted_fault,
+                    tainted_cold,
+                    {"close_errors": []},
+                )
+                self.assertFalse(tainted["harness_success"])
 
         missing_effect = dict(operation)
         missing_effect.pop("lookups")
@@ -1052,20 +1293,273 @@ class ColdClassificationTest(unittest.TestCase):
             with self.assertRaisesRegex(RUNNER.HarnessError, "not enabled"):
                 RUNNER.require_safe_drop_reset()
 
-    def test_drop_reset_requires_each_explicit_proof(self):
-        proof = {
+    def test_report_v1_declares_versioned_drop_proof_compatibility(self):
+        scope = RUNNER.result_scope()
+        compatibility = scope["format_compatibility"]
+        self.assertEqual(compatibility["base_report"], RUNNER.REPORT_FORMAT)
+        self.assertEqual(
+            compatibility["drop_reset_proof"], RUNNER.DROP_RESET_PROOF_FORMAT
+        )
+        self.assertIs(compatibility["legacy_drop_reset_booleans_accepted"], False)
+
+    def test_drop_reset_accepts_only_complete_observed_evidence(self):
+        proof = drop_reset_proof_fixture()
+        self.assertEqual(RUNNER.DROP_RESET_PROOF_FORMAT, proof["format"])
+        self.assertEqual(
+            RUNNER.DROP_SENTINEL_PROOF_FORMAT, proof["sentinel"]["format"]
+        )
+        self.assertEqual(
+            RUNNER._drop_reset_safety({"drop_reset_proof": proof}), (True, "")
+        )
+        for key in proof["derived"]:
+            self.assertIs(proof["derived"][key], True)
+
+    def test_drop_reset_rejects_legacy_boolean_only_proof(self):
+        legacy = {
             "unmounted_while_drop_writes_active": True,
             "writeback_drained_before_normal": True,
             "page_cache_dropped_before_normal": True,
             "same_backing_dev_inode": True,
         }
-        self.assertEqual(RUNNER._drop_reset_safety({"drop_reset_proof": proof}), (True, ""))
-        for key in proof:
-            incomplete = dict(proof)
-            incomplete.pop(key)
-            safe, reason = RUNNER._drop_reset_safety({"drop_reset_proof": incomplete})
-            self.assertFalse(safe, key)
-            self.assertIn("incomplete", reason)
+        safe, reason = RUNNER._drop_reset_safety({"drop_reset_proof": legacy})
+        self.assertFalse(safe)
+        self.assertIn("incomplete", reason)
+
+    def test_drop_reset_rejects_each_missing_evidence_field(self):
+        proof = drop_reset_proof_fixture()
+        for path in field_paths(proof):
+            with self.subTest(path=path):
+                incomplete = copy.deepcopy(proof)
+                remove_path(incomplete, path)
+                safe, reason = RUNNER._drop_reset_safety(
+                    {"drop_reset_proof": incomplete}
+                )
+                self.assertFalse(safe)
+                self.assertIn("incomplete", reason)
+
+    def test_drop_reset_rejects_reused_old_mount_id(self):
+        proof = drop_reset_proof_fixture()
+        proof["reset"]["mount_after"]["mount_id"] = "41"
+        proof["sentinel"]["cold"]["mount_id"] = "41"
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+    def test_drop_reset_rejects_drop_mode_change_before_unmount_completed(self):
+        proof = drop_reset_proof_fixture()
+        proof["unmount"]["dm_after"] = drop_dm_fixture(
+            "/dev/loop7", "normal", "/dev/dm-7"
+        )
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+    def test_drop_reset_rejects_backing_dev_inode_change(self):
+        proof = drop_reset_proof_fixture()
+        proof["reset"]["backing_after"]["inode"] += 1
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+        proof = drop_reset_proof_fixture()
+        proof["reset"]["backing_after"]["device"] += 1
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+    def test_drop_reset_rejects_persisted_attempted_sentinel(self):
+        proof = drop_reset_proof_fixture()
+        cold = proof["sentinel"]["cold"]
+        cold["status"] = "attempted-persisted"
+        cold["sha256"] = proof["sentinel"]["attempted"]["sha256"]
+        cold["matches_baseline"] = False
+        cold["matches_attempted"] = True
+        cold["attempted_not_persisted"] = False
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+    def test_drop_reset_rejects_lazy_or_forced_umount(self):
+        for option in ("-l", "-f"):
+            with self.subTest(option=option):
+                proof = drop_reset_proof_fixture()
+                proof["unmount"]["plain_umount"]["argv"] = [
+                    "/usr/bin/umount",
+                    option,
+                    DROP_TEST_MOUNT,
+                ]
+                safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+                self.assertFalse(safe)
+
+    def test_drop_reset_rejects_wrong_stale_or_absent_mount_evidence(self):
+        proof = drop_reset_proof_fixture()
+        proof["unmount"]["mount_before"]["source"] = "/dev/loop99"
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+        proof = drop_reset_proof_fixture()
+        proof["unmount"]["mount_after_unmount"] = [drop_mount_fixture("41")]
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+        proof = drop_reset_proof_fixture()
+        proof["sentinel"]["cold"].update(
+            {
+                "status": "absent",
+                "present": False,
+                "regular": False,
+                "length": 0,
+                "sha256": None,
+                "inode": None,
+                "inode_matches_baseline": False,
+            }
+        )
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+    def test_drop_reset_rejects_nonempty_errors_and_wrong_types(self):
+        proof = drop_reset_proof_fixture()
+        proof["sentinel"]["cold"]["errors"] = ["sentinel read failed"]
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+        proof = drop_reset_proof_fixture()
+        proof["sentinel"]["baseline"]["length"] = True
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+    def test_drop_reset_rejects_integer_for_derived_boolean(self):
+        proof = drop_reset_proof_fixture()
+        proof["derived"]["same_backing_dev_inode"] = 1
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+    def test_drop_reset_rejects_arbitrary_sentinel_payload_hashes(self):
+        proof = drop_reset_proof_fixture()
+        baseline = proof["sentinel"]["baseline"]
+        attempted = proof["sentinel"]["attempted"]
+        cold = proof["sentinel"]["cold"]
+        baseline["sha256"] = "0" * 64
+        attempted["sha256"] = "1" * 64
+        cold["sha256"] = baseline["sha256"]
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+    def test_drop_reset_rejects_mount_or_dm_evidence_from_another_target(self):
+        proof = drop_reset_proof_fixture()
+        proof["unmount"]["mapper_real"] = "/dev/dm-99"
+        proof["unmount"]["mount_before"]["source"] = "/dev/dm-99"
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+        proof = drop_reset_proof_fixture()
+        proof["reset"]["dm_before_reset"]["real"] = "/dev/dm-99"
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+        proof = drop_reset_proof_fixture()
+        proof["reset"]["dm_before_reset"]["loop"] = "/dev/loop6"
+        proof["reset"]["old_loop"] = "/dev/loop6"
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+    def test_drop_reset_rejects_unobserved_loop_backing_or_missing_detach(self):
+        proof = drop_reset_proof_fixture()
+        proof["reset"]["old_loop_backing"]["backing_inode"] += 1
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+        proof = drop_reset_proof_fixture()
+        proof["reset"]["new_loop_backing"]["loop"] = "/dev/loop7"
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+        proof = drop_reset_proof_fixture()
+        proof["reset"]["old_loop_detached"]["sysfs_backing_file"] = DROP_TEST_BACKING
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+    def test_drop_reset_binds_sentinel_token_to_owned_run(self):
+        proof = drop_reset_proof_fixture()
+        proof["sentinel"]["path"] = (
+            DROP_TEST_MOUNT + "/.cpfs-drop-sentinel-" + ("e" * 32)
+        )
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+        proof = drop_reset_proof_fixture()
+        other_backing = "/srv/compactfs-xfs/disk4/cpfs-authority-blockfault-{}/backing.img".format(
+            "e" * 32
+        )
+        proof["reset"]["backing_before"]["path"] = other_backing
+        proof["reset"]["backing_after"]["path"] = other_backing
+        proof["sentinel"]["baseline"]["backing"]["path"] = other_backing
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+    def test_drop_reset_requires_baseline_and_cold_filesystem_identity(self):
+        proof = drop_reset_proof_fixture()
+        proof["sentinel"]["baseline"]["mount"]["mount_id"] = "40"
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+        proof = drop_reset_proof_fixture()
+        proof["sentinel"]["baseline"]["dm"]["real"] = "/dev/dm-99"
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+        proof = drop_reset_proof_fixture()
+        proof["sentinel"]["baseline"]["backing"]["inode"] += 1
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+        proof = drop_reset_proof_fixture()
+        proof["sentinel"]["cold"]["filesystem_uuid"] = (
+            "87654321-4321-8765-cba9-876543210fed"
+        )
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+        proof = drop_reset_proof_fixture()
+        proof["sentinel"]["cold"]["filesystem_device"] += 1
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+    def test_drop_reset_requires_hashed_umount_executable_and_rw_mount(self):
+        proof = drop_reset_proof_fixture()
+        proof["unmount"]["plain_umount"]["argv"][0] = "/tmp/umount"
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+        proof = drop_reset_proof_fixture()
+        proof["unmount"]["plain_umount"]["argv"][0] = "/tmp/umount"
+        proof["unmount"]["plain_umount"]["executable"]["path"] = "/tmp/umount"
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+        proof = drop_reset_proof_fixture()
+        proof["unmount"]["plain_umount"]["executable"]["sha256"] = "not-a-hash"
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+        proof = drop_reset_proof_fixture()
+        proof["unmount"]["mount_before"]["options"] = "ro,noatime"
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+    def test_drop_reset_requires_consistent_dm_sector_geometry(self):
+        proof = drop_reset_proof_fixture()
+        proof["reset"]["dm_after_reset"]["table"] = (
+            "0 524289 flakey /dev/loop8 0 86400 0 0"
+        )
+        safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+        self.assertFalse(safe)
+
+    def test_drop_reset_rejects_wrong_nested_evidence_versions(self):
+        for section, field in (
+            ("sentinel", "format"),
+            ("unmount", "format"),
+            ("reset", "format"),
+        ):
+            with self.subTest(section=section):
+                proof = drop_reset_proof_fixture()
+                proof[section][field] = "compactfs-wrong-version"
+                safe, _ = RUNNER._drop_reset_safety({"drop_reset_proof": proof})
+                self.assertFalse(safe)
 
 
 class ReportSidecarTest(unittest.TestCase):
