@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 `/data1` A 级清理已完成为可恢复归档 `/srv/compactfs-xfs/disk4/data1-safe-r-20261123T062319Z-3c2135ae`；该归档是当前数据所有者，不得删除。B 级三个 old smoke evidence 根仍需整根归档且必须先解除 registered worktree，C 级保持文档/证据引用保护，D 级活动用户数据不触碰。下一轮只有正式 benchmark 结束、重新验证进程/mount/worktree/ref 后才能处理 B；不得直接搬 `src` 或先删源。
+
 - 2026-11-23 `e67b933` 的 Authority drop-writes proof 已静态闭合，下一步仍必须等正式 old-singlewriter benchmark、FUSE/RAID/NBD/VM/profile 等回环重负载全部退出后，才在 `/srv/compactfs-xfs/disk4` 串行执行 `namespace`/`snapshot` × `fsync-error`/`drop-writes-crash-reset` 各三轮。每轮必须 `success=true`、`cleanup_safe=true`、空 errors/cleanup_errors、command/event chain 成立，终态 loop/mount/dm/mapper 为零；不得用 Python 67 项或 dry-run 替代真实 PASS，也不得外推物理掉电/torn write。
 
 - 2026-11-23 正式 verifier 的 raw→最终数值链已由 `d4fd9fd` 闭合，33 项 verifier 和37项 compare 回归通过。下一步仍是等正式 3×3 自然结束，检查最终报告/summary/manifest、9+9 raw、进程/端口/挂载清理，再运行正式 verifier；随后审计 current source/tree、raw topology/stage 顺序、keep-work 现场策略和 coordinator provenance。`--skip-runtime-probe` 只可作单元测试，不能写入最终资格 JSON。

@@ -157,3 +157,10 @@ cf27、xc、cpfspebble 的 symlink 均指向 `/data1/compactfs-xfstests-2j7p51gc
 5. D 保持不触碰；jcache 的“暂时无活动 FD”不是删除授权。
 
 本报告的 A/B/C/D 仅是只读审计结论，不是清理授权，也不是空间已释放的声明。
+
+## 执行后记（同日）
+
+该报告提交后，已仅对 A 级 8 个精确路径执行可恢复清理；首次 runner 在删除 12 个文件后因目录 mtime 变化主动停止，失败原样保留，随后独立复核空目录并精确 `rmdir` 完成。归档为
+`/srv/compactfs-xfs/disk4/data1-safe-r-20261123T062319Z-3c2135ae`，`/data1` 观测减少
+117,772,288 B、16 inode。B/C/D 仍完全未处理，正式 benchmark 未重启。详见
+[A 级清理记录](data1-safe-r-cleanup-20261123.md)。

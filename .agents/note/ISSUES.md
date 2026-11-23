@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 `/data1` A 级清理是跨盘可恢复迁移，不是物理删除：8 根/12 文件已归档到 disk4 `data1-safe-r-20261123T062319Z-3c2135ae`，源 8/8 ABSENT，`/data1` 观测 -117,772,288 B、-16 inode。首次运行删完12文件后在首个空目录因 mtime 改变停止，失败 evidence 保留；随后只对四个验证为空的目录 `rmdir`。归档 27/27 checksums、payload 12/12 与恢复脚本语法通过，但未真实执行 restore。B 级三个 worktree 证据根和约 2.285 TB 主体仍是 C/D 保护数据，不能宣称 `/data1` 已清空。见[记录](../../docs/data1-safe-r-cleanup-20261123.md)。
+
 - 2026-11-23 `e67b933` 只完成 Authority `drop-writes-crash-reset` 的静态证明门禁：Python 67/67 与两个 dry-run 通过，真实 loop/dm/ext4 尚未运行。proof v2 要求 fault 前 sentinel baseline、drop 激活后同长度覆盖及文件/目录 fsync、drop 有效期间普通 umount、owned dm/loop 重建、同 backing dev/inode 与 ext4 UUID、baseline 保留/attempted 未持久/inode 不变；legacy boolean-only 被拒。该证据不证明 fsync 返回错误、目录项删除、物理掉电、kernel crash、torn write、控制器缓存重排、真实重启、多节点 Raft 分区或性能。见[证明门禁](../../docs/authority-block-fsync-proof-20261123.md)。
 
 - 2026-11-23 `d4fd9fd` 已让正式 verifier 从18份 raw 重建逐轮/聚合数值；但 producer 不发布逐轮和聚合 `failures`/`errors`，verifier 只能要求 raw measured stages 零失败/空错误并在 `degraded_fields` 明示。`disk_usage_scope`、storage/resource/comparison scope、ratio suppression reason 等描述性字段也尚未由 raw 严谨复算。current source/tree 固定、coordinator argv 自证、raw topology/stage 顺序和 keep-work 契约仍是独立未闭合项，不得因 raw 数值链通过就宣称正式报告已全部独立认证。

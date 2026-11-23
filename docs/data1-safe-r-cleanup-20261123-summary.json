@@ -1,0 +1,47 @@
+{
+  "format": "compactfs-data1-safe-r-cleanup-evidence-v1",
+  "date": "2026-11-23",
+  "archive": "/srv/compactfs-xfs/disk4/data1-safe-r-20261123T062319Z-3c2135ae",
+  "runner_sha256": "5437619ed2650247066828c57de0a468829f166b11f41206728b42d1a0aeea88",
+  "source_root_count": 8,
+  "source_file_count": 12,
+  "source_logical_bytes": 117682725,
+  "source_allocated_bytes": 117706752,
+  "payload_sha_verified": true,
+  "all_sources_absent": true,
+  "df_before": {
+    "available": 1553640730624,
+    "inode_used": 338204,
+    "total": 3838880395264,
+    "used": 2285239664640
+  },
+  "df_final": {
+    "available": 1553758502912,
+    "inode_used": 338188,
+    "total": 3838880395264,
+    "used": 2285121892352
+  },
+  "observed_used_decrease": 117772288,
+  "observed_inode_decrease": 16,
+  "archive_allocated_bytes": 117784576,
+  "disk4_available_before": 3255216582656,
+  "disk4_available_after": 3255098769408,
+  "first_run_failure_preserved": true,
+  "first_run_failure": "directory mtime changed after its children were unlinked; 12 files had already been removed",
+  "completion_method": "verified empty directories, then exact rmdir; no recursive source deletion",
+  "checksums": {
+    "checksums.sha256": "070619d7d7883f5a76a23a135110e94db64897ae3c0392c42e7bcf1e0602bf0d",
+    "checksums.pre-completion.sha256": "bc068609a71a3e2b27ee41a76a319a7a2d6c7381bab81cdef7f7fdbf0aab5c0f",
+    "SUMMARY.json": "a32dff73cccb1c99eb12075644d0dbad085a21f0f4dbfbf8afcfa52f6767a6e7",
+    "COMPLETION.json": "e3f8f92dd133a3e1ec8562b878b9ee2e2db408b081a1d5122e1914e26925f31a",
+    "COMPLETION.md": "15899c4558e086484479f993bc6d63992f8ded8363ce1173948da3934b3289c3",
+    "ABANDONED_STAGING.json": "15674fdf3f11578cdd29d50ce9adb1f36e2a5dc19f9e0fb5be5f359cf22c8e70",
+    "REPORT.md": "531b5df8f33214bc39e03626bebf61881bbbf820b1f9a72e0da9433bb7596f25",
+    "payload-SHA256SUMS": "44f8b4b8cc8684f37ba8ab377aa775e465a1328495ad0e67c282ebfd8b00dddc",
+    "RESTORE.sh": "2bf28b16c92f1fb70c885ca5d10ca0974c0e6d44fcadb0f8dd0c3e9b8c812a36",
+    "VERIFY_RESTORE.sh": "cc57a6a8a0b75224bc0a9ad70b53760e7bd88590fe6abd89a7da0bcd16c5ebec"
+  },
+  "recoverable_relocation_not_physical_erasure": true,
+  "protected_roots_touched": 0,
+  "benchmark_started": false
+}

@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-23 `/data1` A 级 8 个精确生成物/重复件已完成可恢复清理：[记录](data1-safe-r-cleanup-20261123.md)与[精简 JSON](data1-safe-r-cleanup-20261123-summary.json)绑定 12 文件/117,682,725 logical bytes/117,706,752 B 分配块、payload 12/12、归档 checksums 27/27、恢复脚本语法和源 8/8 ABSENT。首次 runner 删完全部文件后在首个空目录因父 mtime 变化主动停止，失败原样保留；随后只对四个验证为空的目录 `rmdir`。`/data1` used 观测减少 117,772,288 B、inode -16。归档是当前数据所有者；B 级 worktree 证据及受保护用户数据未处理，不能称为全盘清理完成。
+
 2026-11-23 `/data1` 第 n 轮 Multi-Writer 证据归档完成：三个明确批准的历史证据根
 12,249 entries / 4,151 files / 1,506,696,049 logical bytes，先整根 no-replace 复制到
 disk4 唯一归档并完成 4,151/4,151 SHA、文件与目录元数据、xattrs、硬链接组、
