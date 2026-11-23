@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 真实双 FUSE 缓存一致性矩阵 harness 已独立提交：源码/manifest 必须来自干净且 self-hashed 的 Git worktree；构建、集群、FUSE 与 helper 子进程均先登记 PID/starttime/PGID 并在信号前复核，启动/readiness 失败和 leader 提前退出都走统一清理；报告用固定目录 fd、`O_NOFOLLOW`、独占 hard-link 与目录 fsync 原子发布。`--help`/dry plan 可用，真实 `--execute` 仍需提交后从干净 worktree 串行运行完整双挂载矩阵。61 项 Python tempfile/真实进程生命周期回归通过；未启动真实集群/FUSE，测试通过不等于缓存一致性 PASS。
+
 - 2026-11-23 `/data1` 只读 relocation preflight 已收口：文件和目录逐组件 `O_PATH|O_NOFOLLOW` 固定、经 `/proc/self/fd` 以 `O_NOATIME` 重开并前后核对路径身份；源/归档父目录、旧工具和 manifest 均拒绝 symlink 替换。源扫描拒绝内部 symlink、特殊文件、已登记 worktree、活动进程、候选挂载和已知 benchmark，错位或不可核实时 fail closed。CLI 始终只输出 `INCOMPLETE_READ_ONLY`/`INCOMPLETE_REFUSED`，不执行复制、交换、删除、持久报告或授权迁移；57 项 tempfile 回归通过。仍不检查非主线程私有 fd 或源外 unlink 硬链接，也不是锁/快照。
 
 - 2026-11-23 benchmark 产物收尾已独立提交：`finalize_artifacts()` 统一原子写 report/summary/manifest 的字节和 SHA 链，interruption 或首次错误报告构造再次中断时仍尝试生成失败报告，并在清理后发布三件套；未接受 plan 不再被误报为 accepted。Python 35 项 tempfile 回归通过；此提交不产生或改写任何真实性能结果。
