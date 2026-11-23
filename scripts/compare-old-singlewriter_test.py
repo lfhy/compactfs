@@ -29,13 +29,16 @@ class StageNormalizationTest(unittest.TestCase):
         report = {
             "stages": [
                 {"action": "sync_reopen", "scale": 1000, "concurrency": 1, "setup_only": False,
-                 "failures": 0, "errors": [], "ops_per_second": 12.5, "MiB_per_second": 0,
+                 "failures": 0, "errors": [], "operations": 1000, "successes": 1000,
+                 "ops_per_second": 12.5, "MiB_per_second": 0,
                  "p50_us": 100, "p95_us": 200, "p99_us": 300},
                 {"action": "stat", "scale": 1000, "concurrency": 1, "setup_only": False,
-                 "failures": 0, "errors": [], "ops_per_second": 20, "MiB_per_second": 0,
+                 "failures": 0, "errors": [], "operations": 1000, "successes": 1000,
+                 "ops_per_second": 20, "MiB_per_second": 0,
                  "p50_ns": 500000, "p95_ns": 700000, "p99_ns": 900000},
                 {"action": "stat", "scale": 1000, "concurrency": 1, "setup_only": True,
-                 "failures": 0, "errors": [], "ops_per_second": 999, "p50_us": 1},
+                 "failures": 0, "errors": [], "operations": 1000, "successes": 1000,
+                 "ops_per_second": 999, "p50_us": 1},
             ]
         }
         stages = COMPARE.stage_index(report, legacy=False)
@@ -53,28 +56,72 @@ class StageNormalizationTest(unittest.TestCase):
         with self.assertRaises(COMPARE.CompareError):
             COMPARE.stage_index({"stages": [stage, dict(stage)]}, legacy=True)
 
+
     def test_failed_stage_is_not_summarized_as_measurement(self):
         stage = {
             "action": "write", "scale": 1000, "concurrency": 1, "setup_only": False,
-            "failures": 1, "errors": ["boom"], "ops_per_second": 1, "p50_us": 1,
+            "failures": 1, "errors": ["boom"], "operations": 1000,
+            "ops_per_second": 1, "p50_us": 1,
         }
         with self.assertRaises(COMPARE.CompareError):
             COMPARE.stage_index({"stages": [stage]}, legacy=True)
 
+    def test_zero_operation_stage_is_rejected(self):
+        stage = {
+            "action": "stat", "scale": 1000, "concurrency": 1, "setup_only": False,
+            "failures": 0, "errors": [], "operations": 0, "successes": 0,
+            "ops_per_second": 1, "p50_us": 1, "p95_us": 2, "p99_us": 3,
+        }
+        with self.assertRaisesRegex(COMPARE.CompareError, "operations=0"):
+            COMPARE.stage_index({"stages": [stage]}, legacy=True)
+
 
 class ProvenanceTest(unittest.TestCase):
+    def test_source_record_sanitizes_credential_urls_and_reports_rewrite(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary) / "repo"
+            repo.mkdir()
+            COMPARE.run(["git", "init", "-q", str(repo)])
+            (repo / "tracked.txt").write_text("evidence\n")
+            COMPARE.run(["git", "-C", str(repo), "add", "tracked.txt"])
+            COMPARE.run([
+                "git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                "commit", "-q", "-m", "test",
+            ])
+            commit = COMPARE.git(repo, "rev-parse", "HEAD")
+            COMPARE.run([
+                "git", "-C", str(repo), "remote", "add", "origin",
+                "https://token:secret@example.com/org/repo.git?token=hidden",
+            ])
+            sanitized = COMPARE.source_record(repo, commit, "test", True)
+            self.assertEqual(sanitized["remote"], "https://example.com/org/repo.git")
+            self.assertTrue(sanitized["remote_sanitized"])
+            COMPARE.run([
+                "git", "-C", str(repo), "remote", "set-url", "origin",
+                "https://example.com/org/repo.git",
+            ])
+            clean = COMPARE.source_record(repo, commit, "test", True)
+            self.assertEqual(clean["remote"], "https://example.com/org/repo.git")
+            self.assertFalse(clean["remote_sanitized"])
+
     def test_remote_sanitization_removes_credentials_and_url_secrets(self):
         cases = {
             "https://token@example.com/org/repo.git?access_token=secret":
+                "https://example.com/org/repo.git",
+            "https://user%3Asecret@example.com/org/repo.git?x=1#fragment":
                 "https://example.com/org/repo.git",
             "ssh://user:password@[2001:db8::1]:2222/org/repo.git#fragment":
                 "ssh://[2001:db8::1]:2222/org/repo.git",
             "git@github.com:lfhy/compactfs.git":
                 "github.com:lfhy/compactfs.git",
+            "user:secret@example.com:org/repo.git":
+                "example.com:org/repo.git",
             "user@[2001:db8::2]:org/repo.git":
                 "[2001:db8::2]:org/repo.git",
             "/srv/local@archive/repository":
                 "/srv/local@archive/repository",
+            "file:///srv/local@archive/repository":
+                "file:///srv/local@archive/repository",
         }
         for remote, expected in cases.items():
             with self.subTest(remote=remote):
@@ -99,34 +146,46 @@ class ProvenanceTest(unittest.TestCase):
                 "variant": "legacy-dddddddddddd",
             }
         }
-        args = type("Args", (), {"legacy_commit": legacy_commit})()
+        args = type("Args", (), {
+            "legacy_commit": legacy_commit,
+            "payload_bytes": 4096,
+            "append_bytes": 1024,
+        })()
         report = {
             "success": True,
             "source_commit": legacy_commit,
+            "variant": "legacy-dddddddddddd",
+            "harness_sha256": "f" * 64,
             "build_source_commit": legacy_commit,
             "build_source_tree": "e" * 40,
             "build_harness_sha256": "f" * 64,
             "build_variant": "legacy-dddddddddddd",
+            "workload": "all",
+            "files": 1000,
+            "payload_bytes": 4096,
+            "append_bytes": 1024,
         }
-        COMPARE.validate_legacy_report(report, binary, args)
+        COMPARE.validate_legacy_report(report, binary, args, 1000)
         for field in (
+            "source_commit", "variant", "harness_sha256",
             "build_source_commit", "build_source_tree",
             "build_harness_sha256", "build_variant",
+            "workload", "files", "payload_bytes", "append_bytes",
         ):
             mutated = dict(report)
             mutated[field] = "wrong"
             with self.subTest(field=field):
                 with self.assertRaises(COMPARE.CompareError):
-                    COMPARE.validate_legacy_report(mutated, binary, args)
+                    COMPARE.validate_legacy_report(mutated, binary, args, 1000)
         mutated = dict(report, success=False)
         with self.assertRaises(COMPARE.CompareError):
-            COMPARE.validate_legacy_report(mutated, binary, args)
+            COMPARE.validate_legacy_report(mutated, binary, args, 1000)
 
     def test_round_summary_records_real_binary_sha_not_harness_sha(self):
         stage = {
             "action": "stat", "scale": 1000, "concurrency": 1, "setup_only": False,
-            "failures": 0, "errors": [], "operations": 1000, "bytes": 0,
-            "ops_per_second": 100, "MiB_per_second": 0,
+            "failures": 0, "errors": [], "operations": 1000, "successes": 1000,
+            "bytes": 0, "ops_per_second": 100, "MiB_per_second": 0,
             "p50_us": 10, "p95_us": 20, "p99_us": 30,
         }
         entry = {
@@ -148,8 +207,8 @@ class ProvenanceTest(unittest.TestCase):
             "stages": [{
                 "action": "sync_reopen", "scale": 1000, "concurrency": 1,
                 "setup_only": False, "failures": 0, "errors": [],
-                "operations": 1, "bytes": 0, "ops_per_second": 1,
-                "p50_us": 1, "p95_us": 2, "p99_us": 3,
+                "operations": 1000, "successes": 1000, "bytes": 0,
+                "ops_per_second": 1, "p50_us": 1, "p95_us": 2, "p99_us": 3,
             }],
             "usage_checkpoints": [{
                 "label": "oldcmp-c1-n1000-legacy-equivalent",
@@ -209,17 +268,25 @@ class CorrectnessTest(unittest.TestCase):
         }
         stages = []
         for action in COMPARE.ACTIONS:
-            bytes_value = 0 if action == "list" else 4096
+            bytes_value = 0
+            if action in {"random_read", "random_write", "write"}:
+                bytes_value = 4096 * 1000
+            elif action == "append":
+                bytes_value = 1024 * 1000
             entries = 1000 if action == "list" else 0
+            pages = 4 if action == "list" else 0
             stages.append({
                 "action": action, "scale": 1000,
-                "legacy": {"operations": [1000], "bytes": [bytes_value],
-                           "entries": [entries], "pages": [4]},
-                "current": {"operations": [1000], "bytes": [bytes_value],
-                            "entries": [entries], "pages": [4]},
+                "legacy": {"operations": [1000], "successes": [1000],
+                           "verified_operations": [0], "bytes": [bytes_value],
+                           "entries": [entries], "pages": [pages]},
+                "current": {"operations": [1000], "successes": [1000],
+                            "verified_operations": [0], "bytes": [bytes_value],
+                            "entries": [entries], "pages": [pages]},
             })
         return {
-            "configuration": {"rounds": 1, "scales": [1000]},
+            "configuration": {"rounds": 1, "scales": [1000],
+                              "payload_bytes": 4096, "append_bytes": 1024},
             "legacy_source": legacy_source,
             "current_source": current_source,
             "provenance": provenance,
@@ -242,10 +309,29 @@ class CorrectnessTest(unittest.TestCase):
             COMPARE.correctness_checks(report)
 
     def test_list_entry_mismatch_is_rejected(self):
+        for wrong in (0, 999):
+            report = self.report()
+            list_row = next(row for row in report["stages"] if row["action"] == "list")
+            list_row["current"]["entries"] = [wrong]
+            with self.subTest(entries=wrong):
+                with self.assertRaisesRegex(COMPARE.CompareError, "list entry mismatch"):
+                    COMPARE.correctness_checks(report)
+
+    def test_zero_operation_or_success_count_is_rejected(self):
+        for variant in ("legacy", "current"):
+            for field in ("operations", "successes"):
+                report = self.report()
+                row = next(item for item in report["stages"] if item["action"] == "write")
+                row[variant][field] = [0]
+                with self.subTest(variant=variant, field=field):
+                    with self.assertRaisesRegex(COMPARE.CompareError, "count"):
+                        COMPARE.correctness_checks(report)
+
+    def test_list_without_pages_is_rejected(self):
         report = self.report()
-        list_row = next(row for row in report["stages"] if row["action"] == "list")
-        list_row["current"]["entries"] = [999]
-        with self.assertRaisesRegex(COMPARE.CompareError, "list entry mismatch"):
+        row = next(item for item in report["stages"] if item["action"] == "list")
+        row["legacy"]["pages"] = [0]
+        with self.assertRaisesRegex(COMPARE.CompareError, "page evidence"):
             COMPARE.correctness_checks(report)
 
     def test_payload_bytes_cannot_be_masked_by_another_round(self):
@@ -261,11 +347,17 @@ class CorrectnessTest(unittest.TestCase):
         with self.assertRaisesRegex(COMPARE.CompareError, "does not match the published product"):
             COMPARE.correctness_checks(report)
 
+    def test_complete_report_survives_json_round_trip(self):
+        report = self.report()
+        loaded = json.loads(json.dumps(report))
+        self.assertTrue(COMPARE.correctness_checks(loaded))
+
 
 class AggregationTest(unittest.TestCase):
     def point(self, ops, p50):
         return {
-            "operations": 1000, "bytes": 4096, "ops_per_second": ops,
+            "operations": 1000, "successes": 1000, "verified_operations": 0,
+            "bytes": 4096, "ops_per_second": ops,
             "MiB_per_second": 1.0, "p50_us": p50, "p95_us": p50 + 1,
             "p99_us": p50 + 2, "entries": 0, "pages": 0,
             "confirmation_boundary": "test", "percentile_method": "test",

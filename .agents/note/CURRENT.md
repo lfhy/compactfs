@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 old-singlewriter provenance 审查后又修复高风险缺口：SCP 形式 `user:password@host:path` 凭据清洗；协调器 harness 必须等于 `--current-source` tracked 文件；legacy 编译前后和每轮运行前后重验 clean/tree 并重新计算 artifact SHA；current product/client 按报告路径重新哈希并核对 clean source、harness/client source、runner build；legacy report variant/files/payload/workload 精确校验；每轮完整 action、operations=scale、successes=scale、list entries=scale/pages>0、数据 bytes=scale×payload/append，完成报告 JSON round-trip。Python 29 项、benchmark Python 25 项、Go helper 测试/vet 通过。审查前已启动的3×3 execute 在仅构建 legacy helper 时中止，partial report 保留 `compare-execute-3x3.json`，无 workload 执行。
+
 - 2026-11-23 `6c4e105` 的 clean detached old-singlewriter dry-run 已通过：original report SHA-256 `2fbec02e16b361ade3b0e6fd10c96ff56379c1ed595a0719ce04cfc103ed9084`，`status=planned_dry_run`、无 rounds/stages/errors，current tree `400360c...`，legacy `f761ef6...`。未构建 workload helper、未启动 FUSE/RAID/集群/benchmark。详见[记录](../../docs/old-singlewriter-dryrun-6c4e105.md)。
 
 - 2026-11-23 old-singlewriter comparison 正在加固 provenance 与完成报告序列化：remote URL 去除 credential/query/fragment 并覆盖 IPv6/port/scp-like，legacy helper 通过 linker 注入 source commit/tree、harness SHA 和 variant，每轮记录真实 ELF SHA 而非 harness SHA；完成报告把 tuple stage key 转为 JSON stage 列表，修复实际 `--execute` 最终发布不可序列化的问题。正确性现在逐轮要求完整 action 集、list entries 跨侧一致、payload bytes 全轮一致和 binary identity 稳定。Python 24 项测试通过；尚未提交、尚未生成新 dry-run。

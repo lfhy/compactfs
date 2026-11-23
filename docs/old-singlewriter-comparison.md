@@ -23,9 +23,9 @@
 
 ## 二进制与源码身份
 
-两侧都不声称 Go 的 VCS stamp 已验证。三个 helper 均由 `go build` 直接编译文件列表，`go version -m` 中没有 `vcs.revision` 或 `vcs.modified`；身份依据是可信协调器在 clean detached 源码上取得的 commit/tree、编译命令以及最终 ELF SHA-256。
+legacy helper 和 current client 均由 `go build` 直接编译文件列表，`go version -m` 不包含 Go VCS stamp；current product 使用 `go build -trimpath .`，可能存在 `vcs.revision`/`vcs.modified`，但协调器不把 VCS stamp 当作唯一身份。统一身份依据是可信协调器在 clean detached 源码上取得的 commit/tree、实际执行命令、runner 构建标志以及协调器重新测量的最终 ELF SHA-256。协调器强制 legacy helper 与 `--current-source/scripts/benchmark-singlewriter.go` 为同一文件、SHA 相同且被 Git 跟踪，避免构建来自未受 guard 覆盖的旁路副本。
 
-legacy 二进制额外由协调器在编译时通过 `-ldflags -X` 注入 `buildSourceCommit`、`buildSourceTree`、`buildHarnessSHA` 和 `buildVariant`。helper 把这些值写入每份 report，协调器逐项核对；不匹配时立即失败。每轮 summary 记录的是真实 ELF 的 `binary_sha256`，另列 `harness_source_sha256`、`binary_source_commit` 和 `binary_source_tree`，不会把 harness SHA 冒充二进制 SHA。当前产品与 client 的 ELF SHA 也必须在所有轮次保持一致。
+legacy 二进制额外由协调器在编译时通过 `-ldflags -X` 注入 `buildSourceCommit`、`buildSourceTree`、`buildHarnessSHA` 和 `buildVariant`。helper 把这些值以及 variant、files、payload/append 和 workload 写入每份 report，协调器逐项核对。legacy ELF 在每轮执行前后都重新计算 SHA-256；current product/client 也由协调器重新哈希，并要求与 runner 报告及所有轮次一致。报告另列 `harness_source_sha256`、`binary_source_commit` 和 `binary_source_tree`，不会把 harness SHA 冒充二进制 SHA。
 
 ## 对比工具
 
@@ -48,10 +48,10 @@ legacy 二进制额外由协调器在编译时通过 `-ldflags -X` 注入 `build
 | Stat / Open | 本地 Stat；Open+Close | strict Lookup/GetAttr；Lookup+OpenData+Close |
 | List | 单目录 256 项分页 ReadDir | 分页 ReadDirectory，延迟按页、吞吐按 entry |
 | Random read | 确定性置换后的全量读和字节比较 | 确定性置换后的全量读、逐文件完整字节比较、Close |
-| Random write | 全量覆盖 + `File.Sync` + Close | 全量覆盖 + `Sync(true)` + Close |
-| Append | `O_APPEND` + Write + Sync | `AtomicAppender.Append` + RF3 + inode CAS + `Sync(true)` |
+| Random write | 全量覆盖 + `File.Sync` + Close；按 `--verify-every` 抽样回读 | 全量覆盖 + `Sync(true)` + Close；按 runner 的 sample interval 抽样回读 |
+| Append | `O_APPEND` + Write + Sync；抽样回读 | `AtomicAppender.Append` + RF3 + inode CAS + `Sync(true)`；抽样回读 |
 | Sync | 已持久文件 Open + Sync + Close | `sync_reopen`：Lookup + OpenData + `Sync(true)` + Close |
-| New write | Create + 全量写 + FS + Close | CreateData + WriteAt + `Sync(true)` + Close |
+| New write | Create + 全量写 + FS + Close；抽样回读 | CreateData + WriteAt + `Sync(true)` + Close；抽样回读 |
 | Rename / Delete | 平面名字 `f... -> r...`，再删除 `r...` | 同一平面数据集上的 SDK RenameEntry / Unlink |
 
 旧侧 create/rename/delete 不额外 `File.Sync`；数据写和 append 明确使用 `WithSyncBackend(true)`。当前侧数据写使用 server `--sync-mode backend`，即 RF3 三副本持久回执之后才提交元数据映射。两者的线性化点不同，报告必须保留该差异。
@@ -64,8 +64,8 @@ legacy 二进制额外由协调器在编译时通过 `-ldflags -X` 注入 `build
 - 当前侧每个阶段创建短生命周期 SDK 进程；旧侧每个 round 创建一个 Native Afero 进程。两者都不是进程内 goroutine 冒充 writer。
 - 两侧都固定 `GOMAXPROCS`、`GOGC`，raw codec、1 MiB chunk、零读缓存、关闭 writeback，并可选 `taskset`。系统页缓存不全局丢弃；通过重复轮次和交替顺序控制漂移。
 - 旧侧最终磁盘观测是完整 benchmark 卷（bbolt、Local backend、保留的 data/written）的 apparent/allocated 字节；当前侧只在“metadata/mutable 已删除、data/written 尚保留”的对应命名空间状态采集三个 Data object root，并包含 immutable overwrite/append 的保留版本。报告明确 suppression 跨域物理占用比率，不把缺少 Meta/WAL/inventory 的数值冒充同口径。
-- 两侧的正向数据读取和写后校验都做完整 payload 字节比较，不使用抽样判定正确性；旧侧报告另列 `--verify-every` 的独立抽样字段。两侧 `List` 都要求跨侧 entries 相同，且协调器拒绝任一配置 scale 缺少完整 action 集。
-- 任一侧失败、来源变脏、二进制 hash 漂移、构建未由 runner 完成、缺少同动作操作数或 payload 字节不一致时，协调器失败并保留 partial report，不补造 PASS。
+- 两侧的 positive random-read 每个文件都做完整 payload 字节比较；write、append 和 new-write 在计时写完成后按各自 sample interval 回读抽样，不是逐写全量校验。两侧 `List` 的 entries 必须等于配置 scale，每个非 list action 的 operations/successes 必须等于 scale，数据 action 的 bytes 必须等于 `scale × payload` 或 `scale × append`；任一配置 scale 缺少完整 action 集时协调器失败。
+- 任一侧失败、来源变脏、每轮 ELF hash 漂移、构建不是由 runner 完成、构建路径/harness SHA 不一致、缺少同动作操作数或 payload 字节不一致时，协调器失败并保留 partial report，不补造 PASS。
 
 ## 执行
 

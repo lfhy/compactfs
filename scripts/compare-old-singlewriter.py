@@ -228,8 +228,11 @@ def source_record(path, expected_commit, label, allow_nondetached):
     if not detached and not allow_nondetached:
         raise CompareError(f"{label} source must be detached; pass --allow-nondetached for a clean branch")
     remote = None
+    remote_sanitized = False
     if "origin" in git(path, "remote").splitlines():
-        remote = sanitize_remote(git(path, "remote", "get-url", "origin"))
+        original_remote = git(path, "remote", "get-url", "origin")
+        remote = sanitize_remote(original_remote)
+        remote_sanitized = remote != original_remote
     return {
         "label": label,
         "path": str(path),
@@ -238,7 +241,7 @@ def source_record(path, expected_commit, label, allow_nondetached):
         "detached": detached,
         "status_clean": True,
         "remote": remote,
-        "remote_sanitized": True,
+        "remote_sanitized": remote_sanitized,
     }
 
 
@@ -258,7 +261,7 @@ def sanitize_remote(remote):
         # Never retain URL credentials, query tokens or fragments in a report
         # that may be committed or shared as benchmark evidence.
         return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
-    scp_like = re.fullmatch(r"[^/@:\s]+@(\[[^\]]+\]|[^/:\s]+):(.+)", remote)
+    scp_like = re.fullmatch(r"[^/@\s]+@(\[[^\]]+\]|[^/:\s]+):(.+)", remote)
     if scp_like:
         return f"{scp_like.group(1)}:{scp_like.group(2)}"
     return remote
@@ -371,18 +374,28 @@ def verify_provenance(args):
     if not any(is_distributed_server_path(path) for path in changed):
         raise CompareError("first descendant does not introduce distributed server command paths")
 
-    harness_go = ROOT / "scripts" / "benchmark-singlewriter.go"
+    harness_go = args.current_source / "scripts" / "benchmark-singlewriter.go"
+    coordinator_harness = ROOT / "scripts" / "benchmark-singlewriter.go"
+    if coordinator_harness.resolve() != harness_go.resolve():
+        raise CompareError(
+            "coordinator harness is not the harness in --current-source: "
+            f"{coordinator_harness} != {harness_go}"
+        )
     current_harness = args.current_source / "scripts" / "benchmark-multiwriter.py"
     current_client = args.current_source / "scripts" / "benchmark-multiwriter-client.go"
     for path in (harness_go, current_harness, current_client):
-        if not path.is_file():
-            raise CompareError(f"required harness file is absent: {path}")
+        if not path.is_file() or path.is_symlink():
+            raise CompareError(f"required harness file is absent or is a symlink: {path}")
+    if sha256_file(coordinator_harness) != sha256_file(harness_go):
+        raise CompareError("coordinator harness SHA-256 differs from the current source harness")
     if '"oldcmp"' not in current_harness.read_text(errors="replace"):
         raise CompareError("current benchmark does not contain the oldcmp c=1 profile")
     if '"sync_reopen"' not in current_client.read_text(errors="replace"):
         raise CompareError("current benchmark client does not contain sync_reopen")
-    if "benchmark-singlewriter.go" not in git(args.current_source, "ls-files", "scripts/benchmark-singlewriter.go"):
-        raise CompareError("benchmark-singlewriter.go is not tracked by current source")
+    for relative in ("scripts/benchmark-singlewriter.go", "scripts/benchmark-multiwriter.py",
+                     "scripts/benchmark-multiwriter-client.go"):
+        if relative not in git(args.current_source, "ls-files", relative):
+            raise CompareError(f"{relative} is not tracked by current source")
 
     return legacy, current, {
         "first_structural_child": first_child,
@@ -418,6 +431,16 @@ def maybe_taskset(argv, args):
     return ["taskset", "-c", args.cpu_list, *argv]
 
 
+def revalidate_source(args, expected, label):
+    observed = source_record(
+        args.legacy_source if label == "legacy" else args.current_source,
+        expected["commit"], label, args.allow_nondetached,
+    )
+    if observed["tree"] != expected["tree"]:
+        raise CompareError(f"{label} source tree changed during execution")
+    return observed
+
+
 def legacy_link_flags(legacy, provenance, variant):
     return " ".join((
         f"-X main.buildSourceCommit={legacy['commit']}",
@@ -433,6 +456,7 @@ def build_legacy(work, legacy, provenance, args):
     env = child_env(work / "home", args)
     variant = f"legacy-{args.legacy_commit[:12]}"
     link_flags = legacy_link_flags(legacy, provenance, variant)
+    revalidate_source(args, legacy, "legacy")
     command = [
         "go", "build", "-trimpath", "-ldflags", link_flags,
         "-o", str(artifact),
@@ -440,6 +464,9 @@ def build_legacy(work, legacy, provenance, args):
     ]
     eprint("building legacy native-singlewriter helper")
     run(command, cwd=args.legacy_source, env=env, timeout=600)
+    revalidate_source(args, legacy, "legacy")
+    if not artifact.is_file() or artifact.is_symlink():
+        raise CompareError(f"legacy artifact is absent or a symlink: {artifact}")
     module = run(["go", "version", "-m", str(artifact)], env=env).stdout
     file_description = run(["file", "-b", str(artifact)]).stdout.strip()
     if "statically linked" not in file_description and "static-pie linked" not in file_description:
@@ -467,28 +494,35 @@ def build_legacy(work, legacy, provenance, args):
     }
 
 
-def validate_legacy_report(report, binary, args):
+def validate_legacy_report(report, binary, args, scale):
     if not report.get("success"):
         raise CompareError(f"legacy workload failed: {report.get('error') or report.get('errors')}")
-    if report.get("source_commit") != args.legacy_commit:
-        raise CompareError("legacy report source commit does not match")
     expected_provenance = binary["embedded_provenance"]
-    for field, expected in (
-        ("build_source_commit", expected_provenance["source_commit"]),
-        ("build_source_tree", expected_provenance["source_tree"]),
-        ("build_harness_sha256", expected_provenance["harness_sha256"]),
-        ("build_variant", expected_provenance["variant"]),
-    ):
+    expected_fields = {
+        "source_commit": args.legacy_commit,
+        "variant": expected_provenance["variant"],
+        "harness_sha256": expected_provenance["harness_sha256"],
+        "build_source_commit": expected_provenance["source_commit"],
+        "build_source_tree": expected_provenance["source_tree"],
+        "build_harness_sha256": expected_provenance["harness_sha256"],
+        "build_variant": expected_provenance["variant"],
+        "workload": "all",
+        "files": scale,
+        "payload_bytes": args.payload_bytes,
+        "append_bytes": args.append_bytes,
+    }
+    for field, expected in expected_fields.items():
         if report.get(field) != expected:
             raise CompareError(
-                f"legacy binary provenance mismatch: {field}={report.get(field)!r}, "
-                f"expected {expected!r}"
+                f"legacy report mismatch: {field}={report.get(field)!r}, expected {expected!r}"
             )
 
 
 def run_legacy(work, round_index, scale, binary, args):
     directory = work / "rounds" / f"r{round_index + 1}" / f"legacy-n{scale}"
     root = directory / "volume"
+    if root.exists() or root.is_symlink():
+        raise CompareError(f"legacy volume root already exists: {root}")
     root.mkdir(parents=True)
     output = directory / "report.json"
     env = child_env(work / "home", args)
@@ -508,22 +542,45 @@ def run_legacy(work, round_index, scale, binary, args):
         "-warmup",
     ]
     eprint(f"round {round_index + 1} n={scale}: legacy native Afero")
+    revalidate_source(
+        args,
+        {"commit": binary["source_commit"], "tree": binary["source_tree"]},
+        "legacy",
+    )
+    before_sha256 = sha256_file(binary["path"])
+    if before_sha256 != binary["sha256"]:
+        raise CompareError(
+            f"legacy artifact changed before round {round_index + 1}: "
+            f"{before_sha256} != {binary['sha256']}"
+        )
     result = run(maybe_taskset(command, args), cwd=directory, env=env, timeout=args.stage_timeout)
+    after_sha256 = sha256_file(binary["path"])
+    if after_sha256 != binary["sha256"]:
+        raise CompareError(
+            f"legacy artifact changed during round {round_index + 1}: "
+            f"{after_sha256} != {binary['sha256']}"
+        )
+    revalidate_source(
+        args,
+        {"commit": binary["source_commit"], "tree": binary["source_tree"]},
+        "legacy",
+    )
     if output.is_symlink() or not output.is_file():
         raise CompareError(f"legacy report missing: {output}")
     report = json.loads(output.read_text())
-    validate_legacy_report(report, binary, args)
+    validate_legacy_report(report, binary, args, scale)
     expected_provenance = binary["embedded_provenance"]
     return {
         "variant": "legacy",
         "round": round_index + 1,
         "scale": scale,
+        "command": command,
         "report_path": str(output),
         "report_sha256": sha256_file(output),
         "stdout": result.stdout,
         "stderr": result.stderr,
         "report": report,
-        "binary_sha256": binary["sha256"],
+        "binary_sha256": after_sha256,
         "binary_source_commit": expected_provenance["source_commit"],
         "binary_source_tree": expected_provenance["source_tree"],
         "harness_source_sha256": binary["harness_sha256"],
@@ -531,16 +588,20 @@ def run_legacy(work, round_index, scale, binary, args):
 
 
 def run_current(work, round_index, scale, current, provenance, args):
+    revalidate_source(args, current, "current")
     directory = work / "rounds" / f"r{round_index + 1}" / f"current-n{scale}"
+    if directory.exists() or directory.is_symlink():
+        raise CompareError(f"current round directory already exists: {directory}")
     directory.mkdir(parents=True)
     report_path = directory / "report.json"
     summary_path = directory / "summary.json"
+    binary_path = directory / "bin" / "compactfs"
     current_script = args.current_source / "scripts" / "benchmark-multiwriter.py"
     env = child_env(work / "home", args)
     command = [
         sys.executable, "-B", str(current_script),
         "--source-root", str(args.current_source),
-        "--binary", str(directory / "bin" / "compactfs"),
+        "--binary", str(binary_path),
         "--build-binary",
         "--work-root", str(directory / "work"),
         "--report", str(report_path),
@@ -568,21 +629,54 @@ def run_current(work, round_index, scale, current, provenance, args):
         raise CompareError("current report is not the oldcmp profile")
     if int((report.get("plan") or {}).get("matrix", {}).get("scale", -1)) != scale:
         raise CompareError("current report scale does not match request")
-    if current["commit"] != report.get("environment", {}).get("git_commit"):
-        raise CompareError("current report commit does not match clean source")
-    if report.get("environment", {}).get("binary_built_by_runner") is not True:
-        raise CompareError("current report did not build its product binary")
+    current_environment = report.get("environment") or {}
+    expected_environment = {
+        "git_commit": current["commit"],
+        "git_status_clean": True,
+        "harness_tracked": True,
+        "harness_sha256": provenance["current_benchmark_sha256"],
+        "tracked_harness_sha256": provenance["current_benchmark_sha256"],
+        "binary_built_by_runner": True,
+        "client_source_sha256": provenance["current_client_sha256"],
+    }
+    for field, expected in expected_environment.items():
+        if current_environment.get(field) != expected:
+            raise CompareError(
+                f"current environment mismatch: {field}={current_environment.get(field)!r}, "
+                f"expected {expected!r}"
+            )
+    if Path(current_environment.get("source_root", "")).resolve() != args.current_source:
+        raise CompareError("current report source root does not match the clean source")
+    actual_binary = Path(current_environment.get("binary", "")).resolve()
+    if actual_binary != binary_path.resolve():
+        raise CompareError(f"current report built an unexpected product path: {actual_binary}")
+    if actual_binary.is_symlink() or not actual_binary.is_file():
+        raise CompareError(f"current product binary is absent or a symlink: {actual_binary}")
+    actual_binary_sha256 = sha256_file(actual_binary)
+    if actual_binary_sha256 != current_environment.get("binary_sha256"):
+        raise CompareError("current product SHA-256 differs from the report")
+    actual_client = Path(current_environment.get("client", "")).resolve()
+    raw_work = Path(report.get("work_directory", "")).resolve()
+    if actual_client.parent != raw_work:
+        raise CompareError(f"current client is outside its fresh work directory: {actual_client}")
+    if actual_client.is_symlink() or not actual_client.is_file():
+        raise CompareError(f"current client binary is absent or a symlink: {actual_client}")
+    actual_client_sha256 = sha256_file(actual_client)
+    if actual_client_sha256 != current_environment.get("client_sha256"):
+        raise CompareError("current client SHA-256 differs from the report")
+    revalidate_source(args, current, "current")
     return {
         "variant": "current",
         "round": round_index + 1,
         "scale": scale,
+        "command": command,
         "report_path": str(report_path),
         "report_sha256": sha256_file(report_path),
         "summary_path": str(summary_path),
         "summary_sha256": sha256_file(summary_path),
         "raw_work_directory": report.get("work_directory"),
-        "binary_sha256": report.get("environment", {}).get("binary_sha256"),
-        "client_sha256": report.get("environment", {}).get("client_sha256"),
+        "binary_sha256": actual_binary_sha256,
+        "client_sha256": actual_client_sha256,
         "binary_source_commit": current["commit"],
         "binary_source_tree": current["tree"],
         "harness_source_sha256": provenance["current_benchmark_sha256"],
@@ -619,8 +713,17 @@ def stage_index(report, *, legacy):
             p99 = float(stage["p99_ns"]) / 1000.0
         if stage.get("ops_per_second") is None or p50 is None or p95 is None or p99 is None:
             raise CompareError(f"stage {key} lacks throughput/latency")
+        operations = int(stage.get("operations", 0))
+        if operations != scale:
+            raise CompareError(f"stage {key} operations={operations}, expected {scale}")
+        successes = stage.get("successes")
+        if successes is not None and int(successes) != operations:
+            raise CompareError(f"stage {key} successes={successes}, expected {operations}")
         result[key] = {
-            "operations": int(stage.get("operations", 0)),
+            "operations": operations,
+            "successes": int(successes) if successes is not None else operations,
+            "verified_operations": int(stage.get("verified_operations", 0) or 0),
+            "verification": stage.get("verification"),
             "bytes": int(stage.get("bytes", 0)),
             "ops_per_second": float(stage["ops_per_second"]),
             "MiB_per_second": float(stage.get("MiB_per_second") or 0.0),
@@ -690,6 +793,7 @@ def summarize_round(entry, *, legacy):
         "scale": entry["scale"],
         "report_path": entry["report_path"],
         "report_sha256": entry["report_sha256"],
+        "command": entry.get("command"),
         "success": bool(report.get("success")),
         "stages": stages,
         "process_cpu_seconds": (
@@ -811,6 +915,8 @@ def aggregate(rounds, scales):
                 "median": l_med,
                 "round_values": [{field: row[field] for field in l_med} for row in legacy],
                 "operations": [row["operations"] for row in legacy],
+                "successes": [row["successes"] for row in legacy],
+                "verified_operations": [row["verified_operations"] for row in legacy],
                 "bytes": [row["bytes"] for row in legacy],
                 "entries": [row["entries"] for row in legacy],
                 "pages": [row["pages"] for row in legacy],
@@ -821,6 +927,8 @@ def aggregate(rounds, scales):
                 "median": c_med,
                 "round_values": [{field: row[field] for field in c_med} for row in current],
                 "operations": [row["operations"] for row in current],
+                "successes": [row["successes"] for row in current],
+                "verified_operations": [row["verified_operations"] for row in current],
                 "bytes": [row["bytes"] for row in current],
                 "entries": [row["entries"] for row in current],
                 "pages": [row["pages"] for row in current],
@@ -1010,19 +1118,21 @@ def correctness_checks(report):
         "every recorded legacy and current report has success=true",
         "each configured round/scale appears exactly once for both variants",
         "every recorded round contains exactly one c=1 stage for every expected action",
-        "legacy and current full-payload byte comparisons succeeded",
-        "legacy and current report payload bytes agree in every paired round",
-        "list entries agree across legacy and current rounds",
+        "random-read full-payload byte comparisons and write/append sampled checks succeeded",
+        "legacy and current report operation, success and payload counts match the configured scale",
+        "list entries equal the configured scale on both variants",
         "current product and client binaries retained one SHA-256 each across all rounds",
         "legacy helper ELF and linked provenance retained one identity across all rounds",
-        "every run used a fresh volume/root and a fresh current cluster directory",
+        "runner-created legacy volumes and current cluster roots were fresh for every run",
         "source commits and trees were clean before execution",
     ]
     configuration = report.get("configuration") or {}
     configured_scales = tuple(int(value) for value in configuration.get("scales") or [])
     configured_rounds = int(configuration.get("rounds") or 0)
-    if not configured_scales or configured_rounds < 1:
-        raise CompareError("report lacks configured rounds/scales")
+    payload_bytes = int(configuration.get("payload_bytes") or 0)
+    append_bytes = int(configuration.get("append_bytes") or 0)
+    if not configured_scales or configured_rounds < 1 or payload_bytes < 1 or append_bytes < 1:
+        raise CompareError("report lacks configured rounds/scales/payloads")
     expected_pairs = {
         (round_number, scale)
         for round_number in range(1, configured_rounds + 1)
@@ -1114,25 +1224,41 @@ def correctness_checks(report):
                 f"operation count mismatch {key[0]} n={key[1]}: "
                 f"{row['legacy']['operations']} != {row['current']['operations']}"
             )
-        if len(row["legacy"].get("operations") or []) != configured_rounds:
-            raise CompareError(f"aggregate stage {key} does not cover every legacy round")
-        if len(row["current"].get("operations") or []) != configured_rounds:
-            raise CompareError(f"aggregate stage {key} does not cover every current round")
+        expected_counts = [key[1]] * configured_rounds
+        for variant in ("legacy", "current"):
+            observed = row[variant]
+            if observed.get("operations") != expected_counts:
+                raise CompareError(
+                    f"{variant} {key[0]} n={key[1]} operation counts "
+                    f"{observed.get('operations')} != {expected_counts}"
+                )
+            if observed.get("successes") != expected_counts:
+                raise CompareError(
+                    f"{variant} {key[0]} n={key[1]} success counts "
+                    f"{observed.get('successes')} != {expected_counts}"
+                )
         if key[0] in {"random_read", "random_write", "write", "append"}:
-            if row["legacy"].get("bytes") != row["current"].get("bytes"):
-                raise CompareError(
-                    f"payload byte mismatch {key[0]} n={key[1]}: "
-                    f"{row['legacy'].get('bytes')} != {row['current'].get('bytes')}"
-                )
+            expected_bytes = key[1] * (append_bytes if key[0] == "append" else payload_bytes)
+            expected_byte_counts = [expected_bytes] * configured_rounds
+            for variant in ("legacy", "current"):
+                observed = row[variant].get("bytes")
+                if observed != expected_byte_counts:
+                    raise CompareError(
+                        f"payload byte mismatch {variant} {key[0]} n={key[1]}: "
+                        f"{observed} != {expected_byte_counts}"
+                    )
         if key[0] == "list":
-            legacy_entries = row["legacy"].get("entries") or []
-            current_entries = row["current"].get("entries") or []
-            if (not legacy_entries or legacy_entries != current_entries or
-                    len(legacy_entries) != configured_rounds):
-                raise CompareError(
-                    f"list entry mismatch n={key[1]}: "
-                    f"legacy={legacy_entries} current={current_entries}"
-                )
+            expected_entries = [key[1]] * configured_rounds
+            for variant in ("legacy", "current"):
+                observed = row[variant]
+                if observed.get("entries") != expected_entries:
+                    raise CompareError(
+                        f"list entry mismatch {variant} n={key[1]}: "
+                        f"{observed.get('entries')} != {expected_entries}"
+                    )
+                pages = observed.get("pages") or []
+                if len(pages) != configured_rounds or any(int(page) < 1 for page in pages):
+                    raise CompareError(f"list page evidence missing for {variant} n={key[1]}: {pages}")
     if observed_stage_keys != expected_stage_keys:
         missing = sorted(expected_stage_keys - observed_stage_keys)
         raise CompareError(f"incomplete aggregate action coverage: missing={missing}")
