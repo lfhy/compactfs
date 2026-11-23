@@ -212,6 +212,9 @@ def main():
         point.mkdir()
         process = start(name, ['-gw', url, 'mount', '-c', empty, '--foreground',
                                '--cluster-credentials', root / 'credentials' / credentials,
+                               '--consistency', 'strict',
+                               '--client-metadata-cache-ttl', '0',
+                               '--kernel-metadata-cache=false',
                                '--data-route', data_route, point])
         mounts.append((point, process))
         deadline = time.monotonic() + 30
@@ -223,6 +226,12 @@ def main():
             if mounted(point):
                 if expect_failure:
                     raise AssertionError('fresh FUSE client unexpectedly mounted: ' + name)
+                report.setdefault('mount_commands', []).append({
+                    'name': name, 'point': str(point), 'gateway': url,
+                    'data_route': data_route, 'credentials': credentials,
+                    'consistency': 'strict', 'client_metadata_cache_ttl': 0,
+                    'kernel_metadata_cache': False,
+                })
                 return point, process
             time.sleep(0.05)
         stop(process)
