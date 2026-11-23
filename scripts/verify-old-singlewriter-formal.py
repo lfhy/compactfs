@@ -785,21 +785,45 @@ def process_alive(pid: int, starttime: int) -> bool:
         return False
 
 
-def residual_process_args(run_root: pathlib.Path) -> list[int]:
+def process_ancestors(pid: int | None = None) -> set[int]:
+    """Return the verifier and its launching shell ancestry."""
+    current = os.getpid() if pid is None else int(pid)
+    ancestors: set[int] = set()
+    while current > 1 and current not in ancestors:
+        ancestors.add(current)
+        try:
+            body = (pathlib.Path("/proc") / str(current) / "stat").read_text(
+                errors="replace"
+            )
+            fields = body[body.rfind(")") + 2:].split()
+            current = int(fields[1])
+        except (FileNotFoundError, PermissionError, ProcessLookupError,
+                IndexError, ValueError):
+            break
+    return ancestors
+
+
+def residual_process_args(run_root: pathlib.Path,
+                          exempt_pids: set[int] | None = None,
+                          proc_root: pathlib.Path = pathlib.Path("/proc")) -> list[int]:
     target = os.fspath(run_root).encode()
     matches: list[int] = []
-    proc = pathlib.Path("/proc")
-    if not proc.is_dir():
+    if exempt_pids is None:
+        exempt_pids = process_ancestors()
+    if not proc_root.is_dir():
         return matches
-    for entry in proc.iterdir():
+    for entry in proc_root.iterdir():
         if not entry.name.isdigit():
+            continue
+        pid = int(entry.name)
+        if pid in exempt_pids:
             continue
         try:
             arguments = (entry / "cmdline").read_bytes().split(b"\0")
         except (FileNotFoundError, PermissionError, ProcessLookupError):
             continue
         if any(target in argument for argument in arguments if argument):
-            matches.append(int(entry.name))
+            matches.append(pid)
     return sorted(matches)
 
 
@@ -1180,10 +1204,11 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
         },
     }
     metrics = gather_metrics(stages, storage)
+    qualified = bool(runtime_probe)
     return {
         "format": VERIFY_FORMAT,
-        "status": "pass",
-        "success": True,
+        "status": "pass" if qualified else "incomplete",
+        "success": qualified,
         "failures": [],
         "report_path": str(report_file),
         "report_sha256": report_digest,
@@ -1203,6 +1228,7 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
             "storage_observations": len(storage),
         },
         "checks": {
+            "runtime_probe_qualified": qualified,
             "final_and_raw_success": True,
             "alternating_pair_order": True,
             "action_operation_success_failure_error_bytes_verified_exact": True,

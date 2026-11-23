@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 正式 old-singlewriter verifier 的 runtime 契约已修正：残留 argv 扫描排除 verifier 自身及 `/proc` 启动祖先 shell，避免按文档命令验证时把自己的 `--report`/`--run-root` 判成残留 benchmark；`--skip-runtime-probe` 不再是 PASS，只输出 `status=incomplete`、`success=false` 和 `runtime_probe_qualified=false`。新增临时 `/proc` 回归覆盖自我/祖先豁免与真实残留识别，Python 27 项通过。
+
 - 2026-11-23 Authority 块层 runner 的启动预检已扩展到 old-singlewriter compare/legacy、Multi-Writer client、Native/Authority、VM、NBD、arrays、gateway、weighted、eventual/HA、crosshost、xfstests、profile 与 cap1m 标记；同时跳过 runner 自身及 `/proc` 祖先 shell，避免把启动命令误报为并发负载。新增 19 个 marker 的固定集合回归、祖先豁免和 `related_workload` 检测测试，Python 47 项通过；这仍是启动时一次扫描，不取代串行运行前的人工窗口确认。
 
 - 2026-11-23 Authority 块层 runner 现在拒绝 Go fixture 在 baseline/operation/fault/cold/complete 任一事件报告的非空 `observation_errors`；字段缺失或显式空数组仍兼容，verdict 另记录 `observation_errors_empty`。新增四类事件正/负例与五组件 verdict 反例，Python 44 项通过。该项只补报告门禁；drop-writes sentinel/fault-效力证明、由观测派生的 reset proof、活动 compare/NBD/VM/arrays 预检和独立 report verifier 仍未完成，真实 loop/dm/ext4 仍不能开跑。

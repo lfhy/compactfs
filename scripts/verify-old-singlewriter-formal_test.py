@@ -610,7 +610,17 @@ class FixtureTest(unittest.TestCase):
         self.temporary.cleanup()
 
     def verify(self):
-        return VERIFIER.verify(self.final_path, runtime_probe=False)
+        originals = (VERIFIER.listening_tcp_ports, VERIFIER.process_alive,
+                     VERIFIER.residual_process_args, VERIFIER.mount_contains)
+        try:
+            VERIFIER.listening_tcp_ports = lambda: set()
+            VERIFIER.process_alive = lambda pid, starttime: False
+            VERIFIER.residual_process_args = lambda run_root: []
+            VERIFIER.mount_contains = lambda path: False
+            return VERIFIER.verify(self.final_path, runtime_probe=True)
+        finally:
+            (VERIFIER.listening_tcp_ports, VERIFIER.process_alive,
+             VERIFIER.residual_process_args, VERIFIER.mount_contains) = originals
 
     def write_final(self, report):
         path = self.root / "mutated.json"
@@ -669,14 +679,39 @@ class FixtureTest(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(VERIFIER.main(command), 0)
         first = output.read_bytes()
-        self.assertEqual(json.loads(first)["status"], "pass")
+        self.assertEqual(json.loads(first)["status"], "incomplete")
+        self.assertFalse(json.loads(first)["success"])
+        self.assertFalse(json.loads(first)["checks"]["runtime_probe_qualified"])
         with contextlib.redirect_stdout(io.StringIO()) as refused:
             self.assertEqual(VERIFIER.main(command), 1)
         self.assertIn("refusing to overwrite", refused.getvalue())
         self.assertEqual(output.read_bytes(), first)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(VERIFIER.main(command + ["--force"]), 0)
-        self.assertEqual(json.loads(output.read_bytes())["status"], "pass")
+        self.assertEqual(json.loads(output.read_bytes())["status"], "incomplete")
+
+    def test_runtime_probe_excludes_verifier_and_its_launch_ancestry(self):
+        temporary = tempfile.TemporaryDirectory()
+        try:
+            proc_root = pathlib.Path(temporary.name)
+            run_root = proc_root / "run"
+            run_root.mkdir()
+            for pid, body in ((10, "self"), (11, "parent"), (12, "benchmark")):
+                entry = proc_root / str(pid)
+                entry.mkdir()
+                (entry / "cmdline").write_bytes(
+                    ("\0".join((body, str(run_root)))).encode() + b"\0"
+                )
+            self.assertEqual(
+                VERIFIER.residual_process_args(run_root, {10, 11}, proc_root),
+                [12],
+            )
+            self.assertEqual(
+                VERIFIER.residual_process_args(run_root, set(), proc_root),
+                [10, 11, 12],
+            )
+        finally:
+            temporary.cleanup()
 
     def test_pair_order_rejects_a_stale_full_matrix(self):
         report = copy.deepcopy(self.report)

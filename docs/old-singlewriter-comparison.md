@@ -126,6 +126,8 @@ python3 -B scripts/verify-old-singlewriter-formal.py \
   --json-output /srv/compactfs-xfs/disk1/cpfs-oldcmp-formal-IuDBLg5W/reports/verification.json
 ```
 
+正式资格必须启用 runtime probe；`--skip-runtime-probe` 仅供静态/单元测试，输出固定为 `status=incomplete`、`success=false`。probe 扫描运行根时会排除 verifier 自身及启动它的祖先 shell，避免把 `--report`/`--run-root` 参数误报为残留 benchmark。
+
 它会核对 9 个 legacy/current slot、交替 pair 顺序、完整 action/计数/字节/抽检字段、33 个聚合 stage、资源与 loopback 观察、SHA 链、进程/端口/mount 清理及 storage-ratio suppression。输出是确定性 JSON、默认拒绝覆盖；历史 `/data1` 证据只可按迁移路径读取，CLI run-root 和输出路径仍拒绝 `/data1`。current client ELF 若已不存在，只能标为 `not_rehashable`，不能把报告记录的 SHA 冒充为本次重哈希。静态测试为 25 项，但不能替代对正式报告的运行。
 
 ## 尚未证明
