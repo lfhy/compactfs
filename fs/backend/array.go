@@ -25,11 +25,13 @@ var ErrArrayLayout = errors.New("array layout mismatch")
 // retry the mutation after the active operation completes.
 var ErrArrayBusy = errors.New("array object mutation is busy")
 
-// ErrArrayRecordDivergence means selected members contain different valid live
-// commit records for one logical object. The legacy record format has no
-// generation, so choosing the first valid copy could silently roll an object
-// back to an older writer. Deletes are ordered separately: an observed
-// tombstone wins so a partial Delete can still be repaired.
+// ErrArrayRecordDivergence means selected members contain commit records whose
+// ordering cannot be proven. The legacy record format has no generation, so
+// choosing the first valid copy could silently roll an object back to an older
+// writer. Distinct live records, or a tombstone which does not describe the
+// exact observed live representation, produce this error. A tombstone is only
+// authoritative when every observed live record agrees and has the same
+// representation, which preserves partial-Delete convergence.
 var ErrArrayRecordDivergence = errors.New("array commit records diverged")
 
 const arrayPrefix = "cpfs-array/v1/"
@@ -593,7 +595,7 @@ func (a *Array) put(ctx context.Context, key string, r io.Reader, size int64, im
 		return err
 	}
 	defer func() { retErr = errors.Join(retErr, mutation.release(ctx)) }()
-	old, err := a.readRecord(ctx, key)
+	old, err := a.readRecordForMutation(ctx, key)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return err
 	}
@@ -644,7 +646,7 @@ func (a *Array) put(ctx context.Context, key string, r io.Reader, size int64, im
 		err = primary.Put(ctx, arrayRecordKey(key), bytes.NewReader(data), int64(len(data)))
 	}
 	if errors.Is(err, ErrExists) {
-		winner, readErr := a.readRecord(ctx, key)
+		winner, readErr := a.readRecordForMutation(ctx, key)
 		if readErr != nil {
 			return readErr
 		}
@@ -676,16 +678,31 @@ func (a *Array) checkMember(ctx context.Context, index int) error {
 	return nil
 }
 
-// readRecord examines every selected member before accepting a live record.
-// The legacy CPFSAO01 format has no generation, so the first valid copy is not
+// readRecord examines every selected member before accepting a record. The
+// legacy CPFSAO01 format has no generation, so the first valid copy is not
 // necessarily the newest: an old writer can leave a valid stale live record on
 // one member while another member has the acknowledged replacement. Returning
 // either value would be a silent lost update. All live copies must therefore be
-// byte-identical; observed divergence fails closed until an operator chooses a
-// recovery path. A valid tombstone is authoritative over a live copy, which
-// preserves Delete's documented partial-commit state and lets Repair converge
-// it. Missing/corrupt members still permit degraded reads from agreeing copies.
+// byte-identical. A tombstone is authoritative only if it describes exactly
+// that live representation; this is the state left by a partial Delete and lets
+// Repair converge it. A tombstone which differs from the observed live copy may
+// predate a recreation, so it fails closed instead of erasing acknowledged data.
+// Missing/corrupt members still permit degraded reads from agreeing copies.
 func (a *Array) readRecord(ctx context.Context, key string) (*arrayRecord, error) {
+	return a.readRecordMode(ctx, key, false)
+}
+
+// readRecordForMutation is stricter than a degraded read. A commit-record read
+// or parse error means another member may hold a record which cannot be
+// compared. Publishing over it could destroy an acknowledged newer generation
+// without evidence. Mutating operations therefore fail closed until the member
+// is readable or an operator explicitly selects a recovery copy. ErrNotFound is
+// still absence of a record, not an unknown representation.
+func (a *Array) readRecordForMutation(ctx context.Context, key string) (*arrayRecord, error) {
+	return a.readRecordMode(ctx, key, true)
+}
+
+func (a *Array) readRecordMode(ctx context.Context, key string, strict bool) (*arrayRecord, error) {
 	var failures []error
 	var selected *arrayRecord
 	var selectedData []byte
@@ -727,10 +744,14 @@ func (a *Array) readRecord(ctx context.Context, key string) (*arrayRecord, error
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	// A tombstone acknowledges deletion and must not be undone by a stale live
-	// record. Repair uses this branch to replicate the exact tombstone.
+	if strict && len(failures) > 0 {
+		return nil, fmt.Errorf("%w: %w", ErrArrayUnavailable, errors.Join(failures...))
+	}
 	if tombstone != nil {
-		return tombstone, nil
+		if selected == nil || sameArrayRepresentation(tombstone, selected) {
+			return tombstone, nil
+		}
+		return nil, fmt.Errorf("%w: %w for %q: tombstone and live record differ", ErrArrayUnavailable, ErrArrayRecordDivergence, key)
 	}
 	if selected != nil {
 		return selected, nil
@@ -739,6 +760,22 @@ func (a *Array) readRecord(ctx context.Context, key string) (*arrayRecord, error
 		return nil, fmt.Errorf("%w: %w", ErrArrayUnavailable, errors.Join(failures...))
 	}
 	return nil, ErrNotFound
+}
+
+// sameArrayRepresentation ignores the deleted flag because Delete derives its
+// tombstone from the exact live record rather than re-encoding the payload.
+func sameArrayRepresentation(a, b *arrayRecord) bool {
+	if a == nil || b == nil || a.layout != b.layout || a.key != b.key ||
+		a.size != b.size || a.partSize != b.partSize || a.stripe != b.stripe ||
+		a.modified != b.modified || a.digest != b.digest || len(a.hashes) != len(b.hashes) {
+		return false
+	}
+	for i := range a.hashes {
+		if a.hashes[i] != b.hashes[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func (a *Array) replicateRecord(ctx context.Context, record *arrayRecord, overwrite bool) error {
@@ -830,7 +867,7 @@ func (a *Array) Stat(ctx context.Context, key string) (Object, error) {
 	mu := a.lock(key)
 	mu.Lock()
 	defer mu.Unlock()
-	record, err := a.readRecord(ctx, key)
+	record, err := a.readRecordForMutation(ctx, key)
 	if err != nil {
 		return Object{}, err
 	}
@@ -876,7 +913,7 @@ func (a *Array) Delete(ctx context.Context, key string) (retErr error) {
 		return err
 	}
 	defer func() { retErr = errors.Join(retErr, mutation.release(ctx)) }()
-	record, err := a.readRecord(ctx, key)
+	record, err := a.readRecordForMutation(ctx, key)
 	if err != nil {
 		return err
 	}
@@ -983,7 +1020,7 @@ func (a *Array) Repair(ctx context.Context, key string) (retErr error) {
 		return err
 	}
 	defer func() { retErr = errors.Join(retErr, mutation.release(ctx)) }()
-	record, err := a.readRecord(ctx, key)
+	record, err := a.readRecordForMutation(ctx, key)
 	if err != nil {
 		return err
 	}
