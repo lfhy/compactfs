@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 旧 Writer 的“v2 superblock”仅可作为离线升级门禁，不能 fence 已打开旧进程；不要在最终文档或验收中把它写成在线互操作安全。若未来实现，必须先完成停写/凭据撤销外部屏障、journal/备份、v1→v2 显式迁移、部分成员崩溃恢复、Repair/初始化拒绝隐式升级、Afero fail-closed、S3 条件写能力和 Local RAID1/RAID5/EC/旧 helper 真实混跑。当前不修改数组格式，保持旧卷兼容。
+
 - 2026-11-23 `/data1` 第 m 轮保守清理已完成，归档 `/srv/compactfs-xfs/disk4/data1-safe-ab-20261123m.3nYyzuIv` 是当前数据所有者，不得删除。后续基准/profile/证据继续写 disk1–disk4；只有用户明确扩大受保护用户/AI/FPGA/xfstests/Multi-Writer 证据边界时，才能按单独审计、整根归档、SHA/metadata/硬链接复核和 df 增量结算继续迁移。剩余 2.286 TB 不是未审查垃圾。
 
 - 2026-11-23 `85675b2` 已提交 Authority 块层故障证据加固：Go fixture 完整 namespace digest、CPFSAUS1 journal/receipt/tail/domain 校验、cold selected snapshot receipt、空 `close_errors`，以及 Python verifier 的 fsync-error 旧状态和 drop-writes reset 证明门禁。目标 Go 测试、Python 40 项、目标 vet、纯 Go build 和 dry-run 通过；真实 loop/dm/ext4 尚未执行。下一步在正式 benchmark 结束后从 clean source 运行 namespace/snapshot × fsync-error/drop-writes-crash-reset，每格至少三轮，要求 `success=true`、`cleanup_safe=true`、空 errors/cleanup_errors 和资源清零。

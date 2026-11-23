@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 旧二进制 fence 的超级块升级方案已完成源码级判定：把 `CPFSARR1` 升级为 `CPFSARR2` 可让旧进程在**重新打开或下一次成员检查**时 layout mismatch，但无法 fence 已打开、停在分片上传后或 primary record 发布前后的旧 Writer；迟到 `CPFSAO01` primary record 仍可被新 Reader 接受。因此不能把 v2 superblock 单独称为在线 fencing。真正关闭该边界必须外部停止/确认旧进程退出并经存储权限撤销其写入；若实现 v2，只应作为有 journal/备份/显式迁移的离线升级门禁，并需 Afero/S3/部分升级/Repair/真实混跑测试。当前未修改数组磁盘格式。
+
 - 2026-11-23 修复 Authority `drop-writes-crash-reset` runner 的静态预检自相矛盾：`require_safe_drop_reset()` 原先用尚不存在的运行后 proof 做单例预检，导致即使 reset 实现已启用也必然拒绝执行。现在预检只核对实现开关，真实每轮仍由 `_drop_reset_safety(fault)` 强制四项 reset proof；关闭实现时仍 fail closed。Python 40 项与 snapshot/drop-writes dry-run 通过，尚未执行真实设备。
 
 - 2026-11-23 `/data1` 第 m 轮保守 A+B 清理完成：7 个可由 Git 恢复的文件和 4 个无活动引用的 CompactFS profile（13 文件、2 目录）先复制到 disk4 唯一归档 `/srv/compactfs-xfs/disk4/data1-safe-ab-20261123m.3nYyzuIv`，13/13 SHA、元数据、引用/worktree 门禁和 `sync -f` 后复核，随后只用精确 `unlink`/`rmdir` 删除。`/data1` used 实测 `2,286,746,750,976 -> 2,286,746,558,464 B`（-192,512 B）、inode 350,464→350,449（-15）；归档 checksums 76/76 OK，11/11 源根 ABSENT。归档是当前数据所有者，不得删除；这是可恢复迁移，不是物理擦除。最新只读审计仍无新的大块自动 SAFE 候选，剩余约 2.286 TB 主体是受保护用户/AI/FPGA/xfstests/Multi-Writer 证据及活动数据。详见[清理记录](../../docs/data1-safe-ab-cleanup-20261123m.md)与[精简 JSON](../../docs/data1-safe-ab-cleanup-20261123m-summary.json)。

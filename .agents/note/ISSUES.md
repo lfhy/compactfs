@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 源码级评估确认超级块 v2 不是在线旧 Writer fencing：它能让旧进程下次打开/检查时报 layout mismatch，但已打开旧 Writer 可在最后一次检查与 primary record 发布之间留下迟到 `CPFSAO01` 记录，新 Reader 仍会接受。RAID1/RAID5/EC 和 primary 旋转也不存在部分成员升级顺序能关闭该窗口。因此第 23 项仍未闭合；真正要求是停写并确认旧进程退出，或由存储服务撤销其写权限/凭据，不能把 metadata lock、owner marker 或格式升级单独外推为撤销机制。当前没有修改数组格式。
+
 - 2026-11-23 `/data1` 第 m 轮清理是跨盘可恢复迁移，不是物理擦除：11 父路径已删除，内容在 disk4 归档 `/srv/compactfs-xfs/disk4/data1-safe-ab-20261123m.3nYyzuIv`；该归档现在是数据所有者，不得删除。B 级 4 个 profile 只能从归档或重新采样恢复；A 级 7 文件另有 Git 内容副本，但原文件名/位置也只由归档保留。`/data1` 仅实测减少 192,512 B、15 inode，剩余 2.286 TB 仍是受保护用户/AI/FPGA/xfstests/Multi-Writer 证据与活动数据，不能把“没有新的自动 SAFE 大块”写成 `/data1` 已清空或存在可无条件删除的数据。
 
 - 2026-11-23 `85675b2` 只提交并静态/目标测试验证 Authority 块层 harness，没有真实 dm-flakey/loop/ext4 运行。随后修复 drop-writes 预检：实现开关与运行后 proof 分开检查，避免实现已接通但因 proof 尚不存在而永远拒绝执行；真实每轮仍必须满足“保持 drop-writes 时 unmount、drain/page-cache 释放、normal 后重建 loop/dm、同 backing dev/inode”四项，任何缺失失败。真实执行前必须确认无 benchmark/FUSE/RAID/回环负载、clean source 和自有隔离盘；它仍不证明物理掉电、torn write、控制器缓存重排、真实重启、Raft 网络分区或其它 metadata fsync 点。
