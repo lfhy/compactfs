@@ -59,3 +59,5 @@
 - EOF 内的 `direct.begin` 按 `ChunkSize` 窗口授予计划，不同窗口的 Data 上传可并行；并排的两个字节范围落在同一窗口仍互斥。扩长、append 和已有 inode 级变更门禁继续等全部冲突计划结束。`direct.commit` 保留 scope/handle/session、计划期限与 RF3 canonical Ref 验证，之后用窗口 CAS 仅合并目标引用。NBD、FUSE、Afero 和 Native 的普通远端写共用此路径，没有新增 CLI/TOML 或格式开关。
 
 - 普通控制 RPC、`metadata.changes` 和兼容 HTTP 写计划的 authority Gate 调用不得占用 namespace 的 `s.mu`；Gate 返回后必须在短锁内重新核对 closed、session/handle/plan 归属和活动 lease。该改动只缩短等待 Gate 时对同 namespace 状态表的阻塞，不改变 Gate 的失败语义、HTTP 最终重验、Writer Lease admission、Store/Raft 线性化点或关闭排空；跨 inode 的 Store/Authority 全局串行仍需单独优化和真实基准证明。
+
+- `volume`、`heartbeat`、`getattr`、`lookup`、`entry_version`、`readlink`、xattr 读、`readdir` 和 `file.stat` 只在短锁内登记/校验 session，随后可在状态锁外并发执行。`file.stat` 必须按 handle/principal/session 精确绑定并暂时持有 shared-file 引用；`getattr` 命中共享数据文件时也同样 pin，closeSession 不得在其 `Stat` 完成前 `CloseLocal`。该分支不得访问 plan、writer lease 或未 pin 的共享对象；完整 `Close` 仍先停止 RPC 并等待全部 handler。同步、写入、句柄关闭、rename/unlink、direct 和 Store/Raft 路径继续保留原状态锁与生命周期门禁；本步没有吞吐结论。见[并发回归](../../../docs/server-read-concurrency-20261123.md)。

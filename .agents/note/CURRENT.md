@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 `files.Server` 的 volume/heartbeat、namespace/inode 只读、xattr 读取、readdir 与已绑定 `file.stat` 已从长时间 `s.mu` 覆盖中拆出：短锁内复核 closed/session/principal，`file.stat` 精确校验 handle/session，`getattr`/`file.stat` 对共享文件临时 pin 后才在锁外执行。同步、写入、句柄关闭、rename/unlink、direct 与 Store/Raft 提交仍保留原锁和生命周期门禁。新增阻塞 `readdir` 时独立 `lookup` 必须完成的确定性 RPC 回归；全包普通/race、vet 与 Pure Go build 在 CPU94–95、nice 19 通过。此步没有吞吐结论，且与正在运行的 disk4 evidence benchmark 有时间重叠。
+
 - 2026-11-23 控制 RPC 的 authority Gate 已移出 namespace 状态锁：普通 `handle`、`metadata.changes` 和兼容 HTTP 写计划在 Gate 等待期间不再占 `s.mu`，返回后短锁重验 closed/session/handle/plan/lease；新增确定性阻塞测试证明 Gate 等待时 `TryLock` 成功，完整 `fs/cluster/files`、目标 race、vet 与 Pure Go build 通过。此项不改变 Store/Raft/fencing/Sync 语义，也没有集群吞吐 A/B；全局 Store/Authority 提交串行仍是独立瓶颈。
 
 - 2026-11-23 旧单 Writer/当前分布式 c=1 的正式 3×3 已完成，但独立 verifier 为 **`INCOMPLETE`/`success=false`/`failures=[]`**，不是性能资格。18 份 raw 的 SHA 链、27-stage、correctness/抽样、数值重建与 72 进程/72 端口清理检查通过；r2 n=10000、r3 n=1000、r3 n=100000 三处整秒时间边界无法证明配对顺序，producer 未发布 coordinator SHA/argv，current client ELF 已不可重哈希。最终报告 `edd2ee...45bf`、verification `bc5d2d...6dc87`；100k 中位数仅作诊断，不得计算正式 speedup。详见[非合格资格](../../docs/old-singlewriter-formal-3x3-incomplete-20261123.md)与[精简 JSON](../../docs/old-singlewriter-formal-3x3-incomplete-20261123.json)。

@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 状态只读并发只覆盖 `volume`、heartbeat、namespace/inode 读取、xattr 读、readdir 和已绑定 `file.stat`。`Server.handle` 仍对 open/create/remove/rename/unlink、句柄同步/关闭、plan、direct、sync/Quiesce 及 Store/Raft/Sync 路径持全局状态锁；Store allocation/key 和 Authority 提交仍会跨 inode 串行。`getattr`/`file.stat` 通过临时 shared-file 引用避免 close 穿透，但恰好同时关闭最后句柄时可能留下有界 idle 文件到复用或 Close。此次全包/race 测试与 disk4 evidence benchmark 有时间重叠，不能作为吞吐、隔离或大规模扩展证据。
+
 - 2026-11-23 Gate 已移出 `s.mu`，但 `Server.handle` 仍在同一状态锁内覆盖元数据、句柄、direct 控制及 Store/Raft/Sync 路径；跨 inode 的 placement allocation/key lock 和 Authority 全局提交 gate 仍会串行。新增测试只证明 Gate 等待不阻塞状态表，不能外推为整体并发扩展或吞吐改善。
 
 - 2026-11-23 old/current 正式 3×3 不是 PASS：独立 verifier 输出 `INCOMPLETE`。实际跑完的 18 份 raw 和生产者报告支持 SHA/计数/抽样/清理检查，但 r2 n=10000、r3 n=1000、r3 n=100000 的整秒 current 时间与被报告为纳秒的 legacy 时间既不能证明先后也不能证明重叠；`alternating_pair_order=false`、`proof_qualified=false`。producer 未发布 coordinator SHA/argv，因此 provenance 为 `unproven`；current client ELF 随 work 目录删除，状态为 `not_rehashable`。100k 数值只能用于 pprof/优化定位，不能作为正式旧/当前对比或回归结论；后续必须新 clean HEAD 纳秒重跑，不得改写原 artifact。详见[非合格资格](../../docs/old-singlewriter-formal-3x3-incomplete-20261123.md)。

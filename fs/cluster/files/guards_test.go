@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
@@ -86,6 +88,82 @@ func TestServerGateWaitDoesNotHoldStateMutex(t *testing.T) {
 	if !couldLock {
 		t.Fatal("authority gate held the namespace state mutex")
 	}
+}
+
+func TestStateReadsDoNotSerializeBehindDirectoryRead(t *testing.T) {
+	f := newIntegrationFixture(t, t.TempDir(), false, 64<<10)
+	writer := f.dial("writer", nil)
+	ctx := context.Background()
+	if _, err := writer.Create(ctx, 1, "concurrent-lookup", meta.KindFile, 0o600, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	blocked := &blockingDirectoryAccess{
+		Access:  f.server.cfg.FileSystem,
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	f.server.cfg.FileSystem = blocked
+
+	type result struct {
+		err error
+	}
+	readdirDone := make(chan result, 1)
+	go func() {
+		_, err := writer.ReadDirectory(ctx, 1, "", 16)
+		readdirDone <- result{err: err}
+	}()
+	select {
+	case <-blocked.entered:
+	case <-time.After(5 * time.Second):
+		close(blocked.release)
+		t.Fatal("readdir did not enter the namespace")
+	}
+
+	lookupDone := make(chan result, 1)
+	go func() {
+		_, err := writer.Lookup(ctx, 1, "concurrent-lookup")
+		lookupDone <- result{err: err}
+	}()
+	select {
+	case got := <-lookupDone:
+		if got.err != nil {
+			close(blocked.release)
+			t.Fatalf("concurrent lookup: %v", got.err)
+		}
+	case <-time.After(2 * time.Second):
+		close(blocked.release)
+		select {
+		case <-readdirDone:
+		case <-time.After(5 * time.Second):
+		}
+		t.Fatal("lookup serialized behind a blocked directory read")
+	}
+	close(blocked.release)
+	select {
+	case got := <-readdirDone:
+		if got.err != nil {
+			t.Fatalf("readdir: %v", got.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("readdir did not finish after release")
+	}
+}
+
+type blockingDirectoryAccess struct {
+	core.Access
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (a *blockingDirectoryAccess) ReadDirectory(ctx context.Context, parent uint64, cursor string, limit int) ([]meta.Entry, error) {
+	a.once.Do(func() { close(a.entered) })
+	select {
+	case <-a.release:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return a.Access.ReadDirectory(ctx, parent, cursor, limit)
 }
 
 func TestReaderIdentityAndHandleSessionIsolation(t *testing.T) {

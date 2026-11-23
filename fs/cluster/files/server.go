@@ -227,6 +227,153 @@ func mutation(method string) bool {
 	return false
 }
 
+// stateReadOnly identifies requests which do not depend on a mutable handle,
+// plan or writer lease after session admission. They may execute against the
+// namespace concurrently instead of serializing behind the server state mutex.
+func stateReadOnly(method string) bool {
+	switch method {
+	case "volume", "heartbeat", "getattr", "lookup", "entry_version", "readlink", "getxattr", "listxattr", "readdir", "file.stat":
+		return true
+	}
+	return false
+}
+
+func (s *Server) handleStateRead(ctx context.Context, p cluster.Principal, q request, method string) (any, error) {
+	// Admit the session under the short state lock. The namespace and inode
+	// reads below can then run concurrently: closeSession may retire this
+	// session while an admitted read is in flight, but it cannot close a shared
+	// file pinned by getattr or file.stat. A full Server.Close first closes RPC
+	// and waits for all handlers, so it cannot free storage beneath this
+	// function.
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return failure(syscall.ESHUTDOWN), nil
+	}
+	if v, ok := s.sessions[q.Session]; ok && v.principal != p.ID {
+		s.mu.Unlock()
+		return failure(syscall.EACCES), nil
+	}
+	if _, ok := s.sessions[q.Session]; !ok && len(s.sessions) >= s.cfg.MaxHandles {
+		s.mu.Unlock()
+		return failure(syscall.EMFILE), nil
+	}
+	s.sessions[q.Session] = session{p.ID, time.Now()}
+	fs := s.cfg.FileSystem
+	var pinned *sharedFile
+	switch method {
+	case "getattr":
+		if f := s.files[q.Inode]; f != nil {
+			// Keep the cached shared file alive while stat runs. refs already
+			// owns open handles; a temporary increment prevents session close
+			// from calling CloseLocal underneath this read.
+			f.refs++
+			pinned = f
+		}
+	case "file.stat":
+		h, ok := s.handles[q.Handle]
+		if !ok || h.principal != p.ID || h.session != q.Session {
+			s.mu.Unlock()
+			return failure(syscall.EBADF), nil
+		}
+		h.file.refs++
+		pinned = h.file
+	}
+	s.mu.Unlock()
+	if pinned != nil {
+		defer func() {
+			s.mu.Lock()
+			pinned.refs--
+			s.mu.Unlock()
+		}()
+	}
+
+	switch method {
+	case "volume":
+		state := MetadataState{Consistency: option.ConsistencyStrict, HomeEpoch: s.cfg.HomeEpoch, MinSeq: s.cfg.MinSeq}
+		if s.cfg.MetadataState != nil {
+			var err error
+			state, err = s.cfg.MetadataState(ctx)
+			if err != nil {
+				return failure(err), nil
+			}
+		}
+		state, err := normalizeMetadataState(state)
+		if err != nil {
+			return failure(errors.Join(syscall.EINVAL, err)), nil
+		}
+		version := Version
+		if s.cfg.NamespaceID != "" {
+			version = NamespaceVersion
+		}
+		_, entryVersioning := versionedAccess(fs)
+		_, entryPathVersioning := versionedPathAccess(fs)
+		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
+	case "heartbeat":
+		return reply{}, nil
+	case "file.stat":
+		if pinned == nil {
+			return failure(syscall.EBADF), nil
+		}
+		pinned.mu.Lock()
+		e, err := pinned.file.Stat(ctx)
+		pinned.mu.Unlock()
+		r := failure(err)
+		r.Entry = stripEntry(e)
+		return r, nil
+	case "getattr":
+		if pinned != nil {
+			pinned.mu.Lock()
+			e, err := pinned.file.Stat(ctx)
+			pinned.mu.Unlock()
+			r := failure(err)
+			r.Entry = stripEntry(e)
+			return r, nil
+		}
+		e, err := fs.GetAttr(ctx, q.Inode)
+		r := failure(err)
+		r.Entry = stripEntry(e)
+		return r, nil
+	case "lookup":
+		e, err := fs.Lookup(ctx, q.Parent, q.Name)
+		r := failure(err)
+		r.Entry = stripEntry(e)
+		return r, nil
+	case "entry_version":
+		versioned, ok := versionedAccess(fs)
+		if !ok {
+			return failure(syscall.ENOTSUP), nil
+		}
+		version, err := versioned.EntryVersion(ctx, q.Parent, q.Name)
+		r := failure(err)
+		if err == nil {
+			r.Version = &version
+		}
+		return r, nil
+	case "readlink":
+		target, err := fs.Readlink(ctx, q.Inode)
+		r := failure(err)
+		r.Target = []byte(target)
+		return r, nil
+	case "getxattr":
+		value, err := fs.GetXattr(ctx, q.Inode, string(q.XattrName))
+		r := failure(err)
+		r.XattrValue = value
+		return r, nil
+	case "listxattr":
+		value, err := fs.ListXattr(ctx, q.Inode)
+		r := failure(err)
+		r.XattrValue = value
+		return r, nil
+	case "readdir":
+		e, err := fs.ReadDirectory(ctx, q.Parent, q.Cursor, q.Limit)
+		r := failure(err)
+		r.Entries = e
+		return r, nil
+	}
+	return nil, cluster.Error(cluster.CodePermissionDenied, "unsupported state read")
+}
+
 func (s *Server) handle(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 	if method == "metadata.changes" {
 		return s.handleMetadataChanges(ctx, p, raw)
@@ -308,6 +455,10 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		}
 	}
 
+	if stateReadOnly(method) {
+		return s.handleStateRead(ctx, p, q, method)
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -322,28 +473,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	s.sessions[q.Session] = session{p.ID, time.Now()}
 	fs := s.cfg.FileSystem
 	switch method {
-	case "volume":
-		state := MetadataState{Consistency: option.ConsistencyStrict, HomeEpoch: s.cfg.HomeEpoch, MinSeq: s.cfg.MinSeq}
-		if s.cfg.MetadataState != nil {
-			var err error
-			state, err = s.cfg.MetadataState(ctx)
-			if err != nil {
-				return failure(err), nil
-			}
-		}
-		state, err := normalizeMetadataState(state)
-		if err != nil {
-			return failure(errors.Join(syscall.EINVAL, err)), nil
-		}
-		version := Version
-		if s.cfg.NamespaceID != "" {
-			version = NamespaceVersion
-		}
-		_, entryVersioning := versionedAccess(fs)
-		_, entryPathVersioning := versionedPathAccess(fs)
-		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
-	case "heartbeat":
-		return reply{}, nil
 	case "session.close":
 		return failure(s.closeSession(ctx, q.Session)), nil
 	case "inode.retain":
@@ -377,50 +506,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		}
 		delete(s.references, q.Handle)
 		return reply{}, nil
-	case "getattr":
-		if f := s.files[q.Inode]; f != nil {
-			f.mu.Lock()
-			e, err := f.file.Stat(ctx)
-			f.mu.Unlock()
-			r := failure(err)
-			r.Entry = stripEntry(e)
-			return r, nil
-		}
-		e, err := fs.GetAttr(ctx, q.Inode)
-		r := failure(err)
-		r.Entry = stripEntry(e)
-		return r, nil
-	case "lookup":
-		e, err := fs.Lookup(ctx, q.Parent, q.Name)
-		r := failure(err)
-		r.Entry = stripEntry(e)
-		return r, nil
-	case "entry_version":
-		versioned, ok := versionedAccess(fs)
-		if !ok {
-			return failure(syscall.ENOTSUP), nil
-		}
-		version, err := versioned.EntryVersion(ctx, q.Parent, q.Name)
-		r := failure(err)
-		if err == nil {
-			r.Version = &version
-		}
-		return r, nil
-	case "readlink":
-		target, err := fs.Readlink(ctx, q.Inode)
-		r := failure(err)
-		r.Target = []byte(target)
-		return r, nil
-	case "getxattr":
-		value, err := fs.GetXattr(ctx, q.Inode, string(q.XattrName))
-		r := failure(err)
-		r.XattrValue = value
-		return r, nil
-	case "listxattr":
-		value, err := fs.ListXattr(ctx, q.Inode)
-		r := failure(err)
-		r.XattrValue = value
-		return r, nil
 	case "setxattr", "removexattr":
 		if f := s.files[q.Inode]; f != nil && s.liveLease(f) {
 			return failure(syscall.EAGAIN), nil
@@ -433,11 +518,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		e, err := fs.Symlink(ctx, q.Parent, q.Name, string(q.Target), q.UID, q.GID)
 		r := failure(err)
 		r.Entry = stripEntry(e)
-		return r, nil
-	case "readdir":
-		e, err := fs.ReadDirectory(ctx, q.Parent, q.Cursor, q.Limit)
-		r := failure(err)
-		r.Entries = e
 		return r, nil
 	case "mknod":
 		e, err := fs.CreateDevice(ctx, q.Parent, q.Name, q.Kind, q.Mode, q.UID, q.GID, q.Rdev)
@@ -748,11 +828,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		return failure(syscall.EAGAIN), nil
 	}
 	switch method {
-	case "file.stat":
-		e, err := f.file.Stat(ctx)
-		r := failure(err)
-		r.Entry = stripEntry(e)
-		return r, nil
 	case "file.setattr":
 		e, err := f.file.SetAttr(ctx, q.Attr)
 		r := failure(err)

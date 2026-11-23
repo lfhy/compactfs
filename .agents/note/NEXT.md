@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 状态只读并发已落地并完成全包普通/race 回归：下一步为 session/handle/plan/file 增加显式 operation pin 与代次，再移动 `file.sync/flush/fsync`、`read.plan`/`write.plan` 和 per-lease `direct.lookup/prepare/publish`。不得在 pin/排空完成前移动 `direct.commit`、session close/Quiesce 或 Store/Authority 提交；也不要仅凭代码变化宣称吞吐改善，必须等当前 evidence 结束并用同一数据集做 before/after。
+
 - 2026-11-23 Gate 外移已提交前验证：下一步在同数据集当前集群上做 Gate 路径 A/B，并把 Store/Authority 提交全局串行作为下一个优化目标；不要仅凭 Gate 等待不再占 `s.mu` 宣称整体写吞吐提升。
 
 - 2026-11-23 old/current 3×3 的原始 workload 已完成但 verifier 非合格；下一步只能从新 clean HEAD 用纳秒 producer 重跑，并在 producer 发布 coordinator SHA/argv、保留可重哈希 client ELF。重跑前仍须确认无 benchmark/FUSE/RAID/回环重负载；完成后启动 runtime probe、核对 18 raw、三处时间边界消失和 `status=pass`，再从同一 commit 绑定单机/兼容 smoke。不得改写本次 `edd2ee...45bf` report 或 `bc5d2d...6dc87` verification。
