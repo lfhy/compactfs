@@ -53,6 +53,8 @@
 
 - getxattr/listxattr是可重连重试的reader查询；setxattr/removexattr是不可重放的writer操作，按已认证namespace和权威Gate执行，活动direct租约拒绝修改。name/value使用[]byte控制字段和NUL名单，不能以JSON string/map损坏非UTF8；单值及名单最大64KiB，继续保持有界控制消息。security.capability在共享core处拒绝/隐藏，不能从RPC绕过；服务器仍为整卷角色权限，不声称有逐inode POSIX ACL。协议13/14匹配schema8/history07/batch6。`setxattr`/`removexattr` 在 `s.mu` 下完成 session、closing、预算、活动 direct lease 探测和 mutation 准入，复制请求字段后锁外提交；`meta.Namespace.mutationMu` 仍是单条属性事务的原子点，Quiesce/全局同步排空已准入提交，barrier 期间新请求 `EBUSY`。探测后新到的 direct lease 与属性提交可重叠，但 direct commit 的完整外部版本复核会拒绝旧基线。见[xattr 锁边界](../../../docs/server-xattr-lock-boundary-20261124.md)。
 
+- `block.geometry` 是块卷打开时的几何校验/首记录提交，不是 handle 数据操作：短锁内完成 closed/quiesce 规则、session/closing/预算准入，并在可写请求上计入 mutation；`EnsureBlockGeometry`（含末尾 `SyncMetadata` 的 orphan 收割与引擎 fsync）在锁外执行。只读请求保留既有 barrier 豁免且不 pin，可写请求在 barrier 期间 `EBUSY`；Quiesce/全局同步会排空已准入的可写校验收尾。记录按 inode 生成固定字节，`engine.Update` 已接受但同步失败时重试幂等，不需要服务器侧回滚对象，也不改变 direct lease。见[block.geometry 锁边界](../../../docs/server-block-geometry-lock-boundary-20261124.md)。
+
 - `direct.lookup` 每页最多256个 `(RawHash, RawSize)`，scope只能来自认证主体；命中先保留可提交引用，不压缩、不上传。`direct.prepare/publish` 必须返回完整 canonical Ref（包括真实 codec、DataVolumeID、EncodedHash），不能仅比较 descriptor。读取从已批准 inode Ref 经 RAM 卷表派生精确对象，不逐内容查位置库；按健康成员批签后仍优先本 region。租约结束、签票失败、会话和服务关闭释放 RAM reservation；不得持文件服务全局锁等待不可取消的 I/O 清理。定位及容量边界见[DataVolume](../../../docs/data-volume.md)。
 
 - `direct.append` 在权威 inode 的当时 EOF 创建同一上传计划，串行同 inode 的写与破坏性操作。前导部分窗口继承旧尾部；全部窗口经 RF3 验证后一次完整 inode CAS。请求须低于 MaxIO 且其映射和叶子受有界预算限制。append 使用可选握手位；旧服务返回 EOPNOTSUPP，不能降级成 Stat/WriteAt。仅确认的 EAGAIN 可重试，丢回复或投票故障不重放。过期在最终 metadata mutation 准入处二次检查。

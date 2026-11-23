@@ -7,6 +7,8 @@ worker。目录导航见[代码索引](directories.md)，运行顺序见[核心�
 
 `setxattr`/`removexattr` 同样使用短锁准入：会话、活动 direct lease 探测和 mutation pin 完成后，属性事务在 `Server.mu` 外由 namespace 的 `mutationMu` 原子提交。见[xattr 锁边界](../docs/server-xattr-lock-boundary-20261124.md)。
 
+`block.geometry` 的几何校验与首记录提交也在短锁准入（可写请求带 mutation pin）后于 `Server.mu` 外执行，末尾 `SyncMetadata` 的 orphan 收割和 bbolt fsync 不再串行阻塞同 namespace 准入；只读请求保留既有 barrier 豁免。记录按 inode 生成固定字节，提交后同步失败的重试幂等。见[block.geometry 锁边界](../docs/server-block-geometry-lock-boundary-20261124.md)。
+
 Authority 另有 engine-neutral、版本化命令 envelope：reader 严格接受新版和既有 raw Entry JSON，weighted writer 继续输出完全相同的 legacy 命令字节。快照 journal 仍只认 raw Entry，不能混用命令 envelope。见[命令 codec](../docs/authority-command-codec-20261124.md)。
 
 ## 主要 Go 包依赖

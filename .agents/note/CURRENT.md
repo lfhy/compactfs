@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 `block.geometry` 已移出长 `Server.mu`：短锁完成 closed/quiesce 规则、session/closing/预算准入，可写请求另计 mutation pin；`core.EnsureBlockGeometry` 及其末尾 `SyncMetadata`（orphan 收割 + bbolt flush/fsync）在锁外执行。只读请求保留既有 barrier 豁免且不 pin，可写请求在 barrier 期间 `EBUSY`，Quiesce/全局同步排空已准入校验收尾。记录按 inode 生成固定字节，`Update` 已接受但同步失败时重试幂等。真实 WebSocket/Local 测试覆盖阻塞时 lookup/create_data 进展、Quiesce 等待/拒绝/只读豁免、取消恢复与“已接受后失败”重试；目标普通/race 各 5 次 0.602s/1.824s，files 包 8.510s/25.446s（race），干净 archive 整仓 test/vet/Pure Go build 通过。见[锁边界](../../docs/server-block-geometry-lock-boundary-20261124.md)。
+
 - 2026-11-24 `/data1` 第五批采用跨盘可恢复迁移处理固定根 `models`：1,770 entries、1,521 文件、46,308,035,605 逻辑字节复制到 disk2 隔离归档，archive 与独立 `--reflink=never` restore 均 `entries=1770` 验证，再按清单 SHA/manifest/源 inode 精确删除并发布兼容 symlink。`/data1` used 减少 46,314,549,248 B、available 等量增加、IUsed 从 27,939 降至 26,170；archive 和 restore 各占约 46.3 GB，都是当前数据所有者。`models` 此前被保护，本次因用户重复清理请求和跨盘授权、无可见进程引用/嵌套挂载而迁移，是布局变化而非物理擦除；当前主体仍是活动 `datanext2` 与 `tiered-vgpu`。见[记录](../../docs/data1-cleanup-20261124e-report.md)。
 
 - 2026-11-24 Authority command codec 已独立提交准备：新增 `compactfs-authority-command` v1 envelope，严格拒绝未知 format/version、尾随数据、任意层重复键、未知字段、混合 envelope/legacy 和超限 payload；reader 兼容既有 raw Entry JSON，weighted writer 通过 `encodeLegacyCommand` 保持 Raft 命令字节不变。真实 weighted transaction 读回 WAL 逐字节验证 legacy JSON；目标普通 5 次、race、authority 全包、整仓 test/vet/Pure Go build 通过。命令 envelope 不等于 snapshot 格式，`CPFSAUS1` journal 仍只接受 raw Entry；生产 engine 选择未变。见[设计记录](../../docs/authority-command-codec-20261124.md)。

@@ -586,6 +586,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if xattrOperation(method) {
 		return s.handleXattr(ctx, p, q, method)
 	}
+	if blockGeometryOperation(method) {
+		return s.handleBlockGeometry(ctx, p, q)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -861,8 +864,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 			}
 		}
 		return failure(fs.Rename(ctx, q.Inode, q.Parent, q.Name)), nil
-	case "block.geometry":
-		return failure(fs.EnsureBlockGeometry(ctx, q.Inode, q.Size, q.ReadOnly)), nil
 	}
 	h, ok := s.handles[q.Handle]
 	if !ok || h.principal != p.ID || h.session != q.Session {
