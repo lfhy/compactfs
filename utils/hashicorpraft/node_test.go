@@ -20,7 +20,8 @@ func TestProposeContextCancellationIsIndeterminate(t *testing.T) {
 	releaseApply := func() { releaseOnce.Do(func() { close(release) }) }
 	var enteredOnce bool
 	node, err := Open(Options{
-		Dir: t.TempDir(), ClusterID: "cluster", NodeID: "node",
+		Dir: t.TempDir(), ClusterID: "cluster", NodeID: "node", PeerNodeID: "raft:cluster",
+		Incarnation: "incarnation-1", Epoch: 7, GroupID: "group-1", Generation: 1,
 		Bind: addr, Members: []Member{{ID: "node", Address: addr}},
 		HeartbeatTimeout: 100 * time.Millisecond,
 		ElectionTimeout:  100 * time.Millisecond,

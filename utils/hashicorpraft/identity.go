@@ -8,6 +8,7 @@ package hashicorpraft
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,26 +23,55 @@ const (
 	// EngineName is the persisted engine identifier for this adapter.
 	EngineName = "hashicorp-raft-v1"
 
-	// FormatVersion is the on-disk adapter format understood by this build.
-	FormatVersion uint32 = 1
+	// FormatVersion is the static-group-bound identity and snapshot format.
+	FormatVersion uint32 = 2
+
+	// legacyFormatVersion identifies the original cluster/node-only marker. It
+	// may be decoded for diagnostics, but is never accepted for a new Open.
+	legacyFormatVersion uint32 = 1
 
 	identityFile = "engine-identity.json"
 	identityTemp = ".engine-identity.tmp-"
 )
 
-// Identity binds one engine directory to one cluster, one node, and one
-// adapter format. It is not a consensus membership or authentication record.
+// Identity binds one engine directory to its Authority identity, migration
+// group generation, and exact static voter configuration. It is not a
+// membership authentication record; transport authentication remains separate.
 type Identity struct {
-	Engine        string `json:"engine"`
-	FormatVersion uint32 `json:"format_version"`
-	ClusterID     string `json:"cluster_id"`
-	NodeID        string `json:"node_id"`
+	Engine              string `json:"engine"`
+	FormatVersion       uint32 `json:"format_version"`
+	ClusterID           string `json:"cluster_id"`
+	NodeID              string `json:"node_id"`
+	PeerNodeID          string `json:"peer_node_id,omitempty"`
+	Incarnation         string `json:"incarnation,omitempty"`
+	Epoch               uint64 `json:"epoch,omitempty"`
+	GroupID             string `json:"group_id,omitempty"`
+	Generation          uint64 `json:"generation,omitempty"`
+	ConfigurationSHA256 string `json:"configuration_sha256,omitempty"`
+}
+
+// IdentitySpec is the complete static identity requested by Open. The member
+// digest is computed here; callers cannot substitute their own digest.
+type IdentitySpec struct {
+	ClusterID   string
+	NodeID      string
+	PeerNodeID  string
+	Incarnation string
+	Epoch       uint64
+	GroupID     string
+	Generation  uint64
+	Members     []Member
 }
 
 var (
 	// ErrIdentity means a directory already has an identity that cannot be
 	// accepted by this call.
 	ErrIdentity = errors.New("hashicorpraft: engine identity mismatch")
+
+	// ErrIdentityLegacy means an unbound legacy v1 marker was found. Migration
+	// to a new GroupID/Generation and static configuration is explicit; this
+	// adapter never upgrades the marker in place.
+	ErrIdentityLegacy = errors.New("hashicorpraft: legacy v1 engine identity requires migration")
 
 	// ErrIdentityUnknown means the marker is absent, corrupt, incomplete, or
 	// uses an engine or format version unknown to this build.
@@ -81,16 +111,12 @@ func readIdentityFile(path string) ([]byte, error) {
 
 // EnsureIdentity returns the identity in dir when it exactly matches the
 // request. If the marker does not exist, EnsureIdentity atomically publishes a
-// new one while holding an exclusive directory claim. A concurrent creator may
-// win; the losing caller verifies and accepts the winner only when it matches.
-func EnsureIdentity(dir, clusterID, nodeID string) (Identity, error) {
-	want := Identity{
-		Engine:        EngineName,
-		FormatVersion: FormatVersion,
-		ClusterID:     clusterID,
-		NodeID:        nodeID,
-	}
-	if err := want.validate(); err != nil {
+// new static-group identity while holding an exclusive directory claim. A
+// concurrent creator may win; the losing caller verifies and accepts the winner
+// only when it matches. A legacy v1 marker is rejected rather than upgraded.
+func EnsureIdentity(dir string, spec IdentitySpec) (Identity, error) {
+	want, err := identityFromSpec(spec)
+	if err != nil {
 		return Identity{}, err
 	}
 	path, err := identityPath(dir)
@@ -111,6 +137,10 @@ func EnsureIdentity(dir, clusterID, nodeID string) (Identity, error) {
 		if decodeErr != nil {
 			return Identity{}, decodeErr
 		}
+		if got.FormatVersion == legacyFormatVersion && want.FormatVersion == FormatVersion {
+			return Identity{}, fmt.Errorf("%w: %w: cluster=%q node=%q",
+				ErrIdentity, ErrIdentityLegacy, got.ClusterID, got.NodeID)
+		}
 		if got != want {
 			return Identity{}, mismatchError(got, want)
 		}
@@ -123,6 +153,29 @@ func EnsureIdentity(dir, clusterID, nodeID string) (Identity, error) {
 	default:
 		return Identity{}, fmt.Errorf("%w: read %s: %v", ErrIdentityUnknown, path, err)
 	}
+}
+
+func identityFromSpec(spec IdentitySpec) (Identity, error) {
+	digest, err := configurationDigest(raftConfiguration(spec.Members))
+	if err != nil {
+		return Identity{}, fmt.Errorf("%w: %v", ErrIdentity, err)
+	}
+	identity := Identity{
+		Engine:              EngineName,
+		FormatVersion:       FormatVersion,
+		ClusterID:           spec.ClusterID,
+		NodeID:              spec.NodeID,
+		PeerNodeID:          spec.PeerNodeID,
+		Incarnation:         spec.Incarnation,
+		Epoch:               spec.Epoch,
+		GroupID:             spec.GroupID,
+		Generation:          spec.Generation,
+		ConfigurationSHA256: digest,
+	}
+	if err := identity.validate(); err != nil {
+		return Identity{}, err
+	}
+	return identity, nil
 }
 
 func rejectStateWithoutIdentity(dir string) error {
@@ -140,11 +193,37 @@ func (identity Identity) validate() error {
 	if identity.Engine != EngineName {
 		return fmt.Errorf("%w: unsupported engine %q", ErrIdentityUnknown, identity.Engine)
 	}
-	if identity.FormatVersion != FormatVersion {
+	switch identity.FormatVersion {
+	case legacyFormatVersion:
+		if identity.ClusterID == "" || identity.NodeID == "" {
+			return fmt.Errorf("%w: empty cluster or node id", ErrIdentity)
+		}
+		if identity.PeerNodeID != "" || identity.Incarnation != "" || identity.Epoch != 0 ||
+			identity.GroupID != "" || identity.Generation != 0 ||
+			identity.ConfigurationSHA256 != "" {
+			return fmt.Errorf("%w: legacy format contains v2 static-binding fields", ErrIdentityUnknown)
+		}
+		return nil
+	case FormatVersion:
+	default:
 		return fmt.Errorf("%w: unsupported format version %d", ErrIdentityUnknown, identity.FormatVersion)
 	}
-	if identity.ClusterID == "" || identity.NodeID == "" {
-		return fmt.Errorf("%w: empty cluster or node id", ErrIdentity)
+	if identity.ClusterID == "" || identity.NodeID == "" || identity.PeerNodeID == "" ||
+		identity.Incarnation == "" || identity.GroupID == "" {
+		return fmt.Errorf("%w: incomplete cluster/node/peer/incarnation/group identity", ErrIdentity)
+	}
+	if identity.NodeID == identity.PeerNodeID {
+		return fmt.Errorf("%w: node and peer identities must differ", ErrIdentity)
+	}
+	if identity.Epoch == 0 || identity.Generation == 0 {
+		return fmt.Errorf("%w: epoch and generation must be nonzero", ErrIdentity)
+	}
+	if len(identity.ConfigurationSHA256) != 64 {
+		return fmt.Errorf("%w: invalid configuration digest length", ErrIdentity)
+	}
+	raw, err := hex.DecodeString(identity.ConfigurationSHA256)
+	if err != nil || hex.EncodeToString(raw) != identity.ConfigurationSHA256 {
+		return fmt.Errorf("%w: configuration digest must be lowercase hex", ErrIdentity)
 	}
 	return nil
 }
@@ -190,6 +269,10 @@ func createIdentity(path string, identity Identity) (Identity, error) {
 	if err != nil {
 		return Identity{}, fmt.Errorf("%w: encode: %v", ErrIdentity, err)
 	}
+	if len(raw) > maxIdentityBytes {
+		return Identity{}, fmt.Errorf("%w: encoded identity is %d bytes, limit %d",
+			ErrIdentity, len(raw), maxIdentityBytes)
+	}
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, identityTemp)
 	if err != nil {
@@ -232,7 +315,10 @@ func createIdentity(path string, identity Identity) (Identity, error) {
 }
 
 func mismatchError(got, want Identity) error {
-	return fmt.Errorf("%w: got engine=%q format=%d cluster=%q node=%q, want engine=%q format=%d cluster=%q node=%q",
-		ErrIdentity, got.Engine, got.FormatVersion, got.ClusterID, got.NodeID,
-		want.Engine, want.FormatVersion, want.ClusterID, want.NodeID)
+	return fmt.Errorf("%w: got engine=%q format=%d cluster=%q node=%q peer=%q incarnation=%q epoch=%d group=%q generation=%d config=%q, want engine=%q format=%d cluster=%q node=%q peer=%q incarnation=%q epoch=%d group=%q generation=%d config=%q",
+		ErrIdentity,
+		got.Engine, got.FormatVersion, got.ClusterID, got.NodeID, got.PeerNodeID,
+		got.Incarnation, got.Epoch, got.GroupID, got.Generation, got.ConfigurationSHA256,
+		want.Engine, want.FormatVersion, want.ClusterID, want.NodeID, want.PeerNodeID,
+		want.Incarnation, want.Epoch, want.GroupID, want.Generation, want.ConfigurationSHA256)
 }

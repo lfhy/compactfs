@@ -28,11 +28,17 @@ var currentTermKey = []byte(currentTermStableKey)
 // bootstrapMarker is a completion fence independent of bbolt. It distinguishes
 // a fresh directory from one whose Raft database or snapshots disappeared.
 type bootstrapMarker struct {
-	Engine        string         `json:"engine"`
-	FormatVersion uint32         `json:"format_version"`
-	ClusterID     string         `json:"cluster_id"`
-	NodeID        string         `json:"node_id"`
-	State         bootstrapState `json:"state"`
+	Engine              string         `json:"engine"`
+	FormatVersion       uint32         `json:"format_version"`
+	ClusterID           string         `json:"cluster_id"`
+	NodeID              string         `json:"node_id"`
+	PeerNodeID          string         `json:"peer_node_id,omitempty"`
+	Incarnation         string         `json:"incarnation,omitempty"`
+	Epoch               uint64         `json:"epoch,omitempty"`
+	GroupID             string         `json:"group_id,omitempty"`
+	Generation          uint64         `json:"generation,omitempty"`
+	ConfigurationSHA256 string         `json:"configuration_sha256,omitempty"`
+	State               bootstrapState `json:"state"`
 }
 
 type bootstrapState string
@@ -63,6 +69,9 @@ func prepareBootstrap(dir string, identity Identity, store *raftstore.Store,
 	snapshotList, err := snapshots.List()
 	if err != nil {
 		return bootstrapDecision{}, bootstrapInconsistent("list snapshots: %v", err)
+	}
+	if err := validateDurableConfigurations(store, identity); err != nil {
+		return bootstrapDecision{}, err
 	}
 	hasState := term > 0 || lastIndex > 0 || len(snapshotList) > 0
 
@@ -121,7 +130,12 @@ func prepareBootstrap(dir string, identity Identity, store *raftstore.Store,
 				"first durable log is not the bootstrap configuration: index=%d term=%d type=%d",
 				first.Index, first.Term, first.Type)
 		}
-		if got := raft.DecodeConfiguration(first.Data); !sameConfiguration(got, want) {
+		got, err := decodeStaticConfiguration(first.Data)
+		if err != nil {
+			return bootstrapDecision{}, fmt.Errorf(
+				"%w: decode initializing bootstrap configuration: %v", ErrConfiguration, err)
+		}
+		if !sameConfiguration(got, want) {
 			return bootstrapDecision{}, fmt.Errorf(
 				"%w: initializing bootstrap configuration does not match Options.Members",
 				ErrConfiguration)
@@ -170,11 +184,16 @@ func loadBootstrapMarker(dir string, identity Identity) (bootstrapMarker, bool, 
 		return zero, false, bootstrapInconsistent("trailing %s data: %v", bootstrapStateFile, err)
 	}
 	if marker.Engine != identity.Engine || marker.FormatVersion != identity.FormatVersion ||
-		marker.ClusterID != identity.ClusterID || marker.NodeID != identity.NodeID {
+		marker.ClusterID != identity.ClusterID || marker.NodeID != identity.NodeID ||
+		marker.PeerNodeID != identity.PeerNodeID || marker.Incarnation != identity.Incarnation ||
+		marker.Epoch != identity.Epoch || marker.GroupID != identity.GroupID ||
+		marker.Generation != identity.Generation ||
+		!sameDigest(marker.ConfigurationSHA256, identity.ConfigurationSHA256) {
 		return zero, false, bootstrapInconsistent(
-			"%s identity engine=%q format=%d cluster=%q node=%q does not match %+v",
+			"%s identity engine=%q format=%d cluster=%q node=%q peer=%q incarnation=%q epoch=%d group=%q generation=%d config=%q does not match %+v",
 			bootstrapStateFile, marker.Engine, marker.FormatVersion,
-			marker.ClusterID, marker.NodeID, identity)
+			marker.ClusterID, marker.NodeID, marker.PeerNodeID, marker.Incarnation,
+			marker.Epoch, marker.GroupID, marker.Generation, marker.ConfigurationSHA256, identity)
 	}
 	if marker.State != bootstrapStateInitial && marker.State != bootstrapStateCompleted {
 		return zero, false, bootstrapInconsistent("unknown %s state %q",
@@ -188,15 +207,25 @@ func writeBootstrapMarker(dir string, identity Identity, state bootstrapState) e
 		return fmt.Errorf("invalid bootstrap state %q", state)
 	}
 	marker := bootstrapMarker{
-		Engine:        identity.Engine,
-		FormatVersion: identity.FormatVersion,
-		ClusterID:     identity.ClusterID,
-		NodeID:        identity.NodeID,
-		State:         state,
+		Engine:              identity.Engine,
+		FormatVersion:       identity.FormatVersion,
+		ClusterID:           identity.ClusterID,
+		NodeID:              identity.NodeID,
+		PeerNodeID:          identity.PeerNodeID,
+		Incarnation:         identity.Incarnation,
+		Epoch:               identity.Epoch,
+		GroupID:             identity.GroupID,
+		Generation:          identity.Generation,
+		ConfigurationSHA256: identity.ConfigurationSHA256,
+		State:               state,
 	}
 	raw, err := json.Marshal(marker)
 	if err != nil {
 		return fmt.Errorf("encode marker: %w", err)
+	}
+	if len(raw) > maxBootstrapStateBytes {
+		return fmt.Errorf("encoded %s is %d bytes, limit %d",
+			bootstrapStateFile, len(raw), maxBootstrapStateBytes)
 	}
 	path := filepath.Join(dir, bootstrapStateFile)
 	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {

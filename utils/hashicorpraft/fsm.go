@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	snapshotPayloadVersion uint32 = 1
-	maxSnapshotHeaderBytes int    = 64 << 10
+	snapshotPayloadVersion       uint32 = 2
+	legacySnapshotPayloadVersion uint32 = 1
+	maxSnapshotHeaderBytes       int    = 64 << 10
 	// snapshotWriteSlack permits the fixed prefix, JSON header, and small
 	// encoding overhead above MaxSnapshotBytes while keeping writes bounded.
 	snapshotWriteSlack int64 = 4096
@@ -44,29 +45,42 @@ var (
 
 // SnapshotMeta is explicit metadata carried inside every adapter snapshot.
 // NodeID identifies the producer and may differ from the receiver when a
-// follower installs a snapshot. The payload itself is opaque to this package
-// and belongs to the injected Authority Capture/Restore callbacks.
+// follower installs a snapshot. Every other identity and configuration field
+// must match the destination engine exactly. The payload itself is opaque to
+// this package and belongs to the injected Authority Capture/Restore callbacks.
 type SnapshotMeta struct {
-	Engine        string
-	FormatVersion uint32
-	ClusterID     string
-	NodeID        string
-	AppliedIndex  uint64
-	AppliedTerm   uint64
-	CapturedUnix  int64
+	Engine              string
+	FormatVersion       uint32
+	ClusterID           string
+	NodeID              string
+	PeerNodeID          string
+	Incarnation         string
+	Epoch               uint64
+	GroupID             string
+	Generation          uint64
+	ConfigurationSHA256 string
+	AppliedIndex        uint64
+	AppliedTerm         uint64
+	CapturedUnix        int64
 }
 
 type snapshotEnvelope struct {
-	Engine         string `json:"engine"`
-	FormatVersion  uint32 `json:"format_version"`
-	PayloadVersion uint32 `json:"payload_version"`
-	ClusterID      string `json:"cluster_id"`
-	NodeID         string `json:"node_id"`
-	AppliedIndex   uint64 `json:"applied_index"`
-	AppliedTerm    uint64 `json:"applied_term"`
-	CapturedUnix   int64  `json:"captured_unix"`
-	PayloadLength  uint64 `json:"payload_length"`
-	PayloadSHA256  string `json:"payload_sha256"`
+	Engine              string `json:"engine"`
+	FormatVersion       uint32 `json:"format_version"`
+	PayloadVersion      uint32 `json:"payload_version"`
+	ClusterID           string `json:"cluster_id"`
+	NodeID              string `json:"node_id"`
+	PeerNodeID          string `json:"peer_node_id"`
+	Incarnation         string `json:"incarnation"`
+	Epoch               uint64 `json:"epoch"`
+	GroupID             string `json:"group_id"`
+	Generation          uint64 `json:"generation"`
+	ConfigurationSHA256 string `json:"configuration_sha256"`
+	AppliedIndex        uint64 `json:"applied_index"`
+	AppliedTerm         uint64 `json:"applied_term"`
+	CapturedUnix        int64  `json:"captured_unix"`
+	PayloadLength       uint64 `json:"payload_length"`
+	PayloadSHA256       string `json:"payload_sha256"`
 }
 
 type callbackFSM struct {
@@ -185,9 +199,16 @@ func (f *callbackFSM) validateSnapshot(meta SnapshotMeta) error {
 		return fmt.Errorf("%w: engine=%q format=%d", ErrSnapshotIdentity,
 			meta.Engine, meta.FormatVersion)
 	}
-	if meta.ClusterID != f.identity.ClusterID {
-		return fmt.Errorf("%w: snapshot cluster=%q local cluster=%q",
-			ErrSnapshotIdentity, meta.ClusterID, f.identity.ClusterID)
+	if meta.ClusterID != f.identity.ClusterID || meta.PeerNodeID != f.identity.PeerNodeID ||
+		meta.Incarnation != f.identity.Incarnation || meta.Epoch != f.identity.Epoch ||
+		meta.GroupID != f.identity.GroupID || meta.Generation != f.identity.Generation ||
+		!sameDigest(meta.ConfigurationSHA256, f.identity.ConfigurationSHA256) {
+		return fmt.Errorf("%w: snapshot static identity group=%q generation=%d cluster=%q peer=%q incarnation=%q epoch=%d config=%q does not match local group=%q generation=%d cluster=%q peer=%q incarnation=%q epoch=%d config=%q",
+			ErrSnapshotIdentity,
+			meta.GroupID, meta.Generation, meta.ClusterID, meta.PeerNodeID,
+			meta.Incarnation, meta.Epoch, meta.ConfigurationSHA256,
+			f.identity.GroupID, f.identity.Generation, f.identity.ClusterID, f.identity.PeerNodeID,
+			f.identity.Incarnation, f.identity.Epoch, f.identity.ConfigurationSHA256)
 	}
 	if meta.NodeID == "" {
 		return fmt.Errorf("%w: snapshot has no producer node id", ErrSnapshotIdentity)
@@ -224,16 +245,22 @@ func (s *callbackSnapshot) Release() {
 func encodeSnapshot(meta SnapshotMeta, payload []byte) ([]byte, error) {
 	sum := sha256.Sum256(payload)
 	envelope := snapshotEnvelope{
-		Engine:         meta.Engine,
-		FormatVersion:  meta.FormatVersion,
-		PayloadVersion: snapshotPayloadVersion,
-		ClusterID:      meta.ClusterID,
-		NodeID:         meta.NodeID,
-		AppliedIndex:   meta.AppliedIndex,
-		AppliedTerm:    meta.AppliedTerm,
-		CapturedUnix:   meta.CapturedUnix,
-		PayloadLength:  uint64(len(payload)),
-		PayloadSHA256:  hex.EncodeToString(sum[:]),
+		Engine:              meta.Engine,
+		FormatVersion:       meta.FormatVersion,
+		PayloadVersion:      snapshotPayloadVersion,
+		ClusterID:           meta.ClusterID,
+		NodeID:              meta.NodeID,
+		PeerNodeID:          meta.PeerNodeID,
+		Incarnation:         meta.Incarnation,
+		Epoch:               meta.Epoch,
+		GroupID:             meta.GroupID,
+		Generation:          meta.Generation,
+		ConfigurationSHA256: meta.ConfigurationSHA256,
+		AppliedIndex:        meta.AppliedIndex,
+		AppliedTerm:         meta.AppliedTerm,
+		CapturedUnix:        meta.CapturedUnix,
+		PayloadLength:       uint64(len(payload)),
+		PayloadSHA256:       hex.EncodeToString(sum[:]),
 	}
 	header, err := json.Marshal(envelope)
 	if err != nil {
@@ -278,6 +305,9 @@ func decodeSnapshot(reader io.Reader, maxPayload int64) (SnapshotMeta, []byte, e
 		}
 		return zero, nil, fmt.Errorf("%w: trailing header data: %v", ErrSnapshotIntegrity, err)
 	}
+	if envelope.PayloadVersion == legacySnapshotPayloadVersion {
+		return zero, nil, fmt.Errorf("%w: legacy payload version 1 does not bind group/configuration identity", ErrSnapshotIdentity)
+	}
 	if envelope.PayloadVersion != snapshotPayloadVersion {
 		return zero, nil, fmt.Errorf("%w: payload version %d", ErrSnapshotIdentity, envelope.PayloadVersion)
 	}
@@ -300,13 +330,19 @@ func decodeSnapshot(reader io.Reader, maxPayload int64) (SnapshotMeta, []byte, e
 		return zero, nil, fmt.Errorf("%w: payload checksum", ErrSnapshotIntegrity)
 	}
 	meta := SnapshotMeta{
-		Engine:        envelope.Engine,
-		FormatVersion: envelope.FormatVersion,
-		ClusterID:     envelope.ClusterID,
-		NodeID:        envelope.NodeID,
-		AppliedIndex:  envelope.AppliedIndex,
-		AppliedTerm:   envelope.AppliedTerm,
-		CapturedUnix:  envelope.CapturedUnix,
+		Engine:              envelope.Engine,
+		FormatVersion:       envelope.FormatVersion,
+		ClusterID:           envelope.ClusterID,
+		NodeID:              envelope.NodeID,
+		PeerNodeID:          envelope.PeerNodeID,
+		Incarnation:         envelope.Incarnation,
+		Epoch:               envelope.Epoch,
+		GroupID:             envelope.GroupID,
+		Generation:          envelope.Generation,
+		ConfigurationSHA256: envelope.ConfigurationSHA256,
+		AppliedIndex:        envelope.AppliedIndex,
+		AppliedTerm:         envelope.AppliedTerm,
+		CapturedUnix:        envelope.CapturedUnix,
 	}
 	return meta, payload, nil
 }

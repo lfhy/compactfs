@@ -16,22 +16,32 @@ TCP transport 与 Raft 状态机。
 每次 `Open` 绑定同目录的 `engine-identity.json` 与以下状态：
 
 - `engine=hashicorp-raft-v1`
-- `format_version=1`
-- 精确的 `cluster_id`、`node_id`
+- `format_version=2`
+- 精确的 `cluster_id`、`node_id`、`peer_node_id`、`incarnation`、
+  `epoch`、`group_id`、`generation`
+- 静态 voter 配置的 SHA-256
+
+`node_id` 必须不同于 `peer_node_id`，epoch 与 generation 必须非零。成员摘要由包内
+根据 `Options.Members` 计算：按 server ID 排序后，对 suffrage、ID、address 的
+确定性 JSON 取 SHA-256；调用方不能自行提供摘要。重开必须精确匹配全部字段。同一
+目录中的 generation 不能回退；跨目录的全局单调递增仍需后续持久迁移 manifest 或
+认证 transport 保证。
 
 首次创建在 Linux 目录 `flock` 下写同目录临时文件，调用文件 `fsync` 后用
 `link(2)` 原子发布，再同步父目录。marker 不能覆盖；未知字段、尾随 JSON、
-symlink/非普通文件、未知 engine/format 或身份不匹配均拒绝。目录已有
-`raft.db`/`snapshots/`/`bootstrap-state.json` 但缺 identity marker 时同样
-fail closed，避免把旧状态误认作新引擎。
+symlink/非普通文件、未知 engine/format 或身份不匹配均拒绝。format v1 可由
+`LoadIdentity` 读取用于诊断，但 `EnsureIdentity`/`Open` 返回 `ErrIdentityLegacy`，
+不会原地升级。目录已有 `raft.db`/`snapshots/`/`bootstrap-state.json` 但缺
+identity marker 时同样 fail closed，避免把旧状态误认作新引擎。
 
 目录锁目前只有 Linux 实现；其他平台显式拒绝，而不是退化成进程内锁。
 
 ## Bootstrap 完成围栏与半失败恢复
 
-同目录新增独立、原子的 `bootstrap-state.json`，显式记录 engine、format、
-cluster、node 与 `initializing` / `complete` 状态。文件使用同目录 temp、文件
-`fsync`、`rename` 和目录 `fsync` 发布，不依赖 bbolt 内部可见性。
+同目录新增独立、原子的 `bootstrap-state.json`，显式记录与 identity 相同的
+engine、format、cluster、node、peer、incarnation、epoch、group、generation、
+configuration digest 与 `initializing` / `complete` 状态。文件使用同目录 temp、
+文件 `fsync`、`rename` 和目录 `fsync` 发布，不依赖 bbolt 内部可见性。
 
 启动协议为：
 
@@ -58,7 +68,14 @@ cluster、node 与 `initializing` / `complete` 状态。文件使用同目录 te
 `Start` 拥有 bbolt store、TCP transport、文件 snapshot store 和单个上游
 Raft 实例。全新 store 用 `BootstrapCluster` 固化 `Options.Members` 的静态
 voter；`Open` 会复制成员切片。已有 store 不重复 bootstrap，并读取持久配置
-逐成员核对。动态 `AddVoter`/`RemoveServer`、TLS、ACL 和集群身份迁移不在当前
+逐成员核对。传给上游的 `LogStore` 会校验配置日志的成员摘要与 identity 完全
+一致；`StoreLogs` 先验证整个 AppendEntries 批次，再原子委托写入，任一错误
+配置或 deprecated add/remove peer 都会使整批不落盘。配置解码对上游 panic 型
+helper 做 recover，并要求重新编码字节等于输入。上游 `NewRaft` 遇 `GetLog`
+错误会 panic，因此启动前会扫描全部持久日志，拒绝历史错配置后跟最新正确配置
+的绕过。它能拒绝不同成员集的跨组配置，但标准 `LogConfiguration` 不含
+group/generation；同一成员集的不同组仍需要后续认证 transport/group fence
+才能区分。动态 `AddVoter`/`RemoveServer`、TLS、ACL 和集群身份迁移不在当前
 范围。
 
 `Shutdown(ctx)`/`Close` 是单次、不可复用的关闭路径。等待超时只结束本次等待，
@@ -90,15 +107,21 @@ Capture 在上游 FSM snapshot 串行点运行，返回后复制 payload。每�
 包含显式 envelope：
 
 ```text
-engine, format_version, payload_version,
+engine, format_version, payload_version=2,
 cluster_id, producer_node_id,
+peer_node_id, incarnation, epoch, group_id, generation,
+configuration_sha256,
 applied_index, applied_term, captured_unix,
 payload_length, payload_sha256
 ```
 
-durable snapshot store 在发布到上游文件 store 前验证 envelope，并核对 envelope
-index/term 与 Raft snapshot metadata；恢复时 FSM 再验证一次。截断、尾随字节、
-未知格式、其他 cluster、缺失 producer、错误长度/checksum 和回退均拒绝。
+producer node 是 snapshot 来源，允许不同于接收者；其 cluster、peer、
+incarnation、epoch、group、generation 与静态配置摘要必须逐项等于本地 identity。
+durable snapshot store 在发布或打开时还核对上游 snapshot metadata 的
+configuration index 非零、配置摘要一致，以及 envelope index/term 与 Raft snapshot
+metadata 一致；恢复时 FSM 再验证一次。截断、尾随字节、未知格式、错误长度/
+checksum、回退或任一静态字段不匹配均拒绝。payload v1 没有 group/config 绑定，
+显式返回 `ErrSnapshotIdentity`，不会静默恢复。
 
 envelope、checksum、identity 与 regression 检查发生在调用应用 Restore 之前，
 失败没有修改应用状态，因此仍可尝试更旧 snapshot。应用 Restore callback 返回
@@ -116,15 +139,15 @@ GiB，header 上限 64 KiB。这不是大状态 Authority 镜像的容量证明�
 
 ```text
 CGO_ENABLED=0 GOWORK=off go test ./utils/hashicorpraft ./utils/raftstore -count=1 -timeout=180s
-ok  github.com/lfhy/compactfs/utils/hashicorpraft  2.762s
-ok  github.com/lfhy/compactfs/utils/raftstore      0.585s
+ok  github.com/lfhy/compactfs/utils/hashicorpraft  2.641s
+ok  github.com/lfhy/compactfs/utils/raftstore      0.514s
 ```
 
 race：
 
 ```text
 CGO_ENABLED=1 GOWORK=off go test -race ./utils/hashicorpraft -count=1 -timeout=180s
-ok  github.com/lfhy/compactfs/utils/hashicorpraft  4.587s
+ok  github.com/lfhy/compactfs/utils/hashicorpraft  4.844s
 ```
 
 交叉构建：
@@ -148,14 +171,23 @@ CGO_ENABLED=0 GOWORK=off GOOS=windows GOARCH=amd64 go build ./utils/hashicorpraf
   本地状态后重开，强制从 snapshot Restore 并核对 index/term 与全部数据。它不
   冒充三进程 snapshot 安装故障矩阵。
 
-确定性失败路径覆盖还包括：只在 term 写入后中断的 bootstrap 恢复、已有配置
-日志的 initializing 修复、complete marker 与 term/snapshot/log 丢失拒绝、
-snapshot-only 完全压缩状态接受、污染/身份错误 marker 拒绝、proposal 关闭与
-leadership-lost 的 indeterminate 分类、已提交 Apply error，以及 Restore
-callback 失败后 FSM/Node poison。
+确定性失败路径覆盖还包括：identity 摘要排序无关但绑定每个静态字段、v1 identity
+只读诊断且拒绝原地升级、generation 不能在同一目录回退、bootstrap marker 每个
+静态字段不匹配即拒绝、AppendEntries 配置批次遇到错组/非静态成员时不部分落盘、
+snapshot payload v1/未知版本与每个 group/configuration 字段不匹配在 Restore
+callback 前失败、durable snapshot store 的错配置/错组在发布前拒绝，以及只在
+term 写入后中断的 bootstrap 恢复、已有配置日志的 initializing 修复、complete
+marker 与 term/snapshot/log 丢失拒绝、snapshot-only 完全压缩状态接受、污染/
+身份错误 marker 拒绝、proposal 关闭与 leadership-lost 的 indeterminate 分类、
+已提交 Apply error，以及 Restore callback 失败后 FSM/Node poison。
 
 测试清理所有自有进程，不使用 mock。该覆盖不等同于物理掉电、torn write、
 控制器缓存重排、跨物理主机网络分区或动态成员变更。
+
+最终变更在 `d8c15e8` 的 `git archive` 干净副本叠加 `utils/hashicorpraft` 后复核：
+目标包与 `utils/raftstore` 普通测试 `2.521s`/`0.747s`，race `4.551s`，整仓
+`go test -p=2 ./...`、`go vet ./...`、Pure Go build 与 Linux/Windows/Darwin
+目标编译均通过。该状态仍不等于生产 Authority 接线验收。
 
 ## 后续接线条件
 

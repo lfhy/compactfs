@@ -8,20 +8,40 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/hashicorp/raft"
 )
 
+func testIdentitySpec(clusterID, nodeID string) IdentitySpec {
+	return IdentitySpec{
+		ClusterID:   clusterID,
+		NodeID:      nodeID,
+		PeerNodeID:  "raft:" + clusterID,
+		Incarnation: "incarnation-1",
+		Epoch:       7,
+		GroupID:     "group-1",
+		Generation:  1,
+		Members: []Member{{
+			ID: nodeID, Address: "127.0.0.1:12345",
+		}},
+	}
+}
+
 func TestEngineIdentityCreateReopenAndMismatch(t *testing.T) {
 	dir := t.TempDir()
-	identity, err := EnsureIdentity(dir, "cluster-a", "node-a")
+	spec := testIdentitySpec("cluster-a", "node-a")
+	identity, err := EnsureIdentity(dir, spec)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if identity.Engine != EngineName || identity.FormatVersion != FormatVersion ||
-		identity.ClusterID != "cluster-a" || identity.NodeID != "node-a" {
+		identity.ClusterID != "cluster-a" || identity.NodeID != "node-a" ||
+		identity.PeerNodeID != "raft:cluster-a" || identity.Incarnation != "incarnation-1" ||
+		identity.Epoch != 7 || identity.GroupID != "group-1" || identity.Generation != 1 ||
+		identity.ConfigurationSHA256 == "" {
 		t.Fatalf("identity=%+v", identity)
 	}
 	info, err := os.Stat(filepath.Join(dir, identityFile))
@@ -31,7 +51,7 @@ func TestEngineIdentityCreateReopenAndMismatch(t *testing.T) {
 	if got := info.Mode().Perm(); got != 0o600 {
 		t.Fatalf("identity mode=%o, want 600", got)
 	}
-	reopened, err := EnsureIdentity(dir, "cluster-a", "node-a")
+	reopened, err := EnsureIdentity(dir, spec)
 	if err != nil || reopened != identity {
 		t.Fatalf("reopen=%+v err=%v", reopened, err)
 	}
@@ -40,20 +60,147 @@ func TestEngineIdentityCreateReopenAndMismatch(t *testing.T) {
 		t.Fatalf("load=%+v err=%v", loaded, err)
 	}
 
-	if _, err := EnsureIdentity(dir, "cluster-b", "node-a"); !errors.Is(err, ErrIdentity) {
+	clusterMismatch := spec
+	clusterMismatch.ClusterID = "cluster-b"
+	clusterMismatch.PeerNodeID = "raft:cluster-b"
+	if _, err := EnsureIdentity(dir, clusterMismatch); !errors.Is(err, ErrIdentity) {
 		t.Fatalf("cluster mismatch err=%v", err)
 	}
-	if _, err := EnsureIdentity(dir, "cluster-a", "node-b"); !errors.Is(err, ErrIdentity) {
+	nodeMismatch := spec
+	nodeMismatch.NodeID = "node-b"
+	nodeMismatch.Members = []Member{{ID: "node-b", Address: "127.0.0.1:12345"}}
+	if _, err := EnsureIdentity(dir, nodeMismatch); !errors.Is(err, ErrIdentity) {
 		t.Fatalf("node mismatch err=%v", err)
+	}
+	generationMismatch := spec
+	generationMismatch.Generation++
+	if _, err := EnsureIdentity(dir, generationMismatch); !errors.Is(err, ErrIdentity) {
+		t.Fatalf("generation mismatch err=%v", err)
+	}
+	groupMismatch := spec
+	groupMismatch.GroupID = "group-2"
+	if _, err := EnsureIdentity(dir, groupMismatch); !errors.Is(err, ErrIdentity) {
+		t.Fatalf("group mismatch err=%v", err)
+	}
+	peerMismatch := spec
+	peerMismatch.PeerNodeID = "raft:other-cluster"
+	if _, err := EnsureIdentity(dir, peerMismatch); !errors.Is(err, ErrIdentity) {
+		t.Fatalf("peer mismatch err=%v", err)
+	}
+	incarnationMismatch := spec
+	incarnationMismatch.Incarnation = "incarnation-2"
+	if _, err := EnsureIdentity(dir, incarnationMismatch); !errors.Is(err, ErrIdentity) {
+		t.Fatalf("incarnation mismatch err=%v", err)
+	}
+	epochMismatch := spec
+	epochMismatch.Epoch++
+	if _, err := EnsureIdentity(dir, epochMismatch); !errors.Is(err, ErrIdentity) {
+		t.Fatalf("epoch mismatch err=%v", err)
+	}
+	memberMismatch := spec
+	memberMismatch.Members = []Member{{ID: "node-a", Address: "127.0.0.1:54321"}}
+	if _, err := EnsureIdentity(dir, memberMismatch); !errors.Is(err, ErrIdentity) {
+		t.Fatalf("member mismatch err=%v", err)
+	}
+}
+
+func TestEngineIdentityGenerationCannotRegressInPlace(t *testing.T) {
+	dir := t.TempDir()
+	spec := testIdentitySpec("c", "n")
+	spec.Generation = 2
+	if _, err := EnsureIdentity(dir, spec); err != nil {
+		t.Fatal(err)
+	}
+	older := spec
+	older.Generation--
+	if _, err := EnsureIdentity(dir, older); !errors.Is(err, ErrIdentity) {
+		t.Fatalf("older generation err=%v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, identityFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := decodeIdentity(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Generation != 2 {
+		t.Fatalf("generation was changed to %d", loaded.Generation)
+	}
+}
+
+func TestIdentityV2RequiresCompleteStaticBinding(t *testing.T) {
+	base := testIdentitySpec("c", "n")
+	cases := []struct {
+		name   string
+		mutate func(*IdentitySpec)
+	}{
+		{"cluster", func(spec *IdentitySpec) { spec.ClusterID = "" }},
+		{"node", func(spec *IdentitySpec) { spec.NodeID = "" }},
+		{"peer", func(spec *IdentitySpec) { spec.PeerNodeID = "" }},
+		{"same-node-peer", func(spec *IdentitySpec) { spec.PeerNodeID = spec.NodeID }},
+		{"incarnation", func(spec *IdentitySpec) { spec.Incarnation = "" }},
+		{"epoch", func(spec *IdentitySpec) { spec.Epoch = 0 }},
+		{"group", func(spec *IdentitySpec) { spec.GroupID = "" }},
+		{"generation", func(spec *IdentitySpec) { spec.Generation = 0 }},
+		{"members", func(spec *IdentitySpec) { spec.Members = nil }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := base
+			tc.mutate(&spec)
+			if _, err := identityFromSpec(spec); !errors.Is(err, ErrIdentity) {
+				t.Fatalf("identityFromSpec err=%v", err)
+			}
+		})
+	}
+}
+
+func TestIdentityCreationRejectsMarkerOverReadLimit(t *testing.T) {
+	dir := t.TempDir()
+	spec := testIdentitySpec("c", "n")
+	spec.GroupID = strings.Repeat("g", maxIdentityBytes)
+	if _, err := EnsureIdentity(dir, spec); !errors.Is(err, ErrIdentity) {
+		t.Fatalf("oversized identity err=%v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, identityFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("oversized identity left marker: %v", err)
+	}
+}
+
+func TestLegacyEngineIdentityV1LoadsButCannotBeReused(t *testing.T) {
+	dir := t.TempDir()
+	const legacy = `{"engine":"hashicorp-raft-v1","format_version":1,"cluster_id":"c","node_id":"n"}`
+	if err := os.WriteFile(filepath.Join(dir, identityFile), []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadIdentity(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.FormatVersion != legacyFormatVersion || loaded.ClusterID != "c" || loaded.NodeID != "n" {
+		t.Fatalf("legacy identity=%+v", loaded)
+	}
+	if _, err := EnsureIdentity(dir, testIdentitySpec("c", "n")); !errors.Is(err, ErrIdentityLegacy) ||
+		!errors.Is(err, ErrIdentity) {
+		t.Fatalf("legacy upgrade error=%v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, identityFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != legacy {
+		t.Fatalf("legacy marker was changed: %q", raw)
 	}
 }
 
 func TestEngineIdentityRejectsUnknownFormatWithoutChangingMarker(t *testing.T) {
 	cases := map[string]string{
-		"format": `{"engine":"hashicorp-raft-v1","format_version":2,"cluster_id":"c","node_id":"n"}`,
-		"engine": `{"engine":"hashicorp-raft-v2","format_version":1,"cluster_id":"c","node_id":"n"}`,
-		"extra":  `{"engine":"hashicorp-raft-v1","format_version":1,"cluster_id":"c","node_id":"n","x":1}`,
-		"empty":  ``,
+		"format":    `{"engine":"hashicorp-raft-v1","format_version":99,"cluster_id":"c","node_id":"n"}`,
+		"engine":    `{"engine":"hashicorp-raft-v2","format_version":1,"cluster_id":"c","node_id":"n"}`,
+		"v2-fields": `{"engine":"hashicorp-raft-v1","format_version":1,"cluster_id":"c","node_id":"n","group_id":"g","generation":1}`,
+		"extra":     `{"engine":"hashicorp-raft-v1","format_version":1,"cluster_id":"c","node_id":"n","x":1}`,
+		"empty":     ``,
 	}
 	for name, contents := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -62,7 +209,7 @@ func TestEngineIdentityRejectsUnknownFormatWithoutChangingMarker(t *testing.T) {
 			if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := EnsureIdentity(dir, "c", "n"); !errors.Is(err, ErrIdentityUnknown) {
+			if _, err := EnsureIdentity(dir, testIdentitySpec("c", "n")); !errors.Is(err, ErrIdentityUnknown) {
 				t.Fatalf("err=%v", err)
 			}
 			raw, err := os.ReadFile(path)
@@ -81,7 +228,7 @@ func TestEngineIdentityRejectsStateWithoutMarker(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, storeFileName), []byte("existing bbolt"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := EnsureIdentity(dir, "c", "n"); !errors.Is(err, ErrIdentityUnknown) {
+	if _, err := EnsureIdentity(dir, testIdentitySpec("c", "n")); !errors.Is(err, ErrIdentityUnknown) {
 		t.Fatalf("err=%v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, identityFile)); !errors.Is(err, os.ErrNotExist) {
@@ -99,7 +246,7 @@ func TestEngineIdentityRejectsSymlinkMarker(t *testing.T) {
 	if err := os.Symlink(target, filepath.Join(dir, identityFile)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := EnsureIdentity(dir, "c", "n"); !errors.Is(err, ErrIdentityUnknown) {
+	if _, err := EnsureIdentity(dir, testIdentitySpec("c", "n")); !errors.Is(err, ErrIdentityUnknown) {
 		t.Fatalf("symlink marker err=%v", err)
 	}
 }
@@ -115,12 +262,14 @@ func TestEnsureIdentityConcurrentCreation(t *testing.T) {
 		go func() {
 			defer wait.Done()
 			<-start
-			identity, err := EnsureIdentity(dir, "c", "n")
-			if err == nil && identity != (Identity{
-				Engine: EngineName, FormatVersion: FormatVersion,
-				ClusterID: "c", NodeID: "n",
-			}) {
-				err = errors.New("unexpected identity")
+			identity, err := EnsureIdentity(dir, testIdentitySpec("c", "n"))
+			if err == nil {
+				want, wantErr := identityFromSpec(testIdentitySpec("c", "n"))
+				if wantErr != nil {
+					err = wantErr
+				} else if identity != want {
+					err = errors.New("unexpected identity")
+				}
 			}
 			errs <- err
 		}()
@@ -139,8 +288,9 @@ func TestNodeOpenFailsClosedBeforeStart(t *testing.T) {
 	dir := t.TempDir()
 	member := Member{ID: "n", Address: "127.0.0.1:12345"}
 	node, err := Open(Options{
-		Dir: dir, ClusterID: "c", NodeID: "n", Bind: member.Address,
-		Members: []Member{member},
+		Dir: dir, ClusterID: "c", NodeID: "n", PeerNodeID: "raft:c",
+		Incarnation: "incarnation-1", Epoch: 7, GroupID: "group-1", Generation: 1,
+		Bind: member.Address, Members: []Member{member},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -163,7 +313,7 @@ func TestNodeOpenFailsClosedBeforeStart(t *testing.T) {
 	}
 }
 
-func TestNodeStartRejectsChangedDurableMembers(t *testing.T) {
+func TestNodeOpenRejectsChangedStaticMembers(t *testing.T) {
 	dir := t.TempDir()
 	firstAddr := testTCPAddr(t)
 	secondAddr := testTCPAddr(t)
@@ -174,7 +324,8 @@ func TestNodeStartRejectsChangedDurableMembers(t *testing.T) {
 	}
 
 	first, err := Open(Options{
-		Dir: dir, ClusterID: "cluster", NodeID: "node",
+		Dir: dir, ClusterID: "cluster", NodeID: "node", PeerNodeID: "raft:cluster",
+		Incarnation: "incarnation-1", Epoch: 7, GroupID: "group-1", Generation: 1,
 		Bind: firstAddr, Members: []Member{{ID: "node", Address: firstAddr}},
 	})
 	if err != nil {
@@ -188,15 +339,15 @@ func TestNodeStartRejectsChangedDurableMembers(t *testing.T) {
 	}
 
 	second, err := Open(Options{
-		Dir: dir, ClusterID: "cluster", NodeID: "node",
+		Dir: dir, ClusterID: "cluster", NodeID: "node", PeerNodeID: "raft:cluster",
+		Incarnation: "incarnation-1", Epoch: 7, GroupID: "group-1", Generation: 1,
 		Bind: secondAddr, Members: []Member{{ID: "node", Address: secondAddr}},
 	})
-	if err != nil {
-		t.Fatal(err)
+	if !errors.Is(err, ErrIdentity) {
+		t.Fatalf("changed static members err=%v", err)
 	}
-	defer func() { _ = second.Close() }()
-	if err := second.Start(t.Context(), hooks); !errors.Is(err, ErrConfiguration) {
-		t.Fatalf("changed durable members err=%v", err)
+	if second != nil {
+		defer func() { _ = second.Close() }()
 	}
 }
 

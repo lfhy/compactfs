@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-24 [HashiCorp Raft static-group binding](hashicorp-raft-engine-20261124.md)把 adapter identity 升为 v2，绑定 cluster/node/peer/incarnation/epoch/group/generation 与静态 voter 摘要；配置日志写入、AppendEntries 批次、历史日志扫描、snapshot 与 bootstrap marker 都逐项校验，v1 仅诊断读取并 fail closed。它仍未接生产 Authority、未提供认证 transport/迁移 manifest，同成员集跨组流量仍需 group fence。迁移前置见[Authority migration](authority-hashicorp-migration-20261124.md)。
+
 2026-11-24 [open 锁边界](server-open-lock-boundary-20261124.md)把真实 `OpenData` 移到 `Server.mu` 外：`pendingHandles` 短锁预算、最终 session epoch/closing 复核、取消清理和 `retiring` 空闲淘汰均有真实 Local/WebSocket 回归；retiring 目标上的 remove/rename/rename_entry/unlink 返回 `EAGAIN`，避免与锁外 `CloseLocal` 形成反向锁环。该证据是单机，不覆盖 Raft fencing、掉电或集群吞吐。
 
 2026-11-24 [Authority engine-neutral snapshot image](authority-snapshot-image-20261124.md)记录内存 cut、独立 `CPFSAIM1` v1 codec、weighted `CPFSAUS1` v2 adapter、raw-only journal、v1 兼容和 golden/真实 capture 字节等价；重构前 golden 为 1766 B、SHA-256 `e252ee5b...d087cc4`。它不接生产 HashiCorp/RPC，不提供发布 manifest 或跨调用分叉检测；峰值仍包含完整 journal/domain/final payload。

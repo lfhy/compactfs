@@ -26,6 +26,12 @@ func newCallbackSnapshotStore(delegate *raft.FileSnapshotStore, fsm *callbackFSM
 func (s *callbackSnapshotStore) Create(version raft.SnapshotVersion, index, term uint64,
 	configuration raft.Configuration, configurationIndex uint64,
 	trans raft.Transport) (raft.SnapshotSink, error) {
+	if configurationIndex == 0 {
+		return nil, fmt.Errorf("%w: snapshot configuration index is zero", ErrConfiguration)
+	}
+	if err := validateConfigurationIdentity(configuration, s.fsm.identity); err != nil {
+		return nil, fmt.Errorf("%w: reject snapshot configuration before publication", err)
+	}
 	sink, err := s.delegate.Create(version, index, term, configuration, configurationIndex, trans)
 	if err != nil {
 		return nil, err
@@ -41,6 +47,14 @@ func (s *callbackSnapshotStore) Open(id string) (*raft.SnapshotMeta, io.ReadClos
 	meta, reader, err := s.delegate.Open(id)
 	if err != nil {
 		return nil, nil, err
+	}
+	if meta.ConfigurationIndex == 0 {
+		_ = reader.Close()
+		return nil, nil, fmt.Errorf("%w: durable snapshot has no configuration index", ErrConfiguration)
+	}
+	if err := validateConfigurationIdentity(meta.Configuration, s.fsm.identity); err != nil {
+		_ = reader.Close()
+		return nil, nil, fmt.Errorf("%w: durable snapshot configuration", err)
 	}
 	limit := s.fsm.maxSnapshotBytes + int64(maxSnapshotHeaderBytes) + snapshotWriteSlack
 	if meta.Size < 0 || meta.Size > limit {
@@ -140,13 +154,19 @@ func (s *validatingSink) Close() error {
 	if s.rawCapture {
 		var err error
 		meta := SnapshotMeta{
-			Engine:        EngineName,
-			FormatVersion: FormatVersion,
-			ClusterID:     s.fsm.identity.ClusterID,
-			NodeID:        s.fsm.identity.NodeID,
-			AppliedIndex:  s.index,
-			AppliedTerm:   s.term,
-			CapturedUnix:  time.Now().Unix(),
+			Engine:              EngineName,
+			FormatVersion:       FormatVersion,
+			ClusterID:           s.fsm.identity.ClusterID,
+			NodeID:              s.fsm.identity.NodeID,
+			PeerNodeID:          s.fsm.identity.PeerNodeID,
+			Incarnation:         s.fsm.identity.Incarnation,
+			Epoch:               s.fsm.identity.Epoch,
+			GroupID:             s.fsm.identity.GroupID,
+			Generation:          s.fsm.identity.Generation,
+			ConfigurationSHA256: s.fsm.identity.ConfigurationSHA256,
+			AppliedIndex:        s.index,
+			AppliedTerm:         s.term,
+			CapturedUnix:        time.Now().Unix(),
 		}
 		if err := s.fsm.validateSnapshot(meta); err != nil {
 			_ = s.sink.Cancel()

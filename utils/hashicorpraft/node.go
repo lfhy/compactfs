@@ -66,14 +66,21 @@ type Hooks struct {
 }
 
 // Options describes one local static-voter node. Dir must already exist and
-// becomes the home of the identity marker, bbolt store, and snapshots.
+// becomes the home of the identity marker, bbolt store, and snapshots. The
+// static-group identity is intentionally explicit: GroupID, Generation,
+// PeerNodeID, Incarnation, and Epoch are all required.
 type Options struct {
-	Dir       string
-	ClusterID string
-	NodeID    string
-	Bind      string
-	Advertise string
-	Members   []Member
+	Dir         string
+	ClusterID   string
+	NodeID      string
+	PeerNodeID  string
+	Incarnation string
+	Epoch       uint64
+	GroupID     string
+	Generation  uint64
+	Bind        string
+	Advertise   string
+	Members     []Member
 
 	Timeout           time.Duration
 	HeartbeatTimeout  time.Duration
@@ -156,12 +163,25 @@ func Open(opts Options) (*Node, error) {
 		return nil, fmt.Errorf("hashicorpraft: local node %q at %q is not the advertised static member",
 			opts.NodeID, opts.Advertise)
 	}
-	identity, err := EnsureIdentity(opts.Dir, opts.ClusterID, opts.NodeID)
+	identity, err := EnsureIdentity(opts.Dir, opts.identitySpec())
 	if err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Node{opts: opts, identity: identity, lifecycle: ctx, cancel: cancel}, nil
+}
+
+func (opts Options) identitySpec() IdentitySpec {
+	return IdentitySpec{
+		ClusterID:   opts.ClusterID,
+		NodeID:      opts.NodeID,
+		PeerNodeID:  opts.PeerNodeID,
+		Incarnation: opts.Incarnation,
+		Epoch:       opts.Epoch,
+		GroupID:     opts.GroupID,
+		Generation:  opts.Generation,
+		Members:     opts.Members,
+	}
 }
 
 func withDefaults(opts Options) Options {
@@ -229,7 +249,7 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 	}
 	n.mu.Unlock()
 
-	identity, err := EnsureIdentity(n.opts.Dir, n.opts.ClusterID, n.opts.NodeID)
+	identity, err := EnsureIdentity(n.opts.Dir, n.opts.identitySpec())
 	if err != nil {
 		return err
 	}
@@ -246,6 +266,7 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 	if err != nil {
 		return err
 	}
+	boundStore := newStaticConfigurationLogStore(store, identity)
 	fail := func(startErr error) error {
 		_ = store.Close()
 		return startErr
@@ -281,13 +302,13 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 		return failTransport(err)
 	}
 	if decision.bootstrap {
-		if err := raft.BootstrapCluster(config, store, store, snapshotFile, trans, configuration); err != nil {
+		if err := raft.BootstrapCluster(config, boundStore, store, snapshotFile, trans, configuration); err != nil {
 			return failTransport(fmt.Errorf("hashicorpraft: bootstrap static members: %w", err))
 		}
 	}
 	fsm := newCallbackFSM(identity, hooks, n.lifecycle, n.opts.MaxSnapshotBytes)
 	snapshotStore := newCallbackSnapshotStore(snapshotFile, fsm)
-	engine, err := raft.NewRaft(config, fsm, store, store, snapshotStore, trans)
+	engine, err := raft.NewRaft(config, fsm, boundStore, store, snapshotStore, trans)
 	if err != nil {
 		return failTransport(fmt.Errorf("hashicorpraft: start raft: %w", err))
 	}

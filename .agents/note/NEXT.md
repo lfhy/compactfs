@@ -1,6 +1,8 @@
 # 恢复与下一步
 
-- 2026-11-24 `open` 状态锁边界已完成并待提交。下一步继续审查 `create_data`、remove/rename/unlink 和 `Server.handle` 中仍持 `s.mu` 跨越 core/Store/Authority 的路径；不能把单机 retiring mutation 测试外推为 Raft 写所有权或吞吐证据。
+- 2026-11-24 HashiCorp static-group binding 已完成并待提交，下一步不是直接替换生产 Raft：先补 Authority engine ID/version 与双向目录拒绝、authenticated transport bridge、Authority FSM 和持久 migration manifest。标准配置日志不含 group/generation，同成员集跨组仍需 transport/group fence。
+
+- 2026-11-24 `open` 状态锁边界已提交 `d8c15e8`。下一步继续审查 `create_data`、remove/rename/unlink 和 `Server.handle` 中仍持 `s.mu` 跨越 core/Store/Authority 的路径；不能把单机 retiring mutation 测试外推为 Raft 写所有权或吞吐证据。
 
 - 2026-11-24 Authority engine-neutral snapshot image 已实现（未提交）：weighted v2 仍逐字节兼容，`CPFSAIM1` 只作独立可选 codec，v1/base/restore 路径保留。下一步做 source-neutral 离线迁移设计时，必须另增持久 no-replace manifest/digest registry 才能发现相同 source/cut 的分叉；不得把 codec digest 当跨调用 fork 证明，也不要直接接生产 HashiCorp/RPC。
 

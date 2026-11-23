@@ -4,9 +4,11 @@ package hashicorpraft
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -20,6 +22,11 @@ func bootstrapTestOptions(dir, addr string) Options {
 		Dir:              dir,
 		ClusterID:        "bootstrap-test-cluster",
 		NodeID:           "node-1",
+		PeerNodeID:       "raft:bootstrap-test-cluster",
+		Incarnation:      "incarnation-1",
+		Epoch:            7,
+		GroupID:          "bootstrap-test-group",
+		Generation:       1,
 		Bind:             addr,
 		Members:          []Member{{ID: "node-1", Address: addr}},
 		HeartbeatTimeout: 100 * time.Millisecond,
@@ -366,6 +373,106 @@ func TestStartRejectsRaftStateWithoutBootstrapMarker(t *testing.T) {
 		t.Fatalf("state without marker err=%v", err)
 	}
 	_ = node.Close()
+}
+
+func TestStartRejectsBootstrapMarkerStaticBindingMismatch(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*bootstrapMarker)
+	}{
+		{"cluster", func(marker *bootstrapMarker) { marker.ClusterID = "other-cluster" }},
+		{"node", func(marker *bootstrapMarker) { marker.NodeID = "other-node" }},
+		{"peer", func(marker *bootstrapMarker) { marker.PeerNodeID = "raft:other-cluster" }},
+		{"incarnation", func(marker *bootstrapMarker) { marker.Incarnation = "other-incarnation" }},
+		{"epoch", func(marker *bootstrapMarker) { marker.Epoch++ }},
+		{"group", func(marker *bootstrapMarker) { marker.GroupID = "other-group" }},
+		{"generation", func(marker *bootstrapMarker) { marker.Generation++ }},
+		{"configuration", func(marker *bootstrapMarker) {
+			marker.ConfigurationSHA256 = strings.Repeat("0", 64)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			opts := bootstrapTestOptions(dir, testTCPAddr(t))
+			node, err := Open(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = node.Close() }()
+			identity := node.Identity()
+			if err := writeBootstrapMarker(dir, identity, bootstrapStateInitial); err != nil {
+				t.Fatal(err)
+			}
+			marker, present, err := loadBootstrapMarker(dir, identity)
+			if err != nil || !present {
+				t.Fatalf("load marker present=%v err=%v", present, err)
+			}
+			tc.mutate(&marker)
+			raw, err := json.Marshal(marker)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, bootstrapStateFile), raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := node.Start(t.Context(), bootstrapTestHooks()); !errors.Is(err, ErrBootstrapState) {
+				t.Fatalf("Start with mismatched %s err=%v", tc.name, err)
+			}
+		})
+	}
+}
+
+func TestBootstrapMarkerRejectsOverReadLimit(t *testing.T) {
+	dir := t.TempDir()
+	identity := snapshotTestIdentity("node-1")
+	identity.GroupID = strings.Repeat("g", maxBootstrapStateBytes)
+	if err := writeBootstrapMarker(dir, identity, bootstrapStateInitial); err == nil {
+		t.Fatal("oversized bootstrap marker was published")
+	}
+	if _, err := os.Lstat(filepath.Join(dir, bootstrapStateFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("oversized bootstrap marker left a file: %v", err)
+	}
+}
+
+func TestStartRejectsHistoricalWrongConfigurationEvenWhenLatestMatches(t *testing.T) {
+	dir := t.TempDir()
+	opts := bootstrapTestOptions(dir, testTCPAddr(t))
+	node, err := Open(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = node.Close() }()
+	identity := node.Identity()
+	good := raftConfiguration(opts.Members)
+	wrong := raftConfiguration([]Member{{ID: "node-1", Address: "127.0.0.1:54321"}})
+
+	store, err := raftstore.Open(filepath.Join(dir, storeFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetUint64(currentTermKey, 1); err != nil {
+		_ = store.Close()
+		t.Fatal(err)
+	}
+	for index, configuration := range []raft.Configuration{good, wrong, good} {
+		if err := store.StoreLog(&raft.Log{
+			Index: uint64(index + 1), Term: 1, Type: raft.LogConfiguration,
+			Data: raft.EncodeConfiguration(configuration),
+		}); err != nil {
+			_ = store.Close()
+			t.Fatal(err)
+		}
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeBootstrapMarker(dir, identity, bootstrapStateCompleted); err != nil {
+		t.Fatal(err)
+	}
+	if err := node.Start(t.Context(), bootstrapTestHooks()); !errors.Is(err, ErrConfiguration) {
+		t.Fatalf("Start with historical wrong configuration err=%v", err)
+	}
 }
 
 func TestStartRejectsCorruptBootstrapMarker(t *testing.T) {

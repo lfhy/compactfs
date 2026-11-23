@@ -22,6 +22,11 @@ func proposalTestNode(t *testing.T, hooks Hooks) *Node {
 		Dir:              t.TempDir(),
 		ClusterID:        "proposal-test-cluster",
 		NodeID:           "node-1",
+		PeerNodeID:       "raft:proposal-test-cluster",
+		Incarnation:      "incarnation-1",
+		Epoch:            7,
+		GroupID:          "proposal-test-group",
+		Generation:       1,
 		Bind:             addr,
 		Members:          []Member{{ID: "node-1", Address: addr}},
 		HeartbeatTimeout: 100 * time.Millisecond,
@@ -172,11 +177,7 @@ func TestRunningRejectsPoisonedFSM(t *testing.T) {
 	if fsm == nil {
 		t.Fatal("started node has no FSM")
 	}
-	meta := SnapshotMeta{
-		Engine: EngineName, FormatVersion: FormatVersion,
-		ClusterID: node.Identity().ClusterID, NodeID: "leader",
-		AppliedIndex: 100, AppliedTerm: node.Status().Term,
-	}
+	meta := snapshotMetaForIdentity(node.Identity(), "leader", 100, node.Status().Term)
 	encoded, err := encodeSnapshot(meta, []byte("partial-image"))
 	if err != nil {
 		t.Fatal(err)
