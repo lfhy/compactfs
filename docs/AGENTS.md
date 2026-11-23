@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-23 `/data1` 第 m 轮保守 A+B 清理已完成：[记录](data1-safe-ab-cleanup-20261123m.md)与[精简 JSON](data1-safe-ab-cleanup-20261123m-summary.json)绑定 11 个明确复核根、13 个普通文件、2 个 profile 目录和完整 SHA/元数据/引用/worktree 门禁。内容先复制到 disk4 唯一归档并同步复核，随后只用精确 `unlink`/`rmdir` 删除；`/data1` used 实测减少 192,512 B、inode 减少 15。归档是当前数据所有者，不得删除；这是可恢复迁移，不是物理擦除。剩余约 2.286 TB 主体仍属受保护用户/AI/FPGA/xfstests/Multi-Writer 证据与活动数据，扩大边界必须另行批准。
+
 2026-11-23 `/data1` 16 个旧 FPGA/QZ 工件已完成可恢复跨盘迁移：[迁移记录](data1-relocation-20261123j.md)与[精简 JSON](data1-relocation-20261123j-summary.json)绑定精确路径、232,981 entries/226,953 文件/40,214,187,903 普通文件字节、1,466 个硬链接组、逐文件 SHA/metadata/硬链接比较、`renameat2` 原子 symlink 发布和删除后全量 226,953/226,953 SHA 复核。`/data1` used 实际减少 30,799,331,328 B、inode 减少 230,053；归档仍占 disk1 约 40.44 GB。任何清理由此产生的新候选仍需独立审计；不要删除迁移根，也不要把 symlink 根 lstat 类型变化或可恢复移动写成物理擦除。
 
 2026-11-23 Data PUT inventory 提交候选见[候选记录](multiwriter-data-put-inventory-candidate.md)：真实 Local/bbolt 回归证明默认新对象/已存在对象各一次 inventory writable commit，短 TTL 或慢发布仍执行第二次保护提交；发布失败、取消、descriptor-only 重启扫描、GC 过期边界和 body 取消均有真实磁盘覆盖。没有三 Meta/RF3 Data、benchmark、吞吐前后对比或性能资格，`cap1m` 未参与。

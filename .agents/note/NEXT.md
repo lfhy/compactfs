@@ -1,5 +1,9 @@
 # 恢复与下一步
 
+- 2026-11-23 `/data1` 第 m 轮保守清理已完成，归档 `/srv/compactfs-xfs/disk4/data1-safe-ab-20261123m.3nYyzuIv` 是当前数据所有者，不得删除。后续基准/profile/证据继续写 disk1–disk4；只有用户明确扩大受保护用户/AI/FPGA/xfstests/Multi-Writer 证据边界时，才能按单独审计、整根归档、SHA/metadata/硬链接复核和 df 增量结算继续迁移。剩余 2.286 TB 不是未审查垃圾。
+
+- 2026-11-23 `85675b2` 已提交 Authority 块层故障证据加固：Go fixture 完整 namespace digest、CPFSAUS1 journal/receipt/tail/domain 校验、cold selected snapshot receipt、空 `close_errors`，以及 Python verifier 的 fsync-error 旧状态和 drop-writes reset 证明门禁。目标 Go 测试、Python 40 项、目标 vet、纯 Go build 和 dry-run 通过；真实 loop/dm/ext4 尚未执行。下一步在正式 benchmark 结束后从 clean source 运行 namespace/snapshot × fsync-error/drop-writes-crash-reset，每格至少三轮，要求 `success=true`、`cleanup_safe=true`、空 errors/cleanup_errors 和资源清零。
+
 - 2026-11-23 `a896b9c` 的单轮 n=1000 smoke 已 PASS，证据已固定；正式 3×3 已从产品源码 `8f8c9b6` 的隔离 clean source 串行启动，使用 `--rounds 3 --scales 1000,10000,100000 --payload-bytes 4096 --append-bytes 1024 --gomaxprocs 2 --gogc 200 --execute`。保持 `/data1` 禁止使用；运行期间不启动另一个 benchmark/FUSE/RAID/回环重负载，失败报告原样保留。等待自然完成后核对每轮 raw correctness、source/tree、全部 SHA、work root、进程/端口清理和磁盘预算，再运行独立 verifier、单独资格化并回填矩阵。`8f8c9b6..b9e40d1` 只有研发笔记变化，仍需明确区分产品源码身份和最终 HEAD 二进制 VCS stamp。
 
 - 2026-11-23 `/data1` 第 l 轮选择性可恢复清理完成：46 个 leaf root、4,023 entries、3,088 regular files，归档到 `/srv/compactfs-xfs/disk4/data1-selective-20261123l.kAwyTv`。3,088/3,088 SHA-256 及 size/mode/mtime/UID/GID 一致，`checksums.sha256` 67/67 OK、`delete-failures.txt` 为空、selected/removed 清单字节相同；`df` 显示 `/data1` used `-550,596,608 B`、inode `-4,023`。没有触碰 datanext2、tiered-vgpu、AI/FPGA、xfstests、9 个注册 worktree 或既有归档；归档是当前数据所有者，不得删除。详见[清理记录](../../docs/data1-selective-cleanup-20261123l.md)与[精简 JSON](../../docs/data1-selective-cleanup-20261123l-summary.json)。

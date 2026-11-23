@@ -1,0 +1,78 @@
+{
+  "format": "compactfs-data1-safe-ab-cleanup-summary-v1",
+  "date": "2026-11-23",
+  "status": "complete",
+  "mode": "recoverable_cross_filesystem_relocation",
+  "archive_root": "/srv/compactfs-xfs/disk4/data1-safe-ab-20261123m.3nYyzuIv",
+  "scope": {
+    "approved_top_level_roots": 11,
+    "a_regular_files": 7,
+    "b_profile_directories": 2,
+    "b_standalone_profiles": 2,
+    "regular_files": 13,
+    "directory_entries": 2,
+    "removed_entries": 15,
+    "symlinks": 0,
+    "hardlinked_files": 0,
+    "logical_file_bytes": 108832,
+    "source_allocated_bytes_du": 126976
+  },
+  "verification": {
+    "git_recovery_match": "7/7",
+    "source_type_and_nlink": "pass",
+    "fuser_references": 0,
+    "proc_references": 0,
+    "worktree_overlap": 0,
+    "payload_sha256_before_delete": "13/13 OK",
+    "payload_metadata_before_delete": "13/13 files and 2/2 directories pass",
+    "archive_sync_before_delete": "pass",
+    "source_absent_after_delete": "11/11",
+    "payload_sha256_after_delete": "13/13 OK",
+    "archive_checksums": "76/76 OK",
+    "delete_failures": 0
+  },
+  "data1_df": {
+    "used_before_bytes": 2286746750976,
+    "used_after_bytes": 2286746558464,
+    "used_decrease_bytes": 192512,
+    "available_before_bytes": 1552133644288,
+    "available_after_bytes": 1552133836800,
+    "available_increase_bytes": 192512,
+    "inodes_before": 350464,
+    "inodes_after": 350449,
+    "inode_decrease": 15
+  },
+  "hashes": {
+    "archive_checksums_sha256": "7c5947ee336b4646a9a773248d9547d8e897882e344cadf54a41c4cbe41b0e28",
+    "summary_sha256": "f4975b168dc43cd183859a17f3021bdcd77b906d22b608aeccc840066f8675e1",
+    "report_sha256": "2bc8ef2b395bf9ceba064c16f04d2c92afddb9eb7f767f619aa3b854d49c9712",
+    "payload_sums_sha256": "232e76eca353cdb6e2ce116b12e7a503196af961480b68b31a28db03fb1a699d",
+    "removed_paths_sha256": "996c12a2bd34b5298fae4a22d5cec7e5a9487e1f954c8c615d484b713bdff19a",
+    "restore_sha256": "1fff779ab0efef21af8b4e8a6210efeebae07c036fb71b97a1ad148258ea3d6c",
+    "verify_restore_sha256": "dc8330326b11086b197f7f1dd00cb1195b1c0351ea812402e95383159cdfd630"
+  },
+  "recovery": {
+    "restore": "/srv/compactfs-xfs/disk4/data1-safe-ab-20261123m.3nYyzuIv/RESTORE.sh",
+    "verify": "/srv/compactfs-xfs/disk4/data1-safe-ab-20261123m.3nYyzuIv/VERIFY_RESTORE.sh",
+    "overwrites_existing": false
+  },
+  "untouched": [
+    "datanext2-s3-2t-20261118",
+    "tiered-vgpu",
+    "models and AI/checkpoint data",
+    "FPGA/Vivado/XDMA/qz01/Vitis data",
+    "cpfs-xfs",
+    "compactfs-xfstests-full-5yu7jf78",
+    "Multi-Writer evidence",
+    "all nine registered /data1 worktrees",
+    "existing disk1/disk2/disk4 archives",
+    "active formal benchmark on disk1"
+  ],
+  "not_claimed": [
+    "physical erasure",
+    "reclamation of the archive bytes on disk4",
+    "recovery of the B-level profiles from Git",
+    "authorization to remove any protected larger path"
+  ]
+}
+
