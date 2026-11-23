@@ -354,7 +354,7 @@ CLI allow-other 在读取配置前按有效 UID 选择默认值（root=true，�
 
 WithHistory backend 写入：同 inode gate → 排空既有 raw → 同步操作前版本 → Write → 排空编码/backend → metadata Sync → 返回。截断/删除/重命名/TRIM 同样先保护旧状态。恢复：停止导出及句柄 → 读取版本/检查对象/记录被替换目标 → 原子新 inode + origin → 配额重算及 Sync → 重新打开导出。
 
-硬链接：Link(inode,parent,name) → 同事务追加 dentry → 派生 Nlink，不复制 chunk。Unlink/RenameEntry 指定实际源名字；其他链接继续使用同一 inode，最后链接消失且没有 owner 才释放逻辑 quota 并退休引用；已有打开者保留 Nlink=0 的持久 orphan。一个 core 内各次 Open 共享 Handle 的可变 I/O 状态，File 的关闭状态各自独立；Release 后仍有任务时保留 Handle 到完成。完整元数据备份保存全部 Dentries，不能从 canonical Parent/Name 推导别名。远端 inode-only `remove` 在短锁内保留 retiring/属性/lease 探测与 idle CloseLocal，取得 mutation pin 后在 `Server.mu` 外删除提交时 canonical link；结果不可自动重放，`unlink`/`rename`/`rename_entry` 仍走原状态门禁。
+硬链接：Link(inode,parent,name) → 同事务追加 dentry → 派生 Nlink，不复制 chunk。Unlink/RenameEntry 指定实际源名字；其他链接继续使用同一 inode，最后链接消失且没有 owner 才释放逻辑 quota 并退休引用；已有打开者保留 Nlink=0 的持久 orphan。一个 core 内各次 Open 共享 Handle 的可变 I/O 状态，File 的关闭状态各自独立；Release 后仍有任务时保留 Handle 到完成。完整元数据备份保存全部 Dentries，不能从 canonical Parent/Name 推导别名。远端 inode-only `remove` 在短锁内保留 retiring/属性/lease 探测，仅对 refs=0 单链接 cache entry 标记 retiring 后在锁外 CloseLocal，失败保留 cache，再在锁外删除提交时 canonical link；结果不可自动重放，`unlink`/`rename`/`rename_entry` 仍走原状态门禁。
 
 最后链接删除/覆盖：topologyMu 内查目标及文件/目录 owner → 有 owner 时同事务移除 dentry 并写 orphan marker（inode→最后历史绝对路径），保留 inode/chunks/quota；旧 FD 按同一 inode 继续工作。最后 Close 成功归还 owner 后最终 ReapOrphan；异步 Release 的 jobs 完成后由按需单 reaper 回收。零引用的既有在途任务仍在拓扑/registry 锁外排空并重查，排空失败保留名字。Reap 不操作旧 dentry，防止破坏复用名字；raw pin 仍须原 metadata 屏障后解除。启动先恢复 journal，再清理上个进程的无主 orphan；备份/引用扫描包含 orphan 数据。Open 注册使用同一拓扑门禁；CreateFile 从 dentry 提交前持有该读门禁到首个 Handle 可见，拓扑写者不能把 create+open 拆分；Close 仍扫描异步错误。
 

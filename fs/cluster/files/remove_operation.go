@@ -56,22 +56,43 @@ func (s *Server) handleRemove(ctx context.Context, p cluster.Principal, q reques
 		s.mu.Unlock()
 		return failure(syscall.EAGAIN), nil
 	}
+	var idle *sharedFile
 	if f := s.files[q.Inode]; f != nil && f.refs == 0 && entry.Nlink <= 1 {
-		f.mu.Lock()
-		err = f.file.CloseLocal(ctx)
-		f.mu.Unlock()
-		if err != nil {
-			s.mu.Unlock()
-			return failure(err), nil
-		}
-		delete(s.files, q.Inode)
+		// Only an idle cache entry is retired here. It has no remote handle
+		// which could gain a new lease while CloseLocal runs, and open waits
+		// on retiring instead of attaching to a DataFile being closed.
+		f.retiring = true
+		idle = f
 	}
 	if err := s.beginMutationLocked(); err != nil {
+		if idle != nil {
+			idle.retiring = false
+		}
 		s.mu.Unlock()
 		return failure(err), nil
 	}
 	s.mu.Unlock()
 	defer s.endMutation()
+
+	if idle != nil {
+		idle.mu.Lock()
+		err = idle.file.CloseLocal(ctx)
+		idle.mu.Unlock()
+		s.mu.Lock()
+		if current := s.files[q.Inode]; current == idle {
+			if err != nil {
+				// A failed close remains cached for a later retry, matching
+				// the open-eviction path. No namespace mutation may proceed.
+				idle.retiring = false
+			} else {
+				delete(s.files, q.Inode)
+			}
+		}
+		s.mu.Unlock()
+		if err != nil {
+			return failure(err), nil
+		}
+	}
 
 	return failure(fs.Remove(ctx, q.Inode)), nil
 }

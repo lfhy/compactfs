@@ -75,6 +75,36 @@ func waitRemoveResult(t *testing.T, ch <-chan error, what string) error {
 	}
 }
 
+func installIdleRemoveTarget(t *testing.T, fixture *integrationFixture, name string, gate *blockingCloseGate) uint64 {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	data, err := fixture.storage.CreateData(ctx, 1, name, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inode := data.Inode()
+	file := data
+	if gate != nil {
+		file = &blockingCloseData{DataFile: data, gate: gate}
+	}
+	fixture.server.mu.Lock()
+	fixture.server.files[inode] = &sharedFile{file: file}
+	fixture.server.mu.Unlock()
+	t.Cleanup(func() {
+		fixture.server.mu.Lock()
+		entry := fixture.server.files[inode]
+		delete(fixture.server.files, inode)
+		fixture.server.mu.Unlock()
+		if entry != nil {
+			closeCtx, closeCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer closeCancel()
+			_ = entry.file.CloseLocal(closeCtx)
+		}
+	})
+	return inode
+}
+
 // TestRemoveReleasesStateLock pauses the real core removal and verifies that
 // unrelated lookup and create_data requests proceed while the namespace/Store
 // commit runs outside Server.mu.
@@ -122,6 +152,107 @@ func TestRemoveReleasesStateLock(t *testing.T) {
 	}
 	if _, err := writer.Lookup(ctx, 1, "remove-progress"); !errors.Is(err, meta.ErrNotFound) {
 		t.Fatalf("removed name lookup: %v", err)
+	}
+	waitServerMutationsDrained(t, fixture.server)
+	assertOpenState(t, fixture.server, 0, 0)
+}
+
+// TestRemoveClosesIdleSharedFileOutsideStateLock installs a real core DataFile
+// as a zero-reference cache entry, then pauses its CloseLocal. Lookup and an
+// independent create_data must proceed while remove waits outside Server.mu.
+func TestRemoveClosesIdleSharedFileOutsideStateLock(t *testing.T) {
+	fixture := newIntegrationFixtureConfigured(t, t.TempDir(), false, 64<<10, nil)
+	writer := fixture.dial("writer", nil)
+	gate := &blockingCloseGate{entered: make(chan struct{}), release: make(chan struct{})}
+	release := sync.OnceFunc(func() { close(gate.release) })
+	defer release()
+	inode := installIdleRemoveTarget(t, fixture, "remove-idle-close", gate)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	removed := make(chan error, 1)
+	go func() { removed <- writer.Remove(ctx, inode) }()
+	select {
+	case <-gate.entered:
+	case err := <-removed:
+		t.Fatalf("remove finished before idle CloseLocal blocked: %v", err)
+	case <-ctx.Done():
+		t.Fatal("remove did not reach idle CloseLocal")
+	}
+
+	fixture.server.mu.Lock()
+	f := fixture.server.files[inode]
+	retiring := f != nil && f.retiring
+	fixture.server.mu.Unlock()
+	if !retiring {
+		t.Fatal("idle shared file was not marked retiring")
+	}
+	probeCtx, cancelProbe := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancelProbe()
+	if _, err := writer.Lookup(probeCtx, 1, "remove-idle-close"); err != nil {
+		t.Fatalf("lookup while idle CloseLocal is blocked: %v", err)
+	}
+	probe, err := writer.CreateData(probeCtx, 1, "remove-idle-probe", 0)
+	if err != nil {
+		t.Fatalf("create_data while idle CloseLocal is blocked: %v", err)
+	}
+	if err := probe.Close(probeCtx); err != nil {
+		t.Fatalf("close probe: %v", err)
+	}
+
+	release()
+	if err := waitRemoveResult(t, removed, "remove with idle close"); err != nil {
+		t.Fatalf("remove with idle close: %v", err)
+	}
+	fixture.server.mu.Lock()
+	_, cached := fixture.server.files[inode]
+	fixture.server.mu.Unlock()
+	if cached {
+		t.Fatal("removed idle shared file remains cached")
+	}
+	if _, err := writer.Lookup(ctx, 1, "remove-idle-close"); !errors.Is(err, meta.ErrNotFound) {
+		t.Fatalf("removed idle name lookup: %v", err)
+	}
+	waitServerMutationsDrained(t, fixture.server)
+	assertOpenState(t, fixture.server, 0, 0)
+}
+
+// TestRemoveIdleCloseFailureRetries keeps a failed idle close cached and does
+// not execute the namespace deletion. A later remove retries CloseLocal and
+// only then commits the inode removal.
+func TestRemoveIdleCloseFailureRetries(t *testing.T) {
+	fixture := newIntegrationFixtureConfigured(t, t.TempDir(), false, 64<<10, nil)
+	writer := fixture.dial("writer", nil)
+	gate := &blockingCloseGate{
+		entered:  make(chan struct{}),
+		release:  make(chan struct{}),
+		failures: 1,
+	}
+	inode := installIdleRemoveTarget(t, fixture, "remove-idle-retry", gate)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	if err := writer.Remove(ctx, inode); !errors.Is(err, syscall.EIO) {
+		t.Fatalf("first remove with failing idle close = %v, want EIO", err)
+	}
+	waitServerMutationsDrained(t, fixture.server)
+	if _, err := writer.Lookup(ctx, 1, "remove-idle-retry"); err != nil {
+		t.Fatalf("failed idle close removed the namespace entry: %v", err)
+	}
+	fixture.server.mu.Lock()
+	f := fixture.server.files[inode]
+	retiring := f != nil && f.retiring
+	fixture.server.mu.Unlock()
+	if f == nil || retiring {
+		t.Fatalf("failed idle close cache state: file=%p retiring=%v", f, retiring)
+	}
+
+	close(gate.release)
+	if err := writer.Remove(ctx, inode); err != nil {
+		t.Fatalf("retry remove: %v", err)
+	}
+	if _, err := writer.Lookup(ctx, 1, "remove-idle-retry"); !errors.Is(err, meta.ErrNotFound) {
+		t.Fatalf("retry left the namespace entry: %v", err)
 	}
 	waitServerMutationsDrained(t, fixture.server)
 	assertOpenState(t, fixture.server, 0, 0)
