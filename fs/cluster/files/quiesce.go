@@ -155,16 +155,15 @@ func (s *Server) syncSharedFiles(ctx context.Context) error {
 }
 
 // blockedByQuiesce reports whether a generic state-path admission must fail
-// while a capture or filesystem-sync barrier is installed. Server.mu must be
-// held. Metadata-only syncs and object reads remain safe because neither can
-// change the captured or flushed file image.
+// while a capture, filesystem-sync or metadata-sync barrier is installed.
+// Server.mu must be held. Object reads remain safe because they cannot change
+// the captured or flushed file image. Metadata syncs run through their own
+// barrier handler so two storage barriers cannot overlap.
 func (s *Server) blockedByQuiesce(method string, readOnly bool) bool {
 	if !s.quiescing {
 		return false
 	}
 	switch method {
-	case "sync_metadata", "direct.read":
-		return false
 	case "block.geometry":
 		return !readOnly
 	}

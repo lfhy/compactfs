@@ -16,7 +16,7 @@ import (
 func (s *Server) handleFilesystemSync(ctx context.Context, p cluster.Principal, q request) (any, error) {
 	// Reject a clearly foreign or already-closing session before making other
 	// mutations wait behind a barrier.
-	if err := s.admitFilesystemSync(p, q.Session); err != nil {
+	if err := s.admitStorageSync(p, q.Session); err != nil {
 		return failure(err), nil
 	}
 	release, err := s.beginQuiesce(ctx)
@@ -26,7 +26,7 @@ func (s *Server) handleFilesystemSync(ctx context.Context, p cluster.Principal, 
 	defer release()
 	// An already-admitted close may have retired this session while the barrier
 	// drained. Revalidate under the installed barrier before relying on it.
-	if err := s.admitFilesystemSync(p, q.Session); err != nil {
+	if err := s.admitStorageSync(p, q.Session); err != nil {
 		return failure(err), nil
 	}
 	if err := s.flushFilesystem(ctx); err != nil {
@@ -35,7 +35,10 @@ func (s *Server) handleFilesystemSync(ctx context.Context, p cluster.Principal, 
 	return reply{}, nil
 }
 
-func (s *Server) admitFilesystemSync(p cluster.Principal, session string) error {
+// admitStorageSync validates the caller's session for a storage barrier. Shared
+// filesystem and metadata-only syncs reuse it so both reject visibly foreign or
+// closing callers before draining unrelated mutations.
+func (s *Server) admitStorageSync(p cluster.Principal, session string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {

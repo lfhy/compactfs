@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 `sync_metadata` 已从通用 `Server.mu` 慢分支移到独立 storage barrier：短锁校验 session 后安装现有 mutation barrier、排空已准入写，再在无状态锁的路径调用 `SyncMetadata`；期间新 mutation `EBUSY`，只读继续，取消释放 barrier，与 Quiesce/filesystem sync 重叠 fail-fast。真实 WebSocket/Local + 默认 bbolt `AsyncUpdater` 暂停 queued writer 覆盖锁不阻塞、读进展、mutation 拒绝、取消恢复和 Quiesce 冲突；目标普通 0.017s、race `-count=5` 1.184s、files vet 通过。见[记录](../../docs/metadata-sync-barrier-20261124.md)。
+
 - 2026-11-24 RAID/EC 当前 HEAD 八布局矩阵已在 clean detached `9c9b16d`（tree `ed40b63`）真实多进程运行 PASS：`matrix_validation.ok=true`、8/8 layout、86 逻辑对象/117,747,172 bytes 全 SHA 读回、EC FUSE+direct 重叠 4 objects、0 残留进程/挂载。runner 的 commit-boundary 时序已按“成员缺失时读主记录、恢复后分叉 fail closed、显式授权恢复”两阶段断言；报告与 SHA 见[验收](../../docs/raid-ec-current-head-9c9b16d-acceptance.md)和[JSON](../../docs/raid-ec-current-head-9c9b16d-acceptance.json)，run root `disk4/cpfs-raid-ec-mw-9c9b16d.WY7x6bmY` 保留。该 PASS 仍是功能/故障矩阵，不覆盖未确认写在成员缺失时的可见性治理、双成员同时重建、压缩/去重全布局、物理盘/掉电或跨主机性能。
 
 - 2026-11-24 RAID/EC 八布局矩阵的 `commit_boundary_test` 时序缺陷已修正：成员缺失时只断言唯一可读主记录返回新 payload，恢复成员后再断言分叉 `Get`/`Repair` fail closed；矩阵新增未确认 payload 可见性观测，最终输出改为真实 `matrix/report.json`。临时同修正的诊断矩阵在 `a34cbf8` 上 8/8 layout、`matrix_validation.ok=true`、零失败，但尚未作为本提交后的正式运行。见[修正记录](../../docs/raid-ec-runner-boundary-fix-20261124.md)。
