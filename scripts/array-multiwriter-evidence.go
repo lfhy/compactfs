@@ -862,6 +862,80 @@ func cmdVerify(args []string) error {
 	return nil
 }
 
+// cmdAuthorizeRecord is a stop-the-world recovery helper, not a product
+// write path. It copies one explicitly selected CPFSAO01 record to every
+// member of the key's selected group so a later Array open can agree on the
+// chosen representation. The caller must first stop every writer and verify
+// that the selected record is the intended authoritative version.
+func cmdAuthorizeRecord(args []string) error {
+	c := commonFlags{}
+	fs := flag.NewFlagSet("authorize-record", flag.ContinueOnError)
+	c.bind(fs)
+	key := fs.String("key", "", "logical array key")
+	source := fs.Int("source-member", -1, "absolute member index containing the authoritative record")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *key == "" || *source < 0 {
+		return errors.New("--key and --source-member are required")
+	}
+	plan, err := memberPlan(c, *key)
+	if err != nil {
+		return err
+	}
+	indices, ok := plan["indices"].([]int)
+	if !ok {
+		return errors.New("member plan has no selected indices")
+	}
+	options, err := c.options()
+	if err != nil {
+		return err
+	}
+	if *source >= len(options.Members) {
+		return fmt.Errorf("--source-member %d outside %d members", *source, len(options.Members))
+	}
+	selected := false
+	for _, index := range indices {
+		if index == *source {
+			selected = true
+			break
+		}
+	}
+	if !selected {
+		return fmt.Errorf("--source-member %d is not selected for key %q", *source, *key)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	recordKey := "cpfs-array/v1/objects/" + fmt.Sprintf("%x", sha256.Sum256([]byte(*key)))
+	reader, err := options.Members[*source].Backend.Get(ctx, recordKey)
+	if err != nil {
+		return fmt.Errorf("read source record: %w", err)
+	}
+	record, readErr := io.ReadAll(io.LimitReader(reader, 64<<10+1))
+	closeErr := reader.Close()
+	if readErr == nil {
+		readErr = closeErr
+	}
+	if readErr != nil {
+		return fmt.Errorf("read source record: %w", readErr)
+	}
+	if len(record) == 0 || len(record) > 64<<10 {
+		return fmt.Errorf("source record size %d outside the supported limit", len(record))
+	}
+	for _, index := range indices {
+		if err := options.Members[index].Backend.Put(ctx, recordKey, bytes.NewReader(record), int64(len(record))); err != nil {
+			return fmt.Errorf("write member %d record: %w", index, err)
+		}
+	}
+	emit(map[string]any{
+		"operation": "authorize-record", "ok": true, "class": "ok",
+		"key": *key, "record_key": recordKey, "source_member": *source,
+		"members": indices, "bytes": len(record),
+		"sha256": fmt.Sprintf("%x", sha256.Sum256(record)),
+	})
+	return nil
+}
+
 func writeJSON(path string, value any) error {
 	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
@@ -872,7 +946,7 @@ func writeJSON(path string, value any) error {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: array_evidence <plan|init|tree|seed|put|put-immutable|repair|delete|get|gated-put|gated-record-put|gated-record-delete|gated-put-immutable|gated-repair|lock-inspect|lock-remove|chunk-put|gated-chunk-put|chunk-get|verify> [flags]")
+	fmt.Fprintln(os.Stderr, "usage: array_evidence <plan|init|tree|seed|put|put-immutable|repair|delete|get|gated-put|gated-record-put|gated-record-delete|gated-put-immutable|gated-repair|lock-inspect|lock-remove|chunk-put|gated-chunk-put|chunk-get|verify|authorize-record> [flags]")
 }
 
 func main() {
@@ -916,6 +990,8 @@ func main() {
 		err = cmdGet(os.Args[2:])
 	case "verify":
 		err = cmdVerify(os.Args[2:])
+	case "authorize-record":
+		err = cmdAuthorizeRecord(os.Args[2:])
 	case "help", "-h", "--help":
 		usage()
 	default:

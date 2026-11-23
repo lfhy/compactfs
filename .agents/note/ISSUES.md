@@ -1,5 +1,6 @@
 # 未完成验收
 
+- 2026-11-23 历史 Array 多进程矩阵 `766eae3` 不能直接作为 current HEAD 证据：其中写提交边界预期失败写返回后主成员新 record 可读、Repair 自动统一分叉记录；`21a1616` 后该现场会使读取与 Repair fail closed。runner 已改为验证拒绝并调用 `authorize-record` 做停写人工权威选择，但真实八布局矩阵尚未重跑。
 - 2026-11-23 Array divergent live records 已在观测到两份不同完整有效 record 时 fail closed；但这只是安全拒绝，不是版本裁决。CPFSAO01 仍无 generation/epoch，若某成员不可达而其上存在唯一新记录，或者恢复流程人工选错权威副本，系统仍无法自动判断最新版本。部分 tombstone 优先允许 Delete 收敛，但无法证明多份不同 tombstone 引用何者应保留。真实多进程持久分叉、旧 Writer 混跑、SIGKILL 三阶段、Afero 跨进程叶、真实 S3 条件删除、跨机与物理掉电仍 UNPROVEN；恢复必须停写、保留现场并由运维明确选择副本。
 - 2026-11-23 缓存一致性审计结论仍为整体 FAIL：远端 strict FUSE 数据路径已强制 DIRECT_IO 且元数据直达 RPC，但真实双挂载旧 FD/rename/delete/truncate 矩阵未执行；正 TTL 已发出的内核 attr/dentry 租约不能撤回；默认本地 cached FUSE 与 SDK/Afero/NBD/另一挂载之间没有页失效协议；多主机 NBD guest page cache 无协议支持。新的 `MetadataCacheTTL` fail-closed 只关闭“wrapper 丢失能力却宣称 strict”的契约漏洞，不改变这些边界。
 - 2026-11-23 `/data1` B 级三个旧 smoke evidence 根已完成可恢复清理：5,708 entries/5,382 files/248,983,552 B 当前分配块归档到 disk4 `data1-b-evidence-20261123.mtw7Fi`；source/archive data+admin 双向校验、三个 HEAD bundle clone、完整恢复演练与 5500/5500 SHA 均通过，无 `--force` 解除 worktree 后按 manifest 精确删源。三源根与三个 admin 目录均 ABSENT；归档/日志是当前数据所有者，不得删除。`/data1` 仍约 2.216 TB `du` 主体为活动 datanext2/jcache 和受保护用户/AI/FPGA/xfstests 数据，不能宣称已清空。详见[执行记录](../../docs/data1-b-evidence-cleanup-20261123.md)。

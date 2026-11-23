@@ -299,7 +299,7 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 
 `scripts/verify-arrays.py` 在新隔离目录验证全部布局的真实后台 FUSE 挂载、数据校验、按组容错丢成员、离线修复和 backend 元数据重建；docs/storage-arrays-validation-20261104.md/.json 保存证据。
 
-`scripts/verify-arrays-multiwriter.py` 与 `scripts/array-multiwriter-evidence.go` 使用独立子进程和真实 Local 成员验证 RAID/EC 同 key 条件锁、记录/tombstone 确认窗口、成员丢失与 Repair、压缩去重及 EC FUSE 操作重叠；隔离卷、原始证据和限制见[审计](../docs/array-multiwriter-concurrency-audit-766eae3.md)。
+`scripts/verify-arrays-multiwriter.py` 与 `scripts/array-multiwriter-evidence.go` 使用独立子进程和真实 Local 成员验证 RAID/EC 同 key 条件锁、记录/tombstone 确认窗口、成员丢失与 Repair、压缩去重及 EC FUSE 操作重叠；`21a1616` 后写确认窗口的双 live record 必须 fail closed，适配 runner 用显式停写 `authorize-record` helper 选择权威副本，需从当前 HEAD 重跑而不能沿用历史 Repair 统一记录结论。隔离卷、原始证据和限制见[审计](../docs/array-multiwriter-concurrency-audit-766eae3.md)。
 
 文件历史的二进制版本、inode/路径分页索引及原子新 inode 恢复由 [fs/meta/history.go](../fs/meta/history.go) 实现；备份检查在 maintenance.go 中同时包含历史引用。使用与边界见 [文件历史](../docs/history.md)。
 

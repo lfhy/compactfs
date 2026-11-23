@@ -63,7 +63,9 @@ core 的后台 metadata backup，避免把额外的 `metadata/backups/*` 对象�
    竞争。只有持 marker 的 Writer 成功，竞争者均为 `busy`，最终唯一记录和 winner
    part 完整，busy competitor 的 part digest 不出现。
 3. 主提交记录发布前暂停 Writer，移除一个非主成员后放行：写不得确认成功；记录
-   新正文、主记录可见性、分叉记录，再恢复成员和 Repair 统一记录。
+   主记录和恢复后的分叉现场。`21a1616` 后该现场必须使读取与 Repair fail closed，
+   再由适配后的停写权威副本选择 helper 恢复；旧 runner/文档中的“Repair 统一记录”
+   是历史语义，必须从当前 HEAD 重新跑出证据。
 4. tombstone 发布前暂停 Delete，移除成员后放行：Delete 不得确认成功；记录主
    tombstone、fallback 和清理后的不可见状态。
 5. 成功 Delete 后移除主成员：Get 必须仍为 `not_found`；恢复主成员后 Repair 也

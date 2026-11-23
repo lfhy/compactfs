@@ -149,11 +149,18 @@ parity 文件单独当作黑盒 checksum；证据是真实解码读回、Repair 
 
 ## 提交、Delete 与 Repair 边界
 
+> 本节记录 `766eae3` 当时的产品语义。`21a1616` 后，若失败写留下的旧成员记录恢复可达，
+> 观测到两份不同的完整 live record 会使 Get/Stat/Repair/覆盖写 fail closed；不再由 Repair
+> 在无 generation 的格式上猜测“当前 representation”。适配后的多进程 runner 必须先验证
+> `unavailable` + record divergence，再经过显式停写的权威副本选择 helper 恢复。当前 HEAD
+> 的新矩阵尚未执行，历史 PASS 不得直接沿用为 fail-closed 行为证据。
+
 真实进程在记录或 tombstone 已发布到主成员、但复制到其余成员失败时，返回错误而不是
 跨成员假成功。实际状态是：
 
-- 新写：返回 `unavailable`；主成员已可见本次新 payload。成员记录可短暂分叉；
-  恢复失成员后 Repair 会把所有所选成员统一到同一当前 representation。
+- 新写：返回 `unavailable`；主成员可能已发布本次 record，而恢复的旧成员仍有旧 record。
+  两份完整有效 live record 现在使后续读取、Stat、Repair 和覆盖写全部 fail closed；必须
+  停写、人工确认权威版本并通过独立恢复流程统一 record，不能靠成员顺序或自动 Repair 裁决。
 - Delete：返回 `unavailable`；主成员 tombstone 可使该侧读为 `not_found`，但主成员
   不可用时另一成员仍可能暴露旧 payload。这是删除确认失败的实际可见性边界，不能把
   错误返回当作“所有副本都未变”。清理 tombstone 后重新写回，最终 SHA 正确。
@@ -163,8 +170,9 @@ parity 文件单独当作黑盒 checksum；证据是真实解码读回、Repair 
 - 每组 selected members 的 owner marker 清理后不存在 abandoned lock；除了故意
   SIGKILL 的外部 spool，member namespace 无临时文件。
 
-这些是**非事务的多成员提交边界**，不是“所有成员原子成功”。当前 API 用返回值和
-后续 Repair 表达修正路径；读取仍按首个有效记录、必要时 fallback。
+这些是**非事务的多成员提交边界**，不是“所有成员原子成功”。Delete 的部分 tombstone
+仍以 tombstone 优先支持清理；不同 live record 则 fail closed。读取不再按首个有效记录
+静默选择，恢复必须有运维明确选择的权威副本。
 
 ## 压缩、去重、SIGKILL 与 EC FUSE
 

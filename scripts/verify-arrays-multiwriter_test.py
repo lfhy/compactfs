@@ -58,6 +58,37 @@ class AssertionTests(unittest.TestCase):
         errors = RUN.validate_matrix({"matrix": {}}, ["raid5"])
         self.assertTrue(any("matrix row missing" in error for error in errors))
 
+    def test_failed_write_requires_fail_closed_and_authorized_recovery(self):
+        properties = RUN.commit_boundary_properties({
+            "read_after_failed_ack": {
+                "class": "unavailable",
+                "error": "array unavailable: array commit records diverged",
+            },
+            "failed_repair": {"class": "unavailable"},
+            "authorized_record": {"ok": True},
+            "final_get": {"ok": True, "sha256": "ab" * 32},
+            "new_payload": {"sha256": "ab" * 32},
+            "unified_records_after_authorization": {"0": "cd" * 32},
+        }, "raid1")
+        self.assertEqual(properties, {
+            "failed_write_read_fails_closed": True,
+            "failed_write_requires_authorized_recovery": True,
+        })
+
+    def test_failed_write_that_selects_a_record_is_rejected(self):
+        properties = RUN.commit_boundary_properties({
+            "read_after_failed_ack": {"ok": True, "sha256": "ab" * 32},
+            "failed_repair": {"class": "ok"},
+            "authorized_record": {"ok": False},
+            "final_get": {"ok": False},
+            "new_payload": {"sha256": "ab" * 32},
+            "unified_records_after_authorization": {},
+        }, "raid5")
+        self.assertEqual(properties, {
+            "failed_write_read_fails_closed": False,
+            "failed_write_requires_authorized_recovery": False,
+        })
+
 
 if __name__ == "__main__":
     unittest.main()

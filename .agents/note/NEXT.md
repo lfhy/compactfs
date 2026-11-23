@@ -1,5 +1,6 @@
 # 恢复与下一步
 
+- 2026-11-23 RAID/EC 历史 `766eae3` 矩阵的“失败写后 Repair 自动统一记录”已被 divergent fail-closed 取代；runner 已静态适配，但必须在正式 old-singlewriter 和重负载静默后，从 clean current HEAD 于 disk4 重跑至少 RAID1/RAID5/EC（最终仍应覆盖八布局）并保存新 report。没有新 report 前不得把历史 PASS 当 current-HEAD Array 多 Writer 通过。
 - 2026-11-23 Array 的进程内与真实独立子进程分叉防护均已覆盖；下一步仍需补 primary record 发布后、副本复制中、part 删除中三个持久边界的 SIGKILL 矩阵，并验证停写恢复流程能从归档/权威副本收敛。不要把子进程直接写旧 record 的负控写成旧二进制在线互操作安全证据。
 - 2026-11-23 `/data1` B 批已完成，归档 `/srv/compactfs-xfs/disk4/data1-b-evidence-20261123.mtw7Fi` 与 cleanup 日志 `/srv/compactfs-xfs/disk4/data1-b-cleanup-20261123.mtw7Fi` 是当前数据所有者，不得删除。下一步若继续扩容回收，只能重新审计 C 级证据生命周期或另行获得明确授权的活动/用户数据迁移；不得把受保护 jcache/datanext2/media-gateway/tiered-vgpu/AI/models/FPGA/xfstests 当垃圾。
 - 2026-11-23 Array 现在对观测到的 divergent live records fail closed；下一步必须用真实独立进程制造“主成员保留旧 live record、另一个成员是新提交”的持久现场，验证所有读/写/Repair 拒绝，再按显式停写和权威副本恢复流程收敛；并补 primary 发布后、副本复制中、part 删除中的 SIGKILL 矩阵。该保护不改 CPFSAO01，不能外推为已选最新版本或物理盘安全。

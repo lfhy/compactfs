@@ -781,12 +781,14 @@ class MatrixRunner:
             failed = self.helper_json(self.ev.finish(pending, timeout=300), "put")
             if failed.get("ok"):
                 raise RuntimeError(f"{level}: primary-record failure window falsely acknowledged success: {failed}")
-            # Get is allowed to expose the primary-selected new representation
-            # even though this call returned an error; record that exact boundary.
+            # The primary published a new live record while the restored member
+            # still has the old one. The legacy record has no generation, so a
+            # read must fail closed instead of selecting either complete copy.
             during = self.get_raw(spec, key, f"{level}-commit-boundary-during-get")
-            if not during.get("ok") or during.get("sha256") != new["sha256"]:
+            if (during.get("class") != "unavailable" or
+                    "array commit records diverged" not in during.get("error", "")):
                 raise RuntimeError(
-                    f"{level}: primary record was published without exposing the new payload: {during}"
+                    f"{level}: divergent live records did not fail closed: {during}"
                 )
             tree_partial = self.tree(spec, f"{level}-commit-boundary-partial-tree", require_ok=False)
             if tree_partial.get("ok"):
@@ -803,7 +805,22 @@ class MatrixRunner:
                     record_copies[member["index"]] = entry["sha256"]
         if len(set(record_copies.values())) < 2:
             raise RuntimeError(f"{level}: expected divergent commit records at failure boundary: {record_copies}")
-        repaired = self.repair(spec, key, f"{level}-commit-boundary-repair")
+        failed_repair = self.repair(
+            spec, key, f"{level}-commit-boundary-repair-fail-closed",
+            expected="unavailable",
+        )
+        if "array commit records diverged" not in failed_repair.get("error", ""):
+            raise RuntimeError(f"{level}: Repair selected a divergent record: {failed_repair}")
+        primary_index = plan["indices"][0]
+        authorized = self.helper_json(
+            self.run_helper(
+                "authorize-record", spec, f"{level}-commit-boundary-authorize",
+                ["--key", key, "--source-member", str(primary_index)],
+            ),
+            "authorize-record",
+        )
+        if not authorized.get("ok"):
+            raise RuntimeError(f"{level}: authorized recovery failed: {authorized}")
         final_get = self.get_expect(spec, key, new["sha256"], f"{level}-commit-boundary-final-get")
         final_tree = self.tree(spec, f"{level}-commit-boundary-final-tree")
         final_records = {
@@ -817,8 +834,9 @@ class MatrixRunner:
         sequence["objects"][key] = {"payload": new, "plan": plan}
         return {"key": key, "lost_index": lost_index, "write_result": failed, "new_payload": new,
                 "read_after_failed_ack": during, "partial_tree": str(self.ev.logs / f"{safe_name(f'{level}-commit-boundary-partial-tree')}.tree.json"),
-                "divergent_records_before_repair": record_copies, "repair": repaired,
-                "final_get": final_get, "unified_records_after_repair": final_records}
+                "divergent_records_before_recovery": record_copies,
+                "failed_repair": failed_repair, "authorized_record": authorized,
+                "final_get": final_get, "unified_records_after_authorization": final_records}
 
     def delete_commit_boundary_test(self, spec, sequence):
         level = spec["level"]
@@ -1952,8 +1970,8 @@ def validate_matrix(report, levels):
                               "redundancy_readback_all_objects",
                               "successful_delete_no_primary_fallback_resurrection")
             expected_none = ("unrelated_group_write_while_member_missing",
-                             "failed_write_can_leave_primary_new_record_visible",
-                             "repair_reunifies_divergent_write_records",
+                             "failed_write_read_fails_closed",
+                             "failed_write_requires_authorized_recovery",
                              "failed_delete_can_leave_primary_tombstone_visible",
                              "chunk_compression_dedup_and_lock",
                              "stale_lock_sigkill_fail_closed",
@@ -1966,8 +1984,8 @@ def validate_matrix(report, levels):
                     errors.append(f"{level}: {key}={item.get(key)!r}, expected None")
         else:
             expected_true = ("degraded_read_after_loss", "write_during_replacement_repair",
-                             "failed_write_can_leave_primary_new_record_visible",
-                             "repair_reunifies_divergent_write_records",
+                             "failed_write_read_fails_closed",
+                             "failed_write_requires_authorized_recovery",
                              "failed_delete_can_leave_primary_tombstone_visible",
                              "successful_delete_no_primary_fallback_resurrection",
                              "redundancy_readback_all_objects")
@@ -2024,16 +2042,7 @@ def supported_matrix(report):
                 checks.get("repair_delete", {}).get("gone", {}).get("class") == "not_found"
             ),
             "immutable_conditional_winner": checks.get("immutable", {}).get("existing", {}).get("class") == "exists",
-            "failed_write_can_leave_primary_new_record_visible": (
-                write_boundary.get("read_after_failed_ack", {}).get("ok", False) and
-                write_boundary.get("read_after_failed_ack", {}).get("sha256") ==
-                write_boundary.get("new_payload", {}).get("sha256")
-                if level != "raid0" else None
-            ),
-            "repair_reunifies_divergent_write_records": (
-                bool(write_boundary.get("unified_records_after_repair"))
-                if level != "raid0" else None
-            ),
+            **commit_boundary_properties(write_boundary, level),
             "failed_delete_can_leave_primary_tombstone_visible": (
                 delete_boundary.get("read_after_failed_ack", {}).get("class") == "not_found"
                 if level != "raid0" else None
@@ -2073,6 +2082,30 @@ def supported_matrix(report):
             ),
         }
     return matrix
+
+
+def commit_boundary_properties(write_boundary, level):
+    """Derive the fail-closed write-boundary claims from observed evidence."""
+    if level == "raid0":
+        return {
+            "failed_write_read_fails_closed": None,
+            "failed_write_requires_authorized_recovery": None,
+        }
+    failed_read = write_boundary.get("read_after_failed_ack", {})
+    final_get = write_boundary.get("final_get", {})
+    return {
+        "failed_write_read_fails_closed": (
+            failed_read.get("class") == "unavailable" and
+            "array commit records diverged" in failed_read.get("error", "")
+        ),
+        "failed_write_requires_authorized_recovery": (
+            write_boundary.get("failed_repair", {}).get("class") == "unavailable" and
+            bool(write_boundary.get("authorized_record", {}).get("ok")) and
+            final_get.get("ok", False) and
+            final_get.get("sha256") == write_boundary.get("new_payload", {}).get("sha256") and
+            bool(write_boundary.get("unified_records_after_authorization"))
+        ),
+    }
 
 
 if __name__ == "__main__":
