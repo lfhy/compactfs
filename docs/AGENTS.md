@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-23 external commit 的重复 Sync 优化候选经独立审查发现会改变原错误边界，已撤回；[记录](metadata-external-sync-boundary-20261123.md)包含真实 weighted Raft/Bolt 回归及去掉 Sync 的负控，不是性能提升或物理掉电证据。
+
 2026-11-23 `/data1` audit-2 的 4 个 SAFE 文件已完成可恢复精确清理：[记录](data1-safe-audit2-cleanup-20261123.md)。三个 Git-backed 顶层源码快照与 fuse-coexist 证据树中唯一一个 `__pycache__/support.cpython-314.pyc` 先归档到 disk4 唯一 no-replace 根 `/srv/compactfs-xfs/disk4/data1-safe-audit2-20261123T1648Z.BkuVMCJQ`；4/4 payload SHA、元数据、xattr 清单、`sync -f` 和删前/删后恢复演练通过，随后只对 4 个文件精确 `unlink`、对确认唯一的空 `__pycache__` 精确 `rmdir`。已删除文件合计 27,659 logical bytes/32,768 B 分配块，`/data1` inode `-5`，紧邻 `df -B1` used 观测 `-65,536 B`，但 formal benchmark 同时写入，不能把该差额全部归因于本批。归档自身占 disk4 65,536 B，是可恢复迁移而非物理擦除；全部 UNKNOWN、worktree、symlink 和受保护用户/AI/FPGA/xfstests 数据未处理。
 
 2026-11-23 `/data1` A 级 8 个精确生成物/重复件已完成可恢复清理：[记录](data1-safe-r-cleanup-20261123.md)与[精简 JSON](data1-safe-r-cleanup-20261123-summary.json)绑定 12 文件/117,682,725 logical bytes/117,706,752 B 分配块、payload 12/12、归档 checksums 27/27、恢复脚本语法和源 8/8 ABSENT。首次 runner 删完全部文件后在首个空目录因父 mtime 变化主动停止，失败原样保留；随后只对四个验证为空的目录 `rmdir`。`/data1` used 观测减少 117,772,288 B、inode -16。归档是当前数据所有者；B 级 worktree 证据及受保护用户数据未处理，不能称为全盘清理完成。

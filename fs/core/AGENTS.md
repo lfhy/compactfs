@@ -95,7 +95,7 @@
 - OpenFile 只通过 LookupAttr 取得 kind/inode，再借用共享 Handle，不为打开动作复制完整 manifest；OpenData 的既有 inode 路径不变。具体 FileSystem 另提供可选的 OpenCreatedData，供 FUSE 在刚完成 Create 且已持有权威 Entry 时沿同一 gate 注册首个句柄；它不扩展 Access，远端和包装实现继续使用 OpenData。BenchmarkOpenFileManifest 用虚拟 refs 和纯 RAM 引擎测 Open/Release，校验别名/引用/零 payload I/O，不能当作 FUSE 或磁盘速度；CREATE 快路径回归见 [创建句柄验证](../../docs/metadata-create-open-fastpath-validation-20261116.md)。
 - `BenchmarkHandleLifecycle` 保留打开/释放、别名重叠及读写控制的 RAM 分配证据；延迟 `*Entry` 候选虽减少只读句柄分配，真实 CREATE/UNLINK 未通过采用门槛，当前 Handle 仍内嵌 Entry，锁、失效与后台任务所有权不变。见[验证报告](../../docs/metadata-handle-lazy-validation-20261114.md)及[JSON](../../docs/metadata-handle-lazy-validation-20261114.json)，不把 RAM 收益当作端到端提速。
 
-- ExternalSnapshot/CommitExternal 由网络层持 inode gate；先排空可变状态，以包含 CDC manifest 的完整版本比较发布已验证不可变引用。开启 history 时先走 preimage 路径，失败保留旧引用；调用方拥有上传租约和 receipt 验证。
+- ExternalSnapshot/CommitExternal 由网络层持 inode gate；先排空可变状态，以包含 CDC manifest 的完整版本比较发布已验证不可变引用。开启 history 时先走 preimage 路径，失败保留旧引用；调用方拥有上传租约和 receipt 验证。发布后的 `SyncMetadata` 保留独立的健康、队列与新发同步错误检查；此前已同步的复制 Update 不得替代它。发布后 Sync 失败不代表元数据已回滚，调用方应先核验版本再重试。[边界回归](../../docs/metadata-external-sync-boundary-20261123.md)。
 
 - xattr.go通过共享Access提供持久Get/Set/List/Remove；Set/Remove与ctime在meta原子发布，history下先checkpoint并验证flags/存在性/容量后记录preimage，目录历史恢复通过RestoreAttributes整组替换。ExternalVersion显式排序原始name/value字节，不用JSON map键；普通数据发布保留最新属性。无staging首写通过GetDataEntry复制manifest，不复制xattr payload。security.capability暂拒Set、Get按ENODATA隐藏、List过滤，Remove允许清理；在所有写路径完成共享killpriv之前不能开放该能力。SDK不模拟宿主DAC，FUSE负责内核权限，Afero/NBD标准接口无xattr请求；见docs/xattrs.md。
 

@@ -7,7 +7,7 @@
 - 2026-11-23 Array 现在对观测到的 divergent live records fail closed；真实独立子进程直接回写旧 record 的持久分叉负控已通过；下一步必须以真实写入故障制造分叉，验证所有读/写/Repair 拒绝，再按显式停写和权威副本恢复流程收敛；并补 primary 发布后、副本复制中、part 删除中的 SIGKILL 矩阵。该保护不改 CPFSAO01，不能外推为已选最新版本或物理盘安全。
 - 2026-11-23 远端 FUSE strict capability 已 fail closed；下一步在隔离卷启动真实三 Meta/三 Data 与两个独立 FUSE mount，用独立 helper 覆盖旧 FD 的 pread/fstat、rename/unlink/recreate、truncate/O_APPEND 和双挂载严格读回。不得把当前单元测试外推为跨挂载缓存一致 PASS；本地 cached FUSE/Afero/NBD 的外部 writer 页失效仍是已知缺口。
 - 2026-11-23 `c7cf0d6`/`f584d45` 后，正式 3×3 继续使用旧 producer 的旧源码副本；完成后必须如实运行新 verifier，旧 raw 整秒量化存在被判 degraded/incomplete 的已知风险，实际结论只能以 verifier 结果为准。后续最终 HEAD 正式复跑必须重新固定 commit/tree 并使用纳秒 producer；不得把旧报告改写为 PASS。
-- 2026-11-23 `39d19bb`/`6bb232d` 已提交 replicated replay Sync 与 durable capability；`fs/core` 跳过重复 external-commit barrier 仍是**未提交候选**，当前候选已改 exact mutation engine binding，目标普通测试和 race 已部分通过，真实后台 reaper 与在途 Sync 的交错测试通过普通 `-count=10`、race `-count=3`；同一 n=1000 数据集 alternate-order 至少三对 A/B 仍待完成，不得记 PASS。正式 benchmark 自然退出后再执行；仅当 ops/s 和 P50/P95/P99 有可重复收益且正确性全过时提交 core 候选，否则删除该优化、只保留已提交的持久性修复并记录负结果。
+- 2026-11-23 `39d19bb`/`6bb232d` 已提交 replicated replay Sync 与 durable capability；跳过 external-commit 后续 Sync 的未提交候选已因改变错误语义撤回，不再执行其 A/B。未来若重新研究，必须先定义可接受的独立健康/队列及新发 fsync 错误契约并设计测试，再考虑真实性能对比；当前发布后保留完整 Sync，见[回归](../../docs/metadata-external-sync-boundary-20261123.md)。
 
 - 2026-11-23 `/data1` 扩展审计和 B 级执行记录已保存为 [B 审计](../../docs/data1-b-evidence-cleanup-audit-20261123.md)与[执行记录](../../docs/data1-b-evidence-cleanup-20261123.md)。B2/B1/B3 已按整根 wrapper+admin+bundle 归档、双向 SHA/metadata/hardlink 校验、no-replace 发布、无 `--force` worktree 解除和 manifest 精确删源完成；后续只能从归档做恢复演练，不得删除归档。
 

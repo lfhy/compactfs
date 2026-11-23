@@ -406,3 +406,55 @@ func TestWeightedRaftSyncFailureFailsClosed(t *testing.T) {
 		t.Fatal("failed Apply changed the constructor-stable durability capability")
 	}
 }
+
+func TestWeightedRaftDurableUpdateDoesNotReplaceLaterSync(t *testing.T) {
+	node := newWeightedDurabilityNode(t)
+	scoped, err := meta.Scope(node.engine, "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !node.engine.DurableReplicatedCommit() {
+		t.Fatal("weighted Bolt engine must advertise durable replicated commits")
+	}
+	if err := scoped.Update(node.ctx, func(tx meta.Tx) error {
+		return tx.Put([]byte("durability"), []byte("key"), []byte("value"))
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The update above already performed a real Bolt Sync. A later error is a
+	// distinct event: the Authority read barrier does not call the base Sync,
+	// while an explicit Sync must still surface its own native failure.
+	node.base.syncs.Store(0)
+	node.base.enqueue(weightedSyncStep{err: errWeightedDurabilitySync})
+	if err := scoped.(meta.Barrier).Barrier(node.ctx); err != nil {
+		t.Fatalf("read barrier unexpectedly failed: %v", err)
+	}
+	if got := node.base.syncs.Load(); got != 0 {
+		t.Fatalf("read barrier unexpectedly called native Sync %d times", got)
+	}
+	if err := scoped.(meta.Syncer).Sync(node.ctx); !errors.Is(err, errWeightedDurabilitySync) {
+		t.Fatalf("subsequent Sync error=%v want injected native failure", err)
+	}
+	if got := node.base.syncs.Load(); got != 1 {
+		t.Fatalf("failed explicit Sync calls=%d want=1", got)
+	}
+	if err := scoped.(meta.Syncer).Sync(node.ctx); err != nil {
+		t.Fatalf("retry explicit Sync: %v", err)
+	}
+	if got := node.base.syncs.Load(); got != 2 {
+		t.Fatalf("retried explicit Sync calls=%d want=2", got)
+	}
+	if err := scoped.View(node.ctx, func(tx meta.ReadTx) error {
+		value, err := tx.Get([]byte("durability"), []byte("key"))
+		if err != nil {
+			return err
+		}
+		if string(value) != "value" {
+			return fmt.Errorf("committed value=%q want value", value)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

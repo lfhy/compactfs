@@ -47,18 +47,20 @@ type Syncer interface {
 //
 // The guarantee also requires every successful Update to use ApplyReplication
 // and no AsyncUpdater (or no accepted asynchronous mutation) to remain
-// unsynchronized at the caller's skip decision. The caller must have observed a
-// successful Update; the capability alone never reports whether an individual
-// proposal committed.
+// unsynchronized when the caller observes a successful Update. The capability
+// alone never reports whether an individual proposal committed.
 //
-// Only this explicit proof allows a caller to omit a following metadata Sync
-// or Barrier for that update. Standalone engines, unknown wrappers, and engines
-// whose base cannot force durable state must not advertise the capability. A
-// failed Sync, leader/term loss, or indeterminate result never creates durable
-// success; implementations must make retries re-establish native Sync rather
-// than short-circuit before it. Tests that use a fake Syncer validate branch
-// selection, not physical durability; that requires a real Syncer-backed
-// Authority and Bolt/Pebble/native engine.
+// This proves durability only for that successful Update and marker; it does
+// not imply that a later Sync or Barrier is redundant. Those operations may
+// additionally check health, queued writes, leadership, cancellation, or new
+// I/O errors. In particular, a read Barrier does not generally perform the
+// checks or fsync of Sync. Callers must preserve all relevant later boundaries
+// independently. Standalone engines, unknown wrappers, and engines whose base
+// cannot force durable state must not advertise the capability. A failed Sync,
+// leader/term loss, or indeterminate result never creates durable success;
+// retries must re-establish native Sync rather than short-circuit before it.
+// Tests using a fake Syncer validate branch selection, not physical durability;
+// that requires a real Syncer-backed Authority and Bolt/Pebble/native engine.
 type DurableReplicatedCommitter interface {
 	DurableReplicatedCommit() bool
 }

@@ -8,7 +8,7 @@
 - 2026-11-23 旧正式 raw 由整秒 producer 生成，r2 n=10000 的同秒边界使严格时间量化不能证明先后；最终独立 verifier 尚未完成，degraded/incomplete 风险不能被报告声明替代，也不能据此断言实际重叠。`f584d45` 只修复后续纳秒输出，当前旧运行无法追溯升级，最终正式资格必须从新 HEAD 重跑并重新绑定固定 source/tree。
 - 2026-11-23 replicated Apply 的 Sync 失败会 fail closed：weighted Raft 将 Apply 错误标为 fatal、取消运行并需要重启/重建，不能在 live 节点直接重试恢复。`39d19bb` 保证重启后的幂等重放仍执行 Sync；当前证据只覆盖进程内注入，未覆盖真实介质 EIO、重启重放全程或掉电。`6bb232d` 的 capability 还要求未来引擎不得实现未同步 `AsyncUpdater` 且所有成功 Update 都经 `ApplyReplication`；违反该前提不得声明 capability。
 
-- 2026-11-23 `fs/core` 重复 external-commit metadata barrier 跳过仍是**未提交候选**；当前候选已改 exact mutation engine binding，目标普通测试和 race 已部分通过，真实后台 reaper 与在途 Sync 的交错测试通过普通 `-count=10`、race `-count=3`，但同数据 alternate-order A/B 仍待完成，不得记 PASS。正式 benchmark 仍运行旧 producer，不能把候选改动归因给当前结果；后台/迟到 reap 仍是独立、可重试 mutation，不能纳入该次 external commit 的 durable 证明。
+- 2026-11-23 `fs/core` 跳过 external-commit 后续 Sync 的未提交候选已撤回：`meta.Barrier` 不等同于 base `Sync` 的健康/队列/新发 I/O 错误检查，不能仅凭复制 Update 已持久就省略。现有完整 Sync 保留；测试证明发布后 Sync 失败仍可能留下已发布 mapping，不可推断回滚。归档中的候选未获性能验证，不得将其收益归因到正式 benchmark；详见[记录](../../docs/metadata-external-sync-boundary-20261123.md)。
 
 - 2026-11-23 `/data1` A 级清理是跨盘可恢复迁移，不是物理删除：8 根/12 文件已归档到 disk4 `data1-safe-r-20261123T062319Z-3c2135ae`，源 8/8 ABSENT，`/data1` 观测 -117,772,288 B、-16 inode。首次运行删完12文件后在首个空目录因 mtime 改变停止，失败 evidence 保留；随后只对四个验证为空的目录 `rmdir`。归档 27/27 checksums、payload 12/12 与恢复脚本语法通过，但未真实执行 restore。B 级三个 worktree 证据根和约 2.285 TB 主体仍是 C/D 保护数据，不能宣称 `/data1` 已清空。见[记录](../../docs/data1-safe-r-cleanup-20261123.md)。
 
