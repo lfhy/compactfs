@@ -77,6 +77,12 @@
     "sha256_checks_after_source_deletion": "226953/226953 OK, 0 FAILED",
     "hardlink_paths_checked_after_publish": 4378,
     "hardlink_group_failures_after_publish": 0,
+    "internal_symlinks": {
+      "relative_valid": 12,
+      "absolute_dangling_before_migration": 18,
+      "new_broken_links_introduced": 0,
+      "targets_preserved_verbatim": true
+    },
     "compare_passed": true
   },
   "publication": {
@@ -139,6 +145,7 @@
     "No FUSE, Raft, benchmark, RAID, power-loss or hardware-fault test was executed for this relocation.",
     "The archive is not an independent-host backup. Loss of disk1 breaks the original-path symlinks.",
     "The old absolute internal symlinks resolve only while the original /data1 path remains a symlink to the archive.",
+    "Twelve relative internal symlinks are valid; eighteen absolute internal symlinks were already dangling in the pre-migration source inventory. Their targets are preserved verbatim and this relocation introduced no new broken link.",
     "The remaining approximately 2.29 TB of /data1 usage was not declared disposable and was not touched."
   ]
 }

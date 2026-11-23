@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 `/data1` 迁移已由独立只读复核接受：原路径与归档各完整重算 226,953/226,953 SHA、元数据、1,466 个硬链接组零差异，active refs/worktree/嵌套挂载/staging 均为0。补充边界：30 个内部 symlink 中 12 个相对链接有效，18 个绝对链接在迁移前源清单已悬空，本次只逐字保留 target、未引入新断链。空间增量与 inode 释放声明成立；复核未修改源、归档或仓库。
+
 - 2026-11-23 old-singlewriter comparison 的既有 dry-run provenance 已记录，但该报告绑定分叉源 `7725939`，只证明 `planned_dry_run`、无 workload；cherry-pick 后不得复用它作为目标树身份或性能证据。后续必须在新 clean 合并树重新生成 dry-run。
 
 - 2026-11-23 old-singlewriter comparison 的首分布式后代 server 证据按历史目录布局识别：`0213c49` 使用 `cmd/cluster*.go` 而非后来的 `cmd/server`，provenance 检查同时覆盖两种布局；代码/测试已进入 `c9d7c59`，尚未生成新 dry-run 或正式对比。
