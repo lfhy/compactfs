@@ -1,5 +1,11 @@
 # /data1 顶层尺寸图（2026-11-24，no-atime）
 
+> 时点说明：本表是 2026-11-24 00:34 的快照。此后 `models`、`ai-bench`、
+> `codex-ai-*`、`compactfs-xfstests-full-*` 等根已迁移为 symlink，round f 又把
+> `fpga-gzip-eightgb-*`、`ipdiff`、`xdma-signal-fix` 等 5 个旧草稿迁到 disk4，
+> 并删除 43 个 0 字节文件（`/data1` used −7.66 GiB、inode 26,170 → 4,959）。
+> 当前实体大块只剩两项活动负载，见[round f](data1-cleanup-20261124f.md)。
+
 本记录回答“`/data1` 还剩什么、还能安全清理什么”。数据来自一次只读的
 no-atime 遍历：目录用 `O_NOFOLLOW`/`O_NOATIME` 打开后经 `/proc/self/fd`
 读取，文件只做 `stat`（`st_blocks`、`st_size`、`st_mtime`），不读内容、
