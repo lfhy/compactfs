@@ -1,5 +1,8 @@
 # 当前阶段
 
+- 2026-11-23 `c7cf0d6` 已将正式 old-singlewriter verifier 从报告自述提升为固定 Git object/checkout/27-stage/topology/时间顺序证明，55 项 verifier 与 37 项 compare 回归通过；`f584d45` 将 current benchmark 的 report/summary/stage-start 时间改为 RFC3339 纳秒，28+24 项 Python 回归通过。正式 3×3 仍由旧的整秒 producer `8f8c9b6` 运行，已有 r2 n10000 边界因量化进入 degraded/incomplete，不能补造为 PASS；新 producer 只约束后续正式复跑。
+- 2026-11-23 数据写路径候选 #1 正在独立审查，尚未提交或运行 Go 门禁：以显式 `DurableReplicatedCommitter` 证明 ApplyReplication 已同事务持久 edits+marker 且完成原生 Sync，仅对无本次/后台未覆盖 orphan 的 `CommitExternal` 去掉重复 post-commit barrier；standalone、未知引擎、失败/旧 seq 与 orphan 维护保留同步。现有54–56 ops/s不能归因给该改动，必须有同数据集 A/B。
+
 - 2026-11-23 `/data1` A 级 8 个精确路径已完成可恢复清理：12 文件/117,682,725 logical bytes/117,706,752 B 分配块先归档到 disk4 `data1-safe-r-20261123T062319Z-3c2135ae`，payload 12/12 SHA 通过；首次 runner 删完全部文件后在首个空目录因父 mtime 变化主动停止，该失败在 SUMMARY/delete-failures 原样保留，随后精确 `rmdir` 四个已复核空目录。`/data1` used `2,285,239,664,640 -> 2,285,121,892,352 B`、inode -16，8/8 根 ABSENT。归档 checksums 27/27、恢复脚本语法通过；B 级 worktree 证据、C/D 均未动。详见[A 级清理记录](../../docs/data1-safe-r-cleanup-20261123.md)。
 
 - 2026-11-23 `/data1` 下一轮只读审计完成：[报告](../../docs/data1-next-cleanup-audit-20261123.md)确认 A 级 8 路径/12 文件/117,706,752 B 分配块可在唯一归档后精确回收，B 级 3 个 old smoke evidence 根/336,429,056 B 必须整根归档并先解除 Git worktree 登记，C 级仍被文档/证据/worktree 引用，D 级活动 jcache、用户/AI/FPGA/xfstests/迁移目标禁止触碰。审计期间零删除/移动/写入 `/data1`；formal benchmark 仍运行，因此本轮只提交审计，不执行 A/B 清理。
