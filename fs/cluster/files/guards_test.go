@@ -42,6 +42,52 @@ func TestControlExtensionRPCsRouteToOwningHandler(t *testing.T) {
 	}
 }
 
+func TestServerGateWaitDoesNotHoldStateMutex(t *testing.T) {
+	f := newIntegrationFixture(t, t.TempDir(), false, 64<<10)
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	f.server.cfg.Gate = func(ctx context.Context) error {
+		close(entered)
+		select {
+		case <-release:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	body, err := json.Marshal(request{Session: "gate-wait"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, err := f.server.handle(context.Background(), cluster.Principal{ID: "writer", Roles: []string{"client"}}, "heartbeat", body)
+		result <- err
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("gate was not entered")
+	}
+	couldLock := f.server.mu.TryLock()
+	if couldLock {
+		f.server.mu.Unlock()
+	}
+	close(release)
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatalf("gated request: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("gated request did not finish")
+	}
+	if !couldLock {
+		t.Fatal("authority gate held the namespace state mutex")
+	}
+}
+
 func TestReaderIdentityAndHandleSessionIsolation(t *testing.T) {
 	f := newIntegrationFixture(t, t.TempDir(), false, 64<<10)
 	writer, peer, reader := f.dial("writer", nil), f.dial("writer", nil), f.dial("reader", nil)

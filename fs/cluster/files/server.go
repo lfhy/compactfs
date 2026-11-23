@@ -293,15 +293,25 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		return nil, cluster.Error(cluster.CodePermissionDenied, "read-only identity")
 	}
 
+	if s.cfg.Gate != nil {
+		// Authority admission can wait on a quorum read. Do not hold the
+		// namespace state lock while waiting, but recheck shutdown and all
+		// request ownership below after the gate has admitted the request.
+		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			return failure(syscall.ESHUTDOWN), nil
+		}
+		s.mu.Unlock()
+		if err := s.cfg.Gate(ctx); err != nil {
+			return failure(err), nil
+		}
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
 		return failure(syscall.ESHUTDOWN), nil
-	}
-	if s.cfg.Gate != nil {
-		if err := s.cfg.Gate(ctx); err != nil {
-			return failure(err), nil
-		}
 	}
 	if v, ok := s.sessions[q.Session]; ok && v.principal != p.ID {
 		return failure(syscall.EACCES), nil
@@ -913,12 +923,22 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "plan revoked", http.StatusGone)
 		return
 	}
+	s.mu.Unlock()
 	if s.cfg.Gate != nil {
 		if err := s.cfg.Gate(r.Context()); err != nil {
-			s.mu.Unlock()
 			http.Error(w, "authority unavailable", 503)
 			return
 		}
+	}
+	if err := lockContext(r.Context(), &s.mu); err != nil {
+		return
+	}
+	_, sessionLive = s.sessions[t.session]
+	_, handleLive = s.handles[t.handle]
+	if s.closed || s.plans[id] != t || !sessionLive || !handleLive || s.liveLease(t.file) {
+		s.mu.Unlock()
+		http.Error(w, "plan revoked", http.StatusGone)
+		return
 	}
 	if err := lockContext(r.Context(), &t.file.mu); err != nil {
 		s.mu.Unlock()

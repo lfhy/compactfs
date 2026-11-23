@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 控制 RPC 的 authority Gate 已移出 namespace 状态锁：普通 `handle`、`metadata.changes` 和兼容 HTTP 写计划在 Gate 等待期间不再占 `s.mu`，返回后短锁重验 closed/session/handle/plan/lease；新增确定性阻塞测试证明 Gate 等待时 `TryLock` 成功，完整 `fs/cluster/files`、目标 race、vet 与 Pure Go build 通过。此项不改变 Store/Raft/fencing/Sync 语义，也没有集群吞吐 A/B；全局 Store/Authority 提交串行仍是独立瓶颈。
+
 - 2026-11-23 旧单 Writer/当前分布式 c=1 的正式 3×3 已完成，但独立 verifier 为 **`INCOMPLETE`/`success=false`/`failures=[]`**，不是性能资格。18 份 raw 的 SHA 链、27-stage、correctness/抽样、数值重建与 72 进程/72 端口清理检查通过；r2 n=10000、r3 n=1000、r3 n=100000 三处整秒时间边界无法证明配对顺序，producer 未发布 coordinator SHA/argv，current client ELF 已不可重哈希。最终报告 `edd2ee...45bf`、verification `bc5d2d...6dc87`；100k 中位数仅作诊断，不得计算正式 speedup。详见[非合格资格](../../docs/old-singlewriter-formal-3x3-incomplete-20261123.md)与[精简 JSON](../../docs/old-singlewriter-formal-3x3-incomplete-20261123.json)。
 
 - 2026-11-23 当前主线 clean `ef98deb` 已完成真实串行 strict 双 FUSE 缓存一致性矩阵：独立 Gateway/Auth、三 Meta voter、三 RF3 Data、mount-a direct 与 mount-b proxy，62 operations/40 commands，49/49 required checks PASS、1 observational、0 failure。旧 FD 的外部写/truncate/扩展、rename/unlink/同名重建、双 writer append、不同 1 MiB 窗口和重叠 1 MiB 窗口均有真实内核读回；重叠窗口最终为单一完整 payload，无撕裂。source 运行前后 clean，binary SHA 前后一致；cleanup 无残留自有进程/挂载，8/8 动态端口关闭，`/cpfs` 未变。原始 report SHA-256 `97364a8c...1781750`，详见[记录](../../docs/multiwriter-cache-consistency-20261123.md)。正 TTL、本地 cached FUSE 跨导出页失效和跨主机 NBD 仍未覆盖。

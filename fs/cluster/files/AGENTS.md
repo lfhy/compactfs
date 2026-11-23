@@ -57,3 +57,5 @@
 - `direct.append` 在权威 inode 的当时 EOF 创建同一上传计划，串行同 inode 的写与破坏性操作。前导部分窗口继承旧尾部；全部窗口经 RF3 验证后一次完整 inode CAS。请求须低于 MaxIO 且其映射和叶子受有界预算限制。append 使用可选握手位；旧服务返回 EOPNOTSUPP，不能降级成 Stat/WriteAt。仅确认的 EAGAIN 可重试，丢回复或投票故障不重放。过期在最终 metadata mutation 准入处二次检查。
 
 - EOF 内的 `direct.begin` 按 `ChunkSize` 窗口授予计划，不同窗口的 Data 上传可并行；并排的两个字节范围落在同一窗口仍互斥。扩长、append 和已有 inode 级变更门禁继续等全部冲突计划结束。`direct.commit` 保留 scope/handle/session、计划期限与 RF3 canonical Ref 验证，之后用窗口 CAS 仅合并目标引用。NBD、FUSE、Afero 和 Native 的普通远端写共用此路径，没有新增 CLI/TOML 或格式开关。
+
+- 普通控制 RPC、`metadata.changes` 和兼容 HTTP 写计划的 authority Gate 调用不得占用 namespace 的 `s.mu`；Gate 返回后必须在短锁内重新核对 closed、session/handle/plan 归属和活动 lease。该改动只缩短等待 Gate 时对同 namespace 状态表的阻塞，不改变 Gate 的失败语义、HTTP 最终重验、Writer Lease admission、Store/Raft 线性化点或关闭排空；跨 inode 的 Store/Authority 全局串行仍需单独优化和真实基准证明。

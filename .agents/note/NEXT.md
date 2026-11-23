@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 Gate 外移已提交前验证：下一步在同数据集当前集群上做 Gate 路径 A/B，并把 Store/Authority 提交全局串行作为下一个优化目标；不要仅凭 Gate 等待不再占 `s.mu` 宣称整体写吞吐提升。
+
 - 2026-11-23 old/current 3×3 的原始 workload 已完成但 verifier 非合格；下一步只能从新 clean HEAD 用纳秒 producer 重跑，并在 producer 发布 coordinator SHA/argv、保留可重哈希 client ELF。重跑前仍须确认无 benchmark/FUSE/RAID/回环重负载；完成后启动 runtime probe、核对 18 raw、三处时间边界消失和 `status=pass`，再从同一 commit 绑定单机/兼容 smoke。不得改写本次 `edd2ee...45bf` report 或 `bc5d2d...6dc87` verification。
 
 - 当前主线 strict 远端双 FUSE 矩阵已有 clean `ef98deb` 的真实 PASS；后续应保持该 harness 的真实运行门禁。仍需单独实测正 metadata TTL 的两层陈旧窗口、本地 cached FUSE 对另一导出/挂载的页失效、Afero/NBD 外部 writer 和跨主机 NBD。不得把本次 TTL0/DIRECT_IO 结果回填到这些路径。

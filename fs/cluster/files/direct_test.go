@@ -301,6 +301,63 @@ func TestDirectLeaseRevokesAndBlocksConflicts(t *testing.T) {
 	}
 }
 
+func TestTransferGateWaitDoesNotHoldStateMutex(t *testing.T) {
+	f := newIntegrationFixture(t, t.TempDir(), false, 64<<10)
+	client := f.dial("writer", nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	data, err := client.CreateData(ctx, 1, "gated-transfer", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := data.(*File).call(ctx, "write.plan", request{Offset: 0, Size: 4, Hash: chunk.Hash([]byte("data"))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int64
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	f.server.cfg.Gate = func(ctx context.Context) error {
+		if calls.Add(1) == 2 {
+			close(entered)
+			select {
+			case <-release:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		return nil
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, err := client.transfer(ctx, *r.Plan, []byte("data"))
+		result <- err
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("transfer commit gate was not entered")
+	}
+	couldLock := f.server.mu.TryLock()
+	if couldLock {
+		f.server.mu.Unlock()
+	}
+	close(release)
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatalf("gated transfer: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("gated transfer did not finish")
+	}
+	if !couldLock {
+		t.Fatal("transfer commit gate held the namespace state mutex")
+	}
+}
+
 func TestAuthorityGateRevokesAlreadyIssuedFileTransfer(t *testing.T) {
 	f := newIntegrationFixture(t, t.TempDir(), false, 64<<10)
 	client := f.dial("writer", nil)

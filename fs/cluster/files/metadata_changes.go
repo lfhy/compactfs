@@ -128,15 +128,23 @@ func (s *Server) metadataChangesOnce(ctx context.Context, p cluster.Principal, q
 		}
 		defer release()
 	}
+	if s.cfg.Gate != nil {
+		// Keep quorum admission outside the state lock; ownership and shutdown
+		// are checked again after the gate returns.
+		s.mu.Lock()
+		if s.closed || s.ctx.Err() != nil {
+			s.mu.Unlock()
+			return failure(syscall.ESHUTDOWN), nil
+		}
+		s.mu.Unlock()
+		if err := s.cfg.Gate(ctx); err != nil {
+			return failure(err), nil
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || s.ctx.Err() != nil {
 		return failure(syscall.ESHUTDOWN), nil
-	}
-	if s.cfg.Gate != nil {
-		if err := s.cfg.Gate(ctx); err != nil {
-			return failure(err), nil
-		}
 	}
 	if v, ok := s.sessions[q.Session]; ok && v.principal != p.ID {
 		return failure(syscall.EACCES), nil
