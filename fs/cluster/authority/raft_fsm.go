@@ -1,0 +1,464 @@
+package authority
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+
+	"github.com/hashicorp/raft"
+	"github.com/lfhy/compactfs/utils/hashicorpraft"
+	bolt "go.etcd.io/bbolt"
+)
+
+const (
+	// raftFSMWatermarkFormat identifies the persisted deterministic-apply
+	// watermark. It is deliberately distinct from every command and snapshot
+	// format so a misread bucket entry always fails closed.
+	raftFSMWatermarkFormat  = "compactfs-authority-raft-fsm"
+	raftFSMWatermarkVersion = uint32(1)
+	raftFSMWatermarkKey     = "watermark"
+)
+
+var (
+	// ErrRaftFSMReplay marks a raft index that was already applied with a
+	// different term, log kind, or payload. Reapplying the identical index is
+	// idempotent; any difference is divergence.
+	ErrRaftFSMReplay = errors.New("authority raft fsm replay mismatch")
+	// ErrRaftFSMLogType marks a raft log type this state machine must never
+	// silently accept.
+	ErrRaftFSMLogType = errors.New("authority raft fsm unsupported log type")
+	// ErrRaftFSMRestoreOrder marks a snapshot older than the applied watermark
+	// or one that contradicts the local cut at the same index.
+	ErrRaftFSMRestoreOrder = errors.New("authority raft fsm snapshot order violation")
+	// ErrRaftFSMWatermark marks a corrupt, unknown, or trailing-data watermark.
+	ErrRaftFSMWatermark = errors.New("authority raft fsm watermark")
+)
+
+// RaftApplyResult is the deterministic value returned to the proposing client.
+// Sequence is the application journal sequence, and never a raft index.
+type RaftApplyResult struct {
+	Index     uint64
+	Term      uint64
+	Sequence  uint64
+	Duplicate bool
+}
+
+// raftFSMWatermark is the persisted proof of the last raft log this state
+// machine accepted. Kind and PayloadSHA256 make an index reuse detectable even
+// though the application journal itself only covers command entries.
+type raftFSMWatermark struct {
+	Format        string `json:"format"`
+	Version       uint32 `json:"version"`
+	Index         uint64 `json:"index"`
+	Term          uint64 `json:"term"`
+	Kind          string `json:"kind"`
+	PayloadSHA256 string `json:"payload_sha256,omitempty"`
+	Sequence      uint64 `json:"sequence"`
+	HeadHash      string `json:"head_hash,omitempty"`
+}
+
+// RaftFSMHooks binds this Authority to a HashiCorp raft node without starting
+// consensus or changing production wiring. Every registered domain must also
+// register a snapshot participant before Capture can succeed.
+//
+// Apply runs serialized beneath raftApplyMu. Capture uses the same lock to take
+// one stable cut. Restore holds it while calling participant restore callbacks,
+// so a participant must not call back into Authority.
+//
+// Apply is deterministic: it decodes the canonical engine-neutral command
+// envelope, validates identity and hash exactly like the weighted engine, and
+// persists the raft watermark in the same bbolt transaction as the applied
+// prefix. A duplicate index with identical term/kind/payload is an idempotent
+// no-op; any other index reuse fails closed. Raft log indexes may legitimately
+// skip values because the engine itself appends noop entries, so the real
+// application gap detector is the entry Sequence/Previous hash chain.
+func (a *Authority) RaftFSMHooks() (hashicorpraft.Hooks, error) {
+	a.mu.RLock()
+	closed, started := a.closed, a.raft != nil
+	a.mu.RUnlock()
+	if closed {
+		return hashicorpraft.Hooks{}, ErrClosed
+	}
+	if started {
+		return hashicorpraft.Hooks{}, errors.New("authority already runs a consensus runtime")
+	}
+	return hashicorpraft.Hooks{
+		Apply:   a.applyRaftLog,
+		Capture: a.captureRaftSnapshot,
+		Restore: a.restoreRaftSnapshot,
+	}, nil
+}
+
+func (a *Authority) applyRaftLog(ctx context.Context, log *raft.Log) any {
+	if log == nil {
+		return fmt.Errorf("%w: nil raft log", ErrRaftFSMWatermark)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if log.Term == 0 {
+		return fmt.Errorf("%w: raft log index %d has term 0", ErrRaftFSMWatermark, log.Index)
+	}
+	a.raftApplyMu.Lock()
+	defer a.raftApplyMu.Unlock()
+	a.mu.RLock()
+	closed := a.closed
+	a.mu.RUnlock()
+	if closed {
+		return ErrClosed
+	}
+	previous, err := a.readRaftWatermark()
+	if err != nil {
+		return err
+	}
+	kind, payloadSHA := raftLogIdentity(log)
+	if log.Index < previous.Index {
+		return a.replayOlderRaftLog(log, previous)
+	}
+	if log.Index == previous.Index {
+		if previous.Kind == kind && previous.Term == log.Term && previous.PayloadSHA256 == payloadSHA {
+			return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: previous.Sequence, Duplicate: true}
+		}
+		return fmt.Errorf("%w: index %d already applied as kind=%s term=%d payload=%s",
+			ErrRaftFSMReplay, log.Index, previous.Kind, previous.Term, previous.PayloadSHA256)
+	}
+	switch log.Type {
+	case raft.LogCommand:
+		entry, err := DecodeCommand(log.Data, a.cfg.MaxEntryBytes)
+		if err != nil {
+			return err
+		}
+		if err := a.validateRaftEntry(entry); err != nil {
+			return err
+		}
+		// An empty decision is the committed form of a proposal, matching the
+		// weighted engine. An explicit "commit" is never accepted on the wire.
+		decision := entry.Decision
+		if decision == "" {
+			decision = "commit"
+		}
+		entry.Decision = ""
+		watermark := raftFSMWatermark{
+			Format: raftFSMWatermarkFormat, Version: raftFSMWatermarkVersion,
+			Index: log.Index, Term: log.Term, Kind: kind, PayloadSHA256: payloadSHA,
+			Sequence: entry.Sequence, HeadHash: entry.Hash,
+		}
+		if err := a.applyRaftEntryTx(ctx, entry, decision, func(tx *bolt.Tx) error {
+			return putRaftWatermark(tx, watermark)
+		}); err != nil {
+			return err
+		}
+		return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: entry.Sequence}
+	case raft.LogConfiguration:
+		// Membership is fixed and validated by the adapter before any log is
+		// stored. A configuration entry still advances the engine watermark so
+		// a restart cannot re-apply a later command twice.
+		status := a.Status()
+		watermark := raftFSMWatermark{
+			Format: raftFSMWatermarkFormat, Version: raftFSMWatermarkVersion,
+			Index: log.Index, Term: log.Term, Kind: kind, PayloadSHA256: payloadSHA,
+			Sequence: status.Applied, HeadHash: status.HeadHash,
+		}
+		if err := a.db.Update(func(tx *bolt.Tx) error { return putRaftWatermark(tx, watermark) }); err != nil {
+			return err
+		}
+		return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: status.Applied}
+	default:
+		return fmt.Errorf("%w: %d", ErrRaftFSMLogType, log.Type)
+	}
+}
+
+// replayOlderRaftLog handles a log delivered below the persisted watermark.
+// The engine keeps no per-index history, but a command can still be proved
+// identical through the content-addressed journal entry it carries: the same
+// sequence must already be stored with the same hash. Configuration entries
+// change no application state, so they are accepted as duplicates. Anything
+// else fails closed instead of silently truncating.
+func (a *Authority) replayOlderRaftLog(log *raft.Log, watermark raftFSMWatermark) any {
+	switch log.Type {
+	case raft.LogConfiguration:
+		return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: watermark.Sequence, Duplicate: true}
+	case raft.LogCommand:
+		entry, err := DecodeCommand(log.Data, a.cfg.MaxEntryBytes)
+		if err != nil {
+			return err
+		}
+		if err := a.validateRaftEntry(entry); err != nil {
+			return err
+		}
+		stored, err := a.getEntry(entry.Sequence)
+		if err != nil {
+			return fmt.Errorf("%w: index %d sequence %d is not in the journal: %v",
+				ErrRaftFSMReplay, log.Index, entry.Sequence, err)
+		}
+		if stored.Hash != entry.Hash {
+			return fmt.Errorf("%w: index %d sequence %d differs from the stored entry",
+				ErrRaftFSMReplay, log.Index, entry.Sequence)
+		}
+		return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: entry.Sequence, Duplicate: true}
+	default:
+		return fmt.Errorf("%w: %d", ErrRaftFSMLogType, log.Type)
+	}
+}
+
+// validateRaftEntry mirrors applyWeighted exactly. Any difference between the
+// two engines would let an identical journal diverge, so the checks live in one
+// place and both callers keep the same error contract.
+func (a *Authority) validateRaftEntry(e Entry) error {
+	if (e.Decision != "" && e.Decision != "abort") || e.Epoch == 0 || e.Epoch > a.cfg.Epoch ||
+		e.Incarnation == "" || (e.Epoch == a.cfg.Epoch && e.Incarnation != a.cfg.Incarnation) ||
+		e.Hash != entryHash(e) || len(e.Payload) > a.cfg.MaxEntryBytes {
+		return ErrDiverged
+	}
+	return nil
+}
+
+// applyRaftEntryTx reproduces the weighted apply ordering: store the pending
+// entry, store its decision, then apply it through the registered domain. The
+// watermark hook runs in the same transaction as the applied-prefix update.
+func (a *Authority) applyRaftEntryTx(ctx context.Context, e Entry, decision string, hook func(*bolt.Tx) error) error {
+	s := a.Status()
+	if e.Sequence <= s.Last {
+		old, err := a.getEntry(e.Sequence)
+		if err != nil {
+			return err
+		}
+		if old.Hash != e.Hash {
+			return ErrDiverged
+		}
+		if old.Decision == decision {
+			return a.applyEntryTx(ctx, old, hook)
+		}
+	} else if err := a.storeEntry(e); err != nil {
+		return err
+	}
+	e.Decision = decision
+	if err := a.storeEntry(e); err != nil {
+		return err
+	}
+	return a.applyEntryTx(ctx, e, hook)
+}
+
+func (a *Authority) captureRaftSnapshot(ctx context.Context) ([]byte, error) {
+	a.raftApplyMu.Lock()
+	defer a.raftApplyMu.Unlock()
+	a.mu.RLock()
+	closed := a.closed
+	a.mu.RUnlock()
+	if closed {
+		return nil, ErrClosed
+	}
+	status := a.Status()
+	if status.Last != status.Committed || status.Applied != status.Committed || status.Pending {
+		return nil, fmt.Errorf("%w: raft snapshot requires a complete applied prefix", ErrNotReady)
+	}
+	sections, err := a.captureAppliedImage(ctx, status)
+	if err != nil {
+		return nil, err
+	}
+	// The engine-neutral image deliberately has no raft index or term. The
+	// hashicorpraft adapter binds both into its authenticated envelope from
+	// raft.SnapshotMeta, so the payload stays reusable by other engines.
+	return EncodeAuthoritySnapshotImage(sections.Image)
+}
+
+func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.SnapshotMeta, payload []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	image, err := DecodeAuthoritySnapshotImage(payload)
+	if err != nil {
+		return err
+	}
+	if err := ValidateAuthoritySnapshotImage(image); err != nil {
+		return err
+	}
+	if image.ClusterID != a.cfg.ClusterID || image.SourceEpoch != a.cfg.Epoch {
+		return fmt.Errorf("%w: image cluster=%q epoch=%d does not match cluster=%q epoch=%d",
+			ErrRaftFSMRestoreOrder, image.ClusterID, image.SourceEpoch, a.cfg.ClusterID, a.cfg.Epoch)
+	}
+	if meta.AppliedIndex == 0 || meta.AppliedTerm == 0 {
+		return fmt.Errorf("%w: snapshot has no applied index/term", ErrRaftFSMRestoreOrder)
+	}
+	a.raftApplyMu.Lock()
+	defer a.raftApplyMu.Unlock()
+	a.mu.RLock()
+	closed := a.closed
+	participants := make(map[string]SnapshotParticipant, len(a.snapshots))
+	for domain, participant := range a.snapshots {
+		participants[domain] = participant
+	}
+	registered := make([]string, 0, len(a.domains))
+	for domain := range a.domains {
+		registered = append(registered, domain)
+	}
+	a.mu.RUnlock()
+	if closed {
+		return ErrClosed
+	}
+	previous, err := a.readRaftWatermark()
+	if err != nil {
+		return err
+	}
+	if meta.AppliedIndex < previous.Index {
+		return fmt.Errorf("%w: snapshot index %d < applied %d", ErrRaftFSMRestoreOrder, meta.AppliedIndex, previous.Index)
+	}
+	if meta.AppliedIndex == previous.Index {
+		status := a.Status()
+		if meta.AppliedTerm != previous.Term || status.Last != image.Last || status.Applied != image.Applied ||
+			status.Committed != image.Committed || status.HeadHash != image.HeadHash {
+			return fmt.Errorf("%w: equal-index snapshot contradicts the local cut", ErrRaftFSMRestoreOrder)
+		}
+		return nil
+	}
+	if len(participants) != len(registered) {
+		return errors.New("all authority domains require snapshot participants before restore")
+	}
+	if len(image.Domains) != len(registered) {
+		return fmt.Errorf("%w: image has %d domains, %d are registered", ErrRaftFSMRestoreOrder, len(image.Domains), len(registered))
+	}
+	for _, domain := range image.Domains {
+		if _, ok := participants[domain.Domain]; !ok {
+			return fmt.Errorf("%w: image domain %q is not registered", ErrRaftFSMRestoreOrder, domain.Domain)
+		}
+	}
+	// Native domain state is replaced first: participants must fail closed
+	// rather than install into an active target. A failure poisons the adapter
+	// FSM, and the Authority database below is left untouched.
+	for _, domain := range image.Domains {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		copied := SnapshotDomain{
+			Version: domain.Version, Domain: domain.Domain, Applied: domain.Applied,
+			Payload: append([]byte(nil), domain.Payload...),
+		}
+		if err := participants[domain.Domain].Restore(ctx, copied); err != nil {
+			return fmt.Errorf("restore authority domain %q: %w", domain.Domain, err)
+		}
+	}
+	restored := a.Status()
+	restored.Last = image.Last
+	restored.Committed = image.Committed
+	restored.Applied = image.Applied
+	restored.HeadHash = image.HeadHash
+	restored.DomainApplied = cloneDomainApplied(image.DomainApplied)
+	restored.Pending = false
+	restored.Ready = false
+	restored.Active = false
+	watermark := raftFSMWatermark{
+		Format: raftFSMWatermarkFormat, Version: raftFSMWatermarkVersion,
+		Index: meta.AppliedIndex, Term: meta.AppliedTerm, Kind: "snapshot",
+		Sequence: image.Applied, HeadHash: image.HeadHash,
+	}
+	payloadSum := sha256.Sum256(payload)
+	watermark.PayloadSHA256 = hex.EncodeToString(payloadSum[:])
+	if err := a.replaceRaftCut(restored, image.Journal, watermark); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (a *Authority) replaceRaftCut(status Status, journal []Entry, watermark raftFSMWatermark) error {
+	persisted := a.persistentState(status)
+	err := a.db.Update(func(tx *bolt.Tx) error {
+		entries := tx.Bucket(entriesBucket)
+		cursor := entries.Cursor()
+		for key, _ := cursor.First(); key != nil; key, _ = cursor.Next() {
+			if err := cursor.Delete(); err != nil {
+				return err
+			}
+		}
+		for _, entry := range journal {
+			body, err := json.Marshal(entry)
+			if err != nil {
+				return err
+			}
+			if err := entries.Put(seqKey(entry.Sequence), body); err != nil {
+				return err
+			}
+		}
+		if err := putState(tx, persisted); err != nil {
+			return err
+		}
+		return putRaftWatermark(tx, watermark)
+	})
+	if err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.state = persisted
+	a.mu.Unlock()
+	return nil
+}
+
+func raftLogIdentity(log *raft.Log) (string, string) {
+	kind := "other"
+	switch log.Type {
+	case raft.LogCommand:
+		kind = "command"
+	case raft.LogConfiguration:
+		kind = "configuration"
+	}
+	sum := sha256.Sum256(log.Data)
+	return kind, hex.EncodeToString(sum[:])
+}
+
+func (a *Authority) readRaftWatermark() (raftFSMWatermark, error) {
+	var watermark raftFSMWatermark
+	err := a.db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(fsmBucket)
+		if bucket == nil {
+			return fmt.Errorf("%w: missing raft fsm bucket", ErrRaftFSMWatermark)
+		}
+		raw := bucket.Get([]byte(raftFSMWatermarkKey))
+		if raw == nil {
+			return nil
+		}
+		decoded, err := decodeRaftWatermark(raw)
+		if err != nil {
+			return err
+		}
+		watermark = decoded
+		return nil
+	})
+	return watermark, err
+}
+
+func decodeRaftWatermark(raw []byte) (raftFSMWatermark, error) {
+	var watermark raftFSMWatermark
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&watermark); err != nil {
+		return raftFSMWatermark{}, fmt.Errorf("%w: decode: %v", ErrRaftFSMWatermark, err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		if err == nil {
+			err = errors.New("multiple JSON values")
+		}
+		return raftFSMWatermark{}, fmt.Errorf("%w: trailing data: %v", ErrRaftFSMWatermark, err)
+	}
+	if watermark.Format != raftFSMWatermarkFormat || watermark.Version != raftFSMWatermarkVersion ||
+		watermark.Index == 0 || watermark.Term == 0 || watermark.Kind == "" {
+		return raftFSMWatermark{}, fmt.Errorf("%w: identity index=%d term=%d kind=%q",
+			ErrRaftFSMWatermark, watermark.Index, watermark.Term, watermark.Kind)
+	}
+	return watermark, nil
+}
+
+func putRaftWatermark(tx *bolt.Tx, watermark raftFSMWatermark) error {
+	bucket := tx.Bucket(fsmBucket)
+	if bucket == nil {
+		return fmt.Errorf("%w: missing raft fsm bucket", ErrRaftFSMWatermark)
+	}
+	raw, err := json.Marshal(watermark)
+	if err != nil {
+		return err
+	}
+	return bucket.Put([]byte(raftFSMWatermarkKey), raw)
+}

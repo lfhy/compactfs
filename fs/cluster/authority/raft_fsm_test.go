@@ -1,0 +1,530 @@
+package authority
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"github.com/hashicorp/raft"
+	"github.com/lfhy/compactfs/utils/hashicorpraft"
+	bolt "go.etcd.io/bbolt"
+)
+
+// raftFSMDomain is a deterministic native domain that ignores replays:
+// applying a sequence at or below its marker is a no-op, which is the contract
+// every registered Authority domain must honor.
+type raftFSMDomain struct {
+	mu           sync.Mutex
+	marker       uint64
+	value        string
+	applies      int
+	restores     int
+	failRestore  bool
+	captureCalls int
+}
+
+type raftFSMValue struct {
+	Marker uint64 `json:"marker"`
+	Value  string `json:"value"`
+}
+
+func (d *raftFSMDomain) apply(_ context.Context, seq uint64, payload []byte) error {
+	var value raftFSMValue
+	if err := json.Unmarshal(payload, &value); err != nil {
+		return err
+	}
+	if value.Marker != seq {
+		return errors.New("raft fsm test marker mismatch")
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if seq <= d.marker {
+		return nil
+	}
+	d.marker, d.value = seq, value.Value
+	d.applies++
+	return nil
+}
+
+func (d *raftFSMDomain) watermark(context.Context) (uint64, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.marker, nil
+}
+
+func (d *raftFSMDomain) state() (uint64, string, int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.marker, d.value, d.applies
+}
+
+func (d *raftFSMDomain) participant() SnapshotParticipant {
+	return SnapshotParticipant{
+		Capture: func(_ context.Context, cut SnapshotDomain) ([]byte, error) {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			d.captureCalls++
+			if cut.Applied != d.marker {
+				return nil, errors.New("raft fsm test capture marker mismatch")
+			}
+			return json.Marshal(raftFSMValue{Marker: d.marker, Value: d.value})
+		},
+		Restore: func(_ context.Context, image SnapshotDomain) error {
+			var value raftFSMValue
+			if err := json.Unmarshal(image.Payload, &value); err != nil {
+				return err
+			}
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			if d.failRestore {
+				return errors.New("injected raft fsm restore failure")
+			}
+			if value.Marker != image.Applied {
+				return errors.New("raft fsm test restore marker mismatch")
+			}
+			d.marker, d.value = value.Marker, value.Value
+			d.restores++
+			return nil
+		},
+	}
+}
+
+func openRaftFSMNode(t *testing.T, directory string) (*Authority, *raftFSMDomain, *raftFSMDomain, hashicorpraft.Hooks) {
+	t.Helper()
+	a, err := Open(localSnapshotAuthorityConfig(directory))
+	if err != nil {
+		t.Fatal(err)
+	}
+	alpha, beta := &raftFSMDomain{}, &raftFSMDomain{}
+	for name, domain := range map[string]*raftFSMDomain{"alpha": alpha, "beta": beta} {
+		if err = a.Register(name, domain.apply); err != nil {
+			t.Fatal(err)
+		}
+		if err = a.RegisterWatermark(name, domain.watermark); err != nil {
+			t.Fatal(err)
+		}
+		if err = a.RegisterSnapshotParticipant(name, domain.participant()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hooks, err := a.RaftFSMHooks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = a.Close() })
+	return a, alpha, beta, hooks
+}
+
+func raftFSMCommandLog(t *testing.T, a *Authority, index, term uint64, domain, value string) *raft.Log {
+	t.Helper()
+	return raftFSMCommandChain(t, a, index, term, []raftFSMStep{{domain: domain, value: value}})[0]
+}
+
+type raftFSMStep struct {
+	domain, value string
+}
+
+// raftFSMCommandChain builds a contiguous entry chain from the current applied
+// cut without mutating the Authority. Tests that need several logs must use it
+// so every entry carries the correct Sequence/Previous pair.
+func raftFSMCommandChain(t *testing.T, a *Authority, index, term uint64, steps []raftFSMStep) []*raft.Log {
+	t.Helper()
+	status := a.Status()
+	sequence, previous := status.Last, status.HeadHash
+	logs := make([]*raft.Log, 0, len(steps))
+	for offset, step := range steps {
+		sequence++
+		payload, err := json.Marshal(raftFSMValue{Marker: sequence, Value: step.value})
+		if err != nil {
+			t.Fatal(err)
+		}
+		entry := Entry{
+			Sequence: sequence, Epoch: a.cfg.Epoch, Incarnation: a.cfg.Incarnation,
+			Domain: step.domain, Payload: payload, Previous: previous,
+		}
+		entry.Hash = entryHash(entry)
+		previous = entry.Hash
+		data, err := EncodeCommand(entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		logs = append(logs, &raft.Log{Index: index + uint64(offset), Term: term, Type: raft.LogCommand, Data: data})
+	}
+	return logs
+}
+
+func raftFSMApply(t *testing.T, hooks hashicorpraft.Hooks, log *raft.Log) (RaftApplyResult, error) {
+	t.Helper()
+	value := hooks.Apply(context.Background(), log)
+	switch typed := value.(type) {
+	case RaftApplyResult:
+		return typed, nil
+	case error:
+		return RaftApplyResult{}, typed
+	default:
+		t.Fatalf("unexpected apply result %T %+v", value, value)
+		return RaftApplyResult{}, errors.New("unreachable")
+	}
+}
+
+func mustRaftFSMWatermark(t *testing.T, a *Authority) raftFSMWatermark {
+	t.Helper()
+	watermark, err := a.readRaftWatermark()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return watermark
+}
+
+func TestRaftFSMAppliesDeterministically(t *testing.T) {
+	root := t.TempDir()
+	left, leftAlpha, leftBeta, leftHooks := openRaftFSMNode(t, filepath.Join(root, "left"))
+	right, rightAlpha, rightBeta, rightHooks := openRaftFSMNode(t, filepath.Join(root, "right"))
+	sequence := []struct {
+		domain, value string
+	}{
+		{"alpha", "one"},
+		{"beta", "two"},
+		{"alpha", "three"},
+	}
+	for _, step := range sequence {
+		leftLog := raftFSMCommandLog(t, left, left.Status().Last+1+100, 3, step.domain, step.value)
+		rightLog := raftFSMCommandLog(t, right, right.Status().Last+1+100, 3, step.domain, step.value)
+		leftResult, err := raftFSMApply(t, leftHooks, leftLog)
+		if err != nil {
+			t.Fatalf("left apply: %v", err)
+		}
+		rightResult, err := raftFSMApply(t, rightHooks, rightLog)
+		if err != nil {
+			t.Fatalf("right apply: %v", err)
+		}
+		if leftResult != rightResult {
+			t.Fatalf("deterministic result mismatch: %+v vs %+v", leftResult, rightResult)
+		}
+	}
+	leftImage, err := leftHooks.Capture(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rightImage, err := rightHooks.Capture(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(leftImage, rightImage) {
+		t.Fatal("identical apply sequences produced different snapshot images")
+	}
+	for _, pair := range []struct {
+		name string
+		got  *raftFSMDomain
+		want *raftFSMDomain
+	}{{"alpha", leftAlpha, rightAlpha}, {"beta", leftBeta, rightBeta}} {
+		gotMarker, gotValue, _ := pair.got.state()
+		wantMarker, wantValue, _ := pair.want.state()
+		if gotMarker != wantMarker || gotValue != wantValue {
+			t.Fatalf("%s diverged: %d/%q vs %d/%q", pair.name, gotMarker, gotValue, wantMarker, wantValue)
+		}
+	}
+	status := left.Status()
+	if status.Last != 3 || status.Applied != 3 || status.Committed != 3 {
+		t.Fatalf("unexpected applied prefix: %+v", status)
+	}
+	if watermark := mustRaftFSMWatermark(t, left); watermark.Sequence != 3 || watermark.Kind != "command" {
+		t.Fatalf("unexpected watermark: %+v", watermark)
+	}
+}
+
+func TestRaftFSMDuplicateAndIndexReuse(t *testing.T) {
+	a, alpha, _, hooks := openRaftFSMNode(t, t.TempDir())
+	log := raftFSMCommandLog(t, a, 9, 4, "alpha", "one")
+	first, err := raftFSMApply(t, hooks, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Duplicate || first.Sequence != 1 {
+		t.Fatalf("unexpected first result: %+v", first)
+	}
+	replayed, err := raftFSMApply(t, hooks, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !replayed.Duplicate || replayed != (RaftApplyResult{Index: 9, Term: 4, Sequence: 1, Duplicate: true}) {
+		t.Fatalf("unexpected duplicate result: %+v", replayed)
+	}
+	if marker, value, applies := alpha.state(); marker != 1 || value != "one" || applies != 1 {
+		t.Fatalf("duplicate changed domain state: marker=%d value=%q applies=%d", marker, value, applies)
+	}
+	// Re-encode the same sequence with a different payload by mutating the
+	// decoded entry: index reuse must fail even when the sequence is identical.
+	entry, err := DecodeCommand(log.Data, a.cfg.MaxEntryBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry.Payload = []byte(`{"marker":1,"value":"different"}`)
+	entry.Hash = entryHash(entry)
+	data, err := EncodeCommand(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reused := &raft.Log{Index: 9, Term: 4, Type: raft.LogCommand, Data: data}
+	if _, err = raftFSMApply(t, hooks, reused); !errors.Is(err, ErrRaftFSMReplay) {
+		t.Fatalf("index reuse with a different payload = %v, want %v", err, ErrRaftFSMReplay)
+	}
+	if marker, value, applies := alpha.state(); marker != 1 || value != "one" || applies != 1 {
+		t.Fatalf("rejected reuse changed domain state: marker=%d value=%q applies=%d", marker, value, applies)
+	}
+}
+
+func TestRaftFSMConfigurationLogAdvancesOnlyTheWatermark(t *testing.T) {
+	a, alpha, _, hooks := openRaftFSMNode(t, t.TempDir())
+	if _, err := raftFSMApply(t, hooks, raftFSMCommandLog(t, a, 10, 2, "alpha", "one")); err != nil {
+		t.Fatal(err)
+	}
+	// Raft appends noop/configuration entries at their own indexes, so the next
+	// command is not required to use index+1.
+	config := &raft.Log{Index: 12, Term: 2, Type: raft.LogConfiguration, Data: []byte("static-group")}
+	result, err := raftFSMApply(t, hooks, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Sequence != 1 {
+		t.Fatalf("configuration log changed the application sequence: %+v", result)
+	}
+	if marker, _, applies := alpha.state(); marker != 1 || applies != 1 {
+		t.Fatalf("configuration log applied a domain entry: marker=%d applies=%d", marker, applies)
+	}
+	if watermark := mustRaftFSMWatermark(t, a); watermark.Index != 12 || watermark.Kind != "configuration" {
+		t.Fatalf("unexpected configuration watermark: %+v", watermark)
+	}
+	if _, err = raftFSMApply(t, hooks, raftFSMCommandLog(t, a, 13, 2, "alpha", "two")); err != nil {
+		t.Fatal(err)
+	}
+	if marker, value, applies := alpha.state(); marker != 2 || value != "two" || applies != 2 {
+		t.Fatalf("command after a configuration index failed: marker=%d value=%q applies=%d", marker, value, applies)
+	}
+	if watermark := mustRaftFSMWatermark(t, a); watermark.Index != 13 || watermark.Sequence != 2 {
+		t.Fatalf("unexpected tail watermark: %+v", watermark)
+	}
+}
+
+func TestRaftFSMRejectsUnsupportedLogTypes(t *testing.T) {
+	_, _, _, hooks := openRaftFSMNode(t, t.TempDir())
+	noop := &raft.Log{Index: 1, Term: 1, Type: raft.LogNoop}
+	value := hooks.Apply(context.Background(), noop)
+	err, ok := value.(error)
+	if !ok || !errors.Is(err, ErrRaftFSMLogType) {
+		t.Fatalf("noop log = %T %v, want %v", value, value, ErrRaftFSMLogType)
+	}
+}
+
+func TestRaftFSMRestartReplayIsIdempotent(t *testing.T) {
+	directory := t.TempDir()
+	a, _, _, hooks := openRaftFSMNode(t, directory)
+	logs := raftFSMCommandChain(t, a, 1, 1, []raftFSMStep{{"alpha", "one"}, {"alpha", "two"}})
+	second := logs[1]
+	for _, log := range logs {
+		if _, err := raftFSMApply(t, hooks, log); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, reopenedAlpha, _, reopenedHooks := openRaftFSMNode(t, directory)
+	if status := reopened.Status(); status.Last != 2 || status.Applied != 2 {
+		t.Fatalf("restart lost the applied prefix: %+v", status)
+	}
+	if marker, value, applies := reopenedAlpha.state(); marker != 0 || value != "" || applies != 0 {
+		t.Fatalf("a fresh native domain must start empty: marker=%d value=%q applies=%d", marker, value, applies)
+	}
+	result, err := raftFSMApply(t, reopenedHooks, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Duplicate || result.Sequence != 2 {
+		t.Fatalf("restart replay was not idempotent: %+v", result)
+	}
+	if marker, _, applies := reopenedAlpha.state(); marker != 0 || applies != 0 {
+		t.Fatalf("replayed duplicate reached the domain after restart: marker=%d applies=%d", marker, applies)
+	}
+	third := raftFSMCommandLog(t, reopened, 3, 1, "alpha", "three")
+	if _, err = raftFSMApply(t, reopenedHooks, third); err != nil {
+		t.Fatal(err)
+	}
+	if marker, value, _ := reopenedAlpha.state(); marker != 3 || value != "three" {
+		t.Fatalf("unexpected post-restart apply: marker=%d value=%q", marker, value)
+	}
+}
+
+func TestRaftFSMRestoreRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	source, sourceAlpha, _, sourceHooks := openRaftFSMNode(t, filepath.Join(root, "source"))
+	for index, value := range []string{"one", "two", "three"} {
+		log := raftFSMCommandLog(t, source, uint64(index+1+20), 5, "alpha", value)
+		if _, err := raftFSMApply(t, sourceHooks, log); err != nil {
+			t.Fatal(err)
+		}
+	}
+	payload, err := sourceHooks.Capture(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta := hashicorpraft.SnapshotMeta{AppliedIndex: 23, AppliedTerm: 5}
+	destination, destinationAlpha, _, destinationHooks := openRaftFSMNode(t, filepath.Join(root, "destination"))
+	if err = destinationHooks.Restore(context.Background(), meta, payload); err != nil {
+		t.Fatal(err)
+	}
+	status := destination.Status()
+	if status.Last != 3 || status.Applied != 3 || status.Committed != 3 || status.Ready || status.Active {
+		t.Fatalf("unexpected restored status: %+v", status)
+	}
+	if marker, value, _ := destinationAlpha.state(); marker != 3 || value != "three" {
+		t.Fatalf("native domain was not restored: marker=%d value=%q", marker, value)
+	}
+	if sourceMarker, sourceValue, _ := sourceAlpha.state(); sourceMarker != 3 || sourceValue != "three" {
+		t.Fatalf("source changed during restore: marker=%d value=%q", sourceMarker, sourceValue)
+	}
+	restoredPayload, err := destinationHooks.Capture(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(payload, restoredPayload) {
+		t.Fatal("restored cut is not byte-identical to the source image")
+	}
+	if watermark := mustRaftFSMWatermark(t, destination); watermark.Index != 23 || watermark.Kind != "snapshot" {
+		t.Fatalf("unexpected restored watermark: %+v", watermark)
+	}
+	// A restored follower must accept the leader's tail with the next sequence.
+	tail := raftFSMCommandLog(t, destination, 24, 5, "alpha", "four")
+	if _, err = raftFSMApply(t, destinationHooks, tail); err != nil {
+		t.Fatal(err)
+	}
+	if marker, value, _ := destinationAlpha.state(); marker != 4 || value != "four" {
+		t.Fatalf("tail after restore failed: marker=%d value=%q", marker, value)
+	}
+}
+
+func TestRaftFSMRestoreRejectsOlderIndex(t *testing.T) {
+	root := t.TempDir()
+	source, _, _, sourceHooks := openRaftFSMNode(t, filepath.Join(root, "source"))
+	if _, err := raftFSMApply(t, sourceHooks, raftFSMCommandLog(t, source, 1, 1, "alpha", "one")); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := sourceHooks.Capture(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination, destinationAlpha, _, destinationHooks := openRaftFSMNode(t, filepath.Join(root, "destination"))
+	for index, value := range []string{"own-one", "own-two"} {
+		log := raftFSMCommandLog(t, destination, uint64(index+1+40), 2, "alpha", value)
+		if _, err = raftFSMApply(t, destinationHooks, log); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := destination.Status()
+	err = destinationHooks.Restore(context.Background(), hashicorpraft.SnapshotMeta{AppliedIndex: 1, AppliedTerm: 1}, payload)
+	if !errors.Is(err, ErrRaftFSMRestoreOrder) {
+		t.Fatalf("restore of an older index = %v, want %v", err, ErrRaftFSMRestoreOrder)
+	}
+	after := destination.Status()
+	if after.Last != before.Last || after.Applied != before.Applied || after.Committed != before.Committed || after.HeadHash != before.HeadHash {
+		t.Fatalf("rejected restore changed the cut: before=%+v after=%+v", before, after)
+	}
+	if marker, value, _ := destinationAlpha.state(); marker != 2 || value != "own-two" {
+		t.Fatalf("rejected restore changed native state: marker=%d value=%q", marker, value)
+	}
+}
+
+func TestRaftFSMRestoreDomainFailureLeavesCutUntouched(t *testing.T) {
+	root := t.TempDir()
+	source, _, _, sourceHooks := openRaftFSMNode(t, filepath.Join(root, "source"))
+	for index, value := range []string{"one", "two"} {
+		log := raftFSMCommandLog(t, source, uint64(index+1+60), 3, "alpha", value)
+		if _, err := raftFSMApply(t, sourceHooks, log); err != nil {
+			t.Fatal(err)
+		}
+	}
+	payload, err := sourceHooks.Capture(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination, destinationAlpha, destinationBeta, destinationHooks := openRaftFSMNode(t, filepath.Join(root, "destination"))
+	destinationAlpha.mu.Lock()
+	destinationAlpha.failRestore = true
+	destinationAlpha.mu.Unlock()
+	before := destination.Status()
+	err = destinationHooks.Restore(context.Background(), hashicorpraft.SnapshotMeta{AppliedIndex: 61, AppliedTerm: 3}, payload)
+	if err == nil {
+		t.Fatal("restore with a failing native domain must fail")
+	}
+	if after := destination.Status(); after.Last != before.Last || after.Applied != before.Applied ||
+		after.Committed != before.Committed || after.HeadHash != before.HeadHash {
+		t.Fatalf("failed restore changed the cut: before=%+v after=%+v", before, after)
+	}
+	if _, readErr := destination.readRaftWatermark(); readErr != nil {
+		t.Fatalf("failed restore corrupted the watermark: %v", readErr)
+	}
+	if watermark := mustRaftFSMWatermark(t, destination); watermark.Index != 0 {
+		t.Fatalf("failed restore advanced the watermark: %+v", watermark)
+	}
+	destinationAlpha.mu.Lock()
+	destinationAlpha.failRestore = false
+	destinationAlpha.mu.Unlock()
+	if err = destinationHooks.Restore(context.Background(), hashicorpraft.SnapshotMeta{AppliedIndex: 61, AppliedTerm: 3}, payload); err != nil {
+		t.Fatal(err)
+	}
+	if marker, value, _ := destinationAlpha.state(); marker != 2 || value != "two" {
+		t.Fatalf("retried restore failed: marker=%d value=%q", marker, value)
+	}
+	_ = destinationBeta
+}
+
+func TestRaftFSMCorruptWatermarkFailsClosed(t *testing.T) {
+	a, _, _, hooks := openRaftFSMNode(t, t.TempDir())
+	if err := a.db.Update(func(tx *bolt.Tx) error {
+		return tx.Bucket(fsmBucket).Put([]byte(raftFSMWatermarkKey), []byte(`{"format":"wrong"}`))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	value := hooks.Apply(context.Background(), raftFSMCommandLog(t, a, 1, 1, "alpha", "one"))
+	err, ok := value.(error)
+	if !ok || !errors.Is(err, ErrRaftFSMWatermark) {
+		t.Fatalf("corrupt watermark apply = %T %v, want %v", value, value, ErrRaftFSMWatermark)
+	}
+}
+
+func TestRaftFSMConcurrentDuplicateApplies(t *testing.T) {
+	a, alpha, _, hooks := openRaftFSMNode(t, t.TempDir())
+	logs := raftFSMCommandChain(t, a, 1, 1, []raftFSMStep{{"alpha", "one"}, {"alpha", "two"}, {"alpha", "three"}})
+	var wg sync.WaitGroup
+	for worker := 0; worker < 8; worker++ {
+		wg.Add(1)
+		go func(offset int) {
+			defer wg.Done()
+			for step := 0; step < len(logs); step++ {
+				log := logs[(step+offset)%len(logs)]
+				_ = hooks.Apply(context.Background(), log)
+			}
+		}(worker)
+	}
+	wg.Wait()
+	// Out-of-order goroutines fail closed with ErrSequence; drain in order so
+	// the final state is deterministic, then verify exactly-once effects.
+	for _, log := range logs {
+		if _, err := raftFSMApply(t, hooks, log); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if status := a.Status(); status.Applied != 3 || status.Last != 3 {
+		t.Fatalf("concurrent duplicate applies diverged: %+v", status)
+	}
+	if marker, value, applies := alpha.state(); marker != 3 || value != "three" || applies != 3 {
+		t.Fatalf("concurrent applies executed more than once: marker=%d value=%q applies=%d", marker, value, applies)
+	}
+	if watermark := mustRaftFSMWatermark(t, a); watermark.Index != 3 || watermark.Sequence != 3 {
+		t.Fatalf("unexpected concurrent watermark: %+v", watermark)
+	}
+}

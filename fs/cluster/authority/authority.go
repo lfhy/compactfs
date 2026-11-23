@@ -20,7 +20,10 @@ import (
 var (
 	stateBucket   = []byte("authority-state-v1")
 	entriesBucket = []byte("authority-entries-v1")
-	stateKey      = []byte("state")
+	// fsmBucket stores the deterministic Raft FSM watermark. It is additive:
+	// opening an older database creates it without rewriting any entry.
+	fsmBucket = []byte("authority-raft-fsm-v1")
+	stateKey  = []byte("state")
 )
 
 const filename = "authority.db"
@@ -81,6 +84,9 @@ func Open(cfg Config) (*Authority, error) {
 			return err
 		}
 		if _, err = tx.CreateBucketIfNotExists(entriesBucket); err != nil {
+			return err
+		}
+		if _, err = tx.CreateBucketIfNotExists(fsmBucket); err != nil {
 			return err
 		}
 		data := state.Get(stateKey)
@@ -220,8 +226,23 @@ func (a *Authority) persistentState(s Status) Status {
 	return s
 }
 func (a *Authority) saveState(s Status) error {
+	return a.saveStateTx(s, nil)
+}
+
+// saveStateTx persists state and an optional extra mutation in one bbolt
+// transaction. The hook is used by the Raft FSM to advance its log watermark
+// atomically with the applied-prefix update.
+func (a *Authority) saveStateTx(s Status, hook func(*bolt.Tx) error) error {
 	s = a.persistentState(s)
-	if err := a.db.Update(func(tx *bolt.Tx) error { return putState(tx, s) }); err != nil {
+	if err := a.db.Update(func(tx *bolt.Tx) error {
+		if err := putState(tx, s); err != nil {
+			return err
+		}
+		if hook != nil {
+			return hook(tx)
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
 	a.mu.Lock()
@@ -350,6 +371,14 @@ func (a *Authority) storeEntry(e Entry) error {
 	return nil
 }
 func (a *Authority) applyEntry(ctx context.Context, e Entry) error {
+	return a.applyEntryTx(ctx, e, nil)
+}
+
+// applyEntryTx applies one decided entry and writes the optional hook in the
+// same transaction as the applied-prefix update. When the entry is already
+// applied the hook still runs in an isolated transaction so callers can record
+// idempotent progress (for example a Raft log watermark).
+func (a *Authority) applyEntryTx(ctx context.Context, e Entry, hook func(*bolt.Tx) error) error {
 	s := a.Status()
 	if e.Sequence > s.Applied+1 || e.Decision == "" {
 		return ErrSequence
@@ -366,7 +395,10 @@ func (a *Authority) applyEntry(ctx context.Context, e Entry) error {
 		}
 	}
 	if e.Sequence <= s.Applied {
-		return nil
+		if hook == nil {
+			return nil
+		}
+		return a.db.Update(func(tx *bolt.Tx) error { return hook(tx) })
 	}
 	s.Applied = e.Sequence
 	if e.Decision == "commit" {
@@ -376,7 +408,7 @@ func (a *Authority) applyEntry(ctx context.Context, e Entry) error {
 		s.DomainApplied[e.Domain] = e.Sequence
 	}
 	s.Pending = s.Last != s.Applied
-	return a.saveState(s)
+	return a.saveStateTx(s, hook)
 }
 func (a *Authority) peerCall(ctx context.Context, op string, e *Entry, seq uint64) (Response, error) {
 	a.mu.RLock()

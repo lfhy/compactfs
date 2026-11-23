@@ -19,6 +19,8 @@ Authority 的快照核心现在先构造无 consensus metadata 的内存 `Author
 
 Authority 根目录另有 canonical `authority-engine.json`，把 `authority.db` 绑定到显式 `weighted-raft/v1` 或 `paired-authority/v1`。Open、snapshot base、offline restore 与 replica restore 在创建/替换数据库前统一校验 marker、旧 bbolt persisted engine、目录所有者及普通文件边界；HashiCorp `EnsureIdentity` 反向拒绝 Authority 状态。生产 weighted 默认和既有 paired-governed HA 组装不变，但内部 Config 均显式写 engine；完整兼容、子进程 crash/竞争和未完成边界见[目录门禁](../docs/authority-engine-ownership-20261124.md)。
 
+Authority 另有 `RaftFSMHooks()`，把同一应用日志接到 `utils/hashicorpraft` 的 Apply/Capture/Restore：命令复用 canonical codec 与 weighted 相同的 epoch/hash 校验，`authority.db` 的 `authority-raft-fsm-v1` 水位与 applied-prefix 同事务推进，同 index 同内容幂等、换内容 fail closed；Capture 输出 `CPFSAIM1`，Restore 先恢复 native participant 再单事务替换 cut 并要求 index 不回退。该适配尚未接入生产启动/transport/migration，HashiCorp 仍不是生产默认；设计、测试与缺口见[FSM 适配](../docs/authority-fsm-20261124.md)。
+
 ## 主要 Go 包依赖
 
 下图的箭头表示生产代码的导入方向，命令只画主要入口，省略部分命令和辅助依赖。worker 与 core 的运行时

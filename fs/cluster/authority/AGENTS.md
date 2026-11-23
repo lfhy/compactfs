@@ -2,6 +2,19 @@
 
 继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
 
+2026-11-24 更新（FSM 适配）：`Authority.RaftFSMHooks()` 把既有确定性应用日志接到
+`utils/hashicorpraft` 的 Apply/Capture/Restore，不复制状态机、不替换生产 weighted Raft。
+命令解码复用 canonical envelope；应用 seq/Previous 链仍是缺口检测，raft index 跳号
+（engine noop/config）合法。`authority.db` 新增加法 bucket `authority-raft-fsm-v1`
+保存 `{index, term, kind, payload_sha256, sequence, head_hash}` 水位，与 applied-prefix
+在同一 bbolt 事务推进；同 index 同 term/kind/payload 幂等，同 index 换内容
+`ErrRaftFSMReplay`，更旧 index 必须能在 journal 找到同 hash 才按重复处理。Capture 复用
+`captureAppliedImage` 输出 `CPFSAIM1`，raft index/term 由 adapter envelope 绑定；Restore
+要求 `meta.AppliedIndex >= 水位`，先恢复 native participant 再单事务替换 cut 与水位，失败
+不改 Authority 数据库但 adapter 会 poison。Restore 持 apply 锁，participant 不得回调
+Authority。见[FSM 适配](../../../docs/authority-fsm-20261124.md)。未接生产启动、认证
+transport、迁移 manifest 或真实三节点 Authority 集群，不能宣称 HashiCorp 已成为生产默认。
+
 2026-11-24 更新：Authority 根目录已经由 canonical `authority-engine.json` 绑定到显式 `weighted-raft/v1` 或 `paired-authority/v1`。`Open`、`InstallSnapshotBase`、`RestoreRecord`、`ReplicaRestoreExactGeneration` 在创建/替换 `authority.db` 前统一执行目录锁与 engine 门禁；无 marker 的真实旧 bbolt 只能按其 persisted `Status.Consensus` 回填，未知/分叉/跨 engine 均 fail closed。marker 使用单 JSON、严格未知/重复字段与 canonical-byte 检查、0600 temp/file fsync/hard-link NOREPLACE/目录 fsync；符号链接或非普通 marker/database 拒绝。`RestoreOptions.Engine`/`EngineVersion` 可显式断言源 engine，不能借恢复改 engine；weighted genesis 同样拒绝 paired 源。生产 Meta/Auth weighted 与旧 Auth HA paired 组装均写显式字段，零值 Config 仅保留旧 Go 调用兼容。HashiCorp `EnsureIdentity` 在目录锁下反向拒绝 Authority marker/database。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority ./cmd/cluster ./cmd/auth ./cmd/server ./fs/cluster/backup`；Linux marker crash/双引擎子进程竞争与旧卷回填见[记录](../../../docs/authority-engine-ownership-20261124.md)，相关并发追加 race。该门禁不提供物理掉电、旧 binary 反向拒绝、认证 transport、Authority FSM 或 migration manifest。

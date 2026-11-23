@@ -291,6 +291,22 @@ func (a *Authority) captureLocalSnapshot(ctx context.Context, meta raft.Snapshot
 	if status.Last != status.Committed || status.Applied != status.Committed || status.Pending {
 		return nil, fmt.Errorf("%w: local snapshot requires a complete applied prefix", ErrNotReady)
 	}
+	sections, err := a.captureAppliedImage(ctx, status)
+	if err != nil {
+		return nil, err
+	}
+	return encodeWeightedLocalSnapshotSections(sections, weightedSnapshotMetadata{
+		NodeID: a.cfg.NodeID, PeerNodeID: a.cfg.PeerNodeID, Role: a.cfg.Role,
+		Consensus: status.Consensus, Generation: meta.Generation,
+		LastIncludedIndex: meta.LastIncludedIndex, LastIncludedTerm: meta.LastIncludedTerm,
+		Commit: meta.Commit, Applied: meta.Applied,
+	})
+}
+
+// captureAppliedImage builds one engine-neutral image of the complete applied
+// Authority prefix. Callers must hold a stable cut: either the Raft apply lock
+// for a local snapshot or the consensus engine's serialized snapshot boundary.
+func (a *Authority) captureAppliedImage(ctx context.Context, status Status) (encodedAuthoritySnapshotImage, error) {
 	a.mu.RLock()
 	participants := make(map[string]SnapshotParticipant, len(a.snapshots))
 	for domain, participant := range a.snapshots {
@@ -302,24 +318,24 @@ func (a *Authority) captureLocalSnapshot(ctx context.Context, meta raft.Snapshot
 	}
 	a.mu.RUnlock()
 	if len(participants) != len(domains) {
-		return nil, errors.New("all authority domains require snapshot participants")
+		return encodedAuthoritySnapshotImage{}, errors.New("all authority domains require snapshot participants")
 	}
 	sort.Strings(domains)
 	images := make([]SnapshotDomain, 0, len(domains))
 	var domainBytes int64
 	for _, domain := range domains {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return encodedAuthoritySnapshotImage{}, err
 		}
 		applied := status.DomainApplied[domain]
 		body, err := participants[domain].Capture(ctx, SnapshotDomain{
 			Version: SnapshotDomainVersion, Domain: domain, Applied: applied,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("capture authority domain %q: %w", domain, err)
+			return encodedAuthoritySnapshotImage{}, fmt.Errorf("capture authority domain %q: %w", domain, err)
 		}
 		if len(body) > 0 && int64(len(body)) > MaxSnapshotBytes-domainBytes {
-			return nil, errors.New("authority snapshot exceeds size limit")
+			return encodedAuthoritySnapshotImage{}, errors.New("authority snapshot exceeds size limit")
 		}
 		domainBytes += int64(len(body))
 		images = append(images, SnapshotDomain{
@@ -327,11 +343,11 @@ func (a *Authority) captureLocalSnapshot(ctx context.Context, meta raft.Snapshot
 		})
 	}
 	if domainBytes > MaxSnapshotBytes {
-		return nil, errors.New("authority snapshot domain bytes exceed limit")
+		return encodedAuthoritySnapshotImage{}, errors.New("authority snapshot domain bytes exceed limit")
 	}
 	journal, journalEntries, journalStream, err := a.snapshotJournalSections(ctx, status.Applied, MaxSnapshotBytes)
 	if err != nil {
-		return nil, fmt.Errorf("capture authority journal: %w", err)
+		return encodedAuthoritySnapshotImage{}, fmt.Errorf("capture authority journal: %w", err)
 	}
 	image := AuthoritySnapshotImage{
 		AuthorityVersion: status.Version, ClusterID: a.cfg.ClusterID,
@@ -341,18 +357,13 @@ func (a *Authority) captureLocalSnapshot(ctx context.Context, meta raft.Snapshot
 	}
 	domainSections, domainStream, err := encodeSnapshotDomains(images)
 	if err != nil {
-		return nil, err
+		return encodedAuthoritySnapshotImage{}, err
 	}
-	return encodeWeightedLocalSnapshotSections(encodedAuthoritySnapshotImage{
+	return encodedAuthoritySnapshotImage{
 		Image: image, JournalEntries: journalEntries, JournalStream: journalStream,
 		JournalBytes: int64(len(journalStream)), JournalChecksum: payloadChecksum(journalStream),
 		Domains: domainSections, DomainStream: domainStream, DomainBytes: int64(len(domainStream)),
-	}, weightedSnapshotMetadata{
-		NodeID: a.cfg.NodeID, PeerNodeID: a.cfg.PeerNodeID, Role: a.cfg.Role,
-		Consensus: status.Consensus, Generation: meta.Generation,
-		LastIncludedIndex: meta.LastIncludedIndex, LastIncludedTerm: meta.LastIncludedTerm,
-		Commit: meta.Commit, Applied: meta.Applied,
-	})
+	}, nil
 }
 
 // weightedSnapshotMetadata contains exactly the consensus- and destination-
