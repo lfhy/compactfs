@@ -68,6 +68,16 @@ net/http + WebSocket、真实 core/Local backend 和真实持久化重开：
 和 `TestReadPinRealRPCFailedCloseRetriesAndReopens` 对“关闭已准入”的观测方式；
 它们不再依赖关闭操作长时间持有 `s.mu`。
 
+新增 `TestSessionCloseCancellationWhileWaitingFileLockRetainsOwnership` 专门覆盖
+取消窗口：已准入的 Stat 持有 `f.mu`，取消正在等锁的 `session.close` 后 handler
+退出、core `CloseLocal` 未被进入、session/handle/`refs` 保持原 owner；显式重试
+随后完成真实关闭并在磁盘重开后读回原文。
+
+`TestExpireSessionRechecksIdleSampleAfterTicket` 在 reaper 等待会话 closeMu 期间
+刷新 touched，证明 `expireSession` 取得票据后会重新核对 idle 样本，不会把活跃
+会话误关；`TestExpireSessionFailureRetainsOwnersAndRetrySucceeds` 覆盖过期关闭的
+CloseLocal EIO 保留 owner 和随后重试清理。
+
 执行命令与结果（Linux `6.12.0-211.73.1.el10_2.x86_64`，Go `1.26.0 linux/amd64`）：
 
 ```text
