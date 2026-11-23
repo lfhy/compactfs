@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-23 `/data1` safe-P 的 14 个历史测试根已完成可恢复迁移：[记录](data1-safe-p-relocation-20261123.md)。10,475 entries/7,688 文件/1,064,745,886 logical bytes 先复制到 disk4 `data1-safe-p-20261123.92xlFs0V`，四次零差异 compare、restore drill、7,688/7,688 SHA、fsync 和精确 manifest 删除通过；`/data1` used 减少 3,537,907,712 B、inode 减少 10,475。归档是数据所有者，不是物理擦除；源为 relatime，atime 未被保存/恢复。
+
 2026-11-23 人工 `/data1` 空间审计可能改变目录和 7 个 symlink 的访问时间，操作前值未记录、不可恢复；无文件内容写入/删除，见[记录](data1-manual-audit-atime-20261123.md)。后续扫描须明确避开这种副作用。
 
 2026-11-23 external commit 的重复 Sync 优化候选经独立审查发现会改变原错误边界，已撤回；[记录](metadata-external-sync-boundary-20261123.md)包含真实 weighted Raft/Bolt 回归及去掉 Sync 的负控，不是性能提升或物理掉电证据。

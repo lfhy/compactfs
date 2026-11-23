@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 safe-P 主归档 `/srv/compactfs-xfs/disk4/data1-safe-p-20261123.92xlFs0V` 和 `restore/` 演练副本均保留；主归档是 14 个源根的数据所有者，不得删除。`/data1` 仍约 2.28 TB used，主体为活动/受保护数据；继续扩容只能重新审计并明确归属，不能把本轮 3.28 GiB 的回收称为清空。归档恢复需先停写并对 `source-final` 做零 mismatch 复核。
+
 - 本轮人工 `du` 遍历 `/data1` 和候选 `os.walk`/`readlink` 在 relatime 下可能更新目录/符号链接访问时间；没有操作前 atime，不能声称未修改元数据，也不得试图猜测恢复。后续对源只用经过审查的 `O_NOATIME` 预检，并保留无锁/TOCTOU/进程别名的局限；见[记录](../../docs/data1-manual-audit-atime-20261123.md)。
 
 - 2026-11-23 RAID/EC 历史 `766eae3` 矩阵的“失败写后 Repair 自动统一记录”已被 divergent fail-closed 取代；runner 已静态适配，但必须在正式 old-singlewriter 和重负载静默后，从 clean current HEAD 于 disk4 重跑至少 RAID1/RAID5/EC（最终仍应覆盖八布局）并保存新 report。没有新 report 前不得把历史 PASS 当 current-HEAD Array 多 Writer 通过。

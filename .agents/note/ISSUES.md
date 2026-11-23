@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 `/data1` safe-P 是跨盘可恢复迁移而非物理删除：主归档约 2.18 GB（含 restore 演练副本），主归档现为 14 个源根数据所有者。compare 不比较 atime/ctime/dev/ino，且源 relatime 的 atime 早前可能因人工审计已变化，不能声称保留了全部元数据。`/data1` 仍约 2.28 TB used，主体为受保护/活动数据；归档恢复尚无自动工具，必须停写、确认目标不存在并重新 inventory。详见[记录](../../docs/data1-safe-p-relocation-20261123.md)。
+
 - 2026-11-23 17:50 CST 左右人工空间审计的 `du`、14 根 `os.walk` 和 7 个 symlink `readlink` 可能更新 `/data1` 受遍历目录及符号链接的 relatime atime；未有操作前记录，无法确认实际数量或恢复原值。文件内容没有因此被写入/删除，但不能称此轮扫描零元数据影响。后续避免普通递归遍历或 readlink，保守使用 `O_NOATIME` 并拒绝不能无副作用核查的对象；见[记录](../../docs/data1-manual-audit-atime-20261123.md)。
 
 - 2026-11-23 `meta.Scope` 已对 async+durable base 关闭 capability 转发，但任何未来新包装器仍必须证明自己同事务完成 edits+marker+原生 Sync，且不得隐藏 AsyncUpdater 后又宣称 durable；当前生产 `replica.Engine` 满足，未知包装器一律保守同步。
