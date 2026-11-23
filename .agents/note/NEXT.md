@@ -1,6 +1,6 @@
 # 恢复与下一步
 
-- 2026-11-24 `remove` 状态锁边界已完成并待提交：真实 core remove 已移出 `Server.mu`，inode-only canonical 删除、不可重放和后到 lease 探测边界已记录。下一步把 idle `sharedFile.CloseLocal` 移出短锁并补失败重试，然后依次处理 `unlink`、`rename_entry`、`rename`；不能把单机测试外推为 Raft 写所有权或吞吐证据。随后推进 HashiCorp Authority 的显式 engine gate/FSM/transport/migration manifest。
+- 2026-11-24 `remove` 状态锁边界已提交 `db0baf6`：真实 core remove 已移出 `Server.mu`，inode-only canonical 删除、不可重放和后到 lease 探测边界已记录。下一步把 idle `sharedFile.CloseLocal` 移出短锁并补失败重试，然后依次处理 `unlink`、`rename_entry`、`rename`；不能把单机测试外推为 Raft 写所有权或吞吐证据。随后推进 HashiCorp Authority 的显式 engine gate/FSM/transport/migration manifest。
 
 - 2026-11-24 HashiCorp static-group binding 已完成并待提交，下一步不是直接替换生产 Raft：先补 Authority engine ID/version 与双向目录拒绝、authenticated transport bridge、Authority FSM 和持久 migration manifest。标准配置日志不含 group/generation，同成员集跨组仍需 transport/group fence。
 
