@@ -152,7 +152,7 @@ flowchart TD
 - `fs/format` 只定义版本化卷结构；core 在创建时确保标记，meta 负责持久化和核对。
 - 三类 cache 是独立包；父 `fs/cache` 不导入 reader/writer，因此图中没有缓存依赖环。
 - `codec`、encoder、decoder、worker 的生产代码不依赖 `fs/`。算法库不拥有文件系统状态。
-- 父包 `utils` 仅依赖标准库，不作为业务包反向导入入口。独立子包 `utils/raft` 以 bbolt/XXH3 实现通用加权协议和WAL，不导入 fs、codec、cmd；Authority 通过 opaque Apply/Call 适配。独立 `utils/raftstore` 与 `utils/hashicorpraft` 提供版本化 HashiCorp Raft 持久原语/静态成员适配器，同样不导入业务层；HashiCorp identity/snapshot 绑定 group/generation 与静态 voter 摘要，但尚未替换生产 weighted 引擎，也不提供认证 transport。
+- 父包 `utils` 仅依赖标准库，不作为业务包反向导入入口。独立子包 `utils/raft` 以 bbolt/XXH3 实现通用加权协议和WAL，不导入 fs、codec、cmd；Authority 通过 opaque Apply/Call 适配。独立 `utils/raftstore` 与 `utils/hashicorpraft` 提供版本化 HashiCorp Raft 持久原语/静态成员适配器，同样不导入业务层；HashiCorp identity/snapshot 绑定 group/generation 与静态 voter 摘要，可选 `SecureTransport` 用 mutual TLS 加成员证书钉住并在 hello 中比较 cluster/group/generation/epoch，但尚未替换生产 weighted 引擎，生产启动仍不强制 mTLS。
 
 ## 跨层契约
 

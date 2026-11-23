@@ -1,0 +1,375 @@
+package hashicorpraft
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"github.com/hashicorp/raft"
+	"io"
+	"math/big"
+	"net"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+)
+
+type testAuthority struct {
+	cert *x509.Certificate
+	key  *ecdsa.PrivateKey
+	pool *x509.CertPool
+	pem  []byte
+}
+
+func newTestAuthority(t *testing.T) *testAuthority {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{
+		SerialNumber:          serial,
+		Subject:               pkix.Name{CommonName: "compactfs-raft-test-ca"},
+		NotBefore:             time.Now().Add(-6 * time.Hour),
+		NotAfter:              time.Now().Add(72 * time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign | x509.KeyUsageDigitalSignature,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(cert)
+	return &testAuthority{cert: cert, key: key, pool: pool,
+		pem: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})}
+}
+
+// issue mints a leaf certificate for 127.0.0.1 and returns it with the
+// lowercase hex SHA-256 of the leaf DER bytes.
+func (a *testAuthority) issue(t *testing.T, name string) (tls.Certificate, string) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{
+		SerialNumber: serial,
+		Subject:      pkix.Name{CommonName: name},
+		NotBefore:    time.Now().Add(-6 * time.Hour),
+		NotAfter:     time.Now().Add(24 * time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+		DNSNames:     []string{"localhost"},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, a.cert, &key.PublicKey, a.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+	cert, err := tls.X509KeyPair(leafPEM, keyPEM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(der)
+	return cert, hex.EncodeToString(sum[:])
+}
+
+func (a *testAuthority) write(t *testing.T, dir string) (caFile string) {
+	t.Helper()
+	caFile = filepath.Join(dir, "ca.pem")
+	if err := writeTestFile(caFile, a.pem); err != nil {
+		t.Fatal(err)
+	}
+	return caFile
+}
+
+func writeCertificateFiles(t *testing.T, dir, name string, cert tls.Certificate) (certFile, keyFile string) {
+	t.Helper()
+	if len(cert.Certificate) == 0 || cert.PrivateKey == nil {
+		t.Fatal("incomplete certificate")
+	}
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Certificate[0]})
+	keyDER, err := x509.MarshalECPrivateKey(cert.PrivateKey.(*ecdsa.PrivateKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+	certFile = filepath.Join(dir, name+".crt")
+	keyFile = filepath.Join(dir, name+".key")
+	if err := writeTestFile(certFile, certPEM); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeTestFile(keyFile, keyPEM); err != nil {
+		t.Fatal(err)
+	}
+	return certFile, keyFile
+}
+
+func writeTestFile(path string, data []byte) error {
+	return os.WriteFile(path, data, 0o600)
+}
+
+func secureConfig(t *testing.T, ca *testAuthority, cert tls.Certificate, pins map[string]string) *SecureTransport {
+	t.Helper()
+	return &SecureTransport{
+		Certificate:      cert,
+		RootCAs:          ca.pool,
+		ServerName:       "127.0.0.1",
+		PeerCertificates: pins,
+		HandshakeTimeout: 2 * time.Second,
+	}
+}
+
+// expectRejected completes a TLS handshake with a crafted hello and reports
+// whether the server dropped the connection afterwards.
+func expectRejected(t *testing.T, addr string, clientTLS *tls.Config, hello transportHello) error {
+	t.Helper()
+	raw, err := net.Dial("tcp", addr)
+	if err != nil {
+		return err
+	}
+	defer raw.Close()
+	conn := tls.Client(raw, clientTLS)
+	if err := conn.Handshake(); err != nil {
+		return err
+	}
+	frame, err := encodeTransportHello(hello)
+	if err != nil {
+		return err
+	}
+	if _, err := conn.Write(frame); err != nil {
+		return err
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := readTransportHelloFrame(conn); err != nil {
+		// A server that rejects the peer may still drop before flushing its
+		// own hello; either way the connection is closed.
+		return ErrTransportIdentity
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+	buffer := make([]byte, 1)
+	_, readErr := conn.Read(buffer)
+	if readErr == nil {
+		return nil
+	}
+	// A timeout means the server accepted the stream and is waiting for raft
+	// protocol bytes, i.e. the identity check passed. EOF/reset means the
+	// server dropped the connection after rejecting the peer.
+	if netErr, ok := readErr.(net.Error); ok && netErr.Timeout() {
+		return nil
+	}
+	return ErrTransportIdentity
+}
+
+func readTransportHelloFrame(conn net.Conn) (transportHello, error) {
+	var zero transportHello
+	header := make([]byte, len(transportHelloMagic)+4)
+	if _, err := io.ReadFull(conn, header); err != nil {
+		return zero, err
+	}
+	if string(header[:len(transportHelloMagic)]) != transportHelloMagic {
+		return zero, errors.New("bad magic")
+	}
+	length := int(binary.BigEndian.Uint32(header[len(transportHelloMagic):]))
+	if length <= 0 || length > maxTransportHelloBytes {
+		return zero, errors.New("bad length")
+	}
+	payload := make([]byte, length)
+	if _, err := io.ReadFull(conn, payload); err != nil {
+		return zero, err
+	}
+	if err := json.Unmarshal(payload, &zero); err != nil {
+		return transportHello{}, err
+	}
+	return zero, nil
+}
+
+func TestSecureStreamAcceptsPinnedMembers(t *testing.T) {
+	ca := newTestAuthority(t)
+	cert1, fp1 := ca.issue(t, "node-1")
+	cert2, fp2 := ca.issue(t, "node-2")
+	// Bind the client listener first so the member table carries its real
+	// address; the transport refuses to start for a non-member advertise.
+	clientListener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr1 := clientListener.Addr().String()
+	// Reserve node-2's address by listening, then hand the listener to the
+	// secure stream.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr2 := listener.Addr().String()
+	members := []Member{{ID: "node-1", Address: addr1}, {ID: "node-2", Address: addr2}}
+	pins := map[string]string{"node-1": fp1, "node-2": fp2}
+	server, err := newSecureStreamFromListener(listener, *secureConfig(t, ca, cert2, pins), addr2, members,
+		"node-2", "cluster-a", "group-a", "inc-1", 3, 9, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+
+	clientStream, err := newSecureStreamFromListener(clientListener, *secureConfig(t, ca, cert1, pins),
+		addr1, members, "node-1", "cluster-a", "group-a", "inc-1", 3, 9, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clientStream.Close()
+
+	accepted := make(chan error, 1)
+	go func() {
+		conn, err := server.Accept()
+		if err != nil {
+			accepted <- err
+			return
+		}
+		accepted <- conn.Close()
+	}()
+	conn, err := clientStream.Dial(raft.ServerAddress(addr2), 2*time.Second)
+	if err != nil {
+		t.Fatalf("authenticated dial: %v", err)
+	}
+	_ = conn.Close()
+	if err := <-accepted; err != nil {
+		t.Fatalf("server accept: %v", err)
+	}
+}
+
+func TestSecureStreamRejectsForeignClusterAndUnpinnedCertificates(t *testing.T) {
+	ca := newTestAuthority(t)
+	cert1, fp1 := ca.issue(t, "node-1")
+	cert2, fp2 := ca.issue(t, "node-2")
+	_, fp3 := ca.issue(t, "node-3")
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := listener.Addr().String()
+	members := []Member{{ID: "node-1", Address: "127.0.0.1:9"}, {ID: "node-2", Address: addr}, {ID: "node-3", Address: "127.0.0.1:10"}}
+	pins := map[string]string{"node-1": fp1, "node-2": fp2, "node-3": fp3}
+	server, err := newSecureStreamFromListener(listener, *secureConfig(t, ca, cert2, pins), addr, members,
+		"node-2", "cluster-a", "group-a", "inc-1", 3, 9, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	go serveRejections(server)
+
+	clientTLS := &tls.Config{
+		Certificates:       []tls.Certificate{cert1},
+		RootCAs:            ca.pool,
+		ServerName:         "127.0.0.1",
+		MinVersion:         tls.VersionTLS12,
+		InsecureSkipVerify: false,
+	}
+	base := transportHello{
+		Format: transportHelloFormat, Version: transportHelloVersion,
+		ClusterID: "cluster-a", GroupID: "group-a", Generation: 3, Epoch: 9,
+		Incarnation: "inc-1", NodeID: "node-1", CertFingerprint: fp1,
+	}
+	if err := expectRejected(t, addr, clientTLS, base); err != nil {
+		t.Fatalf("baseline member handshake rejected: %v", err)
+	}
+
+	foreign := base
+	foreign.ClusterID = "cluster-b"
+	if err := expectRejected(t, addr, clientTLS, foreign); !errors.Is(err, ErrTransportIdentity) {
+		t.Fatalf("foreign cluster was not rejected: %v", err)
+	}
+	foreignGroup := base
+	foreignGroup.GroupID = "group-b"
+	if err := expectRejected(t, addr, clientTLS, foreignGroup); !errors.Is(err, ErrTransportIdentity) {
+		t.Fatalf("foreign group was not rejected: %v", err)
+	}
+	impostor := base
+	impostor.NodeID = "node-9"
+	if err := expectRejected(t, addr, clientTLS, impostor); !errors.Is(err, ErrTransportIdentity) {
+		t.Fatalf("non-member identity was not rejected: %v", err)
+	}
+	spoofed := base
+	spoofed.NodeID = "node-3"
+	spoofed.CertFingerprint = fp3
+	if err := expectRejected(t, addr, clientTLS, spoofed); !errors.Is(err, ErrTransportIdentity) {
+		t.Fatalf("pinned-certificate mismatch was not rejected: %v", err)
+	}
+	pinnedWrong := base
+	pinnedWrong.CertFingerprint = "00" + fp1[2:]
+	if err := expectRejected(t, addr, clientTLS, pinnedWrong); !errors.Is(err, ErrTransportIdentity) {
+		t.Fatalf("handshake fingerprint mismatch was not rejected: %v", err)
+	}
+
+	otherCA := newTestAuthority(t)
+	foreignCert, _ := otherCA.issue(t, "node-1")
+	foreignTLS := &tls.Config{
+		Certificates: []tls.Certificate{foreignCert},
+		RootCAs:      ca.pool,
+		ServerName:   "127.0.0.1",
+		MinVersion:   tls.VersionTLS12,
+	}
+	if err := expectRejected(t, addr, foreignTLS, base); err == nil {
+		t.Fatal("certificate from another CA was accepted")
+	}
+
+	plain, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = plain.Write([]byte("GET / HTTP/1.1\r\n\r\n"))
+	_ = plain.Close()
+	// The listener must survive the plaintext probe.
+	if err := expectRejected(t, addr, clientTLS, base); err != nil {
+		t.Fatalf("listener stopped serving after plaintext probe: %v", err)
+	}
+}
+
+var (
+	heldMu         sync.Mutex
+	heldRejections []net.Conn
+)
+
+// serveRejections runs the accept loop and keeps authenticated connections
+// open for the lifetime of the test so an accepted peer is distinguishable
+// from a dropped one.
+func serveRejections(server *secureStream) {
+	for {
+		conn, err := server.Accept()
+		if err != nil {
+			return
+		}
+		heldMu.Lock()
+		heldRejections = append(heldRejections, conn)
+		heldMu.Unlock()
+	}
+}

@@ -94,6 +94,11 @@ type Options struct {
 	RetainSnapshots   int
 	MaxSnapshotBytes  int64
 	Logger            hclog.Logger
+
+	// SecureTransport enables mutual-TLS Raft traffic bound to the static
+	// cluster/group identity. When nil the adapter keeps the legacy plaintext
+	// loopback transport used by development tests.
+	SecureTransport *SecureTransport
 }
 
 // Status is a point-in-time observation. Ready means a leader is known, the
@@ -158,6 +163,11 @@ func Open(opts Options) (*Node, error) {
 	}
 	if err := validateMembers(opts.Members); err != nil {
 		return nil, err
+	}
+	if opts.SecureTransport != nil {
+		if err := opts.SecureTransport.validate(opts.NodeID, opts.Members); err != nil {
+			return nil, err
+		}
 	}
 	if !hasMember(opts.Members, opts.NodeID, opts.Advertise) {
 		return nil, fmt.Errorf("hashicorpraft: local node %q at %q is not the advertised static member",
@@ -283,10 +293,9 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 	if err != nil {
 		return fail(fmt.Errorf("hashicorpraft: resolve advertise address: %w", err))
 	}
-	trans, err := raft.NewTCPTransportWithLogger(n.opts.Bind, advertise, defaultMaxPool,
-		defaultTCPTimeout, logger)
+	trans, err := newTransport(n.opts.Bind, advertise.String(), n.opts, logger)
 	if err != nil {
-		return fail(fmt.Errorf("hashicorpraft: open TCP transport: %w", err))
+		return fail(fmt.Errorf("hashicorpraft: open transport: %w", err))
 	}
 	failTransport := func(startErr error) error {
 		_ = trans.Close()

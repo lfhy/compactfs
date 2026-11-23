@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-24 [HashiCorp Raft 认证 transport](hashicorp-raft-transport-20261124.md)给 adapter 增加可选 mutual-TLS stream layer：成员叶证书 SHA-256 钉住、hello 精确比较 cluster/group/generation/epoch、明文探测丢弃但监听继续；真实 TLS 三进程选主/leader `SIGKILL` 和同 CA 非成员入侵拒绝通过。生产 Meta/Auth 仍未切换，证书轮换/吊销、迁移 manifest 与跨主机攻击未覆盖。
+
 2026-11-24 [Authority engine 目录门禁](authority-engine-ownership-20261124.md)新增 canonical `authority-engine.json`、显式 `weighted-raft|paired-authority` v1 选择、真实旧 bbolt 回填和所有 Authority 根写入入口的失败前置检查；HashiCorp `EnsureIdentity` 反向拒绝 Authority marker/database。Linux 真实子进程覆盖 marker crash 窗口和两引擎目录竞争。weighted 仍是生产默认，HashiCorp FSM/transport/migration manifest 尚未接线。
 
 2026-11-24 [HashiCorp Raft static-group binding](hashicorp-raft-engine-20261124.md)把 adapter identity 升为 v2，绑定 cluster/node/peer/incarnation/epoch/group/generation 与静态 voter 摘要；配置日志写入、AppendEntries 批次、历史日志扫描、snapshot 与 bootstrap marker 都逐项校验，v1 仅诊断读取并 fail closed。它仍未接生产 Authority、未提供认证 transport/迁移 manifest，同成员集跨组流量仍需 group fence。迁移前置见[Authority migration](authority-hashicorp-migration-20261124.md)。
