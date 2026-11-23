@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 当前 clean 产品基线 `bac8bc9`；先完成 `benchmark-multiwriter.py` special-stage 报告落盘修复的测试与独立提交，保留 `5098761` 失败证据。并行处理 Stat/末句柄关闭资源与错误传播竞态，但不要把该未提交改动混入报告脚本提交。
+
 - 2026-11-23 下一独立修复：`getattr`/`file.stat` 的临时 refs pin 可让最后句柄关闭误以为仍有另一个句柄，从而漏掉 `CloseLocal` 并丢失关闭错误；采用保留 `s.mu -> f.mu` 顺序的可取消短锁准入、避免把临时读取计入持久句柄 refs，先做阻塞 Stat × 最后 close × 失败/重试的负控。随后单独设计兼容 HTTP 旧写计划跨 direct lease 获取/释放的 fencing；不能把此处 session epoch 当 durable lease fencing。
 
 - `5098761` 正式 evidence 的 producer 在 special stage 无 `setup_only` 时报告生成必定 KeyError，已停止该次自有 run 并保留工作目录，不能当 PASS。修复并验证脚本后需 clean HEAD、独立新目录重新运行；此前须核验全部自有节点/端口退出。100k 指文件/操作数量，不要求大 payload；小 payload 和运行配置必须如实记录。

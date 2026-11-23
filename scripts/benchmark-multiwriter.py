@@ -1688,6 +1688,7 @@ class Benchmark:
             "scale_kind": "namespace-population",
             "concurrency": 1,
             "operations": 1,
+            "setup_only": False,
             "operation_record_domain": "one admin snapshot-create operation (internally multiple Authority writes)",
             "requested": 1,
             "successes": 1,
@@ -1809,6 +1810,7 @@ class Benchmark:
             "scale": 32,
             "concurrency": 2,
             "operations": range_operations,
+            "setup_only": False,
             "requested": range_operations,
             "successes": range_operations,
             "failures": 0,
@@ -2764,7 +2766,9 @@ class Benchmark:
             "stages": self.stages,
             "stage_payload_arguments": [
                 {
-                    "key": stage["key"], "action": stage["action"], "setup_only": stage["setup_only"],
+                    # Older special-stage shapes omitted this field. Match the
+                    # coverage/scaling logic above: omission means measured.
+                    "key": stage["key"], "action": stage["action"], "setup_only": stage.get("setup_only", False),
                     "client_payload_bytes_argument": stage.get("client_payload_bytes_argument"),
                 }
                 for stage in self.stages

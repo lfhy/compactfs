@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-23 `5098761` evidence 因 special stage 缺 `setup_only` 必定无法构造报告，在精确核验身份后主动中断并保留原始目录；report/summary/manifest 未生成，不能当作通过。只读采样的进程与端口终态、局限和旧日志 SHA 见[中断记录](multiwriter-evidence-5098761-interrupted-20261123.md)。候选修复另以 `bac8bc9` 产品和 dirty harness 实际执行 33-stage 小规模独立进程 smoke、检查三件套 SHA；它不是 clean HEAD 正式性能或旧证据恢复。
+
 2026-11-23 strict 远端双 FUSE 缓存一致性真实 PASS：[矩阵](multiwriter-cache-consistency-20261123.md)绑定 clean `ef98deb`/tree、产品与 harness SHA、62 operations/40 commands、49/49 required checks；覆盖旧 FD 外部写/truncate/扩展、rename/unlink/同名重建、双 writer append、不同与重叠窗口，source/binary 前后稳定、cleanup 和 `/cpfs` 不变均有原始 JSON。正 TTL、本地 cached FUSE/Afero/NBD 外部页失效、跨主机 NBD 和物理故障不在范围；不能把该矩阵写成全缓存模式签收或吞吐结果。
 
 2026-11-23 `/data1` safe-P 的 14 个历史测试根已完成可恢复迁移：[记录](data1-safe-p-relocation-20261123.md)。10,475 entries/7,688 文件/1,064,745,886 logical bytes 先复制到 disk4 `data1-safe-p-20261123.92xlFs0V`，四次零差异 compare、restore drill、7,688/7,688 SHA、fsync 和精确 manifest 删除通过；`/data1` used 减少 3,537,907,712 B、inode 减少 10,475。归档是数据所有者，不是物理擦除；源为 relatime，atime 未被保存/恢复。

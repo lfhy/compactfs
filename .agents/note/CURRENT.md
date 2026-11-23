@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 当前已提交基线为 `bac8bc9`（兼容 HTTP transfer plan 的容量、会话身份和期限重验）；下一独立提交正在修复 benchmark special-stage 报告 KeyError。Python tempfile 测试 37/37 PASS；产品代码与 `bac8bc9` 相同、含候选脚本的隔离 clone 通过整仓 Go test/vet/纯 Go build。真实三 Meta/三 Data、33-stage smoke 已在隔离 clone 和 disk4 目录运行并检查三件套 SHA，producer success=true/248 个 owned 进程零残留、8 节点/端口独立采样为零；harness dirty，不构成正式性能资格。详见[记录](../../docs/multiwriter-evidence-5098761-interrupted-20261123.md)。末句柄 Stat 竞争修复在独立工作中，尚未提交。
+
 - 2026-11-23 兼容 HTTP `read.plan/write.plan` 的 core 读与签票已离开长时间状态锁；read 在 `s.mu -> f.mu` 固定共享文件后复制快照，签票前 `pendingPlans` 与已发布 plans 共同受 MaxPlans 限制。会话每次关闭尝试更新进程内身份，失败时保留句柄但拒绝关闭前已等待/签票的请求；发布前复核 context、有效期限、session/principal/handle/file、容量/ID 与 write 的活动 direct lease，lease 清理后再复核 context/期限。新增成功/失败关闭、过期、取消、容量及 HTTP body/lease 顺序回归；`fs/cluster/files` 全包普通/race PASS。兼容 HTTP 旧计划在 direct lease 获取后又释放时仍可提交，不是完整 durable fencing；签票 callback 若忽略 context，slot/快照将保留至返回。部分测试与 disk4 formal evidence 重叠，不作为性能证据。详见[计划并发边界](../../docs/server-transfer-plan-concurrency-20261123.md)。
 
 - 2026-11-23 旧 benchmark 停止后，同一真实 HTTP/RPC fixture 在 baseline `1b19c01` 与候选间交错两轮，在一个文件的读取被刻意阻塞 150 ms 时，另一个文件 Truncate 的 10 样本中位数分别为 150360 µs、286.5 µs；测试源码 SHA、逐样本和环境见[诊断对照](../../docs/server-transfer-plan-concurrency-20261123.md)。它不是常态吞吐、持久化或跨进程集群性能。

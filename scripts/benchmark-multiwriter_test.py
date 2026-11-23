@@ -2,6 +2,7 @@
 """Bounded tests for the multi-writer benchmark runner."""
 
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -637,6 +638,153 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(
             compact["rf3_verification"]["status"], "spot_check_content_correlation_only"
         )
+
+
+class SpecialStageReportTest(unittest.TestCase):
+    class FakeRangeProcess:
+        """Minimal runner-boundary stand-in; no product or network is started."""
+
+        def __init__(self, name, argv, work, env):
+            self.name = name
+            self.process = self
+            self.log = io.StringIO()
+            result = Path(argv[argv.index("-result") + 1])
+            result.write_text(json.dumps({
+                "bytes": 16 << 20,
+                "timed_bytes": 16 << 20,
+                "operations": 16,
+                "failures": 0,
+                "measurement_seconds": 0.1,
+                "measure_start_unix_ns": 1_000_000_000,
+                "measure_finish_unix_ns": 1_100_000_000,
+                "latency_buckets": [{"upper_us": 100, "count": 16}],
+            }))
+
+        def wait(self, timeout=None):
+            return 0
+
+        def poll(self):
+            return 0
+
+        def terminate(self):
+            return None
+
+        def owned_group_members(self):
+            return []
+
+    def make_runner(self, temporary):
+        root = Path(temporary)
+        args = BENCHMARK.parse_args([
+            "--profile", "evidence", "--work-root", temporary,
+            "--report", str(root / "report.json"),
+            "--summary-report", str(root / "summary.json"),
+        ])
+        runner = BENCHMARK.Benchmark(args)
+        runner.gateway = "http://127.0.0.1:12345"
+        runner.leader_index = 0
+        runner.artifact_paths = BENCHMARK.resolve_artifact_paths(
+            args.report, args.summary_report, runner.work
+        )
+        return runner
+
+    def produce_special_stages(self, runner):
+        # Invoke the real stage constructors. Their external process results
+        # are controlled fixtures, not real cluster or performance evidence.
+        runner.current_scale = 100_000
+        runner.run_command = mock.Mock(return_value=SimpleNamespace(stdout='{"bytes":1234}'))
+        runner.snapshot("snapshot-before-1m-n100000")
+        runner.run_workers = mock.Mock(return_value=BENCHMARK.Stage(
+            "correctness-prepare", {"wall_seconds": 0.1}
+        ))
+        runner.run_child_direct = mock.Mock(return_value={"verified": 32, "checks": {"verified": True}})
+        runner.delete_shared_file = mock.Mock()
+        sampler = mock.Mock()
+        sampler.start.return_value = sampler
+        sampler.finish.return_value = {}
+        interface = mock.Mock()
+        interface.finish.return_value = {"status": "fixture"}
+        with mock.patch.object(BENCHMARK, "OwnedProcess", self.FakeRangeProcess), \
+                mock.patch.object(BENCHMARK, "wait_until"), \
+                mock.patch.object(BENCHMARK, "ProcSampler", return_value=sampler), \
+                mock.patch.object(BENCHMARK, "InterfaceSampler", return_value=interface):
+            runner.correctness_ranges()
+
+    def test_real_special_stage_shapes_and_both_report_paths(self):
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stderr(io.StringIO()):
+            runner = self.make_runner(temporary)
+            self.produce_special_stages(runner)
+            self.assertEqual([stage["action"] for stage in runner.stages], [
+                "snapshot_create", "multi_writer_disjoint_ranges",
+            ])
+            self.assertTrue(all(stage["setup_only"] is False for stage in runner.stages))
+            for success, error in [(True, None), (False, "later failure")]:
+                report = runner.report(success, error)
+                self.assertEqual(report["success"], success)
+                self.assertEqual(report["error"], error)
+                self.assertEqual([stage["setup_only"] for stage in report["stage_payload_arguments"]],
+                                 [False, False])
+                self.assertEqual(len(report["actual_matrix"]), 2)
+            # Existing stage records from before the fix omitted this field.
+            # Coverage already interpreted the omission as measured; the
+            # payload projection must preserve that same interpretation.
+            del runner.stages[0]["setup_only"]
+            legacy = runner.report(False, "legacy stage")
+            self.assertIs(legacy["stage_payload_arguments"][0]["setup_only"], False)
+            self.assertNotIn("setup_only", legacy["stages"][0])
+
+    def test_execute_persists_success_failure_and_fallback_artifacts(self):
+        for mode in ("success", "failure", "fallback"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temporary, \
+                    contextlib.redirect_stderr(io.StringIO()):
+                runner = self.make_runner(temporary)
+                runner.assert_clean_source = mock.Mock()
+                runner.initialise_files = mock.Mock()
+                runner.build = mock.Mock()
+                runner.environment_report = mock.Mock(return_value={})
+                runner.resource_estimate = mock.Mock(return_value={"accepted": True})
+                runner.start_cluster = mock.Mock()
+
+                def plan():
+                    self.produce_special_stages(runner)
+                    if mode != "success":
+                        raise RuntimeError("synthetic later failure")
+
+                runner.run_plan = plan
+                if mode == "fallback":
+                    real_report = runner.report
+                    report_calls = []
+
+                    def interrupt_first_report(success, error=None):
+                        report_calls.append((success, error))
+                        if len(report_calls) == 1:
+                            raise KeyboardInterrupt("report interrupted")
+                        return real_report(success, error)
+
+                    runner.report = interrupt_first_report
+                    with self.assertRaises(KeyboardInterrupt):
+                        runner.execute()
+                    self.assertEqual(len(report_calls), 2)
+                else:
+                    self.assertEqual(runner.execute(), 0 if mode == "success" else 1)
+
+                report_path = Path(temporary) / "report.json"
+                summary_path = Path(temporary) / "summary.json"
+                manifest_path = Path(temporary) / "summary.json.artifacts.json"
+                report = json.loads(report_path.read_text())
+                summary = json.loads(summary_path.read_text())
+                manifest = json.loads(manifest_path.read_text())
+                self.assertEqual(report["success"], mode == "success")
+                self.assertEqual(summary["success"], mode == "success")
+                self.assertEqual(report["execution_progress"]["stages_recorded"], 2)
+                self.assertEqual([stage["setup_only"] for stage in report["stage_payload_arguments"]],
+                                 [False, False])
+                self.assertEqual(manifest["report"]["sha256"], hashlib.sha256(report_path.read_bytes()).hexdigest())
+                self.assertEqual(manifest["summary"]["sha256"], hashlib.sha256(summary_path.read_bytes()).hexdigest())
+                self.assertEqual(summary["report_artifact"]["sha256"], manifest["report"]["sha256"])
+                if mode == "failure":
+                    self.assertIn("synthetic later failure", report["error"])
+                elif mode == "fallback":
+                    self.assertEqual(report["error"], "interrupted before report construction")
 
 
 if __name__ == "__main__":
