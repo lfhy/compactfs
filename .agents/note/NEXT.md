@@ -4,7 +4,7 @@
 
 - 本步父提交 `7460e0a`；Stat、同 inode rename、报告修复、历史覆盖更正、HTTP 写计划进程内代次及 Array 混合 tombstone 均独立处理，并保留 `5098761` 失败证据。下一步处理 `file.close*` 服务端等锁取消及 `TestMetadataReplicaServerAuthenticatedStreamCancelAndReopen` 单次时序失败；保留用户已有 benchmark/verifier 文件和他人未提交 close 工作，不得混入本步。
 
-- `/data1` 46 个固定旧 CompactFS 测试根已归档、校验、演练并精确删除（`/data1` used −606,199,808 B）。后续扩大清理必须先做 no-atime 尺寸图（由 stat 汇总 `st_blocks`，不走 `du`/`find`），再逐根按同一工具流程批准；归档与 restore 都在 disk4 `/srv/compactfs-xfs/disk4/data1-cleanup-20261124a.0Ju29uaj`，不得删除。
+- `/data1` 46 个固定旧 CompactFS 测试根已归档、校验、演练并精确删除（`/data1` used −606,199,808 B），顶层尺寸图确认剩余 90% 是活动 `datanext2`/`tiered-vgpu`，其他大块均受保护；继续清理只剩策略保护的 `compactfs-xfstests-full-5yu7jf78`（1.5 GB）与 MB 级零散草稿，需用户明确批准。新工具 `scripts/archive-data1-roots.py` 已提交（8 项回归）。归档与 restore 都在 disk4 `/srv/compactfs-xfs/disk4/data1-cleanup-20261124a.0Ju29uaj`，不得删除。
 
 - 已启动 disk4 新 100k evidence，路径 `/srv/compactfs-xfs/disk4/cpfs-evidence-small-100k-rrEGv3Xb/`，基线 `db20639`、256 B data / 64 B append；它自然退出前只可报告 RUNNING，续接时从安全解析的 stage 标记检查，不打印日志内身份或完整命令。若退出，核验三件套及 8 个自有节点 PID/starttime 和 8 端口，再记录实际覆盖；失败产物不得重建伪造。它的 100k create/delete/rename/random read 仅 c=32，1M、100k 写/append 与多物理机不在此 profile。
 

@@ -10,6 +10,8 @@
 
 - 2026-11-24 对 `/data1` 顶层只读安全快照后，用户明确要求清理，本轮对固定 46 个旧 CompactFS 测试根完成 no-atime `O_NOATIME` 扫描、逐文件 SHA/元数据/xattr/硬链接组比较、`sync -f`、restore 演练，再按 (dev,ino,mode) 身份精确删除 204,561 条：`/data1` used 观测减少 606,199,808 B、free inode +147,999。归档与 restore 均在 disk4，是可恢复迁移而非物理擦除；主体 2.28 TB 仍是活动 `datanext2`/jcache/模型/FPGA 数据。详见[清理记录](../../docs/data1-cleanup-20261124a-report.md)。
 
+- 2026-11-24 `/data1` 顶层 no-atime 尺寸图完成：378 项、87,311 文件、2,211,511,517,184 B 分配，0 拒绝、0.859 s。`datanext2`（1.20 TB）与 `tiered-vgpu`（0.84 TB）约占 90% 且均为活动负载；其余大块是 AI/模型、FPGA/QZ、xfstests、media-gateway 与 jcache，均属受保护。46 根清理之后不存在可直接安全删除的大块；唯一 >1 GB 的旧测试草稿是策略保护的 `compactfs-xfstests-full-5yu7jf78`（1.5 GB/59,774 文件），需用户显式批准才能走同一归档流程。详见[尺寸图](../../docs/data1-size-map-20261124.md)。
+
 - 2026-11-23 官方上游补充核查：HashiCorp Raft 最新正式 `v1.8.0`、MPL-2.0、Go 1.25；etcd Raft `v3.7.0`、Apache-2.0、Go 1.26；HashiCorp raft-boltdb/v2 最新 `v2.4.2` 也要求 Go 1.26，而项目当前 Go 1.25。较旧版本及组合的纯 Go 构建、持久化和性能均未测试，现行 weighted 组未迁移；见[审计补充](../../docs/raft-engine-maturity-audit-20261123.md)。
 
 - 2026-11-23 已启动新 100k evidence：clean detached `db20639`、三 Meta / 三 RF3 Data、单机 loopback，独立根 `/srv/compactfs-xfs/disk4/cpfs-evidence-small-100k-rrEGv3Xb/`；data payload 256 B/文件、append 64 B/次，独立 1 MiB correctness/chunk 测试仍按原固定大小。运行于 CPU80–87、`GOMAXPROCS=4`、nice10/idle I/O，stage timeout 3600s、总体预算 6h、最小空闲 100 GiB；其他开发测试可能共享宿主和 disk4，不能称为隔离峰值。此时尚无最终报告，状态 RUNNING，不能称 PASS。日志和报告可能含测试身份；只输出安全的 stage 名/计数，不打印完整 argv 或原始日志。完成后核对 source/binary/harness、三件套 SHA、raw、实际覆盖和 owned 进程/端口，并保留全部原始数据。
