@@ -34,7 +34,7 @@
 
 - [`utils/raft`](../../../utils/raft/AGENTS.md) 独占固定成员加权协议、hard-state/WAL、有界复制和安全空盘票权恢复；本包不读取其私有数据库。算法、权重、日志保留及生命周期约束在其指南维护。
 - `raft.Initialize` 仅离线首次预建投票身份，组装方在网络准入前持久消费一次性 bootstrap 材料。runtime 不用 Bootstrap=true 重建丢盘票权；节点须由排除自身的存活 weighted quorum 认证并完整追齐。
-- 核心只提交 opaque command。applyWeighted 校验应用 seq/hash/epoch/incarnation，再以同事务 native marker 幂等重放；Raft noop 不消耗应用 seq。业务 Apply 错误关闭服务准入。
+- 核心只提交 opaque command。`DecodeCommand` 接受唯一、无尾随数据的版本化 `compactfs-authority-command` v1 envelope，同时严格兼容既有 raw Entry JSON；未知 format/version、重复/未知字段、混合 envelope 与 raw Entry、超限 payload 均 fail closed。`weightedTransact` 必须以 `encodeLegacyCommand` 保持加权 WAL 的命令字节完全不变；版本化 codec 不进入 `CPFSAUS1` journal frame。applyWeighted 随后仍校验应用 seq/hash/epoch/incarnation，再以同事务 native marker 幂等重放；Raft noop 不消耗应用 seq。业务 Apply 错误关闭服务准入。见[命令 codec](../../../docs/authority-command-codec-20261124.md)。
 - 核心拥有 bbolt 和内部任务，Authority 借用业务 DB/transport。关闭先取消并等待核心，再关闭 native DB；Apply 不得递归提案/屏障/Close。
 - 验证：`CGO_ENABLED=0 GOWORK=off go test ./utils/raft ./fs/cluster/authority ./cmd/...` 与相关 race；Authority 集成继续覆盖真实认证RPC、native全盘/部分丢失重建、Apply失败、准入及genesis恢复。
 - 核心持有自己的错误，weighted_authority.go 在 Authority 边界转换成业务错误，不在本包保留旧核心类型别名或转发。

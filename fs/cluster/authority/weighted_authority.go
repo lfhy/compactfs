@@ -305,7 +305,7 @@ func (a *Authority) weightedTransact(ctx context.Context, domain string, prepare
 	}
 	e := Entry{Sequence: s.Last + 1, Epoch: s.Epoch, Incarnation: s.Incarnation, Domain: domain, Payload: append([]byte(nil), payload...), Previous: s.HeadHash}
 	e.Hash = entryHash(e)
-	data, err := json.Marshal(e)
+	data, err := encodeLegacyCommand(e)
 	if err != nil {
 		return Result{}, err
 	}
@@ -320,8 +320,8 @@ func (a *Authority) weightedTransact(ctx context.Context, domain string, prepare
 }
 
 func (a *Authority) applyWeighted(ctx context.Context, _, _ uint64, payload []byte) error {
-	var e Entry
-	if err := json.Unmarshal(payload, &e); err != nil {
+	e, err := DecodeCommand(payload, a.cfg.MaxEntryBytes)
+	if err != nil {
 		return err
 	}
 	if (e.Decision != "" && e.Decision != "abort") || e.Epoch == 0 || e.Epoch > a.cfg.Epoch || e.Incarnation == "" || (e.Epoch == a.cfg.Epoch && e.Incarnation != a.cfg.Incarnation) || e.Hash != entryHash(e) || len(e.Payload) > a.cfg.MaxEntryBytes {

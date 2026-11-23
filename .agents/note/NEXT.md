@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 Authority 命令 codec 已完成，下一步保持 `CPFSAUS1` v2 权重快照字节不变，抽取 engine-neutral 的内存 snapshot image；若增加独立 neutral wire format，必须另行版本化并由 golden/真实 capture roundtrip 证明 weighted wrapper 逐字节不变。命令 envelope 不得进入 snapshot journal，source identity 也不能被当成目标写权限。
+
 - 2026-11-24 `setxattr`/`removexattr` 的状态锁边界已完成。下一步继续处理 `Server.handle` 中仍跨 core/Store/Authority 持 `s.mu` 的 `link`、open/remove/rename/unlink 等 mutation；direct begin/append/commit、session close、全局同步和 Store/Raft 提交保持原门禁，不能把本步的单机并发测试外推为 Fencing 或吞吐证据。
 
 - 2026-11-24 `/data1` 已回收唯一可停用的大型 xfstests 草稿，`/data1` 剩余约 2.174 TB 的主体仍是活动 `datanext2`/`tiered-vgpu` 与受保护模型/FPGA/jcache/media 数据。下一步若还要显著降占用，只能由对应服务所有者停服并批准迁移目标；不得直接删除 archive/restore，也不得把该 1.38 GB 释放外推为 `/data1` 已清空。

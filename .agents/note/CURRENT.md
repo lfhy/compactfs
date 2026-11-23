@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 Authority command codec 已独立提交准备：新增 `compactfs-authority-command` v1 envelope，严格拒绝未知 format/version、尾随数据、任意层重复键、未知字段、混合 envelope/legacy 和超限 payload；reader 兼容既有 raw Entry JSON，weighted writer 通过 `encodeLegacyCommand` 保持 Raft 命令字节不变。真实 weighted transaction 读回 WAL 逐字节验证 legacy JSON；目标普通 5 次、race、authority 全包、整仓 test/vet/Pure Go build 通过。命令 envelope 不等于 snapshot 格式，`CPFSAUS1` journal 仍只接受 raw Entry；生产 engine 选择未变。见[设计记录](../../docs/authority-command-codec-20261124.md)。
+
 - 2026-11-24 `setxattr`/`removexattr` 已移出长 `Server.mu`：短锁完成 closed/quiesce/session/closing/预算、活动 direct lease 探测和 mutation 准入，复制请求后在锁外提交；`meta.Namespace.mutationMu` 仍是单条属性事务原子点，Quiesce/全局同步会排空已准入提交，barrier 期间新 mutation `EBUSY`。真实 WebSocket/Local 测试覆盖阻塞 SetXattr 时无关 create_data、另一 xattr、lookup/getxattr 进展、Quiesce 排空/拒绝与取消重试；目标普通/race 各 5 次由代理与 Root 独立通过，files 全量普通/race、整仓 test/vet/Pure Go build 通过。探测后新到的 direct lease 与已准入 xattr 可重叠，但 direct commit 完整外部版本复核会失败关闭。见[锁边界](../../docs/server-xattr-lock-boundary-20261124.md)。
 
 - 2026-11-24 `create`/`mknod`/`symlink` 已移出长 `Server.mu`：短锁完成 closed/quiesce/session 准入并计入 mutation，锁外由 core namespace 原子提交；Quiesce/filesystem sync 仍排空已准入 create，barrier 期间新 create 返回 `EBUSY`。真实 WebSocket/Local 测试覆盖阻塞 Create 时无关 create_data/symlink/lookup 进展、Quiesce 等待/拒绝和 symlink/char-device 属性；目标 `-count=5` 0.577s、race `-count=5` 1.747s、files 包 7.999s 通过。见[锁边界](../../docs/server-namespace-create-lock-boundary-20261124.md)。
