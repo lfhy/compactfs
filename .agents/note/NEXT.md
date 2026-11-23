@@ -2,6 +2,8 @@
 
 - 2026-11-23 `a896b9c` 的单轮 n=1000 smoke 已 PASS，证据已固定；正式 3×3 已从产品源码 `8f8c9b6` 的隔离 clean source 串行启动，使用 `--rounds 3 --scales 1000,10000,100000 --payload-bytes 4096 --append-bytes 1024 --gomaxprocs 2 --gogc 200 --execute`。保持 `/data1` 禁止使用；运行期间不启动另一个 benchmark/FUSE/RAID/回环重负载，失败报告原样保留。等待自然完成后核对每轮 raw correctness、source/tree、全部 SHA、work root、进程/端口清理和磁盘预算，再运行独立 verifier、单独资格化并回填矩阵。`8f8c9b6..b9e40d1` 只有研发笔记变化，仍需明确区分产品源码身份和最终 HEAD 二进制 VCS stamp。
 
+- 2026-11-23 `/data1` 第 l 轮选择性可恢复清理完成：46 个 leaf root、4,023 entries、3,088 regular files，归档到 `/srv/compactfs-xfs/disk4/data1-selective-20261123l.kAwyTv`。3,088/3,088 SHA-256 及 size/mode/mtime/UID/GID 一致，`checksums.sha256` 67/67 OK、`delete-failures.txt` 为空、selected/removed 清单字节相同；`df` 显示 `/data1` used `-550,596,608 B`、inode `-4,023`。没有触碰 datanext2、tiered-vgpu、AI/FPGA、xfstests、9 个注册 worktree 或既有归档；归档是当前数据所有者，不得删除。详见[清理记录](../../docs/data1-selective-cleanup-20261123l.md)与[精简 JSON](../../docs/data1-selective-cleanup-20261123l-summary.json)。
+
 - 2026-11-23 `/data1` 已先提交两段可恢复迁移文档；此后只读审计结论维持“无其他自动 SAFE 大块”。不要删除 disk2/disk4 归档、57 个原路径 symlink 或受保护数据。后续 benchmark、profile、证据默认在 `/srv/compactfs-xfs/disk1`–`disk4` 的隔离根，全部完成后如需继续腾空间，必须先得到用户明确扩大 FPGA/证据边界。先记录并留存 n=1000 smoke，再从当前提交的新 clean detached worktree 串行运行正式 `3 rounds × 1000,10000,100000`；安静后再做最终全仓门禁。
 
 - 2026-11-23 提交本轮 old-singlewriter 证据加固后，从该 commit 新建 clean detached worktree，先在全新目录做 dry-run；确认 current tree 绑定新提交、legacy 仍为 `f761ef6...`。随后用新输出路径先跑 n=1000 单轮 smoke（4 KiB payload、1 KiB append），核对 append/新写抽样、fresh work root、summary/manifest 与旧卷 root；PASS 后串行运行正式 3 轮、`1000,10000,100000`。任何失败 report 原样保留，不覆盖、不并发启动第二个 benchmark。

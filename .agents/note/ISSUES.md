@@ -2,6 +2,8 @@
 
 - 2026-11-23 `a896b9c` 的 n=1000 旧/当前 smoke 已真实 PASS，但只有一轮，不能作为正式性能资格、单机不回归证明或 regression 结论。Legacy 与 current 仍是不同的客户端、路径形状、RPC 数和确认边界；current 是分布式三 Meta/三 RF3 Data 产品的单 SDK writer，不能称旧单 Writer。`random_write`/append/write 是每64操作抽样回读，只有 random-read 逐文件全量比较。从绑定产品源码 `8f8c9b6` 正式启动的 3×3 仍在运行，最终报告出现前不得引用其吞吐；RAID/EC、跨物理机、物理掉电与网络分区不在本对比范围。
 
+- 2026-11-23 `/data1` 第 l 轮选择性可恢复清理完成：46 个 leaf root、4,023 entries、3,088 regular files，归档到 `/srv/compactfs-xfs/disk4/data1-selective-20261123l.kAwyTv`。3,088/3,088 SHA-256 及 size/mode/mtime/UID/GID 一致，`checksums.sha256` 67/67 OK、`delete-failures.txt` 为空、selected/removed 清单字节相同；`df` 显示 `/data1` used `-550,596,608 B`、inode `-4,023`。没有触碰 datanext2、tiered-vgpu、AI/FPGA、xfstests、9 个注册 worktree 或既有归档；归档是当前数据所有者，不得删除。详见[清理记录](../../docs/data1-selective-cleanup-20261123l.md)与[精简 JSON](../../docs/data1-selective-cleanup-20261123l-summary.json)。
+
 - 2026-11-23 `/data1` 两段瘦身都是跨文件系统可恢复迁移，不是物理擦除：57 个原路径已变为指向 disk2 归档的绝对 symlink，`/data1/xfs-random-stat` 的内容在 disk4 归档。disk2 或 disk4 故障仍会使相应归档不可用；工具若拒绝 symlink 根或依赖 `find` 非 `-L` 语义必须显式适配。当前 `/data1` 仍占 2.287 TB，主要是用户/AI/FPGA、`datanext2`、`tiered-vgpu`、xfstests 与 CompactFS 证据；没有其他自动 SAFE 大块，不能把清理未完成误报成存在可删垃圾。两个归档都不得删除，恢复步骤见[迁移记录](../../docs/data1-relocation-20261123k.md)和[退役记录](../../docs/data1-xfs-random-stat-retirement-20261123.md)。
 
 - 2026-11-23 old-singlewriter append 校验误报已定位为 harness 公式错误，并非 Append/持久化损坏：旧代码把独立生成的 append stream 与同 generation 全文件流的后缀比较。该修复已由 `a896b9c` 的 n=1000 smoke 覆盖，正式 3×3 正在运行；在最终报告和独立 verifier 完成前，旧/新 Writer 性能仍无结果。`sample verification` 抽检按每64个操作抽样，不是逐写全量校验；报告必须保留该边界。
