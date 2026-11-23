@@ -1,6 +1,8 @@
 # 当前阶段
 
-- 当前已提交基线为 `5b42a67`，benchmark special-stage 报告 KeyError 修复已提交。Python tempfile 测试 37/37 PASS；产品代码与 `bac8bc9` 相同、含候选脚本的隔离 clone 通过整仓 Go test/vet/纯 Go build。真实三 Meta/三 Data、33-stage smoke 已在隔离 clone 和 disk4 目录运行并检查三件套 SHA，producer success=true/248 个 owned 进程零残留、8 节点/端口独立采样为零；harness dirty，不构成正式性能资格。详见[记录](../../docs/multiwriter-evidence-5098761-interrupted-20261123.md)。
+- 当前已提交基线为 `0fadd6e`，Stat 生命周期修复已提交；此前 benchmark special-stage 报告 KeyError 修复提交为 `5b42a67`。Python tempfile 测试 37/37 PASS；产品代码与 `bac8bc9` 相同、含候选脚本的隔离 clone 通过整仓 Go test/vet/纯 Go build。真实三 Meta/三 Data、33-stage smoke 已在隔离 clone 和 disk4 目录运行并检查三件套 SHA，producer success=true/248 个 owned 进程零残留、8 节点/端口独立采样为零；harness dirty，不构成正式性能资格。详见[记录](../../docs/multiwriter-evidence-5098761-interrupted-20261123.md)。
+
+- 2026-11-23 独立重读历史 `34ff102` report（SHA-256 `10e0ac77b268a4050189d23571bbb545666ea5bf12c417ca80e09622db55de30`，326 stages）后纠正历史覆盖：100k lookup/stat/list/open 为 c=1/32，而 create/delete/rename/random read 仅 c=32；100k 不是所有操作全并发。未改原始产物，也未把历史数据外推到当前提交。
 
 - 2026-11-23 已验证 `getattr`/`file.stat` 与最后句柄关闭竞争：不再把临时读取计入真实 handle 的 `refs`，而以 `s.mu -> f.mu` 顺序固定共享文件，文件锁竞争时释放状态锁、可取消并重新核验 session/handle。受控失败矩阵覆盖最后关闭、零引用 unlink 和不同 inode rename 替换，旧代码相关 22 个组合负控失败；另有真实 HTTP/WebSocket + core Local backend 的注入失败、重试和持久正文重开。整仓 Go test（大部分缓存）、vet、纯 Go build 及 files 全包 race PASS；关闭持状态锁等待文件锁仍不可取消，条件同 inode `rename_entry` 零引用自锁和兼容 HTTP 旧计划跨租约代次仍待独立修复；参见[生命周期](../../docs/server-stat-lifecycle-20261123.md)。
 

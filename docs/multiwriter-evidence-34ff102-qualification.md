@@ -35,7 +35,7 @@
 
 - 326 个 stage 全部完成；`error=null`，所有 stage 的 `errors`/`failures` 为空。
 - 6105 个 owned 进程（6093 writer）已停止；`still_running_owned=[]`；结束时无自有 mount、端口或进程残留。
-- 1k/10k 的 create、delete、rename、lookup、stat、list、open、random read/write、append、write 均覆盖 c=1/2/4/8/16/32；100k 的 create/delete/rename/lookup/stat/list/open/random read 覆盖 c=1 与 c=32。
+- 1k/10k 的 create、delete、rename、lookup、stat、list、open、random read/write、append、write 均覆盖 c=1/2/4/8/16/32；100k 的 lookup/stat/list/open 覆盖 c=1 与 c=32，而 create/delete/rename/random read 仅覆盖 c=32。2026-11-23 重新核对原始报告中各 stage 的 `scale`、`action`、`setup_only`、`concurrency` 与 `operations` 后更正，不改写原始 JSON。
 - CAS：`RenameEntryCAS` 在 1k 全并发与 10k c=1/32 覆盖；两个独立进程竞争同一目标产生唯一 winner。
 - 同 inode 两个 1 MiB 窗口、独立第三方全量 SHA-256、RF3 seed 三节点对象集合与逐对象 SHA-256 spot check 通过。
 - 在 100k 文件命名空间创建 1 个真实 Authority 快照，耗时 1.808 s，约 66.13 MiB/s。
@@ -87,7 +87,7 @@ RF3 校验边界：只覆盖 `RF3 seed-1000` 的 2000 个新对象；报告明�
 
 ## 扩展性事实（不是因果结论）
 
-同一 dataset 上的 c=1→c=32 观测比值：
+同一 dataset 上的 c=1→c=32 观测比值，除注明的 CAS 为 10k：
 
 - create 1.05×，rename 1.07×，delete 1.07×，append 1.07×，write 1.19×；
 - CAS 1k 1.03×，10k 1.12×；
@@ -106,8 +106,8 @@ RF3 校验边界：只覆盖 `RF3 seed-1000` 的 2000 个新对象；报告明�
 该运行可作为：
 
 - 单主机 3 Meta + RF3 拓扑下、326 个正常路径 stage 的 Multi-Writer 观测与正确性证据；
-- 1k/10k/100k 文件规模和 1–32 并发的 P50/P95/P99 与吞吐基线；
-- 后续优化必须对比的同提交基线。
+- 1k/10k 文件规模的 1–32 并发，以及上文明确列出的 100k 部分并发 cell 的 P50/P95/P99 与吞吐历史基线；
+- 后续优化可在工作负载和环境可比时参考的 `34ff102` 历史基线；不同提交、载荷或同步边界不能直接宣称因果提升。
 
 不能作为：
 

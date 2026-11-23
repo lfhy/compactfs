@@ -1,6 +1,6 @@
 # 恢复与下一步
 
-- 当前已提交基线 `5b42a67`；报告修复已独立提交并保留 `5098761` 失败证据。先验证并独立提交 Stat/末句柄关闭资源与错误传播修复，保留用户已有四个未提交 benchmark/verifier 文件，不得混入本步。
+- 当前已提交基线 `0fadd6e`；Stat/末句柄关闭修复及报告修复均已独立提交，并保留 `5098761` 失败证据。继续验证条件同 inode rename 自锁修复，保留用户已有四个未提交 benchmark/verifier 文件，不得混入本步。
 
 - 2026-11-23 Stat 修复之后优先单独修复 `rename_entry` CAS 同 inode/零 refs 目标重复加锁死锁，必须仍执行真实 CAS 版本检查；然后处理兼容 HTTP 旧写计划跨 direct lease 获取/释放的进程内代次拒绝。后者不等于跨 leader 持久 fencing；HTTP 后台写回必须把所有权落实到真实元数据提交或严格模式 fail closed。另行处理 close 持 `s.mu` 等待 `f.mu` 不可取消的问题。
 

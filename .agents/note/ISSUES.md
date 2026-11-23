@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 `34ff102` 历史 evidence 的 100k 覆盖此前被误写为八类操作均 c=1/32；原始报告实际只有 lookup/stat/list/open 两档，create/delete/rename/random read 仅 c=32。历史资格文档和验收表已更正，原始 report 未修改；任何缺失 cell 仍须实际运行，不得插值。
+
 - 2026-11-23 `getattr`/`file.stat` 并发末句柄关闭的临时 `refs++` 错误已修复并完成整仓/目标 race 验证；它不解决 `file.close*`/session close 在持 `s.mu` 时阻塞于 `f.mu` 且不响应 context 的既有可用性问题，也不证明真实多节点或掉电恢复。见[生命周期](../../docs/server-stat-lifecycle-20261123.md)。
 
 - 条件 `rename_entry` 若源和目标为同一 inode、`Expected != nil` 且共享文件零引用，目标清理可在仍持源 `f.mu` 时二次锁同一对象而自锁；须单独修复并保留原子 CAS 正确/错误版本判断。普通无条件同路径分支不代表条件路径已安全。
