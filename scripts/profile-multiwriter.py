@@ -79,7 +79,10 @@ READY_RE = re.compile(r"^cluster ready:.*\bleader=meta-([0-9]+)\s*$")
 STAGE_START_PREFIX = "stage started: "
 STAGE_KEY_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 STAGE_ACTION_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")
-STAGE_UTC_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+STAGE_UTC_RE = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+    r"(?:\.[0-9]{1,9})?Z"
+)
 REPORT_RE = re.compile(r"^report:\s+(.+?)\s*$")
 SUMMARY_RE = re.compile(r"^summary:\s+(.+?)\s*$")
 ARTIFACTS_RE = re.compile(

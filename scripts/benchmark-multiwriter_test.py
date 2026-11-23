@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import re
 import struct
 from types import SimpleNamespace
 import tempfile
@@ -41,6 +42,63 @@ class StageEventTest(unittest.TestCase):
         self.assertIn("seed_data", BENCHMARK.DATA_STAGE_ACTIONS)
         self.assertIn("random_write", BENCHMARK.DATA_STAGE_ACTIONS)
         self.assertNotIn("lookup", BENCHMARK.DATA_STAGE_ACTIONS)
+
+
+class TimestampTest(unittest.TestCase):
+    def test_utc_formatter_preserves_nanoseconds_and_epoch_boundaries(self):
+        self.assertEqual(
+            BENCHMARK.format_utc_nanoseconds(0),
+            "1970-01-01T00:00:00.000000000Z",
+        )
+        self.assertEqual(
+            BENCHMARK.format_utc_nanoseconds(1),
+            "1970-01-01T00:00:00.000000001Z",
+        )
+        self.assertEqual(
+            BENCHMARK.format_utc_nanoseconds(999_999_999),
+            "1970-01-01T00:00:00.999999999Z",
+        )
+        self.assertEqual(
+            BENCHMARK.format_utc_nanoseconds(1_000_000_000),
+            "1970-01-01T00:00:01.000000000Z",
+        )
+        self.assertEqual(
+            BENCHMARK.format_utc_nanoseconds(1_700_000_000_123_456_789),
+            "2023-11-14T22:13:20.123456789Z",
+        )
+        instants = (
+            0,
+            1,
+            999_999_999,
+            1_000_000_000,
+            1_700_000_000_000_000_000,
+            1_700_000_000_000_000_001,
+        )
+        formatted = [BENCHMARK.format_utc_nanoseconds(value)
+                     for value in instants]
+        self.assertEqual(formatted, sorted(formatted))
+        self.assertEqual(len(formatted), len(set(formatted)))
+        same_second = formatted[4:6]
+        self.assertEqual(same_second[0][:-10], same_second[1][:-10])
+        self.assertLess(same_second[0], same_second[1])
+
+    def test_utc_formatter_is_rfc3339_utc_and_now_is_nanosecond_precise(self):
+        pattern = re.compile(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+            r"\.[0-9]{9}Z"
+        )
+        value = BENCHMARK.utc_now_nanoseconds()
+        self.assertIsNotNone(pattern.fullmatch(value))
+        self.assertTrue(value.endswith("Z"))
+
+    def test_stage_event_preserves_nanosecond_timestamp(self):
+        timestamp = BENCHMARK.format_utc_nanoseconds(1_700_000_000_123_456_789)
+        line = BENCHMARK.stage_start_event_line(
+            "seed-smoke-data", "seed_data", timestamp
+        )
+        event = json.loads(line[len(BENCHMARK.STAGE_START_PREFIX):])
+        self.assertEqual(event["started_utc"], timestamp)
+        self.assertTrue(timestamp.endswith(".123456789Z"))
 
 
 class SplitTest(unittest.TestCase):
@@ -342,9 +400,11 @@ class ReportTest(unittest.TestCase):
         self.assertTrue(pprof_args.pprof)
         self.assertEqual(BENCHMARK.CAP_1M_MATRIX["file_count"], BENCHMARK.MAX_OBJECTS)
         runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+        started_utc = BENCHMARK.format_utc_nanoseconds(1_700_000_000_123_456_789)
+        finished_utc = BENCHMARK.format_utc_nanoseconds(1_700_000_001_123_456_789)
         report = {
-            "version": 1, "success": True, "error": None, "started_utc": "s",
-            "finished_utc": "f", "profile": "evidence", "plan": {}, "object_limit": {},
+            "version": 1, "success": True, "error": None, "started_utc": started_utc,
+            "finished_utc": finished_utc, "profile": "evidence", "plan": {}, "object_limit": {},
             "matrix_reasons": {}, "not_run": [], "unsupported": [], "checks": [],
             "environment": {"binary_module": "large", "binary_sha256": "abc"},
             "configuration": {}, "discovery": {}, "raft_readiness": {}, "roles": {},
@@ -360,6 +420,9 @@ class ReportTest(unittest.TestCase):
         compact = runner.compact_report(report)
         self.assertNotIn("binary_module", compact["environment"])
         self.assertEqual(compact["environment"]["binary_sha256"], "abc")
+        self.assertEqual(compact["started_utc"], started_utc)
+        self.assertEqual(compact["finished_utc"], finished_utc)
+        self.assertLess(compact["started_utc"], compact["finished_utc"])
         self.assertNotIn("results_directory", compact["stages"][0])
         self.assertNotIn("worker_commands", compact["stages"][0])
         self.assertNotIn("worker_command_template", compact["stages"][0])

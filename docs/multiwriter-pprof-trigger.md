@@ -32,11 +32,11 @@ start barrier 写入之后、等待 workers 之前，向 stderr 输出：
 stage started: {"action":"seed_data","data_io":true,"event":"stage-start","key":"seed-smoke-data","started_utc":"..."}
 ```
 
-事件仅包含固定的 stage key、action、`data_io` 和秒级 UTC，不包含 work root、
-Gateway/Data URL、凭据、命令或正文。wrapper 对 stderr 仍按不可信输入处理：JSON
-必须严格匹配 schema，key/action/UTC 有长度和字符限制，`data_io` 必须与已知 Data
-动作一致。触发后仍只使用 aggregate listener 行中的数字端口自行拼接字面
-`127.0.0.1` URL，事件不能提供 host。
+事件仅包含固定的 stage key、action、`data_io` 和 RFC3339 UTC 纳秒（固定 9 位小数、`Z`），不包含 work root、
+Gateway/Data URL、凭据、命令或正文。纳秒值从 `time.time_ns()` 派生。wrapper 为历史兼容仍接受整秒或
+1–9 位小数；超过 9 位、非 `Z` 或本地时区格式直接拒绝。wrapper 对 stderr 仍按不可信输入处理：JSON
+必须严格匹配 schema，key/action/UTC 有长度和字符限制，`data_io` 必须与已知 Data 动作一致。触发后仍只使用
+aggregate listener 行中的数字端口自行拼接字面 `127.0.0.1` URL，事件不能提供 host。
 
 当前 Data 动作集合为：
 

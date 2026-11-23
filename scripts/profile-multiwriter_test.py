@@ -186,6 +186,23 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(PROFILE.DATA_STAGE_ACTIONS, BENCHMARK.DATA_STAGE_ACTIONS)
         self.assertEqual(PROFILE.STAGE_START_PREFIX, BENCHMARK.STAGE_START_PREFIX)
 
+    def test_stage_start_marker_accepts_legacy_seconds_and_nanoseconds(self):
+        for timestamp in (
+            "2026-11-23T01:02:03Z",
+            "2026-11-23T01:02:03.1Z",
+            "2026-11-23T01:02:03.123456789Z",
+        ):
+            event = {
+                "event": "stage-start", "key": "seed-smoke-data",
+                "action": "seed_data", "data_io": True,
+                "started_utc": timestamp,
+            }
+            with self.subTest(timestamp=timestamp):
+                parsed = PROFILE.parse_stage_start_line(
+                    PROFILE.STAGE_START_PREFIX + json.dumps(event)
+                )
+                self.assertEqual(parsed["started_utc"], timestamp)
+
     def test_malformed_stage_markers_are_rejected(self):
         valid = {
             "event": "stage-start", "key": "seed-smoke-data", "action": "seed_data",
@@ -198,6 +215,9 @@ class ParseTest(unittest.TestCase):
             "stage started: " + json.dumps({**valid, "action": "Seed Data"}),
             "stage started: " + json.dumps({**valid, "data_io": False}),
             "stage started: " + json.dumps({**valid, "started_utc": "now"}),
+            "stage started: " + json.dumps({
+                **valid, "started_utc": "2026-11-23T01:02:03.1234567890Z"
+            }),
             "stage started: " + json.dumps({**valid, "host": "example.com"}),
         ]
         for line in cases:

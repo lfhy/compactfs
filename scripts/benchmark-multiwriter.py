@@ -43,6 +43,29 @@ GROWING_ACTIONS = DIRECTORY_CREATING_ACTIONS
 SHRINKING_ACTIONS = {"delete", "cleanup"}
 DATA_STAGE_ACTIONS = {"seed_data", "write", "random_write", "append", "chunk_write", "sync"}
 STAGE_START_PREFIX = "stage started: "
+NANOSECONDS_PER_SECOND = 1_000_000_000
+
+
+def format_utc_nanoseconds(unix_ns):
+    """Format an integer Unix-nanosecond instant as RFC3339 UTC with 9 digits.
+
+    The formal old-singlewriter verifier reconstructs cross-process pair order
+    from these timestamps. Whole-second values can straddle a boundary and prove
+    neither order nor overlap, so report, summary and stage event times retain
+    the producer's nanosecond resolution. ``gmtime`` keeps the result independent
+    of the host's local timezone.
+    """
+    seconds, nanoseconds = divmod(int(unix_ns), NANOSECONDS_PER_SECOND)
+    value = time.gmtime(seconds)
+    return (
+        f"{value.tm_year:04d}-{value.tm_mon:02d}-{value.tm_mday:02d}"
+        f"T{value.tm_hour:02d}:{value.tm_min:02d}:{value.tm_sec:02d}"
+        f".{nanoseconds:09d}Z"
+    )
+
+
+def utc_now_nanoseconds():
+    return format_utc_nanoseconds(time.time_ns())
 
 
 def stage_start_event_line(key, action, started_utc):
@@ -1236,7 +1259,7 @@ class Benchmark:
         interface_sampler = InterfaceSampler(self.args.network_interface)
         started = time.monotonic()
         (barrier / "start").write_text("")
-        stage_started_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        stage_started_utc = utc_now_nanoseconds()
         if self.args.pprof:
             eprint(stage_start_event_line(key, action, stage_started_utc))
         deadline = started + self.args_stage_timeout
@@ -2461,7 +2484,7 @@ class Benchmark:
             "success": success,
             "error": error,
             "started_utc": getattr(self, "started_utc", None),
-            "finished_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "finished_utc": utc_now_nanoseconds(),
             "profile": self.args.profile,
             "plan": self.plan,
             "artifact_contract": {
@@ -2792,7 +2815,7 @@ class Benchmark:
         return errors
 
     def execute(self):
-        self.started_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        self.started_utc = utc_now_nanoseconds()
         try:
             self.artifact_paths = resolve_artifact_paths(
                 self.args.report, self.args.summary_report, self.work
