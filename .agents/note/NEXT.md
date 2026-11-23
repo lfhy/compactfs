@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 clean `f97823c` cap1m 已 PASS 并资格化（51 checks、1M 文件、0 目录、c=32 seed/lookup/stat 与 c=1 list）。benchmark 已停止，当前无该证据根进程/端口。下一步严格串行：先审查并 cherry-pick 数据 PUT inventory 候选 `10fbaa0`，重跑 `./fs/cluster/data`、目标 race、placement/backup 和 vet；再审查 old-singlewriter harness 五提交并做 dry-run/真实对比；随后用 `--cpu-trigger first-data-write` 运行真实 Data pprof，最后执行全仓 test/vet/build、race 和兼容 smoke。任何新代码变化后不得沿用 cap1m 原始身份；性能前后对比必须使用同一数据集和真实命令/SHA。
+
 - 2026-11-23 `/data1` 顶层散落测试工件已完成可恢复清理，264 文件/3,767,923 B，df used 减少 6,316,032 B、inode -264；继续仅在明确未引用/未打开且属于测试工件时清理小文件，不把 54 个引用项或用户/AI/FPGA 主体纳入自动 SAFE。后续 benchmark/profile/证据继续写 disk1–disk4，不回 `/data1`。证据见[清理记录](../../docs/data1-loose-cleanup-20261123i.md)与[精简 JSON](../../docs/data1-loose-cleanup-20261123i-summary.json)。
 
 - 2026-11-23 cap1m（`bd163ca`）与 RAID/EC 八布局多进程并发矩阵（`766eae3` 产品 + clean harness `38ea61f`）均已完成并资格化。阵列矩阵覆盖不同对象并发、同 key/同 partial-final-stripe 几何 fail closed、丢成员/Repair 中写、repair/delete 不复活、chunk 去重与 SIGKILL marker、EC FUSE 操作重叠；详见[证据](../../docs/multiwriter-arrays-concurrency-766eae3.md)。共享 partial stripe 原位更新明确 unsupported，物理盘/掉电、旧 Writer/Afero、S3 和在线 TTL takeover 仍未闭合。下一项用最新 HEAD 的 `benchmark-multiwriter.py --profile smoke --pprof` 采集 CPU/heap/goroutine，并针对数据 PUT 的两次 inventory bbolt fsync、descriptor/object 双 fsync、Meta JSON/base64 编解码和 Raft read-barrier/gate 做逐项优化。每项必须以相同 smoke 数据集和最新 HEAD 的 cap1m/目标回归证明前后差异，不能把 pprof 采样 run 当性能资格。
