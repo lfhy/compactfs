@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 `a896b9c` 的 n=1000 旧/当前 smoke 已真实 PASS，但只有一轮，不能作为正式性能资格、单机不回归证明或 regression 结论。Legacy 与 current 仍是不同的客户端、路径形状、RPC 数和确认边界；current 是分布式三 Meta/三 RF3 Data 产品的单 SDK writer，不能称旧单 Writer。`random_write`/append/write 是每64操作抽样回读，只有 random-read 逐文件全量比较。正式 3×3 尚待运行；RAID/EC、跨物理机、物理掉电与网络分区不在本对比范围。
+
 - 2026-11-23 `/data1` 两段瘦身都是跨文件系统可恢复迁移，不是物理擦除：57 个原路径已变为指向 disk2 归档的绝对 symlink，`/data1/xfs-random-stat` 的内容在 disk4 归档。disk2 或 disk4 故障仍会使相应归档不可用；工具若拒绝 symlink 根或依赖 `find` 非 `-L` 语义必须显式适配。当前 `/data1` 仍占 2.287 TB，主要是用户/AI/FPGA、`datanext2`、`tiered-vgpu`、xfstests 与 CompactFS 证据；没有其他自动 SAFE 大块，不能把清理未完成误报成存在可删垃圾。两个归档都不得删除，恢复步骤见[迁移记录](../../docs/data1-relocation-20261123k.md)和[退役记录](../../docs/data1-xfs-random-stat-retirement-20261123.md)。
 
 - 2026-11-23 old-singlewriter append 校验误报已定位为 harness 公式错误，并非 Append/持久化损坏：旧代码把独立生成的 append stream 与同 generation 全文件流的后缀比较。修复与精确抽样、fresh work root、artifact 链测试通过，但尚未从新 commit 重跑 dry-run、n=1000 smoke 或正式 3×3；因此旧/新 Writer 性能仍无结果。`sample verification` 抽检按每64个操作抽样，不是逐写全量校验；报告必须保留该边界。

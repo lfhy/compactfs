@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "kind": "old-singlewriter-comparison-smoke",
+  "date": "2026-11-23",
+  "status": "pass",
+  "success": true,
+  "performance_qualification": false,
+  "scope": "one round, n=1000, 4096-byte payload, 1024-byte append, same-host loopback/local adapter comparison",
+  "sources": {
+    "current": {
+      "commit": "a896b9cdbb555f2a84582e56eea4e86c4adc6a40",
+      "tree": "c03b1ebc4f153e084708863e85efa3805d7cff3b",
+      "clean": true,
+      "detached": true
+    },
+    "legacy": {
+      "commit": "f761ef6e81df0251e7d88975bea052b35d62916c",
+      "tree": "12c5a669cb345c45d94996a6805a4b35e434297f",
+      "clean": true,
+      "detached": true,
+      "variant": "legacy-f761ef6e81df"
+    }
+  },
+  "binaries": {
+    "current_product_sha256": "b145f173f843f3d6dd03ece82e1cd94ef593287eb7c4acabf65e9b0295938276",
+    "current_client_sha256": "33e5f3fde21e40c71dfe519f1a63c528e3b5cabf53a9cc88901a7bf2defc097c",
+    "legacy_helper_sha256": "a8bd54580fef45500876437f15744d5702670fb0d2f596b129e4ae11ee4cb7a2",
+    "legacy_harness_sha256": "adf8b7a50b3be71cb82e0d06835a264808699d1be742b270e0d436a724a652e6"
+  },
+  "configuration": {
+    "rounds": 1,
+    "scales": [
+      1000
+    ],
+    "payload_bytes": 4096,
+    "append_bytes": 1024,
+    "gomaxprocs": 2,
+    "gogc": 200,
+    "current_meta_processes": 3,
+    "current_data_processes": 3,
+    "current_replication_factor": 3,
+    "current_writer_processes_per_stage": 1,
+    "current_sync_mode": "backend",
+    "current_codec": "raw",
+    "current_chunk_bytes": 1048576,
+    "legacy_engine": "Native Afero, bbolt, Local backend, one process"
+  },
+  "window": {
+    "started_utc": "2026-11-23T01:33:28Z",
+    "finished_utc": "2026-11-23T01:38:43Z",
+    "coordinator_wall_seconds": 315.374297,
+    "legacy_report_wall_seconds": 2.113165524,
+    "current_reported_wall_seconds": 207.4
+  },
+  "environment": {
+    "hostname": "pve30.ihep.ac.cn",
+    "cpu_model": "Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz",
+    "logical_cpus": 96,
+    "memory_total_bytes": 472208465920,
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "filesystem": "xfs",
+    "work_root": "/srv/compactfs-xfs/disk1",
+    "go": "go1.26.0 linux/amd64",
+    "git": "git version 2.52.0",
+    "network": "current loopback TCP; legacy in-process"
+  },
+  "artifacts": {
+    "run_root": "/srv/compactfs-xfs/disk1/cpfs-oldcmp-a896-qfeVIlMv",
+    "compare_report": {
+      "path": "/srv/compactfs-xfs/disk1/cpfs-oldcmp-a896-qfeVIlMv/reports/compare-smoke-n1000-a896.json",
+      "sha256": "25022469146cd16ce7db2916092453862e8ee11b1b9408b89df9b3d6b93709f0",
+      "bytes": 90615
+    },
+    "legacy_report": {
+      "path": "/srv/compactfs-xfs/disk1/cpfs-oldcmp-iyygs1e1/rounds/r1/legacy-n1000/report.json",
+      "sha256": "eef8915a3dfb98d62ce7496dec81ed2438fadfec8e9b562574503d5e0e717404",
+      "bytes": 16653
+    },
+    "current_report": {
+      "path": "/srv/compactfs-xfs/disk1/cpfs-oldcmp-iyygs1e1/rounds/r1/current-n1000/report.json",
+      "sha256": "d2e73e51f48159afd3bd2ed2e3e0a66f1917417957830a91950b9aba527185e1",
+      "bytes": 191490
+    },
+    "current_summary": {
+      "path": "/srv/compactfs-xfs/disk1/cpfs-oldcmp-iyygs1e1/rounds/r1/current-n1000/summary.json",
+      "sha256": "08f19b341dba29259db4a0d5fc8fccb1ab952b11f9d338ff82b44e9e112930ba",
+      "bytes": 143273
+    },
+    "current_manifest": {
+      "path": "/srv/compactfs-xfs/disk1/cpfs-oldcmp-iyygs1e1/rounds/r1/current-n1000/summary.json.artifacts.json",
+      "sha256": "99ac146b5bccfb439f7c879eb4a9bbebca02993308fc3720970d2a144ee88f91",
+      "bytes": 457
+    }
+  },
+  "correctness": {
+    "compare_status": "pass",
+    "coordinator_errors": [],
+    "checks_passed": 10,
+    "legacy_verify_sample_stages": 3,
+    "legacy_verify_operations_per_stage": 16,
+    "current_random_read_verified_operations": 1000,
+    "current_random_write_verified_operations": 16,
+    "current_append_verified_operations": 16,
+    "current_write_verified_operations": 16,
+    "list_exact_entries": 1000,
+    "list_unique_inodes": 1000,
+    "measured_stage_failures": 0,
+    "measured_stage_errors": 0
+  },
+  "storage_observation": {
+    "legacy_full_volume": {
+      "allocated_bytes": 21233664,
+      "apparent_bytes": 18456576,
+      "regular_files": 4001,
+      "directories": 4149
+    },
+    "current_data_backends": {
+      "allocated_bytes": 113737728,
+      "apparent_bytes": 56558496,
+      "objects": 24768
+    },
+    "ratio_suppressed": true,
+    "reason": "Different metadata/WAL/inventory/version-retention scopes; one physical-use ratio would be false."
+  },
+  "cleanup": {
+    "owned_processes_after": 0,
+    "owned_ports_after": 0,
+    "raw_current_cluster_work_deleted_after_evidence": true,
+    "reports_retained": true
+  },
+  "boundaries": [
+    "This is one n=1000 smoke round, not the formal 3-round scale matrix and not a performance qualification.",
+    "Legacy is an in-process Native Afero/bbolt/Local adapter from f761ef6; current is a distributed product with three Meta voters, three RF3 Data processes and one SDK writer.",
+    "The two sides have different path shapes, client boundaries, RPC counts and storage-observation scopes.",
+    "No RAID/EC, cross-physical-host, power-loss, torn-write, arbitrary partition, distributed GC or in-flight lease-heartbeat test is included.",
+    "API success does not claim physical media or controller-cache power-loss durability."
+  ]
+}
