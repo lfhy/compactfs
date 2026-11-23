@@ -565,6 +565,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if planHandleOperation(method) {
 		return s.handlePlanOperation(ctx, p, q, method)
 	}
+	if method == "sync" {
+		return s.handleFilesystemSync(ctx, p, q)
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -911,19 +914,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 			}
 		}
 		return failure(fs.Rename(ctx, q.Inode, q.Parent, q.Name)), nil
-	case "sync":
-		for _, f := range s.files {
-			f.mu.Lock()
-			err = f.file.Sync(ctx, true)
-			f.mu.Unlock()
-			if err != nil {
-				return failure(err), nil
-			}
-		}
-		if fs.HasWriteback() {
-			return failure(fs.Sync(ctx)), nil
-		}
-		return failure(fs.SyncMetadata(ctx)), nil
 	case "sync_metadata":
 		return failure(fs.SyncMetadata(ctx)), nil
 	case "block.geometry":

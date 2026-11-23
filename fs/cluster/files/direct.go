@@ -778,14 +778,7 @@ func (s *Server) quiesce(ctx context.Context, capture func() error) error {
 		return err
 	}
 	defer release()
-	if err := s.syncSharedFiles(ctx); err != nil {
-		return err
-	}
-	if s.cfg.FileSystem.HasWriteback() {
-		if err := s.cfg.FileSystem.Sync(ctx); err != nil {
-			return err
-		}
-	} else if err := s.cfg.FileSystem.SyncMetadata(ctx); err != nil {
+	if err := s.flushFilesystem(ctx); err != nil {
 		return err
 	}
 	return capture()

@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 全局 `files.Client.Sync` 已复用 `Quiesce` 的 mutation barrier：短锁安装后先排空已准入写，再在 barrier 下逐个在 `f.mu` 内 backend Sync 并执行 FS Sync/SyncMetadata，`Server.mu` 不在慢 I/O 期间持有。期间新 mutation 快速 `EBUSY`，只读 Stat/lookup/readdir/read plan 继续；同步失败/取消撤销 barrier，已有 Quiesce 时全局 Sync 不并发进入。真实 WebSocket/Local + 受控 DataFile Sync 覆盖阻塞、取消、与 Quiesce 冲突；files 普通 7.790s、目标 race `-count=5` 1.174s、整仓 test/vet/Pure Go build 通过。见[全局同步边界](../../docs/server-global-sync-barrier-20261124.md)。
+
 - 2026-11-24 `/data1` 已完成用户要求的第二批可恢复迁移：四个固定根（三个非活动 AI 数据根与 Vitis 库）共 2,213 entries / 108,715,593,111 逻辑字节，复制到 disk1 隔离归档，archive 与独立 non-reflink restore 均按同一 manifest 全量 verify 通过，再按清单 SHA 和 (dev,ino,mode) 删除源树并发布兼容 symlink。`/data1` observed used 减少 104,723,062,784 B（available 等量增加）；活动 datanext2/tiered-vgpu/jcache/media/xfstests/models/FPGA 未触碰。归档与 restore 是数据所有者；见[记录](../../docs/data1-cleanup-20261124b-report.md)。
 
 - 2026-11-24 `/data1` 归档工具已加固并补齐真实回归：scan/copy/remove 拒绝可见嵌套挂载与当前 PID namespace 的 cwd/fd 引用，remove 在 manifest 扫描后及首个 unlink 前复检；scan manifest 改为 0600、fsync 后原子发布且不覆盖；文件复制使用 `O_NOATIME`、保留稀疏空洞并检查源 inode/尺寸/mtime/ctime。15 项 tempfile 回归覆盖全周期、恶意/变化输入、真实 `/proc` 挂载点、no-atime、活动引用、私有 manifest 和稀疏文件。该工具只做可恢复归档，仍需 source quiescence；归档和 restore 是数据所有者。

@@ -6,11 +6,11 @@ import (
 	"time"
 )
 
-// A quiesce barrier is installed under Server.mu and stays visible until the
-// capture callback returns. While it is visible, admissions which could change
-// namespace, inode metadata, file data, plans or leases are rejected with
-// EBUSY; read-only admissions continue so a capture does not stop unrelated
-// lookups and stats.
+// A filesystem-sync or quiesce barrier is installed under Server.mu and stays
+// visible until the shared flush (and, for quiesce, capture) completes. While
+// it is visible, admissions which could change namespace, inode metadata, file
+// data, plans or leases are rejected with EBUSY; read-only admissions continue
+// so the flush does not stop unrelated lookups and stats.
 //
 // Mutations executed entirely under Server.mu are already drained when the
 // barrier is installed. The handful of paths which release Server.mu before
@@ -88,11 +88,12 @@ func (s *Server) endMutation() {
 	s.mu.Unlock()
 }
 
-// syncSharedFiles flushes every shared data file while the quiesce barrier is
-// active. Server.mu is only held to pin one inode and take its data-file mutex;
-// the potentially blocking core Sync runs with f.mu held and s.mu released. A
-// file retired by an already-admitted close before its turn is skipped, and a
-// newly opened file is covered by the final filesystem sync.
+// syncSharedFiles flushes every shared data file while a filesystem-sync or
+// quiesce barrier is active. Server.mu is only held to pin one inode and take
+// its data-file mutex; the potentially blocking core Sync runs with f.mu held
+// and s.mu released. A file retired by an already-admitted close before its
+// turn is skipped, and the active barrier prevents a newly opened shared file
+// from escaping the final filesystem sync.
 func (s *Server) syncSharedFiles(ctx context.Context) error {
 	type sharedSnapshot struct {
 		inode uint64
@@ -154,15 +155,15 @@ func (s *Server) syncSharedFiles(ctx context.Context) error {
 }
 
 // blockedByQuiesce reports whether a generic state-path admission must fail
-// while a capture barrier is installed. Server.mu must be held. Only explicit
-// flushes and object reads pass; namespace mutations and handle creation wait.
+// while a capture or filesystem-sync barrier is installed. Server.mu must be
+// held. Metadata-only syncs and object reads remain safe because neither can
+// change the captured or flushed file image.
 func (s *Server) blockedByQuiesce(method string, readOnly bool) bool {
 	if !s.quiescing {
 		return false
 	}
 	switch method {
-	case "sync", "sync_metadata", "direct.read":
-		// Flushes and immutable-object reads cannot change the captured image.
+	case "sync_metadata", "direct.read":
 		return false
 	case "block.geometry":
 		return !readOnly

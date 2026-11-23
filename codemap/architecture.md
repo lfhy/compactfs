@@ -3,6 +3,8 @@
 compactfs 提供 FUSE、NBD 与应用内 afero 三种导出，共用同一个文件内容引擎；编码算法可以放入独立
 worker。目录导航见[代码索引](directories.md)，运行顺序见[核心流程](flows.md)。
 
+`fs/cluster/files` 的全局 `sync` 与 `Quiesce` 共用短锁 mutation barrier：排空已准入写入后，在不持 `Server.mu` 的逐文件与 FS Sync 期间拒绝新 mutation；取消或失败撤销 barrier，只读查询继续。见[全局同步边界](../docs/server-global-sync-barrier-20261124.md)。
+
 ## 主要 Go 包依赖
 
 下图的箭头表示生产代码的导入方向，命令只画主要入口，省略部分命令和辅助依赖。worker 与 core 的运行时

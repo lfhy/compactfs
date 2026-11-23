@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 全局 filesystem-sync barrier 已通过目标/race/整仓门禁。下一步继续只读审计 `sync_metadata` 的状态锁边界，若发现可独立修复的长时间核心调用，按同一 mutation-barrier/失败回滚原则单独实现；不得把全局 Sync 完成误写成跨节点 fencing 或 backend 持久化语义变化。
+
 - 2026-11-24 `/data1` 归档执行器已补齐挂载/活动引用、原子 manifest、no-atime 与稀疏复制回归。下一步先对用户明确要求清理的 `/data1` 重新做只读尺寸/活动引用核验，优先把非活动大块整根复制到有容量的其他盘、校验并进行 restore drill；源删除仍须单独确认清单与 SHA、满足 source quiescence，不能触碰活动 `datanext2`/`tiered-vgpu`/jcache/media 与受保护证据。
 
 - 2026-11-24 第二批 `/data1` 迁移已落地：`codex-ai-suite-20261119`、`ai-bench`、`codex-ai-ckpt-20261119`、`Vitis_Libraries-2021.1` 现为指向 disk1 归档的兼容 symlink，archive 与 restore 双份均 2,213 entries 全量验证；`/data1` available 增至 1,663,139,602,432 B。下一步继续从 `disk2`/`disk4` 的隔离根运行、不要写回 `/data1`；若还要迁移，只能重新扫描活动引用和所有者，活动/模型/FPGA/xfstests 仍需单独边界。
