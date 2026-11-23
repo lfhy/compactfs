@@ -4,6 +4,8 @@
 
 `e903556` 已把 volume/heartbeat、namespace/inode 只读、xattr 读、readdir 和已绑定 file.stat 的会话准入缩为短锁，并在锁外执行；全包普通/race、vet 和纯 Go build 通过。写、句柄同步/关闭、plan、direct、Store/Raft 和 Quiesce 仍串行。`74ea2fe` 已把 authority Gate 等待移出 `s.mu`。两步都只是并发安全基础，尚无干净隔离的吞吐 A/B；详见[锁审计](server-handle-lock-audit-20261123.md)与[只读并发](server-read-concurrency-20261123.md)。现行共识仍是自维护 weighted Raft，不是已验证的 HashiCorp/etcd 成熟引擎；原地替换与无损升级不可行，必须新增版本化的 fresh equal-weight/single-voter 模式并完成离线迁移，详见[Raft 成熟性审计](raft-engine-maturity-audit-20261123.md)。
 
+当前 `file.setattr/truncate/discard/sync/flush/fsync` 也已在短锁 admission 后释放 `s.mu` 执行，目标全包普通/race、vet 与 Pure Go build 通过；不同 inode 不再是该组操作的全局串行点，但 plan/direct/close/sync/命名与 Store/Raft 仍保留原门禁，且尚无正式 before/after。详见[handle-data 并发](server-file-operation-concurrency-20261123.md)。
+
 `ef98deb` 的 clean detached source 已完成真实串行 strict 双 FUSE 缓存一致性矩阵：独立 Gateway/Auth、三 Meta voter、三 RF3 Data，direct 与 proxy 两套真实挂载；49/49 required checks PASS、1 observational、0 failure，覆盖旧 FD 的外部写/truncate/扩展、rename/unlink/同名重建、双 writer append、不同窗口与重叠窗口，source/binary/harness SHA 前后绑定、cleanup 和 `/cpfs` 不变均有原始 JSON。该证据只升级第 14 项的 strict TTL0 路径，不覆盖正 TTL、本地 cached FUSE、Afero/NBD 外部页失效、跨主机或物理故障；详见[缓存矩阵](multiwriter-cache-consistency-20261123.md)。
 
 `e67b933` 补齐 Authority 块层 `drop-writes-crash-reset` 的 sentinel/fault 效力与 reset 派生证明，Python 67 项和两个 dry-run 通过；真实 loop/dm/ext4 四格矩阵仍未执行。因此第 15/16 项不因该静态门禁升级，Authority/Raft WAL 块层注入继续保持“待真实运行”。详见[证明门禁](authority-block-fsync-proof-20261123.md)。

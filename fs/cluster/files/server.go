@@ -458,6 +458,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if stateReadOnly(method) {
 		return s.handleStateRead(ctx, p, q, method)
 	}
+	if fileHandleOperation(method) {
+		return s.handleFileOperation(ctx, p, q, method)
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -824,33 +827,10 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if strings.HasPrefix(method, "direct.") {
 		return s.directHandle(ctx, p, method, q, f)
 	}
-	if s.liveLease(f) && (method == "file.setattr" || method == "file.truncate" || method == "file.discard" || method == "write.plan") {
+	if method == "write.plan" && s.liveLease(f) {
 		return failure(syscall.EAGAIN), nil
 	}
 	switch method {
-	case "file.setattr":
-		e, err := f.file.SetAttr(ctx, q.Attr)
-		r := failure(err)
-		r.Entry = stripEntry(e)
-		return r, nil
-	case "file.truncate":
-		return failure(f.file.Truncate(ctx, q.Size)), nil
-	case "file.discard":
-		return failure(f.file.Discard(ctx, q.Offset, q.Size)), nil
-	case "file.sync":
-		return failure(f.file.Sync(ctx, q.Backend)), nil
-	case "file.flush":
-		e := f.file.Flush(ctx)
-		if e != 0 {
-			return failure(e), nil
-		}
-		return reply{}, nil
-	case "file.fsync":
-		e := f.file.Fsync(ctx)
-		if e != 0 {
-			return failure(e), nil
-		}
-		return reply{}, nil
 	case "file.close", "file.close_local", "file.release":
 		// One shared mutable file survives individual client handles. Close only the
 		// final reference; otherwise sync the requested boundary without invalidating it.

@@ -1,0 +1,115 @@
+package files
+
+import (
+	"context"
+	"syscall"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+)
+
+// fileHandleOperation reports whether a request only needs an admitted
+// session/handle and the per-inode data-file mutex. Lifecycle-changing methods,
+// plans, direct leases and global sync deliberately stay on the state path.
+func fileHandleOperation(method string) bool {
+	switch method {
+	case "file.setattr", "file.truncate", "file.discard",
+		"file.sync", "file.flush", "file.fsync":
+		return true
+	default:
+		return false
+	}
+}
+
+func fileHandleOperationConflictsWithLease(method string) bool {
+	switch method {
+	case "file.setattr", "file.truncate", "file.discard":
+		return true
+	default:
+		return false
+	}
+}
+
+// handleFileOperation executes a handle-bound data operation after admitting
+// its session and pinning the shared file with f.mu. The per-file lock is
+// acquired while s.mu still protects the handle map and writer-lease checks;
+// s.mu is then released before the blocking core call. This preserves the
+// existing lock order while allowing unrelated files to make progress.
+func (s *Server) handleFileOperation(ctx context.Context, p cluster.Principal, q request, method string) (any, error) {
+	var tick *time.Ticker
+	defer func() {
+		if tick != nil {
+			tick.Stop()
+		}
+	}()
+
+	var f *sharedFile
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			return failure(syscall.ESHUTDOWN), nil
+		}
+		if v, ok := s.sessions[q.Session]; ok && v.principal != p.ID {
+			s.mu.Unlock()
+			return failure(syscall.EACCES), nil
+		}
+		if _, ok := s.sessions[q.Session]; !ok && len(s.sessions) >= s.cfg.MaxHandles {
+			s.mu.Unlock()
+			return failure(syscall.EMFILE), nil
+		}
+		s.sessions[q.Session] = session{p.ID, time.Now()}
+		h, ok := s.handles[q.Handle]
+		if !ok || h.principal != p.ID || h.session != q.Session {
+			s.mu.Unlock()
+			return failure(syscall.EBADF), nil
+		}
+		if fileHandleOperationConflictsWithLease(method) && s.liveLease(h.file) {
+			s.mu.Unlock()
+			return failure(syscall.EAGAIN), nil
+		}
+		if h.file.mu.TryLock() {
+			f = h.file
+			s.mu.Unlock()
+			break
+		}
+		s.mu.Unlock()
+		if tick == nil {
+			tick = time.NewTicker(time.Millisecond)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-tick.C:
+		}
+	}
+	defer f.mu.Unlock()
+
+	switch method {
+	case "file.setattr":
+		e, err := f.file.SetAttr(ctx, q.Attr)
+		r := failure(err)
+		r.Entry = stripEntry(e)
+		return r, nil
+	case "file.truncate":
+		return failure(f.file.Truncate(ctx, q.Size)), nil
+	case "file.discard":
+		return failure(f.file.Discard(ctx, q.Offset, q.Size)), nil
+	case "file.sync":
+		return failure(f.file.Sync(ctx, q.Backend)), nil
+	case "file.flush":
+		if err := f.file.Flush(ctx); err != 0 {
+			return failure(err), nil
+		}
+		return reply{}, nil
+	case "file.fsync":
+		if err := f.file.Fsync(ctx); err != 0 {
+			return failure(err), nil
+		}
+		return reply{}, nil
+	}
+	return nil, cluster.Error(cluster.CodeInvalidArgument, "unknown handle operation")
+}

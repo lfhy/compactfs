@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 handle-data 并发边界已落地并通过目标普通/race/vet/Pure Go build。下一步按同一“短锁 admission + 持 f.mu 后释放 s.mu”模式处理 `read.plan`/`write.plan`，再单独处理 per-lease `direct.lookup/prepare/publish`；`file.close*`、direct commit、session close/Quiesce、全局 sync 和 Store/Authority 提交继续保持原门禁。正式 evidence 结束前不做性能资格；之后必须用同一数据集和干净 HEAD 对 before/after 记录 p50/p95/p99、CPU、RSS/GC 与操作吞吐，不能用本轮重叠窗口测试代替。
+
 - 2026-11-23 锁审计和 Raft 成熟性审计已固化。下一项代码优先为 session/handle/plan/file 增加 operation pin，再处理 per-plan 数据路径；Raft 成熟引擎不能作为本步局部修补，必须先实现 engine ID/version 与 fresh equal-weight 配置拒绝，再做 source-neutral 离线迁移和完整 conformance，当前仍属于真实重大未完成项。
 
 - 2026-11-23 状态只读并发已落地并完成全包普通/race 回归：下一步为 session/handle/plan/file 增加显式 operation pin 与代次，再移动 `file.sync/flush/fsync`、`read.plan`/`write.plan` 和 per-lease `direct.lookup/prepare/publish`。不得在 pin/排空完成前移动 `direct.commit`、session close/Quiesce 或 Store/Authority 提交；也不要仅凭代码变化宣称吞吐改善，必须等当前 evidence 结束并用同一数据集做 before/after。

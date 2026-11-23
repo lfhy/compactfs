@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 `file.setattr|truncate|discard|sync|flush|fsync` 已从长时间 `s.mu` 覆盖拆出：短锁内复核 closed/session/handle/lease 后，在仍持有 `s.mu` 时 `TryLock` 共享文件，成功即释放 `s.mu` 并按既有 `s.mu -> f.mu -> core` 锁序执行；文件锁争用和请求取消不占用状态表。不同 inode 可并发，活动 direct lease 对 setattr/truncate/discard 仍 EAGAIN。新增真实 HTTP/RPC 阻塞 Sync 回归证明无关文件可完成及取消等待有界；目标全包普通/race、vet、Pure Go build PASS。测试以 CPU94–95、nice19、GOMAXPROCS=1、-p=1 与 disk4 formal evidence 有时间重叠，不构成吞吐结论。详见[并发边界](../../docs/server-file-operation-concurrency-20261123.md)。
+
 - 2026-11-23 两条只读审计已固化为可执行收口路径：State 锁审计区分 74ea2fe/e903556 已完成部分、必须保留的 Gate/Lease/Store/CAS/Sync/Close 线性化点和后续 operation pin 顺序；Raft 成熟性审计确认现行固定成员 weighted 引擎不能原地切换 HashiCorp/etcd，可行范围仅是显式版本化的 fresh equal-weight/single-voter 引擎加 source-neutral 离线迁移。两者都未新增能力或测试通过声明。
 
 - 2026-11-23 `files.Server` 的 volume/heartbeat、namespace/inode 只读、xattr 读取、readdir 与已绑定 `file.stat` 已从长时间 `s.mu` 覆盖中拆出：短锁内复核 closed/session/principal，`file.stat` 精确校验 handle/session，`getattr`/`file.stat` 对共享文件临时 pin 后才在锁外执行。同步、写入、句柄关闭、rename/unlink、direct 与 Store/Raft 提交仍保留原锁和生命周期门禁。新增阻塞 `readdir` 时独立 `lookup` 必须完成的确定性 RPC 回归；全包普通/race、vet 与 Pure Go build 在 CPU94–95、nice 19 通过。此步没有吞吐结论，且与正在运行的 disk4 evidence benchmark 有时间重叠。

@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 `file.setattr/truncate/discard/sync/flush/fsync` 已移出长时间 `s.mu`，但只是 handle-data 子集：`read.plan`/`write.plan`、per-lease direct、file close、session close/Quiesce、全局 sync、create/open/rename/unlink 和 Store/Raft/Authority 提交仍会串行或持原状态锁。当前证明缺少干净隔离的 before/after 吞吐、多节点故障、跨机压力与百万级数据路径结果；目标测试与 disk4 formal evidence 有 CPU 时间重叠，不能作为性能证据。
+
 - 2026-11-23 状态只读并发只覆盖 `volume`、heartbeat、namespace/inode 读取、xattr 读、readdir 和已绑定 `file.stat`。`Server.handle` 仍对 open/create/remove/rename/unlink、句柄同步/关闭、plan、direct、sync/Quiesce 及 Store/Raft/Sync 路径持全局状态锁；Store allocation/key 和 Authority 提交仍会跨 inode 串行。`getattr`/`file.stat` 通过临时 shared-file 引用避免 close 穿透，但恰好同时关闭最后句柄时可能留下有界 idle 文件到复用或 Close。此次全包/race 测试与 disk4 evidence benchmark 有时间重叠，不能作为吞吐、隔离或大规模扩展证据。
 
 - 2026-11-23 Gate 已移出 `s.mu`，但 `Server.handle` 仍在同一状态锁内覆盖元数据、句柄、direct 控制及 Store/Raft/Sync 路径；跨 inode 的 placement allocation/key lock 和 Authority 全局提交 gate 仍会串行。新增测试只证明 Gate 等待不阻塞状态表，不能外推为整体并发扩展或吞吐改善。
