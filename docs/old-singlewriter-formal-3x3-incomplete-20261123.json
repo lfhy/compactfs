@@ -1,0 +1,155 @@
+{
+  "format": "compactfs-old-singlewriter-formal-incomplete-v1",
+  "status": "incomplete",
+  "success": false,
+  "reason": "Independent verifier could not prove three legacy/current pair orders after whole-second producer timestamps and could not verify producer coordinator provenance; producer PASS text is not treated as qualification.",
+  "run": {
+    "run_root": "/srv/compactfs-xfs/disk1/cpfs-oldcmp-6av5sy0h",
+    "report_path": "/srv/compactfs-xfs/disk1/cpfs-oldcmp-formal-IuDBLg5W/reports/compare-formal-3x3.json",
+    "verification_path": "/srv/compactfs-xfs/disk1/cpfs-oldcmp-formal-IuDBLg5W/reports/verification-formal-3x3.json",
+    "fresh_verification_path": "/srv/compactfs-xfs/disk1/cpfs-oldcmp-formal-IuDBLg5W/reports/verification-formal-3x3.fresh-20261123.json",
+    "rounds": 3,
+    "scales": [1000, 10000, 100000],
+    "data_payload_bytes": 4096,
+    "append_payload_bytes": 1024,
+    "gomaxprocs": 2,
+    "gogc": 200,
+    "topology": {
+      "gateway": 1,
+      "auth": 1,
+      "meta_raft_voters": 3,
+      "meta_weights": [120, 100, 80],
+      "data_processes": 3,
+      "replication_factor": 3,
+      "writers_per_stage": 1
+    }
+  },
+  "artifacts": {
+    "final_report_bytes": 512093,
+    "final_report_sha256": "edd2ee91cf1581628cfde9752b3c879d85b6b134c7526a08edc33f9b9f2645bf",
+    "verification_bytes": 96948,
+    "verification_sha256": "bc5d2d1725990623178ee534561635baca38df1dc94dad05dcdfb0e58846dc87",
+    "fresh_verification_sha256": "bc5d2d1725990623178ee534561635baca38df1dc94dad05dcdfb0e58846dc87",
+    "checked_artifacts": 56,
+    "raw_reports": 18
+  },
+  "identity": {
+    "legacy_commit": "f761ef6e81df0251e7d88975bea052b35d62916c",
+    "legacy_tree": "12c5a669cb345c45d94996a6805a4b35e434297f",
+    "current_commit": "8f8c9b640e485e0e8f61f8cc2b49e60716503cd9",
+    "current_tree": "884870c40e37309c66e70c03e61486016b9e80e4",
+    "current_product_sha256": "b145f173f843f3d6dd03ece82e1cd94ef593287eb7c4acabf65e9b0295938276",
+    "current_client_sha256": "33e5f3fde21e40c71dfe519f1a63c528e3b5cabf53a9cc88901a7bf2defc097c",
+    "current_client_rehashable": false,
+    "legacy_helper_sha256": "a8bd54580fef45500876437f15744d5702670fb0d2f596b129e4ae11ee4cb7a2",
+    "current_harness_sha256": "cf2ebdc18adf5369abb11a882b30cf457d8ccd72d0ba76a04eec1e6197add294",
+    "coordinator_sha256": null,
+    "coordinator_argv": null,
+    "coordinator_provenance": "unproven"
+  },
+  "independent_checks": {
+    "producer_status": "pass",
+    "producer_success": true,
+    "verifier_status": "incomplete",
+    "verifier_success": false,
+    "failures": [],
+    "alternating_pair_order": false,
+    "proof_qualified": false,
+    "final_and_raw_success": true,
+    "raw_artifact_hash_chain_exact": true,
+    "action_operation_success_failure_error_bytes_verified_exact": true,
+    "sampled_readback_exact": true,
+    "raw_to_final_numeric_chain": true,
+    "runtime": {
+      "processes_checked": 72,
+      "processes_still_alive": [],
+      "processes_referencing_run_root": [],
+      "ports_checked": 72,
+      "ports_still_listening": [],
+      "mounts_clean": true
+    }
+  },
+  "degraded_order": [
+    "legacy/current r2 n10000 raw interval order cannot be proven at recorded precision",
+    "legacy/current r3 n1000 raw interval order cannot be proven at recorded precision",
+    "legacy/current r3 n100000 raw interval order cannot be proven at recorded precision"
+  ],
+  "environment": {
+    "hostname": "pve30.ihep.ac.cn",
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "platform": "Linux-6.12.0-211.73.1.el10_2.x86_64-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu_model": "Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz",
+    "logical_cpus": 96,
+    "memory_total_bytes": 472208465920,
+    "go": "go1.26.0 linux/amd64",
+    "git": "git version 2.52.0",
+    "python": "3.14.8",
+    "work_root": "/srv/compactfs-xfs/disk1",
+    "work_root_filesystem": "xfs",
+    "network": "current product loopback TCP; legacy native Afero has no data network path",
+    "page_cache": "not dropped"
+  },
+  "observations_not_qualified": {
+    "scope": "Rebuilt 100k medians from raw reports; diagnostic only because formal pair-order and coordinator proof are incomplete. Do not cite as a qualified speedup or regression.",
+    "units": {
+      "ops_per_second": "reported operations per second",
+      "latency": "microseconds (p50/p95/p99)"
+    },
+    "scale_100000": {
+      "append": {
+        "current": {"ops_per_second": 54.387, "p50_us": 18076, "p95_us": 19957, "p99_us": 33396, "MiB_per_second": 0.053113},
+        "legacy": {"ops_per_second": 1858.680, "p50_us": 463.113, "p95_us": 864.753, "p99_us": 1777.784, "MiB_per_second": 1.815117}
+      },
+      "create": {
+        "current": {"ops_per_second": 465.215, "p50_us": 2130, "p95_us": 2447, "p99_us": 3358},
+        "legacy": {"ops_per_second": 13169.062, "p50_us": 65.669, "p95_us": 137.360, "p99_us": 238.524}
+      },
+      "delete": {
+        "current": {"ops_per_second": 494.718, "p50_us": 2007, "p95_us": 2352, "p99_us": 3165},
+        "legacy": {"ops_per_second": 442174.462, "p50_us": 1.527, "p95_us": 2.278, "p99_us": 3.865}
+      },
+      "list": {
+        "current": {"ops_per_second": 75481.975, "p50_us": 3358, "p95_us": 3708, "p99_us": 4990},
+        "legacy": {"ops_per_second": 2637439.546, "p50_us": 91.028, "p95_us": 123.295, "p99_us": 169.307}
+      },
+      "open": {
+        "current": {"ops_per_second": 724.778, "p50_us": 1351, "p95_us": 1462, "p99_us": 1891},
+        "legacy": {"ops_per_second": 497372.233, "p50_us": 1.595, "p95_us": 2.019, "p99_us": 2.456}
+      },
+      "random_read": {
+        "current": {"ops_per_second": 222.716, "p50_us": 4431, "p95_us": 4702, "p99_us": 5964, "MiB_per_second": 0.869984},
+        "legacy": {"ops_per_second": 65490.810, "p50_us": 12.718, "p95_us": 14.124, "p99_us": 17.593, "MiB_per_second": 255.823476}
+      },
+      "random_write": {
+        "current": {"ops_per_second": 63.054, "p50_us": 15428, "p95_us": 17721, "p99_us": 29073, "MiB_per_second": 0.246306},
+        "legacy": {"ops_per_second": 1913.573, "p50_us": 445.481, "p95_us": 841.347, "p99_us": 1722.880, "MiB_per_second": 7.474893}
+      },
+      "rename": {
+        "current": {"ops_per_second": 450.144, "p50_us": 2130, "p95_us": 2810, "p99_us": 4014},
+        "legacy": {"ops_per_second": 273641.717, "p50_us": 2.435, "p95_us": 3.488, "p99_us": 5.643}
+      },
+      "stat": {
+        "current": {"ops_per_second": 1293.818, "p50_us": 761, "p95_us": 824, "p99_us": 1065},
+        "legacy": {"ops_per_second": 827879.320, "p50_us": 0.859, "p95_us": 1.093, "p99_us": 1.387}
+      },
+      "sync": {
+        "current": {"ops_per_second": 483.040, "p50_us": 2047, "p95_us": 2216, "p99_us": 2810},
+        "legacy": {"ops_per_second": 344229.358, "p50_us": 2.245, "p95_us": 5.542, "p99_us": 6.802}
+      },
+      "write": {
+        "current": {"ops_per_second": 52.847, "p50_us": 18437, "p95_us": 22034, "p99_us": 36149, "MiB_per_second": 0.206434},
+        "legacy": {"ops_per_second": 2360.716, "p50_us": 404.793, "p95_us": 582.429, "p99_us": 704.322, "MiB_per_second": 9.221548}
+      }
+    }
+  },
+  "limitations": [
+    "Producer PASS text and raw success do not prove alternating pair order; three pairs are degraded by whole-second timestamp quantization.",
+    "The producer did not publish coordinator SHA-256 or argv; verifier reports both as unproven.",
+    "The current client ELF was in a deleted per-round work directory and is not rehashable; only its recorded SHA remains.",
+    "Loopback network observations are host-wide counters, not application payload throughput.",
+    "Legacy full-volume and current three-Data-root storage scopes are incomparable; no ratio is reported.",
+    "This comparison does not establish 1M mutation/open throughput, RAID/EC, power loss, torn writes, cross-host throughput or Raft/fencing latency.",
+    "The run overlapped previously documented lightweight tests, so the host was not strictly idle."
+  ]
+}

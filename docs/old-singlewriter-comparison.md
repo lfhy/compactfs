@@ -1,6 +1,6 @@
 # 旧单 Writer 与当前分布式 c=1 的同机对比
 
-状态：**n=1000 单轮真实 smoke 已通过，正式 3×3 正在运行，尚无最终性能结果**。2026-11-23 从 clean detached `a896b9c` 完成了旧/当前 n=1000 单轮 smoke；随后从绑定产品源码 `8f8c9b6`（该提交之后到 `b9e40d1` 只修改研发笔记）的 clean source 启动正式 `--rounds 3 --scales 1000,10000,100000 --execute`。当前正式运行仍使用精确 legacy `f761ef6...` 和 4 KiB payload/1 KiB append。最终报告未生成前，本文只记录真实单轮 smoke 和进行中的运行，不能引用正式吞吐、扩展性或旧/新实现优劣。
+状态：**正式 3×3 已实际完成，但独立 verifier 结论为 `INCOMPLETE`，没有性能资格**。2026-11-23 从 clean detached `a896b9c` 完成了旧/当前 n=1000 单轮 smoke；随后从绑定产品源码 `8f8c9b6` 的 clean source 完成 `--rounds 3 --scales 1000,10000,100000`，使用 legacy `f761ef6...`、4 KiB payload 和 1 KiB append。生产者最终报告自述 `status=pass`、`success=true`，但独立 verifier 重开 18 份 raw 后发现 r2 n=10,000、r3 n=1,000、r3 n=100,000 三处整秒时间边界无法证明 legacy/current 先后，且生产者没有发布 coordinator SHA/argv；因此不能把报告自述 PASS 当作正式性能资格。完整边界见[非合格资格记录](old-singlewriter-formal-3x3-incomplete-20261123.md)与[精简 JSON](old-singlewriter-formal-3x3-incomplete-20261123.json)。
 
 已完成的非正式负载验证：
 
@@ -138,4 +138,4 @@ pair 顺序也不仅依赖报告声明：verifier 从每份 raw 的 `started_utc
 
 ## 尚未证明
 
-截至本次更新，只有 n=1000 单轮 smoke PASS；正式 3×3 正在进行，其最终报告、逐轮原始 correctness、SHA 链和跨轮异常结果尚不可引用。没有完成的旧/当前性能数字，也没有 1M 显式压力结果。当前侧 CPU/RSS 是自有 Gateway/Meta/Data/writer 进程合计，没有逐角色拆分；Raft commit latency、fencing latency、跨节点缓存失效和故障注入延迟没有独立测量。RAID/EC 不在该 RF3 对比中；它也不会因为本工具存在而获得多 Writer 或吞吐结论。
+正式 3×3 已实际跑完且 18 份 raw 的 SHA 链、逐 stage 数值重建、抽样读回和清理检查均通过；独立 verifier 仍因 r2 n=10,000、r3 n=1,000、r3 n=100,000 三处整秒时间顺序不可判定而输出 `INCOMPLETE`。producer 未发布 coordinator SHA/argv，current client ELF 也已随 work 目录删除而 `not_rehashable`。因此没有合法旧/当前性能胜出、回归或 speedup 数字，也没有 1M comparison 结果；100k 观测值仅在[非合格记录](old-singlewriter-formal-3x3-incomplete-20261123.md)中作为诊断数据保留。当前侧 CPU/RSS 是自有 Gateway/Meta/Data/writer 进程合计，没有逐角色拆分；Raft commit latency、fencing latency、跨节点缓存失效和故障注入延迟没有独立测量。RAID/EC 不在该 RF3 对比中；它也不会因为本工具存在而获得多 Writer 或吞吐结论。

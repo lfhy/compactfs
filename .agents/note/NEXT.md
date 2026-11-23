@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 old/current 3×3 的原始 workload 已完成但 verifier 非合格；下一步只能从新 clean HEAD 用纳秒 producer 重跑，并在 producer 发布 coordinator SHA/argv、保留可重哈希 client ELF。重跑前仍须确认无 benchmark/FUSE/RAID/回环重负载；完成后启动 runtime probe、核对 18 raw、三处时间边界消失和 `status=pass`，再从同一 commit 绑定单机/兼容 smoke。不得改写本次 `edd2ee...45bf` report 或 `bc5d2d...6dc87` verification。
+
 - 当前主线 strict 远端双 FUSE 矩阵已有 clean `ef98deb` 的真实 PASS；后续应保持该 harness 的真实运行门禁。仍需单独实测正 metadata TTL 的两层陈旧窗口、本地 cached FUSE 对另一导出/挂载的页失效、Afero/NBD 外部 writer 和跨主机 NBD。不得把本次 TTL0/DIRECT_IO 结果回填到这些路径。
 
 - 2026-11-23 `/data1` 六个精确注册 worktree 已整根归档到 disk4 并解除注册，源根和 Git admin 均 ABSENT；归档 `/srv/compactfs-xfs/disk4/data1-six-worktrees-20261123T123733Z.5_xa4wrr` 与 restore 副本均不得删除。后续不得重新清理这六个路径；其余 worktree 仍须逐个核验 Git identity、dirty payload、引用和活动 fd，不能把“已有一个批量成功”外推为通用 `--force` 删除。记录见[迁移报告](../../docs/data1-six-worktree-relocation-20261123T123733Z.md)。
@@ -26,7 +28,7 @@
 - 2026-11-23 audit-2 的 4 个 SAFE 文件已归档到 `/srv/compactfs-xfs/disk4/data1-safe-audit2-20261123T1648Z.BkuVMCJQ`，唯一空 `__pycache__` 已精确移除；4/4 SHA、元数据清单与恢复演练 PASS，删除侧为 27,659 logical bytes/32,768 B allocated、inode -5。紧邻 df 观测 -65,536 B，但 formal benchmark 同时写入，不能全部归因本批；归档是数据所有者，不得删除。UNKNOWN、worktree、symlink 及用户/AI/FPGA/xfstests 等保护边界均未触碰。
 - 2026-11-23 Array 现在对 divergent live records、tombstone 与不同 live 的歧义、以及变更期间任何选中成员 record Get/parse 失败均 fail closed；真实 Local 回归已覆盖六成员顺序、旧 tombstone 晚于已确认重建、未读成员和显式全成员权威副本恢复。下一步必须用真实写入故障/独立旧进程制造同一现场（而不只直接写 record），验证读/写/Repair 均拒绝，再按停写和完整 record 全成员发布流程收敛；并补 primary 发布后、副本复制中、part 删除中的 SIGKILL 矩阵。该保护不改 CPFSAO01，仍无 generation/epoch，不能外推为已选最新版本、旧二进制互操作或物理盘安全。
 - 2026-11-23 远端 FUSE strict capability 已 fail closed；下一步在隔离卷启动真实三 Meta/三 Data 与两个独立 FUSE mount，用独立 helper 覆盖旧 FD 的 pread/fstat、rename/unlink/recreate、truncate/O_APPEND 和双挂载严格读回。不得把当前单元测试外推为跨挂载缓存一致 PASS；本地 cached FUSE/Afero/NBD 的外部 writer 页失效仍是已知缺口。
-- 2026-11-23 `c7cf0d6`/`f584d45` 后，正式 3×3 继续使用旧 producer 的旧源码副本；完成后必须如实运行新 verifier，旧 raw 整秒量化存在被判 degraded/incomplete 的已知风险，实际结论只能以 verifier 结果为准。后续最终 HEAD 正式复跑必须重新固定 commit/tree 并使用纳秒 producer；不得把旧报告改写为 PASS。
+- 2026-11-23 `c7cf0d6`/`f584d45` 后，正式 3×3 由旧 producer 的旧源码副本完成；独立 verifier 最终输出 `INCOMPLETE`，三处整秒边界无法证明先后，不能把旧报告改写为 PASS。后续最终 HEAD 正式复跑必须重新固定 commit/tree、使用纳秒 producer，并发布 coordinator SHA/argv、保留可重哈希 client ELF。详见[非合格资格](../../docs/old-singlewriter-formal-3x3-incomplete-20261123.md)。
 - 2026-11-23 `39d19bb`/`6bb232d` 已提交 replicated replay Sync 与 durable capability；跳过 external-commit 后续 Sync 的未提交候选已因改变错误语义撤回，不再执行其 A/B。未来若重新研究，必须先定义可接受的独立健康/队列及新发 fsync 错误契约并设计测试，再考虑真实性能对比；当前发布后保留完整 Sync，见[回归](../../docs/metadata-external-sync-boundary-20261123.md)。
 
 - 2026-11-23 `/data1` 扩展审计和 B 级执行记录已保存为 [B 审计](../../docs/data1-b-evidence-cleanup-audit-20261123.md)与[执行记录](../../docs/data1-b-evidence-cleanup-20261123.md)。B2/B1/B3 已按整根 wrapper+admin+bundle 归档、双向 SHA/metadata/hardlink 校验、no-replace 发布、无 `--force` worktree 解除和 manifest 精确删源完成；后续只能从归档做恢复演练，不得删除归档。
@@ -35,11 +37,11 @@
 
 - 2026-11-23 `e67b933` 的 Authority drop-writes proof 已静态闭合，下一步仍必须等正式 old-singlewriter benchmark、FUSE/RAID/NBD/VM/profile 等回环重负载全部退出后，才在 `/srv/compactfs-xfs/disk4` 串行执行 `namespace`/`snapshot` × `fsync-error`/`drop-writes-crash-reset` 各三轮。每轮必须 `success=true`、`cleanup_safe=true`、空 errors/cleanup_errors、command/event chain 成立，终态 loop/mount/dm/mapper 为零；不得用 Python 67 项或 dry-run 替代真实 PASS，也不得外推物理掉电/torn write。
 
-- 2026-11-23 正式 verifier 的 raw→最终数值链已由 `d4fd9fd` 闭合，33 项 verifier 和37项 compare 回归通过。下一步仍是等正式 3×3 自然结束，检查最终报告/summary/manifest、9+9 raw、进程/端口/挂载清理，再运行正式 verifier；随后审计 current source/tree、raw topology/stage 顺序、keep-work 现场策略和 coordinator provenance。`--skip-runtime-probe` 只可作单元测试，不能写入最终资格 JSON。
+- 2026-11-23 正式 verifier 的 raw→最终数值链已由 `d4fd9fd` 闭合，33 项 verifier 和37项 compare 回归通过。正式 3×3 完成后，最终 verifier 已核对 56 个 artifact、18 份 raw、27-stage topology、抽样读回、数值重建和进程/端口/挂载清理；但 r2 n=10000、r3 n=1000、r3 n=100000 三处整秒边界不可判定，producer 未发布 coordinator SHA/argv，因此结论为 `INCOMPLETE`。`--skip-runtime-probe` 只可作单元测试，不能写入最终资格 JSON。
 
 - 2026-11-23 Authority 块层真实矩阵前继续补齐 fail-closed 门禁：非空 `observation_errors` 已拒；下一步必须加入独立 drop-writes sentinel/效力控制、从实际 unmount/mountinfo/dm/backing 观测派生 reset proof，并扩展 ACTIVE_WORKLOAD_MARKERS 覆盖 compare-old-singlewriter/legacy、VM、NBD、arrays、gateway、weighted 等，同时避免把启动 runner 的祖先 shell 误报为活动负载。完成后补独立 report verifier，再等待所有 benchmark/FUSE/RAID/块层负载退出，串行执行 2 case ×2 scenario ×3 轮。
 
-- 2026-11-23 正式 3×3 结束后，使用新提交的 verifier 重新计算 `rename`/`delete`/`sync_reopen` 的 `ceil(scale/1024)`（1k/10k/100k 为 1/10/98），不得沿用旧 smoke 的固定 1 结论。仍需先读取最终报告和原始 stage 确认实际计数；若 client 或抽查间隔变化，必须同步 verifier、文档和独立常量测试后再验证。
+- 2026-11-23 正式 3×3 的 verifier 已按 `rename`/`delete`/`sync_reopen` 的 `ceil(scale/1024)`（1k/10k/100k 为 1/10/98）核对原始 stage，未沿用旧 smoke 的固定 1 结论；最终数值链和 action/count 检查通过，但整份运行仍因顺序证明和 provenance 缺口为 `INCOMPLETE`。若 client 或抽查间隔变化，必须同步 verifier、文档和独立常量测试后再验证。
 
 - 2026-11-23 旧 Writer 的“v2 superblock”仅可作为离线升级门禁，不能 fence 已打开旧进程；不要在最终文档或验收中把它写成在线互操作安全。若未来实现，必须先完成停写/凭据撤销外部屏障、journal/备份、v1→v2 显式迁移、部分成员崩溃恢复、Repair/初始化拒绝隐式升级、Afero fail-closed、S3 条件写能力和 Local RAID1/RAID5/EC/旧 helper 真实混跑。当前不修改数组格式，保持旧卷兼容。
 
@@ -47,7 +49,7 @@
 
 - 2026-11-23 `85675b2` 已提交 Authority 块层故障证据加固：Go fixture 完整 namespace digest、CPFSAUS1 journal/receipt/tail/domain 校验、cold selected snapshot receipt、空 `close_errors`，以及 Python verifier 的 fsync-error 旧状态和 drop-writes reset 证明门禁。目标 Go 测试、Python 40 项、目标 vet、纯 Go build 和 dry-run 通过；真实 loop/dm/ext4 尚未执行。下一步在正式 benchmark 结束后从 clean source 运行 namespace/snapshot × fsync-error/drop-writes-crash-reset，每格至少三轮，要求 `success=true`、`cleanup_safe=true`、空 errors/cleanup_errors 和资源清零。
 
-- 2026-11-23 `a896b9c` 的单轮 n=1000 smoke 已 PASS，证据已固定；正式 3×3 绑定 clean detached 产品源码 `8f8c9b6`（tree `884870c`，不是当前 HEAD `21855b8`），使用 `--rounds 3 --scales 1000,10000,100000 --payload-bytes 4096 --append-bytes 1024 --gomaxprocs 2 --gogc 200 --execute` 串行运行。本次审计时 r1/r2 六格均完成，r3 的 legacy 1000/10000/100000 与 current 1000/10000 已完成、current n=100000 仍在运行；现有 raw 成功报告无显式错误，但旧整秒 producer 存在 verifier 判为 degraded/incomplete 的已知风险，最终 `compare-formal-3x3.json` 和独立 verifier 尚未完成，不得预测 PASS。保持 `/data1` 禁止使用；运行期间不启动另一个 benchmark/FUSE/RAID/回环重负载，失败报告原样保留。等待自然完成后核对每轮 raw correctness、source/tree、全部 SHA、work root、进程/端口清理和磁盘预算，再运行独立 verifier、单独资格化并回填矩阵。
+- 2026-11-23 `a896b9c` 的单轮 n=1000 smoke 已 PASS，证据已固定；绑定 clean detached `8f8c9b6` 的正式 3×3 后来完成，9 个 legacy/current 配对中 r2 n=10000、r3 n=1000、r3 n=100000 无法证明先后，且 coordinator provenance 未发布，独立 verifier 判为 `INCOMPLETE`。后续只能从新 clean HEAD 用纳秒 producer 重跑，保留可重哈希 client ELF 并发布 coordinator SHA/argv；不得引用本次 raw 的 100k 中位数作为正式旧/当前性能。保持 `/data1` 禁止使用；重跑前确认无 benchmark/FUSE/RAID/回环重负载，失败报告原样保留。
 
 - 2026-11-23 `/data1` 第 l 轮选择性可恢复清理完成：46 个 leaf root、4,023 entries、3,088 regular files，归档到 `/srv/compactfs-xfs/disk4/data1-selective-20261123l.kAwyTv`。3,088/3,088 SHA-256 及 size/mode/mtime/UID/GID 一致，`checksums.sha256` 67/67 OK、`delete-failures.txt` 为空、selected/removed 清单字节相同；`df` 显示 `/data1` used `-550,596,608 B`、inode `-4,023`。没有触碰 datanext2、tiered-vgpu、AI/FPGA、xfstests、9 个注册 worktree 或既有归档；归档是当前数据所有者，不得删除。详见[清理记录](../../docs/data1-selective-cleanup-20261123l.md)与[精简 JSON](../../docs/data1-selective-cleanup-20261123l-summary.json)。
 

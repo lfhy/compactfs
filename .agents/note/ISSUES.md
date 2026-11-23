@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-23 old/current 正式 3×3 不是 PASS：独立 verifier 输出 `INCOMPLETE`。实际跑完的 18 份 raw 和生产者报告支持 SHA/计数/抽样/清理检查，但 r2 n=10000、r3 n=1000、r3 n=100000 的整秒 current 时间与被报告为纳秒的 legacy 时间既不能证明先后也不能证明重叠；`alternating_pair_order=false`、`proof_qualified=false`。producer 未发布 coordinator SHA/argv，因此 provenance 为 `unproven`；current client ELF 随 work 目录删除，状态为 `not_rehashable`。100k 数值只能用于 pprof/优化定位，不能作为正式旧/当前对比或回归结论；后续必须新 clean HEAD 纳秒重跑，不得改写原 artifact。详见[非合格资格](../../docs/old-singlewriter-formal-3x3-incomplete-20261123.md)。
+
 - 2026-11-23 `/data1` 六个 worktree 的清理是跨盘可恢复迁移，不是物理擦除：归档和 restore 副本都位于 disk4，仍占用约589,520,896 B；设备丢失会同时失去这两个副本。活动扫描只覆盖当前 mount namespace 可达 FD/进程/挂载，不能排除其他 namespace、非主线程私有 fd、源外 unlink 硬链接或检查后的新引用。报告中的 `CLEANUP-RESULT.sha256sums_ok=8132` 是最终四个 archive record 加入前的快照；独立复核当前 `SHA256SUMS` 为8,136/8,136 OK。详见[迁移报告](../../docs/data1-six-worktree-relocation-20261123T123733Z.md)。
 
 - 2026-11-23 fixed raw 单叶跳过预探测仅有进程内 1 KiB/4 KiB 同数据集 A/B，且与 disk4 串行任务共享主机；不能作为三 Meta/RF3 端到端收益或 c>1 扩展性结论。当前主要串行点仍是 `Server.handle` 对几乎所有控制 RPC 持 `s.mu`，并跨越 Store/Raft/Sync；正式集群矩阵和该锁的细分尚未完成。
@@ -14,7 +16,7 @@
 
 - 2026-11-23 远端 FUSE READDIRPLUS 的未提交防护仅由本地 core+remote wrapper raw 协议测试和 race 验证，未真实挂载；原路径可将长时间保留的旧 inode/属性再次写入内核，TTL0 不阻止 inode 注册。候选对每个新 wire 请求重取未消费页并返回零 EntryOut，避免该页注册，但不提供并发目录快照、EOF 实时更新或任意在途请求的时限；正 TTL 的普通 Lookup/Getattr 仍可能叠加近 2×TTL，eventual 服务和延迟请求可更久。候选减少远端 PLUS 属性预取，性能影响未知，须实际验证。
 
-- 运行中的正式 old-singlewriter 最后一组与低优先级 CPU95 的本地 Go 协议定向测试/race、少量 Python tempfile 测试有时间重叠；虽然没有并行 FUSE/块层故障矩阵，仍不能宣称该轮主机完全空闲或排除任何干扰。最终结果资格和对比解释必须披露。
+- 正式 old-singlewriter 最后一组运行期间，与低优先级 CPU95 的本地 Go 协议定向测试/race、少量 Python tempfile 测试有时间重叠；虽然没有并行 FUSE/块层故障矩阵，仍不能宣称该轮主机完全空闲或排除任何干扰。该次运行已由独立 verifier 判为 `INCOMPLETE`，非合格资格记录保留了主机非隔离的边界。
 
 - 2026-11-23 约 18:01–18:05 CST 恢复上下文后多次误执行普通 `/data1` 递归遍历、链接读取和 `du`，并在 disk4 做 `find`，可能更新目录及符号链接 atime；没有事前清单，不可能确定实际数量或恢复原值，不应以未主动写入内容冒充元数据无影响。隔离 benchmark 的临时 mesh key 曾出现在进程检查工具输出中，结束后须确认相关监听进程退出，不得把值写入笔记或提交。详见[访问时间记录](../../docs/data1-manual-audit-atime-20261123.md)。
 
@@ -27,7 +29,7 @@
 - 2026-11-23 Array divergent live records、tombstone 与不同 live 的歧义、以及变更前任一选中成员 record Get/parse 失败均已 fail closed；tombstone 只在同 representation 的部分 Delete 中间态优先，Put/PutImmutable/Delete/Repair/Stat 不会覆盖无法比较的未读 record。但这只是安全拒绝，不是版本裁决。CPFSAO01 仍无 generation/epoch，若某成员不可达而其上存在唯一新记录，或者恢复流程人工选错权威副本，系统仍无法自动判断最新版本；多份不同 tombstone 也没有自动顺序。未读成员恢复后歧义仍要求停写、保留现场并把选定完整 record 原字节发布到全部成员。真实写入故障持久分叉、旧 Writer 混跑、SIGKILL 三阶段、Afero 跨进程叶、真实 S3 条件删除、跨机与物理掉电仍 UNPROVEN。
 - 2026-11-23 缓存一致性已由 clean `ef98deb` 的真实 strict 双 FUSE 矩阵补齐旧 FD、外部写、truncate/扩展、rename/unlink/同名重建、双 writer append、不同窗口和重叠窗口，49/49 required checks PASS；但这仍是单机 loopback、TTL0、关闭 kernel metadata cache。正 TTL 已发出的内核 attr/dentry 租约不能撤回；默认本地 cached FUSE 与 SDK/Afero/NBD/另一挂载之间没有页失效协议；多主机 NBD guest page cache 无协议支持。因此整体缓存一致性仍不能签收，剩余边界不得用本报告回填。详见[矩阵](../../docs/multiwriter-cache-consistency-20261123.md)。
 - 2026-11-23 `/data1` B 级三个旧 smoke evidence 根已完成可恢复清理：5,708 entries/5,382 files/248,983,552 B 当前分配块归档到 disk4 `data1-b-evidence-20261123.mtw7Fi`；source/archive data+admin 双向校验、三个 HEAD bundle clone、完整恢复演练与 5500/5500 SHA 均通过，无 `--force` 解除 worktree 后按 manifest 精确删源。三源根与三个 admin 目录均 ABSENT；归档/日志是当前数据所有者，不得删除。`/data1` 仍约 2.216 TB `du` 主体为活动 datanext2/jcache 和受保护用户/AI/FPGA/xfstests 数据，不能宣称已清空。详见[执行记录](../../docs/data1-b-evidence-cleanup-20261123.md)。
-- 2026-11-23 旧正式 raw 由整秒 producer 生成，r2 n=10000 的同秒边界使严格时间量化不能证明先后；最终独立 verifier 尚未完成，degraded/incomplete 风险不能被报告声明替代，也不能据此断言实际重叠。`f584d45` 只修复后续纳秒输出，当前旧运行无法追溯升级，最终正式资格必须从新 HEAD 重跑并重新绑定固定 source/tree。
+- 2026-11-23 旧正式 raw 由整秒 producer 生成，r2 n=10000、r3 n=1000、r3 n=100000 的边界使严格时间量化不能证明先后；独立 verifier 已完成并输出 `INCOMPLETE`，报告声明不能替代该结论，也不能据此断言实际重叠。`f584d45` 只修复后续纳秒输出，当前旧运行无法追溯升级，最终正式资格必须从新 HEAD 重跑并重新绑定固定 source/tree。
 - 2026-11-23 replicated Apply 的 Sync 失败会 fail closed：weighted Raft 将 Apply 错误标为 fatal、取消运行并需要重启/重建，不能在 live 节点直接重试恢复。`39d19bb` 保证重启后的幂等重放仍执行 Sync；当前证据只覆盖进程内注入，未覆盖真实介质 EIO、重启重放全程或掉电。`6bb232d` 的 capability 还要求未来引擎不得实现未同步 `AsyncUpdater` 且所有成功 Update 都经 `ApplyReplication`；违反该前提不得声明 capability。
 
 - 2026-11-23 `fs/core` 跳过 external-commit 后续 Sync 的未提交候选已撤回：`meta.Barrier` 不等同于 base `Sync` 的健康/队列/新发 I/O 错误检查，不能仅凭复制 Update 已持久就省略。现有完整 Sync 保留；测试证明发布后 Sync 失败仍可能留下已发布 mapping，不可推断回滚。归档中的候选未获性能验证，不得将其收益归因到正式 benchmark；详见[记录](../../docs/metadata-external-sync-boundary-20261123.md)。
@@ -46,13 +48,13 @@
 
 - 2026-11-23 `85675b2` 只提交并静态/目标测试验证 Authority 块层 harness，没有真实 dm-flakey/loop/ext4 运行。随后修复 drop-writes 预检：实现开关与运行后 proof 分开检查，避免实现已接通但因 proof 尚不存在而永远拒绝执行；真实每轮仍必须满足“保持 drop-writes 时 unmount、drain/page-cache 释放、normal 后重建 loop/dm、同 backing dev/inode”四项，任何缺失失败。真实执行前必须确认无 benchmark/FUSE/RAID/回环负载、clean source 和自有隔离盘；它仍不证明物理掉电、torn write、控制器缓存重排、真实重启、Raft 网络分区或其它 metadata fsync 点。
 
-- 2026-11-23 `a896b9c` 的 n=1000 旧/当前 smoke 已真实 PASS，但只有一轮，不能作为正式性能资格、单机不回归证明或 regression 结论。Legacy 与 current 仍是不同的客户端、路径形状、RPC 数和确认边界；current 是分布式三 Meta/三 RF3 Data 产品的单 SDK writer，不能称旧单 Writer。`random_write`/append/write 是每64操作抽样回读，只有 random-read 逐文件全量比较。从绑定产品源码 `8f8c9b6` 正式启动的 3×3 仍在运行，最终报告出现前不得引用其吞吐；RAID/EC、跨物理机、物理掉电与网络分区不在本对比范围。
+- 2026-11-23 `a896b9c` 的 n=1000 旧/当前 smoke 已真实 PASS，但只有一轮，不能作为正式性能资格、单机不回归证明或 regression 结论。Legacy 与 current 仍是不同的客户端、路径形状、RPC 数和确认边界；current 是分布式三 Meta/三 RF3 Data 产品的单 SDK writer，不能称旧单 Writer。`random_write`/append/write 是每64操作抽样回读，只有 random-read 逐文件全量比较。绑定 `8f8c9b6` 的正式 3×3 后来完成，但因三处整秒时间顺序不可判定和 coordinator provenance 缺失被独立 verifier 判为 `INCOMPLETE`；不得引用其吞吐。RAID/EC、跨物理机、物理掉电与网络分区不在本对比范围。
 
 - 2026-11-23 `/data1` 第 l 轮选择性可恢复清理完成：46 个 leaf root、4,023 entries、3,088 regular files，归档到 `/srv/compactfs-xfs/disk4/data1-selective-20261123l.kAwyTv`。3,088/3,088 SHA-256 及 size/mode/mtime/UID/GID 一致，`checksums.sha256` 67/67 OK、`delete-failures.txt` 为空、selected/removed 清单字节相同；`df` 显示 `/data1` used `-550,596,608 B`、inode `-4,023`。没有触碰 datanext2、tiered-vgpu、AI/FPGA、xfstests、9 个注册 worktree 或既有归档；归档是当前数据所有者，不得删除。详见[清理记录](../../docs/data1-selective-cleanup-20261123l.md)与[精简 JSON](../../docs/data1-selective-cleanup-20261123l-summary.json)。
 
 - 2026-11-23 `/data1` 两段瘦身都是跨文件系统可恢复迁移，不是物理擦除：57 个原路径已变为指向 disk2 归档的绝对 symlink，`/data1/xfs-random-stat` 的内容在 disk4 归档。disk2 或 disk4 故障仍会使相应归档不可用；工具若拒绝 symlink 根或依赖 `find` 非 `-L` 语义必须显式适配。当前 `/data1` 仍占 2.287 TB，主要是用户/AI/FPGA、`datanext2`、`tiered-vgpu`、xfstests 与 CompactFS 证据；没有其他自动 SAFE 大块，不能把清理未完成误报成存在可删垃圾。两个归档都不得删除，恢复步骤见[迁移记录](../../docs/data1-relocation-20261123k.md)和[退役记录](../../docs/data1-xfs-random-stat-retirement-20261123.md)。
 
-- 2026-11-23 old-singlewriter append 校验误报已定位为 harness 公式错误，并非 Append/持久化损坏：旧代码把独立生成的 append stream 与同 generation 全文件流的后缀比较。该修复已由 `a896b9c` 的 n=1000 smoke 覆盖，正式 3×3 正在运行；在最终报告和独立 verifier 完成前，旧/新 Writer 性能仍无结果。`sample verification` 抽检按每64个操作抽样，不是逐写全量校验；报告必须保留该边界。
+- 2026-11-23 old-singlewriter append 校验误报已定位为 harness 公式错误，并非 Append/持久化损坏：旧代码把独立生成的 append stream 与同 generation 全文件流的后缀比较。该修复已由 `a896b9c` 的 n=1000 smoke 覆盖；正式 3×3 后来完成，但 r2 n=10000、r3 n=1000、r3 n=100000 三处整秒时间顺序不可判定，且缺少 coordinator provenance，独立 verifier 判为 `INCOMPLETE`，旧/新 Writer 性能仍无合格结果。`sample verification` 抽检按每64个操作抽样，不是逐写全量校验；报告必须保留该边界。详见[非合格资格](../../docs/old-singlewriter-formal-3x3-incomplete-20261123.md)。
 - 2026-11-23 `/data1` 第二轮 57 目录迁移已完成全量 SHA/metadata/xattr/链接复核并 PASS：861,807 files、2,952,819,683 logical bytes、df used -2,786,480,128 B、inode -877,536；原路径现为指向 disk2 归档的绝对 symlink。归档 `/srv/compactfs-xfs/disk2/data1-relocate-20261123k.gwbftO` 不得删除。随后审计只发现 `/data1/xfs-random-stat` 3,895,296 B / 100,001 inode 为可重建候选；主体仍是受保护用户/AI/FPGA/datanext2/tiered-vgpu 数据，不能把这些 symlink 或真实目录当垃圾清理。
 - 2026-11-23 `/data1` 的 16 个旧 FPGA/QZ 工件已迁移，但原路径根类型已从目录变为绝对 symlink；依赖 lstat 非 symlink、禁止根 symlink 或 `find -L` 语义的旧脚本必须显式适配。迁移根位于 disk1，不是独立主机备份；disk1 故障会让原路径失效。`/data1` 仍使用约 2.29 TB，主体是未获删除授权的活动/用户数据。已证明复制、硬链接、元数据、删除前后 SHA 和 df 增量，但没有 FUSE/Raft/benchmark/掉电硬件测试。详见[迁移记录](../../docs/data1-relocation-20261123j.md)。
 
@@ -62,7 +64,7 @@
 - 2026-11-23 `/data1` 顶层 264 个未引用测试工件已可恢复归档并删除源（3,767,923 B 逻辑，df used -6,316,032 B，inode -264）；这只缓和根目录 clutter，不改变约 2.2 TB 主体仍是活动/受保护 `datanext2`、`tiered-vgpu`、AI/模型与 FPGA 数据。剩余 54 个 `compactfs-*`/`cpfs-*` 顶层文件被 Git 引用或不属于保守扩展名白名单，不能自动删除。归档在 disk4 仍占 4,513,792 B 分配空间；回收报告 shell 在删除后误 stat 源导致 exit 123，后置独立检查确认 264/264 archive payload、0 missing、0 source present，必须保留而不改写成一次无错误命令。
 - 2026-11-23 pprof v2 的 `--cpu-trigger first-data-write` 只有无集群静态验证：结构化 marker 在 barrier 后发出，测试证明非 Data stage 不释放 CPU、缺 marker 非成功、触发前取消可 join；但没有真实三 Meta/RF3 Data 运行，所以尚不知道 `seed-smoke-data` 的实际耗时、20 秒采样是否覆盖其工作窗口或 Data CPU 最终样本数。CPU 请求在 marker 后才开始，固有调度延迟也不保证覆盖完整短 stage；manifest 的 UTC 和样本数必须逐次核验。不得把“已触发”写成“已完整覆盖”，也不得由此给出 Data 热点、优化收益或性能资格。
 
-- 2026-11-23 旧单 Writer/当前分布式 c=1 对比已有 `a896b9c` n=1000 单轮真实 smoke PASS，但正式 3×3 顶层报告和独立 verifier 尚未完成，该 smoke 不能作为正式性能结论。旧侧是 Native Afero/bbolt/Local 单进程，当前侧是三 Meta Raft voter/三 RF3 Data/Gateway 的单 SDK writer；RPC、路径解析、rename/delete 查找粒度、append 和 sync 确认边界不同，不能称为相同代码路径 A/B。磁盘 usage 一个是完整旧卷，一个是三个 Data object root，报告必须保持 scope 分离并 suppress 单一比率。1M 未跑；RAID/EC、跨物理机和崩溃恢复不在本对比范围。
+- 2026-11-23 旧单 Writer/当前分布式 c=1 对比已有 `a896b9c` n=1000 单轮真实 smoke PASS；正式 3×3 后来完成，但三处整秒边界和 coordinator provenance 缺口令独立 verifier 判为 `INCOMPLETE`，该 smoke 和正式诊断值都不能作为正式性能结论。旧侧是 Native Afero/bbolt/Local 单进程，当前侧是三 Meta Raft voter/三 RF3 Data/Gateway 的单 SDK writer；RPC、路径解析、rename/delete 查找粒度、append 和 sync 确认边界不同，不能称为相同代码路径 A/B。磁盘 usage 一个是完整旧卷，一个是三个 Data object root，报告必须保持 scope 分离并 suppress 单一比率。1M 未跑；RAID/EC、跨物理机和崩溃恢复不在本对比范围。
 
 - 2026-11-23 RAID/EC 八布局并发矩阵只覆盖同一 XFS 上、同一主机的 Local 目录成员；“丢失成员”是测试确认归属后把 member 目录改名，不是物理盘/控制器拔插或掉电。共享 partial stripe/parity 原位更新不是产品原语，只验证同几何同 key 在 per-object marker 处 `busy`，不能写成支持并发原位更新。旧 Writer/Afero、S3 真实条件删除、跨机后端、在线 TTL/自动 owner takeover 与吞吐仍不在证据范围。一次完整 `compactfs new` 的匿名 preflight 在后台 metadata backup 与手工成员失联注入重叠时，final verify 报 `metadata/backups/...: array members unavailable`；随后独立 probe 的单对象 backup verify 正常，未复现为并发 RAID/EC bug。最终矩阵用 `new --config-only` 加 helper `backend.NewArray`，EC FUSE 关闭 metadata backup；仍须单独调查 product 后台 backup 与故障注入/正常成员丢失的生命周期隔离，不能静默忽略。
 
