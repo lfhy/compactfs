@@ -1,6 +1,8 @@
 # 当前阶段
 
-- 2026-11-24 远端 `file.close`/`file.close_local`/`file.release` 已使用独立短锁准入：等待 `f.mu` 时释放 `s.mu`、响应 context，每次重试复核 session epoch/handle/file；取得两把锁后保持原 core 关闭、失败保留和重试语义。修复前新增真实 RPC 测试在 3.06s 报等待者未释放状态锁；修复后三个方法均验证无关 inode 进展、取消不消费句柄、重试成功和持久正文重开。`fs/cluster/files` 普通 7.996s、目标 race 1.443s、全包 race 25.524s、vet 和 Pure Go build 通过。`session.close`/Quiesce 持状态锁等待文件锁及 core 关闭不响应 context 仍是已知边界；见[记录](../../docs/server-close-wait-cancellation-20261124.md)。
+- 2026-11-24 远端 `session.close` 已改为短锁准入：在 `s.mu` 下标记每会话 `closing`、设置 closeMu、touch 后释放；再串行轮换 epoch、撤销 lease/plan、逐个关闭 reference 与 handle。等待 `f.mu` 时释放 `s.mu` 并响应 context，失败保留 session/handle/refs/plan 供重试；closing 会话的新 open、plan、handle 操作、direct、状态读和 `metadata.changes` 返回 EBADF。真实 RPC/Local 测试覆盖无关 inode 进展、取消后 handler 退出、失败重试和持久正文重开；`fs/cluster/files` 普通 7.363s、全包 race 25.766s、整仓测试、vet 与 Pure Go build 通过。Quiesce 仍持 `s.mu` 等待 `f.mu`，reference Close 和取得两把锁后的 core Close 仍可能阻塞；见[会话关闭](../../docs/server-session-close-wait-20261124.md)。
+
+- 2026-11-24 远端 `file.close`/`file.close_local`/`file.release` 已使用独立短锁准入：等待 `f.mu` 时释放 `s.mu`、响应 context，每次重试复核 session epoch/handle/file；取得两把锁后保持原 core 关闭、失败保留和重试语义。修复前新增真实 RPC 测试在 3.06s 报等待者未释放状态锁；修复后三个方法均验证无关 inode 进展、取消不消费句柄、重试成功和持久正文重开。`fs/cluster/files` 普通 7.996s、目标 race 1.443s、全包 race 25.524s、vet 和 Pure Go build 通过。`session.close` 的会话级路径已由上方后续提交处理；Quiesce 及 core 关闭边界仍见记录；见[记录](../../docs/server-close-wait-cancellation-20261124.md)。
 
 - 本步父提交为 `ea6d9be`，已记录小载荷预检和运行中的 100k 测试；同 inode 条件重命名修复为 `db20639`，历史覆盖更正为 `f891429`，Stat 生命周期修复为 `0fadd6e`，benchmark special-stage 报告修复为 `5b42a67`。真实三 Meta/三 Data、33-stage smoke 曾在隔离 clone 和 disk4 目录运行并检查三件套 SHA，producer success=true/248 个 owned 进程零残留、8 节点/端口独立采样为零；harness dirty，不构成正式性能资格。详见[记录](../../docs/multiwriter-evidence-5098761-interrupted-20261123.md)。
 
@@ -9,6 +11,8 @@
 - 2026-11-23 Array 读取不再只保留首个 tombstone：两个不同 tombstone representation 同时存在时，Get/Stat/List/Repair/Put/PutImmutable/Delete 全部 fail closed 且不改成员对象；相同部分 Delete tombstone 仍收敛 NotFound。RAID1/RAID5 真实独立子进程在 primary record 发布、replica 间隔和 shard Delete 间隔被 SIGKILL，父进程重开后验证 stopped owner marker 阻止写入、分叉记录不被自动选择，停写后人工选择完整代次、显式复制 record 再 Repair/重开读回。目标测试 5 次、backend race/vet/Pure Go build 通过；负控在 `f66f46f` 上确实接受旧 tombstone 返回 NotFound。见[记录](../../docs/array-record-ordering-fail-closed-20261123.md)。
 
 - 2026-11-24 对 `/data1` 顶层只读安全快照后，用户明确要求清理，本轮对固定 46 个旧 CompactFS 测试根完成 no-atime `O_NOATIME` 扫描、逐文件 SHA/元数据/xattr/硬链接组比较、`sync -f`、restore 演练，再按 (dev,ino,mode) 身份精确删除 204,561 条：`/data1` used 观测减少 606,199,808 B、free inode +147,999。归档与 restore 均在 disk4，是可恢复迁移而非物理擦除；主体 2.28 TB 仍是活动 `datanext2`/jcache/模型/FPGA 数据。详见[清理记录](../../docs/data1-cleanup-20261124a-report.md)。
+
+- 2026-11-24 `session.close`/TTL 回收已移出长 `s.mu`：准入即置 `closing` 撤销该会话新计划/租约/句柄/状态读，显式关闭与过期共享每会话 `closeMu` 票据，等待 `f.mu` 与关闭参考时释放状态锁；`CloseLocal` 失败保留所有权供同票据重试，取消不消费重试者。真实 RPC + Local 注入暂停/失败、重开读回通过；取锁后 core 关闭本身仍不响应 context，且不证明跨节点/物理故障。见[边界](../../docs/server-session-close-concurrency-20261124.md)。
 
 - 2026-11-24 `/data1` 顶层 no-atime 尺寸图完成：378 项、87,311 文件、2,211,511,517,184 B 分配，0 拒绝、0.859 s。`datanext2`（1.20 TB）与 `tiered-vgpu`（0.84 TB）约占 90% 且均为活动负载；其余大块是 AI/模型、FPGA/QZ、xfstests、media-gateway 与 jcache，均属受保护。46 根清理之后不存在可直接安全删除的大块；唯一 >1 GB 的旧测试草稿是策略保护的 `compactfs-xfstests-full-5yu7jf78`（1.5 GB/59,774 文件），需用户显式批准才能走同一归档流程。详见[尺寸图](../../docs/data1-size-map-20261124.md)。
 

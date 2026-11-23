@@ -1,6 +1,6 @@
 # 恢复与下一步
 
-- 2026-11-24 `file.close*` 的共享文件锁等待取消已独立修复并经真实 RPC/持久重开验证。下一步处理 `session.close`/Quiesce 持 `s.mu` 等待 `f.mu` 的取消与全局状态锁边界。
+- 2026-11-24 `file.close*` 的共享文件锁等待取消与 `session.close` 的会话级 closing/epoch/closeMu 路径均已修复并经真实 RPC/持久重开验证。下一步处理 `Quiesce` 仍持 `s.mu` 等待 `f.mu` 的全局阻塞，以及 reference Close、core Close 不响应 context 的边界；不得用 session.close 的保证外推。
 
 - 本步父提交 `7460e0a`；Stat、同 inode rename、报告修复、历史覆盖更正、HTTP 写计划进程内代次及 Array 混合 tombstone 均独立处理，并保留 `5098761` 失败证据。下一步处理 `file.close*` 服务端等锁取消及 `TestMetadataReplicaServerAuthenticatedStreamCancelAndReopen` 单次时序失败；保留用户已有 benchmark/verifier 文件和他人未提交 close 工作，不得混入本步。
 

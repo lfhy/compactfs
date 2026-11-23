@@ -10,7 +10,7 @@
 4. 取得两把锁后保持原有语义：末句柄执行 `Close`/`CloseLocal`/`Release`，非末句柄执行对应 `Sync`/`Flush`；core 成功后才撤销 lease、删除 plan/handle 并扣减引用，失败则保留全部所有权供客户端重试。
 5. context 在两把锁取得后、core 调用前再次检查。若取消先发生，句柄不被消费；若 core 已开始且不响应 context，结果仍可能不确定，调用方不得把超时解释为未提交。
 
-`session.close`、Quiesce 以及关闭后的零引用 rename/unlink 清理仍保留原状态锁路径；它们在持 `s.mu` 等待 `f.mu` 时仍不响应 context。`core.File.Close*` 在取得两把服务锁后自身也可能等待 core 操作锁。本次不把“等待服务端文件锁可取消”扩大成“整个关闭过程可强制中断”。
+Quiesce 以及关闭后的零引用 rename/unlink 清理仍保留原状态锁路径；它们在持 `s.mu` 等待 `f.mu` 时仍不响应 context。`core.File.Close*` 在取得两把服务锁后自身也可能等待 core 操作锁。本次不把“等待服务端文件锁可取消”扩大成“整个关闭过程可强制中断”；`session.close` 的会话级边界已由[会话关闭](server-session-close-wait-20261124.md)另行处理。
 
 ## 验证
 
@@ -39,4 +39,4 @@ CGO_ENABLED=0 GOWORK=off GOMAXPROCS=2 go build -trimpath -o /tmp/compactfs-close
 PASS
 ```
 
-该回归不覆盖真实多节点网络分区、旧 Writer 竞争、物理掉电或正式吞吐；`session.close` 的取消与全局状态锁边界仍需独立处理。
+该回归不覆盖真实多节点网络分区、旧 Writer 竞争、物理掉电或正式吞吐；`session.close` 的取消与全局状态锁边界已由后续独立提交处理，但仍不覆盖这些外部故障。

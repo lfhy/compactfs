@@ -91,7 +91,7 @@ func (s *Server) closeSessionAttempt(ctx context.Context, id string, v session) 
 			result = errors.Join(result, err)
 		} else {
 			s.mu.Lock()
-			if current, ok := s.references[key]; ok && current.reference == r.reference && current.session == id {
+			if current, ok := s.references[key]; ok && current.session == id {
 				delete(s.references, key)
 			}
 			s.mu.Unlock()
