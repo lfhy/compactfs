@@ -117,7 +117,7 @@ S3 复用可 seek 的输入，其他输入以有界内存复制到临时文件�
 ## 未启用 raw 写回
 
 若 backend 是 Array：先压缩与去重，再流式生成镜像/EC 分片；所有分片成功后，主成员条件发布二进制提交记录，再复制到组内全部成员。
-中断上传不发布逻辑对象，中断记录复制由 Stat 补齐后才能作为去重命中。读取校验分片、按需读取 parity 并重建；Repair 重写缺失/损坏片，Delete 先复制 tombstone 防止旧副本复活。
+中断上传不发布逻辑对象，中断记录复制由 Stat 补齐后才能作为去重命中。读取校验分片、按需读取 parity 并重建；Repair 重写缺失/损坏片，Delete 先复制 tombstone 防止旧副本复活。所有可达 live record 必须字节一致；tombstone 只有与它们同一 representation 时才可优先，多个 tombstone 之间也必须一致，否则 Get/Stat/Repair 与全部变更返回 `ErrArrayRecordDivergence` 并保留各成员 record 原字节。
 Put/PutImmutable/Delete/Repair 在旧记录读取前，以主成员 `cpfs-array/v1/parts/<layout>/locks/<key-hash>` 的 `ImmutableOwnerStore` 条件创建短生命周期 per-object owner marker；独立进程并发修改同一 key 返回 ErrArrayBusy，避免 Repair 复活 Delete 或未完成恢复被去重确认。释放携带 acquisition lease：Linux Local 在对象目录 flock 内比较 token，Memory 在同一锁内核对代次，S3 使用 PutObject 返回 ETag + DeleteObject.IfMatch；旧 owner 迟到释放返回 ErrOwnerLost 且不删除替代者，Afero/非 Linux Local/缺少能力的叶 fail closed。锁不进入逻辑 List，不改变 superblock/CPFSAO01/卷格式；同实例不同对象仍并行。崩溃或释放失败时锁保持 fail-closed，须停机确认无 writer 后离线清理；旧二进制与 Afero 叶的跨进程保证不在该锁覆盖范围内。
 
 `ImmutableOwnerMaintenance` 与 lease 分离：inspect 只接受 32-byte marker 并返回 SHA-256/size；

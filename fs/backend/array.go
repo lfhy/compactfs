@@ -28,10 +28,11 @@ var ErrArrayBusy = errors.New("array object mutation is busy")
 // ErrArrayRecordDivergence means selected members contain commit records whose
 // ordering cannot be proven. The legacy record format has no generation, so
 // choosing the first valid copy could silently roll an object back to an older
-// writer. Distinct live records, or a tombstone which does not describe the
-// exact observed live representation, produce this error. A tombstone is only
-// authoritative when every observed live record agrees and has the same
-// representation, which preserves partial-Delete convergence.
+// writer. Distinct live records, distinct tombstone representations, or a
+// tombstone which does not describe the exact observed live representation
+// produce this error. A tombstone is only authoritative when every observed
+// record has the same representation, which preserves partial-Delete
+// convergence without hiding an ambiguous deletion of another generation.
 var ErrArrayRecordDivergence = errors.New("array commit records diverged")
 
 const arrayPrefix = "cpfs-array/v1/"
@@ -683,10 +684,10 @@ func (a *Array) checkMember(ctx context.Context, index int) error {
 // necessarily the newest: an old writer can leave a valid stale live record on
 // one member while another member has the acknowledged replacement. Returning
 // either value would be a silent lost update. All live copies must therefore be
-// byte-identical. A tombstone is authoritative only if it describes exactly
-// that live representation; this is the state left by a partial Delete and lets
-// Repair converge it. A tombstone which differs from the observed live copy may
-// predate a recreation, so it fails closed instead of erasing acknowledged data.
+// byte-identical. Tombstones must all describe the same representation, which
+// must also match any live copy; this is the state left by a partial Delete and
+// lets Repair converge it. A different tombstone may predate a recreation, so
+// it fails closed instead of erasing an ambiguous generation.
 // Missing/corrupt members still permit degraded reads from agreeing copies.
 func (a *Array) readRecord(ctx context.Context, key string) (*arrayRecord, error) {
 	return a.readRecordMode(ctx, key, false)
@@ -708,6 +709,7 @@ func (a *Array) readRecordMode(ctx context.Context, key string, strict bool) (*a
 	var selectedData []byte
 	var tombstone *arrayRecord
 	var selectedMember int
+	var tombstoneMember int
 	for _, index := range a.members(key) {
 		r, err := a.options.Members[index].Backend.Get(ctx, arrayRecordKey(key))
 		if err != nil {
@@ -726,7 +728,9 @@ func (a *Array) readRecordMode(ctx context.Context, key string, strict bool) (*a
 			if parseErr == nil {
 				if record.deleted {
 					if tombstone == nil {
-						tombstone = record
+						tombstone, tombstoneMember = record, index
+					} else if !sameArrayRepresentation(tombstone, record) {
+						return nil, fmt.Errorf("%w: %w for %q: tombstones on members %s and %s differ", ErrArrayUnavailable, ErrArrayRecordDivergence, key, a.options.Members[tombstoneMember].ID, a.options.Members[index].ID)
 					}
 					continue
 				}
