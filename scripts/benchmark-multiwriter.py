@@ -230,6 +230,7 @@ CAP_1M_MATRIX = {
         "list": [1],
     },
 }
+COMPARE_C1_SCALES = (1_000, 10_000, 100_000, 1_000_000)
 
 
 def eprint(*args):
@@ -708,7 +709,16 @@ class Benchmark:
         return self.deadline - time.monotonic()
 
     def resource_estimate(self):
-        if self.args.profile == "smoke":
+        if self.args.profile == "oldcmp":
+            scale = int(self.args.compare_scale)
+            payload = int(self.args.compare_payload_bytes)
+            appended = int(self.args.compare_append_bytes)
+            # The metadata seed, mutable create/rename/delete set, data seed,
+            # overwrite version, append extension and new-write set coexist until
+            # final setup cleanup.
+            logical = scale * (payload + appended + payload + payload)
+            metadata = max(64 << 20, scale * 768)
+        elif self.args.profile == "smoke":
             logical = 512 << 20
             metadata = 1 << 30
         elif self.args.profile == "cap1m":
@@ -820,8 +830,8 @@ class Benchmark:
             raise RuntimeError("executing harness differs from the clean tracked source tree")
 
     def build(self):
-        if self.args.profile in ("evidence", "full", "cap1m") and not self.args.build_binary:
-            raise RuntimeError("evidence/full/cap1m runs require --build-binary from the clean source tree")
+        if self.args.profile in ("evidence", "full", "cap1m", "oldcmp") and not self.args.build_binary:
+            raise RuntimeError("evidence/full/cap1m/oldcmp runs require --build-binary from the clean source tree")
         self.binary_built_by_runner = bool(self.args.build_binary)
         if self.args.build_binary:
             self.binary.parent.mkdir(parents=True, exist_ok=True)
@@ -1484,6 +1494,7 @@ class Benchmark:
             "chunk_write": "same as write with one full 1MiB chunk payload per object; not a direct Data-object API",
             "random_write": "Lookup + OpenData + full overwrite + File.Sync(true) + Close",
             "sync": "create/write/Sync(false) setup completed before the measured Sync(true) calls; with server --sync-mode backend the setup is already backend durable, so timed MiB/s is an explicit barrier workload, not first-upload throughput; stage wall includes setup and final close",
+            "sync_reopen": "Lookup + OpenData + File.Sync(true) + Close inside each timed operation on an already durable dataset; adapter-normalized against the legacy Afero open+Sync+close stage",
             "random_read": "authoritative Lookup + OpenData + full read + byte comparison + Close",
             "append": "AtomicAppender.Append returns Meta-assigned offset after RF3 + inode CAS; explicit File.Sync(true); sampled readback",
         }
@@ -1866,7 +1877,36 @@ class Benchmark:
             "purpose": "real cluster lifecycle, SDK sessions, data checksums, API and resource plumbing; not a performance conclusion",
         }
 
+    def plan_compare_c1(self):
+        scale = int(self.args.compare_scale)
+        return {
+            "name": "oldcmp-c1",
+            "matrix": {
+                "scale": scale,
+                "concurrency": [1],
+                "operations": [
+                    "lookup", "stat", "open", "list", "create", "rename", "delete",
+                    "random_read", "random_write", "append", "write", "sync_reopen",
+                ],
+                "payload_bytes": int(self.args.compare_payload_bytes),
+                "append_bytes": int(self.args.compare_append_bytes),
+            },
+            "purpose": (
+                "One fresh real distributed cluster and one c=1 SDK process per stage for "
+                "same-host comparison with the pre-distributed native Afero adapter. "
+                "Each stage process is short-lived; server processes remain live within this round."
+            ),
+            "adapter": (
+                "The legacy side is an in-process Afero adapter from the exact pre-distributed commit. "
+                "This distributed side keeps three Meta Raft voters and three RF3 Data processes even "
+                "with one writer. Path parsing, SDK RPCs, process count and confirmation boundaries "
+                "are recorded and are not claimed to be byte-identical."
+            ),
+        }
+
     def run_plan(self):
+        if self.args.profile == "oldcmp":
+            return self.run_compare_c1()
         if self.args.profile == "smoke":
             return self.run_smoke()
         if self.args.profile == "evidence":
@@ -1874,6 +1914,119 @@ class Benchmark:
         if self.args.profile == "cap1m":
             return self.run_cap_1m()
         return self.run_full()
+
+    def run_compare_c1(self):
+        scale = int(self.args.compare_scale)
+        payload_bytes = int(self.args.compare_payload_bytes)
+        append_bytes = int(self.args.compare_append_bytes)
+        self.current_scale = scale
+        metadata_prefix = f"meta{scale}"
+        mutable_prefix = f"mut{scale}"
+        data_prefix = f"data{scale}"
+        written_prefix = f"written{scale}"
+
+        if self.args.compare_warmup:
+            warm = min(scale, 64)
+            self.seed_dataset("warmup-meta", warm, 0, 1, empty=True, flat=True, workers=1)
+            for action in ("lookup", "stat", "open", "list"):
+                self.run_workers(
+                    f"warmup-{action}", action, warm, 1, dataset="warmup-meta",
+                    population=warm, setup=True, flat=True,
+                )
+            self.run_workers(
+                "cleanup-warmup-meta", "delete", warm, 1, dataset="warmup-meta",
+                rename_from="", setup=True, flat=True,
+            )
+            self.seed_dataset(
+                "warmup-data", warm, payload_bytes, 0x5100 + scale,
+                flat=True, workers=1,
+            )
+            self.run_workers(
+                "warmup-randomread", "random_read", warm, 1,
+                dataset="warmup-data", payload_bytes=payload_bytes,
+                salt=0x5100 + scale, sample_every=warm, population=warm,
+                setup=True, flat=True,
+            )
+            self.run_workers(
+                "warmup-randomwrite", "random_write", warm, 1,
+                dataset="warmup-data", payload_bytes=payload_bytes,
+                salt=0x5200 + scale, sample_every=warm, randomize=True,
+                population=warm, setup=True, flat=True,
+            )
+            self.run_workers(
+                "cleanup-warmup-data", "delete", warm, 1, dataset="warmup-data",
+                rename_from="", setup=True, flat=True,
+            )
+
+        self.seed_dataset(metadata_prefix, scale, 0, 1, empty=True, flat=True, workers=1)
+        for action in ("lookup", "stat", "open", "list"):
+            self.run_workers(
+                f"{action}-n{scale}-c1", action, scale, 1,
+                dataset=metadata_prefix, population=scale, flat=True,
+            )
+
+        self.run_workers(
+            f"create-n{scale}-c1", "create", scale, 1,
+            prefix=mutable_prefix, flat=True,
+        )
+        self.run_workers(
+            f"rename-n{scale}-c1", "rename", scale, 1,
+            dataset=mutable_prefix, flat=True, rename_from="f", rename_to="r",
+        )
+        self.run_workers(
+            f"delete-n{scale}-c1", "delete", scale, 1,
+            dataset=mutable_prefix, flat=True, rename_from="r",
+        )
+
+        self.seed_dataset(
+            data_prefix, scale, payload_bytes, 0x4100 + scale,
+            flat=True, workers=1,
+        )
+        self.run_workers(
+            f"randomread-n{scale}-c1", "random_read", scale, 1,
+            dataset=data_prefix, payload_bytes=payload_bytes,
+            salt=0x4100 + scale, sample_every=min(scale, 64),
+            randomize=True, population=scale, flat=True,
+        )
+        self.run_workers(
+            f"randomwrite-n{scale}-c1", "random_write", scale, 1,
+            dataset=data_prefix, payload_bytes=payload_bytes,
+            salt=0x4200 + scale, sample_every=min(scale, 64),
+            randomize=True, population=scale, flat=True,
+        )
+        self.run_workers(
+            f"append-n{scale}-c1", "append", scale, 1,
+            dataset=data_prefix, payload_bytes=append_bytes,
+            salt=0x4300 + scale, sample_every=min(scale, 64),
+            population=scale, flat=True,
+        )
+        self.run_workers(
+            f"sync-reopen-n{scale}-c1", "sync_reopen", scale, 1,
+            dataset=data_prefix, sample_every=min(scale, 64),
+            population=scale, flat=True,
+        )
+        self.run_workers(
+            f"write-n{scale}-c1", "write", scale, 1,
+            prefix=written_prefix, payload_bytes=payload_bytes,
+            salt=0x4400 + scale, sample_every=min(scale, 64), flat=True,
+        )
+
+        # The legacy helper removes its metadata generation but leaves the data
+        # and newly written generations in place when it snapshots disk usage.
+        # Capture the same namespace state here before deleting the retained
+        # payload generations; cleanup never targets the already-removed
+        # mutable dataset.
+        self.run_workers(
+            f"cleanup-{metadata_prefix}", "delete", scale, 1,
+            dataset=metadata_prefix, rename_from="", setup=True, flat=True,
+        )
+        self.usage(f"oldcmp-c1-n{scale}-legacy-equivalent")
+        for dataset in (data_prefix, written_prefix):
+            self.run_workers(
+                f"cleanup-{dataset}", "delete", scale, 1,
+                dataset=dataset, rename_from="", setup=True, flat=True,
+            )
+        self.usage(f"oldcmp-c1-n{scale}-final")
 
     def run_smoke(self):
         self.current_scale = 1000
@@ -2410,10 +2563,20 @@ class Benchmark:
                 "raft_commit_latency": {"status": "unsupported", "reason": "no per-commit tracing"},
                 "fencing_latency": {"status": "unsupported", "reason": "not exercised by this workload"},
                 "server_go_gc": {"status": "unsupported", "reason": "writer Go GC is reported; server process Go GC is not"},
-                "original_single_writer_comparison": {
-                    "status": "unsupported",
-                    "reason": "the c=1 cell is this distributed product with one writer, not an older single-writer binary",
-                },
+                "original_single_writer_comparison": (
+                    {
+                        "status": "paired_by_external_legacy_coordinator",
+                        "reason": (
+                            "this report is only the current distributed c=1 side; the legacy native Afero "
+                            "side and round medians are produced by scripts/compare-old-singlewriter.py"
+                        ),
+                    }
+                    if self.args.profile == "oldcmp"
+                    else {
+                        "status": "unsupported",
+                        "reason": "the c=1 cell is this distributed product with one writer, not an older single-writer binary",
+                    }
+                ),
                 "shared_host_loopback": {"status": "observed", "reason": "results are not isolated peak-capacity measurements"},
             },
             "rf3_verification": {
@@ -2654,7 +2817,9 @@ class Benchmark:
                     f"insufficient free space: {self.resource_budget['free_bytes_before']} < "
                     f"{self.resource_budget['required_free_bytes']}"
                 )
-            if self.args.profile == "smoke":
+            if self.args.profile == "oldcmp":
+                self.plan = self.plan_compare_c1()
+            elif self.args.profile == "smoke":
                 self.plan = self.plan_smoke()
             elif self.args.profile == "evidence":
                 self.plan = self.plan_evidence()
@@ -2729,7 +2894,15 @@ def parse_args(argv=None):
     parser.add_argument("--summary-report", help="compact JSON; default is <report>-summary.json")
     parser.add_argument("--overwrite-artifacts", action="store_true",
                         help="allow explicit replacement of existing report/summary/manifest destinations")
-    parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "full"), default="full")
+    parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "oldcmp", "full"), default="full")
+    parser.add_argument("--compare-scale", type=int, choices=COMPARE_C1_SCALES,
+                        help="exactly one population for --profile oldcmp")
+    parser.add_argument("--compare-payload-bytes", type=int, default=4096,
+                        help="payload per data file for --profile oldcmp")
+    parser.add_argument("--compare-append-bytes", type=int, default=1024,
+                        help="append bytes per data file for --profile oldcmp")
+    parser.add_argument("--compare-warmup", action=argparse.BooleanOptionalAction, default=True,
+                        help="perform setup-only server/client warmup for --profile oldcmp")
     parser.add_argument("--pprof", action="store_true",
                         help="open loopback-only Go pprof listeners on all Meta/Data processes; diagnostic runs, not performance qualification")
     parser.add_argument("--stage-timeout", type=int, default=6 * 60 * 60, help="seconds per writer stage / snapshot command")
@@ -2742,6 +2915,11 @@ def parse_args(argv=None):
     args = parser.parse_args(argv)
     if not args.network_interface or "/" in args.network_interface or args.network_interface in (".", ".."):
         parser.error("--network-interface must be a simple local interface name")
+    if args.profile == "oldcmp":
+        if args.compare_scale is None:
+            parser.error("--profile oldcmp requires one explicit --compare-scale")
+        if args.compare_payload_bytes < 1 or args.compare_append_bytes < 1:
+            parser.error("--compare-payload-bytes and --compare-append-bytes must be positive")
     return args
 
 

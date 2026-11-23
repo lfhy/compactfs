@@ -396,6 +396,8 @@ func (w *worker) execute() error {
 		return w.writeNew()
 	case "sync":
 		return w.syncOnly()
+	case "sync_reopen":
+		return w.syncReopen()
 	case "lookup":
 		return w.lookupOnly()
 	case "stat":
@@ -726,6 +728,40 @@ func (w *worker) syncOnly() (err error) {
 		}
 	}
 	return closeAll()
+}
+
+// syncReopen is the adapter-normalized counterpart of opening each file,
+// calling fsync, and closing it again. Lookup, OpenData, the backend-confirmed
+// File.Sync(true), and Close all stay inside the timed operation so this stage
+// is not the setup-only barrier measured by the older "sync" action.
+func (w *worker) syncReopen() error {
+	for i := 0; i < w.count; i++ {
+		index := w.start + i
+		dirName, name := w.datasetRef(index)
+		dir, err := w.lookupDirName(dirName)
+		if err != nil {
+			return err
+		}
+		if err := w.opBytes(0, func() error {
+			entry, err := w.client.Lookup(w.ctx, dir.Inode, name)
+			if err != nil {
+				return err
+			}
+			file, err := w.client.OpenData(w.ctx, entry.Inode)
+			if err != nil {
+				return err
+			}
+			syncErr := file.Sync(w.ctx, true)
+			closeErr := file.Close(w.ctx)
+			return errors.Join(syncErr, closeErr)
+		}); err != nil {
+			return fmt.Errorf("sync_reopen %s: %w", name, err)
+		}
+		if i%1024 == 0 {
+			w.verified++
+		}
+	}
+	return nil
 }
 
 func (w *worker) lookupOnly() error {
@@ -1102,6 +1138,40 @@ func (w *worker) appendExisting() error {
 	return nil
 }
 
+// mutationName rewrites the generated basename for rename/delete. Flat
+// datasets keep their unique "<dataset>-f..." spelling, so stripping a leading
+// "f" would address a different file; non-flat datasets retain the historical
+// f.../r... spelling. An empty prefix addresses the already renamed basename
+// unchanged and is used by setup cleanup.
+func mutationName(base, prefix string, flat bool) (string, error) {
+	if prefix == "" {
+		return base, nil
+	}
+	if !flat {
+		return prefix + strings.TrimPrefix(base, "f"), nil
+	}
+	marker := strings.LastIndex(base, "-")
+	if marker < 0 || marker+2 == len(base) {
+		return "", fmt.Errorf("flat dataset basename %q lacks a -<prefix><index> suffix", base)
+	}
+	suffix := base[marker+1:]
+	if strings.HasPrefix(suffix, prefix) {
+		digits := suffix[len(prefix):]
+		if digits == "" || strings.Trim(digits, "0123456789") != "" {
+			return "", fmt.Errorf("flat dataset basename %q has a non-numeric index", base)
+		}
+		return base, nil
+	}
+	if strings.HasPrefix(suffix, "f") {
+		digits := suffix[1:]
+		if digits == "" || strings.Trim(digits, "0123456789") != "" {
+			return "", fmt.Errorf("flat dataset basename %q has a non-numeric index", base)
+		}
+		return base[:marker] + "-" + prefix + digits, nil
+	}
+	return "", fmt.Errorf("flat dataset basename %q has an unknown mutation prefix", base)
+}
+
 func (w *worker) renameFiles() error {
 	for i := 0; i < w.count; i++ {
 		index := w.start + i
@@ -1110,8 +1180,14 @@ func (w *worker) renameFiles() error {
 		if err != nil {
 			return err
 		}
-		from := w.renameFrom + strings.TrimPrefix(base, "f")
-		to := w.renameTo + strings.TrimPrefix(base, "f")
+		from, err := mutationName(base, w.renameFrom, w.flat)
+		if err != nil {
+			return err
+		}
+		to, err := mutationName(base, w.renameTo, w.flat)
+		if err != nil {
+			return err
+		}
 		if err := w.op(func() error {
 			return w.client.RenameEntry(w.ctx, dir.Inode, from, dir.Inode, to)
 		}); err != nil {
@@ -1140,8 +1216,14 @@ func (w *worker) casRenameFiles() error {
 		if err != nil {
 			return err
 		}
-		from := w.renameFrom + strings.TrimPrefix(base, "f")
-		to := w.renameTo + strings.TrimPrefix(base, "f")
+		from, err := mutationName(base, w.renameFrom, w.flat)
+		if err != nil {
+			return err
+		}
+		to, err := mutationName(base, w.renameTo, w.flat)
+		if err != nil {
+			return err
+		}
 		observed, err := w.client.EntryVersion(w.ctx, dir.Inode, from)
 		if err != nil {
 			return fmt.Errorf("observe CAS source %s: %w", from, err)
@@ -1287,7 +1369,10 @@ func (w *worker) deleteFiles() error {
 		if err != nil {
 			return err
 		}
-		name := w.renameFrom + strings.TrimPrefix(base, "f")
+		name, err := mutationName(base, w.renameFrom, w.flat)
+		if err != nil {
+			return err
+		}
 		if err := w.op(func() error {
 			return w.client.Unlink(w.ctx, dir.Inode, name, meta.UnlinkNonDirectory)
 		}); err != nil {

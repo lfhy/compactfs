@@ -246,6 +246,60 @@ class MeasurementSemanticsTest(unittest.TestCase):
         self.assertEqual(BENCHMARK.EVIDENCE_MATRIX["cas_scale_all_concurrency"], 1_000)
         self.assertEqual(BENCHMARK.EVIDENCE_MATRIX["cas_10k_concurrency"], [1, 32])
 
+    def test_oldcmp_profile_requires_scale_and_has_only_one_writer(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                BENCHMARK.parse_args(["--profile", "oldcmp"])
+        args = BENCHMARK.parse_args(["--profile", "oldcmp", "--compare-scale", "10000"])
+        self.assertEqual(args.compare_scale, 10_000)
+        runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+        runner.args = args
+        plan = runner.plan_compare_c1()
+        self.assertEqual(plan["matrix"]["concurrency"], [1])
+        self.assertIn("sync_reopen", plan["matrix"]["operations"])
+        self.assertIn("not claimed to be byte-identical", plan["adapter"])
+
+    def test_oldcmp_cleanup_snapshots_before_deleting_retained_data(self):
+        runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+        runner.args = SimpleNamespace(
+            compare_warmup=True,
+            compare_scale=10_000,
+            compare_payload_bytes=4096,
+            compare_append_bytes=1024,
+        )
+        workers = []
+        usages = []
+        runner.seed_dataset = lambda dataset, count, payload, salt, **kwargs: workers.append(
+            ("seed", dataset, count, payload, kwargs)
+        )
+        runner.run_workers = lambda key, action, count, workers_count, **kwargs: workers.append(
+            (key, action, count, workers_count, kwargs)
+        )
+        runner.usage = lambda label: usages.append(label)
+
+        runner.run_compare_c1()
+
+        self.assertEqual(usages, [
+            "oldcmp-c1-n10000-legacy-equivalent",
+            "oldcmp-c1-n10000-final",
+        ])
+        cleanup_keys = [
+            item[0] for item in workers
+            if item[0].startswith("cleanup-")
+        ]
+        self.assertIn("cleanup-meta10000", cleanup_keys)
+        self.assertIn("cleanup-data10000", cleanup_keys)
+        self.assertIn("cleanup-written10000", cleanup_keys)
+        self.assertNotIn("cleanup-mut10000", cleanup_keys)
+        random_read = next(
+            item for item in workers
+            if item[1] == "random_read" and item[0].startswith("randomread-n")
+        )
+        self.assertTrue(random_read[4]["randomize"])
+        warmup_seeds = [item[1] for item in workers if item[0] == "seed" and item[3] >= 0]
+        self.assertIn("warmup-meta", warmup_seeds)
+        self.assertIn("warmup-data", warmup_seeds)
+
 
 class ReportTest(unittest.TestCase):
     def test_interface_sampler_reports_host_counters_without_payload_claim(self):

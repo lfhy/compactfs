@@ -1,0 +1,93 @@
+# 旧单 Writer 与当前分布式 c=1 的同机对比
+
+状态：**harness 已准备，尚未执行真实基准**。2026-11-23 准备本工具时，`cap1m`/`disk4` 仍有活动重载；本轮只做源码核验、纯 Go 轻量构建、静态/单元测试和 dry-run，不启动 benchmark、FUSE、RAID 或多进程负载。本文不得被引用为性能结果。
+
+## 基线与真实性
+
+旧侧只使用提交 `f761ef6e81df0251e7d88975bea052b35d62916c`，不是用当前分布式产品的 `c=1` 冒充：
+
+- `fs/cluster` 在该提交中不存在。
+- `f761ef6` 的直接后代为 `0213c4937e59f96449be7f6cc24e30b852e2617c`；该提交新增 `fs/cluster`、分布式 server 命令和 RF3 拓扑。
+- 旧提交的 Native/Afero 路径由进程内 core、bbolt 元数据和 `Local` backend 组成；旧文档明确写“同库单 writer”，CLI 维护操作还要求先停止导出并释放卷所有权锁。
+- 旧侧没有 Raft、Lease、Fencing、RF3、Gateway 或独立 Meta/Data 进程。
+- 旧提交不包含可复用的独立“单 Writer 性能 CLI”；旧 CLI 的 FUSE 路径会额外引入内核协议成本。因此旧侧使用该提交公共 Go 包直接组装 Afero、bbolt、raw codec 和 Local backend，记录为 adapter-normalized 对照。
+
+当前侧保持真正分布式产品拓扑：3 个 Meta Raft voter、1 个 Gateway、独立 Auth 和 3 个 RF3 Data 进程；每个计量阶段只有一个独立 SDK writer 进程。当前侧的 `c=1` 必须始终称为“分布式产品单 writer”，不能称为旧实现。
+
+## 对比工具
+
+| 工具 | 职责 |
+| --- | --- |
+| `scripts/benchmark-singlewriter.go` | 从指定源码树编译的单进程 Native Afero 端到端 workoad；同一文件可对旧/当前源码编译，但协调器只将旧提交产物标为 legacy |
+| `scripts/benchmark-multiwriter.py --profile oldcmp` | 当前分布式单 writer 阶段、独立 SDK 进程、现有真实集群生命周期与 RPC 确认边界 |
+| `scripts/benchmark-multiwriter-client.go` | 新增 `sync_reopen`，在同一个计时操作内执行 Lookup、OpenData、`Sync(true)` 和 Close |
+| `scripts/compare-old-singlewriter.py` | 校验两个 detached、干净源码树，配对构建与执行，交替轮次，聚合中位数和比率，拒绝覆盖历史报告 |
+
+协调器默认 dry-run。只有同时提供 `--execute` 和全新的输出路径时才构建并启动真实负载。它拒绝 `/data1`，要求 work root 与报告目录位于同一文件系统，并检查当前侧确实包含 `fs/cluster`/`cmd/server`、旧侧确实不含 `fs/cluster`。
+
+## workload 对照
+
+默认规模为 1,000、10,000、100,000；1,000,000 只作为显式可选规模，受磁盘、时间和 12 小时轮次预算约束。默认 4 KiB 数据、1 KiB append，均可用参数缩小；零字节 metadata 数据集始终存在。
+
+| 动作 | 旧侧 Native Afero | 当前侧分布式 c=1 |
+| --- | --- | --- |
+| Create | `OpenFile(O_CREATE|O_EXCL)+Close` | Create RPC，RF3 数据不参与 |
+| Stat / Open | 本地 Stat；Open+Close | strict Lookup/GetAttr；Lookup+OpenData+Close |
+| List | 单目录 256 项分页 ReadDir | 分页 ReadDirectory，延迟按页、吞吐按 entry |
+| Random read | 确定性置换后的全量读和字节比较 | SDK 全量读、抽样字节校验、Close |
+| Random write | 全量覆盖 + `File.Sync` + Close | 全量覆盖 + `Sync(true)` + Close |
+| Append | `O_APPEND` + Write + Sync | `AtomicAppender.Append` + RF3 + inode CAS + `Sync(true)` |
+| Sync | 已持久文件 Open + Sync + Close | `sync_reopen`：Lookup + OpenData + `Sync(true)` + Close |
+| New write | Create + 全量写 + FS + Close | CreateData + WriteAt + `Sync(true)` + Close |
+| Rename / Delete | 平面名字 `f... -> r...`，再删除 `r...` | 同一平面数据集上的 SDK RenameEntry / Unlink |
+
+旧侧 create/rename/delete 不额外 `File.Sync`；数据写和 append 明确使用 `WithSyncBackend(true)`。当前侧数据写使用 server `--sync-mode backend`，即 RF3 三副本持久回执之后才提交元数据映射。两者的线性化点不同，报告必须保留该差异。
+
+## 公平性与限制
+
+- 这是同一宿主机、同一文件系统、交替顺序的端到端比较；不是相同代码路径 A/B。
+- 旧侧只有一个进程，当前侧始终保留三个 Meta 和三个 Data 进程；网络为 loopback TCP。不能把结果外推为跨物理机吞吐。
+- 当前 `sync_reopen` 是适配器归一化：把路径查找和远端打开放进旧侧 open+Sync+close 的同类边界。它不是产品原有的已建队列 Sync 屏障。
+- 当前侧每个阶段创建短生命周期 SDK 进程；旧侧每个 round 创建一个 Native Afero 进程。两者都不是进程内 goroutine 冒充 writer。
+- 两侧都固定 `GOMAXPROCS`、`GOGC`，raw codec、1 MiB chunk、零读缓存、关闭 writeback，并可选 `taskset`。系统页缓存不全局丢弃；通过重复轮次和交替顺序控制漂移。
+- 旧侧最终磁盘观测是完整 benchmark 卷（bbolt、Local backend、保留的 data/written）的 apparent/allocated 字节；当前侧只在“metadata/mutable 已删除、data/written 尚保留”的对应命名空间状态采集三个 Data object root。报告明确 suppression 跨域物理占用比率，不把缺少 Meta/WAL/inventory 的数值冒充同口径。
+- 旧侧 full-payload 校验每个第 `--verify-every` 文件；当前侧按相同抽样间隔比较 payload。两侧 `List` 都要求完整条目数。
+- 任一侧失败、来源变脏、二进制 hash 漂移、构建未由 runner 完成、缺少同动作操作数或 payload 字节不一致时，协调器失败并保留 partial report，不补造 PASS。
+
+## 执行
+
+先确认没有活动 cap1m/其他 benchmark，再准备同一 XFS 上的全新隔离根；以下路径只是模板，不得使用 `/data1`：
+
+```bash
+work_root=/srv/compactfs-xfs/disk1
+run_root=$(mktemp -d "$work_root/cpfs-oldcmp-XXXXXXXX")
+mkdir -p "$run_root/reports"
+cd /path/to/isolated/compactfs-checkout
+python3 -B scripts/compare-old-singlewriter.py \
+  --legacy-source /path/to/isolated/f761ef6-checkout \
+  --current-source /path/to/isolated/compactfs-checkout \
+  --work-root "$work_root" \
+  --output "$run_root/reports/compare.json" \
+  --rounds 3 \
+  --scales 1000,10000,100000 \
+  --payload-bytes 4096 \
+  --append-bytes 1024 \
+  --gomaxprocs 2 \
+  --gogc 200 \
+  --min-free-gib 10
+```
+
+上述命令在无 `--execute` 时只做 provenance/environment dry-run。真实执行时追加 `--execute`，并在启动前记录 `date`、`df -B1`、`nproc`、`/proc/cpuinfo`、Go/Git 版本及当前 benchmark 进程；确认旧、当前源码均为 detached HEAD 且 clean。
+
+典型产物：
+
+- `run_root/bin/compactfs-legacy-singlewriter`
+- `run_root/rounds/r*/legacy-n*/report.json`
+- `run_root/rounds/r*/current-n*/report.json`、`summary.json`
+- 最终 compare JSON 包含来源 commit/tree、harness/product/client SHA、命令、硬件/文件系统、P50/P95/P99、IOPS、MiB/s、CPU/RSS/GC、usage checkpoint 和 correctness checks。
+
+当前侧每次运行创建的 raw cluster 目录默认在证据提取后删除；`--keep-current-work` 用于保留现场。旧侧卷、报告和当前侧原始报告不得覆盖。
+
+## 尚未证明
+
+本工具准备时没有启动真实对比，因此没有旧/当前性能数字。还缺少安静窗口下的首轮实际运行、跨轮异常暂停、对旧侧仓库规模的磁盘预算审计和 1M 显式压力结果。当前侧 CPU/RSS 是自有 Gateway/Meta/Data/writer 进程合计，没有逐角色拆分；Raft commit latency、fencing latency、跨节点缓存失效和故障注入延迟没有独立测量。RAID/EC 不在该 RF3 对比中；它也不会因为本工具存在而获得多 Writer 或吞吐结论。

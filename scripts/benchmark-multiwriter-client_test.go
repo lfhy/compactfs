@@ -25,6 +25,40 @@ func waitForTestPath(t *testing.T, path string) {
 	t.Fatalf("timed out waiting for %s", path)
 }
 
+func TestMutationNameKeepsFlatDatasetIdentity(t *testing.T) {
+	cases := []struct {
+		base, prefix string
+		flat         bool
+		want         string
+		wantError    bool
+	}{
+		{"meta100000-f0000000000", "", true, "meta100000-f0000000000", false},
+		{"mut100000-f0000000000", "f", true, "mut100000-f0000000000", false},
+		{"mut100000-f0000000000", "r", true, "mut100000-r0000000000", false},
+		{"mut100000-r0000000000", "", true, "mut100000-r0000000000", false},
+		{"mut100000-r0000000000", "r", true, "mut100000-r0000000000", false},
+		{"f0000000000", "r", false, "r0000000000", false},
+		{"mut100000-other", "r", true, "", true},
+	}
+	for _, test := range cases {
+		got, err := mutationName(test.base, test.prefix, test.flat)
+		if test.wantError {
+			if err == nil {
+				t.Fatalf("mutationName(%q, %q, %v) unexpectedly succeeded with %q",
+					test.base, test.prefix, test.flat, got)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("mutationName(%q, %q, %v): %v", test.base, test.prefix, test.flat, err)
+		}
+		if got != test.want {
+			t.Fatalf("mutationName(%q, %q, %v)=%q, want %q",
+				test.base, test.prefix, test.flat, got, test.want)
+		}
+	}
+}
+
 func TestSyncSetupBarrierWaitsForEveryWorker(t *testing.T) {
 	barrier := t.TempDir()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

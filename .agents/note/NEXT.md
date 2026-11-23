@@ -7,6 +7,8 @@
 
 - 2026-11-23 `/data1` 顶层散落测试工件已完成可恢复清理，264 文件/3,767,923 B，df used 减少 6,316,032 B、inode -264；继续仅在明确未引用/未打开且属于测试工件时清理小文件，不把 54 个引用项或用户/AI/FPGA 主体纳入自动 SAFE。后续 benchmark/profile/证据继续写 disk1–disk4，不回 `/data1`。证据见[清理记录](../../docs/data1-loose-cleanup-20261123i.md)与[精简 JSON](../../docs/data1-loose-cleanup-20261123i-summary.json)。
 
+- 2026-11-23 旧单 Writer/当前分布式 c=1 对比 harness 已提交准备，但真实运行必须等 `cap1m`/disk4 和任何 benchmark/FUSE/RAID/多进程负载完全安静。先在隔离 detached 的 `f761ef6` 与当前 committed tree 上完成 dry-run，确认来源/首分布式后代/clean tree/harness SHA 和 `/srv/compactfs-xfs/disk1` 报告同文件系统；再显式 `--execute --scales 1000,10000,100000 --rounds 3`，逐轮记录命令、CPU/GC/RSS、P50/P95/P99、IOPS/MiB/s、Data backend usage 和正确性。1M 只能在资源检查与时间预算允许时单独追加，不能把 c=1 称作旧单 Writer。详见[对比说明](../../docs/old-singlewriter-comparison.md)。
+
 - 2026-11-23 cap1m（`bd163ca`）与 RAID/EC 八布局多进程并发矩阵（`766eae3` 产品 + clean harness `38ea61f`）均已完成并资格化。阵列矩阵覆盖不同对象并发、同 key/同 partial-final-stripe 几何 fail closed、丢成员/Repair 中写、repair/delete 不复活、chunk 去重与 SIGKILL marker、EC FUSE 操作重叠；详见[证据](../../docs/multiwriter-arrays-concurrency-766eae3.md)。共享 partial stripe 原位更新明确 unsupported，物理盘/掉电、旧 Writer/Afero、S3 和在线 TTL takeover 仍未闭合。下一项用最新 HEAD 的 `benchmark-multiwriter.py --profile smoke --pprof` 采集 CPU/heap/goroutine，并针对数据 PUT 的两次 inventory bbolt fsync、descriptor/object 双 fsync、Meta JSON/base64 编解码和 Raft read-barrier/gate 做逐项优化。每项必须以相同 smoke 数据集和最新 HEAD 的 cap1m/目标回归证明前后差异，不能把 pprof 采样 run 当性能资格。
 
 - 2026-11-23 pprof v2 触发机制已实现但尚未真实运行：在 cap1m 和 disk4 重载结束后，从新 commit 的 clean detached worktree 构建产品，用 `profile-multiwriter.py --cpu-trigger first-data-write --profile smoke` 验证 marker/`cpu_schedule`、Data CPU 样本和进程收尾。先用 manifest 核对 CPU UTC 与 `seed-smoke-data` 实际窗口，不能仅凭触发状态声称完整覆盖；如果20秒仍只覆盖短 stage，再以证据决定固定分钟式更长上限或更精确的结束跟随，不能在主 tree 猜测修改。该 run 只作诊断，不是性能资格。

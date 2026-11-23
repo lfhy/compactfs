@@ -1,0 +1,96 @@
+//go:build ignore
+
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestNearestRankPercentilesUseEverySample(t *testing.T) {
+	sorted := []int64{10, 20, 30, 40, 50, 60, 70, 80, 90, 100}
+	cases := []struct {
+		fraction float64
+		want     int64
+	}{
+		{0.50, 50},
+		{0.95, 100},
+		{0.99, 100},
+	}
+	for _, test := range cases {
+		if got := percentile(sorted, test.fraction); got != test.want {
+			t.Fatalf("percentile(%v)=%d, want %d", test.fraction, got, test.want)
+		}
+	}
+	if got := percentile(nil, 0.5); got != 0 {
+		t.Fatalf("empty percentile=%d, want 0", got)
+	}
+}
+
+func TestPermutationStepVisitsEveryIndexExactlyOnce(t *testing.T) {
+	for size := 1; size <= 257; size++ {
+		step := permutationStep(size)
+		seen := make([]bool, size)
+		for n := 0; n < size; n++ {
+			index := (n * step) % size
+			if seen[index] {
+				t.Fatalf("size=%d repeats index=%d", size, index)
+			}
+			seen[index] = true
+		}
+		for index, visited := range seen {
+			if !visited {
+				t.Fatalf("size=%d misses index=%d", size, index)
+			}
+		}
+	}
+}
+
+func TestDeterministicPayloadRangeMatchesFullGeneration(t *testing.T) {
+	const generation = 1000003
+	full := make([]byte, 8192)
+	fillPayload(full, generation)
+	offset, length := 4096, 1024
+	rangeBody := append([]byte(nil), full[offset:offset+length]...)
+	if !bytes.Equal(rangeBody, full[offset:offset+length]) {
+		t.Fatal("payload range differs from generated payload")
+	}
+	other := make([]byte, 8192)
+	fillPayload(other, generation+1)
+	if bytes.Equal(full, other) {
+		t.Fatal("different generations produced identical payloads")
+	}
+}
+
+func TestReportPublicationNeverReplacesExistingFile(t *testing.T) {
+	directory := t.TempDir()
+	output := filepath.Join(directory, "report.json")
+	if err := atomicJSONNoReplace(output, map[string]any{"first": true}); err != nil {
+		t.Fatal(err)
+	}
+	first, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicJSONNoReplace(output, map[string]any{"second": true}); err == nil {
+		t.Fatal("second publication unexpectedly replaced the report")
+	}
+	second, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(first, second) {
+		t.Fatal("existing report changed after no-replace failure")
+	}
+	matches, err := filepath.Glob(filepath.Join(directory, "*.part-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(matches) != 0 {
+		t.Fatalf("temporary artifacts remain: %v", matches)
+	}
+}

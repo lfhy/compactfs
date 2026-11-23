@@ -1,0 +1,940 @@
+#!/usr/bin/env python3
+"""Coordinate a same-host legacy single-writer vs current distributed c=1 run.
+
+The legacy side is compiled from an exact pre-distributed commit and exercises
+the in-process native Afero API. The current side is the real product server
+topology with three Raft Meta voters and three RF3 Data processes, but exactly
+one SDK writer process per stage. It is never described as the old
+implementation merely because it has one writer.
+
+This command is dry-run by default. Real workload execution requires both
+``--execute`` and a caller-supplied new output path.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import platform
+import shutil
+import socket
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+
+ROOT = Path(__file__).resolve().parent.parent
+LEGACY_COMMIT = "f761ef6e81df0251e7d88975bea052b35d62916c"
+FIRST_DISTRIBUTED_COMMIT = "0213c49"
+ACTIONS = (
+    "create",
+    "stat",
+    "open",
+    "list",
+    "random_read",
+    "random_write",
+    "append",
+    "sync",
+    "write",
+    "rename",
+    "delete",
+)
+CURRENT_ACTION_ALIASES = {"sync_reopen": "sync"}
+REPORT_VERSION = 1
+
+
+class CompareError(RuntimeError):
+    pass
+
+
+def eprint(*args):
+    print(*args, file=sys.stderr, flush=True)
+
+
+def run(argv, *, cwd=None, env=None, timeout=300):
+    result = subprocess.run(
+        [str(value) for value in argv],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    if result.returncode:
+        raise CompareError(
+            f"command failed ({result.returncode}): {argv}\n"
+            f"stdout:\n{result.stdout[-4000:]}\nstderr:\n{result.stderr[-4000:]}"
+        )
+    return result
+
+
+def git(source, *args, timeout=120):
+    return run(["git", *args], cwd=source, timeout=timeout).stdout.strip()
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def json_bytes(value):
+    return (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()
+
+
+def write_json_no_replace(path, value):
+    path = Path(path)
+    if path.exists() or path.is_symlink():
+        raise CompareError(f"refusing to overwrite existing report: {path}")
+    parent = path.parent
+    if not parent.is_dir():
+        raise CompareError(f"report parent must already exist: {parent}")
+    body = json_bytes(value)
+    temporary = parent / f".{path.name}.part-{os.getpid()}"
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(body)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temporary, path)
+    finally:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
+    directory = os.open(parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def parse_scales(value):
+    scales = []
+    for item in str(value).split(","):
+        item = item.strip()
+        if not item:
+            continue
+        try:
+            scale = int(item)
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError(f"invalid scale: {item!r}") from exc
+        if scale < 1 or scale > 1_000_000:
+            raise argparse.ArgumentTypeError("scales must be in 1..1,000,000")
+        if scale in scales:
+            raise argparse.ArgumentTypeError(f"duplicate scale: {scale}")
+        scales.append(scale)
+    if not scales:
+        raise argparse.ArgumentTypeError("at least one scale is required")
+    return tuple(scales)
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description=(
+            "Prepare or execute a paired, same-host comparison between the exact pre-distributed "
+            "single-writer CompactFS and current distributed CompactFS with one SDK writer."
+        ),
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument("--legacy-source", required=True, help="clean isolated checkout at the legacy commit")
+    parser.add_argument("--current-source", required=True, help="clean isolated checkout containing the current distributed harness")
+    parser.add_argument("--legacy-commit", default=LEGACY_COMMIT, help="exact pre-distributed commit")
+    parser.add_argument("--work-root", required=True, help="existing test filesystem parent; /data1 is refused")
+    parser.add_argument("--output", required=True, help="new report JSON path; existing files are never replaced")
+    parser.add_argument("--rounds", type=int, default=3, help="paired fresh-volume legacy/current rounds")
+    parser.add_argument("--scales", type=parse_scales, default=(1_000, 10_000, 100_000),
+                        help="comma-separated namespace population / operation counts")
+    parser.add_argument("--payload-bytes", type=int, default=4096, help="data payload per file")
+    parser.add_argument("--append-bytes", type=int, default=1024, help="append payload per file")
+    parser.add_argument("--verify-every", type=int, default=64, help="legacy full-payload verification interval")
+    parser.add_argument("--gomaxprocs", type=int, default=2, help="fixed Go process scheduler width")
+    parser.add_argument("--gogc", type=int, default=200, help="fixed Go GC percentage")
+    parser.add_argument("--cpu-list", default="", help="optional taskset CPU list, for example 0-1")
+    parser.add_argument("--min-free-gib", type=float, default=10.0, help="free-space guard for each current run")
+    parser.add_argument("--stage-timeout", type=int, default=21_600, help="seconds per current stage / legacy process")
+    parser.add_argument("--max-total-hours", type=float, default=12.0, help="wall-time budget inside each current run")
+    parser.add_argument("--execute", action="store_true",
+                        help="actually build and run workloads; dry-run only validates provenance")
+    parser.add_argument("--allow-nondetached", action="store_true",
+                        help="allow clean branch checkouts instead of requiring detached HEAD")
+    parser.add_argument("--allow-any-work-root", action="store_true",
+                        help="permit work roots outside /srv/compactfs-xfs (still refuses /data1)")
+    parser.add_argument("--keep-current-work", action="store_true",
+                        help="retain each benchmark's raw current-cluster directory after extracting evidence")
+    args = parser.parse_args(argv)
+
+    if args.rounds < 1 or args.rounds > 10:
+        parser.error("--rounds must be in 1..10")
+    if args.payload_bytes < 1 or args.append_bytes < 1:
+        parser.error("payload and append bytes must be positive")
+    if args.verify_every < 1:
+        parser.error("--verify-every must be positive")
+    if args.gomaxprocs < 1 or args.gogc < 1:
+        parser.error("GOMAXPROCS and GOGC must be positive")
+    if args.min_free_gib <= 0:
+        parser.error("--min-free-gib must be positive")
+    if args.stage_timeout < 30 or args.max_total_hours <= 0:
+        parser.error("timeouts must be positive")
+    if args.cpu_list and shutil.which("taskset") is None:
+        parser.error("--cpu-list requires taskset")
+    work_root = Path(args.work_root).resolve()
+    if not work_root.is_dir():
+        parser.error(f"work root does not exist: {work_root}")
+    if work_root == Path("/") or work_root == Path("/data1") or str(work_root).startswith("/data1/"):
+        parser.error("refusing / or /data1 as a benchmark work root")
+    if not args.allow_any_work_root and not str(work_root).startswith("/srv/compactfs-xfs/"):
+        parser.error("work root must be under /srv/compactfs-xfs unless --allow-any-work-root is explicit")
+    output = Path(args.output).resolve()
+    if output.exists() or output.is_symlink():
+        parser.error(f"refusing to overwrite existing output: {output}")
+    if not output.parent.is_dir():
+        parser.error(f"output parent must exist: {output.parent}")
+    if os.stat(work_root).st_dev != os.stat(output.parent).st_dev:
+        parser.error("output parent and benchmark work root must be on the same filesystem")
+    args.work_root = work_root
+    args.output = output
+    args.legacy_source = Path(args.legacy_source).resolve()
+    args.current_source = Path(args.current_source).resolve()
+    return args
+
+
+def source_record(path, expected_commit, label, allow_nondetached):
+    if not path.is_dir():
+        raise CompareError(f"{label} source is not a directory: {path}")
+    top = Path(git(path, "rev-parse", "--show-toplevel")).resolve()
+    if top != path:
+        raise CompareError(f"{label} source must be a repository root: {path} != {top}")
+    head = git(path, "rev-parse", "HEAD")
+    if head != expected_commit:
+        raise CompareError(f"{label} HEAD is {head}, expected {expected_commit}")
+    status = git(path, "status", "--porcelain=v1", "--untracked-files=all")
+    if status:
+        raise CompareError(f"{label} source is dirty:\n{status}")
+    detached = subprocess.run(
+        ["git", "symbolic-ref", "-q", "HEAD"], cwd=path, capture_output=True, text=True
+    ).returncode != 0
+    if not detached and not allow_nondetached:
+        raise CompareError(f"{label} source must be detached; pass --allow-nondetached for a clean branch")
+    remote = None
+    if "origin" in git(path, "remote").splitlines():
+        remote = git(path, "remote", "get-url", "origin")
+    return {
+        "label": label,
+        "path": str(path),
+        "commit": head,
+        "tree": git(path, "rev-parse", "HEAD^{tree}"),
+        "detached": detached,
+        "status_clean": True,
+        "remote": remote,
+    }
+
+
+def filesystem_description(path):
+    result = run(["stat", "-f", "-c", "%T", str(path)]).stdout.strip()
+    return result
+
+
+def environment_record(args):
+    cpu_model = None
+    try:
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.lower().startswith("model name") and ":" in line:
+                cpu_model = line.split(":", 1)[1].strip()
+                break
+    except OSError:
+        pass
+    memory_total = None
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemTotal:"):
+                memory_total = int(line.split()[1]) * 1024
+                break
+    except (OSError, ValueError):
+        pass
+    disk = shutil.disk_usage(args.work_root)
+    mount = None
+    try:
+        mount = max(
+            (line.split()[1] for line in Path("/proc/mounts").read_text().splitlines()
+             if str(args.work_root).startswith(line.split()[1])),
+            key=len,
+        )
+    except (OSError, ValueError):
+        pass
+    return {
+        "hostname": socket.gethostname(),
+        "platform": platform.platform(),
+        "kernel": platform.release(),
+        "machine": platform.machine(),
+        "cpu_model": cpu_model,
+        "logical_cpus": os.cpu_count(),
+        "memory_total_bytes": memory_total,
+        "go": run(["go", "version"]).stdout.strip(),
+        "git": run(["git", "--version"]).stdout.strip(),
+        "python": sys.version,
+        "work_root": str(args.work_root),
+        "work_root_filesystem": filesystem_description(args.work_root),
+        "work_root_device": os.stat(args.work_root).st_dev,
+        "work_root_mount": mount,
+        "work_root_free_bytes": disk.free,
+        "gomaxprocs": args.gomaxprocs,
+        "gogc": args.gogc,
+        "cpu_list": args.cpu_list or None,
+        "page_cache": "not dropped; both variants use the same host filesystem and alternating order",
+        "network": "current product uses loopback TCP; legacy native Afero has no network data path",
+    }
+
+
+def verify_provenance(args):
+    legacy = source_record(args.legacy_source, args.legacy_commit, "legacy", args.allow_nondetached)
+    current_head = git(args.current_source, "rev-parse", "HEAD")
+    current = source_record(args.current_source, current_head, "current", args.allow_nondetached)
+
+    ancestry = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", legacy["commit"], current["commit"]],
+        cwd=args.current_source, capture_output=True, text=True, timeout=30,
+    )
+    if ancestry.returncode != 0:
+        raise CompareError("legacy commit is not an ancestor of current source")
+
+    legacy_cluster = git(args.legacy_source, "ls-tree", "-r", "--name-only", "HEAD", "fs/cluster")
+    if legacy_cluster:
+        raise CompareError("legacy commit already contains fs/cluster; it is not pre-distributed")
+    current_server = git(args.current_source, "ls-tree", "-r", "--name-only", "HEAD", "cmd/server")
+    if not current_server:
+        raise CompareError("current commit does not contain the distributed server implementation")
+
+    children = git(
+        args.current_source, "rev-list", "--reverse", "--ancestry-path",
+        f"{legacy['commit']}..{current['commit']}",
+    ).splitlines()
+    if not children:
+        raise CompareError("legacy and current commits are identical or have no descendant")
+    first_child = children[0]
+    if not first_child.startswith(FIRST_DISTRIBUTED_COMMIT):
+        raise CompareError(
+            f"first descendant {first_child} does not match first distributed prefix {FIRST_DISTRIBUTED_COMMIT}"
+        )
+    parent = git(args.current_source, "rev-parse", f"{first_child}^")
+    if parent != legacy["commit"]:
+        raise CompareError(
+            f"first descendant {first_child} has parent {parent}, not legacy {legacy['commit']}"
+        )
+    changed = git(args.current_source, "diff-tree", "--no-commit-id", "--name-only", "-r", first_child).splitlines()
+    if not any(path == "fs/cluster" or path.startswith("fs/cluster/") for path in changed):
+        raise CompareError("first descendant does not introduce fs/cluster; pre-distributed claim is unproven")
+    if not any(path in ("cmd/server.go", "cmd/server") or path.startswith("cmd/server/") for path in changed):
+        raise CompareError("first descendant does not introduce distributed server command paths")
+
+    harness_go = ROOT / "scripts" / "benchmark-singlewriter.go"
+    current_harness = args.current_source / "scripts" / "benchmark-multiwriter.py"
+    current_client = args.current_source / "scripts" / "benchmark-multiwriter-client.go"
+    for path in (harness_go, current_harness, current_client):
+        if not path.is_file():
+            raise CompareError(f"required harness file is absent: {path}")
+    if '"oldcmp"' not in current_harness.read_text(errors="replace"):
+        raise CompareError("current benchmark does not contain the oldcmp c=1 profile")
+    if '"sync_reopen"' not in current_client.read_text(errors="replace"):
+        raise CompareError("current benchmark client does not contain sync_reopen")
+    if "benchmark-singlewriter.go" not in git(args.current_source, "ls-files", "scripts/benchmark-singlewriter.go"):
+        raise CompareError("benchmark-singlewriter.go is not tracked by current source")
+
+    return legacy, current, {
+        "first_structural_child": first_child,
+        "first_child_parent": parent,
+        "first_child_introduces_fs_cluster": True,
+        "legacy_has_fs_cluster": False,
+        "current_has_cmd_server": True,
+        "legacy_is_ancestor": True,
+        "expected_first_distributed_commit_prefix": FIRST_DISTRIBUTED_COMMIT,
+        "harness_go_path": str(harness_go),
+        "harness_go_sha256": sha256_file(harness_go),
+        "current_benchmark_sha256": sha256_file(current_harness),
+        "current_client_sha256": sha256_file(current_client),
+    }
+
+
+def child_env(home, args):
+    env = os.environ.copy()
+    env.update({
+        "HOME": str(home),
+        "GOWORK": "off",
+        "CGO_ENABLED": "0",
+        "GOMAXPROCS": str(args.gomaxprocs),
+        "GOGC": str(args.gogc),
+        "PYTHONDONTWRITEBYTECODE": "1",
+    })
+    return env
+
+
+def maybe_taskset(argv, args):
+    if not args.cpu_list:
+        return list(argv)
+    return ["taskset", "-c", args.cpu_list, *argv]
+
+
+def build_legacy(work, legacy, provenance, args):
+    artifact = work / "bin" / "compactfs-legacy-singlewriter"
+    artifact.parent.mkdir(parents=True)
+    env = child_env(work / "home", args)
+    command = [
+        "go", "build", "-trimpath", "-o", str(artifact),
+        provenance["harness_go_path"],
+    ]
+    eprint("building legacy native-singlewriter helper")
+    run(command, cwd=args.legacy_source, env=env, timeout=600)
+    module = run(["go", "version", "-m", str(artifact)], env=env).stdout
+    file_description = run(["file", "-b", str(artifact)]).stdout.strip()
+    if "statically linked" not in file_description and "static-pie linked" not in file_description:
+        raise CompareError(f"legacy artifact is not a static Go binary: {file_description}")
+    return {
+        "path": str(artifact),
+        "sha256": sha256_file(artifact),
+        "build": "CGO_ENABLED=0 GOWORK=off go build -trimpath <harness>",
+        "go_version_metadata": module,
+        "file": file_description,
+        "source_commit": legacy["commit"],
+        "source_tree": legacy["tree"],
+        "harness_sha256": provenance["harness_go_sha256"],
+    }
+
+
+def run_legacy(work, round_index, scale, binary, args):
+    directory = work / "rounds" / f"r{round_index + 1}" / f"legacy-n{scale}"
+    root = directory / "volume"
+    root.mkdir(parents=True)
+    output = directory / "report.json"
+    env = child_env(work / "home", args)
+    command = [
+        binary["path"],
+        "-root", str(root),
+        "-output", str(output),
+        "-variant", f"legacy-{args.legacy_commit[:12]}",
+        "-source-commit", args.legacy_commit,
+        "-harness-sha256", binary["harness_sha256"],
+        "-workload", "all",
+        "-files", str(scale),
+        "-payload-bytes", str(args.payload_bytes),
+        "-append-bytes", str(args.append_bytes),
+        "-directory-page-size", "256",
+        "-verify-every", str(args.verify_every),
+        "-warmup",
+    ]
+    eprint(f"round {round_index + 1} n={scale}: legacy native Afero")
+    result = run(maybe_taskset(command, args), cwd=directory, env=env, timeout=args.stage_timeout)
+    if output.is_symlink() or not output.is_file():
+        raise CompareError(f"legacy report missing: {output}")
+    report = json.loads(output.read_text())
+    if not report.get("success"):
+        raise CompareError(f"legacy workload failed: {report.get('error') or report.get('errors')}")
+    if report.get("source_commit") != args.legacy_commit:
+        raise CompareError("legacy report source commit does not match")
+    return {
+        "variant": "legacy",
+        "round": round_index + 1,
+        "scale": scale,
+        "report_path": str(output),
+        "report_sha256": sha256_file(output),
+        "stdout": result.stdout,
+        "stderr": result.stderr,
+        "report": report,
+    }
+
+
+def run_current(work, round_index, scale, current, provenance, args):
+    directory = work / "rounds" / f"r{round_index + 1}" / f"current-n{scale}"
+    directory.mkdir(parents=True)
+    report_path = directory / "report.json"
+    summary_path = directory / "summary.json"
+    current_script = args.current_source / "scripts" / "benchmark-multiwriter.py"
+    env = child_env(work / "home", args)
+    command = [
+        sys.executable, "-B", str(current_script),
+        "--source-root", str(args.current_source),
+        "--binary", str(directory / "bin" / "compactfs"),
+        "--build-binary",
+        "--work-root", str(directory / "work"),
+        "--report", str(report_path),
+        "--summary-report", str(summary_path),
+        "--profile", "oldcmp",
+        "--compare-scale", str(scale),
+        "--compare-payload-bytes", str(args.payload_bytes),
+        "--compare-append-bytes", str(args.append_bytes),
+        "--compare-warmup",
+        "--min-free-gib", str(args.min_free_gib),
+        "--stage-timeout", str(args.stage_timeout),
+        "--max-total-hours", str(args.max_total_hours),
+        "--network-interface", "lo",
+    ]
+    (directory / "work").mkdir()
+    eprint(f"round {round_index + 1} n={scale}: current distributed c=1")
+    result = run(maybe_taskset(command, args), cwd=args.current_source, env=env,
+                 timeout=max(args.stage_timeout + 900, int(args.max_total_hours * 3600) + 900))
+    if report_path.is_symlink() or not report_path.is_file():
+        raise CompareError(f"current report missing: {report_path}")
+    report = json.loads(report_path.read_text())
+    if not report.get("success"):
+        raise CompareError(f"current workload failed: {report.get('error') or report.get('errors')}")
+    if report.get("profile") != "oldcmp":
+        raise CompareError("current report is not the oldcmp profile")
+    if int((report.get("plan") or {}).get("matrix", {}).get("scale", -1)) != scale:
+        raise CompareError("current report scale does not match request")
+    if current["commit"] != report.get("environment", {}).get("git_commit"):
+        raise CompareError("current report commit does not match clean source")
+    if report.get("environment", {}).get("binary_built_by_runner") is not True:
+        raise CompareError("current report did not build its product binary")
+    return {
+        "variant": "current",
+        "round": round_index + 1,
+        "scale": scale,
+        "report_path": str(report_path),
+        "report_sha256": sha256_file(report_path),
+        "summary_path": str(summary_path),
+        "summary_sha256": sha256_file(summary_path),
+        "raw_work_directory": report.get("work_directory"),
+        "binary_sha256": report.get("environment", {}).get("binary_sha256"),
+        "client_sha256": report.get("environment", {}).get("client_sha256"),
+        "stdout": result.stdout,
+        "stderr": result.stderr,
+        "report": report,
+    }
+
+
+def stage_index(report, *, legacy):
+    result = {}
+    for stage in report.get("stages") or []:
+        if stage.get("setup_only") or int(stage.get("concurrency", 0)) != 1:
+            continue
+        action = str(stage.get("action"))
+        if not legacy:
+            action = CURRENT_ACTION_ALIASES.get(action, action)
+        if action not in ACTIONS:
+            continue
+        scale = int(stage.get("scale"))
+        key = (action, scale)
+        if key in result:
+            raise CompareError(f"duplicate measured stage {key} in {'legacy' if legacy else 'current'} report")
+        if int(stage.get("failures", 0)) != 0 or stage.get("errors"):
+            raise CompareError(f"failed stage {key}: {stage.get('errors')}")
+        p50 = stage.get("p50_us")
+        if p50 is None and stage.get("p50_ns") is not None:
+            p50 = float(stage["p50_ns"]) / 1000.0
+        p95 = stage.get("p95_us")
+        if p95 is None and stage.get("p95_ns") is not None:
+            p95 = float(stage["p95_ns"]) / 1000.0
+        p99 = stage.get("p99_us")
+        if p99 is None and stage.get("p99_ns") is not None:
+            p99 = float(stage["p99_ns"]) / 1000.0
+        if stage.get("ops_per_second") is None or p50 is None or p95 is None or p99 is None:
+            raise CompareError(f"stage {key} lacks throughput/latency")
+        result[key] = {
+            "operations": int(stage.get("operations", 0)),
+            "bytes": int(stage.get("bytes", 0)),
+            "ops_per_second": float(stage["ops_per_second"]),
+            "MiB_per_second": float(stage.get("MiB_per_second") or 0.0),
+            "p50_us": float(p50),
+            "p95_us": float(p95),
+            "p99_us": float(p99),
+            "entries": int(stage.get("entries", stage.get("list_entries", 0)) or 0),
+            "pages": int(stage.get("pages", stage.get("list_pages", 0)) or 0),
+            "confirmation_boundary": stage.get("confirmation_boundary"),
+            "percentile_method": stage.get("percentile_method"),
+            "writer_go": stage.get("writer_go"),
+            "resources": stage.get("resources"),
+        }
+    return result
+
+
+def numeric_median(rows, *path):
+    values = []
+    for row in rows:
+        value = row
+        for key in path:
+            if not isinstance(value, dict):
+                value = None
+                break
+            value = value.get(key)
+        if isinstance(value, (int, float)):
+            values.append(float(value))
+    return median(values)
+
+
+def median(values):
+    return float(statistics.median(values)) if values else None
+
+
+def current_legacy_equivalent_usage(report, scale):
+    label = f"oldcmp-c1-n{scale}-legacy-equivalent"
+    matches = [
+        item for item in report.get("usage_checkpoints") or []
+        if item.get("label") == label
+    ]
+    if len(matches) != 1:
+        raise CompareError(
+            f"current report must contain exactly one {label} usage checkpoint; got {len(matches)}"
+        )
+    observed = matches[0]
+    return {
+        "checkpoint_label": label,
+        "objects": observed.get("objects"),
+        "apparent_bytes": observed.get("apparent_bytes"),
+        "allocated_bytes": observed.get("allocated_bytes"),
+        "logical_write_bytes_at_checkpoint": observed.get("logical_write_bytes_at_checkpoint"),
+        "scope": (
+            "sum of three RF3 Data object roots after metadata and mutable-name "
+            "removal, while the data and newly-written generations remain; "
+            "does not include Meta bbolt/WAL or backend inventory files"
+        ),
+    }
+
+
+def summarize_round(entry, *, legacy):
+    report = entry["report"]
+    stages = stage_index(report, legacy=legacy)
+    return {
+        "variant": entry["variant"],
+        "round": entry["round"],
+        "scale": entry["scale"],
+        "report_path": entry["report_path"],
+        "report_sha256": entry["report_sha256"],
+        "success": bool(report.get("success")),
+        "stages": stages,
+        "process_cpu_seconds": (
+            (float(report.get("process_after", {}).get("utime_seconds", 0)) +
+             float(report.get("process_after", {}).get("stime_seconds", 0))) -
+            (float(report.get("process_before", {}).get("utime_seconds", 0)) +
+             float(report.get("process_before", {}).get("stime_seconds", 0)))
+            if legacy else None
+        ),
+        "process_max_rss_bytes": report.get("process_after", {}).get("max_rss_bytes") if legacy else None,
+        "process_gc": {
+            "num_gc": report.get("process_after", {}).get("num_gc"),
+            "pause_total_ns": report.get("process_after", {}).get("gc_pause_total_ns"),
+        } if legacy else None,
+        "disk_usage": (
+            report.get("disk_usage") if legacy
+            else current_legacy_equivalent_usage(report, entry["scale"])
+        ),
+        "disk_usage_scope": (
+            "legacy full benchmark volume: bbolt metadata plus Local backend and "
+            "retained data/written namespaces; paths stay on the host filesystem"
+            if legacy else
+            "current three-RF3-Data backend object roots at the legacy-equivalent "
+            "namespace state; excludes Meta bbolt/WAL, inventory, logs and source"
+        ),
+        "binary_sha256": (
+            entry.get("binary_sha256") if not legacy
+            else report.get("harness_sha256")
+        ),
+    }
+
+
+def storage_observation(rounds):
+    grouped = {}
+    for round_entry in rounds:
+        scale = int(round_entry["legacy"]["scale"])
+        legacy = round_entry["legacy"].get("disk_usage") or {}
+        current = round_entry["current"].get("disk_usage") or {}
+        bucket = grouped.setdefault(scale, {"legacy": [], "current": []})
+        bucket["legacy"].append(legacy)
+        bucket["current"].append(current)
+    result = []
+    for scale, variants in sorted(grouped.items()):
+        legacy = variants["legacy"]
+        current = variants["current"]
+        result.append({
+            "scale": scale,
+            "rounds": len(legacy),
+            "legacy_full_volume": {
+                "apparent_bytes": median([float(row.get("apparent_bytes", 0)) for row in legacy]),
+                "allocated_bytes": median([float(row.get("allocated_bytes", 0)) for row in legacy]),
+                "regular_files": median([float(row.get("regular_files", 0)) for row in legacy]),
+                "directories": median([float(row.get("directories", 0)) for row in legacy]),
+            },
+            "current_data_backends": {
+                "apparent_bytes": median([float(row.get("apparent_bytes", 0)) for row in current]),
+                "allocated_bytes": median([float(row.get("allocated_bytes", 0)) for row in current]),
+                "objects": median([float(row.get("objects", 0)) for row in current]),
+            },
+            "ratio_suppressed": True,
+            "reason": (
+                "The legacy observation is the full volume (metadata plus Local backend) at its "
+                "final namespace state; the current observation is only three RF3 Data object roots "
+                "at the legacy-equivalent namespace state and excludes Meta bbolt/WAL, inventory and logs. "
+                "A single physical-use ratio across these scopes would be false."
+            ),
+        })
+    return result
+
+
+def aggregate(rounds, scales):
+    grouped = {}
+    for round_entry in rounds:
+        for variant in ("legacy", "current"):
+            for (action, scale), stage in round_entry[variant]["stages"].items():
+                grouped.setdefault((action, scale), {}).setdefault(variant, []).append(stage)
+    rows = []
+    for (action, scale), variants in sorted(grouped.items(), key=lambda item: (item[0][0], item[0][1])):
+        if scale not in scales:
+            continue
+        legacy = variants.get("legacy", [])
+        current = variants.get("current", [])
+        if len(legacy) != len(current):
+            raise CompareError(f"unpaired stage {action} n={scale}: legacy={len(legacy)} current={len(current)}")
+        if not legacy:
+            continue
+        l_med = {
+            field: median([row[field] for row in legacy])
+            for field in ("ops_per_second", "MiB_per_second", "p50_us", "p95_us", "p99_us")
+        }
+        c_med = {
+            field: median([row[field] for row in current])
+            for field in ("ops_per_second", "MiB_per_second", "p50_us", "p95_us", "p99_us")
+        }
+        rows.append({
+            "action": action,
+            "scale": scale,
+            "rounds": len(legacy),
+            "legacy": {
+                "median": l_med,
+                "round_values": [{field: row[field] for field in l_med} for row in legacy],
+                "operations": [row["operations"] for row in legacy],
+                "bytes": [row["bytes"] for row in legacy],
+                "confirmation_boundary": legacy[0].get("confirmation_boundary"),
+                "percentile_method": legacy[0].get("percentile_method"),
+            },
+            "current": {
+                "median": c_med,
+                "round_values": [{field: row[field] for field in c_med} for row in current],
+                "operations": [row["operations"] for row in current],
+                "bytes": [row["bytes"] for row in current],
+                "confirmation_boundary": current[0].get("confirmation_boundary"),
+                "percentile_method": current[0].get("percentile_method"),
+                "resource_observation": {
+                    "live_process_cpu_seconds": numeric_median(current, "resources", "cpu_seconds"),
+                    "live_process_rss_peak_sum_bytes": numeric_median(
+                        current, "resources", "rss_peak_sum_bytes"
+                    ),
+                    "live_process_read_bytes": numeric_median(current, "resources", "read_bytes"),
+                    "live_process_write_bytes": numeric_median(current, "resources", "write_bytes"),
+                    "writer_go_num_gc": numeric_median(current, "writer_go", "num_gc"),
+                    "writer_go_gc_pause_ns": numeric_median(current, "writer_go", "gc_pause_ns"),
+                    "writer_go_cpu_seconds": numeric_median(current, "writer_go", "cpu_seconds"),
+                    "writer_go_rss_peak_sum_bytes": numeric_median(
+                        current, "writer_go", "max_rss_bytes_sum"
+                    ),
+                    "scope": (
+                        "live_process fields are the sum sampled across this stage's owned "
+                        "Gateway/Meta/Data/writer processes; not per-node attribution. "
+                        "writer_go fields cover only the SDK writer process and overlap "
+                        "live_process CPU/RSS. Legacy reports expose whole-process totals "
+                        "outside each stage instead."
+                    ),
+                },
+            },
+            "current_over_legacy": {
+                "ops_per_second": c_med["ops_per_second"] / l_med["ops_per_second"] if l_med["ops_per_second"] else None,
+                "MiB_per_second": c_med["MiB_per_second"] / l_med["MiB_per_second"] if l_med["MiB_per_second"] else None,
+                "p50_latency": c_med["p50_us"] / l_med["p50_us"] if l_med["p50_us"] else None,
+                "p95_latency": c_med["p95_us"] / l_med["p95_us"] if l_med["p95_us"] else None,
+                "p99_latency": c_med["p99_us"] / l_med["p99_us"] if l_med["p99_us"] else None,
+            },
+            "comparison_scope": (
+                "legacy is an in-process native Afero adapter; current is a three-Meta/three-Data "
+                "distributed cluster with one SDK writer. Ratios include that structural difference."
+            ),
+        })
+    return rows
+
+
+def preflight(args):
+    provenance_started = time.time()
+    legacy, current, provenance = verify_provenance(args)
+    environment = environment_record(args)
+    return {
+        "version": REPORT_VERSION,
+        "kind": "compactfs-legacy-singlewriter-vs-distributed-c1",
+        "status": "planned_dry_run" if not args.execute else "running",
+        "success": None,
+        "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(provenance_started)),
+        "started_unix_seconds": provenance_started,
+        "legacy_source": legacy,
+        "current_source": current,
+        "provenance": provenance,
+        "environment": environment,
+        "configuration": {
+            "rounds": args.rounds,
+            "scales": list(args.scales),
+            "payload_bytes": args.payload_bytes,
+            "append_bytes": args.append_bytes,
+            "verify_every": args.verify_every,
+            "directory_page_size": 256,
+            "legacy_engine": {"metadata": "bbolt", "codec": "raw", "chunk_bytes": 1 << 20,
+                              "workers": 1, "write_queue": 64, "sync_backend": True,
+                              "read_cache_bytes": 0},
+            "current_engine": {"metadata": "bbolt", "codec": "raw", "chunk_bytes": 1 << 20,
+                               "meta_processes": 3, "data_processes": 3, "writer_processes_per_stage": 1,
+                               "sync_mode": "backend", "read_cache_bytes": 0, "writeback": False},
+            "alternation": "variant order flips by round and scale; each variant uses a fresh volume and current cluster",
+        },
+        "architecture": {
+            "legacy": "exact pre-distributed commit; native Afero, one process, Local backend, no RF3/Raft/lease/fencing",
+            "current": "current distributed product; three Meta Raft voters, three RF3 Data processes, one SDK writer",
+            "linearization": "legacy local metadata engine vs current Raft-committed metadata and RF3 backend receipts",
+            "comparison_class": "same-host, adapter-normalized end-to-end operation latency and throughput; not an identical code-path A/B",
+            "forbidden_label": "current c=1 must never be called the legacy single-writer implementation",
+        },
+        "comparison_limits": [
+            "The legacy Afero adapter and current SDK expose different clients and confirmation boundaries.",
+            "The legacy process contains one node; the current side intentionally retains three Meta and three Data processes even at c=1.",
+            "Rename/delete path lookup and SDK RPC granularity are not byte-identical and remain explicitly attributed.",
+            "Current sync is adapter-normalized to Lookup + OpenData + Sync(true) + Close; the legacy stage uses open+Sync+Close.",
+            "Reads may consume host page cache. Caches are not dropped globally; alternating order and repeated rounds are the control.",
+            "Current live_process CPU/RSS is summed across owned Gateway/Meta/Data/writer processes and has no per-role split; writer_go is a subset. Legacy exposes only whole-process before/after totals rather than per-stage resources.",
+            "Raft commit and fencing latency are not isolated; all current latency is end-to-end SDK/Gateway/Meta/RF3 work. No network partition or lease takeover is injected.",
+            "The legacy full-volume disk observation and current Data-root checkpoint have different scopes, so the coordinator suppresses a single storage ratio.",
+            "No physical power loss, RAID/EC, cross-host network, or distributed GC behavior is exercised by this comparison.",
+            "The legacy source cannot interoperate with current distributed volumes and is measured on a separate fresh volume.",
+        ],
+        "rounds": [],
+        "stages": [],
+        "correctness": [],
+        "errors": [],
+    }
+
+
+def execute(args, report):
+    run_root = Path(tempfile.mkdtemp(prefix="cpfs-oldcmp-", dir=args.work_root))
+    report["run_root"] = str(run_root)
+    (run_root / "home").mkdir()
+    legacy, current, provenance = (
+        report["legacy_source"], report["current_source"], report["provenance"]
+    )
+    legacy_rounds = []
+    current_rounds = []
+    current_binary_hashes = set()
+    current_client_hashes = set()
+
+    try:
+        binary = build_legacy(run_root, legacy, provenance, args)
+        report["legacy_binary"] = binary
+        report["pair_order"] = []
+        for round_index in range(args.rounds):
+            for scale_index, scale in enumerate(args.scales):
+                order = ("legacy", "current") if (round_index + scale_index) % 2 == 0 else ("current", "legacy")
+                report["pair_order"].append({
+                    "round": round_index + 1,
+                    "scale": scale,
+                    "order": list(order),
+                })
+                eprint(f"round {round_index + 1}/{args.rounds} scale={scale} order={order[0]}->{order[1]}")
+                for variant in order:
+                    started = time.time()
+                    if variant == "legacy":
+                        entry = run_legacy(run_root, round_index, scale, binary, args)
+                        legacy_rounds.append(summarize_round(entry, legacy=True))
+                    else:
+                        entry = run_current(run_root, round_index, scale, current, provenance, args)
+                        current_binary_hashes.add(entry["binary_sha256"])
+                        current_client_hashes.add(entry["client_sha256"])
+                        current_rounds.append(summarize_round(entry, legacy=False))
+                        if not args.keep_current_work:
+                            raw = entry.get("raw_work_directory")
+                            if raw:
+                                candidate = Path(raw).resolve()
+                                if candidate.is_dir() and str(candidate).startswith(str(run_root.resolve()) + os.sep):
+                                    shutil.rmtree(candidate)
+                    eprint(f"  {variant}: {time.time() - started:.1f}s")
+        if len(current_binary_hashes) != 1 or len(current_client_hashes) != 1:
+            raise CompareError(
+                f"current build hashes changed across rounds: binaries={sorted(current_binary_hashes)} "
+                f"clients={sorted(current_client_hashes)}"
+            )
+        report["current_product_binary_sha256"] = next(iter(current_binary_hashes))
+        report["current_client_binary_sha256"] = next(iter(current_client_hashes))
+        report["rounds"] = {
+            "legacy": legacy_rounds,
+            "current": current_rounds,
+        }
+        merged_rounds = merge_round_records(legacy_rounds, current_rounds)
+        report["stages"] = aggregate(merged_rounds, args.scales)
+        report["storage_observation"] = storage_observation(merged_rounds)
+        report["correctness"] = correctness_checks(report)
+        report["success"] = True
+        report["status"] = "pass"
+    except BaseException as exc:
+        report["success"] = False
+        report["status"] = "fail"
+        report["errors"].append(f"{type(exc).__name__}: {exc}")
+        raise
+    finally:
+        report["finished_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        report["wall_seconds"] = round(time.time() - float(report["started_unix_seconds"]), 6)
+        write_json_no_replace(args.output, report)
+        eprint(f"report: {args.output}")
+    return report
+
+
+def merge_round_records(legacy_rounds, current_rounds):
+    grouped = {}
+    for item in legacy_rounds:
+        grouped.setdefault((item["round"], item["scale"]), {})["legacy"] = item
+    for item in current_rounds:
+        grouped.setdefault((item["round"], item["scale"]), {})["current"] = item
+    merged = []
+    for key, value in sorted(grouped.items()):
+        if "legacy" not in value or "current" not in value:
+            raise CompareError(f"unpaired round/scale {key}")
+        merged.append(value)
+    return merged
+
+
+def correctness_checks(report):
+    checks = [
+        "every recorded legacy and current report has success=true",
+        "each measured action/scale has exactly one c=1 stage in every paired round",
+        "legacy full-payload checks and current sampled payload checks succeeded",
+        "current product and client binaries retained one SHA-256 each across all rounds",
+        "every run used a fresh volume/root and a fresh current cluster directory",
+        "source commits and trees were clean before execution",
+    ]
+    for row in report.get("stages") or []:
+        if row["legacy"]["operations"] != row["current"]["operations"] and row["action"] != "list":
+            raise CompareError(
+                f"operation count mismatch {row['action']} n={row['scale']}: "
+                f"{row['legacy']['operations']} != {row['current']['operations']}"
+            )
+        if row["action"] in {"random_read", "random_write", "write", "append"}:
+            lb = max(row["legacy"]["bytes"])
+            cb = max(row["current"]["bytes"])
+            if lb != cb:
+                raise CompareError(
+                    f"timed payload mismatch {row['action']} n={row['scale']}: {lb} != {cb}"
+                )
+    return checks
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    report = preflight(args)
+    if not args.execute:
+        write_json_no_replace(args.output, report)
+        eprint("dry-run complete; no benchmark, FUSE, RAID, or cluster processes were started")
+        eprint(f"plan: {args.output}")
+        return 0
+    execute(args, report)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

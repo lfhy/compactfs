@@ -2,6 +2,8 @@
 
 继承[根开发约定](../AGENTS.md)。这里是开发工具，不参与产品运行依赖。
 
+2026-11-23 旧单 Writer 对比工具：`benchmark-singlewriter.go` 是同一 Native Afero workload，只由协调器针对精确 pre-distributed `f761ef6` 编译为 legacy 产物；`benchmark-multiwriter.py --profile oldcmp` 是当前三 Meta/三 Data 分布式产品的单 SDK writer，不得改称旧实现。`compare-old-singlewriter.py` 默认 dry-run，验证旧提交不含 `fs/cluster`、首分布式后代/当前 server 存在、两个来源 tree/clean/detached 和 tracked harness SHA，再交替执行按 scale 的新卷/新集群轮次，输出 exact percentile、IOPS、MiB/s、CPU/RSS/GC 和独立 usage checkpoint；拒绝覆盖报告和 `/data1`。当前侧 `sync_reopen` 把 Lookup+OpenData+`Sync(true)`+Close 放进单个计时操作；flat dataset 的 rename/delete 使用 `mutationName` 保留 `<dataset>-f...` 身份，setup cleanup 只删除仍存活的数据集，并在删除 data/written 前捕获与旧侧最终命名空间状态对应的 Data backend usage。旧卷（含 bbolt/Local）与当前三个 RF3 Data object root 的磁盘 scope 不同，报告必须 suppress 单一物理占用比率。首次空窗真实跑前只能称 harness，不是性能结果；详见[对比说明](../docs/old-singlewriter-comparison.md)。静态回归是 `PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/benchmark-multiwriter_test.py`、`scripts/compare-old-singlewriter_test.py` 和两个 Go `//go:build ignore` helper 的目标 `go test`，不启动集群。
+
 > 2026-11-23 NBD runner 后续补充：`verify-nbd-e2e_test.py` 当前为 20 项；构建改从一次性 shared clone 获取 Go VCS stamp，server 启动轮询子进程完成 exec 后再核对 PGID/期望可见 argv（忽略 `/proc` 不保留的空参数），停止 server 后不再要求活动 `connections` 仍为 4，而以 requests/write bytes/flushes/trims/errors 判定。
 
 > 2026-11-23 VM runner 实跑补充：QEMU 10.1 不接受 `-drive` 的 qcow2 块驱动选项 `serial=`；当前 argv 使用 `if=none,id=cpfsdisk`，再由 `virtio-blk-pci,drive=cpfsdisk,serial=...` 暴露 owned serial。guest 内装入产品/helper 后必须 `sync -f` 工具目录再启动 helper，否则硬复位可丢弃未同步的工具页缓存。两次真实失败报告原样保留；修正后的干净 `ea1a7c6` 已完成三轮 PASS，`success=true`、`failures=[]`、`cleanup.safe=true`，详见[证据](../docs/vm-hardreset-ea1a7c6.md)。当前 28 项静态测试覆盖新 argv 与同步顺序。
