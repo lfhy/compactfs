@@ -49,6 +49,7 @@ ACTIONS = (
 )
 CURRENT_ACTION_ALIASES = {"sync_reopen": "sync"}
 REPORT_VERSION = 1
+NANOSECONDS_PER_SECOND = 1_000_000_000
 
 
 class CompareError(RuntimeError):
@@ -118,6 +119,72 @@ def write_json_no_replace(path, value):
         os.fsync(directory)
     finally:
         os.close(directory)
+
+
+def format_utc_nanoseconds(unix_ns):
+    """Format a Unix-nanosecond instant as RFC3339 UTC with nine digits."""
+    seconds, nanoseconds = divmod(int(unix_ns), NANOSECONDS_PER_SECOND)
+    prefix = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(seconds))
+    return f"{prefix}.{nanoseconds:09d}Z"
+
+
+def utc_now_nanoseconds():
+    return format_utc_nanoseconds(time.time_ns())
+
+
+def copy_file_no_replace(source, destination, expected_sha256):
+    """Atomically retain a regular file without following either endpoint."""
+    source = Path(source)
+    destination = Path(destination)
+    if destination.exists() or destination.is_symlink():
+        raise CompareError(f"refusing to overwrite retained artifact: {destination}")
+    if not destination.parent.is_dir():
+        raise CompareError(f"retained artifact parent must already exist: {destination.parent}")
+    if source.is_symlink():
+        raise CompareError(f"refusing to retain a symlink: {source}")
+    temporary = destination.parent / f".{destination.name}.part-{os.getpid()}"
+    source_descriptor = os.open(source, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        destination_descriptor = os.open(
+            temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600
+        )
+        digest = hashlib.sha256()
+        try:
+            with os.fdopen(source_descriptor, "rb") as source_stream, \
+                    os.fdopen(destination_descriptor, "wb") as destination_stream:
+                source_descriptor = None
+                destination_descriptor = None
+                for block in iter(lambda: source_stream.read(1 << 20), b""):
+                    digest.update(block)
+                    destination_stream.write(block)
+                destination_stream.flush()
+                os.fchmod(destination_stream.fileno(), 0o755)
+                os.fsync(destination_stream.fileno())
+            observed_sha256 = digest.hexdigest()
+            if observed_sha256 != expected_sha256:
+                raise CompareError(
+                    f"retained artifact SHA-256 mismatch: {observed_sha256} != {expected_sha256}"
+                )
+            os.link(temporary, destination)
+            os.unlink(temporary)
+            directory = os.open(
+                destination.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+            )
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        except BaseException:
+            for candidate in (temporary, destination):
+                try:
+                    candidate.unlink()
+                except FileNotFoundError:
+                    pass
+            raise
+    finally:
+        if source_descriptor is not None:
+            os.close(source_descriptor)
+    return destination
 
 
 def parse_scales(value):
@@ -392,17 +459,23 @@ def verify_provenance(args):
         )
     current_harness = args.current_source / "scripts" / "benchmark-multiwriter.py"
     current_client = args.current_source / "scripts" / "benchmark-multiwriter-client.go"
-    for path in (harness_go, current_harness, current_client):
+    coordinator_file = Path(__file__).resolve()
+    source_coordinator = args.current_source / "scripts" / "compare-old-singlewriter.py"
+    for path in (harness_go, current_harness, current_client, source_coordinator):
         if not path.is_file() or path.is_symlink():
             raise CompareError(f"required harness file is absent or is a symlink: {path}")
     if sha256_file(coordinator_harness) != sha256_file(harness_go):
         raise CompareError("coordinator harness SHA-256 differs from the current source harness")
+    coordinator_sha256 = sha256_file(coordinator_file)
+    if coordinator_sha256 != sha256_file(source_coordinator):
+        raise CompareError("running coordinator differs from the fixed current-source coordinator")
     if '"oldcmp"' not in current_harness.read_text(errors="replace"):
         raise CompareError("current benchmark does not contain the oldcmp c=1 profile")
     if '"sync_reopen"' not in current_client.read_text(errors="replace"):
         raise CompareError("current benchmark client does not contain sync_reopen")
     for relative in ("scripts/benchmark-singlewriter.go", "scripts/benchmark-multiwriter.py",
-                     "scripts/benchmark-multiwriter-client.go"):
+                     "scripts/benchmark-multiwriter-client.go",
+                     "scripts/compare-old-singlewriter.py"):
         if relative not in git(args.current_source, "ls-files", relative):
             raise CompareError(f"{relative} is not tracked by current source")
 
@@ -418,6 +491,10 @@ def verify_provenance(args):
         "harness_go_sha256": sha256_file(harness_go),
         "current_benchmark_sha256": sha256_file(current_harness),
         "current_client_sha256": sha256_file(current_client),
+        "coordinator_path": str(coordinator_file),
+        "coordinator_sha256": coordinator_sha256,
+        "coordinator_cwd": str(Path.cwd().resolve()),
+        "coordinator_argv": [str(value) for value in sys.argv],
     }
 
 
@@ -827,6 +904,10 @@ def run_current(work, round_index, scale, current, provenance, args):
     actual_client_sha256 = sha256_file(actual_client)
     if actual_client_sha256 != current_environment.get("client_sha256"):
         raise CompareError("current client SHA-256 differs from the report")
+    retained_client = directory / "bin" / "compactfs-multiwriter-client"
+    copy_file_no_replace(actual_client, retained_client, actual_client_sha256)
+    if sha256_file(retained_client) != actual_client_sha256:
+        raise CompareError("retained current client SHA-256 differs from the source")
     revalidate_source(args, current, "current")
     return {
         "variant": "current",
@@ -842,6 +923,8 @@ def run_current(work, round_index, scale, current, provenance, args):
         "raw_work_directory": str(fresh_work),
         "binary_sha256": actual_binary_sha256,
         "client_sha256": actual_client_sha256,
+        "client_retained_path": str(retained_client),
+        "client_retained_sha256": actual_client_sha256,
         "binary_source_commit": current["commit"],
         "binary_source_tree": current["tree"],
         "harness_source_sha256": provenance["current_benchmark_sha256"],
@@ -1016,6 +1099,8 @@ def summarize_round(entry, *, legacy):
         ),
         "binary_sha256": entry.get("binary_sha256"),
         "client_binary_sha256": entry.get("client_sha256"),
+        "client_binary_path": entry.get("client_retained_path"),
+        "client_binary_retained_sha256": entry.get("client_retained_sha256"),
         "harness_source_sha256": entry.get("harness_source_sha256"),
         "binary_source_commit": entry.get("binary_source_commit"),
         "binary_source_tree": entry.get("binary_source_tree"),
@@ -1167,7 +1252,7 @@ def aggregate(rounds, scales):
 
 
 def preflight(args):
-    provenance_started = time.time()
+    provenance_started_ns = time.time_ns()
     legacy, current, provenance = verify_provenance(args)
     environment = environment_record(args)
     return {
@@ -1175,8 +1260,8 @@ def preflight(args):
         "kind": "compactfs-legacy-singlewriter-vs-distributed-c1",
         "status": "planned_dry_run" if not args.execute else "running",
         "success": None,
-        "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(provenance_started)),
-        "started_unix_seconds": provenance_started,
+        "started_utc": format_utc_nanoseconds(provenance_started_ns),
+        "started_unix_seconds": provenance_started_ns / NANOSECONDS_PER_SECOND,
         "legacy_source": legacy,
         "current_source": current,
         "provenance": provenance,
@@ -1287,8 +1372,11 @@ def execute(args, report):
         report["errors"].append(f"{type(exc).__name__}: {exc}")
         raise
     finally:
-        report["finished_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        report["wall_seconds"] = round(time.time() - float(report["started_unix_seconds"]), 6)
+        finished_ns = time.time_ns()
+        report["finished_utc"] = format_utc_nanoseconds(finished_ns)
+        report["wall_seconds"] = round(
+            finished_ns / NANOSECONDS_PER_SECOND - float(report["started_unix_seconds"]), 6
+        )
         write_json_no_replace(args.output, report)
         eprint(f"report: {args.output}")
     return report

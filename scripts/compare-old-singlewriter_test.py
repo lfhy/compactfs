@@ -4,8 +4,10 @@
 import importlib.util
 import io
 import contextlib
+import hashlib
 import json
 from pathlib import Path
+import stat
 import tempfile
 import types
 import unittest
@@ -268,6 +270,8 @@ class ProvenanceTest(unittest.TestCase):
 
         entry["variant"] = "current"
         entry["client_sha256"] = "6" * 64
+        entry["client_retained_path"] = "/tmp/client-retained"
+        entry["client_retained_sha256"] = "6" * 64
         entry["report"] = {
             "success": True,
             "stages": [{
@@ -284,7 +288,61 @@ class ProvenanceTest(unittest.TestCase):
         current = COMPARE.summarize_round(entry, legacy=False)
         self.assertEqual(current["binary_sha256"], "2" * 64)
         self.assertEqual(current["client_binary_sha256"], "6" * 64)
+        self.assertEqual(current["client_binary_path"], "/tmp/client-retained")
+        self.assertEqual(current["client_binary_retained_sha256"], "6" * 64)
         self.assertIn(("sync", 1000), current["stages"])
+
+
+class ArtifactRetentionTest(unittest.TestCase):
+    def test_utc_formatter_preserves_nine_digits(self):
+        self.assertEqual(
+            COMPARE.format_utc_nanoseconds(1_770_000_000_123_456_789),
+            "2026-02-02T02:40:00.123456789Z",
+        )
+
+    def test_client_copy_is_exact_executable_and_no_replace(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "client"
+            body = b"current-client-elf\n"
+            source.write_bytes(body)
+            expected = hashlib.sha256(body).hexdigest()
+            destination = root / "bin" / "client"
+            destination.parent.mkdir()
+
+            COMPARE.copy_file_no_replace(source, destination, expected)
+
+            self.assertEqual(destination.read_bytes(), body)
+            self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o755)
+            self.assertEqual(sorted(path.name for path in destination.parent.iterdir()),
+                             ["client"])
+            with self.assertRaisesRegex(COMPARE.CompareError, "refusing to overwrite"):
+                COMPARE.copy_file_no_replace(source, destination, expected)
+
+    def test_client_copy_rejects_mismatch_without_publishing(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "client"
+            source.write_bytes(b"current-client-elf\n")
+            destination = root / "client.retained"
+            with self.assertRaisesRegex(COMPARE.CompareError, "SHA-256 mismatch"):
+                COMPARE.copy_file_no_replace(source, destination, "0" * 64)
+            self.assertFalse(destination.exists())
+            self.assertEqual(sorted(path.name for path in root.iterdir()), ["client"])
+
+    def test_client_copy_rejects_symlink_source(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            target = root / "target"
+            target.write_bytes(b"current-client-elf\n")
+            source = root / "client"
+            source.symlink_to(target)
+            with self.assertRaisesRegex(COMPARE.CompareError, "refusing to retain a symlink"):
+                COMPARE.copy_file_no_replace(
+                    source,
+                    root / "client.retained",
+                    hashlib.sha256(target.read_bytes()).hexdigest(),
+                )
 
     def test_public_round_summary_is_json_serializable(self):
         entry = {

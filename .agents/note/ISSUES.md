@@ -28,7 +28,7 @@
 
 - 2026-11-23 Gate 已移出 `s.mu`，但 `Server.handle` 仍在同一状态锁内覆盖元数据、句柄、direct 控制及 Store/Raft/Sync 路径；跨 inode 的 placement allocation/key lock 和 Authority 全局提交 gate 仍会串行。新增测试只证明 Gate 等待不阻塞状态表，不能外推为整体并发扩展或吞吐改善。
 
-- 2026-11-23 old/current 正式 3×3 不是 PASS：独立 verifier 输出 `INCOMPLETE`。实际跑完的 18 份 raw 和生产者报告支持 SHA/计数/抽样/清理检查，但 r2 n=10000、r3 n=1000、r3 n=100000 的整秒 current 时间与被报告为纳秒的 legacy 时间既不能证明先后也不能证明重叠；`alternating_pair_order=false`、`proof_qualified=false`。producer 未发布 coordinator SHA/argv，因此 provenance 为 `unproven`；current client ELF 随 work 目录删除，状态为 `not_rehashable`。100k 数值只能用于 pprof/优化定位，不能作为正式旧/当前对比或回归结论；后续必须新 clean HEAD 纳秒重跑，不得改写原 artifact。详见[非合格资格](../../docs/old-singlewriter-formal-3x3-incomplete-20261123.md)。
+- 2026-11-23 old/current 正式 3×3 不是 PASS：独立 verifier 输出 `INCOMPLETE`。实际跑完的 18 份 raw 和生产者报告支持 SHA/计数/抽样/清理检查，但 r2 n=10000、r3 n=1000、r3 n=100000 的整秒 current 时间与被报告为纳秒的 legacy 时间既不能证明先后也不能证明重叠；`alternating_pair_order=false`、`proof_qualified=false`。producer 未发布 coordinator SHA/argv，因此 provenance 为 `unproven`；current client ELF 随 work 目录删除，状态为 `not_rehashable`。100k 数值只能用于 pprof/优化定位，不能作为正式旧/当前对比或回归结论；后续必须新 clean HEAD 纳秒重跑，不得改写原 artifact。对比/验证脚本已在 2026-11-24 加固为纳秒、coordinator SHA/cwd/argv 绑定和 client ELF 保留，但历史证据仍按原边界保存；详见[非合格资格](../../docs/old-singlewriter-formal-3x3-incomplete-20261123.md)与[工具加固](../../docs/old-singlewriter-provenance-hardening-20261124.md)。
 
 - 2026-11-23 `/data1` 六个 worktree 的清理是跨盘可恢复迁移，不是物理擦除：归档和 restore 副本都位于 disk4，仍占用约589,520,896 B；设备丢失会同时失去这两个副本。活动扫描只覆盖当前 mount namespace 可达 FD/进程/挂载，不能排除其他 namespace、非主线程私有 fd、源外 unlink 硬链接或检查后的新引用。报告中的 `CLEANUP-RESULT.sha256sums_ok=8132` 是最终四个 archive record 加入前的快照；独立复核当前 `SHA256SUMS` 为8,136/8,136 OK。详见[迁移报告](../../docs/data1-six-worktree-relocation-20261123T123733Z.md)。
 

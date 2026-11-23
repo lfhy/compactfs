@@ -23,7 +23,8 @@ CURRENT_COMMIT = "a" * 40
 CURRENT_TREE = "b" * 40
 FAKE_HARNESS = "c" * 64
 LEGACY_HARNESS = "d" * 64
-CLIENT_SHA = "e" * 64
+CLIENT_FIXTURE_BODY = b"current client fixture ELF\n"
+CLIENT_SHA = hashlib.sha256(CLIENT_FIXTURE_BODY).hexdigest()
 CURRENT_SOURCE_PATH = ""
 LEGACY_SOURCE_PATH = ""
 CURRENT_CLIENT_SOURCE_SHA = "f" * 64
@@ -728,9 +729,13 @@ def public_row(variant, round_number, scale, source, raw,
             item for item in raw_report["usage_checkpoints"]
             if item["label"] == f"oldcmp-c1-n{scale}-legacy-equivalent"
         )
+        retained_client = (pathlib.Path(raw["report_path"]).parent /
+                           "bin" / "compactfs-multiwriter-client")
         row.update({
             "binary_sha256": product_sha,
             "client_binary_sha256": CLIENT_SHA,
+            "client_binary_path": str(retained_client),
+            "client_binary_retained_sha256": CLIENT_SHA,
             "summary_path": str(raw["summary_path"]),
             "summary_sha256": raw["summary_sha256"],
             "manifest_path": str(raw["manifest_path"]),
@@ -787,6 +792,8 @@ def build_fixture(root):
             current_dir.mkdir(parents=True)
             slot_product = write_bytes(current_dir / "bin" / "compactfs",
                                        product.read_bytes())
+            write_bytes(current_dir / "bin" / "compactfs-multiwriter-client",
+                        CLIENT_FIXTURE_BODY)
             raw_by_variant["current"][(round_number, scale)] = current_raw(
                 scale,
                 round_number,
@@ -834,6 +841,25 @@ def build_fixture(root):
                 "allocated_bytes": 1, "apparent_bytes": 1, "objects": 1,
             },
         })
+    final_path = root / "compare.json"
+    coordinator_path = (pathlib.Path(CURRENT_SOURCE_PATH) / "scripts" /
+                        "compare-old-singlewriter.py")
+    coordinator_argv = [
+        str(coordinator_path),
+        "--legacy-source", LEGACY_SOURCE_PATH,
+        "--current-source", CURRENT_SOURCE_PATH,
+        "--legacy-commit", VERIFIER.LEGACY_ROUND_COMMIT,
+        "--work-root", str(root),
+        "--output", str(final_path),
+        "--rounds", "3",
+        "--scales", "1000,10000,100000",
+        "--payload-bytes", "4096",
+        "--append-bytes", "1024",
+        "--verify-every", "64",
+        "--gomaxprocs", "2",
+        "--gogc", "200",
+        "--execute",
+    ]
     final = {
         "version": 1,
         "kind": VERIFIER.FINAL_KIND,
@@ -895,6 +921,12 @@ def build_fixture(root):
                                    "scripts" / "benchmark-singlewriter.go"),
             "current_benchmark_sha256": FAKE_HARNESS,
             "current_client_sha256": CURRENT_CLIENT_SOURCE_SHA,
+            "coordinator_path": str(coordinator_path),
+            "coordinator_sha256": hashlib.sha256(
+                coordinator_path.read_bytes()
+            ).hexdigest(),
+            "coordinator_cwd": str(root),
+            "coordinator_argv": coordinator_argv,
         },
         "legacy_binary": {
             "path": str(helper),
@@ -916,7 +948,6 @@ def build_fixture(root):
         "storage_observation": storage,
         "correctness": [f"fixture correctness {index}" for index in range(10)],
     }
-    final_path = root / "compare.json"
     write_json(final_path, final)
     return final_path, final
 
@@ -964,6 +995,9 @@ class FixtureTest(unittest.TestCase):
 
     def write_final(self, report):
         path = self.root / "mutated.json"
+        argv = report.get("provenance", {}).get("coordinator_argv")
+        if isinstance(argv, list) and "--output" in argv:
+            argv[argv.index("--output") + 1] = str(path)
         write_json(path, report)
 
     def write_current_raw_chain(self, row, raw):
@@ -1009,13 +1043,13 @@ class FixtureTest(unittest.TestCase):
                         ["reconstructed_from_raw"])
         self.assertEqual(
             result["checks"]["source_provenance"]["coordinator"]["sha256"]["status"],
-            "unproven",
+            "verified_from_git_blob",
         )
         self.assertEqual(
             result["checks"]["source_provenance"]["coordinator"]["argv"]["status"],
-            "unproven",
+            "bound_to_final_report",
         )
-        self.assertFalse(
+        self.assertTrue(
             result["checks"]["source_provenance"]["git_blob_bindings_verified"]
         )
         self.assertTrue(
@@ -1031,8 +1065,8 @@ class FixtureTest(unittest.TestCase):
         self.assertTrue(all("work_directory" in item["work_source"]
                             for item in work_contracts))
         self.assertEqual(result["checks"]["binary_identity_chain"]
-                         ["current_client"]["status"], "not_rehashable")
-        self.assertFalse(result["checks"]["binary_identity_chain"]
+                         ["current_client"]["status"], "rehashed")
+        self.assertTrue(result["checks"]["binary_identity_chain"]
                          ["current_client"]["retained"])
         self.assertFalse(result["checks"]["binary_identity_chain"]
                          ["current_client"]["not_rehashable_retained"])
@@ -1252,8 +1286,10 @@ class FixtureTest(unittest.TestCase):
             work = pathlib.Path(raw["work_directory"])
             work.mkdir()
             write_bytes(work / "compactfs-multiwriter-client", client_body)
+            write_bytes(pathlib.Path(row["client_binary_path"]), client_body)
             raw["environment"]["client_sha256"] = client_sha
             row["client_binary_sha256"] = client_sha
+            row["client_binary_retained_sha256"] = client_sha
             self.write_current_raw_chain(row, raw)
         report["current_client_binary_sha256"] = client_sha
         self.write_final(report)
@@ -1278,6 +1314,35 @@ class FixtureTest(unittest.TestCase):
                 "requires the retained current client ELF"):
             self.verify(keep_current_work=True,
                         report_path=self.root / "mutated.json")
+
+    def test_missing_retained_client_cannot_qualify(self):
+        report = copy.deepcopy(self.report)
+        for row in report["rounds"]["current"]:
+            row["client_binary_path"] = None
+            row["client_binary_retained_sha256"] = None
+        self.write_final(report)
+        result = self.verify(report_path=self.root / "mutated.json")
+        self.assertFalse(result["success"])
+        self.assertEqual(result["status"], "incomplete")
+        self.assertTrue(any(
+            "client ELF was not retained" in field
+            for field in result["checks"]["raw_to_final_numeric_chain"][
+                "proof_degraded_fields"
+            ]
+        ))
+
+    def test_retained_client_path_must_stay_in_round_slot(self):
+        report = copy.deepcopy(self.report)
+        row = report["rounds"]["current"][0]
+        outside_client = (pathlib.Path(row["report_path"]).parent /
+                          "outside-client")
+        write_bytes(outside_client, CLIENT_FIXTURE_BODY)
+        row["client_binary_path"] = str(outside_client)
+        self.write_final(report)
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError,
+                "expected round-slot artifact"):
+            VERIFIER.verify(self.root / "mutated.json", runtime_probe=False)
 
     def test_raw_work_directory_cannot_escape_its_slot_work_root(self):
         report = copy.deepcopy(self.report)
@@ -1398,7 +1463,7 @@ class FixtureTest(unittest.TestCase):
         self.assertTrue(any("cannot be proven at recorded precision" in item
                             for item in proof["degraded_fields"]))
 
-    def test_coordinator_provenance_is_reported_but_never_invented(self):
+    def test_coordinator_provenance_is_bound_to_the_final_report(self):
         report = copy.deepcopy(self.report)
         report["provenance"]["coordinator_sha256"] = "0" * 64
         self.write_final(report)
@@ -1407,23 +1472,43 @@ class FixtureTest(unittest.TestCase):
                 "coordinator_sha256 does not match"):
             VERIFIER.verify(self.root / "mutated.json", runtime_probe=False)
 
-        verified = copy.deepcopy(self.report)
-        coordinator_path = (pathlib.Path(CURRENT_SOURCE_PATH) / "scripts" /
-                            "compare-old-singlewriter.py")
-        verified["provenance"]["coordinator_sha256"] = hashlib.sha256(
-            coordinator_path.read_bytes()
-        ).hexdigest()
-        verified["provenance"]["coordinator_argv"] = ["fixture-coordinator"]
-        self.write_final(verified)
-        result = self.verify(report_path=self.root / "mutated.json")
+        mismatched = copy.deepcopy(self.report)
+        mismatched["provenance"]["coordinator_argv"][
+            mismatched["provenance"]["coordinator_argv"].index("--scales") + 1
+        ] = "1000,10000"
+        self.write_final(mismatched)
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError,
+                "coordinator --scales does not match"):
+            VERIFIER.verify(self.root / "mutated.json", runtime_probe=False)
+
+        result = self.verify()
         coordinator = result["checks"]["source_provenance"]["coordinator"]
         self.assertEqual(coordinator["sha256"]["status"],
                          "verified_from_git_blob")
         self.assertEqual(coordinator["argv"]["status"],
-                         "reported_not_independently_bound")
+                         "bound_to_final_report")
+        self.assertIn("--current-source", coordinator["argv"]["bound_fields"])
         self.assertTrue(
             result["checks"]["source_provenance"]["git_blob_bindings_verified"]
         )
+
+    def test_missing_coordinator_provenance_cannot_qualify(self):
+        report = copy.deepcopy(self.report)
+        del report["provenance"]["coordinator_sha256"]
+        del report["provenance"]["coordinator_argv"]
+        del report["provenance"]["coordinator_cwd"]
+        self.write_final(report)
+        result = self.verify(report_path=self.root / "mutated.json")
+        self.assertFalse(result["success"])
+        self.assertEqual(result["status"], "incomplete")
+        degraded = result["checks"]["raw_to_final_numeric_chain"][
+            "proof_degraded_fields"
+        ]
+        self.assertTrue(any("coordinator SHA-256" in field
+                            for field in degraded))
+        self.assertTrue(any("coordinator argv" in field
+                            for field in degraded))
 
     def test_fixed_source_checkout_head_cannot_diverge(self):
         run_git(pathlib.Path(CURRENT_SOURCE_PATH), "checkout", "-q", "--detach",

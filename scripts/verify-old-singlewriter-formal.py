@@ -1077,11 +1077,13 @@ def reconstruct_pair_order(
         for raw_round in raw_rounds.values()
     }
     quantization_note = (
-        "The current benchmark emits whole-second UTC while the legacy helper "
-        "emits nanoseconds. An order is accepted only when one finish upper "
-        "bound precedes the other recorded start; definite overlap fails, while "
-        "timestamp quantization that proves neither order nor overlap degrades "
-        "the proof instead of accepting the declared pair_order."
+        "The verifier classifies intervals using the precision actually "
+        "recorded by each raw producer. Current producers emit nanoseconds, "
+        "while historical reports may contain whole-second UTC. An order is "
+        "accepted only when one finish upper bound precedes the other recorded "
+        "start; definite overlap fails, while quantization that proves neither "
+        "order nor overlap degrades the proof instead of accepting the declared "
+        "pair_order."
     )
     if degraded:
         return {
@@ -1108,8 +1110,106 @@ def reconstruct_pair_order(
 
 
 
+COORDINATOR_VALUE_ARGUMENTS = {
+    "--legacy-source", "--current-source", "--legacy-commit", "--work-root",
+    "--output", "--rounds", "--scales", "--payload-bytes", "--append-bytes",
+    "--verify-every", "--gomaxprocs", "--gogc", "--cpu-list",
+    "--min-free-gib", "--stage-timeout", "--max-total-hours",
+}
+COORDINATOR_FLAG_ARGUMENTS = {
+    "--execute", "--allow-nondetached", "--allow-any-work-root",
+    "--keep-current-work",
+}
+
+
+def parse_coordinator_argv(argv: list[str]) -> dict[str, Any]:
+    parsed: dict[str, Any] = {}
+    index = 1
+    while index < len(argv):
+        token = argv[index]
+        require(isinstance(token, str) and token.startswith("--"),
+                "provenance.coordinator_argv contains a non-option token")
+        name, separator, inline_value = token.partition("=")
+        if name in COORDINATOR_FLAG_ARGUMENTS:
+            require(not separator, f"flag argument takes no value: {name}")
+        elif name in COORDINATOR_VALUE_ARGUMENTS:
+            if not separator:
+                index += 1
+                require(index < len(argv), f"coordinator argument lacks a value: {name}")
+                inline_value = argv[index]
+        else:
+            fail(f"unexpected coordinator argument: {name}")
+        require(name not in parsed, f"duplicate coordinator argument: {name}")
+        parsed[name] = True if name in COORDINATOR_FLAG_ARGUMENTS else inline_value
+        index += 1
+    return parsed
+
+
+def resolve_coordinator_path(value: Any, cwd: pathlib.Path, label: str) -> pathlib.Path:
+    require(isinstance(value, str) and value, f"coordinator {label} is missing")
+    path = pathlib.Path(value)
+    return (path if path.is_absolute() else cwd / path).resolve()
+
+
+def bind_coordinator_argv(provenance: dict[str, Any], report: dict[str, Any],
+                          metadata: dict[str, Any], report_path: pathlib.Path) -> set[str]:
+    argv = provenance.get("coordinator_argv")
+    require(isinstance(argv, list) and argv,
+            "provenance.coordinator_argv is missing or empty")
+    require(all(isinstance(item, str) for item in argv),
+            "provenance.coordinator_argv contains a non-string")
+    cwd_value = provenance.get("coordinator_cwd")
+    require(isinstance(cwd_value, str) and cwd_value,
+            "provenance.coordinator_cwd is missing")
+    cwd = pathlib.Path(cwd_value)
+    require(cwd.is_absolute(),
+            "provenance.coordinator_cwd must be absolute")
+    parsed = parse_coordinator_argv(argv)
+    require(parsed.get("--execute") is True,
+            "provenance.coordinator_argv does not contain --execute")
+
+    configuration = report["configuration"]
+    environment = report["environment"]
+    expected_paths = {
+        "--legacy-source": metadata["legacy_source"]["path"],
+        "--current-source": metadata["current_source"]["path"],
+        "--work-root": environment["work_root"],
+        "--output": str(report_path),
+    }
+    for key, expected in expected_paths.items():
+        observed = resolve_coordinator_path(parsed.get(key), cwd, key)
+        require(observed == pathlib.Path(expected).resolve(),
+                f"coordinator {key} does not match the final report")
+
+    expected_values = {
+        "--legacy-commit": LEGACY_ROUND_COMMIT,
+        "--rounds": str(configuration["rounds"]),
+        "--scales": ",".join(str(value) for value in configuration["scales"]),
+        "--payload-bytes": str(configuration["payload_bytes"]),
+        "--append-bytes": str(configuration["append_bytes"]),
+        "--verify-every": str(configuration["verify_every"]),
+        "--gomaxprocs": str(environment["gomaxprocs"]),
+        "--gogc": str(environment["gogc"]),
+    }
+    defaults = {
+        "--legacy-commit": LEGACY_ROUND_COMMIT,
+        "--rounds": "3",
+        "--scales": "1000,10000,100000",
+        "--payload-bytes": "4096",
+        "--append-bytes": "1024",
+        "--verify-every": "64",
+        "--gomaxprocs": "2",
+        "--gogc": "200",
+    }
+    for key, expected in expected_values.items():
+        require(parsed.get(key, defaults[key]) == expected,
+                f"coordinator {key} does not match the final report")
+    return set(expected_paths) | set(expected_values) | {"--execute"}
+
+
 def validate_source_provenance(report: dict[str, Any],
-                               metadata: dict[str, Any]) -> dict[str, Any]:
+                               metadata: dict[str, Any],
+                               report_path: pathlib.Path) -> dict[str, Any]:
     legacy_source = metadata["legacy_source"]
     current_source = metadata["current_source"]
     require(pathlib.Path(legacy_source["path"]).resolve() !=
@@ -1187,6 +1287,7 @@ def validate_source_provenance(report: dict[str, Any],
             observed_first_introduces_cluster,
             "reported first-child fs/cluster fact does not match Git objects")
 
+    coordinator_degraded_fields: set[str] = set()
     coordinator_sha = provenance.get("coordinator_sha256")
     if coordinator_sha is None:
         coordinator_sha_status = "unproven"
@@ -1194,26 +1295,34 @@ def validate_source_provenance(report: dict[str, Any],
             "producer report does not publish provenance.coordinator_sha256; "
             "the verifier does not invent it"
         )
+        coordinator_degraded_fields.add(
+            "producer did not publish a coordinator SHA-256"
+        )
     else:
         require(coordinator_sha == coordinator_source["sha256"],
                 "provenance.coordinator_sha256 does not match its Git blob")
         coordinator_sha_status = "verified_from_git_blob"
         coordinator_sha_detail = "coordinator source bytes were hashed from Git"
     coordinator_argv = provenance.get("coordinator_argv")
+    coordinator_argv_bound_fields: set[str] = set()
     if coordinator_argv is None:
         coordinator_argv_status = "unproven"
         coordinator_argv_detail = (
             "producer report does not publish provenance.coordinator_argv; "
             "the verifier does not reconstruct the invoking command"
         )
+        coordinator_degraded_fields.add(
+            "producer did not publish coordinator argv"
+        )
     else:
-        expect_list(coordinator_argv, "provenance.coordinator_argv")
-        require(all(isinstance(item, str) for item in coordinator_argv),
-                "provenance.coordinator_argv contains a non-string")
-        coordinator_argv_status = "reported_not_independently_bound"
+        coordinator_argv_bound_fields = bind_coordinator_argv(
+            provenance, report, metadata, report_path
+        )
+        coordinator_argv_status = "bound_to_final_report"
         coordinator_argv_detail = (
-            "argv was published by the producer but is not bound to an "
-            "independently observed process invocation"
+            "published argv agrees with the final report's source, work root, "
+            "output, execution matrix and fixed environment; it is not an "
+            "independent kernel process audit"
         )
 
     return {
@@ -1245,8 +1354,10 @@ def validate_source_provenance(report: dict[str, Any],
                 "status": coordinator_argv_status,
                 "detail": coordinator_argv_detail,
                 "reported": coordinator_argv,
+                "bound_fields": sorted(coordinator_argv_bound_fields),
             },
         },
+        "degraded_fields": sorted(coordinator_degraded_fields),
     }
 
 def validate_public_round_row(row: Any, variant: str, round_number: int, scale: int,
@@ -1267,6 +1378,9 @@ def validate_public_round_row(row: Any, variant: str, round_number: int, scale: 
     if variant == "legacy":
         require(row.get("client_binary_sha256") is None,
                 "legacy public round unexpectedly has a client binary")
+        require(row.get("client_binary_path") is None and
+                row.get("client_binary_retained_sha256") is None,
+                "legacy public round unexpectedly has a retained client")
         expect_number(row.get("process_cpu_seconds"), "legacy process_cpu_seconds")
         expect_number(row.get("process_max_rss_bytes"), "legacy process_max_rss_bytes")
         expect_object(row.get("process_gc"), "legacy process_gc")
@@ -1286,6 +1400,13 @@ def validate_public_round_row(row: Any, variant: str, round_number: int, scale: 
                 "legacy sample verification text mismatch")
     else:
         expect_sha(row.get("client_binary_sha256"), "current client_binary_sha256")
+        retained_path = row.get("client_binary_path")
+        if retained_path is not None:
+            require(isinstance(retained_path, str) and retained_path,
+                    "current retained client path is not a non-empty string")
+            require(row.get("client_binary_retained_sha256") ==
+                    row.get("client_binary_sha256"),
+                    "current retained client SHA does not match the bound client SHA")
         regular_file(row.get("manifest_path"), "current raw artifact manifest")
         regular_file(row.get("summary_path"), "current raw summary")
         expect_sha(row.get("manifest_sha256"), "current manifest_sha256")
@@ -1623,22 +1744,36 @@ def validate_current_raw(row: dict[str, Any], round_number: int, scale: int,
     require(client_path.resolve() ==
             (work / "compactfs-multiwriter-client").resolve(),
             "current client ELF is not the runner-built artifact in this work directory")
-    client_state = "not_rehashable"
-    client_retained = client_path.is_file() and not client_path.is_symlink()
+    work_client_retained = client_path.is_file() and not client_path.is_symlink()
     if keep_current_work:
-        require(client_retained,
+        require(work_client_retained,
                 "--keep-current-work requires the retained current client ELF "
                 "to be a regular non-symlink file")
     else:
         require(not client_path.exists(),
                 "current client ELF remains even though its work directory was removed")
-    if client_retained:
+    retained_value = row.get("client_binary_path")
+    if retained_value is not None:
+        retained_path = regular_file(retained_value, "retained current client ELF")
+        expected_retained = (slot / "bin" / "compactfs-multiwriter-client").resolve()
+        require(retained_path.resolve() == expected_retained,
+                "retained current client ELF is not the expected round-slot artifact")
+        require(sha256_file(retained_path) == current_client_sha,
+                "retained current client ELF bytes do not match the final report")
         client_state = "rehashed"
+        client_retained = True
+        record_artifact(artifacts, retained_path, "current_client_elf",
+                        sha256=current_client_sha)
+    elif work_client_retained:
+        client_state = "rehashed"
+        client_retained = True
         require(sha256_file(client_path) == current_client_sha,
                 "current client ELF bytes do not match the final report")
         record_artifact(artifacts, client_path, "current_client_elf",
                         sha256=current_client_sha)
     else:
+        client_state = "not_rehashable"
+        client_retained = False
         record_artifact(artifacts, client_path, "current_client_elf",
                         status="not_rehashable", sha256=current_client_sha)
     runtime_state.setdefault("client_binary_states", set()).add(client_state)
@@ -2325,7 +2460,7 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
     artifacts: dict[tuple[str, str], dict[str, Any]] = {}
     record_artifact(artifacts, report_file, "final_report", sha256=report_digest)
     metadata = validate_final_header(report)
-    source_provenance = validate_source_provenance(report, metadata)
+    source_provenance = validate_source_provenance(report, metadata, report_file)
     validate_pair_order(report)
     run_root_value = report.get("run_root")
     reject_data1(run_root_value, "run_root")
@@ -2447,6 +2582,7 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
 
     pair_proof = reconstruct_pair_order(report, raw_rounds)
     proof_degraded_fields: set[str] = set(pair_proof.get("degraded_fields", []))
+    proof_degraded_fields.update(source_provenance.get("degraded_fields", []))
 
     degraded_fields: set[str] = set()
     for round_number in ROUNDS:
@@ -2482,6 +2618,10 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
             "current client ELF retention state is inconsistent")
     client_retained = next(iter(client_retained_states))
     client_status = "rehashed" if client_states == ["rehashed"] else "not_rehashable"
+    if client_status != "rehashed":
+        proof_degraded_fields.add(
+            "current client ELF was not retained as a rehashable artifact"
+        )
     binary_verification = {
         "legacy_helper": {"status": "rehashed", "sha256": legacy_binary["sha256"]},
         "current_product": {
@@ -2553,7 +2693,7 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
                     source_provenance["coordinator"]["sha256"]["status"] ==
                     "verified_from_git_blob" and
                     source_provenance["coordinator"]["argv"]["status"] ==
-                    "reported_not_independently_bound"
+                    "bound_to_final_report"
                 ),
                 "git_blob_binding_scope": (
                     "current/legacy harness and current client source blobs are "
@@ -2608,10 +2748,10 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
         ),
         "metrics": metrics,
         "limitations": [
-            "This verifier does not rerun the workload and cannot recreate a deleted client ELF.",
-            "Current client ELF bytes are rehashed only when retained below the work directory; otherwise the recorded SHA remains not_rehashable.",
-            "Coordinator SHA/argv fields absent from the producer report are reported as unproven, not inferred from the verifier's own invocation.",
-            "The current raw producer records whole-second start/finish times; pair/round boundaries use that precision instead of assuming sub-second accuracy.",
+            "This verifier does not rerun the workload or recreate an ELF that the producer failed to retain.",
+            "A current client ELF is rehashed only when the producer retained it at the expected per-round slot path; otherwise qualification is degraded.",
+            "Coordinator SHA/argv fields absent from the producer report, or argv not bound to the final report configuration, degrade qualification and are never inferred from the verifier's own invocation.",
+            "Pair and round ordering uses each raw report's recorded timestamp precision; historical whole-second values can degrade even when the workload completed.",
             "Loopback network observations are host-wide counters, not application payload throughput.",
             "The legacy full-volume and current three-Data-root disk scopes are incomparable.",
             "Producer output does not publish per-round or aggregate failures/errors fields; "
