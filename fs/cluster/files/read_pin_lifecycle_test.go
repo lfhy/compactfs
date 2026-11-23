@@ -235,19 +235,33 @@ func readLifecycleAwaitStart(t *testing.T, ch <-chan struct{}) {
 	}
 }
 
-// The blocked Stat never owns s.mu. Thus a held s.mu here belongs to the
-// concurrent lifecycle operation, which cannot pass f.mu until Stat unblocks.
-func readLifecycleAwaitStateLock(t *testing.T, s *Server) {
+// readLifecycleAwaitAdmission observes either a changed session touch or a
+// lifecycle path that holds s.mu while waiting for f.mu. The close path under
+// test releases s.mu and therefore reports the touch; session.close retains
+// the state lock, so a short uninterrupted block is also valid evidence that
+// it has entered the critical section.
+func readLifecycleAwaitAdmission(t *testing.T, s *Server) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
+	var blockedSince time.Time
 	for time.Now().Before(deadline) {
-		if !s.mu.TryLock() {
-			return
+		if s.mu.TryLock() {
+			touched := !s.sessions["session"].touched.IsZero()
+			s.mu.Unlock()
+			if touched {
+				return
+			}
+			blockedSince = time.Time{}
+		} else {
+			if blockedSince.IsZero() {
+				blockedSince = time.Now()
+			} else if time.Since(blockedSince) >= 20*time.Millisecond {
+				return
+			}
 		}
-		s.mu.Unlock()
-		runtime.Gosched()
+		time.Sleep(time.Millisecond)
 	}
-	t.Fatal("lifecycle operation did not reach the state lock")
+	t.Fatal("lifecycle operation did not reach session admission")
 }
 
 func readLifecycleClearTouch(s *Server) {
@@ -287,9 +301,10 @@ func TestReadLifecycleLastHandleClose(t *testing.T) {
 					go func() { readDone <- readLifecycleCall(context.Background(), s, method, q) }()
 					readLifecycleAwaitStart(t, f.started)
 
+					readLifecycleClearTouch(s)
 					closeDone := make(chan readLifecycleResult, 1)
 					go func() { closeDone <- readLifecycleCall(context.Background(), s, closeMethod, q) }()
-					readLifecycleAwaitStateLock(t, s)
+					readLifecycleAwaitAdmission(t, s)
 					f.unblockStat()
 					read := readLifecycleAwaitResult(t, readDone)
 					closed := readLifecycleAwaitResult(t, closeDone)
@@ -602,9 +617,10 @@ func TestReadLifecycleNonfinalHandleStillSyncs(t *testing.T) {
 	readDone := make(chan readLifecycleResult, 1)
 	go func() { readDone <- readLifecycleCall(context.Background(), s, "file.stat", q) }()
 	readLifecycleAwaitStart(t, f.started)
+	readLifecycleClearTouch(s)
 	closeDone := make(chan readLifecycleResult, 1)
 	go func() { closeDone <- readLifecycleCall(context.Background(), s, "file.close_local", q) }()
-	readLifecycleAwaitStateLock(t, s)
+	readLifecycleAwaitAdmission(t, s)
 	f.unblockStat()
 	read, first := readLifecycleAwaitResult(t, readDone), readLifecycleAwaitResult(t, closeDone)
 	if read.err != nil || read.reply.err() != nil || first.err != nil || first.reply.err() != nil {

@@ -41,6 +41,10 @@ type integrationFixture struct {
 }
 
 func newIntegrationFixture(tb testing.TB, root string, staged bool, chunkSize int, history ...bool) *integrationFixture {
+	return newIntegrationFixtureConfigured(tb, root, staged, chunkSize, nil, history...)
+}
+
+func newIntegrationFixtureConfigured(tb testing.TB, root string, staged bool, chunkSize int, configure func(*ServerConfig), history ...bool) *integrationFixture {
 	tb.Helper()
 	objects, err := backend.NewLocal(filepath.Join(root, "objects"))
 	if err != nil {
@@ -79,10 +83,14 @@ func newIntegrationFixture(tb testing.TB, root string, staged bool, chunkSize in
 	if err != nil {
 		tb.Fatal(err)
 	}
-	server, err := NewServer(ServerConfig{FileSystem: storage, Authority: authority, ClusterID: "integration", NodeID: "meta", Keys: map[string]cluster.Identity{
+	serverConfig := ServerConfig{FileSystem: storage, Authority: authority, ClusterID: "integration", NodeID: "meta", Keys: map[string]cluster.Identity{
 		"writer": {Principal: "writer", SecretAccessKey: integrationSecret, Roles: []string{"client"}},
 		"reader": {Principal: "reader", SecretAccessKey: integrationSecret, Roles: []string{"reader"}},
-	}})
+	}}
+	if configure != nil {
+		configure(&serverConfig)
+	}
+	server, err := NewServer(serverConfig)
 	if err != nil {
 		_ = storage.Close()
 		tb.Fatal(err)

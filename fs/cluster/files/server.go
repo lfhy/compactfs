@@ -530,6 +530,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if fileHandleOperation(method) {
 		return s.handleFileOperation(ctx, p, q, method)
 	}
+	if fileCloseOperation(method) {
+		return s.handleFileClose(ctx, p, q, method)
+	}
 	if planHandleOperation(method) {
 		return s.handlePlanOperation(ctx, p, q, method)
 	}
@@ -903,45 +906,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	defer f.mu.Unlock()
 	if strings.HasPrefix(method, "direct.") {
 		return s.directHandle(ctx, p, method, q, f)
-	}
-	switch method {
-	case "file.close", "file.close_local", "file.release":
-		// One shared mutable file survives individual client handles. Close only the
-		// final reference; otherwise sync the requested boundary without invalidating it.
-		var err error
-		if method == "file.release" {
-			var e syscall.Errno
-			if f.refs == 1 {
-				e = f.file.Release(ctx)
-			} else {
-				e = f.file.Flush(ctx)
-			}
-			if e != 0 {
-				err = e
-			}
-
-		} else if f.refs > 1 {
-			err = f.file.Sync(ctx, method == "file.close")
-		} else if method == "file.close" {
-			err = f.file.Close(ctx)
-		} else {
-			err = f.file.CloseLocal(ctx)
-		}
-		if err != nil {
-			return failure(err), nil
-		}
-		s.revokeLeases(q.Handle, "")
-		delete(s.handles, q.Handle)
-		for id, t := range s.plans {
-			if t.handle == q.Handle {
-				delete(s.plans, id)
-			}
-		}
-		f.refs--
-		if f.refs == 0 {
-			delete(s.files, f.file.Inode())
-		}
-		return reply{}, nil
 	}
 	return nil, cluster.Error(cluster.CodeInvalidArgument, "unknown filesystem method")
 }

@@ -73,12 +73,13 @@ func TestReadPinRealRPCFailedCloseRetriesAndReopens(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("real file Stat did not reach the pause")
 	}
+	readLifecycleClearTouch(fixture.server)
 	closeDone := make(chan error, 1)
 	go func() {
 		_, err := writer.call(ctx, "session.close", request{})
 		closeDone <- err
 	}()
-	readLifecycleAwaitStateLock(t, fixture.server)
+	readLifecycleAwaitAdmission(t, fixture.server)
 	unblock()
 	select {
 	case err := <-statDone:

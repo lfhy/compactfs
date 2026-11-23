@@ -27,4 +27,4 @@ CGO_ENABLED=0 GOWORK=off GOMAXPROCS=1 go build -trimpath -o bin/compactfs .  PAS
 
 整仓测试绝大多数包使用 Go 测试缓存，变更包实测 6.406s；race 全包实测 20.020s。为满足 Unix socket 路径长度与 Auth 不接受 symlink 路径，整仓测试在独立 mount namespace 中把本次专用 disk4 临时目录 bind 到短路径，测试后私有挂载卸载成功。最初选择 CPU 96–99 超出当前进程允许的 affinity 导致 race/vet/build 尚未启动，改用允许的 CPU 后才得到以上结果。前述真实 RPC 重开定向测试在普通模式重复 5 次通过。
 
-目前 `file.close*`、`session.close` 仍可能在持 `s.mu` 时直接等待 `f.mu`，等待期间忽略 close 的 context 并可能阻塞其他 inode；底层 `core.File.Stat` 也可能等待自己的操作锁。这是既有、尚待独立修复的取消与可用性边界，本次只证明 Stat 自身在等待服务端锁时能够取消。本文发现的条件 `rename_entry` 对同 inode、零引用缓存对象重复加锁问题已由[独立修复](server-rename-same-inode-20261123.md)处理，不能由本次 Stat 测试掩盖。
+目前 `session.close` 仍可能在持 `s.mu` 时直接等待 `f.mu`，等待期间忽略 close 的 context 并可能阻塞其他 inode；底层 `core.File.Stat` 也可能等待自己的操作锁。`file.close*` 的共享文件锁等待已由[独立修复](server-close-wait-cancellation-20261124.md)改为短锁准入、可取消重试并在每次重试复核 session epoch/handle/file，但取得两把锁后的 core 关闭仍可能不响应 context。本文只证明 Stat 自身在等待服务端锁时能够取消；条件 `rename_entry` 对同 inode、零引用缓存对象重复加锁问题已由[独立修复](server-rename-same-inode-20261123.md)处理，不能由本次 Stat 测试掩盖。

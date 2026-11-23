@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 远端 `file.close`/`file.close_local`/`file.release` 已使用独立短锁准入：等待 `f.mu` 时释放 `s.mu`、响应 context，每次重试复核 session epoch/handle/file；取得两把锁后保持原 core 关闭、失败保留和重试语义。修复前新增真实 RPC 测试在 3.06s 报等待者未释放状态锁；修复后三个方法均验证无关 inode 进展、取消不消费句柄、重试成功和持久正文重开。`fs/cluster/files` 普通 7.996s、目标 race 1.443s、全包 race 25.524s、vet 和 Pure Go build 通过。`session.close`/Quiesce 持状态锁等待文件锁及 core 关闭不响应 context 仍是已知边界；见[记录](../../docs/server-close-wait-cancellation-20261124.md)。
+
 - 本步父提交为 `ea6d9be`，已记录小载荷预检和运行中的 100k 测试；同 inode 条件重命名修复为 `db20639`，历史覆盖更正为 `f891429`，Stat 生命周期修复为 `0fadd6e`，benchmark special-stage 报告修复为 `5b42a67`。真实三 Meta/三 Data、33-stage smoke 曾在隔离 clone 和 disk4 目录运行并检查三件套 SHA，producer success=true/248 个 owned 进程零残留、8 节点/端口独立采样为零；harness dirty，不构成正式性能资格。详见[记录](../../docs/multiwriter-evidence-5098761-interrupted-20261123.md)。
 
 - 2026-11-23 兼容 HTTP 写计划已绑定同一文件服务进程内的 `writeEpoch`：同 inode direct lease 成功建立会更换代次，签票后及完整 body 写入前重验；被拒的未完成计划只在表项指针匹配时回收容量。真实独立 writer 子进程完成 direct 写与 backend Sync 后，旧半包返回 410，三个 Local Data、单 Meta/Bolt 正常关闭重开后内容一致；目标测试 5 次、完整 files race 通过。该代次不持久、只覆盖 direct lease，本地 HTTP 后台写回的元数据提交仍未带持久 admission；客户端把 410 映射成通用错误，尚未解决跨 leader fencing。见[验证边界](../../docs/server-http-write-epoch-20261123.md)。

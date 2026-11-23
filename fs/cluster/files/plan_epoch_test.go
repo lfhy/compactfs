@@ -96,7 +96,7 @@ func TestPendingPlanCannotSurviveFailedSessionClose(t *testing.T) {
 }
 
 func TestWaitingHandleOperationCannotSurviveSessionClose(t *testing.T) {
-	for _, method := range []string{"read.plan", "file.truncate"} {
+	for _, method := range []string{"read.plan", "file.truncate", "file.close_local", "file.close", "file.release"} {
 		for _, failClose := range []bool{false, true} {
 			name := method + "/success"
 			if failClose {
