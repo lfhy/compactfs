@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 `setxattr`/`removexattr` 已移出长 `Server.mu`：短锁完成 closed/quiesce/session/closing/预算、活动 direct lease 探测和 mutation 准入，复制请求后在锁外提交；`meta.Namespace.mutationMu` 仍是单条属性事务原子点，Quiesce/全局同步会排空已准入提交，barrier 期间新 mutation `EBUSY`。真实 WebSocket/Local 测试覆盖阻塞 SetXattr 时无关 create_data、另一 xattr、lookup/getxattr 进展、Quiesce 排空/拒绝与取消重试；目标普通/race 各 5 次由代理与 Root 独立通过，files 全量普通/race、整仓 test/vet/Pure Go build 通过。探测后新到的 direct lease 与已准入 xattr 可重叠，但 direct commit 完整外部版本复核会失败关闭。见[锁边界](../../docs/server-xattr-lock-boundary-20261124.md)。
+
 - 2026-11-24 `create`/`mknod`/`symlink` 已移出长 `Server.mu`：短锁完成 closed/quiesce/session 准入并计入 mutation，锁外由 core namespace 原子提交；Quiesce/filesystem sync 仍排空已准入 create，barrier 期间新 create 返回 `EBUSY`。真实 WebSocket/Local 测试覆盖阻塞 Create 时无关 create_data/symlink/lookup 进展、Quiesce 等待/拒绝和 symlink/char-device 属性；目标 `-count=5` 0.577s、race `-count=5` 1.747s、files 包 7.999s 通过。见[锁边界](../../docs/server-namespace-create-lock-boundary-20261124.md)。
 
 - 2026-11-24 远端 `inode.retain` 已移出长 `Server.mu`：短锁完成 closed/quiesce/session/预算准入并计入 mutation，锁外调用 core RetainInode，发布前再次复核服务、barrier、session epoch/closing/principal 和 reference+handle 预算；失败会关闭新建引用，成功才发布 handle。真实 WebSocket/Local 阻塞测试覆盖无关 CreateData/Lookup 进展、Quiesce 拒绝/排空与发布竞态，未链接 inode 证明弃用引用被再次关闭。目标 `-count=5` 0.067s、race `-count=5` 1.207s、files 包 8.012s 通过。见[锁边界](../../docs/server-inode-retain-lock-boundary-20261124.md)。

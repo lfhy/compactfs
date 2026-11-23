@@ -51,7 +51,7 @@
 - mknod是不可自动重放的writer mutation，CreateDevice按认证namespace及权威Gate保存rdev，reader只能查询。设备inode不允许OpenData、HTTP数据计划或STS；远端只复制设备号，不访问服务端的宿主设备。schema8默认/命名空间协议13/14显式拒绝旧协议。
 - `create`/`mknod`/`symlink` 在短锁 admission 与 `beginMutationLocked` 后移到锁外，仅 core namespace 提交目录项；它们不读取 handle/plan/lease 表。Quiesce 和全局同步会排空在飞提交，barrier 期间新 create 返回 `EBUSY`。见[namespace create 边界](../../../docs/server-namespace-create-lock-boundary-20261124.md)。
 
-- getxattr/listxattr是可重连重试的reader查询；setxattr/removexattr是不可重放的writer操作，按已认证namespace和权威Gate执行，活动direct租约拒绝修改。name/value使用[]byte控制字段和NUL名单，不能以JSON string/map损坏非UTF8；单值及名单最大64KiB，继续保持有界控制消息。security.capability在共享core处拒绝/隐藏，不能从RPC绕过；服务器仍为整卷角色权限，不声称有逐inode POSIX ACL。协议13/14匹配schema8/history07/batch6。
+- getxattr/listxattr是可重连重试的reader查询；setxattr/removexattr是不可重放的writer操作，按已认证namespace和权威Gate执行，活动direct租约拒绝修改。name/value使用[]byte控制字段和NUL名单，不能以JSON string/map损坏非UTF8；单值及名单最大64KiB，继续保持有界控制消息。security.capability在共享core处拒绝/隐藏，不能从RPC绕过；服务器仍为整卷角色权限，不声称有逐inode POSIX ACL。协议13/14匹配schema8/history07/batch6。`setxattr`/`removexattr` 在 `s.mu` 下完成 session、closing、预算、活动 direct lease 探测和 mutation 准入，复制请求字段后锁外提交；`meta.Namespace.mutationMu` 仍是单条属性事务的原子点，Quiesce/全局同步排空已准入提交，barrier 期间新请求 `EBUSY`。探测后新到的 direct lease 与属性提交可重叠，但 direct commit 的完整外部版本复核会拒绝旧基线。见[xattr 锁边界](../../../docs/server-xattr-lock-boundary-20261124.md)。
 
 - `direct.lookup` 每页最多256个 `(RawHash, RawSize)`，scope只能来自认证主体；命中先保留可提交引用，不压缩、不上传。`direct.prepare/publish` 必须返回完整 canonical Ref（包括真实 codec、DataVolumeID、EncodedHash），不能仅比较 descriptor。读取从已批准 inode Ref 经 RAM 卷表派生精确对象，不逐内容查位置库；按健康成员批签后仍优先本 region。租约结束、签票失败、会话和服务关闭释放 RAM reservation；不得持文件服务全局锁等待不可取消的 I/O 清理。定位及容量边界见[DataVolume](../../../docs/data-volume.md)。
 

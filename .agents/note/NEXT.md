@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 `setxattr`/`removexattr` 的状态锁边界已完成。下一步继续处理 `Server.handle` 中仍跨 core/Store/Authority 持 `s.mu` 的 `link`、open/remove/rename/unlink 等 mutation；direct begin/append/commit、session close、全局同步和 Store/Raft 提交保持原门禁，不能把本步的单机并发测试外推为 Fencing 或吞吐证据。
+
 - 2026-11-24 `/data1` 已回收唯一可停用的大型 xfstests 草稿，`/data1` 剩余约 2.174 TB 的主体仍是活动 `datanext2`/`tiered-vgpu` 与受保护模型/FPGA/jcache/media 数据。下一步若还要显著降占用，只能由对应服务所有者停服并批准迁移目标；不得直接删除 archive/restore，也不得把该 1.38 GB 释放外推为 `/data1` 已清空。
 
 - 2026-11-24 `utils/hashicorpraft` adapter 已通过独立复审并提交，下一步不是直接替换生产 Raft，而是先定义 Authority 命令与 snapshot payload 的稳定版本/迁移/回滚，再把 namespace、placement、writerlease participants 接成确定性 FSM；之后必须用真实独立进程覆盖生产启动、leader kill、follower 追赶、snapshot 安装、日志损坏和 watermark。动态 membership、TLS/ACL、source-neutral 旧 weighted journal 迁移仍为硬前置。

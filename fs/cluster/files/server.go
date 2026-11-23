@@ -583,6 +583,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if namespaceCreateOperation(method) {
 		return s.handleNamespaceCreate(ctx, p, q, method)
 	}
+	if xattrOperation(method) {
+		return s.handleXattr(ctx, p, q, method)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -602,14 +605,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	s.touchSession(q.Session, p.ID)
 	fs := s.cfg.FileSystem
 	switch method {
-	case "setxattr", "removexattr":
-		if f := s.files[q.Inode]; f != nil && s.liveLease(f) {
-			return failure(syscall.EAGAIN), nil
-		}
-		if method == "setxattr" {
-			return failure(fs.SetXattr(ctx, q.Inode, string(q.XattrName), q.XattrValue, q.XattrFlags)), nil
-		}
-		return failure(fs.RemoveXattr(ctx, q.Inode, string(q.XattrName))), nil
 	case "link":
 		if f := s.files[q.Inode]; f != nil && s.liveLease(f) {
 			return failure(syscall.EAGAIN), nil
