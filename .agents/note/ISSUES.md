@@ -12,6 +12,8 @@
 
 - 兼容 HTTP `write.plan` 已绑定单服务进程内代次，direct lease 获取后又释放的旧 body 会被拒绝；但代次不持久，普通 HTTP 写/truncate 不更换它，HTTP 写回的后台元数据提交未继承请求的持久 lease admission，不能据此声称跨 leader 持久 fencing。客户端目前把 HTTP 410 映射成通用错误而非 ESTALE；不应自动重放结果未知的写。HTTP GET 已获得计划引用后，session close 也不保证撤回已准入快照。详见[写代次](../../docs/server-http-write-epoch-20261123.md)。
 
+- 2026-11-23 隔离全仓测试在 Array 候选 clone 上遇到两个与 Array 改动无关的时序失败：`TestMetadataReplicaServerAuthenticatedStreamCancelAndReopen` 一次失败；`TestPUTCancelDuringPublicationKeepsProtectedIntent` 在 30 次定向重复中至少一次在取消返回后暂存目录仍有条目（`put_inventory_test.go:446`）。后者已确认是客户端先观察到取消而 HTTP handler 的 defer 清理尚未完成的测试同步假设，改为有界等待 staging 为空，50 次定向重复通过；仍须复现前者，不得删除其断言。
+
 - 本轮停止的 `5098761` evidence 已进入缺少 `setup_only` 的特殊 stage；producer 的成功/失败/fallback 报告均会 KeyError，原始目录须保留，不能构造或冒充缺失报告。脚本修复后需全新隔离重跑，并独立核验进程/监听清理。部分阶段日志不是正式 benchmark PASS。
 
 - 2026-11-23 `read.plan/write.plan` 只拆出兼容 HTTP 计划的 core 读和签票；请求在发布前复核 session/handle/lease，pending buffer 受 MaxPlans 约束。后续已增加独立 writer 子进程与单 Meta/三 Local Data 的进程内代次竞争测试，但 direct lease/Store/Raft、文件关闭、全局 sync 和故障恢复没有因此改变，仍缺干净隔离 before/after、跨 leader 竞争和 current-HEAD 最终回归；目标测试与 disk4 formal evidence 重叠。

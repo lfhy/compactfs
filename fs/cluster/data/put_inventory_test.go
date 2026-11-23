@@ -352,10 +352,7 @@ func TestPUTPublishFailureKeepsProtectedIntentAcrossRestart(t *testing.T) {
 	if _, err := local.Stat(ctx, descriptorKey(tr.Descriptor.ObjectID)); err != nil {
 		t.Fatalf("failed publication dropped descriptor intent: %v", err)
 	}
-	entries, err := os.ReadDir(server.cfg.StagingDir)
-	if err != nil || len(entries) != 0 {
-		t.Fatalf("failed publication leaked staging files: entries=%d err=%v", len(entries), err)
-	}
+	waitStagingEmpty(t, server.cfg.StagingDir)
 
 	httpServer.Close()
 	if err := server.Close(); err != nil {
@@ -391,6 +388,27 @@ func TestPUTPublishFailureKeepsProtectedIntentAcrossRestart(t *testing.T) {
 	}
 	if _, err := reopened.Stat(ctx, descriptorKey(tr.Descriptor.ObjectID)); !errors.Is(err, backend.ErrNotFound) {
 		t.Fatalf("expired descriptor intent remains: %v", err)
+	}
+}
+
+// A canceled client can observe the request context before the HTTP handler's
+// deferred staging cleanup has run. The handler owns that cleanup; wait for
+// its bounded completion instead of treating the scheduler order as a leak.
+func waitStagingEmpty(t *testing.T, dir string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("read staging directory: %v", err)
+		}
+		if len(entries) == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("staging cleanup did not complete: entries=%d", len(entries))
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 
@@ -441,10 +459,7 @@ func TestPUTCancelDuringPublicationKeepsProtectedIntent(t *testing.T) {
 	if _, err := local.Stat(context.Background(), ObjectKey(tr.Descriptor)); !errors.Is(err, backend.ErrNotFound) {
 		t.Fatalf("canceled publication left payload: %v", err)
 	}
-	entries, err := os.ReadDir(server.cfg.StagingDir)
-	if err != nil || len(entries) != 0 {
-		t.Fatalf("canceled publication leaked staging files: entries=%d err=%v", len(entries), err)
-	}
+	waitStagingEmpty(t, server.cfg.StagingDir)
 }
 
 func TestPUTCancelSlowBodyWritesNoIntent(t *testing.T) {
