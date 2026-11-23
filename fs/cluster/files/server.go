@@ -725,7 +725,12 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 				return failure(err), nil
 			}
 		}
-		if dstErr == nil {
+		// A same-inode rename does not replace a separate destination. The
+		// If the source is cached, its lock is already held above: treating it
+		// as a target could close the source and reacquire that mutex.
+		// Still execute the conditional namespace mutation below: preflight
+		// checks alone do not make the requested versions atomic.
+		if dstErr == nil && dst.Inode != source.Inode {
 			if f := s.files[dst.Inode]; f != nil {
 				if s.liveLease(f) {
 					return failure(syscall.EAGAIN), nil

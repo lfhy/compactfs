@@ -4,7 +4,7 @@
 
 - 2026-11-23 `getattr`/`file.stat` 并发末句柄关闭的临时 `refs++` 错误已修复并完成整仓/目标 race 验证；它不解决 `file.close*`/session close 在持 `s.mu` 时阻塞于 `f.mu` 且不响应 context 的既有可用性问题，也不证明真实多节点或掉电恢复。见[生命周期](../../docs/server-stat-lifecycle-20261123.md)。
 
-- 条件 `rename_entry` 若源和目标为同一 inode、`Expected != nil` 且共享文件零引用，目标清理可在仍持源 `f.mu` 时二次锁同一对象而自锁；须单独修复并保留原子 CAS 正确/错误版本判断。普通无条件同路径分支不代表条件路径已安全。
+- 条件 `rename_entry` 若源和目标为同一 inode 且共享文件零引用，旧实现会重复获取源 `f.mu` 自锁；现已修复并经旧代码真实 RPC 超时负控、新代码目标普通/race 验证，仍执行最终 CAS/PathCAS。该回归不证明跨节点网络分区或物理故障；见[记录](../../docs/server-rename-same-inode-20261123.md)。
 
 - 兼容 HTTP `write.plan` 尚未绑定 direct lease 代次：body 延迟时若 direct lease 从获取变为释放，旧计划仍可能随后提交；活动 lease 会阻止提交，但不能据此宣称 lease 更替后的旧 writer 均已 fencing。即便增加进程内代次，HTTP 写回的后台元数据提交也未继承请求的 lease admission，不能据此声称跨 leader 持久 fencing。HTTP GET 已获得计划引用后，session close 也不保证撤回已准入快照。详见[并发边界](../../docs/server-transfer-plan-concurrency-20261123.md)。
 

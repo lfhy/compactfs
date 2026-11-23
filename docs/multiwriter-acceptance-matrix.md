@@ -8,7 +8,7 @@
 
 兼容 HTTP 的 `read.plan/write.plan` 已进一步缩小状态锁，使用 pending 容量、session epoch 和签票后句柄/活动 lease/期限复核；目标全包普通/race、vet 与 Pure Go build 通过。direct/close/全局 sync/命名和 Store/Raft 仍按原门禁；兼容 HTTP 旧计划尚未绑定 lease 代次，不能声称跨 lease 更替具有 durable fencing。受控阻塞诊断有前后对照，但没有正式吞吐 A/B，也不替代真实多进程故障验收。详见[传输计划并发](server-transfer-plan-concurrency-20261123.md)。
 
-`getattr/file.stat` 与最后句柄关闭的临时引用误计已修复：共享 Stat 只在文件锁下执行，真实最后关闭和零引用清理不会因读引用跳过 `Close/Release/CloseLocal`。受控失败/并发回归及真实 HTTP/RPC + Local 重开覆盖了该边界；close 在状态锁内等待文件锁仍不可取消，条件同 inode rename 自锁也须独立修复。详见[生命周期](server-stat-lifecycle-20261123.md)。
+`getattr/file.stat` 与最后句柄关闭的临时引用误计已修复：共享 Stat 只在文件锁下执行，真实最后关闭和零引用清理不会因读引用跳过 `Close/Release/CloseLocal`。受控失败/并发回归及真实 HTTP/RPC + Local 重开覆盖了该边界；close 在状态锁内等待文件锁仍不可取消。条件同 inode rename 的独立自锁现已修复，且仍执行最终事务 CAS，见[回归](server-rename-same-inode-20261123.md)；详见[Stat 生命周期](server-stat-lifecycle-20261123.md)。
 
 `ef98deb` 的 clean detached source 已完成真实串行 strict 双 FUSE 缓存一致性矩阵：独立 Gateway/Auth、三 Meta voter、三 RF3 Data，direct 与 proxy 两套真实挂载；49/49 required checks PASS、1 observational、0 failure，覆盖旧 FD 的外部写/truncate/扩展、rename/unlink/同名重建、双 writer append、不同窗口与重叠窗口，source/binary/harness SHA 前后绑定、cleanup 和 `/cpfs` 不变均有原始 JSON。该证据只升级第 14 项的 strict TTL0 路径，不覆盖正 TTL、本地 cached FUSE、Afero/NBD 外部页失效、跨主机或物理故障；详见[缓存矩阵](multiwriter-cache-consistency-20261123.md)。
 

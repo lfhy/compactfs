@@ -1,8 +1,8 @@
 # 恢复与下一步
 
-- 当前已提交基线 `0fadd6e`；Stat/末句柄关闭修复及报告修复均已独立提交，并保留 `5098761` 失败证据。继续验证条件同 inode rename 自锁修复，保留用户已有四个未提交 benchmark/verifier 文件，不得混入本步。
+- 当前已提交基线 `f891429`；Stat/末句柄关闭修复、报告修复和历史 100k 覆盖更正均已独立提交，并保留 `5098761` 失败证据。完成条件同 inode rename 自锁修复提交后，优先处理兼容 HTTP 写计划跨 direct lease 代次的进程内 fencing；保留用户已有四个未提交 benchmark/verifier 文件，不得混入本步。
 
-- 2026-11-23 Stat 修复之后优先单独修复 `rename_entry` CAS 同 inode/零 refs 目标重复加锁死锁，必须仍执行真实 CAS 版本检查；然后处理兼容 HTTP 旧写计划跨 direct lease 获取/释放的进程内代次拒绝。后者不等于跨 leader 持久 fencing；HTTP 后台写回必须把所有权落实到真实元数据提交或严格模式 fail closed。另行处理 close 持 `s.mu` 等待 `f.mu` 不可取消的问题。
+- 2026-11-23 `rename_entry` CAS 同 inode/零 refs 目标重复加锁修复已验证，必须继续保留真实 CAS 版本检查；下一步处理兼容 HTTP 旧写计划跨 direct lease 获取/释放的进程内代次拒绝。后者不等于跨 leader 持久 fencing；HTTP 后台写回必须把所有权落实到真实元数据提交或严格模式 fail closed。另行处理 close 持 `s.mu` 等待 `f.mu` 不可取消的问题。
 
 - `5098761` 正式 evidence 的 producer 在 special stage 无 `setup_only` 时报告生成必定 KeyError，已停止该次自有 run 并保留工作目录，不能当 PASS。报告修复已提交；需从 clean HEAD 在独立新目录重新运行，并核验全部自有节点/端口退出。100k 指文件/操作数量，不要求大 payload；小 payload 和运行配置必须如实记录，不能混同对象数与字节数。
 

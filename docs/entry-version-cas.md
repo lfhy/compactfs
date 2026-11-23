@@ -23,6 +23,8 @@ type VersionedAccess interface {
 
 `VersionedPathAccess` 在此基础上增加 `RenameEntryPathCAS`/`UnlinkEntryPathCAS`，多接收一组 `[]meta.DentryVersion`。每项记录从根到最终 parent 的一个实际目录 dentry 及其 token；这些比较与最终比较在同一 metadata mutation 中完成。非空列表必须恰好是源、目标最终 parent 的 root-to-parent 链的并集：缺失组件、无关组件、重复、环或与最终 parent 不连通的 token 均返回冲突。
 
+远端条件 rename 即使源与目标指向同一 inode，也必须调用最终 CAS/PathCAS，不能把前置检查视作原子提交；服务端只对不同 inode 的目标执行独立关闭，避免对源文件锁重复加锁。受控竞态与真实 RPC/Local 测试的范围见[同 inode 重命名回归](server-rename-same-inode-20261123.md)。
+
 Afero 具体 `*export/afero.FS` 额外提供：
 
 ```go
