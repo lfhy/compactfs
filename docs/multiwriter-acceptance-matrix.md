@@ -12,6 +12,10 @@
 
 `ef98deb` 的 clean detached source 已完成真实串行 strict 双 FUSE 缓存一致性矩阵：独立 Gateway/Auth、三 Meta voter、三 RF3 Data，direct 与 proxy 两套真实挂载；49/49 required checks PASS、1 observational、0 failure，覆盖旧 FD 的外部写/truncate/扩展、rename/unlink/同名重建、双 writer append、不同窗口与重叠窗口，source/binary/harness SHA 前后绑定、cleanup 和 `/cpfs` 不变均有原始 JSON。该证据只升级第 14 项的 strict TTL0 路径，不覆盖正 TTL、本地 cached FUSE、Afero/NBD 外部页失效、跨主机或物理故障；详见[缓存矩阵](multiwriter-cache-consistency-20261123.md)。
 
+2026-11-24 Array 提交记录补充两项 current-HEAD 证据：①不同 tombstone representation 并存时，Get/Stat/List/Repair/Put/PutImmutable/Delete 全部 fail closed 且不改成员对象，相同部分 Delete tombstone 仍收敛 `ErrNotFound`（真实 Local 全成员顺序矩阵）；②RAID1/RAID5 独立子进程在 primary record 发布、replica 间和 shard Delete 间被 `SIGKILL`，重开后 owner marker 阻止写入、分叉记录不被自动选择，只有停写后人工选择完整代次并显式发布才能 Repair。它们升级第 12 项的 fail-closed 与崩溃后离线恢复，不改变“无 generation/epoch、物理掉电与在线 takeover 未证”的边界；见[记录](array-record-ordering-fail-closed-20261123.md)。
+
+兼容 HTTP 写计划的 410 现在映射为 `errors.Join(syscall.ESTALE, ...)`，上层可把已撤销的陈旧写与普通 HTTP 错误区分；仍不自动重试，也不改变该项非持久、非跨 leader 的结论。真实独立 writer 子进程的半包竞争、后端 Sync 与重开读回仍只覆盖单 Meta/三 Local Data。
+
 `e67b933` 补齐 Authority 块层 `drop-writes-crash-reset` 的 sentinel/fault 效力与 reset 派生证明，Python 67 项和两个 dry-run 通过；真实 loop/dm/ext4 四格矩阵仍未执行。因此第 15/16 项不因该静态门禁升级，Authority/Raft WAL 块层注入继续保持“待真实运行”。详见[证明门禁](authority-block-fsync-proof-20261123.md)。
 
 2026-11-23 旧单 Writer/当前分布式 c=1 的 n=1000 单轮[同机对比 smoke](old-singlewriter-smoke-a896.md)已 PASS；正式 3×3 也已实际完成，但独立 verifier 结论为 **`INCOMPLETE`**：18 份 raw 的 SHA 链、逐 stage 数值重建、抽样读回和清理检查通过，r2 n=10000、r3 n=1000、r3 n=100000 三个整秒时间边界无法证明 legacy/current 配对顺序，且 producer 未发布 coordinator SHA/argv。生产者自述 PASS 不构成资格，本矩阵仍不升级第 2 项单机不回归或第 19 项多 Writer 扩展性，也不引用任何正式旧/当前性能数值。旧侧是精确 `f761ef6` 的 Native Afero/bbolt/Local 单进程，当前侧是三 Meta Raft voter/三 RF3 Data 的单 SDK writer；`c=1` 不能被改称旧实现。证据边界见[非合格资格](old-singlewriter-formal-3x3-incomplete-20261123.md)。
