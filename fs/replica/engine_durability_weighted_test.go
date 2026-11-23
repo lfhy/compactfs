@@ -79,14 +79,35 @@ func (e *blockingBoltEngine) Sync(ctx context.Context) error {
 
 type weightedDurabilityNode struct {
 	ctx       context.Context
+	cancel    context.CancelFunc
+	root      string
 	authority *clustermeta.Authority
 	base      *blockingBoltEngine
 	engine    *Engine
+	closeOnce sync.Once
+	closeErr  error
 }
 
-func newWeightedDurabilityNode(t *testing.T) *weightedDurabilityNode {
+func (n *weightedDurabilityNode) Close() error {
+	if n == nil {
+		return nil
+	}
+	n.closeOnce.Do(func() {
+		// Stop Raft/Apply before closing its borrowed native engine.
+		authorityErr := n.authority.Close()
+		engineErr := n.engine.Close()
+		n.cancel()
+		n.closeErr = errors.Join(authorityErr, engineErr)
+	})
+	return n.closeErr
+}
+
+func newWeightedDurabilityNode(t testing.TB) *weightedDurabilityNode {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	// Benchmarks and durability tests may block several real Sync calls. The
+	// caller's cleanup cancels this context; the finite bound only prevents a
+	// leaked test node from running forever on failure.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	root := t.TempDir()
 	const clusterID = "namespace-durability"
 	const nodeID = "meta"
@@ -143,12 +164,9 @@ func newWeightedDurabilityNode(t *testing.T) *weightedDurabilityNode {
 		_ = authority.Close()
 		t.Fatal(err)
 	}
+	node := &weightedDurabilityNode{ctx: ctx, cancel: cancel, root: root, authority: authority, base: base, engine: engine}
 	t.Cleanup(func() {
-		// Stop Raft/Apply before closing its borrowed native engine.
-		authorityErr := authority.Close()
-		engineErr := engine.Close()
-		cancel()
-		if err := errors.Join(authorityErr, engineErr); err != nil {
+		if err := node.Close(); err != nil {
 			t.Error(err)
 		}
 	})
@@ -159,7 +177,7 @@ func newWeightedDurabilityNode(t *testing.T) *weightedDurabilityNode {
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
-	return &weightedDurabilityNode{ctx: ctx, authority: authority, base: base, engine: engine}
+	return node
 }
 
 func checkWeightedDurabilityState(ctx context.Context, engine meta.Engine, wantSeq uint64, wantValue []byte, observed *atomic.Uint64) error {
