@@ -15,6 +15,7 @@ import pathlib
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 MODULE_PATH = pathlib.Path(__file__).with_name("verify-authority-block-fsync.py")
 SPEC = importlib.util.spec_from_file_location("authority_block_fsync", MODULE_PATH)
@@ -874,9 +875,11 @@ class ColdClassificationTest(unittest.TestCase):
         self.assertFalse(verdict["precise_internal_fsync_window_claimed"])
         self.assertFalse(verdict["product_durability_success"])
 
-    def test_drop_reset_guard_fails_closed(self):
-        with self.assertRaisesRegex(RUNNER.HarnessError, "proof is missing"):
-            RUNNER.require_safe_drop_reset()
+    def test_drop_reset_preflight_checks_implementation_not_future_proof(self):
+        RUNNER.require_safe_drop_reset()
+        with mock.patch.object(RUNNER, "DROP_WRITES_SAFE_RESET_IMPLEMENTED", False):
+            with self.assertRaisesRegex(RUNNER.HarnessError, "not enabled"):
+                RUNNER.require_safe_drop_reset()
 
     def test_drop_reset_requires_each_explicit_proof(self):
         proof = {

@@ -64,7 +64,8 @@ AUTHORITY_HASH_RE = re.compile(r"^[0-9a-f]{32}$")
 # through the dropping target and releases the superblock's page cache before
 # normal writes are enabled. Missing or incomplete proof is a hard failure.
 DROP_WRITES_SAFE_RESET_IMPLEMENTED = True
-DROP_WRITES_SAFE_RESET_BLOCKER = "drop-writes reset proof is missing or incomplete"
+DROP_WRITES_SAFE_RESET_BLOCKER = "drop-writes reset implementation is not enabled"
+DROP_WRITES_PROOF_INCOMPLETE = "drop-writes reset proof is missing or incomplete"
 ACTIVE_WORKLOAD_MARKERS = (
     "benchmark-multiwriter.py",
     "verify-native-block-fsync.py",
@@ -1402,14 +1403,16 @@ def _drop_reset_safety(_fault):
         "same_backing_dev_inode": True,
     }
     if not isinstance(proof, dict) or any(proof.get(key) is not True for key in required):
-        return False, "drop-writes reset proof is missing or incomplete"
+        return False, DROP_WRITES_PROOF_INCOMPLETE
     return True, ""
 
 
 def require_safe_drop_reset():
-    safe, reason = _drop_reset_safety({})
-    if not safe:
-        raise HarnessError(reason)
+    # This is an implementation preflight. The per-run proof cannot exist yet
+    # and is evaluated separately by _drop_reset_safety() after the reset while
+    # the owned dm target is still under the runner's control.
+    if DROP_WRITES_SAFE_RESET_IMPLEMENTED is not True:
+        raise HarnessError(DROP_WRITES_SAFE_RESET_BLOCKER)
 
 
 def evaluate_verdict(scenario, case, baseline, operation, fault, cold, complete=None):

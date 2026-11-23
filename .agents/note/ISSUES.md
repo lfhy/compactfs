@@ -2,7 +2,7 @@
 
 - 2026-11-23 `/data1` 第 m 轮清理是跨盘可恢复迁移，不是物理擦除：11 父路径已删除，内容在 disk4 归档 `/srv/compactfs-xfs/disk4/data1-safe-ab-20261123m.3nYyzuIv`；该归档现在是数据所有者，不得删除。B 级 4 个 profile 只能从归档或重新采样恢复；A 级 7 文件另有 Git 内容副本，但原文件名/位置也只由归档保留。`/data1` 仅实测减少 192,512 B、15 inode，剩余 2.286 TB 仍是受保护用户/AI/FPGA/xfstests/Multi-Writer 证据与活动数据，不能把“没有新的自动 SAFE 大块”写成 `/data1` 已清空或存在可无条件删除的数据。
 
-- 2026-11-23 `85675b2` 只提交并静态/目标测试验证 Authority 块层 harness，没有真实 dm-flakey/loop/ext4 运行。Python verifier 的 drop-writes reset 现在要求“保持 drop-writes 时 unmount、drain/page-cache 释放、normal 后重建 loop/dm、同 backing dev/inode”四项；任何缺失必须失败。真实执行前必须确认无 benchmark/FUSE/RAID/回环负载、clean source 和自有隔离盘；它仍不证明物理掉电、torn write、控制器缓存重排、真实重启、Raft 网络分区或其它 metadata fsync 点。
+- 2026-11-23 `85675b2` 只提交并静态/目标测试验证 Authority 块层 harness，没有真实 dm-flakey/loop/ext4 运行。随后修复 drop-writes 预检：实现开关与运行后 proof 分开检查，避免实现已接通但因 proof 尚不存在而永远拒绝执行；真实每轮仍必须满足“保持 drop-writes 时 unmount、drain/page-cache 释放、normal 后重建 loop/dm、同 backing dev/inode”四项，任何缺失失败。真实执行前必须确认无 benchmark/FUSE/RAID/回环负载、clean source 和自有隔离盘；它仍不证明物理掉电、torn write、控制器缓存重排、真实重启、Raft 网络分区或其它 metadata fsync 点。
 
 - 2026-11-23 `a896b9c` 的 n=1000 旧/当前 smoke 已真实 PASS，但只有一轮，不能作为正式性能资格、单机不回归证明或 regression 结论。Legacy 与 current 仍是不同的客户端、路径形状、RPC 数和确认边界；current 是分布式三 Meta/三 RF3 Data 产品的单 SDK writer，不能称旧单 Writer。`random_write`/append/write 是每64操作抽样回读，只有 random-read 逐文件全量比较。从绑定产品源码 `8f8c9b6` 正式启动的 3×3 仍在运行，最终报告出现前不得引用其吞吐；RAID/EC、跨物理机、物理掉电与网络分区不在本对比范围。
 
