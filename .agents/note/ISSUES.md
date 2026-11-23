@@ -1,5 +1,7 @@
 # 未完成验收
 
+- HashiCorp Raft v1.8.0 目前只接入独立 `utils/raftstore` 持久化原语，生产仍使用自维护 weighted 引擎。尚无 engine/version 标识、Authority FSM 适配、source-neutral 迁移/回滚、独立多进程集群、在线 membership、自动 snapshot/log compaction 或跨物理机故障证据；不得把 loopback 同进程三节点测试称为产品共识已迁移。见[基础记录](../../docs/hashicorp-raft-store-20261124.md)。
+
 - 上游成熟 Raft 当日最新正式版本与当前 Go 1.25 下限并不全兼容：etcd Raft `v3.7.0` 与 HashiCorp raft-boltdb/v2 `v2.4.2` 的 go.mod 均要求 Go 1.26。较旧兼容候选未进行实构建、许可证依赖清单、持久化恢复或公平性能对比；不得静默升级最低版本或宣称任一依赖已集成。[核查](../../docs/raft-engine-maturity-audit-20261123.md)。
 
 - 新 `db20639` 100k 小载荷 evidence 当前仍在运行；它与开发测试共享宿主/磁盘，不是隔离峰值，尚无成功报告。即便最终成功，evidence profile 不覆盖 100k write/random write/append、多物理机或 1M 数据；不得把旧提交的测试拼成该次验收。

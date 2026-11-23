@@ -1,0 +1,17 @@
+# utils/raftstore：HashiCorp Raft 持久化原语
+
+继承[utils 指南](../AGENTS.md)与[根约定](../../AGENTS.md)。
+
+- 本包只提供 `raft.LogStore`/`raft.StableStore` 的纯 Go bbolt 实现，不拥有 FSM、网络、snapshot、成员配置或产品 Authority 状态机。
+- `Store` 以一个 0600 普通文件和一个 bbolt 数据库持有 `raft-logs-v1`、`raft-stable-v1`、`raft-stable-u64-v1`；拒绝 symlink/非普通文件，父目录必须预先存在。新建数据库会在返回前同步父目录。
+- `StoreLogs` 全批必须在一个 bbolt 写事务内提交；调用成功依赖文件系统与设备正确执行 bbolt 的 commit fsync。`Set`/`SetUint64` 同样逐调用持久。不能把成功返回扩展为物理掉电或设备缓存重排保证。
+- `DeleteRange` 只删除 `[min,max)`，使用 bucket cursor；不能为了压缩日志删除快照之后仍需重放的 tail。
+- 本包不能替换现有 weighted `utils/raft`，不能读取或原地升级其 journal。生产接入必须先有持久 engine/version 标识、fresh equal-weight 配置和 source-neutral 迁移/回滚。
+- 测试必须保持 `GOWORK=off` 与 `CGO_ENABLED=0`；持久化边界变更还要运行 `CGO_ENABLED=1 go test -race`。SIGKILL 回归必须使用独立子进程且不得依赖优雅关闭。
+- 三节点 loopback 测试只证明库接口、选主、提交与同机重开，不证明真实多进程/多主机产品集群。
+
+```bash
+CGO_ENABLED=0 GOWORK=off go test ./utils/raftstore -count=5
+CGO_ENABLED=1 GOWORK=off go test -race ./utils/raftstore -count=1
+CGO_ENABLED=0 GOWORK=off go vet ./utils/raftstore
+```

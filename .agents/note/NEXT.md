@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 下一步把 `utils/raftstore` 从持久化原语推进为显式版本化的 `hashicorp-raft-v1` engine：先在隔离目录持久 engine ID/format，复用现有 Authority Apply 边界接 FSM，并让读取 weighted journal 或反向打开新 store 全部 fail closed。必须补齐 source-neutral 离线迁移和回滚测试，再启动三/五独立进程 TCP 集群验证 term/log/commit/applied/snapshot/compaction/membership 与 leader 故障；当前同进程三节点测试和 SIGKILL store 测试都不够资格。
+
 - 2026-11-24 当前 HEAD `34319c7`：Array 混合 tombstone fail-closed（`89d8526`）、`/data1` 46 根归档清理与尺寸图（`65a5333`/`50ec9f6`/`b3a8497`/`e93483a`/`7656620`）、HTTP 410→ESTALE（`33fcbd1`）、`session.close` 锁外关闭（`93a5691`/`1abfd1f`/`34319c7`）均已提交。`go vet ./...` 与 `CGO_ENABLED=0 go build` 在 HEAD 通过。下一步：等 100k evidence 自然结束后审计三件套/覆盖/清理；随后从该 HEAD 的干净 clone 跑 RAID/EC 八布局矩阵（`--root` 与 binary 必须在 disk4）与全仓 test/race/build，再更新矩阵；最后处理 `Quiesce` 持 `s.mu` 等 `f.mu`。
 
 - `TestMetadataReplicaServerAuthenticatedStreamCancelAndReopen` 的 2026-11-23 单次时序失败未复现：精确测试 `-count=300` 与整个 `TestMetadataReplica` 族 `-count=50` 均 PASS（4.835 s / 2.140 s）。仍保留为低概率观察，不删除断言。

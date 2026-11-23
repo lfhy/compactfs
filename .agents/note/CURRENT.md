@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 已新增 `utils/raftstore`：HashiCorp Raft v1.8.0 的纯 Go bbolt `LogStore`/`StableStore`，原子批量日志、范围删除、stable 字节和新建数据库父目录同步；独立 test-binary 在全部写调用确认后被 `SIGKILL`，同库重开逐条校验 term/vote/5 条日志。三节点 loopback TCP 真实选主/提交/leader 停止/新 leader 提交/原节点重开追赶通过；目标普通 `-count=5` 和 race 通过。共享 worktree 的整仓 `go test -p=2 ./...`、`go vet ./...` 与 Pure Go build 通过，但同树有其他代理未提交改动，不能归因本提交。当前只提交持久化原语，**未接入**生产 Authority/Meta FSM，也未迁移 weighted journal；详见[记录](../../docs/hashicorp-raft-store-20261124.md)。
+
 - 2026-11-24 远端 `session.close` 已改为短锁准入：在 `s.mu` 下标记每会话 `closing`、设置 closeMu、touch 后释放；再串行轮换 epoch、撤销 lease/plan、逐个关闭 reference 与 handle。等待 `f.mu` 时释放 `s.mu` 并响应 context，失败保留 session/handle/refs/plan 供重试；closing 会话的新 open、plan、handle 操作、direct、状态读和 `metadata.changes` 返回 EBADF。真实 RPC/Local 测试覆盖无关 inode 进展、取消后 handler 退出、失败重试和持久正文重开；`fs/cluster/files` 普通 7.363s、全包 race 25.766s、整仓测试、vet 与 Pure Go build 通过。Quiesce 仍持 `s.mu` 等待 `f.mu`，reference Close 和取得两把锁后的 core Close 仍可能阻塞；见[会话关闭](../../docs/server-session-close-wait-20261124.md)。
 
 - 2026-11-24 远端 `file.close`/`file.close_local`/`file.release` 已使用独立短锁准入：等待 `f.mu` 时释放 `s.mu`、响应 context，每次重试复核 session epoch/handle/file；取得两把锁后保持原 core 关闭、失败保留和重试语义。修复前新增真实 RPC 测试在 3.06s 报等待者未释放状态锁；修复后三个方法均验证无关 inode 进展、取消不消费句柄、重试成功和持久正文重开。`fs/cluster/files` 普通 7.996s、目标 race 1.443s、全包 race 25.524s、vet 和 Pure Go build 通过。`session.close` 的会话级路径已由上方后续提交处理；Quiesce 及 core 关闭边界仍见记录；见[记录](../../docs/server-close-wait-cancellation-20261124.md)。
