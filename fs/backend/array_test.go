@@ -650,6 +650,156 @@ func TestArrayDivergentLiveRecordsFailClosed(t *testing.T) {
 	}
 }
 
+// TestArrayDivergentLiveRecordsFromAnotherProcess creates the divergent state
+// through a separate process and Local backend. The child writes the complete
+// prior record after the new commit, which is the observable result of an old
+// writer that ignores the per-object owner marker. Both files remain valid and
+// reachable, so the parent must reject every operation without choosing or
+// rewriting either representation.
+func TestArrayDivergentLiveRecordsFromAnotherProcess(t *testing.T) {
+	const (
+		rootEnv      = "CPFS_TEST_ARRAY_DIVERGENCE_ROOT"
+		recordEnv    = "CPFS_TEST_ARRAY_DIVERGENCE_RECORD"
+		payloadEnv   = "CPFS_TEST_ARRAY_DIVERGENCE_PAYLOAD"
+		childModeEnv = "CPFS_TEST_ARRAY_DIVERGENCE_CHILD"
+	)
+	if os.Getenv(childModeEnv) == "1" {
+		root := os.Getenv(rootEnv)
+		recordKey := os.Getenv(recordEnv)
+		payloadPath := os.Getenv(payloadEnv)
+		if root == "" || recordKey == "" || payloadPath == "" {
+			t.Fatal("divergence child is missing its test inputs")
+		}
+		payload, err := os.ReadFile(payloadPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		local, err := NewLocal(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := local.Put(t.Context(), recordKey, bytes.NewReader(payload), int64(len(payload))); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+
+	ctx := t.Context()
+	root := t.TempDir()
+	roots := []string{filepath.Join(root, "a"), filepath.Join(root, "b")}
+	options := ArrayOptions{ID: "process-divergence", Level: "raid1", TempDir: t.TempDir()}
+	for index, memberRoot := range roots {
+		local, err := NewLocal(memberRoot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		options.Members = append(options.Members, ArrayMember{ID: string(rune('a' + index)), Backend: local})
+	}
+	array, err := NewArray(ctx, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key = "chunks/process-divergent-record"
+	older := []byte("record published by the first process")
+	newer := []byte("record published after the stale writer was delayed")
+	if err := array.Put(ctx, key, bytes.NewReader(older), int64(len(older))); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(key))
+	recordKey := arrayPrefix + "objects/" + hex.EncodeToString(sum[:])
+	indices := array.members(key)
+	primary := options.Members[indices[0]].Backend.(*Local)
+	olderRecord, err := primary.Get(ctx, recordKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := io.ReadAll(olderRecord)
+	if closeErr := olderRecord.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := array.Put(ctx, key, bytes.NewReader(newer), int64(len(newer))); err != nil {
+		t.Fatal(err)
+	}
+	newerRecord, err := primary.Get(ctx, recordKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := io.ReadAll(newerRecord)
+	if closeErr := newerRecord.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(old, current) {
+		t.Fatal("test did not create distinct live records")
+	}
+	payloadPath := filepath.Join(t.TempDir(), "prior-record")
+	if err := os.WriteFile(payloadPath, old, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestArrayDivergentLiveRecordsFromAnotherProcess$")
+	cmd.Env = append(os.Environ(),
+		childModeEnv+"=1",
+		rootEnv+"="+roots[indices[0]],
+		recordEnv+"="+recordKey,
+		payloadEnv+"="+payloadPath,
+	)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("child process did not restore the prior record: %v\n%s", err, output)
+	}
+
+	for _, operation := range []struct {
+		name string
+		run  func() error
+	}{
+		{"get", func() error {
+			r, err := array.Get(ctx, key)
+			if r != nil {
+				_ = r.Close()
+			}
+			return err
+		}},
+		{"stat", func() error { _, err := array.Stat(ctx, key); return err }},
+		{"repair", func() error { return array.Repair(ctx, key) }},
+		{"put", func() error { return array.Put(ctx, key, bytes.NewReader(newer), int64(len(newer))) }},
+		{"put-immutable", func() error {
+			return array.PutImmutable(ctx, key, bytes.NewReader(newer), int64(len(newer)))
+		}},
+		{"delete", func() error { return array.Delete(ctx, key) }},
+	} {
+		t.Run(operation.name, func(t *testing.T) {
+			err := operation.run()
+			if !errors.Is(err, ErrArrayUnavailable) || !errors.Is(err, ErrArrayRecordDivergence) {
+				t.Fatalf("process-created divergent live records did not fail closed: %v", err)
+			}
+		})
+	}
+	for _, index := range indices {
+		r, err := options.Members[index].Backend.Get(ctx, recordKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(r)
+		if closeErr := r.Close(); closeErr != nil {
+			t.Fatal(closeErr)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := current
+		if index == indices[0] {
+			want = old
+		}
+		if !bytes.Equal(got, want) {
+			t.Fatalf("member %d record changed after process-created divergence", index)
+		}
+	}
+}
+
 func TestArrayRepairConvergesPartialTombstone(t *testing.T) {
 	ctx := context.Background()
 	a, faults := testArray(t, "raid1", 2, 0, 0, 0)

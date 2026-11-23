@@ -212,6 +212,14 @@ PASS
 这是为了在没有 generation 的兼容格式上避免静默 Lost Update。后续引入版本化记录时应重新
 评估该扫描。
 
+`TestArrayDivergentLiveRecordsFromAnotherProcess` 进一步通过一个新的 Go 子进程继承两个真实
+Local 成员目录，在主 Writer 已发布新 record 后把保存的旧 record 原始字节只写回主成员。
+测试不只构造进程内故障：父进程重新打开 Array 后验证 `Get`、`Stat`、`Repair`、`Put`、
+`PutImmutable` 和 `Delete` 全部在修改前 fail closed，并逐成员读取物理 record，确认旧/新
+两份有效记录都保持原字节。该 helper 只是在停写后模拟一个忽略 owner marker 的旧 Writer 的
+最后发布，不证明旧二进制能在运行中与新 Writer 安全互操作；恢复仍要求停止全部 Writer 后由
+运维选择权威副本。
+
 ## 边界
 
 - 跨进程条件性依赖叶 backend 的真实条件创建与 owner-safe 删除语义。Linux Local 与 S3
