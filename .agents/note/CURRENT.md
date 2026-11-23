@@ -1,6 +1,8 @@
 # 当前阶段
 
-- 当前已提交基线为 `db20639`，同 inode 条件重命名修复已提交；历史 100k 覆盖更正为 `f891429`，Stat 生命周期修复为 `0fadd6e`，此前 benchmark special-stage 报告 KeyError 修复为 `5b42a67`。Python tempfile 测试 37/37 PASS；产品代码与 `bac8bc9` 相同、含候选脚本的隔离 clone 通过整仓 Go test/vet/纯 Go build。真实三 Meta/三 Data、33-stage smoke 已在隔离 clone 和 disk4 目录运行并检查三件套 SHA，producer success=true/248 个 owned 进程零残留、8 节点/端口独立采样为零；harness dirty，不构成正式性能资格。详见[记录](../../docs/multiwriter-evidence-5098761-interrupted-20261123.md)。
+- 当前已提交基线为 `f37eda3`，已记录小载荷预检和运行中的 100k 测试；同 inode 条件重命名修复为 `db20639`，历史覆盖更正为 `f891429`，Stat 生命周期修复为 `0fadd6e`，benchmark special-stage 报告修复为 `5b42a67`。真实三 Meta/三 Data、33-stage smoke 曾在隔离 clone 和 disk4 目录运行并检查三件套 SHA，producer success=true/248 个 owned 进程零残留、8 节点/端口独立采样为零；harness dirty，不构成正式性能资格。详见[记录](../../docs/multiwriter-evidence-5098761-interrupted-20261123.md)。
+
+- 2026-11-23 官方上游补充核查：HashiCorp Raft 最新正式 `v1.8.0`、MPL-2.0、Go 1.25；etcd Raft `v3.7.0`、Apache-2.0、Go 1.26；HashiCorp raft-boltdb/v2 最新 `v2.4.2` 也要求 Go 1.26，而项目当前 Go 1.25。较旧版本及组合的纯 Go 构建、持久化和性能均未测试，现行 weighted 组未迁移；见[审计补充](../../docs/raft-engine-maturity-audit-20261123.md)。
 
 - 2026-11-23 已启动新 100k evidence：clean detached `db20639`、三 Meta / 三 RF3 Data、单机 loopback，独立根 `/srv/compactfs-xfs/disk4/cpfs-evidence-small-100k-rrEGv3Xb/`；data payload 256 B/文件、append 64 B/次，独立 1 MiB correctness/chunk 测试仍按原固定大小。运行于 CPU80–87、`GOMAXPROCS=4`、nice10/idle I/O，stage timeout 3600s、总体预算 6h、最小空闲 100 GiB；其他开发测试可能共享宿主和 disk4，不能称为隔离峰值。此时尚无最终报告，状态 RUNNING，不能称 PASS。日志和报告可能含测试身份；只输出安全的 stage 名/计数，不打印完整 argv 或原始日志。完成后核对 source/binary/harness、三件套 SHA、raw、实际覆盖和 owned 进程/端口，并保留全部原始数据。
 

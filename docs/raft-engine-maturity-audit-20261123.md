@@ -25,6 +25,21 @@
 5. 自动 Raft WAL 压缩未实现；只支持默认关闭、需要 verified applied snapshot 的显式前缀回收。[weighted-raft.md](weighted-raft.md#L78)、[compaction.go](../fs/cluster/authority/compaction.go#L38)
 6. 运行时 InstallSnapshot 不能在活动进程内替换 native store，只能请求受控重启。[local_snapshot.go](../fs/cluster/authority/local_snapshot.go#L493)
 
+## 2026-11-23 上游版本、许可与持久化接口补充核查
+
+下表为当日对官方 GitHub releases/API、tag、许可和固定版本 `go.mod` 的一次观察，不是未来维护承诺，也不表示已将任何依赖接入 CompactFS。GitHub API 的 `pushed_at` 只证明仓库有活动，不证明安全审计、长期维护或适配质量。原始源码审计本身没有联网；此节是后续独立补充。
+
+| 候选 | 当日官方最新正式 release | 官方许可 / 语言版本 | 核查到的持久化职责 |
+| --- | --- | --- | --- |
+| [HashiCorp Raft](https://github.com/hashicorp/raft/releases/tag/v1.8.0) | `v1.8.0`，2026-09-16；tag commit `0f543c056e7e577a54b819a62116335c9661a13a`；仓库未归档，API `pushed_at=2026-11-23T15:23:09Z` | [MPL-2.0](https://raw.githubusercontent.com/hashicorp/raft/v1.8.0/LICENSE)；[go.mod](https://raw.githubusercontent.com/hashicorp/raft/v1.8.0/go.mod) 为 Go 1.25.0 | [上游 README](https://github.com/hashicorp/raft/tree/v1.8.0)定义 LogStore、StableStore 和 snapshot/FSM 边界；需要显式选取并验证实际持久存储与传输实现 |
+| [etcd Raft](https://github.com/etcd-io/raft/releases/tag/v3.7.0) | `v3.7.0`，2026-06-23；annotated tag 解析后 commit `b867cf13f6bc0dae21204302df97bc2355c3af55`；仓库未归档，API `pushed_at=2026-11-19T14:33:00Z` | [Apache-2.0](https://raw.githubusercontent.com/etcd-io/raft/v3.7.0/LICENSE)；[go.mod](https://raw.githubusercontent.com/etcd-io/raft/v3.7.0/go.mod) 要求 Go 1.26，并声明 toolchain 1.26.4 | [上游 README](https://github.com/etcd-io/raft/tree/v3.7.0)说明库本身只负责 Raft 算法，网络、持久 WAL/hard state、snapshot 与 Ready 顺序由使用者实现 |
+
+CompactFS 当前 `go.mod` 为 Go 1.25.0，因此直接引入 etcd Raft `v3.7.0` 会提高最低 Go 版本；不能静默改变这一兼容边界。[`v3.6.0` 的 go.mod](https://raw.githubusercontent.com/etcd-io/raft/v3.6.0/go.mod)声明 Go 1.23，是可能的兼容候选，不代表其后续安全维护状态已经确认。HashiCorp Raft `v1.8.0` 自身声明 Go 1.25.0，但官方 [raft-boltdb/v2 `v2.4.2`](https://raw.githubusercontent.com/hashicorp/raft-boltdb/v2.4.2/v2/go.mod) 声明 Go 1.26.0；[`v2.3.1`](https://raw.githubusercontent.com/hashicorp/raft-boltdb/v2.3.1/v2/go.mod) 声明 Go 1.20。将 `v1.8.0` 与较旧 store 组合只是待验证候选，Go 最小版本选择、传递依赖、bbolt 兼容、`CGO_ENABLED=0` 实际构建、同步及崩溃语义都未验证，不能凭 go.mod 表面判断宣称可用。
+
+两个上游的许可不同；如果将来分发二进制或第三方源码，应分别核对所选确切版本及其全部传递依赖的许可、notice 和源码提供义务，不能把上游依赖误标成 CompactFS 自有 MIT 源码。这里不是法律意见。
+
+etcd 的官方设计提供批处理、流水线和可控存储/传输边界，HashiCorp 提供较完整的可插拔存储和快照接口；这些是架构特性而非本项目的实测性能结论。尚未在相同机器、拓扑、日志大小、fsync 和工作负载下测量二者，也没有将任一引擎与现行 weighted 实现做 A/B；在真实集成、恢复和故障测试前不能宣称哪个更快。首轮可优先验证 HashiCorp Raft 与 Go 1.25 兼容的 store 组合，并并行评估 etcd `v3.6.0`，但两者都只适用于另建等权/单 voter 组，仍须满足下述引擎 ID、旧格式拒绝、应用日志迁移和 fencing 门禁。
+
 ## 现行 weighted Raft 的格式与语义
 
 ### 1. Raft WAL 和 hard state
