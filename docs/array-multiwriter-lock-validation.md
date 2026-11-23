@@ -226,8 +226,8 @@ Local 成员目录，在主 Writer 已发布新 record 后把保存的旧 record
 tombstone、两份不同的 live record；再以六种成员顺序覆盖 Get，另覆盖 Stat、List、Repair、
 Put/PutImmutable/Delete。不同 live record 以及不同 live 与 tombstone 并存不能证明先后，均必须
 fail closed，且测试重新读取每个成员的完整 record 字节确认零改动。只有运维在隔离目录显式把同一
-tombstone 代表覆盖掉一个 live 后，Repair 才可收敛；该操作不是自动选择，也不声称 tombstone 比
-live 更新。
+tombstone 代表原字节覆盖到全部 live 成员后，Repair 才可收敛；只覆盖其中一份仍会留下 tombstone
+与不同 live 的歧义。该操作不是自动选择，也不声称 tombstone 比 live 更新。
 
 第二个 fixture 从已确认 live 记录出发，在全部成员确认 Delete（tombstone）和随后重建后，仅向
 指定 Local 成员回放旧 tombstone，验证 Get/Stat/Repair 拒绝并保留所有已确认 part。第三个 fixture
