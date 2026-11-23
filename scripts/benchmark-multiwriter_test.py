@@ -11,6 +11,7 @@ import struct
 from types import SimpleNamespace
 import tempfile
 import unittest
+from unittest import mock
 
 
 MODULE_PATH = Path(__file__).with_name("benchmark-multiwriter.py")
@@ -288,6 +289,7 @@ class MeasurementSemanticsTest(unittest.TestCase):
 
     def test_evidence_owns_no_one_million_cell(self):
         runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+        runner.args = BENCHMARK.parse_args(["--profile", "evidence"])
         plan = runner.plan_evidence()
         self.assertNotIn("metadata_1m_actions", plan["matrix"])
         self.assertIn("separate cap1m", plan["cap_scale"])
@@ -359,6 +361,158 @@ class MeasurementSemanticsTest(unittest.TestCase):
         self.assertIn("warmup-data", warmup_seeds)
 
 
+class PayloadConfigurationTest(unittest.TestCase):
+    """Pure in-process matrix wiring tests, not cluster or fault evidence."""
+
+    def test_defaults_limits_and_profile_restrictions(self):
+        for profile in ("evidence", "full"):
+            with self.subTest(profile=profile):
+                args = BENCHMARK.parse_args(["--profile", profile])
+                self.assertEqual(args.data_payload_bytes, 65_536)
+                self.assertEqual(args.append_payload_bytes, 4_096)
+                boundary = BENCHMARK.parse_args([
+                    "--profile", profile, "--data-payload-bytes", "1",
+                    "--append-payload-bytes", str(8 << 20),
+                ])
+                self.assertEqual(boundary.data_payload_bytes, 1)
+                self.assertEqual(boundary.append_payload_bytes, 8 << 20)
+                reverse_boundary = BENCHMARK.parse_args([
+                    "--profile", profile, "--data-payload-bytes", str(8 << 20),
+                    "--append-payload-bytes", "1",
+                ])
+                self.assertEqual(reverse_boundary.data_payload_bytes, 8 << 20)
+                self.assertEqual(reverse_boundary.append_payload_bytes, 1)
+                for option in ("--data-payload-bytes", "--append-payload-bytes"):
+                    for value in ("0", "-1", str((8 << 20) + 1), "not-a-number"):
+                        with self.subTest(option=option, value=value):
+                            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                                BENCHMARK.parse_args(["--profile", profile, option, value])
+        for profile in ("smoke", "cap1m", "oldcmp"):
+            base = ["--profile", profile]
+            if profile == "oldcmp":
+                base += ["--compare-scale", "1000"]
+            for option in ("--data-payload-bytes", "--append-payload-bytes"):
+                with self.subTest(profile=profile, option=option):
+                    with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                        BENCHMARK.parse_args(base + [option, "4096"])
+
+    @staticmethod
+    def matrix_trace(profile, data=None, append=None):
+        argv = ["--profile", profile]
+        if data is not None:
+            argv += ["--data-payload-bytes", str(data)]
+        if append is not None:
+            argv += ["--append-payload-bytes", str(append)]
+        runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+        runner.args = BENCHMARK.parse_args(argv)
+        runner.usage_snapshots = [{}]
+        seeds, workers = [], []
+        runner.seed_dataset = lambda dataset, count, payload, salt, **kwargs: seeds.append(
+            (dataset, count, payload, salt, kwargs)
+        )
+        runner.run_workers = lambda key, action, count, concurrency, **kwargs: workers.append(
+            (key, action, count, concurrency, kwargs)
+        )
+        for name in ("correctness_ranges", "run_metadata_reads", "snapshot", "delete_dataset",
+                     "run_mutation_scale", "run_cas_scale", "run_cas_race", "usage",
+                     "assert_rf3_replication"):
+            setattr(runner, name, lambda *args, **kwargs: None)
+        runner.backend_roots = lambda: []
+        getattr(runner, "run_" + profile)()
+        return runner, seeds, workers
+
+    def test_4k_payload_wires_all_data_actions_without_changing_matrix(self):
+        for profile in ("evidence", "full"):
+            with self.subTest(profile=profile):
+                default, base_seeds, base_workers = self.matrix_trace(profile)
+                runner, seeds, workers = self.matrix_trace(profile, 4096, 4096)
+                plan = getattr(runner, "plan_" + profile)()
+                self.assertEqual(plan["data_payload_bytes"], 4096)
+                self.assertEqual(plan["append_payload_bytes"], 4096)
+                self.assertIn("planned inputs", plan["payload_scope"])
+                self.assertIn("Different payload sizes", plan["payload_scope"])
+                default_plan = getattr(default, "plan_" + profile)()
+                self.assertEqual((default_plan["data_payload_bytes"], default_plan["append_payload_bytes"]),
+                                 (65_536, 4_096))
+                self.assertEqual(default_plan["matrix"], plan["matrix"])
+                self.assertEqual(
+                    [(dataset, count, salt, kwargs) for dataset, count, _, salt, kwargs in base_seeds],
+                    [(dataset, count, salt, kwargs) for dataset, count, _, salt, kwargs in seeds],
+                )
+                def without_payload(rows):
+                    return [(key, action, count, concurrency,
+                             {k: v for k, v in kwargs.items() if k != "payload_bytes"})
+                            for key, action, count, concurrency, kwargs in rows]
+                self.assertEqual(without_payload(base_workers), without_payload(workers))
+                data_seeds = [(dataset, count, payload) for dataset, count, payload, _, _ in seeds
+                              if dataset.startswith("readdata")]
+                self.assertTrue(all(payload == 65_536 for dataset, _, payload, _, _ in base_seeds
+                                    if dataset.startswith("readdata")))
+                self.assertEqual([item[1] for item in data_seeds], [1_000, 10_000, 100_000])
+                self.assertTrue(all(item[2] == 4096 for item in data_seeds))
+                self.assertTrue(all(payload == 0 for dataset, _, payload, _, _ in seeds
+                                    if dataset.startswith("appenddata")))
+                for action in ("random_read", "random_write", "write", "append", "verify_dataset", "sync"):
+                    relevant = [kwargs for _, found, _, _, kwargs in workers if found == action]
+                    self.assertTrue(relevant, action)
+                    self.assertTrue(all(item["payload_bytes"] == 4096 for item in relevant), action)
+                    default_relevant = [kwargs for _, found, _, _, kwargs in base_workers if found == action]
+                    expected_default = 4_096 if action == "append" else 65_536
+                    self.assertTrue(all(item["payload_bytes"] == expected_default for item in default_relevant), action)
+                chunks = [kwargs["payload_bytes"] for _, action, _, _, kwargs in workers
+                          if action == "chunk_write"]
+                self.assertTrue(chunks)
+                self.assertTrue(all(size == 1 << 20 for size in chunks))
+                self.assertEqual(BENCHMARK.MAX_OBJECTS, 1_000_000)
+                self.assertEqual(BENCHMARK.CAP_1M_MATRIX["file_count"], 1_000_000)
+                self.assertEqual(plan["matrix"]["all_concurrency"], [1, 2, 4, 8, 16, 32])
+                if profile == "full":
+                    self.assertIn(1_000_000, [count for dataset, count, _, _, _ in seeds
+                                             if dataset.startswith("meta")])
+                data_key = ("data_scales_all_concurrency" if profile == "evidence" else "data_scales")
+                self.assertEqual(plan["matrix"][data_key], [1_000, 10_000])
+
+    def test_append_payload_is_independent_of_data_payload(self):
+        for profile in ("evidence", "full"):
+            runner, _, workers = self.matrix_trace(profile, 4096, 123)
+            plan = getattr(runner, "plan_" + profile)()
+            self.assertEqual(plan["append_payload_bytes"], 123)
+            append_sizes = [kwargs["payload_bytes"] for _, action, _, _, kwargs in workers
+                            if action == "append"]
+            self.assertTrue(append_sizes)
+            self.assertTrue(all(size == 123 for size in append_sizes))
+
+    def test_larger_payloads_increase_resource_estimate_without_lowering_default(self):
+        for profile in ("evidence", "full"):
+            with self.subTest(profile=profile):
+                runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+                runner.work_root = "/unused"
+                with mock.patch.object(BENCHMARK.shutil, "disk_usage",
+                                       return_value=SimpleNamespace(free=1 << 60)):
+                    runner.args = BENCHMARK.parse_args(["--profile", profile])
+                    baseline = runner.resource_estimate()
+                    runner.args = BENCHMARK.parse_args([
+                        "--profile", profile, "--data-payload-bytes", "4096",
+                    ])
+                    smaller = runner.resource_estimate()
+                    runner.args = BENCHMARK.parse_args([
+                        "--profile", profile, "--data-payload-bytes", "8388608",
+                        "--append-payload-bytes", "8388608",
+                    ])
+                    larger = runner.resource_estimate()
+                self.assertEqual(smaller["estimated_logical_data_bytes"], baseline["estimated_logical_data_bytes"])
+                self.assertGreater(larger["estimated_logical_data_bytes"], baseline["estimated_logical_data_bytes"])
+                self.assertIn("not a physical-space guarantee", larger["estimate_scope"])
+
+    def test_unaccepted_plan_keeps_requested_payload_without_claiming_matrix(self):
+        plan = BENCHMARK.unaccepted_plan("evidence", 5000, 301)
+        self.assertEqual(plan["name"], "evidence")
+        self.assertEqual(plan["data_payload_bytes"], 5000)
+        self.assertEqual(plan["append_payload_bytes"], 301)
+        self.assertIn("plan was accepted", plan["status"])
+        self.assertNotIn("matrix", plan)
+
+
 class ReportTest(unittest.TestCase):
     def test_interface_sampler_reports_host_counters_without_payload_claim(self):
         fields = BENCHMARK.NETWORK_STAT_FIELDS
@@ -400,11 +554,13 @@ class ReportTest(unittest.TestCase):
         self.assertTrue(pprof_args.pprof)
         self.assertEqual(BENCHMARK.CAP_1M_MATRIX["file_count"], BENCHMARK.MAX_OBJECTS)
         runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+        runner.args = args
         started_utc = BENCHMARK.format_utc_nanoseconds(1_700_000_000_123_456_789)
         finished_utc = BENCHMARK.format_utc_nanoseconds(1_700_000_001_123_456_789)
         report = {
             "version": 1, "success": True, "error": None, "started_utc": started_utc,
-            "finished_utc": finished_utc, "profile": "evidence", "plan": {}, "object_limit": {},
+            "finished_utc": finished_utc, "profile": "evidence", "plan": runner.plan_evidence(), "object_limit": {},
+            "execution_progress": {"plan_accepted": True, "cluster_started": False, "stages_recorded": 1},
             "matrix_reasons": {}, "not_run": [], "unsupported": [], "checks": [],
             "environment": {"binary_module": "large", "binary_sha256": "abc"},
             "configuration": {}, "discovery": {}, "raft_readiness": {}, "roles": {},
@@ -412,12 +568,21 @@ class ReportTest(unittest.TestCase):
             "observed_concurrency_cells": [], "writer_processes_started": 2,
             "measurement_domains": {"raft_commit_latency": {"status": "unsupported"}},
             "rf3_verification": {"status": "spot_check_content_correlation_only", "verified_checkpoints": []},
-            "stages": [{"key": "s", "results_directory": "/tmp/raw",
+            "stages": [{"key": "s", "client_payload_bytes_argument": 4096,
+                         "results_directory": "/tmp/raw",
                          "worker_commands": ["raw"], "worker_results": ["raw"],
                          "worker_command_template": ["repeated", "command"]}],
+            "stage_payload_arguments": [
+                {"key": "s", "action": "write", "setup_only": False,
+                 "client_payload_bytes_argument": 4096},
+            ],
             "usage_checkpoints": [], "server_processes": [], "cleanup": {},
         }
         compact = runner.compact_report(report)
+        self.assertEqual(compact["plan"]["data_payload_bytes"], 65_536)
+        self.assertEqual(compact["execution_progress"]["stages_recorded"], 1)
+        self.assertEqual(compact["stages"][0]["client_payload_bytes_argument"], 4096)
+        self.assertEqual(compact["stage_payload_arguments"][0]["key"], "s")
         self.assertNotIn("binary_module", compact["environment"])
         self.assertEqual(compact["environment"]["binary_sha256"], "abc")
         self.assertEqual(compact["started_utc"], started_utc)

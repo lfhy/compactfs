@@ -38,6 +38,9 @@ CLIENT_SOURCE = ROOT / "scripts" / "benchmark-multiwriter-client.go"
 CLK_TCK = os.sysconf("SC_CLK_TCK")
 PAGE_SIZE = os.sysconf("SC_PAGE_SIZE")
 MAX_OBJECTS = 1_000_000
+DEFAULT_DATA_PAYLOAD_BYTES = 65_536
+DEFAULT_APPEND_PAYLOAD_BYTES = 4_096
+MAX_DATA_PAYLOAD_BYTES = 8 << 20
 DIRECTORY_CREATING_ACTIONS = {"seed_meta", "seed_data", "create", "write", "chunk_write", "sync"}
 GROWING_ACTIONS = DIRECTORY_CREATING_ACTIONS
 SHRINKING_ACTIONS = {"delete", "cleanup"}
@@ -101,6 +104,16 @@ def project_namespace(action, count, directory_delta, files_live, directories_li
             f"files={files_after} dirs={directories_after} entries={entries_after}"
         )
     return files_after, directories_after, entries_after
+
+
+def unaccepted_plan(profile, data_payload_bytes, append_payload_bytes):
+    """Describe a stopped run without presenting a planned input as observed work."""
+    return {
+        "name": profile,
+        "status": "execution stopped before the profile plan was accepted",
+        "data_payload_bytes": data_payload_bytes,
+        "append_payload_bytes": append_payload_bytes,
+    }
 
 
 def global_measurement_window(start_ns, finish_ns, fallback_seconds):
@@ -751,15 +764,36 @@ class Benchmark:
             logical = 1 << 30
             metadata = 32 << 30
         elif self.args.profile == "evidence":
-            # Conservative upper bound for the 1k/10k matrix, 100k read seed,
-            # 1MiB chunk cells and bounded CAS rename cells. The 1M namespace
-            # deliberately belongs to the separate cap1m profile.
+            # Preserve the existing baseline reserve. Larger configured payloads
+            # must also reserve their additional logical bytes across every
+            # seeded/rewritten/new file, append, and sync setup operation.
             logical = 5 << 30
+            matrix = EVIDENCE_MATRIX
+            data_ops = sum(matrix["data_scales_all_concurrency"]) * (1 + 2 * len(matrix["all_concurrency"]))
+            data_ops += matrix["data_large_read_scale"]
+            data_ops += sum(min(scale, matrix["sync_operation_cap"]) * len(concurrencies)
+                            for scale, concurrencies in matrix["sync_cells"].items())
+            append_ops = sum(matrix["data_scales_all_concurrency"]) * len(matrix["all_concurrency"])
+            logical += max(0, self.args.data_payload_bytes - DEFAULT_DATA_PAYLOAD_BYTES) * data_ops
+            logical += max(0, self.args.append_payload_bytes - DEFAULT_APPEND_PAYLOAD_BYTES) * append_ops
             metadata = 6 << 30
         else:
             # The broader full matrix retains larger mutable/96k chunk data and
             # adds 1M create/delete workloads; reserve for >4x RF3/object overhead.
             logical = 40 << 30
+            matrix = FULL_MATRIX
+            data_scales = list(matrix["data_scales"])
+            if matrix["large_data_scale"]:
+                data_scales.append(matrix["large_data_scale"])
+            data_ops = 0
+            append_ops = 0
+            for scale in data_scales:
+                cells = 1 if scale == matrix["large_data_scale"] else len(matrix["all_concurrency"])
+                data_ops += scale * (1 + 2 * cells)
+                append_ops += scale * cells
+            data_ops += 128 * (len(matrix["all_concurrency"]) + 2 + 1)
+            logical += max(0, self.args.data_payload_bytes - DEFAULT_DATA_PAYLOAD_BYTES) * data_ops
+            logical += max(0, self.args.append_payload_bytes - DEFAULT_APPEND_PAYLOAD_BYTES) * append_ops
             metadata = 30 << 30
         backend_reserve = logical * 4
         required = metadata + backend_reserve + (10 << 30)
@@ -769,6 +803,7 @@ class Benchmark:
             "profile": self.args.profile,
             "estimated_logical_data_bytes": logical,
             "estimated_metadata_bytes": metadata,
+            "estimate_scope": "heuristic baseline plus positive configured-payload growth; not a physical-space guarantee",
             "backend_multiplier": 4,
             "headroom_bytes": 10 << 30,
             "required_free_bytes": int(required_gib * (1 << 30)),
@@ -1396,6 +1431,11 @@ class Benchmark:
             "scale_kind": "operations" if scale_label is not None else "namespace-population",
             "seeded_dataset_population": 0 if scale_label is not None else int(population or 0),
             "concurrency": workers,
+            "client_payload_bytes_argument": int(payload_bytes),
+            "client_payload_scope": (
+                "argument passed to the client; actual byte transfer depends on the action, "
+                "and sync uses it for untimed file setup"
+            ),
             "operations": measured,
             "requested": expected,
             "operation_record_domain": "measured client workload operations; one record may contain multiple RPCs",
@@ -1855,21 +1895,44 @@ class Benchmark:
         return {
             "name": "full",
             "matrix": FULL_MATRIX,
+            "data_payload_bytes": self.args.data_payload_bytes,
+            "append_payload_bytes": self.args.append_payload_bytes,
+            "payload_scope": (
+                "Data bytes are per file for seed/read/write/verify and the untimed sync setup; "
+                "append bytes are per file per append operation, so reused append files grow across cells. "
+                "Chunk writes and correctness cases retain their own fixed sizes. Different payload sizes "
+                "are different workloads and require explicit qualification before comparison. "
+                "These are planned inputs, not evidence of execution; actual stages record the client payload argument."
+            ),
             "metadata_reads": "lookup/stat/open/list at 1k/10k/100k for all concurrency, and at 1M for c=1 and c=32",
             "metadata_mutations": "create+delete at 1k/10k all concurrency, 100k c=32 and 1M c=32; rename at 1k/10k all concurrency and 100k c=32",
-            "data": "write/read/write-overwrite/append at 1k/10k all concurrency and 100k c=32; payload 64KiB; append 4KiB",
+            "data": ("write/read/write-overwrite/append at 1k/10k all concurrency and 100k c=32; "
+                     f"data payload {self.args.data_payload_bytes} bytes per file; "
+                     f"append {self.args.append_payload_bytes} bytes per file per operation"),
             "chunk_and_sync": "operation-only cells: 1MiB writes and explicit backend sync at representative concurrency, capped per cell; no larger namespace population is seeded for these cells",
-            "omitted_reason": "1M data mutations were not run because 1M x RF3 payloads and retained immutable history exceed the measured free space/time envelope; RAID/EC are separate layouts not configured on this RF3 cluster",
+            "omitted_reason": "1M data mutations are outside this profile; RF3 payloads and retained immutable history need separate space/time validation even at smaller sizes; RAID/EC are separate layouts not configured on this RF3 cluster",
         }
 
     def plan_evidence(self):
         return {
             "name": "evidence",
             "matrix": EVIDENCE_MATRIX,
+            "data_payload_bytes": self.args.data_payload_bytes,
+            "append_payload_bytes": self.args.append_payload_bytes,
+            "payload_scope": (
+                "Data bytes are per file for seed/read/write/verify and the untimed sync setup; "
+                "append bytes are per file per append operation, so reused append files grow across cells. "
+                "Chunk writes and correctness cases retain their own fixed sizes. Different payload sizes "
+                "are different workloads and require explicit qualification before comparison. "
+                "These are planned inputs, not evidence of execution; actual stages record the client payload argument."
+            ),
             "metadata_reads": "lookup/stat/open/list at 1k and 10k for c=1,2,4,8,16,32; 100k for c=1 and 32",
             "metadata_mutations": "create+delete and rename at 1k/10k for all six concurrency values and at 100k/c=32",
             "cas": "public-SDK RenameEntryCAS at 1k for all six concurrency values and 10k at c=1/32; one two-process same-destination one-winner race with full payload/source verification",
-            "data": "random read/write, append and new write at 1k/10k for all six concurrency values; 100k random read at c=32; 64KiB payload and 4KiB append",
+            "data": ("random read/write, append and new write at 1k/10k for all six concurrency values; "
+                     "100k random read at c=32; "
+                     f"data payload {self.args.data_payload_bytes} bytes per file; "
+                     f"append {self.args.append_payload_bytes} bytes per file per operation"),
             "cap_scale": "not part of this profile: the separate cap1m report owns the flat 1,000,000-file seed, c=32 lookup/stat and identity-checked c=1 list; no 1M result is inferred or copied into this evidence matrix",
             "chunk_and_sync": "operation-only cells: 1MiB chunk writes and explicit backend Sync at representative concurrency; operations per cell capped at 128/256, with seeded_dataset_population=0 and scale labels that are operation counts, not namespace populations",
             "snapshot": "one real Authority CPFSAUS1 snapshot at a live 100k-file namespace before that dataset is deleted; 1M snapshot create is not attempted because the documented Authority payload ceiling is 1 GiB",
@@ -2121,6 +2184,8 @@ class Benchmark:
     def run_evidence(self):
         matrix = EVIDENCE_MATRIX
         all_c = matrix["all_concurrency"]
+        data_payload = self.args.data_payload_bytes
+        append_payload = self.args.append_payload_bytes
         self.correctness_ranges()
 
         # Start with immutable namespace-read datasets. Each is removed before
@@ -2158,7 +2223,7 @@ class Benchmark:
             append_dataset = f"appenddata{scale}"
             before_seed = self.usage_snapshots[-1]
             before_backends = [backend_relative_files(root) for root in self.backend_roots()]
-            self.seed_dataset(read_dataset, scale, 65536, 0x1111, empty=False)
+            self.seed_dataset(read_dataset, scale, data_payload, 0x1111, empty=False)
             if not rf3_checked:
                 after_seed = self.usage(f"rf3-check-{scale}")
                 self.assert_rf3_replication(before_backends, self.backend_roots(), f"RF3 seed-{scale}")
@@ -2166,31 +2231,31 @@ class Benchmark:
             self.seed_dataset(append_dataset, scale, 0, 1, empty=True)
             for concurrency in all_c:
                 self.run_workers(f"randomread-n{scale}-c{concurrency}", "random_read", scale, concurrency,
-                                 dataset=read_dataset, payload_bytes=65536, salt=0x1111,
+                                 dataset=read_dataset, payload_bytes=data_payload, salt=0x1111,
                                  randomize=True, population=scale)
             write_prefixes = []
             for concurrency in all_c:
                 salt = 0x2000 + concurrency + scale
                 self.run_workers(f"randomwrite-n{scale}-c{concurrency}", "random_write", scale, concurrency,
-                                 dataset=read_dataset, payload_bytes=65536, salt=salt,
+                                 dataset=read_dataset, payload_bytes=data_payload, salt=salt,
                                  sample_every=max(1, scale // 64), randomize=True, population=scale)
                 self.run_workers(f"verify-randomwrite-n{scale}-c{concurrency}", "verify_dataset",
-                                 min(scale, 64), 1, dataset=read_dataset, payload_bytes=65536, salt=salt,
+                                 min(scale, 64), 1, dataset=read_dataset, payload_bytes=data_payload, salt=salt,
                                  requested=min(scale, 64), randomize=True, population=scale)
             for concurrency in all_c:
                 salt = 0x3000 + concurrency + scale
                 self.run_workers(f"append-n{scale}-c{concurrency}", "append", scale, concurrency,
-                                 dataset=append_dataset, payload_bytes=4096, salt=salt,
+                                 dataset=append_dataset, payload_bytes=append_payload, salt=salt,
                                  sample_every=max(1, scale // 64))
             for concurrency in all_c:
                 prefix = f"writedata{scale}c{concurrency}"
                 write_prefixes.append(prefix)
                 salt = 0x4000 + concurrency + scale
                 self.run_workers(f"write-n{scale}-c{concurrency}", "write", scale, concurrency,
-                                 prefix=prefix, payload_bytes=65536, salt=salt,
+                                 prefix=prefix, payload_bytes=data_payload, salt=salt,
                                  sample_every=max(1, scale // 64))
                 self.run_workers(f"verify-write-n{scale}-c{concurrency}", "verify_dataset",
-                                 min(scale, 64), 1, dataset=prefix, payload_bytes=65536, salt=salt,
+                                 min(scale, 64), 1, dataset=prefix, payload_bytes=data_payload, salt=salt,
                                  requested=min(scale, 64), randomize=True, population=scale)
             for prefix in write_prefixes:
                 self.delete_dataset(prefix, scale)
@@ -2200,10 +2265,10 @@ class Benchmark:
         large_read_scale = matrix["data_large_read_scale"]
         self.current_scale = large_read_scale
         large_read = f"readdata{large_read_scale}"
-        self.seed_dataset(large_read, large_read_scale, 65536, 0x1111, empty=False)
+        self.seed_dataset(large_read, large_read_scale, data_payload, 0x1111, empty=False)
         self.usage("data-peak-100000")
         self.run_workers(f"randomread-n{large_read_scale}-c32", "random_read", large_read_scale, 32,
-                         dataset=large_read, payload_bytes=65536, salt=0x1111,
+                         dataset=large_read, payload_bytes=data_payload, salt=0x1111,
                          randomize=True, population=large_read_scale)
         self.delete_dataset(large_read, large_read_scale)
 
@@ -2223,7 +2288,7 @@ class Benchmark:
                 self.current_scale = scale
                 prefix = f"sync{scale}c{concurrency}"
                 self.run_workers(f"sync-n{scale}-c{concurrency}", "sync", cap, concurrency,
-                                 prefix=prefix, payload_bytes=65536,
+                                 prefix=prefix, payload_bytes=data_payload,
                                  salt=0x6000 + concurrency + scale, sample_every=64,
                                  scale_label=f"operations={cap}")
                 self.delete_dataset(prefix, cap)
@@ -2233,6 +2298,8 @@ class Benchmark:
     def run_full(self):
         matrix = FULL_MATRIX
         all_c = matrix["all_concurrency"]
+        data_payload = self.args.data_payload_bytes
+        append_payload = self.args.append_payload_bytes
         self.correctness_ranges()
 
         # Metadata read datasets stay immutable while the matrix is measured.
@@ -2293,7 +2360,7 @@ class Benchmark:
             append_dataset = f"appenddata{scale}"
             before_seed = self.usage_snapshots[-1]
             before_backends = [backend_relative_files(root) for root in self.backend_roots()]
-            self.seed_dataset(read_dataset, scale, 65536, 0x1111, empty=False)
+            self.seed_dataset(read_dataset, scale, data_payload, 0x1111, empty=False)
             if not rf3_checked:
                 after_seed = self.usage(f"rf3-check-{scale}")
                 self.assert_rf3_replication(before_backends, self.backend_roots(), f"RF3 seed-{scale}")
@@ -2302,33 +2369,33 @@ class Benchmark:
             values = [32] if scale == matrix["large_data_scale"] else all_c
             for concurrency in values:
                 self.run_workers(f"randomread-n{scale}-c{concurrency}", "random_read", scale, concurrency,
-                                 dataset=read_dataset, payload_bytes=65536, salt=0x1111,
+                                 dataset=read_dataset, payload_bytes=data_payload, salt=0x1111,
                                  randomize=True, population=scale)
             write_prefixes = []
             for concurrency in values:
                 salt = 0x2000 + concurrency + scale
                 self.run_workers(f"randomwrite-n{scale}-c{concurrency}", "random_write", scale, concurrency,
-                                 dataset=read_dataset, payload_bytes=65536, salt=salt,
+                                 dataset=read_dataset, payload_bytes=data_payload, salt=salt,
                                  sample_every=max(1, scale // 64), randomize=True, population=scale)
                 self.run_workers(f"verify-randomwrite-n{scale}-c{concurrency}", "verify_dataset",
                                  min(scale, 64), 1, dataset=read_dataset,
-                                 payload_bytes=65536, salt=salt, requested=min(scale, 64),
+                                 payload_bytes=data_payload, salt=salt, requested=min(scale, 64),
                                  randomize=True, population=scale)
             for concurrency in values:
                 salt = 0x3000 + concurrency + scale
                 self.run_workers(f"append-n{scale}-c{concurrency}", "append", scale, concurrency,
-                                 dataset=append_dataset, payload_bytes=4096, salt=salt,
+                                 dataset=append_dataset, payload_bytes=append_payload, salt=salt,
                                  sample_every=max(1, scale // 64))
             for concurrency in values:
                 prefix = f"writedata{scale}c{concurrency}"
                 write_prefixes.append(prefix)
                 salt = 0x4000 + concurrency + scale
                 self.run_workers(f"write-n{scale}-c{concurrency}", "write", scale, concurrency,
-                                 prefix=prefix, payload_bytes=65536, salt=salt,
+                                 prefix=prefix, payload_bytes=data_payload, salt=salt,
                                  sample_every=max(1, scale // 64))
                 self.run_workers(f"verify-write-n{scale}-c{concurrency}", "verify_dataset",
                                  min(scale, 64), 1, dataset=prefix,
-                                 payload_bytes=65536, salt=salt, requested=min(scale, 64),
+                                 payload_bytes=data_payload, salt=salt, requested=min(scale, 64),
                                  randomize=True, population=scale)
             for prefix in write_prefixes:
                 self.delete_dataset(prefix, scale)
@@ -2354,7 +2421,7 @@ class Benchmark:
                                  scale_label=f"operations={cap}")
                 sync_prefix = f"sync{scale}c{concurrency}"
                 self.run_workers(f"sync-n{scale}-c{concurrency}", "sync", cap, concurrency,
-                                 prefix=sync_prefix, payload_bytes=65536,
+                                 prefix=sync_prefix, payload_bytes=data_payload,
                                  salt=0x6000 + concurrency + scale, sample_every=128,
                                  scale_label=f"operations={cap}")
                 self.delete_dataset(chunk_prefix, cap)
@@ -2464,7 +2531,7 @@ class Benchmark:
             matrix_reasons.update({
                 "1m_metadata_reads": "not in evidence: the separate cap1m profile proves flat 1M lookup/stat at c=32 and identity-checked list at c=1",
                 "1m_mutations": "timed create/delete/rename stop at 100k; no 1M mutation is inferred from cap1m",
-                "1m_data": "not run: 1M unique RF3 payloads plus retained immutable history exceed the measured device/time envelope",
+                "1m_data": "not run in this profile; RF3 payloads and retained immutable history require a separately measured device/time envelope",
                 "100k_data": "random read at c=32 only; mutable 100k data workloads were omitted to bound retained RF3 history",
                 "cas": "public EntryVersion + RenameEntryCAS; CAS cell latencies time only the RenameEntryCAS RPC, while the version observation is setup; the two-process create-if-absent race requires one version-conflict loser",
             })
@@ -2477,7 +2544,7 @@ class Benchmark:
         else:
             matrix_reasons.update({
                 "1m_metadata_reads": "lookup/stat/open at c=1/32 and identity-checked list at c=1 for the flat 1M namespace; other cells use 1k/10k/100k",
-                "1m_data": "not run: 1M unique RF3 payloads plus retained immutable history exceed the measured device/time envelope",
+                "1m_data": "not run in this profile; RF3 payloads and retained immutable history require a separately measured device/time envelope",
             })
         result = {
             "version": 1,
@@ -2486,7 +2553,20 @@ class Benchmark:
             "started_utc": getattr(self, "started_utc", None),
             "finished_utc": utc_now_nanoseconds(),
             "profile": self.args.profile,
-            "plan": self.plan,
+            "plan": getattr(self, "plan", None) or unaccepted_plan(
+                self.args.profile,
+                getattr(self.args, "data_payload_bytes", None),
+                getattr(self.args, "append_payload_bytes", None),
+            ),
+            "execution_progress": {
+                "plan_accepted": hasattr(self, "plan"),
+                "cluster_started": bool(self.startup_processes),
+                "stages_recorded": len(self.stages),
+                "stages_scope": (
+                    "completed observations; the top-level success and error fields remain the qualification "
+                    "gate and are emitted even when startup or cleanup fails"
+                ),
+            },
             "artifact_contract": {
                 "report": str(self.artifact_paths[0]),
                 "summary": str(self.artifact_paths[1]),
@@ -2652,6 +2732,13 @@ class Benchmark:
             "observed_concurrency_cells": scaling,
             "writer_processes_started": self.writer_process_count,
             "stages": self.stages,
+            "stage_payload_arguments": [
+                {
+                    "key": stage["key"], "action": stage["action"], "setup_only": stage["setup_only"],
+                    "client_payload_bytes_argument": stage.get("client_payload_bytes_argument"),
+                }
+                for stage in self.stages
+            ],
             "usage_checkpoints": self.usage_snapshots,
             "storage_usage": self.storage_usage,
             "server_processes": [
@@ -2758,6 +2845,7 @@ class Benchmark:
             "finished_utc": report["finished_utc"],
             "profile": report["profile"],
             "plan": report["plan"],
+            "execution_progress": report.get("execution_progress"),
             "artifact_contract": report.get("artifact_contract"),
             "object_limit": report["object_limit"],
             "matrix_reasons": report["matrix_reasons"],
@@ -2779,6 +2867,7 @@ class Benchmark:
             "rf3_verification": report.get("rf3_verification"),
             "writer_processes_started": report["writer_processes_started"],
             "stages": stages,
+            "stage_payload_arguments": report.get("stage_payload_arguments"),
             "usage_checkpoints": report["usage_checkpoints"],
             "storage_usage": report.get("storage_usage"),
             "server_processes": report["server_processes"],
@@ -2918,6 +3007,10 @@ def parse_args(argv=None):
     parser.add_argument("--overwrite-artifacts", action="store_true",
                         help="allow explicit replacement of existing report/summary/manifest destinations")
     parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "oldcmp", "full"), default="full")
+    parser.add_argument("--data-payload-bytes", type=int, default=argparse.SUPPRESS,
+                        help="bytes per data file for evidence/full (1..8388608; default: 65536)")
+    parser.add_argument("--append-payload-bytes", type=int, default=argparse.SUPPRESS,
+                        help="bytes per file per append for evidence/full (1..8388608; default: 4096)")
     parser.add_argument("--compare-scale", type=int, choices=COMPARE_C1_SCALES,
                         help="exactly one population for --profile oldcmp")
     parser.add_argument("--compare-payload-bytes", type=int, default=4096,
@@ -2936,6 +3029,15 @@ def parse_args(argv=None):
     parser.add_argument("--network-interface", default="lo",
                         help="host interface sampled from /sys/class/net for per-stage network counters")
     args = parser.parse_args(argv)
+    payload_options_given = hasattr(args, "data_payload_bytes") or hasattr(args, "append_payload_bytes")
+    if args.profile not in ("evidence", "full") and payload_options_given:
+        parser.error("--data-payload-bytes and --append-payload-bytes are only for evidence/full profiles")
+    args.data_payload_bytes = getattr(args, "data_payload_bytes", DEFAULT_DATA_PAYLOAD_BYTES)
+    args.append_payload_bytes = getattr(args, "append_payload_bytes", DEFAULT_APPEND_PAYLOAD_BYTES)
+    if not 1 <= args.data_payload_bytes <= MAX_DATA_PAYLOAD_BYTES:
+        parser.error("--data-payload-bytes must be between 1 and 8388608 bytes")
+    if not 1 <= args.append_payload_bytes <= MAX_DATA_PAYLOAD_BYTES:
+        parser.error("--append-payload-bytes must be between 1 and 8388608 bytes")
     if not args.network_interface or "/" in args.network_interface or args.network_interface in (".", ".."):
         parser.error("--network-interface must be a simple local interface name")
     if args.profile == "oldcmp":
