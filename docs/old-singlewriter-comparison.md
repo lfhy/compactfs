@@ -120,15 +120,21 @@ python3 -B scripts/compare-old-singlewriter.py \
 正式报告生成后，必须用独立 verifier 重开报告引用的全部 raw artifact，而不是只相信顶层 `success`：
 
 ```bash
+report=/srv/compactfs-xfs/disk1/<formal-run>/reports/compare-formal-3x3.json
+run_root=$(jq -r .run_root "$report")
 python3 -B scripts/verify-old-singlewriter-formal.py \
-  --report /srv/compactfs-xfs/disk1/cpfs-oldcmp-formal-IuDBLg5W/reports/compare-formal-3x3.json \
-  --run-root /srv/compactfs-xfs/disk1/cpfs-oldcmp-formal-IuDBLg5W \
-  --json-output /srv/compactfs-xfs/disk1/cpfs-oldcmp-formal-IuDBLg5W/reports/verification.json
+  --report "$report" \
+  --run-root "$run_root" \
+  --json-output "$(dirname "$report")/verification.json"
 ```
 
-正式资格必须启用 runtime probe；`--skip-runtime-probe` 仅供静态/单元测试，输出固定为 `status=incomplete`、`success=false`。probe 扫描运行根时会排除 verifier 自身及启动它的祖先 shell，避免把 `--report`/`--run-root` 参数误报为残留 benchmark。
+`--run-root` 必须等于 final report 记录的 `run_root`，不能使用只承载报告的外层启动目录；正式资格必须启用 runtime probe。`--skip-runtime-probe` 仅供静态/单元测试，输出固定为 `status=incomplete`、`success=false`。probe 扫描运行根时会排除 verifier 自身及启动它的祖先 shell，避免把 `--report`/`--run-root` 参数误报为残留 benchmark。
 
-它会核对 9 个 legacy/current slot、交替 pair 顺序、完整 action/计数/字节/抽检字段、33 个聚合 stage、资源与 loopback 观察、SHA 链、进程/端口/mount 清理及 storage-ratio suppression。更关键的是，最终逐轮 stage 的计数、吞吐/percentile、entries/pages、current `resources`/`writer_go` 与 disk checkpoint，以及聚合 `round_values`、median、`current_over_legacy`、`resource_observation` 和 `storage_observation`，都必须从 18 份 raw measured stage/usage checkpoint 独立重建并逐项相等；只修改最终报告、再用报告内 `round_values` 自证 median 不会通过。producer 未发布逐轮/聚合 `failures`/`errors`，verifier 对 raw 强制零失败和空错误，并在输出 `checks` 的 degraded 字段中明确该公开字段未回连。输出是确定性 JSON、默认拒绝覆盖；历史 `/data1` 证据只可按迁移路径读取，CLI run-root 和输出路径仍拒绝 `/data1`。current client ELF 若已不存在，只能标为 `not_rehashable`，不能把报告记录的 SHA 冒充为本次重哈希。静态测试为 33 项，但不能替代对正式报告的运行。
+它固定 current commit/tree `8f8c9b640e...`/`884870c40e...` 与 legacy commit/tree `f761ef6e81...`/`12c5a669cb...`，从 Git object 校验 checkout HEAD、commit/tree 映射、ancestry 和 harness/client source blob；Git 读取禁用 replace refs。raw `environment.git_commit`、`source_root`、`client_source_sha256`、`binary_built_by_runner`、tracked harness 和二进制 SHA 必须与固定绑定一致，另一棵自洽树不能满足固定身份。current raw `configuration` 的全部字段固定 1 Gateway、独立 Auth、3 Meta voter/权重 `[120,100,80]`/bbolt、3 个 RF3 Local Data、raw/1 MiB/backend sync、关闭 writeback/backup/read-ahead 和 Gateway proxy 路由；27 个 current stage 必须精确匹配有序 key/action/scale 序列，其中 10 个 warmup/setup、12 个 measured、5 个 scale setup/cleanup（共 15 setup），所有 setup 零失败且 operations 全成功。
+
+pair 顺序也不仅依赖报告声明：verifier 从每份 raw 的 `started_utc`/`finished_utc` 重建 variant 顺序，并核对每轮 scale 顺序、pair/round 不重叠；时间缺失、非法或无法区分时写入 `proof_degraded_fields`，整体输出 `status=incomplete`/`success=false`，不会把声明值当作 raw proof。current 的 report、summary 和 manifest 必须分别是同一 `rounds/r*/current-n*/` slot 下的 `report.json`、`summary.json`、`summary.json.artifacts.json`，product 必须位于该 slot 的 `bin/compactfs`；work 必须是真实非 symlink 目录，默认要求 producer 已删除，`--keep-current-work` 则要求 work/client 均保留并实际重哈希 client。
+
+它还会核对 9 个 legacy/current slot、完整 action/计数/字节/抽检字段、33 个聚合 stage、资源与 loopback 观察、SHA 链、进程/端口/mount 清理及 storage-ratio suppression。更关键的是，最终逐轮 stage 的计数、吞吐/percentile、entries/pages、current `resources`/`writer_go` 与 disk checkpoint，以及聚合 `round_values`、median、`current_over_legacy`、`resource_observation` 和 `storage_observation`，都必须从 18 份 raw measured stage/usage checkpoint 独立重建并逐项相等；只修改最终报告、再用报告内 `round_values` 自证 median 不会通过。producer 未发布逐轮/聚合 `failures`/`errors`，verifier 对 raw 强制零失败和空错误，并在输出 `checks` 的 degraded 字段中明确该公开字段未回连。对于未发布 `coordinator_sha256`/`coordinator_argv` 的报告，只标为 `unproven`；public round 未发布 `raw_work_directory` 时，按 fixed producer schema 回退到 raw `work_directory` 并在 checks 记录发布缺口。时间量化若既不能证明先后也不能证明重叠，同样回连为 `degraded`，只有确定重叠才失败。输出是确定性 JSON、默认拒绝覆盖；历史 `/data1` 证据只可按迁移路径读取，CLI run-root 和输出路径仍拒绝 `/data1`。current client ELF 若已不存在，只能标为 `not_rehashable`，不能把报告记录的 SHA 冒充为本次重哈希。静态测试为 55 项，但不能替代对正式报告的运行。
 
 ## 尚未证明
 

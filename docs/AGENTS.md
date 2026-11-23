@@ -19,7 +19,7 @@ disk4 唯一归档并完成 4,151/4,151 SHA、文件与目录元数据、xattrs�
 
 2026-11-23 `/data1` 顶层散落测试工件清理：[data1-loose-cleanup-20261123i.md](data1-loose-cleanup-20261123i.md)与[精简 JSON](data1-loose-cleanup-20261123i-summary.json)记录 264 个未被 Git 引用、未被进程打开且扩展名/名称符合测试输出的顶层文件先归档到 disk4，逐文件 SHA/size/mode/mtime 零差异、`sha256sum -c` 264/264 后才删除源；逻辑 3,767,923 B，`/data1` used 净减少 6,316,032 B、inode -264。归档仍占 disk4，不是物理擦除；用户/AI/模型/FPGA/xfstests/多 Writer 证据与活动 worktree 未触碰，剩余 54 个引用或不匹配候选未处理。
 
-2026-11-23 旧单 Writer/当前分布式 c=1 同机对比的 harness 已准备，见[对比说明](old-singlewriter-comparison.md)：旧侧固定 `f761ef6e...` 的 Native Afero/bbolt/Local 实现，当前侧保留三 Meta Raft voter、三 RF3 Data 与单个独立 SDK writer；协调器只允许干净 detached 来源、拒绝 `/data1`、默认 dry-run，并明确 suppress 不同口径的磁盘占用比率。本轮因 `cap1m`/`disk4` 重载未启动 benchmark/FUSE/RAID/集群，文档不包含性能结果。
+2026-11-23 旧单 Writer/当前分布式 c=1 同机对比的 harness 已准备，见[对比说明](old-singlewriter-comparison.md)：旧侧固定 `f761ef6e...` 的 Native Afero/bbolt/Local 实现，当前侧保留三 Meta Raft voter、三 RF3 Data 与单个独立 SDK writer；协调器只允许干净 detached 来源、拒绝 `/data1`、默认 dry-run，并明确 suppress 不同口径的磁盘占用比率。本轮因 `cap1m`/`disk4` 重载未启动 benchmark/FUSE/RAID/集群，文档不包含性能结果。独立 verifier 固定 current/legacy commit+tree 与 Git source blob，校验 raw environment/configuration/27-stage 有序拓扑、从 raw 时间重建 pair 顺序、artifact slot/work containment；缺失 coordinator provenance、不可重哈希 client 和缺失时间字段分别明确标为 `unproven`/`not_rehashable`/`degraded`，不以报告自述或 declared pair_order 代证。
 
 2026-11-23 `/data1` stale worktree registry prune 记录见[清理记录](data1-worktree-prune-20261123h.md)与[精简 JSON](data1-worktree-prune-20261123h-summary.json)：仅清除139个目标已不存在的 Git 注册，306→167，立即 dry-run 为0；没有删除、移动或改写 `/data1` 数据，`/data1` 数据空间回收为0。9个仍位于 `/data1` 的活动 worktree 与全部受保护用户/证据目录未触碰。
 

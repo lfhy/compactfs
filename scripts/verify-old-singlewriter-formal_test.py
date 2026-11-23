@@ -3,11 +3,14 @@
 
 import copy
 import contextlib
+import datetime
 import hashlib
 import importlib.util
 import io
 import json
+import os
 import pathlib
+import subprocess
 import tempfile
 import unittest
 
@@ -21,6 +24,42 @@ CURRENT_TREE = "b" * 40
 FAKE_HARNESS = "c" * 64
 LEGACY_HARNESS = "d" * 64
 CLIENT_SHA = "e" * 64
+CURRENT_SOURCE_PATH = ""
+LEGACY_SOURCE_PATH = ""
+CURRENT_CLIENT_SOURCE_SHA = "f" * 64
+PAIR_TIMESTAMPS = {}
+FIRST_STRUCTURAL_CHILD = "0" * 40
+# Independent fixture expectation.  Do not derive this from the verifier's
+# production constant: a stale verifier plan must make this fixture fail.
+FORMAL_STAGE_SEQUENCE = (
+    ("seed-warmup-meta", "seed_meta", True, 64),
+    ("warmup-lookup", "lookup", True, 64),
+    ("warmup-stat", "stat", True, 64),
+    ("warmup-open", "open", True, 64),
+    ("warmup-list", "list", True, 64),
+    ("cleanup-warmup-meta", "delete", True, 64),
+    ("seed-warmup-data", "seed_data", True, 64),
+    ("warmup-randomread", "random_read", True, 64),
+    ("warmup-randomwrite", "random_write", True, 64),
+    ("cleanup-warmup-data", "delete", True, 64),
+    ("seed-meta{scale}", "seed_meta", True, "scale"),
+    ("lookup-n{scale}-c1", "lookup", False, "scale"),
+    ("stat-n{scale}-c1", "stat", False, "scale"),
+    ("open-n{scale}-c1", "open", False, "scale"),
+    ("list-n{scale}-c1", "list", False, "scale"),
+    ("create-n{scale}-c1", "create", False, "scale"),
+    ("rename-n{scale}-c1", "rename", False, "scale"),
+    ("delete-n{scale}-c1", "delete", False, "scale"),
+    ("seed-data{scale}", "seed_data", True, "scale"),
+    ("randomread-n{scale}-c1", "random_read", False, "scale"),
+    ("randomwrite-n{scale}-c1", "random_write", False, "scale"),
+    ("append-n{scale}-c1", "append", False, "scale"),
+    ("sync-reopen-n{scale}-c1", "sync_reopen", False, "scale"),
+    ("write-n{scale}-c1", "write", False, "scale"),
+    ("cleanup-meta{scale}", "delete", True, "scale"),
+    ("cleanup-data{scale}", "delete", True, "scale"),
+    ("cleanup-written{scale}", "delete", True, "scale"),
+)
 
 
 def write_bytes(path, body):
@@ -33,6 +72,148 @@ def write_json(path, value):
     body = (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()
     write_bytes(path, body)
     return hashlib.sha256(body).hexdigest()
+
+
+def run_git(repo, *args):
+    environment = dict(os.environ)
+    environment.update({
+        "GIT_AUTHOR_NAME": "fixture",
+        "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
+        "GIT_COMMITTER_NAME": "fixture",
+        "GIT_COMMITTER_EMAIL": "fixture@example.invalid",
+    })
+    return subprocess.run(
+        ["git", "-C", str(repo), "--no-optional-locks", *args],
+        check=True, capture_output=True, text=True, env=environment,
+    ).stdout.strip()
+
+
+def set_nested(value, path, replacement):
+    target = value
+    for part in path[:-1]:
+        target = target[part]
+    target[path[-1]] = replacement
+
+
+def delete_nested(value, path):
+    target = value
+    for part in path[:-1]:
+        target = target[part]
+    del target[path[-1]]
+
+
+def leaf_paths(value, prefix=()):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            yield from leaf_paths(child, prefix + (key,))
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            yield from leaf_paths(child, prefix + (index,))
+    else:
+        yield prefix
+
+
+def container_paths(value, prefix=()):
+    if isinstance(value, dict):
+        if prefix:
+            yield prefix
+        for key, child in value.items():
+            yield from container_paths(child, prefix + (key,))
+    elif isinstance(value, list):
+        if prefix:
+            yield prefix
+        for index, child in enumerate(value):
+            yield from container_paths(child, prefix + (index,))
+
+
+def iso_ns(value):
+    seconds, nanoseconds = divmod(value, 1_000_000_000)
+    prefix = datetime.datetime.fromtimestamp(
+        seconds, tz=datetime.timezone.utc
+    ).strftime("%Y-%m-%dT%H:%M:%S")
+    return f"{prefix}.{nanoseconds:09d}Z"
+
+
+def prepare_git_sources(root):
+    """Create one git repository, then a detached worktree for legacy."""
+    global CURRENT_COMMIT, CURRENT_TREE, FAKE_HARNESS, LEGACY_HARNESS
+    global CURRENT_SOURCE_PATH, LEGACY_SOURCE_PATH, CURRENT_CLIENT_SOURCE_SHA
+    global PAIR_TIMESTAMPS, FIRST_STRUCTURAL_CHILD
+
+    repo = root / "current-source"
+    repo.mkdir(parents=True)
+    run_git(repo, "init", "-q")
+    write_bytes(repo / "README.md", b"legacy fixture\n")
+    run_git(repo, "add", "README.md")
+    run_git(repo, "commit", "-q", "-m", "legacy fixture")
+    legacy_commit = run_git(repo, "rev-parse", "HEAD")
+    legacy_tree = run_git(repo, "rev-parse", "HEAD^{tree}")
+
+    write_bytes(
+        repo / "fs" / "cluster" / "AGENTS.md",
+        b"# cluster fixture\n",
+    )
+    run_git(repo, "add", "fs/cluster/AGENTS.md")
+    run_git(repo, "commit", "-q", "-m", "first distributed shell fixture")
+    first_structural_child = run_git(repo, "rev-parse", "HEAD")
+
+    harness = write_bytes(
+        repo / "scripts" / "benchmark-multiwriter.py",
+        b"#!/usr/bin/env python3\n# oldcmp current harness fixture\n",
+    )
+    client_source = write_bytes(
+        repo / "scripts" / "benchmark-multiwriter-client.go",
+        b"package main\n// sync_reopen fixture\n",
+    )
+    legacy_harness = write_bytes(
+        repo / "scripts" / "benchmark-singlewriter.go",
+        b"package main\n// legacy harness fixture\n",
+    )
+    write_bytes(
+        repo / "scripts" / "compare-old-singlewriter.py",
+        b"#!/usr/bin/env python3\n# coordinator fixture\n",
+    )
+    run_git(repo, "add", "scripts")
+    run_git(repo, "commit", "-q", "-m", "current fixture")
+    current_commit = run_git(repo, "rev-parse", "HEAD")
+    current_tree = run_git(repo, "rev-parse", "HEAD^{tree}")
+    run_git(repo, "checkout", "-q", "--detach", current_commit)
+
+    legacy_path = root / "legacy-source"
+    run_git(repo, "worktree", "add", "-q", "--detach",
+            str(legacy_path), legacy_commit)
+
+    CURRENT_COMMIT = current_commit
+    CURRENT_TREE = current_tree
+    FAKE_HARNESS = hashlib.sha256(harness.read_bytes()).hexdigest()
+    LEGACY_HARNESS = hashlib.sha256(legacy_harness.read_bytes()).hexdigest()
+    CURRENT_CLIENT_SOURCE_SHA = hashlib.sha256(client_source.read_bytes()).hexdigest()
+    CURRENT_SOURCE_PATH = str(repo)
+    LEGACY_SOURCE_PATH = str(legacy_path)
+    FIRST_STRUCTURAL_CHILD = first_structural_child
+
+    base = 1_770_000_000 * 1_000_000_000
+    PAIR_TIMESTAMPS = {}
+    for round_number in VERIFIER.ROUNDS:
+        round_base = base + (round_number - 1) * 10 * 3600 * 1_000_000_000
+        for scale_index, scale in enumerate(VERIFIER.SCALES):
+            order = VERIFIER.expected_order(round_number, scale_index)
+            for position, variant in enumerate(order):
+                slot = scale_index * 2 + position
+                start = round_base + slot * 3600 * 1_000_000_000
+                finish = start + 30 * 60 * 1_000_000_000
+                PAIR_TIMESTAMPS[(variant, round_number, scale)] = (
+                    iso_ns(start), iso_ns(finish)
+                )
+    return {
+        "repo": repo,
+        "legacy_path": legacy_path,
+        "legacy_commit": legacy_commit,
+        "legacy_tree": legacy_tree,
+        "current_commit": current_commit,
+        "current_tree": current_tree,
+    }
+
 
 
 def side_metrics(actions, scale, variant):
@@ -144,54 +325,92 @@ def metrics(action, scale, variant):
     return value
 
 
-def current_raw(scale, report_path, summary_path, manifest_path, product_path):
+def current_raw(scale, round_number, report_path, summary_path, manifest_path,
+                product_path):
     stages = []
-    for key, action in (
-        ("seed-warmup-meta", "seed_meta"),
-        ("warmup-lookup", "lookup"),
-        ("warmup-stat", "stat"),
-        ("warmup-open", "open"),
-        ("warmup-list", "list"),
-        ("cleanup-warmup-meta", "delete"),
-        ("seed-warmup-data", "seed_data"),
-        ("warmup-randomread", "random_read"),
-        ("warmup-randomwrite", "random_write"),
-        ("cleanup-warmup-data", "delete"),
-    ):
-        stage = metrics("create", 64, "current") if action == "seed_meta" else \
-            metrics(VERIFIER.normalize_current_action(action), 64, "current")
-        stage.update({"key": key, "action": action, "scale": 64, "setup_only": True})
-        if action == "delete":
+    for key_template, action, setup_only, stage_scale in FORMAL_STAGE_SEQUENCE:
+        scale_value = scale if stage_scale == "scale" else stage_scale
+        metric_action = ("create" if action == "seed_meta" else
+                         "write" if action == "seed_data" else
+                         VERIFIER.normalize_current_action(action))
+        stage = metrics(metric_action, scale_value, "current")
+        stage.update({
+            "key": key_template.format(scale=scale),
+            "action": action,
+            # All stages in one raw report record the outer plan scale; warmup
+            # stages differ only in their operation count.
+            "scale": scale,
+            "setup_only": setup_only,
+        })
+        if action == "seed_meta":
             stage["bytes"] = 0
             stage["verified_operations"] = 0
+        if action == "delete" and setup_only:
+            stage["bytes"] = 0
         stages.append(stage)
-    seed_meta = metrics("create", scale, "current")
-    seed_meta.update({"key": f"seed-meta{scale}", "action": "seed_meta",
-                      "setup_only": True, "bytes": 0, "verified_operations": 0})
-    stages.append(seed_meta)
-    for action in VERIFIER.CURRENT_RAW_ACTIONS:
-        stage = metrics(VERIFIER.normalize_current_action(action), scale, "current")
-        stage.update({
-            "key": f"{action.replace('_', '-')}-n{scale}-c1",
-            "action": action,
-            "setup_only": False,
-        })
-        stages.append(stage)
-    seed_data = metrics("write", scale, "current")
-    seed_data.update({"key": f"seed-data{scale}", "action": "seed_data",
-                      "setup_only": True})
-    stages.append(seed_data)
-    for name in ("meta", "data", "written"):
-        cleanup = metrics("delete", scale, "current")
-        cleanup.update({"key": f"cleanup-{name}{scale}", "action": "delete",
-                        "setup_only": True, "bytes": 0, "verified_operations": 1})
-        stages.append(cleanup)
     ports = {
         "gateway": 41000 + scale % 1000,
         "auth": 42000 + scale % 1000,
         "meta": [43000 + scale % 1000 + i for i in range(3)],
         "data": [44000 + scale % 1000 + i for i in range(3)],
     }
+    configuration = {
+        "gateway": {
+            "count": 1,
+            "listen": f"127.0.0.1:{ports['gateway']}",
+            "region": "benchmark",
+        },
+        "auth": {
+            "count": 1,
+            "independent_process": True,
+            "listen": f"127.0.0.1:{ports['auth']}",
+            "raft_members_seen_in_generated_config": 1,
+        },
+        "meta": {
+            "count": 3,
+            "raft_voters": 3,
+            "voter_weights": [120, 100, 80],
+            "listen": [f"127.0.0.1:{port}" for port in ports["meta"]],
+            "metadata_engine": "bbolt",
+            "authority_directory": "independent per Meta",
+            "maintenance_interval": "0",
+        },
+        "data": {
+            "count": 3,
+            "replication_factor": 3,
+            "backend": "independent Local object directories",
+            "listen": [f"127.0.0.1:{port}" for port in ports["data"]],
+            "heartbeat": "2s",
+        },
+        "network_observation": {
+            "interface": "lo",
+            "source": "/sys/class/net/<interface>/statistics",
+            "scope": "host-wide counters; not per-process and not application payload",
+            "loopback_accounting": "each packet is counted once as tx and once as rx",
+        },
+        "storage": {
+            "codec": "raw",
+            "chunk_size": "1MiB",
+            "writeback": False,
+            "metadata_backup": False,
+            "read_cache_bytes": 0,
+            "read_ahead": 0,
+            "sync_mode": "backend",
+            "data_volume_bytes": "32MiB",
+            "data_volume_objects": 64,
+            "data_volume_slots": 64,
+        },
+        "workload_route": "Gateway proxy",
+        "writer_processes_per_stage": "one independent Go SDK process per concurrency slot",
+        "go_gc_metrics": (
+            "writer runtime.MemStats; server Go GC has no benchmark-facing "
+            "runtime endpoint"
+        ),
+    }
+    work_root = report_path.parent / "work"
+    work_root.mkdir(parents=True, exist_ok=True)
+    work = work_root / "cpfs-multiwriter-benchmark-fixture"
+    started_utc, finished_utc = PAIR_TIMESTAMPS[("current", round_number, scale)]
     servers = []
     for index, name in enumerate(("gateway", "auth", "meta-1", "meta-2", "meta-3",
                                   "data-1", "data-2", "data-3")):
@@ -201,6 +420,8 @@ def current_raw(scale, report_path, summary_path, manifest_path, product_path):
         "success": True,
         "error": None,
         "profile": "oldcmp",
+        "started_utc": started_utc,
+        "finished_utc": finished_utc,
         "object_limit": {
             "maximum_per_domain": 1_000_000,
             "max_measured_operations_per_stage": scale,
@@ -211,17 +432,26 @@ def current_raw(scale, report_path, summary_path, manifest_path, product_path):
             "report": str(report_path),
             "summary": str(summary_path),
             "size_sha256_manifest": str(manifest_path),
+            "manifest": str(manifest_path),
+            "paths_distinct": True,
+            "overwrite_requires_explicit_flag": True,
+            "note": "fixture artifact chain",
         },
+        "configuration": configuration,
         "environment": {
             "git_commit": CURRENT_COMMIT,
             "git_status_clean": True,
+            "source_root": CURRENT_SOURCE_PATH,
+            "binary_built_by_runner": True,
             "binary_sha256": hashlib.sha256(product_path.read_bytes()).hexdigest(),
             "client_sha256": CLIENT_SHA,
+            "client_source_sha256": CURRENT_CLIENT_SOURCE_SHA,
             "harness_sha256": FAKE_HARNESS,
             "tracked_harness_sha256": FAKE_HARNESS,
+            "harness_tracked": True,
             "binary": str(product_path),
-            "client": str(report_path.parent / "removed-work" / "client"),
-            "work_root": str(report_path.parent / "work"),
+            "client": str(work / "compactfs-multiwriter-client"),
+            "work_root": str(work_root),
             "codec": "raw",
             "pprof": {"enabled": False},
         },
@@ -230,7 +460,7 @@ def current_raw(scale, report_path, summary_path, manifest_path, product_path):
             "matrix": {
                 "scale": scale,
                 "concurrency": [1],
-                "operations": list(VERIFIER.CURRENT_RAW_ACTIONS),
+                "operations": list(VERIFIER.CURRENT_PLAN_ACTIONS),
                 "payload_bytes": 4096,
                 "append_bytes": 1024,
             },
@@ -252,7 +482,7 @@ def current_raw(scale, report_path, summary_path, manifest_path, product_path):
             "still_running_owned": [],
         },
         "cleanup_errors": [],
-        "work_directory": str(report_path.parent / "work" / "round"),
+        "work_directory": str(work),
         "rf3_verification": {
             "status": "not_run",
             "dataset_coverage_complete": False,
@@ -295,7 +525,7 @@ def current_raw(scale, report_path, summary_path, manifest_path, product_path):
     }
 
 
-def legacy_raw(scale, report_path, helper_path):
+def legacy_raw(scale, round_number, report_path, helper_path):
     stages = []
     for action in VERIFIER.LEGACY_ACTIONS:
         stage = metrics(action, scale, "legacy")
@@ -321,11 +551,13 @@ def legacy_raw(scale, report_path, helper_path):
     report = {
         "success": True,
         "errors": [],
-        "variant": "legacy-f761ef6e81df",
+        "started_utc": PAIR_TIMESTAMPS[("legacy", round_number, scale)][0],
+        "finished_utc": PAIR_TIMESTAMPS[("legacy", round_number, scale)][1],
+        "variant": f"legacy-{VERIFIER.LEGACY_ROUND_COMMIT[:12]}",
         "source_commit": VERIFIER.LEGACY_ROUND_COMMIT,
         "build_source_commit": VERIFIER.LEGACY_ROUND_COMMIT,
         "build_source_tree": VERIFIER.LEGACY_ROUND_TREE,
-        "build_variant": "legacy-f761ef6e81df",
+        "build_variant": f"legacy-{VERIFIER.LEGACY_ROUND_COMMIT[:12]}",
         "build_provenance": "fixture linker injection",
         "harness_sha256": LEGACY_HARNESS,
         "build_harness_sha256": LEGACY_HARNESS,
@@ -534,14 +766,14 @@ def build_fixture(root):
         "tree": VERIFIER.LEGACY_ROUND_TREE,
         "detached": True,
         "status_clean": True,
-        "path": str(root / "legacy-source"),
+        "path": LEGACY_SOURCE_PATH,
     }
     current_source = {
         "commit": CURRENT_COMMIT,
         "tree": CURRENT_TREE,
         "detached": True,
         "status_clean": True,
-        "path": str(root / "current-source"),
+        "path": CURRENT_SOURCE_PATH,
     }
     raw_by_variant = {"legacy": {}, "current": {}}
     for round_number in VERIFIER.ROUNDS:
@@ -549,16 +781,19 @@ def build_fixture(root):
             legacy_dir = run_root / "rounds" / f"r{round_number}" / f"legacy-n{scale}"
             legacy_dir.mkdir(parents=True)
             raw_by_variant["legacy"][(round_number, scale)] = legacy_raw(
-                scale, legacy_dir / "report.json", helper
+                scale, round_number, legacy_dir / "report.json", helper
             )
             current_dir = run_root / "rounds" / f"r{round_number}" / f"current-n{scale}"
             current_dir.mkdir(parents=True)
+            slot_product = write_bytes(current_dir / "bin" / "compactfs",
+                                       product.read_bytes())
             raw_by_variant["current"][(round_number, scale)] = current_raw(
                 scale,
+                round_number,
                 current_dir / "report.json",
                 current_dir / "summary.json",
                 current_dir / "summary.json.artifacts.json",
-                product,
+                slot_product,
             )
     aggregated = {
         (action, scale): aggregate_stage(action, scale)
@@ -617,14 +852,29 @@ def build_fixture(root):
             "verify_every": 64,
             "directory_page_size": 256,
             "current_engine": {
+                "metadata": "bbolt",
+                "codec": "raw",
+                "chunk_bytes": 1 << 20,
                 "meta_processes": 3,
                 "data_processes": 3,
                 "writer_processes_per_stage": 1,
-                "metadata": "bbolt",
                 "sync_mode": "backend",
+                "read_cache_bytes": 0,
                 "writeback": False,
             },
-            "legacy_engine": {"workers": 1, "sync_backend": True},
+            "legacy_engine": {
+                "metadata": "bbolt",
+                "codec": "raw",
+                "chunk_bytes": 1 << 20,
+                "workers": 1,
+                "write_queue": 64,
+                "sync_backend": True,
+                "read_cache_bytes": 0,
+            },
+            "alternation": (
+                "variant order flips by round and scale; each variant uses a fresh "
+                "volume and current cluster"
+            ),
         },
         "environment": {
             "gomaxprocs": 2,
@@ -638,10 +888,13 @@ def build_fixture(root):
             "legacy_is_ancestor": True,
             "legacy_has_fs_cluster": False,
             "first_child_parent": VERIFIER.LEGACY_ROUND_COMMIT,
-            "first_structural_child": "0213c4937e59f96449be7f6cc24e30b852e2617c",
+            "first_structural_child": FIRST_STRUCTURAL_CHILD,
             "first_child_introduces_fs_cluster": True,
             "harness_go_sha256": LEGACY_HARNESS,
-            "harness_go_path": str(root / "missing-legacy-harness.go"),
+            "harness_go_path": str(pathlib.Path(CURRENT_SOURCE_PATH) /
+                                   "scripts" / "benchmark-singlewriter.go"),
+            "current_benchmark_sha256": FAKE_HARNESS,
+            "current_client_sha256": CURRENT_CLIENT_SOURCE_SHA,
         },
         "legacy_binary": {
             "path": str(helper),
@@ -672,12 +925,27 @@ class FixtureTest(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.temporary.name)
+        self.sources = prepare_git_sources(self.root / "sources")
+        self.original_constants = (
+            VERIFIER.CURRENT_FORMAL_COMMIT,
+            VERIFIER.CURRENT_FORMAL_TREE,
+            VERIFIER.LEGACY_ROUND_COMMIT,
+            VERIFIER.LEGACY_ROUND_TREE,
+        )
+        VERIFIER.CURRENT_FORMAL_COMMIT = CURRENT_COMMIT
+        VERIFIER.CURRENT_FORMAL_TREE = CURRENT_TREE
+        VERIFIER.LEGACY_ROUND_COMMIT = self.sources["legacy_commit"]
+        VERIFIER.LEGACY_ROUND_TREE = self.sources["legacy_tree"]
         self.final_path, self.report = build_fixture(self.root)
 
     def tearDown(self):
+        (VERIFIER.CURRENT_FORMAL_COMMIT,
+         VERIFIER.CURRENT_FORMAL_TREE,
+         VERIFIER.LEGACY_ROUND_COMMIT,
+         VERIFIER.LEGACY_ROUND_TREE) = self.original_constants
         self.temporary.cleanup()
 
-    def verify(self):
+    def verify(self, *, keep_current_work=False, report_path=None):
         originals = (VERIFIER.listening_tcp_ports, VERIFIER.process_alive,
                      VERIFIER.residual_process_args, VERIFIER.mount_contains)
         try:
@@ -685,7 +953,11 @@ class FixtureTest(unittest.TestCase):
             VERIFIER.process_alive = lambda pid, starttime: False
             VERIFIER.residual_process_args = lambda run_root: []
             VERIFIER.mount_contains = lambda path: False
-            return VERIFIER.verify(self.final_path, runtime_probe=True)
+            return VERIFIER.verify(
+                report_path or self.final_path,
+                runtime_probe=True,
+                keep_current_work=keep_current_work,
+            )
         finally:
             (VERIFIER.listening_tcp_ports, VERIFIER.process_alive,
              VERIFIER.residual_process_args, VERIFIER.mount_contains) = originals
@@ -694,12 +966,8 @@ class FixtureTest(unittest.TestCase):
         path = self.root / "mutated.json"
         write_json(path, report)
 
-    def mutate_current_raw(self, index, mutator):
-        report = copy.deepcopy(self.report)
-        row = report["rounds"]["current"][index]
+    def write_current_raw_chain(self, row, raw):
         raw_path = pathlib.Path(row["report_path"])
-        raw = json.loads(raw_path.read_text())
-        mutator(raw)
         digest = write_json(raw_path, raw)
         summary_path = pathlib.Path(row["summary_path"])
         summary = json.loads(summary_path.read_text())
@@ -714,6 +982,16 @@ class FixtureTest(unittest.TestCase):
         manifest_digest = write_json(manifest_path, manifest)
         row.update({"report_sha256": digest, "summary_sha256": summary_digest,
                     "manifest_sha256": manifest_digest})
+        return raw_path, digest, summary_path, summary_digest, \
+            manifest_path, manifest_digest
+
+    def mutate_current_raw(self, index, mutator):
+        report = copy.deepcopy(self.report)
+        row = report["rounds"]["current"][index]
+        raw_path = pathlib.Path(row["report_path"])
+        raw = json.loads(raw_path.read_text())
+        mutator(raw)
+        self.write_current_raw_chain(row, raw)
         self.write_final(report)
         return self.root / "mutated.json"
 
@@ -724,6 +1002,34 @@ class FixtureTest(unittest.TestCase):
         self.assertEqual(result["matrix"]["aggregated_stages"], 33)
         self.assertEqual(result["matrix"]["legacy_raw_reports"], 9)
         self.assertEqual(result["matrix"]["current_raw_reports"], 9)
+        self.assertEqual(result["matrix"]["current_stages_per_raw_report"], 27)
+        self.assertEqual(result["matrix"]["current_setup_stages"], 15)
+        self.assertEqual(result["matrix"]["current_measured_stages"], 12)
+        self.assertTrue(result["checks"]["pair_order_from_raw"]
+                        ["reconstructed_from_raw"])
+        self.assertEqual(
+            result["checks"]["source_provenance"]["coordinator"]["sha256"]["status"],
+            "unproven",
+        )
+        self.assertEqual(
+            result["checks"]["source_provenance"]["coordinator"]["argv"]["status"],
+            "unproven",
+        )
+        self.assertFalse(
+            result["checks"]["source_provenance"]["git_blob_bindings_verified"]
+        )
+        self.assertTrue(
+            result["checks"]["source_provenance"]
+            ["harness_client_source_blob_bindings_verified"]
+        )
+        work_contracts = result["checks"]["current_work_directory"]
+        self.assertEqual(len(work_contracts), 9)
+        self.assertTrue(all(item["observed_state"] == "removed"
+                            for item in work_contracts))
+        self.assertTrue(all(not item["report_publishes_raw_work_field"]
+                            for item in work_contracts))
+        self.assertTrue(all("work_directory" in item["work_source"]
+                            for item in work_contracts))
         self.assertEqual(result["checks"]["binary_identity_chain"]
                          ["current_client"]["status"], "not_rehashable")
         self.assertFalse(result["checks"]["binary_identity_chain"]
@@ -740,6 +1046,409 @@ class FixtureTest(unittest.TestCase):
             row["binary_sha256"] for row in self.report["rounds"]["current"]
         }
         self.assertEqual(product_hashes, {self.report["current_product_binary_sha256"]})
+
+    def test_current_stage_sequence_binds_plan_scale_and_action_order(self):
+        raw = json.loads(
+            pathlib.Path(self.report["rounds"]["current"][0]["report_path"]).read_text()
+        )
+        ordered, measured = VERIFIER.validate_current_stage_sequence(raw, 1000)
+        expected_keys = [
+            template.format(scale=1000)
+            for template, _action, _setup, _operations in FORMAL_STAGE_SEQUENCE
+        ]
+        self.assertEqual([stage["key"] for stage in ordered], expected_keys)
+        self.assertEqual(sum(bool(stage["setup_only"]) for stage in ordered), 15)
+        self.assertEqual(len(measured), 12)
+        self.assertEqual(ordered[0]["scale"], 1000)
+        self.assertEqual(ordered[0]["operations"], 64)
+        self.assertEqual(ordered[10]["operations"], 1000)
+        self.assertEqual(ordered[18]["key"], "seed-data1000")
+        self.assertEqual(raw["plan"]["matrix"]["operations"],
+                         list(VERIFIER.CURRENT_PLAN_ACTIONS))
+        self.assertEqual(
+            [VERIFIER.normalize_current_action(stage["action"])
+             for stage in ordered if not stage["setup_only"]],
+            [VERIFIER.normalize_current_action(action)
+             for action in VERIFIER.CURRENT_STAGE_ACTIONS],
+        )
+        self.assertNotEqual(VERIFIER.CURRENT_PLAN_ACTIONS,
+                            VERIFIER.CURRENT_STAGE_ACTIONS)
+
+        cases = (
+            ("scale", lambda stages: stages[0].__setitem__("scale", 64),
+             "scale mismatch"),
+            ("operations", lambda stages: stages[0].__setitem__("operations", 63),
+             "operations mismatch"),
+            ("successes", lambda stages: stages[1].__setitem__("successes", 63),
+             "success count mismatch"),
+            ("failures", lambda stages: stages[2].__setitem__("failures", 1),
+             "failures are nonzero"),
+            ("errors", lambda stages: stages[3].__setitem__("errors", ["bad"]),
+             "contains errors"),
+            ("action", lambda stages: stages[19].__setitem__("action", "append"),
+             "action order mismatch"),
+            ("order", lambda stages: stages.__setitem__(
+                slice(18, 20), [stages[19], stages[18]]), "stage key sequence"),
+        )
+        for label, mutator, message in cases:
+            with self.subTest(label=label):
+                changed = copy.deepcopy(raw)
+                mutator(changed["stages"])
+                with self.assertRaisesRegex(
+                        VERIFIER.FormalVerificationError, message):
+                    VERIFIER.validate_current_stage_sequence(changed, 1000)
+
+    def test_every_current_configuration_field_is_bound(self):
+        raw = json.loads(
+            pathlib.Path(self.report["rounds"]["current"][0]["report_path"]).read_text()
+        )
+        ports, _ = VERIFIER.current_ports(raw)
+        configuration = copy.deepcopy(raw["configuration"])
+        VERIFIER.validate_current_topology(configuration, ports)
+
+        for path in list(leaf_paths(configuration)):
+            with self.subTest(leaf=path):
+                changed = copy.deepcopy(configuration)
+                target = changed
+                for part in path[:-1]:
+                    target = target[part]
+                value = target[path[-1]]
+                if isinstance(value, bool):
+                    replacement = not value
+                elif isinstance(value, int):
+                    replacement = value + 1
+                else:
+                    replacement = "tampered"
+                set_nested(changed, path, replacement)
+                with self.assertRaises(VERIFIER.FormalVerificationError):
+                    VERIFIER.validate_current_topology(changed, ports)
+
+        for path in list(container_paths(configuration)):
+            with self.subTest(removed=path):
+                changed = copy.deepcopy(configuration)
+                delete_nested(changed, path)
+                with self.assertRaisesRegex(
+                        VERIFIER.FormalVerificationError, "keys differ|must contain"):
+                    VERIFIER.validate_current_topology(changed, ports)
+
+        extra = copy.deepcopy(configuration)
+        extra["extra_topology"] = True
+        with self.assertRaisesRegex(VERIFIER.FormalVerificationError, "keys differ"):
+            VERIFIER.validate_current_topology(extra, ports)
+
+    def test_current_raw_source_bindings_are_exact(self):
+        raw_path = pathlib.Path(
+            self.report["rounds"]["current"][0]["report_path"]
+        )
+        original = raw_path.read_bytes()
+        cases = (
+            ("commit", lambda raw: raw["environment"].__setitem__(
+                "git_commit", "9" * 40), "source commit mismatch"),
+            ("source_root", lambda raw: raw["environment"].__setitem__(
+                "source_root", LEGACY_SOURCE_PATH), "source_root does not match"),
+            ("client_source", lambda raw: raw["environment"].__setitem__(
+                "client_source_sha256", "0" * 64),
+             "client source SHA does not match"),
+            ("built_by_runner", lambda raw: raw["environment"].__setitem__(
+                "binary_built_by_runner", False), "was not built by the runner"),
+            ("harness", lambda raw: raw["environment"].__setitem__(
+                "harness_sha256", "0" * 64), "harness SHA mismatch"),
+        )
+        for label, mutator, message in cases:
+            with self.subTest(label=label):
+                raw_path.write_bytes(original)
+                final_path = self.mutate_current_raw(0, mutator)
+                with self.assertRaisesRegex(
+                        VERIFIER.FormalVerificationError, message):
+                    VERIFIER.verify(final_path, runtime_probe=False)
+
+    def test_fixed_source_blobs_and_other_self_consistent_trees_are_rejected(self):
+        # The public provenance hash is the source-blob binding consumed by the
+        # verifier; changing it cannot be justified by another raw report.
+        report = copy.deepcopy(self.report)
+        report["provenance"]["current_benchmark_sha256"] = "0" * 64
+        self.write_final(report)
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError, "does not match its Git blob"):
+            VERIFIER.verify(self.root / "mutated.json", runtime_probe=False)
+
+        for label in ("current", "legacy"):
+            with self.subTest(fixed_source=label):
+                other = copy.deepcopy(self.report)
+                other[f"{label}_source"]["commit"] = "9" * 40
+                other[f"{label}_source"]["tree"] = "8" * 40
+                self.write_final(other)
+                with self.assertRaisesRegex(
+                        VERIFIER.FormalVerificationError,
+                        f"{label} source (commit|tree)"):
+                    VERIFIER.verify(self.root / "mutated.json",
+                                    runtime_probe=False)
+
+    def test_current_artifact_paths_cannot_escape_the_round_slot(self):
+        cases = (
+            ("report_path", "report.json", "outside the formal run root"),
+            ("summary_path", "summary.json", "fixed slot path"),
+            ("manifest_path", "summary.json.artifacts.json", "fixed slot path"),
+        )
+        for field, filename, message in cases:
+            with self.subTest(field=field):
+                report = copy.deepcopy(self.report)
+                row = report["rounds"]["current"][0]
+                original = pathlib.Path(row[field])
+                external = self.root / f"outside-current-slot-{filename}"
+                external.write_bytes(original.read_bytes())
+                row[field] = str(external)
+                self.write_final(report)
+                with self.assertRaisesRegex(
+                        VERIFIER.FormalVerificationError, message):
+                    VERIFIER.verify(self.root / "mutated.json",
+                                    runtime_probe=False)
+
+    def test_current_product_and_client_paths_are_runner_owned(self):
+        row = self.report["rounds"]["current"][0]
+        raw = json.loads(pathlib.Path(row["report_path"]).read_text())
+        product = pathlib.Path(raw["environment"]["binary"])
+        external_product = self.root / "outside-compactfs"
+        external_product.write_bytes(product.read_bytes())
+
+        def mutate(changed):
+            changed["environment"]["binary"] = str(external_product)
+
+        final_path = self.mutate_current_raw(0, mutate)
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError, "runner-built artifact"):
+            VERIFIER.verify(final_path, runtime_probe=False)
+
+    def test_missing_tmp_artifact_path_cannot_satisfy_containment(self):
+        report = copy.deepcopy(self.report)
+        report["rounds"]["current"][0]["summary_path"] = (
+            "/tmp/cpfs-oldcmp-does-not-exist/current-n1000/summary.json"
+        )
+        self.write_final(report)
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError, "not a regular file"):
+            VERIFIER.verify(self.root / "mutated.json", runtime_probe=False)
+
+    def test_keep_current_work_contract_requires_real_retained_parent(self):
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError, "absent despite"):
+            self.verify(keep_current_work=True)
+
+        raw = json.loads(
+            pathlib.Path(self.report["rounds"]["current"][0]["report_path"]).read_text()
+        )
+        pathlib.Path(raw["work_directory"]).mkdir()
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError, "was not removed"):
+            self.verify()
+
+    def test_keep_current_work_requires_and_rehashes_retained_client(self):
+        report = copy.deepcopy(self.report)
+        client_body = b"retained current client fixture\n"
+        client_sha = hashlib.sha256(client_body).hexdigest()
+        for row in report["rounds"]["current"]:
+            raw_path = pathlib.Path(row["report_path"])
+            raw = json.loads(raw_path.read_text())
+            work = pathlib.Path(raw["work_directory"])
+            work.mkdir()
+            write_bytes(work / "compactfs-multiwriter-client", client_body)
+            raw["environment"]["client_sha256"] = client_sha
+            row["client_binary_sha256"] = client_sha
+            self.write_current_raw_chain(row, raw)
+        report["current_client_binary_sha256"] = client_sha
+        self.write_final(report)
+        result = self.verify(keep_current_work=True,
+                             report_path=self.root / "mutated.json")
+        self.assertTrue(result["success"])
+        client = result["checks"]["binary_identity_chain"]["current_client"]
+        self.assertEqual(client["status"], "rehashed")
+        self.assertTrue(client["retained"])
+        self.assertFalse(client["not_rehashable"])
+        self.assertTrue(all(item["observed_state"] == "retained"
+                            for item in result["checks"]["current_work_directory"]))
+
+    def test_keep_current_work_cannot_hide_a_missing_client(self):
+        report = copy.deepcopy(self.report)
+        for row in report["rounds"]["current"]:
+            raw = json.loads(pathlib.Path(row["report_path"]).read_text())
+            pathlib.Path(raw["work_directory"]).mkdir()
+        self.write_final(report)
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError,
+                "requires the retained current client ELF"):
+            self.verify(keep_current_work=True,
+                        report_path=self.root / "mutated.json")
+
+    def test_raw_work_directory_cannot_escape_its_slot_work_root(self):
+        report = copy.deepcopy(self.report)
+        row = report["rounds"]["current"][0]
+        raw = json.loads(pathlib.Path(row["report_path"]).read_text())
+        slot_work = pathlib.Path(row["report_path"]).parent / "work"
+        raw["work_directory"] = str(slot_work.parent / "outside-current-work")
+        self.write_current_raw_chain(row, raw)
+        self.write_final(report)
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError, "not directly below"):
+            VERIFIER.verify(self.root / "mutated.json", runtime_probe=False)
+
+    def test_current_slot_work_parent_must_not_be_a_symlink(self):
+        row = self.report["rounds"]["current"][0]
+        slot_work = pathlib.Path(row["report_path"]).parent / "work"
+        outside = self.root / "outside-work-root"
+        outside.mkdir()
+        slot_work.rmdir()
+        os.symlink(outside, slot_work)
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError, "must be a real directory"):
+            self.verify()
+
+    def test_pair_order_and_non_overlap_are_reconstructed_from_raw(self):
+        raw_rounds = {}
+        for variant in ("legacy", "current"):
+            for row in self.report["rounds"][variant]:
+                raw_path = pathlib.Path(row["report_path"])
+                raw = json.loads(raw_path.read_text())
+                raw_rounds[(variant, row["round"], row["scale"])] = {
+                    "interval": VERIFIER.raw_report_interval(raw, "fixture")
+                }
+        proof = VERIFIER.reconstruct_pair_order(self.report, raw_rounds)
+        self.assertTrue(proof["reconstructed_from_raw"])
+
+        missing = copy.deepcopy(raw_rounds)
+        missing[("current", 1, 1000)]["interval"]["started_utc"] = None
+        missing[("current", 1, 1000)]["interval"]["started_ns"] = None
+        missing[("current", 1, 1000)]["interval"]["started_precision_ns"] = None
+        degraded = VERIFIER.reconstruct_pair_order(self.report, missing)
+        self.assertFalse(degraded["reconstructed_from_raw"])
+        self.assertEqual(degraded["status"], "degraded")
+
+        reversed_order = copy.deepcopy(raw_rounds)
+        left = reversed_order[("legacy", 1, 1000)]["interval"]
+        right = reversed_order[("current", 1, 1000)]["interval"]
+        for field in ("started_utc", "finished_utc", "started_ns", "finished_ns",
+                      "started_precision_ns", "finished_precision_ns"):
+            left[field], right[field] = right[field], left[field]
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError, "contradicts pair_order"):
+            VERIFIER.reconstruct_pair_order(self.report, reversed_order)
+
+        overlap = copy.deepcopy(raw_rounds)
+        current_interval = overlap[("current", 1, 1000)]["interval"]
+        legacy_interval = overlap[("legacy", 1, 1000)]["interval"]
+        for field in ("started_utc", "finished_utc", "started_ns", "finished_ns",
+                      "started_precision_ns", "finished_precision_ns"):
+            current_interval[field] = legacy_interval[field]
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError, "raw intervals overlap"):
+            VERIFIER.reconstruct_pair_order(self.report, overlap)
+
+    def test_missing_raw_timestamp_degrades_proof_instead_of_passing(self):
+        final_path = self.mutate_current_raw(
+            1, lambda raw: raw.__setitem__("started_utc", None)
+        )
+        originals = (VERIFIER.listening_tcp_ports, VERIFIER.process_alive,
+                     VERIFIER.residual_process_args, VERIFIER.mount_contains)
+        try:
+            VERIFIER.listening_tcp_ports = lambda: set()
+            VERIFIER.process_alive = lambda pid, starttime: False
+            VERIFIER.residual_process_args = lambda run_root: []
+            VERIFIER.mount_contains = lambda path: False
+            result = VERIFIER.verify(final_path, runtime_probe=True)
+        finally:
+            (VERIFIER.listening_tcp_ports, VERIFIER.process_alive,
+             VERIFIER.residual_process_args, VERIFIER.mount_contains) = originals
+        self.assertFalse(result["success"])
+        self.assertEqual(result["status"], "incomplete")
+        self.assertFalse(result["checks"]["proof_qualified"])
+        self.assertFalse(result["checks"]["pair_order_from_raw"]
+                         ["reconstructed_from_raw"])
+        self.assertTrue(any("started_ns" in item for item in
+                            result["checks"]["raw_to_final_numeric_chain"]
+                            ["proof_degraded_fields"]))
+
+    def test_second_quantized_boundary_degrades_without_false_overlap(self):
+        raw_rounds = {}
+        for variant in ("legacy", "current"):
+            for row in self.report["rounds"][variant]:
+                raw_path = pathlib.Path(row["report_path"])
+                raw = json.loads(raw_path.read_text())
+                raw_rounds[(variant, row["round"], row["scale"])] = {
+                    "interval": VERIFIER.raw_report_interval(raw, "fixture")
+                }
+
+        legacy = raw_rounds[("legacy", 1, 1000)]["interval"]
+        current = raw_rounds[("current", 1, 1000)]["interval"]
+        quarter = 123_456_789
+        legacy["finished_ns"] = legacy["started_ns"] + 30 * 60 * 1_000_000_000 + quarter
+        legacy["finished_utc"] = iso_ns(legacy["finished_ns"])
+        current_start = legacy["finished_ns"] - quarter
+        current_finish = current_start + 30 * 60 * 1_000_000_000
+        current.update({
+            "started_ns": current_start,
+            "finished_ns": current_finish,
+            "started_precision_ns": 1_000_000_000,
+            "finished_precision_ns": 1_000_000_000,
+            "started_utc": iso_ns(current_start).split(".")[0] + "Z",
+            "finished_utc": iso_ns(current_finish).split(".")[0] + "Z",
+        })
+
+        proof = VERIFIER.reconstruct_pair_order(self.report, raw_rounds)
+        self.assertFalse(proof["reconstructed_from_raw"])
+        self.assertEqual(proof["status"], "degraded")
+        self.assertTrue(any("cannot be proven at recorded precision" in item
+                            for item in proof["degraded_fields"]))
+
+    def test_coordinator_provenance_is_reported_but_never_invented(self):
+        report = copy.deepcopy(self.report)
+        report["provenance"]["coordinator_sha256"] = "0" * 64
+        self.write_final(report)
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError,
+                "coordinator_sha256 does not match"):
+            VERIFIER.verify(self.root / "mutated.json", runtime_probe=False)
+
+        verified = copy.deepcopy(self.report)
+        coordinator_path = (pathlib.Path(CURRENT_SOURCE_PATH) / "scripts" /
+                            "compare-old-singlewriter.py")
+        verified["provenance"]["coordinator_sha256"] = hashlib.sha256(
+            coordinator_path.read_bytes()
+        ).hexdigest()
+        verified["provenance"]["coordinator_argv"] = ["fixture-coordinator"]
+        self.write_final(verified)
+        result = self.verify(report_path=self.root / "mutated.json")
+        coordinator = result["checks"]["source_provenance"]["coordinator"]
+        self.assertEqual(coordinator["sha256"]["status"],
+                         "verified_from_git_blob")
+        self.assertEqual(coordinator["argv"]["status"],
+                         "reported_not_independently_bound")
+        self.assertTrue(
+            result["checks"]["source_provenance"]["git_blob_bindings_verified"]
+        )
+
+    def test_fixed_source_checkout_head_cannot_diverge(self):
+        run_git(pathlib.Path(CURRENT_SOURCE_PATH), "checkout", "-q", "--detach",
+                self.sources["legacy_commit"])
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError,
+                "checkout HEAD does not match"):
+            VERIFIER.verify(self.final_path, runtime_probe=False)
+
+    def test_source_worktree_cleanliness_is_verified_from_git(self):
+        write_bytes(pathlib.Path(CURRENT_SOURCE_PATH) / "README.md",
+                    b"uncommitted source change\n")
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError,
+                "source worktree is not clean"):
+            self.verify()
+
+    def test_first_structural_child_is_rebuilt_from_git(self):
+        report = copy.deepcopy(self.report)
+        report["provenance"]["first_structural_child"] = "0213c49" + "0" * 33
+        self.write_final(report)
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError,
+                "first distributed child does not match Git objects"):
+            VERIFIER.verify(self.root / "mutated.json", runtime_probe=False)
 
     def test_cli_json_output_is_no_clobber_unless_forced(self):
         output = self.root / "verification.json"
@@ -1096,11 +1805,64 @@ class HelperTest(unittest.TestCase):
     def test_current_sync_alias_does_not_enter_final_action_set(self):
         self.assertEqual(VERIFIER.normalize_current_action("sync_reopen"), "sync")
         self.assertNotIn("lookup", VERIFIER.ACTIONS)
-        self.assertIn("lookup", VERIFIER.CURRENT_RAW_ACTIONS)
+        self.assertIn("lookup", VERIFIER.CURRENT_STAGE_ACTIONS)
+        self.assertNotEqual(VERIFIER.CURRENT_STAGE_ACTIONS,
+                            VERIFIER.CURRENT_PLAN_ACTIONS)
 
     def test_mount_containment_checks_mounts_below_a_target(self):
         # The host's "/" mount must not make every absolute path appear nested.
         self.assertFalse(VERIFIER.mount_contains("/this/path/is/not/mounted/here"))
+
+    def test_utc_parser_rejects_calendar_and_clock_normalization(self):
+        for value in (
+            "2026-02-30T00:00:00Z",
+            "2026-02-29T00:00:00Z",
+            "2026-13-01T00:00:00Z",
+            "2026-01-01T25:00:00Z",
+            "2026-01-01T00:60:00Z",
+            "2026-01-01T00:00:60Z",
+        ):
+            with self.subTest(value=value):
+                self.assertIsNone(VERIFIER.parse_utc_timestamp(value))
+        self.assertIsNotNone(VERIFIER.parse_utc_timestamp(
+            "2024-02-29T23:59:59.123456789Z"
+        ))
+
+    def test_git_blob_verification_disables_replace_objects(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = pathlib.Path(temporary)
+            run_git(repo, "init", "-q")
+            body = b"original verifier blob\n"
+            write_bytes(repo / "scripts" / "source.py", body)
+            run_git(repo, "add", "scripts/source.py")
+            run_git(repo, "commit", "-q", "-m", "fixture")
+            commit = run_git(repo, "rev-parse", "HEAD")
+            original_blob = run_git(repo, "rev-parse", "HEAD:scripts/source.py")
+            forged = subprocess.run(
+                ["git", "-C", str(repo), "--no-optional-locks",
+                 "hash-object", "-w", "--stdin"],
+                input=b"forged replacement blob\n",
+                check=True, capture_output=True,
+            ).stdout.decode().strip()
+            run_git(repo, "replace", original_blob, forged)
+            proof = VERIFIER.source_blob(
+                {"path": str(repo), "commit": commit},
+                "scripts/source.py",
+                "replace-ref fixture",
+            )
+            self.assertEqual(proof["git_blob"], original_blob)
+            self.assertEqual(proof["sha256"], hashlib.sha256(body).hexdigest())
+
+    def test_formal_source_constants_match_repository_git_objects(self):
+        repo = MODULE_PATH.parent.parent
+        current_tree = run_git(
+            repo, "rev-parse", f"{VERIFIER.CURRENT_FORMAL_COMMIT}^{{tree}}"
+        )
+        legacy_tree = run_git(
+            repo, "rev-parse", f"{VERIFIER.LEGACY_ROUND_COMMIT}^{{tree}}"
+        )
+        self.assertEqual(current_tree, VERIFIER.CURRENT_FORMAL_TREE)
+        self.assertEqual(legacy_tree, VERIFIER.LEGACY_ROUND_TREE)
 
 
 if __name__ == "__main__":

@@ -14,6 +14,8 @@ therefore run after a benchmark without starting another workload.
 from __future__ import annotations
 
 import argparse
+import calendar
+import datetime
 import hashlib
 import json
 import math
@@ -41,7 +43,7 @@ ACTIONS = (
     "rename",
     "delete",
 )
-CURRENT_RAW_ACTIONS = (
+CURRENT_STAGE_ACTIONS = (
     "lookup",
     "stat",
     "open",
@@ -54,6 +56,22 @@ CURRENT_RAW_ACTIONS = (
     "append",
     "sync_reopen",
     "write",
+)
+# plan_compare_c1 publishes its requested operation list in a different order
+# from run_compare_c1's measured stages.  Keep both producer facts explicit.
+CURRENT_PLAN_ACTIONS = (
+    "lookup",
+    "stat",
+    "open",
+    "list",
+    "create",
+    "rename",
+    "delete",
+    "random_read",
+    "random_write",
+    "append",
+    "write",
+    "sync_reopen",
 )
 MUTATION_VERIFY_INTERVAL = 1024
 LEGACY_ACTIONS = (
@@ -71,12 +89,55 @@ LEGACY_ACTIONS = (
 )
 LEGACY_ROUND_COMMIT = "f761ef6e81df0251e7d88975bea052b35d62916c"
 LEGACY_ROUND_TREE = "12c5a669cb345c45d94996a6805a4b35e434297f"
+CURRENT_FORMAL_COMMIT = "8f8c9b640e485e0e8f61f8cc2b49e60716503cd9"
+CURRENT_FORMAL_TREE = "884870c40e37309c66e70c03e61486016b9e80e4"
+CURRENT_HARNESS_PATH = "scripts/benchmark-multiwriter.py"
+CURRENT_CLIENT_SOURCE_PATH = "scripts/benchmark-multiwriter-client.go"
+LEGACY_HARNESS_PATH = "scripts/benchmark-singlewriter.go"
+COORDINATOR_SOURCE_PATH = "scripts/compare-old-singlewriter.py"
+CURRENT_WARMUP_OPERATIONS = 64
+CURRENT_STAGE_PLAN = (
+    ("seed-warmup-meta", "seed_meta", True, "warmup"),
+    ("warmup-lookup", "lookup", True, "warmup"),
+    ("warmup-stat", "stat", True, "warmup"),
+    ("warmup-open", "open", True, "warmup"),
+    ("warmup-list", "list", True, "warmup"),
+    ("cleanup-warmup-meta", "delete", True, "warmup"),
+    ("seed-warmup-data", "seed_data", True, "warmup"),
+    ("warmup-randomread", "random_read", True, "warmup"),
+    ("warmup-randomwrite", "random_write", True, "warmup"),
+    ("cleanup-warmup-data", "delete", True, "warmup"),
+    ("seed-meta{scale}", "seed_meta", True, "scale"),
+    ("lookup-n{scale}-c1", "lookup", False, "scale"),
+    ("stat-n{scale}-c1", "stat", False, "scale"),
+    ("open-n{scale}-c1", "open", False, "scale"),
+    ("list-n{scale}-c1", "list", False, "scale"),
+    ("create-n{scale}-c1", "create", False, "scale"),
+    ("rename-n{scale}-c1", "rename", False, "scale"),
+    ("delete-n{scale}-c1", "delete", False, "scale"),
+    ("seed-data{scale}", "seed_data", True, "scale"),
+    ("randomread-n{scale}-c1", "random_read", False, "scale"),
+    ("randomwrite-n{scale}-c1", "random_write", False, "scale"),
+    ("append-n{scale}-c1", "append", False, "scale"),
+    ("sync-reopen-n{scale}-c1", "sync_reopen", False, "scale"),
+    ("write-n{scale}-c1", "write", False, "scale"),
+    ("cleanup-meta{scale}", "delete", True, "scale"),
+    ("cleanup-data{scale}", "delete", True, "scale"),
+    ("cleanup-written{scale}", "delete", True, "scale"),
+)
+CURRENT_SETUP_STAGES = sum(1 for item in CURRENT_STAGE_PLAN if item[2])
+CURRENT_MEASURED_STAGES = len(CURRENT_STAGE_PLAN) - CURRENT_SETUP_STAGES
 FINAL_KIND = "compactfs-legacy-singlewriter-vs-distributed-c1"
 VERIFY_FORMAT = "compactfs-old-singlewriter-formal-verification-v1"
 MAX_JSON_BYTES = 256 << 20
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 PORT_RE = re.compile(r"^[0-9]+$")
+UTC_RE = re.compile(
+    r"^(?P<year>[0-9]{4})-(?P<month>[0-9]{2})-(?P<day>[0-9]{2})"
+    r"T(?P<hour>[0-9]{2}):(?P<minute>[0-9]{2}):(?P<second>[0-9]{2})"
+    r"(?:\.(?P<fraction>[0-9]{1,9}))?Z$"
+)
 
 
 class FormalVerificationError(RuntimeError):
@@ -206,6 +267,212 @@ def median(values: list[float]) -> float:
 def expected_order(round_number: int, scale_index: int) -> list[str]:
     return (["legacy", "current"] if (round_number - 1 + scale_index) % 2 == 0
             else ["current", "legacy"])
+
+
+def expect_commit(value: Any, label: str) -> str:
+    require(isinstance(value, str) and COMMIT_RE.fullmatch(value) is not None,
+            f"{label} is not a lowercase 40-character commit")
+    return value
+
+
+def parse_utc_timestamp(value: Any) -> tuple[int, int] | None:
+    """Return (epoch nanoseconds, source precision) for a trusted producer UTC value.
+
+    The current benchmark emits whole seconds while the legacy helper emits
+    nanoseconds.  Precision is returned separately so boundary comparisons do
+    not mistake timestamp truncation for a real sub-second overlap.
+    """
+    if not isinstance(value, str):
+        return None
+    match = UTC_RE.fullmatch(value)
+    if match is None:
+        return None
+    fields = {name: int(match.group(name)) for name in
+              ("year", "month", "day", "hour", "minute", "second")}
+    try:
+        datetime.datetime(
+            fields["year"], fields["month"], fields["day"],
+            fields["hour"], fields["minute"], fields["second"],
+            tzinfo=datetime.timezone.utc,
+        )
+        seconds = calendar.timegm((
+            fields["year"], fields["month"], fields["day"],
+            fields["hour"], fields["minute"], fields["second"],
+        ))
+    except (OverflowError, ValueError):
+        return None
+    fraction = match.group("fraction") or ""
+    nanoseconds = int((fraction + "000000000")[:9])
+    precision = 1_000_000_000 if not fraction else 10 ** (9 - len(fraction))
+    return seconds * 1_000_000_000 + nanoseconds, precision
+
+
+def git_read(repo: pathlib.Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    environment = dict(os.environ)
+    environment["GIT_OPTIONAL_LOCKS"] = "0"
+    environment["GIT_NO_REPLACE_OBJECTS"] = "1"
+    environment["LC_ALL"] = "C"
+    try:
+        return subprocess.run(
+            ["git", "-C", str(repo), "--no-optional-locks", *args],
+            check=False, capture_output=True, timeout=30, env=environment,
+        )
+    except FileNotFoundError:
+        fail("git is unavailable; refusing to trust self-declared source provenance")
+    except subprocess.TimeoutExpired:
+        fail(f"git timed out while reading source provenance from {repo}")
+
+
+def git_text(repo: pathlib.Path, *args: str, label: str) -> str:
+    completed = git_read(repo, *args)
+    require(completed.returncode == 0,
+            f"{label} failed: {completed.stderr.decode(errors='replace').strip()}")
+    return completed.stdout.decode("utf-8", errors="replace").strip()
+
+
+def validate_fixed_source(source: dict[str, Any], expected_commit: str,
+                          expected_tree: str, label: str) -> dict[str, Any]:
+    """Bind a source record to one exact commit/tree and the checkout's Git object."""
+    require(source.get("commit") == expected_commit,
+            f"{label} source commit is not the fixed formal commit")
+    require(source.get("tree") == expected_tree,
+            f"{label} source tree is not the fixed formal tree")
+    require(source.get("detached") is True, f"{label} source must be detached")
+    require(source.get("status_clean") is True, f"{label} source must be clean")
+    path_value = source.get("path")
+    require(isinstance(path_value, str) and path_value,
+            f"{label} source path is missing")
+    repo = pathlib.Path(path_value)
+    require(repo.is_absolute() and repo.is_dir() and not repo.is_symlink(),
+            f"{label} source path must be an existing absolute directory")
+    top = pathlib.Path(git_text(repo, "rev-parse", "--show-toplevel",
+                                label=f"{label} source top-level"))
+    require(top.resolve() == repo.resolve(),
+            f"{label} source path is not the repository root: {top} != {repo}")
+    require(git_text(repo, "rev-parse", "HEAD", label=f"{label} source HEAD")
+            == expected_commit,
+            f"{label} checkout HEAD does not match its source record")
+    object_type = git_text(repo, "cat-file", "-t", expected_commit,
+                           label=f"{label} commit object")
+    require(object_type == "commit", f"{label} fixed object is not a commit")
+    object_tree = git_text(repo, "rev-parse", f"{expected_commit}^{{tree}}",
+                           label=f"{label} fixed tree object")
+    require(object_tree == expected_tree,
+            f"{label} commit object does not map to the fixed tree")
+    commit_body = git_text(repo, "cat-file", "-p", expected_commit,
+                           label=f"{label} commit body")
+    header_tree = commit_body.splitlines()[0] if commit_body else ""
+    require(header_tree == f"tree {expected_tree}",
+            f"{label} commit header does not bind the fixed tree")
+    symbolic = git_read(repo, "symbolic-ref", "-q", "HEAD")
+    require(symbolic.returncode == 1,
+            f"{label} source checkout is not detached")
+    worktree_status = git_read(
+        repo, "status", "--porcelain=v1", "--untracked-files=all"
+    )
+    require(worktree_status.returncode == 0,
+            f"{label} source worktree status failed")
+    dirty = worktree_status.stdout.decode("utf-8", errors="replace").strip()
+    require(not dirty,
+            f"{label} source worktree is not clean: {dirty.splitlines()[:10]}")
+    return {
+        "commit": expected_commit,
+        "tree": expected_tree,
+        "path": str(repo.resolve()),
+        "git_object_verified": True,
+        "git_status_clean_verified": True,
+    }
+
+
+def source_blob(source: dict[str, Any], relative_path: str,
+                label: str) -> dict[str, Any]:
+    """Hash one committed blob, never the potentially replaced working file."""
+    repo = pathlib.Path(source["path"])
+    commit = source["commit"]
+    revision = f"{commit}:{relative_path}"
+    require(git_text(repo, "cat-file", "-t", revision,
+                     label=f"{label} Git object") == "blob",
+            f"{label} is not a committed blob at {commit}")
+    completed = git_read(repo, "cat-file", "blob", revision)
+    require(completed.returncode == 0,
+            f"could not read {label} blob at {commit}")
+    body = completed.stdout
+    return {
+        "commit": commit,
+        "path": relative_path,
+        "git_blob": git_text(repo, "rev-parse", revision,
+                             label=f"{label} Git blob id"),
+        "bytes": len(body),
+        "sha256": hashlib.sha256(body).hexdigest(),
+    }
+
+
+def require_within(path: pathlib.Path, root: pathlib.Path, label: str) -> None:
+    resolved = path.resolve()
+    root = root.resolve()
+    require(resolved.is_relative_to(root), f"{label} is outside {root}: {resolved}")
+
+
+def expected_current_stage_key(template: str, scale: int) -> str:
+    return template.format(scale=scale)
+
+
+def classify_time_order(left_start: int, left_finish: int,
+                        left_start_upper: int, left_finish_upper: int,
+                        right_start: int, right_finish: int,
+                        right_start_upper: int,
+                        right_finish_upper: int) -> str:
+    """Classify raw intervals without turning timestamp truncation into overlap.
+
+    Every recorded start/finish is a lower bound, while start+precision and
+    finish+precision are conservative exclusive upper bounds.  A proven order
+    needs one interval's finish upper bound to precede the other's start lower
+    bound.  Definite overlap needs each start upper bound to precede the other
+    finish lower bound.  Anything else is indeterminate and must degrade proof.
+    """
+    left_before = left_finish_upper <= right_start
+    right_before = right_finish_upper <= left_start
+    require(not (left_before and right_before),
+            "raw intervals have contradictory recorded order")
+    if left_before:
+        return "left_before"
+    if right_before:
+        return "right_before"
+    if (left_start_upper <= right_finish and
+            right_start_upper <= left_finish):
+        return "overlap"
+    return "indeterminate"
+
+
+def classify_interval_order(left: dict[str, Any],
+                            right: dict[str, Any]) -> str:
+    return classify_time_order(
+        left["started_ns"], left["finished_ns"],
+        left["started_ns"] + left["started_precision_ns"],
+        left["finished_ns"] + left["finished_precision_ns"],
+        right["started_ns"], right["finished_ns"],
+        right["started_ns"] + right["started_precision_ns"],
+        right["finished_ns"] + right["finished_precision_ns"],
+    )
+
+
+def raw_report_interval(raw: dict[str, Any], label: str) -> dict[str, Any]:
+    started_value = raw.get("started_utc")
+    finished_value = raw.get("finished_utc")
+    started = parse_utc_timestamp(started_value)
+    finished = parse_utc_timestamp(finished_value)
+    result: dict[str, Any] = {
+        "label": label,
+        "started_utc": started_value,
+        "finished_utc": finished_value,
+        "started_ns": started[0] if started else None,
+        "started_precision_ns": started[1] if started else None,
+        "finished_ns": finished[0] if finished else None,
+        "finished_precision_ns": finished[1] if finished else None,
+    }
+    return result
+
+
 
 
 def expected_bytes(action: str, scale: int) -> int:
@@ -346,6 +613,191 @@ def current_disk_usage_from_raw(raw: dict[str, Any], scale: int) -> dict[str, An
     }
 
 
+def current_ports(raw: dict[str, Any]) -> tuple[dict[str, Any], list[int]]:
+    ports = expect_object(raw.get("ports"), "current raw ports")
+    all_ports: list[int] = []
+    for name in ("gateway", "auth"):
+        all_ports.append(expect_int(ports.get(name), f"current ports.{name}", minimum=1))
+    for name in ("meta", "data"):
+        values = expect_list(ports.get(name), f"current ports.{name}", 3)
+        for value in values:
+            all_ports.append(expect_int(value, f"current ports.{name}", minimum=1))
+    require(len(all_ports) == len(set(all_ports)), "current raw ports are not unique")
+    return ports, all_ports
+
+
+def loopback_listen(value: Any, expected_port: int, label: str) -> None:
+    require(isinstance(value, str), f"{label} is missing")
+    match = re.fullmatch(r"127\.0\.0\.1:([0-9]+)", value)
+    require(match is not None, f"{label} is not a loopback TCP address")
+    require(int(match.group(1)) == expected_port,
+            f"{label} does not match the recorded port {expected_port}")
+
+
+def validate_current_topology(configuration_value: Any,
+                              ports: dict[str, Any]) -> dict[str, Any]:
+    configuration = expect_object(configuration_value, "current raw configuration")
+    exact_keys(
+        configuration,
+        {"gateway", "auth", "meta", "data", "network_observation", "storage",
+         "workload_route", "writer_processes_per_stage", "go_gc_metrics"},
+        "current raw configuration",
+    )
+    gateway = expect_object(configuration.get("gateway"),
+                            "current raw configuration.gateway")
+    exact_keys(gateway, {"count", "listen", "region"},
+               "current raw configuration.gateway")
+    require(gateway.get("count") == 1, "current raw Gateway count must be 1")
+    loopback_listen(gateway.get("listen"), int(ports["gateway"]),
+                    "current raw Gateway listen")
+    require(gateway.get("region") == "benchmark",
+            "current raw Gateway region must be benchmark")
+
+    auth = expect_object(configuration.get("auth"), "current raw configuration.auth")
+    exact_keys(auth, {"count", "independent_process", "listen",
+                      "raft_members_seen_in_generated_config"},
+               "current raw configuration.auth")
+    require(auth.get("count") == 1, "current raw Auth count must be 1")
+    require(auth.get("independent_process") is True,
+            "current raw Auth must be an independent process")
+    loopback_listen(auth.get("listen"), int(ports["auth"]),
+                    "current raw Auth listen")
+    require(auth.get("raft_members_seen_in_generated_config") == 1,
+            "current raw Auth generated membership count must be 1")
+
+    meta = expect_object(configuration.get("meta"), "current raw configuration.meta")
+    exact_keys(meta, {"count", "raft_voters", "voter_weights", "listen",
+                      "metadata_engine", "authority_directory",
+                      "maintenance_interval"},
+               "current raw configuration.meta")
+    require(meta.get("count") == 3, "current raw Meta count must be 3")
+    require(meta.get("raft_voters") == 3, "current raw Meta Raft voter count must be 3")
+    require(meta.get("voter_weights") == [120, 100, 80],
+            "current raw Meta voter weights must be [120, 100, 80]")
+    meta_listen = expect_list(meta.get("listen"), "current raw Meta listen", 3)
+    for index, (value, port) in enumerate(zip(meta_listen, ports["meta"])):
+        loopback_listen(value, int(port), f"current raw Meta listen[{index}]")
+    require(meta.get("metadata_engine") == "bbolt",
+            "current raw Meta metadata engine must be bbolt")
+    require(meta.get("authority_directory") == "independent per Meta",
+            "current raw Meta authority directories must be independent")
+    require(meta.get("maintenance_interval") == "0",
+            "current raw Meta maintenance interval must be 0")
+
+    data = expect_object(configuration.get("data"), "current raw configuration.data")
+    exact_keys(data, {"count", "replication_factor", "backend", "listen", "heartbeat"},
+               "current raw configuration.data")
+    require(data.get("count") == 3, "current raw Data count must be 3")
+    require(data.get("replication_factor") == 3,
+            "current raw Data replication factor must be 3")
+    require(data.get("backend") == "independent Local object directories",
+            "current raw Data backend must be independent Local object directories")
+    data_listen = expect_list(data.get("listen"), "current raw Data listen", 3)
+    for index, (value, port) in enumerate(zip(data_listen, ports["data"])):
+        loopback_listen(value, int(port), f"current raw Data listen[{index}]")
+    require(data.get("heartbeat") == "2s", "current raw Data heartbeat must be 2s")
+
+    network = expect_object(configuration.get("network_observation"),
+                            "current raw network_observation")
+    exact_keys(network, {"interface", "source", "scope", "loopback_accounting"},
+               "current raw network_observation")
+    require(network.get("interface") == "lo",
+            "current raw network observation must use loopback")
+    require(network.get("source") == "/sys/class/net/<interface>/statistics",
+            "current raw network observation source mismatch")
+    require(network.get("scope") ==
+            "host-wide counters; not per-process and not application payload",
+            "current raw network observation scope mismatch")
+    require(network.get("loopback_accounting") ==
+            "each packet is counted once as tx and once as rx",
+            "current raw network loopback accounting mismatch")
+
+    storage = expect_object(configuration.get("storage"),
+                            "current raw configuration.storage")
+    exact_keys(storage, {"codec", "chunk_size", "writeback", "metadata_backup",
+                         "read_cache_bytes", "read_ahead", "sync_mode",
+                         "data_volume_bytes", "data_volume_objects",
+                         "data_volume_slots"},
+               "current raw configuration.storage")
+    expected_storage = {
+        "codec": "raw",
+        "chunk_size": "1MiB",
+        "writeback": False,
+        "metadata_backup": False,
+        "read_cache_bytes": 0,
+        "read_ahead": 0,
+        "sync_mode": "backend",
+        "data_volume_bytes": "32MiB",
+        "data_volume_objects": 64,
+        "data_volume_slots": 64,
+    }
+    for key, expected in expected_storage.items():
+        require(storage.get(key) == expected,
+                f"current raw storage.{key} mismatch: {storage.get(key)!r}")
+    require(configuration.get("workload_route") == "Gateway proxy",
+            "current raw workload route must be Gateway proxy")
+    require(configuration.get("writer_processes_per_stage") ==
+            "one independent Go SDK process per concurrency slot",
+            "current raw writer process topology mismatch")
+    require(configuration.get("go_gc_metrics") ==
+            "writer runtime.MemStats; server Go GC has no benchmark-facing "
+            "runtime endpoint",
+            "current raw Go GC metric scope mismatch")
+    return configuration
+
+
+def validate_current_stage_sequence(raw: dict[str, Any],
+                                    scale: int) -> tuple[list[dict[str, Any]],
+                                                         dict[str, dict[str, Any]]]:
+    stages = expect_list(raw.get("stages"), "current raw stages",
+                         len(CURRENT_STAGE_PLAN))
+    ordered = [expect_object(stage, "current raw stage") for stage in stages]
+    expected_keys = [expected_current_stage_key(item[0], scale)
+                     for item in CURRENT_STAGE_PLAN]
+    observed_keys = [stage.get("key") for stage in ordered]
+    require(observed_keys == expected_keys,
+            f"current raw stage key sequence mismatch: {observed_keys}")
+    setup_count = 0
+    measured: dict[str, dict[str, Any]] = {}
+    for index, (stage, plan) in enumerate(zip(ordered, CURRENT_STAGE_PLAN)):
+        key_template, action, setup_only, operation_scale = plan
+        label = f"current raw stage {stage.get('key')}"
+        require(stage.get("action") == action,
+                f"{label} action order mismatch: {stage.get('action')!r}")
+        require(stage.get("setup_only") is setup_only,
+                f"{label} setup_only flag mismatch")
+        # The producer records the outer plan scale for every stage, including
+        # warmup stages whose operation count is min(scale, 64).
+        require(stage.get("scale") == scale,
+                f"{label} scale mismatch: {stage.get('scale')!r} != {scale}")
+        expected_operations = (CURRENT_WARMUP_OPERATIONS
+                               if operation_scale == "warmup" else scale)
+        require(stage.get("concurrency") == 1, f"{label} concurrency is not 1")
+        operations = expect_int(stage.get("operations"), f"{label}.operations")
+        successes = expect_int(stage.get("successes"), f"{label}.successes")
+        require(operations == expected_operations,
+                f"{label} operations mismatch: {operations} != {expected_operations}")
+        require(successes == operations, f"{label} success count mismatch")
+        require(stage.get("failures") == 0, f"{label} failures are nonzero")
+        require(stage.get("errors") == [], f"{label} contains errors")
+        if setup_only:
+            setup_count += 1
+        else:
+            require(str(action) in CURRENT_STAGE_ACTIONS,
+                    f"{label} is not a measured action")
+            measured[normalize_current_action(str(action))] = stage
+    require(setup_count == CURRENT_SETUP_STAGES,
+            f"current raw setup stage count is {setup_count}, expected "
+            f"{CURRENT_SETUP_STAGES}")
+    require(len(measured) == CURRENT_MEASURED_STAGES,
+            "current raw measured stage count mismatch")
+    require([normalize_current_action(str(stage.get("action")))
+             for stage in ordered if not stage.get("setup_only")] ==
+            [normalize_current_action(action) for action in CURRENT_STAGE_ACTIONS],
+            "current raw measured action order mismatch")
+    return ordered, measured
+
+
 def legacy_sample_verification_from_raw(raw: dict[str, Any]) -> dict[str, Any]:
     stages = [
         expect_object(stage, "legacy sample verification stage")
@@ -382,6 +834,12 @@ def validate_final_header(report: dict[str, Any]) -> dict[str, Any]:
     expect_number(report.get("wall_seconds"), "final report wall_seconds", positive=True)
 
     configuration = expect_object(report.get("configuration"), "configuration")
+    exact_keys(
+        configuration,
+        {"rounds", "scales", "payload_bytes", "append_bytes", "verify_every",
+         "directory_page_size", "legacy_engine", "current_engine", "alternation"},
+        "configuration",
+    )
     require(configuration.get("rounds") == 3, "configuration rounds must be 3")
     require(configuration.get("scales") == list(SCALES), "configuration scales mismatch")
     require(configuration.get("payload_bytes") == 4096, "payload_bytes must be 4096")
@@ -389,8 +847,19 @@ def validate_final_header(report: dict[str, Any]) -> dict[str, Any]:
     require(configuration.get("verify_every") == 64, "verify_every must be 64")
     require(configuration.get("directory_page_size") == 256,
             "directory_page_size must be 256")
+    require(configuration.get("alternation") ==
+            "variant order flips by round and scale; each variant uses a fresh "
+            "volume and current cluster",
+            "configuration alternation text mismatch")
     current_engine = expect_object(configuration.get("current_engine"),
                                    "configuration.current_engine")
+    exact_keys(
+        current_engine,
+        {"metadata", "codec", "chunk_bytes", "meta_processes", "data_processes",
+         "writer_processes_per_stage", "sync_mode", "read_cache_bytes",
+         "writeback"},
+        "configuration.current_engine",
+    )
     require(current_engine.get("meta_processes") == 3,
             "current Meta process count must be 3")
     require(current_engine.get("data_processes") == 3,
@@ -398,12 +867,30 @@ def validate_final_header(report: dict[str, Any]) -> dict[str, Any]:
     require(current_engine.get("writer_processes_per_stage") == 1,
             "current writer process count must be 1")
     require(current_engine.get("metadata") == "bbolt", "current metadata is not bbolt")
+    require(current_engine.get("codec") == "raw", "current codec is not raw")
+    require(current_engine.get("chunk_bytes") == 1 << 20,
+            "current chunk size is not 1 MiB")
     require(current_engine.get("sync_mode") == "backend", "current sync_mode is not backend")
+    require(current_engine.get("read_cache_bytes") == 0,
+            "current read cache must be zero")
     require(current_engine.get("writeback") is False, "current writeback must be disabled")
     legacy_engine = expect_object(configuration.get("legacy_engine"),
                                   "configuration.legacy_engine")
+    exact_keys(
+        legacy_engine,
+        {"metadata", "codec", "chunk_bytes", "workers", "write_queue",
+         "sync_backend", "read_cache_bytes"},
+        "configuration.legacy_engine",
+    )
     require(legacy_engine.get("workers") == 1, "legacy worker count must be 1")
+    require(legacy_engine.get("metadata") == "bbolt", "legacy metadata is not bbolt")
+    require(legacy_engine.get("codec") == "raw", "legacy codec is not raw")
+    require(legacy_engine.get("chunk_bytes") == 1 << 20,
+            "legacy chunk size is not 1 MiB")
+    require(legacy_engine.get("write_queue") == 64, "legacy write queue must be 64")
     require(legacy_engine.get("sync_backend") is True, "legacy backend sync must be enabled")
+    require(legacy_engine.get("read_cache_bytes") == 0,
+            "legacy read cache must be zero")
 
     environment = expect_object(report.get("environment"), "environment")
     require(environment.get("gomaxprocs") == 2, "environment GOMAXPROCS must be 2")
@@ -417,13 +904,15 @@ def validate_final_header(report: dict[str, Any]) -> dict[str, Any]:
             "legacy source commit mismatch")
     require(legacy_source.get("tree") == LEGACY_ROUND_TREE,
             "legacy source tree mismatch")
+    require(current_source.get("commit") == CURRENT_FORMAL_COMMIT,
+            "current source commit is not the fixed formal commit")
+    require(current_source.get("tree") == CURRENT_FORMAL_TREE,
+            "current source tree is not the fixed formal tree")
     for variant, source in (("legacy", legacy_source), ("current", current_source)):
         require(source.get("detached") is True, f"{variant} source must be detached")
         require(source.get("status_clean") is True, f"{variant} source must be clean")
-        require(isinstance(source.get("commit"), str) and COMMIT_RE.fullmatch(source["commit"]),
-                f"{variant} source commit is malformed")
-        require(isinstance(source.get("tree"), str) and COMMIT_RE.fullmatch(source["tree"]),
-                f"{variant} source tree is malformed")
+        expect_commit(source.get("commit"), f"{variant} source commit")
+        expect_commit(source.get("tree"), f"{variant} source tree")
     require(current_source.get("commit") != LEGACY_ROUND_COMMIT,
             "current source cannot be the legacy commit")
 
@@ -432,12 +921,6 @@ def validate_final_header(report: dict[str, Any]) -> dict[str, Any]:
             "legacy source is not an ancestor")
     require(provenance.get("legacy_has_fs_cluster") is False,
             "legacy source unexpectedly contains fs/cluster")
-    require(provenance.get("first_child_parent") == LEGACY_ROUND_COMMIT,
-            "first distributed child parent mismatch")
-    require(str(provenance.get("first_structural_child", "")).startswith("0213c49"),
-            "first distributed child commit mismatch")
-    require(provenance.get("first_child_introduces_fs_cluster") is True,
-            "first distributed child does not introduce fs/cluster")
     expect_sha(provenance.get("harness_go_sha256"), "provenance.harness_go_sha256")
     expect_sha(report.get("current_product_binary_sha256"),
                "current_product_binary_sha256")
@@ -463,6 +946,308 @@ def validate_pair_order(report: dict[str, Any]) -> None:
             })
     require(pairs == expected, "pair_order does not match the alternating 3x3 matrix")
 
+
+def reconstruct_pair_order(
+        report: dict[str, Any],
+        raw_rounds: dict[tuple[str, int, int], dict[str, Any]]) -> dict[str, Any]:
+    """Rebuild pair order and non-overlap from raw report start/finish times."""
+    pairs = expect_list(report.get("pair_order"), "pair_order", 9)
+    degraded: list[str] = []
+    for (variant, round_number, scale), raw_round in raw_rounds.items():
+        interval = raw_round.get("interval") or {}
+        label = f"{variant} r{round_number} n{scale}"
+        for field in ("started_ns", "finished_ns",
+                      "started_precision_ns", "finished_precision_ns"):
+            if interval.get(field) is None:
+                degraded.append(f"{label}.{field} is not reconstructible from raw")
+            elif field.endswith("precision_ns") and interval[field] <= 0:
+                degraded.append(f"{label}.{field} is not a positive precision")
+        if (interval.get("started_ns") is not None and
+                interval.get("finished_ns") is not None and
+                interval["finished_ns"] < interval["started_ns"]):
+            degraded.append(f"{label} finishes before it starts")
+    if degraded:
+        return {
+            "status": "degraded",
+            "reconstructed_from_raw": False,
+            "declared_matrix_verified": True,
+            "degraded_fields": sorted(set(degraded)),
+        }
+
+    variant_orders: list[dict[str, Any]] = []
+    pair_blocks: dict[int, list[dict[str, Any]]] = {}
+    for pair in pairs:
+        round_number = int(pair["round"])
+        scale = int(pair["scale"])
+        legacy = raw_rounds[("legacy", round_number, scale)]["interval"]
+        current = raw_rounds[("current", round_number, scale)]["interval"]
+        relation = classify_interval_order(legacy, current)
+        label = f"legacy/current r{round_number} n{scale}"
+        if relation == "overlap":
+            fail(f"{label} raw intervals overlap")
+        if relation == "indeterminate":
+            degraded.append(
+                f"{label} raw interval order cannot be proven at recorded precision"
+            )
+            observed = None
+        else:
+            observed = (["legacy", "current"] if relation == "left_before"
+                        else ["current", "legacy"])
+            require(observed == pair["order"],
+                    f"r{round_number} n{scale} raw interval order {observed} "
+                    f"contradicts pair_order {pair['order']}")
+        variant_orders.append({
+            "round": round_number,
+            "scale": scale,
+            "order": observed,
+            "started_utc": {"legacy": legacy["started_utc"],
+                            "current": current["started_utc"]},
+            "finished_utc": {"legacy": legacy["finished_utc"],
+                             "current": current["finished_utc"]},
+        })
+        pair_blocks.setdefault(round_number, []).append({
+            "scale": scale,
+            "started_ns": min(legacy["started_ns"], current["started_ns"]),
+            "started_upper_ns": min(
+                legacy["started_ns"] + legacy["started_precision_ns"],
+                current["started_ns"] + current["started_precision_ns"],
+            ),
+            "finished_ns": max(legacy["finished_ns"], current["finished_ns"]),
+            "finished_upper_ns": max(
+                legacy["finished_ns"] + legacy["finished_precision_ns"],
+                current["finished_ns"] + current["finished_precision_ns"],
+            ),
+        })
+
+    for round_number in ROUNDS:
+        blocks = sorted(pair_blocks[round_number], key=lambda item: item["scale"])
+        require([item["scale"] for item in blocks] == list(SCALES),
+                f"round {round_number} raw scale set does not match {SCALES}")
+        for left, right in zip(blocks, blocks[1:]):
+            relation = classify_time_order(
+                left["started_ns"], left["finished_ns"],
+                left["started_upper_ns"], left["finished_upper_ns"],
+                right["started_ns"], right["finished_ns"],
+                right["started_upper_ns"], right["finished_upper_ns"],
+            )
+            if relation == "overlap":
+                fail(f"round {round_number} n{left['scale']} and "
+                     f"n{right['scale']} overlap")
+            if relation == "right_before":
+                fail(f"round {round_number} raw scale order does not match {SCALES}")
+            if relation == "indeterminate":
+                degraded.append(
+                    f"round {round_number} n{left['scale']} before "
+                    f"n{right['scale']} cannot be proven at recorded precision"
+                )
+
+    round_blocks: dict[int, dict[str, int]] = {}
+    for round_number in ROUNDS:
+        blocks = pair_blocks[round_number]
+        round_blocks[round_number] = {
+            "started_ns": min(item["started_ns"] for item in blocks),
+            "started_upper_ns": min(item["started_upper_ns"] for item in blocks),
+            "finished_ns": max(item["finished_ns"] for item in blocks),
+            "finished_upper_ns": max(item["finished_upper_ns"] for item in blocks),
+        }
+    for round_number in ROUNDS[:-1]:
+        left = round_blocks[round_number]
+        right = round_blocks[round_number + 1]
+        relation = classify_time_order(
+            left["started_ns"], left["finished_ns"],
+            left["started_upper_ns"], left["finished_upper_ns"],
+            right["started_ns"], right["finished_ns"],
+            right["started_upper_ns"], right["finished_upper_ns"],
+        )
+        if relation == "overlap":
+            fail(f"raw rounds {round_number} and {round_number + 1} overlap")
+        if relation == "right_before":
+            fail(f"raw rounds {round_number} and {round_number + 1} are reversed")
+        if relation == "indeterminate":
+            degraded.append(
+                f"raw round {round_number} before {round_number + 1} cannot "
+                "be proven at recorded precision"
+            )
+
+    precisions = {
+        raw_round["interval"]["started_precision_ns"]
+        for raw_round in raw_rounds.values()
+    } | {
+        raw_round["interval"]["finished_precision_ns"]
+        for raw_round in raw_rounds.values()
+    }
+    quantization_note = (
+        "The current benchmark emits whole-second UTC while the legacy helper "
+        "emits nanoseconds. An order is accepted only when one finish upper "
+        "bound precedes the other recorded start; definite overlap fails, while "
+        "timestamp quantization that proves neither order nor overlap degrades "
+        "the proof instead of accepting the declared pair_order."
+    )
+    if degraded:
+        return {
+            "status": "degraded",
+            "reconstructed_from_raw": False,
+            "declared_matrix_verified": True,
+            "variant_orders": variant_orders,
+            "degraded_fields": sorted(set(degraded)),
+            "pairs_non_overlapping_with_quantization": False,
+            "rounds_non_overlapping_with_quantization": False,
+            "timestamp_precision_ns": sorted(precisions),
+            "quantization_note": quantization_note,
+        }
+    return {
+        "status": "verified",
+        "reconstructed_from_raw": True,
+        "declared_matrix_verified": True,
+        "variant_orders": variant_orders,
+        "pairs_non_overlapping_with_quantization": True,
+        "rounds_non_overlapping_with_quantization": True,
+        "timestamp_precision_ns": sorted(precisions),
+        "quantization_note": quantization_note,
+    }
+
+
+
+def validate_source_provenance(report: dict[str, Any],
+                               metadata: dict[str, Any]) -> dict[str, Any]:
+    legacy_source = metadata["legacy_source"]
+    current_source = metadata["current_source"]
+    require(pathlib.Path(legacy_source["path"]).resolve() !=
+            pathlib.Path(current_source["path"]).resolve(),
+            "legacy and current sources must be distinct checkouts")
+    legacy_proof = validate_fixed_source(
+        legacy_source, LEGACY_ROUND_COMMIT, LEGACY_ROUND_TREE, "legacy"
+    )
+    current_proof = validate_fixed_source(
+        current_source, CURRENT_FORMAL_COMMIT, CURRENT_FORMAL_TREE, "current"
+    )
+    current_repo = pathlib.Path(current_source["path"])
+    legacy_repo = pathlib.Path(legacy_source["path"])
+
+    legacy_cluster = git_text(
+        legacy_repo, "ls-tree", "-r", "--name-only", LEGACY_ROUND_COMMIT,
+        "fs/cluster", label="legacy fs/cluster tree"
+    )
+    require(not legacy_cluster, "legacy fixed tree contains fs/cluster")
+    ancestor = git_read(current_repo, "merge-base", "--is-ancestor",
+                        LEGACY_ROUND_COMMIT, CURRENT_FORMAL_COMMIT)
+    require(ancestor.returncode == 0,
+            "fixed legacy commit is not an ancestor of the fixed current commit")
+    descendants = git_text(
+        current_repo, "rev-list", "--reverse", "--ancestry-path",
+        f"{LEGACY_ROUND_COMMIT}..{CURRENT_FORMAL_COMMIT}",
+        label="legacy-to-current ancestry path",
+    ).splitlines()
+    require(bool(descendants), "fixed current has no descendant of fixed legacy")
+    observed_first_child = descendants[0]
+    observed_first_parent = git_text(
+        current_repo, "rev-parse", f"{observed_first_child}^",
+        label="first structural child parent",
+    )
+    require(observed_first_parent == LEGACY_ROUND_COMMIT,
+            "first fixed descendant is not the direct child of legacy")
+    first_child_changes = git_text(
+        current_repo, "diff-tree", "--no-commit-id", "--name-only", "-r",
+        observed_first_child, label="first structural child diff",
+    ).splitlines()
+    observed_first_introduces_cluster = any(
+        path == "fs/cluster" or path.startswith("fs/cluster/")
+        for path in first_child_changes
+    )
+    require(observed_first_introduces_cluster,
+            "first fixed descendant does not introduce fs/cluster")
+
+    current_harness = source_blob(current_source, CURRENT_HARNESS_PATH,
+                                  "current harness source")
+    current_client_source = source_blob(current_source, CURRENT_CLIENT_SOURCE_PATH,
+                                        "current client source")
+    legacy_harness = source_blob(current_source, LEGACY_HARNESS_PATH,
+                                 "legacy helper harness source")
+    coordinator_source = source_blob(current_source, COORDINATOR_SOURCE_PATH,
+                                     "coordination source")
+
+    provenance = expect_object(report.get("provenance"), "provenance")
+    require(provenance.get("current_benchmark_sha256") == current_harness["sha256"],
+            "provenance.current_benchmark_sha256 does not match its Git blob")
+    require(provenance.get("current_client_sha256") == current_client_source["sha256"],
+            "provenance.current_client_sha256 does not match its Git blob")
+    require(provenance.get("harness_go_sha256") == legacy_harness["sha256"],
+            "provenance.harness_go_sha256 does not match its Git blob")
+    harness_path = provenance.get("harness_go_path")
+    require(isinstance(harness_path, str) and harness_path,
+            "provenance.harness_go_path is missing")
+    require(pathlib.Path(harness_path).resolve() ==
+            (current_repo / LEGACY_HARNESS_PATH).resolve(),
+            "provenance.harness_go_path is not the fixed current source harness")
+    require(provenance.get("first_child_parent") == observed_first_parent,
+            "reported first distributed child parent does not match Git objects")
+    require(provenance.get("first_structural_child") == observed_first_child,
+            "reported first distributed child does not match Git objects")
+    require(provenance.get("first_child_introduces_fs_cluster") is
+            observed_first_introduces_cluster,
+            "reported first-child fs/cluster fact does not match Git objects")
+
+    coordinator_sha = provenance.get("coordinator_sha256")
+    if coordinator_sha is None:
+        coordinator_sha_status = "unproven"
+        coordinator_sha_detail = (
+            "producer report does not publish provenance.coordinator_sha256; "
+            "the verifier does not invent it"
+        )
+    else:
+        require(coordinator_sha == coordinator_source["sha256"],
+                "provenance.coordinator_sha256 does not match its Git blob")
+        coordinator_sha_status = "verified_from_git_blob"
+        coordinator_sha_detail = "coordinator source bytes were hashed from Git"
+    coordinator_argv = provenance.get("coordinator_argv")
+    if coordinator_argv is None:
+        coordinator_argv_status = "unproven"
+        coordinator_argv_detail = (
+            "producer report does not publish provenance.coordinator_argv; "
+            "the verifier does not reconstruct the invoking command"
+        )
+    else:
+        expect_list(coordinator_argv, "provenance.coordinator_argv")
+        require(all(isinstance(item, str) for item in coordinator_argv),
+                "provenance.coordinator_argv contains a non-string")
+        coordinator_argv_status = "reported_not_independently_bound"
+        coordinator_argv_detail = (
+            "argv was published by the producer but is not bound to an "
+            "independently observed process invocation"
+        )
+
+    return {
+        "sources": {"legacy": legacy_proof, "current": current_proof},
+        "blobs": {
+            "current_harness": current_harness,
+            "current_client_source": current_client_source,
+            "legacy_harness": legacy_harness,
+            "coordinator": coordinator_source,
+        },
+        "current_harness_sha256": current_harness["sha256"],
+        "current_client_source_sha256": current_client_source["sha256"],
+        "legacy_harness_sha256": legacy_harness["sha256"],
+        "legacy_ancestor_of_current": True,
+        "legacy_tree_contains_fs_cluster": False,
+        "first_structural_child": {
+            "commit": observed_first_child,
+            "parent": observed_first_parent,
+            "introduces_fs_cluster": observed_first_introduces_cluster,
+        },
+        "coordinator": {
+            "sha256": {
+                "status": coordinator_sha_status,
+                "detail": coordinator_sha_detail,
+                "reported": coordinator_sha,
+                "git_blob_sha256": coordinator_source["sha256"],
+            },
+            "argv": {
+                "status": coordinator_argv_status,
+                "detail": coordinator_argv_detail,
+                "reported": coordinator_argv,
+            },
+        },
+    }
 
 def validate_public_round_row(row: Any, variant: str, round_number: int, scale: int,
                               source: dict[str, Any]) -> dict[str, Any]:
@@ -534,7 +1319,8 @@ def validate_legacy_raw(row: dict[str, Any], round_number: int, scale: int,
     record_artifact(artifacts, raw_path, "legacy_raw_report", sha256=digest)
     require(raw.get("success") is True, "legacy raw report is not successful")
     require(raw.get("errors") == [], "legacy raw report contains errors")
-    require(raw.get("variant", "").startswith("legacy-f761ef6e81df"),
+    require(raw.get("variant", "").startswith(
+                f"legacy-{LEGACY_ROUND_COMMIT[:12]}"),
             "legacy raw variant mismatch")
     require(raw.get("source_commit") == LEGACY_ROUND_COMMIT,
             "legacy raw source commit mismatch")
@@ -631,7 +1417,8 @@ def validate_legacy_raw(row: dict[str, Any], round_number: int, scale: int,
     require(isinstance(raw.get("build_provenance"), str) and
             raw.get("build_provenance"),
             "legacy raw build provenance text is missing")
-    require(raw.get("build_variant", "").startswith("legacy-f761ef6e81df"),
+    require(raw.get("build_variant", "").startswith(
+                f"legacy-{LEGACY_ROUND_COMMIT[:12]}"),
             "legacy raw build variant mismatch")
     require(round_number in ROUNDS and scale in SCALES, "legacy raw matrix coordinates")
     return {
@@ -641,17 +1428,35 @@ def validate_legacy_raw(row: dict[str, Any], round_number: int, scale: int,
         "stages": summarized_stages,
         "sample_verification": legacy_sample_verification_from_raw(raw),
         "disk_usage": legacy_disk_usage_from_raw(raw),
+        "interval": raw_report_interval(raw, f"legacy r{round_number} n{scale}"),
     }
 
 
 def validate_current_raw(row: dict[str, Any], round_number: int, scale: int,
-                         expected_harness: str, current_source: dict[str, Any],
+                         expected_harness: str, expected_client_source: str,
+                         current_source: dict[str, Any],
                          current_product_sha: str, current_client_sha: str,
                          runtime_probe: bool, runtime_state: dict[str, Any],
-                         artifacts: dict[tuple[str, str], dict[str, Any]]) -> dict[str, Any]:
+                         artifacts: dict[tuple[str, str], dict[str, Any]],
+                         slot: pathlib.Path, *, keep_current_work: bool) -> dict[str, Any]:
     report_path = regular_file(row.get("report_path"), "current raw report")
     summary_path = regular_file(row.get("summary_path"), "current raw summary")
     manifest_path = regular_file(row.get("manifest_path"), "current raw manifest")
+    require(report_path.resolve() == (slot / "report.json").resolve(),
+            f"current raw report is not the producer's fixed slot path: {report_path}")
+    require(summary_path.resolve() == (slot / "summary.json").resolve(),
+            f"current raw summary is not the producer's fixed slot path: {summary_path}")
+    require(manifest_path.resolve() ==
+            (slot / "summary.json.artifacts.json").resolve(),
+            f"current raw manifest is not the producer's fixed slot path: {manifest_path}")
+    for label, path in (("report", report_path), ("summary", summary_path),
+                        ("manifest", manifest_path)):
+        require_within(path, slot, f"current raw {label}")
+        require(path.parent.resolve() == slot.resolve(),
+                f"current raw {label} is not directly in its current-n slot: {path}")
+    require(len({report_path.resolve(), summary_path.resolve(),
+                 manifest_path.resolve()}) == 3,
+            "current raw report, summary and manifest paths are not distinct")
     raw, _, report_digest = load_json(report_path, "current raw report")
     summary, summary_bytes, summary_digest = load_json(summary_path,
                                                        "current raw summary")
@@ -670,6 +1475,13 @@ def validate_current_raw(row: dict[str, Any], round_number: int, scale: int,
             "current artifact summary path mismatch")
     require(pathlib.Path(artifact.get("size_sha256_manifest", "")).resolve() ==
             manifest_path.resolve(), "current artifact manifest path mismatch")
+    if artifact.get("manifest") is not None:
+        require(pathlib.Path(artifact["manifest"]).resolve() == manifest_path.resolve(),
+                "current artifact manifest alias mismatch")
+    require(artifact.get("paths_distinct") is True,
+            "current artifact contract does not assert distinct paths")
+    require(artifact.get("overwrite_requires_explicit_flag") is True,
+            "current artifact contract does not forbid replacement")
     require(raw.get("success") is True and raw.get("error") in (None, ""),
             "current raw report is not successful")
     require(raw.get("profile") == "oldcmp", "current raw profile mismatch")
@@ -719,10 +1531,19 @@ def validate_current_raw(row: dict[str, Any], round_number: int, scale: int,
                 f"manifest {label} SHA mismatch")
 
     environment = expect_object(raw.get("environment"), "current raw environment")
-    require(environment.get("git_commit") == current_source.get("commit"),
+    require(environment.get("git_commit") == CURRENT_FORMAL_COMMIT,
             "current raw source commit mismatch")
     require(environment.get("git_status_clean") is True,
             "current raw source was not clean")
+    require(environment.get("source_root") == current_source.get("path"),
+            "current raw source_root does not match the fixed current source")
+    require(pathlib.Path(environment.get("source_root", "")).resolve() ==
+            pathlib.Path(current_source.get("path", "")).resolve(),
+            "current raw source_root is not the fixed source checkout")
+    require(environment.get("binary_built_by_runner") is True,
+            "current raw product was not built by the runner")
+    require(environment.get("client_source_sha256") == expected_client_source,
+            "current raw client source SHA does not match the fixed Git blob")
     require(environment.get("binary_sha256") == current_product_sha,
             "current raw product ELF SHA mismatch")
     require(environment.get("client_sha256") == current_client_sha,
@@ -735,20 +1556,82 @@ def validate_current_raw(row: dict[str, Any], round_number: int, scale: int,
             "current raw harness SHA mismatch")
     require(environment.get("tracked_harness_sha256") == expected_harness,
             "current raw tracked harness SHA mismatch")
+    require(environment.get("harness_tracked") is True,
+            "current raw harness is not tracked")
     require(environment.get("codec") == "raw", "current raw codec mismatch")
     require(environment.get("pprof", {}).get("enabled") is False,
             "formal current run unexpectedly enabled pprof")
     product_path = regular_file(environment.get("binary"), "current product ELF")
+    require(product_path.resolve() == (slot / "bin" / "compactfs").resolve(),
+            "current product ELF is not the runner-built artifact in its round slot")
     require(sha256_file(product_path) == current_product_sha,
             "current product ELF bytes do not match the final report")
     record_artifact(artifacts, product_path, "current_product_elf",
                     sha256=current_product_sha)
+
+    work_value = raw.get("work_directory")
+    require(isinstance(work_value, str) and work_value,
+            "current raw work directory is missing")
+    work = pathlib.Path(work_value)
+    require(work.is_absolute() and not work.is_symlink(),
+            "current raw work directory must be an absolute non-symlink path")
+    slot_work_root = slot / "work"
+    require(slot_work_root.exists() and slot_work_root.is_dir() and
+            not slot_work_root.is_symlink(),
+            f"current raw slot work root must be a real directory: {slot_work_root}")
+    expected_work_root = slot_work_root.resolve()
+    require(work.parent == slot_work_root and
+            work.parent.resolve() == expected_work_root,
+            f"current raw work directory is not directly below {slot_work_root}: {work}")
+    require(work.name.startswith("cpfs-multiwriter-benchmark-"),
+            f"current raw work directory has an unexpected name: {work.name}")
+    require(pathlib.Path(environment.get("work_root", "")).resolve() ==
+            expected_work_root,
+            "current raw environment.work_root is not this slot's work directory")
+    work_exists = work.exists()
+    if work_exists:
+        require(work.is_dir(), f"current raw work directory is not a directory: {work}")
+    if keep_current_work:
+        require(work_exists,
+                f"current raw work directory is absent despite --keep-current-work: {work}")
+    else:
+        require(not work_exists,
+                f"current raw work directory was not removed: {work}")
+    raw_work = row.get("raw_work_directory")
+    raw_work_published = raw_work is not None
+    if raw_work_published:
+        require(isinstance(raw_work, str) and raw_work,
+                "current public round raw_work_directory is not a path")
+        raw_work_path = pathlib.Path(raw_work)
+        require(raw_work_path.resolve() == work.resolve(),
+                "current public round raw_work_directory is not the recorded work directory")
+    else:
+        # summarize_round() in the fixed coordinator drops the entry-level
+        # raw_work_directory.  The raw producer still publishes the same
+        # runner-created directory as work_directory; use that schema fact and
+        # report the publication gap instead of requiring the final report to
+        # be changed.
+        raw_work_path = work
+    require((keep_current_work and raw_work_path.is_dir()) or
+            (not keep_current_work and not raw_work_path.exists()),
+            "raw work directory does not obey the work retention contract")
+
     client_path = pathlib.Path(environment.get("client", ""))
     require(isinstance(environment.get("client"), str) and
             client_path.is_absolute(),
             "current client ELF path is missing or not absolute")
+    require(client_path.resolve() ==
+            (work / "compactfs-multiwriter-client").resolve(),
+            "current client ELF is not the runner-built artifact in this work directory")
     client_state = "not_rehashable"
     client_retained = client_path.is_file() and not client_path.is_symlink()
+    if keep_current_work:
+        require(client_retained,
+                "--keep-current-work requires the retained current client ELF "
+                "to be a regular non-symlink file")
+    else:
+        require(not client_path.exists(),
+                "current client ELF remains even though its work directory was removed")
     if client_retained:
         client_state = "rehashed"
         require(sha256_file(client_path) == current_client_sha,
@@ -760,6 +1643,38 @@ def validate_current_raw(row: dict[str, Any], round_number: int, scale: int,
                         status="not_rehashable", sha256=current_client_sha)
     runtime_state.setdefault("client_binary_states", set()).add(client_state)
     runtime_state.setdefault("client_binary_retained", set()).add(client_retained)
+    has_keep_flag = "keep_current_work" in raw
+    if has_keep_flag:
+        require(isinstance(raw.get("keep_current_work"), bool),
+                "current raw keep_current_work is not a boolean")
+        require(raw.get("keep_current_work") is keep_current_work,
+                "current raw keep_current_work contradicts verifier expectation")
+    work_contract = {
+        "path": str(work),
+        "expected_state": "retained" if keep_current_work else "removed",
+        "observed_state": "retained" if work_exists else "removed",
+        "verifier_keep_current_work": bool(keep_current_work),
+        "report_publishes_keep_flag": has_keep_flag,
+        "producer_flag_published": has_keep_flag,
+        "report_publishes_raw_work_field": raw_work_published,
+        "work_source": (
+            "rounds.current.raw_work_directory"
+            if raw_work_published else
+            "raw current report work_directory; fixed coordinator summarize_round "
+            "does not publish the entry-level raw_work_directory"
+        ),
+        "qualification": (
+            "verified from the report's keep_current_work field"
+            if has_keep_flag else
+            "accepted by explicit verifier --keep-current-work; the producer "
+            "schema does not publish its keep flag in this report"
+            if keep_current_work else
+            "default producer removed the work directory; this report has no "
+            "producer keep flag"
+        ),
+    }
+    runtime_state.setdefault("work_contracts", []).append(work_contract)
+
 
     plan = expect_object(raw.get("plan"), "current raw plan")
     require(plan.get("name") == "oldcmp-c1", "current raw plan name mismatch")
@@ -768,19 +1683,11 @@ def validate_current_raw(row: dict[str, Any], round_number: int, scale: int,
     require(matrix.get("concurrency") == [1], "current raw plan concurrency mismatch")
     require(matrix.get("payload_bytes") == 4096, "current raw plan payload mismatch")
     require(matrix.get("append_bytes") == 1024, "current raw plan append mismatch")
-    require(set(matrix.get("operations") or []) == set(CURRENT_RAW_ACTIONS) and
-            len(matrix.get("operations") or []) == len(CURRENT_RAW_ACTIONS),
-            "current raw plan action coverage mismatch")
+    require(matrix.get("operations") == list(CURRENT_PLAN_ACTIONS),
+            "current raw plan action order does not match the producer sequence")
 
-    stages = expect_list(raw.get("stages"), "current raw stages", 27)
-    keys = [expect_object(stage, "current raw stage").get("key") for stage in stages]
-    require(len(set(keys)) == len(keys), "current raw stage keys are not unique")
-    measured = [stage for stage in stages if not stage.get("setup_only")]
-    raw_actions = [str(stage.get("action")) for stage in measured]
-    require(set(raw_actions) == set(CURRENT_RAW_ACTIONS) and
-            len(raw_actions) == len(CURRENT_RAW_ACTIONS),
-            f"current raw action coverage mismatch: {raw_actions}")
-    for stage in stages:
+    ordered_stages, measured_by_action = validate_current_stage_sequence(raw, scale)
+    for stage in ordered_stages:
         label = f"current raw stage {stage.get('key')}"
         resources = expect_object(stage.get("resources"), f"{label}.resources")
         for key in ("cpu_seconds", "read_bytes", "rss_peak_sum_bytes", "write_bytes",
@@ -801,26 +1708,27 @@ def validate_current_raw(row: dict[str, Any], round_number: int, scale: int,
             expect_number(writer_go.get(key), f"{label}.writer_go.{key}")
 
     summarized_stages: dict[str, dict[str, Any]] = {}
-    for stage in measured:
-        action = normalize_current_action(str(stage.get("action")))
+    for action in CURRENT_STAGE_ACTIONS:
+        normalized = normalize_current_action(action)
+        stage = measured_by_action[normalized]
         require(stage.get("scale") == scale, "current raw stage scale mismatch")
         require(stage.get("operations") == scale, "current raw operations mismatch")
         require(stage.get("successes") == scale, "current raw successes mismatch")
         require(stage.get("failures") == 0, "current raw failures are nonzero")
         require(stage.get("errors") == [], "current raw stage contains errors")
-        require(stage.get("bytes") == expected_bytes(action, scale),
-                f"current raw {action} bytes mismatch")
-        raw_metric_block(stage, f"current raw {action}")
+        require(stage.get("bytes") == expected_bytes(normalized, scale),
+                f"current raw {normalized} bytes mismatch")
+        raw_metric_block(stage, f"current raw {normalized}")
         require(stage.get("verified_operations") ==
-                expected_current_verified(action, scale),
-                f"current raw {action} verified_operations mismatch")
-        if action == "list":
+                expected_current_verified(normalized, scale),
+                f"current raw {normalized} verified_operations mismatch")
+        if normalized == "list":
             require(stage.get("entries") == scale,
                     "current raw list entry count mismatch")
-            expect_int(stage.get("pages"), f"current raw {action}.pages", minimum=1)
-        if action in ACTIONS:
-            summarized_stages[action] = round_stage_from_raw(
-                stage, f"current raw {action}"
+            expect_int(stage.get("pages"), f"current raw {normalized}.pages", minimum=1)
+        if normalized in ACTIONS:
+            summarized_stages[normalized] = round_stage_from_raw(
+                stage, f"current raw {normalized}"
             )
 
     cleanup = expect_object(raw.get("cleanup"), "current raw cleanup")
@@ -836,15 +1744,8 @@ def validate_current_raw(row: dict[str, Any], round_number: int, scale: int,
             "current cleanup process accounting does not add up")
     require(raw.get("writer_processes_started") == cleanup.get("writer_processes"),
             "current writer process accounting does not add up")
-    ports = expect_object(raw.get("ports"), "current raw ports")
-    all_ports: list[int] = []
-    for name in ("gateway", "auth"):
-        all_ports.append(expect_int(ports.get(name), f"current ports.{name}", minimum=1))
-    for name in ("meta", "data"):
-        values = expect_list(ports.get(name), f"current ports.{name}", 3)
-        for value in values:
-            all_ports.append(expect_int(value, f"current ports.{name}", minimum=1))
-    require(len(all_ports) == len(set(all_ports)), "current raw ports are not unique")
+    ports, all_ports = current_ports(raw)
+    validate_current_topology(raw.get("configuration"), ports)
     runtime_state.setdefault("ports", set()).update(all_ports)
 
     servers = expect_list(raw.get("server_processes"), "current server_processes", 8)
@@ -864,16 +1765,6 @@ def validate_current_raw(row: dict[str, Any], round_number: int, scale: int,
                       "data-1", "data-2", "data-3"},
             f"current server process set mismatch: {sorted(names)}")
 
-    work_value = raw.get("work_directory")
-    require(isinstance(work_value, str) and work_value,
-            "current raw work directory is missing")
-    work = pathlib.Path(work_value)
-    require(not work.exists(), f"current raw work directory was not removed: {work}")
-    raw_work = raw.get("raw_work_directory")
-    if raw_work:
-        require(not pathlib.Path(raw_work).exists(),
-                "current raw_work_directory was not removed")
-
     rf3 = expect_object(raw.get("rf3_verification"), "current raw rf3_verification")
     require(rf3.get("status") == "not_run",
             "oldcmp RF3 seed checkpoint expectation changed; verify verifier semantics")
@@ -887,6 +1778,8 @@ def validate_current_raw(row: dict[str, Any], round_number: int, scale: int,
         "stages": summarized_stages,
         "sample_verification": None,
         "disk_usage": current_disk_usage_from_raw(raw, scale),
+        "interval": raw_report_interval(raw, f"current r{round_number} n{scale}"),
+        "work_contract": work_contract,
     }
 
 
@@ -1425,12 +2318,14 @@ def gather_metrics(stages: list[dict[str, Any]],
 
 
 def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
-           run_root_override: pathlib.Path | None = None) -> dict[str, Any]:
+           run_root_override: pathlib.Path | None = None,
+           keep_current_work: bool = False) -> dict[str, Any]:
     report_file = regular_file(str(report_path), "final report")
     report, report_body, report_digest = load_json(report_file, "final report")
     artifacts: dict[tuple[str, str], dict[str, Any]] = {}
     record_artifact(artifacts, report_file, "final_report", sha256=report_digest)
     metadata = validate_final_header(report)
+    source_provenance = validate_source_provenance(report, metadata)
     validate_pair_order(report)
     run_root_value = report.get("run_root")
     reject_data1(run_root_value, "run_root")
@@ -1465,20 +2360,19 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
     record_artifact(artifacts, legacy_binary_path, "legacy_helper_elf",
                     sha256=legacy_binary["sha256"])
     provenance = expect_object(report.get("provenance"), "provenance")
-    legacy_harness = expect_sha(provenance.get("harness_go_sha256"),
-                                "legacy harness SHA")
+    legacy_harness = source_provenance["legacy_harness_sha256"]
+    current_harness = source_provenance["current_harness_sha256"]
+    current_client_source = source_provenance["current_client_source_sha256"]
     embedded = expect_object(legacy_binary.get("embedded_provenance"),
                              "legacy embedded provenance")
     require(embedded.get("source_commit") == LEGACY_ROUND_COMMIT and
             embedded.get("source_tree") == LEGACY_ROUND_TREE and
             embedded.get("harness_sha256") == legacy_harness,
             "legacy helper embedded provenance mismatch")
-    harness_path = provenance.get("harness_go_path")
-    if isinstance(harness_path, str) and pathlib.Path(harness_path).is_file():
-        require(sha256_file(pathlib.Path(harness_path)) == legacy_harness,
-                "legacy harness source bytes do not match provenance")
-        record_artifact(artifacts, pathlib.Path(harness_path),
-                        "legacy_harness_source", sha256=legacy_harness)
+    require(provenance.get("legacy_is_ancestor") is True,
+            "legacy ancestry proof is false")
+    require(source_provenance["legacy_ancestor_of_current"] is True,
+            "fixed Git objects do not establish legacy ancestry")
 
     rounds = expect_object(report.get("rounds"), "rounds")
     require(set(rounds) == {"legacy", "current"}, "rounds must contain legacy/current")
@@ -1519,16 +2413,9 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
         require(len(values) == 1, f"{variant} harness SHA is not stable")
         harness_by_variant[variant] = next(iter(values))
     require(harness_by_variant["legacy"] == legacy_harness,
-            "legacy public harness SHA does not match provenance")
-    current_harness = harness_by_variant["current"]
-    expect_sha(current_harness, "current harness SHA")
-    current_harness_path = pathlib.Path(metadata["current_source"].get("path", "")) / \
-        "scripts" / "benchmark-multiwriter.py"
-    if current_harness_path.is_file():
-        require(sha256_file(current_harness_path) == current_harness,
-                "current harness source bytes do not match the report")
-        record_artifact(artifacts, current_harness_path,
-                        "current_harness_source", sha256=current_harness)
+            "legacy public harness SHA does not match the fixed Git blob")
+    require(harness_by_variant["current"] == current_harness,
+            "current public harness SHA does not match the fixed Git blob")
 
     raw_rounds: dict[tuple[str, int, int], dict[str, Any]] = {}
     for round_number in ROUNDS:
@@ -1547,13 +2434,19 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
                 round_number,
                 scale,
                 current_harness,
+                current_client_source,
                 metadata["current_source"],
                 report["current_product_binary_sha256"],
                 report["current_client_binary_sha256"],
                 runtime_probe,
                 runtime_state,
                 artifacts,
+                run_root / "rounds" / f"r{round_number}" / f"current-n{scale}",
+                keep_current_work=keep_current_work,
             )
+
+    pair_proof = reconstruct_pair_order(report, raw_rounds)
+    proof_degraded_fields: set[str] = set(pair_proof.get("degraded_fields", []))
 
     degraded_fields: set[str] = set()
     for round_number in ROUNDS:
@@ -1611,7 +2504,15 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
         },
     }
     metrics = gather_metrics(stages, storage)
-    qualified = bool(runtime_probe)
+    runtime_qualified = bool(runtime_probe)
+    proof_qualified = not proof_degraded_fields
+    qualified = runtime_qualified and proof_qualified
+    work_contracts = runtime_state.get("work_contracts", [])
+    require(len(work_contracts) == 9,
+            "current work-directory contract is missing a round/scale slot")
+    require({item["expected_state"] for item in work_contracts} ==
+            {"retained" if keep_current_work else "removed"},
+            "current work-directory retention state is inconsistent")
     return {
         "format": VERIFY_FORMAT,
         "status": "pass" if qualified else "incomplete",
@@ -1625,6 +2526,7 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
             "legacy_source": metadata["legacy_source"],
             "current_source": metadata["current_source"],
             "comparison": provenance,
+            "git_objects": source_provenance,
         },
         "matrix": {
             "rounds": list(ROUNDS),
@@ -1633,15 +2535,58 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
             "current_raw_reports": 9,
             "aggregated_stages": len(stages),
             "storage_observations": len(storage),
+            "current_stages_per_raw_report": len(CURRENT_STAGE_PLAN),
+            "current_setup_stages": CURRENT_SETUP_STAGES,
+            "current_measured_stages": CURRENT_MEASURED_STAGES,
         },
         "checks": {
-            "runtime_probe_qualified": qualified,
+            "runtime_probe_qualified": runtime_qualified,
+            "proof_qualified": proof_qualified,
+            "source_provenance": {
+                "fixed_current_commit": CURRENT_FORMAL_COMMIT,
+                "fixed_current_tree": CURRENT_FORMAL_TREE,
+                "fixed_legacy_commit": LEGACY_ROUND_COMMIT,
+                "fixed_legacy_tree": LEGACY_ROUND_TREE,
+                "current_and_legacy_git_objects_verified": True,
+                "harness_client_source_blob_bindings_verified": True,
+                "git_blob_bindings_verified": (
+                    source_provenance["coordinator"]["sha256"]["status"] ==
+                    "verified_from_git_blob" and
+                    source_provenance["coordinator"]["argv"]["status"] ==
+                    "reported_not_independently_bound"
+                ),
+                "git_blob_binding_scope": (
+                    "current/legacy harness and current client source blobs are "
+                    "Git-object verified; coordinator report binding is "
+                    "tracked separately and is not implied by the blob hash"
+                ),
+                "coordinator": source_provenance["coordinator"],
+            },
+            "current_topology": {
+                "configuration_fields_bound": True,
+                "gateway_count": 1,
+                "auth_count": 1,
+                "meta_processes": 3,
+                "data_processes": 3,
+                "writer_processes_per_stage": 1,
+                "replication_factor": 3,
+            },
+            "current_stage_sequence": {
+                "ordered_key_sequence": True,
+                "stage_count": len(CURRENT_STAGE_PLAN),
+                "setup_stage_count": CURRENT_SETUP_STAGES,
+                "measured_stage_count": CURRENT_MEASURED_STAGES,
+                "setup_zero_errors_and_full_success": True,
+            },
             "final_and_raw_success": True,
-            "alternating_pair_order": True,
+            "alternating_pair_order": pair_proof["reconstructed_from_raw"],
+            "pair_order_from_raw": pair_proof,
             "action_operation_success_failure_error_bytes_verified_exact": True,
             "sampled_readback_exact": True,
             "resource_and_loopback_observation_present": True,
             "raw_artifact_hash_chain_exact": True,
+            "current_artifacts_contained_in_round_slot": True,
+            "current_work_directory": work_contracts,
             "binary_identity_chain": binary_verification,
             "raw_cleanup_and_runtime": runtime,
             "storage_ratio_suppressed": True,
@@ -1654,6 +2599,7 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
                 "aggregate_resource_observation": True,
                 "storage_medians": True,
                 "degraded_fields": sorted(degraded_fields),
+                "proof_degraded_fields": sorted(proof_degraded_fields),
             },
         },
         "checked_artifacts": sorted(
@@ -1663,6 +2609,9 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
         "metrics": metrics,
         "limitations": [
             "This verifier does not rerun the workload and cannot recreate a deleted client ELF.",
+            "Current client ELF bytes are rehashed only when retained below the work directory; otherwise the recorded SHA remains not_rehashable.",
+            "Coordinator SHA/argv fields absent from the producer report are reported as unproven, not inferred from the verifier's own invocation.",
+            "The current raw producer records whole-second start/finish times; pair/round boundaries use that precision instead of assuming sub-second accuracy.",
             "Loopback network observations are host-wide counters, not application payload throughput.",
             "The legacy full-volume and current three-Data-root disk scopes are incomparable.",
             "Producer output does not publish per-round or aggregate failures/errors fields; "
@@ -1735,6 +2684,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="atomically replace an existing --json-output file")
     parser.add_argument("--skip-runtime-probe", action="store_true",
                         help="skip live PID/port/mount checks (unit tests only)")
+    parser.add_argument("--keep-current-work", action="store_true",
+                        help="require each raw current work directory to be retained "
+                             "(the producer report does not publish this flag)")
     return parser.parse_args(argv)
 
 
@@ -1750,6 +2702,7 @@ def main(argv: list[str] | None = None) -> int:
             args.report,
             runtime_probe=not args.skip_runtime_probe,
             run_root_override=args.run_root,
+            keep_current_work=args.keep_current_work,
         )
     except (FormalVerificationError, FileNotFoundError, OSError,
             json.JSONDecodeError, TypeError, ValueError) as error:
