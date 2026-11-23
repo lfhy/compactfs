@@ -209,7 +209,7 @@
   ],
   "failure_notes": [
     "An initial post1 manifest traversal did not descend through a symlink supplied as its root, so the comparison correctly reported 877536 missing records. No data or paths changed; the traversal was fixed and the full pass rerun.",
-    "Archive allocated size is 515252224 B above the earlier audit six-group allocated sum because cross-filesystem extent allocation differs."
+        "The current per-group allocated_bytes values sum to 2977878016 B, 4096 B below the authoritative whole-tree archive du of 2977882112 B; per-group and whole-tree allocation accounting can differ. The earlier audit did not retain a raw allocation total, so no cross-round allocation-gap claim is made."
   ],
   "boundaries": [
     "This is a verified cross-filesystem relocation, not physical erasure or an independent-host backup.",

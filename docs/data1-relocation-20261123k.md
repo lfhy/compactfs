@@ -85,9 +85,11 @@ records plus all 57 top-level symlink targets.
 
 The `/data1` inode drop exactly equals the descendant entry count. The disk2 increase
 includes the archive, manifests, and unrelated concurrent activity; the archive
-`du` value above is authoritative for archive allocation. Archive allocation is
-515,252,224 B above the earlier six-group audit allocation sum because allocation is
-not byte-identical across filesystems and `--reflink=never` forces independent extents.
+`du` value above is authoritative for archive allocation. The separately summed
+current per-group `allocated_bytes` values total 2,977,878,016 B, just 4,096 B below
+the archive `du`, because per-group and whole-tree allocation accounting can differ.
+The earlier six-group audit did not retain a raw, independently verifiable allocation
+total, so this record makes no cross-round allocation-gap claim.
 
 This is a cross-filesystem relocation, not a backup to another host. Losing disk2
 breaks the original-path symlinks. `/data1` still uses about 2.287 TB, predominantly
