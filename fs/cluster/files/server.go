@@ -611,6 +611,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if renameEntryOperation(method) {
 		return s.handleRenameEntry(ctx, p, q)
 	}
+	if renameOperation(method) {
+		return s.handleRename(ctx, p, q)
+	}
 	if unlinkOperation(method) {
 		return s.handleUnlink(ctx, p, q)
 	}
@@ -637,43 +640,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		return failure(syscall.EMFILE), nil
 	}
 	s.touchSession(q.Session, p.ID)
-	fs := s.cfg.FileSystem
-	switch method {
-	case "rename":
-		if s.retiringFileLocked(q.Inode) {
-			return failure(syscall.EAGAIN), nil
-		}
-		if f := s.files[q.Inode]; f != nil && s.liveLease(f) {
-			return failure(syscall.EAGAIN), nil
-		}
-		// Local handles cache whole entries. Flush/invalidate the source while
-		// excluding HTTP writes, so a later tail flush cannot restore its old name.
-		if source := s.files[q.Inode]; source != nil {
-			source.mu.Lock()
-			defer source.mu.Unlock()
-			if err := source.file.Sync(ctx, true); err != nil {
-				return failure(err), nil
-			}
-		}
-		if dst, e := fs.Lookup(ctx, q.Parent, q.Name); e == nil && dst.Inode != q.Inode {
-			if s.retiringFileLocked(dst.Inode) {
-				return failure(syscall.EAGAIN), nil
-			}
-			if f := s.files[dst.Inode]; f != nil && s.liveLease(f) {
-				return failure(syscall.EAGAIN), nil
-			}
-			if f := s.files[dst.Inode]; f != nil && f.refs == 0 && dst.Nlink <= 1 {
-				f.mu.Lock()
-				err = f.file.CloseLocal(ctx)
-				f.mu.Unlock()
-				if err != nil {
-					return failure(err), nil
-				}
-				delete(s.files, dst.Inode)
-			}
-		}
-		return failure(fs.Rename(ctx, q.Inode, q.Parent, q.Name)), nil
-	}
 	h, ok := s.handles[q.Handle]
 	if !ok || h.principal != p.ID || h.session != q.Session {
 		return failure(syscall.EBADF), nil

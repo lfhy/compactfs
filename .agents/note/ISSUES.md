@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-24 普通 `rename`（inode 路径）已移出长 `Server.mu` 并有真实 WebSocket/Local 回归；短锁仍包含目标 `Lookup` 与 retiring/lease 探测，源 `Sync(ctx,true)` 和 `core.Rename` 在锁外但源 `f.mu` 保持到提交结束。目标 close 失败只回滚 cache/retiring，源 Sync 失败发生在目标 cache 已关闭之后（namespace 未变）。准入后新到 direct lease 不在本步全程 fence；没有跨主机、网络分区、Raft fencing、Leader kill 或掉电证据。见[rename 锁边界](../../docs/server-rename-lock-boundary-20261124.md)。
+
 - 2026-11-24 `rename_entry` 已移出长 `Server.mu` 并有真实 WebSocket/Local 回归；短锁仍包含源/目标 `Lookup`、rename flag/capability 与两个 dentry 的版本预检，源 `Sync(ctx,true)` 和 core `RenameEntryFlags`/CAS 在锁外但源 `f.mu` 保持到提交结束。目标 close 失败只回滚 cache/retiring，源 Sync 失败发生在目标 cache 已关闭之后（namespace 未变）。准入后新到 direct lease 不在本步全程 fence；没有跨主机、网络分区、Raft fencing、Leader kill 或掉电证据。普通 `rename` 仍是原状态门禁。见[rename_entry 锁边界](../../docs/server-rename-entry-lock-boundary-20261124.md)。
 
 - 2026-11-24 `remove`、`unlink` 与 idle shared-file close 已移出长 `Server.mu` 并有真实 WebSocket/Local 回归；短锁仍包含 `GetAttr`/`Lookup`、typed kind 和 lease 探测。inode-only remove 只删除 core 提交时的 canonical link，丢失响应不可重放；unlink 的普通删除线性化点是 core 提交时的当前名字，准入 kind/条件版本预检不是身份证明，条件 CAS 失败保留新 entry，idle cache 的 retired inode 与提交时名字可能已不同。准入后新到 direct lease 都不在本步全程 fence，打开 handle 按既有 orphan 规则保留数据。`rename`/`rename_entry` 仍可能持 `s.mu` 跨 core/Store/Authority 或 `CloseLocal`，direct begin/append/commit、session close/Quiesce、全局同步和 Store/Raft 提交仍保留原门禁。并发 remove/unlink 的单机测试不等于跨主机、网络分区、Raft fencing 或掉电证据。
