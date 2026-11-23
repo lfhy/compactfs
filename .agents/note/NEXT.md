@@ -1,5 +1,15 @@
 # 恢复与下一步
 
+- 紧急防再犯：不要递归 `du`/`find`、读取 `/data1` 链接或打印完整进程 argv；此前多次误操作和临时 benchmark key 泄露已在[审计记录](../../docs/data1-manual-audit-atime-20261123.md)注明。仅观察已知自有 PID 的 `pid,ppid,comm,stat,etime`；结束后核验自有端口/进程停止。最终性能资格必须披露 19:09–19:12 的递归读取与六项未限优先级测试等重叠。
+
+- 共识验收仍须处理现有自维护加权 `utils/raft` 与成熟 Raft、在线成员变更的差距：先分析加权 quorum、原持久日志和快照的兼容迁移及回滚，再选择可验证实现；不得将当前选主实测包装为成熟引擎或无迁移代价地替换旧卷。
+
+- 验证并分开提交当前未提交的只读 relocation verifier、访问时间记录、远端 FUSE 修复和真实双挂载 harness；每步先做相应测试、敏感信息及暂存差异检查，完整 Go test/vet/Pure Go build 在 formal benchmark 退出后执行。`verify-data1-relocation.py` 永远不能授权搬迁、交换或删除；候选尚未做真实迁移和崩溃恢复演练。
+
+- 完成当前未提交远端 FUSE 目录修复：复审 `export/fuse/{directory.go,raw.go,remote_directory_coherence_test.go}` 的 cookie/重放、失败重试和零 NodeId 与真实 Linux FUSE 协议；补真实 strict 双挂载的慢目录读取/属性修改/删除/同名重建及内核读回，记录正 TTL 的两层窗口和性能代价，不将 raw/race 测试作为真实挂载 PASS。正式 benchmark 结束并完成 verifier 后，再在空窗执行真实 FUSE、全仓 test/vet/build 与逐步提交；不要覆盖其他代理的未提交 harness。
+
+- 正式 benchmark 自然退出后，确认对应隔离集群进程均已退出、临时测试 mesh key 不再用于活动监听；不要复制或输出完整进程 argv/测试凭据。`/data1` 只使用 `df` 和已验证无 atime 副作用的定向预检，不再执行普通递归 `du`。
+
 - 2026-11-23 safe-P 主归档 `/srv/compactfs-xfs/disk4/data1-safe-p-20261123.92xlFs0V` 和 `restore/` 演练副本均保留；主归档是 14 个源根的数据所有者，不得删除。`/data1` 仍约 2.28 TB used，主体为活动/受保护数据；继续扩容只能重新审计并明确归属，不能把本轮 3.28 GiB 的回收称为清空。归档恢复需先停写并对 `source-final` 做零 mismatch 复核。
 
 - 本轮人工 `du` 遍历 `/data1` 和候选 `os.walk`/`readlink` 在 relatime 下可能更新目录/符号链接访问时间；没有操作前 atime，不能声称未修改元数据，也不得试图猜测恢复。后续对源只用经过审查的 `O_NOATIME` 预检，并保留无锁/TOCTOU/进程别名的局限；见[记录](../../docs/data1-manual-audit-atime-20261123.md)。

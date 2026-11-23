@@ -1,5 +1,27 @@
 # 当前阶段
 
+- 2026-11-23 约 19:09–19:12 CST 主代理再次误执行 `du -sh /data1/*` 和逐顶层目录 `du -sxB1`，并通过顶层 `find` 读取 symlink 目标；目录及链接 atime 可能再次变化，无事前快照无法恢复。又把运行中隔离 benchmark 的临时 mesh key 随完整进程 argv 输出至工具日志；未写仓库，结束后须确认相关进程/监听停止。未主动删除/迁移/写入源文件内容；见[审计记录](../../docs/data1-manual-audit-atime-20261123.md)。禁止再次遍历 `/data1` 或打印进程 argv。
+
+- 同时在 formal 最后一组 cleanup 阶段并行运行了 Go `./export/fuse -run TestRemote`、`./fs/backend -run TestArray...`、`./fs/cluster/files ./fs/option` 及三个 Python tempfile 套件（33/57/55 项），均通过，但未限制 CPU/优先级；随后 `nice 19` 运行 FUSE 目标 race 测试通过。它们与正在运行的性能任务发生时间重叠；不得称该组严格隔离，须在独立资格说明中披露影响不明。
+
+- 2026-11-23 Array 审查发现 `CPFSAO01` 不含可靠代次时，不同 live 与 tombstone 混合的恢复策略存在安全歧义。最初尝试让 tombstone 在所有成员顺序中优先虽符合旧注释，却可能覆盖已确认的较新 live 记录，候选行为已撤回；正在用真实 Local 临时目录复现旧 tombstone 恢复和成员读取失败后 Repair 覆盖的边界。不得把故障状态下自动选择 tombstone 写成已确认数据安全，亦不得将临时负控外推为物理掉电或全部 RAID 布局。六种混合顺序在原行为下的保守 divergence 测试与相关文档尚在整理。
+
+- 2026-11-23 未提交的 `/data1` 只读 relocation preflight 已强化：普通文件与目录通过 `O_PATH|O_NOFOLLOW` 逐组件 pin，持有的 inode 经 `/proc/self/fd` 加 `O_NOATIME` 重开并检查路径身份；源和归档父目录不再调用 `realpath`，比较器拒绝 `.`/NUL 无效条目。临时目录测试 57/57 通过，其中以 test double 验证 lstat 后替换成 symlink 的 xattr/atime 负例；此工具仍不会执行迁移/删除，也不是锁或快照。路径式进程检查仍可能漏掉非主线程私有 fd 和外部已 unlink 硬链接；xattr 多调用与所有身份复核也不能消除后续竞争。此候选尚未提交，也没有在 `/data1` 运行。
+
+- 2026-11-23 约 18:36–18:38 CST 再次误用普通工具检查 `/data1`：审查代理列出顶层并读取符号链接目标，主代理的 `du -x -d1` 递归遍历同文件系统目录；可能更新目录及链接 atime。disk4 有两个归档工具文件被普通读取；没有事前快照，无法确认实际变化或恢复。未主动迁移、删除或写入源文件内容，不代表其他元数据经逐项验证。两个本地 ignored relocation `.pyc` 的 mtime 对应代理 `py_compile`，不能判断是否覆盖先前文件，保留现场。详见[记录](../../docs/data1-manual-audit-atime-20261123.md)。此后只允许 `df` 和经审核的 no-atime 定向预检。
+
+- 2026-11-23 当前未提交工作：远端 FUSE 目录句柄跨请求保留未消费页会向后续 READDIRPLUS 返回旧名字/属性；strict TTL0 下仍可能注册已替换的旧 inode，正 TTL 下还可把旧属性授予新租约。新增本地 core+remote wrapper 的 raw 协议回归：修改/删除/重建 × TTL0/30s 六格修复前均失败，页读取后重建 × 两种 TTL 的旧 inode 注册负控也失败。候选实现每个远端 wire 请求按最后消费名重读未消费页，远端 READDIRPLUS 发零 EntryOut、无 lookup 引用；目标及原有目录回放测试和目标 race 通过。它尚未提交，未完成真实双挂载/跨进程验证或性能对照，不能把 raw 单元通过当最终缓存一致性验收；EOF、已消费游标之前插入、并发目录视图和正 TTL 叠加限制见文档。
+
+- 正式 old-singlewriter 3×3 的最后一组仍在 disk1 运行期间，上述 Go 定向无挂载测试、race 与 Python tempfile 静态测试曾并行运行；Go 命令以 CPU95、`nice 19`、idle I/O、`GOMAXPROCS=1`、`-p=1` 限制，目标包不启动 FUSE 或集群。运行是共享主机环境，不能把该 benchmark 描述为完全无其他负载；最终资格必须如实列出重叠，独立判断对性能解释的影响。
+
+- 2026-11-23 formal 的最后一组还与额外轻量验证重叠：18:40:39、18:45:02 和 18:45:46 CST 的 relocation Python tempfile 测试分别 50/53/55 项通过（每次约 0.2 秒，`nice 19`）；18:42:38 的 cache-consistency Python 测试 46/46（CPU95、`nice 19`、idle I/O，0.154 秒）；18:43:29–18:43:40 的远端目录 Go 定向测试（CPU0、`nice 19`、idle I/O、`GOMAXPROCS=1`、`-p=1`）6 个顶层测试及 18 个子用例通过，覆盖 plain READDIR 的变更、回放和 rewind。这些测试不启动 FUSE 或集群，但 benchmark 可使用所有 CPU，不能宣称严格资源隔离。
+
+- formal 运行期间 18:48:08 与 18:48:59 CST 又分别运行了 56/57 项 relocation Python tempfile 测试，均约 0.2 秒、`nice 19`；18:49:03–18:50:03 两次远端目录挂载测试的低优先级编译和默认跳过检查使用 CPU95、idle I/O，未启动挂载。新增挂载测试通过控制真实 ReadDirectory 页返回时序，设计为在两处自有 FUSE 挂载之间测试迟到 PLUS 与同名重建，但它共享进程内 core，尚未在内核实际运行，不能当作跨进程/网络证据。独立审核还发现未提交 cache-consistency runner 的短命构建/命令子进程组清理边界待修复；在完成审查和正式 benchmark 退出前不可执行该 runner。
+
+- formal 运行期间 18:58:47 起运行了隔离 Local Array 的六顺序负控（原始实现均拒绝，证明与旧“任一 tombstone 优先”文案不符），18:59:41–18:59:49 对已撤回的候选运行了六顺序及三个边界测试；Go 测试使用 CPU95、`nice 19`、idle I/O、`GOMAXPROCS=1`、`-p=1`。19:01:12–19:01:30 运行了 cache-consistency runner 的 52 项 Python 临时测试（2.364 秒），未启动真实 FUSE 或集群。候选撤回不改变这些原始观察；全部与正式 benchmark 重叠，须在资格说明中披露。
+
+- 2026-11-23 约 18:01–18:05 CST 代理误续 `/data1` 审计，递归遍历了 17 个历史目录、读取其中 3 个符号链接，另对 31 个历史目录执行递归 `du`，并在 disk4 做了 `find`；随后又误执行 `du -sb /data1`。relatime 下目录和链接 atime 可能更新；没有事前快照，无法确定变动范围或恢复，操作未主动写入文件内容、迁移或删除。后一次 `du` 的错误输出被重定向，数值不作为完整扫描或清理依据，完整范围见[记录](../../docs/data1-manual-audit-atime-20261123.md)。进程检查还把隔离 benchmark 临时 mesh key 输出到工具日志；未写入仓库，待 run 自然结束后确认对应进程退出及临时凭据不再使用，不应重复输出进程完整 argv。
+
 - 2026-11-23 `/data1` safe-P 的 14 个历史测试根已完成可恢复迁移到 disk4 `data1-safe-p-20261123.92xlFs0V`：10,475 entries/7,688 文件/2,780 目录/7 symlink，1,064,745,886 logical bytes。源/归档/独立 restore/删除前对照四次 compare 零差异，7,688/7,688 SHA 与 fsync 通过；7 symlink 按 target 精确 unlink，其余按 manifest size/SHA 删除，14/14 源 ABSENT。`/data1` used `2,284,899,819,520 → 2,281,361,911,808`（-3,537,907,712 B）、inode -10,475。归档是数据所有者，不得删除；不是物理擦除，且 relatime atime 未被保留。详见[记录](../../docs/data1-safe-p-relocation-20261123.md)。
 
 - 2026-11-23 17:50 CST 左右人工空间审计使用 `du -x -d1 -B1 /data1`、对 14 个候选根 `os.walk` 和 7 个内部 symlink `readlink`；`/data1` 为 relatime，目录及 symlink 的 atime **可能被更新**，未保存操作前值，数量与原值不可确定。没有对这些目录执行文件内容写入、迁移、交换或删除；不应声称此次审计无任何元数据副作用，也不要猜测/尝试恢复原 atime。后续预检须使用经测试的 `O_NOATIME` 并在无法无副作用读取 symlink 时拒绝。详见[记录](../../docs/data1-manual-audit-atime-20261123.md)。

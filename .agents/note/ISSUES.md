@@ -1,5 +1,19 @@
 # 未完成验收
 
+- 2026-11-23 约 19:09–19:12 CST 又对 `/data1` 递归 `du` 两次并读取顶层链接，可能改变目录/链接 atime；原值未知，不能恢复。隔离 benchmark 临时 mesh key 再次出现在工具输出中，不得重复打印或提交；在运行结束后确认自有进程和监听停止。同期六个未限优先级的 Go/Python 定向测试与 benchmark 重叠，可能影响性能，须限定结论。见[审计记录](../../docs/data1-manual-audit-atime-20261123.md)。
+
+- 现行严格组使用仓库既有自维护 `utils/raft` 加权实现，而不是用户优先要求评估的 HashiCorp/etcd 等成熟库；目前不能把多次真实选主测试等同于独立验证过的成熟共识实现。在线 membership change 和自动日志压缩仍未实现，现有持久加权配置也不能直接当作等权 Raft 配置迁移。要满足完整共识验收，须明确支持并验证成熟引擎或等效成熟性、加权语义及升级/回滚迁移；不可静默替换既有卷或把当前测试写成全部通过。见[源码审查](../../docs/multiwriter-audit.md)和[实现边界](../../docs/weighted-raft.md)。
+
+- 未提交的 `/data1` relocation 只读预检即使返回 `INCOMPLETE_READ_ONLY` 也不能证明没有活动使用：它只检查主线程 fd，可能漏掉 `unshare(CLONE_FILES)` 后非主线程私有 fd、源外已 unlink 的硬链接及扫描后的新引用；没有进程冻结、跨 mount namespace 全量证明或崩溃恢复/原子迁移协议。`O_PATH`/`O_NOATIME` 负例目前只在 tempfile 测试，尚未对候选树执行；不授权迁移或退役。
+
+- 2026-11-23 约 18:36–18:38 CST 又有 `/data1` 顶层 symlink 读取与主代理 `du -x -d1` 递归遍历，且 disk4 两个归档工具文件被普通读取，可能改变 atime；未保存原值，不得猜测恢复。仓库两个 ignored relocation `.pyc` 由审查代理显式编译产生或覆盖，因无法确认原有状态而保留。见[记录](../../docs/data1-manual-audit-atime-20261123.md)。
+
+- 2026-11-23 远端 FUSE READDIRPLUS 的未提交防护仅由本地 core+remote wrapper raw 协议测试和 race 验证，未真实挂载；原路径可将长时间保留的旧 inode/属性再次写入内核，TTL0 不阻止 inode 注册。候选对每个新 wire 请求重取未消费页并返回零 EntryOut，避免该页注册，但不提供并发目录快照、EOF 实时更新或任意在途请求的时限；正 TTL 的普通 Lookup/Getattr 仍可能叠加近 2×TTL，eventual 服务和延迟请求可更久。候选减少远端 PLUS 属性预取，性能影响未知，须实际验证。
+
+- 运行中的正式 old-singlewriter 最后一组与低优先级 CPU95 的本地 Go 协议定向测试/race、少量 Python tempfile 测试有时间重叠；虽然没有并行 FUSE/块层故障矩阵，仍不能宣称该轮主机完全空闲或排除任何干扰。最终结果资格和对比解释必须披露。
+
+- 2026-11-23 约 18:01–18:05 CST 恢复上下文后多次误执行普通 `/data1` 递归遍历、链接读取和 `du`，并在 disk4 做 `find`，可能更新目录及符号链接 atime；没有事前清单，不可能确定实际数量或恢复原值，不应以未主动写入内容冒充元数据无影响。隔离 benchmark 的临时 mesh key 曾出现在进程检查工具输出中，结束后须确认相关监听进程退出，不得把值写入笔记或提交。详见[访问时间记录](../../docs/data1-manual-audit-atime-20261123.md)。
+
 - 2026-11-23 `/data1` safe-P 是跨盘可恢复迁移而非物理删除：主归档约 2.18 GB（含 restore 演练副本），主归档现为 14 个源根数据所有者。compare 不比较 atime/ctime/dev/ino，且源 relatime 的 atime 早前可能因人工审计已变化，不能声称保留了全部元数据。`/data1` 仍约 2.28 TB used，主体为受保护/活动数据；归档恢复尚无自动工具，必须停写、确认目标不存在并重新 inventory。详见[记录](../../docs/data1-safe-p-relocation-20261123.md)。
 
 - 2026-11-23 17:50 CST 左右人工空间审计的 `du`、14 根 `os.walk` 和 7 个 symlink `readlink` 可能更新 `/data1` 受遍历目录及符号链接的 relatime atime；未有操作前记录，无法确认实际数量或恢复原值。文件内容没有因此被写入/删除，但不能称此轮扫描零元数据影响。后续避免普通递归遍历或 readlink，保守使用 `O_NOATIME` 并拒绝不能无副作用核查的对象；见[记录](../../docs/data1-manual-audit-atime-20261123.md)。
