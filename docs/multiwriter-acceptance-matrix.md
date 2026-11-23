@@ -1,8 +1,8 @@
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
-日期：2026-11-23。静态审计基线：`133eefe`。本矩阵只记录源码、自动化回归、真实产品进程报告和已归档原始 JSON 能支持的结论；运行中的任务不计为通过。`2f211af` cap1m 绑定其当时源码；新的两物理主机 Multi-Writer 功能报告绑定干净 clone `34ff102`。两者是不同运行，不能互相回填为性能、扩展性或 current-HEAD 峰值。最终签收仍须从当前干净提交重新构建并复跑门禁。
+日期：2026-11-23。静态审计基线：`b9e40d1`。本矩阵只记录源码、自动化回归、真实产品进程报告和已归档原始 JSON 能支持的结论；运行中的任务不计为通过。`2f211af` cap1m 绑定其当时源码；新的两物理主机 Multi-Writer 功能报告绑定干净 clone `34ff102`。两者是不同运行，不能互相回填为性能、扩展性或 current-HEAD 峰值。最终签收仍须从当前干净提交重新构建并复跑门禁。
 
-2026-11-23 旧单 Writer/当前分布式 c=1 的[同机对比 harness](old-singlewriter-comparison.md)已准备，但受 `cap1m`/disk4 活动负载限制未运行；它不升级第 2 项单机不回归或第 19 项多 Writer 扩展性，当前也没有旧/当前性能数值。旧侧是精确 `f761ef6` 的 Native Afero/bbolt/Local 单进程，当前侧是三 Meta Raft voter/三 RF3 Data 的单 SDK writer；`c=1` 不能被改称旧实现。
+2026-11-23 旧单 Writer/当前分布式 c=1 的 n=1000 单轮[同机对比 smoke](old-singlewriter-smoke-a896.md)已 PASS；正式 3×3 已从绑定产品源码 `8f8c9b6`（到 `b9e40d1` 仅研发笔记变化）的 clean detached source 启动，当前尚无最终报告。因此本矩阵仍不升级第 2 项单机不回归或第 19 项多 Writer 扩展性；在最终报告、独立 verifier 和原始证据检查完成前，不引用任何正式旧/当前性能数值。旧侧是精确 `f761ef6` 的 Native Afero/bbolt/Local 单进程，当前侧是三 Meta Raft voter/三 RF3 Data 的单 SDK writer；`c=1` 不能被改称旧实现。
 
 `98a6f1c` 的干净 worktree 已完成三节点 local-only 三轮真实回归，覆盖 open-handle rename/unlink、多数派与全链路切断、恢复收敛、active Meta SIGKILL、重启、authority-only 丢失和 RF3 repair；三轮 `success=true` 且清理干净。该结果升级第 6/10/16 项的进程故障功能证据，但不覆盖物理掉电、RAID/EC、跨物理机或正式性能。
 

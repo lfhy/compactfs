@@ -1,6 +1,11 @@
 # 旧单 Writer 与当前分布式 c=1 的同机对比
 
-状态：**harness dry-run 已通过，尚未执行真实基准**。2026-11-23 从 clean detached `6c4e105` 生成了新的 `planned_dry_run`，见[dry-run 记录](old-singlewriter-dryrun-6c4e105.md)和[精简 JSON](old-singlewriter-dryrun-6c4e105-summary.json)；`cap1m`/`disk4` 重载期没有启动 benchmark、FUSE、RAID 或多进程负载。真实的旧/新性能数字仍不存在，本文不得被引用为性能结果。
+状态：**n=1000 单轮真实 smoke 已通过，正式 3×3 正在运行，尚无最终性能结果**。2026-11-23 从 clean detached `a896b9c` 完成了旧/当前 n=1000 单轮 smoke；随后从绑定产品源码 `8f8c9b6`（该提交之后到 `b9e40d1` 只修改研发笔记）的 clean source 启动正式 `--rounds 3 --scales 1000,10000,100000 --execute`。当前正式运行仍使用精确 legacy `f761ef6...` 和 4 KiB payload/1 KiB append。最终报告未生成前，本文只记录真实单轮 smoke 和进行中的运行，不能引用正式吞吐、扩展性或旧/新实现优劣。
+
+已完成的非正式负载验证：
+
+- `a896b9c` 的 n=1000 smoke 为 `status=pass`、`errors=[]`、10 项 correctness 全通过，315.374 s；旧/当前身份固定，append 后三组 `verify_samples` 各 `16/16`，current random-read `1000/1000`、random-write/append/write 各 `16/1000` 抽样。详见[smoke 记录](old-singlewriter-smoke-a896.md)与[精简 JSON](old-singlewriter-smoke-a896-summary.json)。
+- 2026-11-23 正式 3×3 的 current source 是 clean detached `8f8c9b6`；`8f8c9b6..b9e40d1` 仅改 `.agents/note/ISSUES.md` 和 `.agents/note/NEXT.md`，产品源码无差异。这个源码身份不能冒充最终 HEAD 二进制的 Go VCS stamp。
 
 已完成的非负载验证：
 
@@ -112,4 +117,4 @@ python3 -B scripts/compare-old-singlewriter.py \
 
 ## 尚未证明
 
-本工具准备时没有启动真实对比，因此没有旧/当前性能数字。还缺少安静窗口下的首轮实际运行、跨轮异常暂停、对旧侧仓库规模的磁盘预算审计和 1M 显式压力结果。当前侧 CPU/RSS 是自有 Gateway/Meta/Data/writer 进程合计，没有逐角色拆分；Raft commit latency、fencing latency、跨节点缓存失效和故障注入延迟没有独立测量。RAID/EC 不在该 RF3 对比中；它也不会因为本工具存在而获得多 Writer 或吞吐结论。
+截至本次更新，只有 n=1000 单轮 smoke PASS；正式 3×3 正在进行，其最终报告、逐轮原始 correctness、SHA 链和跨轮异常结果尚不可引用。没有完成的旧/当前性能数字，也没有 1M 显式压力结果。当前侧 CPU/RSS 是自有 Gateway/Meta/Data/writer 进程合计，没有逐角色拆分；Raft commit latency、fencing latency、跨节点缓存失效和故障注入延迟没有独立测量。RAID/EC 不在该 RF3 对比中；它也不会因为本工具存在而获得多 Writer 或吞吐结论。
