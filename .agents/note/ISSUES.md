@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 新 `db20639` 100k 小载荷 evidence 当前仍在运行；它与开发测试共享宿主/磁盘，不是隔离峰值，尚无成功报告。即便最终成功，evidence profile 不覆盖 100k write/random write/append、多物理机或 1M 数据；不得把旧提交的测试拼成该次验收。
+
 - 2026-11-23 `34ff102` 历史 evidence 的 100k 覆盖此前被误写为八类操作均 c=1/32；原始报告实际只有 lookup/stat/list/open 两档，create/delete/rename/random read 仅 c=32。历史资格文档和验收表已更正，原始 report 未修改；任何缺失 cell 仍须实际运行，不得插值。
 
 - 2026-11-23 `getattr`/`file.stat` 并发末句柄关闭的临时 `refs++` 错误已修复并完成整仓/目标 race 验证；它不解决 `file.close*`/session close 在持 `s.mu` 时阻塞于 `f.mu` 且不响应 context 的既有可用性问题，也不证明真实多节点或掉电恢复。见[生命周期](../../docs/server-stat-lifecycle-20261123.md)。

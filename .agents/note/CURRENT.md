@@ -1,6 +1,8 @@
 # 当前阶段
 
-- 当前已提交基线为 `f891429`，历史 100k 覆盖更正已提交；Stat 生命周期修复为 `0fadd6e`，此前 benchmark special-stage 报告 KeyError 修复提交为 `5b42a67`。Python tempfile 测试 37/37 PASS；产品代码与 `bac8bc9` 相同、含候选脚本的隔离 clone 通过整仓 Go test/vet/纯 Go build。真实三 Meta/三 Data、33-stage smoke 已在隔离 clone 和 disk4 目录运行并检查三件套 SHA，producer success=true/248 个 owned 进程零残留、8 节点/端口独立采样为零；harness dirty，不构成正式性能资格。详见[记录](../../docs/multiwriter-evidence-5098761-interrupted-20261123.md)。
+- 当前已提交基线为 `db20639`，同 inode 条件重命名修复已提交；历史 100k 覆盖更正为 `f891429`，Stat 生命周期修复为 `0fadd6e`，此前 benchmark special-stage 报告 KeyError 修复为 `5b42a67`。Python tempfile 测试 37/37 PASS；产品代码与 `bac8bc9` 相同、含候选脚本的隔离 clone 通过整仓 Go test/vet/纯 Go build。真实三 Meta/三 Data、33-stage smoke 已在隔离 clone 和 disk4 目录运行并检查三件套 SHA，producer success=true/248 个 owned 进程零残留、8 节点/端口独立采样为零；harness dirty，不构成正式性能资格。详见[记录](../../docs/multiwriter-evidence-5098761-interrupted-20261123.md)。
+
+- 2026-11-23 已启动新 100k evidence：clean detached `db20639`、三 Meta / 三 RF3 Data、单机 loopback，独立根 `/srv/compactfs-xfs/disk4/cpfs-evidence-small-100k-rrEGv3Xb/`；data payload 256 B/文件、append 64 B/次，独立 1 MiB correctness/chunk 测试仍按原固定大小。运行于 CPU80–87、`GOMAXPROCS=4`、nice10/idle I/O，stage timeout 3600s、总体预算 6h、最小空闲 100 GiB；其他开发测试可能共享宿主和 disk4，不能称为隔离峰值。此时尚无最终报告，状态 RUNNING，不能称 PASS。日志和报告可能含测试身份；只输出安全的 stage 名/计数，不打印完整 argv 或原始日志。完成后核对 source/binary/harness、三件套 SHA、raw、实际覆盖和 owned 进程/端口，并保留全部原始数据。
 
 - 2026-11-23 同 inode 条件 `rename_entry` 自锁已修复：只为不同 inode 的目标执行独立清理，同 inode 仍执行源 lease、Sync 和最终 CAS/PathCAS。旧版真实 RPC/Local 子进程在 20 秒负控超时；新测试覆盖两侧错误 token、事务窗口竞争、失败/重试及重开。整仓测试和完整 race 的真实结果见[回归](../../docs/server-rename-same-inode-20261123.md)；它不解决 close 等锁取消或兼容 HTTP 跨 lease fencing。
 

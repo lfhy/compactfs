@@ -1,6 +1,8 @@
 # 恢复与下一步
 
-- 当前已提交基线 `f891429`；Stat/末句柄关闭修复、报告修复和历史 100k 覆盖更正均已独立提交，并保留 `5098761` 失败证据。完成条件同 inode rename 自锁修复提交后，优先处理兼容 HTTP 写计划跨 direct lease 代次的进程内 fencing；保留用户已有四个未提交 benchmark/verifier 文件，不得混入本步。
+- 当前已提交基线 `db20639`；Stat、同 inode rename、报告修复和历史覆盖更正均已独立提交，并保留 `5098761` 失败证据。继续处理兼容 HTTP 写计划跨 direct lease 代次的进程内 fencing；保留用户已有四个未提交 benchmark/verifier 文件，不得混入本步。
+
+- 已启动 disk4 新 100k evidence，路径 `/srv/compactfs-xfs/disk4/cpfs-evidence-small-100k-rrEGv3Xb/`，基线 `db20639`、256 B data / 64 B append；它自然退出前只可报告 RUNNING，续接时从安全解析的 stage 标记检查，不打印日志内身份或完整命令。若退出，核验三件套及 8 个自有节点 PID/starttime 和 8 端口，再记录实际覆盖；失败产物不得重建伪造。它的 100k create/delete/rename/random read 仅 c=32，1M、100k 写/append 与多物理机不在此 profile。
 
 - 2026-11-23 `rename_entry` CAS 同 inode/零 refs 目标重复加锁修复已验证，必须继续保留真实 CAS 版本检查；下一步处理兼容 HTTP 旧写计划跨 direct lease 获取/释放的进程内代次拒绝。后者不等于跨 leader 持久 fencing；HTTP 后台写回必须把所有权落实到真实元数据提交或严格模式 fail closed。另行处理 close 持 `s.mu` 等待 `f.mu` 不可取消的问题。
 

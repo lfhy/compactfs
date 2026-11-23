@@ -2,6 +2,12 @@
 
 ## 2026-11-23 环境增量
 
+- 2026-11-23 晚间实际检测：Linux `6.12.0-211.73.1.el10_2.x86_64`、2× Xeon Gold 6336Y / 96 逻辑 CPU、`MemTotal=461141080 kB`、Go `1.26.0`、Git `2.52.0`。`df -hT` 显示 `/data1` XFS 约 2.1 TiB used / 1.5 TiB available（60%），disk4 XFS 约 579 GiB used / 3.0 TiB available（17%）。已完成的历史跨盘清理是可恢复迁移，保留归档；其余活动或未知用户数据不因有空间需求而视为可删除。
+
+- clean `f891429` 的真实 1000 文件小载荷预检已自然结束：本机独立 Gateway/Auth、3 Meta、3 RF3 Local Data、`oldcmp` c=1，256 B data、64 B append；27 stages、read 1000/1000 完整校验，random write/append/write 各 1000 次及 16 样本校验，producer success=true、35 owned 进程零残留；独立采样 8 服务身份已退出、8 端口无 LISTEN。report/summary/manifest SHA 为 `b4872615f1ccfedd8bd4b538e78ccabd5ff61cb967850f596cf57cf9c72931cf`、`f8529417a025492839021a3afea9d8518cafbdb999cb16063d489bef60da2d59`、`5af00a410115069d3d58f1f00973e6fe77084e970b2cd6ef2e52e4861d3a3750`，manifest 两级匹配。原始根 `/srv/compactfs-xfs/disk4/cpfs-small-preflight-lsW6lTho/` 可能含隔离测试身份，应保留但不提交；有并行开发测试，这不是 100k、旧版对比或隔离性能资格。
+
+- clean `db20639` 新 evidence 运行根 `/srv/compactfs-xfs/disk4/cpfs-evidence-small-100k-rrEGv3Xb/`，单宿主 3 Meta/RF3，`--profile evidence --data-payload-bytes 256 --append-payload-bytes 64 --stage-timeout 3600 --max-total-hours 6 --min-free-gib 100`；独立 CPU80–87、`GOMAXPROCS=4`、nice10/idle I/O，其他测试仍可能共享宿主和磁盘。该 profile 有 100k 元数据和 c=32 随机读，100k 写、追加和 1M 不在其中；当前状态 RUNNING，保留 log 与 work，尚无结果，不能当作通过。
+
 - 2026-11-23 `/data1` 六个注册 worktree 完成后实际 `df -B1`：used `2,281,070,055,424 B`、available `1,557,810,339,840 B`、IUsed `313,400`；disk4 used `590,697,467,904 B`、available `3,248,182,927,360 B`。该批仅回收约278 MiB，主体仍是受保护/活动数据，不应继续盲目扫描或删除。归档与 restore 都保留在 disk4，记录见[六 worktree 迁移](data1-six-worktree-relocation-20261123T123733Z.md)。
 
 - 2026-11-23 17:50 CST 左右人工空间审计在 `/data1` 的 relatime 挂载上使用普通 `du`、14 个候选根 `os.walk` 与 7 个内部 symlink `readlink`，可能更新被遍历目录和链接的访问时间；操作前 atime 未记录，不能确认变动数量或恢复原值。未对这些目录执行文件内容写入、迁移或删除；后续不把此次审计称为零元数据副作用。[记录](data1-manual-audit-atime-20261123.md)。
