@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-24 `direct.read` 已证明外部快照、引用解析和读授权签名不再阻塞 `Server.mu`；这只解决读取等待边界，不代表 `direct.begin/append/commit`、per-lease 控制、Store/Raft 提交或写入吞吐已并发化。`direct.begin/append` 仍必须在 `Server.mu` 下修改 lease map、plan table 与 write epoch；响应取消也不撤回已经入队的持久 lease。真实跨节点 Store 延迟、`Store` 故障和区间读 fencing 仍未由本测试覆盖。
+
 - HashiCorp Raft v1.8.0 目前只接入独立 `utils/raftstore` 持久化原语，生产仍使用自维护 weighted 引擎。尚无 engine/version 标识、Authority FSM 适配、source-neutral 迁移/回滚、独立多进程集群、在线 membership、自动 snapshot/log compaction 或跨物理机故障证据；不得把 loopback 同进程三节点测试称为产品共识已迁移。见[基础记录](../../docs/hashicorp-raft-store-20261124.md)。
 
 - 上游成熟 Raft 当日最新正式版本与当前 Go 1.25 下限并不全兼容：etcd Raft `v3.7.0` 与 HashiCorp raft-boltdb/v2 `v2.4.2` 的 go.mod 均要求 Go 1.26。较旧兼容候选未进行实构建、许可证依赖清单、持久化恢复或公平性能对比；不得静默升级最低版本或宣称任一依赖已集成。[核查](../../docs/raft-engine-maturity-audit-20261123.md)。

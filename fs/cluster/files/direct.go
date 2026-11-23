@@ -395,6 +395,8 @@ func (s *Server) renewWriteLease(ctx context.Context, l *writeLease, q request) 
 }
 
 // directHandle is called while both the session and inode gates are held.
+// Read-only plans are normally dispatched through handleFileOperation so that
+// Server.mu is released before external snapshot and grant resolution.
 func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method string, q request, f *sharedFile) (reply, error) {
 	if s.cfg.Store == nil {
 		return failure(syscall.ENOSYS), nil
@@ -403,8 +405,11 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 	if !ok {
 		return failure(syscall.ENOSYS), nil
 	}
-	if method == "direct.read" || method == "direct.begin" || method == "direct.append" {
-		writing, appending := method != "direct.read", method == "direct.append"
+	if method == "direct.read" {
+		return s.directRead(ctx, p, q, f)
+	}
+	if method == "direct.begin" || method == "direct.append" {
+		writing, appending := true, method == "direct.append"
 		cs := int64(s.cfg.FileSystem.ChunkSize())
 		if q.Size < 1 || q.Size > int64(s.cfg.MaxIO) {
 			if appending {

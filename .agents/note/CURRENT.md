@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 `direct.read` 已从长时间持 `Server.mu` 的通用分支移到短锁 handle 路径：校验/固定会话、句柄和 `sharedFile` 后，仅持 `f.mu` 执行外部快照、placement 引用解析和读授权签名；写 lease 的 begin/append 保持原状态路径。真实 WebSocket/Local、三 Data 测试覆盖阻塞快照期间无关 CreateData/getattr 进展、取消释放、重试和 Quiesce 期间可读；目标 `-count=3` 2.172s、race 6.776s、vet/Pure Go build 通过。见[锁边界](../../docs/server-direct-read-lock-boundary-20261124.md)。
+
 - 2026-11-24 `sync_metadata` 已从通用 `Server.mu` 慢分支移到独立 storage barrier：短锁校验 session 后安装现有 mutation barrier、排空已准入写，再在无状态锁的路径调用 `SyncMetadata`；期间新 mutation `EBUSY`，只读继续，取消释放 barrier，与 Quiesce/filesystem sync 重叠 fail-fast。真实 WebSocket/Local + 默认 bbolt `AsyncUpdater` 暂停 queued writer 覆盖锁不阻塞、读进展、mutation 拒绝、取消恢复和 Quiesce 冲突；目标普通 0.017s、race `-count=5` 1.184s、files vet 通过。见[记录](../../docs/metadata-sync-barrier-20261124.md)。
 
 - 2026-11-24 RAID/EC 当前 HEAD 八布局矩阵已在 clean detached `9c9b16d`（tree `ed40b63`）真实多进程运行 PASS：`matrix_validation.ok=true`、8/8 layout、86 逻辑对象/117,747,172 bytes 全 SHA 读回、EC FUSE+direct 重叠 4 objects、0 残留进程/挂载。runner 的 commit-boundary 时序已按“成员缺失时读主记录、恢复后分叉 fail closed、显式授权恢复”两阶段断言；报告与 SHA 见[验收](../../docs/raid-ec-current-head-9c9b16d-acceptance.md)和[JSON](../../docs/raid-ec-current-head-9c9b16d-acceptance.json)，run root `disk4/cpfs-raid-ec-mw-9c9b16d.WY7x6bmY` 保留。该 PASS 仍是功能/故障矩阵，不覆盖未确认写在成员缺失时的可见性治理、双成员同时重建、压缩/去重全布局、物理盘/掉电或跨主机性能。

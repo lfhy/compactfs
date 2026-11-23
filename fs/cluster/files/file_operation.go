@@ -10,15 +10,21 @@ import (
 
 // fileHandleOperation reports whether a request only needs an admitted
 // session/handle and the per-inode data-file mutex. Lifecycle-changing methods,
-// plans, direct leases and global sync deliberately stay on the state path.
+// plan creation, direct writes and global sync deliberately stay on the state
+// path. direct.read is included because its snapshot and grant lookup are
+// read-only once the handle has been pinned.
 func fileHandleOperation(method string) bool {
 	switch method {
 	case "file.setattr", "file.truncate", "file.discard",
-		"file.sync", "file.flush", "file.fsync":
+		"file.sync", "file.flush", "file.fsync", "direct.read":
 		return true
 	default:
 		return false
 	}
+}
+
+func fileHandleReadOnly(method string) bool {
+	return method == "direct.read"
 }
 
 func fileHandleOperationConflictsWithLease(method string) bool {
@@ -35,7 +41,10 @@ func fileHandleOperationConflictsWithLease(method string) bool {
 // acquired while s.mu still protects the handle map and writer-lease checks;
 // s.mu is then released before the blocking core call. This preserves the
 // existing lock order while allowing unrelated files to make progress.
+// Read-only direct plans do not count as mutations, so Quiesce may install its
+// barrier while they are in flight; its per-file flush still waits for f.mu.
 func (s *Server) handleFileOperation(ctx context.Context, p cluster.Principal, q request, method string) (any, error) {
+	readOnly := fileHandleReadOnly(method)
 	var tick *time.Ticker
 	defer func() {
 		if tick != nil {
@@ -62,7 +71,7 @@ func (s *Server) handleFileOperation(ctx context.Context, p cluster.Principal, q
 			s.mu.Unlock()
 			return failure(syscall.ESHUTDOWN), nil
 		}
-		if s.quiescing {
+		if s.quiescing && !readOnly {
 			// A capture owns the volume until its callback returns.
 			s.mu.Unlock()
 			return failure(syscall.EBUSY), nil
@@ -99,13 +108,17 @@ func (s *Server) handleFileOperation(ctx context.Context, p cluster.Principal, q
 		}
 		if h.file.mu.TryLock() {
 			// The core operation runs after s.mu is released, so a later
-			// barrier must be able to wait for it before capture.
-			if err := s.beginMutationLocked(); err != nil {
-				h.file.mu.Unlock()
-				s.mu.Unlock()
-				return failure(err), nil
+			// barrier must be able to wait for it before capture. Read-only
+			// direct plans mutate no namespace or lease state and are already
+			// pinned by f.mu, which the barrier's per-file flush respects.
+			if !readOnly {
+				if err := s.beginMutationLocked(); err != nil {
+					h.file.mu.Unlock()
+					s.mu.Unlock()
+					return failure(err), nil
+				}
+				counted = true
 			}
-			counted = true
 			s.mu.Unlock()
 			break
 		}
@@ -143,6 +156,8 @@ func (s *Server) handleFileOperation(ctx context.Context, p cluster.Principal, q
 			return failure(err), nil
 		}
 		return reply{}, nil
+	case "direct.read":
+		return s.directRead(ctx, p, q, f)
 	}
 	return nil, cluster.Error(cluster.CodeInvalidArgument, "unknown handle operation")
 }

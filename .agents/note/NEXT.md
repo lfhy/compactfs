@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 `direct.read` 状态锁边界已完成。下一步继续审查 `Server.handle` 中仍跨越 Store/Data/Sync 的 per-lease 写控制路径；`direct.begin/append` 因 lease map、plan table 与 write epoch 必须保持状态门禁，不能用读路径的短锁方案直接搬移。HashiCorp adapter 仍须先清理独立审查项并单独提交，之后再做 Authority FSM 接线。
+
 - 2026-11-24 小载荷 100k evidence 已完成并明确标记 `INCOMPLETE`；不得把 producer success 或数值重建升级为性能/持久化资格。下一步等待并审查 `utils/hashicorpraft`，随后从 clean HEAD 完成版本化 HashiCorp Authority 接线、真实独立进程故障矩阵和另一次身份独立的当前份 benchmark；1M 只在资源门禁满足时单独运行。
 
 - 2026-11-24 全局 filesystem-sync barrier 已通过目标/race/整仓门禁。下一步继续只读审计 `sync_metadata` 的状态锁边界，若发现可独立修复的长时间核心调用，按同一 mutation-barrier/失败回滚原则单独实现；不得把全局 Sync 完成误写成跨节点 fencing 或 backend 持久化语义变化。
