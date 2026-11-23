@@ -602,8 +602,9 @@ def current_legacy_equivalent_usage(report, scale):
         "logical_write_bytes_at_checkpoint": observed.get("logical_write_bytes_at_checkpoint"),
         "scope": (
             "sum of three RF3 Data object roots after metadata and mutable-name "
-            "removal, while the data and newly-written generations remain; "
-            "does not include Meta bbolt/WAL or backend inventory files"
+            "removal, while the data and newly-written generations and retained "
+            "immutable versions remain; does not include Meta bbolt/WAL or "
+            "backend inventory files"
         ),
     }
 
@@ -680,7 +681,8 @@ def storage_observation(rounds):
             "reason": (
                 "The legacy observation is the full volume (metadata plus Local backend) at its "
                 "final namespace state; the current observation is only three RF3 Data object roots "
-                "at the legacy-equivalent namespace state and excludes Meta bbolt/WAL, inventory and logs. "
+                "at the legacy-equivalent namespace state and excludes Meta bbolt/WAL, inventory and logs, "
+                "while retaining immutable overwrite/append versions. "
                 "A single physical-use ratio across these scopes would be false."
             ),
         })

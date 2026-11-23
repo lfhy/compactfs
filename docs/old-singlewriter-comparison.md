@@ -56,7 +56,7 @@
 - 当前 `sync_reopen` 是适配器归一化：把路径查找和远端打开放进旧侧 open+Sync+close 的同类边界。它不是产品原有的已建队列 Sync 屏障。
 - 当前侧每个阶段创建短生命周期 SDK 进程；旧侧每个 round 创建一个 Native Afero 进程。两者都不是进程内 goroutine 冒充 writer。
 - 两侧都固定 `GOMAXPROCS`、`GOGC`，raw codec、1 MiB chunk、零读缓存、关闭 writeback，并可选 `taskset`。系统页缓存不全局丢弃；通过重复轮次和交替顺序控制漂移。
-- 旧侧最终磁盘观测是完整 benchmark 卷（bbolt、Local backend、保留的 data/written）的 apparent/allocated 字节；当前侧只在“metadata/mutable 已删除、data/written 尚保留”的对应命名空间状态采集三个 Data object root。报告明确 suppression 跨域物理占用比率，不把缺少 Meta/WAL/inventory 的数值冒充同口径。
+- 旧侧最终磁盘观测是完整 benchmark 卷（bbolt、Local backend、保留的 data/written）的 apparent/allocated 字节；当前侧只在“metadata/mutable 已删除、data/written 尚保留”的对应命名空间状态采集三个 Data object root，并包含 immutable overwrite/append 的保留版本。报告明确 suppression 跨域物理占用比率，不把缺少 Meta/WAL/inventory 的数值冒充同口径。
 - 旧侧 full-payload 校验每个第 `--verify-every` 文件；当前侧按相同抽样间隔比较 payload。两侧 `List` 都要求完整条目数。
 - 任一侧失败、来源变脏、二进制 hash 漂移、构建未由 runner 完成、缺少同动作操作数或 payload 字节不一致时，协调器失败并保留 partial report，不补造 PASS。
 
