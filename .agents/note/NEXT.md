@@ -14,11 +14,11 @@
 
 - 2026-11-24 `metadata.changes` journal read 已从 `s.mu` 移出并完成真实长轮询回归。下一步接续 `utils/raftstore` 的版本化 HashiCorp engine，等待 100k evidence 自然结束；`/data1` 只读审计确认当前没有无需用户决策即可删除的 >100MiB 根，AI 三根合计约108GB需明确授权后才能可恢复迁移。
 
-- 2026-11-24 Quiesce barrier 已提交；下一步完成 `utils/raftstore` 到版本化 HashiCorp Authority engine 的生产接线。随后等 100k evidence 自然结束，完成三件套审计，再从干净 HEAD 跑 RAID/EC、全仓回归和真实独立进程 Raft 故障矩阵。core Close/reference Close 的不可取消段、101k/1M 数据路径和 `/data1` 大块归属仍需单独处理。
+- 2026-11-24 RAID/EC 八布局已在 clean `9c9b16d` 真实 PASS，且 `9c9b16d..95d8585` 对 Array/backend/chunk/runner 产品路径无 diff，矩阵第12项已回填。剩余工作是 generation/epoch 解决未确认写可见性、双成员 rebuild、全布局压缩/去重、物理盘/跨机与 metadata backup 交互；任何 Array/格式/runner 变化都要求重跑。下一步仍先完成 HashiCorp adapter must-fix，再做 Authority FSM 接线和全仓门禁。
 
 - 2026-11-24 下一步把 `utils/raftstore` 从持久化原语推进为显式版本化的 `hashicorp-raft-v1` engine：先在隔离目录持久 engine ID/format，复用现有 Authority Apply 边界接 FSM，并让读取 weighted journal 或反向打开新 store 全部 fail closed。必须补齐 source-neutral 离线迁移和回滚测试，再启动三/五独立进程 TCP 集群验证 term/log/commit/applied/snapshot/compaction/membership 与 leader 故障；当前同进程三节点测试和 SIGKILL store 测试都不够资格。
 
-- 2026-11-24 当前 HEAD `34319c7`：Array 混合 tombstone fail-closed（`89d8526`）、`/data1` 46 根归档清理与尺寸图（`65a5333`/`50ec9f6`/`b3a8497`/`e93483a`/`7656620`）、HTTP 410→ESTALE（`33fcbd1`）、`session.close` 锁外关闭（`93a5691`/`1abfd1f`/`34319c7`）均已提交。`go vet ./...` 与 `CGO_ENABLED=0 go build` 在 HEAD 通过。下一步：等 100k evidence 自然结束后审计三件套/覆盖/清理；随后从该 HEAD 的干净 clone 跑 RAID/EC 八布局矩阵（`--root` 与 binary 必须在 disk4）与全仓 test/race/build，再更新矩阵；最后处理 `Quiesce` 持 `s.mu` 等 `f.mu`。
+- 2026-11-24 历史入口 `34319c7` 的后续串行工作已完成：Array 混合 tombstone fail-closed、`/data1` 分批归档、HTTP 410→ESTALE、session.close 锁外关闭、Quiesce/metadata-sync barrier、RAID/EC 八布局 `9c9b16d` 和后续 `direct.read`/`setattr` 短锁均已提交。当前优先项改为修复 `utils/hashicorpraft` 审查确认的 must-fix，再接生产 Authority；100k evidence 已结束且资格为 `INCOMPLETE`，不能回填为性能 PASS。
 
 - `TestMetadataReplicaServerAuthenticatedStreamCancelAndReopen` 的 2026-11-23 单次时序失败未复现：精确测试 `-count=300` 与整个 `TestMetadataReplica` 族 `-count=50` 均 PASS（4.835 s / 2.140 s）。仍保留为低概率观察，不删除断言。
 
@@ -64,7 +64,7 @@
 
 - 本轮人工 `du` 遍历 `/data1` 和候选 `os.walk`/`readlink` 在 relatime 下可能更新目录/符号链接访问时间；没有操作前 atime，不能声称未修改元数据，也不得试图猜测恢复。后续对源只用经过审查的 `O_NOATIME` 预检，并保留无锁/TOCTOU/进程别名的局限；见[记录](../../docs/data1-manual-audit-atime-20261123.md)。
 
-- 2026-11-23 RAID/EC 历史 `766eae3` 矩阵的“失败写后 Repair 自动统一记录”已被 divergent fail-closed 取代；runner 已静态适配，但必须在正式 old-singlewriter 和重负载静默后，从 clean current HEAD 于 disk4 重跑至少 RAID1/RAID5/EC（最终仍应覆盖八布局）并保存新 report。没有新 report 前不得把历史 PASS 当 current-HEAD Array 多 Writer 通过。
+- 2026-11-23 历史 RAID/EC `766eae3` 的 divergence 语义已被后续 fail-closed 取代；修正 runner 后已在 clean `9c9b16d` 完成八布局真实矩阵 PASS（8/8 layout、86 objects/117,747,172 bytes、EC FUSE+direct、零残留），且其后 Array 产品路径无 diff。历史 `766eae3` 只保留为演进证据；未确认写可见性、双成员 rebuild、全布局压缩/去重和物理盘/跨机边界仍未闭合。
 - 2026-11-23 Array 的进程内与真实独立子进程分叉防护均已覆盖；下一步仍需补 primary record 发布后、副本复制中、part 删除中三个持久边界的 SIGKILL 矩阵，并验证停写恢复流程能从归档/权威副本收敛。不要把子进程直接写旧 record 的负控写成旧二进制在线互操作安全证据。
 - 2026-11-23 `/data1` B 批已完成，归档 `/srv/compactfs-xfs/disk4/data1-b-evidence-20261123.mtw7Fi` 与 cleanup 日志 `/srv/compactfs-xfs/disk4/data1-b-cleanup-20261123.mtw7Fi` 是当前数据所有者，不得删除。下一步若继续扩容回收，只能重新审计 C 级证据生命周期或另行获得明确授权的活动/用户数据迁移；不得把受保护 jcache/datanext2/media-gateway/tiered-vgpu/AI/models/FPGA/xfstests 当垃圾。
 - 2026-11-23 audit-2 的 4 个 SAFE 文件已归档到 `/srv/compactfs-xfs/disk4/data1-safe-audit2-20261123T1648Z.BkuVMCJQ`，唯一空 `__pycache__` 已精确移除；4/4 SHA、元数据清单与恢复演练 PASS，删除侧为 27,659 logical bytes/32,768 B allocated、inode -5。紧邻 df 观测 -65,536 B，但 formal benchmark 同时写入，不能全部归因本批；归档是数据所有者，不得删除。UNKNOWN、worktree、symlink 及用户/AI/FPGA/xfstests 等保护边界均未触碰。

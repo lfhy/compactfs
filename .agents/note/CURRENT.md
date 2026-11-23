@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 RAID/EC 八布局 current-product-path 功能证据已回填验收矩阵：clean `9c9b16d` 的 8/8 layout、86 objects/117,747,172 bytes 全 SHA 读回、EC FUSE+direct 4 objects、零残留 PASS；`9c9b16d..95d8585` 对 `fs/backend`、`fs/chunk`、`fs/core`、array runner/helper 无 diff，因此该证据适用于未改动的 Array 产品路径，但不是在同一 HEAD 重跑。剩余边界仍明确：未确认写+成员缺失可见性、generation/epoch、双成员 rebuild、全布局压缩/去重、同宿主 Local 成员和 metadata backup 关闭。见[验收](../../docs/raid-ec-current-head-9c9b16d-acceptance.md)与[矩阵](../../docs/multiwriter-acceptance-matrix.md)。
+
 - 2026-11-24 缓存 inode 的 `setattr` 已移出长时间 `Server.mu`：状态锁内完成会话/lease 准入并固定 `sharedFile` 后，仅持 `f.mu` 执行核心属性修改并计入 mutation；无缓存 inode 保持原串行路径。真实 WebSocket/Local 测试覆盖阻塞 SetAttr 期间无关 Create/Lookup、取消释放与重试成功；目标 `-count=3` 0.022s、race 1.046s、vet/Pure Go build 通过。见[锁边界](../../docs/server-setattr-lock-boundary-20261124.md)。
 
 - 2026-11-24 `direct.read` 已从长时间持 `Server.mu` 的通用分支移到短锁 handle 路径：校验/固定会话、句柄和 `sharedFile` 后，仅持 `f.mu` 执行外部快照、placement 引用解析和读授权签名；写 lease 的 begin/append 保持原状态路径。真实 WebSocket/Local、三 Data 测试覆盖阻塞快照期间无关 CreateData/getattr 进展、取消释放、重试和 Quiesce 期间可读；目标 `-count=3` 2.172s、race 6.776s、vet/Pure Go build 通过。见[锁边界](../../docs/server-direct-read-lock-boundary-20261124.md)。
