@@ -109,6 +109,9 @@ def writer_go():
 
 def metrics(action, scale, variant):
     value = side_metrics(action, scale, variant)
+    if variant == "legacy":
+        for metric in ("p50", "p95", "p99"):
+            value[f"{metric}_ns"] = int(value.pop(f"{metric}_us") * 1000)
     value.update({
         "action": action,
         "scale": scale,
@@ -233,6 +236,13 @@ def current_raw(scale, report_path, summary_path, manifest_path, product_path):
             },
         },
         "stages": stages,
+        "usage_checkpoints": [{
+            "label": f"oldcmp-c1-n{scale}-legacy-equivalent",
+            "objects": 1,
+            "apparent_bytes": 1,
+            "allocated_bytes": 1,
+            "logical_write_bytes_at_checkpoint": 4096,
+        }],
         "ports": ports,
         "server_processes": servers,
         "cleanup": {
@@ -356,6 +366,9 @@ def aggregate_stage(action, scale):
         "verified_operations": [VERIFIER.expected_legacy_verified(action, scale)] * 3,
         "median": legacy_median,
         "round_values": [copy.deepcopy(legacy_median) for _ in range(3)],
+        "pages": [4 if action == "list" else 0] * 3,
+        "confirmation_boundary": "fixture",
+        "percentile_method": "fixture",
     }
     current = {
         "operations": [scale] * 3,
@@ -365,15 +378,18 @@ def aggregate_stage(action, scale):
         "verified_operations": [VERIFIER.expected_current_verified(action, scale)] * 3,
         "median": current_median,
         "round_values": [copy.deepcopy(current_median) for _ in range(3)],
+        "pages": [4 if action == "list" else 0] * 3,
+        "confirmation_boundary": "fixture",
+        "percentile_method": "fixture",
         "resource_observation": {
             "live_process_cpu_seconds": 1.0,
             "live_process_read_bytes": 1.0,
-            "live_process_rss_peak_sum_bytes": 1.0,
+            "live_process_rss_peak_sum_bytes": 1024.0,
             "live_process_write_bytes": 1.0,
             "writer_go_cpu_seconds": 0.1,
             "writer_go_gc_pause_ns": 0.0,
             "writer_go_num_gc": 0.0,
-            "writer_go_rss_peak_sum_bytes": 1.0,
+            "writer_go_rss_peak_sum_bytes": 1024.0,
         },
     }
     if action == "list":
@@ -400,19 +416,52 @@ def aggregate_stage(action, scale):
     }
 
 
-def public_row(variant, round_number, scale, source, raw, aggregate,
+def public_stage_from_raw(raw, action):
+    matches = []
+    for stage in raw["stages"]:
+        if stage.get("setup_only"):
+            continue
+        normalized = (VERIFIER.normalize_current_action(str(stage.get("action")))
+                      if raw.get("profile") == "oldcmp" else stage.get("action"))
+        if normalized == action:
+            matches.append(stage)
+    assert len(matches) == 1, (action, len(matches))
+    stage = matches[0]
+    latencies = {}
+    for metric in ("p50", "p95", "p99"):
+        value = stage.get(f"{metric}_us")
+        if value is None:
+            value = float(stage[f"{metric}_ns"]) / 1000.0
+        latencies[f"{metric}_us"] = value
+    return {
+        "operations": stage["operations"],
+        "successes": stage["successes"],
+        "bytes": stage["bytes"],
+        "ops_per_second": stage["ops_per_second"],
+        "MiB_per_second": stage["MiB_per_second"],
+        **latencies,
+        "entries": stage.get("entries", stage.get("list_entries", 0)) or 0,
+        "pages": stage.get("pages", stage.get("list_pages", 0)) or 0,
+        "verified_operations": stage.get("verified_operations", 0) or 0,
+        "verification": stage.get("verification"),
+        "confirmation_boundary": stage.get("confirmation_boundary"),
+        "percentile_method": stage.get("percentile_method"),
+        "resources": stage.get("resources"),
+        "writer_go": stage.get("writer_go"),
+    }
+
+
+def public_row(variant, round_number, scale, source, raw,
                helper_sha, product_sha):
-    stages = []
-    for action in VERIFIER.ACTIONS:
-        item = aggregate[(action, scale)][variant]["median"]
-        stages.append({
+    raw_report = json.loads(pathlib.Path(raw["report_path"]).read_text())
+    stages = [
+        {
             "action": action,
             "scale": scale,
-            **copy.deepcopy(item),
-            "operations": scale,
-            "successes": scale,
-            "bytes": VERIFIER.expected_bytes(action, scale),
-        })
+            **public_stage_from_raw(raw_report, action),
+        }
+        for action in VERIFIER.ACTIONS
+    ]
     row = {
         "variant": variant,
         "round": round_number,
@@ -440,8 +489,13 @@ def public_row(variant, round_number, scale, source, raw, aggregate,
                 "verified_operations": 3 * count,
                 "verification": [f"{count} sampled payloads"] * 3,
             },
+            "disk_usage": copy.deepcopy(raw_report["disk_usage"]),
         })
     else:
+        checkpoint = next(
+            item for item in raw_report["usage_checkpoints"]
+            if item["label"] == f"oldcmp-c1-n{scale}-legacy-equivalent"
+        )
         row.update({
             "binary_sha256": product_sha,
             "client_binary_sha256": CLIENT_SHA,
@@ -450,6 +504,20 @@ def public_row(variant, round_number, scale, source, raw, aggregate,
             "manifest_path": str(raw["manifest_path"]),
             "manifest_sha256": raw["manifest_sha256"],
             "sample_verification": None,
+            "disk_usage": {
+                "checkpoint_label": checkpoint["label"],
+                "objects": checkpoint["objects"],
+                "apparent_bytes": checkpoint["apparent_bytes"],
+                "allocated_bytes": checkpoint["allocated_bytes"],
+                "logical_write_bytes_at_checkpoint":
+                    checkpoint["logical_write_bytes_at_checkpoint"],
+                "scope": (
+                    "sum of three RF3 Data object roots after metadata and mutable-name "
+                    "removal, while the data and newly-written generations and retained "
+                    "immutable versions remain; does not include Meta bbolt/WAL or "
+                    "backend inventory files"
+                ),
+            },
         })
     return row
 
@@ -510,12 +578,12 @@ def build_fixture(root):
             rows["legacy"].append(public_row(
                 "legacy", round_number, scale, legacy_source,
                 raw_by_variant["legacy"][(round_number, scale)],
-                aggregated, LEGACY_HARNESS, helper_sha,
+                LEGACY_HARNESS, helper_sha,
             ))
             rows["current"].append(public_row(
                 "current", round_number, scale, current_source,
                 raw_by_variant["current"][(round_number, scale)],
-                aggregated, FAKE_HARNESS, product_sha,
+                FAKE_HARNESS, product_sha,
             ))
     storage = []
     for scale in VERIFIER.SCALES:
@@ -524,8 +592,8 @@ def build_fixture(root):
             "rounds": 3,
             "ratio_suppressed": True,
             "legacy_full_volume": {
-                "allocated_bytes": 1, "apparent_bytes": 1,
-                "directories": 1, "regular_files": 1,
+                "allocated_bytes": 4096, "apparent_bytes": 4096,
+                "directories": 1, "regular_files": scale,
             },
             "current_data_backends": {
                 "allocated_bytes": 1, "apparent_bytes": 1, "objects": 1,
@@ -662,6 +730,11 @@ class FixtureTest(unittest.TestCase):
                          ["current_client"]["retained"])
         self.assertFalse(result["checks"]["binary_identity_chain"]
                          ["current_client"]["not_rehashable_retained"])
+        chain = result["checks"]["raw_to_final_numeric_chain"]
+        self.assertEqual(chain["raw_round_records"], 18)
+        self.assertTrue(chain["aggregate_round_values_median_ratios"])
+        self.assertTrue(chain["storage_medians"])
+        self.assertTrue(any("failures" in item for item in chain["degraded_fields"]))
         self.assertIn("append", result["metrics"]["actions"])
         product_hashes = {
             row["binary_sha256"] for row in self.report["rounds"]["current"]
@@ -873,8 +946,86 @@ class FixtureTest(unittest.TestCase):
         report["stages"][0]["legacy"]["median"]["ops_per_second"] += 1
         self.write_final(report)
         with self.assertRaisesRegex(VERIFIER.FormalVerificationError,
-                                    "median does not match"):
+                                    "median.*does not match raw"):
             VERIFIER.verify(self.root / "mutated.json", runtime_probe=False)
+
+    def test_public_p99_must_match_raw(self):
+        report = copy.deepcopy(self.report)
+        stage = report["rounds"]["current"][0]["stages"][0]
+        stage["p99_us"] += 1.0
+        self.write_final(report)
+        with self.assertRaisesRegex(VERIFIER.FormalVerificationError,
+                                    "p99_us.*does not match raw"):
+            VERIFIER.verify(self.root / "mutated.json", runtime_probe=False)
+
+    def test_public_resources_and_writer_go_must_match_raw(self):
+        for field in ("resources", "writer_go"):
+            with self.subTest(field=field):
+                report = copy.deepcopy(self.report)
+                stage = report["rounds"]["current"][1]["stages"][0]
+                if field == "resources":
+                    stage[field]["cpu_seconds"] += 1.0
+                else:
+                    stage[field]["num_gc"] += 1
+                self.write_final(report)
+                with self.assertRaisesRegex(
+                        VERIFIER.FormalVerificationError,
+                        f"{field} does not match raw"):
+                    VERIFIER.verify(self.root / "mutated.json",
+                                    runtime_probe=False)
+
+    def test_storage_medians_must_match_raw_usage_checkpoints(self):
+        report = copy.deepcopy(self.report)
+        report["storage_observation"][0]["current_data_backends"]["objects"] += 1
+        self.write_final(report)
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError,
+                "storage scale 1000 current.objects.*does not match raw"):
+            VERIFIER.verify(self.root / "mutated.json", runtime_probe=False)
+
+    def test_round_values_median_and_ratio_cannot_be_changed_together(self):
+        report = copy.deepcopy(self.report)
+        stage = next(
+            item for item in report["stages"]
+            if item["action"] == "append" and item["scale"] == 1000
+        )
+        for round_value in stage["current"]["round_values"]:
+            round_value["p99_us"] += 25.0
+        stage["current"]["median"]["p99_us"] += 25.0
+        stage["current_over_legacy"]["p99_latency"] = (
+            stage["current"]["median"]["p99_us"] /
+            stage["legacy"]["median"]["p99_us"]
+        )
+        self.write_final(report)
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError,
+                "p99_us.*does not match raw"):
+            VERIFIER.verify(self.root / "mutated.json", runtime_probe=False)
+
+    def test_one_round_value_tamper_cannot_hide_behind_unchanged_median(self):
+        report = copy.deepcopy(self.report)
+        stage = next(
+            item for item in report["stages"]
+            if item["action"] == "append" and item["scale"] == 1000
+        )
+        stage["current"]["round_values"][2]["p99_us"] += 50.0
+        self.write_final(report)
+        with self.assertRaisesRegex(
+                VERIFIER.FormalVerificationError,
+                "round_values\\[2\\].p99_us.*does not match raw"):
+            VERIFIER.verify(self.root / "mutated.json", runtime_probe=False)
+
+    def test_raw_change_without_regenerating_final_report_fails(self):
+        def mutate(raw):
+            current = next(
+                stage for stage in raw["stages"]
+                if stage.get("action") == "append" and not stage.get("setup_only")
+            )
+            current["p99_us"] += 5.0
+        final_path = self.mutate_current_raw(0, mutate)
+        with self.assertRaisesRegex(VERIFIER.FormalVerificationError,
+                                    "p99_us.*does not match raw"):
+            VERIFIER.verify(final_path, runtime_probe=False)
 
     def test_runtime_probe_rejects_a_listening_port(self):
         original_ports = VERIFIER.listening_tcp_ports

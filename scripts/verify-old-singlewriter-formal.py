@@ -238,11 +238,135 @@ def normalize_current_action(action: str) -> str:
     return "sync" if action == "sync_reopen" else action
 
 
+METRIC_FIELDS = ("ops_per_second", "MiB_per_second", "p50_us", "p95_us", "p99_us")
+SIDE_LIST_FIELDS = ("operations", "successes", "bytes", "entries",
+                    "verified_operations", "pages")
+
+
 def numeric_metric_block(stage: dict[str, Any], label: str) -> dict[str, float]:
-    for key in ("ops_per_second", "MiB_per_second", "p50_us", "p95_us", "p99_us"):
+    for key in METRIC_FIELDS:
         expect_number(stage.get(key), f"{label}.{key}")
-    return {key: float(stage[key]) for key in
-            ("ops_per_second", "MiB_per_second", "p50_us", "p95_us", "p99_us")}
+    return {key: float(stage[key]) for key in METRIC_FIELDS}
+
+
+def raw_latency_us(stage: dict[str, Any], metric: str, label: str) -> float:
+    """Match the producer's explicit us-first, integer-ns fallback semantics."""
+    require(metric.endswith("_us"), f"unsupported latency metric {metric}")
+    ns_metric = metric[:-3] + "_ns"
+    microseconds = stage.get(metric)
+    nanoseconds = stage.get(ns_metric)
+    if microseconds is not None:
+        value = expect_number(microseconds, f"{label}.{metric}")
+        if nanoseconds is not None:
+            converted = expect_number(nanoseconds, f"{label}.{ns_metric}") / 1000.0
+            require(math.isclose(value, converted, rel_tol=1e-12, abs_tol=1e-9),
+                    f"{label}.{metric} conflicts with {ns_metric}")
+        return value
+    require(nanoseconds is not None, f"{label}.{metric} is missing")
+    return expect_number(nanoseconds, f"{label}.{ns_metric}") / 1000.0
+
+
+def raw_metric_block(stage: dict[str, Any], label: str) -> dict[str, float]:
+    return {
+        "ops_per_second": expect_number(stage.get("ops_per_second"),
+                                        f"{label}.ops_per_second"),
+        "MiB_per_second": expect_number(stage.get("MiB_per_second"),
+                                        f"{label}.MiB_per_second"),
+        "p50_us": raw_latency_us(stage, "p50_us", label),
+        "p95_us": raw_latency_us(stage, "p95_us", label),
+        "p99_us": raw_latency_us(stage, "p99_us", label),
+    }
+
+
+def round_stage_from_raw(stage: dict[str, Any], label: str) -> dict[str, Any]:
+    """Rebuild the stage summary emitted by the producer without importing it."""
+    metrics = raw_metric_block(stage, label)
+    entries = expect_int(stage.get("entries", stage.get("list_entries", 0)) or 0,
+                         f"{label}.entries")
+    pages = expect_int(stage.get("pages", stage.get("list_pages", 0)) or 0,
+                       f"{label}.pages")
+    return {
+        "operations": expect_int(stage.get("operations"), f"{label}.operations"),
+        "successes": expect_int(stage.get("successes"), f"{label}.successes"),
+        "failures": expect_int(stage.get("failures"), f"{label}.failures"),
+        "errors": expect_list(stage.get("errors"), f"{label}.errors"),
+        "verified_operations": expect_int(stage.get("verified_operations", 0) or 0,
+                                          f"{label}.verified_operations"),
+        "verification": stage.get("verification"),
+        "bytes": expect_int(stage.get("bytes", 0), f"{label}.bytes"),
+        **metrics,
+        "entries": entries,
+        "pages": pages,
+        "confirmation_boundary": stage.get("confirmation_boundary"),
+        "percentile_method": stage.get("percentile_method"),
+        "writer_go": stage.get("writer_go"),
+        "resources": stage.get("resources"),
+    }
+
+
+def legacy_disk_usage_from_raw(raw: dict[str, Any]) -> dict[str, Any]:
+    disk = expect_object(raw.get("disk_usage"), "legacy raw disk_usage")
+    for key in ("allocated_bytes", "apparent_bytes", "directories", "regular_files"):
+        expect_number(disk.get(key), f"legacy raw disk_usage.{key}")
+    extra = expect_object(dict(disk), "legacy raw disk_usage")
+    for key, value in extra.items():
+        if key in {"allocated_bytes", "apparent_bytes", "directories", "regular_files",
+                   "symlinks"}:
+            expect_number(value, f"legacy raw disk_usage.{key}")
+    return extra
+
+
+def current_disk_usage_from_raw(raw: dict[str, Any], scale: int) -> dict[str, Any]:
+    label = f"oldcmp-c1-n{scale}-legacy-equivalent"
+    matches = [
+        item for item in raw.get("usage_checkpoints") or []
+        if isinstance(item, dict) and item.get("label") == label
+    ]
+    require(len(matches) == 1,
+            f"current raw must contain exactly one {label} usage checkpoint; "
+            f"got {len(matches)}")
+    observed = matches[0]
+    for key in ("objects", "apparent_bytes", "allocated_bytes",
+                "logical_write_bytes_at_checkpoint"):
+        expect_number(observed.get(key), f"current usage checkpoint {label}.{key}")
+    return {
+        "checkpoint_label": label,
+        "objects": observed.get("objects"),
+        "apparent_bytes": observed.get("apparent_bytes"),
+        "allocated_bytes": observed.get("allocated_bytes"),
+        "logical_write_bytes_at_checkpoint": observed.get(
+            "logical_write_bytes_at_checkpoint"
+        ),
+        "scope": (
+            "sum of three RF3 Data object roots after metadata and mutable-name "
+            "removal, while the data and newly-written generations and retained "
+            "immutable versions remain; does not include Meta bbolt/WAL or "
+            "backend inventory files"
+        ),
+    }
+
+
+def legacy_sample_verification_from_raw(raw: dict[str, Any]) -> dict[str, Any]:
+    stages = [
+        expect_object(stage, "legacy sample verification stage")
+        for stage in raw.get("stages") or []
+        if isinstance(stage, dict) and stage.get("setup_only") is True and
+        stage.get("action") == "verify_samples"
+    ]
+    require(len(stages) == 3,
+            "legacy raw must contain exactly three sample verification stages")
+    return {
+        "stage_count": len(stages),
+        "operations": sum(expect_int(stage.get("operations"),
+                                     "legacy sample operations") for stage in stages),
+        "successes": sum(expect_int(stage.get("successes"),
+                                    "legacy sample successes") for stage in stages),
+        "verified_operations": sum(
+            expect_int(stage.get("verified_operations"),
+                       "legacy sample verified_operations") for stage in stages
+        ),
+        "verification": [stage.get("verification") for stage in stages],
+    }
 
 
 def validate_final_header(report: dict[str, Any]) -> dict[str, Any]:
@@ -403,7 +527,7 @@ def validate_public_round_row(row: Any, variant: str, round_number: int, scale: 
 def validate_legacy_raw(row: dict[str, Any], round_number: int, scale: int,
                         expected_harness: str, legacy_source: dict[str, Any],
                         legacy_binary: dict[str, Any],
-                        artifacts: dict[tuple[str, str], dict[str, Any]]) -> None:
+                        artifacts: dict[tuple[str, str], dict[str, Any]]) -> dict[str, Any]:
     raw_path = regular_file(row.get("report_path"), "legacy raw report")
     raw, _, digest = load_json(raw_path, "legacy raw report")
     require(digest == row.get("report_sha256"), "legacy raw report SHA mismatch")
@@ -452,6 +576,7 @@ def validate_legacy_raw(row: dict[str, Any], round_number: int, scale: int,
     actions = [stage.get("action") for stage in measured]
     require(set(actions) == set(LEGACY_ACTIONS) and len(actions) == len(LEGACY_ACTIONS),
             f"legacy raw measured action coverage mismatch: {actions}")
+    summarized_stages: dict[str, dict[str, Any]] = {}
     for stage in measured:
         action = stage["action"]
         require(stage.get("scale") == scale, "legacy raw stage scale mismatch")
@@ -462,7 +587,7 @@ def validate_legacy_raw(row: dict[str, Any], round_number: int, scale: int,
         require(stage.get("errors") == [], "legacy raw stage contains errors")
         require(stage.get("bytes") == expected_bytes(action, scale),
                 f"legacy raw {action} bytes mismatch")
-        numeric_metric_block(stage, f"legacy raw {action}")
+        raw_metric_block(stage, f"legacy raw {action}")
         if action == "list":
             require(stage.get("list_entries") == scale,
                     "legacy raw list entry count mismatch")
@@ -475,6 +600,9 @@ def validate_legacy_raw(row: dict[str, Any], round_number: int, scale: int,
             require(stage.get("verification") ==
                     f"{scale}/{scale} full-payload byte comparisons",
                     "legacy raw random-read verification text mismatch")
+        summarized_stages[str(action)] = round_stage_from_raw(
+            stage, f"legacy raw {action}"
+        )
     sample_stages = [stage for stage in stages if stage.get("action") == "verify_samples"]
     require(len(sample_stages) == 3, "legacy raw must contain three sample verifiers")
     count = sample_count(scale)
@@ -506,13 +634,21 @@ def validate_legacy_raw(row: dict[str, Any], round_number: int, scale: int,
     require(raw.get("build_variant", "").startswith("legacy-f761ef6e81df"),
             "legacy raw build variant mismatch")
     require(round_number in ROUNDS and scale in SCALES, "legacy raw matrix coordinates")
+    return {
+        "variant": "legacy",
+        "round": round_number,
+        "scale": scale,
+        "stages": summarized_stages,
+        "sample_verification": legacy_sample_verification_from_raw(raw),
+        "disk_usage": legacy_disk_usage_from_raw(raw),
+    }
 
 
 def validate_current_raw(row: dict[str, Any], round_number: int, scale: int,
                          expected_harness: str, current_source: dict[str, Any],
                          current_product_sha: str, current_client_sha: str,
                          runtime_probe: bool, runtime_state: dict[str, Any],
-                         artifacts: dict[tuple[str, str], dict[str, Any]]) -> None:
+                         artifacts: dict[tuple[str, str], dict[str, Any]]) -> dict[str, Any]:
     report_path = regular_file(row.get("report_path"), "current raw report")
     summary_path = regular_file(row.get("summary_path"), "current raw summary")
     manifest_path = regular_file(row.get("manifest_path"), "current raw manifest")
@@ -664,6 +800,7 @@ def validate_current_raw(row: dict[str, Any], round_number: int, scale: int,
                     "max_rss_bytes_sum", "heap_alloc_bytes_sum", "heap_sys_bytes_sum"):
             expect_number(writer_go.get(key), f"{label}.writer_go.{key}")
 
+    summarized_stages: dict[str, dict[str, Any]] = {}
     for stage in measured:
         action = normalize_current_action(str(stage.get("action")))
         require(stage.get("scale") == scale, "current raw stage scale mismatch")
@@ -673,7 +810,7 @@ def validate_current_raw(row: dict[str, Any], round_number: int, scale: int,
         require(stage.get("errors") == [], "current raw stage contains errors")
         require(stage.get("bytes") == expected_bytes(action, scale),
                 f"current raw {action} bytes mismatch")
-        numeric_metric_block(stage, f"current raw {action}")
+        raw_metric_block(stage, f"current raw {action}")
         require(stage.get("verified_operations") ==
                 expected_current_verified(action, scale),
                 f"current raw {action} verified_operations mismatch")
@@ -681,6 +818,10 @@ def validate_current_raw(row: dict[str, Any], round_number: int, scale: int,
             require(stage.get("entries") == scale,
                     "current raw list entry count mismatch")
             expect_int(stage.get("pages"), f"current raw {action}.pages", minimum=1)
+        if action in ACTIONS:
+            summarized_stages[action] = round_stage_from_raw(
+                stage, f"current raw {action}"
+            )
 
     cleanup = expect_object(raw.get("cleanup"), "current raw cleanup")
     require(cleanup.get("still_running_owned") == [],
@@ -739,6 +880,254 @@ def validate_current_raw(row: dict[str, Any], round_number: int, scale: int,
     require(rf3.get("dataset_coverage_complete") is False,
             "oldcmp must not claim complete RF3 dataset coverage")
     require(round_number in ROUNDS and scale in SCALES, "current raw matrix coordinates")
+    return {
+        "variant": "current",
+        "round": round_number,
+        "scale": scale,
+        "stages": summarized_stages,
+        "sample_verification": None,
+        "disk_usage": current_disk_usage_from_raw(raw, scale),
+    }
+
+
+def require_number_close(observed: Any, expected: Any, label: str) -> None:
+    if expected is None:
+        require(observed is None, f"{label} must be null")
+        return
+    value = expect_number(observed, label)
+    require(math.isclose(value, float(expected), rel_tol=1e-12, abs_tol=1e-9),
+            f"{label} does not match raw-derived value {expected!r}")
+
+
+def validate_public_round_chain(row: dict[str, Any],
+                                raw_round: dict[str, Any]) -> set[str]:
+    """Compare every numeric round-stage fact against the independently parsed raw report."""
+    degraded: set[str] = set()
+    label = (f"{row['variant']} round={row['round']} "
+             f"scale={row['scale']}")
+    expected_stages = raw_round["stages"]
+    observed_stages = {
+        str(stage.get("action")): stage
+        for stage in expect_list(row.get("stages"), f"{label}.stages")
+    }
+    require(set(observed_stages) == set(expected_stages),
+            f"{label} stage actions do not match raw")
+    for action in ACTIONS:
+        observed = expect_object(observed_stages.get(action),
+                                 f"{label} stage {action}")
+        expected = expected_stages[action]
+        for field in ("operations", "successes", "bytes", "entries",
+                      "verified_operations", "pages"):
+            require(field in observed, f"{label} {action}.{field} is missing")
+            require(observed[field] == expected[field],
+                    f"{label} {action}.{field} does not match raw")
+        for field in ("failures", "errors"):
+            if field in observed:
+                require(observed[field] == expected[field],
+                        f"{label} {action}.{field} does not match raw")
+            else:
+                degraded.add(
+                    f"rounds.*.stages[].{field} is not published by the producer; "
+                    "raw measured stages were independently required to have "
+                    "zero failures and no errors"
+                )
+        for field in METRIC_FIELDS:
+            require_number_close(observed.get(field), expected[field],
+                                 f"{label} {action}.{field}")
+        for field in ("verification", "confirmation_boundary", "percentile_method"):
+            require(field in observed,
+                    f"{label} {action}.{field} is missing")
+            require(observed[field] == expected[field],
+                    f"{label} {action}.{field} does not match raw")
+        for field in ("resources", "writer_go"):
+            require(field in observed,
+                    f"{label} {action}.{field} is missing")
+            require(observed[field] == expected[field],
+                    f"{label} {action}.{field} does not match raw")
+    require(row.get("sample_verification") == raw_round["sample_verification"],
+            f"{label} sample verification does not match raw")
+    require(row.get("disk_usage") == raw_round["disk_usage"],
+            f"{label} disk_usage does not match raw")
+    degraded.add(
+        "rounds.*.disk_usage_scope and current disk_usage.scope are producer "
+        "scope annotations, not raw numeric observations"
+    )
+    return degraded
+
+
+def metric_median(rows: list[dict[str, Any]]) -> dict[str, float]:
+    require(len(rows) == len(ROUNDS),
+            "raw aggregate input must contain exactly three rounds")
+    return {
+        field: median([float(row[field]) for row in rows])
+        for field in METRIC_FIELDS
+    }
+
+
+def raw_numeric_median(rows: list[dict[str, Any]], section: str,
+                       field: str) -> float | None:
+    values: list[float] = []
+    for row in rows:
+        container = row.get(section)
+        if not isinstance(container, dict):
+            continue
+        value = container.get(field)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            values.append(float(value))
+    return median(values) if values else None
+
+
+def aggregate_from_raw(raw_rounds: dict[tuple[str, int, int], dict[str, Any]]
+                       ) -> dict[tuple[str, int], dict[str, Any]]:
+    """Rebuild the producer's aggregate rows entirely from the 18 raw reports."""
+    result: dict[tuple[str, int], dict[str, Any]] = {}
+    for action in ACTIONS:
+        for scale in SCALES:
+            legacy_rows = [
+                raw_rounds[("legacy", round_number, scale)]["stages"][action]
+                for round_number in ROUNDS
+            ]
+            current_rows = [
+                raw_rounds[("current", round_number, scale)]["stages"][action]
+                for round_number in ROUNDS
+            ]
+            legacy_median = metric_median(legacy_rows)
+            current_median = metric_median(current_rows)
+            legacy = {
+                "median": legacy_median,
+                "round_values": [
+                    {field: row[field] for field in METRIC_FIELDS}
+                    for row in legacy_rows
+                ],
+                "operations": [row["operations"] for row in legacy_rows],
+                "successes": [row["successes"] for row in legacy_rows],
+                "verified_operations": [
+                    row["verified_operations"] for row in legacy_rows
+                ],
+                "bytes": [row["bytes"] for row in legacy_rows],
+                "entries": [row["entries"] for row in legacy_rows],
+                "pages": [row["pages"] for row in legacy_rows],
+                "confirmation_boundary": legacy_rows[0].get(
+                    "confirmation_boundary"
+                ),
+                "percentile_method": legacy_rows[0].get("percentile_method"),
+            }
+            current_resource = {
+                "live_process_cpu_seconds": raw_numeric_median(
+                    current_rows, "resources", "cpu_seconds"
+                ),
+                "live_process_rss_peak_sum_bytes": raw_numeric_median(
+                    current_rows, "resources", "rss_peak_sum_bytes"
+                ),
+                "live_process_read_bytes": raw_numeric_median(
+                    current_rows, "resources", "read_bytes"
+                ),
+                "live_process_write_bytes": raw_numeric_median(
+                    current_rows, "resources", "write_bytes"
+                ),
+                "writer_go_num_gc": raw_numeric_median(
+                    current_rows, "writer_go", "num_gc"
+                ),
+                "writer_go_gc_pause_ns": raw_numeric_median(
+                    current_rows, "writer_go", "gc_pause_ns"
+                ),
+                "writer_go_cpu_seconds": raw_numeric_median(
+                    current_rows, "writer_go", "cpu_seconds"
+                ),
+                "writer_go_rss_peak_sum_bytes": raw_numeric_median(
+                    current_rows, "writer_go", "max_rss_bytes_sum"
+                ),
+            }
+            current = {
+                "median": current_median,
+                "round_values": [
+                    {field: row[field] for field in METRIC_FIELDS}
+                    for row in current_rows
+                ],
+                "operations": [row["operations"] for row in current_rows],
+                "successes": [row["successes"] for row in current_rows],
+                "verified_operations": [
+                    row["verified_operations"] for row in current_rows
+                ],
+                "bytes": [row["bytes"] for row in current_rows],
+                "entries": [row["entries"] for row in current_rows],
+                "pages": [row["pages"] for row in current_rows],
+                "confirmation_boundary": current_rows[0].get(
+                    "confirmation_boundary"
+                ),
+                "percentile_method": current_rows[0].get("percentile_method"),
+                "resource_observation": current_resource,
+            }
+            comparison = {
+                "ops_per_second": (
+                    current_median["ops_per_second"] /
+                    legacy_median["ops_per_second"]
+                    if legacy_median["ops_per_second"] else None
+                ),
+                "MiB_per_second": (
+                    current_median["MiB_per_second"] /
+                    legacy_median["MiB_per_second"]
+                    if legacy_median["MiB_per_second"] else None
+                ),
+                "p50_latency": (
+                    current_median["p50_us"] / legacy_median["p50_us"]
+                    if legacy_median["p50_us"] else None
+                ),
+                "p95_latency": (
+                    current_median["p95_us"] / legacy_median["p95_us"]
+                    if legacy_median["p95_us"] else None
+                ),
+                "p99_latency": (
+                    current_median["p99_us"] / legacy_median["p99_us"]
+                    if legacy_median["p99_us"] else None
+                ),
+            }
+            result[(action, scale)] = {
+                "legacy": legacy,
+                "current": current,
+                "current_over_legacy": comparison,
+            }
+    return result
+
+
+def storage_from_raw(raw_rounds: dict[tuple[str, int, int], dict[str, Any]]
+                     ) -> dict[int, dict[str, Any]]:
+    result: dict[int, dict[str, Any]] = {}
+    for scale in SCALES:
+        legacy = [
+            raw_rounds[("legacy", round_number, scale)]["disk_usage"]
+            for round_number in ROUNDS
+        ]
+        current = [
+            raw_rounds[("current", round_number, scale)]["disk_usage"]
+            for round_number in ROUNDS
+        ]
+        result[scale] = {
+            "legacy_full_volume": {
+                "apparent_bytes": median([
+                    float(row["apparent_bytes"]) for row in legacy
+                ]),
+                "allocated_bytes": median([
+                    float(row["allocated_bytes"]) for row in legacy
+                ]),
+                "regular_files": median([
+                    float(row["regular_files"]) for row in legacy
+                ]),
+                "directories": median([
+                    float(row["directories"]) for row in legacy
+                ]),
+            },
+            "current_data_backends": {
+                "apparent_bytes": median([
+                    float(row["apparent_bytes"]) for row in current
+                ]),
+                "allocated_bytes": median([
+                    float(row["allocated_bytes"]) for row in current
+                ]),
+                "objects": median([float(row["objects"]) for row in current]),
+            },
+        }
+    return result
 
 
 def listening_tcp_ports() -> set[int]:
@@ -878,10 +1267,14 @@ def validate_runtime(runtime_state: dict[str, Any], report: dict[str, Any]) -> d
     }
 
 
-def validate_aggregated_stages(report: dict[str, Any]) -> list[dict[str, Any]]:
-    stages = expect_list(report.get("stages"), "aggregated stages", len(ACTIONS) * len(SCALES))
+def validate_aggregated_stages(
+        report: dict[str, Any],
+        raw_rounds: dict[tuple[str, int, int], dict[str, Any]]
+        ) -> tuple[list[dict[str, Any]], set[str]]:
+    expected_by_key = aggregate_from_raw(raw_rounds)
+    stages = expect_list(report.get("stages"), "aggregated stages",
+                         len(ACTIONS) * len(SCALES))
     seen: set[tuple[str, int]] = set()
-    by_key: dict[tuple[str, int], dict[str, Any]] = {}
     for stage in stages:
         stage = expect_object(stage, "aggregated stage")
         action = stage.get("action")
@@ -891,84 +1284,82 @@ def validate_aggregated_stages(report: dict[str, Any]) -> list[dict[str, Any]]:
         key = (str(action), int(scale))
         require(key not in seen, f"duplicate aggregated stage {key}")
         seen.add(key)
-        by_key[key] = stage
-        require(stage.get("rounds") == 3, f"aggregated stage {key} lacks three rounds")
+        expected_stage = expected_by_key[key]
+        require(stage.get("rounds") == 3,
+                f"aggregated stage {key} lacks three rounds")
         legacy = expect_object(stage.get("legacy"), f"aggregated {key}.legacy")
         current = expect_object(stage.get("current"), f"aggregated {key}.current")
-        for name, side, expected_verified in (
-            ("legacy", legacy, expected_legacy_verified(str(action), int(scale))),
-            ("current", current, expected_current_verified(str(action), int(scale))),
-        ):
-            for list_key in ("operations", "successes", "bytes", "entries",
-                             "verified_operations"):
-                values = expect_list(side.get(list_key), f"{key}.{name}.{list_key}", 3)
+        for name, side in (("legacy", legacy), ("current", current)):
+            expected_side = expected_stage[name]
+            for list_key in SIDE_LIST_FIELDS:
+                values = expect_list(side.get(list_key),
+                                     f"{key}.{name}.{list_key}", 3)
                 for index, value in enumerate(values):
                     expect_number(value, f"{key}.{name}.{list_key}[{index}]")
-            require(side["operations"] == [scale] * 3,
-                    f"{key}.{name} operations mismatch")
-            require(side["successes"] == [scale] * 3,
-                    f"{key}.{name} successes mismatch")
-            require(side["bytes"] == [expected_bytes(str(action), int(scale))] * 3,
-                    f"{key}.{name} bytes mismatch")
-            require(side["verified_operations"] == [expected_verified] * 3,
-                    f"{key}.{name} verified_operations mismatch")
-            if action == "list":
-                require(side["entries"] == [scale] * 3, f"{key}.{name} list entries mismatch")
-                pages = expect_list(side.get("pages"), f"{key}.{name}.pages", 3)
-                for page in pages:
-                    expect_int(page, f"{key}.{name}.pages", minimum=1)
-            else:
-                require(side["entries"] == [0] * 3,
-                        f"{key}.{name} entries must be zero outside list")
-            median_values = expect_object(side.get("median"), f"{key}.{name}.median")
-            numeric_metric_block(median_values, f"{key}.{name}.median")
+                require(values == expected_side[list_key],
+                        f"{key}.{name}.{list_key} does not match raw rounds")
+            for text_key in ("confirmation_boundary", "percentile_method"):
+                require(text_key in side, f"{key}.{name}.{text_key} is missing")
+                require(side[text_key] == expected_side[text_key],
+                        f"{key}.{name}.{text_key} does not match raw rounds")
+            median_values = expect_object(side.get("median"),
+                                          f"{key}.{name}.median")
+            median_values = numeric_metric_block(median_values,
+                                                  f"{key}.{name}.median")
+            for metric in METRIC_FIELDS:
+                require_number_close(median_values[metric],
+                                     expected_side["median"][metric],
+                                     f"{key}.{name}.median.{metric}")
             round_values = expect_list(side.get("round_values"),
                                        f"{key}.{name}.round_values", 3)
-            for round_value in round_values:
-                numeric_metric_block(round_value, f"{key}.{name}.round_value")
+            derived_round_values = []
+            for index, round_value in enumerate(round_values):
+                round_value = numeric_metric_block(
+                    round_value, f"{key}.{name}.round_values[{index}]"
+                )
+                for metric in METRIC_FIELDS:
+                    require_number_close(
+                        round_value[metric],
+                        expected_side["round_values"][index][metric],
+                        f"{key}.{name}.round_values[{index}].{metric}",
+                    )
+                derived_round_values.append(round_value)
             recomputed = {
-                metric: median([float(item[metric]) for item in round_values])
-                for metric in ("ops_per_second", "MiB_per_second",
-                               "p50_us", "p95_us", "p99_us")
+                metric: median([item[metric] for item in derived_round_values])
+                for metric in METRIC_FIELDS
             }
-            for metric, expected in recomputed.items():
-                require(math.isclose(float(median_values[metric]), expected,
+            for metric, expected_median in recomputed.items():
+                require(math.isclose(float(median_values[metric]), expected_median,
                                      rel_tol=1e-12, abs_tol=1e-9),
                         f"{key}.{name} {metric} median does not match round values")
         resource = expect_object(current.get("resource_observation"),
                                  f"{key}.current.resource_observation")
-        for field in ("live_process_cpu_seconds", "live_process_read_bytes",
-                      "live_process_rss_peak_sum_bytes", "live_process_write_bytes",
-                      "writer_go_cpu_seconds", "writer_go_gc_pause_ns",
-                      "writer_go_num_gc", "writer_go_rss_peak_sum_bytes"):
-            expect_number(resource.get(field), f"{key}.resource_observation.{field}")
+        for field, expected_value in expected_stage["current"][
+                "resource_observation"].items():
+            require_number_close(resource.get(field), expected_value,
+                                 f"{key}.resource_observation.{field}")
         comparison = expect_object(stage.get("current_over_legacy"),
                                    f"{key}.current_over_legacy")
-        for metric, numerator, denominator in (
-            ("ops_per_second", "ops_per_second", "ops_per_second"),
-            ("MiB_per_second", "MiB_per_second", "MiB_per_second"),
-            ("p50_latency", "p50_us", "p50_us"),
-            ("p95_latency", "p95_us", "p95_us"),
-            ("p99_latency", "p99_us", "p99_us"),
-        ):
-            denominator_value = float(legacy["median"][denominator])
-            raw_observed = comparison.get(metric)
-            expected = (float(current["median"][numerator]) / denominator_value
-                        if denominator_value > 0 else None)
-            if expected is None:
-                require(raw_observed is None,
-                        f"{key}.current_over_legacy.{metric} must be null for a zero denominator")
-            else:
-                observed = expect_number(raw_observed,
-                                         f"{key}.current_over_legacy.{metric}")
-                require(math.isclose(observed, expected, rel_tol=1e-12, abs_tol=1e-12),
-                        f"{key}.current_over_legacy.{metric} does not recompute")
+        for metric, expected_ratio in expected_stage[
+                "current_over_legacy"].items():
+            require_number_close(comparison.get(metric), expected_ratio,
+                                 f"{key}.current_over_legacy.{metric}")
     require(seen == {(action, scale) for action in ACTIONS for scale in SCALES},
             "aggregated stage matrix is incomplete")
-    return stages
+    return stages, {
+        "aggregate side failures/errors are not published by the producer; "
+        "the corresponding raw measured stages were independently required to "
+        "have zero failures and no errors",
+        "aggregate resource_observation.scope and comparison_scope are producer "
+        "scope annotations, not raw numeric observations",
+    }
 
 
-def validate_storage(report: dict[str, Any]) -> list[dict[str, Any]]:
+def validate_storage(
+        report: dict[str, Any],
+        raw_rounds: dict[tuple[str, int, int], dict[str, Any]]
+        ) -> tuple[list[dict[str, Any]], set[str]]:
+    expected_by_scale = storage_from_raw(raw_rounds)
     observations = expect_list(report.get("storage_observation"),
                                "storage_observation", len(SCALES))
     seen = set()
@@ -984,19 +1375,24 @@ def validate_storage(report: dict[str, Any]) -> list[dict[str, Any]]:
                 f"storage scale {scale} lacks three rounds")
         require("ratio" not in observation,
                 f"storage scale {scale} publishes an invalid cross-scope ratio")
+        expected = expected_by_scale[int(scale)]
         legacy = expect_object(observation.get("legacy_full_volume"),
                                f"storage scale {scale} legacy")
         current = expect_object(observation.get("current_data_backends"),
                                 f"storage scale {scale} current")
-        for label, side, keys in (
-            ("legacy", legacy, ("allocated_bytes", "apparent_bytes",
-                                "directories", "regular_files")),
-            ("current", current, ("allocated_bytes", "apparent_bytes", "objects")),
+        for label, side, expected_side in (
+            ("legacy", legacy, expected["legacy_full_volume"]),
+            ("current", current, expected["current_data_backends"]),
         ):
-            for key in keys:
-                expect_number(side.get(key), f"storage scale {scale} {label}.{key}")
+            for key, expected_value in expected_side.items():
+                require_number_close(side.get(key), expected_value,
+                                     f"storage scale {scale} {label}.{key}")
     require(seen == set(SCALES), "storage observation matrix is incomplete")
-    return observations
+    return observations, {
+        "storage_observation.reason and cross-scope ratio_suppressed policy are "
+        "constant producer annotations; the numeric disk-usage medians are "
+        "rebuilt from raw disk_usage/legacy-equivalent checkpoints"
+    }
 
 
 def gather_metrics(stages: list[dict[str, Any]],
@@ -1134,9 +1530,10 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
         record_artifact(artifacts, current_harness_path,
                         "current_harness_source", sha256=current_harness)
 
+    raw_rounds: dict[tuple[str, int, int], dict[str, Any]] = {}
     for round_number in ROUNDS:
         for scale in SCALES:
-            validate_legacy_raw(
+            raw_rounds[("legacy", round_number, scale)] = validate_legacy_raw(
                 rows_by_variant["legacy"][(round_number, scale)],
                 round_number,
                 scale,
@@ -1145,7 +1542,7 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
                 legacy_binary,
                 artifacts,
             )
-            validate_current_raw(
+            raw_rounds[("current", round_number, scale)] = validate_current_raw(
                 rows_by_variant["current"][(round_number, scale)],
                 round_number,
                 scale,
@@ -1158,8 +1555,18 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
                 artifacts,
             )
 
-    stages = validate_aggregated_stages(report)
-    storage = validate_storage(report)
+    degraded_fields: set[str] = set()
+    for round_number in ROUNDS:
+        for scale in SCALES:
+            for variant in ("legacy", "current"):
+                degraded_fields.update(validate_public_round_chain(
+                    rows_by_variant[variant][(round_number, scale)],
+                    raw_rounds[(variant, round_number, scale)],
+                ))
+    stages, aggregate_degraded = validate_aggregated_stages(report, raw_rounds)
+    storage, storage_degraded = validate_storage(report, raw_rounds)
+    degraded_fields.update(aggregate_degraded)
+    degraded_fields.update(storage_degraded)
     declared_correctness = expect_list(report.get("correctness"),
                                         "declared correctness")
     require(len(declared_correctness) >= 10 and
@@ -1238,6 +1645,16 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
             "binary_identity_chain": binary_verification,
             "raw_cleanup_and_runtime": runtime,
             "storage_ratio_suppressed": True,
+            "raw_to_final_numeric_chain": {
+                "raw_round_records": len(raw_rounds),
+                "public_stage_metrics_counts_entries_pages": True,
+                "public_stage_resources_writer_go": True,
+                "public_round_disk_usage": True,
+                "aggregate_round_values_median_ratios": True,
+                "aggregate_resource_observation": True,
+                "storage_medians": True,
+                "degraded_fields": sorted(degraded_fields),
+            },
         },
         "checked_artifacts": sorted(
             artifacts.values(),
@@ -1248,6 +1665,11 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
             "This verifier does not rerun the workload and cannot recreate a deleted client ELF.",
             "Loopback network observations are host-wide counters, not application payload throughput.",
             "The legacy full-volume and current three-Data-root disk scopes are incomparable.",
+            "Producer output does not publish per-round or aggregate failures/errors fields; "
+            "the verifier validates zero failures and empty errors in every raw measured stage, "
+            "and compares those public fields only when present.",
+            "Numeric values, round_values, medians, ratios, resources and storage medians are "
+            "rebuilt from the 18 raw reports; descriptive scope/reason strings are not data.",
             "Formal 3x3 results do not establish RAID/EC, power-loss, cross-host or causal scaling claims.",
         ],
     }

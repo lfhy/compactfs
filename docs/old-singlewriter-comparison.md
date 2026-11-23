@@ -128,7 +128,7 @@ python3 -B scripts/verify-old-singlewriter-formal.py \
 
 正式资格必须启用 runtime probe；`--skip-runtime-probe` 仅供静态/单元测试，输出固定为 `status=incomplete`、`success=false`。probe 扫描运行根时会排除 verifier 自身及启动它的祖先 shell，避免把 `--report`/`--run-root` 参数误报为残留 benchmark。
 
-它会核对 9 个 legacy/current slot、交替 pair 顺序、完整 action/计数/字节/抽检字段、33 个聚合 stage、资源与 loopback 观察、SHA 链、进程/端口/mount 清理及 storage-ratio suppression。输出是确定性 JSON、默认拒绝覆盖；历史 `/data1` 证据只可按迁移路径读取，CLI run-root 和输出路径仍拒绝 `/data1`。current client ELF 若已不存在，只能标为 `not_rehashable`，不能把报告记录的 SHA 冒充为本次重哈希。静态测试为 25 项，但不能替代对正式报告的运行。
+它会核对 9 个 legacy/current slot、交替 pair 顺序、完整 action/计数/字节/抽检字段、33 个聚合 stage、资源与 loopback 观察、SHA 链、进程/端口/mount 清理及 storage-ratio suppression。更关键的是，最终逐轮 stage 的计数、吞吐/percentile、entries/pages、current `resources`/`writer_go` 与 disk checkpoint，以及聚合 `round_values`、median、`current_over_legacy`、`resource_observation` 和 `storage_observation`，都必须从 18 份 raw measured stage/usage checkpoint 独立重建并逐项相等；只修改最终报告、再用报告内 `round_values` 自证 median 不会通过。producer 未发布逐轮/聚合 `failures`/`errors`，verifier 对 raw 强制零失败和空错误，并在输出 `checks` 的 degraded 字段中明确该公开字段未回连。输出是确定性 JSON、默认拒绝覆盖；历史 `/data1` 证据只可按迁移路径读取，CLI run-root 和输出路径仍拒绝 `/data1`。current client ELF 若已不存在，只能标为 `not_rehashable`，不能把报告记录的 SHA 冒充为本次重哈希。静态测试为 33 项，但不能替代对正式报告的运行。
 
 ## 尚未证明
 
