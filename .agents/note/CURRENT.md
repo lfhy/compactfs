@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 RAID/EC 当前 HEAD 八布局矩阵已在 clean detached `9c9b16d`（tree `ed40b63`）真实多进程运行 PASS：`matrix_validation.ok=true`、8/8 layout、86 逻辑对象/117,747,172 bytes 全 SHA 读回、EC FUSE+direct 重叠 4 objects、0 残留进程/挂载。runner 的 commit-boundary 时序已按“成员缺失时读主记录、恢复后分叉 fail closed、显式授权恢复”两阶段断言；报告与 SHA 见[验收](../../docs/raid-ec-current-head-9c9b16d-acceptance.md)和[JSON](../../docs/raid-ec-current-head-9c9b16d-acceptance.json)，run root `disk4/cpfs-raid-ec-mw-9c9b16d.WY7x6bmY` 保留。该 PASS 仍是功能/故障矩阵，不覆盖未确认写在成员缺失时的可见性治理、双成员同时重建、压缩/去重全布局、物理盘/掉电或跨主机性能。
+
 - 2026-11-24 RAID/EC 八布局矩阵的 `commit_boundary_test` 时序缺陷已修正：成员缺失时只断言唯一可读主记录返回新 payload，恢复成员后再断言分叉 `Get`/`Repair` fail closed；矩阵新增未确认 payload 可见性观测，最终输出改为真实 `matrix/report.json`。临时同修正的诊断矩阵在 `a34cbf8` 上 8/8 layout、`matrix_validation.ok=true`、零失败，但尚未作为本提交后的正式运行。见[修正记录](../../docs/raid-ec-runner-boundary-fix-20261124.md)。
 
 - 2026-11-24 `/data1` 第三批清理完成：17 个已停止 CompactFS/测试工件根共 2,150 entries / 55,328,387 逻辑字节，复制到 disk1 隔离归档，archive 与独立 non-reflink restore 均按 manifest 全量 verify（`entries=2150`），随后按清单 SHA 和 (dev,ino,mode) 精确删除并发布兼容 symlink。`/data1` observed used 减少 58,232,832 B，available 等量增加；`IUsed` 当前 104,506。初次清单中的 `compactfs-xfstests-full-5yu7jf78` 被工具拒绝，复核发现 PID 3157507 是仍在运行的 `cpfs mount` 且 stdout/stderr 指向其中日志，因此移出清单、未停服务。活动 datanext2/tiered-vgpu/jcache/media/cpfs-xfs/models/FPGA 未触碰；archive 与 restore 是数据所有者。见[记录](../../docs/data1-cleanup-20261124c-report.md)。

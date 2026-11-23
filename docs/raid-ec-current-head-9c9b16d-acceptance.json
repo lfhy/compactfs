@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "kind": "compactfs-raid-ec-current-head-acceptance",
+  "date": "2026-11-24",
+  "run_root": "/srv/compactfs-xfs/disk4/cpfs-raid-ec-mw-9c9b16d.WY7x6bmY",
+  "binding": {
+    "source_commit": "9c9b16dbc929aa08804c4e6e0167f63fbe092702",
+    "source_tree": "ed40b63aaa96a07c7a92e4bd396e69e18640f568",
+    "source_clean_before": true,
+    "source_clean_after": true,
+    "product_binary_sha256": "fb04f2bebbc8d23002293560b6b790cba8d937e860d9d36de7d394c6455f745b",
+    "helper_sha256": "dc41dfa33cb23196114fb638006c271ec4491a459a91397e2f0bc062538aeb13",
+    "helper_source_sha256": "aa1b68d11e37385d8d094c309867869db01cd31bf67666d3840fb3a64e901375",
+    "orchestrator_sha256": "2dd9ba9c72a159a152a4fd2504b4f39e60c53ad0610959d020f844093fc018ea"
+  },
+  "result": {
+    "status": "pass",
+    "matrix_validation_ok": true,
+    "matrix_validation_errors": [],
+    "levels": [
+      "raid0",
+      "raid1",
+      "raid5",
+      "raid6",
+      "raid10",
+      "raid50",
+      "raid60",
+      "ec"
+    ],
+    "logical_objects": 86,
+    "logical_bytes": 117747172,
+    "all_final_sha256_verify": true,
+    "partial_stripe_in_place_shared_update": false
+  },
+  "fuse_ec": {
+    "objects": 4,
+    "bytes": 14680086,
+    "remount_sha_matches": true,
+    "unmounted_verify_ok": true
+  },
+  "timing": {
+    "started_utc": "2026-11-23T18:20:27.488466Z",
+    "finished_utc": "2026-11-23T18:20:45.134641Z",
+    "wall_seconds_observed": 17.646175
+  },
+  "artifacts": {
+    "report_sha256": "ecfb49a31303afa00827d475f18f0ae32628e11f597b5b1d05fb4e753d07ca08",
+    "events_sha256": "647fe93f355fd2d1d444c2440f61510ed0452f0222167606afc9e08e905c1621",
+    "cap1m_report_sha256": "7f954837686cd780ffbe2f7891e0efbfc68984e3f7a3b668d16aa7f9d4d50f08",
+    "data_retained_as_evidence": true,
+    "run_root_allocated_bytes_observed": 846753792
+  },
+  "cleanup": {
+    "owned_processes": 0,
+    "mounts": 0,
+    "active_cap1m_processes": 0
+  },
+  "host": {
+    "uname": "Linux pve30.ihep.ac.cn 6.12.0-211.73.1.el10_2.x86_64 #1 SMP PREEMPT_DYNAMIC Mon Nov  2 12:34:27 EST 2026 x86_64 GNU/Linux",
+    "logical_cpus": 96,
+    "filesystem": "xfs",
+    "source_device": "/dev/nvme0n1"
+  },
+  "tests": {
+    "go_backend_chunk": "PASS",
+    "python_harness": "7/7 PASS"
+  },
+  "limitations": [
+    "functional/fault matrix only; no throughput or cross-host performance claim",
+    "failed-write unacknowledged payload is observable during member loss; preventing it requires product-level generation/fencing",
+    "compression/dedup matrix only covers RAID5 and EC; no full dedup reference-count/GC matrix",
+    "single-member repair coverage; no simultaneous double-member or multi-group rebuild",
+    "Local same-host members; no physical disk/controller/power-loss/torn-write or S3 conditional proof",
+    "metadata backup interaction is disabled in this matrix",
+    "FUSE/direct overlap only covers EC with four objects"
+  ]
+}
