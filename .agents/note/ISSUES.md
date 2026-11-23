@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-24 `/data1/models` 已迁移为指向 disk2 归档的 symlink，不是物理擦除；disk2 故障会使该路径不可用，archive 与 restore 各自都是数据所有者。当前扫描只证明当前 PID namespace 与挂载视图中没有可见引用，且此前普通 `find`/`du` 可能改变 atime；不能把这些边界扩大成“无活动写者”或“全程零元数据影响”。恢复必须先停写并重验固定清单 SHA `3fc5892c…` 与 manifest SHA `2f492011…`。详见[迁移记录](../../docs/data1-cleanup-20261124e-report.md)。
+
 - 2026-11-24 `direct.read` 与缓存 inode 的 `setattr` 已证明核心读快照/引用解析/签名和属性修改不再阻塞 `Server.mu`；这只解决两个读取或单文件等待边界，不代表无缓存 `setattr`、`direct.begin/append/commit`、per-lease 控制、Store/Raft 提交、create/open/remove/rename 或写入吞吐已并发化。无缓存 inode 的 `setattr` 仍按原路径与命名空间变更串行；`direct.begin/append` 仍必须在 `Server.mu` 下修改 lease map、plan table 与 write epoch；响应取消也不撤回已经入队的持久 lease。真实跨节点 Store 延迟、`Store` 故障和区间写 fencing 仍未由这些测试覆盖。
 
 - HashiCorp Raft v1.8.0 已通过独立 `utils/raftstore` 与版本化 `utils/hashicorpraft` adapter 接入，但生产仍使用自维护 weighted 引擎。adapter 已关闭 shutdown 提案不确定性分类、bootstrap 完成围栏/半失败恢复、Restore 失败 poison、snapshot-only 恢复和 snapshot 断言等审查项，并通过真实三子进程 loopback 选主/leader SIGKILL/追赶及单节点 snapshot SIGKILL 测试。未完成且不得宣称生产可用的部分仍是：Authority FSM 适配、命令/快照版本迁移与回滚、source-neutral weighted journal 迁移、动态 membership、TLS/ACL、自动 snapshot/log compaction、跨物理机网络分区和完整生产切换演练。见[适配器记录](../../docs/hashicorp-raft-engine-20261124.md)。

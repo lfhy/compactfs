@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 `/data1` 第五批采用跨盘可恢复迁移处理固定根 `models`：1,770 entries、1,521 文件、46,308,035,605 逻辑字节复制到 disk2 隔离归档，archive 与独立 `--reflink=never` restore 均 `entries=1770` 验证，再按清单 SHA/manifest/源 inode 精确删除并发布兼容 symlink。`/data1` used 减少 46,314,549,248 B、available 等量增加、IUsed 从 27,939 降至 26,170；archive 和 restore 各占约 46.3 GB，都是当前数据所有者。`models` 此前被保护，本次因用户重复清理请求和跨盘授权、无可见进程引用/嵌套挂载而迁移，是布局变化而非物理擦除；当前主体仍是活动 `datanext2` 与 `tiered-vgpu`。见[记录](../../docs/data1-cleanup-20261124e-report.md)。
+
 - 2026-11-24 Authority command codec 已独立提交准备：新增 `compactfs-authority-command` v1 envelope，严格拒绝未知 format/version、尾随数据、任意层重复键、未知字段、混合 envelope/legacy 和超限 payload；reader 兼容既有 raw Entry JSON，weighted writer 通过 `encodeLegacyCommand` 保持 Raft 命令字节不变。真实 weighted transaction 读回 WAL 逐字节验证 legacy JSON；目标普通 5 次、race、authority 全包、整仓 test/vet/Pure Go build 通过。命令 envelope 不等于 snapshot 格式，`CPFSAUS1` journal 仍只接受 raw Entry；生产 engine 选择未变。见[设计记录](../../docs/authority-command-codec-20261124.md)。
 
 - 2026-11-24 `setxattr`/`removexattr` 已移出长 `Server.mu`：短锁完成 closed/quiesce/session/closing/预算、活动 direct lease 探测和 mutation 准入，复制请求后在锁外提交；`meta.Namespace.mutationMu` 仍是单条属性事务原子点，Quiesce/全局同步会排空已准入提交，barrier 期间新 mutation `EBUSY`。真实 WebSocket/Local 测试覆盖阻塞 SetXattr 时无关 create_data、另一 xattr、lookup/getxattr 进展、Quiesce 排空/拒绝与取消重试；目标普通/race 各 5 次由代理与 Root 独立通过，files 全量普通/race、整仓 test/vet/Pure Go build 通过。探测后新到的 direct lease 与已准入 xattr 可重叠，但 direct commit 完整外部版本复核会失败关闭。见[锁边界](../../docs/server-xattr-lock-boundary-20261124.md)。
