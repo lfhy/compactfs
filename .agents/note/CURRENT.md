@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 `/data1` 归档工具已加固并补齐真实回归：scan/copy/remove 拒绝可见嵌套挂载与当前 PID namespace 的 cwd/fd 引用，remove 在 manifest 扫描后及首个 unlink 前复检；scan manifest 改为 0600、fsync 后原子发布且不覆盖；文件复制使用 `O_NOATIME`、保留稀疏空洞并检查源 inode/尺寸/mtime/ctime。15 项 tempfile 回归覆盖全周期、恶意/变化输入、真实 `/proc` 挂载点、no-atime、活动引用、私有 manifest 和稀疏文件。该工具只做可恢复归档，仍需 source quiescence；归档和 restore 是数据所有者。
+
 - 2026-11-24 `metadata.changes` 的首包/截止回复与 25ms RAM hint 均已把本地 journal read 移出 `s.mu`：短锁准入保存精确 session epoch，锁外读取后再次校验 closed、principal、closing 与 epoch，关闭/换代返回 EBADF 且不交付页面。真实 WebSocket + bbolt 回归让首包和 hint 同时阻塞，独立 getattr 仍须在 2s 内完成；旧实现负控失败，新目标全包 7.837s、race 复跑 1.232s。cursor、Authority Gate 和点时 page 语义未变；见[长轮询并发](../../docs/server-metadata-feed-concurrency-20261124.md)。
 
 - 2026-11-24 `files.Server.Quiesce` 已移除持 `s.mu` 等 `f.mu` 的长锁：短锁安装 mutation barrier、计数排空已准入的 handle 数据操作/HTTP 写/file.close/session.close，再逐文件 `TryLock`/Sync，最后 FS Sync 与 capture；只读 getattr/lookup/readdir/file.stat/read plan/direct.read 继续。取消撤销 barrier 可重试，HTTP 写计划返回 503 且保留。真实 WebSocket/Local 测试覆盖 Stat 持锁时取消、已准入 truncate 排空、拒绝 mutation/读继续/重入 Quiesce；目标普通 7.913s、关闭族 race 1.868s，整仓 test/vet/Pure Go build 通过。取得两把锁后的 core Close 和 reference Close 仍可能不响应 context；见[Quiesce barrier](../../docs/server-quiesce-barrier-20261124.md)。

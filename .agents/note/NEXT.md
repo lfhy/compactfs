@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 `/data1` 归档执行器已补齐挂载/活动引用、原子 manifest、no-atime 与稀疏复制回归。下一步先对用户明确要求清理的 `/data1` 重新做只读尺寸/活动引用核验，优先把非活动大块整根复制到有容量的其他盘、校验并进行 restore drill；源删除仍须单独确认清单与 SHA、满足 source quiescence，不能触碰活动 `datanext2`/`tiered-vgpu`/jcache/media 与受保护证据。
+
 - 2026-11-24 `metadata.changes` journal read 已从 `s.mu` 移出并完成真实长轮询回归。下一步接续 `utils/raftstore` 的版本化 HashiCorp engine，等待 100k evidence 自然结束；`/data1` 只读审计确认当前没有无需用户决策即可删除的 >100MiB 根，AI 三根合计约108GB需明确授权后才能可恢复迁移。
 
 - 2026-11-24 Quiesce barrier 已提交；下一步完成 `utils/raftstore` 到版本化 HashiCorp Authority engine 的生产接线。随后等 100k evidence 自然结束，完成三件套审计，再从干净 HEAD 跑 RAID/EC、全仓回归和真实独立进程 Raft 故障矩阵。core Close/reference Close 的不可取消段、101k/1M 数据路径和 `/data1` 大块归属仍需单独处理。

@@ -8,7 +8,7 @@
 
 - `verify-multiwriter-evidence.py` 是保留 Multi-Writer evidence 的独立只读验证器，不导入生产者，也不启动 benchmark、产品、FUSE 或网络进程。它校验 report/summary/manifest/log 的 SHA 链、固定 measured-cell 语义、stage 计数和 raw worker/sidecar 的有限字段，并把所有输入视为操作者选定的非敏感证据；`object_limit` 缺失、`null` 或任何非对象值均 fail closed。输入路径逐组件拒绝 symlink、硬链接、特殊文件和 `/data1` 字面路径，使用 `O_NOATIME`，输出不包含命令、日志正文或未识别错误。即使全部检查通过也只返回 `INCOMPLETE`，`--limit-stages` 同样不能成为性能资格。静态回归是 `PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/verify-multiwriter-evidence_test.py`（117 项，另需在 `PYTHONINTMAXSTRDIGITS=0` 下复跑）；未用真实证据运行，不能替代独立 provenance、运行时清理或性能验收。
 
-- `archive-data1-roots.py` 是对 `/data1` 固定根清单的可恢复归档执行器（`scan`/`copy`/`verify`/`remove`）：逐组件 `O_NOFOLLOW`、目录与文件经 `/proc/self/fd` 以 `O_NOATIME` 读取、拒绝符号链接根与特殊文件、多链接组必须完整、复制保留 mode/uid/gid/mtime/xattr/硬链接并 `sync -f`；`remove` 必须提供与清单匹配的 SHA-256，并在删除前用同一 manifest 复核源树、逐根核对 (dev,ino,mode)。它只处理操作者批准的清单，不做发现、覆盖或交换，也不代替对活动引用/挂载/worktree 的人工复核；8 项 tempfile 回归覆盖全周期、篡改、额外条目、集合外硬链接、特殊文件、路径穿越、错误清单哈希和源变更拒绝。
+- `archive-data1-roots.py` 是对 `/data1` 固定根清单的可恢复归档执行器（`scan`/`copy`/`verify`/`remove`）：逐组件 `O_NOFOLLOW`、目录与文件经 `/proc/self/fd` 以 `O_NOATIME` 读取、拒绝符号链接根、特殊文件、可见嵌套挂载和当前 PID namespace 可观察的活动文件/cwd 引用、多链接组必须完整、复制保留 mode/uid/gid/mtime/xattr/硬链接与稀疏空洞并 `sync -f`；manifest 以 0600 临时文件 fsync 后原子发布且拒绝覆盖。`remove` 必须提供与清单匹配的 SHA-256，用同一 manifest 复核源树、逐根核对 (dev,ino,mode)，并在 manifest 扫描后和首个 unlink 前再次检查引用/挂载。它只处理操作者批准的清单，不做发现、覆盖或交换；可见 `/proc` 检查不能 fence 其他 PID namespace，也不代替 source quiescence 与 worktree 人工复核。15 项 tempfile 回归覆盖全周期、篡改、额外条目、集合外硬链接、特殊文件、路径穿越、错误清单哈希、源变更/活动引用拒绝、真实 `/proc` 挂载点拒绝、noatime、私有且不覆盖的 manifest 和稀疏文件复制。
 
 继承[根开发约定](../AGENTS.md)。这里是开发工具，不参与产品运行依赖。
 

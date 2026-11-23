@@ -29,6 +29,7 @@ import sys
 sys.dont_write_bytecode = True
 
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -51,6 +52,22 @@ def open_dir_chain(base_fd, parts):
         for part in parts:
             new = os.open(part,
                           os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                          dir_fd=fd)
+            os.close(fd)
+            fd = new
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def open_dir_chain_noatime(base_fd, parts):
+    fd = os.dup(base_fd)
+    try:
+        for part in parts:
+            new = os.open(part,
+                          os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW |
+                          os.O_NOATIME,
                           dir_fd=fd)
             os.close(fd)
             fd = new
@@ -192,6 +209,111 @@ def roots_from(root_list):
     return names
 
 
+def check_nested_mounts(source, names):
+    """Refuse a root which is, or contains, any visible mount point."""
+    points = []
+    try:
+        stream = open("/proc/self/mountinfo", encoding="utf-8")
+    except OSError as exc:
+        raise Unsafe("cannot read mountinfo: %s" % exc)
+    with stream:
+        for line in stream:
+            fields = line.split()
+            if len(fields) < 5:
+                raise Unsafe("invalid mountinfo")
+            point = fields[4].replace("\\040", " ").replace(
+                "\\011", "\t").replace("\\012", "\n").replace(
+                "\\134", "\\")
+            if not point.startswith("/"):
+                raise Unsafe("invalid mount point")
+            points.append(point)
+    for name in names:
+        root = os.path.abspath(os.path.join(source, name))
+        prefix = root.rstrip("/") + "/"
+        for point in points:
+            if point == root or point.startswith(prefix):
+                raise Unsafe("root contains or is a mount point: %s" % name)
+
+
+def target_within(target, root):
+    if target.endswith(" (deleted)"):
+        target = target[:-len(" (deleted)")]
+    target = os.path.abspath(target)
+    root = os.path.abspath(root)
+    return target == root or target.startswith(root.rstrip("/") + "/")
+
+
+def check_visible_references(source, names):
+    """Best-effort refusal when a local process visibly owns a candidate.
+
+    This enumeration cannot fence processes in other pid namespaces or a
+    process which opens the tree after the scan. Removal performs the same
+    check immediately before its deletion loop and still requires source
+    quiescence.
+    """
+    roots = [os.path.abspath(os.path.join(source, name)) for name in names]
+    checked = 0
+    try:
+        pids = sorted((entry for entry in os.listdir("/proc")
+                       if entry.isdigit()), key=int)
+    except OSError as exc:
+        raise Unsafe("cannot enumerate /proc: %s" % exc)
+    for pid in pids:
+        base = "/proc/" + pid
+        paths = [base + "/cwd"]
+        try:
+            paths.extend(base + "/fd/" + fd
+                         for fd in os.listdir(base + "/fd"))
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            pass
+        for path in paths:
+            try:
+                target = os.readlink(path)
+            except (FileNotFoundError, ProcessLookupError, PermissionError,
+                    OSError):
+                continue
+            checked += 1
+            if checked > 200000:
+                raise Unsafe("visible process references exceed limit")
+            for root in roots:
+                if target_within(target, root):
+                    raise Unsafe("candidate has a visible process reference: %s" %
+                                 os.path.basename(root))
+    return checked
+
+
+def check_candidates(source, names):
+    check_nested_mounts(source, names)
+    check_visible_references(source, names)
+
+
+def write_manifest(path, manifest):
+    """Atomically publish a complete 0600 JSON manifest without overwriting."""
+    parent = os.path.dirname(os.path.abspath(path)) or "."
+    temp = os.path.join(parent, ".%s.tmp.%d" % (os.path.basename(path),
+                                                os.getpid()))
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            fd = -1
+            json.dump(manifest, handle, sort_keys=True, indent=1)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.link(temp, path)
+    finally:
+        if fd >= 0:
+            os.close(fd)
+        try:
+            os.unlink(temp)
+        except FileNotFoundError:
+            pass
+    directory = os.open(parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
 def manifest_of(base_fd, names):
     records, roots = [], {}
     for name in names:
@@ -266,21 +388,74 @@ def apply_meta(src_dir_fd, name, dst_dir_fd, dst_name):
                     follow_symlinks=False)
 
 
-def copy_file(src_dir_fd, dst_dir_fd, name):
-    sfd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=src_dir_fd)
+def copy_exact(sfd, dfd, count):
+    remaining = count
+    while remaining:
+        block = os.read(sfd, min(CHUNK, remaining))
+        if not block:
+            raise Unsafe("source file shrank during copy")
+        remaining -= len(block)
+        view = memoryview(block)
+        while view:
+            view = view[os.write(dfd, view):]
+
+
+def copy_sparse(sfd, dfd, size):
+    if not hasattr(os, "SEEK_DATA") or not hasattr(os, "SEEK_HOLE"):
+        os.lseek(sfd, 0, os.SEEK_SET)
+        os.lseek(dfd, 0, os.SEEK_SET)
+        os.ftruncate(dfd, 0)
+        copy_exact(sfd, dfd, size)
+        return
     try:
+        position = 0
+        while position < size:
+            try:
+                start = os.lseek(sfd, position, os.SEEK_DATA)
+            except OSError as exc:
+                if exc.errno == errno.ENXIO:
+                    break
+                raise
+            end = min(os.lseek(sfd, start, os.SEEK_HOLE), size)
+            if end < start:
+                raise Unsafe("source file extent changed during copy")
+            os.lseek(sfd, start, os.SEEK_SET)
+            os.lseek(dfd, start, os.SEEK_SET)
+            copy_exact(sfd, dfd, end - start)
+            position = end
+        os.ftruncate(dfd, size)
+    except OSError as exc:
+        if exc.errno not in (errno.EINVAL, errno.ENOTSUP):
+            raise
+        # Some filesystems do not expose SEEK_DATA/SEEK_HOLE. Fall back to a
+        # full copy, still bounded by the fstat size captured before reading.
+        os.lseek(sfd, 0, os.SEEK_SET)
+        os.lseek(dfd, 0, os.SEEK_SET)
+        os.ftruncate(dfd, 0)
+        copy_exact(sfd, dfd, size)
+        os.ftruncate(dfd, size)
+
+
+def copy_file(src_dir_fd, dst_dir_fd, name, expected):
+    sfd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NOATIME,
+                  dir_fd=src_dir_fd)
+    try:
+        st = os.fstat(sfd)
+        if (not stat.S_ISREG(st.st_mode) or
+                (st.st_dev, st.st_ino) != (expected.st_dev, expected.st_ino)):
+            raise Unsafe("file changed before copy: %s" % name)
         dfd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL,
                       0o600, dir_fd=dst_dir_fd)
         try:
-            while True:
-                block = os.read(sfd, CHUNK)
-                if not block:
-                    break
-                view = memoryview(block)
-                while view:
-                    view = view[os.write(dfd, view):]
+            copy_sparse(sfd, dfd, st.st_size)
+            os.fsync(dfd)
         finally:
             os.close(dfd)
+        after = os.fstat(sfd)
+        if (after.st_size != st.st_size or
+                after.st_mtime_ns != st.st_mtime_ns or
+                after.st_ctime_ns != st.st_ctime_ns):
+            raise Unsafe("file changed during copy: %s" % name)
     finally:
         os.close(sfd)
     apply_meta(src_dir_fd, name, dst_dir_fd, name)
@@ -325,7 +500,7 @@ def copy_tree(source, names, archive):
             stack = [[name]]
             while stack:
                 parts = stack.pop()
-                sfd = open_dir_chain(base_fd, parts)
+                sfd = open_dir_chain_noatime(base_fd, parts)
                 try:
                     dfd = open_dir_chain(dst_fd, parts)
                     try:
@@ -340,7 +515,7 @@ def copy_tree(source, names, archive):
                                 previous = (seen.get(key)
                                             if cst.st_nlink > 1 else None)
                                 if previous is None:
-                                    copy_file(sfd, dfd, child)
+                                    copy_file(sfd, dfd, child, cst)
                                     files += 1
                                     if cst.st_nlink > 1:
                                         seen[key] = parts + [child]
@@ -447,14 +622,14 @@ def main(argv=None):
 
     if args.cmd == "scan":
         started = time.time()
+        check_candidates(args.source, names)
         base_fd = os.open(args.source, os.O_RDONLY | os.O_DIRECTORY)
         try:
             manifest = manifest_of(base_fd, names)
         finally:
             os.close(base_fd)
         manifest["generated_unix"] = int(started)
-        with open(args.out, "x", encoding="utf-8") as handle:
-            json.dump(manifest, handle, sort_keys=True, indent=1)
+        write_manifest(args.out, manifest)
         summary = summarize(manifest)
         summary["seconds"] = round(time.time() - started, 3)
         print(json.dumps(summary, sort_keys=True))
@@ -462,6 +637,7 @@ def main(argv=None):
 
     if args.cmd == "copy":
         started = time.time()
+        check_candidates(args.source, names)
         files, linked = copy_tree(args.source, names, args.archive)
         print(json.dumps({"copied_files": files,
                           "hardlinked_files": linked,
@@ -469,6 +645,7 @@ def main(argv=None):
         return 0
 
     if args.cmd == "verify":
+        check_nested_mounts(args.payload, names)
         expected = load_manifest(args.manifest)
         base_fd = os.open(args.payload, os.O_RDONLY | os.O_DIRECTORY)
         try:
@@ -487,11 +664,16 @@ def main(argv=None):
         if digest != args.expect_roots_sha256.strip().lower():
             raise Unsafe("root list sha256 does not match --expect-roots-"
                          "sha256")
+        check_candidates(args.source, names)
         base_fd = os.open(args.source, os.O_RDONLY | os.O_DIRECTORY)
         removed = 0
         try:
             actual = manifest_of(base_fd, names)
             compare(expected, actual, args.source)
+            # The manifest scan can be long. Re-check immediately before the
+            # first unlink so a process which entered the tree after the first
+            # admission check is still refused.
+            check_candidates(args.source, names)
             for name in names:
                 identity = expected["roots"][name]
                 st = os.stat(name, dir_fd=base_fd, follow_symlinks=False)
