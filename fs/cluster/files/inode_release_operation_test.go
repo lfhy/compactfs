@@ -99,6 +99,27 @@ func waitServerMutationsDrained(t *testing.T, s *Server) {
 	}
 }
 
+// waitMutationDrainedBounded waits up to timeout for all admitted mutations to
+// finish. RPC cancellation is delivered as an asynchronous cancel frame, so a
+// test that blocks the core commit must wait for that frame to be consumed
+// before releasing the block; otherwise the admitted request may still commit
+// after the client already observed the cancellation.
+func waitMutationDrainedBounded(s *Server, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		s.mu.Lock()
+		ops := s.mutationOps
+		s.mu.Unlock()
+		if ops == 0 {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func retainDirectory(t *testing.T, writer *Client, name string) (core.InodeReference, *inodeReference) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

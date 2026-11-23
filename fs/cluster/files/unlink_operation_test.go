@@ -251,8 +251,20 @@ func TestUnlinkCancellationRecovers(t *testing.T) {
 	if err == nil {
 		t.Fatal("canceled unlink returned success")
 	}
+	// The client returns before the server consumes the cancel frame. Keep the
+	// core commit blocked until the admitted unlink has unwound, so the
+	// assertion below observes the cancellation instead of racing the release.
+	canceled := waitMutationDrainedBounded(fixture.server, 5*time.Second)
 	release()
 	waitServerMutationsDrained(t, fixture.server)
+	if !canceled {
+		// The best-effort cancel frame was not consumed before the block was
+		// released: the admitted unlink must still complete atomically.
+		if _, err := writer.Lookup(ctx, 1, "unlink-cancel"); !errors.Is(err, meta.ErrNotFound) {
+			t.Fatalf("completed unlink left the name: %v", err)
+		}
+		return
+	}
 	if _, err := writer.Lookup(ctx, 1, "unlink-cancel"); err != nil {
 		t.Fatalf("canceled unlink removed the entry: %v", err)
 	}
