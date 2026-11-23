@@ -608,6 +608,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if removeOperation(method) {
 		return s.handleRemove(ctx, p, q)
 	}
+	if renameEntryOperation(method) {
+		return s.handleRenameEntry(ctx, p, q)
+	}
 	if unlinkOperation(method) {
 		return s.handleUnlink(ctx, p, q)
 	}
@@ -636,101 +639,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	s.touchSession(q.Session, p.ID)
 	fs := s.cfg.FileSystem
 	switch method {
-	case "rename_entry":
-		if err := meta.ValidateRenameFlags(q.RenameFlags); err != nil {
-			return failure(err), nil
-		}
-		versioned, versionedOK := versionedAccess(fs)
-		pathVersioned, pathVersionedOK := versionedPathAccess(fs)
-		if q.PathGuarded && !pathVersionedOK {
-			return failure(syscall.ENOTSUP), nil
-		}
-		if q.Ancestry != nil && !q.PathGuarded || len(q.Ancestry) > 256 {
-			return failure(syscall.EINVAL), nil
-		}
-		if q.Expected != nil {
-			if !versionedOK {
-				return failure(syscall.ENOTSUP), nil
-			}
-			if q.SourceExpected == nil || q.SourceExpected.IsZero() {
-				return failure(syscall.EINVAL), nil
-			}
-			if q.RenameFlags == meta.RenameExchange {
-				return failure(meta.ErrRenameFlags), nil
-			}
-			if q.PathGuarded && len(q.Ancestry) == 0 && (q.Parent != 1 || q.NewParent != 1) {
-				return failure(syscall.EINVAL), nil
-			}
-			if err := checkExpectedVersion(ctx, versioned, q.Parent, q.Name, *q.SourceExpected); err != nil {
-				return failure(err), nil
-			}
-			if err := checkExpectedVersion(ctx, versioned, q.NewParent, q.NewName, *q.Expected); err != nil {
-				return failure(err), nil
-			}
-		} else if q.SourceExpected != nil || q.PathGuarded {
-			return failure(syscall.EINVAL), nil
-		}
-		source, err := fs.Lookup(ctx, q.Parent, q.Name)
-		if err != nil {
-			return failure(err), nil
-		}
-		dst, dstErr := fs.Lookup(ctx, q.NewParent, q.NewName)
-		if dstErr != nil && !errors.Is(dstErr, meta.ErrNotFound) {
-			return failure(dstErr), nil
-		}
-		if q.RenameFlags == meta.RenameNoReplace && dstErr == nil {
-			return failure(meta.ErrExists), nil
-		}
-		if q.RenameFlags == meta.RenameExchange && dstErr != nil {
-			return failure(dstErr), nil
-		}
-		if s.retiringFileLocked(source.Inode) {
-			return failure(syscall.EAGAIN), nil
-		}
-		if dstErr == nil && dst.Inode != source.Inode && s.retiringFileLocked(dst.Inode) {
-			return failure(syscall.EAGAIN), nil
-		}
-		if dstErr == nil && dst.Inode == source.Inode && q.Expected == nil {
-			return failure(fs.RenameEntryFlags(ctx, q.Parent, q.Name, q.NewParent, q.NewName, q.RenameFlags)), nil
-		}
-		if f := s.files[source.Inode]; f != nil {
-			if s.liveLease(f) {
-				return failure(syscall.EAGAIN), nil
-			}
-			f.mu.Lock()
-			defer f.mu.Unlock()
-			if err := f.file.Sync(ctx, true); err != nil {
-				return failure(err), nil
-			}
-		}
-		// A same-inode rename does not replace a separate destination. The
-		// If the source is cached, its lock is already held above: treating it
-		// as a target could close the source and reacquire that mutex.
-		// Still execute the conditional namespace mutation below: preflight
-		// checks alone do not make the requested versions atomic.
-		if dstErr == nil && dst.Inode != source.Inode {
-			if f := s.files[dst.Inode]; f != nil {
-				if s.liveLease(f) {
-					return failure(syscall.EAGAIN), nil
-				}
-				if q.RenameFlags != meta.RenameExchange && dst.Nlink <= 1 && f.refs == 0 {
-					f.mu.Lock()
-					err = f.file.CloseLocal(ctx)
-					f.mu.Unlock()
-					if err != nil {
-						return failure(err), nil
-					}
-					delete(s.files, dst.Inode)
-				}
-			}
-		}
-		if q.Expected != nil {
-			if q.PathGuarded {
-				return failure(pathVersioned.RenameEntryPathCAS(ctx, q.Parent, q.Name, q.NewParent, q.NewName, *q.SourceExpected, *q.Expected, q.Ancestry)), nil
-			}
-			return failure(versioned.RenameEntryCAS(ctx, q.Parent, q.Name, q.NewParent, q.NewName, *q.SourceExpected, *q.Expected)), nil
-		}
-		return failure(fs.RenameEntryFlags(ctx, q.Parent, q.Name, q.NewParent, q.NewName, q.RenameFlags)), nil
 	case "rename":
 		if s.retiringFileLocked(q.Inode) {
 			return failure(syscall.EAGAIN), nil
