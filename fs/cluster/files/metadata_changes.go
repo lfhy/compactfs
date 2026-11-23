@@ -152,7 +152,7 @@ func (s *Server) metadataChangesOnce(ctx context.Context, p cluster.Principal, q
 	if _, ok := s.sessions[q.Session]; !ok && len(s.sessions) >= s.cfg.MaxHandles {
 		return failure(syscall.EMFILE), nil
 	}
-	s.sessions[q.Session] = session{p.ID, time.Now()}
+	s.touchSession(q.Session, p.ID)
 	if s.cfg.ReadMetadataChanges == nil {
 		return failure(syscall.ENOTSUP), nil
 	}

@@ -6,6 +6,8 @@
 
 当前 `file.setattr/truncate/discard/sync/flush/fsync` 也已在短锁 admission 后释放 `s.mu` 执行，目标全包普通/race、vet 与 Pure Go build 通过；不同 inode 不再是该组操作的全局串行点，但 plan/direct/close/sync/命名与 Store/Raft 仍保留原门禁，且尚无正式 before/after。详见[handle-data 并发](server-file-operation-concurrency-20261123.md)。
 
+兼容 HTTP 的 `read.plan/write.plan` 已进一步缩小状态锁，使用 pending 容量、session epoch 和签票后句柄/活动 lease/期限复核；目标全包普通/race、vet 与 Pure Go build 通过。direct/close/全局 sync/命名和 Store/Raft 仍按原门禁；兼容 HTTP 旧计划尚未绑定 lease 代次，不能声称跨 lease 更替具有 durable fencing。受控阻塞诊断有前后对照，但没有正式吞吐 A/B，也不替代真实多进程故障验收。详见[传输计划并发](server-transfer-plan-concurrency-20261123.md)。
+
 `ef98deb` 的 clean detached source 已完成真实串行 strict 双 FUSE 缓存一致性矩阵：独立 Gateway/Auth、三 Meta voter、三 RF3 Data，direct 与 proxy 两套真实挂载；49/49 required checks PASS、1 observational、0 failure，覆盖旧 FD 的外部写/truncate/扩展、rename/unlink/同名重建、双 writer append、不同窗口与重叠窗口，source/binary/harness SHA 前后绑定、cleanup 和 `/cpfs` 不变均有原始 JSON。该证据只升级第 14 项的 strict TTL0 路径，不覆盖正 TTL、本地 cached FUSE、Afero/NBD 外部页失效、跨主机或物理故障；详见[缓存矩阵](multiwriter-cache-consistency-20261123.md)。
 
 `e67b933` 补齐 Authority 块层 `drop-writes-crash-reset` 的 sentinel/fault 效力与 reset 派生证明，Python 67 项和两个 dry-run 通过；真实 loop/dm/ext4 四格矩阵仍未执行。因此第 15/16 项不因该静态门禁升级，Authority/Raft WAL 块层注入继续保持“待真实运行”。详见[证明门禁](authority-block-fsync-proof-20261123.md)。

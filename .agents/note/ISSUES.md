@@ -1,5 +1,13 @@
 # 未完成验收
 
+- 2026-11-23 已定位 `getattr`/`file.stat` 并发末句柄关闭的资源泄漏：临时 `refs++` 可使 close 错把临时读取视作另一个句柄；close 删除最后 handle 后，读结束仅 `refs--`，可能留下 `refs==0` 的打开文件，且不会向关闭调用者传播本应发生的 `CloseLocal` 失败。独立确定性回归和修复待下一提交，不得称该生命周期已完整验收。
+
+- 兼容 HTTP `write.plan` 尚未绑定 direct lease 代次：body 延迟时若 direct lease 从获取变为释放，旧计划仍可能随后提交；活动 lease 会阻止提交，但不能据此宣称 lease 更替后的旧 writer 均已 fencing。HTTP GET 已获得计划引用后，session close 也不保证撤回已准入快照。详见[并发边界](../../docs/server-transfer-plan-concurrency-20261123.md)。
+
+- 本轮停止的 `5098761` evidence 已进入缺少 `setup_only` 的特殊 stage；producer 的成功/失败/fallback 报告均会 KeyError，原始目录须保留，不能构造或冒充缺失报告。脚本修复后需全新隔离重跑，并独立核验进程/监听清理。部分阶段日志不是正式 benchmark PASS。
+
+- 2026-11-23 `read.plan/write.plan` 只拆出兼容 HTTP 计划的 core 读和签票；请求在发布前复核 session/handle/lease，pending buffer 受 MaxPlans 约束。direct lease/Store/Raft、文件关闭、全局 sync 和故障恢复没有因本步改变，仍缺干净隔离 before/after、真实多进程竞争和 current-HEAD 最终回归；目标测试与 disk4 formal evidence 重叠。
+
 - 2026-11-23 `file.setattr/truncate/discard/sync/flush/fsync` 已移出长时间 `s.mu`，但只是 handle-data 子集：`read.plan`/`write.plan`、per-lease direct、file close、session close/Quiesce、全局 sync、create/open/rename/unlink 和 Store/Raft/Authority 提交仍会串行或持原状态锁。当前证明缺少干净隔离的 before/after 吞吐、多节点故障、跨机压力与百万级数据路径结果；目标测试与 disk4 formal evidence 有 CPU 时间重叠，不能作为性能证据。
 
 - 2026-11-23 状态只读并发只覆盖 `volume`、heartbeat、namespace/inode 读取、xattr 读、readdir 和已绑定 `file.stat`。`Server.handle` 仍对 open/create/remove/rename/unlink、句柄同步/关闭、plan、direct、sync/Quiesce 及 Store/Raft/Sync 路径持全局状态锁；Store allocation/key 和 Authority 提交仍会跨 inode 串行。`getattr`/`file.stat` 通过临时 shared-file 引用避免 close 穿透，但恰好同时关闭最后句柄时可能留下有界 idle 文件到复用或 Close。此次全包/race 测试与 disk4 evidence benchmark 有时间重叠，不能作为吞吐、隔离或大规模扩展证据。

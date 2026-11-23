@@ -795,6 +795,12 @@ func (s *Server) quiesce(ctx context.Context, capture func() error) error {
 }
 
 func lockContext(ctx context.Context, mu *sync.Mutex) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if mu.TryLock() {
+		return nil
+	}
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
 	for {

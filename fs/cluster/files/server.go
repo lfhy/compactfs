@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -51,13 +51,15 @@ type ServerConfig struct {
 	MetadataState func(context.Context) (MetadataState, error)
 	// HomeEpoch and MinSeq provide a static strict fence when MetadataState is
 	// nil. Dynamic authority implementations should supply MetadataState.
-	HomeEpoch                   string
-	MinSeq                      uint64
-	ClusterID, NodeID           string
-	Keys                        map[string]cluster.Identity
-	Authority                   *cluster.Authority
-	Leases                      WriterLeases
-	RequireDurableLeases        bool
+	HomeEpoch            string
+	MinSeq               uint64
+	ClusterID, NodeID    string
+	Keys                 map[string]cluster.Identity
+	Authority            *cluster.Authority
+	Leases               WriterLeases
+	RequireDurableLeases bool
+	// Issue may be called concurrently for independently admitted plans; it
+	// must honor context cancellation and must not panic.
 	Issue                       cluster.Issuer
 	Authenticate                cluster.Authenticator
 	MaxIO, MaxHandles, MaxPlans int
@@ -106,7 +108,26 @@ type remoteReference struct {
 type session struct {
 	principal string
 	touched   time.Time
+	epoch     *sessionEpoch
 }
+
+// A non-zero-sized token gives each session lifetime and close attempt a
+// distinct identity without allowing counter wraparound or ID reuse to revive
+// an in-flight operation admitted before session revocation.
+type sessionEpoch struct{ _ byte }
+
+// touchSession is called only with s.mu held, after the caller validates the
+// principal and session budget. It preserves the epoch across heartbeats.
+func (s *Server) touchSession(id, principal string) session {
+	v, ok := s.sessions[id]
+	if !ok {
+		v = session{principal: principal, epoch: &sessionEpoch{}}
+	}
+	v.touched = time.Now()
+	s.sessions[id] = v
+	return v
+}
+
 type transferPlan struct {
 	mu      sync.Mutex
 	plan    plan
@@ -131,6 +152,7 @@ type Server struct {
 	sessions         map[string]session
 	leases           map[string]*writeLease
 	plans            map[string]*transferPlan
+	pendingPlans     atomic.Int64
 	ctx              context.Context
 	cancel           context.CancelFunc
 	wg               sync.WaitGroup
@@ -258,7 +280,7 @@ func (s *Server) handleStateRead(ctx context.Context, p cluster.Principal, q req
 		s.mu.Unlock()
 		return failure(syscall.EMFILE), nil
 	}
-	s.sessions[q.Session] = session{p.ID, time.Now()}
+	s.touchSession(q.Session, p.ID)
 	fs := s.cfg.FileSystem
 	var pinned *sharedFile
 	switch method {
@@ -444,7 +466,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		// Authority admission can wait on a quorum read. Do not hold the
 		// namespace state lock while waiting, but recheck shutdown and all
 		// request ownership below after the gate has admitted the request.
-		s.mu.Lock()
+		if err := lockContext(ctx, &s.mu); err != nil {
+			return nil, err
+		}
 		if s.closed {
 			s.mu.Unlock()
 			return failure(syscall.ESHUTDOWN), nil
@@ -461,6 +485,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if fileHandleOperation(method) {
 		return s.handleFileOperation(ctx, p, q, method)
 	}
+	if planHandleOperation(method) {
+		return s.handlePlanOperation(ctx, p, q, method)
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -473,7 +500,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if _, ok := s.sessions[q.Session]; !ok && len(s.sessions) >= s.cfg.MaxHandles {
 		return failure(syscall.EMFILE), nil
 	}
-	s.sessions[q.Session] = session{p.ID, time.Now()}
+	s.touchSession(q.Session, p.ID)
 	fs := s.cfg.FileSystem
 	switch method {
 	case "session.close":
@@ -827,9 +854,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if strings.HasPrefix(method, "direct.") {
 		return s.directHandle(ctx, p, method, q, f)
 	}
-	if method == "write.plan" && s.liveLease(f) {
-		return failure(syscall.EAGAIN), nil
-	}
 	switch method {
 	case "file.close", "file.close_local", "file.release":
 		// One shared mutable file survives individual client handles. Close only the
@@ -868,41 +892,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 			delete(s.files, f.file.Inode())
 		}
 		return reply{}, nil
-	case "read.plan", "write.plan":
-		if q.Offset < 0 || q.Size < 0 || q.Size > int64(s.cfg.MaxIO) || q.Offset > int64(^uint64(0)>>1)-q.Size {
-			return failure(syscall.EINVAL), nil
-		}
-		if len(s.plans) >= s.cfg.MaxPlans {
-			return failure(syscall.EAGAIN), nil
-		}
-		id, err := cluster.NewSecret()
-		if err != nil {
-			return failure(err), nil
-		}
-		t := &transferPlan{file: f, offset: q.Offset, session: q.Session, handle: q.Handle}
-		object := cluster.ObjectScope{ID: id, Size: q.Size, Hash: q.Hash}
-		operation := "file.write"
-		if method == "read.plan" {
-			t.data = make([]byte, int(q.Size))
-			n, e := f.file.ReadAt(ctx, t.data, q.Offset)
-			if e != nil && !errors.Is(e, io.EOF) {
-				return failure(e), nil
-			}
-			t.data = t.data[:n]
-			object.Size = int64(n)
-			object.Hash = chunk.Hash(t.data)
-			operation = "file.read"
-		} else if chunk.ValidateHash(q.Hash) != nil {
-			return failure(syscall.EINVAL), nil
-		}
-		expires := time.Now().Add(s.cfg.PlanTTL)
-		credentials, err := s.issue(ctx, p.AccessKeyID, cluster.Grant{NamespaceID: s.cfg.NamespaceID, TargetNodeID: s.cfg.NodeID, Operation: operation, VolumeID: fs.VolumeID(), PlanID: id, Objects: []cluster.ObjectScope{object}, Expires: expires})
-		if err != nil {
-			return failure(err), nil
-		}
-		t.plan = plan{id, object, credentials, operation, s.cfg.NodeID, expires}
-		s.plans[id] = t
-		return reply{Plan: &t.plan}, nil
 	}
 	return nil, cluster.Error(cluster.CodeInvalidArgument, "unknown filesystem method")
 }
@@ -1026,6 +1015,12 @@ func (s *Server) consume(ctx context.Context, id string, t *transferPlan) error 
 // closeSession is called with s.mu held. The final file is closed locally so
 // lost clients cannot retain unbounded mutable state; backend sync stays explicit.
 func (s *Server) closeSession(ctx context.Context, id string) error {
+	// Revoke in-flight plan admissions even if closing a resource fails and the
+	// session and handle must remain reachable for a later retry.
+	if v, ok := s.sessions[id]; ok {
+		v.epoch = &sessionEpoch{}
+		s.sessions[id] = v
+	}
 	s.revokeLeases("", id)
 	var result error
 	for key, r := range s.references {

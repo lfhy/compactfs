@@ -1,5 +1,11 @@
 # 恢复与下一步
 
+- 2026-11-23 下一独立修复：`getattr`/`file.stat` 的临时 refs pin 可让最后句柄关闭误以为仍有另一个句柄，从而漏掉 `CloseLocal` 并丢失关闭错误；采用保留 `s.mu -> f.mu` 顺序的可取消短锁准入、避免把临时读取计入持久句柄 refs，先做阻塞 Stat × 最后 close × 失败/重试的负控。随后单独设计兼容 HTTP 旧写计划跨 direct lease 获取/释放的 fencing；不能把此处 session epoch 当 durable lease fencing。
+
+- `5098761` 正式 evidence 的 producer 在 special stage 无 `setup_only` 时报告生成必定 KeyError，已停止该次自有 run 并保留工作目录，不能当 PASS。修复并验证脚本后需 clean HEAD、独立新目录重新运行；此前须核验全部自有节点/端口退出。100k 指文件/操作数量，不要求大 payload；小 payload 和运行配置必须如实记录。
+
+- 2026-11-23 `read.plan/write.plan` 已具备短锁 admission、pending 容量、签票后 session/handle/lease 复核；下一步优先处理 per-lease `direct.lookup/prepare/publish` 所需的 lease operation pin/撤销排空，不得复用本步 read-only 快照方案直接移出可变 lease 对象。Commit、file close、session close/Quiesce、Store/Authority 提交继续保持原门禁；benchmark 结束后从 clean current HEAD 单独做正式 before/after。
+
 - 2026-11-23 handle-data 并发边界已落地并通过目标普通/race/vet/Pure Go build。下一步按同一“短锁 admission + 持 f.mu 后释放 s.mu”模式处理 `read.plan`/`write.plan`，再单独处理 per-lease `direct.lookup/prepare/publish`；`file.close*`、direct commit、session close/Quiesce、全局 sync 和 Store/Authority 提交继续保持原门禁。正式 evidence 结束前不做性能资格；之后必须用同一数据集和干净 HEAD 对 before/after 记录 p50/p95/p99、CPU、RSS/GC 与操作吞吐，不能用本轮重叠窗口测试代替。
 
 - 2026-11-23 锁审计和 Raft 成熟性审计已固化。下一项代码优先为 session/handle/plan/file 增加 operation pin，再处理 per-plan 数据路径；Raft 成熟引擎不能作为本步局部修补，必须先实现 engine ID/version 与 fresh equal-weight 配置拒绝，再做 source-neutral 离线迁移和完整 conformance，当前仍属于真实重大未完成项。

@@ -1,5 +1,15 @@
 # 当前阶段
 
+- 2026-11-23 兼容 HTTP `read.plan/write.plan` 的 core 读与签票已离开长时间状态锁；read 在 `s.mu -> f.mu` 固定共享文件后复制快照，签票前 `pendingPlans` 与已发布 plans 共同受 MaxPlans 限制。会话每次关闭尝试更新进程内身份，失败时保留句柄但拒绝关闭前已等待/签票的请求；发布前复核 context、有效期限、session/principal/handle/file、容量/ID 与 write 的活动 direct lease，lease 清理后再复核 context/期限。新增成功/失败关闭、过期、取消、容量及 HTTP body/lease 顺序回归；`fs/cluster/files` 全包普通/race PASS。兼容 HTTP 旧计划在 direct lease 获取后又释放时仍可提交，不是完整 durable fencing；签票 callback 若忽略 context，slot/快照将保留至返回。部分测试与 disk4 formal evidence 重叠，不作为性能证据。详见[计划并发边界](../../docs/server-transfer-plan-concurrency-20261123.md)。
+
+- 2026-11-23 旧 benchmark 停止后，同一真实 HTTP/RPC fixture 在 baseline `1b19c01` 与候选间交错两轮，在一个文件的读取被刻意阻塞 150 ms 时，另一个文件 Truncate 的 10 样本中位数分别为 150360 µs、286.5 µs；测试源码 SHA、逐样本和环境见[诊断对照](../../docs/server-transfer-plan-concurrency-20261123.md)。它不是常态吞吐、持久化或跨进程集群性能。
+
+- 2026-11-23 整仓 `go test ./...` 曾因长 `/srv/...` TMPDIR 造成 Unix socket 路径过长而失败；改用短 symlink 后，Auth 正确拒绝带 symlink 的状态路径且其他包也失败，这两次均不能记为 PASS。随后在私有 mount namespace 内将本次专用 disk4 临时目录 bind 到短路径 `/tmp/cpfstest-1zkexl/m`，低优先级 `CGO_ENABLED=0 GOWORK=off GOMAXPROCS=4 go test -p=2 ./...` 全部 PASS，加入诊断对照测试后重跑同样 PASS（大部分包使用 Go 测试缓存，`fs/cluster/files` 6.415s）；每次私有 bind 均已卸载。`CGO_ENABLED=0 GOWORK=off go vet -p=1 ./...` 与 `go build -trimpath -o bin/compactfs .` PASS。
+
+- 2026-11-23 本机 PID 570110 的 clean `5098761` evidence 在 special stage 已执行后被静态确认为报告构造必定 KeyError（special stage 无 `setup_only`，success/error/fallback 均直接索引）。为避免继续消耗资源，于 22:11:47 CST 以 pidfd 核验 starttime、父/进程组、脚本/隔离路径及日志 FD 后仅向该自有 supervisor 发 SIGINT；不发送进程组信号。原始工作根 `/srv/compactfs-xfs/disk4/cpfs-evidence-5098761-ymLsGdjX/` 保留，不改写或删除；日志出现 `KeyError: 'setup_only'`，report/summary/manifest 均缺失，run 为 INCOMPLETE，不得自称通过。只读核验 SIGINT 前记录的 supervisor、8 节点及 8 worker 的 PID/starttime 均消失，8 个日志识别出的端口无 LISTEN；可见进程及 mount namespace 中未发现该 run 根引用。该采样不能证明所有历史 worker 或其他网络 namespace，亦不等于 producer cleanup 报告。报告脚本修复需新提交和新隔离 run；运行中目标测试曾重叠，且该旧代码并非 current HEAD。
+
+- 2026-11-23 `/data1` 定向 no-atime 清点：51 个 CompactFS 候选目录约 535,670,784 allocated bytes，111 个候选小文件约 679,936 bytes，均非能直接确认可丢弃的垃圾。主要占用含其他活动工作负载/模型/归档；没有删除、迁移或覆盖其内容。后续仍须完整备份、独立 restore、核验活动引用与所有权后才能清理；不能把这份候选清单当删除授权。更早上下文曾再次将隔离基准的临时 mesh key 输出到工具日志，见[审计](../../docs/data1-manual-audit-atime-20261123.md)。
+
 - 2026-11-23 `file.setattr|truncate|discard|sync|flush|fsync` 已从长时间 `s.mu` 覆盖拆出：短锁内复核 closed/session/handle/lease 后，在仍持有 `s.mu` 时 `TryLock` 共享文件，成功即释放 `s.mu` 并按既有 `s.mu -> f.mu -> core` 锁序执行；文件锁争用和请求取消不占用状态表。不同 inode 可并发，活动 direct lease 对 setattr/truncate/discard 仍 EAGAIN。新增真实 HTTP/RPC 阻塞 Sync 回归证明无关文件可完成及取消等待有界；目标全包普通/race、vet、Pure Go build PASS。测试以 CPU94–95、nice19、GOMAXPROCS=1、-p=1 与 disk4 formal evidence 有时间重叠，不构成吞吐结论。详见[并发边界](../../docs/server-file-operation-concurrency-20261123.md)。
 
 - 2026-11-23 两条只读审计已固化为可执行收口路径：State 锁审计区分 74ea2fe/e903556 已完成部分、必须保留的 Gate/Lease/Store/CAS/Sync/Close 线性化点和后续 operation pin 顺序；Raft 成熟性审计确认现行固定成员 weighted 引擎不能原地切换 HashiCorp/etcd，可行范围仅是显式版本化的 fresh equal-weight/single-voter 引擎加 source-neutral 离线迁移。两者都未新增能力或测试通过声明。

@@ -44,26 +44,37 @@ func (s *Server) handleFileOperation(ctx context.Context, p cluster.Principal, q
 	}()
 
 	var f *sharedFile
+	var admittedEpoch *sessionEpoch
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		s.mu.Lock()
+		if err := lockContext(ctx, &s.mu); err != nil {
+			return nil, err
+		}
 		if s.closed {
 			s.mu.Unlock()
 			return failure(syscall.ESHUTDOWN), nil
 		}
-		if v, ok := s.sessions[q.Session]; ok && v.principal != p.ID {
+		session, ok := s.sessions[q.Session]
+		if !ok {
+			s.mu.Unlock()
+			return failure(syscall.EBADF), nil
+		}
+		if session.principal != p.ID {
 			s.mu.Unlock()
 			return failure(syscall.EACCES), nil
 		}
-		if _, ok := s.sessions[q.Session]; !ok && len(s.sessions) >= s.cfg.MaxHandles {
-			s.mu.Unlock()
-			return failure(syscall.EMFILE), nil
-		}
-		s.sessions[q.Session] = session{p.ID, time.Now()}
 		h, ok := s.handles[q.Handle]
 		if !ok || h.principal != p.ID || h.session != q.Session {
+			s.mu.Unlock()
+			return failure(syscall.EBADF), nil
+		}
+		s.touchSession(q.Session, p.ID)
+		if admittedEpoch == nil {
+			admittedEpoch = session.epoch
+			f = h.file
+		} else if session.epoch != admittedEpoch || h.file != f {
 			s.mu.Unlock()
 			return failure(syscall.EBADF), nil
 		}
@@ -72,7 +83,6 @@ func (s *Server) handleFileOperation(ctx context.Context, p cluster.Principal, q
 			return failure(syscall.EAGAIN), nil
 		}
 		if h.file.mu.TryLock() {
-			f = h.file
 			s.mu.Unlock()
 			break
 		}
