@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 `files.Server.Quiesce` 已移除持 `s.mu` 等 `f.mu` 的长锁：短锁安装 mutation barrier、计数排空已准入的 handle 数据操作/HTTP 写/file.close/session.close，再逐文件 `TryLock`/Sync，最后 FS Sync 与 capture；只读 getattr/lookup/readdir/file.stat/read plan/direct.read 继续。取消撤销 barrier 可重试，HTTP 写计划返回 503 且保留。真实 WebSocket/Local 测试覆盖 Stat 持锁时取消、已准入 truncate 排空、拒绝 mutation/读继续/重入 Quiesce；目标普通 7.913s、关闭族 race 1.868s，整仓 test/vet/Pure Go build 通过。取得两把锁后的 core Close 和 reference Close 仍可能不响应 context；见[Quiesce barrier](../../docs/server-quiesce-barrier-20261124.md)。
+
 - 2026-11-24 已新增 `utils/raftstore`：HashiCorp Raft v1.8.0 的纯 Go bbolt `LogStore`/`StableStore`，原子批量日志、范围删除、stable 字节和新建数据库父目录同步；独立 test-binary 在全部写调用确认后被 `SIGKILL`，同库重开逐条校验 term/vote/5 条日志。三节点 loopback TCP 真实选主/提交/leader 停止/新 leader 提交/原节点重开追赶通过；目标普通 `-count=5` 和 race 通过。共享 worktree 的整仓 `go test -p=2 ./...`、`go vet ./...` 与 Pure Go build 通过，但同树有其他代理未提交改动，不能归因本提交。当前只提交持久化原语，**未接入**生产 Authority/Meta FSM，也未迁移 weighted journal；详见[记录](../../docs/hashicorp-raft-store-20261124.md)。
 
 - 2026-11-24 远端 `session.close` 已改为短锁准入：在 `s.mu` 下标记每会话 `closing`、设置 closeMu、touch 后释放；再串行轮换 epoch、撤销 lease/plan、逐个关闭 reference 与 handle。等待 `f.mu` 时释放 `s.mu` 并响应 context，失败保留 session/handle/refs/plan 供重试；closing 会话的新 open、plan、handle 操作、direct、状态读和 `metadata.changes` 返回 EBADF。真实 RPC/Local 测试覆盖无关 inode 进展、取消后 handler 退出、失败重试和持久正文重开；`fs/cluster/files` 普通 7.363s、全包 race 25.766s、整仓测试、vet 与 Pure Go build 通过。Quiesce 仍持 `s.mu` 等待 `f.mu`，reference Close 和取得两把锁后的 core Close 仍可能阻塞；见[会话关闭](../../docs/server-session-close-wait-20261124.md)。

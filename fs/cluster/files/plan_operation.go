@@ -43,6 +43,12 @@ func (s *Server) handlePlanOperation(ctx context.Context, p cluster.Principal, q
 			s.mu.Unlock()
 			return failure(syscall.ESHUTDOWN), nil
 		}
+		if writing && s.quiescing {
+			// Read plans only copy already-committed data; a new write plan
+			// could mutate a file during capture.
+			s.mu.Unlock()
+			return failure(syscall.EBUSY), nil
+		}
 		session, ok := s.sessions[q.Session]
 		if !ok {
 			s.mu.Unlock()

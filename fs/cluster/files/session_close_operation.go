@@ -20,10 +20,21 @@ func sessionCloseOperation(method string) bool { return method == "session.close
 // closeMu serializes explicit Close and expiry attempts. Failure keeps the
 // session, remaining references, handles and plans reachable for a retry.
 func (s *Server) handleSessionClose(ctx context.Context, p cluster.Principal, q request) (any, error) {
+	counted := false
+	defer func() {
+		if counted {
+			s.endMutation()
+		}
+	}()
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
 		return failure(syscall.ESHUTDOWN), nil
+	}
+	if s.quiescing {
+		// Closing references can reap orphans, which mutates metadata.
+		s.mu.Unlock()
+		return failure(syscall.EBUSY), nil
 	}
 	v, ok := s.sessions[q.Session]
 	if !ok {
@@ -45,6 +56,11 @@ func (s *Server) handleSessionClose(ctx context.Context, p cluster.Principal, q 
 		v.closing = true
 		s.sessions[q.Session] = v
 	}
+	if err := s.admitSessionCloseLocked(); err != nil {
+		s.mu.Unlock()
+		return failure(err), nil
+	}
+	counted = true
 	s.mu.Unlock()
 
 	if err := lockContext(ctx, ticket); err != nil {
@@ -198,6 +214,11 @@ func (s *Server) closeSession(ctx context.Context, id string) error {
 		s.mu.Unlock()
 		return nil
 	}
+	if err := s.admitSessionCloseLocked(); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	defer s.endMutation()
 	if v.closeMu == nil {
 		v.closeMu = &sync.Mutex{}
 	}
@@ -246,6 +267,16 @@ func (s *Server) expireSession(ctx context.Context, id string, touched time.Time
 		s.mu.Unlock()
 		return nil
 	}
+	if s.quiescing {
+		// Retry after the metadata capture; the session stays idle.
+		s.mu.Unlock()
+		return nil
+	}
+	if err := s.beginMutationLocked(); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	defer s.endMutation()
 	current.closing = true
 	s.sessions[id] = current
 	s.mu.Unlock()

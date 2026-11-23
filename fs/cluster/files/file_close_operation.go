@@ -33,6 +33,12 @@ func (s *Server) handleFileClose(ctx context.Context, p cluster.Principal, q req
 	var admitted bool
 	var admittedEpoch *sessionEpoch
 	var f *sharedFile
+	counted := false
+	defer func() {
+		if counted {
+			s.endMutation()
+		}
+	}()
 	for {
 		if err := lockContext(ctx, &s.mu); err != nil {
 			return nil, err
@@ -40,6 +46,12 @@ func (s *Server) handleFileClose(ctx context.Context, p cluster.Principal, q req
 		if s.closed {
 			s.mu.Unlock()
 			return failure(syscall.ESHUTDOWN), nil
+		}
+		if s.quiescing {
+			// Close can retire a file and reap an orphan, which mutates
+			// metadata; reload after the capture completes.
+			s.mu.Unlock()
+			return failure(syscall.EBUSY), nil
 		}
 		current, ok := s.sessions[q.Session]
 		if !ok {
@@ -70,6 +82,14 @@ func (s *Server) handleFileClose(ctx context.Context, p cluster.Principal, q req
 		}
 		s.touchSession(q.Session, p.ID)
 		if f.mu.TryLock() {
+			// The core close may release an orphan, so a later barrier must
+			// wait for this attempt before capture.
+			if err := s.beginMutationLocked(); err != nil {
+				f.mu.Unlock()
+				s.mu.Unlock()
+				return failure(err), nil
+			}
+			counted = true
 			defer s.mu.Unlock()
 			defer f.mu.Unlock()
 			if err := ctx.Err(); err != nil {

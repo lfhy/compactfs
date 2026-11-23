@@ -45,6 +45,12 @@ func (s *Server) handleFileOperation(ctx context.Context, p cluster.Principal, q
 
 	var f *sharedFile
 	var admittedEpoch *sessionEpoch
+	counted := false
+	defer func() {
+		if counted {
+			s.endMutation()
+		}
+	}()
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -55,6 +61,11 @@ func (s *Server) handleFileOperation(ctx context.Context, p cluster.Principal, q
 		if s.closed {
 			s.mu.Unlock()
 			return failure(syscall.ESHUTDOWN), nil
+		}
+		if s.quiescing {
+			// A capture owns the volume until its callback returns.
+			s.mu.Unlock()
+			return failure(syscall.EBUSY), nil
 		}
 		session, ok := s.sessions[q.Session]
 		if !ok {
@@ -87,6 +98,14 @@ func (s *Server) handleFileOperation(ctx context.Context, p cluster.Principal, q
 			return failure(syscall.EAGAIN), nil
 		}
 		if h.file.mu.TryLock() {
+			// The core operation runs after s.mu is released, so a later
+			// barrier must be able to wait for it before capture.
+			if err := s.beginMutationLocked(); err != nil {
+				h.file.mu.Unlock()
+				s.mu.Unlock()
+				return failure(err), nil
+			}
+			counted = true
 			s.mu.Unlock()
 			break
 		}

@@ -8,7 +8,7 @@
 
 - 2026-11-23 `34ff102` 历史 evidence 的 100k 覆盖此前被误写为八类操作均 c=1/32；原始报告实际只有 lookup/stat/list/open 两档，create/delete/rename/random read 仅 c=32。历史资格文档和验收表已更正，原始 report 未修改；任何缺失 cell 仍须实际运行，不得插值。
 
-- 2026-11-24 `file.close*` 等待共享文件锁已改为短锁准入、可取消重试并复核 session epoch/handle/file；`session.close` 已进一步在会话级标记 closing/closeMu、轮换 epoch，并在等 `f.mu` 时释放 `s.mu`，真实 RPC/Local 重开与失败重试通过。取得两把锁后的 core 关闭、reference Close 和 `Quiesce` 等待 `f.mu` 仍可能不响应 context/阻塞其他 inode；该回归不证明真实多节点、旧 Writer 或掉电恢复。见[关闭等待](../../docs/server-close-wait-cancellation-20261124.md)、[会话关闭](../../docs/server-session-close-wait-20261124.md)与[生命周期](../../docs/server-stat-lifecycle-20261123.md)。
+- 2026-11-24 `file.close*` 等待共享文件锁已改为短锁准入、可取消重试并复核 session epoch/handle/file；`session.close` 已进一步在会话级标记 closing/closeMu、轮换 epoch，并在等 `f.mu` 时释放 `s.mu`，真实 RPC/Local 重开与失败重试通过。取得两把锁后的 core 关闭和 reference Close 仍可能不响应 context；`Quiesce` 已改为短锁 mutation barrier，排空已准入写入后逐文件 Sync，不再持 `s.mu` 等待 `f.mu`（见[Quiesce barrier](../../docs/server-quiesce-barrier-20261124.md)）；该回归不证明真实多节点、旧 Writer 或掉电恢复。见[关闭等待](../../docs/server-close-wait-cancellation-20261124.md)、[会话关闭](../../docs/server-session-close-wait-20261124.md)与[生命周期](../../docs/server-stat-lifecycle-20261123.md)。
 
 - 条件 `rename_entry` 若源和目标为同一 inode 且共享文件零引用，旧实现会重复获取源 `f.mu` 自锁；现已修复并经旧代码真实 RPC 超时负控、新代码目标普通/race 验证，仍执行最终 CAS/PathCAS。该回归不证明跨节点网络分区或物理故障；见[记录](../../docs/server-rename-same-inode-20261123.md)。
 

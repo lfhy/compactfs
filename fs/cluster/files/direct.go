@@ -754,8 +754,10 @@ func (s *Server) lookupContent(ctx context.Context, l *writeLease, probe content
 	return directObject{ID: id, Ref: toWire(ref), Existing: true}, nil
 }
 
-// Quiesce blocks control calls and HTTP mutations, drains mutable file owners,
-// then runs capture. The callback may acquire the unified authority barrier.
+// Quiesce blocks new mutating admissions and drains mutable file owners, then
+// flushes every shared file, the filesystem, and runs capture. The callback
+// may acquire the unified authority barrier. Read-only admissions continue
+// while the barrier is installed.
 func (s *Server) Quiesce(ctx context.Context, capture func() error) error {
 	s.namespaceMu.RLock()
 	defer s.namespaceMu.RUnlock()
@@ -771,22 +773,13 @@ func (s *Server) Quiesce(ctx context.Context, capture func() error) error {
 }
 
 func (s *Server) quiesce(ctx context.Context, capture func() error) error {
-	if err := lockContext(ctx, &s.mu); err != nil {
+	release, err := s.beginQuiesce(ctx)
+	if err != nil {
 		return err
 	}
-	defer s.mu.Unlock()
-	if s.closed {
-		return syscall.ESHUTDOWN
-	}
-	for _, f := range s.files {
-		if err := lockContext(ctx, &f.mu); err != nil {
-			return err
-		}
-		err := f.file.Sync(ctx, true)
-		f.mu.Unlock()
-		if err != nil {
-			return err
-		}
+	defer release()
+	if err := s.syncSharedFiles(ctx); err != nil {
+		return err
 	}
 	if s.cfg.FileSystem.HasWriteback() {
 		if err := s.cfg.FileSystem.Sync(ctx); err != nil {

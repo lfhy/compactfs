@@ -174,6 +174,13 @@ type Server struct {
 	wg               sync.WaitGroup
 	releaseWG        sync.WaitGroup
 	closed           bool
+	// quiescing rejects mutating admissions while a capture barrier is
+	// installed. mutationOps counts admissions which continue after Server.mu
+	// is released; quiesceDrained is closed when the last one finishes.
+	// All three fields are protected by Server.mu.
+	quiescing        bool
+	mutationOps      int
+	quiesceDrained   chan struct{}
 	metadataInstance string
 	metadataWatchers map[string]struct{}
 }
@@ -564,6 +571,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if s.closed {
 		return failure(syscall.ESHUTDOWN), nil
 	}
+	if s.blockedByQuiesce(method, q.ReadOnly) {
+		return failure(syscall.EBUSY), nil
+	}
 	if v, ok := s.sessions[q.Session]; ok && v.principal != p.ID {
 		return failure(syscall.EACCES), nil
 	} else if ok && v.closing {
@@ -933,6 +943,12 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 }
 
 func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
+	counted := false
+	defer func() {
+		if counted {
+			s.endMutation()
+		}
+	}()
 	if s.cfg.Gate != nil {
 		if err := s.cfg.Gate(r.Context()); err != nil {
 			http.Error(w, "authority unavailable", http.StatusServiceUnavailable)
@@ -944,7 +960,12 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t := s.plans[id]
+	quiesced := t != nil && t.plan.Operation == "file.write" && s.quiescing
 	s.mu.Unlock()
+	if quiesced {
+		http.Error(w, "volume quiescing; retry the transfer", http.StatusServiceUnavailable)
+		return
+	}
 	if t == nil {
 		http.Error(w, "unknown or consumed plan", http.StatusNotFound)
 		return
@@ -996,6 +1017,11 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 	if err := lockContext(r.Context(), &s.mu); err != nil {
 		return
 	}
+	if s.quiescing {
+		s.mu.Unlock()
+		http.Error(w, "volume quiescing; retry the transfer", http.StatusServiceUnavailable)
+		return
+	}
 	sessionLive := s.transferSessionLive(t.session)
 	_, handleLive := s.handles[t.handle]
 	if s.closed || s.plans[id] != t || !sessionLive || !handleLive || s.liveLease(t.file) || t.file.writeEpoch != t.writeEpoch {
@@ -1019,6 +1045,11 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 	if err := lockContext(r.Context(), &s.mu); err != nil {
 		return
 	}
+	if s.quiescing {
+		s.mu.Unlock()
+		http.Error(w, "volume quiescing; retry the transfer", http.StatusServiceUnavailable)
+		return
+	}
 	sessionLive = s.transferSessionLive(t.session)
 	_, handleLive = s.handles[t.handle]
 	if s.closed || s.plans[id] != t || !sessionLive || !handleLive || s.liveLease(t.file) || t.file.writeEpoch != t.writeEpoch {
@@ -1030,6 +1061,15 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "plan revoked", http.StatusGone)
 		return
 	}
+	// The body write executes after s.mu is released. Account for it so a
+	// quiesce barrier installed after this admission waits for the write and
+	// flushes it before capture.
+	if err := s.beginMutationLocked(); err != nil {
+		s.mu.Unlock()
+		http.Error(w, "volume quiescing; retry the transfer", http.StatusServiceUnavailable)
+		return
+	}
+	counted = true
 	if err := lockContext(r.Context(), &t.file.mu); err != nil {
 		s.mu.Unlock()
 		return
