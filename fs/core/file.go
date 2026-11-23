@@ -43,7 +43,33 @@ func (f *FileSystem) OpenFile(ctx context.Context, parent uint64, name string) (
 	return &File{h: h}, nil
 }
 
-// CreateFile creates a sparse file: unwritten ranges do not allocate chunks.
+// registerOpenLocked publishes one handle while topologyMu is held for reading.
+// The write-side topology lock cannot remove or reap the inode until refs is
+// visible. A newly created inode cannot already have a different cached name,
+// but an earlier open of a concurrently published entry may have registered the
+// same handle.
+func (f *FileSystem) registerOpenLocked(inode uint64, name string) *File {
+	f.openMu.Lock()
+	defer f.openMu.Unlock()
+	if f.openHandles == nil {
+		f.openHandles = make(map[uint64]*Handle)
+	}
+	h := f.openHandles[inode]
+	if h == nil {
+		h = &Handle{fs: f, inode: inode, name: name}
+		f.openHandleCount.Add(1)
+		f.openHandles[inode] = h
+	}
+	h.refs++
+	return &File{h: h}
+}
+
+// CreateFile creates a sparse file and publishes its first open handle as one
+// topology operation. Holding topologyMu for reading from before the dentry is
+// committed through handle registration prevents rename, unlink or inode
+// removal from splitting a create into a committed name followed by a failed
+// name lookup. Other opens may proceed concurrently; only topology writers
+// wait for this short metadata transaction.
 func (f *FileSystem) CreateFile(ctx context.Context, parent uint64, name string, size int64) (*File, error) {
 	if size < 0 {
 		return nil, syscall.EINVAL
@@ -51,6 +77,8 @@ func (f *FileSystem) CreateFile(ctx context.Context, parent uint64, name string,
 	if err := f.checkFileSize(size); err != nil {
 		return nil, err
 	}
+	f.topologyMu.RLock()
+	defer f.topologyMu.RUnlock()
 	entry, err := f.namespace.Create(ctx, parent, name, meta.KindFile, 0o600, 0, 0)
 	if err != nil {
 		return nil, err
@@ -65,7 +93,7 @@ func (f *FileSystem) CreateFile(ctx context.Context, parent uint64, name string,
 		f.quota.Reconcile(f.namespace.Snapshot())
 		return nil, err
 	}
-	return f.OpenFile(ctx, parent, name)
+	return f.registerOpenLocked(entry.Inode, name), nil
 }
 
 func (f *File) Inode() uint64 { return f.h.inode }

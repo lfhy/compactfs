@@ -185,9 +185,9 @@ type Server struct {
 	quiescing      bool
 	mutationOps    int
 	quiesceDrained chan struct{}
-	// pendingHandles reserves handle budget for an open whose core OpenData is
-	// running after Server.mu is released. It is protected by Server.mu and is
-	// included in every handle/reference admission check.
+	// pendingHandles reserves handle budget for an open or create_data whose
+	// core DataFile call is running after Server.mu is released. It is protected
+	// by Server.mu and is included in every handle/reference admission check.
 	pendingHandles   int
 	metadataInstance string
 	metadataWatchers map[string]struct{}
@@ -605,6 +605,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if linkOperation(method) {
 		return s.handleLink(ctx, p, q)
 	}
+	if createDataOperation(method) {
+		return s.handleCreateData(ctx, p, q)
+	}
 	if openOperation(method) {
 		return s.handleOpen(ctx, p, q)
 	}
@@ -784,51 +787,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 			return failure(versioned.RenameEntryCAS(ctx, q.Parent, q.Name, q.NewParent, q.NewName, *q.SourceExpected, *q.Expected)), nil
 		}
 		return failure(fs.RenameEntryFlags(ctx, q.Parent, q.Name, q.NewParent, q.NewName, q.RenameFlags)), nil
-	case "create_data":
-		if len(s.handles)+len(s.references)+s.pendingHandles >= s.cfg.MaxHandles {
-			return failure(syscall.EMFILE), nil
-		}
-		data, err := fs.CreateData(ctx, q.Parent, q.Name, q.Size)
-		if err != nil {
-			return failure(err), nil
-		}
-		inode := data.Inode()
-		// Allocate the handle identity before publishing the shared file. A
-		// random-source failure must not leave a zero-reference entry in files.
-		id, err := cluster.NewSecret()
-		if err != nil {
-			_ = data.CloseLocal(ctx)
-			return failure(err), nil
-		}
-		f := s.files[inode]
-		if f == nil {
-			if len(s.files) >= s.cfg.MaxHandles {
-				for oldID, old := range s.files {
-					if old.refs == 0 && !old.retiring {
-						old.mu.Lock()
-						e := old.file.CloseLocal(ctx)
-						old.mu.Unlock()
-						if e == nil {
-							delete(s.files, oldID)
-							break
-						}
-					}
-				}
-				if len(s.files) >= s.cfg.MaxHandles {
-					if data != nil {
-						_ = data.CloseLocal(ctx)
-					}
-					return failure(syscall.EMFILE), nil
-				}
-			}
-			f = &sharedFile{file: data}
-			s.files[inode] = f
-		} else {
-			_ = data.CloseLocal(ctx)
-		}
-		s.handles[id] = remoteHandle{f, p.ID, q.Session}
-		f.refs++
-		return reply{Handle: id, Entry: meta.Entry{Inode: inode}}, nil
 	case "remove":
 		if s.retiringFileLocked(q.Inode) {
 			return failure(syscall.EAGAIN), nil

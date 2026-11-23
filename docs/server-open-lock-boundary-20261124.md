@@ -7,8 +7,7 @@ Quiesce 和关闭代次准入，随后在锁外打开真实 DataFile，最终用
 handle。一个正在打开的 inode 不会再因为 core 拓扑/namespace 等待而阻塞无关
 lookup、create 或 create_data。
 
-`create_data` 仍保持原有长锁路径；它不是本步的一部分。本步也不改变 direct lease、
-Raft/Authority 提交或持久 handle 所有权语义。
+`create_data` 当时仍保持原有长锁路径；后续已由[create_data 锁边界](server-create-data-lock-boundary-20261124.md)单独改造，本记录其余结论不变。本步不改变 direct lease、Raft/Authority 提交或持久 handle 所有权语义。
 
 ## 准入与发布
 

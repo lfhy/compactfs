@@ -32,19 +32,7 @@ func (f *FileSystem) Open(inode uint64) (*Handle, error) {
 	if err := regularFileError(entry.Kind); err != nil {
 		return nil, err
 	}
-	f.openMu.Lock()
-	defer f.openMu.Unlock()
-	if f.openHandles == nil {
-		f.openHandles = make(map[uint64]*Handle)
-	}
-	h := f.openHandles[inode]
-	if h == nil {
-		h = &Handle{fs: f, inode: inode, name: entry.Name}
-		f.openHandleCount.Add(1)
-		f.openHandles[inode] = h
-	}
-	h.refs++
-	return h, nil
+	return f.registerOpenLocked(inode, entry.Name).h, nil
 }
 
 func (f *FileSystem) HasWriteback() bool { return f.staging != nil }

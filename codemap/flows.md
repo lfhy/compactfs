@@ -356,7 +356,7 @@ WithHistory backend 写入：同 inode gate → 排空既有 raw → 同步操�
 
 硬链接：Link(inode,parent,name) → 同事务追加 dentry → 派生 Nlink，不复制 chunk。Unlink/RenameEntry 指定实际源名字；其他链接继续使用同一 inode，最后链接消失且没有 owner 才释放逻辑 quota 并退休引用；已有打开者保留 Nlink=0 的持久 orphan。一个 core 内各次 Open 共享 Handle 的可变 I/O 状态，File 的关闭状态各自独立；Release 后仍有任务时保留 Handle 到完成。完整元数据备份保存全部 Dentries，不能从 canonical Parent/Name 推导别名。
 
-最后链接删除/覆盖：topologyMu 内查目标及文件/目录 owner → 有 owner 时同事务移除 dentry 并写 orphan marker（inode→最后历史绝对路径），保留 inode/chunks/quota；旧 FD 按同一 inode 继续工作。最后 Close 成功归还 owner 后最终 ReapOrphan；异步 Release 的 jobs 完成后由按需单 reaper 回收。零引用的既有在途任务仍在拓扑/registry 锁外排空并重查，排空失败保留名字。Reap 不操作旧 dentry，防止破坏复用名字；raw pin 仍须原 metadata 屏障后解除。启动先恢复 journal，再清理上个进程的无主 orphan；备份/引用扫描包含 orphan 数据。Open 注册使用同一拓扑门禁，Close 仍扫描异步错误。
+最后链接删除/覆盖：topologyMu 内查目标及文件/目录 owner → 有 owner 时同事务移除 dentry 并写 orphan marker（inode→最后历史绝对路径），保留 inode/chunks/quota；旧 FD 按同一 inode 继续工作。最后 Close 成功归还 owner 后最终 ReapOrphan；异步 Release 的 jobs 完成后由按需单 reaper 回收。零引用的既有在途任务仍在拓扑/registry 锁外排空并重查，排空失败保留名字。Reap 不操作旧 dentry，防止破坏复用名字；raw pin 仍须原 metadata 屏障后解除。启动先恢复 journal，再清理上个进程的无主 orphan；备份/引用扫描包含 orphan 数据。Open 注册使用同一拓扑门禁；CreateFile 从 dentry 提交前持有该读门禁到首个 Handle 可见，拓扑写者不能把 create+open 拆分；Close 仍扫描异步错误。
 
 renameat2：Access.RenameEntryFlags → 按已认证 namespace 的 rename_entry（远端）→ core 门禁/可选历史 → meta 单条拓扑事务。NoReplace 检查已有目标并返回 EEXIST；Exchange 同时交换两个 dentry 与所选 canonical 属性，不动数据引用、orphan 或配额，双方向目录环返回 EINVAL。两侧在途 direct lease 阻止远端交换，FUSE 仅在成功后更新内核 dentry 缓存。Afero 标准 Rename 仍使用 flags=0，blk 不提供路径重命名。
 

@@ -112,7 +112,7 @@ func (s *Server) handleOpen(ctx context.Context, p cluster.Principal, q request)
 			if err := lockContext(ctx, &s.mu); err != nil {
 				return nil, err
 			}
-			if refusal := s.openAdmissionRefusalLocked(p, q, epoch); refusal != 0 {
+			if refusal := s.dataHandleAdmissionRefusalLocked(p, q, epoch); refusal != 0 {
 				s.mu.Unlock()
 				return failure(refusal), nil
 			}
@@ -140,7 +140,7 @@ func (s *Server) handleOpen(ctx context.Context, p cluster.Principal, q request)
 		if err := lockContext(ctx, &s.mu); err != nil {
 			return nil, err
 		}
-		if refusal := s.openAdmissionRefusalLocked(p, q, epoch); refusal != 0 {
+		if refusal := s.dataHandleAdmissionRefusalLocked(p, q, epoch); refusal != 0 {
 			s.mu.Unlock()
 			return failure(refusal), nil
 		}
@@ -164,7 +164,7 @@ func (s *Server) handleOpen(ctx context.Context, p cluster.Principal, q request)
 			cleanupOpenedData(ctx, data)
 			return nil, err
 		}
-		if refusal := s.openAdmissionRefusalLocked(p, q, epoch); refusal != 0 {
+		if refusal := s.dataHandleAdmissionRefusalLocked(p, q, epoch); refusal != 0 {
 			s.mu.Unlock()
 			cleanupOpenedData(ctx, data)
 			return failure(refusal), nil
@@ -204,11 +204,12 @@ func (s *Server) handleOpen(ctx context.Context, p cluster.Principal, q request)
 	}
 }
 
-// openAdmissionRefusalLocked revalidates an already admitted open after it has
-// released Server.mu. Quiescing is deliberately not a refusal: the mutation pin
-// makes the capture wait for this operation, and publishing the shared file
-// before endMutation keeps it in the final sync snapshot.
-func (s *Server) openAdmissionRefusalLocked(p cluster.Principal, q request, epoch *sessionEpoch) syscall.Errno {
+// dataHandleAdmissionRefusalLocked revalidates an already admitted open or
+// create_data after it has released Server.mu. Quiescing is deliberately not a
+// refusal: the mutation pin makes the capture wait for this operation, and
+// publishing the shared file before endMutation keeps it in the final sync
+// snapshot.
+func (s *Server) dataHandleAdmissionRefusalLocked(p cluster.Principal, q request, epoch *sessionEpoch) syscall.Errno {
 	if s.closed {
 		return syscall.ESHUTDOWN
 	}

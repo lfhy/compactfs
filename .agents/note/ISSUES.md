@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-24 `create_data` 已移出长 `Server.mu` 并有真实 WebSocket/Local 回归；这只关闭创建路径的状态锁边界。`remove`/`rename`/`rename_entry`/`unlink` 仍可能持 `s.mu` 跨 core/Store/Authority 或 `CloseLocal`，direct begin/append/commit、session close/Quiesce、全局同步和 Store/Raft 提交仍保留原门禁。并发 open/create_data 共用 shared file 的单机测试也不等于跨主机、网络分区、Raft fencing 或掉电证据。core create+open 回归已用移除 topology read gate 的反向实验证明非假 PASS；仍是 memory engine，不是端到端 WebSocket 故障矩阵。post-core 取消或迟到发布若 `CloseLocal` 失败，服务端不伪成功且预算/表项归零，但未发布 DataFile 没有可重试/持久化清理所有权，适配器底层句柄可能保留；调用方不能自动重放 create。
+
 - 2026-11-24 `/data1/models` 已迁移为指向 disk2 归档的 symlink，不是物理擦除；disk2 故障会使该路径不可用，archive 与 restore 各自都是数据所有者。当前扫描只证明当前 PID namespace 与挂载视图中没有可见引用，且此前普通 `find`/`du` 可能改变 atime；不能把这些边界扩大成“无活动写者”或“全程零元数据影响”。恢复必须先停写并重验固定清单 SHA `3fc5892c…` 与 manifest SHA `2f492011…`。详见[迁移记录](../../docs/data1-cleanup-20261124e-report.md)。
 
 - 2026-11-24 `direct.read` 与缓存 inode 的 `setattr` 已证明核心读快照/引用解析/签名和属性修改不再阻塞 `Server.mu`；这只解决两个读取或单文件等待边界，不代表无缓存 `setattr`、`direct.begin/append/commit`、per-lease 控制、Store/Raft 提交、create/open/remove/rename 或写入吞吐已并发化。无缓存 inode 的 `setattr` 仍按原路径与命名空间变更串行；`direct.begin/append` 仍必须在 `Server.mu` 下修改 lease map、plan table 与 write epoch；响应取消也不撤回已经入队的持久 lease。真实跨节点 Store 延迟、`Store` 故障和区间写 fencing 仍未由这些测试覆盖。
