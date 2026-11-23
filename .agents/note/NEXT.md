@@ -1,14 +1,16 @@
 # 恢复与下一步
 
+- 2026-11-24 `utils/hashicorpraft` adapter 已通过独立复审并提交，下一步不是直接替换生产 Raft，而是先定义 Authority 命令与 snapshot payload 的稳定版本/迁移/回滚，再把 namespace、placement、writerlease participants 接成确定性 FSM；之后必须用真实独立进程覆盖生产启动、leader kill、follower 追赶、snapshot 安装、日志损坏和 watermark。动态 membership、TLS/ACL、source-neutral 旧 weighted journal 迁移仍为硬前置。
+
 - 2026-11-24 `inode.release` 的状态锁边界已完成并单独验证。下一步继续审查 `Server.handle` 仍跨 core/Store/Authority 持 `s.mu` 的 mutation 路径；`inode.retain` 正由独立工作继续，未完成前不得混入 release 提交。core reference Close 与取锁后的关闭仍不可取消，也不构成多节点 fencing 证据。
 
-- 2026-11-24 old/current 单 Writer 对比的 provenance 工具已加固并通过 Python 41+58 项测试。下一步必须从 clean HEAD 用纳秒 producer 做正式 3×3，并独立验证 coordinator、raw 和 retained client；在此之前历史 `INCOMPLETE` 不变，也不得引用旧吞吐数字。当前代码优先项仍是 `utils/hashicorpraft` must-fix 和 files 包状态锁边界。
+- 2026-11-24 old/current 单 Writer 对比的 provenance 工具已加固并通过 Python 41+58 项测试。下一步必须从 clean HEAD 用纳秒 producer 做正式 3×3，并独立验证 coordinator、raw 和 retained client；在此之前历史 `INCOMPLETE` 不变，也不得引用旧吞吐数字。当前代码优先项是 files 包状态锁边界与 Authority FSM 接线。
 
-- 2026-11-24 `setattr` 缓存命中路径的状态锁边界已完成。下一步继续审查 `Server.handle` 中无缓存 inode 的 `setattr` 与 namespace remove/rename 的串行边界，以及其他仍持 `s.mu` 跨核心调用的方法；`remove/rename/create/open/unlink` 及 Store/Raft 提交路径仍是全局串行热点。HashiCorp adapter 存在独立审查确认的 must-fix（shutdown 前已提交提案的确定性错误、状态丢失静默 re-bootstrap、restore 失败未 poison），修复前不得提交。
+- 2026-11-24 `setattr` 缓存命中路径的状态锁边界已完成。下一步继续审查 `Server.handle` 中无缓存 inode 的 `setattr` 与 namespace remove/rename 的串行边界，以及其他仍持 `s.mu` 跨核心调用的方法；`remove/rename/create/open/unlink` 及 Store/Raft 提交路径仍是全局串行热点。HashiCorp adapter 的独立审查项已修复并单独提交，下一步做 Authority FSM 接线。
 
-- 2026-11-24 `direct.read` 状态锁边界已完成。下一步继续审查 `Server.handle` 中仍跨越 Store/Data/Sync 的 per-lease 写控制路径；`direct.begin/append` 因 lease map、plan table 与 write epoch 必须保持状态门禁，不能用读路径的短锁方案直接搬移。HashiCorp adapter 仍须先清理独立审查项并单独提交，之后再做 Authority FSM 接线。
+- 2026-11-24 `direct.read` 状态锁边界已完成。下一步继续审查 `Server.handle` 中仍跨越 Store/Data/Sync 的 per-lease 写控制路径；`direct.begin/append` 因 lease map、plan table 与 write epoch 必须保持状态门禁，不能用读路径的短锁方案直接搬移。HashiCorp adapter 已单独提交，下一步做 Authority FSM 接线。
 
-- 2026-11-24 小载荷 100k evidence 已完成并明确标记 `INCOMPLETE`；不得把 producer success 或数值重建升级为性能/持久化资格。下一步等待并审查 `utils/hashicorpraft`，随后从 clean HEAD 完成版本化 HashiCorp Authority 接线、真实独立进程故障矩阵和另一次身份独立的当前份 benchmark；1M 只在资源门禁满足时单独运行。
+- 2026-11-24 小载荷 100k evidence 已完成并明确标记 `INCOMPLETE`；不得把 producer success 或数值重建升级为性能/持久化资格。下一步从 clean HEAD 完成版本化 HashiCorp Authority 接线、真实独立进程故障矩阵和另一次身份独立的当前份 benchmark；1M 只在资源门禁满足时单独运行。
 
 - 2026-11-24 全局 filesystem-sync barrier 已通过目标/race/整仓门禁。下一步继续只读审计 `sync_metadata` 的状态锁边界，若发现可独立修复的长时间核心调用，按同一 mutation-barrier/失败回滚原则单独实现；不得把全局 Sync 完成误写成跨节点 fencing 或 backend 持久化语义变化。
 
@@ -18,11 +20,11 @@
 
 - 2026-11-24 `metadata.changes` journal read 已从 `s.mu` 移出并完成真实长轮询回归。下一步接续 `utils/raftstore` 的版本化 HashiCorp engine，等待 100k evidence 自然结束；`/data1` 只读审计确认当前没有无需用户决策即可删除的 >100MiB 根，AI 三根合计约108GB需明确授权后才能可恢复迁移。
 
-- 2026-11-24 RAID/EC 八布局已在 clean `9c9b16d` 真实 PASS，且 `9c9b16d..95d8585` 对 Array/backend/chunk/runner 产品路径无 diff，矩阵第12项已回填。剩余工作是 generation/epoch 解决未确认写可见性、双成员 rebuild、全布局压缩/去重、物理盘/跨机与 metadata backup 交互；任何 Array/格式/runner 变化都要求重跑。下一步仍先完成 HashiCorp adapter must-fix，再做 Authority FSM 接线和全仓门禁。
+- 2026-11-24 RAID/EC 八布局已在 clean `9c9b16d` 真实 PASS，且 `9c9b16d..95d8585` 对 Array/backend/chunk/runner 产品路径无 diff，矩阵第12项已回填。剩余工作是 generation/epoch 解决未确认写可见性、双成员 rebuild、全布局压缩/去重、物理盘/跨机与 metadata backup 交互；任何 Array/格式/runner 变化都要求重跑。下一步从已提交 HashiCorp adapter 做 Authority FSM 接线和全仓门禁。
 
 - 2026-11-24 下一步把 `utils/raftstore` 从持久化原语推进为显式版本化的 `hashicorp-raft-v1` engine：先在隔离目录持久 engine ID/format，复用现有 Authority Apply 边界接 FSM，并让读取 weighted journal 或反向打开新 store 全部 fail closed。必须补齐 source-neutral 离线迁移和回滚测试，再启动三/五独立进程 TCP 集群验证 term/log/commit/applied/snapshot/compaction/membership 与 leader 故障；当前同进程三节点测试和 SIGKILL store 测试都不够资格。
 
-- 2026-11-24 历史入口 `34319c7` 的后续串行工作已完成：Array 混合 tombstone fail-closed、`/data1` 分批归档、HTTP 410→ESTALE、session.close 锁外关闭、Quiesce/metadata-sync barrier、RAID/EC 八布局 `9c9b16d` 和后续 `direct.read`/`setattr` 短锁均已提交。当前优先项改为修复 `utils/hashicorpraft` 审查确认的 must-fix，再接生产 Authority；100k evidence 已结束且资格为 `INCOMPLETE`，不能回填为性能 PASS。
+- 2026-11-24 历史入口 `34319c7` 的后续串行工作已完成：Array 混合 tombstone fail-closed、`/data1` 分批归档、HTTP 410→ESTALE、session.close 锁外关闭、Quiesce/metadata-sync barrier、RAID/EC 八布局 `9c9b16d`、后续 `direct.read`/`setattr` 短锁及 `utils/hashicorpraft` adapter 均已提交。当前优先项是接生产 Authority FSM；100k evidence 已结束且资格为 `INCOMPLETE`，不能回填为性能 PASS。
 
 - `TestMetadataReplicaServerAuthenticatedStreamCancelAndReopen` 的 2026-11-23 单次时序失败未复现：精确测试 `-count=300` 与整个 `TestMetadataReplica` 族 `-count=50` 均 PASS（4.835 s / 2.140 s）。仍保留为低概率观察，不删除断言。
 

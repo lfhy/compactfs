@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 已新增独立 `utils/hashicorpraft` v1 适配器：复用纯 Go `utils/raftstore` 与上游 HashiCorp Raft v1.8.0，持久 identity、`initializing/complete` bootstrap 完成围栏、静态 voter 校验、带 engine/cluster/index/term/长度/SHA-256 envelope 的 snapshot、Apply/Capture/Restore callback 与单次 Node 生命周期。五类 must-fix 已关闭：shutdown 已接受提案返回 `ErrIndeterminate`、snapshot-only 完整状态可恢复、term=1 半 bootstrap 可安全复位、Restore callback 失败 poison FSM/Node、snapshot 断言只统计直接子目录。真实三独立 Linux 子进程 loopback TCP 选主、leader `SIGKILL`、重启追赶及单节点 snapshot SIGKILL 恢复通过；目标普通/race/vet、Darwin/Windows 交叉构建与 Pure Go build 通过。它**尚未接入生产 Authority/Meta**，无动态 membership/TLS/source-neutral migration；见[设计记录](../../docs/hashicorp-raft-engine-20261124.md)。
+
 - 2026-11-24 远端 `inode.release` 已移出长 `Server.mu`：短锁完成 closed/quiesce/session/handle/reference 准入并计入 mutation，锁外关闭只保留 metadata owner 的 core reference；成功后才删除 map，失败与取消保留可重试，未知 handle 不创建 session。真实 WebSocket/Local 测试覆盖无关 Create/Lookup 进展、取消后重试、Quiesce 排空/拒绝与 mutation pin 清零；目标 `-count=3` 0.348s、race `-count=5` 1.728s、files 包 8.116s 通过。core Close 本身仍不可取消，客户端 release 的元数据缓存失效边界未改变。见[锁边界](../../docs/server-inode-release-lock-boundary-20261124.md)。
 
 - 2026-11-24 旧/当前单 Writer 对比工具已加固：新运行的 coordinator 发布纳秒时间、文件 SHA/cwd/argv，保留 current client ELF；verifier 将 argv 绑定 source/work root/output/矩阵/环境，并要求 coordinator 与固定 current source 一致。Python 41+58 项临时目录测试通过；这只服务未来重跑，不升级历史 3×3 `INCOMPLETE`。见[加固记录](../../docs/old-singlewriter-provenance-hardening-20261124.md)。
