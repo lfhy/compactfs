@@ -589,6 +589,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if blockGeometryOperation(method) {
 		return s.handleBlockGeometry(ctx, p, q)
 	}
+	if linkOperation(method) {
+		return s.handleLink(ctx, p, q)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -608,14 +611,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	s.touchSession(q.Session, p.ID)
 	fs := s.cfg.FileSystem
 	switch method {
-	case "link":
-		if f := s.files[q.Inode]; f != nil && s.liveLease(f) {
-			return failure(syscall.EAGAIN), nil
-		}
-		e, err := fs.Link(ctx, q.Inode, q.Parent, q.Name)
-		r := failure(err)
-		r.Entry = stripEntry(e)
-		return r, nil
 	case "unlink":
 		if err := q.UnlinkKind.Validate(); err != nil {
 			return failure(err), nil

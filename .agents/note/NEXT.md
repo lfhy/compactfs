@@ -1,6 +1,8 @@
 # 恢复与下一步
 
-- 2026-11-24 `block.geometry` 状态锁边界已完成（未提交）。下一步继续审查 `Server.handle` 中仍跨 core/Store/Authority 持 `s.mu` 的 mutation（`link`、open/remove/rename/unlink 等）；direct begin/append/commit、session close/Quiesce、全局同步与 Store/Raft 提交保持原门禁。共享 worktree 现有未完成的 `fs/cluster/authority/snapshot_image.go` 与其重复 `decodeSnapshotJournal` 会阻断 authority 依赖者（含 files 包）和整仓测试；本步 files/整仓门禁取自 `git archive HEAD` 干净副本，Root 复核前不要引用共享树整仓结果。
+- 2026-11-24 `link` 状态锁边界已完成（未提交）。下一步继续审查 `Server.handle` 中仍跨 core 持 `s.mu` 的 `remove`/`rename`/`unlink`/`rename_entry` 与 open/create_data：`remove`/`rename` 需先解决共享文件 `f.mu`+`CloseLocal` 的所有权和锁序，open/create_data 需要 pending handle 预占；不能用 link/xattr 模板直接搬移。共享 worktree 的 authority snapshot 改动仍在进行，本步干净证据来自 `git archive 3a8e8d0` 叠加。
+
+- 2026-11-24 `block.geometry` 状态锁边界已完成并提交为 `3a8e8d0`。下一步继续审查 `Server.handle` 中仍跨 core/Store/Authority 持 `s.mu` 的 mutation（`link`、open/remove/rename/unlink 等）；direct begin/append/commit、session close/Quiesce、全局同步与 Store/Raft 提交保持原门禁。
 
 - 2026-11-24 `/data1/models` 已可恢复迁移到 disk2，archive/restore 双份验证通过且不得删除；下一步若继续清理，必须先由活动服务所有者停服并确认，不能仅凭目录名或空 fd 扫描迁移 `datanext2`、`tiered-vgpu`、jcache、media-gateway 或 FPGA/QZ。恢复模型根前须停写、验证固定清单/manifest/archive，再原子替换 symlink。
 
