@@ -68,8 +68,22 @@ DROP_WRITES_SAFE_RESET_BLOCKER = "drop-writes reset implementation is not enable
 DROP_WRITES_PROOF_INCOMPLETE = "drop-writes reset proof is missing or incomplete"
 ACTIVE_WORKLOAD_MARKERS = (
     "benchmark-multiwriter.py",
+    "compare-old-singlewriter.py",
+    "compactfs-legacy-singlewriter",
+    "compactfs-multiwriter-client",
     "verify-native-block-fsync.py",
     "verify-authority-block-fsync.py",
+    "verify-vm-powerloss.py",
+    "verify-nbd-e2e.py",
+    "verify-arrays-multiwriter.py",
+    "verify-gateway-cluster.py",
+    "verify-weighted-cluster.py",
+    "verify-eventual-cluster.py",
+    "verify-cluster-ha.py",
+    "verify-crosshost-maintenance.py",
+    "verify-xfstests.py",
+    "profile-multiwriter.py",
+    "profile-cache.py",
     "xfstests/check",
     "cap1m",
 )
@@ -570,6 +584,35 @@ def process_argv(pid, limit=4096):
 def process_gone(pid, start_ticks):
     current = process_info(pid)
     return current is None or current["start_ticks"] != start_ticks
+
+
+def ancestor_pids(pid=None):
+    """Return this process and its launch ancestry.
+
+    A shell wrapper commonly carries the runner command in its argv.  It is
+    not a concurrent workload, so preflight must skip it while still rejecting
+    an independently launched second benchmark or block-fault process.
+    """
+    current = os.getpid() if pid is None else int(pid)
+    ancestors = set()
+    while current > 1 and current not in ancestors:
+        ancestors.add(current)
+        info = process_info(current)
+        if info is None:
+            break
+        current = info["ppid"]
+    return ancestors
+
+
+def related_workload(pid, argv, exempt_pids):
+    if pid in exempt_pids or not argv:
+        return None
+    joined = " ".join(argv)
+    if "authority-block-fault.test" in joined:
+        return joined
+    if any(marker in joined for marker in ACTIVE_WORKLOAD_MARKERS):
+        return joined
+    return None
 
 
 def stop_owned_process(record, grace=3):
@@ -1687,6 +1730,7 @@ def write_new_content(fd, data):
 
 def preflight_singleton(args):
     errors = []
+    exempt_pids = ancestor_pids()
     try:
         for entry in pathlib.Path(args.work_root).iterdir():
             if RUN_NAME_RE.fullmatch(entry.name):
@@ -1706,11 +1750,9 @@ def preflight_singleton(args):
     for process in pathlib.Path("/proc").iterdir():
         if not process.name.isdigit() or int(process.name) == os.getpid():
             continue
-        argv = process_argv(int(process.name))
-        if not argv:
-            continue
-        joined = " ".join(argv)
-        if "authority-block-fault.test" in joined or any(marker in joined for marker in ACTIVE_WORKLOAD_MARKERS):
+        pid = int(process.name)
+        joined = related_workload(pid, process_argv(pid), exempt_pids)
+        if joined is not None:
             errors.append("active related workload: pid={} argv={}".format(process.name, joined[:512]))
     if errors:
         raise HarnessError("singleton preflight refused execution:\n" + "\n".join(errors))

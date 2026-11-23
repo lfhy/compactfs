@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 Authority 块层 runner 的启动预检已扩展到 old-singlewriter compare/legacy、Multi-Writer client、Native/Authority、VM、NBD、arrays、gateway、weighted、eventual/HA、crosshost、xfstests、profile 与 cap1m 标记；同时跳过 runner 自身及 `/proc` 祖先 shell，避免把启动命令误报为并发负载。新增 19 个 marker 的固定集合回归、祖先豁免和 `related_workload` 检测测试，Python 47 项通过；这仍是启动时一次扫描，不取代串行运行前的人工窗口确认。
+
 - 2026-11-23 Authority 块层 runner 现在拒绝 Go fixture 在 baseline/operation/fault/cold/complete 任一事件报告的非空 `observation_errors`；字段缺失或显式空数组仍兼容，verdict 另记录 `observation_errors_empty`。新增四类事件正/负例与五组件 verdict 反例，Python 44 项通过。该项只补报告门禁；drop-writes sentinel/fault-效力证明、由观测派生的 reset proof、活动 compare/NBD/VM/arrays 预检和独立 report verifier 仍未完成，真实 loop/dm/ext4 仍不能开跑。
 
 - 2026-11-23 独立静态审计发现正式 old-singlewriter verifier 与真实 client 的 mutation 抽查间隔不一致：`rename`、`delete`、`sync_reopen` 的 client 在每个 1024 条操作（含第 0 条）抽查，1k/10k/100k 实际为 1/10/98；verifier 原先把这三类固定期望 1，n=1000 smoke 因此未暴露，而正在运行的正式 10k/100k 会在最终独立验证时被误拒。现已改为 `ceil(scale/1024)`，加入不由被测函数生成期望值的 1/10/98 回归，并更新报告契约与 scripts 指南；Python 26 项通过。正式 benchmark 仍绑定原独立 source，未修改产品代码，尚无最终性能资格。

@@ -316,6 +316,70 @@ class EventStateMachineTest(unittest.TestCase):
                         payload,
                     )
 
+    def test_active_workload_preflight_covers_comparable_runners(self):
+        required = {
+            "benchmark-multiwriter.py",
+            "compare-old-singlewriter.py",
+            "compactfs-legacy-singlewriter",
+            "compactfs-multiwriter-client",
+            "verify-native-block-fsync.py",
+            "verify-authority-block-fsync.py",
+            "verify-vm-powerloss.py",
+            "verify-nbd-e2e.py",
+            "verify-arrays-multiwriter.py",
+            "verify-gateway-cluster.py",
+            "verify-weighted-cluster.py",
+            "verify-eventual-cluster.py",
+            "verify-cluster-ha.py",
+            "verify-crosshost-maintenance.py",
+            "verify-xfstests.py",
+            "profile-multiwriter.py",
+            "profile-cache.py",
+            "xfstests/check",
+            "cap1m",
+        }
+        self.assertTrue(required.issubset(set(RUNNER.ACTIVE_WORKLOAD_MARKERS)))
+
+    def test_active_workload_preflight_skips_runner_ancestry_only(self):
+        ancestors = {100, 200}
+        self.assertIsNone(
+            RUNNER.related_workload(
+                200,
+                ["bash", "-lc", "python3 scripts/verify-authority-block-fsync.py"],
+                ancestors,
+            )
+        )
+        self.assertEqual(
+            RUNNER.related_workload(
+                300,
+                ["python3", "scripts/compare-old-singlewriter.py", "--execute"],
+                ancestors,
+            ),
+            "python3 scripts/compare-old-singlewriter.py --execute",
+        )
+        self.assertEqual(
+            RUNNER.related_workload(
+                400,
+                ["/srv/run/bin/authority-block-fault.test", "--phase", "run"],
+                ancestors,
+            ),
+            "/srv/run/bin/authority-block-fault.test --phase run",
+        )
+
+    def test_ancestor_walk_stops_on_cycles_and_missing_parents(self):
+        original = RUNNER.process_info
+        processes = {
+            50: {"ppid": 60},
+            60: {"ppid": 50},
+        }
+        try:
+            RUNNER.process_info = lambda pid: processes.get(pid)
+            self.assertEqual(RUNNER.ancestor_pids(50), {50, 60})
+            RUNNER.process_info = lambda pid: None
+            self.assertEqual(RUNNER.ancestor_pids(70), {70})
+        finally:
+            RUNNER.process_info = original
+
     def test_nonempty_observation_errors_fail_every_test_event(self):
         token = "c" * 32
         for event in (
