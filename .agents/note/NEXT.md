@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 `/data1` 已回收唯一可停用的大型 xfstests 草稿，`/data1` 剩余约 2.174 TB 的主体仍是活动 `datanext2`/`tiered-vgpu` 与受保护模型/FPGA/jcache/media 数据。下一步若还要显著降占用，只能由对应服务所有者停服并批准迁移目标；不得直接删除 archive/restore，也不得把该 1.38 GB 释放外推为 `/data1` 已清空。
+
 - 2026-11-24 `utils/hashicorpraft` adapter 已通过独立复审并提交，下一步不是直接替换生产 Raft，而是先定义 Authority 命令与 snapshot payload 的稳定版本/迁移/回滚，再把 namespace、placement、writerlease participants 接成确定性 FSM；之后必须用真实独立进程覆盖生产启动、leader kill、follower 追赶、snapshot 安装、日志损坏和 watermark。动态 membership、TLS/ACL、source-neutral 旧 weighted journal 迁移仍为硬前置。
 
 - 2026-11-24 `inode.release` 的状态锁边界已完成并单独验证。下一步继续审查 `Server.handle` 仍跨 core/Store/Authority 持 `s.mu` 的 mutation 路径；`inode.retain` 正由独立工作继续，未完成前不得混入 release 提交。core reference Close 与取锁后的关闭仍不可取消，也不构成多节点 fencing 证据。
