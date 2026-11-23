@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 `/data1` 已完成用户要求的第二批可恢复迁移：四个固定根（三个非活动 AI 数据根与 Vitis 库）共 2,213 entries / 108,715,593,111 逻辑字节，复制到 disk1 隔离归档，archive 与独立 non-reflink restore 均按同一 manifest 全量 verify 通过，再按清单 SHA 和 (dev,ino,mode) 删除源树并发布兼容 symlink。`/data1` observed used 减少 104,723,062,784 B（available 等量增加）；活动 datanext2/tiered-vgpu/jcache/media/xfstests/models/FPGA 未触碰。归档与 restore 是数据所有者；见[记录](../../docs/data1-cleanup-20261124b-report.md)。
+
 - 2026-11-24 `/data1` 归档工具已加固并补齐真实回归：scan/copy/remove 拒绝可见嵌套挂载与当前 PID namespace 的 cwd/fd 引用，remove 在 manifest 扫描后及首个 unlink 前复检；scan manifest 改为 0600、fsync 后原子发布且不覆盖；文件复制使用 `O_NOATIME`、保留稀疏空洞并检查源 inode/尺寸/mtime/ctime。15 项 tempfile 回归覆盖全周期、恶意/变化输入、真实 `/proc` 挂载点、no-atime、活动引用、私有 manifest 和稀疏文件。该工具只做可恢复归档，仍需 source quiescence；归档和 restore 是数据所有者。
 
 - 2026-11-24 `metadata.changes` 的首包/截止回复与 25ms RAM hint 均已把本地 journal read 移出 `s.mu`：短锁准入保存精确 session epoch，锁外读取后再次校验 closed、principal、closing 与 epoch，关闭/换代返回 EBADF 且不交付页面。真实 WebSocket + bbolt 回归让首包和 hint 同时阻塞，独立 getattr 仍须在 2s 内完成；旧实现负控失败，新目标全包 7.837s、race 复跑 1.232s。cursor、Authority Gate 和点时 page 语义未变；见[长轮询并发](../../docs/server-metadata-feed-concurrency-20261124.md)。
