@@ -2,7 +2,9 @@
 
 - 2026-11-24 `file.close*` 的共享文件锁等待取消已独立修复并经真实 RPC/持久重开验证。下一步处理 `session.close`/Quiesce 持 `s.mu` 等待 `f.mu` 的取消与全局状态锁边界。
 
-- 本步父提交 `ea6d9be`；Stat、同 inode rename、报告修复、历史覆盖更正及 HTTP 写计划进程内代次均独立处理，并保留 `5098761` 失败证据。下一步修复 Array 不同 tombstone 顺序导致的错误 NotFound，再处理 `file.close*` 服务端等锁取消；保留用户已有四个未提交 benchmark/verifier 文件，不得混入其他提交。
+- 本步父提交 `7460e0a`；Stat、同 inode rename、报告修复、历史覆盖更正、HTTP 写计划进程内代次及 Array 混合 tombstone 均独立处理，并保留 `5098761` 失败证据。下一步处理 `file.close*` 服务端等锁取消及 `TestMetadataReplicaServerAuthenticatedStreamCancelAndReopen` 单次时序失败；保留用户已有 benchmark/verifier 文件和他人未提交 close 工作，不得混入本步。
+
+- `/data1` 当前只有 2026-11-24 顶层只读快照，不允许自动删除；如果用户要实际清理，应先指定/批准明确候选边界，再由 no-atime 工具和完整可恢复归档执行。
 
 - 已启动 disk4 新 100k evidence，路径 `/srv/compactfs-xfs/disk4/cpfs-evidence-small-100k-rrEGv3Xb/`，基线 `db20639`、256 B data / 64 B append；它自然退出前只可报告 RUNNING，续接时从安全解析的 stage 标记检查，不打印日志内身份或完整命令。若退出，核验三件套及 8 个自有节点 PID/starttime 和 8 端口，再记录实际覆盖；失败产物不得重建伪造。它的 100k create/delete/rename/random read 仅 c=32，1M、100k 写/append 与多物理机不在此 profile。
 

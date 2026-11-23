@@ -30,6 +30,11 @@ could not be compared.
   `ErrArrayRecordDivergence`. `Get`, `List`, `Stat`, `Repair`, `Put`,
   `PutImmutable`, and `Delete` do not choose a member order as authority and
   leave the records unchanged.
+- Two distinct tombstone representations also fail closed, including when one
+  is encountered before or after a live record. A later recreation must not
+  let an older tombstone hide the recreated generation merely because it was
+  the first tombstone observed. Repeated copies of the exact partial-Delete
+  tombstone still converge to not-found and remain repairable.
 - `Get` and `List` may still serve a degraded read from agreeing visible
   copies. `Stat`, `Put`, `PutImmutable`, `Delete`, and `Repair` use a strict
   read: any selected member's commit-record `Get` or parse failure is fail
@@ -74,6 +79,41 @@ return 1, and `minlz.Reader.WriteTo` then re-enters `WriteTo` through
 `DecodeConcurrent`. The chunk test passes without that one-CPU affinity. This
 host CPU-affinity finding is not evidence about array correctness and is not a
 substitute for a production minlz fix.
+
+## Later mixed-tombstone and SIGKILL regression
+
+`fs/backend/array_mixed_tombstones_test.go` creates two distinct generations
+and their tombstones through ordinary real `Array` operations on three Local
+members, then replays the saved records in every member order. `Get`, `Stat`,
+`List`, `Repair`, `Put`, `PutImmutable`, and `Delete` must all return the
+divergence sentinel and leave every Local object byte unchanged. A repeated
+matching tombstone still returns `ErrNotFound` and converges through `Repair`.
+
+`fs/backend/array_crash_process_linux_test.go` uses a real child process and
+three or four real Local members for RAID1 and RAID5. The child is paused after
+the primary durable record publication, between record replicas, or between
+part deletions and is then killed with SIGKILL by its parent. A new instance
+reopens the files, rejects mutation while the stopped writer's owner marker is
+present, and exposes the divergent records. Recovery is deliberately offline:
+the test verifies the complete selected generation, removes the marker with an
+exact fingerprint, publishes the selected record bytes to every member, repairs,
+and reads the result after another reopen. The partial-delete case verifies
+that a surviving tombstone never resurrects data and that a retry cleans the
+remaining parts.
+
+The test distinguishes an intentionally killed child from physical power loss
+or a controller/filesystem that returns incorrect bytes. It does not prove
+automatic recovery, online owner takeover, mixed-version safety, or that an old
+binary honors the marker.
+
+On 2026-11-23 the focused ordinary test passed five times and `fs/backend` race
+passed in the isolated `f66f46f` clone. The negative control with only the new
+mixed-tombstone test on unmodified `f66f46f` failed as expected because five
+member orders accepted a divergent tombstone and returned not-found. A full
+isolated `go test ./...` also encountered unrelated existing timing failures
+(`TestMetadataReplicaServerAuthenticatedStreamCancelAndReopen` and
+`TestPUTCancelDuringPublicationKeepsProtectedIntent`); they are retained as
+known test/interaction issues rather than rewritten as a PASS.
 
 ## Remaining limits
 

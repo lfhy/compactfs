@@ -4,6 +4,10 @@
 
 2026-11-23 [HTTP 写代次](server-http-write-epoch-20261123.md)只覆盖单文件服务进程内 direct lease 更替；真实独立 writer 子进程、三 Local Data 和正常重开回归不等于跨 leader 持久 fencing，也不代表故障或性能验收。
 
+2026-11-23 Array 的混合 tombstone 顺序已进一步 fail closed，并新增 RAID1/RAID5 真实子进程 SIGKILL 边界回归；它验证停写后人工选择完整 record 的离线恢复，不证明物理掉电、自动恢复或旧 Writer 互操作。详见[Array record ordering](array-record-ordering-fail-closed-20261123.md)。
+
+2026-11-24 `/data1` 只做了顶层只读安全快照：[快照](data1-top-level-safety-snapshot-20261124.md)记录 424 个顶层项、磁盘可用空间和活动 `/proc` 引用；没有递归遍历、复制、迁移或删除，也不构成清理授权。任何后续候选仍须按 no-atime、完整校验与可恢复归档流程逐根批准。
+
 2026-11-23 [Raft 上游补充核查](raft-engine-maturity-audit-20261123.md)记录官方 release/许可证、Go 版本和持久化接口：etcd Raft v3.7.0 与 HashiCorp raft-boltdb/v2 v2.4.2 均要求 Go 1.26，不能无声提高本仓库 Go 1.25 下限；纯 Go 构建、组合兼容和性能 A/B 均未验证，上游引擎仍未集成。
 
 2026-11-23 条件同 inode rename 的零引用文件锁自锁已修复：[回归](server-rename-same-inode-20261123.md)包含旧版真实 RPC 子进程超时负控与新版本最终 CAS/PathCAS、错误版本、受控失败重试；这不等于跨节点故障验收。
