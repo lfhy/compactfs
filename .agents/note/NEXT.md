@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 `setattr` 缓存命中路径的状态锁边界已完成。下一步继续审查 `Server.handle` 中无缓存 inode 的 `setattr` 与 namespace remove/rename 的串行边界，以及其他仍持 `s.mu` 跨核心调用的方法；`remove/rename/create/open/unlink` 及 Store/Raft 提交路径仍是全局串行热点。HashiCorp adapter 存在独立审查确认的 must-fix（shutdown 前已提交提案的确定性错误、状态丢失静默 re-bootstrap、restore 失败未 poison），修复前不得提交。
+
 - 2026-11-24 `direct.read` 状态锁边界已完成。下一步继续审查 `Server.handle` 中仍跨越 Store/Data/Sync 的 per-lease 写控制路径；`direct.begin/append` 因 lease map、plan table 与 write epoch 必须保持状态门禁，不能用读路径的短锁方案直接搬移。HashiCorp adapter 仍须先清理独立审查项并单独提交，之后再做 Authority FSM 接线。
 
 - 2026-11-24 小载荷 100k evidence 已完成并明确标记 `INCOMPLETE`；不得把 producer success 或数值重建升级为性能/持久化资格。下一步等待并审查 `utils/hashicorpraft`，随后从 clean HEAD 完成版本化 HashiCorp Authority 接线、真实独立进程故障矩阵和另一次身份独立的当前份 benchmark；1M 只在资源门禁满足时单独运行。

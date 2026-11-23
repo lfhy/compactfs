@@ -571,6 +571,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if method == "sync_metadata" {
 		return s.handleMetadataSync(ctx, p, q)
 	}
+	if method == "setattr" {
+		return s.handleSetattr(ctx, p, q)
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -853,22 +856,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		s.handles[id] = remoteHandle{f, p.ID, q.Session}
 		f.refs++
 		return reply{Handle: id, Entry: meta.Entry{Inode: inode}}, nil
-	case "setattr":
-		if f := s.files[q.Inode]; f != nil {
-			if s.liveLease(f) {
-				return failure(syscall.EAGAIN), nil
-			}
-			f.mu.Lock()
-			e, err := f.file.SetAttr(ctx, q.Attr)
-			f.mu.Unlock()
-			r := failure(err)
-			r.Entry = stripEntry(e)
-			return r, nil
-		}
-		e, err := fs.SetAttr(ctx, q.Inode, q.Attr)
-		r := failure(err)
-		r.Entry = stripEntry(e)
-		return r, nil
 	case "remove":
 		entry, err := fs.GetAttr(ctx, q.Inode)
 		if err != nil {

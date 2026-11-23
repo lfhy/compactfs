@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 缓存 inode 的 `setattr` 已移出长时间 `Server.mu`：状态锁内完成会话/lease 准入并固定 `sharedFile` 后，仅持 `f.mu` 执行核心属性修改并计入 mutation；无缓存 inode 保持原串行路径。真实 WebSocket/Local 测试覆盖阻塞 SetAttr 期间无关 Create/Lookup、取消释放与重试成功；目标 `-count=3` 0.022s、race 1.046s、vet/Pure Go build 通过。见[锁边界](../../docs/server-setattr-lock-boundary-20261124.md)。
+
 - 2026-11-24 `direct.read` 已从长时间持 `Server.mu` 的通用分支移到短锁 handle 路径：校验/固定会话、句柄和 `sharedFile` 后，仅持 `f.mu` 执行外部快照、placement 引用解析和读授权签名；写 lease 的 begin/append 保持原状态路径。真实 WebSocket/Local、三 Data 测试覆盖阻塞快照期间无关 CreateData/getattr 进展、取消释放、重试和 Quiesce 期间可读；目标 `-count=3` 2.172s、race 6.776s、vet/Pure Go build 通过。见[锁边界](../../docs/server-direct-read-lock-boundary-20261124.md)。
 
 - 2026-11-24 `sync_metadata` 已从通用 `Server.mu` 慢分支移到独立 storage barrier：短锁校验 session 后安装现有 mutation barrier、排空已准入写，再在无状态锁的路径调用 `SyncMetadata`；期间新 mutation `EBUSY`，只读继续，取消释放 barrier，与 Quiesce/filesystem sync 重叠 fail-fast。真实 WebSocket/Local + 默认 bbolt `AsyncUpdater` 暂停 queued writer 覆盖锁不阻塞、读进展、mutation 拒绝、取消恢复和 Quiesce 冲突；目标普通 0.017s、race `-count=5` 1.184s、files vet 通过。见[记录](../../docs/metadata-sync-barrier-20261124.md)。
