@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 `metadata.changes` journal read 已从 `s.mu` 移出并完成真实长轮询回归。下一步接续 `utils/raftstore` 的版本化 HashiCorp engine，等待 100k evidence 自然结束；`/data1` 只读审计确认当前没有无需用户决策即可删除的 >100MiB 根，AI 三根合计约108GB需明确授权后才能可恢复迁移。
+
 - 2026-11-24 Quiesce barrier 已提交；下一步完成 `utils/raftstore` 到版本化 HashiCorp Authority engine 的生产接线。随后等 100k evidence 自然结束，完成三件套审计，再从干净 HEAD 跑 RAID/EC、全仓回归和真实独立进程 Raft 故障矩阵。core Close/reference Close 的不可取消段、101k/1M 数据路径和 `/data1` 大块归属仍需单独处理。
 
 - 2026-11-24 下一步把 `utils/raftstore` 从持久化原语推进为显式版本化的 `hashicorp-raft-v1` engine：先在隔离目录持久 engine ID/format，复用现有 Authority Apply 边界接 FSM，并让读取 weighted journal 或反向打开新 store 全部 fail closed。必须补齐 source-neutral 离线迁移和回滚测试，再启动三/五独立进程 TCP 集群验证 term/log/commit/applied/snapshot/compaction/membership 与 leader 故障；当前同进程三节点测试和 SIGKILL store 测试都不够资格。

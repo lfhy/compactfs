@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 `metadata.changes` 的首包/截止回复与 25ms RAM hint 均已把本地 journal read 移出 `s.mu`：短锁准入保存精确 session epoch，锁外读取后再次校验 closed、principal、closing 与 epoch，关闭/换代返回 EBADF 且不交付页面。真实 WebSocket + bbolt 回归让首包和 hint 同时阻塞，独立 getattr 仍须在 2s 内完成；旧实现负控失败，新目标全包 7.837s、race 复跑 1.232s。cursor、Authority Gate 和点时 page 语义未变；见[长轮询并发](../../docs/server-metadata-feed-concurrency-20261124.md)。
+
 - 2026-11-24 `files.Server.Quiesce` 已移除持 `s.mu` 等 `f.mu` 的长锁：短锁安装 mutation barrier、计数排空已准入的 handle 数据操作/HTTP 写/file.close/session.close，再逐文件 `TryLock`/Sync，最后 FS Sync 与 capture；只读 getattr/lookup/readdir/file.stat/read plan/direct.read 继续。取消撤销 barrier 可重试，HTTP 写计划返回 503 且保留。真实 WebSocket/Local 测试覆盖 Stat 持锁时取消、已准入 truncate 排空、拒绝 mutation/读继续/重入 Quiesce；目标普通 7.913s、关闭族 race 1.868s，整仓 test/vet/Pure Go build 通过。取得两把锁后的 core Close 和 reference Close 仍可能不响应 context；见[Quiesce barrier](../../docs/server-quiesce-barrier-20261124.md)。
 
 - 2026-11-24 已新增 `utils/raftstore`：HashiCorp Raft v1.8.0 的纯 Go bbolt `LogStore`/`StableStore`，原子批量日志、范围删除、stable 字节和新建数据库父目录同步；独立 test-binary 在全部写调用确认后被 `SIGKILL`，同库重开逐条校验 term/vote/5 条日志。三节点 loopback TCP 真实选主/提交/leader 停止/新 leader 提交/原节点重开追赶通过；目标普通 `-count=5` 和 race 通过。共享 worktree 的整仓 `go test -p=2 ./...`、`go vet ./...` 与 Pure Go build 通过，但同树有其他代理未提交改动，不能归因本提交。当前只提交持久化原语，**未接入**生产 Authority/Meta FSM，也未迁移 weighted journal；详见[记录](../../docs/hashicorp-raft-store-20261124.md)。

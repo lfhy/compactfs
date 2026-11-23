@@ -79,9 +79,13 @@ func (s *Server) handleMetadataChanges(ctx context.Context, p cluster.Principal,
 }
 
 func (s *Server) metadataChangesPending(ctx context.Context, after meta.ChangeCursor) bool {
+	// This is a RAM-only hint, but the metadata read itself can block. Keep the
+	// namespace state lock out of that read: the next reply revalidates closed,
+	// session, epoch and authority before delivering anything.
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed || s.ctx.Err() != nil || ctx.Err() != nil || s.cfg.ReadMetadataChanges == nil {
+	unavailable := s.closed || s.ctx.Err() != nil || ctx.Err() != nil || s.cfg.ReadMetadataChanges == nil
+	s.mu.Unlock()
+	if unavailable {
 		return true
 	}
 	page, err := s.cfg.ReadMetadataChanges(ctx, after, metadataChangeLimit)
@@ -141,26 +145,49 @@ func (s *Server) metadataChangesOnce(ctx context.Context, p cluster.Principal, q
 			return failure(err), nil
 		}
 	}
+	// Admit the long poll under the state lock, then run the change-journal
+	// read without it: a slow local metadata read must not stop namespace
+	// admissions. The session identity and admission epoch are revalidated
+	// after the read before any page is delivered.
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.closed || s.ctx.Err() != nil {
+		s.mu.Unlock()
 		return failure(syscall.ESHUTDOWN), nil
 	}
 	if v, ok := s.sessions[q.Session]; ok && v.principal != p.ID {
+		s.mu.Unlock()
 		return failure(syscall.EACCES), nil
 	} else if ok && v.closing {
+		s.mu.Unlock()
 		return failure(syscall.EBADF), nil
 	}
 	if _, ok := s.sessions[q.Session]; !ok && len(s.sessions) >= s.cfg.MaxHandles {
+		s.mu.Unlock()
 		return failure(syscall.EMFILE), nil
 	}
 	s.touchSession(q.Session, p.ID)
-	if s.cfg.ReadMetadataChanges == nil {
+	var admittedEpoch *sessionEpoch
+	if v, ok := s.sessions[q.Session]; ok {
+		admittedEpoch = v.epoch
+	}
+	read := s.cfg.ReadMetadataChanges
+	s.mu.Unlock()
+	if read == nil {
 		return failure(syscall.ENOTSUP), nil
 	}
-	page, err := s.cfg.ReadMetadataChanges(ctx, q.ChangesAfter, metadataChangeLimit)
+	page, err := read(ctx, q.ChangesAfter, metadataChangeLimit)
 	if err != nil {
 		return failure(err), nil
+	}
+	s.mu.Lock()
+	if s.closed || s.ctx.Err() != nil {
+		s.mu.Unlock()
+		return failure(syscall.ESHUTDOWN), nil
+	}
+	current, ok := s.sessions[q.Session]
+	if !ok || current.principal != p.ID || current.closing || current.epoch != admittedEpoch {
+		s.mu.Unlock()
+		return failure(syscall.EBADF), nil
 	}
 	epoch := ""
 	if s.cfg.MetadataCacheEpoch != nil {
@@ -169,6 +196,7 @@ func (s *Server) metadataChangesOnce(ctx context.Context, p cluster.Principal, q
 	if target != nil {
 		*target = s
 	}
+	s.mu.Unlock()
 	return reply{Changes: &metadataChangeReply{NamespaceID: s.cfg.NamespaceID, VolumeID: s.cfg.FileSystem.VolumeID(), Instance: s.metadataInstance, Epoch: epoch, Page: page}}, nil
 }
 
