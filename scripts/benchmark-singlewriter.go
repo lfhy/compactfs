@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/bits"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -47,6 +48,13 @@ const (
 	maxErrorsPerStage  = 10
 	maxAppendixEntries = 100
 	maxFiles           = 1_000_000
+)
+
+var (
+	buildSourceCommit = "unbound"
+	buildSourceTree   = "unbound"
+	buildHarnessSHA   = "unbound"
+	buildVariant      = "unbound"
 )
 
 type stageReport struct {
@@ -102,6 +110,11 @@ type report struct {
 	Variant            string          `json:"variant"`
 	SourceCommit       string          `json:"source_commit"`
 	HarnessSHA256      string          `json:"harness_sha256"`
+	BuildSourceCommit  string          `json:"build_source_commit"`
+	BuildSourceTree    string          `json:"build_source_tree"`
+	BuildHarnessSHA256 string          `json:"build_harness_sha256"`
+	BuildVariant       string          `json:"build_variant"`
+	BuildProvenance    string          `json:"build_provenance"`
 	Workload           string          `json:"workload"`
 	Root               string          `json:"root"`
 	Files              int             `json:"files"`
@@ -300,9 +313,16 @@ func permutationStep(size int) int {
 	if size < 2 {
 		return 1
 	}
-	candidate := (size*6180339887498949/10000000000000000)*2 + 1
+	// A 128-bit multiply/divide avoids the int overflow that made 100,000 and
+	// larger data sets degrade to step=1 and silently became sequential I/O.
+	hi, lo := bits.Mul64(uint64(size), 6180339887498949)
+	quotient, _ := bits.Div64(hi, lo, 10000000000000000)
+	candidate := int(quotient)*2 + 1
 	if candidate >= size {
 		candidate = size - 1
+	}
+	if candidate%2 == 0 {
+		candidate--
 	}
 	for candidate > 1 && gcd(candidate, size) != 1 {
 		candidate -= 2
@@ -1115,6 +1135,11 @@ func main() {
 		Variant:            *variant,
 		SourceCommit:       *commit,
 		HarnessSHA256:      *harnessSHA,
+		BuildSourceCommit:  buildSourceCommit,
+		BuildSourceTree:    buildSourceTree,
+		BuildHarnessSHA256: buildHarnessSHA,
+		BuildVariant:       buildVariant,
+		BuildProvenance:    "trusted coordinator go build -ldflags -X injection from a clean detached source commit; ELF VCS stamp is not claimed",
 		Workload:           *workload,
 		Root:               absoluteRoot,
 		Files:              *files,

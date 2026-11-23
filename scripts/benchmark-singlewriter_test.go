@@ -50,6 +50,31 @@ func TestPermutationStepVisitsEveryIndexExactlyOnce(t *testing.T) {
 	}
 }
 
+func TestPermutationStepVisitsLargeBenchmarkSizesWithoutSequentialDegeneration(t *testing.T) {
+	for _, size := range []int{1_000, 10_000, 100_000, 1_000_000} {
+		step := permutationStep(size)
+		if step <= 1 || step >= size {
+			t.Fatalf("size=%d produced degenerate step=%d", size, step)
+		}
+		if gcd(step, size) != 1 {
+			t.Fatalf("size=%d step=%d is not coprime", size, step)
+		}
+		seen := make([]bool, size)
+		for n := 0; n < size; n++ {
+			index := (n * step) % size
+			if seen[index] {
+				t.Fatalf("size=%d repeats index=%d with step=%d", size, index, step)
+			}
+			seen[index] = true
+		}
+		for index, visited := range seen {
+			if !visited {
+				t.Fatalf("size=%d misses index=%d with step=%d", size, index, step)
+			}
+		}
+	}
+}
+
 func TestDeterministicPayloadRangeMatchesFullGeneration(t *testing.T) {
 	const generation = 1000003
 	full := make([]byte, 8192)

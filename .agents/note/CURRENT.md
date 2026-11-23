@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 修复 legacy single-writer 随机访问基准的 `int` 乘法溢出：100,000 规模此前把置换步长退化为1、实际顺序遍历。现用 `math/bits` 128-bit multiply/divide 计算黄金比例步长，强制奇数并在目标 1,000/10,000/100,000/1,000,000 上增加非退化、互素、完整无重复/遗漏回归；尚未生成新 dry-run 或性能结果。
+
 - 2026-11-23 old-singlewriter comparison 文档已绑定原分支最终 dry-run 的 commit/tree/SHA，但该 dry-run 仍是 `planned_dry_run`，且目标 cherry-pick 后身份已改变；它只作历史 provenance，不得作为新合并树或正式性能结果。
 
 - 2026-11-23 `/data1` 迁移已由独立只读复核接受：原路径与归档各完整重算 226,953/226,953 SHA、元数据、1,466 个硬链接组零差异，active refs/worktree/嵌套挂载/staging 均为0。补充边界：30 个内部 symlink 中 12 个相对链接有效，18 个绝对链接在迁移前源清单已悬空，本次只逐字保留 target、未引入新断链。空间增量与 inode 释放声明成立；复核未修改源、归档或仓库。
