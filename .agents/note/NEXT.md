@@ -1,7 +1,7 @@
 # 恢复与下一步
 
 - 2026-11-23 `c7cf0d6`/`f584d45` 后，正式3×3继续使用旧 producer 的旧源码副本；完成后必须如实运行新 verifier，预期至少一个同秒 pair 因旧 raw 量化输出 degraded/incomplete。后续最终HEAD正式复跑必须重新固定 commit/tree 并使用纳秒 producer；不得把旧报告改写为 PASS。
-- 2026-11-23 数据写路径候选 #1 当前只有 gofmt/diff check，尚无编译或测试；benchmark 结束后先跑定向 `fs/meta fs/replica fs/core`、全仓 test/vet/build 与相关 race，再独立审查和同数据集 A/B。不得在 A/B 前宣称吞吐提升。
+- 2026-11-23 `39d19bb`/`6bb232d` 已提交 replicated replay Sync 与 durable capability；`fs/core` 跳过重复 external-commit barrier 仍只留在工作树。正式 benchmark 自然退出后先跑 `fs/core` 定向测试与相关 race，再用同一 n=1000 数据集 alternate-order 至少三对 A/B；仅当 ops/s 和 P50/P95/P99 有可重复收益且正确性全过时提交 core 候选，否则删除该优化、只保留已提交的持久性修复并记录负结果。
 
 - 2026-11-23 `/data1` A 级清理已完成为可恢复归档 `/srv/compactfs-xfs/disk4/data1-safe-r-20261123T062319Z-3c2135ae`；该归档是当前数据所有者，不得删除。B 级三个 old smoke evidence 根仍需整根归档且必须先解除 registered worktree，C 级保持文档/证据引用保护，D 级活动用户数据不触碰。下一轮只有正式 benchmark 结束、重新验证进程/mount/worktree/ref 后才能处理 B；不得直接搬 `src` 或先删源。
 

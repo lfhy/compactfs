@@ -1,7 +1,8 @@
 # 当前阶段
 
 - 2026-11-23 `c7cf0d6` 已将正式 old-singlewriter verifier 从报告自述提升为固定 Git object/checkout/27-stage/topology/时间顺序证明，55 项 verifier 与 37 项 compare 回归通过；`f584d45` 将 current benchmark 的 report/summary/stage-start 时间改为 RFC3339 纳秒，28+24 项 Python 回归通过。正式 3×3 仍由旧的整秒 producer `8f8c9b6` 运行，已有 r2 n10000 边界因量化进入 degraded/incomplete，不能补造为 PASS；新 producer 只约束后续正式复跑。
-- 2026-11-23 数据写路径候选 #1 正在独立审查，尚未提交或运行 Go 门禁：以显式 `DurableReplicatedCommitter` 证明 ApplyReplication 已同事务持久 edits+marker 且完成原生 Sync，仅对无本次/后台未覆盖 orphan 的 `CommitExternal` 去掉重复 post-commit barrier；standalone、未知引擎、失败/旧 seq 与 orphan 维护保留同步。现有54–56 ops/s不能归因给该改动，必须有同数据集 A/B。
+- 2026-11-23 `39d19bb` 修复 replicated Apply 的幂等持久边界：新 seq 和已应用/更旧 seq 都走同一原生 `Syncer.Sync`，先前 Sync 失败不会被同 seq 重试误报为 durable。`fs/meta` 定向测试和 vet 通过；真实 weighted Bolt 测试证明成功 Apply 在原生 Sync 返回前不完成、同 seq live replay 仍再次 Sync，Sync 注入失败则 Raft fail closed 并保留原因。
+- 2026-11-23 `6bb232d` 增加显式 `DurableReplicatedCommitter` capability：仅 base 具有经 Scope 可穿透的原生 Syncer 时，`replica.Engine` 声明成功 Update 已同事务提交 edits+marker 并完成原生 Sync；未知/standalone/无 Syncer 保守返回 false。`fs/meta fs/replica` 全包测试、目标 vet 与 Pure Go build 通过。`fs/core` 的重复 barrier 跳过仍是未提交候选，必须完成同数据集 A/B 后才可提交或宣称吞吐收益。
 
 - 2026-11-23 `/data1` A 级 8 个精确路径已完成可恢复清理：12 文件/117,682,725 logical bytes/117,706,752 B 分配块先归档到 disk4 `data1-safe-r-20261123T062319Z-3c2135ae`，payload 12/12 SHA 通过；首次 runner 删完全部文件后在首个空目录因父 mtime 变化主动停止，该失败在 SUMMARY/delete-failures 原样保留，随后精确 `rmdir` 四个已复核空目录。`/data1` used `2,285,239,664,640 -> 2,285,121,892,352 B`、inode -16，8/8 根 ABSENT。归档 checksums 27/27、恢复脚本语法通过；B 级 worktree 证据、C/D 均未动。详见[A 级清理记录](../../docs/data1-safe-r-cleanup-20261123.md)。
 

@@ -1,7 +1,9 @@
 # 未完成验收
 
 - 2026-11-23 旧正式 raw 由整秒 producer 生成，`c7cf0d6` 的严格时间量化会把至少一个 pair 判为 degraded/incomplete；这不是实际重叠，也不能用报告声明替代。`f584d45` 只修复后续纳秒输出，当前旧运行无法追溯升级，最终正式资格必须从新 HEAD 重跑并重新绑定固定 source/tree。
-- 2026-11-23 数据写路径候选 #1 尚未编译、测试或 A/B；其安全性依赖 Authority.Transact 同步等待 ApplyReplication（含 native Sync），并额外覆盖 orphan mutation sequence。真实 leader/term 切换和 Scope 全链路仍需集成验证，删除一次 barrier 不等于解决 54–56 ops/s 主瓶颈。
+- 2026-11-23 replicated Apply 的 Sync 失败会 fail closed：weighted Raft 将 Apply 错误标为 fatal、取消运行并需要重启/重建，不能在 live 节点直接重试恢复。`39d19bb` 保证重启后的幂等重放仍执行 Sync；当前证据只覆盖进程内注入，未覆盖真实介质 EIO、重启重放全程或掉电。`6bb232d` 的 capability 还要求未来引擎不得实现未同步 `AsyncUpdater` 且所有成功 Update 都经 `ApplyReplication`；违反该前提不得声明 capability。
+
+- 2026-11-23 `fs/core` 重复 external-commit metadata barrier 跳过尚未提交或 A/B；其前提是成功 `CommitExternal` 使用同一 capability 引擎，本次无 pending orphan maintenance，且更早已完成 orphan removal 已由成功 Sync 覆盖。后台/迟到 reap 被视为独立、可重试 mutation，不能纳入本次 external commit 的 durable 证明。删除一次 barrier 不等于解决 54–56 ops/s 主瓶颈；正式 benchmark 仍运行旧 producer，不能把新改动归因给当前结果。
 
 - 2026-11-23 `/data1` A 级清理是跨盘可恢复迁移，不是物理删除：8 根/12 文件已归档到 disk4 `data1-safe-r-20261123T062319Z-3c2135ae`，源 8/8 ABSENT，`/data1` 观测 -117,772,288 B、-16 inode。首次运行删完12文件后在首个空目录因 mtime 改变停止，失败 evidence 保留；随后只对四个验证为空的目录 `rmdir`。归档 27/27 checksums、payload 12/12 与恢复脚本语法通过，但未真实执行 restore。B 级三个 worktree 证据根和约 2.285 TB 主体仍是 C/D 保护数据，不能宣称 `/data1` 已清空。见[记录](../../docs/data1-safe-r-cleanup-20261123.md)。
 
