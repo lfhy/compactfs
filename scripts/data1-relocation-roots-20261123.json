@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "roots": [
+    "/data1/xc-ipafw3d9",
+    "/data1/cf27-v55hg4z6",
+    "/data1/cpfspebble",
+    "/data1/csx-h2184v17",
+    "/data1/cpfs-weighted-local-h5x_dl7l",
+    "/data1/spdk-array-raid0-validation-173v3d_u",
+    "/data1/compactfs-eventual-crosshost-4w06imh9",
+    "/data1/compactfs-eventual-crosshost-f5lxa9k7",
+    "/data1/compactfs-eventual-crosshost-o_07uxcx",
+    "/data1/compactfs-eventual-fuse-aeb8-j0oc6m54",
+    "/data1/compactfs-eventual-multipeer-ix9wctx1",
+    "/data1/compactfs-eventual-snapshot-fuse-158r5gnf",
+    "/data1/compactfs-eventual-snapshot-fuse-5okw8xi2",
+    "/data1/compactfs-eventual-snapshot-fuse-i15sbhtz"
+  ]
+}
