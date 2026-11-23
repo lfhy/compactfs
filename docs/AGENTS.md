@@ -1,5 +1,14 @@
 # docs：使用说明与实测证据
 
+2026-11-23 `/data1` 第 n 轮 Multi-Writer 证据归档完成：三个明确批准的历史证据根
+12,249 entries / 4,151 files / 1,506,696,049 logical bytes，先整根 no-replace 复制到
+disk4 唯一归档并完成 4,151/4,151 SHA、文件与目录元数据、xattrs、硬链接组、
+目标内 checksum、`fsync` 和 `sync -f` 复核，随后用 `renameat2(RENAME_EXCHANGE)`
+把源目录与原路径绝对 symlink 原子互换，再复核最终归档后精确删除退役根。
+`/data1` used 实测减少 1,506,893,824 B、inode 减少 12,245；归档是当前数据所有者，
+不是物理擦除。记录见[归档记录](data1-multiwriter-evidence-archive-20261123n.md)与
+[精简 JSON](data1-multiwriter-evidence-archive-20261123n-summary.json)。
+
 2026-11-23 `/data1` 第 m 轮保守 A+B 清理已完成：[记录](data1-safe-ab-cleanup-20261123m.md)与[精简 JSON](data1-safe-ab-cleanup-20261123m-summary.json)绑定 11 个明确复核根、13 个普通文件、2 个 profile 目录和完整 SHA/元数据/引用/worktree 门禁。内容先复制到 disk4 唯一归档并同步复核，随后只用精确 `unlink`/`rmdir` 删除；`/data1` used 实测减少 192,512 B、inode 减少 15。归档是当前数据所有者，不得删除；这是可恢复迁移，不是物理擦除。剩余约 2.286 TB 主体仍属受保护用户/AI/FPGA/xfstests/Multi-Writer 证据与活动数据，扩大边界必须另行批准。
 
 2026-11-23 `/data1` 16 个旧 FPGA/QZ 工件已完成可恢复跨盘迁移：[迁移记录](data1-relocation-20261123j.md)与[精简 JSON](data1-relocation-20261123j-summary.json)绑定精确路径、232,981 entries/226,953 文件/40,214,187,903 普通文件字节、1,466 个硬链接组、逐文件 SHA/metadata/硬链接比较、`renameat2` 原子 symlink 发布和删除后全量 226,953/226,953 SHA 复核。`/data1` used 实际减少 30,799,331,328 B、inode 减少 230,053；归档仍占 disk1 约 40.44 GB。任何清理由此产生的新候选仍需独立审计；不要删除迁移根，也不要把 symlink 根 lstat 类型变化或可恢复移动写成物理擦除。
