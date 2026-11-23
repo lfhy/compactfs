@@ -469,3 +469,48 @@ func TestArrayUnreadRecordBlocksMutation(t *testing.T) {
 		})
 	}
 }
+
+// A tombstone derived from the exact live record is the partial-Delete state,
+// not ambiguous. Degraded Get reports not-found, while Repair refuses to write
+// while the live member is unreadable and converges once it is available.
+func TestArrayExactPartialTombstoneDegradedAndConverges(t *testing.T) {
+	f := newArrayRollbackFixture(t, false)
+	ctx := context.Background()
+	indices := f.array.members(f.key)
+	liveIndex := indices[2]
+	f.members[liveIndex].failRecordPut.Store(true)
+	if err := f.array.Delete(ctx, f.key); !errors.Is(err, ErrArrayUnavailable) {
+		t.Fatalf("expected partial tombstone replication: %v", err)
+	}
+	f.members[liveIndex].failRecordPut.Store(false)
+	tombstone := arrayTombstoneRawRecord(t, f.members[indices[0]].Local, f.key)
+	record, err := f.array.parseRecord(tombstone, f.key)
+	if err != nil || !record.deleted {
+		t.Fatalf("primary did not receive a tombstone: %v", err)
+	}
+	if got := arrayTombstoneRawRecord(t, f.members[liveIndex].Local, f.key); !bytes.Equal(got, f.current) {
+		t.Fatal("third member did not retain the exact live record")
+	}
+	if _, err := f.array.Get(ctx, f.key); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("exact partial tombstone must be authoritative: %v", err)
+	}
+	f.members[liveIndex].down.Store(true)
+	if _, err := f.array.Get(ctx, f.key); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("reachable tombstone must support a degraded read: %v", err)
+	}
+	if err := f.array.Repair(ctx, f.key); !errors.Is(err, ErrArrayUnavailable) || errors.Is(err, ErrNotFound) {
+		t.Fatalf("Repair must not claim convergence with an unreadable live member: %v", err)
+	}
+	if got := arrayTombstoneRawRecord(t, f.members[liveIndex].Local, f.key); !bytes.Equal(got, f.current) {
+		t.Fatal("Repair changed the unreadable member")
+	}
+	f.members[liveIndex].down.Store(false)
+	if err := f.array.Repair(ctx, f.key); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Repair did not converge the exact partial tombstone: %v", err)
+	}
+	for _, index := range indices {
+		if got := arrayTombstoneRawRecord(t, f.members[index].Local, f.key); !bytes.Equal(got, tombstone) {
+			t.Fatalf("member %d did not converge to the exact tombstone", index)
+		}
+	}
+}

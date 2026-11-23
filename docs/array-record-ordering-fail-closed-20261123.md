@@ -53,8 +53,9 @@ backend directories and real `Array` operations. It covers:
   record bytes and payload parts on every member;
 - a commit-record read failure followed by Repair, Delete, Put, or
   PutImmutable, each returning unavailable before any member record changes;
-- the existing exact partial-Delete tombstone path, which still converges to
-  `ErrNotFound`;
+- the exact partial-Delete tombstone path: degraded `Get` reports not-found,
+  Repair refuses to write while the live member is unreadable, and converges
+  to `ErrNotFound` after that member becomes available;
 - explicit offline tombstone authorization only after copying the exact record
   to all members.
 
