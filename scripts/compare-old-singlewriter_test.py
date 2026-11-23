@@ -17,6 +17,14 @@ SPEC.loader.exec_module(COMPARE)
 
 
 class StageNormalizationTest(unittest.TestCase):
+    def test_first_distributed_commit_server_paths_include_cluster_commands(self):
+        self.assertTrue(COMPARE.is_distributed_server_path("cmd/cluster.go"))
+        self.assertTrue(COMPARE.is_distributed_server_path("cmd/cluster_meta.go"))
+        self.assertTrue(COMPARE.is_distributed_server_path("cmd/cluster/gateway.go"))
+        self.assertTrue(COMPARE.is_distributed_server_path("cmd/server/main.go"))
+        self.assertFalse(COMPARE.is_distributed_server_path("cmd/blk.go"))
+        self.assertFalse(COMPARE.is_distributed_server_path("fs/cluster/auth.go"))
+
     def test_current_sync_reopen_is_compared_as_legacy_sync(self):
         report = {
             "stages": [

@@ -295,6 +295,16 @@ def environment_record(args):
     }
 
 
+def is_distributed_server_path(path):
+    return (
+        path == "cmd/cluster.go"
+        or path.startswith("cmd/cluster_")
+        or path.startswith("cmd/cluster/")
+        or path == "cmd/server.go"
+        or path.startswith("cmd/server/")
+    )
+
+
 def verify_provenance(args):
     legacy = source_record(args.legacy_source, args.legacy_commit, "legacy", args.allow_nondetached)
     current_head = git(args.current_source, "rev-parse", "HEAD")
@@ -333,7 +343,7 @@ def verify_provenance(args):
     changed = git(args.current_source, "diff-tree", "--no-commit-id", "--name-only", "-r", first_child).splitlines()
     if not any(path == "fs/cluster" or path.startswith("fs/cluster/") for path in changed):
         raise CompareError("first descendant does not introduce fs/cluster; pre-distributed claim is unproven")
-    if not any(path in ("cmd/server.go", "cmd/server") or path.startswith("cmd/server/") for path in changed):
+    if not any(is_distributed_server_path(path) for path in changed):
         raise CompareError("first descendant does not introduce distributed server command paths")
 
     harness_go = ROOT / "scripts" / "benchmark-singlewriter.go"

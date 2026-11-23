@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 old-singlewriter comparison 的首分布式后代 server 证据按历史目录布局识别：`0213c49` 使用 `cmd/cluster*.go` 而非后来的 `cmd/server`，provenance 检查同时覆盖两种布局；代码/测试已进入 `c9d7c59`，尚未生成新 dry-run 或正式对比。
+
 - 2026-11-23 `/data1` 16 个旧 FPGA/QZ 工件已跨盘迁移到 `/srv/compactfs-xfs/disk1/data1-relocate-20261123j.OcyNDj`，原路径保留绝对 symlink。精确复制后比较 232,981 entries、226,953 文件、40,214,187,903 普通文件字节、1,466 个硬链接组，缺失/额外/SHA/metadata/硬链接差异均为 0；`renameat2` 原子发布后在删除旧 staging 前和删除后各完成 226,953/226,953 SHA 校验。`/data1` used 减少 30,799,331,328 B、inode 减少 230,053；归档仍占 disk1 40,439,943,168 B df 增量，是可恢复迁移不是物理擦除。未触碰用户/AI/模型、datanext2、tiered-vgpu、xfstests、当前 Multi-Writer 证据或活动 worktree。详见[迁移记录](../../docs/data1-relocation-20261123j.md)与[精简 JSON](../../docs/data1-relocation-20261123j-summary.json)。下一步等待独立迁移复核和新候选只读审计，再处理 old-singlewriter harness、Data pprof 和最终门禁。
 
 - 2026-11-23 clean `f97823c` 的独立 cap1m 已完成并资格化：detached source `f97823cf...`/tree `e3dcc87...`、产品 SHA `3bf8c1dc...b1f`、纯 Go `vcs.modified=false`；51m22s、`success=true`、110 owned 进程和8端口清理干净。1,000,000 个零字节普通文件、0 目录；c=32 seed 451.780 ops/s（P50 70.876ms）、lookup 3,644.662 ops/s（8.688ms）、stat 1,829.388 ops/s（17.374ms），c=1 list 71,921.203 entries/s（3.564ms/page）。List sidecar 8,000,000 B、1M 非零全局唯一严格递增 inode（3..1,000,002）。Report/summary/manifest SHA 为 `25ce4560...f89d`、`01188c89...5db`、`3b7b61bf...5a15`；独立验证器 51 checks、`failures=[]`。详见[资格](../../docs/multiwriter-cap1m-f97823c-qualification.md)与[精简 JSON](../../docs/multiwriter-cap1m-f97823c-qualification.json)。这是 namespace 基数，不是1M数据对象；下一步串行审查 inventory 提交、old-singlewriter harness、真实 Data pprof 和最终门禁。
