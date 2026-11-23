@@ -1,6 +1,6 @@
 # 恢复与下一步
 
-- 2026-11-24 `create_data` 状态锁边界已提交 `31c999e`。core 原子 create+open 真实门禁已通过反向覆盖验证：移除 topology read gate 时 rename/rename-over/unlink/remove 四例立即失败。下一步审查 `remove`/`rename`/`rename_entry`/`unlink` 中仍持 `s.mu` 跨越 core/Store/Authority 与 `CloseLocal` 的慢路径；先解决 `sharedFile` ownership、retiring 和失败重试，再动代码。随后推进 HashiCorp Authority 的显式 engine gate/FSM/transport/migration manifest。
+- 2026-11-24 `remove` 状态锁边界已完成并待提交：真实 core remove 已移出 `Server.mu`，inode-only canonical 删除、不可重放和后到 lease 探测边界已记录。下一步把 idle `sharedFile.CloseLocal` 移出短锁并补失败重试，然后依次处理 `unlink`、`rename_entry`、`rename`；不能把单机测试外推为 Raft 写所有权或吞吐证据。随后推进 HashiCorp Authority 的显式 engine gate/FSM/transport/migration manifest。
 
 - 2026-11-24 HashiCorp static-group binding 已完成并待提交，下一步不是直接替换生产 Raft：先补 Authority engine ID/version 与双向目录拒绝、authenticated transport bridge、Authority FSM 和持久 migration manifest。标准配置日志不含 group/generation，同成员集跨组仍需 transport/group fence。
 

@@ -605,6 +605,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if linkOperation(method) {
 		return s.handleLink(ctx, p, q)
 	}
+	if removeOperation(method) {
+		return s.handleRemove(ctx, p, q)
+	}
 	if createDataOperation(method) {
 		return s.handleCreateData(ctx, p, q)
 	}
@@ -787,29 +790,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 			return failure(versioned.RenameEntryCAS(ctx, q.Parent, q.Name, q.NewParent, q.NewName, *q.SourceExpected, *q.Expected)), nil
 		}
 		return failure(fs.RenameEntryFlags(ctx, q.Parent, q.Name, q.NewParent, q.NewName, q.RenameFlags)), nil
-	case "remove":
-		if s.retiringFileLocked(q.Inode) {
-			return failure(syscall.EAGAIN), nil
-		}
-		entry, err := fs.GetAttr(ctx, q.Inode)
-		if err != nil {
-			return failure(err), nil
-		}
-		if f := s.files[q.Inode]; f != nil {
-			if s.liveLease(f) {
-				return failure(syscall.EAGAIN), nil
-			}
-		}
-		if f := s.files[q.Inode]; f != nil && f.refs == 0 && entry.Nlink <= 1 {
-			f.mu.Lock()
-			err = f.file.CloseLocal(ctx)
-			f.mu.Unlock()
-			if err != nil {
-				return failure(err), nil
-			}
-			delete(s.files, q.Inode)
-		}
-		return failure(fs.Remove(ctx, q.Inode)), nil
 	case "rename":
 		if s.retiringFileLocked(q.Inode) {
 			return failure(syscall.EAGAIN), nil
