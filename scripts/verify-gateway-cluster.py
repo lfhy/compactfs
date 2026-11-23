@@ -37,6 +37,23 @@ def make_payload(mib, compressible):
     return b''.join(chunks)
 
 
+def strict_mount_args(url, config, credentials, data_route, point):
+    """Return the exact client policy used by every owned FUSE mount."""
+    return ['-gw', url, 'mount', '-c', str(config), '--foreground',
+            '--cluster-credentials', str(credentials),
+            '--consistency', 'strict', '--client-metadata-cache-ttl', '0',
+            '--kernel-metadata-cache=false', '--data-route', data_route,
+            str(point)]
+
+
+def strict_mount_record(name, url, config, credentials, data_route, point):
+    return {'name': name, 'point': str(point), 'gateway': url,
+            'data_route': data_route, 'credentials': Path(credentials).name,
+            'consistency': 'strict', 'client_metadata_cache_ttl': 0,
+            'kernel_metadata_cache': False,
+            'argv': strict_mount_args(url, config, credentials, data_route, point)}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--binary', default='bin/compactfs')
@@ -210,12 +227,8 @@ def main():
     def mount(name, url, expect_failure=False, data_route='direct', credentials='client.json'):
         point = root / name
         point.mkdir()
-        process = start(name, ['-gw', url, 'mount', '-c', empty, '--foreground',
-                               '--cluster-credentials', root / 'credentials' / credentials,
-                               '--consistency', 'strict',
-                               '--client-metadata-cache-ttl', '0',
-                               '--kernel-metadata-cache=false',
-                               '--data-route', data_route, point])
+        credential_path = root / 'credentials' / credentials
+        process = start(name, strict_mount_args(url, empty, credential_path, data_route, point))
         mounts.append((point, process))
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
@@ -226,12 +239,8 @@ def main():
             if mounted(point):
                 if expect_failure:
                     raise AssertionError('fresh FUSE client unexpectedly mounted: ' + name)
-                report.setdefault('mount_commands', []).append({
-                    'name': name, 'point': str(point), 'gateway': url,
-                    'data_route': data_route, 'credentials': credentials,
-                    'consistency': 'strict', 'client_metadata_cache_ttl': 0,
-                    'kernel_metadata_cache': False,
-                })
+                report.setdefault('mount_commands', []).append(
+                    strict_mount_record(name, url, empty, credential_path, data_route, point))
                 return point, process
             time.sleep(0.05)
         stop(process)

@@ -32,5 +32,30 @@ class PayloadTest(unittest.TestCase):
             RUNNER.make_payload(0, False)
 
 
+class StrictMountTest(unittest.TestCase):
+    def test_both_mounts_use_and_record_exact_strict_arguments(self):
+        records = []
+        for name, route in (("first", "direct"), ("second", "proxy")):
+            point = pathlib.Path("/isolated") / name
+            credentials = pathlib.Path("/isolated/credentials") / (name + ".json")
+            args = RUNNER.strict_mount_args("http://127.0.0.1:1234", "/isolated/empty.toml",
+                                            credentials, route, point)
+            record = RUNNER.strict_mount_record(name, "http://127.0.0.1:1234", "/isolated/empty.toml",
+                                                credentials, route, point)
+            self.assertEqual(args, record["argv"])
+            self.assertEqual(args[args.index("--consistency") + 1], "strict")
+            self.assertEqual(args[args.index("--client-metadata-cache-ttl") + 1], "0")
+            self.assertIn("--kernel-metadata-cache=false", args)
+            self.assertEqual(args[args.index("--data-route") + 1], route)
+            self.assertEqual(args[args.index("--cluster-credentials") + 1], str(credentials))
+            self.assertEqual(args[-1], str(point))
+            self.assertEqual(record["credentials"], credentials.name)
+            self.assertEqual(record["client_metadata_cache_ttl"], 0)
+            self.assertFalse(record["kernel_metadata_cache"])
+            records.append(record)
+        self.assertEqual([record["name"] for record in records], ["first", "second"])
+        self.assertNotEqual(records[0]["point"], records[1]["point"])
+
+
 if __name__ == "__main__":
     unittest.main()
