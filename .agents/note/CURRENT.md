@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 两条只读审计已固化为可执行收口路径：State 锁审计区分 74ea2fe/e903556 已完成部分、必须保留的 Gate/Lease/Store/CAS/Sync/Close 线性化点和后续 operation pin 顺序；Raft 成熟性审计确认现行固定成员 weighted 引擎不能原地切换 HashiCorp/etcd，可行范围仅是显式版本化的 fresh equal-weight/single-voter 引擎加 source-neutral 离线迁移。两者都未新增能力或测试通过声明。
+
 - 2026-11-23 `files.Server` 的 volume/heartbeat、namespace/inode 只读、xattr 读取、readdir 与已绑定 `file.stat` 已从长时间 `s.mu` 覆盖中拆出：短锁内复核 closed/session/principal，`file.stat` 精确校验 handle/session，`getattr`/`file.stat` 对共享文件临时 pin 后才在锁外执行。同步、写入、句柄关闭、rename/unlink、direct 与 Store/Raft 提交仍保留原锁和生命周期门禁。新增阻塞 `readdir` 时独立 `lookup` 必须完成的确定性 RPC 回归；全包普通/race、vet 与 Pure Go build 在 CPU94–95、nice 19 通过。此步没有吞吐结论，且与正在运行的 disk4 evidence benchmark 有时间重叠。
 
 - 2026-11-23 控制 RPC 的 authority Gate 已移出 namespace 状态锁：普通 `handle`、`metadata.changes` 和兼容 HTTP 写计划在 Gate 等待期间不再占 `s.mu`，返回后短锁重验 closed/session/handle/plan/lease；新增确定性阻塞测试证明 Gate 等待时 `TryLock` 成功，完整 `fs/cluster/files`、目标 race、vet 与 Pure Go build 通过。此项不改变 Store/Raft/fencing/Sync 语义，也没有集群吞吐 A/B；全局 Store/Authority 提交串行仍是独立瓶颈。
