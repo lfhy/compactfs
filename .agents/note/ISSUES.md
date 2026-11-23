@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-24 HashiCorp 认证传输只有本机 loopback 真实子进程证据：生产 Meta/Auth 仍 weighted，启动配置未强制 `SecureTransport`，没有持久 migration manifest、动态成员变更、证书轮换/吊销、跨物理机网络分区或物理掉电证明。同 CA 非成员冒用、foreign cluster/group 与明文探测已拒绝并有负控，但威胁模型不含被攻陷的成员主机。
+
 - 2026-11-24 Authority FSM adapter 已有真实 bbolt/`raft.Log` 单元与幂等/水位/restore 回归，但生产 Meta/Auth 仍用 weighted 引擎；没有 authenticated transport、持久 migration manifest、成员变更、三节点 HashiCorp Authority 集群证据或物理掉电证明。Restore 持 apply 锁调用 participant，participant 不得回调 Authority；domain restore 失败后 native 可能部分替换，依赖 adapter poison 与外部停机恢复。
 
 - 2026-11-24 普通 `rename`（inode 路径）已移出长 `Server.mu` 并有真实 WebSocket/Local 回归；短锁仍包含目标 `Lookup` 与 retiring/lease 探测，源 `Sync(ctx,true)` 和 `core.Rename` 在锁外但源 `f.mu` 保持到提交结束。目标 close 失败只回滚 cache/retiring，源 Sync 失败发生在目标 cache 已关闭之后（namespace 未变）。准入后新到 direct lease 不在本步全程 fence；没有跨主机、网络分区、Raft fencing、Leader kill 或掉电证据。见[rename 锁边界](../../docs/server-rename-lock-boundary-20261124.md)。

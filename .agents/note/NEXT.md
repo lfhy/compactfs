@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 HashiCorp authenticated transport 已并入 main（`f0cc6cc`）。下一步只剩持久 migration manifest 与生产切换演练；二者都不能用本机 loopback 结果代替，也不能在未加 `SecureTransport` 的部署上宣称生产安全。
+
 - 2026-11-24 Authority FSM adapter 已并入 main（`280d33e`）。下一步只做 authenticated transport bridge（连接身份/TLS/ACL 与 cluster id 绑定）或持久 migration manifest 中的一项；生产 Meta/Auth 仍未切 HashiCorp，三节点 Authority Hooks 端到端也尚未在真实集群跑过。
 
 - 2026-11-24 `rename_entry`（`a8e132b`）与 inode 路径 `rename` 都已完成状态锁边界：目标 idle close、源 Sync 和 core rename/CAS 都不再持 `Server.mu`，源 `f.mu` 保持到提交结束。下一步转向仍持状态锁的 `direct.begin`/`direct.append`/`direct.commit`：lease map、plan table 与 write epoch 的所有权，以及探测后新 lease 与 namespace mutation 的重叠契约，需要先写清楚再动代码；不能把单机测试外推为 Raft 写所有权或吞吐证据。
