@@ -1,0 +1,143 @@
+{
+  "schema": 1,
+  "kind": "multiwriter-small-payload-100k-evidence-qualification",
+  "date": "2026-11-24",
+  "run_root": "/srv/compactfs-xfs/disk4/cpfs-evidence-small-100k-rrEGv3Xb",
+  "binding": {
+    "source_commit": "db2063902d1e56c510d23dd113d91df3bf03012a",
+    "source_parent": "f8914295e4e16ea8e9625cb9ec2b9085251b6876",
+    "source_clean_reported": true,
+    "source_clean_rechecked_porcelain_lines": 0,
+    "not_current_head": true,
+    "product_build": "CGO_ENABLED=0 -trimpath",
+    "product_vcs_revision": "db2063902d1e56c510d23dd113d91df3bf03012a"
+  },
+  "topology": {
+    "hosts": 1,
+    "transport": "loopback-tcp",
+    "gateway": 1,
+    "auth": 1,
+    "meta_raft_voters": 3,
+    "rf3_data": 3,
+    "independent_writer_processes": true
+  },
+  "producer": {
+    "success": true,
+    "error": null,
+    "started_utc": "2026-11-23T15:22:41.636446701Z",
+    "finished_utc": "2026-11-23T17:49:20.670125327Z",
+    "wall_seconds": 8799.034,
+    "stages_recorded": 326,
+    "expected_measured_cells": 196,
+    "raw_stage_dirs_checked": 325,
+    "snapshot_stages_unverifiable": 1,
+    "measured_operations_reported": 1956771,
+    "setup_operations_reported": 811154,
+    "owned_processes": 6105,
+    "writer_processes": 6093,
+    "startup_processes": 8,
+    "still_running_owned": [],
+    "cleanup_errors": null
+  },
+  "payload_bytes": {
+    "append_per_operation": 64,
+    "dataset_object": 256,
+    "metadata_stage_bytes": 0,
+    "chunk_write_per_operation": 1048576,
+    "cas_rename_per_operation": 65536,
+    "correctness_disjoint_ranges_total": 33554432
+  },
+  "object_caps": {
+    "maximum_per_domain": 1000000,
+    "regular_files_high_water": 100000,
+    "directories_high_water": 256,
+    "namespace_entries_high_water": 100032,
+    "max_measured_operations_per_stage": 100000,
+    "max_requested_operations_per_stage": 100000,
+    "cumulative_measured_operations_is_not_a_cap_domain": true,
+    "backend_objects_observed_peak": 1807404,
+    "backend_objects_cap_enforced": false,
+    "backend_objects_note": "RF3 physical replication diagnostic; not a client-visible object cap"
+  },
+  "independent_verifier": {
+    "script": "scripts/verify-multiwriter-evidence.py",
+    "status": "INCOMPLETE",
+    "success": false,
+    "failures": 0,
+    "degraded_count": 20,
+    "counts": {
+      "stages_reported": 326,
+      "raw_stages_checked": 325,
+      "worker_json_read": 6093,
+      "measured_operations_reported": 1956771,
+      "setup_operations_reported": 811154,
+      "snapshot_stages_unverifiable": 1
+    },
+    "output_path": "/tmp/verify-100k-rrEGv3Xb-full.json",
+    "output_sha256": "4f44cbec39690bef731233ad260ef7129e00047a6a41eb198904c7edc94eabe5",
+    "output_is_producer_artifact": false,
+    "passed_checks": [
+      "artifact two-level size and SHA chain",
+      "report/summary projection parity",
+      "stage uniqueness and order",
+      "measured/setup operation counts",
+      "worker operation/byte/wall/percentile reconstruction",
+      "payload observation",
+      "fixed matrix coverage and not_run/unsupported boundaries"
+    ],
+    "key_degraded_reasons": [
+      "raw worker files and run log have no producer-published SHA-256 chain",
+      "stage wall duration and resource metrics are producer-observed, not independently timed",
+      "RF3 spot-check has no retained per-object baseline transcript or durability receipt mapping",
+      "worker process exit codes are not independently bound to retained worker JSON",
+      "snapshot command result and wall duration lack independent raw output",
+      "source Git commit/tree, run-time cleanliness and actual build/process linkage are not independently proven by the verifier"
+    ]
+  },
+  "artifacts": {
+    "report_sha256": "bf7c4604a42349a28b1627b10d4b9adcc26c8ff54a77fb41074ef283563e5cab",
+    "summary_sha256": "bbaa90849a6480fee8427dc1bce87ef593397a6bb517b05febb9d25fa70797e6",
+    "manifest_sha256": "d3c22072c3f404c176aa70d960d3f56787b77e0446b0ce8e1c176aeffe4d964c",
+    "run_log_sha256": "532641b808e089f3bb21e958561162033d635f4ac8d63e084064e3ff7dccaa6c",
+    "product_binary_sha256": "0ec6407c7e53f1d8c927ba881012eab3762341fd9a0c2636ae9ffaa20db9e658",
+    "client_binary_sha256": "06363ce7c2a23dff0d0eb5b442b239e20899ab23d6da2e3f444f550881afce8d",
+    "harness_sha256": "daa4750916d977d5fffeebb41dfe237eebd8f43ac9bd44f3292855b1319e1776",
+    "client_source_sha256": "3fc6f11524f2591aec35f53b152d36d6bff647e1465446336e017e6fd17297b7"
+  },
+  "storage_checkpoint": {
+    "label": "final",
+    "codec": "raw",
+    "objects": 1807404,
+    "apparent_bytes": 4148716614,
+    "allocated_bytes": 11113488384,
+    "logical_write_bytes_at_peak_checkpoint": 1275046912,
+    "backend_to_logical_ratio": 3.253776,
+    "allocated_to_logical_ratio": 8.716141,
+    "payload_compression_ratio": 1.0
+  },
+  "rf3_verification": {
+    "status": "spot_check_content_correlation_only",
+    "dataset_coverage_complete": false,
+    "verified_checkpoint_count": 1,
+    "durability_receipt_correlation_supported": false,
+    "receipt_semantics": "content correlation only; no API receipt transcript or per-success write-object mapping"
+  },
+  "residue_check": {
+    "product_processes_referencing_root": 0,
+    "mount_references": 0,
+    "reported_ports_listening": 0,
+    "work_root_retained": true,
+    "work_root_approx_gib": 45,
+    "archives_or_source_deleted": false
+  },
+  "limitations": [
+    "this is 100k, not 1M, and does not replace the separate cap1m metadata report family",
+    "100k seed is setup-only and is not durable Create throughput",
+    "100k create/rename/delete/random-read have only c=32; 100k/1M mutable data matrices were not run",
+    "the RF3 topology is three Local directories on one host, not RAID/EC or physical disks",
+    "no physical power loss, torn write, controller-cache reorder, cross-host partition, or automatic recovery",
+    "not a formal performance qualification or old/current same-commit comparison",
+    "the old/current formal 3x3 remains INCOMPLETE",
+    "the run root and its roughly 45 GiB work tree are data owners and must not be deleted without a separately approved recoverable archive"
+  ]
+}

@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-24 [小载荷 100k evidence 资格](multiwriter-evidence-small-100k-db20639-qualification.md)与[JSON](multiwriter-evidence-small-100k-db20639-qualification.json)绑定 clean `db20639`、三 Meta Raft voter/三 RF3 Data、256 B 数据 payload、100k 文件、326 stages/196 measured cells 和 2h26m39s producer 运行；三件套、product/client/harness/source SHA 与 325 个 raw stage 均保留，工作根约 45 GiB。独立 verifier 返回 `INCOMPLETE`、0 failure、20 项 degraded，不能把 producer `success=true` 写成性能 PASS；它也不是 1M、current HEAD、RAID/EC、崩溃/跨机或旧单 Writer 对照。
+
 2026-11-24 [file.close* 等锁取消](server-close-wait-cancellation-20261124.md)使用真实 HTTP/WebSocket、Local backend 和持久重开覆盖三个关闭方法，证明无关 inode 可进展、取消不消费句柄且重试成功；`session.close` 持状态锁等待和 core 关闭不响应 context 仍是独立限制，不是多节点故障或性能验收。
 
 2026-11-23 [HTTP 写代次](server-http-write-epoch-20261123.md)只覆盖单文件服务进程内 direct lease 更替；真实独立 writer 子进程、三 Local Data 和正常重开回归不等于跨 leader 持久 fencing，也不代表故障或性能验收。

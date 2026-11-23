@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 小载荷 100k evidence 已自然结束并固化：`db20639` clean source、三 Meta/三 RF3 Data、单机 loopback，100k 文件、256 B data/64 B append，producer `success=true`，326 stages、325 raw stage dirs、196/196 expected matrix cells、0 failures；独立 verifier 仍为 **INCOMPLETE**、20 项 degraded。高层 100k `create/rename/delete` c=32 约 212.643/223.476/199.487 s，`seed_data` 1,556.128 s，`random_read` 344.534 s / 290.27 IOPS。RF3 只有单 checkpoint 内容 spot-check，不能声明所有写持久性；RAID/EC、故障、跨主机和 snapshot raw proof 未覆盖。产物和 SHA 见[资格记录](../../docs/multiwriter-evidence-small-100k-db20639-qualification.md)与[JSON](../../docs/multiwriter-evidence-small-100k-db20639-qualification.json)，运行根约 45 GB，保留不删。
+
 - 2026-11-24 全局 `files.Client.Sync` 已复用 `Quiesce` 的 mutation barrier：短锁安装后先排空已准入写，再在 barrier 下逐个在 `f.mu` 内 backend Sync 并执行 FS Sync/SyncMetadata，`Server.mu` 不在慢 I/O 期间持有。期间新 mutation 快速 `EBUSY`，只读 Stat/lookup/readdir/read plan 继续；同步失败/取消撤销 barrier，已有 Quiesce 时全局 Sync 不并发进入。真实 WebSocket/Local + 受控 DataFile Sync 覆盖阻塞、取消、与 Quiesce 冲突；files 普通 7.790s、目标 race `-count=5` 1.174s、整仓 test/vet/Pure Go build 通过。见[全局同步边界](../../docs/server-global-sync-barrier-20261124.md)。
 
 - 2026-11-24 `/data1` 已完成用户要求的第二批可恢复迁移：四个固定根（三个非活动 AI 数据根与 Vitis 库）共 2,213 entries / 108,715,593,111 逻辑字节，复制到 disk1 隔离归档，archive 与独立 non-reflink restore 均按同一 manifest 全量 verify 通过，再按清单 SHA 和 (dev,ino,mode) 删除源树并发布兼容 symlink。`/data1` observed used 减少 104,723,062,784 B（available 等量增加）；活动 datanext2/tiered-vgpu/jcache/media/xfstests/models/FPGA 未触碰。归档与 restore 是数据所有者；见[记录](../../docs/data1-cleanup-20261124b-report.md)。
