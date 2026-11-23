@@ -93,7 +93,7 @@ func authAuthorityConfig(ha authHAConfig, state string, options *authHAOptions) 
 	if directory == "" {
 		directory = state + ".authority"
 	}
-	return cm.Config{Directory: directory, ClusterID: ha.ClusterID, NodeID: ha.ReplicaID, PeerNodeID: ha.PeerReplicaID, Epoch: ha.Epoch, Incarnation: ha.Incarnation, Role: ha.Role}
+	return cm.Config{Directory: directory, ClusterID: ha.ClusterID, NodeID: ha.ReplicaID, PeerNodeID: ha.PeerReplicaID, Epoch: ha.Epoch, Incarnation: ha.Incarnation, Role: ha.Role, Engine: cm.EnginePairedAuthority, EngineVersion: cm.EngineVersionV1}
 }
 
 func registerAuthAuthority(authority *cm.Authority, auth *clusterauth.Server) error {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -35,6 +36,10 @@ func InitializeWeightedRaftFromAuthority(cfg raft.Config, source io.Reader) erro
 	status, err := inspectSnapshotFile(journal)
 	if err != nil {
 		return err
+	}
+	if status.Consensus != string(EngineWeightedRaft) {
+		return fmt.Errorf("%w: weighted genesis requires a weighted-raft source, got %q",
+			ErrEngineConflict, status.Consensus)
 	}
 	if status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
 		return ErrIndeterminate

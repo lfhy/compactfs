@@ -40,7 +40,11 @@ func InspectSnapshotForConfig(ctx context.Context, cfg Config, snapshot raft.Sna
 func inspectSnapshotForConfig(cfg Config, snapshot raft.Snapshot) (localSnapshotHeader, AuthoritySnapshotImage, error) {
 	var header localSnapshotHeader
 	var zero AuthoritySnapshotImage
-	if !cfg.Weighted || cfg.ClusterID == "" || cfg.NodeID == "" || cfg.PeerNodeID == "" || cfg.NodeID == cfg.PeerNodeID ||
+	engine, engineErr := configuredConsensusEngine(cfg)
+	if engineErr != nil {
+		return header, zero, engineErr
+	}
+	if engine != weightedConsensusEngine || cfg.ClusterID == "" || cfg.NodeID == "" || cfg.PeerNodeID == "" || cfg.NodeID == cfg.PeerNodeID ||
 		cfg.Incarnation == "" || cfg.Epoch == 0 || (cfg.Role != Leader && cfg.Role != Follower) {
 		return header, zero, errors.New("snapshot base install requires a complete weighted authority identity")
 	}
@@ -81,6 +85,14 @@ func inspectSnapshotForConfig(cfg Config, snapshot raft.Snapshot) (localSnapshot
 // the authority pathname absent. It cannot run while Raft or a native domain is
 // registered.
 func InstallSnapshotBase(ctx context.Context, cfg Config, snapshot raft.Snapshot) (backup string, err error) {
+	engine, err := configuredConsensusEngine(cfg)
+	if err != nil {
+		return "", err
+	}
+	if engine != weightedConsensusEngine {
+		return "", fmt.Errorf("%w: CPFSAUS1 snapshot base requires %s/v%d",
+			ErrEngineIdentity, weightedConsensusEngine.ID, weightedConsensusEngine.Version)
+	}
 	_, image, err := inspectSnapshotForConfig(cfg, snapshot)
 	if err != nil {
 		return "", err
@@ -89,6 +101,9 @@ func InstallSnapshotBase(ctx context.Context, cfg Config, snapshot raft.Snapshot
 		return "", err
 	}
 	if err := utils.MkdirAll(cfg.Directory, 0700); err != nil {
+		return "", err
+	}
+	if err := ensureConsensusEngineOwnership(cfg.Directory, engine, &cfg); err != nil {
 		return "", err
 	}
 	target := filepath.Join(cfg.Directory, filename)

@@ -424,8 +424,12 @@ func TestInstallSnapshotBaseLargeJournalWithAbortAndCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 0 {
-		t.Fatalf("mid-install cancellation left artifacts: %v", entries)
+	if len(entries) != 1 || entries[0].Name() != authorityEngineFile {
+		t.Fatalf("mid-install cancellation left unexpected artifacts: %v", entries)
+	}
+	identity, exists, err := readEngineIdentity(directory)
+	if err != nil || !exists || identity != engineIdentityFor(weightedConsensusEngine) {
+		t.Fatalf("mid-install marker=%+v exists=%t err=%v", identity, exists, err)
 	}
 
 	if _, err := InstallSnapshotBase(context.Background(), local, snapshot); err != nil {

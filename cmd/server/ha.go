@@ -80,7 +80,7 @@ func (c *Command) indexPath() string {
 }
 
 func pairedConfig(c *Command, cfg cluster.Config) cm.Config {
-	return cm.Config{Directory: c.authorityPath(), ClusterID: cfg.ClusterID, NodeID: cfg.ReplicaID, PeerNodeID: cfg.PeerReplicaID, Incarnation: cfg.Incarnation, Epoch: cfg.AuthEpoch, Role: cm.Role(cfg.AuthorityRole)}
+	return cm.Config{Directory: c.authorityPath(), ClusterID: cfg.ClusterID, NodeID: cfg.ReplicaID, PeerNodeID: cfg.PeerReplicaID, Incarnation: cfg.Incarnation, Epoch: cfg.AuthEpoch, Role: cm.Role(cfg.AuthorityRole), Engine: cm.EnginePairedAuthority, EngineVersion: cm.EngineVersionV1}
 }
 
 func storageMembers(registry *cluster.Registry, cfg cluster.Config) []clusterstore.Member {

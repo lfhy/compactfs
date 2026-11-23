@@ -18,7 +18,7 @@ import (
 
 func genesisJournal(t *testing.T, pending bool) ([]byte, []Entry) {
 	t.Helper()
-	a, err := Open(Config{Directory: t.TempDir(), ClusterID: "application", NodeID: "old-a", PeerNodeID: "old-b", Epoch: 8, Incarnation: "restored-generation", Role: Leader})
+	a, err := Open(Config{Directory: t.TempDir(), ClusterID: "application", NodeID: "old-a", PeerNodeID: "old-b", Epoch: 8, Incarnation: "restored-generation", Role: Leader, Weighted: true, Engine: EngineWeightedRaft, EngineVersion: EngineVersionV1})
 	if err != nil {
 		t.Fatal(err)
 	}

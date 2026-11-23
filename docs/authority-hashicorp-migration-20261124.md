@@ -25,6 +25,11 @@
   默认配置和 `authority.raft` 不变；`CPFSAUS1` v2/legacy v1 与 raw Entry journal
   必须继续逐字节兼容。新引擎只能显式 opt-in，并使用 fresh group。
 
+2026-11-24 最小前置已实现：Authority 根目录 canonical `authority-engine.json` 与 HashiCorp
+`EnsureIdentity` 双向拒绝，并覆盖真实旧 bbolt 回填、snapshot/restore 入口和 Linux 子进程竞争。
+它只建立目录所有权，不是 migration manifest，也不提供 FSM、认证 transport、fresh-group
+新建或回滚授权。见 [目录门禁](authority-engine-ownership-20261124.md)。
+
 ## 1. 认证 RPC 与 plain TCP transport
 
 ### 现行 weighted 调用链

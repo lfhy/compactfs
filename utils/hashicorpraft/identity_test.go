@@ -251,6 +251,59 @@ func TestEngineIdentityRejectsSymlinkMarker(t *testing.T) {
 	}
 }
 
+func TestEnsureIdentityRejectsCompactFSAuthorityState(t *testing.T) {
+	for _, name := range []string{authorityEngineFile, authorityStoreFile} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("authority-owned"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := EnsureIdentity(dir, testIdentitySpec("c", "n")); !errors.Is(err, ErrDirectoryConflict) {
+				t.Fatalf("err=%v", err)
+			}
+			if _, err := os.Lstat(filepath.Join(dir, identityFile)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("HashiCorp identity was created: %v", err)
+			}
+			if body, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(body) != "authority-owned" {
+				t.Fatalf("Authority state changed body=%q err=%v", body, err)
+			}
+		})
+	}
+
+	t.Run("existing identity is not reopened", func(t *testing.T) {
+		dir := t.TempDir()
+		spec := testIdentitySpec("c", "n")
+		identity, err := EnsureIdentity(dir, spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, authorityEngineFile), []byte("authority-owned"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := EnsureIdentity(dir, spec); !errors.Is(err, ErrDirectoryConflict) {
+			t.Fatalf("err=%v", err)
+		}
+		loaded, err := LoadIdentity(dir)
+		if err != nil || loaded != identity {
+			t.Fatalf("identity changed loaded=%+v err=%v", loaded, err)
+		}
+	})
+
+	t.Run("symlink Authority marker", func(t *testing.T) {
+		dir := t.TempDir()
+		target := filepath.Join(dir, "authority-target")
+		if err := os.WriteFile(target, []byte("authority-owned"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, filepath.Join(dir, authorityEngineFile)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := EnsureIdentity(dir, testIdentitySpec("c", "n")); !errors.Is(err, ErrDirectoryConflict) {
+			t.Fatalf("err=%v", err)
+		}
+	})
+}
+
 func TestEnsureIdentityConcurrentCreation(t *testing.T) {
 	dir := t.TempDir()
 	const workers = 8

@@ -325,7 +325,11 @@ func copyNamespaceImage(ctx context.Context, source, destination string, max int
 }
 
 func appendNamespaceRestore(ctx context.Context, directory, namespace, placement, clusterID string, options clustermeta.RestoreOptions, weighted bool, mutations []clustermeta.DomainMutation, maxObjects int) (clustermeta.Status, error) {
-	authority, err := clustermeta.Open(clustermeta.Config{Directory: filepath.Join(directory, "authority"), ClusterID: clusterID, NodeID: options.NodeID, PeerNodeID: options.PeerNodeID, Incarnation: options.Incarnation, Epoch: options.Epoch, Role: clustermeta.Leader, MaxEntryBytes: 64 << 20, Weighted: weighted})
+	engineID, engineVersion := clustermeta.EnginePairedAuthority, clustermeta.EngineVersionV1
+	if weighted {
+		engineID = clustermeta.EngineWeightedRaft
+	}
+	authority, err := clustermeta.Open(clustermeta.Config{Directory: filepath.Join(directory, "authority"), ClusterID: clusterID, NodeID: options.NodeID, PeerNodeID: options.PeerNodeID, Incarnation: options.Incarnation, Epoch: options.Epoch, Role: clustermeta.Leader, Engine: engineID, EngineVersion: engineVersion, MaxEntryBytes: 64 << 20, Weighted: weighted})
 	if err != nil {
 		return clustermeta.Status{}, err
 	}

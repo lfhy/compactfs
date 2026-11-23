@@ -32,6 +32,12 @@ const (
 
 	identityFile = "engine-identity.json"
 	identityTemp = ".engine-identity.tmp-"
+
+	// These are Authority-owned root entries. Authority and HashiCorp Raft have
+	// no in-place conversion path, so neither engine may claim a directory that
+	// contains the other's state.
+	authorityEngineFile = "authority-engine.json"
+	authorityStoreFile  = "authority.db"
 )
 
 // Identity binds one engine directory to its Authority identity, migration
@@ -76,6 +82,11 @@ var (
 	// ErrIdentityUnknown means the marker is absent, corrupt, incomplete, or
 	// uses an engine or format version unknown to this build.
 	ErrIdentityUnknown = errors.New("hashicorpraft: unknown engine identity")
+
+	// ErrDirectoryConflict means the directory already contains CompactFS
+	// Authority state. The adapters reject both directions; no conversion is
+	// implicit.
+	ErrDirectoryConflict = errors.New("hashicorpraft: directory belongs to CompactFS Authority")
 )
 
 // LoadIdentity reads and validates an existing identity marker. It never
@@ -129,6 +140,10 @@ func EnsureIdentity(dir string, spec IdentitySpec) (Identity, error) {
 		return Identity{}, err
 	}
 	defer release()
+
+	if err := rejectAuthorityState(dir); err != nil {
+		return Identity{}, err
+	}
 
 	raw, err := readIdentityFile(path)
 	switch {
@@ -184,6 +199,17 @@ func rejectStateWithoutIdentity(dir string) error {
 			return fmt.Errorf("%w: %s exists without %s", ErrIdentityUnknown, name, identityFile)
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("%w: inspect %s: %v", ErrIdentityUnknown, name, err)
+		}
+	}
+	return nil
+}
+
+func rejectAuthorityState(dir string) error {
+	for _, name := range []string{authorityEngineFile, authorityStoreFile} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); err == nil {
+			return fmt.Errorf("%w: %s is present", ErrDirectoryConflict, name)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%w: inspect %s: %v", ErrDirectoryConflict, name, err)
 		}
 	}
 	return nil

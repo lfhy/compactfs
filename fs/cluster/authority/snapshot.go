@@ -19,9 +19,44 @@ type RestoreOptions struct {
 	NodeID, PeerNodeID, Incarnation string
 	Epoch                           uint64
 	Role                            Role
+	// Engine and EngineVersion optionally assert the source journal's engine.
+	// When empty, the exact persisted status selects the engine; an explicit
+	// value must agree rather than changing it during restore.
+	Engine        EngineID
+	EngineVersion uint32
 	// AppendRecords reserves this fresh, inactive leader for one deterministic
 	// offline restore batch. Recover remains closed until the batch is sealed.
 	AppendRecords bool
+}
+
+func restoredConsensusEngine(opts RestoreOptions, status Status) (consensusEngine, error) {
+	source, err := consensusEngineFromStatus(status)
+	if err != nil {
+		return consensusEngine{}, err
+	}
+	if opts.Engine == "" {
+		if opts.EngineVersion != 0 {
+			return consensusEngine{}, fmt.Errorf("%w: restore engine version requires an engine id", ErrEngineIdentity)
+		}
+		return source, nil
+	}
+	if opts.EngineVersion != EngineVersionV1 {
+		return consensusEngine{}, fmt.Errorf("%w: unsupported restore engine version %d", ErrEngineIdentity, opts.EngineVersion)
+	}
+	var requested consensusEngine
+	switch opts.Engine {
+	case EngineWeightedRaft:
+		requested = weightedConsensusEngine
+	case EnginePairedAuthority:
+		requested = pairedConsensusEngine
+	default:
+		return consensusEngine{}, fmt.Errorf("%w: unsupported restore engine %q", ErrEngineIdentity, opts.Engine)
+	}
+	if requested != source {
+		return consensusEngine{}, fmt.Errorf("%w: restore source engine is %s/v%d, requested %s/v%d",
+			ErrEngineConflict, source.ID, source.Version, requested.ID, requested.Version)
+	}
+	return source, nil
 }
 
 // Export writes the complete journal and header. The caller must hold an
@@ -170,8 +205,16 @@ func RestoreRecord(r io.Reader, directory string, opts RestoreOptions) (result S
 	if opts.Incarnation == status.Incarnation || opts.Epoch <= status.Epoch {
 		return result, errors.New("restore requires a new incarnation and greater epoch")
 	}
+	engine, err := restoredConsensusEngine(opts, status)
+	if err != nil {
+		return result, err
+	}
+	if err := ensureConsensusEngineOwnership(directory, engine, nil); err != nil {
+		return result, err
+	}
 	status.NodeID, status.PeerNodeID, status.Role = opts.NodeID, opts.PeerNodeID, opts.Role
 	status.Incarnation, status.Epoch = opts.Incarnation, opts.Epoch
+	status.Consensus = consensusStatus(engine)
 	status.Ready, status.Active, status.Pending, status.FenceID = false, false, false, ""
 	db, err := bolt.Open(tmp, 0600, &bolt.Options{Timeout: time.Second})
 	if err != nil {

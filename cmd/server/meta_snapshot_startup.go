@@ -297,6 +297,7 @@ func validatePendingWriterleaseSnapshot(ctx context.Context, image clustermeta.S
 		Directory: directory, ClusterID: "writerlease-snapshot-validation",
 		NodeID: "validator", PeerNodeID: "raft:writerlease-snapshot-validation",
 		Incarnation: "validation", Epoch: 1, Role: clustermeta.Follower,
+		Engine: clustermeta.EnginePairedAuthority, EngineVersion: clustermeta.EngineVersionV1,
 	})
 	if err != nil {
 		return err

@@ -11,6 +11,10 @@ TCP transport 与 Raft 状态机。
 现有 `utils/raft` weighted 引擎；本包不读取、转换或迁移旧 journal，也没有改变
 当前集群启动路径。
 
+后续最小切片已给 Authority 根目录增加 canonical engine marker，并让本包
+`EnsureIdentity` 与 Authority 双向拒绝同目录状态；HashiCorp 仍没有 Authority FSM、
+认证 transport 或生产 opt-in。见 [Authority engine 目录门禁](authority-engine-ownership-20261124.md)。
+
 ## 持久身份与打开边界
 
 每次 `Open` 绑定同目录的 `engine-identity.json` 与以下状态：

@@ -13,7 +13,7 @@
 - 父包 `utils` 只依赖标准库，不引用 fs、codec、CLI、协议或外部库；业务状态仍放在负责它的层。
 - 独立子包 [raft](raft/AGENTS.md) 拥有通用固定成员加权共识、WAL 和离线初始化，可依赖 bbolt/xxh3 和父包持久化工具；不得导入 fs、codec 或 cmd，父包不导入该子包。
 - 独立子包 [raftstore](raftstore/AGENTS.md) 只提供 HashiCorp Raft 的纯 Go bbolt `LogStore`/`StableStore`；它是可验证持久化原语，不是已接入的生产引擎，不能替换或读取 weighted journal。父包不导入该子包。
-- 独立子包 [hashicorpraft](hashicorpraft/AGENTS.md) 提供版本化 HashiCorp Raft 静态成员引擎适配器，复用 `raftstore`，带持久身份、snapshot envelope 和真实多进程故障测试；当前未接入 Authority/Meta，不能读取或迁移 weighted journal。父包不导入该子包。
+- 独立子包 [hashicorpraft](hashicorpraft/AGENTS.md) 提供版本化 HashiCorp Raft 静态成员引擎适配器，复用 `raftstore`，带持久身份、snapshot envelope 和真实多进程故障测试；当前未接入 Authority/Meta，不能读取或迁移 weighted journal。`EnsureIdentity` 与 Authority 根目录双向 fail closed，任何一端已有 marker/database 时另一端都不能接管。父包不导入该子包。
 - 任务首次失败会取消上下文，但已入队任务仍需执行并清理所有权，不能直接丢弃队列造成泄漏。
 - 持久化工具优化不能把 SyncDir 简化为仅 Mkdir/rename；错误要向上返回。
 - 新工具只有存在真实跨层复用时才加入，不为单一调用点创建抽象。

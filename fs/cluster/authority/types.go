@@ -12,6 +12,18 @@ import (
 
 const Version = 1
 
+// EngineID names the consensus engine that owns an Authority directory.
+type EngineID string
+
+const (
+	EngineWeightedRaft    EngineID = "weighted-raft"
+	EnginePairedAuthority EngineID = "paired-authority"
+
+	// EngineVersionV1 is the only Authority consensus-engine version accepted
+	// by this build.
+	EngineVersionV1 uint32 = 1
+)
+
 type Role string
 
 const (
@@ -63,6 +75,11 @@ type Config struct {
 	Peer                                                  Peer
 	MaxEntryBytes                                         int
 	ReplicationTimeout                                    time.Duration
+	// Engine and EngineVersion identify the consensus engine that owns the
+	// directory. When Engine is empty, Weighted selects the legacy-compatible
+	// default. Existing journals are never reopened by a different engine.
+	Engine        EngineID
+	EngineVersion uint32
 	// Weighted selects a fixed-membership weighted Raft authority. It cannot
 	// reopen a journal created by the legacy paired protocol (or vice versa).
 	Weighted bool

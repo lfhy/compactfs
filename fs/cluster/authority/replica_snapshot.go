@@ -43,7 +43,15 @@ func ReplicaRestoreExactGeneration(r io.Reader, directory string, opts RestoreOp
 	if status.Epoch != opts.Epoch || status.Incarnation != opts.Incarnation || status.NodeID != opts.PeerNodeID || status.PeerNodeID != opts.NodeID {
 		return result, ErrDiverged
 	}
+	engine, err := restoredConsensusEngine(opts, status)
+	if err != nil {
+		return result, err
+	}
+	if err := ensureConsensusEngineOwnership(directory, engine, nil); err != nil {
+		return result, err
+	}
 	status.NodeID, status.PeerNodeID, status.Role = opts.NodeID, opts.PeerNodeID, Follower
+	status.Consensus = consensusStatus(engine)
 	status.Ready, status.Active, status.Pending, status.FenceID = false, false, false, ""
 	db, err := bolt.Open(temporary, 0600, &bolt.Options{Timeout: time.Second})
 	if err != nil {

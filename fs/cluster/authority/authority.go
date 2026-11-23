@@ -47,6 +47,10 @@ func Open(cfg Config) (*Authority, error) {
 	if cfg.Directory == "" || cfg.ClusterID == "" || cfg.NodeID == "" || cfg.PeerNodeID == "" || cfg.NodeID == cfg.PeerNodeID || cfg.Incarnation == "" || cfg.Epoch == 0 || (cfg.Role != Leader && cfg.Role != Follower) {
 		return nil, errors.New("authority requires directory, distinct nodes, cluster, incarnation, epoch and role")
 	}
+	engine, err := configuredConsensusEngine(cfg)
+	if err != nil {
+		return nil, err
+	}
 	if cfg.MaxEntryBytes == 0 {
 		cfg.MaxEntryBytes = 8 << 20
 	}
@@ -60,6 +64,9 @@ func Open(cfg Config) (*Authority, error) {
 		return nil, errors.New("replication timeout must be positive")
 	}
 	if err := os.MkdirAll(cfg.Directory, 0700); err != nil {
+		return nil, err
+	}
+	if err := ensureConsensusEngineOwnership(cfg.Directory, engine, &cfg); err != nil {
 		return nil, err
 	}
 	db, err := bolt.Open(filepath.Join(cfg.Directory, filename), 0600, &bolt.Options{Timeout: time.Second})
@@ -78,18 +85,20 @@ func Open(cfg Config) (*Authority, error) {
 		}
 		data := state.Get(stateKey)
 		if data == nil {
-			a.state = Status{Version: Version, ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, PeerNodeID: cfg.PeerNodeID, Incarnation: cfg.Incarnation, Epoch: cfg.Epoch, Role: cfg.Role}
-			if cfg.Weighted {
-				a.state.Consensus = "weighted-raft"
-			}
+			a.state = Status{Version: Version, ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, PeerNodeID: cfg.PeerNodeID, Incarnation: cfg.Incarnation, Epoch: cfg.Epoch, Role: cfg.Role, Consensus: consensusStatus(engine)}
 			return putState(tx, a.state)
 		}
 		if err := json.Unmarshal(data, &a.state); err != nil {
 			return err
 		}
 		s := a.state
-		if (s.Consensus == "weighted-raft") != cfg.Weighted {
-			return errors.New("authority consensus mode differs from persistent journal; use a fresh group")
+		persisted, err := consensusEngineFromStatus(s)
+		if err != nil {
+			return err
+		}
+		if persisted != engine {
+			return fmt.Errorf("%w: persistent journal engine is %s/v%d, requested %s/v%d",
+				ErrEngineConflict, persisted.ID, persisted.Version, engine.ID, engine.Version)
 		}
 		if s.Version != Version || s.ClusterID != cfg.ClusterID || s.NodeID != cfg.NodeID || s.PeerNodeID != cfg.PeerNodeID || s.Incarnation != cfg.Incarnation || s.Epoch != cfg.Epoch || s.Role != cfg.Role {
 			return errors.New("authority identity differs from persistent journal")

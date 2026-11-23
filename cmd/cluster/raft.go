@@ -18,7 +18,7 @@ import (
 
 // AuthorityConfig assembles the application WAL identity for fixed-member consensus.
 func AuthorityConfig(cfg cluster.Config, directory string) cm.Config {
-	return cm.Config{Directory: directory, ClusterID: cfg.ClusterID, NodeID: cfg.ReplicaID, PeerNodeID: "raft:" + cfg.Consensus.GroupID, Incarnation: cfg.Incarnation, Epoch: cfg.AuthEpoch, Role: cm.Follower, Weighted: true, MaxEntryBytes: 32 << 20}
+	return cm.Config{Directory: directory, ClusterID: cfg.ClusterID, NodeID: cfg.ReplicaID, PeerNodeID: "raft:" + cfg.Consensus.GroupID, Incarnation: cfg.Incarnation, Epoch: cfg.AuthEpoch, Role: cm.Follower, Engine: cm.EngineWeightedRaft, EngineVersion: cm.EngineVersionV1, Weighted: true, MaxEntryBytes: 32 << 20}
 }
 
 type weightedRPCPeer struct {
