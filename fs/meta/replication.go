@@ -52,7 +52,10 @@ func PrepareReplication(ctx context.Context, base Engine, fn func(Tx) error) ([]
 
 // ApplyReplication atomically commits deterministic edits and the domain replay
 // marker, then forces native durability. The caller serializes ordered Apply
-// calls; retrying an already-applied or older seq never rewrites state.
+// calls; retrying an already-applied or older seq never rewrites state, but it
+// still completes native Sync when the base supports it. That makes every
+// successful return a durable-apply proof instead of letting a retry hide a
+// previous Sync failure.
 func ApplyReplication(ctx context.Context, base Engine, domain string, seq uint64, payload []byte) error {
 	if seq == 0 {
 		return ErrReplicationSequence
@@ -62,7 +65,7 @@ func ApplyReplication(ctx context.Context, base Engine, domain string, seq uint6
 		return err
 	}
 	if current >= seq {
-		return nil
+		return syncReplicationApply(ctx, base)
 	}
 	var batch replicatedBatch
 	if err := json.Unmarshal(payload, &batch); err != nil {
@@ -103,11 +106,19 @@ func ApplyReplication(ctx context.Context, base Engine, domain string, seq uint6
 	if err != nil {
 		return err
 	}
+	return syncReplicationApply(ctx, base)
+}
+
+// syncReplicationApply is the native durability edge for every successful
+// replicated apply. Engines without Syncer remain non-durable and therefore
+// must not advertise DurableReplicatedCommitter.
+func syncReplicationApply(ctx context.Context, base Engine) error {
 	if syncer, ok := base.(Syncer); ok {
 		return syncer.Sync(ctx)
 	}
 	return nil
 }
+
 func replicatedSequence(tx ReadTx, domain string) (uint64, error) {
 	value, err := tx.Get(replicatedMarkerBucket, []byte(domain))
 	if errors.Is(err, ErrNotFound) {
