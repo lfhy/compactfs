@@ -18,7 +18,7 @@
 
 - 2026-11-23 RAID/EC 八布局并发矩阵只覆盖同一 XFS 上、同一主机的 Local 目录成员；“丢失成员”是测试确认归属后把 member 目录改名，不是物理盘/控制器拔插或掉电。共享 partial stripe/parity 原位更新不是产品原语，只验证同几何同 key 在 per-object marker 处 `busy`，不能写成支持并发原位更新。旧 Writer/Afero、S3 真实条件删除、跨机后端、在线 TTL/自动 owner takeover 与吞吐仍不在证据范围。一次完整 `compactfs new` 的匿名 preflight 在后台 metadata backup 与手工成员失联注入重叠时，final verify 报 `metadata/backups/...: array members unavailable`；随后独立 probe 的单对象 backup verify 正常，未复现为并发 RAID/EC bug。最终矩阵用 `new --config-only` 加 helper `backend.NewArray`，EC FUSE 关闭 metadata backup；仍须单独调查 product 后台 backup 与故障注入/正常成员丢失的生命周期隔离，不能静默忽略。
 
-- 2026-11-23 `/data1` 第八轮清理只归档了 213 个未被引用的测试草稿，并没有扩大 AI/模型、FPGA、xfstests、Racp62 或用户数据边界；归档位于 disk4、仍占 7,060,733,952 B，不能称为物理擦除。`df` 净释放 9,074,425,856 B 包含大量小文件与 metadata 回收，不能与源逻辑 6,082,472,030 B 等量互换。139 个缺失 worktree 注册仍未 prune。
+- 2026-11-23 `/data1` 第八轮清理只归档了 213 个未被引用的测试草稿，并没有扩大 AI/模型、FPGA、xfstests、Racp62 或用户数据边界；归档位于 disk4、仍占 7,060,733,952 B，不能称为物理擦除。`df` 净释放 9,074,425,856 B 包含大量小文件与 metadata 回收，不能与源逻辑 6,082,472,030 B 等量互换。第七轮审计时的 139 个缺失 worktree 注册随后已按保留证据的 `git worktree prune` 移除；当前复跑 `prune --dry-run -v` 为零行，不能继续把它写成待处理项。
 
 - 2026-11-23 `bd163ca` cap1m 只证明 1M 空文件 namespace、c=32 lookup/stat 和 c=1 list；seed 是 setup-only，不代表带持久化的 Create 吞吐，list 为单 worker，不覆盖跨 worker sidecar 归并，也不覆盖 RAID/EC、崩溃、跨物理机或旧版单 Writer 对照。结果绑定 `bd163ca`，当前/最终 HEAD 仍须复跑最终门禁；阶段 `rss_peak_sum_bytes` 是全部采样进程的 RSS 峰值之和，不能当单个 Meta/Data server 的内存。
 
