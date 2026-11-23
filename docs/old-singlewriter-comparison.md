@@ -115,6 +115,19 @@ python3 -B scripts/compare-old-singlewriter.py \
 
 当前侧每次运行创建的 raw cluster 目录默认在证据提取后删除；`--keep-current-work` 用于保留现场。旧侧卷、报告和当前侧原始报告不得覆盖。
 
+## 独立验证
+
+正式报告生成后，必须用独立 verifier 重开报告引用的全部 raw artifact，而不是只相信顶层 `success`：
+
+```bash
+python3 -B scripts/verify-old-singlewriter-formal.py \
+  --report /srv/compactfs-xfs/disk1/cpfs-oldcmp-formal-IuDBLg5W/reports/compare-formal-3x3.json \
+  --run-root /srv/compactfs-xfs/disk1/cpfs-oldcmp-formal-IuDBLg5W \
+  --json-output /srv/compactfs-xfs/disk1/cpfs-oldcmp-formal-IuDBLg5W/reports/verification.json
+```
+
+它会核对 9 个 legacy/current slot、交替 pair 顺序、完整 action/计数/字节/抽检字段、33 个聚合 stage、资源与 loopback 观察、SHA 链、进程/端口/mount 清理及 storage-ratio suppression。输出是确定性 JSON、默认拒绝覆盖；历史 `/data1` 证据只可按迁移路径读取，CLI run-root 和输出路径仍拒绝 `/data1`。current client ELF 若已不存在，只能标为 `not_rehashable`，不能把报告记录的 SHA 冒充为本次重哈希。静态测试为 25 项，但不能替代对正式报告的运行。
+
 ## 尚未证明
 
 截至本次更新，只有 n=1000 单轮 smoke PASS；正式 3×3 正在进行，其最终报告、逐轮原始 correctness、SHA 链和跨轮异常结果尚不可引用。没有完成的旧/当前性能数字，也没有 1M 显式压力结果。当前侧 CPU/RSS 是自有 Gateway/Meta/Data/writer 进程合计，没有逐角色拆分；Raft commit latency、fencing latency、跨节点缓存失效和故障注入延迟没有独立测量。RAID/EC 不在该 RF3 对比中；它也不会因为本工具存在而获得多 Writer 或吞吐结论。
