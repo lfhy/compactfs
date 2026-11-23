@@ -608,6 +608,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if removeOperation(method) {
 		return s.handleRemove(ctx, p, q)
 	}
+	if unlinkOperation(method) {
+		return s.handleUnlink(ctx, p, q)
+	}
 	if createDataOperation(method) {
 		return s.handleCreateData(ctx, p, q)
 	}
@@ -633,68 +636,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	s.touchSession(q.Session, p.ID)
 	fs := s.cfg.FileSystem
 	switch method {
-	case "unlink":
-		if err := q.UnlinkKind.Validate(); err != nil {
-			return failure(err), nil
-		}
-		versioned, versionedOK := versionedAccess(fs)
-		pathVersioned, pathVersionedOK := versionedPathAccess(fs)
-		if q.SourceExpected != nil {
-			return failure(syscall.EINVAL), nil
-		}
-		if q.PathGuarded && !pathVersionedOK {
-			return failure(syscall.ENOTSUP), nil
-		}
-		if q.Ancestry != nil && !q.PathGuarded || len(q.Ancestry) > 256 {
-			return failure(syscall.EINVAL), nil
-		}
-		if q.Expected != nil {
-			if !versionedOK {
-				return failure(syscall.ENOTSUP), nil
-			}
-			if q.PathGuarded && len(q.Ancestry) == 0 && q.Parent != 1 {
-				return failure(syscall.EINVAL), nil
-			}
-			if q.Expected.IsZero() {
-				return failure(meta.ErrVersionConflict), nil
-			}
-			if err := checkExpectedVersion(ctx, versioned, q.Parent, q.Name, *q.Expected); err != nil {
-				return failure(err), nil
-			}
-		} else if q.PathGuarded {
-			return failure(syscall.EINVAL), nil
-		}
-		e, err := fs.Lookup(ctx, q.Parent, q.Name)
-		if err != nil {
-			return failure(err), nil
-		}
-		if err := q.UnlinkKind.Check(e.Kind); err != nil {
-			return failure(err), nil
-		}
-		if s.retiringFileLocked(e.Inode) {
-			return failure(syscall.EAGAIN), nil
-		}
-		if f := s.files[e.Inode]; f != nil {
-			if s.liveLease(f) {
-				return failure(syscall.EAGAIN), nil
-			}
-			if e.Nlink <= 1 && f.refs == 0 {
-				f.mu.Lock()
-				err = f.file.CloseLocal(ctx)
-				f.mu.Unlock()
-				if err != nil {
-					return failure(err), nil
-				}
-				delete(s.files, e.Inode)
-			}
-		}
-		if q.Expected != nil {
-			if q.PathGuarded {
-				return failure(pathVersioned.UnlinkEntryPathCAS(ctx, q.Parent, q.Name, q.UnlinkKind, *q.Expected, q.Ancestry)), nil
-			}
-			return failure(versioned.UnlinkEntryCAS(ctx, q.Parent, q.Name, q.UnlinkKind, *q.Expected)), nil
-		}
-		return failure(fs.Unlink(ctx, q.Parent, q.Name, q.UnlinkKind)), nil
 	case "rename_entry":
 		if err := meta.ValidateRenameFlags(q.RenameFlags); err != nil {
 			return failure(err), nil

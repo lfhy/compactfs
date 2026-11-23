@@ -387,7 +387,17 @@ func TestReadLifecycleZeroRefUnlink(t *testing.T) {
 					observed = true
 					break
 				}
+				// The lock-free boundary releases Server.mu before it waits for
+				// f.mu, so the short admission may already be over while the
+				// idle close waits for the pinned read. The retiring marker is
+				// the observable proof that unlink reached the state path.
+				if s.files[readLifecycleInode] == shared && shared.retiring {
+					observed = true
+				}
 				s.mu.Unlock()
+				if observed {
+					break
+				}
 				runtime.Gosched()
 			}
 			if !observed {

@@ -1,6 +1,6 @@
 # 未完成验收
 
-- 2026-11-24 `remove` 与 idle shared-file close 已移出长 `Server.mu` 并有真实 WebSocket/Local 回归；短锁仍包含 `GetAttr` 和 lease 探测。inode-only remove 只删除 core 提交时的 canonical link，丢失响应不可重放；准入后新到 direct lease 不在本步全程 fence，打开 handle 按既有 orphan 规则保留数据。`unlink`/`rename`/`rename_entry` 仍可能持 `s.mu` 跨 core/Store/Authority 或 `CloseLocal`，direct begin/append/commit、session close/Quiesce、全局同步和 Store/Raft 提交仍保留原门禁。并发 remove 的单机测试不等于跨主机、网络分区、Raft fencing 或掉电证据。
+- 2026-11-24 `remove`、`unlink` 与 idle shared-file close 已移出长 `Server.mu` 并有真实 WebSocket/Local 回归；短锁仍包含 `GetAttr`/`Lookup`、typed kind 和 lease 探测。inode-only remove 只删除 core 提交时的 canonical link，丢失响应不可重放；unlink 的普通删除线性化点是 core 提交时的当前名字，准入 kind/条件版本预检不是身份证明，条件 CAS 失败保留新 entry，idle cache 的 retired inode 与提交时名字可能已不同。准入后新到 direct lease 都不在本步全程 fence，打开 handle 按既有 orphan 规则保留数据。`rename`/`rename_entry` 仍可能持 `s.mu` 跨 core/Store/Authority 或 `CloseLocal`，direct begin/append/commit、session close/Quiesce、全局同步和 Store/Raft 提交仍保留原门禁。并发 remove/unlink 的单机测试不等于跨主机、网络分区、Raft fencing 或掉电证据。
 
 - 2026-11-24 `create_data` 已移出长 `Server.mu` 并有真实 WebSocket/Local 回归；这只关闭创建路径的状态锁边界。`remove` 已由顶部新条目接手；`rename`/`rename_entry`/`unlink`、direct begin/append/commit、session close/Quiesce、全局同步和 Store/Raft 提交仍保留原门禁。并发 open/create_data 共用 shared file 的单机测试也不等于跨主机、网络分区、Raft fencing 或掉电证据。core create+open 回归已用移除 topology read gate 的反向实验证明非假 PASS；仍是 memory engine，不是端到端 WebSocket 故障矩阵。post-core 取消或迟到发布若 `CloseLocal` 失败，服务端不伪成功且预算/表项归零，但未发布 DataFile 没有可重试/持久化清理所有权，适配器底层句柄可能保留；调用方不能自动重放 create。
 
