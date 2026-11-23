@@ -25,6 +25,13 @@ var ErrArrayLayout = errors.New("array layout mismatch")
 // retry the mutation after the active operation completes.
 var ErrArrayBusy = errors.New("array object mutation is busy")
 
+// ErrArrayRecordDivergence means selected members contain different valid live
+// commit records for one logical object. The legacy record format has no
+// generation, so choosing the first valid copy could silently roll an object
+// back to an older writer. Deletes are ordered separately: an observed
+// tombstone wins so a partial Delete can still be repaired.
+var ErrArrayRecordDivergence = errors.New("array commit records diverged")
+
 const arrayPrefix = "cpfs-array/v1/"
 
 // ArrayMember is an independent object namespace. ID and order are persistent.
@@ -669,10 +676,21 @@ func (a *Array) checkMember(ctx context.Context, index int) error {
 	return nil
 }
 
-// readRecord tries the configured primary first. A valid fallback is sufficient
-// for reading a committed object; mutations always require every selected member.
+// readRecord examines every selected member before accepting a live record.
+// The legacy CPFSAO01 format has no generation, so the first valid copy is not
+// necessarily the newest: an old writer can leave a valid stale live record on
+// one member while another member has the acknowledged replacement. Returning
+// either value would be a silent lost update. All live copies must therefore be
+// byte-identical; observed divergence fails closed until an operator chooses a
+// recovery path. A valid tombstone is authoritative over a live copy, which
+// preserves Delete's documented partial-commit state and lets Repair converge
+// it. Missing/corrupt members still permit degraded reads from agreeing copies.
 func (a *Array) readRecord(ctx context.Context, key string) (*arrayRecord, error) {
 	var failures []error
+	var selected *arrayRecord
+	var selectedData []byte
+	var tombstone *arrayRecord
+	var selectedMember int
 	for _, index := range a.members(key) {
 		r, err := a.options.Members[index].Backend.Get(ctx, arrayRecordKey(key))
 		if err != nil {
@@ -687,16 +705,35 @@ func (a *Array) readRecord(ctx context.Context, key string) (*arrayRecord, error
 			err = closeErr
 		}
 		if err == nil {
-			var record *arrayRecord
-			record, err = a.parseRecord(data, key)
-			if err == nil {
-				return record, nil
+			record, parseErr := a.parseRecord(data, key)
+			if parseErr == nil {
+				if record.deleted {
+					if tombstone == nil {
+						tombstone = record
+					}
+					continue
+				}
+				if selected == nil {
+					selected, selectedData, selectedMember = record, data, index
+				} else if !bytes.Equal(selectedData, data) {
+					return nil, fmt.Errorf("%w: %w for %q on members %s and %s", ErrArrayUnavailable, ErrArrayRecordDivergence, key, a.options.Members[selectedMember].ID, a.options.Members[index].ID)
+				}
+				continue
 			}
+			err = parseErr
 		}
 		failures = append(failures, err)
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
+	}
+	// A tombstone acknowledges deletion and must not be undone by a stale live
+	// record. Repair uses this branch to replicate the exact tombstone.
+	if tombstone != nil {
+		return tombstone, nil
+	}
+	if selected != nil {
+		return selected, nil
 	}
 	if len(failures) > 0 {
 		return nil, fmt.Errorf("%w: %w", ErrArrayUnavailable, errors.Join(failures...))

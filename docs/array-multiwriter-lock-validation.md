@@ -192,6 +192,26 @@ legacy writer returned success and restored "payload-from-legacy-94f72f7" after 
 
 `cmd/array/array_lock_process_test.go` 的 opt-in 测试 `TestArrayLockProcessCleanupDoesNotCheckOwnerLiveness` 需要 `CPFS_ARRAY_LOCK_BINARY` 指向已构建产品二进制。测试进程通过真实 Local `AcquireOwner` 持有 marker，独立 `compactfs array lock inspect --json` 读出指纹；用 64 个 `0` 的 fingerprint 执行 remove 必须失败并保留 marker；再用正确 fingerprint 加 `--yes` 删除成功，即使测试进程（owner）仍存活；之后 inspect 返回失败。该证据说明 `array lock remove` 只能作为停写后的维护操作，不能解释为活性探测、TTL 或在线旧 Writer fencing。
 
+## Divergent live record fail closed
+
+`TestArrayDivergentLiveRecordsFailClosed` 在真实 RAID1 状态机上先提交旧表示，再提交新表示，
+随后把旧 Writer 的完整有效 live record 只写回主成员。两成员记录各自 checksum 有效，旧实现
+会按成员顺序返回其中一份；修复后 `Get`、`Stat`、`Repair` 和覆盖写都在修改任何记录前返回
+`ErrArrayUnavailable` + `ErrArrayRecordDivergence`，并复验两成员记录保持原字节。部分 tombstone
+仍由 `TestArrayRepairConvergesPartialTombstone` 证明 tombstone 优先收敛，不会因本保护而无法
+修复。
+
+```text
+$ CGO_ENABLED=0 GOWORK=off go test ./fs/backend -run \
+    'TestArray(DivergentLiveRecordsFailClosed|RepairConvergesPartialTombstone|DeleteRetryCleansPartsAfterTombstone)$' \
+    -count=1 -v
+PASS
+```
+
+代价是每次读/Stat 需要读取所选成员的记录副本；记录上限 64 KiB，分片正文仍按原路径读取。
+这是为了在没有 generation 的兼容格式上避免静默 Lost Update。后续引入版本化记录时应重新
+评估该扫描。
+
 ## 边界
 
 - 跨进程条件性依赖叶 backend 的真实条件创建与 owner-safe 删除语义。Linux Local 与 S3
@@ -205,8 +225,11 @@ legacy writer returned success and restored "payload-from-legacy-94f72f7" after 
 - owner-safe release 只阻止旧 owner 的迟到释放误删新 marker。人工在旧 owner 仍在执行时
   删除锁并让新 owner 接管，旧 owner 已开始的其他数据或记录写入不会因此自动回滚；这不是
   在线接管协议。
-- 锁无法识别升级前已经分叉的成员提交记录。`readRecord` 仍取配置顺序中的第一个有效记录，
-  `Repair` 可能据此选择旧副本；这类历史状态不能靠本锁自动裁决，需要单独诊断或离线修复。
+- 锁无法为 CPFSAO01 恢复 generation/epoch。修复后 `readRecord` 会比较全部可达选中成员的完整有效记录：
+  任一见到的 tombstone 优先以支持部分 Delete 收敛；所有 live 记录必须字节一致，否则读取、Stat、
+  Repair 和写入都返回 `ErrArrayUnavailable` 包裹的 `ErrArrayRecordDivergence`，并在修改前停止。
+  这是 fail-closed，不是“自动选择最新副本”。恢复必须停止所有 Writer，由运维按可信备份/版本
+  明确选择权威成员，再在隔离副本验证后执行 Repair；旧版本或历史分叉不得通过成员顺序静默裁决。
 - 读取可并发；`Get` 在另一进程修改同一对象时可能返回暂时不可用，但不会把未完成 representation
   当成功数据返回。`Stat` 只做条件补齐，不做覆盖式提交。
 - 仍未实现失败上传孤立分片的自动 GC、跨节点物理 GC、在线 reshape 或真实掉电/torn-write

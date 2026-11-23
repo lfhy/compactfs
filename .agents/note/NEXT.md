@@ -1,7 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 Array 现在对观测到的 divergent live records fail closed；下一步必须用真实独立进程制造“主成员保留旧 live record、另一个成员是新提交”的持久现场，验证所有读/写/Repair 拒绝，再按显式停写和权威副本恢复流程收敛；并补 primary 发布后、副本复制中、part 删除中的 SIGKILL 矩阵。该保护不改 CPFSAO01，不能外推为已选最新版本或物理盘安全。
 - 2026-11-23 远端 FUSE strict capability 已 fail closed；下一步在隔离卷启动真实三 Meta/三 Data 与两个独立 FUSE mount，用独立 helper 覆盖旧 FD 的 pread/fstat、rename/unlink/recreate、truncate/O_APPEND 和双挂载严格读回。不得把当前单元测试外推为跨挂载缓存一致 PASS；本地 cached FUSE/Afero/NBD 的外部 writer 页失效仍是已知缺口。
-- 2026-11-23 Array partial-tombstone 收敛已由当前工作树修复并完成目标测试；下一步补真实多进程部分 tombstone + 恢复成员 + Repair + 再丢主成员证据，并评估 record generation/epoch。不得用本次 in-process 回归外推物理盘或旧 Writer 安全。
 - 2026-11-23 `c7cf0d6`/`f584d45` 后，正式3×3继续使用旧 producer 的旧源码副本；完成后必须如实运行新 verifier，预期至少一个同秒 pair 因旧 raw 量化输出 degraded/incomplete。后续最终HEAD正式复跑必须重新固定 commit/tree 并使用纳秒 producer；不得把旧报告改写为 PASS。
 - 2026-11-23 `39d19bb`/`6bb232d` 已提交 replicated replay Sync 与 durable capability；`fs/core` 跳过重复 external-commit barrier 仍只留在工作树。正式 benchmark 自然退出后先跑 `fs/core` 定向测试与相关 race，再用同一 n=1000 数据集 alternate-order 至少三对 A/B；仅当 ops/s 和 P50/P95/P99 有可重复收益且正确性全过时提交 core 候选，否则删除该优化、只保留已提交的持久性修复并记录负结果。
 

@@ -3,6 +3,8 @@ package backend
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -582,6 +584,69 @@ func TestArrayDedupRejectsMissingPartsAfterPartialRepair(t *testing.T) {
 	}
 	if _, err := a.Stat(ctx, "chunks/b"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestArrayDivergentLiveRecordsFailClosed(t *testing.T) {
+	ctx := context.Background()
+	a, faults := testArray(t, "raid1", 2, 0, 0, 0)
+	const key = "chunks/divergent-live-records"
+	older := []byte("older acknowledged representation")
+	newer := []byte("newer acknowledged representation")
+	if err := a.Put(ctx, key, bytes.NewReader(older), int64(len(older))); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(key))
+	recordKey := arrayPrefix + "objects/" + hex.EncodeToString(sum[:])
+	olderRecord := readBackendObject(t, ctx, faults[a.members(key)[0]].Memory, recordKey)
+	if err := a.Put(ctx, key, bytes.NewReader(newer), int64(len(newer))); err != nil {
+		t.Fatal(err)
+	}
+	newerRecord := readBackendObject(t, ctx, faults[a.members(key)[0]].Memory, recordKey)
+	indices := a.members(key)
+	// Simulate a delayed old writer restoring only the primary's valid live
+	// record. Both copies are individually valid and the legacy format carries no
+	// generation, so a first-valid-wins read would silently return either version.
+	if err := faults[indices[0]].Memory.Put(ctx, recordKey, bytes.NewReader(olderRecord), int64(len(olderRecord))); err != nil {
+		t.Fatal(err)
+	}
+	for _, operation := range []struct {
+		name string
+		run  func() error
+	}{
+		{"get", func() error {
+			r, err := a.Get(ctx, key)
+			if r != nil {
+				_ = r.Close()
+			}
+			return err
+		}},
+		{"stat", func() error {
+			_, err := a.Stat(ctx, key)
+			return err
+		}},
+		{"repair", func() error { return a.Repair(ctx, key) }},
+		{"overwrite", func() error {
+			return a.Put(ctx, key, bytes.NewReader([]byte("must not replace")), int64(len("must not replace")))
+		}},
+	} {
+		t.Run(operation.name, func(t *testing.T) {
+			err := operation.run()
+			if !errors.Is(err, ErrArrayUnavailable) || !errors.Is(err, ErrArrayRecordDivergence) {
+				t.Fatalf("divergent live records did not fail closed: %v", err)
+			}
+		})
+	}
+	// A failed read/mutation must not select or rewrite either valid record.
+	for _, index := range indices {
+		got := readBackendObject(t, ctx, faults[index].Memory, recordKey)
+		want := newerRecord
+		if index == indices[0] {
+			want = olderRecord
+		}
+		if !bytes.Equal(got, want) {
+			t.Fatalf("member %d record changed after failed divergence handling", index)
+		}
 	}
 }
 
