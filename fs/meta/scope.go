@@ -31,7 +31,11 @@ func Scope(base Engine, namespaceID string) (Engine, error) {
 	if _, ok := base.(scopedView); ok {
 		return nil, errors.New("cannot scope an already scoped metadata engine")
 	}
-	scoped := &scopedEngine{base: base, prefix: namespaceScopePrefix(namespaceID)}
+	durableCommit := false
+	if capability, ok := base.(DurableReplicatedCommitter); ok {
+		durableCommit = capability.DurableReplicatedCommit()
+	}
+	scoped := &scopedEngine{base: base, prefix: namespaceScopePrefix(namespaceID), durableCommit: durableCommit}
 	if _, ok := base.(CommitAdmissionEngine); ok {
 		return &scopedAdmissionEngine{scopedEngine: scoped}, nil
 	}
@@ -52,8 +56,9 @@ func validNamespaceID(id string) bool {
 }
 
 type scopedEngine struct {
-	base   Engine
-	prefix []byte
+	base          Engine
+	prefix        []byte
+	durableCommit bool
 }
 
 // scopedView recognizes both the borrowed and admission-aware views without
@@ -80,6 +85,26 @@ func (s *scopedEngine) Update(ctx context.Context, fn func(Tx) error) error {
 	return s.base.Update(ctx, func(tx Tx) error { return fn(scopedTx{scopedReadTx: scopedReadTx{tx: tx, prefix: s.prefix}, tx: tx}) })
 }
 func (*scopedEngine) Close() error { return nil }
+
+// DurableReplicatedCommit is captured when the scope is built. Scope is a
+// bucket-prefixing delegation of the same transaction, so it can forward the
+// capability only from a base that explicitly advertised it; unknown wrappers
+// stay false and retain the caller's metadata barrier.
+func (s *scopedEngine) DurableReplicatedCommit() bool { return s.durableCommit }
+
+// HasDurableSync reports whether Sync on engine reaches a native Syncer.
+// scopedEngine exposes Sync for compatibility even when its base cannot sync,
+// so a capability decision must inspect through that wrapper instead of relying
+// on a bare Syncer assertion. Other wrappers that explicitly implement Syncer
+// are trusted to honor its durability contract.
+func HasDurableSync(engine Engine) bool {
+	if scoped, ok := engine.(scopedView); ok {
+		return HasDurableSync(scoped.scopedBase())
+	}
+	_, ok := engine.(Syncer)
+	return ok
+}
+
 func (s *scopedEngine) Sync(ctx context.Context) error {
 	if syncer, ok := s.base.(Syncer); ok {
 		return syncer.Sync(ctx)

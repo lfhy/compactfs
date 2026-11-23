@@ -38,6 +38,31 @@ type Syncer interface {
 	Sync(ctx context.Context) error
 }
 
+// DurableReplicatedCommitter is an optional capability for an engine whose
+// successful Update was applied through ApplyReplication. A true result is
+// constructor/config-stable for the engine lifetime, not a per-call success
+// flag: the deterministic edits and native replay marker were committed by one
+// base Update, and every successful Apply, including an idempotent replay of an
+// already-recorded sequence, completed the base Syncer.Sync before returning.
+//
+// The guarantee also requires every successful Update to use ApplyReplication
+// and no AsyncUpdater (or no accepted asynchronous mutation) to remain
+// unsynchronized at the caller's skip decision. The caller must have observed a
+// successful Update; the capability alone never reports whether an individual
+// proposal committed.
+//
+// Only this explicit proof allows a caller to omit a following metadata Sync
+// or Barrier for that update. Standalone engines, unknown wrappers, and engines
+// whose base cannot force durable state must not advertise the capability. A
+// failed Sync, leader/term loss, or indeterminate result never creates durable
+// success; implementations must make retries re-establish native Sync rather
+// than short-circuit before it. Tests that use a fake Syncer validate branch
+// selection, not physical durability; that requires a real Syncer-backed
+// Authority and Bolt/Pebble/native engine.
+type DurableReplicatedCommitter interface {
+	DurableReplicatedCommit() bool
+}
+
 // AsyncUpdater accepts an atomic metadata mutation without waiting for the
 // storage commit. Callers use Sync as the durability barrier. The function must
 // remain idempotent because a grouped implementation may retry a batch after a

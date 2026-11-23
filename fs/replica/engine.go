@@ -19,6 +19,7 @@ type Engine struct {
 	base           meta.Engine
 	authority      *clustermeta.Authority
 	domain         string
+	durableCommit  bool
 	snapshotMu     sync.Mutex
 	restoreReceipt *namespaceSnapshotReceipt
 	once           sync.Once
@@ -31,12 +32,17 @@ func (*Engine) HonorsCommitAdmission() {}
 
 // NewEngine registers the domain state machine, native watermark and snapshot
 // participant. On success it transfers ownership of base; the authority remains
-// borrowed.
+// borrowed. A base without a reachable Syncer is accepted for compatibility,
+// but this engine then conservatively withholds DurableReplicatedCommitter
+// because it cannot prove the native Apply reached durable storage. A Scope
+// view is inspected through to its base instead of being trusted merely because
+// it exposes a compatibility Sync method.
 func NewEngine(base meta.Engine, authority *clustermeta.Authority, domain string) (*Engine, error) {
 	if base == nil || authority == nil || domain == "" {
 		return nil, errors.New("base engine, authority and domain required")
 	}
-	e := &Engine{base: base, authority: authority, domain: domain}
+	durableCommit := meta.HasDurableSync(base)
+	e := &Engine{base: base, authority: authority, domain: domain, durableCommit: durableCommit}
 	if err := authority.Register(domain, e.Apply); err != nil {
 		return nil, err
 	}
@@ -75,6 +81,15 @@ func (e *Engine) Update(ctx context.Context, fn func(meta.Tx) error) error {
 	})
 	return err
 }
+
+// DurableReplicatedCommit reports the constructor-proven native durability
+// property documented by meta.DurableReplicatedCommitter. Update returns only
+// after Authority has synchronously applied the proposal, and ApplyReplication
+// completes base.Sync for both new and idempotently replayed sequences. Without
+// a Syncer base this remains false so callers keep their own metadata barrier;
+// leader/term rejection or any Apply error likewise prevents a successful
+// Update from becoming a skip decision.
+func (e *Engine) DurableReplicatedCommit() bool { return e.durableCommit }
 
 // Apply persists edits and their native watermark before the authority can
 // confirm application. Metadata owns the durable batch format and validation.
@@ -119,3 +134,4 @@ func (e *Engine) Close() error {
 var _ meta.Engine = (*Engine)(nil)
 var _ meta.Syncer = (*Engine)(nil)
 var _ meta.Barrier = (*Engine)(nil)
+var _ meta.DurableReplicatedCommitter = (*Engine)(nil)
