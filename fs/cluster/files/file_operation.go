@@ -65,6 +65,10 @@ func (s *Server) handleFileOperation(ctx context.Context, p cluster.Principal, q
 			s.mu.Unlock()
 			return failure(syscall.EACCES), nil
 		}
+		if session.closing {
+			s.mu.Unlock()
+			return failure(syscall.EBADF), nil
+		}
 		h, ok := s.handles[q.Handle]
 		if !ok || h.principal != p.ID || h.session != q.Session {
 			s.mu.Unlock()

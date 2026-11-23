@@ -18,6 +18,10 @@ type blockingActualStat struct {
 	entered chan struct{}
 	release chan struct{}
 	once    sync.Once
+
+	closeEntered chan struct{}
+	closeRelease chan struct{}
+	closeOnce    sync.Once
 }
 
 func (f *blockingActualStat) Stat(ctx context.Context) (meta.Entry, error) {
@@ -27,6 +31,22 @@ func (f *blockingActualStat) Stat(ctx context.Context) (meta.Entry, error) {
 		return f.DataFile.Stat(ctx)
 	case <-ctx.Done():
 		return meta.Entry{}, ctx.Err()
+	}
+}
+
+// CloseLocal optionally pauses inside the real close so lifecycle tests can
+// observe a file already admitted by session.close. Cancellation still
+// propagates and must not consume the retry owner.
+func (f *blockingActualStat) CloseLocal(ctx context.Context) error {
+	if f.closeEntered == nil {
+		return f.DataFile.CloseLocal(ctx)
+	}
+	f.closeOnce.Do(func() { close(f.closeEntered) })
+	select {
+	case <-f.closeRelease:
+		return f.DataFile.CloseLocal(ctx)
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
@@ -73,13 +93,24 @@ func TestReadPinRealRPCFailedCloseRetriesAndReopens(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("real file Stat did not reach the pause")
 	}
-	readLifecycleClearTouch(fixture.server)
 	closeDone := make(chan error, 1)
 	go func() {
 		_, err := writer.call(ctx, "session.close", request{})
 		closeDone <- err
 	}()
-	readLifecycleAwaitAdmission(t, fixture.server)
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		fixture.server.mu.Lock()
+		closing := fixture.server.sessions[writer.session].closing
+		fixture.server.mu.Unlock()
+		if closing {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("session close did not revoke its admission")
+		}
+		time.Sleep(time.Millisecond)
+	}
 	unblock()
 	select {
 	case err := <-statDone:

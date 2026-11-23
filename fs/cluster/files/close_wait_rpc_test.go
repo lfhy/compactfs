@@ -6,11 +6,165 @@ import (
 	"errors"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
 )
+
+// This exercises the actual WebSocket handler and Local backend. The pause is
+// injected inside a core CloseLocal already admitted by session.close; the
+// persisted file and its restart are real.
+func TestSessionCloseWaitRealRPCOtherInodeAndFailureRetry(t *testing.T) {
+	root := t.TempDir()
+	fixture := newIntegrationFixture(t, root, false, 64<<10)
+	writer, reader := fixture.dial("writer", nil), fixture.dial("reader", nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	file, err := writer.CreateData(ctx, 1, "closing-session", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := writer.CreateData(ctx, 1, "other-inode", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("session close retains its retry owner after a canceled close")
+	if n, err := file.WriteAt(ctx, payload, 0); err != nil || n != len(payload) {
+		t.Fatalf("write: n=%d err=%v", n, err)
+	}
+	if err := file.Sync(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+
+	fixture.server.mu.Lock()
+	shared := fixture.server.files[file.Inode()]
+	blocking := &blockingActualStat{DataFile: shared.file, entered: make(chan struct{}), release: make(chan struct{}), closeEntered: make(chan struct{}), closeRelease: make(chan struct{})}
+	shared.file = blocking
+	fixture.server.mu.Unlock()
+	var statOnce, closeOnce sync.Once
+	unblockStat := func() { statOnce.Do(func() { close(blocking.release) }) }
+	unblockClose := func() { closeOnce.Do(func() { close(blocking.closeRelease) }) }
+	defer unblockStat()
+	defer unblockClose()
+
+	statDone := make(chan error, 1)
+	go func() {
+		_, err := reader.call(ctx, "getattr", request{Inode: file.Inode()})
+		statDone <- err
+	}()
+	select {
+	case <-blocking.entered:
+	case <-ctx.Done():
+		t.Fatal("blocking Stat did not reach the shared file")
+	}
+
+	closeCtx, cancelClose := context.WithCancel(ctx)
+	defer cancelClose()
+	closeDone := make(chan error, 1)
+	go func() {
+		reply, err := writer.call(closeCtx, "session.close", request{})
+		closeDone <- errors.Join(err, reply.err())
+	}()
+	// The closer must release Server.mu while it waits for the admitted Stat's
+	// f.mu. The pre-fix server serializes every other session behind it.
+	waitCtx, stopWaiting := context.WithTimeout(ctx, 3*time.Second)
+	defer stopWaiting()
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for {
+		if fixture.server.mu.TryLock() {
+			v, ok := fixture.server.sessions[writer.session]
+			fixture.server.mu.Unlock()
+			if ok && v.closing {
+				break
+			}
+		}
+		select {
+		case <-waitCtx.Done():
+			t.Fatal("session close waiter held the state lock")
+		case <-tick.C:
+		}
+	}
+	otherCtx, cancelOther := context.WithTimeout(ctx, 2*time.Second)
+	_, err = reader.call(otherCtx, "getattr", request{Inode: other.Inode()})
+	cancelOther()
+	if err != nil {
+		t.Fatalf("unrelated inode blocked behind closing session: %v", err)
+	}
+	newCtx, cancelNew := context.WithTimeout(ctx, 2*time.Second)
+	admitted, err := writer.call(newCtx, "heartbeat", request{})
+	cancelNew()
+	if admitted.Errno != uint32(syscall.EBADF) {
+		t.Fatalf("closing session admitted new work: errno=%d err=%v", admitted.Errno, err)
+	}
+
+	unblockStat()
+	select {
+	case <-blocking.closeEntered:
+	case <-ctx.Done():
+		t.Fatal("session close did not reach core CloseLocal after the lock wait")
+	}
+	cancelClose()
+	select {
+	case err := <-closeDone:
+		if err == nil {
+			t.Fatal("canceled session close was acknowledged")
+		}
+	case <-ctx.Done():
+		t.Fatal("session close client did not return after cancellation")
+	}
+	// The waiter must have released the shared object and its ticket, but the
+	// session, file and handle remain owned for a retry.
+	fixture.server.mu.Lock()
+	v, sessionPresent := fixture.server.sessions[writer.session]
+	retained := fixture.server.files[file.Inode()] == shared && shared.refs == 1 && fixture.server.handles[file.(*File).id].file == shared
+	fixture.server.mu.Unlock()
+	if !sessionPresent || !v.closing || !retained {
+		t.Fatalf("failed close lost retry owner: session=%t closing=%t file/handle=%t", sessionPresent, v.closing, retained)
+	}
+	select {
+	case err := <-statDone:
+		if err != nil {
+			t.Fatalf("paused Stat: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("paused Stat did not finish")
+	}
+
+	unblockClose()
+	reply, err := writer.call(ctx, "session.close", request{})
+	if err = errors.Join(err, reply.err()); err != nil {
+		t.Fatalf("session close retry: %v", err)
+	}
+	fixture.server.mu.Lock()
+	_, sessionPresent = fixture.server.sessions[writer.session]
+	_, handlePresent := fixture.server.handles[file.(*File).id]
+	fixture.server.mu.Unlock()
+	if sessionPresent || handlePresent {
+		t.Fatalf("successful close retained owner: session=%t handle=%t", sessionPresent, handlePresent)
+	}
+	fixture.close()
+
+	restarted := newIntegrationFixture(t, root, false, 64<<10)
+	peer := restarted.dial("writer", nil)
+	entry, err := peer.Lookup(ctx, 1, "closing-session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := peer.OpenData(ctx, entry.Inode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, len(payload))
+	if n, err := reopened.ReadAt(ctx, got, 0); err != nil || n != len(got) || !bytes.Equal(got, payload) {
+		t.Fatalf("persistent readback: n=%d err=%v equal=%t", n, err, bytes.Equal(got, payload))
+	}
+	if err := reopened.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // This exercises the actual WebSocket handler and Local backend. Only the
 // Stat pause is injected; the persisted file and its restart are real.

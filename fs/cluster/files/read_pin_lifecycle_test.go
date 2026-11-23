@@ -236,28 +236,18 @@ func readLifecycleAwaitStart(t *testing.T, ch <-chan struct{}) {
 }
 
 // readLifecycleAwaitAdmission observes either a changed session touch or a
-// lifecycle path that holds s.mu while waiting for f.mu. The close path under
-// test releases s.mu and therefore reports the touch; session.close retains
-// the state lock, so a short uninterrupted block is also valid evidence that
-// it has entered the critical section.
+// closing marker. Both mean the lifecycle path has passed session admission;
+// the close path may then wait for f.mu without holding the state lock.
 func readLifecycleAwaitAdmission(t *testing.T, s *Server) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
-	var blockedSince time.Time
 	for time.Now().Before(deadline) {
-		if s.mu.TryLock() {
-			touched := !s.sessions["session"].touched.IsZero()
-			s.mu.Unlock()
-			if touched {
-				return
-			}
-			blockedSince = time.Time{}
-		} else {
-			if blockedSince.IsZero() {
-				blockedSince = time.Now()
-			} else if time.Since(blockedSince) >= 20*time.Millisecond {
-				return
-			}
+		s.mu.Lock()
+		v := s.sessions["session"]
+		admitted := v.closing || !v.touched.IsZero()
+		s.mu.Unlock()
+		if admitted {
+			return
 		}
 		time.Sleep(time.Millisecond)
 	}

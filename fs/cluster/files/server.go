@@ -110,6 +110,12 @@ type session struct {
 	principal string
 	touched   time.Time
 	epoch     *sessionEpoch
+	// closing rejects new admissions once a close attempt starts. closeMu
+	// serializes close and expiry attempts so a failed CloseLocal is retried
+	// without racing a second attempt over the same references or handles.
+	// Both fields are protected by Server.mu except for the mutex itself.
+	closing bool
+	closeMu *sync.Mutex
 }
 
 // A non-zero-sized token gives each session lifetime and close attempt a
@@ -123,11 +129,14 @@ type sessionEpoch struct{ _ byte }
 type writePlanEpoch struct{ _ byte }
 
 // touchSession is called only with s.mu held, after the caller validates the
-// principal and session budget. It preserves the epoch across heartbeats.
+// principal, closing state and session budget. It preserves the epoch and
+// close ticket across heartbeats and failed close retries.
 func (s *Server) touchSession(id, principal string) session {
 	v, ok := s.sessions[id]
 	if !ok {
-		v = session{principal: principal, epoch: &sessionEpoch{}}
+		v = session{principal: principal, epoch: &sessionEpoch{}, closeMu: &sync.Mutex{}}
+	} else if v.closeMu == nil {
+		v.closeMu = &sync.Mutex{}
 	}
 	v.touched = time.Now()
 	s.sessions[id] = v
@@ -296,6 +305,13 @@ func (s *Server) handleSharedStat(ctx context.Context, p cluster.Principal, q re
 			s.mu.Unlock()
 			return failure(syscall.EACCES), nil
 		}
+		if exists && current.closing {
+			// A close attempt owns this session until it succeeds or its
+			// caller retries. Revoke waiters even while the closer is blocked
+			// on an unrelated shared file.
+			s.mu.Unlock()
+			return failure(syscall.EBADF), nil
+		}
 		if admitted && (!exists || current.epoch != admittedEpoch) {
 			s.mu.Unlock()
 			return failure(syscall.EBADF), nil
@@ -369,6 +385,9 @@ func (s *Server) handleStateRead(ctx context.Context, p cluster.Principal, q req
 	if v, ok := s.sessions[q.Session]; ok && v.principal != p.ID {
 		s.mu.Unlock()
 		return failure(syscall.EACCES), nil
+	} else if ok && v.closing {
+		s.mu.Unlock()
+		return failure(syscall.EBADF), nil
 	}
 	if _, ok := s.sessions[q.Session]; !ok && len(s.sessions) >= s.cfg.MaxHandles {
 		s.mu.Unlock()
@@ -533,6 +552,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if fileCloseOperation(method) {
 		return s.handleFileClose(ctx, p, q, method)
 	}
+	if sessionCloseOperation(method) {
+		return s.handleSessionClose(ctx, p, q)
+	}
 	if planHandleOperation(method) {
 		return s.handlePlanOperation(ctx, p, q, method)
 	}
@@ -544,6 +566,8 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	}
 	if v, ok := s.sessions[q.Session]; ok && v.principal != p.ID {
 		return failure(syscall.EACCES), nil
+	} else if ok && v.closing {
+		return failure(syscall.EBADF), nil
 	}
 	if _, ok := s.sessions[q.Session]; !ok && len(s.sessions) >= s.cfg.MaxHandles {
 		return failure(syscall.EMFILE), nil
@@ -551,8 +575,6 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	s.touchSession(q.Session, p.ID)
 	fs := s.cfg.FileSystem
 	switch method {
-	case "session.close":
-		return failure(s.closeSession(ctx, q.Session)), nil
 	case "inode.retain":
 		if len(s.references)+len(s.handles) >= s.cfg.MaxHandles {
 			return failure(syscall.EMFILE), nil
@@ -974,7 +996,7 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 	if err := lockContext(r.Context(), &s.mu); err != nil {
 		return
 	}
-	_, sessionLive := s.sessions[t.session]
+	sessionLive := s.transferSessionLive(t.session)
 	_, handleLive := s.handles[t.handle]
 	if s.closed || s.plans[id] != t || !sessionLive || !handleLive || s.liveLease(t.file) || t.file.writeEpoch != t.writeEpoch {
 		// t.mu is held and t.done was checked above. A superseded,
@@ -997,7 +1019,7 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 	if err := lockContext(r.Context(), &s.mu); err != nil {
 		return
 	}
-	_, sessionLive = s.sessions[t.session]
+	sessionLive = s.transferSessionLive(t.session)
 	_, handleLive = s.handles[t.handle]
 	if s.closed || s.plans[id] != t || !sessionLive || !handleLive || s.liveLease(t.file) || t.file.writeEpoch != t.writeEpoch {
 		// The epoch can also change while the authority gate is waiting.
@@ -1036,53 +1058,12 @@ func (s *Server) consume(ctx context.Context, id string, t *transferPlan) error 
 	return nil
 }
 
-// closeSession is called with s.mu held. The final file is closed locally so
-// lost clients cannot retain unbounded mutable state; backend sync stays explicit.
-func (s *Server) closeSession(ctx context.Context, id string) error {
-	// Revoke in-flight plan admissions even if closing a resource fails and the
-	// session and handle must remain reachable for a later retry.
-	if v, ok := s.sessions[id]; ok {
-		v.epoch = &sessionEpoch{}
-		s.sessions[id] = v
-	}
-	s.revokeLeases("", id)
-	var result error
-	for key, r := range s.references {
-		if r.session != id {
-			continue
-		}
-		if err := r.reference.Close(ctx); err != nil {
-			result = errors.Join(result, err)
-		} else {
-			delete(s.references, key)
-		}
-	}
-	for key, h := range s.handles {
-		if h.session != id {
-			continue
-		}
-		h.file.mu.Lock()
-		if h.file.refs == 1 {
-			if err := h.file.file.CloseLocal(ctx); err != nil {
-				result = errors.Join(result, err)
-				h.file.mu.Unlock()
-				continue
-			}
-			delete(s.files, h.file.file.Inode())
-		}
-		h.file.refs--
-		h.file.mu.Unlock()
-		delete(s.handles, key)
-	}
-	for key, t := range s.plans {
-		if t.session == id {
-			delete(s.plans, key)
-		}
-	}
-	if result == nil {
-		delete(s.sessions, id)
-	}
-	return result
+// transferSessionLive reports whether an HTTP plan's session is still open.
+// A closing session revokes its uncommitted body even if the final session
+// entry has not been deleted yet.
+func (s *Server) transferSessionLive(id string) bool {
+	v, ok := s.sessions[id]
+	return ok && !v.closing
 }
 
 func (s *Server) writeAck(w http.ResponseWriter, r *http.Request, t *transferPlan, result reply) {
@@ -1102,6 +1083,11 @@ func (s *Server) reap() {
 		case <-s.ctx.Done():
 			return
 		case now := <-ticker.C:
+			type expiringSession struct {
+				id      string
+				touched time.Time
+			}
+			var expired []expiringSession
 			s.mu.Lock()
 			for id, t := range s.plans {
 				if !now.Before(t.plan.Expires) {
@@ -1110,12 +1096,18 @@ func (s *Server) reap() {
 			}
 			for id, v := range s.sessions {
 				if now.Sub(v.touched) > s.cfg.SessionTTL {
-					ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
-					_ = s.closeSession(ctx, id)
-					cancel()
+					expired = append(expired, expiringSession{id, v.touched})
 				}
 			}
 			s.mu.Unlock()
+			// Reaping must not hold the state lock while a client file refuses
+			// to close. Each attempt revalidates the session's idle time and
+			// shares the per-session close ticket with explicit Close calls.
+			for _, candidate := range expired {
+				ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+				_ = s.expireSession(ctx, candidate.id, candidate.touched)
+				cancel()
+			}
 		}
 	}
 }

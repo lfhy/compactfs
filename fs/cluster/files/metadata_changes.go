@@ -148,6 +148,8 @@ func (s *Server) metadataChangesOnce(ctx context.Context, p cluster.Principal, q
 	}
 	if v, ok := s.sessions[q.Session]; ok && v.principal != p.ID {
 		return failure(syscall.EACCES), nil
+	} else if ok && v.closing {
+		return failure(syscall.EBADF), nil
 	}
 	if _, ok := s.sessions[q.Session]; !ok && len(s.sessions) >= s.cfg.MaxHandles {
 		return failure(syscall.EMFILE), nil

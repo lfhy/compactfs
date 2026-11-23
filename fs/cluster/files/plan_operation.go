@@ -52,6 +52,10 @@ func (s *Server) handlePlanOperation(ctx context.Context, p cluster.Principal, q
 			s.mu.Unlock()
 			return failure(syscall.EACCES), nil
 		}
+		if session.closing {
+			s.mu.Unlock()
+			return failure(syscall.EBADF), nil
+		}
 		h, ok := s.handles[q.Handle]
 		if !ok || h.principal != p.ID || h.session != q.Session {
 			s.mu.Unlock()
@@ -166,7 +170,7 @@ func (s *Server) handlePlanOperation(ctx context.Context, p cluster.Principal, q
 	if s.closed {
 		return failure(syscall.ESHUTDOWN), nil
 	}
-	if v, ok := s.sessions[q.Session]; !ok || v.principal != p.ID || v.epoch != admittedEpoch {
+	if v, ok := s.sessions[q.Session]; !ok || v.principal != p.ID || v.closing || v.epoch != admittedEpoch {
 		return failure(syscall.EBADF), nil
 	}
 	h, ok := s.handles[q.Handle]

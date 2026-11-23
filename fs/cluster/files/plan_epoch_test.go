@@ -144,18 +144,25 @@ func TestWaitingHandleOperationCannotSurviveSessionClose(t *testing.T) {
 					case <-time.After(time.Millisecond):
 					}
 				}
-				locked, closed := make(chan struct{}), make(chan error, 1)
+				closed := make(chan error, 1)
 				go func() {
-					fixture.server.mu.Lock()
-					close(locked)
-					err := fixture.server.closeSession(ctx, writer.session)
-					fixture.server.mu.Unlock()
-					closed <- err
+					closed <- fixture.server.closeSession(ctx, writer.session)
 				}()
-				select {
-				case <-locked:
-				case <-ctx.Done():
-					t.Fatal("close did not obtain state mutex")
+				// Wait until close has revoked the session before releasing
+				// the shared file. The waiter must revalidate its admission
+				// and observe EBADF instead of completing with a stale epoch.
+				for {
+					fixture.server.mu.Lock()
+					closing := fixture.server.sessions[writer.session].closing
+					fixture.server.mu.Unlock()
+					if closing {
+						break
+					}
+					select {
+					case <-ctx.Done():
+						t.Fatal("close did not revoke session")
+					case <-time.After(time.Millisecond):
+					}
 				}
 				unlock()
 				select {
