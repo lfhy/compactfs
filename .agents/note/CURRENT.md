@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 old-singlewriter comparison 的既有 dry-run provenance 已记录，但该报告绑定分叉源 `7725939`，只证明 `planned_dry_run`、无 workload；cherry-pick 后不得复用它作为目标树身份或性能证据。后续必须在新 clean 合并树重新生成 dry-run。
+
 - 2026-11-23 old-singlewriter comparison 的首分布式后代 server 证据按历史目录布局识别：`0213c49` 使用 `cmd/cluster*.go` 而非后来的 `cmd/server`，provenance 检查同时覆盖两种布局；代码/测试已进入 `c9d7c59`，尚未生成新 dry-run 或正式对比。
 
 - 2026-11-23 `/data1` 16 个旧 FPGA/QZ 工件已跨盘迁移到 `/srv/compactfs-xfs/disk1/data1-relocate-20261123j.OcyNDj`，原路径保留绝对 symlink。精确复制后比较 232,981 entries、226,953 文件、40,214,187,903 普通文件字节、1,466 个硬链接组，缺失/额外/SHA/metadata/硬链接差异均为 0；`renameat2` 原子发布后在删除旧 staging 前和删除后各完成 226,953/226,953 SHA 校验。`/data1` used 减少 30,799,331,328 B、inode 减少 230,053；归档仍占 disk1 40,439,943,168 B df 增量，是可恢复迁移不是物理擦除。未触碰用户/AI/模型、datanext2、tiered-vgpu、xfstests、当前 Multi-Writer 证据或活动 worktree。详见[迁移记录](../../docs/data1-relocation-20261123j.md)与[精简 JSON](../../docs/data1-relocation-20261123j-summary.json)。下一步等待独立迁移复核和新候选只读审计，再处理 old-singlewriter harness、Data pprof 和最终门禁。

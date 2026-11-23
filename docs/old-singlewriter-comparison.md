@@ -2,6 +2,12 @@
 
 状态：**harness 已准备，尚未执行真实基准**。2026-11-23 准备本工具时，`cap1m`/`disk4` 仍有活动重载；本轮只做源码核验、纯 Go 轻量构建、静态/单元测试和 dry-run，不启动 benchmark、FUSE、RAID 或多进程负载。本文不得被引用为性能结果。
 
+已完成的非负载验证：
+
+- 当前工具提交 `7b47bd7` 的默认 dry-run 通过，报告位于 `/srv/compactfs-xfs/disk1/cpfs-oldcmp-dryrun.eZjF1Sfq/compare.json`，SHA-256 为 `10587de01e36fbd3e861ca18da658f412cd697a925e3788b8a914978575714dc`，状态为 `planned_dry_run`。
+- 该 dry-run 绑定旧提交 `f761ef6...` 和当时的 clean detached 当前提交 `7b47bd7...`，确认首个分布式后代为 `0213c49...`、旧树不含 `fs/cluster`，没有构建或启动任何 workload。
+- 三个纯 Go helper/binary 均静态链接：旧 `benchmark-singlewriter` 直接针对旧模块编译，当前 `benchmark-singlewriter` 和 `benchmark-multiwriter-client` 针对当前模块编译；目标 Go 单测、`go vet` 与 Python 单测通过。它们不构成性能证据。
+
 ## 基线与真实性
 
 旧侧只使用提交 `f761ef6e81df0251e7d88975bea052b35d62916c`，不是用当前分布式产品的 `c=1` 冒充：
