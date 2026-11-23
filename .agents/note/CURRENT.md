@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 真实 legacy n=1000 smoke 首次运行暴露 `verifyEmpty` 把 `errors.Join(io.EOF, nil)` 与 `io.EOF` 做直接比较，导致空目录被错误判为 `verify empty: EOF`；已改为 `emptyDirectoryReadError` 用 `errors.Is` 仅归一化 read EOF 并保留 close/non-EOF 错误，新增三路回归。该失败 report 保留在 `cpfs-oldcmp-merged-Fmg1Q6Lb/reports/compare-smoke-n1000.json`，未进入 current 阶段。Go helper 测试/vet、diff check 通过。
+
 - 2026-11-23 old-singlewriter provenance 审查后又修复高风险缺口：SCP 形式 `user:password@host:path` 凭据清洗；协调器 harness 必须等于 `--current-source` tracked 文件；legacy 编译前后和每轮运行前后重验 clean/tree 并重新计算 artifact SHA；current product/client 按报告路径重新哈希并核对 clean source、harness/client source、runner build；legacy report variant/files/payload/workload 精确校验；每轮完整 action、operations=scale、successes=scale、list entries=scale/pages>0、数据 bytes=scale×payload/append，完成报告 JSON round-trip。Python 29 项、benchmark Python 25 项、Go helper 测试/vet 通过。审查前已启动的3×3 execute 在仅构建 legacy helper 时中止，partial report 保留 `compare-execute-3x3.json`，无 workload 执行。
 
 - 2026-11-23 `6c4e105` 的 clean detached old-singlewriter dry-run 已通过：original report SHA-256 `2fbec02e16b361ade3b0e6fd10c96ff56379c1ed595a0719ce04cfc103ed9084`，`status=planned_dry_run`、无 rounds/stages/errors，current tree `400360c...`，legacy `f761ef6...`。未构建 workload helper、未启动 FUSE/RAID/集群/benchmark。详见[记录](../../docs/old-singlewriter-dryrun-6c4e105.md)。

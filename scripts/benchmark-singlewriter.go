@@ -520,19 +520,23 @@ func (a *app) deleteFiles(dataset string) error {
 	return nil
 }
 
+func emptyDirectoryReadError(readErr, closeErr error) error {
+	if errors.Is(readErr, io.EOF) {
+		readErr = nil
+	}
+	return errors.Join(readErr, closeErr)
+}
+
 func (a *app) verifyEmpty(dataset string) error {
 	m := newMeter("verify_empty", 1, true, "Readdir until EOF and assert no entries remain", true)
 	m.begin()
 	directory, err := a.fs.Open(dataset)
 	if err == nil {
 		var entries []os.FileInfo
-		entries, err = directory.Readdir(1)
+		var readErr error
+		entries, readErr = directory.Readdir(1)
 		closeErr := directory.Close()
-		err = errors.Join(err, closeErr)
-		if err == io.EOF {
-			err = nil
-			entries = nil
-		}
+		err = emptyDirectoryReadError(readErr, closeErr)
 		if err == nil && len(entries) != 0 {
 			err = fmt.Errorf("directory still contains %d visible entry", len(entries))
 		}

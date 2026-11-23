@@ -6,6 +6,9 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -88,6 +91,20 @@ func TestDeterministicPayloadRangeMatchesFullGeneration(t *testing.T) {
 	fillPayload(other, generation+1)
 	if bytes.Equal(full, other) {
 		t.Fatal("different generations produced identical payloads")
+	}
+}
+
+func TestEmptyDirectoryReadErrorNormalizesOnlyEOF(t *testing.T) {
+	if err := emptyDirectoryReadError(io.EOF, nil); err != nil {
+		t.Fatalf("EOF from an empty directory became %v", err)
+	}
+	closeErr := errors.New("close failed")
+	if err := emptyDirectoryReadError(io.EOF, closeErr); !errors.Is(err, closeErr) {
+		t.Fatalf("close error was lost: %v", err)
+	}
+	readErr := fmt.Errorf("read failed: %w", io.ErrUnexpectedEOF)
+	if err := emptyDirectoryReadError(readErr, nil); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("non-EOF read error was lost: %v", err)
 	}
 }
 
