@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-23 正式 3×3 结束后，使用新提交的 verifier 重新计算 `rename`/`delete`/`sync_reopen` 的 `ceil(scale/1024)`（1k/10k/100k 为 1/10/98），不得沿用旧 smoke 的固定 1 结论。仍需先读取最终报告和原始 stage 确认实际计数；若 client 或抽查间隔变化，必须同步 verifier、文档和独立常量测试后再验证。
+
 - 2026-11-23 旧 Writer 的“v2 superblock”仅可作为离线升级门禁，不能 fence 已打开旧进程；不要在最终文档或验收中把它写成在线互操作安全。若未来实现，必须先完成停写/凭据撤销外部屏障、journal/备份、v1→v2 显式迁移、部分成员崩溃恢复、Repair/初始化拒绝隐式升级、Afero fail-closed、S3 条件写能力和 Local RAID1/RAID5/EC/旧 helper 真实混跑。当前不修改数组格式，保持旧卷兼容。
 
 - 2026-11-23 `/data1` 第 m 轮保守清理已完成，归档 `/srv/compactfs-xfs/disk4/data1-safe-ab-20261123m.3nYyzuIv` 是当前数据所有者，不得删除。后续基准/profile/证据继续写 disk1–disk4；只有用户明确扩大受保护用户/AI/FPGA/xfstests/Multi-Writer 证据边界时，才能按单独审计、整根归档、SHA/metadata/硬链接复核和 df 增量结算继续迁移。剩余 2.286 TB 不是未审查垃圾。

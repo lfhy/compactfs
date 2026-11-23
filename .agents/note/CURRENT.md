@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-23 独立静态审计发现正式 old-singlewriter verifier 与真实 client 的 mutation 抽查间隔不一致：`rename`、`delete`、`sync_reopen` 的 client 在每个 1024 条操作（含第 0 条）抽查，1k/10k/100k 实际为 1/10/98；verifier 原先把这三类固定期望 1，n=1000 smoke 因此未暴露，而正在运行的正式 10k/100k 会在最终独立验证时被误拒。现已改为 `ceil(scale/1024)`，加入不由被测函数生成期望值的 1/10/98 回归，并更新报告契约与 scripts 指南；Python 26 项通过。正式 benchmark 仍绑定原独立 source，未修改产品代码，尚无最终性能资格。
+
 - 2026-11-23 旧二进制 fence 的超级块升级方案已完成源码级判定：把 `CPFSARR1` 升级为 `CPFSARR2` 可让旧进程在**重新打开或下一次成员检查**时 layout mismatch，但无法 fence 已打开、停在分片上传后或 primary record 发布前后的旧 Writer；迟到 `CPFSAO01` primary record 仍可被新 Reader 接受。因此不能把 v2 superblock 单独称为在线 fencing。真正关闭该边界必须外部停止/确认旧进程退出并经存储权限撤销其写入；若实现 v2，只应作为有 journal/备份/显式迁移的离线升级门禁，并需 Afero/S3/部分升级/Repair/真实混跑测试。当前未修改数组磁盘格式。
 
 - 2026-11-23 修复 Authority `drop-writes-crash-reset` runner 的静态预检自相矛盾：`require_safe_drop_reset()` 原先用尚不存在的运行后 proof 做单例预检，导致即使 reset 实现已启用也必然拒绝执行。现在预检只核对实现开关，真实每轮仍由 `_drop_reset_safety(fault)` 强制四项 reset proof；关闭实现时仍 fail closed。Python 40 项与 snapshot/drop-writes dry-run 通过，尚未执行真实设备。

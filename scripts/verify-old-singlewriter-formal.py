@@ -55,6 +55,7 @@ CURRENT_RAW_ACTIONS = (
     "sync_reopen",
     "write",
 )
+MUTATION_VERIFY_INTERVAL = 1024
 LEGACY_ACTIONS = (
     "create",
     "stat",
@@ -225,7 +226,7 @@ def expected_current_verified(action: str, scale: int) -> int:
     if action in ("random_write", "append", "write"):
         return sample_count(scale)
     if action in ("rename", "delete", "sync"):
-        return 1
+        return (scale + MUTATION_VERIFY_INTERVAL - 1) // MUTATION_VERIFY_INTERVAL
     return 0
 
 

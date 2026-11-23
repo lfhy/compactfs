@@ -38,7 +38,7 @@ legacy 二进制额外由协调器在编译时通过 `-ldflags -X` 注入 `build
 - current report 必须来自固定 `oldcmp-c1` plan、c=1、完整且有序的十二阶段 operation 集、相同 payload/append；configuration 必须绑定 1 Gateway、独立 Auth、3 Meta bbolt Raft voter、权重 `[120,100,80]`、3 个 RF3 Local Data、raw/1 MiB、backend sync、关闭 writeback/backup/read-ahead 和 Gateway proxy 路径。
 - current 集群目录必须是本轮 `rounds/r*/current-n*/work` 下新建、带 `cpfs-multiwriter-benchmark-` 前缀的直接子目录；`environment.work_root`、client 父目录和报告均指向该目录。product 与 client 路径还会重新哈希。
 - current 的 report、summary 和 manifest 三条 artifact 路径必须互异、非 symlink；summary 的 report 字节数/SHA-256 和 manifest 的 report/summary 字节数/SHA-256 都会重新计算并核对。只保留失败 partial report，不覆盖已有证据。
-- 每个 measured stage 必须显式包含 `failures`、`errors` 和 `successes`；缺失不会被当成零失败。legacy 恰好三个 `verify_samples` 阶段，每阶段 `operations=successes=verified_operations=ceil(scale/verify_every)`。current `random_write`、`append`、`write` 的 verified 数必须等于 `ceil(scale/64)`，positive random-read 必须逐文件等于 scale。
+- 每个 measured stage 必须显式包含 `failures`、`errors` 和 `successes`；缺失不会被当成零失败。legacy 恰好三个 `verify_samples` 阶段，每阶段 `operations=successes=verified_operations=ceil(scale/verify_every)`。current `random_write`、`append`、`write` 的 verified 数必须等于 `ceil(scale/64)`；`rename`、`delete`、`sync_reopen` 在每次第 1024 个操作（含第 0 个）抽查，verified 数必须等于 `ceil(scale/1024)`；positive random-read 必须逐文件等于 scale。
 - SCP 形式 remote 只有在恰好一个 `@` 且余下部分可无歧义识别为 `host:path` 时保留去身份后的 host/path；凭据或路径中再出现 `@` 时写固定 `<redacted-scp-remote>`，绝不回退原始字符串。URL 始终去除 userinfo、query 和 fragment。
 
 ## 对比工具

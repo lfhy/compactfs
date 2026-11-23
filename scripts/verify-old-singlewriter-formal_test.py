@@ -900,6 +900,13 @@ class HelperTest(unittest.TestCase):
         self.assertEqual(VERIFIER.sample_count(10000), 157)
         self.assertEqual(VERIFIER.sample_count(100000), 1563)
 
+    def test_mutation_verified_counts_match_client_interval(self):
+        expected = {1000: 1, 10000: 10, 100000: 98}
+        for scale, count in expected.items():
+            for action in ("rename", "delete", "sync"):
+                self.assertEqual(VERIFIER.expected_current_verified(action, scale),
+                                 count)
+
     def test_current_sync_alias_does_not_enter_final_action_set(self):
         self.assertEqual(VERIFIER.normalize_current_action("sync_reopen"), "sync")
         self.assertNotIn("lookup", VERIFIER.ACTIONS)
