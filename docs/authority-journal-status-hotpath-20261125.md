@@ -17,4 +17,3 @@ This is an in-process CPU/lock reduction only. It changes no WAL, bbolt
 transaction, native Apply, RF3 confirmation, lease/fencing, or volume format
 boundary. Apply tests and the authority race suite pass; a fresh disk4 A/B is
 required before making any end-to-end performance statement.
-
