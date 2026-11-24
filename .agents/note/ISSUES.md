@@ -1,3 +1,4 @@
+- 2026-11-24 Meta 命令层 HashiCorp gate 已通过显式环境变量下的三 `MetaServer.Run`、Gateway/Auth/Data、mTLS 选主、leader 故障转移、少数派 mutation 拒绝和旧节点恢复；普通/race 均通过。它只覆盖同机 loopback，Meta/Auth 默认仍 weighted；native domain 停机迁移、动态成员、证书轮换/吊销、真实端口/跨物理机网络和物理掉电仍未闭合。
 # 未完成验收
 
 - 2026-11-24 weighted 写屏障优化已完成普通/race、leader/无多数派/Apply 回归及 disk4 1k 后测；该后测只有单轮 current-only，正式 old/current、跨物理机网络、HashiCorp Meta rollout 与物理掉电仍未闭合。

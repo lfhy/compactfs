@@ -1,3 +1,4 @@
+- 2026-11-24 Meta 命令层 HashiCorp gate 已补齐并通过普通/race：真实 `MetaServer.Run`、Gateway/Auth/Data 组装和 mTLS 选主/少数派拒绝/旧节点恢复已闭合。下一步仍是 operator-owned native domain copy 与停机 rollout、真实端口/跨物理机隔离；不能把同机 loopback gate 当生产切换或掉电资格。
 # 恢复与下一步
 
 - 2026-11-24 weighted 写事务已移除重复本地读屏障并完成 disk4 current-only 1k 对照；下一步仍需正式 old/current 声明矩阵、真实端口隔离与 HashiCorp/Meta rollout，不能用单轮 +8–10% 诊断替代资格。

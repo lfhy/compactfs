@@ -12,6 +12,9 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
 - `server meta` 的 `[meta.consensus]`/`--consensus-*` 入口由 `cmd/cluster` 共享解析；
   HashiCorp override 在加载角色 JSON 后、打开 listener/Authority 前应用并重新校验，
   默认仍沿用 weighted，缺 TLS/静态成员/pin 或 engine 降级会 fail closed。
+- Linux opt-in `TestMetaHashiCorpStartupFailover` (`COMPACTFS_META_HASHICORP_INTEGRATION=1`)
+  通过真实三份 `MetaServer.Run`、Gateway/Auth/Data 组装验证 HashiCorp mTLS transport、namespace/placement
+  提交、leader 停止重选、无多数派 mutation 拒绝和旧节点恢复；它只证明同机 loopback 命令层接线，不能替代跨物理机网络或掉电资格。
 - `init.go`、`init_raft.go` 一次生成各角色凭据、可选最多64个 namespace 和每空间1..16组
   AK/SK、独立 Meta/Auth 固定加权成员和0600一次性投票材料。失败清理本次产物、拒覆盖。
 - `meta*.go`、`ha.go` 使用 `fs/replica` 组装 namespace/placement 域；外层持 writer 锁，
