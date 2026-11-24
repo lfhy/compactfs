@@ -5,6 +5,14 @@ verifier 硬编码 3 轮 × 1k/10k/100k 与 current commit `8f8c9b6`，对本次
 拒绝**（`configuration rounds must be 3`）。因此本记录是**真实、可复算但非正式
 资格**的对比，不能写进“正式 old/current 性能资格”，也不能声称 speedup。
 
+## 宿主干扰披露
+
+本轮 current 侧执行窗口 `00:03:47Z` 起，前约 8 分钟与上游仓的一次 `go test -p=2 ./...`
+门禁有 CPU 时间重叠（该门禁在 `00:12Z` 前结束）；legacy 侧是单进程、时长仅数秒，
+受影响更小。因此 current 的绝对 ops/s 只能当作数量级与瓶颈形状，不能当作干净隔离
+峰值；写类 54–66 ops/s 与 `34ff102` evidence 的 53–63 ops/s 同量级，说明结论没有
+依赖这次重叠。若要做正式资格，必须重新安排无并发门禁/基准的窗口。
+
 ## 为什么不是 3×3
 
 - 2026-11-23 的正式 3×3（`cpfs-oldcmp-formal-IuDBLg5W`）实际耗时
