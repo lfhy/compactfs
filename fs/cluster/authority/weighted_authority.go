@@ -200,6 +200,17 @@ func (a *Authority) weightedRuntime() (*authorityRaft, error) {
 // RaftStatus describes consensus progress for discovery and diagnostics; it is
 // never a read or write admission proof. Check supplies a fresh quorum barrier.
 func (a *Authority) RaftStatus() raft.Status {
+	if a.cfg.Hashicorp != nil {
+		a.mu.RLock()
+		h, closed := a.hashicorp, a.closed
+		a.mu.RUnlock()
+		if h == nil || closed {
+			return raft.Status{}
+		}
+		// Diagnostics must retain a poison/failure reason even though admission
+		// through hashicorpRuntime intentionally fails closed on that state.
+		return h.engineStatus()
+	}
 	r, err := a.weightedRuntime()
 	if err != nil {
 		return raft.Status{}
@@ -210,6 +221,9 @@ func (a *Authority) RaftStatus() raft.Status {
 // LeaderBarrier admits only consensus-internal leader work, such as initial
 // node registration before storage activation. Client work must use Check.
 func (a *Authority) LeaderBarrier(ctx context.Context) error {
+	if a.cfg.Hashicorp != nil {
+		return a.hashicorpLeaderBarrier(ctx)
+	}
 	if err := a.acquire(ctx); err != nil {
 		return err
 	}
@@ -262,6 +276,10 @@ func (a *Authority) weightedView(ctx context.Context, fn func(Status) error) err
 // It installs a complete deterministic native seed before client admission.
 // Existing committed history wins; replaying an old seed is never allowed.
 func (a *Authority) Bootstrap(ctx context.Context, domain string, payload []byte) error {
+	if a.cfg.Hashicorp != nil {
+		_, err := a.hashicorpTransact(ctx, domain, func(context.Context, uint64) ([]byte, error) { return payload, nil }, true)
+		return err
+	}
 	_, err := a.weightedTransact(ctx, domain, func(context.Context, uint64) ([]byte, error) { return payload, nil }, true)
 	return err
 }

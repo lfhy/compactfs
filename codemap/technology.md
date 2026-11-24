@@ -12,7 +12,7 @@
 | NBD | `export/blk` 自实现 | Unix/TCP、多连接、FLUSH/FUA/TRIM/WRITE_ZEROES；Linux ioctl 挂接，无 nbd-client 依赖 |
 | 应用内文件系统 | `github.com/spf13/afero v1.9.5`，`export/afero` 自有适配 | 直接依赖保持既有版本，复用 core；Fs/File 兼容及 NewIOFS 桥接，不需要挂载 |
 | 配置与参数 | `github.com/lfhy/flag v1.1.3` | 顶级 conf 统一 TOML/CLI 原语，各命令包复用；原生 ConfigFiles 提供服务分层配置，默认 ~/.compactfs/config.toml |
-| 成熟 Raft 适配 | `github.com/hashicorp/raft v1.8.0` + `utils/raftstore` + `utils/hashicorpraft` | 纯 Go bbolt LogStore/StableStore、`hashicorp-raft-v1` 持久身份、静态 voter 和带校验 envelope 的快照，可选 mutual-TLS `SecureTransport`（成员证书钉住 + cluster/group/generation/epoch hello 绑定）；真实三子进程 SIGKILL、TLS 三进程选主/恢复和同 CA 非成员入侵拒绝已通过。它尚未接入生产 Authority/Meta，不读取或迁移 weighted journal，也不提供动态成员、证书轮换或生产切换保证 |
+| 成熟 Raft 适配 | `github.com/hashicorp/raft v1.8.0` + `utils/raftstore` + `utils/hashicorpraft` | 纯 Go bbolt LogStore/StableStore、`hashicorp-raft-v1` 持久身份、静态 voter 和带校验 envelope 的快照，可选 mutual-TLS `SecureTransport`（成员证书钉住 + cluster/group/generation/epoch hello 绑定）；由 Authority 的显式 API 接入既有 FSM，真实三子进程 SIGKILL、TLS 三进程选主/恢复和同 CA 非成员入侵拒绝已通过。生产 Meta/Auth 默认仍 weighted；不读取或迁移 weighted journal，也不提供动态成员、证书轮换或生产切换保证 |
 | 系统接口 | `golang.org/x/sys v0.30.0`、标准库 | Linux mmap、FD 传递与设备接口；平台差异通过 build constraints 隔离 |
 | worker 通信 | 标准库 HTTP over Unix socket，协议版本 1 | 常驻进程、能力协商和有界二进制 body；Linux 可选 SCM_RIGHTS FD 输入/输出 |
 | 运行诊断 | `fs/stat`，标准库 HTTP/pprof over Unix socket | 显式借用 core 的统计、日志与同步；保留0600 socket和原定位算法，服务关闭后join请求才释放引擎 |

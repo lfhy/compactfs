@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 HashiCorp Authority runtime API 已接线并完成定向/三进程 loopback 证据后，下一独立步骤是生产组装：给 `cmd/server` Meta 与 `cmd/auth` 增加显式 engine/TOML 配置、静态成员和 mTLS 证书 pin，启动时注册全部 namespace/placement/writerlease participants 并调用 `StartHashiCorpRaft`；保留 weighted 默认和 fail-closed 回滚。随后再实现离线 migration executor、applied stamp/回滚演练，以及真实网络隔离矩阵。测试 helper 不得代替 CLI 证据。
+
 - 2026-11-24 `/data1` 复核结论：不再有可自主回收的大块。下一步只有两类：停止 PID 2438337 后迁移 1.20 TB `datanext2`（disk4 尚有 2.9 TB），或与写入方协调 `tiered-vgpu` 的 stop-write；两者都需要服务所有者决定，不能由本仓库单方面处置。
 
 - 2026-11-24 core create 锁序已修复（`fix(core): take topology gate before quota barrier in create`）：`topologyMu` 必须先于 `quotaSync`。除非同时改掉 orphan reaper 与写回/staging 错误路径的锁内 `reconcileQuota`，任何把 create 改成反向获取的“优化”都会重新打开死锁。下一步仍是 HashiCorp Authority engine 生产接线与正式旧/新 3×3 对比，之后才是 write 路径的 group commit。
@@ -8,11 +10,11 @@
 
 - 2026-11-24 小写路径已完成一轮 profile+优化（c=1 +9.77%，c=8 +10.81%）。下一步若要继续降延迟，必须先证明 comparator/group commit 或批量 durable fsync 不改变确认边界；单一 weighted Raft group 的串行 apply 与每 entry 多次 bbolt 提交仍是主因，不能靠去掉 Sync 换吞吐。
 
-- 2026-11-24 Authority 迁移清单已并入 main（`7dfd7c8`）。下一步只有两项能真正推进 HashiCorp 切换：给 Authority 增加可打开的 `hashicorp-raft` engine 接线（FSM hooks+认证传输+目录门禁一起），以及离线 executor/回滚演练；在此之前不要开放该 engine id。
+- 2026-11-24 Authority 迁移清单已并入 main（`7dfd7c8`）。HashiCorp engine 接线（FSM hooks+认证传输+目录门禁）已完成并通过 loopback 多进程证据；下一步只做 `cmd/server`/`cmd/auth` 的显式配置启动接线，以及离线 executor/回滚演练，在此之前生产默认仍 weighted。
 
-- 2026-11-24 HashiCorp authenticated transport 已并入 main（`f0cc6cc`）。下一步只剩持久 migration manifest 与生产切换演练；二者都不能用本机 loopback 结果代替，也不能在未加 `SecureTransport` 的部署上宣称生产安全。
+- 2026-11-24 HashiCorp authenticated transport 已并入 main（`f0cc6cc`），并由 Authority runtime 显式接线；下一步是生产 CLI/TOML 强制 `SecureTransport`、迁移 executor 与切换演练，二者都不能用本机 loopback 结果代替。
 
-- 2026-11-24 Authority FSM adapter 已并入 main（`280d33e`）。下一步只做 authenticated transport bridge（连接身份/TLS/ACL 与 cluster id 绑定）或持久 migration manifest 中的一项；生产 Meta/Auth 仍未切 HashiCorp，三节点 Authority Hooks 端到端也尚未在真实集群跑过。
+- 2026-11-24 Authority FSM adapter 已并入 main（`280d33e`），runtime 已通过 `StartHashiCorpRaft` 接到 transport 和静态成员；下一步做生产 Meta/Auth 组装接线，再实现离线 migration executor/回滚。生产 Meta/Auth 仍未切 HashiCorp，三节点证据仍是本机 loopback。
 
 - 2026-11-24 `rename_entry`（`a8e132b`）与 inode 路径 `rename` 都已完成状态锁边界：目标 idle close、源 Sync 和 core rename/CAS 都不再持 `Server.mu`，源 `f.mu` 保持到提交结束。下一步转向仍持状态锁的 `direct.begin`/`direct.append`/`direct.commit`：lease map、plan table 与 write epoch 的所有权，以及探测后新 lease 与 namespace mutation 的重叠契约，需要先写清楚再动代码；不能把单机测试外推为 Raft 写所有权或吞吐证据。
 

@@ -49,6 +49,8 @@ func restoredConsensusEngine(opts RestoreOptions, status Status) (consensusEngin
 		requested = weightedConsensusEngine
 	case EnginePairedAuthority:
 		requested = pairedConsensusEngine
+	case EngineHashiCorpRaft:
+		requested = hashicorpConsensusEngine
 	default:
 		return consensusEngine{}, fmt.Errorf("%w: unsupported restore engine %q", ErrEngineIdentity, opts.Engine)
 	}

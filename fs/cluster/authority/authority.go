@@ -43,6 +43,7 @@ type Authority struct {
 	restartSet  bool
 	closed      bool
 	raft        *authorityRaft
+	hashicorp   *authorityHashiCorpRaft
 	raftApplyMu sync.Mutex
 }
 
@@ -214,6 +215,13 @@ func (a *Authority) Status() Status {
 		if r != nil {
 			r.decorate(&s)
 		}
+	} else if a.cfg.Hashicorp != nil {
+		a.mu.RLock()
+		h := a.hashicorp
+		a.mu.RUnlock()
+		if h != nil {
+			h.decorate(&s)
+		}
 	}
 	return s
 }
@@ -222,6 +230,11 @@ func (a *Authority) persistentState(s Status) Status {
 		s.Role, s.Active, s.Ready = a.cfg.Role, false, false
 		s.Term, s.LeaderID = 0, ""
 		s.Activation = 0
+		return s
+	}
+	if a.cfg.Hashicorp != nil {
+		s.Role, s.Active, s.Ready = a.cfg.Role, false, false
+		s.Term, s.LeaderID, s.Activation, s.VotingReady = 0, "", 0, false
 	}
 	return s
 }
@@ -259,7 +272,7 @@ func (a *Authority) Register(domain string, apply ApplyFunc) error {
 	if a.closed {
 		return ErrClosed
 	}
-	if a.state.Active || a.raft != nil {
+	if a.state.Active || a.raft != nil || a.hashicorp != nil {
 		return errors.New("cannot register a domain after consensus starts or activation")
 	}
 	if _, ok := a.domains[domain]; ok {
@@ -275,7 +288,7 @@ func (a *Authority) RegisterWatermark(domain string, read func(context.Context) 
 	if a.closed {
 		return ErrClosed
 	}
-	if a.state.Active || a.raft != nil || a.domains[domain] == nil || read == nil {
+	if a.state.Active || a.raft != nil || a.hashicorp != nil || a.domains[domain] == nil || read == nil {
 		return errors.New("watermark requires an inactive registered domain")
 	}
 	a.watermarks[domain] = read
@@ -445,6 +458,9 @@ func (a *Authority) Transact(ctx context.Context, domain string, prepare Prepare
 	if a.cfg.Weighted {
 		return a.weightedTransact(ctx, domain, prepare, false)
 	}
+	if a.cfg.Hashicorp != nil {
+		return a.hashicorpTransact(ctx, domain, prepare, false)
+	}
 	if err := a.acquire(ctx); err != nil {
 		return Result{}, err
 	}
@@ -511,6 +527,9 @@ func (a *Authority) ViewBarrier(ctx context.Context, fn func(Status) error) erro
 	if a.cfg.Weighted {
 		return a.weightedView(ctx, fn)
 	}
+	if a.cfg.Hashicorp != nil {
+		return a.hashicorpView(ctx, fn)
+	}
 	if fn == nil {
 		return errors.New("authority view callback required")
 	}
@@ -537,6 +556,9 @@ func (a *Authority) Check(ctx context.Context) error {
 	if a.cfg.Weighted {
 		return a.weightedView(ctx, func(Status) error { return nil })
 	}
+	if a.cfg.Hashicorp != nil {
+		return a.hashicorpView(ctx, func(Status) error { return nil })
+	}
 	if err := a.acquire(ctx); err != nil {
 		return err
 	}
@@ -557,6 +579,15 @@ func (a *Authority) Deactivate(ctx context.Context) error {
 	}
 	defer a.release()
 	s := a.Status()
+	if a.cfg.Hashicorp != nil {
+		a.mu.RLock()
+		h := a.hashicorp
+		a.mu.RUnlock()
+		if h != nil {
+			h.suspended.Store(true)
+			h.activeTerm.Store(0)
+		}
+	}
 	s.Active = false
 	return a.saveState(s)
 }
@@ -564,6 +595,9 @@ func (a *Authority) Deactivate(ctx context.Context) error {
 // Activate opens the client read/write gate only after the caller has durably
 // installed this exact epoch/incarnation at every configured Data node.
 func (a *Authority) Activate(ctx context.Context, installDataGates func(context.Context, Status) error) error {
+	if a.cfg.Hashicorp != nil {
+		return errors.New("HashiCorp Authority activation is owned by StartHashiCorpRaft")
+	}
 	if installDataGates == nil {
 		return errors.New("Data gate acknowledgement callback is required")
 	}
@@ -597,6 +631,9 @@ func (a *Authority) Activate(ctx context.Context, installDataGates func(context.
 func (a *Authority) Close() error {
 	if a.cfg.Weighted {
 		a.stopWeighted()
+	}
+	if a.cfg.Hashicorp != nil {
+		a.stopHashiCorp()
 	}
 	<-a.gate
 	defer a.release()

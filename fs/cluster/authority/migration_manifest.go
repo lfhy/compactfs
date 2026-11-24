@@ -158,7 +158,7 @@ func validatePlayableEngine(engine consensusEngine) error {
 		return fmt.Errorf("%w: unsupported engine version %d", ErrMigrationMismatch, engine.Version)
 	}
 	switch engine.ID {
-	case EngineWeightedRaft, EnginePairedAuthority:
+	case EngineWeightedRaft, EnginePairedAuthority, EngineHashiCorpRaft:
 		return nil
 	default:
 		return fmt.Errorf("%w: engine %q cannot be opened by this build", ErrMigrationMismatch, engine.ID)
@@ -310,7 +310,7 @@ func PlanAuthorityMigration(directory string, destination consensusEngine, now t
 	}
 	defer release()
 
-	if err := rejectForeignConsensusEngine(directory); err != nil {
+	if err := rejectForeignConsensusEngine(directory, destination); err != nil {
 		return manifest, err
 	}
 	if err := inspectAuthorityDatabaseFile(directory); err != nil {

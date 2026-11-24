@@ -1,0 +1,538 @@
+package authority
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/hashicorp/raft"
+	"github.com/lfhy/compactfs/utils/hashicorpraft"
+	weightedraft "github.com/lfhy/compactfs/utils/raft"
+)
+
+// authorityHashiCorpRaft owns one single-use upstream Raft node. Authority
+// remains the only application state machine: every proposal is a canonical
+// Authority command and every committed log is applied through RaftFSMHooks.
+type authorityHashiCorpRaft struct {
+	node        *hashicorpraft.Node
+	cancel      context.CancelFunc
+	done        chan struct{}
+	once        sync.Once
+	activeTerm  atomic.Uint64
+	activation  atomic.Uint64
+	replaying   atomic.Bool
+	suspended   atomic.Bool
+	poisonMu    sync.RWMutex
+	poisonErr   error
+	activateMu  sync.RWMutex
+	activateErr string
+}
+
+func (r *authorityHashiCorpRaft) setActivationError(err error) {
+	r.activateMu.Lock()
+	if err == nil {
+		r.activateErr = ""
+	} else {
+		r.activateErr = err.Error()
+	}
+	r.activateMu.Unlock()
+}
+
+func (r *authorityHashiCorpRaft) activationError() string {
+	r.activateMu.RLock()
+	defer r.activateMu.RUnlock()
+	return r.activateErr
+}
+
+func (r *authorityHashiCorpRaft) poison(err error) {
+	if err == nil {
+		return
+	}
+	r.poisonMu.Lock()
+	if r.poisonErr == nil {
+		r.poisonErr = err
+	}
+	r.poisonMu.Unlock()
+	r.activeTerm.Store(0)
+}
+
+func (r *authorityHashiCorpRaft) poisoned() error {
+	r.poisonMu.RLock()
+	defer r.poisonMu.RUnlock()
+	return r.poisonErr
+}
+
+func (r *authorityHashiCorpRaft) decorate(s *Status) {
+	v := r.node.Status()
+	s.Consensus = string(EngineHashiCorpRaft)
+	s.Role = Follower
+	s.Term, s.LeaderID = v.Term, v.LeaderID
+	s.VotingReady = v.Started
+	s.Activation = r.activation.Load()
+	if v.State == "Leader" {
+		s.Role = Leader
+	}
+	poisoned := r.poisoned() != nil
+	s.Ready = v.Ready && !poisoned && !s.Pending && s.Applied == s.Committed
+	s.Active = s.Ready && s.Role == Leader && !r.suspended.Load() && r.activeTerm.Load() == v.Term
+}
+
+func (r *authorityHashiCorpRaft) engineStatus() weightedraft.Status {
+	v := r.node.Status()
+	role := strings.ToLower(v.State)
+	if v.State == "Leader" {
+		role = "leader"
+	} else if v.State != "Follower" && v.State != "Candidate" {
+		role = "follower"
+	}
+	status := weightedraft.Status{
+		VotingReady: v.Started,
+		Term:        v.Term,
+		Role:        role,
+		LeaderID:    v.LeaderID,
+		Commit:      v.Commit,
+		Applied:     v.Applied,
+		Last:        v.Last,
+		Ready:       v.Ready && r.poisoned() == nil,
+	}
+	if poison := r.poisoned(); poison != nil {
+		status.Error = poison.Error()
+	} else {
+		status.Error = r.activationError()
+	}
+	return status
+}
+
+// StartHashiCorpRaft opens the persisted Authority journal under its engine
+// marker and starts one upstream HashiCorp Raft node in Authority-owned
+// storage. The activation callback runs after a fresh quorum-verified read
+// barrier for every leader term. It may use Bootstrap to seed an empty domain;
+// ordinary Transact calls remain unavailable until the callback succeeds.
+func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(context.Context, Status) error) error {
+	if a.cfg.Hashicorp == nil {
+		return errors.New("HashiCorp runtime configuration is required")
+	}
+	if activate == nil {
+		return errors.New("HashiCorp activation callback is required")
+	}
+	if err := a.acquire(ctx); err != nil {
+		return err
+	}
+	defer a.release()
+	a.mu.RLock()
+	existing := a.hashicorp
+	closed := a.closed
+	a.mu.RUnlock()
+	if closed {
+		return ErrClosed
+	}
+	if existing != nil {
+		return errors.New("HashiCorp Raft already started")
+	}
+	if a.raft != nil {
+		return errors.New("authority already runs a consensus runtime")
+	}
+	if err := a.db.View(checkRestoreComplete); err != nil {
+		return err
+	}
+	if err := a.validateHashiCorpDurableState(); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(a.cfg.Directory, hashicorpStateDirName), 0o700); err != nil {
+		return fmt.Errorf("create HashiCorp state directory: %w", err)
+	}
+	hooks, err := a.RaftFSMHooks()
+	if err != nil {
+		return err
+	}
+	life, cancel := context.WithCancel(ctx)
+	r := &authorityHashiCorpRaft{cancel: cancel, done: make(chan struct{})}
+	// A failed local apply is a committed, potentially partial native update.
+	// Poison the Authority runtime before any subsequent caller can submit on
+	// this process; restart/reconciliation is required.
+	apply := hooks.Apply
+	hooks.Apply = func(applyCtx context.Context, log *raft.Log) any {
+		if poison := r.poisoned(); poison != nil {
+			return fmt.Errorf("%w: authority FSM is poisoned: %w", ErrIndeterminate, poison)
+		}
+		value := apply(applyCtx, log)
+		if applyErr, ok := value.(error); ok && applyErr != nil {
+			r.poison(applyErr)
+		}
+		return value
+	}
+	restore := hooks.Restore
+	hooks.Restore = func(restoreCtx context.Context, meta hashicorpraft.SnapshotMeta, payload []byte) error {
+		err := restore(restoreCtx, meta, payload)
+		if err == nil {
+			// The restored image is authoritative. Require a new quorum-verified
+			// activation before this process can write again.
+			r.activeTerm.Store(0)
+		} else {
+			r.poison(err)
+		}
+		return err
+	}
+	node, err := hashicorpraft.Open(a.cfg.Hashicorp.options(a.cfg, filepath.Join(a.cfg.Directory, hashicorpStateDirName)))
+	if err != nil {
+		cancel()
+		return fmt.Errorf("open HashiCorp Raft: %w", err)
+	}
+	r.node = node
+	a.mu.Lock()
+	a.hashicorp = r
+	a.mu.Unlock()
+	r.replaying.Store(true)
+	if err = node.Start(life, hooks); err != nil {
+		r.replaying.Store(false)
+		cancel()
+		_ = node.Close()
+		a.mu.Lock()
+		if a.hashicorp == r {
+			a.hashicorp = nil
+		}
+		a.mu.Unlock()
+		return fmt.Errorf("start HashiCorp Raft: %w", err)
+	}
+	r.replaying.Store(false)
+	go r.activationLoop(life, a, activate)
+	return nil
+}
+
+// validateHashiCorpDurableState prevents a restored Authority journal from
+// silently starting a fresh empty consensus group. Once the application log
+// contains committed history, the matching HashiCorp identity and log store
+// must already exist in this node's isolated state directory. The adapter's
+// bootstrap fence remains responsible for validating their internal contents.
+func (a *Authority) validateHashiCorpDurableState() error {
+	if a.Status().Last == 0 {
+		return nil
+	}
+	stateDir := filepath.Join(a.cfg.Directory, hashicorpStateDirName)
+	for _, name := range []string{hashicorpEngineMarkerFileName, hashicorpStoreFileName} {
+		path := filepath.Join(stateDir, name)
+		info, err := os.Lstat(path)
+		if err != nil {
+			return fmt.Errorf("HashiCorp Authority history requires durable %s: %w", path, err)
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("HashiCorp Authority %s is %s, want regular file", path, info.Mode().Type())
+		}
+	}
+	return nil
+}
+
+func (r *authorityHashiCorpRaft) activationLoop(life context.Context, a *Authority, activate func(context.Context, Status) error) {
+	defer close(r.done)
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		r.attemptActivation(life, a, activate)
+		select {
+		case <-life.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (r *authorityHashiCorpRaft) attemptActivation(life context.Context, a *Authority, activate func(context.Context, Status) error) {
+	if r.poisoned() != nil || r.suspended.Load() {
+		return
+	}
+	v := r.node.Status()
+	if v.State != "Leader" || !v.Ready || v.Term == 0 || r.activeTerm.Load() == v.Term {
+		return
+	}
+	term := v.Term
+	attempt, stop := context.WithTimeout(life, a.cfg.ReplicationTimeout)
+	defer stop()
+	if err := r.node.VerifyLeader(attempt); err != nil {
+		r.setActivationError(err)
+		return
+	}
+	if err := r.node.ReadBarrier(attempt); err != nil {
+		r.setActivationError(err)
+		return
+	}
+	now := r.node.Status()
+	if now.State != "Leader" || now.Term != term || !now.Ready {
+		return
+	}
+	a.raftApplyMu.Lock()
+	err := a.validateWatermarks(attempt)
+	a.raftApplyMu.Unlock()
+	if err != nil {
+		r.setActivationError(fmt.Errorf("validate activation watermarks: %w", err))
+		return
+	}
+	status := a.Status()
+	if status.Last != status.Committed || status.Applied != status.Committed || status.Pending {
+		r.setActivationError(fmt.Errorf("%w: activation requires a complete applied prefix", ErrNotReady))
+		return
+	}
+	if err = activate(attempt, status); err != nil {
+		r.setActivationError(fmt.Errorf("activation callback: %w", err))
+		return
+	}
+	if err = r.node.ReadBarrier(attempt); err != nil {
+		r.setActivationError(fmt.Errorf("activation barrier: %w", err))
+		return
+	}
+	now = r.node.Status()
+	if now.State != "Leader" || now.Term != term || !now.Ready || r.poisoned() != nil {
+		return
+	}
+	r.activation.Add(1)
+	r.activeTerm.Store(term)
+	r.setActivationError(nil)
+}
+
+func (a *Authority) hashicorpRuntime() (*authorityHashiCorpRaft, error) {
+	a.mu.RLock()
+	r, closed := a.hashicorp, a.closed
+	a.mu.RUnlock()
+	if closed {
+		return nil, ErrClosed
+	}
+	if r == nil {
+		return nil, ErrNotReady
+	}
+	if err := r.poisoned(); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrNotReady, err)
+	}
+	return r, nil
+}
+
+func (a *Authority) HashiCorpStatus() (hashicorpraft.Status, error) {
+	r, err := a.hashicorpRuntime()
+	if err != nil {
+		return hashicorpraft.Status{}, err
+	}
+	return r.node.Status(), nil
+}
+
+func (a *Authority) hashicorpTransact(ctx context.Context, domain string, prepare PrepareFunc, bootstrap bool) (Result, error) {
+	if err := a.acquire(ctx); err != nil {
+		return Result{}, err
+	}
+	defer a.release()
+	r, err := a.hashicorpRuntime()
+	if err != nil {
+		return Result{}, err
+	}
+	if r.suspended.Load() {
+		return Result{}, fmt.Errorf("%w: HashiCorp Authority is deactivated", ErrNotReady)
+	}
+	v := r.node.Status()
+	if v.State != "Leader" {
+		return Result{}, fmt.Errorf("%w: HashiCorp node state is %s", ErrNotLeader, v.State)
+	}
+	if v.Term == 0 {
+		return Result{}, ErrNotLeader
+	}
+	term := v.Term
+	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+	defer stop()
+	if err = r.node.VerifyLeader(call); err != nil {
+		return Result{}, mapHashicorpLeadershipError(err)
+	}
+	if err = r.node.ReadBarrier(call); err != nil {
+		return Result{}, mapHashicorpLeadershipError(err)
+	}
+	now := r.node.Status()
+	if now.State != "Leader" || now.Term != term || !now.Ready {
+		return Result{}, fmt.Errorf("%w: leadership changed during barrier", ErrNotLeader)
+	}
+	s := a.Status()
+	if !bootstrap && (!s.Active || s.Term != term) {
+		return Result{}, fmt.Errorf("%w: leader is not activated for term %d", ErrNotReady, term)
+	}
+	if s.Pending || s.Applied != s.Committed || s.Last != s.Applied {
+		return Result{}, fmt.Errorf("%w: applied prefix is not stable", ErrNotReady)
+	}
+	if bootstrap && s.Last > 0 {
+		return Result{s.Applied, s.Epoch, s.Incarnation}, nil
+	}
+	a.mu.RLock()
+	apply := a.domains[domain]
+	a.mu.RUnlock()
+	if apply == nil || prepare == nil {
+		return Result{}, errors.New("registered authority domain and prepare function required")
+	}
+	payload, err := prepare(call, s.Last+1)
+	if err != nil {
+		return Result{}, err
+	}
+	if len(payload) > a.cfg.MaxEntryBytes {
+		return Result{}, errors.New("authority payload exceeds limit")
+	}
+	entry := Entry{Sequence: s.Last + 1, Epoch: s.Epoch, Incarnation: s.Incarnation, Domain: domain, Payload: append([]byte(nil), payload...), Previous: s.HeadHash}
+	entry.Hash = entryHash(entry)
+	data, err := EncodeCommand(entry)
+	if err != nil {
+		return Result{}, err
+	}
+	proposal, err := r.node.ProposeInTerm(call, term, data)
+	if err != nil {
+		mapped := mapHashicorpProposalError(err)
+		if errors.Is(err, hashicorpraft.ErrCommitted) {
+			r.poison(err)
+		}
+		if errors.Is(err, hashicorpraft.ErrIndeterminate) || errors.Is(err, hashicorpraft.ErrLeadershipLost) {
+			r.activeTerm.Store(0)
+		}
+		return Result{}, mapped
+	}
+	result, ok := proposal.Response.(RaftApplyResult)
+	if !ok || result.Sequence != entry.Sequence || result.Index != proposal.Index || result.Term != term {
+		err = fmt.Errorf("%w: proposal index=%d term=%d result=%T %+v", ErrDiverged, proposal.Index, proposal.Term, proposal.Response, proposal.Response)
+		r.poison(err)
+		return Result{}, errors.Join(ErrIndeterminate, err)
+	}
+	s = a.Status()
+	stored, storedErr := a.getEntry(entry.Sequence)
+	if s.Applied < entry.Sequence || storedErr != nil || stored.Hash != entry.Hash {
+		err = fmt.Errorf("%w: committed sequence %d is not visible locally", ErrDiverged, entry.Sequence)
+		r.poison(err)
+		return Result{}, errors.Join(ErrIndeterminate, err)
+	}
+	return Result{entry.Sequence, entry.Epoch, entry.Incarnation}, nil
+}
+
+func (a *Authority) hashicorpView(ctx context.Context, fn func(Status) error) error {
+	if fn == nil {
+		return errors.New("authority view callback required")
+	}
+	if err := a.acquire(ctx); err != nil {
+		return err
+	}
+	defer a.release()
+	r, err := a.hashicorpRuntime()
+	if err != nil {
+		return err
+	}
+	if r.suspended.Load() {
+		return fmt.Errorf("%w: HashiCorp Authority is deactivated", ErrNotReady)
+	}
+	v := r.node.Status()
+	if v.State != "Leader" || v.Term == 0 {
+		return fmt.Errorf("%w: HashiCorp node state is %s", ErrNotLeader, v.State)
+	}
+	term := v.Term
+	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+	defer stop()
+	if err = r.node.VerifyLeader(call); err != nil {
+		return mapHashicorpLeadershipError(err)
+	}
+	if err = r.node.ReadBarrier(call); err != nil {
+		return mapHashicorpLeadershipError(err)
+	}
+	now := r.node.Status()
+	if now.State != "Leader" || now.Term != term || !now.Ready {
+		return fmt.Errorf("%w: leadership changed during read barrier", ErrNotLeader)
+	}
+	if !a.Status().Active {
+		return ErrNotLeader
+	}
+	a.raftApplyMu.Lock()
+	defer a.raftApplyMu.Unlock()
+	s := a.Status()
+	if !s.Active || s.Term != term {
+		return ErrNotLeader
+	}
+	return fn(s)
+}
+
+func (a *Authority) hashicorpLeaderBarrier(ctx context.Context) error {
+	if err := a.acquire(ctx); err != nil {
+		return err
+	}
+	defer a.release()
+	r, err := a.hashicorpRuntime()
+	if err != nil {
+		return err
+	}
+	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+	defer stop()
+	if err = r.node.VerifyLeader(call); err != nil {
+		return mapHashicorpLeadershipError(err)
+	}
+	return mapHashicorpLeadershipError(r.node.ReadBarrier(call))
+}
+
+func (a *Authority) CreateHashiCorpSnapshot(ctx context.Context) error {
+	if err := a.acquire(ctx); err != nil {
+		return err
+	}
+	defer a.release()
+	r, err := a.hashicorpRuntime()
+	if err != nil {
+		return err
+	}
+	if s := a.Status(); !s.Active || s.Role != Leader {
+		return ErrNotLeader
+	}
+	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+	defer stop()
+	if err = r.node.VerifyLeader(call); err != nil {
+		return mapHashicorpLeadershipError(err)
+	}
+	return mapHashicorpLeadershipError(r.node.Snapshot(call))
+}
+
+func (a *Authority) stopHashiCorp() {
+	a.mu.RLock()
+	r := a.hashicorp
+	a.mu.RUnlock()
+	if r == nil {
+		return
+	}
+	r.once.Do(func() {
+		r.cancel()
+		_ = r.node.Close()
+		<-r.done
+	})
+}
+
+func mapHashicorpLeadershipError(err error) error {
+	if err == nil {
+		return nil
+	}
+	switch {
+	case errors.Is(err, hashicorpraft.ErrClosed):
+		return errors.Join(ErrClosed, err)
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded),
+		errors.Is(err, hashicorpraft.ErrNotLeader), errors.Is(err, hashicorpraft.ErrLeadershipLost),
+		errors.Is(err, hashicorpraft.ErrEnqueueTimeout), errors.Is(err, hashicorpraft.ErrTermChanged):
+		return errors.Join(ErrNotLeader, err)
+	default:
+		return err
+	}
+}
+
+func mapHashicorpProposalError(err error) error {
+	if err == nil {
+		return nil
+	}
+	switch {
+	case errors.Is(err, hashicorpraft.ErrClosed):
+		return errors.Join(ErrClosed, err)
+	case errors.Is(err, hashicorpraft.ErrCommitted), errors.Is(err, hashicorpraft.ErrIndeterminate),
+		errors.Is(err, hashicorpraft.ErrLeadershipLost), errors.Is(err, hashicorpraft.ErrAbortedByRestore):
+		return errors.Join(ErrIndeterminate, err)
+	case errors.Is(err, hashicorpraft.ErrNotLeader), errors.Is(err, hashicorpraft.ErrTermChanged),
+		errors.Is(err, hashicorpraft.ErrEnqueueTimeout):
+		return errors.Join(ErrNotLeader, err)
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return errors.Join(ErrIndeterminate, err)
+	default:
+		return err
+	}
+}

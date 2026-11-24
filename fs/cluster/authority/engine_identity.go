@@ -42,8 +42,9 @@ type consensusEngine struct {
 }
 
 var (
-	weightedConsensusEngine = consensusEngine{ID: EngineWeightedRaft, Version: EngineVersionV1}
-	pairedConsensusEngine   = consensusEngine{ID: EnginePairedAuthority, Version: EngineVersionV1}
+	weightedConsensusEngine  = consensusEngine{ID: EngineWeightedRaft, Version: EngineVersionV1}
+	pairedConsensusEngine    = consensusEngine{ID: EnginePairedAuthority, Version: EngineVersionV1}
+	hashicorpConsensusEngine = consensusEngine{ID: EngineHashiCorpRaft, Version: EngineVersionV1}
 )
 
 type authorityEngineIdentity struct {
@@ -60,6 +61,9 @@ func configuredConsensusEngine(cfg Config) (consensusEngine, error) {
 		if cfg.EngineVersion != 0 {
 			return consensusEngine{}, fmt.Errorf("%w: engine version requires an engine id", ErrEngineIdentity)
 		}
+		if cfg.Hashicorp != nil {
+			return consensusEngine{}, fmt.Errorf("%w: HashiCorp runtime configuration requires an engine id", ErrEngineIdentity)
+		}
 		if cfg.Weighted {
 			return weightedConsensusEngine, nil
 		}
@@ -70,15 +74,32 @@ func configuredConsensusEngine(cfg Config) (consensusEngine, error) {
 	}
 	switch cfg.Engine {
 	case EngineWeightedRaft:
+		if cfg.Hashicorp != nil {
+			return consensusEngine{}, fmt.Errorf("%w: weighted engine forbids HashiCorp runtime configuration", ErrEngineIdentity)
+		}
 		if !cfg.Weighted {
 			return consensusEngine{}, fmt.Errorf("%w: weighted engine requires Weighted=true", ErrEngineIdentity)
 		}
 		return weightedConsensusEngine, nil
 	case EnginePairedAuthority:
+		if cfg.Hashicorp != nil {
+			return consensusEngine{}, fmt.Errorf("%w: paired engine forbids HashiCorp runtime configuration", ErrEngineIdentity)
+		}
 		if cfg.Weighted {
 			return consensusEngine{}, fmt.Errorf("%w: paired engine requires Weighted=false", ErrEngineIdentity)
 		}
 		return pairedConsensusEngine, nil
+	case EngineHashiCorpRaft:
+		if cfg.Weighted {
+			return consensusEngine{}, fmt.Errorf("%w: HashiCorp engine requires Weighted=false", ErrEngineIdentity)
+		}
+		if cfg.Hashicorp == nil {
+			return consensusEngine{}, fmt.Errorf("%w: HashiCorp engine requires runtime configuration", ErrEngineIdentity)
+		}
+		if err := cfg.Hashicorp.validate(cfg); err != nil {
+			return consensusEngine{}, err
+		}
+		return hashicorpConsensusEngine, nil
 	default:
 		return consensusEngine{}, fmt.Errorf("%w: unsupported engine %q", ErrEngineIdentity, cfg.Engine)
 	}
@@ -88,6 +109,8 @@ func consensusEngineFromStatus(status Status) (consensusEngine, error) {
 	switch status.Consensus {
 	case string(EngineWeightedRaft):
 		return weightedConsensusEngine, nil
+	case string(EngineHashiCorpRaft):
+		return hashicorpConsensusEngine, nil
 	case "":
 		return pairedConsensusEngine, nil
 	default:
@@ -96,8 +119,8 @@ func consensusEngineFromStatus(status Status) (consensusEngine, error) {
 }
 
 func consensusStatus(engine consensusEngine) string {
-	if engine.ID == EngineWeightedRaft {
-		return string(EngineWeightedRaft)
+	if engine.ID == EngineWeightedRaft || engine.ID == EngineHashiCorpRaft {
+		return string(engine.ID)
 	}
 	return ""
 }
@@ -129,7 +152,7 @@ func (identity authorityEngineIdentity) validate() error {
 		return fmt.Errorf("%w: unsupported engine version %d", ErrEngineIdentity, identity.EngineVersion)
 	}
 	switch identity.Engine {
-	case EngineWeightedRaft, EnginePairedAuthority:
+	case EngineWeightedRaft, EnginePairedAuthority, EngineHashiCorpRaft:
 		return nil
 	default:
 		return fmt.Errorf("%w: unsupported engine %q", ErrEngineIdentity, identity.Engine)
@@ -151,7 +174,7 @@ func ensureConsensusEngineOwnershipWithHook(directory string, want consensusEngi
 	}
 	defer release()
 
-	if err := rejectForeignConsensusEngine(directory); err != nil {
+	if err := rejectForeignConsensusEngine(directory, want); err != nil {
 		return err
 	}
 	if err := cleanupEngineMarkerTemps(directory); err != nil {
@@ -198,8 +221,17 @@ func ensureConsensusEngineOwnershipWithHook(directory string, want consensusEngi
 	return writeEngineIdentity(directory, engineIdentityFor(want), hook)
 }
 
-func rejectForeignConsensusEngine(directory string) error {
+func rejectForeignConsensusEngine(directory string, want consensusEngine) error {
+	if want.ID == EngineHashiCorpRaft {
+		if _, err := os.Lstat(filepath.Join(directory, "raft")); err == nil {
+			return fmt.Errorf("%w: weighted Raft state raft/ is present", ErrEngineConflict)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%w: inspect weighted Raft state: %v", ErrEngineConflict, err)
+		}
+		return nil
+	}
 	for _, name := range []string{
+		hashicorpStateDirName,
 		hashicorpEngineMarkerFileName,
 		hashicorpStoreFileName,
 		hashicorpSnapshotsDirName,

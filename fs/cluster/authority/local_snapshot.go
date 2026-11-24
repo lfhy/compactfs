@@ -238,7 +238,7 @@ func (a *Authority) RegisterSnapshotParticipant(domain string, participant Snaps
 	if a.closed {
 		return ErrClosed
 	}
-	if a.state.Active || a.raft != nil {
+	if a.state.Active || a.raft != nil || a.hashicorp != nil {
 		return errors.New("cannot register a snapshot participant after consensus starts or activation")
 	}
 	if a.domains[domain] == nil || a.watermarks[domain] == nil {

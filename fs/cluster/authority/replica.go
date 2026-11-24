@@ -18,6 +18,9 @@ func (a *Authority) HandleRPC(ctx context.Context, p cluster.Principal, method s
 	if a.cfg.Weighted {
 		return a.handleWeightedRPC(ctx, p, method, raw)
 	}
+	if a.cfg.Hashicorp != nil {
+		return nil, cluster.Error(cluster.CodeUnavailable, "HashiCorp Raft uses its own authenticated transport")
+	}
 	allowed := false
 	for _, role := range p.Roles {
 		if role == "meta" {
@@ -43,6 +46,9 @@ func (a *Authority) HandleRPC(ctx context.Context, p cluster.Principal, method s
 func (a *Authority) Exchange(ctx context.Context, r Request) (Response, error) {
 	if a.cfg.Weighted {
 		return Response{}, errors.New("legacy replication is unavailable for a weighted Raft group")
+	}
+	if a.cfg.Hashicorp != nil {
+		return Response{}, errors.New("legacy replication is unavailable for a HashiCorp Raft group")
 	}
 	if err := a.acquire(ctx); err != nil {
 		return Response{}, err
@@ -136,6 +142,9 @@ func (a *Authority) Exchange(ctx context.Context, r Request) (Response, error) {
 func (a *Authority) Recover(ctx context.Context) error {
 	if a.cfg.Weighted {
 		return errors.New("weighted Raft recovery is automatic after StartWeightedRaft")
+	}
+	if a.cfg.Hashicorp != nil {
+		return errors.New("HashiCorp Raft recovery is automatic after StartHashiCorpRaft")
 	}
 	if err := a.acquire(ctx); err != nil {
 		return err

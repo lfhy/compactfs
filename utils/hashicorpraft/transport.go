@@ -56,6 +56,14 @@ type SecureTransport struct {
 	HandshakeTimeout time.Duration
 }
 
+// Validate checks that this transport has a complete local identity and a
+// certificate pin for every static member. Open repeats the check immediately
+// before listening; exposing it lets an owner reject an unplayable persisted
+// configuration before publishing an engine marker.
+func (s SecureTransport) Validate(localNodeID string, members []Member) error {
+	return s.validate(localNodeID, members)
+}
+
 func (s SecureTransport) validate(localNodeID string, members []Member) error {
 	if len(s.Certificate.Certificate) == 0 {
 		return fmt.Errorf("%w: missing local certificate", ErrTransportIdentity)

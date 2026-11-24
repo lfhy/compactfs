@@ -8,6 +8,9 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	hclog "github.com/hashicorp/go-hclog"
+	"github.com/lfhy/compactfs/utils/hashicorpraft"
 )
 
 const Version = 1
@@ -18,6 +21,10 @@ type EngineID string
 const (
 	EngineWeightedRaft    EngineID = "weighted-raft"
 	EnginePairedAuthority EngineID = "paired-authority"
+	// EngineHashiCorpRaft owns a directory whose consensus log is maintained by
+	// the upstream HashiCorp Raft engine. It is only accepted together with an
+	// explicit Hashicorp runtime configuration.
+	EngineHashiCorpRaft EngineID = "hashicorp-raft"
 
 	// EngineVersionV1 is the only Authority consensus-engine version accepted
 	// by this build.
@@ -83,6 +90,38 @@ type Config struct {
 	// Weighted selects a fixed-membership weighted Raft authority. It cannot
 	// reopen a journal created by the legacy paired protocol (or vice versa).
 	Weighted bool
+	// Hashicorp configures the upstream HashiCorp Raft runtime. It is required
+	// exactly when Engine is EngineHashiCorpRaft and forbidden for every other
+	// engine, so a persisted marker can never claim an engine this build cannot
+	// actually open.
+	Hashicorp *HashicorpConfig
+}
+
+// HashicorpConfig is the static, identity-bound configuration of the upstream
+// HashiCorp Raft runtime. Authority always owns the on-disk directory; callers
+// cannot supply a path, identity, epoch, or member set that differs from the
+// enclosing Config. The leader and election timers are part of the persisted
+// deployment identity even though Raft itself does not store them.
+type HashicorpConfig struct {
+	GroupID     string
+	Generation  uint64
+	Bind        string
+	Advertise   string
+	Members     []hashicorpraft.Member
+	Transport   *hashicorpraft.SecureTransport
+	Timeout     time.Duration
+	Heartbeat   time.Duration
+	Election    time.Duration
+	Commit      time.Duration
+	LeaderLease time.Duration
+
+	MaxAppendEntries  int
+	SnapshotThreshold uint64
+	SnapshotInterval  time.Duration
+	TrailingLogs      uint64
+	RetainSnapshots   int
+	MaxSnapshotBytes  int64
+	Logger            hclog.Logger
 }
 type Status struct {
 	Version       int               `json:"version"`

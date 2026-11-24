@@ -139,6 +139,32 @@ func writeTestFile(path string, data []byte) error {
 	return os.WriteFile(path, data, 0o600)
 }
 
+func TestSecureTransportValidateRejectsIncompleteIdentity(t *testing.T) {
+	ca := newTestAuthority(t)
+	cert, fingerprint := ca.issue(t, "transport-validate")
+	members := []Member{
+		{ID: "node-1", Address: "127.0.0.1:1"},
+		{ID: "node-2", Address: "127.0.0.1:2"},
+	}
+	valid := secureConfig(t, ca, cert, map[string]string{
+		"node-1": fingerprint,
+		"node-2": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+	})
+	if err := valid.Validate("node-1", members); err != nil {
+		t.Fatalf("valid transport: %v", err)
+	}
+	missingPin := *valid
+	missingPin.PeerCertificates = map[string]string{"node-1": fingerprint}
+	if err := missingPin.Validate("node-1", members); !errors.Is(err, ErrTransportIdentity) {
+		t.Fatalf("missing pin err=%v, want %v", err, ErrTransportIdentity)
+	}
+	missingCA := *valid
+	missingCA.RootCAs = nil
+	if err := missingCA.Validate("node-1", members); !errors.Is(err, ErrTransportIdentity) {
+		t.Fatalf("missing roots err=%v, want %v", err, ErrTransportIdentity)
+	}
+}
+
 func secureConfig(t *testing.T, ca *testAuthority, cert tls.Certificate, pins map[string]string) *SecureTransport {
 	t.Helper()
 	return &SecureTransport{

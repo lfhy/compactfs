@@ -157,7 +157,7 @@ compactfs/
 | `utils/` | 标准库任务池、持久化与不可变文件视图 | [AGENTS](../utils/AGENTS.md) |
 | `utils/raft/` | 独立固定成员加权共识、持久WAL、有界离线初始化、恢复态重建、snapshot 安装/追赶及 manual-only 安全前缀回收 | [AGENTS](../utils/raft/AGENTS.md) |
 | `utils/raftstore/` | HashiCorp Raft 的纯 Go bbolt LogStore/StableStore 原语；尚未接入生产引擎 | [AGENTS](../utils/raftstore/AGENTS.md) |
-| `utils/hashicorpraft/` | 版本化 HashiCorp Raft 静态成员适配器、持久身份/快照 envelope、可选 mutual-TLS 认证 transport 与真实多进程故障测试；尚未接入生产 Authority | [AGENTS](../utils/hashicorpraft/AGENTS.md) |
+| `utils/hashicorpraft/` | 版本化 HashiCorp Raft 静态成员适配器、持久身份/快照 envelope、可选 mutual-TLS 认证 transport 与真实多进程故障测试；由 `fs/cluster/authority` 的显式 opt-in API 接线，生产 Meta/Auth 默认仍 weighted | [AGENTS](../utils/hashicorpraft/AGENTS.md) |
 | `scripts/` | 构建、fio/恢复验证与性能采样 | [AGENTS](../scripts/AGENTS.md) |
 | `examples/` | 使用公开 API 的可运行接入程序 | [AGENTS](../examples/AGENTS.md) |
 | `examples/afero/` | 本地持久化、gzip、备份与 Afero 读写示例 | [AGENTS](../examples/afero/AGENTS.md) |

@@ -410,16 +410,18 @@ func TestRaftFSMRestoreRoundTrip(t *testing.T) {
 func TestRaftFSMRestoreRejectsOlderIndex(t *testing.T) {
 	root := t.TempDir()
 	source, _, _, sourceHooks := openRaftFSMNode(t, filepath.Join(root, "source"))
-	if _, err := raftFSMApply(t, sourceHooks, raftFSMCommandLog(t, source, 1, 1, "alpha", "one")); err != nil {
-		t.Fatal(err)
+	for index, step := range []raftFSMStep{{"alpha", "one"}, {"beta", "two"}} {
+		if _, err := raftFSMApply(t, sourceHooks, raftFSMCommandLog(t, source, uint64(index+1), 1, step.domain, step.value)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	payload, err := sourceHooks.Capture(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	destination, destinationAlpha, _, destinationHooks := openRaftFSMNode(t, filepath.Join(root, "destination"))
-	for index, value := range []string{"own-one", "own-two"} {
-		log := raftFSMCommandLog(t, destination, uint64(index+1+40), 2, "alpha", value)
+	destination, destinationAlpha, destinationBeta, destinationHooks := openRaftFSMNode(t, filepath.Join(root, "destination"))
+	for index, step := range []raftFSMStep{{"alpha", "own-one"}, {"beta", "own-two"}, {"alpha", "own-three"}} {
+		log := raftFSMCommandLog(t, destination, uint64(index+1+40), 2, step.domain, step.value)
 		if _, err = raftFSMApply(t, destinationHooks, log); err != nil {
 			t.Fatal(err)
 		}
@@ -433,9 +435,250 @@ func TestRaftFSMRestoreRejectsOlderIndex(t *testing.T) {
 	if after.Last != before.Last || after.Applied != before.Applied || after.Committed != before.Committed || after.HeadHash != before.HeadHash {
 		t.Fatalf("rejected restore changed the cut: before=%+v after=%+v", before, after)
 	}
-	if marker, value, _ := destinationAlpha.state(); marker != 2 || value != "own-two" {
+	if marker, value, _ := destinationAlpha.state(); marker != 3 || value != "own-three" {
 		t.Fatalf("rejected restore changed native state: marker=%d value=%q", marker, value)
 	}
+	if marker, value, _ := destinationBeta.state(); marker != 2 || value != "own-two" {
+		t.Fatalf("rejected restore changed beta: marker=%d value=%q", marker, value)
+	}
+	// A higher Raft index does not authorize rolling the application journal
+	// backward. Such a snapshot is internally inconsistent with this node's
+	// already-applied cut and must fail before any participant restore.
+	err = destinationHooks.Restore(context.Background(), hashicorpraft.SnapshotMeta{AppliedIndex: 100, AppliedTerm: 2}, payload)
+	if !errors.Is(err, ErrRaftFSMRestoreOrder) {
+		t.Fatalf("forward-index/backward-cut restore = %v, want %v", err, ErrRaftFSMRestoreOrder)
+	}
+	if after := destination.Status(); after.Last != before.Last || after.HeadHash != before.HeadHash {
+		t.Fatalf("forward-index/backward-cut restore changed the cut: before=%+v after=%+v", before, after)
+	}
+	if marker, value, _ := destinationAlpha.state(); marker != 3 || value != "own-three" {
+		t.Fatalf("forward-index/backward-cut restore changed native state: marker=%d value=%q", marker, value)
+	}
+	if marker, value, _ := destinationBeta.state(); marker != 2 || value != "own-two" {
+		t.Fatalf("forward-index/backward-cut restore changed beta: marker=%d value=%q", marker, value)
+	}
+	// A newer Raft index does not make a same-length but divergent application
+	// cut valid. The entire application cut, not just image.Last, must match.
+	sourceFork, _, _, sourceForkHooks := openRaftFSMNode(t, filepath.Join(root, "source-fork"))
+	for index, step := range []raftFSMStep{{"alpha", "source-one"}, {"beta", "two"}} {
+		if _, err = raftFSMApply(t, sourceForkHooks, raftFSMCommandLog(t, sourceFork, uint64(index+1), 1, step.domain, step.value)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	forkPayload, err := sourceForkHooks.Capture(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	destinationFork, forkAlpha, _, destinationForkHooks := openRaftFSMNode(t, filepath.Join(root, "destination-fork"))
+	for index, step := range []raftFSMStep{{"alpha", "local-one"}, {"beta", "two"}} {
+		if _, err = raftFSMApply(t, destinationForkHooks, raftFSMCommandLog(t, destinationFork, uint64(index+1+60), 2, step.domain, step.value)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	forkBefore := destinationFork.Status()
+	err = destinationForkHooks.Restore(context.Background(), hashicorpraft.SnapshotMeta{AppliedIndex: 100, AppliedTerm: 2}, forkPayload)
+	if !errors.Is(err, ErrRaftFSMRestoreOrder) {
+		t.Fatalf("same-length divergent restore = %v, want %v", err, ErrRaftFSMRestoreOrder)
+	}
+	if marker, value, _ := forkAlpha.state(); marker != 1 || value != "local-one" {
+		t.Fatalf("same-length divergent restore changed native state: marker=%d value=%q", marker, value)
+	}
+	if after := destinationFork.Status(); after.Last != forkBefore.Last || after.HeadHash != forkBefore.HeadHash {
+		t.Fatalf("same-length divergent restore changed the cut: before=%+v after=%+v", forkBefore, after)
+	}
+}
+
+func markRaftFSMStartupReplay(t *testing.T, a *Authority) {
+	t.Helper()
+	runtime := &authorityHashiCorpRaft{}
+	runtime.replaying.Store(true)
+	a.mu.Lock()
+	a.hashicorp = runtime
+	a.mu.Unlock()
+	t.Cleanup(func() {
+		a.mu.Lock()
+		if a.hashicorp == runtime {
+			a.hashicorp = nil
+		}
+		a.mu.Unlock()
+	})
+}
+
+func TestRaftFSMStartupReplayAcceptsOnlyVerifiedOlderPrefix(t *testing.T) {
+	root := t.TempDir()
+
+	t.Run("exact-prefix-and-tail", func(t *testing.T) {
+		source, _, _, sourceHooks := openRaftFSMNode(t, filepath.Join(root, "source-ok"))
+		prefix := raftFSMCommandChain(t, source, 101, 7, []raftFSMStep{{"alpha", "one"}, {"beta", "two"}})
+		for _, log := range prefix {
+			if _, err := raftFSMApply(t, sourceHooks, log); err != nil {
+				t.Fatal(err)
+			}
+		}
+		payload, err := sourceHooks.Capture(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		destination, destinationAlpha, destinationBeta, destinationHooks := openRaftFSMNode(t, filepath.Join(root, "destination-ok"))
+		for _, log := range prefix {
+			if _, err = raftFSMApply(t, destinationHooks, log); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tail := raftFSMCommandLog(t, destination, 103, 7, "alpha", "three")
+		if _, err = raftFSMApply(t, destinationHooks, tail); err != nil {
+			t.Fatal(err)
+		}
+		markRaftFSMStartupReplay(t, destination)
+		if err = destinationHooks.Restore(context.Background(),
+			hashicorpraft.SnapshotMeta{AppliedIndex: 102, AppliedTerm: 7}, payload); err != nil {
+			t.Fatalf("startup replay rejected an exact older prefix: %v", err)
+		}
+		if status := destination.Status(); status.Last != 2 || status.Applied != 2 || status.Committed != 2 {
+			t.Fatalf("startup restore did not rewind to the verified prefix: %+v", status)
+		}
+		if watermark := mustRaftFSMWatermark(t, destination); watermark.Index != 102 || watermark.Sequence != 2 {
+			t.Fatalf("startup restore published the wrong watermark: %+v", watermark)
+		}
+		tail = raftFSMCommandLog(t, destination, 103, 7, "alpha", "three")
+		if _, err = raftFSMApply(t, destinationHooks, tail); err != nil {
+			t.Fatalf("replay tail after startup restore: %v", err)
+		}
+		if marker, value, _ := destinationAlpha.state(); marker != 3 || value != "three" {
+			t.Fatalf("tail replay diverged: marker=%d value=%q", marker, value)
+		}
+		if marker, value, _ := destinationBeta.state(); marker != 2 || value != "two" {
+			t.Fatalf("prefix domain diverged: marker=%d value=%q", marker, value)
+		}
+	})
+
+	t.Run("different-prefix", func(t *testing.T) {
+		source, _, _, sourceHooks := openRaftFSMNode(t, filepath.Join(root, "source-fork"))
+		for index, step := range []raftFSMStep{{"alpha", "source-one"}, {"beta", "two"}} {
+			log := raftFSMCommandLog(t, source, uint64(201+index), 8, step.domain, step.value)
+			if _, err := raftFSMApply(t, sourceHooks, log); err != nil {
+				t.Fatal(err)
+			}
+		}
+		payload, err := sourceHooks.Capture(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		destination, destinationAlpha, destinationBeta, destinationHooks := openRaftFSMNode(t, filepath.Join(root, "destination-fork"))
+		for index, step := range []raftFSMStep{{"alpha", "local-one"}, {"beta", "two"}, {"alpha", "three"}} {
+			log := raftFSMCommandLog(t, destination, uint64(201+index), 8, step.domain, step.value)
+			if _, err = raftFSMApply(t, destinationHooks, log); err != nil {
+				t.Fatal(err)
+			}
+		}
+		before := destination.Status()
+		markRaftFSMStartupReplay(t, destination)
+		err = destinationHooks.Restore(context.Background(),
+			hashicorpraft.SnapshotMeta{AppliedIndex: 202, AppliedTerm: 8}, payload)
+		if !errors.Is(err, ErrRaftFSMRestoreOrder) {
+			t.Fatalf("startup restore of a divergent prefix = %v, want %v", err, ErrRaftFSMRestoreOrder)
+		}
+		if after := destination.Status(); after.Last != before.Last || after.HeadHash != before.HeadHash {
+			t.Fatalf("divergent startup restore changed the cut: before=%+v after=%+v", before, after)
+		}
+		if marker, value, _ := destinationAlpha.state(); marker != 3 || value != "three" {
+			t.Fatalf("divergent startup restore changed alpha: marker=%d value=%q", marker, value)
+		}
+		if marker, value, _ := destinationBeta.state(); marker != 2 || value != "two" {
+			t.Fatalf("divergent startup restore changed beta: marker=%d value=%q", marker, value)
+		}
+	})
+
+	t.Run("ahead-of-durable-journal", func(t *testing.T) {
+		source, _, _, sourceHooks := openRaftFSMNode(t, filepath.Join(root, "source-ahead"))
+		for index, value := range []string{"one", "two", "three", "four"} {
+			log := raftFSMCommandLog(t, source, uint64(301+index), 9, "alpha", value)
+			if _, err := raftFSMApply(t, sourceHooks, log); err != nil {
+				t.Fatal(err)
+			}
+		}
+		payload, err := sourceHooks.Capture(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		destination, destinationAlpha, _, destinationHooks := openRaftFSMNode(t, filepath.Join(root, "destination-ahead"))
+		for index, value := range []string{"one", "two", "three"} {
+			log := raftFSMCommandLog(t, destination, uint64(301+index), 9, "alpha", value)
+			if _, err = raftFSMApply(t, destinationHooks, log); err != nil {
+				t.Fatal(err)
+			}
+		}
+		before := destination.Status()
+		markRaftFSMStartupReplay(t, destination)
+		err = destinationHooks.Restore(context.Background(),
+			hashicorpraft.SnapshotMeta{AppliedIndex: 302, AppliedTerm: 9}, payload)
+		if !errors.Is(err, ErrRaftFSMRestoreOrder) {
+			t.Fatalf("startup restore ahead of the local journal = %v, want %v", err, ErrRaftFSMRestoreOrder)
+		}
+		if after := destination.Status(); after.Last != before.Last || after.HeadHash != before.HeadHash {
+			t.Fatalf("ahead startup restore changed the cut: before=%+v after=%+v", before, after)
+		}
+		if marker, value, _ := destinationAlpha.state(); marker != 3 || value != "three" {
+			t.Fatalf("ahead startup restore changed alpha: marker=%d value=%q", marker, value)
+		}
+	})
+
+	t.Run("decision-mismatch", func(t *testing.T) {
+		source, _, _, sourceHooks := openRaftFSMNode(t, filepath.Join(root, "source-decision"))
+		prefix := raftFSMCommandChain(t, source, 401, 10, []raftFSMStep{{"alpha", "one"}, {"beta", "two"}})
+		for _, log := range prefix {
+			if _, err := raftFSMApply(t, sourceHooks, log); err != nil {
+				t.Fatal(err)
+			}
+		}
+		payload, err := sourceHooks.Capture(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		image, err := DecodeAuthoritySnapshotImage(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(image.Journal) != 2 || image.Journal[0].Decision != "commit" {
+			t.Fatalf("unexpected captured decisions: %+v", image.Journal)
+		}
+		// entryHash deliberately excludes Decision, so sequence/head validation
+		// alone cannot distinguish an abort from the local commit.
+		image.Journal[0].Decision = "abort"
+		image.DomainApplied["alpha"] = 0
+		for index := range image.Domains {
+			if image.Domains[index].Domain == "alpha" {
+				image.Domains[index].Applied = 0
+			}
+		}
+		payload, err = EncodeAuthoritySnapshotImage(image)
+		if err != nil {
+			t.Fatal(err)
+		}
+		destination, destinationAlpha, destinationBeta, destinationHooks := openRaftFSMNode(t, filepath.Join(root, "destination-decision"))
+		for _, log := range prefix {
+			if _, err = raftFSMApply(t, destinationHooks, log); err != nil {
+				t.Fatal(err)
+			}
+		}
+		before := destination.Status()
+		markRaftFSMStartupReplay(t, destination)
+		err = destinationHooks.Restore(context.Background(),
+			hashicorpraft.SnapshotMeta{AppliedIndex: 402, AppliedTerm: 10}, payload)
+		if !errors.Is(err, ErrRaftFSMRestoreOrder) {
+			t.Fatalf("startup restore with a different decision = %v, want %v", err, ErrRaftFSMRestoreOrder)
+		}
+		if after := destination.Status(); after.Last != before.Last || after.HeadHash != before.HeadHash {
+			t.Fatalf("decision-mismatch restore changed the cut: before=%+v after=%+v", before, after)
+		}
+		if marker, value, _ := destinationAlpha.state(); marker != 1 || value != "one" {
+			t.Fatalf("decision-mismatch restore changed alpha: marker=%d value=%q", marker, value)
+		}
+		if marker, value, _ := destinationBeta.state(); marker != 2 || value != "two" {
+			t.Fatalf("decision-mismatch restore changed beta: marker=%d value=%q", marker, value)
+		}
+	})
 }
 
 func TestRaftFSMRestoreDomainFailureLeavesCutUntouched(t *testing.T) {

@@ -79,7 +79,7 @@ type raftFSMWatermark struct {
 // application gap detector is the entry Sequence/Previous hash chain.
 func (a *Authority) RaftFSMHooks() (hashicorpraft.Hooks, error) {
 	a.mu.RLock()
-	closed, started := a.closed, a.raft != nil
+	closed, started := a.closed, a.raft != nil || a.hashicorp != nil
 	a.mu.RUnlock()
 	if closed {
 		return hashicorpraft.Hooks{}, ErrClosed
@@ -305,11 +305,30 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 	if err != nil {
 		return err
 	}
+	status := a.Status()
 	if meta.AppliedIndex < previous.Index {
-		return fmt.Errorf("%w: snapshot index %d < applied %d", ErrRaftFSMRestoreOrder, meta.AppliedIndex, previous.Index)
+		// On startup HashiCorp Raft restores its latest durable snapshot before
+		// replaying the committed tail above it. The Authority watermark may be
+		// ahead of that snapshot because the later tail was applied before the
+		// previous process exited. Replacing the local cut with the verified
+		// snapshot prefix is safe only during that startup restore; runtime
+		// InstallSnapshot may never roll an active process backward.
+		if !a.hashicorpStartupReplay() {
+			return fmt.Errorf("%w: runtime snapshot index %d < applied %d", ErrRaftFSMRestoreOrder, meta.AppliedIndex, previous.Index)
+		}
+		if err := a.validateStartupReplayPrefix(image); err != nil {
+			return err
+		}
+	} else {
+		if image.Last < status.Last {
+			return fmt.Errorf("%w: snapshot application index %d < local applied %d", ErrRaftFSMRestoreOrder, image.Last, status.Last)
+		}
+		if image.Last == status.Last && (image.Applied != status.Applied || image.Committed != status.Committed ||
+			image.HeadHash != status.HeadHash || !equalDomainWatermarks(image.DomainApplied, status.DomainApplied)) {
+			return fmt.Errorf("%w: snapshot application cut differs at index %d", ErrRaftFSMRestoreOrder, image.Last)
+		}
 	}
 	if meta.AppliedIndex == previous.Index {
-		status := a.Status()
 		if meta.AppliedTerm != previous.Term || status.Last != image.Last || status.Applied != image.Applied ||
 			status.Committed != image.Committed || status.HeadHash != image.HeadHash {
 			return fmt.Errorf("%w: equal-index snapshot contradicts the local cut", ErrRaftFSMRestoreOrder)
@@ -362,6 +381,51 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 		return err
 	}
 	return nil
+}
+
+func (a *Authority) hashicorpStartupReplay() bool {
+	a.mu.RLock()
+	r := a.hashicorp
+	a.mu.RUnlock()
+	return r != nil && r.replaying.Load()
+}
+
+// validateStartupReplayPrefix proves that the durable journal still contains
+// the exact content-addressed prefix carried by the snapshot we are about to
+// use as a replay base. Entries above the snapshot are deliberately omitted;
+// HashiCorp Raft replays them from its retained log after Restore returns.
+func (a *Authority) validateStartupReplayPrefix(image AuthoritySnapshotImage) error {
+	status := a.Status()
+	// A stale Raft snapshot may be behind the already-applied Authority
+	// watermark, but it must never introduce application sequences the local
+	// journal has not independently reached. The restored image is replaced
+	// first and only the committed Raft tail may move the cut forward again.
+	if image.Last > status.Last {
+		return fmt.Errorf("%w: snapshot application index %d is ahead of durable journal %d",
+			ErrRaftFSMRestoreOrder, image.Last, status.Last)
+	}
+	for _, entry := range image.Journal {
+		stored, err := a.getEntry(entry.Sequence)
+		if err != nil {
+			return fmt.Errorf("%w: snapshot prefix sequence %d is missing: %v", ErrRaftFSMRestoreOrder, entry.Sequence, err)
+		}
+		if stored.Hash != entry.Hash || stored.Sequence != entry.Sequence || stored.Decision != entry.Decision {
+			return fmt.Errorf("%w: snapshot prefix sequence %d differs from the durable journal", ErrRaftFSMRestoreOrder, entry.Sequence)
+		}
+	}
+	return nil
+}
+
+func equalDomainWatermarks(left, right map[string]uint64) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for domain, sequence := range left {
+		if right[domain] != sequence {
+			return false
+		}
+	}
+	return true
 }
 
 func (a *Authority) replaceRaftCut(status Status, journal []Entry, watermark raftFSMWatermark) error {

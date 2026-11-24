@@ -1,14 +1,16 @@
 # 未完成验收
 
+- 2026-11-24 HashiCorp Authority 已从仅 adapter/FSM 进入显式 `StartHashiCorpRaft` API：engine marker、静态成员、mTLS、term barrier、snapshot/startup prefix、poison 和真实三子进程 loopback 证据已闭合；生产 Meta/Auth 仍 weighted，`cmd/server`/`cmd/auth` 没有 HashiCorp engine/TOML 启动接线，不能宣称生产切换。离线 migration executor、applied stamp/回滚编排、dynamic membership、证书轮换/吊销、跨物理机网络分区、物理掉电和 torn-write 仍未证实。
+
 - 2026-11-24 core `CreateFile` 的 `quotaSync → topologyMu` 死锁风险已关闭并提交 （`fix(core): take topology gate before quota barrier in create`）：固定为 `topologyMu → quotaSync`，与 reaper/写回链同向；gate 测试旧序负控 3.16 s 超时、新序 `-count=5` 通过。此前 durability review 提到的 write-growth 记账竞态已由 `903b366` 的 epoch + `max(snapshot,current)` 覆盖 `Grow`/`Set`/`Remove`；配额仍是单 core 进程内记账，没有跨节点共识。
 
 - 2026-11-24 普通 `Write` 的 `quota.Grow` 与陈旧 `Reconcile` 丢失更新已由 epoch 拒绝 + `max(snapshot, current)` 修复（`903b366`），并发回归与负控通过；配额在跨节点仍是单 core 进程内记账，没有分布式配额共识，暂时 over-count 是有意保守行为。该 A/B 仅为同机 loopback、2,000×256 B 的诊断证据，不是 100k/1M 正式资格或跨机扩展性结论。
 
-- 2026-11-24 Authority 迁移清单只是审计与门禁记录，不认证执行者（能伪造 stamp 等同能伪造数据库）；只读 bolt 检查要求目录离线；没有 executor、回滚编排、第二次迁移/sequence 递增、跨主机目录或物理掉电证据。`hashicorp-raft` engine id 仍未开放，因为当前 build 没有它的 open/快照/成员接线。
+- 2026-11-24 Authority 迁移清单只是审计与门禁记录，不认证执行者（能伪造 stamp 等同能伪造数据库）；只读 bolt 检查要求目录离线；没有 executor、回滚编排、第二次迁移/sequence 递增、跨主机目录或物理掉电证据。该条目记录清单提交时的状态；随后 `hashicorp-raft` engine 已有可打开的 Authority runtime，但生产切换仍未完成。
 
 - 2026-11-24 HashiCorp 认证传输只有本机 loopback 真实子进程证据：生产 Meta/Auth 仍 weighted，启动配置未强制 `SecureTransport`，没有持久 migration manifest、动态成员变更、证书轮换/吊销、跨物理机网络分区或物理掉电证明。同 CA 非成员冒用、foreign cluster/group 与明文探测已拒绝并有负控，但威胁模型不含被攻陷的成员主机。
 
-- 2026-11-24 Authority FSM adapter 已有真实 bbolt/`raft.Log` 单元与幂等/水位/restore 回归，但生产 Meta/Auth 仍用 weighted 引擎；没有 authenticated transport、持久 migration manifest、成员变更、三节点 HashiCorp Authority 集群证据或物理掉电证明。Restore 持 apply 锁调用 participant，participant 不得回调 Authority；domain restore 失败后 native 可能部分替换，依赖 adapter poison 与外部停机恢复。
+- 2026-11-24 Authority FSM adapter 已有真实 bbolt/`raft.Log` 单元与幂等/水位/restore 回归；当前 runtime 另有 authenticated transport 和三子进程 loopback Authority 证据，但生产 Meta/Auth 仍用 weighted 引擎。没有离线 migration executor、成员变更、跨物理机分区或物理掉电证明。Restore 持 apply 锁调用 participant，participant 不得回调 Authority；domain restore 失败后 native 可能部分替换，依赖 adapter poison 与外部停机恢复。
 
 - 2026-11-24 普通 `rename`（inode 路径）已移出长 `Server.mu` 并有真实 WebSocket/Local 回归；短锁仍包含目标 `Lookup` 与 retiring/lease 探测，源 `Sync(ctx,true)` 和 `core.Rename` 在锁外但源 `f.mu` 保持到提交结束。目标 close 失败只回滚 cache/retiring，源 Sync 失败发生在目标 cache 已关闭之后（namespace 未变）。准入后新到 direct lease 不在本步全程 fence；没有跨主机、网络分区、Raft fencing、Leader kill 或掉电证据。见[rename 锁边界](../../docs/server-rename-lock-boundary-20261124.md)。
 
