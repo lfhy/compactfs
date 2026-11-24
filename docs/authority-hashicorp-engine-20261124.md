@@ -6,8 +6,9 @@ mutual-TLS 静态成员运行时，以及三独立 OS 进程的选主、提交�
 重启重放和负控证据。生产 `cmd/server/meta` 与 Auth 的默认 engine **仍是
 `weighted-raft`**。本步还把显式 `consensus.engine=hashicorp-raft` 的 cluster JSON
 组装接入 Meta/Auth：启动前加载 CA、证书、私钥和静态成员证书 pin，构造
-`SecureTransport`，并选择 HashiCorp Authority 路径；默认仍是 weighted。TOML/CLI
-override、离线 migration executor 和回滚演练仍未完成。
+`SecureTransport`，并选择 HashiCorp Authority 路径；默认仍是 weighted。离线
+`ExecuteAuthorityMigration`/`RollbackAuthorityMigration` 已提供独立 destination staging
+和 quarantine 证据；TOML/CLI override、native domain copy 和生产 rollout 仍未完成。
 
 cluster JSON 中的共识段形状如下（证书文件路径可使用 `~`，相对路径按进程当前工作目录
 解析；证书 pin 是叶证书 DER 的小写 SHA-256 十六进制）：
@@ -221,14 +222,16 @@ torn-write 证明。
 
 ## 生产切换尚未完成的部分
 
-本提交只交付 runtime/open 路径；`cmd/server/meta` 仍显式使用 weighted，生产
-默认没有改变。切换前必须完成并 review：
+本步已交付 runtime/open 路径、cluster JSON 生产组装和独立 Authority migration
+staging；`cmd/server/meta` 与 Auth 默认仍使用 weighted，生产默认没有改变。切换前
+必须完成并 review：
 
 1. 在 CLI/TOML 增加 `HashicorpConfig` 的静态成员、group/generation、TLS 文件、
-   证书 pin、超时和 snapshot 参数；启动时强制 mutual TLS，禁止空 transport。
-2. 生成并审核 `authority-migration.json`，确认源 cut、destination engine、
-   database applied stamp、迁移 id/digest；先执行离线复制与 native participant
-   restore 演练，不能把 marker 改名当成迁移。
+   证书 pin、超时和 snapshot 参数；当前 cluster JSON 已强制加载 mutual TLS，仍需
+   统一命令层 override 和部署模板。
+2. 生成并审核 `authority-migration.json`，调用独立 destination executor，确认源 cut、
+   destination engine、database applied stamp、迁移 id/digest；native participant
+   copy/restore 仍由停机部署步骤显式完成，不能把 marker 改名当成迁移。
 3. 在隔离的三个 Meta/Auth 进程上启用 Hashicorp engine，验证启动、activation
    callback、snapshot、client Meta RPC、关闭/重启、指标与日志；保持旧 weighted
    目录和旧二进制可回滚。
@@ -243,7 +246,9 @@ weighted journal/native DB 的完整前缀和 epoch 仍可用于恢复，并按 
 
 ## 明确限制
 
-- 生产 Meta/Auth 默认没有切换；没有 CLI/TOML、部署模板或自动迁移执行器。
+- 生产 Meta/Auth 默认没有切换；没有 CLI/TOML override 或部署模板。executor 只复制
+  Authority bbolt 到独立 destination，不自动复制 native domain、不转换 weighted
+  `raft/`，也不自动切换服务配置。
 - 本机证据是 loopback 多进程；没有跨物理机、任意网络分区、物理掉电或 torn write。
 - `SIGKILL` 验证的是独立进程真实退出，不代表内核/磁盘掉电后的页缓存行为。
 - 测试 domain 的本地 convenience state 是测试协议；真实 Meta/Auth 必须由

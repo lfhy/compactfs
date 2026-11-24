@@ -1,5 +1,6 @@
 # 当前阶段
 
+- 2026-11-24 HashiCorp 运行时文档已同步生产现状：cluster JSON 组装和独立 Authority migration staging/quarantine 已有证据；TOML/CLI override、native domain copy、跨物理机 rollout 与物理掉电仍是未完成项。
 - 2026-11-24 离线 migration executor 已提交并补齐 rollback 演练：`ExecuteAuthorityMigration(source,destination,engine)` 在 source 目录锁下校验 manifest/cut，复制 authority.db 到 deterministic sibling stage，事务改写目的 engine 并写 `authority-migration-v1/applied` stamp，fsync 后原子发布独立 destination；source 不变、weighted `raft/` 不会被转换。`RollbackAuthorityMigration` 校验 destination cut/stamp 后把目录原子移入 quarantine，保留 destination 供审计和 source 供回退。native metadata/index/placement 不由 executor 自动复制，必须由停机部署步骤显式处理。
 - 2026-11-24 恢复材料生成器增加 HashiCorp fail-closed：`server/auth raft-init` 读取到 `engine=hashicorp-raft` 时拒绝生成 weighted bootstrap，避免离线恢复意外降级共识引擎；专用 migration executor 仍未实现。
 - 2026-11-24 HashiCorp consensus 校验修正：HashiCorp 静态成员不再被 weighted 的 `Weight/Priority` 约束，仍要求 generic member 集与静态成员集一一对应、身份与 endpoint 唯一；weighted 旧校验保持不变。配置测试覆盖零权重/优先级的 HashiCorp 成员。
