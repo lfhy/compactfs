@@ -66,27 +66,30 @@ CPU profile 由 `184b2a1` 的 first-small-write-stage 触发，固定 60 秒；M
 
 ## CPU profile 归因
 
-Leader Meta CPU profile，before 使用 `meta-2`（leader），after 使用 `meta-1`（leader）；两者都覆盖 c=1 与 c=8 的 60 秒窗口，但采样总量和阶段分布不同，不能把百分比差直接当作 A/B：
+Leader Meta CPU profile，before 使用 `meta-2`（leader），after 使用 `meta-1`（leader）；两者都覆盖 c=1 与 c=8 的 60 秒窗口，但采样总量和阶段分布不同，不能把百分比差直接当作 A/B。以下是对原始 profile 执行 `go tool pprof -top -cum` 后裁剪的累计行，百分比均以该 profile 的全部样本为分母：
 
 ```text
 before: 56.93s samples
-7.06s  12.40%  internal/runtime/syscall/linux.Syscall6
-7.43s  13.05%  encoding/json.Unmarshal
-7.21s  12.66%  go.etcd.io/bbolt.(*DB).Update
-5.60s   9.84%  authority.(*Authority).applyWeighted
-4.50s   7.90%  authority.(*Authority).Transact
-4.49s   7.89%  authority.(*Authority).weightedTransact
-3.76s   6.60%  files.(*Server).directHandle
-1.56s   2.74%  files.(*Server).handleCreateData
+7.43s 13.05%  encoding/json.Unmarshal
+7.21s 12.66%  go.etcd.io/bbolt.(*DB).Update
+7.06s 12.40%  internal/runtime/syscall/linux.Syscall6
+5.60s  9.84%  authority.(*Authority).applyWeighted
+5.59s  9.82%  raft.(*Node).entryLocked
+4.50s  7.90%  authority.(*Authority).Transact
+4.49s  7.89%  authority.(*Authority).weightedTransact
+3.76s  6.60%  files.(*Server).directHandle
+3.13s  5.50%  authority.(*Authority).storeEntry
+1.56s  2.74%  files.(*Server).handleCreateData
 
 after: 57.41s samples
-6.77s  19.75%  go.etcd.io/bbolt.(*DB).Update
-6.35s  18.53%  encoding/json.Unmarshal
-5.58s  16.28%  authority.(*Authority).applyWeighted
-4.71s  13.74%  raft.(*Node).entryLocked
-3.10s   9.05%  authority.(*Authority).storeEntry
-4.06s   7.07%  files.(*Server).directHandle
-0.88s   1.53%  files.(*Server).handleCreateData
+7.68s 13.38%  encoding/json.Unmarshal
+7.09s 12.35%  go.etcd.io/bbolt.(*DB).Update
+7.01s 12.21%  internal/runtime/syscall/linux.Syscall6
+5.97s 10.40%  authority.(*Authority).applyWeighted
+5.10s  8.88%  raft.(*Node).entryLocked
+4.06s  7.07%  files.(*Server).directHandle
+3.40s  5.92%  authority.(*Authority).storeEntry
+0.88s  1.53%  files.(*Server).handleCreateData
 ```
 
 `applyWeighted` 的 line profile 直接显示每一条 Authority entry 的多个独立持久提交：
@@ -191,7 +194,7 @@ c=1 的 host `write_bytes` 降 7.3%，`wchar` 降 14.8%；c=8 的 `wchar` 降 14
 - final smoke report `201e8e7516c40f03b8acb78db0615e382018419a51ffce95caddaebda2d48be1`
 - final quiet report `1663d18115a7129b492fb3a56891eefebe6f840d38aff2c3032074b67469fe77`
 
-profile source mapping可在 `go tool pprof -source_path=/srv/compactfs-xfs/disk4/cpfs-smallwrite-pprof-source-d3f004a` 使用；该目录是指向工作树的 symlink，仅用于行号展示，不替代 profile 的源码 mapping。
+profile 源码行号可用 `go tool pprof -source_path=/srv/compactfs-xfs/disk4/cpfs-smallwrite-pprof-source-d3f004a` 展示；实际是指向工作树的 `github.com/lfhy/compactfs` 子项用于解析路径，只辅助行号展示，不替代 profile 自身的源码 mapping。
 
 ## 未解决边界
 
