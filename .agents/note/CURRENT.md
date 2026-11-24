@@ -1,6 +1,6 @@
 # 当前阶段
 
-- 2026-11-24 weighted 写事务性能修复（待提交）：`weightedTransact` 保留 `ProposeInTerm` 的当前 term 加权多数 append、本机 Apply 和 `Active`/水位门禁，移除每次写前重复 `ReadBarrier`；`Check/ViewBarrier` 读线性化不变。待完成受影响包/整仓验证和 disk4 小矩阵后测。
+- 2026-11-24 `335460e perf(authority): avoid duplicate weighted write barrier`：`weightedTransact` 保留 `ProposeInTerm` 的当前 term 加权多数 append、本机 Apply 和 `Active`/水位门禁，移除每次写前重复 `ReadBarrier`；`Check/ViewBarrier` 读线性化不变。disk4 三 Meta/RF3 Data current-only 1k 报告 `cpfs-weightedbarrier-current-1k.json`（SHA `eb36f9ca...`）random_write/append/write 为 72.705/59.853/66.990 ops/s，较 ce7d9ed 诊断约 +8.69%/+6.85%/+9.83%，仅同机单轮诊断。
 
 - 2026-11-24 `cmd/auth` 增加 Linux opt-in HashiCorp command integration gate：`COMPACTFS_AUTH_HASHICORP_INTEGRATION=1` 下三个真实 `AuthServer.Run` 节点使用 TCP/mTLS HashiCorp transport，验证 typed seed/namespace 提交、leader 停止重选、失去多数派时 health/RPC 拒绝和旧节点恢复；普通与 race gate 均通过。证据仍限同机网络，不能替代跨物理机或掉电验收。
 

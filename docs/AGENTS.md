@@ -1,5 +1,10 @@
 # docs：使用说明与实测证据
 
+2026-11-24 [Authority 写 barrier 优化实测](authority-write-barrier-20261124.md)记录
+`ce7d9ed`/`335460e` 去掉 weighted/HashiCorp 写事务前重复本地 barrier 后的真实 disk4
+current-only 1k 小矩阵；random_write/append/write 观察为 +8.69%/+6.85%/+9.83%，但仍是
+同机诊断，不是正式 old/current、跨物理机或掉电资格。
+
 2026-11-24 [Authority committed apply transaction](authority-apply-transaction-20261124.md)记录 weighted/HashiCorp FSM 把已由 Raft quorum 持久提交的 command、decision 与 Authority journal 状态合并为一次 bbolt transaction；native Apply/Applied watermark 仍单独持久，失败后 `Committed>Applied` 可重放。该步只减少一次本机 Authority fsync，不改变确认边界或性能资格。
 
 2026-11-24 [core durable-generation 去重](core-durable-generation-20261124.md)记录 `67490fe` 的共享 Handle barrier 复用、按 inode 失效、失败重试回归和 disk4 配对 n=1000 诊断；该样本不替代正式性能资格。

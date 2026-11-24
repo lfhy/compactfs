@@ -1,6 +1,6 @@
 # 未完成验收
 
-- 2026-11-24 weighted 写屏障优化尚未完成后测；读屏障、activation、quorum proposal 和确认边界未改，仍需验证 leader 丢失、无多数派和 native Apply 失败分类。
+- 2026-11-24 weighted 写屏障优化已完成普通/race、leader/无多数派/Apply 回归及 disk4 1k 后测；该后测只有单轮 current-only，正式 old/current、跨物理机网络、HashiCorp Meta rollout 与物理掉电仍未闭合。
 
 - 2026-11-24 Auth 命令层 HashiCorp gate 只在显式环境变量下运行，覆盖同机 TCP/mTLS、typed native 提交、leader 故障转移和 minority 拒写；Meta 命令层、跨物理机网络、动态成员、证书轮换与掉电仍未闭合。
 

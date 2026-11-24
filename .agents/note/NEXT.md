@@ -1,6 +1,6 @@
 # 恢复与下一步
 
-- 2026-11-24 weighted 写事务已移除重复本地读屏障，下一步跑现有 Authority/Meta 三节点与 disk4 current-only 1k 对照；如吞吐变化落在宿主噪声内，也只记录为结构性减少等待，不宣称资格。
+- 2026-11-24 weighted 写事务已移除重复本地读屏障并完成 disk4 current-only 1k 对照；下一步仍需正式 old/current 声明矩阵、真实端口隔离与 HashiCorp/Meta rollout，不能用单轮 +8–10% 诊断替代资格。
 
 - 2026-11-24 `cmd/auth` HashiCorp command integration gate 已通过同机 TCP/mTLS 三节点启动、故障转移和无多数派拒绝；下一步仍需 Meta 同层接线实测、真实端口隔离与跨物理机 rollout，不能把该 gate 当跨机资格。
 
