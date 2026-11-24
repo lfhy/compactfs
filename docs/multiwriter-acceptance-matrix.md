@@ -83,6 +83,17 @@ clean detached `709218debca4916d73b470385917202c41bae884`、单共享宿主 loop
 
 同 inode 两个独立进程各写 16 MiB 不同范围、第三方 SHA-256 校验通过。1M 是 **namespace cardinality**（零字节普通文件），不是 1M 字节或 1M 数据对象；seed 是 setup-only，不含 1M write/append/sync/chunk/snapshot/open，也不含 RAID/EC、SIGKILL/分区/掉电或旧单 Writer 对照。独立 auditor 20 项检查 `status=pass`（stock verifier 只支持 evidence profile，故本次为 run-specific 只读 auditor）。二进制无 `vcs.revision` stamp（linked worktree），provenance 依赖同 tree 重建二进制逐字节相同。详见[资格报告](multiwriter-cap1m-709218d-qualification.md)与[精简 JSON](multiwriter-cap1m-709218d-qualification.json)。
 
+## 最终门禁（`916459d`，2026-11-24）
+
+- `CGO_ENABLED=0 GOWORK=off go test -p=2 -count=1 ./...` → `EXIT=0`，54 个包 `ok`、10 个无测试文件、0 FAIL。
+- `CGO_ENABLED=0 GOWORK=off go vet ./...`、`go build -trimpath -o bin/compactfs .` 均通过（本机二进制 SHA-256 前缀 `406503f92cbdbd15`）。
+- `CGO_ENABLED=1 GOWORK=off go test -race -count=1 ./fs/cluster/files ./fs/cluster/authority ./utils/hashicorpraft ./fs/meta ./fs/core ./fs/replica` 全部 `ok`（30.056s / 25.005s / 6.529s / 18.385s / 11.114s / 10.109s）。
+- 期间修掉 `TestCreateDataCancellationRecovers`/`TestRemoveCancellationRecovers` 对异步 cancel frame 的时序假设（`492b1c6`）：先等待已准入 mutation 排空，再覆盖“frame 丢失后仍原子完成”的分支。该修复不改变产品语义——客户端取消仍是 best-effort，服务端已提交的 create 句柄归 session 所有，直至 `session.close` 回收。
+
+## 旧单 Writer / 分布式 c=1 对比（`709218d`，非资格）
+
+1 轮 × `n={1000,10000}`、256 B data / 64 B append：current write 55.3/54.1 ops/s、append 56.1/56.8、random write 65.0/65.9、create 473.3/438.1、open 749.2/703.8、stat 1247.2/1303.7、list 67149/74505 entries/s；legacy 同项分别为 2444.6/2334.8、1936.0/1908.5、2025.7/1910.2、16263.7/14222.5、545715/519523、943605/920289、3.6M/3.4M。仓库自带正式 verifier 要求 3 轮 × 1k/10k/100k 且固定 `8f8c9b6`，因此直接拒绝本轮；本记录是真实、可复算但**非正式资格**的对比，比率主要反映“单机无网络无 RF3 的 legacy”与“3 Meta Raft + RF3 网络提交”的路径形状，不是算法 speedup。current 侧前约 8 分钟与一次仓库门禁有 CPU 重叠，已在该报告披露；写类 54–66 ops/s 与 `34ff102` evidence 的 53–63 同量级，瓶颈稳定在 RF3 + 单 Raft group 提交。详见[对比记录](old-singlewriter-comparison-709218d.md)。
+
 ## 最短收口顺序
 
 1. `98a6f1c` 的三节点 local-only 三轮已 PASS，cleanup、open-handle、全断网恢复和 SIGKILL leader 已回填；后续代码变化触及这些路径时必须从新干净提交重跑，不能回填本轮结果。
