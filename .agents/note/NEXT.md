@@ -1,6 +1,6 @@
 # 恢复与下一步
 
-- 2026-11-24 Authority committed apply transaction 正在收敛：先完成受影响包、整仓 test/vet/build、必要 race，再用 disk4 隔离 oldcmp smoke 复测当前版本；只记录真实差异，不把一次 bbolt fsync 优化写成正式资格。随后继续 HashiCorp operator-owned native copy/跨物理机 rollout，或按资源窗口运行正式 2×(1k,10k) verifier 矩阵。
+- 2026-11-24 `e04a3a2` Authority committed apply transaction 已完成整仓 test/vet/build、Authority race、三进程 HashiCorp failover 和 netns smoke；disk4 单次 current-only n=1000 后测已记录但不是正式资格。下一步继续 HashiCorp operator-owned native copy/跨物理机 rollout，或按资源窗口运行正式 2×(1k,10k) verifier 矩阵。
 
 - 2026-11-24 `67490fe` 已提交 core durable-generation 去重并通过整仓 gates；disk4 已完成 1×1000 的 legacy/current 配对诊断（report `/srv/compactfs-xfs/disk4/cpfs-gen-formaldiag-67490fe-run2.json`）。下一步若要形成正式旧/新结论，仍需按声明矩阵运行 2×(1k,10k) 并由 verifier 核验 provenance；继续降延迟必须先处理 weighted Meta/Raft/bbolt/RPC 的 group-commit 边界，不能删 Sync 冒充收益。
 - 2026-11-24 migration executor/rollback 已完成独立 Authority 目录 staging 证据；下一步是将 native domain copy 作为显式 operator-owned 阶段接入 migration runbook，再做真实端口隔离/多数派丢失矩阵。当前 destination 首次 HashiCorp Start 会自建 `hashicorp/` raft store，不能把 executor 的 authority DB stamp 当成迁移完成或跨机资格。

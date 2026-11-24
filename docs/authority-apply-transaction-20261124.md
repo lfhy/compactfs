@@ -7,3 +7,9 @@
 如果 native Apply 失败，第一笔 transaction 已留下 `Committed > Applied` 且 `Pending=true`。重启或重复 FSM replay 会发现相同 hash/decision，重新调用幂等 Apply，并在成功后推进 Applied；已有旧 pending journal 仍走兼容的 `storeEntry`/replay 分支。新测试通过 bbolt transaction ID 固定 fresh weighted 与 FSM 命令各使用两笔 writable transaction，并覆盖 native Apply 失败、重开和重放恢复。
 
 这只减少一次本机 Authority bbolt fsync；Raft WAL、quorum RPC、JSON 编解码、native 数据库和 RF3 提交仍是独立成本。它不改变卷格式、command/snapshot 编码或跨节点确认边界，也不构成掉电、跨物理机或正式性能资格证据。
+
+提交后的 disk4 隔离 smoke（`e04a3a2`，真实 3 Meta weighted + 3 RF3 Local Data、Gateway proxy、c=1、n=1000、256 B payload）报告保留在
+`/srv/compactfs-xfs/disk4/cpfs-applytx-current-1k.json`，SHA-256 为
+`95b199becd17ff59c3bb32fceb41b472105f8a1c7cf556f9c499b1bce940cbc0`。random_write/append/write 分别为
+65.901/55.765/60.802 ops/s；与前两次同参数 current-only 诊断的均值 63.545/53.856/57.815 相比，观察到约
+3.7%/3.5%/5.2% 提升。该比较只有单次后测、共享宿主 loopback，不能作为正式性能资格或因果隔离结论；正式 old/current 矩阵仍未闭合。
