@@ -9,6 +9,9 @@ current-only 1k 小矩阵；random_write/append/write 观察为 +8.69%/+6.85%/+9
 `cmd/server` 三个真实 `MetaServer.Run` 节点的 mTLS 选主、namespace/placement 文件提交、少数派拒写和旧节点恢复；
 测试由环境变量显式开启，只覆盖同机 loopback，不替代跨物理机、端口隔离、迁移或掉电资格。
 
+2026-11-24 [Authority migration manifest](authority-migration-manifest-20261124.md)补充
+`source.last/head_hash` 的互斥形状门禁：非空 cut 缺 hash 与空 cut 带 hash 均 fail closed。
+
 2026-11-24 [Authority committed apply transaction](authority-apply-transaction-20261124.md)记录 weighted/HashiCorp FSM 把已由 Raft quorum 持久提交的 command、decision 与 Authority journal 状态合并为一次 bbolt transaction；native Apply/Applied watermark 仍单独持久，失败后 `Committed>Applied` 可重放。该步只减少一次本机 Authority fsync，不改变确认边界或性能资格。
 
 2026-11-24 [core durable-generation 去重](core-durable-generation-20261124.md)记录 `67490fe` 的共享 Handle barrier 复用、按 inode 失效、失败重试回归和 disk4 配对 n=1000 诊断；该样本不替代正式性能资格。

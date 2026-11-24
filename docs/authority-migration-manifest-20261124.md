@@ -13,6 +13,9 @@
   `source` cut（engine/version、cluster、node、incarnation、epoch、
   last/committed/applied、head_hash）、`source_digest`（cut 的 canonical JSON
   SHA-256）、`destination`（engine/version）、`created_at`（UTC RFC3339）。
+- `source.last==0` 时 `source.head_hash` 必须为空；只要 `source.last>0`，`head_hash`
+  就必须是完整 64 位小写十六进制值。该形状约束先于 `source_digest` 和 `migration_id`
+  校验，防止缺少 journal 前缀摘要的清单被重新计算 digest 后接受。
 - `PlanAuthorityMigration(dir, destination, now)` 在目录锁下读取现有
   `authority-engine.json` 与只读 `authority.db` 状态，生成清单并以
   temp → file fsync → hard-link NOREPLACE → directory fsync 发布。

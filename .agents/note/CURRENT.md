@@ -1,3 +1,4 @@
+- 2026-11-24 修复迁移清单 `MigrationCut` 漏洞（待提交）：此前允许 `Source.Last>0` 但省略 `head_hash`，现在要求空 cut 与空 hash 严格对应，非空 cut 必须 64 位小写 hash；两条负例测试覆盖重算 source digest/migration id 后仍 fail closed。
 - 2026-11-24 `cmd/server` 新增显式 `COMPACTFS_META_HASHICORP_INTEGRATION=1` 的 `TestMetaHashiCorpStartupFailover`：三份真实 `MetaServer.Run` 通过 Gateway/Auth/三 Data 组装，使用静态成员 mTLS HashiCorp transport，验证 namespace/placement 文件提交、leader 停止重选、无多数派 mutation 在会话或提交前拒绝、旧节点重启读回。纯 Go opt-in 8.00s、race opt-in 8.97s 通过；证据只限同机 loopback，不能外推跨物理机、端口隔离或掉电。
 # 当前阶段
 

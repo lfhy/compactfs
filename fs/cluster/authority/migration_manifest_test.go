@@ -159,6 +159,46 @@ func TestAuthorityMigrationManifestCanonicalAndStrict(t *testing.T) {
 	}
 }
 
+func TestAuthorityMigrationManifestRequiresHeadHashForNonEmptyCut(t *testing.T) {
+	dir, _, _ := newMigrationFixture(t)
+	manifest, err := PlanAuthorityMigration(dir, weightedConsensusEngine, time.Date(2026, 11, 24, 1, 2, 3, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest.Source.Last = 1
+	manifest.Source.Committed = 1
+	manifest.Source.Applied = 1
+	manifest.Source.HeadHash = ""
+	manifest.SourceDigest, err = migrationSourceDigest(manifest.Source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest.MigrationID = migrationIdentity(manifest.Source, manifest.destinationEngine())
+	if err := manifest.validate(); !errors.Is(err, ErrMigrationMismatch) || !strings.Contains(err.Error(), "requires") {
+		t.Fatalf("missing non-empty head hash err=%v", err)
+	}
+}
+
+func TestAuthorityMigrationManifestRejectsHeadHashOnEmptyCut(t *testing.T) {
+	dir, _, _ := newMigrationFixture(t)
+	manifest, err := PlanAuthorityMigration(dir, weightedConsensusEngine, time.Date(2026, 11, 24, 1, 2, 3, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest.Source.Last = 0
+	manifest.Source.Committed = 0
+	manifest.Source.Applied = 0
+	manifest.Source.HeadHash = strings.Repeat("0", migrationDigestHexLength)
+	manifest.SourceDigest, err = migrationSourceDigest(manifest.Source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest.MigrationID = migrationIdentity(manifest.Source, manifest.destinationEngine())
+	if err := manifest.validate(); !errors.Is(err, ErrMigrationMismatch) || !strings.Contains(err.Error(), "must not") {
+		t.Fatalf("empty cut head hash err=%v", err)
+	}
+}
+
 func TestAuthorityMigrationPublishIdempotentAndFork(t *testing.T) {
 	dir, _, _ := newMigrationFixture(t)
 	first, err := PlanAuthorityMigration(dir, weightedConsensusEngine, time.Date(2026, 11, 24, 1, 2, 3, 0, time.UTC))
@@ -196,6 +236,7 @@ func TestAuthorityMigrationPublishIdempotentAndFork(t *testing.T) {
 	alternate.Source.Applied++
 	alternate.Source.Committed++
 	alternate.Source.Last++
+	alternate.Source.HeadHash = strings.Repeat("0", migrationDigestHexLength)
 	digest, err := migrationSourceDigest(alternate.Source)
 	if err != nil {
 		t.Fatal(err)

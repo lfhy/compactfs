@@ -65,7 +65,8 @@ type MigrationEngine struct {
 
 // MigrationCut is the stable identity of the source Authority state at the cut
 // that a migration claims to move. HeadHash binds the applied journal prefix;
-// Last/Committed/Applied bind the record watermarks.
+// Last/Committed/Applied bind the record watermarks. A non-empty cut must carry
+// its exact 64-character lower-case head hash; an empty cut must carry none.
 type MigrationCut struct {
 	Engine        EngineID `json:"engine"`
 	EngineVersion uint32   `json:"engine_version"`
@@ -130,8 +131,12 @@ func (manifest AuthorityMigrationManifest) validate() error {
 	if manifest.Source.Applied > manifest.Source.Committed || manifest.Source.Committed > manifest.Source.Last {
 		return fmt.Errorf("%w: inconsistent source watermarks", ErrMigrationMismatch)
 	}
-	if manifest.Source.HeadHash != "" && !isLowerHex(manifest.Source.HeadHash, migrationDigestHexLength) {
-		return fmt.Errorf("%w: invalid source head hash", ErrMigrationMismatch)
+	if manifest.Source.Last == 0 {
+		if manifest.Source.HeadHash != "" {
+			return fmt.Errorf("%w: empty source cut must not carry a head hash", ErrMigrationMismatch)
+		}
+	} else if !isLowerHex(manifest.Source.HeadHash, migrationDigestHexLength) {
+		return fmt.Errorf("%w: non-empty source cut requires a 64-character lower-case head hash", ErrMigrationMismatch)
 	}
 	if want := migrationIdentity(manifest.Source, manifest.destinationEngine()); manifest.MigrationID != want {
 		return fmt.Errorf("%w: migration id does not cover the recorded cut", ErrMigrationMismatch)

@@ -16,6 +16,9 @@ stamp 并保留 source；`RollbackAuthorityMigration` 把已准备 destination �
 quarantine，二者都不自动复制 native domain 或 weighted `raft/`。生产默认切换、第二次
 迁移与跨主机目录仍不在本步。见[迁移清单](../../../docs/authority-migration-manifest-20261124.md)。
 
+迁移清单的 cut 绑定是闭合的：`Last==0` 时 `head_hash` 必须为空，`Last>0` 时必须为
+64 位小写十六进制值；缺失或多余 hash 都在 digest/migration-id 校验前 fail closed，不能只凭水位宣称 journal 前缀已绑定。
+
 `TestExecuteAuthorityMigrationDoesNotCopySiblingNativeDomains` 固定这一边界：executor
 只能复制 Authority bbolt，source 目录旁由 operator 管理的 namespace/placement/writerlease
 文件必须保持原样且不会出现在 destination；native participant 的停机复制和恢复校验仍由
