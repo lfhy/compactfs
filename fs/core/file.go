@@ -104,7 +104,11 @@ func (f *FileSystem) CreateFile(ctx context.Context, parent uint64, name string,
 		return nil, err
 	}
 	f.quota.CommitCreate(entry.Inode)
-	return f.registerOpenLocked(entry.Inode, name), nil
+	file := f.registerOpenLocked(entry.Inode, name)
+	// Creating the dentry is a mutation covered by the first close/sync even
+	// when the caller has not written any chunks yet.
+	file.h.markDirty()
+	return file, nil
 }
 
 func (f *File) Inode() uint64 { return f.h.inode }
@@ -158,6 +162,7 @@ func (f *File) SetAttr(ctx context.Context, update AttrUpdate) (meta.Entry, erro
 	if err != nil {
 		return meta.Entry{}, err
 	}
+	f.h.markDirty()
 	if f.h.fs.staging == nil {
 		f.h.mu.Lock()
 		f.h.entryLoaded = false
@@ -231,10 +236,18 @@ func (f *File) Sync(ctx context.Context, backend bool) error {
 func (f *File) sync(ctx context.Context, backend bool) error {
 	engine := f.h.fs
 	backend = backend || engine.syncBackend
+	if f.h.syncSatisfied(backend) {
+		return nil
+	}
+	generation := f.h.dirtyGeneration.Load()
 	if err := engine.syncHistoryJournal(ctx, backend); err != nil {
 		return err
 	}
-	return f.syncData(ctx, backend)
+	if err := f.syncData(ctx, backend); err != nil {
+		return err
+	}
+	f.h.markDurableAt(generation, backend)
+	return nil
 }
 
 func (f *File) syncData(ctx context.Context, backend bool) error {
@@ -285,9 +298,19 @@ func (f *File) Discard(ctx context.Context, off, length int64) error {
 		if err := f.h.flush(ctx); err != nil {
 			return err
 		}
-		return engine.syncHistoryMetadata(ctx)
+		// The history mutation is accepted before its durability barrier; keep
+		// the handle dirty if that barrier fails so Close cannot skip recovery.
+		f.h.markDirty()
+		if err := engine.syncHistoryMetadata(ctx); err != nil {
+			return err
+		}
+		return nil
 	}
-	return f.discard(ctx, off, length)
+	if err := f.discard(ctx, off, length); err != nil {
+		return err
+	}
+	f.h.markDirty()
+	return nil
 }
 
 func (f *File) discard(ctx context.Context, off, length int64) error {

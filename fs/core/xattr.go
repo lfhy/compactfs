@@ -73,7 +73,11 @@ func (f *FileSystem) mutateXattr(ctx context.Context, inode uint64, operation st
 		return err
 	}
 	if f.history == nil {
-		return mutate()
+		if err := mutate(); err != nil {
+			return err
+		}
+		f.markHandleDirty(inode)
+		return nil
 	}
 	f.history.topology.Lock()
 	defer f.history.topology.Unlock()
@@ -93,5 +97,6 @@ func (f *FileSystem) mutateXattr(ctx context.Context, inode uint64, operation st
 	if err := mutate(); err != nil {
 		return err
 	}
+	f.markHandleDirty(inode)
 	return f.syncHistoryMetadata(ctx)
 }

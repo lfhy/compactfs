@@ -28,7 +28,8 @@
 - `links.go` 提供 Access.Link/Unlink/RenameEntry/RenameEntryFlags；拓扑操作必须指定实际 parent/name，inode-only Remove/Rename 使用 canonical 名称。非最后链接不移除 quota、共享写状态或 raw pin；最后链接无 owner 时立即退休，有 owner 时保留 orphan 到最后 close/release。逻辑配额/StatFS 按唯一 inode 统计，不按名字重复计量。
 
 `FileSystem.Link` 在无 staging 且无打开句柄时复用 `Namespace.Link` 已返回的完整属性，避免第二次 `Attr` 查询；有 staging 或打开句柄仍通过 `Attr` 合并 pending 状态。该局部 core 基准约减少 6.1%，真实 FUSE hardlink 交错没有稳定端到端收益，不能外推为 FUSE/XFS 提速，证据见 [Link 快路径验证](../../docs/metadata-link-fastpath-validation-20261115.md)。
-- `File.Close` 等待 backend；`File.CloseLocal` 在有 raw 层且共享 SyncBackend=false 时确认本地并关闭句柄，后台上传由引擎继续负责；无 raw 层或共享配置要求 backend 时等待后端。
+- `File.Close` 等待 backend；`File.CloseLocal` 在有 raw 层且共享 SyncBackend=false 时确认本地并关闭句柄，后台上传由引擎继续负责；无 raw 层或共享配置要求 backend 时等待后端。共享 `Handle` 记录 dirty/durable generation 与 backend 等级：成功的 `File.Sync`、`Handle.Fsync` 或 external publish 后的 metadata barrier 会标记同一代，随后的 Close/Sync 在没有新 mutation 时复用该已确认边界；初始代际、失败 sync、写入/属性/Discard 和 external post-publish 失败均保持 dirty，不能因代际相同跳过首次或重试确认。
+- SetXattr、Link、Unlink、Rename 及 history mutation 在 namespace 成功后只使受影响 inode 的 Handle durability generation 失效；不把无关 writer 的 Handle 全部标脏。barrier 失败时受影响 Handle 仍需重试，external publish 只在 post-publish barrier 成功后重新标记自身代际。
 - `staging.go`、`staging_raw.go` 处理 raw 聚合/持久化；`staging_queue.go` 负责异步上传和退休 pin。
 - 删除 chunk 引用时只把退休任务交给现有队列；500 ms 维护、缓存压力或显式同步才在元数据屏障后 `Unpin`。不要在每次 unlink 上建立全局 fsync，并把已删除且无在途任务的 `stagedFile` 从索引移除。
 - namespace最终 inode 删除成功后立即移除该inode的logical quota，无chunk refs早退、压力同步早退或后续退休同步失败都不能保留已不存在inode的配额；namespace删除失败或仍有其他链接时不释放额度。logical quota释放不替代raw pin的持久屏障，无refs删除仍不增加per-unlink fsync。

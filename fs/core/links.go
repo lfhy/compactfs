@@ -22,6 +22,7 @@ func (f *FileSystem) Link(ctx context.Context, inode, parent uint64, name string
 	if err != nil {
 		return meta.Entry{}, err
 	}
+	f.markHandleDirty(inode)
 	// Namespace.Link returns the complete current inode attributes. When no
 	// staging state or open handle can contribute a newer size/time snapshot,
 	// keep that value and avoid a second namespace/handle lookup. Open or
@@ -101,6 +102,7 @@ func (f *FileSystem) unlinkEntry(ctx context.Context, parent uint64, name string
 			return err
 		}
 		f.retireReplaced(removed)
+		f.markHandleDirty(removed.Inode)
 		if len(removed.Chunks) != 0 && f.staging != nil && f.staging.UnderPressure() {
 			return f.syncStagedMetadata(ctx)
 		}
@@ -118,6 +120,7 @@ func (f *FileSystem) unlinkEntry(ctx context.Context, parent uint64, name string
 		return err
 	}
 	f.retireReplaced(removed)
+	f.markHandleDirty(removed.Inode)
 	if len(removed.Chunks) != 0 && f.staging != nil && f.staging.UnderPressure() {
 		return f.syncStagedMetadata(ctx)
 	}
@@ -220,9 +223,14 @@ func (f *FileSystem) renameEntryFlagsWithPlan(ctx context.Context, parent uint64
 		if err := f.renameEntryFlags(ctx, parent, name, newParent, newName, flags, plan); err != nil {
 			return err
 		}
+		f.markRenamedHandles(parent, name, newParent, newName, flags)
 		return f.syncHistoryMetadata(ctx)
 	}
-	return f.renameEntryFlags(ctx, parent, name, newParent, newName, flags, plan)
+	if err := f.renameEntryFlags(ctx, parent, name, newParent, newName, flags, plan); err != nil {
+		return err
+	}
+	f.markRenamedHandles(parent, name, newParent, newName, flags)
+	return nil
 }
 
 func (f *FileSystem) renameEntry(ctx context.Context, parent uint64, name string, newParent uint64, newName string) error {
@@ -233,8 +241,12 @@ func (f *FileSystem) renameEntryFlags(ctx context.Context, parent uint64, name s
 	if removed, fast, err := f.tryClosedDentry(ctx, func(_ bool) (meta.Entry, error) {
 		return f.namespace.RenameEntryFlagsWithPlan(ctx, parent, name, newParent, newName, flags, plan)
 	}); fast {
-		if err != nil || removed.Inode == 0 {
+		if err != nil {
 			return err
+		}
+		f.markHandleDirty(removed.Inode)
+		if removed.Inode == 0 {
+			return nil
 		}
 		f.retireReplaced(removed)
 		if f.staging != nil && f.staging.UnderPressure() {
@@ -274,14 +286,29 @@ func (f *FileSystem) renameEntryFlags(ctx context.Context, parent uint64, name s
 		next.Retain = retain
 		return f.namespace.RenameEntryFlagsWithPlan(ctx, parent, name, newParent, newName, flags, next)
 	})
-	if err != nil || removed.Inode == 0 {
+	if err != nil {
 		return err
+	}
+	f.markHandleDirty(removed.Inode)
+	if removed.Inode == 0 {
+		return nil
 	}
 	f.retireReplaced(removed)
 	if f.staging != nil && f.staging.UnderPressure() {
 		return f.syncStagedMetadata(ctx)
 	}
 	return nil
+}
+
+func (f *FileSystem) markRenamedHandles(parent uint64, name string, newParent uint64, newName string, flags meta.RenameFlags) {
+	if entry, err := f.namespace.LookupAttr(newParent, newName); err == nil {
+		f.markHandleDirty(entry.Inode)
+	}
+	if flags == meta.RenameExchange {
+		if entry, err := f.namespace.LookupAttr(parent, name); err == nil {
+			f.markHandleDirty(entry.Inode)
+		}
+	}
 }
 
 func (f *FileSystem) historyImageAt(ctx context.Context, parent uint64, name, operation string) (meta.HistoryVersion, error) {

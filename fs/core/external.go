@@ -214,9 +214,18 @@ func (f *File) commitExternal(ctx context.Context, size int64, patches []Externa
 	f.h.mu.Lock()
 	f.h.entryLoaded = false
 	f.h.mu.Unlock()
+	// The external publish is a new mutation. Invalidate the previous
+	// generation before the post-publish barrier; a failed barrier must leave
+	// the handle requiring a retry rather than inheriting the preflush mark.
+	f.h.markDirty()
+	generation := f.h.dirtyGeneration.Load()
 	if err := fs.SyncMetadata(ctx); err != nil {
 		return meta.Entry{}, err
 	}
+	// CommitExternal has already flushed the uploaded immutable object and
+	// completed the metadata durability barrier. Mark the shared handle so the
+	// adapter's subsequent File.Sync(true)+Close pair does not repeat it.
+	f.h.markDurableAt(generation, true)
 	return fs.namespace.Get(f.h.inode)
 }
 

@@ -158,6 +158,7 @@ func (f *FileSystem) SetAttr(ctx context.Context, inode uint64, update AttrUpdat
 		}
 		entry, err := f.setAttrWithHistory(ctx, inode, update)
 		if err == nil {
+			h.markDirty()
 			h.mu.Lock()
 			h.entryLoaded = false
 			h.mu.Unlock()
@@ -306,8 +307,12 @@ func (f *FileSystem) remove(ctx context.Context, inode uint64) error {
 	if removed, fast, err := f.tryClosedDentry(ctx, func(_ bool) (meta.Entry, error) {
 		return f.namespace.UnlinkInodeWithPlan(ctx, inode, meta.MutationPlan{})
 	}); fast {
-		if err != nil || removed.Inode == 0 {
+		if err != nil {
 			return err
+		}
+		f.markHandleDirty(inode)
+		if removed.Inode == 0 {
+			return nil
 		}
 		f.retireReplaced(removed)
 		if len(removed.Chunks) != 0 && f.staging != nil && f.staging.UnderPressure() {
@@ -324,8 +329,12 @@ func (f *FileSystem) remove(ctx context.Context, inode uint64) error {
 		}
 		return f.namespace.UnlinkInode(ctx, inode)
 	})
-	if err != nil || removed.Inode == 0 {
+	if err != nil {
 		return err
+	}
+	f.markHandleDirty(inode)
+	if removed.Inode == 0 {
+		return nil
 	}
 	f.retireReplaced(removed)
 	if len(removed.Chunks) != 0 && f.staging != nil && f.staging.UnderPressure() {

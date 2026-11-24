@@ -30,6 +30,15 @@ type pendingChunk struct {
 }
 
 func (h *Handle) writeBuffered(ctx context.Context, data []byte, off int64) error {
+	if len(data) != 0 {
+		if err := h.fs.checkWriteRange(off, len(data)); err != nil {
+			return err
+		}
+		// The range may be accepted into pending state even if a later queue or
+		// encoder step fails. Mark it before doing the state mutation so a failed
+		// write cannot make a later Close skip the required recovery barrier.
+		h.markDirty()
+	}
 	if h.fs.staging != nil {
 		return h.fs.writeStaged(ctx, h.inode, data, off)
 	}

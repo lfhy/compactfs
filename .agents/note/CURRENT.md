@@ -1,5 +1,6 @@
 # 当前阶段
 
+- 2026-11-24 当前小写基准暴露出每文件 `File.Sync(true)+Close` 的重复 core sync：`core.File.Close` 原先无 dirty 代际判断，已确认同一 shared Handle 的 backend/meta barrier 后仍再次同步。工作树新增 durable-generation 门禁：成功 `File.Sync`/`Handle.Fsync`/external post-publish metadata barrier 标记代际，后续无 mutation 的 Close/Sync 复用确认；SetXattr、Link、Unlink、Rename 和 history mutation 只使受影响 inode 的 Handle 代际失效，不把无关 writer 标脏。初始句柄、失败同步、Write/SetAttr/Discard 和 external barrier 失败仍要求重试。`fs/core/sync_generation_test.go` 覆盖首次 Sync(false)、Fsync/Sync→Close、Sync→Write→Close、失败重试和 external post-publish 失败；core 普通测试及 files race 通过。尚未提交、尚未做 A/B，不能声称收益。
 - 2026-11-24 HashiCorp 运行时文档已同步生产现状：cluster JSON 与 TOML/CLI override、独立 Authority migration staging/quarantine 已有证据；native domain copy、跨物理机 rollout 与物理掉电仍是未完成项。
 - 2026-11-24 `c354851` 增加显式 opt-in 的 `COMPACTFS_AUTHORITY_NETNS=1` Linux netns/veth/bridge 回归：隔离单 follower 后多数派继续提交，双 follower 隔离拒绝无多数派写入，旧 leader 隔离后新 leader 提交并追赶；独立 guardian 绑定 parent PID/starttime，直接 SIGKILL 后 netns/bridge 无残留。该证据仍只代表同机 Linux 网络命名空间，不代表跨物理机。
 - 2026-11-24 `4e959e1` 让 old/current verifier 接受显式 `--expected-current-commit/tree`，默认历史 formal 绑定不变；当前 clean HEAD 可由操作者传入 Git object 期望并继续校验 ancestry、tree、raw provenance 和 harness blob。本轮未启动新的正式旧/新 benchmark。

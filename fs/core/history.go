@@ -106,6 +106,11 @@ func (f *FileSystem) recordHistory(ctx context.Context, inode uint64, operation,
 
 func (h *Handle) writeHistory(ctx context.Context, data []byte, off int64) error {
 	if h.fs.history.journal != nil {
+		if len(data) != 0 {
+			// Journal writes do not enter writeBuffered; mark before appending so
+			// a full journal or cancelled append cannot make Close skip retry.
+			h.markDirty()
+		}
 		return h.writeJournalHistory(ctx, data, off)
 	}
 	return h.writeBackendHistory(ctx, data, off)
@@ -168,6 +173,7 @@ func (f *FileSystem) mutateHistory(ctx context.Context, inode uint64, operation 
 	if err := mutate(); err != nil {
 		return err
 	}
+	f.markHandleDirty(inode)
 	if operation != "unlink" {
 		if err := f.flushHistoryInode(ctx, inode); err != nil {
 			return err
@@ -209,6 +215,7 @@ func (f *FileSystem) renameHistory(ctx context.Context, inode, parent uint64, na
 	if err := f.rename(ctx, inode, parent, name); err != nil {
 		return err
 	}
+	f.markHandleDirty(inode)
 	return f.syncHistoryMetadata(ctx)
 }
 

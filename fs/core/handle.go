@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -35,6 +36,43 @@ type Handle struct {
 	active      map[int]*pendingChunk
 	jobs        map[*pendingChunk]struct{}
 	firstErr    error
+	// dirtyGeneration advances for every mutation which must be covered by a
+	// subsequent close/sync. durableGeneration records the generation covered
+	// by the last successful sync; keeping this on the shared Handle lets a
+	// second File view the same durability boundary without issuing a redundant
+	// metadata/backend sync.
+	dirtyGeneration   atomic.Uint64
+	durableGeneration atomic.Uint64
+	durableBackend    atomic.Bool
+	durableValid      atomic.Bool
+}
+
+func (h *Handle) markDirty() {
+	h.dirtyGeneration.Add(1)
+	h.durableBackend.Store(false)
+	h.durableValid.Store(false)
+}
+
+func (h *Handle) markDurableAt(generation uint64, backend bool) {
+	if h.dirtyGeneration.Load() != generation {
+		h.durableValid.Store(false)
+		return
+	}
+	h.durableGeneration.Store(generation)
+	h.durableValid.Store(true)
+	if backend {
+		h.durableBackend.Store(true)
+	}
+}
+
+func (h *Handle) syncSatisfied(backend bool) bool {
+	if !h.durableValid.Load() {
+		return false
+	}
+	if h.durableGeneration.Load() != h.dirtyGeneration.Load() {
+		return false
+	}
+	return !backend || h.durableBackend.Load()
 }
 
 func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (ReadResult, syscall.Errno) {
@@ -203,6 +241,10 @@ func (h *Handle) Flush(ctx context.Context) syscall.Errno {
 func (h *Handle) Fsync(ctx context.Context) syscall.Errno {
 	h.opMu.Lock()
 	defer h.opMu.Unlock()
+	if h.syncSatisfied(h.fs.syncBackend) {
+		return 0
+	}
+	generation := h.dirtyGeneration.Load()
 	started := time.Now()
 	if h.fs.diag != nil {
 		h.fs.diag.fuseOperations.Add(1)
@@ -223,6 +265,7 @@ func (h *Handle) Fsync(ctx context.Context) syscall.Errno {
 		return RequestErrno(ctx, syncErr)
 	}
 	if h.fs.staging != nil {
+		h.markDurableAt(generation, h.fs.syncBackend)
 		return 0
 	}
 	if syncer, ok := h.fs.namespace.Store().Engine.(meta.Syncer); ok {
@@ -231,6 +274,7 @@ func (h *Handle) Fsync(ctx context.Context) syscall.Errno {
 			return RequestErrno(ctx, err)
 		}
 	}
+	h.markDurableAt(generation, h.fs.syncBackend)
 	return 0
 }
 
@@ -255,6 +299,18 @@ func (f *FileSystem) sharedHandle(inode uint64) *Handle {
 	f.openMu.Lock()
 	defer f.openMu.Unlock()
 	return f.openHandles[inode]
+}
+
+// markHandleDirty invalidates only the handle whose inode was changed by a
+// namespace-side mutation. It avoids turning an unrelated writer's next Close
+// into another metadata barrier.
+func (f *FileSystem) markHandleDirty(inode uint64) {
+	f.openMu.Lock()
+	h := f.openHandles[inode]
+	f.openMu.Unlock()
+	if h != nil {
+		h.markDirty()
+	}
 }
 
 func (h *Handle) releaseReference() {

@@ -200,6 +200,7 @@ flowchart TD
 - 本地文件系统（包括 XFS）通过 Local 接入，多个独立目录通过 Array 聚合；setup/mount 不格式化文件系统。Runtime 先排空 core 再逆序关闭自己拥有的资源，注入资源由调用方释放。
 - ArrayConfig 的 Local/S3/Memory 叶成员共用相同阵列算法；配置打开没有额外常驻连接需要关闭，SDK NewArray 借用调用方成员。布局指纹固定阵列 ID、成员 ID/顺序和几何，不包含叶类型；删除叶实现不改变对象格式或放置规则。
 - 命令通过 WithMetadata 选择并由 core 管理 bbolt/Pebble/native。Engine 仍可扩展为其他事务引擎，自动备份要求引擎支持一致快照；backend 备份不提供分布式多写者协调。
+- core 共享 Handle 维护 dirty/durable generation 与 backend 等级。成功 `File.Sync`、`Handle.Fsync` 或 `CommitExternal` 的 post-publish metadata barrier 会标记同一代；后续无新写入的 Close/Sync 复用确认，避免 `Sync(true)+Close` 重复 metadata/backend fsync。SetXattr、Link、Unlink、Rename 及 history mutation 只使受影响 inode 的 Handle 代际失效，不把无关 writer 标脏；初始句柄、失败同步、Write/SetAttr/Discard 和 external barrier 失败均保持未确认，跨共享 Handle 仍按同一代重试。
 - 元数据事务、缓存clean淘汰和TRIM/删文件不直接回收物理对象。集群Data的显式GC单独捕获所有空间当前/历史/备份根，持publication freeze完成精确删除；单机Local/S3 backend没有同等集群GC流程。
 - FPGA gzip 编码通过 SDK 适配；gzip 解码目前是 CPU 纯 Go 路径，含固定 Huffman 快速解码。
 - 多算法 FPGA 依赖镜像与 SDK 能力，扩展构建用 `fpga_multialgo`；硬件细节不进入文件系统元数据接口。

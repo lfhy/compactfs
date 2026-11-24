@@ -20,8 +20,13 @@ func (f *FileSystem) rename(ctx context.Context, inode, newParent uint64, newNam
 	if removed, fast, err := f.tryClosedDentry(ctx, func(_ bool) (meta.Entry, error) {
 		return f.namespace.RenameReplaceWithPlan(ctx, inode, newParent, newName, meta.MutationPlan{})
 	}); fast {
-		if err != nil || removed.Inode == 0 {
+		if err != nil {
 			return err
+		}
+		f.markHandleDirty(inode)
+		f.markHandleDirty(removed.Inode)
+		if removed.Inode == 0 {
+			return nil
 		}
 		f.retireReplaced(removed)
 		if f.staging != nil && f.staging.UnderPressure() {
@@ -37,8 +42,13 @@ func (f *FileSystem) rename(ctx context.Context, inode, newParent uint64, newNam
 		}
 		return f.namespace.RenameReplace(ctx, inode, newParent, newName)
 	})
-	if err != nil || removed.Inode == 0 {
+	if err != nil {
 		return err
+	}
+	f.markHandleDirty(inode)
+	f.markHandleDirty(removed.Inode)
+	if removed.Inode == 0 {
+		return nil
 	}
 	f.retireReplaced(removed)
 	if f.staging != nil && f.staging.UnderPressure() {
