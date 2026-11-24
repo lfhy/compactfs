@@ -10,6 +10,9 @@ HashiCorp `StartHashiCorpRaft` 在上游 Raft 打开前按 committed journal 和
 
 Authority 目录的共识引擎切换由 canonical `authority-migration.json` 门禁：清单绑定源 marker、稳定 cut（含 head hash）、cut digest 与目的 engine，数据库还必须带 `authority-migration-v1/applied` stamp；没有清单返回 `ErrMigrationRequired`，数据库未转换返回 `ErrMigrationPending`，cut/stamp 不符返回 `ErrMigrationMismatch`，满足后才原子替换 `authority-engine.json`。Plan/Execute、目标校验和 engine gate 均拒绝 `Pending` 或 `Last!=Committed!=Applied` 的不稳定 cut。HashiCorp runtime 可作为目的 engine 打开独立 `hashicorp/` 状态；`ExecuteAuthorityMigration` 以独立 destination staging 生成 authority DB/stamp，`RollbackAuthorityMigration` 保留原目录并 quarantine destination，但两者不自动复制 native domain 或 weighted `raft/` journal，回归测试固定 sibling native files 原样保留。Linux 下另有显式 opt-in 的 netns/veth 多数派测试，默认不启用且只证明同机隔离。见[迁移清单](../docs/authority-migration-manifest-20261124.md)。
 
+公开 `PlanAuthorityMigrationTo(directory, EngineID, now)` 固定当前 engine version 后复用同一
+stable-cut、engine marker 和 canonical manifest 规划门禁，内部 consensus 类型不暴露给 operator。
+
 MigrationCut 的 `Last/Committed/Applied` 与 `head_hash` 绑定严格互相约束：空 cut 不带 hash，非空 cut 必须带完整 64 位小写 hash；迁移 ID 和 source digest 在此门禁后才可接受，避免只绑定水位而遗漏 journal 前缀。
 
 `cmd/cluster/native_migration.go` 是独立的 operator-owned 停机层：它只复制调用方指定的普通 native 文件，要求 `Last==Committed==Applied` 的稳定 Authority cut，按源 owner lock、canonical manifest、SHA-256/size/mode、fresh sibling staging 和 quarantine phase 提供可审计证据。`PlanNativeMigrationFromAuthority` 还通过 `authority.LoadAuthorityMigrationManifest` 逐字段绑定 source cut、SourceDigest 与 destination engine；只提供十六进制形状的 digest 不能绕过该入口。它不依赖 namespace/placement/writerlease 业务包，不能把文件摘要当作 Authority/FSM 逻辑快照或生产切换授权。

@@ -14,6 +14,8 @@ snapshot/migration、跨机网络或掉电。
 - 2026-11-24 Meta 命令层 HashiCorp gate 已通过显式环境变量下的三 `MetaServer.Run`、Gateway/Auth/Data、mTLS 选主、leader 故障转移、少数派 mutation 拒绝和旧节点恢复；普通/race 均通过。它只覆盖同机 loopback，Meta/Auth 默认仍 weighted；native domain 停机迁移、动态成员、证书轮换/吊销、真实端口/跨物理机网络和物理掉电仍未闭合。
 # 未完成验收
 
+- 2026-11-25 Authority 迁移已提供公开 `PlanAuthorityMigrationTo` 规划入口；它只生成 canonical manifest，不执行生产切换、旧 writer fence 或 native domain 复制，统一 operator-owned rollout 仍未闭合。
+
 - 2026-11-25 native bundle 的 AuthorityDigest 绑定已修复：strict 入口读取 canonical Authority manifest，比较 source cut、SourceDigest 与 destination engine；底层文件复制仍不提供旧 writer fence、target 未写入或生产切换证明。
 
 - 2026-11-25 产品层 netns/veth gate 已补齐并通过，但它只覆盖同一宿主机的 Linux bridge/veth/network namespace；跨物理机交换机/路由隔离、宿主掉电、生产 native domain migration/fence 编排仍未闭合，不能把该 PASS 外推为正式跨机或掉电资格。

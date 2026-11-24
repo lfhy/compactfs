@@ -3,7 +3,7 @@
 2026-11-25 [Native domain migration bundle](native-domain-migration-20261125.md)
 补充 `PlanNativeMigrationFromAuthority` 对 canonical Authority manifest 的 source cut、digest
 和 destination engine 绑定；仅形状正确的 AuthorityDigest 不再被描述为完整证明，停机/fence/切换
-仍由 operator 负责。
+仍由 operator 负责；Authority 清单由公开 `PlanAuthorityMigrationTo` 入口规划。
 
 2026-11-25 [Meta HashiCorp product netns/veth gate](meta-hashicorp-netns-20261125.md)
 记录真实 compactfs Meta/Data 产品进程在三个 Linux network namespace 中经 bridge/veth

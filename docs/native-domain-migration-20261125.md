@@ -13,6 +13,8 @@
 canonical `authority-migration.json`，逐字段比较 source cut、`SourceDigest` 和 destination
 engine，再生成 native manifest。底层 `PlanNativeMigration` 仍保留给已经独立完成该校验的调用方，
 不能把仅有 64 位十六进制形状的 `AuthorityDigest` 当作真实绑定。
+Authority 清单本身由公开的 `authority.PlanAuthorityMigrationTo` 规划；该入口固定当前
+engine version 并复用 stable-cut 门禁，外部调用方不需要接触内部 consensus 类型。
 执行阶段重新取得源锁，在确定性 sibling
 staging 目录中逐文件写入、fsync、校验摘要，再同步目录并以一次 rename 发布；已有目标只有
 在 migration ID、清单和全部文件摘要相同时才幂等接受。目标中的额外文件或 symlink 会拒绝。

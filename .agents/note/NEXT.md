@@ -1,3 +1,5 @@
+- 2026-11-25 Authority 已公开 `PlanAuthorityMigrationTo(directory, EngineID, now)`，固定当前版本并复用 stable-cut/canonical manifest 门禁；下一步仍需把 Authority 与 native bundle 编成统一停机/fence/target-before-write executor。
+
 - 2026-11-25 native bundle 的 strict Authority binding 已补齐：通过 canonical Authority manifest loader 校验 source cut、digest 和 destination engine，避免伪造 `AuthorityDigest`；下一步仍是统一停机/fence/target-before-write 编排和生产切换。
 
 - 2026-11-25 产品层 netns/veth gate 已实测 PASS：真实三 Meta/三 Data 进程、bridge 地址 Data 回连、mTLS HashiCorp 选主、单/双 follower veth 隔离、无多数派拒写、旧 leader 替代和同 state 追赶均通过。证据仍限单机 Linux 内核网络，下一步继续统一 native domain migration/fence 编排与真实跨物理机条件。

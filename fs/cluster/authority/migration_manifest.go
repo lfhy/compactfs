@@ -384,6 +384,18 @@ func PlanAuthorityMigration(directory string, destination consensusEngine, now t
 	return manifest, nil
 }
 
+// PlanAuthorityMigrationTo is the public operator entry point for planning a
+// consensus-engine migration. It keeps the internal consensusEngine type
+// private while still routing every request through the same stable-cut and
+// canonical-manifest checks as the Authority engine gate.
+func PlanAuthorityMigrationTo(directory string, destination EngineID, now time.Time) (AuthorityMigrationManifest, error) {
+	target := consensusEngine{ID: destination, Version: EngineVersionV1}
+	if err := validatePlayableEngine(target); err != nil {
+		return AuthorityMigrationManifest{}, err
+	}
+	return PlanAuthorityMigration(directory, target, now)
+}
+
 // readAuthorityMigration reads and validates the published manifest. A missing
 // file is not an error.
 func readAuthorityMigration(directory string) (AuthorityMigrationManifest, bool, error) {

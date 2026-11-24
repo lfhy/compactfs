@@ -15,6 +15,9 @@
 SourceDigest 和 destination engine；此前仅检查 64 位 hex 的 `AuthorityDigest` 可被伪造。该步仍不执行旧 writer
 fence、target-before-write 证明或 Meta/Auth 切换。
 
+2026-11-25 Authority 规划入口补齐：公开 `PlanAuthorityMigrationTo(directory, EngineID, now)` 固定当前
+engine version 并复用 stable-cut/marker/canonical manifest 门禁，外部 operator 不再需要内部 consensus 类型。
+
 2026-11-25 后续独立修复：Authority migration 的 Plan/Execute、目标校验和 engine gate 统一要求
 `Pending=false` 且 `Last==Committed==Applied`；pending tail 或规划后状态变化均 fail closed，避免
 不稳定 cut 进入 HashiCorp 切换。

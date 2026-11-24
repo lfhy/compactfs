@@ -33,6 +33,10 @@ engine gate 还要求 `Pending=false` 且 `Last==Committed==Applied`，不会把
 的 `PlanNativeMigrationFromAuthority` 以此绑定 source cut、SourceDigest 和 destination engine，
 但仍不自动执行停机、旧 writer fence 或 Meta/Auth 切换。
 
+外部 operator/API 使用 `PlanAuthorityMigrationTo(directory, EngineID, now)` 规划 Authority
+迁移；它固定选择当前引擎版本并复用同一 stable-cut、engine marker 和 canonical manifest 门禁，
+不暴露内部 `consensusEngine` 类型，也不执行切换。
+
 `TestExecuteAuthorityMigrationDoesNotCopySiblingNativeDomains` 固定这一边界：executor
 只能复制 Authority bbolt，source 目录旁由 operator 管理的 namespace/placement/writerlease
 文件必须保持原样且不会出现在 destination；native participant 的停机复制和恢复校验仍由

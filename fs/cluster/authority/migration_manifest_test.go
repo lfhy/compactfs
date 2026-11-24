@@ -346,6 +346,27 @@ func TestLoadAuthorityMigrationManifestRequiresCanonicalPublishedFile(t *testing
 	}
 }
 
+func TestPlanAuthorityMigrationToUsesPublicEngineID(t *testing.T) {
+	source, _, _ := newMigrationFixture(t)
+	want, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 25, 7, 8, 9, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(source, authorityMigrationFile)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := PlanAuthorityMigrationTo(source, EngineHashiCorpRaft, time.Date(2026, 11, 25, 7, 8, 9, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sameMigrationIdentity(got, want) {
+		t.Fatalf("public plan=%+v want=%+v", got, want)
+	}
+	if _, err := PlanAuthorityMigrationTo(source, EngineID("unknown"), time.Now().UTC()); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("unknown engine accepted: %v", err)
+	}
+}
+
 func TestAuthorityMigrationRecoversStaleTempAndPostLinkCrash(t *testing.T) {
 	dir, _, weighted := newMigrationFixture(t)
 	if _, err := PlanAuthorityMigration(dir, weightedConsensusEngine, time.Now()); err != nil {
