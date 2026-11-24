@@ -117,6 +117,19 @@ type MigrationRollout struct {
 	cfg MigrationRolloutConfig
 }
 
+// MigrationRolloutStatus is the durable state visible to an operator after a
+// transition. It contains identity and proof digest metadata, never command
+// output or credentials.
+type MigrationRolloutStatus struct {
+	MigrationID          string                           `json:"migration_id"`
+	Phase                string                           `json:"phase"`
+	AuthorityMigrationID string                           `json:"authority_migration_id"`
+	NativeMigrationID    string                           `json:"native_migration_id"`
+	Destination          clusterauthority.MigrationEngine `json:"destination"`
+	ProofSHA256          string                           `json:"proof_sha256,omitempty"`
+	UpdatedAt            string                           `json:"updated_at"`
+}
+
 // NewMigrationRollout validates the operator-owned rollout configuration and
 // returns a stateless handle. Existing state is read on each Step, so a new
 // process can resume the same migration after a crash.
@@ -144,6 +157,28 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 		return nil, err
 	}
 	return &MigrationRollout{cfg: cfg}, nil
+}
+
+// Status reads the durable state under the same process-shared lock used by
+// Step and Rollback. A missing state returns exists=false and no error.
+func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
+	release, err := utils.LockState(r.cfg.StatePath)
+	if err != nil {
+		return MigrationRolloutStatus{}, false, err
+	}
+	defer release()
+	state, exists, err := readMigrationRolloutState(r.cfg.StatePath)
+	if err != nil || !exists {
+		return MigrationRolloutStatus{}, exists, err
+	}
+	if err := r.validateStateConfig(state); err != nil {
+		return MigrationRolloutStatus{}, false, err
+	}
+	return MigrationRolloutStatus{
+		MigrationID: state.MigrationID, Phase: state.Phase,
+		AuthorityMigrationID: state.AuthorityMigrationID, NativeMigrationID: state.NativeMigrationID,
+		Destination: state.Destination, ProofSHA256: state.ProofSHA256, UpdatedAt: state.UpdatedAt,
+	}, true, nil
 }
 
 // Step performs one durable rollout transition. A false result means the

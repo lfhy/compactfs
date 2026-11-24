@@ -1,0 +1,145 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
+	"github.com/lfhy/compactfs/conf"
+	clusterauthority "github.com/lfhy/compactfs/fs/cluster/authority"
+
+	lfhflag "github.com/lfhy/flag"
+)
+
+// migrationRolloutCommand is the operator CLI for the shared durable
+// coordinator. It has no service process ownership: every lifecycle action is
+// an explicit direct argv supplied by the operator.
+type migrationRolloutCommand struct {
+	action string
+
+	statePath, authoritySource, authorityDestination string
+	nativeManifest, nativeDestination                string
+	authorityQuarantine, nativeQuarantine            string
+	destinationEngine                                string
+	destinationVersion                               uint64
+	stopCommand, fenceCommand, startCommand          string
+	confirmCommand, rollbackCommand                  string
+	timeout                                          time.Duration
+}
+
+func (c *migrationRolloutCommand) Init(args ...string) error {
+	if len(args) == 0 || (args[0] != "step" && args[0] != "rollback") {
+		return errors.New("server migration-rollout requires step or rollback")
+	}
+	c.action, args = args[0], args[1:]
+	configPath, err := conf.DefaultPath()
+	if err != nil {
+		return err
+	}
+	f := lfhflag.NewFlagSet("compactfs server migration-rollout "+c.action, lfhflag.ContinueOnError)
+	f.ConfigFiles(configPath).Name("config").Alias("c")
+	group := "cluster.migration_rollout"
+	f.StringConfigVar(&c.statePath, "state", group, "state", "", "durable rollout state JSON")
+	f.StringConfigVar(&c.authoritySource, "authority-source", group, "authority_source", "", "stopped source Authority directory")
+	f.StringConfigVar(&c.authorityDestination, "authority-destination", group, "authority_destination", "", "prepared Authority destination directory")
+	f.StringConfigVar(&c.nativeManifest, "native-manifest", group, "native_manifest", "", "native migration manifest JSON")
+	f.StringConfigVar(&c.nativeDestination, "native-destination", group, "native_destination", "", "prepared native destination directory")
+	f.StringConfigVar(&c.authorityQuarantine, "authority-quarantine", group, "authority_quarantine", "", "Authority rollback quarantine directory")
+	f.StringConfigVar(&c.nativeQuarantine, "native-quarantine", group, "native_quarantine", "", "native rollback quarantine directory")
+	f.StringConfigVar(&c.destinationEngine, "destination-engine", group, "destination_engine", "", "target Authority engine")
+	f.Uint64ConfigVar(&c.destinationVersion, "destination-version", group, "destination_version", 0, "target Authority engine version")
+	f.StringConfigVar(&c.stopCommand, "stop-command", group, "stop_command", "", "JSON argv that stops the old service")
+	f.StringConfigVar(&c.fenceCommand, "fence-command", group, "fence_command", "", "JSON argv that fences old writers")
+	f.StringConfigVar(&c.startCommand, "start-command", group, "start_command", "", "JSON argv that starts the target")
+	f.StringConfigVar(&c.confirmCommand, "confirm-command", group, "confirm_command", "", "JSON argv that emits target proof")
+	f.StringConfigVar(&c.rollbackCommand, "rollback-command", group, "rollback_command", "", "JSON argv that emits rollback proof")
+	f.DurationConfigVar(&c.timeout, "timeout", group, "timeout", 5*time.Minute, "overall operation timeout")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if len(f.Args()) != 0 {
+		return errors.New("server migration-rollout does not accept positional arguments")
+	}
+	if c.statePath == "" || c.authoritySource == "" || c.authorityDestination == "" || c.nativeManifest == "" ||
+		c.nativeDestination == "" || c.authorityQuarantine == "" || c.nativeQuarantine == "" ||
+		c.destinationEngine == "" || c.destinationVersion == 0 || c.timeout <= 0 {
+		return errors.New("migration-rollout requires all paths, destination engine/version and positive timeout")
+	}
+	if c.destinationVersion > uint64(^uint32(0)) {
+		return errors.New("migration-rollout destination version exceeds uint32")
+	}
+	return nil
+}
+
+func (c *migrationRolloutCommand) Run(...string) error {
+	life, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	ctx, cancel := context.WithTimeout(life, c.timeout)
+	defer cancel()
+	return c.run(ctx, os.Stdout)
+}
+
+func (c *migrationRolloutCommand) run(ctx context.Context, out io.Writer) error {
+	rollout, err := c.newRollout()
+	if err != nil {
+		return err
+	}
+	done := false
+	if c.action == "rollback" {
+		if err := rollout.Rollback(ctx); err != nil {
+			return err
+		}
+		done = true
+	} else if done, err = rollout.Step(ctx); err != nil {
+		return err
+	}
+	status, exists, err := rollout.Status()
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(struct {
+		Action string                                `json:"action"`
+		Done   bool                                  `json:"done"`
+		Exists bool                                  `json:"exists"`
+		Status clusterruntime.MigrationRolloutStatus `json:"status"`
+	}{Action: c.action, Done: done, Exists: exists, Status: status})
+}
+
+func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout, error) {
+	stop, err := clusterruntime.ParseProcessCommand(c.stopCommand)
+	if err != nil {
+		return nil, fmt.Errorf("stop-command: %w", err)
+	}
+	fence, err := clusterruntime.ParseProcessCommand(c.fenceCommand)
+	if err != nil {
+		return nil, fmt.Errorf("fence-command: %w", err)
+	}
+	start, err := clusterruntime.ParseProcessCommand(c.startCommand)
+	if err != nil {
+		return nil, fmt.Errorf("start-command: %w", err)
+	}
+	confirm, err := clusterruntime.ParseProcessCommand(c.confirmCommand)
+	if err != nil {
+		return nil, fmt.Errorf("confirm-command: %w", err)
+	}
+	rollback, err := clusterruntime.ParseProcessCommand(c.rollbackCommand)
+	if err != nil {
+		return nil, fmt.Errorf("rollback-command: %w", err)
+	}
+	return clusterruntime.NewMigrationRollout(clusterruntime.MigrationRolloutConfig{
+		StatePath: conf.ExpandUser(c.statePath), AuthoritySourceDirectory: conf.ExpandUser(c.authoritySource),
+		AuthorityDestinationDirectory: conf.ExpandUser(c.authorityDestination), NativeManifestPath: conf.ExpandUser(c.nativeManifest),
+		NativeDestinationDirectory: conf.ExpandUser(c.nativeDestination), AuthorityQuarantineDirectory: conf.ExpandUser(c.authorityQuarantine),
+		NativeQuarantineDirectory: conf.ExpandUser(c.nativeQuarantine),
+		Destination:               clusterauthority.MigrationEngine{Engine: clusterauthority.EngineID(c.destinationEngine), Version: uint32(c.destinationVersion)},
+		StopCommand:               stop, FenceCommand: fence, StartCommand: start, ConfirmCommand: confirm,
+		RollbackCommand: rollback, OperationTimeout: c.timeout,
+	})
+}

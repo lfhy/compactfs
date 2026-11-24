@@ -1,5 +1,11 @@
 # compactfs 项目地图
 
+`cpfs server migration-rollout step|rollback` 是 `cmd/cluster` durable migration rollout 的 operator 入口：
+CLI/TOML 提供 state、Authority/native bundle 目录、quarantine、目标 engine/version 和五个 direct JSON argv，
+每次调用输出持久 phase/done。它不启动或停止服务本身；canonical target/rollback proof、bundle preflight、
+旧 writer fence 和跨目录原子性边界见 [rollout controller](../docs/migration-rollout-controller-20261125.md)
+与 [CLI 说明](../docs/migration-rollout-cli-20261125.md)。
+
 `compare-old-singlewriter.py` 保持 benchmark HOME 隔离，但复用启动前解析的父进程
 `GOMODCACHE`，避免每个 old/current round 重复下载 Go module；这只优化工具启动时间，
 不改变 workload、同步边界或性能证据口径。当前 HEAD 的短矩阵原始记录见

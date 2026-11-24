@@ -1,0 +1,104 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+func migrationRolloutCLIArgs(t *testing.T, stop string) []string {
+	t.Helper()
+	root := t.TempDir()
+	command, err := json.Marshal([]string{os.Args[0], "-test.run=^TestMigrationRolloutCommandHelper$"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{
+		"migration-rollout", "step", "--config=",
+		"--state", filepath.Join(root, "rollout.json"),
+		"--authority-source", filepath.Join(root, "authority-source"),
+		"--authority-destination", filepath.Join(root, "authority-destination"),
+		"--native-manifest", filepath.Join(root, "native-migration.json"),
+		"--native-destination", filepath.Join(root, "native-destination"),
+		"--authority-quarantine", filepath.Join(root, "authority-quarantine"),
+		"--native-quarantine", filepath.Join(root, "native-quarantine"),
+		"--destination-engine", "hashicorp-raft", "--destination-version", "1",
+		"--stop-command", stop, "--fence-command", string(command), "--start-command", string(command),
+		"--confirm-command", string(command), "--rollback-command", string(command),
+	}
+	return args
+}
+
+func TestMigrationRolloutCLIParsesExplicitOperatorInputs(t *testing.T) {
+	command, err := json.Marshal([]string{os.Args[0], "-test.run=^TestMigrationRolloutCommandHelper$"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c Command
+	if err := c.Init(migrationRolloutCLIArgs(t, string(command))...); err != nil {
+		t.Fatal(err)
+	}
+	if c.migrationRollout == nil || c.migrationRollout.action != "step" || c.migrationRollout.destinationVersion != 1 {
+		t.Fatalf("unexpected migration rollout command: %+v", c.migrationRollout)
+	}
+	if c.migrationRollout.timeout <= 0 || c.migrationRollout.destinationEngine != "hashicorp-raft" {
+		t.Fatalf("unexpected rollout defaults: %+v", c.migrationRollout)
+	}
+}
+
+func TestMigrationRolloutCLIRejectsShellCommand(t *testing.T) {
+	var c Command
+	if err := c.Init(migrationRolloutCLIArgs(t, `["sh","-c","true"]`)...); err != nil {
+		t.Fatal(err)
+	}
+	_, err := c.migrationRollout.newRollout()
+	if err == nil || !strings.Contains(err.Error(), "shell") {
+		t.Fatalf("shell command was accepted: %v", err)
+	}
+}
+
+func TestMigrationRolloutCLIReadsTOML(t *testing.T) {
+	root := t.TempDir()
+	command, err := json.Marshal([]string{os.Args[0], "-test.run=^TestMigrationRolloutCommandHelper$"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	quote := strconv.Quote
+	config := fmt.Sprintf("[cluster.migration_rollout]\n"+
+		"state = %s\n"+
+		"authority_source = %s\n"+
+		"authority_destination = %s\n"+
+		"native_manifest = %s\n"+
+		"native_destination = %s\n"+
+		"authority_quarantine = %s\n"+
+		"native_quarantine = %s\n"+
+		"destination_engine = %s\n"+
+		"destination_version = 1\n"+
+		"stop_command = %s\n"+
+		"fence_command = %s\n"+
+		"start_command = %s\n"+
+		"confirm_command = %s\n"+
+		"rollback_command = %s\n"+
+		"timeout = %s\n",
+		quote(filepath.Join(root, "rollout.json")), quote(filepath.Join(root, "authority-source")),
+		quote(filepath.Join(root, "authority-destination")), quote(filepath.Join(root, "native-migration.json")),
+		quote(filepath.Join(root, "native-destination")), quote(filepath.Join(root, "authority-quarantine")),
+		quote(filepath.Join(root, "native-quarantine")), quote("hashicorp-raft"),
+		quote(string(command)), quote(string(command)), quote(string(command)), quote(string(command)), quote(string(command)), quote("2s"))
+	configPath := filepath.Join(root, "config.toml")
+	if err := os.WriteFile(configPath, []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var c Command
+	if err := c.Init("migration-rollout", "step", "--config", configPath); err != nil {
+		t.Fatal(err)
+	}
+	if c.migrationRollout == nil || c.migrationRollout.timeout != 2*time.Second || c.migrationRollout.destinationEngine != "hashicorp-raft" {
+		t.Fatalf("TOML values were not applied: %+v", c.migrationRollout)
+	}
+}

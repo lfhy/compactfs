@@ -1,5 +1,11 @@
 # docs：使用说明与实测证据
 
+2026-11-25 [Migration rollout CLI](migration-rollout-cli-20261125.md) 记录
+`cpfs server migration-rollout step|rollback` 对 durable coordinator 的直接组装：路径、目标
+engine/version、五个 JSON argv 和 timeout 可从 CLI 或 `[cluster.migration_rollout]` TOML 提供；输出
+只含状态 identity/phase/done/proof digest，不输出凭据。CLI 不拥有服务生命周期，不能把本机测试写成
+跨物理机或掉电切换证据。
+
 2026-11-25 [Durable migration rollout controller](migration-rollout-controller-20261125.md) 记录
 `cmd/cluster` 的 operator-owned rollout：持久化每个外部 stop/fence/start/confirm 意图，重启复用同一
 migration ID，target/rollback 均要求 canonical proof，并在 serving 前重新跑 bundle preflight。它不提供

@@ -307,3 +307,6 @@ executor 仍是两个 operator-owned 阶段，尚无统一停机/fence/target-be
 4. `utils/raft` 的有界 InstallSnapshot transport/core primitive 已完成并通过三节点 HTTP/TCP 与 race：空盘/落后 follower、generation 替换、损坏/超限/取消/丢失 ACK 重试、幂等、snapshot 非投票/非 Append ACK 及安装后提交。`b927ef3` 后的崩溃复核又覆盖 commit 不回退、envelope/bbolt 发布窗口、restore 失败重启、staging 丢弃后 offset 0 重启和精确有界内存读取。下一步只在生产启动接线具备 fresh native cut 后，把该 operation 接到真实 Meta follower 并按 RPC 消息上限启用；自动 WAL compaction/日志压缩仍需最后单独启用；显式 admin 入口已默认关闭接入。
 5. Data PUT 鉴权过期后的有界自动重签已实现（403+`unauthenticated`，每副本一次、三路共享一次 `direct.renew_object`），并有 direct/proxy 真实 httptest 回归；下一步把过期注入放进三进程/跨 leader 场景，补上传期间 heartbeat，并推进跨 leader 物理 orphan GC；验证旧 binary 读取 v2 journal 的 fail-closed 和升级前备份回滚。
 6. 阵列八种布局的真实 Local 可变对象竞争、独立子进程锁竞争、Repair/Delete 复活回归，以及 crash 残留锁的显式离线 inspect/条件 remove 已完成，见 [验证](../../docs/array-multiwriter-lock-validation.md)。离线命令不会探测 owner 活性，也不 fence 仍在运行的旧 writer；下一步补真实云 S3 条件删除能力探测、旧二进制/Afero 混跑负控矩阵、旧格式迁移与百万级基准，不得把当前锁外推为 TTL 自动接管或完整跨节点物理 GC。
+2026-11-25 rollout CLI 已接线但仍只执行 operator 提供的 lifecycle argv；下一步需在隔离环境用真实
+Meta/Auth stop/fence/start/confirm 命令演练重启续做，并把 proof/argv/state 原始件纳入迁移 runbook。之后
+再做真实三节点 Authority HashiCorp cutover；同机 helper/netns 不能替代跨物理机或掉电证据。

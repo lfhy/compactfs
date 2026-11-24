@@ -1,5 +1,11 @@
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
+2026-11-25 新增 durable operator rollout controller 及
+`cpfs server migration-rollout step|rollback` CLI：每次外部 stop/fence/start/confirm/rollback argv
+前持久化意图，target/rollback 要求 canonical proof，serving 前重新执行 bundle preflight。该接口让离线
+切换可执行且可重启续做，但不等于生产 HashiCorp 切换；真实三节点跨物理机、服务 fence/quiesce、配置发布、
+跨目录原子性和掉电证据仍未闭合。
+
 2026-11-25 `TestMetaHashiCorpNetworkIsolationNetNS` 在当前 HEAD `9694af8` 复跑通过（14.05s）：
 真实三 Meta/三 Data 产品进程、bridge/veth 隔离、少数派拒写、替代选主和同 state 追赶均重现；
 证据仍只属于同机 Linux network namespace，不升级跨物理机、掉电或生产迁移资格。

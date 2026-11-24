@@ -10,10 +10,16 @@ network namespace，通过 bridge/veth 进行 mTLS HashiCorp 选主、单 follow
 丢多数派、旧 leader 替代与同 state 重开追赶。Data 广播使用 bridge 地址，保证 Meta namespace
 内的健康/heartbeat 回连是真实可达路径；证据仍限同机内核网络，不扩展为跨物理机或掉电资格。
 
+`server migration-rollout step|rollback` 是 HashiCorp/native 切换的 operator CLI：它只组装
+`cmd/cluster.MigrationRollout`，从 CLI 或 `[cluster.migration_rollout]` TOML 读取 state、两套
+Authority/native 目录、quarantine、目标 engine/version 与五个 JSON direct argv，输出 durable phase/done。
+它不拥有服务进程，也不把现有 `server promote`/`auth promote` 当作 native migration；target/rollback proof、
+bundle preflight、旧 writer fence 和跨目录原子性边界由 rollout coordinator 保持。
+
 每空间 runtime 开启 1024 笔 Namespace RAM change journal，提供 files.ReadMetadataChanges；复制 authority 的 incarnation/epoch/term/activation 组成 MetadataCacheEpoch。构造失败关闭已接管资源；journal 仅作异步失效，不改变多数派、同步或备份边界。实际组装回归见 namespace_runtime_test.go，缓存限制见[说明](../../docs/metadata-client-cache.md)。
 
 继承[命令层约定](../AGENTS.md)。`New` 返回真实 `server` 命令；本包拥有
-init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/namespace-backup。
+init、meta/data/compress、旧 gateway、promote/supervise、migration-rollout、maintain、backup/namespace-backup。
 同一 namespace/authority/native 数据库的所有权集中在本包，不为 nested action 再拆生命周期。
 
 - `command.go` 绑定 flags 并组装；通用配置直接用顶级 `conf`。实际存储参数和构造复用

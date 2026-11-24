@@ -145,6 +145,10 @@ func TestMigrationRolloutPersistsPhasesAndProof(t *testing.T) {
 	if state.Phase != migrationRolloutPhaseServe || state.Proof.AcceptedWrites != 0 || state.ProofSHA256 == "" {
 		t.Fatalf("unexpected serving state=%+v", state)
 	}
+	status, statusExists, err := r.Status()
+	if err != nil || !statusExists || status.Phase != migrationRolloutPhaseServe || status.MigrationID != state.MigrationID {
+		t.Fatalf("unexpected rollout status exists=%t status=%+v err=%v", statusExists, status, err)
+	}
 	log, err := os.ReadFile(filepath.Join(filepath.Dir(cfg.StatePath), "commands.log"))
 	if err != nil {
 		t.Fatal(err)
