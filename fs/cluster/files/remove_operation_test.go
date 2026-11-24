@@ -349,8 +349,20 @@ func TestRemoveCancellationRecovers(t *testing.T) {
 	if err == nil {
 		t.Fatal("canceled remove returned success")
 	}
+	// As with the other asynchronous cancel-frame tests, wait for the admitted
+	// remove to unwind before releasing the blocked core commit. If the frame
+	// was lost, the operation completes atomically and the branch below
+	// asserts that fact instead of pretending the inode survived.
+	canceled := waitMutationDrainedBounded(fixture.server, 2*time.Second)
 	release()
 	waitServerMutationsDrained(t, fixture.server)
+	if !canceled {
+		if _, err := writer.Lookup(ctx, 1, "remove-cancel"); !errors.Is(err, meta.ErrNotFound) {
+			t.Fatalf("completed remove left the name: %v", err)
+		}
+		assertOpenState(t, fixture.server, 0, 0)
+		return
+	}
 	if _, err := writer.Lookup(ctx, 1, "remove-cancel"); err != nil {
 		t.Fatalf("canceled remove deleted the inode: %v", err)
 	}

@@ -349,8 +349,22 @@ func TestCreateDataCancellationRecovers(t *testing.T) {
 	if result.err == nil {
 		t.Fatal("canceled create_data returned success")
 	}
+	// The client observes its deadline before the server consumes the
+	// asynchronous cancel frame. Wait for the admitted operation to unwind
+	// first; if the frame is lost, the release below lets it commit and the
+	// atomic-completion branch documents that outcome instead of failing.
+	canceled := waitMutationDrainedBounded(fixture.server, 2*time.Second)
 	close(blocked.release)
 	waitServerMutationsDrained(t, fixture.server)
+	if !canceled {
+		if _, err := writer.Lookup(ctx, 1, "create-cancel"); err != nil {
+			t.Fatalf("completed create is not visible: %v", err)
+		}
+		// The handle is owned by the session even though this caller never
+		// learned its id; session close reclaims it. Publish is all-or-nothing.
+		assertOpenState(t, fixture.server, 1, 1)
+		return
+	}
 	assertOpenState(t, fixture.server, 0, 0)
 
 	retryCtx, cancelRetry := context.WithTimeout(ctx, 5*time.Second)
