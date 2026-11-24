@@ -247,8 +247,14 @@ func TestMetaHashiCorpNetworkIsolationRealProcess(t *testing.T) {
 	if followerAfter.Last != followerBefore.Last || followerAfter.Applied != followerBefore.Applied {
 		t.Fatalf("isolated HashiCorp follower advanced through blocked Raft relay: before=%+v after=%+v", followerBefore, followerAfter)
 	}
+	if err := hashicorpRelays[follower].WaitBlockedTraffic(5 * time.Second); err != nil {
+		t.Fatalf("isolated HashiCorp follower relay observed no rejected traffic: %v", err)
+	}
 	hashicorpRelays[follower].SetBlocked(false)
 	waitMetaRuntimeProcessApplied(t, ctx, "http://"+metaAddresses[follower], metaProcesses[follower], leaderStatus, clientHTTP)
+	if err := hashicorpRelays[follower].WaitAccepted(5 * time.Second); err != nil {
+		t.Fatalf("HashiCorp follower relay did not accept a new connection after restore: %v", err)
+	}
 
 	leader = waitMetaRuntimeLeader(t, ctx, metaAddresses, metaProcesses, clientHTTP)
 	for i := range hashicorpRelays {
@@ -306,6 +312,14 @@ func TestMetaHashiCorpNetworkIsolationRealProcess(t *testing.T) {
 	stop()
 	if !lostLeader {
 		t.Fatal("HashiCorp cluster retained an active leader after both peer relays were blocked")
+	}
+	for i := range hashicorpRelays {
+		if i == leader.index {
+			continue
+		}
+		if err := hashicorpRelays[i].WaitBlockedTraffic(5 * time.Second); err != nil {
+			t.Fatalf("blocked HashiCorp peer relay %d observed no rejected traffic: %v", i, err)
+		}
 	}
 	if minorityErr == nil {
 		t.Fatal("HashiCorp leader acknowledged CreateData without a majority")

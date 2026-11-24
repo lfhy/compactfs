@@ -8,7 +8,8 @@ mTLS listener；证书、CA、pin、group/generation 和角色 JSON 都由生产
 故障序列是：
 
 1. 写入并读回基线文件；阻断一个 follower 的 HashiCorp relay，确认其 PID 存活且 applied watermark 不推进，另外两
-   个 voter 继续提交；恢复 relay 后确认 follower 追赶。
+   个 voter 继续提交；同时要求 relay 观察到实际拒绝的连接尝试。恢复 relay 后要求同一 relay 接受新连接，再确认
+   follower 追赶。
 2. 阻断两个 peer relay，等待所有 Meta 失去 active leader，再对保留的 HTTP endpoint 发起写入；Create/Write/Sync
    必须失败。恢复 relay 后终止旧 leader，剩余 voter 选出新 leader；随后用同一 state、同一 relay 地址重开旧
    Meta，确认 native domain 重建、committed tail 追赶，并读写全部已提交文件。

@@ -543,14 +543,16 @@ type metaPartitionRelay struct {
 	backend  string
 	dial     func(string) (net.Conn, error)
 
-	mu       sync.Mutex
-	blocked  bool
-	closed   bool
-	conns    map[net.Conn]struct{}
-	accepted int
-	bytesIn  int64
-	bytesOut int64
-	waiters  []chan struct{}
+	mu              sync.Mutex
+	blocked         bool
+	closed          bool
+	conns           map[net.Conn]struct{}
+	accepted        int
+	blockedAttempts int
+	bytesIn         int64
+	bytesOut        int64
+	waiters         []chan struct{}
+	blockedWaiters  []chan struct{}
 }
 
 func newMetaPartitionRelay(t *testing.T, backend string) *metaPartitionRelay {
@@ -578,7 +580,17 @@ func (r *metaPartitionRelay) acceptLoop() {
 
 func (r *metaPartitionRelay) handle(external net.Conn) {
 	r.mu.Lock()
-	if r.closed || r.blocked {
+	if r.closed {
+		r.mu.Unlock()
+		_ = external.Close()
+		return
+	}
+	if r.blocked {
+		r.blockedAttempts++
+		for _, waiter := range r.blockedWaiters {
+			close(waiter)
+		}
+		r.blockedWaiters = nil
 		r.mu.Unlock()
 		_ = external.Close()
 		return
@@ -596,7 +608,18 @@ func (r *metaPartitionRelay) handle(external net.Conn) {
 		return
 	}
 	r.mu.Lock()
-	if r.closed || r.blocked {
+	if r.closed {
+		r.mu.Unlock()
+		_ = external.Close()
+		_ = internal.Close()
+		return
+	}
+	if r.blocked {
+		r.blockedAttempts++
+		for _, waiter := range r.blockedWaiters {
+			close(waiter)
+		}
+		r.blockedWaiters = nil
 		r.mu.Unlock()
 		_ = external.Close()
 		_ = internal.Close()
@@ -652,7 +675,7 @@ func (r *metaPartitionRelay) SetBlocked(blocked bool) {
 		// Existing connections were closed by the isolation. Reset the traffic
 		// counters so WaitTraffic proves new post-restore traffic rather than
 		// reusing pre-partition bytes.
-		r.accepted, r.bytesIn, r.bytesOut = 0, 0, 0
+		r.accepted, r.blockedAttempts, r.bytesIn, r.bytesOut = 0, 0, 0, 0
 	}
 }
 
@@ -674,6 +697,44 @@ func (r *metaPartitionRelay) WaitTraffic(timeout time.Duration) error {
 		}
 	}
 	return errors.New("no bidirectional relay traffic observed")
+}
+
+func (r *metaPartitionRelay) WaitAccepted(timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		r.mu.Lock()
+		if r.accepted > 0 {
+			r.mu.Unlock()
+			return nil
+		}
+		waiter := make(chan struct{})
+		r.waiters = append(r.waiters, waiter)
+		r.mu.Unlock()
+		select {
+		case <-waiter:
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	return errors.New("no relay connection accepted")
+}
+
+func (r *metaPartitionRelay) WaitBlockedTraffic(timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		r.mu.Lock()
+		if r.blockedAttempts > 0 {
+			r.mu.Unlock()
+			return nil
+		}
+		waiter := make(chan struct{})
+		r.blockedWaiters = append(r.blockedWaiters, waiter)
+		r.mu.Unlock()
+		select {
+		case <-waiter:
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	return errors.New("no blocked relay traffic observed")
 }
 
 func (r *metaPartitionRelay) Close() {
