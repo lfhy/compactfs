@@ -148,6 +148,8 @@ func TestMetaHashiCorpNetworkIsolationRealProcess(t *testing.T) {
 		processes = append(processes, p)
 		return p
 	}
+	metaProcesses := make([]*metaRestartProcess, 3)
+	metaArgs := make([][]string, 3)
 	for i := range metaInternal {
 		name := fmt.Sprintf("meta-%d", i+1)
 		state := filepath.Join(root, name)
@@ -162,20 +164,22 @@ func TestMetaHashiCorpNetworkIsolationRealProcess(t *testing.T) {
 			"--hashicorp-private-key-file", tlsFixture.keyFiles[i], "--hashicorp-server-name", "127.0.0.1",
 			"--hashicorp-members", strings.Join(hashicorpMembers, ","), "--hashicorp-peer-certificates", strings.Join(hashicorpPins, ","),
 		}
-		start(name, args...)
+		metaArgs[i] = args
+		metaProcesses[i] = start(name, args...)
 	}
+	dataProcesses := make([]*metaRestartProcess, 3)
 	for i := range dataAddresses {
 		name := fmt.Sprintf("data-%d", i+1)
-		start(name, "server", "data", "-c", emptyConfig, "--cluster-config", filepath.Join(credentials, name+".json"),
+		dataProcesses[i] = start(name, "server", "data", "-c", emptyConfig, "--cluster-config", filepath.Join(credentials, name+".json"),
 			"--listen", dataAddresses[i], "--advertise", "http://"+dataAddresses[i], "--directory", filepath.Join(root, name),
 			"--heartbeat", "100ms", "--request-timeout", "30s", "--meta-server", "http://"+metaAddresses[0])
 	}
 	for i := range dataAddresses {
-		waitMetaRestartProcessHealth(t, ctx, "http://"+dataAddresses[i], processes[3+i])
+		waitMetaRestartProcessHealth(t, ctx, "http://"+dataAddresses[i], dataProcesses[i])
 	}
 	clientHTTP := &http.Client{Transport: metaRestartTransport(), Timeout: 2 * time.Second}
 	defer clientHTTP.CloseIdleConnections()
-	leader := waitMetaRuntimeLeader(t, ctx, metaAddresses, processes[:3], clientHTTP)
+	leader := waitMetaRuntimeLeader(t, ctx, metaAddresses, metaProcesses, clientHTTP)
 	identity := load("client")
 	dial := func(endpoint string) *clusterfs.Client {
 		t.Helper()
@@ -220,8 +224,8 @@ func TestMetaHashiCorpNetworkIsolationRealProcess(t *testing.T) {
 		follower = (follower + 1) % 3
 	}
 	hashicorpRelays[follower].SetBlocked(true)
-	if processes[follower].hasExited() {
-		t.Fatalf("isolated HashiCorp follower exited: %v", processes[follower].exitError())
+	if metaProcesses[follower].hasExited() {
+		t.Fatalf("isolated HashiCorp follower exited: %v", metaProcesses[follower].exitError())
 	}
 	followerBefore, err := readMetaRuntimeStatus(ctx, "http://"+metaAddresses[follower], clientHTTP)
 	if err != nil {
@@ -244,9 +248,9 @@ func TestMetaHashiCorpNetworkIsolationRealProcess(t *testing.T) {
 		t.Fatalf("isolated HashiCorp follower advanced through blocked Raft relay: before=%+v after=%+v", followerBefore, followerAfter)
 	}
 	hashicorpRelays[follower].SetBlocked(false)
-	waitMetaRuntimeProcessApplied(t, ctx, "http://"+metaAddresses[follower], processes[follower], leaderStatus, clientHTTP)
+	waitMetaRuntimeProcessApplied(t, ctx, "http://"+metaAddresses[follower], metaProcesses[follower], leaderStatus, clientHTTP)
 
-	leader = waitMetaRuntimeLeader(t, ctx, metaAddresses, processes[:3], clientHTTP)
+	leader = waitMetaRuntimeLeader(t, ctx, metaAddresses, metaProcesses, clientHTTP)
 	for i := range hashicorpRelays {
 		if i == leader.index {
 			continue
@@ -311,12 +315,15 @@ func TestMetaHashiCorpNetworkIsolationRealProcess(t *testing.T) {
 	}
 
 	oldLeader := leader.index
-	processes[oldLeader].terminate(t)
-	processes[oldLeader] = nil
-	newLeader := waitMetaRuntimeLeader(t, ctx, metaAddresses, processes[:3], clientHTTP)
+	metaProcesses[oldLeader].terminate(t)
+	metaProcesses[oldLeader] = nil
+	newLeader := waitMetaRuntimeLeader(t, ctx, metaAddresses, metaProcesses, clientHTTP)
 	if newLeader.index == oldLeader {
 		t.Fatalf("old HashiCorp leader remained selected after termination: %+v", newLeader.status)
 	}
+	restarted := start(fmt.Sprintf("meta-%d-restarted", oldLeader+1), metaArgs[oldLeader]...)
+	metaProcesses[oldLeader] = restarted
+	waitMetaRuntimeProcessApplied(t, ctx, "http://"+metaAddresses[oldLeader], restarted, newLeader.status, clientHTTP)
 	client = dial("")
 	after := metaRestartPayload("hashicorp process after failover", 1<<15)
 	readMetaRestartFile(t, ctx, client, "baseline.bin", baseline)

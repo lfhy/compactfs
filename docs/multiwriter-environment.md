@@ -3,6 +3,7 @@
 ## 2026-11-24 环境增量
 
 - 2026-11-25 新增 `COMPACTFS_META_HASHICORP_PROCESS=1` 的独立进程 gate：三 Meta/三 Data 产品进程，HashiCorp mTLS 每成员使用自有 loopback TCP relay；HTTP endpoint 保持直连，单 follower relay 隔离、双 peer 无多数派、恢复选主和文件读写均在 disk4 隔离根运行。它是同机 Raft transport 证据，不替代 netns/跨物理机、整机网络或掉电资格；工作根默认 `/srv/compactfs-xfs/disk4`，可用 `CPFS_META_HASHICORP_PROCESS_WORK_ROOT` 指定 disk2/disk4。
+- 同一 gate 现会在新 leader 提交后终止旧 leader，再用相同 authority/native state 与相同 relay 地址重开旧 Meta，验证启动前 native domain 重建和 committed tail 追赶；仍不覆盖 native snapshot/migration、跨物理机或掉电。
 - `c354851` 的显式 `COMPACTFS_AUTHORITY_NETNS=1` 回归在本机 root 环境创建独有 bridge、三 veth 和三个 named netns：单 follower 接口 down 后多数派继续提交，双 follower down 时写入未确认，旧 leader 隔离后新 leader 提交并恢复追赶；独立 guardian 绑定测试 PID/starttime，正常与直接 SIGKILL 终止均无 netns/bridge 残留。该测试默认跳过，结果仅是同机 Linux 网络命名空间证据，不能替代跨物理机、交换机故障或掉电测试。
 - `4e959e1` 的 old/current verifier 新增 `--expected-current-commit/tree`，默认历史 formal 身份不变；当前 clean HEAD 的正式报告必须由操作者从同一 checkout 取得 Git object 后显式传入。当前未启动新的正式 benchmark，disk4 旧报告仍保持原始 `INCOMPLETE` 边界。
 

@@ -238,3 +238,69 @@ func TestHashiCorpStartRejectsFreshConsensusForExistingAuthorityHistory(t *testi
 		t.Fatalf("failed startup published HashiCorp state: %v", statErr)
 	}
 }
+
+func TestHashiCorpNativeReconcileRebuildsFreshDomainsAndPendingTail(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "authority")
+	first, err := Open(hashicorpMarkerConfig(t, directory))
+	if err != nil {
+		t.Fatal(err)
+	}
+	register := func(a *Authority, alpha, beta *raftFSMDomain) {
+		t.Helper()
+		for name, domain := range map[string]*raftFSMDomain{"alpha": alpha, "beta": beta} {
+			if err := a.Register(name, domain.apply); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.RegisterWatermark(name, domain.watermark); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	alpha, beta := &raftFSMDomain{}, &raftFSMDomain{}
+	register(first, alpha, beta)
+	hooks, err := first.RaftFSMHooks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, log := range raftFSMCommandChain(t, first, 1, 1, []raftFSMStep{{"alpha", "one"}, {"beta", "two"}}) {
+		if _, err := raftFSMApply(t, hooks, log); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tailLog := raftFSMCommandLog(t, first, 3, 1, "alpha", "tail")
+	tail, err := DecodeCommand(tailLog.Data, first.cfg.MaxEntryBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tail.Decision = "commit"
+	if err := first.storeCommittedEntry(tail); err != nil {
+		t.Fatal(err)
+	}
+	if status := first.Status(); status.Applied != 2 || status.Committed != 3 || !status.Pending {
+		t.Fatalf("seed pending tail status=%+v", status)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := Open(hashicorpMarkerConfig(t, directory))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	freshAlpha, freshBeta := &raftFSMDomain{}, &raftFSMDomain{}
+	register(reopened, freshAlpha, freshBeta)
+	if err := reopened.reconcileHashiCorpNativeState(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if marker, value, applies := freshAlpha.state(); marker != 3 || value != "tail" || applies != 2 {
+		t.Fatalf("fresh alpha was not rebuilt through pending tail: marker=%d value=%q applies=%d", marker, value, applies)
+	}
+	if marker, value, applies := freshBeta.state(); marker != 2 || value != "two" || applies != 1 {
+		t.Fatalf("fresh beta was not rebuilt: marker=%d value=%q applies=%d", marker, value, applies)
+	}
+	status := reopened.Status()
+	if status.Last != 3 || status.Committed != 3 || status.Applied != 3 || status.Pending {
+		t.Fatalf("native reconcile left incomplete Authority status: %+v", status)
+	}
+}

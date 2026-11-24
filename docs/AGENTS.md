@@ -1,5 +1,9 @@
 # docs：使用说明与实测证据
 
+2026-11-25 [HashiCorp native domain restart recovery](authority-hashicorp-native-restart-20261125.md)
+记录无 native snapshot 的同状态 Meta 重启根因、启动前按 domain watermark 重建和真实独立进程
+回归；证据仍限同机 loopback，不扩展到跨物理机或掉电。
+
 2026-11-24 [Authority 写 barrier 优化实测](authority-write-barrier-20261124.md)记录
 `ce7d9ed`/`335460e` 去掉 weighted/HashiCorp 写事务前重复本地 barrier 后的真实 disk4
 current-only 1k 小矩阵；random_write/append/write 观察为 +8.69%/+6.85%/+9.83%，但仍是

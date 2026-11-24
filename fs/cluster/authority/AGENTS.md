@@ -1,5 +1,12 @@
 # authority：Meta/Auth共用应用WAL与准入门禁
 
+2026-11-25 更新（HashiCorp native 重启重建）：`StartHashiCorpRaft` 在打开上游 Raft 前按
+committed journal 顺序重建各 native domain 缺失的 applied 前缀；持久 namespace/placement
+watermark 可跳过，fresh writerlease 状态会重放旧 fence。`Committed>Applied` 的 tail 仍经
+`applyEntryTx` 同时推进 Authority 状态，最后重新核对 domain watermark；该路径不改卷格式、
+Raft WAL 或确认边界。无 snapshot 同状态重启和 pending tail 回归见
+[HashiCorp native restart](../../../docs/authority-hashicorp-native-restart-20261125.md)。
+
 2026-11-24 更新（提交应用事务）：weighted `applyWeighted` 与 HashiCorp `applyRaftEntryTx` 在 Raft command 已由 quorum 持久提交后，用 `storeCommittedEntry` 一次 bbolt transaction 同时写入 journal entry、decision 和 `Last/Committed/Pending`；native Apply 成功后才由第二次 transaction 推进 Applied/domain watermark（FSM 另含 raft watermark）。Apply 失败保留 `Committed>Applied`/`Pending=true`，重放按相同 hash/decision 重试，旧的 pending journal 仍由兼容分支处理。该优化只减少一次本机 writable transaction/fsync，不改变 Raft WAL、quorum、native Apply 或 RF3 确认边界；事务 ID 与失败重开重放回归见 [Authority committed apply transaction](../../../docs/authority-apply-transaction-20261124.md)。
 
 2026-11-24 更新（迁移清单）：Authority 目录改变共识引擎前必须有 canonical

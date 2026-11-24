@@ -10,7 +10,8 @@ mTLS listener；证书、CA、pin、group/generation 和角色 JSON 都由生产
 1. 写入并读回基线文件；阻断一个 follower 的 HashiCorp relay，确认其 PID 存活且 applied watermark 不推进，另外两
    个 voter 继续提交；恢复 relay 后确认 follower 追赶。
 2. 阻断两个 peer relay，等待所有 Meta 失去 active leader，再对保留的 HTTP endpoint 发起写入；Create/Write/Sync
-   必须失败。恢复 relay 后终止旧 leader，剩余 voter 选出新 leader 并读写全部已提交文件。
+   必须失败。恢复 relay 后终止旧 leader，剩余 voter 选出新 leader；随后用同一 state、同一 relay 地址重开旧
+   Meta，确认 native domain 重建、committed tail 追赶，并读写全部已提交文件。
 
 运行命令（测试数据根默认是 disk4，可用 `CPFS_META_HASHICORP_PROCESS_WORK_ROOT` 指定另一个 disk2/disk4 隔离目录）：
 
@@ -24,5 +25,4 @@ go test ./cmd/server -run '^TestMetaHashiCorpNetworkIsolationRealProcess$' -coun
 ```
 
 该 gate 是同机 loopback 上的独立 PID/TCP relay 证据；HTTP 控制面仍可达，不能把它写成整机网络分区、跨物理机、交换机
-故障或物理掉电证明。HashiCorp native snapshot/migration、成员动态变更、证书轮换和旧节点持久重启仍由其他 gate/ISSUES
-跟踪。
+故障或物理掉电证明。HashiCorp native snapshot/migration、成员动态变更和证书轮换仍由其他 gate/ISSUES 跟踪。

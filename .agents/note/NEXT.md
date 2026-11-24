@@ -1,4 +1,7 @@
-- 2026-11-25 `e90ddac` 已提交 HashiCorp Meta 独立进程 relay gate：下一步补同一 state/relay 的旧节点持久重启与 HashiCorp identity/FSM 追赶；
+- 2026-11-25 HashiCorp native 无 snapshot 同状态重启已修复并有 Authority/独立产品进程回归；下一步仍是 operator-owned
+native domain migration、离线 executor/回滚演练和真实端口/跨物理机隔离，不能把同机 relay gate 写成生产切换或掉电完成。
+
+- 2026-11-25 HashiCorp Meta 独立进程 relay gate 已含同一 state/relay 的旧节点持久重启、native domain 重建和 tail 追赶；
 不能把 HTTP 控制面直连的 Raft relay 结果升级为整机、跨物理机或掉电证据。
 
 - 2026-11-25 `6cdf1a1` native bundle 已独立提交并通过 cmd/cluster race、整仓 test/vet/build；下一步转向真实受控端口/网络隔离矩阵，仍需 operator 提供停机、旧 writer fence、target 未写入证明；bundle 不自动切换 Meta/Auth。

@@ -144,6 +144,9 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 	if err := a.validateHashiCorpDurableState(); err != nil {
 		return err
 	}
+	if err := a.reconcileHashiCorpNativeState(ctx); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Join(a.cfg.Directory, hashicorpStateDirName), 0o700); err != nil {
 		return fmt.Errorf("create HashiCorp state directory: %w", err)
 	}
@@ -224,6 +227,99 @@ func (a *Authority) validateHashiCorpDurableState() error {
 		if !info.Mode().IsRegular() {
 			return fmt.Errorf("HashiCorp Authority %s is %s, want regular file", path, info.Mode().Type())
 		}
+	}
+	return nil
+}
+
+// reconcileHashiCorpNativeState rebuilds native domains before the upstream
+// Raft node starts replaying its committed log. The Authority journal and FSM
+// watermark survive a process restart, while domains such as writerlease keep
+// their applied state in memory. Replaying only entries above the persisted
+// FSM watermark would therefore feed a later fence into an empty state
+// machine. Durable domains may skip entries at or below their own watermark;
+// a fresh or behind domain receives the missing prefix in sequence order.
+//
+// The caller must hold the Authority gate and must not have started a
+// consensus runtime. A committed tail beyond the persisted Applied prefix is
+// applied through applyEntryTx so the Authority status is repaired in the
+// same fail-closed path as ordinary FSM replay.
+func (a *Authority) reconcileHashiCorpNativeState(ctx context.Context) error {
+	a.raftApplyMu.Lock()
+	defer a.raftApplyMu.Unlock()
+	a.mu.RLock()
+	closed := a.closed
+	started := a.raft != nil || a.hashicorp != nil
+	domains := make(map[string]ApplyFunc, len(a.domains))
+	for domain, apply := range a.domains {
+		domains[domain] = apply
+	}
+	watermarks := make(map[string]func(context.Context) (uint64, error), len(a.watermarks))
+	for domain, read := range a.watermarks {
+		watermarks[domain] = read
+	}
+	a.mu.RUnlock()
+	if closed {
+		return ErrClosed
+	}
+	if started {
+		return errors.New("cannot reconcile native state after consensus starts")
+	}
+	status, _ := a.snapshotState()
+	if status.Committed < status.Applied || status.Committed > status.Last {
+		return ErrSequence
+	}
+	if status.Committed == 0 {
+		return nil
+	}
+	native := make(map[string]uint64, len(watermarks))
+	for domain, read := range watermarks {
+		sequence, err := read(ctx)
+		if err != nil {
+			return fmt.Errorf("read HashiCorp native watermark %q: %w", domain, err)
+		}
+		native[domain] = sequence
+	}
+	baseline := status.Applied
+	for sequence := uint64(1); sequence <= status.Committed; sequence++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		entry, err := a.getEntry(sequence)
+		if err != nil {
+			return fmt.Errorf("read HashiCorp journal sequence %d: %w", sequence, err)
+		}
+		if entry.Sequence != sequence || entry.Decision == "" {
+			return fmt.Errorf("%w: HashiCorp journal sequence %d is not decided", ErrSequence, sequence)
+		}
+		if sequence > baseline {
+			if err := a.applyEntryTx(ctx, entry, nil); err != nil {
+				return fmt.Errorf("replay HashiCorp committed tail sequence %d: %w", sequence, err)
+			}
+			continue
+		}
+		if entry.Decision != "commit" {
+			continue
+		}
+		if _, hasWatermark := watermarks[entry.Domain]; !hasWatermark {
+			// Legacy callers may register an in-memory domain without a
+			// watermark. Production Meta domains all register one and are
+			// checked below.
+			continue
+		}
+		if native[entry.Domain] >= sequence {
+			continue
+		}
+		apply := domains[entry.Domain]
+		if apply == nil {
+			return fmt.Errorf("authority domain %q not registered", entry.Domain)
+		}
+		if err := apply(ctx, entry.Sequence, entry.Payload); err != nil {
+			return fmt.Errorf("replay HashiCorp native domain %q at sequence %d: %w", entry.Domain, sequence, err)
+		}
+		native[entry.Domain] = sequence
+	}
+	if err := a.validateWatermarks(ctx); err != nil {
+		return fmt.Errorf("validate HashiCorp native replay: %w", err)
 	}
 	return nil
 }

@@ -1,5 +1,9 @@
 # cmd/server：分布式存储服务命令
 
+2026-11-25 更新：HashiCorp 独立进程 relay gate 现在在旧 leader 终止、新 leader 提交后，使用
+原 authority/native state 与原 relay 地址重开旧 Meta，验证启动前 native domain 重建和 committed
+tail 追赶；Meta HTTP endpoint 仍仅作直连控制面，结果不代表跨机/掉电资格。
+
 每空间 runtime 开启 1024 笔 Namespace RAM change journal，提供 files.ReadMetadataChanges；复制 authority 的 incarnation/epoch/term/activation 组成 MetadataCacheEpoch。构造失败关闭已接管资源；journal 仅作异步失效，不改变多数派、同步或备份边界。实际组装回归见 namespace_runtime_test.go，缓存限制见[说明](../../docs/metadata-client-cache.md)。
 
 继承[命令层约定](../AGENTS.md)。`New` 返回真实 `server` 命令；本包拥有

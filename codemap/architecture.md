@@ -2,6 +2,11 @@
 
 Authority 的 weighted/HashiCorp FSM 在共识 command 已由 quorum 持久提交后，用一次 bbolt transaction 写入 journal entry、decision 与 `Last/Committed/Pending`，native Apply 成功后再以第二次 transaction 推进 Applied/domain（及 HashiCorp FSM watermark）。Apply 失败保持 `Committed>Applied`，重放按相同 hash/decision 重试；这只减少一次本机 fsync，不改变 Raft WAL 或确认边界。详见 [Authority committed apply transaction](../docs/authority-apply-transaction-20261124.md)。
 
+HashiCorp `StartHashiCorpRaft` 在上游 Raft 打开前按 committed journal 和各 native domain watermark
+重建缺失的进程内状态；fresh writerlease 因而不会因持久 FSM 水位跳过旧 fence。`Committed>Applied`
+tail 仍通过 `applyEntryTx` 修复并重新校验全部 domain watermark。真实同状态 Meta 重启回归见
+[HashiCorp native restart](../docs/authority-hashicorp-native-restart-20261125.md)。
+
 Authority 目录的共识引擎切换由 canonical `authority-migration.json` 门禁：清单绑定源 marker、稳定 cut（含 head hash）、cut digest 与目的 engine，数据库还必须带 `authority-migration-v1/applied` stamp；没有清单返回 `ErrMigrationRequired`，数据库未转换返回 `ErrMigrationPending`，cut/stamp 不符返回 `ErrMigrationMismatch`，满足后才原子替换 `authority-engine.json`。HashiCorp runtime 可作为目的 engine 打开独立 `hashicorp/` 状态；`ExecuteAuthorityMigration` 以独立 destination staging 生成 authority DB/stamp，`RollbackAuthorityMigration` 保留原目录并 quarantine destination，但两者不自动复制 native domain 或 weighted `raft/` journal，回归测试固定 sibling native files 原样保留。Linux 下另有显式 opt-in 的 netns/veth 多数派测试，默认不启用且只证明同机隔离。见[迁移清单](../docs/authority-migration-manifest-20261124.md)。
 
 MigrationCut 的 `Last/Committed/Applied` 与 `head_hash` 绑定严格互相约束：空 cut 不带 hash，非空 cut 必须带完整 64 位小写 hash；迁移 ID 和 source digest 在此门禁后才可接受，避免只绑定水位而遗漏 journal 前缀。
@@ -35,7 +40,8 @@ Authority 根目录另有 canonical `authority-engine.json`，把 `authority.db`
 
 `TestMetaHashiCorpNetworkIsolationRealProcess` 把每个 Meta 的 HashiCorp mTLS static member address 指向独立的
 owned relay，Meta HTTP endpoint 保持直连作为控制面。独立产品进程覆盖单 follower Raft relay 隔离、多数派提交、
-追赶、双 peer relay 丢失后的 active/mutation 门禁和旧 leader 终止后的替代选主；它只证明同机 transport relay，
+追赶、双 peer relay 丢失后的 active/mutation 门禁、旧 leader 终止后的替代选主，以及同 state/relay 重开旧 Meta
+后的 native domain 重建与 tail 追赶；它只证明同机 transport relay，
 不覆盖 Meta/Auth native domain 停机迁移、跨物理机网络或掉电。
 
 Authority 另有 `RaftFSMHooks()`，把同一应用日志接到 `utils/hashicorpraft` 的 Apply/Capture/Restore：命令复用 canonical codec 与 weighted 相同的 epoch/hash 校验，`authority.db` 的 `authority-raft-fsm-v1` 水位与 applied-prefix 同事务推进，同 index 同内容幂等、换内容 fail closed；Capture 输出 `CPFSAIM1`，Restore 先恢复 native participant 再单事务替换 cut 并要求 index 不回退。该适配已由显式 `StartHashiCorpRaft` API 接线，并由 Meta/Auth 的 cluster JSON/TOML/CLI 组装调用；默认启动仍 weighted，native domain copy 和生产 rollout 尚未完成。设计、测试与缺口见[Authority FSM](../docs/authority-fsm-20261124.md)及[HashiCorp 运行时](../docs/authority-hashicorp-engine-20261124.md)。
