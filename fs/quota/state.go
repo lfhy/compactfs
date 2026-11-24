@@ -20,6 +20,11 @@ type State struct {
 	used           int64
 	sizes          map[uint64]int64
 	pendingCreates map[uint64]int64
+	// epoch advances on every accounting mutation. A reconcile derived from a
+	// namespace snapshot may only be published if no mutation happened between
+	// taking the epoch and applying the snapshot; otherwise the snapshot is
+	// stale and applying it would lose a grow, create or removal.
+	epoch uint64
 }
 
 // NewState initializes quota accounting from the current namespace. Zero means unlimited.
@@ -58,11 +63,14 @@ func (q *State) BeginCreate(inode uint64, size int64) error {
 		q.pendingCreates = make(map[uint64]int64)
 	}
 	q.pendingCreates[inode] = size
+	q.epoch++
 	return nil
 }
 
 // CommitCreate releases only the pending marker. The reservation has already
 // been represented in sizes since BeginCreate, so committed usage is unchanged.
+// The epoch still advances: a snapshot that omitted this inode was safe only
+// while the create was pending, and is stale once it is committed.
 func (q *State) CommitCreate(inode uint64) {
 	if q == nil {
 		return
@@ -70,6 +78,7 @@ func (q *State) CommitCreate(inode uint64) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	delete(q.pendingCreates, inode)
+	q.epoch++
 }
 
 // AbortCreate releases a reservation whose namespace transaction did not
@@ -87,6 +96,7 @@ func (q *State) AbortCreate(inode uint64) {
 	q.used -= q.sizes[inode]
 	delete(q.sizes, inode)
 	delete(q.pendingCreates, inode)
+	q.epoch++
 }
 
 func (q *State) Grow(inode uint64, size int64) error {
@@ -104,6 +114,7 @@ func (q *State) Grow(inode uint64, size int64) error {
 	}
 	q.sizes[inode] = size
 	q.used += size - old
+	q.epoch++
 	return nil
 }
 
@@ -119,6 +130,7 @@ func (q *State) Set(inode uint64, size int64) error {
 	}
 	q.sizes[inode] = size
 	q.used += size - old
+	q.epoch++
 	return nil
 }
 
@@ -133,19 +145,65 @@ func (q *State) Remove(inode uint64) {
 	delete(q.pendingCreates, inode)
 }
 
+// Epoch reports the accounting generation. Callers capture it before building a
+// namespace snapshot and pass it to ReconcileIfUnchanged, so an accounting
+// mutation that lands during the scan cannot be overwritten by stale data.
+func (q *State) Epoch() uint64 {
+	if q == nil {
+		return 0
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.epoch
+}
+
+// Reconcile replaces accounting with snapshot unconditionally. It is reserved
+// for callers that already exclude concurrent accounting mutations; the
+// production reconcile path uses ReconcileIfUnchanged.
 func (q *State) Reconcile(snapshot meta.Snapshot) {
 	if q == nil {
 		return
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	q.reconcileLocked(snapshot)
+}
+
+// ReconcileIfUnchanged applies snapshot only when no accounting mutation
+// happened since epoch was observed. A stale snapshot is rejected and the
+// caller keeps the current usage, which may over-count but never loses an
+// accepted grow, create or removal.
+func (q *State) ReconcileIfUnchanged(snapshot meta.Snapshot, epoch uint64) bool {
+	if q == nil {
+		return true
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.epoch != epoch {
+		return false
+	}
+	q.reconcileLocked(snapshot)
+	return true
+}
+
+func (q *State) reconcileLocked(snapshot meta.Snapshot) {
 	q.used = 0
 	next := make(map[uint64]int64)
 	for inode, entry := range snapshot.Entries {
-		if entry.Kind == meta.KindFile {
-			next[inode] = entry.Size
-			q.used += entry.Size
+		if entry.Kind != meta.KindFile {
+			continue
 		}
+		size := entry.Size
+		// A grow is accounted before its namespace transaction commits, so a
+		// snapshot can lag an accepted size. Never lower an entry below the
+		// currently accounted size: over-counting is conservative and the next
+		// reconcile after the commit converges. Shrinks and removals already
+		// update the map before this point, so they still reduce usage.
+		if current := q.sizes[inode]; current > size {
+			size = current
+		}
+		next[inode] = size
+		q.used += size
 	}
 	// A snapshot can race a create after admission but before RAM publication.
 	// Preserve each pending create's current target (including any growth that
@@ -164,6 +222,7 @@ func (q *State) Reconcile(snapshot meta.Snapshot) {
 		q.used += current
 	}
 	q.sizes = next
+	q.epoch++
 }
 
 func (q *State) LimitBytes() int64 {

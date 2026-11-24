@@ -99,11 +99,21 @@ func (f *FileSystem) Format() fsformat.Volume { return f.format }
 // reconcileQuota requires the quota barrier exclusively so a snapshot captured
 // for loss recovery cannot overwrite a successful create that commits while the
 // snapshot is being built. Create admission takes the read side from reservation
-// through publication; ordinary reads and writes do not take this lock.
+// through publication; ordinary writes grow usage without that lock, so the
+// snapshot is published only if the accounting epoch did not move while it was
+// being built. A stale attempt is discarded and retried; if writers keep moving
+// the epoch, the current (possibly over-counted) usage is kept instead of
+// publishing a snapshot that could lose an accepted grow.
 func (f *FileSystem) reconcileQuota() {
 	f.quotaSync.Lock()
 	defer f.quotaSync.Unlock()
-	f.quota.Reconcile(f.namespace.Snapshot())
+	for attempt := 0; attempt < 3; attempt++ {
+		epoch := f.quota.Epoch()
+		snapshot := f.namespace.Snapshot()
+		if f.quota.ReconcileIfUnchanged(snapshot, epoch) {
+			return
+		}
+	}
 }
 
 // New applies shared options, validates the resulting config and starts the
