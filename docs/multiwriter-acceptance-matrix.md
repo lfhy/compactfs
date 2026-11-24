@@ -70,6 +70,19 @@
 | 23 | 无已知严重数据一致性问题 | 不能签收 | 已有锁、fencing、CAS、候选校验和 fail-closed 修复 | ISSUES 仍记录旧 Writer/Afero 绕过、无在线 Array takeover、有界陈旧缓存、跨重启时钟等边界 |
 | 24 | 未完成能力明确标记 | 真实 | 本矩阵与 [ISSUES](../.agents/note/ISSUES.md)逐项列出能力边界；Native 块层文档明确区分 fsync EIO、`drop_writes` payload 丢失与物理掉电/torn write；f978 cap1m 明确是 metadata 基数而非数据量；[old/current 3×3](old-singlewriter-formal-3x3-incomplete-20261123.md)明确 verifier `INCOMPLETE`，不把 producer PASS 文案当资格 | 仍需把数据写 pprof、合格旧版单 Writer 对照和兼容 smoke 的结果回填；old/current 诊断数值、Native 六次、evidence 与两机 PASS 均不是全部故障组合或物理掉电证据 |
 
+## 2026-11-24 current-HEAD 1M 复测（`709218d`）
+
+clean detached `709218debca4916d73b470385917202c41bae884`、单共享宿主 loopback、1 Gateway + 1 Auth + 3 Meta voter + 3 RF3 Local Data，运行 53m47s、`success=true`，拥有 110 个进程且 `still_running_owned=[]`、8 个动态端口全部释放：
+
+| Stage | 并发 | 操作 | 失败 | 速率 | P50 / P95 / P99 |
+|---|---:|---:|---:|---:|---|
+| Seed（setup-only） | 32 | 1,000,000 files | 0 | 429.873 files/s | 73,739 / 83,043 / 103,253 µs |
+| Lookup | 32 | 1,000,000 | 0 | 3,559.473 ops/s | 9,039 / 9,784 / 10,590 µs |
+| Stat | 32 | 1,000,000 | 0 | 1,761.788 ops/s | 18,437 / 19,566 / 21,179 µs |
+| List | 1 | 1,000,000 entries（3,908 页） | 0 | 72,250 entries/s | 3,564 / 3,708 / 4,520 µs/page |
+
+同 inode 两个独立进程各写 16 MiB 不同范围、第三方 SHA-256 校验通过。1M 是 **namespace cardinality**（零字节普通文件），不是 1M 字节或 1M 数据对象；seed 是 setup-only，不含 1M write/append/sync/chunk/snapshot/open，也不含 RAID/EC、SIGKILL/分区/掉电或旧单 Writer 对照。独立 auditor 20 项检查 `status=pass`（stock verifier 只支持 evidence profile，故本次为 run-specific 只读 auditor）。二进制无 `vcs.revision` stamp（linked worktree），provenance 依赖同 tree 重建二进制逐字节相同。详见[资格报告](multiwriter-cap1m-709218d-qualification.md)与[精简 JSON](multiwriter-cap1m-709218d-qualification.json)。
+
 ## 最短收口顺序
 
 1. `98a6f1c` 的三节点 local-only 三轮已 PASS，cleanup、open-handle、全断网恢复和 SIGKILL leader 已回填；后续代码变化触及这些路径时必须从新干净提交重跑，不能回填本轮结果。
