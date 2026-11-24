@@ -1,5 +1,6 @@
 # 当前阶段
 
+- 2026-11-24 HashiCorp consensus 校验修正：HashiCorp 静态成员不再被 weighted 的 `Weight/Priority` 约束，仍要求 generic member 集与静态成员集一一对应、身份与 endpoint 唯一；weighted 旧校验保持不变。配置测试覆盖零权重/优先级的 HashiCorp 成员。
 - 2026-11-24 迁移清单文档已同步 HashiCorp runtime 现状：`hashicorp-raft/v1` 可作为目的 engine 记录，但离线 executor 仍需复制 native domain、创建独立 `hashicorp/` 状态并写入 applied stamp；weighted `raft/` 不会被隐式转换。
 
 - 2026-11-24 old/current verifier 已参数化矩阵形状（本次提交）：`verify-old-singlewriter-formal.py` 从 final report 的 `configuration.rounds/scales` 读取 1..10 轮、1..1,000,000 非重复 scale，动态校验 pair/raw/aggregate/storage/work 数量；默认仍为 3×(1k,10k,100k)，固定 current/legacy commit、拓扑、阶段序列和清理门禁不变。静态 fixture 新增 2×(1k,10k) 完整验证及非法矩阵拒绝；未运行真实 benchmark，历史 3×3 `INCOMPLETE` 结论不变。

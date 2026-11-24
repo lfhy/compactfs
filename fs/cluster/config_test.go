@@ -103,6 +103,12 @@ func TestHashicorpConsensusValidation(t *testing.T) {
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("valid HashiCorp consensus config rejected: %v", err)
 	}
+	withoutWeightedFields := hashicorpConsensusConfigForTest()
+	withoutWeightedFields.Consensus.Members[0].Weight = 0
+	withoutWeightedFields.Consensus.Members[0].Priority = 0
+	if err := withoutWeightedFields.Validate(); err != nil {
+		t.Fatalf("HashiCorp config should not require weighted voter fields: %v", err)
+	}
 	for name, mutate := range map[string]func(*Config){
 		"unknown engine":                 func(c *Config) { c.Consensus.Engine = "other" },
 		"weighted with hashicorp fields": func(c *Config) { c.Consensus.Engine = "weighted-raft" },

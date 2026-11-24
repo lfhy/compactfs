@@ -113,18 +113,21 @@ func (c Config) validateConsensus() error {
 	}
 	seen := map[string]bool{}
 	endpoints := map[string]bool{}
+	weighted := engine == "weighted-raft"
 	var total, eligible uint64
 	for _, m := range g.Members {
-		if m.ID == "" || seen[m.ID] || endpoints[m.Endpoint] || m.Weight > 1_000_000 || m.Priority > 10_000 || m.Weight == 0 && m.Priority != 0 {
-			return errors.New("invalid or duplicate weighted Raft member")
+		if m.ID == "" || seen[m.ID] || endpoints[m.Endpoint] || weighted && (m.Weight > 1_000_000 || m.Priority > 10_000 || m.Weight == 0 && m.Priority != 0) {
+			return errors.New("invalid or duplicate Raft member")
 		}
 		if err := validConsensusEndpoint(m.Endpoint); err != nil {
 			return err
 		}
 		seen[m.ID], endpoints[m.Endpoint] = true, true
-		total += m.Weight
-		if m.Priority > 0 {
-			eligible += m.Weight
+		if weighted {
+			total += m.Weight
+			if m.Priority > 0 {
+				eligible += m.Weight
+			}
 		}
 		found := false
 		for ak, identity := range c.Identities {
@@ -144,8 +147,8 @@ func (c Config) validateConsensus() error {
 			return fmt.Errorf("missing authenticated Raft member %s", m.ID)
 		}
 	}
-	if !seen[c.ReplicaID] || total == 0 || eligible == 0 {
-		return errors.New("weighted Raft requires local membership, voters and an eligible candidate")
+	if !seen[c.ReplicaID] || weighted && (total == 0 || eligible == 0) {
+		return errors.New("Raft requires local membership, voters and an eligible candidate")
 	}
 	return nil
 }

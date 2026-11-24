@@ -26,7 +26,7 @@
 
 验证基础包：`CGO_ENABLED=0 GOWORK=off go test ./fs/cluster`；整个目录族用 `go test ./fs/cluster/...`。生命周期、并发与取消追加相应包的 `CGO_ENABLED=1 GOWORK=off go test -race`。
 
-- Consensus配置只定义固定成员/物理身份/权重/优先级，不在共识层按meta/auth角色分支；typed服务组装状态机与RPC身份。MetaServers只是发现种子。Region是网络区域标签，不能用于授权；带服务路径的HTTP(S)地址允许Gateway定向复制。Consensus.Generation用于新组灾备发现，STS AuthEpoch/incarnation另管业务票据。
+- Consensus配置只定义固定成员/物理身份；weighted engine 使用权重/优先级，HashiCorp engine 使用独立静态成员地址与 TLS pin，不在共识层按meta/auth角色分支；typed服务组装状态机与RPC身份。MetaServers只是发现种子。Region是网络区域标签，不能用于授权；带服务路径的HTTP(S)地址允许Gateway定向复制。Consensus.Generation用于新组灾备发现，STS AuthEpoch/incarnation另管业务票据。
 
 - PersistentGate 持久保存 epoch/incarnation，只有带本节点用途密钥签名的更新才能前进；同 epoch 不换 incarnation，重启不回退。返回已签名的精确 ACK；切换后旧 STS 不再通过。
 
