@@ -437,6 +437,9 @@ func validateNativeCut(cut NativeMigrationCut) error {
 	if cut.Applied > cut.Committed || cut.Committed > cut.Last {
 		return fmt.Errorf("%w: inconsistent Authority cut watermarks", ErrNativeMigration)
 	}
+	if cut.Applied != cut.Committed || cut.Committed != cut.Last {
+		return fmt.Errorf("%w: Authority cut must be stable (last=%d committed=%d applied=%d)", ErrNativeMigration, cut.Last, cut.Committed, cut.Applied)
+	}
 	if cut.Last == 0 {
 		if cut.HeadHash != "" {
 			return fmt.Errorf("%w: empty Authority cut must not carry a head hash", ErrNativeMigration)

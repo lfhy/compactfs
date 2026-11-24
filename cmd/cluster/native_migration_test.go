@@ -176,3 +176,29 @@ func TestNativeMigrationRejectsTamperedSourceAndManifest(t *testing.T) {
 		t.Fatalf("duplicate manifest field was accepted: %v", err)
 	}
 }
+
+func TestNativeMigrationRejectsUnstableAuthorityCut(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "source")
+	if err := os.Mkdir(source, 0700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(source, "state.db")
+	if err := os.WriteFile(file, []byte("state"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		cut  NativeMigrationCut
+	}{
+		{name: "pending", cut: func() NativeMigrationCut { cut := testNativeCut(); cut.Applied--; return cut }()},
+		{name: "uncommitted", cut: func() NativeMigrationCut { cut := testNativeCut(); cut.Last++; return cut }()},
+	}
+	for _, tc := range cases {
+		_, err := PlanNativeMigration(filepath.Join(source, "native-"+tc.name+".json"), tc.cut,
+			[]NativeMigrationDomainSpec{{Name: "state", SourcePath: file, Target: "state.db"}}, time.Now())
+		if !errors.Is(err, ErrNativeMigration) {
+			t.Fatalf("unstable %s cut was accepted: %v", tc.name, err)
+		}
+	}
+}
