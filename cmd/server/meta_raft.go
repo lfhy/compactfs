@@ -24,6 +24,7 @@ import (
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/replica"
 	"github.com/lfhy/compactfs/utils"
+	"github.com/lfhy/compactfs/utils/raft"
 )
 
 // MetaServer owns one physical Meta replica. Consensus never selects a service
@@ -101,16 +102,25 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	if err != nil {
 		return err
 	}
-	if err = clusterruntime.InstallBootstrap(cfg, paths.Authority); err != nil {
-		return err
+	if !clusterruntime.UsesHashicorpConsensus(cfg) {
+		if err = clusterruntime.InstallBootstrap(cfg, paths.Authority); err != nil {
+			return err
+		}
 	}
-	raftCfg, closeTransport, err := clusterruntime.RuntimeConfig(cfg, "/v1/control", endpoint)
-	if err != nil {
-		return err
+	var raftCfg raft.Config
+	closeTransport := func() error { return nil }
+	if !clusterruntime.UsesHashicorpConsensus(cfg) {
+		raftCfg, closeTransport, err = clusterruntime.RuntimeConfig(cfg, "/v1/control", endpoint)
+		if err != nil {
+			return err
+		}
 	}
 	defer func() { result = errors.Join(result, closeTransport()) }()
 
-	authorityCfg := clusterruntime.AuthorityConfig(cfg, paths.Authority)
+	authorityCfg, err := clusterruntime.AuthorityConfigChecked(cfg, paths.Authority)
+	if err != nil {
+		return err
+	}
 	authority, err := cm.Open(authorityCfg)
 	if err != nil {
 		return err
@@ -122,7 +132,10 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			result = errors.Join(result, closeAuthority())
 		}
 	}()
-	pendingStartup, err := prepareMetaSnapshotStartup(ctx, authority, authorityCfg, raftCfg, selection, paths.Index)
+	var pendingStartup *preparedMetaSnapshotStartup
+	if !clusterruntime.UsesHashicorpConsensus(cfg) {
+		pendingStartup, err = prepareMetaSnapshotStartup(ctx, authority, authorityCfg, raftCfg, selection, paths.Index)
+	}
 	if err != nil {
 		return err
 	}
@@ -342,14 +355,21 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			result = errors.Join(result, serveErr)
 		}
 	}()
-	if err := authority.StartWeightedRaft(life, raftCfg, func(ctx context.Context, _ cm.Status) error {
+	activate := func(ctx context.Context, _ cm.Status) error {
 		// Every eligible Data node has already acknowledged its persistent gate
 		// in node.register. Missing nodes do not block repair onto healthy spares.
 		if len(storageMembers(registry, cfg)) < clusterstore.Replicas {
 			return clusterstore.ErrInsufficientNodes
 		}
 		return nil
-	}); err != nil {
+	}
+	var startErr error
+	if clusterruntime.UsesHashicorpConsensus(cfg) {
+		startErr = authority.StartHashiCorpRaft(life, activate)
+	} else {
+		startErr = authority.StartWeightedRaft(life, raftCfg, activate)
+	}
+	if err := startErr; err != nil {
 		if _, marked := authority.SnapshotRestartRequired(); marked {
 			// A restart marker before Start returns means the startup base was
 			// not materialized. Do not let its wrapped diagnostic enter the

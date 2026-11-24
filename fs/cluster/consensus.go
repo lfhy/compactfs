@@ -6,14 +6,39 @@ import (
 	"net/url"
 )
 
-// ConsensusConfig is immutable for the lifetime of a weighted Raft group.
-// Discovery supplies routes; this explicit membership supplies voting power.
+// ConsensusConfig is immutable for the lifetime of a consensus group.
+// Discovery supplies routes; this explicit membership supplies voting power
+// and, for HashiCorp Raft, the static transport identity.
 type ConsensusConfig struct {
-	Version       int               `json:"version"`
-	GroupID       string            `json:"group_id"`
-	Generation    uint64            `json:"generation"`
-	Members       []ConsensusMember `json:"members"`
-	BootstrapFile string            `json:"bootstrap_file,omitempty"`
+	Version       int                       `json:"version"`
+	GroupID       string                    `json:"group_id"`
+	Generation    uint64                    `json:"generation"`
+	Members       []ConsensusMember         `json:"members"`
+	BootstrapFile string                    `json:"bootstrap_file,omitempty"`
+	Engine        string                    `json:"engine,omitempty"`
+	Hashicorp     *HashicorpConsensusConfig `json:"hashicorp,omitempty"`
+}
+
+// HashicorpConsensusConfig is the deployment identity needed to open the
+// optional hashicorp-raft Authority engine. Certificate material stays out of
+// the cluster identity file; the paths and leaf pins are resolved by the
+// command-layer assembler immediately before Authority.Open.
+type HashicorpConsensusConfig struct {
+	GroupID          string                     `json:"group_id"`
+	Generation       uint64                     `json:"generation"`
+	Bind             string                     `json:"bind"`
+	Advertise        string                     `json:"advertise"`
+	Members          []HashicorpConsensusMember `json:"members"`
+	CAFile           string                     `json:"ca_file"`
+	CertificateFile  string                     `json:"certificate_file"`
+	PrivateKeyFile   string                     `json:"private_key_file"`
+	ServerName       string                     `json:"server_name"`
+	PeerCertificates map[string]string          `json:"peer_certificates"`
+}
+
+type HashicorpConsensusMember struct {
+	ID      string `json:"id"`
+	Address string `json:"address"`
 }
 
 type ConsensusMember struct {
@@ -37,8 +62,47 @@ func (c Config) validateConsensus() error {
 	if g.Version != 1 || g.GroupID == "" || len(g.Members) > 31 {
 		return errors.New("invalid weighted Raft group")
 	}
+	engine := g.Engine
+	if engine == "" {
+		engine = "weighted-raft"
+	}
+	switch engine {
+	case "weighted-raft":
+		if g.Hashicorp != nil {
+			return errors.New("weighted Raft cannot include HashiCorp configuration")
+		}
+	case "hashicorp-raft":
+		h := g.Hashicorp
+		if h == nil || h.GroupID != g.GroupID || h.Generation != g.Generation || h.Bind == "" || h.Advertise == "" || h.CAFile == "" || h.CertificateFile == "" || h.PrivateKeyFile == "" || h.ServerName == "" {
+			return errors.New("HashiCorp Raft requires matching group, addresses and TLS files")
+		}
+		if len(h.Members) == 0 || len(h.Members) != len(g.Members) {
+			return errors.New("HashiCorp Raft static members must match the consensus group")
+		}
+		seen := map[string]bool{}
+		addresses := map[string]bool{}
+		for _, member := range h.Members {
+			if member.ID == "" || member.Address == "" || seen[member.ID] || addresses[member.Address] {
+				return errors.New("invalid or duplicate HashiCorp Raft member")
+			}
+			seen[member.ID], addresses[member.Address] = true, true
+			if _, ok := h.PeerCertificates[member.ID]; !ok {
+				return fmt.Errorf("missing HashiCorp certificate pin for %s", member.ID)
+			}
+		}
+		if !seen[c.ReplicaID] {
+			return errors.New("HashiCorp Raft requires local static membership")
+		}
+		for _, member := range g.Members {
+			if !seen[member.ID] {
+				return fmt.Errorf("HashiCorp members omit consensus member %s", member.ID)
+			}
+		}
+	default:
+		return fmt.Errorf("unsupported consensus engine %q", g.Engine)
+	}
 	if c.ReplicaID == "" || c.ReplicaAccessKeyID == "" || len(c.ReplicaSecretAccessKey) < 32 {
-		return errors.New("weighted Raft requires a physical replica identity")
+		return errors.New("Raft requires a physical replica identity")
 	}
 	if len(g.Members) == 0 {
 		own, ok := c.Identities[c.ReplicaAccessKeyID]

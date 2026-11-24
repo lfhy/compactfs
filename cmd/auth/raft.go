@@ -17,10 +17,11 @@ import (
 	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 	clustergateway "github.com/lfhy/compactfs/fs/cluster/gateway"
+	"github.com/lfhy/compactfs/utils/raft"
 )
 
-// AuthServer assembles an independent, weighted-consensus Auth service. Its
-// physical replica identity and election terms do not change STS generations.
+// AuthServer assembles an independent Auth service. Its physical replica
+// identity and election terms do not change STS generations.
 type AuthServer struct {
 	Identity           cluster.Config
 	StatePath          string
@@ -68,7 +69,11 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 	if directory == "" {
 		directory = s.StatePath + ".authority"
 	}
-	authority, err := cm.Open(clusterruntime.AuthorityConfig(cfg, directory))
+	authorityCfg, err := clusterruntime.AuthorityConfigChecked(cfg, directory)
+	if err != nil {
+		return err
+	}
+	authority, err := cm.Open(authorityCfg)
 	if err != nil {
 		return err
 	}
@@ -100,9 +105,13 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 	if err := registerAuthAuthority(authority, auth); err != nil {
 		return err
 	}
-	raftConfig, closeTransport, err := clusterruntime.RuntimeConfig(cfg, clusterauth.ControlPath, address)
-	if err != nil {
-		return err
+	var raftConfig raft.Config
+	closeTransport := func() error { return nil }
+	if !clusterruntime.UsesHashicorpConsensus(cfg) {
+		raftConfig, closeTransport, err = clusterruntime.RuntimeConfig(cfg, clusterauth.ControlPath, address)
+		if err != nil {
+			return err
+		}
 	}
 	defer closeTransport()
 	mux := http.NewServeMux()
@@ -121,16 +130,25 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 	done := make(chan error, 1)
 	go func() { done <- clusterruntime.ServeListener(life, listener, mux); cancel() }()
 	defer func() { cancel(); result = errors.Join(result, <-done) }()
-	if err := clusterruntime.InstallBootstrap(cfg, directory); err != nil {
-		return err
+	if !clusterruntime.UsesHashicorpConsensus(cfg) {
+		if err := clusterruntime.InstallBootstrap(cfg, directory); err != nil {
+			return err
+		}
 	}
-	if err := authority.StartWeightedRaft(life, raftConfig, func(ctx context.Context, _ cm.Status) error {
+	activate := func(ctx context.Context, _ cm.Status) error {
 		seed, err := auth.ReplicationSeed(ctx)
 		if err != nil {
 			return err
 		}
 		return authority.Bootstrap(ctx, "auth", seed)
-	}); err != nil {
+	}
+	var startErr error
+	if clusterruntime.UsesHashicorpConsensus(cfg) {
+		startErr = authority.StartHashiCorpRaft(life, activate)
+	} else {
+		startErr = authority.StartWeightedRaft(life, raftConfig, activate)
+	}
+	if err := startErr; err != nil {
 		return err
 	}
 	stopGateway := clusterruntime.RegisterGatewayDynamic(life, s.Gateway, s.MeshKey, func() clustergateway.Registration {

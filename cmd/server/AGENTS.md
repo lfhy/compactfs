@@ -52,7 +52,9 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
   只有 durable Raft anchor/hard state 与独立 `InspectSnapshotForConfig` 完整验证通过后，本机 journal 不可验证才
   关闭临时 Authority、调用 `InstallSnapshotBase` 重建 destination NodeID 的 base、重开并逐字段核对安装后的 cut，
   之后才处理 native 域。跨 NodeID 只允许走这条 base 重写路径；payload、Raft cut 或身份任一未验证均 fail closed。
-  namespace 用 `meta.CheckNamespaceSnapshot` 绑定 applied/Bytes/SHA256。placement 从已认证/已提交 payload 的
+  namespace 用 `meta.CheckNamespaceSnapshot` 绑定 applied/Bytes/SHA256。显式 `consensus.engine=hashicorp-raft`
+  仍先完成全部 namespace/placement/writerlease participant 注册并调用 HashiCorp 激活回调；HashiCorp 自己恢复
+  其快照/WAL，weighted pending-cut 安装门禁不被绕过。placement 从已认证/已提交 payload 的
   只读 `CheckSnapshot` 取得 source `format/storage-identity`，从现有 final target 或缺失时 Open 将初始化的
   `clusterstore/v1:`+规范化 final path 独立取得 local identity；`InstallSnapshot` 显式接收 source/local 双身份，
   最终 target 由 `VerifySnapshotRebase` 重新绑定完整源 Bytes/SHA256、local identity、applied 与仅排除 identity 的

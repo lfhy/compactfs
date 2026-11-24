@@ -4,7 +4,41 @@
 `hashicorp-raft/v1` engine 标识、可在 marker 门禁下打开的 Authority 目录、
 mutual-TLS 静态成员运行时，以及三独立 OS 进程的选主、提交、`SIGKILL`、
 重启重放和负控证据。生产 `cmd/server/meta` 与 Auth 的默认 engine **仍是
-`weighted-raft`**；本步没有改生产默认、CLI/TOML 或迁移执行器。
+`weighted-raft`**。本步还把显式 `consensus.engine=hashicorp-raft` 的 cluster JSON
+组装接入 Meta/Auth：启动前加载 CA、证书、私钥和静态成员证书 pin，构造
+`SecureTransport`，并选择 HashiCorp Authority 路径；默认仍是 weighted。TOML/CLI
+override、离线 migration executor 和回滚演练仍未完成。
+
+cluster JSON 中的共识段形状如下（证书文件路径可使用 `~`，相对路径按进程当前工作目录
+解析；证书 pin 是叶证书 DER 的小写 SHA-256 十六进制）：
+
+```json
+{
+  "consensus": {
+    "version": 1,
+    "group_id": "meta-authority",
+    "generation": 1,
+    "engine": "hashicorp-raft",
+    "members": [{"id": "meta-a", "endpoint": "https://meta-a:7410", "weight": 1, "priority": 1}],
+    "hashicorp": {
+      "group_id": "meta-authority",
+      "generation": 1,
+      "bind": "0.0.0.0:17410",
+      "advertise": "meta-a:17410",
+      "members": [{"id": "meta-a", "address": "meta-a:17410"}],
+      "ca_file": "/etc/compactfs/raft/ca.pem",
+      "certificate_file": "/etc/compactfs/raft/meta-a.pem",
+      "private_key_file": "/etc/compactfs/raft/meta-a.key",
+      "server_name": "compactfs-raft",
+      "peer_certificates": {"meta-a": "<leaf-sha256>"}
+    }
+  }
+}
+```
+
+`members` 的两份列表必须逐一对应，所有成员都要有 pin，且本节点的 `id` 与
+`advertise` 必须在静态成员中。配置校验和 TLS 文件读取发生在 Authority marker 发布前；
+缺文件、证书解析失败、CA 为空或 pin 不匹配都会 fail closed。
 
 ## 运行时结构
 

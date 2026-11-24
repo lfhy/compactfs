@@ -5,7 +5,9 @@
 配置直接使用顶级 `conf`，共享传输、服务租约及 Raft 材料使用 `cmd/cluster`。
 
 - `command.go` 绑定服务配置并选择实际单机/paired/固定加权运行时；`raft.go` 的
-  `AuthServer`持有具体运行参数。HTTP/复制接口先就绪，首条日志提交完整typed seed。
+  `AuthServer`持有具体运行参数。默认仍为 weighted；显式 cluster JSON 的
+  `consensus.engine=hashicorp-raft` 会先加载 pinned mutual-TLS，再启动 HashiCorp
+  Authority。HTTP/复制接口先就绪，首条日志提交完整typed seed。
   普通Lookup/Issue/Admin必须经过quorum屏障，发现租约发布当前物理ID/role/term及独立generation。
 - 持久身份库、不可变内存快照、身份变更与单调撤销feed属于 `fs/cluster/auth`。
   Auth领导term不改变STS签票代数。停机保持HTTP结束→Drain RPC→停止Raft Apply→关闭DB。

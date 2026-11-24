@@ -9,8 +9,12 @@
 - `gateway*.go` 负责地址、固定/动态服务租约；动态回调读取当前 role、term、generation。
   停止函数取消并 join 续租，发现结果不代替领导授权或 quorum 检查。
 - `raft.go` 组装 authenticated multiplexed RPC、authority 配置和一次性 bootstrap。
-  单次 quorum 请求取消不得关闭承载其他 RPC 的健康连接。bootstrap 成功安装、验证和
-  目录同步后才消费原文件；运行时丢盘不能凭旧初始材料恢复投票权。
+  默认仍使用 weighted Raft；显式 `consensus.engine=hashicorp-raft` 时，先读取
+  配置的 CA/证书/私钥和静态成员证书 pin，再构造 mutual-TLS `SecureTransport`，
+  由 Meta/Auth 选择 HashiCorp Authority 启动路径。单次 quorum 请求取消不得关闭承载
+  其他 RPC 的健康连接。weighted bootstrap 成功安装、验证和目录同步后才消费原文件；
+  HashiCorp 节点使用自己的静态成员/持久 bootstrap 围栏，运行时丢盘不能凭旧初始材料
+  恢复投票权。
 - `raft_materials.go`、`recovery.go` 生成真实离线配置与 Raft 材料；typed CLI 自行绑定
   可用参数，Auth 不暴露 Meta journal。新目录原子 NOREPLACE 发布，失败不修改源 DB。
   Meta journal 校验完整稳定水位及签票代数；每成员逐一构建，保留完整应用历史。

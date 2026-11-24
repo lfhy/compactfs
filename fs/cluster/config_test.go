@@ -71,6 +71,76 @@ func TestNamespaceCatalogAndRoleValidation(t *testing.T) {
 	}
 }
 
+func hashicorpConsensusConfigForTest() Config {
+	secret := strings.Repeat("r", 32)
+	endpoint := "https://127.0.0.1:7410"
+	return Config{
+		Version: ProtocolVersion, Role: "meta", ClusterID: "cluster", Incarnation: "one",
+		MetaNodeID: "meta-a", NodeID: "meta-a", MetaServer: endpoint,
+		ReplicaID: "meta-a", ReplicaAccessKeyID: "meta-a", ReplicaSecretAccessKey: secret,
+		Identities: map[string]Identity{
+			"meta-a": {Principal: "meta-a", SecretAccessKey: secret, Roles: []string{"meta"}},
+		},
+		NodeKeys: map[string]NodeKeys{
+			"meta-a": {TokenKey: strings.Repeat("t", 32), SecretKey: strings.Repeat("s", 32), ReceiptKey: strings.Repeat("q", 32)},
+		},
+		Consensus: &ConsensusConfig{
+			Version: 1, GroupID: "meta-group", Generation: 7,
+			Members: []ConsensusMember{{ID: "meta-a", Endpoint: endpoint, Weight: 1, Priority: 1}},
+			Engine:  "hashicorp-raft",
+			Hashicorp: &HashicorpConsensusConfig{
+				GroupID: "meta-group", Generation: 7, Bind: "127.0.0.1:17410", Advertise: "127.0.0.1:17410",
+				Members: []HashicorpConsensusMember{{ID: "meta-a", Address: "127.0.0.1:17410"}},
+				CAFile:  "/tmp/ca.pem", CertificateFile: "/tmp/meta-a.pem", PrivateKeyFile: "/tmp/meta-a.key", ServerName: "meta-a",
+				PeerCertificates: map[string]string{"meta-a": strings.Repeat("a", 64)},
+			},
+		},
+	}
+}
+
+func TestHashicorpConsensusValidation(t *testing.T) {
+	valid := hashicorpConsensusConfigForTest()
+	if err := valid.Validate(); err != nil {
+		t.Fatalf("valid HashiCorp consensus config rejected: %v", err)
+	}
+	for name, mutate := range map[string]func(*Config){
+		"unknown engine":                 func(c *Config) { c.Consensus.Engine = "other" },
+		"weighted with hashicorp fields": func(c *Config) { c.Consensus.Engine = "weighted-raft" },
+		"group mismatch":                 func(c *Config) { c.Consensus.Hashicorp.GroupID = "wrong" },
+		"missing pin":                    func(c *Config) { delete(c.Consensus.Hashicorp.PeerCertificates, "meta-a") },
+		"missing local member":           func(c *Config) { c.Consensus.Hashicorp.Members[0].ID = "meta-b" },
+		"duplicate address": func(c *Config) {
+			c.Consensus.Members = append(c.Consensus.Members, ConsensusMember{ID: "meta-b", Endpoint: "https://127.0.0.1:7411", Weight: 1, Priority: 1})
+			c.Consensus.Hashicorp.Members = append(c.Consensus.Hashicorp.Members, HashicorpConsensusMember{ID: "meta-b", Address: "127.0.0.1:17410"})
+			c.Consensus.Hashicorp.PeerCertificates["meta-b"] = strings.Repeat("b", 64)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			candidate := valid
+			candidate.Consensus = cloneConsensusForTest(valid.Consensus)
+			mutate(&candidate)
+			if err := candidate.Validate(); err == nil {
+				t.Fatal("unsafe HashiCorp consensus configuration accepted")
+			}
+		})
+	}
+}
+
+func cloneConsensusForTest(source *ConsensusConfig) *ConsensusConfig {
+	clone := *source
+	clone.Members = append([]ConsensusMember(nil), source.Members...)
+	if source.Hashicorp != nil {
+		h := *source.Hashicorp
+		h.Members = append([]HashicorpConsensusMember(nil), source.Hashicorp.Members...)
+		h.PeerCertificates = make(map[string]string, len(source.Hashicorp.PeerCertificates))
+		for id, pin := range source.Hashicorp.PeerCertificates {
+			h.PeerCertificates[id] = pin
+		}
+		clone.Hashicorp = &h
+	}
+	return &clone
+}
+
 func TestGrantOriginAKNamespaceAndRoles(t *testing.T) {
 	cfg := scopedConfig()
 	g := testGrant()

@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 Meta/Auth 已能从显式 cluster JSON 选择 HashiCorp Authority、加载 pinned mTLS 并调用 `StartHashiCorpRaft`；默认仍 weighted。下一独立步骤实现 offline migration executor：消费现有 `authority-migration.json`、校验 source cut/head hash、写入 destination applied stamp，完成 crash-safe rollback/retry 演练；随后再做真实端口隔离和跨物理机资格测试。TOML/CLI engine override、动态成员、证书轮换/吊销仍未提供。
+
 - 2026-11-24 HashiCorp Authority runtime API 已接线并完成定向/三进程 loopback 证据后，下一独立步骤是生产组装：给 `cmd/server` Meta 与 `cmd/auth` 增加显式 engine/TOML 配置、静态成员和 mTLS 证书 pin，启动时注册全部 namespace/placement/writerlease participants 并调用 `StartHashiCorpRaft`；保留 weighted 默认和 fail-closed 回滚。随后再实现离线 migration executor、applied stamp/回滚演练，以及真实网络隔离矩阵。测试 helper 不得代替 CLI 证据。
 
 - 2026-11-24 `/data1` 复核结论：不再有可自主回收的大块。下一步只有两类：停止 PID 2438337 后迁移 1.20 TB `datanext2`（disk4 尚有 2.9 TB），或与写入方协调 `tiered-vgpu` 的 stop-write；两者都需要服务所有者决定，不能由本仓库单方面处置。

@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 HashiCorp Authority 生产组装已接线（本步待提交）：`cluster.Config.Consensus` 新增显式 `engine=hashicorp-raft`、静态 HashiCorp 成员和证书文件/pin；`cmd/cluster.AuthorityConfigChecked` 在 marker 发布前读取 CA/证书/私钥并构造 `SecureTransport`。`cmd/server` Meta 与 `cmd/auth` 按该 engine 跳过 weighted bootstrap/RPC transport，完成全部既有 participant 注册后调用 `StartHashiCorpRaft`，空 engine 仍默认 weighted。新增配置校验与 mTLS 组装测试；当前仍无 TOML/CLI override、离线 migration executor/rollback、动态成员、跨物理机网络分区或物理掉电证据。
+
 - 2026-11-24 HashiCorp Authority runtime 接线已在本步主工作树实现（待本步提交）：`EngineHashiCorpRaft`/`HashicorpConfig` 通过目录 marker 门禁，`StartHashiCorpRaft` 打开独立 `<authority>/hashicorp` store，将既有 `RaftFSMHooks` 接入 Apply/Capture/Restore；`Transact`/`ViewBarrier` 使用 VerifyLeader + ReadBarrier + term-bound proposal，激活前复核 native watermark，FSM/Restore 失败 poison。新增 snapshot 启动旧 prefix 校验、静态成员 mTLS transport、错误分类和 Linux 三真实子进程选主、snapshot+tail、leader `SIGKILL`、重启追赶/stale-term/poison 回归；普通/race authority 与 hashicorpraft/raftstore 定向测试通过。mTLS 证书/指纹在 `Open` marker 发布前完成 Validate。生产 Meta/Auth 仍显式 weighted，CLI/TOML、离线 migration executor/rollback、动态 membership、跨物理机/网络分区和物理掉电未完成；不能把本步 loopback 证据称为生产切换。
 
 - 2026-11-24 `/data1` 用量已按源码级证据复核：2.05 TB 中 99.8% 是活动负载（`datanext2` S3 archive simulator 1.20 TB，PID 2438337 的配置把 `archive_root`/`state_db` 指到该目录；`tiered-vgpu` 838 GB，`native-sessions` 在 09:02 仍有写入），加上活动 `media-gateway`/`jcache*` 约 5.6 GB；221 个根级普通文件合计约 2 MiB，104 个 symlink 无 dangling。本轮未删除、未移动任何条目。回收 GB 级空间必须由服务所有者停服后跨盘迁移。见[用量复核](../../docs/data1-usage-audit-20261124.md)。

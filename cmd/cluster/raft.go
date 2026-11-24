@@ -2,7 +2,10 @@ package clusterruntime
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,12 +16,67 @@ import (
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 	"github.com/lfhy/compactfs/utils"
+	"github.com/lfhy/compactfs/utils/hashicorpraft"
 	"github.com/lfhy/compactfs/utils/raft"
 )
 
 // AuthorityConfig assembles the application WAL identity for fixed-member consensus.
 func AuthorityConfig(cfg cluster.Config, directory string) cm.Config {
-	return cm.Config{Directory: directory, ClusterID: cfg.ClusterID, NodeID: cfg.ReplicaID, PeerNodeID: "raft:" + cfg.Consensus.GroupID, Incarnation: cfg.Incarnation, Epoch: cfg.AuthEpoch, Role: cm.Follower, Engine: cm.EngineWeightedRaft, EngineVersion: cm.EngineVersionV1, Weighted: true, MaxEntryBytes: 32 << 20}
+	result, _ := AuthorityConfigChecked(cfg, directory)
+	return result
+}
+
+// AuthorityConfigChecked assembles the Authority identity and, for the
+// explicit HashiCorp engine, loads the configured mutual-TLS material before
+// Authority.Open can publish an engine marker.
+func AuthorityConfigChecked(cfg cluster.Config, directory string) (cm.Config, error) {
+	if cfg.Consensus == nil {
+		return cm.Config{}, errors.New("consensus membership required")
+	}
+	base := cm.Config{Directory: directory, ClusterID: cfg.ClusterID, NodeID: cfg.ReplicaID, PeerNodeID: "raft:" + cfg.Consensus.GroupID, Incarnation: cfg.Incarnation, Epoch: cfg.AuthEpoch, Role: cm.Follower, Engine: cm.EngineWeightedRaft, EngineVersion: cm.EngineVersionV1, Weighted: true, MaxEntryBytes: 32 << 20}
+	if cfg.Consensus.Engine == "" || cfg.Consensus.Engine == "weighted-raft" {
+		return base, nil
+	}
+	if cfg.Consensus.Engine != "hashicorp-raft" || cfg.Consensus.Hashicorp == nil {
+		return cm.Config{}, fmt.Errorf("unsupported consensus engine %q", cfg.Consensus.Engine)
+	}
+	h := cfg.Consensus.Hashicorp
+	certPEM, err := os.ReadFile(conf.ExpandUser(h.CertificateFile))
+	if err != nil {
+		return cm.Config{}, fmt.Errorf("read HashiCorp certificate: %w", err)
+	}
+	keyPEM, err := os.ReadFile(conf.ExpandUser(h.PrivateKeyFile))
+	if err != nil {
+		return cm.Config{}, fmt.Errorf("read HashiCorp private key: %w", err)
+	}
+	certificate, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		return cm.Config{}, fmt.Errorf("parse HashiCorp certificate: %w", err)
+	}
+	caPEM, err := os.ReadFile(conf.ExpandUser(h.CAFile))
+	if err != nil {
+		return cm.Config{}, fmt.Errorf("read HashiCorp CA: %w", err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(caPEM) {
+		return cm.Config{}, errors.New("HashiCorp CA file contains no certificates")
+	}
+	members := make([]hashicorpraft.Member, 0, len(h.Members))
+	for _, member := range h.Members {
+		members = append(members, hashicorpraft.Member{ID: member.ID, Address: member.Address})
+	}
+	pins := make(map[string]string, len(h.PeerCertificates))
+	for id, pin := range h.PeerCertificates {
+		pins[id] = pin
+	}
+	transport := &hashicorpraft.SecureTransport{Certificate: certificate, RootCAs: roots, ServerName: h.ServerName, PeerCertificates: pins}
+	base.Engine, base.Weighted = cm.EngineHashiCorpRaft, false
+	base.Hashicorp = &cm.HashicorpConfig{GroupID: h.GroupID, Generation: h.Generation, Bind: h.Bind, Advertise: h.Advertise, Members: members, Transport: transport}
+	return base, nil
+}
+
+func UsesHashicorpConsensus(cfg cluster.Config) bool {
+	return cfg.Consensus != nil && cfg.Consensus.Engine == "hashicorp-raft"
 }
 
 type weightedRPCPeer struct {

@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-24 Meta/Auth 已接入显式 cluster JSON 的 `hashicorp-raft` engine 分支：启动前加载 mTLS CA/证书/私钥与每成员 pin，注册 participants 后调用 `StartHashiCorpRaft`；空 engine 仍 weighted。TOML/CLI override 尚未实现，现有切换仍需要手工发布配置且没有 offline migration executor、applied stamp/rollback 演练；真实三进程证据仍是本机 loopback，不能外推跨物理机网络或掉电。
+
 - 2026-11-24 HashiCorp Authority 已从仅 adapter/FSM 进入显式 `StartHashiCorpRaft` API：engine marker、静态成员、mTLS、term barrier、snapshot/startup prefix、poison 和真实三子进程 loopback 证据已闭合；生产 Meta/Auth 仍 weighted，`cmd/server`/`cmd/auth` 没有 HashiCorp engine/TOML 启动接线，不能宣称生产切换。离线 migration executor、applied stamp/回滚编排、dynamic membership、证书轮换/吊销、跨物理机网络分区、物理掉电和 torn-write 仍未证实。
 
 - 2026-11-24 core `CreateFile` 的 `quotaSync → topologyMu` 死锁风险已关闭并提交 （`fix(core): take topology gate before quota barrier in create`）：固定为 `topologyMu → quotaSync`，与 reaper/写回链同向；gate 测试旧序负控 3.16 s 超时、新序 `-count=5` 通过。此前 durability review 提到的 write-growth 记账竞态已由 `903b366` 的 epoch + `max(snapshot,current)` 覆盖 `Grow`/`Set`/`Remove`；配额仍是单 core 进程内记账，没有跨节点共识。
