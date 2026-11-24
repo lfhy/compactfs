@@ -16,6 +16,11 @@ current-only 1k 小矩阵；random_write/append/write 观察为 +8.69%/+6.85%/+9
 2026-11-24 [Authority migration manifest](authority-migration-manifest-20261124.md)补充
 `source.last/head_hash` 的互斥形状门禁：非空 cut 缺 hash 与空 cut 带 hash 均 fail closed。
 
+2026-11-25 Authority migration stability gate：`PlanAuthorityMigration`、
+`ExecuteAuthorityMigration`、目标校验和 engine gate 都要求 `Pending=false` 且
+`Last==Committed==Applied`；pending tail 或规划后状态变化会 fail closed，避免把未完成
+native apply 带入切换。
+
 2026-11-25 [Native domain migration bundle](native-domain-migration-20261125.md)记录
 `cmd/cluster` 的离线 operator-owned 文件 bundle、源锁/SHA/普通文件门禁、原子 staging 发布和 rollback quarantine；
 它不替代 Authority/FSM 逻辑快照，也不自动切换生产服务。

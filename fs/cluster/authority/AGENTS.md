@@ -20,7 +20,9 @@ fail closed。`hashicorp-raft/v1` 已与真实 `StartHashiCorpRaft`、adapter �
 快照恢复同一提交开放；marker 仍只由 `Open` 的同一门禁发布，缺少 `HashicorpConfig`
 时不能重新打开。`ExecuteAuthorityMigration` 只创建独立 destination、写入 applied
 stamp 并保留 source；`RollbackAuthorityMigration` 把已准备 destination 原子移入
-quarantine，二者都不自动复制 native domain 或 weighted `raft/`。生产默认切换、第二次
+quarantine，二者都不自动复制 native domain 或 weighted `raft/`。Plan/Execute、目标校验和
+engine gate 还要求 `Pending=false` 且 `Last==Committed==Applied`，不会把 committed tail
+当作稳定 cut。生产默认切换、第二次
 迁移与跨主机目录仍不在本步。见[迁移清单](../../../docs/authority-migration-manifest-20261124.md)。
 
 迁移清单的 cut 绑定是闭合的：`Last==0` 时 `head_hash` 必须为空，`Last>0` 时必须为

@@ -24,6 +24,9 @@
 - 生产兼容要求保持 `Config.Weighted=true`、`StartWeightedRaft`、现有 bootstrap、
   默认配置和 `authority.raft` 不变；`CPFSAUS1` v2/legacy v1 与 raw Entry journal
   必须继续逐字节兼容。新引擎只能显式 opt-in，并使用 fresh group。
+- `PlanAuthorityMigration`、`ExecuteAuthorityMigration`、destination 校验和 engine gate
+  现在都要求稳定 cut：`Pending=false` 且 `Last==Committed==Applied`。规划时或执行前出现
+  committed tail 都会 fail closed，不能把未完成 native apply 当作迁移输入。
 
 2026-11-24 最小前置已实现：Authority 根目录 canonical `authority-engine.json` 与 HashiCorp
 `EnsureIdentity` 双向拒绝，并覆盖真实旧 bbolt 回填、snapshot/restore 入口和 Linux 子进程竞争。

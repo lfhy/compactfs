@@ -5,6 +5,9 @@ native domain migration、离线 executor/回滚演练和真实端口/跨物理�
 不能把 HTTP 控制面直连的 Raft relay 结果升级为整机、跨物理机或掉电证据。正常 HashiCorp 重启的对齐
 watermark 已走单次 head 校验快路径；下一步仍是 native migration executor 和真实网络隔离。
 
+- 2026-11-25 migration stability gate 已拒绝 pending/不稳定 cut；native domain bundle 与 Authority
+executor 仍是两个 operator-owned 阶段，尚无统一停机/fence/target-before-write 编排，生产切换不能宣称完成。
+
 - 2026-11-25 `6cdf1a1` native bundle 已独立提交并通过 cmd/cluster race、整仓 test/vet/build；下一步转向真实受控端口/网络隔离矩阵，仍需 operator 提供停机、旧 writer fence、target 未写入证明；bundle 不自动切换 Meta/Auth。
 - 2026-11-24 下一步先完成迁移清单 head-hash 形状门禁提交；随后再做 operator-owned native domain bundle/verify/rollback。Authority executor 继续只负责 authority.db，不反向导入 namespace/placement/writerlease。
 - 2026-11-24 Meta 命令层 HashiCorp gate 已补齐并通过普通/race：真实 `MetaServer.Run`、Gateway/Auth/Data 组装和 mTLS 选主/少数派拒绝/旧节点恢复已闭合。下一步仍是 operator-owned native domain copy 与停机 rollout、真实端口/跨物理机隔离；不能把同机 loopback gate 当生产切换或掉电资格。
