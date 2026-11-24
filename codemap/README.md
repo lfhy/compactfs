@@ -1,5 +1,9 @@
 # compactfs 项目地图
 
+2026-11-25 [Authority apply snapshot reuse A/B](../docs/authority-apply-status-snapshot-reuse-ab-20261125.md)
+绑定 `f16b165`/`121d3d2`、disk4 smoke 三件套 SHA 和 33 阶段零失败；写类差异在单轮噪声内，不能
+写成端到端性能资格。
+
 2026-11-25 [Authority apply snapshot reuse](../docs/authority-apply-status-snapshot-reuse-20261125.md)
 记录 serialized FSM apply 复用 journal watermark snapshot、duplicate replay 和提交后 map clone；只削
 本机 map/锁开销，bbolt/Raft/native/RF3 确认与卷格式不变，fresh A/B 待完成。

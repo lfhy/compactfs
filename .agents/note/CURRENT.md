@@ -1,3 +1,7 @@
+2026-11-25 `authority-apply-status-snapshot-reuse-ab-20261125.md`：`f16b165`→`121d3d2` disk4 smoke
+两侧 33 阶段成功、0 失败、owned 进程清零；write/randomwrite/append 差异在单轮噪声内，仅确认无回归，
+未形成端到端性能资格。
+
 2026-11-25 serialized FSM apply 已复用首个 `journalStatus()`：commit helper 返回 post-commit copy，
 native Apply/duplicate replay 直接使用；`DomainApplied` 写入前重新 clone，避免与 `Status()` 读共享 map。
 首版 race 负例已修复，authority 普通/race 通过；fresh A/B 待跑，不能预称端到端收益。

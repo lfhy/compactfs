@@ -1,8 +1,12 @@
 # docs：使用说明与实测证据
 
+2026-11-25 [Authority apply snapshot reuse A/B](authority-apply-status-snapshot-reuse-ab-20261125.md)
+记录 `f16b165` 与 `121d3d2` 的同参数 disk4 smoke：33 阶段、0 失败、owned 进程清零；写类差异在单轮
+噪声内，只保留无回归结论，不提供正式性能资格。
+
 2026-11-25 [Authority apply snapshot reuse](authority-apply-status-snapshot-reuse-20261125.md) 记录
 serialized apply 在 journal commit 到 native Apply 间复用持久水位快照，并在修改前 clone map 修复 race；
-确认边界不变，fresh disk4 A/B 待完成。
+确认边界不变，fresh disk4 A/B 只显示无回归，未形成端到端收益。
 
 2026-11-25 [Authority journal-status hot-path A/B](authority-journal-status-hotpath-ab-20261125.md)
 记录 `e46363c` 与含 `cf4c332` 的 clean current source 同参数 disk4 smoke：两侧 33 阶段、0 失败、

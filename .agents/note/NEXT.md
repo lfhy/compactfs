@@ -1,5 +1,9 @@
+2026-11-25 apply snapshot reuse 的普通/race、全仓门禁和 fresh disk4 A/B 已完成；结果为无回归、无可辨识
+端到端收益。下一步回到 HashiCorp rollout：目标 proof 必须绑定 durable quiesce/read-only token 和
+native/Authority stable cut，不能信任未认证 `/replicaz` 健康状态。
+
 2026-11-25 apply snapshot reuse 已实现并通过 authority 普通/race；下一步用 clean parent 与该提交
-跑 disk4 smoke A/B，核对完整 map/duplicate/replay 结果。无论结果如何，不能改变确认即持久边界。
+跑 disk4 smoke A/B，核对完整 map/duplicate/replay 结果；该步骤现已完成，原始报告只显示无回归。
 
 2026-11-25 `journalStatus()` fresh disk4 A/B 已完成：apply 动态 status-lock 优化无回归但未形成可辨识端到端
 收益。下一步先用受控 profile/计数拆分 Authority/Raft/RF3 confirmation 成本，再评估不改变确认边界

@@ -7,7 +7,8 @@ bbolt/Raft/native/RF3 确认边界；见 [apply snapshot reuse](../../../docs/au
 
 2026-11-25 FSM apply 水位快路径：`journalStatus()` 只复制持久 Authority state，不读取动态 Raft
 role/term/ready/active；`storeCommittedEntry`、`applyEntryTx`、weighted/HashiCorp apply replay
-使用该快路径，准入、选主、快照和诊断仍保留完整 `Status()`。不改变 bbolt/Raft/native/RF3 确认边界；
+使用该快路径，准入、选主、快照和诊断仍保留完整 `Status()`；fresh disk4 A/B 只确认无回归，未形成
+端到端收益。不改变 bbolt/Raft/native/RF3 确认边界；
 见 [journal status hot path](../../../docs/authority-journal-status-hotpath-20261125.md) 和
 [journal A/B](../../../docs/authority-journal-status-hotpath-ab-20261125.md)。
 
