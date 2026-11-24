@@ -1,0 +1,116 @@
+# CompactFS 分布式 Multi-Writer 内核交付报告（2026-11-24）
+
+本报告是阶段交付索引，事实以源码、提交、`docs/multiwriter-acceptance-matrix.md` 与
+`.agents/note/ISSUES.md` 为准。未通过项按原文保留，不用单元测试冒充跨节点/物理故障证据。
+
+## 1. 源码位置与构建
+
+- 仓库：`/root/compactfs`，分支 `main`，本报告对应 `daf23bd`。
+- 纯 Go：`CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .` 通过；
+  全仓 `go test -p=2 -count=1 ./...` 54 包 `ok`/0 FAIL；`go vet ./...` 通过；
+  `-race` 覆盖 `files`/`authority`/`hashicorpraft`/`meta`/`core`/`replica` 全部通过。
+- 单机模式、Afero/FUSE/NBD 导出与既有卷格式未改；新增能力都是可选路径。
+
+## 2. 本轮新增能力（提交）
+
+| 提交 | 行为 |
+|---|---|
+| `db0baf6` | `remove` 的真实 core 删除移出 `Server.mu`，短锁准入 + mutation pin |
+| `ed7da1f` | idle `sharedFile` 的 `CloseLocal` 移出状态锁，失败可重试、cache 保留 |
+| `34a57cb` | `unlink`（含 typed/CAS/PathCAS）与 idle close 移出状态锁 |
+| `a8e132b` | `rename_entry`（NoReplace/Exchange/双 CAS）移出状态锁，Exchange 单次 close |
+| `eda42d9` | inode 路径 `rename` 移出状态锁，源 `Sync` 保持到提交 |
+| `fa15c61` | Authority 根目录 `authority-engine.json` 目录所有权门禁（weighted/paired 双向拒绝） |
+| `280d33e` | `Authority.RaftFSMHooks()`：HashiCorp Raft 驱动既有状态机、持久水位、幂等/快照/恢复 |
+| `f0cc6cc` | mutual-TLS `raft.StreamLayer`，cluster/group/generation/epoch/成员证书指纹绑定 |
+| `492b1c6` | 修正异步 cancel frame 的测试时序假设（不改变 best-effort 取消语义） |
+| `9820b76` | 当前 HEAD 1M（namespace cardinality）资格报告 |
+| `5ec57cb`/`916459d` | 旧单 Writer vs 分布式 c=1 真实测量（非正式资格）与宿主重叠披露 |
+
+## 3. 接口（分布式）
+
+向后兼容的可选接口：`RenameEntryCAS`/`UnlinkEntryCAS`/`UnlinkEntryPathCAS`（`EntryVersion`
+token + 可选 ancestry）、`PutImmutable`/`GetImmutable`/`ReadRange`、writer-lease
+`Acquire/Renew/Release/Revoke/FenceAll/Validate`（Authority `writer-lease` domain）、
+`AuthoritySnapshotImage`（`CPFSAIM1`）、`Authority.RaftFSMHooks()`、
+`hashicorpraft.Options.SecureTransport`。原 Native/Afero/FUSE/NBD API 不变。
+
+## 4. 共识与多 Writer
+
+- 生产仍是仓库既有加权 Raft（单 Raft group），namespace/placement/writer-lease 同属 Authority；
+  HashiCorp adapter 已具备 engine 目录门禁、FSM hooks、认证传输，但**未接生产**，
+  缺 migration manifest 与切换演练。
+- 线性化点：元数据变更在 core 事务内提交；lease admission 与元数据提交共用 Authority gate，
+  新 term 先 `FenceAll` 再开放服务；旧 writer 的 `direct.commit` 因 admission 失败而无法发布。
+- 同文件不同范围由 lease 窗口并行，重叠范围确定性拒绝；Append 偏移在 Authority 内原子分配。
+- 单机锁边界：`open`/`create_data`/`remove`/`unlink`/`rename_entry`/`rename`/link/xattr/
+  handle-data 已移出 `Server.mu`；`direct.begin/append/commit`、session close 与 Store/Raft
+  提交仍保留原门禁（见 ISSUES）。
+
+## 5. Lease / Fencing
+
+持久 writer lease 存在 Authority 日志中，含 namespace/file/writer/session/handle/range/
+epoch/fence；精确撤销与选择器撤销都在同一 `Transact` prepare 内完成，无 TOCTOU。
+时钟使用 ratchet（wall + monotonic），后向校时不复活旧 lease；新 leader `FenceAll` 推进
+generation 并清空旧 token。详见 `docs/multiwriter-lease-validation.md`。
+
+## 6. RAID/EC、压缩、去重
+
+- Array 的所有布局共用“不可变分片 + 提交记录”，不存在原位 partial stripe 更新；跨实例
+  修改用 immutable 锁对象 fail closed。八布局真实多进程矩阵（`9c9b16d`）86 对象、
+  117,747,172 B 全 SHA 读回、丢成员 fail closed、repair 中读写、EC FUSE+direct 重叠。
+- 压缩/去重矩阵（`d23299d`）：raw/gzip/zstd 各一次，两 FUSE 客户端重复写后对象数/字节不变，
+  删除首引用后另一挂载完整读回。
+- 边界：无 generation/epoch 的在线 takeover、物理盘/掉电、跨机 S3、旧 Writer/Afero 互操作。
+
+## 7. 缓存一致性
+
+strict（TTL=0）双 FUSE 矩阵 49/49 required checks PASS：旧 FD 的外部写/truncate/扩展、
+rename/unlink/同名重建、双 writer append、不同/重叠窗口、完整 SHA 与稳定 stat。
+正 TTL 与内核租约可叠加近 2×TTL；本地 cached FUSE、Afero/NBD 跨导出页失效未实现。
+
+## 8. 持久化等级（实际语义）
+
+1. **Local Accepted**：数据/元数据进入本进程缓存，可丢。
+2. **Local Durable**：本地文件 `fsync`，可经崩溃恢复；`fsync local` 对应此级。
+3. **Backend Durable**：RF3 Data 持久 receipt + placement publish + 元数据提交，`fsync backend`
+   与有 writeback 时的 `compactfs sync` 等待此级。
+4. **Array Protected**：RAID/EC 分片与提交记录齐备，可在一/两个成员丢失时降级读。
+
+API 成功不等于物理介质/易失缓存掉电；Native 块层 `fsync EIO` 与 `drop_writes` 已有真实
+loop/dm/ext4 证据，仍不等同物理市电掉电或 torn write。
+
+## 9. 故障与崩溃恢复（证据边界）
+
+- 真实：Meta SIGKILL/重选、全链路断网恢复、authority-only 丢失、RF3 repair、open-handle
+  rename/unlink、VM guest 硬复位、Native checkpoint 目录 fsync EIO/`drop_writes`、Array
+  SIGKILL owner marker。
+- 未证：物理掉电/宿主重启/torn write/控制器缓存、Authority/Raft WAL 的块层四格真实矩阵、
+  跨物理机任意分区、RAID/EC 节点在线故障、旧 Writer 全组合。
+
+## 10. 百万级基准（真实）
+
+`709218d` clean detached、53m47s、`success=true`：seed 429.873 files/s、lookup
+3,559.473 ops/s、stat 1,761.788 ops/s、list 72,250 entries/s（c=32/32/32/1），全部零失败；
+1M 是命名空间基数（零字节文件），不是 1M 字节或 1M 数据对象。旧单 Writer 对比 1 轮
+1k/10k 测得 current write 55/54 ops/s、open 749/704、stat 1247/1304，legacy 高 1–3 个数量级；
+该对比被正式 verifier 拒绝（要求 3 轮 × 3 规模 + 固定 commit），只作瓶颈定位，不作正式资格。
+
+## 11. 未完成项（真实阻塞/待办）
+
+1. HashiCorp 生产切换：migration manifest、成员变更、证书签发/轮换/吊销、完整切换演练。
+2. 旧单 Writer 正式 3×3 资格：需要约 9.5 小时安静窗口；现 verifier 固定轮次/规模/commit。
+3. 物理掉电/torn write、跨物理机分区、RAID/EC 在线故障与多主机共享块盘 fencing。
+4. direct/session 路径的全局门禁与写吞吐（profile 显示 RF3 + 单 Raft group 是主瓶颈）。
+5. `/data1` 仍是活动负载为主：round f 回收 7.66 GiB/21,211 inode 后剩余 2.12 TB 由
+   `datanext2-s3-2t`（1.20 TB）与 `tiered-vgpu`（838 GB）占据，需要业务决策才能继续下降。
+
+## 12. 部署与运维
+
+单机：`cpfs setup/new/mkfs/mount`，默认 `~/.compactfs/config.toml`。
+集群：1 Gateway + 独立 Auth + 3 Meta voter（加权 Raft）+ 3 RF3 Data；严格 Meta 需
+`RequireDurableLeases`；新 term 自动 `FenceAll`。诊断用 `cpfs stat`/Unix socket 或显式
+`--pprof-listen`（仅回环）。升级前备份 Authority journal/snapshot 与 namespace DB；
+引擎目录有 `authority-engine.json` 门禁，混用 HashiCorp 状态会被拒绝。
+见 `docs/weighted-deployment.md`、`docs/distributed-operations.md`、`docs/multiwriter-environment.md`。
+

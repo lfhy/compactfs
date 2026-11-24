@@ -1,5 +1,13 @@
 # docs：使用说明与实测证据
 
+2026-11-24 [Multi-Writer 内核交付报告](multiwriter-final-report-20261124.md)汇总源码位置、本轮提交、分布式接口、共识/lease/RAID-EC/缓存/持久化等级、真实基准、未完成项与部署运维；它是索引，不是替代验收矩阵或 ISSUES 的签收书。
+
+2026-11-24 [cap1m `709218d` 资格](multiwriter-cap1m-709218d-qualification.md)记录当前 HEAD 1M 零字节文件的 seed/lookup/stat/list（429.873 files/s、3,559.473、1,761.788 ops/s、72,250 entries/s，0 失败）与独立 auditor 20 项 PASS；[旧单 Writer 对比](old-singlewriter-comparison-709218d.md)是 1 轮 1k/10k 的真实测量，被正式 verifier 拒绝，只作瓶颈定位。
+
+2026-11-24 [`/data1` round f](data1-cleanup-20261124f.md)以 scan→copy→verify→remove 迁移 5 个已停止旧测试根到 disk4 并发布兼容 symlink，回收 7.66 GiB、21,211 inode（26,170→4,959），活动负载与既有归档未动。
+
+2026-11-24 [Authority FSM](authority-fsm-20261124.md)让 HashiCorp Raft 通过 `Authority.RaftFSMHooks()` 驱动既有状态机，持久 raft 水位与幂等/快照/恢复门禁有真实 bbolt+`raft.Log` 回归；生产 Meta/Auth 仍未切换。
+
 2026-11-24 [HashiCorp Raft 认证 transport](hashicorp-raft-transport-20261124.md)给 adapter 增加可选 mutual-TLS stream layer：成员叶证书 SHA-256 钉住、hello 精确比较 cluster/group/generation/epoch、明文探测丢弃但监听继续；真实 TLS 三进程选主/leader `SIGKILL` 和同 CA 非成员入侵拒绝通过。生产 Meta/Auth 仍未切换，证书轮换/吊销、迁移 manifest 与跨主机攻击未覆盖。
 
 2026-11-24 [Authority engine 目录门禁](authority-engine-ownership-20261124.md)新增 canonical `authority-engine.json`、显式 `weighted-raft|paired-authority` v1 选择、真实旧 bbolt 回填和所有 Authority 根写入入口的失败前置检查；HashiCorp `EnsureIdentity` 反向拒绝 Authority marker/database。Linux 真实子进程覆盖 marker crash 窗口和两引擎目录竞争。weighted 仍是生产默认，HashiCorp FSM/transport/migration manifest 尚未接线。
