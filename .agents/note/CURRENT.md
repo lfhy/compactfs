@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 weighted 写事务性能修复（待提交）：`weightedTransact` 保留 `ProposeInTerm` 的当前 term 加权多数 append、本机 Apply 和 `Active`/水位门禁，移除每次写前重复 `ReadBarrier`；`Check/ViewBarrier` 读线性化不变。待完成受影响包/整仓验证和 disk4 小矩阵后测。
+
 - 2026-11-24 `cmd/auth` 增加 Linux opt-in HashiCorp command integration gate：`COMPACTFS_AUTH_HASHICORP_INTEGRATION=1` 下三个真实 `AuthServer.Run` 节点使用 TCP/mTLS HashiCorp transport，验证 typed seed/namespace 提交、leader 停止重选、失去多数派时 health/RPC 拒绝和旧节点恢复；普通与 race gate 均通过。证据仍限同机网络，不能替代跨物理机或掉电验收。
 
 - 2026-11-24 HashiCorp 写事务性能修复（待提交）：`hashicorpTransact` 保留 `VerifyLeader` 的 quorum heartbeat、term/Ready/active 检查和 `ProposeInTerm`，移除每次写入前只等待本地 FSM 的重复 `ReadBarrier`；Authority gate 串行化此前 proposal，激活时已确认完整 applied prefix，读路径仍保留 `VerifyLeader + ReadBarrier`。三进程 failover 与显式 netns 隔离回归通过；尚未完成 disk4 后测。

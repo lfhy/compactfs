@@ -298,9 +298,10 @@ func (a *Authority) weightedTransact(ctx context.Context, domain string, prepare
 	}
 	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 	defer stop()
-	if err = r.engine.ReadBarrier(call); err != nil {
-		return Result{}, errors.Join(ErrNotLeader, authorityRaftError(err))
-	}
+	// ProposeInTerm performs the fresh weighted-quorum append and waits for
+	// local Apply. The Authority gate serializes this call with prior
+	// proposals, while activation already established a complete applied
+	// prefix; a second read quorum here only repeats that wait for writes.
 	s := a.Status()
 	if bootstrap && s.Last > 0 {
 		return Result{s.Applied, s.Epoch, s.Incarnation}, nil
