@@ -1,5 +1,9 @@
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
+2026-11-25 `TestMetaHashiCorpNetworkIsolationNetNS` 在当前 HEAD `9694af8` 复跑通过（14.05s）：
+真实三 Meta/三 Data 产品进程、bridge/veth 隔离、少数派拒写、替代选主和同 state 追赶均重现；
+证据仍只属于同机 Linux network namespace，不升级跨物理机、掉电或生产迁移资格。
+
 2026-11-25 当前 HEAD `9694af8` 完成真实 2×(1k,10k) old/current c=1 短矩阵：生产者
 `status=pass`、4 对 fresh volume、0 errors，原始报告 SHA `0df0c568…7045`；current
 write/append/random-write 约 66–82 ops/s，p50 约 12–15ms。由于本次 producer 以

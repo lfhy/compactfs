@@ -1,3 +1,7 @@
+2026-11-25 HashiCorp product netns/veth gate 在当前 HEAD `9694af8` 复跑通过（14.05s）：三 Meta/三 Data 真实产品进程、
+bridge 地址回连、单/双 follower veth 隔离、无多数派拒写、替代选主和同 state 追赶均重现；证据仍只属同机 Linux 网络，
+不升级跨物理机、掉电或生产迁移资格。
+
 2026-11-25 benchmark 工具启动优化：`compare-old-singlewriter.py` 在替换隔离 HOME 前解析父进程
 `GOMODCACHE`（或 `go env GOMODCACHE`）并传给 legacy/current child，避免首次对比因隔离缓存重复下载
 Go module、卡在不可达 proxy；42 项 Python 静态测试通过。该步不改 workload、数据根、Sync 或确认边界。

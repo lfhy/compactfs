@@ -31,3 +31,8 @@ normal suite because it requires root, `iproute2`, and Linux network namespace
 support. Its evidence is still one host's kernel network stack: it does not
 prove cross-physical-host routing, switch failure, host firewall behavior,
 power loss, or production HashiCorp migration/rollback.
+
+The same gate was rerun from current `9694af8` after the migration bundle and
+benchmark-tool commits, using the command above; it passed in 14.05 seconds.
+The rerun again created its own disk4 work root and left no claim beyond the
+same-host namespace boundary.
