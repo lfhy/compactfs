@@ -52,6 +52,28 @@ REPORT_VERSION = 1
 NANOSECONDS_PER_SECOND = 1_000_000_000
 
 
+def parent_go_mod_cache():
+    configured = os.environ.get("GOMODCACHE")
+    if configured:
+        return configured
+    try:
+        result = subprocess.run(
+            ["go", "env", "GOMODCACHE"], capture_output=True, text=True,
+            check=True, timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    value = result.stdout.strip()
+    return value or None
+
+
+# Keep the benchmark's HOME isolated for credentials and runtime files, but do
+# not make every fresh round redownload the Go module graph into that HOME.
+# This is resolved before child_env replaces HOME and does not mutate Go's
+# global configuration.
+PARENT_GOMODCACHE = parent_go_mod_cache()
+
+
 class CompareError(RuntimeError):
     pass
 
@@ -508,6 +530,8 @@ def child_env(home, args):
         "GOGC": str(args.gogc),
         "PYTHONDONTWRITEBYTECODE": "1",
     })
+    if PARENT_GOMODCACHE:
+        env["GOMODCACHE"] = PARENT_GOMODCACHE
     return env
 
 

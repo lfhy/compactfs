@@ -1,3 +1,7 @@
+2026-11-25 benchmark 工具启动优化：`compare-old-singlewriter.py` 在替换隔离 HOME 前解析父进程
+`GOMODCACHE`（或 `go env GOMODCACHE`）并传给 legacy/current child，避免首次对比因隔离缓存重复下载
+Go module、卡在不可达 proxy；42 项 Python 静态测试通过。该步不改 workload、数据根、Sync 或确认边界。
+
 2026-11-25 当前 HEAD `9694af8` 真实完成 2 轮 × `n={1000,10000}` old/current c=1 短矩阵：报告
 `/srv/compactfs-xfs/disk4/cpfs-oldcurrent-9694af8-2x1k10k-cache.json` SHA
 `0df0c568254843ddc75efa3a24af40a45a824a72d3cdfc81a77ccf5daa7c7045`，producer `status=pass`、

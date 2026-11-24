@@ -1,3 +1,6 @@
+2026-11-25 compare 工具已复用父 GOMODCACHE，benchmark 冷启动不再因隔离 HOME 反复下载 module；下一步仍需从 clean detached
+checkout 重跑短矩阵才能取得 formal verifier qualification，产品写路径的逐操作确认热点另行评估 group commit 边界。
+
 2026-11-25 old/current 短矩阵已绑定 `9694af8` 并成功跑完 2×(1k,10k)，但 formal verifier 因 current source 非 detached 拒绝；
 若要升级第 2/19 项，必须从 clean detached checkout 重跑同一声明矩阵。性能定位显示每操作 Authority/RF3/backend 确认是稳定热点，
 后续 group commit/批量化必须保留确认即持久边界，不能关闭 Sync 或降低副本。

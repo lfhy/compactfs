@@ -1,5 +1,10 @@
 # compactfs 项目地图
 
+`compare-old-singlewriter.py` 保持 benchmark HOME 隔离，但复用启动前解析的父进程
+`GOMODCACHE`，避免每个 old/current round 重复下载 Go module；这只优化工具启动时间，
+不改变 workload、同步边界或性能证据口径。当前 HEAD 的短矩阵原始记录见
+[old/current short matrix](../docs/old-singlewriter-short-20261125.md)。
+
 [旧/当前对比 verifier](../scripts/verify-old-singlewriter-formal.py) 从 final report 的 `configuration.rounds/scales` 读取声明矩阵，动态重建 raw、聚合与存储证据；默认仍为 3 轮 × 1k/10k/100k，固定源码身份、拓扑与清理门禁不变。静态 fixture 覆盖默认 3×3 和 2×2 声明矩阵。
 
 [Data PUT inventory 提交候选](../docs/multiwriter-data-put-inventory-candidate.md)记录每个普通 PUT 的两条 descriptor-first 同步 inventory 提交为何可条件化：首条租约在 payload 后仍高于 `min(ProtectionTTL, RequestTimeout)` 时跳过第二次，否则保留续保护。默认 10m/2m 新对象与已存在对象各一次 bbolt commit；短 TTL、慢发布、发布失败/取消、descriptor-only 重启与 GC 边界由真实 Local/bbolt 回归覆盖。尚无 cluster/benchmark 测量，不是性能资格。

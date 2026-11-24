@@ -1,3 +1,6 @@
+2026-11-25 compare 工具此前在隔离 HOME 下重复下载 Go module，因 `goproxy.cn` SYN-SENT 造成冷启动假性变慢；现已通过 child-only
+`GOMODCACHE` 复用修复，不能把旧卡顿归因于产品。当前 HEAD old/current 短矩阵仍因 detached provenance 不足未获 formal qualification。
+
 2026-11-25 old/current 2×(1k,10k) producer 报告成功但未取得 formal qualification：当前 source 使用 `--allow-nondetached`，
 独立 verifier 明确返回 `FormalVerificationError: current source must be detached`。原始报告和 SHA 保留，不得修改字段伪造 detached；
 要闭合第 2/19 项必须从 clean detached current checkout 重跑。写类 current 约 66–82 ops/s、p50 12–15ms 的慢点仍是逐操作

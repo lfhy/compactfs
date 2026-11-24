@@ -93,6 +93,18 @@ class StageNormalizationTest(unittest.TestCase):
             COMPARE.stage_index({"stages": [stage]}, legacy=True)
 
 
+class ChildEnvironmentTest(unittest.TestCase):
+    def test_isolated_home_reuses_parent_module_cache(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            args = types.SimpleNamespace(gomaxprocs=2, gogc=200)
+            env = COMPARE.child_env(Path(temporary) / "isolated-home", args)
+        self.assertEqual(env["GOWORK"], "off")
+        self.assertEqual(env["CGO_ENABLED"], "0")
+        self.assertNotEqual(env["HOME"], str(Path.home()))
+        if COMPARE.PARENT_GOMODCACHE:
+            self.assertEqual(env["GOMODCACHE"], COMPARE.PARENT_GOMODCACHE)
+
+
 class ProvenanceTest(unittest.TestCase):
     def test_source_record_sanitizes_credential_urls_and_reports_rewrite(self):
         with tempfile.TemporaryDirectory() as temporary:
