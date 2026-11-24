@@ -1,6 +1,7 @@
-2026-11-25 当前工作步：优化 `cmd/server` 真实进程网络回归夹具。`metaPartitionRelay` 的 backend 拨号已移到
-relay 状态锁外，并在拨号完成后复核 blocked/closed；新增阻塞拨号回归，纯 Go 与 race 重复通过。该步只改善故障
-注入控制面的响应时间，不把 loopback relay 扩展为跨物理机或内核分区证据。待完成本步整仓门禁后提交。
+2026-11-25 当前工作步：新增 `TestMetaHashiCorpNetworkIsolationRealProcess`，使用三份独立 Meta/三份 Data 产品进程，
+每个 HashiCorp mTLS 成员经自有 TCP relay；单 follower 隔离时多数派继续提交且 follower watermark 不推进，恢复后追赶，
+双 peer relay 隔离后 active leader 消失并拒绝 Create/Write/Sync，恢复后旧 leader 终止、替代者提交。该步已提交
+为 `e90ddac`；证据只限同机 transport relay，旧节点持久重启另列下一步。
 
 - 2026-11-25 `6cdf1a1 feat(cluster): add native domain migration bundle`：Plan/Execute/Rollback 只处理停机后调用方指定的普通 `namespace.db`/`placement.db`/`writerlease` 文件，取得 `utils.LockState`，拒绝 symlink/非普通文件/路径穿越，记录 canonical cut+SHA256/size/mode，fresh sibling staging fsync+rename 发布，目标摘要幂等校验，rollback quarantine phase 持久化。它不替代 Authority/FSM 逻辑快照、旧 writer fence 或跨机证据；cmd/cluster 全包 race、整仓 test/vet/build 通过。
 - 2026-11-24 `16aa5a9 fix(authority): require migration cut head hash`：此前允许 `Source.Last>0` 但省略 `head_hash`，现在要求空 cut 与空 hash 严格对应，非空 cut 必须 64 位小写 hash；两条负例测试覆盖重算 source digest/migration id 后仍 fail closed。

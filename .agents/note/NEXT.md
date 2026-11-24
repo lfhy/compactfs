@@ -1,4 +1,5 @@
-- 2026-11-25 当前小步完成后继续真实 HashiCorp Meta 进程级网络矩阵：必须使用独立进程及受控 relay/netns，不能在同进程 goroutine 上按端口 DROP 冒充分区；跨物理机和掉电仍外部阻塞。
+- 2026-11-25 `e90ddac` 已提交 HashiCorp Meta 独立进程 relay gate：下一步补同一 state/relay 的旧节点持久重启与 HashiCorp identity/FSM 追赶；
+不能把 HTTP 控制面直连的 Raft relay 结果升级为整机、跨物理机或掉电证据。
 
 - 2026-11-25 `6cdf1a1` native bundle 已独立提交并通过 cmd/cluster race、整仓 test/vet/build；下一步转向真实受控端口/网络隔离矩阵，仍需 operator 提供停机、旧 writer fence、target 未写入证明；bundle 不自动切换 Meta/Auth。
 - 2026-11-24 下一步先完成迁移清单 head-hash 形状门禁提交；随后再做 operator-owned native domain bundle/verify/rollback。Authority executor 继续只负责 authority.db，不反向导入 namespace/placement/writerlease。

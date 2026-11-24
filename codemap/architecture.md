@@ -33,6 +33,11 @@ Authority 根目录另有 canonical `authority-engine.json`，把 `authority.db`
 
 `cmd/server` 的真实进程网络回归夹具 `metaPartitionRelay` 在 backend 拨号期间不持有其控制锁，阻断/关闭可立即打断新连接并在拨号返回后复核状态；回归见 `meta_partition_relay_test.go`。这是测试夹具的控制面优化，不把 loopback relay 扩展为跨机或内核网络分区证据。
 
+`TestMetaHashiCorpNetworkIsolationRealProcess` 把每个 Meta 的 HashiCorp mTLS static member address 指向独立的
+owned relay，Meta HTTP endpoint 保持直连作为控制面。独立产品进程覆盖单 follower Raft relay 隔离、多数派提交、
+追赶、双 peer relay 丢失后的 active/mutation 门禁和旧 leader 终止后的替代选主；它只证明同机 transport relay，
+不覆盖 Meta/Auth native domain 停机迁移、跨物理机网络或掉电。
+
 Authority 另有 `RaftFSMHooks()`，把同一应用日志接到 `utils/hashicorpraft` 的 Apply/Capture/Restore：命令复用 canonical codec 与 weighted 相同的 epoch/hash 校验，`authority.db` 的 `authority-raft-fsm-v1` 水位与 applied-prefix 同事务推进，同 index 同内容幂等、换内容 fail closed；Capture 输出 `CPFSAIM1`，Restore 先恢复 native participant 再单事务替换 cut 并要求 index 不回退。该适配已由显式 `StartHashiCorpRaft` API 接线，并由 Meta/Auth 的 cluster JSON/TOML/CLI 组装调用；默认启动仍 weighted，native domain copy 和生产 rollout 尚未完成。设计、测试与缺口见[Authority FSM](../docs/authority-fsm-20261124.md)及[HashiCorp 运行时](../docs/authority-hashicorp-engine-20261124.md)。
 
 ## 主要 Go 包依赖

@@ -1,3 +1,6 @@
+- 2026-11-25 HashiCorp Meta 独立进程 gate 已覆盖每成员 mTLS TCP relay 的单 follower 隔离、双 peer 无多数派、恢复选主和真实 Data 写回；HTTP endpoint 保持直连仅作控制面。
+该结果不覆盖同一 state 的 HashiCorp 持久重启、native snapshot/migration、跨机网络或掉电。
+
 - 2026-11-25 发现并修复测试夹具控制面瓶颈：`metaPartitionRelay.handle` 原先持状态锁执行 backend `DialTimeout`，慢拨号会阻塞 `SetBlocked/Close`；现改为锁外拨号、锁内复核状态并关闭竞态连接。该修复只作用测试夹具，尚未提供跨机或内核网络资格。
 
 - 2026-11-25 native domain bundle 只把 operator-owned 文件复制/摘要/回滚流程固化为可审计 API；它不证明 native DB 逻辑等价、Authority/FSM cut、跨物理机隔离、动态成员、证书轮换或掉电。生产 HashiCorp rollout 仍未闭合。

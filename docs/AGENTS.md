@@ -19,6 +19,9 @@ current-only 1k 小矩阵；random_write/append/write 观察为 +8.69%/+6.85%/+9
 2026-11-25 [Meta relay control](meta-relay-control-20261125.md)记录真实进程网络回归夹具释放 backend 拨号锁的控制面优化；
 它不改变产品网络或确认边界，也不扩展 loopback relay 的跨物理机证据。
 
+2026-11-25 [HashiCorp Meta process network](meta-hashicorp-process-network-20261125.md)记录独立 Meta/Data 产品进程和
+每成员 mTLS TCP relay 的多数派/无多数派 gate；HTTP 控制面保持直连，结果只属于同机 transport relay，不覆盖跨机或掉电。
+
 2026-11-24 [Authority committed apply transaction](authority-apply-transaction-20261124.md)记录 weighted/HashiCorp FSM 把已由 Raft quorum 持久提交的 command、decision 与 Authority journal 状态合并为一次 bbolt transaction；native Apply/Applied watermark 仍单独持久，失败后 `Committed>Applied` 可重放。该步只减少一次本机 Authority fsync，不改变确认边界或性能资格。
 
 2026-11-24 [core durable-generation 去重](core-durable-generation-20261124.md)记录 `67490fe` 的共享 Handle barrier 复用、按 inode 失效、失败重试回归和 disk4 配对 n=1000 诊断；该样本不替代正式性能资格。

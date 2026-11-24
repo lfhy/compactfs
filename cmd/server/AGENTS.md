@@ -15,6 +15,10 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
 - Linux opt-in `TestMetaHashiCorpStartupFailover` (`COMPACTFS_META_HASHICORP_INTEGRATION=1`)
   通过真实三份 `MetaServer.Run`、Gateway/Auth/Data 组装验证 HashiCorp mTLS transport、namespace/placement
   提交、leader 停止重选、无多数派 mutation 拒绝和旧节点恢复；它只证明同机 loopback 命令层接线，不能替代跨物理机网络或掉电资格。
+- Linux opt-in `TestMetaHashiCorpNetworkIsolationRealProcess` (`COMPACTFS_META_HASHICORP_PROCESS=1`)
+  使用独立 Meta/Data 产品进程和每个 HashiCorp mTLS 成员自有 TCP relay；阻断一个 relay 后多数派继续提交、被隔离
+  进程保持存活且不推进，恢复后追赶；再阻断两个 peer relay 验证 active leader 丢失和 mutation 拒绝，最后终止旧 leader
+  验证替代者提交。HTTP endpoint 保持直连仅用于状态/业务控制，因此这是同机 Raft transport relay 证据，不是整机网络、跨机或掉电资格。
 - `init.go`、`init_raft.go` 一次生成各角色凭据、可选最多64个 namespace 和每空间1..16组
   AK/SK、独立 Meta/Auth 固定加权成员和0600一次性投票材料。失败清理本次产物、拒覆盖。
 - `meta*.go`、`ha.go` 使用 `fs/replica` 组装 namespace/placement 域；外层持 writer 锁，
