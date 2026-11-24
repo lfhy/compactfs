@@ -13,3 +13,10 @@
 `95b199becd17ff59c3bb32fceb41b472105f8a1c7cf556f9c499b1bce940cbc0`。random_write/append/write 分别为
 65.901/55.765/60.802 ops/s；与前两次同参数 current-only 诊断的均值 63.545/53.856/57.815 相比，观察到约
 3.7%/3.5%/5.2% 提升。该比较只有单次后测、共享宿主 loopback，不能作为正式性能资格或因果隔离结论；正式 old/current 矩阵仍未闭合。
+
+随后以同一 current source、同一 legacy source 做一次真正交替的 old/current 配对（1 轮、n=1000）。结果报告为
+`/srv/compactfs-xfs/disk4/cpfs-applytx-formaldiag-059f4b6.json`，SHA-256 为
+`8d72c4c7079b6a89118000884dcb3afcbccf7c980a2be35323c1d92cd8fe3c88`，verifier status=`pass`；current
+random_write/append/write 为 77.739/66.034/71.907 ops/s，legacy 对应为 1894.851/1905.597/2457.512 ops/s。
+与上一份同口径 1×1000 配对的 current 74.251/63.107/66.834 相比，current 侧观察到约
+4.7%/4.6%/7.6% 提升。它只有一轮且规模为 1k，仍不是声明的 2×(1k,10k) 正式资格；legacy/current 的确认边界也不同，不能直接当作单一实现的绝对吞吐。
