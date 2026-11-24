@@ -11,6 +11,12 @@
 
 两档均为 2,000/2,000 成功、0 failure、0 error；c=1 阶段另有 4,000 个新 backend 对象路径及逐对象 SHA-256 在三个 Data 根一致。
 
+后续源码优化将已由 Raft quorum 持久提交的 command 在 Authority FSM 中用
+`storeCommittedEntry` 一次写入 journal/decision/`Committed`，native Apply 成功后再写
+`Applied`/domain watermark；旧 profile 的三次 Authority writable transaction 因而降为两次。
+事务计数与 Apply 失败重开重放回归见[提交事务记录](authority-apply-transaction-20261124.md)。
+该优化尚未取得新的正式 old/current 资格样本，以下历史 profile 数值保持原始绑定。
+
 这不是“小写瓶颈已解决”。Profile 支持的安全优化是：`CreateFile` 原先把初始 logical size 放在 dentry 创建后的第二个 metadata transaction，实际可见结果与一次 create 相同；`d3f004a` 改为 `Namespace.CreateSized`，把 inode、dentry 和 size 在同一持久事务发布，随后 `afe280c`/`ea4d14f` 把 quota reservation 前移并用 `quotaSync` 封住 create admission/publication 与全局 reconcile。RF3 receipts、mapping commit、metadata sync 与 backend sync 均未跳过。
 
 ## 环境与配置

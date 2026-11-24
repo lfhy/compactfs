@@ -60,8 +60,8 @@ utils/hashicorpraft callbackFSM
       v
 Authority.RaftFSMHooks
       |
-      +-- DecodeCommand -> storeEntry -> decision -> applyEntry
-      |        (same deterministic journal and domain ApplyFunc)
+      +-- DecodeCommand -> storeCommittedEntry -> applyEntry
+      |        (journal/decision first, native Apply and Applied watermark second)
       |
       +-- applied-prefix + authority-raft-fsm-v1 watermark, one bbolt tx
 ```

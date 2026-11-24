@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 Authority 应用事务优化（待主代理提交）：weighted `applyWeighted` 与 HashiCorp FSM 将已由 Raft quorum 持久提交的 command、decision、Last/Committed/Pending 合并为一次 bbolt writable transaction；native Apply/Applied watermark 仍第二次持久，失败后保留 `Committed>Applied`/Pending 并可在重开 replay。内部测试以 bbolt tx ID 固定 fresh weighted/FSM 各 2 笔写事务，并覆盖 native failure→重开重放；只减少一次本机 fsync，不改变确认边界。见 `docs/authority-apply-transaction-20261124.md`。
+
 - 2026-11-24 `67490fe` 提交 core durable-generation 去重：成功 `File.Sync`/`Handle.Fsync`/external post-publish metadata barrier 只标记 barrier 开始时仍相同的代际，后续同代 Close/Sync 复用确认；SetXattr、Link、Unlink、Rename、Remove 和 history mutation 只使受影响 inode 的 Handle 失效，不把无关 writer 标脏。初始句柄、失败同步、Write/SetAttr/Discard 和 external barrier 失败仍要求重试。core generation 测试覆盖首次 Sync/Fsync、写后重同步、旁路 namespace、失败重试和 external 失败重试；整仓 test/vet/build 与 core/files race 通过。disk4 配对 1×1000 诊断报告 `/srv/compactfs-xfs/disk4/cpfs-gen-formaldiag-67490fe-run2.json` status pass，current random_write/append/write 为 74.251/63.107/66.834 ops/s；相对历史 current 中位数约 +6.5%/+6.6%/+5.1%，但不是正式资格，主要 Meta/Raft/bbolt/RPC 瓶颈仍在。详见 [core durable-generation](../../docs/core-durable-generation-20261124.md)。
 - 2026-11-24 HashiCorp 运行时文档已同步生产现状：cluster JSON 与 TOML/CLI override、独立 Authority migration staging/quarantine 已有证据；native domain copy、跨物理机 rollout 与物理掉电仍是未完成项。
 - 2026-11-24 `c354851` 增加显式 opt-in 的 `COMPACTFS_AUTHORITY_NETNS=1` Linux netns/veth/bridge 回归：隔离单 follower 后多数派继续提交，双 follower 隔离拒绝无多数派写入，旧 leader 隔离后新 leader 提交并追赶；独立 guardian 绑定 parent PID/starttime，直接 SIGKILL 后 netns/bridge 无残留。该证据仍只代表同机 Linux 网络命名空间，不代表跨物理机。

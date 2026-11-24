@@ -3,6 +3,8 @@
 这里记录当前实现及其取舍，版本来自 [go.mod](../go.mod)，变更依赖时同步维护。
 端到端性能取决于数据、同步边界和缓存，具体数字引用 `docs/` 原始报告。
 
+Authority 应用 FSM 的已提交 command 使用两阶段本机持久化：`storeCommittedEntry` 把 journal entry/decision 与 `Committed/Pending` 合并写入一次 bbolt transaction，native Apply 成功后第二次 transaction 推进 Applied/domain watermark；失败重开按相同 hash/decision 重放。该路径只省一次 Authority fsync，Raft WAL quorum、业务数据库和 RF3 等确认边界保持不变，见 [Authority committed apply transaction](../docs/authority-apply-transaction-20261124.md)。
+
 ## 运行时、协议与配置
 
 | 选择 | 当前版本/实现 | 原因与边界 |

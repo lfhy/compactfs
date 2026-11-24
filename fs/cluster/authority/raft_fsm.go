@@ -218,9 +218,13 @@ func (a *Authority) validateRaftEntry(e Entry) error {
 	return nil
 }
 
-// applyRaftEntryTx reproduces the weighted apply ordering: store the pending
-// entry, store its decision, then apply it through the registered domain. The
-// watermark hook runs in the same transaction as the applied-prefix update.
+// applyRaftEntryTx records the committed Raft command and decision in one
+// Authority transaction, then applies it through the registered domain. The
+// consensus log already makes the command durable on a quorum; retaining a
+// separate pending write here would only add an fsync. If native Apply fails,
+// Committed remains ahead of Applied and replay retries the same idempotent
+// command. The watermark hook runs in the same transaction as the
+// applied-prefix update.
 func (a *Authority) applyRaftEntryTx(ctx context.Context, e Entry, decision string, hook func(*bolt.Tx) error) error {
 	s := a.Status()
 	if e.Sequence <= s.Last {
@@ -234,11 +238,9 @@ func (a *Authority) applyRaftEntryTx(ctx context.Context, e Entry, decision stri
 		if old.Decision == decision {
 			return a.applyEntryTx(ctx, old, hook)
 		}
-	} else if err := a.storeEntry(e); err != nil {
-		return err
 	}
 	e.Decision = decision
-	if err := a.storeEntry(e); err != nil {
+	if err := a.storeCommittedEntry(e); err != nil {
 		return err
 	}
 	return a.applyEntryTx(ctx, e, hook)

@@ -9,8 +9,8 @@
 - 适配层 `utils/hashicorpraft` 已有 `callbackFSM`：Apply 只把 `raft.Log` 交给注入的 Hooks，
   Snapshot 在 envelope 中记录 raft 的 `AppliedIndex`/`AppliedTerm`，Restore 先校验 envelope
   身份/摘要/回归，再调用 Hooks.Restore，回调错误即 poison。
-- 本步新增的只是 Authority 侧 Hooks 实现，不复制第二套状态机：Apply 复用
-  `storeEntry` → decision → `applyEntry` 的既有顺序，域内 native apply 仍由
+- 本步新增的只是 Authority 侧 Hooks 实现，不复制第二套状态机：Apply 使用
+  `storeCommittedEntry` → `applyEntry` 的两次持久阶段，域内 native apply 仍由
   `fs/replica`/`fs/meta` 注册的 `ApplyFunc` 完成。
 - `RaftFSMHooks()` 在一个尚未启动任何共识运行时的 Authority 上返回三个回调；
   已 Start weighted Raft 或已 Close 的实例拒绝。
@@ -21,7 +21,7 @@
    `CommandEnvelope`/legacy Entry 混读 codec，payload 上限沿用 `Config.MaxEntryBytes`。
 2. 身份校验与 `applyWeighted` 完全一致：decision 只允许空或 `abort`、epoch/incarnation
    匹配、`entryHash` 必须重算相等、payload 不超限。
-3. 应用 seq/Previous 链由 `storeEntry` 的既有不变量校验；命令序列缺口即
+3. 应用 seq/Previous 链由 `storeCommittedEntry` 的既有不变量校验；命令序列缺口即
    `ErrSequence`，raft index 的跳号（engine 自身 noop/config 条目）不当作应用缺口。
 4. `LogConfiguration` 只推进引擎水位，不改应用状态：静态成员在 adapter 存储层已校验，
    FSM 收到配置条目时没有可执行的成员变更。

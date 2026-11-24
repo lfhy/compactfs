@@ -383,6 +383,62 @@ func (a *Authority) storeEntry(e Entry) error {
 	a.mu.Unlock()
 	return nil
 }
+
+// storeCommittedEntry records a Raft command and its durable decision in one
+// Authority transaction. The consensus engine has already persisted the
+// command on a quorum before invoking the application FSM, so an intermediate
+// pending journal write only adds another fsync. A native Apply failure still
+// leaves Committed ahead of Applied (and therefore Pending=true); replay sees
+// the committed entry and retries the idempotent native Apply.
+func (a *Authority) storeCommittedEntry(e Entry) error {
+	if e.Decision != "commit" && e.Decision != "abort" {
+		return ErrSequence
+	}
+	s := a.Status()
+	if e.Sequence == s.Last+1 {
+		if s.Last != s.Committed || e.Previous != s.HeadHash {
+			return ErrSequence
+		}
+		s.Last = e.Sequence
+		s.HeadHash = e.Hash
+	} else if e.Sequence == s.Last {
+		old, err := a.getEntry(e.Sequence)
+		if err != nil {
+			return err
+		}
+		if old.Hash != e.Hash {
+			return ErrDiverged
+		}
+		if old.Decision != "" && old.Decision != e.Decision {
+			return ErrDiverged
+		}
+	} else {
+		return ErrSequence
+	}
+	if e.Hash != entryHash(e) || len(e.Payload) > a.cfg.MaxEntryBytes {
+		return ErrSequence
+	}
+	s.Committed = e.Sequence
+	s.Pending = true
+	data, err := json.Marshal(e)
+	if err != nil {
+		return err
+	}
+	s = a.persistentState(s)
+	if err = a.db.Update(func(tx *bolt.Tx) error {
+		if err := tx.Bucket(entriesBucket).Put(seqKey(e.Sequence), data); err != nil {
+			return err
+		}
+		return putState(tx, s)
+	}); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.state = s
+	a.mu.Unlock()
+	return nil
+}
+
 func (a *Authority) applyEntry(ctx context.Context, e Entry) error {
 	return a.applyEntryTx(ctx, e, nil)
 }

@@ -1,5 +1,7 @@
 # authority：Meta/Auth共用应用WAL与准入门禁
 
+2026-11-24 更新（提交应用事务）：weighted `applyWeighted` 与 HashiCorp `applyRaftEntryTx` 在 Raft command 已由 quorum 持久提交后，用 `storeCommittedEntry` 一次 bbolt transaction 同时写入 journal entry、decision 和 `Last/Committed/Pending`；native Apply 成功后才由第二次 transaction 推进 Applied/domain watermark（FSM 另含 raft watermark）。Apply 失败保留 `Committed>Applied`/`Pending=true`，重放按相同 hash/decision 重试，旧的 pending journal 仍由兼容分支处理。该优化只减少一次本机 writable transaction/fsync，不改变 Raft WAL、quorum、native Apply 或 RF3 确认边界；事务 ID 与失败重开重放回归见 [Authority committed apply transaction](../../../docs/authority-apply-transaction-20261124.md)。
+
 2026-11-24 更新（迁移清单）：Authority 目录改变共识引擎前必须有 canonical
 `authority-migration.json`，记录源 engine/version、稳定 cut（cluster/node/incarnation/epoch/
 last/committed/applied/head_hash）、cut digest、目的 engine/version、确定性 migration id 与

@@ -366,11 +366,9 @@ func (a *Authority) applyWeighted(ctx context.Context, _, _ uint64, payload []by
 		if old.Decision == decision {
 			return a.applyEntry(ctx, old)
 		}
-	} else if err := a.storeEntry(e); err != nil {
-		return err
 	}
 	e.Decision = decision
-	if err := a.storeEntry(e); err != nil {
+	if err := a.storeCommittedEntry(e); err != nil {
 		return err
 	}
 	return a.applyEntry(ctx, e)
