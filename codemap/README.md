@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[旧/当前对比 verifier](../scripts/verify-old-singlewriter-formal.py) 从 final report 的 `configuration.rounds/scales` 读取声明矩阵，动态重建 raw、聚合与存储证据；默认仍为 3 轮 × 1k/10k/100k，固定源码身份、拓扑与清理门禁不变。静态 fixture 覆盖默认 3×3 和 2×2 声明矩阵。
+
 [Data PUT inventory 提交候选](../docs/multiwriter-data-put-inventory-candidate.md)记录每个普通 PUT 的两条 descriptor-first 同步 inventory 提交为何可条件化：首条租约在 payload 后仍高于 `min(ProtectionTTL, RequestTimeout)` 时跳过第二次，否则保留续保护。默认 10m/2m 新对象与已存在对象各一次 bbolt commit；短 TTL、慢发布、发布失败/取消、descriptor-only 重启与 GC 边界由真实 Local/bbolt 回归覆盖。尚无 cluster/benchmark 测量，不是性能资格。
 
 Writer Lease 的 Acquire/Renew/List/Revoke/Validate 共用一个 leader 进程内不可回退的 ratchet 时钟：每次读取取 `max(previousEffective, wall, anchorWall+monotonicElapsed)`，向前墙钟校正立即抬升新期限并保守结束旧 lease，向后校正不能回退或复活，suspend 仅推进墙钟时也不会延长旧 TTL。WAL/snapshot 中的 `Expires` 仍为绝对时间且格式不变。该保证不跨 Manager 重启或跨机器，外围票据/reservation 的墙钟检查只影响可用性。

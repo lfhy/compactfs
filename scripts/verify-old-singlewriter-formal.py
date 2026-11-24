@@ -5,7 +5,7 @@ The comparison producer is deliberately not imported.  This verifier starts
 from the final report and re-opens every raw report, summary and artifact
 manifest.  It rejects a superficially successful top-level report when action
 coverage, sampled readback, resource/network observations, SHA chains, process
-or port cleanup, mount cleanup, or the configured 3x3 matrix is incomplete.
+or port cleanup, mount cleanup, or the configured round/scale matrix is incomplete.
 
 The result is a deterministic JSON summary.  The command is read-only and may
 therefore run after a benchmark without starting another workload.
@@ -28,8 +28,12 @@ import sys
 import tempfile
 from typing import Any
 
-SCALES = (1000, 10000, 100000)
-ROUNDS = tuple(range(1, 4))
+DEFAULT_SCALES = (1000, 10000, 100000)
+DEFAULT_ROUNDS = tuple(range(1, 4))
+# These aliases are retained for helper callers and tests.  A verification
+# run temporarily binds them to the matrix declared by its final report.
+SCALES = DEFAULT_SCALES
+ROUNDS = DEFAULT_ROUNDS
 ACTIONS = (
     "create",
     "stat",
@@ -142,6 +146,28 @@ UTC_RE = re.compile(
 
 class FormalVerificationError(RuntimeError):
     pass
+
+
+def matrix_from_configuration(configuration: dict[str, Any]) -> tuple[tuple[int, ...], tuple[int, ...]]:
+    """Validate and return the producer-declared round/scale matrix."""
+    rounds_value = configuration.get("rounds")
+    require(isinstance(rounds_value, int) and not isinstance(rounds_value, bool),
+            "configuration rounds must be an integer")
+    require(1 <= rounds_value <= 10,
+            "configuration rounds must be in 1..10")
+    scales_value = configuration.get("scales")
+    require(isinstance(scales_value, list) and scales_value,
+            "configuration scales must be a non-empty list")
+    scales: list[int] = []
+    for scale in scales_value:
+        require(isinstance(scale, int) and not isinstance(scale, bool),
+                "configuration scales must contain integers")
+        require(1 <= scale <= 1_000_000,
+                "configuration scales must be in 1..1,000,000")
+        require(scale not in scales,
+                "configuration scales must not contain duplicates")
+        scales.append(scale)
+    return tuple(range(1, rounds_value + 1)), tuple(scales)
 
 
 def fail(message: str) -> None:
@@ -840,8 +866,7 @@ def validate_final_header(report: dict[str, Any]) -> dict[str, Any]:
          "directory_page_size", "legacy_engine", "current_engine", "alternation"},
         "configuration",
     )
-    require(configuration.get("rounds") == 3, "configuration rounds must be 3")
-    require(configuration.get("scales") == list(SCALES), "configuration scales mismatch")
+    rounds, scales = matrix_from_configuration(configuration)
     require(configuration.get("payload_bytes") == 4096, "payload_bytes must be 4096")
     require(configuration.get("append_bytes") == 1024, "append_bytes must be 1024")
     require(configuration.get("verify_every") == 64, "verify_every must be 64")
@@ -928,6 +953,8 @@ def validate_final_header(report: dict[str, Any]) -> dict[str, Any]:
                "current_client_binary_sha256")
     return {
         "configuration": configuration,
+        "rounds": rounds,
+        "scales": scales,
         "environment": environment,
         "legacy_source": legacy_source,
         "current_source": current_source,
@@ -935,7 +962,8 @@ def validate_final_header(report: dict[str, Any]) -> dict[str, Any]:
 
 
 def validate_pair_order(report: dict[str, Any]) -> None:
-    pairs = expect_list(report.get("pair_order"), "pair_order", 9)
+    pairs = expect_list(report.get("pair_order"), "pair_order",
+                        len(ROUNDS) * len(SCALES))
     expected = []
     for round_number in ROUNDS:
         for scale_index, scale in enumerate(SCALES):
@@ -944,14 +972,17 @@ def validate_pair_order(report: dict[str, Any]) -> None:
                 "scale": scale,
                 "order": expected_order(round_number, scale_index),
             })
-    require(pairs == expected, "pair_order does not match the alternating 3x3 matrix")
+    require(pairs == expected,
+            f"pair_order does not match the alternating "
+            f"{len(ROUNDS)}x{len(SCALES)} matrix")
 
 
 def reconstruct_pair_order(
         report: dict[str, Any],
         raw_rounds: dict[tuple[str, int, int], dict[str, Any]]) -> dict[str, Any]:
     """Rebuild pair order and non-overlap from raw report start/finish times."""
-    pairs = expect_list(report.get("pair_order"), "pair_order", 9)
+    pairs = expect_list(report.get("pair_order"), "pair_order",
+                        len(ROUNDS) * len(SCALES))
     degraded: list[str] = []
     for (variant, round_number, scale), raw_round in raw_rounds.items():
         interval = raw_round.get("interval") or {}
@@ -1985,7 +2016,7 @@ def validate_public_round_chain(row: dict[str, Any],
 
 def metric_median(rows: list[dict[str, Any]]) -> dict[str, float]:
     require(len(rows) == len(ROUNDS),
-            "raw aggregate input must contain exactly three rounds")
+            f"raw aggregate input must contain exactly {len(ROUNDS)} rounds")
     return {
         field: median([float(row[field]) for row in rows])
         for field in METRIC_FIELDS
@@ -2313,15 +2344,15 @@ def validate_aggregated_stages(
         require(key not in seen, f"duplicate aggregated stage {key}")
         seen.add(key)
         expected_stage = expected_by_key[key]
-        require(stage.get("rounds") == 3,
-                f"aggregated stage {key} lacks three rounds")
+        require(stage.get("rounds") == len(ROUNDS),
+                f"aggregated stage {key} lacks {len(ROUNDS)} rounds")
         legacy = expect_object(stage.get("legacy"), f"aggregated {key}.legacy")
         current = expect_object(stage.get("current"), f"aggregated {key}.current")
         for name, side in (("legacy", legacy), ("current", current)):
             expected_side = expected_stage[name]
             for list_key in SIDE_LIST_FIELDS:
                 values = expect_list(side.get(list_key),
-                                     f"{key}.{name}.{list_key}", 3)
+                                     f"{key}.{name}.{list_key}", len(ROUNDS))
                 for index, value in enumerate(values):
                     expect_number(value, f"{key}.{name}.{list_key}[{index}]")
                 require(values == expected_side[list_key],
@@ -2339,7 +2370,7 @@ def validate_aggregated_stages(
                                      expected_side["median"][metric],
                                      f"{key}.{name}.median.{metric}")
             round_values = expect_list(side.get("round_values"),
-                                       f"{key}.{name}.round_values", 3)
+                                       f"{key}.{name}.round_values", len(ROUNDS))
             derived_round_values = []
             for index, round_value in enumerate(round_values):
                 round_value = numeric_metric_block(
@@ -2399,8 +2430,8 @@ def validate_storage(
         seen.add(scale)
         require(observation.get("ratio_suppressed") is True,
                 f"storage scale {scale} must suppress cross-scope ratio")
-        require(observation.get("rounds") == 3,
-                f"storage scale {scale} lacks three rounds")
+        require(observation.get("rounds") == len(ROUNDS),
+                f"storage scale {scale} lacks {len(ROUNDS)} rounds")
         require("ratio" not in observation,
                 f"storage scale {scale} publishes an invalid cross-scope ratio")
         expected = expected_by_scale[int(scale)]
@@ -2455,6 +2486,28 @@ def gather_metrics(stages: list[dict[str, Any]],
 def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
            run_root_override: pathlib.Path | None = None,
            keep_current_work: bool = False) -> dict[str, Any]:
+    """Verify one report using the matrix declared in its configuration."""
+    global ROUNDS, SCALES
+    report_file = regular_file(str(report_path), "final report")
+    report, _, _ = load_json(report_file, "final report")
+    configuration = expect_object(report.get("configuration"), "configuration")
+    rounds, scales = matrix_from_configuration(configuration)
+    previous_rounds, previous_scales = ROUNDS, SCALES
+    ROUNDS, SCALES = rounds, scales
+    try:
+        return _verify_with_matrix(
+            report_path,
+            runtime_probe=runtime_probe,
+            run_root_override=run_root_override,
+            keep_current_work=keep_current_work,
+        )
+    finally:
+        ROUNDS, SCALES = previous_rounds, previous_scales
+
+
+def _verify_with_matrix(report_path: pathlib.Path, *, runtime_probe: bool = True,
+                        run_root_override: pathlib.Path | None = None,
+                        keep_current_work: bool = False) -> dict[str, Any]:
     report_file = regular_file(str(report_path), "final report")
     report, report_body, report_digest = load_json(report_file, "final report")
     artifacts: dict[tuple[str, str], dict[str, Any]] = {}
@@ -2517,7 +2570,8 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
     runtime_state: dict[str, Any] = {}
     raw_paths: set[pathlib.Path] = set()
     for variant in ("legacy", "current"):
-        rows = expect_list(rounds.get(variant), f"rounds.{variant}", 9)
+        rows = expect_list(rounds.get(variant), f"rounds.{variant}",
+                           len(ROUNDS) * len(SCALES))
         indexed: dict[tuple[int, int], dict[str, Any]] = {}
         for row in rows:
             round_number = expect_int(row.get("round"), "public round number", minimum=1)
@@ -2539,7 +2593,7 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
                 row, variant, round_number, scale, source_map[variant]
             )
         require(set(indexed) == expected_coordinates,
-                f"{variant} 3x3 matrix is incomplete")
+                f"{variant} configured matrix is incomplete")
         rows_by_variant[variant] = indexed
 
     harness_by_variant = {}
@@ -2648,7 +2702,7 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
     proof_qualified = not proof_degraded_fields
     qualified = runtime_qualified and proof_qualified
     work_contracts = runtime_state.get("work_contracts", [])
-    require(len(work_contracts) == 9,
+    require(len(work_contracts) == len(ROUNDS) * len(SCALES),
             "current work-directory contract is missing a round/scale slot")
     require({item["expected_state"] for item in work_contracts} ==
             {"retained" if keep_current_work else "removed"},
@@ -2671,8 +2725,8 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
         "matrix": {
             "rounds": list(ROUNDS),
             "scales": list(SCALES),
-            "legacy_raw_reports": 9,
-            "current_raw_reports": 9,
+            "legacy_raw_reports": len(ROUNDS) * len(SCALES),
+            "current_raw_reports": len(ROUNDS) * len(SCALES),
             "aggregated_stages": len(stages),
             "storage_observations": len(storage),
             "current_stages_per_raw_report": len(CURRENT_STAGE_PLAN),
@@ -2759,7 +2813,7 @@ def verify(report_path: pathlib.Path, *, runtime_probe: bool = True,
             "and compares those public fields only when present.",
             "Numeric values, round_values, medians, ratios, resources and storage medians are "
             "rebuilt from the 18 raw reports; descriptive scope/reason strings are not data.",
-            "Formal 3x3 results do not establish RAID/EC, power-loss, cross-host or causal scaling claims.",
+            "Configured old/current results do not establish RAID/EC, power-loss, cross-host or causal scaling claims.",
         ],
     }
 
@@ -2811,10 +2865,10 @@ def write_output_atomic(path: pathlib.Path, body: str, force: bool) -> None:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Independently verify the formal CompactFS 3x3 comparison report"
+        description="Independently verify a formal CompactFS old/current comparison report"
     )
     parser.add_argument("--report", required=True, type=pathlib.Path,
-                        help="final compare-formal-3x3.json")
+                        help="final comparison report JSON")
     parser.add_argument("--run-root", type=pathlib.Path,
                         help="require this existing evidence root to match report.run_root")
     parser.add_argument("--json-output", "--output", dest="json_output",

@@ -589,29 +589,30 @@ def legacy_raw(scale, round_number, report_path, helper_path):
 
 
 def aggregate_stage(action, scale):
+    round_count = len(VERIFIER.ROUNDS)
     legacy_median = side_metrics(action, scale, "legacy")
     current_median = side_metrics(action, scale, "current")
     legacy = {
-        "operations": [scale] * 3,
-        "successes": [scale] * 3,
-        "bytes": [VERIFIER.expected_bytes(action, scale)] * 3,
-        "entries": [scale if action == "list" else 0] * 3,
-        "verified_operations": [VERIFIER.expected_legacy_verified(action, scale)] * 3,
+        "operations": [scale] * round_count,
+        "successes": [scale] * round_count,
+        "bytes": [VERIFIER.expected_bytes(action, scale)] * round_count,
+        "entries": [scale if action == "list" else 0] * round_count,
+        "verified_operations": [VERIFIER.expected_legacy_verified(action, scale)] * round_count,
         "median": legacy_median,
-        "round_values": [copy.deepcopy(legacy_median) for _ in range(3)],
-        "pages": [4 if action == "list" else 0] * 3,
+        "round_values": [copy.deepcopy(legacy_median) for _ in range(round_count)],
+        "pages": [4 if action == "list" else 0] * round_count,
         "confirmation_boundary": "fixture",
         "percentile_method": "fixture",
     }
     current = {
-        "operations": [scale] * 3,
-        "successes": [scale] * 3,
-        "bytes": [VERIFIER.expected_bytes(action, scale)] * 3,
-        "entries": [scale if action == "list" else 0] * 3,
-        "verified_operations": [VERIFIER.expected_current_verified(action, scale)] * 3,
+        "operations": [scale] * round_count,
+        "successes": [scale] * round_count,
+        "bytes": [VERIFIER.expected_bytes(action, scale)] * round_count,
+        "entries": [scale if action == "list" else 0] * round_count,
+        "verified_operations": [VERIFIER.expected_current_verified(action, scale)] * round_count,
         "median": current_median,
-        "round_values": [copy.deepcopy(current_median) for _ in range(3)],
-        "pages": [4 if action == "list" else 0] * 3,
+        "round_values": [copy.deepcopy(current_median) for _ in range(round_count)],
+        "pages": [4 if action == "list" else 0] * round_count,
         "confirmation_boundary": "fixture",
         "percentile_method": "fixture",
         "resource_observation": {
@@ -626,8 +627,8 @@ def aggregate_stage(action, scale):
         },
     }
     if action == "list":
-        legacy["pages"] = [4, 4, 4]
-        current["pages"] = [4, 4, 4]
+        legacy["pages"] = [4] * round_count
+        current["pages"] = [4] * round_count
     comparison = {}
     for metric, numerator, denominator in (
         ("ops_per_second", "ops_per_second", "ops_per_second"),
@@ -642,7 +643,7 @@ def aggregate_stage(action, scale):
     return {
         "action": action,
         "scale": scale,
-        "rounds": 3,
+        "rounds": round_count,
         "legacy": legacy,
         "current": current,
         "current_over_legacy": comparison,
@@ -831,7 +832,7 @@ def build_fixture(root):
     for scale in VERIFIER.SCALES:
         storage.append({
             "scale": scale,
-            "rounds": 3,
+            "rounds": len(VERIFIER.ROUNDS),
             "ratio_suppressed": True,
             "legacy_full_volume": {
                 "allocated_bytes": 4096, "apparent_bytes": 4096,
@@ -851,8 +852,8 @@ def build_fixture(root):
         "--legacy-commit", VERIFIER.LEGACY_ROUND_COMMIT,
         "--work-root", str(root),
         "--output", str(final_path),
-        "--rounds", "3",
-        "--scales", "1000,10000,100000",
+        "--rounds", str(len(VERIFIER.ROUNDS)),
+        "--scales", ",".join(str(value) for value in VERIFIER.SCALES),
         "--payload-bytes", "4096",
         "--append-bytes", "1024",
         "--verify-every", "64",
@@ -871,7 +872,7 @@ def build_fixture(root):
         "wall_seconds": 1.0,
         "run_root": str(run_root),
         "configuration": {
-            "rounds": 3,
+            "rounds": len(VERIFIER.ROUNDS),
             "scales": list(VERIFIER.SCALES),
             "payload_bytes": 4096,
             "append_bytes": 1024,
@@ -1041,6 +1042,7 @@ class FixtureTest(unittest.TestCase):
         self.assertEqual(result["matrix"]["current_measured_stages"], 12)
         self.assertTrue(result["checks"]["pair_order_from_raw"]
                         ["reconstructed_from_raw"])
+
         self.assertEqual(
             result["checks"]["source_provenance"]["coordinator"]["sha256"]["status"],
             "verified_from_git_blob",
@@ -1080,6 +1082,60 @@ class FixtureTest(unittest.TestCase):
             row["binary_sha256"] for row in self.report["rounds"]["current"]
         }
         self.assertEqual(product_hashes, {self.report["current_product_binary_sha256"]})
+
+    def test_declared_two_by_two_matrix_is_verified_dynamically(self):
+        original = (
+            VERIFIER.ROUNDS,
+            VERIFIER.SCALES,
+            VERIFIER.CURRENT_FORMAL_COMMIT,
+            VERIFIER.CURRENT_FORMAL_TREE,
+            VERIFIER.LEGACY_ROUND_COMMIT,
+            VERIFIER.LEGACY_ROUND_TREE,
+        )
+        test_globals = {
+            name: globals()[name]
+            for name in (
+                "CURRENT_COMMIT", "CURRENT_TREE", "FAKE_HARNESS", "LEGACY_HARNESS",
+                "CURRENT_SOURCE_PATH", "LEGACY_SOURCE_PATH", "CURRENT_CLIENT_SOURCE_SHA",
+                "PAIR_TIMESTAMPS", "FIRST_STRUCTURAL_CHILD",
+            )
+        }
+        try:
+            VERIFIER.ROUNDS = (1, 2)
+            VERIFIER.SCALES = (1000, 10000)
+            dynamic_root = self.root / "dynamic-2x2"
+            dynamic_sources = prepare_git_sources(dynamic_root / "sources")
+            VERIFIER.CURRENT_FORMAL_COMMIT = dynamic_sources["current_commit"]
+            VERIFIER.CURRENT_FORMAL_TREE = dynamic_sources["current_tree"]
+            VERIFIER.LEGACY_ROUND_COMMIT = dynamic_sources["legacy_commit"]
+            VERIFIER.LEGACY_ROUND_TREE = dynamic_sources["legacy_tree"]
+            final_path, _ = build_fixture(dynamic_root)
+            originals = (VERIFIER.listening_tcp_ports, VERIFIER.process_alive,
+                         VERIFIER.residual_process_args, VERIFIER.mount_contains)
+            try:
+                VERIFIER.listening_tcp_ports = lambda: set()
+                VERIFIER.process_alive = lambda pid, starttime: False
+                VERIFIER.residual_process_args = lambda run_root: []
+                VERIFIER.mount_contains = lambda path: False
+                result = VERIFIER.verify(final_path, runtime_probe=True)
+            finally:
+                (VERIFIER.listening_tcp_ports, VERIFIER.process_alive,
+                 VERIFIER.residual_process_args, VERIFIER.mount_contains) = originals
+            self.assertTrue(result["success"])
+            self.assertEqual(result["matrix"]["rounds"], [1, 2])
+            self.assertEqual(result["matrix"]["scales"], [1000, 10000])
+            self.assertEqual(result["matrix"]["legacy_raw_reports"], 4)
+            self.assertEqual(result["matrix"]["current_raw_reports"], 4)
+            self.assertEqual(result["matrix"]["aggregated_stages"], 22)
+            self.assertEqual(len(result["checks"]["current_work_directory"]), 4)
+        finally:
+            (VERIFIER.ROUNDS,
+             VERIFIER.SCALES,
+             VERIFIER.CURRENT_FORMAL_COMMIT,
+             VERIFIER.CURRENT_FORMAL_TREE,
+             VERIFIER.LEGACY_ROUND_COMMIT,
+             VERIFIER.LEGACY_ROUND_TREE) = original
+            globals().update(test_globals)
 
     def test_current_stage_sequence_binds_plan_scale_and_action_order(self):
         raw = json.loads(
@@ -1875,6 +1931,22 @@ class FixtureTest(unittest.TestCase):
 
 
 class HelperTest(unittest.TestCase):
+    def test_matrix_configuration_accepts_declared_shape_and_rejects_invalid(self):
+        self.assertEqual(
+            VERIFIER.matrix_from_configuration({"rounds": 2, "scales": [1000, 10000]}),
+            ((1, 2), (1000, 10000)),
+        )
+        for configuration, message in (
+            ({"rounds": 0, "scales": [1000]}, "rounds"),
+            ({"rounds": True, "scales": [1000]}, "rounds"),
+            ({"rounds": 1, "scales": []}, "scales"),
+            ({"rounds": 1, "scales": [1000, 1000]}, "duplicates"),
+            ({"rounds": 1, "scales": [1_000_001]}, "scales"),
+        ):
+            with self.subTest(configuration=configuration):
+                with self.assertRaisesRegex(VERIFIER.FormalVerificationError, message):
+                    VERIFIER.matrix_from_configuration(configuration)
+
     def test_expected_sample_counts_use_ceiling_division(self):
         self.assertEqual(VERIFIER.sample_count(1000), 16)
         self.assertEqual(VERIFIER.sample_count(10000), 157)
