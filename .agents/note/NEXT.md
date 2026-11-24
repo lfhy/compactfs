@@ -2,7 +2,8 @@
 native domain migration、离线 executor/回滚演练和真实端口/跨物理机隔离，不能把同机 relay gate 写成生产切换或掉电完成。
 
 - 2026-11-25 HashiCorp Meta 独立进程 relay gate 已含同一 state/relay 的旧节点持久重启、native domain 重建和 tail 追赶；
-不能把 HTTP 控制面直连的 Raft relay 结果升级为整机、跨物理机或掉电证据。
+不能把 HTTP 控制面直连的 Raft relay 结果升级为整机、跨物理机或掉电证据。正常 HashiCorp 重启的对齐
+watermark 已走单次 head 校验快路径；下一步仍是 native migration executor 和真实网络隔离。
 
 - 2026-11-25 `6cdf1a1` native bundle 已独立提交并通过 cmd/cluster race、整仓 test/vet/build；下一步转向真实受控端口/网络隔离矩阵，仍需 operator 提供停机、旧 writer fence、target 未写入证明；bundle 不自动切换 Meta/Auth。
 - 2026-11-24 下一步先完成迁移清单 head-hash 形状门禁提交；随后再做 operator-owned native domain bundle/verify/rollback。Authority executor 继续只负责 authority.db，不反向导入 namespace/placement/writerlease。

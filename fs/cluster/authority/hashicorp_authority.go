@@ -279,6 +279,16 @@ func (a *Authority) reconcileHashiCorpNativeState(ctx context.Context) error {
 		}
 		native[domain] = sequence
 	}
+	// A normal restart has no committed tail and every registered native
+	// watermark already equals the durable Authority watermark. Avoid opening
+	// one bbolt read transaction per historical entry in that case, but first
+	// validate the committed head so a malformed/missing domain marker cannot
+	// turn into a false fast-path success.
+	if status.Last == status.Committed && status.Committed == status.Applied &&
+		a.hashiCorpNativeWatermarksAligned(ctx, status, native) {
+		return a.validateWatermarks(ctx)
+	}
+
 	baseline := status.Applied
 	for sequence := uint64(1); sequence <= status.Committed; sequence++ {
 		if err := ctx.Err(); err != nil {
@@ -322,6 +332,33 @@ func (a *Authority) reconcileHashiCorpNativeState(ctx context.Context) error {
 		return fmt.Errorf("validate HashiCorp native replay: %w", err)
 	}
 	return nil
+}
+
+func (a *Authority) hashiCorpNativeWatermarksAligned(ctx context.Context, status Status, native map[string]uint64) bool {
+	if err := ctx.Err(); err != nil {
+		return false
+	}
+	for domain, expected := range status.DomainApplied {
+		if native[domain] != expected {
+			return false
+		}
+	}
+	for domain, sequence := range native {
+		if status.DomainApplied[domain] != sequence {
+			return false
+		}
+	}
+	// Validate the committed head once before skipping the historical scan.
+	// A commit must have persisted its domain watermark; an abort has no native
+	// domain effect and is safe to skip.
+	head, err := a.getEntry(status.Committed)
+	if err != nil || head.Sequence != status.Committed || head.Decision == "" {
+		return false
+	}
+	if head.Decision == "commit" && status.DomainApplied[head.Domain] != status.Committed {
+		return false
+	}
+	return true
 }
 
 func (r *authorityHashiCorpRaft) activationLoop(life context.Context, a *Authority, activate func(context.Context, Status) error) {

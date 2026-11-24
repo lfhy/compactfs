@@ -303,4 +303,13 @@ func TestHashiCorpNativeReconcileRebuildsFreshDomainsAndPendingTail(t *testing.T
 	if status.Last != 3 || status.Committed != 3 || status.Applied != 3 || status.Pending {
 		t.Fatalf("native reconcile left incomplete Authority status: %+v", status)
 	}
+	if !reopened.hashiCorpNativeWatermarksAligned(context.Background(), status, map[string]uint64{"alpha": 3, "beta": 2}) {
+		t.Fatal("aligned native watermarks did not qualify for the restart fast path")
+	}
+	misaligned := status
+	misaligned.DomainApplied = cloneDomainApplied(status.DomainApplied)
+	misaligned.DomainApplied["alpha"] = 2
+	if reopened.hashiCorpNativeWatermarksAligned(context.Background(), misaligned, map[string]uint64{"alpha": 2, "beta": 2}) {
+		t.Fatal("fast path accepted a committed head with a stale domain watermark")
+	}
 }

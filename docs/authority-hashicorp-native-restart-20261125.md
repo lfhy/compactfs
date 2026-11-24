@@ -11,7 +11,10 @@ HashiCorp log 仍保留 sequence 19 及之后的 tail，证明不是数据被删
 native domain watermark，只重放每个域缺失的前缀；已持久化的 namespace/placement marker
 可以跳过，fresh writerlease 会重建完整状态。若 Authority 仍有 committed tail，tail 通过
 `applyEntryTx` 应用并同时修复 `Applied/Pending`；最后重新校验所有已注册 domain watermark。
-这不改变 journal、Raft WAL、卷格式或确认边界，也不把失败的 native Apply 转成成功。
+正常同状态重启若 `Last=Committed=Applied` 且所有已注册 native watermark 与 Authority watermark 对齐，
+现在只读取一次 committed head 并做一次 watermark 校验，不再逐条开启 bbolt 读事务；任一 watermark 落后、
+存在 committed tail 或 head 校验失败仍走完整顺序重建。这不改变 journal、Raft WAL、卷格式或确认边界，
+也不把失败的 native Apply 转成成功。
 
 回归覆盖：
 

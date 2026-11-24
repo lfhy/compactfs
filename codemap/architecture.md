@@ -3,8 +3,9 @@
 Authority 的 weighted/HashiCorp FSM 在共识 command 已由 quorum 持久提交后，用一次 bbolt transaction 写入 journal entry、decision 与 `Last/Committed/Pending`，native Apply 成功后再以第二次 transaction 推进 Applied/domain（及 HashiCorp FSM watermark）。Apply 失败保持 `Committed>Applied`，重放按相同 hash/decision 重试；这只减少一次本机 fsync，不改变 Raft WAL 或确认边界。详见 [Authority committed apply transaction](../docs/authority-apply-transaction-20261124.md)。
 
 HashiCorp `StartHashiCorpRaft` 在上游 Raft 打开前按 committed journal 和各 native domain watermark
-重建缺失的进程内状态；fresh writerlease 因而不会因持久 FSM 水位跳过旧 fence。`Committed>Applied`
-tail 仍通过 `applyEntryTx` 修复并重新校验全部 domain watermark。真实同状态 Meta 重启回归见
+重建缺失的进程内状态；fresh writerlease 因而不会因持久 FSM 水位跳过旧 fence。无 pending tail 且 head/
+各 native watermark 已对齐时只做一次 head 读取，避免逐条 bbolt 扫描；`Committed>Applied` tail 仍通过
+`applyEntryTx` 修复并重新校验全部 domain watermark。真实同状态 Meta 重启回归见
 [HashiCorp native restart](../docs/authority-hashicorp-native-restart-20261125.md)。
 
 Authority 目录的共识引擎切换由 canonical `authority-migration.json` 门禁：清单绑定源 marker、稳定 cut（含 head hash）、cut digest 与目的 engine，数据库还必须带 `authority-migration-v1/applied` stamp；没有清单返回 `ErrMigrationRequired`，数据库未转换返回 `ErrMigrationPending`，cut/stamp 不符返回 `ErrMigrationMismatch`，满足后才原子替换 `authority-engine.json`。HashiCorp runtime 可作为目的 engine 打开独立 `hashicorp/` 状态；`ExecuteAuthorityMigration` 以独立 destination staging 生成 authority DB/stamp，`RollbackAuthorityMigration` 保留原目录并 quarantine destination，但两者不自动复制 native domain 或 weighted `raft/` journal，回归测试固定 sibling native files 原样保留。Linux 下另有显式 opt-in 的 netns/veth 多数派测试，默认不启用且只证明同机隔离。见[迁移清单](../docs/authority-migration-manifest-20261124.md)。
