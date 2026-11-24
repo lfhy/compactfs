@@ -541,6 +541,7 @@ func waitMetaRuntimeProcessApplied(t *testing.T, ctx context.Context, endpoint s
 type metaPartitionRelay struct {
 	listener net.Listener
 	backend  string
+	dial     func(string) (net.Conn, error)
 
 	mu       sync.Mutex
 	blocked  bool
@@ -582,10 +583,23 @@ func (r *metaPartitionRelay) handle(external net.Conn) {
 		_ = external.Close()
 		return
 	}
-	internal, err := net.DialTimeout("tcp", r.backend, time.Second)
+	dial := r.dial
+	r.mu.Unlock()
+	if dial == nil {
+		dial = func(address string) (net.Conn, error) {
+			return net.DialTimeout("tcp", address, time.Second)
+		}
+	}
+	internal, err := dial(r.backend)
 	if err != nil {
+		_ = external.Close()
+		return
+	}
+	r.mu.Lock()
+	if r.closed || r.blocked {
 		r.mu.Unlock()
 		_ = external.Close()
+		_ = internal.Close()
 		return
 	}
 	r.conns[external] = struct{}{}

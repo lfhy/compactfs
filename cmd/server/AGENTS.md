@@ -127,6 +127,9 @@ follower，验证同PID重开、精确snapshot SHA与tail追赶；随后`SIGSTOP
 torn write、跨物理机、活动native hot swap或WAL compaction。详见
 [快照验证](../../docs/raft-snapshot-validation.md)。
 
+`metaPartitionRelay` 的 backend 拨号在释放 relay 状态锁后执行；重新取得锁时会复核 `blocked/closed`，避免慢拨号
+阻塞故障注入控制面或关闭路径。该优化只作用于 Linux opt-in 测试夹具，不改变产品网络、共识或确认边界。
+
 - eventual 在线恢复由 `meta_eventual_snapshot.go` 拥有单份源 spool lease，维护 serial→Files.Quiesce→Home capture 顺序，不反向取 services.mu；捕获释放全部门禁后才传输。StopCaptures 封闭/cancel/join在 services.Close 前，delivery.Close 后才关闭 reader/spool，最后 Home；constructor失败同序回收。目标先 OpenReplicaStore 恢复 intent 再创建receiver，绑定同一稳定引擎，RPC MaxCallDuration覆盖配置snapshot时限；flags/TOML在meta.replication统一绑定snapshot_bytes/snapshot_timeout。
 
 - `meta/promote` 的 `--data-volume-bytes/objects/slots` 统一绑定 `[meta.data_volume]`，默认32MiB/64/64；初始化验证8MiB..1TiB、1..10000对象、1..4096槽，Store按其MaxObjectBytes再检查。strict和eventual Home都使用相同placement配置；维护单轮预算至少容纳一个配置中的完整卷，不分批切换卷内路由。三种export共用files.Client/core，不另设DataVolume参数。见[逻辑卷与去重](../../docs/data-volume.md)。
