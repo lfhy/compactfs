@@ -28,6 +28,19 @@
   不一致返回 `ErrMigrationMismatch`；无清单返回 `ErrMigrationRequired`（包装
   `ErrEngineConflict`，旧调用方的分类不变）。
 
+`ExecuteAuthorityMigration(source, destination, engine)` 要求清单已经发布，在 source
+目录锁下复核 marker、数据库 cut 和 manifest，再把 `authority.db` 复制到 deterministic
+兄弟 staging 目录；destination 的 `Status.Consensus` 和 `authority-migration-v1/applied`
+stamp 在同一 bbolt transaction 写入，文件/目录 fsync 后以一次目录 rename 发布。source
+目录和 weighted `raft/` 永不修改，重复调用只接受同一 migration identity；残留 staging
+只在完整 cut/stamp 校验通过时恢复，半成品 fail closed。HashiCorp 的第一次
+`StartHashiCorpRaft` 会在 destination 自建独立 `hashicorp/` store。
+
+`RollbackAuthorityMigration(destination, quarantine)` 会在离线锁下复核 destination 的
+manifest/cut/stamp，然后把整个 destination 原子移入新的 quarantine 目录，保留其所有
+文件供审计；原 source 路径仍可直接用于回退。两个 API 都不自动复制 native
+metadata/index/placement，部署必须把这些 domain 的停机复制和完整校验作为独立步骤。
+
 ## HashiCorp engine 的当前边界
 
 `hashicorp-raft/v1` 现在已由 `fs/cluster/authority` 的 runtime 和
@@ -47,8 +60,9 @@ HashiCorp 状态，也不会自动生成 HashiCorp 的持久日志。
    没有把 weighted `raft/` 自动转换成 HashiCorp `raft.db` 的隐式路径。
 4. 在目标数据库写入 `authority-migration-v1/applied` stamp（本清单的 id、
    digest、destination）。
-5. 用目的引擎打开：门禁验证清单/stamp/cut 后原子替换 marker；open 失败时保留
-   源数据库与旧 marker 以便回滚（回滚必须重新 Plan，不能复用旧清单跨 cut）。
+5. 用目的引擎打开 destination：门禁验证清单/stamp/cut 后原子替换 marker；open
+   失败时运行 `RollbackAuthorityMigration` 把 destination 移入 quarantine，保留源
+   数据库与旧 marker 以便回滚（回滚必须重新 Plan，不能复用旧清单跨 cut）。
 6. 全量重放/读回验证后再删除源副本；任何一步失败都不能发布新 marker。
 
 ## 验证

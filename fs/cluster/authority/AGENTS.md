@@ -9,8 +9,10 @@ sequence。清单用 temp→file fsync→hard-link NOREPLACE→目录 fsync 发�
 `authority-migration-v1/applied` stamp”时原子替换 marker；否则按 required/pending/mismatch
 fail closed。`hashicorp-raft/v1` 已与真实 `StartHashiCorpRaft`、adapter 存储布局和
 快照恢复同一提交开放；marker 仍只由 `Open` 的同一门禁发布，缺少 `HashicorpConfig`
-时不能重新打开。executor、生产默认切换、回滚编排、第二次迁移与跨主机目录仍不在
-本步。见[迁移清单](../../../docs/authority-migration-manifest-20261124.md)。
+时不能重新打开。`ExecuteAuthorityMigration` 只创建独立 destination、写入 applied
+stamp 并保留 source；`RollbackAuthorityMigration` 把已准备 destination 原子移入
+quarantine，二者都不自动复制 native domain 或 weighted `raft/`。生产默认切换、第二次
+迁移与跨主机目录仍不在本步。见[迁移清单](../../../docs/authority-migration-manifest-20261124.md)。
 
 继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
 
@@ -40,7 +42,8 @@ index 的 head 分叉；启动时允许 HashiCorp 已恢复的旧 snapshot 作�
 mTLS loopback 子进程，执行 namespace/inode/writer-lease 命令、snapshot+tail、
 leader `SIGKILL`、新 leader 提交、旧 leader 重启追赶、重复 snapshot/restart、
 stale term 与 raw-Propose 负控以及 malformed command poison。生产 Meta/Auth 默认
-仍为 weighted，CLI/TOML、迁移执行器、rollout/rollback 演练和跨物理机证据未完成。
+仍为 weighted，CLI/TOML、跨物理机 rollout 和物理掉电证据未完成；迁移 executor 只覆盖
+独立 Authority destination 的 staging/rollback，不覆盖 native domain。
 见[HashiCorp 运行时](../../../docs/authority-hashicorp-engine-20261124.md)。
 
 2026-11-24 更新：Authority 根目录已经由 canonical `authority-engine.json` 绑定到显式 `weighted-raft/v1` 或 `paired-authority/v1`。`Open`、`InstallSnapshotBase`、`RestoreRecord`、`ReplicaRestoreExactGeneration` 在创建/替换 `authority.db` 前统一执行目录锁与 engine 门禁；无 marker 的真实旧 bbolt 只能按其 persisted `Status.Consensus` 回填，未知/分叉/跨 engine 均 fail closed。marker 使用单 JSON、严格未知/重复字段与 canonical-byte 检查、0600 temp/file fsync/hard-link NOREPLACE/目录 fsync；符号链接或非普通 marker/database 拒绝。`RestoreOptions.Engine`/`EngineVersion` 可显式断言源 engine，不能借恢复改 engine；weighted genesis 同样拒绝 paired 源。生产 Meta/Auth weighted 与旧 Auth HA paired 组装均写显式字段，零值 Config 仅保留旧 Go 调用兼容。HashiCorp `EnsureIdentity` 在目录锁下反向拒绝 Authority marker/database。

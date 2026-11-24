@@ -1,5 +1,6 @@
 # 未完成验收
 
+- 2026-11-24 离线 executor 现只在独立 destination 目录复制 Authority bbolt、写 applied stamp 并支持 quarantine rollback；它不复制 native metadata/index/placement、不会把 weighted `raft/` 转成 HashiCorp `raft.db`，也不自动切换生产配置。跨物理机 rollout、动态成员、证书轮换/吊销、网络隔离和物理掉电仍未证实。
 - 2026-11-24 Meta/Auth 已接入显式 cluster JSON 的 `hashicorp-raft` engine 分支：启动前加载 mTLS CA/证书/私钥与每成员 pin，注册 participants 后调用 `StartHashiCorpRaft`；空 engine 仍 weighted。TOML/CLI override 尚未实现，现有切换仍需要手工发布配置且没有 offline migration executor、applied stamp/rollback 演练；真实三进程证据仍是本机 loopback，不能外推跨物理机网络或掉电。
 
 - 2026-11-24 HashiCorp Authority 已从仅 adapter/FSM 进入显式 `StartHashiCorpRaft` API：engine marker、静态成员、mTLS、term barrier、snapshot/startup prefix、poison 和真实三子进程 loopback 证据已闭合；生产 Meta/Auth 的 cluster JSON engine 分支已接线，但默认仍 weighted，TOML/CLI override 未提供。离线 migration executor、applied stamp/回滚编排、dynamic membership、证书轮换/吊销、跨物理机网络分区、物理掉电和 torn-write 仍未证实。

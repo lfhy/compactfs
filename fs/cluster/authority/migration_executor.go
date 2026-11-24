@@ -253,3 +253,58 @@ func validateMigrationDestination(directory string, manifest AuthorityMigrationM
 	}
 	return nil
 }
+
+// RollbackAuthorityMigration quarantines a prepared destination directory
+// without deleting it. The source directory remains available at its original
+// path, so switching the stopped service back to that path does not require
+// rewriting an engine marker or reusing a consumed migration manifest.
+// Both paths must be offline; the destination lock and directory rename make
+// the quarantine operation atomic within one filesystem.
+func RollbackAuthorityMigration(destinationDirectory, quarantineDirectory string) (AuthorityMigrationManifest, error) {
+	var empty AuthorityMigrationManifest
+	destinationDirectory, err := filepath.Abs(destinationDirectory)
+	if err != nil {
+		return empty, err
+	}
+	quarantineDirectory, err = filepath.Abs(quarantineDirectory)
+	if err != nil {
+		return empty, err
+	}
+	if destinationDirectory == quarantineDirectory {
+		return empty, fmt.Errorf("%w: destination and quarantine directories are identical", ErrMigrationMismatch)
+	}
+	if rel, relErr := filepath.Rel(destinationDirectory, quarantineDirectory); relErr == nil && rel != ".." && len(rel) >= 3 && rel[:3] != "../" {
+		return empty, fmt.Errorf("%w: quarantine directory is inside destination", ErrMigrationMismatch)
+	}
+	release, err := lockAuthorityEngineDirectory(destinationDirectory)
+	if err != nil {
+		return empty, err
+	}
+	defer release()
+	manifest, exists, err := readAuthorityMigration(destinationDirectory)
+	if err != nil {
+		return empty, err
+	}
+	if !exists {
+		return empty, fmt.Errorf("%w: destination has no migration manifest", ErrMigrationRequired)
+	}
+	if err := validateMigrationDestination(destinationDirectory, manifest, manifest.sourceEngine(), manifest.destinationEngine()); err != nil {
+		return empty, err
+	}
+	if info, statErr := os.Lstat(quarantineDirectory); statErr == nil {
+		return empty, fmt.Errorf("%w: quarantine directory already exists (%s)", ErrMigrationMismatch, info.Mode())
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return empty, fmt.Errorf("%w: inspect quarantine directory: %v", ErrMigrationMismatch, statErr)
+	}
+	parent := filepath.Dir(quarantineDirectory)
+	if err := os.MkdirAll(parent, 0700); err != nil {
+		return empty, err
+	}
+	if err := os.Rename(destinationDirectory, quarantineDirectory); err != nil {
+		return empty, fmt.Errorf("%w: quarantine migration destination: %v", ErrMigrationMismatch, err)
+	}
+	if err := utils.SyncDir(parent); err != nil {
+		return empty, fmt.Errorf("%w: sync quarantine parent: %v", ErrMigrationMismatch, err)
+	}
+	return manifest, nil
+}

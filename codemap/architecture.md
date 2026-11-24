@@ -1,6 +1,6 @@
 # 架构与依赖
 
-Authority 目录的共识引擎切换由 canonical `authority-migration.json` 门禁：清单绑定源 marker、稳定 cut（含 head hash）、cut digest 与目的 engine，数据库还必须带 `authority-migration-v1/applied` stamp；没有清单返回 `ErrMigrationRequired`，数据库未转换返回 `ErrMigrationPending`，cut/stamp 不符返回 `ErrMigrationMismatch`，满足后才原子替换 `authority-engine.json`。HashiCorp runtime 可作为目的 engine 打开独立 `hashicorp/` 状态，但当前没有把 weighted `raft/` journal 自动转换的 offline executor。见[迁移清单](../docs/authority-migration-manifest-20261124.md)。
+Authority 目录的共识引擎切换由 canonical `authority-migration.json` 门禁：清单绑定源 marker、稳定 cut（含 head hash）、cut digest 与目的 engine，数据库还必须带 `authority-migration-v1/applied` stamp；没有清单返回 `ErrMigrationRequired`，数据库未转换返回 `ErrMigrationPending`，cut/stamp 不符返回 `ErrMigrationMismatch`，满足后才原子替换 `authority-engine.json`。HashiCorp runtime 可作为目的 engine 打开独立 `hashicorp/` 状态；`ExecuteAuthorityMigration` 以独立 destination staging 生成 authority DB/stamp，`RollbackAuthorityMigration` 保留原目录并 quarantine destination，但两者不自动复制 native domain 或 weighted `raft/` journal。见[迁移清单](../docs/authority-migration-manifest-20261124.md)。
 
 compactfs 提供 FUSE、NBD 与应用内 afero 三种导出，共用同一个文件内容引擎；编码算法可以放入独立
 worker。目录导航见[代码索引](directories.md)，运行顺序见[核心流程](flows.md)。

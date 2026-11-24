@@ -1,5 +1,6 @@
 # 恢复与下一步
 
+- 2026-11-24 migration executor/rollback 已完成独立 Authority 目录 staging 证据；下一步是将 native domain copy 作为显式 operator-owned 阶段接入 migration runbook，再做真实端口隔离/多数派丢失矩阵。当前 destination 首次 HashiCorp Start 会自建 `hashicorp/` raft store，不能把 executor 的 authority DB stamp 当成迁移完成或跨机资格。
 - 2026-11-24 verifier 矩阵参数化完成后，默认 3×(1k,10k,100k) 行为保持；下一步若取得空窗，从新的 clean HEAD 按声明矩阵重跑旧/current，并独立核对 coordinator provenance、raw/client 保留和 runtime 清理。2×(1k,10k) 仅为静态 fixture，不能当性能资格。
 
 - 2026-11-24 Meta/Auth 已能从显式 cluster JSON 选择 HashiCorp Authority、加载 pinned mTLS 并调用 `StartHashiCorpRaft`；默认仍 weighted。下一独立步骤实现 offline migration executor：消费现有 `authority-migration.json`、校验 source cut/head hash、写入 destination applied stamp，完成 crash-safe rollback/retry 演练；随后再做真实端口隔离和跨物理机资格测试。TOML/CLI engine override、动态成员、证书轮换/吊销仍未提供。

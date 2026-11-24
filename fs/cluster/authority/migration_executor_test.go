@@ -75,3 +75,35 @@ func TestExecuteAuthorityMigrationRejectsMissingManifestAndExistingDestination(t
 		t.Fatalf("unplayable existing destination err=%v manifest=%v", err, manifest)
 	}
 }
+
+func TestRollbackAuthorityMigrationRetainsDestinationAndSource(t *testing.T) {
+	source, _, _ := newMigrationFixture(t)
+	manifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 24, 5, 6, 7, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(t.TempDir(), "authority-destination")
+	if _, err = ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); err != nil {
+		t.Fatal(err)
+	}
+	if err = ensureConsensusEngineOwnership(destination, hashicorpConsensusEngine, nil); err != nil {
+		t.Fatal(err)
+	}
+	quarantine := filepath.Join(t.TempDir(), "authority-rollback")
+	got, err := RollbackAuthorityMigration(destination, quarantine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sameMigrationIdentity(got, manifest) {
+		t.Fatalf("rollback manifest=%+v want=%+v", got, manifest)
+	}
+	if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("destination remains after rollback: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(quarantine, authorityDatabaseFileName)); err != nil {
+		t.Fatalf("quarantine lost destination database: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(source, authorityDatabaseFileName)); err != nil {
+		t.Fatalf("rollback lost source database: %v", err)
+	}
+}
