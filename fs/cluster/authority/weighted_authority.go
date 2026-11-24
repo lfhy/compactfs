@@ -362,14 +362,15 @@ func (a *Authority) applyWeighted(ctx context.Context, _, _ uint64, payload []by
 			return ErrDiverged
 		}
 		if old.Decision == decision {
-			return a.applyEntry(ctx, old)
+			return a.applyEntryTxWithStatus(ctx, old, nil, s)
 		}
 	}
 	e.Decision = decision
-	if err := a.storeCommittedEntry(e); err != nil {
+	committed, err := a.storeCommittedEntryWithStatus(e, s)
+	if err != nil {
 		return err
 	}
-	return a.applyEntry(ctx, e)
+	return a.applyEntryTxWithStatus(ctx, e, nil, committed)
 }
 
 func (a *Authority) handleWeightedRPC(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {

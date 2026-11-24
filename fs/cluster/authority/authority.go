@@ -401,38 +401,46 @@ func (a *Authority) storeEntry(e Entry) error {
 // leaves Committed ahead of Applied (and therefore Pending=true); replay sees
 // the committed entry and retries the idempotent native Apply.
 func (a *Authority) storeCommittedEntry(e Entry) error {
+	_, err := a.storeCommittedEntryWithStatus(e, a.journalStatus())
+	return err
+}
+
+// storeCommittedEntryWithStatus is the serialized apply form. The caller
+// supplies the already captured journal watermarks and receives the updated
+// copy for the following apply step. Callers outside that path use
+// storeCommittedEntry so they cannot accidentally reuse stale state.
+func (a *Authority) storeCommittedEntryWithStatus(e Entry, s Status) (Status, error) {
 	if e.Decision != "commit" && e.Decision != "abort" {
-		return ErrSequence
+		return Status{}, ErrSequence
 	}
-	s := a.Status()
 	if e.Sequence == s.Last+1 {
 		if s.Last != s.Committed || e.Previous != s.HeadHash {
-			return ErrSequence
+			return Status{}, ErrSequence
 		}
 		s.Last = e.Sequence
 		s.HeadHash = e.Hash
 	} else if e.Sequence == s.Last {
 		old, err := a.getEntry(e.Sequence)
 		if err != nil {
-			return err
+			return Status{}, err
 		}
 		if old.Hash != e.Hash {
-			return ErrDiverged
+			return Status{}, ErrDiverged
 		}
 		if old.Decision != "" && old.Decision != e.Decision {
-			return ErrDiverged
+			return Status{}, ErrDiverged
 		}
 	} else {
-		return ErrSequence
+		return Status{}, ErrSequence
 	}
 	if e.Hash != entryHash(e) || len(e.Payload) > a.cfg.MaxEntryBytes {
-		return ErrSequence
+		return Status{}, ErrSequence
 	}
 	s.Committed = e.Sequence
 	s.Pending = true
 	data, err := json.Marshal(e)
 	if err != nil {
-		return err
+		return Status{}, err
 	}
 	s = a.persistentState(s)
 	if err = a.db.Update(func(tx *bolt.Tx) error {
@@ -441,12 +449,12 @@ func (a *Authority) storeCommittedEntry(e Entry) error {
 		}
 		return putState(tx, s)
 	}); err != nil {
-		return err
+		return Status{}, err
 	}
 	a.mu.Lock()
 	a.state = s
 	a.mu.Unlock()
-	return nil
+	return s, nil
 }
 
 func (a *Authority) applyEntry(ctx context.Context, e Entry) error {
@@ -458,7 +466,13 @@ func (a *Authority) applyEntry(ctx context.Context, e Entry) error {
 // applied the hook still runs in an isolated transaction so callers can record
 // idempotent progress (for example a Raft log watermark).
 func (a *Authority) applyEntryTx(ctx context.Context, e Entry, hook func(*bolt.Tx) error) error {
-	s := a.journalStatus()
+	return a.applyEntryTxWithStatus(ctx, e, hook, a.journalStatus())
+}
+
+// applyEntryTxWithStatus reuses the serialized caller's journal snapshot
+// between the durable commit and native Apply, avoiding another status-lock
+// read and DomainApplied clone.
+func (a *Authority) applyEntryTxWithStatus(ctx context.Context, e Entry, hook func(*bolt.Tx) error, s Status) error {
 	if e.Sequence > s.Applied+1 || e.Decision == "" {
 		return ErrSequence
 	}
@@ -483,6 +497,10 @@ func (a *Authority) applyEntryTx(ctx context.Context, e Entry, hook func(*bolt.T
 	if e.Decision == "commit" {
 		if s.DomainApplied == nil {
 			s.DomainApplied = make(map[string]uint64)
+		} else {
+			// storeCommittedEntryWithStatus has already published its returned
+			// state. Do not mutate that state's map while Status may be copying it.
+			s.DomainApplied = cloneDomainApplied(s.DomainApplied)
 		}
 		s.DomainApplied[e.Domain] = e.Sequence
 	}

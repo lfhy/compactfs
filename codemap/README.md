@@ -1,5 +1,9 @@
 # compactfs 项目地图
 
+2026-11-25 [Authority apply snapshot reuse](../docs/authority-apply-status-snapshot-reuse-20261125.md)
+记录 serialized FSM apply 复用 journal watermark snapshot、duplicate replay 和提交后 map clone；只削
+本机 map/锁开销，bbolt/Raft/native/RF3 确认与卷格式不变，fresh A/B 待完成。
+
 2026-11-25 [Authority journal-status A/B](../docs/authority-journal-status-hotpath-ab-20261125.md)
 绑定 `e46363c` 与含 `cf4c332` 的 clean source、disk4 smoke 三件套 SHA；33 阶段均成功且无残留进程，
 写类差异在单轮噪声内。`journalStatus` 只减少 apply 的动态状态锁读取，不构成正式性能资格。

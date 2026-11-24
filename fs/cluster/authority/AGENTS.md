@@ -1,5 +1,10 @@
 # authority：Meta/Auth共用应用WAL与准入门禁
 
+2026-11-25 apply snapshot reuse：weighted/HashiCorp 的 serialized apply 将持久水位快照从
+`storeCommittedEntryWithStatus` 传给 `applyEntryTxWithStatus`，duplicate replay 也复用；修改
+`DomainApplied` 前重新 clone，避免已发布 state map 与 `Status()` 竞争。普通/race 已通过，未改变
+bbolt/Raft/native/RF3 确认边界；见 [apply snapshot reuse](../../../docs/authority-apply-status-snapshot-reuse-20261125.md)。
+
 2026-11-25 FSM apply 水位快路径：`journalStatus()` 只复制持久 Authority state，不读取动态 Raft
 role/term/ready/active；`storeCommittedEntry`、`applyEntryTx`、weighted/HashiCorp apply replay
 使用该快路径，准入、选主、快照和诊断仍保留完整 `Status()`。不改变 bbolt/Raft/native/RF3 确认边界；

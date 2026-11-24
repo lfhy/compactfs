@@ -1,3 +1,7 @@
+2026-11-25 serialized apply snapshot reuse 的首版在 race 中暴露了 commit 后 `DomainApplied` map 与
+诊断读共享；现已在 apply 写入前 clone 并通过 authority race。该步仍只减少本机 map/锁工作，fresh A/B
+与正式 old/current 资格未完成。
+
 2026-11-25 `cf4c332` 的 `journalStatus()` apply 快路径已完成 fresh disk4 before/after smoke：两侧
 33 阶段成功、0 failure、owned 进程清零；write/randomwrite/append 差异在单轮噪声内，不能写成性能 PASS。
 逐操作 quorum/RF3/sync 仍是慢点，批处理必须另证确认即持久边界。

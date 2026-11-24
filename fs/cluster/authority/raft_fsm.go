@@ -236,14 +236,15 @@ func (a *Authority) applyRaftEntryTx(ctx context.Context, e Entry, decision stri
 			return ErrDiverged
 		}
 		if old.Decision == decision {
-			return a.applyEntryTx(ctx, old, hook)
+			return a.applyEntryTxWithStatus(ctx, old, hook, s)
 		}
 	}
 	e.Decision = decision
-	if err := a.storeCommittedEntry(e); err != nil {
+	committed, err := a.storeCommittedEntryWithStatus(e, s)
+	if err != nil {
 		return err
 	}
-	return a.applyEntryTx(ctx, e, hook)
+	return a.applyEntryTxWithStatus(ctx, e, hook, committed)
 }
 
 func (a *Authority) captureRaftSnapshot(ctx context.Context) ([]byte, error) {
