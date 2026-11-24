@@ -208,6 +208,16 @@ func (a *Authority) snapshotState() (Status, *authorityRaft) {
 	a.mu.RUnlock()
 	return s, r
 }
+
+// journalStatus returns the persisted Authority watermarks without reading
+// dynamic consensus metadata. FSM apply already runs under the apply gate and
+// must only validate the journal/native prefix; taking the Raft status mutex
+// here adds no admission proof and only adds an avoidable consensus read.
+func (a *Authority) journalStatus() Status {
+	s, _ := a.snapshotState()
+	return s
+}
+
 func (a *Authority) Status() Status {
 	s, r := a.snapshotState()
 	if a.cfg.Weighted {
@@ -337,7 +347,7 @@ func (a *Authority) getEntry(seq uint64) (Entry, error) {
 	return e, err
 }
 func (a *Authority) storeEntry(e Entry) error {
-	s := a.Status()
+	s := a.journalStatus()
 	if e.Sequence == s.Last+1 {
 		if s.Last != s.Committed || e.Previous != s.HeadHash || e.Decision != "" {
 			return ErrSequence
@@ -448,7 +458,7 @@ func (a *Authority) applyEntry(ctx context.Context, e Entry) error {
 // applied the hook still runs in an isolated transaction so callers can record
 // idempotent progress (for example a Raft log watermark).
 func (a *Authority) applyEntryTx(ctx context.Context, e Entry, hook func(*bolt.Tx) error) error {
-	s := a.Status()
+	s := a.journalStatus()
 	if e.Sequence > s.Applied+1 || e.Decision == "" {
 		return ErrSequence
 	}

@@ -1,6 +1,6 @@
 # 架构与依赖
 
-Authority 的 weighted/HashiCorp FSM 在共识 command 已由 quorum 持久提交后，用一次 bbolt transaction 写入 journal entry、decision 与 `Last/Committed/Pending`，native Apply 成功后再以第二次 transaction 推进 Applied/domain（及 HashiCorp FSM watermark）。Apply 失败保持 `Committed>Applied`，重放按相同 hash/decision 重试；这只减少一次本机 fsync，不改变 Raft WAL 或确认边界。详见 [Authority committed apply transaction](../docs/authority-apply-transaction-20261124.md)。
+Authority 的 weighted/HashiCorp FSM 在共识 command 已由 quorum 持久提交后，用一次 bbolt transaction 写入 journal entry、decision 与 `Last/Committed/Pending`，native Apply 成功后再以第二次 transaction 推进 Applied/domain（及 HashiCorp FSM watermark）。apply/replay 的水位检查使用不读取动态 Raft status lock 的 `journalStatus` 快照；Apply 失败保持 `Committed>Applied`，重放按相同 hash/decision 重试；这只减少本机状态锁/装饰开销，不改变 Raft WAL 或确认边界。详见 [Authority committed apply transaction](../docs/authority-apply-transaction-20261124.md) 与 [journal status hot path](../docs/authority-journal-status-hotpath-20261125.md)。
 
 `weightedTransact` 在同一 serialized gate 内只读取一次完整 `Status` 来做 role/ready/active/pending
 准入，避免重复复制 `DomainApplied` 和读取 Raft 状态；proposal、Apply、native Sync 与确认边界保持不变。

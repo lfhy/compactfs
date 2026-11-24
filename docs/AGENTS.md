@@ -1,5 +1,9 @@
 # docs：使用说明与实测证据
 
+2026-11-25 [Authority journal-status hot path](authority-journal-status-hotpath-20261125.md) 记录
+FSM apply 只取持久水位快照、跳过动态 Raft status lock；准入和诊断仍使用完整状态。该实现不改变确认边界，
+fresh disk4 A/B 尚未用于性能结论。
+
 2026-11-25 [Weighted Authority status hot-path A/B](authority-weighted-status-hotpath-ab-20261125.md)
 记录 `cb592c3` 与 `e46363c` 的同参数 disk4 smoke 对照：两侧 33 阶段、0 失败、owned 进程清零，
 写类端到端 wall/P50 基本不变。该结果只确认安全回归与瓶颈仍在逐操作 Authority/Raft/RF3 确认，

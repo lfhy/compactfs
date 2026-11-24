@@ -1,3 +1,7 @@
+2026-11-25 Authority FSM apply 热路径已改用 `journalStatus()`：只复制持久水位，跳过动态 Raft status
+装饰；weighted/HashiCorp replay、journal commit 和 native Apply 顺序不变，准入/选主/诊断仍用完整
+`Status()`。受影响包普通/race 通过，disk4 A/B 待跑，不能先宣称端到端收益。
+
 2026-11-25 `authority-weighted-status-hotpath-ab-20261125.md`：以 clean `cb592c3`（before）和
 `e46363c`（after）在 `/srv/compactfs-xfs/disk4` 跑同一 smoke 计划；两侧 33 阶段、0 失败、owned
 进程均清零。write/randomwrite/append wall 与 P50 基本不变，确认删除重复 `Status()` 不改语义但

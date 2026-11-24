@@ -226,7 +226,7 @@ func (a *Authority) validateRaftEntry(e Entry) error {
 // command. The watermark hook runs in the same transaction as the
 // applied-prefix update.
 func (a *Authority) applyRaftEntryTx(ctx context.Context, e Entry, decision string, hook func(*bolt.Tx) error) error {
-	s := a.Status()
+	s := a.journalStatus()
 	if e.Sequence <= s.Last {
 		old, err := a.getEntry(e.Sequence)
 		if err != nil {

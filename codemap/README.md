@@ -1,5 +1,9 @@
 # compactfs 项目地图
 
+2026-11-25 [Authority journal-status hot path](../docs/authority-journal-status-hotpath-20261125.md)
+记录 FSM apply 从动态 `Status()` 改为锁内持久水位快照；role/term/active 仍只在准入、选主、快照和诊断
+读取。该步只减少本机状态锁/装饰开销，不改变 Raft、bbolt、native Apply、RF3 或卷格式。
+
 2026-11-25 [Weighted Authority status hot-path A/B](../docs/authority-weighted-status-hotpath-ab-20261125.md)
 绑定 clean `cb592c3`/`e46363c`、disk4 隔离 smoke 三件套 SHA 和 33 阶段零失败结果；删除重复
 `Status()` 的端到端写延迟没有可辨识变化，逐操作 Authority/Raft/RF3 确认仍是主要成本，不能把

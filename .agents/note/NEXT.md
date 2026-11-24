@@ -1,3 +1,7 @@
+2026-11-25 `journalStatus()` apply 快路径已实现并通过 authority 普通/race；下一步用 clean `e46363c`
+与该提交的同参数 disk4 smoke A/B，核对写/append/random_write 及完整性阶段，只有原始报告支持的结果
+才能决定是否保留后续批处理候选。
+
 2026-11-25 weighted status hot-path 的 fresh disk4 before/after smoke 已完成；两侧均成功但端到端写类
 阶段无可辨识收益。下一步先把 FSM 内部 apply 的动态 `Status()` 替换成仅读持久水位的快照，保留 admission
 和诊断的动态 Raft 状态，再用受控 profile/A-B 验证，不能只凭单轮结果宣称性能提升。

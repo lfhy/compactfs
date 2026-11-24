@@ -1,3 +1,7 @@
+2026-11-25 FSM apply 已去掉动态 `Status()` 的 Raft status lock 读取，改用 `journalStatus()`；该步只
+减少本机 apply 检查开销，不能假设会降低逐操作 quorum/RF3/sync 延迟。普通/race 已通过，fresh disk4
+A/B 和完整 old/current 资格仍未完成。
+
 2026-11-25 `e46363c` 删除 weighted 写事务前一次重复 `Status()` 后，fresh disk4 smoke before/after
 （`cb592c3`→`e46363c`）两侧均 33 阶段成功、0 failure、owned 进程清零，但 write/randomwrite/append
 端到端延迟基本不变；这不是性能 PASS。源码审查发现 FSM apply 仍多次调用带 Raft mutex 与 map copy 的
