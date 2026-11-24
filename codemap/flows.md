@@ -453,6 +453,10 @@ FUSE 的 Create/Mkdir/Mknod/Symlink 返回 child，go-fuse bridge 仅在回调�
 
 连续 READDIRPLUS 页在本地 FUSE 句柄上可通过 `DirectoryPageReuseProvider` 复用上一页的 `[]meta.Entry` backing；`currentMeta`、wire reply 和重放名字在下一页之前已复制，复用不改变游标、属性租约、child 注册或 FORGET。Afero、远端 Access 和普通 `ReadDirectory` 不接入该借用接口，验证见[目录属性页复用](../docs/metadata-directory-page-reuse-validation-20261115.md)。
 
+## 小写 create 的持久轮次
+
+create 使用 `Namespace.CreateSizedAdmitted`：在 name/`topologyMu` 门禁内先做 quota reservation，再把 inode、dentry、父目录属性和初始 size 放进同一次 `applyCreate`；事务失败必须 abort reservation，不能留下可见名字。成功后 core 发布首个 Handle 并提交 reservation。全局 `Reconcile` 与 create admission/publication 由 `quotaSync` 互斥。这样删除了 create 之后单独的 size `Modify`，不改变 RF3 数据 receipt、metadata durable 边界或稀疏空洞语义；profile 和 A/B 见[小写写路径](../docs/multiwriter-smallwrite-write-profile.md)。
+
 ## 可选原生元数据引擎
 
 `meta.Open` 按 `EngineNative` 或既有 native 格式目录选择自研引擎；取得目录内稳定 owner 锁，校验并重放完整事务，截断物理不完整末尾。回放从空根以局部私有 owner 连续构建检查点与 WAL 帧，完整校验/解码后才应用；尚无读者，跨帧复用节点，文件/目录同步完成后才构造并发布 Engine，后续 writer 不继承回放代数。Namespace 普通修改先进入 512 有界队列并发布其 RAM；writer 在 100µs/最多256回调内准备私有修改集（本 attempt 复用一个 callback-scoped Tx，逐回调重置上下文/计数；ops先复制到独立frame后才清暂存引用，仅保留容量<=64，超限舍弃；首次触及复制路径、后续复用本轮节点，遍历换代冻结）→ 按回调边界合并追加完整 WAL → 短 RAM 锁原子发布最终 AVL 树根，显式 Engine.Update 等待提交；RAM 读者不跨日志 I/O 等待。Barrier 等待此前队列可见不 fsync；默认周期 fsync，显式 Sync 与集群 Apply 后 Sync 追平队列并保留原确认边界。Compact 先封闭准入并排空已接受更新，再写私有临时检查点 → fsync → 原子 rename → 同步目录，写者串行等待；Close 停止并等待周期任务、封闭准入并排空队列，最终同步并释放文件与 owner 锁，失败须报告。

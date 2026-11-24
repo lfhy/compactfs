@@ -1,7 +1,9 @@
 # Multi-Writer pprof：Data 阶段 CPU 触发设计
 
-> 状态：实现与无集群静态回归完成；没有启动三 Meta/RF3 Data，也没有新的 profile、
-> 性能资格或优化前后结论。当前主机上的 cap1m 不参与本轮验证。
+> 状态：实现与无集群静态回归完成。`184b2a1` 的 `first-write-stage` 随后已用于真实
+> 3 Meta weighted + 3 RF3 Local Data 的小写 profile；运行细节、36/36 capture 和
+> before/after 数据见[小写写路径 profile](multiwriter-smallwrite-write-profile.md)。
+> 这仍是诊断，不是性能资格或完整 Data 阶段覆盖证明。当前主机上的 cap1m 不参与本轮验证。
 
 ## 为什么需要显式触发
 

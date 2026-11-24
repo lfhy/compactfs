@@ -15,3 +15,4 @@
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/quota ./fs/core ./cmd/...`；统计口径变化同步 README、quota 输出说明和 `codemap/`。
 
 - SetLimit原子改变逻辑额度，不重置用量；低于现有用量时允许读取、缩小与删除，禁止继续增长。
+- `BeginCreate` 在 create 可见前预占完整初始 size 并记录 pending marker；`AbortCreate` 只释放该 reservation，`CommitCreate` 只移除 marker，已提交用量不重复增加。`Reconcile` 必须保留尚未提交的 pending reservation，且在 core 侧与 admission/publication 由 `quotaSync` 门禁串行，不能把已发布但尚未提交 marker 的 inode 二次计费。该 create 修复不关闭普通 `Grow` 与陈旧 `Reconcile` 之间既有并发窗口。
