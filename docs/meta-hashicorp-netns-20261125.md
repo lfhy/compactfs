@@ -1,0 +1,33 @@
+# Meta HashiCorp product netns/veth gate
+
+2026-11-25 added the opt-in `cmd/server` test
+`TestMetaHashiCorpNetworkIsolationNetNS` (`COMPACTFS_META_HASHICORP_NETNS=1`). It
+starts the real `compactfs` binary as three Meta processes in three owned Linux
+network namespaces connected by a private bridge and veth pairs. The test also
+starts three real Data processes and a gateway, using the bridge address for
+Data advertisements so Meta can perform its health and heartbeat callbacks
+from inside a namespace.
+
+The gate uses static HashiCorp members with mutual TLS. It verifies a leader,
+takes down one follower veth and commits a real file through the two-node
+majority, restores the follower and waits for its applied watermark, then takes
+down both follower veths and requires the former leader to lose `Active` and
+reject a mutation. After restoring the links it terminates the old leader,
+waits for a replacement, reopens the old leader on the same state directory,
+and verifies catch-up.
+
+The observed run used:
+
+```bash
+COMPACTFS_META_HASHICORP_NETNS=1 \
+CPFS_META_RESTART_BINARY=$PWD/bin/compactfs \
+CPFS_META_HASHICORP_PROCESS_WORK_ROOT=/srv/compactfs-xfs/disk4 \
+CGO_ENABLED=0 GOWORK=off \
+go test ./cmd/server -run '^TestMetaHashiCorpNetworkIsolationNetNS$' -count=1 -v
+```
+
+It passed in 11.79 seconds on the 2026-11-25 host. The test is skipped by the
+normal suite because it requires root, `iproute2`, and Linux network namespace
+support. Its evidence is still one host's kernel network stack: it does not
+prove cross-physical-host routing, switch failure, host firewall behavior,
+power loss, or production HashiCorp migration/rollback.

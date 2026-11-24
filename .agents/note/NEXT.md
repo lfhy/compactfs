@@ -1,3 +1,5 @@
+- 2026-11-25 产品层 netns/veth gate 已实测 PASS：真实三 Meta/三 Data 进程、bridge 地址 Data 回连、mTLS HashiCorp 选主、单/双 follower veth 隔离、无多数派拒写、旧 leader 替代和同 state 追赶均通过。证据仍限单机 Linux 内核网络，下一步继续统一 native domain migration/fence 编排与真实跨物理机条件。
+
 - 2026-11-25 HashiCorp native 无 snapshot 同状态重启已修复并有 Authority/独立产品进程回归；下一步仍是 operator-owned
 native domain migration、离线 executor/回滚演练和真实端口/跨物理机隔离，不能把同机 relay gate 写成生产切换或掉电完成。
 

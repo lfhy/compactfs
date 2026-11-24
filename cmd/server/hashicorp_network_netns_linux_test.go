@@ -1,0 +1,414 @@
+//go:build linux
+
+package server
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
+	clustergateway "github.com/lfhy/compactfs/fs/cluster/gateway"
+)
+
+// TestMetaHashiCorpNetworkIsolationNetNS runs the product Meta command in
+// three owned Linux network namespaces. The test is opt-in because it needs
+// root and iproute2. It brings down one namespace veth for a live follower,
+// then both follower veths, and finally the old leader veth; all failures are
+// real namespace-level TCP isolation, not an in-process relay.
+func TestMetaHashiCorpNetworkIsolationNetNS(t *testing.T) {
+	if os.Getenv("COMPACTFS_META_HASHICORP_NETNS") != "1" {
+		t.Skip("set COMPACTFS_META_HASHICORP_NETNS=1 for the product netns gate")
+	}
+	if os.Geteuid() != 0 {
+		t.Skip("product netns gate requires root")
+	}
+	binary := os.Getenv("CPFS_META_RESTART_BINARY")
+	if binary == "" {
+		t.Skip("set CPFS_META_RESTART_BINARY to an already built product compactfs binary")
+	}
+	var err error
+	binary, err = filepath.Abs(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+		t.Fatalf("product binary is not an executable regular file: %s", binary)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	workRoot := os.Getenv("CPFS_META_HASHICORP_PROCESS_WORK_ROOT")
+	if workRoot == "" {
+		workRoot = "/srv/compactfs-xfs/disk4"
+	}
+	if err := os.MkdirAll(workRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.MkdirTemp(workRoot, "compactfs-hashicorp-netns-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	temp := filepath.Join(root, "tmp")
+	if err := os.Mkdir(temp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	keep := os.Getenv("CPFS_META_HASHICORP_NETNS_KEEP") == "1"
+	netns := newProductNetNS(t, 3)
+	var processes []*metaRestartProcess
+	t.Cleanup(func() {
+		for i := len(processes) - 1; i >= 0; i-- {
+			if processes[i] != nil {
+				processes[i].terminate(t)
+			}
+		}
+		netns.close()
+		if t.Failed() || keep {
+			t.Logf("retained product netns artifacts: %s", root)
+			return
+		}
+		if err := os.RemoveAll(root); err != nil {
+			t.Errorf("remove product netns artifacts: %v", err)
+		}
+	})
+
+	reservePort := func() int {
+		t.Helper()
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := listener.Addr().(*net.TCPAddr).Port
+		if err := listener.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return port
+	}
+	usedPorts := map[int]bool{}
+	reserveDistinct := func() int {
+		for {
+			port := reservePort()
+			if !usedPorts[port] {
+				usedPorts[port] = true
+				return port
+			}
+		}
+	}
+	httpPort, hashicorpPort := reserveDistinct(), reserveDistinct()
+	dataPorts := []int{reserveDistinct(), reserveDistinct(), reserveDistinct()}
+	gatewayPort := reserveDistinct()
+	addresses := make([]string, 3)
+	hashicorpAddresses := make([]string, 3)
+	for i := range addresses {
+		addresses[i] = netns.address(i, httpPort)
+		hashicorpAddresses[i] = netns.address(i, hashicorpPort)
+	}
+	t.Logf("product netns HTTP=%v HashiCorp=%v", addresses, hashicorpAddresses)
+
+	emptyConfig := filepath.Join(root, "empty.toml")
+	if err := os.WriteFile(emptyConfig, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	credentials := filepath.Join(root, "credentials")
+	specs := make([]string, 0, len(addresses))
+	for i, address := range addresses {
+		specs = append(specs, fmt.Sprintf("meta-%d@http://%s@1@%d", i+1, address, 100-i))
+	}
+	initResult := runMetaRestartCLI(t, ctx, root, temp, "init", binary,
+		"server", "init", "--directory", credentials, "--data-nodes", "3", "--compute-nodes", "0",
+		"--meta-server", "http://10.252.0.254:"+strconv.Itoa(gatewayPort), "--meta-raft-members", strings.Join(specs, ","))
+	t.Logf("server init through product netns address: %s", strings.TrimSpace(string(initResult.stdout)))
+	identity, err := cluster.LoadConfig(filepath.Join(credentials, "client.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gateway, err := clustergateway.New(clustergateway.Config{Advertise: "http://10.252.0.254:" + strconv.Itoa(gatewayPort), ClusterID: identity.ClusterID, Lease: 10 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gatewayListener, err := net.Listen("tcp", "10.252.0.254:"+strconv.Itoa(gatewayPort))
+	if err != nil {
+		_ = gateway.Close()
+		t.Fatal(err)
+	}
+	gatewayHTTP := &http.Server{Handler: gateway}
+	go func() { _ = gatewayHTTP.Serve(gatewayListener) }()
+	t.Cleanup(func() {
+		_ = gatewayHTTP.Close()
+		_ = gateway.Close()
+	})
+
+	tlsFixture := writeMetaHashiCorpTLS(t, filepath.Join(root, "tls"), []string{"meta-1", "meta-2", "meta-3"})
+	members := make([]string, 0, len(addresses))
+	pins := make([]string, 0, len(addresses))
+	for i, address := range hashicorpAddresses {
+		members = append(members, fmt.Sprintf("meta-%d@%s", i+1, address))
+		pins = append(pins, fmt.Sprintf("meta-%d=%s", i+1, tlsFixture.pins[fmt.Sprintf("meta-%d", i+1)]))
+	}
+	start := func(name string, args ...string) *metaRestartProcess {
+		t.Helper()
+		process := startProductNetNSProcess(t, root, temp, name, binary, args, netns.namespaces[len(processes)%3])
+		processes = append(processes, process)
+		return process
+	}
+	metaProcesses := make([]*metaRestartProcess, 3)
+	metaArgs := make([][]string, 3)
+	for i := range addresses {
+		state := filepath.Join(root, fmt.Sprintf("meta-%d", i+1))
+		args := []string{
+			"server", "meta", "-c", emptyConfig, "--cluster-config", filepath.Join(credentials, fmt.Sprintf("meta-%d.json", i+1)),
+			"--listen", addresses[i], "--advertise", "http://" + addresses[i], "--metadata", filepath.Join(state, "namespace.db"),
+			"--cluster-index", filepath.Join(state, "placement.db"), "--authority-directory", filepath.Join(state, "authority"),
+			"--cache", "", "--writeback=false", "--metadata-backup=false", "--codec", "raw", "--worker-mode", "local",
+			"--chunk-size", "64KiB", "--sync-mode", "backend", "--maintenance-interval", "0", "--external-auth=false",
+			"--gw", "http://10.252.0.254:" + strconv.Itoa(gatewayPort), "--consensus-engine", "hashicorp-raft",
+			"--hashicorp-bind", hashicorpAddresses[i], "--hashicorp-advertise", hashicorpAddresses[i],
+			"--hashicorp-ca-file", tlsFixture.caFile, "--hashicorp-certificate-file", tlsFixture.certFiles[i],
+			"--hashicorp-private-key-file", tlsFixture.keyFiles[i], "--hashicorp-server-name", "127.0.0.1",
+			"--hashicorp-members", strings.Join(members, ","), "--hashicorp-peer-certificates", strings.Join(pins, ","),
+		}
+		metaArgs[i] = args
+		metaProcesses[i] = start(fmt.Sprintf("meta-%d", i+1), args...)
+	}
+	dataProcesses := make([]*metaRestartProcess, 3)
+	for i := range dataProcesses {
+		name := fmt.Sprintf("data-%d", i+1)
+		dataProcesses[i] = startMetaRestartProcess(t, root, temp, name, binary, []string{
+			"server", "data", "-c", emptyConfig, "--cluster-config", filepath.Join(credentials, name+".json"),
+			"--listen", "10.252.0.254:" + strconv.Itoa(dataPorts[i]), "--advertise", "http://10.252.0.254:" + strconv.Itoa(dataPorts[i]),
+			"--directory", filepath.Join(root, name), "--heartbeat", "100ms", "--request-timeout", "30s",
+			"--meta-server", "http://" + addresses[0],
+		})
+		processes = append(processes, dataProcesses[i])
+	}
+	clientHTTP := &http.Client{Transport: metaRestartTransport(), Timeout: 2 * time.Second}
+	defer clientHTTP.CloseIdleConnections()
+	for i := range dataProcesses {
+		waitMetaRestartProcessHealth(t, ctx, "http://10.252.0.254:"+strconv.Itoa(dataPorts[i]), dataProcesses[i])
+	}
+	leader := waitMetaRuntimeLeader(t, ctx, addresses, metaProcesses, clientHTTP)
+
+	// The first veth fault leaves a live follower stale while its two peers can
+	// still commit. The HTTP endpoint also disappears from the host, proving the
+	// namespace was isolated rather than merely rejecting an application RPC.
+	follower := (leader.index + 1) % 3
+	netns.setBlocked(follower, true)
+	if metaProcesses[follower].hasExited() {
+		t.Fatalf("isolated follower exited: %v", metaProcesses[follower].exitError())
+	}
+	client := &http.Client{Transport: metaRestartTransport(), Timeout: 2 * time.Second}
+	waitMetaRestartUnreachable(t, ctx, "http://"+addresses[follower], client)
+	leaderBefore, err := readMetaRuntimeStatus(ctx, "http://"+addresses[leader.index], clientHTTP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	majorityCtx, stopMajority := context.WithTimeout(ctx, 15*time.Second)
+	majorityClient, err := clusterfs.Dial(majorityCtx, clusterfs.ClientConfig{Server: "http://" + addresses[leader.index], DataRoute: "direct", HTTPClient: clientHTTP,
+		ClusterID: identity.ClusterID, NodeID: identity.MetaNodeID, AccessKeyID: identity.AccessKeyID, SecretAccessKey: identity.SecretAccessKey})
+	if err != nil {
+		stopMajority()
+		t.Fatalf("dial leader while follower isolated: %v", err)
+	}
+	writeMetaRestartFile(t, majorityCtx, majorityClient, "netns-majority.bin", metaRestartPayload("netns-majority", 4096))
+	_ = majorityClient.Close()
+	stopMajority()
+	waitMetaRuntimeLeader(t, ctx, addresses, metaProcesses, clientHTTP)
+	leaderAfter, err := readMetaRuntimeStatus(ctx, "http://"+addresses[leader.index], clientHTTP)
+	if err != nil || leaderAfter.Last <= leaderBefore.Last {
+		t.Fatalf("majority did not commit while follower isolated: before=%+v after=%+v err=%v", leaderBefore, leaderAfter, err)
+	}
+	netns.setBlocked(follower, false)
+	waitMetaRuntimeProcessApplied(t, ctx, "http://"+addresses[follower], metaProcesses[follower], leaderAfter, clientHTTP)
+
+	// Block both followers. A lone leader must lose Active and reject a
+	// mutation; once restored, the old leader is terminated and the other two
+	// elect a replacement before the old process is reopened on the same state.
+	leader = waitMetaRuntimeLeader(t, ctx, addresses, metaProcesses, clientHTTP)
+	for i := range metaProcesses {
+		if i != leader.index {
+			netns.setBlocked(i, true)
+		}
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	lostLeader := false
+	for time.Now().Before(deadline) {
+		status, statusErr := readMetaRuntimeStatus(ctx, "http://"+addresses[leader.index], clientHTTP)
+		if statusErr == nil && !status.Active {
+			lostLeader = true
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !lostLeader {
+		t.Fatal("isolated Meta leader remained active without a majority")
+	}
+	minorityCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+	minority, dialErr := clusterfs.Dial(minorityCtx, clusterfs.ClientConfig{Server: "http://" + addresses[leader.index], DataRoute: "direct", HTTPClient: clientHTTP,
+		ClusterID: identity.ClusterID, NodeID: identity.MetaNodeID, AccessKeyID: identity.AccessKeyID, SecretAccessKey: identity.SecretAccessKey})
+	var minorityErr error = dialErr
+	if dialErr == nil {
+		_, minorityErr = minority.CreateData(minorityCtx, 1, "netns-no-majority.bin", 0)
+		_ = minority.Close()
+	}
+	stop()
+	if minorityErr == nil {
+		t.Fatal("netns minority acknowledged mutation")
+	}
+	for i := range metaProcesses {
+		netns.setBlocked(i, false)
+	}
+	oldLeader := leader.index
+	metaProcesses[oldLeader].terminate(t)
+	metaProcesses[oldLeader] = nil
+	newLeader := waitMetaRuntimeLeaderExcept(t, ctx, addresses, metaProcesses, clientHTTP, oldLeader)
+	if newLeader.index == oldLeader {
+		t.Fatal("isolated old leader remained selected")
+	}
+	restarted := startProductNetNSProcess(t, root, temp, "meta-restarted", binary, metaArgs[oldLeader], netns.namespaces[oldLeader])
+	processes = append(processes, restarted)
+	metaProcesses[oldLeader] = restarted
+	waitMetaRuntimeProcessApplied(t, ctx, "http://"+addresses[oldLeader], restarted, newLeader.status, clientHTTP)
+}
+
+type productNetNS struct {
+	t          *testing.T
+	ip         string
+	bridge     string
+	namespaces []string
+	interfaces []string
+	guardian   *exec.Cmd
+	closeOnce  sync.Once
+}
+
+func newProductNetNS(t *testing.T, count int) *productNetNS {
+	t.Helper()
+	ip, err := exec.LookPath("ip")
+	if err != nil {
+		t.Skipf("product netns gate requires iproute2: %v", err)
+	}
+	if _, err := exec.LookPath("/bin/sh"); err != nil {
+		t.Skipf("product netns gate requires /bin/sh: %v", err)
+	}
+	h := &productNetNS{t: t, ip: ip, bridge: fmt.Sprintf("cfspbr%05d", os.Getpid()%100000)}
+	for i := 0; i < count; i++ {
+		h.namespaces = append(h.namespaces, fmt.Sprintf("cfspns%05d%d", os.Getpid()%100000, i))
+		h.interfaces = append(h.interfaces, fmt.Sprintf("cfspe%05d%d", os.Getpid()%100000, i))
+	}
+	t.Cleanup(h.close)
+	h.startGuardian()
+	h.run("link", "add", "name", h.bridge, "type", "bridge")
+	h.run("addr", "add", "10.252.0.254/24", "dev", h.bridge)
+	h.run("link", "set", h.bridge, "up")
+	for i, namespace := range h.namespaces {
+		h.run("netns", "add", namespace)
+		host := fmt.Sprintf("cfspvh%05d%d", os.Getpid()%100000, i)
+		peer := fmt.Sprintf("cfspvp%05d%d", os.Getpid()%100000, i)
+		h.run("link", "add", host, "type", "veth", "peer", "name", peer)
+		h.run("link", "set", host, "master", h.bridge)
+		h.run("link", "set", host, "up")
+		h.run("link", "set", peer, "netns", namespace)
+		h.run("netns", "exec", namespace, "ip", "link", "set", peer, "name", h.interfaces[i])
+		h.run("netns", "exec", namespace, "ip", "link", "set", "lo", "up")
+		h.run("netns", "exec", namespace, "ip", "addr", "add", fmt.Sprintf("10.252.0.%d/24", i+1), "dev", h.interfaces[i])
+		h.run("netns", "exec", namespace, "ip", "link", "set", h.interfaces[i], "up")
+	}
+	return h
+}
+
+func (h *productNetNS) address(index, port int) string {
+	return net.JoinHostPort(fmt.Sprintf("10.252.0.%d", index+1), strconv.Itoa(port))
+}
+
+func (h *productNetNS) run(args ...string) {
+	h.t.Helper()
+	command := exec.Command(h.ip, args...)
+	if output, err := command.CombinedOutput(); err != nil {
+		h.t.Fatalf("ip %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(output)))
+	}
+}
+
+func (h *productNetNS) setBlocked(index int, blocked bool) {
+	state := "up"
+	if blocked {
+		state = "down"
+	}
+	h.run("netns", "exec", h.namespaces[index], "ip", "link", "set", h.interfaces[index], state)
+}
+
+func (h *productNetNS) startGuardian() {
+	start, err := metaRestartProcStartTime(os.Getpid())
+	if err != nil {
+		h.t.Fatalf("read test process start time: %v", err)
+	}
+	const script = `parent="$1"; start="$2"; bridge="$3"; shift 3; while kill -0 "$parent" 2>/dev/null; do if [ -r "/proc/$parent/stat" ]; then current="$(awk '{print $22}' "/proc/$parent/stat" 2>/dev/null)"; if [ -n "$current" ] && [ "$current" != "$start" ]; then exit 0; fi; fi; sleep 1; done; for ns in "$@"; do ip netns del "$ns" 2>/dev/null || true; done; ip link del "$bridge" 2>/dev/null || true`
+	args := []string{"-eu", "-c", script, "compactfs-product-netns-guardian", strconv.Itoa(os.Getpid()), start, h.bridge}
+	args = append(args, h.namespaces...)
+	h.guardian = exec.Command("/bin/sh", args...)
+	h.guardian.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := h.guardian.Start(); err != nil {
+		h.t.Fatalf("start netns guardian: %v", err)
+	}
+}
+
+func (h *productNetNS) close() {
+	h.closeOnce.Do(func() {
+		if h.guardian != nil && h.guardian.Process != nil {
+			_ = syscall.Kill(-h.guardian.Process.Pid, syscall.SIGTERM)
+			_, _ = h.guardian.Process.Wait()
+		}
+		for i := len(h.namespaces) - 1; i >= 0; i-- {
+			_ = exec.Command(h.ip, "netns", "del", h.namespaces[i]).Run()
+		}
+		_ = exec.Command(h.ip, "link", "del", h.bridge).Run()
+	})
+}
+
+func startProductNetNSProcess(t *testing.T, root, temp, name, binary string, args []string, namespace string) *metaRestartProcess {
+	t.Helper()
+	logPath := filepath.Join(root, name+".log")
+	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commandArgs := append([]string{"netns", "exec", namespace, binary}, args...)
+	command := exec.Command("ip", commandArgs...)
+	command.Dir = root
+	command.Env = metaRestartEnvironment(os.Environ(), temp)
+	command.Stdout, command.Stderr = log, log
+	process := &metaRestartProcess{name: name, root: root, cmd: command, log: log, done: make(chan struct{})}
+	if err := command.Start(); err != nil {
+		_ = log.Close()
+		t.Fatalf("start %s: %v", name, err)
+	}
+	process.startTime, err = metaRestartProcStartTime(command.Process.Pid)
+	if err != nil {
+		_ = command.Process.Kill()
+		_ = command.Wait()
+		_ = log.Close()
+		t.Fatalf("record ownership of %s pid=%d: %v", name, command.Process.Pid, err)
+	}
+	go func() {
+		err := command.Wait()
+		process.mu.Lock()
+		process.exitErr, process.exited = err, true
+		process.mu.Unlock()
+		close(process.done)
+	}()
+	t.Logf("started %s pid=%d netns=%s log=%s", name, command.Process.Pid, namespace, logPath)
+	return process
+}

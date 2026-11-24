@@ -1,4 +1,10 @@
-2026-11-25 当前工作步：修复 HashiCorp 同状态重启的 native domain 重建。启动前按 committed journal 与各域 watermark
+2026-11-25 当前工作步：新增并实测通过产品层 Linux netns/veth HashiCorp 门禁。
+`TestMetaHashiCorpNetworkIsolationNetNS` 在三个自有 network namespace 中启动真实 Meta/Data 产品进程，
+通过 bridge 地址让 Meta namespace 内的 Data health/heartbeat 回连可达；单 follower veth down 后真实文件写入
+仍由多数派确认，恢复后 follower 追赶；双 follower down 后旧 leader 丢 Active、拒绝 mutation，恢复并终止
+旧 leader 后替代者选主，旧 state 重开追赶。命令层普通测试默认跳过；实测 disk4、CGO_ENABLED=0、11.79s PASS。
+证据只属于同机内核网络，不是跨物理机或掉电资格。此前修复的 HashiCorp 同状态重启 native domain 重建仍为：
+启动前按 committed journal 与各域 watermark
 重放缺失前缀，fresh writerlease 不再因 FSM 水位跳过旧 fence；`Committed>Applied` tail 通过 `applyEntryTx` 修复并再次
 核对 watermark。Authority 单测和三 Meta/三 Data 独立产品进程 relay gate 均通过；后者还覆盖旧 leader 终止、新 leader
 提交后使用相同 state/relay 地址重开旧 Meta。证据仍限同机 transport relay，不是跨物理机或掉电资格。HashiCorp 正常同状态重启另加 aligned watermark

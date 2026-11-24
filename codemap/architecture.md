@@ -39,6 +39,12 @@ Authority 根目录另有 canonical `authority-engine.json`，把 `authority.db`
 
 `cmd/server` 的真实进程网络回归夹具 `metaPartitionRelay` 在 backend 拨号期间不持有其控制锁，阻断/关闭可立即打断新连接并在拨号返回后复核状态；回归见 `meta_partition_relay_test.go`。这是测试夹具的控制面优化，不把 loopback relay 扩展为跨机或内核网络分区证据。
 
+`cmd/server/hashicorp_network_netns_linux_test.go` 提供显式 opt-in 的产品层 Linux
+network namespace gate：三份真实 Meta 进程各在独立 veth/bridge namespace 中运行，三份 Data
+进程通过 bridge 地址向 Meta 回连，测试实际拉低 veth 验证 HashiCorp mTLS 的多数派提交、追赶、
+无多数派拒写、替代选主与同 state 重开。它是同机内核网络证据，不能代替跨物理机网络或掉电验证；
+详见 [Meta HashiCorp netns gate](../docs/meta-hashicorp-netns-20261125.md)。
+
 `TestMetaHashiCorpNetworkIsolationRealProcess` 把每个 Meta 的 HashiCorp mTLS static member address 指向独立的
 owned relay，Meta HTTP endpoint 保持直连作为控制面。独立产品进程覆盖单 follower Raft relay 隔离、多数派提交、
 追赶、双 peer relay 丢失后的 active/mutation 门禁、旧 leader 终止后的替代选主，以及同 state/relay 重开旧 Meta

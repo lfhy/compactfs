@@ -1,5 +1,10 @@
 # docs：使用说明与实测证据
 
+2026-11-25 [Meta HashiCorp product netns/veth gate](meta-hashicorp-netns-20261125.md)
+记录真实 compactfs Meta/Data 产品进程在三个 Linux network namespace 中经 bridge/veth
+进行 HashiCorp mTLS 选主、veth 隔离、少数派拒写、替代选主和同 state 追赶；证据只属于同机
+内核网络，不能外推跨物理机、交换机/路由故障、掉电或生产迁移。
+
 2026-11-25 [HashiCorp native domain restart recovery](authority-hashicorp-native-restart-20261125.md)
 记录无 native snapshot 的同状态 Meta 重启根因、启动前按 domain watermark 重建和真实独立进程
 回归；证据仍限同机 loopback，不扩展到跨物理机或掉电。
