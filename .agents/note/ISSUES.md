@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-24 Authority 迁移清单只是审计与门禁记录，不认证执行者（能伪造 stamp 等同能伪造数据库）；只读 bolt 检查要求目录离线；没有 executor、回滚编排、第二次迁移/sequence 递增、跨主机目录或物理掉电证据。`hashicorp-raft` engine id 仍未开放，因为当前 build 没有它的 open/快照/成员接线。
+
 - 2026-11-24 HashiCorp 认证传输只有本机 loopback 真实子进程证据：生产 Meta/Auth 仍 weighted，启动配置未强制 `SecureTransport`，没有持久 migration manifest、动态成员变更、证书轮换/吊销、跨物理机网络分区或物理掉电证明。同 CA 非成员冒用、foreign cluster/group 与明文探测已拒绝并有负控，但威胁模型不含被攻陷的成员主机。
 
 - 2026-11-24 Authority FSM adapter 已有真实 bbolt/`raft.Log` 单元与幂等/水位/restore 回归，但生产 Meta/Auth 仍用 weighted 引擎；没有 authenticated transport、持久 migration manifest、成员变更、三节点 HashiCorp Authority 集群证据或物理掉电证明。Restore 持 apply 锁调用 participant，participant 不得回调 Authority；domain restore 失败后 native 可能部分替换，依赖 adapter poison 与外部停机恢复。

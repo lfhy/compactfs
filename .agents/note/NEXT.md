@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 Authority 迁移清单已并入 main（`7dfd7c8`）。下一步只有两项能真正推进 HashiCorp 切换：给 Authority 增加可打开的 `hashicorp-raft` engine 接线（FSM hooks+认证传输+目录门禁一起），以及离线 executor/回滚演练；在此之前不要开放该 engine id。
+
 - 2026-11-24 HashiCorp authenticated transport 已并入 main（`f0cc6cc`）。下一步只剩持久 migration manifest 与生产切换演练；二者都不能用本机 loopback 结果代替，也不能在未加 `SecureTransport` 的部署上宣称生产安全。
 
 - 2026-11-24 Authority FSM adapter 已并入 main（`280d33e`）。下一步只做 authenticated transport bridge（连接身份/TLS/ACL 与 cluster id 绑定）或持久 migration manifest 中的一项；生产 Meta/Auth 仍未切 HashiCorp，三节点 Authority Hooks 端到端也尚未在真实集群跑过。
