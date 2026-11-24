@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 迁移清单文档已同步 HashiCorp runtime 现状：`hashicorp-raft/v1` 可作为目的 engine 记录，但离线 executor 仍需复制 native domain、创建独立 `hashicorp/` 状态并写入 applied stamp；weighted `raft/` 不会被隐式转换。
+
 - 2026-11-24 old/current verifier 已参数化矩阵形状（本次提交）：`verify-old-singlewriter-formal.py` 从 final report 的 `configuration.rounds/scales` 读取 1..10 轮、1..1,000,000 非重复 scale，动态校验 pair/raw/aggregate/storage/work 数量；默认仍为 3×(1k,10k,100k)，固定 current/legacy commit、拓扑、阶段序列和清理门禁不变。静态 fixture 新增 2×(1k,10k) 完整验证及非法矩阵拒绝；未运行真实 benchmark，历史 3×3 `INCOMPLETE` 结论不变。
 
 - 2026-11-24 HashiCorp Authority 生产组装已提交（`2266306`）：`cluster.Config.Consensus` 支持显式 `engine=hashicorp-raft`、静态成员和证书文件/pin；`cmd/cluster.AuthorityConfigChecked` 在 marker 发布前读取 CA/证书/私钥并构造 `SecureTransport`。Meta/Auth 按该 engine 跳过 weighted bootstrap/RPC transport，完成既有 participant 注册后调用 `StartHashiCorpRaft`，空 engine 仍默认 weighted。配置校验与 mTLS 组装测试通过；仍无 TOML/CLI override、离线 migration executor/rollback、动态 membership、跨物理机网络分区或物理掉电证据。

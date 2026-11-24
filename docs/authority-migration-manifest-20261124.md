@@ -28,20 +28,23 @@
   不一致返回 `ErrMigrationMismatch`；无清单返回 `ErrMigrationRequired`（包装
   `ErrEngineConflict`，旧调用方的分类不变）。
 
-## 为什么没有新增 `hashicorp-raft` engine id
+## HashiCorp engine 的当前边界
 
-当前 build 只能打开 `weighted-raft/v1` 与 `paired-authority/v1`：HashiCorp 的
-`raft.db`/`snapshots/`/`engine-identity.json` 布局与 Authority 的 `authority.db`
-并不等价，adapter 也还没有生产接线的 Open/Snapshot/成员变更路径。把
-`hashicorp-raft` 放进枚举会允许“声明成功但打不开”的清单。该 id 必须与真实的
-HashiCorp Authority open 路径、快照布局和成员管理同一个提交引入。
+`hashicorp-raft/v1` 现在已由 `fs/cluster/authority` 的 runtime 和
+`cmd/server`/`cmd/auth` 的显式 cluster JSON 组装支持：目标 Authority 使用独立
+`hashicorp/`（`raft.db`、`snapshots/`、identity 与 bootstrap marker）状态，并在
+engine marker 发布前校验静态成员和 mutual-TLS。迁移清单因此可以记录
+`hashicorp-raft/v1` 作为目的 engine；它仍然不会把 weighted `raft/` 状态当成
+HashiCorp 状态，也不会自动生成 HashiCorp 的持久日志。
 
 ## 迁移 executor 的剩余步骤（未实现）
 
 1. 停写并停止目标目录上的所有 Authority/Meta/Auth 进程；确认无 bolt 写者。
 2. 运行 `PlanAuthorityMigration` 记录源 cut 与目的引擎。
-3. 离线复制源 journal/native domain 到目的引擎格式；复制后重新计算并核对
-   cut 的 last/committed/applied/head_hash 与 cluster/node/incarnation/epoch。
+3. 离线复制源 journal/native domain 到目的引擎格式，并为静态 HashiCorp 成员
+   创建独立的 `hashicorp/` 状态目录；复制后重新计算并核对 cut 的
+   last/committed/applied/head_hash 与 cluster/node/incarnation/epoch。现有 runtime
+   没有把 weighted `raft/` 自动转换成 HashiCorp `raft.db` 的隐式路径。
 4. 在目标数据库写入 `authority-migration-v1/applied` stamp（本清单的 id、
    digest、destination）。
 5. 用目的引擎打开：门禁验证清单/stamp/cut 后原子替换 marker；open 失败时保留
