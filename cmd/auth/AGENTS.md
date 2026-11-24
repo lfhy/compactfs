@@ -23,5 +23,9 @@
   服务/admin恢复后仍需最新可信配置或撤销日志对账并轮换管理密钥；旧进程及旧WAL必须fence。
 - `raft_recovery.go`只绑定Auth可用参数，再交共享材料builder；不接受Meta的--journal。
   不把恢复材料生成、网关发现或优先级误当成在线改成员/法定多数授权。
+- Linux 下显式设置 `COMPACTFS_AUTH_HASHICORP_INTEGRATION=1` 可运行
+  `TestAuthHashiCorpStartupFailover`：三个 AuthServer 通过真实 TCP/mTLS HashiCorp
+  transport 启动，提交 typed seed 与 namespace，验证 leader 停止后的重选、无多数派拒绝
+  和旧节点恢复。它是同机命令层 gate，不替代跨物理机网络或掉电验收；默认不启用。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/auth`；并发/取消/关闭和HA变更追加race。

@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 `cmd/auth` HashiCorp command integration gate 已通过同机 TCP/mTLS 三节点启动、故障转移和无多数派拒绝；下一步仍需 Meta 同层接线实测、真实端口隔离与跨物理机 rollout，不能把该 gate 当跨机资格。
+
 - 2026-11-24 HashiCorp 写路径已去掉每次事务前重复的本地 `ReadBarrier`，保留 quorum `VerifyLeader` 和 term-bound proposal；需在提交后用 disk4 隔离目录复测真实三 Meta/RF3 Data 小矩阵，记录结果但不能称正式资格。读屏障和 activation 仍不可删。
 
 - 2026-11-24 `e04a3a2` Authority committed apply transaction 已完成整仓 test/vet/build、Authority race、三进程 HashiCorp failover 和 netns smoke；disk4 1×1000 old/current 配对已记录为诊断，仍不是正式资格。下一步继续 HashiCorp operator-owned native copy/跨物理机 rollout，或按资源窗口运行正式 2×(1k,10k) verifier 矩阵。

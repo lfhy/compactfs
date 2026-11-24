@@ -1,5 +1,7 @@
 # 当前阶段
 
+- 2026-11-24 `cmd/auth` 增加 Linux opt-in HashiCorp command integration gate：`COMPACTFS_AUTH_HASHICORP_INTEGRATION=1` 下三个真实 `AuthServer.Run` 节点使用 TCP/mTLS HashiCorp transport，验证 typed seed/namespace 提交、leader 停止重选、失去多数派时 health/RPC 拒绝和旧节点恢复；普通与 race gate 均通过。证据仍限同机网络，不能替代跨物理机或掉电验收。
+
 - 2026-11-24 HashiCorp 写事务性能修复（待提交）：`hashicorpTransact` 保留 `VerifyLeader` 的 quorum heartbeat、term/Ready/active 检查和 `ProposeInTerm`，移除每次写入前只等待本地 FSM 的重复 `ReadBarrier`；Authority gate 串行化此前 proposal，激活时已确认完整 applied prefix，读路径仍保留 `VerifyLeader + ReadBarrier`。三进程 failover 与显式 netns 隔离回归通过；尚未完成 disk4 后测。
 
 - 2026-11-24 `e04a3a2 perf(authority): merge committed apply transaction`：weighted `applyWeighted` 与 HashiCorp FSM 将已由 Raft quorum 持久提交的 command、decision、Last/Committed/Pending 合并为一次 bbolt writable transaction；native Apply/Applied watermark 仍第二次持久，失败后保留 `Committed>Applied`/Pending 并可在重开 replay。内部测试以 bbolt tx ID 固定 fresh weighted/FSM 各 2 笔写事务，并覆盖 native failure→重开重放；只减少一次本机 fsync，不改变确认边界。disk4 同参数 current-only 后测为 65.901/55.765/60.802 ops/s；随后 1×1000 真正 old/current 配对 current 为 77.739/66.034/71.907，较上一份配对 current 观察到约 +4.7%/+4.6%/+7.6%，但仍不是正式资格。见 `docs/authority-apply-transaction-20261124.md`。

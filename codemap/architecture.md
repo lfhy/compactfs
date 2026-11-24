@@ -23,6 +23,8 @@ Authority 的快照核心现在先构造无 consensus metadata 的内存 `Author
 
 Authority 根目录另有 canonical `authority-engine.json`，把 `authority.db` 绑定到显式 `weighted-raft/v1`、`paired-authority/v1` 或 opt-in 的 `hashicorp-raft/v1`。Open、snapshot base、offline restore 与 replica restore 在创建/替换数据库前统一校验 marker、旧 bbolt persisted engine、目录所有者及普通文件边界；HashiCorp `EnsureIdentity` 反向拒绝 Authority 状态。HashiCorp Authority 通过 `StartHashiCorpRaft` 接入同一 FSM、静态成员和 mTLS transport；Meta/Auth 的 cluster JSON 与显式 TOML/CLI override 都先完整校验并加载 TLS pin，再选择对应启动路径，默认仍 weighted。native domain copy 和生产 rollout 尚未接线；独立 migration executor/rollback 仅生成并 quarantine Authority destination，不替代这些步骤。完整兼容、子进程 crash/竞争和未完成边界见[HashiCorp 运行时](../docs/authority-hashicorp-engine-20261124.md)。
 
+`cmd/auth` 的 Linux opt-in `TestAuthHashiCorpStartupFailover` 进一步从真实 `AuthServer.Run` 验证该组装：三个节点使用真实 TCP/mTLS HashiCorp transport，首条 seed 与 namespace 管理提交经过 native Auth，停止 leader 后重选，失去多数派时 health/RPC 拒绝，旧节点恢复后读取同一 catalog。该 gate 仍是同机证据，不能替代跨物理机网络分区或掉电测试。
+
 Authority 另有 `RaftFSMHooks()`，把同一应用日志接到 `utils/hashicorpraft` 的 Apply/Capture/Restore：命令复用 canonical codec 与 weighted 相同的 epoch/hash 校验，`authority.db` 的 `authority-raft-fsm-v1` 水位与 applied-prefix 同事务推进，同 index 同内容幂等、换内容 fail closed；Capture 输出 `CPFSAIM1`，Restore 先恢复 native participant 再单事务替换 cut 并要求 index 不回退。该适配已由显式 `StartHashiCorpRaft` API 接线，并由 Meta/Auth 的 cluster JSON/TOML/CLI 组装调用；默认启动仍 weighted，native domain copy 和生产 rollout 尚未完成。设计、测试与缺口见[Authority FSM](../docs/authority-fsm-20261124.md)及[HashiCorp 运行时](../docs/authority-hashicorp-engine-20261124.md)。
 
 ## 主要 Go 包依赖
