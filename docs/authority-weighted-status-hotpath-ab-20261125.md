@@ -50,4 +50,3 @@ justify a throughput claim, a formal qualification result, or a decision to
 weaken any durability boundary. It establishes that the small duplicate
 status-read removal is safe under the complete smoke correctness checks; a
 larger gain requires a separately proven batching or confirmation design.
-
