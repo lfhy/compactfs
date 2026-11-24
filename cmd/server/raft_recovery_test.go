@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	authcli "github.com/lfhy/compactfs/cmd/auth"
@@ -117,6 +118,40 @@ func TestRaftRecoveryMemberOverrideAndFailureDoNotPublish(t *testing.T) {
 	builder.ConfigPath, builder.OutDir = maxPath, filepath.Join(t.TempDir(), "overflow")
 	if err = builder.Build("auth", "", &bytes.Buffer{}); err == nil {
 		t.Fatal("discovery generation overflow accepted")
+	}
+}
+
+func TestRaftRecoveryRejectsHashiCorpDowngrade(t *testing.T) {
+	directory := initializedCluster(t)
+	path := filepath.Join(directory, "meta.json")
+	cfg, err := cluster.LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hashicorp := *cfg.Consensus
+	hashicorp.Engine = "hashicorp-raft"
+	hashicorp.Hashicorp = &cluster.HashicorpConsensusConfig{
+		GroupID: hashicorp.GroupID, Generation: hashicorp.Generation,
+		Bind: "127.0.0.1:17410", Advertise: "127.0.0.1:17410",
+		Members: []cluster.HashicorpConsensusMember{{ID: cfg.ReplicaID, Address: "127.0.0.1:17410"}},
+		CAFile:  "/missing/ca.pem", CertificateFile: "/missing/cert.pem", PrivateKeyFile: "/missing/key.pem", ServerName: "meta",
+		PeerCertificates: map[string]string{cfg.ReplicaID: strings.Repeat("a", 64)},
+	}
+	cfg.Consensus = &hashicorp
+	body, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hashicorpPath := filepath.Join(t.TempDir(), "meta-hashicorp.json")
+	if err = os.WriteFile(hashicorpPath, body, 0600); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(t.TempDir(), "recovered")
+	if err = (&clusterruntime.RecoveryMaterials{ConfigPath: hashicorpPath, OutDir: destination}).Build("meta", "", &bytes.Buffer{}); err == nil {
+		t.Fatal("HashiCorp recovery was silently downgraded to weighted materials")
+	}
+	if _, err = os.Lstat(destination); !os.IsNotExist(err) {
+		t.Fatalf("failed HashiCorp recovery published material: %v", err)
 	}
 }
 
