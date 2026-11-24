@@ -1,5 +1,5 @@
-- 2026-11-25 `cmd/cluster` 新增 operator-owned native domain migration bundle（待提交）：Plan/Execute/Rollback 只处理停机后调用方指定的普通 `namespace.db`/`placement.db`/`writerlease` 文件，取得 `utils.LockState`，拒绝 symlink/非普通文件/路径穿越，记录 canonical cut+SHA256/size/mode，fresh sibling staging fsync+rename 发布，目标摘要幂等校验，rollback quarantine phase 持久化。它不替代 Authority/FSM 逻辑快照、旧 writer fence 或跨机证据。
-- 2026-11-24 修复迁移清单 `MigrationCut` 漏洞（待提交）：此前允许 `Source.Last>0` 但省略 `head_hash`，现在要求空 cut 与空 hash 严格对应，非空 cut 必须 64 位小写 hash；两条负例测试覆盖重算 source digest/migration id 后仍 fail closed。
+- 2026-11-25 `6cdf1a1 feat(cluster): add native domain migration bundle`：Plan/Execute/Rollback 只处理停机后调用方指定的普通 `namespace.db`/`placement.db`/`writerlease` 文件，取得 `utils.LockState`，拒绝 symlink/非普通文件/路径穿越，记录 canonical cut+SHA256/size/mode，fresh sibling staging fsync+rename 发布，目标摘要幂等校验，rollback quarantine phase 持久化。它不替代 Authority/FSM 逻辑快照、旧 writer fence 或跨机证据；cmd/cluster 全包 race、整仓 test/vet/build 通过。
+- 2026-11-24 `16aa5a9 fix(authority): require migration cut head hash`：此前允许 `Source.Last>0` 但省略 `head_hash`，现在要求空 cut 与空 hash 严格对应，非空 cut 必须 64 位小写 hash；两条负例测试覆盖重算 source digest/migration id 后仍 fail closed。
 - 2026-11-24 `cmd/server` 新增显式 `COMPACTFS_META_HASHICORP_INTEGRATION=1` 的 `TestMetaHashiCorpStartupFailover`：三份真实 `MetaServer.Run` 通过 Gateway/Auth/三 Data 组装，使用静态成员 mTLS HashiCorp transport，验证 namespace/placement 文件提交、leader 停止重选、无多数派 mutation 在会话或提交前拒绝、旧节点重启读回。纯 Go opt-in 8.00s、race opt-in 8.97s 通过；证据只限同机 loopback，不能外推跨物理机、端口隔离或掉电。
 # 当前阶段
 
