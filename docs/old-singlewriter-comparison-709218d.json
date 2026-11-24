@@ -1,0 +1,302 @@
+{
+ "actions": {
+  "append": [
+   {
+    "current_ops_per_second": 56.119,
+    "current_over_legacy": 0.028986733641327,
+    "current_p50_us": 17721.0,
+    "current_p95_us": 19182.0,
+    "current_p99_us": 19957.0,
+    "legacy_ops_per_second": 1936.0235856305642,
+    "legacy_p50_us": 435.371
+   },
+   {
+    "current_ops_per_second": 56.771,
+    "current_over_legacy": 0.029746753675496,
+    "current_p50_us": 17374.0,
+    "current_p95_us": 19957.0,
+    "current_p99_us": 23383.0,
+    "legacy_ops_per_second": 1908.4771608797541,
+    "legacy_p50_us": 463.39
+   }
+  ],
+  "create": [
+   {
+    "current_ops_per_second": 473.32,
+    "current_over_legacy": 0.02910292649616,
+    "current_p50_us": 2088.0,
+    "current_p95_us": 2447.0,
+    "current_p99_us": 3103.0,
+    "legacy_ops_per_second": 16263.656511054049,
+    "legacy_p50_us": 51.933
+   },
+   {
+    "current_ops_per_second": 438.116,
+    "current_over_legacy": 0.0308043955874956,
+    "current_p50_us": 2260.0,
+    "current_p95_us": 2648.0,
+    "current_p99_us": 3564.0,
+    "legacy_ops_per_second": 14222.515704149833,
+    "legacy_p50_us": 59.924
+   }
+  ],
+  "delete": [
+   {
+    "current_ops_per_second": 481.501,
+    "current_over_legacy": 0.0008191381682179999,
+    "current_p50_us": 2047.0,
+    "current_p95_us": 2545.0,
+    "current_p99_us": 2982.0,
+    "legacy_ops_per_second": 587814.1425731446,
+    "legacy_p50_us": 1.296
+   },
+   {
+    "current_ops_per_second": 460.122,
+    "current_over_legacy": 0.0010132006991964,
+    "current_p50_us": 2173.0,
+    "current_p95_us": 2545.0,
+    "current_p99_us": 3494.0,
+    "legacy_ops_per_second": 454127.20339113136,
+    "legacy_p50_us": 1.391
+   }
+  ],
+  "list": [
+   {
+    "current_ops_per_second": 67149.12,
+    "current_over_legacy": 0.01862038382688,
+    "current_p50_us": 3358.0,
+    "current_p95_us": 4796.0,
+    "current_p99_us": 4796.0,
+    "legacy_ops_per_second": 3606215.6733345594,
+    "legacy_p50_us": 66.094
+   },
+   {
+    "current_ops_per_second": 74505.571,
+    "current_over_legacy": 0.022041318343999496,
+    "current_p50_us": 3358.0,
+    "current_p95_us": 3708.0,
+    "current_p99_us": 4176.0,
+    "legacy_ops_per_second": 3380268.3595050615,
+    "legacy_p50_us": 74.439
+   }
+  ],
+  "open": [
+   {
+    "current_ops_per_second": 749.201,
+    "current_over_legacy": 0.001372878616857,
+    "current_p50_us": 1324.0,
+    "current_p95_us": 1434.0,
+    "current_p99_us": 1854.0,
+    "legacy_ops_per_second": 545715.3974145096,
+    "legacy_p50_us": 1.488
+   },
+   {
+    "current_ops_per_second": 703.758,
+    "current_over_legacy": 0.0013546214079684,
+    "current_p50_us": 1405.0,
+    "current_p95_us": 1521.0,
+    "current_p99_us": 1968.0,
+    "legacy_ops_per_second": 519523.75465220533,
+    "legacy_p50_us": 1.52
+   }
+  ],
+  "random_read": [
+   {
+    "current_ops_per_second": 224.344,
+    "current_over_legacy": 0.00235638935196,
+    "current_p50_us": 4520.0,
+    "current_p95_us": 4892.0,
+    "current_p99_us": 5620.0,
+    "legacy_ops_per_second": 95206.67703467379,
+    "legacy_p50_us": 9.863
+   },
+   {
+    "current_ops_per_second": 227.979,
+    "current_over_legacy": 0.0026758342980756,
+    "current_p50_us": 4344.0,
+    "current_p95_us": 4702.0,
+    "current_p99_us": 5732.0,
+    "legacy_ops_per_second": 85199.22185165105,
+    "legacy_p50_us": 11.003
+   }
+  ],
+  "random_write": [
+   {
+    "current_ops_per_second": 64.969,
+    "current_over_legacy": 0.03207274791777,
+    "current_p50_us": 15428.0,
+    "current_p95_us": 17033.0,
+    "current_p99_us": 17721.0,
+    "legacy_ops_per_second": 2025.676133724848,
+    "legacy_p50_us": 409.043
+   },
+   {
+    "current_ops_per_second": 65.918,
+    "current_over_legacy": 0.034508272461276204,
+    "current_p50_us": 15125.0,
+    "current_p95_us": 17374.0,
+    "current_p99_us": 19957.0,
+    "legacy_ops_per_second": 1910.2086340013263,
+    "legacy_p50_us": 462.49
+   }
+  ],
+  "rename": [
+   {
+    "current_ops_per_second": 469.241,
+    "current_over_legacy": 0.001718584369957,
+    "current_p50_us": 2088.0,
+    "current_p95_us": 2545.0,
+    "current_p99_us": 3228.0,
+    "legacy_ops_per_second": 273039.257311377,
+    "legacy_p50_us": 2.142
+   },
+   {
+    "current_ops_per_second": 427.0,
+    "current_over_legacy": 0.0014045489913,
+    "current_p50_us": 2305.0,
+    "current_p95_us": 2701.0,
+    "current_p99_us": 3858.0,
+    "legacy_ops_per_second": 304012.1794575383,
+    "legacy_p50_us": 2.206
+   }
+  ],
+  "stat": [
+   {
+    "current_ops_per_second": 1247.209,
+    "current_over_legacy": 0.0013217484458850001,
+    "current_p50_us": 807.0,
+    "current_p95_us": 874.0,
+    "current_p99_us": 1087.0,
+    "legacy_ops_per_second": 943605.4219567545,
+    "legacy_p50_us": 0.763
+   },
+   {
+    "current_ops_per_second": 1303.673,
+    "current_over_legacy": 0.0014165895939566,
+    "current_p50_us": 761.0,
+    "current_p95_us": 824.0,
+    "current_p99_us": 1087.0,
+    "legacy_ops_per_second": 920289.8323986563,
+    "legacy_p50_us": 0.784
+   }
+  ],
+  "sync": [
+   {
+    "current_ops_per_second": 480.87,
+    "current_over_legacy": 0.00125737983774,
+    "current_p50_us": 2088.0,
+    "current_p95_us": 2173.0,
+    "current_p99_us": 2866.0,
+    "legacy_ops_per_second": 382438.1348951087,
+    "legacy_p50_us": 2.09
+   },
+   {
+    "current_ops_per_second": 496.514,
+    "current_over_legacy": 0.001430965264336,
+    "current_p50_us": 1968.0,
+    "current_p95_us": 2173.0,
+    "current_p99_us": 2755.0,
+    "legacy_ops_per_second": 346978.3735319345,
+    "legacy_p50_us": 2.229
+   }
+  ],
+  "write": [
+   {
+    "current_ops_per_second": 55.332,
+    "current_over_legacy": 0.022634787286296,
+    "current_p50_us": 18076.0,
+    "current_p95_us": 19957.0,
+    "current_p99_us": 22034.0,
+    "legacy_ops_per_second": 2444.5557760333004,
+    "legacy_p50_us": 361.198
+   },
+   {
+    "current_ops_per_second": 54.105,
+    "current_over_legacy": 0.023173786165263,
+    "current_p50_us": 18076.0,
+    "current_p95_us": 21602.0,
+    "current_p99_us": 26859.0,
+    "legacy_ops_per_second": 2334.7501186967115,
+    "legacy_p50_us": 423.66
+   }
+  ]
+ },
+ "audit": {
+  "checks": 32,
+  "failures": [],
+  "status": "pass"
+ },
+ "configuration": {
+  "alternation": "variant order flips by round and scale; each variant uses a fresh volume and current cluster",
+  "append_bytes": 64,
+  "current_engine": {
+   "chunk_bytes": 1048576,
+   "codec": "raw",
+   "data_processes": 3,
+   "meta_processes": 3,
+   "metadata": "bbolt",
+   "read_cache_bytes": 0,
+   "sync_mode": "backend",
+   "writeback": false,
+   "writer_processes_per_stage": 1
+  },
+  "directory_page_size": 256,
+  "legacy_engine": {
+   "chunk_bytes": 1048576,
+   "codec": "raw",
+   "metadata": "bbolt",
+   "read_cache_bytes": 0,
+   "sync_backend": true,
+   "workers": 1,
+   "write_queue": 64
+  },
+  "payload_bytes": 256,
+  "rounds": 1,
+  "scales": [
+   1000,
+   10000
+  ],
+  "verify_every": 64
+ },
+ "coordinator_sha256": "6eaf227cb34299653873f751d2a67d96b465620fd8c81007af12752efcb9a19b",
+ "current_source": {
+  "commit": "709218debca4916d73b470385917202c41bae884",
+  "detached": true,
+  "label": "current",
+  "path": "/srv/compactfs-xfs/disk4/oldcmp-current709218-a",
+  "remote": "/root/compactfs",
+  "remote_sanitized": false,
+  "status_clean": true,
+  "tree": "6e060293b08c3cf97d878865a8de0aefc093ccf0"
+ },
+ "finished_utc": "2026-11-24T00:27:17.858175375Z",
+ "format": "oldcmp-709218d-summary-v1",
+ "legacy_source": {
+  "commit": "f761ef6e81df0251e7d88975bea052b35d62916c",
+  "detached": true,
+  "label": "legacy",
+  "path": "/srv/compactfs-xfs/disk4/oldcmp-legacy709218-a",
+  "remote": "/root/compactfs",
+  "remote_sanitized": false,
+  "status_clean": true,
+  "tree": "12c5a669cb345c45d94996a6805a4b35e434297f"
+ },
+ "not_run": [
+  "n=100000",
+  "additional rounds",
+  "formal 3x3 qualification",
+  "cross-host",
+  "power loss",
+  "RAID/EC"
+ ],
+ "producer_status": "pass",
+ "producer_wall_seconds": 1409.984428,
+ "started_utc": "2026-11-24T00:03:47.873746831Z",
+ "status": "non_formal_real_measurement",
+ "stock_verifier": {
+  "failures": [
+   "FormalVerificationError: configuration rounds must be 3"
+  ],
+  "status": "fail"
+ }
+}
