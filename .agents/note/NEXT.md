@@ -310,3 +310,6 @@ executor 仍是两个 operator-owned 阶段，尚无统一停机/fence/target-be
 2026-11-25 rollout CLI 已接线但仍只执行 operator 提供的 lifecycle argv；下一步需在隔离环境用真实
 Meta/Auth stop/fence/start/confirm 命令演练重启续做，并把 proof/argv/state 原始件纳入迁移 runbook。之后
 再做真实三节点 Authority HashiCorp cutover；同机 helper/netns 不能替代跨物理机或掉电证据。
+2026-11-25 下一步对 weighted 热点做 fresh disk4 current-only A/B（隔离目录、相同 workload/同步边界），只
+比较源码变更前后的确认延迟/吞吐；不得把本次删除重复 `Status` 的静态推断写成性能 PASS。HashiCorp
+post-proposal 完整性读取和 group commit 仍不改，后者必须先有确认证明再评估。

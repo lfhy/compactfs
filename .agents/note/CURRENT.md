@@ -533,3 +533,8 @@ operator-owned 文件复制阶段，不是统一 rollout。
 CLI 只组装 operator coordinator，不拥有服务生命周期，`~` 路径会展开，shell/no-op argv 被拒绝；新增
 `MigrationRollout.Status` 在同一 process-shared lock 下读取状态。解析、shell 拒绝、status 输出与原有
 rollout 阶段/rollback proof 回归均通过。见 `docs/migration-rollout-cli-20261125.md`。
+2026-11-25 weighted Authority 写热点修复：`weightedTransact` 删除进入 serialized gate 后仅用于
+`Active` 的第一次 `Status()`，保留后续完整 role/ready/active/pending 状态和 post-proposal gate；
+不改变 quorum proposal、Apply、native Sync 或确认边界。HashiCorp post-proposal journal/hash 完整性
+读取未删。authority 普通/race、整仓 test/vet/build 将绑定本步提交；当前没有 benchmark 数字，须 fresh
+disk4 同参数 A/B 后才能评价收益。见 `docs/authority-weighted-status-hotpath-20261125.md`。

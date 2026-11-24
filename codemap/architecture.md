@@ -2,6 +2,10 @@
 
 Authority 的 weighted/HashiCorp FSM 在共识 command 已由 quorum 持久提交后，用一次 bbolt transaction 写入 journal entry、decision 与 `Last/Committed/Pending`，native Apply 成功后再以第二次 transaction 推进 Applied/domain（及 HashiCorp FSM watermark）。Apply 失败保持 `Committed>Applied`，重放按相同 hash/decision 重试；这只减少一次本机 fsync，不改变 Raft WAL 或确认边界。详见 [Authority committed apply transaction](../docs/authority-apply-transaction-20261124.md)。
 
+`weightedTransact` 在同一 serialized gate 内只读取一次完整 `Status` 来做 role/ready/active/pending
+准入，避免重复复制 `DomainApplied` 和读取 Raft 状态；proposal、Apply、native Sync 与确认边界保持不变。
+HashiCorp 路径的 post-proposal journal/hash 完整性读取仍保留。该步是源码热点优化，没有独立 benchmark 数字。
+
 HashiCorp `StartHashiCorpRaft` 在上游 Raft 打开前按 committed journal 和各 native domain watermark
 重建缺失的进程内状态；fresh writerlease 因而不会因持久 FSM 水位跳过旧 fence。无 pending tail 且 head/
 各 native watermark 已对齐时只做一次 head 读取，避免逐条 bbolt 扫描；`Committed>Applied` tail 仍通过

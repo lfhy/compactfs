@@ -272,3 +272,6 @@ fence/quiesce 仍由部署者负责。测试是同机隔离临时目录和辅助
 旧 Meta/Auth、停 native domain 或发布服务配置。TOML/CLI 的 direct argv 仍必须由部署者保证幂等、真实
 fence/quiesce 和 target proof；CLI 输出的 `done`/phase 不是跨主机或掉电证明，正式切换需保存命令、proof、
 状态文件并在真实三节点环境复核。
+2026-11-25 weighted 写路径本步只移除一次重复 `Status`，尚无实测收益；逐操作 Authority quorum/Raft
+apply/bbolt/fsync/RF3 确认仍是主热点。HashiCorp 额外 journal/hash 读取和 group commit 未改，避免把静态
+优化误报为正式吞吐改善；需要 fresh disk4 A/B 且不得写 `/data1`。

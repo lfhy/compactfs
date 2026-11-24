@@ -293,9 +293,6 @@ func (a *Authority) weightedTransact(ctx context.Context, domain string, prepare
 	if err != nil {
 		return Result{}, err
 	}
-	if !bootstrap && !a.Status().Active {
-		return Result{}, ErrNotLeader
-	}
 	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 	defer stop()
 	// ProposeInTerm performs the fresh weighted-quorum append and waits for

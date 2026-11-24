@@ -1,5 +1,9 @@
 # docs：使用说明与实测证据
 
+2026-11-25 [Weighted Authority status hot path](authority-weighted-status-hotpath-20261125.md) 记录
+删除 `weightedTransact` 进入串行 gate 后重复的 `Status()`，保留完整准入、proposal、Apply、native Sync
+和确认边界；HashiCorp 完整性读取未跳过。该步没有虚构性能数据，fresh disk4 A/B 仍待运行。
+
 2026-11-25 [Migration rollout CLI](migration-rollout-cli-20261125.md) 记录
 `cpfs server migration-rollout step|rollback` 对 durable coordinator 的直接组装：路径、目标
 engine/version、五个 JSON argv 和 timeout 可从 CLI 或 `[cluster.migration_rollout]` TOML 提供；输出

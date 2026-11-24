@@ -1,5 +1,11 @@
 # authority：Meta/Auth共用应用WAL与准入门禁
 
+2026-11-25 `weightedTransact` 删除了进入 serialized gate 后多余的第一次
+`Status().Active` 读取；后续完整 `Status` 仍校验 role/ready/active/pending，proposal、Apply、native
+同步和确认边界不变。HashiCorp 的 post-proposal journal/hash 完整性读取保留，不能为了吞吐跳过。
+该步只记录源码热点优化，未凭单元测试宣称 benchmark 收益；见
+[weighted status hot path](../../../docs/authority-weighted-status-hotpath-20261125.md)。
+
 2026-11-25 更新（HashiCorp native 重启重建）：`StartHashiCorpRaft` 在打开上游 Raft 前按
 committed journal 顺序重建各 native domain 缺失的 applied 前缀；持久 namespace/placement
 watermark 可跳过，fresh writerlease 状态会重放旧 fence。`Committed>Applied` 的 tail 仍经
