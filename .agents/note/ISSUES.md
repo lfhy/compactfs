@@ -1,6 +1,8 @@
 # 未完成验收
 
 - 2026-11-24 离线 executor 现只在独立 destination 目录复制 Authority bbolt、写 applied stamp 并支持 quarantine rollback；它不复制 native metadata/index/placement、不会把 weighted `raft/` 转成 HashiCorp `raft.db`，也不自动切换生产配置。跨物理机 rollout、动态成员、证书轮换/吊销、网络隔离和物理掉电仍未证实。
+- 2026-11-24 `c354851` 的 netns/veth 测试只覆盖同一 Linux 主机内的三 named netns、接口 down/up 和多数派行为；guardian 清理已实测，但跨物理机网络、宿主掉电、真实交换机/路由故障仍未证实。
+- 2026-11-24 old/current verifier 已能显式绑定当前 Git commit/tree，但新的 clean-HEAD 2轮×(1k,10k) 正式 benchmark 尚未运行；历史 100k/3×3 结论仍是 `INCOMPLETE`，不引用未跑数据。
 - 2026-11-24 Meta/Auth 的 TOML/CLI engine override 只在启动组装阶段选择完整 HashiCorp 配置并重新校验；它不复制 native domain、替换 marker 或转换 weighted `raft/`，因此不能代替离线 migration executor/停机 rollout。
 - 2026-11-24 Meta/Auth 已接入显式 cluster JSON 与 TOML/CLI 的 `hashicorp-raft` engine 分支：启动前加载 mTLS CA/证书/私钥与每成员 pin，注册 participants 后调用 `StartHashiCorpRaft`；空 engine 仍 weighted。独立 migration executor 已能复制 Authority bbolt、写 applied stamp 并 quarantine rollback，但不复制 native domain、不自动切换服务配置；真实三进程证据仍是本机 loopback，不能外推跨物理机网络或掉电。
 

@@ -1,6 +1,8 @@
 # 当前阶段
 
 - 2026-11-24 HashiCorp 运行时文档已同步生产现状：cluster JSON 与 TOML/CLI override、独立 Authority migration staging/quarantine 已有证据；native domain copy、跨物理机 rollout 与物理掉电仍是未完成项。
+- 2026-11-24 `c354851` 增加显式 opt-in 的 `COMPACTFS_AUTHORITY_NETNS=1` Linux netns/veth/bridge 回归：隔离单 follower 后多数派继续提交，双 follower 隔离拒绝无多数派写入，旧 leader 隔离后新 leader 提交并追赶；独立 guardian 绑定 parent PID/starttime，直接 SIGKILL 后 netns/bridge 无残留。该证据仍只代表同机 Linux 网络命名空间，不代表跨物理机。
+- 2026-11-24 `4e959e1` 让 old/current verifier 接受显式 `--expected-current-commit/tree`，默认历史 formal 绑定不变；当前 clean HEAD 可由操作者传入 Git object 期望并继续校验 ancestry、tree、raw provenance 和 harness blob。本轮未启动新的正式旧/新 benchmark。
 - 2026-11-24 migration executor 增加 sibling-native 边界回归：`namespace.db`、`placement.db`、`writerlease.db` 等 operator-owned 文件保持原样且不会被复制到 Authority destination；native participant 的停机复制/恢复校验仍由 rollout 编排负责。
 - 2026-11-24 Meta/Auth 的 `[meta|auth.consensus]` 与 `--consensus-*` 已接入共享 override：显式 HashiCorp 选择必须同时给出 bind/advertise、TLS 文件、静态成员与证书 pin，应用角色 JSON 后、监听和 Authority.Open 前重新 `Config.Validate`；默认 weighted，已有 HashiCorp 身份拒绝降级。该入口不改 marker、migration cut 或 native domain。
 - 2026-11-24 离线 migration executor 已提交并补齐 rollback 演练：`ExecuteAuthorityMigration(source,destination,engine)` 在 source 目录锁下校验 manifest/cut，复制 authority.db 到 deterministic sibling stage，事务改写目的 engine 并写 `authority-migration-v1/applied` stamp，fsync 后原子发布独立 destination；source 不变、weighted `raft/` 不会被转换。`RollbackAuthorityMigration` 校验 destination cut/stamp 后把目录原子移入 quarantine，保留 destination 供审计和 source 供回退。native metadata/index/placement 不由 executor 自动复制，必须由停机部署步骤显式处理。

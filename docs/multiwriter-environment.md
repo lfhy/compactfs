@@ -2,6 +2,9 @@
 
 ## 2026-11-24 环境增量
 
+- `c354851` 的显式 `COMPACTFS_AUTHORITY_NETNS=1` 回归在本机 root 环境创建独有 bridge、三 veth 和三个 named netns：单 follower 接口 down 后多数派继续提交，双 follower down 时写入未确认，旧 leader 隔离后新 leader 提交并恢复追赶；独立 guardian 绑定测试 PID/starttime，正常与直接 SIGKILL 终止均无 netns/bridge 残留。该测试默认跳过，结果仅是同机 Linux 网络命名空间证据，不能替代跨物理机、交换机故障或掉电测试。
+- `4e959e1` 的 old/current verifier 新增 `--expected-current-commit/tree`，默认历史 formal 身份不变；当前 clean HEAD 的正式报告必须由操作者从同一 checkout 取得 Git object 后显式传入。当前未启动新的正式 benchmark，disk4 旧报告仍保持原始 `INCOMPLETE` 边界。
+
 - 2026-11-24 round f 实际清理 `/data1`：把 5 个已停止、`/proc` 无引用的旧测试根（`fpga-gzip-eightgb-20261101-ll4j3905` 8.57 GB/17,793 文件，以及 `ipdiff`、`xdma-signal-fix`、`fpga-algorithms-20261101-snkvnq9w`、`fpga-rtl-validation-20261031`）按 scan→copy→verify→remove 归档到 disk4 `data1-cleanup-20261124f.Sxt84y`，再发布兼容 symlink；另删除 43 个 0 字节 `.gz`/`.log`。manifest 21,173 条目全量验证，`reference.dcp` 删除后经 symlink 读回 SHA-256 一致。`/data1` used `2,078,113,020 → 2,070,076,040 KiB`（−7.66 GiB），inode `26,170 → 4,959`（−81%），顶层项 `378 → 335`。`datanext2-s3-2t-20261118`、`tiered-vgpu`、`media-gateway`、`jcache*` 未触碰；六块 NVMe 均已挂载，大型基准继续使用 disk4/disk2 隔离目录。见[清理记录](data1-cleanup-20261124f.md)。
 
 - `/data1` 完成第三批可恢复迁移：17 个已停止 CompactFS/测试工件根、2,150 entries、55,328,387 逻辑字节归档到 disk1 `data1-cleanup-20261124c.Cc2DEsZS`，archive 与独立 restore 均全量 verify，再替换为兼容 symlink。`/data1` observed used `2,175,740,792,832 → 2,175,682,560,000 B`，available `1,663,139,602,432 → 1,663,197,835,264 B`；`IUsed=104,506`（未保存精确 before inode，故不报告 delta）。`compactfs-xfstests-full-5yu7jf78` 被活进程 PID 3157507（`cpfs mount`）通过 stdout/stderr 引用，已从候选移除并保持运行。见[清理记录](data1-cleanup-20261124c-report.md)。
