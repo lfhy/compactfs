@@ -1,5 +1,9 @@
 # compactfs 项目地图
 
+2026-11-25 [Authority journal-status A/B](../docs/authority-journal-status-hotpath-ab-20261125.md)
+绑定 `e46363c` 与含 `cf4c332` 的 clean source、disk4 smoke 三件套 SHA；33 阶段均成功且无残留进程，
+写类差异在单轮噪声内。`journalStatus` 只减少 apply 的动态状态锁读取，不构成正式性能资格。
+
 2026-11-25 [Authority journal-status hot path](../docs/authority-journal-status-hotpath-20261125.md)
 记录 FSM apply 从动态 `Status()` 改为锁内持久水位快照；role/term/active 仍只在准入、选主、快照和诊断
 读取。该步只减少本机状态锁/装饰开销，不改变 Raft、bbolt、native Apply、RF3 或卷格式。

@@ -1,6 +1,9 @@
-2026-11-25 `journalStatus()` apply 快路径已实现并通过 authority 普通/race；下一步用 clean `e46363c`
-与该提交的同参数 disk4 smoke A/B，核对写/append/random_write 及完整性阶段，只有原始报告支持的结果
-才能决定是否保留后续批处理候选。
+2026-11-25 `journalStatus()` fresh disk4 A/B 已完成：apply 动态 status-lock 优化无回归但未形成可辨识端到端
+收益。下一步先用受控 profile/计数拆分 Authority/Raft/RF3 confirmation 成本，再评估不改变确认边界
+的批处理；不要把单轮 smoke 当正式吞吐资格。
+
+2026-11-25 `journalStatus()` apply 快路径的 authority 普通/race 与 clean disk4 A/B 均已完成；原始报告
+只显示无回归、未形成可辨识端到端收益。后续仍需受控 profile/计数拆分确认成本，再评估批处理候选。
 
 2026-11-25 weighted status hot-path 的 fresh disk4 before/after smoke 已完成；两侧均成功但端到端写类
 阶段无可辨识收益。下一步先把 FSM 内部 apply 的动态 `Status()` 替换成仅读持久水位的快照，保留 admission

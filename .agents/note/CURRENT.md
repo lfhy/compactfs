@@ -1,6 +1,10 @@
+2026-11-25 `authority-journal-status-hotpath-ab-20261125.md`：`e46363c`→含 `cf4c332` 的 clean
+current source 在 disk4 同参数 smoke 两侧 33 阶段成功、0 失败、owned 进程清零；write/randomwrite/
+append 的小差异在单轮噪声内，仅确认 apply 快路径无回归，未形成端到端性能资格。
+
 2026-11-25 Authority FSM apply 热路径已改用 `journalStatus()`：只复制持久水位，跳过动态 Raft status
 装饰；weighted/HashiCorp replay、journal commit 和 native Apply 顺序不变，准入/选主/诊断仍用完整
-`Status()`。受影响包普通/race 通过，disk4 A/B 待跑，不能先宣称端到端收益。
+`Status()`。受影响包普通/race 通过，disk4 A/B 已完成且仅确认无回归，不能宣称端到端收益。
 
 2026-11-25 `authority-weighted-status-hotpath-ab-20261125.md`：以 clean `cb592c3`（before）和
 `e46363c`（after）在 `/srv/compactfs-xfs/disk4` 跑同一 smoke 计划；两侧 33 阶段、0 失败、owned

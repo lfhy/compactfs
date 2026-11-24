@@ -3,13 +3,13 @@
 2026-11-25 FSM apply 水位快路径：`journalStatus()` 只复制持久 Authority state，不读取动态 Raft
 role/term/ready/active；`storeCommittedEntry`、`applyEntryTx`、weighted/HashiCorp apply replay
 使用该快路径，准入、选主、快照和诊断仍保留完整 `Status()`。不改变 bbolt/Raft/native/RF3 确认边界；
-见 [journal status hot path](../../../docs/authority-journal-status-hotpath-20261125.md)，fresh disk4
-A/B 待完成。
+见 [journal status hot path](../../../docs/authority-journal-status-hotpath-20261125.md) 和
+[journal A/B](../../../docs/authority-journal-status-hotpath-ab-20261125.md)。
 
 2026-11-25 `weightedTransact` 删除了进入 serialized gate 后多余的第一次
 `Status().Active` 读取；后续完整 `Status` 仍校验 role/ready/active/pending，proposal、Apply、native
 同步和确认边界不变。HashiCorp 的 post-proposal journal/hash 完整性读取保留，不能为了吞吐跳过。
-该步只记录源码热点优化，未凭单元测试宣称 benchmark 收益；见
+该步的 fresh disk4 smoke A/B 只确认无回归，未形成可辨识端到端收益；见
 [weighted status hot path](../../../docs/authority-weighted-status-hotpath-20261125.md)。
 
 2026-11-25 更新（HashiCorp native 重启重建）：`StartHashiCorpRaft` 在打开上游 Raft 前按

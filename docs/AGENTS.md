@@ -1,8 +1,12 @@
 # docs：使用说明与实测证据
 
+2026-11-25 [Authority journal-status hot-path A/B](authority-journal-status-hotpath-ab-20261125.md)
+记录 `e46363c` 与含 `cf4c332` 的 clean current source 同参数 disk4 smoke：两侧 33 阶段、0 失败、
+owned 进程清零；小写 write/randomwrite/append 差异在单轮噪声内，只确认无回归，不提供正式性能资格。
+
 2026-11-25 [Authority journal-status hot path](authority-journal-status-hotpath-20261125.md) 记录
 FSM apply 只取持久水位快照、跳过动态 Raft status lock；准入和诊断仍使用完整状态。该实现不改变确认边界，
-fresh disk4 A/B 尚未用于性能结论。
+fresh disk4 A/B 只证明无回归，未形成端到端收益。
 
 2026-11-25 [Weighted Authority status hot-path A/B](authority-weighted-status-hotpath-ab-20261125.md)
 记录 `cb592c3` 与 `e46363c` 的同参数 disk4 smoke 对照：两侧 33 阶段、0 失败、owned 进程清零，
@@ -11,7 +15,7 @@ fresh disk4 A/B 尚未用于性能结论。
 
 2026-11-25 [Weighted Authority status hot path](authority-weighted-status-hotpath-20261125.md) 记录
 删除 `weightedTransact` 进入串行 gate 后重复的 `Status()`，保留完整准入、proposal、Apply、native Sync
-和确认边界；HashiCorp 完整性读取未跳过。该步没有虚构性能数据，fresh disk4 A/B 仍待运行。
+和确认边界；HashiCorp 完整性读取未跳过。fresh disk4 A/B 只确认无回归，未形成可辨识端到端收益。
 
 2026-11-25 [Migration rollout CLI](migration-rollout-cli-20261125.md) 记录
 `cpfs server migration-rollout step|rollback` 对 durable coordinator 的直接组装：路径、目标

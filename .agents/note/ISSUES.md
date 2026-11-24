@@ -1,11 +1,15 @@
+2026-11-25 `cf4c332` 的 `journalStatus()` apply 快路径已完成 fresh disk4 before/after smoke：两侧
+33 阶段成功、0 failure、owned 进程清零；write/randomwrite/append 差异在单轮噪声内，不能写成性能 PASS。
+逐操作 quorum/RF3/sync 仍是慢点，批处理必须另证确认即持久边界。
+
 2026-11-25 FSM apply 已去掉动态 `Status()` 的 Raft status lock 读取，改用 `journalStatus()`；该步只
-减少本机 apply 检查开销，不能假设会降低逐操作 quorum/RF3/sync 延迟。普通/race 已通过，fresh disk4
-A/B 和完整 old/current 资格仍未完成。
+减少本机 apply 检查开销，不能假设会降低逐操作 quorum/RF3/sync 延迟。普通/race 与 fresh disk4 A/B
+已通过，但 A/B 仅显示无回归，完整 old/current 资格仍未完成。
 
 2026-11-25 `e46363c` 删除 weighted 写事务前一次重复 `Status()` 后，fresh disk4 smoke before/after
 （`cb592c3`→`e46363c`）两侧均 33 阶段成功、0 failure、owned 进程清零，但 write/randomwrite/append
-端到端延迟基本不变；这不是性能 PASS。源码审查发现 FSM apply 仍多次调用带 Raft mutex 与 map copy 的
-动态 `Status()`，下一步可在 apply 内改用持久水位快照，但必须保持 admission/诊断动态状态和完整性校验。
+端到端延迟基本不变；这不是性能 PASS。该条后续的 apply 动态状态读取已由 `cf4c332` 改为持久水位
+快照，准入/诊断动态状态和完整性校验保持不变。
 
 2026-11-25 compare 工具此前在隔离 HOME 下重复下载 Go module，因 `goproxy.cn` SYN-SENT 造成冷启动假性变慢；现已通过 child-only
 `GOMODCACHE` 复用修复，不能把旧卡顿归因于产品。当前 HEAD old/current 短矩阵仍因 detached provenance 不足未获 formal qualification。
