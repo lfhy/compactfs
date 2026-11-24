@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 `/data1` 复核结论：不再有可自主回收的大块。下一步只有两类：停止 PID 2438337 后迁移 1.20 TB `datanext2`（disk4 尚有 2.9 TB），或与写入方协调 `tiered-vgpu` 的 stop-write；两者都需要服务所有者决定，不能由本仓库单方面处置。
+
 - 2026-11-24 core create 锁序已修复（`fix(core): take topology gate before quota barrier in create`）：`topologyMu` 必须先于 `quotaSync`。除非同时改掉 orphan reaper 与写回/staging 错误路径的锁内 `reconcileQuota`，任何把 create 改成反向获取的“优化”都会重新打开死锁。下一步仍是 HashiCorp Authority engine 生产接线与正式旧/新 3×3 对比，之后才是 write 路径的 group commit。
 
 - 2026-11-24 quota 覆盖顺序已修复（`903b366`）。下一步可继续小写路径：单 Raft group 串行 apply 与每 entry 多次 bbolt 持久提交仍是主因；任何 group commit 必须先证明不改变“确认即持久”的边界，并保留现有的配额保守性（可暂时多计，不可低计）。
