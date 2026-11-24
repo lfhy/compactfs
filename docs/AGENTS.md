@@ -1,8 +1,9 @@
 # docs：使用说明与实测证据
 
 Authority 迁移清单文档描述的是 `weighted-raft`/`paired-authority` 到显式
-`hashicorp-raft` 目标的门禁和未实现 executor；HashiCorp runtime 已能打开目标
-目录，但清单不会自动转换 weighted `raft/` 状态。
+`hashicorp-raft` 目标的门禁；独立 executor 只负责 Authority destination 的
+`authority.db` staging、applied stamp 与 quarantine rollback。HashiCorp runtime 已能打开
+目标目录，但清单不会自动转换 weighted `raft/` 状态，也不会复制 native domain 或切换生产配置。
 
 2026-11-24 [`/data1` 用量复核](data1-usage-audit-20261124.md)：卷内 2.05 TB 的 99.8% 是两个正在运行的工作负载（`datanext2` S3 archive simulator 1.20 TB、`tiered-vgpu` 838 GB），CompactFS 散落文件合计仅约 2 MiB 且 116 个被历史文档引用；本轮不删除不移动，回收 GB 级空间必须由对应服务所有者停服后迁移。
 

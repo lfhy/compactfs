@@ -50,16 +50,18 @@ engine marker 发布前校验静态成员和 mutual-TLS。迁移清单因此可�
 `hashicorp-raft/v1` 作为目的 engine；它仍然不会把 weighted `raft/` 状态当成
 HashiCorp 状态，也不会自动生成 HashiCorp 的持久日志。
 
-## 迁移 executor 的剩余步骤（未实现）
+## executor 已覆盖的边界与 rollout 剩余步骤
 
 1. 停写并停止目标目录上的所有 Authority/Meta/Auth 进程；确认无 bolt 写者。
 2. 运行 `PlanAuthorityMigration` 记录源 cut 与目的引擎。
-3. 离线复制源 journal/native domain 到目的引擎格式，并为静态 HashiCorp 成员
-   创建独立的 `hashicorp/` 状态目录；复制后重新计算并核对 cut 的
-   last/committed/applied/head_hash 与 cluster/node/incarnation/epoch。现有 runtime
-   没有把 weighted `raft/` 自动转换成 HashiCorp `raft.db` 的隐式路径。
-4. 在目标数据库写入 `authority-migration-v1/applied` stamp（本清单的 id、
-   digest、destination）。
+3. 由 operator 在停机窗口显式复制 native metadata/index/placement，并重新计算、核对
+   cut 的 last/committed/applied/head_hash 与 cluster/node/incarnation/epoch。现有 runtime
+   没有把 weighted `raft/` 自动转换成 HashiCorp `raft.db` 的隐式路径；第一次
+   `StartHashiCorpRaft` 会在目的目录创建独立的 `hashicorp/` 状态。
+4. 调用 `ExecuteAuthorityMigration(source, destination, engine)`。它在 source 锁下
+   复核 marker/cut/manifest，将 `authority.db` 复制到 deterministic sibling staging，
+   在同一 bbolt 事务写入目的 engine 与 `authority-migration-v1/applied` stamp，fsync
+   后原子发布 destination；重复调用只接受相同 migration identity。
 5. 用目的引擎打开 destination：门禁验证清单/stamp/cut 后原子替换 marker；open
    失败时运行 `RollbackAuthorityMigration` 把 destination 移入 quarantine，保留源
    数据库与旧 marker 以便回滚（回滚必须重新 Plan，不能复用旧清单跨 cut）。
