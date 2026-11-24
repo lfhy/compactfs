@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-24 HashiCorp 写路径性能修复尚待后测：当前仅有源码/集成回归，尚未证明真实三 Meta/RF3 Data 在同参数下的吞吐变化；旧/当前确认边界不同，任何后测仍是诊断，不能外推正式资格。
+
 - 2026-11-24 `e04a3a2` Authority committed apply transaction 已通过事务计数、Apply 失败重开重放、整仓 test/vet/build、race、三进程 HashiCorp 与 netns smoke；disk4 只有单轮 n=1000 old/current 配对，不能升级为正式资格。current random_write/append/write 观察到较上一份配对约 +4.7%/+4.6%/+7.6%，但仍受共享宿主与语义差异限制。它只把已由 Raft quorum 持久提交的 command/decision/journal 状态从两次 bbolt 写合并为一次，native Applied watermark 仍单独写入；Raft WAL、RPC、RF3、跨物理机和掉电边界未改变。
 
 - 2026-11-24 `67490fe` durable-generation 优化已提交并完成 1×1000 disk4 配对诊断；它只复用同一代已成功确认的 barrier，不能降低 `CommitExternal` 的 pre/post publish 边界，也不能证明 Raft/bbolt/RF3/RPC 主瓶颈已消失。该样本不替代正式 2×(1k,10k) 或历史 3×3 资格，失败同步与受影响 inode 的旁路 mutation 仍必须重试。

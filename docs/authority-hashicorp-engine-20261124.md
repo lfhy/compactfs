@@ -49,7 +49,7 @@ Meta/Auth caller
       v
 Authority.Transact / ViewBarrier / Check
       |
-      +-- gate + term + VerifyLeader + ReadBarrier
+      +-- gate + term + VerifyLeader
       |
       v
 Node.ProposeInTerm (exact caller term)
@@ -96,7 +96,8 @@ Authority.RaftFSMHooks
 
 1. 取得 Authority gate，读取当前 `Status`；非 `Leader`、term 为 0 或 poisoning
    直接失败。
-2. 记录当前 term，调用 `VerifyLeader`，再做 `ReadBarrier`；随后重新读取 state/
+2. 记录当前 term，调用一次 `VerifyLeader` quorum heartbeat；Authority gate 串行化此前
+   proposal，且激活时已确认完整 applied prefix，因此写路径不再追加本地 `ReadBarrier`；随后重新读取 state/
    term，若 leadership 或 term 改变则返回 `ErrNotLeader`。
 3. 要求 `Active` 且 `Term` 与本次观察一致；`Pending`、`Applied != Committed` 或
    `Last != Applied` 返回 `ErrNotReady`。
@@ -109,7 +110,7 @@ Authority.RaftFSMHooks
    - 上游 `ErrCommitted` 还意味着命令已经提交，不能回滚。
 6. 成功后再次确认本地 applied prefix 能看到同一 sequence/hash，才返回 `Result`。
 
-`ViewBarrier`/`Check` 使用同一 `VerifyLeader` + `ReadBarrier`，并在 apply 锁下
+`ViewBarrier`/`Check` 仍使用 `VerifyLeader` + `ReadBarrier`，并在 apply 锁下
 重新读取 active/term 后调用回调。follower 的 `Transact`/`Check` 不会因为本地
 native DB 可读而成功；写与读的门禁都以 term/leader 观察为准，不使用墙钟 TTL。
 

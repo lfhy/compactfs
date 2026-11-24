@@ -44,9 +44,10 @@ Authority。见[FSM 适配](../../../docs/authority-fsm-20261124.md)。
 2026-11-24 更新（HashiCorp 运行时）：`StartHashiCorpRaft(ctx, activate)` 在既有
 `Open` marker 门禁之后打开 `<authority>/hashicorp/`，把 `RaftFSMHooks()` 接到
 `utils/hashicorpraft`，要求静态成员、group/generation 与 mutual-TLS
-`SecureTransport`；没有第二套状态机。`Transact`/`Check`/`ViewBarrier` 执行
-`VerifyLeader` + `ReadBarrier`、核对同一 term，再用 `ProposeInTerm` 提交 canonical
-Entry；follower、term 改变、leadership lost 与入队/apply 超时分别映射为
+`SecureTransport`；没有第二套状态机。`Transact` 用一次 `VerifyLeader` quorum
+heartbeat 核对 term，再用 `ProposeInTerm` 提交 canonical Entry；Authority gate 与已
+激活的完整 applied prefix 保证不需额外本地 `ReadBarrier`。`Check`/`ViewBarrier` 仍执行
+`VerifyLeader` + `ReadBarrier` 后再核对同一 term；follower、term 改变、leadership lost 与入队/apply 超时分别映射为
 `ErrNotLeader`/`ErrIndeterminate`，FSM/Restore 失败 poison 本进程并停止写。
 leader term 的 activation callback 只在新 quorum barrier 和完整 applied prefix
 校验后执行。运行中 InstallSnapshot 拒绝旧索引、application cut 回退和同 application

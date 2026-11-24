@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 HashiCorp 写路径已去掉每次事务前重复的本地 `ReadBarrier`，保留 quorum `VerifyLeader` 和 term-bound proposal；需在提交后用 disk4 隔离目录复测真实三 Meta/RF3 Data 小矩阵，记录结果但不能称正式资格。读屏障和 activation 仍不可删。
+
 - 2026-11-24 `e04a3a2` Authority committed apply transaction 已完成整仓 test/vet/build、Authority race、三进程 HashiCorp failover 和 netns smoke；disk4 1×1000 old/current 配对已记录为诊断，仍不是正式资格。下一步继续 HashiCorp operator-owned native copy/跨物理机 rollout，或按资源窗口运行正式 2×(1k,10k) verifier 矩阵。
 
 - 2026-11-24 `67490fe` 已提交 core durable-generation 去重并通过整仓 gates；disk4 已完成 1×1000 的 legacy/current 配对诊断（report `/srv/compactfs-xfs/disk4/cpfs-gen-formaldiag-67490fe-run2.json`）。下一步若要形成正式旧/新结论，仍需按声明矩阵运行 2×(1k,10k) 并由 verifier 核验 provenance；继续降延迟必须先处理 weighted Meta/Raft/bbolt/RPC 的 group-commit 边界，不能删 Sync 冒充收益。

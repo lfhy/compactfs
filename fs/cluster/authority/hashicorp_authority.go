@@ -340,15 +340,16 @@ func (a *Authority) hashicorpTransact(ctx context.Context, domain string, prepar
 	term := v.Term
 	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 	defer stop()
+	// VerifyLeader is the quorum round for write admission.  The activation
+	// fence requires a complete applied prefix, and the Authority gate
+	// serializes this call with prior proposals; waiting for a second local
+	// LogBarrier here only adds an extra Raft log entry and FSM turn.
 	if err = r.node.VerifyLeader(call); err != nil {
-		return Result{}, mapHashicorpLeadershipError(err)
-	}
-	if err = r.node.ReadBarrier(call); err != nil {
 		return Result{}, mapHashicorpLeadershipError(err)
 	}
 	now := r.node.Status()
 	if now.State != "Leader" || now.Term != term || !now.Ready {
-		return Result{}, fmt.Errorf("%w: leadership changed during barrier", ErrNotLeader)
+		return Result{}, fmt.Errorf("%w: leadership changed during verification", ErrNotLeader)
 	}
 	s := a.Status()
 	if !bootstrap && (!s.Active || s.Term != term) {
