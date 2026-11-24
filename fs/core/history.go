@@ -390,7 +390,7 @@ func (f *FileSystem) restoreHistoryImageLocked(ctx context.Context, v meta.Histo
 		if err := f.quota.Set(restored.Inode, restored.Size); err != nil {
 			// Only an out-of-contract concurrent mutation can invalidate the
 			// quota check above. Keep accounting accurate on that error path.
-			f.quota.Reconcile(f.namespace.Snapshot())
+			f.reconcileQuota()
 			return restored, err
 		}
 	}

@@ -80,6 +80,8 @@ func (f *FileSystem) CreateFile(ctx context.Context, parent uint64, name string,
 	if err := f.checkFileSize(size); err != nil {
 		return nil, err
 	}
+	f.quotaSync.RLock()
+	defer f.quotaSync.RUnlock()
 	f.topologyMu.RLock()
 	defer f.topologyMu.RUnlock()
 	var admitted uint64

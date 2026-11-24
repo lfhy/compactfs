@@ -21,10 +21,12 @@ import (
 // namespace mutation lock as an accidental substitute for topologyMu.
 type notifyUpdateEngine struct {
 	meta.Engine
-	mu      sync.Mutex
-	seen    int
-	target  int
-	reached chan struct{}
+	mu          sync.Mutex
+	seen        int
+	target      int
+	reached     chan struct{}
+	gateStarted chan struct{}
+	gateRelease chan struct{}
 }
 
 func (e *notifyUpdateEngine) armAfter(offset int) {
@@ -35,6 +37,14 @@ func (e *notifyUpdateEngine) armAfter(offset int) {
 }
 
 func (e *notifyUpdateEngine) Update(ctx context.Context, fn func(meta.Tx) error) error {
+	e.mu.Lock()
+	started, release := e.gateStarted, e.gateRelease
+	e.gateStarted, e.gateRelease = nil, nil
+	e.mu.Unlock()
+	if started != nil {
+		close(started)
+		<-release
+	}
 	err := e.Engine.Update(ctx, fn)
 	e.mu.Lock()
 	e.seen++
@@ -310,5 +320,65 @@ func TestCreateFileAdmissionFailureReleasesQuota(t *testing.T) {
 	}
 	if _, err := filesystem.namespace.Lookup(1, "failed"); !errors.Is(err, meta.ErrNotFound) {
 		t.Fatalf("failed create published a dentry: %v", err)
+	}
+}
+
+func TestQuotaReconcileWaitsForCreatePublication(t *testing.T) {
+	ctx := context.Background()
+	filesystem, engine := newTopologyCreateFixture(t)
+	if err := filesystem.quota.SetLimit(4096); err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseGate := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(releaseGate)
+	engine.mu.Lock()
+	engine.gateStarted, engine.gateRelease = started, release
+	engine.mu.Unlock()
+
+	created := make(chan createResult, 1)
+	go func() {
+		file, err := filesystem.CreateFile(ctx, 1, "reconciled", 4096)
+		created <- createResult{file: file, err: err}
+	}()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("create did not reach metadata admission")
+	}
+	reconciled := make(chan struct{})
+	go func() {
+		filesystem.reconcileQuota()
+		close(reconciled)
+	}()
+	select {
+	case <-reconciled:
+		t.Fatal("quota reconciliation completed while create held its publication reservation")
+	case <-time.After(50 * time.Millisecond):
+	}
+	releaseGate()
+	var result createResult
+	select {
+	case result = <-created:
+	case <-time.After(5 * time.Second):
+		t.Fatal("create did not finish after metadata release")
+	}
+	if result.err != nil {
+		t.Fatal(result.err)
+	}
+	if result.file != nil {
+		if err := result.file.Close(ctx); err != nil {
+			t.Error(err)
+		}
+	}
+	select {
+	case <-reconciled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("quota reconciliation did not finish")
+	}
+	if got := filesystem.quota.UsageBytes(); got != 4096 {
+		t.Fatalf("usage after create/reconcile = %d, want 4096", got)
 	}
 }

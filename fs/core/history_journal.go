@@ -437,7 +437,7 @@ func (f *FileSystem) recoverHistoryJournal(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	f.quota.Reconcile(f.namespace.Snapshot())
+	f.reconcileQuota()
 	lastTimes := make(map[uint64]meta.WriteStamp)
 	var decoded []byte
 	if err := j.log.Scan(ctx, func(data []byte) error {

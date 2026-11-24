@@ -102,7 +102,7 @@ func (h *Handle) writeBufferedLocked(ctx context.Context, data []byte, off int64
 			var err error
 			raw, mapped, err = h.rawForWriteLocked(ctx, index)
 			if err != nil {
-				h.fs.quota.Reconcile(h.fs.namespace.Snapshot())
+				h.fs.reconcileQuota()
 				return nil, err
 			}
 			pending = &pendingChunk{index: index, raw: raw, mapped: mapped}
@@ -250,7 +250,7 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 				release = job.mapped
 			}
 			if runErr != nil {
-				f.quota.Reconcile(f.namespace.Snapshot())
+				f.reconcileQuota()
 			}
 			if runErr != nil && h.firstErr == nil {
 				h.firstErr = runErr
@@ -292,7 +292,7 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 				f.diag.queueErrors.Add(1)
 				f.diag.error(LogEntry{Kind: "queue", Operation: "submit", Path: path, Inode: inode, Bytes: job.rawSize}, err)
 			}
-			f.quota.Reconcile(f.namespace.Snapshot())
+			f.reconcileQuota()
 			h.mu.Lock()
 			job.err = err
 			if h.firstErr == nil {

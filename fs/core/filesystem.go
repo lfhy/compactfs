@@ -48,6 +48,7 @@ type FileSystem struct {
 
 	pool              *utils.Pool
 	quota             *quota.State
+	quotaSync         sync.RWMutex // create admission through publication versus full reconciliation
 	diag              *diagnostics
 	startedAt         time.Time
 	staging           *writer.Store
@@ -94,6 +95,16 @@ type FileSystem struct {
 // Format returns the versioned structural format confirmed when the engine was
 // opened. Compression is selected by each chunk reference's codec.
 func (f *FileSystem) Format() fsformat.Volume { return f.format }
+
+// reconcileQuota requires the quota barrier exclusively so a snapshot captured
+// for loss recovery cannot overwrite a successful create that commits while the
+// snapshot is being built. Create admission takes the read side from reservation
+// through publication; ordinary reads and writes do not take this lock.
+func (f *FileSystem) reconcileQuota() {
+	f.quotaSync.Lock()
+	defer f.quotaSync.Unlock()
+	f.quota.Reconcile(f.namespace.Snapshot())
+}
 
 // New applies shared options, validates the resulting config and starts the
 // storage engine. Configure it once, then select a FUSE, Afero or blk export.
@@ -535,7 +546,7 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 	for index := first; index <= last; index++ {
 		raw, mapped, err := f.readChunkForWrite(ctx, entry, index)
 		if err != nil {
-			f.quota.Reconcile(f.namespace.Snapshot())
+			f.reconcileQuota()
 			return err
 		}
 		start := int64(index * f.splitter.Size)
@@ -560,7 +571,7 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 		ref, err := f.chunks.Put(ctx, raw[:chunkEnd-start])
 		releaseRawChunk(raw, mapped)
 		if err != nil {
-			f.quota.Reconcile(f.namespace.Snapshot())
+			f.reconcileQuota()
 			return err
 		}
 		refs[index] = ref
@@ -570,7 +581,7 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 	entry.ModTime = time.Now().UTC()
 	entry.ChangeTime = entry.ModTime
 	if err := f.namespace.Update(ctx, entry); err != nil {
-		f.quota.Reconcile(f.namespace.Snapshot())
+		f.reconcileQuota()
 		return err
 	}
 	return nil
@@ -601,12 +612,12 @@ func (f *FileSystem) resize(ctx context.Context, entry *meta.Entry, size int64) 
 			if count <= len(refs) && refs[count-1].Hash != "" && refs[count-1].RawSize > lastSize {
 				raw, err := f.readChunk(ctx, *entry, count-1)
 				if err != nil {
-					f.quota.Reconcile(f.namespace.Snapshot())
+					f.reconcileQuota()
 					return err
 				}
 				ref, err := f.chunks.Put(ctx, raw[:lastSize])
 				if err != nil {
-					f.quota.Reconcile(f.namespace.Snapshot())
+					f.reconcileQuota()
 					return err
 				}
 				refs[count-1] = ref

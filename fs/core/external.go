@@ -200,7 +200,7 @@ func (f *File) commitExternal(ctx context.Context, size int64, patches []Externa
 		err = publish()
 	}
 	if err != nil {
-		fs.quota.Reconcile(fs.namespace.Snapshot())
+		fs.reconcileQuota()
 		return meta.Entry{}, err
 	}
 	// Drain happened before the comparison, so no dirty raw/job owner survives.

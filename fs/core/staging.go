@@ -116,7 +116,7 @@ func (f *FileSystem) writeStagedLocked(ctx context.Context, state *stagedFile, i
 			var err error
 			pending, err = f.rawForStagedWrite(ctx, state, inode, index)
 			if err != nil {
-				f.quota.Reconcile(f.namespace.Snapshot())
+				f.reconcileQuota()
 				return nil, err
 			}
 			state.pending[index] = pending

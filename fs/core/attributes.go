@@ -221,7 +221,7 @@ func (f *FileSystem) setAttr(ctx context.Context, inode uint64, update AttrUpdat
 	applyAttr(&entry, update)
 	entry.ChangeTime = time.Now().UTC()
 	if err := f.namespace.Update(ctx, entry); err != nil {
-		f.quota.Reconcile(f.namespace.Snapshot())
+		f.reconcileQuota()
 		return meta.Entry{}, err
 	}
 	return entry, nil
