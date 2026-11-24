@@ -1,5 +1,7 @@
 # 恢复与下一步
 
+- 2026-11-24 quota 覆盖顺序已修复（`903b366`）。下一步可继续小写路径：单 Raft group 串行 apply 与每 entry 多次 bbolt 持久提交仍是主因；任何 group commit 必须先证明不改变“确认即持久”的边界，并保留现有的配额保守性（可暂时多计，不可低计）。
+
 - 2026-11-24 小写路径已完成一轮 profile+优化（c=1 +9.77%，c=8 +10.81%）。下一步若要继续降延迟，必须先证明 comparator/group commit 或批量 durable fsync 不改变确认边界；单一 weighted Raft group 的串行 apply 与每 entry 多次 bbolt 提交仍是主因，不能靠去掉 Sync 换吞吐。
 
 - 2026-11-24 Authority 迁移清单已并入 main（`7dfd7c8`）。下一步只有两项能真正推进 HashiCorp 切换：给 Authority 增加可打开的 `hashicorp-raft` engine 接线（FSM hooks+认证传输+目录门禁一起），以及离线 executor/回滚演练；在此之前不要开放该 engine id。
