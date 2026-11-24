@@ -1,5 +1,10 @@
 # compactfs 项目地图
 
+2026-11-25 [Weighted Authority status hot-path A/B](../docs/authority-weighted-status-hotpath-ab-20261125.md)
+绑定 clean `cb592c3`/`e46363c`、disk4 隔离 smoke 三件套 SHA 和 33 阶段零失败结果；删除重复
+`Status()` 的端到端写延迟没有可辨识变化，逐操作 Authority/Raft/RF3 确认仍是主要成本，不能把
+该诊断写成正式吞吐资格。
+
 `cpfs server migration-rollout step|rollback` 是 `cmd/cluster` durable migration rollout 的 operator 入口：
 CLI/TOML 提供 state、Authority/native bundle 目录、quarantine、目标 engine/version 和五个 direct JSON argv，
 每次调用输出持久 phase/done。它不启动或停止服务本身；canonical target/rollback proof、bundle preflight、

@@ -1,3 +1,8 @@
+2026-11-25 `authority-weighted-status-hotpath-ab-20261125.md`：以 clean `cb592c3`（before）和
+`e46363c`（after）在 `/srv/compactfs-xfs/disk4` 跑同一 smoke 计划；两侧 33 阶段、0 失败、owned
+进程均清零。write/randomwrite/append wall 与 P50 基本不变，确认删除重复 `Status()` 不改语义但
+没有可辨识的端到端收益；仍不能把该同机 loopback A/B 写成正式性能资格。
+
 2026-11-25 durable migration rollout controller 已实现于 `cmd/cluster/migration_rollout.go`：
 `Step` 通过 `utils.LockState` 持久化 prepared→stop→fence→start→target proof→serving，每次外部 argv
 前先写 intent，重启复用同一 rollout ID；target confirm 要求 canonical Authority/native ID、目标

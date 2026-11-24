@@ -1,3 +1,8 @@
+2026-11-25 `e46363c` 删除 weighted 写事务前一次重复 `Status()` 后，fresh disk4 smoke before/after
+（`cb592c3`→`e46363c`）两侧均 33 阶段成功、0 failure、owned 进程清零，但 write/randomwrite/append
+端到端延迟基本不变；这不是性能 PASS。源码审查发现 FSM apply 仍多次调用带 Raft mutex 与 map copy 的
+动态 `Status()`，下一步可在 apply 内改用持久水位快照，但必须保持 admission/诊断动态状态和完整性校验。
+
 2026-11-25 compare 工具此前在隔离 HOME 下重复下载 Go module，因 `goproxy.cn` SYN-SENT 造成冷启动假性变慢；现已通过 child-only
 `GOMODCACHE` 复用修复，不能把旧卡顿归因于产品。当前 HEAD old/current 短矩阵仍因 detached provenance 不足未获 formal qualification。
 

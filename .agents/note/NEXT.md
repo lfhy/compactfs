@@ -1,3 +1,7 @@
+2026-11-25 weighted status hot-path 的 fresh disk4 before/after smoke 已完成；两侧均成功但端到端写类
+阶段无可辨识收益。下一步先把 FSM 内部 apply 的动态 `Status()` 替换成仅读持久水位的快照，保留 admission
+和诊断的动态 Raft 状态，再用受控 profile/A-B 验证，不能只凭单轮结果宣称性能提升。
+
 2026-11-25 rollout coordinator 已闭合 durable operator 编排边界；下一步应把该 API 接入实际 Meta/Auth
 停机切换命令，先在隔离环境演练同一 migration ID 的 stop/fence/start/confirm/rollback 重启路径，再取得
 真实三节点 Authority 切换证据。当前实现仍不提供跨目录原子性，跨物理机网络、物理掉电和正式 HashiCorp

@@ -1,5 +1,10 @@
 # docs：使用说明与实测证据
 
+2026-11-25 [Weighted Authority status hot-path A/B](authority-weighted-status-hotpath-ab-20261125.md)
+记录 `cb592c3` 与 `e46363c` 的同参数 disk4 smoke 对照：两侧 33 阶段、0 失败、owned 进程清零，
+写类端到端 wall/P50 基本不变。该结果只确认安全回归与瓶颈仍在逐操作 Authority/Raft/RF3 确认，
+不提供正式性能资格或跨物理机结论。
+
 2026-11-25 [Weighted Authority status hot path](authority-weighted-status-hotpath-20261125.md) 记录
 删除 `weightedTransact` 进入串行 gate 后重复的 `Status()`，保留完整准入、proposal、Apply、native Sync
 和确认边界；HashiCorp 完整性读取未跳过。该步没有虚构性能数据，fresh disk4 A/B 仍待运行。
