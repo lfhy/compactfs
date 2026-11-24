@@ -1,9 +1,10 @@
 # 未完成验收
 
 - 2026-11-24 离线 executor 现只在独立 destination 目录复制 Authority bbolt、写 applied stamp 并支持 quarantine rollback；它不复制 native metadata/index/placement、不会把 weighted `raft/` 转成 HashiCorp `raft.db`，也不自动切换生产配置。跨物理机 rollout、动态成员、证书轮换/吊销、网络隔离和物理掉电仍未证实。
-- 2026-11-24 Meta/Auth 已接入显式 cluster JSON 的 `hashicorp-raft` engine 分支：启动前加载 mTLS CA/证书/私钥与每成员 pin，注册 participants 后调用 `StartHashiCorpRaft`；空 engine 仍 weighted。独立 migration executor 已能复制 Authority bbolt、写 applied stamp 并 quarantine rollback，但不复制 native domain、不自动切换服务配置。TOML/CLI override 尚未实现；真实三进程证据仍是本机 loopback，不能外推跨物理机网络或掉电。
+- 2026-11-24 Meta/Auth 的 TOML/CLI engine override 只在启动组装阶段选择完整 HashiCorp 配置并重新校验；它不复制 native domain、替换 marker 或转换 weighted `raft/`，因此不能代替离线 migration executor/停机 rollout。
+- 2026-11-24 Meta/Auth 已接入显式 cluster JSON 与 TOML/CLI 的 `hashicorp-raft` engine 分支：启动前加载 mTLS CA/证书/私钥与每成员 pin，注册 participants 后调用 `StartHashiCorpRaft`；空 engine 仍 weighted。独立 migration executor 已能复制 Authority bbolt、写 applied stamp 并 quarantine rollback，但不复制 native domain、不自动切换服务配置；真实三进程证据仍是本机 loopback，不能外推跨物理机网络或掉电。
 
-- 2026-11-24 HashiCorp Authority 已从仅 adapter/FSM 进入显式 `StartHashiCorpRaft` API：engine marker、静态成员、mTLS、term barrier、snapshot/startup prefix、poison 和真实三子进程 loopback 证据已闭合；生产 Meta/Auth 的 cluster JSON engine 分支已接线，但默认仍 weighted，TOML/CLI override 未提供。executor 只覆盖独立 Authority destination staging/rollback；native domain copy、dynamic membership、证书轮换/吊销、跨物理机网络分区、物理掉电和 torn-write 仍未证实。
+- 2026-11-24 HashiCorp Authority 已从仅 adapter/FSM 进入显式 `StartHashiCorpRaft` API：engine marker、静态成员、mTLS、term barrier、snapshot/startup prefix、poison 和真实三子进程 loopback 证据已闭合；生产 Meta/Auth 的 cluster JSON 与 TOML/CLI engine 分支已接线，但默认仍 weighted。executor 只覆盖独立 Authority destination staging/rollback；native domain copy、dynamic membership、证书轮换/吊销、跨物理机网络分区、物理掉电和 torn-write 仍未证实。
 
 - 2026-11-24 core `CreateFile` 的 `quotaSync → topologyMu` 死锁风险已关闭并提交 （`fix(core): take topology gate before quota barrier in create`）：固定为 `topologyMu → quotaSync`，与 reaper/写回链同向；gate 测试旧序负控 3.16 s 超时、新序 `-count=5` 通过。此前 durability review 提到的 write-growth 记账竞态已由 `903b366` 的 epoch + `max(snapshot,current)` 覆盖 `Grow`/`Set`/`Remove`；配额仍是单 core 进程内记账，没有跨节点共识。
 

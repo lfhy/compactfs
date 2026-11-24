@@ -15,6 +15,11 @@
   其他 RPC 的健康连接。weighted bootstrap 成功安装、验证和目录同步后才消费原文件；
   HashiCorp 节点使用自己的静态成员/持久 bootstrap 围栏，运行时丢盘不能凭旧初始材料
   恢复投票权。
+- `consensus_override.go` 为 Meta/Auth 共享显式 TOML/CLI engine 入口：默认不改身份
+  JSON 的 weighted 选择；选择 HashiCorp 时必须同时提供 bind/advertise、TLS 文件、
+  静态成员和证书 pin，应用后重新执行完整 `cluster.Config.Validate`，并拒绝从已有
+  HashiCorp 身份降级到 weighted。它只改变启动组装，不修改持久 marker 或 migration
+  cut；目录 marker、TLS 内容和 Authority.Open 门禁仍是最终边界。
 - `raft_materials.go`、`recovery.go` 生成真实离线配置与 Raft 材料；typed CLI 自行绑定
   可用参数，Auth 不暴露 Meta journal。新目录原子 NOREPLACE 发布，失败不修改源 DB。
   HashiCorp engine 不得从这里降级生成 weighted 材料，必须等待专用 migration executor。

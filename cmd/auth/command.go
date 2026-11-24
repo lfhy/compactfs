@@ -28,6 +28,7 @@ type Command struct {
 	gatewayOptions                                       conf.GatewayOptions
 	port                                                 int
 	host, advertise, config, state, key, authorityConfig string
+	consensusOverride                                    clusterruntime.ConsensusOverrideOptions
 }
 
 func (*Command) Name() string { return "auth" }
@@ -67,6 +68,7 @@ func (c *Command) Init(args ...string) error {
 	f.StringConfigVar(&c.authorityConfig, "authority-config", "auth", "authority_config", "", "提升后用于核对新代数的 Meta 配置")
 	f.StringConfigVar(&c.state, "state", "auth", "state", "", "持久认证代数数据库；默认凭据目录/auth-PORT.db")
 	f.StringConfigVar(&c.key, "mesh-key", "cluster", "mesh_key", "", "网关管理共享密钥")
+	clusterruntime.BindConsensusOverrideFlags(f, "auth", &c.consensusOverride)
 	if err := info.Parse(f, args); err != nil {
 		return err
 	}
@@ -101,6 +103,9 @@ func (c *Command) Run(...string) error {
 func (c *Command) run(ctx context.Context) (result error) {
 	cfg, err := cluster.LoadConfig(conf.ExpandUser(c.config))
 	if err != nil {
+		return err
+	}
+	if err := clusterruntime.ApplyConsensusOverride(&cfg, c.consensusOverride); err != nil {
 		return err
 	}
 	if c.authorityConfig != "" {

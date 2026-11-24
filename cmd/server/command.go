@@ -59,6 +59,7 @@ type Command struct {
 	lease, heartbeat                                                                                             time.Duration
 	storage                                                                                                      *storage.Profile
 	eventual                                                                                                     *eventualMetaOptions
+	consensusOverride                                                                                            clusterruntime.ConsensusOverrideOptions
 }
 
 func (*Command) Name() string { return "server" }
@@ -271,6 +272,9 @@ func (c *Command) Run(...string) (result error) {
 	if err != nil {
 		return err
 	}
+	if err := clusterruntime.ApplyConsensusOverride(&cfg, c.consensusOverride); err != nil {
+		return err
+	}
 	if cfg.Role != c.action && !(c.action == "promote" && cfg.Role == "meta") {
 		return fmt.Errorf("%s 配置不能启动 %s 服务", cfg.Role, c.action)
 	}
@@ -323,6 +327,7 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 		if c.action == "meta" {
 			c.eventual = bindEventualMetaFlags(flags)
 			flags.BoolConfigVar(&c.allowRaftWALCompaction, "allow-raft-wal-compaction", "meta.raft", "allow_wal_compaction", false, "显式允许 admin Raft WAL 前缀回收；默认关闭，不自动触发")
+			clusterruntime.BindConsensusOverrideFlags(flags, "meta", &c.consensusOverride)
 		}
 		flags.StringConfigVar(&c.dataVolumeBytesText, "data-volume-bytes", "meta.data_volume", "bytes", "32MiB", "每个逻辑DataVolume的编码对象容量上限")
 		flags.IntConfigVar(&c.dataVolumeObjects, "data-volume-objects", "meta.data_volume", "objects", 64, "每个逻辑DataVolume的唯一对象数上限")

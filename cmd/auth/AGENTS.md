@@ -8,6 +8,9 @@
   `AuthServer`持有具体运行参数。默认仍为 weighted；显式 cluster JSON 的
   `consensus.engine=hashicorp-raft` 会先加载 pinned mutual-TLS，再启动 HashiCorp
   Authority。HTTP/复制接口先就绪，首条日志提交完整typed seed。
+- `auth` 的 `[auth.consensus]`/`--consensus-*` 入口与 Meta 共享；override 在读取角色
+  JSON 后、监听和 Authority.Open 前应用完整校验，不能把已有 HashiCorp 身份降级为
+  weighted，也不会绕过 marker/TLS 门禁。
   普通Lookup/Issue/Admin必须经过quorum屏障，发现租约发布当前物理ID/role/term及独立generation。
 - 持久身份库、不可变内存快照、身份变更与单调撤销feed属于 `fs/cluster/auth`。
   Auth领导term不改变STS签票代数。停机保持HTTP结束→Drain RPC→停止Raft Apply→关闭DB。

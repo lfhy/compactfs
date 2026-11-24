@@ -9,6 +9,9 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
 - `command.go` 绑定 flags 并组装；通用配置直接用顶级 `conf`。实际存储参数和构造复用
   `cmd/storage.Profile`，共享 HTTP/WebSocket、gateway 租约、Raft 材料复用 `cmd/cluster`。
   不生产导入 auth/gw 等命令包，不增加命令转发或私有参数镜像。
+- `server meta` 的 `[meta.consensus]`/`--consensus-*` 入口由 `cmd/cluster` 共享解析；
+  HashiCorp override 在加载角色 JSON 后、打开 listener/Authority 前应用并重新校验，
+  默认仍沿用 weighted，缺 TLS/静态成员/pin 或 engine 降级会 fail closed。
 - `init.go`、`init_raft.go` 一次生成各角色凭据、可选最多64个 namespace 和每空间1..16组
   AK/SK、独立 Meta/Auth 固定加权成员和0600一次性投票材料。失败清理本次产物、拒覆盖。
 - `meta*.go`、`ha.go` 使用 `fs/replica` 组装 namespace/placement 域；外层持 writer 锁，

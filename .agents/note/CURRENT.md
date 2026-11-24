@@ -1,6 +1,7 @@
 # 当前阶段
 
-- 2026-11-24 HashiCorp 运行时文档已同步生产现状：cluster JSON 组装和独立 Authority migration staging/quarantine 已有证据；TOML/CLI override、native domain copy、跨物理机 rollout 与物理掉电仍是未完成项。
+- 2026-11-24 HashiCorp 运行时文档已同步生产现状：cluster JSON 与 TOML/CLI override、独立 Authority migration staging/quarantine 已有证据；native domain copy、跨物理机 rollout 与物理掉电仍是未完成项。
+- 2026-11-24 Meta/Auth 的 `[meta|auth.consensus]` 与 `--consensus-*` 已接入共享 override：显式 HashiCorp 选择必须同时给出 bind/advertise、TLS 文件、静态成员与证书 pin，应用角色 JSON 后、监听和 Authority.Open 前重新 `Config.Validate`；默认 weighted，已有 HashiCorp 身份拒绝降级。该入口不改 marker、migration cut 或 native domain。
 - 2026-11-24 离线 migration executor 已提交并补齐 rollback 演练：`ExecuteAuthorityMigration(source,destination,engine)` 在 source 目录锁下校验 manifest/cut，复制 authority.db 到 deterministic sibling stage，事务改写目的 engine 并写 `authority-migration-v1/applied` stamp，fsync 后原子发布独立 destination；source 不变、weighted `raft/` 不会被转换。`RollbackAuthorityMigration` 校验 destination cut/stamp 后把目录原子移入 quarantine，保留 destination 供审计和 source 供回退。native metadata/index/placement 不由 executor 自动复制，必须由停机部署步骤显式处理。
 - 2026-11-24 恢复材料生成器增加 HashiCorp fail-closed：`server/auth raft-init` 读取到 `engine=hashicorp-raft` 时拒绝生成 weighted bootstrap，避免离线恢复意外降级共识引擎；独立 migration executor 已实现 Authority destination staging/stamp/quarantine，但仍不复制 native domain 或切换服务配置。
 - 2026-11-24 HashiCorp consensus 校验修正：HashiCorp 静态成员不再被 weighted 的 `Weight/Priority` 约束，仍要求 generic member 集与静态成员集一一对应、身份与 endpoint 唯一；weighted 旧校验保持不变。配置测试覆盖零权重/优先级的 HashiCorp 成员。
@@ -8,7 +9,7 @@
 
 - 2026-11-24 old/current verifier 已参数化矩阵形状（本次提交）：`verify-old-singlewriter-formal.py` 从 final report 的 `configuration.rounds/scales` 读取 1..10 轮、1..1,000,000 非重复 scale，动态校验 pair/raw/aggregate/storage/work 数量；默认仍为 3×(1k,10k,100k)，固定 current/legacy commit、拓扑、阶段序列和清理门禁不变。静态 fixture 新增 2×(1k,10k) 完整验证及非法矩阵拒绝；未运行真实 benchmark，历史 3×3 `INCOMPLETE` 结论不变。
 
-- 2026-11-24 HashiCorp Authority 生产组装已提交（`2266306`）：`cluster.Config.Consensus` 支持显式 `engine=hashicorp-raft`、静态成员和证书文件/pin；`cmd/cluster.AuthorityConfigChecked` 在 marker 发布前读取 CA/证书/私钥并构造 `SecureTransport`。Meta/Auth 按该 engine 跳过 weighted bootstrap/RPC transport，完成既有 participant 注册后调用 `StartHashiCorpRaft`，空 engine 仍默认 weighted。配置校验与 mTLS 组装测试通过；仍无 TOML/CLI override、native domain migration copy、动态 membership、跨物理机网络分区或物理掉电证据。
+- 2026-11-24 HashiCorp Authority 生产组装已提交（`2266306`）：`cluster.Config.Consensus` 支持显式 `engine=hashicorp-raft`、静态成员和证书文件/pin；`cmd/cluster.AuthorityConfigChecked` 在 marker 发布前读取 CA/证书/私钥并构造 `SecureTransport`。Meta/Auth 按该 engine 跳过 weighted bootstrap/RPC transport，完成既有 participant 注册后调用 `StartHashiCorpRaft`，空 engine 仍默认 weighted；随后已补齐共享 TOML/CLI override，仍无 native domain migration copy、动态 membership、跨物理机网络分区或物理掉电证据。
 
 - 2026-11-24 HashiCorp Authority runtime 接线已提交（`7b459a1`）：`EngineHashiCorpRaft`/`HashicorpConfig` 通过目录 marker 门禁，`StartHashiCorpRaft` 打开独立 `<authority>/hashicorp` store，将既有 `RaftFSMHooks` 接入 Apply/Capture/Restore；`Transact`/`ViewBarrier` 使用 VerifyLeader + ReadBarrier + term-bound proposal，激活前复核 native watermark，FSM/Restore 失败 poison。新增 snapshot 启动旧 prefix 校验、静态成员 mTLS transport、错误分类和 Linux 三真实子进程选主、snapshot+tail、leader `SIGKILL`、重启追赶/stale-term/poison 回归；普通/race authority 与 hashicorpraft/raftstore 定向测试通过。mTLS 证书/指纹在 `Open` marker 发布前完成 Validate。生产默认仍 weighted，CLI/TOML、离线 migration executor/rollback、动态 membership、跨物理机/网络分区和物理掉电未完成；不能把本机 loopback 证据称为生产切换。
 
