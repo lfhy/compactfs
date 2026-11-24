@@ -1,3 +1,8 @@
+2026-11-25 old/current 2×(1k,10k) producer 报告成功但未取得 formal qualification：当前 source 使用 `--allow-nondetached`，
+独立 verifier 明确返回 `FormalVerificationError: current source must be detached`。原始报告和 SHA 保留，不得修改字段伪造 detached；
+要闭合第 2/19 项必须从 clean detached current checkout 重跑。写类 current 约 66–82 ops/s、p50 12–15ms 的慢点仍是逐操作
+Authority/RF3/backend 确认，group commit 的确认边界尚未解决。
+
 2026-11-25 迁移 bundle preflight 已闭合离线 Authority/native 目标之间的 cut、stamp、清单和摘要绑定，但仍未闭合生产切换：
 没有统一的 stop/fence/target-before-write executor，也没有跨目录原子切换；真实跨物理机网络、物理掉电和正式 old/current 对比仍是未完成项。
 

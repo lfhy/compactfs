@@ -1,3 +1,7 @@
+2026-11-25 old/current 短矩阵已绑定 `9694af8` 并成功跑完 2×(1k,10k)，但 formal verifier 因 current source 非 detached 拒绝；
+若要升级第 2/19 项，必须从 clean detached checkout 重跑同一声明矩阵。性能定位显示每操作 Authority/RF3/backend 确认是稳定热点，
+后续 group commit/批量化必须保留确认即持久边界，不能关闭 Sync 或降低副本。
+
 2026-11-25 `ValidateMigrationBundle` 已把 Authority/native 两套离线目标绑定到同一 canonical stable cut，并对 source/target
 清单和文件摘要做只读复核；下一步仍是 operator-owned stop/fence/target-before-write 编排和真实受控端口/跨物理机演练，
 不能把 preflight 当成统一切换或原子提交。

@@ -1,5 +1,12 @@
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
+2026-11-25 当前 HEAD `9694af8` 完成真实 2×(1k,10k) old/current c=1 短矩阵：生产者
+`status=pass`、4 对 fresh volume、0 errors，原始报告 SHA `0df0c568…7045`；current
+write/append/random-write 约 66–82 ops/s，p50 约 12–15ms。由于本次 producer 以
+`--allow-nondetached` 运行，独立 verifier 明确以 `current source must be detached`
+拒绝，故不升级第 2/19 项正式资格；完整 3×(1k,10k,100k) 仍不是本步结论。详见
+[短矩阵记录](old-singlewriter-short-20261125.md)。
+
 2026-11-24 小写写路径增量（隔离 `perf/write-profile`，基准 `b54ebfd`）：`184b2a1` 让 60s CPU profile 从首个 small-write stage 触发；`d3f004a` 把 `CreateFile` 初始 size 并入 `Namespace.CreateSized` 的 inode/dentry 事务，删除 create 后的第二次 size metadata transaction；`afe280c`/`ea4d14f` 把 quota reservation 前移到名字发布前，并以 `quotaSync` 隔离 create admission/publication 与全局 reconcile。真实 1 Gateway + 1 Auth + 3 weighted Meta + 3 RF3 Local Data 的 2,000×256 B `CreateData+WriteAt+Sync(true)+Close` 静默 A/B：c=1 50.314→55.231 ops/s（+9.77%，P50 19,957→18,076µs），c=8 57.233→63.421 ops/s（+10.81%，P50 136,240→123,397µs）；均 0 failure/0 error，c=1 RF3 4,000 个新增对象路径在三个 Data 根的逐对象 SHA-256 一致。Profile 仍显示 Authority 的双 `storeEntry` + `applyEntry` bbolt 提交、Raft log、JSON RPC/frame 与 RF3 publish 等待；没有 comparator/group commit，也没有解决普通 Write 的既有 `Grow`/陈旧 `Reconcile` 窗口。本项只升级第 21/22 项的 profile/门禁记录，不升级第 18/19 项正式性能资格。详见[小写 profile 报告](multiwriter-smallwrite-write-profile.md)。
 
 2026-11-24 后续增量（只登记代码/回归证据，不升级吞吐或跨节点故障结论）：`ed7da1f`/`34a57cb` 把 `remove` 与 `unlink` 的真实 core 提交和 idle `CloseLocal` 移出 `Server.mu`；`a8e132b`/`eda42d9` 完成 `rename_entry`（含 Exchange 单次 close、源 Sync 持锁到提交）与 inode 路径 `rename` 的状态锁边界；四者都有真实 WebSocket+bbolt+Local 阻塞/取消/Quiesce/EIO 重试/CAS 冲突回归和负控。`fa15c61` 给 Authority 根目录增加 canonical `authority-engine.json` 与双向 engine 所有权拒绝；`280d33e` 让 HashiCorp Raft 通过 `Authority.RaftFSMHooks()` 驱动既有状态机，含持久 raft 水位、幂等重放、快照/恢复顺序门禁；`f0cc6cc` 提供 mutual-TLS `raft.StreamLayer`，把 cluster/group/generation/epoch 与静态成员叶证书指纹绑定，并有真实三子进程选主/leader `SIGKILL`/非成员 intruder 拒绝；新增 `cmd/server` 显式 opt-in gate 进一步用真实三份 `MetaServer.Run` 验证 mTLS 选主、文件提交、少数派拒写和旧节点恢复；`6cdf1a1` 增加 operator-owned native bundle 的停机文件锁/SHA/原子 staging/quarantine 证据。生产 Meta/Auth 默认仍是 weighted 引擎，HashiCorp 尚无 native 逻辑快照切换、成员变更和切换演练。`/data1` round f 另回收 7.66 GiB、21,211 inode，只迁移已停止的旧测试根，活动负载未动。

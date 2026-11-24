@@ -1,3 +1,11 @@
+2026-11-25 当前 HEAD `9694af8` 真实完成 2 轮 × `n={1000,10000}` old/current c=1 短矩阵：报告
+`/srv/compactfs-xfs/disk4/cpfs-oldcurrent-9694af8-2x1k10k-cache.json` SHA
+`0df0c568254843ddc75efa3a24af40a45a824a72d3cdfc81a77ccf5daa7c7045`，producer `status=pass`、
+`success=true`、`errors=[]`、1943.9s。current write/append/random_write 约 66–82 ops/s，p50 约 12–15ms；
+1k/10k 接近，瓶颈稳定在逐操作 Authority/RF3/backend 确认。独立 verifier 拒绝该报告，因为 producer
+用了 `--allow-nondetached`，`current_source.detached=false`；所以这是当前 HEAD 的真实同机定位证据，
+不升级正式 old/current 资格。见 `docs/old-singlewriter-short-20261125.md`。
+
 2026-11-25 迁移 bundle preflight 已实现：`ValidatePreparedAuthorityMigration(source,destination,engine)` 重新锁定并核对
 Authority source marker/manifest/数据库 stable cut 与 destination stamp/cut/文件；`cmd/cluster.ValidateMigrationBundle`
 再读取 native source/target 清单，要求 target phase=`target_installed`、migration id、Authority cut/digest/目标 engine

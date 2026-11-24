@@ -1,5 +1,10 @@
 # docs：使用说明与实测证据
 
+2026-11-25 [Old/current short matrix](old-singlewriter-short-20261125.md) 记录当前
+`9694af8` 的 2×(1k,10k) 真实同机对比和原始报告 SHA。生产者结果成功，但因使用
+`--allow-nondetached`，独立 formal verifier 以 current source 未 detached 拒绝；文档不得
+把该短矩阵写成正式资格或跨物理机/掉电证据。
+
 2026-11-25 [Migration bundle preflight](migration-bundle-preflight-20261125.md) 记录
 `ValidateMigrationBundle` 对 Authority/native 两个已发布目标的只读绑定：重新核对 canonical
 stable cut、destination stamp、source/target 清单和 SHA-256。该门禁不停止进程、不执行旧
