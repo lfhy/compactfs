@@ -44,6 +44,7 @@ type authorityHCProcessSpec struct {
 	GroupID                                               string
 	Generation                                            uint64
 	Bind, Advertise                                       string
+	NetNS, ServerName                                     string
 	Members                                               []hashicorpraft.Member
 	CertFile, KeyFile, CAFile                             string
 	Peers                                                 map[string]string
@@ -432,7 +433,17 @@ func startAuthorityHCProcess(t *testing.T, spec authorityHCProcessSpec) *authori
 	if err = os.WriteFile(specFile, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(os.Args[0], "-test.run=^TestAuthorityHashiCorpProcessHelper$", "-test.count=1", "-test.timeout=180s")
+	processName := os.Args[0]
+	processArgs := []string{"-test.run=^TestAuthorityHashiCorpProcessHelper$", "-test.count=1", "-test.timeout=180s"}
+	if spec.NetNS != "" {
+		ipPath, lookErr := exec.LookPath("ip")
+		if lookErr != nil {
+			t.Fatalf("network namespace %s requires iproute2: %v", spec.NetNS, lookErr)
+		}
+		processName = ipPath
+		processArgs = append([]string{"netns", "exec", spec.NetNS, os.Args[0]}, processArgs...)
+	}
+	cmd := exec.Command(processName, processArgs...)
 	cmd.Env = append(os.Environ(), authorityHCHelperEnv+"=1", authorityHCHelperSpec+"="+specFile, "GOMAXPROCS=2")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdin, err := cmd.StdinPipe()
@@ -606,7 +617,7 @@ func issueAuthorityHCLeaf(t *testing.T, ca *x509.Certificate, caKey *ecdsa.Priva
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour),
 		KeyUsage:    x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
-		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, DNSNames: []string{"localhost"},
+		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, DNSNames: []string{"localhost", "authority-hashicorp-test"},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, ca, &key.PublicKey, caKey)
 	if err != nil {
@@ -637,8 +648,12 @@ func loadAuthorityHCTransport(spec authorityHCProcessSpec) (*hashicorpraft.Secur
 	if !pool.AppendCertsFromPEM(caPEM) {
 		return nil, errors.New("CA file has no certificates")
 	}
+	serverName := spec.ServerName
+	if serverName == "" {
+		serverName = "127.0.0.1"
+	}
 	return &hashicorpraft.SecureTransport{
-		Certificate: cert, RootCAs: pool, ServerName: "127.0.0.1",
+		Certificate: cert, RootCAs: pool, ServerName: serverName,
 		PeerCertificates: spec.Peers, HandshakeTimeout: 3 * time.Second,
 	}, nil
 }

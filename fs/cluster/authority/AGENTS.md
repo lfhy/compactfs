@@ -19,6 +19,12 @@ quarantine，二者都不自动复制 native domain 或 weighted `raft/`。生�
 文件必须保持原样且不会出现在 destination；native participant 的停机复制和恢复校验仍由
 部署编排负责。
 
+Linux `TestAuthorityHashiCorpNetNSMajorityIsolation` 只有在显式设置
+`COMPACTFS_AUTHORITY_NETNS=1` 且以 root 运行时启用；它创建本次测试独有的 bridge/veth
+和三个 named netns，通过关闭自有 veth 验证 follower 隔离、无多数派拒写及旧 leader 追赶，
+不改宿主 firewall/routes。独立 guardian 绑定测试进程 PID/starttime，异常终止时清理 netns
+和 bridge；默认测试跳过，结果仍只代表同机 Linux 网络命名空间，不代表跨物理机或掉电。
+
 继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
 
 2026-11-24 更新（FSM 适配）：`Authority.RaftFSMHooks()` 把既有确定性应用日志接到
