@@ -46,6 +46,12 @@ func (e *notifyUpdateEngine) Update(ctx context.Context, fn func(meta.Tx) error)
 	return err
 }
 
+func (e *notifyUpdateEngine) updates() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.seen
+}
+
 func newTopologyCreateFixture(t *testing.T) (*FileSystem, *notifyUpdateEngine) {
 	t.Helper()
 	engine := &notifyUpdateEngine{Engine: meta.NewMemoryEngine()}
@@ -80,8 +86,8 @@ type createResult struct {
 // TestCreateFilePublishesHandleBeforeTopologyMutation proves that a dentry
 // committed by CreateFile cannot be renamed, renamed over, unlinked or removed
 // in the gap before its first handle is visible. The test holds fs.openMu to
-// stop CreateFile at handle registration, after Namespace.Modify has released
-// its mutation lock. A topology writer must still block on topologyMu, then
+// stop CreateFile at handle registration, after the single create transaction
+// has committed. A topology writer must still block on topologyMu, then
 // observe the first handle after publication.
 func TestCreateFilePublishesHandleBeforeTopologyMutation(t *testing.T) {
 	tests := []struct {
@@ -157,7 +163,7 @@ func TestCreateFilePublishesHandleBeforeTopologyMutation(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			engine.armAfter(2) // Create dentry, then record its size modification.
+			engine.armAfter(1) // The single create transaction publishes dentry, inode and size.
 			fs.openMu.Lock()
 			openMuHeld := true
 			defer func() {
@@ -217,5 +223,46 @@ func TestCreateFilePublishesHandleBeforeTopologyMutation(t *testing.T) {
 				t.Fatalf("close created file: %v", err)
 			}
 		})
+	}
+}
+
+// TestCreateFileCommitsRequestedSizeAtomically locks in the one-transaction
+// create path. A second size Modify would double the durable metadata rounds
+// for every CreateData and is visible here as an extra engine Update.
+func TestCreateFileCommitsRequestedSizeAtomically(t *testing.T) {
+	ctx := context.Background()
+	fs, engine := newTopologyCreateFixture(t)
+	before := engine.updates()
+	file, err := fs.CreateFile(ctx, 1, "sized", 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := file.Close(ctx); err != nil {
+			t.Errorf("close sized file: %v", err)
+		}
+	}()
+	if got := engine.updates() - before; got != 1 {
+		t.Fatalf("CreateFile metadata updates = %d, want 1", got)
+	}
+	entry, err := fs.namespace.Get(file.Inode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry.Size != 4096 || len(entry.Chunks) != 0 {
+		t.Fatalf("created entry = size %d chunks %d, want sparse size 4096", entry.Size, len(entry.Chunks))
+	}
+	stat, err := file.Stat(ctx)
+	if err != nil || stat.Size != 4096 {
+		t.Fatalf("created handle stat = %+v, %v", stat, err)
+	}
+	buf := make([]byte, 32)
+	if n, err := file.ReadAt(ctx, buf, 4096-32); err != nil || n != len(buf) {
+		t.Fatalf("read sparse tail = %d, %v", n, err)
+	}
+	for _, b := range buf {
+		if b != 0 {
+			t.Fatalf("sparse tail is not zero-filled: %q", buf)
+		}
 	}
 }

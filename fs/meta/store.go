@@ -842,15 +842,37 @@ func (n *Namespace) List(parent uint64) ([]Entry, error) {
 }
 
 func (n *Namespace) Create(ctx context.Context, parent uint64, name string, kind Kind, mode uint32, uid, gid uint32) (Entry, error) {
-	return n.create(ctx, parent, name, kind, mode, uid, gid, "", 0)
+	return n.createSized(ctx, parent, name, kind, mode, uid, gid, "", 0, 0)
+}
+
+// CreateSized creates a regular file with its initial logical size in the same
+// namespace transaction that publishes the inode and dentry. No chunk records
+// are created, so the unwritten range reads as a hole exactly as it would after
+// a later size-only Modify. This avoids a second durable metadata round trip
+// on the create path.
+func (n *Namespace) CreateSized(ctx context.Context, parent uint64, name string, mode uint32, uid, gid uint32, size int64) (Entry, error) {
+	return n.createSized(ctx, parent, name, KindFile, mode, uid, gid, "", 0, size)
 }
 
 func (n *Namespace) create(ctx context.Context, parent uint64, name string, kind Kind, mode uint32, uid, gid uint32, target string, rdev uint32) (Entry, error) {
+	return n.createSized(ctx, parent, name, kind, mode, uid, gid, target, rdev, 0)
+}
+
+func (n *Namespace) createSized(ctx context.Context, parent uint64, name string, kind Kind, mode uint32, uid, gid uint32, target string, rdev uint32, size int64) (Entry, error) {
 	if err := validateName(name); err != nil {
 		return Entry{}, err
 	}
+	if size < 0 {
+		return Entry{}, ErrInvalidEntry
+	}
+	if kind != KindFile && size != 0 {
+		return Entry{}, ErrInvalidEntry
+	}
+	if kind == KindSymlink {
+		size = int64(len(target))
+	}
 	mode &= 0o7777
-	if err := validateEntryData(Entry{Kind: kind, Mode: mode, SymlinkTarget: target, Size: int64(len(target)), Rdev: rdev}); err != nil {
+	if err := validateEntryData(Entry{Kind: kind, Mode: mode, SymlinkTarget: target, Size: size, Rdev: rdev}); err != nil {
 		return Entry{}, err
 	}
 	n.mutationMu.RLock()
@@ -874,7 +896,7 @@ func (n *Namespace) create(ctx context.Context, parent uint64, name string, kind
 	}
 	inode := n.snapshot.NextInode
 	stamp := n.NewWriteStamp()
-	entry := Entry{Inode: inode, Parent: parent, Name: name, Kind: kind, Mode: mode, UID: uid, GID: gid, ModTime: stamp.ModTime, AccessTime: stamp.ModTime, ChangeTime: stamp.ChangeTime, SymlinkTarget: target, Size: int64(len(target)), Rdev: rdev}
+	entry := Entry{Inode: inode, Parent: parent, Name: name, Kind: kind, Mode: mode, UID: uid, GID: gid, ModTime: stamp.ModTime, AccessTime: stamp.ModTime, ChangeTime: stamp.ChangeTime, SymlinkTarget: target, Size: size, Rdev: rdev}
 	parentEntry.ModTime, parentEntry.ChangeTime = stamp.ModTime, stamp.ChangeTime
 	n.snapshot.NextInode = inode + 1
 	n.mu.Unlock()

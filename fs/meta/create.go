@@ -5,9 +5,10 @@ import (
 	"encoding/binary"
 )
 
-// applyCreate persists a new, empty inode and the parent's updated attributes.
-// Namespace already checked the name and reserved the inode under its locks;
-// neither entry needs an existing-dentry lookup or a chunk-manifest diff.
+// applyCreate persists a new inode with its initial attributes and the
+// parent's updated attributes. Namespace already checked the name and reserved
+// the inode under its locks; neither entry needs an existing-dentry lookup or
+// a chunk-manifest diff.
 func (s *EngineStore) applyCreate(ctx context.Context, entry, parent Entry) error {
 	value, err := encodeEntryMetadata(entry)
 	if err != nil {
