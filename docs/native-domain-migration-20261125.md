@@ -8,7 +8,8 @@
 计划阶段对每个源文件取得 `utils.LockState`，拒绝活跃 owner、符号链接和非普通文件，
 记录文件 SHA-256、大小、权限、目标相对路径和 operator 提供的 Authority cut 摘要。
 清单使用严格 canonical JSON、固定版本、重复键/未知字段/尾随数据拒绝，并要求
-`Last/head_hash` 形状与 Authority 清单一致。执行阶段重新取得源锁，在确定性 sibling
+`Last==Committed==Applied` 的稳定水位以及 `Last/head_hash` 形状与 Authority 清单一致。
+执行阶段重新取得源锁，在确定性 sibling
 staging 目录中逐文件写入、fsync、校验摘要，再同步目录并以一次 rename 发布；已有目标只有
 在 migration ID、清单和全部文件摘要相同时才幂等接受。目标中的额外文件或 symlink 会拒绝。
 

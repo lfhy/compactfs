@@ -8,6 +8,8 @@ snapshot/migration、跨机网络或掉电。
 - 2026-11-25 Authority migration stability gate 已修复：Plan/Execute、destination 校验和 engine gate
 拒绝 `Pending` 或 `Last!=Committed!=Applied` 的 source cut。native domain bundle 与 Authority DB
 仍无统一 operator-owned 停机/fence 编排，生产切换、跨物理机和掉电仍未闭合。
+- 2026-11-25 native bundle 也已拒绝 `Last!=Committed` 或 `Committed!=Applied` 的 cut；Authority
+与 native 文件仍没有共同 migration orchestrator、旧 writer fence 或 target-before-write 证明。
 - 2026-11-24 迁移清单的 head-hash 形状漏洞已修复候选：`Last>0` 缺 hash 与 `Last==0` 带 hash 现在都 fail closed，并有负例测试；native domain 停机复制/恢复仍缺统一 operator-owned bundle，生产切换、跨物理机和掉电仍未闭合。
 - 2026-11-24 Meta 命令层 HashiCorp gate 已通过显式环境变量下的三 `MetaServer.Run`、Gateway/Auth/Data、mTLS 选主、leader 故障转移、少数派 mutation 拒绝和旧节点恢复；普通/race 均通过。它只覆盖同机 loopback，Meta/Auth 默认仍 weighted；native domain 停机迁移、动态成员、证书轮换/吊销、真实端口/跨物理机网络和物理掉电仍未闭合。
 # 未完成验收

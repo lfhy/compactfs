@@ -22,7 +22,7 @@ current-only 1k 小矩阵；random_write/append/write 观察为 +8.69%/+6.85%/+9
 native apply 带入切换。
 
 2026-11-25 [Native domain migration bundle](native-domain-migration-20261125.md)记录
-`cmd/cluster` 的离线 operator-owned 文件 bundle、源锁/SHA/普通文件门禁、原子 staging 发布和 rollback quarantine；
+`cmd/cluster` 的离线 operator-owned 文件 bundle、稳定 `Last==Committed==Applied` cut、源锁/SHA/普通文件门禁、原子 staging 发布和 rollback quarantine；
 它不替代 Authority/FSM 逻辑快照，也不自动切换生产服务。
 
 2026-11-25 [Meta relay control](meta-relay-control-20261125.md)记录真实进程网络回归夹具释放 backend 拨号锁的控制面优化；
