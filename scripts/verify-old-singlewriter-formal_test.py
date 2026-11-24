@@ -1613,6 +1613,30 @@ class FixtureTest(unittest.TestCase):
             self.assertEqual(VERIFIER.main(command + ["--force"]), 0)
         self.assertEqual(json.loads(output.read_bytes())["status"], "incomplete")
 
+    def test_cli_expected_current_binding_is_explicit_and_restored(self):
+        expected_commit = "e" * 40
+        expected_tree = "f" * 40
+        parsed = VERIFIER.parse_args([
+            "--report", str(self.final_path),
+            "--expected-current-commit", expected_commit,
+            "--expected-current-tree", expected_tree,
+        ])
+        self.assertEqual(parsed.expected_current_commit, expected_commit)
+        self.assertEqual(parsed.expected_current_tree, expected_tree)
+        original = (VERIFIER.CURRENT_FORMAL_COMMIT, VERIFIER.CURRENT_FORMAL_TREE)
+        command = [
+            "--report", str(self.final_path),
+            "--expected-current-commit", CURRENT_COMMIT,
+            "--expected-current-tree", CURRENT_TREE,
+            "--skip-runtime-probe",
+        ]
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(VERIFIER.main(command), 0)
+        self.assertEqual(
+            (VERIFIER.CURRENT_FORMAL_COMMIT, VERIFIER.CURRENT_FORMAL_TREE),
+            original,
+        )
+
     def test_runtime_probe_excludes_verifier_and_its_launch_ancestry(self):
         temporary = tempfile.TemporaryDirectory()
         try:

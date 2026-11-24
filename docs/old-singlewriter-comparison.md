@@ -128,9 +128,22 @@ python3 -B scripts/verify-old-singlewriter-formal.py \
   --json-output "$(dirname "$report")/verification.json"
 ```
 
-`--run-root` 必须等于 final report 记录的 `run_root`，不能使用只承载报告的外层启动目录；正式资格必须启用 runtime probe。`--skip-runtime-probe` 仅供静态/单元测试，输出固定为 `status=incomplete`、`success=false`。probe 扫描运行根时会排除 verifier 自身及启动它的祖先 shell，避免把 `--report`/`--run-root` 参数误报为残留 benchmark。
+`--run-root` 必须等于 final report 记录的 `run_root`，不能使用只承载报告的外层启动目录；正式资格必须启用 runtime probe。历史 formal 绑定默认仍是 current `8f8c9b6`/其 tree；从新的 clean HEAD 验证时，必须从同一 source checkout 取得 Git object 并显式传入，例如：
 
-它固定 current commit/tree `8f8c9b640e...`/`884870c40e...` 与 legacy commit/tree `f761ef6e81...`/`12c5a669cb...`，从 Git object 校验 checkout HEAD、commit/tree 映射、ancestry 和 harness/client source blob；Git 读取禁用 replace refs。raw `environment.git_commit`、`source_root`、`client_source_sha256`、`binary_built_by_runner`、tracked harness 和二进制 SHA 必须与固定绑定一致，另一棵自洽树不能满足固定身份。current raw `configuration` 的全部字段固定 1 Gateway、独立 Auth、3 Meta voter/权重 `[120,100,80]`/bbolt、3 个 RF3 Local Data、raw/1 MiB/backend sync、关闭 writeback/backup/read-ahead 和 Gateway proxy 路由；27 个 current stage 必须精确匹配有序 key/action/scale 序列，其中 10 个 warmup/setup、12 个 measured、5 个 scale setup/cleanup（共 15 setup），所有 setup 零失败且 operations 全成功。
+```bash
+current_commit=$(git -C "$current_source" rev-parse HEAD)
+current_tree=$(git -C "$current_source" rev-parse HEAD^{tree})
+python3 -B scripts/verify-old-singlewriter-formal.py \
+  --report "$report" \
+  --run-root "$run_root" \
+  --expected-current-commit "$current_commit" \
+  --expected-current-tree "$current_tree" \
+  --json-output "$(dirname "$report")/verification.json"
+```
+
+这两个参数只是 verifier 的操作者提供的 Git object 期望，不从 report 自取；省略时仍拒绝非历史 formal current。`--skip-runtime-probe` 仅供静态/单元测试，输出固定为 `status=incomplete`、`success=false`。probe 扫描运行根时会排除 verifier 自身及启动它的祖先 shell，避免把 `--report`/`--run-root` 参数误报为残留 benchmark。
+
+它默认固定 current commit/tree `8f8c9b640e...`/`884870c40e...` 与 legacy commit/tree `f761ef6e81...`/`12c5a669cb...`；显式 `--expected-current-commit/tree` 时只替换 current 的操作者期望，legacy 绑定、Git object 校验、checkout HEAD、commit/tree 映射、ancestry 和 harness/client source blob 检查均保持不变。raw `environment.git_commit`、`source_root`、`client_source_sha256`、`binary_built_by_runner`、tracked harness 和二进制 SHA 必须与传入绑定一致，另一棵自洽树不能满足身份。current raw `configuration` 的全部字段固定 1 Gateway、独立 Auth、3 Meta voter/权重 `[120,100,80]`/bbolt、3 个 RF3 Local Data、raw/1 MiB/backend sync、关闭 writeback/backup/read-ahead 和 Gateway proxy 路由；27 个 current stage 必须精确匹配有序 key/action/scale 序列，其中 10 个 warmup/setup、12 个 measured、5 个 scale setup/cleanup（共 15 setup），所有 setup 零失败且 operations 全成功。
 
 验证器默认仍按 3 轮 × 1k/10k/100k 检查正式报告，但现在从 final report 的 `configuration.rounds` 与 `configuration.scales` 读取声明矩阵，并动态核对 pair、raw、聚合、storage 和 work slot 数量。它接受 1..10 轮及 1..1,000,000 的非重复 scale；这只改变验证器的矩阵形状，不放宽固定 current/legacy commit、拓扑、阶段顺序、身份链或清理要求。历史正式报告仍按原 3×3 结果与 `INCOMPLETE` 边界解释。
 

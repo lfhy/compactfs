@@ -2869,6 +2869,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--report", required=True, type=pathlib.Path,
                         help="final comparison report JSON")
+    parser.add_argument(
+        "--expected-current-commit",
+        default=CURRENT_FORMAL_COMMIT,
+        help=(
+            "expected current source commit; defaults to the historical formal "
+            f"binding {CURRENT_FORMAL_COMMIT}"
+        ),
+    )
+    parser.add_argument(
+        "--expected-current-tree",
+        default=CURRENT_FORMAL_TREE,
+        help=(
+            "expected current source tree; defaults to the historical formal "
+            f"binding {CURRENT_FORMAL_TREE}"
+        ),
+    )
     parser.add_argument("--run-root", type=pathlib.Path,
                         help="require this existing evidence root to match report.run_root")
     parser.add_argument("--json-output", "--output", dest="json_output",
@@ -2881,34 +2897,46 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--keep-current-work", action="store_true",
                         help="require each raw current work directory to be retained "
                              "(the producer report does not publish this flag)")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if COMMIT_RE.fullmatch(args.expected_current_commit) is None:
+        parser.error("--expected-current-commit must be a 40-character lowercase Git SHA")
+    if COMMIT_RE.fullmatch(args.expected_current_tree) is None:
+        parser.error("--expected-current-tree must be a 40-character lowercase Git SHA")
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
+    global CURRENT_FORMAL_COMMIT, CURRENT_FORMAL_TREE
     args = parse_args(argv)
     output_path: pathlib.Path | None = None
     output_ready = False
     exit_code = 0
+    previous_current_binding = CURRENT_FORMAL_COMMIT, CURRENT_FORMAL_TREE
+    CURRENT_FORMAL_COMMIT = args.expected_current_commit
+    CURRENT_FORMAL_TREE = args.expected_current_tree
     try:
-        output_path = validate_output_target(args.json_output, args.force)
-        output_ready = True
-        result = verify(
-            args.report,
-            runtime_probe=not args.skip_runtime_probe,
-            run_root_override=args.run_root,
-            keep_current_work=args.keep_current_work,
-        )
-    except (FormalVerificationError, FileNotFoundError, OSError,
-            json.JSONDecodeError, TypeError, ValueError) as error:
-        result = {
-            "format": VERIFY_FORMAT,
-            "status": "fail",
-            "success": False,
-            "failures": [f"{type(error).__name__}: {error}"],
-            "report_path": str(args.report),
-            "checked_artifacts": [],
-        }
-        exit_code = 1
+        try:
+            output_path = validate_output_target(args.json_output, args.force)
+            output_ready = True
+            result = verify(
+                args.report,
+                runtime_probe=not args.skip_runtime_probe,
+                run_root_override=args.run_root,
+                keep_current_work=args.keep_current_work,
+            )
+        except (FormalVerificationError, FileNotFoundError, OSError,
+                json.JSONDecodeError, TypeError, ValueError) as error:
+            result = {
+                "format": VERIFY_FORMAT,
+                "status": "fail",
+                "success": False,
+                "failures": [f"{type(error).__name__}: {error}"],
+                "report_path": str(args.report),
+                "checked_artifacts": [],
+            }
+            exit_code = 1
+    finally:
+        CURRENT_FORMAL_COMMIT, CURRENT_FORMAL_TREE = previous_current_binding
     body = json.dumps(result, indent=2, sort_keys=True) + "\n"
     if output_path is not None and output_ready:
         try:
