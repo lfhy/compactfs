@@ -86,6 +86,56 @@ type NativeMigrationManifest struct {
 	Phase         string                  `json:"phase"`
 }
 
+// MigrationBundle is the evidence returned by ValidateMigrationBundle. Both
+// destinations have been checked against the same stable Authority cut, but
+// no service configuration or consensus marker is changed by validation.
+type MigrationBundle struct {
+	Authority clusterauthority.AuthorityMigrationManifest
+	Native    NativeMigrationManifest
+}
+
+// ValidateMigrationBundle is the final offline preflight before an operator
+// switches a stopped service to a prepared migration target. It rereads the
+// source Authority directory, validates the prepared Authority destination,
+// and checks the native manifest, source files, and target bytes against that
+// same cut. It cannot prove process fencing or client quiescence; callers must
+// establish those externally before starting the destination.
+func ValidateMigrationBundle(authoritySourceDirectory, authorityDestinationDirectory, nativeManifestPath, nativeDestinationDirectory string, destination clusterauthority.MigrationEngine) (MigrationBundle, error) {
+	var bundle MigrationBundle
+	authorityManifest, err := clusterauthority.ValidatePreparedAuthorityMigration(authoritySourceDirectory, authorityDestinationDirectory, destination.Engine)
+	if err != nil {
+		return bundle, err
+	}
+	nativeSourceManifest, err := readNativeMigrationManifest(nativeManifestPath)
+	if err != nil {
+		return bundle, err
+	}
+	nativeDestinationDirectory, err = filepath.Abs(nativeDestinationDirectory)
+	if err != nil {
+		return bundle, err
+	}
+	nativeManifest, err := readNativeMigrationManifest(filepath.Join(nativeDestinationDirectory, nativeMigrationFile))
+	if err != nil {
+		return bundle, err
+	}
+	if nativeSourceManifest.MigrationID != nativeManifest.MigrationID {
+		return bundle, fmt.Errorf("%w: source and destination native migration ids differ", ErrNativeMigration)
+	}
+	if nativeManifest.Phase != nativeMigrationPhaseDone {
+		return bundle, fmt.Errorf("%w: native destination phase %q is not installed", ErrNativeMigration, nativeManifest.Phase)
+	}
+	if err := ValidateNativeMigrationCutAgainstAuthorityManifest(nativeManifest.Source, authorityManifest, destination); err != nil {
+		return bundle, err
+	}
+	if err := validateNativeSources(nativeSourceManifest); err != nil {
+		return bundle, err
+	}
+	if err := verifyNativeDestination(nativeDestinationDirectory, nativeManifest); err != nil {
+		return bundle, err
+	}
+	return MigrationBundle{Authority: authorityManifest, Native: nativeManifest}, nil
+}
+
 // ValidateNativeMigrationCutAgainstAuthorityManifest verifies that the native
 // bundle names the exact stable cut published by Authority. The native bundle
 // stores only a digest string; checking its shape alone would allow a caller to
@@ -462,6 +512,28 @@ func verifyNativeDestination(directory string, manifest NativeMigrationManifest)
 		sum, err := nativeFileSHA256(path)
 		if err != nil || sum != domain.SHA256 {
 			return fmt.Errorf("%w: destination digest mismatch for %s", ErrNativeMigration, domain.Name)
+		}
+	}
+	return nil
+}
+
+func validateNativeSources(manifest NativeMigrationManifest) error {
+	releases, err := lockNativeSources(manifest.Domains)
+	if err != nil {
+		return err
+	}
+	defer releaseLocks(releases)
+	for _, domain := range manifest.Domains {
+		info, err := os.Lstat(domain.SourcePath)
+		if err != nil {
+			return fmt.Errorf("%w: inspect native source %s: %v", ErrNativeMigration, domain.Name, err)
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() != domain.Size || uint32(info.Mode().Perm()) != domain.Mode {
+			return fmt.Errorf("%w: native source metadata changed for %s", ErrNativeMigration, domain.Name)
+		}
+		sum, err := nativeFileSHA256(domain.SourcePath)
+		if err != nil || sum != domain.SHA256 {
+			return fmt.Errorf("%w: native source digest changed for %s", ErrNativeMigration, domain.Name)
 		}
 	}
 	return nil

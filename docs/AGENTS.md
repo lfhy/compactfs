@@ -1,5 +1,10 @@
 # docs：使用说明与实测证据
 
+2026-11-25 [Migration bundle preflight](migration-bundle-preflight-20261125.md) 记录
+`ValidateMigrationBundle` 对 Authority/native 两个已发布目标的只读绑定：重新核对 canonical
+stable cut、destination stamp、source/target 清单和 SHA-256。该门禁不停止进程、不执行旧
+writer fence、不提供跨目录原子切换或跨物理机/掉电证据。
+
 2026-11-25 [Native domain migration bundle](native-domain-migration-20261125.md)
 补充 `PlanNativeMigrationFromAuthority` 对 canonical Authority manifest 的 source cut、digest
 和 destination engine 绑定；仅形状正确的 AuthorityDigest 不再被描述为完整证明，停机/fence/切换

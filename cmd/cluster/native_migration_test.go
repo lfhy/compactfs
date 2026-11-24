@@ -99,6 +99,58 @@ func TestPlanNativeMigrationFromAuthorityUsesCanonicalManifest(t *testing.T) {
 	}
 }
 
+func TestValidateMigrationBundleBindsPreparedTargets(t *testing.T) {
+	root := t.TempDir()
+	authoritySource := filepath.Join(root, "authority-source")
+	a, err := clusterauthority.Open(clusterauthority.Config{
+		Directory: authoritySource, ClusterID: "bundle-cluster", NodeID: "meta-a", PeerNodeID: "meta-b",
+		Incarnation: "bundle-incarnation", Epoch: 1, Role: clusterauthority.Follower,
+		Engine: clusterauthority.EnginePairedAuthority, EngineVersion: clusterauthority.EngineVersionV1,
+		Weighted: false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	authorityManifest, err := clusterauthority.PlanAuthorityMigrationTo(authoritySource, clusterauthority.EngineHashiCorpRaft, time.Date(2026, 11, 25, 8, 9, 10, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorityDestination := filepath.Join(root, "authority-destination")
+	if _, err := clusterauthority.ExecuteAuthorityMigration(authoritySource, authorityDestination, clusterauthority.EngineHashiCorpRaft); err != nil {
+		t.Fatal(err)
+	}
+	nativeSource := filepath.Join(root, "namespace.db")
+	if err := os.WriteFile(nativeSource, []byte("namespace-v1"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	nativeManifestPath := filepath.Join(root, "native-migration.json")
+	if _, err := PlanNativeMigrationFromAuthority(nativeManifestPath, authoritySource, authorityManifest.Destination,
+		[]NativeMigrationDomainSpec{{Name: "namespace", SourcePath: nativeSource, Target: "namespace.db", Applied: 0}},
+		time.Date(2026, 11, 25, 8, 9, 11, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	nativeDestination := filepath.Join(root, "native-destination")
+	if _, err := ExecuteNativeMigration(nativeManifestPath, nativeDestination); err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := ValidateMigrationBundle(authoritySource, authorityDestination, nativeManifestPath, nativeDestination, authorityManifest.Destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bundle.Authority.MigrationID != authorityManifest.MigrationID || bundle.Native.Phase != nativeMigrationPhaseDone {
+		t.Fatalf("unexpected validated bundle: %+v", bundle)
+	}
+	if err := os.WriteFile(nativeSource, []byte("namespace-v2"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ValidateMigrationBundle(authoritySource, authorityDestination, nativeManifestPath, nativeDestination, authorityManifest.Destination); !errors.Is(err, ErrNativeMigration) {
+		t.Fatalf("changed native source accepted: %v", err)
+	}
+}
+
 func TestNativeMigrationPlanExecuteVerifyAndRollback(t *testing.T) {
 	root := t.TempDir()
 	source := filepath.Join(root, "source")

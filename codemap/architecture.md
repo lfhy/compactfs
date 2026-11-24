@@ -17,6 +17,8 @@ MigrationCut 的 `Last/Committed/Applied` 与 `head_hash` 绑定严格互相约�
 
 `cmd/cluster/native_migration.go` 是独立的 operator-owned 停机层：它只复制调用方指定的普通 native 文件，要求 `Last==Committed==Applied` 的稳定 Authority cut，按源 owner lock、canonical manifest、SHA-256/size/mode、fresh sibling staging 和 quarantine phase 提供可审计证据。`PlanNativeMigrationFromAuthority` 还通过 `authority.LoadAuthorityMigrationManifest` 逐字段绑定 source cut、SourceDigest 与 destination engine；只提供十六进制形状的 digest 不能绕过该入口。它不依赖 namespace/placement/writerlease 业务包，不能把文件摘要当作 Authority/FSM 逻辑快照或生产切换授权。
 
+`ValidateMigrationBundle` 是切换前只读 preflight：重新检查 Authority source/destination 的 marker、stable cut、stamp 和目标文件，以及 native source/target 清单、phase 和 SHA-256，要求两套目标绑定同一 canonical cut。它不执行 stop/fence、配置切换或跨目录原子发布；生产 target-before-write 与旧 writer 隔离仍由外部 operator 证明。
+
 compactfs 提供 FUSE、NBD 与应用内 afero 三种导出，共用同一个文件内容引擎；编码算法可以放入独立
 worker。目录导航见[代码索引](directories.md)，运行顺序见[核心流程](flows.md)。
 

@@ -37,6 +37,10 @@ engine gate 还要求 `Pending=false` 且 `Last==Committed==Applied`，不会把
 迁移；它固定选择当前引擎版本并复用同一 stable-cut、engine marker 和 canonical manifest 门禁，
 不暴露内部 `consensusEngine` 类型，也不执行切换。
 
+`ValidatePreparedAuthorityMigration(source, destination, engine)` 是切换前只读门禁：重新锁定并检查
+source 的 marker、数据库 stable cut 和 canonical manifest，再检查 destination 的 applied stamp、cut、状态和
+文件完整性。它不会替换 engine marker、启动共识或证明旧 writer 已被 fence；跨目录原子切换仍由 operator 编排。
+
 `TestExecuteAuthorityMigrationDoesNotCopySiblingNativeDomains` 固定这一边界：executor
 只能复制 Authority bbolt，source 目录旁由 operator 管理的 namespace/placement/writerlease
 文件必须保持原样且不会出现在 destination；native participant 的停机复制和恢复校验仍由

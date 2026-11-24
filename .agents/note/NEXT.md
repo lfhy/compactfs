@@ -1,3 +1,7 @@
+2026-11-25 `ValidateMigrationBundle` 已把 Authority/native 两套离线目标绑定到同一 canonical stable cut，并对 source/target
+清单和文件摘要做只读复核；下一步仍是 operator-owned stop/fence/target-before-write 编排和真实受控端口/跨物理机演练，
+不能把 preflight 当成统一切换或原子提交。
+
 - 2026-11-25 Authority 已公开 `PlanAuthorityMigrationTo(directory, EngineID, now)`，固定当前版本并复用 stable-cut/canonical manifest 门禁；下一步仍需把 Authority 与 native bundle 编成统一停机/fence/target-before-write executor。
 
 - 2026-11-25 native bundle 的 strict Authority binding 已补齐：通过 canonical Authority manifest loader 校验 source cut、digest 和 destination engine，避免伪造 `AuthorityDigest`；下一步仍是统一停机/fence/target-before-write 编排和生产切换。

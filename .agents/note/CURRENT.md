@@ -1,3 +1,10 @@
+2026-11-25 迁移 bundle preflight 已实现：`ValidatePreparedAuthorityMigration(source,destination,engine)` 重新锁定并核对
+Authority source marker/manifest/数据库 stable cut 与 destination stamp/cut/文件；`cmd/cluster.ValidateMigrationBundle`
+再读取 native source/target 清单，要求 target phase=`target_installed`、migration id、Authority cut/digest/目标 engine
+一致，并重新锁定 native source 核对 size/mode/SHA-256 和目标内容。它只是一致性 preflight，不执行 stop、旧 writer
+fence、配置切换或跨目录原子发布；成功路径、source/destination 改写负例均已加入测试。见
+`docs/migration-bundle-preflight-20261125.md`。
+
 2026-11-25 当前工作步：新增并实测通过产品层 Linux netns/veth HashiCorp 门禁。
 `TestMetaHashiCorpNetworkIsolationNetNS` 在三个自有 network namespace 中启动真实 Meta/Data 产品进程，
 通过 bridge 地址让 Meta namespace 内的 Data health/heartbeat 回连可达；单 follower veth down 后真实文件写入

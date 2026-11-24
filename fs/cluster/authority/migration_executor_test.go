@@ -58,6 +58,56 @@ func TestExecuteAuthorityMigrationKeepsSourceAndPublishesIndependentDestination(
 	}
 }
 
+func TestValidatePreparedAuthorityMigrationRechecksBothDirectories(t *testing.T) {
+	t.Run("matching source and destination", func(t *testing.T) {
+		source, _, _ := newMigrationFixture(t)
+		manifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 25, 7, 8, 9, 0, time.UTC))
+		if err != nil {
+			t.Fatal(err)
+		}
+		destination := filepath.Join(t.TempDir(), "authority-destination")
+		if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); err != nil {
+			t.Fatal(err)
+		}
+		got, err := ValidatePreparedAuthorityMigration(source, destination, EngineHashiCorpRaft)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !sameMigrationIdentity(got, manifest) {
+			t.Fatalf("validated manifest=%+v want=%+v", got, manifest)
+		}
+	})
+	t.Run("source cut changed", func(t *testing.T) {
+		source, paired, _ := newMigrationFixture(t)
+		if _, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+		destination := filepath.Join(t.TempDir(), "authority-destination")
+		if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); err != nil {
+			t.Fatal(err)
+		}
+		convertFixtureDatabase(t, paired, "", nil, func(status *Status) { status.Last++ })
+		if _, err := ValidatePreparedAuthorityMigration(source, destination, EngineHashiCorpRaft); !errors.Is(err, ErrMigrationMismatch) {
+			t.Fatalf("changed source accepted: %v", err)
+		}
+	})
+	t.Run("destination cut changed", func(t *testing.T) {
+		source, _, _ := newMigrationFixture(t)
+		if _, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+		destination := filepath.Join(t.TempDir(), "authority-destination")
+		if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); err != nil {
+			t.Fatal(err)
+		}
+		destinationCfg := engineTestConfig(destination, hashicorpConsensusEngine)
+		convertFixtureDatabase(t, destinationCfg, string(EngineHashiCorpRaft), nil, func(status *Status) { status.Last++ })
+		if _, err := ValidatePreparedAuthorityMigration(source, destination, EngineHashiCorpRaft); !errors.Is(err, ErrMigrationMismatch) {
+			t.Fatalf("changed destination accepted: %v", err)
+		}
+	})
+}
+
 func TestExecuteAuthorityMigrationDoesNotCopySiblingNativeDomains(t *testing.T) {
 	source, _, _ := newMigrationFixture(t)
 	nativeRoot := filepath.Join(filepath.Dir(source), "native-domains")

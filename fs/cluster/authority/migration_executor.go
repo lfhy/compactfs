@@ -140,6 +140,83 @@ func ExecuteAuthorityMigration(sourceDirectory, destinationDirectory string, des
 	return manifest, nil
 }
 
+// ValidatePreparedAuthorityMigration rechecks both sides of an offline
+// migration after the destination executor has finished. It does not publish
+// the destination engine marker and it does not authorize a writer; callers
+// must still fence the old service and perform the external configuration
+// switch. Reading the source again closes the gap where a previously planned
+// cut or manifest was replaced before a bundle was validated.
+func ValidatePreparedAuthorityMigration(sourceDirectory, destinationDirectory string, destination EngineID) (AuthorityMigrationManifest, error) {
+	var empty AuthorityMigrationManifest
+	sourceDirectory, err := filepath.Abs(sourceDirectory)
+	if err != nil {
+		return empty, err
+	}
+	destinationDirectory, err = filepath.Abs(destinationDirectory)
+	if err != nil {
+		return empty, err
+	}
+	if sourceDirectory == destinationDirectory {
+		return empty, fmt.Errorf("%w: source and destination directories are identical", ErrMigrationMismatch)
+	}
+	target := consensusEngine{ID: destination, Version: EngineVersionV1}
+	if err := validatePlayableEngine(target); err != nil {
+		return empty, err
+	}
+	releaseSource, err := lockAuthorityEngineDirectory(sourceDirectory)
+	if err != nil {
+		return empty, err
+	}
+	defer releaseSource()
+	manifest, exists, err := readAuthorityMigration(sourceDirectory)
+	if err != nil {
+		return empty, err
+	}
+	if !exists {
+		return empty, fmt.Errorf("%w: source has no published migration manifest", ErrMigrationRequired)
+	}
+	if manifest.destinationEngine() != target {
+		return empty, fmt.Errorf("%w: manifest destination %s/v%d, requested %s/v%d", ErrMigrationMismatch,
+			manifest.Destination.Engine, manifest.Destination.Version, target.ID, target.Version)
+	}
+	identity, exists, err := readEngineIdentity(sourceDirectory)
+	if err != nil {
+		return empty, err
+	}
+	if !exists {
+		return empty, fmt.Errorf("%w: source engine marker is missing", ErrMigrationMismatch)
+	}
+	source, err := identity.consensusEngine()
+	if err != nil {
+		return empty, err
+	}
+	if source != manifest.sourceEngine() {
+		return empty, fmt.Errorf("%w: source marker differs from manifest", ErrMigrationMismatch)
+	}
+	if err := inspectAuthorityDatabaseFile(sourceDirectory); err != nil {
+		return empty, err
+	}
+	status, err := readAuthorityStatus(filepath.Join(sourceDirectory, authorityDatabaseFileName))
+	if err != nil {
+		return empty, err
+	}
+	if err := validateStableMigrationStatus(status); err != nil {
+		return empty, err
+	}
+	if !engineIndicatedByStatus(status, source) || migrationCutFromStatus(status, source) != manifest.Source {
+		return empty, fmt.Errorf("%w: source database cut differs from manifest", ErrMigrationMismatch)
+	}
+	releaseDestination, err := lockAuthorityEngineDirectory(destinationDirectory)
+	if err != nil {
+		return empty, err
+	}
+	defer releaseDestination()
+	if err := validateMigrationDestination(destinationDirectory, manifest, source, target); err != nil {
+		return empty, err
+	}
+	return manifest, nil
+}
+
 func copyRegularFile(source, destination string) error {
 	info, err := os.Lstat(source)
 	if err != nil {

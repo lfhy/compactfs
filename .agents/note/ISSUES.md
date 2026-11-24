@@ -1,3 +1,6 @@
+2026-11-25 迁移 bundle preflight 已闭合离线 Authority/native 目标之间的 cut、stamp、清单和摘要绑定，但仍未闭合生产切换：
+没有统一的 stop/fence/target-before-write executor，也没有跨目录原子切换；真实跨物理机网络、物理掉电和正式 old/current 对比仍是未完成项。
+
 - 2026-11-25 HashiCorp Meta 独立进程 gate 已覆盖每成员 mTLS TCP relay 的单 follower 隔离、双 peer 无多数派、恢复选主、
 真实 Data 写回和同一 state/relay 的旧节点持久重启；HTTP endpoint 保持直连仅作控制面。该结果不覆盖 native
 snapshot/migration、跨机网络或掉电。
