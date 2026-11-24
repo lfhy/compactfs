@@ -76,6 +76,9 @@ func ExecuteAuthorityMigration(sourceDirectory, destinationDirectory string, des
 	if err != nil {
 		return empty, err
 	}
+	if err := validateStableMigrationStatus(status); err != nil {
+		return empty, err
+	}
 	if !engineIndicatedByStatus(status, source) || migrationCutFromStatus(status, source) != manifest.Source {
 		return empty, fmt.Errorf("%w: source database cut differs from manifest", ErrMigrationMismatch)
 	}
@@ -241,6 +244,9 @@ func validateMigrationDestination(directory string, manifest AuthorityMigrationM
 	}
 	status, stamp, err := readAuthorityStatusAndStamp(filepath.Join(directory, authorityDatabaseFileName))
 	if err != nil {
+		return err
+	}
+	if err := validateStableMigrationStatus(status); err != nil {
 		return err
 	}
 	if !engineIndicatedByStatus(status, destination) || migrationCutFromStatus(status, source) != manifest.Source {

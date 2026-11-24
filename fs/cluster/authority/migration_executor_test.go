@@ -143,3 +143,35 @@ func TestRollbackAuthorityMigrationRetainsDestinationAndSource(t *testing.T) {
 		t.Fatalf("rollback lost source database: %v", err)
 	}
 }
+
+func TestAuthorityMigrationRejectsUnstableSourceCut(t *testing.T) {
+	t.Run("plan rejects pending tail", func(t *testing.T) {
+		source, paired, _ := newMigrationFixture(t)
+		convertFixtureDatabase(t, paired, "", nil, func(status *Status) {
+			status.Last = 3
+			status.Committed = 2
+			status.Applied = 2
+			status.Pending = true
+		})
+		if _, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Now().UTC()); !errors.Is(err, ErrMigrationMismatch) {
+			t.Fatalf("unstable plan err=%v", err)
+		}
+	})
+
+	t.Run("execute rechecks source after planning", func(t *testing.T) {
+		source, paired, _ := newMigrationFixture(t)
+		manifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Now().UTC())
+		if err != nil {
+			t.Fatal(err)
+		}
+		convertFixtureDatabase(t, paired, "", nil, func(status *Status) {
+			status.Last = 1
+			status.Committed = 0
+			status.Applied = 0
+			status.Pending = true
+		})
+		if _, err := ExecuteAuthorityMigration(source, filepath.Join(t.TempDir(), "destination"), EngineHashiCorpRaft); !errors.Is(err, ErrMigrationMismatch) {
+			t.Fatalf("unstable execute err=%v manifest=%+v", err, manifest)
+		}
+	})
+}

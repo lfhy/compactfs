@@ -131,6 +131,9 @@ func (manifest AuthorityMigrationManifest) validate() error {
 	if manifest.Source.Applied > manifest.Source.Committed || manifest.Source.Committed > manifest.Source.Last {
 		return fmt.Errorf("%w: inconsistent source watermarks", ErrMigrationMismatch)
 	}
+	if manifest.Source.Applied != manifest.Source.Committed || manifest.Source.Committed != manifest.Source.Last {
+		return fmt.Errorf("%w: migration source cut must be stable", ErrMigrationMismatch)
+	}
 	if manifest.Source.Last == 0 {
 		if manifest.Source.HeadHash != "" {
 			return fmt.Errorf("%w: empty source cut must not carry a head hash", ErrMigrationMismatch)
@@ -189,6 +192,14 @@ func migrationSourceDigest(cut MigrationCut) (string, error) {
 	}
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:]), nil
+}
+
+func validateStableMigrationStatus(status Status) error {
+	if status.Pending || status.Applied != status.Committed || status.Committed != status.Last {
+		return fmt.Errorf("%w: migration requires stable Authority cut (last=%d committed=%d applied=%d pending=%t)",
+			ErrMigrationMismatch, status.Last, status.Committed, status.Applied, status.Pending)
+	}
+	return nil
 }
 
 func migrationCutFromStatus(status Status, engine consensusEngine) MigrationCut {
@@ -341,6 +352,9 @@ func PlanAuthorityMigration(directory string, destination consensusEngine, now t
 	}
 	status, err := readAuthorityStatus(path)
 	if err != nil {
+		return manifest, err
+	}
+	if err := validateStableMigrationStatus(status); err != nil {
 		return manifest, err
 	}
 	if !engineIndicatedByStatus(status, source) {
@@ -619,6 +633,9 @@ func acceptEngineMigration(directory string, marker, want consensusEngine, hook 
 			return fmt.Errorf("%w: database still indicates %s", ErrMigrationPending, marker.ID)
 		}
 		return fmt.Errorf("%w: database consensus %q is neither source nor destination", ErrMigrationMismatch, status.Consensus)
+	}
+	if err := validateStableMigrationStatus(status); err != nil {
+		return err
 	}
 	wantStamp := migrationStamp{
 		Format:        migrationStampFormat,
