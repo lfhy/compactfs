@@ -328,6 +328,24 @@ func TestAuthorityMigrationCutAndDestinationMismatch(t *testing.T) {
 	}
 }
 
+func TestLoadAuthorityMigrationManifestRequiresCanonicalPublishedFile(t *testing.T) {
+	source, _, _ := newMigrationFixture(t)
+	if _, err := LoadAuthorityMigrationManifest(source); !errors.Is(err, ErrMigrationRequired) {
+		t.Fatalf("missing manifest err=%v", err)
+	}
+	want, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 25, 6, 7, 8, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadAuthorityMigrationManifest(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sameMigrationIdentity(got, want) {
+		t.Fatalf("loaded manifest=%+v want=%+v", got, want)
+	}
+}
+
 func TestAuthorityMigrationRecoversStaleTempAndPostLinkCrash(t *testing.T) {
 	dir, _, weighted := newMigrationFixture(t)
 	if _, err := PlanAuthorityMigration(dir, weightedConsensusEngine, time.Now()); err != nil {

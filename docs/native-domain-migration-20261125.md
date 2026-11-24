@@ -9,6 +9,10 @@
 记录文件 SHA-256、大小、权限、目标相对路径和 operator 提供的 Authority cut 摘要。
 清单使用严格 canonical JSON、固定版本、重复键/未知字段/尾随数据拒绝，并要求
 `Last==Committed==Applied` 的稳定水位以及 `Last/head_hash` 形状与 Authority 清单一致。
+组合流程应调用 `PlanNativeMigrationFromAuthority`：它只读加载 Authority 目录中已发布的
+canonical `authority-migration.json`，逐字段比较 source cut、`SourceDigest` 和 destination
+engine，再生成 native manifest。底层 `PlanNativeMigration` 仍保留给已经独立完成该校验的调用方，
+不能把仅有 64 位十六进制形状的 `AuthorityDigest` 当作真实绑定。
 执行阶段重新取得源锁，在确定性 sibling
 staging 目录中逐文件写入、fsync、校验摘要，再同步目录并以一次 rename 发布；已有目标只有
 在 migration ID、清单和全部文件摘要相同时才幂等接受。目标中的额外文件或 symlink 会拒绝。

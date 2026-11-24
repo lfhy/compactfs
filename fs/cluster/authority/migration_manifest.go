@@ -430,6 +430,21 @@ func readAuthorityMigration(directory string) (AuthorityMigrationManifest, bool,
 	return manifest, true, nil
 }
 
+// LoadAuthorityMigrationManifest loads the canonical, published migration
+// manifest from an Authority directory. It is read-only and fail-closed: a
+// missing manifest is an explicit migration requirement rather than an empty
+// cut that a caller could accidentally bind to native state.
+func LoadAuthorityMigrationManifest(directory string) (AuthorityMigrationManifest, error) {
+	manifest, exists, err := readAuthorityMigration(directory)
+	if err != nil {
+		return AuthorityMigrationManifest{}, err
+	}
+	if !exists {
+		return AuthorityMigrationManifest{}, fmt.Errorf("%w: published manifest is missing", ErrMigrationRequired)
+	}
+	return manifest, nil
+}
+
 func decodeAuthorityMigration(raw []byte) (AuthorityMigrationManifest, error) {
 	var manifest AuthorityMigrationManifest
 	if err := rejectDuplicateJSONKeys(raw); err != nil {

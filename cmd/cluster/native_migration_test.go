@@ -1,18 +1,102 @@
 package clusterruntime
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	clusterauthority "github.com/lfhy/compactfs/fs/cluster/authority"
 	"github.com/lfhy/compactfs/utils"
 )
 
 func testNativeCut() NativeMigrationCut {
 	return NativeMigrationCut{ClusterID: "cluster", NodeID: "meta-1", Incarnation: "incarnation", Epoch: 3, Last: 7, Committed: 7, Applied: 7, HeadHash: strings.Repeat("a", 64), AuthorityDigest: strings.Repeat("b", 64)}
+}
+
+func testAuthorityMigrationManifest() clusterauthority.AuthorityMigrationManifest {
+	return clusterauthority.AuthorityMigrationManifest{
+		Destination:  clusterauthority.MigrationEngine{Engine: clusterauthority.EngineHashiCorpRaft, Version: clusterauthority.EngineVersionV1},
+		SourceDigest: strings.Repeat("b", 64),
+		Source: clusterauthority.MigrationCut{Engine: clusterauthority.EngineWeightedRaft, EngineVersion: clusterauthority.EngineVersionV1,
+			ClusterID: "cluster", NodeID: "meta-1", Incarnation: "incarnation", Epoch: 3,
+			Last: 7, Committed: 7, Applied: 7, HeadHash: strings.Repeat("a", 64)},
+	}
+}
+
+func TestValidateNativeMigrationCutAgainstAuthorityManifest(t *testing.T) {
+	manifest := testAuthorityMigrationManifest()
+	cut := testNativeCut()
+	if err := ValidateNativeMigrationCutAgainstAuthorityManifest(cut, manifest, manifest.Destination); err != nil {
+		t.Fatalf("matching cut rejected: %v", err)
+	}
+	cases := []struct {
+		name string
+		cut  NativeMigrationCut
+		want clusterauthority.MigrationEngine
+	}{
+		{name: "digest", cut: func() NativeMigrationCut { value := cut; value.AuthorityDigest = strings.Repeat("c", 64); return value }(), want: manifest.Destination},
+		{name: "head", cut: func() NativeMigrationCut { value := cut; value.HeadHash = strings.Repeat("c", 64); return value }(), want: manifest.Destination},
+		{name: "destination", cut: cut, want: clusterauthority.MigrationEngine{Engine: clusterauthority.EngineWeightedRaft, Version: clusterauthority.EngineVersionV1}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := ValidateNativeMigrationCutAgainstAuthorityManifest(tc.cut, manifest, tc.want); !errors.Is(err, ErrNativeMigration) {
+				t.Fatalf("mismatch accepted: %v", err)
+			}
+		})
+	}
+}
+
+func TestPlanNativeMigrationFromAuthorityUsesCanonicalManifest(t *testing.T) {
+	root := t.TempDir()
+	authorityDirectory := filepath.Join(root, "authority")
+	if err := os.Mkdir(authorityDirectory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	manifest := testAuthorityMigrationManifest()
+	sourceJSON, err := json.Marshal(manifest.Source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourceDigest := sha256.Sum256(sourceJSON)
+	manifest.SourceDigest = hex.EncodeToString(sourceDigest[:])
+	manifest.Format = "compactfs-authority-migration"
+	manifest.FormatVersion = 1
+	manifest.Sequence = 1
+	manifest.CreatedAt = "2026-11-25T06:07:08Z"
+	identity := string(manifest.Source.Engine) + "/" + fmt.Sprint(manifest.Source.EngineVersion) + "\x00" +
+		manifest.Source.ClusterID + "\x00" + manifest.Source.NodeID + "\x00" + manifest.Source.Incarnation + "\x00" +
+		fmt.Sprint(manifest.Source.Epoch) + "\x00" + fmt.Sprint(manifest.Source.Last) + "\x00" +
+		fmt.Sprint(manifest.Source.Committed) + "\x00" + fmt.Sprint(manifest.Source.Applied) + "\x00" +
+		manifest.Source.HeadHash + "\x00" + string(manifest.Destination.Engine) + "/" + fmt.Sprint(manifest.Destination.Version)
+	identitySum := sha256.Sum256([]byte(identity))
+	manifest.MigrationID = hex.EncodeToString(identitySum[:])[:32]
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(authorityDirectory, "authority-migration.json"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	nativeSource := filepath.Join(root, "namespace.db")
+	if err := os.WriteFile(nativeSource, []byte("namespace"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	nativeManifest, err := PlanNativeMigrationFromAuthority(filepath.Join(root, "native-migration.json"), authorityDirectory, manifest.Destination,
+		[]NativeMigrationDomainSpec{{Name: "namespace", SourcePath: nativeSource, Target: "namespace.db", Applied: 7}}, time.Date(2026, 11, 25, 6, 7, 8, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nativeManifest.Source.AuthorityDigest != manifest.SourceDigest || nativeManifest.Source.Last != manifest.Source.Last {
+		t.Fatalf("native source=%+v authority source=%+v", nativeManifest.Source, manifest.Source)
+	}
 }
 
 func TestNativeMigrationPlanExecuteVerifyAndRollback(t *testing.T) {

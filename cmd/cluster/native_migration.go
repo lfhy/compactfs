@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	clusterauthority "github.com/lfhy/compactfs/fs/cluster/authority"
 	"github.com/lfhy/compactfs/utils"
 )
 
@@ -47,8 +48,9 @@ type NativeMigrationDomainSpec struct {
 }
 
 // NativeMigrationCut binds the native bundle to a previously verified
-// Authority migration cut. AuthorityDigest is the source manifest digest; the
-// bundle does not recalculate or replace Authority's journal proof.
+// Authority migration cut. AuthorityDigest is the source manifest digest;
+// ValidateNativeMigrationCutAgainstAuthorityManifest verifies the digest and
+// every cut field against the canonical Authority manifest before planning.
 type NativeMigrationCut struct {
 	ClusterID       string `json:"cluster_id"`
 	NodeID          string `json:"node_id"`
@@ -82,6 +84,54 @@ type NativeMigrationManifest struct {
 	Domains       []NativeMigrationDomain `json:"domains"`
 	CreatedAt     string                  `json:"created_at"`
 	Phase         string                  `json:"phase"`
+}
+
+// ValidateNativeMigrationCutAgainstAuthorityManifest verifies that the native
+// bundle names the exact stable cut published by Authority. The native bundle
+// stores only a digest string; checking its shape alone would allow a caller to
+// bind files to a different Authority history. The manifest must have been
+// loaded through authority.LoadAuthorityMigrationManifest so its canonical
+// JSON and source digest have already been verified.
+func ValidateNativeMigrationCutAgainstAuthorityManifest(cut NativeMigrationCut, authorityManifest clusterauthority.AuthorityMigrationManifest, destination clusterauthority.MigrationEngine) error {
+	if err := validateNativeCut(cut); err != nil {
+		return err
+	}
+	if authorityManifest.Destination != destination {
+		return fmt.Errorf("%w: Authority destination %s/v%d does not match requested %s/v%d", ErrNativeMigration,
+			authorityManifest.Destination.Engine, authorityManifest.Destination.Version, destination.Engine, destination.Version)
+	}
+	source := authorityManifest.Source
+	if cut.ClusterID != source.ClusterID || cut.NodeID != source.NodeID || cut.Incarnation != source.Incarnation ||
+		cut.Epoch != source.Epoch || cut.Last != source.Last || cut.Committed != source.Committed ||
+		cut.Applied != source.Applied || cut.HeadHash != source.HeadHash {
+		return fmt.Errorf("%w: native cut differs from the published Authority source cut", ErrNativeMigration)
+	}
+	if cut.AuthorityDigest != authorityManifest.SourceDigest {
+		return fmt.Errorf("%w: native cut Authority digest differs from the published source digest", ErrNativeMigration)
+	}
+	return nil
+}
+
+// PlanNativeMigrationFromAuthority binds native files to a canonical
+// Authority migration manifest before publishing the native bundle. It is the
+// safe operator entry point for a combined cut; PlanNativeMigration remains a
+// lower-level helper for callers that already obtained and checked a cut.
+func PlanNativeMigrationFromAuthority(manifestPath, authorityDirectory string, destination clusterauthority.MigrationEngine, specs []NativeMigrationDomainSpec, now time.Time) (NativeMigrationManifest, error) {
+	authorityManifest, err := clusterauthority.LoadAuthorityMigrationManifest(authorityDirectory)
+	if err != nil {
+		return NativeMigrationManifest{}, err
+	}
+	cut := NativeMigrationCut{
+		ClusterID: authorityManifest.Source.ClusterID, NodeID: authorityManifest.Source.NodeID,
+		Incarnation: authorityManifest.Source.Incarnation, Epoch: authorityManifest.Source.Epoch,
+		Last: authorityManifest.Source.Last, Committed: authorityManifest.Source.Committed,
+		Applied: authorityManifest.Source.Applied, HeadHash: authorityManifest.Source.HeadHash,
+		AuthorityDigest: authorityManifest.SourceDigest,
+	}
+	if err := ValidateNativeMigrationCutAgainstAuthorityManifest(cut, authorityManifest, destination); err != nil {
+		return NativeMigrationManifest{}, err
+	}
+	return PlanNativeMigration(manifestPath, cut, specs, now)
 }
 
 // PlanNativeMigration locks every source database, records its digest and

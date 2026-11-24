@@ -28,6 +28,11 @@ engine gate 还要求 `Pending=false` 且 `Last==Committed==Applied`，不会把
 迁移清单的 cut 绑定是闭合的：`Last==0` 时 `head_hash` 必须为空，`Last>0` 时必须为
 64 位小写十六进制值；缺失或多余 hash 都在 digest/migration-id 校验前 fail closed，不能只凭水位宣称 journal 前缀已绑定。
 
+公开的 `LoadAuthorityMigrationManifest` 只读加载并复用 canonical decoder；缺少清单返回
+`ErrMigrationRequired`，不会给 native-domain bundle 一个可误用的空 cut。`cmd/cluster`
+的 `PlanNativeMigrationFromAuthority` 以此绑定 source cut、SourceDigest 和 destination engine，
+但仍不自动执行停机、旧 writer fence 或 Meta/Auth 切换。
+
 `TestExecuteAuthorityMigrationDoesNotCopySiblingNativeDomains` 固定这一边界：executor
 只能复制 Authority bbolt，source 目录旁由 operator 管理的 namespace/placement/writerlease
 文件必须保持原样且不会出现在 destination；native participant 的停机复制和恢复校验仍由

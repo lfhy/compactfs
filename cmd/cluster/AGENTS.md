@@ -29,8 +29,9 @@
 - `native_migration.go` 只提供 operator-owned 停机 native-domain bundle：以源文件锁、普通文件/SHA-256/
   mode 校验、canonical 清单、fresh staging、fsync+原子发布和 quarantine rollback 记录部署证据。
   它只接受 `Last==Committed==Applied` 的稳定 Authority cut；不导入 namespace/placement/writerlease 实现，
-  不替代 Authority migration manifest/FSM snapshot，也不自动
-  切换 Meta/Auth；调用方仍须证明旧 writer fence 与 target 未接受应用写入。
+  不替代 Authority migration manifest/FSM snapshot，也不自动切换 Meta/Auth；
+  `PlanNativeMigrationFromAuthority` 会加载并校验 canonical Authority manifest 的 source cut、digest 和目标引擎，
+  防止 native 文件被绑定到伪造或不同的 Authority 历史。调用方仍须证明旧 writer fence 与 target 未接受应用写入。
 - 只依赖顶级 `conf` 与公开协议/共识/工具包，不导入任何真实命令包或 `cmd/storage`。
   不增加旧命令 API 别名、按名称转发的命令工厂或运行时的重复包装。
 

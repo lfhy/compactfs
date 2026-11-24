@@ -10,6 +10,11 @@
 提交后使用相同 state/relay 地址重开旧 Meta。证据仍限同机 transport relay，不是跨物理机或掉电资格。HashiCorp 正常同状态重启另加 aligned watermark
 快路径，避免逐条 bbolt 历史扫描；落后/缺失状态仍完整重建。
 
+2026-11-25 迁移绑定修复：Authority 公开只读 loader 复用 canonical manifest decoder，native bundle 新增
+`PlanNativeMigrationFromAuthority`/`ValidateNativeMigrationCutAgainstAuthorityManifest`，逐字段校验 source cut、
+SourceDigest 和 destination engine；此前仅检查 64 位 hex 的 `AuthorityDigest` 可被伪造。该步仍不执行旧 writer
+fence、target-before-write 证明或 Meta/Auth 切换。
+
 2026-11-25 后续独立修复：Authority migration 的 Plan/Execute、目标校验和 engine gate 统一要求
 `Pending=false` 且 `Last==Committed==Applied`；pending tail 或规划后状态变化均 fail closed，避免
 不稳定 cut 进入 HashiCorp 切换。
