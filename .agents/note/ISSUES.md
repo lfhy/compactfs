@@ -1,5 +1,7 @@
 # 未完成验收
 
+- 2026-11-24 小写优化只覆盖 `CreateFile` 的初始 size 事务合并与 quota reservation 顺序；普通 `Write` 的 `quota.Grow` 与陈旧 `Reconcile` 之间的既有并发窗口仍未修复（reconcile 可能基于旧 scan 覆盖 grow 的结果）。修复前需要定义 quota 的可线性化点并加真实并发回归。该 A/B 仅为同机 loopback、2,000×256 B 的诊断证据，不是 100k/1M 正式资格或跨机扩展性结论。
+
 - 2026-11-24 Authority 迁移清单只是审计与门禁记录，不认证执行者（能伪造 stamp 等同能伪造数据库）；只读 bolt 检查要求目录离线；没有 executor、回滚编排、第二次迁移/sequence 递增、跨主机目录或物理掉电证据。`hashicorp-raft` engine id 仍未开放，因为当前 build 没有它的 open/快照/成员接线。
 
 - 2026-11-24 HashiCorp 认证传输只有本机 loopback 真实子进程证据：生产 Meta/Auth 仍 weighted，启动配置未强制 `SecureTransport`，没有持久 migration manifest、动态成员变更、证书轮换/吊销、跨物理机网络分区或物理掉电证明。同 CA 非成员冒用、foreign cluster/group 与明文探测已拒绝并有负控，但威胁模型不含被攻陷的成员主机。
