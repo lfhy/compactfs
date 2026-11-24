@@ -1,0 +1,70 @@
+# Authority 引擎迁移清单（`authority-migration.json`）
+
+日期：2026-11-24。目标：在任何 Authority 目录改变共识引擎之前，先留下一个可审计、
+不可覆盖的迁移清单；没有清单或清单与当前 cut 不符时，engine 门禁 fail closed。
+
+## 实现
+
+新增 `fs/cluster/authority/migration_manifest.go`：
+
+- `authority-migration.json`：单 JSON、严格字段集（未知字段与重复键都拒绝）、
+  精确 canonical 字节、0600、普通非符号链接、≤64 KiB。
+- 内容：`format/format_version`、确定性 `migration_id`（32 hex）、`sequence`、
+  `source` cut（engine/version、cluster、node、incarnation、epoch、
+  last/committed/applied、head_hash）、`source_digest`（cut 的 canonical JSON
+  SHA-256）、`destination`（engine/version）、`created_at`（UTC RFC3339）。
+- `PlanAuthorityMigration(dir, destination, now)` 在目录锁下读取现有
+  `authority-engine.json` 与只读 `authority.db` 状态，生成清单并以
+  temp → file fsync → hard-link NOREPLACE → directory fsync 发布。
+- 重复计划同一逻辑迁移是幂等的（忽略 `created_at`），任何 cut/目的引擎差异都是
+  `ErrMigrationFork`。
+- 门禁：marker 与请求引擎不同时，必须存在清单，且
+  `清单.source == marker`、`清单.destination == 请求引擎`、数据库当前
+  `Status.Consensus` 已指向目的引擎、数据库 cut 与 `清单.source` 完全一致、
+  数据库带 `authority-migration-v1/applied` 迁移 stamp（格式/版本/migration_id/
+  source_digest/destination 全部一致）。满足后才用 temp+rename+dir fsync 原子替换
+  `authority-engine.json`。
+- 数据库仍是源引擎状态时返回 `ErrMigrationPending`；marker/清单/cut/stamp 任何
+  不一致返回 `ErrMigrationMismatch`；无清单返回 `ErrMigrationRequired`（包装
+  `ErrEngineConflict`，旧调用方的分类不变）。
+
+## 为什么没有新增 `hashicorp-raft` engine id
+
+当前 build 只能打开 `weighted-raft/v1` 与 `paired-authority/v1`：HashiCorp 的
+`raft.db`/`snapshots/`/`engine-identity.json` 布局与 Authority 的 `authority.db`
+并不等价，adapter 也还没有生产接线的 Open/Snapshot/成员变更路径。把
+`hashicorp-raft` 放进枚举会允许“声明成功但打不开”的清单。该 id 必须与真实的
+HashiCorp Authority open 路径、快照布局和成员管理同一个提交引入。
+
+## 迁移 executor 的剩余步骤（未实现）
+
+1. 停写并停止目标目录上的所有 Authority/Meta/Auth 进程；确认无 bolt 写者。
+2. 运行 `PlanAuthorityMigration` 记录源 cut 与目的引擎。
+3. 离线复制源 journal/native domain 到目的引擎格式；复制后重新计算并核对
+   cut 的 last/committed/applied/head_hash 与 cluster/node/incarnation/epoch。
+4. 在目标数据库写入 `authority-migration-v1/applied` stamp（本清单的 id、
+   digest、destination）。
+5. 用目的引擎打开：门禁验证清单/stamp/cut 后原子替换 marker；open 失败时保留
+   源数据库与旧 marker 以便回滚（回滚必须重新 Plan，不能复用旧清单跨 cut）。
+6. 全量重放/读回验证后再删除源副本；任何一步失败都不能发布新 marker。
+
+## 验证
+
+```sh
+CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority -run 'TestAuthorityMigration|TestAuthorityEngineMigration' -count=1
+CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority -count=1
+```
+
+真实 bbolt/目录测试覆盖：canonical/未知字段/重复键/符号链接/非 canonical 拒绝、
+幂等重发、fork 拒绝、无清单/未转换/无 stamp/错 stamp/错 cut 拒绝、marker 原子切换、
+切换后旧引擎拒绝、stale temp 清理与 link 后崩溃重试、8 个并发发布者全部成功且只有
+一个有效清单。
+
+## 边界
+
+- 清单是审计与门禁记录，不是 executor，也不认证执行者；被攻陷的本地进程仍可伪造
+  stamp（与伪造数据库同级的信任边界）。
+- 一个目录只定义第一次迁移（`sequence=1`）。第二次引擎迁移需要新的 generation
+  目录或后续版本显式扩展，本步不支持。
+- 只读 bolt 检查要求目标目录离线；运行中的写者会让门禁超时失败关闭。
+- 仍不覆盖物理掉电/torn write、跨主机目录、证书轮换或 HashiCorp 生产切换。

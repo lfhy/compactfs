@@ -9,10 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/lfhy/compactfs/utils"
-	bolt "go.etcd.io/bbolt"
 )
 
 const (
@@ -159,6 +157,9 @@ func ensureConsensusEngineOwnershipWithHook(directory string, want consensusEngi
 	if err := cleanupEngineMarkerTemps(directory); err != nil {
 		return err
 	}
+	if err := cleanupMigrationTemps(directory); err != nil {
+		return err
+	}
 	identity, exists, err := readEngineIdentity(directory)
 	if err != nil {
 		return err
@@ -169,8 +170,25 @@ func ensureConsensusEngineOwnershipWithHook(directory string, want consensusEngi
 			return err
 		}
 		if got != want {
-			return fmt.Errorf("%w: directory engine is %s/v%d, requested %s/v%d",
-				ErrEngineConflict, got.ID, got.Version, want.ID, want.Version)
+			// A marker change is only legal through a published migration
+			// manifest that binds the current cut and a database already
+			// carrying the destination engine's applied state.
+			if err := acceptEngineMigration(directory, got, want, hook); err != nil {
+				return err
+			}
+			identity, exists, err = readEngineIdentity(directory)
+			if err != nil {
+				return err
+			}
+			if !exists {
+				return fmt.Errorf("%w: marker disappeared during migration", ErrEngineIdentity)
+			}
+			if got, err = identity.consensusEngine(); err != nil {
+				return err
+			}
+			if got != want {
+				return fmt.Errorf("%w: migration left engine %s/v%d", ErrEngineIdentity, got.ID, got.Version)
+			}
 		}
 		return inspectAuthorityDatabaseFile(directory)
 	}
@@ -257,25 +275,9 @@ func inspectAuthorityDatabaseFile(directory string) error {
 }
 
 func inspectUnmarkedAuthorityStatus(path string) (Status, error) {
-	var status Status
-	db, err := bolt.Open(path, 0600, &bolt.Options{ReadOnly: true, Timeout: time.Second})
+	status, err := readAuthorityStatus(path)
 	if err != nil {
-		return status, fmt.Errorf("%w: open unmarked authority database: %v", ErrEngineIdentity, err)
-	}
-	defer db.Close()
-	err = db.View(func(tx *bolt.Tx) error {
-		state := tx.Bucket(stateBucket)
-		if state == nil {
-			return errors.New("missing authority state bucket")
-		}
-		raw := state.Get(stateKey)
-		if raw == nil {
-			return errors.New("missing authority state")
-		}
-		return json.Unmarshal(raw, &status)
-	})
-	if err != nil {
-		return Status{}, fmt.Errorf("%w: read unmarked authority state: %v", ErrEngineIdentity, err)
+		return Status{}, err
 	}
 	if status.Version != Version || status.ClusterID == "" || status.NodeID == "" || status.PeerNodeID == "" ||
 		status.NodeID == status.PeerNodeID || status.Incarnation == "" || status.Epoch == 0 ||

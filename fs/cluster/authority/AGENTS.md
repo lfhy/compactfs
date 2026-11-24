@@ -1,5 +1,16 @@
 # authority：Meta/Auth共用应用WAL与准入门禁
 
+2026-11-24 更新（迁移清单）：Authority 目录改变共识引擎前必须有 canonical
+`authority-migration.json`，记录源 engine/version、稳定 cut（cluster/node/incarnation/epoch/
+last/committed/applied/head_hash）、cut digest、目的 engine/version、确定性 migration id 与
+sequence。清单用 temp→file fsync→hard-link NOREPLACE→目录 fsync 发布，重复计划同一逻辑迁移
+幂等、任何 cut/目的差异都是 `ErrMigrationFork`。门禁只在“清单 source == marker、destination ==
+请求引擎、数据库 `Status.Consensus` 已指向目的引擎、cut 完全一致、数据库带
+`authority-migration-v1/applied` stamp”时原子替换 marker；否则按 required/pending/mismatch
+fail closed。`hashicorp-raft` 仍未加入枚举：它的 open/快照布局没有生产接线，提前开放会允许
+声明成功但打不开的清单。executor、回滚编排、第二次迁移与跨主机目录不在本步。见
+[迁移清单](../../../docs/authority-migration-manifest-20261124.md)。
+
 继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
 
 2026-11-24 更新（FSM 适配）：`Authority.RaftFSMHooks()` 把既有确定性应用日志接到
