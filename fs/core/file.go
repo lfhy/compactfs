@@ -80,10 +80,15 @@ func (f *FileSystem) CreateFile(ctx context.Context, parent uint64, name string,
 	if err := f.checkFileSize(size); err != nil {
 		return nil, err
 	}
-	f.quotaSync.RLock()
-	defer f.quotaSync.RUnlock()
+	// Lock order: topology first, then the quota barrier. A topology writer
+	// (the orphan reaper) can hold topologyMu and then wait for a handle or
+	// staging lock, while a writeback error path holds that lock and calls
+	// reconcileQuota. Acquiring quotaSync before topologyMu here would close
+	// that cycle.
 	f.topologyMu.RLock()
 	defer f.topologyMu.RUnlock()
+	f.quotaSync.RLock()
+	defer f.quotaSync.RUnlock()
 	var admitted uint64
 	entry, err := f.namespace.CreateSizedAdmitted(ctx, parent, name, 0o600, 0, 0, size, func(entry meta.Entry) error {
 		if err := f.quota.BeginCreate(entry.Inode, size); err != nil {

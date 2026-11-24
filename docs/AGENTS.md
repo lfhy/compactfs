@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-24 [core create 锁序](core-create-lock-order-20261124.md)固定 `CreateFile` 先取 `topologyMu` 再取 `quotaSync`，闭合 `quotaSync → topologyMu → h.mu/state.mu → quotaSync` 死锁环；gate 测试在旧序上 3.16 s 超时失败，恢复新序后 `-count=5` 通过。这是进程内 mutex 顺序修复，不改变 namespace/quota 语义、卷格式或确认边界，也不涉及跨节点锁。
+
 2026-11-24 [Multi-Writer 内核交付报告](multiwriter-final-report-20261124.md)汇总源码位置、本轮提交、分布式接口、共识/lease/RAID-EC/缓存/持久化等级、真实基准、未完成项与部署运维；它是索引，不是替代验收矩阵或 ISSUES 的签收书。
 
 2026-11-24 [cap1m `709218d` 资格](multiwriter-cap1m-709218d-qualification.md)记录当前 HEAD 1M 零字节文件的 seed/lookup/stat/list（429.873 files/s、3,559.473、1,761.788 ops/s、72,250 entries/s，0 失败）与独立 auditor 20 项 PASS；[旧单 Writer 对比](old-singlewriter-comparison-709218d.md)是 1 轮 1k/10k 的真实测量，被正式 verifier 拒绝，只作瓶颈定位。

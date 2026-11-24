@@ -382,3 +382,59 @@ func TestQuotaReconcileWaitsForCreatePublication(t *testing.T) {
 		t.Fatalf("usage after create/reconcile = %d, want 4096", got)
 	}
 }
+
+// TestCreateFileWaitsOnTopologyBeforeQuotaBarrier pins the lock order. A
+// topology writer can hold topologyMu and then wait for a handle/staging lock,
+// while a writeback error path holds that lock and calls reconcileQuota. If
+// CreateFile took the quota barrier before the topology gate, a concurrent
+// create would close the cycle quotaSync -> topologyMu -> handle -> quotaSync.
+func TestCreateFileWaitsOnTopologyBeforeQuotaBarrier(t *testing.T) {
+	filesystem, _ := newTopologyCreateFixture(t)
+	filesystem.topologyMu.Lock()
+	started := make(chan struct{})
+	created := make(chan error, 1)
+	go func() {
+		close(started)
+		_, err := filesystem.CreateFile(context.Background(), 1, "lock-order", 0)
+		created <- err
+	}()
+	<-started
+	// Let the creator reach the topology gate before probing the quota barrier.
+	time.Sleep(150 * time.Millisecond)
+
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if filesystem.quotaSync.TryLock() {
+			filesystem.quotaSync.Unlock()
+			break
+		}
+		if time.Now().After(deadline) {
+			filesystem.topologyMu.Unlock()
+			<-created
+			t.Fatal("CreateFile held the quota barrier while waiting for the topology gate")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	reconciled := make(chan struct{})
+	go func() {
+		filesystem.reconcileQuota()
+		close(reconciled)
+	}()
+	select {
+	case <-reconciled:
+	case <-time.After(3 * time.Second):
+		filesystem.topologyMu.Unlock()
+		<-created
+		t.Fatal("reconcileQuota blocked behind an admitted create")
+	}
+	filesystem.topologyMu.Unlock()
+	select {
+	case err := <-created:
+		if err != nil {
+			t.Fatalf("create after topology release: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("create did not finish after the topology gate opened")
+	}
+}
