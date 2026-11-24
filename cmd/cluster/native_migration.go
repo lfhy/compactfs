@@ -1,0 +1,725 @@
+package clusterruntime
+
+// This file contains the operator-owned half of a HashiCorp migration.  It
+// deliberately has no dependency on namespace, placement or writer-lease
+// implementations: the caller supplies stopped native database paths and an
+// Authority cut already checked by the Authority migration gate.
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/lfhy/compactfs/utils"
+)
+
+const (
+	nativeMigrationFormat    = "compactfs-native-migration"
+	nativeMigrationVersion   = uint32(1)
+	nativeMigrationFile      = "native-migration.json"
+	nativeMigrationMaxBytes  = int64(256 << 10)
+	nativeMigrationPhasePlan = "prepared"
+	nativeMigrationPhaseDone = "target_installed"
+	nativeMigrationPhaseRoll = "rollback_closed"
+)
+
+var (
+	ErrNativeMigration = errors.New("native domain migration rejected")
+)
+
+// NativeMigrationDomainSpec is the operator's stopped-source input. Target
+// is relative to the fresh destination directory and must not escape it.
+// Applied is the native watermark observed at the Authority cut.
+type NativeMigrationDomainSpec struct {
+	Name       string
+	SourcePath string
+	Target     string
+	Applied    uint64
+}
+
+// NativeMigrationCut binds the native bundle to a previously verified
+// Authority migration cut. AuthorityDigest is the source manifest digest; the
+// bundle does not recalculate or replace Authority's journal proof.
+type NativeMigrationCut struct {
+	ClusterID       string `json:"cluster_id"`
+	NodeID          string `json:"node_id"`
+	Incarnation     string `json:"incarnation"`
+	Epoch           uint64 `json:"epoch"`
+	Last            uint64 `json:"last"`
+	Committed       uint64 `json:"committed"`
+	Applied         uint64 `json:"applied"`
+	HeadHash        string `json:"head_hash"`
+	AuthorityDigest string `json:"authority_digest"`
+}
+
+type NativeMigrationDomain struct {
+	Name       string `json:"name"`
+	SourcePath string `json:"source_path"`
+	Target     string `json:"target"`
+	Applied    uint64 `json:"applied"`
+	Size       int64  `json:"size"`
+	Mode       uint32 `json:"mode"`
+	SHA256     string `json:"sha256"`
+}
+
+// NativeMigrationManifest is a strict, canonical operator evidence record.
+// It records file bytes and watermarks; it is not an Authority commit and does
+// not by itself authorize either old or new writers.
+type NativeMigrationManifest struct {
+	Format        string                  `json:"format"`
+	FormatVersion uint32                  `json:"format_version"`
+	MigrationID   string                  `json:"migration_id"`
+	Source        NativeMigrationCut      `json:"source"`
+	Domains       []NativeMigrationDomain `json:"domains"`
+	CreatedAt     string                  `json:"created_at"`
+	Phase         string                  `json:"phase"`
+}
+
+// PlanNativeMigration locks every source database, records its digest and
+// publishes a no-replace manifest. It never writes a destination database.
+func PlanNativeMigration(manifestPath string, cut NativeMigrationCut, specs []NativeMigrationDomainSpec, now time.Time) (NativeMigrationManifest, error) {
+	var empty NativeMigrationManifest
+	manifestPath, err := filepath.Abs(manifestPath)
+	if err != nil {
+		return empty, err
+	}
+	if err := validateNativeCut(cut); err != nil {
+		return empty, err
+	}
+	domains, err := inspectNativeSources(specs)
+	if err != nil {
+		return empty, err
+	}
+	manifest := NativeMigrationManifest{Format: nativeMigrationFormat, FormatVersion: nativeMigrationVersion, Source: cut, Domains: domains, CreatedAt: now.UTC().Format(time.RFC3339), Phase: nativeMigrationPhasePlan}
+	manifest.MigrationID = nativeMigrationID(manifest)
+	if err := validateNativeManifest(manifest); err != nil {
+		return empty, err
+	}
+	if existing, err := readNativeMigrationManifest(manifestPath); err == nil {
+		if existing.MigrationID != manifest.MigrationID {
+			return empty, fmt.Errorf("%w: manifest already describes another migration", ErrNativeMigration)
+		}
+		return existing, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return empty, err
+	}
+	if err := publishNativeManifest(manifestPath, manifest); err != nil {
+		return empty, err
+	}
+	return manifest, nil
+}
+
+// ExecuteNativeMigration copies the stopped source files into a fresh sibling
+// staging directory, verifies every copied byte, then publishes one directory
+// rename. Existing destinations are accepted only when their manifest and all
+// domain digests are identical.
+func ExecuteNativeMigration(manifestPath, destinationDirectory string) (NativeMigrationManifest, error) {
+	manifest, err := readNativeMigrationManifest(manifestPath)
+	if err != nil {
+		return NativeMigrationManifest{}, err
+	}
+	destinationDirectory, err = filepath.Abs(destinationDirectory)
+	if err != nil {
+		return NativeMigrationManifest{}, err
+	}
+	if err := validateNativeManifest(manifest); err != nil {
+		return NativeMigrationManifest{}, err
+	}
+	if manifest.Phase != nativeMigrationPhasePlan {
+		return NativeMigrationManifest{}, fmt.Errorf("%w: source manifest phase %q is not prepared", ErrNativeMigration, manifest.Phase)
+	}
+	releases, err := lockNativeSources(manifest.Domains)
+	if err != nil {
+		return NativeMigrationManifest{}, err
+	}
+	defer releaseLocks(releases)
+	if info, statErr := os.Lstat(destinationDirectory); statErr == nil {
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return NativeMigrationManifest{}, fmt.Errorf("%w: destination is not a regular directory", ErrNativeMigration)
+		}
+		got, err := readNativeMigrationManifest(filepath.Join(destinationDirectory, nativeMigrationFile))
+		if err != nil || got.MigrationID != manifest.MigrationID {
+			if err == nil {
+				err = fmt.Errorf("migration id differs")
+			}
+			return NativeMigrationManifest{}, fmt.Errorf("%w: existing destination mismatch: %v", ErrNativeMigration, err)
+		}
+		if err := verifyNativeDestination(destinationDirectory, manifest); err != nil {
+			return NativeMigrationManifest{}, err
+		}
+		return got, nil
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return NativeMigrationManifest{}, fmt.Errorf("%w: inspect destination: %v", ErrNativeMigration, statErr)
+	}
+	parent := filepath.Dir(destinationDirectory)
+	if err := os.MkdirAll(parent, 0700); err != nil {
+		return NativeMigrationManifest{}, err
+	}
+	stage := destinationDirectory + ".compactfs-native-migration-" + manifest.MigrationID
+	if info, statErr := os.Lstat(stage); statErr == nil {
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return NativeMigrationManifest{}, fmt.Errorf("%w: staging path is not a regular directory", ErrNativeMigration)
+		}
+		if err := verifyNativeDestination(stage, manifest); err != nil {
+			return NativeMigrationManifest{}, err
+		}
+	} else if errors.Is(statErr, os.ErrNotExist) {
+		if err := os.Mkdir(stage, 0700); err != nil {
+			return NativeMigrationManifest{}, err
+		}
+		if err := copyNativeDomains(stage, manifest); err != nil {
+			return NativeMigrationManifest{}, err
+		}
+		if err := publishNativeManifest(filepath.Join(stage, nativeMigrationFile), manifestWithPhase(manifest, nativeMigrationPhaseDone)); err != nil {
+			return NativeMigrationManifest{}, err
+		}
+		if err := utils.SyncDir(stage); err != nil {
+			return NativeMigrationManifest{}, err
+		}
+	} else {
+		return NativeMigrationManifest{}, fmt.Errorf("%w: inspect staging path: %v", ErrNativeMigration, statErr)
+	}
+	if err := os.Rename(stage, destinationDirectory); err != nil {
+		return NativeMigrationManifest{}, fmt.Errorf("%w: publish destination: %v", ErrNativeMigration, err)
+	}
+	if err := utils.SyncDir(parent); err != nil {
+		return NativeMigrationManifest{}, fmt.Errorf("%w: sync destination parent: %v", ErrNativeMigration, err)
+	}
+	return manifestWithPhase(manifest, nativeMigrationPhaseDone), nil
+}
+
+// RollbackNativeMigration moves an unserved destination into quarantine. The
+// caller must prove the target accepted no client writes before invoking it;
+// the bundle can prove bytes, but not process fencing or client history.
+func RollbackNativeMigration(destinationDirectory, quarantineDirectory string) (NativeMigrationManifest, error) {
+	destinationDirectory, err := filepath.Abs(destinationDirectory)
+	if err != nil {
+		return NativeMigrationManifest{}, err
+	}
+	quarantineDirectory, err = filepath.Abs(quarantineDirectory)
+	if err != nil {
+		return NativeMigrationManifest{}, err
+	}
+	if destinationDirectory == quarantineDirectory || isPathWithin(quarantineDirectory, destinationDirectory) {
+		return NativeMigrationManifest{}, fmt.Errorf("%w: quarantine must be outside destination", ErrNativeMigration)
+	}
+	manifest, err := readNativeMigrationManifest(filepath.Join(destinationDirectory, nativeMigrationFile))
+	if err != nil {
+		return NativeMigrationManifest{}, err
+	}
+	if manifest.Phase != nativeMigrationPhaseDone {
+		return NativeMigrationManifest{}, fmt.Errorf("%w: destination phase %q is not rollback eligible", ErrNativeMigration, manifest.Phase)
+	}
+	if _, err := os.Lstat(quarantineDirectory); err == nil {
+		return NativeMigrationManifest{}, fmt.Errorf("%w: quarantine already exists", ErrNativeMigration)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return NativeMigrationManifest{}, err
+	}
+	if err := verifyNativeDestination(destinationDirectory, manifest); err != nil {
+		return NativeMigrationManifest{}, err
+	}
+	if err := os.Rename(destinationDirectory, quarantineDirectory); err != nil {
+		return NativeMigrationManifest{}, fmt.Errorf("%w: quarantine destination: %v", ErrNativeMigration, err)
+	}
+	if err := utils.SyncDir(filepath.Dir(quarantineDirectory)); err != nil {
+		return NativeMigrationManifest{}, err
+	}
+	closed := manifestWithPhase(manifest, nativeMigrationPhaseRoll)
+	if err := replaceNativeManifest(filepath.Join(quarantineDirectory, nativeMigrationFile), closed); err != nil {
+		return NativeMigrationManifest{}, err
+	}
+	return closed, nil
+}
+
+func manifestWithPhase(manifest NativeMigrationManifest, phase string) NativeMigrationManifest {
+	manifest.Phase = phase
+	return manifest
+}
+
+func inspectNativeSources(specs []NativeMigrationDomainSpec) ([]NativeMigrationDomain, error) {
+	if len(specs) == 0 {
+		return nil, fmt.Errorf("%w: no native domains", ErrNativeMigration)
+	}
+	ordered := append([]NativeMigrationDomainSpec(nil), specs...)
+	sort.Slice(ordered, func(i, j int) bool { return ordered[i].Name < ordered[j].Name })
+	domains := make([]NativeMigrationDomain, 0, len(ordered))
+	seenName, seenTarget := map[string]bool{}, map[string]bool{}
+	releases, err := lockNativeSpecSources(ordered)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseLocks(releases)
+	for _, spec := range ordered {
+		if spec.Name == "" || seenName[spec.Name] {
+			return nil, fmt.Errorf("%w: duplicate or empty native domain name", ErrNativeMigration)
+		}
+		target, err := cleanNativeRelativePath(spec.Target)
+		if err != nil || seenTarget[target] {
+			return nil, fmt.Errorf("%w: invalid or duplicate target %q", ErrNativeMigration, spec.Target)
+		}
+		seenName[spec.Name], seenTarget[target] = true, true
+		source, err := filepath.Abs(spec.SourcePath)
+		if err != nil {
+			return nil, err
+		}
+		info, err := os.Lstat(source)
+		if err != nil {
+			return nil, fmt.Errorf("%w: inspect %s: %v", ErrNativeMigration, source, err)
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("%w: source %s is not a regular non-symlink file", ErrNativeMigration, source)
+		}
+		sum, err := nativeFileSHA256(source)
+		if err != nil {
+			return nil, err
+		}
+		domains = append(domains, NativeMigrationDomain{Name: spec.Name, SourcePath: source, Target: target, Applied: spec.Applied, Size: info.Size(), Mode: uint32(info.Mode().Perm()), SHA256: sum})
+	}
+	return domains, nil
+}
+
+func lockNativeSpecSources(specs []NativeMigrationDomainSpec) ([]func(), error) {
+	domains := make([]NativeMigrationDomain, len(specs))
+	for i, spec := range specs {
+		domains[i] = NativeMigrationDomain{SourcePath: spec.SourcePath}
+	}
+	return lockNativeSources(domains)
+}
+
+func lockNativeSources(domains []NativeMigrationDomain) ([]func(), error) {
+	paths := make([]string, 0, len(domains))
+	seen := map[string]bool{}
+	for _, domain := range domains {
+		path, err := filepath.Abs(domain.SourcePath)
+		if err != nil {
+			return nil, err
+		}
+		if !seen[path] {
+			seen[path] = true
+			paths = append(paths, path)
+		}
+	}
+	sort.Strings(paths)
+	releases := make([]func(), 0, len(paths))
+	for _, path := range paths {
+		release, err := utils.LockState(path)
+		if err != nil {
+			releaseLocks(releases)
+			return nil, fmt.Errorf("%w: source %s is owned by another process: %v", ErrNativeMigration, path, err)
+		}
+		releases = append(releases, release)
+	}
+	return releases, nil
+}
+
+func releaseLocks(releases []func()) {
+	for i := len(releases) - 1; i >= 0; i-- {
+		releases[i]()
+	}
+}
+
+func copyNativeDomains(stage string, manifest NativeMigrationManifest) error {
+	for _, domain := range manifest.Domains {
+		if err := copyNativeFile(domain.SourcePath, filepath.Join(stage, domain.Target), domain); err != nil {
+			return err
+		}
+	}
+	return verifyNativeDestination(stage, manifest)
+}
+
+func copyNativeFile(source, destination string, domain NativeMigrationDomain) error {
+	if err := os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
+		return err
+	}
+	in, err := os.Open(source)
+	if err != nil {
+		return fmt.Errorf("%w: open source %s: %v", ErrNativeMigration, source, err)
+	}
+	defer in.Close()
+	tmp, err := os.CreateTemp(filepath.Dir(destination), ".native-migration-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(os.FileMode(domain.Mode)); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	copyErr := func() error {
+		_, err := io.Copy(tmp, in)
+		return err
+	}()
+	syncErr := tmp.Sync()
+	closeErr := tmp.Close()
+	if err := errors.Join(copyErr, syncErr, closeErr); err != nil {
+		return fmt.Errorf("%w: copy %s: %v", ErrNativeMigration, source, err)
+	}
+	if err := os.Rename(tmpName, destination); err != nil {
+		return fmt.Errorf("%w: publish %s: %v", ErrNativeMigration, destination, err)
+	}
+	return nil
+}
+
+func verifyNativeDestination(directory string, manifest NativeMigrationManifest) error {
+	expected := map[string]bool{nativeMigrationFile: true}
+	for _, domain := range manifest.Domains {
+		expected[domain.Target] = true
+	}
+	err := filepath.WalkDir(directory, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if path == directory {
+			return nil
+		}
+		rel, err := filepath.Rel(directory, path)
+		if err != nil {
+			return err
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: symlink in destination %s", ErrNativeMigration, rel)
+		}
+		if !entry.IsDir() && !expected[rel] {
+			return fmt.Errorf("%w: unexpected destination file %s", ErrNativeMigration, rel)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, domain := range manifest.Domains {
+		path, err := safeNativeJoin(directory, domain.Target)
+		if err != nil {
+			return err
+		}
+		info, err := os.Lstat(path)
+		if err != nil {
+			return fmt.Errorf("%w: inspect destination %s: %v", ErrNativeMigration, path, err)
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() != domain.Size || uint32(info.Mode().Perm()) != domain.Mode {
+			return fmt.Errorf("%w: destination metadata mismatch for %s", ErrNativeMigration, domain.Name)
+		}
+		sum, err := nativeFileSHA256(path)
+		if err != nil || sum != domain.SHA256 {
+			return fmt.Errorf("%w: destination digest mismatch for %s", ErrNativeMigration, domain.Name)
+		}
+	}
+	return nil
+}
+
+func nativeFileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", fmt.Errorf("%w: open %s: %v", ErrNativeMigration, path, err)
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", fmt.Errorf("%w: hash %s: %v", ErrNativeMigration, path, err)
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func validateNativeCut(cut NativeMigrationCut) error {
+	if cut.ClusterID == "" || cut.NodeID == "" || cut.Incarnation == "" || cut.Epoch == 0 || !isNativeLowerHex(cut.AuthorityDigest, 64) {
+		return fmt.Errorf("%w: incomplete Authority cut identity", ErrNativeMigration)
+	}
+	if cut.Applied > cut.Committed || cut.Committed > cut.Last {
+		return fmt.Errorf("%w: inconsistent Authority cut watermarks", ErrNativeMigration)
+	}
+	if cut.Last == 0 {
+		if cut.HeadHash != "" {
+			return fmt.Errorf("%w: empty Authority cut must not carry a head hash", ErrNativeMigration)
+		}
+	} else if !isNativeLowerHex(cut.HeadHash, 64) {
+		return fmt.Errorf("%w: non-empty Authority cut requires a head hash", ErrNativeMigration)
+	}
+	return nil
+}
+
+func validateNativeManifest(manifest NativeMigrationManifest) error {
+	if manifest.Format != nativeMigrationFormat || manifest.FormatVersion != nativeMigrationVersion || manifest.MigrationID == "" || manifest.Phase != nativeMigrationPhasePlan && manifest.Phase != nativeMigrationPhaseDone && manifest.Phase != nativeMigrationPhaseRoll {
+		return fmt.Errorf("%w: invalid native migration header", ErrNativeMigration)
+	}
+	if err := validateNativeCut(manifest.Source); err != nil {
+		return err
+	}
+	createdAt, err := time.Parse(time.RFC3339, manifest.CreatedAt)
+	if err != nil {
+		return fmt.Errorf("%w: invalid creation time", ErrNativeMigration)
+	}
+	if createdAt.UTC().Format(time.RFC3339) != manifest.CreatedAt {
+		return fmt.Errorf("%w: creation time is not canonical UTC", ErrNativeMigration)
+	}
+	if len(manifest.Domains) == 0 {
+		return fmt.Errorf("%w: no native domains", ErrNativeMigration)
+	}
+	seenName, seenTarget := map[string]bool{}, map[string]bool{}
+	for _, domain := range manifest.Domains {
+		if domain.Name == "" || seenName[domain.Name] || domain.Size < 0 || domain.Mode&^0777 != 0 || !isNativeLowerHex(domain.SHA256, 64) || !filepath.IsAbs(domain.SourcePath) {
+			return fmt.Errorf("%w: invalid native domain record", ErrNativeMigration)
+		}
+		if domain.Applied > manifest.Source.Applied {
+			return fmt.Errorf("%w: native domain %s is ahead of Authority cut", ErrNativeMigration, domain.Name)
+		}
+		target, err := cleanNativeRelativePath(domain.Target)
+		if err != nil || target != domain.Target || seenTarget[target] {
+			return fmt.Errorf("%w: invalid native target %q", ErrNativeMigration, domain.Target)
+		}
+		seenName[domain.Name], seenTarget[target] = true, true
+	}
+	if want := nativeMigrationID(manifest); manifest.MigrationID != want {
+		return fmt.Errorf("%w: migration id does not cover native records", ErrNativeMigration)
+	}
+	return nil
+}
+
+func nativeMigrationID(manifest NativeMigrationManifest) string {
+	type identity struct {
+		Source  NativeMigrationCut      `json:"source"`
+		Domains []NativeMigrationDomain `json:"domains"`
+	}
+	raw, _ := json.Marshal(identity{Source: manifest.Source, Domains: manifest.Domains})
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:16])
+}
+
+func publishNativeManifest(path string, manifest NativeMigrationManifest) error {
+	if err := validateNativeManifest(manifest); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		return err
+	}
+	if info, statErr := os.Lstat(path); statErr == nil {
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: manifest is not a regular file", ErrNativeMigration)
+		}
+		got, err := readNativeMigrationManifest(path)
+		if err != nil || got.MigrationID != manifest.MigrationID {
+			return fmt.Errorf("%w: manifest already exists with another identity", ErrNativeMigration)
+		}
+		return nil
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return statErr
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".native-migration-manifest-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	_, writeErr := tmp.Write(raw)
+	syncErr := tmp.Sync()
+	closeErr := tmp.Close()
+	if err := errors.Join(writeErr, syncErr, closeErr); err != nil {
+		return err
+	}
+	if err := os.Link(tmpName, path); err != nil {
+		return fmt.Errorf("%w: publish manifest: %v", ErrNativeMigration, err)
+	}
+	return utils.SyncDir(filepath.Dir(path))
+}
+
+func readNativeMigrationManifest(path string) (NativeMigrationManifest, error) {
+	var manifest NativeMigrationManifest
+	info, err := os.Lstat(path)
+	if err != nil {
+		return manifest, err
+	}
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() <= 0 || info.Size() > nativeMigrationMaxBytes {
+		return manifest, fmt.Errorf("%w: invalid native manifest file", ErrNativeMigration)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return manifest, err
+	}
+	if err := rejectDuplicateNativeJSONKeys(raw); err != nil {
+		return manifest, fmt.Errorf("%w: %v", ErrNativeMigration, err)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&manifest); err != nil {
+		return manifest, fmt.Errorf("%w: decode native manifest: %v", ErrNativeMigration, err)
+	}
+	var extra any
+	if err := decoder.Decode(&extra); err != io.EOF {
+		return manifest, fmt.Errorf("%w: trailing native manifest data", ErrNativeMigration)
+	}
+	canonical, err := json.Marshal(manifest)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return manifest, fmt.Errorf("%w: native manifest is not canonical JSON", ErrNativeMigration)
+	}
+	if err := validateNativeManifest(manifest); err != nil {
+		return manifest, err
+	}
+	return manifest, nil
+}
+
+func rejectDuplicateNativeJSONKeys(raw []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	var walk func(json.Token) error
+	walk = func(token json.Token) error {
+		delim, ok := token.(json.Delim)
+		if !ok {
+			return nil
+		}
+		switch delim {
+		case '{':
+			seen := map[string]bool{}
+			for decoder.More() {
+				key, err := decoder.Token()
+				if err != nil {
+					return err
+				}
+				name, ok := key.(string)
+				if !ok || seen[name] {
+					return fmt.Errorf("duplicate or invalid JSON object key")
+				}
+				seen[name] = true
+				value, err := decoder.Token()
+				if err != nil {
+					return err
+				}
+				if err := walk(value); err != nil {
+					return err
+				}
+			}
+			_, err := decoder.Token()
+			return err
+		case '[':
+			for decoder.More() {
+				value, err := decoder.Token()
+				if err != nil {
+					return err
+				}
+				if err := walk(value); err != nil {
+					return err
+				}
+			}
+			_, err := decoder.Token()
+			return err
+		default:
+			return nil
+		}
+	}
+	first, err := decoder.Token()
+	if err != nil {
+		return err
+	}
+	if err := walk(first); err != nil {
+		return err
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		if err == nil {
+			return errors.New("trailing JSON value")
+		}
+		return err
+	}
+	return nil
+}
+
+func replaceNativeManifest(path string, manifest NativeMigrationManifest) error {
+	if err := validateNativeManifest(manifest); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".native-migration-manifest-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	_, writeErr := tmp.Write(raw)
+	syncErr := tmp.Sync()
+	closeErr := tmp.Close()
+	if err := errors.Join(writeErr, syncErr, closeErr); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return fmt.Errorf("%w: replace native manifest: %v", ErrNativeMigration, err)
+	}
+	return utils.SyncDir(filepath.Dir(path))
+}
+
+func cleanNativeRelativePath(path string) (string, error) {
+	if path == "" || filepath.IsAbs(path) {
+		return "", fmt.Errorf("%w: absolute or empty target", ErrNativeMigration)
+	}
+	clean := filepath.Clean(path)
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("%w: target escapes destination", ErrNativeMigration)
+	}
+	return clean, nil
+}
+
+func safeNativeJoin(root, relative string) (string, error) {
+	clean, err := cleanNativeRelativePath(relative)
+	if err != nil {
+		return "", err
+	}
+	current := root
+	parts := strings.Split(clean, string(filepath.Separator))
+	for i, part := range parts {
+		current = filepath.Join(current, part)
+		info, statErr := os.Lstat(current)
+		if errors.Is(statErr, os.ErrNotExist) {
+			if i != len(parts)-1 {
+				return "", fmt.Errorf("%w: missing destination parent %s", ErrNativeMigration, current)
+			}
+			break
+		}
+		if statErr != nil {
+			return "", statErr
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("%w: destination parent is a symlink", ErrNativeMigration)
+		}
+		if i != len(parts)-1 && !info.IsDir() {
+			return "", fmt.Errorf("%w: destination parent is not a directory", ErrNativeMigration)
+		}
+	}
+	return filepath.Join(root, clean), nil
+}
+
+func isPathWithin(path, root string) bool {
+	rel, err := filepath.Rel(root, path)
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func isNativeLowerHex(value string, length int) bool {
+	if len(value) != length {
+		return false
+	}
+	for _, r := range value {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
+		}
+	}
+	return true
+}

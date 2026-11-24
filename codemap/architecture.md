@@ -6,6 +6,8 @@ Authority 目录的共识引擎切换由 canonical `authority-migration.json` �
 
 MigrationCut 的 `Last/Committed/Applied` 与 `head_hash` 绑定严格互相约束：空 cut 不带 hash，非空 cut 必须带完整 64 位小写 hash；迁移 ID 和 source digest 在此门禁后才可接受，避免只绑定水位而遗漏 journal 前缀。
 
+`cmd/cluster/native_migration.go` 是独立的 operator-owned 停机层：它只复制调用方指定的普通 native 文件，按源 owner lock、canonical manifest、SHA-256/size/mode、fresh sibling staging 和 quarantine phase 提供可审计证据。它不依赖 namespace/placement/writerlease 业务包，不能把文件摘要当作 Authority/FSM 逻辑快照或生产切换授权。
+
 compactfs 提供 FUSE、NBD 与应用内 afero 三种导出，共用同一个文件内容引擎；编码算法可以放入独立
 worker。目录导航见[代码索引](directories.md)，运行顺序见[核心流程](flows.md)。
 
