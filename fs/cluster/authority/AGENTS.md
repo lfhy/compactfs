@@ -14,6 +14,11 @@ stamp 并保留 source；`RollbackAuthorityMigration` 把已准备 destination �
 quarantine，二者都不自动复制 native domain 或 weighted `raft/`。生产默认切换、第二次
 迁移与跨主机目录仍不在本步。见[迁移清单](../../../docs/authority-migration-manifest-20261124.md)。
 
+`TestExecuteAuthorityMigrationDoesNotCopySiblingNativeDomains` 固定这一边界：executor
+只能复制 Authority bbolt，source 目录旁由 operator 管理的 namespace/placement/writerlease
+文件必须保持原样且不会出现在 destination；native participant 的停机复制和恢复校验仍由
+部署编排负责。
+
 继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
 
 2026-11-24 更新（FSM 适配）：`Authority.RaftFSMHooks()` 把既有确定性应用日志接到

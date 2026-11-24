@@ -58,6 +58,42 @@ func TestExecuteAuthorityMigrationKeepsSourceAndPublishesIndependentDestination(
 	}
 }
 
+func TestExecuteAuthorityMigrationDoesNotCopySiblingNativeDomains(t *testing.T) {
+	source, _, _ := newMigrationFixture(t)
+	nativeRoot := filepath.Join(filepath.Dir(source), "native-domains")
+	if err := os.Mkdir(nativeRoot, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"namespace.db", "placement.db", "writerlease.db"} {
+		if err := os.WriteFile(filepath.Join(nativeRoot, name), []byte("operator-owned-native-state"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 24, 4, 5, 6, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(t.TempDir(), "authority-destination")
+	if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(destination, "native-domains")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("executor copied sibling native directory: %v", err)
+	}
+	for _, name := range []string{"namespace.db", "placement.db", "writerlease.db"} {
+		got, err := os.ReadFile(filepath.Join(nativeRoot, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != "operator-owned-native-state" {
+			t.Fatalf("executor changed sibling native file %s", name)
+		}
+	}
+	if manifest.MigrationID == "" {
+		t.Fatal("migration manifest has no identity")
+	}
+}
+
 func TestExecuteAuthorityMigrationRejectsMissingManifestAndExistingDestination(t *testing.T) {
 	source, _, _ := newMigrationFixture(t)
 	destination := filepath.Join(t.TempDir(), "authority-destination")

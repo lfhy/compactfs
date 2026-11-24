@@ -1,6 +1,7 @@
 # 当前阶段
 
 - 2026-11-24 HashiCorp 运行时文档已同步生产现状：cluster JSON 与 TOML/CLI override、独立 Authority migration staging/quarantine 已有证据；native domain copy、跨物理机 rollout 与物理掉电仍是未完成项。
+- 2026-11-24 migration executor 增加 sibling-native 边界回归：`namespace.db`、`placement.db`、`writerlease.db` 等 operator-owned 文件保持原样且不会被复制到 Authority destination；native participant 的停机复制/恢复校验仍由 rollout 编排负责。
 - 2026-11-24 Meta/Auth 的 `[meta|auth.consensus]` 与 `--consensus-*` 已接入共享 override：显式 HashiCorp 选择必须同时给出 bind/advertise、TLS 文件、静态成员与证书 pin，应用角色 JSON 后、监听和 Authority.Open 前重新 `Config.Validate`；默认 weighted，已有 HashiCorp 身份拒绝降级。该入口不改 marker、migration cut 或 native domain。
 - 2026-11-24 离线 migration executor 已提交并补齐 rollback 演练：`ExecuteAuthorityMigration(source,destination,engine)` 在 source 目录锁下校验 manifest/cut，复制 authority.db 到 deterministic sibling stage，事务改写目的 engine 并写 `authority-migration-v1/applied` stamp，fsync 后原子发布独立 destination；source 不变、weighted `raft/` 不会被转换。`RollbackAuthorityMigration` 校验 destination cut/stamp 后把目录原子移入 quarantine，保留 destination 供审计和 source 供回退。native metadata/index/placement 不由 executor 自动复制，必须由停机部署步骤显式处理。
 - 2026-11-24 恢复材料生成器增加 HashiCorp fail-closed：`server/auth raft-init` 读取到 `engine=hashicorp-raft` 时拒绝生成 weighted bootstrap，避免离线恢复意外降级共识引擎；独立 migration executor 已实现 Authority destination staging/stamp/quarantine，但仍不复制 native domain 或切换服务配置。
