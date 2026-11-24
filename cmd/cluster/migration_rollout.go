@@ -1,0 +1,630 @@
+package clusterruntime
+
+// This file contains the operator-owned rollout coordinator for a prepared
+// Authority/native migration bundle. It persists intent before every external
+// command and uses a process-shared state lock; it does not provide a
+// cross-directory transaction or replace the service's fencing contract.
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+	clusterauthority "github.com/lfhy/compactfs/fs/cluster/authority"
+	"github.com/lfhy/compactfs/utils"
+)
+
+const (
+	migrationRolloutFormat        = "compactfs-migration-rollout"
+	migrationRolloutVersion       = uint32(1)
+	migrationRolloutMaxBytes      = int64(64 << 10)
+	migrationProofFormat          = "compactfs-migration-target-proof"
+	migrationProofVersion         = uint32(1)
+	migrationRollbackProofFormat  = "compactfs-migration-rollback-proof"
+	migrationRollbackProofVersion = uint32(1)
+	migrationRolloutPhaseReady    = "prepared"
+	migrationRolloutPhaseStop     = "stopping"
+	migrationRolloutPhaseFence    = "fencing"
+	migrationRolloutPhaseStart    = "starting"
+	migrationRolloutPhaseTarget   = "target_confirming"
+	migrationRolloutPhaseServe    = "serving"
+	migrationRolloutPhaseRoll     = "rollback_in_progress"
+	migrationRolloutPhaseClosed   = "rolled_back"
+)
+
+var (
+	ErrMigrationRollout      = errors.New("migration rollout rejected")
+	ErrMigrationRolloutState = errors.New("migration rollout state is invalid")
+	ErrMigrationRolloutProof = errors.New("migration target proof rejected")
+)
+
+// MigrationRolloutConfig describes external lifecycle commands. Each command
+// must be an argv array, must be idempotent for CPFS_MIGRATION_ID, and must
+// leave the old writer fenced until the target proof has been accepted.
+type MigrationRolloutConfig struct {
+	StatePath                     string
+	AuthoritySourceDirectory      string
+	AuthorityDestinationDirectory string
+	NativeManifestPath            string
+	NativeDestinationDirectory    string
+	AuthorityQuarantineDirectory  string
+	NativeQuarantineDirectory     string
+	Destination                   clusterauthority.MigrationEngine
+	StopCommand                   []string
+	FenceCommand                  []string
+	StartCommand                  []string
+	ConfirmCommand                []string
+	RollbackCommand               []string
+	OperationTimeout              time.Duration
+}
+
+// MigrationTargetProof is the canonical, operator-produced target-before-
+// write assertion. An exit code without this exact proof is insufficient.
+type MigrationTargetProof struct {
+	Format               string                           `json:"format"`
+	FormatVersion        uint32                           `json:"format_version"`
+	MigrationID          string                           `json:"migration_id"`
+	AuthorityMigrationID string                           `json:"authority_migration_id"`
+	NativeMigrationID    string                           `json:"native_migration_id"`
+	Destination          clusterauthority.MigrationEngine `json:"destination"`
+	AcceptedWrites       uint64                           `json:"accepted_writes"`
+	TargetIdentity       string                           `json:"target_identity"`
+}
+
+// MigrationRollbackProof is the canonical assertion required before prepared
+// destinations are quarantined. The rollback command owns the target fence;
+// an exit code alone cannot prove that it stopped serving or accepted no
+// writes.
+type MigrationRollbackProof struct {
+	Format               string                           `json:"format"`
+	FormatVersion        uint32                           `json:"format_version"`
+	MigrationID          string                           `json:"migration_id"`
+	AuthorityMigrationID string                           `json:"authority_migration_id"`
+	NativeMigrationID    string                           `json:"native_migration_id"`
+	Destination          clusterauthority.MigrationEngine `json:"destination"`
+	AcceptedWrites       uint64                           `json:"accepted_writes"`
+	TargetServing        bool                             `json:"target_serving"`
+	TargetIdentity       string                           `json:"target_identity"`
+}
+
+type migrationRolloutState struct {
+	Format               string                           `json:"format"`
+	FormatVersion        uint32                           `json:"format_version"`
+	MigrationID          string                           `json:"migration_id"`
+	Phase                string                           `json:"phase"`
+	AuthorityMigrationID string                           `json:"authority_migration_id"`
+	NativeMigrationID    string                           `json:"native_migration_id"`
+	Destination          clusterauthority.MigrationEngine `json:"destination"`
+	Proof                MigrationTargetProof             `json:"proof,omitempty"`
+	ProofSHA256          string                           `json:"proof_sha256,omitempty"`
+	UpdatedAt            string                           `json:"updated_at"`
+}
+
+// MigrationRollout coordinates one prepared bundle. It intentionally has no
+// process mutex: every Step/Rollback acquires the durable state lock instead.
+type MigrationRollout struct {
+	cfg MigrationRolloutConfig
+}
+
+// NewMigrationRollout validates the operator-owned rollout configuration and
+// returns a stateless handle. Existing state is read on each Step, so a new
+// process can resume the same migration after a crash.
+func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) {
+	if cfg.StatePath == "" || cfg.AuthoritySourceDirectory == "" || cfg.AuthorityDestinationDirectory == "" ||
+		cfg.NativeManifestPath == "" || cfg.NativeDestinationDirectory == "" || cfg.AuthorityQuarantineDirectory == "" ||
+		cfg.NativeQuarantineDirectory == "" || cfg.Destination.Engine == "" || cfg.Destination.Version == 0 {
+		return nil, fmt.Errorf("%w: rollout paths and destination are required", ErrMigrationRollout)
+	}
+	for name, command := range map[string][]string{
+		"stop": cfg.StopCommand, "fence": cfg.FenceCommand, "start": cfg.StartCommand,
+		"confirm": cfg.ConfirmCommand, "rollback": cfg.RollbackCommand,
+	} {
+		if err := validateMigrationRolloutCommand(name, command); err != nil {
+			return nil, err
+		}
+	}
+	if cfg.OperationTimeout == 0 {
+		cfg.OperationTimeout = 5 * time.Minute
+	}
+	if cfg.OperationTimeout <= 0 {
+		return nil, fmt.Errorf("%w: operation timeout must be positive", ErrMigrationRollout)
+	}
+	if err := utils.MkdirAll(filepath.Dir(cfg.StatePath), 0700); err != nil {
+		return nil, err
+	}
+	return &MigrationRollout{cfg: cfg}, nil
+}
+
+// Step performs one durable rollout transition. A false result means the
+// next phase remains to be performed; true means serving or terminal rollback.
+func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
+	release, err := utils.LockState(r.cfg.StatePath)
+	if err != nil {
+		return false, err
+	}
+	defer release()
+	state, exists, err := readMigrationRolloutState(r.cfg.StatePath)
+	if err != nil {
+		return false, err
+	}
+	if !exists {
+		bundle, err := r.validateBundle()
+		if err != nil {
+			return false, err
+		}
+		id, err := cluster.NewSecret()
+		if err != nil {
+			return false, err
+		}
+		state = migrationRolloutState{
+			Format: migrationRolloutFormat, FormatVersion: migrationRolloutVersion,
+			MigrationID: id, Phase: migrationRolloutPhaseReady,
+			AuthorityMigrationID: bundle.Authority.MigrationID, NativeMigrationID: bundle.Native.MigrationID,
+			Destination: r.cfg.Destination,
+		}
+		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
+			return false, err
+		}
+		return false, nil
+	}
+	if err := r.validateStateConfig(state); err != nil {
+		return false, err
+	}
+	switch state.Phase {
+	case migrationRolloutPhaseReady:
+		if _, err := r.validateBundleForState(state); err != nil {
+			return false, err
+		}
+		state.Phase = migrationRolloutPhaseStop
+		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
+			return false, err
+		}
+		if err := r.runCommand(ctx, state, r.cfg.StopCommand); err != nil {
+			return false, err
+		}
+		state.Phase = migrationRolloutPhaseFence
+		return false, writeMigrationRolloutState(r.cfg.StatePath, state)
+	case migrationRolloutPhaseFence:
+		state.Phase = migrationRolloutPhaseFence
+		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
+			return false, err
+		}
+		if err := r.runCommand(ctx, state, r.cfg.FenceCommand); err != nil {
+			return false, err
+		}
+		state.Phase = migrationRolloutPhaseStart
+		return false, writeMigrationRolloutState(r.cfg.StatePath, state)
+	case migrationRolloutPhaseStart:
+		if _, err := r.validateBundleForState(state); err != nil {
+			return false, err
+		}
+		if err := r.runIntentCommand(ctx, &state, migrationRolloutPhaseStart, r.cfg.StartCommand); err != nil {
+			return false, err
+		}
+		state.Phase = migrationRolloutPhaseTarget
+		return false, writeMigrationRolloutState(r.cfg.StatePath, state)
+	case migrationRolloutPhaseTarget:
+		proofRaw, err := r.runProofCommand(ctx, state)
+		if err != nil {
+			return false, err
+		}
+		proof, err := decodeMigrationTargetProof(proofRaw)
+		if err != nil {
+			return false, err
+		}
+		if err := validateMigrationTargetProof(proof, state); err != nil {
+			return false, err
+		}
+		if _, err := r.validateBundleForState(state); err != nil {
+			return false, err
+		}
+		sum := sha256.Sum256(proofRaw)
+		state.Proof, state.ProofSHA256 = proof, hex.EncodeToString(sum[:])
+		state.Phase = migrationRolloutPhaseServe
+		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
+			return false, err
+		}
+		return true, nil
+	case migrationRolloutPhaseServe:
+		return true, nil
+	case migrationRolloutPhaseRoll, migrationRolloutPhaseClosed:
+		return true, nil
+	default:
+		return false, fmt.Errorf("%w: unknown phase %q", ErrMigrationRolloutState, state.Phase)
+	}
+}
+
+// Rollback stops a not-yet-serving target through the operator command and
+// quarantines each prepared destination independently. If one quarantine step
+// fails, the persisted phase is retried; no cross-directory atomicity is
+// claimed. A serving target is never rolled back by this API.
+func (r *MigrationRollout) Rollback(ctx context.Context) error {
+	release, err := utils.LockState(r.cfg.StatePath)
+	if err != nil {
+		return err
+	}
+	defer release()
+	state, exists, err := readMigrationRolloutState(r.cfg.StatePath)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("%w: rollout state is missing", ErrMigrationRolloutState)
+	}
+	if err := r.validateStateConfig(state); err != nil {
+		return err
+	}
+	if state.Phase == migrationRolloutPhaseServe {
+		return fmt.Errorf("%w: serving target cannot use offline rollback", ErrMigrationRollout)
+	}
+	if state.Phase == migrationRolloutPhaseClosed {
+		return nil
+	}
+	state.Phase = migrationRolloutPhaseRoll
+	if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
+		return err
+	}
+	proof, err := r.runRollbackProofCommand(ctx, state)
+	if err != nil {
+		return err
+	}
+	if err := validateMigrationRollbackProof(proof, state); err != nil {
+		return err
+	}
+	if err := r.quarantineAuthorityDestination(state); err != nil {
+		return err
+	}
+	if err := r.quarantineNativeDestination(state); err != nil {
+		return err
+	}
+	state.Phase = migrationRolloutPhaseClosed
+	return writeMigrationRolloutState(r.cfg.StatePath, state)
+}
+
+func (r *MigrationRollout) validateBundle() (MigrationBundle, error) {
+	return ValidateMigrationBundle(r.cfg.AuthoritySourceDirectory, r.cfg.AuthorityDestinationDirectory,
+		r.cfg.NativeManifestPath, r.cfg.NativeDestinationDirectory, r.cfg.Destination)
+}
+
+func (r *MigrationRollout) validateBundleForState(state migrationRolloutState) (MigrationBundle, error) {
+	bundle, err := r.validateBundle()
+	if err != nil {
+		return MigrationBundle{}, err
+	}
+	if bundle.Authority.MigrationID != state.AuthorityMigrationID || bundle.Native.MigrationID != state.NativeMigrationID {
+		return MigrationBundle{}, fmt.Errorf("%w: prepared bundle identity changed", ErrMigrationRolloutState)
+	}
+	return bundle, nil
+}
+
+func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) error {
+	if state.Format != migrationRolloutFormat || state.FormatVersion != migrationRolloutVersion || state.MigrationID == "" ||
+		state.AuthorityMigrationID == "" || state.NativeMigrationID == "" || state.Destination != r.cfg.Destination {
+		return fmt.Errorf("%w: state does not match rollout configuration", ErrMigrationRolloutState)
+	}
+	return nil
+}
+
+func (r *MigrationRollout) runIntentCommand(ctx context.Context, state *migrationRolloutState, phase string, argv []string) error {
+	state.Phase = phase
+	if err := writeMigrationRolloutState(r.cfg.StatePath, *state); err != nil {
+		return err
+	}
+	return r.runCommand(ctx, *state, argv)
+}
+
+func (r *MigrationRollout) runCommand(ctx context.Context, state migrationRolloutState, argv []string) error {
+	operation, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
+	defer cancel()
+	command := exec.CommandContext(operation, argv[0], argv[1:]...)
+	command.Env = append(os.Environ(), migrationRolloutEnvironment(state)...)
+	output := &migrationBoundedOutput{limit: 64 << 10}
+	command.Stdout, command.Stderr = output, output
+	if err := command.Run(); err != nil {
+		return fmt.Errorf("%w: command %q: %v: %s", ErrMigrationRollout, argv[0], err, output.String())
+	}
+	return nil
+}
+
+func (r *MigrationRollout) runProofCommand(ctx context.Context, state migrationRolloutState) ([]byte, error) {
+	operation, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
+	defer cancel()
+	command := exec.CommandContext(operation, r.cfg.ConfirmCommand[0], r.cfg.ConfirmCommand[1:]...)
+	command.Env = append(os.Environ(), migrationRolloutEnvironment(state)...)
+	stdout := &migrationBoundedOutput{limit: 64 << 10}
+	stderr := &migrationBoundedOutput{limit: 64 << 10}
+	command.Stdout, command.Stderr = stdout, stderr
+	if err := command.Run(); err != nil {
+		return nil, fmt.Errorf("%w: confirm command %q: %v: %s", ErrMigrationRolloutProof, r.cfg.ConfirmCommand[0], err, boundedCommandOutput(stdout, stderr))
+	}
+	if stderr.Len() != 0 {
+		return nil, fmt.Errorf("%w: confirm command wrote stderr: %s", ErrMigrationRolloutProof, stderr.String())
+	}
+	return append([]byte(nil), stdout.Bytes()...), nil
+}
+
+func (r *MigrationRollout) runRollbackProofCommand(ctx context.Context, state migrationRolloutState) (MigrationRollbackProof, error) {
+	operation, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
+	defer cancel()
+	command := exec.CommandContext(operation, r.cfg.RollbackCommand[0], r.cfg.RollbackCommand[1:]...)
+	command.Env = append(os.Environ(), migrationRolloutEnvironment(state)...)
+	stdout := &migrationBoundedOutput{limit: 64 << 10}
+	stderr := &migrationBoundedOutput{limit: 64 << 10}
+	command.Stdout, command.Stderr = stdout, stderr
+	if err := command.Run(); err != nil {
+		return MigrationRollbackProof{}, fmt.Errorf("%w: rollback command %q: %v: %s", ErrMigrationRollout, r.cfg.RollbackCommand[0], err, boundedCommandOutput(stdout, stderr))
+	}
+	if stderr.Len() != 0 {
+		return MigrationRollbackProof{}, fmt.Errorf("%w: rollback command wrote stderr: %s", ErrMigrationRollout, stderr.String())
+	}
+	return decodeMigrationRollbackProof(stdout.Bytes())
+}
+
+func boundedCommandOutput(stdout, stderr *migrationBoundedOutput) string {
+	var output bytes.Buffer
+	output.Write(stdout.Bytes())
+	output.Write(stderr.Bytes())
+	return output.String()
+}
+
+func (r *MigrationRollout) quarantineAuthorityDestination(state migrationRolloutState) error {
+	if _, err := os.Lstat(r.cfg.AuthorityDestinationDirectory); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(r.cfg.AuthorityQuarantineDirectory); err == nil {
+		return fmt.Errorf("%w: Authority quarantine already exists", ErrMigrationRollout)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	manifest, err := clusterauthority.LoadAuthorityMigrationManifest(r.cfg.AuthorityDestinationDirectory)
+	if err != nil {
+		return err
+	}
+	if manifest.MigrationID != state.AuthorityMigrationID {
+		return fmt.Errorf("%w: Authority destination migration id differs", ErrMigrationRollout)
+	}
+	manifest, err = clusterauthority.RollbackAuthorityMigration(r.cfg.AuthorityDestinationDirectory, r.cfg.AuthorityQuarantineDirectory)
+	if err != nil {
+		return err
+	}
+	if manifest.MigrationID != state.AuthorityMigrationID {
+		return fmt.Errorf("%w: Authority rollback migration id differs", ErrMigrationRollout)
+	}
+	return nil
+}
+
+func (r *MigrationRollout) quarantineNativeDestination(state migrationRolloutState) error {
+	if _, err := os.Lstat(r.cfg.NativeDestinationDirectory); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(r.cfg.NativeQuarantineDirectory); err == nil {
+		return fmt.Errorf("%w: native quarantine already exists", ErrMigrationRollout)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	manifest, err := readNativeMigrationManifest(filepath.Join(r.cfg.NativeDestinationDirectory, nativeMigrationFile))
+	if err != nil {
+		return err
+	}
+	if manifest.MigrationID != state.NativeMigrationID {
+		return fmt.Errorf("%w: native destination migration id differs", ErrMigrationRollout)
+	}
+	manifest, err = RollbackNativeMigration(r.cfg.NativeDestinationDirectory, r.cfg.NativeQuarantineDirectory)
+	if err != nil {
+		return err
+	}
+	if manifest.MigrationID != state.NativeMigrationID {
+		return fmt.Errorf("%w: native rollback migration id differs", ErrMigrationRollout)
+	}
+	return nil
+}
+
+func migrationRolloutEnvironment(state migrationRolloutState) []string {
+	return []string{
+		"CPFS_MIGRATION_ID=" + state.MigrationID,
+		"CPFS_MIGRATION_PHASE=" + state.Phase,
+		"CPFS_MIGRATION_AUTHORITY_ID=" + state.AuthorityMigrationID,
+		"CPFS_MIGRATION_NATIVE_ID=" + state.NativeMigrationID,
+		"CPFS_MIGRATION_DESTINATION_ENGINE=" + string(state.Destination.Engine),
+		fmt.Sprintf("CPFS_MIGRATION_DESTINATION_VERSION=%d", state.Destination.Version),
+	}
+}
+
+func validateMigrationRolloutCommand(name string, argv []string) error {
+	if len(argv) == 0 || argv[0] == "" {
+		return fmt.Errorf("%w: %s command is required", ErrMigrationRollout, name)
+	}
+	switch filepath.Base(argv[0]) {
+	case "sh", "bash", "dash", "zsh", "fish", "cmd", "powershell", "true", "false", "echo":
+		return fmt.Errorf("%w: %s command cannot be a shell or proof stub", ErrMigrationRollout, name)
+	}
+	return nil
+}
+
+func validateMigrationTargetProof(proof MigrationTargetProof, state migrationRolloutState) error {
+	if proof.Format != migrationProofFormat || proof.FormatVersion != migrationProofVersion ||
+		proof.MigrationID != state.MigrationID ||
+		proof.AuthorityMigrationID != state.AuthorityMigrationID || proof.NativeMigrationID != state.NativeMigrationID ||
+		proof.Destination != state.Destination || proof.AcceptedWrites != 0 || strings.TrimSpace(proof.TargetIdentity) == "" {
+		return fmt.Errorf("%w: proof identity, destination or accepted_writes is invalid", ErrMigrationRolloutProof)
+	}
+	return nil
+}
+
+func validateMigrationRollbackProof(proof MigrationRollbackProof, state migrationRolloutState) error {
+	if proof.Format != migrationRollbackProofFormat || proof.FormatVersion != migrationRollbackProofVersion ||
+		proof.MigrationID != state.MigrationID || proof.AuthorityMigrationID != state.AuthorityMigrationID ||
+		proof.NativeMigrationID != state.NativeMigrationID || proof.Destination != state.Destination ||
+		proof.AcceptedWrites != 0 || proof.TargetServing || strings.TrimSpace(proof.TargetIdentity) == "" {
+		return fmt.Errorf("%w: rollback proof identity, serving state or accepted_writes is invalid", ErrMigrationRolloutProof)
+	}
+	return nil
+}
+
+func decodeMigrationTargetProof(raw []byte) (MigrationTargetProof, error) {
+	var proof MigrationTargetProof
+	if len(raw) == 0 || int64(len(raw)) > migrationRolloutMaxBytes {
+		return proof, fmt.Errorf("%w: proof size is outside 1..%d", ErrMigrationRolloutProof, migrationRolloutMaxBytes)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&proof); err != nil {
+		return proof, fmt.Errorf("%w: decode proof: %v", ErrMigrationRolloutProof, err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return proof, fmt.Errorf("%w: proof has trailing data", ErrMigrationRolloutProof)
+	}
+	canonical, err := json.Marshal(proof)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return proof, fmt.Errorf("%w: proof is not canonical JSON", ErrMigrationRolloutProof)
+	}
+	return proof, nil
+}
+
+func decodeMigrationRollbackProof(raw []byte) (MigrationRollbackProof, error) {
+	var proof MigrationRollbackProof
+	if len(raw) == 0 || int64(len(raw)) > migrationRolloutMaxBytes {
+		return proof, fmt.Errorf("%w: rollback proof size is outside 1..%d", ErrMigrationRolloutProof, migrationRolloutMaxBytes)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&proof); err != nil {
+		return proof, fmt.Errorf("%w: decode rollback proof: %v", ErrMigrationRolloutProof, err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return proof, fmt.Errorf("%w: rollback proof has trailing data", ErrMigrationRolloutProof)
+	}
+	canonical, err := json.Marshal(proof)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return proof, fmt.Errorf("%w: rollback proof is not canonical JSON", ErrMigrationRolloutProof)
+	}
+	return proof, nil
+}
+
+func readMigrationRolloutState(path string) (migrationRolloutState, bool, error) {
+	var state migrationRolloutState
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return state, false, nil
+	}
+	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() <= 0 || info.Size() > migrationRolloutMaxBytes {
+		return state, false, fmt.Errorf("%w: invalid state file", ErrMigrationRolloutState)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return state, false, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&state); err != nil {
+		return state, false, fmt.Errorf("%w: decode state: %v", ErrMigrationRolloutState, err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return state, false, fmt.Errorf("%w: state has trailing data", ErrMigrationRolloutState)
+	}
+	if err := validateMigrationRolloutState(state); err != nil {
+		return state, false, err
+	}
+	canonical, err := json.Marshal(state)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return state, false, fmt.Errorf("%w: state is not canonical JSON", ErrMigrationRolloutState)
+	}
+	return state, true, nil
+}
+
+func validateMigrationRolloutState(state migrationRolloutState) error {
+	if state.Format != migrationRolloutFormat || state.FormatVersion != migrationRolloutVersion || state.MigrationID == "" ||
+		state.AuthorityMigrationID == "" || state.NativeMigrationID == "" || state.Destination.Engine == "" || state.Destination.Version == 0 {
+		return fmt.Errorf("%w: incomplete state identity", ErrMigrationRolloutState)
+	}
+	updatedAt, err := time.Parse(time.RFC3339, state.UpdatedAt)
+	if err != nil || updatedAt.UTC().Format(time.RFC3339) != state.UpdatedAt {
+		return fmt.Errorf("%w: invalid state timestamp", ErrMigrationRolloutState)
+	}
+	switch state.Phase {
+	case migrationRolloutPhaseReady, migrationRolloutPhaseStop, migrationRolloutPhaseFence,
+		migrationRolloutPhaseStart, migrationRolloutPhaseTarget, migrationRolloutPhaseServe,
+		migrationRolloutPhaseRoll, migrationRolloutPhaseClosed:
+	default:
+		return fmt.Errorf("%w: unknown phase %q", ErrMigrationRolloutState, state.Phase)
+	}
+	if state.Phase == migrationRolloutPhaseServe {
+		if err := validateMigrationTargetProof(state.Proof, state); err != nil {
+			return fmt.Errorf("%w: serving state has no valid target proof: %v", ErrMigrationRolloutState, err)
+		}
+		canonical, err := json.Marshal(state.Proof)
+		if err != nil {
+			return fmt.Errorf("%w: serving proof cannot be encoded", ErrMigrationRolloutState)
+		}
+		sum := sha256.Sum256(canonical)
+		if state.ProofSHA256 != hex.EncodeToString(sum[:]) {
+			return fmt.Errorf("%w: serving proof digest does not match", ErrMigrationRolloutState)
+		}
+	} else if state.ProofSHA256 != "" || state.Proof != (MigrationTargetProof{}) {
+		return fmt.Errorf("%w: non-serving state contains a target proof", ErrMigrationRolloutState)
+	}
+	return nil
+}
+
+func writeMigrationRolloutState(path string, state migrationRolloutState) error {
+	state.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	if err := validateMigrationRolloutState(state); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".compactfs-migration-rollout-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	_, writeErr := tmp.Write(raw)
+	syncErr := tmp.Sync()
+	closeErr := tmp.Close()
+	if err := errors.Join(writeErr, syncErr, closeErr); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return err
+	}
+	return utils.SyncDir(filepath.Dir(path))
+}
+
+type migrationBoundedOutput struct {
+	bytes.Buffer
+	limit int
+}
+
+func (b *migrationBoundedOutput) Write(p []byte) (int, error) {
+	n := len(p)
+	if b.Len() < b.limit {
+		keep := b.limit - b.Len()
+		if keep > len(p) {
+			keep = len(p)
+		}
+		_, _ = b.Buffer.Write(p[:keep])
+	}
+	return n, nil
+}

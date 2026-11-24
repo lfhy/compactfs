@@ -1,3 +1,8 @@
+2026-11-25 rollout coordinator 已闭合 durable operator 编排边界；下一步应把该 API 接入实际 Meta/Auth
+停机切换命令，先在隔离环境演练同一 migration ID 的 stop/fence/start/confirm/rollback 重启路径，再取得
+真实三节点 Authority 切换证据。当前实现仍不提供跨目录原子性，跨物理机网络、物理掉电和正式 HashiCorp
+生产切换继续保持未完成；不得以同机 helper 或 netns 结论替代。
+
 2026-11-25 compare 工具已复用父 GOMODCACHE，benchmark 冷启动不再因隔离 HOME 反复下载 module；下一步仍需从 clean detached
 checkout 重跑短矩阵才能取得 formal verifier qualification，产品写路径的逐操作确认热点另行评估 group commit 边界。
 

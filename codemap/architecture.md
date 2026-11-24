@@ -19,6 +19,13 @@ MigrationCut 的 `Last/Committed/Applied` 与 `head_hash` 绑定严格互相约�
 
 `ValidateMigrationBundle` 是切换前只读 preflight：重新检查 Authority source/destination 的 marker、stable cut、stamp 和目标文件，以及 native source/target 清单、phase 和 SHA-256，要求两套目标绑定同一 canonical cut。它不执行 stop/fence、配置切换或跨目录原子发布；生产 target-before-write 与旧 writer 隔离仍由外部 operator 证明。
 
+`cmd/cluster/migration_rollout.go` 在该 preflight 之上提供 operator-owned durable rollout：状态文件通过
+`utils.LockState` 和 temp/fsync/rename/dir-sync 持久化 `prepared`、`stopping`、`fencing`、`starting`、
+`target_confirming`、`serving` 与 rollback 阶段，外部 argv 命令按同一 rollout ID 重试。target confirm 必须
+返回 canonical proof（Authority/native migration ID、目标 engine/version、target identity、
+`accepted_writes=0`），通过后再次 preflight 才进入 serving；rollback 也必须返回目标未 serving且零写入的
+canonical proof，并逐目录核对 manifest ID。它不使用进程内 mutex，不宣称跨目录原子回滚、跨物理机网络或掉电保证。
+
 compactfs 提供 FUSE、NBD 与应用内 afero 三种导出，共用同一个文件内容引擎；编码算法可以放入独立
 worker。目录导航见[代码索引](directories.md)，运行顺序见[核心流程](flows.md)。
 

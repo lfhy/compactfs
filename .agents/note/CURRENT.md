@@ -1,3 +1,12 @@
+2026-11-25 durable migration rollout controller 已实现于 `cmd/cluster/migration_rollout.go`：
+`Step` 通过 `utils.LockState` 持久化 prepared→stop→fence→start→target proof→serving，每次外部 argv
+前先写 intent，重启复用同一 rollout ID；target confirm 要求 canonical Authority/native ID、目标
+engine/version、target identity 与 `accepted_writes=0`，并在 serving 前重新 `ValidateMigrationBundle`。
+`Rollback` 仅允许未 serving，要求 `target_serving=false`/`accepted_writes=0` canonical proof，逐一
+核对 Authority/native manifest ID 后 quarantine，部分失败可重试且不宣称跨目录原子性。测试覆盖 fence
+失败重试、坏 target/rollback proof、serving 状态篡改、quarantine 与 serving 后 rollback 拒绝；证据仅为
+隔离临时目录和辅助子进程，不是跨物理机或掉电资格。见 `docs/migration-rollout-controller-20261125.md`。
+
 2026-11-25 HashiCorp product netns/veth gate 在当前 HEAD `9694af8` 复跑通过（14.05s）：三 Meta/三 Data 真实产品进程、
 bridge 地址回连、单/双 follower veth 隔离、无多数派拒写、替代选主和同 state 追赶均重现；证据仍只属同机 Linux 网络，
 不升级跨物理机、掉电或生产迁移资格。

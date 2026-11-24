@@ -34,6 +34,13 @@
   防止 native 文件被绑定到伪造或不同的 Authority 历史。`ValidateMigrationBundle` 在切换前重新读取
   Authority source/destination、native source/target 两份清单和完整 SHA-256，要求两套目标处于同一 stable cut；
   它仍不证明旧 writer fence、客户端 quiesce 或 target 未接受应用写入，调用方必须由外部编排完成这些门禁。
+- `migration_rollout.go` 提供 durable operator-owned rollout coordinator：用 `utils.LockState` 持久化
+  `prepared→stopping→fencing→starting→target_confirming→serving` 意图，外部 stop/fence/start/confirm
+  argv 在执行前先落盘，重启按同一 migration ID 重试。confirm 必须返回 canonical target proof（两套 migration ID、
+  目标 engine/version、`accepted_writes=0`），通过后再次执行 `ValidateMigrationBundle` 才发布 serving；rollback
+  仅接受未 serving 目标，并要求 canonical `target_serving=false`/`accepted_writes=0` proof，再逐目录核对 ID 后 quarantine。
+  该包不使用进程内 mutex、不提供跨目录原子性，也不把同机 helper 测试扩展成跨物理机或掉电证据。详见
+  [`docs/migration-rollout-controller-20261125.md`](../../docs/migration-rollout-controller-20261125.md)。
 - 只依赖顶级 `conf` 与公开协议/共识/工具包，不导入任何真实命令包或 `cmd/storage`。
   不增加旧命令 API 别名、按名称转发的命令工厂或运行时的重复包装。
 

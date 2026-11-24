@@ -1,5 +1,10 @@
 # docs：使用说明与实测证据
 
+2026-11-25 [Durable migration rollout controller](migration-rollout-controller-20261125.md) 记录
+`cmd/cluster` 的 operator-owned rollout：持久化每个外部 stop/fence/start/confirm 意图，重启复用同一
+migration ID，target/rollback 均要求 canonical proof，并在 serving 前重新跑 bundle preflight。它不提供
+跨目录原子性；测试为隔离临时目录/辅助子进程，不代表跨物理机、掉电或生产切换资格。
+
 2026-11-25 [Old/current short matrix](old-singlewriter-short-20261125.md) 记录当前
 `9694af8` 的 2×(1k,10k) 真实同机对比和原始报告 SHA。生产者结果成功，但因使用
 `--allow-nondetached`，独立 formal verifier 以 current source 未 detached 拒绝；文档不得
