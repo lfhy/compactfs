@@ -17,6 +17,7 @@
   恢复投票权。
 - `raft_materials.go`、`recovery.go` 生成真实离线配置与 Raft 材料；typed CLI 自行绑定
   可用参数，Auth 不暴露 Meta journal。新目录原子 NOREPLACE 发布，失败不修改源 DB。
+  HashiCorp engine 不得从这里降级生成 weighted 材料，必须等待专用 migration executor。
   Meta journal 校验完整稳定水位及签票代数；每成员逐一构建，保留完整应用历史。
 - `identity.go`、`process.go` 只放共享身份配置发布前校验、控制地址及外部进程 argv 校验。
   不拥有 Auth 数据库、namespace/core、Data inventory 或 codec 生命周期。

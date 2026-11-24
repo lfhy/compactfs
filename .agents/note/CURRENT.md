@@ -1,5 +1,6 @@
 # 当前阶段
 
+- 2026-11-24 恢复材料生成器增加 HashiCorp fail-closed：`server/auth raft-init` 读取到 `engine=hashicorp-raft` 时拒绝生成 weighted bootstrap，避免离线恢复意外降级共识引擎；专用 migration executor 仍未实现。
 - 2026-11-24 HashiCorp consensus 校验修正：HashiCorp 静态成员不再被 weighted 的 `Weight/Priority` 约束，仍要求 generic member 集与静态成员集一一对应、身份与 endpoint 唯一；weighted 旧校验保持不变。配置测试覆盖零权重/优先级的 HashiCorp 成员。
 - 2026-11-24 迁移清单文档已同步 HashiCorp runtime 现状：`hashicorp-raft/v1` 可作为目的 engine 记录，但离线 executor 仍需复制 native domain、创建独立 `hashicorp/` 状态并写入 applied stamp；weighted `raft/` 不会被隐式转换。
 

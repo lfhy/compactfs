@@ -32,6 +32,9 @@ func (c *RecoveryMaterials) Build(alias, selfEndpoint string, out io.Writer) err
 	if cfg.Consensus == nil {
 		return errors.New("raft-init需要包含原共识组的完整服务身份配置")
 	}
+	if cfg.Consensus.Engine == "hashicorp-raft" {
+		return errors.New("raft-init暂不转换HashiCorp Raft；请使用离线 migration executor，不能回退生成 weighted 材料")
+	}
 	journal := ""
 	if c.Journal != "" {
 		// Freeze one offline image for every member. Copying independently from
