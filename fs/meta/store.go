@@ -842,7 +842,7 @@ func (n *Namespace) List(parent uint64) ([]Entry, error) {
 }
 
 func (n *Namespace) Create(ctx context.Context, parent uint64, name string, kind Kind, mode uint32, uid, gid uint32) (Entry, error) {
-	return n.createSized(ctx, parent, name, kind, mode, uid, gid, "", 0, 0)
+	return n.createSized(ctx, parent, name, kind, mode, uid, gid, "", 0, 0, nil)
 }
 
 // CreateSized creates a regular file with its initial logical size in the same
@@ -851,14 +851,24 @@ func (n *Namespace) Create(ctx context.Context, parent uint64, name string, kind
 // a later size-only Modify. This avoids a second durable metadata round trip
 // on the create path.
 func (n *Namespace) CreateSized(ctx context.Context, parent uint64, name string, mode uint32, uid, gid uint32, size int64) (Entry, error) {
-	return n.createSized(ctx, parent, name, KindFile, mode, uid, gid, "", 0, size)
+	return n.createSized(ctx, parent, name, KindFile, mode, uid, gid, "", 0, size, nil)
+}
+
+// CreateSizedAdmitted creates a sized regular file after calling admit with the
+// prospective inode while namespace mutation serialization is still held but
+// the RAM indexes and dentry remain unpublished. A rejection creates no name or
+// inode. If the subsequent metadata transaction rejects a successful admission,
+// the caller must release anything it reserved. A successful return transfers
+// ownership of the admission to the published file.
+func (n *Namespace) CreateSizedAdmitted(ctx context.Context, parent uint64, name string, mode uint32, uid, gid uint32, size int64, admit func(Entry) error) (Entry, error) {
+	return n.createSized(ctx, parent, name, KindFile, mode, uid, gid, "", 0, size, admit)
 }
 
 func (n *Namespace) create(ctx context.Context, parent uint64, name string, kind Kind, mode uint32, uid, gid uint32, target string, rdev uint32) (Entry, error) {
-	return n.createSized(ctx, parent, name, kind, mode, uid, gid, target, rdev, 0)
+	return n.createSized(ctx, parent, name, kind, mode, uid, gid, target, rdev, 0, nil)
 }
 
-func (n *Namespace) createSized(ctx context.Context, parent uint64, name string, kind Kind, mode uint32, uid, gid uint32, target string, rdev uint32, size int64) (Entry, error) {
+func (n *Namespace) createSized(ctx context.Context, parent uint64, name string, kind Kind, mode uint32, uid, gid uint32, target string, rdev uint32, size int64, admit func(Entry) error) (Entry, error) {
 	if err := validateName(name); err != nil {
 		return Entry{}, err
 	}
@@ -900,6 +910,11 @@ func (n *Namespace) createSized(ctx context.Context, parent uint64, name string,
 	parentEntry.ModTime, parentEntry.ChangeTime = stamp.ModTime, stamp.ChangeTime
 	n.snapshot.NextInode = inode + 1
 	n.mu.Unlock()
+	if admit != nil {
+		if err := admit(cloneEntry(entry)); err != nil {
+			return Entry{}, err
+		}
+	}
 	if err := n.store.applyCreate(ctx, entry, parentEntry); err != nil {
 		return Entry{}, err
 	}

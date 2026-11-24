@@ -68,10 +68,11 @@ func (f *FileSystem) registerOpenLocked(inode uint64, name string) *File {
 // topology operation. Holding topologyMu for reading from before the dentry is
 // committed through handle registration prevents rename, unlink or inode
 // removal from splitting a create into a committed name followed by a failed
-// name lookup. The inode, dentry and requested logical size are published in
-// one namespace transaction; a separate size Modify would add a second durable
-// metadata round trip for the same visible result. Other opens may proceed
-// concurrently; only topology writers wait for this short metadata transaction.
+// name lookup. Quota reserves the prospective inode before the transaction, and
+// the inode, dentry and requested logical size publish together; a separate
+// size Modify would add a second durable metadata round trip for the same
+// visible result. Other opens may proceed concurrently; only topology writers
+// wait for this short metadata transaction.
 func (f *FileSystem) CreateFile(ctx context.Context, parent uint64, name string, size int64) (*File, error) {
 	if size < 0 {
 		return nil, syscall.EINVAL
@@ -81,15 +82,21 @@ func (f *FileSystem) CreateFile(ctx context.Context, parent uint64, name string,
 	}
 	f.topologyMu.RLock()
 	defer f.topologyMu.RUnlock()
-	entry, err := f.namespace.CreateSized(ctx, parent, name, 0o600, 0, 0, size)
+	var admitted uint64
+	entry, err := f.namespace.CreateSizedAdmitted(ctx, parent, name, 0o600, 0, 0, size, func(entry meta.Entry) error {
+		if err := f.quota.BeginCreate(entry.Inode, size); err != nil {
+			return err
+		}
+		admitted = entry.Inode
+		return nil
+	})
 	if err != nil {
+		if admitted != 0 {
+			f.quota.AbortCreate(admitted)
+		}
 		return nil, err
 	}
-	if err := f.quota.Set(entry.Inode, size); err != nil {
-		_ = f.namespace.Remove(ctx, entry.Inode)
-		f.quota.Reconcile(f.namespace.Snapshot())
-		return nil, err
-	}
+	f.quota.CommitCreate(entry.Inode)
 	return f.registerOpenLocked(entry.Inode, name), nil
 }
 

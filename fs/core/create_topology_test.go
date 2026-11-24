@@ -11,6 +11,7 @@ import (
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/quota"
 )
 
 // notifyUpdateEngine signals after a selected metadata Update has committed.
@@ -264,5 +265,50 @@ func TestCreateFileCommitsRequestedSizeAtomically(t *testing.T) {
 		if b != 0 {
 			t.Fatalf("sparse tail is not zero-filled: %q", buf)
 		}
+	}
+}
+
+func TestCreateFileQuotaRejectionPublishesNothing(t *testing.T) {
+	ctx := context.Background()
+	filesystem := fileFixture(t, false)
+	if err := filesystem.quota.SetLimit(4096); err != nil {
+		t.Fatal(err)
+	}
+	first, err := filesystem.CreateFile(ctx, 1, "first", 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.CloseLocal(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := filesystem.quota.UsageBytes(); got != 4096 {
+		t.Fatalf("usage before rejected create = %d, want 4096", got)
+	}
+	if _, err := filesystem.CreateFile(ctx, 1, "over", 1); !errors.Is(err, quota.ErrExceeded) {
+		t.Fatalf("over-quota create error = %v, want %v", err, quota.ErrExceeded)
+	}
+	if _, err := filesystem.namespace.Lookup(1, "over"); !errors.Is(err, meta.ErrNotFound) {
+		t.Fatalf("quota rejection published a dentry: %v", err)
+	}
+	if got := filesystem.quota.UsageBytes(); got != 4096 {
+		t.Fatalf("usage after rejected create = %d, want 4096", got)
+	}
+}
+
+func TestCreateFileAdmissionFailureReleasesQuota(t *testing.T) {
+	filesystem := fileFixture(t, false)
+	if err := filesystem.quota.SetLimit(4096); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := filesystem.CreateFile(ctx, 1, "failed", 4096); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled create error = %v, want context.Canceled", err)
+	}
+	if got := filesystem.quota.UsageBytes(); got != 0 {
+		t.Fatalf("failed create retained quota: %d", got)
+	}
+	if _, err := filesystem.namespace.Lookup(1, "failed"); !errors.Is(err, meta.ErrNotFound) {
+		t.Fatalf("failed create published a dentry: %v", err)
 	}
 }
