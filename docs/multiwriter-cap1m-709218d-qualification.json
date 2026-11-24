@@ -1,0 +1,137 @@
+{
+ "report": "multiwriter-cap1m-709218d-qualification",
+ "date_utc": "2026-11-24",
+ "source": {
+  "worktree": "/root/compactfs-bench-100k",
+  "commit": "709218debca4916d73b470385917202c41bae884",
+  "tree": "6e060293b08c3cf97d878865a8de0aefc093ccf0",
+  "worktree_clean": true,
+  "go": "go1.26.0 linux/amd64",
+  "build": "CGO_ENABLED=0 GOWORK=off go build -trimpath",
+  "vcs_stamp": "absent (linked worktree); provenance bound by clean HEAD + tree hash + byte-identical rebuild"
+ },
+ "run_root": "/srv/compactfs-xfs/disk4/cpfs-multiwriter-benchmark-y_rxb73r",
+ "profile": "cap1m",
+ "success": true,
+ "started_utc": "2026-11-23T22:59:22.966752805Z",
+ "finished_utc": "2026-11-23T23:53:10.492957125Z",
+ "elapsed_seconds": 3227.526,
+ "scale_domain": {
+  "regular_files_high_water": 1000000,
+  "namespace_entries_high_water": 1000000,
+  "directories_high_water": 0,
+  "max_measured_operations_per_stage": 1000000,
+  "note": "1,000,000 is namespace cardinality, not bytes or data objects"
+ },
+ "stages": {
+  "seed_meta": {
+   "concurrency": 32,
+   "files": 1000000,
+   "failures": 0,
+   "wall_seconds": 2326.275,
+   "files_per_second": 429.873,
+   "p50_us": 73739,
+   "p95_us": 83043,
+   "p99_us": 103253,
+   "setup_only": true
+  },
+  "lookup": {
+   "concurrency": 32,
+   "operations": 1000000,
+   "failures": 0,
+   "wall_seconds": 280.947,
+   "ops_per_second": 3559.473,
+   "p50_us": 9039,
+   "p95_us": 9784,
+   "p99_us": 10590
+  },
+  "stat": {
+   "concurrency": 32,
+   "operations": 1000000,
+   "failures": 0,
+   "wall_seconds": 567.635,
+   "ops_per_second": 1761.788,
+   "p50_us": 18437,
+   "p95_us": 19566,
+   "p99_us": 21179
+  },
+  "list": {
+   "concurrency": 1,
+   "entries": 1000000,
+   "pages": 3908,
+   "failures": 0,
+   "wall_seconds": 14.082,
+   "measurement_seconds": 13.841,
+   "entries_per_second": 72249.568,
+   "p50_us": 3564,
+   "p95_us": 3708,
+   "p99_us": 4520,
+   "latency_scope": "per page"
+  }
+ },
+ "correctness": {
+  "workload": "two independent writers, same inode, disjoint 1 MiB ranges",
+  "ops": 32,
+  "failures": 0,
+  "bytes": 33554432,
+  "third_party_verified": 32,
+  "shared_sha256": "62663047dec9493b5c9686e6222e8a54dca4cf498dd8900e13cc073b7309d283"
+ },
+ "raft": {
+  "voters": 3,
+  "leader": "meta-3",
+  "applied_equals_committed": true,
+  "equal_head_hash": true
+ },
+ "storage": {
+  "work_dir_bytes": 14454267103,
+  "work_dir_files": 14500,
+  "namespace_db_bytes_each": 318844928,
+  "data_backend_objects": 192,
+  "data_backend_allocated_bytes": 101056512,
+  "disk4_used_before_bytes": 686194700288,
+  "disk4_used_after_bytes": 700632387584,
+  "disk4_delta_bytes": 14437687296,
+  "replication_factor": 3
+ },
+ "environment": {
+  "host_kernel": "6.12.0-211.73.1.el10_2.x86_64",
+  "cpu": "2 x Intel Xeon Gold 6336Y, 96 logical CPUs",
+  "memory_bytes": 472208465920,
+  "filesystem": "XFS on /srv/compactfs-xfs/disk4 (3.84 TB)",
+  "topology": "single shared host, loopback; 1 gateway, 1 auth, 3 meta voters, 3 RF3 local data",
+  "metadata_engine": "bbolt",
+  "codec": "raw",
+  "writeback": false
+ },
+ "cleanup": {
+  "owned_processes": 110,
+  "still_running_owned": [],
+  "ports_listening_after_run": []
+ },
+ "sha256": {
+  "report": "cb6f4ebe8d335639f7115a3602b32e0d9be5a09efb7438f35d5131bf810a2ce4",
+  "summary": "c64c80917b982632edacfe7c531a31ba132db44e5cfe6d0275903e29d8e1b082",
+  "manifest": "d8af688ce6c68cdae688ec8679e3317bd7c9dc55d82bd48b2399aa78a910fae1",
+  "binary": "506681b28fb640f02f335e83a4c2a7032410bf80bd6b9914e603346850a63c93",
+  "binary_rebuild": "506681b28fb640f02f335e83a4c2a7032410bf80bd6b9914e603346850a63c93",
+  "client": "c2b10cf9dba05be28e4ebecd4e721d6b9c4ca2592fbfb6c34ae1e7bcc49e1c3a",
+  "runner": "daa4750916d977d5fffeebb41dfe237eebd8f43ac9bd44f3292855b1319e1776",
+  "audit_script": "9cbd1ec1c9798595c818c1732b850504c4e712787a35602181587a9690de9c3f",
+  "audit_verification": "9782bb177a96ea5b871a99015ba3b92fe9084dc3cb9ff52fe61739d2b708db75"
+ },
+ "audit": {
+  "status": "pass",
+  "checks": 20,
+  "failures": []
+ },
+ "not_verified": [
+  "1M data objects or 1M bytes; this is namespace cardinality",
+  "timed Create throughput (seed is setup-only)",
+  "1M write/random-write/append/sync/chunk-write/snapshot",
+  "RAID/EC layouts and physical disk/controller failure",
+  "SIGKILL/leader-kill/power-loss recovery",
+  "cross-host or isolated peak throughput",
+  "old single-writer comparison or speed-up ratio"
+ ]
+}
