@@ -1,0 +1,77 @@
+package authority
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestExecuteAuthorityMigrationKeepsSourceAndPublishesIndependentDestination(t *testing.T) {
+	source, _, _ := newMigrationFixture(t)
+	manifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 24, 4, 5, 6, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(t.TempDir(), "authority-destination")
+	got, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sameMigrationIdentity(got, manifest) {
+		t.Fatalf("manifest=%+v want=%+v", got, manifest)
+	}
+	sourceMarker, exists, err := readEngineIdentity(source)
+	if err != nil || !exists {
+		t.Fatalf("source marker: %v %t", err, exists)
+	}
+	if sourceMarker.Engine != EnginePairedAuthority {
+		t.Fatalf("source marker changed to %q", sourceMarker.Engine)
+	}
+	sourceStatus, err := readAuthorityStatus(filepath.Join(source, authorityDatabaseFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sourceStatus.Consensus != "" {
+		t.Fatalf("source consensus changed to %q", sourceStatus.Consensus)
+	}
+	destinationStatus, stamp, err := readAuthorityStatusAndStamp(filepath.Join(destination, authorityDatabaseFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if destinationStatus.Consensus != string(EngineHashiCorpRaft) || stamp.MigrationID != manifest.MigrationID {
+		t.Fatalf("destination status=%+v stamp=%+v", destinationStatus, stamp)
+	}
+	if _, err := os.Stat(filepath.Join(destination, "raft")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("destination unexpectedly contains weighted raft state: %v", err)
+	}
+	if err := ensureConsensusEngineOwnership(destination, hashicorpConsensusEngine, nil); err != nil {
+		t.Fatalf("destination marker gate: %v", err)
+	}
+	marker, _, err := readEngineIdentity(destination)
+	if err != nil || marker.Engine != EngineHashiCorpRaft {
+		t.Fatalf("destination marker after gate=%+v err=%v", marker, err)
+	}
+	if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); err != nil {
+		t.Fatalf("idempotent execution: %v", err)
+	}
+}
+
+func TestExecuteAuthorityMigrationRejectsMissingManifestAndExistingDestination(t *testing.T) {
+	source, _, _ := newMigrationFixture(t)
+	destination := filepath.Join(t.TempDir(), "authority-destination")
+	if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); !errors.Is(err, ErrMigrationRequired) {
+		t.Fatalf("missing manifest err=%v", err)
+	}
+	if err := os.Mkdir(destination, 0700); err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); err == nil || !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("unplayable existing destination err=%v manifest=%v", err, manifest)
+	}
+}
