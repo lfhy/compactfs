@@ -577,6 +577,40 @@ class WrapperProcessTest(unittest.TestCase):
             for server in servers:
                 server.__exit__(None, None, None)
 
+    def test_first_write_stage_releases_cpu_only_on_write_action(self):
+        servers = [ProfileServer() for _ in range(6)]
+        try:
+            for server in servers:
+                server.__enter__()
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                fake = self.fake_benchmark(root)
+                result, evidence = self.run_wrapper(
+                    root, fake,
+                    {
+                        "FAKE_META_PORTS": ",".join(str(server.port) for server in servers[:3]),
+                        "FAKE_DATA_PORTS": ",".join(str(server.port) for server in servers[3:]),
+                        "FAKE_STAGE_EVENTS": "lookup,seed_data,write",
+                        "FAKE_SLEEP": "0.5",
+                    },
+                    extra_args=("--cpu-trigger", "first-write-stage"),
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                manifest = json.loads((evidence / "manifest.json").read_text())
+                schedule = manifest["pprof"]["cpu_schedule"]
+                self.assertTrue(manifest["complete"])
+                self.assertEqual(schedule["mode"], "first-write-stage")
+                self.assertEqual(schedule["state"], "released_after_first_write_stage")
+                self.assertEqual(schedule["stage_markers_observed"], 3)
+                self.assertEqual(schedule["first_data_stage"]["key"], "fake-seed_data")
+                self.assertEqual(schedule["trigger_stage"]["key"], "fake-write")
+                self.assertEqual(schedule["trigger_event"]["action"], "write")
+                self.assertEqual(schedule["cpu_targets_started"], 2)
+                self.assertTrue(all(item["complete"] for item in manifest["pprof"]["captures"]))
+        finally:
+            for server in servers:
+                server.__exit__(None, None, None)
+
     def test_non_data_marker_keeps_non_cpu_profiles_but_fails(self):
         servers = [ProfileServer() for _ in range(6)]
         try:

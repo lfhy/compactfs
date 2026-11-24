@@ -23,6 +23,20 @@ PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/profile-multiwriter.py \
 `first-data-write` 时，CPU 才延迟；heap、allocs、goroutine、mutex、block
 仍在 `cluster ready` 后开始，保持 readiness 快照的原有含义。
 
+小写路径归因另有一个更窄的触发器：
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/profile-multiwriter.py \
+  --profile smoke --cpu-trigger first-write-stage --cpu-seconds 20 \
+  --work-root /srv/compactfs-xfs/disk4 --build-binary
+```
+
+`first-write-stage` 只在 `action == "write"` 的 stage（`CreateData + WriteAt +
+File.Sync(true) + Close`）释放 CPU 请求，不会被 `seed_data`/`random_write` 提前触发。
+manifest 的 `pprof.cpu_schedule.trigger_stage` 记录命中的 stage，`first_data_stage`
+仍独立记录首个 Data stage，二者可用于确认触发落在预期动作上。该模式不改变其他
+profile 的 readiness 起点，也不把采样变成性能资格。
+
 ## 结构化 stage-start 事件
 
 multiwriter benchmark 在 `--pprof` 模式下，于每个 `run_workers` stage 的

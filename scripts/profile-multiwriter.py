@@ -894,20 +894,36 @@ def _read_benchmark_report(path):
             "version": value.get("version") if isinstance(value, dict) else None}
 
 
-def cpu_schedule_record(args, items, first_data_stage, stage_marker_count, collector):
+def cpu_trigger_deferred(trigger):
+    """Return whether CPU capture waits for a stage marker instead of readiness."""
+    return trigger in ("first-data-write", "first-write-stage")
+
+
+def stage_matches_cpu_trigger(trigger, event):
+    """Match a validated stage event against the requested CPU trigger."""
+    if trigger == "first-data-write":
+        return bool(event.get("data_io"))
+    if trigger == "first-write-stage":
+        return event.get("action") == "write"
+    return False
+
+
+def cpu_schedule_record(args, items, first_data_stage, trigger_stage,
+                        stage_marker_count, collector):
     cpu_items = [item for item in items if item.get("name") == "cpu"]
     started = [item for item in cpu_items if item.get("started_utc")]
-    deferred = args.cpu_trigger == "first-data-write"
+    deferred = cpu_trigger_deferred(args.cpu_trigger)
+    suffix = "write_stage" if args.cpu_trigger == "first-write-stage" else "data_write"
     if collector is None:
         state = "collector_not_started"
     elif not deferred:
         state = "released_at_cluster_ready"
     elif cpu_items and len(started) == len(cpu_items):
-        state = "released_after_first_data_write"
+        state = f"released_after_first_{suffix}"
     elif started:
-        state = "partially_released_after_first_data_write"
-    elif first_data_stage is not None:
-        state = "first_data_write_seen_cpu_not_started"
+        state = f"partially_released_after_first_{suffix}"
+    elif trigger_stage is not None:
+        state = f"first_{suffix}_seen_cpu_not_started"
     else:
         state = "not_triggered_before_benchmark_exit"
     return {
@@ -916,6 +932,7 @@ def cpu_schedule_record(args, items, first_data_stage, stage_marker_count, colle
         "state": state,
         "stage_markers_observed": int(stage_marker_count),
         "first_data_stage": first_data_stage,
+        "trigger_stage": trigger_stage,
         "trigger_received_utc": getattr(collector, "cpu_triggered_utc", None),
         "trigger_event": getattr(collector, "cpu_trigger_event", None),
         "cpu_targets_started": len(started),
@@ -1061,10 +1078,11 @@ def parse_args(argv=None):
                         help="leader Meta + first Data, first Meta + first Data, or all Meta + all Data")
     parser.add_argument("--cpu-seconds", type=int, default=20, help="finite CPU profile duration")
     parser.add_argument(
-        "--cpu-trigger", choices=("ready", "first-data-write"), default="ready",
+        "--cpu-trigger", choices=("ready", "first-data-write", "first-write-stage"), default="ready",
         help=(
-            "start CPU at cluster readiness (default, legacy behavior) or opt in "
-            "to the benchmark's structured first Data-write stage marker; "
+            "start CPU at cluster readiness (default, legacy behavior), at the "
+            "benchmark's structured first Data-write stage marker, or at the "
+            "first stage whose action is the small-file `write` workload; "
             "heap/allocs/goroutine/mutex/block still start at readiness"
         ),
     )
@@ -1106,6 +1124,7 @@ def main(argv=None):
     leader_index = None
     targets = []
     first_data_stage = None
+    trigger_stage = None
     stage_marker_count = 0
     errors = []
     interrupted = False
@@ -1118,7 +1137,7 @@ def main(argv=None):
 
     def handle_line(line):
         nonlocal listeners, leader_index, targets, collector
-        nonlocal first_data_stage, stage_marker_count
+        nonlocal first_data_stage, trigger_stage, stage_marker_count
         text = line.rstrip("\r\n")
         if text.startswith("pprof diagnostic listeners:"):
             try:
@@ -1142,9 +1161,11 @@ def main(argv=None):
                 stage_marker_count += 1
                 if event["data_io"] and first_data_stage is None:
                     first_data_stage = event
-                if (args.cpu_trigger == "first-data-write" and collector is not None
-                        and event["data_io"]):
-                    collector.trigger_cpu(event)
+                if stage_matches_cpu_trigger(args.cpu_trigger, event):
+                    if trigger_stage is None:
+                        trigger_stage = event
+                    if collector is not None:
+                        collector.trigger_cpu(trigger_stage)
             except WrapperError as exc:
                 errors.append(str(exc))
         if leader_index is None or listeners is None or collector is not None:
@@ -1163,10 +1184,10 @@ def main(argv=None):
                 evidence_dir, targets, args.cpu_seconds,
                 http_timeout=args.http_timeout,
                 max_profile_bytes=args.max_profile_bytes,
-                defer_cpu=args.cpu_trigger == "first-data-write",
+                defer_cpu=cpu_trigger_deferred(args.cpu_trigger),
             ).start()
-            if args.cpu_trigger == "first-data-write" and first_data_stage is not None:
-                collector.trigger_cpu(first_data_stage)
+            if cpu_trigger_deferred(args.cpu_trigger) and trigger_stage is not None:
+                collector.trigger_cpu(trigger_stage)
         except (WrapperError, OSError) as exc:
             errors.append(f"start pprof capture: {exc}")
 
@@ -1175,7 +1196,7 @@ def main(argv=None):
             evidence_dir, args, command, started_utc, utc_now(), process_record,
             listeners, leader_index, targets, items, errors, interrupted,
             cpu_schedule_record(
-                args, items, first_data_stage, stage_marker_count, collector
+                args, items, first_data_stage, trigger_stage, stage_marker_count, collector
             ),
         )
         manifest_path = evidence_dir / "manifest.json"
@@ -1253,17 +1274,17 @@ def main(argv=None):
             items = []
         if leader_index is not None and listener_records_valid(listeners) and not items:
             errors.append("pprof capture did not start after cluster ready")
-        if args.cpu_trigger == "first-data-write" and collector is not None:
+        if cpu_trigger_deferred(args.cpu_trigger) and collector is not None:
             cpu_items = [item for item in items if item.get("name") == "cpu"]
             missing_cpu = [item for item in cpu_items if not item.get("started_utc")]
-            if missing_cpu and first_data_stage is None:
+            if missing_cpu and trigger_stage is None:
                 errors.append(
                     "CPU trigger was not observed before benchmark exit: "
-                    "no structured first Data-write stage marker"
+                    f"no structured {args.cpu_trigger} stage marker"
                 )
             elif missing_cpu:
                 errors.append(
-                    "first Data-write stage was observed but CPU capture did not start "
+                    "trigger stage was observed but CPU capture did not start "
                     f"for {len(missing_cpu)}/{len(cpu_items)} targets"
                 )
         if process.returncode is None:
