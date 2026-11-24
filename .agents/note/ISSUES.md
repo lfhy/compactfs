@@ -1,6 +1,6 @@
 # 未完成验收
 
-- 2026-11-24 durable-generation 优化尚未提交/A-B：它只复用同一代已成功确认的 barrier，不能降低 `CommitExternal` 的 pre/post publish 边界，也不能证明 Raft/bbolt/RF3/RPC 主瓶颈已消失；失败同步与受影响 inode 的旁路 mutation 仍必须重试。正式 old/current 资格仍未重新运行。
+- 2026-11-24 `67490fe` durable-generation 优化已提交并完成 1×1000 disk4 配对诊断；它只复用同一代已成功确认的 barrier，不能降低 `CommitExternal` 的 pre/post publish 边界，也不能证明 Raft/bbolt/RF3/RPC 主瓶颈已消失。该样本不替代正式 2×(1k,10k) 或历史 3×3 资格，失败同步与受影响 inode 的旁路 mutation 仍必须重试。
 - 2026-11-24 离线 executor 现只在独立 destination 目录复制 Authority bbolt、写 applied stamp 并支持 quarantine rollback；它不复制 native metadata/index/placement、不会把 weighted `raft/` 转成 HashiCorp `raft.db`，也不自动切换生产配置。跨物理机 rollout、动态成员、证书轮换/吊销、网络隔离和物理掉电仍未证实。
 - 2026-11-24 `c354851` 的 netns/veth 测试只覆盖同一 Linux 主机内的三 named netns、接口 down/up 和多数派行为；guardian 清理已实测，但跨物理机网络、宿主掉电、真实交换机/路由故障仍未证实。
 - 2026-11-24 old/current verifier 已能显式绑定当前 Git commit/tree，但新的 clean-HEAD 2轮×(1k,10k) 正式 benchmark 尚未运行；历史 100k/3×3 结论仍是 `INCOMPLETE`，不引用未跑数据。

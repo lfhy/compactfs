@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+2026-11-24 [core durable-generation 去重](core-durable-generation-20261124.md)记录 `67490fe` 的共享 Handle barrier 复用、按 inode 失效、失败重试回归和 disk4 配对 n=1000 诊断；该样本不替代正式性能资格。
+
 Authority 迁移清单文档描述的是 `weighted-raft`/`paired-authority` 到显式
 `hashicorp-raft` 目标的门禁；独立 executor 只负责 Authority destination 的
 `authority.db` staging、applied stamp 与 quarantine rollback。HashiCorp runtime 已能打开

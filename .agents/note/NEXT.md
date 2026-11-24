@@ -1,6 +1,6 @@
 # 恢复与下一步
 
-- 2026-11-24 当前工作树加入 core durable-generation 去重：同一 File 的 `Sync/Fsync` 后 `Close` 不再重复 metadata/backend barrier；按受影响 inode 失效旁路 namespace/history mutation，避免多 writer 全局标脏。提交前仍需完整 gates，并在 disk4 隔离目录做真实小规模 A/B；不能把诊断样本当正式资格。
+- 2026-11-24 `67490fe` 已提交 core durable-generation 去重并通过整仓 gates；disk4 已完成 1×1000 的 legacy/current 配对诊断（report `/srv/compactfs-xfs/disk4/cpfs-gen-formaldiag-67490fe-run2.json`）。下一步若要形成正式旧/新结论，仍需按声明矩阵运行 2×(1k,10k) 并由 verifier 核验 provenance；继续降延迟必须先处理 weighted Meta/Raft/bbolt/RPC 的 group-commit 边界，不能删 Sync 冒充收益。
 - 2026-11-24 migration executor/rollback 已完成独立 Authority 目录 staging 证据；下一步是将 native domain copy 作为显式 operator-owned 阶段接入 migration runbook，再做真实端口隔离/多数派丢失矩阵。当前 destination 首次 HashiCorp Start 会自建 `hashicorp/` raft store，不能把 executor 的 authority DB stamp 当成迁移完成或跨机资格。
 - 2026-11-24 netns/veth 多数派回归已通过并有 guardian 清理；下一步仍需跨物理机/真实受控网络环境资格，不能把同机 netns 结果升级为跨机或掉电证据。
 - 2026-11-24 Meta/Auth 已补齐显式 `[meta|auth.consensus]` 与 `--consensus-*` engine override；下一步仍是 operator-owned native domain copy、真实端口隔离/多数派丢失和跨物理机资格。override 只组装 HashiCorp identity/TLS，不自动迁移 marker 或 native 数据。
