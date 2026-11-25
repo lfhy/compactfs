@@ -20,6 +20,11 @@ Linux 使用 `O_NOFOLLOW|O_NONBLOCK`，非 Linux 保留 `Lstat` fallback，hash/
 输入，不转换 native/WAL、不提供 operator drain/fence、跨目录事务、跨物理机或掉电证据；详见
 [native source FD binding](../docs/native-source-fd-binding-20261126.md)。
 
+HashiCorp rollback wrapper 在 partial quarantine retry 时把 destination inventory 记录传给内部 quarantine helper，
+对已存在 quarantine 成员做完整 record 比较后才接受幂等重试；无 inventory 的公开 quarantine API 保留 identity-only
+检查。该边界只防止已观察 quarantine 在重试前被替换，逐成员 rename 仍无跨目录原子性；详见
+[quarantine inventory binding](../docs/authority-hashicorp-quarantine-inventory-binding-20261126.md)。
+
 `cmd/server migration-target-state transfer|rollback` 是 Authority target-state wrapper 的离线 operator
 入口。它要求 canonical manifest/inventory 与 bounded canonical NodeID→state-directory maps，逐成员调用
 materialize 或 quarantine 并发布/保留 inventory；CLI 不拥有服务生命周期，不执行 writer fence、native/WAL

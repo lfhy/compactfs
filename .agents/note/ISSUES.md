@@ -1,3 +1,5 @@
+2026-11-26 rollback retry now rejects an existing partial-quarantine member whose complete inventory record changed; it still cannot make per-member renames atomic, and post-completion external tampering is only detected on a later retry. Native/WAL conversion, operator drain/fence, cross-host networking and power-loss recovery remain unproven.
+
 2026-11-26 native migration source inspection/hash/copy now bind stable descriptors locally; native/WAL conversion, source content semantics, operator drain/fence, cross-directory publication, cross-host networking and power-loss recovery remain unproven.
 
 2026-11-26 migration-fence input now binds its final file descriptor locally; file content semantics, operator drain, cross-node writer fencing, cross-directory publication, cross-host networking and power-loss recovery remain unproven.

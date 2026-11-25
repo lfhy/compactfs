@@ -76,6 +76,20 @@ func TestExecuteHashiCorpTargetStateMigrationPublishesAndRollsBack(t *testing.T)
 	if err := os.Rename(destinations[target.Members[0].NodeID], filepath.Join(quarantine, hashicorpStateNodeSuffix(target.Members[0].NodeID))); err != nil {
 		t.Fatal(err)
 	}
+	quarantinedFirst := filepath.Join(quarantine, hashicorpStateNodeSuffix(target.Members[0].NodeID))
+	originalRaft, err := os.ReadFile(filepath.Join(quarantinedFirst, "raft.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(quarantinedFirst, "raft.db"), []byte("tampered-quarantine"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RollbackHashiCorpTargetStateMigration(manifestPath, destinationInventoryPath, destinations, quarantine); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("tampered partial quarantine was accepted: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(quarantinedFirst, "raft.db"), originalRaft, 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := RollbackHashiCorpTargetStateMigration(manifestPath, destinationInventoryPath, destinations, quarantine); err != nil {
 		t.Fatal(err)
 	}

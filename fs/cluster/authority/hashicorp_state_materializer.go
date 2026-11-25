@@ -120,6 +120,10 @@ func MaterializeHashiCorpTargetState(target HashiCorpTargetManifest, sources, de
 // before the rename and is safe to retry after a process crash. It does not
 // clear migration markers or authorize a target service.
 func QuarantineHashiCorpTargetState(target HashiCorpTargetManifest, destinations map[string]string, quarantineRoot string) error {
+	return quarantineHashiCorpTargetState(target, destinations, quarantineRoot, nil)
+}
+
+func quarantineHashiCorpTargetState(target HashiCorpTargetManifest, destinations map[string]string, quarantineRoot string, expected map[string]HashiCorpTargetStateRecord) error {
 	if err := ValidateHashiCorpTargetManifest(target); err != nil {
 		return err
 	}
@@ -158,8 +162,12 @@ func QuarantineHashiCorpTargetState(target HashiCorpTargetManifest, destinations
 				if !qInfo.IsDir() || qInfo.Mode()&os.ModeSymlink != 0 {
 					return fmt.Errorf("%w: quarantine for %q is not a regular directory", ErrMigrationMismatch, member.NodeID)
 				}
-				if _, inspectErr := inspectHashiCorpTargetStateMember(target, member, quarantine); inspectErr != nil {
+				got, inspectErr := inspectHashiCorpTargetStateMember(target, member, quarantine)
+				if inspectErr != nil {
 					return inspectErr
+				}
+				if want, ok := expected[member.NodeID]; expected != nil && (!ok || got != want) {
+					return fmt.Errorf("%w: quarantine state for %q differs from published inventory", ErrMigrationMismatch, member.NodeID)
 				}
 				continue
 			} else if errors.Is(qErr, os.ErrNotExist) {

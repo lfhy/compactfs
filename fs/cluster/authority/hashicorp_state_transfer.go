@@ -111,7 +111,7 @@ func RollbackHashiCorpTargetStateMigration(targetManifestPath, destinationInvent
 			return fmt.Errorf("%w: destination state for %q is not a regular directory", ErrMigrationMismatch, member.NodeID)
 		}
 	}
-	return QuarantineHashiCorpTargetState(target, destinations, quarantineRoot)
+	return quarantineHashiCorpTargetState(target, destinations, quarantineRoot, want)
 }
 
 func rejectHashiCorpTransferInventoryOverlap(inventoryPath string, directories map[string]string) error {
