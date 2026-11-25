@@ -36,6 +36,14 @@ func TestMigrationRolloutCommandHelper(t *testing.T) {
 	if phase == migrationRolloutPhaseTarget {
 		version, _ := strconv.ParseUint(os.Getenv("CPFS_MIGRATION_DESTINATION_VERSION"), 10, 32)
 		accepted, _ := strconv.ParseUint(os.Getenv("CPFS_MIGRATION_TEST_ACCEPTED_WRITES"), 10, 64)
+		evidence := MigrationEvidenceDigests{
+			MetaQuiesce: "1111111111111111111111111111111111111111111111111111111111111111",
+			AuthQuiesce: "2222222222222222222222222222222222222222222222222222222222222222",
+			NativeDrain: "3333333333333333333333333333333333333333333333333333333333333333",
+		}
+		if os.Getenv("CPFS_MIGRATION_TEST_MISSING_EVIDENCE") == "1" {
+			evidence = MigrationEvidenceDigests{}
+		}
 		proof := MigrationTargetProof{
 			Format: migrationProofFormat, FormatVersion: migrationProofVersion,
 			MigrationID:          os.Getenv("CPFS_MIGRATION_ID"),
@@ -43,6 +51,7 @@ func TestMigrationRolloutCommandHelper(t *testing.T) {
 			NativeMigrationID:    os.Getenv("CPFS_MIGRATION_NATIVE_ID"),
 			Destination:          clusterauthority.MigrationEngine{Engine: clusterauthority.EngineID(os.Getenv("CPFS_MIGRATION_DESTINATION_ENGINE")), Version: uint32(version)},
 			AcceptedWrites:       accepted, TargetIdentity: "test-target-identity",
+			Evidence: evidence,
 		}
 		raw, _ := json.Marshal(proof)
 		_, _ = os.Stdout.Write(raw)
@@ -57,6 +66,11 @@ func TestMigrationRolloutCommandHelper(t *testing.T) {
 			NativeMigrationID:    os.Getenv("CPFS_MIGRATION_NATIVE_ID"),
 			Destination:          clusterauthority.MigrationEngine{Engine: clusterauthority.EngineID(os.Getenv("CPFS_MIGRATION_DESTINATION_ENGINE")), Version: uint32(version)},
 			AcceptedWrites:       accepted, TargetServing: os.Getenv("CPFS_MIGRATION_TEST_ROLLBACK_SERVING") == "1", TargetIdentity: "test-target-identity",
+			Evidence: MigrationEvidenceDigests{
+				MetaQuiesce: "1111111111111111111111111111111111111111111111111111111111111111",
+				AuthQuiesce: "2222222222222222222222222222222222222222222222222222222222222222",
+				NativeDrain: "3333333333333333333333333333333333333333333333333333333333333333",
+			},
 		}
 		raw, _ := json.Marshal(proof)
 		_, _ = os.Stdout.Write(raw)
@@ -205,8 +219,42 @@ func TestMigrationRolloutRetriesPersistedIntentAndRejectsBadProof(t *testing.T) 
 		t.Fatalf("bad proof advanced phase=%q err=%v", state.Phase, err)
 	}
 	t.Setenv("CPFS_MIGRATION_TEST_ACCEPTED_WRITES", "0")
+	t.Setenv("CPFS_MIGRATION_TEST_MISSING_EVIDENCE", "1")
+	if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("missing evidence proof err=%v", err)
+	}
+	t.Setenv("CPFS_MIGRATION_TEST_MISSING_EVIDENCE", "")
 	if done, err := r.Step(t.Context()); err != nil || !done {
 		t.Fatalf("corrected proof done=%t err=%v", done, err)
+	}
+}
+
+func TestMigrationRolloutResumesStoppingIntent(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("state exists=%t err=%v", exists, err)
+	}
+	state.Phase = migrationRolloutPhaseStop
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	if done, err := r.Step(t.Context()); err != nil || done {
+		t.Fatalf("stopping resume done=%t err=%v", done, err)
+	}
+	state, _, err = readMigrationRolloutState(cfg.StatePath)
+	if err != nil || state.Phase != migrationRolloutPhaseFence {
+		t.Fatalf("stopping resume phase=%q err=%v", state.Phase, err)
 	}
 }
 
@@ -303,5 +351,40 @@ func TestMigrationRolloutRejectsTamperedServingProof(t *testing.T) {
 	}
 	if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRolloutState) {
 		t.Fatalf("tampered proof err=%v", err)
+	}
+}
+
+func TestMigrationEvidenceDigestsRequireCanonicalSHA256(t *testing.T) {
+	valid := MigrationEvidenceDigests{
+		MetaQuiesce: strings.Repeat("a", 64),
+		AuthQuiesce: strings.Repeat("b", 64),
+		NativeDrain: strings.Repeat("c", 64),
+	}
+	if err := validateMigrationEvidenceDigests(valid); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name  string
+		value string
+	}{
+		{name: "short", value: "a"},
+		{name: "uppercase", value: strings.Repeat("B", 64)},
+		{name: "nonhex", value: strings.Repeat("g", 64)},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			candidate := valid
+			switch test.name {
+			case "short":
+				candidate.MetaQuiesce = test.value
+			case "uppercase":
+				candidate.AuthQuiesce = test.value
+			case "nonhex":
+				candidate.NativeDrain = test.value
+			}
+			if err := validateMigrationEvidenceDigests(candidate); !errors.Is(err, ErrMigrationRolloutProof) {
+				t.Fatalf("digest validation err=%v", err)
+			}
+		})
 	}
 }

@@ -16,10 +16,13 @@ directory sync. Its phases are:
 2. `fencing`: persist the intent and run the old-writer fence command.
 3. `starting`: re-run the bundle preflight, persist the intent, and start the
    target.
-4. `target_confirming`: require the confirm command to emit canonical v1 JSON
+4. `target_confirming`: require the confirm command to emit canonical v2 JSON
    on stdout with the rollout ID, Authority/native migration IDs, target engine
-   and version, a non-empty target identity, and `accepted_writes: 0`. Any
-   stderr, trailing bytes, unknown field, identity mismatch, or non-zero write
+   and version, a non-empty target identity, `accepted_writes: 0`, and
+   lowercase SHA-256 digests for Meta quiesce, Auth quiesce, and native/service
+   drain evidence. Each evidence record must be canonical and carry the same
+   rollout and bundle IDs before its digest is produced. Any stderr, trailing
+   bytes, unknown field, identity mismatch, missing digest, or non-zero write
    count is rejected. The bundle is preflighted again before `serving` is
    persisted.
 
@@ -28,7 +31,9 @@ current phase, both prepared migration IDs, and the destination engine/version.
 The operator must make every command idempotent for that ID. A successful exit
 code alone is never a target-serving authorization.
 
-`Rollback` is accepted only before `serving`. It persists
+`Rollback` is accepted only before `serving`. Its canonical v2 proof carries the
+same three evidence digests and additionally requires
+`target_serving: false`. It persists
 `rollback_in_progress`, then requires the rollback command to emit canonical
 rollback proof with matching IDs, `target_serving: false`, and
 `accepted_writes: 0`. Authority and native destinations are quarantined one at

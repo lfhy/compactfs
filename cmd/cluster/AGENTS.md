@@ -36,9 +36,10 @@
   它仍不证明旧 writer fence、客户端 quiesce 或 target 未接受应用写入，调用方必须由外部编排完成这些门禁。
 - `migration_rollout.go` 提供 durable operator-owned rollout coordinator：用 `utils.LockState` 持久化
   `prepared→stopping→fencing→starting→target_confirming→serving` 意图，外部 stop/fence/start/confirm
-  argv 在执行前先落盘，重启按同一 migration ID 重试。confirm 必须返回 canonical target proof（两套 migration ID、
-  目标 engine/version、`accepted_writes=0`），通过后再次执行 `ValidateMigrationBundle` 才发布 serving；rollback
-  仅接受未 serving 目标，并要求 canonical `target_serving=false`/`accepted_writes=0` proof，再逐目录核对 ID 后 quarantine。
+  argv 在执行前先落盘，重启按同一 migration ID 重试。confirm 必须返回 canonical v2 target proof（两套 migration ID、
+  目标 engine/version、`accepted_writes=0`、Meta/Auth quiesce 与 native/service drain 三个 SHA-256 evidence digest），
+  通过后再次执行 `ValidateMigrationBundle` 才发布 serving；rollback 仅接受未 serving 目标，并要求同样 evidence digest
+  加 `target_serving=false`/`accepted_writes=0` proof，再逐目录核对 ID 后 quarantine。stopping intent 可在命令返回后崩溃时安全重试；旧非 serving state 仍可继续，旧 serving proof fail closed。
   该包不使用进程内 mutex、不提供跨目录原子性，也不把同机 helper 测试扩展成跨物理机或掉电证据。详见
   [`docs/migration-rollout-controller-20261125.md`](../../docs/migration-rollout-controller-20261125.md)。
 - 只依赖顶级 `conf` 与公开协议/共识/工具包，不导入任何真实命令包或 `cmd/storage`。

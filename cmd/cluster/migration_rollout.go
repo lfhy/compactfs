@@ -30,9 +30,10 @@ const (
 	migrationRolloutVersion       = uint32(1)
 	migrationRolloutMaxBytes      = int64(64 << 10)
 	migrationProofFormat          = "compactfs-migration-target-proof"
-	migrationProofVersion         = uint32(1)
+	migrationProofVersion         = uint32(2)
 	migrationRollbackProofFormat  = "compactfs-migration-rollback-proof"
-	migrationRollbackProofVersion = uint32(1)
+	migrationRollbackProofVersion = uint32(2)
+	migrationEvidenceDigestBytes  = sha256.Size
 	migrationRolloutPhaseReady    = "prepared"
 	migrationRolloutPhaseStop     = "stopping"
 	migrationRolloutPhaseFence    = "fencing"
@@ -69,6 +70,17 @@ type MigrationRolloutConfig struct {
 	OperationTimeout              time.Duration
 }
 
+// MigrationEvidenceDigests binds the target proof to the three independently
+// produced drain/quiesce observations. The digests must be SHA-256 of the
+// canonical evidence records carrying the same rollout and bundle IDs; this
+// coordinator validates the binding shape, while the operator commands own
+// producing and retaining the evidence records.
+type MigrationEvidenceDigests struct {
+	MetaQuiesce string `json:"meta_quiesce_sha256"`
+	AuthQuiesce string `json:"auth_quiesce_sha256"`
+	NativeDrain string `json:"native_drain_sha256"`
+}
+
 // MigrationTargetProof is the canonical, operator-produced target-before-
 // write assertion. An exit code without this exact proof is insufficient.
 type MigrationTargetProof struct {
@@ -80,6 +92,7 @@ type MigrationTargetProof struct {
 	Destination          clusterauthority.MigrationEngine `json:"destination"`
 	AcceptedWrites       uint64                           `json:"accepted_writes"`
 	TargetIdentity       string                           `json:"target_identity"`
+	Evidence             MigrationEvidenceDigests         `json:"evidence"`
 }
 
 // MigrationRollbackProof is the canonical assertion required before prepared
@@ -96,6 +109,7 @@ type MigrationRollbackProof struct {
 	AcceptedWrites       uint64                           `json:"accepted_writes"`
 	TargetServing        bool                             `json:"target_serving"`
 	TargetIdentity       string                           `json:"target_identity"`
+	Evidence             MigrationEvidenceDigests         `json:"evidence"`
 }
 
 type migrationRolloutState struct {
@@ -223,6 +237,20 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		}
 		state.Phase = migrationRolloutPhaseStop
 		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
+			return false, err
+		}
+		if err := r.runCommand(ctx, state, r.cfg.StopCommand); err != nil {
+			return false, err
+		}
+		state.Phase = migrationRolloutPhaseFence
+		return false, writeMigrationRolloutState(r.cfg.StatePath, state)
+	case migrationRolloutPhaseStop:
+		// A crash after the stop command returned but before the next intent
+		// was persisted leaves this phase. Stop commands are required to be
+		// idempotent for the rollout ID, so retrying is the only safe way to
+		// establish the fence phase instead of treating the durable intent as
+		// an unknown state.
+		if _, err := r.validateBundleForState(state); err != nil {
 			return false, err
 		}
 		if err := r.runCommand(ctx, state, r.cfg.StopCommand); err != nil {
@@ -498,6 +526,9 @@ func validateMigrationTargetProof(proof MigrationTargetProof, state migrationRol
 		proof.Destination != state.Destination || proof.AcceptedWrites != 0 || strings.TrimSpace(proof.TargetIdentity) == "" {
 		return fmt.Errorf("%w: proof identity, destination or accepted_writes is invalid", ErrMigrationRolloutProof)
 	}
+	if err := validateMigrationEvidenceDigests(proof.Evidence); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -507,6 +538,25 @@ func validateMigrationRollbackProof(proof MigrationRollbackProof, state migratio
 		proof.NativeMigrationID != state.NativeMigrationID || proof.Destination != state.Destination ||
 		proof.AcceptedWrites != 0 || proof.TargetServing || strings.TrimSpace(proof.TargetIdentity) == "" {
 		return fmt.Errorf("%w: rollback proof identity, serving state or accepted_writes is invalid", ErrMigrationRolloutProof)
+	}
+	if err := validateMigrationEvidenceDigests(proof.Evidence); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validateMigrationEvidenceDigests(evidence MigrationEvidenceDigests) error {
+	for name, value := range map[string]string{
+		"meta_quiesce_sha256": evidence.MetaQuiesce,
+		"auth_quiesce_sha256": evidence.AuthQuiesce,
+		"native_drain_sha256": evidence.NativeDrain,
+	} {
+		if len(value) != migrationEvidenceDigestBytes*2 || strings.ToLower(value) != value {
+			return fmt.Errorf("%w: %s must be lowercase SHA-256", ErrMigrationRolloutProof, name)
+		}
+		if _, err := hex.DecodeString(value); err != nil {
+			return fmt.Errorf("%w: %s is not hexadecimal SHA-256", ErrMigrationRolloutProof, name)
+		}
 	}
 	return nil
 }
