@@ -1,3 +1,7 @@
+2026-11-25 current `7ae727a` full HashiCorp product netns/veth gate passed in 10.17s with three Meta and three Data
+processes. The private bridge/veth namespaces and product work root were owned by the test and cleaned up; this is
+same-host Linux evidence only and does not qualify cross-physical-host networking, power loss or production migration.
+
 2026-11-25 current `7ae727a` RPC frame-size smoke 运行于 `/srv/compactfs-xfs/disk4/compactfs-pprof-dai2hxe1`：
 33 stages、`success=true`、0 failure、12/12 profile，owned 进程清零；write-c1 66.959 ops/s、append-c1
 73.029、randomwrite-c2 83.983。该复测只绑定同宿主 loopback 和 disk4，不升级端到端性能、跨物理机或掉电资格。

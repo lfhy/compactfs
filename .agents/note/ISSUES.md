@@ -1,3 +1,6 @@
+2026-11-25 `7ae727a` 完整 HashiCorp 产品 netns/veth gate 通过 10.17s，三 Meta/三 Data 的多数派、少数派拒写、
+替代选主和追赶均通过并清理干净；该证据仍限同一宿主机 Linux，跨物理机网络、掉电和生产迁移未闭合。
+
 2026-11-25 `7ae727a` RPC frame-size disk4 smoke 33 stages/0 failure/12 profile，代表 write/append/randomwrite
 与旧 smoke 相邻但未证明端到端收益；主要瓶颈仍是 JSON decode、syscall、Raft/bbolt、native Sync/RF3。
 该优化没有改变确认边界，正式性能资格和跨物理机结论仍未闭合。

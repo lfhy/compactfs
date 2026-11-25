@@ -1,3 +1,7 @@
+2026-11-25 current `7ae727a` full HashiCorp product netns/veth gate passed in 10.17s with three Meta/three Data
+processes; majority/minority/replacement/catch-up checks and owned cleanup passed. This remains same-host Linux
+evidence and does not prove cross-physical-host networking, power loss or production migration.
+
 2026-11-25 [RPC frame-size smoke A/B](multiwriter-pprof-diagnostic-20261125.md)：`7ae727a` 在同一 disk4
 smoke 完成 33 阶段、0 failure、12/12 profile；`write-c1` 66.959 ops/s（旧 66.926），`append-c1`
 73.029（旧 72.346），`randomwrite-c2` 83.983（旧 84.580），只记无明显回退，不形成端到端性能资格。

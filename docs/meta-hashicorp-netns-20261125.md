@@ -1,5 +1,14 @@
 # Meta HashiCorp product netns/veth gate
 
+The current `7ae727a` product gate was rerun after the RPC frame-size change.
+Three Meta and three Data processes passed leader election, one-follower
+majority commit, two-follower minority rejection, replacement election and
+same-state catch-up in 10.17 seconds. The run used the isolated disk4 product
+root `/srv/compactfs-xfs/disk4/compactfs-hashicorp-netns-935275690`; the test
+owned namespaces and bridge were removed afterward. This remains same-host
+Linux evidence only and does not qualify cross-host networking, power loss or
+production migration.
+
 The current `07f882a` source was rerun with the Authority-only netns/veth gate
 after the pprof evidence documentation change. The normal run passed in 1.441
 seconds and the `CGO_ENABLED=1` race run passed in 2.502 seconds, both with an

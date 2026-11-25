@@ -1,5 +1,12 @@
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
+2026-11-25 current `7ae727a` full HashiCorp product netns/veth gate passed in
+10.17s: three Meta/three Data processes covered majority commit, minority
+write rejection, replacement election and same-state catch-up. The owned
+network namespaces, bridge and process state were cleaned up. This is still
+same-host Linux evidence only; it does not upgrade cross-physical-host,
+power-loss or production migration qualification.
+
 2026-11-25 `7ae727a` RPC frame-size 优化后的 disk4 smoke 仍为 33 阶段、0 failure、
 12/12 profile、owned 进程清零；`write-c1` 66.959 ops/s、`append-c1` 73.029、
 `randomwrite-c2` 83.983。与旧 smoke 单轮差异不作收益或资格结论；最终 marshal、

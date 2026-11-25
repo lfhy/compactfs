@@ -1,3 +1,7 @@
+2026-11-25 当前 `7ae727a` 完整 HashiCorp 产品 netns/veth 门禁通过 10.17s：三 Meta/三 Data，少数派拒写、
+替代选主和同 state 追赶均通过，owned namespace/bridge/process 清理干净。证据仍只绑定同机 Linux，
+不覆盖跨物理机、掉电或生产迁移。
+
 2026-11-25 `7ae727a` RPC frame-size smoke 复测完成：disk4 隔离目录 33 stages、0 failure、12/12 profile、
 owned 进程清零；write-c1 66.959 ops/s、append-c1 73.029、randomwrite-c2 83.983。与旧单轮差异只记无明显
 回退，不作端到端收益/性能资格结论；原始目录 `/srv/compactfs-xfs/disk4/compactfs-pprof-dai2hxe1`。

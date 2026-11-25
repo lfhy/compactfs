@@ -1,3 +1,6 @@
+2026-11-25 当前 HEAD 的完整产品 netns/veth gate 已复跑通过 10.17s；下一步仍是 native domain/Authority
+统一迁移 executor 和真实跨物理机端口隔离，不能把同机网络门禁升级为跨机或掉电资格。
+
 2026-11-25 RPC frame-size smoke 复测无明显回退但未形成收益资格；下一步仍需把时间花在逐操作
 Raft/bbolt/RF3/Sync 成本与 HashiCorp migration executor，不能以单轮 profile 替代正式 old/current。
 
