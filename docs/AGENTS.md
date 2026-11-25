@@ -1,3 +1,5 @@
+2026-11-26 Added [Authority entry-hash hot path](authority-entry-hash-hotpath-20261126.md): serialized weighted/HashiCorp apply reuses an already validated command hash and skips one duplicate payload JSON marshal; ordinary wrappers remain fail-closed and wire/commit boundaries are unchanged. The benchmark is a same-host local bbolt microbenchmark only.
+
 2026-11-26 Added [HashiCorp quarantine retry inventory binding](authority-hashicorp-quarantine-inventory-binding-20261126.md): partial rollback now compares existing quarantine member digests with the published inventory. Per-member publication remains non-atomic; this is local retry hardening only, not WAL/native conversion, cross-host, or power-loss evidence.
 
 2026-11-26 Added [Data transfer scratch-buffer pool](data-transfer-buffer-pool-20261126.md): Data server, forwarder, and maintenance verification reuse a bounded process-local 64 KiB copy buffer. Protocol, persistence, receipt, quorum, fencing, and cancellation semantics are unchanged; the A/B is a same-host microbenchmark only.

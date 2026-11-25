@@ -152,7 +152,7 @@ func (a *Authority) applyRaftLog(ctx context.Context, log *raft.Log) any {
 			Index: log.Index, Term: log.Term, Kind: kind, PayloadSHA256: payloadSHA,
 			Sequence: entry.Sequence, HeadHash: entry.Hash,
 		}
-		if err := a.applyRaftEntryTx(ctx, entry, decision, func(tx *bolt.Tx) error {
+		if err := a.applyRaftEntryTxValidated(ctx, entry, decision, func(tx *bolt.Tx) error {
 			return putRaftWatermark(tx, watermark)
 		}); err != nil {
 			return err
@@ -230,6 +230,17 @@ func (a *Authority) validateRaftEntry(e Entry) error {
 // command. The watermark hook runs in the same transaction as the
 // applied-prefix update.
 func (a *Authority) applyRaftEntryTx(ctx context.Context, e Entry, decision string, hook func(*bolt.Tx) error) error {
+	return a.applyRaftEntryTxInternal(ctx, e, decision, hook, false)
+}
+
+// applyRaftEntryTxValidated is the serialized FSM path after applyRaftLog has
+// validated the command identity. The ordinary wrapper remains checked for
+// direct callers and tests that provide an untrusted Entry.
+func (a *Authority) applyRaftEntryTxValidated(ctx context.Context, e Entry, decision string, hook func(*bolt.Tx) error) error {
+	return a.applyRaftEntryTxInternal(ctx, e, decision, hook, true)
+}
+
+func (a *Authority) applyRaftEntryTxInternal(ctx context.Context, e Entry, decision string, hook func(*bolt.Tx) error, hashValidated bool) error {
 	s := a.journalStatus()
 	if e.Sequence <= s.Last {
 		old, err := a.getEntry(e.Sequence)
@@ -244,7 +255,13 @@ func (a *Authority) applyRaftEntryTx(ctx context.Context, e Entry, decision stri
 		}
 	}
 	e.Decision = decision
-	committed, err := a.storeCommittedEntryWithStatus(e, s)
+	var committed Status
+	var err error
+	if hashValidated {
+		committed, err = a.storeCommittedEntryWithStatusValidated(e, s)
+	} else {
+		committed, err = a.storeCommittedEntryWithStatus(e, s)
+	}
 	if err != nil {
 		return err
 	}

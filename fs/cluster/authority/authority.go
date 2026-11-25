@@ -382,6 +382,18 @@ func (a *Authority) getEntry(seq uint64) (Entry, error) {
 	return e, err
 }
 func (a *Authority) storeEntry(e Entry) error {
+	return a.storeEntryInternal(e, false)
+}
+
+// storeEntryValidated is the internal apply path for an entry whose hash was
+// already checked by the caller. The ordinary storeEntry wrapper deliberately
+// keeps its own hash check for replication/recovery and other untrusted entry
+// sources.
+func (a *Authority) storeEntryValidated(e Entry) error {
+	return a.storeEntryInternal(e, true)
+}
+
+func (a *Authority) storeEntryInternal(e Entry, hashValidated bool) error {
 	s := a.journalStatus()
 	if e.Sequence == s.Last+1 {
 		if s.Last != s.Committed || e.Previous != s.HeadHash || e.Decision != "" {
@@ -401,7 +413,7 @@ func (a *Authority) storeEntry(e Entry) error {
 	} else {
 		return ErrSequence
 	}
-	if e.Hash != entryHash(e) || len(e.Payload) > a.cfg.MaxEntryBytes {
+	if (!hashValidated && e.Hash != entryHash(e)) || len(e.Payload) > a.cfg.MaxEntryBytes {
 		return ErrSequence
 	}
 	if e.Decision != "" {
@@ -445,6 +457,17 @@ func (a *Authority) storeCommittedEntry(e Entry) error {
 // copy for the following apply step. Callers outside that path use
 // storeCommittedEntry so they cannot accidentally reuse stale state.
 func (a *Authority) storeCommittedEntryWithStatus(e Entry, s Status) (Status, error) {
+	return a.storeCommittedEntryWithStatusInternal(e, s, false)
+}
+
+// storeCommittedEntryWithStatusValidated is used only after the serialized
+// apply caller has checked the command identity. Keeping the ordinary wrapper
+// checked protects direct recovery/administrative callers and package tests.
+func (a *Authority) storeCommittedEntryWithStatusValidated(e Entry, s Status) (Status, error) {
+	return a.storeCommittedEntryWithStatusInternal(e, s, true)
+}
+
+func (a *Authority) storeCommittedEntryWithStatusInternal(e Entry, s Status, hashValidated bool) (Status, error) {
 	if e.Decision != "commit" && e.Decision != "abort" {
 		return Status{}, ErrSequence
 	}
@@ -468,7 +491,7 @@ func (a *Authority) storeCommittedEntryWithStatus(e Entry, s Status) (Status, er
 	} else {
 		return Status{}, ErrSequence
 	}
-	if e.Hash != entryHash(e) || len(e.Payload) > a.cfg.MaxEntryBytes {
+	if (!hashValidated && e.Hash != entryHash(e)) || len(e.Payload) > a.cfg.MaxEntryBytes {
 		return Status{}, ErrSequence
 	}
 	s.Committed = e.Sequence

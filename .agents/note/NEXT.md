@@ -1,3 +1,5 @@
+2026-11-26 Authority entry-hash validated-store variant has focused normal/race tests, full test/vet/build, and a disk4 local bbolt benchmark; retain the benchmark as local diagnostic only. Keep all untrusted wrappers hash-checked and do not infer Raft/RF3/cross-host throughput.
+
 2026-11-26 `4fbd34c` Data transfer scratch-buffer pool passed data normal/race, full test/vet/build and a controlled disk4 local A/B; preserve the result as a same-host allocation microbenchmark only. Continue real Meta/Auth/native operator evidence and HashiCorp production cutover work; do not infer RF3 or cross-host throughput from this change.
 
 2026-11-26 Next: bind the passing same-host target-state rehearsal to real Meta/Auth/native operator stop/fence/start evidence where the environment permits; do not upgrade the disk4 loopback/race timings to cross-host, power-loss or production cutover claims.

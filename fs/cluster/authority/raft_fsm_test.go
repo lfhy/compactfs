@@ -278,6 +278,27 @@ func TestRaftFSMDuplicateAndIndexReuse(t *testing.T) {
 	}
 }
 
+func TestRaftFSMRejectsStaleHashBeforeValidatedStore(t *testing.T) {
+	a, _, _, hooks := openRaftFSMNode(t, t.TempDir())
+	log := raftFSMCommandLog(t, a, 1, 1, "alpha", "one")
+	entry, err := DecodeCommand(log.Data, a.cfg.MaxEntryBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry.Payload = []byte(`{"marker":1,"value":"tampered"}`)
+	log.Data, err = EncodeCommand(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raftFSMApply(t, hooks, log); !errors.Is(err, ErrDiverged) {
+		t.Fatalf("stale hash apply error = %v, want %v", err, ErrDiverged)
+	}
+	status := a.Status()
+	if status.Last != 0 || status.Committed != 0 || status.Applied != 0 {
+		t.Fatalf("stale hash changed authority state: %+v", status)
+	}
+}
+
 func TestRaftFSMConfigurationLogAdvancesOnlyTheWatermark(t *testing.T) {
 	a, alpha, _, hooks := openRaftFSMNode(t, t.TempDir())
 	if _, err := raftFSMApply(t, hooks, raftFSMCommandLog(t, a, 10, 2, "alpha", "one")); err != nil {

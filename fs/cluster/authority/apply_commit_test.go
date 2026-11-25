@@ -1,7 +1,9 @@
 package authority
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -141,5 +143,63 @@ func TestApplyCommittedRaftCommandRetriesAfterNativeFailure(t *testing.T) {
 	status = reopened.Status()
 	if retries != 1 || status.Last != entry.Sequence || status.Committed != entry.Sequence || status.Applied != entry.Sequence || status.Pending {
 		t.Fatalf("durable committed replay did not recover: retries=%d status=%+v", retries, status)
+	}
+}
+
+func TestApplyWeightedRejectsTamperedPayloadBeforeValidatedStore(t *testing.T) {
+	a := openApplyTestAuthority(t, t.TempDir())
+	_, entry := applyTestCommand(t, 1, []byte(`{"key":"before"}`))
+	entry.Payload = []byte(`{"key":"tampered"}`)
+	tampered, err := encodeLegacyCommand(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.applyWeighted(context.Background(), 1, 1, tampered); !errors.Is(err, ErrDiverged) {
+		t.Fatalf("tampered apply error = %v, want %v", err, ErrDiverged)
+	}
+	if status := a.Status(); status.Last != 0 || status.Committed != 0 || status.Applied != 0 {
+		t.Fatalf("tampered command changed authority state: %+v", status)
+	}
+}
+
+func TestValidatedCommittedStorePreservesCommitAndAbortWireBytes(t *testing.T) {
+	for _, decision := range []string{"commit", "abort"} {
+		t.Run(decision, func(t *testing.T) {
+			a := openApplyTestAuthority(t, t.TempDir())
+			entry := Entry{
+				Sequence: 1, Epoch: 1, Incarnation: "generation-1", Domain: "namespace",
+				Payload: []byte(`{"key":"wire"}`), Decision: decision,
+			}
+			entry.Hash = entryHash(entry)
+			if _, err := a.storeCommittedEntryWithStatusValidated(entry, a.journalStatus()); err != nil {
+				t.Fatal(err)
+			}
+			var got []byte
+			if err := a.db.View(func(tx *bolt.Tx) error {
+				raw := tx.Bucket(entriesBucket).Get(seqKey(entry.Sequence))
+				got = append([]byte(nil), raw...)
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			want, err := json.Marshal(entry)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(got, want) {
+				t.Fatalf("persisted %s entry bytes changed:\n got %s\nwant %s", decision, got, want)
+			}
+		})
+	}
+}
+
+func TestUnvalidatedCommittedStoreRejectsTamperedHash(t *testing.T) {
+	a := openApplyTestAuthority(t, t.TempDir())
+	entry := Entry{
+		Sequence: 1, Epoch: 1, Incarnation: "generation-1", Domain: "namespace",
+		Payload: []byte(`{"key":"wire"}`), Decision: "commit", Hash: "00000000000000000000000000000000",
+	}
+	if _, err := a.storeCommittedEntryWithStatus(entry, a.journalStatus()); !errors.Is(err, ErrSequence) {
+		t.Fatalf("tampered direct committed store error = %v, want %v", err, ErrSequence)
 	}
 }

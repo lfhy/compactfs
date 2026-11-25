@@ -440,3 +440,11 @@ Data HTTP PUT/GET、Forwarder 转发和 Maintenance `RegisterObject` 的 `io.Cop
 64 KiB scratch pool；pool 不保存对象引用或请求状态（backing array 可能暂存 scratch 字节），释放由 handler 的 `defer` 保证，不能影响
 descriptor-first、fsync、receipt、quorum、fencing 或取消边界。该步仅减少本机分配，详见
 [Data transfer scratch-buffer pool](../docs/data-transfer-buffer-pool-20261126.md)。
+Authority weighted/HashiCorp apply validates each decoded command hash once at
+the untrusted ingress, then uses a private validated journal-store variant to
+avoid a second full payload JSON marshal. The public/internal wrappers used by
+recovery and direct replication remain fail-closed. This does not alter
+canonical command bytes, entry hash input, replay, commit/abort, bbolt
+transactions, native Apply, quorum, or confirmation semantics; the local
+benchmark is diagnostic only. See
+[Authority entry-hash hot path](../docs/authority-entry-hash-hotpath-20261126.md).

@@ -1,3 +1,5 @@
+2026-11-26 Authority entry-hash A/B only compares checked versus already-validated local bbolt journal stores for 128 B/1 MiB payloads (the 64 MiB sub-benchmark is explicit one-shot). It does not qualify end-to-end Raft, RF3, cross-host or crash performance; ordinary untrusted wrappers remain checked.
+
 2026-11-26 `6e25b31` target-state rehearsal rerun passed on isolated disk4 (1.166s pure Go, 2.223s race), but it remains same-host loopback/mTLS evidence; Meta/Auth/native operator drain/fence, cross-host networking, power loss, native/WAL conversion and production default-engine cutover are unproven.
 
 2026-11-26 rollback retry now rejects an existing partial-quarantine member whose complete inventory record changed; it still cannot make per-member renames atomic, and post-completion external tampering is only detected on a later retry. Native/WAL conversion, operator drain/fence, cross-host networking and power-loss recovery remain unproven.

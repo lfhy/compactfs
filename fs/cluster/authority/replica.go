@@ -107,7 +107,7 @@ func (a *Authority) Exchange(ctx context.Context, r Request) (Response, error) {
 		if e.Decision != "" {
 			return Response{}, ErrSequence
 		}
-		if err := a.storeEntry(e); err != nil {
+		if err := a.storeEntryValidated(e); err != nil {
 			return Response{}, err
 		}
 	case "decide":
@@ -117,7 +117,7 @@ func (a *Authority) Exchange(ctx context.Context, r Request) (Response, error) {
 		if e.Sequence != s.Last {
 			return Response{}, ErrSequence
 		}
-		if err := a.storeEntry(e); err != nil {
+		if err := a.storeEntryValidated(e); err != nil {
 			return Response{}, err
 		}
 		finish, stop := context.WithTimeout(context.Background(), a.cfg.ReplicationTimeout)
