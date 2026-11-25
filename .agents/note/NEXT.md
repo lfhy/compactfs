@@ -2,6 +2,8 @@ old-singlewriter formal verifier 的动态 2×2 fixture 已加入全局状态恢
 
 RPC frame MAC 低分配优化已完成并有字节等价回归；后续仍需真实端到端 profiling/网络与 Raft 证据，不能把 microbenchmark 外推为正式性能资格。
 
+rollout 外部命令 process-group cancellation 已补齐并通过 Linux 普通/race 子孙进程回归；下一步仍是把真实 Meta/Auth/native operator stop/fence/start/rollback evidence 接入，不能将本机命令清理升级为生产切换资格。
+
 2026-11-26 placement Publish readback 热路径已完成代码、受控 A/B、placement 普通/race、全仓 test/vet/build；clean binary smoke 仍只按同机 loopback 正确性观察。不要把约 1.7% wall/4.1% allocations 的本地 RF3 HTTP 样本外推为端到端吞吐；继续处理真实 Meta/Auth/native operator evidence、HashiCorp 生产切换和跨物理机/掉电阻塞。
 
 Auth HashiCorp 同宿主 netns/veth gate 已补齐并普通/race 复跑；下一步把这份 Auth 网络证据与真实 Meta/Auth/native operator stop/fence/start/rollback evidence 绑定，继续保持跨物理机、掉电和生产切换未闭合的 fail-closed 标注。

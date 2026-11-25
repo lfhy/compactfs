@@ -11,6 +11,8 @@ proof 通过后先 quarantine HashiCorp target members，再处理 Authority/nat
 绑定 durable state，重启复用同一 starting/rollback intent 并拒绝 source 替换；API 仍是逐目录、无跨目录原子性，也
 不转换 WAL 或 native domain。详见 [rollout controller](../docs/migration-rollout-controller-20261125.md)。
 
+Linux 上 rollout 的五类外部命令在启动前各自建立 process group，context 取消会终止该 group，防止命令派生进程越过 lifecycle 超时；非 Linux 走 `os/exec` 默认取消。这只收紧本机命令生命周期，不生成 Meta/Auth/native drain、跨物理机或掉电证据，详见 [process-group cancellation](../docs/migration-rollout-process-group-20261126.md)。
+
 Rollout 的 target/rollback proof 还必须绑定 operator 写出的 Meta quiesce、Auth quiesce
 和 native drain 三个独立 bounded evidence 文件；协调器重新计算 SHA-256，缺失、替换或
 不匹配即 fail closed。该绑定不生成证据、不执行 native/WAL 转换，也不提供跨物理机或

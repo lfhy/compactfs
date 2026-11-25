@@ -95,6 +95,8 @@ migration.
 
 # docs：使用说明与实测证据
 
+2026-11-26 [Migration rollout process-group cancellation](migration-rollout-process-group-20261126.md)：Linux rollout 外部命令超时会终止自有 process group，并用真实子孙进程回归；不等同于服务 drain、跨节点 fence 或跨机/掉电资格。
+
 2026-11-26 [RPC frame MAC hot path](rpc-frame-mac-hotpath-20261126.md)：`frameMAC` 保持 `cpfs-rpc-v1` 字节协议并减少单帧分配；仅为本机受控 microbenchmark，不是端到端性能、Raft、RF3 或 fsync 资格。
 
 2026-11-26 [Auth HashiCorp network namespace gate](auth-hashicorp-netns-20261126.md)：三个真实 Auth 子进程在自有 bridge/veth/netns 中完成多数派、少数派拒写、替代选主和旧 state 追赶；这是同宿主 Linux 证据，不是跨物理机、掉电或生产切换资格。

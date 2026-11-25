@@ -612,6 +612,7 @@ func (r *MigrationRollout) runCommand(ctx context.Context, state migrationRollou
 	operation, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
 	defer cancel()
 	command := exec.CommandContext(operation, argv[0], argv[1:]...)
+	prepareMigrationRolloutCommand(command)
 	command.Env = append(os.Environ(), r.migrationRolloutEnvironment(state)...)
 	output := &migrationBoundedOutput{limit: 64 << 10}
 	command.Stdout, command.Stderr = output, output
@@ -625,6 +626,7 @@ func (r *MigrationRollout) runProofCommand(ctx context.Context, state migrationR
 	operation, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
 	defer cancel()
 	command := exec.CommandContext(operation, r.cfg.ConfirmCommand[0], r.cfg.ConfirmCommand[1:]...)
+	prepareMigrationRolloutCommand(command)
 	command.Env = append(os.Environ(), r.migrationRolloutEnvironment(state)...)
 	stdout := &migrationBoundedOutput{limit: 64 << 10}
 	stderr := &migrationBoundedOutput{limit: 64 << 10}
@@ -642,6 +644,7 @@ func (r *MigrationRollout) runRollbackProofCommand(ctx context.Context, state mi
 	operation, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
 	defer cancel()
 	command := exec.CommandContext(operation, r.cfg.RollbackCommand[0], r.cfg.RollbackCommand[1:]...)
+	prepareMigrationRolloutCommand(command)
 	command.Env = append(os.Environ(), r.migrationRolloutEnvironment(state)...)
 	stdout := &migrationBoundedOutput{limit: 64 << 10}
 	stderr := &migrationBoundedOutput{limit: 64 << 10}

@@ -4,6 +4,11 @@
 本包没有 CLI 命令、子命令注册或命令分派；实际命令分别在
 [server](../server/AGENTS.md)、[auth](../auth/AGENTS.md)、[gw](../gw/AGENTS.md)。
 
+2026-11-26 rollout 的 Linux 外部 stop/fence/start/confirm/rollback 命令各自进入独立
+process group；context 超时会杀整个 group，避免派生 helper 继续持有输出或执行生命周期动作。
+非 Linux 保持 `os/exec` 便携取消路径；该增强不替代 operator 的服务 drain/fence 证据，详见
+[rollout process-group cancellation](../../docs/migration-rollout-process-group-20261126.md)。
+
 2026-11-26 `MigrationRollout` 要求 Meta/Auth/native 三个独立 evidence 文件路径，并
 在 target/rollback proof 接受前重算 SHA-256；confirm/rollback command 通过显式环境变量
 写入文件，缺失/替换/摘要不符 fail closed。该绑定仍不替代真实 quiesce、跨节点 fence、
