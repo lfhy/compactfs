@@ -725,16 +725,12 @@ func publishNativeManifest(path string, manifest NativeMigrationManifest) error 
 
 func readNativeMigrationManifest(path string) (NativeMigrationManifest, error) {
 	var manifest NativeMigrationManifest
-	info, err := os.Lstat(path)
+	raw, err := readMigrationBoundedFile(path, nativeMigrationMaxBytes)
 	if err != nil {
-		return manifest, err
-	}
-	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() <= 0 || info.Size() > nativeMigrationMaxBytes {
-		return manifest, fmt.Errorf("%w: invalid native manifest file", ErrNativeMigration)
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return manifest, err
+		if errors.Is(err, os.ErrNotExist) {
+			return manifest, err
+		}
+		return manifest, fmt.Errorf("%w: invalid native manifest file: %v", ErrNativeMigration, err)
 	}
 	if err := rejectDuplicateNativeJSONKeys(raw); err != nil {
 		return manifest, fmt.Errorf("%w: %v", ErrNativeMigration, err)

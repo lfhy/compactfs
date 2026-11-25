@@ -1,3 +1,4 @@
+2026-11-26 Native migration manifest path binding is hardened locally; HashiCorp bootstrap marker/materializer copy and operator lifecycle semantics remain separate, with cross-host/power evidence open.
 2026-11-26 Durable rollout state path binding is hardened locally; native migration manifest and operator lifecycle semantics remain separate gaps, and this does not close cross-host/power evidence.
 2026-11-26 Source inventory digest no longer reopens the path after validation; remaining rollout/native manifest state readers still require equivalent stable-FD treatment. This is local path binding only and does not close production lifecycle or cross-host/power gaps.
 old-singlewriter formal verifier 的 2×2 fixture 现在在调用 `verify()` 前恢复默认 3×3 全局，修复测试状态污染风险；这不改变历史 3×3 报告的 `INCOMPLETE` 结论，也不提供新的性能结果。
