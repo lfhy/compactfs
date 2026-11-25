@@ -415,3 +415,4 @@ cross-host, power-loss, or production rollout proof. See
 `utils/hashicorpraft.LoadIdentity` 与 Authority target-state inventory 现在都使用有界稳定文件描述符读取 identity；Linux
 拒绝 final symlink 并在读取后复核尺寸，非 Linux 保留 `Lstat` fallback。该路径安全修复不改变 identity JSON 格式或
 HashiCorp WAL/启动语义，也不提供跨主机、掉电或生产 rollout 证据。
+`MigrationRollout` treats a HashiCorp rollback before any destination member/inventory publication as an empty target and closes the durable intent; any present member without its inventory remains fail-closed. This does not solve post-start Raft metadata changes, cross-directory atomicity, cross-host transfer, or power-loss recovery.

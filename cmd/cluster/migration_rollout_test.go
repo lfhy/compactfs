@@ -503,6 +503,54 @@ func TestMigrationRolloutTransfersHashiCorpTargetBeforeStartAndRollsBack(t *test
 	}
 }
 
+func TestMigrationRolloutRollbackBeforeHashiCorpTransferIsNoop(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	sourceInventory := cfg.HashiCorpTargetInventoryPath
+	sourceDirs := cfg.HashiCorpTargetStateDirectories
+	destinationRoot := filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-empty-destination")
+	destinationDirs := make(map[string]string, len(sourceDirs))
+	for node := range sourceDirs {
+		destinationDirs[node] = filepath.Join(destinationRoot, node)
+	}
+	cfg.HashiCorpTargetSourceInventoryPath = sourceInventory
+	cfg.HashiCorpTargetSourceStateDirectories = sourceDirs
+	cfg.HashiCorpTargetStateDirectories = destinationDirs
+	cfg.HashiCorpTargetInventoryPath = filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-empty-destination-inventory.json")
+	cfg.HashiCorpTargetQuarantineDirectory = filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-empty-quarantine")
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done, err := r.Step(t.Context()); err != nil || done {
+		t.Fatalf("initialize rollout done=%t err=%v", done, err)
+	}
+	if err := r.Rollback(t.Context()); err != nil {
+		t.Fatalf("rollback before transfer: %v", err)
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || state.Phase != migrationRolloutPhaseClosed {
+		t.Fatalf("rollback state=%+v exists=%t err=%v", state, exists, err)
+	}
+	if _, err := os.Stat(cfg.HashiCorpTargetInventoryPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("empty rollback unexpectedly published target inventory: %v", err)
+	}
+	if _, err := os.Stat(cfg.HashiCorpTargetQuarantineDirectory); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("empty rollback unexpectedly created target quarantine: %v", err)
+	}
+}
+
+func TestMigrationRolloutRollbackRejectsMemberWithoutHashiCorpInventory(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	cfg.HashiCorpTargetInventoryPath = filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-missing-inventory.json")
+	directory := cfg.HashiCorpTargetStateDirectories["target-a"]
+	if err := os.MkdirAll(directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&MigrationRollout{cfg: cfg}).rollbackHashiCorpTargetState(); !errors.Is(err, clusterauthority.ErrMigrationMismatch) {
+		t.Fatalf("member without inventory accepted: %v", err)
+	}
+}
+
 func TestMigrationRolloutRejectsChangedHashiCorpSourceInventoryOnResume(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	sourceInventory := cfg.HashiCorpTargetInventoryPath

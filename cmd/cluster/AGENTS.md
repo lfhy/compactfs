@@ -71,3 +71,4 @@ native/WAL 转换或跨物理机/掉电证据。详见 [evidence binding](../../
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/cluster ./cmd/server ./cmd/auth ./cmd/gw`；
 连接、取消、续租或共识组装变更追加这些受影响包的 race。
+2026-11-26 `MigrationRollout.rollbackHashiCorpTargetState` now safely no-ops when rollback happens before any HashiCorp destination member or inventory is published; a present member with a missing inventory remains fail-closed. This only fixes the pre-transfer rollback boundary and does not add post-start inventory refresh, cross-directory atomicity, cross-host, or power-loss evidence. See [empty target rollback](../../docs/migration-rollout-empty-target-rollback-20261126.md).

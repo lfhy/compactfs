@@ -488,3 +488,4 @@ coordination and cross-host/power evidence remain open.
 2026-11-26 Authority target/inventory evidence 与 HashiCorp identity marker
 的 stable-FD 绑定已完成；本步提交后下一步继续真实 target-member
 stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为生产切换资格。
+2026-11-26 Next: keep the post-start HashiCorp rollback inventory gap explicit; a future step must bind rollback proof to a post-run inventory without weakening accepted-writes/fencing checks. The current fix only covers no destination published.

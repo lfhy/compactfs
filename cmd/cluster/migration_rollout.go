@@ -582,6 +582,24 @@ func (r *MigrationRollout) rollbackHashiCorpTargetState() error {
 	if r.cfg.Destination.Engine != clusterauthority.EngineHashiCorpRaft {
 		return nil
 	}
+	// A stop or fence failure can leave rollback before the starting phase. In
+	// that case no destination inventory or member directory exists yet, so
+	// there is no HashiCorp state to quarantine. If even one member directory
+	// exists, keep the normal inventory validation and fail closed when its
+	// publication is missing or inconsistent.
+	if _, err := os.Lstat(r.cfg.HashiCorpTargetInventoryPath); errors.Is(err, os.ErrNotExist) {
+		for _, directory := range r.cfg.HashiCorpTargetStateDirectories {
+			if _, memberErr := os.Lstat(directory); memberErr == nil {
+				return clusterauthority.RollbackHashiCorpTargetStateMigration(r.cfg.HashiCorpTargetManifestPath,
+					r.cfg.HashiCorpTargetInventoryPath, r.cfg.HashiCorpTargetStateDirectories, r.cfg.HashiCorpTargetQuarantineDirectory)
+			} else if !errors.Is(memberErr, os.ErrNotExist) {
+				return memberErr
+			}
+		}
+		return nil
+	} else if err != nil {
+		return err
+	}
 	return clusterauthority.RollbackHashiCorpTargetStateMigration(r.cfg.HashiCorpTargetManifestPath,
 		r.cfg.HashiCorpTargetInventoryPath, r.cfg.HashiCorpTargetStateDirectories, r.cfg.HashiCorpTargetQuarantineDirectory)
 }

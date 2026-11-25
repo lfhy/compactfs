@@ -452,3 +452,4 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-26 HashiCorp identity marker 的 Linux stable-FD 读取已闭合 final-path replacement
 窗口；非 Linux 仍是 portable `Lstat` fallback。跨主机传输、掉电、operator drain/fence 与
 生产 rollout 语义仍需外部证据。
+2026-11-26 Pre-transfer HashiCorp rollback now handles an entirely empty destination safely and rejects a member-without-inventory partial state. Post-start Raft election metadata can still differ from the pre-start inventory, so rollback after opening a real target needs a separate post-run inventory/proof design.
