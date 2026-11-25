@@ -247,8 +247,137 @@ func writeFrame(ctx context.Context, conn *websocket.Conn, max int64, f rpcFrame
 func fitsFrame(max int64, f rpcFrame, clusterID, nodeID, connID string) bool {
 	f.Version, f.ClusterID, f.NodeID, f.ConnID = ProtocolVersion, clusterID, nodeID, connID
 	f.Sequence, f.Signature = math.MaxUint64, strings.Repeat("0", 64)
+	if size, ok := fastFrameSize(f); ok {
+		return int64(size) <= max
+	}
 	data, err := json.Marshal(f)
 	return err == nil && int64(len(data)) <= max
+}
+
+// fastFrameSize computes the exact encoding/json size for the common RPC
+// frame, whose authenticated identity and method strings are printable ASCII.
+// RawMessage payloads are already JSON and are embedded without another
+// escaping pass. Frames containing characters that encoding/json escapes use
+// the existing marshal path so the size guard remains conservative.
+func fastFrameSize(f rpcFrame) (int, bool) {
+	if len(f.Payload) != 0 {
+		if !json.Valid(f.Payload) || !compactJSONPayload(f.Payload) {
+			return 0, false
+		}
+	}
+	if !simpleJSONString(f.Type) || !simpleJSONString(f.ClusterID) || !simpleJSONString(f.NodeID) ||
+		!simpleJSONString(f.ConnID) || !simpleJSONString(f.AccessKeyID) || !simpleJSONString(f.SecurityToken) ||
+		!simpleJSONString(f.RequestID) || !simpleJSONString(f.Method) || !simpleJSONString(f.Signature) {
+		return 0, false
+	}
+	if f.Error != nil && (!simpleJSONString(f.Error.Code) || !simpleJSONString(f.Error.Message)) {
+		return 0, false
+	}
+	size := 1 // opening {
+	first := true
+	add := func(field string, value int) {
+		if !first {
+			size++
+		}
+		first = false
+		size += len(field) + value
+	}
+	add(`"version":`, decimalUintSize(uint64(f.Version)))
+	add(`"type":`, len(f.Type)+2)
+	if f.ClusterID != "" {
+		add(`"cluster_id":`, len(f.ClusterID)+2)
+	}
+	if f.NodeID != "" {
+		add(`"node_id":`, len(f.NodeID)+2)
+	}
+	if f.ConnID != "" {
+		add(`"conn_id":`, len(f.ConnID)+2)
+	}
+	if f.AccessKeyID != "" {
+		add(`"access_key_id":`, len(f.AccessKeyID)+2)
+	}
+	if f.SecurityToken != "" {
+		add(`"security_token":`, len(f.SecurityToken)+2)
+	}
+	add(`"seq":`, decimalUintSize(f.Sequence))
+	if f.RequestID != "" {
+		add(`"request_id":`, len(f.RequestID)+2)
+	}
+	if f.Method != "" {
+		add(`"method":`, len(f.Method)+2)
+	}
+	if f.Deadline != 0 {
+		add(`"deadline":`, decimalIntSize(f.Deadline))
+	}
+	if len(f.Payload) != 0 {
+		add(`"payload":`, len(f.Payload))
+	}
+	if f.Error != nil {
+		errorSize := 1 + len(`"code":`) + len(f.Error.Code) + 2 + len(`,"message":`) + len(f.Error.Message) + 2 + 1
+		add(`"error":`, errorSize)
+	}
+	if f.Signature != "" {
+		add(`"signature":`, len(f.Signature)+2)
+	}
+	return size + 1, true // closing }
+}
+
+// compactJSONPayload reports whether encoding/json can embed a RawMessage
+// without changing its length. The standard encoder removes insignificant
+// whitespace and HTML-escapes selected characters inside strings; any such
+// input takes the conservative marshal path above. The fast path is therefore
+// exact rather than merely an upper bound that could reject a fitting frame.
+func compactJSONPayload(payload []byte) bool {
+	inString, escaped := false, false
+	for _, c := range payload {
+		if inString {
+			if escaped {
+				escaped = false
+				continue
+			}
+			switch c {
+			case '\\':
+				escaped = true
+			case '"':
+				inString = false
+			case '<', '>', '&':
+				return false
+			}
+			if c >= 0x80 {
+				return false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inString = true
+		case ' ', '\t', '\r', '\n', '<', '>', '&':
+			return false
+		}
+		if c >= 0x80 {
+			return false
+		}
+	}
+	return !inString && !escaped
+}
+
+func simpleJSONString(value string) bool {
+	for i := 0; i < len(value); i++ {
+		if value[i] < 0x20 || value[i] > 0x7e || value[i] == '"' || value[i] == '\\' || value[i] == '<' || value[i] == '>' || value[i] == '&' {
+			return false
+		}
+	}
+	return true
+}
+
+func decimalUintSize(value uint64) int {
+	var buf [20]byte
+	return len(strconv.AppendUint(buf[:0], value, 10))
+}
+
+func decimalIntSize(value int64) int {
+	var buf [20]byte
+	return len(strconv.AppendInt(buf[:0], value, 10))
 }
 
 func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn) {

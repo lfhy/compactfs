@@ -1,3 +1,7 @@
+2026-11-25 RPC frame size 优化只减少入队前重复 JSON 预检，不能降低最终 marshal、
+HMAC、网络、Raft/bbolt、native Sync 或 RF3 确认成本；当前只有微基准和 cluster
+回归，尚无真实端到端吞吐资格。特殊转义字段回退标准库，协议兼容边界待 disk4 A/B。
+
 2026-11-25 current netns boundary
 
 `07f882a` Authority-only HashiCorp netns/veth gate 在 disk4 隔离根通过普通

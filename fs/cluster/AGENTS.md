@@ -15,7 +15,9 @@
 | [data](data/AGENTS.md) | 不可变对象HTTP流、完整性校验、签名回执与有界转发 |
 | [gateway](gateway/AGENTS.md) | 对等发现、服务租约与HTTP/WS路由 |
 
-- `rpc.go` 使用标准 HTTP listener 和 WebSocket 提供有界控制 RPC；文件 body 不放入控制消息。
+- `rpc.go` 使用标准 HTTP listener 和 WebSocket 提供有界控制 RPC；文件 body 不放入控制消息。常见可打印 ASCII
+  帧的 `fitsFrame` 只做无分配精确 JSON 长度计算，特殊转义字段回退 `encoding/json` 并校验 RawMessage；最终
+  writer 仍执行标准 marshal、HMAC 签票和资源上限检查，不能把预检优化当作确认或安全边界变化。
 - 调用者拥有 listener/HTTP server；RPCServer.Close 显式取消并关闭升级连接，HTTP Shutdown 不负责它们。
 - RPCClient 拥有升级连接、读写循环和待处理请求；Close 等待其循环退出。Handler 必须响应 context 取消，取消不能回滚已持久化操作。
 - 长期身份 key 与各节点 token/临时 secret/receipt 用途 key 隔离。STS 仅转换调用方已批准的 grant，不解释文件 ACL，也不提供独立持久性或选主。

@@ -79,6 +79,44 @@ func TestRPCConcurrentMatchingAndTypedErrors(t *testing.T) {
 	}
 }
 
+func TestRPCFastFrameSizeMatchesJSON(t *testing.T) {
+	frames := []rpcFrame{
+		{Version: ProtocolVersion, Type: "request", ClusterID: "cluster", NodeID: "meta", ConnID: "conn", Sequence: 17, RequestID: "42", Method: "authority.exchange", Deadline: 123456789, Payload: json.RawMessage(`{"operation":"status"}`), Signature: strings.Repeat("0", 64)},
+		{Version: ProtocolVersion, Type: "response", ClusterID: "cluster", NodeID: "meta", ConnID: "conn", Sequence: 18, RequestID: "43", Payload: json.RawMessage(`null`), Error: Error(CodeInternal, "failed"), Signature: strings.Repeat("0", 64)},
+		{Version: ProtocolVersion, Type: "hello", ClusterID: "cluster", NodeID: "meta", ConnID: "conn"},
+	}
+	for _, frame := range frames {
+		got, ok := fastFrameSize(frame)
+		if !ok {
+			t.Fatalf("common frame rejected by fast path: %+v", frame)
+		}
+		wantBytes, err := json.Marshal(frame)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != len(wantBytes) {
+			t.Fatalf("frame size=%d, JSON size=%d: %s", got, len(wantBytes), wantBytes)
+		}
+	}
+	escaped := frames[0]
+	escaped.Method = "method<escaped>"
+	if _, ok := fastFrameSize(escaped); ok {
+		t.Fatal("escaped frame unexpectedly used fast path")
+	}
+	invalid := frames[0]
+	invalid.Payload = json.RawMessage(`{"invalid"`)
+	if _, ok := fastFrameSize(invalid); ok {
+		t.Fatal("invalid payload unexpectedly used fast path")
+	}
+	for _, payload := range []string{` {"x":1} `, `{"x":"a<b"}`, `{"x":"é"}`} {
+		withPayload := frames[0]
+		withPayload.Payload = json.RawMessage(payload)
+		if _, ok := fastFrameSize(withPayload); ok {
+			t.Fatalf("non-compact or escaped payload unexpectedly used fast path: %s", payload)
+		}
+	}
+}
+
 func TestRPCCancelReleasesHandlerAndConnectionSurvives(t *testing.T) {
 	started, stopped := make(chan struct{}), make(chan struct{})
 	_, _, client := rpcFixture(t, func(ctx context.Context, _ Principal, method string, _ json.RawMessage) (any, error) {

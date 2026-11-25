@@ -1,5 +1,10 @@
 # 架构与依赖
 
+RPC 控制帧的 `fitsFrame` 对常见可打印 ASCII 字段只计算与 `encoding/json`
+一致的精确长度，避免请求/响应入队前的重复 marshal；包含转义字符或非法
+RawMessage 时回退标准库。最终 writer 仍重新 marshal、签名和写入，协议字段、
+资源上限与认证边界不变。该优化只有微基准证据，没有端到端资格结论。
+
 Auth migration fence 在 `cmd/auth` 通过 `Server.Quiesce` 持有本地 catalog mutation barrier，并把版本化 Auth generation/sequence proof 交给 `AdminMigrationHandlerWithQuiesce`；Authority 仍执行 quorum barrier 和 registered native watermark 校验。Auth proof 只描述当前进程，不扩大为完整 Meta/Auth、跨物理机或掉电切换证据，clear/status 在 Auth 退休后仍可达。
 
 `Server.Quiesce` 在 Gate 复核后按 `mutationMu → applyMu` 排空并持有 Apply barrier 到 callback 返回；`Apply` 与 `Close` 使用同一锁序，避免正在持久化的记录推进 callback 内的 `QuiesceProof.Sequence`。拿到 apply barrier 后再次检查取消，proof 仍不扩大为跨节点或掉电证据。

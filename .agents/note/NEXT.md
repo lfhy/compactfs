@@ -1,3 +1,7 @@
+2026-11-25 RPC `fitsFrame` 重复 marshal 已去除并完成 cluster 普通/race 回归；
+下一步需在 disk4 隔离真实 Meta/Data 参数下复跑同条件 A/B，确认 wall/CPU/错误率
+变化后再决定是否保留结论。最终发送 marshal、HMAC、quorum、Sync、RF3 不得删除。
+
 2026-11-25 follow-up
 
 当前 HEAD `07f882a` 的 Authority-only netns/veth gate 已完成普通与 race 复跑

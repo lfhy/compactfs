@@ -1,3 +1,7 @@
+2026-11-25 [RPC frame size hot path](rpc-frame-size-hotpath-20261125.md)：`fs/cluster/rpc.go` 对常见可打印 ASCII
+帧用无分配精确长度计算替代重复 `json.Marshal` 预检，特殊转义字符串回退标准库且先校验 RawMessage；
+最终写帧、签票、资源上限和持久/共识边界不变。该微基准不是端到端性能资格。
+
 2026-11-25 [Migration rollout recovery](migration-rollout-controller-20261125.md)：`Step` 现在会在重启后恢复持久的
 `rollback_in_progress` intent，重放幂等 rollback proof，逐目录补齐 quarantine，两个目标都完成后才发布
 `rolled_back`；该修复只收紧本地 durable 状态机，不提供跨目录原子性、跨物理机或掉电保证。

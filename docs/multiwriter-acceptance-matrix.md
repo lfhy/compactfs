@@ -1,5 +1,10 @@
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
+2026-11-25 `fs/cluster/rpc.go` 的 `fitsFrame` 对常见 RPC 帧消除入队前重复
+JSON marshal（约 360ns/0 alloc 对比 1.08us/502B/2 alloc 微基准），特殊
+转义与非法 RawMessage 回退标准库。该步保持最终 marshal/HMAC/消息上限和
+所有持久、quorum、RF3 边界，仅记录诊断优化，不升级端到端性能资格。
+
 2026-11-25 current `07f882a` Authority-only HashiCorp netns/veth gate passed
 again in 1.441s (`CGO_ENABLED=0`) and 2.502s under `-race` (`CGO_ENABLED=1`),
 with temporary state rooted on disk4 and owned namespaces/bridge cleaned up.

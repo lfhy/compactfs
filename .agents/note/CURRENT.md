@@ -1,3 +1,8 @@
+2026-11-25 RPC frame size 热路径已优化：常见可打印 ASCII 控制帧的 `fitsFrame`
+用无分配精确长度计算跳过入队前重复 `json.Marshal`，转义字段/非法 RawMessage
+回退标准库；微基准约 360ns/0 alloc 对比 1.08us/502B/2 alloc。最终 writer
+仍 marshal、HMAC、限流和持久/共识边界不变，不能把微基准写成端到端性能 PASS。
+
 2026-11-25 current `07f882a` Authority-only HashiCorp netns/veth gate 已重跑：
 disk4 隔离根下普通 `CGO_ENABLED=0` 通过 1.441s，`CGO_ENABLED=1 -race`
 通过 2.502s；测试自有 namespace、bridge 和临时状态均已清理，父 harness

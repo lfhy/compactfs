@@ -1,3 +1,5 @@
+2026-11-25 RPC frame size hot path：`fs/cluster/rpc.go` 的 `fitsFrame` 对常见可打印 ASCII 身份/方法字段做无分配精确 JSON 长度计算，避免入队前重复 `json.Marshal`；转义字段与非法 `RawMessage` 回退标准库，writer 的最终 marshal、HMAC、序号和资源上限保持不变。微基准约 360ns/0 alloc 对比 1.08µs/502B/2 alloc，仅是热路径诊断，不是端到端吞吐资格。详见 [`rpc-frame-size-hotpath`](../docs/rpc-frame-size-hotpath-20261125.md)。
+
 2026-11-25 current `7830a00` reran the Authority-only HashiCorp netns gate
 (1.457s) and the real Meta/Data product netns gate (10.049s) with an isolated
 disk4 work root. This remains same-host Linux network evidence and did not
