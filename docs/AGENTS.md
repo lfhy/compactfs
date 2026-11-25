@@ -1,3 +1,7 @@
+2026-11-26 [Request signature text hot path](request-mac-text-hotpath-20261126.md)：保持
+长度前缀/HMAC 字节兼容，减少 requestMAC 的分配；微基准只绑定本机认证 CPU，不是
+端到端吞吐资格。
+
 2026-11-26 [Multi-Writer smoke](multiwriter-smoke-20261126.md)：`815dde1` 在 disk4
 隔离目录完成 33 stages、`success=true`、0 failures，owned cleanup 清零；这是单宿主
 loopback 的正确性/无回归样本，不是正式吞吐、跨物理机、掉电或生产资格。

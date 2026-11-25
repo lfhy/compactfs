@@ -357,7 +357,7 @@ func (a *Authority) VerifyRequest(req *http.Request, targetNodeID, operation str
 }
 
 func requestMAC(secret string, req *http.Request, scope RequestScope) []byte {
-	return macFields(secret, "cpfs-data-request-v1", []byte(req.Method), []byte(req.Header.Get(HeaderAccessKey)), []byte(req.Header.Get(HeaderSecurityToken)), []byte(scope.TargetNodeID), []byte(scope.Operation), []byte(scope.Object.ID), []byte(strconv.FormatInt(scope.Object.Size, 10)), []byte(scope.Object.Hash), []byte(scope.RequestID))
+	return macTextFields(secret, "cpfs-data-request-v1", req.Method, req.Header.Get(HeaderAccessKey), req.Header.Get(HeaderSecurityToken), scope.TargetNodeID, scope.Operation, scope.Object.ID, strconv.FormatInt(scope.Object.Size, 10), scope.Object.Hash, scope.RequestID)
 }
 
 func macFields(secret, label string, fields ...[]byte) []byte {
@@ -367,6 +367,34 @@ func macFields(secret, label string, fields ...[]byte) []byte {
 		writeField(mac, field)
 	}
 	return mac.Sum(nil)
+}
+
+// macTextFields preserves macFields' length-prefixed wire format while
+// avoiding a temporary []byte conversion for every string field. Request
+// authentication carries only text fields and is exercised for every object
+// operation, so one assembled input buffer is cheaper than many short-lived
+// conversions. The HMAC and field ordering remain unchanged.
+func macTextFields(secret, label string, fields ...string) []byte {
+	size := 8 + len(label)
+	for _, field := range fields {
+		size += 8 + len(field)
+	}
+	input := make([]byte, size)
+	offset := 0
+	offset = appendTextField(input, offset, label)
+	for _, field := range fields {
+		offset = appendTextField(input, offset, field)
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write(input)
+	return mac.Sum(nil)
+}
+
+func appendTextField(dst []byte, offset int, field string) int {
+	binary.BigEndian.PutUint64(dst[offset:offset+8], uint64(len(field)))
+	offset += 8
+	offset += copy(dst[offset:], field)
+	return offset
 }
 
 func writeField(w hash.Hash, data []byte) {

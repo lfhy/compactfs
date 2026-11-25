@@ -1,3 +1,7 @@
+2026-11-26 requestMAC text buffer 的微基准改善仅覆盖本机签票 CPU；`VerifyCredentials` 的 JSON/HMAC/Grant 校验和
+Data `Syscall6`/native Sync、Meta quorum/bbolt 仍是主要成本，尚无端到端性能资格。协议字节等价性和全仓门禁完成前
+不得宣称收益。
+
 2026-11-26 `815dde1` disk4 smoke 真实跑完 33 stages、0 failures，但只有单宿主 loopback 一轮，不能与旧提交构成
 正式 before/after，不能解释为端到端性能 PASS；report/summary 只保留在 disk4。跨物理机网络、掉电、HashiCorp
 三成员 native/WAL target-state executor 和旧/current 正式对比仍未完成。

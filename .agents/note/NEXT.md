@@ -1,3 +1,6 @@
+2026-11-26 requestMAC text buffer 已完成实现和等价性测试；下一步跑 cluster 普通/race 与全仓 test/vet/build，确认
+无协议回归后提交。该步只降低认证分配，不能改变 HMAC、token expiry、fencing、quorum、native Sync 或 RF3 边界。
+
 2026-11-26 disk4 smoke 已完成且清理干净；下一步不要把单轮 33-stage loopback wall time 当成性能收益。继续审查
 逐操作 Raft/quorum、bbolt/native Sync、RF3 成本；任何优化都必须保留确认即持久、fencing、native watermark
 和 RF3 语义，并用同参数 before/after 或受控微基准证明。HashiCorp rollout 的真实三成员 target-state/native

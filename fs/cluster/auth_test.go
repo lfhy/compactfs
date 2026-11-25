@@ -70,6 +70,19 @@ func TestCredentialsNodeScopeAndRequestTampering(t *testing.T) {
 	}
 }
 
+func TestMacTextFieldsMatchesByteFields(t *testing.T) {
+	fields := []string{"", "ascii", "含有 UTF-8", "末尾"}
+	bytesFields := make([][]byte, len(fields))
+	for i, field := range fields {
+		bytesFields[i] = []byte(field)
+	}
+	got := macTextFields("secret", "label", fields...)
+	want := macFields("secret", "label", bytesFields...)
+	if string(got) != string(want) {
+		t.Fatalf("text MAC encoding changed: got %x want %x", got, want)
+	}
+}
+
 func TestCredentialsExpirationEpochAndTokenForgery(t *testing.T) {
 	a, keys := testAuthority(t)
 	grant := testGrant()

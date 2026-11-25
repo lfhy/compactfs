@@ -1,3 +1,7 @@
+2026-11-26 `requestMAC` 已改为一次长度前缀 text buffer；原始 HMAC 字节格式未变。临时微基准约
+1.814–1.819µs/792B/27 alloc 降至 1.287–1.293µs/768B/8 alloc；`VerifyRequest` 约 13.0µs/73 alloc
+降至 12.35µs/54 alloc。仅为本机认证 CPU 微基准，需完成普通/race、全仓门禁后再提交，不能外推 RF3/quorum/Sync。
+
 2026-11-26 current `815dde1` 的 disk4 smoke 已真实完成：33 stages、`success=true`、0 failures，owned cleanup
 `still_running_owned=[]`；report/summary SHA 为 `8b55a58c…8457b` / `b25b5fdf…ba34`。seed-smoke-data
 12.883s、write-c1 14.883s、write-c2 13.382s、append-c1 13.882s、append-c2 14.133s。该轮只绑定单宿主
