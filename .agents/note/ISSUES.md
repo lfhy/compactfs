@@ -1,3 +1,5 @@
+2026-11-25 Authority 已有 `authority-migration-fence-v1` durable target-side gate：重启、新 term 和不同 migration ID 都 fail closed，clear 需 exact ID+quorum barrier；测试覆盖 HashiCorp restart、canonical tamper 与 weighted activation。它尚未接 authenticated Meta/Auth Files.Quiesce、native domain watermark/proof、旧 writer 外部 fence 或统一 stop/fence/start，因此生产切换、跨物理机网络和掉电仍未闭合。
+
 2026-11-25 `121d3d2` apply snapshot reuse fresh disk4 A/B 两侧 33 阶段成功、0 failure、owned 进程清零，
 write/randomwrite/append 差异在单轮噪声内；仅证明无回归。逐操作 quorum/RF3/sync 仍是慢点，不能用
 该结果宣称性能 PASS。

@@ -1,5 +1,10 @@
 # docs：使用说明与实测证据
 
+2026-11-25 [Authority durable migration fence](authority-migration-fence-20261125.md) 记录 target-side
+Authority 的版本化 bbolt fence、精确 stable cut 绑定、重启/新 term fail-closed 和显式 clear 语义。
+它只覆盖 Authority admission primitive 与本机回归；authenticated quiesce、native proof、跨节点生产切换
+仍未闭合，不能把该文档当作迁移资格。
+
 2026-11-25 [HashiCorp migration target bootstrap](authority-hashicorp-migration-bootstrap-20261125.md)
 修复非空 Authority migration target 因缺少 `<authority>/hashicorp/raft.db` 被启动门禁拒绝的问题：只有
 完整匹配 manifest/stamp、稳定 source cut 且尚未出现 HashiCorp 状态目录时才允许首次静态组 bootstrap；半成品、

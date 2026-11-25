@@ -1,5 +1,12 @@
 # authority：Meta/Auth共用应用WAL与准入门禁
 
+2026-11-25 durable migration fence：新增版本化 `authority-migration-fence-v1` bucket 和
+`InstallMigrationFence`/`ClearMigrationFence`。fence 绑定 migration IDs、目标 engine 和稳定 source cut；安装
+与 inactive state 同一 bbolt transaction 持久化，weighted/HashiCorp activation 在每个 term 的 callback 前后
+检查 fence，重启不会自动重新开放 `Check`、`ViewBarrier` 或写入。只有 exact migration ID 加 quorum read
+barrier 才能 clear；无 TTL/进程重启旁路。它是 target-side Authority primitive，尚未接 authenticated
+Meta/Auth quiesce、native domain proof 或跨节点 rollout。见 [durable migration fence](../../../docs/authority-migration-fence-20261125.md)。
+
 2026-11-25 HashiCorp migration bootstrap：`ExecuteAuthorityMigration` 产出的非空稳定
 `authority.db` 没有可复制的目标 Raft WAL；`StartHashiCorpRaft` 仅在目标 marker、canonical
 manifest、migration stamp 和 `Last==Committed==Applied` 完整匹配且 `<authority>/hashicorp/` 尚不存在时

@@ -655,3 +655,36 @@ func TestWeightedAuthorityNormalApplyGapKeepsActivationAndBlocksReads(t *testing
 		t.Fatal("successful native Apply forced a cache restart")
 	}
 }
+
+func TestWeightedAuthorityMigrationFenceStopsReactivationUntilClear(t *testing.T) {
+	f := newWeightedAuthorityCluster(t, true)
+	leader := f.leader("a", "b", "c")
+	s := leader.authority.Status()
+	fence := cm.MigrationFence{
+		Format: "compactfs-authority-migration-fence", FormatVersion: 1,
+		MigrationID: "11111111111111111111111111111111", AuthorityMigrationID: "22222222222222222222222222222222", NativeMigrationID: "33333333333333333333333333333333",
+		Destination: cm.MigrationEngine{Engine: cm.EngineWeightedRaft, Version: cm.EngineVersionV1},
+		Source: cm.MigrationCut{Engine: cm.EngineWeightedRaft, EngineVersion: cm.EngineVersionV1,
+			ClusterID: s.ClusterID, NodeID: s.NodeID, Incarnation: s.Incarnation, Epoch: s.Epoch,
+			Last: s.Last, Committed: s.Committed, Applied: s.Applied, HeadHash: s.HeadHash},
+	}
+	if err := leader.authority.InstallMigrationFence(context.Background(), fence); err != nil {
+		t.Fatal(err)
+	}
+	activation := leader.authority.Status().Activation
+	awaitWeightedAuthority(t, func() bool { return !leader.authority.Status().Active })
+	time.Sleep(350 * time.Millisecond)
+	if status := leader.authority.Status(); status.Active || status.Activation != activation {
+		t.Fatalf("weighted runtime reactivated while migration fence was durable: %+v", status)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	if err := leader.authority.Check(ctx); !errors.Is(err, cm.ErrMigrationFenced) {
+		cancel()
+		t.Fatalf("fenced weighted check err=%v", err)
+	}
+	cancel()
+	if err := leader.authority.ClearMigrationFence(context.Background(), fence.MigrationID); err != nil {
+		t.Fatal(err)
+	}
+	awaitWeightedAuthority(t, func() bool { return leader.authority.Status().Active })
+}

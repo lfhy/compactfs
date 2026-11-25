@@ -1,0 +1,251 @@
+package authority
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	bolt "go.etcd.io/bbolt"
+)
+
+const (
+	migrationFenceFormat  = "compactfs-authority-migration-fence"
+	migrationFenceVersion = uint32(1)
+)
+
+var (
+	migrationFenceKey = []byte("active")
+	// ErrMigrationFenced is returned after an operator has durably stopped this
+	// Authority for a migration cut. It remains effective across process
+	// restart until ClearMigrationFence is called with the same migration ID.
+	ErrMigrationFenced = errors.New("authority migration fence is active")
+)
+
+// MigrationFence is a durable, operator-owned write/readiness fence. Source
+// identifies the stable cut being handed to the target; Destination identifies
+// the engine that owns the target after the cut. The IDs are bound into the
+// record so a stale proof cannot be reused for another rollout.
+type MigrationFence struct {
+	Format               string          `json:"format"`
+	FormatVersion        uint32          `json:"format_version"`
+	MigrationID          string          `json:"migration_id"`
+	AuthorityMigrationID string          `json:"authority_migration_id"`
+	NativeMigrationID    string          `json:"native_migration_id"`
+	Destination          MigrationEngine `json:"destination"`
+	Source               MigrationCut    `json:"source"`
+}
+
+func (f MigrationFence) validate() error {
+	if f.Format != migrationFenceFormat || f.FormatVersion != migrationFenceVersion {
+		return fmt.Errorf("%w: unsupported migration fence format", ErrMigrationMismatch)
+	}
+	if !migrationIDPattern.MatchString(f.MigrationID) || !migrationIDPattern.MatchString(f.AuthorityMigrationID) || !migrationIDPattern.MatchString(f.NativeMigrationID) {
+		return fmt.Errorf("%w: invalid migration fence identity", ErrMigrationMismatch)
+	}
+	if err := validatePlayableEngine(consensusEngine{ID: f.Destination.Engine, Version: f.Destination.Version}); err != nil {
+		return err
+	}
+	if err := validateMigrationCut(f.Source); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validateMigrationCut(cut MigrationCut) error {
+	if err := validatePlayableEngine(consensusEngine{ID: cut.Engine, Version: cut.EngineVersion}); err != nil {
+		return err
+	}
+	if cut.ClusterID == "" || cut.NodeID == "" || cut.Incarnation == "" || cut.Epoch == 0 {
+		return fmt.Errorf("%w: incomplete migration fence source identity", ErrMigrationMismatch)
+	}
+	if cut.Applied > cut.Committed || cut.Committed > cut.Last || cut.Applied != cut.Committed || cut.Committed != cut.Last {
+		return fmt.Errorf("%w: migration fence source cut is not stable", ErrMigrationMismatch)
+	}
+	if cut.Last == 0 {
+		if cut.HeadHash != "" {
+			return fmt.Errorf("%w: empty migration fence source cut has a head hash", ErrMigrationMismatch)
+		}
+	} else if !isMigrationHeadHash(cut.HeadHash) {
+		return fmt.Errorf("%w: migration fence source cut has an invalid head hash", ErrMigrationMismatch)
+	}
+	return nil
+}
+
+func migrationFenceForCut(f MigrationFence, status Status) bool {
+	return f.Source.ClusterID == status.ClusterID && f.Source.NodeID == status.NodeID &&
+		f.Source.Incarnation == status.Incarnation && f.Source.Epoch == status.Epoch &&
+		f.Source.Last == status.Last && f.Source.Committed == status.Committed &&
+		f.Source.Applied == status.Applied && f.Source.HeadHash == status.HeadHash
+}
+
+func (a *Authority) migrationFenceSnapshot() (MigrationFence, bool) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if a.migrationFence == nil {
+		return MigrationFence{}, false
+	}
+	return *a.migrationFence, true
+}
+
+// MigrationFence returns the durable fence currently loaded by this process.
+// It does not perform a consensus read barrier; callers that need a linearized
+// cut must use InstallMigrationFence or ViewBarrier first.
+func (a *Authority) MigrationFence() (MigrationFence, bool) {
+	return a.migrationFenceSnapshot()
+}
+
+func (a *Authority) migrationFenced() bool {
+	a.mu.RLock()
+	fenced := a.migrationFence != nil
+	a.mu.RUnlock()
+	return fenced
+}
+
+// InstallMigrationFence drains the Authority gate, verifies the exact stable
+// source cut, durably records the fence and disables the current runtime. It
+// is idempotent for the same canonical fence and rejects a different one.
+func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFence) error {
+	if err := fence.validate(); err != nil {
+		return err
+	}
+	if err := a.acquire(ctx); err != nil {
+		return err
+	}
+	defer a.release()
+	if current, ok := a.migrationFenceSnapshot(); ok {
+		if current == fence {
+			return nil
+		}
+		return fmt.Errorf("%w: a different migration fence is already active", ErrMigrationFenced)
+	}
+	status := a.Status()
+	if status.Role != Leader {
+		return ErrNotLeader
+	}
+	if !status.Active || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
+		return fmt.Errorf("%w: migration fence requires an active stable Authority cut", ErrNotReady)
+	}
+	engine, err := consensusEngineFromStatus(status)
+	if err != nil {
+		return err
+	}
+	if fence.Destination.Engine != engine.ID || fence.Destination.Version != engine.Version {
+		return fmt.Errorf("%w: fence destination %s/v%d does not match current %s/v%d", ErrMigrationMismatch,
+			fence.Destination.Engine, fence.Destination.Version, engine.ID, engine.Version)
+	}
+	if !migrationFenceForCut(fence, status) {
+		return fmt.Errorf("%w: fence source cut differs from current Authority status", ErrMigrationMismatch)
+	}
+
+	// Retire dynamic activation before publishing the durable record so a
+	// concurrent status sample cannot observe an active runtime after the fence
+	// has taken effect. The activation loops also check the durable record on
+	// every term and therefore cannot reactivate after restart.
+	a.mu.RLock()
+	weighted := a.raft
+	hashicorp := a.hashicorp
+	a.mu.RUnlock()
+	if weighted != nil {
+		weighted.activeTerm.Store(0)
+	}
+	if hashicorp != nil {
+		hashicorp.suspended.Store(true)
+		hashicorp.activeTerm.Store(0)
+	}
+	status = a.Status()
+	raw, err := json.Marshal(fence)
+	if err != nil {
+		return err
+	}
+	if err := a.db.Update(func(tx *bolt.Tx) error {
+		if err := putState(tx, a.persistentState(status)); err != nil {
+			return err
+		}
+		return tx.Bucket(migrationFenceBucket).Put(migrationFenceKey, raw)
+	}); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.state = a.persistentState(status)
+	copy := fence
+	a.migrationFence = &copy
+	a.mu.Unlock()
+	return nil
+}
+
+// ClearMigrationFence removes a fence only with its exact migration ID. It is
+// an explicit operator action; no timer, lease expiry or process restart clears
+// it. The runtime remains inactive until its normal term activation succeeds.
+func (a *Authority) ClearMigrationFence(ctx context.Context, migrationID string) error {
+	if !migrationIDPattern.MatchString(migrationID) {
+		return fmt.Errorf("%w: invalid migration id", ErrMigrationMismatch)
+	}
+	if err := a.acquire(ctx); err != nil {
+		return err
+	}
+	defer a.release()
+	fence, ok := a.migrationFenceSnapshot()
+	if !ok {
+		return nil
+	}
+	if fence.MigrationID != migrationID {
+		return fmt.Errorf("%w: migration id differs", ErrMigrationFenced)
+	}
+	status, err := a.migrationFenceClearBarrier(ctx)
+	if err != nil {
+		return err
+	}
+	if !migrationFenceForCut(fence, status) {
+		return fmt.Errorf("%w: Authority cut changed while fenced", ErrMigrationMismatch)
+	}
+	if err := a.db.Update(func(tx *bolt.Tx) error {
+		return tx.Bucket(migrationFenceBucket).Delete(migrationFenceKey)
+	}); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.migrationFence = nil
+	if a.hashicorp != nil {
+		a.hashicorp.suspended.Store(false)
+	}
+	a.mu.Unlock()
+	return nil
+}
+
+func (a *Authority) migrationFenceClearBarrier(ctx context.Context) (Status, error) {
+	if a.cfg.Weighted {
+		r, err := a.weightedRuntime()
+		if err != nil {
+			return Status{}, err
+		}
+		call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+		defer stop()
+		if err := r.engine.ReadBarrier(call); err != nil {
+			return Status{}, errors.Join(ErrNotLeader, authorityRaftError(err))
+		}
+	} else if a.cfg.Hashicorp != nil {
+		r, err := a.hashicorpRuntime()
+		if err != nil {
+			return Status{}, err
+		}
+		call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+		defer stop()
+		if err := r.node.VerifyLeader(call); err != nil {
+			return Status{}, mapHashicorpLeadershipError(err)
+		}
+		if err := r.node.ReadBarrier(call); err != nil {
+			return Status{}, mapHashicorpLeadershipError(err)
+		}
+	} else {
+		return Status{}, ErrNotReady
+	}
+	status := a.Status()
+	if status.Role != Leader {
+		return Status{}, ErrNotLeader
+	}
+	if status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
+		return Status{}, ErrNotReady
+	}
+	return status, nil
+}

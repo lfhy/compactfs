@@ -1,3 +1,5 @@
+2026-11-25 durable migration fence：新增 `authority-migration-fence-v1` additive bucket 与 `InstallMigrationFence`/`ClearMigrationFence`。安装要求当前 Authority active leader 的 `Last==Committed==Applied` stable cut，把 migration/Authority/native IDs、目标 engine 和 source identity/watermark/head hash 以 canonical JSON 与 inactive state 同一 bbolt transaction 持久化；`Check`、`ViewBarrier`、weighted/HashiCorp 写路径返回 `ErrMigrationFenced`，activation loop 在 callback 前后复核 fence，重启或新 term 不会自动重新开放。exact migration ID 加 fresh quorum barrier 才能 clear；HashiCorp 重启、canonical tamper 和 weighted activation 回归已通过普通/race。该步只提供 target-side Authority primitive，authenticated Meta/Auth quiesce、native proof、统一 stop/fence/start 和跨节点生产切换仍未闭合。见 [durable migration fence](../../docs/authority-migration-fence-20261125.md)。
+
 2026-11-25 `authority-apply-status-snapshot-reuse-ab-20261125.md`：`f16b165`→`121d3d2` disk4 smoke
 两侧 33 阶段成功、0 失败、owned 进程清零；write/randomwrite/append 差异在单轮噪声内，仅确认无回归，
 未形成端到端性能资格。

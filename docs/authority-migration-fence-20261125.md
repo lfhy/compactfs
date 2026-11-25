@@ -1,0 +1,22 @@
+# Authority durable migration fence
+
+2026-11-25 `MigrationFence` adds the first durable target-side admission fence for an Authority engine migration.
+It is stored in the additive bbolt bucket `authority-migration-fence-v1` as canonical JSON. The record binds one
+overall migration ID, the Authority and native migration IDs, the destination engine/version, and the exact stable
+source cut (identity, epoch, watermarks, and the 32- or 64-character lowercase journal head hash).
+
+`InstallMigrationFence` is serialized by the Authority gate. It requires the current process to be an active leader
+with `Last == Committed == Applied`, checks that the destination matches the engine currently opened by the process,
+retires the runtime activation term, and writes the fence together with inactive persistent state. Repeating the
+same canonical record is idempotent; a different record is rejected. `Check`, `ViewBarrier`, and both write paths
+return `ErrMigrationFenced` while it is present. Weighted and HashiCorp activation loops recheck the durable record
+before and after their activation callback, so a new term or process restart cannot reopen admission automatically.
+
+`ClearMigrationFence` requires the exact migration ID and a fresh leader/read barrier. It verifies that the bound
+source cut did not change, removes only the fence record, and lets normal term activation run again. There is no TTL,
+lease expiry, process-restart bypass, or implicit clear. The additive bucket is compatible with older volumes because
+it is created at open without rewriting existing journal records.
+
+This is an Authority-layer primitive and a real restart regression, including canonical-record rejection and weighted
+activation coverage. It does not yet implement the authenticated Meta/Auth quiesce endpoint, native-domain proof, or
+the cross-node production migration runbook; those remain required before a rollout can be qualified.

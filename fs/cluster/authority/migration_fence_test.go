@@ -1,0 +1,164 @@
+package authority
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	bolt "go.etcd.io/bbolt"
+)
+
+func migrationFenceFixture(t *testing.T, directory string) *Authority {
+	t.Helper()
+	cfg := hashicorpMarkerConfig(t, directory)
+	cfg.Role = Leader
+	a, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Register("domain", func(context.Context, uint64, []byte) error { return nil }); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	if err := a.RegisterWatermark("domain", func(context.Context) (uint64, error) { return 0, nil }); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	if err := a.StartHashiCorpRaft(context.Background(), func(context.Context, Status) error { return nil }); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !a.Status().Active && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !a.Status().Active {
+		_ = a.Close()
+		t.Fatalf("HashiCorp fixture did not activate: %+v", a.Status())
+	}
+	return a
+}
+
+func testMigrationFence() MigrationFence {
+	return MigrationFence{
+		Format: migrationFenceFormat, FormatVersion: migrationFenceVersion,
+		MigrationID:          "11111111111111111111111111111111",
+		AuthorityMigrationID: "22222222222222222222222222222222",
+		NativeMigrationID:    "33333333333333333333333333333333",
+		Destination:          MigrationEngine{Engine: EngineHashiCorpRaft, Version: EngineVersionV1},
+		Source: MigrationCut{Engine: EngineWeightedRaft, EngineVersion: EngineVersionV1,
+			ClusterID: "hashicorp-marker", NodeID: "authority-1", Incarnation: "marker-generation", Epoch: 3},
+	}
+}
+
+func TestMigrationFenceSurvivesHashiCorpRestartAndRequiresExplicitClear(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "authority")
+	a := migrationFenceFixture(t, directory)
+	fence := testMigrationFence()
+	if err := a.InstallMigrationFence(context.Background(), fence); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	if got, ok := a.MigrationFence(); !ok || got != fence {
+		_ = a.Close()
+		t.Fatalf("fence=%+v present=%t want=%+v", got, ok, fence)
+	}
+	if err := a.Check(context.Background()); !errors.Is(err, ErrMigrationFenced) {
+		t.Fatalf("fenced check err=%v", err)
+	}
+	if _, err := a.Commit(context.Background(), "domain", []byte("blocked")); !errors.Is(err, ErrMigrationFenced) {
+		t.Fatalf("fenced commit err=%v", err)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened := migrationFenceFixtureOpen(t, directory)
+	defer reopened.Close()
+	if reopened.Status().Active {
+		t.Fatalf("durable fence reactivated target: %+v", reopened.Status())
+	}
+	if err := reopened.Check(context.Background()); !errors.Is(err, ErrMigrationFenced) {
+		t.Fatalf("reopened fenced check err=%v", err)
+	}
+	if err := reopened.ClearMigrationFence(context.Background(), fence.MigrationID); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !reopened.Status().Active && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !reopened.Status().Active {
+		t.Fatalf("target did not reactivate after explicit clear: %+v", reopened.Status())
+	}
+	if _, err := reopened.Commit(context.Background(), "domain", []byte("allowed")); err != nil {
+		t.Fatalf("post-clear commit: %v", err)
+	}
+}
+
+func migrationFenceFixtureOpen(t *testing.T, directory string) *Authority {
+	t.Helper()
+	cfg := hashicorpMarkerConfig(t, directory)
+	cfg.Role = Leader
+	a, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Register("domain", func(context.Context, uint64, []byte) error { return nil }); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	if err := a.RegisterWatermark("domain", func(context.Context) (uint64, error) { return 0, nil }); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	if err := a.StartHashiCorpRaft(context.Background(), func(context.Context, Status) error { return nil }); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for a.Status().Role != Leader && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if a.Status().Role != Leader {
+		_ = a.Close()
+		t.Fatalf("fenced HashiCorp target did not elect a leader: %+v", a.Status())
+	}
+	return a
+}
+
+func TestMigrationFenceRejectsNonCanonicalDurableRecord(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "authority")
+	a := migrationFenceFixture(t, directory)
+	if err := a.InstallMigrationFence(context.Background(), testMigrationFence()); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := bolt.Open(filepath.Join(directory, filename), 0600, &bolt.Options{Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Update(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(migrationFenceBucket)
+		raw := append([]byte(nil), bucket.Get(migrationFenceKey)...)
+		return bucket.Put(migrationFenceKey, append(raw, '\n'))
+	})
+	if closeErr := db.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(hashicorpMarkerConfig(t, directory)); err == nil {
+		t.Fatal("non-canonical migration fence was accepted")
+	}
+	if _, err := os.Stat(filepath.Join(directory, filename)); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -1,5 +1,11 @@
 # compactfs 项目地图
 
+2026-11-25 Authority migration fence：`fs/cluster/authority/migration_fence.go` 在 additive
+`authority-migration-fence-v1` bucket 中保存 canonical target-side fence，绑定 migration IDs、目标
+engine 和稳定 source cut；安装同时撤销本地 active term，weighted/HashiCorp 新 term 与重启均 fail closed，
+只有 exact-ID quorum barrier clear 才恢复 admission。该能力仍未接 authenticated quiesce/native proof 或跨
+节点生产 rollout，详见 [`authority-migration-fence`](../docs/authority-migration-fence-20261125.md)。
+
 2026-11-25 HashiCorp migration target 已补首次静态组 bootstrap 门禁：合法 migration
 manifest/stamp 的稳定非空 cut 可生成新的 `<authority>/hashicorp` identity/store/bootstrap marker；
 任意历史或半成品状态仍 fail closed。native domain watermark 先校验，后续 journal sequence 继续递增。

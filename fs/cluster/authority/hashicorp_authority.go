@@ -465,7 +465,7 @@ func (r *authorityHashiCorpRaft) activationLoop(life context.Context, a *Authori
 }
 
 func (r *authorityHashiCorpRaft) attemptActivation(life context.Context, a *Authority, activate func(context.Context, Status) error) {
-	if r.poisoned() != nil || r.suspended.Load() {
+	if r.poisoned() != nil || r.suspended.Load() || a.migrationFenced() {
 		return
 	}
 	v := r.node.Status()
@@ -499,8 +499,14 @@ func (r *authorityHashiCorpRaft) attemptActivation(life context.Context, a *Auth
 		r.setActivationError(fmt.Errorf("%w: activation requires a complete applied prefix", ErrNotReady))
 		return
 	}
+	if a.migrationFenced() {
+		return
+	}
 	if err = activate(attempt, status); err != nil {
 		r.setActivationError(fmt.Errorf("activation callback: %w", err))
+		return
+	}
+	if a.migrationFenced() {
 		return
 	}
 	if err = r.node.ReadBarrier(attempt); err != nil {
@@ -508,7 +514,7 @@ func (r *authorityHashiCorpRaft) attemptActivation(life context.Context, a *Auth
 		return
 	}
 	now = r.node.Status()
-	if now.State != "Leader" || now.Term != term || !now.Ready || r.poisoned() != nil {
+	if a.migrationFenced() || now.State != "Leader" || now.Term != term || !now.Ready || r.poisoned() != nil {
 		return
 	}
 	r.activation.Add(1)
@@ -545,6 +551,9 @@ func (a *Authority) hashicorpTransact(ctx context.Context, domain string, prepar
 		return Result{}, err
 	}
 	defer a.release()
+	if a.migrationFenced() {
+		return Result{}, ErrMigrationFenced
+	}
 	r, err := a.hashicorpRuntime()
 	if err != nil {
 		return Result{}, err
@@ -637,6 +646,9 @@ func (a *Authority) hashicorpView(ctx context.Context, fn func(Status) error) er
 		return err
 	}
 	defer a.release()
+	if a.migrationFenced() {
+		return ErrMigrationFenced
+	}
 	r, err := a.hashicorpRuntime()
 	if err != nil {
 		return err

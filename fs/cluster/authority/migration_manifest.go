@@ -71,7 +71,7 @@ type MigrationEngine struct {
 // MigrationCut is the stable identity of the source Authority state at the cut
 // that a migration claims to move. HeadHash binds the applied journal prefix;
 // Last/Committed/Applied bind the record watermarks. A non-empty cut must carry
-// its exact 64-character lower-case head hash; an empty cut must carry none.
+// its exact 32- or 64-character lower-case head hash; an empty cut must carry none.
 type MigrationCut struct {
 	Engine        EngineID `json:"engine"`
 	EngineVersion uint32   `json:"engine_version"`

@@ -1,6 +1,7 @@
 package authority
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/hex"
@@ -22,29 +23,31 @@ var (
 	entriesBucket = []byte("authority-entries-v1")
 	// fsmBucket stores the deterministic Raft FSM watermark. It is additive:
 	// opening an older database creates it without rewriting any entry.
-	fsmBucket = []byte("authority-raft-fsm-v1")
-	stateKey  = []byte("state")
+	fsmBucket            = []byte("authority-raft-fsm-v1")
+	migrationFenceBucket = []byte("authority-migration-fence-v1")
+	stateKey             = []byte("state")
 )
 
 const filename = "authority.db"
 
 type Authority struct {
-	cfg         Config
-	db          *bolt.DB
-	gate        chan struct{}
-	mu          sync.RWMutex
-	state       Status
-	peer        Peer
-	domains     map[string]ApplyFunc
-	watermarks  map[string]func(context.Context) (uint64, error)
-	snapshots   map[string]SnapshotParticipant
-	restartMu   sync.RWMutex
-	restart     SnapshotRestartState
-	restartSet  bool
-	closed      bool
-	raft        *authorityRaft
-	hashicorp   *authorityHashiCorpRaft
-	raftApplyMu sync.Mutex
+	cfg            Config
+	db             *bolt.DB
+	gate           chan struct{}
+	mu             sync.RWMutex
+	state          Status
+	peer           Peer
+	domains        map[string]ApplyFunc
+	watermarks     map[string]func(context.Context) (uint64, error)
+	snapshots      map[string]SnapshotParticipant
+	restartMu      sync.RWMutex
+	restart        SnapshotRestartState
+	restartSet     bool
+	migrationFence *MigrationFence
+	closed         bool
+	raft           *authorityRaft
+	hashicorp      *authorityHashiCorpRaft
+	raftApplyMu    sync.Mutex
 }
 
 func Open(cfg Config) (*Authority, error) {
@@ -89,6 +92,25 @@ func Open(cfg Config) (*Authority, error) {
 		}
 		if _, err = tx.CreateBucketIfNotExists(fsmBucket); err != nil {
 			return err
+		}
+		fenceBucket, err := tx.CreateBucketIfNotExists(migrationFenceBucket)
+		if err != nil {
+			return err
+		}
+		if raw := fenceBucket.Get(migrationFenceKey); raw != nil {
+			var fence MigrationFence
+			if err := json.Unmarshal(raw, &fence); err != nil {
+				return fmt.Errorf("decode migration fence: %w", err)
+			}
+			if err := fence.validate(); err != nil {
+				return err
+			}
+			canonical, err := json.Marshal(fence)
+			if err != nil || !bytes.Equal(raw, canonical) {
+				return fmt.Errorf("migration fence is not canonical JSON")
+			}
+			copy := fence
+			a.migrationFence = &copy
 		}
 		data := state.Get(stateKey)
 		if data == nil {
@@ -549,6 +571,9 @@ func (a *Authority) Transact(ctx context.Context, domain string, prepare Prepare
 		return Result{}, err
 	}
 	defer a.release()
+	if a.migrationFenced() {
+		return Result{}, ErrMigrationFenced
+	}
 	s := a.Status()
 	if s.Role != Leader {
 		return Result{}, ErrNotLeader
@@ -621,6 +646,9 @@ func (a *Authority) ViewBarrier(ctx context.Context, fn func(Status) error) erro
 		return err
 	}
 	defer a.release()
+	if a.migrationFenced() {
+		return ErrMigrationFenced
+	}
 	s := a.Status()
 	if s.Role != Leader {
 		return ErrNotLeader
@@ -647,6 +675,9 @@ func (a *Authority) Check(ctx context.Context) error {
 		return err
 	}
 	defer a.release()
+	if a.migrationFenced() {
+		return ErrMigrationFenced
+	}
 	s := a.Status()
 	if s.Role != Leader {
 		return ErrNotLeader
