@@ -1,3 +1,4 @@
+2026-11-26 Added [rollout state stable-FD binding](migration-rollout-state-fd-binding-20261126.md): durable rollout state reads now use bounded descriptor-bound bytes and preserve missing-state semantics. This is local path-race hardening, not lifecycle, cross-host, or power-loss evidence.
 2026-11-26 Added [rollout source inventory digest binding](migration-rollout-source-inventory-digest-20261126.md): the source inventory is validated once and its canonical decoded bytes are hashed, avoiding a second path read. This is local input binding only, not cross-host, power-loss, or production rollout evidence.
 2026-11-26 [Migration rollout evidence binding](migration-rollout-evidence-binding-20261126.md)：proof 必须绑定
 三份 operator evidence 文件的实际 SHA-256；这是 fail-closed 输入校验，不是跨节点/掉电/生产切换资格。

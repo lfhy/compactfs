@@ -855,16 +855,12 @@ func decodeMigrationRollbackProof(raw []byte) (MigrationRollbackProof, error) {
 
 func readMigrationRolloutState(path string) (migrationRolloutState, bool, error) {
 	var state migrationRolloutState
-	info, err := os.Lstat(path)
+	raw, err := readMigrationEvidenceFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return state, false, nil
 	}
-	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() <= 0 || info.Size() > migrationRolloutMaxBytes {
-		return state, false, fmt.Errorf("%w: invalid state file", ErrMigrationRolloutState)
-	}
-	raw, err := os.ReadFile(path)
 	if err != nil {
-		return state, false, err
+		return state, false, fmt.Errorf("%w: read state file: %v", ErrMigrationRolloutState, err)
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()

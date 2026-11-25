@@ -1,3 +1,4 @@
+`readMigrationRolloutState` uses the bounded stable-FD reader used by rollout evidence, preserving `exists=false` for a missing state while binding successful decode to one regular final inode. Linux uses `O_NOFOLLOW|O_NONBLOCK`; this is local durable-state hardening only.
 `MigrationRollout.hashiCorpTargetSourceDigest` validates the HashiCorp source inventory once and hashes `json.Marshal` of that validated canonical object; it avoids a second `os.ReadFile` path lookup and preserves the source digest bytes. This closes the local validation/digest replacement window only; lifecycle, cross-host, and power-loss guarantees remain external.
 # 架构与依赖
 
