@@ -2,6 +2,10 @@
 
 继承[根约定](../../AGENTS.md)与 [fs 指南](../AGENTS.md)。
 
+2026-11-26 Linux Local 对同一对象目录的已发布 link/rename 使用 generation
+`SyncDir` barrier，文件/source `Sync` 和失败重试保持；该协调只减少同进程目录
+syscall，跨实例/进程仍独立同步，不构造分布式一致性。详见 [hot path 记录](../../docs/local-directory-sync-hotpath-20261126.md)。
+
 ## 架构与开发思路
 
 - `backend.go` 定义基础接口、Prefix 视图及可选的 FileOpener/FileImporter/ImmutablePutter/ImmutableOwnerStore；owner marker 的 Release 必须绑定 acquisition token，不能先查后删。

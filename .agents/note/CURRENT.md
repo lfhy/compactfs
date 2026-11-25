@@ -1,3 +1,8 @@
+2026-11-26 Local backend directory barrier 已接线：同一进程同一对象目录中，已完成 link/rename 且在同一代捕获的
+请求共用一次 `SyncDir`；同步期间到达的请求等下一代，失败整代返回错误并可重试。文件/source `Sync`、原子
+发布、RF3/quorum/fencing 不变。32 并发同目录临时 workload 的 strace fsync 由父实现 75/77/77 降为当前 49/49/49
+（只为 syscall 局部 A/B，不是端到端资格）；backend 普通/race 已通过，完整门禁待提交前执行。
+
 2026-11-26 `requestMAC` 已改为一次长度前缀 text buffer；原始 HMAC 字节格式未变。临时微基准约
 1.814–1.819µs/792B/27 alloc 降至 1.287–1.293µs/768B/8 alloc；`VerifyRequest` 约 13.0µs/73 alloc
 降至 12.35µs/54 alloc。仅为本机认证 CPU 微基准，需完成普通/race、全仓门禁后再提交，不能外推 RF3/quorum/Sync。

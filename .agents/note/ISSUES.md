@@ -1,3 +1,7 @@
+2026-11-26 Local directory barrier 只在单个 Local 进程、同一对象目录中合并已发布目录项；跨进程/实例仍各自
+`SyncDir`，目录 syscall A/B 不是 Data/RF3/端到端性能资格。文件 `Sync`、quorum、receipt 和 fencing 未减少；
+需在完整门禁及当前 Data smoke 中继续核对持久读回。
+
 2026-11-26 requestMAC text buffer 的微基准改善仅覆盖本机签票 CPU；`VerifyCredentials` 的 JSON/HMAC/Grant 校验和
 Data `Syscall6`/native Sync、Meta quorum/bbolt 仍是主要成本，尚无端到端性能资格。协议字节等价性和全仓门禁完成前
 不得宣称收益。

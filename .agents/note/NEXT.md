@@ -1,3 +1,6 @@
+2026-11-26 Local directory `SyncDir` generation barrier 已完成实现和 backend 普通/race；下一步跑全仓 test/vet/build，
+并检查与 Data/RF3 真实 smoke 的正确性和无回归。该步不能把同进程目录合并外推到跨进程、跨物理机、掉电或正式吞吐。
+
 2026-11-26 requestMAC text buffer 已完成实现和等价性测试；下一步跑 cluster 普通/race 与全仓 test/vet/build，确认
 无协议回归后提交。该步只降低认证分配，不能改变 HMAC、token expiry、fencing、quorum、native Sync 或 RF3 边界。
 

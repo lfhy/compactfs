@@ -17,8 +17,60 @@ import (
 // Local stores backend objects in a directory. Writes are staged in the same
 // directory and atomically renamed, so readers never observe partial chunks.
 type Local struct {
-	Root        string
-	directories sync.Map // directories whose complete ancestor chain is durable
+	Root           string
+	directories    sync.Map // directories whose complete ancestor chain is durable
+	directorySyncs sync.Map // per-object-directory durable publication generations
+}
+
+type directorySyncBatch struct {
+	done chan struct{}
+	err  error
+}
+
+// directorySync coalesces directory barriers only after callers have linked or
+// renamed their object. A sync in progress captures one generation; arrivals
+// during that syscall wait for the next generation so a caller never treats an
+// uncertain directory write as durable.
+type directorySync struct {
+	mu        sync.Mutex
+	requested uint64
+	durable   uint64
+	active    *directorySyncBatch
+}
+
+func (d *directorySync) sync(syncFn func() error) error {
+	d.mu.Lock()
+	d.requested++
+	ticket := d.requested
+	for {
+		if d.durable >= ticket {
+			d.mu.Unlock()
+			return nil
+		}
+		if batch := d.active; batch != nil {
+			d.mu.Unlock()
+			<-batch.done
+			if batch.err != nil {
+				return batch.err
+			}
+			d.mu.Lock()
+			continue
+		}
+		through := d.requested
+		batch := &directorySyncBatch{done: make(chan struct{})}
+		d.active = batch
+		d.mu.Unlock()
+		err := syncFn()
+		d.mu.Lock()
+		if err == nil {
+			d.durable = through
+		}
+		batch.err = err
+		d.active = nil
+		close(batch.done)
+		d.mu.Unlock()
+		return err
+	}
 }
 
 func NewLocal(root string) (*Local, error) {
@@ -79,7 +131,7 @@ func (b *Local) put(ctx context.Context, key string, r io.Reader, size int64, im
 	}
 	if immutable {
 		if err := os.Link(tmpName, name); errors.Is(err, os.ErrExist) {
-			if err := utils.SyncDir(directory); err != nil {
+			if err := b.syncDirectory(directory); err != nil {
 				return err
 			}
 			return ErrExists
@@ -96,7 +148,7 @@ func (b *Local) put(ctx context.Context, key string, r io.Reader, size int64, im
 		return fmt.Errorf("commit object %q: %w", key, err)
 	}
 	clean = false
-	return utils.SyncDir(directory)
+	return b.syncDirectory(directory)
 }
 
 // ImportFile hard-links an immutable open file when both paths share a
@@ -132,7 +184,7 @@ func (b *Local) ImportFile(ctx context.Context, key string, source *os.File, siz
 		if linkErr != nil && !errors.Is(linkErr, os.ErrExist) {
 			return linkErr
 		}
-		if err := utils.SyncDir(directory); err != nil {
+		if err := b.syncDirectory(directory); err != nil {
 			return err
 		}
 		if linkErr != nil {
@@ -172,7 +224,7 @@ func (b *Local) ImportFile(ctx context.Context, key string, source *os.File, siz
 	// Link rather than rename avoids replacing an existing compressed object
 	// if another writer won the content-addressed publication race.
 	if err := os.Link(tmpName, name); errors.Is(err, os.ErrExist) {
-		if err := utils.SyncDir(directory); err != nil {
+		if err := b.syncDirectory(directory); err != nil {
 			return err
 		}
 		return ErrExists
@@ -182,7 +234,13 @@ func (b *Local) ImportFile(ctx context.Context, key string, source *os.File, siz
 	if err := os.Remove(tmpName); err != nil {
 		return err
 	}
-	return utils.SyncDir(directory)
+	return b.syncDirectory(directory)
+}
+
+func (b *Local) syncDirectory(directory string) error {
+	value, _ := b.directorySyncs.LoadOrStore(directory, &directorySync{})
+	d := value.(*directorySync)
+	return d.sync(func() error { return utils.SyncDir(directory) })
 }
 
 func unsupportedLink(err error) bool {
