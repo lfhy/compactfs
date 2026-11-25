@@ -5,6 +5,17 @@ prepared Authority/native migration bundle. It does not change a volume format,
 Authority FSM, or service configuration by itself. The caller supplies the
 stopped-service lifecycle commands as direct argv arrays.
 
+For a HashiCorp target, the operator may also provide a canonical source
+inventory and source member-directory map. With those fields, the `starting`
+intent is persisted after stop/fence, then the coordinator calls
+`ExecuteHashiCorpTargetStateMigration`, rechecks the destination inventory, and
+only then runs the target start command. The transfer is idempotent, so a crash
+in this window retries the same member materialization. A target quarantine
+directory is required; rollback proof is checked first, then
+`RollbackHashiCorpTargetStateMigration` runs before the Authority/native
+quarantines. These are still per-directory operations without a cross-directory
+transaction.
+
 `NewMigrationRollout` validates the bundle paths, destination engine, and all
 five commands. `Step` obtains the process-shared `utils.LockState` for the
 state path and reads the same durable migration ID after every restart. The v1
@@ -14,8 +25,8 @@ directory sync. Its phases are:
 1. `prepared`: re-run `ValidateMigrationBundle`, persist `stopping`, and run
    the stop command.
 2. `fencing`: persist the intent and run the old-writer fence command.
-3. `starting`: re-run the bundle preflight, persist the intent, and start the
-   target.
+3. `starting`: persist the intent, optionally materialize and revalidate
+   HashiCorp member state, and start the target.
 4. `target_confirming`: require the confirm command to emit canonical v2 JSON
    on stdout with the rollout ID, Authority/native migration IDs, target engine
    and version, a non-empty target identity, `accepted_writes: 0`, and
@@ -48,6 +59,7 @@ service's normal fenced failover procedure, not this offline rollback API.
 The controller uses a process-shared state file lock rather than an in-process
 mutex. The implementation and tests cover restart after command failure,
 canonical proof rejection, target bundle revalidation, rollback-proof failure,
-quarantine retry, and serving-state tamper detection. These tests use isolated
+HashiCorp three-member transfer before start, target-state rollback, quarantine
+retry, and serving-state tamper detection. These tests use isolated
 temporary directories and helper subprocesses; they do not prove cross-host
 network behavior, physical power-loss recovery, or production cutover.

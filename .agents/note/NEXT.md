@@ -1,3 +1,7 @@
+2026-11-25 durable rollout target-state 接线已提交，普通/race、全仓 test/vet/build 均通过。下一步在 disk4
+隔离目录演练真实三成员 stop/fence/start/rollback restart。source inventory/map 只代表已 materialized 状态，仍需
+native/service evidence、真实跨物理机网络与掉电演练，不能把本机 fixture 当生产资格。
+
 2026-11-25 `migration-target-state transfer|rollback` CLI 已提交，受影响普通/race、全仓 test/vet/build
 均通过。下一步在隔离目录继续真实三成员 operator executor 的 stop/fence/start/target-before-write/rollback
 restart 演练；CLI 只调用已 materialized state wrapper，仍不能把逐目录发布当跨目录事务或生产资格。

@@ -37,6 +37,11 @@ command hash，proposal 成功路径省掉重复 `Status()`/bbolt read；quorum�
 
 # compactfs 项目地图
 
+2026-11-25 durable HashiCorp rollout 接线：`cmd/cluster.MigrationRollout` 可接收 source inventory/map，
+在持久 `starting` intent、stop/fence 之后执行 target-state transfer，复核 destination inventory 后才 start；
+rollback proof 后先 quarantine target members。该路径复用逐成员幂等 API，不做 WAL/native 转换或跨目录事务，
+详见 [`migration-rollout-controller`](../docs/migration-rollout-controller-20261125.md)。
+
 2026-11-25 HashiCorp target-state CLI：`cmd/server` 注册
 `cpfs server migration-target-state transfer|rollback`，复用 canonical target manifest、inventory 和
 NodeID→state-directory map loader，调用 Authority 的离线 transfer/rollback wrapper。命令只做逐成员

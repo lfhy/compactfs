@@ -53,24 +53,31 @@ var (
 // MigrationRolloutConfig describes external lifecycle commands. Each command
 // must be an argv array, must be idempotent for CPFS_MIGRATION_ID, and must
 // leave the old writer fenced until the target proof has been accepted.
+// HashiCorp target source fields opt into durable transfer during the
+// starting phase. The target manifest and destination directory map remain
+// the same preflight inputs; the source inventory/map are rechecked only after
+// stop and fence, then the destination inventory is published before start.
 type MigrationRolloutConfig struct {
-	StatePath                       string
-	AuthoritySourceDirectory        string
-	AuthorityDestinationDirectory   string
-	NativeManifestPath              string
-	NativeDestinationDirectory      string
-	AuthorityQuarantineDirectory    string
-	NativeQuarantineDirectory       string
-	HashiCorpTargetManifestPath     string
-	HashiCorpTargetInventoryPath    string
-	HashiCorpTargetStateDirectories map[string]string
-	Destination                     clusterauthority.MigrationEngine
-	StopCommand                     []string
-	FenceCommand                    []string
-	StartCommand                    []string
-	ConfirmCommand                  []string
-	RollbackCommand                 []string
-	OperationTimeout                time.Duration
+	StatePath                             string
+	AuthoritySourceDirectory              string
+	AuthorityDestinationDirectory         string
+	NativeManifestPath                    string
+	NativeDestinationDirectory            string
+	AuthorityQuarantineDirectory          string
+	NativeQuarantineDirectory             string
+	HashiCorpTargetManifestPath           string
+	HashiCorpTargetInventoryPath          string
+	HashiCorpTargetStateDirectories       map[string]string
+	HashiCorpTargetSourceInventoryPath    string
+	HashiCorpTargetSourceStateDirectories map[string]string
+	HashiCorpTargetQuarantineDirectory    string
+	Destination                           clusterauthority.MigrationEngine
+	StopCommand                           []string
+	FenceCommand                          []string
+	StartCommand                          []string
+	ConfirmCommand                        []string
+	RollbackCommand                       []string
+	OperationTimeout                      time.Duration
 }
 
 // MigrationEvidenceDigests binds the target proof to the three independently
@@ -178,6 +185,14 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 		if cfg.HashiCorpTargetManifestPath == "" || cfg.HashiCorpTargetInventoryPath == "" || len(cfg.HashiCorpTargetStateDirectories) == 0 {
 			return nil, fmt.Errorf("%w: HashiCorp rollout requires target manifest, inventory and state directories", ErrMigrationRollout)
 		}
+		if cfg.HashiCorpTargetQuarantineDirectory == "" {
+			return nil, fmt.Errorf("%w: HashiCorp rollout requires target quarantine directory", ErrMigrationRollout)
+		}
+		hasSourceInventory := cfg.HashiCorpTargetSourceInventoryPath != ""
+		hasSourceDirectories := len(cfg.HashiCorpTargetSourceStateDirectories) != 0
+		if hasSourceInventory != hasSourceDirectories {
+			return nil, fmt.Errorf("%w: HashiCorp target source inventory and directories must be provided together", ErrMigrationRollout)
+		}
 	}
 	if err := utils.MkdirAll(filepath.Dir(cfg.StatePath), 0700); err != nil {
 		return nil, err
@@ -240,6 +255,13 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if bundle.HashiCorp != nil {
 			state.HashiCorpTargetID = bundle.HashiCorp.Manifest.MigrationID
 			state.HashiCorpTargetDigest = bundle.HashiCorp.Manifest.TargetDigest
+		} else if r.hashiCorpTargetTransferConfigured() {
+			target, targetErr := r.loadHashiCorpTargetManifest(bundle.Authority)
+			if targetErr != nil {
+				return false, targetErr
+			}
+			state.HashiCorpTargetID = target.MigrationID
+			state.HashiCorpTargetDigest = target.TargetDigest
 		}
 		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
 			return false, err
@@ -291,7 +313,19 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if _, err := r.validateBundleForState(state); err != nil {
 			return false, err
 		}
-		if err := r.runIntentCommand(ctx, &state, migrationRolloutPhaseStart, r.cfg.StartCommand); err != nil {
+		state.Phase = migrationRolloutPhaseStart
+		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
+			return false, err
+		}
+		if err := r.transferHashiCorpTargetState(); err != nil {
+			return false, err
+		}
+		if r.hashiCorpTargetTransferConfigured() {
+			if _, err := r.validateBundleForStateWithTarget(state); err != nil {
+				return false, err
+			}
+		}
+		if err := r.runCommand(ctx, state, r.cfg.StartCommand); err != nil {
 			return false, err
 		}
 		state.Phase = migrationRolloutPhaseTarget
@@ -380,6 +414,9 @@ func (r *MigrationRollout) finishRollback(ctx context.Context, state *migrationR
 	if err := validateMigrationRollbackProof(proof, *state); err != nil {
 		return err
 	}
+	if err := r.rollbackHashiCorpTargetState(); err != nil {
+		return err
+	}
 	if err := r.quarantineAuthorityDestination(*state); err != nil {
 		return err
 	}
@@ -392,6 +429,9 @@ func (r *MigrationRollout) finishRollback(ctx context.Context, state *migrationR
 
 func (r *MigrationRollout) validateBundle() (MigrationBundle, error) {
 	if r.cfg.Destination.Engine == clusterauthority.EngineHashiCorpRaft {
+		if r.hashiCorpTargetTransferConfigured() {
+			return r.validateBundleWithoutTarget()
+		}
 		return ValidateMigrationBundleWithHashiCorpTarget(r.cfg.AuthoritySourceDirectory, r.cfg.AuthorityDestinationDirectory,
 			r.cfg.NativeManifestPath, r.cfg.NativeDestinationDirectory, r.cfg.Destination,
 			HashiCorpTargetPreflight{ManifestPath: r.cfg.HashiCorpTargetManifestPath, InventoryPath: r.cfg.HashiCorpTargetInventoryPath, StateDirectories: r.cfg.HashiCorpTargetStateDirectories})
@@ -401,7 +441,24 @@ func (r *MigrationRollout) validateBundle() (MigrationBundle, error) {
 }
 
 func (r *MigrationRollout) validateBundleForState(state migrationRolloutState) (MigrationBundle, error) {
-	bundle, err := r.validateBundle()
+	if r.hashiCorpTargetTransferConfigured() && state.Phase != migrationRolloutPhaseTarget && state.Phase != migrationRolloutPhaseServe {
+		return r.validateBundleWithoutTargetForState(state)
+	}
+	return r.validateBundleForStateWithTarget(state)
+}
+
+func (r *MigrationRollout) validateBundleForStateWithTarget(state migrationRolloutState) (MigrationBundle, error) {
+	var (
+		bundle MigrationBundle
+		err    error
+	)
+	if r.hashiCorpTargetTransferConfigured() {
+		bundle, err = ValidateMigrationBundleWithHashiCorpTarget(r.cfg.AuthoritySourceDirectory, r.cfg.AuthorityDestinationDirectory,
+			r.cfg.NativeManifestPath, r.cfg.NativeDestinationDirectory, r.cfg.Destination,
+			HashiCorpTargetPreflight{ManifestPath: r.cfg.HashiCorpTargetManifestPath, InventoryPath: r.cfg.HashiCorpTargetInventoryPath, StateDirectories: r.cfg.HashiCorpTargetStateDirectories})
+	} else {
+		bundle, err = r.validateBundle()
+	}
 	if err != nil {
 		return MigrationBundle{}, err
 	}
@@ -415,6 +472,62 @@ func (r *MigrationRollout) validateBundleForState(state migrationRolloutState) (
 		}
 	}
 	return bundle, nil
+}
+
+func (r *MigrationRollout) validateBundleWithoutTarget() (MigrationBundle, error) {
+	return validateMigrationBundle(r.cfg.AuthoritySourceDirectory, r.cfg.AuthorityDestinationDirectory,
+		r.cfg.NativeManifestPath, r.cfg.NativeDestinationDirectory, r.cfg.Destination, nil)
+}
+
+func (r *MigrationRollout) validateBundleWithoutTargetForState(state migrationRolloutState) (MigrationBundle, error) {
+	bundle, err := r.validateBundleWithoutTarget()
+	if err != nil {
+		return MigrationBundle{}, err
+	}
+	if bundle.Authority.MigrationID != state.AuthorityMigrationID || bundle.Native.MigrationID != state.NativeMigrationID {
+		return MigrationBundle{}, fmt.Errorf("%w: prepared bundle identity changed", ErrMigrationRolloutState)
+	}
+	target, err := r.loadHashiCorpTargetManifest(bundle.Authority)
+	if err != nil {
+		return MigrationBundle{}, err
+	}
+	if target.MigrationID != state.HashiCorpTargetID || target.TargetDigest != state.HashiCorpTargetDigest {
+		return MigrationBundle{}, fmt.Errorf("%w: HashiCorp target identity changed", ErrMigrationRolloutState)
+	}
+	return bundle, nil
+}
+
+func (r *MigrationRollout) loadHashiCorpTargetManifest(authorityManifest clusterauthority.AuthorityMigrationManifest) (clusterauthority.HashiCorpTargetManifest, error) {
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(r.cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		return clusterauthority.HashiCorpTargetManifest{}, err
+	}
+	if err := clusterauthority.ValidateHashiCorpTargetManifestForAuthority(target, authorityManifest); err != nil {
+		return clusterauthority.HashiCorpTargetManifest{}, err
+	}
+	return target, nil
+}
+
+func (r *MigrationRollout) hashiCorpTargetTransferConfigured() bool {
+	return r.cfg.Destination.Engine == clusterauthority.EngineHashiCorpRaft && r.cfg.HashiCorpTargetSourceInventoryPath != ""
+}
+
+func (r *MigrationRollout) transferHashiCorpTargetState() error {
+	if !r.hashiCorpTargetTransferConfigured() {
+		return nil
+	}
+	_, err := clusterauthority.ExecuteHashiCorpTargetStateMigration(r.cfg.HashiCorpTargetManifestPath,
+		r.cfg.HashiCorpTargetSourceInventoryPath, r.cfg.HashiCorpTargetSourceStateDirectories,
+		r.cfg.HashiCorpTargetStateDirectories, r.cfg.HashiCorpTargetInventoryPath)
+	return err
+}
+
+func (r *MigrationRollout) rollbackHashiCorpTargetState() error {
+	if r.cfg.Destination.Engine != clusterauthority.EngineHashiCorpRaft {
+		return nil
+	}
+	return clusterauthority.RollbackHashiCorpTargetStateMigration(r.cfg.HashiCorpTargetManifestPath,
+		r.cfg.HashiCorpTargetInventoryPath, r.cfg.HashiCorpTargetStateDirectories, r.cfg.HashiCorpTargetQuarantineDirectory)
 }
 
 func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) error {

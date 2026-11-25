@@ -1,3 +1,9 @@
+2026-11-25 本步已提交：durable `MigrationRollout` 接入 HashiCorp source inventory/map。它在 `starting` intent
+落盘、旧服务 stop/fence 后调用 `ExecuteHashiCorpTargetStateMigration`，复核三成员 destination inventory 后才
+start；rollback proof 后调用 target-state quarantine，再处理 Authority/native rollback。隔离测试覆盖 start 中途
+失败重试、三成员 materialize、rollback；受影响普通/race、全仓 test/vet/build 均通过。仍不宣称跨目录、跨物理机、
+掉电或正式生产切换。
+
 2026-11-25 本步已提交：`cmd/server` 新增 `migration-target-state transfer|rollback`。它复用 canonical
 target manifest/inventory 与 NodeID→state-directory map，直接调用 Authority transfer/rollback wrapper，
 支持 JSON/TOML 输入、部分发布重试和 quarantine；不启动服务、不执行 fence、不复制 native 或 WAL/snapshot。

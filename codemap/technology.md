@@ -15,6 +15,11 @@ wrapper. It reuses the bounded canonical directory-map loader and prints only tr
 it does not start Raft, stop services, fence writers, or claim cross-host/power-loss migration qualification. See
 [target-state transfer CLI](../docs/authority-hashicorp-state-transfer-cli-20261125.md).
 
+The durable rollout can also run the same wrapper directly when source inventory/map fields are present: after the
+persisted `starting` intent and the external stop/fence, it materializes and revalidates all target members before
+starting the target, and rollback quarantines those members before other prepared directories. Idempotent retries use
+the existing inventory; this remains per-directory staging with no WAL/native conversion or cross-directory transaction.
+
 集群 WebSocket RPC 的常见帧大小预检在 `fitsFrame` 中使用无分配精确计数，
 避免已签名请求/响应入队前重复 `encoding/json.Marshal`；特殊转义字段和非法
 RawMessage 使用标准库回退。最终发送仍保留标准 marshal、HMAC、序号和消息上限，

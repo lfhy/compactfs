@@ -23,12 +23,17 @@ CLI value overrides the TOML value. The CLI expands `~` in filesystem paths and
 rejects shell/no-op command basenames.
 
 When `--destination-engine=hashicorp-raft`, also provide
-`--hashicorp-target-manifest`, `--hashicorp-target-inventory`, and
-`--hashicorp-target-state-dirs`. The first two are canonical JSON records. The
-last is a bounded canonical JSON object mapping each target NodeID to its
-already materialized state directory. The controller re-inspects all member
-directories before every resume/start/target-proof transition and stores the
-target migration ID and digest in durable rollout state.
+`--hashicorp-target-manifest`, `--hashicorp-target-inventory`,
+`--hashicorp-target-state-dirs`, and `--hashicorp-target-quarantine`. The first
+two are canonical JSON records. The state map is a bounded canonical JSON
+object mapping each target NodeID to its destination state directory. To have
+the durable coordinator materialize target state after the old writer is
+stopped and fenced, also provide `--hashicorp-target-source-inventory` and
+`--hashicorp-target-source-state-dirs`; the latter uses the same canonical map
+format. The coordinator re-inspects source and destination members, publishes
+the destination inventory before `start-command`, and quarantines target state
+before Authority/native rollback. A restart retries the idempotent per-member
+operation; it is not a cross-directory transaction.
 
 Each successful invocation emits JSON with `action`, `done`, `exists`, and a
 status containing migration IDs (including the HashiCorp target ID/digest when

@@ -25,15 +25,16 @@ import (
 type migrationRolloutCommand struct {
 	action string
 
-	statePath, authoritySource, authorityDestination                            string
-	nativeManifest, nativeDestination                                           string
-	authorityQuarantine, nativeQuarantine                                       string
-	hashicorpTargetManifest, hashicorpTargetInventory, hashicorpTargetStateDirs string
-	destinationEngine                                                           string
-	destinationVersion                                                          uint64
-	stopCommand, fenceCommand, startCommand                                     string
-	confirmCommand, rollbackCommand                                             string
-	timeout                                                                     time.Duration
+	statePath, authoritySource, authorityDestination                                          string
+	nativeManifest, nativeDestination                                                         string
+	authorityQuarantine, nativeQuarantine                                                     string
+	hashicorpTargetManifest, hashicorpTargetInventory, hashicorpTargetStateDirs               string
+	hashicorpTargetSourceInventory, hashicorpTargetSourceStateDirs, hashicorpTargetQuarantine string
+	destinationEngine                                                                         string
+	destinationVersion                                                                        uint64
+	stopCommand, fenceCommand, startCommand                                                   string
+	confirmCommand, rollbackCommand                                                           string
+	timeout                                                                                   time.Duration
 }
 
 func (c *migrationRolloutCommand) Init(args ...string) error {
@@ -58,6 +59,9 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.hashicorpTargetManifest, "hashicorp-target-manifest", group, "hashicorp_target_manifest", "", "canonical HashiCorp target manifest JSON")
 	f.StringConfigVar(&c.hashicorpTargetInventory, "hashicorp-target-inventory", group, "hashicorp_target_inventory", "", "canonical per-member HashiCorp state inventory JSON")
 	f.StringConfigVar(&c.hashicorpTargetStateDirs, "hashicorp-target-state-dirs", group, "hashicorp_target_state_dirs", "", "JSON map of HashiCorp member IDs to state directories")
+	f.StringConfigVar(&c.hashicorpTargetSourceInventory, "hashicorp-target-source-inventory", group, "hashicorp_target_source_inventory", "", "canonical source HashiCorp state inventory JSON for transfer")
+	f.StringConfigVar(&c.hashicorpTargetSourceStateDirs, "hashicorp-target-source-state-dirs", group, "hashicorp_target_source_state_dirs", "", "JSON map of source HashiCorp member IDs to state directories")
+	f.StringConfigVar(&c.hashicorpTargetQuarantine, "hashicorp-target-quarantine", group, "hashicorp_target_quarantine", "", "HashiCorp target-state rollback quarantine directory")
 	f.StringConfigVar(&c.destinationEngine, "destination-engine", group, "destination_engine", "", "target Authority engine")
 	f.Uint64ConfigVar(&c.destinationVersion, "destination-version", group, "destination_version", 0, "target Authority engine version")
 	f.StringConfigVar(&c.stopCommand, "stop-command", group, "stop_command", "", "JSON argv that stops the old service")
@@ -81,8 +85,11 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 		return errors.New("migration-rollout destination version exceeds uint32")
 	}
 	if c.destinationEngine == string(clusterauthority.EngineHashiCorpRaft) &&
-		(c.hashicorpTargetManifest == "" || c.hashicorpTargetInventory == "" || c.hashicorpTargetStateDirs == "") {
-		return errors.New("hashicorp migration-rollout requires target manifest, inventory and state directories")
+		(c.hashicorpTargetManifest == "" || c.hashicorpTargetInventory == "" || c.hashicorpTargetStateDirs == "" || c.hashicorpTargetQuarantine == "") {
+		return errors.New("hashicorp migration-rollout requires target manifest, inventory, state directories and quarantine")
+	}
+	if (c.hashicorpTargetSourceInventory == "") != (c.hashicorpTargetSourceStateDirs == "") {
+		return errors.New("hashicorp migration-rollout source inventory and state directories must be provided together")
 	}
 	return nil
 }
@@ -143,10 +150,17 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 		return nil, fmt.Errorf("rollback-command: %w", err)
 	}
 	var targetStateDirs map[string]string
+	var targetSourceStateDirs map[string]string
 	if c.destinationEngine == string(clusterauthority.EngineHashiCorpRaft) {
 		targetStateDirs, err = loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpTargetStateDirs))
 		if err != nil {
 			return nil, fmt.Errorf("hashicorp-target-state-dirs: %w", err)
+		}
+		if c.hashicorpTargetSourceStateDirs != "" {
+			targetSourceStateDirs, err = loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpTargetSourceStateDirs))
+			if err != nil {
+				return nil, fmt.Errorf("hashicorp-target-source-state-dirs: %w", err)
+			}
 		}
 	}
 	return clusterruntime.NewMigrationRollout(clusterruntime.MigrationRolloutConfig{
@@ -155,9 +169,11 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 		NativeDestinationDirectory: conf.ExpandUser(c.nativeDestination), AuthorityQuarantineDirectory: conf.ExpandUser(c.authorityQuarantine),
 		NativeQuarantineDirectory:   conf.ExpandUser(c.nativeQuarantine),
 		HashiCorpTargetManifestPath: conf.ExpandUser(c.hashicorpTargetManifest), HashiCorpTargetInventoryPath: conf.ExpandUser(c.hashicorpTargetInventory),
-		HashiCorpTargetStateDirectories: targetStateDirs,
-		Destination:                     clusterauthority.MigrationEngine{Engine: clusterauthority.EngineID(c.destinationEngine), Version: uint32(c.destinationVersion)},
-		StopCommand:                     stop, FenceCommand: fence, StartCommand: start, ConfirmCommand: confirm,
+		HashiCorpTargetStateDirectories:    targetStateDirs,
+		HashiCorpTargetSourceInventoryPath: conf.ExpandUser(c.hashicorpTargetSourceInventory), HashiCorpTargetSourceStateDirectories: targetSourceStateDirs,
+		HashiCorpTargetQuarantineDirectory: conf.ExpandUser(c.hashicorpTargetQuarantine),
+		Destination:                        clusterauthority.MigrationEngine{Engine: clusterauthority.EngineID(c.destinationEngine), Version: uint32(c.destinationVersion)},
+		StopCommand:                        stop, FenceCommand: fence, StartCommand: start, ConfirmCommand: confirm,
 		RollbackCommand: rollback, OperationTimeout: c.timeout,
 	})
 }

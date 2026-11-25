@@ -42,10 +42,12 @@
   加 `target_serving=false`/`accepted_writes=0` proof，再逐目录核对 ID 后 quarantine。stopping intent 可在命令返回后崩溃时安全重试；旧非 serving state 仍可继续，旧 serving proof fail closed。
   若进程在 `rollback_in_progress` 的 proof/quarantine 窗口崩溃，后续 `Step` 会按同一 rollout ID
   重放 rollback proof，并逐目录补齐 quarantine 后才写入 `rolled_back`；不会把未完成的 rollback intent 当作终态。
-  对 `hashicorp-raft` 目标还必须提供 canonical target manifest、逐成员 state inventory 和 NodeID→state
-  directory 映射；每次 bundle preflight 只读重检 identity/configuration、bootstrap marker、raft.db、snapshots
-  和 SHA-256，且 durable state 绑定 target migration ID/digest，防止 resume 时替换目标。该检查不导入/转换 WAL、
-  不启动 Raft、不执行 fence 或 native 切换，也不提供跨目录、跨物理机或掉电保证。详见
+  对 `hashicorp-raft` 目标还必须提供 canonical target manifest、逐成员 state inventory、NodeID→state
+  directory 映射和 target quarantine；每次 bundle preflight 只读重检 identity/configuration、bootstrap marker、
+  raft.db、snapshots 和 SHA-256，且 durable state 绑定 target migration ID/digest，防止 resume 时替换目标。
+  若再提供 source inventory/map，starting intent 落盘后会在 stop/fence 之后调用 target-state transfer，复核
+  destination inventory 后才启动 target；rollback proof 后按同一 inventory quarantine target members。该路径不导入/转换
+  WAL、不替代 native migration、不提供跨目录、跨物理机或掉电保证。详见
   [`docs/authority-rollout-target-preflight-20261125.md`](../../docs/authority-rollout-target-preflight-20261125.md)。
   该包不使用进程内 mutex、不提供跨目录原子性，也不把同机 helper 测试扩展成跨物理机或掉电证据。详见
   [`docs/migration-rollout-controller-20261125.md`](../../docs/migration-rollout-controller-20261125.md)。

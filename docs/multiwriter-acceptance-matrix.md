@@ -1,5 +1,10 @@
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
+2026-11-25 durable rollout 已把 HashiCorp source inventory/map 接入 `starting` intent：旧服务 stop/fence
+后直接调用 target-state transfer，三成员 destination inventory 复核通过才执行 start；rollback proof 后先
+quarantine target members，再处理 Authority/native 目录。隔离 fixture 覆盖 transfer 中途 start 失败、重试和
+rollback，仍是逐目录操作，不提供跨目录、跨物理机、掉电或正式生产切换资格。
+
 2026-11-25 新增 `cpfs server migration-target-state transfer|rollback` 离线 operator 入口：canonical
 manifest/inventory/map 输入会复用 Authority wrapper，支持逐成员 transfer、部分发布重试和 quarantine rollback。
 这只闭合命令层接线，不闭合服务 stop/fence/start、native/WAL 导入、跨目录原子性、跨物理机网络、掉电或正式

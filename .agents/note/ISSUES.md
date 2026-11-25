@@ -1,3 +1,7 @@
+2026-11-25 durable rollout 现在可在 stop/fence 后 transfer 已 materialized 的 HashiCorp 三成员 state，并在
+rollback proof 后 quarantine target members；操作通过同一 rollout state 重试，但逐成员 rename 仍无跨目录事务。
+它尚未证明 Meta/Auth/native 统一 drain、跨物理机网络、掉电或完整生产切换，source inventory 也不等于 WAL 转换。
+
 2026-11-25 `migration-target-state transfer|rollback` CLI 已接线并仅覆盖离线逐成员 materialize/quarantine；
 它不拥有 stop/fence/start 生命周期，不导入 WAL/snapshot 或 native domain，partial publish 仍可能留下已完成成员。
 真实三节点 operator executor、跨目录一致性、跨物理机网络和掉电证据仍未闭合。

@@ -132,9 +132,10 @@ func newMigrationRolloutFixture(t *testing.T) MigrationRolloutConfig {
 		AuthorityQuarantineDirectory: filepath.Join(root, "authority-quarantine"),
 		NativeQuarantineDirectory:    filepath.Join(root, "native-quarantine"),
 		HashiCorpTargetManifestPath:  targetManifestPath, HashiCorpTargetInventoryPath: targetInventoryPath,
-		HashiCorpTargetStateDirectories: targetStateDirs,
-		Destination:                     authorityManifest.Destination,
-		StopCommand:                     migrationRolloutHelperCommand(), FenceCommand: migrationRolloutHelperCommand(),
+		HashiCorpTargetStateDirectories:    targetStateDirs,
+		HashiCorpTargetQuarantineDirectory: filepath.Join(root, "hashicorp-target-quarantine"),
+		Destination:                        authorityManifest.Destination,
+		StopCommand:                        migrationRolloutHelperCommand(), FenceCommand: migrationRolloutHelperCommand(),
 		StartCommand: migrationRolloutHelperCommand(), ConfirmCommand: migrationRolloutHelperCommand(),
 		RollbackCommand: migrationRolloutHelperCommand(), OperationTimeout: time.Minute,
 	}
@@ -421,6 +422,63 @@ func TestMigrationRolloutStepResumesRollbackIntent(t *testing.T) {
 	}
 	if got := strings.TrimSpace(string(log)); got != strings.Join([]string{migrationRolloutPhaseStop, migrationRolloutPhaseFence, migrationRolloutPhaseStart, migrationRolloutPhaseRoll}, "\n") {
 		t.Fatalf("command phases=%q", got)
+	}
+}
+
+func TestMigrationRolloutTransfersHashiCorpTargetBeforeStartAndRollsBack(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	sourceInventory := cfg.HashiCorpTargetInventoryPath
+	sourceDirs := cfg.HashiCorpTargetStateDirectories
+	destinationRoot := filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-destination")
+	destinationDirs := make(map[string]string, len(sourceDirs))
+	for node := range sourceDirs {
+		destinationDirs[node] = filepath.Join(destinationRoot, node)
+	}
+	cfg.HashiCorpTargetSourceInventoryPath = sourceInventory
+	cfg.HashiCorpTargetSourceStateDirectories = sourceDirs
+	cfg.HashiCorpTargetStateDirectories = destinationDirs
+	cfg.HashiCorpTargetInventoryPath = filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-destination-inventory.json")
+	cfg.HashiCorpTargetQuarantineDirectory = filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-quarantine-transfer")
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CPFS_MIGRATION_TEST_FAIL_PHASE", migrationRolloutPhaseStart)
+	for i := 0; i < 3; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	if _, err := r.Step(t.Context()); err == nil {
+		t.Fatal("start failure was accepted")
+	}
+	state, exists, stateErr := readMigrationRolloutState(cfg.StatePath)
+	if stateErr != nil || !exists || state.Phase != migrationRolloutPhaseStart {
+		t.Fatalf("start intent was not retained: exists=%t state=%+v err=%v", exists, state, stateErr)
+	}
+	t.Setenv("CPFS_MIGRATION_TEST_FAIL_PHASE", "")
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for node, destination := range destinationDirs {
+		if _, err := os.Stat(destination); err != nil {
+			t.Fatalf("destination member %s was not materialized: %v", node, err)
+		}
+	}
+	if _, err := os.Stat(cfg.HashiCorpTargetInventoryPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for node, destination := range destinationDirs {
+		if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("destination member %s remained after rollback: %v", node, err)
+		}
+	}
+	entries, err := os.ReadDir(cfg.HashiCorpTargetQuarantineDirectory)
+	if err != nil || len(entries) != len(destinationDirs) {
+		t.Fatalf("target quarantine entries=%d err=%v", len(entries), err)
 	}
 }
 

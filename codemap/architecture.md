@@ -5,6 +5,11 @@
 materialize 或 quarantine 并发布/保留 inventory；CLI 不拥有服务生命周期，不执行 writer fence、native/WAL
 迁移，也不把逐目录 rename 当作跨目录事务。详见 [target-state transfer CLI](../docs/authority-hashicorp-state-transfer-cli-20261125.md)。
 
+`cmd/cluster.MigrationRollout` 可将 source inventory/map 绑定到同一 durable rollout：stop/fence 后持久化
+`starting` intent，调用 target-state transfer 并重新校验 destination inventory，之后才执行 start；rollback
+proof 通过后先 quarantine HashiCorp target members，再处理 Authority/native quarantine。重启复用同一 starting/
+rollback intent，API 仍是逐目录、无跨目录原子性，也不转换 WAL 或 native domain。详见 [rollout controller](../docs/migration-rollout-controller-20261125.md)。
+
 RPC 控制帧的 `fitsFrame` 对常见可打印 ASCII 字段只计算与 `encoding/json`
 一致的精确长度，避免请求/响应入队前的重复 marshal；包含转义字符或非法
 RawMessage 时回退标准库。最终 writer 仍重新 marshal、签名和写入，协议字段、
