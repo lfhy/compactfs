@@ -623,18 +623,15 @@ func (a *Authority) hashicorpTransact(ctx context.Context, domain string, prepar
 		return Result{}, mapped
 	}
 	result, ok := proposal.Response.(RaftApplyResult)
-	if !ok || result.Sequence != entry.Sequence || result.Index != proposal.Index || result.Term != term {
+	if !ok || result.Sequence != entry.Sequence || result.Index != proposal.Index || result.Term != term || result.HeadHash != entry.Hash {
 		err = fmt.Errorf("%w: proposal index=%d term=%d result=%T %+v", ErrDiverged, proposal.Index, proposal.Term, proposal.Response, proposal.Response)
 		r.poison(err)
 		return Result{}, errors.Join(ErrIndeterminate, err)
 	}
-	s = a.Status()
-	stored, storedErr := a.getEntry(entry.Sequence)
-	if s.Applied < entry.Sequence || storedErr != nil || stored.Hash != entry.Hash {
-		err = fmt.Errorf("%w: committed sequence %d is not visible locally", ErrDiverged, entry.Sequence)
-		r.poison(err)
-		return Result{}, errors.Join(ErrIndeterminate, err)
-	}
+	// ProposeInTerm returns only after the FSM Apply future completed. The
+	// result's sequence, term, and head hash are produced inside that same
+	// serialized apply and therefore prove this exact command without a second
+	// Authority status lock plus bbolt read transaction.
 	return Result{entry.Sequence, entry.Epoch, entry.Incarnation}, nil
 }
 

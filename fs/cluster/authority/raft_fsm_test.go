@@ -251,7 +251,7 @@ func TestRaftFSMDuplicateAndIndexReuse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !replayed.Duplicate || replayed != (RaftApplyResult{Index: 9, Term: 4, Sequence: 1, Duplicate: true}) {
+	if !replayed.Duplicate || replayed.Index != 9 || replayed.Term != 4 || replayed.Sequence != 1 || replayed.HeadHash != first.HeadHash {
 		t.Fatalf("unexpected duplicate result: %+v", replayed)
 	}
 	if marker, value, applies := alpha.state(); marker != 1 || value != "one" || applies != 1 {

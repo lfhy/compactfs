@@ -1,3 +1,7 @@
+2026-11-25 [HashiCorp Authority post-apply hot path](authority-hashicorp-postapply-hotpath-20261125.md)：FSM
+返回已持久化 command 的 `HeadHash`，提议者校验同一 apply 结果后跳过重复的 Authority
+`Status()`/bbolt 只读；quorum、native Apply、watermark 和确认边界不变。暂无独立端到端性能资格。
+
 2026-11-25 [Authenticated Auth migration fence](auth-migration-admin-20261125.md) 记录 Auth control path 的 admin-only `authority.migration.*`、当前 snapshot 重新认证、Authority quorum/native watermark 绑定及明确的无 Files.Quiesce 边界。
 
 2026-11-25 [Authenticated Meta migration proof](meta-migration-admin-20261125.md) 记录 admin-only `authority.migration.*` 在 Meta 端的 Files.Quiesce、Authority stable cut、native watermark 和本地 evidence 绑定；clear/status 在服务退休后仍可达。Auth、跨节点、跨物理机和掉电边界仍未闭合。

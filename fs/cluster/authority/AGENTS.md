@@ -1,3 +1,8 @@
+2026-11-25 HashiCorp post-apply 热路径：`RaftApplyResult.HeadHash` 由 serialized FSM apply 从已校验 command/watermark
+返回，`hashicorpTransact` 校验 sequence/index/term/head 后不再重复 `Status()` 和 `authority.db` read transaction。
+该步只去除本地重复读取，quorum `VerifyLeader`、term-bound proposal、native Apply、FSM watermark 与确认边界不变；
+回归和限制见 [post-apply hot path](../../../docs/authority-hashicorp-postapply-hotpath-20261125.md)。
+
 2026-11-25 authenticated migration admin：`admin_migration.go` 提供 admin-only strict JSON 的 `authority.migration.fence|clear|status`；with-quiesce 变体把调用方的 Files barrier/evidence 与 Authority pre-fence stable cut、DomainApplied 绑定，post-fence Status 只作诊断。它不导入 files，也不替 Auth 证明 native 状态。见 [Meta migration proof](../../../docs/meta-migration-admin-20261125.md)。
 
 # authority：Meta/Auth共用应用WAL与准入门禁

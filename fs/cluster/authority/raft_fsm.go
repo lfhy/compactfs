@@ -42,9 +42,13 @@ var (
 // RaftApplyResult is the deterministic value returned to the proposing client.
 // Sequence is the application journal sequence, and never a raft index.
 type RaftApplyResult struct {
-	Index     uint64
-	Term      uint64
-	Sequence  uint64
+	Index    uint64
+	Term     uint64
+	Sequence uint64
+	// HeadHash is the application journal hash proven by this apply. Returning
+	// it with the FSM result lets the proposer validate the exact committed
+	// command without reopening authority.db for a second read transaction.
+	HeadHash  string
 	Duplicate bool
 }
 
@@ -122,7 +126,7 @@ func (a *Authority) applyRaftLog(ctx context.Context, log *raft.Log) any {
 	}
 	if log.Index == previous.Index {
 		if previous.Kind == kind && previous.Term == log.Term && previous.PayloadSHA256 == payloadSHA {
-			return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: previous.Sequence, Duplicate: true}
+			return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: previous.Sequence, HeadHash: previous.HeadHash, Duplicate: true}
 		}
 		return fmt.Errorf("%w: index %d already applied as kind=%s term=%d payload=%s",
 			ErrRaftFSMReplay, log.Index, previous.Kind, previous.Term, previous.PayloadSHA256)
@@ -153,7 +157,7 @@ func (a *Authority) applyRaftLog(ctx context.Context, log *raft.Log) any {
 		}); err != nil {
 			return err
 		}
-		return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: entry.Sequence}
+		return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: entry.Sequence, HeadHash: entry.Hash}
 	case raft.LogConfiguration:
 		// Membership is fixed and validated by the adapter before any log is
 		// stored. A configuration entry still advances the engine watermark so
@@ -167,7 +171,7 @@ func (a *Authority) applyRaftLog(ctx context.Context, log *raft.Log) any {
 		if err := a.db.Update(func(tx *bolt.Tx) error { return putRaftWatermark(tx, watermark) }); err != nil {
 			return err
 		}
-		return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: status.Applied}
+		return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: status.Applied, HeadHash: status.HeadHash}
 	default:
 		return fmt.Errorf("%w: %d", ErrRaftFSMLogType, log.Type)
 	}
@@ -182,7 +186,7 @@ func (a *Authority) applyRaftLog(ctx context.Context, log *raft.Log) any {
 func (a *Authority) replayOlderRaftLog(log *raft.Log, watermark raftFSMWatermark) any {
 	switch log.Type {
 	case raft.LogConfiguration:
-		return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: watermark.Sequence, Duplicate: true}
+		return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: watermark.Sequence, HeadHash: watermark.HeadHash, Duplicate: true}
 	case raft.LogCommand:
 		entry, err := DecodeCommand(log.Data, a.cfg.MaxEntryBytes)
 		if err != nil {
@@ -200,7 +204,7 @@ func (a *Authority) replayOlderRaftLog(log *raft.Log, watermark raftFSMWatermark
 			return fmt.Errorf("%w: index %d sequence %d differs from the stored entry",
 				ErrRaftFSMReplay, log.Index, entry.Sequence)
 		}
-		return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: entry.Sequence, Duplicate: true}
+		return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: entry.Sequence, HeadHash: entry.Hash, Duplicate: true}
 	default:
 		return fmt.Errorf("%w: %d", ErrRaftFSMLogType, log.Type)
 	}
