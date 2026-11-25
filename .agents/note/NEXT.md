@@ -1,3 +1,5 @@
+2026-11-25 Data Client 单入口 GET 直通已完成并通过 data 普通/race；本地 HTTP microbenchmark 只显示约 1–2% wall 和 8–10 alloc/op 改善，不升级为正式性能资格。下一步继续审查 placement/RF3 读路径和逐操作 Authority/Raft/bbolt/Sync 成本，任何批处理都必须保留确认即持久、quorum、native Sync 与 RF3。
+
 2026-11-25 source inventory digest 绑定修复已提交，普通/race、全仓 test/vet/build 均通过。下一步继续在 disk4
 隔离目录做三成员 transfer/rollback restart 演练；source digest 只证明已 materialized inventory 未被替换，仍不等于
 WAL/native 转换、跨物理机或掉电资格。

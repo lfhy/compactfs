@@ -8,6 +8,7 @@
 - 校验后的 staging inode 不再写入；有 FileImporter 时优先持久原子导入，跨盘/不支持时回退 ImmutablePutter。导入后也保留 staging FD 到 handler 完成，再关闭/删除；后端共享 inode 仍有效。
 - 输入 reader 仍归调用方，Put 返回前消费。Get 返回完整验证后的字节；临时文件和后端 reader 由本层关闭，错误/取消释放槽位与文件。最大对象、并发请求和响应 header 有明确上限。
 - 内/外地址属于同一 Node；GET 竞速在合法响应头处选流并关闭败方，验证失败再有界重试。PUT 只选一个地址，不对结果未知的写隐式竞争/换入口。
+- `Client.Get` 对单一已验证 endpoint 走同步直通路径，跳过候选 channel、worker goroutine、WaitGroup 和取消 fan-out；它仍经过同一 `open` 响应头校验、完整读回、XXH3 校验、body Close 和 slot 释放。双 endpoint 继续使用竞速与损坏响应的顺序重试，不能把单入口快路径扩展成未验证的 fallback。
 - Client.Probe 最多竞速两个已批准入口，HEAD 使用 Write grant 并验证完整 transfer 回显与签名响应；首个合法结果胜出后取消并等待败方。Data HEAD 不访问对象后端、不生成 staging、receipt 或写入计数；PUT 仍只执行一次。只读 grant 不得用于写入预探测。
 - Forwarder 只按已批准 nodeID 解析目标，有界流式转发，不接收用户给定 URL；转发完成不是文件提交成功。
 - 授权拒绝对外仍是通用 HTTP 403，但注入的 `Authorize` 返回带 code 的 `cluster.RPCError` 时，Server 与 Forwarder 在读取 body/转发前通过 `X-Cpfs-Authorization-Code` 暴露同一机器码。Client 用 `HTTPStatusError` 保留 status/code，`IsAuthenticationFailure` 只认 403 + `unauthenticated`；网络错误、503、无码 403 和普通权限拒绝不能被当作票据过期而重放 PUT。

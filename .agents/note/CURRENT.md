@@ -1,3 +1,5 @@
+2026-11-25 本步完成 Data Client 单入口 GET 直通：单一已验证 endpoint 跳过候选 goroutine/channel/WaitGroup，保留响应身份、长度、XXH3、取消、body Close 与 slot 边界。当前本地 HTTP microbenchmark 约 440–445µs/op，相比旧 449–451µs/op，减少 8–10 alloc/op；仅为 microbenchmark，无正式吞吐资格。受影响包普通/race 通过；完整仓库门禁待本步提交后执行。
+
 2026-11-25 本步已提交：durable HashiCorp rollout state 绑定 canonical source inventory SHA-256；starting/stop/fence
 恢复前重新校验，source 替换会 fail closed。新增真实三成员 fixture 覆盖篡改后拒绝、恢复后重试；受影响普通/race、
 全仓 test/vet/build 均通过。

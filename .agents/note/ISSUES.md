@@ -1,3 +1,5 @@
+2026-11-25 Data Client 单入口 GET 直通只减少单机 HTTP 读取控制面分配；不改变 Data PUT、对象 fsync、RF3、receipt 或跨物理机网络语义。当前 440–445µs/op 对比旧 449–451µs/op 是 local httptest microbenchmark，不是端到端吞吐或正式资格；Meta/Raft/bbolt/Sync 逐操作成本仍未闭合。
+
 2026-11-25 durable rollout source inventory SHA-256 绑定已提交；它只防止 resume 时替换 canonical source inventory，
 不证明 source member WAL、native domain、Meta/Auth drain、跨物理机网络或掉电。
 

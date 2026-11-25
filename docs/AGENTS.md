@@ -825,3 +825,4 @@ README 与 performance.md 的近期基准入口按路径列出最近完整测量
 
 [在线快照恢复验收](eventual-meta-snapshot-validation-20261117.md)与[精简JSON](eventual-meta-snapshot-validation-20261117.json)绑定da20597干净产品及双FUSE/真实两机Gateway的空盘重建、精确receipt、S+1和完整原始KV摘要；记录source本地确认/RF3边界、缓存、native实机与bbolt库回归区别。强杀预期空spool目录与活PID/socket泄漏分开，补充检查错误判据与修正均保留，不声称切主/跨代数/断电/吞吐。
 2026-11-25 [Auth quiesce proof](auth-quiesce-proof-20261125.md)：Auth migration fence 在 callback 内绑定本地 catalog mutation barrier、generation/sequence evidence 与 Authority quorum/native watermark；只覆盖本进程，不宣称跨成员、跨物理机或掉电。
+2026-11-25 [Data Client 单入口 GET 直通](data-client-get-fastpath-20261125.md)：`fs/cluster/data.Client.Get` 对单一已验证 endpoint 跳过候选 goroutine/channel，仍保留响应身份、长度、XXH3、取消与 body 关闭边界；本地 HTTP microbenchmark 约减少 1–2% wall 与 8–10 次分配，不是正式吞吐资格。

@@ -203,6 +203,18 @@ func (c *Client) Get(ctx context.Context, node Node, t Transfer) ([]byte, error)
 		return nil, err
 	}
 	defer func() { <-c.slots }()
+	if len(node.Endpoints) == 1 {
+		resp, err := c.open(ctx, node.Endpoints[0], t)
+		if err != nil {
+			return nil, errors.Join(err)
+		}
+		data, readErr := readVerified(resp, t.Descriptor)
+		_ = resp.Body.Close()
+		if readErr != nil {
+			return nil, errors.Join(readErr)
+		}
+		return data, nil
+	}
 	candidates := make(chan candidate, len(node.Endpoints))
 	cancels := make([]context.CancelFunc, len(node.Endpoints))
 	var workers sync.WaitGroup
