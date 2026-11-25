@@ -14,7 +14,12 @@ when all of these checks pass:
 - no HashiCorp state directory exists yet.
 
 The upstream adapter then creates the identity-bound static voter configuration,
-Raft store, bootstrap marker and snapshot directory. Once any HashiCorp state
+Raft store, bootstrap marker and snapshot directory. This fresh exception is
+restricted to a singleton static member. The executor has no target Raft WAL,
+per-member identity, or cross-node bootstrap material to make a non-empty cut
+into a new multi-member group; `StartHashiCorpRaft` therefore rejects a
+fresh target with two or more configured members and requires their durable
+state to have been materialized and validated first. Once any HashiCorp state
 directory exists, missing or non-regular identity/store files remain a hard
 failure, so an arbitrary Authority history or a partial bootstrap cannot start
 a new consensus group. Native domain watermarks are still reconciled before

@@ -16,6 +16,12 @@ native watermark；只有 exact migration ID 加同样 barrier 才能 clear；�
 Authority primitive，尚未接 authenticated
 Meta/Auth quiesce、native domain proof 或跨节点 rollout。见 [durable migration fence](../../../docs/authority-migration-fence-20261125.md)。
 
+2026-11-25 HashiCorp 非空迁移的 fresh bootstrap 只允许单成员静态组；executor 只复制
+`authority.db`，没有目标 Raft WAL、逐成员 identity 或跨节点 bootstrap 材料。目标配置含两个或更多
+成员且 `<authority>/hashicorp/` 尚不存在时，`StartHashiCorpRaft` fail closed，必须先准备并校验
+目标各节点的 durable HashiCorp state；已有 state 仍逐文件和静态成员摘要校验。该 guard 防止非空
+应用 cut 被错误接到全新多成员共识历史。见 [HashiCorp migration bootstrap](../../../docs/authority-hashicorp-migration-bootstrap-20261125.md)。
+
 2026-11-25 HashiCorp migration bootstrap：`ExecuteAuthorityMigration` 产出的非空稳定
 `authority.db` 没有可复制的目标 Raft WAL；`StartHashiCorpRaft` 仅在目标 marker、canonical
 manifest、migration stamp 和 `Last==Committed==Applied` 完整匹配且 `<authority>/hashicorp/` 尚不存在时

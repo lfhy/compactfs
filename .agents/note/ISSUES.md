@@ -1,3 +1,5 @@
+2026-11-25 非空 cut→HashiCorp 的 executor 仍只复制 Authority DB；本步新增 guard，拒绝无 durable target state 的 2+ 成员 fresh bootstrap。真实三节点 target member identity/WAL/snapshot/import 与 rollback 仍未闭合，不能以 singleton 测试代替。
+
 2026-11-25 `cpfs server migration-fence` 只封装 authenticated Authority RPC：它严格校验 operator fence JSON，并能在 Files 退休后访问 clear/status；它不停止服务、不执行 native/Authority 目录迁移、不证明旧 writer 已外部 fencing，也不覆盖跨物理机网络、宿主掉电或正式 HashiCorp 生产切换。统一 lifecycle executor 和真实三节点演练仍是未完成项。
 
 2026-11-25 HashiCorp post-proposal 重复 read 已由 FSM `HeadHash` proof 取代并提交 `ddc1f5f`；普通/race/整仓 test-vet-build 通过。默认 weighted disk4 smoke 前后 33 阶段均成功且无可辨识写类收益；HashiCorp 专属端到端性能仍无资格数字，逐操作 quorum/Raft、native Sync、RF3/backend 仍是主瓶颈。不能把本地 hot-path 删除写成正式吞吐资格。

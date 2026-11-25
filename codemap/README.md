@@ -19,8 +19,10 @@ engine 和稳定 source cut；安装先过当前 term quorum read barrier，再�
 节点生产 rollout，详见 [`authority-migration-fence`](../docs/authority-migration-fence-20261125.md)。
 
 2026-11-25 HashiCorp migration target 已补首次静态组 bootstrap 门禁：合法 migration
-manifest/stamp 的稳定非空 cut 可生成新的 `<authority>/hashicorp` identity/store/bootstrap marker；
-任意历史或半成品状态仍 fail closed。native domain watermark 先校验，后续 journal sequence 继续递增。
+manifest/stamp 的稳定非空 cut 只允许 singleton static group 生成新的
+`<authority>/hashicorp` identity/store/bootstrap marker；executor 没有目标多成员 WAL、逐成员
+identity 或 bootstrap 材料，配置含 2+ 成员时 fail closed。任意历史或半成品状态仍拒绝，native
+domain watermark 先校验，后续 journal sequence 继续递增。
 详见 [`authority-hashicorp-migration-bootstrap`](../docs/authority-hashicorp-migration-bootstrap-20261125.md)。
 
 2026-11-25 Authority migration manifest 修复：稳定非空 cut 现在接受实际 `Entry.Hash` 的 32 位

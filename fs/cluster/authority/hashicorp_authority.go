@@ -269,6 +269,15 @@ func (a *Authority) validateHashiCorpMigrationBootstrap(status Status) error {
 	if !exists || manifest.destinationEngine() != hashicorpConsensusEngine {
 		return fmt.Errorf("HashiCorp Authority history requires durable consensus state")
 	}
+	// The executor copies only the Authority journal; it cannot materialize a
+	// multi-member HashiCorp WAL, bootstrap marker, or per-member identity.
+	// Starting a fresh multi-member group here would therefore create a new
+	// consensus history behind a non-empty application cut. Require a
+	// pre-materialized durable HashiCorp state directory for production-sized
+	// groups; the singleton path remains a narrow test/development bootstrap.
+	if len(a.cfg.Hashicorp.Members) != 1 {
+		return fmt.Errorf("HashiCorp migration bootstrap requires durable state for %d static members", len(a.cfg.Hashicorp.Members))
+	}
 	identity, exists, err := readEngineIdentity(a.cfg.Directory)
 	if err != nil {
 		return err

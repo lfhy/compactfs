@@ -6,8 +6,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/lfhy/compactfs/utils/hashicorpraft"
 
 	bolt "go.etcd.io/bbolt"
 )
@@ -158,6 +161,48 @@ func TestMigratedHashiCorpAuthorityBootstrapsFreshStaticGroup(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(destination, hashicorpStateDirName, name)); err != nil {
 			t.Fatalf("missing bootstrapped HashiCorp state %s: %v", name, err)
 		}
+	}
+}
+
+func TestMigratedHashiCorpAuthorityRejectsMultiMemberFreshBootstrap(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "source")
+	sourceCfg := hashicorpMarkerConfig(t, source)
+	sourceCfg.Engine = EnginePairedAuthority
+	sourceCfg.Hashicorp = nil
+	sourceCfg.Role = Leader
+	writeLegacyAuthorityDatabase(t, sourceCfg, "")
+	if err := writeEngineIdentity(source, engineIdentityFor(pairedConsensusEngine), nil); err != nil {
+		t.Fatal(err)
+	}
+	seedStableMigrationEntry(t, sourceCfg)
+	if _, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(root, "destination")
+	if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); err != nil {
+		t.Fatal(err)
+	}
+	cfg := hashicorpMarkerConfig(t, destination)
+	cfg.Role = Leader
+	cfg.Hashicorp.Members = append(cfg.Hashicorp.Members,
+		hashicorpraft.Member{ID: "authority-2", Address: "127.0.0.1:23002"},
+		hashicorpraft.Member{ID: "authority-3", Address: "127.0.0.1:23003"})
+	cfg.Hashicorp.Transport.PeerCertificates["authority-2"] = strings.Repeat("a", 64)
+	cfg.Hashicorp.Transport.PeerCertificates["authority-3"] = strings.Repeat("b", 64)
+	a, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if err := a.Register("domain", func(context.Context, uint64, []byte) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RegisterWatermark("domain", func(context.Context) (uint64, error) { return 1, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.StartHashiCorpRaft(context.Background(), func(context.Context, Status) error { return nil }); err == nil || !strings.Contains(err.Error(), "requires durable state for 3 static members") {
+		t.Fatalf("multi-member fresh bootstrap err=%v", err)
 	}
 }
 
