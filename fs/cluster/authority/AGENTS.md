@@ -45,6 +45,11 @@ marker 或应用历史，因此多成员非空目标仍由 `StartHashiCorpRaft` 
 Authority migration manifest；缺失文件仍保持旧 singleton-only 开发路径，非法或错绑文件 fail closed，不能授权
 多成员无 WAL/bootstrap 状态启动。
 
+2026-11-25 新增 `InspectHashiCorpTargetState`/`ValidateHashiCorpTargetState`：只读检查每个目标成员的
+HashiCorp identity、completed bootstrap marker、非空 `raft.db`、snapshots 目录和有界 SHA-256 inventory，
+并绑定静态 voter digest。它不创建/导入/修复 WAL、不启动 Raft，也不授权 2+ 成员 fresh bootstrap；见
+[HashiCorp state inventory](../../../docs/authority-hashicorp-state-inventory-20261125.md)。
+
 2026-11-25 HashiCorp migration bootstrap：`ExecuteAuthorityMigration` 产出的非空稳定
 `authority.db` 没有可复制的目标 Raft WAL；`StartHashiCorpRaft` 仅在目标 marker、canonical
 manifest、migration stamp 和 `Last==Committed==Applied` 完整匹配且 `<authority>/hashicorp/` 尚不存在时

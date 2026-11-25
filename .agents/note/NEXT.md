@@ -359,3 +359,4 @@ post-proposal 完整性读取和 group commit 仍不改，后者必须先有确�
 2026-11-25 view admission map clone 优化只覆盖 barrier 前 Active 检查；最终 callback 仍需完整状态。下一步继续寻找可证明的 durable batching，保持每个确认操作的持久语义、RF3 和 fencing。
 2026-11-25 target-member manifest 已完成身份材料层；下一步必须实现每节点 durable HashiCorp WAL/identity/bootstrap/snapshot materialization 与导入校验，再做真实三节点切换/回滚，不能仅复制 authority.db 或 manifest。
 2026-11-25 target manifest 已接入 fresh-bootstrap 校验但仍只是可选身份材料；下一步仍需逐节点 durable WAL/identity/bootstrap/snapshot materialization 与导入校验，不能以 present manifest 放宽 2+ 成员门禁。
+2026-11-25 target-state inventory 已提供 materialized state 的只读审计边界；下一步仍需真实 per-node WAL/snapshot import/materialization 与三节点 rollback，inventory 本身不能授权启动。

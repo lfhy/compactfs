@@ -56,6 +56,16 @@ func configurationDigest(configuration raft.Configuration) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
+// StaticConfigurationSHA256 returns the canonical digest persisted in an
+// engine identity for the supplied static voter set. It is read-only and
+// performs the same duplicate/id/address validation used by Node.Open.
+func StaticConfigurationSHA256(members []Member) (string, error) {
+	if err := validateMembers(members); err != nil {
+		return "", err
+	}
+	return configurationDigest(raftConfiguration(members))
+}
+
 func sameDigest(got, want string) bool {
 	return got != "" && got == want
 }

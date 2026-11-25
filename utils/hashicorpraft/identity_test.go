@@ -104,6 +104,24 @@ func TestEngineIdentityCreateReopenAndMismatch(t *testing.T) {
 	}
 }
 
+func TestStaticConfigurationSHA256IsCanonicalAndRejectsDuplicates(t *testing.T) {
+	members := []Member{{ID: "node-b", Address: "127.0.0.1:2"}, {ID: "node-a", Address: "127.0.0.1:1"}}
+	first, err := StaticConfigurationSHA256(members)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := StaticConfigurationSHA256([]Member{members[1], members[0]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first == "" || first != second {
+		t.Fatalf("configuration digest is not canonical: first=%q second=%q", first, second)
+	}
+	if _, err := StaticConfigurationSHA256(append(members, Member{ID: "node-a", Address: "127.0.0.1:3"})); err == nil {
+		t.Fatal("duplicate member id accepted")
+	}
+}
+
 func TestEngineIdentityGenerationCannotRegressInPlace(t *testing.T) {
 	dir := t.TempDir()
 	spec := testIdentitySpec("c", "n")

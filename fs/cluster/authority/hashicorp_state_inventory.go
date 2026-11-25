@@ -1,0 +1,345 @@
+package authority
+
+// This file provides a read-only inventory check for already materialized
+// HashiCorp state. It deliberately does not create, repair, bootstrap, or
+// convert a Raft store. A successful inventory is evidence that the expected
+// files and static identity are present; Node.Start remains the authoritative
+// semantic WAL/bootstrap validator.
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/lfhy/compactfs/utils/hashicorpraft"
+)
+
+const (
+	hashicorpStateInventoryFormat  = "compactfs-hashicorp-state-inventory"
+	hashicorpStateInventoryVersion = uint32(1)
+	maxStateInventoryFiles         = 1 << 20
+	maxStateInventoryBytes         = uint64(16 << 30)
+	maxStateInventorySmallFile     = int64(64 << 10)
+)
+
+// HashiCorpTargetStateRecord is a portable digest record for one already
+// materialized target member. Directory paths are intentionally excluded so a
+// record can be collected on one host and reviewed on another.
+type HashiCorpTargetStateRecord struct {
+	NodeID          string `json:"node_id"`
+	IdentitySHA256  string `json:"identity_sha256"`
+	RaftStoreSHA256 string `json:"raft_store_sha256"`
+	BootstrapSHA256 string `json:"bootstrap_sha256"`
+	SnapshotsSHA256 string `json:"snapshots_sha256"`
+	SnapshotFiles   uint64 `json:"snapshot_files"`
+	SnapshotBytes   uint64 `json:"snapshot_bytes"`
+	StateSHA256     string `json:"state_sha256"`
+}
+
+// HashiCorpTargetStateInventory is an offline, read-only inventory of
+// per-member HashiCorp state. It never authorizes a fresh group bootstrap.
+type HashiCorpTargetStateInventory struct {
+	Format        string                       `json:"format"`
+	FormatVersion uint32                       `json:"format_version"`
+	MigrationID   string                       `json:"migration_id"`
+	TargetDigest  string                       `json:"target_digest"`
+	Members       []HashiCorpTargetStateRecord `json:"members"`
+	CreatedAt     string                       `json:"created_at"`
+}
+
+// InspectHashiCorpTargetState performs a strictly read-only inspection of
+// each configured member directory and returns a canonical inventory. It
+// requires the identity marker, completed bootstrap marker, non-empty raft.db,
+// and a non-symlink snapshots directory. It does not parse or mutate the
+// upstream WAL; Node.Start must still open each state before serving.
+func InspectHashiCorpTargetState(target HashiCorpTargetManifest, directories map[string]string, now time.Time) (HashiCorpTargetStateInventory, error) {
+	if err := ValidateHashiCorpTargetManifest(target); err != nil {
+		return HashiCorpTargetStateInventory{}, err
+	}
+	if len(directories) != len(target.Members) {
+		return HashiCorpTargetStateInventory{}, fmt.Errorf("%w: state directory count does not match target members", ErrMigrationMismatch)
+	}
+	inventory := HashiCorpTargetStateInventory{
+		Format: hashicorpStateInventoryFormat, FormatVersion: hashicorpStateInventoryVersion,
+		MigrationID: target.MigrationID, TargetDigest: target.TargetDigest,
+		CreatedAt: now.UTC().Format(time.RFC3339),
+		Members:   make([]HashiCorpTargetStateRecord, 0, len(target.Members)),
+	}
+	for _, member := range target.Members {
+		directory, ok := directories[member.NodeID]
+		if !ok || strings.TrimSpace(directory) == "" {
+			return HashiCorpTargetStateInventory{}, fmt.Errorf("%w: missing state directory for %q", ErrMigrationMismatch, member.NodeID)
+		}
+		record, err := inspectHashiCorpTargetStateMember(target, member, directory)
+		if err != nil {
+			return HashiCorpTargetStateInventory{}, err
+		}
+		inventory.Members = append(inventory.Members, record)
+	}
+	if err := ValidateHashiCorpTargetStateInventory(target, inventory); err != nil {
+		return HashiCorpTargetStateInventory{}, err
+	}
+	return inventory, nil
+}
+
+// ValidateHashiCorpTargetStateInventory validates the portable inventory
+// shape and binds every record to the target member set. It does not claim
+// that the digests prove cross-host transfer or that a Raft node can start.
+func ValidateHashiCorpTargetStateInventory(target HashiCorpTargetManifest, inventory HashiCorpTargetStateInventory) error {
+	if err := ValidateHashiCorpTargetManifest(target); err != nil {
+		return err
+	}
+	if inventory.Format != hashicorpStateInventoryFormat || inventory.FormatVersion != hashicorpStateInventoryVersion ||
+		inventory.MigrationID != target.MigrationID || inventory.TargetDigest != target.TargetDigest || len(inventory.Members) != len(target.Members) {
+		return fmt.Errorf("%w: HashiCorp state inventory identity or version mismatch", ErrMigrationMismatch)
+	}
+	created, err := time.Parse(time.RFC3339, inventory.CreatedAt)
+	if err != nil || created.UTC().Format(time.RFC3339) != inventory.CreatedAt {
+		return fmt.Errorf("%w: invalid HashiCorp state inventory timestamp", ErrMigrationMismatch)
+	}
+	want := make(map[string]HashiCorpTargetMember, len(target.Members))
+	for _, member := range target.Members {
+		want[member.NodeID] = member
+	}
+	previous := ""
+	seen := make(map[string]bool, len(inventory.Members))
+	for _, record := range inventory.Members {
+		if previous != "" && record.NodeID <= previous {
+			return fmt.Errorf("%w: state inventory members must be sorted by node_id", ErrMigrationMismatch)
+		}
+		if seen[record.NodeID] || want[record.NodeID].NodeID == "" {
+			return fmt.Errorf("%w: state inventory member %q is not unique in target", ErrMigrationMismatch, record.NodeID)
+		}
+		seen[record.NodeID] = true
+		for name, digest := range map[string]string{
+			"identity_sha256": record.IdentitySHA256, "raft_store_sha256": record.RaftStoreSHA256,
+			"bootstrap_sha256": record.BootstrapSHA256, "snapshots_sha256": record.SnapshotsSHA256,
+			"state_sha256": record.StateSHA256,
+		} {
+			if !isLowerHex(digest, sha256.Size*2) {
+				return fmt.Errorf("%w: invalid %s for %q", ErrMigrationMismatch, name, record.NodeID)
+			}
+		}
+		if record.StateSHA256 != combinedStateDigest(record.IdentitySHA256, record.RaftStoreSHA256, record.BootstrapSHA256, record.SnapshotsSHA256) {
+			return fmt.Errorf("%w: state digest does not cover component digests for %q", ErrMigrationMismatch, record.NodeID)
+		}
+		previous = record.NodeID
+	}
+	return nil
+}
+
+// ValidateHashiCorpTargetState re-inspects the supplied directories and
+// compares every portable digest with inventory. It is the consistency check
+// an offline executor can run before publishing a target bundle; it performs
+// no writes and does not import or start any Raft process.
+func ValidateHashiCorpTargetState(target HashiCorpTargetManifest, inventory HashiCorpTargetStateInventory, directories map[string]string) error {
+	if err := ValidateHashiCorpTargetStateInventory(target, inventory); err != nil {
+		return err
+	}
+	created, err := time.Parse(time.RFC3339, inventory.CreatedAt)
+	if err != nil {
+		return fmt.Errorf("%w: invalid inventory timestamp: %v", ErrMigrationMismatch, err)
+	}
+	got, err := InspectHashiCorpTargetState(target, directories, created)
+	if err != nil {
+		return err
+	}
+	wantRaw, _ := json.Marshal(inventory.Members)
+	gotRaw, _ := json.Marshal(got.Members)
+	if !bytes.Equal(wantRaw, gotRaw) {
+		return fmt.Errorf("%w: materialized state differs from inventory", ErrMigrationMismatch)
+	}
+	return nil
+}
+
+func inspectHashiCorpTargetStateMember(target HashiCorpTargetManifest, member HashiCorpTargetMember, directory string) (HashiCorpTargetStateRecord, error) {
+	info, err := os.Lstat(directory)
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return HashiCorpTargetStateRecord{}, fmt.Errorf("%w: state directory for %q is not a regular directory: %v", ErrMigrationMismatch, member.NodeID, err)
+	}
+	identityPath := filepath.Join(directory, "engine-identity.json")
+	storePath := filepath.Join(directory, "raft.db")
+	bootstrapPath := filepath.Join(directory, "bootstrap-state.json")
+	snapshotsPath := filepath.Join(directory, "snapshots")
+	for _, path := range []string{identityPath, storePath, bootstrapPath} {
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() == 0 {
+			return HashiCorpTargetStateRecord{}, fmt.Errorf("%w: required state file %s is missing, empty, or non-regular", ErrMigrationMismatch, path)
+		}
+	}
+	snapshotInfo, err := os.Lstat(snapshotsPath)
+	if err != nil || !snapshotInfo.IsDir() || snapshotInfo.Mode()&os.ModeSymlink != 0 {
+		return HashiCorpTargetStateRecord{}, fmt.Errorf("%w: snapshots directory for %q is invalid", ErrMigrationMismatch, member.NodeID)
+	}
+	identity, err := hashicorpraft.LoadIdentity(directory)
+	if err != nil {
+		return HashiCorpTargetStateRecord{}, fmt.Errorf("%w: load identity for %q: %v", ErrMigrationMismatch, member.NodeID, err)
+	}
+	if identity.Engine != hashicorpraft.EngineName || identity.FormatVersion != hashicorpraft.FormatVersion ||
+		identity.ClusterID != target.ClusterID || identity.NodeID != member.NodeID || identity.PeerNodeID != member.PeerNodeID ||
+		identity.Incarnation != member.Incarnation || identity.Epoch != target.Epoch || identity.GroupID != target.GroupID || identity.Generation != target.Generation {
+		return HashiCorpTargetStateRecord{}, fmt.Errorf("%w: identity for %q does not match target", ErrMigrationMismatch, member.NodeID)
+	}
+	staticMembers := make([]hashicorpraft.Member, 0, len(target.Members))
+	for _, targetMember := range target.Members {
+		staticMembers = append(staticMembers, hashicorpraft.Member{ID: targetMember.NodeID, Address: targetMember.Address})
+	}
+	configurationDigest, err := hashicorpraft.StaticConfigurationSHA256(staticMembers)
+	if err != nil {
+		return HashiCorpTargetStateRecord{}, fmt.Errorf("%w: target static configuration: %v", ErrMigrationMismatch, err)
+	}
+	if identity.ConfigurationSHA256 != configurationDigest {
+		return HashiCorpTargetStateRecord{}, fmt.Errorf("%w: identity for %q has a different static configuration", ErrMigrationMismatch, member.NodeID)
+	}
+	if err := validateCompletedBootstrapMarker(bootstrapPath, identity); err != nil {
+		return HashiCorpTargetStateRecord{}, err
+	}
+	identityDigest, err := hashFileSHA256(identityPath, maxStateInventorySmallFile)
+	if err != nil {
+		return HashiCorpTargetStateRecord{}, err
+	}
+	storeDigest, err := hashFileSHA256(storePath, int64(maxStateInventoryBytes))
+	if err != nil {
+		return HashiCorpTargetStateRecord{}, err
+	}
+	bootstrapDigest, err := hashFileSHA256(bootstrapPath, maxStateInventorySmallFile)
+	if err != nil {
+		return HashiCorpTargetStateRecord{}, err
+	}
+	snapshotDigest, snapshotFiles, snapshotBytes, err := hashSnapshotTree(snapshotsPath)
+	if err != nil {
+		return HashiCorpTargetStateRecord{}, err
+	}
+	return HashiCorpTargetStateRecord{
+		NodeID: member.NodeID, IdentitySHA256: identityDigest, RaftStoreSHA256: storeDigest,
+		BootstrapSHA256: bootstrapDigest, SnapshotsSHA256: snapshotDigest,
+		SnapshotFiles: snapshotFiles, SnapshotBytes: snapshotBytes,
+		StateSHA256: combinedStateDigest(identityDigest, storeDigest, bootstrapDigest, snapshotDigest),
+	}, nil
+}
+
+func combinedStateDigest(identity, store, bootstrap, snapshots string) string {
+	hash := sha256.New()
+	for _, digest := range []string{identity, store, bootstrap, snapshots} {
+		_, _ = io.WriteString(hash, digest)
+	}
+	return hex.EncodeToString(hash.Sum(nil))
+}
+
+func validateCompletedBootstrapMarker(path string, identity hashicorpraft.Identity) error {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() <= 0 || info.Size() > maxStateInventorySmallFile {
+		return fmt.Errorf("%w: bootstrap marker is missing, oversized, or non-regular", ErrMigrationMismatch)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("%w: read bootstrap marker: %v", ErrMigrationMismatch, err)
+	}
+	var marker struct {
+		Engine              string `json:"engine"`
+		FormatVersion       uint32 `json:"format_version"`
+		ClusterID           string `json:"cluster_id"`
+		NodeID              string `json:"node_id"`
+		PeerNodeID          string `json:"peer_node_id,omitempty"`
+		Incarnation         string `json:"incarnation,omitempty"`
+		Epoch               uint64 `json:"epoch,omitempty"`
+		GroupID             string `json:"group_id,omitempty"`
+		Generation          uint64 `json:"generation,omitempty"`
+		ConfigurationSHA256 string `json:"configuration_sha256,omitempty"`
+		State               string `json:"state"`
+	}
+	if err := rejectDuplicateJSONKeys(raw); err != nil {
+		return fmt.Errorf("%w: bootstrap marker: %v", ErrMigrationMismatch, err)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&marker); err != nil {
+		return fmt.Errorf("%w: decode bootstrap marker: %v", ErrMigrationMismatch, err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return fmt.Errorf("%w: bootstrap marker has trailing data", ErrMigrationMismatch)
+	}
+	canonical, err := json.Marshal(marker)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return fmt.Errorf("%w: bootstrap marker is not canonical JSON", ErrMigrationMismatch)
+	}
+	if marker.Engine != identity.Engine || marker.FormatVersion != identity.FormatVersion || marker.ClusterID != identity.ClusterID ||
+		marker.NodeID != identity.NodeID || marker.PeerNodeID != identity.PeerNodeID || marker.Incarnation != identity.Incarnation ||
+		marker.Epoch != identity.Epoch || marker.GroupID != identity.GroupID || marker.Generation != identity.Generation ||
+		marker.ConfigurationSHA256 != identity.ConfigurationSHA256 || marker.State != "complete" {
+		return fmt.Errorf("%w: bootstrap marker does not match completed identity", ErrMigrationMismatch)
+	}
+	return nil
+}
+
+func hashFileSHA256(path string, maxBytes int64) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", fmt.Errorf("%w: open state file %s: %v", ErrMigrationMismatch, path, err)
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() < 0 || info.Size() > maxBytes {
+		return "", fmt.Errorf("%w: state file %s exceeds bounded inventory size", ErrMigrationMismatch, path)
+	}
+	hash := sha256.New()
+	if _, err := io.Copy(hash, file); err != nil {
+		return "", fmt.Errorf("%w: hash state file %s: %v", ErrMigrationMismatch, path, err)
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+func hashSnapshotTree(root string) (string, uint64, uint64, error) {
+	hash := sha256.New()
+	var files, total uint64
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			if entry.Type()&os.ModeSymlink != 0 {
+				return fmt.Errorf("%w: snapshot symlink directory %s", ErrMigrationMismatch, path)
+			}
+			return nil
+		}
+		if entry.Type()&os.ModeSymlink != 0 || !entry.Type().IsRegular() {
+			return fmt.Errorf("%w: snapshot entry %s is not a regular file", ErrMigrationMismatch, path)
+		}
+		files++
+		if files > maxStateInventoryFiles {
+			return fmt.Errorf("%w: snapshot file count exceeds limit", ErrMigrationMismatch)
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if info.Size() < 0 || uint64(info.Size()) > maxStateInventoryBytes || total > maxStateInventoryBytes-uint64(info.Size()) {
+			return fmt.Errorf("%w: snapshot bytes exceed bounded inventory size", ErrMigrationMismatch)
+		}
+		total += uint64(info.Size())
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		_, _ = io.WriteString(hash, rel+"\x00")
+		file, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		_, copyErr := io.Copy(hash, file)
+		closeErr := file.Close()
+		return errors.Join(copyErr, closeErr)
+	})
+	if err != nil {
+		return "", 0, 0, fmt.Errorf("%w: hash snapshot tree: %v", ErrMigrationMismatch, err)
+	}
+	return hex.EncodeToString(hash.Sum(nil)), files, total, nil
+}

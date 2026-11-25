@@ -8,6 +8,10 @@ namespace evidence after the target-manifest gate; it does not exercise
 target-manifest materialization or prove cross-host, power-loss, or production
 migration.
 
+2026-11-25 [HashiCorp target state inventory](authority-hashicorp-state-inventory-20261125.md)：新增只读
+逐节点 identity/configuration digest、completed bootstrap marker、非空 `raft.db`、snapshots 和有界摘要校验；
+它不导入/修复/启动 Raft，不证明跨机原子传输，也不解除 2+ 成员 fresh-bootstrap 门禁。
+
 2026-11-25 [HashiCorp Authority post-apply hot path](authority-hashicorp-postapply-hotpath-20261125.md)：FSM
 返回已持久化 command 的 `HeadHash`，提议者校验同一 apply 结果后跳过重复的 Authority
 `Status()`/bbolt 只读；quorum、native Apply、watermark 和确认边界不变。暂无独立端到端性能资格。

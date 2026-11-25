@@ -29,6 +29,8 @@ HashiCorp target-member manifest 是与 Authority migration ID 绑定的版本�
 NodeID/地址/PeerNodeID/incarnation 和 TLS leaf fingerprint，并以 canonical digest 固定成员集合；它是 operator materialization
 的输入，不能替代每节点 durable Raft WAL、bootstrap marker、snapshot 或应用历史。见 [target manifest](../docs/authority-hashicorp-target-manifest-20261125.md)。
 
+`InspectHashiCorpTargetState`/`ValidateHashiCorpTargetState` 在 Authority 侧对已 materialized 的每个目标成员做只读 identity、静态 voter digest、completed bootstrap marker、`raft.db`、snapshot tree 和有界 SHA-256 inventory 校验；它不导入、修复或启动 HashiCorp Raft，2+ fresh bootstrap 仍由启动门禁拒绝。见 [target state inventory](../docs/authority-hashicorp-state-inventory-20261125.md)。
+
 公开 `PlanAuthorityMigrationTo(directory, EngineID, now)` 固定当前 engine version 后复用同一
 stable-cut、engine marker 和 canonical manifest 规划门禁，内部 consensus 类型不暴露给 operator。
 
