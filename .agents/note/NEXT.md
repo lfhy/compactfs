@@ -1,3 +1,4 @@
+2026-11-26 Next: harden `readMigrationRolloutState` and native migration manifest readers with the same stable-FD binding, one independent commit at a time; keep cross-host/power and operator lifecycle evidence explicitly open.
 old-singlewriter formal verifier 的动态 2×2 fixture 已加入全局状态恢复回归；继续保持历史 3×3 证据 `INCOMPLETE`，不要把测试修复外推成性能资格。
 
 RPC frame MAC 低分配优化已完成并有字节等价回归；后续仍需真实端到端 profiling/网络与 Raft 证据，不能把 microbenchmark 外推为正式性能资格。

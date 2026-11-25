@@ -552,12 +552,13 @@ func (r *MigrationRollout) loadHashiCorpTargetManifest(authorityManifest cluster
 }
 
 func (r *MigrationRollout) hashiCorpTargetSourceDigest(target clusterauthority.HashiCorpTargetManifest) (string, error) {
-	if _, err := clusterauthority.LoadHashiCorpTargetStateInventory(r.cfg.HashiCorpTargetSourceInventoryPath, target); err != nil {
+	inventory, err := clusterauthority.LoadHashiCorpTargetStateInventory(r.cfg.HashiCorpTargetSourceInventoryPath, target)
+	if err != nil {
 		return "", err
 	}
-	raw, err := os.ReadFile(r.cfg.HashiCorpTargetSourceInventoryPath)
+	raw, err := json.Marshal(inventory)
 	if err != nil {
-		return "", fmt.Errorf("read HashiCorp source inventory: %w", err)
+		return "", fmt.Errorf("encode HashiCorp source inventory: %w", err)
 	}
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:]), nil

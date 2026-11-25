@@ -1,3 +1,4 @@
+2026-11-26 `MigrationRollout.hashiCorpTargetSourceDigest` now computes the durable source digest from the canonical inventory object already validated by `LoadHashiCorpTargetStateInventory`; it no longer reopens the path, so validation and digest cannot bind different final-path files. This preserves the canonical JSON SHA and does not add cross-host or production rollout proof. See [source inventory digest binding](../../docs/migration-rollout-source-inventory-digest-20261126.md).
 # cmd/cluster：共享集群进程组装
 
 继承[命令层约定](../AGENTS.md)，Go 包名 `clusterruntime`。

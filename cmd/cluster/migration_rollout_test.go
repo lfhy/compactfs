@@ -530,6 +530,22 @@ func TestMigrationRolloutRejectsChangedHashiCorpSourceInventoryOnResume(t *testi
 	if err != nil || !exists || state.HashiCorpSourceDigest == "" {
 		t.Fatalf("source digest was not persisted: exists=%t state=%+v err=%v", exists, state, err)
 	}
+	canonicalRaw, err := os.ReadFile(sourceInventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var canonicalInventory clusterauthority.HashiCorpTargetStateInventory
+	if err := json.Unmarshal(canonicalRaw, &canonicalInventory); err != nil {
+		t.Fatal(err)
+	}
+	canonicalInventoryRaw, err := json.Marshal(canonicalInventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSourceDigest := sha256.Sum256(canonicalInventoryRaw)
+	if state.HashiCorpSourceDigest != hex.EncodeToString(wantSourceDigest[:]) {
+		t.Fatalf("source digest=%s want canonical inventory digest=%s", state.HashiCorpSourceDigest, hex.EncodeToString(wantSourceDigest[:]))
+	}
 	raw, err := os.ReadFile(sourceInventory)
 	if err != nil {
 		t.Fatal(err)

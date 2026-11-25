@@ -1,3 +1,4 @@
+2026-11-26 rollout source inventory digest now hashes the canonical object returned by the stable validated loader, removing the second path read and preserving the persisted SHA. This only binds local rollout input bytes; it does not prove operator drain/fence, cross-host transfer, power loss, or production cutover.
 2026-11-26 RPC `frameMAC` 小 payload 热路径改为一次长度前缀混合字段 buffer，超过 64 KiB 保留流式路径避免复制，保持 `cpfs-rpc-v1` 字节协议；旧/新同机纯 Go 受控 microbenchmark 约 2.106–2.124us、864B、36 alloc 降至 1.291–1.325us、832B、8 alloc。`TestFrameMACMatchesByteFields` 逐字节回归通过；该数字只测 HMAC CPU/分配，不是端到端性能资格，详见 `docs/rpc-frame-mac-hotpath-20261126.md`。
 
 2026-11-26 `MigrationRollout` 的 Linux stop/fence/start/confirm/rollback 外部命令现在各自运行于自有 process group，超时/取消杀整个 group；真实子进程/孙进程回归普通与 race 通过，成功命令行为由既有 rollout 测试覆盖。非 Linux 保持便携取消路径；该增强只处理本机命令残留，不证明服务 drain、跨节点 fence、跨物理机或掉电，详见 `docs/migration-rollout-process-group-20261126.md`。

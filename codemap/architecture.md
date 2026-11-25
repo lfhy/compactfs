@@ -1,3 +1,4 @@
+`MigrationRollout.hashiCorpTargetSourceDigest` validates the HashiCorp source inventory once and hashes `json.Marshal` of that validated canonical object; it avoids a second `os.ReadFile` path lookup and preserves the source digest bytes. This closes the local validation/digest replacement window only; lifecycle, cross-host, and power-loss guarantees remain external.
 # 架构与依赖
 
 `cmd/server migration-target-state transfer|rollback` 是 Authority target-state wrapper 的离线 operator
