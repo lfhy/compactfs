@@ -111,8 +111,8 @@ engine/version、五个 JSON argv 和 timeout 可从 CLI 或 `[cluster.migration
 
 2026-11-25 [Durable migration rollout controller](migration-rollout-controller-20261125.md) 记录
 `cmd/cluster` 的 operator-owned rollout：持久化每个外部 stop/fence/start/confirm 意图，重启复用同一
-migration ID，HashiCorp 可在 starting intent 后 transfer source inventory/map 并在 rollback proof 后 quarantine
-target members，target/rollback 均要求 canonical proof，并在 serving 前重新跑 bundle preflight。它不提供
+migration ID，HashiCorp 可在 starting intent 后 transfer source inventory/map，并把 source inventory SHA-256
+绑定 durable state，再在 rollback proof 后 quarantine target members；target/rollback 均要求 canonical proof，并在 serving 前重新跑 bundle preflight。它不提供
 跨目录原子性；测试为隔离临时目录/辅助子进程，不代表跨物理机、掉电或生产切换资格。
 
 2026-11-25 [Old/current short matrix](old-singlewriter-short-20261125.md) 记录当前

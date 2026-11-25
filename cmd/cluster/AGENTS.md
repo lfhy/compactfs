@@ -46,7 +46,7 @@
   directory 映射和 target quarantine；每次 bundle preflight 只读重检 identity/configuration、bootstrap marker、
   raft.db、snapshots 和 SHA-256，且 durable state 绑定 target migration ID/digest，防止 resume 时替换目标。
   若再提供 source inventory/map，starting intent 落盘后会在 stop/fence 之后调用 target-state transfer，复核
-  destination inventory 后才启动 target；rollback proof 后按同一 inventory quarantine target members。该路径不导入/转换
+  destination inventory 后才启动 target，并把 source inventory SHA-256 绑定 durable state；rollback proof 后按同一 inventory quarantine target members。该路径不导入/转换
   WAL、不替代 native migration、不提供跨目录、跨物理机或掉电保证。详见
   [`docs/authority-rollout-target-preflight-20261125.md`](../../docs/authority-rollout-target-preflight-20261125.md)。
   该包不使用进程内 mutex、不提供跨目录原子性，也不把同机 helper 测试扩展成跨物理机或掉电证据。详见

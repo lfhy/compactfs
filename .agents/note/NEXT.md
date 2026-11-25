@@ -1,3 +1,7 @@
+2026-11-25 source inventory digest 绑定修复已提交，普通/race、全仓 test/vet/build 均通过。下一步继续在 disk4
+隔离目录做三成员 transfer/rollback restart 演练；source digest 只证明已 materialized inventory 未被替换，仍不等于
+WAL/native 转换、跨物理机或掉电资格。
+
 2026-11-25 current `87de481` 的 Authority-only/product netns/veth 复跑通过 1.45s/10.03s；下一步仍需真实三成员
 target-state 与 Meta/Auth/native stop/fence/start 端到端演练，以及跨物理机端口隔离。当前结果只属同机 Linux 网络，
 不能写成跨机、掉电或生产资格。

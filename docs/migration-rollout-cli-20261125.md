@@ -31,7 +31,8 @@ the durable coordinator materialize target state after the old writer is
 stopped and fenced, also provide `--hashicorp-target-source-inventory` and
 `--hashicorp-target-source-state-dirs`; the latter uses the same canonical map
 format. The coordinator re-inspects source and destination members, publishes
-the destination inventory before `start-command`, and quarantines target state
+the destination inventory before `start-command`, binds the source inventory
+SHA-256 into durable rollout state, and quarantines target state
 before Authority/native rollback. A restart retries the idempotent per-member
 operation; it is not a cross-directory transaction.
 

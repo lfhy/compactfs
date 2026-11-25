@@ -7,7 +7,8 @@
 
 2026-11-25 durable rollout 已把 HashiCorp source inventory/map 接入 `starting` intent：旧服务 stop/fence
 后直接调用 target-state transfer，三成员 destination inventory 复核通过才执行 start；rollback proof 后先
-quarantine target members，再处理 Authority/native 目录。隔离 fixture 覆盖 transfer 中途 start 失败、重试和
+quarantine target members，再处理 Authority/native 目录；source inventory SHA-256 绑定 durable state，变更时拒绝恢复。
+隔离 fixture 覆盖 transfer 中途 start 失败、重试和
 rollback，仍是逐目录操作，不提供跨目录、跨物理机、掉电或正式生产切换资格。
 
 2026-11-25 新增 `cpfs server migration-target-state transfer|rollback` 离线 operator 入口：canonical

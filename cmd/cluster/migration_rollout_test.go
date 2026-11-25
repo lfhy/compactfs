@@ -482,6 +482,60 @@ func TestMigrationRolloutTransfersHashiCorpTargetBeforeStartAndRollsBack(t *test
 	}
 }
 
+func TestMigrationRolloutRejectsChangedHashiCorpSourceInventoryOnResume(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	sourceInventory := cfg.HashiCorpTargetInventoryPath
+	sourceDirs := cfg.HashiCorpTargetStateDirectories
+	destinationRoot := filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-destination")
+	destinationDirs := make(map[string]string, len(sourceDirs))
+	for node := range sourceDirs {
+		destinationDirs[node] = filepath.Join(destinationRoot, node)
+	}
+	cfg.HashiCorpTargetSourceInventoryPath = sourceInventory
+	cfg.HashiCorpTargetSourceStateDirectories = sourceDirs
+	cfg.HashiCorpTargetStateDirectories = destinationDirs
+	cfg.HashiCorpTargetInventoryPath = filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-destination-inventory.json")
+	cfg.HashiCorpTargetQuarantineDirectory = filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-quarantine-source-digest")
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || state.HashiCorpSourceDigest == "" {
+		t.Fatalf("source digest was not persisted: exists=%t state=%+v err=%v", exists, state, err)
+	}
+	raw, err := os.ReadFile(sourceInventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var inventory clusterauthority.HashiCorpTargetStateInventory
+	if err := json.Unmarshal(raw, &inventory); err != nil {
+		t.Fatal(err)
+	}
+	inventory.CreatedAt = "2026-11-25T19:20:21Z"
+	tampered, err := json.Marshal(inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sourceInventory, tampered, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("changed source inventory accepted: %v", err)
+	}
+	if err := os.WriteFile(sourceInventory, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatalf("restored source inventory did not resume: %v", err)
+	}
+}
+
 func TestMigrationRolloutRollbackBeforeServingOnly(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	r, err := NewMigrationRollout(cfg)

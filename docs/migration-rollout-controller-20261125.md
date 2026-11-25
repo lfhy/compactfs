@@ -13,8 +13,9 @@ only then runs the target start command. The transfer is idempotent, so a crash
 in this window retries the same member materialization. A target quarantine
 directory is required; rollback proof is checked first, then
 `RollbackHashiCorpTargetStateMigration` runs before the Authority/native
-quarantines. These are still per-directory operations without a cross-directory
-transaction.
+quarantines. The canonical source-inventory SHA-256 is stored in the rollout
+state and must match on every resume before another transfer. These are still
+per-directory operations without a cross-directory transaction.
 
 `NewMigrationRollout` validates the bundle paths, destination engine, and all
 five commands. `Step` obtains the process-shared `utils.LockState` for the

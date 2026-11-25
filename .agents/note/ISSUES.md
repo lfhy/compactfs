@@ -1,3 +1,6 @@
+2026-11-25 durable rollout source inventory SHA-256 绑定已提交；它只防止 resume 时替换 canonical source inventory，
+不证明 source member WAL、native domain、Meta/Auth drain、跨物理机网络或掉电。
+
 2026-11-25 engine2 worktree 只读审查结果：`feat/authority-hashicorp-engine` clean at `7dd4e39`，其 HashiCorp
 runtime 分支尚未包含当前 target-state transfer/rollout 接线；保持隔离，不 cherry-pick 半成品。
 

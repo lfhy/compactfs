@@ -1,3 +1,7 @@
+2026-11-25 本步已提交：durable HashiCorp rollout state 绑定 canonical source inventory SHA-256；starting/stop/fence
+恢复前重新校验，source 替换会 fail closed。新增真实三成员 fixture 覆盖篡改后拒绝、恢复后重试；受影响普通/race、
+全仓 test/vet/build 均通过。
+
 2026-11-25 只读审查 `/root/compactfs-authority-engine2`：worktree clean，分支 `feat/authority-hashicorp-engine`，HEAD
 `7dd4e39`，包含 HashiCorp Authority runtime 文档/实现历史但无未提交接线；未 cherry-pick、未修改该 worktree。
 

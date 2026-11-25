@@ -131,6 +131,7 @@ type migrationRolloutState struct {
 	NativeMigrationID     string                           `json:"native_migration_id"`
 	HashiCorpTargetID     string                           `json:"hashicorp_target_id,omitempty"`
 	HashiCorpTargetDigest string                           `json:"hashicorp_target_digest,omitempty"`
+	HashiCorpSourceDigest string                           `json:"hashicorp_source_digest,omitempty"`
 	Destination           clusterauthority.MigrationEngine `json:"destination"`
 	Proof                 MigrationTargetProof             `json:"proof,omitempty"`
 	ProofSHA256           string                           `json:"proof_sha256,omitempty"`
@@ -153,6 +154,7 @@ type MigrationRolloutStatus struct {
 	NativeMigrationID     string                           `json:"native_migration_id"`
 	HashiCorpTargetID     string                           `json:"hashicorp_target_id,omitempty"`
 	HashiCorpTargetDigest string                           `json:"hashicorp_target_digest,omitempty"`
+	HashiCorpSourceDigest string                           `json:"hashicorp_source_digest,omitempty"`
 	Destination           clusterauthority.MigrationEngine `json:"destination"`
 	ProofSHA256           string                           `json:"proof_sha256,omitempty"`
 	UpdatedAt             string                           `json:"updated_at"`
@@ -219,7 +221,8 @@ func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
 		MigrationID: state.MigrationID, Phase: state.Phase,
 		AuthorityMigrationID: state.AuthorityMigrationID, NativeMigrationID: state.NativeMigrationID,
 		HashiCorpTargetID: state.HashiCorpTargetID, HashiCorpTargetDigest: state.HashiCorpTargetDigest,
-		Destination: state.Destination, ProofSHA256: state.ProofSHA256, UpdatedAt: state.UpdatedAt,
+		HashiCorpSourceDigest: state.HashiCorpSourceDigest,
+		Destination:           state.Destination, ProofSHA256: state.ProofSHA256, UpdatedAt: state.UpdatedAt,
 	}, true, nil
 }
 
@@ -260,8 +263,13 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			if targetErr != nil {
 				return false, targetErr
 			}
+			sourceDigest, digestErr := r.hashiCorpTargetSourceDigest(target)
+			if digestErr != nil {
+				return false, digestErr
+			}
 			state.HashiCorpTargetID = target.MigrationID
 			state.HashiCorpTargetDigest = target.TargetDigest
+			state.HashiCorpSourceDigest = sourceDigest
 		}
 		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
 			return false, err
@@ -494,6 +502,15 @@ func (r *MigrationRollout) validateBundleWithoutTargetForState(state migrationRo
 	if target.MigrationID != state.HashiCorpTargetID || target.TargetDigest != state.HashiCorpTargetDigest {
 		return MigrationBundle{}, fmt.Errorf("%w: HashiCorp target identity changed", ErrMigrationRolloutState)
 	}
+	if r.hashiCorpTargetTransferConfigured() {
+		sourceDigest, err := r.hashiCorpTargetSourceDigest(target)
+		if err != nil {
+			return MigrationBundle{}, fmt.Errorf("%w: source inventory cannot be revalidated: %v", ErrMigrationRolloutState, err)
+		}
+		if sourceDigest != state.HashiCorpSourceDigest {
+			return MigrationBundle{}, fmt.Errorf("%w: HashiCorp source inventory changed", ErrMigrationRolloutState)
+		}
+	}
 	return bundle, nil
 }
 
@@ -506,6 +523,18 @@ func (r *MigrationRollout) loadHashiCorpTargetManifest(authorityManifest cluster
 		return clusterauthority.HashiCorpTargetManifest{}, err
 	}
 	return target, nil
+}
+
+func (r *MigrationRollout) hashiCorpTargetSourceDigest(target clusterauthority.HashiCorpTargetManifest) (string, error) {
+	if _, err := clusterauthority.LoadHashiCorpTargetStateInventory(r.cfg.HashiCorpTargetSourceInventoryPath, target); err != nil {
+		return "", err
+	}
+	raw, err := os.ReadFile(r.cfg.HashiCorpTargetSourceInventoryPath)
+	if err != nil {
+		return "", fmt.Errorf("read HashiCorp source inventory: %w", err)
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), nil
 }
 
 func (r *MigrationRollout) hashiCorpTargetTransferConfigured() bool {
@@ -538,6 +567,9 @@ func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) erro
 	if r.cfg.Destination.Engine == clusterauthority.EngineHashiCorpRaft &&
 		(state.HashiCorpTargetID == "" || state.HashiCorpTargetDigest == "") {
 		return fmt.Errorf("%w: state lacks HashiCorp target identity", ErrMigrationRolloutState)
+	}
+	if r.hashiCorpTargetTransferConfigured() && state.HashiCorpSourceDigest == "" {
+		return fmt.Errorf("%w: state lacks HashiCorp source inventory digest", ErrMigrationRolloutState)
 	}
 	return nil
 }
@@ -803,6 +835,14 @@ func validateMigrationRolloutState(state migrationRolloutState) error {
 	if state.Destination.Engine == clusterauthority.EngineHashiCorpRaft &&
 		(state.HashiCorpTargetID == "" || state.HashiCorpTargetDigest == "") {
 		return fmt.Errorf("%w: HashiCorp state lacks target identity", ErrMigrationRolloutState)
+	}
+	if state.HashiCorpSourceDigest != "" {
+		if len(state.HashiCorpSourceDigest) != sha256.Size*2 || strings.ToLower(state.HashiCorpSourceDigest) != state.HashiCorpSourceDigest {
+			return fmt.Errorf("%w: invalid HashiCorp source inventory digest", ErrMigrationRolloutState)
+		}
+		if _, err := hex.DecodeString(state.HashiCorpSourceDigest); err != nil {
+			return fmt.Errorf("%w: invalid HashiCorp source inventory digest", ErrMigrationRolloutState)
+		}
 	}
 	updatedAt, err := time.Parse(time.RFC3339, state.UpdatedAt)
 	if err != nil || updatedAt.UTC().Format(time.RFC3339) != state.UpdatedAt {
