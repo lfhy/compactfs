@@ -4,7 +4,7 @@
 
 2026-11-25 Authority migration fence：`fs/cluster/authority/migration_fence.go` 在 additive
 `authority-migration-fence-v1` bucket 中保存 canonical target-side fence，绑定 migration IDs、目标
-engine 和稳定 source cut；安装同时撤销本地 active term，weighted/HashiCorp 新 term 与重启均 fail closed，
+engine 和稳定 source cut；安装先过当前 term quorum read barrier，再撤销本地 active term，weighted/HashiCorp 新 term 与重启均 fail closed，
 只有 exact-ID quorum barrier clear 才恢复 admission。该能力仍未接 authenticated quiesce/native proof 或跨
 节点生产 rollout，详见 [`authority-migration-fence`](../docs/authority-migration-fence-20261125.md)。
 

@@ -137,6 +137,16 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 	if !migrationFenceForCut(fence, status) {
 		return fmt.Errorf("%w: fence source cut differs from current Authority status", ErrMigrationMismatch)
 	}
+	if err := a.migrationFenceQuorumBarrier(ctx); err != nil {
+		return err
+	}
+	status = a.Status()
+	if status.Role != Leader || !status.Active || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
+		return fmt.Errorf("%w: migration fence source changed during quorum barrier", ErrNotReady)
+	}
+	if !migrationFenceForCut(fence, status) {
+		return fmt.Errorf("%w: fence source cut changed during quorum barrier", ErrMigrationMismatch)
+	}
 
 	// Retire dynamic activation before publishing the durable record so a
 	// concurrent status sample cannot observe an active runtime after the fence
@@ -214,31 +224,8 @@ func (a *Authority) ClearMigrationFence(ctx context.Context, migrationID string)
 }
 
 func (a *Authority) migrationFenceClearBarrier(ctx context.Context) (Status, error) {
-	if a.cfg.Weighted {
-		r, err := a.weightedRuntime()
-		if err != nil {
-			return Status{}, err
-		}
-		call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
-		defer stop()
-		if err := r.engine.ReadBarrier(call); err != nil {
-			return Status{}, errors.Join(ErrNotLeader, authorityRaftError(err))
-		}
-	} else if a.cfg.Hashicorp != nil {
-		r, err := a.hashicorpRuntime()
-		if err != nil {
-			return Status{}, err
-		}
-		call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
-		defer stop()
-		if err := r.node.VerifyLeader(call); err != nil {
-			return Status{}, mapHashicorpLeadershipError(err)
-		}
-		if err := r.node.ReadBarrier(call); err != nil {
-			return Status{}, mapHashicorpLeadershipError(err)
-		}
-	} else {
-		return Status{}, ErrNotReady
+	if err := a.migrationFenceQuorumBarrier(ctx); err != nil {
+		return Status{}, err
 	}
 	status := a.Status()
 	if status.Role != Leader {
@@ -248,4 +235,34 @@ func (a *Authority) migrationFenceClearBarrier(ctx context.Context) (Status, err
 		return Status{}, ErrNotReady
 	}
 	return status, nil
+}
+
+func (a *Authority) migrationFenceQuorumBarrier(ctx context.Context) error {
+	if a.cfg.Weighted {
+		r, err := a.weightedRuntime()
+		if err != nil {
+			return err
+		}
+		call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+		defer stop()
+		if err := r.engine.ReadBarrier(call); err != nil {
+			return errors.Join(ErrNotLeader, authorityRaftError(err))
+		}
+	} else if a.cfg.Hashicorp != nil {
+		r, err := a.hashicorpRuntime()
+		if err != nil {
+			return err
+		}
+		call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+		defer stop()
+		if err := r.node.VerifyLeader(call); err != nil {
+			return mapHashicorpLeadershipError(err)
+		}
+		if err := r.node.ReadBarrier(call); err != nil {
+			return mapHashicorpLeadershipError(err)
+		}
+	} else {
+		return ErrNotReady
+	}
+	return nil
 }

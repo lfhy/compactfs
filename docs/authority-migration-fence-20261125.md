@@ -5,9 +5,10 @@ It is stored in the additive bbolt bucket `authority-migration-fence-v1` as cano
 overall migration ID, the Authority and native migration IDs, the destination engine/version, and the exact stable
 source cut (identity, epoch, watermarks, and the 32- or 64-character lowercase journal head hash).
 
-`InstallMigrationFence` is serialized by the Authority gate. It requires the current process to be an active leader
-with `Last == Committed == Applied`, checks that the destination matches the engine currently opened by the process,
-retires the runtime activation term, and writes the fence together with inactive persistent state. Repeating the
+`InstallMigrationFence` is serialized by the Authority gate and first performs the current engine's quorum read
+barrier. It requires the current process to remain an active leader with `Last == Committed == Applied`, checks that
+the destination matches the engine currently opened by the process, retires the runtime activation term, and writes the
+fence together with inactive persistent state. Repeating the
 same canonical record is idempotent; a different record is rejected. `Check`, `ViewBarrier`, and both write paths
 return `ErrMigrationFenced` while it is present. Weighted and HashiCorp activation loops recheck the durable record
 before and after their activation callback, so a new term or process restart cannot reopen admission automatically.
