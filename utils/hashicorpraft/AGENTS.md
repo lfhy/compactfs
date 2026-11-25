@@ -1,3 +1,4 @@
+2026-11-26 `loadBootstrapMarker` now uses the same bounded stable-FD reader as `LoadIdentity`, with a 64 KiB bound and preserved missing-marker `(zero,false,nil)` behavior. Linux rejects final symlink/path replacement inputs; bootstrap state and JSON semantics are unchanged. This is local evidence hardening only, not WAL conversion, cross-host, power-loss, or production rollout proof. See [bootstrap marker stable-FD binding](../../docs/hashicorp-raft-bootstrap-marker-fd-binding-20261126.md).
 # utils/hashicorpraft：版本化 HashiCorp Raft 引擎适配器
 
 继承[utils 指南](../AGENTS.md)、[raftstore 持久化边界](../raftstore/AGENTS.md)与[根约定](../../AGENTS.md)。

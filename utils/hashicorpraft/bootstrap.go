@@ -152,22 +152,10 @@ func prepareBootstrap(dir string, identity Identity, store *raftstore.Store,
 func loadBootstrapMarker(dir string, identity Identity) (bootstrapMarker, bool, error) {
 	var zero bootstrapMarker
 	path := filepath.Join(dir, bootstrapStateFile)
-	info, err := os.Lstat(path)
+	raw, err := readHashiCorpRegularFile(path, maxBootstrapStateBytes)
 	if errors.Is(err, os.ErrNotExist) {
 		return zero, false, nil
 	}
-	if err != nil {
-		return zero, false, bootstrapInconsistent("inspect %s: %v", bootstrapStateFile, err)
-	}
-	if !info.Mode().IsRegular() {
-		return zero, false, bootstrapInconsistent("%s is %s, want regular file",
-			bootstrapStateFile, info.Mode().Type())
-	}
-	if info.Size() > maxBootstrapStateBytes {
-		return zero, false, bootstrapInconsistent("%s is %d bytes, limit %d",
-			bootstrapStateFile, info.Size(), maxBootstrapStateBytes)
-	}
-	raw, err := os.ReadFile(path)
 	if err != nil {
 		return zero, false, bootstrapInconsistent("read %s: %v", bootstrapStateFile, err)
 	}

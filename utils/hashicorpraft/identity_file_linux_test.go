@@ -15,7 +15,7 @@ func TestIdentityFileKeepsOpenedInodeAfterReplacement(t *testing.T) {
 	if err := os.WriteFile(path, []byte("before"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	file, _, err := openIdentityFile(path)
+	file, _, err := openHashiCorpRegularFile(path, 64)
 	if err != nil {
 		t.Fatal(err)
 	}

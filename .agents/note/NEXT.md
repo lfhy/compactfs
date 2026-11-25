@@ -1,3 +1,4 @@
+2026-11-26 Next: audit HashiCorp state materializer source-file copy paths for stable-FD streaming, then continue real target-member lifecycle rehearsal.
 2026-11-26 Next: audit `utils/hashicorpraft` bootstrap marker reads and HashiCorp state materializer copy paths for equivalent stable-FD binding, one independent commit at a time.
 2026-11-26 Next: apply the same stable-FD binding to `readNativeMigrationManifest` and any remaining operator input readers, then continue real target-member lifecycle rehearsal; no cross-host/power qualification yet.
 2026-11-26 Next: harden `readMigrationRolloutState` and native migration manifest readers with the same stable-FD binding, one independent commit at a time; keep cross-host/power and operator lifecycle evidence explicitly open.

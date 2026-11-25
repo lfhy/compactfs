@@ -7,7 +7,10 @@ import (
 	"os"
 )
 
-func openIdentityFile(path string) (*os.File, os.FileInfo, error) {
+func openHashiCorpRegularFile(path string, maxBytes int64) (*os.File, os.FileInfo, error) {
+	if maxBytes <= 0 {
+		return nil, nil, fmt.Errorf("invalid file size bound")
+	}
 	info, err := os.Lstat(path)
 	if err != nil {
 		return nil, nil, err
@@ -15,8 +18,8 @@ func openIdentityFile(path string) (*os.File, os.FileInfo, error) {
 	if !info.Mode().IsRegular() {
 		return nil, nil, fmt.Errorf("%s is %s, want regular file", path, info.Mode().Type())
 	}
-	if info.Size() > maxIdentityBytes {
-		return nil, nil, fmt.Errorf("%s is %d bytes, limit %d", path, info.Size(), maxIdentityBytes)
+	if info.Size() > maxBytes {
+		return nil, nil, fmt.Errorf("%s is %d bytes, limit %d", path, info.Size(), maxBytes)
 	}
 	file, err := os.Open(path)
 	if err != nil {
@@ -27,7 +30,7 @@ func openIdentityFile(path string) (*os.File, os.FileInfo, error) {
 		_ = file.Close()
 		return nil, nil, err
 	}
-	if !after.Mode().IsRegular() || after.Size() > maxIdentityBytes {
+	if !after.Mode().IsRegular() || after.Size() > maxBytes {
 		_ = file.Close()
 		return nil, nil, fmt.Errorf("%s changed to a non-bounded file", path)
 	}

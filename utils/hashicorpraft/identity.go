@@ -107,23 +107,7 @@ func LoadIdentity(dir string) (Identity, error) {
 const maxIdentityBytes = 64 << 10
 
 func readIdentityFile(path string) ([]byte, error) {
-	file, info, err := openIdentityFile(path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	raw, err := io.ReadAll(io.LimitReader(file, maxIdentityBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	after, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(raw)) != info.Size() || after.Size() != info.Size() {
-		return nil, fmt.Errorf("%s changed while reading", path)
-	}
-	return raw, nil
+	return readHashiCorpRegularFile(path, maxIdentityBytes)
 }
 
 // EnsureIdentity returns the identity in dir when it exactly matches the
