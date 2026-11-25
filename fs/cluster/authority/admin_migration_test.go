@@ -1,0 +1,208 @@
+package authority
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+)
+
+func TestAdminMigrationHandlerRequiresAdminAndStrictRequests(t *testing.T) {
+	called := 0
+	handler := adminMigrationHandler(
+		func(context.Context, MigrationFence) (MigrationAdminResult, error) {
+			called++
+			return MigrationAdminResult{}, nil
+		},
+		func(context.Context, string) (MigrationAdminResult, error) {
+			called++
+			return MigrationAdminResult{}, nil
+		},
+		func() MigrationAdminResult { called++; return MigrationAdminResult{} },
+	)
+	admin := cluster.Principal{ID: "operator", Roles: []string{"admin"}}
+	validFence := `{"fence":{"format":"compactfs-authority-migration-fence","format_version":1,"migration_id":"11111111111111111111111111111111","authority_migration_id":"22222222222222222222222222222222","native_migration_id":"33333333333333333333333333333333","destination":{"engine":"weighted-raft","engine_version":1},"source":{"engine":"weighted-raft","engine_version":1,"cluster_id":"c","node_id":"n","incarnation":"i","epoch":1,"last":0,"committed":0,"applied":0,"head_hash":""}}}`
+	for name, test := range map[string]struct {
+		principal cluster.Principal
+		method    string
+		raw       string
+		code      string
+	}{
+		"non-admin":       {principal: cluster.Principal{ID: "writer", Roles: []string{"client"}}, method: MethodMigrationFence, raw: validFence, code: cluster.CodePermissionDenied},
+		"unknown-field":   {principal: admin, method: MethodMigrationFence, raw: `{"fence":{},"extra":1}`, code: cluster.CodeInvalidArgument},
+		"duplicate-field": {principal: admin, method: MethodMigrationFence, raw: `{"fence":{},"fence":{}}`, code: cluster.CodeInvalidArgument},
+		"null":            {principal: admin, method: MethodMigrationFence, raw: `null`, code: cluster.CodeInvalidArgument},
+		"trailing":        {principal: admin, method: MethodMigrationFence, raw: validFence + ` {}`, code: cluster.CodeInvalidArgument},
+		"clear-empty":     {principal: admin, method: MethodMigrationClear, raw: `{}`, code: cluster.CodeInvalidArgument},
+		"status-nonempty": {principal: admin, method: MethodMigrationStatus, raw: `{"x":1}`, code: cluster.CodeInvalidArgument},
+		"wrong-method":    {principal: admin, method: "authority.raft", raw: `{}`, code: cluster.CodeNotFound},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := handler(context.Background(), test.principal, test.method, json.RawMessage(test.raw))
+			var rpcErr *cluster.RPCError
+			if !errors.As(err, &rpcErr) || rpcErr.Code != test.code {
+				t.Fatalf("error=%v want code %s", err, test.code)
+			}
+		})
+	}
+	if called != 0 {
+		t.Fatalf("invalid requests invoked callbacks %d times", called)
+	}
+}
+
+func TestAdminMigrationHandlerRoutesFenceClearAndStatus(t *testing.T) {
+	admin := cluster.Principal{ID: "operator", Roles: []string{"admin"}}
+	fence := MigrationFence{MigrationID: "11111111111111111111111111111111"}
+	var gotFence MigrationFence
+	var gotID string
+	handler := adminMigrationHandler(
+		func(_ context.Context, got MigrationFence) (MigrationAdminResult, error) {
+			gotFence = got
+			return MigrationAdminResult{Fence: &got}, nil
+		},
+		func(_ context.Context, id string) (MigrationAdminResult, error) {
+			gotID = id
+			return MigrationAdminResult{}, nil
+		},
+		func() MigrationAdminResult { return MigrationAdminResult{Status: Status{ClusterID: "c"}} },
+	)
+	raw, err := json.Marshal(MigrationFenceRequest{Fence: fence})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = handler(context.Background(), admin, MethodMigrationFence, raw); err != nil {
+		t.Fatal(err)
+	}
+	if gotFence != fence {
+		t.Fatalf("fence=%+v want=%+v", gotFence, fence)
+	}
+	if _, err = handler(context.Background(), admin, MethodMigrationClear, []byte(`{"migration_id":"11111111111111111111111111111111"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if gotID != fence.MigrationID {
+		t.Fatalf("migration id=%q want=%q", gotID, fence.MigrationID)
+	}
+	value, err := handler(context.Background(), admin, MethodMigrationStatus, []byte(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, ok := value.(MigrationAdminResult)
+	if !ok || result.Status.ClusterID != "c" {
+		t.Fatalf("status result=%T %+v", value, value)
+	}
+}
+
+func TestMigrationRPCErrorMapsFenceConflicts(t *testing.T) {
+	handler := adminMigrationHandler(func(context.Context, MigrationFence) (MigrationAdminResult, error) {
+		return MigrationAdminResult{}, ErrMigrationFenced
+	}, nil, nil)
+	_, err := handler(context.Background(), cluster.Principal{Roles: []string{"admin"}}, MethodMigrationFence, []byte(`{"fence":{}}`))
+	var rpcErr *cluster.RPCError
+	if !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodeConflict {
+		t.Fatalf("error=%v", err)
+	}
+}
+
+func TestAdminMigrationHandlerWithQuiesceReturnsPreFenceStableCut(t *testing.T) {
+	a := migrationFenceFixture(t, t.TempDir())
+	defer a.Close()
+	fence := testMigrationFence()
+	before := a.Status()
+	callbackCalled := false
+	evidence := json.RawMessage(`{"version":1,"quiesced":true}`)
+	handler := AdminMigrationHandlerWithQuiesce(a, func(ctx context.Context, callback func() error) (json.RawMessage, error) {
+		callbackCalled = true
+		if err := callback(); err != nil {
+			return nil, err
+		}
+		return evidence, nil
+	})
+	raw, err := json.Marshal(MigrationFenceRequest{Fence: fence})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := handler(context.Background(), cluster.Principal{ID: "operator", Roles: []string{"admin"}}, MethodMigrationFence, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, ok := value.(MigrationAdminResult)
+	if !ok {
+		t.Fatalf("result type=%T", value)
+	}
+	if !callbackCalled || !result.Quiesced || result.ProofVersion != MigrationProofVersion {
+		t.Fatalf("quiesce proof=%+v callback=%t", result, callbackCalled)
+	}
+	if result.StableCut != fence.Source {
+		t.Fatalf("stable cut=%+v want=%+v", result.StableCut, fence.Source)
+	}
+	if string(result.QuiesceEvidence) != string(evidence) || !json.Valid(result.QuiesceEvidence) {
+		t.Fatalf("quiesce evidence=%s want=%s", result.QuiesceEvidence, evidence)
+	}
+	if result.AuthorityStatus.Last != before.Last || result.AuthorityStatus.Committed != before.Committed || result.AuthorityStatus.Applied != before.Applied || !result.AuthorityStatus.Active {
+		t.Fatalf("authority proof status=%+v before=%+v", result.AuthorityStatus, before)
+	}
+	if result.Status.Active {
+		t.Fatalf("post-fence status was used as stable proof: %+v", result.Status)
+	}
+	if err := a.Check(context.Background()); !errors.Is(err, ErrMigrationFenced) {
+		t.Fatalf("fenced authority check=%v", err)
+	}
+}
+
+func TestAdminMigrationHandlerWithQuiesceRejectsInvalidEvidence(t *testing.T) {
+	for name, evidence := range map[string]json.RawMessage{"empty": nil, "null": json.RawMessage(`null`), "invalid": json.RawMessage(`{"broken"`)} {
+		t.Run(name, func(t *testing.T) {
+			a := migrationFenceFixture(t, t.TempDir())
+			defer a.Close()
+			handler := AdminMigrationHandlerWithQuiesce(a, func(_ context.Context, callback func() error) (json.RawMessage, error) {
+				if err := callback(); err != nil {
+					return nil, err
+				}
+				return evidence, nil
+			})
+			raw, err := json.Marshal(MigrationFenceRequest{Fence: testMigrationFence()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = handler(context.Background(), cluster.Principal{ID: "operator", Roles: []string{"admin"}}, MethodMigrationFence, raw)
+			var rpcErr *cluster.RPCError
+			if !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodeInvalidArgument {
+				t.Fatalf("evidence=%s error=%v", evidence, err)
+			}
+			if _, ok := a.MigrationFence(); !ok {
+				t.Fatal("invalid evidence unexpectedly prevented durable fence")
+			}
+		})
+	}
+}
+
+func TestAdminMigrationHandlerWithQuiesceNilFenceFailsClosedButLifecycleRemainsAvailable(t *testing.T) {
+	a := migrationFenceFixture(t, t.TempDir())
+	defer a.Close()
+	handler := AdminMigrationHandlerWithQuiesce(a, nil)
+	admin := cluster.Principal{ID: "operator", Roles: []string{"admin"}}
+	raw, err := json.Marshal(MigrationFenceRequest{Fence: testMigrationFence()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = handler(context.Background(), admin, MethodMigrationFence, raw)
+	var rpcErr *cluster.RPCError
+	if !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodeUnavailable {
+		t.Fatalf("nil quiesce error=%v", err)
+	}
+	if _, ok := a.MigrationFence(); ok {
+		t.Fatal("nil quiesce installed migration fence")
+	}
+	status, err := handler(context.Background(), admin, MethodMigrationStatus, []byte(`{}`))
+	if err != nil {
+		t.Fatalf("nil quiesce status err=%v", err)
+	}
+	if result, ok := status.(MigrationAdminResult); !ok || result.Status.ClusterID == "" {
+		t.Fatalf("nil quiesce status=%T %+v", status, status)
+	}
+	if _, err := handler(context.Background(), admin, MethodMigrationClear, []byte(`{"migration_id":"11111111111111111111111111111111"}`)); err != nil {
+		t.Fatalf("nil quiesce clear err=%v", err)
+	}
+}

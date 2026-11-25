@@ -1,3 +1,5 @@
+2026-11-25 Meta admin migration RPC 已真实接入 Files.Quiesce/local evidence 与 Authority fence，但 Auth 仍只有 Authority 级能力、没有 native drain/evidence；不能把 Meta-only response、单机 barrier 或 local netns 外推为 Meta/Auth、跨物理机或掉电迁移资格。
+
 2026-11-25 fence 现在绑定 quorum barrier 加本地 registered native watermarks，但 Auth 尚无等价 Files.Quiesce/drain admin path，Meta-only proof 不能升级为 Meta/Auth 全套生产切换。
 
 2026-11-25 durable fence 安装/清除现均要求当前 term quorum read barrier，但仍只覆盖 Authority 本身；native domain、其他成员、旧 writer 外部 fence、跨物理机和掉电资格仍未闭合。

@@ -294,12 +294,17 @@ func (c *Command) runPairedMeta(ctx context.Context, cfg cluster.Config) (result
 	}
 	var backupMu sync.RWMutex
 	var backupHandler cluster.RPCHandler
+	var active atomic.Pointer[clusterfs.Server]
 	gateTransport := http.DefaultTransport.(*http.Transport).Clone()
 	gateTransport.Proxy = nil
 	defer gateTransport.CloseIdleConnections()
 	gateClient := &http.Client{Transport: gateTransport, Timeout: 5 * time.Second}
 	registration := namespaceRegistry(cfg, registry.Handle)
+	migrationAdmin := newMetaMigrationAdminHandler(authority, active.Load)
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+		if isMigrationAdminMethod(method) {
+			return migrationAdmin(ctx, p, method, raw)
+		}
 		if strings.HasPrefix(method, "authority.") {
 			return authority.HandleRPC(ctx, p, method, raw)
 		}
@@ -348,7 +353,6 @@ func (c *Command) runPairedMeta(ctx context.Context, cfg cluster.Config) (result
 		return err
 	}
 	defer computeForward.Close()
-	var active atomic.Pointer[clusterfs.Server]
 	mux := http.NewServeMux()
 	mux.Handle("/nodes/", clusterNodeHandler(forward, computeForward))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {

@@ -1,3 +1,5 @@
+2026-11-25 Meta weighted/paired 已接 authenticated `authority.migration.fence|clear|status`：fence 在 published Files.Quiesce callback 内捕获本地 QuiesceProof，再绑定 Authority pre-fence stable cut、DomainApplied、quorum barrier 和 native watermark recheck；返回 opaque evidence，post-fence status 仅诊断。Files 退休后 clear/status 仍可用。Auth 侧尚无等价 native quiesce，当前是 Meta-only proof。
+
 2026-11-25 migration fence 安装/清除在 quorum read barrier 后增加已注册 native watermark recheck；不一致返回 `ErrDiverged`，不改变安装前状态，清除失败继续保持 fence。该检查仍是本进程 Authority/native callback 观察，不是其他成员或跨机 snapshot 证明。
 
 2026-11-25 durable fence 安装路径进一步收紧：`InstallMigrationFence` 与 `ClearMigrationFence` 都先执行 weighted/HashiCorp 当前 term quorum read barrier，再复核 stable cut，隔离旧 leader 不能仅凭本地 Status 写入 fence；普通 Authority/admin focused 回归通过。

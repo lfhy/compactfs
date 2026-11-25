@@ -1,3 +1,5 @@
+2026-11-25 Meta migration admin：`cmd/server/meta_migration.go` 把 admin-only `authority.migration.*` 接到 published `Files.Quiesce` 与 `QuiesceProof`，返回 opaque local evidence、Authority pre-fence stable cut 和 native watermarks；clear/status 在 Files 退休后仍直达 Authority。当前只覆盖 Meta 本地 proof，Auth/native quiesce、跨节点和掉电仍未闭合，详见 [`meta-migration-admin`](../docs/meta-migration-admin-20261125.md)。
+
 2026-11-25 Files quiesce proof：`fs/cluster/files/quiesce_proof.go` 只在 `Server.Quiesce` callback 内检查 default/namespace children 已安装 barrier 且 `mutationOps==0`，返回本地 namespace、metadata instance 和版本化观察；它不替代 Authority stable cut、native proof 或跨节点/掉电证据。详见 [`files-quiesce-proof`](../docs/files-quiesce-proof-20261125.md)。
 
 # compactfs 项目地图

@@ -1,3 +1,5 @@
+2026-11-25 [Authenticated Meta migration proof](meta-migration-admin-20261125.md) 记录 admin-only `authority.migration.*` 在 Meta 端的 Files.Quiesce、Authority stable cut、native watermark 和本地 evidence 绑定；clear/status 在服务退休后仍可达。Auth、跨节点、跨物理机和掉电边界仍未闭合。
+
 2026-11-25 [Files local quiesce proof](files-quiesce-proof-20261125.md) 记录 callback-scoped 的本地 mutation drain/flush 观察；它必须和 Authority fence/native proof 绑定，不能单独宣称迁移、跨机或掉电资格。
 
 # docs：使用说明与实测证据

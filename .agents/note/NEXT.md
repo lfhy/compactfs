@@ -1,3 +1,5 @@
+2026-11-25 下一步为 Auth 设计不自锁的 native drain/quiesce admin path，并把 Meta/Auth 两套 evidence 绑定同一 migration ID；随后做真实三节点 target-before-write 与旧 writer fence 演练。
+
 2026-11-25 fence native watermark recheck 已完成；下一步接 Meta admin RPC 的 Files.Quiesce evidence 与 Authority pre-fence proof，Auth 侧仍需独立 drain/接线设计。
 
 2026-11-25 fence quorum barrier 修复已完成；下一步继续 Meta authenticated quiesce 接线，返回 Files local proof 与 Authority pre-fence cut，不能把本地 barrier 当跨节点证据。

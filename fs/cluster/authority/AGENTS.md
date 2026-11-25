@@ -1,3 +1,5 @@
+2026-11-25 authenticated migration admin：`admin_migration.go` 提供 admin-only strict JSON 的 `authority.migration.fence|clear|status`；with-quiesce 变体把调用方的 Files barrier/evidence 与 Authority pre-fence stable cut、DomainApplied 绑定，post-fence Status 只作诊断。它不导入 files，也不替 Auth 证明 native 状态。见 [Meta migration proof](../../../docs/meta-migration-admin-20261125.md)。
+
 # authority：Meta/Auth共用应用WAL与准入门禁
 
 2026-11-25 durable migration fence：新增版本化 `authority-migration-fence-v1` bucket 和

@@ -1,0 +1,236 @@
+package authority
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+)
+
+const (
+	MethodMigrationFence  = "authority.migration.fence"
+	MethodMigrationClear  = "authority.migration.clear"
+	MethodMigrationStatus = "authority.migration.status"
+	MigrationProofVersion = uint32(1)
+)
+
+// MigrationQuiesceFunc must hold the filesystem mutation barrier for the
+// complete callback. The callback is where the Authority cut is sampled and
+// the durable fence is installed; the returned bytes are the callback-owned
+// quiesce evidence (for example, files.QuiesceProof).
+type MigrationQuiesceFunc func(context.Context, func() error) (json.RawMessage, error)
+
+// MigrationFenceRequest carries the complete canonical fence. The handler
+// never accepts a partial cut or an operator-provided status watermark.
+type MigrationFenceRequest struct {
+	Fence MigrationFence `json:"fence"`
+}
+
+type MigrationClearRequest struct {
+	MigrationID string `json:"migration_id"`
+}
+
+// MigrationAdminResult is a diagnostic acknowledgement. Status is sampled
+// after the durable operation; callers needing a linearized cut must use the
+// fence operation's source cut, not this response as a quorum proof.
+type MigrationAdminResult struct {
+	Status          Status            `json:"status"`
+	Fence           *MigrationFence   `json:"fence,omitempty"`
+	ProofVersion    uint32            `json:"proof_version,omitempty"`
+	Quiesced        bool              `json:"quiesced,omitempty"`
+	QuiesceEvidence json.RawMessage   `json:"quiesce_evidence,omitempty"`
+	StableCut       MigrationCut      `json:"stable_cut,omitempty"`
+	DomainApplied   map[string]uint64 `json:"domain_applied,omitempty"`
+	AuthorityStatus Status            `json:"authority_status,omitempty"`
+}
+
+// AdminMigrationHandler exposes durable migration fence control to an
+// authenticated admin. It does not quiesce native filesystems; Meta/Auth
+// assembly must run Files.Quiesce around this operation before claiming a
+// target-before-write proof.
+func AdminMigrationHandler(a *Authority) cluster.RPCHandler {
+	return adminMigrationHandler(
+		func(ctx context.Context, fence MigrationFence) (MigrationAdminResult, error) {
+			if a == nil {
+				return MigrationAdminResult{}, errors.New("authority migration service is unavailable")
+			}
+			err := a.InstallMigrationFence(ctx, fence)
+			return migrationAdminResult(a), err
+		},
+		func(ctx context.Context, migrationID string) (MigrationAdminResult, error) {
+			if a == nil {
+				return MigrationAdminResult{}, errors.New("authority migration service is unavailable")
+			}
+			err := a.ClearMigrationFence(ctx, migrationID)
+			return migrationAdminResult(a), err
+		},
+		func() MigrationAdminResult {
+			if a == nil {
+				return MigrationAdminResult{}
+			}
+			return migrationAdminResult(a)
+		},
+	)
+}
+
+// AdminMigrationHandlerWithQuiesce binds the Authority fence to a caller-owned
+// filesystem mutation barrier. The returned fence response records the stable
+// source cut observed before InstallMigrationFence retired the runtime. Its
+// post-fence status remains diagnostic and is never used as that stable cut.
+// The quiesce callback must return non-empty valid JSON evidence after the
+// callback succeeds. A nil quiesce callback fails closed for fence while
+// leaving authenticated clear/status available for post-fence lifecycle work.
+func AdminMigrationHandlerWithQuiesce(a *Authority, quiesce MigrationQuiesceFunc) cluster.RPCHandler {
+	if a == nil {
+		return adminMigrationHandler(nil, nil, nil)
+	}
+	if quiesce == nil {
+		return adminMigrationHandler(
+			func(context.Context, MigrationFence) (MigrationAdminResult, error) {
+				return MigrationAdminResult{}, fmt.Errorf("%w: filesystem quiesce service is unavailable", ErrNotReady)
+			},
+			func(ctx context.Context, migrationID string) (MigrationAdminResult, error) {
+				err := a.ClearMigrationFence(ctx, migrationID)
+				return migrationAdminResult(a), err
+			},
+			func() MigrationAdminResult { return migrationAdminResult(a) },
+		)
+	}
+	return adminMigrationHandler(
+		func(ctx context.Context, fence MigrationFence) (MigrationAdminResult, error) {
+			var stable Status
+			var proof MigrationAdminResult
+			quiesceEvidence, err := quiesce(ctx, func() error {
+				stable = a.Status()
+				if stable.Role != Leader || !stable.Active || stable.Pending || stable.Last != stable.Committed || stable.Committed != stable.Applied {
+					return fmt.Errorf("%w: migration proof requires an active stable Authority cut", ErrNotReady)
+				}
+				if !migrationFenceForCut(fence, stable) {
+					return fmt.Errorf("%w: fence source cut differs from the stable Authority status", ErrMigrationMismatch)
+				}
+				if err := a.InstallMigrationFence(ctx, fence); err != nil {
+					return err
+				}
+				copy := fence
+				proof = MigrationAdminResult{
+					Status:          a.Status(),
+					Fence:           &copy,
+					ProofVersion:    MigrationProofVersion,
+					Quiesced:        true,
+					StableCut:       fence.Source,
+					DomainApplied:   cloneDomainApplied(stable.DomainApplied),
+					AuthorityStatus: stable,
+				}
+				return nil
+			})
+			if err == nil {
+				trimmed := bytes.TrimSpace(quiesceEvidence)
+				if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) || !json.Valid(trimmed) {
+					return proof, fmt.Errorf("%w: quiesce callback returned invalid evidence", ErrMigrationMismatch)
+				}
+				proof.QuiesceEvidence = append([]byte(nil), quiesceEvidence...)
+			}
+			return proof, err
+		},
+		func(ctx context.Context, migrationID string) (MigrationAdminResult, error) {
+			err := a.ClearMigrationFence(ctx, migrationID)
+			return migrationAdminResult(a), err
+		},
+		func() MigrationAdminResult { return migrationAdminResult(a) },
+	)
+}
+
+func migrationAdminResult(a *Authority) MigrationAdminResult {
+	result := MigrationAdminResult{Status: a.Status()}
+	if fence, ok := a.MigrationFence(); ok {
+		result.Fence = &fence
+	}
+	return result
+}
+
+func adminMigrationHandler(
+	install func(context.Context, MigrationFence) (MigrationAdminResult, error),
+	clear func(context.Context, string) (MigrationAdminResult, error),
+	status func() MigrationAdminResult,
+) cluster.RPCHandler {
+	return func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+		if !hasPrincipalRole(p, "admin") {
+			return nil, cluster.Error(cluster.CodePermissionDenied, "migration administration requires admin role")
+		}
+		switch method {
+		case MethodMigrationFence:
+			if install == nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "authority migration service is unavailable")
+			}
+			var request MigrationFenceRequest
+			if err := decodeMigrationObject(raw, &request); err != nil {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid authority migration fence request")
+			}
+			result, err := install(ctx, request.Fence)
+			return result, migrationRPCError(err)
+		case MethodMigrationClear:
+			if clear == nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "authority migration service is unavailable")
+			}
+			var request MigrationClearRequest
+			if err := decodeMigrationObject(raw, &request); err != nil || request.MigrationID == "" {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid authority migration clear request")
+			}
+			result, err := clear(ctx, request.MigrationID)
+			return result, migrationRPCError(err)
+		case MethodMigrationStatus:
+			if status == nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "authority migration service is unavailable")
+			}
+			if err := requireEmptyObject(raw); err != nil {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "exactly one empty authority migration status request required")
+			}
+			return status(), nil
+		default:
+			return nil, cluster.Error(cluster.CodeNotFound, "unknown authority migration method")
+		}
+	}
+}
+
+func decodeMigrationObject(raw json.RawMessage, value any) error {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) < 2 || trimmed[0] != '{' || trimmed[len(trimmed)-1] != '}' {
+		return errors.New("JSON object required")
+	}
+	if err := rejectDuplicateJSONKeys(trimmed); err != nil {
+		return err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(trimmed))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(value); err != nil {
+		return err
+	}
+	return requireRawEOF(decoder)
+}
+
+func migrationRPCError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var remote *cluster.RPCError
+	if errors.As(err, &remote) {
+		return remote
+	}
+	switch {
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return err
+	case errors.Is(err, ErrMigrationMismatch):
+		return cluster.Error(cluster.CodeInvalidArgument, err.Error())
+	case errors.Is(err, ErrDiverged):
+		return cluster.Error(cluster.CodeConflict, err.Error())
+	case errors.Is(err, ErrMigrationFenced):
+		return cluster.Error(cluster.CodeConflict, err.Error())
+	case errors.Is(err, ErrNotLeader), errors.Is(err, ErrNotReady), errors.Is(err, ErrIndeterminate), errors.Is(err, ErrClosed):
+		return cluster.Error(cluster.CodeUnavailable, err.Error())
+	default:
+		return cluster.Error(cluster.CodeInternal, fmt.Sprintf("authority migration: %v", err))
+	}
+}

@@ -1,3 +1,5 @@
+2026-11-25 Meta weighted/paired control plane 新增 admin-only `authority.migration.fence|clear|status`：fence 在当前 published `Files.Server` 的 `Quiesce` callback 内取得 `QuiesceProof`，再由 Authority 做当前 term quorum barrier、registered native watermark recheck 和 durable fence；响应区分 pre-fence stable cut 与 post-fence diagnostic status。安装后 Files 可被主循环退休，但 clear/status 不依赖 active Files，避免自锁。这只是 Meta 本地 proof；Auth 无等价 native quiesce，不能宣称 Meta/Auth、跨机或掉电迁移完成。见 [Meta migration proof](../../docs/meta-migration-admin-20261125.md)。
+
 # cmd/server：分布式存储服务命令
 
 2026-11-25 更新：HashiCorp 独立进程 relay gate 现在在旧 leader 终止、新 leader 提交后，使用
