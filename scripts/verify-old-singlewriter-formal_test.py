@@ -1110,6 +1110,11 @@ class FixtureTest(unittest.TestCase):
             VERIFIER.LEGACY_ROUND_COMMIT = dynamic_sources["legacy_commit"]
             VERIFIER.LEGACY_ROUND_TREE = dynamic_sources["legacy_tree"]
             final_path, _ = build_fixture(dynamic_root)
+            # Build the fixture from a non-default declaration, then restore
+            # the verifier's default globals before checking it.  This proves
+            # verify() binds its matrix from report.configuration rather than
+            # passing only because the test preconfigured its module globals.
+            VERIFIER.ROUNDS, VERIFIER.SCALES = original[:2]
             originals = (VERIFIER.listening_tcp_ports, VERIFIER.process_alive,
                          VERIFIER.residual_process_args, VERIFIER.mount_contains)
             try:
@@ -1128,6 +1133,7 @@ class FixtureTest(unittest.TestCase):
             self.assertEqual(result["matrix"]["current_raw_reports"], 4)
             self.assertEqual(result["matrix"]["aggregated_stages"], 22)
             self.assertEqual(len(result["checks"]["current_work_directory"]), 4)
+            self.assertEqual((VERIFIER.ROUNDS, VERIFIER.SCALES), original[:2])
         finally:
             (VERIFIER.ROUNDS,
              VERIFIER.SCALES,

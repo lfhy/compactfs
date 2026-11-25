@@ -1,5 +1,7 @@
 2026-11-26 placement Publish 已去掉 serialized mutation 后仅为重建同一 canonical record 的本地 bbolt View，直接返回已验证 Prepared record 的受保护副本；三副本/receipt/fencing/Sync/authority 边界不变。真实 bbolt 回归确认一个可写事务与返回副本隔离；disk4 `BenchmarkRF3LocalHTTPPut` 纯 Go 1s×5 中位数约 1.500947ms/1107 alloc 降至 1.475214ms/1062 alloc。该 A/B 只是同机 loopback 微基准，不是端到端性能资格，详见 `docs/placement-publish-readback-hotpath-20261126.md`。
 
+2026-11-26 old-singlewriter formal verifier 静态回归修复：2×2 fixture 构建后恢复默认 3×3 全局再调用 `verify()`，并断言验证后状态恢复，避免测试预置模块矩阵掩盖 verifier 未读取声明配置；`PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/verify-old-singlewriter-formal_test.py` 61 项通过。该修复只覆盖 verifier 测试，不产生新的 old/current 性能资格。
+
 2026-11-26 新增 Auth HashiCorp netns/veth gate：`TestAuthHashiCorpNetworkIsolationNetNS` 以三个真实 AuthServer 子进程覆盖单 follower 隔离多数派提交、双 follower 丢多数派拒写、替代选主、旧 state 重启及 `Last/Committed/Applied/HeadHash` 追赶；`CGO_ENABLED=0` 约 5.97s、`-race` 约 7.14s 均 PASS，disk4 临时根和 owned namespace/process 清理干净。该证据仍仅限同宿主 Linux，不覆盖跨物理机、掉电、native/WAL 或生产 rollout，详见 `docs/auth-hashicorp-netns-20261126.md`。
 
 `9071aae` clean binary 的 disk4 smoke 已复跑：33 stages、`success=true`、0 failures，owned process/namespace 清理干净；报告/summary SHA 为 `a6279e6b…15cd20864` / `ea8b8adc…8c2bd578e95`，binary SHA 为 `7fd94d37…319a0bf02`。结果仍只绑定同宿主 loopback 组合正确性，不是端到端性能、跨物理机、掉电或生产资格。

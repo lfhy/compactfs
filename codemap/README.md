@@ -1,3 +1,5 @@
+2026-11-26 `scripts/verify-old-singlewriter-formal_test.py` 的动态矩阵 fixture 会在验证前恢复默认全局，防止 2×2 测试因污染 verifier 模块状态而产生假通过；静态回归 61 项通过。
+
 2026-11-25 RPC frame size hot path：`fs/cluster/rpc.go` 的 `fitsFrame` 对常见可打印 ASCII 身份/方法字段做无分配精确 JSON 长度计算，避免入队前重复 `json.Marshal`；转义字段与非法 `RawMessage` 回退标准库，writer 的最终 marshal、HMAC、序号和资源上限保持不变。微基准约 360ns/0 alloc 对比 1.08µs/502B/2 alloc，仅是热路径诊断，不是端到端吞吐资格。详见 [`rpc-frame-size-hotpath`](../docs/rpc-frame-size-hotpath-20261125.md)。
 
 2026-11-25 current `7830a00` reran the Authority-only HashiCorp netns gate
