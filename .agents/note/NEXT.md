@@ -1,3 +1,4 @@
+2026-11-26 Next: connect post-start rollback inventory proof to real operator Meta/Auth/native stop/fence/start commands and then seek cross-host/power evidence; current tests use same-host synthetic state and cannot close production cutover.
 2026-11-26 Next: connect the proven same-host target-state lifecycle rehearsal to authenticated Meta/Auth/native stop/fence/start evidence and then repeat only where the operator can supply real cross-host or power-loss evidence; keep those qualifications open. Do not treat the disk4 loopback run as production cutover.
 2026-11-26 Next: run real three-member target-state materialization/start/leader-kill/rollback rehearsal in isolated disk4 paths; stable-FD hardening does not replace lifecycle or cross-host/power evidence.
 2026-11-26 Next: audit HashiCorp state materializer source-file copy paths for stable-FD streaming, then continue real target-member lifecycle rehearsal.
@@ -489,3 +490,4 @@ coordination and cross-host/power evidence remain open.
 的 stable-FD 绑定已完成；本步提交后下一步继续真实 target-member
 stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为生产切换资格。
 2026-11-26 Next: keep the post-start HashiCorp rollback inventory gap explicit; a future step must bind rollback proof to a post-run inventory without weakening accepted-writes/fencing checks. The current fix only covers no destination published.
+2026-11-26 Next: run the real three-member target-state lifecycle through `MigrationRollout` commands so rollback proof v3 is produced by an operator-shaped process, then bind Meta/Auth/native drain evidence; same-host rehearsal still does not close cross-host/power or production-default cutover.

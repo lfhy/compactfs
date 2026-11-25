@@ -26,22 +26,23 @@ import (
 )
 
 const (
-	migrationRolloutFormat        = "compactfs-migration-rollout"
-	migrationRolloutVersion       = uint32(1)
-	migrationRolloutMaxBytes      = int64(64 << 10)
-	migrationProofFormat          = "compactfs-migration-target-proof"
-	migrationProofVersion         = uint32(2)
-	migrationRollbackProofFormat  = "compactfs-migration-rollback-proof"
-	migrationRollbackProofVersion = uint32(2)
-	migrationEvidenceDigestBytes  = sha256.Size
-	migrationRolloutPhaseReady    = "prepared"
-	migrationRolloutPhaseStop     = "stopping"
-	migrationRolloutPhaseFence    = "fencing"
-	migrationRolloutPhaseStart    = "starting"
-	migrationRolloutPhaseTarget   = "target_confirming"
-	migrationRolloutPhaseServe    = "serving"
-	migrationRolloutPhaseRoll     = "rollback_in_progress"
-	migrationRolloutPhaseClosed   = "rolled_back"
+	migrationRolloutFormat          = "compactfs-migration-rollout"
+	migrationRolloutVersion         = uint32(1)
+	migrationRolloutMaxBytes        = int64(64 << 10)
+	migrationProofFormat            = "compactfs-migration-target-proof"
+	migrationProofVersion           = uint32(2)
+	migrationRollbackProofFormat    = "compactfs-migration-rollback-proof"
+	migrationRollbackProofVersionV2 = uint32(2)
+	migrationRollbackProofVersion   = uint32(3)
+	migrationEvidenceDigestBytes    = sha256.Size
+	migrationRolloutPhaseReady      = "prepared"
+	migrationRolloutPhaseStop       = "stopping"
+	migrationRolloutPhaseFence      = "fencing"
+	migrationRolloutPhaseStart      = "starting"
+	migrationRolloutPhaseTarget     = "target_confirming"
+	migrationRolloutPhaseServe      = "serving"
+	migrationRolloutPhaseRoll       = "rollback_in_progress"
+	migrationRolloutPhaseClosed     = "rolled_back"
 )
 
 var (
@@ -70,6 +71,7 @@ type MigrationRolloutConfig struct {
 	NativeDrainEvidencePath               string
 	HashiCorpTargetManifestPath           string
 	HashiCorpTargetInventoryPath          string
+	HashiCorpTargetRollbackInventoryPath  string
 	HashiCorpTargetStateDirectories       map[string]string
 	HashiCorpTargetSourceInventoryPath    string
 	HashiCorpTargetSourceStateDirectories map[string]string
@@ -113,16 +115,17 @@ type MigrationTargetProof struct {
 // an exit code alone cannot prove that it stopped serving or accepted no
 // writes.
 type MigrationRollbackProof struct {
-	Format               string                           `json:"format"`
-	FormatVersion        uint32                           `json:"format_version"`
-	MigrationID          string                           `json:"migration_id"`
-	AuthorityMigrationID string                           `json:"authority_migration_id"`
-	NativeMigrationID    string                           `json:"native_migration_id"`
-	Destination          clusterauthority.MigrationEngine `json:"destination"`
-	AcceptedWrites       uint64                           `json:"accepted_writes"`
-	TargetServing        bool                             `json:"target_serving"`
-	TargetIdentity       string                           `json:"target_identity"`
-	Evidence             MigrationEvidenceDigests         `json:"evidence"`
+	Format                     string                           `json:"format"`
+	FormatVersion              uint32                           `json:"format_version"`
+	MigrationID                string                           `json:"migration_id"`
+	AuthorityMigrationID       string                           `json:"authority_migration_id"`
+	NativeMigrationID          string                           `json:"native_migration_id"`
+	Destination                clusterauthority.MigrationEngine `json:"destination"`
+	AcceptedWrites             uint64                           `json:"accepted_writes"`
+	TargetServing              bool                             `json:"target_serving"`
+	TargetIdentity             string                           `json:"target_identity"`
+	TargetStateInventorySHA256 string                           `json:"target_state_inventory_sha256,omitempty"`
+	Evidence                   MigrationEvidenceDigests         `json:"evidence"`
 }
 
 type migrationRolloutState struct {
@@ -209,6 +212,9 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 		}
 		if cfg.HashiCorpTargetQuarantineDirectory == "" {
 			return nil, fmt.Errorf("%w: HashiCorp rollout requires target quarantine directory", ErrMigrationRollout)
+		}
+		if cfg.HashiCorpTargetRollbackInventoryPath == "" {
+			cfg.HashiCorpTargetRollbackInventoryPath = cfg.HashiCorpTargetInventoryPath + ".rollback"
 		}
 		hasSourceInventory := cfg.HashiCorpTargetSourceInventoryPath != ""
 		hasSourceDirectories := len(cfg.HashiCorpTargetSourceStateDirectories) != 0
@@ -448,7 +454,7 @@ func (r *MigrationRollout) finishRollback(ctx context.Context, state *migrationR
 	if err := r.validateEvidenceFiles(proof.Evidence); err != nil {
 		return err
 	}
-	if err := r.rollbackHashiCorpTargetState(); err != nil {
+	if err := r.rollbackHashiCorpTargetState(proof); err != nil {
 		return err
 	}
 	if err := r.quarantineAuthorityDestination(*state); err != nil {
@@ -578,7 +584,7 @@ func (r *MigrationRollout) transferHashiCorpTargetState() error {
 	return err
 }
 
-func (r *MigrationRollout) rollbackHashiCorpTargetState() error {
+func (r *MigrationRollout) rollbackHashiCorpTargetState(proof MigrationRollbackProof) error {
 	if r.cfg.Destination.Engine != clusterauthority.EngineHashiCorpRaft {
 		return nil
 	}
@@ -600,8 +606,81 @@ func (r *MigrationRollout) rollbackHashiCorpTargetState() error {
 	} else if err != nil {
 		return err
 	}
-	return clusterauthority.RollbackHashiCorpTargetStateMigration(r.cfg.HashiCorpTargetManifestPath,
-		r.cfg.HashiCorpTargetInventoryPath, r.cfg.HashiCorpTargetStateDirectories, r.cfg.HashiCorpTargetQuarantineDirectory)
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(r.cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		return err
+	}
+	anyMember, allMembers := false, true
+	for _, directory := range r.cfg.HashiCorpTargetStateDirectories {
+		if _, memberErr := os.Lstat(directory); memberErr == nil {
+			anyMember = true
+		} else if !errors.Is(memberErr, os.ErrNotExist) {
+			return memberErr
+		} else {
+			allMembers = false
+		}
+	}
+	if !anyMember {
+		inventoryPath := r.cfg.HashiCorpTargetInventoryPath
+		if _, rollbackErr := os.Lstat(r.cfg.HashiCorpTargetRollbackInventoryPath); rollbackErr == nil {
+			inventoryPath = r.cfg.HashiCorpTargetRollbackInventoryPath
+		} else if !errors.Is(rollbackErr, os.ErrNotExist) {
+			return rollbackErr
+		}
+		return clusterauthority.RollbackHashiCorpTargetStateMigration(r.cfg.HashiCorpTargetManifestPath,
+			inventoryPath, r.cfg.HashiCorpTargetStateDirectories, r.cfg.HashiCorpTargetQuarantineDirectory)
+	}
+	if !allMembers {
+		if _, rollbackErr := os.Lstat(r.cfg.HashiCorpTargetRollbackInventoryPath); rollbackErr == nil {
+			return clusterauthority.RollbackHashiCorpTargetStateMigration(r.cfg.HashiCorpTargetManifestPath,
+				r.cfg.HashiCorpTargetRollbackInventoryPath, r.cfg.HashiCorpTargetStateDirectories, r.cfg.HashiCorpTargetQuarantineDirectory)
+		} else if !errors.Is(rollbackErr, os.ErrNotExist) {
+			return rollbackErr
+		}
+		if proof.FormatVersion == migrationRollbackProofVersionV2 {
+			return clusterauthority.RollbackHashiCorpTargetStateMigration(r.cfg.HashiCorpTargetManifestPath,
+				r.cfg.HashiCorpTargetInventoryPath, r.cfg.HashiCorpTargetStateDirectories, r.cfg.HashiCorpTargetQuarantineDirectory)
+		}
+		return fmt.Errorf("%w: HashiCorp target member set is partially quarantined without rollback inventory", ErrMigrationRolloutProof)
+	}
+	original, err := clusterauthority.LoadHashiCorpTargetStateInventory(r.cfg.HashiCorpTargetInventoryPath, target)
+	if err != nil {
+		return err
+	}
+	created, err := time.Parse(time.RFC3339, original.CreatedAt)
+	if err != nil {
+		return err
+	}
+	current, err := clusterauthority.InspectHashiCorpTargetState(target, r.cfg.HashiCorpTargetStateDirectories, created)
+	if err != nil {
+		return err
+	}
+	currentDigest, err := clusterauthority.HashiCorpTargetStateInventorySHA256(target, current)
+	if err != nil {
+		return err
+	}
+	originalMembers, _ := json.Marshal(original.Members)
+	currentMembers, _ := json.Marshal(current.Members)
+	membersEqual := bytes.Equal(originalMembers, currentMembers)
+	switch proof.FormatVersion {
+	case migrationRollbackProofVersionV2:
+		if !membersEqual {
+			return fmt.Errorf("%w: rollback proof v2 cannot bind changed HashiCorp target inventory", ErrMigrationRolloutProof)
+		}
+		return clusterauthority.RollbackHashiCorpTargetStateMigration(r.cfg.HashiCorpTargetManifestPath,
+			r.cfg.HashiCorpTargetInventoryPath, r.cfg.HashiCorpTargetStateDirectories, r.cfg.HashiCorpTargetQuarantineDirectory)
+	case migrationRollbackProofVersion:
+		if proof.TargetStateInventorySHA256 != currentDigest {
+			return fmt.Errorf("%w: post-run HashiCorp target inventory digest does not match rollback proof", ErrMigrationRolloutProof)
+		}
+		if err := clusterauthority.PublishHashiCorpTargetStateInventory(r.cfg.HashiCorpTargetRollbackInventoryPath, target, current); err != nil {
+			return err
+		}
+		return clusterauthority.RollbackHashiCorpTargetStateMigration(r.cfg.HashiCorpTargetManifestPath,
+			r.cfg.HashiCorpTargetRollbackInventoryPath, r.cfg.HashiCorpTargetStateDirectories, r.cfg.HashiCorpTargetQuarantineDirectory)
+	default:
+		return fmt.Errorf("%w: unsupported rollback proof version %d", ErrMigrationRolloutProof, proof.FormatVersion)
+	}
 }
 
 func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) error {
@@ -751,6 +830,7 @@ func (r *MigrationRollout) migrationRolloutEnvironment(state migrationRolloutSta
 		"CPFS_MIGRATION_META_QUIESCE_EVIDENCE_PATH=" + r.cfg.MetaQuiesceEvidencePath,
 		"CPFS_MIGRATION_AUTH_QUIESCE_EVIDENCE_PATH=" + r.cfg.AuthQuiesceEvidencePath,
 		"CPFS_MIGRATION_NATIVE_DRAIN_EVIDENCE_PATH=" + r.cfg.NativeDrainEvidencePath,
+		"CPFS_MIGRATION_HASHICORP_ROLLBACK_INVENTORY_PATH=" + r.cfg.HashiCorpTargetRollbackInventoryPath,
 	}
 }
 
@@ -803,7 +883,7 @@ func validateMigrationTargetProof(proof MigrationTargetProof, state migrationRol
 }
 
 func validateMigrationRollbackProof(proof MigrationRollbackProof, state migrationRolloutState) error {
-	if proof.Format != migrationRollbackProofFormat || proof.FormatVersion != migrationRollbackProofVersion ||
+	if proof.Format != migrationRollbackProofFormat || (proof.FormatVersion != migrationRollbackProofVersion && proof.FormatVersion != migrationRollbackProofVersionV2) ||
 		proof.MigrationID != state.MigrationID || proof.AuthorityMigrationID != state.AuthorityMigrationID ||
 		proof.NativeMigrationID != state.NativeMigrationID || proof.Destination != state.Destination ||
 		proof.AcceptedWrites != 0 || proof.TargetServing || strings.TrimSpace(proof.TargetIdentity) == "" {
@@ -811,6 +891,17 @@ func validateMigrationRollbackProof(proof MigrationRollbackProof, state migratio
 	}
 	if err := validateMigrationEvidenceDigests(proof.Evidence); err != nil {
 		return err
+	}
+	if proof.FormatVersion == migrationRollbackProofVersionV2 && proof.TargetStateInventorySHA256 != "" {
+		return fmt.Errorf("%w: rollback proof v2 cannot carry post-run target inventory digest", ErrMigrationRolloutProof)
+	}
+	if proof.TargetStateInventorySHA256 != "" {
+		if len(proof.TargetStateInventorySHA256) != sha256.Size*2 || strings.ToLower(proof.TargetStateInventorySHA256) != proof.TargetStateInventorySHA256 {
+			return fmt.Errorf("%w: invalid post-run target inventory digest", ErrMigrationRolloutProof)
+		}
+		if _, err := hex.DecodeString(proof.TargetStateInventorySHA256); err != nil {
+			return fmt.Errorf("%w: invalid post-run target inventory digest", ErrMigrationRolloutProof)
+		}
 	}
 	return nil
 }

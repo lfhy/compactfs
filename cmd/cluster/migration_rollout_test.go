@@ -75,13 +75,18 @@ func TestMigrationRolloutCommandHelper(t *testing.T) {
 	if phase == migrationRolloutPhaseRoll {
 		version, _ := strconv.ParseUint(os.Getenv("CPFS_MIGRATION_DESTINATION_VERSION"), 10, 32)
 		accepted, _ := strconv.ParseUint(os.Getenv("CPFS_MIGRATION_TEST_ROLLBACK_ACCEPTED_WRITES"), 10, 64)
+		proofVersion := uint64(migrationRollbackProofVersionV2)
+		if value := os.Getenv("CPFS_MIGRATION_TEST_ROLLBACK_PROOF_VERSION"); value != "" {
+			proofVersion, _ = strconv.ParseUint(value, 10, 32)
+		}
 		proof := MigrationRollbackProof{
-			Format: migrationRollbackProofFormat, FormatVersion: migrationRollbackProofVersion,
+			Format: migrationRollbackProofFormat, FormatVersion: uint32(proofVersion),
 			MigrationID:          os.Getenv("CPFS_MIGRATION_ID"),
 			AuthorityMigrationID: os.Getenv("CPFS_MIGRATION_AUTHORITY_ID"),
 			NativeMigrationID:    os.Getenv("CPFS_MIGRATION_NATIVE_ID"),
 			Destination:          clusterauthority.MigrationEngine{Engine: clusterauthority.EngineID(os.Getenv("CPFS_MIGRATION_DESTINATION_ENGINE")), Version: uint32(version)},
 			AcceptedWrites:       accepted, TargetServing: os.Getenv("CPFS_MIGRATION_TEST_ROLLBACK_SERVING") == "1", TargetIdentity: "test-target-identity",
+			TargetStateInventorySHA256: os.Getenv("CPFS_MIGRATION_TEST_ROLLBACK_INVENTORY_SHA256"),
 			Evidence: MigrationEvidenceDigests{
 				MetaQuiesce: writeMigrationTestEvidence("CPFS_MIGRATION_META_QUIESCE_EVIDENCE_PATH", "meta-rollback"),
 				AuthQuiesce: writeMigrationTestEvidence("CPFS_MIGRATION_AUTH_QUIESCE_EVIDENCE_PATH", "auth-rollback"),
@@ -546,8 +551,87 @@ func TestMigrationRolloutRollbackRejectsMemberWithoutHashiCorpInventory(t *testi
 	if err := os.MkdirAll(directory, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := (&MigrationRollout{cfg: cfg}).rollbackHashiCorpTargetState(); !errors.Is(err, clusterauthority.ErrMigrationMismatch) {
+	if err := (&MigrationRollout{cfg: cfg}).rollbackHashiCorpTargetState(MigrationRollbackProof{}); !errors.Is(err, clusterauthority.ErrMigrationMismatch) {
 		t.Fatalf("member without inventory accepted: %v", err)
+	}
+}
+
+func TestMigrationRolloutRollbackBindsPostStartHashiCorpInventory(t *testing.T) {
+	for _, test := range []struct {
+		name         string
+		withDigest   bool
+		wantRollback bool
+	}{
+		{name: "missing digest rejects changed state"},
+		{name: "matching digest quarantines changed state", withDigest: true, wantRollback: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := newMigrationRolloutFixture(t)
+			sourceInventory := cfg.HashiCorpTargetInventoryPath
+			sourceDirs := cfg.HashiCorpTargetStateDirectories
+			destinationRoot := filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-post-start")
+			destinationDirs := make(map[string]string, len(sourceDirs))
+			for node := range sourceDirs {
+				destinationDirs[node] = filepath.Join(destinationRoot, node)
+			}
+			cfg.HashiCorpTargetSourceInventoryPath = sourceInventory
+			cfg.HashiCorpTargetSourceStateDirectories = sourceDirs
+			cfg.HashiCorpTargetStateDirectories = destinationDirs
+			cfg.HashiCorpTargetInventoryPath = filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-post-start-inventory.json")
+			cfg.HashiCorpTargetQuarantineDirectory = filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-post-start-quarantine")
+			r, err := NewMigrationRollout(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := 0; i < 4; i++ {
+				if _, err := r.Step(t.Context()); err != nil {
+					t.Fatalf("step %d: %v", i, err)
+				}
+			}
+			if err := os.WriteFile(filepath.Join(destinationDirs["target-a"], "raft.db"), []byte("changed-after-target-start"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if test.withDigest {
+				t.Setenv("CPFS_MIGRATION_TEST_ROLLBACK_PROOF_VERSION", strconv.FormatUint(uint64(migrationRollbackProofVersion), 10))
+				target, err := clusterauthority.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				original, err := clusterauthority.LoadHashiCorpTargetStateInventory(cfg.HashiCorpTargetInventoryPath, target)
+				if err != nil {
+					t.Fatal(err)
+				}
+				created, err := time.Parse(time.RFC3339, original.CreatedAt)
+				if err != nil {
+					t.Fatal(err)
+				}
+				current, err := clusterauthority.InspectHashiCorpTargetState(target, destinationDirs, created)
+				if err != nil {
+					t.Fatal(err)
+				}
+				digest, err := clusterauthority.HashiCorpTargetStateInventorySHA256(target, current)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("CPFS_MIGRATION_TEST_ROLLBACK_INVENTORY_SHA256", digest)
+			} else {
+				t.Setenv("CPFS_MIGRATION_TEST_ROLLBACK_PROOF_VERSION", strconv.FormatUint(uint64(migrationRollbackProofVersionV2), 10))
+				t.Setenv("CPFS_MIGRATION_TEST_ROLLBACK_INVENTORY_SHA256", "")
+			}
+			err = r.Rollback(t.Context())
+			if test.wantRollback {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := os.Stat(cfg.HashiCorpTargetInventoryPath + ".rollback"); err != nil {
+					t.Fatalf("post-run inventory missing: %v", err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrMigrationRolloutProof) {
+				t.Fatalf("changed target without digest err=%v", err)
+			}
+		})
 	}
 }
 

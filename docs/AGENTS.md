@@ -886,4 +886,5 @@ README 与 performance.md 的近期基准入口按路径列出最近完整测量
 Linux target/inventory evidence readers use `O_NOFOLLOW` and descriptor-bound
 size checks; HashiCorp identity markers use the same binding and snapshot digest bytes remain unchanged. It is local path-race
 hardening only, not cross-host, power-loss, or production rollout evidence.
+2026-11-26 Added [post-start HashiCorp rollback inventory](migration-rollout-post-start-inventory-20261126.md): rollback proof v3 binds changed opened target state to a separate inventory, while version 2 remains valid for unchanged state. This is local lifecycle binding, not cross-host or power-loss evidence.
 2026-11-26 Added [rollback before HashiCorp target transfer](migration-rollout-empty-target-rollback-20261126.md): no destination state is a safe no-op, while partial state without inventory remains fail-closed. This is a local rollout-state fix only.

@@ -57,6 +57,14 @@ func ExecuteHashiCorpTargetStateMigration(targetManifestPath, sourceInventoryPat
 	return result, nil
 }
 
+// PublishHashiCorpTargetStateInventory publishes a canonical, no-replace
+// inventory for an already inspected target state. It is used by rollback
+// proof handling when opening Raft has changed election metadata in raft.db;
+// the pre-start inventory remains untouched as the transfer record.
+func PublishHashiCorpTargetStateInventory(path string, target HashiCorpTargetManifest, inventory HashiCorpTargetStateInventory) error {
+	return publishHashiCorpTargetStateInventory(path, target, inventory)
+}
+
 // RollbackHashiCorpTargetStateMigration validates any still-present member
 // directories against the published destination inventory, then moves them
 // to quarantine without deleting data. Missing members are accepted so a

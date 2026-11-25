@@ -87,6 +87,27 @@ type HashiCorpTargetStateInventory struct {
 	CreatedAt     string                       `json:"created_at"`
 }
 
+// HashiCorpTargetStateInventorySHA256 returns the stable digest that a
+// rollback proof binds to the currently observed target member state. It
+// covers the target identity and ordered member records, while deliberately
+// excluding CreatedAt so the operator and coordinator can observe the same
+// state without coordinating a timestamp.
+func HashiCorpTargetStateInventorySHA256(target HashiCorpTargetManifest, inventory HashiCorpTargetStateInventory) (string, error) {
+	if err := ValidateHashiCorpTargetStateInventory(target, inventory); err != nil {
+		return "", err
+	}
+	payload := struct {
+		TargetDigest string                       `json:"target_digest"`
+		Members      []HashiCorpTargetStateRecord `json:"members"`
+	}{TargetDigest: target.TargetDigest, Members: inventory.Members}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return "", fmt.Errorf("%w: encode HashiCorp target state digest: %v", ErrMigrationMismatch, err)
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), nil
+}
+
 // InspectHashiCorpTargetState performs a strictly read-only inspection of
 // each configured member directory and returns a canonical inventory. It
 // requires the identity marker, completed bootstrap marker, non-empty raft.db,
