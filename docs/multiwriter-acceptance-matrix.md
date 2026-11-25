@@ -1,5 +1,15 @@
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
+2026-11-25 current code line `4dff148..5dfb0c0` adds a versioned
+HashiCorp target-member identity manifest, validates it when present on the
+fresh-bootstrap migration exception, upgrades rollout target/rollback proofs
+to v2 with Meta/Auth/native drain digests, and removes an avoidable view
+admission watermark-map clone. These changes preserve the fail-closed
+multi-member gate; they do not complete per-node WAL/snapshot materialization
+or production HashiCorp cutover. The current Authority-only and Meta/Data
+product netns reruns passed (1.457s and 10.049s) but remain same-host Linux
+network evidence.
+
 2026-11-25 新增 durable operator rollout controller 及
 `cpfs server migration-rollout step|rollback` CLI：每次外部 stop/fence/start/confirm/rollback argv
 前持久化意图，target/rollback 要求 canonical proof，serving 前重新执行 bundle preflight。该接口让离线
