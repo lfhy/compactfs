@@ -31,6 +31,10 @@ Meta/Auth quiesce、native domain proof 或跨节点 rollout。见 [durable migr
 补齐 live role/term/ready/active；不再在 proposal 前复制 `DomainApplied`。Apply、view、snapshot 和
 诊断仍返回完整 map，quorum/native Apply/RF3/Sync/fence 边界不变。见 [write-admission hot path](../../../docs/authority-write-admission-hotpath-20261125.md)。
 
+2026-11-25 `weightedView` 与 `hashicorpView` 的 barrier 前准入检查改用
+`transactStatus` 加 live engine decorate，避免仅为 `Active` 判断复制 `DomainApplied`；read barrier、fence、
+`raftApplyMu` 和传给回调的完整 `Status` 保持不变。见 [view admission hot path](../../../docs/authority-view-admission-hotpath-20261125.md)。
+
 2026-11-25 新增版本化 `HashiCorpTargetManifest`：它以 migration ID 绑定 cluster/group/generation/epoch，
 按 NodeID 排序记录每个目标成员的地址、PeerNodeID、incarnation、epoch 和 leaf 证书 SHA-256，并以 target digest
 覆盖全部字段。严格 canonical JSON 发布/读取位于 `hashicorp-target.json`；该文件不含 Raft WAL、bootstrap

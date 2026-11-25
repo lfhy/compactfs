@@ -680,7 +680,9 @@ func (a *Authority) hashicorpView(ctx context.Context, fn func(Status) error) er
 	if now.State != "Leader" || now.Term != term || !now.Ready {
 		return fmt.Errorf("%w: leadership changed during read barrier", ErrNotLeader)
 	}
-	if !a.Status().Active {
+	admission := a.transactStatus()
+	r.decorate(&admission)
+	if !admission.Active {
 		return ErrNotLeader
 	}
 	a.raftApplyMu.Lock()

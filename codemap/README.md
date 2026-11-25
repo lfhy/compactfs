@@ -42,6 +42,10 @@ fail closed。详见 [`authority-migration-head-hash`](../docs/authority-migrati
 再由 live engine 补齐 role/term/active；完整状态仍用于 apply、view、snapshot 和诊断，确认边界不变。
 暂无独立端到端性能资格，详见 [`authority-write-admission-hotpath`](../docs/authority-write-admission-hotpath-20261125.md)。
 
+2026-11-25 weighted/HashiCorp view barrier 的前置 `Active` 检查复用不复制
+`DomainApplied` 的 `transactStatus` 与 live engine decorate；最终回调仍接收完整状态，read barrier、fence 和
+apply 序列化不变。暂无端到端吞吐资格，详见 [`authority-view-admission-hotpath`](../docs/authority-view-admission-hotpath-20261125.md)。
+
 2026-11-25 HashiCorp target-member manifest：`HashiCorpTargetManifest` 绑定 migration ID 与
 cluster/group/generation/epoch，记录排序后的成员地址、逐节点身份和 TLS leaf fingerprint；严格 canonical
 JSON 位于 `hashicorp-target.json`。它只是目标配置/身份材料，不包含 WAL、bootstrap 或应用历史，多成员非空

@@ -252,7 +252,9 @@ func (a *Authority) weightedView(ctx context.Context, fn func(Status) error) err
 	if err != nil {
 		return err
 	}
-	if !a.Status().Active {
+	admission := a.transactStatus()
+	r.decorate(&admission)
+	if !admission.Active {
 		return ErrNotLeader
 	}
 	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
@@ -260,15 +262,16 @@ func (a *Authority) weightedView(ctx context.Context, fn func(Status) error) err
 	if err := r.engine.ReadBarrier(call); err != nil {
 		return errors.Join(ErrNotLeader, authorityRaftError(err))
 	}
-	s := a.Status()
-	if !s.Active {
+	admission = a.transactStatus()
+	r.decorate(&admission)
+	if !admission.Active {
 		return ErrNotLeader
 	}
 	// The local transaction/view belongs to this barrier. Serialize it with FSM
 	// replay, including restart/rebuild, to capture one complete applied prefix.
 	a.raftApplyMu.Lock()
 	defer a.raftApplyMu.Unlock()
-	s = a.Status()
+	s := a.Status()
 	if !s.Active {
 		return ErrNotLeader
 	}
