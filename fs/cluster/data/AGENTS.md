@@ -12,6 +12,9 @@ descriptor-first、payload fsync、RF3 receipt、quorum 与 fencing 边界不变
 `success=true`、0 failures、owned cleanup 清零；该记录仍只绑定同宿主 loopback 正确性/无回归。
 见 [smoke 记录](../../../docs/multiwriter-inventory-group-smoke-20261126.md)。
 
+同一提交的 product HashiCorp netns/veth gate 也复跑通过（13.766s），确认 Data 变更未破坏多数派、少数派拒写、
+替代选主或追赶；证据仍只限同宿主 Linux。
+
 - 只负责不可变对象的 HTTP PUT/GET、签名 HEAD 写入预探测、XXH3-128 校验、多入口读取与有界转发，不拥有 namespace、布局或元数据提交。
 - Server 必须显式配置 Authorize，底层要求 ImmutablePutter；body 收齐、长度和摘要核验后先持久精确 descriptor intent，再发布 payload。两者及启用时的 inventory catalog 全持久后才返回 receipt；descriptor-first 使未来崩溃残留仍可精确授权 GC。已存在表示必须重验，不用覆盖写回退。
 - 普通 PUT 的首次 inventory 写入必须在 payload 前完成；payload 成功后的第二次 writable inventory 提交只在首条 `ProtectedUntil` 已不足 `min(ProtectionTTL, RequestTimeout)` 时执行，否则默认 10m/2m 配置只保留首条同步提交。`DurableAt` 始终保留首次值，短 TTL/慢发布仍回到续保护路径；不得改成 payload-first、先返回 receipt 或无条件删除保护。真实 Local/bbolt 回归与提交计数见[候选记录](../../../docs/multiwriter-data-put-inventory-candidate.md)。

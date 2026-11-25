@@ -1,3 +1,8 @@
+2026-11-26 `6b5fe12` Data 变更后的 product HashiCorp netns/veth gate 已复跑：`TestMetaHashiCorpNetworkIsolationNetNS`
+13.766s PASS，三 Meta/三 RF3 Data 的多数派、少数派拒写、替代选主、旧 leader 重开与 tail 追赶通过，owned
+namespace/process 清理干净；binary SHA `7d9b4050…e856edf4`。该证据仍限同宿主 Linux，不覆盖跨物理机、掉电、
+native/WAL 或生产切换，详见 `docs/meta-hashicorp-netns-20261126.md`。
+
 2026-11-26 `6b5fe12` clean binary 的 Data inventory group commit smoke 已真实完成：disk4 隔离目录 33 stages、
 `success=true`、0 failures、owned cleanup `still_running_owned=[]`；report/summary SHA 为
 `b4e64767…17d2d7b` / `64441dfe…4bdd17f08d`，binary SHA 为 `7d9b4050…e856edf4`。write-c1/c2 为

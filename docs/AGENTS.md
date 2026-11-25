@@ -10,9 +10,9 @@
 `migration-rollout-cli-20261125.md` 已同步三条 evidence flag 和 command 环境变量；命令示例必须继续与
 `cmd/server/migration_rollout.go` 的实际 schema 一致。
 
-2026-11-26 [Current HashiCorp netns/veth gate](meta-hashicorp-netns-20261126.md)：当前 HEAD
-的 Authority-only/product 多数派隔离及 race harness 复跑通过；这是同宿主 Linux 证据，不是跨物理机、
-掉电或生产迁移资格。
+2026-11-26 [Current HashiCorp netns/veth gate](meta-hashicorp-netns-20261126.md)：`6b5fe12` Data catalog
+变更后的 product 多数派隔离复跑通过；文件同时保留 Authority/product race harness 记录。这是同宿主 Linux
+证据，不是跨物理机、掉电或生产迁移资格。
 
 2026-11-26 [Credential verification hot path](auth-verify-alloc-hotpath-20261126.md)：减少
 常见小 grant 的认证临时分配，保留 token MAC、过期、epoch、scope 和 fencing 边界；

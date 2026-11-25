@@ -24,6 +24,9 @@ Meta quorum 和 fencing 均保留。见 [inventory group commit](../docs/data-in
 `6b5fe12` 已用该实现完成 disk4 隔离目录的 33-stage Gateway/Auth/Meta/Data 多进程 smoke，
 报告成功且 owned 进程清理为空；这是同宿主 loopback 正确性/无回归样本，不是端到端吞吐或跨物理机资格。
 
+该 Data 变更后的 product HashiCorp netns/veth gate 也在 `6b5fe12` 复跑通过 13.766s；它只证明
+同宿主 Linux 多数派和恢复路径，不能替代跨物理机网络、掉电或生产 rollout。
+
 当前 `48992ca` 另有显式 opt-in 的 Authority/product Linux netns/veth 多数派 gate：三真实
 Meta/三 RF3 Data 进程覆盖 follower 隔离、双 follower 少数派拒写、旧 leader 替代和重开
 追赶；它只证明同宿主内核网络，不能替代跨物理机、掉电或 native/WAL 生产 rollout。

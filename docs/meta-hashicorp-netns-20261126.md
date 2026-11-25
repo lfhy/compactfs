@@ -21,3 +21,24 @@ list` 没有遗留测试 namespace，宿主已有的 `vmbr83`/`virbr0` 未触碰
 这是同一宿主机 Linux 内核的真实 veth/namespace 多进程证据。它不证明跨物理机交换
 机故障、整机掉电、native/WAL target-state 迁移或生产切换资格；HashiCorp 生产默认
 仍未切换。
+
+## Data catalog rerun at `6b5fe12`
+
+Data inventory group commit changed the Data process, so the product gate was
+rerun from clean source HEAD `6b5fe12` with the same disk4 isolation and
+`bin/compactfs` SHA-256
+`7d9b40509a674d07b2f62f34dc9935fdbe9170b4c8a707194f9d27cee856edf4`:
+
+```text
+COMPACTFS_META_HASHICORP_NETNS=1 CPFS_META_RESTART_BINARY=/root/compactfs/bin/compactfs \
+CPFS_META_HASHICORP_PROCESS_WORK_ROOT=/srv/compactfs-xfs/disk4 \
+CGO_ENABLED=0 GOWORK=off go test ./cmd/server \
+  -run '^TestMetaHashiCorpNetworkIsolationNetNS$' -count=1 -v
+```
+
+The product gate passed in 13.766 s. Three Meta and three RF3 Data processes
+again covered majority commit, minority rejection, replacement election, old
+leader restart, and committed-tail catch-up. The owned namespaces, process
+state, and disk4 temporary root were clean after the run; this rerun remains
+same-host Linux evidence and does not change the cross-physical-host, power-loss,
+native/WAL, or production qualification boundary.

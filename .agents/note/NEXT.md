@@ -1,3 +1,6 @@
+2026-11-26 product HashiCorp netns/veth gate 已在 `6b5fe12` Data 变更后复跑通过；下一步仍需真实 Meta/Auth/native
+operator evidence 与三成员 stop/fence/start/rollback restart，不把同宿主 veth 证据升级为跨物理机或生产切换资格。
+
 2026-11-26 Data inventory group commit 的 33-stage disk4 smoke 已成功并清理干净；下一步仍需以真实 RF3/receipt
 读回和受控 before/after 评估数据写路径，不能把本轮单宿主 smoke 解释为端到端收益。继续推进真实 Meta/Auth/native
 operator evidence、HashiCorp 生产切换和跨物理机网络资格。

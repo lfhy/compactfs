@@ -1,3 +1,6 @@
+2026-11-26 `6b5fe12` Data 变更后的 product netns/veth gate 13.766s PASS 仍只是同宿主 Linux；跨物理机网络、整机
+掉电、native/WAL target-state executor、HashiCorp 默认生产切换和正式 old/current 对比未闭合。
+
 2026-11-26 `6b5fe12` smoke 33 stages/0 failures 仅证明同宿主 disk4 loopback 的正确性/清理；write/append wall time
 不能与旧提交构成正式 A/B，也不能隔离 inventory batching、payload fsync、RF3 receipt、Meta quorum 或宿主负载。
 跨物理机、掉电、HashiCorp native/WAL target-state executor 和正式 old/current 对比仍未闭合。

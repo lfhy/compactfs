@@ -9,6 +9,11 @@ native/WAL 转换、跨物理机网络、掉电或生产切换，详见 [binding
 单进程本机优化。该 smoke 绑定正确性和无明显回归，不把 inventory batching 写成 Data/RF3、跨物理机或正式吞吐资格，
 详见 [smoke 记录](multiwriter-inventory-group-smoke-20261126.md)。
 
+`6b5fe12` 的 Data 变更随后复跑 product HashiCorp netns/veth gate，`TestMetaHashiCorpNetworkIsolationNetNS`
+在 13.766s 通过，三 Meta/三 RF3 Data 的多数派、少数派拒写、替代选主、旧 leader 重开与 tail 追赶仍通过；
+owned namespace/process 清理干净。该结果仍只绑定同宿主 Linux，不升级为跨物理机、掉电、native/WAL 或生产切换资格，
+详见 [netns 记录](meta-hashicorp-netns-20261126.md)。
+
 2026-11-26 current `48992ca` 的 Authority-only/product HashiCorp netns/veth gate 已复跑
 通过（1.456s/11.991s；race harness 2.671s/13.112s），三 Meta/三 RF3 Data 的多数派、少数派拒写、替代选主、旧 leader
 重开追赶均有真实 namespace/veth 多进程证据；仍限同宿主 Linux，不覆盖跨物理机、掉电、
