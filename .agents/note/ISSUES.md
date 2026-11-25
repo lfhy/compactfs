@@ -1,3 +1,10 @@
+2026-11-25 current netns boundary
+
+`07f882a` Authority-only HashiCorp netns/veth gate 在 disk4 隔离根通过普通
+1.441s 和 race 2.502s，owned namespace/bridge/临时状态已清理。该测试只证明
+同一宿主机 Linux 网络隔离下的多数派与恢复行为；跨物理机网络、物理掉电、
+native domain 与 Authority 统一迁移仍未闭合。
+
 2026-11-25 当前 HEAD 的 disk4 smoke pprof 只证明热点候选，不形成吞吐资格：Data 的同步系统调用与 Meta 的 JSON/Raft/bbolt/GC 样本占比较高；单轮、共享宿主和采样扰动不能外推跨机或正式性能。HashiCorp per-node WAL/snapshot materialization 仍无安全导入 API，不能把 inventory 或 singleton bootstrap 当三节点迁移。
 
 2026-11-25 Auth `Server.Quiesce` 已修复 callback 内并发 Apply 推进 proof sequence 的窗口：按 `mutationMu → applyMu` 排空并持有本地 Apply barrier，并在等待后复核 context。该修复只覆盖当前进程的排空与序列稳定；Authority 其他成员、Meta/Auth 统一 fence、跨物理机网络和掉电仍未闭合。
@@ -73,7 +80,7 @@ snapshot/migration、跨机网络或掉电。
 fence/quiesce 仍由部署者负责。测试是同机隔离临时目录和辅助子进程，不能证明跨物理机网络、宿主掉电、正式
 生产切换或跨目录原子回滚。生产切换前必须在真实三节点环境执行并保留原始 proof/argv/状态文件。
 
-# 未完成验收
+# # 未完成验收
 
 - 2026-11-25 Authority 迁移已提供公开 `PlanAuthorityMigrationTo` 规划入口；它只生成 canonical manifest，不执行生产切换、旧 writer fence 或 native domain 复制，统一 operator-owned rollout 仍未闭合。
 

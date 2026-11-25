@@ -1,5 +1,13 @@
 # Meta HashiCorp product netns/veth gate
 
+The current `07f882a` source was rerun with the Authority-only netns/veth gate
+after the pprof evidence documentation change. The normal run passed in 1.441
+seconds and the `CGO_ENABLED=1` race run passed in 2.502 seconds, both with an
+isolated work root below `/srv/compactfs-xfs/disk4`. The test removed its owned
+namespaces and bridge; the parent harness directory was empty afterward. This
+is same-host Linux evidence only and does not qualify cross-host networking,
+power loss, or production migration.
+
 The current `7830a00` binary was rerun after target-manifest bootstrap-gate
 integration. The Authority-only gate passed in 1.457 seconds and the full
 Meta/Data product gate passed in 10.049 seconds with an isolated disk4 work

@@ -1,3 +1,10 @@
+2026-11-25 follow-up
+
+当前 HEAD `07f882a` 的 Authority-only netns/veth gate 已完成普通与 race 复跑
+（1.441s/2.502s），并确认 disk4 临时根、namespace、bridge 清理干净。下一步
+继续 native domain/Authority 的统一 operator-owned migration executor 与真实
+跨物理机端口隔离；不能把同机结果升级为跨机、掉电或生产资格。
+
 2026-11-25 disk4 smoke pprof 已定位当前慢点：Data `Syscall6` 44.78%、`Local.PutImmutable`/fsync 累计 19.40%；Meta JSON 解码约13%、weighted Raft/bbolt Update/View 约10%。这些是单宿主诊断样本，不是性能 PASS。下一步只能在隔离数据集上做一项语义保持的批处理或编码分配优化，并以前后同参数 A/B、确认即持久/fencing/native watermark/RF3 回归绑定；不许关闭 Sync 或减少副本。
 
 2026-11-25 Auth quiesce 的 Apply drain 与 callback 内 sequence 稳定性已闭合；下一步仍需把 Auth/Meta 本地 evidence 绑定同一 migration ID，接入 operator-owned stop/fence/target-before-write executor，并在真实三节点环境演练。不能把本地 apply barrier 当作跨节点或掉电证明。
@@ -80,7 +87,7 @@ executor 仍是两个 operator-owned 阶段，尚无统一停机/fence/target-be
 - 2026-11-25 `6cdf1a1` native bundle 已独立提交并通过 cmd/cluster race、整仓 test/vet/build；下一步转向真实受控端口/网络隔离矩阵，仍需 operator 提供停机、旧 writer fence、target 未写入证明；bundle 不自动切换 Meta/Auth。
 - 2026-11-24 下一步先完成迁移清单 head-hash 形状门禁提交；随后再做 operator-owned native domain bundle/verify/rollback。Authority executor 继续只负责 authority.db，不反向导入 namespace/placement/writerlease。
 - 2026-11-24 Meta 命令层 HashiCorp gate 已补齐并通过普通/race：真实 `MetaServer.Run`、Gateway/Auth/Data 组装和 mTLS 选主/少数派拒绝/旧节点恢复已闭合。下一步仍是 operator-owned native domain copy 与停机 rollout、真实端口/跨物理机隔离；不能把同机 loopback gate 当生产切换或掉电资格。
-# 恢复与下一步
+# # 恢复与下一步
 
 - 2026-11-24 weighted 写事务已移除重复本地读屏障并完成 disk4 current-only 1k 对照；下一步仍需正式 old/current 声明矩阵、真实端口隔离与 HashiCorp/Meta rollout，不能用单轮 +8–10% 诊断替代资格。
 

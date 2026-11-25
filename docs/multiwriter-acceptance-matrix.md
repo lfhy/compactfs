@@ -1,5 +1,12 @@
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
+2026-11-25 current `07f882a` Authority-only HashiCorp netns/veth gate passed
+again in 1.441s (`CGO_ENABLED=0`) and 2.502s under `-race` (`CGO_ENABLED=1`),
+with temporary state rooted on disk4 and owned namespaces/bridge cleaned up.
+The result covers same-host Linux leader isolation, majority commit, minority
+write rejection, replacement election and catch-up only; it does not upgrade
+cross-physical-host, power-loss, or production migration qualification.
+
 2026-11-25 current `e50fd9d` also drains Auth Apply during callback-scoped quiesce and resumes
 durable `rollback_in_progress` intents after a rollout crash. A disk4 smoke pprof run completed
 12/12 captures and found syscall/fsync plus JSON/Raft/bbolt samples as diagnostic hotspots; it is
