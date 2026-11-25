@@ -1,3 +1,7 @@
+2026-11-26 Data inventory group commit 已完成代码和受控 catalog microbenchmark；提交前需完成 data 普通/race、
+全仓 test/vet/build，并在当前 Data smoke 中只观察正确性/无回归。不得把本地 bbolt 批提交外推为 RF3、跨机或
+端到端吞吐；继续保留 payload fsync、inventory-before-payload、receipt、quorum 和 fencing 边界。
+
 2026-11-26 rollout CLI 文档已与 `4c49a50` schema 对齐；下一步需要用真实 Meta/Auth/native operator 命令而非测试 helper
 写出三份 evidence，演练 stop/fence/start/rollback restart。
 

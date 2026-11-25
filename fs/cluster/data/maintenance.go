@@ -59,7 +59,14 @@ func (s *Server) Close() error {
 	if s.inventory == nil {
 		return nil
 	}
-	return s.inventory.Close()
+	var closeErr error
+	if s.inventoryBatcher != nil {
+		closeErr = s.inventoryBatcher.close()
+		s.inventoryBatcher = nil
+	}
+	db := s.inventory
+	s.inventory = nil
+	return errors.Join(closeErr, db.Close())
 }
 func (s *Server) lockObject(ctx context.Context, id string) (func(), error) {
 	slot := s.objectLocks[xxh3.HashString(id)%uint64(len(s.objectLocks))]
@@ -177,6 +184,16 @@ func (s *Server) RegisterObject(ctx context.Context, d Descriptor, durableAt tim
 	return err
 }
 func (s *Server) recordInventory(ctx context.Context, d Descriptor, durableAt time.Time, renew bool) (time.Time, error) {
+	if s.inventory == nil {
+		return time.Time{}, nil
+	}
+	if s.inventoryBatcher != nil {
+		return s.inventoryBatcher.submit(ctx, d, durableAt, renew)
+	}
+	return s.recordInventoryDirect(ctx, d, durableAt, renew)
+}
+
+func (s *Server) recordInventoryDirect(ctx context.Context, d Descriptor, durableAt time.Time, renew bool) (time.Time, error) {
 	if s.inventory == nil {
 		return time.Time{}, nil
 	}

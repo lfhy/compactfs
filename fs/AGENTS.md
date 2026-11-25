@@ -14,6 +14,10 @@
 2026-11-26 Local backend 在对象目录对已完成 link/rename 的 `SyncDir` 使用进程内
 generation barrier，文件 `Sync`、原子发布和跨实例/跨进程持久性边界不变；详见
 [Local directory-sync hot path](../docs/local-directory-sync-hotpath-20261126.md)。
+
+2026-11-26 Data maintenance catalog 对并发 `recordInventory` 使用有界本地 bbolt
+group commit；每个调用等待 durable transaction 后才返回，payload/RF3/quorum/fencing
+边界不变。详见 [Data inventory group commit](../docs/data-inventory-group-commit-20261126.md)。
 - `cache` 是编码对象缓存，`cache/reader` 是解码内存缓存，`cache/writer` 是持久 raw 缓存。
 - `quota` 实现实时逻辑额度与用量分析。以上包由 `cmd` 或嵌入应用组装，供 FUSE、NBD 和 afero 使用。
 - core 不依赖具体导出协议；quota 不导入 core；父 cache 不导入其 reader/writer 子包。

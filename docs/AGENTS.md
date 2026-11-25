@@ -1,6 +1,9 @@
 2026-11-26 [Migration rollout evidence binding](migration-rollout-evidence-binding-20261126.md)：proof 必须绑定
 三份 operator evidence 文件的实际 SHA-256；这是 fail-closed 输入校验，不是跨节点/掉电/生产切换资格。
 
+2026-11-26 [Data inventory group commit](data-inventory-group-commit-20261126.md)：记录 MaintenancePath
+目录 catalog 的本地有界 bbolt 批提交和受控 microbenchmark；不把它写成 Data/RF3 或跨机吞吐资格。
+
 `migration-rollout-cli-20261125.md` 已同步三条 evidence flag 和 command 环境变量；命令示例必须继续与
 `cmd/server/migration_rollout.go` 的实际 schema 一致。
 

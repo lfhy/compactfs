@@ -16,6 +16,11 @@ Rollout 的 target/rollback proof 还必须绑定 operator 写出的 Meta quiesc
 不匹配即 fail closed。该绑定不生成证据、不执行 native/WAL 转换，也不提供跨物理机或
 掉电证明。见 [evidence binding](../docs/migration-rollout-evidence-binding-20261126.md)。
 
+启用 `MaintenancePath` 的 Data catalog 通过有界进程内队列把并发
+`recordInventory` 更新合并到一次 bbolt transaction；调用者等待该 transaction 完成后
+才继续 payload receipt。它只合并本机 catalog syscall，文件 fsync、目录同步、RF3 receipt、
+Meta quorum 和 fencing 均保留。见 [inventory group commit](../docs/data-inventory-group-commit-20261126.md)。
+
 当前 `48992ca` 另有显式 opt-in 的 Authority/product Linux netns/veth 多数派 gate：三真实
 Meta/三 RF3 Data 进程覆盖 follower 隔离、双 follower 少数派拒写、旧 leader 替代和重开
 追赶；它只证明同宿主内核网络，不能替代跨物理机、掉电或 native/WAL 生产 rollout。

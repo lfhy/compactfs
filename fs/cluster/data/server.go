@@ -57,6 +57,7 @@ type Server struct {
 	writtenBytes      atomic.Uint64
 	integrityFailures atomic.Uint64
 	inventory         *bolt.DB
+	inventoryBatcher  *inventoryBatcher
 	objectLocks       [128]chan struct{}
 }
 
@@ -119,6 +120,9 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	}
 	if err := s.openInventory(); err != nil {
 		return nil, err
+	}
+	if s.inventory != nil {
+		s.inventoryBatcher = newInventoryBatcher(s.inventory, cfg.ProtectionTTL)
 	}
 	return s, nil
 }

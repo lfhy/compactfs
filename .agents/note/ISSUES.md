@@ -1,3 +1,7 @@
+2026-11-26 Data inventory group commit 只合并单个 Data 进程内的 bbolt catalog Update；每个调用等待事务完成后
+才返回，payload 文件/目录 fsync、RF3 receipt、Meta quorum 和 fencing 未减少。2.096512ms/op 对父 2.496699ms/op
+仅来自 32 并发 catalog microbenchmark，不是端到端性能资格；跨进程、跨物理机和正式 old/current 对比仍未闭合。
+
 2026-11-26 rollout proof 现在会重算三份 evidence 文件 SHA-256，但文件内容的 Meta/Auth/native 语义仍由外部 operator
 负责；它不证明三节点统一 drain、旧 writer 外部 fencing、WAL/native 转换、跨目录原子性、跨物理机网络或掉电。
 

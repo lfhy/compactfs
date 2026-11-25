@@ -1,3 +1,9 @@
+2026-11-26 Data inventory catalog 已接入有界本地 group commit：并发 `recordInventory` 最多 256 条/1ms
+合并一次 bbolt Update，调用者等待该 durable transaction 后才允许 receipt；descriptor-first、payload fsync、
+RF3 receipt、Meta quorum、fencing 和跨进程边界不变。disk4 临时 32 并发 catalog microbenchmark：父 `ccdb992`
+为 2.496699ms/op、32 commits/op，当前 2.096512ms/op、1 commit/op；该数据不是端到端吞吐资格，详见
+`docs/data-inventory-group-commit-20261126.md`。
+
 2026-11-26 rollout CLI 文档已同步三条 evidence flag 与 `CPFS_MIGRATION_*_EVIDENCE_PATH` 环境变量；实际 proof 仍由
 外部 operator 产生，协调器只重读文件并校验 SHA-256。
 

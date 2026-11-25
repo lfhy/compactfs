@@ -2,6 +2,12 @@
 
 继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
 
+2026-11-26 `MaintenancePath` 的 inventory catalog 通过有界本地队列把并发
+`recordInventory` 合并到一次 bbolt Update；每个调用仍等待事务完成才允许 receipt，
+descriptor-first、payload fsync、RF3 receipt、quorum 与 fencing 边界不变。队列只在
+单个 Data 进程内合并 catalog syscall，`Server.Close` 先排空队列再关闭 bbolt；详见
+[inventory group commit](../../../docs/data-inventory-group-commit-20261126.md)。
+
 - 只负责不可变对象的 HTTP PUT/GET、签名 HEAD 写入预探测、XXH3-128 校验、多入口读取与有界转发，不拥有 namespace、布局或元数据提交。
 - Server 必须显式配置 Authorize，底层要求 ImmutablePutter；body 收齐、长度和摘要核验后先持久精确 descriptor intent，再发布 payload。两者及启用时的 inventory catalog 全持久后才返回 receipt；descriptor-first 使未来崩溃残留仍可精确授权 GC。已存在表示必须重验，不用覆盖写回退。
 - 普通 PUT 的首次 inventory 写入必须在 payload 前完成；payload 成功后的第二次 writable inventory 提交只在首条 `ProtectedUntil` 已不足 `min(ProtectionTTL, RequestTimeout)` 时执行，否则默认 10m/2m 配置只保留首条同步提交。`DurableAt` 始终保留首次值，短 TTL/慢发布仍回到续保护路径；不得改成 payload-first、先返回 receipt 或无条件删除保护。真实 Local/bbolt 回归与提交计数见[候选记录](../../../docs/multiwriter-data-put-inventory-candidate.md)。
