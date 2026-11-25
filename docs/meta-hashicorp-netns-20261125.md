@@ -32,8 +32,8 @@ support. Its evidence is still one host's kernel network stack: it does not
 prove cross-physical-host routing, switch failure, host firewall behavior,
 power loss, or production HashiCorp migration/rollback.
 
-The same gate was rerun from current `255a17c` after the weighted
-post-proposal hot-path change, using the command above; it passed in 12.89
+The same gate was rerun from current `b144ea2` after the weighted write
+admission map-copy reduction, using the command above; it passed in 12.94
 seconds. The rerun again created its own disk4 work root and left no claim
 beyond the same-host namespace boundary.
 
