@@ -319,7 +319,12 @@ func copyHashiCorpStateTree(source, destination string) error {
 		if uint64(info.Size()) > maxStateInventoryBytes-copied {
 			return fmt.Errorf("%w: HashiCorp state exceeds copy limit", ErrMigrationMismatch)
 		}
-		in, err := os.Open(path)
+		remaining := maxStateInventoryBytes - copied
+		openLimit := int64(remaining)
+		if openLimit <= 0 {
+			openLimit = 1 // permit a zero-byte file after the aggregate limit is exact
+		}
+		in, sourceInfo, err := openHashiCorpRegularFile(path, openLimit)
 		if err != nil {
 			return err
 		}
@@ -328,10 +333,16 @@ func copyHashiCorpStateTree(source, destination string) error {
 			_ = in.Close()
 			return err
 		}
-		remaining := maxStateInventoryBytes - copied
 		written, copyErr := io.Copy(out, io.LimitReader(in, int64(remaining)+1))
-		if copyErr == nil && written > int64(maxStateInventoryBytes-copied) {
-			copyErr = fmt.Errorf("HashiCorp state exceeds copy limit")
+		if copyErr == nil && (written > int64(remaining) || written != sourceInfo.Size()) {
+			copyErr = fmt.Errorf("HashiCorp state changed or exceeds copy limit")
+		}
+		if copyErr == nil {
+			if after, statErr := in.Stat(); statErr != nil {
+				copyErr = statErr
+			} else if after.Size() != sourceInfo.Size() {
+				copyErr = fmt.Errorf("HashiCorp state changed during copy")
+			}
 		}
 		if copyErr == nil {
 			copyErr = out.Sync()

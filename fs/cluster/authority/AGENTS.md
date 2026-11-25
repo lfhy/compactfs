@@ -1,3 +1,4 @@
+2026-11-26 `copyHashiCorpStateTree` now opens each source regular file through the bounded stable-FD helper before streaming into staging, rechecking source size and aggregate limits after copy. Snapshot/WAL bytes and per-directory staging semantics are unchanged; this only closes a local source-path replacement window and does not provide cross-directory, cross-host, or power-loss migration proof. See [materializer stable-FD copy](../../../docs/authority-hashicorp-materializer-fd-binding-20261126.md).
 2026-11-26 current `48992ca` Authority HashiCorp netns/veth gate：三真实多进程节点在
 单 follower 隔离、双 follower 丢多数派、旧 leader 隔离和恢复追赶下通过；1.456s，
 disk4/CGO=0，结果只限同宿主 Linux，不是跨物理机、掉电或生产迁移资格。

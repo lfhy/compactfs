@@ -1,3 +1,4 @@
+2026-11-26 Materializer source copy now binds each regular file locally; per-directory publication remains non-atomic across members and WAL/native conversion, operator fencing, cross-host, and power-loss evidence remain open.
 2026-11-26 HashiCorp bootstrap marker path binding is hardened locally; state materializer copy and operator lifecycle evidence remain open, as do cross-host and power-loss qualifications.
 2026-11-26 Native migration manifest path binding is hardened locally; HashiCorp bootstrap marker/materializer copy and operator lifecycle semantics remain separate, with cross-host/power evidence open.
 2026-11-26 Durable rollout state path binding is hardened locally; native migration manifest and operator lifecycle semantics remain separate gaps, and this does not close cross-host/power evidence.
