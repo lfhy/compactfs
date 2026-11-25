@@ -1,3 +1,9 @@
+2026-11-25 current `7830a00` reran the Authority-only HashiCorp netns gate
+(1.457s) and the real Meta/Data product netns gate (10.049s) with an isolated
+disk4 work root. This remains same-host Linux network evidence and did not
+exercise target-member materialization or establish cross-host/power-loss
+qualification.
+
 2026-11-25 Migration fence CLI：`cmd/server/migration_fence.go` 注册 `cpfs server migration-fence fence|clear|status`，以 admin 身份经 `ControlEndpoint` 调用 `authority.migration.*`；fence 文件限制为 64 KiB 内普通非 symlink JSON，并在 CLI 侧递归拒绝重复 key、未知字段和尾随值。省略 `--server` 时使用身份 `meta_server`，`--gw` 只改变控制端点选择。命令不拥有服务生命周期或 native 迁移，不能外推跨机/掉电资格；详见 [`migration-fence-cli`](../docs/migration-fence-cli-20261125.md)。
 
 2026-11-25 clean detached old/current short-matrix attempt：`5cccb9d` 的 current c=1

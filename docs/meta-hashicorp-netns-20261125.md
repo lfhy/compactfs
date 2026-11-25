@@ -1,5 +1,12 @@
 # Meta HashiCorp product netns/veth gate
 
+The current `7830a00` binary was rerun after target-manifest bootstrap-gate
+integration. The Authority-only gate passed in 1.457 seconds and the full
+Meta/Data product gate passed in 10.049 seconds with an isolated disk4 work
+root. These are same-host Linux namespace results; the target manifest path
+was not present in this network test, so no cross-host, power-loss, or
+production migration qualification is inferred.
+
 2026-11-25 added the opt-in `cmd/server` test
 `TestMetaHashiCorpNetworkIsolationNetNS` (`COMPACTFS_META_HASHICORP_NETNS=1`). It
 starts the real `compactfs` binary as three Meta processes in three owned Linux

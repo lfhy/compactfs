@@ -1,5 +1,13 @@
 2026-11-25 [Migration fence CLI](migration-fence-cli-20261125.md)：`cpfs server migration-fence fence|clear|status` 以 admin 身份调用已认证 `authority.migration.*` control RPC；默认使用身份中的 `meta_server`，可显式 `--server`/`--gw`，fence 请求文件有界且拒绝未知字段、尾随值和重复 JSON key。CLI 不拥有停机、旧 writer fence、native 复制或跨物理机/掉电生产资格。
 
+2026-11-25 current `7830a00` netns rerun：Authority-only
+`TestAuthorityHashiCorpNetNSMajorityIsolation` passed in 1.457s and the
+three-Meta/three-Data `TestMetaHashiCorpNetworkIsolationNetNS` passed in
+10.049s using an isolated disk4 work root. This only rebinds same-host Linux
+namespace evidence after the target-manifest gate; it does not exercise
+target-manifest materialization or prove cross-host, power-loss, or production
+migration.
+
 2026-11-25 [HashiCorp Authority post-apply hot path](authority-hashicorp-postapply-hotpath-20261125.md)：FSM
 返回已持久化 command 的 `HeadHash`，提议者校验同一 apply 结果后跳过重复的 Authority
 `Status()`/bbolt 只读；quorum、native Apply、watermark 和确认边界不变。暂无独立端到端性能资格。

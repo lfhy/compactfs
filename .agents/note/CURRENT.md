@@ -587,3 +587,4 @@ disk4 同参数 A/B 后才能评价收益。见 `docs/authority-weighted-status-
 2026-11-25 weighted/HashiCorp view barrier 的前置 Active 检查已复用 `transactStatus`+engine decorate，最终 callback 仍保留完整 DomainApplied；read barrier/fence/apply 序列化未改，无端到端吞吐资格。
 2026-11-25 新增 `HashiCorpTargetManifest` 版本化 target-member schema/API：migration ID 绑定 cluster/group/generation/epoch，逐节点记录地址、PeerNodeID、incarnation、epoch、TLS leaf fingerprint，canonical digest 与严格文件发布/读取已覆盖普通测试。它不含 WAL/bootstrap/history，多成员非空启动仍 fail closed，不能写成三节点迁移资格。
 2026-11-25 HashiCorp fresh-bootstrap 现在若存在 `hashicorp-target.json` 会校验其与同一 Authority migration manifest 的绑定；缺失不放宽多成员门禁，非法/错绑 present file fail closed，仍无 WAL materialization。
+2026-11-25 current `7830a00` 复跑 Authority-only netns 1.457s PASS、Meta/Data product netns 10.049s PASS；仅重绑同机 Linux namespace 证据，target-member materialization、跨机/掉电/生产迁移资格仍未覆盖。
