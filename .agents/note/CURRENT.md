@@ -1,3 +1,9 @@
+2026-11-25 本步已提交：HashiCorp target-state transfer wrapper 已实现于
+`fs/cluster/authority/hashicorp_state_transfer.go`。它重新加载 canonical target manifest/source inventory，
+复核三成员 source，调用既有 per-member materializer，NOREPLACE 发布 destination inventory；rollback 按 inventory
+校验仍在场成员并 quarantine，保留 inventory、可重试。普通/race、全仓 test/vet/build 均已通过；不改 Authority DB executor、
+不做跨目录事务/WAL 转换/启动 Raft。详见 `docs/authority-hashicorp-state-transfer-20261125.md`。
+
 2026-11-25 本步已提交：HashiCorp rollout 已接入 fail-closed target preflight。`ValidateMigrationBundleWithHashiCorpTarget`
 要求 canonical target manifest、inventory 和 NodeID→state-directory map，重新检查每成员 identity/configuration、
 completed bootstrap marker、非空 raft.db、snapshots 与 SHA-256；durable rollout state 持久 target migration ID/digest，

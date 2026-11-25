@@ -1,3 +1,7 @@
+2026-11-25 target-state transfer wrapper 仍是离线逐目录操作：partial publish 可能留下已完成成员，rollback
+只逐成员 quarantine 并保留 inventory；没有跨目录事务、WAL/snapshot 转换、native domain copy、旧 writer fence、
+跨物理机网络或掉电保证，真实三节点 operator executor 演练仍未完成。
+
 2026-11-25 本步新增的 target preflight 只收紧 rollout 输入：它验证已 materialized state 的摘要和 target identity，
 但仍没有跨成员 WAL/snapshot 导入、native domain 复制、跨目录事务、旧 writer 外部 fence 或真实跨物理机 executor。
 HashiCorp 生产切换继续标为未完成；不得把 canonical inventory 或 singleton bootstrap 写成三节点迁移 PASS。

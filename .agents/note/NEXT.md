@@ -1,4 +1,8 @@
-2026-11-25 `2568745` 已提交 HashiCorp rollout target preflight；普通/race、全仓 test/vet/build 均通过。下一步把
+2026-11-25 target-state transfer wrapper 已提交，authority 普通/race、全仓 test/vet/build 均通过；
+再逐步把它接入实际三节点 operator executor，演练 partial publish 与 rollback restart；不能把逐成员 rename
+当跨目录事务，也不能把已 materialized inventory 当 WAL/native 迁移或跨物理机资格。
+
+2026-11-25 HashiCorp rollout target preflight 已提交；普通/race、全仓 test/vet/build 均通过。下一步把
 canonical target manifest/inventory 接到真实三节点 operator executor，
 做实际 stop/fence/start/confirm/rollback 重启演练；当前只读 inventory 不等于 WAL materialization，也不能冒充跨
 物理机、掉电或生产切换资格。

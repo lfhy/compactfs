@@ -5,6 +5,11 @@ NodeID→state-directory map. The offline preflight rehashes each already materi
 target migration ID/digest in rollout state; it never imports or starts WAL and does not provide cross-host or
 power-loss qualification. See [rollout target preflight](../docs/authority-rollout-target-preflight-20261125.md).
 
+The explicit HashiCorp state transfer wrapper composes canonical source inventory validation, per-member staging,
+NOREPLACE destination-inventory publication, and retryable quarantine rollback. It intentionally leaves the
+Authority DB executor and WAL/native import paths separate because member renames are not one cross-directory
+transaction. See [state transfer](../docs/authority-hashicorp-state-transfer-20261125.md).
+
 集群 WebSocket RPC 的常见帧大小预检在 `fitsFrame` 中使用无分配精确计数，
 避免已签名请求/响应入队前重复 `encoding/json.Marshal`；特殊转义字段和非法
 RawMessage 使用标准库回退。最终发送仍保留标准 marshal、HMAC、序号和消息上限，

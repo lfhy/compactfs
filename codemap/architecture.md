@@ -40,6 +40,8 @@ NodeID/地址/PeerNodeID/incarnation 和 TLS leaf fingerprint，并以 canonical
 
 `MaterializeHashiCorpTargetState` 可把已通过 inventory 的 per-node HashiCorp 状态复制到新的目标目录：逐成员 staging、文件/目录 fsync、源摘要复核和独立 rename；`QuarantineHashiCorpTargetState` 可在部分发布后逐成员校验并隔离。两者不生成/转换 WAL、不启动节点，也不宣称跨目录原子性或跨主机迁移资格。见 [state materialization](../docs/authority-hashicorp-state-materialization-20261125.md)。
 
+`ExecuteHashiCorpTargetStateMigration` 是更高层但仍离线的显式 transfer wrapper：重新加载 canonical target manifest/source inventory，复核源目录后调用 materializer，逐成员复核目标并以 NOREPLACE atomic link 发布 destination inventory；`RollbackHashiCorpTargetStateMigration` 按该 inventory 校验仍存在的成员并调用 quarantine，缺失成员可重试补齐。它保留 inventory 证据，不把逐目录 rename 冒充跨目录事务，也不修改 `ExecuteAuthorityMigration`、复制 native 或导入/转换 WAL。见 [state transfer](../docs/authority-hashicorp-state-transfer-20261125.md)。
+
 公开 `PlanAuthorityMigrationTo(directory, EngineID, now)` 固定当前 engine version 后复用同一
 stable-cut、engine marker 和 canonical manifest 规划门禁，内部 consensus 类型不暴露给 operator。
 

@@ -1,5 +1,10 @@
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
+2026-11-25 HashiCorp target-state transfer wrapper 已接入离线边界：从 canonical manifest/source inventory
+复核三成员 state 后逐目录 staging/rehash，NOREPLACE 发布 destination inventory；显式 rollback 按 inventory
+校验仍在场成员并 quarantine，支持部分发布重试。它不扩展 Authority DB executor、不转换 WAL/native、不启动
+Raft、不提供跨目录、跨物理机、掉电或生产切换资格。
+
 2026-11-25 HashiCorp rollout target preflight 已接线：`hashicorp-raft` rollout 现在必须提供 canonical
 target manifest、逐成员 inventory 和目录 map；每次 resume/start/target proof 重新计算成员摘要，并把 target
 migration ID/digest 绑定 durable state。该步只收紧离线证据，不复制/转换 WAL、不启动 Raft、不证明 native

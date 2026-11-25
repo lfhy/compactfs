@@ -1,3 +1,8 @@
+2026-11-25 [HashiCorp target-state transfer](authority-hashicorp-state-transfer-20261125.md)：新增显式离线
+逐成员 transfer/rollback wrapper，绑定 canonical manifest/inventory，NOREPLACE 发布结果清单并保留 quarantine
+证据。它不扩展 Authority executor 为跨目录事务，不导入/转换 WAL、不启动 Raft，也不提供跨机、掉电或生产
+迁移资格。
+
 2026-11-25 [HashiCorp rollout target preflight](authority-rollout-target-preflight-20261125.md)：`migration-rollout`
 对 `hashicorp-raft` 目标要求 canonical target manifest、逐成员 state inventory 和目录映射；每次 resume/start/
 target proof 都复核成员摘要，并把 target migration ID/digest 绑定到 durable rollout state。该门禁只读检查，

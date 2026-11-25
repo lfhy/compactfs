@@ -1,0 +1,189 @@
+package authority
+
+// This file contains the explicit offline transfer boundary for already
+// materialized HashiCorp member state. It composes the read-only inventory,
+// per-member materializer, and quarantine APIs without modifying the
+// Authority migration executor. There is deliberately no cross-directory
+// transaction and no WAL conversion or process start here.
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/lfhy/compactfs/utils"
+)
+
+// ExecuteHashiCorpTargetStateMigration copies an already materialized target
+// state from source member directories into destination member directories.
+// The target manifest and source inventory are canonical operator records; the
+// source directories are re-inspected before and during the copy. The result
+// inventory is published without replacement at destinationInventoryPath.
+// Existing identical destinations and inventory are accepted idempotently.
+// This function never creates or converts a Raft WAL and never starts a node.
+func ExecuteHashiCorpTargetStateMigration(targetManifestPath, sourceInventoryPath string, sources, destinations map[string]string, destinationInventoryPath string) (HashiCorpTargetStateInventory, error) {
+	var zero HashiCorpTargetStateInventory
+	target, err := LoadHashiCorpTargetManifest(targetManifestPath)
+	if err != nil {
+		return zero, err
+	}
+	if err := rejectHashiCorpTransferInventoryOverlap(sourceInventoryPath, sources); err != nil {
+		return zero, err
+	}
+	if err := rejectHashiCorpTransferInventoryOverlap(destinationInventoryPath, destinations); err != nil {
+		return zero, err
+	}
+	sourceInventory, err := LoadHashiCorpTargetStateInventory(sourceInventoryPath, target)
+	if err != nil {
+		return zero, err
+	}
+	if err := ValidateHashiCorpTargetState(target, sourceInventory, sources); err != nil {
+		return zero, err
+	}
+	result, err := MaterializeHashiCorpTargetState(target, sources, destinations)
+	if err != nil {
+		return zero, err
+	}
+	if err := ValidateHashiCorpTargetState(target, result, destinations); err != nil {
+		return zero, err
+	}
+	if err := publishHashiCorpTargetStateInventory(destinationInventoryPath, target, result); err != nil {
+		return zero, err
+	}
+	return result, nil
+}
+
+// RollbackHashiCorpTargetStateMigration validates any still-present member
+// directories against the published destination inventory, then moves them
+// to quarantine without deleting data. Missing members are accepted so a
+// retry after a partial quarantine can finish. The inventory remains in place
+// as durable evidence and is no longer a serving-state assertion once member
+// directories have been quarantined.
+func RollbackHashiCorpTargetStateMigration(targetManifestPath, destinationInventoryPath string, destinations map[string]string, quarantineRoot string) error {
+	target, err := LoadHashiCorpTargetManifest(targetManifestPath)
+	if err != nil {
+		return err
+	}
+	if err := rejectHashiCorpTransferInventoryOverlap(destinationInventoryPath, destinations); err != nil {
+		return err
+	}
+	inventory, err := LoadHashiCorpTargetStateInventory(destinationInventoryPath, target)
+	if err != nil {
+		return err
+	}
+	destinationDirs, err := normalizeHashiCorpStateDirectories(target, destinations, false)
+	if err != nil {
+		return err
+	}
+	want := make(map[string]HashiCorpTargetStateRecord, len(inventory.Members))
+	for _, record := range inventory.Members {
+		want[record.NodeID] = record
+	}
+	for _, member := range target.Members {
+		path := destinationDirs[member.NodeID]
+		info, statErr := os.Lstat(path)
+		if errors.Is(statErr, os.ErrNotExist) {
+			continue
+		}
+		if statErr != nil {
+			return fmt.Errorf("%w: inspect destination state for %q: %v", ErrMigrationMismatch, member.NodeID, statErr)
+		}
+		got, inspectErr := inspectHashiCorpTargetStateMember(target, member, path)
+		if inspectErr != nil {
+			return inspectErr
+		}
+		if got != want[member.NodeID] {
+			return fmt.Errorf("%w: destination state for %q differs from published inventory", ErrMigrationMismatch, member.NodeID)
+		}
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: destination state for %q is not a regular directory", ErrMigrationMismatch, member.NodeID)
+		}
+	}
+	return QuarantineHashiCorpTargetState(target, destinations, quarantineRoot)
+}
+
+func rejectHashiCorpTransferInventoryOverlap(inventoryPath string, directories map[string]string) error {
+	if strings.TrimSpace(inventoryPath) == "" {
+		return fmt.Errorf("%w: inventory path is required", ErrMigrationMismatch)
+	}
+	inventoryPath, err := filepath.Abs(inventoryPath)
+	if err != nil || inventoryPath == "." {
+		return fmt.Errorf("%w: invalid inventory path", ErrMigrationMismatch)
+	}
+	for _, directory := range directories {
+		directory, err := filepath.Abs(directory)
+		if err != nil || pathsOverlapEither(inventoryPath, directory) {
+			return fmt.Errorf("%w: inventory path overlaps member state", ErrMigrationMismatch)
+		}
+	}
+	return nil
+}
+
+func publishHashiCorpTargetStateInventory(path string, target HashiCorpTargetManifest, inventory HashiCorpTargetStateInventory) error {
+	if err := ValidateHashiCorpTargetStateInventory(target, inventory); err != nil {
+		return err
+	}
+	if strings.TrimSpace(path) == "" {
+		return fmt.Errorf("%w: invalid HashiCorp destination inventory path", ErrMigrationMismatch)
+	}
+	raw, err := json.Marshal(inventory)
+	if err != nil {
+		return err
+	}
+	path, err = filepath.Abs(path)
+	if err != nil || path == "." {
+		return fmt.Errorf("%w: invalid HashiCorp destination inventory path", ErrMigrationMismatch)
+	}
+	parent := filepath.Dir(path)
+	if err := os.MkdirAll(parent, 0700); err != nil {
+		return err
+	}
+	if info, statErr := os.Lstat(path); statErr == nil {
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: destination inventory is not a regular file", ErrMigrationMismatch)
+		}
+		existing, loadErr := LoadHashiCorpTargetStateInventory(path, target)
+		if loadErr != nil {
+			return loadErr
+		}
+		existingRaw, marshalErr := json.Marshal(existing)
+		if marshalErr != nil || !bytes.Equal(existingRaw, raw) {
+			return fmt.Errorf("%w: destination inventory already describes another state", ErrMigrationMismatch)
+		}
+		return nil
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return fmt.Errorf("%w: inspect destination inventory: %v", ErrMigrationMismatch, statErr)
+	}
+	tmp, err := os.CreateTemp(parent, ".compactfs-hashicorp-inventory-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(raw); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Link(tmpName, path); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return publishHashiCorpTargetStateInventory(path, target, inventory)
+		}
+		return fmt.Errorf("%w: publish destination inventory: %v", ErrMigrationMismatch, err)
+	}
+	return utils.SyncDir(parent)
+}

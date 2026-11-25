@@ -1,12 +1,96 @@
 package authority
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 )
+
+func TestExecuteHashiCorpTargetStateMigrationPublishesAndRollsBack(t *testing.T) {
+	source, _, _ := newMigrationFixture(t)
+	authorityManifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 25, 17, 20, 1, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := NewHashiCorpTargetManifest(authorityManifest, authorityManifest.Source.ClusterID, "transfer-group", 13, authorityManifest.Source.Epoch, targetManifestMembers(), time.Date(2026, 11, 25, 17, 20, 2, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	manifestPath := filepath.Join(root, "target.json")
+	if err := PublishHashiCorpTargetManifest(manifestPath, target); err != nil {
+		t.Fatal(err)
+	}
+	sources, destinations := map[string]string{}, map[string]string{}
+	for _, member := range target.Members {
+		sources[member.NodeID] = filepath.Join(root, "source", member.NodeID)
+		destinations[member.NodeID] = filepath.Join(root, "destination", member.NodeID)
+		writeInventoryStateMember(t, sources[member.NodeID], target, member)
+	}
+	sourceInventory, err := InspectHashiCorpTargetState(target, sources, time.Date(2026, 11, 25, 17, 20, 3, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourceInventoryPath := filepath.Join(root, "source-inventory.json")
+	raw, err := json.Marshal(sourceInventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sourceInventoryPath, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(destinations[target.Members[0].NodeID]), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyHashiCorpStateTree(sources[target.Members[0].NodeID], destinations[target.Members[0].NodeID]); err != nil {
+		t.Fatal(err)
+	}
+	destinationInventoryPath := filepath.Join(root, "destination-inventory.json")
+	got, err := ExecuteHashiCorpTargetStateMigration(manifestPath, sourceInventoryPath, sources, destinations, destinationInventoryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateHashiCorpTargetState(target, got, destinations); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadHashiCorpTargetStateInventory(destinationInventoryPath, target)
+	if err != nil || loaded.TargetDigest != target.TargetDigest {
+		t.Fatalf("destination inventory=%+v err=%v", loaded, err)
+	}
+	if _, err := ExecuteHashiCorpTargetStateMigration(manifestPath, sourceInventoryPath, sources, destinations, destinationInventoryPath); err != nil {
+		t.Fatalf("idempotent transfer: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(sources[target.Members[0].NodeID], "raft.db"), []byte("changed-after-inventory"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ExecuteHashiCorpTargetStateMigration(manifestPath, sourceInventoryPath, sources, destinations, filepath.Join(root, "tampered-inventory.json")); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("source change accepted: %v", err)
+	}
+	quarantine := filepath.Join(root, "quarantine")
+	if err := os.MkdirAll(quarantine, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(destinations[target.Members[0].NodeID], filepath.Join(quarantine, hashicorpStateNodeSuffix(target.Members[0].NodeID))); err != nil {
+		t.Fatal(err)
+	}
+	if err := RollbackHashiCorpTargetStateMigration(manifestPath, destinationInventoryPath, destinations, quarantine); err != nil {
+		t.Fatal(err)
+	}
+	for _, member := range target.Members {
+		if _, err := os.Stat(destinations[member.NodeID]); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("destination %q remains after rollback: %v", member.NodeID, err)
+		}
+		if _, err := os.Stat(filepath.Join(quarantine, hashicorpStateNodeSuffix(member.NodeID))); err != nil {
+			t.Fatalf("quarantine %q missing: %v", member.NodeID, err)
+		}
+	}
+	if err := RollbackHashiCorpTargetStateMigration(manifestPath, destinationInventoryPath, destinations, quarantine); err != nil {
+		t.Fatalf("idempotent rollback: %v", err)
+	}
+}
 
 func TestMaterializeHashiCorpTargetStateCopiesAndQuarantinesEachMember(t *testing.T) {
 	source, _, _ := newMigrationFixture(t)

@@ -37,6 +37,11 @@ command hash，proposal 成功路径省掉重复 `Status()`/bbolt read；quorum�
 
 # compactfs 项目地图
 
+2026-11-25 HashiCorp target-state transfer：Authority 新增显式 offline
+`ExecuteHashiCorpTargetStateMigration`/`RollbackHashiCorpTargetStateMigration`，绑定 manifest/inventory，
+逐成员 staging/rehash、NOREPLACE inventory 发布和可重试 quarantine；不改 Authority DB executor、不做跨目录
+事务或 WAL/native 导入。见 [`authority-hashicorp-state-transfer`](../docs/authority-hashicorp-state-transfer-20261125.md)。
+
 2026-11-25 HashiCorp rollout target preflight：`cmd/cluster` 的 HashiCorp bundle 现在要求 canonical
 target manifest、逐成员 state inventory 和 NodeID→state-directory map；每次恢复/启动/target proof 都重检
 成员 identity、bootstrap marker、raft.db、snapshots 与摘要，并把 target migration ID/digest 持久绑定到

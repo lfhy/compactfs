@@ -1,3 +1,9 @@
+2026-11-25 HashiCorp target-state transfer：新增显式 `ExecuteHashiCorpTargetStateMigration`，加载 canonical
+target manifest/source inventory，逐成员复核并调用既有 materializer，最后以 NOREPLACE atomic inventory 发布；
+`RollbackHashiCorpTargetStateMigration` 按 inventory 校验仍在场成员后调用 quarantine，保留证据、可重试。
+这不是 `ExecuteAuthorityMigration` 的跨目录事务，不生成/转换 WAL、不启动 Raft、不复制 native、不证明跨机、
+掉电或生产迁移资格。详见 [state transfer](../../../docs/authority-hashicorp-state-transfer-20261125.md)。
+
 2026-11-25 HashiCorp target inventory loader：`LoadHashiCorpTargetStateInventory` 只接受 bounded regular
 canonical JSON，拒绝 symlink、duplicate/unknown key、trailing data，并按 target manifest 重新校验 migration
 ID、digest、成员摘要。它只是 rollout 的只读证据，不复制、转换、修复或启动 WAL；`Inspect`/`Validate` 仍需在
