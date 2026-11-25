@@ -1,3 +1,7 @@
+2026-11-25 current `7ae727a` RPC frame-size smoke 运行于 `/srv/compactfs-xfs/disk4/compactfs-pprof-dai2hxe1`：
+33 stages、`success=true`、0 failure、12/12 profile，owned 进程清零；write-c1 66.959 ops/s、append-c1
+73.029、randomwrite-c2 83.983。该复测只绑定同宿主 loopback 和 disk4，不升级端到端性能、跨物理机或掉电资格。
+
 2026-11-25 current `07f882a` Authority-only HashiCorp netns/veth gate was
 rerun with temporary state below `/srv/compactfs-xfs/disk4`: the normal run
 passed in 1.441s and the `CGO_ENABLED=1` race run passed in 2.502s. Test-owned

@@ -1,3 +1,7 @@
+2026-11-25 `7ae727a` RPC frame-size smoke 复测完成：disk4 隔离目录 33 stages、0 failure、12/12 profile、
+owned 进程清零；write-c1 66.959 ops/s、append-c1 73.029、randomwrite-c2 83.983。与旧单轮差异只记无明显
+回退，不作端到端收益/性能资格结论；原始目录 `/srv/compactfs-xfs/disk4/compactfs-pprof-dai2hxe1`。
+
 2026-11-25 RPC frame size 热路径已优化：常见可打印 ASCII 控制帧的 `fitsFrame`
 用无分配精确长度计算跳过入队前重复 `json.Marshal`，转义字段/非法 RawMessage
 回退标准库；微基准约 360ns/0 alloc 对比 1.08us/502B/2 alloc。最终 writer

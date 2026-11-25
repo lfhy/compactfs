@@ -1,5 +1,10 @@
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
+2026-11-25 `7ae727a` RPC frame-size 优化后的 disk4 smoke 仍为 33 阶段、0 failure、
+12/12 profile、owned 进程清零；`write-c1` 66.959 ops/s、`append-c1` 73.029、
+`randomwrite-c2` 83.983。与旧 smoke 单轮差异不作收益或资格结论；最终 marshal、
+HMAC、quorum、native Sync、RF3 和持久确认边界未变。
+
 2026-11-25 `fs/cluster/rpc.go` 的 `fitsFrame` 对常见 RPC 帧消除入队前重复
 JSON marshal（约 360ns/0 alloc 对比 1.08us/502B/2 alloc 微基准），特殊
 转义与非法 RawMessage 回退标准库。该步保持最终 marshal/HMAC/消息上限和

@@ -1,3 +1,7 @@
+2026-11-25 `7ae727a` RPC frame-size disk4 smoke 33 stages/0 failure/12 profile，代表 write/append/randomwrite
+与旧 smoke 相邻但未证明端到端收益；主要瓶颈仍是 JSON decode、syscall、Raft/bbolt、native Sync/RF3。
+该优化没有改变确认边界，正式性能资格和跨物理机结论仍未闭合。
+
 2026-11-25 RPC frame size 优化只减少入队前重复 JSON 预检，不能降低最终 marshal、
 HMAC、网络、Raft/bbolt、native Sync 或 RF3 确认成本；当前只有微基准和 cluster
 回归，尚无真实端到端吞吐资格。特殊转义字段回退标准库，协议兼容边界待 disk4 A/B。
