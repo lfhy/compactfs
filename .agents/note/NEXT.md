@@ -1,3 +1,4 @@
+2026-11-26 Next: connect the proven same-host target-state lifecycle rehearsal to authenticated Meta/Auth/native stop/fence/start evidence and then repeat only where the operator can supply real cross-host or power-loss evidence; keep those qualifications open. Do not treat the disk4 loopback run as production cutover.
 2026-11-26 Next: run real three-member target-state materialization/start/leader-kill/rollback rehearsal in isolated disk4 paths; stable-FD hardening does not replace lifecycle or cross-host/power evidence.
 2026-11-26 Next: audit HashiCorp state materializer source-file copy paths for stable-FD streaming, then continue real target-member lifecycle rehearsal.
 2026-11-26 Next: audit `utils/hashicorpraft` bootstrap marker reads and HashiCorp state materializer copy paths for equivalent stable-FD binding, one independent commit at a time.

@@ -75,7 +75,7 @@ func ValidateHashiCorpTargetManifest(manifest HashiCorpTargetManifest) error {
 		return fmt.Errorf("%w: HashiCorp target has no static members", ErrMigrationMismatch)
 	}
 	previous := ""
-	seenNode, seenAddress, seenPeer, seenIncarnation := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+	seenNode, seenAddress, seenPeer := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, member := range manifest.Members {
 		if member.NodeID == "" || member.Address == "" || member.PeerNodeID == "" || member.Incarnation == "" || member.Epoch != manifest.Epoch || !isLowerHex(member.CertificateFingerprint, 64) {
 			return fmt.Errorf("%w: invalid HashiCorp target member %q", ErrMigrationMismatch, member.NodeID)
@@ -83,11 +83,14 @@ func ValidateHashiCorpTargetManifest(manifest HashiCorpTargetManifest) error {
 		if previous != "" && member.NodeID <= previous {
 			return fmt.Errorf("%w: target members must be sorted by node_id", ErrMigrationMismatch)
 		}
-		if seenNode[member.NodeID] || seenAddress[member.Address] || seenPeer[member.PeerNodeID] || seenIncarnation[member.Incarnation] {
+		// Incarnation is the Authority application generation. All static
+		// voters in one group normally share it, so it is intentionally not a
+		// per-member uniqueness key.
+		if seenNode[member.NodeID] || seenAddress[member.Address] || seenPeer[member.PeerNodeID] {
 			return fmt.Errorf("%w: duplicate HashiCorp target member identity", ErrMigrationMismatch)
 		}
 		seenNode[member.NodeID], seenAddress[member.Address] = true, true
-		seenPeer[member.PeerNodeID], seenIncarnation[member.Incarnation] = true, true
+		seenPeer[member.PeerNodeID] = true
 		previous = member.NodeID
 	}
 	if !isLowerHex(manifest.TargetDigest, 64) {

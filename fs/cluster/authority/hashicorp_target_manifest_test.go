@@ -52,9 +52,9 @@ func TestHashiCorpTargetManifestMigrationGate(t *testing.T) {
 
 func targetManifestMembers() []HashiCorpTargetMember {
 	return []HashiCorpTargetMember{
-		{NodeID: "node-c", Address: "10.0.0.3:17410", PeerNodeID: "raft:c", Incarnation: "inc-c", Epoch: 7, CertificateFingerprint: strings.Repeat("c", 64)},
-		{NodeID: "node-a", Address: "10.0.0.1:17410", PeerNodeID: "raft:a", Incarnation: "inc-a", Epoch: 7, CertificateFingerprint: strings.Repeat("a", 64)},
-		{NodeID: "node-b", Address: "10.0.0.2:17410", PeerNodeID: "raft:b", Incarnation: "inc-b", Epoch: 7, CertificateFingerprint: strings.Repeat("b", 64)},
+		{NodeID: "node-c", Address: "10.0.0.3:17410", PeerNodeID: "raft:c", Incarnation: "inc-generation", Epoch: 7, CertificateFingerprint: strings.Repeat("c", 64)},
+		{NodeID: "node-a", Address: "10.0.0.1:17410", PeerNodeID: "raft:a", Incarnation: "inc-generation", Epoch: 7, CertificateFingerprint: strings.Repeat("a", 64)},
+		{NodeID: "node-b", Address: "10.0.0.2:17410", PeerNodeID: "raft:b", Incarnation: "inc-generation", Epoch: 7, CertificateFingerprint: strings.Repeat("b", 64)},
 	}
 }
 

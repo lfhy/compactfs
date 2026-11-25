@@ -7,6 +7,12 @@ Each member records its NodeID, Raft address, PeerNodeID, incarnation, epoch,
 and lowercase SHA-256 leaf-certificate fingerprint. The target digest covers
 all of those fields.
 
+`incarnation` identifies the Authority application generation. Static voters
+in one target group may therefore share the same value; NodeID, address, and
+PeerNodeID remain the per-member uniqueness keys. This matches the Authority
+FSM rule that a committed entry at the current epoch must carry the same
+incarnation on every voter.
+
 `NewHashiCorpTargetManifest` and
 `ValidateHashiCorpTargetManifestForAuthority` provide the binding checks;
 `PublishHashiCorpTargetManifest` and `LoadHashiCorpTargetManifest` use bounded,
