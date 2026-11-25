@@ -1,3 +1,9 @@
+2026-11-26 current `815dde1` 的 disk4 smoke 已真实完成：33 stages、`success=true`、0 failures，owned cleanup
+`still_running_owned=[]`；report/summary SHA 为 `8b55a58c…8457b` / `b25b5fdf…ba34`。seed-smoke-data
+12.883s、write-c1 14.883s、write-c2 13.382s、append-c1 13.882s、append-c2 14.133s。该轮只绑定单宿主
+loopback、无 pprof、disk4 隔离目录的正确性/无回归观察，不是正式吞吐、跨物理机、掉电或生产资格；详见
+`docs/multiwriter-smoke-20261126.md`。
+
 2026-11-26 `meta.ApplyReplication` 已把新序列 marker 读取、序号判断、payload 解码和 edits/marker 写入合并到同一 `Engine.Update`，避免正常复制 apply 先 View 再 Update；旧序号坏 payload 仍跳过解析但照常 native Sync，Sync failure/retry、幂等与取消回归保持。fs/meta、fs/replica、Authority 普通/race 通过；暂无端到端吞吐资格。
 
 2026-11-26 weighted Authority proposal completion proof 已实现：`utils/raft.ProposeInTermProof` 在 proposal gate/state mutex 内返回 index/term/applied/leader/ready，weightedTransact 删除 proposal 后完整 `Status()` 读取；term/leader/ready 不一致仍 fail closed，旧 Propose API 保持。utils/raft 与 authority 普通/race 通过；暂无端到端吞吐资格。

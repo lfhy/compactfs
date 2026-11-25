@@ -1,3 +1,12 @@
+2026-11-26 current `815dde1` 的 disk4 smoke 已完成：单宿主 loopback、33 stages、
+`success=true`、0 failures，cleanup `still_running_owned=[]`。主要 wall time 为
+seed-smoke-data 12.883s、write-c1 14.883s、write-c2 13.382s、append-c1 13.882s、
+append-c2 14.133s；report/summary SHA 分别为
+`8b55a58cd9cc9f60c6579ca620d971522de9da997489a0187bb87d02c018457b` /
+`b25b5fdf75a2d82a2412cb59a787198c6ecf7ffc69235c2b0367939a0c13ba34`。本轮只作同机
+正确性/无回归记录，不是正式吞吐、跨物理机、掉电或生产资格，详见
+[smoke 记录](multiwriter-smoke-20261126.md)。
+
 2026-11-25 current `7ae727a` full HashiCorp product netns/veth gate passed in 10.17s with three Meta and three Data
 processes. The private bridge/veth namespaces and product work root were owned by the test and cleaned up; this is
 same-host Linux evidence only and does not qualify cross-physical-host networking, power loss or production migration.

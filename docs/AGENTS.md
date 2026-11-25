@@ -1,3 +1,7 @@
+2026-11-26 [Multi-Writer smoke](multiwriter-smoke-20261126.md)：`815dde1` 在 disk4
+隔离目录完成 33 stages、`success=true`、0 failures，owned cleanup 清零；这是单宿主
+loopback 的正确性/无回归样本，不是正式吞吐、跨物理机、掉电或生产资格。
+
 2026-11-25 current `87de481` netns/veth 复跑：Authority-only 三节点 1.45s、三 Meta/三 Data product 10.03s，
 均为 `CGO_ENABLED=0`、disk4 隔离根并清理 owned namespace/bridge/process。该记录只绑定同机 Linux 网络，不覆盖
 target-state transfer、跨物理机、掉电或生产切换；详见 [netns 记录](meta-hashicorp-netns-20261125.md)。

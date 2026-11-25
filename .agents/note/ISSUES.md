@@ -1,3 +1,7 @@
+2026-11-26 `815dde1` disk4 smoke 真实跑完 33 stages、0 failures，但只有单宿主 loopback 一轮，不能与旧提交构成
+正式 before/after，不能解释为端到端性能 PASS；report/summary 只保留在 disk4。跨物理机网络、掉电、HashiCorp
+三成员 native/WAL target-state executor 和旧/current 正式对比仍未完成。
+
 2026-11-26 ApplyReplication 新序列少一次本机 bbolt View，但 payload 解码现在发生在同一 Update callback 内，会延长写事务持锁时间；当前仍有 1<<20 操作上限，需以受控 A/B 验证净收益。旧序号坏 payload、Sync failure/retry 和持久确认边界保持，不能宣称 group commit 或跨机性能资格。
 
 2026-11-26 weighted `ProposeInTermProof` 只把 proposal 完成时的 leader/term/ready/applied 观察与 gate 绑定，删除一次本地 Status 锁/快照；它不减少 quorum、native Sync、RF3 或端到端网络成本，也不是跨进程 fencing/吞吐资格。HashiCorp proposal 的 quorum VerifyLeader 仍保留。

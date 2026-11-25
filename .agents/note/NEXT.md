@@ -1,3 +1,8 @@
+2026-11-26 disk4 smoke 已完成且清理干净；下一步不要把单轮 33-stage loopback wall time 当成性能收益。继续审查
+逐操作 Raft/quorum、bbolt/native Sync、RF3 成本；任何优化都必须保留确认即持久、fencing、native watermark
+和 RF3 语义，并用同参数 before/after 或受控微基准证明。HashiCorp rollout 的真实三成员 target-state/native
+executor、跨物理机网络和掉电资格仍未闭合。
+
 2026-11-26 ApplyReplication marker 判断已并入单次 bbolt Update，受影响普通/race 通过；这只减一次本机 View/事务切换，仍需 disk4 受控 A/B 观察，不能把它写成端到端吞吐资格。后续继续保留旧序号坏 payload+Sync、失败重试和 quorum/native/RF3 边界。
 
 2026-11-26 weighted proposal completion proof 已完成普通/race；它只减少 weighted proposal 后一次本地 Raft Status 锁/快照，不能改变逐操作 quorum/native Sync 主成本。下一步优先把 `meta.ApplyReplication` 的 marker 读取并入同一 bbolt Update，保留旧序号坏 payload 只同步、Sync failure/retry 和 context 边界。
