@@ -179,6 +179,48 @@ func TestAuthorityMigrationManifestRequiresHeadHashForNonEmptyCut(t *testing.T) 
 	}
 }
 
+func TestAuthorityMigrationManifestAcceptsRuntimeHeadHashWidth(t *testing.T) {
+	dir, _, _ := newMigrationFixture(t)
+	manifest, err := PlanAuthorityMigration(dir, weightedConsensusEngine, time.Date(2026, 11, 24, 1, 2, 3, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, head := range []string{strings.Repeat("a", migrationHeadHashHexLength), strings.Repeat("b", migrationDigestHexLength)} {
+		candidate := manifest
+		candidate.Source.Last, candidate.Source.Committed, candidate.Source.Applied = 1, 1, 1
+		candidate.Source.HeadHash = head
+		candidate.SourceDigest, err = migrationSourceDigest(candidate.Source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		candidate.MigrationID = migrationIdentity(candidate.Source, candidate.destinationEngine())
+		if err := candidate.validate(); err != nil {
+			t.Fatalf("head hash length %d rejected: %v", len(head), err)
+		}
+	}
+}
+
+func TestAuthorityMigrationManifestRejectsInvalidRuntimeHeadHashWidth(t *testing.T) {
+	dir, _, _ := newMigrationFixture(t)
+	manifest, err := PlanAuthorityMigration(dir, weightedConsensusEngine, time.Date(2026, 11, 24, 1, 2, 3, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, head := range []string{strings.Repeat("a", migrationHeadHashHexLength-1), strings.Repeat("b", migrationDigestHexLength-1), strings.Repeat("c", migrationDigestHexLength+1)} {
+		candidate := manifest
+		candidate.Source.Last, candidate.Source.Committed, candidate.Source.Applied = 1, 1, 1
+		candidate.Source.HeadHash = head
+		candidate.SourceDigest, err = migrationSourceDigest(candidate.Source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		candidate.MigrationID = migrationIdentity(candidate.Source, candidate.destinationEngine())
+		if err := candidate.validate(); !errors.Is(err, ErrMigrationMismatch) {
+			t.Fatalf("head hash length %d accepted: %v", len(head), err)
+		}
+	}
+}
+
 func TestAuthorityMigrationManifestRejectsHeadHashOnEmptyCut(t *testing.T) {
 	dir, _, _ := newMigrationFixture(t)
 	manifest, err := PlanAuthorityMigration(dir, weightedConsensusEngine, time.Date(2026, 11, 24, 1, 2, 3, 0, time.UTC))

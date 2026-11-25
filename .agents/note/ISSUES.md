@@ -296,3 +296,4 @@ fence/quiesce 和 target proof；CLI 输出的 `done`/phase 不是跨主机或�
 2026-11-25 weighted 写路径本步只移除一次重复 `Status`，尚无实测收益；逐操作 Authority quorum/Raft
 apply/bbolt/fsync/RF3 确认仍是主热点。HashiCorp 额外 journal/hash 读取和 group commit 未改，避免把静态
 优化误报为正式吞吐改善；需要 fresh disk4 A/B 且不得写 `/data1`。
+2026-11-25 已修复 migration manifest 把实际 32 位 `Entry.Hash` 要求为 64 位的问题；非空 cut 现在可绑定运行时 hash，非法长度仍 fail closed。HashiCorp 迁移目标随后仍需补首次静态组 bootstrap，当前目标尚未启动验证。

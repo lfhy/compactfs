@@ -1,5 +1,10 @@
 # docs：使用说明与实测证据
 
+2026-11-25 [Authority migration head hash](authority-migration-head-hash-20261125.md)
+修复 migration manifest v1 把实际 Authority xxh3-128 的 32 位小写 `Entry.Hash` 错误要求为
+64 位的问题；现在接受 32/64 位并继续把完整值纳入 source digest 和 migration id，空 cut 与非法长度仍
+fail closed。该步不改变 journal、卷格式、确认边界或 fence 证据。
+
 2026-11-25 [Authority apply snapshot reuse A/B](authority-apply-status-snapshot-reuse-ab-20261125.md)
 记录 `f16b165` 与 `121d3d2` 的同参数 disk4 smoke：33 阶段、0 失败、owned 进程清零；写类差异在单轮
 噪声内，只保留无回归结论，不提供正式性能资格。

@@ -1,3 +1,5 @@
+2026-11-25 发现并修复 migration manifest 非空 cut 的 head hash 宽度错误；下一步闭合 HashiCorp 迁移目标首次静态组 bootstrap：仅合法 migration stamp/manifest 可生成空 hashicorp 状态，半成品和任意历史继续拒绝。
+
 2026-11-25 apply snapshot reuse 的普通/race、全仓门禁和 fresh disk4 A/B 已完成；结果为无回归、无可辨识
 端到端收益。下一步回到 HashiCorp rollout：目标 proof 必须绑定 durable quiesce/read-only token 和
 native/Authority stable cut，不能信任未认证 `/replicaz` 健康状态。

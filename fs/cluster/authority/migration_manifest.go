@@ -24,14 +24,19 @@ import (
 // again at the engine gate. The manifest is an audit record, not an executor:
 // it cannot copy data, and it does not make a destination engine usable.
 const (
-	authorityMigrationFile         = "authority-migration.json"
-	authorityMigrationTemp         = ".authority-migration.tmp-"
-	authorityMigrationFormat       = "compactfs-authority-migration"
-	authorityMigrationFormatVer    = uint32(1)
-	maxMigrationManifestBytes      = int64(64 << 10)
-	currentMigrationSequence       = uint64(1)
-	migrationIdentityLength        = 32
-	migrationDigestHexLength       = 64
+	authorityMigrationFile      = "authority-migration.json"
+	authorityMigrationTemp      = ".authority-migration.tmp-"
+	authorityMigrationFormat    = "compactfs-authority-migration"
+	authorityMigrationFormatVer = uint32(1)
+	maxMigrationManifestBytes   = int64(64 << 10)
+	currentMigrationSequence    = uint64(1)
+	migrationIdentityLength     = 32
+	migrationDigestHexLength    = 64
+	// Authority journal entryHash currently uses xxh3-128, whose canonical
+	// lowercase representation is 32 hex characters.  Keep accepting the
+	// historical 64-character cut shape as well so manifests remain forward
+	// compatible if the journal hash widens.
+	migrationHeadHashHexLength     = 32
 	maxMigrationIdentityCharacters = 64
 )
 
@@ -138,8 +143,8 @@ func (manifest AuthorityMigrationManifest) validate() error {
 		if manifest.Source.HeadHash != "" {
 			return fmt.Errorf("%w: empty source cut must not carry a head hash", ErrMigrationMismatch)
 		}
-	} else if !isLowerHex(manifest.Source.HeadHash, migrationDigestHexLength) {
-		return fmt.Errorf("%w: non-empty source cut requires a 64-character lower-case head hash", ErrMigrationMismatch)
+	} else if !isMigrationHeadHash(manifest.Source.HeadHash) {
+		return fmt.Errorf("%w: non-empty source cut requires a 32- or 64-character lower-case head hash", ErrMigrationMismatch)
 	}
 	if want := migrationIdentity(manifest.Source, manifest.destinationEngine()); manifest.MigrationID != want {
 		return fmt.Errorf("%w: migration id does not cover the recorded cut", ErrMigrationMismatch)
@@ -159,6 +164,10 @@ func (manifest AuthorityMigrationManifest) validate() error {
 		return fmt.Errorf("%w: created_at is not canonical UTC", ErrMigrationMismatch)
 	}
 	return nil
+}
+
+func isMigrationHeadHash(value string) bool {
+	return isLowerHex(value, migrationHeadHashHexLength) || isLowerHex(value, migrationDigestHexLength)
 }
 
 func validatePlayableEngine(engine consensusEngine) error {

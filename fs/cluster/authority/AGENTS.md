@@ -1,5 +1,9 @@
 # authority：Meta/Auth共用应用WAL与准入门禁
 
+2026-11-25 migration cut head hash 修复：manifest v1 接受运行时 `Entry.Hash` 的 32 位小写
+xxh3-128 表示，同时保留 64 位小写形状兼容；source digest/migration id 仍绑定完整 head hash，空 cut
+和非法长度继续拒绝。见 [migration head hash](../../../docs/authority-migration-head-hash-20261125.md)。
+
 2026-11-25 apply snapshot reuse：weighted/HashiCorp 的 serialized apply 将持久水位快照从
 `storeCommittedEntryWithStatus` 传给 `applyEntryTxWithStatus`，duplicate replay 也复用；修改
 `DomainApplied` 前重新 clone，避免已发布 state map 与 `Status()` 竞争。普通/race 已通过，未改变

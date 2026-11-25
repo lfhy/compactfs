@@ -1,5 +1,9 @@
 # compactfs 项目地图
 
+2026-11-25 Authority migration manifest 修复：稳定非空 cut 现在接受实际 `Entry.Hash` 的 32 位
+xxh3-128 小写值及既有 64 位形状，并继续用 source digest/migration id 绑定完整值；空 cut/非法长度仍
+fail closed。详见 [`authority-migration-head-hash`](../docs/authority-migration-head-hash-20261125.md)。
+
 2026-11-25 [Authority apply snapshot reuse A/B](../docs/authority-apply-status-snapshot-reuse-ab-20261125.md)
 绑定 `f16b165`/`121d3d2`、disk4 smoke 三件套 SHA 和 33 阶段零失败；写类差异在单轮噪声内，不能
 写成端到端性能资格。

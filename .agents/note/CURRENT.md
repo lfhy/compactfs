@@ -84,6 +84,8 @@ operator-owned 文件复制阶段，不是统一 rollout。
 - 2026-11-24 `cmd/server` 新增显式 `COMPACTFS_META_HASHICORP_INTEGRATION=1` 的 `TestMetaHashiCorpStartupFailover`：三份真实 `MetaServer.Run` 通过 Gateway/Auth/三 Data 组装，使用静态成员 mTLS HashiCorp transport，验证 namespace/placement 文件提交、leader 停止重选、无多数派 mutation 在会话或提交前拒绝、旧节点重启读回。纯 Go opt-in 8.00s、race opt-in 8.97s 通过；证据只限同机 loopback，不能外推跨物理机、端口隔离或掉电。
 # 当前阶段
 
+- 2026-11-25 Authority migration cut hash compatibility：运行时 `Entry.Hash` 是 32 位小写 xxh3-128，旧 manifest 校验错误地只接受 64 位，导致非空稳定 cut 无法规划。现接受 32/64 位，source digest 与 migration id 仍绑定完整值；空 cut/非法长度继续拒绝。见 `docs/authority-migration-head-hash-20261125.md`。
+
 - 2026-11-24 `335460e perf(authority): avoid duplicate weighted write barrier`：`weightedTransact` 保留 `ProposeInTerm` 的当前 term 加权多数 append、本机 Apply 和 `Active`/水位门禁，移除每次写前重复 `ReadBarrier`；`Check/ViewBarrier` 读线性化不变。disk4 三 Meta/RF3 Data current-only 1k 报告 `cpfs-weightedbarrier-current-1k.json`（SHA `eb36f9ca...`）random_write/append/write 为 72.705/59.853/66.990 ops/s，较 ce7d9ed 诊断约 +8.69%/+6.85%/+9.83%，仅同机单轮诊断。
 
 - 2026-11-24 `cmd/auth` 增加 Linux opt-in HashiCorp command integration gate：`COMPACTFS_AUTH_HASHICORP_INTEGRATION=1` 下三个真实 `AuthServer.Run` 节点使用 TCP/mTLS HashiCorp transport，验证 typed seed/namespace 提交、leader 停止重选、失去多数派时 health/RPC 拒绝和旧节点恢复；普通与 race gate 均通过。证据仍限同机网络，不能替代跨物理机或掉电验收。
