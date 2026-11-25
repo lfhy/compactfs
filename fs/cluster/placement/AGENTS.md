@@ -38,5 +38,6 @@
 - 单空间导出/恢复的 opaque ID 校验直接使用 fs/namespace；持久 scoped key、placement Record 与复制边界保持本包负责。
 
 - DataVolume 是 namespace 独占的逻辑地址，不改变物理 ObjectID。对象目录只存 DataVolumeID 与精确 descriptor，副本仅持久于卷表；文件引用保存 DataVolumeID+EncodedHash，ResolveReference 仅按卷 ID 查询 RAM，不查对象 bbolt、不快照成员表。RAM 布局在 Apply 原子写入并 Sync 成功后发布；Sync 失败则读写 fail-closed，后续成功 Apply 先落盘并全量重建 RAM，重复 authority sequence 也不能跳过恢复。
+- Publish 的 serialized mutation 已包含本次 Prepared record 的精确 canonical 值；成功后直接返回受保护的副本，避免只为重建同一返回值再次执行本地 bbolt View。该优化不改变 mutation、receipt、fencing、Sync 或 authority 水位边界，后续 Apply 仍可发布更新记录。
 - 先按 namespace+rawhash 去重，再按 key 的固定 hash slot 分配当前卷；默认 64 slots、32MiB/64 canonical 对象滚动封卷，容量上限至少容纳一个最大对象。并发相同内容的不同 codec 共用卷/RF3，并按最大候选字节只预留一个对象；首个 canonical Publish 释放全部 sibling 容量预留，descriptor 的 GC TTL 保护不随之解除。卷容量计数只表示当前 canonical 行，删除或替换同事务递减。
 - allocation gate 串行容量准入及 Publish，但 reservationMu 只保护有界 RAM，禁止跨 authority、Sync、网络或外部回调；ReleasePrepared/Abort 不等待 allocation gate，服务端关闭或回收会话时可在自己的锁内调用。返回的卷/副本切片归调用方，调用方不得修改 Store 内部 RAM。容量、TTL、并发、跨 namespace、codec 竞争、冷 core gzip/CDC 重开读取与整卷失败回退由 volumes*_test.go 覆盖。

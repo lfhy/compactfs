@@ -95,6 +95,8 @@ migration.
 
 # docs：使用说明与实测证据
 
+2026-11-26 [Placement Publish readback hot path](placement-publish-readback-hotpath-20261126.md)：Publish 在已完成 serialized mutation 后直接返回已验证 Prepared record 的副本，避免重复 bbolt View；RF3、receipt、fencing、Sync 与 authority 边界不变。A/B 仅为同机 loopback 微基准，不是正式性能资格。
+
 2026-11-25 [HashiCorp state materialization](authority-hashicorp-state-materialization-20261125.md)
 记录已 materialized per-node state 的离线 staging/copy/quarantine API。该步骤不生成或转换 WAL、
 不启动节点、无跨目录原子性，也不提供跨物理机或掉电资格。

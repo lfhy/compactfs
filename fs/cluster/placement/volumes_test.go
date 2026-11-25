@@ -123,6 +123,46 @@ func TestDataVolumeCanonicalDedupSharesPendingAcrossRollAndCodecRace(t *testing.
 	}
 }
 
+func TestPublishReturnsCommittedRecordWithoutReadback(t *testing.T) {
+	ctx := context.Background()
+	top := newTopology(t, 3)
+	store := openVolumeStore(t, top, 8, 1)
+	view, _ := store.Scope("publish-readback")
+	payload := []byte("publish result must not require a second bbolt read")
+	descriptor, err := clusterdata.NewScopedDescriptor(view.NamespaceID(), chunk.Hash(payload), int64(len(payload)), "raw", payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := chunk.Key(descriptor.RawHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := view.Prepare(ctx, key, descriptor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipts := uploadVolumePlan(t, top, prepared, payload)
+	before := store.db.Stats().TxN
+	got, err := view.Publish(ctx, prepared, receipts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if delta := store.db.Stats().TxN - before; delta != 1 {
+		t.Fatalf("publish used %d writable bbolt transactions, want mutation only", delta)
+	}
+	if got.Reference() != prepared.Record.Reference() || len(got.Replicas) != Replicas {
+		t.Fatalf("publish result=%+v prepared=%+v", got, prepared.Record)
+	}
+	got.Replicas[0].NodeID = "caller-mutated"
+	resolved, err := view.ResolveReference(ctx, prepared.Record.Reference())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved.Replicas[0].NodeID == "caller-mutated" {
+		t.Fatal("publish returned live replica storage")
+	}
+}
+
 func TestDataVolumeResolveReferenceUsesRAMAndOwnsReturnedReplicas(t *testing.T) {
 	ctx := context.Background()
 	top := newTopology(t, 3)

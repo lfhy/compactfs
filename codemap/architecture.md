@@ -24,6 +24,8 @@ Meta quorum 和 fencing 均保留。见 [inventory group commit](../docs/data-in
 `6b5fe12` 已用该实现完成 disk4 隔离目录的 33-stage Gateway/Auth/Meta/Data 多进程 smoke，
 报告成功且 owned 进程清理为空；这是同宿主 loopback 正确性/无回归样本，不是端到端吞吐或跨物理机资格。
 
+Placement `Publish` 在 serialized mutation 成功后直接返回已验证 `Prepared.Record` 的受保护副本，避免为相同 canonical 值重复读取本地 bbolt；该路径不改变 RF3 receipt、fencing、Sync、authority 提交或后续 Apply 语义。详见 [Publish readback hot path](../docs/placement-publish-readback-hotpath-20261126.md)。
+
 该 Data 变更后的 product HashiCorp netns/veth gate 也在 `6b5fe12` 复跑通过 13.766s；它只证明
 同宿主 Linux 多数派和恢复路径，不能替代跨物理机网络、掉电或生产 rollout。
 

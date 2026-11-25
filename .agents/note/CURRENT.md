@@ -1,3 +1,5 @@
+2026-11-26 placement Publish 已去掉 serialized mutation 后仅为重建同一 canonical record 的本地 bbolt View，直接返回已验证 Prepared record 的受保护副本；三副本/receipt/fencing/Sync/authority 边界不变。真实 bbolt 回归确认一个可写事务与返回副本隔离；disk4 `BenchmarkRF3LocalHTTPPut` 纯 Go 1s×5 中位数约 1.500947ms/1107 alloc 降至 1.475214ms/1062 alloc。该 A/B 只是同机 loopback 微基准，不是端到端性能资格，详见 `docs/placement-publish-readback-hotpath-20261126.md`。
+
 2026-11-26 `6b5fe12` Data 变更后的 product HashiCorp netns/veth gate 已复跑：`TestMetaHashiCorpNetworkIsolationNetNS`
 13.766s PASS，三 Meta/三 RF3 Data 的多数派、少数派拒写、替代选主、旧 leader 重开与 tail 追赶通过，owned
 namespace/process 清理干净；binary SHA `7d9b4050…e856edf4`。该证据仍限同宿主 Linux，不覆盖跨物理机、掉电、

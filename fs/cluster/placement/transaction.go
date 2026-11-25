@@ -495,7 +495,14 @@ func (s *Store) publishPrepared(ctx context.Context, p Prepared, receipts []clus
 		return Record{}, err
 	}
 	s.releaseContentReservations(physical, p.Record.Descriptor.RawHash)
-	return s.record(ctx, p.Key)
+	// The mutation above is the serialized publication of this exact prepared
+	// record. Avoid a second local bbolt View solely to reconstruct the value;
+	// return an owned replica slice so callers cannot mutate the prepared plan's
+	// storage after the commit. A later authority Apply may publish a newer
+	// record, but this result describes this publication's committed record.
+	result := p.Record
+	result.Replicas = append([]Replica(nil), p.Record.Replicas...)
+	return result, nil
 }
 
 // Abort releases only the in-memory capacity reservation. Uploaded entities and
