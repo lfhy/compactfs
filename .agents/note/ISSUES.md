@@ -1,3 +1,5 @@
+2026-11-25 Files 已能在 Quiesce callback 内报告本地所有 namespace mutation 已排空，但该观察不能证明其他 Meta/Auth 成员、旧 writer 外部 fence、跨物理机网络或掉电；authenticated handler 仍需绑定 durable Authority fence 与独立 native proof。
+
 2026-11-25 Authority 已有 `authority-migration-fence-v1` durable target-side gate：重启、新 term 和不同 migration ID 都 fail closed，clear 需 exact ID+quorum barrier；测试覆盖 HashiCorp restart、canonical tamper 与 weighted activation。它尚未接 authenticated Meta/Auth Files.Quiesce、native domain watermark/proof、旧 writer 外部 fence 或统一 stop/fence/start，因此生产切换、跨物理机网络和掉电仍未闭合。
 
 2026-11-25 `121d3d2` apply snapshot reuse fresh disk4 A/B 两侧 33 阶段成功、0 failure、owned 进程清零，

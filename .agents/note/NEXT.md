@@ -1,3 +1,5 @@
+2026-11-25 下一步把 `Files.QuiesceProof` 作为 Meta authenticated migration fence RPC 的本地 evidence，与 Authority pre-fence stable status、DomainApplied 和 native migration IDs 一起返回；保留明确的同机/本地边界，再做真实三节点演练。
+
 2026-11-25 durable migration fence 已持久化 target-side Authority admission gate，并通过 HashiCorp restart/canonical tamper/weighted reactivation 回归；下一步把它接到 authenticated Meta/Auth quiesce：在 Files.Quiesce 排空 mutation 时绑定同一 stable cut、native watermarks 和 migration IDs，生成 target-before-write proof，再演练真实三节点切换。当前 fence 仍不等于 native proof、跨节点 rollout 或跨物理机/掉电资格。
 
 2026-11-25 发现并修复 migration manifest 非空 cut 的 head hash 宽度错误；下一步闭合 HashiCorp 迁移目标首次静态组 bootstrap：仅合法 migration stamp/manifest 可生成空 hashicorp 状态，半成品和任意历史继续拒绝。

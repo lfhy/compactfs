@@ -1,5 +1,11 @@
 # files：共享文件操作的网络入口
 
+2026-11-25 `Server.QuiesceProof` 只允许在 `Quiesce` callback 的 barrier 内成功，遍历 default 与所有已发布
+namespace，要求每个服务 `quiescing && mutationOps==0 && !closed`，返回版本化的 cluster/node、namespace、
+metadata-instance 和零 mutation 计数。它证明本机文件层已排空并完成 callback 前的 flush，不证明 Authority
+stable cut、native watermark、跨节点隔离或掉电；rollout 调用方必须再绑定 durable Authority migration
+fence。见源码 `quiesce_proof.go` 与 focused 回归。
+
 可选客户端 MetadataCache 缓存 GetAttr/Lookup/目录页，使用共享 option.MetadataCacheConfig；nil 只表示查询不命中客户端缓存，不能单独证明服务端严格一致。缓存不缓存负查询/文件句柄Stat，不改变修改/数据/fsync门禁。`ClientConfig.Consistency` 默认 `strict`，拒绝服务端 `eventual`；显式 `eventual` 接受两种有效模式，未知模式一律 `ESTALE`，旧服务未声明模式时按 strict。`HomeEpoch`/`MinSeq` 在 volume 握手及重连时作为 authority fence；重连必须保留初次观察的精确 epoch（含空值），不能低于最近一次成功握手的序列，并在成功后提高下限。服务端 `ServerConfig.MetadataState` 在 Gate 成功后动态取同一份 `{Consistency, HomeEpoch, MinSeq}`，只允许广播已发布到本服务 Namespace 的状态，不能提前广播仅已落复制日志的游标；callback 失败拒绝握手。未提供 callback 时静态 `HomeEpoch`/`MinSeq` 保持 strict。durable outbox 由组装方负责。files.Client 以 MetadataCacheTTL 向 FUSE 暴露配置 TTL 而不是每项剩余寿命；普通 Lookup/Getattr 的内核正租约与用户态缓存叠加可接近 2×TTL，在途或 eventual 落后可能更久。FUSE 的远端 READDIRPLUS 不再预取可能迟到的 inode/属性。metadata.changes 通过认证WS提供绑定scope/卷/实例/authority epoch的有界失效，等待释放守卫，交付前重验Gate；journal read 的首包和 25ms hint 都不持 `s.mu`，读后重验 closed/session/epoch 才交付，避免慢本地元数据读阻塞 namespace 准入（见[长轮询并发](../../../docs/server-metadata-feed-concurrency-20261124.md)）；溢出/断连/换代清缓存，关闭cancel/join后最终清空。详见[缓存契约](../../../docs/metadata-client-cache.md)，并验证晚到响应、硬链接/目录依赖、预算和正常关闭。
 
 - 控制请求的 `changes_after` 使用 `omitzero`：普通 RPC 和初始零游标订阅省去空 cursor，解码仍为零值；非零 incarnation/generation/sequence 原样传输。wire 回归同时核对编码量和订阅游标语义，不改变协议版本或 scope。

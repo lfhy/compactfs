@@ -1,3 +1,5 @@
+2026-11-25 Files quiesce proof：`fs/cluster/files/quiesce_proof.go` 只在 `Server.Quiesce` callback 内检查 default/namespace children 已安装 barrier 且 `mutationOps==0`，返回本地 namespace、metadata instance 和版本化观察；它不替代 Authority stable cut、native proof 或跨节点/掉电证据。详见 [`files-quiesce-proof`](../docs/files-quiesce-proof-20261125.md)。
+
 # compactfs 项目地图
 
 2026-11-25 Authority migration fence：`fs/cluster/authority/migration_fence.go` 在 additive

@@ -1,3 +1,5 @@
+2026-11-25 [Files local quiesce proof](files-quiesce-proof-20261125.md) 记录 callback-scoped 的本地 mutation drain/flush 观察；它必须和 Authority fence/native proof 绑定，不能单独宣称迁移、跨机或掉电资格。
+
 # docs：使用说明与实测证据
 
 2026-11-25 [Authority durable migration fence](authority-migration-fence-20261125.md) 记录 target-side
