@@ -24,6 +24,8 @@ Meta quorum 和 fencing 均保留。见 [inventory group commit](../docs/data-in
 `6b5fe12` 已用该实现完成 disk4 隔离目录的 33-stage Gateway/Auth/Meta/Data 多进程 smoke，
 报告成功且 owned 进程清理为空；这是同宿主 loopback 正确性/无回归样本，不是端到端吞吐或跨物理机资格。
 
+RPC `frameMAC` 对小 payload 的 `cpfs-rpc-v1` 混合字符串/数字/RawMessage 字段使用一次长度前缀输入 buffer，保持与原 `macFields` 字节完全一致并降低每帧分配；超过 64 KiB 的 payload 走流式旧路径避免复制。仅优化 HMAC CPU 热路径，不改变认证、资源上限、Raft 或确认/持久化边界。受控 microbenchmark 见 [RPC frame MAC hot path](../docs/rpc-frame-mac-hotpath-20261126.md)，不能外推为端到端资格。
+
 Placement `Publish` 在 serialized mutation 成功后直接返回已验证 `Prepared.Record` 的受保护副本，避免为相同 canonical 值重复读取本地 bbolt；该路径不改变 RF3 receipt、fencing、Sync、authority 提交或后续 Apply 语义。详见 [Publish readback hot path](../docs/placement-publish-readback-hotpath-20261126.md)。
 
 该 Data 变更后的 product HashiCorp netns/veth gate 也在 `6b5fe12` 复跑通过 13.766s；它只证明

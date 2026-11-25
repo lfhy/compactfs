@@ -2,6 +2,8 @@
 
 继承[存储层约定](../AGENTS.md)和[根约定](../../AGENTS.md)。
 
+2026-11-26 `rpc.go` 的 `frameMAC` 对小 payload 用单一长度前缀 buffer 保持 `cpfs-rpc-v1` 原始字段字节并减少每帧短生命周期分配；超过 64 KiB 的 payload 保留流式旧路径，避免大 `RawMessage` 复制。协议字段/顺序、HMAC、资源限制和确认边界不变。受控结果见 [RPC frame MAC hot path](../../docs/rpc-frame-mac-hotpath-20261126.md)，只属于本机 microbenchmark，不是端到端性能资格。
+
 2026-11-26 `requestMAC` 使用一次长度前缀 text buffer 保持原 HMAC 字节协议并减少
 请求认证的短生命周期分配；`VerifyRequest` 的授权、过期、节点/对象范围与签票边界
 不变。详见 [request MAC hot path](../../docs/request-mac-text-hotpath-20261126.md)。

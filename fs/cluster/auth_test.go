@@ -84,6 +84,64 @@ func TestMacTextFieldsMatchesByteFields(t *testing.T) {
 	}
 }
 
+func TestFrameMACMatchesByteFields(t *testing.T) {
+	largePayload := make([]byte, 64<<10+1)
+	for i := range largePayload {
+		largePayload[i] = byte(i)
+	}
+	frames := []rpcFrame{
+		{Version: ProtocolVersion, Type: "request", ClusterID: "cluster", NodeID: "meta-1", ConnID: "conn", AccessKeyID: "ak", SecurityToken: "token", Sequence: 7, RequestID: "request", Method: "catalog.list", Deadline: 1234, Payload: []byte(`{"name":"value"}`)},
+		{Version: -2, Type: "响应", ClusterID: "", NodeID: "节点", ConnID: "", AccessKeyID: "", SecurityToken: "令牌", Sequence: 0, RequestID: "", Method: "", Deadline: -9, Payload: []byte(`null`), Error: &RPCError{Code: "denied", Message: "拒绝"}},
+		{Version: ProtocolVersion, Type: "request", Payload: largePayload},
+	}
+	for _, direction := range []string{"client", "server"} {
+		for _, frame := range frames {
+			code, message := "", ""
+			if frame.Error != nil {
+				code, message = frame.Error.Code, frame.Error.Message
+			}
+			want := macFields("secret", "cpfs-rpc-v1-"+direction,
+				[]byte(strconv.Itoa(frame.Version)), []byte(frame.Type), []byte(frame.ClusterID), []byte(frame.NodeID), []byte(frame.ConnID),
+				[]byte(frame.AccessKeyID), []byte(frame.SecurityToken), []byte(strconv.FormatUint(frame.Sequence, 10)),
+				[]byte(frame.RequestID), []byte(frame.Method), []byte(strconv.FormatInt(frame.Deadline, 10)), frame.Payload, []byte(code), []byte(message))
+			got := frameMAC("secret", direction, frame)
+			if string(got) != string(want) {
+				t.Fatalf("frame MAC encoding changed for %q/%+v: got %x want %x", direction, frame, got, want)
+			}
+		}
+	}
+}
+
+func BenchmarkFrameMAC(b *testing.B) {
+	frame := rpcFrame{Version: ProtocolVersion, Type: "request", ClusterID: "cluster", NodeID: "meta-1", ConnID: "connection", AccessKeyID: "access-key", SecurityToken: "security-token", Sequence: 12345, RequestID: "request-id", Method: "namespace.create", Deadline: time.Now().Add(time.Minute).UnixNano(), Payload: []byte(`{"name":"namespace"}`), Error: &RPCError{Code: "", Message: ""}}
+	secret := "01234567890123456789012345678901"
+	b.Run("legacy", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			_ = legacyFrameMAC(secret, "server", frame)
+		}
+	})
+	b.Run("assembled", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			_ = frameMAC(secret, "server", frame)
+		}
+	})
+}
+
+func legacyFrameMAC(secret, direction string, f rpcFrame) []byte {
+	code, message := "", ""
+	if f.Error != nil {
+		code, message = f.Error.Code, f.Error.Message
+	}
+	return macFields(secret, "cpfs-rpc-v1-"+direction,
+		[]byte(strconv.Itoa(f.Version)), []byte(f.Type), []byte(f.ClusterID), []byte(f.NodeID), []byte(f.ConnID),
+		[]byte(f.AccessKeyID), []byte(f.SecurityToken), []byte(strconv.FormatUint(f.Sequence, 10)),
+		[]byte(f.RequestID), []byte(f.Method), []byte(strconv.FormatInt(f.Deadline, 10)), f.Payload, []byte(code), []byte(message))
+}
+
 func TestCredentialsExpirationEpochAndTokenForgery(t *testing.T) {
 	a, keys := testAuthority(t)
 	grant := testGrant()

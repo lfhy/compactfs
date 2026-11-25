@@ -3,6 +3,8 @@ package cluster
 import (
 	"context"
 	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -88,15 +90,75 @@ type rpcFrame struct {
 	Signature     string          `json:"signature,omitempty"`
 }
 
+const frameMACAssemblePayloadLimit = 64 << 10
+
 func frameMAC(secret, direction string, f rpcFrame) []byte {
 	var code, message string
 	if f.Error != nil {
 		code, message = f.Error.Code, f.Error.Message
 	}
-	return macFields(secret, "cpfs-rpc-v1-"+direction,
-		[]byte(strconv.Itoa(f.Version)), []byte(f.Type), []byte(f.ClusterID), []byte(f.NodeID), []byte(f.ConnID),
-		[]byte(f.AccessKeyID), []byte(f.SecurityToken), []byte(strconv.FormatUint(f.Sequence, 10)),
-		[]byte(f.RequestID), []byte(f.Method), []byte(strconv.FormatInt(f.Deadline, 10)), f.Payload, []byte(code), []byte(message))
+	// Keep large payloads streaming through the HMAC instead of duplicating a
+	// multi-megabyte RawMessage in the assembled buffer. Metadata RPCs are
+	// normally small and use the allocation-saving path below; bounded large
+	// frames retain the old memory profile and exact wire order.
+	if len(f.Payload) > frameMACAssemblePayloadLimit {
+		return macFields(secret, "cpfs-rpc-v1-"+direction,
+			[]byte(strconv.Itoa(f.Version)), []byte(f.Type), []byte(f.ClusterID), []byte(f.NodeID), []byte(f.ConnID),
+			[]byte(f.AccessKeyID), []byte(f.SecurityToken), []byte(strconv.FormatUint(f.Sequence, 10)),
+			[]byte(f.RequestID), []byte(f.Method), []byte(strconv.FormatInt(f.Deadline, 10)), f.Payload, []byte(code), []byte(message))
+	}
+	label := "cpfs-rpc-v1-" + direction
+	var versionBuf [20]byte
+	version := strconv.AppendInt(versionBuf[:0], int64(f.Version), 10)
+	var sequenceBuf [20]byte
+	sequence := strconv.AppendUint(sequenceBuf[:0], f.Sequence, 10)
+	var deadlineBuf [20]byte
+	deadline := strconv.AppendInt(deadlineBuf[:0], f.Deadline, 10)
+
+	// Keep the exact macFields length-prefixed wire order while assembling one
+	// input buffer. The old implementation converted every text and numeric
+	// field to a separate []byte before hashing; RPC framing is frequent enough
+	// that those short-lived conversions show up in Meta CPU profiles.
+	inputSize := 8 + len(label)
+	for _, field := range []string{f.Type, f.ClusterID, f.NodeID, f.ConnID, f.AccessKeyID, f.SecurityToken, f.RequestID, f.Method, code, message} {
+		inputSize += 8 + len(field)
+	}
+	for _, field := range [][]byte{version, sequence, deadline, f.Payload} {
+		inputSize += 8 + len(field)
+	}
+	input := make([]byte, 0, inputSize)
+	input = appendMACStringField(input, label)
+	input = appendMACBytesField(input, version)
+	input = appendMACStringField(input, f.Type)
+	input = appendMACStringField(input, f.ClusterID)
+	input = appendMACStringField(input, f.NodeID)
+	input = appendMACStringField(input, f.ConnID)
+	input = appendMACStringField(input, f.AccessKeyID)
+	input = appendMACStringField(input, f.SecurityToken)
+	input = appendMACBytesField(input, sequence)
+	input = appendMACStringField(input, f.RequestID)
+	input = appendMACStringField(input, f.Method)
+	input = appendMACBytesField(input, deadline)
+	input = appendMACBytesField(input, f.Payload)
+	input = appendMACStringField(input, code)
+	input = appendMACStringField(input, message)
+	mac := hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write(input)
+	return mac.Sum(nil)
+}
+
+func appendMACStringField(dst []byte, field string) []byte {
+	var length [8]byte
+	binary.BigEndian.PutUint64(length[:], uint64(len(field)))
+	dst = append(dst, length[:]...)
+	return append(dst, field...)
+}
+
+func appendMACBytesField(dst, field []byte) []byte {
+	var length [8]byte
+	binary.BigEndian.PutUint64(length[:], uint64(len(field)))
+	dst = append(dst, length[:]...)
+	return append(dst, field...)
 }
 
 func signFrame(secret, direction string, f *rpcFrame) {

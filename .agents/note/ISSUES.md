@@ -1,5 +1,7 @@
 old-singlewriter formal verifier 的 2×2 fixture 现在在调用 `verify()` 前恢复默认 3×3 全局，修复测试状态污染风险；这不改变历史 3×3 报告的 `INCOMPLETE` 结论，也不提供新的性能结果。
 
+RPC `frameMAC` 小 payload 的约 36→8 alloc、约 2.1→1.3us 结果只来自本机纯 Go HMAC microbenchmark；大于 64 KiB 仍走旧流式路径。虽有旧 `macFields` 逐字节等价测试，仍未证明 Meta/Data 端到端吞吐、Raft/barrier、RF3 或 fsync 改善。
+
 2026-11-26 placement Publish A/B 只去掉一次本地 bbolt readback，仍保留 RF3 receipt、payload/file Sync、Meta quorum、fencing 和 authority 提交；1.7% wall 与 4.1% allocations 仅来自同机 32 KiB RF3 Local HTTP 微基准，不能当正式性能资格。若自定义 Committer 违反“mutation 应用精确 Prepared record”的契约则不在支持范围；正常 SetCommitter/Apply 路径已由真实回归覆盖。
 
 Auth netns gate 只证明同宿主 veth 隔离和三节点 HashiCorp majority/failover；它不证明跨物理机交换机/iptables 故障、整机掉电、native/WAL target-state executor、跨目录原子 rollout 或生产默认引擎切换。真实 Meta/Auth/native operator evidence 仍未闭合。

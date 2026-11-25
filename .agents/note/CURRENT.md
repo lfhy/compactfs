@@ -1,3 +1,5 @@
+2026-11-26 RPC `frameMAC` 小 payload 热路径改为一次长度前缀混合字段 buffer，超过 64 KiB 保留流式路径避免复制，保持 `cpfs-rpc-v1` 字节协议；旧/新同机纯 Go 受控 microbenchmark 约 2.106–2.124us、864B、36 alloc 降至 1.291–1.325us、832B、8 alloc。`TestFrameMACMatchesByteFields` 逐字节回归通过；该数字只测 HMAC CPU/分配，不是端到端性能资格，详见 `docs/rpc-frame-mac-hotpath-20261126.md`。
+
 2026-11-26 placement Publish 已去掉 serialized mutation 后仅为重建同一 canonical record 的本地 bbolt View，直接返回已验证 Prepared record 的受保护副本；三副本/receipt/fencing/Sync/authority 边界不变。真实 bbolt 回归确认一个可写事务与返回副本隔离；disk4 `BenchmarkRF3LocalHTTPPut` 纯 Go 1s×5 中位数约 1.500947ms/1107 alloc 降至 1.475214ms/1062 alloc。该 A/B 只是同机 loopback 微基准，不是端到端性能资格，详见 `docs/placement-publish-readback-hotpath-20261126.md`。
 
 2026-11-26 old-singlewriter formal verifier 静态回归修复：2×2 fixture 构建后恢复默认 3×3 全局再调用 `verify()`，并断言验证后状态恢复，避免测试预置模块矩阵掩盖 verifier 未读取声明配置；`PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/verify-old-singlewriter-formal_test.py` 61 项通过。该修复只覆盖 verifier 测试，不产生新的 old/current 性能资格。
