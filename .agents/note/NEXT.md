@@ -1,4 +1,7 @@
-2026-11-26 rollout evidence-file binding 已提交为 `a84fbc8`；cmd/cluster、cmd/server 普通/race、全仓 test/vet/build 均通过。下一步
+2026-11-26 rollout CLI 文档已与 `4c49a50` schema 对齐；下一步需要用真实 Meta/Auth/native operator 命令而非测试 helper
+写出三份 evidence，演练 stop/fence/start/rollback restart。
+
+2026-11-26 rollout evidence-file binding 已提交为 `4c49a50`；cmd/cluster、cmd/server 普通/race、全仓 test/vet/build 均通过。下一步
 把真实 Meta/Auth/native operator 产生的证据文件接入三成员 stop/fence/start 演练；文件 SHA 绑定仍不等于内容语义、
 跨节点 drain、native/WAL 转换、跨物理机或掉电资格。
 

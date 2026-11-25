@@ -1,3 +1,6 @@
+2026-11-26 rollout CLI 文档已同步三条 evidence flag 与 `CPFS_MIGRATION_*_EVIDENCE_PATH` 环境变量；实际 proof 仍由
+外部 operator 产生，协调器只重读文件并校验 SHA-256。
+
 2026-11-26 rollout proof evidence binding 已接线：`MigrationRolloutConfig`/CLI/TOML 要求 Meta/Auth/native 三个独立
 证据路径，confirm/rollback command 通过环境变量写文件；target/rollback proof 接受前重算 bounded regular
 non-symlink 文件 SHA-256，缺失、替换或不匹配 fail closed。cmd/cluster 普通/race、cmd/server CLI/TOML 与 tamper

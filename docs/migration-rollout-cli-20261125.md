@@ -10,11 +10,22 @@ cpfs server migration-rollout rollback [flags]
 Both actions call the shared `cmd/cluster.MigrationRollout`. The required
 flags are `--state`, `--authority-source`, `--authority-destination`,
 `--native-manifest`, `--native-destination`, `--authority-quarantine`,
-`--native-quarantine`, `--destination-engine`, `--destination-version`,
+`--native-quarantine`, `--meta-quiesce-evidence`, `--auth-quiesce-evidence`,
+`--native-drain-evidence`, `--destination-engine`, `--destination-version`,
 `--stop-command`, `--fence-command`, `--start-command`, `--confirm-command`,
 and `--rollback-command`. Command values are JSON argv arrays, for example
 `["/usr/local/sbin/cpfs-fence","--migration-id"]`; they are executed directly
 without a shell. `--timeout` bounds the operation and defaults to five minutes.
+
+The three evidence flags are distinct bounded regular-file paths. The
+confirm/rollback command receives them as `CPFS_MIGRATION_META_QUIESCE_EVIDENCE_PATH`,
+`CPFS_MIGRATION_AUTH_QUIESCE_EVIDENCE_PATH`, and
+`CPFS_MIGRATION_NATIVE_DRAIN_EVIDENCE_PATH`, writes the operator-owned evidence,
+and emits matching lowercase SHA-256 digests in the proof. The coordinator reads
+the files again before serving or quarantine; missing files, symlinks, changes,
+or mismatched hashes fail closed. The bytes are evidence inputs, not a claim that
+the coordinator itself performed quiesce, fencing, native migration, or a
+cross-host/power-loss test.
 
 The same values can be kept in the normal TOML configuration under
 `[cluster.migration_rollout]`, using snake-case keys such as

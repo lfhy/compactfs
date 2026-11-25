@@ -1,6 +1,9 @@
 2026-11-26 [Migration rollout evidence binding](migration-rollout-evidence-binding-20261126.md)：proof 必须绑定
 三份 operator evidence 文件的实际 SHA-256；这是 fail-closed 输入校验，不是跨节点/掉电/生产切换资格。
 
+`migration-rollout-cli-20261125.md` 已同步三条 evidence flag 和 command 环境变量；命令示例必须继续与
+`cmd/server/migration_rollout.go` 的实际 schema 一致。
+
 2026-11-26 [Current HashiCorp netns/veth gate](meta-hashicorp-netns-20261126.md)：当前 HEAD
 的 Authority-only/product 多数派隔离及 race harness 复跑通过；这是同宿主 Linux 证据，不是跨物理机、
 掉电或生产迁移资格。
