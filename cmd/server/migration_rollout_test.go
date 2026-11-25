@@ -27,6 +27,9 @@ func migrationRolloutCLIArgs(t *testing.T, stop string) []string {
 		"--native-destination", filepath.Join(root, "native-destination"),
 		"--authority-quarantine", filepath.Join(root, "authority-quarantine"),
 		"--native-quarantine", filepath.Join(root, "native-quarantine"),
+		"--hashicorp-target-manifest", filepath.Join(root, "hashicorp-target.json"),
+		"--hashicorp-target-inventory", filepath.Join(root, "hashicorp-inventory.json"),
+		"--hashicorp-target-state-dirs", filepath.Join(root, "hashicorp-state-dirs.json"),
 		"--destination-engine", "hashicorp-raft", "--destination-version", "1",
 		"--stop-command", stop, "--fence-command", string(command), "--start-command", string(command),
 		"--confirm-command", string(command), "--rollback-command", string(command),
@@ -75,6 +78,9 @@ func TestMigrationRolloutCLIReadsTOML(t *testing.T) {
 		"authority_destination = %s\n"+
 		"native_manifest = %s\n"+
 		"native_destination = %s\n"+
+		"hashicorp_target_manifest = %s\n"+
+		"hashicorp_target_inventory = %s\n"+
+		"hashicorp_target_state_dirs = %s\n"+
 		"authority_quarantine = %s\n"+
 		"native_quarantine = %s\n"+
 		"destination_engine = %s\n"+
@@ -87,7 +93,9 @@ func TestMigrationRolloutCLIReadsTOML(t *testing.T) {
 		"timeout = %s\n",
 		quote(filepath.Join(root, "rollout.json")), quote(filepath.Join(root, "authority-source")),
 		quote(filepath.Join(root, "authority-destination")), quote(filepath.Join(root, "native-migration.json")),
-		quote(filepath.Join(root, "native-destination")), quote(filepath.Join(root, "authority-quarantine")),
+		quote(filepath.Join(root, "native-destination")),
+		quote(filepath.Join(root, "hashicorp-target.json")), quote(filepath.Join(root, "hashicorp-inventory.json")),
+		quote(filepath.Join(root, "hashicorp-state-dirs.json")), quote(filepath.Join(root, "authority-quarantine")),
 		quote(filepath.Join(root, "native-quarantine")), quote("hashicorp-raft"),
 		quote(string(command)), quote(string(command)), quote(string(command)), quote(string(command)), quote(string(command)), quote("2s"))
 	configPath := filepath.Join(root, "config.toml")
@@ -100,5 +108,33 @@ func TestMigrationRolloutCLIReadsTOML(t *testing.T) {
 	}
 	if c.migrationRollout == nil || c.migrationRollout.timeout != 2*time.Second || c.migrationRollout.destinationEngine != "hashicorp-raft" {
 		t.Fatalf("TOML values were not applied: %+v", c.migrationRollout)
+	}
+}
+
+func TestLoadHashiCorpTargetStateDirectoriesRequiresCanonicalMap(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "state-dirs.json")
+	canonical := []byte(`{"target-a":"/srv/target-a","target-b":"/srv/target-b"}`)
+	if err := os.WriteFile(path, canonical, 0600); err != nil {
+		t.Fatal(err)
+	}
+	directories, err := loadHashiCorpTargetStateDirectories(path)
+	if err != nil || len(directories) != 2 {
+		t.Fatalf("canonical map rejected: dirs=%v err=%v", directories, err)
+	}
+	if err := os.WriteFile(path, append(canonical, '\n'), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadHashiCorpTargetStateDirectories(path); err == nil {
+		t.Fatal("non-canonical map accepted")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "missing"), path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadHashiCorpTargetStateDirectories(path); err == nil {
+		t.Fatal("state-directory map symlink accepted")
 	}
 }

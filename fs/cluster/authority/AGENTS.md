@@ -1,3 +1,9 @@
+2026-11-25 HashiCorp target inventory loader：`LoadHashiCorpTargetStateInventory` 只接受 bounded regular
+canonical JSON，拒绝 symlink、duplicate/unknown key、trailing data，并按 target manifest 重新校验 migration
+ID、digest、成员摘要。它只是 rollout 的只读证据，不复制、转换、修复或启动 WAL；`Inspect`/`Validate` 仍需在
+每成员目录上复核实际文件，不能外推跨机、掉电或生产迁移资格。见
+[rollout target preflight](../../../docs/authority-rollout-target-preflight-20261125.md)。
+
 2026-11-25 HashiCorp post-apply 热路径：`RaftApplyResult.HeadHash` 由 serialized FSM apply 从已校验 command/watermark
 返回，`hashicorpTransact` 校验 sequence/index/term/head 后不再重复 `Status()` 和 `authority.db` read transaction。
 该步只去除本地重复读取，quorum `VerifyLeader`、term-bound proposal、native Apply、FSM watermark 与确认边界不变；

@@ -25,10 +25,49 @@ import (
 const (
 	hashicorpStateInventoryFormat  = "compactfs-hashicorp-state-inventory"
 	hashicorpStateInventoryVersion = uint32(1)
+	maxStateInventoryDocumentBytes = int64(64 << 20)
 	maxStateInventoryFiles         = 1 << 20
 	maxStateInventoryBytes         = uint64(16 << 30)
 	maxStateInventorySmallFile     = int64(64 << 10)
 )
+
+// LoadHashiCorpTargetStateInventory reads a canonical, operator-published
+// inventory and binds it to the supplied target manifest. The file is only an
+// offline digest record; loading it never imports, repairs, bootstraps, or
+// starts a Raft node.
+func LoadHashiCorpTargetStateInventory(path string, target HashiCorpTargetManifest) (HashiCorpTargetStateInventory, error) {
+	var inventory HashiCorpTargetStateInventory
+	info, err := os.Lstat(path)
+	if err != nil {
+		return inventory, fmt.Errorf("%w: inspect HashiCorp state inventory: %v", ErrMigrationMismatch, err)
+	}
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() <= 0 || info.Size() > maxStateInventoryDocumentBytes {
+		return inventory, fmt.Errorf("%w: HashiCorp state inventory is not a bounded regular file", ErrMigrationMismatch)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return inventory, fmt.Errorf("%w: read HashiCorp state inventory: %v", ErrMigrationMismatch, err)
+	}
+	if err := rejectDuplicateJSONKeys(raw); err != nil {
+		return inventory, fmt.Errorf("%w: HashiCorp state inventory: %v", ErrMigrationMismatch, err)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&inventory); err != nil {
+		return inventory, fmt.Errorf("%w: decode HashiCorp state inventory: %v", ErrMigrationMismatch, err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return inventory, fmt.Errorf("%w: HashiCorp state inventory has trailing data", ErrMigrationMismatch)
+	}
+	canonical, err := json.Marshal(inventory)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return inventory, fmt.Errorf("%w: HashiCorp state inventory is not canonical JSON", ErrMigrationMismatch)
+	}
+	if err := ValidateHashiCorpTargetStateInventory(target, inventory); err != nil {
+		return inventory, err
+	}
+	return inventory, nil
+}
 
 // HashiCorpTargetStateRecord is a portable digest record for one already
 // materialized target member. Directory paths are intentionally excluded so a

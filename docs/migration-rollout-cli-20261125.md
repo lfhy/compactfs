@@ -22,9 +22,18 @@ The same values can be kept in the normal TOML configuration under
 CLI value overrides the TOML value. The CLI expands `~` in filesystem paths and
 rejects shell/no-op command basenames.
 
+When `--destination-engine=hashicorp-raft`, also provide
+`--hashicorp-target-manifest`, `--hashicorp-target-inventory`, and
+`--hashicorp-target-state-dirs`. The first two are canonical JSON records. The
+last is a bounded canonical JSON object mapping each target NodeID to its
+already materialized state directory. The controller re-inspects all member
+directories before every resume/start/target-proof transition and stores the
+target migration ID and digest in durable rollout state.
+
 Each successful invocation emits JSON with `action`, `done`, `exists`, and a
-status containing migration IDs, destination engine/version, phase, update
-time, and (after target confirmation) the proof SHA-256. The command does not
+status containing migration IDs (including the HashiCorp target ID/digest when
+applicable), destination engine/version, phase, update time, and (after target
+confirmation) the proof SHA-256. The command does not
 start or stop a service itself; the supplied argv owns that lifecycle and must
 be idempotent for `CPFS_MIGRATION_ID`. The rollout controller still requires
 canonical target/rollback proof and makes no cross-host, power-loss, or

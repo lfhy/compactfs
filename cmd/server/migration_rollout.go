@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,14 +25,15 @@ import (
 type migrationRolloutCommand struct {
 	action string
 
-	statePath, authoritySource, authorityDestination string
-	nativeManifest, nativeDestination                string
-	authorityQuarantine, nativeQuarantine            string
-	destinationEngine                                string
-	destinationVersion                               uint64
-	stopCommand, fenceCommand, startCommand          string
-	confirmCommand, rollbackCommand                  string
-	timeout                                          time.Duration
+	statePath, authoritySource, authorityDestination                            string
+	nativeManifest, nativeDestination                                           string
+	authorityQuarantine, nativeQuarantine                                       string
+	hashicorpTargetManifest, hashicorpTargetInventory, hashicorpTargetStateDirs string
+	destinationEngine                                                           string
+	destinationVersion                                                          uint64
+	stopCommand, fenceCommand, startCommand                                     string
+	confirmCommand, rollbackCommand                                             string
+	timeout                                                                     time.Duration
 }
 
 func (c *migrationRolloutCommand) Init(args ...string) error {
@@ -53,6 +55,9 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.nativeDestination, "native-destination", group, "native_destination", "", "prepared native destination directory")
 	f.StringConfigVar(&c.authorityQuarantine, "authority-quarantine", group, "authority_quarantine", "", "Authority rollback quarantine directory")
 	f.StringConfigVar(&c.nativeQuarantine, "native-quarantine", group, "native_quarantine", "", "native rollback quarantine directory")
+	f.StringConfigVar(&c.hashicorpTargetManifest, "hashicorp-target-manifest", group, "hashicorp_target_manifest", "", "canonical HashiCorp target manifest JSON")
+	f.StringConfigVar(&c.hashicorpTargetInventory, "hashicorp-target-inventory", group, "hashicorp_target_inventory", "", "canonical per-member HashiCorp state inventory JSON")
+	f.StringConfigVar(&c.hashicorpTargetStateDirs, "hashicorp-target-state-dirs", group, "hashicorp_target_state_dirs", "", "JSON map of HashiCorp member IDs to state directories")
 	f.StringConfigVar(&c.destinationEngine, "destination-engine", group, "destination_engine", "", "target Authority engine")
 	f.Uint64ConfigVar(&c.destinationVersion, "destination-version", group, "destination_version", 0, "target Authority engine version")
 	f.StringConfigVar(&c.stopCommand, "stop-command", group, "stop_command", "", "JSON argv that stops the old service")
@@ -74,6 +79,10 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	}
 	if c.destinationVersion > uint64(^uint32(0)) {
 		return errors.New("migration-rollout destination version exceeds uint32")
+	}
+	if c.destinationEngine == string(clusterauthority.EngineHashiCorpRaft) &&
+		(c.hashicorpTargetManifest == "" || c.hashicorpTargetInventory == "" || c.hashicorpTargetStateDirs == "") {
+		return errors.New("hashicorp migration-rollout requires target manifest, inventory and state directories")
 	}
 	return nil
 }
@@ -133,13 +142,58 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 	if err != nil {
 		return nil, fmt.Errorf("rollback-command: %w", err)
 	}
+	var targetStateDirs map[string]string
+	if c.destinationEngine == string(clusterauthority.EngineHashiCorpRaft) {
+		targetStateDirs, err = loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpTargetStateDirs))
+		if err != nil {
+			return nil, fmt.Errorf("hashicorp-target-state-dirs: %w", err)
+		}
+	}
 	return clusterruntime.NewMigrationRollout(clusterruntime.MigrationRolloutConfig{
 		StatePath: conf.ExpandUser(c.statePath), AuthoritySourceDirectory: conf.ExpandUser(c.authoritySource),
 		AuthorityDestinationDirectory: conf.ExpandUser(c.authorityDestination), NativeManifestPath: conf.ExpandUser(c.nativeManifest),
 		NativeDestinationDirectory: conf.ExpandUser(c.nativeDestination), AuthorityQuarantineDirectory: conf.ExpandUser(c.authorityQuarantine),
-		NativeQuarantineDirectory: conf.ExpandUser(c.nativeQuarantine),
-		Destination:               clusterauthority.MigrationEngine{Engine: clusterauthority.EngineID(c.destinationEngine), Version: uint32(c.destinationVersion)},
-		StopCommand:               stop, FenceCommand: fence, StartCommand: start, ConfirmCommand: confirm,
+		NativeQuarantineDirectory:   conf.ExpandUser(c.nativeQuarantine),
+		HashiCorpTargetManifestPath: conf.ExpandUser(c.hashicorpTargetManifest), HashiCorpTargetInventoryPath: conf.ExpandUser(c.hashicorpTargetInventory),
+		HashiCorpTargetStateDirectories: targetStateDirs,
+		Destination:                     clusterauthority.MigrationEngine{Engine: clusterauthority.EngineID(c.destinationEngine), Version: uint32(c.destinationVersion)},
+		StopCommand:                     stop, FenceCommand: fence, StartCommand: start, ConfirmCommand: confirm,
 		RollbackCommand: rollback, OperationTimeout: c.timeout,
 	})
+}
+
+func loadHashiCorpTargetStateDirectories(path string) (map[string]string, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() <= 0 || info.Size() > 64<<10 {
+		return nil, errors.New("state directory map must be a bounded regular file")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	var directories map[string]string
+	if err := decoder.Decode(&directories); err != nil {
+		return nil, err
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return nil, errors.New("state directory map has trailing data")
+	}
+	if len(directories) == 0 {
+		return nil, errors.New("state directory map is empty")
+	}
+	for node, directory := range directories {
+		if node == "" || directory == "" {
+			return nil, errors.New("state directory map contains an empty node or path")
+		}
+	}
+	canonical, err := json.Marshal(directories)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return nil, errors.New("state directory map is not canonical JSON")
+	}
+	return directories, nil
 }

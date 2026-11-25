@@ -136,17 +136,23 @@ func TestValidateMigrationBundleBindsPreparedTargets(t *testing.T) {
 	if _, err := ExecuteNativeMigration(nativeManifestPath, nativeDestination); err != nil {
 		t.Fatal(err)
 	}
-	bundle, err := ValidateMigrationBundle(authoritySource, authorityDestination, nativeManifestPath, nativeDestination, authorityManifest.Destination)
+	targetManifestPath, targetInventoryPath, targetStateDirs := writeRolloutTargetState(t, root, authorityManifest)
+	bundle, err := ValidateMigrationBundleWithHashiCorpTarget(authoritySource, authorityDestination, nativeManifestPath, nativeDestination, authorityManifest.Destination,
+		HashiCorpTargetPreflight{ManifestPath: targetManifestPath, InventoryPath: targetInventoryPath, StateDirectories: targetStateDirs})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bundle.Authority.MigrationID != authorityManifest.MigrationID || bundle.Native.Phase != nativeMigrationPhaseDone {
+	if bundle.Authority.MigrationID != authorityManifest.MigrationID || bundle.Native.Phase != nativeMigrationPhaseDone || bundle.HashiCorp == nil {
 		t.Fatalf("unexpected validated bundle: %+v", bundle)
+	}
+	if _, err := ValidateMigrationBundle(authoritySource, authorityDestination, nativeManifestPath, nativeDestination, authorityManifest.Destination); !errors.Is(err, ErrNativeMigration) {
+		t.Fatalf("HashiCorp preflight bypass accepted: %v", err)
 	}
 	if err := os.WriteFile(nativeSource, []byte("namespace-v2"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ValidateMigrationBundle(authoritySource, authorityDestination, nativeManifestPath, nativeDestination, authorityManifest.Destination); !errors.Is(err, ErrNativeMigration) {
+	if _, err := ValidateMigrationBundleWithHashiCorpTarget(authoritySource, authorityDestination, nativeManifestPath, nativeDestination, authorityManifest.Destination,
+		HashiCorpTargetPreflight{ManifestPath: targetManifestPath, InventoryPath: targetInventoryPath, StateDirectories: targetStateDirs}); !errors.Is(err, ErrNativeMigration) {
 		t.Fatalf("changed native source accepted: %v", err)
 	}
 }

@@ -1,3 +1,10 @@
+2026-11-25 本步已提交：HashiCorp rollout 已接入 fail-closed target preflight。`ValidateMigrationBundleWithHashiCorpTarget`
+要求 canonical target manifest、inventory 和 NodeID→state-directory map，重新检查每成员 identity/configuration、
+completed bootstrap marker、非空 raft.db、snapshots 与 SHA-256；durable rollout state 持久 target migration ID/digest，
+resume/start/target-proof 前拒绝目标替换。CLI/TOML 新增三个 target 输入并拒绝非 canonical map。普通/race、全仓 test/vet/build 均已通过；
+该步不导入/转换 WAL、不启动 Raft、不提供跨机/掉电/生产迁移资格。详见
+`docs/authority-rollout-target-preflight-20261125.md`。
+
 2026-11-25 当前 `7ae727a` 完整 HashiCorp 产品 netns/veth 门禁通过 10.17s：三 Meta/三 Data，少数派拒写、
 替代选主和同 state 追赶均通过，owned namespace/bridge/process 清理干净。证据仍只绑定同机 Linux，
 不覆盖跨物理机、掉电或生产迁移。

@@ -1,3 +1,8 @@
+2026-11-25 `2568745` 已提交 HashiCorp rollout target preflight；普通/race、全仓 test/vet/build 均通过。下一步把
+canonical target manifest/inventory 接到真实三节点 operator executor，
+做实际 stop/fence/start/confirm/rollback 重启演练；当前只读 inventory 不等于 WAL materialization，也不能冒充跨
+物理机、掉电或生产切换资格。
+
 2026-11-25 当前 HEAD 的完整产品 netns/veth gate 已复跑通过 10.17s；下一步仍是 native domain/Authority
 统一迁移 executor 和真实跨物理机端口隔离，不能把同机网络门禁升级为跨机或掉电资格。
 

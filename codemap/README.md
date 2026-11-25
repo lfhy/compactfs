@@ -37,6 +37,12 @@ command hash，proposal 成功路径省掉重复 `Status()`/bbolt read；quorum�
 
 # compactfs 项目地图
 
+2026-11-25 HashiCorp rollout target preflight：`cmd/cluster` 的 HashiCorp bundle 现在要求 canonical
+target manifest、逐成员 state inventory 和 NodeID→state-directory map；每次恢复/启动/target proof 都重检
+成员 identity、bootstrap marker、raft.db、snapshots 与摘要，并把 target migration ID/digest 持久绑定到
+rollout state。该门禁只读，不转换/启动 WAL，不提供跨目录、跨物理机、掉电或生产切换资格。见
+[`authority-rollout-target-preflight`](../docs/authority-rollout-target-preflight-20261125.md)。
+
 2026-11-25 Authority migration fence：`fs/cluster/authority/migration_fence.go` 在 additive
 `authority-migration-fence-v1` bucket 中保存 canonical target-side fence，绑定 migration IDs、目标
 engine 和稳定 source cut；安装先过当前 term quorum read barrier，再撤销本地 active term，weighted/HashiCorp 新 term 与重启均 fail closed，

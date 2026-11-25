@@ -54,20 +54,23 @@ var (
 // must be an argv array, must be idempotent for CPFS_MIGRATION_ID, and must
 // leave the old writer fenced until the target proof has been accepted.
 type MigrationRolloutConfig struct {
-	StatePath                     string
-	AuthoritySourceDirectory      string
-	AuthorityDestinationDirectory string
-	NativeManifestPath            string
-	NativeDestinationDirectory    string
-	AuthorityQuarantineDirectory  string
-	NativeQuarantineDirectory     string
-	Destination                   clusterauthority.MigrationEngine
-	StopCommand                   []string
-	FenceCommand                  []string
-	StartCommand                  []string
-	ConfirmCommand                []string
-	RollbackCommand               []string
-	OperationTimeout              time.Duration
+	StatePath                       string
+	AuthoritySourceDirectory        string
+	AuthorityDestinationDirectory   string
+	NativeManifestPath              string
+	NativeDestinationDirectory      string
+	AuthorityQuarantineDirectory    string
+	NativeQuarantineDirectory       string
+	HashiCorpTargetManifestPath     string
+	HashiCorpTargetInventoryPath    string
+	HashiCorpTargetStateDirectories map[string]string
+	Destination                     clusterauthority.MigrationEngine
+	StopCommand                     []string
+	FenceCommand                    []string
+	StartCommand                    []string
+	ConfirmCommand                  []string
+	RollbackCommand                 []string
+	OperationTimeout                time.Duration
 }
 
 // MigrationEvidenceDigests binds the target proof to the three independently
@@ -113,16 +116,18 @@ type MigrationRollbackProof struct {
 }
 
 type migrationRolloutState struct {
-	Format               string                           `json:"format"`
-	FormatVersion        uint32                           `json:"format_version"`
-	MigrationID          string                           `json:"migration_id"`
-	Phase                string                           `json:"phase"`
-	AuthorityMigrationID string                           `json:"authority_migration_id"`
-	NativeMigrationID    string                           `json:"native_migration_id"`
-	Destination          clusterauthority.MigrationEngine `json:"destination"`
-	Proof                MigrationTargetProof             `json:"proof,omitempty"`
-	ProofSHA256          string                           `json:"proof_sha256,omitempty"`
-	UpdatedAt            string                           `json:"updated_at"`
+	Format                string                           `json:"format"`
+	FormatVersion         uint32                           `json:"format_version"`
+	MigrationID           string                           `json:"migration_id"`
+	Phase                 string                           `json:"phase"`
+	AuthorityMigrationID  string                           `json:"authority_migration_id"`
+	NativeMigrationID     string                           `json:"native_migration_id"`
+	HashiCorpTargetID     string                           `json:"hashicorp_target_id,omitempty"`
+	HashiCorpTargetDigest string                           `json:"hashicorp_target_digest,omitempty"`
+	Destination           clusterauthority.MigrationEngine `json:"destination"`
+	Proof                 MigrationTargetProof             `json:"proof,omitempty"`
+	ProofSHA256           string                           `json:"proof_sha256,omitempty"`
+	UpdatedAt             string                           `json:"updated_at"`
 }
 
 // MigrationRollout coordinates one prepared bundle. It intentionally has no
@@ -135,13 +140,15 @@ type MigrationRollout struct {
 // transition. It contains identity and proof digest metadata, never command
 // output or credentials.
 type MigrationRolloutStatus struct {
-	MigrationID          string                           `json:"migration_id"`
-	Phase                string                           `json:"phase"`
-	AuthorityMigrationID string                           `json:"authority_migration_id"`
-	NativeMigrationID    string                           `json:"native_migration_id"`
-	Destination          clusterauthority.MigrationEngine `json:"destination"`
-	ProofSHA256          string                           `json:"proof_sha256,omitempty"`
-	UpdatedAt            string                           `json:"updated_at"`
+	MigrationID           string                           `json:"migration_id"`
+	Phase                 string                           `json:"phase"`
+	AuthorityMigrationID  string                           `json:"authority_migration_id"`
+	NativeMigrationID     string                           `json:"native_migration_id"`
+	HashiCorpTargetID     string                           `json:"hashicorp_target_id,omitempty"`
+	HashiCorpTargetDigest string                           `json:"hashicorp_target_digest,omitempty"`
+	Destination           clusterauthority.MigrationEngine `json:"destination"`
+	ProofSHA256           string                           `json:"proof_sha256,omitempty"`
+	UpdatedAt             string                           `json:"updated_at"`
 }
 
 // NewMigrationRollout validates the operator-owned rollout configuration and
@@ -167,6 +174,11 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 	if cfg.OperationTimeout <= 0 {
 		return nil, fmt.Errorf("%w: operation timeout must be positive", ErrMigrationRollout)
 	}
+	if cfg.Destination.Engine == clusterauthority.EngineHashiCorpRaft {
+		if cfg.HashiCorpTargetManifestPath == "" || cfg.HashiCorpTargetInventoryPath == "" || len(cfg.HashiCorpTargetStateDirectories) == 0 {
+			return nil, fmt.Errorf("%w: HashiCorp rollout requires target manifest, inventory and state directories", ErrMigrationRollout)
+		}
+	}
 	if err := utils.MkdirAll(filepath.Dir(cfg.StatePath), 0700); err != nil {
 		return nil, err
 	}
@@ -191,6 +203,7 @@ func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
 	return MigrationRolloutStatus{
 		MigrationID: state.MigrationID, Phase: state.Phase,
 		AuthorityMigrationID: state.AuthorityMigrationID, NativeMigrationID: state.NativeMigrationID,
+		HashiCorpTargetID: state.HashiCorpTargetID, HashiCorpTargetDigest: state.HashiCorpTargetDigest,
 		Destination: state.Destination, ProofSHA256: state.ProofSHA256, UpdatedAt: state.UpdatedAt,
 	}, true, nil
 }
@@ -223,6 +236,10 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			MigrationID: id, Phase: migrationRolloutPhaseReady,
 			AuthorityMigrationID: bundle.Authority.MigrationID, NativeMigrationID: bundle.Native.MigrationID,
 			Destination: r.cfg.Destination,
+		}
+		if bundle.HashiCorp != nil {
+			state.HashiCorpTargetID = bundle.HashiCorp.Manifest.MigrationID
+			state.HashiCorpTargetDigest = bundle.HashiCorp.Manifest.TargetDigest
 		}
 		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
 			return false, err
@@ -374,6 +391,11 @@ func (r *MigrationRollout) finishRollback(ctx context.Context, state *migrationR
 }
 
 func (r *MigrationRollout) validateBundle() (MigrationBundle, error) {
+	if r.cfg.Destination.Engine == clusterauthority.EngineHashiCorpRaft {
+		return ValidateMigrationBundleWithHashiCorpTarget(r.cfg.AuthoritySourceDirectory, r.cfg.AuthorityDestinationDirectory,
+			r.cfg.NativeManifestPath, r.cfg.NativeDestinationDirectory, r.cfg.Destination,
+			HashiCorpTargetPreflight{ManifestPath: r.cfg.HashiCorpTargetManifestPath, InventoryPath: r.cfg.HashiCorpTargetInventoryPath, StateDirectories: r.cfg.HashiCorpTargetStateDirectories})
+	}
 	return ValidateMigrationBundle(r.cfg.AuthoritySourceDirectory, r.cfg.AuthorityDestinationDirectory,
 		r.cfg.NativeManifestPath, r.cfg.NativeDestinationDirectory, r.cfg.Destination)
 }
@@ -386,6 +408,12 @@ func (r *MigrationRollout) validateBundleForState(state migrationRolloutState) (
 	if bundle.Authority.MigrationID != state.AuthorityMigrationID || bundle.Native.MigrationID != state.NativeMigrationID {
 		return MigrationBundle{}, fmt.Errorf("%w: prepared bundle identity changed", ErrMigrationRolloutState)
 	}
+	if r.cfg.Destination.Engine == clusterauthority.EngineHashiCorpRaft {
+		if bundle.HashiCorp == nil || bundle.HashiCorp.Manifest.MigrationID != state.HashiCorpTargetID ||
+			bundle.HashiCorp.Manifest.TargetDigest != state.HashiCorpTargetDigest {
+			return MigrationBundle{}, fmt.Errorf("%w: HashiCorp target identity changed", ErrMigrationRolloutState)
+		}
+	}
 	return bundle, nil
 }
 
@@ -393,6 +421,10 @@ func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) erro
 	if state.Format != migrationRolloutFormat || state.FormatVersion != migrationRolloutVersion || state.MigrationID == "" ||
 		state.AuthorityMigrationID == "" || state.NativeMigrationID == "" || state.Destination != r.cfg.Destination {
 		return fmt.Errorf("%w: state does not match rollout configuration", ErrMigrationRolloutState)
+	}
+	if r.cfg.Destination.Engine == clusterauthority.EngineHashiCorpRaft &&
+		(state.HashiCorpTargetID == "" || state.HashiCorpTargetDigest == "") {
+		return fmt.Errorf("%w: state lacks HashiCorp target identity", ErrMigrationRolloutState)
 	}
 	return nil
 }
@@ -654,6 +686,10 @@ func validateMigrationRolloutState(state migrationRolloutState) error {
 	if state.Format != migrationRolloutFormat || state.FormatVersion != migrationRolloutVersion || state.MigrationID == "" ||
 		state.AuthorityMigrationID == "" || state.NativeMigrationID == "" || state.Destination.Engine == "" || state.Destination.Version == 0 {
 		return fmt.Errorf("%w: incomplete state identity", ErrMigrationRolloutState)
+	}
+	if state.Destination.Engine == clusterauthority.EngineHashiCorpRaft &&
+		(state.HashiCorpTargetID == "" || state.HashiCorpTargetDigest == "") {
+		return fmt.Errorf("%w: HashiCorp state lacks target identity", ErrMigrationRolloutState)
 	}
 	updatedAt, err := time.Parse(time.RFC3339, state.UpdatedAt)
 	if err != nil || updatedAt.UTC().Format(time.RFC3339) != state.UpdatedAt {

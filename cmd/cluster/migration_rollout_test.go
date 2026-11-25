@@ -11,6 +11,7 @@ import (
 	"time"
 
 	clusterauthority "github.com/lfhy/compactfs/fs/cluster/authority"
+	"github.com/lfhy/compactfs/utils/hashicorpraft"
 )
 
 func migrationRolloutHelperCommand() []string {
@@ -116,6 +117,7 @@ func newMigrationRolloutFixture(t *testing.T) MigrationRolloutConfig {
 	if _, err := ExecuteNativeMigration(nativeManifestPath, nativeDestination); err != nil {
 		t.Fatal(err)
 	}
+	targetManifestPath, targetInventoryPath, targetStateDirs := writeRolloutTargetState(t, root, authorityManifest)
 	logPath := filepath.Join(root, "commands.log")
 	t.Setenv("CPFS_MIGRATION_TEST_HELPER", "1")
 	t.Setenv("CPFS_MIGRATION_TEST_LOG", logPath)
@@ -129,10 +131,126 @@ func newMigrationRolloutFixture(t *testing.T) MigrationRolloutConfig {
 		NativeManifestPath: nativeManifestPath, NativeDestinationDirectory: nativeDestination,
 		AuthorityQuarantineDirectory: filepath.Join(root, "authority-quarantine"),
 		NativeQuarantineDirectory:    filepath.Join(root, "native-quarantine"),
-		Destination:                  authorityManifest.Destination,
-		StopCommand:                  migrationRolloutHelperCommand(), FenceCommand: migrationRolloutHelperCommand(),
+		HashiCorpTargetManifestPath:  targetManifestPath, HashiCorpTargetInventoryPath: targetInventoryPath,
+		HashiCorpTargetStateDirectories: targetStateDirs,
+		Destination:                     authorityManifest.Destination,
+		StopCommand:                     migrationRolloutHelperCommand(), FenceCommand: migrationRolloutHelperCommand(),
 		StartCommand: migrationRolloutHelperCommand(), ConfirmCommand: migrationRolloutHelperCommand(),
 		RollbackCommand: migrationRolloutHelperCommand(), OperationTimeout: time.Minute,
+	}
+}
+
+func writeRolloutTargetState(t *testing.T, root string, authorityManifest clusterauthority.AuthorityMigrationManifest) (string, string, map[string]string) {
+	t.Helper()
+	members := []clusterauthority.HashiCorpTargetMember{
+		{NodeID: "target-a", Address: "127.0.0.1:17410", PeerNodeID: "raft:a", Incarnation: "inc-a", Epoch: authorityManifest.Source.Epoch, CertificateFingerprint: strings.Repeat("a", 64)},
+		{NodeID: "target-b", Address: "127.0.0.1:17411", PeerNodeID: "raft:b", Incarnation: "inc-b", Epoch: authorityManifest.Source.Epoch, CertificateFingerprint: strings.Repeat("b", 64)},
+		{NodeID: "target-c", Address: "127.0.0.1:17412", PeerNodeID: "raft:c", Incarnation: "inc-c", Epoch: authorityManifest.Source.Epoch, CertificateFingerprint: strings.Repeat("c", 64)},
+	}
+	target, err := clusterauthority.NewHashiCorpTargetManifest(authorityManifest, authorityManifest.Source.ClusterID, "rollout-target", 1, authorityManifest.Source.Epoch, members, time.Date(2026, 11, 25, 9, 10, 13, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifestPath := filepath.Join(root, "hashicorp-target.json")
+	if err := clusterauthority.PublishHashiCorpTargetManifest(manifestPath, target); err != nil {
+		t.Fatal(err)
+	}
+	stateRoot := filepath.Join(root, "hashicorp-state")
+	directories := make(map[string]string, len(target.Members))
+	staticMembers := make([]hashicorpraft.Member, 0, len(target.Members))
+	for _, member := range target.Members {
+		staticMembers = append(staticMembers, hashicorpraft.Member{ID: member.NodeID, Address: member.Address})
+	}
+	for _, member := range target.Members {
+		directory := filepath.Join(stateRoot, member.NodeID)
+		if err := os.MkdirAll(directory, 0700); err != nil {
+			t.Fatal(err)
+		}
+		identity, err := hashicorpraft.EnsureIdentity(directory, hashicorpraft.IdentitySpec{
+			ClusterID: target.ClusterID, NodeID: member.NodeID, PeerNodeID: member.PeerNodeID,
+			Incarnation: member.Incarnation, Epoch: target.Epoch, GroupID: target.GroupID,
+			Generation: target.Generation, Members: staticMembers,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(directory, "snapshots"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(directory, "raft.db"), []byte("durable-raft-store"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		marker := struct {
+			Engine              string `json:"engine"`
+			FormatVersion       uint32 `json:"format_version"`
+			ClusterID           string `json:"cluster_id"`
+			NodeID              string `json:"node_id"`
+			PeerNodeID          string `json:"peer_node_id,omitempty"`
+			Incarnation         string `json:"incarnation,omitempty"`
+			Epoch               uint64 `json:"epoch,omitempty"`
+			GroupID             string `json:"group_id,omitempty"`
+			Generation          uint64 `json:"generation,omitempty"`
+			ConfigurationSHA256 string `json:"configuration_sha256,omitempty"`
+			State               string `json:"state"`
+		}{identity.Engine, identity.FormatVersion, identity.ClusterID, identity.NodeID, identity.PeerNodeID, identity.Incarnation, identity.Epoch, identity.GroupID, identity.Generation, identity.ConfigurationSHA256, "complete"}
+		raw, err := json.Marshal(marker)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(directory, "bootstrap-state.json"), raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		directories[member.NodeID] = directory
+	}
+	inventory, err := clusterauthority.InspectHashiCorpTargetState(target, directories, time.Date(2026, 11, 25, 9, 10, 14, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inventoryPath := filepath.Join(root, "hashicorp-inventory.json")
+	raw, err := json.Marshal(inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(inventoryPath, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return manifestPath, inventoryPath, directories
+}
+
+func TestHashiCorpRolloutPreflightRejectsChangedMemberState(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	directory := cfg.HashiCorpTargetStateDirectories["target-a"]
+	if err := os.WriteFile(filepath.Join(directory, "raft.db"), []byte("changed-after-inventory"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.validateBundle(); !errors.Is(err, clusterauthority.ErrMigrationMismatch) {
+		t.Fatalf("changed HashiCorp member state accepted: %v", err)
+	}
+}
+
+func TestHashiCorpRolloutBindsTargetIdentityAcrossResume(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || state.HashiCorpTargetID == "" || state.HashiCorpTargetDigest == "" {
+		t.Fatalf("target identity was not persisted: exists=%t state=%+v err=%v", exists, state, err)
+	}
+	state.HashiCorpTargetDigest = strings.Repeat("0", 64)
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("changed target identity accepted: %v", err)
 	}
 }
 

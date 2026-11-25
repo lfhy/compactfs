@@ -92,15 +92,50 @@ type NativeMigrationManifest struct {
 type MigrationBundle struct {
 	Authority clusterauthority.AuthorityMigrationManifest
 	Native    NativeMigrationManifest
+	HashiCorp *HashiCorpTargetBundle
+}
+
+// HashiCorpTargetPreflight identifies the operator-published target state
+// records required before a HashiCorp rollout can start. The state directories
+// are keyed by target member ID and are inspected read-only.
+type HashiCorpTargetPreflight struct {
+	ManifestPath     string
+	InventoryPath    string
+	StateDirectories map[string]string
+}
+
+// HashiCorpTargetBundle is validation evidence only. It does not import a
+// WAL, start Raft, or prove that a target can serve traffic.
+type HashiCorpTargetBundle struct {
+	Manifest  clusterauthority.HashiCorpTargetManifest
+	Inventory clusterauthority.HashiCorpTargetStateInventory
 }
 
 // ValidateMigrationBundle is the final offline preflight before an operator
 // switches a stopped service to a prepared migration target. It rereads the
 // source Authority directory, validates the prepared Authority destination,
 // and checks the native manifest, source files, and target bytes against that
-// same cut. It cannot prove process fencing or client quiescence; callers must
-// establish those externally before starting the destination.
+// same cut. HashiCorp destinations must use
+// ValidateMigrationBundleWithHashiCorpTarget so a caller cannot accidentally
+// skip the target-state inventory. It cannot prove process fencing or client
+// quiescence; callers must establish those externally before starting the
+// destination.
 func ValidateMigrationBundle(authoritySourceDirectory, authorityDestinationDirectory, nativeManifestPath, nativeDestinationDirectory string, destination clusterauthority.MigrationEngine) (MigrationBundle, error) {
+	if destination.Engine == clusterauthority.EngineHashiCorpRaft {
+		return MigrationBundle{}, fmt.Errorf("%w: HashiCorp destinations require target state preflight", ErrNativeMigration)
+	}
+	return validateMigrationBundle(authoritySourceDirectory, authorityDestinationDirectory, nativeManifestPath, nativeDestinationDirectory, destination, nil)
+}
+
+// ValidateMigrationBundleWithHashiCorpTarget extends the ordinary offline
+// preflight with a canonical HashiCorp target manifest and per-member state
+// inventory. Every member directory is rehashed before the bundle is accepted.
+// It remains a fail-closed inspection: no target state is copied or started.
+func ValidateMigrationBundleWithHashiCorpTarget(authoritySourceDirectory, authorityDestinationDirectory, nativeManifestPath, nativeDestinationDirectory string, destination clusterauthority.MigrationEngine, target HashiCorpTargetPreflight) (MigrationBundle, error) {
+	return validateMigrationBundle(authoritySourceDirectory, authorityDestinationDirectory, nativeManifestPath, nativeDestinationDirectory, destination, &target)
+}
+
+func validateMigrationBundle(authoritySourceDirectory, authorityDestinationDirectory, nativeManifestPath, nativeDestinationDirectory string, destination clusterauthority.MigrationEngine, target *HashiCorpTargetPreflight) (MigrationBundle, error) {
 	var bundle MigrationBundle
 	authorityManifest, err := clusterauthority.ValidatePreparedAuthorityMigration(authoritySourceDirectory, authorityDestinationDirectory, destination.Engine)
 	if err != nil {
@@ -133,7 +168,31 @@ func ValidateMigrationBundle(authoritySourceDirectory, authorityDestinationDirec
 	if err := verifyNativeDestination(nativeDestinationDirectory, nativeManifest); err != nil {
 		return bundle, err
 	}
-	return MigrationBundle{Authority: authorityManifest, Native: nativeManifest}, nil
+	var targetBundle *HashiCorpTargetBundle
+	if target != nil {
+		if destination.Engine != clusterauthority.EngineHashiCorpRaft || target.ManifestPath == "" || target.InventoryPath == "" {
+			return bundle, fmt.Errorf("%w: HashiCorp target preflight requires hashicorp destination, manifest and inventory", ErrNativeMigration)
+		}
+		manifest, err := clusterauthority.LoadHashiCorpTargetManifest(target.ManifestPath)
+		if err != nil {
+			return bundle, err
+		}
+		if err := clusterauthority.ValidateHashiCorpTargetManifestForAuthority(manifest, authorityManifest); err != nil {
+			return bundle, err
+		}
+		inventory, err := clusterauthority.LoadHashiCorpTargetStateInventory(target.InventoryPath, manifest)
+		if err != nil {
+			return bundle, err
+		}
+		if len(target.StateDirectories) == 0 {
+			return bundle, fmt.Errorf("%w: HashiCorp target state directories are required", ErrNativeMigration)
+		}
+		if err := clusterauthority.ValidateHashiCorpTargetState(manifest, inventory, target.StateDirectories); err != nil {
+			return bundle, err
+		}
+		targetBundle = &HashiCorpTargetBundle{Manifest: manifest, Inventory: inventory}
+	}
+	return MigrationBundle{Authority: authorityManifest, Native: nativeManifest, HashiCorp: targetBundle}, nil
 }
 
 // ValidateNativeMigrationCutAgainstAuthorityManifest verifies that the native

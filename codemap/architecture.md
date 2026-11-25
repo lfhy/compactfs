@@ -47,7 +47,7 @@ MigrationCut 的 `Last/Committed/Applied` 与 `head_hash` 绑定严格互相约�
 
 `cmd/cluster/native_migration.go` 是独立的 operator-owned 停机层：它只复制调用方指定的普通 native 文件，要求 `Last==Committed==Applied` 的稳定 Authority cut，按源 owner lock、canonical manifest、SHA-256/size/mode、fresh sibling staging 和 quarantine phase 提供可审计证据。`PlanNativeMigrationFromAuthority` 还通过 `authority.LoadAuthorityMigrationManifest` 逐字段绑定 source cut、SourceDigest 与 destination engine；只提供十六进制形状的 digest 不能绕过该入口。它不依赖 namespace/placement/writerlease 业务包，不能把文件摘要当作 Authority/FSM 逻辑快照或生产切换授权。
 
-`ValidateMigrationBundle` 是切换前只读 preflight：重新检查 Authority source/destination 的 marker、stable cut、stamp 和目标文件，以及 native source/target 清单、phase 和 SHA-256，要求两套目标绑定同一 canonical cut。它不执行 stop/fence、配置切换或跨目录原子发布；生产 target-before-write 与旧 writer 隔离仍由外部 operator 证明。
+`ValidateMigrationBundle` 是切换前只读 preflight：重新检查 Authority source/destination 的 marker、stable cut、stamp 和目标文件，以及 native source/target 清单、phase 和 SHA-256，要求两套目标绑定同一 canonical cut。HashiCorp rollout 通过 `ValidateMigrationBundleWithHashiCorpTarget` 额外加载 canonical target manifest/inventory，逐成员重算 identity、bootstrap marker、raft.db、snapshots 与 SHA-256，并把 target migration ID/digest 绑定到 durable rollout state；CLI 的目录 map 也要求 canonical JSON。它不执行 stop/fence、配置切换、WAL 导入或跨目录原子发布；生产 target-before-write 与旧 writer 隔离仍由外部 operator 证明。详见 [rollout target preflight](../docs/authority-rollout-target-preflight-20261125.md)。
 
 `cmd/cluster/migration_rollout.go` 在该 preflight 之上提供 operator-owned durable rollout：状态文件通过
 `utils.LockState` 和 temp/fsync/rename/dir-sync 持久化 `prepared`、`stopping`、`fencing`、`starting`、

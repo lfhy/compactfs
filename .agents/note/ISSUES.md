@@ -1,3 +1,7 @@
+2026-11-25 本步新增的 target preflight 只收紧 rollout 输入：它验证已 materialized state 的摘要和 target identity，
+但仍没有跨成员 WAL/snapshot 导入、native domain 复制、跨目录事务、旧 writer 外部 fence 或真实跨物理机 executor。
+HashiCorp 生产切换继续标为未完成；不得把 canonical inventory 或 singleton bootstrap 写成三节点迁移 PASS。
+
 2026-11-25 `7ae727a` 完整 HashiCorp 产品 netns/veth gate 通过 10.17s，三 Meta/三 Data 的多数派、少数派拒写、
 替代选主和追赶均通过并清理干净；该证据仍限同一宿主机 Linux，跨物理机网络、掉电和生产迁移未闭合。
 

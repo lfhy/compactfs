@@ -16,7 +16,10 @@ network namespace，通过 bridge/veth 进行 mTLS HashiCorp 选主、单 follow
 
 `server migration-rollout step|rollback` 是 HashiCorp/native 切换的 operator CLI：它只组装
 `cmd/cluster.MigrationRollout`，从 CLI 或 `[cluster.migration_rollout]` TOML 读取 state、两套
-Authority/native 目录、quarantine、目标 engine/version 与五个 JSON direct argv，输出 durable phase/done。
+Authority/native 目录、quarantine、目标 engine/version 与五个 JSON direct argv，HashiCorp 目标另读取
+canonical target manifest、state inventory 和 NodeID→state-directory JSON map，输出 durable phase/done。
+CLI 会拒绝缺失或非 canonical 的目标输入，rollout 每次恢复都会重新检查成员摘要并绑定 target digest；详见
+[`authority-rollout-target-preflight`](../../docs/authority-rollout-target-preflight-20261125.md)。
 它不拥有服务进程，也不把现有 `server promote`/`auth promote` 当作 native migration；target/rollback proof、
 bundle preflight、旧 writer fence 和跨目录原子性边界由 rollout coordinator 保持。
 

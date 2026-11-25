@@ -1,3 +1,8 @@
+2026-11-25 [HashiCorp rollout target preflight](authority-rollout-target-preflight-20261125.md)：`migration-rollout`
+对 `hashicorp-raft` 目标要求 canonical target manifest、逐成员 state inventory 和目录映射；每次 resume/start/
+target proof 都复核成员摘要，并把 target migration ID/digest 绑定到 durable rollout state。该门禁只读检查，
+不复制或转换 WAL、不启动 Raft、不执行 fence/native 切换，也不提供跨机、掉电或生产迁移资格。
+
 2026-11-25 current `7ae727a` full HashiCorp product netns/veth gate passed in 10.17s with three Meta/three Data
 processes; majority/minority/replacement/catch-up checks and owned cleanup passed. This remains same-host Linux
 evidence and does not prove cross-physical-host networking, power loss or production migration.

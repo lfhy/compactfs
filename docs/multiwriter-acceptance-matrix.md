@@ -1,5 +1,10 @@
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
+2026-11-25 HashiCorp rollout target preflight 已接线：`hashicorp-raft` rollout 现在必须提供 canonical
+target manifest、逐成员 inventory 和目录 map；每次 resume/start/target proof 重新计算成员摘要，并把 target
+migration ID/digest 绑定 durable state。该步只收紧离线证据，不复制/转换 WAL、不启动 Raft、不证明 native
+切换、跨物理机、掉电或正式生产资格，HashiCorp 生产切换项目仍未完成。
+
 2026-11-25 current `7ae727a` full HashiCorp product netns/veth gate passed in
 10.17s: three Meta/three Data processes covered majority commit, minority
 write rejection, replacement election and same-state catch-up. The owned

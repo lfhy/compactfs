@@ -19,6 +19,15 @@ engine gate 在目标进程启动时原子替换 marker。
 文件核对 size/mode/SHA-256，再核对目标文件完整性。源文件在复制后被改写、目标缺失或
 任一 cut/stamp 不一致都会 fail closed。
 
+当目标 engine 是 `hashicorp-raft` 时，`MigrationRollout` 还必须通过
+`ValidateMigrationBundleWithHashiCorpTarget`：读取与 Authority manifest 绑定的
+canonical target manifest 和 state inventory，按 NodeID 重新检查每个已 materialized
+成员目录的 identity/configuration、completed bootstrap marker、非空 `raft.db`、snapshots
+及 SHA-256，并把 target migration ID/digest 持久绑定到 rollout state。CLI/TOML 通过
+`hashicorp_target_manifest`、`hashicorp_target_inventory` 和
+`hashicorp_target_state_dirs` 提供这些输入。它仍不导入/转换 WAL 或启动 Raft；详见
+[target preflight](authority-rollout-target-preflight-20261125.md)。
+
 ## 未覆盖的切换责任
 
 该 preflight 不停止进程、不执行旧 writer fencing、不证明客户端已经 quiesce，也不提供

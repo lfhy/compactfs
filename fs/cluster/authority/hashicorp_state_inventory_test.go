@@ -160,3 +160,53 @@ func TestInspectHashiCorpTargetStateRejectsMissingSymlinkAndIdentityMismatch(t *
 		t.Fatalf("identity mismatch returned unexpected error: %v", err)
 	}
 }
+
+func TestLoadHashiCorpTargetStateInventoryRequiresCanonicalBoundRecord(t *testing.T) {
+	source, _, _ := newMigrationFixture(t)
+	authorityManifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 25, 15, 20, 17, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := NewHashiCorpTargetManifest(authorityManifest, authorityManifest.Source.ClusterID, "inventory-load-group", 11, authorityManifest.Source.Epoch, targetManifestMembers(), time.Date(2026, 11, 25, 15, 20, 18, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	directories := make(map[string]string, len(target.Members))
+	for _, member := range target.Members {
+		directory := filepath.Join(root, member.NodeID)
+		writeInventoryStateMember(t, directory, target, member)
+		directories[member.NodeID] = directory
+	}
+	inventory, err := InspectHashiCorpTargetState(target, directories, time.Date(2026, 11, 25, 15, 20, 19, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inventoryPath := filepath.Join(root, "inventory.json")
+	raw, err := json.Marshal(inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(inventoryPath, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadHashiCorpTargetStateInventory(inventoryPath, target)
+	if err != nil || loaded.TargetDigest != inventory.TargetDigest {
+		t.Fatalf("canonical inventory rejected: %+v err=%v", loaded, err)
+	}
+	if err := os.WriteFile(inventoryPath, append(raw, '\n'), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadHashiCorpTargetStateInventory(inventoryPath, target); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("non-canonical inventory accepted: %v", err)
+	}
+	if err := os.Remove(inventoryPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "missing-inventory.json"), inventoryPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadHashiCorpTargetStateInventory(inventoryPath, target); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("inventory symlink accepted: %v", err)
+	}
+}
