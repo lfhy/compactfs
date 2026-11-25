@@ -2,6 +2,7 @@ package authority
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"github.com/hashicorp/raft"
 	"github.com/lfhy/compactfs/utils/hashicorpraft"
 	weightedraft "github.com/lfhy/compactfs/utils/raft"
+	bolt "go.etcd.io/bbolt"
 )
 
 // authorityHashiCorpRaft owns one single-use upstream Raft node. Authority
@@ -210,14 +212,35 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 
 // validateHashiCorpDurableState prevents a restored Authority journal from
 // silently starting a fresh empty consensus group. Once the application log
-// contains committed history, the matching HashiCorp identity and log store
-// must already exist in this node's isolated state directory. The adapter's
-// bootstrap fence remains responsible for validating their internal contents.
+// contains committed history, matching HashiCorp identity and log state must
+// already exist unless the database is a verified offline migration target
+// whose fresh static group has not been bootstrapped yet. The adapter's
+// bootstrap fence remains responsible for validating any existing state.
 func (a *Authority) validateHashiCorpDurableState() error {
-	if a.Status().Last == 0 {
+	status := a.Status()
+	if status.Last == 0 {
 		return nil
 	}
 	stateDir := filepath.Join(a.cfg.Directory, hashicorpStateDirName)
+	info, err := os.Lstat(stateDir)
+	if errors.Is(err, os.ErrNotExist) {
+		// An offline engine migration copies the stable Authority/native cut but
+		// cannot copy a HashiCorp Raft log.  Permit exactly this fresh static
+		// group bootstrap when the destination database carries the canonical
+		// migration manifest and stamp.  The first successful Start creates the
+		// identity, raft store, bootstrap marker and snapshots; any partial state
+		// is rejected below on a later attempt.
+		if err := a.validateHashiCorpMigrationBootstrap(status); err != nil {
+			return err
+		}
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("inspect HashiCorp state directory: %w", err)
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("HashiCorp state %s is not a regular directory", stateDir)
+	}
 	for _, name := range []string{hashicorpEngineMarkerFileName, hashicorpStoreFileName} {
 		path := filepath.Join(stateDir, name)
 		info, err := os.Lstat(path)
@@ -227,6 +250,72 @@ func (a *Authority) validateHashiCorpDurableState() error {
 		if !info.Mode().IsRegular() {
 			return fmt.Errorf("HashiCorp Authority %s is %s, want regular file", path, info.Mode().Type())
 		}
+	}
+	return nil
+}
+
+// validateHashiCorpMigrationBootstrap authorizes the one safe exception to
+// the non-empty-history guard: an offline migration has already materialized
+// the Authority database at a stable source cut, but the destination static
+// Raft group has not yet been bootstrapped.  This is deliberately checked
+// against the canonical manifest/stamp and the destination marker rather than
+// a caller-provided flag, so an arbitrary Authority history cannot start a new
+// consensus group by merely deleting its hashicorp directory.
+func (a *Authority) validateHashiCorpMigrationBootstrap(status Status) error {
+	manifest, exists, err := readAuthorityMigration(a.cfg.Directory)
+	if err != nil {
+		return err
+	}
+	if !exists || manifest.destinationEngine() != hashicorpConsensusEngine {
+		return fmt.Errorf("HashiCorp Authority history requires durable consensus state")
+	}
+	identity, exists, err := readEngineIdentity(a.cfg.Directory)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("HashiCorp migration bootstrap is not authorized: destination marker is missing")
+	}
+	engine, err := identity.consensusEngine()
+	if err != nil {
+		return err
+	}
+	if engine != hashicorpConsensusEngine {
+		return fmt.Errorf("HashiCorp migration bootstrap is not authorized: destination marker is %s/v%d", engine.ID, engine.Version)
+	}
+	var stamp migrationStamp
+	if err := a.db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket([]byte(migrationStampBucket))
+		if bucket == nil {
+			return fmt.Errorf("destination migration stamp is missing")
+		}
+		raw := bucket.Get([]byte(migrationStampKey))
+		if raw == nil {
+			return fmt.Errorf("destination migration stamp is missing")
+		}
+		if err := json.Unmarshal(raw, &stamp); err != nil {
+			return fmt.Errorf("decode destination migration stamp: %w", err)
+		}
+		return stamp.validate()
+	}); err != nil {
+		return fmt.Errorf("HashiCorp migration bootstrap is not authorized: %w", err)
+	}
+	wantStamp := migrationStamp{
+		Format: migrationStampFormat, FormatVersion: migrationStampFormatVer,
+		MigrationID: manifest.MigrationID, SourceDigest: manifest.SourceDigest,
+		Destination: manifest.Destination,
+	}
+	if stamp != wantStamp {
+		return fmt.Errorf("HashiCorp migration bootstrap is not authorized: destination migration stamp differs")
+	}
+	if err := validateStableMigrationStatus(status); err != nil {
+		return fmt.Errorf("HashiCorp migration bootstrap is not authorized: %w", err)
+	}
+	if status.Consensus != string(EngineHashiCorpRaft) || status.Last == 0 {
+		return fmt.Errorf("HashiCorp migration bootstrap requires a non-empty destination cut")
+	}
+	if migrationCutFromStatus(status, manifest.sourceEngine()) != manifest.Source {
+		return fmt.Errorf("HashiCorp migration bootstrap status differs from manifest source cut")
 	}
 	return nil
 }

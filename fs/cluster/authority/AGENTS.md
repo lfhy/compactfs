@@ -1,5 +1,12 @@
 # authority：Meta/Auth共用应用WAL与准入门禁
 
+2026-11-25 HashiCorp migration bootstrap：`ExecuteAuthorityMigration` 产出的非空稳定
+`authority.db` 没有可复制的目标 Raft WAL；`StartHashiCorpRaft` 仅在目标 marker、canonical
+manifest、migration stamp 和 `Last==Committed==Applied` 完整匹配且 `<authority>/hashicorp/` 尚不存在时
+创建一次新的静态组。目录一旦存在，缺失 identity/store 或 bootstrap 半成品继续拒绝；native watermark
+仍先重建/校验，post-cut sequence 从 source applied 后继续。见
+[HashiCorp migration bootstrap](../../../docs/authority-hashicorp-migration-bootstrap-20261125.md)。
+
 2026-11-25 migration cut head hash 修复：manifest v1 接受运行时 `Entry.Hash` 的 32 位小写
 xxh3-128 表示，同时保留 64 位小写形状兼容；source digest/migration id 仍绑定完整 head hash，空 cut
 和非法长度继续拒绝。见 [migration head hash](../../../docs/authority-migration-head-hash-20261125.md)。

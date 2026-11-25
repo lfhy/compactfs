@@ -18,9 +18,11 @@ import (
 // for locked, read-only inspection and is never modified. The destination is
 // first built in a deterministic sibling staging directory; publishing it is
 // one directory rename, so a crash leaves either the old source or a complete
-// destination. A HashiCorp destination starts with no raft/ state: the
-// destination process creates its own identity-bound hashicorp/ store on its
-// first StartHashiCorpRaft call.
+// destination. A HashiCorp destination starts with no Raft state: its first
+// StartHashiCorpRaft call may create an identity-bound static group only when
+// the destination database carries the matching migration manifest and stamp.
+// An arbitrary non-empty Authority history still requires an existing
+// durable HashiCorp state directory.
 //
 // The caller must stop all source writers before invoking this function. The
 // manifest is deliberately required to exist already; planning and execution

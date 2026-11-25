@@ -333,3 +333,4 @@ Meta/Auth stop/fence/start/confirm 命令演练重启续做，并把 proof/argv/
 2026-11-25 下一步对 weighted 热点做 fresh disk4 current-only A/B（隔离目录、相同 workload/同步边界），只
 比较源码变更前后的确认延迟/吞吐；不得把本次删除重复 `Status` 的静态推断写成性能 PASS。HashiCorp
 post-proposal 完整性读取和 group commit 仍不改，后者必须先有确认证明再评估。
+2026-11-25 HashiCorp migration target 首次静态组 bootstrap 已实现并覆盖非空 cut/续写/半成品拒绝；下一步仍需接入 durable quiesce/read-only proof 和真实三目标迁移编排，不能把单目标启动测试当生产切换资格。

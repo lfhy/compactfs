@@ -1,12 +1,51 @@
 package authority
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	bolt "go.etcd.io/bbolt"
 )
+
+func seedStableMigrationEntry(t *testing.T, cfg Config) {
+	t.Helper()
+	path := filepath.Join(cfg.Directory, authorityDatabaseFileName)
+	db, err := bolt.Open(path, 0600, &bolt.Options{Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := Entry{Sequence: 1, Epoch: cfg.Epoch, Incarnation: cfg.Incarnation, Domain: "domain", Payload: []byte(`{"key":"value"}`), Decision: "commit"}
+	entry.Hash = entryHash(entry)
+	err = db.Update(func(tx *bolt.Tx) error {
+		encoded, err := json.Marshal(entry)
+		if err != nil {
+			return err
+		}
+		if err := tx.Bucket(entriesBucket).Put(seqKey(entry.Sequence), encoded); err != nil {
+			return err
+		}
+		var status Status
+		if err := json.Unmarshal(tx.Bucket(stateBucket).Get(stateKey), &status); err != nil {
+			return err
+		}
+		status.Last, status.Committed, status.Applied = 1, 1, 1
+		status.HeadHash = entry.Hash
+		status.DomainApplied = map[string]uint64{"domain": 1}
+		return putState(tx, status)
+	})
+	if err == nil {
+		err = db.Sync()
+	}
+	err = errors.Join(err, db.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestExecuteAuthorityMigrationKeepsSourceAndPublishesIndependentDestination(t *testing.T) {
 	source, _, _ := newMigrationFixture(t)
@@ -55,6 +94,129 @@ func TestExecuteAuthorityMigrationKeepsSourceAndPublishesIndependentDestination(
 	}
 	if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); err != nil {
 		t.Fatalf("idempotent execution: %v", err)
+	}
+}
+
+func TestMigratedHashiCorpAuthorityBootstrapsFreshStaticGroup(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "source")
+	sourceCfg := hashicorpMarkerConfig(t, source)
+	sourceCfg.Engine = EnginePairedAuthority
+	sourceCfg.Hashicorp = nil
+	sourceCfg.Role = Leader
+	writeLegacyAuthorityDatabase(t, sourceCfg, "")
+	if err := writeEngineIdentity(source, engineIdentityFor(pairedConsensusEngine), nil); err != nil {
+		t.Fatal(err)
+	}
+	seedStableMigrationEntry(t, sourceCfg)
+	manifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 25, 10, 11, 12, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(root, "destination")
+	if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); err != nil {
+		t.Fatal(err)
+	}
+	cfg := hashicorpMarkerConfig(t, destination)
+	cfg.Role = Leader
+	a, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registerApplied := uint64(1)
+	if err := a.Register("domain", func(_ context.Context, sequence uint64, _ []byte) error {
+		registerApplied = sequence
+		return nil
+	}); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	if err := a.RegisterWatermark("domain", func(context.Context) (uint64, error) { return registerApplied, nil }); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	if err := a.StartHashiCorpRaft(context.Background(), func(context.Context, Status) error { return nil }); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	defer a.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	for !a.Status().Active && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if status := a.Status(); !status.Active {
+		t.Fatalf("migrated HashiCorp target did not activate: %+v", status)
+	}
+	result, err := a.Commit(context.Background(), "domain", []byte(`{"key":"post-cut"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Sequence != manifest.Source.Applied+1 || registerApplied != result.Sequence {
+		t.Fatalf("post-cut result=%+v applied=%d source=%+v", result, registerApplied, manifest.Source)
+	}
+	for _, name := range []string{hashicorpEngineMarkerFileName, hashicorpStoreFileName, hashicorpBootstrapFile} {
+		if _, err := os.Stat(filepath.Join(destination, hashicorpStateDirName, name)); err != nil {
+			t.Fatalf("missing bootstrapped HashiCorp state %s: %v", name, err)
+		}
+	}
+}
+
+func TestMigratedHashiCorpAuthorityRejectsPartialBootstrapState(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "source")
+	sourceCfg := hashicorpMarkerConfig(t, source)
+	sourceCfg.Engine = EnginePairedAuthority
+	sourceCfg.Hashicorp = nil
+	sourceCfg.Role = Leader
+	writeLegacyAuthorityDatabase(t, sourceCfg, "")
+	if err := writeEngineIdentity(source, engineIdentityFor(pairedConsensusEngine), nil); err != nil {
+		t.Fatal(err)
+	}
+	seedStableMigrationEntry(t, sourceCfg)
+	if _, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(root, "destination")
+	if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); err != nil {
+		t.Fatal(err)
+	}
+	cfg := hashicorpMarkerConfig(t, destination)
+	cfg.Role = Leader
+	a, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Register("domain", func(context.Context, uint64, []byte) error { return nil }); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	if err := a.RegisterWatermark("domain", func(context.Context) (uint64, error) { return 1, nil }); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	if err := a.StartHashiCorpRaft(context.Background(), func(context.Context, Status) error { return nil }); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(destination, hashicorpStateDirName, hashicorpStoreFileName)); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if err := reopened.Register("domain", func(context.Context, uint64, []byte) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := reopened.RegisterWatermark("domain", func(context.Context) (uint64, error) { return 1, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := reopened.StartHashiCorpRaft(context.Background(), func(context.Context, Status) error { return nil }); err == nil {
+		t.Fatal("partial HashiCorp bootstrap state was accepted")
 	}
 }
 

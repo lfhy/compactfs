@@ -1,5 +1,10 @@
 # docs：使用说明与实测证据
 
+2026-11-25 [HashiCorp migration target bootstrap](authority-hashicorp-migration-bootstrap-20261125.md)
+修复非空 Authority migration target 因缺少 `<authority>/hashicorp/raft.db` 被启动门禁拒绝的问题：只有
+完整匹配 manifest/stamp、稳定 source cut 且尚未出现 HashiCorp 状态目录时才允许首次静态组 bootstrap；半成品、
+任意历史和删除 Raft store 后的重开仍 fail closed。测试只证明本机目标启动/续写，不代表跨物理机或掉电资格。
+
 2026-11-25 [Authority migration head hash](authority-migration-head-hash-20261125.md)
 修复 migration manifest v1 把实际 Authority xxh3-128 的 32 位小写 `Entry.Hash` 错误要求为
 64 位的问题；现在接受 32/64 位并继续把完整值纳入 source digest 和 migration id，空 cut 与非法长度仍

@@ -1,5 +1,10 @@
 # compactfs 项目地图
 
+2026-11-25 HashiCorp migration target 已补首次静态组 bootstrap 门禁：合法 migration
+manifest/stamp 的稳定非空 cut 可生成新的 `<authority>/hashicorp` identity/store/bootstrap marker；
+任意历史或半成品状态仍 fail closed。native domain watermark 先校验，后续 journal sequence 继续递增。
+详见 [`authority-hashicorp-migration-bootstrap`](../docs/authority-hashicorp-migration-bootstrap-20261125.md)。
+
 2026-11-25 Authority migration manifest 修复：稳定非空 cut 现在接受实际 `Entry.Hash` 的 32 位
 xxh3-128 小写值及既有 64 位形状，并继续用 source digest/migration id 绑定完整值；空 cut/非法长度仍
 fail closed。详见 [`authority-migration-head-hash`](../docs/authority-migration-head-hash-20261125.md)。

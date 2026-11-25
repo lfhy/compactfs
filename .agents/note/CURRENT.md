@@ -561,3 +561,4 @@ rollout 阶段/rollback proof 回归均通过。见 `docs/migration-rollout-cli-
 不改变 quorum proposal、Apply、native Sync 或确认边界。HashiCorp post-proposal journal/hash 完整性
 读取未删。authority 普通/race、整仓 test/vet/build 将绑定本步提交；当前没有 benchmark 数字，须 fresh
 disk4 同参数 A/B 后才能评价收益。见 `docs/authority-weighted-status-hotpath-20261125.md`。
+2026-11-25 HashiCorp migration bootstrap 已修复：离线 executor 复制非空 stable `authority.db` 后，目标首次 `StartHashiCorpRaft` 在完整 manifest/stamp、目标 marker 和无 hashicorp 状态目录时创建新的静态组；native watermark 先对齐，post-cut 写入从 source applied+1 继续。删除 store/半成品重开仍拒绝。测试仅限同机目标启动，不是跨物理机/掉电证据。
