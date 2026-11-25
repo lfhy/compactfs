@@ -291,11 +291,15 @@ func TestNativeMigrationRejectsTamperedSourceAndManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifestPath := filepath.Join(source, nativeMigrationFile)
-	if _, err := PlanNativeMigration(manifestPath, testNativeCut(), []NativeMigrationDomainSpec{{Name: "state", SourcePath: file, Target: "state.db"}}, time.Now()); err != nil {
+	manifest, err := PlanNativeMigration(manifestPath, testNativeCut(), []NativeMigrationDomainSpec{{Name: "state", SourcePath: file, Target: "state.db"}}, time.Now())
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(file, []byte("changed"), 0600); err != nil {
 		t.Fatal(err)
+	}
+	if err := copyNativeFile(file, filepath.Join(root, "direct-copy", "state.db"), manifest.Domains[0]); !errors.Is(err, ErrNativeMigration) {
+		t.Fatalf("copy accepted changed source metadata: %v", err)
 	}
 	if _, err := ExecuteNativeMigration(manifestPath, filepath.Join(root, "destination")); !errors.Is(err, ErrNativeMigration) {
 		t.Fatalf("tampered source was accepted: %v", err)

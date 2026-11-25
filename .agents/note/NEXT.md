@@ -1,3 +1,5 @@
+2026-11-26 Next: run the native source stable-FD change through full test/vet/build, then close the remaining quarantine retry digest gap and bind the lifecycle rehearsal to real Meta/Auth/native operator evidence. Keep cross-host, power-loss and production cutover open.
+
 2026-11-26 Next: run the migration-fence stable-FD change through full test/vet/build, then continue binding target-state lifecycle to real Meta/Auth/native operator stop/fence/start evidence. Keep cross-host, power-loss and production cutover open.
 
 2026-11-26 Next: run the server target-state map stable-FD change through full test/vet/build, then continue binding the proven target-state lifecycle to real Meta/Auth/native operator stop/fence/start evidence. Keep cross-host, power-loss and production cutover open.

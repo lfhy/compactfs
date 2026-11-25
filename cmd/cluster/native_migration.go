@@ -430,16 +430,14 @@ func inspectNativeSources(specs []NativeMigrationDomainSpec) ([]NativeMigrationD
 		if err != nil {
 			return nil, err
 		}
-		info, err := os.Lstat(source)
+		file, info, err := openNativeRegularFile(source)
 		if err != nil {
 			return nil, fmt.Errorf("%w: inspect %s: %v", ErrNativeMigration, source, err)
 		}
-		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
-			return nil, fmt.Errorf("%w: source %s is not a regular non-symlink file", ErrNativeMigration, source)
-		}
-		sum, err := nativeFileSHA256(source)
-		if err != nil {
-			return nil, err
+		sum, hashErr := nativeFileSHA256File(source, file, info)
+		closeErr := file.Close()
+		if err := errors.Join(hashErr, closeErr); err != nil {
+			return nil, fmt.Errorf("%w: hash source %s: %v", ErrNativeMigration, source, err)
 		}
 		domains = append(domains, NativeMigrationDomain{Name: spec.Name, SourcePath: source, Target: target, Applied: spec.Applied, Size: info.Size(), Mode: uint32(info.Mode().Perm()), SHA256: sum})
 	}
@@ -499,11 +497,14 @@ func copyNativeFile(source, destination string, domain NativeMigrationDomain) er
 	if err := os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
 		return err
 	}
-	in, err := os.Open(source)
+	in, info, err := openNativeRegularFile(source)
 	if err != nil {
 		return fmt.Errorf("%w: open source %s: %v", ErrNativeMigration, source, err)
 	}
 	defer in.Close()
+	if info.Size() != domain.Size || uint32(info.Mode().Perm()) != domain.Mode {
+		return fmt.Errorf("%w: source metadata changed for %s", ErrNativeMigration, domain.Name)
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(destination), ".native-migration-*")
 	if err != nil {
 		return err
@@ -515,8 +516,18 @@ func copyNativeFile(source, destination string, domain NativeMigrationDomain) er
 		return err
 	}
 	copyErr := func() error {
-		_, err := io.Copy(tmp, in)
-		return err
+		written, err := io.Copy(tmp, in)
+		if err != nil {
+			return err
+		}
+		after, err := in.Stat()
+		if err != nil {
+			return err
+		}
+		if written != info.Size() || after.Size() != info.Size() {
+			return errors.New("source changed while copying")
+		}
+		return nil
 	}()
 	syncErr := tmp.Sync()
 	closeErr := tmp.Close()
@@ -583,15 +594,17 @@ func validateNativeSources(manifest NativeMigrationManifest) error {
 	}
 	defer releaseLocks(releases)
 	for _, domain := range manifest.Domains {
-		info, err := os.Lstat(domain.SourcePath)
+		file, info, err := openNativeRegularFile(domain.SourcePath)
 		if err != nil {
 			return fmt.Errorf("%w: inspect native source %s: %v", ErrNativeMigration, domain.Name, err)
 		}
-		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() != domain.Size || uint32(info.Mode().Perm()) != domain.Mode {
+		if info.Size() != domain.Size || uint32(info.Mode().Perm()) != domain.Mode {
+			_ = file.Close()
 			return fmt.Errorf("%w: native source metadata changed for %s", ErrNativeMigration, domain.Name)
 		}
-		sum, err := nativeFileSHA256(domain.SourcePath)
-		if err != nil || sum != domain.SHA256 {
+		sum, hashErr := nativeFileSHA256File(domain.SourcePath, file, info)
+		closeErr := file.Close()
+		if err := errors.Join(hashErr, closeErr); err != nil || sum != domain.SHA256 {
 			return fmt.Errorf("%w: native source digest changed for %s", ErrNativeMigration, domain.Name)
 		}
 	}
@@ -599,14 +612,25 @@ func validateNativeSources(manifest NativeMigrationManifest) error {
 }
 
 func nativeFileSHA256(path string) (string, error) {
-	f, err := os.Open(path)
+	f, info, err := openNativeRegularFile(path)
 	if err != nil {
 		return "", fmt.Errorf("%w: open %s: %v", ErrNativeMigration, path, err)
 	}
 	defer f.Close()
+	return nativeFileSHA256File(path, f, info)
+}
+
+func nativeFileSHA256File(path string, f *os.File, before os.FileInfo) (string, error) {
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return "", fmt.Errorf("%w: hash %s: %v", ErrNativeMigration, path, err)
+	}
+	after, err := f.Stat()
+	if err != nil {
+		return "", fmt.Errorf("%w: stat %s after hash: %v", ErrNativeMigration, path, err)
+	}
+	if !after.Mode().IsRegular() || after.Size() != before.Size() {
+		return "", fmt.Errorf("%w: source %s changed while hashing", ErrNativeMigration, path)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }

@@ -1,3 +1,5 @@
+2026-11-26 native migration source inspection/hash/copy now bind stable descriptors locally; native/WAL conversion, source content semantics, operator drain/fence, cross-directory publication, cross-host networking and power-loss recovery remain unproven.
+
 2026-11-26 migration-fence input now binds its final file descriptor locally; file content semantics, operator drain, cross-node writer fencing, cross-directory publication, cross-host networking and power-loss recovery remain unproven.
 
 2026-11-26 server target-state directory map reads now bind the final file descriptor locally; parent-directory replacement, input semantics, operator drain/fence, cross-directory publication, cross-host networking and power-loss recovery remain unproven.

@@ -15,6 +15,11 @@ duplicate key 和 trailing data 校验仍在 fd 读取的字节上执行。该�
 未知字段和尾随值检查。它只保护发送前的本机输入，不改变 Authority fence RPC 或生命周期，也不提供跨节点 drain/fence、
 跨目录、跨物理机或掉电证据；详见 [fence file FD binding](../docs/migration-fence-file-fd-binding-20261126.md)。
 
+`cmd/cluster/native_migration.go` 的 source inspection、SHA-256 与 copy 通过稳定 regular-file fd 绑定同一最终组件；
+Linux 使用 `O_NOFOLLOW|O_NONBLOCK`，非 Linux 保留 `Lstat` fallback，hash/copy 后复核尺寸。它只收紧本机 source
+输入，不转换 native/WAL、不提供 operator drain/fence、跨目录事务、跨物理机或掉电证据；详见
+[native source FD binding](../docs/native-source-fd-binding-20261126.md)。
+
 `cmd/server migration-target-state transfer|rollback` 是 Authority target-state wrapper 的离线 operator
 入口。它要求 canonical manifest/inventory 与 bounded canonical NodeID→state-directory maps，逐成员调用
 materialize 或 quarantine 并发布/保留 inventory；CLI 不拥有服务生命周期，不执行 writer fence、native/WAL
