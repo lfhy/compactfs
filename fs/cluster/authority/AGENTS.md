@@ -1,3 +1,7 @@
+2026-11-26 current `48992ca` Authority HashiCorp netns/veth gate：三真实多进程节点在
+单 follower 隔离、双 follower 丢多数派、旧 leader 隔离和恢复追赶下通过；1.456s，
+disk4/CGO=0，结果只限同宿主 Linux，不是跨物理机、掉电或生产迁移资格。
+
 2026-11-26 weighted proposal proof：`weightedTransact` 使用 `utils/raft.ProposeInTermProof` 在 proposal gate 内取得 index/term/applied/leader/ready completion proof，移除 proposal 后第二次完整 Raft `Status()`；term/leader/ready 不一致仍返回 `ErrIndeterminate`，quorum、native Apply、Sync、RF3 与确认边界不变。普通/race 回归通过，暂无端到端吞吐资格。
 
 2026-11-25 HashiCorp target-state transfer：新增显式 `ExecuteHashiCorpTargetStateMigration`，加载 canonical

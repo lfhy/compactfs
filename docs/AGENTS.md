@@ -1,3 +1,7 @@
+2026-11-26 [Current HashiCorp netns/veth gate](meta-hashicorp-netns-20261126.md)：当前 HEAD
+的 Authority-only/product 多数派隔离真实复跑通过；这是同宿主 Linux 证据，不是跨物理机、
+掉电或生产迁移资格。
+
 2026-11-26 [Credential verification hot path](auth-verify-alloc-hotpath-20261126.md)：减少
 常见小 grant 的认证临时分配，保留 token MAC、过期、epoch、scope 和 fencing 边界；
 微基准不是端到端性能资格。

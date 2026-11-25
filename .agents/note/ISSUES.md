@@ -1,3 +1,7 @@
+2026-11-26 current `48992ca` netns/veth 复跑通过 1.456s/11.991s，但证据仅是同一宿主 Linux namespace/veth；跨物理机
+网络、整机掉电、native/WAL target-state executor 和 HashiCorp 生产切换仍未闭合。测试自有资源已清理，不能把该 gate
+写成跨机或掉电 PASS。
+
 2026-11-26 credential verify fast path 只减少常见小 grant 的一项 map/切片分配，JSON/HMAC/Grant 校验和 Data/Meta
 主要成本仍在；单机微基准不构成端到端性能资格，不能把它写成撤销或分布式一致性缓存。
 

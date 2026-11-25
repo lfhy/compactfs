@@ -11,6 +11,10 @@ rollback 只做可重试 quarantine，不能宣称跨目录、跨物理机、掉
 
 # cmd/server：分布式存储服务命令
 
+2026-11-26 current `48992ca` `TestMetaHashiCorpNetworkIsolationNetNS` 真实复跑通过
+11.991s：三个 Meta/三个 RF3 Data 进程使用自有 namespace/veth，覆盖多数派、少数派拒写、
+替代选主和旧 leader 重开追赶；仅是同宿主 Linux 网络证据，不是跨物理机、掉电或生产资格。
+
 2026-11-25 更新：HashiCorp 独立进程 relay gate 现在在旧 leader 终止、新 leader 提交后，使用
 原 authority/native state 与原 relay 地址重开旧 Meta，验证启动前 native domain 重建和 committed
 tail 追赶；Meta HTTP endpoint 仍仅作直连控制面，结果不代表跨机/掉电资格。

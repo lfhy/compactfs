@@ -11,6 +11,10 @@ proof 通过后先 quarantine HashiCorp target members，再处理 Authority/nat
 绑定 durable state，重启复用同一 starting/rollback intent 并拒绝 source 替换；API 仍是逐目录、无跨目录原子性，也
 不转换 WAL 或 native domain。详见 [rollout controller](../docs/migration-rollout-controller-20261125.md)。
 
+当前 `48992ca` 另有显式 opt-in 的 Authority/product Linux netns/veth 多数派 gate：三真实
+Meta/三 RF3 Data 进程覆盖 follower 隔离、双 follower 少数派拒写、旧 leader 替代和重开
+追赶；它只证明同宿主内核网络，不能替代跨物理机、掉电或 native/WAL 生产 rollout。
+
 RPC 控制帧的 `fitsFrame` 对常见可打印 ASCII 字段只计算与 `encoding/json`
 一致的精确长度，避免请求/响应入队前的重复 marshal；包含转义字符或非法
 RawMessage 时回退标准库。最终 writer 仍重新 marshal、签名和写入，协议字段、

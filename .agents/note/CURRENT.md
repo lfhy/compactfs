@@ -1,3 +1,8 @@
+2026-11-26 current `48992ca` HashiCorp netns/veth 多数派门禁已真实复跑：Authority-only 1.456s，product 三 Meta/三
+RF3 Data 11.991s，均 `CGO_ENABLED=0`、disk4 隔离根；single follower 隔离继续提交、双 follower 丢多数派拒写、
+旧 leader 替代与重开追赶通过，owned namespace/bridge/process 清理干净。该证据仍只限同宿主 Linux，不覆盖跨物理机、
+掉电、native/WAL target-state 或生产切换，详见 `docs/meta-hashicorp-netns-20261126.md`。
+
 2026-11-26 `VerifyCredentials` 已改为 `strings.Cut` 加小 grant 前序重复检查，大于 8 对象仍使用 map；token MAC、
 过期、epoch/incarnation、节点 scope 和 fencing 语义不变。单对象微基准约 9.377–9.434µs/2552B/45 alloc 降至
 9.284–9.305µs/2520B/44 alloc；仅为认证 CPU 微基准；受影响包普通/race、全仓 test/vet/build 均已通过。
