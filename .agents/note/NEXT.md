@@ -1,3 +1,5 @@
+2026-11-25 disk4 smoke pprof 已定位当前慢点：Data `Syscall6` 44.78%、`Local.PutImmutable`/fsync 累计 19.40%；Meta JSON 解码约13%、weighted Raft/bbolt Update/View 约10%。这些是单宿主诊断样本，不是性能 PASS。下一步只能在隔离数据集上做一项语义保持的批处理或编码分配优化，并以前后同参数 A/B、确认即持久/fencing/native watermark/RF3 回归绑定；不许关闭 Sync 或减少副本。
+
 2026-11-25 Auth quiesce 的 Apply drain 与 callback 内 sequence 稳定性已闭合；下一步仍需把 Auth/Meta 本地 evidence 绑定同一 migration ID，接入 operator-owned stop/fence/target-before-write executor，并在真实三节点环境演练。不能把本地 apply barrier 当作跨节点或掉电证明。
 
 2026-11-25 rollout rollback intent 已支持 `Step` 重启恢复；下一步仍需把该 durable 编排接入实际 Meta/Auth stop/fence/start 命令，在隔离环境演练 proof/quarantine 中途重启，并取得真实三节点切换证据。跨目录原子性、跨物理机网络和掉电仍未闭合。

@@ -1,3 +1,5 @@
+2026-11-25 current `e50fd9d` 隔离 disk4 smoke pprof 已完成：33 阶段 `success=true`、12/12 profile 完整、owned 进程清零。Data leader 样本主要是 `Syscall6`/`Local.PutImmutable` fsync；Meta leader 主要是 JSON、weighted Raft/bbolt 与 GC/调度。该 run 只作热点诊断，不是吞吐资格；不能删除 fsync 或副本确认，下一步需在不改变确认边界的前提下分别评估 group commit/编码分配。原始证据 `/srv/compactfs-xfs/disk4/compactfs-pprof-8xyp8o6b`。
+
 2026-11-25 Auth migration quiesce 已补齐 Apply drain：`Server.Quiesce` 在 Gate 复核后按 `mutationMu → applyMu` 排空并持有 apply barrier 到 callback 返回，`QuiesceProof.Sequence` 在 fence callback 内保持稳定；锁序与 Close/mutate 一致，拿到 apply barrier 后再次检查取消。新增正在 Apply、proof 稳定与取消回归；该证据仍只属本进程，未替代跨节点/跨物理机切换证明。
 
 2026-11-25 rollout rollback crash gap 已修复：`Step` 遇到持久 `rollback_in_progress` 不再直接返回 terminal，而是重放同一 rollback proof，按目录幂等补齐 Authority/native quarantine，全部完成后才写 `rolled_back`。新增隔离 fixture 的重启恢复回归；证据仍只属同机临时目录/辅助进程，不扩展跨物理机或掉电资格。

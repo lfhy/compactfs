@@ -1,3 +1,5 @@
+2026-11-25 当前 HEAD 的 disk4 smoke pprof 只证明热点候选，不形成吞吐资格：Data 的同步系统调用与 Meta 的 JSON/Raft/bbolt/GC 样本占比较高；单轮、共享宿主和采样扰动不能外推跨机或正式性能。HashiCorp per-node WAL/snapshot materialization 仍无安全导入 API，不能把 inventory 或 singleton bootstrap 当三节点迁移。
+
 2026-11-25 Auth `Server.Quiesce` 已修复 callback 内并发 Apply 推进 proof sequence 的窗口：按 `mutationMu → applyMu` 排空并持有本地 Apply barrier，并在等待后复核 context。该修复只覆盖当前进程的排空与序列稳定；Authority 其他成员、Meta/Auth 统一 fence、跨物理机网络和掉电仍未闭合。
 
 2026-11-25 rollout `rollback_in_progress` 的崩溃窗口已收紧：后续 `Step` 会重放 rollback proof 并补齐两个 quarantine，再写 `rolled_back`；测试只覆盖本机 durable 文件和辅助进程，未证明跨目录原子性、跨物理机网络或掉电。统一 stop/fence/start 与真实三节点 rollback 仍未闭合。

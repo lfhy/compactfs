@@ -1,3 +1,5 @@
+- 2026-11-25 current `e50fd9d` 的 disk4 smoke pprof 已完成：单宿主 loopback、1 Gateway + 1 Auth + 3 Meta + 3 RF3 Data，33 stages，`success=true`，12/12 profile 完整，owned 进程清零。原始目录 `/srv/compactfs-xfs/disk4/compactfs-pprof-8xyp8o6b`；仅作 syscall/fsync、JSON、Raft/bbolt 与 GC 热点诊断，不是吞吐资格。
+
 # Multi-Writer 开发环境与基线
 
 ## 2026-11-24 环境增量

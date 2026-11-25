@@ -1,5 +1,10 @@
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
+2026-11-25 current `e50fd9d` also drains Auth Apply during callback-scoped quiesce and resumes
+durable `rollback_in_progress` intents after a rollout crash. A disk4 smoke pprof run completed
+12/12 captures and found syscall/fsync plus JSON/Raft/bbolt samples as diagnostic hotspots; it is
+not a performance qualification and does not justify removing Sync, quorum or RF3 confirmation.
+
 2026-11-25 current code line `4dff148..5dfb0c0` adds a versioned
 HashiCorp target-member identity manifest, validates it when present on the
 fresh-bootstrap migration exception, upgrades rollout target/rollback proofs
