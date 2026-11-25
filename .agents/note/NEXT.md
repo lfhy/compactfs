@@ -1,3 +1,7 @@
+2026-11-26 `83d1415` Local sync smoke 已完成且自有进程清理干净；下一步不要把单轮 wall time 当性能收益。需继续
+以真实 RF3/receipt 读回和受控 before/after 评估目录 barrier，并优先处理仍占主导的文件 fsync、Meta quorum/bbolt
+和 HashiCorp rollout/native target-state executor。跨物理机、掉电与正式 old/current 资格仍未闭合。
+
 2026-11-26 Local directory `SyncDir` generation barrier 已完成实现和 backend 普通/race；下一步跑全仓 test/vet/build，
 并检查与 Data/RF3 真实 smoke 的正确性和无回归。该步不能把同进程目录合并外推到跨进程、跨物理机、掉电或正式吞吐。
 

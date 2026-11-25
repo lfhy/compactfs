@@ -1,3 +1,9 @@
+2026-11-26 current `83d1415` 的 Local sync smoke 已真实完成：33 stages、`success=true`、0 failures，owned
+cleanup `still_running_owned=[]`；report/summary SHA 为 `4d267373…89eb1` / `99940493…3cb8d`。主要 wall
+time 为 seed-smoke-data 13.098s、write-c1 15.034s、write-c2 13.332s、append-c1 13.731s、append-c2
+14.182s。该轮只绑定 disk4 单宿主 loopback 的正确性/无回归，不是正式吞吐、跨物理机、掉电或生产资格；详见
+`docs/multiwriter-local-sync-smoke-20261126.md`。
+
 2026-11-26 Local backend directory barrier 已接线：同一进程同一对象目录中，已完成 link/rename 且在同一代捕获的
 请求共用一次 `SyncDir`；同步期间到达的请求等下一代，失败整代返回错误并可重试。文件/source `Sync`、原子
 发布、RF3/quorum/fencing 不变。32 并发同目录临时 workload 的 strace fsync 由父实现 75/77/77 降为当前 49/49/49

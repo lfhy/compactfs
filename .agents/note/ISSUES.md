@@ -1,3 +1,7 @@
+2026-11-26 `83d1415` Local sync smoke 33 stages/0 failures 只是一轮 disk4 loopback 诊断，未形成 clean before/after
+端到端性能资格；目录 barrier 仅合并单进程同目录的 `SyncDir`，文件 `Sync`、RF3/quorum/receipt/fencing 仍在。
+跨物理机、掉电、HashiCorp native/WAL target-state executor 和正式旧/新对比继续未完成。
+
 2026-11-26 Local directory barrier 只在单个 Local 进程、同一对象目录中合并已发布目录项；跨进程/实例仍各自
 `SyncDir`，目录 syscall A/B 不是 Data/RF3/端到端性能资格。文件 `Sync`、quorum、receipt 和 fencing 未减少；
 需在完整门禁及当前 Data smoke 中继续核对持久读回。

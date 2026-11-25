@@ -1,3 +1,11 @@
+2026-11-26 current `83d1415` 的 Local directory-sync barrier 真实 smoke 已完成：disk4
+隔离目录、单宿主 loopback、33 stages、`success=true`、0 failures，cleanup
+`still_running_owned=[]`。seed-smoke-data 13.098s、write-c1 15.034s、write-c2
+13.332s、append-c1 13.731s、append-c2 14.182s；report/summary SHA 为
+`4d2673730c2695170ff193f0808cf66af0ba33fc5492baa3d50954ef7eb89eb1` /
+`9994049310f30c3e23f27581b94ed41a528c621e1ce69d033adc10ddeaf3cb8d`。只作同机
+正确性/无回归记录，不是正式吞吐、跨物理机、掉电或生产资格，详见 [smoke 记录](multiwriter-local-sync-smoke-20261126.md)。
+
 2026-11-26 current `815dde1` 的 disk4 smoke 已完成：单宿主 loopback、33 stages、
 `success=true`、0 failures，cleanup `still_running_owned=[]`。主要 wall time 为
 seed-smoke-data 12.883s、write-c1 14.883s、write-c2 13.382s、append-c1 13.882s、

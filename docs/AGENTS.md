@@ -1,3 +1,7 @@
+2026-11-26 [Local sync smoke](multiwriter-local-sync-smoke-20261126.md)：`83d1415` 在 disk4
+隔离目录完成 33 stages、0 failure、owned cleanup 清零；只绑定同宿主 loopback 的正确性/
+无回归，不能当端到端性能资格。
+
 2026-11-26 [Local directory-sync hot path](local-directory-sync-hotpath-20261126.md)：同一
 进程对象目录只合并已发布代的 `SyncDir`，文件同步和持久确认边界保留；syscall A/B
 不是端到端性能资格。
