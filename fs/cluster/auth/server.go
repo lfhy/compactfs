@@ -69,6 +69,7 @@ type Server struct {
 	replicaKeys map[string]cluster.Identity
 	applyMu     sync.Mutex
 	mutationMu  sync.Mutex
+	quiescing   atomic.Bool
 	commitMu    sync.RWMutex
 	commit      CommitFunc
 	closeOnce   sync.Once

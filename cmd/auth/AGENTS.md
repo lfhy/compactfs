@@ -1,4 +1,4 @@
-2026-11-25 Auth weighted/paired command 现在把 admin-only `authority.migration.fence|clear|status` 接到 Authority handler；Auth control path 重新 lookup 当前 credential，物理 replica/meta/client 不能调用。它只提供 Auth WAL/native-watermark fence，因无 Files.Quiesce 不构成完整 Meta/Auth target proof。见 [Auth migration fence](../../docs/auth-migration-admin-20261125.md)。
+2026-11-25 Auth weighted/HashiCorp/paired command 现在把 admin-only `authority.migration.fence|clear|status` 接到 `AdminMigrationHandlerWithQuiesce`；handler 在 fence 前持有 `fs/cluster/auth.Server.Quiesce`，返回 Auth 本地 generation/sequence evidence，再由 Authority 完成 quorum/native-watermark fence。clear/status 仍可在服务退休后调用；本地 proof 不构成完整 Meta/Auth、跨物理机或掉电 target proof。见 [Auth migration fence](../../docs/auth-migration-admin-20261125.md) 与 [Auth quiesce proof](../../docs/auth-quiesce-proof-20261125.md)。
 
 # cmd/auth：独立认证命令
 

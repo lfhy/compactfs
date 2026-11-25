@@ -87,7 +87,8 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 			keys[ak] = id
 		}
 	}
-	migrationAdmin := cm.AdminMigrationHandler(authority)
+	var authServer *clusterauth.Server
+	migrationAdmin := authMigrationAdmin(authority, func() *clusterauth.Server { return authServer })
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		switch method {
 		case cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus:
@@ -100,6 +101,7 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 	if err != nil {
 		return errors.Join(err, authority.Close())
 	}
+	authServer = auth
 	defer func() {
 		// RPC work may transact; consensus work may Apply. Drain each owner
 		// before releasing the database borrowed by either path.

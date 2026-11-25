@@ -1,4 +1,6 @@
-2026-11-25 `Server.handle` 对 `authority.migration.*` 走独立 admin 分支：重新认证当前 Auth snapshot，拒绝 physical/meta/client 身份，再交 `Other` 的 Authority migration handler；普通 `authority.*` 仍只允许 meta replication。该分支不实现 Files.Quiesce，native 状态由 Authority watermark recheck 绑定。
+2026-11-25 Auth migration admin 现在通过 `Server.Quiesce` 持有本地 catalog mutation barrier，再由 `cmd/auth` 的 `AdminMigrationHandlerWithQuiesce` 绑定版本化 `QuiesceProof`、Authority quorum fence 与 Auth native watermark。`QuiesceProof` 只证明当前 Auth 进程在 callback 内的 generation/sequence 观察，不证明其他成员、Meta、跨物理机或掉电；clear/status 不依赖该 barrier。
+
+2026-11-25 `Server.handle` 对 `authority.migration.*` 走独立 admin 分支：重新认证当前 Auth snapshot，拒绝 physical/meta/client 身份，再交 `Other` 的 Authority migration handler；普通 `authority.*` 仍只允许 meta replication。migration fence 由 Auth 本地 mutation barrier 与 Authority quorum/native watermark 绑定，不能当完整跨节点 rollout proof。
 
 # auth：独立身份认证与 STS 签发
 

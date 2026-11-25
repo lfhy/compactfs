@@ -312,3 +312,4 @@ apply/bbolt/fsync/RF3 确认仍是主热点。HashiCorp 额外 journal/hash 读�
 优化误报为正式吞吐改善；需要 fresh disk4 A/B 且不得写 `/data1`。
 2026-11-25 已修复 migration manifest 把实际 32 位 `Entry.Hash` 要求为 64 位的问题；非空 cut 现在可绑定运行时 hash，非法长度仍 fail closed。HashiCorp 迁移目标随后仍需补首次静态组 bootstrap，当前目标尚未启动验证。
 2026-11-25 HashiCorp 迁移目标启动阻塞已修复：`ExecuteAuthorityMigration` 不复制目标 Raft WAL，合法 migration stamp 现在授权一次 fresh static bootstrap；半成品与无 manifest 历史保持 fail closed。未完成项仍是 durable quiesce/read-only token、目标成员 proof 和跨物理机 rollout。
+2026-11-25 Auth `Server.Quiesce` 只排空当前进程 catalog mutation admission；Authority quorum/native watermark 仍是分布式 fence，其他 Auth/Meta 成员、旧 writer 外部隔离、跨物理机和掉电未闭合。clear/status 走独立 lifecycle 路径。

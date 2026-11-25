@@ -348,3 +348,4 @@ Meta/Auth stop/fence/start/confirm 命令演练重启续做，并把 proof/argv/
 比较源码变更前后的确认延迟/吞吐；不得把本次删除重复 `Status` 的静态推断写成性能 PASS。HashiCorp
 post-proposal 完整性读取和 group commit 仍不改，后者必须先有确认证明再评估。
 2026-11-25 HashiCorp migration target 首次静态组 bootstrap 已实现并覆盖非空 cut/续写/半成品拒绝；下一步仍需接入 durable quiesce/read-only proof 和真实三目标迁移编排，不能把单目标启动测试当生产切换资格。
+2026-11-25 Auth 本地 quiesce proof 已接 weighted/HashiCorp/paired migration admin；下一步需要真实三节点 Auth/Meta 同一 migration ID 的 stop/fence/target-before-write executor 演练，或补跨节点网络隔离后的旧 writer fence 证据。不得把 Auth 本地 mutex proof 当跨成员一致性。

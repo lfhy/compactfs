@@ -291,3 +291,4 @@ FUSE 修改区间显式 begin/end 消除捕获闭包的[分配验证](../docs/me
 [FUSE 登记候选筛选](../docs/metadata-fuse-registration-candidate-rejection-20261115.md)记录整页 child 锁批处理及单锁 KnownUnique 的负结果；两项均保留逐项身份与 FORGET 语义，未进入产品。
 
 [在线快照恢复验收](../docs/eventual-meta-snapshot-validation-20261117.md)绑定干净 da20597 产品：双 FUSE 安装 S=56 后续传至72，远端Gateway空盘在无新写入时恢复S=118再续传至156；完整业务KV摘要相同，自有进程/连接/挂载清理另验，不外推吞吐或切主。
+2026-11-25 Auth quiesce proof：`fs/cluster/auth.Server.Quiesce` 与 `cmd/auth` 三种 Authority 组装把本地 catalog mutation barrier 绑定到 authenticated migration fence；proof 仅包含当前 Auth generation/sequence，不能代替 Authority quorum、其他成员、跨物理机或掉电证据。详见 [`auth-quiesce-proof`](../docs/auth-quiesce-proof-20261125.md)。
