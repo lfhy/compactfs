@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/backend"
@@ -268,16 +267,31 @@ func (s *Store) preferRegion(r Record, members []Member) Record {
 	if s.cfg.Region == "" {
 		return r
 	}
-	local := map[string]bool{}
-	for _, m := range members {
-		if m.Region == s.cfg.Region && m.Healthy {
-			local[m.NodeID+"\x00"+m.StorageIncarnation] = true
+	var local [Replicas]bool
+	for i, replica := range r.Replicas {
+		for _, m := range members {
+			if m.Region == s.cfg.Region && m.Healthy && m.NodeID == replica.NodeID && m.StorageIncarnation == replica.StorageIncarnation {
+				local[i] = true
+				break
+			}
 		}
 	}
 	r.Replicas = append([]Replica(nil), r.Replicas...)
-	sort.SliceStable(r.Replicas, func(i, j int) bool {
-		return local[r.Replicas[i].NodeID+"\x00"+r.Replicas[i].StorageIncarnation] && !local[r.Replicas[j].NodeID+"\x00"+r.Replicas[j].StorageIncarnation]
-	})
+	var ordered [Replicas]Replica
+	position := 0
+	for i, replica := range r.Replicas {
+		if local[i] {
+			ordered[position] = replica
+			position++
+		}
+	}
+	for i, replica := range r.Replicas {
+		if !local[i] {
+			ordered[position] = replica
+			position++
+		}
+	}
+	copy(r.Replicas, ordered[:len(r.Replicas)])
 	return r
 }
 func (s *Store) Members() []Member { return s.cfg.Nodes() }

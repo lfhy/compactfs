@@ -5,6 +5,7 @@
 - 作为 backend.Backend 适配器，复用 data。通用 Put 的 payload 是 opaque raw 表示；chunk.RepresentationPutter 的 PutChunk 接受调用方确定的原文 hash/长度、codec 与编码长度，按实际编码字节生成精确 descriptor，不猜测压缩格式。ResolveChunkReference 返回 canonical codec、DataVolumeID 与 EncodedHash，供普通 core/chunk 写入和并发去重回读。
 - 本地 bbolt 索引属于唯一 Meta writer。外部进程锁、主从复制和 fencing 由组装层承担；本包不声称提供跨 Meta 共识。
 - weighted rendezvous选择三个不同且Healthy、非Draining的NodeID，先分散Region再按加权排名补齐RF3；空Region属于同一未知区域。显式Weight优先，否则按稳定总容量加权；FreeBytes仅准入。读取可优先同区有效副本，但不能修改持久记录或将新盘incarnation当成原副本。所有receipt验签且持久后才通过共识提交索引。
+- `preferRegion` 在固定 RF3 记录上用最多三个布尔标记做稳定分区，优先同区且 Healthy、incarnation 精确匹配的副本；它不修改持久副本顺序以外的字段，不把 NodeID 单独匹配成有效副本，也不改变双/三入口读取和故障回退。
 - `Store.Ready` 使用当前 Registry 快照复用与 `Placement` 相同的身份、健康、draining 和最大对象容量规则，至少需要三个可放置节点；它不保留卷、不访问 Data，也不把一次成功当成后续写入的永久许可。Meta `/healthz` 仅在 file service active、Authority quorum 和该 RF3 readiness 同时成立时返回 200；成员租约过期或容量不足必须返回 503，普通写仍在 admission 时重新校验。竞态测试覆盖健康、draining、容量恢复和不足节点。
 - 索引记录 NodeID 和 storage incarnation；读取重新解析当前入口并校验 incarnation，按副本故障回退，每次完整验证。
 - `validateRecord` 对 RF3（最多 3 个副本）的 NodeID 重复检查使用有界前序线性比较，避免每条记录创建临时 seen map；空副本或完整 RF3、空身份、重复 NodeID 和 incarnation 校验结果不变。

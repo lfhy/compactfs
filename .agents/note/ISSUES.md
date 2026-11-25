@@ -1,3 +1,5 @@
+2026-11-25 placement `preferRegion` 仅优化本机 RF3 读取排序控制面：同区有效副本身份精确匹配后稳定分区，未改变持久映射、Data 校验或 fallback。合成基准约 445ns→150ns、5→1 alloc，不是跨物理机/网络吞吐资格；Authority/Raft/bbolt/native Sync 逐操作成本仍未闭合。
+
 2026-11-25 placement `validateRecord` 的 RF3 重复检查改为有界线性比较，合成校验约快 9%，但总分配仍为 337B/3 alloc；它不改变身份/副本校验，也不是 RF3 网络吞吐资格。Meta/Raft/bbolt/native Sync 逐操作成本仍是主瓶颈。
 
 2026-11-25 Data Client 单入口 GET 直通只减少单机 HTTP 读取控制面分配；不改变 Data PUT、对象 fsync、RF3、receipt 或跨物理机网络语义。当前 440–445µs/op 对比旧 449–451µs/op 是 local httptest microbenchmark，不是端到端吞吐或正式资格；Meta/Raft/bbolt/Sync 逐操作成本仍未闭合。

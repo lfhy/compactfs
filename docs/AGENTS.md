@@ -827,3 +827,4 @@ README 与 performance.md 的近期基准入口按路径列出最近完整测量
 2026-11-25 [Auth quiesce proof](auth-quiesce-proof-20261125.md)：Auth migration fence 在 callback 内绑定本地 catalog mutation barrier、generation/sequence evidence 与 Authority quorum/native watermark；只覆盖本进程，不宣称跨成员、跨物理机或掉电。
 2026-11-25 [Data Client 单入口 GET 直通](data-client-get-fastpath-20261125.md)：`fs/cluster/data.Client.Get` 对单一已验证 endpoint 跳过候选 goroutine/channel，仍保留响应身份、长度、XXH3、取消与 body 关闭边界；本地 HTTP microbenchmark 约减少 1–2% wall 与 8–10 次分配，不是正式吞吐资格。
 2026-11-25 [Placement Record 校验热路径](placement-record-validation-hotpath-20261125.md)：RF3 记录的 NodeID 重复检查改用有界前序比较；合成校验基准约快 9%，总分配不变，不是 placement/RF3 正式吞吐资格。
+2026-11-25 [Placement 区域优先读路径](placement-region-read-hotpath-20261125.md)：固定 RF3 的区域优先使用稳定布尔分区替代 map/字符串排序；合成基准约 445ns 降至 150ns、5 alloc 降至 1，不是 RF3 网络吞吐资格。

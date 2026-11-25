@@ -1,3 +1,5 @@
+2026-11-25 本步完成 placement `preferRegion` RF3 读路径优化：固定最多三个副本用 Registry 匹配后的稳定布尔分区，去掉 map、复合 identity 字符串和通用排序；区域/健康/incarnation 与持久映射语义不变。合成基准约 444–445ns/5 alloc 降至 150ns/1 alloc；仅为 microbenchmark，不是 RF3/网络吞吐资格。受影响 placement 定向测试已通过，完整门禁待本步提交后执行。
+
 2026-11-25 本步完成 placement `validateRecord` RF3 重复检查热路径：固定最多三副本改用有界前序比较，校验语义不变。合成基准约 982–989ns 降至 897–899ns，分配保持 337B/3 alloc；仅为 microbenchmark，不是 RF3/placement 吞吐资格。受影响 placement 普通测试通过；完整门禁待本步提交后执行。
 
 2026-11-25 本步完成 Data Client 单入口 GET 直通：单一已验证 endpoint 跳过候选 goroutine/channel/WaitGroup，保留响应身份、长度、XXH3、取消、body Close 与 slot 边界。当前本地 HTTP microbenchmark 约 440–445µs/op，相比旧 449–451µs/op，减少 8–10 alloc/op；仅为 microbenchmark，无正式吞吐资格。受影响包普通/race 通过；完整仓库门禁待本步提交后执行。
