@@ -87,7 +87,16 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 			keys[ak] = id
 		}
 	}
-	auth, err := clusterauth.NewServer(clusterauth.Config{Identity: cfg, StatePath: s.StatePath, Gate: authority.Check, Other: authority.HandleRPC, ReplicaKeys: keys})
+	migrationAdmin := cm.AdminMigrationHandler(authority)
+	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+		switch method {
+		case cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus:
+			return migrationAdmin(ctx, p, method, raw)
+		default:
+			return authority.HandleRPC(ctx, p, method, raw)
+		}
+	}
+	auth, err := clusterauth.NewServer(clusterauth.Config{Identity: cfg, StatePath: s.StatePath, Gate: authority.Check, Other: other, ReplicaKeys: keys})
 	if err != nil {
 		return errors.Join(err, authority.Close())
 	}

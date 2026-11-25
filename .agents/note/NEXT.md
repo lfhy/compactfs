@@ -1,3 +1,5 @@
+2026-11-25 Meta 与 Auth 现在都有 authenticated Authority fence 入口，但只有 Meta 绑定 Files.Quiesce evidence；下一步把两侧同一 migration ID 的 native/服务排空 proof 编入统一 operator executor，再做真实三节点演练。
+
 2026-11-25 下一步为 Auth 设计不自锁的 native drain/quiesce admin path，并把 Meta/Auth 两套 evidence 绑定同一 migration ID；随后做真实三节点 target-before-write 与旧 writer fence 演练。
 
 2026-11-25 fence native watermark recheck 已完成；下一步接 Meta admin RPC 的 Files.Quiesce evidence 与 Authority pre-fence proof，Auth 侧仍需独立 drain/接线设计。

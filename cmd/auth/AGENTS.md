@@ -1,3 +1,5 @@
+2026-11-25 Auth weighted/paired command 现在把 admin-only `authority.migration.fence|clear|status` 接到 Authority handler；Auth control path 重新 lookup 当前 credential，物理 replica/meta/client 不能调用。它只提供 Auth WAL/native-watermark fence，因无 Files.Quiesce 不构成完整 Meta/Auth target proof。见 [Auth migration fence](../../docs/auth-migration-admin-20261125.md)。
+
 # cmd/auth：独立认证命令
 
 继承[命令层约定](../AGENTS.md)。`New` 返回真实 `auth` 命令，拥有启动、namespace/key

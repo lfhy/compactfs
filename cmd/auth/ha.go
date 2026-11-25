@@ -116,7 +116,12 @@ type authReplicaState struct {
 }
 
 func authReplicaControl(authority *cm.Authority, ha authHAConfig, server func() *clusterauth.Server) cluster.RPCHandler {
+	migrationAdmin := cm.AdminMigrationHandler(authority)
 	return func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+		switch method {
+		case cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus:
+			return migrationAdmin(ctx, p, method, raw)
+		}
 		if method != "authority.auth-digest" {
 			return authority.HandleRPC(ctx, p, method, raw)
 		}

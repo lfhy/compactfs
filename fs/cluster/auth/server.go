@@ -137,6 +137,19 @@ func (s *Server) handle(ctx context.Context, principal cluster.Principal, method
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if strings.HasPrefix(method, "authority.migration.") {
+		if s.other == nil {
+			return nil, cluster.Error(cluster.CodeUnavailable, "Auth migration authority is unavailable")
+		}
+		caller, err := s.authenticate(principal.AccessKeyID, "")
+		if err != nil {
+			return nil, err
+		}
+		if !hasRole(caller.Roles, "admin") {
+			return nil, cluster.Error(cluster.CodePermissionDenied, "Auth migration administration requires admin role")
+		}
+		return s.other(ctx, principal, method, raw)
+	}
 	if strings.HasPrefix(method, "authority.") && s.other != nil {
 		caller, err := s.authenticate(principal.AccessKeyID, "")
 		if err != nil {

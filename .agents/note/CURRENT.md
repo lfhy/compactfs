@@ -1,3 +1,5 @@
+2026-11-25 Auth control path 已接 admin-only `authority.migration.fence|clear|status`：当前 snapshot 重新认证，physical/meta/client 拒绝，weighted/paired command wrappers 转交 Authority handler；fence 通过 quorum barrier+Auth native watermark recheck，clear/status 在 fence 后仍可达。Auth 无 Files.Quiesce，响应仍是 Authority/native diagnostic，不是完整 Meta/Auth target proof。
+
 2026-11-25 Meta weighted/paired 已接 authenticated `authority.migration.fence|clear|status`：fence 在 published Files.Quiesce callback 内捕获本地 QuiesceProof，再绑定 Authority pre-fence stable cut、DomainApplied、quorum barrier 和 native watermark recheck；返回 opaque evidence，post-fence status 仅诊断。Files 退休后 clear/status 仍可用。Auth 侧尚无等价 native quiesce，当前是 Meta-only proof。
 
 2026-11-25 migration fence 安装/清除在 quorum read barrier 后增加已注册 native watermark recheck；不一致返回 `ErrDiverged`，不改变安装前状态，清除失败继续保持 fence。该检查仍是本进程 Authority/native callback 观察，不是其他成员或跨机 snapshot 证明。

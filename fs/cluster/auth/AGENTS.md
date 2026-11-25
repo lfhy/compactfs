@@ -1,3 +1,5 @@
+2026-11-25 `Server.handle` 对 `authority.migration.*` 走独立 admin 分支：重新认证当前 Auth snapshot，拒绝 physical/meta/client 身份，再交 `Other` 的 Authority migration handler；普通 `authority.*` 仍只允许 meta replication。该分支不实现 Files.Quiesce，native 状态由 Authority watermark recheck 绑定。
+
 # auth：独立身份认证与 STS 签发
 
 继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
