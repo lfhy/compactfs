@@ -10,6 +10,11 @@ NOREPLACE destination-inventory publication, and retryable quarantine rollback. 
 Authority DB executor and WAL/native import paths separate because member renames are not one cross-directory
 transaction. See [state transfer](../docs/authority-hashicorp-state-transfer-20261125.md).
 
+`cpfs server migration-target-state transfer|rollback` is the operator-facing offline entry point for that
+wrapper. It reuses the bounded canonical directory-map loader and prints only transfer/rollback result metadata;
+it does not start Raft, stop services, fence writers, or claim cross-host/power-loss migration qualification. See
+[target-state transfer CLI](../docs/authority-hashicorp-state-transfer-cli-20261125.md).
+
 集群 WebSocket RPC 的常见帧大小预检在 `fitsFrame` 中使用无分配精确计数，
 避免已签名请求/响应入队前重复 `encoding/json.Marshal`；特殊转义字段和非法
 RawMessage 使用标准库回退。最终发送仍保留标准 marshal、HMAC、序号和消息上限，

@@ -1,3 +1,7 @@
+2026-11-25 `migration-target-state transfer|rollback` CLI 已提交，受影响普通/race、全仓 test/vet/build
+均通过。下一步在隔离目录继续真实三成员 operator executor 的 stop/fence/start/target-before-write/rollback
+restart 演练；CLI 只调用已 materialized state wrapper，仍不能把逐目录发布当跨目录事务或生产资格。
+
 2026-11-25 target-state transfer wrapper 已提交，authority 普通/race、全仓 test/vet/build 均通过；
 再逐步把它接入实际三节点 operator executor，演练 partial publish 与 rollback restart；不能把逐成员 rename
 当跨目录事务，也不能把已 materialized inventory 当 WAL/native 迁移或跨物理机资格。

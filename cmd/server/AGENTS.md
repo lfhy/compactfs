@@ -1,3 +1,10 @@
+2026-11-25 新增离线 `migration-target-state transfer|rollback` operator CLI：它读取
+`[cluster.migration_target_state]` 或等价 flags 的 canonical target manifest、inventory 和
+NodeID→state-directory map，直接调用 Authority target-state transfer/rollback wrapper，并输出 JSON
+结果。该命令不启动/停止服务、不执行 fence、不复制 native、不导入 WAL/snapshot；逐目录发布可部分完成，
+rollback 只做可重试 quarantine，不能宣称跨目录、跨物理机、掉电或生产切换资格。详见
+[CLI 说明](../../docs/authority-hashicorp-state-transfer-cli-20261125.md)。
+
 2026-11-25 新增 `migration-fence` operator CLI：`cpfs server migration-fence fence|clear|status` 以 admin 身份通过 `/v1/control` 调用 `authority.migration.*`；省略 `--server` 使用身份 `meta_server`，`--gw` 可显式选择 Gateway。`fence` 文件限制为 64 KiB 普通非 symlink JSON，并拒绝未知字段、尾随值与重复 key；clear/status 在 Files 退休后仍由 Authority handler 处理。命令不停止服务、不复制 native 目录，不能宣称跨机、掉电或生产 rollout 资格。详见 [CLI 说明](../../docs/migration-fence-cli-20261125.md)。
 
 2026-11-25 Meta weighted/paired control plane 新增 admin-only `authority.migration.fence|clear|status`：fence 在当前 published `Files.Server` 的 `Quiesce` callback 内取得 `QuiesceProof`，再由 Authority 做当前 term quorum barrier、registered native watermark recheck 和 durable fence；响应区分 pre-fence stable cut 与 post-fence diagnostic status。安装后 Files 可被主循环退休，但 clear/status 不依赖 active Files，避免自锁。这只是 Meta 本地 proof；Auth 无等价 native quiesce，不能宣称 Meta/Auth、跨机或掉电迁移完成。见 [Meta migration proof](../../docs/meta-migration-admin-20261125.md)。

@@ -1,3 +1,8 @@
+2026-11-25 [HashiCorp target-state transfer CLI](authority-hashicorp-state-transfer-cli-20261125.md)：`cpfs server
+migration-target-state transfer|rollback` 为已 materialized 的逐成员状态提供 canonical 输入校验、可重试的
+逐目录发布与 quarantine。它是离线 operator 边界，不启动服务、不执行 fence、不复制 native/WAL/snapshot，
+也不提供跨目录、跨物理机、掉电或生产迁移资格。
+
 2026-11-25 [HashiCorp target-state transfer](authority-hashicorp-state-transfer-20261125.md)：新增显式离线
 逐成员 transfer/rollback wrapper，绑定 canonical manifest/inventory，NOREPLACE 发布结果清单并保留 quarantine
 证据。它不扩展 Authority executor 为跨目录事务，不导入/转换 WAL、不启动 Raft，也不提供跨机、掉电或生产

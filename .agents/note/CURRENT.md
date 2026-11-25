@@ -1,3 +1,8 @@
+2026-11-25 本步已提交：`cmd/server` 新增 `migration-target-state transfer|rollback`。它复用 canonical
+target manifest/inventory 与 NodeID→state-directory map，直接调用 Authority transfer/rollback wrapper，
+支持 JSON/TOML 输入、部分发布重试和 quarantine；不启动服务、不执行 fence、不复制 native 或 WAL/snapshot。
+受影响普通/race、全仓 test/vet/build 均通过；不把命令层接线写成三节点、跨物理机、掉电或生产切换 PASS。
+
 2026-11-25 本步已提交：HashiCorp target-state transfer wrapper 已实现于
 `fs/cluster/authority/hashicorp_state_transfer.go`。它重新加载 canonical target manifest/source inventory，
 复核三成员 source，调用既有 per-member materializer，NOREPLACE 发布 destination inventory；rollback 按 inventory

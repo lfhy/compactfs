@@ -37,6 +37,12 @@ command hash，proposal 成功路径省掉重复 `Status()`/bbolt read；quorum�
 
 # compactfs 项目地图
 
+2026-11-25 HashiCorp target-state CLI：`cmd/server` 注册
+`cpfs server migration-target-state transfer|rollback`，复用 canonical target manifest、inventory 和
+NodeID→state-directory map loader，调用 Authority 的离线 transfer/rollback wrapper。命令只做逐成员
+materialize/quarantine 和 inventory 输出，不启动服务、WAL/snapshot、native 或 fence；详见
+[`authority-hashicorp-state-transfer-cli`](../docs/authority-hashicorp-state-transfer-cli-20261125.md)。
+
 2026-11-25 HashiCorp target-state transfer：Authority 新增显式 offline
 `ExecuteHashiCorpTargetStateMigration`/`RollbackHashiCorpTargetStateMigration`，绑定 manifest/inventory，
 逐成员 staging/rehash、NOREPLACE inventory 发布和可重试 quarantine；不改 Authority DB executor、不做跨目录

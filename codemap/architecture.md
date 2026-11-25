@@ -1,5 +1,10 @@
 # 架构与依赖
 
+`cmd/server migration-target-state transfer|rollback` 是 Authority target-state wrapper 的离线 operator
+入口。它要求 canonical manifest/inventory 与 bounded canonical NodeID→state-directory maps，逐成员调用
+materialize 或 quarantine 并发布/保留 inventory；CLI 不拥有服务生命周期，不执行 writer fence、native/WAL
+迁移，也不把逐目录 rename 当作跨目录事务。详见 [target-state transfer CLI](../docs/authority-hashicorp-state-transfer-cli-20261125.md)。
+
 RPC 控制帧的 `fitsFrame` 对常见可打印 ASCII 字段只计算与 `encoding/json`
 一致的精确长度，避免请求/响应入队前的重复 marshal；包含转义字符或非法
 RawMessage 时回退标准库。最终 writer 仍重新 marshal、签名和写入，协议字段、

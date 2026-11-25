@@ -1,3 +1,7 @@
+2026-11-25 `migration-target-state transfer|rollback` CLI 已接线并仅覆盖离线逐成员 materialize/quarantine；
+它不拥有 stop/fence/start 生命周期，不导入 WAL/snapshot 或 native domain，partial publish 仍可能留下已完成成员。
+真实三节点 operator executor、跨目录一致性、跨物理机网络和掉电证据仍未闭合。
+
 2026-11-25 target-state transfer wrapper 仍是离线逐目录操作：partial publish 可能留下已完成成员，rollback
 只逐成员 quarantine 并保留 inventory；没有跨目录事务、WAL/snapshot 转换、native domain copy、旧 writer fence、
 跨物理机网络或掉电保证，真实三节点 operator executor 演练仍未完成。
