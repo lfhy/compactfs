@@ -1,5 +1,7 @@
 2026-11-26 placement Publish A/B 只去掉一次本地 bbolt readback，仍保留 RF3 receipt、payload/file Sync、Meta quorum、fencing 和 authority 提交；1.7% wall 与 4.1% allocations 仅来自同机 32 KiB RF3 Local HTTP 微基准，不能当正式性能资格。若自定义 Committer 违反“mutation 应用精确 Prepared record”的契约则不在支持范围；正常 SetCommitter/Apply 路径已由真实回归覆盖。
 
+Auth netns gate 只证明同宿主 veth 隔离和三节点 HashiCorp majority/failover；它不证明跨物理机交换机/iptables 故障、整机掉电、native/WAL target-state executor、跨目录原子 rollout 或生产默认引擎切换。真实 Meta/Auth/native operator evidence 仍未闭合。
+
 `9071aae` 的 33-stage smoke 只证明同宿主 loopback 组合路径；报告绑定的二进制和清理 SHA 不扩大为跨物理机、掉电、native/WAL executor、HashiCorp 默认生产切换或正式 old/current 性能资格。
 
 2026-11-26 `6b5fe12` Data 变更后的 product netns/veth gate 13.766s PASS 仍只是同宿主 Linux；跨物理机网络、整机

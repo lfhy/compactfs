@@ -1,5 +1,7 @@
 2026-11-26 placement Publish readback 热路径已完成代码、受控 A/B、placement 普通/race、全仓 test/vet/build；clean binary smoke 仍只按同机 loopback 正确性观察。不要把约 1.7% wall/4.1% allocations 的本地 RF3 HTTP 样本外推为端到端吞吐；继续处理真实 Meta/Auth/native operator evidence、HashiCorp 生产切换和跨物理机/掉电阻塞。
 
+Auth HashiCorp 同宿主 netns/veth gate 已补齐并普通/race 复跑；下一步把这份 Auth 网络证据与真实 Meta/Auth/native operator stop/fence/start/rollback evidence 绑定，继续保持跨物理机、掉电和生产切换未闭合的 fail-closed 标注。
+
 `9071aae` smoke 证据已记录；下一步继续真实 Meta/Auth/native operator evidence 与 HashiCorp 生产切换边界，保持跨物理机网络、掉电和正式 old/current 对比未闭合的标注。
 
 2026-11-26 product HashiCorp netns/veth gate 已在 `6b5fe12` Data 变更后复跑通过；下一步仍需真实 Meta/Auth/native

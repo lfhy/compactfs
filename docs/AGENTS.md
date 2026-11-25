@@ -95,6 +95,8 @@ migration.
 
 # docs：使用说明与实测证据
 
+2026-11-26 [Auth HashiCorp network namespace gate](auth-hashicorp-netns-20261126.md)：三个真实 Auth 子进程在自有 bridge/veth/netns 中完成多数派、少数派拒写、替代选主和旧 state 追赶；这是同宿主 Linux 证据，不是跨物理机、掉电或生产切换资格。
+
 2026-11-26 [Placement Publish readback hot path](placement-publish-readback-hotpath-20261126.md)：Publish 在已完成 serialized mutation 后直接返回已验证 Prepared record 的副本，避免重复 bbolt View；RF3、receipt、fencing、Sync 与 authority 边界不变。A/B 仅为同机 loopback 微基准，不是正式性能资格。
 
 2026-11-25 [HashiCorp state materialization](authority-hashicorp-state-materialization-20261125.md)

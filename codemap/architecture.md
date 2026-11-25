@@ -118,6 +118,8 @@ Authority 根目录另有 canonical `authority-engine.json`，把 `authority.db`
 
 `cmd/server` 的真实进程网络回归夹具 `metaPartitionRelay` 在 backend 拨号期间不持有其控制锁，阻断/关闭可立即打断新连接并在拨号返回后复核状态；回归见 `meta_partition_relay_test.go`。这是测试夹具的控制面优化，不把 loopback relay 扩展为跨机或内核网络分区证据。
 
+`cmd/auth` 的 opt-in `TestAuthHashiCorpNetworkIsolationNetNS` 通过三个真实 AuthServer 子进程和自有 bridge/veth 验证 follower 隔离、多数派提交、无多数派拒写、替代选主和旧 state 的精确 Authority watermark 追赶；它只属于同宿主 Linux 网络证据，详见 [Auth netns gate](../docs/auth-hashicorp-netns-20261126.md)。
+
 `cmd/server/hashicorp_network_netns_linux_test.go` 提供显式 opt-in 的产品层 Linux
 network namespace gate：三份真实 Meta 进程各在独立 veth/bridge namespace 中运行，三份 Data
 进程通过 bridge 地址向 Meta 回连，测试实际拉低 veth 验证 HashiCorp mTLS 的多数派提交、追赶、

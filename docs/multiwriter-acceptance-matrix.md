@@ -1,5 +1,7 @@
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
+2026-11-26 新增 Auth HashiCorp product netns/veth gate：三个真实 `AuthServer` 子进程覆盖 follower 隔离、多数派继续提交、双 follower 丢多数派拒写、替代选主、旧 state 重启及 `Last/Committed/Applied/HeadHash` 追赶；普通/race 均 PASS。该结果只绑定同宿主 Linux 内核网络，不覆盖跨物理机、掉电、native/WAL target-state 或生产 HashiCorp rollout，详见 [Auth netns 记录](auth-hashicorp-netns-20261126.md)。
+
 2026-11-26 rollout proof 现在必须绑定 operator 写出的 Meta/Auth/native 三份 bounded evidence 文件并由协调器重算
 SHA-256；缺失、替换或摘要不符 fail closed。它只收紧 proof 输入，不证明 evidence 内容语义、三节点统一 drain、
 native/WAL 转换、跨物理机网络、掉电或生产切换，详见 [binding 记录](migration-rollout-evidence-binding-20261126.md)。

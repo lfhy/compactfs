@@ -1,0 +1,624 @@
+//go:build linux
+
+package auth
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	servercli "github.com/lfhy/compactfs/cmd/server"
+	"github.com/lfhy/compactfs/conf"
+	"github.com/lfhy/compactfs/fs/cluster"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
+)
+
+const (
+	authHashiCorpNetNSHelperEnv = "COMPACTFS_AUTH_HASHICORP_NETNS_HELPER"
+	authHashiCorpNetNSSpecEnv   = "COMPACTFS_AUTH_HASHICORP_NETNS_SPEC"
+)
+
+type authHashiCorpNetNSSpec struct {
+	Config             cluster.Config `json:"config"`
+	StatePath          string         `json:"state_path"`
+	AuthorityDirectory string         `json:"authority_directory,omitempty"`
+	Host               string         `json:"host"`
+	Port               int            `json:"port"`
+	Advertise          string         `json:"advertise"`
+	NetworkNamespace   string         `json:"network_namespace"`
+}
+
+// TestAuthHashiCorpNetworkProcessHelper is the subprocess entry point for the
+// opt-in netns gate below. AuthServer owns all service/Authority lifecycle; the
+// parent only closes stdin to request a graceful context cancellation.
+func TestAuthHashiCorpNetworkProcessHelper(t *testing.T) {
+	if os.Getenv(authHashiCorpNetNSHelperEnv) != "1" {
+		return
+	}
+	raw, err := os.ReadFile(os.Getenv(authHashiCorpNetNSSpecEnv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec authHashiCorpNetNSSpec
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		t.Fatal(err)
+	}
+	if err := spec.Config.Validate(); err != nil {
+		t.Fatalf("invalid helper config: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- (&AuthServer{
+			Identity:           spec.Config,
+			StatePath:          spec.StatePath,
+			AuthorityDirectory: spec.AuthorityDirectory,
+			Host:               spec.Host,
+			Port:               spec.Port,
+			Advertise:          spec.Advertise,
+		}).Run(ctx)
+	}()
+	// Keep the helper alive until the parent closes its control pipe. A named
+	// ready file is deliberately unnecessary: the parent observes /healthz and
+	// therefore tests the same service listener used by clients.
+	_, _ = bufio.NewReader(os.Stdin).ReadString('\x00')
+	cancel()
+	if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+
+// TestAuthHashiCorpNetworkIsolationNetNS runs three real AuthServer
+// subprocesses in owned Linux network namespaces. It is opt-in because it
+// needs root and iproute2. The test only changes its own bridge/veth devices;
+// it never changes host firewall/routes or touches /data1.
+func TestAuthHashiCorpNetworkIsolationNetNS(t *testing.T) {
+	if os.Getenv("COMPACTFS_AUTH_HASHICORP_NETNS") != "1" {
+		t.Skip("set COMPACTFS_AUTH_HASHICORP_NETNS=1 for the Auth product netns gate")
+	}
+	if os.Geteuid() != 0 {
+		t.Skip("Auth product netns gate requires root")
+	}
+	ipPath, err := exec.LookPath("ip")
+	if err != nil {
+		t.Skipf("Auth product netns gate requires iproute2: %v", err)
+	}
+	workRoot := os.Getenv("CPFS_AUTH_HASHICORP_NETNS_WORK_ROOT")
+	if workRoot == "" {
+		workRoot = "/srv/compactfs-xfs/disk4"
+	}
+	if err := os.MkdirAll(workRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.MkdirTemp(workRoot, "compactfs-auth-hashicorp-netns-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keep := os.Getenv("CPFS_AUTH_HASHICORP_NETNS_KEEP") == "1"
+	netns := newAuthHashiCorpNetNS(t, ipPath, workRoot)
+	var processes []*authHashiCorpNetNSProcess
+	t.Cleanup(func() {
+		for i := len(processes) - 1; i >= 0; i-- {
+			if processes[i] != nil {
+				processes[i].stop(t)
+			}
+		}
+		netns.close()
+		if t.Failed() || keep {
+			t.Logf("retained Auth product netns artifacts: %s", root)
+			return
+		}
+		if err := os.RemoveAll(root); err != nil {
+			t.Errorf("remove Auth product netns artifacts: %v", err)
+		}
+	})
+
+	httpPort := authHashiCorpNetNSFreePort(t)
+	raftPort := authHashiCorpNetNSFreePort(t)
+	addresses := make([]string, 3)
+	raftAddresses := make([]string, 3)
+	for i := range addresses {
+		addresses[i] = netns.address(i, httpPort)
+		raftAddresses[i] = netns.address(i, raftPort)
+	}
+	roles := filepath.Join(root, "roles")
+	weightedMembers := make([]string, len(addresses))
+	for i, address := range addresses {
+		weightedMembers[i] = fmt.Sprintf("auth-%d@http://%s@1@100", i+1, address)
+	}
+	initialize := servercli.New(conf.GatewayOptions{})
+	if err := initialize.Init("init", "--directory", roles, "--data-nodes", "3", "--meta-server", "http://"+netns.gatewayAddress()+":1", "--auth-raft-members", strings.Join(weightedMembers, ",")); err != nil {
+		t.Fatal(err)
+	}
+	if err := initialize.Run(); err != nil {
+		t.Fatal(err)
+	}
+
+	tlsFixture := writeAuthHashiCorpTLS(t, filepath.Join(root, "tls"), []string{"auth-1", "auth-2", "auth-3"})
+	hashicorpMembers := make([]cluster.HashicorpConsensusMember, len(raftAddresses))
+	for i, address := range raftAddresses {
+		hashicorpMembers[i] = cluster.HashicorpConsensusMember{ID: fmt.Sprintf("auth-%d", i+1), Address: address}
+	}
+	pins := make(map[string]string, len(tlsFixture.pins))
+	for id, pin := range tlsFixture.pins {
+		pins[id] = pin
+	}
+	specs := make([]authHashiCorpNetNSSpec, len(addresses))
+	for i := range addresses {
+		cfg, err := cluster.LoadConfig(filepath.Join(roles, fmt.Sprintf("auth-%d.json", i+1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Consensus.Engine = "hashicorp-raft"
+		cfg.Consensus.Hashicorp = &cluster.HashicorpConsensusConfig{
+			GroupID: cfg.Consensus.GroupID, Generation: cfg.Consensus.Generation,
+			Bind: raftAddresses[i], Advertise: raftAddresses[i], Members: hashicorpMembers,
+			CAFile: tlsFixture.caFile, CertificateFile: tlsFixture.certFiles[i],
+			PrivateKeyFile: tlsFixture.keyFiles[i], ServerName: "127.0.0.1", PeerCertificates: pins,
+		}
+		if err := cfg.Validate(); err != nil {
+			t.Fatalf("Auth HashiCorp config %d: %v", i, err)
+		}
+		specs[i] = authHashiCorpNetNSSpec{
+			Config: cfg, StatePath: filepath.Join(root, fmt.Sprintf("state-%d.db", i+1)),
+			Host: netns.ipAddress(i), Port: httpPort, Advertise: "http://" + addresses[i], NetworkNamespace: netns.namespaces[i],
+		}
+	}
+	admin, err := cluster.LoadConfig(filepath.Join(roles, "admin.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	start := func(index int) *authHashiCorpNetNSProcess {
+		t.Helper()
+		process := startAuthHashiCorpNetNSProcess(t, root, specs[index])
+		processes = append(processes, process)
+		return process
+	}
+	active := make([]*authHashiCorpNetNSProcess, len(specs))
+	for i := range specs {
+		active[i] = start(i)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	leader := waitAuthHashiCorpNetNSLeader(t, ctx, addresses, active)
+	client := authRaftTestClient(t, "http://"+addresses[leader], specs[leader].Config, admin.AccessKeyID, admin.SecretAccessKey)
+	catalog, err := client.Catalog(ctx)
+	if err != nil || len(catalog) != 1 {
+		t.Fatalf("initial Auth catalog=%+v err=%v", catalog, err)
+	}
+	if _, err := client.CreateNamespace(ctx, clusterauth.NamespacePolicy{Name: "netns-auth-initial"}); err != nil {
+		t.Fatalf("initial Auth namespace commit: %v", err)
+	}
+
+	// One real veth fault leaves a two-node majority. The isolated process is
+	// still alive, but its HTTP and Raft traffic are both unreachable.
+	follower := (leader + 1) % len(active)
+	netns.setBlocked(follower, true)
+	if active[follower].exited() {
+		t.Fatalf("isolated Auth follower exited: %v", active[follower].exitError())
+	}
+	waitAuthHashiCorpNetNSUnreachable(t, ctx, "http://"+addresses[follower])
+	majorityClient := authRaftTestClient(t, "http://"+addresses[leader], specs[leader].Config, admin.AccessKeyID, admin.SecretAccessKey)
+	if _, err := majorityClient.CreateNamespace(ctx, clusterauth.NamespacePolicy{Name: "netns-auth-majority"}); err != nil {
+		t.Fatalf("majority Auth commit while follower isolated: %v", err)
+	}
+	netns.setBlocked(follower, false)
+	leader = waitAuthHashiCorpNetNSLeader(t, ctx, addresses, active)
+	replicatedCatalog, err := authRaftTestClient(t, "http://"+addresses[leader], specs[leader].Config, admin.AccessKeyID, admin.SecretAccessKey).Catalog(ctx)
+	if err != nil || !authHashiCorpNetNSHasPolicy(replicatedCatalog, "netns-auth-majority") {
+		t.Fatalf("majority Auth catalog after follower recovery=%+v err=%v", replicatedCatalog, err)
+	}
+
+	// Isolate both followers. The former leader must lose health/quorum and
+	// cannot acknowledge a namespace mutation.
+	leader = waitAuthHashiCorpNetNSLeader(t, ctx, addresses, active)
+	for i := range active {
+		if i != leader {
+			netns.setBlocked(i, true)
+		}
+	}
+	waitAuthHashiCorpNetNSNotReady(t, ctx, "http://"+addresses[leader])
+	minorityClient := authRaftTestClient(t, "http://"+addresses[leader], specs[leader].Config, admin.AccessKeyID, admin.SecretAccessKey)
+	if _, err := minorityClient.CreateNamespace(ctx, clusterauth.NamespacePolicy{Name: "netns-auth-no-majority"}); err == nil {
+		t.Fatal("Auth minority acknowledged namespace mutation")
+	}
+	for i := range active {
+		netns.setBlocked(i, false)
+	}
+
+	oldLeader := leader
+	active[oldLeader].kill(t)
+	leader = waitAuthHashiCorpNetNSLeaderExcept(t, ctx, addresses, active, oldLeader)
+	replacementClient := authRaftTestClient(t, "http://"+addresses[leader], specs[leader].Config, admin.AccessKeyID, admin.SecretAccessKey)
+	if _, err := replacementClient.CreateNamespace(ctx, clusterauth.NamespacePolicy{Name: "netns-auth-replacement"}); err != nil {
+		t.Fatalf("replacement Auth leader commit: %v", err)
+	}
+	leader = waitAuthHashiCorpNetNSLeader(t, ctx, addresses, active)
+	expectedStatus, err := readAuthHashiCorpNetNSStatus(ctx, "http://"+addresses[leader])
+	if err != nil {
+		t.Fatalf("read replacement Auth status: %v", err)
+	}
+	active[oldLeader] = start(oldLeader)
+	waitAuthHashiCorpNetNSStatus(t, ctx, "http://"+addresses[oldLeader], expectedStatus)
+	recoveredCatalog, err := authRaftTestClient(t, "http://"+addresses[leader], specs[leader].Config, admin.AccessKeyID, admin.SecretAccessKey).Catalog(ctx)
+	if err != nil || !authHashiCorpNetNSHasPolicy(recoveredCatalog, "netns-auth-replacement") || !authHashiCorpNetNSHasPolicy(recoveredCatalog, "netns-auth-majority") {
+		t.Fatalf("replacement Auth catalog=%+v err=%v", recoveredCatalog, err)
+	}
+}
+
+type authHashiCorpNetNS struct {
+	t          *testing.T
+	ip         string
+	bridge     string
+	root       string
+	namespaces []string
+	interfaces []string
+	guardian   *exec.Cmd
+	closeOnce  sync.Once
+}
+
+func newAuthHashiCorpNetNS(t *testing.T, ipPath, workRoot string) *authHashiCorpNetNS {
+	t.Helper()
+	root, err := os.MkdirTemp(workRoot, "compactfs-auth-netns-root-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &authHashiCorpNetNS{t: t, ip: ipPath, root: root, bridge: fmt.Sprintf("cfahbr%05d", os.Getpid()%100000)}
+	for i := 0; i < 3; i++ {
+		h.namespaces = append(h.namespaces, fmt.Sprintf("cfahns%05d%d", os.Getpid()%100000, i))
+		h.interfaces = append(h.interfaces, fmt.Sprintf("cfahe%05d%d", os.Getpid()%100000, i))
+	}
+	t.Cleanup(h.close)
+	h.startGuardian()
+	h.run("link", "add", "name", h.bridge, "type", "bridge")
+	h.run("addr", "add", h.gatewayAddress()+"/24", "dev", h.bridge)
+	h.run("link", "set", h.bridge, "up")
+	for i, namespace := range h.namespaces {
+		host := fmt.Sprintf("cfahv%05d%d", os.Getpid()%100000, i)
+		peer := fmt.Sprintf("cfahp%05d%d", os.Getpid()%100000, i)
+		h.run("netns", "add", namespace)
+		h.run("link", "add", host, "type", "veth", "peer", "name", peer)
+		h.run("link", "set", host, "master", h.bridge)
+		h.run("link", "set", host, "up")
+		h.run("link", "set", peer, "netns", namespace)
+		h.run("netns", "exec", namespace, "ip", "link", "set", peer, "name", h.interfaces[i])
+		h.run("netns", "exec", namespace, "ip", "link", "set", "lo", "up")
+		h.run("netns", "exec", namespace, "ip", "addr", "add", h.ipAddress(i)+"/24", "dev", h.interfaces[i])
+		h.run("netns", "exec", namespace, "ip", "link", "set", h.interfaces[i], "up")
+	}
+	return h
+}
+
+func (h *authHashiCorpNetNS) gatewayAddress() string { return "10.253.0.254" }
+
+func (h *authHashiCorpNetNS) ipAddress(index int) string { return fmt.Sprintf("10.253.0.%d", index+1) }
+
+func (h *authHashiCorpNetNS) address(index, port int) string {
+	return net.JoinHostPort(h.ipAddress(index), strconv.Itoa(port))
+}
+
+func (h *authHashiCorpNetNS) run(args ...string) {
+	h.t.Helper()
+	command := exec.Command(h.ip, args...)
+	if output, err := command.CombinedOutput(); err != nil {
+		h.t.Fatalf("ip %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(output)))
+	}
+}
+
+func (h *authHashiCorpNetNS) setBlocked(index int, blocked bool) {
+	state := "up"
+	if blocked {
+		state = "down"
+	}
+	h.run("netns", "exec", h.namespaces[index], "ip", "link", "set", h.interfaces[index], state)
+}
+
+func (h *authHashiCorpNetNS) startGuardian() {
+	start, err := authHashiCorpNetNSProcStartTime(os.Getpid())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	const script = `parent="$1"; start="$2"; bridge="$3"; shift 3; while kill -0 "$parent" 2>/dev/null; do if [ -r "/proc/$parent/stat" ]; then current="$(awk '{print $22}' "/proc/$parent/stat" 2>/dev/null)"; if [ -n "$current" ] && [ "$current" != "$start" ]; then exit 0; fi; fi; sleep 1; done; for ns in "$@"; do ip netns del "$ns" 2>/dev/null || true; done; ip link del "$bridge" 2>/dev/null || true`
+	args := []string{"-eu", "-c", script, "compactfs-auth-netns-guardian", strconv.Itoa(os.Getpid()), start, h.bridge}
+	args = append(args, h.namespaces...)
+	h.guardian = exec.Command("/bin/sh", args...)
+	h.guardian.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := h.guardian.Start(); err != nil {
+		h.t.Fatalf("start Auth netns guardian: %v", err)
+	}
+}
+
+func (h *authHashiCorpNetNS) close() {
+	h.closeOnce.Do(func() {
+		if h.guardian != nil && h.guardian.Process != nil {
+			_ = syscall.Kill(-h.guardian.Process.Pid, syscall.SIGTERM)
+			_, _ = h.guardian.Process.Wait()
+		}
+		for i := len(h.namespaces) - 1; i >= 0; i-- {
+			_ = exec.Command(h.ip, "netns", "del", h.namespaces[i]).Run()
+		}
+		_ = exec.Command(h.ip, "link", "del", h.bridge).Run()
+		_ = os.RemoveAll(h.root)
+	})
+}
+
+type authHashiCorpNetNSProcess struct {
+	t        *testing.T
+	spec     authHashiCorpNetNSSpec
+	cmd      *exec.Cmd
+	stdin    *os.File
+	done     chan struct{}
+	waitErr  error
+	mu       sync.Mutex
+	stopOnce sync.Once
+}
+
+func startAuthHashiCorpNetNSProcess(t *testing.T, root string, spec authHashiCorpNetNSSpec) *authHashiCorpNetNSProcess {
+	t.Helper()
+	specFile := filepath.Join(root, spec.Config.ReplicaID+"-process-spec.json")
+	raw, err := json.Marshal(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(specFile, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	logFile, err := os.OpenFile(filepath.Join(root, spec.Config.ReplicaID+".log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ipPath, err := exec.LookPath("ip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"netns", "exec", spec.NetworkNamespace, os.Args[0], "-test.run=^TestAuthHashiCorpNetworkProcessHelper$", "-test.count=1", "-test.timeout=180s"}
+	cmd := exec.Command(ipPath, args...)
+	cmd.Env = append(os.Environ(), authHashiCorpNetNSHelperEnv+"=1", authHashiCorpNetNSSpecEnv+"="+specFile, "GOMAXPROCS=2")
+	cmd.Stdout, cmd.Stderr = logFile, logFile
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		_ = logFile.Close()
+		t.Fatal(err)
+	}
+	process := &authHashiCorpNetNSProcess{t: t, spec: spec, cmd: cmd, done: make(chan struct{})}
+	process.stdin = stdin.(*os.File)
+	if err := cmd.Start(); err != nil {
+		_ = logFile.Close()
+		t.Fatalf("start Auth %s: %v", spec.Config.ReplicaID, err)
+	}
+	go func() {
+		process.mu.Lock()
+		process.waitErr = cmd.Wait()
+		process.mu.Unlock()
+		_ = logFile.Close()
+		close(process.done)
+	}()
+	return process
+}
+
+func (p *authHashiCorpNetNSProcess) exited() bool {
+	select {
+	case <-p.done:
+		return true
+	default:
+		return false
+	}
+}
+
+func (p *authHashiCorpNetNSProcess) exitError() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.waitErr
+}
+
+func (p *authHashiCorpNetNSProcess) stop(t *testing.T) {
+	t.Helper()
+	p.stopOnce.Do(func() {
+		if p.stdin != nil {
+			_ = p.stdin.Close()
+		}
+		if p.cmd != nil && p.cmd.Process != nil {
+			_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGTERM)
+		}
+		select {
+		case <-p.done:
+		case <-time.After(15 * time.Second):
+			if p.cmd != nil && p.cmd.Process != nil {
+				_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL)
+			}
+			select {
+			case <-p.done:
+			case <-time.After(5 * time.Second):
+				t.Errorf("Auth process %s did not stop", p.spec.Config.ReplicaID)
+			}
+		}
+	})
+}
+
+func (p *authHashiCorpNetNSProcess) kill(t *testing.T) {
+	t.Helper()
+	p.stopOnce.Do(func() {
+		if p.cmd != nil && p.cmd.Process != nil {
+			_ = p.cmd.Process.Kill()
+			_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL)
+		}
+		select {
+		case <-p.done:
+		case <-time.After(15 * time.Second):
+			t.Errorf("Auth process %s did not die", p.spec.Config.ReplicaID)
+		}
+	})
+}
+
+func authHashiCorpNetNSProcStartTime(pid int) (string, error) {
+	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return "", err
+	}
+	fields := strings.Fields(string(raw))
+	if len(fields) < 22 {
+		return "", fmt.Errorf("/proc/%d/stat has too few fields", pid)
+	}
+	return fields[21], nil
+}
+
+func authHashiCorpNetNSFreePort(t *testing.T) int {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := listener.Addr().(*net.TCPAddr).Port
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return port
+}
+
+func waitAuthHashiCorpNetNSLeader(t *testing.T, ctx context.Context, addresses []string, processes []*authHashiCorpNetNSProcess) int {
+	return waitAuthHashiCorpNetNSLeaderExcept(t, ctx, addresses, processes, -1)
+}
+
+func waitAuthHashiCorpNetNSLeaderExcept(t *testing.T, ctx context.Context, addresses []string, processes []*authHashiCorpNetNSProcess, excluded int) int {
+	t.Helper()
+	client := &http.Client{Timeout: 300 * time.Millisecond}
+	defer client.CloseIdleConnections()
+	deadline := time.NewTimer(45 * time.Second)
+	defer deadline.Stop()
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		for i, process := range processes {
+			if i == excluded || process == nil || process.exited() {
+				continue
+			}
+			response, err := client.Get("http://" + addresses[i] + "/healthz")
+			if err == nil {
+				_ = response.Body.Close()
+				if response.StatusCode == http.StatusOK {
+					return i
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("Auth HashiCorp leader wait canceled: %v", ctx.Err())
+		case <-deadline.C:
+			t.Fatal("Auth HashiCorp quorum failed to activate a leader")
+		case <-ticker.C:
+		}
+	}
+}
+
+func waitAuthHashiCorpNetNSUnreachable(t *testing.T, ctx context.Context, endpoint string) {
+	t.Helper()
+	client := &http.Client{Timeout: 150 * time.Millisecond}
+	defer client.CloseIdleConnections()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		requestCtx, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+		request, _ := http.NewRequestWithContext(requestCtx, http.MethodGet, endpoint+"/healthz", nil)
+		response, err := client.Do(request)
+		cancel()
+		if response != nil {
+			_ = response.Body.Close()
+		}
+		if err != nil {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("isolated Auth endpoint remained reachable: %s", endpoint)
+}
+
+func waitAuthHashiCorpNetNSNotReady(t *testing.T, ctx context.Context, endpoint string) {
+	t.Helper()
+	client := &http.Client{Timeout: 300 * time.Millisecond}
+	defer client.CloseIdleConnections()
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		requestCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+		request, _ := http.NewRequestWithContext(requestCtx, http.MethodGet, endpoint+"/healthz", nil)
+		response, err := client.Do(request)
+		cancel()
+		if response != nil {
+			status := response.StatusCode
+			_ = response.Body.Close()
+			if status != http.StatusOK {
+				return
+			}
+		}
+		if err != nil {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatalf("Auth minority remained ready without a quorum: %s", endpoint)
+}
+
+func authHashiCorpNetNSHasPolicy(catalog []clusterauth.NamespacePolicy, name string) bool {
+	for _, policy := range catalog {
+		if policy.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+type authHashiCorpNetNSStatus struct {
+	Last      uint64 `json:"last"`
+	Committed uint64 `json:"committed"`
+	Applied   uint64 `json:"applied"`
+	HeadHash  string `json:"head_hash"`
+}
+
+func readAuthHashiCorpNetNSStatus(ctx context.Context, endpoint string) (authHashiCorpNetNSStatus, error) {
+	requestCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	request, err := http.NewRequestWithContext(requestCtx, http.MethodGet, endpoint+"/replicaz", nil)
+	if err != nil {
+		return authHashiCorpNetNSStatus{}, err
+	}
+	response, err := (&http.Client{Timeout: 700 * time.Millisecond}).Do(request)
+	if err != nil {
+		return authHashiCorpNetNSStatus{}, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return authHashiCorpNetNSStatus{}, fmt.Errorf("status endpoint returned %s", response.Status)
+	}
+	var status authHashiCorpNetNSStatus
+	if err := json.NewDecoder(response.Body).Decode(&status); err != nil {
+		return authHashiCorpNetNSStatus{}, err
+	}
+	return status, nil
+}
+
+func waitAuthHashiCorpNetNSStatus(t *testing.T, ctx context.Context, endpoint string, expected authHashiCorpNetNSStatus) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		status, err := readAuthHashiCorpNetNSStatus(ctx, endpoint)
+		if err == nil && status.Last >= expected.Last && status.Committed >= expected.Committed && status.Applied >= expected.Applied && status.HeadHash == expected.HeadHash {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	status, err := readAuthHashiCorpNetNSStatus(ctx, endpoint)
+	t.Fatalf("restarted Auth status did not catch up: got=%+v want>=%+v err=%v", status, expected, err)
+}
