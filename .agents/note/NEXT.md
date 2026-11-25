@@ -364,3 +364,6 @@ post-proposal 完整性读取和 group commit 仍不改，后者必须先有确�
 2026-11-25 target-member manifest 已完成身份材料层；下一步必须实现每节点 durable HashiCorp WAL/identity/bootstrap/snapshot materialization 与导入校验，再做真实三节点切换/回滚，不能仅复制 authority.db 或 manifest。
 2026-11-25 target manifest 已接入 fresh-bootstrap 校验但仍只是可选身份材料；下一步仍需逐节点 durable WAL/identity/bootstrap/snapshot materialization 与导入校验，不能以 present manifest 放宽 2+ 成员门禁。
 2026-11-25 target-state inventory 已提供 materialized state 的只读审计边界；下一步仍需真实 per-node WAL/snapshot import/materialization 与三节点 rollback，inventory 本身不能授权启动。
+2026-11-25 下一步：使用真实停止的目标节点目录运行 `MaterializeHashiCorpTargetState`，逐节点调用
+`InspectHashiCorpTargetState`/`ValidateHashiCorpTargetState` 并执行启动、选主、leader SIGKILL 与 rollback 演练；
+当前 API 只复制既有 HashiCorp WAL/snapshot，不会从 weighted journal 生成共识历史，不能把本机临时目录测试升级为跨机或掉电资格。

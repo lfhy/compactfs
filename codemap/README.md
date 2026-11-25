@@ -10,6 +10,12 @@ for static identity/configuration digest, completed bootstrap marker, non-empty
 mutation, but this API does not import/start/repair Raft or authorize fresh
 multi-member bootstrap. See [`authority-hashicorp-state-inventory`](../docs/authority-hashicorp-state-inventory-20261125.md).
 
+2026-11-25 HashiCorp state materialization adds operator-owned per-member
+staging/copy and quarantine APIs. They copy only already materialized,
+inventory-validated state, recheck source and destination digests, and make no
+WAL or snapshot conversion; per-directory renames are not a cross-directory
+transaction. See [`authority-hashicorp-state-materialization`](../docs/authority-hashicorp-state-materialization-20261125.md).
+
 2026-11-25 Migration fence CLI：`cmd/server/migration_fence.go` 注册 `cpfs server migration-fence fence|clear|status`，以 admin 身份经 `ControlEndpoint` 调用 `authority.migration.*`；fence 文件限制为 64 KiB 内普通非 symlink JSON，并在 CLI 侧递归拒绝重复 key、未知字段和尾随值。省略 `--server` 时使用身份 `meta_server`，`--gw` 只改变控制端点选择。命令不拥有服务生命周期或 native 迁移，不能外推跨机/掉电资格；详见 [`migration-fence-cli`](../docs/migration-fence-cli-20261125.md)。
 
 2026-11-25 clean detached old/current short-matrix attempt：`5cccb9d` 的 current c=1

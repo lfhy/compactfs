@@ -593,3 +593,7 @@ disk4 同参数 A/B 后才能评价收益。见 `docs/authority-weighted-status-
 2026-11-25 HashiCorp fresh-bootstrap 现在若存在 `hashicorp-target.json` 会校验其与同一 Authority migration manifest 的绑定；缺失不放宽多成员门禁，非法/错绑 present file fail closed，仍无 WAL materialization。
 2026-11-25 current `7830a00` 复跑 Authority-only netns 1.457s PASS、Meta/Data product netns 10.049s PASS；仅重绑同机 Linux namespace 证据，target-member materialization、跨机/掉电/生产迁移资格仍未覆盖。
 2026-11-25 新增 HashiCorp target-state read-only inventory：逐节点绑定 static configuration digest，检查 completed bootstrap marker、非空 raft.db、snapshots 与有界 SHA-256；Validate 可发现 inventory 后篡改。它不导入/修复/启动 WAL，2+ 成员 fresh bootstrap 仍拒绝。
+2026-11-25 HashiCorp target state materialization 已补 operator-owned `MaterializeHashiCorpTargetState`：
+仅复制已通过逐节点 inventory 的 identity/bootstrap/raft.db/snapshots，逐节点 staging、fsync、源摘要复核和 rename；
+`QuarantineHashiCorpTargetState` 可在部分发布后逐节点隔离。它不生成/转换 WAL、不启动 Raft、无跨目录原子性，
+仍不能替代真实三节点生产迁移或跨物理机/掉电证据。

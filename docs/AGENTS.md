@@ -28,6 +28,10 @@ migration.
 
 # docs：使用说明与实测证据
 
+2026-11-25 [HashiCorp state materialization](authority-hashicorp-state-materialization-20261125.md)
+记录已 materialized per-node state 的离线 staging/copy/quarantine API。该步骤不生成或转换 WAL、
+不启动节点、无跨目录原子性，也不提供跨物理机或掉电资格。
+
 2026-11-25 [Authority durable migration fence](authority-migration-fence-20261125.md) 记录 target-side
 Authority 的版本化 bbolt fence、精确 stable cut 绑定、重启/新 term fail-closed 和显式 clear 语义。
 它只覆盖 Authority admission primitive 与本机回归；authenticated quiesce、native proof、跨节点生产切换

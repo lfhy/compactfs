@@ -22,6 +22,13 @@ Meta/Auth quiesce、native domain proof 或跨节点 rollout。见 [durable migr
 目标各节点的 durable HashiCorp state；已有 state 仍逐文件和静态成员摘要校验。该 guard 防止非空
 应用 cut 被错误接到全新多成员共识历史。见 [HashiCorp migration bootstrap](../../../docs/authority-hashicorp-migration-bootstrap-20261125.md)。
 
+2026-11-25 `MaterializeHashiCorpTargetState` 只把已经通过逐成员 inventory 的 HashiCorp state
+复制到新目录：每个成员独立 staging、文件/目录 fsync、逐目录 rename，复制前后重新校验源摘要。
+它不生成或转换 WAL、不启动节点，也不提供跨目录事务；部分发布由
+`QuarantineHashiCorpTargetState` 按成员校验后移入隔离目录。成员目录名使用 NodeID 的 SHA-256
+后缀，目标 manifest、identity、bootstrap marker 和 raft.db 仍由既有校验门禁约束。见
+[HashiCorp state materialization](../../../docs/authority-hashicorp-state-materialization-20261125.md)。
+
 2026-11-25 weighted 写成功路径移除一次重复的完整 `Authority.Status()` 快照：`ProposeInTerm`
 已经等待该 command 的本机 Apply，随后直接核对 engine leader/ready/error、原 term 和
 `activeTerm`。这只减少 map clone/状态锁读取，不改变 quorum、native Apply、RF3 或 Sync 确认边界；

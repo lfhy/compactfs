@@ -329,3 +329,6 @@ apply/bbolt/fsync/RF3 确认仍是主热点。HashiCorp 额外 journal/hash 读�
 2026-11-25 target manifest 仅在 fresh-bootstrap 例外存在时参与同一 migration manifest 绑定校验；它仍不生成 WAL/identity/bootstrap，2+ 成员目标、跨机切换和 rollback 未闭合。
 2026-11-25 current `7830a00` 的两套 netns gate 均 PASS（Authority 1.457s，Meta/Data 10.049s），但仍只属同机 Linux namespace；target-member durable materialization、跨物理机网络、掉电和正式生产切换没有因此闭合。
 2026-11-25 HashiCorp state inventory 只核对现有目录身份/marker/store/snapshot 摘要；没有 offline WAL/snapshot import、跨成员原子 cut 或 2+ fresh bootstrap 放行，真实三节点切换/rollback 仍未闭合。
+2026-11-25 已 materialized HashiCorp per-node state 现在可由 `MaterializeHashiCorpTargetState` 做离线 staging/copy，
+并由 `QuarantineHashiCorpTargetState` 回滚隔离；它只复制和重校验现有文件，不产生 weighted→HashiCorp WAL/snapshot 转换，
+每个目录独立 rename，部分发布和跨主机/掉电仍未闭合。2+ 成员生产切换仍要求真实目标节点状态、启动/选主和 operator fence。

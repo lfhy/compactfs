@@ -33,6 +33,8 @@ NodeID/地址/PeerNodeID/incarnation 和 TLS leaf fingerprint，并以 canonical
 
 `InspectHashiCorpTargetState`/`ValidateHashiCorpTargetState` 在 Authority 侧对已 materialized 的每个目标成员做只读 identity、静态 voter digest、completed bootstrap marker、`raft.db`、snapshot tree 和有界 SHA-256 inventory 校验；它不导入、修复或启动 HashiCorp Raft，2+ fresh bootstrap 仍由启动门禁拒绝。见 [target state inventory](../docs/authority-hashicorp-state-inventory-20261125.md)。
 
+`MaterializeHashiCorpTargetState` 可把已通过 inventory 的 per-node HashiCorp 状态复制到新的目标目录：逐成员 staging、文件/目录 fsync、源摘要复核和独立 rename；`QuarantineHashiCorpTargetState` 可在部分发布后逐成员校验并隔离。两者不生成/转换 WAL、不启动节点，也不宣称跨目录原子性或跨主机迁移资格。见 [state materialization](../docs/authority-hashicorp-state-materialization-20261125.md)。
+
 公开 `PlanAuthorityMigrationTo(directory, EngineID, now)` 固定当前 engine version 后复用同一
 stable-cut、engine marker 和 canonical manifest 规划门禁，内部 consensus 类型不暴露给 operator。
 
