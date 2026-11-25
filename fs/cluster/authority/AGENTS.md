@@ -22,6 +22,11 @@ Meta/Auth quiesce、native domain proof 或跨节点 rollout。见 [durable migr
 目标各节点的 durable HashiCorp state；已有 state 仍逐文件和静态成员摘要校验。该 guard 防止非空
 应用 cut 被错误接到全新多成员共识历史。见 [HashiCorp migration bootstrap](../../../docs/authority-hashicorp-migration-bootstrap-20261125.md)。
 
+2026-11-25 weighted 写成功路径移除一次重复的完整 `Authority.Status()` 快照：`ProposeInTerm`
+已经等待该 command 的本机 Apply，随后直接核对 engine leader/ready/error、原 term 和
+`activeTerm`。这只减少 map clone/状态锁读取，不改变 quorum、native Apply、RF3 或 Sync 确认边界；
+暂无端到端吞吐资格。见 [weighted post-proposal hot path](../../../docs/authority-weighted-postproposal-hotpath-20261125.md)。
+
 2026-11-25 HashiCorp migration bootstrap：`ExecuteAuthorityMigration` 产出的非空稳定
 `authority.db` 没有可复制的目标 Raft WAL；`StartHashiCorpRaft` 仅在目标 marker、canonical
 manifest、migration stamp 和 `Last==Committed==Applied` 完整匹配且 `<authority>/hashicorp/` 尚不存在时

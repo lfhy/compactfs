@@ -335,8 +335,16 @@ func (a *Authority) weightedTransact(ctx context.Context, domain string, prepare
 		r.activeTerm.Store(0)
 		return Result{}, errors.Join(ErrIndeterminate, authorityRaftError(err))
 	}
-	if !bootstrap && !a.Status().Active {
-		return Result{}, ErrIndeterminate
+	if !bootstrap {
+		// ProposeInTerm waits for this command's local Apply. Rechecking the
+		// engine and activation atomics preserves the same active-term proof
+		// without taking a full Authority status snapshot (which clones every
+		// domain watermark map and reads the Raft status a second time).
+		now := r.engine.Status()
+		if now.Role != "leader" || !now.Ready || now.Error != "" ||
+			now.Term != s.Term || r.activeTerm.Load() != now.Term {
+			return Result{}, ErrIndeterminate
+		}
 	}
 	return Result{e.Sequence, s.Epoch, s.Incarnation}, nil
 }

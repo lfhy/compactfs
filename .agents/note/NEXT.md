@@ -353,3 +353,4 @@ Meta/Auth stop/fence/start/confirm 命令演练重启续做，并把 proof/argv/
 post-proposal 完整性读取和 group commit 仍不改，后者必须先有确认证明再评估。
 2026-11-25 HashiCorp migration target 首次静态组 bootstrap 已实现并覆盖非空 cut/续写/半成品拒绝；下一步仍需接入 durable quiesce/read-only proof 和真实三目标迁移编排，不能把单目标启动测试当生产切换资格。
 2026-11-25 Auth 本地 quiesce proof 已接 weighted/HashiCorp/paired migration admin；下一步需要真实三节点 Auth/Meta 同一 migration ID 的 stop/fence/target-before-write executor 演练，或补跨节点网络隔离后的旧 writer fence 证据。不得把 Auth 本地 mutex proof 当跨成员一致性。
+2026-11-25 weighted post-proposal status 快路径已实现；下一步跑受影响包与全仓 gates，并以隔离 disk4 小 smoke 只核对无回归。正式 group commit 仍未实现，不能删 Sync 或副本确认。
