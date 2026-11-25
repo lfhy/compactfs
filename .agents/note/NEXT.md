@@ -1,3 +1,5 @@
+2026-11-25 placement Record 校验的 RF3 重复检查已去掉临时 seen map，合成校验约快 9% 但总分配未降；不能外推 placement/RF3 吞吐。下一步继续审查 region 路由与 Authority/Raft/bbolt/Sync 逐操作成本，保留 RF3 和持久确认边界。
+
 2026-11-25 Data Client 单入口 GET 直通已完成并通过 data 普通/race；本地 HTTP microbenchmark 只显示约 1–2% wall 和 8–10 alloc/op 改善，不升级为正式性能资格。下一步继续审查 placement/RF3 读路径和逐操作 Authority/Raft/bbolt/Sync 成本，任何批处理都必须保留确认即持久、quorum、native Sync 与 RF3。
 
 2026-11-25 source inventory digest 绑定修复已提交，普通/race、全仓 test/vet/build 均通过。下一步继续在 disk4

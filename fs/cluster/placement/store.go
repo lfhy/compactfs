@@ -734,12 +734,15 @@ func (s *Store) validateRecord(r Record) error {
 	if r.Version != 1 || chunk.ValidateHash(r.DataVolumeID) != nil || len(r.Replicas) != 0 && len(r.Replicas) != Replicas || r.Descriptor.Validate(s.cfg.MaxObjectBytes) != nil {
 		return clusterdata.ErrIntegrity
 	}
-	seen := make(map[string]bool, Replicas)
-	for _, replica := range r.Replicas {
-		if replica.NodeID == "" || replica.StorageIncarnation == "" || seen[replica.NodeID] {
+	for i, replica := range r.Replicas {
+		if replica.NodeID == "" || replica.StorageIncarnation == "" {
 			return clusterdata.ErrIntegrity
 		}
-		seen[replica.NodeID] = true
+		for _, previous := range r.Replicas[:i] {
+			if previous.NodeID == replica.NodeID {
+				return clusterdata.ErrIntegrity
+			}
+		}
 	}
 	return nil
 }
