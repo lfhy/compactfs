@@ -1,3 +1,5 @@
+2026-11-25 Migration fence CLI：`cmd/server/migration_fence.go` 注册 `cpfs server migration-fence fence|clear|status`，以 admin 身份经 `ControlEndpoint` 调用 `authority.migration.*`；fence 文件限制为 64 KiB 内普通非 symlink JSON，并在 CLI 侧递归拒绝重复 key、未知字段和尾随值。省略 `--server` 时使用身份 `meta_server`，`--gw` 只改变控制端点选择。命令不拥有服务生命周期或 native 迁移，不能外推跨机/掉电资格；详见 [`migration-fence-cli`](../docs/migration-fence-cli-20261125.md)。
+
 2026-11-25 Authority HashiCorp post-apply hot path：`RaftApplyResult.HeadHash` 绑定 serialized FSM 已持久化的
 command hash，proposal 成功路径省掉重复 `Status()`/bbolt read；quorum、native apply、watermark 和确认边界不变。
 暂无独立端到端性能资格，详见 [`authority-hashicorp-postapply-hotpath`](../docs/authority-hashicorp-postapply-hotpath-20261125.md)。

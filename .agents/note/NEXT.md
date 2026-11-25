@@ -1,3 +1,5 @@
+2026-11-25 migration-fence CLI 已提供严格 authenticated `fence|clear|status` 控制面；下一步仍是把 Meta/Auth 的 native/service drain evidence 绑定统一 migration ID，接入 operator-owned stop/fence/target-before-write executor，并在真实三节点环境演练。CLI 本身不提供生产切换、跨物理机或掉电证明。
+
 2026-11-25 HashiCorp proposal post-apply 快路径 `ddc1f5f` 已完成；weighted disk4 smoke A/B 仅证明无回归，不能外推 HashiCorp 性能。下一步继续 Meta/Auth 统一 stop/fence/target-before-write 与真实三节点迁移演练，或先补 Auth 不自锁的 native/service drain proof。不得删除 quorum、native Sync 或 RF3 确认边界。
 
 2026-11-25 Meta 与 Auth 现在都有 authenticated Authority fence 入口，但只有 Meta 绑定 Files.Quiesce evidence；下一步把两侧同一 migration ID 的 native/服务排空 proof 编入统一 operator executor，再做真实三节点演练。

@@ -1,3 +1,5 @@
+2026-11-25 `cpfs server migration-fence` 只封装 authenticated Authority RPC：它严格校验 operator fence JSON，并能在 Files 退休后访问 clear/status；它不停止服务、不执行 native/Authority 目录迁移、不证明旧 writer 已外部 fencing，也不覆盖跨物理机网络、宿主掉电或正式 HashiCorp 生产切换。统一 lifecycle executor 和真实三节点演练仍是未完成项。
+
 2026-11-25 HashiCorp post-proposal 重复 read 已由 FSM `HeadHash` proof 取代并提交 `ddc1f5f`；普通/race/整仓 test-vet-build 通过。默认 weighted disk4 smoke 前后 33 阶段均成功且无可辨识写类收益；HashiCorp 专属端到端性能仍无资格数字，逐操作 quorum/Raft、native Sync、RF3/backend 仍是主瓶颈。不能把本地 hot-path 删除写成正式吞吐资格。
 
 2026-11-25 Auth `authority.migration.*` 已接线并有 admin RPC 负控，但没有 Files.Quiesce 等价 drain；Auth fence 只证明本地 Authority/WAL/native watermark。完整 Meta/Auth target-before-write、旧 writer 外部 fence、跨物理机和掉电仍未闭合。

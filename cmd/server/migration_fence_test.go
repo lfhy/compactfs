@@ -1,0 +1,115 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/fs/cluster/authority"
+)
+
+func TestMigrationFenceCLIParsesActionsAndStrictFenceFile(t *testing.T) {
+	root := t.TempDir()
+	fencePath := filepath.Join(root, "fence.json")
+	if err := os.WriteFile(fencePath, []byte(`{"fence":{"format":"compactfs-authority-migration-fence","format_version":1,"migration_id":"11111111111111111111111111111111","authority_migration_id":"22222222222222222222222222222222","native_migration_id":"33333333333333333333333333333333","destination":{"engine":"hashicorp-raft","engine_version":1},"source":{"engine":"weighted-raft","engine_version":1,"cluster_id":"cluster","node_id":"meta","incarnation":"inc","epoch":1,"last":0,"committed":0,"applied":0}}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var c Command
+	if err := c.Init("migration-fence", "fence", "--config=", "--cluster-config", filepath.Join(root, "admin.json"), "--fence-file", fencePath, "--server", "http://127.0.0.1:1"); err != nil {
+		t.Fatal(err)
+	}
+	if c.migrationFence == nil || c.migrationFence.action != "fence" || c.migrationFence.fenceFile != fencePath {
+		t.Fatalf("unexpected fence command: %+v", c.migrationFence)
+	}
+	request, err := readMigrationFenceRequest(fencePath)
+	if err != nil || request.Fence.MigrationID == "" {
+		t.Fatalf("read fence request=%+v err=%v", request, err)
+	}
+	if _, err := readMigrationFenceRequest(filepath.Join(root, "bad.json")); err == nil {
+		t.Fatal("missing fence file accepted")
+	}
+	if err := os.WriteFile(filepath.Join(root, "trailing.json"), []byte(`{"fence":{}} {}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readMigrationFenceRequest(filepath.Join(root, "trailing.json")); err == nil {
+		t.Fatal("trailing JSON accepted")
+	}
+	if err := os.WriteFile(filepath.Join(root, "duplicate.json"), []byte(`{"fence":{},"fence":{}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readMigrationFenceRequest(filepath.Join(root, "duplicate.json")); err == nil {
+		t.Fatal("duplicate JSON key accepted")
+	}
+	var gatewayCommand Command
+	if err := gatewayCommand.Init("migration-fence", "status", "--config=", "--cluster-config", filepath.Join(root, "admin.json"), "--gw", "127.0.0.1:7420"); err != nil {
+		t.Fatal(err)
+	}
+	if gatewayCommand.migrationFence.server != "http://127.0.0.1:7420" {
+		t.Fatalf("gateway endpoint was not selected: %+v", gatewayCommand.migrationFence)
+	}
+	for _, action := range []string{"clear", "status"} {
+		var next Command
+		args := []string{"migration-fence", action, "--config=", "--cluster-config", filepath.Join(root, "admin.json"), "--server", "http://127.0.0.1:1"}
+		if action == "clear" {
+			args = append(args, "--migration-id", "11111111111111111111111111111111")
+		}
+		if err := next.Init(args...); err != nil {
+			t.Fatal(action, err)
+		}
+	}
+}
+
+func TestMigrationFenceCLISendsAuthenticatedAdminRPC(t *testing.T) {
+	const secret = "ssssssssssssssssssssssssssssssss"
+	var gotMethod string
+	var got authority.MigrationFenceRequest
+	rpc, err := cluster.NewRPCServer(cluster.RPCServerConfig{
+		ClusterID: "cluster", NodeID: "meta",
+		Keys: map[string]cluster.Identity{"ak": {Principal: "operator", SecretAccessKey: secret, Roles: []string{"admin"}}},
+		Handler: func(_ context.Context, _ cluster.Principal, method string, raw json.RawMessage) (any, error) {
+			gotMethod = method
+			if err := json.Unmarshal(raw, &got); err != nil {
+				return nil, err
+			}
+			return authority.MigrationAdminResult{Fence: &got.Fence, Status: authority.Status{ClusterID: "cluster"}}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rpc.Close(context.Background())
+	httpServer := httptest.NewServer(rpc)
+	defer httpServer.Close()
+	root := t.TempDir()
+	cfg := cluster.Config{Version: cluster.ProtocolVersion, Role: "admin", ClusterID: "cluster", Incarnation: "inc", MetaNodeID: "meta", MetaServer: httpServer.URL, AccessKeyID: "ak", SecretAccessKey: secret}
+	configPath := filepath.Join(root, "admin.json")
+	rawCfg, _ := json.Marshal(cfg)
+	if err := os.WriteFile(configPath, rawCfg, 0600); err != nil {
+		t.Fatal(err)
+	}
+	fencePath := filepath.Join(root, "fence.json")
+	fence := authority.MigrationFenceRequest{Fence: authority.MigrationFence{Format: "compactfs-authority-migration-fence", FormatVersion: 1, MigrationID: "11111111111111111111111111111111", AuthorityMigrationID: "22222222222222222222222222222222", NativeMigrationID: "33333333333333333333333333333333", Destination: authority.MigrationEngine{Engine: "hashicorp-raft", Version: 1}, Source: authority.MigrationCut{Engine: "weighted-raft", EngineVersion: 1, ClusterID: "cluster", NodeID: "meta", Incarnation: "inc", Epoch: 1}}}
+	encoded, _ := json.Marshal(fence)
+	if err := os.WriteFile(fencePath, encoded, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// An omitted --server must use MetaServer from the authenticated identity.
+	c := &migrationFenceCommand{action: "fence", config: configPath, fenceFile: fencePath, timeout: time.Second}
+	var output strings.Builder
+	if err := c.run(context.Background(), &output); err != nil {
+		t.Fatal(err)
+	}
+	if gotMethod != authority.MethodMigrationFence || got.Fence.MigrationID != fence.Fence.MigrationID {
+		t.Fatalf("method=%q request=%+v", gotMethod, got)
+	}
+	var result authority.MigrationAdminResult
+	if err := json.Unmarshal([]byte(output.String()), &result); err != nil || result.Fence == nil {
+		t.Fatalf("output=%q result=%+v err=%v", output.String(), result, err)
+	}
+}

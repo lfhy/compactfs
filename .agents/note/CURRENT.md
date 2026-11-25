@@ -1,3 +1,5 @@
+2026-11-25 `cmd/server migration-fence` CLI 已接入：admin 身份通过 `/v1/control` 调用 `authority.migration.fence|clear|status`，省略 `--server` 时使用 `meta_server`，`--gw` 可显式走 Gateway；fence JSON 有界、只接受单值并递归拒绝重复 key。CLI 只提供 authenticated control surface，不宣称停机、native 复制、跨物理机或掉电 rollout。
+
 2026-11-25 HashiCorp proposal post-apply 快路径已提交 `ddc1f5f`：`RaftApplyResult.HeadHash` 从 serialized FSM apply 返回已校验的持久 journal hash，`hashicorpTransact` 校验 sequence/index/term/head 后移除每次成功 proposal 的重复 `Authority.Status()` 与 bbolt read transaction；quorum、native Apply、FSM watermark 和确认边界不变。默认 weighted disk4 smoke 前后 33 阶段均成功、0 failure、owned 进程清零，write/append/randomwrite 差异在单轮噪声内；没有 HashiCorp 专属端到端性能资格。详见 [`authority-hashicorp-postapply-hotpath`](../../docs/authority-hashicorp-postapply-hotpath-20261125.md)。
 
 2026-11-25 Auth control path 已接 admin-only `authority.migration.fence|clear|status`：当前 snapshot 重新认证，physical/meta/client 拒绝，weighted/paired command wrappers 转交 Authority handler；fence 通过 quorum barrier+Auth native watermark recheck，clear/status 在 fence 后仍可达。Auth 无 Files.Quiesce，响应仍是 Authority/native diagnostic，不是完整 Meta/Auth target proof。
