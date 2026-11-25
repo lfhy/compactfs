@@ -65,6 +65,21 @@ func TestMigrationFenceCLIParsesActionsAndStrictFenceFile(t *testing.T) {
 	}
 }
 
+func TestMigrationFenceRejectsFinalSymlink(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "target.json")
+	link := filepath.Join(root, "fence.json")
+	if err := os.WriteFile(target, []byte(`{"fence":{}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlink unsupported: %v", err)
+	}
+	if _, err := readMigrationFenceRequest(link); err == nil {
+		t.Fatal("final symlink was accepted")
+	}
+}
+
 func TestMigrationFenceCLISendsAuthenticatedAdminRPC(t *testing.T) {
 	const secret = "ssssssssssssssssssssssssssssssss"
 	var gotMethod string

@@ -1,3 +1,5 @@
+2026-11-26 Added [migration fence file FD binding](migration-fence-file-fd-binding-20261126.md): the server fence command now decodes a bounded descriptor-bound input, preserving strict JSON checks. This is local input hardening only; it does not create drain/fencing, cross-directory, cross-host, or power-loss evidence.
+
 2026-11-26 Added [HashiCorp target-state map FD binding](migration-target-state-map-fd-binding-20261126.md): server rollout and target-state CLI map files now use bounded descriptor-bound reads, with Linux final-symlink rejection and portable fallback. This is local operator-input hardening only; it does not add drain/fence, cross-directory, cross-host, or power-loss evidence.
 
 2026-11-26 Added [HashiCorp target-state lifecycle rehearsal](authority-hashicorp-target-rehearsal-20261126.md): opt-in disk2/disk4 real three-member mTLS materialize/restart/leader-kill/replacement/quarantine run. It is same-host lifecycle evidence only; cross-host, power-loss, native/WAL conversion, and production default-engine cutover remain open.

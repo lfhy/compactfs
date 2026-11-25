@@ -1,5 +1,7 @@
 # codemap：当前实现的维护地图
 
+2026-11-26 `architecture.md` now records stable-FD binding for the server migration fence JSON input; the change remains local input hardening.
+
 2026-11-26 `architecture.md` now records stable-FD binding for the server HashiCorp target-state directory map; this is local input hardening and does not expand lifecycle or cross-host evidence.
 
 2026-11-26 `architecture.md` now records the opt-in HashiCorp target-state lifecycle rehearsal and the shared Authority-generation meaning of target `incarnation`; the run remains same-host evidence only.

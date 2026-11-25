@@ -1,3 +1,5 @@
+2026-11-26 `migration-fence --fence-file` 复用 bounded stable-FD reader：Linux `O_NOFOLLOW|O_NONBLOCK` 后复核 regular/尺寸，非 Linux 保留最终 symlink 前置拒绝；严格 JSON/duplicate/trailing 校验不变。该步只绑定本机 fence 输入，不证明 operator drain、跨节点 fencing、跨目录、跨物理机或掉电；详见 [fence file FD binding](../../docs/migration-fence-file-fd-binding-20261126.md)。
+
 2026-11-26 `migration-rollout` 与 `migration-target-state` 的 NodeID→state-directory map loader 现在使用 bounded stable-FD reader：Linux `O_NOFOLLOW|O_NONBLOCK` 后复核 regular/尺寸，非 Linux 保留最终 symlink 前置拒绝；canonical/duplicate/trailing JSON 语义不变。该步只绑定本机 operator 输入，不证明服务 drain/fence、跨目录、跨物理机或掉电；详见 [map FD binding](../../docs/migration-target-state-map-fd-binding-20261126.md)。
 
 2026-11-25 新增离线 `migration-target-state transfer|rollback` operator CLI：它读取

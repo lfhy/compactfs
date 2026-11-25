@@ -155,14 +155,7 @@ func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error
 func readMigrationFenceRequest(path string) (authority.MigrationFenceRequest, error) {
 	var request authority.MigrationFenceRequest
 	path = conf.ExpandUser(path)
-	info, err := os.Lstat(path)
-	if err != nil {
-		return request, err
-	}
-	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() <= 0 || info.Size() > migrationFenceRequestMaxBytes {
-		return request, errors.New("migration fence file must be a bounded regular non-symlink file")
-	}
-	raw, err := os.ReadFile(path)
+	raw, err := readServerBoundedRegularFile(path, migrationFenceRequestMaxBytes, "migration fence file must be a bounded regular non-symlink file")
 	if err != nil {
 		return request, err
 	}

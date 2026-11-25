@@ -11,6 +11,10 @@ The opt-in Linux target-state rehearsal (`COMPACTFS_AUTHORITY_TARGET_REHEARSAL_R
 duplicate key 和 trailing data 校验仍在 fd 读取的字节上执行。该边界只保护本机 operator 输入，不扩大为服务 drain/fence、
 跨目录事务、跨物理机网络或掉电恢复；详见 [map FD binding](../docs/migration-target-state-map-fd-binding-20261126.md)。
 
+`cmd/server migration-fence fence` 使用同一稳定读取器绑定 `--fence-file` 的最终文件，再执行严格 JSON、重复 key、
+未知字段和尾随值检查。它只保护发送前的本机输入，不改变 Authority fence RPC 或生命周期，也不提供跨节点 drain/fence、
+跨目录、跨物理机或掉电证据；详见 [fence file FD binding](../docs/migration-fence-file-fd-binding-20261126.md)。
+
 `cmd/server migration-target-state transfer|rollback` 是 Authority target-state wrapper 的离线 operator
 入口。它要求 canonical manifest/inventory 与 bounded canonical NodeID→state-directory maps，逐成员调用
 materialize 或 quarantine 并发布/保留 inventory；CLI 不拥有服务生命周期，不执行 writer fence、native/WAL

@@ -1,3 +1,5 @@
+2026-11-26 migration-fence input now binds its final file descriptor locally; file content semantics, operator drain, cross-node writer fencing, cross-directory publication, cross-host networking and power-loss recovery remain unproven.
+
 2026-11-26 server target-state directory map reads now bind the final file descriptor locally; parent-directory replacement, input semantics, operator drain/fence, cross-directory publication, cross-host networking and power-loss recovery remain unproven.
 
 2026-11-26 rollout rollback now requires a matching post-run target inventory digest when opened HashiCorp state differs from the pre-start transfer record; the separate `.rollback` inventory preserves both records. Operator proof still owns zero writes/target fencing, and cross-host, power-loss, native/WAL conversion, and production cutover remain open.
