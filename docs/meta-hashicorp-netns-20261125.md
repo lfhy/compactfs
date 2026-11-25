@@ -32,7 +32,20 @@ support. Its evidence is still one host's kernel network stack: it does not
 prove cross-physical-host routing, switch failure, host firewall behavior,
 power loss, or production HashiCorp migration/rollback.
 
-The same gate was rerun from current `9694af8` after the migration bundle and
-benchmark-tool commits, using the command above; it passed in 14.05 seconds.
-The rerun again created its own disk4 work root and left no claim beyond the
-same-host namespace boundary.
+The same gate was rerun from current `255a17c` after the weighted
+post-proposal hot-path change, using the command above; it passed in 12.89
+seconds. The rerun again created its own disk4 work root and left no claim
+beyond the same-host namespace boundary.
+
+The Authority-only netns gate was also rerun from `5cccb9d`:
+
+```bash
+COMPACTFS_AUTHORITY_NETNS=1 CGO_ENABLED=0 GOWORK=off \
+go test ./fs/cluster/authority \
+  -run '^TestAuthorityHashiCorpNetNSMajorityIsolation$' -count=1 -v
+```
+
+It passed in 1.397 seconds on the preceding clean `5cccb9d` source. A
+`CGO_ENABLED=1` race run of the same gate passed in 2.516 seconds. Both tests
+clean up their owned namespaces and bridge; these results remain same-host
+Linux evidence only.

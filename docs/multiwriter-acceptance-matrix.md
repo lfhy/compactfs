@@ -6,8 +6,9 @@
 切换可执行且可重启续做，但不等于生产 HashiCorp 切换；真实三节点跨物理机、服务 fence/quiesce、配置发布、
 跨目录原子性和掉电证据仍未闭合。
 
-2026-11-25 `TestMetaHashiCorpNetworkIsolationNetNS` 在当前 HEAD `9694af8` 复跑通过（14.05s）：
+2026-11-25 `TestMetaHashiCorpNetworkIsolationNetNS` 在当前 HEAD `255a17c` 复跑通过（12.89s）：
 真实三 Meta/三 Data 产品进程、bridge/veth 隔离、少数派拒写、替代选主和同 state 追赶均重现；
+Authority-only `TestAuthorityHashiCorpNetNSMajorityIsolation` 在此前 clean `5cccb9d` 通过（1.397s，race 2.516s）。
 证据仍只属于同机 Linux network namespace，不升级跨物理机、掉电或生产迁移资格。
 
 2026-11-25 当前 HEAD `9694af8` 完成真实 2×(1k,10k) old/current c=1 短矩阵：生产者
