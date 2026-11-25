@@ -320,3 +320,4 @@ apply/bbolt/fsync/RF3 确认仍是主热点。HashiCorp 额外 journal/hash 读�
 2026-11-25 weighted post-proposal 快路径只去掉成功后的重复 `Status()` map clone；短矩阵的主要慢点仍是逐操作 RF3/Meta mapping/Authority quorum/native Sync，10k 长跑未完成且失败报告保留，不能把本步写成吞吐 PASS。
 2026-11-25 detached 5cccb9d old/current 短矩阵尝试在 10k 前中止，保留失败 report 和 SHA；current 1k c=1 约 123.6s，未形成 formal qualification。逐操作 `File.Sync(true)`、RF3 receipt、Meta mapping、Authority quorum/native confirmation 仍是慢点，不能通过删 Sync/副本伪造优化。
 2026-11-25 `transactStatus` 只减少 proposal 前的本机 map clone；逐操作 RF3/Meta/Authority/native Sync 仍是主要慢点，未取得独立端到端性能收益数字。
+2026-11-25 `HashiCorpTargetManifest` 只描述目标成员身份和 TLS fingerprint；executor 仍不生成逐节点 Raft WAL/identity/bootstrap，非空多成员启动继续拒绝。真实三节点 target-before-write、跨机切换和 rollback 未闭合。

@@ -1,0 +1,250 @@
+package authority
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"time"
+
+	"github.com/lfhy/compactfs/utils"
+)
+
+const (
+	hashicorpTargetManifestFormat   = "compactfs-hashicorp-target"
+	hashicorpTargetManifestVersion  = uint32(1)
+	hashicorpTargetManifestFile     = "hashicorp-target.json"
+	maxHashicorpTargetManifestBytes = int64(128 << 10)
+)
+
+// HashiCorpTargetMember records one physical target identity. The certificate
+// fingerprint is the lowercase SHA-256 digest of the member's leaf DER
+// certificate, matching hashicorpraft.SecureTransport pins.
+type HashiCorpTargetMember struct {
+	NodeID                 string `json:"node_id"`
+	Address                string `json:"address"`
+	PeerNodeID             string `json:"peer_node_id"`
+	Incarnation            string `json:"incarnation"`
+	Epoch                  uint64 `json:"epoch"`
+	CertificateFingerprint string `json:"certificate_fingerprint"`
+}
+
+// HashiCorpTargetManifest is a versioned, canonical description of the target
+// static group for one Authority migration. It is configuration evidence only:
+// it does not contain Raft WAL, bootstrap markers, or application history and
+// therefore cannot by itself authorize a non-empty multi-member startup.
+type HashiCorpTargetManifest struct {
+	Format        string                  `json:"format"`
+	FormatVersion uint32                  `json:"format_version"`
+	MigrationID   string                  `json:"migration_id"`
+	ClusterID     string                  `json:"cluster_id"`
+	GroupID       string                  `json:"group_id"`
+	Generation    uint64                  `json:"generation"`
+	Epoch         uint64                  `json:"epoch"`
+	Members       []HashiCorpTargetMember `json:"members"`
+	TargetDigest  string                  `json:"target_digest"`
+	CreatedAt     string                  `json:"created_at"`
+}
+
+// HashiCorpTargetManifestPath returns the reserved target-manifest location
+// under an Authority directory.
+func HashiCorpTargetManifestPath(directory string) string {
+	return filepath.Join(directory, hashicorpTargetManifestFile)
+}
+
+// ValidateHashiCorpTargetManifest validates the closed schema, member
+// uniqueness/order and target digest. It deliberately does not inspect or
+// create any Raft state.
+func ValidateHashiCorpTargetManifest(manifest HashiCorpTargetManifest) error {
+	if manifest.Format != hashicorpTargetManifestFormat || manifest.FormatVersion != hashicorpTargetManifestVersion {
+		return fmt.Errorf("%w: unsupported HashiCorp target manifest", ErrMigrationMismatch)
+	}
+	if !migrationIDPattern.MatchString(manifest.MigrationID) {
+		return fmt.Errorf("%w: invalid target migration id %q", ErrMigrationMismatch, manifest.MigrationID)
+	}
+	if manifest.ClusterID == "" || manifest.GroupID == "" || manifest.Generation == 0 || manifest.Epoch == 0 {
+		return fmt.Errorf("%w: incomplete HashiCorp target identity", ErrMigrationMismatch)
+	}
+	if len(manifest.Members) == 0 {
+		return fmt.Errorf("%w: HashiCorp target has no static members", ErrMigrationMismatch)
+	}
+	previous := ""
+	seenNode, seenAddress, seenPeer, seenIncarnation := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for _, member := range manifest.Members {
+		if member.NodeID == "" || member.Address == "" || member.PeerNodeID == "" || member.Incarnation == "" || member.Epoch != manifest.Epoch || !isLowerHex(member.CertificateFingerprint, 64) {
+			return fmt.Errorf("%w: invalid HashiCorp target member %q", ErrMigrationMismatch, member.NodeID)
+		}
+		if previous != "" && member.NodeID <= previous {
+			return fmt.Errorf("%w: target members must be sorted by node_id", ErrMigrationMismatch)
+		}
+		if seenNode[member.NodeID] || seenAddress[member.Address] || seenPeer[member.PeerNodeID] || seenIncarnation[member.Incarnation] {
+			return fmt.Errorf("%w: duplicate HashiCorp target member identity", ErrMigrationMismatch)
+		}
+		seenNode[member.NodeID], seenAddress[member.Address] = true, true
+		seenPeer[member.PeerNodeID], seenIncarnation[member.Incarnation] = true, true
+		previous = member.NodeID
+	}
+	if !isLowerHex(manifest.TargetDigest, 64) {
+		return fmt.Errorf("%w: invalid HashiCorp target digest", ErrMigrationMismatch)
+	}
+	digest, err := hashicorpTargetDigest(manifest)
+	if err != nil {
+		return err
+	}
+	if manifest.TargetDigest != digest {
+		return fmt.Errorf("%w: HashiCorp target digest does not cover members", ErrMigrationMismatch)
+	}
+	created, err := time.Parse(time.RFC3339, manifest.CreatedAt)
+	if err != nil || created.UTC().Format(time.RFC3339) != manifest.CreatedAt {
+		return fmt.Errorf("%w: invalid target created_at", ErrMigrationMismatch)
+	}
+	return nil
+}
+
+// ValidateHashiCorpTargetManifestForAuthority binds target identities to the
+// published Authority migration cut. It still does not prove that target Raft
+// WAL or per-node bootstrap state exists.
+func ValidateHashiCorpTargetManifestForAuthority(target HashiCorpTargetManifest, authority AuthorityMigrationManifest) error {
+	if err := authority.validate(); err != nil {
+		return err
+	}
+	if authority.destinationEngine() != hashicorpConsensusEngine {
+		return fmt.Errorf("%w: target manifest requires HashiCorp destination", ErrMigrationMismatch)
+	}
+	if err := ValidateHashiCorpTargetManifest(target); err != nil {
+		return err
+	}
+	if target.MigrationID != authority.MigrationID || target.ClusterID != authority.Source.ClusterID || target.Epoch != authority.Source.Epoch {
+		return fmt.Errorf("%w: HashiCorp target identity is not bound to Authority migration", ErrMigrationMismatch)
+	}
+	return nil
+}
+
+func hashicorpTargetDigest(manifest HashiCorpTargetManifest) (string, error) {
+	type identity struct {
+		ClusterID  string                  `json:"cluster_id"`
+		GroupID    string                  `json:"group_id"`
+		Generation uint64                  `json:"generation"`
+		Epoch      uint64                  `json:"epoch"`
+		Members    []HashiCorpTargetMember `json:"members"`
+	}
+	raw, err := json.Marshal(identity{manifest.ClusterID, manifest.GroupID, manifest.Generation, manifest.Epoch, manifest.Members})
+	if err != nil {
+		return "", fmt.Errorf("%w: encode target identity: %v", ErrMigrationMismatch, err)
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// NewHashiCorpTargetManifest builds a canonical target manifest from the
+// operator-provided node identities. It does not write files or materialize
+// consensus state.
+func NewHashiCorpTargetManifest(authority AuthorityMigrationManifest, clusterID, groupID string, generation, epoch uint64, members []HashiCorpTargetMember, now time.Time) (HashiCorpTargetManifest, error) {
+	manifest := HashiCorpTargetManifest{
+		Format: hashicorpTargetManifestFormat, FormatVersion: hashicorpTargetManifestVersion,
+		MigrationID: authority.MigrationID, ClusterID: clusterID, GroupID: groupID,
+		Generation: generation, Epoch: epoch, Members: append([]HashiCorpTargetMember(nil), members...),
+		CreatedAt: now.UTC().Format(time.RFC3339),
+	}
+	sort.Slice(manifest.Members, func(i, j int) bool { return manifest.Members[i].NodeID < manifest.Members[j].NodeID })
+	digest, err := hashicorpTargetDigest(manifest)
+	if err != nil {
+		return HashiCorpTargetManifest{}, err
+	}
+	manifest.TargetDigest = digest
+	if err := ValidateHashiCorpTargetManifestForAuthority(manifest, authority); err != nil {
+		return HashiCorpTargetManifest{}, err
+	}
+	return manifest, nil
+}
+
+// PublishHashiCorpTargetManifest atomically publishes a target manifest with
+// file and directory fsync. Re-publishing the same identity is idempotent;
+// replacing it with another target is rejected.
+func PublishHashiCorpTargetManifest(path string, manifest HashiCorpTargetManifest) error {
+	if err := ValidateHashiCorpTargetManifest(manifest); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		return err
+	}
+	if info, statErr := os.Lstat(path); statErr == nil {
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: target manifest is not a regular file", ErrMigrationMismatch)
+		}
+		got, err := LoadHashiCorpTargetManifest(path)
+		if err != nil || got.TargetDigest != manifest.TargetDigest || got.MigrationID != manifest.MigrationID {
+			return fmt.Errorf("%w: target manifest already has another identity", ErrMigrationMismatch)
+		}
+		return nil
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return statErr
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".hashicorp-target-manifest-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(0600); err == nil {
+		_, err = tmp.Write(raw)
+	}
+	if err == nil {
+		err = tmp.Sync()
+	}
+	err = errors.Join(err, tmp.Close())
+	if err != nil {
+		return err
+	}
+	if err := os.Link(tmpName, path); err != nil {
+		return fmt.Errorf("%w: publish HashiCorp target manifest: %v", ErrMigrationMismatch, err)
+	}
+	return utils.SyncDir(filepath.Dir(path))
+}
+
+// LoadHashiCorpTargetManifest reads and strictly validates a canonical target
+// manifest. Symlinks, duplicate fields, unknown fields and trailing values are
+// rejected.
+func LoadHashiCorpTargetManifest(path string) (HashiCorpTargetManifest, error) {
+	var manifest HashiCorpTargetManifest
+	info, err := os.Lstat(path)
+	if err != nil {
+		return manifest, err
+	}
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() <= 0 || info.Size() > maxHashicorpTargetManifestBytes {
+		return manifest, fmt.Errorf("%w: invalid HashiCorp target manifest file", ErrMigrationMismatch)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return manifest, err
+	}
+	if err := rejectDuplicateJSONKeys(raw); err != nil {
+		return manifest, fmt.Errorf("%w: %v", ErrMigrationMismatch, err)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&manifest); err != nil {
+		return manifest, fmt.Errorf("%w: decode HashiCorp target manifest: %v", ErrMigrationMismatch, err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return manifest, fmt.Errorf("%w: trailing HashiCorp target manifest data", ErrMigrationMismatch)
+	}
+	canonical, err := json.Marshal(manifest)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return manifest, fmt.Errorf("%w: HashiCorp target manifest is not canonical JSON", ErrMigrationMismatch)
+	}
+	if err := ValidateHashiCorpTargetManifest(manifest); err != nil {
+		return manifest, err
+	}
+	return manifest, nil
+}

@@ -25,6 +25,10 @@ HashiCorp `StartHashiCorpRaft` 在上游 Raft 打开前按 committed journal 和
 
 Authority 目录的共识引擎切换由 canonical `authority-migration.json` 门禁：清单绑定源 marker、稳定 cut（含 head hash）、cut digest 与目的 engine，数据库还必须带 `authority-migration-v1/applied` stamp；没有清单返回 `ErrMigrationRequired`，数据库未转换返回 `ErrMigrationPending`，cut/stamp 不符返回 `ErrMigrationMismatch`，满足后才原子替换 `authority-engine.json`。Plan/Execute、目标校验和 engine gate 均拒绝 `Pending` 或 `Last!=Committed!=Applied` 的不稳定 cut。HashiCorp runtime 可作为目的 engine 打开独立 `hashicorp/` 状态；`ExecuteAuthorityMigration` 以独立 destination staging 生成 authority DB/stamp，fresh bootstrap 仅允许 singleton static group，2+ 成员必须先有逐成员 durable target state；`RollbackAuthorityMigration` 保留原目录并 quarantine destination，但两者不自动复制 native domain 或 weighted `raft/` journal，回归测试固定 sibling native files 原样保留。Linux 下另有显式 opt-in 的 netns/veth 多数派测试，默认不启用且只证明同机隔离。见[迁移清单](../docs/authority-migration-manifest-20261124.md)。
 
+HashiCorp target-member manifest 是与 Authority migration ID 绑定的版本化静态成员/身份描述，包含 cluster/group/generation/epoch、
+NodeID/地址/PeerNodeID/incarnation 和 TLS leaf fingerprint，并以 canonical digest 固定成员集合；它是 operator materialization
+的输入，不能替代每节点 durable Raft WAL、bootstrap marker、snapshot 或应用历史。见 [target manifest](../docs/authority-hashicorp-target-manifest-20261125.md)。
+
 公开 `PlanAuthorityMigrationTo(directory, EngineID, now)` 固定当前 engine version 后复用同一
 stable-cut、engine marker 和 canonical manifest 规划门禁，内部 consensus 类型不暴露给 operator。
 
