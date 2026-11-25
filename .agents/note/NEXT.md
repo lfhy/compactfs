@@ -1,3 +1,5 @@
+2026-11-25 fence native watermark recheck 已完成；下一步接 Meta admin RPC 的 Files.Quiesce evidence 与 Authority pre-fence proof，Auth 侧仍需独立 drain/接线设计。
+
 2026-11-25 fence quorum barrier 修复已完成；下一步继续 Meta authenticated quiesce 接线，返回 Files local proof 与 Authority pre-fence cut，不能把本地 barrier 当跨节点证据。
 
 2026-11-25 下一步把 `Files.QuiesceProof` 作为 Meta authenticated migration fence RPC 的本地 evidence，与 Authority pre-fence stable status、DomainApplied 和 native migration IDs 一起返回；保留明确的同机/本地边界，再做真实三节点演练。

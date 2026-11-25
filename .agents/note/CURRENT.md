@@ -1,3 +1,5 @@
+2026-11-25 migration fence 安装/清除在 quorum read barrier 后增加已注册 native watermark recheck；不一致返回 `ErrDiverged`，不改变安装前状态，清除失败继续保持 fence。该检查仍是本进程 Authority/native callback 观察，不是其他成员或跨机 snapshot 证明。
+
 2026-11-25 durable fence 安装路径进一步收紧：`InstallMigrationFence` 与 `ClearMigrationFence` 都先执行 weighted/HashiCorp 当前 term quorum read barrier，再复核 stable cut，隔离旧 leader 不能仅凭本地 Status 写入 fence；普通 Authority/admin focused 回归通过。
 
 2026-11-25 Files `Server.QuiesceProof()` 已补齐 callback-scoped 本地排空证明：遍历 default 与 namespace children，要求 barrier 已安装、`mutationOps==0` 且未关闭，返回版本化 namespace/metadata-instance。它只证明当前进程的 Quiesce flush 边界，尚未绑定 Authority stable cut、native watermark 或跨节点 rollout。见 [Files local quiesce proof](../../docs/files-quiesce-proof-20261125.md)。

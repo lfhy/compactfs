@@ -1,3 +1,5 @@
+2026-11-25 fence 现在绑定 quorum barrier 加本地 registered native watermarks，但 Auth 尚无等价 Files.Quiesce/drain admin path，Meta-only proof 不能升级为 Meta/Auth 全套生产切换。
+
 2026-11-25 durable fence 安装/清除现均要求当前 term quorum read barrier，但仍只覆盖 Authority 本身；native domain、其他成员、旧 writer 外部 fence、跨物理机和掉电资格仍未闭合。
 
 2026-11-25 Files 已能在 Quiesce callback 内报告本地所有 namespace mutation 已排空，但该观察不能证明其他 Meta/Auth 成员、旧 writer 外部 fence、跨物理机网络或掉电；authenticated handler 仍需绑定 durable Authority fence 与独立 native proof。

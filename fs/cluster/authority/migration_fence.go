@@ -147,6 +147,13 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 	if !migrationFenceForCut(fence, status) {
 		return fmt.Errorf("%w: fence source cut changed during quorum barrier", ErrMigrationMismatch)
 	}
+	if err := a.validateMigrationWatermarks(ctx); err != nil {
+		return err
+	}
+	status = a.Status()
+	if !migrationFenceForCut(fence, status) {
+		return fmt.Errorf("%w: fence source cut changed during native watermark validation", ErrMigrationMismatch)
+	}
 
 	// Retire dynamic activation before publishing the durable record so a
 	// concurrent status sample cannot observe an active runtime after the fence
@@ -227,6 +234,9 @@ func (a *Authority) migrationFenceClearBarrier(ctx context.Context) (Status, err
 	if err := a.migrationFenceQuorumBarrier(ctx); err != nil {
 		return Status{}, err
 	}
+	if err := a.validateMigrationWatermarks(ctx); err != nil {
+		return Status{}, err
+	}
 	status := a.Status()
 	if status.Role != Leader {
 		return Status{}, ErrNotLeader
@@ -235,6 +245,18 @@ func (a *Authority) migrationFenceClearBarrier(ctx context.Context) (Status, err
 		return Status{}, ErrNotReady
 	}
 	return status, nil
+}
+
+func (a *Authority) validateMigrationWatermarks(ctx context.Context) error {
+	check, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+	defer stop()
+	a.raftApplyMu.Lock()
+	err := a.validateWatermarks(check)
+	a.raftApplyMu.Unlock()
+	if err != nil {
+		return errors.Join(ErrDiverged, fmt.Errorf("validate migration native watermarks: %w", err))
+	}
+	return nil
 }
 
 func (a *Authority) migrationFenceQuorumBarrier(ctx context.Context) error {

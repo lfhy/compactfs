@@ -4,8 +4,9 @@
 `InstallMigrationFence`/`ClearMigrationFence`。fence 绑定 migration IDs、目标 engine 和稳定 source cut；安装
 先执行当前 term 的 quorum read barrier，再
 与 inactive state 同一 bbolt transaction 持久化，weighted/HashiCorp activation 在每个 term 的 callback 前后
-检查 fence，重启不会自动重新开放 `Check`、`ViewBarrier` 或写入。只有 exact migration ID 加 quorum read
-barrier 才能 clear；无 TTL/进程重启旁路。它是 target-side Authority primitive，尚未接 authenticated
+检查 fence，重启不会自动重新开放 `Check`、`ViewBarrier` 或写入。quorum read barrier 后还会复核已注册
+native watermark；只有 exact migration ID 加同样 barrier 才能 clear；无 TTL/进程重启旁路。它是 target-side
+Authority primitive，尚未接 authenticated
 Meta/Auth quiesce、native domain proof 或跨节点 rollout。见 [durable migration fence](../../../docs/authority-migration-fence-20261125.md)。
 
 2026-11-25 HashiCorp migration bootstrap：`ExecuteAuthorityMigration` 产出的非空稳定

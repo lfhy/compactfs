@@ -13,6 +13,11 @@ same canonical record is idempotent; a different record is rejected. `Check`, `V
 return `ErrMigrationFenced` while it is present. Weighted and HashiCorp activation loops recheck the durable record
 before and after their activation callback, so a new term or process restart cannot reopen admission automatically.
 
+After the quorum barrier, install and clear also re-read every registered native-domain watermark under the apply
+serialization lock. A mismatch returns `ErrDiverged` and leaves the fence state unchanged (or remains fenced during
+clear). This binds the local Authority journal watermarks to the native callbacks that the process registered, while
+remaining a local check rather than evidence from other members or a cross-host native snapshot.
+
 `ClearMigrationFence` requires the exact migration ID and a fresh leader/read barrier. It verifies that the bound
 source cut did not change, removes only the fence record, and lets normal term activation run again. There is no TTL,
 lease expiry, process-restart bypass, or implicit clear. The additive bucket is compatible with older volumes because
