@@ -1,3 +1,10 @@
+2026-11-25 只读审查 `/root/compactfs-authority-engine2`：worktree clean，分支 `feat/authority-hashicorp-engine`，HEAD
+`7dd4e39`，包含 HashiCorp Authority runtime 文档/实现历史但无未提交接线；未 cherry-pick、未修改该 worktree。
+
+2026-11-25 current `87de481` 在 durable target-state rollout 接线后复跑真实 netns/veth：Authority-only 三节点
+1.45s，三 Meta/三 Data product 10.03s，纯 Go、disk4 隔离根，owned namespace/bridge/process 清理完成。结果只
+绑定同机 Linux 多数派/少数派/替代选主/追赶，不覆盖 target-state transfer、跨物理机网络、掉电或生产切换。
+
 2026-11-25 本步已提交：durable `MigrationRollout` 接入 HashiCorp source inventory/map。它在 `starting` intent
 落盘、旧服务 stop/fence 后调用 `ExecuteHashiCorpTargetStateMigration`，复核三成员 destination inventory 后才
 start；rollback proof 后调用 target-state quarantine，再处理 Authority/native rollback。隔离测试覆盖 start 中途

@@ -21,6 +21,10 @@ network namespace，通过 bridge/veth 进行 mTLS HashiCorp 选主、单 follow
 丢多数派、旧 leader 替代与同 state 重开追赶。Data 广播使用 bridge 地址，保证 Meta namespace
 内的健康/heartbeat 回连是真实可达路径；证据仍限同机内核网络，不扩展为跨物理机或掉电资格。
 
+2026-11-25 current `87de481` 在 durable target-state rollout 接线后重跑该 product netns gate 10.03s；Authority-only
+对应 gate 1.45s。两次均使用 disk4 隔离根和纯 Go 构建，owned namespace/bridge/process 清理完成；只重绑同机 Linux
+网络证据，不证明 target-state transfer、跨物理机、掉电或生产迁移。
+
 `server migration-rollout step|rollback` 是 HashiCorp/native 切换的 operator CLI：它只组装
 `cmd/cluster.MigrationRollout`，从 CLI 或 `[cluster.migration_rollout]` TOML 读取 state、两套
 Authority/native 目录、quarantine、目标 engine/version 与五个 JSON direct argv，HashiCorp 目标另读取

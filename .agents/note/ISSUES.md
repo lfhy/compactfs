@@ -1,3 +1,10 @@
+2026-11-25 engine2 worktree 只读审查结果：`feat/authority-hashicorp-engine` clean at `7dd4e39`，其 HashiCorp
+runtime 分支尚未包含当前 target-state transfer/rollout 接线；保持隔离，不 cherry-pick 半成品。
+
+2026-11-25 current `87de481` 的 Authority-only/product netns/veth 复跑通过 1.45s/10.03s，但证据仍限同一宿主机
+Linux namespace/bridge；target-state transfer 与 native/service 统一 drain 未在该 gate 中执行，跨物理机、掉电和
+正式生产切换仍未闭合。
+
 2026-11-25 durable rollout 现在可在 stop/fence 后 transfer 已 materialized 的 HashiCorp 三成员 state，并在
 rollback proof 后 quarantine target members；操作通过同一 rollout state 重试，但逐成员 rename 仍无跨目录事务。
 它尚未证明 Meta/Auth/native 统一 drain、跨物理机网络、掉电或完整生产切换，source inventory 也不等于 WAL 转换。

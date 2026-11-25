@@ -1,5 +1,15 @@
 # Meta HashiCorp product netns/veth gate
 
+The current `87de481` source and `bin/compactfs` (SHA-256
+`207e35e138bae2f44a1013d1348f7a8152b71882a5ec641ebd17410f008a10cb`) were
+rerun after the durable target-state rollout wiring. The Authority-only gate
+passed in 1.45 seconds, and the full three-Meta/three-Data product gate passed
+in 10.03 seconds with `CGO_ENABLED=0`. The product root
+`/srv/compactfs-xfs/disk4/compactfs-hashicorp-netns-3854031455` and owned
+namespaces/processes were removed after the run. This only revalidates the
+same-host Linux network boundary; target-state migration, cross-physical-host
+networking, power loss, and production cutover remain outside this evidence.
+
 The current `7ae727a` product gate was rerun after the RPC frame-size change.
 Three Meta and three Data processes passed leader election, one-follower
 majority commit, two-follower minority rejection, replacement election and

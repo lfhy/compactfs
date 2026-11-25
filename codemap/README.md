@@ -37,6 +37,9 @@ command hash，proposal 成功路径省掉重复 `Status()`/bbolt read；quorum�
 
 # compactfs 项目地图
 
+2026-11-25 current `87de481` 在 rollout target-state 接线后复跑 Authority-only/product netns/veth gate（1.45s/10.03s，
+纯 Go、disk4 隔离根、owned 清理完成）；这只绑定同机 Linux 网络故障证据，不升级跨物理机、掉电或生产切换资格。
+
 2026-11-25 durable HashiCorp rollout 接线：`cmd/cluster.MigrationRollout` 可接收 source inventory/map，
 在持久 `starting` intent、stop/fence 之后执行 target-state transfer，复核 destination inventory 后才 start；
 rollback proof 后先 quarantine target members。该路径复用逐成员幂等 API，不做 WAL/native 转换或跨目录事务，

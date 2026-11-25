@@ -19,6 +19,8 @@ production migration.
 
 ## 2026-11-24 环境增量
 
+- 2026-11-25 current `87de481` 在 durable target-state rollout 接线后复跑 Authority-only netns/veth（1.45s）与三 Meta/三 Data product netns/veth（10.03s），均为 `CGO_ENABLED=0`、disk4 隔离目录，测试自有 namespace/bridge/process 清理完成；只证明同机 Linux 网络，多成员 target-state transfer、跨物理机、掉电和生产切换仍未覆盖。
+
 - 2026-11-25 current `7830a00` 复跑 Authority-only HashiCorp netns/veth gate（1.457s）与三 Meta/三 Data 产品层 netns/veth gate（10.049s），均使用 disk4 隔离工作根并清理自有 namespace/process；结果只绑定同机 Linux 网络，不覆盖跨物理机、掉电或生产迁移。target-member manifest 路径未参与该网络 gate。
 
 - 2026-11-25 新增 `COMPACTFS_META_HASHICORP_PROCESS=1` 的独立进程 gate：三 Meta/三 Data 产品进程，HashiCorp mTLS 每成员使用自有 loopback TCP relay；HTTP endpoint 保持直连，单 follower relay 隔离、双 peer 无多数派、恢复选主和文件读写均在 disk4 隔离根运行。它是同机 Raft transport 证据，不替代 netns/跨物理机、整机网络或掉电资格；工作根默认 `/srv/compactfs-xfs/disk4`，可用 `CPFS_META_HASHICORP_PROCESS_WORK_ROOT` 指定 disk2/disk4。

@@ -1,5 +1,10 @@
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
+2026-11-25 current `87de481` 在 durable target-state rollout 接线后复跑真实 Linux netns/veth：Authority-only
+三节点 1.45s，三 Meta/三 Data product 10.03s，均为纯 Go、disk4 隔离根，owned namespace/bridge/process 清理完成。
+该结果只重绑同机 Linux 多数派/少数派/替代选主/追赶证据，不覆盖 target-state transfer、跨物理机网络、掉电或
+正式生产切换。
+
 2026-11-25 durable rollout 已把 HashiCorp source inventory/map 接入 `starting` intent：旧服务 stop/fence
 后直接调用 target-state transfer，三成员 destination inventory 复核通过才执行 start；rollback proof 后先
 quarantine target members，再处理 Authority/native 目录。隔离 fixture 覆盖 transfer 中途 start 失败、重试和

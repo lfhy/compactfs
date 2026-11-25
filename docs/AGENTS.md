@@ -1,3 +1,7 @@
+2026-11-25 current `87de481` netns/veth 复跑：Authority-only 三节点 1.45s、三 Meta/三 Data product 10.03s，
+均为 `CGO_ENABLED=0`、disk4 隔离根并清理 owned namespace/bridge/process。该记录只绑定同机 Linux 网络，不覆盖
+target-state transfer、跨物理机、掉电或生产切换；详见 [netns 记录](meta-hashicorp-netns-20261125.md)。
+
 2026-11-25 [HashiCorp target-state transfer CLI](authority-hashicorp-state-transfer-cli-20261125.md)：`cpfs server
 migration-target-state transfer|rollback` 为已 materialized 的逐成员状态提供 canonical 输入校验、可重试的
 逐目录发布与 quarantine。它是离线 operator 边界，不启动服务、不执行 fence、不复制 native/WAL/snapshot，

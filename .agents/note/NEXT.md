@@ -1,3 +1,7 @@
+2026-11-25 current `87de481` 的 Authority-only/product netns/veth 复跑通过 1.45s/10.03s；下一步仍需真实三成员
+target-state 与 Meta/Auth/native stop/fence/start 端到端演练，以及跨物理机端口隔离。当前结果只属同机 Linux 网络，
+不能写成跨机、掉电或生产资格。
+
 2026-11-25 durable rollout target-state 接线已提交，普通/race、全仓 test/vet/build 均通过。下一步在 disk4
 隔离目录演练真实三成员 stop/fence/start/rollback restart。source inventory/map 只代表已 materialized 状态，仍需
 native/service evidence、真实跨物理机网络与掉电演练，不能把本机 fixture 当生产资格。
