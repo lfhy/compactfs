@@ -1,3 +1,5 @@
+2026-11-26 Next: bind the passing same-host target-state rehearsal to real Meta/Auth/native operator stop/fence/start evidence where the environment permits; do not upgrade the disk4 loopback/race timings to cross-host, power-loss or production cutover claims.
+
 2026-11-26 Next: run the quarantine retry inventory-binding change through full test/vet/build, then continue connecting target-state lifecycle to real Meta/Auth/native operator evidence. Keep per-member non-atomicity, cross-host, power-loss and production cutover open.
 
 2026-11-26 Next: run the native source stable-FD change through full test/vet/build, then close the remaining quarantine retry digest gap and bind the lifecycle rehearsal to real Meta/Auth/native operator evidence. Keep cross-host, power-loss and production cutover open.

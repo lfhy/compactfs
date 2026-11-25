@@ -1,5 +1,7 @@
 2026-11-26 Added [HashiCorp quarantine retry inventory binding](authority-hashicorp-quarantine-inventory-binding-20261126.md): partial rollback now compares existing quarantine member digests with the published inventory. Per-member publication remains non-atomic; this is local retry hardening only, not WAL/native conversion, cross-host, or power-loss evidence.
 
+2026-11-26 Re-ran [HashiCorp target-state lifecycle rehearsal](authority-hashicorp-target-rehearsal-20261126.md) after the quarantine retry fix: disk4 isolated root passed in 1.166s pure Go and 2.223s race. These are same-host mTLS lifecycle timings, not cross-host, power-loss, or production cutover qualification.
+
 2026-11-26 Added [native source FD binding](native-source-fd-binding-20261126.md): native migration source inspection, hashing, and copy now stay on stable regular-file descriptors with Linux final-symlink rejection and portable fallback. This is local source hardening only; native/WAL conversion, operator fencing, cross-host and power-loss evidence remain open.
 
 2026-11-26 Added [migration fence file FD binding](migration-fence-file-fd-binding-20261126.md): the server fence command now decodes a bounded descriptor-bound input, preserving strict JSON checks. This is local input hardening only; it does not create drain/fencing, cross-directory, cross-host, or power-loss evidence.

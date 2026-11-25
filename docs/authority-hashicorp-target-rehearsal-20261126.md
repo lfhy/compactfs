@@ -16,7 +16,10 @@ quarantines every target directory. The post-run inventory is intentional:
 opening Raft persists election metadata, so the pre-start digest cannot be
 pretended to describe the post-run stores.
 
-The 2026-11-26 disk4 run passed in 1.06 seconds under `CGO_ENABLED=0`.
+The initial 2026-11-26 disk4 run passed in 1.06 seconds under `CGO_ENABLED=0`.
+After the quarantine retry inventory binding, the same opt-in test was rerun
+from commit `6e25b31` in an isolated disk4 root: 1.166 seconds with
+`CGO_ENABLED=0`, and 2.223 seconds with `CGO_ENABLED=1 go test -race`.
 It is same-host loopback/mTLS evidence for the materializer, runtime restart,
 leader failover, and non-destructive rollback path. It is not cross-physical-
 host networking, whole-machine power-loss recovery, a native/WAL conversion,
