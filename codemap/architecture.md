@@ -436,3 +436,7 @@ cross-host, power-loss, or production rollout proof. See
 HashiCorp WAL/启动语义，也不提供跨主机、掉电或生产 rollout 证据。
 `MigrationRollout` keeps the pre-start HashiCorp destination inventory as transfer evidence. After rollback proof, it re-inspects opened target members; an unchanged member digest uses the original inventory, while a changed `raft.db`/snapshot digest requires rollback-proof version 3, publishes a separate `.rollback` inventory, and quarantines against that record. This does not weaken zero-write/fenced proof or add cross-directory atomicity, cross-host, or power-loss guarantees.
 `MigrationRollout` treats a HashiCorp rollback before any destination member/inventory publication as an empty target and closes the durable intent; any present member without its inventory remains fail-closed. This does not solve post-start Raft metadata changes, cross-directory atomicity, cross-host transfer, or power-loss recovery.
+Data HTTP PUT/GET、Forwarder 转发和 Maintenance `RegisterObject` 的 `io.CopyBuffer` 只借用进程内
+64 KiB scratch pool；pool 不保存对象引用或请求状态（backing array 可能暂存 scratch 字节），释放由 handler 的 `defer` 保证，不能影响
+descriptor-first、fsync、receipt、quorum、fencing 或取消边界。该步仅减少本机分配，详见
+[Data transfer scratch-buffer pool](../docs/data-transfer-buffer-pool-20261126.md)。

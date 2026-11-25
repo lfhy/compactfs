@@ -12,6 +12,12 @@ descriptor-first、payload fsync、RF3 receipt、quorum 与 fencing 边界不变
 `success=true`、0 failures、owned cleanup 清零；该记录仍只绑定同宿主 loopback 正确性/无回归。
 见 [smoke 记录](../../../docs/multiwriter-inventory-group-smoke-20261126.md)。
 
+2026-11-26 Data PUT/GET、Forwarder 响应和 `RegisterObject` 校验复用进程内
+64 KiB scratch buffer pool，避免每次 `io.CopyBuffer` 分配；pool 不携带对象引用或请求状态（backing
+array 可能暂存上次复制的字节），
+不改变 descriptor、fsync、receipt、quorum、fencing 和取消边界。受控同机样本见
+[transfer buffer pool](../../../docs/data-transfer-buffer-pool-20261126.md)，不能外推为 RF3 或跨机吞吐资格。
+
 同一提交的 product HashiCorp netns/veth gate 也复跑通过（13.766s），确认 Data 变更未破坏多数派、少数派拒写、
 替代选主或追赶；证据仍只限同宿主 Linux。
 

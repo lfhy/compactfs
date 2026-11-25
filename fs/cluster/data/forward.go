@@ -155,7 +155,9 @@ func (f *Forwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if op == Write || resp.StatusCode != http.StatusOK {
 		limit = maxMetadataBytes + 1
 	}
-	n, err := io.CopyBuffer(w, io.LimitReader(resp.Body, limit), make([]byte, 64<<10))
+	buf := acquireTransferBuffer()
+	defer releaseTransferBuffer(buf)
+	n, err := io.CopyBuffer(w, io.LimitReader(resp.Body, limit), buf)
 	if err != nil || n >= limit {
 		panic(http.ErrAbortHandler)
 	}

@@ -381,3 +381,4 @@ expand into cross-host, power-loss, or production rollout qualification. See
 绑定（Linux `O_NOFOLLOW|O_NONBLOCK`，非 Linux fallback），保持 JSON/HashiCorp WAL 兼容；
 只收紧本地路径竞态，不产生跨主机、掉电或生产切换资格。见
 [`authority-hashicorp-state-fd-binding`](../docs/authority-hashicorp-state-fd-binding-20261126.md)。
+2026-11-26 Data transfer handlers reuse a bounded process-local 64 KiB scratch buffer for server PUT/GET, Forwarder responses, and maintenance verification. The pool carries no object references or request state (the backing array may retain scratch bytes) and does not change descriptor-first publication, fsync, receipt, quorum, fencing, or cancellation; the measured A/B is only a same-host allocation microbenchmark. See [Data transfer scratch-buffer pool](../docs/data-transfer-buffer-pool-20261126.md).

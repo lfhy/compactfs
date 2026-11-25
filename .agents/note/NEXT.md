@@ -1,3 +1,5 @@
+2026-11-26 `4fbd34c` Data transfer scratch-buffer pool passed data normal/race, full test/vet/build and a controlled disk4 local A/B; preserve the result as a same-host allocation microbenchmark only. Continue real Meta/Auth/native operator evidence and HashiCorp production cutover work; do not infer RF3 or cross-host throughput from this change.
+
 2026-11-26 Next: bind the passing same-host target-state rehearsal to real Meta/Auth/native operator stop/fence/start evidence where the environment permits; do not upgrade the disk4 loopback/race timings to cross-host, power-loss or production cutover claims.
 
 2026-11-26 Next: run the quarantine retry inventory-binding change through full test/vet/build, then continue connecting target-state lifecycle to real Meta/Auth/native operator evidence. Keep per-member non-atomicity, cross-host, power-loss and production cutover open.

@@ -45,8 +45,9 @@ type ServerConfig struct {
 
 const DefaultRequestTimeout = 2 * time.Minute
 
-// Server does not own its Backend. Each active transfer owns one bounded
-// buffer and PUT owns one temporary file, deleted before the handler returns.
+// Server does not own its Backend. Each active transfer borrows one bounded
+// scratch buffer and PUT owns one temporary file, deleted before the handler
+// returns.
 type Server struct {
 	cfg               ServerConfig
 	immutable         backend.ImmutablePutter
@@ -292,7 +293,8 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, t Transfer) error {
 	}
 	defer func() { _ = tmp.Close(); _ = os.Remove(tmp.Name()) }()
 	h := xxh3.New()
-	buf := make([]byte, 64<<10)
+	buf := acquireTransferBuffer()
+	defer releaseTransferBuffer(buf)
 	n, err := io.CopyBuffer(io.MultiWriter(tmp, h), io.LimitReader(contextReader{r.Context(), r.Body}, t.Descriptor.EncodedSize+1), buf)
 	if err != nil {
 		return err
@@ -411,7 +413,9 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request, t Transfer) error {
 		}
 	}
 	s.gets.Add(1)
-	n, err := io.CopyBuffer(w, io.LimitReader(contextReader{r.Context(), body}, d.EncodedSize), make([]byte, 64<<10))
+	buf := acquireTransferBuffer()
+	defer releaseTransferBuffer(buf)
+	n, err := io.CopyBuffer(w, io.LimitReader(contextReader{r.Context(), body}, d.EncodedSize), buf)
 	s.readBytes.Add(uint64(n))
 	if err != nil || n != d.EncodedSize {
 		// Headers/body may already have been sent. Abort rather than append a

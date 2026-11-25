@@ -8,6 +8,8 @@
 
 2026-11-26 server target-state directory map reads now bind the final file descriptor locally; parent-directory replacement, input semantics, operator drain/fence, cross-directory publication, cross-host networking and power-loss recovery remain unproven.
 
+2026-11-26 Data transfer buffer-pool A/B only measures same-host `BenchmarkClientLocalHTTPGet` allocation/latency for a 512 KiB object. `sync.Pool` reuse is opportunistic and its backing slice may retain scratch bytes; it does not prove Data/RF3, cross-host, crash or formal performance qualification; client-owned result buffers remain unpooled.
+
 2026-11-26 rollout rollback now requires a matching post-run target inventory digest when opened HashiCorp state differs from the pre-start transfer record; the separate `.rollback` inventory preserves both records. Operator proof still owns zero writes/target fencing, and cross-host, power-loss, native/WAL conversion, and production cutover remain open.
 2026-11-26 target-state lifecycle rehearsal now covers real same-host mTLS materialize/restart/leader-kill/replacement/quarantine with inventory binding. It still leaves per-directory publication non-atomic, native/WAL conversion and operator Meta/Auth drain/fence outside the executor; cross-physical-host networking, whole-machine power loss, and production default-engine cutover remain open.
 2026-11-26 Materializer source copy now binds each regular file locally; per-directory publication remains non-atomic across members and WAL/native conversion, operator fencing, cross-host, and power-loss evidence remain open.

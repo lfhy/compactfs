@@ -177,7 +177,9 @@ func (s *Server) RegisterObject(ctx context.Context, d Descriptor, durableAt tim
 	if s.inventory == nil || d.Validate(s.cfg.MaxObjectBytes) != nil {
 		return ErrInvalid
 	}
-	if err := s.verifyExisting(ctx, d, make([]byte, 64<<10)); err != nil {
+	buf := acquireTransferBuffer()
+	defer releaseTransferBuffer(buf)
+	if err := s.verifyExisting(ctx, d, buf); err != nil {
 		return err
 	}
 	_, err := s.recordInventory(ctx, d, durableAt, false)
