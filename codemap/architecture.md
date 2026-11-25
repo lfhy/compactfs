@@ -399,3 +399,13 @@ Auth灾备恢复永久退休所有client/reader AK、擦除SK并保留身份/配
 
 DataVolume 把逻辑定位与去重分开：chunk.Ref 的 DataVolumeID/EncodedHash 由 fs/chunk 定义，core/meta不依赖cluster；placement用namespace+rawhash索引唯一canonical表示，持久对象行只存卷ID，RAM卷表解析完整RF3。记录校验对固定 RF3 使用有界前序重复检查，不改变空副本/三副本身份验证；区域优先读取在 Registry 身份/健康匹配后对固定副本做稳定分区，不改持久映射。固定 CPU raw 单叶由 `direct.prepare` 内的 placement 权威查询去重，其余编码/多叶路径先批量探测再压缩上传；三导出复用同一链路，RF3/publish/CAS/同步边界不变。整卷迁移先封卷，再复制完整对象集并一次CAS换路由；snapshot/backup携带路由并验证引用、scope和计数。物理Data键与精确STS不变；详情与限制见[DataVolume](../docs/data-volume.md)。
 2026-11-25 `cmd/server` 的 `migration-fence` 是 authenticated Authority control-plane CLI：`fence` 从受限 JSON 文件读取 canonical fence，`clear`/`status` 可在 Files 退休后继续直达 Authority。它复用 admin identity、`MetaServer` 默认值、可选 Gateway 和 `/v1/control` RPC；不会停止服务、复制 native 目录或替代 `migration-rollout` 的外部生命周期编排，因此不构成跨物理机或掉电生产切换证明。
+Authority HashiCorp target manifest/inventory loaders and per-member state
+hashes consume stable bounded file descriptors. Linux uses `O_NOFOLLOW` and
+post-read size checks; snapshot-tree inventory keeps the existing
+`relative-path\x00` plus raw-byte digest format. Non-Linux uses the portable
+`Lstat` fallback. This is local path-race hardening only and does not add
+cross-host, power-loss, or production rollout proof. See
+[stable-FD binding](../docs/authority-hashicorp-state-fd-binding-20261126.md).
+`utils/hashicorpraft.LoadIdentity` 与 Authority target-state inventory 现在都使用有界稳定文件描述符读取 identity；Linux
+拒绝 final symlink 并在读取后复核尺寸，非 Linux 保留 `Lstat` fallback。该路径安全修复不改变 identity JSON 格式或
+HashiCorp WAL/启动语义，也不提供跨主机、掉电或生产 rollout 证据。

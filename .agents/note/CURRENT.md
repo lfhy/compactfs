@@ -731,3 +731,13 @@ disk4 同参数 A/B 后才能评价收益。见 `docs/authority-weighted-status-
 仅复制已通过逐节点 inventory 的 identity/bootstrap/raft.db/snapshots，逐节点 staging、fsync、源摘要复核和 rename；
 `QuarantineHashiCorpTargetState` 可在部分发布后逐节点隔离。它不生成/转换 WAL、不启动 Raft、无跨目录原子性，
 仍不能替代真实三节点生产迁移或跨物理机/掉电证据。
+2026-11-26 HashiCorp target manifest/inventory and per-member state evidence now
+use stable bounded file descriptors (`O_NOFOLLOW` on Linux) with post-read size
+checks; snapshot-tree hashing preserves the existing relative-path plus raw
+bytes digest and totals actual copied bytes. Non-Linux retains the portable
+fallback. This closes local final-path replacement races only; it does not prove
+operator drain/fencing, cross-host transfer, power loss, or production cutover.
+See `docs/authority-hashicorp-state-fd-binding-20261126.md`.
+2026-11-26 `utils/hashicorpraft.LoadIdentity` 也已改为稳定 FD 读取：Linux
+`O_NOFOLLOW|O_NONBLOCK`、有界读取和尺寸复核，非 Linux 使用 portable fallback；Linux
+inode replacement 回归通过。identity JSON/WAL 语义不变，仍不构成跨机、掉电或生产 rollout 证据。

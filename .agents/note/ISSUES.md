@@ -439,3 +439,10 @@ apply/bbolt/fsync/RF3 确认仍是主热点。HashiCorp 额外 journal/hash 读�
 2026-11-25 已 materialized HashiCorp per-node state 现在可由 `MaterializeHashiCorpTargetState` 做离线 staging/copy，
 并由 `QuarantineHashiCorpTargetState` 回滚隔离；它只复制和重校验现有文件，不产生 weighted→HashiCorp WAL/snapshot 转换，
 每个目录独立 rename，部分发布和跨主机/掉电仍未闭合。2+ 成员生产切换仍要求真实目标节点状态、启动/选主和 operator fence。
+2026-11-26 Stable-FD binding reduces local final-path replacement races for
+HashiCorp target/inventory evidence (`O_NOFOLLOW` on Linux). It does not solve
+TOCTOU in external operator semantics, non-Linux descriptor flags, cross-host
+transfer, physical power loss, or production rollout qualification.
+2026-11-26 HashiCorp identity marker 的 Linux stable-FD 读取已闭合 final-path replacement
+窗口；非 Linux 仍是 portable `Lstat` fallback。跨主机传输、掉电、operator drain/fence 与
+生产 rollout 语义仍需外部证据。

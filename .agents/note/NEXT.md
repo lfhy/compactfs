@@ -475,3 +475,10 @@ post-proposal 完整性读取和 group commit 仍不改，后者必须先有确�
 2026-11-25 下一步：使用真实停止的目标节点目录运行 `MaterializeHashiCorpTargetState`，逐节点调用
 `InspectHashiCorpTargetState`/`ValidateHashiCorpTargetState` 并执行启动、选主、leader SIGKILL 与 rollback 演练；
 当前 API 只复制既有 HashiCorp WAL/snapshot，不会从 weighted journal 生成共识历史，不能把本机临时目录测试升级为跨机或掉电资格。
+2026-11-26 Stable-FD hardening is implemented in the Authority manifest/inventory
+evidence path; after the full repository gates, keep the next step focused on
+real target-member stop/fence/start/rollback rehearsal. Production Meta/Auth/native
+coordination and cross-host/power evidence remain open.
+2026-11-26 Authority target/inventory evidence 与 HashiCorp identity marker
+的 stable-FD 绑定已完成；本步提交后下一步继续真实 target-member
+stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为生产切换资格。

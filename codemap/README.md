@@ -367,3 +367,12 @@ FUSE 修改区间显式 begin/end 消除捕获闭包的[分配验证](../docs/me
 
 [在线快照恢复验收](../docs/eventual-meta-snapshot-validation-20261117.md)绑定干净 da20597 产品：双 FUSE 安装 S=56 后续传至72，远端Gateway空盘在无新写入时恢复S=118再续传至156；完整业务KV摘要相同，自有进程/连接/挂载清理另验，不外推吞吐或切主。
 2026-11-25 Auth quiesce proof：`fs/cluster/auth.Server.Quiesce` 与 `cmd/auth` 三种 Authority 组装把本地 catalog mutation barrier 绑定到 authenticated migration fence；proof 仅包含当前 Auth generation/sequence，不能代替 Authority quorum、其他成员、跨物理机或掉电证据。详见 [`auth-quiesce-proof`](../docs/auth-quiesce-proof-20261125.md)。
+2026-11-26 HashiCorp target manifest/inventory readers now use bounded stable
+FDs (`O_NOFOLLOW` on Linux) for local evidence binding; snapshot digests remain
+byte-compatible and non-Linux retains the portable fallback. This does not
+expand into cross-host, power-loss, or production rollout qualification. See
+[`authority-hashicorp-state-fd-binding`](../docs/authority-hashicorp-state-fd-binding-20261126.md).
+2026-11-26 HashiCorp identity marker 读取与 Authority target-state evidence 共用稳定 FD
+绑定（Linux `O_NOFOLLOW|O_NONBLOCK`，非 Linux fallback），保持 JSON/HashiCorp WAL 兼容；
+只收紧本地路径竞态，不产生跨主机、掉电或生产切换资格。见
+[`authority-hashicorp-state-fd-binding`](../docs/authority-hashicorp-state-fd-binding-20261126.md)。

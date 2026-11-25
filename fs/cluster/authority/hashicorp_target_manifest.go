@@ -217,16 +217,12 @@ func PublishHashiCorpTargetManifest(path string, manifest HashiCorpTargetManifes
 // rejected.
 func LoadHashiCorpTargetManifest(path string) (HashiCorpTargetManifest, error) {
 	var manifest HashiCorpTargetManifest
-	info, err := os.Lstat(path)
+	raw, err := readHashiCorpRegularFile(path, maxHashicorpTargetManifestBytes)
 	if err != nil {
-		return manifest, err
-	}
-	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() <= 0 || info.Size() > maxHashicorpTargetManifestBytes {
-		return manifest, fmt.Errorf("%w: invalid HashiCorp target manifest file", ErrMigrationMismatch)
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return manifest, err
+		if errors.Is(err, os.ErrNotExist) {
+			return manifest, err
+		}
+		return manifest, fmt.Errorf("%w: read HashiCorp target manifest: %v", ErrMigrationMismatch, err)
 	}
 	if err := rejectDuplicateJSONKeys(raw); err != nil {
 		return manifest, fmt.Errorf("%w: %v", ErrMigrationMismatch, err)

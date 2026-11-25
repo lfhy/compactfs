@@ -37,14 +37,7 @@ const (
 // starts a Raft node.
 func LoadHashiCorpTargetStateInventory(path string, target HashiCorpTargetManifest) (HashiCorpTargetStateInventory, error) {
 	var inventory HashiCorpTargetStateInventory
-	info, err := os.Lstat(path)
-	if err != nil {
-		return inventory, fmt.Errorf("%w: inspect HashiCorp state inventory: %v", ErrMigrationMismatch, err)
-	}
-	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() <= 0 || info.Size() > maxStateInventoryDocumentBytes {
-		return inventory, fmt.Errorf("%w: HashiCorp state inventory is not a bounded regular file", ErrMigrationMismatch)
-	}
-	raw, err := os.ReadFile(path)
+	raw, err := readHashiCorpRegularFile(path, maxStateInventoryDocumentBytes)
 	if err != nil {
 		return inventory, fmt.Errorf("%w: read HashiCorp state inventory: %v", ErrMigrationMismatch, err)
 	}
@@ -274,11 +267,7 @@ func combinedStateDigest(identity, store, bootstrap, snapshots string) string {
 }
 
 func validateCompletedBootstrapMarker(path string, identity hashicorpraft.Identity) error {
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() <= 0 || info.Size() > maxStateInventorySmallFile {
-		return fmt.Errorf("%w: bootstrap marker is missing, oversized, or non-regular", ErrMigrationMismatch)
-	}
-	raw, err := os.ReadFile(path)
+	raw, err := readHashiCorpRegularFile(path, maxStateInventorySmallFile)
 	if err != nil {
 		return fmt.Errorf("%w: read bootstrap marker: %v", ErrMigrationMismatch, err)
 	}
@@ -320,20 +309,11 @@ func validateCompletedBootstrapMarker(path string, identity hashicorpraft.Identi
 }
 
 func hashFileSHA256(path string, maxBytes int64) (string, error) {
-	file, err := os.Open(path)
+	digest, err := hashHashiCorpRegularFile(path, maxBytes)
 	if err != nil {
-		return "", fmt.Errorf("%w: open state file %s: %v", ErrMigrationMismatch, path, err)
-	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() < 0 || info.Size() > maxBytes {
-		return "", fmt.Errorf("%w: state file %s exceeds bounded inventory size", ErrMigrationMismatch, path)
-	}
-	hash := sha256.New()
-	if _, err := io.Copy(hash, file); err != nil {
 		return "", fmt.Errorf("%w: hash state file %s: %v", ErrMigrationMismatch, path, err)
 	}
-	return hex.EncodeToString(hash.Sum(nil)), nil
+	return digest, nil
 }
 
 func hashSnapshotTree(root string) (string, uint64, uint64, error) {
@@ -356,26 +336,20 @@ func hashSnapshotTree(root string) (string, uint64, uint64, error) {
 		if files > maxStateInventoryFiles {
 			return fmt.Errorf("%w: snapshot file count exceeds limit", ErrMigrationMismatch)
 		}
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		if info.Size() < 0 || uint64(info.Size()) > maxStateInventoryBytes || total > maxStateInventoryBytes-uint64(info.Size()) {
-			return fmt.Errorf("%w: snapshot bytes exceed bounded inventory size", ErrMigrationMismatch)
-		}
-		total += uint64(info.Size())
 		rel, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
 		}
 		_, _ = io.WriteString(hash, rel+"\x00")
-		file, err := os.Open(path)
+		n, err := copyHashiCorpRegularFile(hash, path, int64(maxStateInventoryBytes))
 		if err != nil {
 			return err
 		}
-		_, copyErr := io.Copy(hash, file)
-		closeErr := file.Close()
-		return errors.Join(copyErr, closeErr)
+		if n < 0 || uint64(n) > maxStateInventoryBytes || total > maxStateInventoryBytes-uint64(n) {
+			return fmt.Errorf("%w: snapshot bytes exceed bounded inventory size", ErrMigrationMismatch)
+		}
+		total += uint64(n)
+		return nil
 	})
 	if err != nil {
 		return "", 0, 0, fmt.Errorf("%w: hash snapshot tree: %v", ErrMigrationMismatch, err)

@@ -26,3 +26,7 @@ CGO_ENABLED=0 GOWORK=off go test ./utils/hashicorpraft ./utils/raftstore -count=
 CGO_ENABLED=1 GOWORK=off go test -race ./utils/hashicorpraft -count=1
 CGO_ENABLED=0 GOWORK=off go vet ./utils/hashicorpraft ./utils/raftstore
 ```
+2026-11-26 `engine-identity.json` 的读取现在绑定到已校验的文件描述符：Linux 使用
+`O_NOFOLLOW|O_NONBLOCK`、有界读取和读取后尺寸复核，避免 final-path replacement
+把另一份 identity 带入 decode；非 Linux 保留 `Lstat` fallback 并复核打开后的文件。
+这是本地 identity 证据绑定，不扩大为跨主机、掉电或生产切换证明。

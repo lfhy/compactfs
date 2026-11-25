@@ -107,17 +107,23 @@ func LoadIdentity(dir string) (Identity, error) {
 const maxIdentityBytes = 64 << 10
 
 func readIdentityFile(path string) ([]byte, error) {
-	info, err := os.Lstat(path)
+	file, info, err := openIdentityFile(path)
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is %s, want regular file", path, info.Mode().Type())
+	defer file.Close()
+	raw, err := io.ReadAll(io.LimitReader(file, maxIdentityBytes+1))
+	if err != nil {
+		return nil, err
 	}
-	if info.Size() > maxIdentityBytes {
-		return nil, fmt.Errorf("%s is %d bytes, limit %d", path, info.Size(), maxIdentityBytes)
+	after, err := file.Stat()
+	if err != nil {
+		return nil, err
 	}
-	return os.ReadFile(path)
+	if int64(len(raw)) != info.Size() || after.Size() != info.Size() {
+		return nil, fmt.Errorf("%s changed while reading", path)
+	}
+	return raw, nil
 }
 
 // EnsureIdentity returns the identity in dir when it exactly matches the
