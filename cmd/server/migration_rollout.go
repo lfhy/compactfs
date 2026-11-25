@@ -186,14 +186,7 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 }
 
 func loadHashiCorpTargetStateDirectories(path string) (map[string]string, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() <= 0 || info.Size() > 64<<10 {
-		return nil, errors.New("state directory map must be a bounded regular file")
-	}
-	raw, err := os.ReadFile(path)
+	raw, err := readServerBoundedRegularFile(path, 64<<10)
 	if err != nil {
 		return nil, err
 	}

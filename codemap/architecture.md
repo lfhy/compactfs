@@ -6,6 +6,11 @@ The opt-in Linux target-state rehearsal (`COMPACTFS_AUTHORITY_TARGET_REHEARSAL_R
 `MigrationRollout.hashiCorpTargetSourceDigest` validates the HashiCorp source inventory once and hashes `json.Marshal` of that validated canonical object; it avoids a second `os.ReadFile` path lookup and preserves the source digest bytes. This closes the local validation/digest replacement window only; lifecycle, cross-host, and power-loss guarantees remain external.
 # 架构与依赖
 
+`cmd/server` 的 HashiCorp target-state NodeID→directory map loader 通过平台稳定读取器绑定最终文件：Linux 使用
+`O_NOFOLLOW|O_NONBLOCK` 和同一 fd 的 bounded size 复核，非 Linux 保留最终 symlink 前置拒绝。canonical JSON、
+duplicate key 和 trailing data 校验仍在 fd 读取的字节上执行。该边界只保护本机 operator 输入，不扩大为服务 drain/fence、
+跨目录事务、跨物理机网络或掉电恢复；详见 [map FD binding](../docs/migration-target-state-map-fd-binding-20261126.md)。
+
 `cmd/server migration-target-state transfer|rollback` 是 Authority target-state wrapper 的离线 operator
 入口。它要求 canonical manifest/inventory 与 bounded canonical NodeID→state-directory maps，逐成员调用
 materialize 或 quarantine 并发布/保留 inventory；CLI 不拥有服务生命周期，不执行 writer fence、native/WAL

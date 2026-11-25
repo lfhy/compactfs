@@ -1,3 +1,5 @@
+2026-11-26 Next: run the server target-state map stable-FD change through full test/vet/build, then continue binding the proven target-state lifecycle to real Meta/Auth/native operator stop/fence/start evidence. Keep cross-host, power-loss and production cutover open.
+
 2026-11-26 Next: connect post-start rollback inventory proof to real operator Meta/Auth/native stop/fence/start commands and then seek cross-host/power evidence; current tests use same-host synthetic state and cannot close production cutover.
 2026-11-26 Next: connect the proven same-host target-state lifecycle rehearsal to authenticated Meta/Auth/native stop/fence/start evidence and then repeat only where the operator can supply real cross-host or power-loss evidence; keep those qualifications open. Do not treat the disk4 loopback run as production cutover.
 2026-11-26 Next: run real three-member target-state materialization/start/leader-kill/rollback rehearsal in isolated disk4 paths; stable-FD hardening does not replace lifecycle or cross-host/power evidence.

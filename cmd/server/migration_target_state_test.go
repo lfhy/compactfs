@@ -60,3 +60,18 @@ func TestMigrationTargetStateCLIUsesCanonicalDirectoryMapLoader(t *testing.T) {
 		t.Fatal("duplicate directory map key was accepted")
 	}
 }
+
+func TestLoadHashiCorpTargetStateDirectoriesRejectsFinalSymlink(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "target.json")
+	link := filepath.Join(root, "dirs.json")
+	if err := os.WriteFile(target, []byte(`{"target-a":"/srv/target-a"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlink unsupported: %v", err)
+	}
+	if _, err := loadHashiCorpTargetStateDirectories(link); err == nil {
+		t.Fatal("final symlink was accepted")
+	}
+}
