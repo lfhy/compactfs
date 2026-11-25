@@ -1,6 +1,7 @@
 package authority
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -8,6 +9,46 @@ import (
 	"testing"
 	"time"
 )
+
+func TestHashiCorpTargetManifestMigrationGate(t *testing.T) {
+	source, _, _ := newMigrationFixture(t)
+	authorityManifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 25, 12, 13, 14, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &Authority{cfg: Config{Directory: source}}
+	path := HashiCorpTargetManifestPath(source)
+	if err := os.WriteFile(path, []byte(`{}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.validateHashiCorpTargetManifestIfPresent(); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("malformed target manifest err=%v", err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	target, err := NewHashiCorpTargetManifest(authorityManifest, authorityManifest.Source.ClusterID, "target-group", 9, authorityManifest.Source.Epoch, targetManifestMembers(), time.Date(2026, 11, 25, 12, 13, 15, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := PublishHashiCorpTargetManifest(path, target); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.validateHashiCorpTargetManifestIfPresent(); err != nil {
+		t.Fatalf("valid target manifest rejected: %v", err)
+	}
+	target.MigrationID = strings.Repeat("a", 32)
+	raw, err := json.Marshal(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.validateHashiCorpTargetManifestIfPresent(); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("cross-migration target manifest err=%v", err)
+	}
+}
 
 func targetManifestMembers() []HashiCorpTargetMember {
 	return []HashiCorpTargetMember{

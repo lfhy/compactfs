@@ -49,7 +49,8 @@ apply 序列化不变。暂无端到端吞吐资格，详见 [`authority-view-ad
 2026-11-25 HashiCorp target-member manifest：`HashiCorpTargetManifest` 绑定 migration ID 与
 cluster/group/generation/epoch，记录排序后的成员地址、逐节点身份和 TLS leaf fingerprint；严格 canonical
 JSON 位于 `hashicorp-target.json`。它只是目标配置/身份材料，不包含 WAL、bootstrap 或应用历史，多成员非空
-目标仍 fail closed。详见 [`authority-hashicorp-target-manifest`](../docs/authority-hashicorp-target-manifest-20261125.md)。
+目标仍 fail closed；fresh-bootstrap 例外发现该文件时会再绑定同一 Authority migration manifest，非法或错绑
+文件拒绝启动。详见 [`authority-hashicorp-target-manifest`](../docs/authority-hashicorp-target-manifest-20261125.md)。
 
 2026-11-25 [Authority apply snapshot reuse A/B](../docs/authority-apply-status-snapshot-reuse-ab-20261125.md)
 绑定 `f16b165`/`121d3d2`、disk4 smoke 三件套 SHA 和 33 阶段零失败；写类差异在单轮噪声内，不能

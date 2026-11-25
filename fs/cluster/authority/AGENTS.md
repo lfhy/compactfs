@@ -41,6 +41,10 @@ Meta/Auth quiesce、native domain proof 或跨节点 rollout。见 [durable migr
 marker 或应用历史，因此多成员非空目标仍由 `StartHashiCorpRaft` fail closed，不能把 manifest 冒充三节点迁移状态。
 见 [HashiCorp target manifest](../../../docs/authority-hashicorp-target-manifest-20261125.md)。
 
+2026-11-25 HashiCorp fresh-bootstrap 例外若发现 `hashicorp-target.json`，会在启动前加载并绑定同一
+Authority migration manifest；缺失文件仍保持旧 singleton-only 开发路径，非法或错绑文件 fail closed，不能授权
+多成员无 WAL/bootstrap 状态启动。
+
 2026-11-25 HashiCorp migration bootstrap：`ExecuteAuthorityMigration` 产出的非空稳定
 `authority.db` 没有可复制的目标 Raft WAL；`StartHashiCorpRaft` 仅在目标 marker、canonical
 manifest、migration stamp 和 `Last==Committed==Applied` 完整匹配且 `<authority>/hashicorp/` 尚不存在时

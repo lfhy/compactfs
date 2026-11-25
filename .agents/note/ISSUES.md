@@ -322,3 +322,4 @@ apply/bbolt/fsync/RF3 确认仍是主热点。HashiCorp 额外 journal/hash 读�
 2026-11-25 `transactStatus` 只减少 proposal 前的本机 map clone；逐操作 RF3/Meta/Authority/native Sync 仍是主要慢点，未取得独立端到端性能收益数字。
 2026-11-25 view admission 只减少 barrier 前 `DomainApplied` map clone；read barrier、回调完整状态和逐操作 RF3/Meta/Authority/native Sync 仍是主要成本，未取得端到端性能收益数字。
 2026-11-25 `HashiCorpTargetManifest` 只描述目标成员身份和 TLS fingerprint；executor 仍不生成逐节点 Raft WAL/identity/bootstrap，非空多成员启动继续拒绝。真实三节点 target-before-write、跨机切换和 rollback 未闭合。
+2026-11-25 target manifest 仅在 fresh-bootstrap 例外存在时参与同一 migration manifest 绑定校验；它仍不生成 WAL/identity/bootstrap，2+ 成员目标、跨机切换和 rollback 未闭合。

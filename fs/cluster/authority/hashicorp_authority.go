@@ -254,6 +254,35 @@ func (a *Authority) validateHashiCorpDurableState() error {
 	return nil
 }
 
+// validateHashiCorpTargetManifestIfPresent binds an operator-published target
+// member manifest to the same Authority migration cut whenever the file is
+// present. The file is optional for ordinary already-materialized runtimes;
+// its presence can never weaken the migration gate or authorize fresh
+// multi-member bootstrap without durable Raft state.
+func (a *Authority) validateHashiCorpTargetManifestIfPresent() error {
+	path := HashiCorpTargetManifestPath(a.cfg.Directory)
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("inspect HashiCorp target manifest: %w", err)
+	}
+	target, err := LoadHashiCorpTargetManifest(path)
+	if err != nil {
+		return fmt.Errorf("HashiCorp target manifest rejected: %w", err)
+	}
+	authority, exists, err := readAuthorityMigration(a.cfg.Directory)
+	if err != nil {
+		return fmt.Errorf("read Authority migration for target manifest: %w", err)
+	}
+	if !exists {
+		return fmt.Errorf("HashiCorp target manifest rejected: Authority migration manifest is missing")
+	}
+	if err := ValidateHashiCorpTargetManifestForAuthority(target, authority); err != nil {
+		return fmt.Errorf("HashiCorp target manifest rejected: %w", err)
+	}
+	return nil
+}
+
 // validateHashiCorpMigrationBootstrap authorizes the one safe exception to
 // the non-empty-history guard: an offline migration has already materialized
 // the Authority database at a stable source cut, but the destination static
@@ -268,6 +297,9 @@ func (a *Authority) validateHashiCorpMigrationBootstrap(status Status) error {
 	}
 	if !exists || manifest.destinationEngine() != hashicorpConsensusEngine {
 		return fmt.Errorf("HashiCorp Authority history requires durable consensus state")
+	}
+	if err := a.validateHashiCorpTargetManifestIfPresent(); err != nil {
+		return err
 	}
 	// The executor copies only the Authority journal; it cannot materialize a
 	// multi-member HashiCorp WAL, bootstrap marker, or per-member identity.

@@ -19,3 +19,10 @@ transfer. It contains no Raft WAL, bootstrap marker, snapshot, or application
 history. `StartHashiCorpRaft` therefore remains fail-closed for a non-empty
 multi-member target until durable per-node state is materialized and validated;
 the manifest must not be used to claim a three-node migration or rollback.
+
+When a migration target is using the fresh-bootstrap exception, a published
+`hashicorp-target.json` is loaded and checked against the same Authority
+migration manifest before bootstrap. A missing file preserves the existing
+singleton-only development path; a malformed, cross-migration, or otherwise
+invalid present file fails closed. Existing durable multi-member state still
+requires its own Raft identity/store validation.
