@@ -747,14 +747,7 @@ func (r *MigrationRollout) validateEvidenceFiles(evidence MigrationEvidenceDiges
 		"native_drain_sha256": evidence.NativeDrain,
 	}
 	for name, path := range paths {
-		info, err := os.Lstat(path)
-		if err != nil {
-			return fmt.Errorf("%w: %s evidence file: %v", ErrMigrationRolloutProof, name, err)
-		}
-		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() <= 0 || info.Size() > migrationRolloutMaxBytes {
-			return fmt.Errorf("%w: %s evidence file must be a bounded regular non-symlink", ErrMigrationRolloutProof, name)
-		}
-		raw, err := os.ReadFile(path)
+		raw, err := readMigrationEvidenceFile(path)
 		if err != nil {
 			return fmt.Errorf("%w: read %s evidence file: %v", ErrMigrationRolloutProof, name, err)
 		}

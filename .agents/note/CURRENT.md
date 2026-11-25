@@ -2,6 +2,8 @@
 
 2026-11-26 `MigrationRollout` 的 Linux stop/fence/start/confirm/rollback 外部命令现在各自运行于自有 process group，超时/取消杀整个 group；真实子进程/孙进程回归普通与 race 通过，成功命令行为由既有 rollout 测试覆盖。非 Linux 保持便携取消路径；该增强只处理本机命令残留，不证明服务 drain、跨节点 fence、跨物理机或掉电，详见 `docs/migration-rollout-process-group-20261126.md`。
 
+2026-11-26 rollout evidence reader 改为 Linux `O_NOFOLLOW` + 稳定 fd 的 bounded read，拒绝 final symlink/非 regular/超界文件并复核读取期间尺寸；symlink 负控通过，proof SHA 不再依赖 path 竞态窗口。非 Linux 仍是 lstat 前置检查；这只加强本机证据绑定，不产生 operator drain/fence、跨机或掉电资格，详见 `docs/migration-rollout-evidence-fd-20261126.md`。
+
 2026-11-26 placement Publish 已去掉 serialized mutation 后仅为重建同一 canonical record 的本地 bbolt View，直接返回已验证 Prepared record 的受保护副本；三副本/receipt/fencing/Sync/authority 边界不变。真实 bbolt 回归确认一个可写事务与返回副本隔离；disk4 `BenchmarkRF3LocalHTTPPut` 纯 Go 1s×5 中位数约 1.500947ms/1107 alloc 降至 1.475214ms/1062 alloc。该 A/B 只是同机 loopback 微基准，不是端到端性能资格，详见 `docs/placement-publish-readback-hotpath-20261126.md`。
 
 2026-11-26 old-singlewriter formal verifier 静态回归修复：2×2 fixture 构建后恢复默认 3×3 全局再调用 `verify()`，并断言验证后状态恢复，避免测试预置模块矩阵掩盖 verifier 未读取声明配置；`PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/verify-old-singlewriter-formal_test.py` 61 项通过。该修复只覆盖 verifier 测试，不产生新的 old/current 性能资格。

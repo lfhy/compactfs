@@ -9,6 +9,8 @@ process group；context 超时会杀整个 group，避免派生 helper 继续持
 非 Linux 保持 `os/exec` 便携取消路径；该增强不替代 operator 的服务 drain/fence 证据，详见
 [rollout process-group cancellation](../../docs/migration-rollout-process-group-20261126.md)。
 
+2026-11-26 rollout evidence 在 Linux 以 `O_NOFOLLOW` 打开最终文件并从稳定 fd 读取，校验 bounded regular inode 的尺寸；路径替换不会把另一个文件的内容绑定到同一 proof。非 Linux 保留 lstat 前置检查，详见 [evidence fd binding](../../docs/migration-rollout-evidence-fd-20261126.md)。
+
 2026-11-26 `MigrationRollout` 要求 Meta/Auth/native 三个独立 evidence 文件路径，并
 在 target/rollback proof 接受前重算 SHA-256；confirm/rollback command 通过显式环境变量
 写入文件，缺失/替换/摘要不符 fail closed。该绑定仍不替代真实 quiesce、跨节点 fence、

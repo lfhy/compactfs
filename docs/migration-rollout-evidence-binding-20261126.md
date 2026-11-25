@@ -7,8 +7,8 @@
 `CPFS_MIGRATION_*_EVIDENCE_PATH` 环境变量知道写入位置。
 
 target proof 或 rollback proof 先通过原有 migration ID、destination、zero accepted
-writes 和 canonical SHA-256 形状校验，再由 rollout 重新 `Lstat`/读取三份 bounded
-regular non-symlink 文件并计算 SHA-256；任一文件缺失、被替换或摘要不匹配都会
+writes 和 canonical SHA-256 形状校验，再由 rollout 在 Linux 以 `O_NOFOLLOW` 打开稳定
+fd，读取并复核三份 bounded regular non-symlink 文件后计算 SHA-256；任一文件缺失、被替换或摘要不匹配都会
 `ErrMigrationRolloutProof`，不会进入 serving 或 quarantine。三份文件的内容仍由
 Meta/Auth/native operator 负责产生；rollout 只绑定字节证据，不能把路径存在写成
 quiesce、fence 或跨节点证明。

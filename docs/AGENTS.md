@@ -95,6 +95,8 @@ migration.
 
 # docs：使用说明与实测证据
 
+2026-11-26 [Migration rollout evidence fd binding](migration-rollout-evidence-fd-20261126.md)：Linux proof reader 使用 `O_NOFOLLOW` 和稳定 fd，拒绝 symlink/非 regular/超界文件并复核读取期间尺寸；这只修复本机文件竞态，不生成 quiesce、fence、跨机或掉电证据。
+
 2026-11-26 [Migration rollout process-group cancellation](migration-rollout-process-group-20261126.md)：Linux rollout 外部命令超时会终止自有 process group，并用真实子孙进程回归；不等同于服务 drain、跨节点 fence 或跨机/掉电资格。
 
 2026-11-26 [RPC frame MAC hot path](rpc-frame-mac-hotpath-20261126.md)：`frameMAC` 保持 `cpfs-rpc-v1` 字节协议并减少单帧分配；仅为本机受控 microbenchmark，不是端到端性能、Raft、RF3 或 fsync 资格。
