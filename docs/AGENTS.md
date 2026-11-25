@@ -4,6 +4,9 @@
 2026-11-26 [Data inventory group commit](data-inventory-group-commit-20261126.md)：记录 MaintenancePath
 目录 catalog 的本地有界 bbolt 批提交和受控 microbenchmark；不把它写成 Data/RF3 或跨机吞吐资格。
 
+2026-11-26 [Inventory group-commit smoke](multiwriter-inventory-group-smoke-20261126.md)：`6b5fe12` 的
+33-stage disk4 loopback 多进程 smoke 成功并清理干净；只作正确性/无回归诊断，不是吞吐资格。
+
 `migration-rollout-cli-20261125.md` 已同步三条 evidence flag 和 command 环境变量；命令示例必须继续与
 `cmd/server/migration_rollout.go` 的实际 schema 一致。
 

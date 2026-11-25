@@ -1,3 +1,7 @@
+2026-11-26 `6b5fe12` smoke 33 stages/0 failures 仅证明同宿主 disk4 loopback 的正确性/清理；write/append wall time
+不能与旧提交构成正式 A/B，也不能隔离 inventory batching、payload fsync、RF3 receipt、Meta quorum 或宿主负载。
+跨物理机、掉电、HashiCorp native/WAL target-state executor 和正式 old/current 对比仍未闭合。
+
 2026-11-26 Data inventory group commit 只合并单个 Data 进程内的 bbolt catalog Update；每个调用等待事务完成后
 才返回，payload 文件/目录 fsync、RF3 receipt、Meta quorum 和 fencing 未减少。2.096512ms/op 对父 2.496699ms/op
 仅来自 32 并发 catalog microbenchmark，不是端到端性能资格；跨进程、跨物理机和正式 old/current 对比仍未闭合。

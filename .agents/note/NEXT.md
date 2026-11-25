@@ -1,3 +1,7 @@
+2026-11-26 Data inventory group commit 的 33-stage disk4 smoke 已成功并清理干净；下一步仍需以真实 RF3/receipt
+读回和受控 before/after 评估数据写路径，不能把本轮单宿主 smoke 解释为端到端收益。继续推进真实 Meta/Auth/native
+operator evidence、HashiCorp 生产切换和跨物理机网络资格。
+
 2026-11-26 Data inventory group commit 已完成代码和受控 catalog microbenchmark；提交前需完成 data 普通/race、
 全仓 test/vet/build，并在当前 Data smoke 中只观察正确性/无回归。不得把本地 bbolt 批提交外推为 RF3、跨机或
 端到端吞吐；继续保留 payload fsync、inventory-before-payload、receipt、quorum 和 fencing 边界。

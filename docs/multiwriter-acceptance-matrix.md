@@ -4,6 +4,11 @@
 SHA-256；缺失、替换或摘要不符 fail closed。它只收紧 proof 输入，不证明 evidence 内容语义、三节点统一 drain、
 native/WAL 转换、跨物理机网络、掉电或生产切换，详见 [binding 记录](migration-rollout-evidence-binding-20261126.md)。
 
+2026-11-26 `6b5fe12` 的 Data inventory group commit 已在 disk4 隔离根完成 33-stage 真实多进程 smoke：
+`success=true`、0 failures、owned cleanup 清零；catalog microbenchmark 的 32→1 bbolt commit 合并仍只属
+单进程本机优化。该 smoke 绑定正确性和无明显回归，不把 inventory batching 写成 Data/RF3、跨物理机或正式吞吐资格，
+详见 [smoke 记录](multiwriter-inventory-group-smoke-20261126.md)。
+
 2026-11-26 current `48992ca` 的 Authority-only/product HashiCorp netns/veth gate 已复跑
 通过（1.456s/11.991s；race harness 2.671s/13.112s），三 Meta/三 RF3 Data 的多数派、少数派拒写、替代选主、旧 leader
 重开追赶均有真实 namespace/veth 多进程证据；仍限同宿主 Linux，不覆盖跨物理机、掉电、

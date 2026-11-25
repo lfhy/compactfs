@@ -21,6 +21,9 @@ Rollout 的 target/rollback proof 还必须绑定 operator 写出的 Meta quiesc
 才继续 payload receipt。它只合并本机 catalog syscall，文件 fsync、目录同步、RF3 receipt、
 Meta quorum 和 fencing 均保留。见 [inventory group commit](../docs/data-inventory-group-commit-20261126.md)。
 
+`6b5fe12` 已用该实现完成 disk4 隔离目录的 33-stage Gateway/Auth/Meta/Data 多进程 smoke，
+报告成功且 owned 进程清理为空；这是同宿主 loopback 正确性/无回归样本，不是端到端吞吐或跨物理机资格。
+
 当前 `48992ca` 另有显式 opt-in 的 Authority/product Linux netns/veth 多数派 gate：三真实
 Meta/三 RF3 Data 进程覆盖 follower 隔离、双 follower 少数派拒写、旧 leader 替代和重开
 追赶；它只证明同宿主内核网络，不能替代跨物理机、掉电或 native/WAL 生产 rollout。

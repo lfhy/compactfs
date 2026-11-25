@@ -1,3 +1,9 @@
+2026-11-26 `6b5fe12` clean binary 的 Data inventory group commit smoke 已真实完成：disk4 隔离目录 33 stages、
+`success=true`、0 failures、owned cleanup `still_running_owned=[]`；report/summary SHA 为
+`b4e64767…17d2d7b` / `64441dfe…4bdd17f08d`，binary SHA 为 `7d9b4050…e856edf4`。write-c1/c2 为
+15.785s/13.432s、append-c1/c2 为 14.984s/14.033s；该轮只绑定同宿主 loopback 正确性/无明显回归，
+不构成端到端吞吐、跨物理机、掉电或生产资格，详见 `docs/multiwriter-inventory-group-smoke-20261126.md`。
+
 2026-11-26 Data inventory catalog 已接入有界本地 group commit：并发 `recordInventory` 最多 256 条/1ms
 合并一次 bbolt Update，调用者等待该 durable transaction 后才允许 receipt；descriptor-first、payload fsync、
 RF3 receipt、Meta quorum、fencing 和跨进程边界不变。disk4 临时 32 并发 catalog microbenchmark：父 `ccdb992`
