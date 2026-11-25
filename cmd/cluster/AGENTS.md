@@ -4,6 +4,11 @@
 本包没有 CLI 命令、子命令注册或命令分派；实际命令分别在
 [server](../server/AGENTS.md)、[auth](../auth/AGENTS.md)、[gw](../gw/AGENTS.md)。
 
+2026-11-26 `MigrationRollout` 要求 Meta/Auth/native 三个独立 evidence 文件路径，并
+在 target/rollback proof 接受前重算 SHA-256；confirm/rollback command 通过显式环境变量
+写入文件，缺失/替换/摘要不符 fail closed。该绑定仍不替代真实 quiesce、跨节点 fence、
+native/WAL 转换或跨物理机/掉电证据。详见 [evidence binding](../../docs/migration-rollout-evidence-binding-20261126.md)。
+
 - `listener.go` 真实拥有 HTTP/WebSocket 连接，关闭必须包括 hijacked 连接。
   `ServeListener` 接管传入 listener；`OwnListener` 的调用方负责关闭返回的 listener。
 - `gateway*.go` 负责地址、固定/动态服务租约；动态回调读取当前 role、term、generation。

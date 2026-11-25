@@ -11,6 +11,10 @@ rollback 只做可重试 quarantine，不能宣称跨目录、跨物理机、掉
 
 # cmd/server：分布式存储服务命令
 
+2026-11-26 `migration-rollout` CLI/TOML 新增 `meta_quiesce_evidence`、`auth_quiesce_evidence`、
+`native_drain_evidence`；operator confirm/rollback command 必须写入这三份 bounded 文件，rollout
+会重算 SHA-256 后才接受 proof。它不执行服务 stop/fence/native/WAL 迁移，只收紧证据绑定。
+
 2026-11-26 current `48992ca` `TestMetaHashiCorpNetworkIsolationNetNS` 真实复跑通过
 11.991s：三个 Meta/三个 RF3 Data 进程使用自有 namespace/veth，覆盖多数派、少数派拒写、
 替代选主和旧 leader 重开追赶；仅是同宿主 Linux 网络证据，不是跨物理机、掉电或生产资格。

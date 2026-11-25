@@ -27,6 +27,9 @@ func migrationRolloutCLIArgs(t *testing.T, stop string) []string {
 		"--native-destination", filepath.Join(root, "native-destination"),
 		"--authority-quarantine", filepath.Join(root, "authority-quarantine"),
 		"--native-quarantine", filepath.Join(root, "native-quarantine"),
+		"--meta-quiesce-evidence", filepath.Join(root, "meta-quiesce-evidence"),
+		"--auth-quiesce-evidence", filepath.Join(root, "auth-quiesce-evidence"),
+		"--native-drain-evidence", filepath.Join(root, "native-drain-evidence"),
 		"--hashicorp-target-manifest", filepath.Join(root, "hashicorp-target.json"),
 		"--hashicorp-target-inventory", filepath.Join(root, "hashicorp-inventory.json"),
 		"--hashicorp-target-state-dirs", filepath.Join(root, "hashicorp-state-dirs.json"),
@@ -84,6 +87,9 @@ func TestMigrationRolloutCLIReadsTOML(t *testing.T) {
 		"hashicorp_target_state_dirs = %s\n"+
 		"hashicorp_target_quarantine = %s\n"+
 		"authority_quarantine = %s\n"+
+		"meta_quiesce_evidence = %s\n"+
+		"auth_quiesce_evidence = %s\n"+
+		"native_drain_evidence = %s\n"+
 		"native_quarantine = %s\n"+
 		"destination_engine = %s\n"+
 		"destination_version = 1\n"+
@@ -98,6 +104,7 @@ func TestMigrationRolloutCLIReadsTOML(t *testing.T) {
 		quote(filepath.Join(root, "native-destination")),
 		quote(filepath.Join(root, "hashicorp-target.json")), quote(filepath.Join(root, "hashicorp-inventory.json")),
 		quote(filepath.Join(root, "hashicorp-state-dirs.json")), quote(filepath.Join(root, "hashicorp-target-quarantine")), quote(filepath.Join(root, "authority-quarantine")),
+		quote(filepath.Join(root, "meta-quiesce-evidence")), quote(filepath.Join(root, "auth-quiesce-evidence")), quote(filepath.Join(root, "native-drain-evidence")),
 		quote(filepath.Join(root, "native-quarantine")), quote("hashicorp-raft"),
 		quote(string(command)), quote(string(command)), quote(string(command)), quote(string(command)), quote(string(command)), quote("2s"))
 	configPath := filepath.Join(root, "config.toml")

@@ -28,6 +28,7 @@ type migrationRolloutCommand struct {
 	statePath, authoritySource, authorityDestination                                          string
 	nativeManifest, nativeDestination                                                         string
 	authorityQuarantine, nativeQuarantine                                                     string
+	metaQuiesceEvidence, authQuiesceEvidence, nativeDrainEvidence                             string
 	hashicorpTargetManifest, hashicorpTargetInventory, hashicorpTargetStateDirs               string
 	hashicorpTargetSourceInventory, hashicorpTargetSourceStateDirs, hashicorpTargetQuarantine string
 	destinationEngine                                                                         string
@@ -56,6 +57,9 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.nativeDestination, "native-destination", group, "native_destination", "", "prepared native destination directory")
 	f.StringConfigVar(&c.authorityQuarantine, "authority-quarantine", group, "authority_quarantine", "", "Authority rollback quarantine directory")
 	f.StringConfigVar(&c.nativeQuarantine, "native-quarantine", group, "native_quarantine", "", "native rollback quarantine directory")
+	f.StringConfigVar(&c.metaQuiesceEvidence, "meta-quiesce-evidence", group, "meta_quiesce_evidence", "", "Meta quiesce evidence file written by confirm/rollback commands")
+	f.StringConfigVar(&c.authQuiesceEvidence, "auth-quiesce-evidence", group, "auth_quiesce_evidence", "", "Auth quiesce evidence file written by confirm/rollback commands")
+	f.StringConfigVar(&c.nativeDrainEvidence, "native-drain-evidence", group, "native_drain_evidence", "", "native drain evidence file written by confirm/rollback commands")
 	f.StringConfigVar(&c.hashicorpTargetManifest, "hashicorp-target-manifest", group, "hashicorp_target_manifest", "", "canonical HashiCorp target manifest JSON")
 	f.StringConfigVar(&c.hashicorpTargetInventory, "hashicorp-target-inventory", group, "hashicorp_target_inventory", "", "canonical per-member HashiCorp state inventory JSON")
 	f.StringConfigVar(&c.hashicorpTargetStateDirs, "hashicorp-target-state-dirs", group, "hashicorp_target_state_dirs", "", "JSON map of HashiCorp member IDs to state directories")
@@ -78,8 +82,9 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	}
 	if c.statePath == "" || c.authoritySource == "" || c.authorityDestination == "" || c.nativeManifest == "" ||
 		c.nativeDestination == "" || c.authorityQuarantine == "" || c.nativeQuarantine == "" ||
+		c.metaQuiesceEvidence == "" || c.authQuiesceEvidence == "" || c.nativeDrainEvidence == "" ||
 		c.destinationEngine == "" || c.destinationVersion == 0 || c.timeout <= 0 {
-		return errors.New("migration-rollout requires all paths, destination engine/version and positive timeout")
+		return errors.New("migration-rollout requires all paths, evidence files, destination engine/version and positive timeout")
 	}
 	if c.destinationVersion > uint64(^uint32(0)) {
 		return errors.New("migration-rollout destination version exceeds uint32")
@@ -167,7 +172,9 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 		StatePath: conf.ExpandUser(c.statePath), AuthoritySourceDirectory: conf.ExpandUser(c.authoritySource),
 		AuthorityDestinationDirectory: conf.ExpandUser(c.authorityDestination), NativeManifestPath: conf.ExpandUser(c.nativeManifest),
 		NativeDestinationDirectory: conf.ExpandUser(c.nativeDestination), AuthorityQuarantineDirectory: conf.ExpandUser(c.authorityQuarantine),
-		NativeQuarantineDirectory:   conf.ExpandUser(c.nativeQuarantine),
+		NativeQuarantineDirectory: conf.ExpandUser(c.nativeQuarantine),
+		MetaQuiesceEvidencePath:   conf.ExpandUser(c.metaQuiesceEvidence), AuthQuiesceEvidencePath: conf.ExpandUser(c.authQuiesceEvidence),
+		NativeDrainEvidencePath:     conf.ExpandUser(c.nativeDrainEvidence),
 		HashiCorpTargetManifestPath: conf.ExpandUser(c.hashicorpTargetManifest), HashiCorpTargetInventoryPath: conf.ExpandUser(c.hashicorpTargetInventory),
 		HashiCorpTargetStateDirectories:    targetStateDirs,
 		HashiCorpTargetSourceInventoryPath: conf.ExpandUser(c.hashicorpTargetSourceInventory), HashiCorpTargetSourceStateDirectories: targetSourceStateDirs,

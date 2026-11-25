@@ -1,3 +1,7 @@
+2026-11-26 rollout evidence-file binding 已提交为 `a84fbc8`；cmd/cluster、cmd/server 普通/race、全仓 test/vet/build 均通过。下一步
+把真实 Meta/Auth/native operator 产生的证据文件接入三成员 stop/fence/start 演练；文件 SHA 绑定仍不等于内容语义、
+跨节点 drain、native/WAL 转换、跨物理机或掉电资格。
+
 2026-11-26 当前 HEAD 的 Authority/product netns/veth gate 及 race harness 已复跑通过并清理干净；下一步继续把 target-state inventory 接到
 真实 stop/fence/start/native executor，做同一 migration ID 的三成员 transfer、旧 writer 拒绝和 rollback restart。当前
 netns 结果仍不能替代跨物理机、掉电或生产 HashiCorp 切换资格。

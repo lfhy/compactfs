@@ -11,6 +11,11 @@ proof 通过后先 quarantine HashiCorp target members，再处理 Authority/nat
 绑定 durable state，重启复用同一 starting/rollback intent 并拒绝 source 替换；API 仍是逐目录、无跨目录原子性，也
 不转换 WAL 或 native domain。详见 [rollout controller](../docs/migration-rollout-controller-20261125.md)。
 
+Rollout 的 target/rollback proof 还必须绑定 operator 写出的 Meta quiesce、Auth quiesce
+和 native drain 三个独立 bounded evidence 文件；协调器重新计算 SHA-256，缺失、替换或
+不匹配即 fail closed。该绑定不生成证据、不执行 native/WAL 转换，也不提供跨物理机或
+掉电证明。见 [evidence binding](../docs/migration-rollout-evidence-binding-20261126.md)。
+
 当前 `48992ca` 另有显式 opt-in 的 Authority/product Linux netns/veth 多数派 gate：三真实
 Meta/三 RF3 Data 进程覆盖 follower 隔离、双 follower 少数派拒写、旧 leader 替代和重开
 追赶；它只证明同宿主内核网络，不能替代跨物理机、掉电或 native/WAL 生产 rollout。

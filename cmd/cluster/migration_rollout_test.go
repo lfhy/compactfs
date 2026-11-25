@@ -1,6 +1,8 @@
 package clusterruntime
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -16,6 +18,19 @@ import (
 
 func migrationRolloutHelperCommand() []string {
 	return []string{os.Args[0], "-test.run=^TestMigrationRolloutCommandHelper$"}
+}
+
+func writeMigrationTestEvidence(env, kind string) string {
+	path := os.Getenv(env)
+	if path == "" {
+		return ""
+	}
+	raw := []byte("compactfs-test-evidence:" + kind + ":" + os.Getenv("CPFS_MIGRATION_PHASE") + ":" + os.Getenv("CPFS_MIGRATION_ID"))
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		os.Exit(92)
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }
 
 func TestMigrationRolloutCommandHelper(t *testing.T) {
@@ -38,9 +53,9 @@ func TestMigrationRolloutCommandHelper(t *testing.T) {
 		version, _ := strconv.ParseUint(os.Getenv("CPFS_MIGRATION_DESTINATION_VERSION"), 10, 32)
 		accepted, _ := strconv.ParseUint(os.Getenv("CPFS_MIGRATION_TEST_ACCEPTED_WRITES"), 10, 64)
 		evidence := MigrationEvidenceDigests{
-			MetaQuiesce: "1111111111111111111111111111111111111111111111111111111111111111",
-			AuthQuiesce: "2222222222222222222222222222222222222222222222222222222222222222",
-			NativeDrain: "3333333333333333333333333333333333333333333333333333333333333333",
+			MetaQuiesce: writeMigrationTestEvidence("CPFS_MIGRATION_META_QUIESCE_EVIDENCE_PATH", "meta"),
+			AuthQuiesce: writeMigrationTestEvidence("CPFS_MIGRATION_AUTH_QUIESCE_EVIDENCE_PATH", "auth"),
+			NativeDrain: writeMigrationTestEvidence("CPFS_MIGRATION_NATIVE_DRAIN_EVIDENCE_PATH", "native"),
 		}
 		if os.Getenv("CPFS_MIGRATION_TEST_MISSING_EVIDENCE") == "1" {
 			evidence = MigrationEvidenceDigests{}
@@ -68,9 +83,9 @@ func TestMigrationRolloutCommandHelper(t *testing.T) {
 			Destination:          clusterauthority.MigrationEngine{Engine: clusterauthority.EngineID(os.Getenv("CPFS_MIGRATION_DESTINATION_ENGINE")), Version: uint32(version)},
 			AcceptedWrites:       accepted, TargetServing: os.Getenv("CPFS_MIGRATION_TEST_ROLLBACK_SERVING") == "1", TargetIdentity: "test-target-identity",
 			Evidence: MigrationEvidenceDigests{
-				MetaQuiesce: "1111111111111111111111111111111111111111111111111111111111111111",
-				AuthQuiesce: "2222222222222222222222222222222222222222222222222222222222222222",
-				NativeDrain: "3333333333333333333333333333333333333333333333333333333333333333",
+				MetaQuiesce: writeMigrationTestEvidence("CPFS_MIGRATION_META_QUIESCE_EVIDENCE_PATH", "meta-rollback"),
+				AuthQuiesce: writeMigrationTestEvidence("CPFS_MIGRATION_AUTH_QUIESCE_EVIDENCE_PATH", "auth-rollback"),
+				NativeDrain: writeMigrationTestEvidence("CPFS_MIGRATION_NATIVE_DRAIN_EVIDENCE_PATH", "native-rollback"),
 			},
 		}
 		raw, _ := json.Marshal(proof)
@@ -125,12 +140,18 @@ func newMigrationRolloutFixture(t *testing.T) MigrationRolloutConfig {
 	t.Setenv("CPFS_MIGRATION_TEST_ACCEPTED_WRITES", "0")
 	t.Setenv("CPFS_MIGRATION_TEST_ROLLBACK_ACCEPTED_WRITES", "0")
 	t.Setenv("CPFS_MIGRATION_TEST_ROLLBACK_SERVING", "0")
+	metaEvidencePath := filepath.Join(root, "meta-quiesce-evidence")
+	authEvidencePath := filepath.Join(root, "auth-quiesce-evidence")
+	nativeEvidencePath := filepath.Join(root, "native-drain-evidence")
 	return MigrationRolloutConfig{
 		StatePath:                filepath.Join(root, "rollout.json"),
 		AuthoritySourceDirectory: authoritySource, AuthorityDestinationDirectory: authorityDestination,
 		NativeManifestPath: nativeManifestPath, NativeDestinationDirectory: nativeDestination,
 		AuthorityQuarantineDirectory: filepath.Join(root, "authority-quarantine"),
 		NativeQuarantineDirectory:    filepath.Join(root, "native-quarantine"),
+		MetaQuiesceEvidencePath:      metaEvidencePath,
+		AuthQuiesceEvidencePath:      authEvidencePath,
+		NativeDrainEvidencePath:      nativeEvidencePath,
 		HashiCorpTargetManifestPath:  targetManifestPath, HashiCorpTargetInventoryPath: targetInventoryPath,
 		HashiCorpTargetStateDirectories:    targetStateDirs,
 		HashiCorpTargetQuarantineDirectory: filepath.Join(root, "hashicorp-target-quarantine"),
@@ -664,5 +685,31 @@ func TestMigrationEvidenceDigestsRequireCanonicalSHA256(t *testing.T) {
 				t.Fatalf("digest validation err=%v", err)
 			}
 		})
+	}
+}
+
+func TestMigrationEvidenceFilesMustMatchProofDigests(t *testing.T) {
+	root := t.TempDir()
+	paths := []string{filepath.Join(root, "meta"), filepath.Join(root, "auth"), filepath.Join(root, "native")}
+	contents := [][]byte{[]byte("meta evidence"), []byte("auth evidence"), []byte("native evidence")}
+	for i, path := range paths {
+		if err := os.WriteFile(path, contents[i], 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	digest := func(raw []byte) string {
+		sum := sha256.Sum256(raw)
+		return hex.EncodeToString(sum[:])
+	}
+	r := &MigrationRollout{cfg: MigrationRolloutConfig{MetaQuiesceEvidencePath: paths[0], AuthQuiesceEvidencePath: paths[1], NativeDrainEvidencePath: paths[2]}}
+	valid := MigrationEvidenceDigests{MetaQuiesce: digest(contents[0]), AuthQuiesce: digest(contents[1]), NativeDrain: digest(contents[2])}
+	if err := r.validateEvidenceFiles(valid); err != nil {
+		t.Fatalf("valid evidence rejected: %v", err)
+	}
+	if err := os.WriteFile(paths[1], []byte("tampered auth evidence"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.validateEvidenceFiles(valid); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("tampered evidence accepted: %v", err)
 	}
 }

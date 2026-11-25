@@ -1,3 +1,8 @@
+2026-11-26 rollout proof evidence binding 已接线：`MigrationRolloutConfig`/CLI/TOML 要求 Meta/Auth/native 三个独立
+证据路径，confirm/rollback command 通过环境变量写文件；target/rollback proof 接受前重算 bounded regular
+non-symlink 文件 SHA-256，缺失、替换或不匹配 fail closed。cmd/cluster 普通/race、cmd/server CLI/TOML 与 tamper
+cmd/cluster、cmd/server 普通/race、全仓 test/vet/build 均已通过；这只绑定字节证据，不制造 quiesce/fence/native/跨机证明。
+
 2026-11-26 current `48992ca` HashiCorp netns/veth 多数派门禁已真实复跑：Authority-only 1.456s，product 三 Meta/三
 RF3 Data 11.991s，均 `CGO_ENABLED=0`、disk4 隔离根；single follower 隔离继续提交、双 follower 丢多数派拒写、
 旧 leader 替代与重开追赶通过；race harness 对应 2.671s/13.112s（product spawned binary 仍纯 Go），owned namespace/bridge/process 清理干净。该证据仍只限同宿主 Linux，不覆盖跨物理机、

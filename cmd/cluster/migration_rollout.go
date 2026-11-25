@@ -65,6 +65,9 @@ type MigrationRolloutConfig struct {
 	NativeDestinationDirectory            string
 	AuthorityQuarantineDirectory          string
 	NativeQuarantineDirectory             string
+	MetaQuiesceEvidencePath               string
+	AuthQuiesceEvidencePath               string
+	NativeDrainEvidencePath               string
 	HashiCorpTargetManifestPath           string
 	HashiCorpTargetInventoryPath          string
 	HashiCorpTargetStateDirectories       map[string]string
@@ -166,8 +169,25 @@ type MigrationRolloutStatus struct {
 func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) {
 	if cfg.StatePath == "" || cfg.AuthoritySourceDirectory == "" || cfg.AuthorityDestinationDirectory == "" ||
 		cfg.NativeManifestPath == "" || cfg.NativeDestinationDirectory == "" || cfg.AuthorityQuarantineDirectory == "" ||
-		cfg.NativeQuarantineDirectory == "" || cfg.Destination.Engine == "" || cfg.Destination.Version == 0 {
+		cfg.NativeQuarantineDirectory == "" || cfg.MetaQuiesceEvidencePath == "" || cfg.AuthQuiesceEvidencePath == "" ||
+		cfg.NativeDrainEvidencePath == "" || cfg.Destination.Engine == "" || cfg.Destination.Version == 0 {
 		return nil, fmt.Errorf("%w: rollout paths and destination are required", ErrMigrationRollout)
+	}
+	evidencePaths := map[string]string{
+		"meta quiesce evidence": cfg.MetaQuiesceEvidencePath,
+		"Auth quiesce evidence": cfg.AuthQuiesceEvidencePath,
+		"native drain evidence": cfg.NativeDrainEvidencePath,
+	}
+	seenEvidencePaths := make(map[string]string, len(evidencePaths))
+	for name, path := range evidencePaths {
+		clean := filepath.Clean(path)
+		if clean == "." || clean == string(filepath.Separator) {
+			return nil, fmt.Errorf("%w: %s path is invalid", ErrMigrationRollout, name)
+		}
+		if previous, exists := seenEvidencePaths[clean]; exists {
+			return nil, fmt.Errorf("%w: %s path aliases %s", ErrMigrationRollout, name, previous)
+		}
+		seenEvidencePaths[clean] = name
 	}
 	for name, command := range map[string][]string{
 		"stop": cfg.StopCommand, "fence": cfg.FenceCommand, "start": cfg.StartCommand,
@@ -350,6 +370,9 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := validateMigrationTargetProof(proof, state); err != nil {
 			return false, err
 		}
+		if err := r.validateEvidenceFiles(proof.Evidence); err != nil {
+			return false, err
+		}
 		if _, err := r.validateBundleForState(state); err != nil {
 			return false, err
 		}
@@ -420,6 +443,9 @@ func (r *MigrationRollout) finishRollback(ctx context.Context, state *migrationR
 		return err
 	}
 	if err := validateMigrationRollbackProof(proof, *state); err != nil {
+		return err
+	}
+	if err := r.validateEvidenceFiles(proof.Evidence); err != nil {
 		return err
 	}
 	if err := r.rollbackHashiCorpTargetState(); err != nil {
@@ -586,7 +612,7 @@ func (r *MigrationRollout) runCommand(ctx context.Context, state migrationRollou
 	operation, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
 	defer cancel()
 	command := exec.CommandContext(operation, argv[0], argv[1:]...)
-	command.Env = append(os.Environ(), migrationRolloutEnvironment(state)...)
+	command.Env = append(os.Environ(), r.migrationRolloutEnvironment(state)...)
 	output := &migrationBoundedOutput{limit: 64 << 10}
 	command.Stdout, command.Stderr = output, output
 	if err := command.Run(); err != nil {
@@ -599,7 +625,7 @@ func (r *MigrationRollout) runProofCommand(ctx context.Context, state migrationR
 	operation, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
 	defer cancel()
 	command := exec.CommandContext(operation, r.cfg.ConfirmCommand[0], r.cfg.ConfirmCommand[1:]...)
-	command.Env = append(os.Environ(), migrationRolloutEnvironment(state)...)
+	command.Env = append(os.Environ(), r.migrationRolloutEnvironment(state)...)
 	stdout := &migrationBoundedOutput{limit: 64 << 10}
 	stderr := &migrationBoundedOutput{limit: 64 << 10}
 	command.Stdout, command.Stderr = stdout, stderr
@@ -616,7 +642,7 @@ func (r *MigrationRollout) runRollbackProofCommand(ctx context.Context, state mi
 	operation, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
 	defer cancel()
 	command := exec.CommandContext(operation, r.cfg.RollbackCommand[0], r.cfg.RollbackCommand[1:]...)
-	command.Env = append(os.Environ(), migrationRolloutEnvironment(state)...)
+	command.Env = append(os.Environ(), r.migrationRolloutEnvironment(state)...)
 	stdout := &migrationBoundedOutput{limit: 64 << 10}
 	stderr := &migrationBoundedOutput{limit: 64 << 10}
 	command.Stdout, command.Stderr = stdout, stderr
@@ -692,7 +718,7 @@ func (r *MigrationRollout) quarantineNativeDestination(state migrationRolloutSta
 	return nil
 }
 
-func migrationRolloutEnvironment(state migrationRolloutState) []string {
+func (r *MigrationRollout) migrationRolloutEnvironment(state migrationRolloutState) []string {
 	return []string{
 		"CPFS_MIGRATION_ID=" + state.MigrationID,
 		"CPFS_MIGRATION_PHASE=" + state.Phase,
@@ -700,7 +726,41 @@ func migrationRolloutEnvironment(state migrationRolloutState) []string {
 		"CPFS_MIGRATION_NATIVE_ID=" + state.NativeMigrationID,
 		"CPFS_MIGRATION_DESTINATION_ENGINE=" + string(state.Destination.Engine),
 		fmt.Sprintf("CPFS_MIGRATION_DESTINATION_VERSION=%d", state.Destination.Version),
+		"CPFS_MIGRATION_META_QUIESCE_EVIDENCE_PATH=" + r.cfg.MetaQuiesceEvidencePath,
+		"CPFS_MIGRATION_AUTH_QUIESCE_EVIDENCE_PATH=" + r.cfg.AuthQuiesceEvidencePath,
+		"CPFS_MIGRATION_NATIVE_DRAIN_EVIDENCE_PATH=" + r.cfg.NativeDrainEvidencePath,
 	}
+}
+
+func (r *MigrationRollout) validateEvidenceFiles(evidence MigrationEvidenceDigests) error {
+	paths := map[string]string{
+		"meta_quiesce_sha256": r.cfg.MetaQuiesceEvidencePath,
+		"auth_quiesce_sha256": r.cfg.AuthQuiesceEvidencePath,
+		"native_drain_sha256": r.cfg.NativeDrainEvidencePath,
+	}
+	digests := map[string]string{
+		"meta_quiesce_sha256": evidence.MetaQuiesce,
+		"auth_quiesce_sha256": evidence.AuthQuiesce,
+		"native_drain_sha256": evidence.NativeDrain,
+	}
+	for name, path := range paths {
+		info, err := os.Lstat(path)
+		if err != nil {
+			return fmt.Errorf("%w: %s evidence file: %v", ErrMigrationRolloutProof, name, err)
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() <= 0 || info.Size() > migrationRolloutMaxBytes {
+			return fmt.Errorf("%w: %s evidence file must be a bounded regular non-symlink", ErrMigrationRolloutProof, name)
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return fmt.Errorf("%w: read %s evidence file: %v", ErrMigrationRolloutProof, name, err)
+		}
+		sum := sha256.Sum256(raw)
+		if got := hex.EncodeToString(sum[:]); got != digests[name] {
+			return fmt.Errorf("%w: %s evidence digest does not match proof", ErrMigrationRolloutProof, name)
+		}
+	}
+	return nil
 }
 
 func validateMigrationRolloutCommand(name string, argv []string) error {
