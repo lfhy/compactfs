@@ -1,3 +1,7 @@
+2026-11-26 [Credential verification hot path](auth-verify-alloc-hotpath-20261126.md)：减少
+常见小 grant 的认证临时分配，保留 token MAC、过期、epoch、scope 和 fencing 边界；
+微基准不是端到端性能资格。
+
 2026-11-26 [Local sync smoke](multiwriter-local-sync-smoke-20261126.md)：`83d1415` 在 disk4
 隔离目录完成 33 stages、0 failure、owned cleanup 清零；只绑定同宿主 loopback 的正确性/
 无回归，不能当端到端性能资格。

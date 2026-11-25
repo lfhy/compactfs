@@ -1,3 +1,7 @@
+2026-11-26 `VerifyCredentials` 已改为 `strings.Cut` 加小 grant 前序重复检查，大于 8 对象仍使用 map；token MAC、
+过期、epoch/incarnation、节点 scope 和 fencing 语义不变。单对象微基准约 9.377–9.434µs/2552B/45 alloc 降至
+9.284–9.305µs/2520B/44 alloc；仅为认证 CPU 微基准；受影响包普通/race、全仓 test/vet/build 均已通过。
+
 2026-11-26 current `83d1415` 的 Local sync smoke 已真实完成：33 stages、`success=true`、0 failures，owned
 cleanup `still_running_owned=[]`；report/summary SHA 为 `4d267373…89eb1` / `99940493…3cb8d`。主要 wall
 time 为 seed-smoke-data 13.098s、write-c1 15.034s、write-c2 13.332s、append-c1 13.731s、append-c2

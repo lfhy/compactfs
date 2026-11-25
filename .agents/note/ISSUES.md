@@ -1,3 +1,6 @@
+2026-11-26 credential verify fast path 只减少常见小 grant 的一项 map/切片分配，JSON/HMAC/Grant 校验和 Data/Meta
+主要成本仍在；单机微基准不构成端到端性能资格，不能把它写成撤销或分布式一致性缓存。
+
 2026-11-26 `83d1415` Local sync smoke 33 stages/0 failures 只是一轮 disk4 loopback 诊断，未形成 clean before/after
 端到端性能资格；目录 barrier 仅合并单进程同目录的 `SyncDir`，文件 `Sync`、RF3/quorum/receipt/fencing 仍在。
 跨物理机、掉电、HashiCorp native/WAL target-state executor 和正式旧/新对比继续未完成。

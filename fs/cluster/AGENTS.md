@@ -6,6 +6,10 @@
 请求认证的短生命周期分配；`VerifyRequest` 的授权、过期、节点/对象范围与签票边界
 不变。详见 [request MAC hot path](../../docs/request-mac-text-hotpath-20261126.md)。
 
+2026-11-26 `VerifyCredentials` 使用无切片 token 分割，并对小 grant 使用无 map 的
+重复检查；大 grant 仍走有界 map，token MAC/过期/epoch/节点 scope 语义不变。详见
+[credential verification hot path](../../docs/auth-verify-alloc-hotpath-20261126.md)。
+
 本目录同时是实际 Go 基础包 `cluster` 和集群组件目录。基础包只拥有传输、身份、签票原语、Registry与持久门禁，不能导入子包形成聚合入口；业务调用方直接导入所需公开包。
 
 | 子包 | 实际职责 |

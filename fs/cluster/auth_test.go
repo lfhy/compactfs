@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -145,6 +146,19 @@ func TestGrantLimitsAndReceiptPurpose(t *testing.T) {
 	}
 	if err := VerifyReceipt(keys.ReceiptKey, append(body, 'x'), signature); err == nil {
 		t.Fatal("modified receipt accepted")
+	}
+}
+
+func TestGrantDuplicateLargeObjectListRejected(t *testing.T) {
+	a, _ := testAuthority(t)
+	grant := testGrant()
+	grant.Objects = make([]ObjectScope, 9)
+	for i := range grant.Objects {
+		grant.Objects[i] = ObjectScope{ID: "object-" + strconv.Itoa(i), Size: 4, Hash: strings.Repeat("a", 32)}
+	}
+	grant.Objects[8].ID = grant.Objects[0].ID
+	if _, err := a.Issue("alice", grant); err == nil {
+		t.Fatal("large duplicate object list accepted")
 	}
 }
 

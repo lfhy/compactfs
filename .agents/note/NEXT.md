@@ -1,3 +1,6 @@
+2026-11-26 credential verify allocation fast path 已提交为 `5d3fc4c`；受影响普通/race、全仓 test/vet/build 均通过。继续保留
+完整 token MAC/过期/epoch/scope/fencing 校验；该微优化不能降低 Data 文件 fsync、RF3、quorum 或跨机确认成本。
+
 2026-11-26 `83d1415` Local sync smoke 已完成且自有进程清理干净；下一步不要把单轮 wall time 当性能收益。需继续
 以真实 RF3/receipt 读回和受控 before/after 评估目录 barrier，并优先处理仍占主导的文件 fsync、Meta quorum/bbolt
 和 HashiCorp rollout/native target-state executor。跨物理机、掉电与正式 old/current 资格仍未闭合。

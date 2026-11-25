@@ -172,15 +172,26 @@ func validateGrant(g Grant, maxObjects int) error {
 	if len(g.Objects) == 0 || len(g.Objects) > maxObjects {
 		return Error(CodeInvalidArgument, "object count exceeds grant bounds")
 	}
-	seen := make(map[string]struct{}, len(g.Objects))
-	for _, obj := range g.Objects {
+	var seen map[string]struct{}
+	if len(g.Objects) > 8 {
+		seen = make(map[string]struct{}, len(g.Objects))
+	}
+	for i, obj := range g.Objects {
 		if obj.ID == "" || len(obj.ID) > 4096 || obj.Size < 0 || !validHash(obj.Hash) {
 			return Error(CodeInvalidArgument, "invalid object scope")
 		}
-		if _, ok := seen[obj.ID]; ok {
-			return Error(CodeInvalidArgument, "duplicate object in grant")
+		if seen != nil {
+			if _, ok := seen[obj.ID]; ok {
+				return Error(CodeInvalidArgument, "duplicate object in grant")
+			}
+			seen[obj.ID] = struct{}{}
+		} else {
+			for _, previous := range g.Objects[:i] {
+				if previous.ID == obj.ID {
+					return Error(CodeInvalidArgument, "duplicate object in grant")
+				}
+			}
 		}
-		seen[obj.ID] = struct{}{}
 	}
 	return nil
 }
@@ -244,15 +255,15 @@ func (a *Authority) VerifyCredentials(accessKeyID, token, targetNodeID string) (
 	if len(token) == 0 || len(token) > maxTokenBytes {
 		return claims, "", Error(CodeUnauthenticated, "invalid token")
 	}
-	parts := strings.Split(token, ".")
-	if len(parts) != 2 {
+	bodyPart, macPart, ok := strings.Cut(token, ".")
+	if !ok {
 		return claims, "", Error(CodeUnauthenticated, "invalid token")
 	}
-	body, err := base64.RawURLEncoding.DecodeString(parts[0])
+	body, err := base64.RawURLEncoding.DecodeString(bodyPart)
 	if err != nil {
 		return claims, "", Error(CodeUnauthenticated, "invalid token encoding")
 	}
-	provided, err := base64.RawURLEncoding.DecodeString(parts[1])
+	provided, err := base64.RawURLEncoding.DecodeString(macPart)
 	if err != nil {
 		return claims, "", Error(CodeUnauthenticated, "invalid token encoding")
 	}
