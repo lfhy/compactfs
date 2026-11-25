@@ -1,7 +1,7 @@
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
 2026-11-26 current `48992ca` 的 Authority-only/product HashiCorp netns/veth gate 已复跑
-通过（1.456s/11.991s），三 Meta/三 RF3 Data 的多数派、少数派拒写、替代选主、旧 leader
+通过（1.456s/11.991s；race harness 2.671s/13.112s），三 Meta/三 RF3 Data 的多数派、少数派拒写、替代选主、旧 leader
 重开追赶均有真实 namespace/veth 多进程证据；仍限同宿主 Linux，不覆盖跨物理机、掉电、
 native/WAL target-state 或生产切换，详见 [当前记录](meta-hashicorp-netns-20261126.md)。
 

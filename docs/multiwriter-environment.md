@@ -2,7 +2,9 @@
 三节点 1.456s，三 Meta/三 RF3 Data product 11.991s，均为 `CGO_ENABLED=0`、最终
 `bin/compactfs`、disk4 隔离根，owned namespace/bridge/process 清理完成。单 follower
 隔离、多数派提交、双 follower 丢多数派拒写、旧 leader 替代和 tail 追赶均通过；结果
-仍只证明同宿主机 Linux 网络，不覆盖跨物理机、掉电、native/WAL 迁移或生产切换，详见
+另以 `CGO_ENABLED=1` race harness 复跑 Authority 2.671s、product 13.112s（product
+spawned binary 仍为纯 Go）；仍只证明同宿主机 Linux 网络，不覆盖跨物理机、掉电、native/WAL
+迁移或生产切换，详见
 [当前 gate 记录](meta-hashicorp-netns-20261126.md)。
 
 2026-11-26 current `83d1415` 的 Local directory-sync barrier 真实 smoke 已完成：disk4

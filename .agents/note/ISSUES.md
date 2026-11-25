@@ -1,4 +1,4 @@
-2026-11-26 current `48992ca` netns/veth 复跑通过 1.456s/11.991s，但证据仅是同一宿主 Linux namespace/veth；跨物理机
+2026-11-26 current `48992ca` netns/veth 复跑通过 1.456s/11.991s，race harness 2.671s/13.112s，但证据仅是同一宿主 Linux namespace/veth；跨物理机
 网络、整机掉电、native/WAL target-state executor 和 HashiCorp 生产切换仍未闭合。测试自有资源已清理，不能把该 gate
 写成跨机或掉电 PASS。
 
