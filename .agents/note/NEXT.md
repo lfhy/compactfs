@@ -354,3 +354,4 @@ post-proposal 完整性读取和 group commit 仍不改，后者必须先有确�
 2026-11-25 HashiCorp migration target 首次静态组 bootstrap 已实现并覆盖非空 cut/续写/半成品拒绝；下一步仍需接入 durable quiesce/read-only proof 和真实三目标迁移编排，不能把单目标启动测试当生产切换资格。
 2026-11-25 Auth 本地 quiesce proof 已接 weighted/HashiCorp/paired migration admin；下一步需要真实三节点 Auth/Meta 同一 migration ID 的 stop/fence/target-before-write executor 演练，或补跨节点网络隔离后的旧 writer fence 证据。不得把 Auth 本地 mutex proof 当跨成员一致性。
 2026-11-25 weighted post-proposal status 快路径已实现；下一步跑受影响包与全仓 gates，并以隔离 disk4 小 smoke 只核对无回归。正式 group commit 仍未实现，不能删 Sync 或副本确认。
+2026-11-25 detached short-matrix 已明确逐操作确认成本；不要再无界重跑 10k。下一步若继续优化，必须设计可证明的 group commit/批量 durable barrier，保持每个已确认操作的持久语义、RF3 和旧 writer fencing，再用小隔离 A/B 验证。

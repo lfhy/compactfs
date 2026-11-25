@@ -318,3 +318,4 @@ apply/bbolt/fsync/RF3 确认仍是主热点。HashiCorp 额外 journal/hash 读�
 2026-11-25 HashiCorp 迁移目标启动阻塞已修复：`ExecuteAuthorityMigration` 不复制目标 Raft WAL，合法 migration stamp 现在授权一次 fresh static bootstrap；半成品与无 manifest 历史保持 fail closed。未完成项仍是 durable quiesce/read-only token、目标成员 proof 和跨物理机 rollout。
 2026-11-25 Auth `Server.Quiesce` 只排空当前进程 catalog mutation admission；Authority quorum/native watermark 仍是分布式 fence，其他 Auth/Meta 成员、旧 writer 外部隔离、跨物理机和掉电未闭合。clear/status 走独立 lifecycle 路径。
 2026-11-25 weighted post-proposal 快路径只去掉成功后的重复 `Status()` map clone；短矩阵的主要慢点仍是逐操作 RF3/Meta mapping/Authority quorum/native Sync，10k 长跑未完成且失败报告保留，不能把本步写成吞吐 PASS。
+2026-11-25 detached 5cccb9d old/current 短矩阵尝试在 10k 前中止，保留失败 report 和 SHA；current 1k c=1 约 123.6s，未形成 formal qualification。逐操作 `File.Sync(true)`、RF3 receipt、Meta mapping、Authority quorum/native confirmation 仍是慢点，不能通过删 Sync/副本伪造优化。

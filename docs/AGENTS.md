@@ -89,6 +89,10 @@ netns/veth gate 为 1.397s，race 为 2.516s，仍只证明同机 Linux namespac
 记录无 native snapshot 的同状态 Meta 重启根因、启动前按 domain watermark 重建和真实独立进程
 回归；证据仍限同机 loopback，不扩展到跨物理机或掉电。
 
+2026-11-25 [Detached old/current short-matrix attempt](old-singlewriter-short-attempt-20261125.md)
+记录 clean detached `5cccb9d` 的受控尝试：1k current c=1 约 123.6s，10k 估算约 20 分钟/轮，
+因此在 10k 前中止；报告明确 `status=fail`，不能升级正式资格。
+
 2026-11-24 [Authority 写 barrier 优化实测](authority-write-barrier-20261124.md)记录
 `ce7d9ed`/`335460e` 去掉 weighted/HashiCorp 写事务前重复本地 barrier 后的真实 disk4
 current-only 1k 小矩阵；random_write/append/write 观察为 +8.69%/+6.85%/+9.83%，但仍是

@@ -1,5 +1,10 @@
 2026-11-25 Migration fence CLI：`cmd/server/migration_fence.go` 注册 `cpfs server migration-fence fence|clear|status`，以 admin 身份经 `ControlEndpoint` 调用 `authority.migration.*`；fence 文件限制为 64 KiB 内普通非 symlink JSON，并在 CLI 侧递归拒绝重复 key、未知字段和尾随值。省略 `--server` 时使用身份 `meta_server`，`--gw` 只改变控制端点选择。命令不拥有服务生命周期或 native 迁移，不能外推跨机/掉电资格；详见 [`migration-fence-cli`](../docs/migration-fence-cli-20261125.md)。
 
+2026-11-25 clean detached old/current short-matrix attempt：`5cccb9d` 的 current c=1
+1k workload 约 123.6s，10k 线性估算约 20 分钟/轮；因资源边界在 10k 前中止，保留报告为
+`status=fail`，不能当正式性能资格。主要成本仍是 `File.Sync(true)`、RF3 receipt、Meta mapping
+和 Authority confirmation 链，详见 [`detached short attempt`](../docs/old-singlewriter-short-attempt-20261125.md)。
+
 2026-11-25 Authority HashiCorp post-apply hot path：`RaftApplyResult.HeadHash` 绑定 serialized FSM 已持久化的
 command hash，proposal 成功路径省掉重复 `Status()`/bbolt read；quorum、native apply、watermark 和确认边界不变。
 暂无独立端到端性能资格，详见 [`authority-hashicorp-postapply-hotpath`](../docs/authority-hashicorp-postapply-hotpath-20261125.md)。
