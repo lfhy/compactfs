@@ -1,4 +1,4 @@
-2026-11-25 HashiCorp proposal post-apply 快路径已去掉成功 FSM proposal 后重复的 `Status()`/bbolt read，并以 `HeadHash` 绑定返回值；下一步做受控 disk4 smoke/A-B（仅记录诊断，不宣称资格），随后继续 Meta/Auth 统一 stop/fence/target-before-write 与真实三节点迁移演练。不得删除 quorum、native Sync 或 RF3 确认边界。
+2026-11-25 HashiCorp proposal post-apply 快路径 `ddc1f5f` 已完成；weighted disk4 smoke A/B 仅证明无回归，不能外推 HashiCorp 性能。下一步继续 Meta/Auth 统一 stop/fence/target-before-write 与真实三节点迁移演练，或先补 Auth 不自锁的 native/service drain proof。不得删除 quorum、native Sync 或 RF3 确认边界。
 
 2026-11-25 Meta 与 Auth 现在都有 authenticated Authority fence 入口，但只有 Meta 绑定 Files.Quiesce evidence；下一步把两侧同一 migration ID 的 native/服务排空 proof 编入统一 operator executor，再做真实三节点演练。
 
