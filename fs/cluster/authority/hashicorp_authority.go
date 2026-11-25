@@ -591,7 +591,8 @@ func (a *Authority) hashicorpTransact(ctx context.Context, domain string, prepar
 	if now.State != "Leader" || now.Term != term || !now.Ready {
 		return Result{}, fmt.Errorf("%w: leadership changed during verification", ErrNotLeader)
 	}
-	s := a.Status()
+	s := a.transactStatus()
+	r.decorate(&s)
 	if !bootstrap && (!s.Active || s.Term != term) {
 		return Result{}, fmt.Errorf("%w: leader is not activated for term %d", ErrNotReady, term)
 	}

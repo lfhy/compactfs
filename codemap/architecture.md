@@ -13,7 +13,9 @@ Authority 的 weighted/HashiCorp FSM 在共识 command 已由 quorum 持久提�
 准入，proposal 返回后直接核对 engine leader/ready/error、原 term 与 `activeTerm`，避免再次复制
 `DomainApplied` 和读取完整 Authority 状态；proposal、Apply、native Sync 与确认边界保持不变。
 HashiCorp 路径的 post-proposal 校验改为复用 FSM 返回的 `HeadHash` proof，只有 FSM 内部 replay 为
-验证已存在 journal entry 仍读取 bbolt。该步是源码热点优化，没有独立 benchmark 数字。
+验证已存在 journal entry 仍读取 bbolt。写准入前再用 `transactStatus` 只复制标量水位，由 live engine
+补齐 role/term/ready/active，避免复制 `DomainApplied`；完整 map 仍用于 apply、view、snapshot 和诊断。
+该步是源码热点优化，没有独立 benchmark 数字。
 
 HashiCorp `StartHashiCorpRaft` 在上游 Raft 打开前按 committed journal 和各 native domain watermark
 重建缺失的进程内状态；fresh writerlease 因而不会因持久 FSM 水位跳过旧 fence。无 pending tail 且 head/

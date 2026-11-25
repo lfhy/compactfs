@@ -27,6 +27,10 @@ Meta/Auth quiesce、native domain proof 或跨节点 rollout。见 [durable migr
 `activeTerm`。这只减少 map clone/状态锁读取，不改变 quorum、native Apply、RF3 或 Sync 确认边界；
 暂无端到端吞吐资格。见 [weighted post-proposal hot path](../../../docs/authority-weighted-postproposal-hotpath-20261125.md)。
 
+2026-11-25 weighted/HashiCorp 写准入改用 `transactStatus` 标量快照，再由当前 engine decorate
+补齐 live role/term/ready/active；不再在 proposal 前复制 `DomainApplied`。Apply、view、snapshot 和
+诊断仍返回完整 map，quorum/native Apply/RF3/Sync/fence 边界不变。见 [write-admission hot path](../../../docs/authority-write-admission-hotpath-20261125.md)。
+
 2026-11-25 HashiCorp migration bootstrap：`ExecuteAuthorityMigration` 产出的非空稳定
 `authority.db` 没有可复制的目标 Raft WAL；`StartHashiCorpRaft` 仅在目标 marker、canonical
 manifest、migration stamp 和 `Last==Committed==Applied` 完整匹配且 `<authority>/hashicorp/` 尚不存在时

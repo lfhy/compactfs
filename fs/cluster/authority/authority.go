@@ -240,6 +240,19 @@ func (a *Authority) journalStatus() Status {
 	return s
 }
 
+// transactStatus snapshots only the scalar journal fields needed to prepare a
+// client proposal. Write admission does not inspect DomainApplied; avoiding a
+// map clone here keeps the serialized write gate focused on its actual proof.
+// Apply, recovery, snapshots, and diagnostics continue to use journalStatus or
+// the full Status method where the domain map is part of the contract.
+func (a *Authority) transactStatus() Status {
+	a.mu.RLock()
+	s := a.state
+	a.mu.RUnlock()
+	s.DomainApplied = nil
+	return s
+}
+
 func (a *Authority) Status() Status {
 	s, r := a.snapshotState()
 	if a.cfg.Weighted {

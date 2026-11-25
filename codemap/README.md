@@ -38,6 +38,10 @@ fail closed。详见 [`authority-migration-head-hash`](../docs/authority-migrati
 `Status()` 的 domain-watermark map clone；quorum、native Apply、RF3/Sync 确认边界不变，暂无端到端
 吞吐资格。详见 [`authority-weighted-postproposal-hotpath`](../docs/authority-weighted-postproposal-hotpath-20261125.md)。
 
+2026-11-25 weighted/HashiCorp proposal 前准入使用不复制 `DomainApplied` 的 `transactStatus` 标量快照，
+再由 live engine 补齐 role/term/active；完整状态仍用于 apply、view、snapshot 和诊断，确认边界不变。
+暂无独立端到端性能资格，详见 [`authority-write-admission-hotpath`](../docs/authority-write-admission-hotpath-20261125.md)。
+
 2026-11-25 [Authority apply snapshot reuse A/B](../docs/authority-apply-status-snapshot-reuse-ab-20261125.md)
 绑定 `f16b165`/`121d3d2`、disk4 smoke 三件套 SHA 和 33 阶段零失败；写类差异在单轮噪声内，不能
 写成端到端性能资格。

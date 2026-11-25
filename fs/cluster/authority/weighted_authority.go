@@ -305,7 +305,8 @@ func (a *Authority) weightedTransact(ctx context.Context, domain string, prepare
 	// local Apply. The Authority gate serializes this call with prior
 	// proposals, while activation already established a complete applied
 	// prefix; a second read quorum here only repeats that wait for writes.
-	s := a.Status()
+	s := a.transactStatus()
+	r.decorate(&s)
 	if bootstrap && s.Last > 0 {
 		return Result{s.Applied, s.Epoch, s.Incarnation}, nil
 	}
