@@ -2,9 +2,9 @@
 
 2026-11-25 HashiCorp proposal post-apply 快路径已提交 `ddc1f5f`：`RaftApplyResult.HeadHash` 从 serialized FSM apply 返回已校验的持久 journal hash，`hashicorpTransact` 校验 sequence/index/term/head 后移除每次成功 proposal 的重复 `Authority.Status()` 与 bbolt read transaction；quorum、native Apply、FSM watermark 和确认边界不变。默认 weighted disk4 smoke 前后 33 阶段均成功、0 failure、owned 进程清零，write/append/randomwrite 差异在单轮噪声内；没有 HashiCorp 专属端到端性能资格。详见 [`authority-hashicorp-postapply-hotpath`](../../docs/authority-hashicorp-postapply-hotpath-20261125.md)。
 
-2026-11-25 Auth control path 已接 admin-only `authority.migration.fence|clear|status`：当前 snapshot 重新认证，physical/meta/client 拒绝，weighted/paired command wrappers 转交 Authority handler；fence 通过 quorum barrier+Auth native watermark recheck，clear/status 在 fence 后仍可达。Auth 无 Files.Quiesce，响应仍是 Authority/native diagnostic，不是完整 Meta/Auth target proof。
+2026-11-25 Auth control path 已接 admin-only `authority.migration.fence|clear|status`：当前 snapshot 重新认证，physical/meta/client 拒绝；weighted/HashiCorp/paired command wrappers 在 fence 前持有 Auth 本地 catalog quiesce barrier，并返回 generation/sequence evidence，再由 Authority 完成 quorum/native watermark fence。clear/status 在 fence 后仍可达；proof 仍不覆盖其他成员、Meta、跨机、旧 writer 外部 fence 或掉电。
 
-2026-11-25 Meta weighted/paired 已接 authenticated `authority.migration.fence|clear|status`：fence 在 published Files.Quiesce callback 内捕获本地 QuiesceProof，再绑定 Authority pre-fence stable cut、DomainApplied、quorum barrier 和 native watermark recheck；返回 opaque evidence，post-fence status 仅诊断。Files 退休后 clear/status 仍可用。Auth 侧尚无等价 native quiesce，当前是 Meta-only proof。
+2026-11-25 Meta weighted/paired 已接 authenticated `authority.migration.fence|clear|status`：fence 在 published Files.Quiesce callback 内捕获本地 QuiesceProof，再绑定 Authority pre-fence stable cut、DomainApplied、quorum barrier 和 native watermark recheck；返回 opaque evidence，post-fence status 仅诊断。Files 退休后 clear/status 仍可用。Auth 现在也有本地 catalog quiesce proof，但 Meta/Auth 统一 target-before-write、跨成员和跨机证据仍未闭合。
 
 2026-11-25 migration fence 安装/清除在 quorum read barrier 后增加已注册 native watermark recheck；不一致返回 `ErrDiverged`，不改变安装前状态，清除失败继续保持 fence。该检查仍是本进程 Authority/native callback 观察，不是其他成员或跨机 snapshot 证明。
 

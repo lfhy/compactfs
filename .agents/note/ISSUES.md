@@ -2,9 +2,9 @@
 
 2026-11-25 HashiCorp post-proposal 重复 read 已由 FSM `HeadHash` proof 取代并提交 `ddc1f5f`；普通/race/整仓 test-vet-build 通过。默认 weighted disk4 smoke 前后 33 阶段均成功且无可辨识写类收益；HashiCorp 专属端到端性能仍无资格数字，逐操作 quorum/Raft、native Sync、RF3/backend 仍是主瓶颈。不能把本地 hot-path 删除写成正式吞吐资格。
 
-2026-11-25 Auth `authority.migration.*` 已接线并有 admin RPC 负控，但没有 Files.Quiesce 等价 drain；Auth fence 只证明本地 Authority/WAL/native watermark。完整 Meta/Auth target-before-write、旧 writer 外部 fence、跨物理机和掉电仍未闭合。
+2026-11-25 Auth `authority.migration.*` 已接线并有 admin RPC 负控；`Server.Quiesce` 现在能证明本进程 catalog mutation admission 已排空，并返回 generation/sequence evidence。它仍不证明其他 Auth/Meta 成员、完整 target-before-write、旧 writer 外部 fence、跨物理机和掉电。
 
-2026-11-25 Meta admin migration RPC 已真实接入 Files.Quiesce/local evidence 与 Authority fence，但 Auth 仍只有 Authority 级能力、没有 native drain/evidence；不能把 Meta-only response、单机 barrier 或 local netns 外推为 Meta/Auth、跨物理机或掉电迁移资格。
+2026-11-25 Meta admin migration RPC 已真实接入 Files.Quiesce/local evidence 与 Authority fence，Auth 也接入本地 catalog quiesce/generation evidence；两侧仍不能证明统一 target-before-write、其他成员、跨物理机或掉电迁移资格。
 
 2026-11-25 fence 现在绑定 quorum barrier 加本地 registered native watermarks，但 Auth 尚无等价 Files.Quiesce/drain admin path，Meta-only proof 不能升级为 Meta/Auth 全套生产切换。
 
