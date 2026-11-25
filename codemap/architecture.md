@@ -2,6 +2,8 @@
 
 Auth migration fence 在 `cmd/auth` 通过 `Server.Quiesce` 持有本地 catalog mutation barrier，并把版本化 Auth generation/sequence proof 交给 `AdminMigrationHandlerWithQuiesce`；Authority 仍执行 quorum barrier 和 registered native watermark 校验。Auth proof 只描述当前进程，不扩大为完整 Meta/Auth、跨物理机或掉电切换证据，clear/status 在 Auth 退休后仍可达。
 
+`Server.Quiesce` 在 Gate 复核后按 `mutationMu → applyMu` 排空并持有 Apply barrier 到 callback 返回；`Apply` 与 `Close` 使用同一锁序，避免正在持久化的记录推进 callback 内的 `QuiesceProof.Sequence`。拿到 apply barrier 后再次检查取消，proof 仍不扩大为跨节点或掉电证据。
+
 HashiCorp Authority 的 `RaftApplyResult` 携带 serialized FSM apply 已验证并持久化的 `HeadHash`；
 `hashicorpTransact` 校验 sequence/index/term/hash 后复用该证明，跳过每次 proposal 后重复的
 `Status()` 与 authority.db read transaction。该快路径不跳过 quorum、native Apply 或 FSM watermark，

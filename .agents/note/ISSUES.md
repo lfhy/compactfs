@@ -1,3 +1,5 @@
+2026-11-25 Auth `Server.Quiesce` 已修复 callback 内并发 Apply 推进 proof sequence 的窗口：按 `mutationMu → applyMu` 排空并持有本地 Apply barrier，并在等待后复核 context。该修复只覆盖当前进程的排空与序列稳定；Authority 其他成员、Meta/Auth 统一 fence、跨物理机网络和掉电仍未闭合。
+
 2026-11-25 rollout `rollback_in_progress` 的崩溃窗口已收紧：后续 `Step` 会重放 rollback proof 并补齐两个 quarantine，再写 `rolled_back`；测试只覆盖本机 durable 文件和辅助进程，未证明跨目录原子性、跨物理机网络或掉电。统一 stop/fence/start 与真实三节点 rollback 仍未闭合。
 
 2026-11-25 非空 cut→HashiCorp 的 executor 仍只复制 Authority DB；本步新增 guard，拒绝无 durable target state 的 2+ 成员 fresh bootstrap。真实三节点 target member identity/WAL/snapshot/import 与 rollback 仍未闭合，不能以 singleton 测试代替。

@@ -29,6 +29,8 @@ RPC 节点身份固定为 `auth`；客户端会覆盖普通 Meta 角色文件中
 
 管理 RPC 仅允许 admin；Catalog/撤销 feed 允许 meta 或 admin，查询长期 SK 仍仅允许 meta。禁用/删除/轮换和空间开关会同事务提高相应 AK revision 并写撤销记录。让旧 STS 立即失效仍需运行层把撤销 feed 同步至 Data/compute 的持久 gate，并等待 ACK；只改 Auth DB 不能宣称所有旧票即时失效。配置 `Gate` 可在 authority 租约失效时关闭普通请求，`Other` 只接收已认证 meta 的 `authority.*` 复制调用。提交器可接入统一复制域，包本身不自动选主。
 
+Auth migration 的 `Server.Quiesce` 在 Gate 复核后按 `mutationMu → applyMu` 排空已准入的本地 catalog mutation 和 Apply，并持有两个 barrier 到 callback 返回；因此 callback 内读取的 `QuiesceProof.Sequence` 不会被并发 Apply 改变。拿到 apply barrier 后会再次检查 context，取消不会调用 callback。该 proof 仍只是当前 Auth 进程的本地观察，必须与 Authority quorum/native watermark 及外部停机、旧 writer fencing 证据分别核对。
+
 默认 CLI 的 `cmd/auth.AuthServer` 在独立 Auth Raft 组装上使用 `Gate` 执行多数派读屏障，并在屏障后的已应用快照重新检查调用方。少数派不能查询账号、管理凭据或签新票。Auth 的选举 term 独立于 STS generation，普通选主不改变已有票据的有效期。配置 `ReplicaKeys` 的固定物理成员只能调用复制运输，不能用这组 AK 查询用户密钥或签票；用户目录撤销不会阻断副本间恢复。
 
 共识首条 `auth` 日志保存 `ReplicationSeed`，采用确定顺序的 typed 记录，完整包含秘密、配额、永久退休记录和撤销 feed。新盘从完整日志重建，JSON 只提供共识运输与首次 seed 材料。初始记录与 applied marker 在同一个 bbolt 事务提交，失败不发布内存快照；不能将已有非零 native 历史直接换序号导入空日志，也不能由旧 seed 清除退休 AK。详细启动和投票材料说明见[Auth Raft 部署](../../../docs/weighted-auth.md)。

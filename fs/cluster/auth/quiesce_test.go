@@ -3,8 +3,11 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
+
+	"github.com/lfhy/compactfs/fs/cluster"
 )
 
 func TestQuiesceProofIsCallbackScoped(t *testing.T) {
@@ -83,6 +86,85 @@ func TestQuiesceHonorsCancellationWhileWaitingForMutation(t *testing.T) {
 	}()
 	cancel()
 	s.mutationMu.Unlock()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("quiesce cancellation = %v", err)
+	}
+	select {
+	case <-called:
+		t.Fatal("canceled quiesce invoked callback")
+	default:
+	}
+}
+
+func TestQuiesceDrainsApplyAndStabilizesProof(t *testing.T) {
+	s, _ := testServer(t, testConfig(t))
+	namespaceID, err := cluster.NewSecret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := encodeRecord(mutation{
+		Version: storeVersion,
+		Namespaces: []namespaceChange{{Record: namespaceRecord{
+			Version: storeVersion,
+			Policy:  NamespacePolicy{ID: namespaceID, Name: "apply-drain", Revision: 1},
+		}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	applyDone := make(chan error, 1)
+	var first, second QuiesceProof
+	err = s.Quiesce(context.Background(), func() error {
+		var err error
+		first, err = s.QuiesceProof()
+		if err != nil {
+			return err
+		}
+		go func() { applyDone <- s.Apply(context.Background(), 1, payload) }()
+		select {
+		case err := <-applyDone:
+			return fmt.Errorf("Apply completed during quiesce: %w", err)
+		case <-time.After(50 * time.Millisecond):
+		}
+		second, err = s.QuiesceProof()
+		if err != nil {
+			return err
+		}
+		if first.Sequence != second.Sequence {
+			return fmt.Errorf("quiesce sequence changed: first=%d second=%d", first.Sequence, second.Sequence)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-applyDone:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Apply did not resume after quiesce")
+	}
+	if first.Sequence != 0 || second.Sequence != 0 {
+		t.Fatalf("unexpected quiesce proofs: first=%+v second=%+v", first, second)
+	}
+}
+
+func TestQuiesceHonorsCancellationWhileWaitingForApply(t *testing.T) {
+	s, _ := testServer(t, testConfig(t))
+	s.applyMu.Lock()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	called := make(chan struct{})
+	go func() {
+		done <- s.Quiesce(ctx, func() error {
+			close(called)
+			return nil
+		})
+	}()
+	cancel()
+	s.applyMu.Unlock()
 	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Fatalf("quiesce cancellation = %v", err)
 	}

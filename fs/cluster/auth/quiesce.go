@@ -17,8 +17,10 @@ var ErrQuiesceProofUnavailable = errors.New("Auth quiesce proof is unavailable")
 
 // QuiesceProof is a local, callback-scoped Auth observation. AppliedSequence
 // is the native state visible before the caller installs its distributed
-// Authority fence. The proof says nothing about other Auth members, Meta,
-// network isolation, external writers, or power-loss durability.
+// Authority fence. Quiesce holds the apply barrier while the callback runs, so
+// the sequence cannot advance underneath the proof. The proof says nothing
+// about other Auth members, Meta, network isolation, external writers, or
+// power-loss durability.
 type QuiesceProof struct {
 	Version     uint32 `json:"version"`
 	ClusterID   string `json:"cluster_id"`
@@ -28,11 +30,11 @@ type QuiesceProof struct {
 	Sequence    uint64 `json:"sequence"`
 }
 
-// Quiesce holds the local mutation admission mutex for the complete callback.
-// The caller-owned callback may install a distributed Authority migration
-// fence while this lock is held. Existing mutators are allowed to finish
-// before the lock is acquired; later mutators cannot enter until the fence
-// callback has returned and will encounter the Authority gate again.
+// Quiesce holds the local mutation admission and apply barriers for the
+// complete callback. The caller-owned callback may install a distributed
+// Authority migration fence while these locks are held. Existing mutators and
+// Apply calls are allowed to finish before the barriers are acquired; later
+// mutators and Apply calls cannot enter until the fence callback has returned.
 func (s *Server) Quiesce(ctx context.Context, fn func() error) error {
 	if fn == nil {
 		return errors.New("Auth quiesce callback required")
@@ -58,6 +60,17 @@ func (s *Server) Quiesce(ctx context.Context, fn func() error) error {
 		if err := s.gate(ctx); err != nil {
 			return err
 		}
+	}
+	// Keep the lock order mutationMu -> applyMu, matching Close and mutate's
+	// Apply path. Taking applyMu before mutationMu would allow an in-flight
+	// mutator to hold mutationMu while waiting for applyMu, deadlocking the
+	// quiesce path. Holding applyMu across the callback drains any Apply that
+	// was already admitted and keeps the proof sequence stable until the
+	// Authority fence callback has returned.
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	s.quiescing.Store(true)
 	defer s.quiescing.Store(false)

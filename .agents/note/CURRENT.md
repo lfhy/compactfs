@@ -1,3 +1,5 @@
+2026-11-25 Auth migration quiesce 已补齐 Apply drain：`Server.Quiesce` 在 Gate 复核后按 `mutationMu → applyMu` 排空并持有 apply barrier 到 callback 返回，`QuiesceProof.Sequence` 在 fence callback 内保持稳定；锁序与 Close/mutate 一致，拿到 apply barrier 后再次检查取消。新增正在 Apply、proof 稳定与取消回归；该证据仍只属本进程，未替代跨节点/跨物理机切换证明。
+
 2026-11-25 rollout rollback crash gap 已修复：`Step` 遇到持久 `rollback_in_progress` 不再直接返回 terminal，而是重放同一 rollback proof，按目录幂等补齐 Authority/native quarantine，全部完成后才写 `rolled_back`。新增隔离 fixture 的重启恢复回归；证据仍只属同机临时目录/辅助进程，不扩展跨物理机或掉电资格。
 
 2026-11-25 HashiCorp 非空迁移 fresh bootstrap 已收紧：`StartHashiCorpRaft` 只有在 canonical migration stamp/source cut 完整匹配且目标 HashiCorp state 不存在时才可创建 singleton static group；配置含 2+ 成员时 fail closed，要求先 materialize/校验每个目标节点的 durable Raft WAL、identity、bootstrap marker 与成员摘要。新增 `TestMigratedHashiCorpAuthorityRejectsMultiMemberFreshBootstrap`；这是真实安全 guard，不是三节点迁移资格。

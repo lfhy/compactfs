@@ -1,3 +1,5 @@
+2026-11-25 Auth quiesce 的 Apply drain 与 callback 内 sequence 稳定性已闭合；下一步仍需把 Auth/Meta 本地 evidence 绑定同一 migration ID，接入 operator-owned stop/fence/target-before-write executor，并在真实三节点环境演练。不能把本地 apply barrier 当作跨节点或掉电证明。
+
 2026-11-25 rollout rollback intent 已支持 `Step` 重启恢复；下一步仍需把该 durable 编排接入实际 Meta/Auth stop/fence/start 命令，在隔离环境演练 proof/quarantine 中途重启，并取得真实三节点切换证据。跨目录原子性、跨物理机网络和掉电仍未闭合。
 
 2026-11-25 HashiCorp fresh bootstrap 的多成员 guard 已提交；下一步必须实现 versioned target-member manifest 与各节点 durable state materialization，或保持 fail closed 后在真实三节点环境演练，不能复制单节点 DB 冒充三节点历史。
