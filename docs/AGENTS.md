@@ -103,6 +103,7 @@ fresh disk4 A/B 只证明无回归，未形成端到端收益。
 删除 `weightedTransact` 进入串行 gate 后重复的 `Status()`，保留完整准入、proposal、Apply、native Sync
 和确认边界；HashiCorp 完整性读取未跳过。fresh disk4 A/B 只确认无回归，未形成可辨识端到端收益。
 2026-11-26 [Weighted Authority proposal completion proof](authority-weighted-proposal-proof-20261126.md)：加权 proposal 在 gate 内返回 leader/term/ready/applied proof，weighted adapter 不再做第二次完整 Raft `Status()`；quorum、native Apply、Sync、RF3 与旧 API 保持不变，暂无端到端吞吐资格。
+2026-11-26 [Meta ApplyReplication marker 事务热路径](meta-apply-replication-update-hotpath-20261126.md)：新序列把 marker 读取和 edits/marker 写入合并到同一 bbolt Update；旧序号仍跳过坏 payload 但照常 Sync，失败重试与确认边界不变。
 
 2026-11-25 [Migration rollout CLI](migration-rollout-cli-20261125.md) 记录
 `cpfs server migration-rollout step|rollback` 对 durable coordinator 的直接组装：路径、目标

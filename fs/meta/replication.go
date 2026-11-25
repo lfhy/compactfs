@@ -60,27 +60,20 @@ func ApplyReplication(ctx context.Context, base Engine, domain string, seq uint6
 	if seq == 0 {
 		return ErrReplicationSequence
 	}
-	current, err := ReadReplicatedSequence(ctx, base, domain)
-	if err != nil {
-		return err
-	}
-	if current >= seq {
-		return syncReplicationApply(ctx, base)
-	}
-	var batch replicatedBatch
-	if err := json.Unmarshal(payload, &batch); err != nil {
-		return err
-	}
-	if batch.Version != replicatedBatchVersion || len(batch.Operations) > 1<<20 {
-		return errors.New("invalid replicated metadata batch")
-	}
-	err = base.Update(ctx, func(tx Tx) error {
+	err := base.Update(ctx, func(tx Tx) error {
 		current, err := replicatedSequence(tx, domain)
 		if err != nil {
 			return err
 		}
 		if current >= seq {
 			return nil
+		}
+		var batch replicatedBatch
+		if err := json.Unmarshal(payload, &batch); err != nil {
+			return err
+		}
+		if batch.Version != replicatedBatchVersion || len(batch.Operations) > 1<<20 {
+			return errors.New("invalid replicated metadata batch")
 		}
 		// Authority sequences are global across domains. Namespace entries can
 		// therefore skip numbers occupied by placement entries (and aborted

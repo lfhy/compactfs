@@ -1,3 +1,5 @@
+2026-11-26 `meta.ApplyReplication` 已把新序列 marker 读取、序号判断、payload 解码和 edits/marker 写入合并到同一 `Engine.Update`，避免正常复制 apply 先 View 再 Update；旧序号坏 payload 仍跳过解析但照常 native Sync，Sync failure/retry、幂等与取消回归保持。fs/meta、fs/replica、Authority 普通/race 通过；暂无端到端吞吐资格。
+
 2026-11-26 weighted Authority proposal completion proof 已实现：`utils/raft.ProposeInTermProof` 在 proposal gate/state mutex 内返回 index/term/applied/leader/ready，weightedTransact 删除 proposal 后完整 `Status()` 读取；term/leader/ready 不一致仍 fail closed，旧 Propose API 保持。utils/raft 与 authority 普通/race 通过；暂无端到端吞吐资格。
 
 2026-11-25 本步完成 placement `preferRegion` RF3 读路径优化：固定最多三个副本用 Registry 匹配后的稳定布尔分区，去掉 map、复合 identity 字符串和通用排序；区域/健康/incarnation 与持久映射语义不变。合成基准约 444–445ns/5 alloc 降至 150ns/1 alloc；仅为 microbenchmark，不是 RF3/网络吞吐资格。受影响 placement 定向测试已通过，完整门禁待本步提交后执行。

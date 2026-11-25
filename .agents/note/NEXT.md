@@ -1,3 +1,5 @@
+2026-11-26 ApplyReplication marker 判断已并入单次 bbolt Update，受影响普通/race 通过；这只减一次本机 View/事务切换，仍需 disk4 受控 A/B 观察，不能把它写成端到端吞吐资格。后续继续保留旧序号坏 payload+Sync、失败重试和 quorum/native/RF3 边界。
+
 2026-11-26 weighted proposal completion proof 已完成普通/race；它只减少 weighted proposal 后一次本地 Raft Status 锁/快照，不能改变逐操作 quorum/native Sync 主成本。下一步优先把 `meta.ApplyReplication` 的 marker 读取并入同一 bbolt Update，保留旧序号坏 payload 只同步、Sync failure/retry 和 context 边界。
 
 2026-11-25 placement `preferRegion` 已改为固定 RF3 稳定分区，合成读路由约快 3x、分配由 5 降至 1；不能外推 RF3 网络吞吐。下一步继续在真实受控数据路径复核 region/fallback 行为，并审查 Authority/Raft/bbolt/native Sync 逐操作成本。
