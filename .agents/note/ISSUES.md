@@ -1,3 +1,5 @@
+2026-11-26 weighted `ProposeInTermProof` 只把 proposal 完成时的 leader/term/ready/applied 观察与 gate 绑定，删除一次本地 Status 锁/快照；它不减少 quorum、native Sync、RF3 或端到端网络成本，也不是跨进程 fencing/吞吐资格。HashiCorp proposal 的 quorum VerifyLeader 仍保留。
+
 2026-11-25 placement `preferRegion` 仅优化本机 RF3 读取排序控制面：同区有效副本身份精确匹配后稳定分区，未改变持久映射、Data 校验或 fallback。合成基准约 445ns→150ns、5→1 alloc，不是跨物理机/网络吞吐资格；Authority/Raft/bbolt/native Sync 逐操作成本仍未闭合。
 
 2026-11-25 placement `validateRecord` 的 RF3 重复检查改为有界线性比较，合成校验约快 9%，但总分配仍为 337B/3 alloc；它不改变身份/副本校验，也不是 RF3 网络吞吐资格。Meta/Raft/bbolt/native Sync 逐操作成本仍是主瓶颈。

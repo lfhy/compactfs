@@ -1,3 +1,5 @@
+2026-11-26 weighted proposal proof：`weightedTransact` 使用 `utils/raft.ProposeInTermProof` 在 proposal gate 内取得 index/term/applied/leader/ready completion proof，移除 proposal 后第二次完整 Raft `Status()`；term/leader/ready 不一致仍返回 `ErrIndeterminate`，quorum、native Apply、Sync、RF3 与确认边界不变。普通/race 回归通过，暂无端到端吞吐资格。
+
 2026-11-25 HashiCorp target-state transfer：新增显式 `ExecuteHashiCorpTargetStateMigration`，加载 canonical
 target manifest/source inventory，逐成员复核并调用既有 materializer，最后以 NOREPLACE atomic inventory 发布；
 `RollbackHashiCorpTargetStateMigration` 按 inventory 校验仍在场成员后调用 quarantine，保留证据、可重试。

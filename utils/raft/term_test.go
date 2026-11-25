@@ -59,11 +59,14 @@ func TestWeightedRaftProposeInTermRejectsPreparedPayloadAfterReelection(t *testi
 	if index, err := leader.ProposeInTerm(ctx, 0, []byte("missing term")); index != 0 || !errors.Is(err, ErrNotLeader) {
 		t.Fatalf("zero expected term bypassed contract: %d %v", index, err)
 	}
-	index, err := leader.ProposeInTerm(ctx, leader.Status().Term, []byte("fresh prepared state"))
+	proof, err := leader.ProposeInTermProof(ctx, leader.Status().Term, []byte("fresh prepared state"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := c.machines["a"].snapshot()[index]; got != "fresh prepared state" {
+	if proof.Index == 0 || proof.Term == 0 || proof.Applied < proof.Index || proof.Role != "leader" || !proof.Ready {
+		t.Fatalf("incomplete proposal proof: %+v", proof)
+	}
+	if got := c.machines["a"].snapshot()[proof.Index]; got != "fresh prepared state" {
 		t.Fatalf("fresh current-term payload not applied: %q", got)
 	}
 }

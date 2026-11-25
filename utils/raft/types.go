@@ -119,6 +119,18 @@ type Status struct {
 	Error              string `json:"error,omitempty"`
 }
 
+// ProposalProof is the weighted Raft state observed while a proposal gate is
+// still held after the command has been applied locally. It is intended for
+// adapters that already own a higher-level admission gate and need to avoid a
+// second Status lock/read solely to validate the completed proposal.
+type ProposalProof struct {
+	Index   uint64
+	Term    uint64
+	Applied uint64
+	Role    string
+	Ready   bool
+}
+
 type weightedHardState struct {
 	VotingReady bool   `json:"voting_ready"`
 	Version     int    `json:"version"`

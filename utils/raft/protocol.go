@@ -574,7 +574,8 @@ func (r *Node) advanceCommitLocked() {
 // local native Apply. A timeout never rolls back a possibly committed command;
 // the returned nonzero index identifies the indeterminate proposal.
 func (r *Node) Propose(ctx context.Context, data []byte) (uint64, error) {
-	return r.propose(ctx, 0, data, false)
+	proof, err := r.propose(ctx, 0, data, false, false)
+	return proof.Index, err
 }
 
 // ProposeInTerm rejects a payload prepared under a different leadership term.
@@ -584,43 +585,55 @@ func (r *Node) ProposeInTerm(ctx context.Context, expectedTerm uint64, data []by
 	if expectedTerm == 0 {
 		return 0, ErrNotLeader
 	}
-	return r.propose(ctx, expectedTerm, data, false)
+	proof, err := r.propose(ctx, expectedTerm, data, false, false)
+	return proof.Index, err
 }
-func (r *Node) propose(ctx context.Context, expectedTerm uint64, data []byte, barrier bool) (uint64, error) {
+
+// ProposeInTermProof is ProposeInTerm with the completion state captured while
+// the proposal gate and state mutex are still held. Adapters can use this proof
+// instead of taking a second Status snapshot after the proposal returns.
+func (r *Node) ProposeInTermProof(ctx context.Context, expectedTerm uint64, data []byte) (ProposalProof, error) {
+	if expectedTerm == 0 {
+		return ProposalProof{}, ErrNotLeader
+	}
+	return r.propose(ctx, expectedTerm, data, false, true)
+}
+
+func (r *Node) propose(ctx context.Context, expectedTerm uint64, data []byte, barrier, requireLeaderCompletion bool) (ProposalProof, error) {
 	select {
 	case <-ctx.Done():
-		return 0, ctx.Err()
+		return ProposalProof{}, ctx.Err()
 	case <-r.ctx.Done():
-		return 0, ErrClosed
+		return ProposalProof{}, ErrClosed
 	case <-r.proposal:
 	}
 	defer func() { r.proposal <- struct{}{} }()
-	return r.proposeGateHeld(ctx, expectedTerm, data, barrier)
+	return r.proposeGateHeld(ctx, expectedTerm, data, barrier, requireLeaderCompletion)
 }
-func (r *Node) proposeGateHeld(ctx context.Context, expectedTerm uint64, data []byte, barrier bool) (uint64, error) {
+func (r *Node) proposeGateHeld(ctx context.Context, expectedTerm uint64, data []byte, barrier, requireLeaderCompletion bool) (ProposalProof, error) {
 	r.mu.Lock()
 	if err := r.availableLocked(); err != nil {
 		r.mu.Unlock()
-		return 0, err
+		return ProposalProof{}, err
 	}
 	if r.role != "leader" || expectedTerm != 0 && r.state.Term != expectedTerm {
 		r.mu.Unlock()
-		return 0, ErrNotLeader
+		return ProposalProof{}, ErrNotLeader
 	}
 	if err := ctx.Err(); err != nil {
 		r.mu.Unlock()
-		return 0, err
+		return ProposalProof{}, err
 	}
 	if len(data) > r.cfg.MaxEntryBytes {
 		r.mu.Unlock()
-		return 0, errors.New("weighted raft proposal exceeds entry limit")
+		return ProposalProof{}, errors.New("weighted raft proposal exceeds entry limit")
 	}
 	term := r.state.Term
 	index := r.last + 1
 	if index == 0 {
 		r.failLocked(errors.New("weighted raft log index exhausted"))
 		r.mu.Unlock()
-		return 0, r.fatal
+		return ProposalProof{}, r.fatal
 	}
 	kind := "command"
 	if barrier {
@@ -630,7 +643,7 @@ func (r *Node) proposeGateHeld(ctx context.Context, expectedTerm uint64, data []
 	entry.Checksum = weightedEntryChecksum(entry)
 	if err := r.persistLocked([]Entry{entry}, 0); err != nil {
 		r.mu.Unlock()
-		return index, errors.Join(ErrIndeterminate, err)
+		return ProposalProof{Index: index, Term: term}, errors.Join(ErrIndeterminate, err)
 	}
 	r.match[r.cfg.NodeID] = r.last
 	r.peerVoting[r.cfg.NodeID] = r.state.VotingReady
@@ -640,31 +653,33 @@ func (r *Node) proposeGateHeld(ctx context.Context, expectedTerm uint64, data []
 	for {
 		if err := r.availableLocked(); err != nil {
 			r.mu.Unlock()
-			return index, errors.Join(ErrIndeterminate, err)
+			return ProposalProof{Index: index, Term: term}, errors.Join(ErrIndeterminate, err)
 		}
 		if r.applied >= index {
 			e, err := r.entryLocked(index)
 			if err != nil {
 				r.failLocked(err)
 				r.mu.Unlock()
-				return index, errors.Join(ErrIndeterminate, err)
+				return ProposalProof{Index: index, Term: term}, errors.Join(ErrIndeterminate, err)
 			}
-			if e.Checksum == entry.Checksum && (!barrier || (r.role == "leader" && r.state.Term == term)) {
+			completionLeader := r.role == "leader" && r.state.Term == term
+			if e.Checksum == entry.Checksum && (!barrier && !requireLeaderCompletion || completionLeader) {
+				proof := ProposalProof{Index: index, Term: term, Applied: r.applied, Role: r.role, Ready: r.ready && !r.closed && r.fatal == nil}
 				r.mu.Unlock()
-				return index, nil
+				return proof, nil
 			}
 		}
 		if r.role != "leader" || r.state.Term != term {
 			r.mu.Unlock()
-			return index, errors.Join(ErrIndeterminate, ErrNotLeader)
+			return ProposalProof{Index: index, Term: term}, errors.Join(ErrIndeterminate, ErrNotLeader)
 		}
 		changed := r.changed
 		r.mu.Unlock()
 		select {
 		case <-ctx.Done():
-			return index, errors.Join(ErrIndeterminate, ctx.Err())
+			return ProposalProof{Index: index, Term: term}, errors.Join(ErrIndeterminate, ctx.Err())
 		case <-r.ctx.Done():
-			return index, errors.Join(ErrIndeterminate, ErrClosed)
+			return ProposalProof{Index: index, Term: term}, errors.Join(ErrIndeterminate, ErrClosed)
 		case <-changed:
 		}
 		r.mu.Lock()

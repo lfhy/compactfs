@@ -48,7 +48,7 @@ func (r *Node) ReadBarrier(ctx context.Context) error {
 	}
 	r.mu.Unlock()
 	if !currentTermCommitted {
-		_, err := r.proposeGateHeld(ctx, 0, nil, true)
+		_, err := r.proposeGateHeld(ctx, 0, nil, true, false)
 		return err
 	}
 	for {

@@ -335,18 +335,16 @@ func (a *Authority) weightedTransact(ctx context.Context, domain string, prepare
 	if err != nil {
 		return Result{}, err
 	}
-	if _, err = r.engine.ProposeInTerm(call, s.Term, data); err != nil {
+	proof, err := r.engine.ProposeInTermProof(call, s.Term, data)
+	if err != nil {
 		r.activeTerm.Store(0)
 		return Result{}, errors.Join(ErrIndeterminate, authorityRaftError(err))
 	}
 	if !bootstrap {
-		// ProposeInTerm waits for this command's local Apply. Rechecking the
-		// engine and activation atomics preserves the same active-term proof
-		// without taking a full Authority status snapshot (which clones every
-		// domain watermark map and reads the Raft status a second time).
-		now := r.engine.Status()
-		if now.Role != "leader" || !now.Ready || now.Error != "" ||
-			now.Term != s.Term || r.activeTerm.Load() != now.Term {
+		// The proposal proof is captured while the Raft proposal gate and state
+		// mutex are held after local Apply. This preserves the old leader/term/
+		// ready check without taking a second full Status snapshot.
+		if proof.Role != "leader" || !proof.Ready || proof.Term != s.Term || r.activeTerm.Load() != proof.Term {
 			return Result{}, ErrIndeterminate
 		}
 	}
