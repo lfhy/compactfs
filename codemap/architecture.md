@@ -45,7 +45,9 @@ MigrationCut 的 `Last/Committed/Applied` 与 `head_hash` 绑定严格互相约�
 `target_confirming`、`serving` 与 rollback 阶段，外部 argv 命令按同一 rollout ID 重试。target confirm 必须
 返回 canonical proof（Authority/native migration ID、目标 engine/version、target identity、
 `accepted_writes=0`），通过后再次 preflight 才进入 serving；rollback 也必须返回目标未 serving且零写入的
-canonical proof，并逐目录核对 manifest ID。它不使用进程内 mutex，不宣称跨目录原子回滚、跨物理机网络或掉电保证。
+canonical proof，并逐目录核对 manifest ID；`rollback_in_progress` 在进程重启后的 `Step` 中会重放 proof
+并补齐尚未完成的 quarantine，只有两个目录都完成才写入 `rolled_back`。它不使用进程内 mutex，不宣称跨目录
+原子回滚、跨物理机网络或掉电保证。
 
 compactfs 提供 FUSE、NBD 与应用内 afero 三种导出，共用同一个文件内容引擎；编码算法可以放入独立
 worker。目录导航见[代码索引](directories.md)，运行顺序见[核心流程](flows.md)。

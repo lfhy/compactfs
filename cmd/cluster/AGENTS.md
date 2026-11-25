@@ -40,6 +40,8 @@
   目标 engine/version、`accepted_writes=0`、Meta/Auth quiesce 与 native/service drain 三个 SHA-256 evidence digest），
   通过后再次执行 `ValidateMigrationBundle` 才发布 serving；rollback 仅接受未 serving 目标，并要求同样 evidence digest
   加 `target_serving=false`/`accepted_writes=0` proof，再逐目录核对 ID 后 quarantine。stopping intent 可在命令返回后崩溃时安全重试；旧非 serving state 仍可继续，旧 serving proof fail closed。
+  若进程在 `rollback_in_progress` 的 proof/quarantine 窗口崩溃，后续 `Step` 会按同一 rollout ID
+  重放 rollback proof，并逐目录补齐 quarantine 后才写入 `rolled_back`；不会把未完成的 rollback intent 当作终态。
   该包不使用进程内 mutex、不提供跨目录原子性，也不把同机 helper 测试扩展成跨物理机或掉电证据。详见
   [`docs/migration-rollout-controller-20261125.md`](../../docs/migration-rollout-controller-20261125.md)。
 - 只依赖顶级 `conf` 与公开协议/共识/工具包，不导入任何真实命令包或 `cmd/storage`。

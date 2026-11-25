@@ -1,3 +1,7 @@
+2026-11-25 [Migration rollout recovery](migration-rollout-controller-20261125.md)：`Step` 现在会在重启后恢复持久的
+`rollback_in_progress` intent，重放幂等 rollback proof，逐目录补齐 quarantine，两个目标都完成后才发布
+`rolled_back`；该修复只收紧本地 durable 状态机，不提供跨目录原子性、跨物理机或掉电保证。
+
 2026-11-25 [Migration fence CLI](migration-fence-cli-20261125.md)：`cpfs server migration-fence fence|clear|status` 以 admin 身份调用已认证 `authority.migration.*` control RPC；默认使用身份中的 `meta_server`，可显式 `--server`/`--gw`，fence 请求文件有界且拒绝未知字段、尾随值和重复 JSON key。CLI 不拥有停机、旧 writer fence、native 复制或跨物理机/掉电生产资格。
 
 2026-11-25 current `7830a00` netns rerun：Authority-only

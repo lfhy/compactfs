@@ -39,7 +39,10 @@ rollback proof with matching IDs, `target_serving: false`, and
 `accepted_writes: 0`. Authority and native destinations are quarantined one at
 a time and their returned manifests are checked against the persisted IDs. A
 partial quarantine leaves the phase retryable; the controller makes no
-cross-directory atomicity claim. A serving target must be handled by the
+cross-directory atomicity claim. If the process crashes while the durable
+phase is `rollback_in_progress`, a later `Step` reruns the idempotent rollback
+proof and each missing quarantine independently, and writes `rolled_back` only
+after both destinations are complete. A serving target must be handled by the
 service's normal fenced failover procedure, not this offline rollback API.
 
 The controller uses a process-shared state file lock rather than an in-process

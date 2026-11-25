@@ -1,3 +1,5 @@
+2026-11-25 rollout rollback intent 已支持 `Step` 重启恢复；下一步仍需把该 durable 编排接入实际 Meta/Auth stop/fence/start 命令，在隔离环境演练 proof/quarantine 中途重启，并取得真实三节点切换证据。跨目录原子性、跨物理机网络和掉电仍未闭合。
+
 2026-11-25 HashiCorp fresh bootstrap 的多成员 guard 已提交；下一步必须实现 versioned target-member manifest 与各节点 durable state materialization，或保持 fail closed 后在真实三节点环境演练，不能复制单节点 DB 冒充三节点历史。
 
 2026-11-25 migration-fence CLI 已提供严格 authenticated `fence|clear|status` 控制面；Meta 与 Auth 都能返回各自本地 quiesce evidence。下一步仍是把两侧 native/service drain evidence 绑定统一 migration ID，接入 operator-owned stop/fence/target-before-write executor，并在真实三节点环境演练。CLI 本身不提供生产切换、跨物理机或掉电证明。

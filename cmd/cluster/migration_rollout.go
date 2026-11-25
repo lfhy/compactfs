@@ -197,6 +197,8 @@ func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
 
 // Step performs one durable rollout transition. A false result means the
 // next phase remains to be performed; true means serving or terminal rollback.
+// A rollback_in_progress state is resumed through the same idempotent proof
+// and quarantine sequence after a process crash.
 func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 	release, err := utils.LockState(r.cfg.StatePath)
 	if err != nil {
@@ -301,7 +303,16 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		return true, nil
 	case migrationRolloutPhaseServe:
 		return true, nil
-	case migrationRolloutPhaseRoll, migrationRolloutPhaseClosed:
+	case migrationRolloutPhaseRoll:
+		// A crash can leave rollback_in_progress after the rollback proof or
+		// either quarantine rename. Resume the durable intent instead of
+		// treating it as terminal; each quarantine step is independently
+		// idempotent and the phase is closed only after both are complete.
+		if err := r.finishRollback(ctx, &state); err != nil {
+			return false, err
+		}
+		return true, nil
+	case migrationRolloutPhaseClosed:
 		return true, nil
 	default:
 		return false, fmt.Errorf("%w: unknown phase %q", ErrMigrationRolloutState, state.Phase)
@@ -338,21 +349,28 @@ func (r *MigrationRollout) Rollback(ctx context.Context) error {
 	if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
 		return err
 	}
-	proof, err := r.runRollbackProofCommand(ctx, state)
+	return r.finishRollback(ctx, &state)
+}
+
+// finishRollback completes a durable rollback intent. The caller must hold
+// the rollout state lock. It is safe to retry after a crash between either
+// quarantine rename and the final closed-state write.
+func (r *MigrationRollout) finishRollback(ctx context.Context, state *migrationRolloutState) error {
+	proof, err := r.runRollbackProofCommand(ctx, *state)
 	if err != nil {
 		return err
 	}
-	if err := validateMigrationRollbackProof(proof, state); err != nil {
+	if err := validateMigrationRollbackProof(proof, *state); err != nil {
 		return err
 	}
-	if err := r.quarantineAuthorityDestination(state); err != nil {
+	if err := r.quarantineAuthorityDestination(*state); err != nil {
 		return err
 	}
-	if err := r.quarantineNativeDestination(state); err != nil {
+	if err := r.quarantineNativeDestination(*state); err != nil {
 		return err
 	}
 	state.Phase = migrationRolloutPhaseClosed
-	return writeMigrationRolloutState(r.cfg.StatePath, state)
+	return writeMigrationRolloutState(r.cfg.StatePath, *state)
 }
 
 func (r *MigrationRollout) validateBundle() (MigrationBundle, error) {

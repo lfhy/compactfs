@@ -258,6 +258,54 @@ func TestMigrationRolloutResumesStoppingIntent(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutStepResumesRollbackIntent(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("state exists=%t err=%v", exists, err)
+	}
+	// Simulate a process crash after rollback_in_progress was persisted but
+	// before the rollback command/quarantine sequence completed.
+	state.Phase = migrationRolloutPhaseRoll
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	resumed, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := resumed.Step(t.Context())
+	if err != nil || !done {
+		t.Fatalf("rollback resume done=%t err=%v", done, err)
+	}
+	state, _, err = readMigrationRolloutState(cfg.StatePath)
+	if err != nil || state.Phase != migrationRolloutPhaseClosed {
+		t.Fatalf("rollback resume phase=%q err=%v", state.Phase, err)
+	}
+	if _, err := os.Stat(cfg.AuthorityQuarantineDirectory); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(cfg.NativeQuarantineDirectory); err != nil {
+		t.Fatal(err)
+	}
+	log, err := os.ReadFile(filepath.Join(filepath.Dir(cfg.StatePath), "commands.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(log)); got != strings.Join([]string{migrationRolloutPhaseStop, migrationRolloutPhaseFence, migrationRolloutPhaseStart, migrationRolloutPhaseRoll}, "\n") {
+		t.Fatalf("command phases=%q", got)
+	}
+}
+
 func TestMigrationRolloutRollbackBeforeServingOnly(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	r, err := NewMigrationRollout(cfg)

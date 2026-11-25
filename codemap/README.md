@@ -87,8 +87,9 @@ JSON 位于 `hashicorp-target.json`。它只是目标配置/身份材料，不�
 
 `cpfs server migration-rollout step|rollback` 是 `cmd/cluster` durable migration rollout 的 operator 入口：
 CLI/TOML 提供 state、Authority/native bundle 目录、quarantine、目标 engine/version 和五个 direct JSON argv，
-每次调用输出持久 phase/done。它不启动或停止服务本身；canonical target/rollback proof、bundle preflight、
-旧 writer fence 和跨目录原子性边界见 [rollout controller](../docs/migration-rollout-controller-20261125.md)
+每次调用输出持久 phase/done；若在 `rollback_in_progress` 的 proof 或 quarantine 窗口崩溃，后续 `step`
+会重放同一 rollback intent，逐目录补齐并在两者完成后才写 `rolled_back`。它不启动或停止服务本身；canonical
+target/rollback proof、bundle preflight、旧 writer fence 和跨目录原子性边界见 [rollout controller](../docs/migration-rollout-controller-20261125.md)
 与 [CLI 说明](../docs/migration-rollout-cli-20261125.md)。
 
 `compare-old-singlewriter.py` 保持 benchmark HOME 隔离，但复用启动前解析的父进程
