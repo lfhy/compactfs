@@ -1,3 +1,5 @@
+2026-11-27 取消调用可先释放Authority gate，已committed FSM继续 journal Tx→RAM/native发布；同term重新激活不取此gate。普通weighted第二请求在prepare前复核cut/Activation，防止旧序号与新Active拼接后提交同序不同payload。变化请求不prepare、不append；后续新显式请求取fresh cut。 见[准入修复](../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../docs/placement-native-atomic-screen-20261127.md)。
+
 2026-11-27 当前direct.publish_commit长状态锁流程保持；候选锁外Publish/native commit、retired/cleanup移交和HTTP重验只留私有证据，三对screen失败后已撤回。[结果](../docs/direct-publish-commit-lock-screen-20261127.md)不关闭namespace convoy或吞吐差距，也不减少Sync/quorum/RF3。
 
 2026-11-27 direct.begin/prepare已有锁外阶段；current direct.publish_commit仍在state/file锁内串行placement Publish与native mapping。通知式stateMutex筛选未采纳，不能把已完成局部唤醒测试画为缩短此长路径；[三对实跑](../docs/files-state-wakeup-screen-20261127.md)c1/c8无收益，下一步独立拆该长锁并保留两原事务与所有权。

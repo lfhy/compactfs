@@ -1,3 +1,5 @@
+2026-11-27 新增两份报告及机器摘要分别记录 R native-first 候选 NOT_ADOPTED（c8+3.80%未达5%，后发现重入故障）与 S ordinary weighted admission-cut 独立修复。原 PASS/FAIL/静态审查范围撤回保留，R405/S73直接引用及产品409/首审933嵌套集合不得相加称 unique 总数。 见[准入修复](authority-admission-cut-20261127.md)与[拒绝筛选](placement-native-atomic-screen-20261127.md)。
+
 2026-11-27 [publish_commit拒绝筛选](direct-publish-commit-lock-screen-20261127.md)必须区分v1/v2候选门禁、首审1553/933 PASS与提速screen失败；c8三对全负仍无稳定回退结论。325引用与两409产品/933首审集合重叠，原件不重写；当前主树长锁、convoy与正式差距仍OPEN。
 
 2026-11-27 [状态锁筛选](files-state-wakeup-screen-20261127.md)必须明确NOT_ADOPTED：候选全门禁/1553检查PASS与吞吐screen失败分开，原锁已恢复。W新4trace严格HTTP包络、6000payload独立重建与36kRF3文件补审不改写旧Q/T INCOMPLETE；累计等待不可当墙钟因果占比，保留所有原始准备/探测错误。

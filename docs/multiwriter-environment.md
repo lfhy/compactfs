@@ -1,3 +1,5 @@
+2026-11-27 S以clean17c+两生产Go/一新test、1377Go/module输入独立验证；Go1.26.0（go.mod最低1.25.0），CGO0/GOWORKoff、race CGO1，disk4隔离目录和短TMPDIR。局部故障复现为真实single weighted voter+native bbolt；产品为同宿主三Meta三RF3，weighted TCP relay/snapshot、Hashi kernel netns/veth，普通/实际race全通过。R三对A/B另有固定GOMAXPROCS2/GOGC200/256B raw/逐Sync矩阵，其未过筛选数据不授S吞吐资格。 见[准入修复](authority-admission-cut-20261127.md)与[拒绝筛选](placement-native-atomic-screen-20261127.md)。
+
 2026-11-27 [P拒绝筛选](direct-publish-commit-lock-screen-20261127.md)使用disk4隔离目录、同宿主loopback的3Meta等权priority100/80/60、1Auth、3RF3Data、Gateway，256B raw每写Sync(true)、GOMAXPROCS2/GOGC200；不碰/data1、不drop缓存/停用户服务。单位owner回归的单weighted voter+Memory Data与两轮真实磁盘产品门禁分开；NOT_ADOPTED不升级跨机/掉电或性能资格。
 
 2026-11-27 [状态锁筛选](files-state-wakeup-screen-20261127.md)及W等待诊断仅用disk4隔离路径，真实3Meta等权priority100/80/60、1Auth、3RF3Data、Gateway，同宿主loopback，256B raw每次Sync(true)，GOMAXPROCS2/GOGC200；无/data1操作/缓存drop/用户服务停止。候选未采纳，临时产品普通/实际race资格不外推生产吞吐或跨物理机/掉电。

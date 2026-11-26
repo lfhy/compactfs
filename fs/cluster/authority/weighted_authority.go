@@ -314,12 +314,28 @@ func (a *Authority) weightedTransactWithPostCommitProof(ctx context.Context, dom
 	// proposals, while activation already established a complete applied
 	// prefix; a second read quorum here only repeats that wait for writes.
 	s := a.transactStatus()
+	if a.afterTransactStatus != nil {
+		a.afterTransactStatus(s)
+	}
 	r.decorate(&s)
 	if bootstrap && s.Last > 0 {
 		return Result{s.Applied, s.Epoch, s.Incarnation}, nil, nil
 	}
 	if s.Role != Leader || !s.Ready || !bootstrap && !s.Active {
 		return Result{}, nil, ErrNotLeader
+	}
+	if !bootstrap {
+		// A cancelled proposal releases this gate while its committed FSM can
+		// still publish a newer journal cut. Reactivation does not take this
+		// gate: never combine an older cut with its newly active generation.
+		// Reject before prepare, which may own resources and cannot be retried
+		// implicitly. The next explicit call must take a fresh admission cut.
+		current := a.transactStatus()
+		if current.Last != s.Last || current.Committed != s.Committed || current.Applied != s.Applied ||
+			current.HeadHash != s.HeadHash || current.Pending != s.Pending || current.Epoch != s.Epoch ||
+			current.Incarnation != s.Incarnation || r.activation.Load() != s.Activation || r.activeTerm.Load() != s.Term {
+			return Result{}, nil, ErrNotReady
+		}
 	}
 	a.mu.RLock()
 	apply := a.domains[domain]

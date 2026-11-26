@@ -1,3 +1,5 @@
+2026-11-27 普通 weighted 写入新增 prepare 前一致性复核：旧 scalar cut 与新 activation 组合被拒绝；原 Raft quorum/native Sync及native两 Authority事务保持。R placement-native候选三对筛选未过并完整撤回，无新生产接口、wire或卷格式。 见[准入修复](../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../docs/placement-native-atomic-screen-20261127.md)。
+
 2026-11-27 [publish_commit长锁筛选](../docs/direct-publish-commit-lock-screen-20261127.md)三对无提速，候选已撤回；当前namespace convoy与长publish/append仍OPEN。候选进展回归、两轮产品资格与性能采纳分别记录，无新保留接口、wire或卷格式。
 
 2026-11-27 [Files状态锁筛选](../docs/files-state-wakeup-screen-20261127.md)记录未采纳候选及实际等待诊断：当前源码仍原sync.Mutex/可取消1ms轮询，publish_commit长状态锁继续单独open；无新分布式接口、格式或确认边界。

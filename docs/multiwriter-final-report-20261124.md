@@ -1,3 +1,5 @@
+2026-11-27 本步修复普通weighted取消后旧journal cut与重新激活状态拼接导致的重复seq/持久Raft拒写：guard在prepare前拒绝，0prepare/0append，后续fresh成功。无新增分布式接口/卷格式；完整root/真实weighted和Hashi普通及实际race产品通过。R RegisterDurableNative候选已因原性能筛选未过及重入缺口撤回，c1+2.95%/c8+3.80%不称稳定提速。整体性能差距和剩余Multi-Writer验收继续OPEN。 见[准入修复](authority-admission-cut-20261127.md)与[拒绝筛选](placement-native-atomic-screen-20261127.md)。
+
 2026-11-27 性能修复仍未完成：[P publish_commit长锁候选](direct-publish-commit-lock-screen-20261127.md)虽通过局部进展/两轮根与真实产品门禁，三对c1−0.317%、c8−4.550%、c8 0/3正向未达提速screen，已撤回。主树长锁/convoy、正式旧新差距及其余既有外部资格保持OPEN；native Authority事务合并仅下一步审查，不宣称已实现。
 
 2026-11-27 性能修复仍未完成。[通知式Files状态锁候选](files-state-wakeup-screen-20261127.md)已通过完整正确性门禁，但三对c1−2.157%/c8−1.124%未达预声明采纳条件，已撤回，不叠加成整体提速。W新增真实热写等待诊断严格窗口/独立payload及RF3核对通过；长publish状态锁、正式旧新差距、真正groupcommit和既有外部资格仍open。

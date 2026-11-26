@@ -1,3 +1,5 @@
+2026-11-27 新增普通weighted admission-cut正确性闭合：原journal→RAM/取消/reactivation真实负控，修复拒绝prepare前旧cut，完整root及三Meta三RF3普通/实际race产品通过。R native-first placement三对c8+3.80%未达原5%筛选且后发现重入缺陷，NOT_ADOPTED。正式性能与其余全项目验收仍OPEN；不授Bootstrap任意并发、既有diverged WAL修复或物理资格。 见[准入修复](authority-admission-cut-20261127.md)与[拒绝筛选](placement-native-atomic-screen-20261127.md)。
+
 2026-11-27 [publish_commit长锁候选](direct-publish-commit-lock-screen-20261127.md)正确性/真实产品/首审1553项通过但提速screen失败，NOT_ADOPTED并撤回；c1−0.317%、c8−4.550%，c8 0/3正向。候选namespace进展用例不关闭当前convoy，正式性能及跨物理机/掉电资格保持OPEN。
 
 2026-11-27 性能screen新增[未采纳状态锁候选](files-state-wakeup-screen-20261127.md)：root/真实weighted+Hashi普通及实际race/1553审计通过，但三对c1−2.16%、c8−1.12%未达采纳门，主树原锁已恢复；性能总项不关闭。W6000写/155回读/36kRF3与4strict trace只为同宿主等待诊断，不是跨机/掉电/正式旧新资格。

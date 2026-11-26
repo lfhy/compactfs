@@ -1,0 +1,457 @@
+{
+  "format": "compactfs-authority-admission-cut-report-v1",
+  "document_state": "FINAL_CORRECTNESS_FIX_REPORT",
+  "date": "2026-11-27",
+  "base_revision": "17c009e036aa78349ea22ddc3cbdd297d9e3d3de",
+  "purpose": "Correctness fix: reject ordinary weighted prepare admission when scalar journal cut or activated generation changed after initial capture.",
+  "evidence_roots": {
+    "S": "/srv/compactfs-xfs/disk4/cpfs-authority-admission-cut-20261127.qpl7pzce",
+    "reentry": "/srv/compactfs-xfs/disk4/cpfs-placement-native-atomic-20261127.5z2pyucw/reentry-review-v1"
+  },
+  "source": {
+    "go_module_input_count": 1377,
+    "go_file_count": 1373,
+    "module_metadata_count": 4,
+    "go_module_map_sha256": "51f32b9046053e90220369b787eff7f9452da4fcac4042af7e891ff949a11ace",
+    "production_patch_sha256": "eb86e08ea72d9a05880f3cb80d97419607adf19428411497ea8a1dc74411cc65",
+    "production_files": [
+      "fs/cluster/authority/authority.go",
+      "fs/cluster/authority/weighted_authority.go"
+    ],
+    "new_tests": [
+      "fs/cluster/authority/weighted_admission_cut_test.go"
+    ],
+    "existing_test_files_unchanged": 656,
+    "focused_freeze_owned_file_sha256": {
+      "fs/cluster/authority/AGENTS.md": "cf0ed5e1cf17d5ed116fd3865f2725e33a7cd03ed42c95f34e81009f1801af73",
+      "fs/cluster/authority/authority.go": "767d870a62bdf6e68cf3567238a0c209e15c812b9130272570656240cccc68b8",
+      "fs/cluster/authority/weighted_admission_cut_test.go": "98aeba4bb4641c9da1ae3683214e319574c436479883887cfff030d37a7730e8",
+      "fs/cluster/authority/weighted_authority.go": "851744a5ff5d52101c65bb3a90fb14443687d2dad810db3bfa46f7f160698a48"
+    },
+    "current_main_Go_files_match_focused_freeze": true,
+    "focused_freeze_guide_scope": "historical focused test guide; main documentation subsequently received the separately bound maintenance preface",
+    "current_main_guide": {
+      "path": "fs/cluster/authority/AGENTS.md",
+      "sha256": "202917c4f6b65541ba9fc2c93af10fcc7ff1c21f0b59a685040b22e52dba550c",
+      "size_bytes": 44351
+    },
+    "maintenance_record": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-authority-admission-cut-20261127.qpl7pzce/root-maintenance-docs.json",
+      "sha256": "771b2f494cef80d56ece1f5ccae8a48eb034854b5435bc44752566e460af710d",
+      "size_bytes": 4706
+    }
+  },
+  "failure": {
+    "boundary": "Original default-synchronous Authority journal bbolt Update succeeded, before RAM publication and native Apply. Cancelled proposal caller releases Authority gate; a second call captures old scalar cut; real first FSM completes and same-term reactivation occurs before decorate/prepare resumes.",
+    "observed_old_result": "Second prepare uses duplicate sequence 1 with different payload; real weighted Raft reaches Last/Commit=3, Applied=2, Error=metadata authority histories diverged; Authority journal remains first complete sequence 1.",
+    "native_control_scope": "Original native Sync gate control passed because RAM Last already 1, so second prepare used sequence 2. This does not establish baseline safety at journal-to-RAM boundary.",
+    "prior_static_review_scope_retracted": true,
+    "runs": [
+      {
+        "name": "base-first-v1",
+        "meaning": "PASS_NATIVE_SYNC_BOUNDARY_CONTROL_ONLY",
+        "exit": 0,
+        "wrapper_elapsed_seconds": 2.6104140281677246,
+        "package_result": [
+          "ok  \tgithub.com/lfhy/compactfs/fs/cluster/authority\t0.321s"
+        ],
+        "result": {
+          "path": "/srv/compactfs-xfs/disk4/cpfs-placement-native-atomic-20261127.5z2pyucw/reentry-review-v1/base-first-v1/result.json",
+          "sha256": "49445ba1c2af1b15a5ed79ba62f94b1781bdf628c49f5c11ca9ab0bbe9154af9",
+          "size_bytes": 1373
+        },
+        "log_sha256": "b905342c618f74c078f9eda061dea2460031e6afc11918f7fd93ff7920f03618",
+        "source_unchanged": true
+      },
+      {
+        "name": "candidate-first-v1",
+        "meaning": "FAIL_REJECTED_PLACEMENT_CANDIDATE",
+        "exit": 1,
+        "wrapper_elapsed_seconds": 2.808969736099243,
+        "package_result": [
+          "FAIL\tgithub.com/lfhy/compactfs/fs/cluster/authority\t0.326s"
+        ],
+        "result": {
+          "path": "/srv/compactfs-xfs/disk4/cpfs-placement-native-atomic-20261127.5z2pyucw/reentry-review-v1/candidate-first-v1/result.json",
+          "sha256": "98fac7116ba52f37c84713b5e81bee231fa4e0d9b1d29ac7faf1d2229ce4a1de",
+          "size_bytes": 1381
+        },
+        "log_sha256": "8f2212cc3c4edb6b02a17d6be54e061f6ff26863fbea6d214ddeb2f942aaccb3",
+        "source_unchanged": true
+      },
+      {
+        "name": "base-journal-first-v1",
+        "meaning": "FAIL_ORIGINAL_JOURNAL_TO_RAM_WINDOW",
+        "exit": 1,
+        "wrapper_elapsed_seconds": 2.6438002586364746,
+        "package_result": [
+          "FAIL\tgithub.com/lfhy/compactfs/fs/cluster/authority\t0.330s"
+        ],
+        "result": {
+          "path": "/srv/compactfs-xfs/disk4/cpfs-placement-native-atomic-20261127.5z2pyucw/reentry-review-v1/base-journal-first-v1/result.json",
+          "sha256": "0a89152472f7aca3a50069bf8a542ddbc1870e99a0bf69267a87595665dd7ccb",
+          "size_bytes": 1404
+        },
+        "log_sha256": "1475ad4b6f283123d1f4ad6cf2e5680bb9c5c824e770b13215f3c337f214b702",
+        "source_unchanged": true
+      },
+      {
+        "name": "fix-negative-oldguard-v1",
+        "meaning": "FAIL_REMOVING_ONLY_NEW_GUARD",
+        "exit": 1,
+        "wrapper_elapsed_seconds": 2.311455726623535,
+        "package_result": [
+          "FAIL\tgithub.com/lfhy/compactfs/fs/cluster/authority\t0.315s"
+        ],
+        "result": {
+          "path": "/srv/compactfs-xfs/disk4/cpfs-placement-native-atomic-20261127.5z2pyucw/reentry-review-v1/fix-negative-oldguard-v1/result.json",
+          "sha256": "2b4955f98622316af3539a71d7ef133597e5c560deb0a6312c86407b66ca5531",
+          "size_bytes": 1389
+        },
+        "log_sha256": "f0f70fc37469b5d4217bf565a6db3b7d902dc40620c7f87556e08568b5649a08",
+        "source_unchanged": true
+      },
+      {
+        "name": "fix-final-normal-v1",
+        "meaning": "PASS_FOCUSED_NORMAL",
+        "exit": 0,
+        "wrapper_elapsed_seconds": 2.405989170074463,
+        "package_result": [
+          "ok  \tgithub.com/lfhy/compactfs/fs/cluster/authority\t0.418s"
+        ],
+        "result": {
+          "path": "/srv/compactfs-xfs/disk4/cpfs-placement-native-atomic-20261127.5z2pyucw/reentry-review-v1/fix-final-normal-v1/result.json",
+          "sha256": "a3edbe721cb068dfd0fa2e15e5c2013da9d8c9ff5ebe5f277ccfcbf968271022",
+          "size_bytes": 1384
+        },
+        "log_sha256": "1b9fa77835202f7f0ae93077da1164e3337e09d58652de6dd560658e45da9827",
+        "source_unchanged": true
+      },
+      {
+        "name": "fix-final-race-v1",
+        "meaning": "PASS_FOCUSED_RACE",
+        "exit": 0,
+        "wrapper_elapsed_seconds": 7.0579845905303955,
+        "package_result": [
+          "ok  \tgithub.com/lfhy/compactfs/fs/cluster/authority\t1.440s"
+        ],
+        "result": {
+          "path": "/srv/compactfs-xfs/disk4/cpfs-placement-native-atomic-20261127.5z2pyucw/reentry-review-v1/fix-final-race-v1/result.json",
+          "sha256": "266baa47f655af46713c5792ce21364211045475ec26049f3d80b39a6e9e8ada",
+          "size_bytes": 1396
+        },
+        "log_sha256": "3922773e6884c1727e54757e18f83879329975359e6f070fcfcc822d96dd4991",
+        "source_unchanged": true
+      }
+    ]
+  },
+  "fix": {
+    "entry": "fs/cluster/authority/weighted_authority.go:327",
+    "checked_fields": [
+      "Last",
+      "Committed",
+      "Applied",
+      "HeadHash",
+      "Pending",
+      "Epoch",
+      "Incarnation",
+      "activation",
+      "activeTerm"
+    ],
+    "changed_cut_error": "ErrNotReady",
+    "changed_cut_prepare_calls": 0,
+    "changed_cut_appended_entries": 0,
+    "automatic_retry": false,
+    "fresh_call_is_distinct": true,
+    "fresh_call_prepare_sequence": 2,
+    "fresh_call_prepare_calls": 1,
+    "original_native_Apply_and_explicit_Sync_preserved": true,
+    "package_private_hooks": [
+      "afterTransactStatus",
+      "afterJournalTxBeforeRAM"
+    ],
+    "hooks_nil_in_production": true,
+    "not_a_new_quorum_or_distributed_mutex": true
+  },
+  "root_gates": {
+    "status": "PASS",
+    "manifest": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-authority-admission-cut-20261127.qpl7pzce/main-gates-v1/final-manifest.json",
+      "sha256": "c44f50e5d8cd9c2febb8097530a62e8fe552eb8ec5fbc2c9a8d0f27697508fc3",
+      "size_bytes": 2797
+    },
+    "full_ok_packages": 54,
+    "full_cached_packages": 39,
+    "root_elf_sha256": "3ead5513efb8f58ceca35a2b17192eddc5b7b4d28aa9871ff87514025d74a396",
+    "root_build_vcs": "base17c009e plus modified=true; not a clean committed fix binary",
+    "results": [
+      {
+        "label": "affected",
+        "argv": [
+          "go",
+          "test",
+          "./fs/cluster/authority",
+          "./fs/replica",
+          "./cmd/server",
+          "-count=1"
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy",
+        "exit": 0,
+        "elapsed_seconds": 44.89346885681152,
+        "source_unchanged": true,
+        "result": {
+          "path": "/srv/compactfs-xfs/disk4/cpfs-authority-admission-cut-20261127.qpl7pzce/main-gates-v1/root-gates/affected.json",
+          "sha256": "b71ba637edd868cc986b5849eb8d9c2f459a30b1ba159ae874a18000209e16ae",
+          "size_bytes": 297552
+        },
+        "log_sha256": "19430494183ad782ae718b7bf031140813afd1596788d235cfc90866f828a278"
+      },
+      {
+        "label": "full",
+        "argv": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy",
+        "exit": 0,
+        "elapsed_seconds": 47.532219886779785,
+        "source_unchanged": true,
+        "result": {
+          "path": "/srv/compactfs-xfs/disk4/cpfs-authority-admission-cut-20261127.qpl7pzce/main-gates-v1/root-gates/full.json",
+          "sha256": "34fe0fdb2ed80036039f1ccb120edc86c091ce59e60a9c5572ab3923ca09707c",
+          "size_bytes": 297476
+        },
+        "log_sha256": "16a10c98a696774d0336947c29ddc217de21ff8f5c5a930d20cd0aee874d887e"
+      },
+      {
+        "label": "race8",
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "./utils/hashicorpraft",
+          "./fs/cluster",
+          "./fs/cluster/authority",
+          "./fs/cluster/auth",
+          "./fs/cluster/files",
+          "./fs/cluster/placement",
+          "./fs/cluster/writerlease",
+          "./cmd/server",
+          "-count=1"
+        ],
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy",
+        "exit": 0,
+        "elapsed_seconds": 63.49482488632202,
+        "source_unchanged": true,
+        "result": {
+          "path": "/srv/compactfs-xfs/disk4/cpfs-authority-admission-cut-20261127.qpl7pzce/main-gates-v1/root-gates/race8.json",
+          "sha256": "dd28129a5acceea60a2e121212552eac1aae3eb5a0c2d589d8320836a7586909",
+          "size_bytes": 297704
+        },
+        "log_sha256": "bab2c8e4629c5105b08a4ca68b197537302d1f01bb87fe4a567719686125ac52"
+      },
+      {
+        "label": "vet",
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy",
+        "exit": 0,
+        "elapsed_seconds": 1.1324841976165771,
+        "source_unchanged": true,
+        "result": {
+          "path": "/srv/compactfs-xfs/disk4/cpfs-authority-admission-cut-20261127.qpl7pzce/main-gates-v1/root-gates/vet.json",
+          "sha256": "6752b02b777e69bd456197c4bd62c30b6a81c87767bc89e873ce6aa8a9d8bdad",
+          "size_bytes": 297473
+        },
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "label": "build",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy",
+        "exit": 0,
+        "elapsed_seconds": 3.057379722595215,
+        "source_unchanged": true,
+        "result": {
+          "path": "/srv/compactfs-xfs/disk4/cpfs-authority-admission-cut-20261127.qpl7pzce/main-gates-v1/root-gates/build.json",
+          "sha256": "65954d3da5fddb1877eab42b7619331ecec235223fe468d6d019872afe935439",
+          "size_bytes": 297521
+        },
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ]
+  },
+  "product_gates": {
+    "status": "PASS",
+    "manifest": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-authority-admission-cut-20261127.qpl7pzce/product-gates-v1/final-manifest.json",
+      "sha256": "f4fc56d02cb1dbc2fadc32dd79e416eaeeb17adaff93e8461aecaaffbeb4f0e4",
+      "size_bytes": 135413
+    },
+    "artifact_count": 409,
+    "source_identity": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-authority-admission-cut-20261127.qpl7pzce/product-gates-v1/source-identity.json",
+      "sha256": "0e388f5f32b0413aa3097b94852aed55c5696f72abc3f08cbd1037988cb44c56",
+      "size_bytes": 224829
+    },
+    "pure_binary_sha256": "b28b46a8ca7d06d3e0d904be1e024007d671987fef928558839e9bf5cd80bedc",
+    "race_binary_sha256": "6eb09cb86e3f3470111d5a7dd09746b53514749d8b3bb20978c6906d44e916a0",
+    "results": [
+      {
+        "label": "build-pure",
+        "exit": 0,
+        "driver_log_sha256": "006ab12a53d0bd4fc238ac9c387f55dc9cff9007218d53a0a941b8c3e00f5276",
+        "elapsed_seconds": 1.2223258018493652,
+        "source_unchanged": true,
+        "result_sha256": "58b2fd74ed27de2b501196c507bd81dcc4c0ebf5728815a52060830075256b89"
+      },
+      {
+        "label": "build-race",
+        "exit": 0,
+        "driver_log_sha256": "3321571b3fd55f8c9afeb90907d795e3aa4e1b69bb08079888657768811cc48e",
+        "elapsed_seconds": 7.432839393615723,
+        "source_unchanged": true,
+        "result_sha256": "5925402327681fd172aaecfedddc2edbd7387c0c17968865e1d56da6b7fde1b8"
+      },
+      {
+        "label": "weighted-normal",
+        "exit": 0,
+        "driver_log_sha256": "9d4752f4b96345c58227a78763505008af30d4542d4ebed938c488addcd4bccf",
+        "elapsed_seconds": 12.51401138305664,
+        "cleanup_ok": true,
+        "source_unchanged": true,
+        "all_product_reports_success": true,
+        "result_sha256": "dbcbae39447af85dd3dba2dff37970f8d8190f0f1cf31b2478ff1e30f989da63"
+      },
+      {
+        "label": "weighted-race",
+        "exit": 0,
+        "driver_log_sha256": "1089a2cf706c511303f639fcb4b7e60de3dc403e990a39069522c19df5caa7c6",
+        "elapsed_seconds": 38.76681184768677,
+        "cleanup_ok": true,
+        "source_unchanged": true,
+        "all_product_reports_success": true,
+        "result_sha256": "edd27387aadc07c1fbb45099eef4851c6b38a9aeed7ad8dd702843f415161f6b"
+      },
+      {
+        "label": "hashicorp-normal",
+        "exit": 0,
+        "driver_log_sha256": "a7b36fca7514f546e792e2a9a30e7fda25dd5ce8273f67e8180a2af4d1eaf5cf",
+        "elapsed_seconds": 17.031001567840576,
+        "cleanup_ok": true,
+        "source_unchanged": true,
+        "target_test_passed": true,
+        "result_sha256": "3c7414fce5635b48d7897aec5035e5496d0f76649205ba404e190b1b3d8e03e3"
+      },
+      {
+        "label": "hashicorp-race",
+        "exit": 0,
+        "driver_log_sha256": "56b00c8b3e08807835f54d8ad130673f3bff1ade3ce6e29b9c14791379d69754",
+        "elapsed_seconds": 29.0063419342041,
+        "cleanup_ok": true,
+        "source_unchanged": true,
+        "target_test_passed": true,
+        "result_sha256": "ed225313cac8ade574ed77861d38a317782a477a5d5281a47b1e154183a87ebb"
+      }
+    ],
+    "all_owned_products_and_Go_tasks_finished": true,
+    "final_owned_products": [],
+    "final_owned_go_tasks": [],
+    "final_mount_root_references": [],
+    "netns_final_six_port_checks": true,
+    "scope": "same-host three Meta/three RF3 Data product regressions; weighted TCP relay, snapshot, SIGSTOP/SIGCONT/reopen; Hashi kernel netns/veth majority and paused-writer/native-admission checks; actual pure/race products and harnesses",
+    "not_claimed": [
+      "timed A/B throughput",
+      "formal old/current performance qualification",
+      "cross-physical-host qualification",
+      "physical power-loss qualification",
+      "full production migration rollout qualification"
+    ]
+  },
+  "compatibility": {
+    "distributed_interfaces_added": [],
+    "exported_API_changes": false,
+    "wire_volume_schema_CLI_changes": false,
+    "Bootstrap_HashiCorp_paired_paths_changed": false,
+    "rejected_R_RegisterDurableNative_API_retained": false
+  },
+  "environment": {
+    "platform": "linux/amd64",
+    "go_toolchain": "go1.26.0",
+    "go_mod_minimum": "1.25.0",
+    "normal_CGO_ENABLED": "0",
+    "race_CGO_ENABLED": "1",
+    "GOWORK": "off",
+    "data": "isolated disk4 directories only; no /data1 writes",
+    "focused_fixture": "one real weighted Raft voter, original Register domain Apply, independent native bbolt with explicit Sync; deterministic private scheduling hooks, not RF3 product or physical failure evidence"
+  },
+  "open_items": [
+    "Arbitrary concurrent external Bootstrap is unchanged and separately unproven; ordinary Active admission proof does not establish its complete-prefix safety.",
+    "Already-diverged committed WAL is not repaired by this guard.",
+    "No throughput improvement or performance qualification is claimed for S.",
+    "R placement-native candidate is NOT_ADOPTED: observed c8 improvement about 3.8% did not meet the declared 5% screen; its API is not retained.",
+    "Namespace durable-native follow-up remains read-only review/planning, not implemented.",
+    "Current-HEAD million-object/formal old-vs-new qualification, global dirty-owner admission/retirement, full production rollout, online RAID/rebuild writes, cross-physical-host and physical-power-loss acceptance remain OPEN."
+  ],
+  "evidence": {
+    "reentry_manifest": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-placement-native-atomic-20261127.5z2pyucw/reentry-review-v1/evidence-manifest.json",
+      "sha256": "8042019169be0b59c2c286ce64eb42666c48c90f479202dd16a1dabced04d9fa",
+      "size_bytes": 10968
+    },
+    "fix_freeze": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-placement-native-atomic-20261127.5z2pyucw/reentry-review-v1/fix-freeze-v1/freeze-final.json",
+      "sha256": "27d35d41571af9362e9b1574ab7654739d0fbef7bacae1a7c0d8341794ef8ee7",
+      "size_bytes": 25550
+    },
+    "scope_retraction": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-placement-native-atomic-20261127.5z2pyucw/reentry-review-v1/review-scope-retraction.json",
+      "sha256": "d4f5234cc631aa0b9944885c9176585e651412a86ffec9030be9048eb1a92e06",
+      "size_bytes": 2495
+    },
+    "negative_intent": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-placement-native-atomic-20261127.5z2pyucw/reentry-review-v1/negative-oldguard-intent.json",
+      "sha256": "08c9ab41d23220f6f246f8a7d1404d05cd92cda5fec57871a2a6adb77fc69692",
+      "size_bytes": 584
+    },
+    "R_rejected_candidate_final_index": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-placement-native-atomic-20261127.5z2pyucw/final-evidence-index.json",
+      "sha256": "62573b5c2cfbb652539d6a2d75b3a31fe2f787895f367478e06fcfd841493631",
+      "size_bytes": 101784
+    },
+    "final_S_index": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-authority-admission-cut-20261127.qpl7pzce/final-evidence-index.json",
+      "sha256": "bcd720622d68f881e807625e5c4279d8975167689fac23a952b565dd8f75e8c8",
+      "size_bytes": 18839
+    },
+    "S_direct_references": 73,
+    "nested_reference_counts_overlap": true
+  },
+  "preparation_actions": {
+    "Go_build_test_load_runs": 0,
+    "main_source_AB_original_evidence_modified": false,
+    "write_scope": "/srv/compactfs-xfs/disk4/cpfs-authority-admission-cut-20261127.qpl7pzce/doc-preparation-v1",
+    "timestamp_utc": "2026-11-26T21:47:54.741931+00:00"
+  }
+}

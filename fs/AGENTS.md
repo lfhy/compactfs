@@ -1,3 +1,5 @@
+2026-11-27 普通 weighted 写入拒绝旧 journal cut 与新激活状态拼接，guard 位于资源拥有型 prepare 之前；保留原 term-bound quorum、native Apply/Sync、格式和三种导出链。R native-first placement 候选未采纳，当前 native 域仍原两笔 Authority 事务。 见[准入修复](../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../docs/placement-native-atomic-screen-20261127.md)。
+
 2026-11-27 [publish_commit锁边界筛选](../docs/direct-publish-commit-lock-screen-20261127.md)未采纳且已撤回；当前三种export仍原core/files长锁与确认路径，无新接口/CLI/格式。候选本机publisher资源所有权不等于分布式Lease；跨inode进展回归通过不能充当整体提速。
 
 2026-11-27 通知式Files状态锁候选未采纳，三种export/原core/files链和Sync/quorum/RF3/fencing均保持；不能把隔离worktree测试通过画为当前生产行为。当前仍原状态锁，后续publish长路径需独立owner保护和实测，见[筛选](../docs/files-state-wakeup-screen-20261127.md)。

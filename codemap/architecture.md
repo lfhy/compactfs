@@ -1,3 +1,5 @@
+2026-11-27 当前 ordinary weighted Transact：Authority gate→scalar snapshot→Raft decorate准入→重采cut/核Activation与activeTerm→原prepare→term-bound quorum proposal→原journal/native Apply+Sync/Applied提交。cut变化在prepare前ErrNotReady，禁止隐式重跑；Bootstrap/HashiCorp/paired原路。R durable-native API仅在拒绝候选中，不属当前架构。 见[准入修复](../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../docs/placement-native-atomic-screen-20261127.md)。
+
 2026-11-27 current Files publish_commit 仍在原Server.mu和file.mu内完成placement Publish及native mapping两事务；有界publisher owner候选因c8−4.550%/0正向未采纳，见[筛选](../docs/direct-publish-commit-lock-screen-20261127.md)。后续native Authority事务合并仅审查，snapshot安装/恢复不能ahead跳过原序。
 
 2026-11-27 current Files Server状态表仍由原sync.Mutex保护，lockContext取消等待仍1ms轮询；通知式替换在三对真实A/B未达预声明采纳门，完整撤回。[筛选证据](../docs/files-state-wakeup-screen-20261127.md)的local token不是共识/持久Lease；后续publish owner必须保护资源到原提交/清理结束，尚未合入。

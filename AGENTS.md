@@ -1,3 +1,5 @@
+2026-11-27 普通 weighted Transact 在 prepare 前复核 journal 标量 cut 与 Activation/activeTerm，变化即 ErrNotReady、0prepare/0append，不自动重放；原 quorum/Sync 保持。取消后同任期重新激活拼接旧 cut 已在 clean17c 真实复现并修复。R placement 单 Authority Tx 候选 c1+2.95%/c8+3.80% 未达原5%筛选且暴露该交错，已撤回；当前生产无 RegisterDurableNative。 见[准入修复](docs/authority-admission-cut-20261127.md)与[拒绝筛选](docs/placement-native-atomic-screen-20261127.md)。
+
 2026-11-27 direct.publish_commit 长状态锁候选经三对提速筛选 NOT_ADOPTED，已撤回；c1/c8 中位观察−0.317%/−4.550%，c8 0/3正向，正确性/真实产品PASS不等于提速。当前长锁与namespace convoy仍OPEN，五份生产源码只留disk4候选；不写/data1，详见[拒绝筛选](docs/direct-publish-commit-lock-screen-20261127.md)。下一 native Authority 事务优化仅选点审查，snapshot/恢复不得ahead旁路。
 
 2026-11-27 Files状态锁通知唤醒候选经真实3对A/B未满足预声明采纳条件，已完整撤回；主树仍sync.Mutex+1ms可取消轮询。候选正确性/产品资格PASS不称提速，c1/c8中位观察−2.16%/−1.12%，详见[未采纳筛选](docs/files-state-wakeup-screen-20261127.md)。本次Multi-Writer数据只在disk2/disk4隔离目录，不写/data1；继续独立拆publish_commit长状态锁，不能直接Unlock借用可被drop的Prepared。

@@ -49,6 +49,9 @@ type Authority struct {
 	raft           *authorityRaft
 	hashicorp      *authorityHashiCorpRaft
 	raftApplyMu    sync.Mutex
+	// Package-private scheduling boundaries; production leaves both nil.
+	afterTransactStatus     func(Status)
+	afterJournalTxBeforeRAM func()
 
 	// Package-private transaction boundaries; production leaves both nil.
 	walOnlyCommitBefore func() error
@@ -539,6 +542,9 @@ func (a *Authority) storeCommittedEntryWithStatusInternal(e Entry, s Status, has
 		return putState(tx, s)
 	}); err != nil {
 		return Status{}, err
+	}
+	if a.afterJournalTxBeforeRAM != nil {
+		a.afterJournalTxBeforeRAM()
 	}
 	a.mu.Lock()
 	a.state = s

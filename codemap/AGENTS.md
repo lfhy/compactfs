@@ -1,3 +1,5 @@
+2026-11-27 地图当前只保留普通 weighted prepare 前的标量 cut/Activation/activeTerm 复核；变化即拒绝，不自动重跑资源拥有型 prepare。R RegisterDurableNative/placement 单事务候选未采纳，不画成当前接口或 group commit；原 native Sync/两 Authority 事务保持。 见[准入修复](../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../docs/placement-native-atomic-screen-20261127.md)。
+
 2026-11-27 [publish_commit锁边界](../docs/direct-publish-commit-lock-screen-20261127.md)候选NOT_ADOPTED；地图保留当前原长锁/两持久事务，不把private publisher owner、新测试或仅审查中的native Authority事务合并画成已落地。
 
 2026-11-27 地图只描述当前原Server.mu与长publish critical section；通知式候选未采纳，不能把private stateMutex、新测试或局部唤醒保证写成已上线实现。三对筛选与W严格窗口诊断范围见[报告](../docs/files-state-wakeup-screen-20261127.md)。
