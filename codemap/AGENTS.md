@@ -1,3 +1,5 @@
+2026-11-26 地图记录 Data/Compute 注册失败退避与 heartbeat 的边界：只有成功ACK推进expiry，Authority backup barrier跨expiry仍拒绝Data；原E2E通用403与受控回归因果分开。见 [注册退避](../docs/node-registration-backoff-20261126.md)。
+
 2026-11-26 Writer Lease 旧序号重放依赖 Authority 已核对的 journal hash/decision，再由普通 Apply 的 RAM applied 幂等处理；不得将 RAM 计数或 m.mu 描述成独立分布式准入证明。见[恢复修复](../docs/writerlease-replay-idempotence-20261126.md)。
 
 2026-11-26 benchmark 地图区分真实等权配置与历史硬编码误报；生产者读取 generated weight/priority，消费者严格校验。历史数值和原件不改，拓扑元数据完整资格按[勘误](../docs/benchmark-topology-reporting-20261126.md)撤回。

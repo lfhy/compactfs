@@ -152,9 +152,10 @@ func (c *Command) registerNode(ctx context.Context, cfg cluster.Config, registra
 			return
 		}
 		fmt.Fprintf(os.Stderr, "compactfs %s node=%s registration retry endpoint=%s: %v\n", c.action, cfg.NodeID, endpoint, err)
-		// Try the other seeds immediately; bound repeated complete failed scans.
+		// Try the other seeds immediately; bound repeated complete failed scans
+		// without adding a retry pause longer than the heartbeat cadence.
 		if next == len(endpoints)-1 {
-			timer := time.NewTimer(time.Second)
+			timer := time.NewTimer(min(heartbeat, time.Second))
 			select {
 			case <-ctx.Done():
 				timer.Stop()

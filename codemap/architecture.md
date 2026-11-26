@@ -1,3 +1,5 @@
+2026-11-26 Data/Compute registerNode 只循环两个幂等节点租约RPC，新连接先register；整轮失败等待min(heartbeat,1s)，默认heartbeat5s仍等1s。Meta仍在LeaderBarrier后发ACK，Data本地expiry仅由合法ACK更新，ViewBarrier持续跨expiry仍403/unavailable。见 [因果回归](../docs/node-registration-backoff-20261126.md)。
+
 Writer Lease 的普通 Apply 对 Authority 已验证、非零且不大于 RAM applied 的旧序号幂等；fresh manager 仍完整重建。hash/decision 身份证明来自共享 Authority journal，不由局部 RAM marker 代替。见[Hashi 重放恢复修复](../docs/writerlease-replay-idempotence-20261126.md)。
 
 2026-11-26 weighted strict ProposeInTermProof 在VotingReady且last==Commit==applied时持有一条MaxEntryBytes内的owned pending；现有Append复制先获得远端durable ACK，本机entry+hardCommit同步原子写成功后才发布self match/Commit并等待Apply。pending不属WAL/cache，取消先持久普通尾部，term/same-term follower/Close/fatal丢弃；格式与Authority/native/RF3边界不变。见 [实现/负控/观察值及元数据限制](../docs/weighted-pending-atomic-commit-20261126.md)。

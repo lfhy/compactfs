@@ -1,0 +1,221 @@
+{
+  "format": "compactfs-node-registration-backoff-v1",
+  "base_revision": "ba6058d1e549988fea847e5dc5edbb779c429020",
+  "scope": "Independent clean base plus only two Go files; main WAL-only optimization excluded from all step Go gates. Same-process single-voter weighted Authority, authenticated registration TCP and Data HEAD, not multivoter RF3/cross-host/power qualification.",
+  "behavior": {
+    "complete_failed_scan_backoff": "min(heartbeat, 1 second)",
+    "default_heartbeat": "5 seconds; existing 1 second backoff retained",
+    "lease_expiry": "only accepted successful ACK may advance; expired requests still denied",
+    "file_mutation_retry": "unchanged; none added"
+  },
+  "source": {
+    "all_go_mod_sum_count": 1352,
+    "production_count": 711,
+    "all_inputs_before_after_equal": true,
+    "root_audited_exact_base_plus_two_files": true,
+    "files": {
+      "cmd/server/node_failover.go": "78cf4325a48276672b13c1891e51bd93ee68fe8eb51f8634ee2b884457cb749d",
+      "cmd/server/node_lease_backoff_test.go": "5e821864de5f5fe1c5f2e92bbd6d612bc9efa4a5efdd2ef60e4f26b28f8da9cb"
+    },
+    "patch_path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/node-lease-retry-v2.patch",
+    "patch_sha256": "5aa500206b7000f169cc4563afe7c22517ca1a09271cb119781ab10f21fba4a7",
+    "before_map_sha256": "3a7e373d5934a790349ac4b2ae1916c1c1340d541b775b8a4f90761c409de978",
+    "after_map_sha256": "3a7e373d5934a790349ac4b2ae1916c1c1340d541b775b8a4f90761c409de978"
+  },
+  "validation": [
+    {
+      "label": "old-negative",
+      "command": [
+        "go",
+        "test",
+        "./cmd/server",
+        "-run",
+        "^TestNodeRegistration(RecoversSingleBarrierTimeoutBeforeLeaseExpiry|StillRejectsDataWhileBarrierOutlivesLease)$",
+        "-count=1",
+        "-v",
+        "-timeout=25s"
+      ],
+      "exit": 1,
+      "wall_seconds": 4.141209131106734,
+      "env": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "result_path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/evidence-v2/old-negative.json",
+      "result_sha256": "e5afa76dd7e73b56281579dae30dabeb8c1732a1e7f8ccbd4cfc48feb5b4f43c",
+      "log_path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/evidence-v2/old-negative.log",
+      "log_sha256": "2fea62531f1c99a6745461ad80afcdaa972d0a680a11ce039b236136975a130d"
+    },
+    {
+      "label": "focused-normal",
+      "command": [
+        "go",
+        "test",
+        "./cmd/server",
+        "-run",
+        "^TestNode(MetaEndpointsIncludesSeedsAndGateway|Registration.*)$",
+        "-count=1",
+        "-v",
+        "-timeout=30s"
+      ],
+      "exit": 0,
+      "wall_seconds": 3.3475927128456533,
+      "env": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "result_path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/evidence-v2/focused-normal.json",
+      "result_sha256": "1b95c1789df21e737e8a5f778aad1c069f758261f58e464de51e29cf38fe71df",
+      "log_path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/evidence-v2/focused-normal.log",
+      "log_sha256": "d7839689fbd60b3824d59f735b3b2e8b5b99018e263719e2020478fa83cb7f24"
+    },
+    {
+      "label": "focused-race",
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./cmd/server",
+        "-run",
+        "^TestNode(MetaEndpointsIncludesSeedsAndGateway|Registration.*)$",
+        "-count=1",
+        "-v",
+        "-timeout=30s"
+      ],
+      "exit": 0,
+      "wall_seconds": 7.976285121869296,
+      "env": {
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "result_path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/evidence-v2/focused-race.json",
+      "result_sha256": "5fef889136ddd0e10c885ce180db46fe85c94b7d75a4ff92c85dbbf73354e20e",
+      "log_path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/evidence-v2/focused-race.log",
+      "log_sha256": "7daa59a7d0c2dfce072f3f28aefc0fcbeb1417364df4ae9d59eadc5694e7f385"
+    },
+    {
+      "label": "cmd-full-normal",
+      "command": [
+        "go",
+        "test",
+        "./cmd/server",
+        "-count=1"
+      ],
+      "exit": 0,
+      "wall_seconds": 28.66734428401105,
+      "env": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "result_path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/evidence-v2/cmd-full-normal.json",
+      "result_sha256": "81946e5289520065b1b1d138f26011d5ba6ad700a736bd234417a98118962062",
+      "log_path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/evidence-v2/cmd-full-normal.log",
+      "log_sha256": "9e68465046e2941e6399899501f7b2d4c862c14d96fa1cb6e866ba9289ce0923"
+    },
+    {
+      "label": "cmd-full-race",
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./cmd/server",
+        "-count=1"
+      ],
+      "exit": 0,
+      "wall_seconds": 42.068823378998786,
+      "env": {
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "result_path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/evidence-v2/cmd-full-race.json",
+      "result_sha256": "1101d86eef0edb332f974811a545b8d3551752ef0975562ed9cc0d805c3e4746",
+      "log_path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/evidence-v2/cmd-full-race.log",
+      "log_sha256": "67555917d19771338421743bdeba895c8b61c9e36af7a89361c6d4b6d4a4e69e"
+    },
+    {
+      "label": "full",
+      "command": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "exit": 0,
+      "wall_seconds": 33.19759063702077,
+      "env": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "result_path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/evidence-v2/full.json",
+      "result_sha256": "d6f6fd2cd8ece4317a0e7d814dbfbf46a772e4893057b2b949b436449b7d130c",
+      "log_path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/evidence-v2/full.log",
+      "log_sha256": "4ca162362be2a40a0b197212c0a012ec3f2b39866f6eace1014c9aed59f356d4"
+    },
+    {
+      "label": "vet",
+      "command": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "exit": 0,
+      "wall_seconds": 3.497925884090364,
+      "env": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "result_path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/evidence-v2/vet.json",
+      "result_sha256": "40beeb002ab954912f7b5656956f5611141ff95dfa98d6ca596e650c75afd923",
+      "log_path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/evidence-v2/vet.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "build",
+      "command": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "exit": 0,
+      "wall_seconds": 13.317618258995935,
+      "env": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "result_path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/evidence-v2/build.json",
+      "result_sha256": "1fec5e052996fc8756a2b7cc7e13fb43ef59b0cc617b2213e7a9abd4c9603cb7",
+      "log_path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/evidence-v2/build.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "independent_handoff": {
+    "path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/final-handoff.json",
+    "sha256": "fc596932d692e93722b4c31b051369cb912e8f207843b4641e543f8e7d95f3f2",
+    "bound_artifacts": 43
+  },
+  "preserved_failures": {
+    "long_tmpdir_full": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-nodelease-retry-20261126.rd4pd3e0/evidence/full.json",
+      "sha256": "71e75b3429e6b455c912de7efd5a08c3b64aaa3657bafd21f2d30906f1d58264",
+      "cause": "two Unix socket bind invalid argument failures under overlong TMPDIR; final short-disk4 TMPDIR run passed without deleting/changing those tests"
+    },
+    "original_feature_race": {
+      "log_path": "/srv/compactfs-xfs/disk4/cpfs-lease-journal-20261126._banc_n4/root-gates/race.log",
+      "log_sha256": "c0c38028dd4e3a4fd25e26c4fda4fff1201a2993b5994400e653fe00abc4adba",
+      "comparison_path": "/srv/compactfs-xfs/disk4/cpfs-lease-journal-20261126._banc_n4/race-403-compare/comparison.json",
+      "comparison_sha256": "41e85d753e4c93e8da1fda444131b4bed62971f6c6c6b4f6a14eb3fb4bc62d52",
+      "status": "historical HTTP403 root cause unobserved; no AuthCode; not closed by two isolated PASS results or controlled backoff regression"
+    }
+  },
+  "performance": "No throughput measurement; following WAL-only A/B must contain this fix on both sides."
+}

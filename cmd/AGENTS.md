@@ -1,3 +1,5 @@
+2026-11-26 server 的 Data/Compute 注册循环将整轮失败退避限制为 min(heartbeat,1s)，默认行为保持；合法 ACK、node generation 与 lease 过期拒绝不变，文件写不隐式重试。见 [短租约回归](../docs/node-registration-backoff-20261126.md)。
+
 2026-11-26 server migration-fence 可直接消费 rollout coordinator 的 fencing 环境并绑定三类 migration ID；命令层仍只负责 authenticated response/evidence，不拥有 native drain 或服务生命周期。
 
 2026-11-26 current HEAD 已复跑 Auth/Meta 产品 netns/veth 多数派门禁；命令层真实进程与 veth 故障通过，但它仍不替代 operator stop/fence/start/rollback、跨物理机网络或掉电证据。

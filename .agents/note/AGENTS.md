@@ -1,3 +1,5 @@
+2026-11-26 节点退避交接必须保留旧1s代码的确定性403/unavailable负控、短TMPDIR前后门禁和先failed再取expiry的时序；原E2E缺AuthCode事件仍未归因。独立node修复先commit，WAL-only A/B双方都重绑它，未计时计划保留。
+
 2026-11-26 writerlease 普通 Apply 幂等与 WAL-only staged 性能改动必须分 commit；恢复修复用原 Register/Apply 的真实 Hashi 单 voter 负控验证，后续 A/B baseline 两端都包含修复。记录 seq0、forged hook、注入 Apply error 与真实 I/O 故障的区别。
 
 2026-11-26 benchmark 权重交接必须引用逐 startup 配置绑定的历史审计：14 current raw/14 summary 均误报，42 Meta 实际等权。保留旧 PASS 事实并撤回元数据完整资格，不能把修脚本/200次 smoke 当正式旧新对比重验。

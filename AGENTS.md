@@ -1,3 +1,5 @@
+2026-11-26 Data/Compute 注册仅重试幂等 node.register/node.heartbeat；完整失败扫描退避为 min(heartbeat,1s)，默认仍1s。只有合法 ACK 推进本地节点 lease expiry，短暂备份 barrier 与超期拒绝必须分别验证。见 [注册退避](docs/node-registration-backoff-20261126.md)。
+
 # compactfs 开发与维护约定
 
 适用于整个仓库；子目录的 `AGENTS.md` 在本文件基础上补充职责与验证方式。

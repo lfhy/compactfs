@@ -1,3 +1,5 @@
+2026-11-26 节点注册恢复流：认证register/heartbeat→合法ACK校验→原子写expiry→按heartbeat续期；完整seed扫描失败→min(heartbeat,1s)退避→新连接register。没有ACK不能延长expiry，Data在过期时仍拒绝；不包装文件写重放。见 [回归](../docs/node-registration-backoff-20261126.md)。
+
 Hashi 启动 reconciliation 可先重建 committed Pending 的 Lease 状态、推进 Authority applied，再收到旧 FSM index 的相同命令；普通 Lease Apply 用已验证序号幂等完成后，FSM watermark 才继续推进。不同正文仍由 Authority hash 检查拒绝。见[实际失败与修复](../docs/writerlease-replay-idempotence-20261126.md)。
 
 2026-11-26 weighted可用写路径：owned pending → 远端精确durable ACK → 远端权重+潜在self足够 → 同步原子entry+hardCommit → 发布真实self/remote match、Last/Commit → 原Authority/native Apply → 成功Proof。ReadBarrier同proposal gate覆盖取消保留的尾部；已有快照、backoff、compaction仍只信durable prefix，见 [记录](../docs/weighted-pending-atomic-commit-20261126.md)。

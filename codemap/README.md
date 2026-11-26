@@ -1,3 +1,5 @@
+2026-11-26 [节点注册短租约退避](../docs/node-registration-backoff-20261126.md)修复整轮失败后固定1秒导致恢复延迟；默认heartbeat行为保持，过期Data仍拒绝。该变更不提供吞吐或跨机资格。
+
 2026-11-26 [Writer Lease 重放幂等](../docs/writerlease-replay-idempotence-20261126.md)修复 committed Pending 经 Hashi reconciliation 后同一事件再次 Apply 导致无法就绪；原 Register/Apply 真实生命周期负控及主树全门禁通过，无性能结论。
 
 2026-11-26 [基准 Meta 权重报告与勘误](../docs/benchmark-topology-reporting-20261126.md)：报告从 generated consensus.members 读取 weight/priority；三报告族 14 current raw/14 summary 的错误原件保留，实际 42 Meta 等权，历史拓扑元数据完整资格撤回。

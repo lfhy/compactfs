@@ -1,3 +1,5 @@
+2026-11-26 节点注册退避在disk4隔离clean ba6058d+仅两Go文件验证；使用单voter weighted Authority、真实认证TCP与Data HEAD，非独立三进程/RF3。长TMPDIR曾导致Unix socket路径过长，原失败保留，最终统一短disk4 TMPDIR；命令及结果见 [记录](node-registration-backoff-20261126.md)。
+
 2026-11-26 [Writer Lease 重放幂等修复](writerlease-replay-idempotence-20261126.md)用原 Register/Apply 的实际单 voter Hashi、注入 Apply error、raw committed Pending 与正常重启证明旧代码失败/修后通过。full/race/vet/build及独立三 Hashi Meta/三 RF3 netns 普通/实际 race 通过；只修恢复边界，无吞吐、物理跨机/掉电或完整生产 rollout 新资格。
 
 2026-11-26 [基准权重修复与历史勘误](benchmark-topology-reporting-20261126.md)：14 current raw/14 summary 错误权重已与 42 Meta 配置逐项核定，实际等权/优先级100/80/60；历史拓扑元数据完整资格撤回，原数值与 PASS 原件保留但不能重追认。producer/consumers 已修、200次真实写 smoke 与完整 Go 门禁通过，仅报告正确性，不新增性能或跨机/掉电/生产切换资格。
