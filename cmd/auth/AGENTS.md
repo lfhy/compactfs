@@ -35,3 +35,4 @@
   和旧节点恢复。它是同机命令层 gate，不替代跨物理机网络或掉电验收；默认不启用。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/auth`；并发/取消/关闭和HA变更追加race。
+2026-11-26 current `8bddbdf` Auth HashiCorp netns/veth gate normal/race 5.937s/7.625s 通过；真实三进程、veth 多数派/少数派和恢复证据只限同宿主 Linux，未覆盖跨机、掉电或生产切换。详见 [current gate](../../docs/meta-auth-hashicorp-netns-8bddbdf.md)。

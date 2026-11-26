@@ -1,3 +1,5 @@
+2026-11-26 current `8bddbdf` Auth/Meta HashiCorp 产品 netns/veth 门禁已重新通过：Auth 普通/race 5.937s/7.625s，Meta 普通/race 13.080s/10.970s；当前纯 Go `bin/compactfs`、disk4 隔离根和自有 namespace/bridge/process 均已清理。Meta race harness 启动的 product binary 仍不是 race 构建。该结果只绑定同宿主 Linux 多进程网络，不能代替跨物理机、掉电、native/WAL 或完整 operator rollout 证据；详见 [8bddbdf netns 记录](meta-auth-hashicorp-netns-8bddbdf.md)。
+
 2026-11-26 current `dac78fe` Auth/Meta HashiCorp 产品 netns/veth 门禁已重新通过：Auth 普通/race 6.704s/6.766s，Meta 普通/race 10.086s/11.358s；使用 disk4 隔离根和当前纯 Go `bin/compactfs`，owned namespace/bridge/process/临时目录均清理。Meta race harness 启动的 product binary 仍为纯 Go，不能写成 product binary race 资格。该结果只绑定同宿主 Linux 多进程网络，不能代替跨物理机、掉电、native/WAL 或完整 operator rollout 证据；详见 [当前 netns 记录](meta-auth-hashicorp-netns-dac78fe.md)。
 
 2026-11-26 `migration-fence fence --evidence-file` 已能把成功 Meta/Auth authenticated response 以 0600、fsync、原子 rename 和父目录同步发布为 rollout 输入；quiesce 字段仍必须由服务 callback 提供，native drain 与跨机/掉电证据不由 CLI 生成。

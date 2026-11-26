@@ -515,3 +515,4 @@ coordination and cross-host/power evidence remain open.
 stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为生产切换资格。
 2026-11-26 Next: keep the post-start HashiCorp rollback inventory gap explicit; a future step must bind rollback proof to a post-run inventory without weakening accepted-writes/fencing checks. The current fix only covers no destination published.
 2026-11-26 Next: run the real three-member target-state lifecycle through `MigrationRollout` commands so rollback proof v3 is produced by an operator-shaped process, then bind Meta/Auth/native drain evidence; same-host rehearsal still does not close cross-host/power or production-default cutover.
+2026-11-26 当前 HEAD netns 证据已更新；下一步继续把 Meta/Auth `migration-fence` 接入真实 operator stop/fence/start/confirm/rollback，并产出三份绑定 evidence，再评估可获得的跨物理机或掉电资格。不得把本轮同宿主 netns 结果升级为生产切换。

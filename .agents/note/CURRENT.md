@@ -773,3 +773,4 @@ See `docs/authority-hashicorp-state-fd-binding-20261126.md`.
 `O_NOFOLLOW|O_NONBLOCK`、有界读取和尺寸复核，非 Linux 使用 portable fallback；Linux
 inode replacement 回归通过。identity JSON/WAL 语义不变，仍不构成跨机、掉电或生产 rollout 证据。
 2026-11-26 rollout pre-transfer rollback 修复：HashiCorp destination inventory 和全部 member 目录都不存在时，rollback 安全 no-op 并继续 Authority/native quarantine；任一 member 已存在但 inventory 缺失仍沿正常路径 fail closed。新增普通回归；不处理 target 启动后 Raft election metadata 导致的 post-run inventory 刷新，不扩大为跨目录/跨机/掉电证据。详见 [empty target rollback](../../../docs/migration-rollout-empty-target-rollback-20261126.md)。
+2026-11-26 current `8bddbdf` 已重建纯 Go `bin/compactfs` 并复跑 Auth/Meta HashiCorp netns/veth：Auth 普通/race 5.937s/7.625s，Meta 普通/race 13.080s/10.970s；多数派/少数派/替代选主/旧状态追赶通过，owned disk4 namespace/bridge/process 清理完成。Meta race harness 的 product binary 仍非 race 构建；跨物理机、掉电、native/WAL 和生产 rollout 仍未闭合。详见 `docs/meta-auth-hashicorp-netns-8bddbdf.md`。

@@ -479,3 +479,4 @@ transfer, physical power loss, or production rollout qualification.
 生产 rollout 语义仍需外部证据。
 2026-11-26 Pre-transfer HashiCorp rollback now handles an entirely empty destination safely and rejects a member-without-inventory partial state. Post-start Raft election metadata can still differ from the pre-start inventory, so rollback after opening a real target needs a separate post-run inventory/proof design.
 2026-11-26 MigrationRollout now handles post-start Raft metadata changes through a proof-bound separate rollback inventory; pre-start inventory remains immutable and v2 proofs reject changed member records. External service drain/fence semantics, cross-directory atomicity, cross-host networking, and power-loss evidence remain open.
+2026-11-26 `8bddbdf` netns/veth 普通/race gate 只证明同宿主 Linux 多进程网络：真实跨物理机网络、整机掉电、native/WAL target-state、operator stop/fence/start/confirm/rollback 和生产默认引擎切换仍未证明。

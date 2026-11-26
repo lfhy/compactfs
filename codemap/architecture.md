@@ -458,3 +458,4 @@ canonical command bytes, entry hash input, replay, commit/abort, bbolt
 transactions, native Apply, quorum, or confirmation semantics; the local
 benchmark is diagnostic only. See
 [Authority entry-hash hot path](../docs/authority-entry-hash-hotpath-20261126.md).
+2026-11-26 current `8bddbdf` 复跑 Auth/Meta HashiCorp 三节点真实进程网络隔离：veth down 时多数派提交、无多数派拒写、替代选主和旧状态追赶通过；它仍只描述同宿主 Linux 网络，不改变生产默认 weighted 或跨机/掉电边界。

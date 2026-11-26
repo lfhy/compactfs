@@ -1,3 +1,5 @@
+2026-11-26 current `8bddbdf` 重新复跑 Auth/Meta HashiCorp Linux netns/veth gate：Auth 普通/race 5.937s/7.625s，Meta 普通/race 13.080s/10.970s；使用当前纯 Go `bin/compactfs`、disk4 隔离根，owned namespace/bridge/process 清理完成。单 follower 隔离、多数派提交、双 follower 丢多数派拒写、替代选主、旧 leader/state 重开和 tail 追赶均通过。Meta race harness 的 product binary 仍是纯 Go；所有结果仍是同宿主 Linux 网络证据，不覆盖跨物理机网络、整机掉电、native/WAL target-state 或生产切换。详见 [当前 gate 记录](meta-auth-hashicorp-netns-8bddbdf.md)。
+
 2026-11-26 current `48992ca` 重新复跑 HashiCorp Linux netns/veth gate：Authority-only
 三节点 1.456s，三 Meta/三 RF3 Data product 11.991s，均为 `CGO_ENABLED=0`、最终
 `bin/compactfs`、disk4 隔离根，owned namespace/bridge/process 清理完成。单 follower
