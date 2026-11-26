@@ -1,3 +1,5 @@
+2026-11-27 [namespace单Authority事务候选](namespace-native-atomic-screen-20261127.md)未采纳：三对c1/c8中位+0.130%/−0.043%，仅1/3并发对正向。完整正确性、真实产品及独立审计PASS与性能结论分开；当前生产无该新增接口，整体性能差距和未完成验收仍OPEN。
+
 2026-11-27 V已修复eventual重启测试端口所有权：private factory nil原net.Listen，原native/RPC/持久化不变；定向/负控/完整root均真实完成。无新增公共分布式接口或吞吐声明，U原优化须新HEAD重测后再决定。 见[端口所有权修复](metadata-replica-listener-ownership-20261127.md)。
 
 2026-11-27 本步修复普通weighted取消后旧journal cut与重新激活状态拼接导致的重复seq/持久Raft拒写：guard在prepare前拒绝，0prepare/0append，后续fresh成功。无新增分布式接口/卷格式；完整root/真实weighted和Hashi普通及实际race产品通过。R RegisterDurableNative候选已因原性能筛选未过及重入缺口撤回，c1+2.95%/c8+3.80%不称稳定提速。整体性能差距和剩余Multi-Writer验收继续OPEN。 见[准入修复](authority-admission-cut-20261127.md)与[拒绝筛选](placement-native-atomic-screen-20261127.md)。

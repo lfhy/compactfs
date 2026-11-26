@@ -1,3 +1,5 @@
+2026-11-27 namespace native 单 Authority Tx 候选未合入：整轮每副本事务8399→5866已实核，但三对c1/c8中位仅+0.130%/−0.043%，未过预声明筛选；生产继续原namespace两事务。Sync/quorum/RF3及卷格式不变，见[未采纳记录](docs/namespace-native-atomic-screen-20261127.md)。
+
 2026-11-27 eventual replica-only 仅新增私有listener factory，nil保持原net.Listen和原生命周期；重启fixture保留父socket、逐次FD交真实服务，离线无应用ACK但TCP可排队。不得用其他产品PASS覆盖全量FAIL；V修复已完成独立全门禁，U namespace优化仍须新基线重绑。 见[端口所有权修复](docs/metadata-replica-listener-ownership-20261127.md)。
 
 2026-11-27 普通 weighted Transact 在 prepare 前复核 journal 标量 cut 与 Activation/activeTerm，变化即 ErrNotReady、0prepare/0append，不自动重放；原 quorum/Sync 保持。取消后同任期重新激活拼接旧 cut 已在 clean17c 真实复现并修复。R placement 单 Authority Tx 候选 c1+2.95%/c8+3.80% 未达原5%筛选且暴露该交错，已撤回；当前生产无 RegisterDurableNative。 见[准入修复](docs/authority-admission-cut-20261127.md)与[拒绝筛选](docs/placement-native-atomic-screen-20261127.md)。

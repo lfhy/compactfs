@@ -1,3 +1,5 @@
+2026-11-27 U候选正确性和真实产品门禁PASS仍未解决性能差距：c8中位−0.043%、1/3正向，已按原门槛拒绝；namespace仍原生产两事务。整轮Tx核账不是timed fsync采样。当前HEAD正式旧新/百万资格、长锁convoy、完整rollout、全局dirty退役、在线RAID、跨物理机和掉电继续OPEN，见[证据与限制](../../docs/namespace-native-atomic-screen-20261127.md)。
+
 2026-11-27 闭合本次eventual/bbolt重开EADDRINUSE的fixture端口所有权空窗及新test readiness无timeout/端口分配顺序风险；不是全部fixture端口资格。U原fullFAIL仍INCOMPLETE，namespace优化未采纳/未计时。整体性能差距、全局退役、完整rollout、在线RAID、跨机掉电仍OPEN。 见[端口所有权修复](../../docs/metadata-replica-listener-ownership-20261127.md)。
 
 2026-11-27 已闭合普通weighted Transact的stale journal cut→same-term reactivation→重复应用seq提交故障：clean17c原journal同步Tx→RAM前真实FAIL、guard-onlyFAIL，修复提前ErrNotReady且fresh调用成功，完整root/实际产品门禁通过。Bootstrap任意外部并发仍是独立未证风险OPEN；已有diverged committedWAL不自动修复。R native-first候选c8+3.80%未达5%且暴露此边界，已撤回；整体性能差距、当前HEAD正式旧新/百万新资格、namespace convoy、全局退役、完整rollout、在线RAID、跨物理机与掉电仍OPEN。 见[准入修复](../../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../../docs/placement-native-atomic-screen-20261127.md)。

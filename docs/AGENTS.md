@@ -1,3 +1,5 @@
+2026-11-27 [namespace native 候选筛选](namespace-native-atomic-screen-20261127.md)分开记录v1全量FAIL、独立端口修复、v2完整门禁PASS与性能NOT_MET；候选从未进入main，整轮Tx核账不能充当timed-op或syscall成本。
+
 2026-11-27 本次eventual重启端口fix报告保留原U完整FAIL、V负控与真实root门禁；明确同宿主fixture及私有注入范围，不把旧U产品PASS、测试运行时间或父socket存活当性能/掉电资格。 见[端口所有权修复](metadata-replica-listener-ownership-20261127.md)。
 
 2026-11-27 新增两份报告及机器摘要分别记录 R native-first 候选 NOT_ADOPTED（c8+3.80%未达5%，后发现重入故障）与 S ordinary weighted admission-cut 独立修复。原 PASS/FAIL/静态审查范围撤回保留，R405/S73直接引用及产品409/首审933嵌套集合不得相加称 unique 总数。 见[准入修复](authority-admission-cut-20261127.md)与[拒绝筛选](placement-native-atomic-screen-20261127.md)。

@@ -1,3 +1,5 @@
+2026-11-27 [namespace单Tx候选](namespace-native-atomic-screen-20261127.md)的v2完整/真实产品门禁与独立首审通过，但性能NOT_MET且从未合入main；每副本整轮Tx8399→5866不升级吞吐、正式旧新或物理资格。整体性能差距与剩余验收继续OPEN。
+
 2026-11-27 新增V测试资源所有权闭合：原eventual重开EADDRINUSE失败保留，私有factory/FD生命周期回归与完整root验证通过；U namespace候选整体仍INCOMPLETE待新基线，不新增正式吞吐/跨机/掉电资格。 见[端口所有权修复](metadata-replica-listener-ownership-20261127.md)。
 
 2026-11-27 新增普通weighted admission-cut正确性闭合：原journal→RAM/取消/reactivation真实负控，修复拒绝prepare前旧cut，完整root及三Meta三RF3普通/实际race产品通过。R native-first placement三对c8+3.80%未达原5%筛选且后发现重入缺陷，NOT_ADOPTED。正式性能与其余全项目验收仍OPEN；不授Bootstrap任意并发、既有diverged WAL修复或物理资格。 见[准入修复](authority-admission-cut-20261127.md)与[拒绝筛选](placement-native-atomic-screen-20261127.md)。

@@ -1,3 +1,5 @@
+2026-11-27 [namespace单Tx筛选](namespace-native-atomic-screen-20261127.md)仍为同宿主loopback三Meta/三RF3，等权priority100/80/60、Go1.26.0、GOMAXPROCS2/GOGC200；数据仅disk4，用户负载及缓存保留。性能未过预声明门槛，候选未合入；无跨机或掉电增量。
+
 2026-11-27 V在同宿主disk4隔离目录运行真实服务/HTTP/认证RPC普通及race；Go1.26.0、module最低1.25.0、CGO0/GOWORKoff(raceCGO1)，完整root串行无产品重叠。父socket离线只无应用ACK，TCP可握手排队；未写/data1。 见[端口所有权修复](metadata-replica-listener-ownership-20261127.md)。
 
 2026-11-27 S以clean17c+两生产Go/一新test、1377Go/module输入独立验证；Go1.26.0（go.mod最低1.25.0），CGO0/GOWORKoff、race CGO1，disk4隔离目录和短TMPDIR。局部故障复现为真实single weighted voter+native bbolt；产品为同宿主三Meta三RF3，weighted TCP relay/snapshot、Hashi kernel netns/veth，普通/实际race全通过。R三对A/B另有固定GOMAXPROCS2/GOGC200/256B raw/逐Sync矩阵，其未过筛选数据不授S吞吐资格。 见[准入修复](authority-admission-cut-20261127.md)与[拒绝筛选](placement-native-atomic-screen-20261127.md)。

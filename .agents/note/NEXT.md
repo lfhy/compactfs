@@ -1,3 +1,5 @@
+2026-11-27 不重做U单Tx或修改采纳门槛：已证整轮每副本少2533笔namespace事务但无吞吐收益。下一步验证Raft worker退出时inflight交接丢唤醒的具体交错，并在真实active写窗口内采样CPU/等待；尚无主瓶颈或提速结论。原完整rollout/全局退役/在线RAID及物理资格继续推进，见[U记录](../../docs/namespace-native-atomic-screen-20261127.md)。
+
 2026-11-27 先独立提交V端口所有权fix，再新建U/source-v2基于该clean HEAD，应用U原5prod/6test patch并合并3叶guide前言，原U/source/证据保留不动；新base捕获后重绑定向/root完整/weighted+Hashi实际产品和预声明AB三对原门槛，不放宽Sync/quorum/RF3。 见[端口所有权修复](../../docs/metadata-replica-listener-ownership-20261127.md)。
 
 2026-11-27 先以本步独立admission-cut修复提交为基线，继续实现并实测显式weighted Meta namespace durable-native路径：覆盖bbolt/Pebble/native，保留通用SDK/Hashi/paired默认及原Sync、snapshot exact-cut→tail恢复；constructor仅为明确满足契约的native选择。R placement筛选未过，不重复小矩阵或改门槛凑PASS。下一功能须独立commit、真实失败/恢复回归与完整门禁后再作预声明A/B；全局dirty-owner、rollout、在线RAID、跨机掉电保持原待办。 见[准入修复](../../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../../docs/placement-native-atomic-screen-20261127.md)。

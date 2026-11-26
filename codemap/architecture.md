@@ -1,3 +1,5 @@
+2026-11-27 namespace native-first合并Authority journal事务的私有候选未被采纳；当前普通NewEngine/Register及原确认、恢复、snapshot顺序保持。实际事务减少未带来整体吞吐改善，见[筛选记录](../docs/namespace-native-atomic-screen-20261127.md)。
+
 2026-11-27 Command借用启动前固定的私有replica listener factory，返回listener按net.Listen所有权归Run；nil使用原实现。仅真实listen点接线，原meta/RPC/native关闭链不变，无公共分布式接口。 见[端口所有权修复](../docs/metadata-replica-listener-ownership-20261127.md)。
 
 2026-11-27 当前 ordinary weighted Transact：Authority gate→scalar snapshot→Raft decorate准入→重采cut/核Activation与activeTerm→原prepare→term-bound quorum proposal→原journal/native Apply+Sync/Applied提交。cut变化在prepare前ErrNotReady，禁止隐式重跑；Bootstrap/HashiCorp/paired原路。R durable-native API仅在拒绝候选中，不属当前架构。 见[准入修复](../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../docs/placement-native-atomic-screen-20261127.md)。

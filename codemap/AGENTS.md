@@ -1,3 +1,5 @@
+2026-11-27 namespace native-first单Authority事务仅为未采纳私有候选，当前地图不得把RegisterDurableNative/NewDurableNativeEngine写成生产接口；实际资格与性能边界见[记录](../docs/namespace-native-atomic-screen-20261127.md)。
+
 2026-11-27 地图新增eventual replica私有listener注入与测试FD所有权；nil保留生产net.Listen，父socket存活不等于TCP离线。U新namespace优化目前只在独立候选，不能提前画入生产路径。 见[端口所有权修复](../docs/metadata-replica-listener-ownership-20261127.md)。
 
 2026-11-27 地图当前只保留普通 weighted prepare 前的标量 cut/Activation/activeTerm 复核；变化即拒绝，不自动重跑资源拥有型 prepare。R RegisterDurableNative/placement 单事务候选未采纳，不画成当前接口或 group commit；原 native Sync/两 Authority 事务保持。 见[准入修复](../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../docs/placement-native-atomic-screen-20261127.md)。

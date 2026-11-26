@@ -1,3 +1,5 @@
+2026-11-27 [namespace单Tx筛选](../docs/namespace-native-atomic-screen-20261127.md)未达门槛，五份生产候选与六份新增测试均只留disk4。当前namespace仍走原native两Authority事务；无新增生产接口、wire或卷格式。
+
 2026-11-27 eventual replica-only 的私有listener factory保持nil原路；重启fixture持父socket，逐次FileListener交服务，RPC join后释放native。V全门禁通过，U namespace candidate仍等新基线筛选。 见[端口所有权修复](../docs/metadata-replica-listener-ownership-20261127.md)。
 
 2026-11-27 普通 weighted 写入新增 prepare 前一致性复核：旧 scalar cut 与新 activation 组合被拒绝；原 Raft quorum/native Sync及native两 Authority事务保持。R placement-native候选三对筛选未过并完整撤回，无新生产接口、wire或卷格式。 见[准入修复](../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../docs/placement-native-atomic-screen-20261127.md)。

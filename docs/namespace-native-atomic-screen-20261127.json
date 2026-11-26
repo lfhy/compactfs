@@ -1,0 +1,408 @@
+{
+  "format": "compactfs-namespace-native-atomic-rejection-report-v1",
+  "document_state": "FINAL_NOT_ADOPTED",
+  "created_unix_ns": 1795733311044617739,
+  "decision": "NOT_ADOPTED",
+  "performance_screen": "NOT_MET",
+  "base_revision": "e4bfb8b3c600cd6b2a26cdb7145c7706dfb871f4",
+  "candidate_source": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/source-v2",
+  "main_state": {
+    "screening_period_baseline_head": "e4bfb8b3c600cd6b2a26cdb7145c7706dfb871f4",
+    "baseline_clean_during_screen": true,
+    "candidate_ever_integrated": false,
+    "candidate_5production_6newtests_3guides_private_only": true,
+    "new_main_interfaces": [],
+    "new_main_persistence_or_performance_guarantees": false,
+    "later_documentation_commit_may_change_HEAD": true
+  },
+  "source": {
+    "Go_module_inputs": 1385,
+    "Go_files": 1381,
+    "module_metadata": 4,
+    "map_sha256": "e128bf5aac2129233f46ac775d8abb1802b8417cc3d1cbae105f1b0c3bdf92ad",
+    "existing_base_tests_byte_unchanged": 658,
+    "production_patch_sha256": "6e6a5e3702384322d4e8b41f5b6fd29d6ae2ec52d6f2d9b5e359b9ea594a66e7",
+    "production_files": [
+      "cmd/server/meta_raft.go",
+      "fs/cluster/authority/authority.go",
+      "fs/cluster/authority/durable_native.go",
+      "fs/cluster/authority/weighted_authority.go",
+      "fs/replica/engine.go"
+    ],
+    "AB_input_counts": {
+      "base": 1378,
+      "base_production": 720,
+      "candidate": 1379,
+      "candidate_production": 721,
+      "complete_private_candidate": 1385,
+      "complete_private_candidate_production": 721
+    },
+    "six_candidate_tests_omitted_only_from_AB_clone": true
+  },
+  "candidate_contract": {
+    "selection": "weighted Meta known raw bbolt/Pebble/native meta.Open, explicit local RegisterDurableNative/NewDurableNativeEngine, no newRPC and no placementwiring",
+    "flow": "native atomic edits+marker and original realSync -> one default synchronous AuthorityTx -> RAM; not crossDB atomic",
+    "unchanged": "default NewEngine/Register,unknownwrappers,Hashi,paired,oldpending/duplicate/abort; SyncPolicy0->Interval; quorum,termproof,Sync,RF3,Lease/Fencing,externalthirdSync,Sguard and exactsnapshot->realRafttail recovery",
+    "format_changes": false
+  },
+  "targeted_v2": {
+    "normal_wrapper_seconds": 8.487742549041286,
+    "race_wrapper_seconds": 17.147345374105498,
+    "source_unchanged": true,
+    "scope": "3backends x3policies realSync/replaySync; thirdSync failure; native-first cancellation/reactivation guard; oldRegister4SIGKILL; exactsnapshot/tail and aheadreject; oldSguard/Vlifecycle",
+    "historical_negative_base": "22bcc951e518a38f77b251dd04ad6780c04f092d",
+    "historical_negative_rerun_on_new_base": false
+  },
+  "qualification_history": {
+    "v1_full": "FAIL_EADDRINUSE_PREEXISTING_EVENTUAL_REPLICA_RESTART_INCOMPLETE",
+    "independent_V_fix": "e4bfb8b3c600cd6b2a26cdb7145c7706dfb871f4",
+    "v1_originals_modified": false,
+    "v2_root_QA": "PASS_WITHIN_EXECUTED_SCOPE",
+    "v2_products": "PASS_WITHIN_EXECUTED_SCOPE"
+  },
+  "root_QA": {
+    "results": [
+      {
+        "label": "affected",
+        "exit": 0,
+        "elapsed_seconds": 48.557634592056274
+      },
+      {
+        "label": "full",
+        "exit": 0,
+        "elapsed_seconds": 23.957266807556152
+      },
+      {
+        "label": "race8",
+        "exit": 0,
+        "elapsed_seconds": 63.575345039367676
+      },
+      {
+        "label": "vet",
+        "exit": 0,
+        "elapsed_seconds": 1.5442192554473877
+      },
+      {
+        "label": "build",
+        "exit": 0,
+        "elapsed_seconds": 1.995816946029663
+      }
+    ],
+    "full_ok_packages": 54,
+    "full_cached_packages": 3,
+    "actual_race_packages": 9,
+    "legacy_race_artifact_label": "race8",
+    "source_unchanged": true,
+    "QA_and_product_overlap": false
+  },
+  "products": {
+    "results": [
+      {
+        "label": "weighted-normal",
+        "exit": 0,
+        "elapsed_seconds": 13.513313055038452
+      },
+      {
+        "label": "weighted-race",
+        "exit": 0,
+        "elapsed_seconds": 39.254780769348145
+      },
+      {
+        "label": "hashicorp-normal",
+        "exit": 0,
+        "elapsed_seconds": 15.746323347091675
+      },
+      {
+        "label": "hashicorp-race",
+        "exit": 0,
+        "elapsed_seconds": 25.96019983291626
+      }
+    ],
+    "artifact_refs": 409,
+    "pure_binary_sha256": "f5d4dca9be07910c7e6e1f48917dbb6f5ce379e428ad8b01e2e00927c3f49ac8",
+    "race_binary_sha256": "4c543da3a7b3c3e0c995383029718a6f7fabc69f35f56500ed065cf9be3bcde9",
+    "matches_candidate_source": true,
+    "matches_main": false,
+    "cleanup_empty_and_network_restored": true,
+    "scope": "same-host three Meta/three RF3 Data product regressions; weighted TCP relay, snapshot, SIGSTOP/SIGCONT/reopen; Hashi kernel netns/veth majority and paused-writer/native-admission checks; actual pure/race products and harnesses"
+  },
+  "matrix": {
+    "case_order": [
+      "base1",
+      "candidate1",
+      "base2",
+      "candidate2",
+      "base3",
+      "candidate3"
+    ],
+    "topology": "Meta3weight1/1/1priority100/80/60,Auth1weight1priority100,Data3RF3,Gateway1",
+    "payload_bytes": 256,
+    "codec": "raw",
+    "chunk_maximum_bytes": 1048576,
+    "operations_each_c1_c8_stage": 400,
+    "sync_boundary": "every CreateData+WriteAt+Sync(true)+Close; original native Sync, durable lease admission, CAS, proposal quorum and RF3 retained",
+    "GOMAXPROCS": "2",
+    "GOGC": "200",
+    "CGO_ENABLED": "0",
+    "GOWORK": "off",
+    "page_cache": "not dropped",
+    "user_workloads": "retained",
+    "route": "Gateway proxy",
+    "data": "disk4 isolated only, no data1 writes",
+    "CPU": {
+      "logical_cpus": 96,
+      "models": [
+        "Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz"
+      ],
+      "physical_sockets_seen": 2
+    },
+    "go": "go version go1.26.0 linux/amd64",
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64"
+  },
+  "performance": {
+    "comparison": {
+      "c1": {
+        "median_rate_change_percent": "0.130037845497103294889961100",
+        "medians": {
+          "base": "111.506",
+          "candidate": "111.651"
+        },
+        "paired_rate_change_percent": [
+          "-1.607173218552291295671549630",
+          "1.589430378599778893379487800",
+          "0.130037845497103294889961100"
+        ],
+        "positive_pairs": 2,
+        "rates": {
+          "base": [
+            "111.749",
+            "110.354",
+            "111.506"
+          ],
+          "candidate": [
+            "109.953",
+            "112.108",
+            "111.651"
+          ]
+        }
+      },
+      "c8": {
+        "median_rate_change_percent": "-0.0433594935611152061743918800",
+        "medians": {
+          "base": "138.378",
+          "candidate": "138.318"
+        },
+        "paired_rate_change_percent": [
+          "-0.3136336700920666579947679500",
+          "2.141057009132923343693286600",
+          "-1.264901134984652723249339710"
+        ],
+        "positive_pairs": 1,
+        "rates": {
+          "base": [
+            "138.378",
+            "136.101",
+            "140.09"
+          ],
+          "candidate": [
+            "137.944",
+            "139.015",
+            "138.318"
+          ]
+        }
+      }
+    },
+    "fixed_predicates": {
+      "at_least_two_positive_c8_pairs": false,
+      "c1_median_regression_no_more_than_3_percent": true,
+      "c8_median_gain_at_least_5_percent": false
+    },
+    "thresholds": {
+      "c8_median_gain_percent_min": 5,
+      "positive_c8_pairs_min": 2,
+      "pair_count": 3,
+      "c1_regression_percent_max": 3
+    },
+    "thresholds_changed": false,
+    "stable_gain_or_regression_claimed": false,
+    "performance_retries_for_pass": 0
+  },
+  "first_independent_audit": {
+    "status": "PASS",
+    "checks": 1560,
+    "artifact_refs": 940,
+    "issues": 0,
+    "totals": {
+      "all_stage_records": 9984,
+      "complete_write_readbacks": 156,
+      "final_physical_rf3_files": 28800,
+      "measured_operations": 4800,
+      "setup_only_operations": 5184
+    },
+    "all_cases_exit0": true,
+    "guards": 12,
+    "before_after_inputs_ELFs_unchanged": true,
+    "auditor_rerun_by_doc_preparer": 0,
+    "scope": "fixed artifact/source/ELF/producer/config/workerunion/checksum/finalRF3/cleanup only, not adoption or complete correctness",
+    "raw_static_wording_caveat": "One frozen limitations sentence still says placement from reusedR text. Do not edit original; U actual namespace selection is bound by its5production/plan/source.",
+    "receipt_limit": "156 helper fullreadback counts/finalpathset do not establish perACKreceipt or complete historicalstagecoverage; original falseflags retained."
+  },
+  "whole_case_Tx_accounting": {
+    "status": "PASS_WHOLE_CASE_FIXED_FORMULA_ACCOUNTING_ONLY",
+    "database_count": 18,
+    "valid_bbolt_meta_FNV_pages": 36,
+    "cases": 6,
+    "replicas_per_case": 3,
+    "current_journal_equal_within_each_three_replica_case": true,
+    "journal_commands_per_case": 4999,
+    "domain_commands_per_case": {
+      "namespace": 2533,
+      "placement": 865,
+      "writer_lease": 1601
+    },
+    "base_selected_durable_meta_TxID": 8399,
+    "candidate_selected_durable_meta_TxID": 5866,
+    "base_minus_candidate_each_replica": 2533,
+    "difference_terms": {
+      "namespace": 2533,
+      "placement": 0,
+      "writer_lease": 0,
+      "bootstrap": 0
+    },
+    "fixed_formulas": {
+      "base": "2*(namespace+placement)+writerlease+2",
+      "candidate": "namespace+2*placement+writerlease+2"
+    },
+    "scope": "stopped whole-case current B+tree TxID and conditional source-policy accounting only, not timed-operation Tx/Sync/syscall/causal throughput attribution",
+    "observed_syscall_count": null,
+    "timed_operation_fsync_count": null,
+    "timed_operation_transaction_count": null,
+    "final_manifest_binding": "4c933a35aeeaa45edfb2ca4e5e379ea72a07fa4f81d65ba0a00ceb59322b18af",
+    "parser_executions": 1,
+    "reruns": 0
+  },
+  "open_items": [
+    "overall performancegap and namespaceconvoy",
+    "arbitrary external Bootstrap concurrency",
+    "repair already-diverged committedWAL",
+    "currentHEADmillion/formaloldnew",
+    "onlineRAIDrebuildwrites",
+    "crossphysicalhost and physicalpowerloss"
+  ],
+  "references": {
+    "implementation-evidence-v2/frozen-binding.json": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/implementation-evidence-v2/frozen-binding.json",
+      "sha256": "f5e76d1aea9e78651ee2e99550aa25aa30b01bb76b46e8a27c5fa49ea7016686",
+      "bytes": 6929
+    },
+    "implementation-evidence-v1/frozen-binding.json": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/implementation-evidence-v1/frozen-binding.json",
+      "sha256": "168b9ca1d76804e31473a7ab601518e33fd4c5e85f434d982507eb751bb920f2",
+      "bytes": 10429
+    },
+    "main-gates-v1/root-gates/full.log": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/main-gates-v1/root-gates/full.log",
+      "sha256": "b378857109af06b252f1e97055870e29000e2a06382232b4bebe34f13b248309",
+      "bytes": 536429
+    },
+    "root-source-v2-restoration.json": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/root-source-v2-restoration.json",
+      "sha256": "95ef8a63c3aedcd5649f70599a37e0ce63a1a471621f7cd750d96eb046ab1ff7",
+      "bytes": 1155
+    },
+    "main-gates-v2/final-manifest.json": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/main-gates-v2/final-manifest.json",
+      "sha256": "d038d06ba5f158c568007a4c32a0d8890631dfe8217add1e072b9e0377279b35",
+      "bytes": 3272
+    },
+    "product-gates-v2/final-manifest.json": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/product-gates-v2/final-manifest.json",
+      "sha256": "11081106fe2ced0f874cdc0127ea4441e1e3fd6e5d8120273141edcf059981e7",
+      "bytes": 135840
+    },
+    "ab-v2/plan.json": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/ab-v2/plan.json",
+      "sha256": "d2d79b99cf777c561be451346122c7864f155d6775942e22fad58f66e255cf69",
+      "bytes": 6847
+    },
+    "ab-v2/bindings-before.json": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/ab-v2/bindings-before.json",
+      "sha256": "3958224078a1a6885f269c4ea5c234273d95a5d3a9ce5fc0badf940d85a50e0d",
+      "bytes": 467994
+    },
+    "ab-v2/bindings-after.json": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/ab-v2/bindings-after.json",
+      "sha256": "98832126fb297eba906e0669d14e015ceadca1530303661ca12b91563063814d",
+      "bytes": 471343
+    },
+    "ab-v2/independent-audit.json": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/ab-v2/independent-audit.json",
+      "sha256": "5ce7a90aef40d1d0d7be521d7974d9ba8d21c8a1d9c6d2a8d9fd1363a653238f",
+      "bytes": 614438
+    },
+    "ab-v2/performance-screen.json": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/ab-v2/performance-screen.json",
+      "sha256": "bbfc8604e463864a88369bebf79c9745f7580d139133e4b0b180f5eb61c6431e",
+      "bytes": 2327
+    },
+    "ab-v2/base1-summary.json": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/ab-v2/base1-summary.json",
+      "sha256": "6e02fc265ffa6c730a754a27155cd3909b99923fe5f9ccec708b0fb379faae87",
+      "bytes": 62300
+    },
+    "documentation-main-gates-v1/final-manifest.json": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/documentation-main-gates-v1/final-manifest.json",
+      "bytes": 2750,
+      "sha256": "613055c3a2c1a8c9f910f9a734f787004a444e96e0c94d3959f83ec6aba5204a"
+    },
+    "tx-accounting-run-v2/accounting/result.json": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/tx-accounting-run-v2/accounting/result.json",
+      "bytes": 284987,
+      "sha256": "88a0952ed0aa5387adac3dd240a6d714a52cb836be2cc568eee147eb1b03c563"
+    },
+    "tx-accounting-run-v2/final-manifest.json": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/tx-accounting-run-v2/final-manifest.json",
+      "bytes": 3937,
+      "sha256": "4c933a35aeeaa45edfb2ca4e5e379ea72a07fa4f81d65ba0a00ceb59322b18af"
+    },
+    "tx-accounting-run-v2/quickfacts.json": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/tx-accounting-run-v2/quickfacts.json",
+      "bytes": 6740,
+      "sha256": "19c8c9fbc5438e1b9b2504f4725d8a947796e6814e8dc3847e038d532450baf4"
+    }
+  },
+  "preparation_actions": {
+    "Go": 0,
+    "build": 0,
+    "product": 0,
+    "workload": 0,
+    "auditor_rerun": 0,
+    "main_source_old_evidence_edits": 0,
+    "previous_draft_overwritten": false,
+    "private_new_directory_only": true
+  },
+  "private_root": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt",
+  "documentation_main_verification": {
+    "scope": "main unchanged Go/module inputs; independent docs-only gate",
+    "source_inputs": 1378,
+    "source_map_sha256": "f3557fe87076af174061264cb764538a5b4c9bb2c716b7b7b4c96f7787ab2b7e",
+    "results": [
+      {
+        "label": "full",
+        "exit": 0,
+        "elapsed_seconds": 2.1742491722106934
+      },
+      {
+        "label": "vet",
+        "exit": 0,
+        "elapsed_seconds": 0.5038857460021973
+      },
+      {
+        "label": "build",
+        "exit": 0,
+        "elapsed_seconds": 1.3226964473724365
+      }
+    ],
+    "race_note": "Documentation-only main change; existing V race binds these exact unchanged Go/module inputs."
+  }
+}
