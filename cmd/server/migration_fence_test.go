@@ -87,9 +87,13 @@ func TestMigrationFenceCLIUsesAuthControlPathAndNode(t *testing.T) {
 	authServer, err := clusterauth.NewServer(clusterauth.Config{
 		Identity:  authIdentity,
 		StatePath: filepath.Join(root, "auth.db"),
-		Other: func(_ context.Context, principal cluster.Principal, method string, _ json.RawMessage) (any, error) {
+		Other: func(_ context.Context, principal cluster.Principal, method string, raw json.RawMessage) (any, error) {
 			gotPrincipal, gotMethod = principal.ID, method
-			return authority.MigrationAdminResult{Status: authority.Status{ClusterID: "cluster"}}, nil
+			var request authority.MigrationFenceRequest
+			if err := json.Unmarshal(raw, &request); err != nil {
+				return nil, err
+			}
+			return authority.MigrationAdminResult{Fence: &request.Fence, Status: authority.Status{ClusterID: "cluster"}}, nil
 		},
 	})
 	if err != nil {
@@ -107,13 +111,47 @@ func TestMigrationFenceCLIUsesAuthControlPathAndNode(t *testing.T) {
 	if err := os.WriteFile(configPath, rawCfg, 0600); err != nil {
 		t.Fatal(err)
 	}
-	c := &migrationFenceCommand{action: "status", config: configPath, service: "auth", server: httpServer.URL, timeout: time.Second}
+	evidencePath := filepath.Join(root, "auth-evidence.json")
+	c := &migrationFenceCommand{action: "fence", config: configPath, service: "auth", server: httpServer.URL, evidenceFile: evidencePath, timeout: time.Second}
+	fencePath := filepath.Join(root, "fence.json")
+	fence := authority.MigrationFenceRequest{Fence: authority.MigrationFence{Format: "compactfs-authority-migration-fence", FormatVersion: 1, MigrationID: "11111111111111111111111111111111", AuthorityMigrationID: "22222222222222222222222222222222", NativeMigrationID: "33333333333333333333333333333333", Destination: authority.MigrationEngine{Engine: "hashicorp-raft", Version: 1}, Source: authority.MigrationCut{Engine: "weighted-raft", EngineVersion: 1, ClusterID: "cluster", NodeID: "meta", Incarnation: "inc", Epoch: 1}}}
+	encodedFence, _ := json.Marshal(fence)
+	if err := os.WriteFile(fencePath, encodedFence, 0600); err != nil {
+		t.Fatal(err)
+	}
+	c.fenceFile = fencePath
 	var output strings.Builder
 	if err := c.run(context.Background(), &output); err != nil {
 		t.Fatal(err)
 	}
-	if gotPath != "/v1/auth/control" || gotPrincipal != "operator" || gotMethod != authority.MethodMigrationStatus {
+	evidence, err := os.ReadFile(evidencePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(evidence) != output.String() {
+		t.Fatalf("evidence=%q output=%q", evidence, output.String())
+	}
+	if gotPath != "/v1/auth/control" || gotPrincipal != "operator" || gotMethod != authority.MethodMigrationFence {
 		t.Fatalf("path=%q principal=%q method=%q", gotPath, gotPrincipal, gotMethod)
+	}
+}
+
+func TestMigrationFenceEvidenceRejectsFinalSymlink(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "target.json")
+	link := filepath.Join(root, "evidence.json")
+	if err := os.WriteFile(target, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlink unsupported: %v", err)
+	}
+	if err := writeMigrationFenceEvidence(link, []byte("{}\n")); err == nil {
+		t.Fatal("final symlink was accepted")
+	}
+	content, err := os.ReadFile(target)
+	if err != nil || string(content) != "keep" {
+		t.Fatalf("target content=%q err=%v", content, err)
 	}
 }
 

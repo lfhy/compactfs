@@ -1,3 +1,5 @@
+2026-11-26 server migration-fence 可将成功的 Meta/Auth fence response 原子写入 operator evidence 文件；命令层只负责 authenticated RPC 和本地持久发布，不拥有 native drain 或跨机 rollout 生命周期。
+
 2026-11-26 server migration-fence 新增 `--service meta|auth`：Auth 路由由 cluster 共享 helper 规范化 `/v1/auth/control` 并使用 NodeID `auth`，Meta 默认行为不变；仅是 authenticated operator RPC 接线，不负责服务生命周期或跨机迁移。
 
 # cmd：入口与命令组件

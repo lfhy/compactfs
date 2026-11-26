@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -17,11 +18,15 @@ import (
 	"github.com/lfhy/compactfs/fs/cluster"
 	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
 	"github.com/lfhy/compactfs/fs/cluster/authority"
+	"github.com/lfhy/compactfs/utils"
 
 	lfhflag "github.com/lfhy/flag"
 )
 
-const migrationFenceRequestMaxBytes = 64 << 10
+const (
+	migrationFenceRequestMaxBytes  = 64 << 10
+	migrationFenceEvidenceMaxBytes = 1 << 20
+)
 
 // migrationFenceCommand exposes the authenticated Authority migration fence
 // lifecycle. It only sends an already prepared canonical fence to the serving
@@ -33,6 +38,7 @@ type migrationFenceCommand struct {
 	config, server string
 	service        string
 	fenceFile      string
+	evidenceFile   string
 	migrationID    string
 	timeout        time.Duration
 }
@@ -61,6 +67,7 @@ func (c *migrationFenceCommand) Init(args ...string) error {
 	switch c.action {
 	case "fence":
 		f.StringConfigVar(&c.fenceFile, "fence-file", "migration_fence", "fence_file", "", "JSON file containing {\"fence\":{...}}")
+		f.StringConfigVar(&c.evidenceFile, "evidence-file", "migration_fence", "evidence_file", "", "durably publish the authenticated quiesce response")
 	case "clear":
 		f.StringConfigVar(&c.migrationID, "migration-id", "migration_fence", "migration_id", "", "exact migration ID")
 	}
@@ -167,7 +174,67 @@ func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error
 	if c.action == "fence" && result.Fence == nil {
 		return errors.New("authority returned a fence response without the durable fence")
 	}
-	return json.NewEncoder(output).Encode(result)
+	encoded, err := json.Marshal(result)
+	if err != nil {
+		return err
+	}
+	encoded = append(encoded, '\n')
+	if c.evidenceFile != "" {
+		if c.action != "fence" {
+			return errors.New("migration-fence evidence file requires fence action")
+		}
+		if err := writeMigrationFenceEvidence(c.evidenceFile, encoded); err != nil {
+			return err
+		}
+	}
+	n, err := output.Write(encoded)
+	if err != nil {
+		return err
+	}
+	if n != len(encoded) {
+		return io.ErrShortWrite
+	}
+	return nil
+}
+
+func writeMigrationFenceEvidence(path string, encoded []byte) error {
+	path = conf.ExpandUser(path)
+	if path == "" {
+		return errors.New("migration fence evidence path is empty")
+	}
+	if len(encoded) == 0 || len(encoded) > migrationFenceEvidenceMaxBytes {
+		return errors.New("migration fence evidence exceeds the bounded output size")
+	}
+	if info, err := os.Lstat(path); err == nil {
+		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+			return errors.New("migration fence evidence path must be a regular non-symlink file")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".compactfs-migration-fence-evidence-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	n, writeErr := tmp.Write(encoded)
+	if writeErr == nil && n != len(encoded) {
+		writeErr = io.ErrShortWrite
+	}
+	syncErr := tmp.Sync()
+	closeErr := tmp.Close()
+	if err := errors.Join(writeErr, syncErr, closeErr); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return err
+	}
+	return utils.SyncDir(filepath.Dir(path))
 }
 
 func readMigrationFenceRequest(path string) (authority.MigrationFenceRequest, error) {

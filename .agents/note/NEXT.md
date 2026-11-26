@@ -1,3 +1,5 @@
+2026-11-26 下一步用真实 Meta/Auth/native operator stop/fence/start/confirm/rollback 产出三份 evidence，再把同一 migration ID 绑定到 rollout；`--evidence-file` 只覆盖 Meta/Auth response，不能填充 native drain 或跨机/掉电资格。
+
 2026-11-26 下一步把已接通的 Auth migration-fence CLI 绑定到真实 Meta/Auth/native operator stop/fence/start/rollback 演练；保持同宿主 RPC 路由证据与跨节点 drain、跨物理机网络、掉电和生产默认引擎切换的明确区分。
 
 2026-11-26 Authority entry-hash validated-store variant has focused normal/race tests, full test/vet/build, and a disk4 local bbolt benchmark; retain the benchmark as local diagnostic only. Keep all untrusted wrappers hash-checked and do not infer Raft/RF3/cross-host throughput.

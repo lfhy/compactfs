@@ -1,3 +1,5 @@
+2026-11-26 `migration-fence --evidence-file` 只持久化已认证的 Meta/Auth fence response；quiesce 字段必须由真实服务 callback 提供，CLI 不会伪造。native drain、旧 writer 跨节点 fencing、跨目录原子性、跨物理机网络、掉电恢复和生产默认引擎切换仍未证明。
+
 2026-11-26 `migration-fence --service auth` 现在能通过 `/v1/auth/control` 以 NodeID `auth` 发送 admin RPC；测试证明路径和身份接线，未证明服务实际 quiesce、跨节点旧 writer fencing、跨物理机网络、掉电恢复、native/WAL 转换或生产切换。
 
 2026-11-26 Authority entry-hash A/B only compares checked versus already-validated local bbolt journal stores for 128 B/1 MiB payloads (the 64 MiB sub-benchmark is explicit one-shot). It does not qualify end-to-end Raft, RF3, cross-host or crash performance; ordinary untrusted wrappers remain checked.

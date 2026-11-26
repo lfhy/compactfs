@@ -1,3 +1,5 @@
+2026-11-26 `cmd/server migration-fence fence` can publish the exact authenticated response through a bounded 0600/fsync/atomic-rename evidence writer. This binds local Meta/Auth response bytes only; rollout still requires external native drain and cross-node lifecycle evidence.
+
 2026-11-26 operator 控制路径：`cmd/server migration-fence` 通过 `cmd/cluster.AuthControlEndpoint` 选择 Auth `/v1/auth/control`，并覆盖 RPC NodeID 为 `auth`；Meta 路径保持 `/v1/control`/MetaNodeID。该接线不改变 Authority FSM、服务 drain 或 native/WAL rollout 边界。
 
 The opt-in Linux target-state rehearsal (`COMPACTFS_AUTHORITY_TARGET_REHEARSAL_ROOT`) uses the real three-member mTLS Authority helper on an owned disk2/disk4 path to exercise materialize, restart, leader SIGKILL, higher-term replacement, and inventory-bound quarantine rollback. It is same-host lifecycle evidence only. HashiCorp target `incarnation` is the shared Authority application generation; member uniqueness remains NodeID/address/PeerNodeID.
