@@ -181,6 +181,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		}
 		return issueCredentials(ctx, tickets, rawIssuer, principal, grant)
 	}
+	batchIssuer := authorityBatchIssuer(authority.ViewBarrier, tickets, rawIssuer)
 	base, err := meta.Open(selection)
 	if err != nil {
 		return err
@@ -464,7 +465,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 				}
 				continue
 			}
-			opened, err := c.openNamespaceServices(serviceCtx, cfg, namespace, store, tickets, registry, issuer, authenticate, authKeys, other, authority.Check, leases, true, authority)
+			opened, err := c.openNamespaceServices(serviceCtx, cfg, namespace, store, tickets, registry, issuer, batchIssuer, authenticate, authKeys, other, authority.Check, leases, true, authority)
 			if err != nil {
 				stop()
 				if life.Err() != nil {

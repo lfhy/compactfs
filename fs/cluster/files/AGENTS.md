@@ -45,6 +45,7 @@ fence。见源码 `quiesce_proof.go` 与 focused 回归。
 - compute.members/plan 只向 writer 发放 compute-only STS；调度不授予数据或元数据写权限。客户端有界刷新租约成员，按网络/排队成本选节点并保留同格式 CPU 回退；proxy 同样经 /nodes 路由。
 
 - ServerConfig.Issue / ComputeServerConfig.Issue 可将精确计划交给独立 Auth；RPC Authenticate 查询不应被本地全量 Keys 绕过。所有签发调用传递请求 context，Auth 失败不得退回本地签票或发布引用；Authority 仍用于本地校验已签票据。
+- 可选 `ServerConfig.IssueBatch` 对一个批准对象的健康副本列表统一调用：RF3 写先要求完整三副本，再交给批回调；每副本仍使用独立 target/incarnation/descriptor/upload/attempt/expiry token。返回数量不匹配、错误或取消均拒绝整份响应，不回退 scalar/local 签票；nil 保持原逐副本 `Issue`。生产 Meta 的 batch 在一次 fresh Authority ViewBarrier 内调用 raw signer，不能递归已包 Check 的 issuer。FUSE/Afero/NBD 远端写复用原 direct 路径，不改卷或协议。详见 [Meta RF3 grant batch](../../../docs/meta-rf3-grant-batch-20261126.md)。
 
 - ServerConfig.NamespaceID绑定认证Principal；默认Server的Namespaces路由表仅由组装方提供，客户端不能选其他scope。卷响应签名并核对NamespaceID，HTTP按已验STS scope路由且再核对VolumeID/PlanID；每scope独立会话/句柄/租约。Close拥有子服务；Quiesce按固定顺序对父子服务逐个安装 mutation barrier，排空已准入写入并逐文件 Sync 后才进入authority barrier。direct descriptor与compute Job绑定scope，签票传原始AK。
 

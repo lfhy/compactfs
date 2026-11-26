@@ -137,7 +137,8 @@ func (s *Server) releaseDurableLease(record writerlease.Record) {
 	}()
 }
 func (s *Server) grants(ctx context.Context, p cluster.Principal, rec clusterstore.Record, op clusterdata.Operation, planID, upload, attempt string, expiry time.Time) ([]dataGrant, error) {
-	var result []dataGrant
+	result := make([]dataGrant, 0, len(rec.Replicas))
+	grants := make([]cluster.Grant, 0, len(rec.Replicas))
 	for _, replica := range rec.Replicas {
 		var node clusterdata.Node
 		for _, m := range s.cfg.Store.Members() {
@@ -150,14 +151,18 @@ func (s *Server) grants(ctx context.Context, p cluster.Principal, rec clustersto
 			continue
 		}
 		t := clusterdata.Transfer{Descriptor: rec.Descriptor, NodeID: replica.NodeID, StorageIncarnation: replica.StorageIncarnation, UploadID: upload, AttemptID: attempt}
-		cr, err := s.issue(ctx, p.AccessKeyID, cluster.Grant{NamespaceID: s.cfg.NamespaceID, TargetNodeID: t.NodeID, StorageIncarnation: t.StorageIncarnation, Operation: string(op), VolumeID: s.cfg.FileSystem.VolumeID(), PlanID: planID, UploadID: upload, AttemptID: attempt, Objects: []cluster.ObjectScope{clusterdata.TransferObject(t)}, Expires: expiry})
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, dataGrant{node, t, cr})
+		grants = append(grants, cluster.Grant{NamespaceID: s.cfg.NamespaceID, TargetNodeID: t.NodeID, StorageIncarnation: t.StorageIncarnation, Operation: string(op), VolumeID: s.cfg.FileSystem.VolumeID(), PlanID: planID, UploadID: upload, AttemptID: attempt, Objects: []cluster.ObjectScope{clusterdata.TransferObject(t)}, Expires: expiry})
+		result = append(result, dataGrant{Node: node, Transfer: t})
 	}
 	if len(result) == 0 || op == clusterdata.Write && len(result) != clusterstore.Replicas {
 		return nil, errors.New("required replicas unavailable")
+	}
+	credentials, err := s.issueBatch(ctx, p.AccessKeyID, grants)
+	if err != nil {
+		return nil, err
+	}
+	for i := range result {
+		result[i].Credentials = credentials[i]
 	}
 	return result, nil
 }

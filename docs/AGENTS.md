@@ -129,6 +129,8 @@ migration.
 
 # docs：使用说明与实测证据
 
+2026-11-26 新增 [Meta RF3 grant batch](meta-rf3-grant-batch-20261126.md)：可选 BatchIssuer/Files callback 在一次 Meta fresh Authority ViewBarrier 内签发三份独立 replica token；scope/expiry/receipt/metadata admission 不变。本文记录接口、失败/取消与测试边界，未把 quorum 次数减少直接宣称为端到端性能收益；external Auth 仍逐条签发。
+
 2026-11-26 [Migration rollout evidence fd binding](migration-rollout-evidence-fd-20261126.md)：Linux proof reader 使用 `O_NOFOLLOW` 和稳定 fd，拒绝 symlink/非 regular/超界文件并复核读取期间尺寸；这只修复本机文件竞态，不生成 quiesce、fence、跨机或掉电证据。
 
 2026-11-26 [Migration rollout process-group cancellation](migration-rollout-process-group-20261126.md)：Linux rollout 外部命令超时会终止自有 process group，并用真实子孙进程回归；不等同于服务 drain、跨节点 fence 或跨机/掉电资格。

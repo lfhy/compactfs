@@ -1,3 +1,5 @@
+2026-11-26 Meta批量签票同机两组交错仅观察c1/c8 wall缩短1.27%/3.31%，样本无置信区间且非正式old/current资格。external Auth仍3次RPC及各自门禁；每小写仍5个Authority application command（含异步release）。create与post-publication Sync保留健康/领导权意义，不能用durable capability直接跳过。47次历史leader固定fsync推导不含Data，当前对应45，不能称端到端总数。跨物理机、掉电与正式对比仍未闭合。
+
 2026-11-26 Data inventory 单条快路径只去掉“队列为空仍等待 1 ms”的固定延迟，同 harness 端到端无可辨识收益；group commit、同步 receipt 和 payload/RF3/quorum 边界未变。
 
 2026-11-26 性能归因已定位到 5 个串行 Authority/Raft command 和每 command 2+2 次 bbolt transaction；当前 c=1/c=8 P50 仍是 15.4/88 ms。优化必须减少命令或安全共享落盘屏障，不能用异步确认或关闭 Sync。

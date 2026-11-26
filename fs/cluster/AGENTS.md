@@ -1,5 +1,7 @@
 # cluster：集群基础协议与组件目录
 
+2026-11-26 新增可选 `BatchIssuer`：输入是有序、独立批准的精确 grants，成功时逐项同序返回 credentials，失败不得返回部分凭据。它不合并 target/object/upload/attempt scope，也不增加 wire protocol；Meta 将 RF3 三副本签票放进一次 fresh Authority ViewBarrier。详见 [Meta RF3 grant batch](../../docs/meta-rf3-grant-batch-20261126.md)。
+
 继承[存储层约定](../AGENTS.md)和[根约定](../../AGENTS.md)。
 
 2026-11-26 `rpc.go` 的 `frameMAC` 对小 payload 用单一长度前缀 buffer 保持 `cpfs-rpc-v1` 原始字段字节并减少每帧短生命周期分配；超过 64 KiB 的 payload 保留流式旧路径，避免大 `RawMessage` 复制。协议字段/顺序、HMAC、资源限制和确认边界不变。受控结果见 [RPC frame MAC hot path](../../docs/rpc-frame-mac-hotpath-20261126.md)，只属于本机 microbenchmark，不是端到端性能资格。

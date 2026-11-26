@@ -460,7 +460,7 @@ func (c *Command) runPairedMeta(ctx context.Context, cfg cluster.Config) (result
 	// The outer owner retains the native metadata lock and both stores until
 	// all namespace cores and file sessions have closed.
 	c.storage = c.storage.WithoutMetadataBackup()
-	services, err := c.openNamespaceServices(life, cfg, namespace, store, tickets, registry, issuer, authenticate, authKeys, other, authority.Check, nil, false, authority)
+	services, err := c.openNamespaceServices(life, cfg, namespace, store, tickets, registry, issuer, nil, authenticate, authKeys, other, authority.Check, nil, false, authority)
 	if err != nil {
 		return err
 	}

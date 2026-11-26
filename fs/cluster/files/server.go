@@ -60,7 +60,12 @@ type ServerConfig struct {
 	RequireDurableLeases bool
 	// Issue may be called concurrently for independently admitted plans; it
 	// must honor context cancellation and must not panic.
-	Issue                       cluster.Issuer
+	Issue cluster.Issuer
+	// IssueBatch optionally signs all replica grants for one approved object
+	// under a shared authority barrier. It has the same cancellation and
+	// concurrency requirements as Issue and must preserve order and exact scope.
+	// When nil, direct grants use Issue once per replica.
+	IssueBatch                  cluster.BatchIssuer
 	Authenticate                cluster.Authenticator
 	MaxIO, MaxHandles, MaxPlans int
 	PlanTTL, SessionTTL         time.Duration
@@ -977,4 +982,32 @@ func (s *Server) issue(ctx context.Context, principal string, grant cluster.Gran
 		return cluster.Credentials{}, err
 	}
 	return s.cfg.Authority.Issue(principal, grant)
+}
+
+func (s *Server) issueBatch(ctx context.Context, principal string, grants []cluster.Grant) ([]cluster.Credentials, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if s.cfg.IssueBatch != nil {
+		credentials, err := s.cfg.IssueBatch(ctx, principal, grants)
+		if err != nil {
+			return nil, err
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if len(credentials) != len(grants) {
+			return nil, errors.New("batch issuer returned an incomplete credential set")
+		}
+		return credentials, nil
+	}
+	credentials := make([]cluster.Credentials, 0, len(grants))
+	for _, grant := range grants {
+		credential, err := s.issue(ctx, principal, grant)
+		if err != nil {
+			return nil, err
+		}
+		credentials = append(credentials, credential)
+	}
+	return credentials, nil
 }

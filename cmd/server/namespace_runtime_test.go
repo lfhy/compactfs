@@ -55,7 +55,7 @@ func TestNamespaceCacheFailureDoesNotPublishUninitializedCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer engine.Close()
-	services, err := command.openNamespaceServices(ctx, cfg, engine, store, authority, registry, auth.Issue, auth.Lookup, cfg.Identities, registry.Handle, nil, nil, false)
+	services, err := command.openNamespaceServices(ctx, cfg, engine, store, authority, registry, auth.Issue, nil, auth.Lookup, cfg.Identities, registry.Handle, nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}

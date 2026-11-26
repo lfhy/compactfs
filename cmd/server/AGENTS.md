@@ -23,6 +23,8 @@ rollback 只做可重试 quarantine，不能宣称跨目录、跨物理机、掉
 
 # cmd/server：分布式存储服务命令
 
+2026-11-26 Raft Meta 的 default/child namespace `IssueBatch` 复用一次 fresh Authority ViewBarrier 签发一个对象的 RF3 三个独立 grant；callback 只调用 raw local/Auth issuer，禁止从 gate 内递归 Meta Check/Transact/ViewBarrier。失败/取消丢弃整批凭据；paired/eventual 仍走 scalar fallback。外部 Auth 的三次 RPC/自身门禁尚未合并，batch 持 Meta gate 到签票结束可能增加并发等待，性能以真实交错 A/B 为准。详见 [Meta RF3 grant batch](../../docs/meta-rf3-grant-batch-20261126.md)。
+
 2026-11-26 `migration-rollout` CLI/TOML 新增 `meta_quiesce_evidence`、`auth_quiesce_evidence`、
 `native_drain_evidence`；operator confirm/rollback command 必须写入这三份 bounded 文件，rollout
 会重算 SHA-256 后才接受 proof。它不执行服务 stop/fence/native/WAL 迁移，只收紧证据绑定。

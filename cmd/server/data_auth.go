@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 )
 
@@ -76,4 +77,34 @@ func issueCredentials(ctx context.Context, authority *cluster.Authority, issuer 
 		return cluster.Credentials{}, err
 	}
 	return authority.Issue(principal, grant)
+}
+
+// authorityBatchIssuer admits one set of independently scoped replica grants
+// through a fresh Authority view. rawIssuer must bypass this Meta's Check: the
+// callback already owns the Authority gate, and recursively acquiring it would
+// deadlock. External Auth still applies its own independent admission checks.
+func authorityBatchIssuer(view func(context.Context, func(cm.Status) error) error, tickets *cluster.Authority, rawIssuer cluster.Issuer) cluster.BatchIssuer {
+	return func(ctx context.Context, principal string, grants []cluster.Grant) ([]cluster.Credentials, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		credentials := make([]cluster.Credentials, 0, len(grants))
+		err := view(ctx, func(cm.Status) error {
+			for _, grant := range grants {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				credential, err := issueCredentials(ctx, tickets, rawIssuer, principal, grant)
+				if err != nil {
+					return err
+				}
+				credentials = append(credentials, credential)
+			}
+			return ctx.Err()
+		})
+		if err != nil {
+			return nil, err
+		}
+		return credentials, nil
+	}
 }

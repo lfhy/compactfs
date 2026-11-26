@@ -1,3 +1,7 @@
+2026-11-26 Raft Meta RF3 direct grants 接入 `cluster.BatchIssuer` / `files.ServerConfig.IssueBatch`：一次 fresh Authority.ViewBarrier 内用 raw signer 签三份独立精确票，default/child namespace 共用；nil 保留逐票路径，失败/取消/错数量拒绝整批且不重试。两组交错各400文件×c1/c8真实多进程诊断，0失败、RF3对象SHA相关性与抽样读回通过，median wall观察缩短1.27%/3.31%，不是正式性能资格。normal/race、全仓test/vet/build均通过；external Auth仍3次RPC。见 `docs/meta-rf3-grant-batch-20261126.md`。
+
+2026-11-26 更正此前性能归因口径：47次是 `de05922` 的 Meta leader 固定路径代码推导（含异步lease release、不含Data），89b12f9删除Placement两次隐式同步后相应固定基线为45；不是端到端总次数。a.gate会串行化提交，但仅凭计数不能证明全部延迟因果。create后续Sync还承担健康/领导权检查，本轮保留；下一步external Auth batch，再评估减少命令/持久事务。
+
 2026-11-26 Data inventory 单条快路径已提交：`collect` 在队列没有第二条时直接提交，不等待 1 ms 合并窗口；有第二条时保留原窗口。receipt 仍等待同步 bbolt 事务完成，group commit 语义、payload fsync、RF3 receipt、quorum 与 fencing 不变。同 harness 100 次 256 B 实测 c=1 无变化、c=8 在噪声内，不宣称端到端收益；详见 `docs/data-inventory-singleton-fastpath-20261126.md`。
 
 2026-11-26 性能归因（当前 HEAD）：一次 256 B 新文件写串行产生 5 个 Authority/Raft command（create、lease acquire、placement publish、namespace commit、异步 lease release），每个 command 在 Authority 与 weighted Raft 各两次 bbolt 事务，每次 bbolt 事务默认两次 fdatasync；代码推导固定路径约 47 次 fsync/op，与 trace 47–49 次一致。c=1 P50 15.4 ms、c=8 P50 88 ms 的主因是 a.gate 串行化这 5 个 quorum 提交，而不是 Placement 索引。下一步按低风险顺序消除冗余 barrier（create 已持久却标脏、三份 RF3 grant 各自执行一次 quorum Check），再评估 Raft append group commit。

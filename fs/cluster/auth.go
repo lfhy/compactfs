@@ -43,6 +43,12 @@ const (
 // The caller retains layout, version and permission authority.
 type Issuer func(context.Context, string, Grant) (Credentials, error)
 
+// BatchIssuer signs an ordered set of independently approved grants. Each
+// grant retains its exact target, objects and expiry. Success returns one
+// credential per grant in the same order; failure must return no credentials.
+// Callers may invoke it concurrently and retain ownership of the input slice.
+type BatchIssuer func(context.Context, string, []Grant) ([]Credentials, error)
+
 type Credentials struct {
 	AccessKeyID     string    `json:"access_key_id"`
 	SecretAccessKey string    `json:"secret_access_key"`

@@ -2,6 +2,8 @@
 
 # codemap：当前实现的维护地图
 
+2026-11-26 architecture 记录 RF3 BatchIssuer 的 fresh view、精确单票、失败整批拒绝与 external Auth 仍逐票 RPC 的边界；性能数字仅引用同机诊断，不扩大为资格。
+
 2026-11-26 `architecture.md` now records inventory-bound digest checks for existing HashiCorp quarantine members during rollback retry; per-member publication remains non-atomic.
 
 2026-11-26 `architecture.md` now records stable-FD source binding for native migration inspection/hash/copy; it remains local source hardening without native/WAL conversion or cross-host evidence.

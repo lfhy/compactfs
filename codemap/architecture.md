@@ -16,6 +16,14 @@ The opt-in Linux target-state rehearsal (`COMPACTFS_AUTHORITY_TARGET_REHEARSAL_R
 `MigrationRollout.hashiCorpTargetSourceDigest` validates the HashiCorp source inventory once and hashes `json.Marshal` of that validated canonical object; it avoids a second `os.ReadFile` path lookup and preserves the source digest bytes. This closes the local validation/digest replacement window only; lifecycle, cross-host, and power-loss guarantees remain external.
 # 架构与依赖
 
+Raft Meta 的 direct RF3 grants 通过可选 `cluster.BatchIssuer` /
+`files.ServerConfig.IssueBatch` 在一个 fresh `Authority.ViewBarrier` 内签发；
+每副本仍是独立精确 scope，先检查写入 RF3 完整，再交付有序完整票据。nil 保留逐票
+issuer，错误/取消/错数量拒绝整批且不重试。组装必须使用 raw signer，不能递归拿
+Authority gate。external Auth 仍有三次独立 RPC；同机两组交错诊断仅观察到约
+1.27%/3.31% wall 缩短，不是正式性能资格，见
+[RF3 batch issuer](../docs/meta-rf3-grant-batch-20261126.md)。
+
 `cmd/server` 的 HashiCorp target-state NodeID→directory map loader 通过平台稳定读取器绑定最终文件：Linux 使用
 `O_NOFOLLOW|O_NONBLOCK` 和同一 fd 的 bounded size 复核，非 Linux 保留最终 symlink 前置拒绝。canonical JSON、
 duplicate key 和 trailing data 校验仍在 fd 读取的字节上执行。该边界只保护本机 operator 输入，不扩大为服务 drain/fence、
