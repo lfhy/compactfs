@@ -1,3 +1,5 @@
+2026-11-26 Authority raw legacy strict inspection复用减少重复解析与分配，微基准耗时-39.54%/-33.75%；四有效同宿主小矩阵仅观察c1/c8 +0.70%/+2.51%，不足以确认稳定总体收益。两次SDK预备超时无操作，完整记录保留；不改Sync/quorum/RF3，不升级正式旧/current结果或跨机/掉电资格。见 [报告](authority-command-inspection-20261126.md)。
+
 2026-11-26 [dcdfbae 正式旧/current 对比](old-singlewriter-dcdfbae-qualification-20261126.md)完成预先声明的3轮×1k/10k：12份raw、22条配对聚合、896,301条工作负载记录，strict verifier/provenance/runtime均PASS且无残留。10k write中位数legacy 2250.352、current 91.898 ops/s，性能差距仍未闭合；只限共享主机loopback c=1，历史3×3 INCOMPLETE保留，不外推100k/1M对照、多Writer扩展性、跨机或掉电。
 
 2026-11-26 HashiCorp paused-writer产品netns增量：固定e7749eb产品，三Meta/三RF3 Data在RF3 publish后暂停旧writer，旧leader隔离并SIGKILL；真正Files health后一次fresh List证明Expires前Fence2→3、Epoch7→8、旧record消失，同范围新writer立即提交读回、旧state追赶。纯Go17.665s、实际race产品+harness29.953s；跳过后续FenceAll负控在旧Expires前约28秒按预期失败。只关闭该同宿主组合回归，旧ESTALE不升级native Validate，完整rollout、跨机/掉电和正式性能仍未闭合。见 [报告](hashicorp-paused-writer-netns-20261126.md)。

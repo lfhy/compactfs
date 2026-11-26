@@ -1,3 +1,5 @@
+2026-11-26 codec微基准改善不能等同数据写性能解决：真实c1/c8只观察+0.70%/+2.51%且每侧两样本，无稳定总体收益结论；正式dcdfbae 10k write91.898 vslegacy2250.352 ops/s差距仍存在。两次SDK准备超时（无产品/操作）原报告保留，第三次完整缓存复用通过，不能删失败记录。native admission同live plan证据已隔离验证、待独立整合；完整生产rollout/外部故障边界仍未闭合。
+
 2026-11-26 dcdfbae正式3×2旧/current来源、正确性、数值、runtime资格已PASS，关闭该声明矩阵的对照缺口；历史3×3 INCOMPLETE及未覆盖100k/1M对照保留。性能仍未闭合：10k current write91.898、legacy2250.352 ops/s（约24.5倍差距），不能把资格PASS说成无性能回归。HashiCorp native admission、完整operator rollout/native drain、RAID/EC故障中写入、跨物理机及物理掉电仍分别待验。
 
 2026-11-26 HashiCorp paused-writer组合已具备同宿主真实netns普通及实际race产品证据和FenceAll负控；旧commit使用replacement本地handle+旧token，ESTALE不是native Manager.Validate执行证据，不能据此关闭native admission独立注入或完整生产rollout。Authority.Active早于Files activation，门禁必须等产品health后再一次fresh List；旧Expires前严格Fence推进/旧record消失/同range新提交均已验证。跨物理机、物理掉电、native/WAL迁移、生产默认HashiCorp与正式old/current资格仍未闭合；性能诊断+14.56%/+17.68%仍只绑定e7749eb前后小矩阵。

@@ -1,3 +1,5 @@
+2026-11-26 architecture/README记录Authority legacy分类后的同bytes字段检查结果复用、standalone/envelope自检和Payload所有权；完整校验及持久边界不变。
+
 2026-11-26 README索引dcdfbae正式3×2旧/current对比：来源/数值/清理资格通过，资源scope及磁盘不可比明确；91.898对2250.352 ops/s差距保留，产品架构与确认边界未变。
 
 2026-11-26 architecture与README记录HashiCorp产品paused-writer netns回归、产品health晚于Authority.Active的就绪边界、真实race产品与FenceAll负控；native admission和跨机/掉电/完整rollout仍分开登记。

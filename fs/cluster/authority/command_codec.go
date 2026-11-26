@@ -88,7 +88,7 @@ func decodeCommandEntry(data []byte) (Entry, error) {
 	if envelope {
 		return decodeCommandEnvelope(data, fields)
 	}
-	return decodeLegacyCommandEntry(data)
+	return decodeInspectedLegacyCommandEntry(data, fields)
 }
 
 func decodeCommandEnvelope(data []byte, fields map[string]struct{}) (Entry, error) {
@@ -131,6 +131,13 @@ func decodeLegacyCommandEntry(data []byte) (Entry, error) {
 	if err != nil {
 		return Entry{}, err
 	}
+	return decodeInspectedLegacyCommandEntry(data, fields)
+}
+
+// decodeInspectedLegacyCommandEntry only accepts fields from a successful
+// inspectCommandJSONObject of the same data. Keep the inspection in the
+// standalone legacy decoder, whose callers have not classified the command.
+func decodeInspectedLegacyCommandEntry(data []byte, fields map[string]struct{}) (Entry, error) {
 	for key := range fields {
 		if !isEntryJSONField(key) {
 			return Entry{}, fmt.Errorf("%w: unknown entry field %q", ErrCommandEncoding, key)

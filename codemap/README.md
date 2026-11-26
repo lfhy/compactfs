@@ -1,3 +1,5 @@
+2026-11-26 weighted raw command分类后复用同一输入首次严格JSON检查得到的fields，只省重复Token遍历；standalone legacy与versioned内层仍自行inspect，未知/大小写/所有层重复/trailing/limit/hash校验保留，Payload独立拥有。见 [实现与测量](../docs/authority-command-inspection-20261126.md)。无格式/接口/确认边界变化。
+
 2026-11-26 [dcdfbae 正式旧/current 对比](../docs/old-singlewriter-dcdfbae-qualification-20261126.md)完成预先声明的3轮×1k/10k：12份raw、22条配对聚合、896,301条工作负载记录，strict verifier/provenance/runtime均PASS且无残留。10k write中位数legacy 2250.352、current 91.898 ops/s，性能差距仍未闭合；只限共享主机loopback c=1，历史3×3 INCOMPLETE保留，不外推100k/1M对照、多Writer扩展性、跨机或掉电。
 
 2026-11-26 HashiCorp netns产品回归已覆盖RF3 publish后暂停、旧leader隔离+SIGKILL、旧Expires前Fence推进/record消失/同范围新writer提交及旧state追赶。纯Go与真实race产品+harness均通过，取消后续FenceAll的负控失败；旧ESTALE仍只证明本地计划拒绝，完整rollout/native admission/跨机/掉电待验。见 [回归与原始证据](../docs/hashicorp-paused-writer-netns-20261126.md)。

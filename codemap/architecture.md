@@ -1,3 +1,5 @@
+2026-11-26 weighted raw command分类后复用同一输入首次严格JSON检查得到的fields，只省重复Token遍历；standalone legacy与versioned内层仍自行inspect，未知/大小写/所有层重复/trailing/limit/hash校验保留，Payload独立拥有。见 [实现与测量](../docs/authority-command-inspection-20261126.md)。无格式/接口/确认边界变化。
+
 Weighted `raft.Node.entryOptionalLocked` 每次仍在bbolt View里Get实际key；仅index及整份raw与owned已完整验证快照相同才返回独立Data副本，否则原Unmarshal/Index/checksum校验。Node私有FIFO最多8项、raw+Data最多1MiB，oversize不缓存，原mu保护；没有新write/ACK/Apply/格式或跨节点门禁。冷miss需保存副本，微基准增加约4%–8%，不能用热cache倍数外推端到端。HashiCorp engine未改，详见 [Raft解码cache](../docs/raft-entry-decode-cache-20261126.md)。
 
 `files.handleDirectPrepare` 只在短 Server.mu 中准入并预占 pendingObjects/mutationOps，锁外执行 Store.Prepare/精确签票，不取 f.mu；短锁重验 session epoch、handle/file、lease/durable token/期限后安装。未安装Prepared由当前调用在状态锁外释放，安装后归lease；len(objects)+pending上限4096且lookup共用预算。Quiesce等待已准入安装/清理后归还mutation，Close由RPC join排空。最终commit durable Validate及RF3/Sync保留；取消后预算归还仍需状态锁。详见 [prepare锁边界](../docs/direct-prepare-lock-boundary-20261126.md)。

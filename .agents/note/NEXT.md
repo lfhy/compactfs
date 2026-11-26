@@ -1,3 +1,5 @@
+2026-11-26 codec重复inspection已优化并真实A/B，整体吞吐收益仍微小；下一独立提交整合已实测的同live plan HashiCorp native admission回归，普通/race正控与仅skip admission负控绑定clean5f82ad6产品。随后继续bounded direct.publish_commit（fixed/raw/非append singleton，可选协商，保留canonical/native admission/两条持久事务、错误不重放），先测试再产品AB。完整rollout/native drain、RAID/EC故障中写入、跨物理机/掉电仍待验。
+
 2026-11-26 正式3轮×1k/10k对比已绑定dcdfbae且严格资格通过；不再重复该运行。下一步保留原live plan验证HashiCorp native CommitAdmission，必须用仅跳过Engine admission的隔离负控证明；同时独立准备Authority command codec重复解析优化，复用已严格验证fields，不能删除任何校验/Sync/quorum/RF3。codec须固定工作量微基准及真实产品A/B后按证据报告；继续direct.publish/commit与持久事务热点，最后完整rollout/native drain和外部故障验收。
 
 2026-11-26 下一步先从本步clean HEAD建立disk4 detached current/legacy checkout，运行声明一致的3轮×1k/10k正式旧/新比较，再用同checkout的strict verifier显式绑定预先捕获的current commit/tree。保留current work和client ELF，不使用allow-nondetached/skip-runtime-probe/force；测试/benchmark顺序运行、无其他本任务负载重叠。协调器max-total-hours不是整组global deadline，正常owned cleanup与超时遗留必须分别复核，不可全局pkill。HashiCorp paused-writer同宿主组合已过，继续native admission和真实Meta/Auth/native stop/fence/start/confirm/rollback；性能下一阶可独立复用legacy command首次strict JSON inspection，保留全部未知/重复/尾随/上限校验后固定次数实测，不能关Sync/RF3提前ACK。
