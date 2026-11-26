@@ -37,6 +37,12 @@ type hashicorpWriterRequest struct {
 	Reference  chunk.Ref               `json:"reference,omitempty"`
 	ObjectID   string                  `json:"object_id,omitempty"`
 	Receipts   []clusterdata.Receipt   `json:"receipts,omitempty"`
+	Contents   []hashicorpWriterProbe  `json:"contents,omitempty"`
+}
+
+type hashicorpWriterProbe struct {
+	Hash    string `json:"hash"`
+	RawSize int64  `json:"raw_size"`
 }
 
 type hashicorpWriterPlan struct {
@@ -44,6 +50,10 @@ type hashicorpWriterPlan struct {
 	LeaseEpoch uint64    `json:"lease_epoch"`
 	LeaseFence uint64    `json:"lease_fence"`
 	Expires    time.Time `json:"expires"`
+	Version    string    `json:"version"`
+	Size       int64     `json:"size"`
+	Index      int       `json:"index"`
+	Ref        chunk.Ref `json:"ref"`
 }
 
 type hashicorpWriterObject struct {
@@ -58,11 +68,12 @@ type hashicorpWriterObject struct {
 }
 
 type hashicorpWriterReply struct {
-	Errno   uint32                 `json:"errno"`
-	Message string                 `json:"message"`
-	Handle  string                 `json:"handle"`
-	Direct  *hashicorpWriterPlan   `json:"direct"`
-	Object  *hashicorpWriterObject `json:"object"`
+	Errno   uint32                  `json:"errno"`
+	Message string                  `json:"message"`
+	Handle  string                  `json:"handle"`
+	Direct  *hashicorpWriterPlan    `json:"direct"`
+	Object  *hashicorpWriterObject  `json:"object"`
+	Objects []hashicorpWriterObject `json:"objects"`
 }
 
 func hashicorpWriterCall(ctx context.Context, rpc *cluster.RPCClient, method string, request hashicorpWriterRequest) (hashicorpWriterReply, error) {
@@ -85,9 +96,16 @@ type hashicorpPausedWriter struct {
 	record                writerlease.Record
 	before                writerlease.ListResult
 	published             chunk.Ref
+	rpc                   *cluster.RPCClient
+	request               hashicorpWriterRequest
 }
 
 func prepareHashiCorpPausedWriter(t *testing.T, ctx context.Context, endpoint, credentials, root string, httpClient *http.Client) *hashicorpPausedWriter {
+	t.Helper()
+	return prepareNamedHashiCorpPausedWriter(t, ctx, endpoint, credentials, root, httpClient, "netns-paused-writer.bin", "netns-paused")
+}
+
+func prepareNamedHashiCorpPausedWriter(t *testing.T, ctx context.Context, endpoint, credentials, root string, httpClient *http.Client, name, label string) *hashicorpPausedWriter {
 	t.Helper()
 	load := func(name string) cluster.Config {
 		config, err := cluster.LoadConfig(filepath.Join(credentials, name+".json"))
@@ -97,7 +115,7 @@ func prepareHashiCorpPausedWriter(t *testing.T, ctx context.Context, endpoint, c
 		return config
 	}
 	p := &hashicorpPausedWriter{identity: load("client"), admin: load("admin"), meta: load("meta-1"), http: httpClient, root: root,
-		name: "netns-paused-writer.bin", baseline: metaRestartPayload("netns-paused-baseline", 4096), paused: metaRestartPayload("netns-paused-uncommitted", 4096)}
+		name: name, baseline: metaRestartPayload(label+"-baseline", 4096), paused: metaRestartPayload(label+"-uncommitted", 4096)}
 	client := p.filesClient(t, ctx, endpoint)
 	writeMetaRestartFile(t, ctx, client, p.name, p.baseline)
 	entry, err := client.Lookup(ctx, 1, p.name)
@@ -111,6 +129,10 @@ func prepareHashiCorpPausedWriter(t *testing.T, ctx context.Context, endpoint, c
 	rpc, request := p.openWriter(t, ctx, endpoint)
 	plan, published := p.publish(t, ctx, rpc, request, p.paused)
 	p.published = published
+	// publish receives its request by value. Keep the original live connection
+	// and explicitly complete its token for later native-admission checks.
+	p.rpc, p.request = rpc, request
+	p.request.Lease, p.request.LeaseEpoch, p.request.LeaseFence, p.request.Reference = plan.ID, plan.LeaseEpoch, plan.LeaseFence, published
 	p.before = p.list(t, ctx, endpoint, request.Session)
 	if len(p.before.Leases) != 1 {
 		t.Fatalf("paused writer must have exactly one durable lease: %+v", p.before)

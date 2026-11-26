@@ -1,3 +1,5 @@
+2026-11-26 HashiCorp同live plan native admission增量：原RPC/session/handle与已publish plan在admin Fence前后lookup仍存，原commit必须ESTALE且含ErrStale；Version/Size/Index/Ref、Authority namespace apply watermark和完整正文不变。固定5f82ad6产品真实netns普通20.443s、实际race产品+harness25.887s通过；仅跳过Engine admission负控11.713s精确失败（旧commit成功、水位39→45）。见 [报告](../../docs/hashicorp-native-admission-netns-20261126.md)。只关闭该同宿主因果回归，完整生产rollout/跨机/掉电仍待验。 本步只改三Go测试与证据；主树cmd/server普通/race、full test/vet/pure build通过。
+
 2026-11-26 Authority legacy命令消除重复strict Token遍历，完整初次检查与typed decode/hash/limit不变；240k固定微基准legacy128B/4KiB耗时-39.54%/-33.75%，分配217→115/226→121；真实四有效样本c1/c8中位数只观察+0.70%/+2.51%，不能确认稳定整体收益。两次SDK准备180s超时保留，复用成功轮完整缓存后完成；Sync/quorum/RF3未动。见 [报告](../../docs/authority-command-inspection-20261126.md)。
 
 2026-11-26 正式旧/current 3×2 已闭合：预先固定clean dcdfbae/tree ccc92a2，与legacy f761ef6执行3轮×1k/10k；12 raw/22配对聚合/896,301记录，严格verifier的proof/runtime均PASS，48 PID和48端口清理通过。10k write为91.898 vs2250.352 ops/s，性能仍严重落后；共享主机c=1，不升级扩展性、100k/1M对照或跨机/掉电。见 [报告](../../docs/old-singlewriter-dcdfbae-qualification-20261126.md)。本步仅发布证据，产品无变更，全仓test/vet/build及链接/JSON检查通过。

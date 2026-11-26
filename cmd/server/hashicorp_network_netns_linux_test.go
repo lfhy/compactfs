@@ -308,6 +308,14 @@ func TestMetaHashiCorpNetworkIsolationNetNS(t *testing.T) {
 	processes = append(processes, restarted)
 	metaProcesses[oldLeader] = restarted
 	waitMetaRuntimeProcessApplied(t, ctx, "http://"+addresses[oldLeader], restarted, newLeader.status, clientHTTP)
+
+	// Keep a second writer's original local plan alive while an authenticated
+	// administrator advances its durable generation on the same Files service.
+	// This independently reaches native admission rather than missing-plan
+	// rejection after the failover above.
+	leader = waitMetaRuntimeLeader(t, ctx, addresses, metaProcesses, clientHTTP)
+	waitMetaRestartProcessHealth(t, ctx, "http://"+addresses[leader.index], metaProcesses[leader.index])
+	assertHashiCorpNativeWriterAdmission(t, ctx, "http://"+addresses[leader.index], credentials, root, clientHTTP)
 }
 
 type productNetNS struct {

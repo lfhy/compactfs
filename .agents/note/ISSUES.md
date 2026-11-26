@@ -1,3 +1,5 @@
+2026-11-26 原live plan HashiCorp native CommitAdmission因果回归已关闭：固定5f82ad6真实产品普通/race通过，仅跳过Engine admission使旧commit成功并改变mapping的负控精确失败。仍不覆盖拟新增publish_commit真实Hashi产品、跨物理机、物理掉电、完整operator stop/fence/start/confirm/rollback/native drain。生产默认weighted未改；正式10k write24.5倍差距仍未解决，codec小矩阵不构成稳定整体收益。
+
 2026-11-26 codec微基准改善不能等同数据写性能解决：真实c1/c8只观察+0.70%/+2.51%且每侧两样本，无稳定总体收益结论；正式dcdfbae 10k write91.898 vslegacy2250.352 ops/s差距仍存在。两次SDK准备超时（无产品/操作）原报告保留，第三次完整缓存复用通过，不能删失败记录。native admission同live plan证据已隔离验证、待独立整合；完整生产rollout/外部故障边界仍未闭合。
 
 2026-11-26 dcdfbae正式3×2旧/current来源、正确性、数值、runtime资格已PASS，关闭该声明矩阵的对照缺口；历史3×3 INCOMPLETE及未覆盖100k/1M对照保留。性能仍未闭合：10k current write91.898、legacy2250.352 ops/s（约24.5倍差距），不能把资格PASS说成无性能回归。HashiCorp native admission、完整operator rollout/native drain、RAID/EC故障中写入、跨物理机及物理掉电仍分别待验。

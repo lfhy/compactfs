@@ -219,3 +219,12 @@ Authority.Active 可早于 Files publication；replacement 必须先通过产品
 不得以轮询 Fence 或等待 TTL 放宽断言。纯 Go 与实际 race 产品+harness通过，跳过后续 FenceAll 的
 隔离负控失败；详见[回归及证据](../../docs/hashicorp-paused-writer-netns-20261126.md)。此回归仍只覆盖
 同宿主真实产品进程、namespace/veth 和 SIGKILL，不替代跨物理机或掉电资格。
+
+2026-11-26 HashiCorp netns 回归在原 failover/重开追赶后另建 `native-admission/` 证据目录，
+以不同文件和 payload 保留原 RPC/session/handle/local plan，使用现有 admin exact-generation fence。
+Fence 前后 `direct.lookup` 必须仍返回原已发布完整 ref；原 handle commit 必须 ESTALE 且包含
+`writerlease.ErrStale` 原因，随后核对 mapping version/ref/size、Authority namespace apply watermark 和完整基线正文
+不变，再 lookup 证明原计划尚在并显式 abort。该阶段不以 missing-handle errno 冒充 native admission，
+也不要求未 abort 的 RAM plan 立即允许同范围 begin；产品无测试专用接口。该独立证据仍限同宿主产品进程。
+
+详见 [同live plan native admission证据](../../docs/hashicorp-native-admission-netns-20261126.md)。

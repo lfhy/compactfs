@@ -1,3 +1,5 @@
+2026-11-26 README/architecture记录HashiCorp原live plan native admission回归和skip-admission因果负控；namespace数值明确为Authority记录的apply watermark，非独立native marker直读。
+
 2026-11-26 architecture/README记录Authority legacy分类后的同bytes字段检查结果复用、standalone/envelope自检和Payload所有权；完整校验及持久边界不变。
 
 2026-11-26 README索引dcdfbae正式3×2旧/current对比：来源/数值/清理资格通过，资源scope及磁盘不可比明确；91.898对2250.352 ops/s差距保留，产品架构与确认边界未变。

@@ -1,0 +1,167 @@
+{
+  "affected_cmd_server": {
+    "package_seconds": 32.911,
+    "result": "PASS"
+  },
+  "date": "2026-11-26",
+  "environment": {
+    "gateway": "HTTP handler in test harness; not an additional product process",
+    "host_scope": "single physical host",
+    "native_change": "tests only; no production API or volume-format changes",
+    "normal": "CGO_ENABLED=0 GOWORK=off",
+    "products": "3 HashiCorp Meta OS processes in separate network namespaces; 3 RF3 Data OS processes",
+    "race": "CGO_ENABLED=1; both product and harness built with -race"
+  },
+  "evidence_manifest_entries": 199,
+  "evidence_manifest_sha256": "2f0b10c44eff8964bf8f7da6b509eeb094ffb55c0951c7fcf4bc3974b5dfbdbb",
+  "format": "compactfs-hashicorp-native-admission-summary/v1",
+  "limits": [
+    "Namespace watermark is Status.DomainApplied[namespace], an Authority apply watermark; not an independent direct native-store marker read.",
+    "Per-run before/after source hashes cover the three harness files and running product binary. Complete source identity is separately checked against the fixed commit archive during validation.",
+    "Owned-process census covers visible product executables in the isolated evidence root. Network snapshots cover netns, bridge links and 10.252.0.0/24 routes.",
+    "No performance conclusion is drawn from functional-test runtimes."
+  ],
+  "main_tree_gates": {
+    "affected-race": {
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./cmd/server",
+        "-count=1"
+      ],
+      "elapsed_seconds": 51.34943509101868,
+      "exit": 0
+    },
+    "affected-test": {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "command": [
+        "go",
+        "test",
+        "./cmd/server",
+        "-count=1"
+      ],
+      "elapsed_seconds": 36.270320415496826,
+      "exit": 0
+    },
+    "build": {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "command": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "elapsed_seconds": 1.7252495288848877,
+      "exit": 0
+    },
+    "full-test": {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "command": [
+        "go",
+        "test",
+        "./...",
+        "-count=1"
+      ],
+      "elapsed_seconds": 36.96554636955261,
+      "exit": 0
+    },
+    "vet": {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "command": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "elapsed_seconds": 1.0022566318511963,
+      "exit": 0
+    }
+  },
+  "main_tree_parent_commit": "b519400782dd4b1728a9bad954af3cff20c5ca9f",
+  "main_tree_test_sha256": {
+    "cmd/server/hashicorp_native_admission_linux_test.go": "320ef516717bd36e42a27920eb465489f58a1b9066db1424f5fef7a36a51c529",
+    "cmd/server/hashicorp_network_netns_linux_test.go": "0a1f9a3a054af735dfb338b0e1ea5d725c138dcdcfdf62810d701436a80705cf",
+    "cmd/server/hashicorp_paused_writer_linux_test.go": "1e77fa0b1d5314ff6eeb788b5a70944abe29ef6c5b61b24c245e19bd89aa8c26"
+  },
+  "negative_patch_sha256": "e8c445c2b03abadc3cec07454082f4efcf6e574d01b5309e2010f71db947a34f",
+  "product_archive_sha256": "5b3336fe1ebb929baa1af5f94699087831ed49e4d1a3621038f64ed91b06d6ff",
+  "product_commit": "5f82ad6ae7ca18ef4a9c35f4518aa8ed24d08d54",
+  "product_tree": "f1a05cd425827f76da66b1949343ca31877a63a5",
+  "remaining": [
+    "Does not prove cross-physical-host behavior, power-loss durability, offline engine migration/rollback or completion of the Multi-Writer acceptance matrix."
+  ],
+  "runs": [
+    {
+      "binary_sha256": "c840e38ee74fe2b4330f7266ac1e3c2dd4b9cc0e9f18e224c333122deb1a9e26",
+      "cleanup_ok": true,
+      "commit_errno": 116,
+      "commit_message": "stale file handle\nwriter lease is absent, revoked or expired",
+      "fence_after": 4,
+      "fence_before": 3,
+      "label": "normal-netns",
+      "mapping_after_is_old_published_ref": false,
+      "mapping_unchanged": true,
+      "namespace_authority_apply_watermark_after": 39,
+      "namespace_authority_apply_watermark_before": 39,
+      "native_old_expiry_remaining_seconds": 29.968324306,
+      "network_exactly_restored": true,
+      "old_records_after_fence": 0,
+      "original_local_lookup_before_after_fence": true,
+      "package_seconds": 20.443,
+      "result": "PASS",
+      "same_service_generation": true,
+      "source_unchanged": true
+    },
+    {
+      "binary_sha256": "e3c6ea9973371baeaeb8f1fd2ec5512badd2389136cac417543db45a786a9380",
+      "cleanup_ok": true,
+      "commit_errno": 116,
+      "commit_message": "stale file handle\nwriter lease is absent, revoked or expired",
+      "fence_after": 4,
+      "fence_before": 3,
+      "label": "race-product",
+      "mapping_after_is_old_published_ref": false,
+      "mapping_unchanged": true,
+      "namespace_authority_apply_watermark_after": 39,
+      "namespace_authority_apply_watermark_before": 39,
+      "native_old_expiry_remaining_seconds": 29.830786358,
+      "network_exactly_restored": true,
+      "old_records_after_fence": 0,
+      "original_local_lookup_before_after_fence": true,
+      "package_seconds": 25.887,
+      "result": "PASS",
+      "same_service_generation": true,
+      "source_unchanged": true
+    },
+    {
+      "binary_sha256": "c3af128946d33e43e4830ae21c2384f4905a2c42802a06897a92a03b44d22871",
+      "cleanup_ok": true,
+      "commit_errno": 0,
+      "commit_message": "",
+      "fence_after": 4,
+      "fence_before": 3,
+      "label": "negative-native",
+      "mapping_after_is_old_published_ref": true,
+      "mapping_unchanged": false,
+      "namespace_authority_apply_watermark_after": 45,
+      "namespace_authority_apply_watermark_before": 39,
+      "network_exactly_restored": true,
+      "old_records_after_fence": 0,
+      "original_local_lookup_before_after_fence": true,
+      "package_seconds": 11.713,
+      "result": "EXPECTED_FAILURE",
+      "same_service_generation": true,
+      "source_unchanged": true
+    }
+  ],
+  "status": "REVIEWED: isolated product validation and main-tree integration gates passed",
+  "test_patch_sha256": "ac0e396269f7eeea0e586ddc983ebb818baed91f5379afab748e2a6ba931448d"
+}

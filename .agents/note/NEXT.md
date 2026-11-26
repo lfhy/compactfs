@@ -1,3 +1,5 @@
+2026-11-26 同live plan HashiCorp native admission回归已整合、普通/race与skip-admission负控通过，不重做。本步后继续独立完成bounded direct.publish_commit：fixed/raw/非append单leaf、optional capability/旧端兼容、canonical winner先验证、native admission/两条持久事务保留、失败或丢ACK不重放；先真实RPC边界与race，再当前源码绑定A/B。复用已成功disk4 Go cache减少SDK准备等待，明确setup缓存与产品缓存口径。完整operator rollout/native drain、RAID/EC故障中写入和外部物理故障仍待。
+
 2026-11-26 codec重复inspection已优化并真实A/B，整体吞吐收益仍微小；下一独立提交整合已实测的同live plan HashiCorp native admission回归，普通/race正控与仅skip admission负控绑定clean5f82ad6产品。随后继续bounded direct.publish_commit（fixed/raw/非append singleton，可选协商，保留canonical/native admission/两条持久事务、错误不重放），先测试再产品AB。完整rollout/native drain、RAID/EC故障中写入、跨物理机/掉电仍待验。
 
 2026-11-26 正式3轮×1k/10k对比已绑定dcdfbae且严格资格通过；不再重复该运行。下一步保留原live plan验证HashiCorp native CommitAdmission，必须用仅跳过Engine admission的隔离负控证明；同时独立准备Authority command codec重复解析优化，复用已严格验证fields，不能删除任何校验/Sync/quorum/RF3。codec须固定工作量微基准及真实产品A/B后按证据报告；继续direct.publish/commit与持久事务热点，最后完整rollout/native drain和外部故障验收。
