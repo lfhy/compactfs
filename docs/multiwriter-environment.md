@@ -43,6 +43,10 @@ production migration.
 
 # Multi-Writer 开发环境与基线
 
+## 2026-11-26 current HEAD `dac78fe` netns rerun
+
+当前 HEAD 在 `/srv/compactfs-xfs/disk4` 隔离根复跑 Auth/Meta HashiCorp 产品 netns/veth：Auth 普通/race 6.704s/6.766s，Meta 普通/race 10.086s/11.358s。测试自有 namespace、bridge、process 和临时目录已清理；Meta race harness 的 spawned product binary 使用纯 Go 构建。所有结果仍是同宿主 Linux 网络证据，不覆盖跨物理机网络、整机掉电、native/WAL target-state 或生产切换。
+
 ## 2026-11-24 环境增量
 
 - 2026-11-25 current `87de481` 在 durable target-state rollout 接线后复跑 Authority-only netns/veth（1.45s）与三 Meta/三 Data product netns/veth（10.03s），均为 `CGO_ENABLED=0`、disk4 隔离目录，测试自有 namespace/bridge/process 清理完成；只证明同机 Linux 网络，多成员 target-state transfer、跨物理机、掉电和生产切换仍未覆盖。

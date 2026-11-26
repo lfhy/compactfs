@@ -1,3 +1,7 @@
+2026-11-26 current `dac78fe` Auth/Meta HashiCorp 产品 netns/veth 门禁已重新通过：Auth 普通/race 6.704s/6.766s，Meta 普通/race 10.086s/11.358s；使用 disk4 隔离根和当前纯 Go `bin/compactfs`，owned namespace/bridge/process/临时目录均清理。Meta race harness 启动的 product binary 仍为纯 Go，不能写成 product binary race 资格。该结果只绑定同宿主 Linux 多进程网络，不能代替跨物理机、掉电、native/WAL 或完整 operator rollout 证据；详见 [当前 netns 记录](meta-auth-hashicorp-netns-dac78fe.md)。
+
+2026-11-26 `migration-fence fence --evidence-file` 已能把成功 Meta/Auth authenticated response 以 0600、fsync、原子 rename 和父目录同步发布为 rollout 输入；quiesce 字段仍必须由服务 callback 提供，native drain 与跨机/掉电证据不由 CLI 生成。
+
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
 2026-11-26 新增 Auth HashiCorp product netns/veth gate：三个真实 `AuthServer` 子进程覆盖 follower 隔离、多数派继续提交、双 follower 丢多数派拒写、替代选主、旧 state 重启及 `Last/Committed/Applied/HeadHash` 追赶；普通/race 均 PASS。该结果只绑定同宿主 Linux 内核网络，不覆盖跨物理机、掉电、native/WAL target-state 或生产 HashiCorp rollout，详见 [Auth netns 记录](auth-hashicorp-netns-20261126.md)。
