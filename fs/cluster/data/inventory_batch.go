@@ -102,6 +102,16 @@ func (b *inventoryBatcher) updateLoop() {
 func (b *inventoryBatcher) collect(first *inventoryUpdate) []*inventoryUpdate {
 	updates := make([]*inventoryUpdate, 1, inventoryBatchMax)
 	updates[0] = first
+	// A singleton has no other local catalog work to group. Commit it now
+	// instead of sleeping for a window that cannot improve batching. Once a
+	// second update is already queued, retain the bounded window below so
+	// concurrent PUTs still share one bbolt transaction.
+	select {
+	case second := <-b.queue:
+		updates = append(updates, second)
+	default:
+		return updates
+	}
 	timer := time.NewTimer(b.batchWindow)
 	defer timer.Stop()
 	for len(updates) < inventoryBatchMax {

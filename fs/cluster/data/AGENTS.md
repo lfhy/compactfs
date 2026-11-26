@@ -7,6 +7,9 @@
 descriptor-first、payload fsync、RF3 receipt、quorum 与 fencing 边界不变。队列只在
 单个 Data 进程内合并 catalog syscall，`Server.Close` 先排空队列再关闭 bbolt；详见
 [inventory group commit](../../../docs/data-inventory-group-commit-20261126.md)。
+单条更新在队列为空时不等待 1 ms 合并窗口，直接进入同一次同步 bbolt 事务；队列已有
+第二条时仍保留窗口。该快路径只去掉无并发可合并时的固定延迟，不改变 receipt 前必须
+完成事务的确认边界，见 [singleton fast path](../../../docs/data-inventory-singleton-fastpath-20261126.md)。
 
 `6b5fe12` 已在 disk4 隔离根完成 33-stage 真实 Gateway/Auth/三 Meta/三 RF3 Data smoke，
 `success=true`、0 failures、owned cleanup 清零；该记录仍只绑定同宿主 loopback 正确性/无回归。

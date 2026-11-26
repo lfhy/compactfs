@@ -1,3 +1,7 @@
+2026-11-26 Data inventory 单条快路径只去掉“队列为空仍等待 1 ms”的固定延迟，同 harness 端到端无可辨识收益；group commit、同步 receipt 和 payload/RF3/quorum 边界未变。
+
+2026-11-26 性能归因已定位到 5 个串行 Authority/Raft command 和每 command 2+2 次 bbolt transaction；当前 c=1/c=8 P50 仍是 15.4/88 ms。优化必须减少命令或安全共享落盘屏障，不能用异步确认或关闭 Sync。
+
 2026-11-26 rollout quarantine resume 只证明本机 durable 状态可恢复：两个 directory rename、manifest phase 改写和 terminal state 写仍是独立操作，没有跨目录原子性；崩溃仍可能留下一个已 quarantine 一个未 quarantine 的中间态。测试使用 fixture 的本地进程和文件，不含真实 operator quiesce、native drain producer、旧 writer 跨节点 fencing、跨物理机网络、物理掉电或生产默认 engine 切换。
 
 2026-11-26 Placement 单屏障只删除本机索引冗余 fsync；真实 100 次 A/B 显示 c=8 1.266681→1.316 s 的轻微差异，不能写成吞吐收益。真实 leader trace 约 49.5 fsync/op，Authority 与 weighted Raft 各约 21.8/op，Namespace 4.7/op，Placement 仅 1.3/op；逐逻辑写仍串行执行 `writer-lease acquire`、`placement publish`、`namespace commit`、异步 `writer-lease release`。后续必须缩短这些 Authority/Raft 持久事务或安全 group commit，不能用 TTL、内存锁或关闭 Sync/副本替代。

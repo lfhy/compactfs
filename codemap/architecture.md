@@ -60,6 +60,10 @@ Rollout 的 target/rollback proof 还必须绑定 operator 写出的 Meta quiesc
 才继续 payload receipt。它只合并本机 catalog syscall，文件 fsync、目录同步、RF3 receipt、
 Meta quorum 和 fencing 均保留。见 [inventory group commit](../docs/data-inventory-group-commit-20261126.md)。
 
+单条队列 update 不等待合并窗口；已有第二条时仍用原窗口，调用者仍等待
+transaction 完成后才允许 receipt；端到端 A/B 无收益，见
+[singleton fast path](../docs/data-inventory-singleton-fastpath-20261126.md)。
+
 `6b5fe12` 已用该实现完成 disk4 隔离目录的 33-stage Gateway/Auth/Meta/Data 多进程 smoke，
 报告成功且 owned 进程清理为空；这是同宿主 loopback 正确性/无回归样本，不是端到端吞吐或跨物理机资格。
 

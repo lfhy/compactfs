@@ -1,3 +1,5 @@
+2026-11-26 Next performance（优先级已更新）：单条 inventory 快路径已提交但无端到端收益。当前证据表明一次 256 B 写串行 5 个 Authority/Raft command、每个 command 在 Authority 与 weighted Raft 各 2 次 bbolt 事务、每次默认 2 次 fdatasync。下一步先消除两条冗余 barrier：(1) create 事务已持久仍把共享 Handle 标脏，导致首个 ExternalSnapshot 再做一次 metadata Sync；(2) 三份 RF3 grant 各自调用一次 `authority.Check` quorum barrier。两项都必须保留 leadership/fencing 判定，再评估 Raft append group commit。
+
 2026-11-26 下一步把 rollout quarantine resume 接到真实 operator stop/fence 的完整演练：在隔离目录先让 Meta/Auth 真实 quiesce、再产生 native drain evidence，然后崩溃重试；当前修复只覆盖本机 durable 状态与 fixture 进程。随后继续 HashiCorp 生产 Meta/Auth engine 切换、HashiCorp paused writer/FenceAll/ESTALE 与跨物理机网络。
 
 2026-11-26 Next performance: Placement 单屏障已通过 focused normal/race，端到端无收益；下一步以真实 trace/命令计数定位 Authority 与 weighted Raft 的逐操作持久事务，优先做不改变 quorum + durable-before-ACK 的 bounded group commit。当前 `writer-lease`、`placement`、`namespace` 每个逻辑小写仍至少各有一次 Authority command。
