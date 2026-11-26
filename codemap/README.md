@@ -1,3 +1,5 @@
+2026-11-26 direct.prepare改为短锁预占、锁外Store/签票及最终session/lease重验；有界pending与mutation覆盖私有Prepared清理。常规写入诊断没有吞吐改善，余下Raft与direct publish/commit继续处理。见 [实现与证据](../docs/direct-prepare-lock-boundary-20261126.md)。
+
 2026-11-26 rollout `rollback_in_progress` 重试现在能接受已 rename 进 quarantine 的 Authority/native destination：Authority 用独立 quarantine 校验（manifest、engine marker、stable cut、migration stamp）绑定 durable ID；native 要求同名 migration，`target_installed` 窗口先复核 domains SHA/mode/size 再补写 `rollback_closed`。仍非跨目录原子，也不构成 operator drain、跨机或掉电证据。详见 [`quarantine resume`](../docs/migration-rollout-quarantine-resume-20261126.md)。
 
 2026-11-26 `953e70b` 的 rollout binding 复跑记录了 disk4 同宿主 coordinator 外部 argv 与 Auth fence 回归；地图保留其 helper/本地 HTTP 边界，不把它扩展为真实服务切换或跨物理机证据。详见 [`binding rerun`](../docs/migration-rollout-binding-run-20261126.md)。

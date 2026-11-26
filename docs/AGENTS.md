@@ -1,3 +1,5 @@
+2026-11-26 [direct.prepare锁边界](direct-prepare-lock-boundary-20261126.md) 记录短锁预占/锁外Store与签票/最终重验、独占Prepared与4096共享预算；同宿主常规A/B无吞吐收益且wall观察略增，不能升级正式性能资格。
+
 2026-11-26 [有界 Lease cleanup](lease-cleanup-batch-20261126.md) 记录 Acquire 前 MaxPlans 预算、精确 ReleaseBatch、立即 drain/最早期限和 Close join。常规400×c1/c8两组 A/B 全为800单条释放，无可辨识收益；真实32-plan会话关闭从32条合为1条，仅作同宿主功能证据。
 
 2026-11-26 [Server.Close Lease cleanup deadline](server-close-lease-cleanup-deadline-20261126.md) 记录状态锁外可取消等待、共享 waiter 与显式重试的资源所有权。真实 direct RPC 使用可控 WriterLeases 测试替身，旧版负控失败保留；不扩大为真实共识故障、跨机、掉电或所有底层 Close 均可中断的保证。

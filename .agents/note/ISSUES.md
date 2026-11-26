@@ -1,3 +1,5 @@
+2026-11-26 direct.prepare移出状态锁只修复慢Store/签票阻塞无关请求；两组400×c1/c8 wall中位数观察+0.91%/+1.10%，没有可辨识吞吐收益。取消后的pending/mutation归还仍需短s.mu，剩余generic direct.begin/publish/renew/commit仍可持锁等待底层。五条application command与持久屏障保留，不能靠关Sync/RF3提前ACK。后续Raft解码优化必须逐字节复核当前WAL，正式当前HEAD旧/新、跨机/掉电和生产rollout仍未闭合。
+
 2026-11-26 cleanup batch不解决常规小写吞吐：四轮×三Meta均800释放命令/800目标，约1%的wall差异不构成收益。32-plan真实session.close合成1条只证明积压路径；MaxPlans现在同时覆盖active/queued/in-flight，慢清理会在Acquire前EAGAIN。最佳努力错误/超时不证明durable lease撤销。direct.prepare仍持全局状态锁等待Store/签票，后续需安全分阶段并重验epoch/期限/所有权；跨机、物理掉电、正式old/current及生产rollout仍未闭合。
 
 2026-11-26 Close不再持s.mu裸等releaseWG，短deadline可返回并保留资源；但ReleasePrepared/reference.Close/CloseLocal的底层不可取消边界仍存在。负控使用真实direct RPC和可控WriterLeases替身，不是真实Raft多数派/网络故障；本步不改变5个Authority command性能瓶颈、RF3或持久确认边界。

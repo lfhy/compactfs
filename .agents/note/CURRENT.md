@@ -1,3 +1,5 @@
+2026-11-26 direct.prepare阶段拆分实现：短s.mu准入/预占pending+mutation，Store/签票锁外且无f.mu；最终重验session epoch、handle/file、lease/durable指针/代数/两期限，未安装Prepared由调用方锁外释放，lookup共用4096预算。Quiesce等已准入处理完成，Close先RPC join；最终commit durable Validate未动。44d1591→候选四轮各800成功/0失败、RF3 SHA相关/抽样读回/owned清理通过，wall中位数观察+0.91%/+1.10%，无吞吐收益；旧路由负控无关GetAttr 1s超时FAIL，修复focused PASS。files focused0.685s/整包12.615s/race30.800s及全仓test/vet/build均exit0；见本步docs/direct-prepare-lock-boundary-20261126.md。
+
 2026-11-26 有界精确 cleanup 已实现：ReleaseBatch 最多64条，一次Authority prepare匹配完整token，单目标v1、多目标既有v2；files Acquire前预占MaxPlans预算，active/queued/in-flight共享，单worker立即处理既有积压，enqueue+5s最早期限，Close封队/join。受影响normal/race及全仓test/vet/build均通过。普通两组400×c1/c8 A/B均800单条释放，无可辨识收益；真实32-plan session.close三Meta各从32命令合为1条，32目标/0剩余/fence不变。见 docs/lease-cleanup-batch-20261126.md。
 
 2026-11-26 files.Close等待durable lease cleanup已修复：RPC/reaper排空后在状态锁内建立一次releaseDone，锁外按ctx等待，再可取消重拿锁清理storage；waiter只Wait/close channel，无权稍后关闭文件。真实direct.abort/Acquire后失败RPC+可控lease替身旧函数负控两分支各1s超时失败，修复focused/files normal/race与全仓test/vet/build通过；底层ReleasePrepared/reference.Close/CloseLocal仍可能不响应ctx。见 `docs/server-close-lease-cleanup-deadline-20261126.md`。

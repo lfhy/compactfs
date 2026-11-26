@@ -39,6 +39,10 @@ func newDirectFixture(t testing.TB, cdc bool, names ...string) *directFixture {
 }
 
 func newDirectFixtureConfigured(t testing.TB, cdc bool, configure func(*ServerConfig), names ...string) *directFixture {
+	return newDirectFixtureConfigs(t, cdc, configure, nil, names...)
+}
+
+func newDirectFixtureConfigs(t testing.TB, cdc bool, configure func(*ServerConfig), configureStore func(*clusterstore.Config), names ...string) *directFixture {
 	t.Helper()
 	ctx := context.Background()
 	keys := map[string]cluster.NodeKeys{}
@@ -102,7 +106,11 @@ func newDirectFixtureConfigured(t testing.TB, cdc bool, configure func(*ServerCo
 		t.Fatal(err)
 	}
 	t.Cleanup(dataClient.Close)
-	store, err := clusterstore.Open(clusterstore.Config{Path: filepath.Join(t.TempDir(), "index.db"), Nodes: func() []clusterstore.Member { return members }, Client: dataClient})
+	storeConfig := clusterstore.Config{Path: filepath.Join(t.TempDir(), "index.db"), Nodes: func() []clusterstore.Member { return members }, Client: dataClient}
+	if configureStore != nil {
+		configureStore(&storeConfig)
+	}
+	store, err := clusterstore.Open(storeConfig)
 	if err != nil {
 		t.Fatal(err)
 	}

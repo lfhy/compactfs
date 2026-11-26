@@ -1,3 +1,5 @@
+`files.handleDirectPrepare` 只在短 Server.mu 中准入并预占 pendingObjects/mutationOps，锁外执行 Store.Prepare/精确签票，不取 f.mu；短锁重验 session epoch、handle/file、lease/durable token/期限后安装。未安装Prepared由当前调用在状态锁外释放，安装后归lease；len(objects)+pending上限4096且lookup共用预算。Quiesce等待已准入安装/清理后归还mutation，Close由RPC join排空。最终commit durable Validate及RF3/Sync保留；取消后预算归还仍需状态锁。详见 [prepare锁边界](../docs/direct-prepare-lock-boundary-20261126.md)。
+
 `writerlease.Manager.ReleaseBatch` 在一次 Authority prepare 内匹配完整当前 token，匹配后去重；单目标沿用 v1 release，多个沿用 v2 revoke，空/全 stale 不写事件。files 的可选 batch surface 在 Acquire 前预留 MaxPlans permit，活动/排队/in-flight 共用预算，满时 EAGAIN；单 worker 立即 drain 最多64条，沿用 enqueue+5s 最早期限，无固定 linger。Close 最终 drop 后封队并锁外 join，失败不证明 lease 撤销。普通写诊断仍800条释放，真实32-plan session.close从32条合为1条；范围见 [cleanup batch](../docs/lease-cleanup-batch-20261126.md)。
 
 2026-11-26 `953e70b` rollout binding 在 disk4 以真实外部 argv helper 和本地 Auth HTTP 回归；它只确认 phase/identity/path 绑定顺序，不改变 native drain、服务生命周期或跨机边界。

@@ -1,3 +1,5 @@
+2026-11-26 下一步性能：direct.prepare锁边界已拆分但普通写吞吐仍未改善。profile显示weighted raft entryOptionalLocked反复DB.View/Get→JSON Unmarshal→checksum marshal；下一独立改动评估有界decode cache，每次仍读当前WAL并逐字节比对已完整验证的owned raw，仅完全相同才复用，Data返回必须clone，miss/坏字节/删除/DB error保持原失败，不能略过完整性检查。先做overwrite/truncate/snapshot/compaction/重开/别名/预算负控，再真实A/B、全门禁；之后direct.publish/commit与持久批提交仍待处理。
+
 2026-11-26 下一步性能：有界exact cleanup已闭合，但普通写没有合批，整体性能仍慢。独立实现 direct.prepare 短锁准入/对象预算预占、锁外Store/签票、短锁重验发布；不能持f.mu后重拿s.mu形成ABBA。abort/renew/session.close/Quiesce/Close及取消必须负控，prepared未安装对象由进行中的调用独占释放；完成后真实交错A/B和全门禁再提交。随后继续direct.publish/commit与持久事务边界。
 
 2026-11-26 Next performance：Close cleanup等待已可取消/重试，接下来实现exact ReleaseBatch与真实files清理链合并；新批处理应在Acquire前预占有界cleanup预算，首项立即提交、仅合并当前积压，不加固定linger、不引入overflow无界goroutine。队列任务仍逐项join，Close封队后锁外排空；全部exact token在Authority prepare内验证并复用v2 revoke，不能误删renew后lease。

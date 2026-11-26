@@ -69,6 +69,7 @@ type writeLease struct {
 	append          bool
 	window          bool
 	objects         map[string]*preparedObject
+	pendingObjects  int
 	durable         *writerlease.Record
 	cleanupSlot     bool
 }
@@ -596,41 +597,6 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 			objects[i] = obj
 		}
 		return reply{Objects: objects}, nil
-	case "direct.prepare":
-		if q.Descriptor == nil || len(l.objects) >= 4096 {
-			return failure(syscall.EINVAL), nil
-		}
-		ref := q.Reference.ref()
-		d := *q.Descriptor
-		if ref.Codec == chunk.CDCCodec || ref.Manifest != "" || ref.RawSize < 1 || ref.RawSize > int64(s.cfg.FileSystem.ChunkSize()) || ref.Hash != d.RawHash || ref.RawSize != d.RawSize || ref.StoredSize != d.EncodedSize || ref.Codec != d.Codec {
-			return failure(syscall.EINVAL), nil
-		}
-		key, err := chunk.Key(ref.Hash)
-		if err != nil {
-			return failure(err), nil
-		}
-		pr, err := s.cfg.Store.Prepare(ctx, key, d)
-		if err != nil {
-			return failure(err), nil
-		}
-		ref = pr.Record.Reference()
-		id, err := cluster.NewSecret()
-		if err != nil {
-			s.cfg.Store.ReleasePrepared(pr)
-			return failure(err), nil
-		}
-		obj := &preparedObject{prepared: pr, ref: ref, published: pr.Existing}
-		l.objects[id] = obj
-		out := directObject{ID: id, Ref: toWire(ref), Existing: pr.Existing}
-		if !pr.Existing {
-			out.Grants, err = s.grants(ctx, p, pr.Record, clusterdata.Write, l.plan.ID, pr.UploadID, pr.AttemptID, l.plan.Expires)
-			if err != nil {
-				s.cfg.Store.ReleasePrepared(pr)
-				delete(l.objects, id)
-				return failure(err), nil
-			}
-		}
-		return reply{Object: &out}, nil
 	case "direct.publish":
 		obj := l.objects[q.ObjectID]
 		if obj == nil {
@@ -767,7 +733,7 @@ func (s *Server) lookupContent(ctx context.Context, l *writeLease, probe content
 	if rec.Descriptor.RawHash != probe.Hash || rec.Descriptor.RawSize != probe.RawSize {
 		return directObject{}, syscall.EIO
 	}
-	if len(l.objects) >= 4096 {
+	if len(l.objects)+l.pendingObjects >= 4096 {
 		return directObject{}, syscall.ENOSPC
 	}
 	pr, err := s.cfg.Store.Prepare(ctx, key, rec.Descriptor)

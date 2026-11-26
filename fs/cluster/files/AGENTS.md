@@ -1,5 +1,9 @@
 # files：共享文件操作的网络入口
 
+2026-11-26 `direct.prepare` 在 `s.mu` 下预占 `writeLease.pendingObjects` 与 mutation pin，`Store.Prepare` 和 RF3 签票均在状态锁外执行，不持 `f.mu`，避免与其余 direct 的 `s.mu → f.mu` 形成反向等待。4096 对象预算由 installed+pending 共享，`direct.lookup` 的新增 canonical 命中也必须计入 pending。尚未安装的 Prepared 由该调用独占；abort、续租、handle/session 关闭或取消后的迟到结果必须重验 session epoch、handle/file、同一 lease 指针与 durable token/epoch/fence/期限，失败由调用在锁外 `ReleasePrepared`，再归还原 lease 的 pending 并结束 mutation。ReleasePrepared 只解除 RAM reservation，不撤销已持久 placement、descriptor protection 或 Data 对象。
+
+准备票据期限不超过捕获的 lease 和 Prepared 两者期限，安装前两者都必须仍有效。Quiesce 拒绝新 prepare；已计数的调用允许完成安装，barrier 等待安装或锁外清理结束才 flush/capture。Server.Close 先取消并 join RPC owner，超时保留资源以供显式重试；取消后的 pending/mutation 回收仍需取得短状态锁，不能据此宣称其他旧 direct 路径的状态锁等待也严格有界。真实 RPC 回归使用真实 placement/RF3 HTTP 和可控 signer/fake renewal surface，覆盖无关 GetAttr、abort/renew/session/file close、4095+1 预算、Store/签票/取消失败、单 reservation 容量重用、Quiesce 与 Close；不属于跨机、网络分区或掉电证明。FUSE/Afero/NBD 保持同一 direct 协议、卷格式与提交确认边界。
+
 2026-11-26 可选 `batchWriterLeases.ReleaseBatch` 在 NewServer 时建立单 cleanup worker，最多64个完整精确 token，只立即处理首项并非阻塞收取既有积压，不设置固定 linger。batch 模式 Acquire 前必须 nonblocking 预占一个 MaxPlans permit，active lease、queued cleanup 和 in-flight batch 共用该预算；满时在 Acquire 前返回 EAGAIN。Acquire 失败归还；成功计划或构造失败把 permit 一次性移交 cleanup；错误、取消、过期与成功均结束尝试并归还。队列容量同 MaxPlans，入队必持 permit，因此不需要 overflow goroutine，也不得 default 丢弃任务。每任务从 enqueue 起只有5秒，整批采用最早 deadline，已超时任务结束而不续开预算；这是既有最佳努力清理边界，不能替代 durable Lease/Fence。
 
 Close 在 RPC/reaper 退出、最终 drop 后持状态锁幂等 seal cleanupQueue，再于锁外等待任务 releaseDone 与独立 workerDone；worker 不依赖 s.ctx 提前退出，不计入 releaseWG。记录 slice 由 worker 拥有、复用有界数组，callback 不得在返回后保留或异步读取；需要留证的测试替身必须复制。未配置 batch 或 NewServer 后才装的 legacy lease surface 保留 scalar 清理。FUSE/Afero/NBD 继续共用原 direct 生命周期，无格式或 CLI/TOML 改动。真实 RPC tests 使用可控 WriterLeases 替身验证预算/聚合/精确 renew token/错误/期限/关闭；共识与重放由 writerlease 包另验，不能混称跨机/掉电。

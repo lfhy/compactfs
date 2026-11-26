@@ -654,6 +654,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if openOperation(method) {
 		return s.handleOpen(ctx, p, q)
 	}
+	if method == "direct.prepare" {
+		return s.handleDirectPrepare(ctx, p, q)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
