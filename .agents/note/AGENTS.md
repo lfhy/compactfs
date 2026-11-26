@@ -1,3 +1,5 @@
+2026-11-27 direct.begin交接记录6Go（3prod/2新tests/1旧调度适配）、所有失败及修订、服务端取消观测与384B完整预期；pending不作distributed lease，移交不作durable Release。后续以[最终报告](../../docs/direct-begin-lock-boundary-20261127.md)绑定root/产品/AB，不沿用旧数值。
+
 2026-11-27 RPC交接须记录526基线重绑、v1产品/AB0build0timed、最终1373/719源码、普通及实际race三Meta三RF3产品与1540checks/928artifacts；c1 +2.10%、c8 −1.71%不得称整体提速。根补核大小写断言错误与原EADDRINUSE保留，profile严格窗口INCOMPLETE；见[报告](../../docs/rpc-frame-authenticator-20261127.md)。
 
 2026-11-27 listener handoff 交接保留 RPC 五文件完整 park、原七包 race 端口失败与独立负控；新 fixture 父 socket 跨 kill 保留不能称 endpoint 消失，RPC AB v1仍0build/0timed，后续双方须重绑独立修复。见[记录](../../docs/hashicorp-listener-handoff-20261127.md)。

@@ -1,3 +1,5 @@
+2026-11-27 direct.begin地图须区分本机pending资源与持久WriterLease，snapshot/file锁、Acquire/签票锁外、最终state→TryLock顺序及HTTP未执行等待/已完成ACK。原长publish_commit/append和正式性能差距继续单独跟踪，见[报告](../docs/direct-begin-lock-boundary-20261127.md)。
+
 2026-11-27 地图区分per-loop HMAC私有所有权与RPC wire/分布式确认；scratch按完整输入限制64KiB、签名独立、无全局credential cache。三对小矩阵无整体收益，根/产品/1540项审计不提升跨机/掉电/正式性能资格，见[记录](../docs/rpc-frame-authenticator-20261127.md)。
 
 2026-11-27 地图区分 SecureTransport.Listen 本地工厂与 wire/共识接口，记录 FD 所有权、nil 默认、完整认证及父 backlog 跨 child 退出的限制。见[记录](../docs/hashicorp-listener-handoff-20261127.md)。

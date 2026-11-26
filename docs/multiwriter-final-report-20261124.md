@@ -1,3 +1,5 @@
+2026-11-27 [direct.begin锁边界](direct-begin-lock-boundary-20261127.md)增加本机pending所有权与锁外Acquire/签票，原lease/native CAS/Sync/quorum/RF3保持，无新公开接口/配置/卷格式。完整root/实际产品普通及race/1553检查通过；4800写0失败但c1−0.805%、c8+0.454%，不宣称整体提速或完成Multi-Writer全验收。剩余性能、全局退役、完整rollout、在线RAID及物理资格继续OPEN。
+
 2026-11-27 [RPC loop HMAC](rpc-frame-authenticator-20261127.md)仅改善稳态分配，无新公开接口/格式，原认证及quorum/Sync/RF3保持；完整门禁与实际产品普通/race、1540检查通过。三对写4800成功0失败，c1 +2.10%、c8 −1.71%，主要性能差距/真正groupcommit/全局退役/完整rollout/在线RAID与物理资格未完成。
 
 2026-11-27 [HashiCorp listener handoff](hashicorp-listener-handoff-20261127.md)关闭一项真实进程测试端口 close/rebind 竞态，新增本地可选工厂不改变认证/共识/持久边界。原 race 失败保留且原占用者未记录；性能优化另行验证，正式性能差距与跨机/掉电/完整 rollout 保持未完成。

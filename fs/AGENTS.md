@@ -1,3 +1,5 @@
+2026-11-27 direct.begin沿原core/files链供三种export使用，无新option/CLI/TOML/卷格式。不可把非过期pending owner或mutation pin当持久租约；late Acquire清理移交与durable Release完成分开，见[边界](../docs/direct-begin-lock-boundary-20261127.md)。
+
 2026-11-27 RPC稳态HMAC由读写循环分别拥有，三种export经原core/files链可达，无新option/CLI/TOML/卷格式；确认边界不变。micro低分配与三对真实写无整体收益分开记录，见[证据](../docs/rpc-frame-authenticator-20261127.md)。
 
 2026-11-27 Authority Linux 进程 fixture 持有父 listener 并经 FD 交接/重启，native Sync 与各 export 接线不变；这只是测试端口所有权修复，不构成性能、跨机或掉电资格。见[记录](../docs/hashicorp-listener-handoff-20261127.md)。

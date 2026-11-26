@@ -1,3 +1,5 @@
+2026-11-27 [direct.begin锁边界](docs/direct-begin-lock-boundary-20261127.md)：pending只拥有本机in-flight资源，真实Lease/CAS/Sync/quorum/RF3保持；snapshot仅持文件锁，Acquire/签票锁外，最终按state→file TryLock重验。旧direct/未执行HTTP等待pending时放开state；成功安装才推进writeEpoch，取消结果须以服务端观察为准。
+
 2026-11-27 [RPC loop HMAC](docs/rpc-frame-authenticator-20261127.md)按连接方向独占复用有界state，完整输入≤64KiB scratch、大输入streaming；每帧MAC/身份/seq/expiry及quorum/Sync/RF3保持。真实三对诊断c1 +2.10%、c8 −1.71%，只有分配下降证据，不称整体吞吐改善；后续direct.begin状态锁拆分须保留in-flight所有权和持久Lease。
 
 2026-11-27 HashiCorp 进程测试通过 retained listener/继承 FD 消除端口预选 close→bind 空窗；新增可选本地 SecureTransport.Listen，nil 保持 net.Listen，完整 mTLS/共识/持久边界不变。父 socket 跨 SIGKILL 可排队连接但不 Accept/ACK，不能宣称 TCP endpoint 同时消失。见[修复与证据](docs/hashicorp-listener-handoff-20261127.md)。

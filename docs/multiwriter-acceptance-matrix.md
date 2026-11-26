@@ -1,3 +1,5 @@
+2026-11-27 [direct.begin锁边界](direct-begin-lock-boundary-20261127.md)通过root全量/八包race/实际weighted与Hashi三Meta三RF3普通及race、首轮1553项审计，4800实测写0失败；只关闭本机begin响应阻塞回归。c1−0.805%、c8+0.454%无整体收益，正式性能、剩余direct/global退役/rollout/RAID/物理资格保持OPEN。
+
 2026-11-27 [RPC loop HMAC](rpc-frame-authenticator-20261127.md)通过root全量/八包race/实际weighted及Hashi三Meta三RF3普通及race与首轮1540项审计，4800写0失败。小帧分配显著下降但c1 +2.10%、c8 −1.71%，不关闭正式性能/整体吞吐；诊断profile/trace严格包含仍INCOMPLETE，其他跨机/掉电/rollout/RAID/全局退役验收保持open。
 
 2026-11-27 [HashiCorp listener handoff](hashicorp-listener-handoff-20261127.md)独立修复真实进程测试端口预选后关闭的竞态；保留原 race 失败，新增确定性负控和实际继承 FD/restart/最终释放回归。测试修复不增加性能、跨机、掉电或生产 rollout 资格。

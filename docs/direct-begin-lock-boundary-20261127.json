@@ -1,0 +1,507 @@
+{
+  "format": "compactfs-direct-begin-lock-report-v1",
+  "base_revision": "31e6a80",
+  "source_files": {
+    "fs/cluster/files/server.go": "d0882fd43f3680b519fda57aefbccea50a1df14cd4cae672edfc1a6bdc737a14",
+    "fs/cluster/files/direct.go": "fca4adb35f75192f568b50ff8b3b9b247a72f0b7385c70e2468d372ab85fb264",
+    "fs/cluster/files/direct_begin_operation.go": "2510959587882464abe68bb7b7b16d8d87e8b04fb292a3109bc2527102d0bac8",
+    "fs/cluster/files/direct_begin_operation_test.go": "f502eada57e7f5e70343c83ce84fa93933f04d594e1ff35ded7a132fb6cc2ce7",
+    "fs/cluster/files/direct_begin_http_test.go": "34a905042f37c55e217fd18c1f25aa8564b8ed840a3b5056c451ab43ff369f83",
+    "fs/cluster/files/transfer_fence_order_test.go": "698091508ad703aa2a9f5dd5f3f8e6ea244117dac2b5162110f1e2bcd21def68"
+  },
+  "production_patch_sha256": "b353868dd005e85dbc3d2f1a1125dde1c77749b9479497a9a454fa8daf1ed88a",
+  "all_go_module_input_count": 1376,
+  "production_projection_including_modules": 720,
+  "canonical_counts_excluding_nested_modules": {
+    "all": 1374,
+    "production": 718
+  },
+  "public_or_distributed_interfaces_added": [],
+  "wire_config_volume_format_changes": false,
+  "root_gates": {
+    "affected": {
+      "argv": [
+        "go",
+        "test",
+        "./fs/cluster/files",
+        "-count=1"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "exit": 0,
+      "elapsed_seconds": 19.891578674316406,
+      "source_unchanged": true,
+      "log_sha256": "d33bdc256939e850aaee709a2b35b323e3d5f512415fde8c2eaf7fce391556a1"
+    },
+    "full": {
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "exit": 0,
+      "elapsed_seconds": 31.042276859283447,
+      "source_unchanged": true,
+      "log_sha256": "25af6af08fe183673604a1c70b77ac16750233581bb1d116227b05de68f71566"
+    },
+    "race8": {
+      "argv": [
+        "go",
+        "test",
+        "-race",
+        "./utils/hashicorpraft",
+        "./fs/cluster",
+        "./fs/cluster/authority",
+        "./fs/cluster/auth",
+        "./fs/cluster/files",
+        "./fs/cluster/placement",
+        "./fs/cluster/writerlease",
+        "./cmd/server",
+        "-count=1"
+      ],
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "exit": 0,
+      "elapsed_seconds": 54.07617998123169,
+      "source_unchanged": true,
+      "log_sha256": "661ed4c29b099c927d5b9e502abd8687f4a6fe4df715176c2cda529cafec13ba"
+    },
+    "vet": {
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "exit": 0,
+      "elapsed_seconds": 1.0105767250061035,
+      "source_unchanged": true,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "build": {
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "exit": 0,
+      "elapsed_seconds": 2.617204427719116,
+      "source_unchanged": true,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "full_test_packages": 54,
+  "cached_packages": 45,
+  "root_binary_sha256": "69ef60dc2cb8cf21f058ae37699b0d3c85b5b538ee8e39ba7b6fe47d3042f80a",
+  "product_gates": [
+    {
+      "label": "build-pure",
+      "exit": 0,
+      "driver_log_sha256": "b833ffd1d3f9be8eba95985e9461c7f10be1e881786b06c60bccf53a260bfb3e",
+      "elapsed_seconds": 1.1908001899719238,
+      "source_unchanged": true,
+      "result_sha256": "05571268a2ce7d8a113767d17f3ec3532c8153a9ad8e334777dd2cae6ae24e9f"
+    },
+    {
+      "label": "build-race",
+      "exit": 0,
+      "driver_log_sha256": "47efb82f49735584e198d340cbbdca9f7de900ae40f7715652e09dfaedf6d58e",
+      "elapsed_seconds": 5.562927961349487,
+      "source_unchanged": true,
+      "result_sha256": "54734412fb3296f7640f263707707bb6d7079573a8bf36b86a8eaae0ff0df48c"
+    },
+    {
+      "label": "weighted-normal",
+      "exit": 0,
+      "driver_log_sha256": "3e7623197cfefe51f3c9a7ef2037f3c8c6361af5fc850c98cd84b3ddf8300779",
+      "elapsed_seconds": 13.27555537223816,
+      "cleanup_ok": true,
+      "source_unchanged": true,
+      "all_product_reports_success": true,
+      "result_sha256": "fa4a79a822323e9a4620a512907f64f6c1b838b12f619792b6e4f801dc9217e8"
+    },
+    {
+      "label": "weighted-race",
+      "exit": 0,
+      "driver_log_sha256": "a25474d8ff769cae7856788ed60d144c2a0b905220698d2d06c2f3e69812841d",
+      "elapsed_seconds": 37.5151641368866,
+      "cleanup_ok": true,
+      "source_unchanged": true,
+      "all_product_reports_success": true,
+      "result_sha256": "659b668870c918ffa59ca3278e37f661b80cc676700cbb67e7f9f0659cc3a69e"
+    },
+    {
+      "label": "hashicorp-normal",
+      "exit": 0,
+      "driver_log_sha256": "c371bf1849b8bf531c2e90c84f032b75753b460c717bfde027176e4b5c6f3ed3",
+      "elapsed_seconds": 20.895543813705444,
+      "cleanup_ok": true,
+      "source_unchanged": true,
+      "target_test_passed": true,
+      "result_sha256": "e1f5b610a08ff674222886360b58efc71b8e74250af102d2af2780179e83374f"
+    },
+    {
+      "label": "hashicorp-race",
+      "exit": 0,
+      "driver_log_sha256": "b75395633934f2c201a0c6c1dc804132000887641d580f654b7ff95f570d2b4e",
+      "elapsed_seconds": 28.419017791748047,
+      "cleanup_ok": true,
+      "source_unchanged": true,
+      "target_test_passed": true,
+      "result_sha256": "09aea5793482f0c99a6f5d67fcd26ca2376322860d1f3ec12dcd1a3239267276"
+    }
+  ],
+  "product_pure_binary_sha256": "dd9b7e615c059ffef43ba86360274781f7acdc4e4a435825f0f8ea5bf7e6c5ef",
+  "product_race_binary_sha256": "11b60aedb694e52633faa2a8f170e02525be3a95fa7b4f9dd40cbb0d39b3acfc",
+  "product_manifest_sha256": "72272e95c279d517313a0441da6d69059beadb8b215e8c7bbb00884616b1cc41",
+  "product_artifact_count": 410,
+  "preserved_test_runs": {
+    "focused-v1": {
+      "exit": 0,
+      "elapsed_seconds": 4.532,
+      "source_unchanged": true,
+      "log_sha256": "5970a326022a8d30db513ad6262f4430136575fb038846c0e6bbb757caadcacd",
+      "command": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/focused-v1/command.json",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/focused-v1/test.log"
+    },
+    "focused-v2": {
+      "exit": 1,
+      "elapsed_seconds": 2.833,
+      "source_unchanged": true,
+      "log_sha256": "f21f1313f6e0111b02c35e7cbcbc56eadd908185041253df759bc47657139102",
+      "command": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/focused-v2/command.json",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/focused-v2/test.log"
+    },
+    "focused-v3": {
+      "exit": 1,
+      "elapsed_seconds": 12.169,
+      "source_unchanged": true,
+      "log_sha256": "449fdcdc3adb75b6d944355a1040dbedd074bd6eb71e9fc65e96d96f68a7e7ab",
+      "command": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/focused-v3/command.json",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/focused-v3/test.log"
+    },
+    "focused-v4": {
+      "exit": 0,
+      "elapsed_seconds": 3.148,
+      "source_unchanged": true,
+      "log_sha256": "dd5bf5b2a2b01e0cc2a8e06662f736d59bf994a968a5d93eb4a016630909aeba",
+      "command": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/focused-v4/command.json",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/focused-v4/test.log"
+    },
+    "package-normal-v1": {
+      "exit": 1,
+      "elapsed_seconds": 24.64,
+      "source_unchanged": true,
+      "log_sha256": "d78dfd40f8c8e6fbc2e477f5c8ec06c453df694a5cc5105561dc015f89d86572",
+      "command": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/package-normal-v1/command.json",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/package-normal-v1/test.log"
+    },
+    "package-normal-v2": {
+      "exit": 0,
+      "elapsed_seconds": 20.196,
+      "source_unchanged": true,
+      "log_sha256": "aca30ad347b793d9c3893f771bed4bba2912e74fbda86780f0667d4004710ec3",
+      "command": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/package-normal-v2/command.json",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/package-normal-v2/test.log"
+    },
+    "package-normal-v3": {
+      "exit": 1,
+      "elapsed_seconds": 20.069,
+      "source_unchanged": true,
+      "log_sha256": "d64264344c7a038d74ad8f810d1f325c4f3a78a09cd4ef19b61463574a70bef5",
+      "command": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/package-normal-v3/command.json",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/package-normal-v3/test.log"
+    },
+    "package-normal-v4": {
+      "exit": 1,
+      "elapsed_seconds": 19.938,
+      "source_unchanged": true,
+      "log_sha256": "78d15ff679523cd0438f93204c2bac4a2916b0f891eba8a043f8d45b1ab02714",
+      "command": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/package-normal-v4/command.json",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/package-normal-v4/test.log"
+    },
+    "transfer-order-diagnostic-v1": {
+      "exit": 1,
+      "elapsed_seconds": 2.332,
+      "source_unchanged": true,
+      "log_sha256": "54ae8306bd98382a43ea1167730fd53ab9b49c56b45455f28c4d3b71e5af9761",
+      "command": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/transfer-order-diagnostic-v1/command.json",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/transfer-order-diagnostic-v1/test.log"
+    },
+    "transfer-order-diagnostic-v2": {
+      "exit": 1,
+      "elapsed_seconds": 2.356,
+      "source_unchanged": true,
+      "log_sha256": "37984b5f1ce2c1079f5ea5992559d91d777cbff07c141f4c8b249bffa10e06d4",
+      "command": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/transfer-order-diagnostic-v2/command.json",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/transfer-order-diagnostic-v2/test.log"
+    },
+    "package-normal-v5": {
+      "exit": 0,
+      "elapsed_seconds": 19.899,
+      "source_unchanged": true,
+      "log_sha256": "6f225f379b0ff143dca97957f1d6755c223f5758f09c723a8a544883a17b96c4",
+      "command": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/package-normal-v5/command.json",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/package-normal-v5/test.log"
+    },
+    "focused-race-v1": {
+      "exit": 0,
+      "elapsed_seconds": 13.907,
+      "source_unchanged": true,
+      "log_sha256": "4b9ec890b332c77080a78089f86ea922f1f098f20031ae3618103575f6f31602",
+      "command": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/focused-race-v1/command.json",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/focused-race-v1/test.log"
+    },
+    "negative-oldroute-v1": {
+      "exit": 1,
+      "elapsed_seconds": 8.626,
+      "source_unchanged": true,
+      "log_sha256": "426f4d7e49e0774ace4e448470846b2f66b8088ed35621b2fc90eb0f5941d8a9",
+      "command": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/negative-oldroute-v1/command.json",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/negative-oldroute-v1/test.log"
+    },
+    "negative-gate503-v1": {
+      "exit": 1,
+      "elapsed_seconds": 4.728,
+      "source_unchanged": true,
+      "log_sha256": "93dbbabeafa71473117770f94160ca43e863e250fb08eab37c410093f6075b75",
+      "command": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/negative-gate503-v1/command.json",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux/negative-gate503-v1/test.log"
+    }
+  },
+  "legacy_test_change": {
+    "base": "31e6a80",
+    "tracked_test_files": 654,
+    "changed_tracked_tests": [
+      "fs/cluster/files/transfer_fence_order_test.go"
+    ],
+    "reason": "Only TestHTTPWriteOwnsFileBeforeCompetingDirectLease scheduling changes: remove required old state-lock convoy, observe two session-touch advances within five seconds to establish begin reached the file gate while HTTP owns the file, retain all original assertions and strengthen exact version/size/full-ref/384-byte sparse-tail readback."
+  },
+  "AB": {
+    "plan_sha256": "314eb4654577521ca55ace4b9d8f8507dfd7384c08f3ec6b5d5596b266565028",
+    "audit_sha256": "47c168279403834c5c568c21df8db3c4423ae17a2961559209e3a4a85f12cff9",
+    "status": "PASS",
+    "check_count": 1553,
+    "artifact_count": 933,
+    "totals": {
+      "all_stage_records": 9984,
+      "complete_write_readbacks": 156,
+      "final_physical_rf3_files": 28800,
+      "measured_operations": 4800,
+      "setup_only_operations": 5184
+    },
+    "comparison": {
+      "c1": {
+        "base": {
+          "global_measurement_seconds": 3.590057302,
+          "ops_per_second": 111.419,
+          "p50_us": 8688,
+          "p95_us": 9784,
+          "p99_us": 10382,
+          "samples": [
+            {
+              "global_measurement_seconds": 3.590057302,
+              "ops_per_second": 111.419,
+              "p50_us": 8688,
+              "p95_us": 9979,
+              "p99_us": 10382,
+              "wall_seconds": 3.618304
+            },
+            {
+              "global_measurement_seconds": 3.594953725,
+              "ops_per_second": 111.267,
+              "p50_us": 8861,
+              "p95_us": 9784,
+              "p99_us": 10382,
+              "wall_seconds": 3.618093
+            },
+            {
+              "global_measurement_seconds": 3.562914887,
+              "ops_per_second": 112.268,
+              "p50_us": 8688,
+              "p95_us": 9784,
+              "p99_us": 10382,
+              "wall_seconds": 3.568305
+            }
+          ],
+          "wall_seconds": 3.618093
+        },
+        "candidate": {
+          "global_measurement_seconds": 3.619188047,
+          "ops_per_second": 110.522,
+          "p50_us": 8688,
+          "p95_us": 9979,
+          "p99_us": 10802,
+          "samples": [
+            {
+              "global_measurement_seconds": 3.642006947,
+              "ops_per_second": 109.83,
+              "p50_us": 8861,
+              "p95_us": 9979,
+              "p99_us": 10590,
+              "wall_seconds": 3.668078
+            },
+            {
+              "global_measurement_seconds": 3.619188047,
+              "ops_per_second": 110.522,
+              "p50_us": 8688,
+              "p95_us": 10179,
+              "p99_us": 11463,
+              "wall_seconds": 3.668299
+            },
+            {
+              "global_measurement_seconds": 3.602959663,
+              "ops_per_second": 111.02,
+              "p50_us": 8688,
+              "p95_us": 9979,
+              "p99_us": 10802,
+              "wall_seconds": 3.61841
+            }
+          ],
+          "wall_seconds": 3.668078
+        },
+        "median_rate_change_percent": -0.8050691533759924
+      },
+      "c8": {
+        "base": {
+          "global_measurement_seconds": 2.931425099,
+          "ops_per_second": 136.452,
+          "p50_us": 51630,
+          "p95_us": 68124,
+          "p99_us": 73739,
+          "samples": [
+            {
+              "global_measurement_seconds": 2.94636574,
+              "ops_per_second": 135.76,
+              "p50_us": 52662,
+              "p95_us": 68124,
+              "p99_us": 75214,
+              "wall_seconds": 2.981197
+            },
+            {
+              "global_measurement_seconds": 2.931425099,
+              "ops_per_second": 136.452,
+              "p50_us": 51630,
+              "p95_us": 68124,
+              "p99_us": 73739,
+              "wall_seconds": 2.94907
+            },
+            {
+              "global_measurement_seconds": 2.901371615,
+              "ops_per_second": 137.866,
+              "p50_us": 51630,
+              "p95_us": 68124,
+              "p99_us": 73739,
+              "wall_seconds": 2.918023
+            }
+          ],
+          "wall_seconds": 2.94907
+        },
+        "candidate": {
+          "global_measurement_seconds": 2.91817688,
+          "ops_per_second": 137.072,
+          "p50_us": 52662,
+          "p95_us": 62936,
+          "p99_us": 68124,
+          "samples": [
+            {
+              "global_measurement_seconds": 2.926896183,
+              "ops_per_second": 136.664,
+              "p50_us": 52662,
+              "p95_us": 64195,
+              "p99_us": 70876,
+              "wall_seconds": 2.933072
+            },
+            {
+              "global_measurement_seconds": 2.91817688,
+              "ops_per_second": 137.072,
+              "p50_us": 53715,
+              "p95_us": 62936,
+              "p99_us": 68124,
+              "wall_seconds": 2.924944
+            },
+            {
+              "global_measurement_seconds": 2.867521974,
+              "ops_per_second": 139.493,
+              "p50_us": 51630,
+              "p95_us": 61702,
+              "p99_us": 66788,
+              "wall_seconds": 2.874904
+            }
+          ],
+          "wall_seconds": 2.924944
+        },
+        "median_rate_change_percent": 0.45437223345938804
+      }
+    },
+    "case_rates": {
+      "base1": {
+        "c1": 111.419,
+        "c8": 135.76
+      },
+      "base2": {
+        "c1": 111.267,
+        "c8": 136.452
+      },
+      "base3": {
+        "c1": 112.268,
+        "c8": 137.866
+      },
+      "candidate1": {
+        "c1": 109.83,
+        "c8": 136.664
+      },
+      "candidate2": {
+        "c1": 110.522,
+        "c8": 137.072
+      },
+      "candidate3": {
+        "c1": 111.02,
+        "c8": 139.493
+      }
+    },
+    "source_counts": {
+      "base": 1373,
+      "candidate": 1374,
+      "main_product": 1376,
+      "base_production": 719,
+      "candidate_production": 720
+    },
+    "candidate_production_and_pure_ELF_equal_product": true,
+    "candidate_tests": "baseline tests retained; main/product adds two new test files and updates one old test, so complete input maps differ",
+    "overall_or_stable_throughput_gain_established": false,
+    "limitations": [
+      "Same shared host loopback, page cache retained, three samples per variant; diagnostic observations do not establish stable production gains, formal old/current, cross-host or power-loss qualification.",
+      "Rates use union of actual worker timed intervals; total case startup/build/cleanup wall is never the throughput denominator. Rounded wall/rate consistency uses intersecting 6-decimal/3-decimal intervals; histogram percentiles are bucket upper bounds.",
+      "SDK source and ELF bound per variant; common original SDK build flags are reconstructed from bound producer source, not an independent subprocess transcript.",
+      "Worker write checksums independently match deterministic generated payload across all operations; 156 full readbacks remain the bound helper verified counters and error checks, not a new per-operation receipt proof.",
+      "RF3 producer performs per-measured-write-stage new-path set and byte comparison, but checkpoint records retain label/count/method only; independent reread verifies final 1600 paths per Data backend and all common bytes, not historical per-stage path lists, per-success mapping coverage or API receipt durability. Raw RF3 status and false coverage/receipt flags are retained.",
+      "Physical object peaks are checkpoint samples and distinct from logical records; host network counters include unrelated traffic.",
+      "The candidate splits direct.begin lock ownership only. The production patch is bound separately from tests; Sync, durable lease admission, quorum and RF3 scope are unchanged. End-to-end observations do not isolate direct.begin stage latency or qualify remaining direct mutation lock paths."
+    ]
+  },
+  "test_fixture_scope": "Authenticated RPC and three actual HTTP Data endpoints with memory backend/local bbolt, controlled WriterLeases and signer; not real consensus or disk Data durability evidence. Separate real product pure/race gates use actual three Meta/three RF3 Data.",
+  "preserved_failures": "All 14 source-bound test rounds retained, including unsupported bbolt admission/renew fixture, wrong signer hook, client-vs-server cancellation, old global-lock assertion, GetAttr omission of chunks, mistaken 25-byte preimage for CreateData(size=0600=384), diagnostics and expected negative failures. Pre-Go NewSecret/panic/HTTP503 review fixes retained by hashes; root metadata KeyError and padded-ok count correction also retained.",
+  "scope": "Same shared host loopback/netns diagnostic; real Sync/quorum/RF3 and durable lease/native commit checks retained. Namespace availability improvement verified; major formal old/current throughput gap remains open.",
+  "remaining": [
+    "direct.publish_commit/append long paths",
+    "actual multi-command group commit",
+    "global generic/HTTP/background dirty/staging/history/orphan retirement",
+    "full production HashiCorp/native WAL rollout",
+    "RAID/EC online failure and writes during rebuild",
+    "cross-physical-host and physical power-loss qualification"
+  ],
+  "deployment": "No wire/config/format switch. Build with CGO_ENABLED=0 GOWORK=off; existing Meta rollout/operator fencing procedures still apply. No user deployment or push performed.",
+  "evidence_root": "/srv/compactfs-xfs/disk4/cpfs-direct-begin-lock-20261127.kism5kux",
+  "evidence_index_sha256": "02e6558e7862e350336b0b1022bca7d5fb825a99f38765833f794a8ba13d2f63",
+  "evidence_index_reference_count": 155,
+  "nested_counts_are_not_unique_aggregate": true
+}

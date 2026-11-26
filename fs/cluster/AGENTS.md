@@ -1,3 +1,5 @@
+2026-11-27 files direct.begin短锁预占有界pending/cleanup/mutation，snapshot后释放file，持久Acquire与签票不持namespace/file锁；最终复核原session epoch、handle/file/cache、pending、writeEpoch与期限。原分布式Lease/Fencing及native准入保持，无新wire/API，见[实现](../../docs/direct-begin-lock-boundary-20261127.md)。
+
 2026-11-27 Authority 进程测试端口改为父 socket 全生命周期保留、逐 child 继承 FD；新的 SecureTransport.Listen 为本地 adapter，nil 默认与原认证保持。RPC 优化独立 park，原 race 端口失败保留。见[记录](../../docs/hashicorp-listener-handoff-20261127.md)。
 
 2026-11-27 Authority 可选 TransactWithPostCommitProof/ViewAfterCommit/Revoke 仅复用同操作成功 weighted proposal 的 exact cut；实际 native Sync 必须执行，任何 cut 不符回原 barrier，已知失活/fence 拒绝。proof 不进 wire/session/后台；低层调用方必须实际结束时撤销，见[契约](../../docs/postcommit-quorum-proof-20261127.md)。

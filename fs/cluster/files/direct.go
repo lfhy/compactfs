@@ -90,6 +90,15 @@ func (s *Server) liveLease(f *sharedFile) bool {
 // index < 0 requests exclusive ownership of the complete inode. Incoming
 // ordinary writes inside EOF may reserve a single independent window.
 func (s *Server) conflictingLease(f *sharedFile, index int) bool {
+	if f.pendingBegin != nil {
+		return true
+	}
+	return s.activeConflictingLease(f, index)
+}
+
+// The provisional begin owner uses this after its snapshot to decide whether
+// extending EOF conflicts with an already active window, excluding itself.
+func (s *Server) activeConflictingLease(f *sharedFile, index int) bool {
 	now := time.Now()
 	for id, l := range s.leases {
 		if !now.Before(l.plan.Expires) {
@@ -442,7 +451,7 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 			}
 			index = int(q.Offset / cs)
 		}
-		if writing && (s.conflictingLease(f, index) || len(s.leases) >= s.cfg.MaxPlans) {
+		if writing && (s.conflictingLease(f, index) || len(s.leases)+s.pendingBegins >= s.cfg.MaxPlans) {
 			return failure(syscall.EAGAIN), nil
 		}
 		e, err := ef.ExternalSnapshot(ctx)

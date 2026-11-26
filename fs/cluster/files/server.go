@@ -115,6 +115,9 @@ type sharedFile struct {
 	file       core.DataFile
 	refs       int
 	writeEpoch *writePlanEpoch // protected by Server.mu; nil is the initial epoch
+	// pendingBegin protects the snapshot-to-lease transition while its owner
+	// performs durable acquisition and signing outside both locks.
+	pendingBegin *directBeginOwner // protected by Server.mu
 	// retiring is set while an idle cache entry is being closed for eviction.
 	// It is protected by Server.mu. Open waits for a retiring target instead of
 	// attaching a new handle to a file whose CloseLocal is in flight.
@@ -190,6 +193,7 @@ type Server struct {
 	references       map[string]remoteReference
 	sessions         map[string]session
 	leases           map[string]*writeLease
+	pendingBegins    int // protected by mu; shares MaxPlans with leases
 	plans            map[string]*transferPlan
 	pendingPlans     atomic.Int64
 	ctx              context.Context
@@ -676,34 +680,83 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if method == "direct.prepare" {
 		return s.handleDirectPrepare(ctx, p, q)
 	}
+	if method == "direct.begin" {
+		return s.handleDirectBegin(ctx, p, q)
+	}
+	return s.handleLegacyDirect(ctx, p, q, method)
+}
+
+// The remaining direct methods retain their original state/file lock scope.
+// A provisional begin owns the inode gate without retaining the file mutex
+// across durable acquisition/signing. Wait for that owner outside s.mu so an
+// old direct request cannot indirectly pin the namespace behind its snapshot.
+func (s *Server) handleLegacyDirect(ctx context.Context, p cluster.Principal, q request, method string) (any, error) {
+	var epoch *sessionEpoch
+	var file *sharedFile
+	for {
+		result, err, wait := s.tryLegacyDirect(ctx, p, q, method, epoch, file)
+		if wait == nil {
+			return result, err
+		}
+		if epoch == nil {
+			epoch, file = wait.epoch, wait.file
+		}
+		select {
+		case <-wait.done:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+type directBeginWait struct {
+	done  <-chan struct{}
+	epoch *sessionEpoch
+	file  *sharedFile
+}
+
+func (s *Server) tryLegacyDirect(ctx context.Context, p cluster.Principal, q request, method string, epoch *sessionEpoch, file *sharedFile) (any, error, *directBeginWait) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err, nil
+	}
 	if s.closed {
-		return failure(syscall.ESHUTDOWN), nil
+		return failure(syscall.ESHUTDOWN), nil, nil
 	}
 	if s.blockedByQuiesce(method, q.ReadOnly) {
-		return failure(syscall.EBUSY), nil
+		return failure(syscall.EBUSY), nil, nil
 	}
 	if v, ok := s.sessions[q.Session]; ok && v.principal != p.ID {
-		return failure(syscall.EACCES), nil
+		return failure(syscall.EACCES), nil, nil
 	} else if ok && v.closing {
-		return failure(syscall.EBADF), nil
+		return failure(syscall.EBADF), nil, nil
 	}
 	if _, ok := s.sessions[q.Session]; !ok && len(s.sessions) >= s.cfg.MaxHandles {
-		return failure(syscall.EMFILE), nil
+		return failure(syscall.EMFILE), nil, nil
 	}
-	s.touchSession(q.Session, p.ID)
+	v := s.touchSession(q.Session, p.ID)
 	h, ok := s.handles[q.Handle]
 	if !ok || h.principal != p.ID || h.session != q.Session {
-		return failure(syscall.EBADF), nil
+		return failure(syscall.EBADF), nil, nil
+	}
+	if epoch != nil && (v.epoch != epoch || h.file != file) {
+		return failure(syscall.EBADF), nil, nil
 	}
 	f := h.file
+	if !strings.HasPrefix(method, "direct.") {
+		return nil, cluster.Error(cluster.CodeInvalidArgument, "unknown filesystem method"), nil
+	}
+	if pending := f.pendingBegin; pending != nil {
+		if method == "direct.append" {
+			return failure(syscall.EAGAIN), nil, nil
+		}
+		return nil, nil, &directBeginWait{done: pending.done, epoch: v.epoch, file: f}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if strings.HasPrefix(method, "direct.") {
-		return s.directHandle(ctx, p, method, q, f)
-	}
-	return nil, cluster.Error(cluster.CodeInvalidArgument, "unknown filesystem method")
+	result, err := s.directHandle(ctx, p, method, q, f)
+	return result, err, nil
 }
 
 func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
@@ -778,7 +831,10 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 		s.writeAck(w, r, t, t.result)
 		return
 	}
-	if err := lockContext(r.Context(), &s.mu); err != nil {
+	if err := s.lockTransferAfterBegin(r.Context(), t); err != nil {
+		if r.Context().Err() == nil {
+			http.Error(w, "authority unavailable", http.StatusServiceUnavailable)
+		}
 		return
 	}
 	if s.quiescing {
@@ -806,7 +862,10 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := lockContext(r.Context(), &s.mu); err != nil {
+	if err := s.lockTransferAfterBegin(r.Context(), t); err != nil {
+		if r.Context().Err() == nil {
+			http.Error(w, "authority unavailable", http.StatusServiceUnavailable)
+		}
 		return
 	}
 	if s.quiescing {
@@ -848,6 +907,34 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 	s.writeAck(w, r, t, result)
 	if err := s.consume(r.Context(), id, t); err != nil {
 		panic(http.ErrAbortHandler)
+	}
+}
+
+// lockTransferAfterBegin returns with s.mu held. A begin that has not yet
+// published its lease preserves the old HTTP admission wait, without holding
+// namespace state. No mutation/body write has been admitted at either caller;
+// after waking, authority and the caller's complete plan/owner gates run again.
+// Completed acknowledgements bypass this helper and never repeat WriteAt.
+func (s *Server) lockTransferAfterBegin(ctx context.Context, t *transferPlan) error {
+	for {
+		if err := lockContext(ctx, &s.mu); err != nil {
+			return err
+		}
+		pending := t.file.pendingBegin
+		if pending == nil {
+			return nil
+		}
+		s.mu.Unlock()
+		select {
+		case <-pending.done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		if s.cfg.Gate != nil {
+			if err := s.cfg.Gate(ctx); err != nil {
+				return err
+			}
+		}
 	}
 }
 

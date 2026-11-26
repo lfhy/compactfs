@@ -227,6 +227,9 @@ func TestHTTPWriteOwnsFileBeforeCompetingDirectLease(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("HTTP write did not acquire the file lock")
 	}
+	f.server.mu.Lock()
+	beforeBegin := f.server.sessions[f.peer.session].touched
+	f.server.mu.Unlock()
 	leaseDone := make(chan struct {
 		reply reply
 		err   error
@@ -243,21 +246,27 @@ func TestHTTPWriteOwnsFileBeforeCompetingDirectLease(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("direct.begin did not reach server admission")
 	}
-	// While the HTTP write owns the file lock, direct.begin must own the state
-	// lock while waiting for it. Wait for that actual contention, not just a
-	// scheduled goroutine, before releasing the write.
+	// Wait until the real begin has refreshed its peer session at the file
+	// gate twice. A single background heartbeat cannot satisfy this bounded
+	// observation. Waiting for the already admitted HTTP owner leaves namespace
+	// state available, and cannot publish a lease before owning the file gate.
 	deadline := time.Now().Add(5 * time.Second)
-	var busySince time.Time
+	advances := 0
 	for {
-		if !f.server.mu.TryLock() {
-			if busySince.IsZero() {
-				busySince = time.Now()
-			} else if time.Since(busySince) >= 10*time.Millisecond {
+		if f.server.mu.TryLock() {
+			touched := f.server.sessions[f.peer.session].touched
+			active := len(f.server.leases) != 0
+			f.server.mu.Unlock()
+			if active {
+				t.Fatal("direct lease published before the HTTP write released its file")
+			}
+			if touched.After(beforeBegin) {
+				advances++
+				beforeBegin = touched
+			}
+			if advances >= 2 {
 				break
 			}
-		} else {
-			f.server.mu.Unlock()
-			busySince = time.Time{}
 		}
 		select {
 		case got := <-leaseDone:
@@ -293,11 +302,30 @@ func TestHTTPWriteOwnsFileBeforeCompetingDirectLease(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("HTTP acknowledgement did not finish")
 	}
+	expected, err := f.core.Namespace().Get(data.Inode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if acquired.Direct.Version != core.ExternalVersion(expected) || acquired.Direct.Size != expected.Size {
+		t.Fatal("direct snapshot did not include the HTTP write that owned the file first")
+	}
+	// CreateData's final argument is logical size, so this original fixture
+	// starts with an EOF of 0600 (384), not a mode. HTTP overwrites its prefix
+	// and preserves the sparse zero tail.
+	full := make([]byte, 0600)
+	copy(full, payload)
+	if expected.Size != int64(len(full)) || acquired.Direct.Index != 0 || len(expected.Chunks) != 1 || expected.Chunks[0].Hash != chunk.Hash(full) || expected.Chunks[0].RawSize != int64(len(full)) || acquired.Direct.Ref.ref() != expected.Chunks[0] {
+		t.Fatalf("direct plan preimage size=%d index=%d ref=%+v chunks=%+v", expected.Size, acquired.Direct.Index, acquired.Direct.Ref.ref(), expected.Chunks)
+	}
 	if _, err := peer.call(ctx, "direct.abort", request{Lease: acquired.Direct.ID}); err != nil {
 		t.Fatal(err)
 	}
 	read := make([]byte, len(payload))
 	if n, err := peer.ReadAt(ctx, read, 0); err != nil || n != len(payload) || !bytes.Equal(read, payload) {
 		t.Fatalf("peer readback n=%d err=%v equal=%t", n, err, bytes.Equal(read, payload))
+	}
+	read = make([]byte, len(full))
+	if n, err := peer.ReadAt(ctx, read, 0); err != nil || n != len(full) || !bytes.Equal(read, full) {
+		t.Fatalf("full HTTP preimage n=%d err=%v equal=%t", n, err, bytes.Equal(read, full))
 	}
 }

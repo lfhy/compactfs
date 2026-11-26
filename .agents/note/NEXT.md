@@ -1,3 +1,5 @@
+2026-11-27 begin锁边界已闭合，但三对无整体收益。下一步量化/处理剩余direct.publish_commit/append与共识准入串行成本，先按当前clean HEAD确定真实等待/屏障次数，再独立实现安全锁拆分或事务合并；不可放宽exact-cut proof、Sync/quorum/RF3、持久lease/native fencing或重放未知mutation。每步独立commit与预声明A/B，当前[结果](../../docs/direct-begin-lock-boundary-20261127.md)不能叠加成正式旧新提速。真正groupcommit、全局退役、完整rollout、RAID在线写/跨物理机/掉电仍分别open。
+
 2026-11-27 下一步独立拆files direct.begin的namespace状态锁长路径：先短锁准入/pending ownership/MaxPlans permit/mutation pin，再锁外snapshot+持久Acquire/plan/grants，禁止f.mu→s.mu逆序；释放f.mu后按s.mu→f.mu.TryLock重获并复核session/epoch/handle/lease/期限/取消，空窗由provisional ownership阻断同inode冲突。新增真实阻塞/迟到Acquire/sessionclose/quiesce/取消资源回归，旧路由负控；不要一次混入publish_commit/append或放宽exact-cut proof。RPC已通过但三对无整体收益；正式差距/真正groupcommit/全局退役/rollout/RAID在线/跨机掉电仍open。
 
 2026-11-27 listener handoff 独立提交后恢复 RPC 五文件（parked-main-v1），保持新指南内容，并把 root/产品/AB双方都重绑新基线；旧 R/main-v1 race EADDRINUSE 和0build/0timed product/AB准备保留。继续预声明3对×400×c1/c8真实写，全部实际 Sync/RF3/来源与独立审计通过后才报观察；主要吞吐差距/真正 group commit/全局退役/完整 rollout/在线RAID/跨机掉电仍待做。

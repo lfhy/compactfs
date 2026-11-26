@@ -1,0 +1,269 @@
+package files
+
+import (
+	"context"
+	"math"
+	"syscall"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/fs/cluster/writerlease"
+	"github.com/lfhy/compactfs/fs/meta"
+)
+
+// directBeginOwner is a bounded, non-expiring local inode reservation. It is
+// not a distributed lease: the durable manager and final metadata admission
+// remain authoritative. Only the request that installs it may remove it.
+type directBeginOwner struct{ done chan struct{} }
+
+// handleDirectBegin holds f.mu only while draining/capturing the immutable
+// snapshot. The reservation keeps local writers out while durable Acquire and
+// grant construction run outside both locks. It also lets close win during
+// that work; final publication must validate the exact original owners again.
+func (s *Server) handleDirectBegin(ctx context.Context, p cluster.Principal, q request) (any, error) {
+	var f *sharedFile
+	var epoch *sessionEpoch
+	var writeEpoch *writePlanEpoch
+	var inode uint64
+	var owner *directBeginOwner
+	var durable *writerlease.Record
+	cleanupSlot := false
+	installed := false
+	var tick *time.Ticker
+	defer func() {
+		if tick != nil {
+			tick.Stop()
+		}
+		if owner == nil {
+			return
+		}
+		// No file mutex is held here, including on canceled final lock waits.
+		// RPC shutdown joins this owner before sealing the cleanup queue or
+		// starting the releaseWG waiter, so late Acquire results remain owned.
+		s.mu.Lock()
+		if !installed {
+			if durable != nil {
+				s.releaseDurableLease(*durable, cleanupSlot)
+			} else if cleanupSlot {
+				<-s.cleanupSlots
+			}
+		}
+		if f.pendingBegin == owner {
+			f.pendingBegin = nil
+			s.pendingBegins--
+			close(owner.done)
+		}
+		s.mu.Unlock()
+		// Cleanup ownership has transferred to the existing best-effort
+		// worker. This pin does not promise durable Release has completed.
+		s.endMutation()
+	}()
+
+	cs := int64(s.cfg.FileSystem.ChunkSize())
+	for {
+		if err := lockContext(ctx, &s.mu); err != nil {
+			return nil, err
+		}
+		if s.closed {
+			s.mu.Unlock()
+			return failure(syscall.ESHUTDOWN), nil
+		}
+		if s.quiescing {
+			s.mu.Unlock()
+			return failure(syscall.EBUSY), nil
+		}
+		v, ok := s.sessions[q.Session]
+		if !ok || v.closing {
+			s.mu.Unlock()
+			return failure(syscall.EBADF), nil
+		}
+		if v.principal != p.ID {
+			s.mu.Unlock()
+			return failure(syscall.EACCES), nil
+		}
+		h, ok := s.handles[q.Handle]
+		if !ok || h.principal != p.ID || h.session != q.Session || epoch != nil && (v.epoch != epoch || h.file != f) {
+			s.mu.Unlock()
+			return failure(syscall.EBADF), nil
+		}
+		if epoch == nil {
+			f, epoch = h.file, v.epoch
+		}
+		s.touchSession(q.Session, p.ID)
+		if s.cfg.Store == nil {
+			s.mu.Unlock()
+			return failure(syscall.ENOSYS), nil
+		}
+		ef, ok := f.file.(externalFile)
+		if !ok {
+			s.mu.Unlock()
+			return failure(syscall.ENOSYS), nil
+		}
+		if q.Size < 1 || q.Size > int64(s.cfg.MaxIO) || q.Offset < 0 || q.Offset > math.MaxInt64-q.Size || q.Size > cs-q.Offset%cs || q.Offset/cs > int64(math.MaxInt) {
+			s.mu.Unlock()
+			return failure(syscall.EINVAL), nil
+		}
+		if s.conflictingLease(f, int(q.Offset/cs)) || len(s.leases)+s.pendingBegins >= s.cfg.MaxPlans {
+			s.mu.Unlock()
+			return failure(syscall.EAGAIN), nil
+		}
+		if !f.mu.TryLock() {
+			s.mu.Unlock()
+			if tick == nil {
+				tick = time.NewTicker(time.Millisecond)
+			}
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-tick.C:
+			}
+			continue
+		}
+		if s.cfg.Leases != nil && s.cleanupSlots != nil {
+			select {
+			case s.cleanupSlots <- struct{}{}:
+				cleanupSlot = true
+			default:
+				f.mu.Unlock()
+				s.mu.Unlock()
+				return failure(syscall.EAGAIN), nil
+			}
+		}
+		// The quiesce check above and this admission share s.mu.
+		if err := s.beginMutationLocked(); err != nil {
+			if cleanupSlot {
+				<-s.cleanupSlots
+			}
+			f.mu.Unlock()
+			s.mu.Unlock()
+			return failure(err), nil
+		}
+		owner = &directBeginOwner{done: make(chan struct{})}
+		f.pendingBegin = owner
+		s.pendingBegins++
+		e, err := func() (meta.Entry, error) {
+			stateLocked := true
+			defer func() {
+				if stateLocked {
+					s.mu.Unlock()
+				}
+			}()
+			defer f.mu.Unlock()
+			writeEpoch, inode = f.writeEpoch, f.file.Inode()
+			s.mu.Unlock()
+			stateLocked = false
+			return ef.ExternalSnapshot(ctx)
+		}()
+		if err != nil {
+			return failure(err), nil
+		}
+		end := q.Offset + q.Size
+		window := end <= e.Size
+		if err := lockContext(ctx, &s.mu); err != nil {
+			return nil, err
+		}
+		err = s.validateDirectBeginLocked(p, q, f, inode, epoch, writeEpoch, owner)
+		if err == nil && !window && s.activeConflictingLease(f, -1) {
+			err = syscall.EAGAIN
+		}
+		s.mu.Unlock()
+		if err != nil {
+			return failure(err), nil
+		}
+		id, err := cluster.NewSecret()
+		if err != nil {
+			return failure(err), nil
+		}
+		if s.cfg.Leases != nil {
+			record, err := s.cfg.Leases.Acquire(ctx, writerlease.Request{ID: id, NamespaceID: s.cfg.NamespaceID, FileID: inode, WriterID: p.ID, SessionID: q.Session, HandleID: q.Handle, Start: q.Offset, End: end, Exclusive: !window, TTL: s.writerLeaseTTL()})
+			if err != nil {
+				return failure(s.leaseError(err)), nil
+			}
+			durable = &record
+		}
+		// makeDirectPlan consumes only the captured immutable metadata; it
+		// deliberately receives no DataFile that close may already have retired.
+		dp, err := s.makeDirectPlan(ctx, p, q, nil, e, true)
+		if err != nil {
+			return failure(err), nil
+		}
+		if durable != nil {
+			applyWriterLease(&dp, *durable)
+		}
+		dp.ID = id
+		for {
+			if err := lockContext(ctx, &s.mu); err != nil {
+				return nil, err
+			}
+			err := s.validateDirectBeginLocked(p, q, f, inode, epoch, writeEpoch, owner)
+			if err == nil && !time.Now().Before(dp.Expires) {
+				err = syscall.ESTALE
+			}
+			if err == nil && s.leases[id] != nil {
+				err = syscall.EAGAIN
+			}
+			if err != nil {
+				s.mu.Unlock()
+				return failure(err), nil
+			}
+			if !f.mu.TryLock() {
+				s.mu.Unlock()
+				if tick == nil {
+					tick = time.NewTicker(time.Millisecond)
+				}
+				select {
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				case <-tick.C:
+				}
+				continue
+			}
+			if err := ctx.Err(); err != nil {
+				f.mu.Unlock()
+				s.mu.Unlock()
+				return nil, err
+			}
+			if !time.Now().Before(dp.Expires) {
+				f.mu.Unlock()
+				s.mu.Unlock()
+				return failure(syscall.ESTALE), nil
+			}
+			// No native I/O or fresh snapshot under the state lock. Local
+			// admission/HTTP writes see this same atomic ownership transition;
+			// cross-node changes remain subject to the original metadata CAS
+			// and durable lease admission at commit.
+			s.leases[id] = &writeLease{plan: dp, file: f, session: q.Session, handle: q.Handle, end: end, window: window, objects: map[string]*preparedObject{}, durable: durable, cleanupSlot: cleanupSlot}
+			f.writeEpoch = &writePlanEpoch{}
+			f.pendingBegin = nil
+			s.pendingBegins--
+			close(owner.done)
+			installed = true
+			f.mu.Unlock()
+			s.mu.Unlock()
+			return reply{Direct: &dp}, nil
+		}
+	}
+}
+
+// The admitted operation may finish while quiescing: its mutation pin keeps
+// the barrier waiting. It cannot finish after any original owner was revoked.
+func (s *Server) validateDirectBeginLocked(p cluster.Principal, q request, f *sharedFile, inode uint64, epoch *sessionEpoch, writeEpoch *writePlanEpoch, owner *directBeginOwner) error {
+	if s.closed {
+		return syscall.ESHUTDOWN
+	}
+	v, ok := s.sessions[q.Session]
+	if !ok || v.closing || v.epoch != epoch {
+		return syscall.EBADF
+	}
+	if v.principal != p.ID {
+		return syscall.EACCES
+	}
+	h, ok := s.handles[q.Handle]
+	if !ok || h.principal != p.ID || h.session != q.Session || h.file != f {
+		return syscall.EBADF
+	}
+	if s.files[inode] != f || f.retiring || f.pendingBegin != owner || f.writeEpoch != writeEpoch {
+		return syscall.ESTALE
+	}
+	return nil
+}

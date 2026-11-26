@@ -1,3 +1,5 @@
+2026-11-27 direct.begin：短锁验证/预占pending+cleanup+mutation→释放state，仅持file做snapshot→释放file→持久Acquire/resolve/read grants→按state→TryLock重验原owners与期限→安装lease/推进writeEpoch并原子结束pending→归还mutation。失败/取消/panic清pending并移交精确durable cleanup；客户端取消先返回不等于服务端已取消。其余旧direct/未执行HTTP等待pending时释放state（append冲突仍EAGAIN），HTTP唤醒再Gate/计划校验；已done ACK沿原路径重放。原native Sync/quorum/RF3边界见[报告](../docs/direct-begin-lock-boundary-20261127.md)。
+
 2026-11-27 external commit在pre-drain后：无自动History时开始本地post-commit scope→mapping Modify成功weighted proposal/Apply并mint exact-cut proof→原post-publication Sync消费一次proof或fresh barrier→真实base.Sync→原durable/dirty处理→defer finish撤销。第三native Sync失败继续返回原错误并保留新dirty generation；History完整4读quorum/6native Sync不变。Revoke不取消/等待已准入callback，低层调用方必须维护真实操作寿命。见[报告](../docs/postcommit-quorum-proof-20261127.md)。
 
 2026-11-26 Meta100ms生命周期轮询不应因同代Hashi commit→FSM dispatch backlog关闭Files RPC；严格保活只改变Authority.decorate，实际请求的quorum/Apply锁/native确认路径保持，见[真实负控及产品验证](../docs/hashicorp-dispatch-readiness-20261126.md)。
