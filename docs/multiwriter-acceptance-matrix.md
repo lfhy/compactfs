@@ -1,3 +1,5 @@
+2026-11-27 [同RPC quorum proof](postcommit-quorum-proof-20261127.md)通过root全量、真实weighted/Hashi三Meta三RF3普通与实际race、独立1024项AB审计；原native Sync/第三失败保持。四case c1 −1.85%、c8 +3.78%，不关闭整体/正式性能；最多省一次读quorum的源码/确定性证据不替代生产hit ratio、跨机/掉电或完整rollout。
+
 2026-11-26 [Hashi dispatch生命周期](hashicorp-dispatch-readiness-20261126.md)独立修复通过真实旧代码负控、root完整Go门禁和三Meta三RF3 netns普通/实际race；保留全部quorum/Sync。原file.sync EOF未唯一归因，proof仍parked/AB0，不关闭正式性能、跨机/掉电或生产rollout。
 
 2026-11-26 [709百万报告补审](multiwriter-cap1m-topology-erratum-20261126.md)确认历史权重误报：实际1/1/1、priority100/80/60。原20PASS检查不含此维度，拓扑元数据完整资格撤回；四阶段原数值由97worker复算支持，未重测/未重授其他资格。

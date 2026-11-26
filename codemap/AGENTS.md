@@ -1,3 +1,5 @@
+2026-11-27 地图记录同 external Update→Sync 的 weighted一次 proof、本地可选API、实际native Sync与finish撤销，History/Hashi/changed cut回退和无整体性能收益；源码计数与运行时hit ratio分开，见[报告](../docs/postcommit-quorum-proof-20261127.md)。
+
 2026-11-26 Authority生命周期Ready、底层Hashi dispatch进度与逐次业务quorum/native准入分别描述；同term backlog保活不能画成已完成native Apply。见[证据](../docs/hashicorp-dispatch-readiness-20261126.md)。
 
 2026-11-26 百万报告地图单独索引709拓扑补审，不能把此前三族审计外推全部历史；区分保留性能数值和撤回metadata完整资格。见 [sidecar](../docs/multiwriter-cap1m-topology-erratum-20261126.md)。

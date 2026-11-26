@@ -291,16 +291,21 @@ func (a *Authority) Bootstrap(ctx context.Context, domain string, payload []byte
 }
 
 func (a *Authority) weightedTransact(ctx context.Context, domain string, prepare PrepareFunc, bootstrap bool) (Result, error) {
+	result, _, err := a.weightedTransactWithPostCommitProof(ctx, domain, prepare, bootstrap, false)
+	return result, err
+}
+
+func (a *Authority) weightedTransactWithPostCommitProof(ctx context.Context, domain string, prepare PrepareFunc, bootstrap, mint bool) (Result, *PostCommitProof, error) {
 	if err := a.acquire(ctx); err != nil {
-		return Result{}, err
+		return Result{}, nil, err
 	}
 	defer a.release()
 	if a.migrationFenced() {
-		return Result{}, ErrMigrationFenced
+		return Result{}, nil, ErrMigrationFenced
 	}
 	r, err := a.weightedRuntime()
 	if err != nil {
-		return Result{}, err
+		return Result{}, nil, err
 	}
 	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 	defer stop()
@@ -311,44 +316,48 @@ func (a *Authority) weightedTransact(ctx context.Context, domain string, prepare
 	s := a.transactStatus()
 	r.decorate(&s)
 	if bootstrap && s.Last > 0 {
-		return Result{s.Applied, s.Epoch, s.Incarnation}, nil
+		return Result{s.Applied, s.Epoch, s.Incarnation}, nil, nil
 	}
 	if s.Role != Leader || !s.Ready || !bootstrap && !s.Active {
-		return Result{}, ErrNotLeader
+		return Result{}, nil, ErrNotLeader
 	}
 	a.mu.RLock()
 	apply := a.domains[domain]
 	a.mu.RUnlock()
 	if apply == nil || prepare == nil {
-		return Result{}, errors.New("registered authority domain and prepare function required")
+		return Result{}, nil, errors.New("registered authority domain and prepare function required")
 	}
 	payload, err := prepare(call, s.Last+1)
 	if err != nil {
-		return Result{}, err
+		return Result{}, nil, err
 	}
 	if len(payload) > a.cfg.MaxEntryBytes {
-		return Result{}, errors.New("authority payload exceeds limit")
+		return Result{}, nil, errors.New("authority payload exceeds limit")
 	}
 	e := Entry{Sequence: s.Last + 1, Epoch: s.Epoch, Incarnation: s.Incarnation, Domain: domain, Payload: append([]byte(nil), payload...), Previous: s.HeadHash}
 	e.Hash = entryHash(e)
 	data, err := encodeLegacyCommand(e)
 	if err != nil {
-		return Result{}, err
+		return Result{}, nil, err
 	}
 	proof, err := r.engine.ProposeInTermProof(call, s.Term, data)
 	if err != nil {
 		r.activeTerm.Store(0)
-		return Result{}, errors.Join(ErrIndeterminate, authorityRaftError(err))
+		return Result{}, nil, errors.Join(ErrIndeterminate, authorityRaftError(err))
 	}
 	if !bootstrap {
 		// The proposal proof is captured while the Raft proposal gate and state
 		// mutex are held after local Apply. This preserves the old leader/term/
 		// ready check without taking a second full Status snapshot.
 		if proof.Role != "leader" || !proof.Ready || proof.Term != s.Term || r.activeTerm.Load() != proof.Term {
-			return Result{}, ErrIndeterminate
+			return Result{}, nil, ErrIndeterminate
 		}
 	}
-	return Result{e.Sequence, s.Epoch, s.Incarnation}, nil
+	var postCommit *PostCommitProof
+	if mint && !bootstrap {
+		postCommit = a.newPostCommitProof(ctx, r, e, proof)
+	}
+	return Result{e.Sequence, s.Epoch, s.Incarnation}, postCommit, nil
 }
 
 func (a *Authority) applyWeighted(ctx context.Context, _, _ uint64, payload []byte) error {

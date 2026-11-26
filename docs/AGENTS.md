@@ -1,3 +1,5 @@
+2026-11-27 [post-commit proof](postcommit-quorum-proof-20261127.md)报告须保留 focused fixture/History 失败、原 Hashi race EOF 与独立5027580修复、AB v1/v2零计时准备和v3实际producer绑定；1024检查/624 AB artifacts不代表整体提速，c1观察回退。历史stage RF3列表缺失，不能补写perACK/mapping coverage。
+
 2026-11-26 [Hashi dispatch生命周期修复](hashicorp-dispatch-readiness-20261126.md)必须区分原file.sync EOF、单次诊断create EOF和确定性129barriers旧负控；后采样Ready=true不冒充原瞬间gap。root完整/真实netns普通及实际race通过，proof性能功能仍待重绑。
 
 2026-11-26 [709百万拓扑勘误](multiwriter-cap1m-topology-erratum-20261126.md)独立覆盖108输入/62检查；原20项PASS未校验weight/priority，元数据完整资格撤回，原JSON和旧MD正文不改。复算worker值不是重跑百万workload或重验旧binary/worktree；当前旧worktree与/tmp历史命令不得照抄。

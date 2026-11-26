@@ -42,8 +42,16 @@ func Scope(base Engine, namespaceID string) (Engine, error) {
 		}
 	}
 	scoped := &scopedEngine{base: base, prefix: namespaceScopePrefix(namespaceID), durableCommit: durableCommit}
+	_, postCommit := base.(PostCommitSyncer)
 	if _, ok := base.(CommitAdmissionEngine); ok {
-		return &scopedAdmissionEngine{scopedEngine: scoped}, nil
+		admitted := &scopedAdmissionEngine{scopedEngine: scoped}
+		if postCommit {
+			return &scopedPostCommitAdmissionEngine{scopedAdmissionEngine: admitted}, nil
+		}
+		return admitted, nil
+	}
+	if postCommit {
+		return &scopedPostCommitEngine{scopedEngine: scoped}, nil
 	}
 	return scoped, nil
 }
@@ -83,6 +91,20 @@ func (s *scopedEngine) scopePrefix() []byte { return s.prefix }
 type scopedAdmissionEngine struct{ *scopedEngine }
 
 func (*scopedAdmissionEngine) HonorsCommitAdmission() {}
+
+// These wrappers expose the optional operation-scoped capability only when
+// the borrowed base explicitly implements it. They do not own its lifecycle.
+type scopedPostCommitEngine struct{ *scopedEngine }
+
+func (s *scopedPostCommitEngine) BeginPostCommitSync(ctx context.Context) (context.Context, func()) {
+	return s.base.(PostCommitSyncer).BeginPostCommitSync(ctx)
+}
+
+type scopedPostCommitAdmissionEngine struct{ *scopedAdmissionEngine }
+
+func (s *scopedPostCommitAdmissionEngine) BeginPostCommitSync(ctx context.Context) (context.Context, func()) {
+	return s.base.(PostCommitSyncer).BeginPostCommitSync(ctx)
+}
 
 func (s *scopedEngine) View(ctx context.Context, fn func(ReadTx) error) error {
 	return s.base.View(ctx, func(tx ReadTx) error { return fn(scopedReadTx{tx: tx, prefix: s.prefix}) })

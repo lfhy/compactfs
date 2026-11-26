@@ -1,3 +1,5 @@
+2026-11-27 [post-commit quorum proof](postcommit-quorum-proof-20261127.md)在同external mapping操作复用成功weighted proposal的线性化点，最多省一次读quorum而保留native Sync/错误；History/Hashi/不符cut原路。完整root/实际三Meta三RF3产品普通及race通过，AB3200写0失败、独立1024检查，但c1 −1.85%、c8 +3.78%，未解决整体性能差距，也不关闭正式当前HEAD对比、全局退役、完整rollout、在线RAID故障写、跨物理机/掉电。
+
 2026-11-26 [Hashi dispatch backlog保活](hashicorp-dispatch-readiness-20261126.md)闭合一项正常派发短窗误退役机制：真实旧负控失败，root全量与netns普通/实际race通过，业务quorum/native prefix/Sync保持。原file.sync EOF日志归因仍有限；本步未包含proof性能优化、未产生新吞吐资格。
 
 2026-11-26 [709百万拓扑勘误](multiwriter-cap1m-topology-erratum-20261126.md)：原MD/raw/summary的120/100/80错误，实际三Meta权重1/1/1、priority100/80/60。原20PASS不验证该维度，元数据完整资格撤回；429.873/3559.473/1761.788/72250等历史性能数值保留，未重测或重授跨机/掉电/旧新资格。

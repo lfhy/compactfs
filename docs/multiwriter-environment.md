@@ -1,3 +1,5 @@
+2026-11-27 [post-commit proof](postcommit-quorum-proof-20261127.md)最终绑定5027580+7生产Go、主/产品1368全递归Go-module与718生产输入；disk4隔离、短TMPDIR、CGO0/race1/GOWORKoff。AB三等权Meta priority100/80/60、三RF3 Data、Auth单voter1/100、Gateway；256B raw/fixed1MiB逐次Sync(true)，c1/c8各400每侧2case，GOMAXPROCS2/GOGC200/缓存不清/用户负载保留。仅同宿主loopback诊断，产品netns不冒充跨物理机。
+
 2026-11-26 [Hashi dispatch修复](hashicorp-dispatch-readiness-20261126.md)绑定48f7939+单生产Go改动，1362含全Go和根/嵌套module输入、715生产/module输入；disk4短TMPDIR、CGO0/race1/GOWORKoff，三Meta三RF3 kernel netns普通20.615s/实际race37.020s且清理。单voter回归和baseline诊断另列，不冒充跨机。
 
 2026-11-26 [709百万拓扑勘误](multiwriter-cap1m-topology-erratum-20261126.md)以保留startup argv对应的三Meta文件确认等权1/1/1及优先级100/80/60，不是exec时文件内容签证。原bench worktree已换HEAD，历史/tmp重建示例不作为当前操作方法；本步仅disk4只读元数据补审，没有产品/基准重跑。

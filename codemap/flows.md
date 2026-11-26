@@ -1,3 +1,5 @@
+2026-11-27 external commit在pre-drain后：无自动History时开始本地post-commit scope→mapping Modify成功weighted proposal/Apply并mint exact-cut proof→原post-publication Sync消费一次proof或fresh barrier→真实base.Sync→原durable/dirty处理→defer finish撤销。第三native Sync失败继续返回原错误并保留新dirty generation；History完整4读quorum/6native Sync不变。Revoke不取消/等待已准入callback，低层调用方必须维护真实操作寿命。见[报告](../docs/postcommit-quorum-proof-20261127.md)。
+
 2026-11-26 Meta100ms生命周期轮询不应因同代Hashi commit→FSM dispatch backlog关闭Files RPC；严格保活只改变Authority.decorate，实际请求的quorum/Apply锁/native确认路径保持，见[真实负控及产品验证](../docs/hashicorp-dispatch-readiness-20261126.md)。
 
 2026-11-26 Writer Lease fresh Apply：核stable prefix/hash/limit→序列化owned Entry→Stage借只读payload与域锁/有界delta→同步单Tx(entry+Applied/DomainApplied+Hashi marker)→Publish domain RAM并unlock→Authority RAM。提交后取消仍publish；Tx失败只Discard，Stage失败/提前取消保留原committed Pending，旧路径幂等恢复。其他native域仍原两阶段；见 [WAL-only Apply](../docs/writerlease-wal-atomic-apply-20261126.md)。

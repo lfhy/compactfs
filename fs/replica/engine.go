@@ -65,10 +65,15 @@ func (e *Engine) View(ctx context.Context, fn func(meta.ReadTx) error) error {
 	return e.authority.ViewBarrier(ctx, func(clustermeta.Status) error { return e.base.View(ctx, fn) })
 }
 func (e *Engine) Update(ctx context.Context, fn func(meta.Tx) error) error {
+	scope := e.postCommitUpdate(ctx)
 	if fn == nil {
-		return errors.New("nil metadata transaction")
+		err := errors.New("nil metadata transaction")
+		if scope != nil {
+			scope.complete(nil, err)
+		}
+		return err
 	}
-	_, err := e.authority.Transact(ctx, e.domain, func(ctx context.Context, _ uint64) ([]byte, error) {
+	prepare := func(ctx context.Context, _ uint64) ([]byte, error) {
 		// Transact runs prepare while holding the common authority gate. Check
 		// external ownership here so a revoke cannot interleave between a
 		// successful validation and this metadata proposal.
@@ -78,7 +83,13 @@ func (e *Engine) Update(ctx context.Context, fn func(meta.Tx) error) error {
 			}
 		}
 		return meta.PrepareReplication(ctx, e.base, fn)
-	})
+	}
+	if scope != nil {
+		_, proof, err := e.authority.TransactWithPostCommitProof(ctx, e.domain, prepare)
+		scope.complete(proof, err)
+		return err
+	}
+	_, err := e.authority.Transact(ctx, e.domain, prepare)
 	return err
 }
 
@@ -109,12 +120,16 @@ func (e *Engine) Barrier(ctx context.Context) error {
 	return e.authority.ViewBarrier(ctx, func(clustermeta.Status) error { return nil })
 }
 func (e *Engine) Sync(ctx context.Context) error {
-	return e.authority.ViewBarrier(ctx, func(clustermeta.Status) error {
+	sync := func(clustermeta.Status) error {
 		if syncer, ok := e.base.(meta.Syncer); ok {
 			return syncer.Sync(ctx)
 		}
 		return nil
-	})
+	}
+	if proof := e.takePostCommitProof(ctx); proof != nil {
+		return e.authority.ViewAfterCommit(ctx, proof, sync)
+	}
+	return e.authority.ViewBarrier(ctx, sync)
 }
 
 // Snapshot requires an existing authority barrier. It snapshots base directly
@@ -133,5 +148,6 @@ func (e *Engine) Close() error {
 
 var _ meta.Engine = (*Engine)(nil)
 var _ meta.Syncer = (*Engine)(nil)
+var _ meta.PostCommitSyncer = (*Engine)(nil)
 var _ meta.Barrier = (*Engine)(nil)
 var _ meta.DurableReplicatedCommitter = (*Engine)(nil)

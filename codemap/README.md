@@ -1,3 +1,5 @@
+2026-11-27 [同 RPC post-commit quorum proof](../docs/postcommit-quorum-proof-20261127.md)已接 core/meta/replica/Authority：合格 exact cut 最多省一次读 quorum，真实 Sync 保留。完整 root/产品/race 与独立1024项审计通过，四 case c1 −1.85%、c8 +3.78%，不称整体吞吐改善。
+
 2026-11-26 [Hashi dispatch lifecycle](../docs/hashicorp-dispatch-readiness-20261126.md)修复同已激活leader的正常派发落后触发Meta退役/EOF；Node进度与业务准入保持，root与真实三Meta三RF3 netns普通/实际race通过。原无事件日志EOF不唯一归因，proof优化尚无新性能结论。
 
 2026-11-26 [709百万文件拓扑勘误](../docs/multiwriter-cap1m-topology-erratum-20261126.md)绑定108输入/62检查：三Meta实际等权且priorities100/80/60，原报告误写，20项历史PASS未覆盖此维度；保留原性能数据与JSON。

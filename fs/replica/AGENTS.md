@@ -2,6 +2,13 @@
 
 继承[存储层约定](../AGENTS.md)与[根约定](../../AGENTS.md)。
 
+2026-11-26 `BeginPostCommitSync` 仅供 core 无 history external mapping 的单次 Modify→原 SyncMetadata 使用。
+私有 scope 只接纳一次成功 Update 的 Authority opaque proof，finish/invalid 撤销 issued proof，
+包括 Sync 已取走 proof 而尚在等 Authority gate 的窗口；已通过 gate/apply 锁验证的 native Sync
+不受 Revoke 取消或等待。多 Update、嵌套 Begin、旧 ctx、并发早到 Sync、失败与不支持引擎走原路。
+Sync 始终执行真实 base.Sync 并传播错误；HashiCorp/paired 不 mint proof。旧 public Update/Sync、
+普通 core/exporter 与后续 File.Sync/Close 保持原准入，不能将 durable capability 当作省 Sync 的依据。
+
 - `Engine` 真正实现 `meta.Engine`，将 Update 的确定 edits 提交到共享 `authority.Authority`；构造时注册 Apply、native watermark 和 namespace `SnapshotParticipant`。不保留旧 `meta.ReplicatedEngine` API 或转发。
 - namespace participant 的 Capture 在 `snapshotMu` 内先核对 `SnapshotDomain` 版本/域名及持久 `clustermeta_applied_v1/namespace` marker 精确等于 cut，再输出完整 canonical bbolt interchange，结束后复核 marker；输出有界并拒绝损坏、尾随页或不支持的嵌套 bucket。Restore 不安装、不重开、不覆盖活动 DB：marker 落后 cut 拒绝；marker 等于 cut 时对 payload 与当前引擎重新快照的完整逻辑 bucket/key/value 树做长度帧化 SHA-256 精确比对（fresh install 会重排 bbolt 页面，不能比较原始文件页）；marker 超前 cut 只能由本 Engine 先验证同一 payload、再通过精确 Authority tail Apply 推进的 process-local receipt 放行，不能只凭 marker。receipt 不写 native DB，Authority Start 后的最终 watermark 校验仍是最后边界。
 - 生产启动仍须在打开最终 Authority/native DB 前用 `Authority.InspectLocalSnapshot` 取完整 domain payload，并以 `meta.InstallFreshNamespace` 安装；本 participant 只验证已打开状态，不负责启动顺序或安装。真实 Authority+weighted Raft 测试覆盖 capture cut、规范化安装后的 bbolt/native 重开、snapshot+tail 重启、marker 落后/超前、重复 Restore、坏 identity/payload 以及 Restore 不修改当前 DB。

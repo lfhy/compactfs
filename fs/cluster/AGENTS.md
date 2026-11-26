@@ -1,3 +1,5 @@
+2026-11-27 Authority 可选 TransactWithPostCommitProof/ViewAfterCommit/Revoke 仅复用同操作成功 weighted proposal 的 exact cut；实际 native Sync 必须执行，任何 cut 不符回原 barrier，已知失活/fence 拒绝。proof 不进 wire/session/后台；低层调用方必须实际结束时撤销，见[契约](../../docs/postcommit-quorum-proof-20261127.md)。
+
 2026-11-26 Hashi已激活同term leader因dispatch backlog短窗不得触发Meta退役；Authority限定self/Started/activation/非suspend-poison条件，原Node进度和所有业务准入保持。见[独立修复](../../docs/hashicorp-dispatch-readiness-20261126.md)。
 
 2026-11-26 Authority新增RegisterWALOnly/StageApplyFunc/StagedApply显式注册契约，生产仅writerlease：完整校验的有界delta跨默认同步journal+Applied+Hashi hook事务，提交后Publish，失败Discard；旧pending/abort/replay与native域保留原Apply。无新RPC/日志或卷格式，不是多命令group commit；主树与真实weighted/Hashi产品门禁、A/B见 [记录](../../docs/writerlease-wal-atomic-apply-20261126.md)。

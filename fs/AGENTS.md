@@ -1,3 +1,5 @@
+2026-11-27 external mapping 经 meta.PostCommitSyncer/Scope→replica→Authority 使用同操作一次 proof，core 立即 defer finish；普通 FUSE/Afero/NBD、History 与不支持引擎保持原 Sync。无配置/卷格式变化，见[实现与实测](../docs/postcommit-quorum-proof-20261127.md)。
+
 2026-11-26 Hashi Authority的生命周期Ready与底层dispatch进度分开：仅同已激活leader的严格backlog保活，所有逐次quorum/native准入保持。见[实现与限制](../docs/hashicorp-dispatch-readiness-20261126.md)，不授予提前确认。
 
 2026-11-26 Writer Lease纯RAM域在Authority显式WAL-only注册后合并fresh Apply的journal/applied事务；namespace/placement/Auth原生持久化、核心Sync及三种export复用关系保持。新增本地FSM接线无存储选项或卷格式。见 [实现](../docs/writerlease-wal-atomic-apply-20261126.md)。

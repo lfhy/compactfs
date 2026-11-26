@@ -169,6 +169,17 @@ func (f *File) commitExternal(ctx context.Context, size int64, patches []Externa
 	if err := fs.quota.Set(f.h.inode, size); err != nil {
 		return meta.Entry{}, err
 	}
+	// Borrow the mapping proposal only for its original post-publication
+	// native Sync. History has its own Update/Sync pairs and keeps its whole
+	// original path. This scope cannot authorize a later File.Sync or Close,
+	// another RPC, or an ordinary exporter write.
+	if fs.history == nil {
+		if scoped, ok := fs.namespace.Store().Engine.(meta.PostCommitSyncer); ok {
+			var finish func()
+			ctx, finish = scoped.BeginPostCommitSync(ctx)
+			defer finish()
+		}
+	}
 	publish := func() error {
 		_, err := fs.namespace.Modify(ctx, f.h.inode, func(e *meta.Entry) error {
 			if !expires.IsZero() && !time.Now().Before(expires) {

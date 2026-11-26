@@ -1,3 +1,5 @@
+2026-11-27 proof本步单独commit后，继续真实性能诊断和修复：现有profile wrapper默认readiness抓heap/alloc/goroutine且stock smoke是64KiB，不能冒充256B热写profile；先绑定新clean HEAD/预建server+SDK，用disk4隔离同负载256B c1/c8在实际write stage抓CPU/alloc delta/等待和I/O，定位五application proposals剩余串行成本。不得靠关Sync、降低RF3/quorum或未知mutation replay提速。正式当前HEAD旧新、真正groupcommit/全局dirty owner退役/完整rollout/在线RAID故障写/跨物理机掉电仍分别open。
+
 2026-11-26 本步Hashi生命周期fix独立commit后，恢复0bhljis1 proof 7prodGo+3tests，Authority AGENTS按段合并保留新fix，禁止用旧snapshot覆盖新说明；root完整Go/真实weighted+Hashi普通/实际race重绑，AB另开v2双方clean基线均含本fix及节点/WAL修复。v1 plan/base/candidate仅准备0build0timed、失败产品原件保留；只有全部验证和独立审计完成后再提交proof。见docs/hashicorp-dispatch-readiness-20261126.md。
 
 2026-11-26 继续当前post-commit proof独立实现：/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/source，base1d92528；review_generation_binding统筹core/meta/replica/scoped，子agent负责Authority opaque proof和跨层负控。只在同direct commit RPC已成功真实proposal+nativeApply后复用quorum线性化点，仍真实base.Sync/第三Sync故障；旧scope跨RPC、完整Raft未决tail、新命令/fence/换代/取消/ErrIndeterminate严格拒绝或原fresh路径，Hashi未证明时原路。先确定性normal/race，再freeze与root整合/完整Go/真实产品/预声明AB，不能copy/cherry-pick半成品。百万metadata勘误本步已闭合。

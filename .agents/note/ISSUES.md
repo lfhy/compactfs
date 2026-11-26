@@ -1,3 +1,5 @@
+2026-11-27 性能仍未闭合：同RPC proof机械减少至多一次读quorum，但真实四case c1 −1.85%、c8 +3.78%，只有2样本/variant，不证明整体或稳定收益/生产命中率。原Hashi race file.sync EOF仍缺唯一归因（独立5027580已修已证dispatch机制）；History全部原路。stage RF3只保留producer计数/方法，最终19200对象独立复核不能升格perACK/mapping coverage。根完整/实际weighted和Hashi普通及race通过只关闭本步范围；下一步热写profile、正式性能差距与其他全局/物理验收保持open。
+
 2026-11-26 同代Hashi dispatch backlog误退役机制已有真实129barriers负控、最小修复与三Meta三RF3 netns普通/实际race验证；不把原无retirement日志的file.sync EOF唯一归因，单次诊断另在create捕获同term/activation Readyfalse退役。proof仍parked未提交且AB0；正式吞吐差距、真正groupcommit、全局dirty退役、完整rollout、在线RAID/EC故障写与跨物理机/掉电仍open。见docs/hashicorp-dispatch-readiness-20261126.md。
 
 2026-11-26 709百万权重误报的独立sidecar已闭合，原始20PASS和性能数据保持，元数据完整资格按warning撤回；配置路径不是exec当刻签证，未重验旧worktree/binary/sidecar。当前性能仍open：1d92528小矩阵没有整体收益；新post-commit proof隔离实现尚无PASS/性能结论，不能用纯Status证明远端没有新leader，必须依赖同RPC内成功quorum proposal且保留真实Sync。原403无AuthCode、真正groupcommit/全局dirty退役/rollout/在线RAID/物理资格仍open。

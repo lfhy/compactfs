@@ -1,0 +1,503 @@
+{
+  "format": "compactfs-postcommit-quorum-proof-20261127-v1",
+  "status": "scoped_feature_verified_no_overall_throughput_gain",
+  "base_revision": "5027580ee2857aa39f9650410de9fb7e79e4893f",
+  "production_patch_sha256": "d968d64bc8269440589616b58ac1aa8b1b1a22cdd8f693fd8de4c35894f77008",
+  "source": {
+    "all_recursive_Go_and_module_inputs": 1368,
+    "production_recursive_Go_and_module_inputs": 718,
+    "canonical_counts_exclude_two_nested_module_files": {
+      "all": 1366,
+      "production": 716
+    },
+    "root_and_product_all_inputs_equal": true,
+    "AB_candidate_production_inputs_equal": true,
+    "proof_Go_files": {
+      "fs/cluster/authority/post_commit_proof.go": "a3ebb9ce835bb74408a235b41a457b2ff039da7fc0accd9df99c10de84f95029",
+      "fs/cluster/authority/post_commit_proof_test.go": "382c45595ff5243f64ca0e2e00f49bab07e6434924ca6e8e804b0107029df7ca",
+      "fs/cluster/authority/weighted_authority.go": "4e0f273d4dcb43565fac1801b6bc3b9052b736f6cfb3be3d97c9a4c6aeded78e",
+      "fs/core/external.go": "8e30a4c1beb985d84e0e43fe4fcdfdee59435893f08e762738c3351afd6647d3",
+      "fs/meta/post_commit_sync.go": "303bcc19587803d9c1825f6d4ff02bff7028aff01abbb75e26a94b5d679f7129",
+      "fs/meta/post_commit_sync_test.go": "6e79c5a67f202fd7c1abcdbb8e16347bb8196a0976677174bc3c990d12795aae",
+      "fs/meta/scope.go": "00c51f25174db7cb5bfdb7cede8bc24d0b0459bde79859320ed5a88618ce9d13",
+      "fs/replica/engine.go": "4c36696e12644d8cef1c26b0bf48d0de42d48811c18bcd1c501bae9fdcb25d24",
+      "fs/replica/post_commit_sync.go": "fbd8e63612910d66ca55cf92a7e8ff01d7a85bf4918852892d5a687e7a7504f7",
+      "fs/replica/post_commit_sync_test.go": "267b87b2093b08ef55dd5ee9bc9219e3afeb6e48aadcb805a3bec963d5baccf8"
+    },
+    "old_third_sync_test_sha256": "ea9cd2821b0d737c33b2716eae835432a8310d781288e9fe0a457089fcf5b0f8",
+    "old_tests_unchanged": true
+  },
+  "new_local_interfaces": [
+    "authority.TransactWithPostCommitProof",
+    "authority.ViewAfterCommit",
+    "authority.PostCommitProof.Revoke",
+    "meta.PostCommitSyncer.BeginPostCommitSync"
+  ],
+  "wire_format_config_or_dependency_changed": false,
+  "scope": "same synchronous external mapping Update and original Sync, weighted eligible exact cut, automatic History excluded; no proof stored in wire/session/background/persistent state",
+  "boundaries": {
+    "native_Sync_and_errors_retained": true,
+    "proposal_quorum_and_RF3_retained": true,
+    "changed_or_unproven_cut_uses_fresh_ViewBarrier": true,
+    "fenced_closed_inactive_fail_closed": true,
+    "finish_revokes_taken_proof_waiting_for_gate": true,
+    "Revoke_cancels_or_joins_already_admitted_native_Sync": false,
+    "trusted_low_level_caller_must_defer_Revoke_at_actual_operation_end": true,
+    "runtime_hit_ratio_measured": false
+  },
+  "focused_gates_on_original_base_1d92528": {
+    "focused-normal-1": {
+      "exit_code": 1,
+      "wall_seconds": 21.41042709350586,
+      "source_unchanged": true,
+      "log_sha256": "817650b3a9a49b2bcf911dcc54c403006e99fcc761a128abf935f30cffbfd525",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/tests/focused-normal-1.log",
+      "report": {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/tests/focused-normal-1.json",
+        "bytes": 301841,
+        "sha256": "5b056301e583479a5627ae52368277c454f320c46e5ed02a689af88d4eba7ab8"
+      }
+    },
+    "focused-normal-2": {
+      "exit_code": 0,
+      "wall_seconds": 13.302592277526855,
+      "source_unchanged": true,
+      "log_sha256": "a8c1d445d77acd3852e8c92c78239d994baa19d6c43b4215a853f88698a09354",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/tests/focused-normal-2.log",
+      "report": {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/tests/focused-normal-2.json",
+        "bytes": 301842,
+        "sha256": "cc1b6328b8e7be937d4fab83f6afeec56ce9d14b503936d53171f0f167614e60"
+      }
+    },
+    "focused-normal-3": {
+      "exit_code": 1,
+      "wall_seconds": 11.667601585388184,
+      "source_unchanged": true,
+      "log_sha256": "da54af56b3d0882fc027025690706e4c010d1c45e155f2728788cf3a58074797",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/tests/focused-normal-3.log",
+      "report": {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/tests/focused-normal-3.json",
+        "bytes": 301842,
+        "sha256": "39bdf398fae8660780984ef57a888241485f3552846e763e7a0f1f9c01d83052"
+      }
+    },
+    "focused-normal-4": {
+      "exit_code": 0,
+      "wall_seconds": 11.355151653289795,
+      "source_unchanged": true,
+      "log_sha256": "913c3a144c03fee026a76a3552e2d5eeab5ae8e176d540e121a479b8aec4d46d",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/tests/focused-normal-4.log",
+      "report": {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/tests/focused-normal-4.json",
+        "bytes": 301842,
+        "sha256": "5b9bcc5478f32c6f5f29b74455e4aeef4f7b47c6f9bd03703c45844ab8d13891"
+      }
+    },
+    "focused-race-1": {
+      "exit_code": 0,
+      "wall_seconds": 44.11117911338806,
+      "source_unchanged": true,
+      "log_sha256": "cdc8c8cf66a1e1100d41507fc9a8031fa891eb380cc73500117e82275391382b",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/tests/focused-race-1.log",
+      "report": {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/tests/focused-race-1.json",
+        "bytes": 301850,
+        "sha256": "42d68388d1d8c58816fc495ecff94c8c86fe2e78d215c6f2fbd70f88c018a23d"
+      }
+    },
+    "negative-restored-positive": {
+      "exit_code": 0,
+      "wall_seconds": 2.738960027694702,
+      "source_unchanged": true,
+      "log_sha256": "14e9499b7e4058b96cdd0a8ee3fbb97b6870c9885757422d953e8c47da42ed8d",
+      "log": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/tests/negative-restored-positive.log",
+      "report": {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/tests/negative-restored-positive.json",
+        "bytes": 301865,
+        "sha256": "3847e08aaac2f2f73bcad4aeadbb5ecf8071d0dd8bd928df21d9ab7443284fb0"
+      }
+    }
+  },
+  "negative_controls": [
+    {
+      "label": "mint-disabled",
+      "target": "^TestPostCommitSyncOmitsOneAuthenticatedReadRoundAndKeepsNativeSync$",
+      "mutation": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/negative/mint-disabled.patch",
+      "mutation_sha256": "1d4e62694ec7e16ef022270b59c4192c102bc1d7fcff717d416f4647bcb0e58d",
+      "precise_expected_failure_observed": true,
+      "expected_assertion": "fresh authenticated empty-Append read rounds=1 want=0",
+      "exit_code": 1,
+      "source_unchanged_during_test": true,
+      "report": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/tests/negative-mint-disabled.json"
+    },
+    {
+      "label": "finish-revoke-disabled",
+      "target": "^TestPostCommitSyncFinishRevokesTakenProofWaitingForAuthorityGate$",
+      "mutation": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/negative/finish-revoke-disabled.patch",
+      "mutation_sha256": "4087ee4db1c0958f1c8b000ec66f224f0c352f5c995f7508e0e464193cd240c8",
+      "precise_expected_failure_observed": true,
+      "expected_assertion": "revoked taken-proof read rounds=0 want=1",
+      "exit_code": 1,
+      "source_unchanged_during_test": true,
+      "report": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/tests/negative-finish-revoke-disabled.json"
+    }
+  ],
+  "root_gates_after_5027580": {
+    "format": "compactfs-postcommit-proof-root-gates-v2-final-v1",
+    "status": "pass",
+    "base_revision": "5027580ee2857aa39f9650410de9fb7e79e4893f",
+    "all_recursive_Go_and_module_inputs": 1368,
+    "full_ok_package_count": 54,
+    "full_cached_package_count": 43,
+    "results": {
+      "affected": {
+        "argv": [
+          "go",
+          "test",
+          "./fs/cluster/authority",
+          "./fs/replica",
+          "./fs/meta",
+          "./fs/core",
+          "-count=1"
+        ],
+        "exit": 0,
+        "elapsed_seconds": 45.758307456970215,
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "source_unchanged": true,
+        "log_sha256": "0e316642db1935a0cbb07ae049f9501a83d3a1b744af09f374346acb0c83b8bb",
+        "report": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/rebased-v2/root-gates/affected.json",
+        "report_sha256": "c4cd268b81a79bf421995f31a27d443b480803f4b1b183435fc7e16fff4b96c3"
+      },
+      "full": {
+        "argv": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "exit": 0,
+        "elapsed_seconds": 46.76246428489685,
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "source_unchanged": true,
+        "log_sha256": "1db9f1d3b89807da01d02876b7b8c8b1a84722c1244d93dae07bdf968930a560",
+        "report": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/rebased-v2/root-gates/full.json",
+        "report_sha256": "7ec04b21eea67a341fe0283bcf715fe8675cb9611f018f9bf54c91d846ff7653"
+      },
+      "race": {
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "./fs/cluster/authority",
+          "./fs/cluster/writerlease",
+          "./fs/cluster/files",
+          "./fs/cluster/placement",
+          "./fs/replica",
+          "./fs/core",
+          "./cmd/server",
+          "-count=1"
+        ],
+        "exit": 0,
+        "elapsed_seconds": 62.66992497444153,
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "source_unchanged": true,
+        "log_sha256": "c9f7a22c0f12ded54dbdf4ca001f7df4b7714a73f8b5ed2053e0344cce839dcd",
+        "report": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/rebased-v2/root-gates/race.json",
+        "report_sha256": "d96c53e68e98fbede1dae45452e346ddd7690d10e4beb085c0aceeaee3340843"
+      },
+      "vet": {
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "exit": 0,
+        "elapsed_seconds": 1.2331006526947021,
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "source_unchanged": true,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "report": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/rebased-v2/root-gates/vet.json",
+        "report_sha256": "b4050cfeefd2c5e2018659874b91eb0b1dcec4f2a4f37e02dde261ad98c97d38"
+      },
+      "build": {
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "exit": 0,
+        "elapsed_seconds": 3.405245304107666,
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "source_unchanged": true,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "report": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/rebased-v2/root-gates/build.json",
+        "report_sha256": "5cd015b0ba0524874c9aff7e30534639e34bf40586aa37680f0dacef31f9283d"
+      }
+    }
+  },
+  "product_gates_after_5027580": {
+    "manifest": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/product-gates-v2/final-manifest.json",
+      "bytes": 133191,
+      "sha256": "74d8fa66a74d8eba8325c44abf8cc86bfd64e66c66b5b684e9ae2fb247861e8f"
+    },
+    "results": [
+      {
+        "label": "build-pure",
+        "exit": 0,
+        "driver_log_sha256": "7ee7da66778563a9fc95fbf5cdd1621efc1c3ff800d5fba3109a7d3998a01780",
+        "elapsed_seconds": 1.299820899963379,
+        "source_unchanged": true,
+        "result_sha256": "a62ad702eb69cec780984e81727da17b8c56abea9f4fcb6f17ea5f3a1bfdd65b"
+      },
+      {
+        "label": "build-race",
+        "exit": 0,
+        "driver_log_sha256": "f30dae4954fc109f883a5e421e57990bd46bb0db787a0a3d045e7edbce01beab",
+        "elapsed_seconds": 7.909240245819092,
+        "source_unchanged": true,
+        "result_sha256": "e88738a58626b995b812354c5880ac1c8be16ce47b6f3744e1843257c69c49a6"
+      },
+      {
+        "label": "weighted-normal",
+        "exit": 0,
+        "driver_log_sha256": "1c59535bdaef41e0b12c7d6e348a8223d323c50259798d196faf1e284b44b785",
+        "elapsed_seconds": 13.772534608840942,
+        "cleanup_ok": true,
+        "source_unchanged": true,
+        "all_product_reports_success": true,
+        "result_sha256": "2d78b4eab3386896915a738b58ef5c340669c680fb2ad35bd9995fcf4d03c6bc"
+      },
+      {
+        "label": "weighted-race",
+        "exit": 0,
+        "driver_log_sha256": "68f9e8284c791cec37dba019f6381185e7cefeafb62892318143c1ef69e27604",
+        "elapsed_seconds": 38.644153356552124,
+        "cleanup_ok": true,
+        "source_unchanged": true,
+        "all_product_reports_success": true,
+        "result_sha256": "b33ef6d97a6d1fefddf588f1d3e821d23a1af04613a1b649203c4c145ba50911"
+      },
+      {
+        "label": "hashicorp-normal",
+        "exit": 0,
+        "driver_log_sha256": "82c17cd2a7c61700914de31f2086789c68dc63bc2b0d6c01e74549f13fd2ef20",
+        "elapsed_seconds": 20.795785665512085,
+        "cleanup_ok": true,
+        "source_unchanged": true,
+        "target_test_passed": true,
+        "result_sha256": "9a72e3955988c82bcceac53c3452669257dfddfe3d3436af3ddd211787962d4f"
+      },
+      {
+        "label": "hashicorp-race",
+        "exit": 0,
+        "driver_log_sha256": "8b58f6ca182bdbfdbbb0f2eab4ce979c620c41d5fd0dc4127700aa0419c9a94e",
+        "elapsed_seconds": 29.824182510375977,
+        "cleanup_ok": true,
+        "source_unchanged": true,
+        "target_test_passed": true,
+        "result_sha256": "e8969f528e7a323b1510498cd4542d7cde897ce01cb337dba173bb47b60b4864"
+      }
+    ],
+    "all_411_artifact_hashes_independently_verified": true,
+    "pure_binary_sha256": "d4a7b25147576778ca3a8d0efd8fcb4ec20aff8d7b84f8ce63a544e20cb8294e",
+    "race_binary_sha256": "14fd1f5e43835679871ccd8d3c09d8aa39692cea83a77cdfef9c697e20ad59a7",
+    "source_unchanged_and_cleanup": true
+  },
+  "AB": {
+    "plan": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/ab-v3/plan.json",
+      "bytes": 3685,
+      "sha256": "419949bec2c96ec6d48702d937ed94cd537d2a99a6071813f70278cbe9b80ca9"
+    },
+    "audit": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/ab-v3/independent-audit.json",
+      "bytes": 404233,
+      "sha256": "131f5603cd7a5dc2757de6621c21e3ddd910b352fd76080a1dcd0ffb9fc959df"
+    },
+    "audit_status": "PASS",
+    "check_count": 1024,
+    "artifact_count": 624,
+    "all_artifact_hashes_independently_verified": true,
+    "comparison": {
+      "c1": {
+        "base": {
+          "global_measurement_seconds": 3.841050557,
+          "ops_per_second": 104.15350000000001,
+          "p50_us": 9311.5,
+          "p95_us": 10802.0,
+          "p99_us": 11238.0,
+          "samples": [
+            {
+              "global_measurement_seconds": 3.794483964,
+              "ops_per_second": 105.416,
+              "p50_us": 9219,
+              "p95_us": 10802,
+              "p99_us": 11238,
+              "wall_seconds": 3.818485
+            },
+            {
+              "global_measurement_seconds": 3.88761715,
+              "ops_per_second": 102.891,
+              "p50_us": 9404,
+              "p95_us": 10802,
+              "p99_us": 11238,
+              "wall_seconds": 3.91816
+            }
+          ],
+          "wall_seconds": 3.8683224999999997
+        },
+        "candidate": {
+          "global_measurement_seconds": 3.91303333,
+          "ops_per_second": 102.2235,
+          "p50_us": 9592.0,
+          "p95_us": 10910.0,
+          "p99_us": 11577.5,
+          "samples": [
+            {
+              "global_measurement_seconds": 3.927638664,
+              "ops_per_second": 101.842,
+              "p50_us": 9592,
+              "p95_us": 10802,
+              "p99_us": 11692,
+              "wall_seconds": 3.968109
+            },
+            {
+              "global_measurement_seconds": 3.898427996,
+              "ops_per_second": 102.605,
+              "p50_us": 9592,
+              "p95_us": 11018,
+              "p99_us": 11463,
+              "wall_seconds": 3.918409
+            }
+          ],
+          "wall_seconds": 3.9432590000000003
+        },
+        "median_rate_change_percent": -1.8530342235258623
+      },
+      "c8": {
+        "base": {
+          "global_measurement_seconds": 3.197772582,
+          "ops_per_second": 125.10849999999999,
+          "p50_us": 57014.0,
+          "p95_us": 75214.0,
+          "p99_us": 82260.5,
+          "samples": [
+            {
+              "global_measurement_seconds": 3.155608382,
+              "ops_per_second": 126.758,
+              "p50_us": 55885,
+              "p95_us": 75214,
+              "p99_us": 84703,
+              "wall_seconds": 3.164445
+            },
+            {
+              "global_measurement_seconds": 3.239936782,
+              "ops_per_second": 123.459,
+              "p50_us": 58143,
+              "p95_us": 75214,
+              "p99_us": 79818,
+              "wall_seconds": 3.26807
+            }
+          ],
+          "wall_seconds": 3.2162575
+        },
+        "candidate": {
+          "global_measurement_seconds": 3.081796381,
+          "ops_per_second": 129.838,
+          "p50_us": 54832.5,
+          "p95_us": 69500.0,
+          "p99_us": 78268.5,
+          "samples": [
+            {
+              "global_measurement_seconds": 3.025422125,
+              "ops_per_second": 132.213,
+              "p50_us": 52662,
+              "p95_us": 68124,
+              "p99_us": 76719,
+              "wall_seconds": 3.031129
+            },
+            {
+              "global_measurement_seconds": 3.138170637,
+              "ops_per_second": 127.463,
+              "p50_us": 57003,
+              "p95_us": 70876,
+              "p99_us": 79818,
+              "wall_seconds": 3.148979
+            }
+          ],
+          "wall_seconds": 3.0900540000000003
+        },
+        "median_rate_change_percent": 3.7803186833828217
+      }
+    },
+    "totals": {
+      "all_stage_records": 6656,
+      "complete_write_readbacks": 104,
+      "final_physical_rf3_files": 19200,
+      "measured_operations": 3200,
+      "setup_only_operations": 3456
+    },
+    "source": {
+      "base": {
+        "all_Go_and_module_input_count": 1362,
+        "binary_sha256": "5e5bfa1f57e9be9aac49018b764041eb07332e3326be5db3752553ed8d2316fc",
+        "build_info_sha256": "fa493e010512f96f379e3b7d56b94d5f71ce3e0db3d975560a4d1bed5bad5c32",
+        "current_all_inputs_equal_before_and_after": true,
+        "producer_sha256": "2130215d34a1a9be85f36530f5881ba2034190284313e36c7e230e32ea6c1221",
+        "production_and_module_input_count": 715,
+        "source_root": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/ab-v3/base-src"
+      },
+      "candidate": {
+        "all_Go_and_module_input_count": 1365,
+        "binary_sha256": "d4a7b25147576778ca3a8d0efd8fcb4ec20aff8d7b84f8ce63a544e20cb8294e",
+        "build_info_sha256": "250ad5988f0980deba121a8dc16c01b29359d8e96b200136ca5dd6e28d59182d",
+        "current_all_inputs_equal_before_and_after": true,
+        "producer_sha256": "2130215d34a1a9be85f36530f5881ba2034190284313e36c7e230e32ea6c1221",
+        "production_and_module_input_count": 718,
+        "source_root": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/ab-v3/candidate-src"
+      }
+    },
+    "qualification": "same-host loopback diagnostic only; no overall throughput gain established",
+    "limitations": [
+      "Same shared host loopback, page cache retained, two samples per variant; diagnostic only, no stable or overall throughput gain, formal old/current, cross-host or power-loss qualification.",
+      "Rates use union of actual worker timed intervals; total case startup/build/cleanup wall is never the throughput denominator. Rounded wall/rate consistency uses intersecting 6-decimal/3-decimal intervals; histogram percentiles are bucket upper bounds.",
+      "SDK source and ELF bound per variant; common original SDK build flags are reconstructed from bound producer source, not an independent subprocess transcript.",
+      "Worker write checksums independently match deterministic generated payload across all operations; 104 full readbacks remain the bound helper verified counters and error checks, not a new per-operation receipt proof.",
+      "RF3 producer performs per-stage new-path set and byte comparison, but checkpoint records retain label/count/method only; independent reread verifies final 1600 paths per Data backend and all common bytes, not historical per-stage path lists, per-success mapping coverage or API receipt durability. Raw RF3 status and false coverage/receipt flags are retained.",
+      "Physical object peaks are checkpoint samples and distinct from logical records; host network counters include unrelated traffic.",
+      "Authority proof only optimizes weighted eligible no-History exact cut; Hashi, History, changed cuts, revoked or reused scopes retain original path; this AB alone does not measure fast-path hits/read quorum counts."
+    ]
+  },
+  "retained_failures_and_preparations": [
+    "focused-normal-1 fixture compile/name collision and higher-term fixture voting watermark corrected",
+    "focused-normal-3 History native Sync count observed six; automatic History fully excluded, original four read rounds and six native Sync retained",
+    "product-gates-v1 Hashi race file.sync EOF during paused-writer baseline setup Sync, before later pause/isolation; exact original event not uniquely attributed; independent 5027580 lifecycle fix included on both AB sides",
+    "ab-v1 zero build/zero timed stopped for product failure",
+    "ab-v2 zero build/zero timed producer guard preflight rejected missing imported Python producer hash",
+    "ab-v3 retains same matrix/workload/order, stronger actual producer binding before builds and each case"
+  ],
+  "evidence_index": {
+    "path": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/final-evidence-index.json",
+    "bytes": 9816,
+    "sha256": "9f99d9d39cb39966d1c85e17316d8c77260a130607a01adb402474861d1e82c5"
+  },
+  "scope_limitations": [
+    "overall throughput improvement",
+    "formal old/current performance qualification",
+    "cross-physical-host",
+    "physical power-loss",
+    "production rollout completion",
+    "true multi-command group commit",
+    "global dirty owner retirement",
+    "all RAID/EC online fault writes"
+  ]
+}

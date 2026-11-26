@@ -1,3 +1,5 @@
+2026-11-27 [同 RPC post-commit quorum proof](docs/postcommit-quorum-proof-20261127.md)仅在 weighted external mapping 的同一 Update→Sync exact cut 内省至多一次读 quorum，native Sync/错误与 proposal quorum/RF3 保留；History/Hashi/changed cut 原路。真实门禁/独立审计通过但四 case 无整体收益（c1 −1.85%、c8 +3.78%）；主要性能差距仍待 profile/修复。
+
 2026-11-26 HashiCorp Authority仅对已激活同term/self leader的真实commit→FSM dispatch backlog保留生命周期Ready；底层Node进度、初始激活、VerifyLeader/ReadBarrier/native prefix/Sync不变。禁止把生命周期Status当quorum或持久化证明，见[回归与真实产品门禁](docs/hashicorp-dispatch-readiness-20261126.md)。
 
 2026-11-26 历史基准拓扑勘误采用独立sidecar：原raw/summary/worker/审计JSON保持字节，旧MD只前置警示；区分原PASS检查范围、配置路径绑定与exec内容签证，不因数值复算重授源码/掉电资格。见 [1M补审](docs/multiwriter-cap1m-topology-erratum-20261126.md)。
