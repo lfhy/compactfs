@@ -1,3 +1,5 @@
+2026-11-27 性能修复仍未完成。[通知式Files状态锁候选](files-state-wakeup-screen-20261127.md)已通过完整正确性门禁，但三对c1−2.157%/c8−1.124%未达预声明采纳条件，已撤回，不叠加成整体提速。W新增真实热写等待诊断严格窗口/独立payload及RF3核对通过；长publish状态锁、正式旧新差距、真正groupcommit和既有外部资格仍open。
+
 2026-11-27 [direct.begin锁边界](direct-begin-lock-boundary-20261127.md)增加本机pending所有权与锁外Acquire/签票，原lease/native CAS/Sync/quorum/RF3保持，无新公开接口/配置/卷格式。完整root/实际产品普通及race/1553检查通过；4800写0失败但c1−0.805%、c8+0.454%，不宣称整体提速或完成Multi-Writer全验收。剩余性能、全局退役、完整rollout、在线RAID及物理资格继续OPEN。
 
 2026-11-27 [RPC loop HMAC](rpc-frame-authenticator-20261127.md)仅改善稳态分配，无新公开接口/格式，原认证及quorum/Sync/RF3保持；完整门禁与实际产品普通/race、1540检查通过。三对写4800成功0失败，c1 +2.10%、c8 −1.71%，主要性能差距/真正groupcommit/全局退役/完整rollout/在线RAID与物理资格未完成。

@@ -1,3 +1,5 @@
+2026-11-27 [状态锁筛选](files-state-wakeup-screen-20261127.md)及W等待诊断仅用disk4隔离路径，真实3Meta等权priority100/80/60、1Auth、3RF3Data、Gateway，同宿主loopback，256B raw每次Sync(true)，GOMAXPROCS2/GOGC200；无/data1操作/缓存drop/用户服务停止。候选未采纳，临时产品普通/实际race资格不外推生产吞吐或跨物理机/掉电。
+
 2026-11-27 [direct.begin](direct-begin-lock-boundary-20261127.md)证据位于disk4 cpfs-direct-begin-lock-20261127.kism5kux；CGO0/GOWORKoff、race CGO1，1376/720递归Go-module输入稳定。实际weighted与Hashi三Meta三RF3普通/实际race清理通过；AB为同宿主loopback/保留用户负载与缓存、GOMAXPROCS2/GOGC200、3对400c1/c8。c1−0.805%、c8+0.454%无整体收益；未触碰/data1或另一worktree，不作物理资格。
 
 2026-11-27 RPC最终对照基线5267369，disk4 p15owhqb/ab-v2三对fresh3Meta1/1/1(priority100/80/60)+单Auth1/100+3RF3Data+Gateway，400c1再400c8/256Braw/最大1MiBchunk/逐Sync(true)。GOMAXPROCS2/GOGC200/CGO0/GOWORKoff，未清缓存、保留宿主负载且worker窗口无其他taskGo/test/product。micro为默认GOMAXPROCS96，产品race实际CGO1；范围见[报告](rpc-frame-authenticator-20261127.md)。

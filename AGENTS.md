@@ -1,3 +1,5 @@
+2026-11-27 Files状态锁通知唤醒候选经真实3对A/B未满足预声明采纳条件，已完整撤回；主树仍sync.Mutex+1ms可取消轮询。候选正确性/产品资格PASS不称提速，c1/c8中位观察−2.16%/−1.12%，详见[未采纳筛选](docs/files-state-wakeup-screen-20261127.md)。本次Multi-Writer数据只在disk2/disk4隔离目录，不写/data1；继续独立拆publish_commit长状态锁，不能直接Unlock借用可被drop的Prepared。
+
 2026-11-27 [direct.begin锁边界](docs/direct-begin-lock-boundary-20261127.md)：pending只拥有本机in-flight资源，真实Lease/CAS/Sync/quorum/RF3保持；snapshot仅持文件锁，Acquire/签票锁外，最终按state→file TryLock重验。旧direct/未执行HTTP等待pending时放开state；成功安装才推进writeEpoch，取消结果须以服务端观察为准。
 
 2026-11-27 [RPC loop HMAC](docs/rpc-frame-authenticator-20261127.md)按连接方向独占复用有界state，完整输入≤64KiB scratch、大输入streaming；每帧MAC/身份/seq/expiry及quorum/Sync/RF3保持。真实三对诊断c1 +2.10%、c8 −1.71%，只有分配下降证据，不称整体吞吐改善；后续direct.begin状态锁拆分须保留in-flight所有权和持久Lease。

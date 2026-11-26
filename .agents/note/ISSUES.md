@@ -1,3 +1,5 @@
+2026-11-27 通知唤醒不是当前吞吐修复：三对c1/c8中位−2.157%/−1.124%，预声明c8≥5%未达，候选已撤回。W c8 lockContext16.26283s/Authority.acquire13.95109s为重叠累计，不能当原9ms写入或正式约24.5倍差距的因果份额。current长publish/append与Authority串行成本仍open；P owner接线尚未验收。真正groupcommit、全局dirty退役、完整rollout、RAID在线写、跨物理机/掉电继续open。见[完整失败筛选](../../docs/files-state-wakeup-screen-20261127.md)。
+
 2026-11-27 [direct.begin](../../docs/direct-begin-lock-boundary-20261127.md)已修namespace等待远端Acquire/签票的响应阻塞，原路由负控精确失败；完整门禁/实际产品/race通过。但4800写诊断c1中位111.419→110.522(−0.805%)、c8 136.452→137.072(+0.454%)，没有整体/稳定收益，正式旧/current主要差距仍OPEN。publish_commit/append长路径、真正groupcommit、generic/HTTP/background dirty owner退役、完整生产Hashi/native WAL rollout、RAID在线故障重建写及跨物理机/掉电未完成。
 
 2026-11-27 RPC per-loop HMAC只有低分配确定收益，三对真实写c1 +2.10%、c8 −1.71%无整体/稳定吞吐结论；Q/T profile12项9strict contained、c8前导最大6.278ms和trace首调用早0.295ms，严格窗口INCOMPLETE。ReadInode是bbolt页解析，实际body256B不补齐1MiB；未证正常路径O(total files)扫描或固定heartbeat等待。现存direct fallback持s.mu→f.mu跨Acquire/Publish/Commit/Sync使同namespace c8串行，尚无wall占比，不足以解释全部c1旧新差距；下一步先拆begin且保留provisional ownership/quiesce/persistLease，proof不放宽。主要性能/真正groupcommit/全局dirty/完整rollout/在线RAID/物理资格继续open。

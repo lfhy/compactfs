@@ -1,3 +1,5 @@
+2026-11-27 [Files状态锁筛选](../../docs/files-state-wakeup-screen-20261127.md)三对无吞吐收益，候选已撤回；没有新增分布式接口、wire/依赖或格式。current仍原状态锁/原事务，后续短锁化必须防dropLease提前ReleasePrepared与cleanup预算丢失，不能用本机owner替代native Lease/Fencing。
+
 2026-11-27 files direct.begin短锁预占有界pending/cleanup/mutation，snapshot后释放file，持久Acquire与签票不持namespace/file锁；最终复核原session epoch、handle/file/cache、pending、writeEpoch与期限。原分布式Lease/Fencing及native准入保持，无新wire/API，见[实现](../../docs/direct-begin-lock-boundary-20261127.md)。
 
 2026-11-27 Authority 进程测试端口改为父 socket 全生命周期保留、逐 child 继承 FD；新的 SecureTransport.Listen 为本地 adapter，nil 默认与原认证保持。RPC 优化独立 park，原 race 端口失败保留。见[记录](../../docs/hashicorp-listener-handoff-20261127.md)。

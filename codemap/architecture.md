@@ -1,3 +1,5 @@
+2026-11-27 current Files Server状态表仍由原sync.Mutex保护，lockContext取消等待仍1ms轮询；通知式替换在三对真实A/B未达预声明采纳门，完整撤回。[筛选证据](../docs/files-state-wakeup-screen-20261127.md)的local token不是共识/持久Lease；后续publish owner必须保护资源到原提交/清理结束，尚未合入。
+
 2026-11-27 `files.handleDirectBegin`以短state/file准入预占pending owner、MaxPlans、cleanup permit和mutation；snapshot仅持file锁，捕获immutable entry/Inode后Acquire与签票不持两锁。最终state→file TryLock复核完整原session/handle/cache/owner/writeEpoch/ctx/expiry，成功安装才换writeEpoch。pending是本机不超时回收的资源保护，不能替代真实WriterLease、native admission及CAS；refs仍只计真实handle。失败record移交原best-effort cleanup后mutation结束，Close的RPC join→封队→Wait不改。其余legacy direct/未执行HTTP锁外等pending（append冲突仍EAGAIN），HTTP重跑Gate并保留503/旧ACK单次WriteAt语义；其他direct长路径仍保留。见[源码与验证](../docs/direct-begin-lock-boundary-20261127.md)。
 
 2026-11-27 `frameAuthenticator`由RPCServer reader、runWriter、RPCClient reader分别独占，同连接双向不共享HMAC；每帧Reset，沿原15个length-framed字段，完整输入≤64KiB才保留scratch，大输入streaming，签名字符串独立。握手和原frameMAC helpers字节保持，identity/seq/expiry/deadline/资源与quorum/native Sync/RF3无变化，无public API/配置/卷格式。真实3对c1 +2.10%、c8 −1.71%不证明整体收益，见[报告](../docs/rpc-frame-authenticator-20261127.md)。

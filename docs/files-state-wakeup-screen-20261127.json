@@ -1,0 +1,285 @@
+{
+  "format": "compactfs-files-state-wakeup-screen-v1",
+  "status": "NOT_ADOPTED",
+  "base": "cc1eb56bb2c0076ac845163225fb78551e26c5d7",
+  "current_behavior": "original sync.Mutex and 1ms lockContext polling retained; candidate kept only in private worktree",
+  "private_evidence_root": "/srv/compactfs-xfs/disk4/cpfs-files-state-wakeup-20261127.rk7l7gvg",
+  "diagnostic_root": "/srv/compactfs-xfs/disk4/cpfs-write-wait-diagnostic-20261127.5_j7oksa",
+  "candidate_production_patch_sha256": "7f787cefbf6eccceb797aaf3db62ffb853443f8e6bc02577cb3600f83d02309f",
+  "candidate_freeze_sha256": "db071859b1acfbcae7af33f7cb3dd152b58739162369e62984436bda82976739",
+  "adoption_screen_intent_sha256": "dd232ad7abe1fa48cc46de6c296c6cf9443943ad27e33e90cc8f114a5dfa9dd6",
+  "AB_plan_sha256": "04dd57a89e2cdaa0e6d780850ba348f617a577ac244bd198d96a339ac51b07f4",
+  "AB_audit_sha256": "30a0f636b1907b387346c028d28ad6e815e3c098e0a3f8a99a06b994ba4d9f42",
+  "AB_audit_checks": 1553,
+  "AB_artifact_refs": 933,
+  "AB_totals": {
+    "all_stage_records": 9984,
+    "complete_write_readbacks": 156,
+    "final_physical_rf3_files": 28800,
+    "measured_operations": 4800,
+    "setup_only_operations": 5184
+  },
+  "AB_cases": [
+    {
+      "case": "base1",
+      "success": true,
+      "rates": {
+        "1": 104.629,
+        "8": 137.928
+      }
+    },
+    {
+      "case": "candidate1",
+      "success": true,
+      "rates": {
+        "1": 112.774,
+        "8": 138.675
+      }
+    },
+    {
+      "case": "base2",
+      "success": true,
+      "rates": {
+        "1": 112.833,
+        "8": 130.927
+      }
+    },
+    {
+      "case": "candidate2",
+      "success": true,
+      "rates": {
+        "1": 108.027,
+        "8": 136.378
+      }
+    },
+    {
+      "case": "base3",
+      "success": true,
+      "rates": {
+        "1": 110.409,
+        "8": 140.206
+      }
+    },
+    {
+      "case": "candidate3",
+      "success": true,
+      "rates": {
+        "1": 103.668,
+        "8": 128.388
+      }
+    }
+  ],
+  "AB_medians": {
+    "base": {
+      "1": 110.409,
+      "8": 137.928
+    },
+    "candidate": {
+      "1": 108.027,
+      "8": 136.378
+    }
+  },
+  "median_rate_change_percent": {
+    "1": -2.157432817976801,
+    "8": -1.1237747230439132
+  },
+  "c8_paired_changes_percent": [
+    0.5415869149121288,
+    4.1633887586212115,
+    -8.429025861945982
+  ],
+  "adoption_screen_met": false,
+  "engineering_screen": {
+    "c8_median_rate_gain_minimum_percent": 5,
+    "positive_c8_paired_cases_minimum": 2,
+    "c1_median_rate_regression_maximum_percent": 3,
+    "pairs": 3,
+    "data": "already declared same 400 c1 and 400 c8 per side, 256B raw, each Sync(true), no config changes to obtain a pass"
+  },
+  "candidate_source_counts": {
+    "main_all": 1379,
+    "main_production_projection": 721,
+    "AB_base_all": 1376,
+    "AB_base_production_projection": 720,
+    "AB_candidate_all": 1377,
+    "AB_candidate_production_projection": 721
+  },
+  "candidate_validation": {
+    "unit_rounds": {
+      "focused-01": {
+        "exit": 0,
+        "elapsed_seconds": 4.209157466888428,
+        "log_sha256": "eb49e3bbeafa0a5cc70ef0c8a13fccfb1fbe2a9ad2e773658448779e0a1eac80"
+      },
+      "files-package-01": {
+        "exit": 0,
+        "elapsed_seconds": 19.99584674835205,
+        "log_sha256": "e67b8494a47a992244570add87b4e9491e94c4c3dd705e95697f14d7c9307a4d"
+      },
+      "negative-old-poll-01": {
+        "exit": 1,
+        "elapsed_seconds": 2.340360403060913,
+        "log_sha256": "a59c5928061cc4f93ea3b541e2dd04ebd80ad4b3b5ee7228f381c3f1b428f7ba"
+      },
+      "negative-post-grant-01": {
+        "exit": 1,
+        "elapsed_seconds": 2.364086151123047,
+        "log_sha256": "c158e00db910698f99c0cc3a87c187ee83191d512a450b21907e59e1743ab9ea"
+      },
+      "final-normal-01": {
+        "exit": 0,
+        "elapsed_seconds": 18.394981384277344,
+        "log_sha256": "017a5d0802d6a8f9ed14aff8ad5691c520dfcd4c8ea71b8a5ddb05af8c9990bc"
+      },
+      "final-race-01": {
+        "exit": 0,
+        "elapsed_seconds": 46.69191336631775,
+        "log_sha256": "a2382c1886434094179fd426040748b96b984e720b6b14b62b7d07ee217e48f6"
+      }
+    },
+    "root_gates": {
+      "root_results": [
+        {
+          "label": "affected",
+          "exit": 0,
+          "elapsed_seconds": 20.104714155197144,
+          "log_sha256": "ce8cead92d5ada833b3774a1848b4af2c19721a9a1d5d50023630549aa56d618"
+        },
+        {
+          "label": "full",
+          "exit": 0,
+          "elapsed_seconds": 38.71668529510498,
+          "log_sha256": "ec5934b318da5316162f0c64ff9701dc5e50da43674cd65a58841bd2956c41d9"
+        },
+        {
+          "label": "race8",
+          "exit": 0,
+          "elapsed_seconds": 55.3375403881073,
+          "log_sha256": "c72811b433697178e4cbdc7a7b7ea780712ed2ccc8a04d62df982ca36d5493fd"
+        },
+        {
+          "label": "vet",
+          "exit": 0,
+          "elapsed_seconds": 1.0311717987060547,
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "build",
+          "exit": 0,
+          "elapsed_seconds": 2.579723358154297,
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "full_package_passes": 54,
+      "full_package_cached": 46,
+      "source_count": 1379,
+      "all_sources_before_after_equal": true,
+      "root_built_ELF_sha256": "2e040643fcc6b27be972824477b60e970f26ffb72ff658ff57686b8273a927e7",
+      "root_build_info_sha256": "6201350c8167a4dbd177a1c5f6116147f1359ac28fb350b2a98cbca43d287dad",
+      "root_build_flags": [
+        "-trimpath"
+      ],
+      "VCS_binding": "base cc1eb56 plus modified feature; not a clean future-commit ELF"
+    },
+    "product_manifest_sha256": "0ecdb9f81f802963a96b61078429f94f379e188e9e975ba59a12d8ef075bf781",
+    "product_results": [
+      {
+        "label": "build-pure",
+        "exit": 0,
+        "elapsed_seconds": 1.1744585037231445
+      },
+      {
+        "label": "build-race",
+        "exit": 0,
+        "elapsed_seconds": 5.516434907913208
+      },
+      {
+        "label": "weighted-normal",
+        "exit": 0,
+        "elapsed_seconds": 12.984075784683228
+      },
+      {
+        "label": "weighted-race",
+        "exit": 0,
+        "elapsed_seconds": 38.14662194252014
+      },
+      {
+        "label": "hashicorp-normal",
+        "exit": 0,
+        "elapsed_seconds": 17.08073091506958
+      },
+      {
+        "label": "hashicorp-race",
+        "exit": 0,
+        "elapsed_seconds": 29.04863405227661
+      }
+    ],
+    "product_artifact_count": 409
+  },
+  "diagnostic": {
+    "report_sha256": "8c36a10473a1ade2eaab674aa32cf6db66d8abbc1773ada8b0b88fd576754806",
+    "stages": [
+      {
+        "key": "write-256b-c1",
+        "concurrency": 1,
+        "operations": 3000,
+        "successes": 3000,
+        "failures": 0,
+        "verified_operations": 75,
+        "global_measurement_seconds": 27.664372519,
+        "ops_per_second": 108.443
+      },
+      {
+        "key": "write-256b-c8",
+        "concurrency": 8,
+        "operations": 3000,
+        "successes": 3000,
+        "failures": 0,
+        "verified_operations": 80,
+        "global_measurement_seconds": 22.176842103,
+        "ops_per_second": 135.276
+      }
+    ],
+    "observations": {
+      "c8_Files_lockContext_aggregate_seconds": 16.26283,
+      "c8_Authority_acquire_aggregate_seconds": 13.95109,
+      "c1_Files_lockContext_profile": "no completed blocking samples in filtered profile",
+      "c1_Fdatasync_aggregate_seconds": 0.54262,
+      "c8_Fdatasync_aggregate_seconds": 0.79527,
+      "interpretation": "overlapping per-goroutine waits, not additive wall fractions, causal poll-delay fraction or exact op latency; only motivation for controlled optimization A/B"
+    },
+    "independent_audit_sha256": "22fabc1b43fed1ac4d0985b0d006fd6adc35943d3b54de4fabe78fb53e16390e",
+    "checks": 36281,
+    "artifact_refs": 188
+  },
+  "baseline_after_rejection_validation": {
+    "baseline_source_count": 1376,
+    "full_passed_packages": 54,
+    "cached_packages": 54,
+    "all_baseline_inputs_before_after_equal": true,
+    "root_baseline_ELF_sha256": "1b6bc456660783345e52fbd1e062385d93a36f7503752a223b1a7dbb1015f076",
+    "build_info_sha256": "f380d32528fa36cdbe71aae2dc8e37bb7684faae37537fbc123fdb874cadad88",
+    "VCS": "clean cc1eb56 build before documentation edits; no future commit identity claim"
+  },
+  "baseline_restore_sha256": "d564cb1d33564c2377167f1a7c81a030bd6db622c7760e13d117b9c9c74607a9",
+  "evidence_index": {
+    "path": "/srv/compactfs-xfs/disk4/cpfs-files-state-wakeup-20261127.rk7l7gvg/final-evidence-index.json",
+    "sha256": "93d3b2e6cc074a71f636f3529946a62349a2991e1f533efd442440f70136a3dc",
+    "artifact_count": 209
+  },
+  "limitations": [
+    "Same shared host loopback, page cache retained, three samples per variant; diagnostic observations do not establish stable production gains, formal old/current, cross-host or power-loss qualification.",
+    "Rates use union of actual worker timed intervals; total case startup/build/cleanup wall is never the throughput denominator. Rounded wall/rate consistency uses intersecting 6-decimal/3-decimal intervals; histogram percentiles are bucket upper bounds.",
+    "SDK source and ELF bound per variant; common original SDK build flags are reconstructed from bound producer source, not an independent subprocess transcript.",
+    "Worker write checksums independently match deterministic generated payload across all operations; 156 full readbacks remain the bound helper verified counters and error checks, not a new per-operation receipt proof.",
+    "RF3 producer performs per-measured-write-stage new-path set and byte comparison, but checkpoint records retain label/count/method only; independent reread verifies final 1600 paths per Data backend and all common bytes, not historical per-stage path lists, per-success mapping coverage or API receipt durability. Raw RF3 status and false coverage/receipt flags are retained.",
+    "Physical object peaks are checkpoint samples and distinct from logical records; host network counters include unrelated traffic.",
+    "The candidate changes only the Files state-mutex wait mechanism. The production patch is bound separately from tests; Sync, durable lease admission, quorum and RF3 scope are unchanged. End-to-end observations do not isolate Files state mutex wakeup stage latency or qualify remaining direct mutation lock paths.",
+    "Candidate rejected; correctness audit PASS is not performance acceptance.",
+    "4 trace HTTP envelopes strictly within all worker intervals; capture-local counts are not exact runtime trace event counts; startup-selected Meta leadership not continuously sampled.",
+    "Concurrent wait aggregates overlap and do not establish causal wall-time fractions.",
+    "Old-poll negative target test identical to final; unrelated RPC fixture subsequently strengthened.",
+    "No new dedicated second Close state-acquisition cancellation case.",
+    "Formal old/current gap, long publish critical section, real group commit, global retirement, production rollout, online RAID/EC faults, cross-host and physical power gates remain open."
+  ]
+}

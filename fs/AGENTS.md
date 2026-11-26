@@ -1,3 +1,5 @@
+2026-11-27 通知式Files状态锁候选未采纳，三种export/原core/files链和Sync/quorum/RF3/fencing均保持；不能把隔离worktree测试通过画为当前生产行为。当前仍原状态锁，后续publish长路径需独立owner保护和实测，见[筛选](../docs/files-state-wakeup-screen-20261127.md)。
+
 2026-11-27 direct.begin沿原core/files链供三种export使用，无新option/CLI/TOML/卷格式。不可把非过期pending owner或mutation pin当持久租约；late Acquire清理移交与durable Release完成分开，见[边界](../docs/direct-begin-lock-boundary-20261127.md)。
 
 2026-11-27 RPC稳态HMAC由读写循环分别拥有，三种export经原core/files链可达，无新option/CLI/TOML/卷格式；确认边界不变。micro低分配与三对真实写无整体收益分开记录，见[证据](../docs/rpc-frame-authenticator-20261127.md)。

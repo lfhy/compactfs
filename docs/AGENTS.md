@@ -1,3 +1,5 @@
+2026-11-27 [状态锁筛选](files-state-wakeup-screen-20261127.md)必须明确NOT_ADOPTED：候选全门禁/1553检查PASS与吞吐screen失败分开，原锁已恢复。W新4trace严格HTTP包络、6000payload独立重建与36kRF3文件补审不改写旧Q/T INCOMPLETE；累计等待不可当墙钟因果占比，保留所有原始准备/探测错误。
+
 2026-11-27 [direct.begin锁边界](direct-begin-lock-boundary-20261127.md)保留全部fixture/hook/取消/旧断言API误用失败和两个精确负控；单位fixture是memory Data+真实HTTP/受控Lease，不冒充持久consensus。CreateData末参size，0600=384，完整Ref/hash预期须含零尾。报告区分pending资源/持久Lease、cleanup移交/Release完成、客户端未知取消/服务端已取消；性能仅凭最终预声明实跑。
 
 2026-11-27 [RPC loop HMAC](rpc-frame-authenticator-20261127.md)保留65536B streaming allocation次数增加、c8中位观察下降、原EADDRINUSE独立526修复和根补核PASS大小写错误。Q/T profile/trace严格窗口INCOMPLETE、分配traffic/ptrace限制与正式性能差距不可写成已闭合。

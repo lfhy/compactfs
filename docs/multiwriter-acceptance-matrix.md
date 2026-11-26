@@ -1,3 +1,5 @@
+2026-11-27 性能screen新增[未采纳状态锁候选](files-state-wakeup-screen-20261127.md)：root/真实weighted+Hashi普通及实际race/1553审计通过，但三对c1−2.16%、c8−1.12%未达采纳门，主树原锁已恢复；性能总项不关闭。W6000写/155回读/36kRF3与4strict trace只为同宿主等待诊断，不是跨机/掉电/正式旧新资格。
+
 2026-11-27 [direct.begin锁边界](direct-begin-lock-boundary-20261127.md)通过root全量/八包race/实际weighted与Hashi三Meta三RF3普通及race、首轮1553项审计，4800实测写0失败；只关闭本机begin响应阻塞回归。c1−0.805%、c8+0.454%无整体收益，正式性能、剩余direct/global退役/rollout/RAID/物理资格保持OPEN。
 
 2026-11-27 [RPC loop HMAC](rpc-frame-authenticator-20261127.md)通过root全量/八包race/实际weighted及Hashi三Meta三RF3普通及race与首轮1540项审计，4800写0失败。小帧分配显著下降但c1 +2.10%、c8 −1.71%，不关闭正式性能/整体吞吐；诊断profile/trace严格包含仍INCOMPLETE，其他跨机/掉电/rollout/RAID/全局退役验收保持open。
