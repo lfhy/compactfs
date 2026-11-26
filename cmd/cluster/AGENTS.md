@@ -85,3 +85,6 @@ native/WAL 转换或跨物理机/掉电证据。详见 [evidence binding](../../
 # 2026-11-26 rollout source-cut binding
 
 Target confirmation now validates the canonical bundle before evidence and binds Meta/Auth fence `Source` to `MigrationBundle.Authority.Source`; rollback revalidates only the prepared Authority manifest so HashiCorp post-start inventory proof remains separate. Wrong source cuts fail closed. This is local manifest binding only, not native/WAL, cross-host, power-loss or production-engine qualification. See [source-cut binding](../../docs/migration-rollout-source-cut-binding-20261126.md).
+# 2026-11-26 rollout command environment binding
+
+External rollout commands now receive a de-duplicated environment: inherited coordinator-owned `CPFS_MIGRATION_*` keys are removed before current durable values are appended. This prevents stale parent identities from being selected by a child process; it does not add service fencing, native/WAL, cross-host, power-loss or production evidence. See [environment binding](../../docs/migration-rollout-environment-binding-20261126.md).

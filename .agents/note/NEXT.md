@@ -1,3 +1,5 @@
+2026-11-26 下一步继续真实 Meta/Auth/native operator stop/fence/start/confirm/rollback；native drain producer、HashiCorp paused writer/FenceAll/ESTALE、跨物理机网络、掉电和生产默认 engine 仍未闭合。
+
 2026-11-26 下一步继续真实 Meta/Auth/native operator stop/fence/start/confirm/rollback；HashiCorp paused writer/FenceAll/ESTALE、跨物理机网络、掉电和生产默认 engine 仍未闭合。
 
 2026-11-26 下一步把 本步提交 的 envelope 接到真实 Meta/Auth/native operator stop/fence/start/confirm/rollback；随后处理 evidence source cut 与 canonical bundle 的进一步绑定、HashiCorp paused writer/FenceAll/ESTALE、跨物理机网络、掉电和生产默认 engine。不得用同宿主 helper 或 netns 证据代替这些资格。

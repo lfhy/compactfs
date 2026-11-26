@@ -401,3 +401,6 @@ expand into cross-host, power-loss, or production rollout qualification. See
 # 2026-11-26 rollout source-cut binding
 
 `MigrationRollout` validates its canonical Authority bundle before target evidence and compares Meta/Auth fence `Source` with `MigrationBundle.Authority.Source`; rollback checks the prepared Authority manifest without re-running mutable HashiCorp target inventory. See [source-cut binding](../docs/migration-rollout-source-cut-binding-20261126.md).
+# 2026-11-26 rollout command environment binding
+
+`MigrationRollout` filters inherited coordinator-owned `CPFS_MIGRATION_*` entries before appending the current durable environment, giving child commands one authoritative value per key. See [environment binding](../docs/migration-rollout-environment-binding-20261126.md).

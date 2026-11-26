@@ -920,3 +920,6 @@ hardening only, not cross-host, power-loss, or production rollout evidence.
 # 2026-11-26 rollout source-cut binding
 
 Rollout target proof now checks Meta/Auth fence source against the canonical Authority bundle cut; rollback uses the prepared Authority manifest without revalidating mutable HashiCorp target inventory. Wrong source history fails closed. This remains local evidence binding and does not qualify native/WAL conversion, cross-host, power-loss or production cutover. See [source-cut binding](migration-rollout-source-cut-binding-20261126.md).
+# 2026-11-26 rollout command environment binding
+
+Coordinator-owned `CPFS_MIGRATION_*` values are now de-duplicated against inherited environment entries before external commands run, so stale parent identities cannot shadow durable rollout state. This is process-local hygiene only; lifecycle, native/WAL, cross-host, power-loss and production cutover remain open. See [environment binding](migration-rollout-environment-binding-20261126.md).

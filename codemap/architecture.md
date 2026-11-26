@@ -465,3 +465,6 @@ benchmark is diagnostic only. See
 # 2026-11-26 rollout source-cut binding
 
 Target proof validation reuses the canonical Authority source cut returned by bundle preflight; rollback reads the prepared Authority manifest without forcing mutable HashiCorp target inventory validation. Meta/Auth evidence therefore cannot pair current IDs with a different source history. Cross-host, power-loss and production-engine claims remain external.
+# 2026-11-26 rollout command environment binding
+
+External rollout argv now get a filtered inherited environment plus one current value for each coordinator-owned `CPFS_MIGRATION_*` key. This prevents stale parent process values from shadowing durable phase/identity state and does not alter distributed fencing semantics.

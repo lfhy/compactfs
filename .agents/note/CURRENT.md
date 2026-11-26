@@ -1,3 +1,5 @@
+2026-11-26 rollout command environment binding 已提交：外部 stop/fence/start/confirm/rollback argv 将先移除继承的 coordinator-owned `CPFS_MIGRATION_*` 重复键，再注入当前 durable phase/IDs/destination/evidence paths；新增 exactly-one 环境负控。待受影响普通/race、全仓 test/vet/build 后单独提交。
+
 2026-11-26 source-cut binding 已提交：target proof 先复用 canonical `MigrationBundle.Authority.Source` 再校验 Meta/Auth evidence；rollback 只重验 prepared Authority manifest，避免触碰 HashiCorp post-start inventory 语义。已补 wrong-source-cut 负控，待受影响普通/race、全仓 test/vet/build 后单独提交。
 
 2026-11-26 本步提交 已提交 rollout evidence 语义绑定：`cmd/cluster` 对 Meta/Auth 使用 `MigrationFenceEvidence` v1（kind/phase/三类 ID/destination/嵌套 quiesce proof），native 使用 `MigrationDrainEvidence` v1（kind/phase/三类 ID/destination/drained/payload）；confirm/rollback 先 canonical 解码和语义绑定，再复核 SHA-256。`cmd/server migration-fence` 在完整 fencing 环境下保持裸 stdout、仅 evidence 文件写 wrapper；无该环境继续裸文件兼容。此修复只关闭任意字节、旧 ID、Meta/Auth 互换 replay，不证明 native/WAL、跨节点 drain、跨物理机、掉电或生产默认切换。

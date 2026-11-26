@@ -887,6 +887,43 @@ func TestMigrationEvidenceDigestsRequireCanonicalSHA256(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutCommandEnvironmentOverridesInheritedIdentity(t *testing.T) {
+	t.Setenv("CPFS_MIGRATION_ID", "stale-migration")
+	t.Setenv("CPFS_MIGRATION_PHASE", "stale-phase")
+	cfg := MigrationRolloutConfig{
+		MetaQuiesceEvidencePath:              filepath.Join(t.TempDir(), "meta"),
+		AuthQuiesceEvidencePath:              filepath.Join(t.TempDir(), "auth"),
+		NativeDrainEvidencePath:              filepath.Join(t.TempDir(), "native"),
+		HashiCorpTargetRollbackInventoryPath: filepath.Join(t.TempDir(), "rollback"),
+	}
+	r := &MigrationRollout{cfg: cfg}
+	state := migrationRolloutState{
+		MigrationID: "11111111111111111111111111111111", Phase: migrationRolloutPhaseTarget,
+		AuthorityMigrationID: "22222222222222222222222222222222", NativeMigrationID: "33333333333333333333333333333333",
+		Destination: clusterauthority.MigrationEngine{Engine: clusterauthority.EngineHashiCorpRaft, Version: 1},
+	}
+	counts := make(map[string]int)
+	values := make(map[string]string)
+	for _, entry := range r.migrationRolloutCommandEnvironment(state) {
+		key, value, ok := strings.Cut(entry, "=")
+		if !ok {
+			continue
+		}
+		counts[key]++
+		values[key] = value
+	}
+	for key, want := range map[string]string{
+		"CPFS_MIGRATION_ID":           state.MigrationID,
+		"CPFS_MIGRATION_PHASE":        state.Phase,
+		"CPFS_MIGRATION_AUTHORITY_ID": state.AuthorityMigrationID,
+		"CPFS_MIGRATION_NATIVE_ID":    state.NativeMigrationID,
+	} {
+		if counts[key] != 1 || values[key] != want {
+			t.Fatalf("environment %s count=%d value=%q want exactly one %q", key, counts[key], values[key], want)
+		}
+	}
+}
+
 func TestMigrationEvidenceFilesMustMatchProofDigests(t *testing.T) {
 	root := t.TempDir()
 	paths := []string{filepath.Join(root, "meta"), filepath.Join(root, "auth"), filepath.Join(root, "native")}

@@ -1,3 +1,5 @@
+2026-11-26 rollout source cut 已绑定 canonical Authority.Source；当前 command environment 仍需保证继承的旧 `CPFS_MIGRATION_*` 不会 shadow durable state。真实 native drain producer、HashiCorp paused writer/FenceAll/ESTALE、跨物理机网络、物理掉电和生产默认 HashiCorp 切换仍未证明.
+
 2026-11-26 evidence envelope 已绑定三类 ID/kind/phase/destination；source cut binding 将进一步绑定 canonical Authority.Source。真实 native drain producer、HashiCorp paused writer/FenceAll/ESTALE、跨物理机网络、物理掉电和生产默认 HashiCorp 切换仍未证明。
 
 2026-11-26 本步提交 已修复 rollout evidence replay gap：Meta/Auth 使用带 kind/phase/三类 ID/destination 的 `MigrationFenceEvidence` v1，native 使用 `MigrationDrainEvidence` v1；语义校验后才比较 SHA，任意字节、旧 migration、Meta/Auth 互换不能进入 serving/quarantine。仍未闭合：evidence source cut 对 canonical bundle 的复核、真实 native drain producer、HashiCorp paused writer/FenceAll/ESTALE、跨物理机网络、物理掉电和生产默认 HashiCorp 切换。

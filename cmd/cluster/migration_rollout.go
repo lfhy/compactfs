@@ -773,7 +773,7 @@ func (r *MigrationRollout) runCommand(ctx context.Context, state migrationRollou
 	defer cancel()
 	command := exec.CommandContext(operation, argv[0], argv[1:]...)
 	prepareMigrationRolloutCommand(command)
-	command.Env = append(os.Environ(), r.migrationRolloutEnvironment(state)...)
+	command.Env = r.migrationRolloutCommandEnvironment(state)
 	output := &migrationBoundedOutput{limit: 64 << 10}
 	command.Stdout, command.Stderr = output, output
 	if err := command.Run(); err != nil {
@@ -787,7 +787,7 @@ func (r *MigrationRollout) runProofCommand(ctx context.Context, state migrationR
 	defer cancel()
 	command := exec.CommandContext(operation, r.cfg.ConfirmCommand[0], r.cfg.ConfirmCommand[1:]...)
 	prepareMigrationRolloutCommand(command)
-	command.Env = append(os.Environ(), r.migrationRolloutEnvironment(state)...)
+	command.Env = r.migrationRolloutCommandEnvironment(state)
 	stdout := &migrationBoundedOutput{limit: 64 << 10}
 	stderr := &migrationBoundedOutput{limit: 64 << 10}
 	command.Stdout, command.Stderr = stdout, stderr
@@ -805,7 +805,7 @@ func (r *MigrationRollout) runRollbackProofCommand(ctx context.Context, state mi
 	defer cancel()
 	command := exec.CommandContext(operation, r.cfg.RollbackCommand[0], r.cfg.RollbackCommand[1:]...)
 	prepareMigrationRolloutCommand(command)
-	command.Env = append(os.Environ(), r.migrationRolloutEnvironment(state)...)
+	command.Env = r.migrationRolloutCommandEnvironment(state)
 	stdout := &migrationBoundedOutput{limit: 64 << 10}
 	stderr := &migrationBoundedOutput{limit: 64 << 10}
 	command.Stdout, command.Stderr = stdout, stderr
@@ -894,6 +894,24 @@ func (r *MigrationRollout) migrationRolloutEnvironment(state migrationRolloutSta
 		"CPFS_MIGRATION_NATIVE_DRAIN_EVIDENCE_PATH=" + r.cfg.NativeDrainEvidencePath,
 		"CPFS_MIGRATION_HASHICORP_ROLLBACK_INVENTORY_PATH=" + r.cfg.HashiCorpTargetRollbackInventoryPath,
 	}
+}
+
+func (r *MigrationRollout) migrationRolloutCommandEnvironment(state migrationRolloutState) []string {
+	override := r.migrationRolloutEnvironment(state)
+	managed := make(map[string]struct{}, len(override))
+	for _, entry := range override {
+		key, _, _ := strings.Cut(entry, "=")
+		managed[key] = struct{}{}
+	}
+	environment := make([]string, 0, len(os.Environ())+len(override))
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if _, ok := managed[key]; ok {
+			continue
+		}
+		environment = append(environment, entry)
+	}
+	return append(environment, override...)
 }
 
 func (r *MigrationRollout) validateEvidenceFiles(state migrationRolloutState, nativePhase string, expectedSource clusterauthority.MigrationCut, evidence MigrationEvidenceDigests) error {
