@@ -1,3 +1,5 @@
+2026-11-26 `dac78fe` Auth/Meta netns/veth 普通/race gate 通过，但只证明同宿主 Linux 多进程网络；Meta 的 race harness 仍启动纯 Go product binary。跨物理机交换机/防火墙、掉电、native/WAL target-state 和完整 operator rollout 仍未证明。
+
 2026-11-26 `migration-fence --evidence-file` 只持久化已认证的 Meta/Auth fence response；quiesce 字段必须由真实服务 callback 提供，CLI 不会伪造。native drain、旧 writer 跨节点 fencing、跨目录原子性、跨物理机网络、掉电恢复和生产默认引擎切换仍未证明。
 
 2026-11-26 `migration-fence --service auth` 现在能通过 `/v1/auth/control` 以 NodeID `auth` 发送 admin RPC；测试证明路径和身份接线，未证明服务实际 quiesce、跨节点旧 writer fencing、跨物理机网络、掉电恢复、native/WAL 转换或生产切换。

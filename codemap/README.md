@@ -1,3 +1,5 @@
+2026-11-26 current `dac78fe` 的 Auth/Meta HashiCorp netns/veth gate 已普通/race 复跑；地图保留其同宿主网络边界，不将它扩展为跨物理机、掉电或生产 rollout 证据。详见 [`current netns gate`](../docs/meta-auth-hashicorp-netns-dac78fe.md)。
+
 2026-11-26 `migration-fence fence --evidence-file` now durably publishes the authenticated Meta/Auth response for rollout evidence binding; it does not create native-drain or cross-host migration proof. See [`migration-fence evidence file`](../docs/migration-fence-evidence-file-20261126.md).
 
 2026-11-26 `server migration-fence --service meta|auth` 已接入 Auth 控制面：Auth 使用 `/v1/auth/control` 和 NodeID `auth`，Meta 默认仍使用 `/v1/control`；这是 operator RPC 路由，不是服务生命周期或跨机迁移证明。详见 [Auth migration-fence CLI](../docs/auth-migration-fence-cli-20261126.md)。

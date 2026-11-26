@@ -1,3 +1,5 @@
+2026-11-26 current `dac78fe` 的 Meta HashiCorp netns/veth product gate 普通/race 通过（10.086s/11.358s），使用 `/root/compactfs/bin/compactfs` 纯 Go product binary 和 disk4 隔离根；覆盖 veth 多数派、替代选主及旧 leader 重开追赶。race 只覆盖 harness/control plane，不能写成 spawned product binary race；详见 [current gate](../../docs/meta-auth-hashicorp-netns-dac78fe.md)。
+
 2026-11-26 `migration-fence fence --evidence-file` 在 authenticated fence 成功后将同一 JSON response 以 0600 临时文件、文件 fsync、原子 rename 和父目录同步发布；最终 symlink/非 regular 路径 fail closed。该文件只绑定 Meta/Auth quiesce response，不能替代 native drain、跨节点/跨物理机、掉电或生产 rollout 证据，详见 [evidence file](../../docs/migration-fence-evidence-file-20261126.md)。
 
 2026-11-26 `migration-fence --service meta|auth` 现在显式选择 Meta 或 Auth 控制面：Meta 使用 `/v1/control` 和 MetaNodeID，Auth 使用 `/v1/auth/control` 和 RPC NodeID `auth`；Auth 未提供 `--server`/`--gw` 时 fail closed。它只发送 authenticated migration RPC，不停止服务或复制 native/WAL；同宿主路径/身份回归不等于跨节点、跨物理机、掉电或生产 rollout 证据，详见 [Auth migration-fence CLI](../../docs/auth-migration-fence-cli-20261126.md)。

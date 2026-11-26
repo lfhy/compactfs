@@ -1,3 +1,5 @@
+2026-11-26 Added [current Meta/Auth HashiCorp netns gate](meta-auth-hashicorp-netns-dac78fe.md): current `dac78fe` normal/race reruns pass on disk4 with owned cleanup; scope remains same-host Linux network evidence only.
+
 2026-11-26 Added [migration-fence evidence file](migration-fence-evidence-file-20261126.md): successful Meta/Auth fence responses can be durably published with fsync/atomic rename for rollout evidence binding; native drain, cross-node, cross-host, power-loss and production-cutover proof remain external.
 
 2026-11-26 新增 [Auth migration-fence CLI](auth-migration-fence-cli-20261126.md)：`migration-fence --service auth` 绑定 `/v1/auth/control` 与 RPC NodeID `auth`，Meta 默认行为保持不变；验证只覆盖同宿主 authenticated RPC 接线，不扩大为跨节点、跨物理机、掉电或生产切换资格。

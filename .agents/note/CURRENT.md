@@ -1,3 +1,5 @@
+2026-11-26 current `dac78fe` 的 Auth/Meta HashiCorp netns/veth gate 已复跑：普通 6.704s/10.086s，race harness 6.766s/11.358s，均 disk4 隔离、owned namespace/process 清理干净。Meta race harness 启动的 product binary 仍是纯 Go，因此不把它写成 product binary race 资格。该证据仅限同宿主 Linux 网络；operator stop/fence/start/confirm/rollback、native/WAL、跨物理机和掉电仍未闭合。详见 `docs/meta-auth-hashicorp-netns-dac78fe.md`。
+
 2026-11-26 `migration-fence fence --evidence-file` 已把成功的 Meta/Auth authenticated response 原子发布为 0600 evidence：文件 fsync、rename、父目录同步后 stdout 与文件字节一致，最终 symlink/非 regular 路径拒绝。真实 AuthServer path/NodeID/admin 回归、Auth/Meta HashiCorp 三节点命令层门禁（disk4，纯 Go）通过；这些仍是同宿主证据，native drain、跨节点/跨物理机、掉电和生产切换未闭合。
 
 2026-11-26 `migration-fence --service auth` 已接入 Auth authenticated control RPC：`--server`/`--gw` 解析到 `/v1/auth/control`，RPC NodeID 固定为 `auth`；Meta 默认路径保持不变。cmd/server 与 cmd/cluster 普通/race 回归通过，验证了同宿主 HTTP 路径、admin principal 和 method。该步不证明 Auth/Meta 跨节点 drain/fence、跨物理机网络、掉电或生产切换；下一步继续真实 operator stop/fence/start/rollback 与 HashiCorp 生产边界。
