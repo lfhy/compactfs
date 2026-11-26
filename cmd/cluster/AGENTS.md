@@ -1,3 +1,5 @@
+2026-11-26 新增 `AuthControlEndpoint`，把服务/gateway/Meta control base 规范化到 Auth 的 `/v1/auth/control`；它只解析控制地址，不拥有 Auth 生命周期或跨节点迁移语义，详见 [Auth migration-fence CLI](../../docs/auth-migration-fence-cli-20261126.md)。
+
 2026-11-26 native migration source inspection/hash/copy now uses a platform stable regular-file descriptor: Linux `O_NOFOLLOW|O_NONBLOCK`, non-Linux final `Lstat` fallback, and post-read size checks. Manifest SHA/size/mode and staging semantics remain unchanged; this is local source binding only, not WAL conversion, operator fencing, cross-host or power-loss evidence. See [native source FD binding](../../docs/native-source-fd-binding-20261126.md).
 
 2026-11-26 native migration manifests now use the parameterized bounded stable-FD reader (`nativeMigrationMaxBytes`), preserving missing-path errors while rejecting final symlinks and size changes on Linux. This keeps canonical manifest bytes and only hardens local operator input binding; it does not provide native/WAL conversion, cross-host, or power-loss evidence. See [native manifest stable-FD binding](../../docs/migration-native-manifest-fd-binding-20261126.md).

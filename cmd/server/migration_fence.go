@@ -15,6 +15,7 @@ import (
 	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
 	"github.com/lfhy/compactfs/fs/cluster/authority"
 
 	lfhflag "github.com/lfhy/flag"
@@ -30,6 +31,7 @@ type migrationFenceCommand struct {
 	gatewayOptions conf.GatewayOptions
 	action         string
 	config, server string
+	service        string
 	fenceFile      string
 	migrationID    string
 	timeout        time.Duration
@@ -51,6 +53,7 @@ func (c *migrationFenceCommand) Init(args ...string) error {
 	f.ConfigFiles(configPath).Name("config").Alias("c")
 	f.StringConfigVar(&c.config, "cluster-config", "migration_fence", "credentials", "", "admin.json identity")
 	f.StringConfigVar(&c.server, "server", "migration_fence", "server", "", "Meta/Gateway URL; defaults to the identity meta_server")
+	f.StringConfigVar(&c.service, "service", "migration_fence", "service", "meta", "control service: meta or auth")
 	f.DurationConfigVar(&c.timeout, "timeout", "migration_fence", "timeout", 2*time.Minute, "whole RPC deadline")
 	originalGateway := c.gatewayOptions
 	gatewayDefault := clusterruntime.GatewayDefault(originalGateway)
@@ -78,6 +81,9 @@ func (c *migrationFenceCommand) Init(args ...string) error {
 	}
 	if c.config == "" || c.timeout <= 0 {
 		return errors.New("server migration-fence requires an admin cluster config and positive timeout")
+	}
+	if c.service != "meta" && c.service != "auth" {
+		return errors.New("migration-fence service must be meta or auth")
 	}
 	if c.server != "" {
 		if _, err := conf.NormalizeBaseURL(c.server, false); err != nil {
@@ -114,14 +120,26 @@ func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error
 		return errors.New("migration fence control requires admin credentials")
 	}
 	endpoint := c.server
-	if endpoint == "" {
-		endpoint = cfg.MetaServer
+	rpcConfig := cfg.RPCConfig()
+	if c.service == "auth" {
+		if endpoint == "" {
+			endpoint = c.gatewayOptions.Gateway
+		}
+		if endpoint == "" {
+			return errors.New("auth migration-fence requires --server or --gw")
+		}
+		endpoint, err = clusterruntime.AuthControlEndpoint(endpoint)
+		rpcConfig.NodeID = clusterauth.NodeID
+	} else {
+		if endpoint == "" {
+			endpoint = cfg.MetaServer
+		}
+		endpoint, err = clusterruntime.ControlEndpoint(endpoint)
 	}
-	endpoint, err = clusterruntime.ControlEndpoint(endpoint)
 	if err != nil {
 		return err
 	}
-	rpc, err := cluster.DialRPC(ctx, endpoint, cfg.RPCConfig())
+	rpc, err := cluster.DialRPC(ctx, endpoint, rpcConfig)
 	if err != nil {
 		return err
 	}

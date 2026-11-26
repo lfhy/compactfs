@@ -37,3 +37,18 @@ func ControlEndpoint(base string) (string, error) {
 	}
 	return base, nil
 }
+
+// AuthControlEndpoint resolves the dedicated Auth control path. A caller may
+// provide either a service base, a gateway base, or the Meta control path; the
+// result always addresses Auth's authenticated RPC endpoint.
+func AuthControlEndpoint(base string) (string, error) {
+	base, err := conf.NormalizeBaseURL(base, false)
+	if err != nil {
+		return "", err
+	}
+	if strings.HasSuffix(base, "/v1/auth/control") {
+		return base, nil
+	}
+	base = strings.TrimSuffix(base, "/v1/control")
+	return base + "/v1/auth/control", nil
+}

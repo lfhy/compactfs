@@ -1,3 +1,5 @@
+2026-11-26 新增 [Auth migration-fence CLI](auth-migration-fence-cli-20261126.md)：`migration-fence --service auth` 绑定 `/v1/auth/control` 与 RPC NodeID `auth`，Meta 默认行为保持不变；验证只覆盖同宿主 authenticated RPC 接线，不扩大为跨节点、跨物理机、掉电或生产切换资格。
+
 2026-11-26 Added [Authority entry-hash hot path](authority-entry-hash-hotpath-20261126.md): serialized weighted/HashiCorp apply reuses an already validated command hash and skips one duplicate payload JSON marshal; ordinary wrappers remain fail-closed and wire/commit boundaries are unchanged. The benchmark is a same-host local bbolt microbenchmark only.
 
 2026-11-26 Added [HashiCorp quarantine retry inventory binding](authority-hashicorp-quarantine-inventory-binding-20261126.md): partial rollback now compares existing quarantine member digests with the published inventory. Per-member publication remains non-atomic; this is local retry hardening only, not WAL/native conversion, cross-host, or power-loss evidence.

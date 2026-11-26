@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
 	"github.com/lfhy/compactfs/fs/cluster/authority"
 )
 
@@ -53,6 +55,13 @@ func TestMigrationFenceCLIParsesActionsAndStrictFenceFile(t *testing.T) {
 	if gatewayCommand.migrationFence.server != "http://127.0.0.1:7420" {
 		t.Fatalf("gateway endpoint was not selected: %+v", gatewayCommand.migrationFence)
 	}
+	var authCommand Command
+	if err := authCommand.Init("migration-fence", "status", "--config=", "--cluster-config", filepath.Join(root, "admin.json"), "--service", "auth", "--server", "http://127.0.0.1:7421"); err != nil {
+		t.Fatal(err)
+	}
+	if authCommand.migrationFence.service != "auth" {
+		t.Fatalf("auth service was not selected: %+v", authCommand.migrationFence)
+	}
 	for _, action := range []string{"clear", "status"} {
 		var next Command
 		args := []string{"migration-fence", action, "--config=", "--cluster-config", filepath.Join(root, "admin.json"), "--server", "http://127.0.0.1:1"}
@@ -62,6 +71,49 @@ func TestMigrationFenceCLIParsesActionsAndStrictFenceFile(t *testing.T) {
 		if err := next.Init(args...); err != nil {
 			t.Fatal(action, err)
 		}
+	}
+}
+
+func TestMigrationFenceCLIUsesAuthControlPathAndNode(t *testing.T) {
+	const secret = "ssssssssssssssssssssssssssssssss"
+	var gotPath, gotPrincipal, gotMethod string
+	root := t.TempDir()
+	authIdentity := cluster.Config{
+		Version: cluster.ProtocolVersion, Role: "auth", ClusterID: "cluster", Incarnation: "inc",
+		NodeID: clusterauth.NodeID, MetaNodeID: "meta", MetaServer: "http://127.0.0.1:1", AuthEpoch: 1,
+		Identities: map[string]cluster.Identity{"ak": {Principal: "operator", SecretAccessKey: secret, Roles: []string{"admin"}}},
+		NodeKeys:   map[string]cluster.NodeKeys{"data-1": {TokenKey: strings.Repeat("t", 32), SecretKey: strings.Repeat("s", 32), ReceiptKey: strings.Repeat("r", 32)}},
+	}
+	authServer, err := clusterauth.NewServer(clusterauth.Config{
+		Identity:  authIdentity,
+		StatePath: filepath.Join(root, "auth.db"),
+		Other: func(_ context.Context, principal cluster.Principal, method string, _ json.RawMessage) (any, error) {
+			gotPrincipal, gotMethod = principal.ID, method
+			return authority.MigrationAdminResult{Status: authority.Status{ClusterID: "cluster"}}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = authServer.Close(context.Background()) })
+	httpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		authServer.ServeHTTP(w, r)
+	}))
+	defer httpServer.Close()
+	cfg := cluster.Config{Version: cluster.ProtocolVersion, Role: "admin", ClusterID: "cluster", Incarnation: "inc", MetaNodeID: "meta", MetaServer: "http://127.0.0.1:1", AccessKeyID: "ak", SecretAccessKey: secret}
+	configPath := filepath.Join(root, "admin.json")
+	rawCfg, _ := json.Marshal(cfg)
+	if err := os.WriteFile(configPath, rawCfg, 0600); err != nil {
+		t.Fatal(err)
+	}
+	c := &migrationFenceCommand{action: "status", config: configPath, service: "auth", server: httpServer.URL, timeout: time.Second}
+	var output strings.Builder
+	if err := c.run(context.Background(), &output); err != nil {
+		t.Fatal(err)
+	}
+	if gotPath != "/v1/auth/control" || gotPrincipal != "operator" || gotMethod != authority.MethodMigrationStatus {
+		t.Fatalf("path=%q principal=%q method=%q", gotPath, gotPrincipal, gotMethod)
 	}
 }
 

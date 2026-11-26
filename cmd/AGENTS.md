@@ -1,3 +1,5 @@
+2026-11-26 server migration-fence 新增 `--service meta|auth`：Auth 路由由 cluster 共享 helper 规范化 `/v1/auth/control` 并使用 NodeID `auth`，Meta 默认行为不变；仅是 authenticated operator RPC 接线，不负责服务生命周期或跨机迁移。
+
 # cmd：入口与命令组件
 
 继承[根开发约定](../AGENTS.md)。根包只提供 `Main`：从实际 MountFlags schema 准备全局参数、注册各命令包并声明别名，不执行具体命令。

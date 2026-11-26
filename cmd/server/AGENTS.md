@@ -1,3 +1,5 @@
+2026-11-26 `migration-fence --service meta|auth` 现在显式选择 Meta 或 Auth 控制面：Meta 使用 `/v1/control` 和 MetaNodeID，Auth 使用 `/v1/auth/control` 和 RPC NodeID `auth`；Auth 未提供 `--server`/`--gw` 时 fail closed。它只发送 authenticated migration RPC，不停止服务或复制 native/WAL；同宿主路径/身份回归不等于跨节点、跨物理机、掉电或生产 rollout 证据，详见 [Auth migration-fence CLI](../../docs/auth-migration-fence-cli-20261126.md)。
+
 2026-11-26 `migration-fence --fence-file` 复用 bounded stable-FD reader：Linux `O_NOFOLLOW|O_NONBLOCK` 后复核 regular/尺寸，非 Linux 保留最终 symlink 前置拒绝；严格 JSON/duplicate/trailing 校验不变。该步只绑定本机 fence 输入，不证明 operator drain、跨节点 fencing、跨目录、跨物理机或掉电；详见 [fence file FD binding](../../docs/migration-fence-file-fd-binding-20261126.md)。
 
 2026-11-26 `migration-rollout` 与 `migration-target-state` 的 NodeID→state-directory map loader 现在使用 bounded stable-FD reader：Linux `O_NOFOLLOW|O_NONBLOCK` 后复核 regular/尺寸，非 Linux 保留最终 symlink 前置拒绝；canonical/duplicate/trailing JSON 语义不变。该步只绑定本机 operator 输入，不证明服务 drain/fence、跨目录、跨物理机或掉电；详见 [map FD binding](../../docs/migration-target-state-map-fd-binding-20261126.md)。

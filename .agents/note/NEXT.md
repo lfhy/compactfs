@@ -1,3 +1,5 @@
+2026-11-26 下一步把已接通的 Auth migration-fence CLI 绑定到真实 Meta/Auth/native operator stop/fence/start/rollback 演练；保持同宿主 RPC 路由证据与跨节点 drain、跨物理机网络、掉电和生产默认引擎切换的明确区分。
+
 2026-11-26 Authority entry-hash validated-store variant has focused normal/race tests, full test/vet/build, and a disk4 local bbolt benchmark; retain the benchmark as local diagnostic only. Keep all untrusted wrappers hash-checked and do not infer Raft/RF3/cross-host throughput.
 
 2026-11-26 `4fbd34c` Data transfer scratch-buffer pool passed data normal/race, full test/vet/build and a controlled disk4 local A/B; preserve the result as a same-host allocation microbenchmark only. Continue real Meta/Auth/native operator evidence and HashiCorp production cutover work; do not infer RF3 or cross-host throughput from this change.

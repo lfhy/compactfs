@@ -1,3 +1,5 @@
+2026-11-26 `server migration-fence --service meta|auth` 已接入 Auth 控制面：Auth 使用 `/v1/auth/control` 和 NodeID `auth`，Meta 默认仍使用 `/v1/control`；这是 operator RPC 路由，不是服务生命周期或跨机迁移证明。详见 [Auth migration-fence CLI](../docs/auth-migration-fence-cli-20261126.md)。
+
 2026-11-26 Authority weighted/HashiCorp serialized apply reuses the already validated command hash when writing the journal, avoiding one duplicate full-payload JSON marshal. Ordinary storage/apply wrappers keep their hash checks; wire bytes, replay and quorum/native confirmation boundaries are unchanged. See [`authority-entry-hash-hotpath`](../docs/authority-entry-hash-hotpath-20261126.md).
 
 2026-11-26 HashiCorp state materialization now streams each source regular file from the bounded stable-FD helper and verifies copied size before staging sync; destination staging/rename semantics and byte format remain unchanged. This is local source-path hardening only. See [`authority-hashicorp-materializer-fd-binding`](../docs/authority-hashicorp-materializer-fd-binding-20261126.md).
