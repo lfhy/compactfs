@@ -118,7 +118,7 @@ func TestEventualMetaOnlineAuthCatalogReplaysAllNamespaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	issuer, authenticate, keys, closeAuth, err := command.metaAuthentication(cfg)
+	issuer, _, authenticate, keys, closeAuth, err := command.metaAuthentication(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

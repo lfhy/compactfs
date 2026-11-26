@@ -21,6 +21,9 @@ import (
 const (
 	NodeID      = "auth"
 	ControlPath = "/v1/auth/control"
+	// MaxIssueBatchGrants bounds signing work independently of each grant's
+	// existing object, token size and lifetime limits.
+	MaxIssueBatchGrants = 16
 )
 
 // Config requires a role-scoped Auth identity and a persistent state path.
@@ -47,6 +50,15 @@ type IssueRequest struct {
 	Grant       cluster.Grant `json:"grant"`
 	Epoch       uint64        `json:"epoch"`
 	Incarnation string        `json:"incarnation"`
+}
+
+// IssueBatchRequest preserves the order and exact scope of independently
+// approved grants. All grants use one origin and authority generation.
+type IssueBatchRequest struct {
+	Principal   string          `json:"principal"`
+	Grants      []cluster.Grant `json:"grants"`
+	Epoch       uint64          `json:"epoch"`
+	Incarnation string          `json:"incarnation"`
 }
 
 type persistedState struct {
@@ -171,7 +183,8 @@ func (s *Server) handle(ctx context.Context, principal cluster.Principal, method
 	}
 	// A quorum read gate may catch this replica up past a caller revocation.
 	// Authorize from the snapshot published after that barrier, not before it.
-	caller, err := s.lookup(principal.AccessKeyID, "")
+	snapshot := s.snapshot.Load()
+	caller, err := s.lookupSnapshot(snapshot, principal.AccessKeyID, "")
 	if err != nil {
 		return nil, err
 	}
@@ -211,6 +224,18 @@ func (s *Server) handle(ctx context.Context, principal cluster.Principal, method
 		// Meta authorizes namespace/placement before this call. Auth does not
 		// accept arbitrary client grant requests or invent a metadata lease.
 		return s.Issue(ctx, request.Principal, request.Grant)
+	case "token.issue.batch":
+		var request IssueBatchRequest
+		if err := decodeRequest(raw, &request); err != nil {
+			return nil, err
+		}
+		if request.Epoch != s.state.Epoch || request.Incarnation != s.state.Incarnation {
+			return nil, cluster.Error(cluster.CodePermissionDenied, "metadata authority generation does not match Auth")
+		}
+		// The caller and all grant policies share the immutable snapshot from
+		// this request's fresh gate. Calling public IssueBatch here would run
+		// another barrier and authorize from a different snapshot.
+		return s.issueBatchSnapshot(ctx, snapshot, request.Principal, request.Grants)
 	default:
 		return nil, cluster.Error(cluster.CodeNotFound, "unknown Auth method")
 	}
@@ -258,13 +283,16 @@ func hasRole(roles []string, role string) bool {
 	return false
 }
 func (s *Server) lookup(accessKeyID, securityToken string) (cluster.Identity, error) {
+	return s.lookupSnapshot(s.snapshot.Load(), accessKeyID, securityToken)
+}
+
+func (s *Server) lookupSnapshot(snapshot *stateSnapshot, accessKeyID, securityToken string) (cluster.Identity, error) {
 	if s.closed.Load() {
 		return cluster.Identity{}, cluster.Error(cluster.CodeUnavailable, "Auth closed")
 	}
 	if securityToken != "" {
 		return cluster.Identity{}, cluster.Error(cluster.CodeUnauthenticated, "identity lookup accepts only offline identities")
 	}
-	snapshot := s.snapshot.Load()
 	if snapshot == nil {
 		return cluster.Identity{}, cluster.Error(cluster.CodeUnavailable, "Auth unavailable")
 	}
@@ -291,7 +319,59 @@ func (s *Server) Issue(ctx context.Context, origin string, grant cluster.Grant) 
 			return cluster.Credentials{}, err
 		}
 	}
-	snapshot := s.snapshot.Load()
+	return s.issueSnapshot(ctx, s.snapshot.Load(), origin, grant)
+}
+
+// IssueBatch signs at most MaxIssueBatchGrants exact grants after one fresh
+// gate. Any failure discards all generated credentials; callers must never
+// publish a partial batch or automatically replay an uncertain RPC result.
+func (s *Server) IssueBatch(ctx context.Context, origin string, grants []cluster.Grant) ([]cluster.Credentials, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := validateIssueBatch(grants); err != nil {
+		return nil, err
+	}
+	if s.gate != nil {
+		if err := s.gate(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return s.issueBatchSnapshot(ctx, s.snapshot.Load(), origin, grants)
+}
+
+func validateIssueBatch(grants []cluster.Grant) error {
+	if len(grants) == 0 || len(grants) > MaxIssueBatchGrants {
+		return cluster.Error(cluster.CodeInvalidArgument, "Auth issue batch requires between 1 and 16 grants")
+	}
+	return nil
+}
+
+func (s *Server) issueBatchSnapshot(ctx context.Context, snapshot *stateSnapshot, origin string, grants []cluster.Grant) ([]cluster.Credentials, error) {
+	if err := validateIssueBatch(grants); err != nil {
+		return nil, err
+	}
+	credentials := make([]cluster.Credentials, len(grants))
+	for i, grant := range grants {
+		var err error
+		credentials[i], err = s.issueSnapshot(ctx, snapshot, origin, grant)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if s.closed.Load() {
+		return nil, cluster.Error(cluster.CodeUnavailable, "Auth closed")
+	}
+	return credentials, nil
+}
+
+func (s *Server) issueSnapshot(ctx context.Context, snapshot *stateSnapshot, origin string, grant cluster.Grant) (cluster.Credentials, error) {
+	if err := ctx.Err(); err != nil {
+		return cluster.Credentials{}, err
+	}
 	if s.closed.Load() || snapshot == nil {
 		return cluster.Credentials{}, cluster.Error(cluster.CodeUnavailable, "Auth closed")
 	}

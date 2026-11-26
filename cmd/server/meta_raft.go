@@ -170,7 +170,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	if err != nil {
 		return err
 	}
-	rawIssuer, authenticate, authKeys, closeAuth, err := c.metaAuthentication(cfg)
+	rawIssuer, rawBatch, authenticate, authKeys, closeAuth, err := c.metaAuthentication(cfg)
 	if err != nil {
 		return err
 	}
@@ -181,7 +181,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		}
 		return issueCredentials(ctx, tickets, rawIssuer, principal, grant)
 	}
-	batchIssuer := authorityBatchIssuer(authority.ViewBarrier, tickets, rawIssuer)
+	batchIssuer := authorityBatchIssuer(authority.ViewBarrier, tickets, rawIssuer, rawBatch)
 	base, err := meta.Open(selection)
 	if err != nil {
 		return err

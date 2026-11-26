@@ -27,7 +27,7 @@ func (c *Command) runMeta(ctx context.Context, cfg cluster.Config) (result error
 	if err != nil {
 		return err
 	}
-	issuer, authenticate, authKeys, closeAuth, err := c.metaAuthentication(cfg)
+	issuer, _, authenticate, authKeys, closeAuth, err := c.metaAuthentication(cfg)
 	if err != nil {
 		return err
 	}

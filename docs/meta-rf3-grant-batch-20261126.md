@@ -30,13 +30,18 @@ the durable writer lease and final namespace admission remain on their existing
 paths. FUSE, Afero and NBD remote writes continue to use this direct protocol.
 There is no new CLI flag, volume format or wire version.
 
-External Auth remains an independent signer: this change still makes three
+At the first-stage change recorded here, external Auth remained an independent
+signer with three
 `token.issue` RPCs and preserves Auth's own admission and authorization checks.
 The Meta view stays held until those calls finish. That can increase concurrent
 waiting even though it removes two Meta quorum barriers. End-to-end improvement
 requires repeated controlled A/B runs with identical workload, RF3 and durable
 acknowledgement boundaries; a reduced barrier count alone proves no throughput
 gain.
+
+The subsequent [external Auth batch](auth-grant-batch-20261126.md) change replaces
+those three RPCs with one bounded RPC while retaining both independent gates.
+The measurements below remain evidence for the first-stage change alone.
 
 The focused tests cover read/write exact token scopes and order, scalar
 fallback, failure with partial credentials, short/extra batch results,

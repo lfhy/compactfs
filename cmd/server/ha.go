@@ -224,7 +224,7 @@ func (c *Command) runPairedMeta(ctx context.Context, cfg cluster.Config) (result
 	if err != nil {
 		return err
 	}
-	issuer, authenticate, authKeys, closeAuth, err := c.metaAuthentication(cfg)
+	issuer, _, authenticate, authKeys, closeAuth, err := c.metaAuthentication(cfg)
 	if err != nil {
 		return err
 	}

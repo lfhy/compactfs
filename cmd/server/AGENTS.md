@@ -1,3 +1,5 @@
+2026-11-26 external Auth批签票：Raft Meta把rawBatch放在同一次fresh Meta ViewBarrier内调用，external返回client.IssueBatch，本地nil复用逐票local signer。Auth升级在先，Meta在后；旧Auth拒绝batch时不自动重试或回退。paired/eventual仍用scalar。详见 [Auth batch](../../docs/auth-grant-batch-20261126.md)。
+
 2026-11-26 `migration-fence fence` 现在读取 rollout 的 fencing 环境：自动选择 Meta/Auth evidence path，并校验 phase 与 migration/authority/native IDs；显式路径和环境路径不一致或身份不匹配时在输出前 fail closed。详见 [rollout binding](../../docs/migration-fence-rollout-binding-20261126.md)。
 
 2026-11-26 current `dac78fe` 的 Meta HashiCorp netns/veth product gate 普通/race 通过（10.086s/11.358s），使用 `/root/compactfs/bin/compactfs` 纯 Go product binary 和 disk4 隔离根；覆盖 veth 多数派、替代选主及旧 leader 重开追赶。race 只覆盖 harness/control plane，不能写成 spawned product binary race；详见 [current gate](../../docs/meta-auth-hashicorp-netns-dac78fe.md)。
@@ -23,7 +25,7 @@ rollback 只做可重试 quarantine，不能宣称跨目录、跨物理机、掉
 
 # cmd/server：分布式存储服务命令
 
-2026-11-26 Raft Meta 的 default/child namespace `IssueBatch` 复用一次 fresh Authority ViewBarrier 签发一个对象的 RF3 三个独立 grant；callback 只调用 raw local/Auth issuer，禁止从 gate 内递归 Meta Check/Transact/ViewBarrier。失败/取消丢弃整批凭据；paired/eventual 仍走 scalar fallback。外部 Auth 的三次 RPC/自身门禁尚未合并，batch 持 Meta gate 到签票结束可能增加并发等待，性能以真实交错 A/B 为准。详见 [Meta RF3 grant batch](../../docs/meta-rf3-grant-batch-20261126.md)。
+2026-11-26 Raft Meta 的 default/child namespace `IssueBatch` 复用一次 fresh Authority ViewBarrier 签发一个对象的 RF3 三个独立 grant；callback 只调用 raw local/Auth issuer，禁止从 gate 内递归 Meta Check/Transact/ViewBarrier。失败/取消丢弃整批凭据；paired/eventual 仍走 scalar fallback。该第一阶段在后续external Auth batch中进一步合并成单RPC/单Auth snapshot；Meta gate仍持有到签票结束，性能以真实交错 A/B 为准。详见 [Meta RF3 grant batch](../../docs/meta-rf3-grant-batch-20261126.md)。
 
 2026-11-26 `migration-rollout` CLI/TOML 新增 `meta_quiesce_evidence`、`auth_quiesce_evidence`、
 `native_drain_evidence`；operator confirm/rollback command 必须写入这三份 bounded 文件，rollout

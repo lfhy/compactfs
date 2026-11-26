@@ -133,6 +133,28 @@ func (c *Client) Issue(ctx context.Context, principal string, grant cluster.Gran
 	return credentials, err
 }
 
+// IssueBatch makes one bounded RPC and never retries or falls back to scalar
+// issuing, including when an older Auth explicitly rejects the new method.
+func (c *Client) IssueBatch(ctx context.Context, principal string, grants []cluster.Grant) ([]cluster.Credentials, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := validateIssueBatch(grants); err != nil {
+		return nil, err
+	}
+	var credentials []cluster.Credentials
+	if err := c.call(ctx, "token.issue.batch", IssueBatchRequest{Principal: principal, Grants: grants, Epoch: c.cfg.Epoch, Incarnation: c.cfg.Incarnation}, &credentials); err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if len(credentials) != len(grants) {
+		return nil, cluster.Error(cluster.CodeInternal, "Auth issue batch returned an unexpected credential count")
+	}
+	return credentials, nil
+}
+
 // Close cancels pending calls and dialing, closes the shared connection and
 // waits until all callers have relinquished it. It is safe to call concurrently.
 func (c *Client) Close() error {

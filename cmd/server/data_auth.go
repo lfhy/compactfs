@@ -83,13 +83,27 @@ func issueCredentials(ctx context.Context, authority *cluster.Authority, issuer 
 // through a fresh Authority view. rawIssuer must bypass this Meta's Check: the
 // callback already owns the Authority gate, and recursively acquiring it would
 // deadlock. External Auth still applies its own independent admission checks.
-func authorityBatchIssuer(view func(context.Context, func(cm.Status) error) error, tickets *cluster.Authority, rawIssuer cluster.Issuer) cluster.BatchIssuer {
+func authorityBatchIssuer(view func(context.Context, func(cm.Status) error) error, tickets *cluster.Authority, rawIssuer cluster.Issuer, rawBatch cluster.BatchIssuer) cluster.BatchIssuer {
 	return func(ctx context.Context, principal string, grants []cluster.Grant) ([]cluster.Credentials, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		credentials := make([]cluster.Credentials, 0, len(grants))
 		err := view(ctx, func(cm.Status) error {
+			if rawBatch != nil {
+				issued, err := rawBatch(ctx, principal, grants)
+				if err != nil {
+					return err
+				}
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				if len(issued) != len(grants) {
+					return errors.New("Auth batch issuer returned an incomplete credential set")
+				}
+				credentials = issued
+				return nil
+			}
 			for _, grant := range grants {
 				if err := ctx.Err(); err != nil {
 					return err

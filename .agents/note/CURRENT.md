@@ -1,3 +1,5 @@
+2026-11-26 external Auth bounded批签票已实现：`token.issue.batch` / Server.IssueBatch / Client.IssueBatch为1–16项，一次fresh gate后同一snapshot重验caller与每grant policy/expiry/v3；Raft Meta一次ViewBarrier内调一个RPC。失败/取消/错数无任何scalar/local重试，旧Auth拒绝batch，部署先Auth后Meta。相对3a7a1dc两组交错400文件×c1/c8，median wall观察缩短3.87%/5.46%，每轮0失败、RF3对象SHA相关性/抽样读回及owned cleanup通过。Auth/server normal/race与full test/vet/build通过；首轮test fixture编译错误已修复并保留日志。仍5个application command，详见 `docs/auth-grant-batch-20261126.md`。
+
 2026-11-26 Raft Meta RF3 direct grants 接入 `cluster.BatchIssuer` / `files.ServerConfig.IssueBatch`：一次 fresh Authority.ViewBarrier 内用 raw signer 签三份独立精确票，default/child namespace 共用；nil 保留逐票路径，失败/取消/错数量拒绝整批且不重试。两组交错各400文件×c1/c8真实多进程诊断，0失败、RF3对象SHA相关性与抽样读回通过，median wall观察缩短1.27%/3.31%，不是正式性能资格。normal/race、全仓test/vet/build均通过；external Auth仍3次RPC。见 `docs/meta-rf3-grant-batch-20261126.md`。
 
 2026-11-26 更正此前性能归因口径：47次是 `de05922` 的 Meta leader 固定路径代码推导（含异步lease release、不含Data），89b12f9删除Placement两次隐式同步后相应固定基线为45；不是端到端总次数。a.gate会串行化提交，但仅凭计数不能证明全部延迟因果。create后续Sync还承担健康/领导权检查，本轮保留；下一步external Auth batch，再评估减少命令/持久事务。

@@ -1,3 +1,5 @@
+2026-11-26 Next performance：两级batch grant已完成，接下来在真实cleanup链合并exact lease release，复用现有v2 revoke targets；必须Authority prepare内验证完整token、保留renew后新lease，队列及生命周期有界、低c1不固定linger、Close可取消并join。先完成本步独立commit，再实现下一步；随后再评估Raft持久事务/批提交，保持确认即持久边界。
+
 2026-11-26 Next performance：Meta RF3 batch issuer已完成，保留create/post-publication Sync及5个application command。下一个独立commit实现external Auth `token.issue.batch`，一次fresh Auth gate后同一immutable snapshot逐项policy/身份expiry/v3 origin revision检查，bounded ordered结果且失败不重放；先完成兼容/撤销/取消负控，再同负载交错实测。之后评估exact lease release批提交和Raft持久事务；不能以异步ACK/关Sync换吞吐。
 
 2026-11-26 Next performance（优先级已更新）：单条 inventory 快路径已提交但无端到端收益。当前证据表明一次 256 B 写串行 5 个 Authority/Raft command、每个 command 在 Authority 与 weighted Raft 各 2 次 bbolt 事务、每次默认 2 次 fdatasync。下一步先消除两条冗余 barrier：(1) create 事务已持久仍把共享 Handle 标脏，导致首个 ExternalSnapshot 再做一次 metadata Sync；(2) 三份 RF3 grant 各自调用一次 `authority.Check` quorum barrier。两项都必须保留 leadership/fencing 判定，再评估 Raft append group commit。

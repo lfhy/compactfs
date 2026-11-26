@@ -20,9 +20,15 @@ Raft Meta 的 direct RF3 grants 通过可选 `cluster.BatchIssuer` /
 `files.ServerConfig.IssueBatch` 在一个 fresh `Authority.ViewBarrier` 内签发；
 每副本仍是独立精确 scope，先检查写入 RF3 完整，再交付有序完整票据。nil 保留逐票
 issuer，错误/取消/错数量拒绝整批且不重试。组装必须使用 raw signer，不能递归拿
-Authority gate。external Auth 仍有三次独立 RPC；同机两组交错诊断仅观察到约
+Authority gate。第一阶段external Auth仍有三次独立RPC；同机两组交错诊断仅观察到约
 1.27%/3.31% wall 缩短，不是正式性能资格，见
 [RF3 batch issuer](../docs/meta-rf3-grant-batch-20261126.md)。
+
+后续 `auth.Client/Server.IssueBatch` 把这三次RPC合为一次 `token.issue.batch`：
+1–16项、同一fresh Auth gate后snapshot同时重验Meta caller和逐项origin/policy/expiry/v3，
+Meta独立ViewBarrier仍保留。失败整批nil，不重试/不降级；旧Meta→新Auth继续scalar，
+新Raft Meta要求先升级Auth。relative 3a7a1dc同机两组交错wall观察缩短3.87%/5.46%，
+仍5个application command且无正式性能资格，见 [Auth batch](../docs/auth-grant-batch-20261126.md)。
 
 `cmd/server` 的 HashiCorp target-state NodeID→directory map loader 通过平台稳定读取器绑定最终文件：Linux 使用
 `O_NOFOLLOW|O_NONBLOCK` 和同一 fd 的 bounded size 复核，非 Linux 保留最终 symlink 前置拒绝。canonical JSON、

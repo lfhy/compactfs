@@ -1,3 +1,5 @@
+2026-11-26 `auth-grant-batch-20261126.md`记录bounded token.issue.batch、同一gated snapshot与逐项policy，以及3a7a1dc→candidate的真实两组交错诊断和先Auth后Meta部署顺序；只报告同宿主样本，不升级为正式性能/跨机/掉电资格。
+
 2026-11-26 Added rollout quarantine resume (docs/migration-rollout-quarantine-resume-20261126.md): interrupted rollback_in_progress can resume after either destination was renamed into quarantine; absent Authority requires canonical engine marker/stable cut/stamp validation, native requires matching ID plus size/mode/SHA-256 reverify. No cross-directory atomicity, operator drain/fence, cross-host or power-loss evidence.
 
 2026-11-26 Added [current `8bddbdf` Meta/Auth HashiCorp netns gate](meta-auth-hashicorp-netns-8bddbdf.md): normal/race reruns pass on disk4 with owned cleanup; scope remains same-host Linux network evidence only.
