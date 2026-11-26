@@ -7,7 +7,6 @@ package authority
 // transaction and no WAL conversion or process start here.
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -51,10 +50,7 @@ func ExecuteHashiCorpTargetStateMigration(targetManifestPath, sourceInventoryPat
 	if err := ValidateHashiCorpTargetState(target, result, destinations); err != nil {
 		return zero, err
 	}
-	if err := publishHashiCorpTargetStateInventory(destinationInventoryPath, target, result); err != nil {
-		return zero, err
-	}
-	return result, nil
+	return publishHashiCorpTargetStateInventory(destinationInventoryPath, target, result)
 }
 
 // PublishHashiCorpTargetStateInventory publishes a canonical, no-replace
@@ -62,7 +58,8 @@ func ExecuteHashiCorpTargetStateMigration(targetManifestPath, sourceInventoryPat
 // proof handling when opening Raft has changed election metadata in raft.db;
 // the pre-start inventory remains untouched as the transfer record.
 func PublishHashiCorpTargetStateInventory(path string, target HashiCorpTargetManifest, inventory HashiCorpTargetStateInventory) error {
-	return publishHashiCorpTargetStateInventory(path, target, inventory)
+	_, err := publishHashiCorpTargetStateInventory(path, target, inventory)
+	return err
 }
 
 // RollbackHashiCorpTargetStateMigration validates any still-present member
@@ -131,67 +128,76 @@ func rejectHashiCorpTransferInventoryOverlap(inventoryPath string, directories m
 	return nil
 }
 
-func publishHashiCorpTargetStateInventory(path string, target HashiCorpTargetManifest, inventory HashiCorpTargetStateInventory) error {
+// publishHashiCorpTargetStateInventory returns the canonical record actually
+// published at path. Observation time is not part of state identity, so a retry
+// with identical validated members retains the first record and its CreatedAt.
+func publishHashiCorpTargetStateInventory(path string, target HashiCorpTargetManifest, inventory HashiCorpTargetStateInventory) (HashiCorpTargetStateInventory, error) {
+	var zero HashiCorpTargetStateInventory
 	if err := ValidateHashiCorpTargetStateInventory(target, inventory); err != nil {
-		return err
+		return zero, err
 	}
 	if strings.TrimSpace(path) == "" {
-		return fmt.Errorf("%w: invalid HashiCorp destination inventory path", ErrMigrationMismatch)
+		return zero, fmt.Errorf("%w: invalid HashiCorp destination inventory path", ErrMigrationMismatch)
 	}
 	raw, err := json.Marshal(inventory)
 	if err != nil {
-		return err
+		return zero, err
 	}
 	path, err = filepath.Abs(path)
 	if err != nil || path == "." {
-		return fmt.Errorf("%w: invalid HashiCorp destination inventory path", ErrMigrationMismatch)
+		return zero, fmt.Errorf("%w: invalid HashiCorp destination inventory path", ErrMigrationMismatch)
 	}
 	parent := filepath.Dir(path)
 	if err := os.MkdirAll(parent, 0700); err != nil {
-		return err
+		return zero, err
 	}
 	if info, statErr := os.Lstat(path); statErr == nil {
 		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("%w: destination inventory is not a regular file", ErrMigrationMismatch)
+			return zero, fmt.Errorf("%w: destination inventory is not a regular file", ErrMigrationMismatch)
 		}
 		existing, loadErr := LoadHashiCorpTargetStateInventory(path, target)
 		if loadErr != nil {
-			return loadErr
+			return zero, loadErr
 		}
-		existingRaw, marshalErr := json.Marshal(existing)
-		if marshalErr != nil || !bytes.Equal(existingRaw, raw) {
-			return fmt.Errorf("%w: destination inventory already describes another state", ErrMigrationMismatch)
+		// Both records have passed the same full format/target validation.
+		// Compare every member field, including snapshot counts and sizes;
+		// CreatedAt only records when the unchanged state was observed.
+		if !sameHashiCorpStateInventoryMembers(existing, inventory) {
+			return zero, fmt.Errorf("%w: destination inventory already describes another state", ErrMigrationMismatch)
 		}
-		return nil
+		return existing, nil
 	} else if !errors.Is(statErr, os.ErrNotExist) {
-		return fmt.Errorf("%w: inspect destination inventory: %v", ErrMigrationMismatch, statErr)
+		return zero, fmt.Errorf("%w: inspect destination inventory: %v", ErrMigrationMismatch, statErr)
 	}
 	tmp, err := os.CreateTemp(parent, ".compactfs-hashicorp-inventory-*")
 	if err != nil {
-		return err
+		return zero, err
 	}
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
 	if err := tmp.Chmod(0600); err != nil {
 		_ = tmp.Close()
-		return err
+		return zero, err
 	}
 	if _, err := tmp.Write(raw); err != nil {
 		_ = tmp.Close()
-		return err
+		return zero, err
 	}
 	if err := tmp.Sync(); err != nil {
 		_ = tmp.Close()
-		return err
+		return zero, err
 	}
 	if err := tmp.Close(); err != nil {
-		return err
+		return zero, err
 	}
 	if err := os.Link(tmpName, path); err != nil {
 		if errors.Is(err, os.ErrExist) {
 			return publishHashiCorpTargetStateInventory(path, target, inventory)
 		}
-		return fmt.Errorf("%w: publish destination inventory: %v", ErrMigrationMismatch, err)
+		return zero, fmt.Errorf("%w: publish destination inventory: %v", ErrMigrationMismatch, err)
 	}
-	return utils.SyncDir(parent)
+	if err := utils.SyncDir(parent); err != nil {
+		return zero, err
+	}
+	return inventory, nil
 }

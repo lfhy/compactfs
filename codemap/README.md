@@ -1,3 +1,5 @@
+2026-11-26 HashiCorp target inventory 同状态跨秒重试保留首次 observation，executor 返回实际已发布记录，成员变化继续拒绝。见 [修复](../docs/authority-hashicorp-inventory-idempotence-20261126.md)。
+
 2026-11-26 HashiCorp同live plan native admission增量：原RPC/session/handle与已publish plan在admin Fence前后lookup仍存，原commit必须ESTALE且含ErrStale；Version/Size/Index/Ref、Authority namespace apply watermark和完整正文不变。固定5f82ad6产品真实netns普通20.443s、实际race产品+harness25.887s通过；仅跳过Engine admission负控11.713s精确失败（旧commit成功、水位39→45）。见 [报告](../docs/hashicorp-native-admission-netns-20261126.md)。只关闭该同宿主因果回归，完整生产rollout/跨机/掉电仍待验。
 
 2026-11-26 weighted raw command分类后复用同一输入首次严格JSON检查得到的fields，只省重复Token遍历；standalone legacy与versioned内层仍自行inspect，未知/大小写/所有层重复/trailing/limit/hash校验保留，Payload独立拥有。见 [实现与测量](../docs/authority-command-inspection-20261126.md)。无格式/接口/确认边界变化。

@@ -1,3 +1,5 @@
+2026-11-26 [HashiCorp inventory 跨秒幂等](authority-hashicorp-inventory-idempotence-20261126.md) 记录 full-suite 暴露的 starting resume 失败、固定不同时间戳的确定性回归与原表达式负控；不得用 retry 碰过或改写首次 observation。
+
 2026-11-26 HashiCorp同live plan native admission增量：原RPC/session/handle与已publish plan在admin Fence前后lookup仍存，原commit必须ESTALE且含ErrStale；Version/Size/Index/Ref、Authority namespace apply watermark和完整正文不变。固定5f82ad6产品真实netns普通20.443s、实际race产品+harness25.887s通过；仅跳过Engine admission负控11.713s精确失败（旧commit成功、水位39→45）。见 [报告](hashicorp-native-admission-netns-20261126.md)。只关闭该同宿主因果回归，完整生产rollout/跨机/掉电仍待验。
 
 2026-11-26 Authority command inspection报告必须区分weighted legacy微基准与versioned中性路径，以及真实多进程小矩阵；保留首次strict inspection负控，不能将单decoder倍数写成整体吞吐或跨机资格。

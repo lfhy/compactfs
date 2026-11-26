@@ -1,3 +1,5 @@
+2026-11-26 inventory 跨秒幂等修复单独 commit 后，先恢复 NnL6NUw0/suspended-main（tracked8950e5e314dccf311e9bc5245759a82551ef37adb87fa3dfac7152e2a3296e96+2untracked）的 native readiness 修复并完成完整门禁/commit；随后恢复 wb3alq0r/suspended-feature 的 optional direct.publish_commit，重绑普通/race 产品 netns 和四 case A/B。不得遗失两份完整SHA备份或将尚未跑的A/B写成PASS。
+
 2026-11-26 同live plan HashiCorp native admission回归已整合、普通/race与skip-admission负控通过，不重做。本步后继续独立完成bounded direct.publish_commit：fixed/raw/非append单leaf、optional capability/旧端兼容、canonical winner先验证、native admission/两条持久事务保留、失败或丢ACK不重放；先真实RPC边界与race，再当前源码绑定A/B。复用已成功disk4 Go cache减少SDK准备等待，明确setup缓存与产品缓存口径。完整operator rollout/native drain、RAID/EC故障中写入和外部物理故障仍待。
 
 2026-11-26 codec重复inspection已优化并真实A/B，整体吞吐收益仍微小；下一独立提交整合已实测的同live plan HashiCorp native admission回归，普通/race正控与仅skip admission负控绑定clean5f82ad6产品。随后继续bounded direct.publish_commit（fixed/raw/非append singleton，可选协商，保留canonical/native admission/两条持久事务、错误不重放），先测试再产品AB。完整rollout/native drain、RAID/EC故障中写入、跨物理机/掉电仍待验。

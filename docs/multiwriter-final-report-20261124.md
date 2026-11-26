@@ -1,3 +1,5 @@
+2026-11-26 修复离线 HashiCorp target inventory 同状态重试跨秒被拒，首次观察文件和完整 member/identity 校验保留；不改变原迁移原子性或验收边界，见 [记录](authority-hashicorp-inventory-idempotence-20261126.md)。
+
 # CompactFS 分布式 Multi-Writer 内核交付报告（2026-11-24）
 
 本报告是阶段交付索引，事实以源码、提交、`docs/multiwriter-acceptance-matrix.md` 与

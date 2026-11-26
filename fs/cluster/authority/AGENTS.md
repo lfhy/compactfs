@@ -1,3 +1,5 @@
+2026-11-26 HashiCorp target inventory 发布重试按完整 state 内容匹配，CreatedAt 仅作 observation，不以跨秒时间差拒绝同状态；保留首次 canonical 文件，Execute 返回已发布记录。changed member/identity 仍拒绝。见 [跨秒幂等修复](../../../docs/authority-hashicorp-inventory-idempotence-20261126.md)。
+
 2026-11-26 weighted raw command分类后复用同一输入首次严格JSON检查得到的fields，只省重复Token遍历；standalone legacy与versioned内层仍自行inspect，未知/大小写/所有层重复/trailing/limit/hash校验保留，Payload独立拥有。见 [实现与测量](../../../docs/authority-command-inspection-20261126.md)。无格式/接口/确认边界变化。
 
 2026-11-26 serialized weighted/HashiCorp apply now calls private validated journal-store variants after the decoded command hash has been checked, avoiding one duplicate full-payload `json.Marshal`. The ordinary `storeEntry`, `storeCommittedEntryWithStatus`, and `applyRaftEntryTx` wrappers retain their hash checks for untrusted/direct callers; command bytes, hash input, replay, commit/abort and quorum/native confirmation boundaries are unchanged. Malformed-input and commit/abort wire-byte regressions plus a local bbolt benchmark are in [Authority entry-hash hot path](../../../docs/authority-entry-hash-hotpath-20261126.md).

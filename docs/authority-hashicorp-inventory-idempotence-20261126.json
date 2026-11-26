@@ -1,0 +1,85 @@
+{
+  "format": "compactfs-inventory-idempotence-summary/v1",
+  "date": "2026-11-26",
+  "base_commit": "b95e5f222d0dabfa9436320527d6982ca57baed9",
+  "scope": "offline local inventory publication/retry; no performance/crosshost/power qualification",
+  "go_version": "go version go1.26.0 linux/amd64",
+  "source_sha256": {
+    "fs/cluster/authority/hashicorp_state_transfer.go": "54a4ec51d1d8675a98a119737ca92feaa07d76c97a508c71391553f9bf6e650d",
+    "fs/cluster/authority/hashicorp_state_transfer_idempotence_test.go": "6c41a3cbf8b95cb1b45d8cd5fc7750259e57e4ad60bc257db521b96633a71ce2"
+  },
+  "negative": {
+    "old_implementation_exit": 1,
+    "precise_failures": 2,
+    "source_restored": true
+  },
+  "gates": {
+    "affected-test": {
+      "command": [
+        "go",
+        "test",
+        "./fs/cluster/authority",
+        "./cmd/cluster",
+        "-count=1"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "exit": 0,
+      "elapsed_seconds": 31.6451199054718
+    },
+    "full-test": {
+      "command": [
+        "go",
+        "test",
+        "./...",
+        "-count=1"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "exit": 0,
+      "elapsed_seconds": 41.85574173927307
+    },
+    "affected-race": {
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./fs/cluster/authority",
+        "./cmd/cluster",
+        "-count=1"
+      ],
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "exit": 0,
+      "elapsed_seconds": 86.70889163017273
+    },
+    "vet": {
+      "command": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "exit": 0,
+      "elapsed_seconds": 1.0318138599395752
+    },
+    "build": {
+      "command": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "exit": 0,
+      "elapsed_seconds": 2.8703389167785645
+    }
+  },
+  "evidence_root": "/srv/compactfs-xfs/disk4/cpfs-inventory-idempotence-run-20261126.9u493mef",
+  "evidence_manifest_entries": 24,
+  "evidence_manifest_sha256": "697803d66d4ea5c2e0d5872502c9720d0ba7600038fcfcbf67db7551be9e072f"
+}

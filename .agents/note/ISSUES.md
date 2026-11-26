@@ -1,3 +1,5 @@
+2026-11-26 原 full-suite starting-resume 失败已定位：target inventory JSON 的 CreatedAt 被误当 state 身份，跨秒同数据误拒。独立修复、确定性旧源码负控与完整门禁已完成。native readiness 主树变更暂存 NnL6NUw0/suspended-main，候选 publish_commit 暂存 wb3alq0r/suspended-feature；原 actual race EOF 与剩余底层 dispatch/generation 绑定边界仍保留，性能差距未关闭。
+
 2026-11-26 原live plan HashiCorp native CommitAdmission因果回归已关闭：固定5f82ad6真实产品普通/race通过，仅跳过Engine admission使旧commit成功并改变mapping的负控精确失败。仍不覆盖拟新增publish_commit真实Hashi产品、跨物理机、物理掉电、完整operator stop/fence/start/confirm/rollback/native drain。生产默认weighted未改；正式10k write24.5倍差距仍未解决，codec小矩阵不构成稳定整体收益。
 
 2026-11-26 codec微基准改善不能等同数据写性能解决：真实c1/c8只观察+0.70%/+2.51%且每侧两样本，无稳定总体收益结论；正式dcdfbae 10k write91.898 vslegacy2250.352 ops/s差距仍存在。两次SDK准备超时（无产品/操作）原报告保留，第三次完整缓存复用通过，不能删失败记录。native admission同live plan证据已隔离验证、待独立整合；完整生产rollout/外部故障边界仍未闭合。

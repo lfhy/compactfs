@@ -1,3 +1,5 @@
+2026-11-26 README/architecture 记录 target inventory 时间无关的同状态匹配、首次 canonical record 所有权与 Execute 返回值；保留 member/identity 严格校验和原发布/迁移边界。
+
 2026-11-26 README/architecture记录HashiCorp原live plan native admission回归和skip-admission因果负控；namespace数值明确为Authority记录的apply watermark，非独立native marker直读。
 
 2026-11-26 architecture/README记录Authority legacy分类后的同bytes字段检查结果复用、standalone/envelope自检和Payload所有权；完整校验及持久边界不变。
