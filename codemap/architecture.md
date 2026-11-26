@@ -1,3 +1,5 @@
+Writer Lease 的普通 Apply 对 Authority 已验证、非零且不大于 RAM applied 的旧序号幂等；fresh manager 仍完整重建。hash/decision 身份证明来自共享 Authority journal，不由局部 RAM marker 代替。见[Hashi 重放恢复修复](../docs/writerlease-replay-idempotence-20261126.md)。
+
 2026-11-26 weighted strict ProposeInTermProof 在VotingReady且last==Commit==applied时持有一条MaxEntryBytes内的owned pending；现有Append复制先获得远端durable ACK，本机entry+hardCommit同步原子写成功后才发布self match/Commit并等待Apply。pending不属WAL/cache，取消先持久普通尾部，term/same-term follower/Close/fatal丢弃；格式与Authority/native/RF3边界不变。见 [实现/负控/观察值及元数据限制](../docs/weighted-pending-atomic-commit-20261126.md)。
 
 2026-11-26 Meta runtime 从打开前的同一 Authority Status 固定 ClusterID/NodeID/Incarnation/Epoch/Term/Activation，default/dynamic children 共用 bound Gate、native direct callback 和固定 metadata cache epoch。原子发布 Files/gate bundle；health 在 fresh 同代 ViewBarrier、Store.Ready 后复核 bundle。direct callback 在 strict Transact.prepare 中只读 Status，再执行原 lease Validate；旧服务不能借新 Active 提交该 mapping。generic/HTTP/background、dirty owner Close/孤儿回收仍开放，见 [报告](../docs/meta-files-generation-20261126.md)。

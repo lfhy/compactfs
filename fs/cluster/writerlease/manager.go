@@ -579,6 +579,12 @@ func (m *Manager) apply(_ context.Context, sequence uint64, payload []byte) erro
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// Authority has verified the journal hash and decision before invoking
+	// Apply. HashiCorp startup can deliver the same entry again after native
+	// reconciliation rebuilt it from the committed journal.
+	if sequence > 0 && sequence <= m.state.applied {
+		return nil
+	}
 	if e.Epoch != m.state.epoch+1 || (e.Operation != "fence" && e.Fence != m.state.fence) {
 		return errors.New("writerlease event sequence or fence mismatch")
 	}

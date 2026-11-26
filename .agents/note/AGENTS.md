@@ -1,3 +1,5 @@
+2026-11-26 writerlease 普通 Apply 幂等与 WAL-only staged 性能改动必须分 commit；恢复修复用原 Register/Apply 的真实 Hashi 单 voter 负控验证，后续 A/B baseline 两端都包含修复。记录 seq0、forged hook、注入 Apply error 与真实 I/O 故障的区别。
+
 2026-11-26 benchmark 权重交接必须引用逐 startup 配置绑定的历史审计：14 current raw/14 summary 均误报，42 Meta 实际等权。保留旧 PASS 事实并撤回元数据完整资格，不能把修脚本/200次 smoke 当正式旧新对比重验。
 
 2026-11-26 pending 交接区分candidate稳定路径1笔本地事务、旧API/未applied前缀2笔与Authority两原事务；6656全stage记录中只有3200 measured write、3456 setup-only cleanup。raw voter_weights错误必须记录真实config hash，不能把诊断算术通过当全部元数据资格PASS。

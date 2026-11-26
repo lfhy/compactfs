@@ -1,3 +1,5 @@
+2026-11-26 writerlease普通Apply重复旧seq使Hashi committed Pending重启无法就绪的缺口已独立修复；同一真实旧API fixture原代码FAIL、修后普通/race和完整门禁通过。纯WAL staged优化尚未提交/性能AB尚未执行，不能将其第一版现有产品gate通过当新增取消断点已验；_banc含原失败与修后v2各份证据。709218d百万资格原md:95及raw/summary另有Meta权重误报，实际1/1/1 priority100/80/60，需独立勘误，性能数值未重算。正式旧新吞吐差距、generic/HTTP/background/dirty retirement、完整rollout/RAID在线故障写/跨机/掉电仍open。
+
 2026-11-26 benchmark producer/两个consumer权重错误已修，三报告族14current raw/14summary的实际42Meta等权经独立只读审计确认；历史拓扑元数据完整资格撤回，不能沿用旧verifier PASS宣称真实配置权重已验。200次新smoke只证明新报告/配置一致；旧10k约24.5倍吞吐差距仍open。不要为合批lease释放人为等下一Acquire，成功mapping后的token必须保持真实持久释放语义；后续优化仍需保留Sync/quorum/RF3与原错误不重放契约。
 
 2026-11-26 新审计确认benchmark脚本把configuration.meta.voter_weights硬编码为[120,100,80]，当前四case实际12份Meta均[1,1,1]、priorities[100,80,60]，Auth单voter1且Data无该误报；raw保留、真实config SHA绑定，脚本/历史报告权重维度待独立修复复核。pending缩至1笔本地事务与小矩阵+10.88%/+5.41%不消除约24.5倍正式差距，不是多command groupcommit。WAL crash fixture的Apply是RAM map，真实native组装由产品门禁另验；跨机/掉电/完整rollout、generic/HTTP/background/dirty retirement仍open。

@@ -1,3 +1,5 @@
+2026-11-26 writerlease 普通 Apply 在 Authority 已验证 journal hash/decision 后，对已应用非零 seq 幂等；HashiCorp reconciliation 后上游可能重复旧 index，fresh 状态仍必须完整重建。见[恢复修复](../../docs/writerlease-replay-idempotence-20261126.md)，不改变原 Sync/quorum 或格式。
+
 2026-11-26 writerlease.Manager 新增 bounded exact ReleaseBatch；files 可选接入单 worker，在 Acquire 前预留 MaxPlans cleanup budget，立即处理并只合并既有积压。共识/格式与确认边界不变，详见 [cleanup batch](../../docs/lease-cleanup-batch-20261126.md)。
 
 # cluster：集群基础协议与组件目录

@@ -1,3 +1,5 @@
+Hashi 启动 reconciliation 可先重建 committed Pending 的 Lease 状态、推进 Authority applied，再收到旧 FSM index 的相同命令；普通 Lease Apply 用已验证序号幂等完成后，FSM watermark 才继续推进。不同正文仍由 Authority hash 检查拒绝。见[实际失败与修复](../docs/writerlease-replay-idempotence-20261126.md)。
+
 2026-11-26 weighted可用写路径：owned pending → 远端精确durable ACK → 远端权重+潜在self足够 → 同步原子entry+hardCommit → 发布真实self/remote match、Last/Commit → 原Authority/native Apply → 成功Proof。ReadBarrier同proposal gate覆盖取消保留的尾部；已有快照、backoff、compaction仍只信durable prefix，见 [记录](../docs/weighted-pending-atomic-commit-20261126.md)。
 
 2026-11-26 direct mapping commit 的 native prepare 顺序为：已捕获的服务 generation 纯 Status 比较 → 原 durable lease Validate → 原元数据 batch/CAS/proposal/native Sync。该 callback 不取递归 barrier；default/dynamic child 与 health 使用同一代，Other replication/admin 路径保持可达。RAM/lease/Ref owner 在拒绝后保留供 abort/Close；dirty/background 退役不属于本步保证，见 [报告](../docs/meta-files-generation-20261126.md)。

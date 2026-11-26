@@ -1,3 +1,5 @@
+2026-11-26 Writer Lease 旧序号重放依赖 Authority 已核对的 journal hash/decision，再由普通 Apply 的 RAM applied 幂等处理；不得将 RAM 计数或 m.mu 描述成独立分布式准入证明。见[恢复修复](../docs/writerlease-replay-idempotence-20261126.md)。
+
 2026-11-26 benchmark 地图区分真实等权配置与历史硬编码误报；生产者读取 generated weight/priority，消费者严格校验。历史数值和原件不改，拓扑元数据完整资格按[勘误](../docs/benchmark-topology-reporting-20261126.md)撤回。
 
 2026-11-26 weighted pending 地图记录远端有效 ACK、潜在 self 权重、同步 entry+hard Commit 后才发布、取消保留尾部与换代清理；不把单条事务合并叫多命令 group commit，基准权重元数据错误与真实配置分别记录。

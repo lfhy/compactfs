@@ -1,3 +1,5 @@
+2026-11-26 [Writer Lease 重放幂等修复](writerlease-replay-idempotence-20261126.md)用原 Register/Apply 的实际单 voter Hashi、注入 Apply error、raw committed Pending 与正常重启证明旧代码失败/修后通过。full/race/vet/build及独立三 Hashi Meta/三 RF3 netns 普通/实际 race 通过；只修恢复边界，无吞吐、物理跨机/掉电或完整生产 rollout 新资格。
+
 2026-11-26 [基准权重修复与历史勘误](benchmark-topology-reporting-20261126.md)：14 current raw/14 summary 错误权重已与 42 Meta 配置逐项核定，实际等权/优先级100/80/60；历史拓扑元数据完整资格撤回，原数值与 PASS 原件保留但不能重追认。producer/consumers 已修、200次真实写 smoke 与完整 Go 门禁通过，仅报告正确性，不新增性能或跨机/掉电/生产切换资格。
 
 2026-11-26 [weighted pending提交](weighted-pending-atomic-commit-20261126.md)在不提前计self ACK/不减Sync、Authority/native/RF3边界下将稳定Proof本地两事务合为一事务；完整测试、错误计票负控、SIGKILL与真实产品恢复通过。当前四case吞吐中位观察+10.88%/+5.41%，原报告Meta权重元数据错误按真实配置说明并保留，不能作为正式旧/current或跨机/掉电签收；完整groupcommit与剩余工程仍未完成。

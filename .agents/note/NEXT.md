@@ -1,3 +1,5 @@
+2026-11-26 普通Apply幂等先独立commit后，再恢复_banc_n4/source的WAL-only staged功能；其713生产输入已绑定production-v2.patch 991fcac8ba804bf61fd0a21d4e409fceedce894877c623401360adcc509511d8与独立weighted/Hashi四产品gate，三Authority tests+stage Lease tests/共享helper均封存。按最终文件合并，不覆盖/删除本步普通旧API测试/笔记；重新root全门禁并把性能AB两端都重绑含本步修复的clean基线，旧414计划保留且尚无计时case。另709218d百万run发现额外权重误报，需下一独立errata，不能把已审三报告族外推全历史。
+
 2026-11-26 权重报告与历史errata已闭合，下一步继续实质写性能优化。初查成功direct mapping后每文件立即提交精确lease cleanup；不可人为拖延到下一Acquire而增加同inode跨client冲突窗口，也不可用RAM drop冒充持久释放。核定namespace/lease命令可安全组合或Sync/Close重复门禁的真实成本，再做独立实现/失败边界/真实A/B；完整groupcommit、dirty owner代际退役、Hashi rollout与物理跨机/掉电仍分别open。
 
 2026-11-26 pending功能闭合后先独立修 scripts/benchmark-multiwriter.py 的voter_weights硬编码，直接从实际generated consensus.members提取weight/priority，不改变实跑配置或历史raw，单次小型真实smoke核对报告与retained配置；再按逐个证据补历史权重errata，不能沿用错误元数据宣称资格。真正multi-command groupcommit、Authority两事务优化、dirty owner代际退役与完整Hashi rollout仍独立待做。

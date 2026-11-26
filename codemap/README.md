@@ -1,3 +1,5 @@
+2026-11-26 [Writer Lease 重放幂等](../docs/writerlease-replay-idempotence-20261126.md)修复 committed Pending 经 Hashi reconciliation 后同一事件再次 Apply 导致无法就绪；原 Register/Apply 真实生命周期负控及主树全门禁通过，无性能结论。
+
 2026-11-26 [基准 Meta 权重报告与勘误](../docs/benchmark-topology-reporting-20261126.md)：报告从 generated consensus.members 读取 weight/priority；三报告族 14 current raw/14 summary 的错误原件保留，实际 42 Meta 等权，历史拓扑元数据完整资格撤回。
 
 2026-11-26 [weighted leader原子append+Commit](../docs/weighted-pending-atomic-commit-20261126.md) 记录单条有界pending、真实1笔/旧2笔事务、错误计票负控、SIGKILL与产品恢复门禁；小矩阵c1/c8观察+10.88%/+5.41%，raw权重字段错误按实际配置说明，不升级正式性能资格。

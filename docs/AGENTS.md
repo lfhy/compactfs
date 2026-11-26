@@ -1,3 +1,5 @@
+2026-11-26 [Writer Lease 普通 Apply 幂等](writerlease-replay-idempotence-20261126.md)独立于 WAL-only 性能改动：区分真实单 voter 原 Register/Apply 注入失败、raw Pending 与新同序号 forged probe，以及独立三 Meta 产品 netns。未注入真实 I/O EIO，seq0 只是不走 shortcut，无吞吐或跨机/掉电增量。
+
 2026-11-26 [基准权重勘误](benchmark-topology-reporting-20261126.md)覆盖三报告族 14 current raw/14 summary 与 42 Meta 配置。保留历史 PASS 原件，但撤回拓扑元数据完整资格；新 smoke 只验证报告/配置一致，不称性能提升或正式对比重验。
 
 2026-11-26 [weighted pending atomic commit](weighted-pending-atomic-commit-20261126.md) 区分每提案单笔本地事务与多 command group commit；WAL+RAM Apply 的 SIGKILL 回归不能当 native DB/跨机/掉电保证。基准 raw 权重元数据有已确认错误，报告必须绑定实际 generated config，不得声称拓扑字段全部资格通过。
