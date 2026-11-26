@@ -1,3 +1,5 @@
+2026-11-26 architecture与README记录weighted Raft read-through decode cache；它只复用当前字节完全相同的已验证条目，Data返回独立，8项/1MiB上限、冷miss成本与HashiCorp不受影响均保持明确。
+
 2026-11-26 architecture与README记录direct.prepare阶段所有权、pending/mutation及晚结果拒绝；正式吞吐、direct.publish/commit和剩余共识瓶颈保持未闭合。
 
 2026-11-26 architecture 记录精确 ReleaseBatch 与 active/queued/in-flight 共用 MaxPlans 清理预算、队列所有权、可取消关闭及普通负载未形成合批的边界。

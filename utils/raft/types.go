@@ -159,6 +159,7 @@ type Node struct {
 	cfg                                           Config
 	db                                            *bolt.DB
 	mu                                            sync.Mutex
+	entryCache                                    entryDecodeCache
 	applyMu                                       sync.Mutex
 	snapshotMu                                    sync.Mutex
 	state                                         weightedHardState
@@ -464,13 +465,21 @@ func (r *Node) entryOptionalLocked(i uint64) (Entry, bool, error) {
 			return nil
 		}
 		found = true
+		if cached, ok := r.entryCache.lookup(i, b); ok {
+			e = cached
+			return nil
+		}
 		if err := json.Unmarshal(b, &e); err != nil {
 			return err
 		}
 		if e.Index != i {
 			return ErrSequence
 		}
-		return r.validateEntry(e)
+		if err := r.validateEntry(e); err != nil {
+			return err
+		}
+		r.entryCache.remember(i, b, e)
+		return nil
 	})
 	return e, found, err
 }

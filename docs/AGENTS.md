@@ -1,3 +1,5 @@
+2026-11-26 [Raft逐字节复核decode cache](raft-entry-decode-cache-20261126.md) 记录8项/1MiB owned缓存、每次实际WAL比较、损坏/截断/快照/别名回归与完整门禁；真实小矩阵吞吐观察+14.56%/+17.68%，同时保留冷读+4%–8%成本和GC未降证据，不升级正式跨机/旧新资格。
+
 2026-11-26 [direct.prepare锁边界](direct-prepare-lock-boundary-20261126.md) 记录短锁预占/锁外Store与签票/最终重验、独占Prepared与4096共享预算；同宿主常规A/B无吞吐收益且wall观察略增，不能升级正式性能资格。
 
 2026-11-26 [有界 Lease cleanup](lease-cleanup-batch-20261126.md) 记录 Acquire 前 MaxPlans 预算、精确 ReleaseBatch、立即 drain/最早期限和 Close join。常规400×c1/c8两组 A/B 全为800单条释放，无可辨识收益；真实32-plan会话关闭从32条合为1条，仅作同宿主功能证据。

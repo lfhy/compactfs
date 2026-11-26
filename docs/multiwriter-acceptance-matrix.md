@@ -1,3 +1,5 @@
+2026-11-26 weighted Raft decode cache增量：相对5d3c3b1，真实3 Meta/3 RF3 Data、两组400×c1/c8诊断800成功/轮、0失败，吞吐中位数观察70.830→81.141与86.826→102.179 ops/s（+14.56%/+17.68%）；每次仍实际读取/逐字节复核WAL，8项/1MiB有界，Sync/quorum/RF3未删。相关normal/race和full test/vet/build通过，cold microbench耗时反增4%–8%，CPU GC未降。只升级诊断记录，不升级正式旧/新、跨机、掉电或最终签收，见 [完整报告](raft-entry-decode-cache-20261126.md)。
+
 2026-11-26 性能增量仍只作同宿主诊断：3a7a1dc/a30b97c共享Meta view与external Auth batch；dbb92fb修复Close清理等待；44d1591有界cleanup在32-plan真实会话关闭中从32条释放合为1条，常规写无合批收益。本步direct.prepare把Store/签票移出状态锁，真实四轮400×c1/c8均0失败，但wall中位数观察增加0.91%/1.10%，不升级正式性能/无回归/跨机资格。见 [cleanup](lease-cleanup-batch-20261126.md) 与 [prepare](direct-prepare-lock-boundary-20261126.md)；剩余direct与持久共识瓶颈未闭合。
 
 2026-11-26 rollout `rollback_in_progress` 现在能在任一 destination 已 rename 进 quarantine 后恢复：Authority 缺失时用只读 quarantine 校验（canonical manifest、engine marker、stable cut、migration stamp）并比对 durable ID；native 缺失时要求同 migration 的 quarantine manifest，并按 size/mode/SHA-256 复核 domains，`target_installed` 的 rename-before-phase 窗口验证后补写 `rollback_closed`；两者都缺失或身份不符 fail closed。仍无跨目录原子性、真实 operator drain/fence、跨物理机或掉电证据，详见 [quarantine resume](migration-rollout-quarantine-resume-20261126.md)。

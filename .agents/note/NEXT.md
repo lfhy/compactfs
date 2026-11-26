@@ -1,3 +1,5 @@
+2026-11-26 下一步：decode cache已有真实写入诊断收益但正式old/current仍需当前clean HEAD矩阵。先独立闭合HashiCorp failover前持有已publish direct plan的paused-writer/fence证据：fresh admin list绑定旧完整record与Fence、替代leader在旧Expires前Fence严格前进/旧record消失/新range准入，旧commit拒绝。不能仅凭新leader无旧handle的ESTALE冒充native durable Validate；明确同宿主netns边界。之后继续生产rollout/native drain、固定当前HEAD正式3轮1k/10k对比、direct.publish/commit及GC/RPC热点，保持确认即持久。
+
 2026-11-26 下一步性能：direct.prepare锁边界已拆分但普通写吞吐仍未改善。profile显示weighted raft entryOptionalLocked反复DB.View/Get→JSON Unmarshal→checksum marshal；下一独立改动评估有界decode cache，每次仍读当前WAL并逐字节比对已完整验证的owned raw，仅完全相同才复用，Data返回必须clone，miss/坏字节/删除/DB error保持原失败，不能略过完整性检查。先做overwrite/truncate/snapshot/compaction/重开/别名/预算负控，再真实A/B、全门禁；之后direct.publish/commit与持久批提交仍待处理。
 
 2026-11-26 下一步性能：有界exact cleanup已闭合，但普通写没有合批，整体性能仍慢。独立实现 direct.prepare 短锁准入/对象预算预占、锁外Store/签票、短锁重验发布；不能持f.mu后重拿s.mu形成ABBA。abort/renew/session.close/Quiesce/Close及取消必须负控，prepared未安装对象由进行中的调用独占释放；完成后真实交错A/B和全门禁再提交。随后继续direct.publish/commit与持久事务边界。
