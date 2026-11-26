@@ -1,3 +1,5 @@
+2026-11-26 [weighted pending提交](weighted-pending-atomic-commit-20261126.md)在不提前计self ACK/不减Sync、Authority/native/RF3边界下将稳定Proof本地两事务合为一事务；完整测试、错误计票负控、SIGKILL与真实产品恢复通过。当前四case吞吐中位观察+10.88%/+5.41%，原报告Meta权重元数据错误按真实配置说明并保留，不能作为正式旧/current或跨机/掉电签收；完整groupcommit与剩余工程仍未完成。
+
 2026-11-26 [Meta Files generation](meta-files-generation-20261126.md)新增本地ServerConfig.DirectCommitAdmission、固定服务Gate/cache身份与原子health束；direct mapping在原native prepare内组合代际+lease检查，入口不能借新Active。定向因果负控、完整门禁与独立产品netns均验证；generic/HTTP/background和dirty owner退役尚未闭合，无新性能或跨机/掉电/完整生产切换结论。
 
 2026-11-26 新增可选VolumeInfo.PublishCommit与direct.publish_commit，fixed/raw window省一个控制往返而不合并持久事务；旧peer/CDC/压缩/append仍原路径，错误和丢ACK无重放，滚动升级先Meta再client新session。affected/full/race/vet/build 与普通/实际 race 产品 netns 均通过；两组交错诊断 3200 writes/0 failure，中位 c1/c8 观察 +3.80%/+4.31%，仅同宿主小矩阵，未关闭正式性能差距。正式dcdfbae 10k write差距和跨机/掉电/完整生产rollout未关闭，见 [增量报告](direct-publish-commit-20261126.md)。

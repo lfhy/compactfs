@@ -1,3 +1,5 @@
+2026-11-26 新审计确认benchmark脚本把configuration.meta.voter_weights硬编码为[120,100,80]，当前四case实际12份Meta均[1,1,1]、priorities[100,80,60]，Auth单voter1且Data无该误报；raw保留、真实config SHA绑定，脚本/历史报告权重维度待独立修复复核。pending缩至1笔本地事务与小矩阵+10.88%/+5.41%不消除约24.5倍正式差距，不是多command groupcommit。WAL crash fixture的Apply是RAM map，真实native组装由产品门禁另验；跨机/掉电/完整rollout、generic/HTTP/background/dirty retirement仍open。
+
 2026-11-26 旧Files借新Authority代际的入口/health与direct mapping prepare窗口已修复；精确skip-callback负控证明原durable Validate仍成功时旧请求会改变mapping。剩余generic metadata/兼容HTTP/background（含direct前置flush混用路径）尚未代际fence；namespaceServices.Close在Files失败后仍关Runtime且Runtime/core sync.Once可能固化首次错误，dirty/staging/history/orphan owner不能靠永久Engine.Update guard或统一关闭豁免解决。底层Hashi dispatch Ready短窗也保留。完整门禁通过不等于吞吐差距已解或跨机/掉电/完整生产迁移合格。
 
 2026-11-26 publish_commit 仍为placement+namespace两次原事务与原有应用命令边界（cleanup保留既有合批）；最后续租移至Publish前，慢Publish可耗尽期限并拒绝后续commit，未引入隐式server续租。首次race EOF没有逐次retirement trace，已确定修复正常Pending生命周期bug并保留其余dispatch/generation边界。两组交错诊断 3200 writes/0 failure，中位 c1/c8 观察 +3.80%/+4.31%，仅同宿主小矩阵，未关闭正式性能差距；不能把单decoder/少RPC升级成正式吞吐或旧/current差距已关闭。

@@ -1,3 +1,5 @@
+2026-11-26 [weighted pending atomic commit](weighted-pending-atomic-commit-20261126.md) 区分每提案单笔本地事务与多 command group commit；WAL+RAM Apply 的 SIGKILL 回归不能当 native DB/跨机/掉电保证。基准 raw 权重元数据有已确认错误，报告必须绑定实际 generated config，不得声称拓扑字段全部资格通过。
+
 2026-11-26 [Meta Files generation](meta-files-generation-20261126.md) 必须区分本地真实 weighted 协议换代负控、生产 netns 接线路径和 generic/HTTP/background/dirty owner 仍开放的边界；不把前台 mapping guard 宣称全局 fencing 或性能结果。
 
 2026-11-26 [direct.publish_commit](direct-publish-commit-20261126.md) 记录可选 capability、fixed/raw 路径、canonical/native admission、旧 peer 与无 replay，以及首次 race EOF、两个独立修复后门禁和预声明 A/B。保持原有应用命令/确认边界（释放保留既有合批），不能把少一次 RPC 说成一次原子持久事务。

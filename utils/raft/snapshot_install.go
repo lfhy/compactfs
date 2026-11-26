@@ -200,6 +200,7 @@ func (r *Node) handleInstallSnapshot(ctx context.Context, from string, q Request
 	}
 	if r.snapshotMatchesLocked(chunk) {
 		r.role = "follower"
+		r.pending = nil
 		r.leader = from
 		r.heardLeader = time.Now()
 		r.activity++
@@ -215,6 +216,7 @@ func (r *Node) handleInstallSnapshot(ctx context.Context, from string, q Request
 		return resp, err
 	}
 	r.role = "follower"
+	r.pending = nil
 	r.leader = from
 	r.heardLeader = time.Now()
 	r.activity++

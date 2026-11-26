@@ -163,6 +163,7 @@ type Node struct {
 	applyMu                                       sync.Mutex
 	snapshotMu                                    sync.Mutex
 	state                                         weightedHardState
+	pending                                       *pendingProposal
 	members                                       map[string]Member
 	total                                         uint64
 	maxPriority                                   uint32
@@ -193,6 +194,10 @@ type Node struct {
 	wg                                            sync.WaitGroup
 	closeDone                                     chan struct{}
 	closeErr                                      error
+
+	// Package-private persistence boundaries; production leaves both nil.
+	pendingCommitBefore func() error
+	pendingCommitAfter  func()
 }
 
 func weightedChecksum(v any) string {
@@ -485,7 +490,20 @@ func (r *Node) entryOptionalLocked(i uint64) (Entry, bool, error) {
 }
 
 func (r *Node) persistLocked(entries []Entry, truncate uint64) error {
-	err := r.db.Update(func(tx *bolt.Tx) error {
+	return r.persistStateLocked(entries, truncate, r.state, nil, nil)
+}
+
+// persistStateLocked can write a future hard state without publishing it to
+// readers until the synchronous transaction succeeds. The hooks delimit that
+// transaction only for package tests; ordinary persistence passes nil.
+func (r *Node) persistStateLocked(entries []Entry, truncate uint64, hard weightedHardState, before func() error, after func()) error {
+	hard.Checksum = weightedHardChecksum(hard)
+	data, err := json.Marshal(hard)
+	if err != nil {
+		r.failLocked(err)
+		return err
+	}
+	err = r.db.Update(func(tx *bolt.Tx) error {
 		b := tx.Bucket(weightedLogBucket)
 		if truncate > 0 {
 			// Handle checked the previous durable commit before advancing the
@@ -506,12 +524,22 @@ func (r *Node) persistLocked(entries []Entry, truncate uint64) error {
 				return err
 			}
 		}
-		return r.putHard(tx)
+		if err := tx.Bucket(weightedStateBucket).Put([]byte("hard"), data); err != nil {
+			return err
+		}
+		if before != nil {
+			return before()
+		}
+		return nil
 	})
 	if err != nil {
 		r.failLocked(err)
 		return err
 	}
+	if after != nil {
+		after()
+	}
+	r.state = hard
 	err = r.db.View(func(tx *bolt.Tx) error {
 		r.last, r.lastTerm = r.snapshot.LastIncludedIndex, r.snapshot.LastIncludedTerm
 		k, v := tx.Bucket(weightedLogBucket).Cursor().Last()
@@ -556,6 +584,7 @@ func (r *Node) failLocked(err error) {
 		r.fatal = err
 	}
 	r.ready = false
+	r.pending = nil
 	r.role = "follower"
 	r.leader = ""
 	r.cancel()
@@ -700,6 +729,7 @@ func (r *Node) Close() error {
 	}
 	r.closed = true
 	r.ready = false
+	r.pending = nil
 	r.cancel()
 	r.signalLocked()
 	r.mu.Unlock()

@@ -1,3 +1,5 @@
+2026-11-26 weighted ProposeInTermProof 的稳定前缀使用独立单条 pending，把 leader 本地 entry+hard Commit 合成一笔同步事务；不能提前计 self ACK，Authority/native/RF3 不变，见 [实现与证据](../docs/weighted-pending-atomic-commit-20261126.md)。
+
 # utils：可复用基础工具
 
 2026-11-26 weighted raft的read-through decode cache最多8项/1MiB，每次仍DB读取当前raw并逐字节匹配已验证owned快照；返回Data独立，不改变WAL/持久/共识确认。热读收益和cold复制成本都须记录，见 [decode cache](../docs/raft-entry-decode-cache-20261126.md)。

@@ -1,3 +1,5 @@
+2026-11-26 weighted pending 地图记录远端有效 ACK、潜在 self 权重、同步 entry+hard Commit 后才发布、取消保留尾部与换代清理；不把单条事务合并叫多命令 group commit，基准权重元数据错误与真实配置分别记录。
+
 2026-11-26 architecture/flows/README 记录固定服务 generation、atomic Files/gate bundle 与 native direct admission 的所有权和能力限制；全局 dirty retirement 与 generic/HTTP/background 跨代提交保持单独 open。
 
 2026-11-26 architecture/flows/README 增加 optional direct.publish_commit 流程、prepared bytes/PUT receipts 所有权、canonical winner、异步 lease cleanup 与兼容升级顺序；性能仅引用对应四 case 同宿主诊断，不能外推正式旧/current、跨机或掉电。

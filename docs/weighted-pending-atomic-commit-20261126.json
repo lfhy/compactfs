@@ -1,0 +1,750 @@
+{
+  "date": "2026-11-26",
+  "base_revision": "b75bd57b51799340fa2cf0ba1f986c4f508afa06",
+  "evidence_root": "/srv/compactfs-xfs/disk4/cpfs-raft-pending-20261126.pc00mnfs",
+  "status": "functional_gates_passed; performance_diagnostic_with_raw_metadata_warning",
+  "production_patch_sha256": "47e9a08c80e3168b63d0f1373b76f7705c089f6760f2aa26516f70328d92e990",
+  "tests_patch_sha256": "b0c92945712343b6005834cfa821ead0f3a04668c6ec3dc88e549cf2068ecede",
+  "changed_go_sha256": {
+    "utils/raft/protocol.go": "bcd20df164a5b8f5e5aa67885220586433ca5d60821f430823250f66d140e525",
+    "utils/raft/snapshot_install.go": "dc385447d98f6c542faa540be0ee52272fd1af575897cc0632cc40a01bf4c049",
+    "utils/raft/types.go": "563dc4d45d6461adbf2d6a6f200eb494bfd783bfccfd95fa3db479ddb3519210",
+    "utils/raft/pending.go": "fde4de24f1f74211f8ee3c242f5d9a89c24ccc07bbc47080a2aef5d59fd1ff3b",
+    "utils/raft/pending_crash_linux_test.go": "29f64dfdd1fb2df65141352748058ad79c76652fe0ffba8982b9dc02770082dd",
+    "utils/raft/pending_proposal_test.go": "9b11c9eb3a6cb5158be0163855a3f446af1ff23a800538c903a41cfc234ab76a"
+  },
+  "local_transaction_proof": {
+    "eligible_stable_ProposeInTermProof_write_transactions": 1,
+    "legacy_ProposeInTerm_write_transactions": 2,
+    "committed_unapplied_prefix_fallback_write_transactions": 2,
+    "source": "actual persisted bbolt Tx.ID delta, not a test counter",
+    "self_match_commit_last_before_local_transaction": false,
+    "client_success_waits_for_apply": true
+  },
+  "negative_controls": {
+    "not-voting": {
+      "command": [
+        "go",
+        "test",
+        "./utils/raft",
+        "-run",
+        "^TestWeightedRaftPendingProofRejectsInvalidACKAndRetainsCancelledIndex$/^not-voting$",
+        "-count=1",
+        "-v",
+        "-timeout=40s"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "elapsed_seconds": 1.0230534076690674,
+      "exit": 1,
+      "fixed_source_sha256": "fde4de24f1f74211f8ee3c242f5d9a89c24ccc07bbc47080a2aef5d59fd1ff3b",
+      "mutant_source_sha256": "c93f8f536521751f6420aa6b1e7f5df824f1484574ed114eb3a58c0a207e864a",
+      "expected_failure_observed": true,
+      "new_tests_sha256": {
+        "pending_proposal_test.go": "9b11c9eb3a6cb5158be0163855a3f446af1ff23a800538c903a41cfc234ab76a",
+        "pending_crash_linux_test.go": "29f64dfdd1fb2df65141352748058ad79c76652fe0ffba8982b9dc02770082dd"
+      },
+      "source_restored_exactly": true
+    },
+    "learner": {
+      "command": [
+        "go",
+        "test",
+        "./utils/raft",
+        "-run",
+        "^TestWeightedRaftPendingProofLearnerACKDoesNotSupplyQuorum$",
+        "-count=1",
+        "-v",
+        "-timeout=40s"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "elapsed_seconds": 1.0847358703613281,
+      "exit": 1,
+      "fixed_source_sha256": "fde4de24f1f74211f8ee3c242f5d9a89c24ccc07bbc47080a2aef5d59fd1ff3b",
+      "mutant_source_sha256": "0fe977a92e4deb855e81c667d62f5df3616670f12b0be4197ea6697c20b46c62",
+      "expected_failure_observed": true,
+      "new_tests_sha256": {
+        "pending_proposal_test.go": "9b11c9eb3a6cb5158be0163855a3f446af1ff23a800538c903a41cfc234ab76a",
+        "pending_crash_linux_test.go": "29f64dfdd1fb2df65141352748058ad79c76652fe0ffba8982b9dc02770082dd"
+      },
+      "source_restored_exactly": true
+    },
+    "restored": {
+      "command": [
+        "go",
+        "test",
+        "./utils/raft",
+        "-run",
+        "^(TestWeightedRaftPendingProofRejectsInvalidACKAndRetainsCancelledIndex|TestWeightedRaftPendingProofLearnerACKDoesNotSupplyQuorum)$",
+        "-count=1",
+        "-v",
+        "-timeout=40s"
+      ],
+      "exit": 0,
+      "elapsed_seconds": 3.8286426067352295,
+      "restored_source_sha256": "fde4de24f1f74211f8ee3c242f5d9a89c24ccc07bbc47080a2aef5d59fd1ff3b",
+      "source_restored_exactly": true
+    }
+  },
+  "focused_evidence": {
+    "pending-frozen-normal": {
+      "exit": 0,
+      "wall_seconds": 5.984675168991089,
+      "source_unchanged": true,
+      "package_result": "ok  \tgithub.com/lfhy/compactfs/utils/raft\t5.240s",
+      "json_sha256": "8968b6cf6c59f27f609c30d994d24049e49c6c021a00117657041d8955d2f5b3",
+      "log_sha256": "96d58d001bba7f9efa3122adf40a51d6d199d81bfa4913027ba28851b2ce38ba"
+    },
+    "pending-frozen-race": {
+      "exit": 0,
+      "wall_seconds": 8.449940204620361,
+      "source_unchanged": true,
+      "package_result": "ok  \tgithub.com/lfhy/compactfs/utils/raft\t6.713s",
+      "json_sha256": "739e000d5f88c19be3a2bb65df4c975a716a39d5fbfbeb93860789fe727e336f",
+      "log_sha256": "1328436ff290226825022b6844352ea5e0dabf14be14a713b1ec5b8a059f6198"
+    }
+  },
+  "retained_test_failures": {
+    "pending-focused-1": "test compile unused c; corrected, not negative control",
+    "pending-focused-2": "test assumed async underlying error is returned; contract is ErrIndeterminate, fatal cause asserted in Status; source test fixed without production error changes"
+  },
+  "main_gates": {
+    "affected": {
+      "command": [
+        "go",
+        "test",
+        "./utils/raft",
+        "./fs/cluster/authority",
+        "./fs/replica",
+        "./cmd/server",
+        "./fs/cluster/files",
+        "-count=1"
+      ],
+      "cwd": "/root/compactfs",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "started": 1795696118.4443007,
+      "exit": 0,
+      "elapsed_seconds": 37.084097146987915
+    },
+    "full": {
+      "command": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "cwd": "/root/compactfs",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "started": 1795696155.5610783,
+      "exit": 0,
+      "elapsed_seconds": 34.97822880744934
+    },
+    "race": {
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./utils/raft",
+        "./fs/cluster/authority",
+        "./fs/replica",
+        "./cmd/server",
+        "./fs/cluster/files",
+        "-count=1"
+      ],
+      "cwd": "/root/compactfs",
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "started": 1795696190.5721252,
+      "exit": 0,
+      "elapsed_seconds": 49.95212650299072
+    },
+    "vet": {
+      "command": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "cwd": "/root/compactfs",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "started": 1795696240.556912,
+      "exit": 0,
+      "elapsed_seconds": 1.1572086811065674
+    },
+    "build": {
+      "command": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "cwd": "/root/compactfs",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "started": 1795696241.7465472,
+      "exit": 0,
+      "elapsed_seconds": 1.313901662826538
+    }
+  },
+  "product_gates": {
+    "normal": {
+      "command": [
+        "go",
+        "test",
+        "./cmd/server",
+        "-run",
+        "^(TestMetaRuntimeSnapshotInstallAutoRestartRealProcess|TestMetaRuntimeSnapshotNetworkIsolationRealProcess)$",
+        "-count=1",
+        "-v",
+        "-timeout=10m"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "binary_sha256": "4f3b33bd36b3f5f8ef053119fa87c7609af10fc2fcb98903535d8db9546a0a6f",
+      "test_sha256": {
+        "cmd/server/meta_restart_install_process_test.go": "77958dfbcf96fa75591835c61b5cfb8f609b77c3b74e0ce79c8aceda3649d84f",
+        "cmd/server/meta_network_partition_process_test.go": "35684df28ed9be16d2b015b82f7a819c949f5c4917c0e7156bfe42876275d22f",
+        "cmd/server/meta_restart_process_test.go": "263e77ad45878750828d7c056d02c0f2c358b03123add85d1630357984d9635c"
+      },
+      "exit": 0,
+      "elapsed_seconds": 14.444566249847412,
+      "cleanup_ok": true,
+      "source_unchanged": true,
+      "all_product_reports_success": true
+    },
+    "race": {
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./cmd/server",
+        "-run",
+        "^(TestMetaRuntimeSnapshotInstallAutoRestartRealProcess|TestMetaRuntimeSnapshotNetworkIsolationRealProcess)$",
+        "-count=1",
+        "-v",
+        "-timeout=10m"
+      ],
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "binary_sha256": "3e3af47c3470fdf044b6586384f5069d446e1cda04a202c8adb916e928329a2e",
+      "test_sha256": {
+        "cmd/server/meta_restart_install_process_test.go": "77958dfbcf96fa75591835c61b5cfb8f609b77c3b74e0ce79c8aceda3649d84f",
+        "cmd/server/meta_network_partition_process_test.go": "35684df28ed9be16d2b015b82f7a819c949f5c4917c0e7156bfe42876275d22f",
+        "cmd/server/meta_restart_process_test.go": "263e77ad45878750828d7c056d02c0f2c358b03123add85d1630357984d9635c"
+      },
+      "exit": 0,
+      "elapsed_seconds": 42.1468300819397,
+      "cleanup_ok": true,
+      "source_unchanged": true,
+      "all_product_reports_success": true
+    }
+  },
+  "product_scope": "existing real 3 weighted Meta/3 RF3 Data snapshot/restart/TCP relay isolation and SIGSTOP/SIGCONT tests; not new pending arbitrary-boundary multiprocess injection",
+  "benchmark": {
+    "qualification": "same-host diagnostic observations only; two samples each; raw voter_weights metadata is wrong and retained",
+    "plan_sha256": "204a5ebb84c34f86c0cdd4774573dd2d858e63205d759f1f0c9fb949ea395859",
+    "bindings_before_sha256": "dfdbfc85d28ae07d500f38a6ff3a736c6adae290766cfb4c7a7b3869c7b5be7d",
+    "actual_topology": {
+      "base1": {
+        "actual_meta_weights": [
+          1,
+          1,
+          1
+        ],
+        "actual_meta_priorities": [
+          100,
+          80,
+          60
+        ],
+        "reported_meta_weights": [
+          120,
+          100,
+          80
+        ],
+        "config_files": [
+          {
+            "role": "meta",
+            "path": "cpfs-multiwriter-benchmark-gsmnda69/credentials/meta-1.json",
+            "sha256": "7398f6124200beb9e8771e9ebb851b8934643cbc491cd872155f1695738a0693"
+          },
+          {
+            "role": "meta",
+            "path": "cpfs-multiwriter-benchmark-gsmnda69/credentials/meta-2.json",
+            "sha256": "a0483e59978b9e4ff5eccda84bec54f65ddbdcf5dbbc7a57e7ff064911442db0"
+          },
+          {
+            "role": "meta",
+            "path": "cpfs-multiwriter-benchmark-gsmnda69/credentials/meta-3.json",
+            "sha256": "5ebd42b46184c4c4c1a69d070845d06255d2a9f99f0b0c555fe3a0ae42ba2773"
+          },
+          {
+            "role": "auth",
+            "path": "cpfs-multiwriter-benchmark-gsmnda69/credentials/auth.json",
+            "sha256": "b2ff7090b930ad19f3fa7ae623ffeaea4121a3b4c16a8d80a70b7a53cc8fa5fe"
+          },
+          {
+            "role": "data",
+            "path": "cpfs-multiwriter-benchmark-gsmnda69/credentials/data-1.json",
+            "sha256": "bc869cb675726d6f8c3b23f16ada8b2c793cf424d252f6a1f77acf7d45a30f91"
+          },
+          {
+            "role": "data",
+            "path": "cpfs-multiwriter-benchmark-gsmnda69/credentials/data-2.json",
+            "sha256": "1c697727942bbcedac8d02051a9acaf52e49918ca1405938638d708e4e96042e"
+          },
+          {
+            "role": "data",
+            "path": "cpfs-multiwriter-benchmark-gsmnda69/credentials/data-3.json",
+            "sha256": "eddfd7519dc48ff244ffc44dd0fc4ce5c03b6baffb7bdddaa1d8e52e4e641817"
+          }
+        ]
+      },
+      "candidate1": {
+        "actual_meta_weights": [
+          1,
+          1,
+          1
+        ],
+        "actual_meta_priorities": [
+          100,
+          80,
+          60
+        ],
+        "reported_meta_weights": [
+          120,
+          100,
+          80
+        ],
+        "config_files": [
+          {
+            "role": "meta",
+            "path": "cpfs-multiwriter-benchmark-atl1rrkc/credentials/meta-1.json",
+            "sha256": "beb55c19e7b1048f68117bb69708097837b6ca23e6e53a3d62a3e4ef1d1e00ba"
+          },
+          {
+            "role": "meta",
+            "path": "cpfs-multiwriter-benchmark-atl1rrkc/credentials/meta-2.json",
+            "sha256": "633b9cc296c1c8b4fad0f2f15192dbd50fb83e4d99f3aa057c4aa6f5cbda6072"
+          },
+          {
+            "role": "meta",
+            "path": "cpfs-multiwriter-benchmark-atl1rrkc/credentials/meta-3.json",
+            "sha256": "4c9b449fc5b78ae3b55cefd9618569ea7081977dc0a4096eb9bc665c3eb62770"
+          },
+          {
+            "role": "auth",
+            "path": "cpfs-multiwriter-benchmark-atl1rrkc/credentials/auth.json",
+            "sha256": "6775904d3bebf0c10bfa117a140170815a33decaa455ebe0ddeb38b8ddf1b556"
+          },
+          {
+            "role": "data",
+            "path": "cpfs-multiwriter-benchmark-atl1rrkc/credentials/data-1.json",
+            "sha256": "bc2af89b4976de7c959b9280e0e07d6f863ece8d84121732c96df5cf29efc81d"
+          },
+          {
+            "role": "data",
+            "path": "cpfs-multiwriter-benchmark-atl1rrkc/credentials/data-2.json",
+            "sha256": "8509d79103d32d8414780e5c8134dad11205f24ec0f5014b95a93588f0a10a2f"
+          },
+          {
+            "role": "data",
+            "path": "cpfs-multiwriter-benchmark-atl1rrkc/credentials/data-3.json",
+            "sha256": "3e9211ac64d09a06311a773f818ab4fef7295e7077b5671dc656f8d70c5b5a45"
+          }
+        ]
+      },
+      "base2": {
+        "actual_meta_weights": [
+          1,
+          1,
+          1
+        ],
+        "actual_meta_priorities": [
+          100,
+          80,
+          60
+        ],
+        "reported_meta_weights": [
+          120,
+          100,
+          80
+        ],
+        "config_files": [
+          {
+            "role": "meta",
+            "path": "cpfs-multiwriter-benchmark-3griryi_/credentials/meta-1.json",
+            "sha256": "8eb6cecc6abfef1e25a252cca235b9ddbe5ff023d6697f6077d7c120d4ca96ab"
+          },
+          {
+            "role": "meta",
+            "path": "cpfs-multiwriter-benchmark-3griryi_/credentials/meta-2.json",
+            "sha256": "81f400675db86e304a74a61966465f1c2552bb446938ac953c54fe54ef8bda12"
+          },
+          {
+            "role": "meta",
+            "path": "cpfs-multiwriter-benchmark-3griryi_/credentials/meta-3.json",
+            "sha256": "80a44bb8124633ea978bd996227c627f24566d8d19c17e3d1708aa257d547fcc"
+          },
+          {
+            "role": "auth",
+            "path": "cpfs-multiwriter-benchmark-3griryi_/credentials/auth.json",
+            "sha256": "4fa85a4cb4a612ed546d5825090b32e95a4cc4454c7a20b5465334fb21180c80"
+          },
+          {
+            "role": "data",
+            "path": "cpfs-multiwriter-benchmark-3griryi_/credentials/data-1.json",
+            "sha256": "71808d87ac2c8c1302cf94384cf9d30dd5bc889a8cf38d29436b65e1256976cc"
+          },
+          {
+            "role": "data",
+            "path": "cpfs-multiwriter-benchmark-3griryi_/credentials/data-2.json",
+            "sha256": "7c6544b6eec1494aed745d573fe48eff29fde32a281e4bf58bebddb290b92532"
+          },
+          {
+            "role": "data",
+            "path": "cpfs-multiwriter-benchmark-3griryi_/credentials/data-3.json",
+            "sha256": "e7605c92c15e9c852528eb752d99ff9a40ca30f8cd12831a35b88667889372b6"
+          }
+        ]
+      },
+      "candidate2": {
+        "actual_meta_weights": [
+          1,
+          1,
+          1
+        ],
+        "actual_meta_priorities": [
+          100,
+          80,
+          60
+        ],
+        "reported_meta_weights": [
+          120,
+          100,
+          80
+        ],
+        "config_files": [
+          {
+            "role": "meta",
+            "path": "cpfs-multiwriter-benchmark-m8x3du26/credentials/meta-1.json",
+            "sha256": "5e16872171e6a8324af8d4320384caa7f48c43a4c24040127895205432e2a2a9"
+          },
+          {
+            "role": "meta",
+            "path": "cpfs-multiwriter-benchmark-m8x3du26/credentials/meta-2.json",
+            "sha256": "f9c77bd37048b697ab69e511e67efa919a713e1d5f4510d2da01f96406bd5512"
+          },
+          {
+            "role": "meta",
+            "path": "cpfs-multiwriter-benchmark-m8x3du26/credentials/meta-3.json",
+            "sha256": "5a40733809eb682704f24da904699f48165f6ba7ce3df4705dbc3d217d02a2e1"
+          },
+          {
+            "role": "auth",
+            "path": "cpfs-multiwriter-benchmark-m8x3du26/credentials/auth.json",
+            "sha256": "235aa56d8fcc10cf5a550b293aeed28b7bc058f0694f46774199072587435d75"
+          },
+          {
+            "role": "data",
+            "path": "cpfs-multiwriter-benchmark-m8x3du26/credentials/data-1.json",
+            "sha256": "e70c3af987ec4ad5263c95e3d88482afe663a0e8b3f6968c305cea4790089fb3"
+          },
+          {
+            "role": "data",
+            "path": "cpfs-multiwriter-benchmark-m8x3du26/credentials/data-2.json",
+            "sha256": "fb528cc03accb9343132b02e2dd58db55090e50f4c62f025f7c40dad84349ebd"
+          },
+          {
+            "role": "data",
+            "path": "cpfs-multiwriter-benchmark-m8x3du26/credentials/data-3.json",
+            "sha256": "85fb6b2d637292097ea82dce47a83b4624b800548b586976cebbc4e615c45656"
+          }
+        ]
+      }
+    },
+    "cases": [
+      {
+        "label": "base1",
+        "raw_sha256": "f06cd5c4adc6748528eef2c6c269ed419a5680a5f8256ac9b9c5ab6b998e82c4",
+        "summary_sha256": "40bf231eb5040ab9cdbb3594aa7ba8a48829dd154b84139ed83a649601fea438",
+        "writes": [
+          {
+            "key": "write-256b-c1",
+            "operations": 400,
+            "successes": 400,
+            "failures": 0,
+            "verified_operations": 10,
+            "ops_per_second": 97.307,
+            "global_measurement_seconds": 4.110687457,
+            "wall_seconds": 4.118765,
+            "p50_us": 9979,
+            "p95_us": 11463,
+            "p99_us": 11926
+          },
+          {
+            "key": "write-256b-c8",
+            "operations": 400,
+            "successes": 400,
+            "failures": 0,
+            "verified_operations": 16,
+            "ops_per_second": 123.018,
+            "global_measurement_seconds": 3.251547437,
+            "wall_seconds": 3.267664,
+            "p50_us": 57003,
+            "p95_us": 75214,
+            "p99_us": 86397
+          }
+        ]
+      },
+      {
+        "label": "candidate1",
+        "raw_sha256": "778d885446db0d35e8d24bb06fd12249fa49cfe147ac5b4c33a63dbd9d1ed6fe",
+        "summary_sha256": "8f33c7390cb2b039c63bc489bf5d66c6f47959eecc54627e12797f07a6546251",
+        "writes": [
+          {
+            "key": "write-256b-c1",
+            "operations": 400,
+            "successes": 400,
+            "failures": 0,
+            "verified_operations": 10,
+            "ops_per_second": 108.982,
+            "global_measurement_seconds": 3.670319605,
+            "wall_seconds": 3.718051,
+            "p50_us": 9039,
+            "p95_us": 9979,
+            "p99_us": 10802
+          },
+          {
+            "key": "write-256b-c8",
+            "operations": 400,
+            "successes": 400,
+            "failures": 0,
+            "verified_operations": 16,
+            "ops_per_second": 123.316,
+            "global_measurement_seconds": 3.243694749,
+            "wall_seconds": 3.249419,
+            "p50_us": 58143,
+            "p95_us": 72294,
+            "p99_us": 83043
+          }
+        ]
+      },
+      {
+        "label": "base2",
+        "raw_sha256": "2abbd6b7984949fc815ec3a86070d06f644f0921831dea22aaae6ec601c4ade1",
+        "summary_sha256": "ca4081a1f8de3844f66ffb328359e286550f5b5f6f7d0febb36c3b6aaaee2aeb",
+        "writes": [
+          {
+            "key": "write-256b-c1",
+            "operations": 400,
+            "successes": 400,
+            "failures": 0,
+            "verified_operations": 10,
+            "ops_per_second": 95.276,
+            "global_measurement_seconds": 4.198329271,
+            "wall_seconds": 4.218542,
+            "p50_us": 10179,
+            "p95_us": 11692,
+            "p99_us": 12408
+          },
+          {
+            "key": "write-256b-c8",
+            "operations": 400,
+            "successes": 400,
+            "failures": 0,
+            "verified_operations": 16,
+            "ops_per_second": 116.539,
+            "global_measurement_seconds": 3.432316191,
+            "wall_seconds": 3.438673,
+            "p50_us": 60492,
+            "p95_us": 79818,
+            "p99_us": 88125
+          }
+        ]
+      },
+      {
+        "label": "candidate2",
+        "raw_sha256": "f86bfc926e32a508ca308faccd11a73123b06185607de3960558c8e3c709087f",
+        "summary_sha256": "17c3101d43a757da21ed49bff679b307705ce46f89e25b3ce32b341971e22f24",
+        "writes": [
+          {
+            "key": "write-256b-c1",
+            "operations": 400,
+            "successes": 400,
+            "failures": 0,
+            "verified_operations": 10,
+            "ops_per_second": 104.561,
+            "global_measurement_seconds": 3.825503295,
+            "wall_seconds": 3.868727,
+            "p50_us": 9404,
+            "p95_us": 10590,
+            "p99_us": 11238
+          },
+          {
+            "key": "write-256b-c8",
+            "operations": 400,
+            "successes": 400,
+            "failures": 0,
+            "verified_operations": 16,
+            "ops_per_second": 129.204,
+            "global_measurement_seconds": 3.09587882,
+            "wall_seconds": 3.118381,
+            "p50_us": 54790,
+            "p95_us": 70876,
+            "p99_us": 79818
+          }
+        ]
+      }
+    ],
+    "medians": {
+      "1": {
+        "base_rates": [
+          97.307,
+          95.276
+        ],
+        "candidate_rates": [
+          108.982,
+          104.561
+        ],
+        "base_median_ops_per_second": 96.2915,
+        "candidate_median_ops_per_second": 106.7715,
+        "observed_rate_change_percent": 10.883619011023814,
+        "base_median_wall_seconds": 4.1686535,
+        "candidate_median_wall_seconds": 3.793389,
+        "observed_wall_change_percent": -9.002055459874503
+      },
+      "8": {
+        "base_rates": [
+          123.018,
+          116.539
+        ],
+        "candidate_rates": [
+          123.316,
+          129.204
+        ],
+        "base_median_ops_per_second": 119.77850000000001,
+        "candidate_median_ops_per_second": 126.26,
+        "observed_rate_change_percent": 5.411238243925243,
+        "base_median_wall_seconds": 3.3531684999999998,
+        "candidate_median_wall_seconds": 3.1839,
+        "observed_wall_change_percent": -5.0480165252655755
+      }
+    },
+    "totals": {
+      "measured_write_operations": 3200,
+      "setup_only_cleanup_operations": 3456,
+      "all_stage_operation_records": 6656,
+      "complete_write_readback_samples": 104,
+      "retained_worker_json_files": 548,
+      "physical_rf3_files_current_final_tree": 19200
+    },
+    "rf3": {
+      "status": "spot_check_content_correlation_only",
+      "dataset_coverage_complete": false,
+      "durability_receipt_correlation_supported": false,
+      "verified_checkpoint_count_per_case": 2,
+      "new_paths_per_checkpoint_per_data_root": 800
+    },
+    "object_cap": {
+      "limit": 1000000,
+      "all_stage_record_count": 6656,
+      "measured_record_count": 3200,
+      "setup_only_cleanup_record_count": 3456,
+      "peak_regular_files_per_case": 800,
+      "peak_directories_per_case": 64,
+      "peak_named_entries_per_case": 864,
+      "physical_data_files_per_case": 4800,
+      "all_cases_physical_data_files": 19200
+    },
+    "task_owned_test_build_overlap": false,
+    "host_load": "existing shared workloads retained; page cache not dropped",
+    "independent_audit": {
+      "status": "pass_with_metadata_warning",
+      "checks": 258,
+      "issues": [],
+      "warnings": [
+        {
+          "kind": "incorrect_raw_configuration_metadata",
+          "field": "configuration.meta.voter_weights",
+          "reported": [
+            120,
+            100,
+            80
+          ],
+          "actual_weights": [
+            1,
+            1,
+            1
+          ],
+          "actual_priorities": [
+            100,
+            80,
+            60
+          ],
+          "affected": "all four raw and summary reports; twelve retained Meta configs independently inspected and SHA-bound",
+          "auth_data_scope": "four Auth configs each one voter weight1 priority100; twelve Data configs have role=data and no consensus; no evidence of a corresponding Auth/Data count error",
+          "handling": "raw reports/configs retained unchanged; actual equal-weight topology binds these observations; cannot claim formal qualification from metadata-defective reports"
+        }
+      ],
+      "sha256": "be4cc0799fb7af213e73239eee3b8511573a071dfb3f26a5844230da27087361",
+      "artifact_bindings": 52,
+      "retained_worker_bindings": 548
+    },
+    "final_cleanup_sha256": "7fe4e0d03dcf82bb41a416b6cf15c57f774952912302b0ddc3c897a6e70e3655"
+  },
+  "binary_bindings": {
+    "frozen_before_measurement": true,
+    "epoch": 1795696321.2937775,
+    "plan_sha256": "204a5ebb84c34f86c0cdd4774573dd2d858e63205d759f1f0c9fb949ea395859",
+    "base_binary_sha256": "71967581a6930680e8d0ed9afcbffc2a5f21f4f7ec15e145126999590ac2cea7",
+    "candidate_binary_sha256": "4f3b33bd36b3f5f8ef053119fa87c7609af10fc2fcb98903535d8db9546a0a6f",
+    "main_binary_sha256": "5d8e11fbd1f94a87b68bc9098b59a64dde6cb4679e1d5d0ced21b1993e8b6f2f",
+    "candidate_source_binding_sha256": "fa149d7c45ee3012ce0c31ac3eddb7a4d415a3ae74e0fef010df519c5a168fd2",
+    "production_inputs_match_main_and_product": 711,
+    "production_patch_sha256": "47e9a08c80e3168b63d0f1373b76f7705c089f6760f2aa26516f70328d92e990",
+    "tests_patch_sha256": "b0c92945712343b6005834cfa821ead0f3a04668c6ec3dc88e549cf2068ecede",
+    "main_gate_seconds": {
+      "affected": 37.084097146987915,
+      "full": 34.97822880744934,
+      "race": 49.95212650299072,
+      "vet": 1.1572086811065674,
+      "build": 1.313901662826538
+    },
+    "product_gate_seconds": {
+      "normal": 14.444566249847412,
+      "race": 42.1468300819397
+    },
+    "task_owned_test_build_overlap_planned": false
+  },
+  "production_source_equality": {
+    "inputs": 711,
+    "main_candidate_and_product_archive_equal": true,
+    "same_elf_claimed": false
+  },
+  "manifest": {
+    "path": "/srv/compactfs-xfs/disk4/cpfs-raft-pending-20261126.pc00mnfs/final-evidence-manifest.json",
+    "records": 111,
+    "sha256": "ff9c729cdc8ba47299be30679fe528e082854e903d1f038997b6ee831c826bb0"
+  },
+  "compatibility": {
+    "new_public_interface": false,
+    "wire_wal_snapshot_command_volume_format_changes": false,
+    "new_cli_toml_options": false,
+    "default_consensus": "weighted",
+    "hashicorp_behavior_changed": false,
+    "exports": "FUSE/Afero/NBD retain shared core/direct SDK paths",
+    "mixed_binary_rolling_cluster_separately_qualified": false
+  },
+  "remaining": [
+    "benchmark voter_weights reporting fix and individually verified historical weight errata",
+    "genuine multi-command group commit and remaining Authority transaction cost",
+    "formal dcdfbae 10k write performance gap remains; this run is not formal old/current qualification",
+    "generic/HTTP/background/dirty-owner generation retirement",
+    "full HashiCorp operator rollout/native drain and RAID/EC writes-during-rebuild",
+    "cross-physical-host and physical power loss"
+  ]
+}

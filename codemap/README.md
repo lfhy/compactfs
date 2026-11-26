@@ -1,3 +1,5 @@
+2026-11-26 [weighted leader原子append+Commit](../docs/weighted-pending-atomic-commit-20261126.md) 记录单条有界pending、真实1笔/旧2笔事务、错误计票负控、SIGKILL与产品恢复门禁；小矩阵c1/c8观察+10.88%/+5.41%，raw权重字段错误按实际配置说明，不升级正式性能资格。
+
 2026-11-26 [Meta Files 服务代际](../docs/meta-files-generation-20261126.md) 记录固定服务身份、health bundle 与 direct native precondition；未 FenceAll 但旧 token 仍有效时拒绝旧 mapping，generic/HTTP/background 和脏 owner 退役仍单独待修。
 
 2026-11-26 fixed/raw direct 写使用协商的 publish_commit 少一次控制往返；placement/namespace 仍独立 durable commit，错误和丢 ACK 无 replay。见 [实现、验证与诊断](../docs/direct-publish-commit-20261126.md)。

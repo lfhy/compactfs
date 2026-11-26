@@ -22,6 +22,13 @@ PreVote 不推进接收方 term；真正投票必须先持久 term/votedFor 再�
 
 `Propose` 持有单提案 gate，等待 quorum commit 与本机 native Apply 后返回。返回超时不会回滚；已追加时返回非零日志 index 和 indeterminate，之后仍可能提交。调用方必须保留幂等请求和结果对账边界。
 
+`ProposeInTermProof` 的稳定普通 command（VotingReady、last==Commit==applied）可以先保有一条
+不进入WAL/公开Last/Commit/match/cache的pending，沿原Append取得精确远端durable ACK；远端权重加
+待持久self足够时，本机entry+hardCommit在一笔默认同步bbolt事务成功后才发布并通知Apply。
+旧API、noop、恢复尾部保留原路径。取消先同步保留原term未提交尾部再释放gate，换term或退位则
+清除未持久pending，失败仍为indeterminate。它不是多命令group commit，确认仍等待原Apply，
+格式与Authority/native/RF3边界不变。见[实现与证据](weighted-pending-atomic-commit-20261126.md)。
+
 `ReadBarrier` 使用同一 gate，捕获本机完整日志尾部。当前 term 尚无已提交日志时，先以本次新 noop 建立安全前缀；稳态读取使用本轮新 ReadID 的空 AppendEntries，要求相同 term、精确确认捕获尾部的投票成员权重严格超过一半，再等待这一尾部完整 commit 和 native Apply。旧的心跳、先前轮次的 ACK、缓存 leader 角色或旧 commitIndex 都不能满足本轮屏障。它覆盖先前超时的写入，正常读取不增长 WAL。noop 不调用业务 Apply；Raft index 因此不同于业务 seq。
 
 核心只对 committed command 串行调用 Apply。Apply 必须把数据修改和 native marker 放进同一持久事务；失败会关闭服务准入。每次 Start 先恢复可选的本机 applied snapshot，再从 `S+1` 重放保留的已提交 WAL，允许 native 空库重新构建，回调必须按 marker 幂等处理。核心不拥有 native 数据库，也不允许 Apply 递归调用 Propose、ReadBarrier 或 Close。

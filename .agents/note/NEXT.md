@@ -1,3 +1,5 @@
+2026-11-26 pending功能闭合后先独立修 scripts/benchmark-multiwriter.py 的voter_weights硬编码，直接从实际generated consensus.members提取weight/priority，不改变实跑配置或历史raw，单次小型真实smoke核对报告与retained配置；再按逐个证据补历史权重errata，不能沿用错误元数据宣称资格。真正multi-command groupcommit、Authority两事务优化、dirty owner代际退役与完整Hashi rollout仍独立待做。
+
 2026-11-26 前台direct mapping与Files/health代际绑定已关闭并完成全门禁；继续实质性能优化，优先验证weighted leader能否在不计未持久self ACK的前提下把本地append+hardCommit合成一笔事务，必须覆盖term/cancel/ReadBarrier/恢复/强杀，不能称多command group commit或减少Sync确认。另需独立设计并实现dirty/staging/history/orphan owner可重试退役，再收口generic/HTTP/background跨代提交；不能给旧RAM CloseLocal/ReapOrphan统一豁免。完整operator rollout/native drain、RAID/EC故障中写、跨物理机和掉电继续open。
 
 2026-11-26 direct.publish_commit 在1fbe7ab上完成完整门禁、普通/实际race产品netns和四case交错诊断，独立167项核对一致，本步单独提交。后续优先修Hashi底层dispatch Ready短窗/Files代际health绑定，再推进生产operator rollout/native drain及写路径真正group commit；原应用命令/Sync/quorum/RF3边界保留，不能提前ACK。正式current HEAD更大矩阵、RAID/EC在线故障中写入、跨物理机与掉电均分别跟踪。

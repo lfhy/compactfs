@@ -20,6 +20,7 @@ func (r *Node) responseLocked() Response {
 	return resp
 }
 func (r *Node) stepDownLocked(term uint64) error {
+	r.pending = nil
 	if term > r.state.Term {
 		r.state.Term = term
 		r.state.VotedFor = ""
@@ -133,6 +134,7 @@ func (r *Node) Handle(ctx context.Context, from string, q Request) (Response, er
 	}
 	r.role = "follower"
 	r.leader = from
+	r.pending = nil
 	r.heardLeader = time.Now()
 	r.activity++
 	r.resetElectionLocked()
@@ -303,6 +305,7 @@ func (r *Node) campaign() {
 		return
 	}
 	r.state.Term++
+	r.pending = nil
 	r.state.VotedFor = r.cfg.NodeID
 	r.role = "candidate"
 	r.leader = ""
@@ -477,19 +480,34 @@ func (r *Node) replicatePeer(target string, term uint64) {
 		q.LeaderCommit = r.state.Commit
 		limit := r.cfg.MaxBatchBytes
 		bytes := 0
-		for index := next; index <= r.last && len(q.Entries) < r.cfg.MaxBatchEntries; index++ {
-			e, err := r.entryLocked(index)
+		var sentPending *pendingProposal
+		for index := next; index <= r.replicationLastLocked() && len(q.Entries) < r.cfg.MaxBatchEntries; index++ {
+			var e Entry
+			var err error
+			if index > r.last {
+				sentPending = r.pending
+				e = sentPending.entry
+				e.Data = append([]byte(nil), e.Data...)
+			} else {
+				e, err = r.entryLocked(index)
+			}
 			if err != nil {
 				r.failLocked(err)
 				r.mu.Unlock()
 				return
 			}
 			if len(q.Entries) > 0 && bytes+len(e.Data) > limit {
+				if index > r.last {
+					sentPending = nil
+				}
 				break
 			}
 			q.Entries = append(q.Entries, e)
 			bytes += len(e.Data)
 		}
+		// Call borrows its request and may retain or modify its buffers. Keep
+		// the exact sent range independent of that borrowed request.
+		matched := q.PrevLogIndex + uint64(len(q.Entries))
 		r.mu.Unlock()
 		ctx, cancel := context.WithTimeout(r.ctx, r.cfg.RPCTimeout)
 		resp, err := r.cfg.Call(ctx, target, q)
@@ -509,18 +527,55 @@ func (r *Node) replicatePeer(target string, term uint64) {
 			return
 		}
 		if resp.Success {
-			matched := q.PrevLogIndex + uint64(len(q.Entries))
 			if resp.MatchIndex != matched {
 				r.mu.Unlock()
 				return
+			}
+			if matched > r.last {
+				if sentPending == nil || r.pending != sentPending || matched != sentPending.entry.Index {
+					r.mu.Unlock()
+					return
+				}
+				sentPending.acks[target] = resp.VotingReady
+				if err := r.tryCommitPendingLocked(); err != nil {
+					r.mu.Unlock()
+					return
+				}
+				// Without a quorum the ACK belongs only to pending. It must
+				// not raise the durable match/next indexes above last.
+				if r.pending != nil {
+					r.mu.Unlock()
+					return
+				}
+			} else if sentPending != nil {
+				// Cancellation may have appended the entry, or another ACK
+				// may have committed it, while this Call was in flight.
+				// A later applied snapshot may already have reclaimed it;
+				// an obsolete ACK then adds no information to that prefix.
+				if matched <= r.snapshot.LastIncludedIndex {
+					r.mu.Unlock()
+					return
+				}
+				e, err := r.entryLocked(matched)
+				if err != nil {
+					r.failLocked(err)
+					r.mu.Unlock()
+					return
+				}
+				if e.Checksum != sentPending.entry.Checksum {
+					r.mu.Unlock()
+					return
+				}
 			}
 			r.peerVoting[target] = resp.VotingReady
 			if matched > r.match[target] {
 				r.match[target] = matched
 			}
-			r.next[target] = matched + 1
+			if r.next[target] < matched+1 {
+				r.next[target] = matched + 1
+			}
 			r.advanceCommitLocked()
-			more := matched < r.last
+			more := matched < r.replicationLastLocked()
 			r.mu.Unlock()
 			if !more {
 				return
@@ -641,12 +696,21 @@ func (r *Node) proposeGateHeld(ctx context.Context, expectedTerm uint64, data []
 	}
 	entry := Entry{Index: index, Term: term, Kind: kind, Data: append([]byte(nil), data...)}
 	entry.Checksum = weightedEntryChecksum(entry)
-	if err := r.persistLocked([]Entry{entry}, 0); err != nil {
-		r.mu.Unlock()
-		return ProposalProof{Index: index, Term: term}, errors.Join(ErrIndeterminate, err)
+	if requireLeaderCompletion && !barrier && expectedTerm != 0 && r.state.VotingReady &&
+		r.pending == nil && r.last == r.state.Commit && r.applied == r.state.Commit {
+		r.pending = &pendingProposal{entry: entry, acks: make(map[string]bool)}
+		if err := r.tryCommitPendingLocked(); err != nil {
+			r.mu.Unlock()
+			return ProposalProof{Index: index, Term: term}, errors.Join(ErrIndeterminate, err)
+		}
+	} else {
+		if err := r.persistLocked([]Entry{entry}, 0); err != nil {
+			r.mu.Unlock()
+			return ProposalProof{Index: index, Term: term}, errors.Join(ErrIndeterminate, err)
+		}
+		r.match[r.cfg.NodeID] = r.last
+		r.peerVoting[r.cfg.NodeID] = r.state.VotingReady
 	}
-	r.match[r.cfg.NodeID] = r.last
-	r.peerVoting[r.cfg.NodeID] = r.state.VotingReady
 	r.signalLocked()
 	r.advanceCommitLocked()
 	r.broadcastLocked()
@@ -677,7 +741,10 @@ func (r *Node) proposeGateHeld(ctx context.Context, expectedTerm uint64, data []
 		r.mu.Unlock()
 		select {
 		case <-ctx.Done():
-			return ProposalProof{Index: index, Term: term}, errors.Join(ErrIndeterminate, ctx.Err())
+			r.mu.Lock()
+			err := r.preservePendingLocked(entry)
+			r.mu.Unlock()
+			return ProposalProof{Index: index, Term: term}, errors.Join(ErrIndeterminate, ctx.Err(), err)
 		case <-r.ctx.Done():
 			return ProposalProof{Index: index, Term: term}, errors.Join(ErrIndeterminate, ErrClosed)
 		case <-changed:
