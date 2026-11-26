@@ -1,3 +1,5 @@
+2026-11-26 [Writer Lease WAL-only单事务](writerlease-wal-atomic-apply-20261126.md)在完整root/真实weighted与Hashi三Meta三RF3产品门禁通过后完成四case诊断：3200写0失败；c1中位观察+0.76%、c8 -1.69%，没有整体收益。Tx计数减少不关闭正式性能/真正group commit；跨机/掉电/全局退役/完整rollout仍open。
+
 2026-11-26 [节点注册短租约退避](node-registration-backoff-20261126.md)将完整失败扫描等待限制到heartbeat以内（最大1s）；单次短barrier恢复与持续超期Data拒绝分别验证。原backup E2E通用403未保留AuthCode，历史事件归因仍open；本步不关闭性能、跨机或掉电资格。
 
 2026-11-26 [Writer Lease 重放幂等修复](writerlease-replay-idempotence-20261126.md)用原 Register/Apply 的实际单 voter Hashi、注入 Apply error、raw committed Pending 与正常重启证明旧代码失败/修后通过。full/race/vet/build及独立三 Hashi Meta/三 RF3 netns 普通/实际 race 通过；只修恢复边界，无吞吐、物理跨机/掉电或完整生产 rollout 新资格。

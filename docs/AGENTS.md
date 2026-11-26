@@ -1,3 +1,5 @@
+2026-11-26 [WAL-only Lease Apply](writerlease-wal-atomic-apply-20261126.md)须保留v1恢复/fixture失败、两个精确负控、六local FSM SIGKILL与真实Close的范围；区分native原路径、711/713 canonical Go/root mod/sum与额外nested module元数据。fac94af两端四case无整体收益，c8有小幅观察回退，不称优化吞吐成功或正式资格。
+
 2026-11-26 [节点注册退避](node-registration-backoff-20261126.md)区分真实单voter barrier/RPC/HEAD确定性负控、持续超期拒绝与原未观测AuthCode的backup E2E403；保留长TMPDIR引起的Unix socket门禁失败，不改测试凑通过。此步无吞吐/跨机/掉电结论。
 
 2026-11-26 [Writer Lease 普通 Apply 幂等](writerlease-replay-idempotence-20261126.md)独立于 WAL-only 性能改动：区分真实单 voter 原 Register/Apply 注入失败、raw Pending 与新同序号 forged probe，以及独立三 Meta 产品 netns。未注入真实 I/O EIO，seq0 只是不走 shortcut，无吞吐或跨机/掉电增量。

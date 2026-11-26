@@ -1,3 +1,5 @@
+2026-11-26 Writer Lease纯RAM域在Authority显式WAL-only注册后合并fresh Apply的journal/applied事务；namespace/placement/Auth原生持久化、核心Sync及三种export复用关系保持。新增本地FSM接线无存储选项或卷格式。见 [实现](../docs/writerlease-wal-atomic-apply-20261126.md)。
+
 # fs：共享文件系统存储层
 
 继承[根开发约定](../AGENTS.md)。本目录负责文件系统相关能力，目录本身不增加聚合 Go 包。

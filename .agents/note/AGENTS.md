@@ -1,3 +1,5 @@
+2026-11-26 WAL-only交接保留原Apply幂等fix与nodefix前置独立commit，最终source/ELF与fac94af候选补丁绑定。Tx.ID和单条Apply优化不能叫group commit或writer ACK持久资格；六local FSM SIGKILL、真实Close、三节点产品、四case无整体收益分别记录，不隐藏c8观察回退。
+
 2026-11-26 节点退避交接必须保留旧1s代码的确定性403/unavailable负控、短TMPDIR前后门禁和先failed再取expiry的时序；原E2E缺AuthCode事件仍未归因。独立node修复先commit，WAL-only A/B双方都重绑它，未计时计划保留。
 
 2026-11-26 writerlease 普通 Apply 幂等与 WAL-only staged 性能改动必须分 commit；恢复修复用原 Register/Apply 的真实 Hashi 单 voter 负控验证，后续 A/B baseline 两端都包含修复。记录 seq0、forged hook、注入 Apply error 与真实 I/O 故障的区别。

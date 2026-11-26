@@ -38,6 +38,7 @@ type Authority struct {
 	state          Status
 	peer           Peer
 	domains        map[string]ApplyFunc
+	walOnly        map[string]StageApplyFunc
 	watermarks     map[string]func(context.Context) (uint64, error)
 	snapshots      map[string]SnapshotParticipant
 	restartMu      sync.RWMutex
@@ -48,6 +49,10 @@ type Authority struct {
 	raft           *authorityRaft
 	hashicorp      *authorityHashiCorpRaft
 	raftApplyMu    sync.Mutex
+
+	// Package-private transaction boundaries; production leaves both nil.
+	walOnlyCommitBefore func() error
+	walOnlyCommitAfter  func()
 }
 
 func Open(cfg Config) (*Authority, error) {
@@ -309,6 +314,26 @@ func (a *Authority) saveStateTx(s Status, hook func(*bolt.Tx) error) error {
 	return nil
 }
 func (a *Authority) Register(domain string, apply ApplyFunc) error {
+	return a.registerDomain(domain, apply, nil)
+}
+
+// RegisterWALOnly explicitly registers a domain with no second native
+// database: all its state must be reconstructible from the committed journal
+// or an exact-cut snapshot. It registers the ordinary Apply together with the
+// staged fast path, before consensus starts. Replay, old/pending prefixes and
+// aborts retain ordinary Apply semantics. The original Apply must be idempotent
+// for the same verified journal sequence, including replay after native state
+// reconciliation. Native namespace, placement and Auth domains must use
+// Register; they cannot replace their durability edge with this RAM-only
+// contract.
+func (a *Authority) RegisterWALOnly(domain string, apply ApplyFunc, stage StageApplyFunc) error {
+	if stage == nil {
+		return errors.New("WAL-only domain requires a stage function")
+	}
+	return a.registerDomain(domain, apply, stage)
+}
+
+func (a *Authority) registerDomain(domain string, apply ApplyFunc, stage StageApplyFunc) error {
 	if domain == "" || len(domain) > 128 || apply == nil {
 		return errors.New("valid authority domain and apply function required")
 	}
@@ -324,6 +349,12 @@ func (a *Authority) Register(domain string, apply ApplyFunc) error {
 		return errors.New("authority domain already registered")
 	}
 	a.domains[domain] = apply
+	if stage != nil {
+		if a.walOnly == nil {
+			a.walOnly = make(map[string]StageApplyFunc)
+		}
+		a.walOnly[domain] = stage
+	}
 	return nil
 }
 

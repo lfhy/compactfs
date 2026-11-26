@@ -167,7 +167,7 @@ func newManager(a *authority.Authority, max int, now func() time.Time) (*Manager
 		return nil, errors.New("writerlease capacity must be 1..65536")
 	}
 	m := &Manager{authority: a, max: max, now: now, state: state{leases: make(map[string]Record)}}
-	if err := a.Register(Domain, m.apply); err != nil {
+	if err := a.RegisterWALOnly(Domain, m.apply, m.stageApply); err != nil {
 		return nil, err
 	}
 	if err := a.RegisterWatermark(Domain, m.AppliedSequence); err != nil {
@@ -569,92 +569,13 @@ func (m *Manager) AppliedSequence(context.Context) (uint64, error) {
 	return m.state.applied, nil
 }
 
-func (m *Manager) apply(_ context.Context, sequence uint64, payload []byte) error {
-	var e event
-	if err := json.Unmarshal(payload, &e); err != nil {
+// apply retains the ordinary replay and legacy-prefix entry point. The event
+// has already been decided, so caller cancellation cannot suppress publication.
+func (m *Manager) apply(ctx context.Context, sequence uint64, payload []byte) error {
+	staged, err := m.stageEvent(sequence, payload, true)
+	if err != nil {
 		return err
 	}
-	if (e.Version != eventVersion && e.Version != revokeEventVersion) || e.Operation == "revoke" && e.Version != revokeEventVersion || e.Version == revokeEventVersion && e.Operation != "revoke" || e.Epoch == 0 {
-		return errors.New("unsupported writerlease event")
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	// Authority has verified the journal hash and decision before invoking
-	// Apply. HashiCorp startup can deliver the same entry again after native
-	// reconciliation rebuilt it from the committed journal.
-	if sequence > 0 && sequence <= m.state.applied {
-		return nil
-	}
-	if e.Epoch != m.state.epoch+1 || (e.Operation != "fence" && e.Fence != m.state.fence) {
-		return errors.New("writerlease event sequence or fence mismatch")
-	}
-	switch e.Operation {
-	case "acquire":
-		for _, id := range e.Remove {
-			delete(m.state.leases, id)
-		}
-		if e.Record.ID == "" || e.Record.Fence != e.Fence || e.Record.Epoch != e.Epoch || e.Record.Expires.IsZero() {
-			return errors.New("invalid writerlease acquisition")
-		}
-		for _, held := range m.state.leases {
-			if held.ID == e.Record.ID {
-				continue
-			}
-			if rangesConflict(e.Record, held) {
-				return errors.New("writerlease acquisition overlaps applied lease")
-			}
-		}
-		if old, exists := m.state.leases[e.Record.ID]; exists {
-			if !sameOwner(old, e.Record) {
-				return ErrConflict
-			}
-		} else if len(m.state.leases) >= m.max {
-			return ErrCapacity
-		}
-		m.state.leases[e.Record.ID] = e.Record
-	case "renew":
-		old, ok := m.state.leases[e.Record.ID]
-		if !ok || !sameOwner(old, e.Record) || e.Record.Epoch != e.Epoch || e.Record.Fence != e.Fence || !e.Record.Expires.After(old.Expires) {
-			return ErrStale
-		}
-		m.state.leases[e.Record.ID] = e.Record
-	case "release":
-		old, ok := m.state.leases[e.Record.ID]
-		if !ok || !sameOwner(old, e.Record) || old.Epoch != e.Record.Epoch || old.Fence != e.Fence {
-			return ErrStale
-		}
-		delete(m.state.leases, e.Record.ID)
-	case "revoke":
-		if len(e.Targets) == 0 || strings.TrimSpace(e.Reason) == "" || len(e.Reason) > MaxReasonBytes {
-			return errors.New("invalid writerlease revoke")
-		}
-		seen := make(map[string]struct{}, len(e.Targets))
-		for _, target := range e.Targets {
-			if target.ID == "" || target.Epoch == 0 || target.Fence != e.Fence {
-				return errors.New("invalid writerlease revoke target")
-			}
-			if _, duplicate := seen[target.ID]; duplicate {
-				return errors.New("duplicate writerlease revoke target")
-			}
-			seen[target.ID] = struct{}{}
-			old, ok := m.state.leases[target.ID]
-			if !ok || !sameOwner(old, target) || old.Epoch != target.Epoch || old.Fence != target.Fence {
-				return ErrStale
-			}
-		}
-		for _, target := range e.Targets {
-			delete(m.state.leases, target.ID)
-		}
-	case "fence":
-		if e.Fence != m.state.fence+1 {
-			return errors.New("writerlease fence did not advance exactly once")
-		}
-		m.state.fence = e.Fence
-		m.state.leases = make(map[string]Record)
-	default:
-		return errors.New("unknown writerlease operation")
-	}
-	m.state.epoch = e.Epoch
-	m.state.applied = sequence
+	staged.Publish()
 	return nil
 }

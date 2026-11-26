@@ -1,3 +1,5 @@
+2026-11-26 WAL-only每条Lease Apply从2事务变1但没有端到端整体收益：同fac94af四case c1 +0.76%、c8 -1.69%，每侧2样本无稳定gain/CI，不累计不同commit诊断百分比。五application commands/串行quorum瓶颈仍在，Acquire prepare仍clone与Stage扫描，持mu跨Tx尾延迟需关注。最终root和weighted/Hashi真实产品全过不关闭原无AuthCode403历史归因、百万权重勘误、全局代际退役、完整rollout、在线RAID故障写及物理资格。
+
 2026-11-26 registerNode短心跳固定1s退避缺陷有真实barrier/RPC/HEAD旧代码负控与修复，过期无ACK仍拒绝；这不能精确归因原root七包race backup后team-b写403（日志无AuthCode）。WAL-only最终root/product/AB仍需重绑本步nodefix，未计时不能报收益；709百万权重误报另有108输入/62检查补审待独立errata，正式吞吐差距/全局退役/rollout/物理故障仍open。
 
 2026-11-26 writerlease普通Apply重复旧seq使Hashi committed Pending重启无法就绪的缺口已独立修复；同一真实旧API fixture原代码FAIL、修后普通/race和完整门禁通过。纯WAL staged优化尚未提交/性能AB尚未执行，不能将其第一版现有产品gate通过当新增取消断点已验；_banc含原失败与修后v2各份证据。709218d百万资格原md:95及raw/summary另有Meta权重误报，实际1/1/1 priority100/80/60，需独立勘误，性能数值未重算。正式旧新吞吐差距、generic/HTTP/background/dirty retirement、完整rollout/RAID在线故障写/跨机/掉电仍open。

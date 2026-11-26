@@ -67,7 +67,28 @@ type SnapshotRestartState struct {
 	LocalCommitted    uint64
 }
 
+// ApplyFunc deterministically applies one decided journal entry. Authority
+// verifies journal identity before invoking it; applying the same verified
+// sequence again must be idempotent. A WAL-only domain keeps its applied marker
+// with its RAM state and rebuilds a fresh state machine in journal order.
 type ApplyFunc func(context.Context, uint64, []byte) error
+
+// StagedApply owns a validated, unpublished change in a WAL-only RAM domain.
+// Both callbacks must be non-nil on successful staging. Authority invokes
+// exactly one: Publish after its journal transaction is durable, or Discard
+// when it cannot commit. Publish must not fail, panic, perform I/O, or observe
+// cancellation; both callbacks must release every resource retained by Stage.
+type StagedApply struct {
+	Publish func()
+	Discard func()
+}
+
+// StageApplyFunc validates and stages a bounded deterministic RAM change. It
+// may hold a domain lock until Publish or Discard, but must not change visible
+// state, perform native persistence, or recursively call Authority. Payload is
+// borrowed read-only through the finish callback. An error may return Discard
+// to release ownership; otherwise an error must retain no resources.
+type StageApplyFunc func(context.Context, uint64, []byte) (StagedApply, error)
 
 // PrepareFunc runs under the common authority gate against the last committed
 // state. It must not recursively call Commit, Transact or ViewBarrier.

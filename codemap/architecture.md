@@ -1,3 +1,5 @@
+2026-11-26 Authority.RegisterWALOnly把原幂等Apply与Stage原子登记，weighted/Hashi fresh稳定commit共用tryApplyWALOnly。WriterLease.Stage持mu只验证/构造delta→默认同步bbolt写entry+domain/applied+FSM hook→恰一次Publish RAM/unlock→Authority RAM发布；失败Discard或保留committed Pending重放。native Register不选择此路径，事件/快照/卷/Sync/quorum/RF3未改；Acquire prepare仍clone，Stage仍扫描。见 [实现/证据](../docs/writerlease-wal-atomic-apply-20261126.md)。
+
 2026-11-26 Data/Compute registerNode 只循环两个幂等节点租约RPC，新连接先register；整轮失败等待min(heartbeat,1s)，默认heartbeat5s仍等1s。Meta仍在LeaderBarrier后发ACK，Data本地expiry仅由合法ACK更新，ViewBarrier持续跨expiry仍403/unavailable。见 [因果回归](../docs/node-registration-backoff-20261126.md)。
 
 Writer Lease 的普通 Apply 对 Authority 已验证、非零且不大于 RAM applied 的旧序号幂等；fresh manager 仍完整重建。hash/decision 身份证明来自共享 Authority journal，不由局部 RAM marker 代替。见[Hashi 重放恢复修复](../docs/writerlease-replay-idempotence-20261126.md)。

@@ -1,3 +1,5 @@
+2026-11-26 WAL-only单事务不能解决端到端慢：四case c1仅+0.76%、c8 -1.69%。继续按当前source/profiles量化更大串行开销（五application commands、重复quorum RPC/JSON/状态复制）并做独立修复；不能放松Sync/RF3/quorum、延迟真实lease释放或重放未知写。709百万权重108输入/62检查补审已封存im32cuvx，下一独立勘误；generic/HTTP/background/dirty retirement、真正groupcommit/rollout/在线RAID故障写/物理跨机掉电仍open。
+
 2026-11-26 本步node退避独立commit后，保留主树WAL-only既有14文件，按新HEAD+仅7productionGo重建product-gates-v3与ab-v3两端；所有Go完成、713生产/全测试/ELF/plan/source/SHA预绑定后才执行base1/candidate1/base2/candidate2相同400×c1/c8。ab和ab-v2均0timed保留，v3 coordinator不回显raw尾日志。原E2E403归因与1M权重补审勘误仍独立open。
 
 2026-11-26 普通Apply幂等先独立commit后，再恢复_banc_n4/source的WAL-only staged功能；其713生产输入已绑定production-v2.patch 991fcac8ba804bf61fd0a21d4e409fceedce894877c623401360adcc509511d8与独立weighted/Hashi四产品gate，三Authority tests+stage Lease tests/共享helper均封存。按最终文件合并，不覆盖/删除本步普通旧API测试/笔记；重新root全门禁并把性能AB两端都重绑含本步修复的clean基线，旧414计划保留且尚无计时case。另709218d百万run发现额外权重误报，需下一独立errata，不能把已审三报告族外推全历史。

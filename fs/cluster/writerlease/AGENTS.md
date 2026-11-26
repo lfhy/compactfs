@@ -1,3 +1,5 @@
+2026-11-26 `New` 用显式 `Authority.RegisterWALOnly` 注册：Lease 状态全部由原 committed journal/同 cut snapshot 重建，fresh stable commit 将 Authority entry+Committed+Applied/domain/Hashi FSM 水位放入同一默认同步事务，随后才发布 RAM。普通 replay 仍用已验证 seq 幂等入口，fresh Stage 不跳过 epoch/fence/owner 校验。stage 只暂存有界 delta，借 Manager.mu 跨事务；Publish 更新 RAM 并解锁，Discard 只解锁，不调用 Authority 或执行 native I/O，原 Acquire prepare 的 clone 不变。格式/时钟/TTL/Lease Validate 与 namespace/placement/Auth 的独立 native 持久流程保持原值。详见[原子应用实现和验证范围](../../../docs/writerlease-wal-atomic-apply-20261126.md)。
+
 # writerlease：持久 Writer Lease 与 Fence
 
 继承[集群层约定](../AGENTS.md)和[根约定](../../../AGENTS.md)。

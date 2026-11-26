@@ -1,3 +1,5 @@
+2026-11-26 Authority新增RegisterWALOnly/StageApplyFunc/StagedApply显式注册契约，生产仅writerlease：完整校验的有界delta跨默认同步journal+Applied+Hashi hook事务，提交后Publish，失败Discard；旧pending/abort/replay与native域保留原Apply。无新RPC/日志或卷格式，不是多命令group commit；主树与真实weighted/Hashi产品门禁、A/B见 [记录](../../docs/writerlease-wal-atomic-apply-20261126.md)。
+
 2026-11-26 writerlease 普通 Apply 在 Authority 已验证 journal hash/decision 后，对已应用非零 seq 幂等；HashiCorp reconciliation 后上游可能重复旧 index，fresh 状态仍必须完整重建。见[恢复修复](../../docs/writerlease-replay-idempotence-20261126.md)，不改变原 Sync/quorum 或格式。
 
 2026-11-26 writerlease.Manager 新增 bounded exact ReleaseBatch；files 可选接入单 worker，在 Acquire 前预留 MaxPlans cleanup budget，立即处理并只合并既有积压。共识/格式与确认边界不变，详见 [cleanup batch](../../docs/lease-cleanup-batch-20261126.md)。

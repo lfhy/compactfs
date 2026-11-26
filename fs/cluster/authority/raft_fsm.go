@@ -255,6 +255,9 @@ func (a *Authority) applyRaftEntryTxInternal(ctx context.Context, e Entry, decis
 		}
 	}
 	e.Decision = decision
+	if handled, err := a.tryApplyWALOnly(ctx, e, hook, s, hashValidated); handled {
+		return err
+	}
 	var committed Status
 	var err error
 	if hashValidated {

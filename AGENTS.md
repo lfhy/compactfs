@@ -1,3 +1,5 @@
+2026-11-26 Authority.RegisterWALOnly只允许完整journal/snapshot重建的纯RAM域显式选择，Stage借出锁与有界delta，默认同步Tx后Publish、失败Discard；native域继续原路径，原Apply对已验证旧seq须幂等。Writer Lease接线与边界见 [WAL-only Apply](docs/writerlease-wal-atomic-apply-20261126.md)。
+
 2026-11-26 Data/Compute 注册仅重试幂等 node.register/node.heartbeat；完整失败扫描退避为 min(heartbeat,1s)，默认仍1s。只有合法 ACK 推进本地节点 lease expiry，短暂备份 barrier 与超期拒绝必须分别验证。见 [注册退避](docs/node-registration-backoff-20261126.md)。
 
 # compactfs 开发与维护约定

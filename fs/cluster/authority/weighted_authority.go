@@ -382,6 +382,9 @@ func (a *Authority) applyWeighted(ctx context.Context, _, _ uint64, payload []by
 		}
 	}
 	e.Decision = decision
+	if handled, err := a.tryApplyWALOnly(ctx, e, nil, s, true); handled {
+		return err
+	}
 	committed, err := a.storeCommittedEntryWithStatusValidated(e, s)
 	if err != nil {
 		return err

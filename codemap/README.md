@@ -1,3 +1,5 @@
+2026-11-26 [Writer Lease WAL-only Apply](../docs/writerlease-wal-atomic-apply-20261126.md)在显式纯RAM域将fresh journal+Applied合为一笔同步事务；原native域保持。完整门禁和三节点产品通过，四case诊断无整体吞吐收益，正式性能差距仍open。
+
 2026-11-26 [节点注册短租约退避](../docs/node-registration-backoff-20261126.md)修复整轮失败后固定1秒导致恢复延迟；默认heartbeat行为保持，过期Data仍拒绝。该变更不提供吞吐或跨机资格。
 
 2026-11-26 [Writer Lease 重放幂等](../docs/writerlease-replay-idempotence-20261126.md)修复 committed Pending 经 Hashi reconciliation 后同一事件再次 Apply 导致无法就绪；原 Register/Apply 真实生命周期负控及主树全门禁通过，无性能结论。
