@@ -1,3 +1,5 @@
+2026-11-26 publish_commit 仍为placement+namespace两次原事务与原有应用命令边界（cleanup保留既有合批）；最后续租移至Publish前，慢Publish可耗尽期限并拒绝后续commit，未引入隐式server续租。首次race EOF没有逐次retirement trace，已确定修复正常Pending生命周期bug并保留其余dispatch/generation边界。两组交错诊断 3200 writes/0 failure，中位 c1/c8 观察 +3.80%/+4.31%，仅同宿主小矩阵，未关闭正式性能差距；不能把单decoder/少RPC升级成正式吞吐或旧/current差距已关闭。
+
 2026-11-26 新候选实际 race product 在多数派恢复后 direct.publish_commit baseline WriteAt 收到 EOF；原失败保留，未进行 A/B或提交该功能。确定性负控与完整门禁确认并修复 HashiCorp 正常 Pending 被 decorate 误作 Active=false 的确定性缺口，但缺逐次 retirement 事件，不能声称这次 EOF 已动态归因。底层 node Ready 的 commit→FSM dispatch 短窗、health/Files 服务代际绑定仍未关闭；修复不减少确认边界。
 
 2026-11-26 原 full-suite starting-resume 失败已定位：target inventory JSON 的 CreatedAt 被误当 state 身份，跨秒同数据误拒。独立修复、确定性旧源码负控与完整门禁已完成。native readiness 主树变更暂存 NnL6NUw0/suspended-main，候选 publish_commit 暂存 wb3alq0r/suspended-feature；原 actual race EOF 与剩余底层 dispatch/generation 绑定边界仍保留，性能差距未关闭。

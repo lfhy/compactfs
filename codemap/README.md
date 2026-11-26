@@ -1,3 +1,5 @@
+2026-11-26 fixed/raw direct 写使用协商的 publish_commit 少一次控制往返；placement/namespace 仍独立 durable commit，错误和丢 ACK 无 replay。见 [实现、验证与诊断](../docs/direct-publish-commit-20261126.md)。
+
 2026-11-26 HashiCorp 正常 committed/native Apply 窗口不再额外撤销 Ready/Active，减少正常 mutation 被 Meta runtime 退役打断的条件；准入与确认边界保留。见 [修复与证据](../docs/hashicorp-native-apply-readiness-20261126.md)。
 
 2026-11-26 HashiCorp target inventory 同状态跨秒重试保留首次 observation，executor 返回实际已发布记录，成员变化继续拒绝。见 [修复](../docs/authority-hashicorp-inventory-idempotence-20261126.md)。

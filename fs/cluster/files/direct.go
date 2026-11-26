@@ -598,27 +598,13 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 		}
 		return reply{Objects: objects}, nil
 	case "direct.publish":
-		obj := l.objects[q.ObjectID]
-		if obj == nil {
-			return failure(syscall.EINVAL), nil
-		}
-		for _, r := range q.Receipts {
-			key, ok := s.cfg.DataKeys[r.NodeID]
-			if !ok {
-				return failure(syscall.EACCES), nil
-			}
-			if err := cluster.VerifyReceipt(key.ReceiptKey, clusterdata.ReceiptBytes(r), r.Signature); err != nil {
-				return failure(syscall.EACCES), nil
-			}
-		}
-		rec, err := s.cfg.Store.Publish(ctx, obj.prepared, q.Receipts)
+		obj, err := s.publishDirectObject(ctx, l, q)
 		if err != nil {
 			return failure(err), nil
 		}
-		// The winner may be in another volume even with identical encoded bytes.
-		obj.ref = rec.Reference()
-		obj.published = true
 		return reply{Object: &directObject{ID: q.ObjectID, Ref: toWire(obj.ref), Existing: true}}, nil
+	case "direct.publish_commit":
+		return s.publishCommitDirect(ctx, ef, l, q), nil
 	case "direct.commit":
 		refs := q.References
 		if !l.append {

@@ -1,3 +1,5 @@
+2026-11-26 architecture/flows/README 增加 optional direct.publish_commit 流程、prepared bytes/PUT receipts 所有权、canonical winner、异步 lease cleanup 与兼容升级顺序；性能仅引用对应四 case 同宿主诊断，不能外推正式旧/current、跨机或掉电。
+
 2026-11-26 architecture/README 记录 HashiCorp 正常 native Apply Pending 不额外撤销生命周期 Active；proposal/read barrier 与持久确认不变，底层 dispatch Ready 短窗口和 Files 代际绑定仍单独跟踪。
 
 2026-11-26 README/architecture 记录 target inventory 时间无关的同状态匹配、首次 canonical record 所有权与 Execute 返回值；保留 member/identity 严格校验和原发布/迁移边界。

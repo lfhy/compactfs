@@ -118,11 +118,13 @@ func TestDirectFixedRawDedupUsesPrepareCanonicalRef(t *testing.T) {
 	if got := afterRPCs["direct.prepare"] - beforeRPCs["direct.prepare"]; got != 1 {
 		t.Fatalf("fresh fixed raw write issued %d direct.prepare calls, want 1", got)
 	}
-	if got := afterRPCs["direct.publish"] - beforeRPCs["direct.publish"]; got != 1 {
-		t.Fatalf("fresh fixed raw write issued %d direct.publish calls, want 1", got)
+	if got := afterRPCs["direct.publish_commit"] - beforeRPCs["direct.publish_commit"]; got != 1 {
+		t.Fatalf("fresh fixed raw write issued %d direct.publish_commit calls, want 1", got)
 	}
-	if got := afterRPCs["direct.commit"] - beforeRPCs["direct.commit"]; got != 1 {
-		t.Fatalf("fresh fixed raw write issued %d direct.commit calls, want 1", got)
+	for _, method := range []string{"direct.publish", "direct.commit"} {
+		if got := afterRPCs[method] - beforeRPCs[method]; got != 0 {
+			t.Fatalf("fresh fixed raw write issued %d %s calls, want 0", got, method)
+		}
 	}
 	firstRefs := volumeFileReferences(t, f, first.Inode())
 	before := volumeMeasureStorage(t, f)
@@ -144,6 +146,12 @@ func TestDirectFixedRawDedupUsesPrepareCanonicalRef(t *testing.T) {
 	}
 	if got := afterRPCs["direct.publish"] - beforeRPCs["direct.publish"]; got != 0 {
 		t.Fatalf("deduplicated fixed raw write issued %d direct.publish calls, want 0", got)
+	}
+	if got := afterRPCs["direct.publish_commit"] - beforeRPCs["direct.publish_commit"]; got != 0 {
+		t.Fatalf("deduplicated fixed raw write issued %d direct.publish_commit calls, want 0", got)
+	}
+	if got := afterRPCs["direct.commit"] - beforeRPCs["direct.commit"]; got != 1 {
+		t.Fatalf("deduplicated fixed raw write issued %d direct.commit calls, want 1", got)
 	}
 	if requests.puts.Load() != 0 || requests.gets.Load() != 0 {
 		t.Fatalf("deduplicated raw write transferred data: PUT=%d GET=%d", requests.puts.Load(), requests.gets.Load())

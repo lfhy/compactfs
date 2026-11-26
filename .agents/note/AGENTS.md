@@ -1,3 +1,5 @@
+2026-11-26 publish_commit 交接必须区分控制 RPC 数减少与 原有应用命令边界未主动合并（释放保留既有合批）；保留初次 race EOF、独立 inventory/native readiness 修复和重绑基线。A/B 先声明四 case、同配置，所有计数/清理/来源核对后才能记录观察值。
+
 2026-11-26 HashiCorp Pending 生命周期修复交接必须区分确定性 paused-Apply 回归、旧表达式负控与触发用 race EOF；没有 retirement 事件日志不能精确归因该次 EOF，也不能把状态 Active 说成已应用或可提前确认。
 
 2026-11-26 inventory retry 回归使用固定不同秒的 observation，禁止依靠 clock sleep/重跑掩盖；记录 full-suite 原始失败并区分源码修复与待恢复的其他功能。

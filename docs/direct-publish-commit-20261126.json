@@ -1,0 +1,356 @@
+{
+  "format": "compactfs-direct-publish-commit-summary/v1",
+  "date": "2026-11-26",
+  "base_commit": "1fbe7ab2d6e5350c6b11787e44e7982382da4b58",
+  "production_patch_sha256": "64ab0f0b83d8940697f47db548a9f78ecc6161eadf86b73ee736a485ee8db848",
+  "production_sha256": {
+    "fs/cluster/files/direct.go": "c189d12475fddbec500d73ed21b719f22bd432c47c69bc5aa2681ec4971cbabc",
+    "fs/cluster/files/direct_client.go": "79f83374986d2ed2af7f9e950ae9206ca822480ed94574ee6c5c285c14d313a0",
+    "fs/cluster/files/protocol.go": "bc5797d0345379d944337212f121077ec77c7ec1981c4b5e7c920a1927bd0c11",
+    "fs/cluster/files/reconnect.go": "f1e713573de749f57fa32e7eaed834b4e2368d46928d739545e864c2da1bdcbc",
+    "fs/cluster/files/server.go": "a6e7d28c1f85424f9563297ab7a00a2f00805e3ce641529ea2c836b61fb5a590",
+    "fs/cluster/files/direct_publish_commit.go": "e1c0b5f3e848cf3312c1fdd9b6cf0d38e9d3d32896456c770da5ef8a86e29477"
+  },
+  "interfaces": [
+    "VolumeInfo.PublishCommit bool JSON publish_commit optional",
+    "direct.publish_commit authenticated optional mutation RPC"
+  ],
+  "format_change": false,
+  "confirmation_change": false,
+  "scope": "same-host diagnostic only; two samples per variant, no confidence interval/formal qualification",
+  "matrix": {
+    "ops_per_stage": 400,
+    "payload_bytes": 256,
+    "concurrency": [
+      1,
+      8
+    ],
+    "per_op": "CreateData+WriteAt+Sync(true)+Close",
+    "replication": "3 weighted Meta + 3 RF3 Data + 1 Auth(one voter) +1 Gateway"
+  },
+  "case_order": [
+    "base1",
+    "candidate1",
+    "base2",
+    "candidate2"
+  ],
+  "setup_cache_environment": {
+    "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+    "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod"
+  },
+  "functional_gates": {
+    "affected-test": {
+      "command": [
+        "go",
+        "test",
+        "./fs/cluster/files",
+        "-count=1"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "exit": 0,
+      "elapsed_seconds": 18.871020793914795
+    },
+    "full-test": {
+      "command": [
+        "go",
+        "test",
+        "./...",
+        "-count=1"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "exit": 0,
+      "elapsed_seconds": 35.472798347473145
+    },
+    "affected-race": {
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./fs/cluster/files",
+        "-count=1"
+      ],
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "exit": 0,
+      "elapsed_seconds": 41.48970055580139
+    },
+    "vet": {
+      "command": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "exit": 0,
+      "elapsed_seconds": 0.9881041049957275
+    },
+    "build": {
+      "command": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "exit": 0,
+      "elapsed_seconds": 1.3316240310668945
+    }
+  },
+  "hashicorp_product_gates": [
+    {
+      "directory": "hashi-gates",
+      "label": "normal",
+      "exit": 0,
+      "package_seconds": 17.309,
+      "binary_sha256": "2de00cfede9829eb0ee606741ebaca792d4172e6007d672fb6f23b8f52d3bb1e",
+      "source_unchanged": true,
+      "cleanup_ok": true
+    },
+    {
+      "directory": "hashi-gates",
+      "label": "race",
+      "exit": 1,
+      "package_seconds": 18.592,
+      "binary_sha256": "ee81d719c0d71807e66589e47b4b96d782e15ebdaf40c264611b93a047a9bc6f",
+      "source_unchanged": true,
+      "cleanup_ok": true
+    },
+    {
+      "directory": "hashi-gates-fixed",
+      "label": "normal",
+      "exit": 0,
+      "package_seconds": 17.128,
+      "binary_sha256": "5bb6207d4018c7e31411cab0b7f1266e018c3039d6c42e649e6b789246c48732",
+      "source_unchanged": true,
+      "cleanup_ok": true
+    },
+    {
+      "directory": "hashi-gates-fixed",
+      "label": "race",
+      "exit": 0,
+      "package_seconds": 28.538,
+      "binary_sha256": "a45d18c33135b5a0079c9ccecc5983096a32a14ca110d80a99db223624e69227",
+      "source_unchanged": true,
+      "cleanup_ok": true
+    }
+  ],
+  "rows": [
+    {
+      "label": "base1",
+      "stages": [
+        {
+          "concurrency": 1,
+          "operations": 400,
+          "successes": 400,
+          "failures": 0,
+          "ops_per_second": 97.444,
+          "wall_seconds": 4.118975,
+          "p50_us": 9979,
+          "p95_us": 11238,
+          "p99_us": 11926
+        },
+        {
+          "concurrency": 8,
+          "operations": 400,
+          "successes": 400,
+          "failures": 0,
+          "ops_per_second": 117.323,
+          "wall_seconds": 3.418481,
+          "p50_us": 61702,
+          "p95_us": 79818,
+          "p99_us": 88125
+        }
+      ],
+      "all_stage_records": 1664,
+      "verified_readbacks": [
+        10,
+        16
+      ],
+      "rf3_checkpoint_new_paths": [
+        800,
+        800
+      ],
+      "rf3_scope": "spot_check_content_correlation_only",
+      "report_sha256": "5dfd6ee2a8c2ab2ddf0c901fb7fddb03fc6d29629ea1fa8b09735c5c6a0999eb",
+      "summary_sha256": "271ef6c7c934fa84b494755d382b4299744a938566531623be3cb34841034b07",
+      "reported_owned_cleanup": []
+    },
+    {
+      "label": "candidate1",
+      "stages": [
+        {
+          "concurrency": 1,
+          "operations": 400,
+          "successes": 400,
+          "failures": 0,
+          "ops_per_second": 100.356,
+          "wall_seconds": 4.018593,
+          "p50_us": 9784,
+          "p95_us": 11238,
+          "p99_us": 11926
+        },
+        {
+          "concurrency": 8,
+          "operations": 400,
+          "successes": 400,
+          "failures": 0,
+          "ops_per_second": 122.945,
+          "wall_seconds": 3.26842,
+          "p50_us": 57003,
+          "p95_us": 75214,
+          "p99_us": 84703
+        }
+      ],
+      "all_stage_records": 1664,
+      "verified_readbacks": [
+        10,
+        16
+      ],
+      "rf3_checkpoint_new_paths": [
+        800,
+        800
+      ],
+      "rf3_scope": "spot_check_content_correlation_only",
+      "report_sha256": "280cbfe8d29b0c17d82308a0bb73403256b4e5e19ae35b8487551c0629834e52",
+      "summary_sha256": "d7239c2c30ea23c7d5f78f4e720c5ea9bce23b3eeb0be24e40779fd46a0d19e8",
+      "reported_owned_cleanup": []
+    },
+    {
+      "label": "base2",
+      "stages": [
+        {
+          "concurrency": 1,
+          "operations": 400,
+          "successes": 400,
+          "failures": 0,
+          "ops_per_second": 97.882,
+          "wall_seconds": 4.118897,
+          "p50_us": 9979,
+          "p95_us": 11238,
+          "p99_us": 11692
+        },
+        {
+          "concurrency": 8,
+          "operations": 400,
+          "successes": 400,
+          "failures": 0,
+          "ops_per_second": 119.077,
+          "wall_seconds": 3.366036,
+          "p50_us": 61702,
+          "p95_us": 79818,
+          "p99_us": 86397
+        }
+      ],
+      "all_stage_records": 1664,
+      "verified_readbacks": [
+        10,
+        16
+      ],
+      "rf3_checkpoint_new_paths": [
+        800,
+        800
+      ],
+      "rf3_scope": "spot_check_content_correlation_only",
+      "report_sha256": "679140164c83a7a0174e81879d751a8463bfa5ce8d90c16f161cc6514c5756ba",
+      "summary_sha256": "26b11fbab27e685c88748ad0b03919b60583dff7a40fcc6ac8003fa3d12b8726",
+      "reported_owned_cleanup": []
+    },
+    {
+      "label": "candidate2",
+      "stages": [
+        {
+          "concurrency": 1,
+          "operations": 400,
+          "successes": 400,
+          "failures": 0,
+          "ops_per_second": 102.393,
+          "wall_seconds": 3.918907,
+          "p50_us": 9592,
+          "p95_us": 11018,
+          "p99_us": 11692
+        },
+        {
+          "concurrency": 8,
+          "operations": 400,
+          "successes": 400,
+          "failures": 0,
+          "ops_per_second": 123.635,
+          "wall_seconds": 3.249522,
+          "p50_us": 57003,
+          "p95_us": 76719,
+          "p99_us": 83043
+        }
+      ],
+      "all_stage_records": 1664,
+      "verified_readbacks": [
+        10,
+        16
+      ],
+      "rf3_checkpoint_new_paths": [
+        800,
+        800
+      ],
+      "rf3_scope": "spot_check_content_correlation_only",
+      "report_sha256": "33d04e24d14e3d786ab69a08f6d4be2135864499e130da23953cf7c5b49f92f8",
+      "summary_sha256": "171dea8d079bca5c0a59b710d5d669ae7058709ac1277587f4df470d138b0e03",
+      "reported_owned_cleanup": []
+    }
+  ],
+  "medians": {
+    "1": {
+      "base_ops_per_second": 97.66300000000001,
+      "candidate_ops_per_second": 101.3745,
+      "observed_ops_change_percent": 3.8003133223431407,
+      "base_wall_seconds": 4.118936,
+      "candidate_wall_seconds": 3.96875,
+      "observed_wall_reduction_percent": 3.646232910635172
+    },
+    "8": {
+      "base_ops_per_second": 118.19999999999999,
+      "candidate_ops_per_second": 123.28999999999999,
+      "observed_ops_change_percent": 4.306260575296106,
+      "base_wall_seconds": 3.3922584999999996,
+      "candidate_wall_seconds": 3.258971,
+      "observed_wall_reduction_percent": 3.9291669546999364
+    }
+  },
+  "write_successes": 3200,
+  "all_stage_operation_records": 6656,
+  "peak_files_per_case": 800,
+  "directories_per_case": 64,
+  "main_candidate_equal_production_input_count": 709,
+  "main_candidate_elf_equal": false,
+  "base_binary_sha256": "8a60bb66278e5c48f7854a6ede7a95f28eae66baf833810da1c6370116d747a1",
+  "candidate_binary_sha256": "5bb6207d4018c7e31411cab0b7f1266e018c3039d6c42e649e6b789246c48732",
+  "main_binary_sha256": "7e2b4ff20b593d1bf3a439ebfe5180fc9789ac25511a4d29be69b3eeebbe4f45",
+  "root_final_cleanup": {
+    "owned_processes_in_visible_proc": [],
+    "benchmark_ports_checked": 32,
+    "still_listening_ports": [],
+    "mountinfo_references": [],
+    "timestamp": 1795692578.5611227,
+    "scope": "read-only visible /proc executable-prefix census and loopback connect to ports declared by the four task-owned reports; no broad port scan"
+  },
+  "evidence_root": "/srv/compactfs-xfs/disk4/cpfs-publish-commit-ab-20261126.wb3alq0r",
+  "independent_audit_sha256": "dc01d6c5e30ef871ab200bf17e9d9a24a4313de5f64d5d74dac749a13268cdd8",
+  "evidence_manifest_sha256": "5f28a6efaa6dd848b596617ff8df4902c8b64fb820b1e4ba07a4f6484a20888f",
+  "limits": [
+    "RF3 checkpoints correlate path sets and SHA only; raw dataset_coverage_complete=false and durability_receipt_correlation_supported=false remain unchanged.",
+    "Initial candidate actual race product EOF retained; no per-retirement trace proves its exact cause.",
+    "Explicit three-HashiCorp native fence injection still uses direct.commit; combined post-publication fence/CAS/expiry tested with one local weighted voter.",
+    "Forced canonical winner used gzip; no deliberately forced cross-DataVolume winner.",
+    "Renewal is before Publish; slow publication may exhaust lease TTL and reject namespace commit.",
+    "Errors and lost ACK never authorize automatic mutation replay/fallback.",
+    "Existing independent Authority command/Sync/quorum/RF3 boundaries remain; lease release retains existing best-effort batching.",
+    "Underlying engine dispatch readiness and Files generation/health binding remain open.",
+    "No formal old/current, 1M, cross-physical-host, power-loss, online RAID/EC rebuild-write or full rollout qualification."
+  ],
+  "independent_check_count": 167,
+  "evidence_manifest_entries": 82
+}

@@ -1,3 +1,5 @@
+2026-11-26 files.VolumeInfo.PublishCommit 是 additive optional 协商，child namespace 请求先切换对应 Server receiver，因此按各自 Format 通告。fixed/raw 非 append 的 window PUT 全部 join 后按原阈值续租，用 direct.publish_commit 在原 gate/lease/inode 保护下校验 RF3 signed receipts→Store.Publish→准备 descriptor hash/size 与完整 canonical winner Ref→原 commitDirect/native admission。两原 Authority transaction 不合并，成功才 drop 本地 plan 并排异步最佳努力释放；失败/丢 ACK 不重放。旧 peer/压缩/CDC/append 保持原路径，重连 capability 必须一致。见 [报告](../docs/direct-publish-commit-20261126.md)。
+
 2026-11-26 HashiCorp decorate 的生命周期 Ready 不再依赖 Authority Pending/Applied；native Apply 正常落后于 durable Committed 时，Meta 仍保留当前 Files。新请求仍经共用 gate、VerifyLeader/ReadBarrier 与 raftApplyMu，Transact 显式稳定 prefix、激活及 snapshot 完整 cut 校验不变。底层 node Ready 仍有 commit 至 FSM dispatch 的短暂变化，本步未改 Files health 的代际绑定。见 [修复](../docs/hashicorp-native-apply-readiness-20261126.md)。
 
 2026-11-26 离线 HashiCorp target inventory 发布将 CreatedAt 与 state 身份分开：同一完整目标/member state 的重试不受观察时间影响，原 canonical 字节不覆盖，Execute 返回实际已发布记录；不同成员内容/身份仍拒绝。逐目录 materialization、NOREPLACE 与 WAL/native/跨目录边界不变。见 [修复](../docs/authority-hashicorp-inventory-idempotence-20261126.md)。

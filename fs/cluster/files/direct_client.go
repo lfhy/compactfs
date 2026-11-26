@@ -159,6 +159,9 @@ func (f *File) writeWindow(ctx context.Context, body []byte, off int64) (err err
 	if err != nil {
 		return err
 	}
+	if f.publishCommitSupported() {
+		return f.writeFinalRawWindow(ctx, &dp, body, off)
+	}
 	ref, err := f.uploadWindow(ctx, &dp, body, off)
 	if err != nil {
 		return err
@@ -498,24 +501,14 @@ func (f *File) abortDirect(id string) {
 }
 
 func (f *File) uploadWindow(ctx context.Context, dp *directPlan, body []byte, off int64) (wireRef, error) {
+	next, err := f.assembleWriteWindow(ctx, dp, body, off)
+	if err != nil {
+		return wireRef{}, err
+	}
 	cs := int64(f.client.ChunkSize())
-	size := min(cs, max(dp.Size, off+int64(len(body)))-int64(dp.Index)*cs)
-	if size < 0 || size > cs {
-		return wireRef{}, errors.New("invalid write range")
-	}
-	next := make([]byte, int(size))
-	// A complete overwrite has no dependency on the old representation. The
-	// lease still binds the current inode version, but no old Data GET is needed.
-	if off%cs != 0 || int64(len(body)) < dp.Ref.ref().RawSize {
-		raw, readErr := f.client.readWindow(ctx, *dp)
-		if readErr != nil {
-			return wireRef{}, readErr
-		}
-		copy(next, raw)
-	}
-	copy(next[int(off%cs):], body)
+	size := int64(len(next))
 	options := chunk.ChunkingOptions{Mode: f.client.info.Format.Chunking, MinSize: int(f.client.info.Format.ChunkMin), AvgSize: int(f.client.info.Format.ChunkAvg), MaxSize: int(f.client.info.Format.ChunkMax)}
-	options, err := options.Normalize(int(cs))
+	options, err = options.Normalize(int(cs))
 	if err != nil {
 		return wireRef{}, err
 	}
@@ -574,8 +567,28 @@ func probeBeforePrepare(codec string, spans int) bool {
 // writeLeaf checks the shared content directory before doing compression. Raw
 // and encoded buffers belong to this call until every replica PUT has exited.
 func (f *File) writeLeaf(ctx context.Context, dp *directPlan, raw []byte, hash string, existing directObject) (chunk.Ref, error) {
+	obj, receipts, err := f.uploadLeaf(ctx, dp, raw, hash, existing)
+	if err != nil {
+		return chunk.Ref{}, err
+	}
+	if !obj.Existing {
+		ack, err := f.call(ctx, "direct.publish", request{Lease: dp.ID, ObjectID: obj.ID, Receipts: receipts})
+		if err != nil {
+			return chunk.Ref{}, err
+		}
+		if ack.Object == nil {
+			return chunk.Ref{}, errors.New("missing canonical object reference")
+		}
+		obj = *ack.Object
+	}
+	return checkedCanonical(obj.Ref.ref(), hash, int64(len(raw)))
+}
+
+// uploadLeaf does not publish the object or commit the file mapping. Its
+// returned receipt slice belongs to the caller; all replica PUTs have joined.
+func (f *File) uploadLeaf(ctx context.Context, dp *directPlan, raw []byte, hash string, existing directObject) (directObject, []clusterdata.Receipt, error) {
 	if existing.Existing {
-		return checkedCanonical(existing.Ref.ref(), hash, int64(len(raw)))
+		return existing, nil, nil
 	}
 	var err error
 	encoded := raw
@@ -585,38 +598,39 @@ func (f *File) writeLeaf(ctx context.Context, dp *directPlan, raw []byte, hash s
 		store := &chunk.Store{Backend: memory, Codec: f.client.encoder}
 		leaf, err = store.Put(ctx, raw)
 		if err != nil {
-			return chunk.Ref{}, err
+			return directObject{}, nil, err
 		}
 		key, _ := chunk.Key(leaf.Hash)
 		reader, err := memory.Get(ctx, key)
 		if err != nil {
-			return chunk.Ref{}, err
+			return directObject{}, nil, err
 		}
 		encoded, err = io.ReadAll(reader)
 		err = errors.Join(err, reader.Close())
 		if err != nil {
-			return chunk.Ref{}, err
+			return directObject{}, nil, err
 		}
 	}
 	d, err := clusterdata.NewScopedDescriptor(f.client.info.NamespaceID, leaf.Hash, leaf.RawSize, leaf.Codec, encoded)
 	if err != nil {
-		return chunk.Ref{}, err
+		return directObject{}, nil, err
 	}
 	pr, err := f.call(ctx, "direct.prepare", request{Lease: dp.ID, Descriptor: &d, Reference: toWire(leaf)})
 	if err != nil {
-		return chunk.Ref{}, err
+		return directObject{}, nil, err
 	}
 	if pr.Object == nil {
-		return chunk.Ref{}, errors.New("missing object upload plan")
+		return directObject{}, nil, errors.New("missing object upload plan")
 	}
 	obj := *pr.Object
+	var receipts []clusterdata.Receipt
 	if !obj.Existing {
 		obj, err = f.renewDirectObjectIfNeeded(ctx, dp, obj)
 		if err != nil {
-			return chunk.Ref{}, err
+			return directObject{}, nil, err
 		}
 		upload := newDirectObjectUpload(dp, obj)
-		receipts := make([]clusterdata.Receipt, len(obj.Grants))
+		receipts = make([]clusterdata.Receipt, len(obj.Grants))
 		var wg sync.WaitGroup
 		errs := make(chan error, len(obj.Grants))
 		for i, g := range obj.Grants {
@@ -635,19 +649,11 @@ func (f *File) writeLeaf(ctx context.Context, dp *directPlan, raw []byte, hash s
 		close(errs)
 		for e := range errs {
 			if e != nil {
-				return chunk.Ref{}, e
+				return directObject{}, nil, e
 			}
 		}
-		ack, err := f.call(ctx, "direct.publish", request{Lease: dp.ID, ObjectID: obj.ID, Receipts: receipts})
-		if err != nil {
-			return chunk.Ref{}, err
-		}
-		if ack.Object == nil {
-			return chunk.Ref{}, errors.New("missing canonical object reference")
-		}
-		obj = *ack.Object
 	}
-	return checkedCanonical(obj.Ref.ref(), hash, int64(len(raw)))
+	return obj, receipts, nil
 }
 
 func checkedCanonical(ref chunk.Ref, hash string, size int64) (chunk.Ref, error) {

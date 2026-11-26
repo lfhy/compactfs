@@ -1,3 +1,5 @@
+2026-11-26 新增可选VolumeInfo.PublishCommit与direct.publish_commit，fixed/raw window省一个控制往返而不合并持久事务；旧peer/CDC/压缩/append仍原路径，错误和丢ACK无重放，滚动升级先Meta再client新session。affected/full/race/vet/build 与普通/实际 race 产品 netns 均通过；两组交错诊断 3200 writes/0 failure，中位 c1/c8 观察 +3.80%/+4.31%，仅同宿主小矩阵，未关闭正式性能差距。正式dcdfbae 10k write差距和跨机/掉电/完整生产rollout未关闭，见 [增量报告](direct-publish-commit-20261126.md)。
+
 2026-11-26 HashiCorp native Apply 生命周期修复：正常 durable Committed/native Applied 的 Pending 差异不再额外撤销 Active；proposal/read barrier、native Apply 和 Sync 全部保留。它不改变正式 10k write 对照的性能差距，也没有新增跨机/掉电或完整生产 rollout 资格，见 [修复与限制](hashicorp-native-apply-readiness-20261126.md)。
 
 2026-11-26 修复离线 HashiCorp target inventory 同状态重试跨秒被拒，首次观察文件和完整 member/identity 校验保留；不改变原迁移原子性或验收边界，见 [记录](authority-hashicorp-inventory-idempotence-20261126.md)。

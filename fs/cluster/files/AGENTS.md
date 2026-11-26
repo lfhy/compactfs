@@ -1,5 +1,25 @@
 # files：共享文件操作的网络入口
 
+2026-11-26 `VolumeInfo.PublishCommit`（JSON `publish_commit`）是协议13/14的可选 capability，重连必须保持同一值。
+仅固定分块、CPU raw、非 append 的最终单窗口写在所有 RF3 PUT join 并按既有阈值续租后，
+用一次不可重放的 `direct.publish_commit` 替代独立 publish/commit 两个控制请求；prepare 命中
+canonical 时继续普通 commit，旧 peer、压缩编码、CDC、append 继续原路径。通用 writeLeaf
+只上传/发布叶子，不能隐式提交命名空间。FUSE/Afero/NBD 共用此 direct 客户端，无格式或 CLI/TOML 变更。
+
+服务端按原 mutation/readonly/quiesce、session/handle/lease/inode gates 准入，拒绝客户端 refs
+和 append，校验三份原始签名回执后执行原 Store.Publish；按准备 descriptor 的 raw hash/size
+核对返回的完整 canonical Ref（允许其他 writer 的 codec/DataVolumeID 获胜），再执行原
+commitDirect/native durable lease admission。placement 与 namespace 仍为两次 Authority 事务，
+RF3、Sync、CAS 和确认边界不变；只有 namespace commit 成功才 dropLease，durable Release
+继续既有最佳努力清理。失败可留下已持久 publication，客户端只 best-effort abort 原 lease，不回滚 placement、不 fallback/replay；丢 ACK
+仍是结果不确定。合并路径最后续租发生在 Publish 前，慢 Publish 可能耗尽 TTL 并拒绝后续提交；
+它没有服务端自动续租，不保证与旧路径的 Publish 后续租具有同样可用性。
+
+真实认证 WebSocket + 三 Data HTTP 回归覆盖精确 RPC 数、旧 peer、canonical 竞争、坏回执、
+取消/只读/quiesce、丢 ACK 和 capability 变化；单本地 weighted voter 配合原生 replica namespace、
+placement、writerlease FSM 的回归在 publication 后 FenceAll/CAS/过期时保留基线映射。
+这些测试不属于跨物理机、掉电或端到端性能资格；[完整回归与四 case 诊断](../../../docs/direct-publish-commit-20261126.md)保留来源、失败与边界。
+
 2026-11-26 `direct.prepare` 在 `s.mu` 下预占 `writeLease.pendingObjects` 与 mutation pin，`Store.Prepare` 和 RF3 签票均在状态锁外执行，不持 `f.mu`，避免与其余 direct 的 `s.mu → f.mu` 形成反向等待。4096 对象预算由 installed+pending 共享，`direct.lookup` 的新增 canonical 命中也必须计入 pending。尚未安装的 Prepared 由该调用独占；abort、续租、handle/session 关闭或取消后的迟到结果必须重验 session epoch、handle/file、同一 lease 指针与 durable token/epoch/fence/期限，失败由调用在锁外 `ReleasePrepared`，再归还原 lease 的 pending 并结束 mutation。ReleasePrepared 只解除 RAM reservation，不撤销已持久 placement、descriptor protection 或 Data 对象。
 
 准备票据期限不超过捕获的 lease 和 Prepared 两者期限，安装前两者都必须仍有效。Quiesce 拒绝新 prepare；已计数的调用允许完成安装，barrier 等待安装或锁外清理结束才 flush/capture。Server.Close 先取消并 join RPC owner，超时保留资源以供显式重试；取消后的 pending/mutation 回收仍需取得短状态锁，不能据此宣称其他旧 direct 路径的状态锁等待也严格有界。真实 RPC 回归使用真实 placement/RF3 HTTP 和可控 signer/fake renewal surface，覆盖无关 GetAttr、abort/renew/session/file close、4095+1 预算、Store/签票/取消失败、单 reservation 容量重用、Quiesce 与 Close；不属于跨机、网络分区或掉电证明。FUSE/Afero/NBD 保持同一 direct 协议、卷格式与提交确认边界。

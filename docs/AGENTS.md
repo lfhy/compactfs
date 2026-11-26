@@ -1,3 +1,5 @@
+2026-11-26 [direct.publish_commit](direct-publish-commit-20261126.md) 记录可选 capability、fixed/raw 路径、canonical/native admission、旧 peer 与无 replay，以及首次 race EOF、两个独立修复后门禁和预声明 A/B。保持原有应用命令/确认边界（释放保留既有合批），不能把少一次 RPC 说成一次原子持久事务。
+
 2026-11-26 [HashiCorp native Apply readiness](hashicorp-native-apply-readiness-20261126.md) 区分正常 Pending 与失活；原 race EOF 只有触发背景，缺逐事件日志不能写成已精确归因。回归必须证明不退役与不提前确认/准入，底层 dispatch Ready 短窗口另列。
 
 2026-11-26 [HashiCorp inventory 跨秒幂等](authority-hashicorp-inventory-idempotence-20261126.md) 记录 full-suite 暴露的 starting resume 失败、固定不同时间戳的确定性回归与原表达式负控；不得用 retry 碰过或改写首次 observation。

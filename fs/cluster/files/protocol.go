@@ -52,6 +52,7 @@ func normalizeMetadataState(state MetadataState) (MetadataState, error) {
 type VolumeInfo struct {
 	NamespaceID        string          `json:"namespace_id,omitempty"`
 	Direct             bool            `json:"direct,omitempty"`
+	PublishCommit      bool            `json:"publish_commit,omitempty"`
 	AtomicAppend       bool            `json:"atomic_append,omitempty"`
 	WriterRenew        bool            `json:"writer_renew,omitempty"`
 	WriterRenewObjects bool            `json:"writer_renew_objects,omitempty"`

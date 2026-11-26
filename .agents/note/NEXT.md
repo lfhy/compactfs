@@ -1,3 +1,5 @@
+2026-11-26 direct.publish_commit 在1fbe7ab上完成完整门禁、普通/实际race产品netns和四case交错诊断，独立167项核对一致，本步单独提交。后续优先修Hashi底层dispatch Ready短窗/Files代际health绑定，再推进生产operator rollout/native drain及写路径真正group commit；原应用命令/Sync/quorum/RF3边界保留，不能提前ACK。正式current HEAD更大矩阵、RAID/EC在线故障中写入、跨物理机与掉电均分别跟踪。
+
 2026-11-26 inventory 3a83753 已提交；HashiCorp native Apply Pending readiness 的负控/全量门禁已完成，本步单独提交后恢复 disk4 suspended-feature 的 direct.publish_commit（03e69e6188f185ef142314682fbf41020b8c584058f61ba228782fb4a927b3f5 tracked patch + 4 个校验副本），重绑同一修复 commit 做实际普通/race 产品 netns，随后才跑预先声明的四 case A/B。底层 dispatch Ready 与已发布 Files 的 Term/Activation 绑定另步评估，不能靠 retry/sleep 或 mutation replay 凑通过。
 
 2026-11-26 inventory 跨秒幂等修复单独 commit 后，先恢复 NnL6NUw0/suspended-main（tracked8950e5e314dccf311e9bc5245759a82551ef37adb87fa3dfac7152e2a3296e96+2untracked）的 native readiness 修复并完成完整门禁/commit；随后恢复 wb3alq0r/suspended-feature 的 optional direct.publish_commit，重绑普通/race 产品 netns 和四 case A/B。不得遗失两份完整SHA备份或将尚未跑的A/B写成PASS。

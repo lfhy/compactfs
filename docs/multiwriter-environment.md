@@ -1,3 +1,5 @@
+2026-11-26 publish_commit候选与对照都基于1fbe7ab，两组交错400文件×c1/c8、256 B raw、1 MiB固定chunk、backend确认、三weighted Meta/三RF3 Data/单voter Auth/Gateway，writeback/read-cache/read-ahead关闭、host page cache未丢、保留共享宿主工作负载；两者同用既有task-owned SDK setup缓存。Hashi三Meta产品netns为独立功能门禁，不能混作weighted性能结果。affected/full/race/vet/build 与普通/实际 race 产品 netns 均通过；两组交错诊断 3200 writes/0 failure，中位 c1/c8 观察 +3.80%/+4.31%，仅同宿主小矩阵，未关闭正式性能差距，见 [报告](direct-publish-commit-20261126.md)。
+
 2026-11-26 HashiCorp native Apply readiness 回归使用 disk4 隔离目录；候选先前实际 race product/netns 的 EOF 原始证据保留，不重写为 PASS。确定性新逻辑/旧表达式负控、actual normal/race product netns 与重新执行的 affected/full/race/vet/build 均按预期通过。只限同宿主测试，不扩大为跨物理机或掉电，见 [报告](hashicorp-native-apply-readiness-20261126.md)。
 
 2026-11-26 full-suite 在 disk4 隔离 TMPDIR 暴露 target inventory 跨秒重试错误，原失败日志保留；本步独立固定时间戳回归，fixed focused/旧源码负控、affected/full/race/vet/build 全部按预期通过。native readiness/RPC 优化均保存后暂离主树，详见 [记录](authority-hashicorp-inventory-idempotence-20261126.md)。
