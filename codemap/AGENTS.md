@@ -1,3 +1,5 @@
+2026-11-27 [publish_commit锁边界](../docs/direct-publish-commit-lock-screen-20261127.md)候选NOT_ADOPTED；地图保留当前原长锁/两持久事务，不把private publisher owner、新测试或仅审查中的native Authority事务合并画成已落地。
+
 2026-11-27 地图只描述当前原Server.mu与长publish critical section；通知式候选未采纳，不能把private stateMutex、新测试或局部唤醒保证写成已上线实现。三对筛选与W严格窗口诊断范围见[报告](../docs/files-state-wakeup-screen-20261127.md)。
 
 2026-11-27 direct.begin地图须区分本机pending资源与持久WriterLease，snapshot/file锁、Acquire/签票锁外、最终state→TryLock顺序及HTTP未执行等待/已完成ACK。原长publish_commit/append和正式性能差距继续单独跟踪，见[报告](../docs/direct-begin-lock-boundary-20261127.md)。

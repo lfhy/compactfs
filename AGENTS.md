@@ -1,3 +1,5 @@
+2026-11-27 direct.publish_commit 长状态锁候选经三对提速筛选 NOT_ADOPTED，已撤回；c1/c8 中位观察−0.317%/−4.550%，c8 0/3正向，正确性/真实产品PASS不等于提速。当前长锁与namespace convoy仍OPEN，五份生产源码只留disk4候选；不写/data1，详见[拒绝筛选](docs/direct-publish-commit-lock-screen-20261127.md)。下一 native Authority 事务优化仅选点审查，snapshot/恢复不得ahead旁路。
+
 2026-11-27 Files状态锁通知唤醒候选经真实3对A/B未满足预声明采纳条件，已完整撤回；主树仍sync.Mutex+1ms可取消轮询。候选正确性/产品资格PASS不称提速，c1/c8中位观察−2.16%/−1.12%，详见[未采纳筛选](docs/files-state-wakeup-screen-20261127.md)。本次Multi-Writer数据只在disk2/disk4隔离目录，不写/data1；继续独立拆publish_commit长状态锁，不能直接Unlock借用可被drop的Prepared。
 
 2026-11-27 [direct.begin锁边界](docs/direct-begin-lock-boundary-20261127.md)：pending只拥有本机in-flight资源，真实Lease/CAS/Sync/quorum/RF3保持；snapshot仅持文件锁，Acquire/签票锁外，最终按state→file TryLock重验。旧direct/未执行HTTP等待pending时放开state；成功安装才推进writeEpoch，取消结果须以服务端观察为准。

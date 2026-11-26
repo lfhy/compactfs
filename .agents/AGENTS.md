@@ -1,3 +1,5 @@
+2026-11-27 [publish_commit筛选](../docs/direct-publish-commit-lock-screen-20261127.md)NOT_ADOPTED；候选55c map/原首审/两轮产品与325索引保留，主树恢复1376基线输入。交接不能将确定性namespace进展用例或1553检查PASS说成提速，所有数据仅disk4。
+
 2026-11-27 [Files状态锁筛选](../docs/files-state-wakeup-screen-20261127.md)未采纳，所有候选/负控/产品/三对A-B及W等待诊断留disk4；主树恢复原Go/module1376输入。交接必须记录qualification PASS与screen未过，不以局部解锁即唤醒宣称提速。
 
 # .agents：研发交接

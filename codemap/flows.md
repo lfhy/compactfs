@@ -1,3 +1,5 @@
+2026-11-27 当前direct.publish_commit长状态锁流程保持；候选锁外Publish/native commit、retired/cleanup移交和HTTP重验只留私有证据，三对screen失败后已撤回。[结果](../docs/direct-publish-commit-lock-screen-20261127.md)不关闭namespace convoy或吞吐差距，也不减少Sync/quorum/RF3。
+
 2026-11-27 direct.begin/prepare已有锁外阶段；current direct.publish_commit仍在state/file锁内串行placement Publish与native mapping。通知式stateMutex筛选未采纳，不能把已完成局部唤醒测试画为缩短此长路径；[三对实跑](../docs/files-state-wakeup-screen-20261127.md)c1/c8无收益，下一步独立拆该长锁并保留两原事务与所有权。
 
 2026-11-27 direct.begin：短锁验证/预占pending+cleanup+mutation→释放state，仅持file做snapshot→释放file→持久Acquire/resolve/read grants→按state→TryLock重验原owners与期限→安装lease/推进writeEpoch并原子结束pending→归还mutation。失败/取消/panic清pending并移交精确durable cleanup；客户端取消先返回不等于服务端已取消。其余旧direct/未执行HTTP等待pending时释放state（append冲突仍EAGAIN），HTTP唤醒再Gate/计划校验；已done ACK沿原路径重放。原native Sync/quorum/RF3边界见[报告](../docs/direct-begin-lock-boundary-20261127.md)。

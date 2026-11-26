@@ -1,3 +1,5 @@
+2026-11-27 [publish_commit长锁筛选](../docs/direct-publish-commit-lock-screen-20261127.md)三对无提速，候选已撤回；当前namespace convoy与长publish/append仍OPEN。候选进展回归、两轮产品资格与性能采纳分别记录，无新保留接口、wire或卷格式。
+
 2026-11-27 [Files状态锁筛选](../docs/files-state-wakeup-screen-20261127.md)记录未采纳候选及实际等待诊断：当前源码仍原sync.Mutex/可取消1ms轮询，publish_commit长状态锁继续单独open；无新分布式接口、格式或确认边界。
 
 2026-11-27 [direct.begin锁边界](../docs/direct-begin-lock-boundary-20261127.md)拆出Acquire/签票的namespace长锁，保留本机pending预算、最终owner重验与原持久确认；测试及性能范围以报告为准。

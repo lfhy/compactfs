@@ -1,3 +1,5 @@
+2026-11-27 [publish_commit长锁候选](direct-publish-commit-lock-screen-20261127.md)正确性/真实产品/首审1553项通过但提速screen失败，NOT_ADOPTED并撤回；c1−0.317%、c8−4.550%，c8 0/3正向。候选namespace进展用例不关闭当前convoy，正式性能及跨物理机/掉电资格保持OPEN。
+
 2026-11-27 性能screen新增[未采纳状态锁候选](files-state-wakeup-screen-20261127.md)：root/真实weighted+Hashi普通及实际race/1553审计通过，但三对c1−2.16%、c8−1.12%未达采纳门，主树原锁已恢复；性能总项不关闭。W6000写/155回读/36kRF3与4strict trace只为同宿主等待诊断，不是跨机/掉电/正式旧新资格。
 
 2026-11-27 [direct.begin锁边界](direct-begin-lock-boundary-20261127.md)通过root全量/八包race/实际weighted与Hashi三Meta三RF3普通及race、首轮1553项审计，4800实测写0失败；只关闭本机begin响应阻塞回归。c1−0.805%、c8+0.454%无整体收益，正式性能、剩余direct/global退役/rollout/RAID/物理资格保持OPEN。

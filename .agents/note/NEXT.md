@@ -1,3 +1,5 @@
+2026-11-27 P三对提速screen失败已撤回，不重跑或降门槛凑PASS；namespace convoy与长publish/append仍OPEN。下一步仅审查weighted fresh placement显式native域Authority两事务合一的可达性与恢复边界，尚未实现：保留原quorum/native Sync/Lease/Fencing，snapshot安装、旧prefix、Pending/abort/replay及恢复水位顺序仍原路，不能ahead旁路。源码实现须下一独立步、确定性负控/TxID与完整门禁/预声明A-B后再决定，见[P拒绝记录](../../docs/direct-publish-commit-lock-screen-20261127.md)。
+
 2026-11-27 通知式状态锁筛选未过，不继续放宽门槛或重复小矩阵凑PASS；主树保持原锁。下一步P/source独立完成direct.publish_commit有界owner：短state固定lease/file，锁外原Publish+native commit，dropLease保retiring表项/预算直到owner退出，lateprepare/abort/renew/HTTP/legacy state外等done重验，先放file再state清理、cleanup移交后endMutation，Close原RPCjoin→seal→Wait、Quiesce等pin。先确定性阻塞/取消/关闭/expiry/native Fence负控、定向/race，再重绑本步docs HEAD的root/实际产品和预声明A/B；不能混F的stateMutex或减少Sync/RF3/quorum。见[筛选](../../docs/files-state-wakeup-screen-20261127.md)。
 
 2026-11-27 begin锁边界已闭合，但三对无整体收益。下一步量化/处理剩余direct.publish_commit/append与共识准入串行成本，先按当前clean HEAD确定真实等待/屏障次数，再独立实现安全锁拆分或事务合并；不可放宽exact-cut proof、Sync/quorum/RF3、持久lease/native fencing或重放未知mutation。每步独立commit与预声明A/B，当前[结果](../../docs/direct-begin-lock-boundary-20261127.md)不能叠加成正式旧新提速。真正groupcommit、全局退役、完整rollout、RAID在线写/跨物理机/掉电仍分别open。

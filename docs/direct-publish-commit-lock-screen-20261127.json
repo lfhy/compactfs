@@ -1,0 +1,534 @@
+{
+  "format": "compactfs-direct-publish-commit-lock-screen-v1",
+  "status": "NOT_ADOPTED",
+  "base": "6c3e5538f67e66e3676c4860563a8ef1f482236a",
+  "current_behavior": "baseline legacy direct.publish_commit retains Server.mu and file mutex across original Store.Publish and commitDirect; namespace convoy remains OPEN",
+  "candidate_preserved_at": "/srv/compactfs-xfs/disk4/cpfs-publish-commit-lock-20261127.hl7sdgat/source",
+  "production_patch_sha256": "5c63a53faa705453ecb1340727196be81ad8cec34d237a5c332cba6cc19a9185",
+  "candidate_Go_module_maps": {
+    "v1": "8a47b386c01977e15b2a3c9060358023e73942845f3143f39a45af4841fed59c",
+    "v2": "55c2874a06c0327b462c04dc14f356c6d0e9181fe2ee7d0a74ff136ee9a2c266"
+  },
+  "candidate_source_counts": {
+    "main_all": 1379,
+    "main_production_projection": 721,
+    "AB_base_all": 1376,
+    "AB_base_production_projection": 720,
+    "AB_candidate_all": 1377,
+    "AB_candidate_production_projection": 721
+  },
+  "test_history": {
+    "v1_to_v2_only_Go_change": "fs/cluster/files/direct_publish_commit_test.go: capture actual publisher.done before cancel, observe server context cancellation, join owner before original namespace/watermark/placement assertions",
+    "old_test_files_unchanged": 655,
+    "old_test_files_synchronization_adapted": 1,
+    "new_test_files": 2,
+    "AB_candidate_different_or_omitted_tests": {
+      "fs/cluster/files/direct_publish_commit_owner_test.go": {
+        "candidate": null,
+        "main": "9933a25477fdc9b3b48cbb57abc71531421a3b62dc9059cce11772d1b46048eb"
+      },
+      "fs/cluster/files/direct_publish_commit_progress_test.go": {
+        "candidate": null,
+        "main": "880b19cecccec9c83b95cd28dc623c4b8b5597787490755e287b8f0bf24401eb"
+      },
+      "fs/cluster/files/direct_publish_commit_test.go": {
+        "candidate": "7eb965201642fafa64614ae3c4779f81118ae6e568d0ae0dc3917125f4331d4c",
+        "main": "bb1a51bd3f2cfa58eb8a9e7a9de677b3d9ebbf113f7f93f74532a75bbbc1fd61"
+      }
+    }
+  },
+  "candidate_unit_rounds": {
+    "v1": {
+      "focused-01": {
+        "exit": 0,
+        "driver_elapsed_seconds": 13.375698328018188,
+        "package_seconds": 9.158,
+        "source_unchanged": true,
+        "result_sha256": "b13ee32ff651846800e5a75ae7f9f022f1db35f72ac4ac86389efac75d08e846",
+        "log_sha256": "e54c063175c26a9d7d47e8ddd060bc82f4347cc64faf5afece62a72193afc195"
+      },
+      "negative-old-route-01": {
+        "exit": 1,
+        "driver_elapsed_seconds": 6.868096113204956,
+        "package_seconds": 4.466,
+        "source_unchanged": true,
+        "result_sha256": "7943d38fccf2626a62dffc99e9e37cbb7f6993d9b4547372a4d9e2d400203a04",
+        "log_sha256": "c6418d8c3c9230604d06bddb14b3ef228d098a6d0242328722e539aeec956c02"
+      },
+      "final-normal-01": {
+        "exit": 0,
+        "driver_elapsed_seconds": 22.98931074142456,
+        "package_seconds": 22.188,
+        "source_unchanged": true,
+        "result_sha256": "32a99692f977748e81d673ed28059f7aebf3cc105cf117649a3571f9a47b1a17",
+        "log_sha256": "9635467a6647fa8c6f806417e685471a48c03f92c223163d6baca746434f027e"
+      },
+      "final-race-01": {
+        "exit": 0,
+        "driver_elapsed_seconds": 51.679466247558594,
+        "package_seconds": 41.083,
+        "source_unchanged": true,
+        "result_sha256": "fc53e4483d1cf723d035a69aba4db2f0c35146ada112b694bc74b8c17e46a8d7",
+        "log_sha256": "7961a9ef0b16b3fddf850849a10e7322a7775a82f4f8c2b11f1bcdb2fa566659"
+      }
+    },
+    "v2": {
+      "focused-01": {
+        "exit": 0,
+        "driver_elapsed_seconds": 3.0601725578308105,
+        "package_seconds": 0.7,
+        "source_unchanged": true,
+        "result_sha256": "4535dace99f62a1eadec16f4cb6832198350b4d75dab578a0e5c2581be7536b0",
+        "log_sha256": "7d2dcb1dcb9900487945d4ff291fdee49512090077d97ce193aff147767d324a"
+      },
+      "negative-old-route-01": {
+        "exit": 1,
+        "driver_elapsed_seconds": 6.910321474075317,
+        "package_seconds": 4.575,
+        "source_unchanged": true,
+        "result_sha256": "4539b6c251bf41c9cf434b25fa6bc3ba735f4b47bd735671908aaec9bf4a43ab",
+        "log_sha256": "c36e43c1eb8b727cae3e33fc824e7809b3f8d32d5fb7025a95ed0143f1eecca2"
+      },
+      "final-normal-01": {
+        "exit": 0,
+        "driver_elapsed_seconds": 22.651998281478882,
+        "package_seconds": 21.858,
+        "source_unchanged": true,
+        "result_sha256": "6873cd4e4fb5523135a2ac299490c57966803912a81c4124f249d60d6aa8746d",
+        "log_sha256": "c40e10c0f450871f9fa0e7aebc8fa26a18fb751eeb24b8602ab4b0c15e8004a0"
+      },
+      "final-race-01": {
+        "exit": 0,
+        "driver_elapsed_seconds": 47.45630383491516,
+        "package_seconds": 41.577,
+        "source_unchanged": true,
+        "result_sha256": "64e1709b08692029f35e0aa3e33a4c93ade4dc0fd39dd3d1642c92f499bd66de",
+        "log_sha256": "d8075b6a79ddffa5ee5e1252405df7899c2f500c25d083a45cbeaca89c10e220"
+      }
+    }
+  },
+  "candidate_root_gates": {
+    "v1": {
+      "format": "compactfs-publish-commit-root-gates-recheck-v1",
+      "created_unix_ns": 1795724378313430075,
+      "base": "6c3e5538f67e66e3676c4860563a8ef1f482236a",
+      "source_count": 1379,
+      "all_sources_before_after_equal": true,
+      "full_package_passes": 54,
+      "full_package_cached": 34,
+      "root_results": [
+        {
+          "label": "affected",
+          "exit": 0,
+          "elapsed_seconds": 24.36057710647583,
+          "log_sha256": "8561169c7156f8a4015912fab5362cf663b2ca8dc56ceb9e4a39701e581dcb84"
+        },
+        {
+          "label": "full",
+          "exit": 0,
+          "elapsed_seconds": 37.91625118255615,
+          "log_sha256": "24194f4e5330c588de47efdfd3c46fdadab1178e5cf294cdcb921bfb771ee0ff"
+        },
+        {
+          "label": "race8",
+          "exit": 0,
+          "elapsed_seconds": 54.519070625305176,
+          "log_sha256": "846bbe904459fb603cc72b69afdad55ec1dcdc75a24ce403ee6bdadd4d1f647e"
+        },
+        {
+          "label": "vet",
+          "exit": 0,
+          "elapsed_seconds": 0.9938740730285645,
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "build",
+          "exit": 0,
+          "elapsed_seconds": 2.611788272857666,
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "root_built_ELF_sha256": "253a85459592ab0a1e0bac39dd21650cdcefbd7da201642fe1e66625cec95e92",
+      "root_build_info_sha256": "98197e0b519fbecb3209b9add50b15403a4c2943770ad9889dbdf7b73237062e",
+      "root_build_flags": [
+        "-trimpath"
+      ],
+      "VCS_binding": "base 6c3e553 plus modified Files publication feature; not a clean future-commit ELF"
+    },
+    "v2": {
+      "format": "compactfs-publish-commit-root-gates-v2-recheck-v1",
+      "created_unix_ns": 1795724922663342562,
+      "base": "6c3e5538f67e66e3676c4860563a8ef1f482236a",
+      "source_count": 1379,
+      "source_map_sha256": "55c2874a06c0327b462c04dc14f356c6d0e9181fe2ee7d0a74ff136ee9a2c266",
+      "all_sources_before_after_equal": true,
+      "full_package_passes": 54,
+      "full_package_cached": 53,
+      "root_results": [
+        {
+          "label": "affected",
+          "exit": 0,
+          "elapsed_seconds": 24.48460102081299,
+          "log_sha256": "b43d496685f321cdc24bad504549f51bb75e37334bfee8f3b40fcb008073837c"
+        },
+        {
+          "label": "full",
+          "exit": 0,
+          "elapsed_seconds": 23.334291219711304,
+          "log_sha256": "dbceacdd9f22741b67eca957caf8047a3c58681b6deae9ffe6eebbf40f719fe4"
+        },
+        {
+          "label": "race-files",
+          "exit": 0,
+          "elapsed_seconds": 47.05930495262146,
+          "log_sha256": "7a6cf7038cded7d45fb15a539a72f06a88448b9bfc8cde0adfcc19ae06a2145f"
+        },
+        {
+          "label": "vet",
+          "exit": 0,
+          "elapsed_seconds": 0.6970663070678711,
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "build",
+          "exit": 0,
+          "elapsed_seconds": 0.13111639022827148,
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "root_built_ELF_sha256": "253a85459592ab0a1e0bac39dd21650cdcefbd7da201642fe1e66625cec95e92",
+      "root_build_info_sha256": "94521e9f265dd9241abcd8e6dee2bbf4a05c02d3d3acc719aff263b5e7a48f76",
+      "root_ELF_equal_v1": true,
+      "root_build_flags": [
+        "-trimpath"
+      ],
+      "VCS_binding": "base 6c3e553 plus modified Files publication feature; not a clean future-commit ELF"
+    }
+  },
+  "candidate_product_gates": {
+    "v1": {
+      "results": [
+        {
+          "label": "build-pure",
+          "exit": 0,
+          "elapsed_seconds": 1.1931877136230469
+        },
+        {
+          "label": "build-race",
+          "exit": 0,
+          "elapsed_seconds": 5.500351428985596
+        },
+        {
+          "label": "weighted-normal",
+          "exit": 0,
+          "elapsed_seconds": 13.072078943252563
+        },
+        {
+          "label": "weighted-race",
+          "exit": 0,
+          "elapsed_seconds": 38.67043590545654
+        },
+        {
+          "label": "hashicorp-normal",
+          "exit": 0,
+          "elapsed_seconds": 17.098001718521118
+        },
+        {
+          "label": "hashicorp-race",
+          "exit": 0,
+          "elapsed_seconds": 26.37124013900757
+        }
+      ],
+      "all_source_unchanged": true,
+      "all_product_cleanup_ok": true,
+      "non_skip_passed": true,
+      "source_identity_sha256": "274c93e029ddfbe50c2578f91bd06f206f9ba2697b138633ac0bb6325ae78431",
+      "pure_binary_sha256": "55847ac0364fbad900ed36fc9addf464f4e9ad4cabf2a029ab5e4152c431e16b",
+      "race_binary_sha256": "2a559db8d4ec9020023830afc30bc4ef5e44dfac4808a512699b642734a1602e",
+      "final_manifest": {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-publish-commit-lock-20261127.hl7sdgat/product-gates-v1/final-manifest.json",
+        "sha256": "2148a980dc5c262db648e346d88e59dbfe8a61a2c7bc2f323b11dc8a29124086",
+        "artifact_count": 409
+      }
+    },
+    "v2": {
+      "results": [
+        {
+          "label": "build-pure",
+          "exit": 0,
+          "elapsed_seconds": 1.1899285316467285
+        },
+        {
+          "label": "build-race",
+          "exit": 0,
+          "elapsed_seconds": 2.2706122398376465
+        },
+        {
+          "label": "weighted-normal",
+          "exit": 0,
+          "elapsed_seconds": 13.061341524124146
+        },
+        {
+          "label": "weighted-race",
+          "exit": 0,
+          "elapsed_seconds": 38.37898540496826
+        },
+        {
+          "label": "hashicorp-normal",
+          "exit": 0,
+          "elapsed_seconds": 16.44766402244568
+        },
+        {
+          "label": "hashicorp-race",
+          "exit": 0,
+          "elapsed_seconds": 26.083871126174927
+        }
+      ],
+      "all_source_unchanged": true,
+      "all_product_cleanup_ok": true,
+      "non_skip_passed": true,
+      "source_identity_sha256": "f04c296b3f11e86ab47a89b7fc17c7ad47b0104d76b4f6a0e5d92c708b51f6bf",
+      "pure_binary_sha256": "55847ac0364fbad900ed36fc9addf464f4e9ad4cabf2a029ab5e4152c431e16b",
+      "race_binary_sha256": "2a559db8d4ec9020023830afc30bc4ef5e44dfac4808a512699b642734a1602e",
+      "final_manifest": {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-publish-commit-lock-20261127.hl7sdgat/product-gates-v2/final-manifest.json",
+        "sha256": "3953b8682b06dcb0fb2c63f8d6844ad1c424517625d9d4c729a6c7fde2068cb8",
+        "artifact_count": 409
+      }
+    }
+  },
+  "AB": {
+    "plan_sha256": "eab526d7bf96688cf602d7f3a275fe61549a152b16ab5edacf6e20086ca12330",
+    "prepared_manifest_sha256": "3782cfae3a7bf27c52a748ddd3f484fc80710e0f09e10953c2f48bcb6f9cdf88",
+    "bindings_after_sha256": "86c36be89e6d6d939dab0368fa24eaf50872e8f02b5d847b3fb7de1a32f8d7df",
+    "case_order": [
+      "base1",
+      "candidate1",
+      "base2",
+      "candidate2",
+      "base3",
+      "candidate3"
+    ],
+    "guard_count": 12,
+    "guard_outcome": "all passed",
+    "audit": {
+      "status": "PASS",
+      "sha256": "15d009ffe6983bab1093efb5a563eef5996af8797c38fafb8b1df02fcd3e2574",
+      "checks": 1553,
+      "artifact_refs": 933,
+      "issues": [],
+      "first_execution_only": true
+    },
+    "totals": {
+      "all_stage_records": 9984,
+      "complete_write_readbacks": 156,
+      "final_physical_rf3_files": 28800,
+      "measured_operations": 4800,
+      "setup_only_operations": 5184
+    },
+    "rates_and_screen_recalculation": {
+      "1": {
+        "base": [
+          110.905,
+          113.405,
+          112.644
+        ],
+        "candidate": [
+          111.356,
+          112.287,
+          112.628
+        ],
+        "base_median": 112.644,
+        "candidate_median": 112.287,
+        "median_change_percent": -0.3169276659209519,
+        "paired_change_percent": [
+          0.4066543438077552,
+          -0.9858471848683825,
+          -0.014204041049681315
+        ],
+        "positive_pairs": 1
+      },
+      "8": {
+        "base": [
+          138.318,
+          139.733,
+          139.316
+        ],
+        "candidate": [
+          132.977,
+          131.484,
+          137.188
+        ],
+        "base_median": 139.316,
+        "candidate_median": 132.977,
+        "median_change_percent": -4.550087570702576,
+        "paired_change_percent": [
+          -3.86139186512241,
+          -5.903401487121862,
+          -1.5274627465617807
+        ],
+        "positive_pairs": 0
+      }
+    },
+    "adoption_screen_met": false,
+    "conditions_met": {
+      "c8_median_gain": false,
+      "positive_c8_paired_cases": false,
+      "c1_regression_limit": true
+    },
+    "declared_screen": {
+      "c8_median_rate_gain_minimum_percent": 5,
+      "positive_c8_paired_cases_minimum": 2,
+      "c1_median_rate_regression_maximum_percent": 3,
+      "pairs": 3,
+      "data": "same declared 400 c1 and 400 c8 per side, 256B raw, every Sync(true), no config changes to obtain a pass"
+    },
+    "source_and_server_ELF": {
+      "base": {
+        "all_Go_and_module_input_count": 1376,
+        "binary_sha256": "dd9b7e615c059ffef43ba86360274781f7acdc4e4a435825f0f8ea5bf7e6c5ef",
+        "build_info_sha256": "b25ef83bdddc5172f713ff46c5de9316b66ea1b6b4d409d64060b4c43d5ac7b6",
+        "current_all_inputs_equal_before_and_after": true,
+        "producer_sha256": "2130215d34a1a9be85f36530f5881ba2034190284313e36c7e230e32ea6c1221",
+        "production_and_module_input_count": 720,
+        "source_root": "/srv/compactfs-xfs/disk4/cpfs-publish-commit-lock-20261127.hl7sdgat/ab-v1/base-src"
+      },
+      "candidate": {
+        "all_Go_and_module_input_count": 1377,
+        "binary_sha256": "55847ac0364fbad900ed36fc9addf464f4e9ad4cabf2a029ab5e4152c431e16b",
+        "build_info_sha256": "3597ad898c432653fb92daf7089d6d7fc7e8a304e0ba1c279bec8f34dcb44126",
+        "current_all_inputs_equal_before_and_after": true,
+        "producer_sha256": "2130215d34a1a9be85f36530f5881ba2034190284313e36c7e230e32ea6c1221",
+        "production_and_module_input_count": 721,
+        "source_root": "/srv/compactfs-xfs/disk4/cpfs-publish-commit-lock-20261127.hl7sdgat/ab-v1/candidate-src"
+      }
+    },
+    "SDK": {
+      "base1": {
+        "variant": "base",
+        "client_sha256": "8282cb446b714e0be2695c96aea36590db7d5d28c7fce9ebb484e5e8c27d27e5",
+        "client_source_sha256": "3fc6f11524f2591aec35f53b152d36d6bff647e1465446336e017e6fd17297b7",
+        "producer_sha256": "2130215d34a1a9be85f36530f5881ba2034190284313e36c7e230e32ea6c1221"
+      },
+      "base2": {
+        "variant": "base",
+        "client_sha256": "8282cb446b714e0be2695c96aea36590db7d5d28c7fce9ebb484e5e8c27d27e5",
+        "client_source_sha256": "3fc6f11524f2591aec35f53b152d36d6bff647e1465446336e017e6fd17297b7",
+        "producer_sha256": "2130215d34a1a9be85f36530f5881ba2034190284313e36c7e230e32ea6c1221"
+      },
+      "base3": {
+        "variant": "base",
+        "client_sha256": "8282cb446b714e0be2695c96aea36590db7d5d28c7fce9ebb484e5e8c27d27e5",
+        "client_source_sha256": "3fc6f11524f2591aec35f53b152d36d6bff647e1465446336e017e6fd17297b7",
+        "producer_sha256": "2130215d34a1a9be85f36530f5881ba2034190284313e36c7e230e32ea6c1221"
+      },
+      "candidate1": {
+        "variant": "candidate",
+        "client_sha256": "ec5dcb1edc0d3085e06f6d99075e8f7d7904a0697cfb11040a937e0ac40be6d3",
+        "client_source_sha256": "3fc6f11524f2591aec35f53b152d36d6bff647e1465446336e017e6fd17297b7",
+        "producer_sha256": "2130215d34a1a9be85f36530f5881ba2034190284313e36c7e230e32ea6c1221"
+      },
+      "candidate2": {
+        "variant": "candidate",
+        "client_sha256": "ec5dcb1edc0d3085e06f6d99075e8f7d7904a0697cfb11040a937e0ac40be6d3",
+        "client_source_sha256": "3fc6f11524f2591aec35f53b152d36d6bff647e1465446336e017e6fd17297b7",
+        "producer_sha256": "2130215d34a1a9be85f36530f5881ba2034190284313e36c7e230e32ea6c1221"
+      },
+      "candidate3": {
+        "variant": "candidate",
+        "client_sha256": "ec5dcb1edc0d3085e06f6d99075e8f7d7904a0697cfb11040a937e0ac40be6d3",
+        "client_source_sha256": "3fc6f11524f2591aec35f53b152d36d6bff647e1465446336e017e6fd17297b7",
+        "producer_sha256": "2130215d34a1a9be85f36530f5881ba2034190284313e36c7e230e32ea6c1221"
+      }
+    },
+    "post_screen_sha256": "3010eae2b7f29fee661d1f45a514967a4505098ef1c8481976b451521b987934",
+    "decision_sha256": "87dbbbea4761e1ed24f77ba99f351affa4cff6a69fa57c686fce3b66b5d81ca4"
+  },
+  "baseline_after_rejection": {
+    "format": "compactfs-publish-commit-rejected-baseline-gates-v1",
+    "created_unix_ns": 1795726035097420712,
+    "baseline_source_count": 1376,
+    "all_baseline_inputs_before_after_equal": true,
+    "full_passed_packages": 54,
+    "cached_packages": 54,
+    "results": [
+      {
+        "label": "full",
+        "exit": 0,
+        "elapsed_seconds": 1.6041312217712402,
+        "log_sha256": "38a6cbbaf732ac9dac0e5050d99582accd877b837451584ea994b9107cb42c2d"
+      },
+      {
+        "label": "vet",
+        "exit": 0,
+        "elapsed_seconds": 0.4398829936981201,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "label": "build",
+        "exit": 0,
+        "elapsed_seconds": 1.2197043895721436,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "root_baseline_ELF_sha256": "358dde1a8d7668828800a61bea2b93991ecd66895f7928c020ba1e15559973a8",
+    "build_info_sha256": "e2f644eb6c827550e53de76ef22a05ee4f1e7ccda05bf60494570f7a9ef69d9f",
+    "VCS": "clean 6c3e553 before documentation edits; no future documentation commit identity claim"
+  },
+  "restore_sha256": "627d393142f678315592ca0dc9c8d8c313ebf245e6f77249d746d4a39a465569",
+  "baseline_input_manifest_sha256": "9c9ae6ea92708a178457d0e7f0983ade81248d2c1d5ecb0d7057d21e3cbcff2f",
+  "baseline_inputs_equal_original_cc1_and_clean_6c3": true,
+  "evidence_index": {
+    "path": "/srv/compactfs-xfs/disk4/cpfs-publish-commit-lock-20261127.hl7sdgat/final-evidence-index.json",
+    "sha256": "b24a8568eac15e54cd29def8009929da59207697ba18317b05510ef3ae2c642d",
+    "artifact_count": 325,
+    "nested_manifests": [
+      {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-publish-commit-lock-20261127.hl7sdgat/product-gates-v1/final-manifest.json",
+        "sha256": "2148a980dc5c262db648e346d88e59dbfe8a61a2c7bc2f323b11dc8a29124086",
+        "artifact_count": 409
+      },
+      {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-publish-commit-lock-20261127.hl7sdgat/product-gates-v2/final-manifest.json",
+        "sha256": "3953b8682b06dcb0fb2c63f8d6844ad1c424517625d9d4c729a6c7fde2068cb8",
+        "artifact_count": 409
+      },
+      {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-publish-commit-lock-20261127.hl7sdgat/ab-v1/independent-audit.json",
+        "sha256": "15d009ffe6983bab1093efb5a563eef5996af8797c38fafb8b1df02fcd3e2574",
+        "artifact_count": 933
+      }
+    ],
+    "counts_overlap_do_not_sum": true
+  },
+  "interfaces": {
+    "new_distributed_interfaces": [],
+    "retained_new_local_interfaces": [],
+    "private_candidate_only": [
+      "directPublishOwner",
+      "publicationLease",
+      "handleDirectPublishCommit",
+      "lockAfterDirectPublish"
+    ],
+    "wire_volume_CLI_dependency_changes": false
+  },
+  "limitations": [
+    "Same shared host loopback, page cache retained, three samples per variant; diagnostic observations do not establish stable production gains, formal old/current, cross-host or power-loss qualification.",
+    "Rates use union of actual worker timed intervals; total case startup/build/cleanup wall is never the throughput denominator. Rounded wall/rate consistency uses intersecting 6-decimal/3-decimal intervals; histogram percentiles are bucket upper bounds.",
+    "SDK source and ELF bound per variant; common original SDK build flags are reconstructed from bound producer source, not an independent subprocess transcript.",
+    "Worker write checksums independently match deterministic generated payload across all operations; 156 full readbacks remain the bound helper verified counters and error checks, not a new per-operation receipt proof.",
+    "RF3 producer performs per-measured-write-stage new-path set and byte comparison, but checkpoint records retain label/count/method only; independent reread verifies final 1600 paths per Data backend and all common bytes, not historical per-stage path lists, per-success mapping coverage or API receipt durability. Raw RF3 status and false coverage/receipt flags are retained.",
+    "Physical object peaks are checkpoint samples and distinct from logical records; host network counters include unrelated traffic.",
+    "The candidate releases Files Server.mu across original Store.Publish and native commitDirect under bounded retained local publication ownership. The production patch is bound separately from tests; Sync, durable lease admission, quorum and RF3 scope are unchanged. End-to-end observations do not isolate publication-owner wait duration or qualify remaining direct mutation lock paths.",
+    "NOT_ADOPTED: controlled namespace-progress cases only passed for the private candidate; accepted production retains the original convoy.",
+    "Three shared-host samples without a confidence interval do not establish a stable production regression, even though all three c8 paired observations are negative.",
+    "Unit regressions use one local weighted voter/native bbolt and three authenticated Memory Data HTTP endpoints; these are separate from actual multi-process real-disk product gates.",
+    "Placement pause is after successful Authority.Transact but before Store.Publish returns. Native pause is before invoking the original native method, not inside its quorum transaction.",
+    "owner.done proves local publication/native-method completion and cleanup handoff; it closes before endMutation and does not prove durable Release completion.",
+    "The v1 stale cancellation-test join assumption and its review are retained; v2 corrects synchronization without relaxing original assertions. First audits, both old-route negative failures, pending drafts and all original logs remain unchanged.",
+    "AB candidate excludes the two new tests and uses the baseline version of the adapted old test. Three test-file differences are explicit; only production projection and pure server ELF equal the final product, not complete input maps.",
+    "Candidate root trimpath ELF includes base-plus-modified VCS metadata; product/AB server builds use buildvcs=false. Restored baseline root ELF is a clean 6c3 build before docs edits, not an ELF of the future docs commit.",
+    "Formal old/current performance, long publish/append critical sections, real group commit, global dirty retirement, rollout, online RAID/EC faults, cross-host and physical power-loss gates remain OPEN.",
+    "Potential explicit native-domain Authority transaction consolidation is review/planning only. Snapshot installation/recovery ordering must keep the original path; no ahead-of-prefix bypass is implemented."
+  ]
+}

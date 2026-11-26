@@ -1,3 +1,5 @@
+2026-11-27 P候选NOT_ADOPTED：c1−0.3169277%、c8−4.5500876%，c8三对全负；3样本无CI，不称稳定生产回退。候选namespace进展回归通过但未保留于主树，当前长publish/append状态锁、convoy、正式旧/current差距继续OPEN。v1旧取消test state锁不再等于join已在私有v2精确适配；原件保留。真正groupcommit、全局dirty退役、rollout、RAID在线写、跨机/掉电未闭合；下一native Authority合并仍仅审查。见[记录](../../docs/direct-publish-commit-lock-screen-20261127.md)。
+
 2026-11-27 通知唤醒不是当前吞吐修复：三对c1/c8中位−2.157%/−1.124%，预声明c8≥5%未达，候选已撤回。W c8 lockContext16.26283s/Authority.acquire13.95109s为重叠累计，不能当原9ms写入或正式约24.5倍差距的因果份额。current长publish/append与Authority串行成本仍open；P owner接线尚未验收。真正groupcommit、全局dirty退役、完整rollout、RAID在线写、跨物理机/掉电继续open。见[完整失败筛选](../../docs/files-state-wakeup-screen-20261127.md)。
 
 2026-11-27 [direct.begin](../../docs/direct-begin-lock-boundary-20261127.md)已修namespace等待远端Acquire/签票的响应阻塞，原路由负控精确失败；完整门禁/实际产品/race通过。但4800写诊断c1中位111.419→110.522(−0.805%)、c8 136.452→137.072(+0.454%)，没有整体/稳定收益，正式旧/current主要差距仍OPEN。publish_commit/append长路径、真正groupcommit、generic/HTTP/background dirty owner退役、完整生产Hashi/native WAL rollout、RAID在线故障重建写及跨物理机/掉电未完成。

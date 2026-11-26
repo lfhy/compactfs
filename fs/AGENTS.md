@@ -1,3 +1,5 @@
+2026-11-27 [publish_commit锁边界筛选](../docs/direct-publish-commit-lock-screen-20261127.md)未采纳且已撤回；当前三种export仍原core/files长锁与确认路径，无新接口/CLI/格式。候选本机publisher资源所有权不等于分布式Lease；跨inode进展回归通过不能充当整体提速。
+
 2026-11-27 通知式Files状态锁候选未采纳，三种export/原core/files链和Sync/quorum/RF3/fencing均保持；不能把隔离worktree测试通过画为当前生产行为。当前仍原状态锁，后续publish长路径需独立owner保护和实测，见[筛选](../docs/files-state-wakeup-screen-20261127.md)。
 
 2026-11-27 direct.begin沿原core/files链供三种export使用，无新option/CLI/TOML/卷格式。不可把非过期pending owner或mutation pin当持久租约；late Acquire清理移交与durable Release完成分开，见[边界](../docs/direct-begin-lock-boundary-20261127.md)。

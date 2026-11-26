@@ -1,3 +1,5 @@
+2026-11-27 current Files publish_commit 仍在原Server.mu和file.mu内完成placement Publish及native mapping两事务；有界publisher owner候选因c8−4.550%/0正向未采纳，见[筛选](../docs/direct-publish-commit-lock-screen-20261127.md)。后续native Authority事务合并仅审查，snapshot安装/恢复不能ahead跳过原序。
+
 2026-11-27 current Files Server状态表仍由原sync.Mutex保护，lockContext取消等待仍1ms轮询；通知式替换在三对真实A/B未达预声明采纳门，完整撤回。[筛选证据](../docs/files-state-wakeup-screen-20261127.md)的local token不是共识/持久Lease；后续publish owner必须保护资源到原提交/清理结束，尚未合入。
 
 2026-11-27 `files.handleDirectBegin`以短state/file准入预占pending owner、MaxPlans、cleanup permit和mutation；snapshot仅持file锁，捕获immutable entry/Inode后Acquire与签票不持两锁。最终state→file TryLock复核完整原session/handle/cache/owner/writeEpoch/ctx/expiry，成功安装才换writeEpoch。pending是本机不超时回收的资源保护，不能替代真实WriterLease、native admission及CAS；refs仍只计真实handle。失败record移交原best-effort cleanup后mutation结束，Close的RPC join→封队→Wait不改。其余legacy direct/未执行HTTP锁外等pending（append冲突仍EAGAIN），HTTP重跑Gate并保留503/旧ACK单次WriteAt语义；其他direct长路径仍保留。见[源码与验证](../docs/direct-begin-lock-boundary-20261127.md)。

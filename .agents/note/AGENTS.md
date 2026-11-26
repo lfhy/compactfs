@@ -1,3 +1,5 @@
+2026-11-27 P交接记录NOT_ADOPTED、c1−0.317%/c8−4.550%与c8 0/3正向；v2仅旧取消test同步适配，原失败/首审不改。候选655old不改+1适配+2new、main1379与AB1377三test差异及回退1376必须分开，见[报告](../../docs/direct-publish-commit-lock-screen-20261127.md)。
+
 2026-11-27 交接须写明F通知锁候选已撤回、c1−2.157%/c8−1.124%、预声明screen未满足及两个精确负控。W新4trace strict包络与36,281项补核不能覆盖旧Q/T缺口；root所有probe/prep错误保留。下一步P长publish owner独立实现，见[报告](../../docs/files-state-wakeup-screen-20261127.md)。
 
 2026-11-27 direct.begin交接记录6Go（3prod/2新tests/1旧调度适配）、所有失败及修订、服务端取消观测与384B完整预期；pending不作distributed lease，移交不作durable Release。后续以[最终报告](../../docs/direct-begin-lock-boundary-20261127.md)绑定root/产品/AB，不沿用旧数值。

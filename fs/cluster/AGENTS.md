@@ -1,3 +1,5 @@
+2026-11-27 [publish_commit候选](../../docs/direct-publish-commit-lock-screen-20261127.md)正确性/两轮真实weighted+Hashi普通及实际race通过，但三对c8−4.550%、0/3正向，NOT_ADOPTED。主树原锁/两事务仍在，没有新分布式接口或wire/格式；native Authority合并仅审查，snapshot恢复须原顺序，禁止ahead旁路。
+
 2026-11-27 [Files状态锁筛选](../../docs/files-state-wakeup-screen-20261127.md)三对无吞吐收益，候选已撤回；没有新增分布式接口、wire/依赖或格式。current仍原状态锁/原事务，后续短锁化必须防dropLease提前ReleasePrepared与cleanup预算丢失，不能用本机owner替代native Lease/Fencing。
 
 2026-11-27 files direct.begin短锁预占有界pending/cleanup/mutation，snapshot后释放file，持久Acquire与签票不持namespace/file锁；最终复核原session epoch、handle/file/cache、pending、writeEpoch与期限。原分布式Lease/Fencing及native准入保持，无新wire/API，见[实现](../../docs/direct-begin-lock-boundary-20261127.md)。
