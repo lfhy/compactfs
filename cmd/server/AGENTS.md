@@ -1,3 +1,5 @@
+2026-11-26 Raft Meta 每个 Files runtime 固定捕获 authority Term/Activation，default 与动态 child 共用 fresh ViewBarrier generation Gate；health 从同一 immutable published bundle 取 Files/gate，检查后复核 bundle 未替换。direct native commit 另在 Engine.Transact prepare 中纯 Status 校验固定代际，再原 durable writerlease.Validate，不递归 Authority gate。MetadataCacheEpoch 对该 runtime 固定。仅此 direct 跨代提交窗口新增门禁；generic metadata、兼容 HTTP transfer 与后台写回跨代边界仍待独立处理，CloseLocal/Sync 不包永久 generation guard。
+
 2026-11-26 external Auth批签票：Raft Meta把rawBatch放在同一次fresh Meta ViewBarrier内调用，external返回client.IssueBatch，本地nil复用逐票local signer。Auth升级在先，Meta在后；旧Auth拒绝batch时不自动重试或回退。paired/eventual仍用scalar。详见 [Auth batch](../../docs/auth-grant-batch-20261126.md)。
 
 2026-11-26 `migration-fence fence` 现在读取 rollout 的 fencing 环境：自动选择 Meta/Auth evidence path，并校验 phase 与 migration/authority/native IDs；显式路径和环境路径不一致或身份不匹配时在输出前 fail closed。详见 [rollout binding](../../docs/migration-fence-rollout-binding-20261126.md)。
@@ -228,3 +230,5 @@ Fence 前后 `direct.lookup` 必须仍返回原已发布完整 ref；原 handle 
 也不要求未 abort 的 RAM plan 立即允许同范围 begin；产品无测试专用接口。该独立证据仍限同宿主产品进程。
 
 详见 [同live plan native admission证据](../../docs/hashicorp-native-admission-netns-20261126.md)。
+
+2026-11-26 代际 guard 的证据和限制见 [Meta Files generation](../../docs/meta-files-generation-20261126.md)：新进入请求与 direct mapping prepare 绑定同一服务，不能据此宣称 generic/HTTP/background 或脏 owner 退役已闭合。

@@ -231,7 +231,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	if err != nil {
 		return err
 	}
-	var active atomic.Pointer[clusterfs.Server]
+	var active atomic.Pointer[metaPublishedFiles]
 	var backupMu sync.RWMutex
 	var backupHandler cluster.RPCHandler
 	transport := http.DefaultTransport.(*http.Transport).Clone()
@@ -241,7 +241,12 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	registration := namespaceRegistry(cfg, registry.Handle)
 	leaseAdmin := writerlease.AdminHandler(leases)
 	snapshotAdmin := cm.AdminSnapshotHandler(authority)
-	migrationAdmin := newMetaMigrationAdminHandler(authority, active.Load)
+	migrationAdmin := newMetaMigrationAdminHandler(authority, func() *clusterfs.Server {
+		if published := active.Load(); published != nil {
+			return published.files
+		}
+		return nil
+	})
 	raftCompactionAdmin := cm.AdminRaftWALCompactionHandler(authority, c.allowRaftWALCompaction)
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		if isMigrationAdminMethod(method) {
@@ -314,23 +319,13 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	defer computeForward.Close()
 	mux := http.NewServeMux()
 	mux.Handle("/nodes/", clusterNodeHandler(forward, computeForward))
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		if active.Load() == nil || authority.Check(r.Context()) != nil {
-			http.Error(w, "Meta quorum leader unavailable", http.StatusServiceUnavailable)
-			return
-		}
-		if err := store.Ready(); err != nil {
-			http.Error(w, "Meta placement is waiting for three healthy Data nodes", http.StatusServiceUnavailable)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-	})
+	mux.HandleFunc("/healthz", metaFilesHealth(&active, store.Ready))
 	mux.HandleFunc("/replicaz", func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(authority.Status()) })
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		// Replication must remain reachable after opening a file server. Its
 		// Other hook calls this same handler without going through client Gate.
-		if files := active.Load(); files != nil {
-			files.ServeHTTP(w, r)
+		if published := active.Load(); published != nil {
+			published.files.ServeHTTP(w, r)
 			return
 		}
 		if r.URL.Path == "/v1/control" {
@@ -447,6 +442,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		}
 		if services == nil && v.Active {
 			serviceCtx, stop := context.WithCancel(life)
+			generation := metaServiceGeneration{authority: authority, expected: v}
 			if leaseFenceTerm != v.Term || leaseFenceActivation != v.Activation {
 				if _, err := leases.FenceAll(serviceCtx, "Meta activation generation "+v.Incarnation); err != nil {
 					stop()
@@ -465,7 +461,9 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 				}
 				continue
 			}
-			opened, err := c.openNamespaceServices(serviceCtx, cfg, namespace, store, tickets, registry, issuer, batchIssuer, authenticate, authKeys, other, authority.Check, leases, true, authority)
+			cacheEpoch := fmt.Sprintf("%s/%d/%d/%d", v.Incarnation, v.Epoch, v.Term, v.Activation)
+			scope := namespaceAuthorityScope{authority: authority, directCommitAdmission: generation.Admit, metadataCacheEpoch: func() string { return cacheEpoch }}
+			opened, err := c.openNamespaceServices(serviceCtx, cfg, namespace, store, tickets, registry, issuer, batchIssuer, authenticate, authKeys, other, generation.Gate, leases, true, scope)
 			if err != nil {
 				stop()
 				if life.Err() != nil {
@@ -478,7 +476,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 				backupMu.Lock()
 				backupHandler = newNamespaceBackupHandler(services.roots.backupSource(), cfg.ClusterID, newClusterBackupHandler(services.roots.backupSource(), cfg.ClusterID, services.Runtime.FileSystem.VolumeID(), services.roots.protection), services.roots.protection)
 				backupMu.Unlock()
-				active.Store(services.Files)
+				active.Store(&metaPublishedFiles{files: services.Files, gate: generation.Gate})
 			}
 		}
 		select {

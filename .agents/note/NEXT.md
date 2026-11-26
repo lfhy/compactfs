@@ -1,3 +1,5 @@
+2026-11-26 前台direct mapping与Files/health代际绑定已关闭并完成全门禁；继续实质性能优化，优先验证weighted leader能否在不计未持久self ACK的前提下把本地append+hardCommit合成一笔事务，必须覆盖term/cancel/ReadBarrier/恢复/强杀，不能称多command group commit或减少Sync确认。另需独立设计并实现dirty/staging/history/orphan owner可重试退役，再收口generic/HTTP/background跨代提交；不能给旧RAM CloseLocal/ReapOrphan统一豁免。完整operator rollout/native drain、RAID/EC故障中写、跨物理机和掉电继续open。
+
 2026-11-26 direct.publish_commit 在1fbe7ab上完成完整门禁、普通/实际race产品netns和四case交错诊断，独立167项核对一致，本步单独提交。后续优先修Hashi底层dispatch Ready短窗/Files代际health绑定，再推进生产operator rollout/native drain及写路径真正group commit；原应用命令/Sync/quorum/RF3边界保留，不能提前ACK。正式current HEAD更大矩阵、RAID/EC在线故障中写入、跨物理机与掉电均分别跟踪。
 
 2026-11-26 inventory 3a83753 已提交；HashiCorp native Apply Pending readiness 的负控/全量门禁已完成，本步单独提交后恢复 disk4 suspended-feature 的 direct.publish_commit（03e69e6188f185ef142314682fbf41020b8c584058f61ba228782fb4a927b3f5 tracked patch + 4 个校验副本），重绑同一修复 commit 做实际普通/race 产品 netns，随后才跑预先声明的四 case A/B。底层 dispatch Ready 与已发布 Files 的 Term/Activation 绑定另步评估，不能靠 retry/sleep 或 mutation replay 凑通过。

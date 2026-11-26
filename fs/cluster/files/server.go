@@ -37,6 +37,12 @@ type ServerConfig struct {
 	DataKeys           map[string]cluster.NodeKeys
 	Encoder            string
 	Gate               func(context.Context) error
+	// DirectCommitAdmission optionally binds a direct mapping commit to this
+	// service's authority generation. It runs inside the strict metadata
+	// engine's serialized prepare, before the durable writer-lease check. It
+	// must not acquire an authority barrier or call back into the filesystem.
+	// This does not fence generic, HTTP transfer, or background mutations.
+	DirectCommitAdmission meta.CommitAdmission
 	// ReadMetadataChanges is an immediate, bounded journal read. The caller
 	// explicitly enables the namespace journal and owns its lifetime. Waiting
 	// polls may invoke it without Gate for a private RAM-only change hint; only
@@ -224,6 +230,19 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	cfg.Leases = normalizeWriterLeases(cfg.Leases)
 	if cfg.RequireDurableLeases && cfg.Leases == nil {
 		return nil, errors.New("strict file service requires durable writer leases")
+	}
+	if cfg.DirectCommitAdmission != nil {
+		native, ok := cfg.FileSystem.(interface{ Namespace() *meta.Namespace })
+		if !cfg.RequireDurableLeases || cfg.Leases == nil || cfg.Store == nil || !ok || native.Namespace() == nil {
+			return nil, errors.New("direct commit admission requires a durable-lease service and an admission-aware namespace engine")
+		}
+		store := native.Namespace().Store()
+		if store == nil {
+			return nil, errors.New("direct commit admission requires an admission-aware namespace engine")
+		}
+		if _, ok := store.Engine.(meta.CommitAdmissionEngine); !ok {
+			return nil, errors.New("direct commit admission requires an admission-aware namespace engine")
+		}
 	}
 	for id, child := range cfg.Namespaces {
 		if id == cfg.NamespaceID || child == nil || child.cfg.NamespaceID != id || len(child.cfg.Namespaces) != 0 || child.cfg.ClusterID != cfg.ClusterID || child.cfg.NodeID != cfg.NodeID {

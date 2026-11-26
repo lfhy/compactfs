@@ -1,0 +1,198 @@
+{
+  "date": "2026-11-26",
+  "scope": "same_host_generation_mapping_regression_and_independent_existing_product_netns_gates",
+  "base_revision": "eb557a9718329ca2c65b00b4326b926627f1d5c2",
+  "evidence_root": "/srv/compactfs-xfs/disk4/cpfs-files-generation-20261126.c8bcnd6d",
+  "production_patch_sha256": "c0276aa1dc9d70cf722a44100c74450d8bbea04cf34437ac791316e050c85c0b",
+  "changed_go_sha256": {
+    "cmd/server/ha.go": "5bbbba7c299911cc21af95ddff0adab3ff8632ed493888408116f446c926e195",
+    "cmd/server/meta_raft.go": "0d933a565b795961ab5fb58a28a67ec2c10d760a044c3973efcb295ebf00ff70",
+    "cmd/server/meta_service_generation.go": "93a384084cfcc30cf279d14138782d30c959b9bcd9bb800505584cb88626bda0",
+    "cmd/server/meta_service_generation_test.go": "faec0cd43e254c74296664f6acb3382c8b6b0c9870a120c558a5a632d724c71d",
+    "cmd/server/namespaces.go": "6d34cb81572ed7f29f9d7894ecd04e0b30919329b535e4dc09ade320872d5bae",
+    "fs/cluster/files/direct.go": "2f8d89583f99e7125295b6cbc8f7d746698396708a30bfa2135514eb2c8927a2",
+    "fs/cluster/files/direct_generation_admission_test.go": "7e9a4450ffe6aec8546a4c85b7138226c7c54ce3de8b5eaba8668ac45b6dd2dc",
+    "fs/cluster/files/direct_generation_config_test.go": "f8568d4a8441b55ae5af9afaaae452d3ce120031116bf4366ceb8f1300c82c38",
+    "fs/cluster/files/direct_publish_commit_admission_test.go": "f621f34969a743ce5247767b6854096507cc2c11e33296451ac29dc510133cd2",
+    "fs/cluster/files/server.go": "b9d464d67b5bd978a1c46ff7f4b81cad41ecc8bf57156163aa85cc1a0a8fdd93"
+  },
+  "causal_test": {
+    "topology": "one real weighted voter; offline zero-weight observer higher-term vote; authenticated Files WS and three Data HTTP; native bbolt FSMs",
+    "same_original_rpc": true,
+    "old_durable_record_valid_without_fence_all": true,
+    "negative_skip_only_generation_callback": {
+      "expected_test_exit": 1,
+      "namespace_apply_watermark_before": 10,
+      "namespace_apply_watermark_after": 15,
+      "size_before": 4096,
+      "size_after": 8192,
+      "mapping_changed": true,
+      "canonical_published_ref_installed": true,
+      "package_seconds": 0.425,
+      "source_restored_exactly": true
+    },
+    "fixed_mapping_version_size_body_and_namespace_apply_watermark_unchanged": true,
+    "watermark_source": "Authority.Status.DomainApplied; not an independent native-marker read",
+    "canonical_placement_and_original_plan_retained": true,
+    "abort_close_budget_return_checked": true
+  },
+  "retained_initial_failure": {
+    "artifact": "focused-cmd.log",
+    "kind": "compile: namespaceAuthorityScope authority field selection",
+    "fixed_before_final_checks": true
+  },
+  "main_gates": {
+    "affected": {
+      "command": [
+        "go",
+        "test",
+        "./cmd/server",
+        "./fs/cluster/files",
+        "-count=1"
+      ],
+      "cwd": "/root/compactfs",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "started": 1795694443.168567,
+      "exit": 0,
+      "elapsed_seconds": 31.407694578170776
+    },
+    "full": {
+      "command": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "cwd": "/root/compactfs",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "started": 1795694474.6087823,
+      "exit": 0,
+      "elapsed_seconds": 38.73994326591492
+    },
+    "race": {
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./cmd/server",
+        "./fs/cluster/files",
+        "-count=1"
+      ],
+      "cwd": "/root/compactfs",
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "started": 1795694513.3816063,
+      "exit": 0,
+      "elapsed_seconds": 47.892078161239624
+    },
+    "vet": {
+      "command": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "cwd": "/root/compactfs",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "started": 1795694561.3063533,
+      "exit": 0,
+      "elapsed_seconds": 0.9893975257873535
+    },
+    "build": {
+      "command": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "cwd": "/root/compactfs",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "started": 1795694562.3282802,
+      "exit": 0,
+      "elapsed_seconds": 2.715346574783325
+    }
+  },
+  "product_netns": {
+    "normal": {
+      "command": [
+        "go",
+        "test",
+        "./cmd/server",
+        "-run",
+        "^TestMetaHashiCorpNetworkIsolationNetNS$",
+        "-count=1",
+        "-v",
+        "-timeout=5m"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "binary_sha256": "71967581a6930680e8d0ed9afcbffc2a5f21f4f7ec15e145126999590ac2cea7",
+      "test_sha256": {
+        "cmd/server/hashicorp_network_netns_linux_test.go": "0a1f9a3a054af735dfb338b0e1ea5d725c138dcdcfdf62810d701436a80705cf",
+        "cmd/server/hashicorp_paused_writer_linux_test.go": "1e77fa0b1d5314ff6eeb788b5a70944abe29ef6c5b61b24c245e19bd89aa8c26",
+        "cmd/server/hashicorp_native_admission_linux_test.go": "320ef516717bd36e42a27920eb465489f58a1b9066db1424f5fef7a36a51c529"
+      },
+      "exit": 0,
+      "elapsed_seconds": 16.026775360107422,
+      "cleanup_ok": true,
+      "source_unchanged": true
+    },
+    "race": {
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./cmd/server",
+        "-run",
+        "^TestMetaHashiCorpNetworkIsolationNetNS$",
+        "-count=1",
+        "-v",
+        "-timeout=5m"
+      ],
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "binary_sha256": "a32a2877d91c5f20cc76d0b5431984ae2225563eedbe8d1f9122817e8be01927",
+      "test_sha256": {
+        "cmd/server/hashicorp_network_netns_linux_test.go": "0a1f9a3a054af735dfb338b0e1ea5d725c138dcdcfdf62810d701436a80705cf",
+        "cmd/server/hashicorp_paused_writer_linux_test.go": "1e77fa0b1d5314ff6eeb788b5a70944abe29ef6c5b61b24c245e19bd89aa8c26",
+        "cmd/server/hashicorp_native_admission_linux_test.go": "320ef516717bd36e42a27920eb465489f58a1b9066db1424f5fef7a36a51c529"
+      },
+      "exit": 0,
+      "elapsed_seconds": 38.109469413757324,
+      "cleanup_ok": true,
+      "source_unchanged": true
+    }
+  },
+  "product_source": {
+    "all_production_inputs_equal_main": true,
+    "input_count": 710,
+    "identity_artifact": "product-gates/source-identity.json",
+    "binary_equal_main_claimed": false
+  },
+  "main_binary_sha256": "f5c059ff27b58daf0117da3487b0f8cb8ef12e8afcfc36496d7e53d927ad7aa4",
+  "manifest": {
+    "path": "/srv/compactfs-xfs/disk4/cpfs-files-generation-20261126.c8bcnd6d/final-evidence-manifest.json",
+    "records": 54,
+    "sha256": "ddc8fe58711f114f8e2976e129040b0ec9f6e1a35b4e09c938ed1b78bcb4fc6b"
+  },
+  "compatibility": {
+    "new_local_config_field": "files.ServerConfig.DirectCommitAdmission meta.CommitAdmission",
+    "new_wire_method": false,
+    "volume_wal_snapshot_command_formats_changed": false,
+    "default_consensus": "weighted",
+    "hashicorp": "explicit opt-in",
+    "exports": "FUSE/Afero/NBD share existing server direct path"
+  },
+  "limits": [
+    "no performance benchmark or throughput claim",
+    "generation transition causal injection is local single-voter; existing product netns gate does not inject this new pre-FenceAll timing",
+    "generic metadata, compatibility HTTP, background flush and orphan/dirty-owner retirement remain open",
+    "underlying HashiCorp dispatch-readiness short window remains open",
+    "cross-physical-host, physical-power-loss, complete operator rollout/native drain and RAID/EC writes-during-rebuild remain open",
+    "formal dcdfbae 10k write comparison gap remains; not requalified at this candidate"
+  ]
+}

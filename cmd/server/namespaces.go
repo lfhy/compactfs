@@ -71,6 +71,15 @@ type namespaceServices struct {
 	stopMaintenance func()
 }
 
+// namespaceAuthorityScope is copied into every default and dynamic child
+// service. A generation-bound scope keeps its admission and cache identity
+// fixed for the lifetime of those RAM namespaces.
+type namespaceAuthorityScope struct {
+	authority             *cm.Authority
+	directCommitAdmission meta.CommitAdmission
+	metadataCacheEpoch    func() string
+}
+
 func (s *namespaceServices) Close() (result error) {
 	s.closeMu.Lock()
 	defer s.closeMu.Unlock()
@@ -181,7 +190,7 @@ func (s *namespaceServices) reconcileCatalog(ctx context.Context, engine meta.En
 	return nil
 }
 
-func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config, engine meta.Engine, store *clusterstore.Store, authority *cluster.Authority, registry *cluster.Registry, issuer cluster.Issuer, batchIssuer cluster.BatchIssuer, authenticate cluster.Authenticator, keys map[string]cluster.Identity, other cluster.RPCHandler, gate func(context.Context) error, leases *writerlease.Manager, requireLeases bool, replicas ...*cm.Authority) (_ *namespaceServices, err error) {
+func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config, engine meta.Engine, store *clusterstore.Store, authority *cluster.Authority, registry *cluster.Registry, issuer cluster.Issuer, batchIssuer cluster.BatchIssuer, authenticate cluster.Authenticator, keys map[string]cluster.Identity, other cluster.RPCHandler, gate func(context.Context) error, leases *writerlease.Manager, requireLeases bool, replicas ...namespaceAuthorityScope) (_ *namespaceServices, err error) {
 	accounts, err := c.openAccounts(ctx, cfg)
 	if err != nil {
 		return nil, err
@@ -297,11 +306,15 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 			}
 			return ns.ReadChanges(after, limit)
 		}
-		if len(replicas) != 0 && replicas[0] != nil {
-			authority := replicas[0]
-			fileConfig.MetadataCacheEpoch = func() string {
-				state := authority.Status()
-				return fmt.Sprintf("%s/%d/%d/%d", state.Incarnation, state.Epoch, state.Term, state.Activation)
+		if len(replicas) != 0 && replicas[0].authority != nil {
+			scope := replicas[0]
+			fileConfig.DirectCommitAdmission = scope.directCommitAdmission
+			fileConfig.MetadataCacheEpoch = scope.metadataCacheEpoch
+			if fileConfig.MetadataCacheEpoch == nil {
+				fileConfig.MetadataCacheEpoch = func() string {
+					state := scope.authority.Status()
+					return fmt.Sprintf("%s/%d/%d/%d", state.Incarnation, state.Epoch, state.Term, state.Activation)
+				}
 			}
 		}
 		if home, ok := engine.(*replica.HomeEngine); ok {
@@ -371,7 +384,7 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 		serial := &sync.Mutex{}
 		services.roots = &clusterRoots{services: services, engine: engine, snapshot: snapshot, store: store, serial: serial}
 		if len(replicas) > 0 {
-			services.roots.authority = replicas[0]
+			services.roots.authority = replicas[0].authority
 		}
 		protection, e := newBackupProtectionManager(backupProtectionConfig{Engine: engine, Serial: serial, Namespaces: func() []string {
 			volumes := services.SnapshotVolumes()

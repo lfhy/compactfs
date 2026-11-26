@@ -1,3 +1,5 @@
+2026-11-26 [Meta Files generation](meta-files-generation-20261126.md)关闭新入口/health与direct native mapping的服务代际窗口，未FenceAll旧lease仍valid的真实本地协议负控实际提交，修复拒绝且保留mapping/owner。affected/full/race/vet/build及独立既有三Meta/三RF3产品netns普通/实际race通过；新增代际时序未做多进程注入，generic/HTTP/background与脏owner退役、正式吞吐差距、完整rollout/跨机/掉电仍分别open。
+
 2026-11-26 optional direct.publish_commit 在fixed/raw非append的新对象window少一次控制RPC，RF3 receipt/canonical/CAS/native lease与两原Authority事务保留。affected/full/race/vet/build 与普通/实际 race 产品 netns 均通过；两组交错诊断 3200 writes/0 failure，中位 c1/c8 观察 +3.80%/+4.31%，仅同宿主小矩阵，未关闭正式性能差距。只限同宿主诊断，不新增完整生产迁移、跨机或掉电资格，见 [报告](direct-publish-commit-20261126.md)。
 
 2026-11-26 HashiCorp 正常 native Apply Pending 不再额外撤销 Ready/Active，避免生命周期采样将正常提交当作退役；完整 prefix/barrier/持久确认保留。本步没有性能资格或跨机/掉电增量，原候选 race EOF 的逐事件原因仍未证实，详见 [修复记录](hashicorp-native-apply-readiness-20261126.md)。

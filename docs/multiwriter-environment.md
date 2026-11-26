@@ -1,3 +1,5 @@
+2026-11-26 generation修复所有运行数据/短TMPDIR位于disk4隔离根c8bcnd6d；主树全门禁通过，独立eb557a9+完整补丁archive的710个生产输入与主树一致，三Hashi Meta/三RF3 Data的既有产品netns普通16.027s、实际race产品+harness38.109s通过并清理自有资源。新增换代因果注入为本地single-voter真实协议，不能冒充多进程/跨机同场景；无性能测量，见[报告](meta-files-generation-20261126.md)。
+
 2026-11-26 publish_commit候选与对照都基于1fbe7ab，两组交错400文件×c1/c8、256 B raw、1 MiB固定chunk、backend确认、三weighted Meta/三RF3 Data/单voter Auth/Gateway，writeback/read-cache/read-ahead关闭、host page cache未丢、保留共享宿主工作负载；两者同用既有task-owned SDK setup缓存。Hashi三Meta产品netns为独立功能门禁，不能混作weighted性能结果。affected/full/race/vet/build 与普通/实际 race 产品 netns 均通过；两组交错诊断 3200 writes/0 failure，中位 c1/c8 观察 +3.80%/+4.31%，仅同宿主小矩阵，未关闭正式性能差距，见 [报告](direct-publish-commit-20261126.md)。
 
 2026-11-26 HashiCorp native Apply readiness 回归使用 disk4 隔离目录；候选先前实际 race product/netns 的 EOF 原始证据保留，不重写为 PASS。确定性新逻辑/旧表达式负控、actual normal/race product netns 与重新执行的 affected/full/race/vet/build 均按预期通过。只限同宿主测试，不扩大为跨物理机或掉电，见 [报告](hashicorp-native-apply-readiness-20261126.md)。

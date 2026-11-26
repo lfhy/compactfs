@@ -1,3 +1,5 @@
+2026-11-26 旧Files借新Authority代际的入口/health与direct mapping prepare窗口已修复；精确skip-callback负控证明原durable Validate仍成功时旧请求会改变mapping。剩余generic metadata/兼容HTTP/background（含direct前置flush混用路径）尚未代际fence；namespaceServices.Close在Files失败后仍关Runtime且Runtime/core sync.Once可能固化首次错误，dirty/staging/history/orphan owner不能靠永久Engine.Update guard或统一关闭豁免解决。底层Hashi dispatch Ready短窗也保留。完整门禁通过不等于吞吐差距已解或跨机/掉电/完整生产迁移合格。
+
 2026-11-26 publish_commit 仍为placement+namespace两次原事务与原有应用命令边界（cleanup保留既有合批）；最后续租移至Publish前，慢Publish可耗尽期限并拒绝后续commit，未引入隐式server续租。首次race EOF没有逐次retirement trace，已确定修复正常Pending生命周期bug并保留其余dispatch/generation边界。两组交错诊断 3200 writes/0 failure，中位 c1/c8 观察 +3.80%/+4.31%，仅同宿主小矩阵，未关闭正式性能差距；不能把单decoder/少RPC升级成正式吞吐或旧/current差距已关闭。
 
 2026-11-26 新候选实际 race product 在多数派恢复后 direct.publish_commit baseline WriteAt 收到 EOF；原失败保留，未进行 A/B或提交该功能。确定性负控与完整门禁确认并修复 HashiCorp 正常 Pending 被 decorate 误作 Active=false 的确定性缺口，但缺逐次 retirement 事件，不能声称这次 EOF 已动态归因。底层 node Ready 的 commit→FSM dispatch 短窗、health/Files 服务代际绑定仍未关闭；修复不减少确认边界。

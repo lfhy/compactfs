@@ -1,3 +1,5 @@
+2026-11-26 architecture/flows/README 记录固定服务 generation、atomic Files/gate bundle 与 native direct admission 的所有权和能力限制；全局 dirty retirement 与 generic/HTTP/background 跨代提交保持单独 open。
+
 2026-11-26 architecture/flows/README 增加 optional direct.publish_commit 流程、prepared bytes/PUT receipts 所有权、canonical winner、异步 lease cleanup 与兼容升级顺序；性能仅引用对应四 case 同宿主诊断，不能外推正式旧/current、跨机或掉电。
 
 2026-11-26 architecture/README 记录 HashiCorp 正常 native Apply Pending 不额外撤销生命周期 Active；proposal/read barrier 与持久确认不变，底层 dispatch Ready 短窗口和 Files 代际绑定仍单独跟踪。

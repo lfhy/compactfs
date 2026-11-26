@@ -685,7 +685,14 @@ func (s *Server) leaseAdmission(l *writeLease) meta.CommitAdmission {
 		return func(context.Context) error { return writerlease.ErrStale }
 	}
 	record := *l.durable
-	return func(ctx context.Context) error { return s.cfg.Leases.Validate(ctx, record) }
+	return func(ctx context.Context) error {
+		if s.cfg.DirectCommitAdmission != nil {
+			if err := s.cfg.DirectCommitAdmission(ctx); err != nil {
+				return err
+			}
+		}
+		return s.cfg.Leases.Validate(ctx, record)
+	}
 }
 
 func (s *Server) leaseError(err error) error {

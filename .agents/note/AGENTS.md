@@ -1,3 +1,5 @@
+2026-11-26 generation 交接记录同一旧 RPC、仍有效的 durable lease、未 FenceAll 的实际 term/activation 前进、精确 skip-callback 负控与源码恢复；不得把入口 Gate 或前台 mapping guard 当成所有后台/关闭写回的分布式 fencing。
+
 2026-11-26 publish_commit 交接必须区分控制 RPC 数减少与 原有应用命令边界未主动合并（释放保留既有合批）；保留初次 race EOF、独立 inventory/native readiness 修复和重绑基线。A/B 先声明四 case、同配置，所有计数/清理/来源核对后才能记录观察值。
 
 2026-11-26 HashiCorp Pending 生命周期修复交接必须区分确定性 paused-Apply 回归、旧表达式负控与触发用 race EOF；没有 retirement 事件日志不能精确归因该次 EOF，也不能把状态 Active 说成已应用或可提前确认。

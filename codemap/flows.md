@@ -1,3 +1,5 @@
+2026-11-26 direct mapping commit 的 native prepare 顺序为：已捕获的服务 generation 纯 Status 比较 → 原 durable lease Validate → 原元数据 batch/CAS/proposal/native Sync。该 callback 不取递归 barrier；default/dynamic child 与 health 使用同一代，Other replication/admin 路径保持可达。RAM/lease/Ref owner 在拒绝后保留供 abort/Close；dirty/background 退役不属于本步保证，见 [报告](../docs/meta-files-generation-20261126.md)。
+
 2026-11-26 fixed/raw 新对象的 direct window：begin→prepare→RF3 PUT/join→按阈值 renew→publish_commit。服务端保留 publication 与 namespace 的两个原提交边界，并在中间核对准备 hash/size 的 canonical Ref；publication 后拒绝可能保留对象而映射不变。dedup prepare 命中仍普通 commit；旧 peer/压缩/CDC/append 继续 publish→renew→commit。prepared buffers/receipts 归同步调用，成功映射才排入原 lease cleanup，错误/丢 ACK 无 replay。见 [流程与测试](../docs/direct-publish-commit-20261126.md)。
 
 # 核心流程

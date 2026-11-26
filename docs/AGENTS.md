@@ -1,3 +1,5 @@
+2026-11-26 [Meta Files generation](meta-files-generation-20261126.md) 必须区分本地真实 weighted 协议换代负控、生产 netns 接线路径和 generic/HTTP/background/dirty owner 仍开放的边界；不把前台 mapping guard 宣称全局 fencing 或性能结果。
+
 2026-11-26 [direct.publish_commit](direct-publish-commit-20261126.md) 记录可选 capability、fixed/raw 路径、canonical/native admission、旧 peer 与无 replay，以及首次 race EOF、两个独立修复后门禁和预声明 A/B。保持原有应用命令/确认边界（释放保留既有合批），不能把少一次 RPC 说成一次原子持久事务。
 
 2026-11-26 [HashiCorp native Apply readiness](hashicorp-native-apply-readiness-20261126.md) 区分正常 Pending 与失活；原 race EOF 只有触发背景，缺逐事件日志不能写成已精确归因。回归必须证明不退役与不提前确认/准入，底层 dispatch Ready 短窗口另列。

@@ -38,6 +38,13 @@ type publishCommitAdmissionFixture struct {
 
 func newPublishCommitAdmissionFixture(t *testing.T) *publishCommitAdmissionFixture {
 	t.Helper()
+	return newPublishCommitAdmissionFixtureConfigured(t, nil, nil)
+}
+
+// The optional hooks change only test assembly. The production paths still
+// use the registered native FSMs and the authenticated Files/Data transports.
+func newPublishCommitAdmissionFixtureConfigured(t *testing.T, configureConsensus func(*raft.Config), configureServer func(*ServerConfig, *cm.Authority)) *publishCommitAdmissionFixture {
+	t.Helper()
 	fixture := &publishCommitAdmissionFixture{}
 	var strict *core.FileSystem
 	fixture.files = newDirectFixtureConfigured(t, false, func(cfg *ServerConfig) {
@@ -83,6 +90,9 @@ func newPublishCommitAdmissionFixture(t *testing.T) *publishCommitAdmissionFixtu
 			return nil
 		})
 		consensus := raft.Config{Directory: filepath.Join(directory, "raft"), ClusterID: "publish-commit", NodeID: "meta", Members: []raft.Member{{ID: "meta", Weight: 1, Priority: 100}}, ElectionTimeout: 100 * time.Millisecond, HeartbeatInterval: 20 * time.Millisecond, RPCTimeout: 100 * time.Millisecond}
+		if configureConsensus != nil {
+			configureConsensus(&consensus)
+		}
 		if err := raft.Initialize(consensus); err != nil {
 			t.Fatal(err)
 		}
@@ -112,6 +122,9 @@ func newPublishCommitAdmissionFixture(t *testing.T) *publishCommitAdmissionFixtu
 		}
 		t.Cleanup(func() { _ = strict.Close() })
 		cfg.FileSystem, cfg.Leases, cfg.Gate = strict, fixture.leases, a.Check
+		if configureServer != nil {
+			configureServer(cfg, a)
+		}
 	}, "raw")
 	fixture.files.core = strict
 	return fixture

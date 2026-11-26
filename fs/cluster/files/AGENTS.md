@@ -1,3 +1,5 @@
+2026-11-26 可选 ServerConfig.DirectCommitAdmission 在原 strict metadata serialized prepare 内先校验服务固定代际，再执行原 durable lease Validate；callback 必须纯读取且不能递归 Check/ViewBarrier/metadata。NewServer 要求 RequireDurableLeases、有效 Leases/Store 与 FileSystem.Namespace().Store().Engine 的 CommitAdmissionEngine 能力，否则拒绝配置，memory/eventual 不得静默忽略。该回调仅保护 direct mapping commit，不覆盖 generic RPC、兼容 HTTP transfer 或 background 写回，也不改变 CloseLocal/Sync 资源释放。真实单 weighted voter 加 offline observer、native bbolt 与认证 RF3 HTTP 回归在原 RPC publication 后真正换 term/Activation、暂不 FenceAll，证明仍有效旧 token 不能跨服务代际提交；这不是多进程、跨机或掉电证据。
+
 # files：共享文件操作的网络入口
 
 2026-11-26 `VolumeInfo.PublishCommit`（JSON `publish_commit`）是协议13/14的可选 capability，重连必须保持同一值。
@@ -115,3 +117,5 @@ fence。见源码 `quiesce_proof.go` 与 focused 回归。
 - 兼容 HTTP 的 `read.plan`/`write.plan` 在短锁 admission 后释放 `s.mu`：read 在 `s.mu -> f.mu` 下固定共享文件，只持文件锁复制有界正文；签票在两把锁外执行。签票前必须占用 `pendingPlans` 配额，`len(plans)+pendingPlans` 不得超过 MaxPlans，防止并发未完成计划突破内存上限；发布前重新核对 context、期限、session epoch/principal/handle/file、plan ID/容量及 write 的活动 direct lease，lease 清理后再次检查 context 与期限。成功或失败关闭均须推进 session epoch；出错/取消归还 pending 预算，拒绝过期或比申请范围更长的 credential，plan 期限不超过 credential。签票 callback 必须并发安全且响应 context，不响应时其 pending slot 将被有界保留。
 
 - 成功创建 direct 写 lease 时在 `s.mu` 下更换该共享 inode 的进程内 `writeEpoch`。write plan 在签票前记录，发布前以及 HTTP 最终取 `f.mu` 前复核；已完成结果先于代次判定，不能重写。被 410 拒绝的未完成旧计划只在表项指针仍匹配时删除以归还容量。代次只覆盖本服务进程内成功的 direct lease 更替，不是持久 lease token；HTTP 后台写回没有继承持久 lease admission，不能据此声称跨 leader fencing。客户端当前将 410 当通用传输错误；见[写代次边界](../../../docs/server-http-write-epoch-20261123.md)。
+
+2026-11-26 `DirectCommitAdmission` 仅在实际 strict admission-aware namespace、durable leases 和 Store 齐全时接受；它在原 lease Validate 之前执行，不能递归 Authority barrier，也不包装 Sync/Close。真实换代因果回归与边界见 [服务代际](../../../docs/meta-files-generation-20261126.md)。
