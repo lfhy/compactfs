@@ -11,3 +11,5 @@
 - 无 native 模式升级：普通启动从 Raft Apply 重放；离线恢复验证调用 `Authority.ReplayDomain` 只重放 committed lease 事件，历史 domain 必须有真实 applied watermark。旧日志中没有事件即为空状态。日志压缩/快照仍需沿用 Authority 的现有边界。
 - `SnapshotState` 是完整 domain 镜像，不只保存活动 lease：包含绝对 `Expires`、全局 `fence/epoch` 与 applied Authority 序号。`RestoreSnapshotState` 只接受 fresh manager，校验版本、容量、lease owner/range/fence/epoch 和 watermark 单调关系；重复恢复或回退镜像必须拒绝。恢复后仍须由 Authority 校验 apply 序号/domain watermark，不能先裁剪 WAL 再声称 recovery。
 - `New` 自动注册 Authority snapshot participant。`CaptureSnapshot` 要求 cut 的 domain/applied 与完整状态精确相等，`RestoreSnapshot` 要求 payload applied 与 cut 相等且 manager 为 fresh；真实加权 Raft 测试已覆盖 snapshot 后 tail 只 Apply 一次、活动 lease/绝对期限恢复及已撤销 token 仍 stale。
+
+- `ReleaseBatch(ctx, []Record)`供内部计划清理使用，最多64条；同一Authority prepare内匹配完整owner/id/epoch/fence/Expires，再去重，旧/伪造/缺失token忽略，全部stale或空批不写event。单目标沿用v1 release，多个目标复用已支持v2 revoke（先全部验证再删除），不增加日志/快照格式。nil只表示匹配目标的提交成功或无匹配，不表示每个输入都成功撤销；不能用该best-effort方法替代admin exact revoke。普通/race回归覆盖renew/旧token/重复顺序、64边界、expired清理、取消/closed不提前改RAM及真实weighted Authority重开重放。

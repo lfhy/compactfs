@@ -1,3 +1,5 @@
+2026-11-26 cleanup batch不解决常规小写吞吐：四轮×三Meta均800释放命令/800目标，约1%的wall差异不构成收益。32-plan真实session.close合成1条只证明积压路径；MaxPlans现在同时覆盖active/queued/in-flight，慢清理会在Acquire前EAGAIN。最佳努力错误/超时不证明durable lease撤销。direct.prepare仍持全局状态锁等待Store/签票，后续需安全分阶段并重验epoch/期限/所有权；跨机、物理掉电、正式old/current及生产rollout仍未闭合。
+
 2026-11-26 Close不再持s.mu裸等releaseWG，短deadline可返回并保留资源；但ReleasePrepared/reference.Close/CloseLocal的底层不可取消边界仍存在。负控使用真实direct RPC和可控WriterLeases替身，不是真实Raft多数派/网络故障；本步不改变5个Authority command性能瓶颈、RF3或持久确认边界。
 
 2026-11-26 Auth batch仅在一个Auth voter的同宿主诊断上观察3.87%/5.46% wall缩短，不能外推三Auth quorum/跨机或正式old-current资格。新Raft Meta要求先升级Auth；旧Auth未知方法fail closed而不降级。每小写5个Authority command与持久事务仍在，create/post-publication Sync未跳过；跨机、物理掉电和完整生产rollout仍未闭合。

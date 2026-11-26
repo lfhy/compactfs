@@ -1,3 +1,5 @@
+2026-11-26 architecture 记录精确 ReleaseBatch 与 active/queued/in-flight 共用 MaxPlans 清理预算、队列所有权、可取消关闭及普通负载未形成合批的边界。
+
 2026-11-26 architecture记录files.Close的single releaseDone waiter、锁外ctx等待、资源重试所有权和底层Close仍可能不可取消的边界。
 
 2026-11-26 architecture记录external Auth batch单RPC/单snapshot、双独立门禁和fail-closed升级顺序；标量兼容及实际性能范围与源码、报告同步。

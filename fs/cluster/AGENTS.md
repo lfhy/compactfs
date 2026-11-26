@@ -1,3 +1,5 @@
+2026-11-26 writerlease.Manager 新增 bounded exact ReleaseBatch；files 可选接入单 worker，在 Acquire 前预留 MaxPlans cleanup budget，立即处理并只合并既有积压。共识/格式与确认边界不变，详见 [cleanup batch](../../docs/lease-cleanup-batch-20261126.md)。
+
 # cluster：集群基础协议与组件目录
 
 2026-11-26 新增可选 `BatchIssuer`：输入是有序、独立批准的精确 grants，成功时逐项同序返回 credentials，失败不得返回部分凭据。它不合并 target/object/upload/attempt scope，也不增加 wire protocol；Meta 将 RF3 三副本签票放进一次 fresh Authority ViewBarrier。详见 [Meta RF3 grant batch](../../docs/meta-rf3-grant-batch-20261126.md)。

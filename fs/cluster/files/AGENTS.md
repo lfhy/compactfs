@@ -1,5 +1,9 @@
 # files：共享文件操作的网络入口
 
+2026-11-26 可选 `batchWriterLeases.ReleaseBatch` 在 NewServer 时建立单 cleanup worker，最多64个完整精确 token，只立即处理首项并非阻塞收取既有积压，不设置固定 linger。batch 模式 Acquire 前必须 nonblocking 预占一个 MaxPlans permit，active lease、queued cleanup 和 in-flight batch 共用该预算；满时在 Acquire 前返回 EAGAIN。Acquire 失败归还；成功计划或构造失败把 permit 一次性移交 cleanup；错误、取消、过期与成功均结束尝试并归还。队列容量同 MaxPlans，入队必持 permit，因此不需要 overflow goroutine，也不得 default 丢弃任务。每任务从 enqueue 起只有5秒，整批采用最早 deadline，已超时任务结束而不续开预算；这是既有最佳努力清理边界，不能替代 durable Lease/Fence。
+
+Close 在 RPC/reaper 退出、最终 drop 后持状态锁幂等 seal cleanupQueue，再于锁外等待任务 releaseDone 与独立 workerDone；worker 不依赖 s.ctx 提前退出，不计入 releaseWG。记录 slice 由 worker 拥有、复用有界数组，callback 不得在返回后保留或异步读取；需要留证的测试替身必须复制。未配置 batch 或 NewServer 后才装的 legacy lease surface 保留 scalar 清理。FUSE/Afero/NBD 继续共用原 direct 生命周期，无格式或 CLI/TOML 改动。真实 RPC tests 使用可控 WriterLeases 替身验证预算/聚合/精确 renew token/错误/期限/关闭；共识与重放由 writerlease 包另验，不能混称跨机/掉电。
+
 2026-11-26 `Server.Close` 在停止 RPC、join reaper，并在 `s.mu` 内 closed/drop 最终 lease 后，只初始化一次 `releaseDone` waiter；waiter 只等待 `releaseWG` 并关闭 channel，不碰存储。Close 必须释放 `s.mu` 后按调用方 context 等待，再可取消重拿锁，由显式调用执行 reference/file 清理。超时保留所有权，并发/重试共用 channel；全部 releaseWG.Add 生产者必须在 waiter 建立前停止。回归使用真实 direct RPC 与可控 WriterLeases 测试替身，不能冒充真实共识/故障。`ReleasePrepared` 和实际 reference/file Close 仍可能不响应 context，见[Lease cleanup 关闭期限](../../../docs/server-close-lease-cleanup-deadline-20261126.md)。
 
 2026-11-25 `Server.QuiesceProof` 只允许在 `Quiesce` callback 的 barrier 内成功，遍历 default 与所有已发布

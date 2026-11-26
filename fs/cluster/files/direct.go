@@ -70,6 +70,7 @@ type writeLease struct {
 	window          bool
 	objects         map[string]*preparedObject
 	durable         *writerlease.Record
+	cleanupSlot     bool
 }
 type externalFile interface {
 	ExternalSnapshot(context.Context) (meta.Entry, error)
@@ -116,7 +117,7 @@ func (s *Server) dropLease(id string) {
 			}
 		}
 		if l.durable != nil {
-			s.releaseDurableLease(*l.durable)
+			s.releaseDurableLease(*l.durable, l.cleanupSlot)
 		}
 	}
 	delete(s.leases, id)
@@ -124,16 +125,27 @@ func (s *Server) dropLease(id string) {
 
 // releaseDurableLease runs off the server request lock. A failed release is
 // safe because admission rejects the plan at its recorded expiry.
-func (s *Server) releaseDurableLease(record writerlease.Record) {
+func (s *Server) releaseDurableLease(record writerlease.Record, reserved bool) {
 	if s.cfg.Leases == nil {
+		if reserved {
+			<-s.cleanupSlots
+		}
 		return
 	}
 	s.releaseWG.Add(1)
+	if reserved {
+		// A permit was reserved before Acquire and is transferred exactly
+		// once. At most cap(queue)-1 other jobs can be queued, so this send
+		// cannot block and never needs overflow work or a dropped record.
+		s.cleanupQueue <- leaseCleanup{record: record, deadline: time.Now().Add(5 * time.Second)}
+		return
+	}
+	leases := s.cfg.Leases
 	go func() {
 		defer s.releaseWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_ = s.cfg.Leases.Release(ctx, record.ID, record.Epoch)
+		_ = leases.Release(ctx, record.ID, record.Epoch)
 	}()
 }
 func (s *Server) grants(ctx context.Context, p cluster.Principal, rec clusterstore.Record, op clusterdata.Operation, planID, upload, attempt string, expiry time.Time) ([]dataGrant, error) {
@@ -457,14 +469,26 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 		}
 		var id string
 		var durable *writerlease.Record
+		var cleanupSlot bool
 		if writing {
 			id, err = cluster.NewSecret()
 			if err != nil {
 				return failure(err), nil
 			}
 			if s.cfg.Leases != nil {
+				if s.cleanupSlots != nil {
+					select {
+					case s.cleanupSlots <- struct{}{}:
+						cleanupSlot = true
+					default:
+						return failure(syscall.EAGAIN), nil
+					}
+				}
 				record, err := s.cfg.Leases.Acquire(ctx, writerlease.Request{ID: id, NamespaceID: s.cfg.NamespaceID, FileID: f.file.Inode(), WriterID: p.ID, SessionID: q.Session, HandleID: q.Handle, Start: q.Offset, End: end, Exclusive: !window, TTL: s.writerLeaseTTL()})
 				if err != nil {
+					if cleanupSlot {
+						<-s.cleanupSlots
+					}
 					return failure(s.leaseError(err)), nil
 				}
 				durable = &record
@@ -473,7 +497,7 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 		dp, err := s.makeDirectPlan(ctx, p, q, f, e, writing)
 		if err != nil {
 			if durable != nil {
-				s.releaseDurableLease(*durable)
+				s.releaseDurableLease(*durable, cleanupSlot)
 			}
 			return failure(err), nil
 		}
@@ -482,7 +506,7 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 		}
 		if writing {
 			dp.ID = id
-			s.leases[id] = &writeLease{plan: dp, file: f, session: q.Session, handle: q.Handle, end: end, append: appending, window: window, objects: map[string]*preparedObject{}, durable: durable}
+			s.leases[id] = &writeLease{plan: dp, file: f, session: q.Session, handle: q.Handle, end: end, append: appending, window: window, objects: map[string]*preparedObject{}, durable: durable, cleanupSlot: cleanupSlot}
 			// The inode and state locks serialize this transition with HTTP
 			// write admission. Keep existing completed ACKs replayable; pending
 			// signers and uncommitted plans will reject the old token instead.

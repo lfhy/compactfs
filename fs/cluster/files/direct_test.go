@@ -35,6 +35,10 @@ type directFixture struct {
 }
 
 func newDirectFixture(t testing.TB, cdc bool, names ...string) *directFixture {
+	return newDirectFixtureConfigured(t, cdc, nil, names...)
+}
+
+func newDirectFixtureConfigured(t testing.TB, cdc bool, configure func(*ServerConfig), names ...string) *directFixture {
 	t.Helper()
 	ctx := context.Background()
 	keys := map[string]cluster.NodeKeys{}
@@ -117,7 +121,11 @@ func newDirectFixture(t testing.TB, cdc bool, names ...string) *directFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = fs.Close() })
-	server, err := NewServer(ServerConfig{FileSystem: fs, Store: store, DataKeys: keys, Encoder: name, Authority: authority, ClusterID: "direct", NodeID: "meta", Keys: map[string]cluster.Identity{"writer": {Principal: "writer", SecretAccessKey: integrationSecret, Roles: []string{"client"}}}})
+	serverConfig := ServerConfig{FileSystem: fs, Store: store, DataKeys: keys, Encoder: name, Authority: authority, ClusterID: "direct", NodeID: "meta", Keys: map[string]cluster.Identity{"writer": {Principal: "writer", SecretAccessKey: integrationSecret, Roles: []string{"client"}}}}
+	if configure != nil {
+		configure(&serverConfig)
+	}
+	server, err := NewServer(serverConfig)
 	if err != nil {
 		t.Fatal(err)
 	}

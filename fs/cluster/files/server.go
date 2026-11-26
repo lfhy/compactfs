@@ -85,6 +85,14 @@ type WriterLeases interface {
 	Validate(context.Context, writerlease.Record) error
 }
 
+// batchWriterLeases is optional so existing embedders retain scalar cleanup.
+// Implementations must preserve each complete token and honor cancellation.
+// The caller owns records. Implementations must not retain or asynchronously
+// use the slice after returning; the worker reuses its bounded backing array.
+type batchWriterLeases interface {
+	ReleaseBatch(context.Context, []writerlease.Record) error
+}
+
 func normalizeWriterLeases(leases WriterLeases) WriterLeases {
 	if leases == nil {
 		return nil
@@ -187,6 +195,13 @@ type Server struct {
 	// owned until an explicit Close has waited and reacquired mu.
 	releaseDone chan struct{}
 	closed      bool
+	// Cleanup permits cover active durable plans, queued records and in-flight
+	// batches together. Queue publication/sealing happens only under mu.
+	cleanupSlots      chan struct{}
+	cleanupQueue      chan leaseCleanup
+	cleanupWorkerDone chan struct{}
+	cleanupBatch      batchWriterLeases
+	cleanupSealed     bool
 	// quiescing rejects mutating admissions while a capture barrier is
 	// installed. mutationOps counts admissions which continue after Server.mu
 	// is released; quiesceDrained is closed when the last one finishes.
@@ -252,6 +267,13 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		return nil, err
 	}
 	s.rpc = rpc
+	if batch, ok := cfg.Leases.(batchWriterLeases); ok {
+		s.cleanupBatch = batch
+		s.cleanupSlots = make(chan struct{}, cfg.MaxPlans)
+		s.cleanupQueue = make(chan leaseCleanup, cfg.MaxPlans)
+		s.cleanupWorkerDone = make(chan struct{})
+		go s.runLeaseCleanup()
+	}
 	s.wg.Add(1)
 	go s.reap()
 	return s, nil
@@ -923,6 +945,10 @@ func (s *Server) Close(ctx context.Context) error {
 	for id := range s.leases {
 		s.dropLease(id)
 	}
+	if s.cleanupQueue != nil && !s.cleanupSealed {
+		close(s.cleanupQueue)
+		s.cleanupSealed = true
+	}
 	if s.releaseDone == nil {
 		// Every producer holds mu. RPC handlers and the reaper have joined,
 		// and closed rejects the remaining HTTP admissions, so no new Add
@@ -939,6 +965,13 @@ func (s *Server) Close(ctx context.Context) error {
 	case <-releaseDone:
 	case <-ctx.Done():
 		return ctx.Err()
+	}
+	if s.cleanupWorkerDone != nil {
+		select {
+		case <-s.cleanupWorkerDone:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 	if err := lock(&s.mu); err != nil {
 		return err
