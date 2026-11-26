@@ -1,3 +1,5 @@
+2026-11-26 [dcdfbae 正式旧/current 对比](old-singlewriter-dcdfbae-qualification-20261126.md)完成预先声明的3轮×1k/10k：12份raw、22条配对聚合、896,301条工作负载记录，strict verifier/provenance/runtime均PASS且无残留。10k write中位数legacy 2250.352、current 91.898 ops/s，性能差距仍未闭合；只限共享主机loopback c=1，历史3×3 INCOMPLETE保留，不外推100k/1M对照、多Writer扩展性、跨机或掉电。 公开JSON保留每轮与scope，原始凭据日志仅隔离根。
+
 2026-11-26 [HashiCorp paused writer netns](hashicorp-paused-writer-netns-20261126.md) 增加RF3 publish后暂停、隔离旧leader并SIGKILL、Expires前Fence/List/同范围新writer与旧state追赶的真实产品回归。普通及实际race产品+harness通过，跳过后续FenceAll的隔离负控失败；保留两次fixture失败，不把旧计划ESTALE当native Validate或跨机/掉电资格。
 
 2026-11-26 [Raft逐字节复核decode cache](raft-entry-decode-cache-20261126.md) 记录8项/1MiB owned缓存、每次实际WAL比较、损坏/截断/快照/别名回归与完整门禁；真实小矩阵吞吐观察+14.56%/+17.68%，同时保留冷读+4%–8%成本和GC未降证据，不升级正式跨机/旧新资格。

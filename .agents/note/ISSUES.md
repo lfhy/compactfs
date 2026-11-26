@@ -1,3 +1,5 @@
+2026-11-26 dcdfbae正式3×2旧/current来源、正确性、数值、runtime资格已PASS，关闭该声明矩阵的对照缺口；历史3×3 INCOMPLETE及未覆盖100k/1M对照保留。性能仍未闭合：10k current write91.898、legacy2250.352 ops/s（约24.5倍差距），不能把资格PASS说成无性能回归。HashiCorp native admission、完整operator rollout/native drain、RAID/EC故障中写入、跨物理机及物理掉电仍分别待验。
+
 2026-11-26 HashiCorp paused-writer组合已具备同宿主真实netns普通及实际race产品证据和FenceAll负控；旧commit使用replacement本地handle+旧token，ESTALE不是native Manager.Validate执行证据，不能据此关闭native admission独立注入或完整生产rollout。Authority.Active早于Files activation，门禁必须等产品health后再一次fresh List；旧Expires前严格Fence推进/旧record消失/同range新提交均已验证。跨物理机、物理掉电、native/WAL迁移、生产默认HashiCorp与正式old/current资格仍未闭合；性能诊断+14.56%/+17.68%仍只绑定e7749eb前后小矩阵。
 
 2026-11-26 cache诊断+14.56%/+17.68%不是正式old/current资格；仅weighted read解码优化，HashiCorp未变，五个application command/持久屏障仍在。cold周期读耗时+3.94%–7.90%且19→21alloc，顺序重放可能承担成本；20s CPU GC反而4.86→5.72s，不能宣称整体分配/GC下降。正式当前HEAD比较、HashiCorp paused writer/native admission与完整rollout、RAID/EC在线故障、跨机及物理掉电仍未闭合。
