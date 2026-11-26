@@ -1,3 +1,5 @@
+2026-11-26 Added [migration-fence rollout binding](migration-fence-rollout-binding-20261126.md): fencing environment paths and migration IDs are checked before evidence publication; native drain and cross-host lifecycle remain external.
+
 2026-11-26 Added [current Meta/Auth HashiCorp netns gate](meta-auth-hashicorp-netns-dac78fe.md): current `dac78fe` normal/race reruns pass on disk4 with owned cleanup; scope remains same-host Linux network evidence only.
 
 2026-11-26 Added [migration-fence evidence file](migration-fence-evidence-file-20261126.md): successful Meta/Auth fence responses can be durably published with fsync/atomic rename for rollout evidence binding; native drain, cross-node, cross-host, power-loss and production-cutover proof remain external.

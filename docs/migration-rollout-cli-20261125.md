@@ -1,3 +1,5 @@
+2026-11-26 `migration-fence fence` can consume the coordinator's fencing environment directly: it selects the service-specific evidence path and checks phase plus migration/authority/native IDs before publishing. The command still does not perform stop/start or native drain. See [rollout binding](migration-fence-rollout-binding-20261126.md).
+
 # Migration rollout CLI (2026-11-25)
 
 The operator entry point is:

@@ -112,13 +112,18 @@ func TestMigrationFenceCLIUsesAuthControlPathAndNode(t *testing.T) {
 		t.Fatal(err)
 	}
 	evidencePath := filepath.Join(root, "auth-evidence.json")
-	c := &migrationFenceCommand{action: "fence", config: configPath, service: "auth", server: httpServer.URL, evidenceFile: evidencePath, timeout: time.Second}
 	fencePath := filepath.Join(root, "fence.json")
 	fence := authority.MigrationFenceRequest{Fence: authority.MigrationFence{Format: "compactfs-authority-migration-fence", FormatVersion: 1, MigrationID: "11111111111111111111111111111111", AuthorityMigrationID: "22222222222222222222222222222222", NativeMigrationID: "33333333333333333333333333333333", Destination: authority.MigrationEngine{Engine: "hashicorp-raft", Version: 1}, Source: authority.MigrationCut{Engine: "weighted-raft", EngineVersion: 1, ClusterID: "cluster", NodeID: "meta", Incarnation: "inc", Epoch: 1}}}
 	encodedFence, _ := json.Marshal(fence)
 	if err := os.WriteFile(fencePath, encodedFence, 0600); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv(migrationRolloutPhaseEnv, "fencing")
+	t.Setenv(migrationRolloutIDEnv, fence.Fence.MigrationID)
+	t.Setenv(migrationRolloutAuthorityIDEnv, fence.Fence.AuthorityMigrationID)
+	t.Setenv(migrationRolloutNativeIDEnv, fence.Fence.NativeMigrationID)
+	t.Setenv(migrationRolloutAuthEvidenceEnv, evidencePath)
+	c := &migrationFenceCommand{action: "fence", config: configPath, service: "auth", server: httpServer.URL, timeout: time.Second}
 	c.fenceFile = fencePath
 	var output strings.Builder
 	if err := c.run(context.Background(), &output); err != nil {
@@ -133,6 +138,24 @@ func TestMigrationFenceCLIUsesAuthControlPathAndNode(t *testing.T) {
 	}
 	if gotPath != "/v1/auth/control" || gotPrincipal != "operator" || gotMethod != authority.MethodMigrationFence {
 		t.Fatalf("path=%q principal=%q method=%q", gotPath, gotPrincipal, gotMethod)
+	}
+}
+
+func TestMigrationFenceRolloutBindingRejectsMismatchedIdentity(t *testing.T) {
+	t.Setenv(migrationRolloutPhaseEnv, "fencing")
+	t.Setenv(migrationRolloutIDEnv, "expected-migration")
+	fence := &authority.MigrationFence{MigrationID: "actual-migration"}
+	if err := validateMigrationFenceRolloutBinding(fence, "auth", ""); err == nil {
+		t.Fatal("mismatched rollout migration id was accepted")
+	}
+	t.Setenv(migrationRolloutIDEnv, "actual-migration")
+	t.Setenv(migrationRolloutAuthEvidenceEnv, "/tmp/auth-evidence")
+	if err := validateMigrationFenceRolloutBinding(fence, "auth", "/tmp/meta-evidence"); err == nil {
+		t.Fatal("mismatched rollout evidence path was accepted")
+	}
+	t.Setenv(migrationRolloutPhaseEnv, "confirming")
+	if err := validateMigrationFenceRolloutBinding(fence, "auth", ""); err == nil {
+		t.Fatal("non-fencing rollout phase was accepted")
 	}
 }
 

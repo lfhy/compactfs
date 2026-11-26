@@ -1,3 +1,5 @@
+2026-11-26 下一步用真实 rollout coordinator argv 直接调用 migration-fence，验证同一 migration ID 的 Meta/Auth evidence 绑定，再接 native drain/confirm/rollback；保持跨物理机和掉电边界未闭合。
+
 2026-11-26 下一步把当前 Auth/Meta netns 多数派证据与真实 operator stop/fence/start/confirm/rollback 连接，使用 `migration-fence --evidence-file` 绑定 Meta/Auth response，再由 native executor 产生第三份 evidence；不得把 netns 或 race harness 升级为跨机/掉电资格。
 
 2026-11-26 下一步用真实 Meta/Auth/native operator stop/fence/start/confirm/rollback 产出三份 evidence，再把同一 migration ID 绑定到 rollout；`--evidence-file` 只覆盖 Meta/Auth response，不能填充 native drain 或跨机/掉电资格。

@@ -1,3 +1,5 @@
+2026-11-26 migration-fence rollout binding 已完成：fencing phase 自动选择 Meta/Auth evidence path，显式路径与环境路径必须一致，response 的 migration/authority/native IDs 必须匹配 rollout 环境；不匹配不会写 stdout/evidence。受影响 cmd/server 测试通过；该步仍不生成 native drain、跨节点/跨物理机、掉电或生产切换证据。
+
 2026-11-26 current `dac78fe` 的 Auth/Meta HashiCorp netns/veth gate 已复跑：普通 6.704s/10.086s，race harness 6.766s/11.358s，均 disk4 隔离、owned namespace/process 清理干净。Meta race harness 启动的 product binary 仍是纯 Go，因此不把它写成 product binary race 资格。该证据仅限同宿主 Linux 网络；operator stop/fence/start/confirm/rollback、native/WAL、跨物理机和掉电仍未闭合。详见 `docs/meta-auth-hashicorp-netns-dac78fe.md`。
 
 2026-11-26 `migration-fence fence --evidence-file` 已把成功的 Meta/Auth authenticated response 原子发布为 0600 evidence：文件 fsync、rename、父目录同步后 stdout 与文件字节一致，最终 symlink/非 regular 路径拒绝。真实 AuthServer path/NodeID/admin 回归、Auth/Meta HashiCorp 三节点命令层门禁（disk4，纯 Go）通过；这些仍是同宿主证据，native drain、跨节点/跨物理机、掉电和生产切换未闭合。

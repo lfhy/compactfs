@@ -1,3 +1,5 @@
+2026-11-26 `cmd/server migration-fence` consumes coordinator fencing environment variables to select the service-specific evidence path and reject migration identity/path mismatches before authenticated response publication. Native drain and lifecycle ownership remain external.
+
 2026-11-26 current `dac78fe` 的 Auth/Meta 产品层 HashiCorp netns/veth 复跑验证了三节点多数派丢失、替代选主和 state 追赶；这是同宿主 Linux 网络运行证据，不改变 native/WAL、operator lifecycle、跨物理机或掉电边界。
 
 2026-11-26 `cmd/server migration-fence fence` can publish the exact authenticated response through a bounded 0600/fsync/atomic-rename evidence writer. This binds local Meta/Auth response bytes only; rollout still requires external native drain and cross-node lifecycle evidence.

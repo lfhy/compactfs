@@ -1,3 +1,5 @@
+2026-11-26 migration-fence now binds rollout fencing phase, evidence path, and three migration IDs before publishing Meta/Auth evidence; this reduces wrapper ambiguity without adding native or cross-host proof. See [`rollout binding`](../docs/migration-fence-rollout-binding-20261126.md).
+
 2026-11-26 current `dac78fe` 的 Auth/Meta HashiCorp netns/veth gate 已普通/race 复跑；地图保留其同宿主网络边界，不将它扩展为跨物理机、掉电或生产 rollout 证据。详见 [`current netns gate`](../docs/meta-auth-hashicorp-netns-dac78fe.md)。
 
 2026-11-26 `migration-fence fence --evidence-file` now durably publishes the authenticated Meta/Auth response for rollout evidence binding; it does not create native-drain or cross-host migration proof. See [`migration-fence evidence file`](../docs/migration-fence-evidence-file-20261126.md).

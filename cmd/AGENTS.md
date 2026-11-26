@@ -1,3 +1,5 @@
+2026-11-26 server migration-fence 可直接消费 rollout coordinator 的 fencing 环境并绑定三类 migration ID；命令层仍只负责 authenticated response/evidence，不拥有 native drain 或服务生命周期。
+
 2026-11-26 current HEAD 已复跑 Auth/Meta 产品 netns/veth 多数派门禁；命令层真实进程与 veth 故障通过，但它仍不替代 operator stop/fence/start/rollback、跨物理机网络或掉电证据。
 
 2026-11-26 server migration-fence 可将成功的 Meta/Auth fence response 原子写入 operator evidence 文件；命令层只负责 authenticated RPC 和本地持久发布，不拥有 native drain 或跨机 rollout 生命周期。

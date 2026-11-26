@@ -28,6 +28,15 @@ const (
 	migrationFenceEvidenceMaxBytes = 1 << 20
 )
 
+const (
+	migrationRolloutIDEnv           = "CPFS_MIGRATION_ID"
+	migrationRolloutPhaseEnv        = "CPFS_MIGRATION_PHASE"
+	migrationRolloutAuthorityIDEnv  = "CPFS_MIGRATION_AUTHORITY_ID"
+	migrationRolloutNativeIDEnv     = "CPFS_MIGRATION_NATIVE_ID"
+	migrationRolloutMetaEvidenceEnv = "CPFS_MIGRATION_META_QUIESCE_EVIDENCE_PATH"
+	migrationRolloutAuthEvidenceEnv = "CPFS_MIGRATION_AUTH_QUIESCE_EVIDENCE_PATH"
+)
+
 // migrationFenceCommand exposes the authenticated Authority migration fence
 // lifecycle. It only sends an already prepared canonical fence to the serving
 // control plane; it does not stop services, copy native files, or claim a
@@ -174,16 +183,29 @@ func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error
 	if c.action == "fence" && result.Fence == nil {
 		return errors.New("authority returned a fence response without the durable fence")
 	}
+	if c.action == "fence" {
+		if err := validateMigrationFenceRolloutBinding(result.Fence, c.service, c.evidenceFile); err != nil {
+			return err
+		}
+	}
 	encoded, err := json.Marshal(result)
 	if err != nil {
 		return err
 	}
 	encoded = append(encoded, '\n')
-	if c.evidenceFile != "" {
+	evidenceFile := c.evidenceFile
+	if evidenceFile == "" && c.action == "fence" {
+		if c.service == "auth" {
+			evidenceFile = os.Getenv(migrationRolloutAuthEvidenceEnv)
+		} else {
+			evidenceFile = os.Getenv(migrationRolloutMetaEvidenceEnv)
+		}
+	}
+	if evidenceFile != "" {
 		if c.action != "fence" {
 			return errors.New("migration-fence evidence file requires fence action")
 		}
-		if err := writeMigrationFenceEvidence(c.evidenceFile, encoded); err != nil {
+		if err := writeMigrationFenceEvidence(evidenceFile, encoded); err != nil {
 			return err
 		}
 	}
@@ -193,6 +215,44 @@ func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error
 	}
 	if n != len(encoded) {
 		return io.ErrShortWrite
+	}
+	return nil
+}
+
+func validateMigrationFenceRolloutBinding(fence *authority.MigrationFence, service, explicitEvidencePath string) error {
+	if fence == nil {
+		return errors.New("migration fence rollout binding requires a durable fence")
+	}
+	if phase := os.Getenv(migrationRolloutPhaseEnv); phase != "" && phase != "fencing" {
+		return fmt.Errorf("migration-fence can only run in rollout fencing phase, got %q", phase)
+	}
+	for name, expected := range map[string]string{
+		migrationRolloutIDEnv:          os.Getenv(migrationRolloutIDEnv),
+		migrationRolloutAuthorityIDEnv: os.Getenv(migrationRolloutAuthorityIDEnv),
+		migrationRolloutNativeIDEnv:    os.Getenv(migrationRolloutNativeIDEnv),
+	} {
+		if expected == "" {
+			continue
+		}
+		var got string
+		switch name {
+		case migrationRolloutIDEnv:
+			got = fence.MigrationID
+		case migrationRolloutAuthorityIDEnv:
+			got = fence.AuthorityMigrationID
+		case migrationRolloutNativeIDEnv:
+			got = fence.NativeMigrationID
+		}
+		if got != expected {
+			return fmt.Errorf("migration fence %s=%q does not match rollout value %q", name, got, expected)
+		}
+	}
+	rolloutEvidencePath := os.Getenv(migrationRolloutMetaEvidenceEnv)
+	if service == "auth" {
+		rolloutEvidencePath = os.Getenv(migrationRolloutAuthEvidenceEnv)
+	}
+	if explicitEvidencePath != "" && rolloutEvidencePath != "" && filepath.Clean(conf.ExpandUser(explicitEvidencePath)) != filepath.Clean(conf.ExpandUser(rolloutEvidencePath)) {
+		return errors.New("migration fence evidence path does not match rollout evidence path")
 	}
 	return nil
 }

@@ -1,3 +1,5 @@
+2026-11-26 `migration-fence fence` 现在读取 rollout 的 fencing 环境：自动选择 Meta/Auth evidence path，并校验 phase 与 migration/authority/native IDs；显式路径和环境路径不一致或身份不匹配时在输出前 fail closed。详见 [rollout binding](../../docs/migration-fence-rollout-binding-20261126.md)。
+
 2026-11-26 current `dac78fe` 的 Meta HashiCorp netns/veth product gate 普通/race 通过（10.086s/11.358s），使用 `/root/compactfs/bin/compactfs` 纯 Go product binary 和 disk4 隔离根；覆盖 veth 多数派、替代选主及旧 leader 重开追赶。race 只覆盖 harness/control plane，不能写成 spawned product binary race；详见 [current gate](../../docs/meta-auth-hashicorp-netns-dac78fe.md)。
 
 2026-11-26 `migration-fence fence --evidence-file` 在 authenticated fence 成功后将同一 JSON response 以 0600 临时文件、文件 fsync、原子 rename 和父目录同步发布；最终 symlink/非 regular 路径 fail closed。该文件只绑定 Meta/Auth quiesce response，不能替代 native drain、跨节点/跨物理机、掉电或生产 rollout 证据，详见 [evidence file](../../docs/migration-fence-evidence-file-20261126.md)。
