@@ -1,0 +1,548 @@
+{
+  "format": "compactfs-rpc-frame-auth-evidence-v1",
+  "base": "5267369a9023b8455b3077e50e404985726dd02f",
+  "initial_feature_and_profile_base": "ea53bcd821fac41fd949306cfb235b8c7ae1af42",
+  "production_patch_sha256": "24a94aa5bbd1bb3239defea04755761264054d280475a23c30fad6a63287a26a",
+  "scope": "same-host shared-load diagnostic only, no overall/stable throughput, formal old/current, cross-host or physical-power qualification",
+  "private_root": "/srv/compactfs-xfs/disk4/cpfs-rpc-frame-auth-20261127.p15owhqb",
+  "evidence_index_sha256": "58fcdf7a6a5c40051ee401765a6f104492e09ad06f6b0fef8637c900aa23c3e7",
+  "evidence_references": 69,
+  "source_counts": {
+    "recursive_all": 1373,
+    "recursive_production": 719,
+    "canonical_all_without_nested_modsum": 1371,
+    "canonical_production_without_nested_modsum": 717
+  },
+  "production_go": {
+    "fs/cluster/rpc.go": "19e0db4fc50e51e4787991f2a33024089e92a2b8847ef3d0bc534d8a9504fccd",
+    "fs/cluster/frame_authenticator.go": "9b80236c6caee33346473d7115f23fcad18cb2485a3c1dfa8640155c43ec6cc0"
+  },
+  "new_distributed_interfaces": [],
+  "new_local_implementation": "private loop-owned frameAuthenticator; no public API, wire, CLI/TOML, dependency or volume change",
+  "ownership": "one keyed HMAC per connection direction and loop; complete-input scratch retained at most64KiB; signatures independently owned; no global pool or credential cache; no memory-zeroing claim",
+  "old_helpers_byte_unchanged": true,
+  "root_gates": {
+    "affected": {
+      "exit": 0,
+      "elapsed_seconds": 2.492459774017334,
+      "log_sha256": "e4cee849d2e883c5226aa5dd5420a3b96f2f0e3e3c5a71afc1ff95e7f9af1c34"
+    },
+    "full": {
+      "exit": 0,
+      "elapsed_seconds": 48.49364686012268,
+      "log_sha256": "554b40bdbd230468f93fd2bc12b8a0bdad1bf7703d685110ba574bf6009918b7"
+    },
+    "race8": {
+      "exit": 0,
+      "elapsed_seconds": 62.96781611442566,
+      "log_sha256": "ad5c652c5d16620f49d6573989860b6bbedc74afd2b8979b27589fc9ac8e0419"
+    },
+    "vet": {
+      "exit": 0,
+      "elapsed_seconds": 1.266587734222412,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "build": {
+      "exit": 0,
+      "elapsed_seconds": 3.4188191890716553,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "full_ok": 54,
+    "full_cached": 43,
+    "root_binary_sha256": "8ab67e189c6a04575bfc0475d05eaf660e4625399513cc1cd1bfedbc485ae5ed"
+  },
+  "initial_feature_tests": {
+    "top_level_targets": 18,
+    "precise_negative_controls": [
+      {
+        "label": "verify-bypassed",
+        "exit": 1,
+        "assertions": [
+          "server accepted bad steady-state request signature",
+          "bad response signature did not fail pending call with unauthenticated"
+        ],
+        "precise_failure_observed": true
+      },
+      {
+        "label": "reset-removed",
+        "exit": 1,
+        "assertions": [
+          "reused authenticator changed legacy wire bytes at frame 0"
+        ],
+        "precise_failure_observed": true
+      }
+    ],
+    "negative_restored": true,
+    "final_runs": [
+      {
+        "label": "normal-2",
+        "argv": [
+          "go",
+          "test",
+          "./fs/cluster",
+          "-run",
+          "^(TestFrameAuthenticator|TestFrameMACMatchesByteFields|TestRPC)",
+          "-count=1",
+          "-v"
+        ],
+        "exit": 0,
+        "elapsed_seconds": 2.6936416625976562,
+        "source_unchanged": true,
+        "all_inputs": 1371,
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy",
+          "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+          "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod"
+        },
+        "log": "/srv/compactfs-xfs/disk4/cpfs-rpc-frame-auth-20261127.p15owhqb/tests/normal-2.log",
+        "log_sha256": "f246b1183645f14d7a81ba690ef6939481dd25ca85b294dc76fc6c6f2adb4269"
+      },
+      {
+        "label": "race-2",
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "./fs/cluster",
+          "-run",
+          "^(TestFrameAuthenticator|TestFrameMACMatchesByteFields|TestRPC)",
+          "-count=1",
+          "-v"
+        ],
+        "exit": 0,
+        "elapsed_seconds": 4.441991806030273,
+        "source_unchanged": true,
+        "all_inputs": 1371,
+        "environment": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy",
+          "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+          "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod"
+        },
+        "log": "/srv/compactfs-xfs/disk4/cpfs-rpc-frame-auth-20261127.p15owhqb/tests/race-2.log",
+        "log_sha256": "263805c2600f777ea288bd4f103ae40502f7a2ab3923d7f51c7d502c2cd35937"
+      },
+      {
+        "label": "micro-2",
+        "argv": [
+          "go",
+          "test",
+          "./fs/cluster",
+          "-run",
+          "^$",
+          "-bench",
+          "^BenchmarkFrameAuthenticatorFixedWork$",
+          "-benchtime=1000x",
+          "-count=1",
+          "-benchmem"
+        ],
+        "exit": 0,
+        "elapsed_seconds": 1.5630342960357666,
+        "source_unchanged": true,
+        "all_inputs": 1371,
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy",
+          "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+          "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod"
+        },
+        "log": "/srv/compactfs-xfs/disk4/cpfs-rpc-frame-auth-20261127.p15owhqb/tests/micro-2.log",
+        "log_sha256": "0c2fbc9ae44fc95396dc6a0451c8d71c103fe53ab325ae03b8ea22b0b1c5e57a"
+      }
+    ]
+  },
+  "prerequisite_failure": {
+    "old_race_log_sha256": "0e915ba819fc18ee1d33d7ca9b56e9ef38b4eee0fe525bc24ce3aaf585615ea0",
+    "type": "EADDRINUSE after closed listener reservation; original competing owner unrecorded",
+    "independent_fix": "5267369",
+    "initial_ab_and_product_preparations": "zero AB builds/timed cases and zero product builds; original root affected/full passed before race failed"
+  },
+  "product": {
+    "manifest_sha256": "aa19f16f2666aad61d730b131947619328aa0c0a9a4cf40cfd1b63f7de35e856",
+    "artifacts_rehashed": 411,
+    "results": [
+      {
+        "label": "build-pure",
+        "exit": 0,
+        "driver_log_sha256": "4d4b2247ffdda709598d0935839143312900c6f1306e750e546432f20320c86d",
+        "elapsed_seconds": 1.3660085201263428,
+        "source_unchanged": true,
+        "result_sha256": "d5d7e4b04d3168b90329e8f3c74198287c1ebbb41fcb4dc50d092edd6f8968a5"
+      },
+      {
+        "label": "build-race",
+        "exit": 0,
+        "driver_log_sha256": "fca84d535f5561cf9f6b47dab6f330b18d5301a90158e064a12389122a4a876c",
+        "elapsed_seconds": 8.259889602661133,
+        "source_unchanged": true,
+        "result_sha256": "7a545c6318f149c81a6d905fb869563f704395c425980f51b53014134169506a"
+      },
+      {
+        "label": "weighted-normal",
+        "exit": 0,
+        "driver_log_sha256": "4e7ec910763670cebc0667b190a0ec14a01a1ee60c52f911e353e72fc736e9cd",
+        "elapsed_seconds": 13.963364124298096,
+        "cleanup_ok": true,
+        "source_unchanged": true,
+        "all_product_reports_success": true,
+        "result_sha256": "03ce8b9497beb85c421e135fa9af74e10021f7cdcc540a674ae6a05065d11478"
+      },
+      {
+        "label": "weighted-race",
+        "exit": 0,
+        "driver_log_sha256": "f60c284d28dcc3332aa7a001884a7c0305b98c13ed5a5c869be21454769d888c",
+        "elapsed_seconds": 39.13654851913452,
+        "cleanup_ok": true,
+        "source_unchanged": true,
+        "all_product_reports_success": true,
+        "result_sha256": "73c7e1aefec142413637c7798e579f3d3501b0f1a3c73c443052a32331138dd9"
+      },
+      {
+        "label": "hashicorp-normal",
+        "exit": 0,
+        "driver_log_sha256": "33095a2342767dbe9728e42a90665ad95038790c78c3990d647fc1e70738803b",
+        "elapsed_seconds": 16.849206686019897,
+        "cleanup_ok": true,
+        "source_unchanged": true,
+        "target_test_passed": true,
+        "result_sha256": "7515bd83165aaebd0ff76e9d7ced81a2d16335f9d18bf7b2e6af70f76c88fb89"
+      },
+      {
+        "label": "hashicorp-race",
+        "exit": 0,
+        "driver_log_sha256": "c21818065638cd9308f94a379fe7724846a5c92c4f9db5fcb3ef17d8e8fceaba",
+        "elapsed_seconds": 25.86306858062744,
+        "cleanup_ok": true,
+        "source_unchanged": true,
+        "target_test_passed": true,
+        "result_sha256": "380f0a1692607b3ed838efc99c326b1a0e18525bddbbc8a361d31e045ffbd361"
+      }
+    ],
+    "pure_ELF_sha256": "bf296e129325ad0537aad31fcb515cfe270e2100a0ab9d6c0537b1f5d1294903",
+    "race_ELF_sha256": "8ab7d8d2df7e3e2e7978f45e6ad1b67429795759dc56b1428106dbeaa5f4a247",
+    "final_cleanup_empty": true
+  },
+  "ab": {
+    "plan_sha256": "8c1bbb646af95042034b4dadcac2581d544cbf67492a6df6a7934b29a9bc7f53",
+    "audit_sha256": "d61b80ebb6c2c4fe7be1b1a113b9910c5432a2bc593cb8a2723799faf3488cdb",
+    "audit_status": "PASS",
+    "checks": 1540,
+    "artifacts_rehashed": 928,
+    "case_order": [
+      "base1",
+      "candidate1",
+      "base2",
+      "candidate2",
+      "base3",
+      "candidate3"
+    ],
+    "totals": {
+      "all_stage_records": 9984,
+      "complete_write_readbacks": 156,
+      "final_physical_rf3_files": 28800,
+      "measured_operations": 4800,
+      "setup_only_operations": 5184
+    },
+    "comparison": {
+      "c1": {
+        "base": {
+          "global_measurement_seconds": 3.932877543,
+          "ops_per_second": 101.707,
+          "p50_us": 9592,
+          "p95_us": 10802,
+          "p99_us": 11692,
+          "samples": [
+            {
+              "global_measurement_seconds": 3.935535392,
+              "ops_per_second": 101.638,
+              "p50_us": 9592,
+              "p95_us": 10590,
+              "p99_us": 11463,
+              "wall_seconds": 3.968155
+            },
+            {
+              "global_measurement_seconds": 3.932877543,
+              "ops_per_second": 101.707,
+              "p50_us": 9592,
+              "p95_us": 10802,
+              "p99_us": 11692,
+              "wall_seconds": 3.968179
+            },
+            {
+              "global_measurement_seconds": 3.841069456,
+              "ops_per_second": 104.138,
+              "p50_us": 9219,
+              "p95_us": 11018,
+              "p99_us": 11926,
+              "wall_seconds": 3.868401
+            }
+          ],
+          "wall_seconds": 3.968155
+        },
+        "candidate": {
+          "global_measurement_seconds": 3.852100079,
+          "ops_per_second": 103.839,
+          "p50_us": 9404,
+          "p95_us": 10802,
+          "p99_us": 11463,
+          "samples": [
+            {
+              "global_measurement_seconds": 3.902369802,
+              "ops_per_second": 102.502,
+              "p50_us": 9404,
+              "p95_us": 11463,
+              "p99_us": 13699,
+              "wall_seconds": 3.918649
+            },
+            {
+              "global_measurement_seconds": 3.852100079,
+              "ops_per_second": 103.839,
+              "p50_us": 9404,
+              "p95_us": 10802,
+              "p99_us": 11238,
+              "wall_seconds": 3.868349
+            },
+            {
+              "global_measurement_seconds": 3.829817994,
+              "ops_per_second": 104.444,
+              "p50_us": 9219,
+              "p95_us": 10590,
+              "p99_us": 11463,
+              "wall_seconds": 3.868483
+            }
+          ],
+          "wall_seconds": 3.868483
+        },
+        "median_rate_change_percent": 2.096217566145886
+      },
+      "c8": {
+        "base": {
+          "global_measurement_seconds": 3.053095827,
+          "ops_per_second": 131.015,
+          "p50_us": 53715,
+          "p95_us": 70876,
+          "p99_us": 79818,
+          "samples": [
+            {
+              "global_measurement_seconds": 3.07182846,
+              "ops_per_second": 130.216,
+              "p50_us": 54790,
+              "p95_us": 69486,
+              "p99_us": 75214,
+              "wall_seconds": 3.117737
+            },
+            {
+              "global_measurement_seconds": 3.053095827,
+              "ops_per_second": 131.015,
+              "p50_us": 53715,
+              "p95_us": 70876,
+              "p99_us": 79818,
+              "wall_seconds": 3.080927
+            },
+            {
+              "global_measurement_seconds": 3.015561039,
+              "ops_per_second": 132.645,
+              "p50_us": 52662,
+              "p95_us": 70876,
+              "p99_us": 79818,
+              "wall_seconds": 3.020819
+            }
+          ],
+          "wall_seconds": 3.080927
+        },
+        "candidate": {
+          "global_measurement_seconds": 3.106044454,
+          "ops_per_second": 128.781,
+          "p50_us": 55885,
+          "p95_us": 70876,
+          "p99_us": 79818,
+          "samples": [
+            {
+              "global_measurement_seconds": 3.160626756,
+              "ops_per_second": 126.557,
+              "p50_us": 55885,
+              "p95_us": 70876,
+              "p99_us": 79818,
+              "wall_seconds": 3.180808
+            },
+            {
+              "global_measurement_seconds": 3.106044454,
+              "ops_per_second": 128.781,
+              "p50_us": 55885,
+              "p95_us": 69486,
+              "p99_us": 73739,
+              "wall_seconds": 3.131033
+            },
+            {
+              "global_measurement_seconds": 3.063364284,
+              "ops_per_second": 130.575,
+              "p50_us": 53715,
+              "p95_us": 73739,
+              "p99_us": 84703,
+              "wall_seconds": 3.067899
+            }
+          ],
+          "wall_seconds": 3.131033
+        },
+        "median_rate_change_percent": -1.7051482654657724
+      }
+    },
+    "limitations": [
+      "Same shared host loopback, page cache retained, three samples per variant; diagnostic observations do not establish stable production gains, formal old/current, cross-host or power-loss qualification.",
+      "Rates use union of actual worker timed intervals; total case startup/build/cleanup wall is never the throughput denominator. Rounded wall/rate consistency uses intersecting 6-decimal/3-decimal intervals; histogram percentiles are bucket upper bounds.",
+      "SDK source and ELF bound per variant; common original SDK build flags are reconstructed from bound producer source, not an independent subprocess transcript.",
+      "Worker write checksums independently match deterministic generated payload across all operations; 156 full readbacks remain the bound helper verified counters and error checks, not a new per-operation receipt proof.",
+      "RF3 producer performs per-measured-write-stage new-path set and byte comparison, but checkpoint records retain label/count/method only; independent reread verifies final 1600 paths per Data backend and all common bytes, not historical per-stage path lists, per-success mapping coverage or API receipt durability. Raw RF3 status and false coverage/receipt flags are retained.",
+      "Physical object peaks are checkpoint samples and distinct from logical records; host network counters include unrelated traffic.",
+      "The candidate changes only loop-local per-connection-direction HMAC and bounded scratch, retaining per-frame authentication, identity, sequence and expiry checks. End-to-end write observations do not isolate MAC CPU costs or change Sync/quorum/RF3 confirmation scope."
+    ],
+    "binding_before_sha256": "e05f9c3c8251ef5e1424fdefb8996ad7c9b3622257427e35f18f8ca19b3c6a94",
+    "binding_after_sha256": "fc041943cbb8483480fe94c9e3660ae52a868a462e23d68a33bb3408e3c24318",
+    "actual_imported_producer_sha256": "2130215d34a1a9be85f36530f5881ba2034190284313e36c7e230e32ea6c1221",
+    "candidate_production_and_ELF_equal_product": true,
+    "source_input_counts": {
+      "base": 1370,
+      "candidate": 1371,
+      "product_and_main": 1373
+    },
+    "candidate_omitted_new_test_files": 2
+  },
+  "micro_final": {
+    "scope": "warmed fixed1000x percase local microbenchmark, constructor/warmup excluded; default test GOMAXPROCS96; no E2E/stable CPU gain claim",
+    "rows": [
+      {
+        "payload_bytes": 512,
+        "method": "baseline-sign",
+        "iterations": 1000,
+        "ns_per_op": 1854.0,
+        "bytes_per_op": 1552,
+        "allocs_per_op": 10
+      },
+      {
+        "payload_bytes": 512,
+        "method": "reuse-sign",
+        "iterations": 1000,
+        "ns_per_op": 1212.0,
+        "bytes_per_op": 64,
+        "allocs_per_op": 1
+      },
+      {
+        "payload_bytes": 512,
+        "method": "baseline-verify",
+        "iterations": 1000,
+        "ns_per_op": 1809.0,
+        "bytes_per_op": 1456,
+        "allocs_per_op": 9
+      },
+      {
+        "payload_bytes": 512,
+        "method": "reuse-verify",
+        "iterations": 1000,
+        "ns_per_op": 1160.0,
+        "bytes_per_op": 0,
+        "allocs_per_op": 0
+      },
+      {
+        "payload_bytes": 65536,
+        "method": "baseline-sign",
+        "iterations": 1000,
+        "ns_per_op": 73573.0,
+        "bytes_per_op": 74384,
+        "allocs_per_op": 10
+      },
+      {
+        "payload_bytes": 65536,
+        "method": "reuse-sign",
+        "iterations": 1000,
+        "ns_per_op": 58298.0,
+        "bytes_per_op": 248,
+        "allocs_per_op": 12
+      },
+      {
+        "payload_bytes": 65536,
+        "method": "baseline-verify",
+        "iterations": 1000,
+        "ns_per_op": 73889.0,
+        "bytes_per_op": 74288,
+        "allocs_per_op": 9
+      },
+      {
+        "payload_bytes": 65536,
+        "method": "reuse-verify",
+        "iterations": 1000,
+        "ns_per_op": 58630.0,
+        "bytes_per_op": 184,
+        "allocs_per_op": 11
+      },
+      {
+        "payload_bytes": 262144,
+        "method": "baseline-sign",
+        "iterations": 1000,
+        "ns_per_op": 230271.0,
+        "bytes_per_op": 1008,
+        "allocs_per_op": 39
+      },
+      {
+        "payload_bytes": 262144,
+        "method": "reuse-sign",
+        "iterations": 1000,
+        "ns_per_op": 230649.0,
+        "bytes_per_op": 248,
+        "allocs_per_op": 12
+      },
+      {
+        "payload_bytes": 262144,
+        "method": "baseline-verify",
+        "iterations": 1000,
+        "ns_per_op": 230855.0,
+        "bytes_per_op": 912,
+        "allocs_per_op": 38
+      },
+      {
+        "payload_bytes": 262144,
+        "method": "reuse-verify",
+        "iterations": 1000,
+        "ns_per_op": 229413.0,
+        "bytes_per_op": 184,
+        "allocs_per_op": 11
+      }
+    ],
+    "operations": 12000,
+    "log_sha256": "c1ad72ed7d60b957b43a26511f703315db3724b7ada9a50c949652b2e48e2d84"
+  },
+  "baseline_diagnostics": {
+    "index_sha256": "1aea9ab0d1dc90a66e0e5cc917b24a76972448de52a9c96cf02f2f6f0d65eb00",
+    "artifacts_rehashed": 69,
+    "CPU_allocation_goroutine_captures": 12,
+    "strict_contained": 9,
+    "maximum_initial_preamble_ns": 6277539,
+    "all_finished_within_write_window": true,
+    "strict_profile_status": "INCOMPLETE; diagnostic with disclosed millisecond preamble",
+    "trace_completed_fsync_fdatasync": 22988,
+    "trace_sum_observed_seconds": 0.992835,
+    "trace_status": "valid_perturbed_diagnostic_with_submillisecond_initial_preamble; strict_containment_incomplete",
+    "limitations": "pprof allocation delta is traffic with GC visibility lag, not live memory/leak; ptrace perturbs, per-thread syscall duration may overlap; no captured-interval completed-op counter or per-op SDK stage timings"
+  },
+  "root_checker_initial_failure": {
+    "exit": 1,
+    "script_sha256": "4b9a5c38a364740135d6748a0aaa40f761a3084b363f186a61dd4409fe1007b8",
+    "error": "root supplemental checker expected lowercase pass; frozen independent auditor producer explicitly emits uppercase PASS",
+    "failed_before_artifact_rehash": true,
+    "independent_audit_changed": false,
+    "product_or_workload_failure": false
+  },
+  "open": [
+    "formal current-HEAD old/current and write performance gap",
+    "namespace direct.begin/publish_commit serialization and remaining direct/session generation gates",
+    "true group commit preserving acknowledged durability",
+    "global dirty/staging/history retirement",
+    "complete production migration rollout",
+    "RAID/EC online faults and writes during rebuild",
+    "cross-physical-host and physical power loss"
+  ],
+  "publication_scope_correction_sha256": "c4c26f8761b8399548fa1929a973ab30d2c98916ddb775804ea30314736a5c94"
+}

@@ -12,6 +12,8 @@
 
 # cluster：集群基础协议与组件目录
 
+2026-11-27 RPC steady-state 的 `frameAuthenticator` 由每个连接方向的读/写循环独占，复用 HMAC 与按完整 MAC 输入长度限制在 64 KiB 内的 scratch；大输入流式认证，不保留大型 buffer。握手及原 `frameMAC/signFrame/validFrame` 保留，全部 wire 字段、每帧 MAC/seq/身份/到期/deadline/资源检查不变。签名字符串独立持有，reader/writer 不共享 keyed state，无全局 pool/凭据 cache；循环退出后释放对象引用，不宣称密钥内存清零。新 oracle/真实 WebSocket 测试验证跨帧复用与并发、坏签名拒绝、取消/关闭/连接内到期；完整root/实际weighted及Hashi普通/race与1540项审计通过。512B签名/验签1/0分配，但三对c1 +2.10%、c8 −1.71%，无整体收益，见[报告](../../docs/rpc-frame-authenticator-20261127.md)。
+
 2026-11-26 新增可选 `BatchIssuer`：输入是有序、独立批准的精确 grants，成功时逐项同序返回 credentials，失败不得返回部分凭据。它不合并 target/object/upload/attempt scope，也不增加 wire protocol；Meta 将 RF3 三副本签票放进一次 fresh Authority ViewBarrier。详见 [Meta RF3 grant batch](../../docs/meta-rf3-grant-batch-20261126.md)。
 
 继承[存储层约定](../AGENTS.md)和[根约定](../../AGENTS.md)。

@@ -1,3 +1,5 @@
+2026-11-27 [RPC per-loop HMAC](../docs/rpc-frame-authenticator-20261127.md)减少小帧签名/验签到1/0次分配，wire与所有确认不变；完整root/真实weighted及Hashi产品/race与独立1540检查通过，三对写c1 +2.10%、c8 −1.71%，无整体收益。
+
 2026-11-27 [HashiCorp listener handoff](../docs/hashicorp-listener-handoff-20261127.md)修复真实进程测试端口 close/rebind 空窗；本地可选 listener factory 保留完整认证、默认监听和共识/Sync/RF3边界，无吞吐结论。
 
 2026-11-27 [同 RPC post-commit quorum proof](../docs/postcommit-quorum-proof-20261127.md)已接 core/meta/replica/Authority：合格 exact cut 最多省一次读 quorum，真实 Sync 保留。完整 root/产品/race 与独立1024项审计通过，四 case c1 −1.85%、c8 +3.78%，不称整体吞吐改善。

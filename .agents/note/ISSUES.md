@@ -1,3 +1,5 @@
+2026-11-27 RPC per-loop HMAC只有低分配确定收益，三对真实写c1 +2.10%、c8 −1.71%无整体/稳定吞吐结论；Q/T profile12项9strict contained、c8前导最大6.278ms和trace首调用早0.295ms，严格窗口INCOMPLETE。ReadInode是bbolt页解析，实际body256B不补齐1MiB；未证正常路径O(total files)扫描或固定heartbeat等待。现存direct fallback持s.mu→f.mu跨Acquire/Publish/Commit/Sync使同namespace c8串行，尚无wall占比，不足以解释全部c1旧新差距；下一步先拆begin且保留provisional ownership/quiesce/persistLease，proof不放宽。主要性能/真正groupcommit/全局dirty/完整rollout/在线RAID/物理资格继续open。
+
 2026-11-27 RPC优化验证因原 HashiCorp 三进程 fixture 预选端口后 close→child bind 空窗失败，原占用者未观测。独立 retained-listener/FD handoff 修复不降低 mTLS 或 quorum，但父 backlog 跨kill仍存在，不能将其称 TCP endpoint 死亡测试。RPC实现仅有局部低分配证据、AB0build/0timed；正式性能差距与 group commit/全局退役/rollout/RAID在线/跨机掉电仍 open，完整门禁见 docs/hashicorp-listener-handoff-20261127.json。
 
 2026-11-27 性能仍未闭合：同RPC proof机械减少至多一次读quorum，但真实四case c1 −1.85%、c8 +3.78%，只有2样本/variant，不证明整体或稳定收益/生产命中率。原Hashi race file.sync EOF仍缺唯一归因（独立5027580已修已证dispatch机制）；History全部原路。stage RF3只保留producer计数/方法，最终19200对象独立复核不能升格perACK/mapping coverage。根完整/实际weighted和Hashi普通及race通过只关闭本步范围；下一步热写profile、正式性能差距与其他全局/物理验收保持open。

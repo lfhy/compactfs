@@ -1,3 +1,5 @@
+2026-11-27 地图区分per-loop HMAC私有所有权与RPC wire/分布式确认；scratch按完整输入限制64KiB、签名独立、无全局credential cache。三对小矩阵无整体收益，根/产品/1540项审计不提升跨机/掉电/正式性能资格，见[记录](../docs/rpc-frame-authenticator-20261127.md)。
+
 2026-11-27 地图区分 SecureTransport.Listen 本地工厂与 wire/共识接口，记录 FD 所有权、nil 默认、完整认证及父 backlog 跨 child 退出的限制。见[记录](../docs/hashicorp-listener-handoff-20261127.md)。
 
 2026-11-27 地图记录同 external Update→Sync 的 weighted一次 proof、本地可选API、实际native Sync与finish撤销，History/Hashi/changed cut回退和无整体性能收益；源码计数与运行时hit ratio分开，见[报告](../docs/postcommit-quorum-proof-20261127.md)。

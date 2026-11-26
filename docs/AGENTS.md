@@ -1,3 +1,5 @@
+2026-11-27 [RPC loop HMAC](rpc-frame-authenticator-20261127.md)保留65536B streaming allocation次数增加、c8中位观察下降、原EADDRINUSE独立526修复和根补核PASS大小写错误。Q/T profile/trace严格窗口INCOMPLETE、分配traffic/ptrace限制与正式性能差距不可写成已闭合。
+
 2026-11-27 [listener handoff](hashicorp-listener-handoff-20261127.md)须保留原 race EADDRINUSE 与确定性原 net.Listen 负控，区分未记录的原占用者、修复后的端口所有权和父 backlog 行为；不得把此测试修复称性能提升或跨机/掉电资格。
 
 2026-11-27 [post-commit proof](postcommit-quorum-proof-20261127.md)报告须保留 focused fixture/History 失败、原 Hashi race EOF 与独立5027580修复、AB v1/v2零计时准备和v3实际producer绑定；1024检查/624 AB artifacts不代表整体提速，c1观察回退。历史stage RF3列表缺失，不能补写perACK/mapping coverage。

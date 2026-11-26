@@ -1,3 +1,5 @@
+2026-11-27 [RPC loop HMAC](rpc-frame-authenticator-20261127.md)仅改善稳态分配，无新公开接口/格式，原认证及quorum/Sync/RF3保持；完整门禁与实际产品普通/race、1540检查通过。三对写4800成功0失败，c1 +2.10%、c8 −1.71%，主要性能差距/真正groupcommit/全局退役/完整rollout/在线RAID与物理资格未完成。
+
 2026-11-27 [HashiCorp listener handoff](hashicorp-listener-handoff-20261127.md)关闭一项真实进程测试端口 close/rebind 竞态，新增本地可选工厂不改变认证/共识/持久边界。原 race 失败保留且原占用者未记录；性能优化另行验证，正式性能差距与跨机/掉电/完整 rollout 保持未完成。
 
 2026-11-27 [post-commit quorum proof](postcommit-quorum-proof-20261127.md)在同external mapping操作复用成功weighted proposal的线性化点，最多省一次读quorum而保留native Sync/错误；History/Hashi/不符cut原路。完整root/实际三Meta三RF3产品普通及race通过，AB3200写0失败、独立1024检查，但c1 −1.85%、c8 +3.78%，未解决整体性能差距，也不关闭正式当前HEAD对比、全局退役、完整rollout、在线RAID故障写、跨物理机/掉电。

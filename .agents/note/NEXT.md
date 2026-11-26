@@ -1,3 +1,5 @@
+2026-11-27 下一步独立拆files direct.begin的namespace状态锁长路径：先短锁准入/pending ownership/MaxPlans permit/mutation pin，再锁外snapshot+持久Acquire/plan/grants，禁止f.mu→s.mu逆序；释放f.mu后按s.mu→f.mu.TryLock重获并复核session/epoch/handle/lease/期限/取消，空窗由provisional ownership阻断同inode冲突。新增真实阻塞/迟到Acquire/sessionclose/quiesce/取消资源回归，旧路由负控；不要一次混入publish_commit/append或放宽exact-cut proof。RPC已通过但三对无整体收益；正式差距/真正groupcommit/全局退役/rollout/RAID在线/跨机掉电仍open。
+
 2026-11-27 listener handoff 独立提交后恢复 RPC 五文件（parked-main-v1），保持新指南内容，并把 root/产品/AB双方都重绑新基线；旧 R/main-v1 race EADDRINUSE 和0build/0timed product/AB准备保留。继续预声明3对×400×c1/c8真实写，全部实际 Sync/RF3/来源与独立审计通过后才报观察；主要吞吐差距/真正 group commit/全局退役/完整 rollout/在线RAID/跨机掉电仍待做。
 
 2026-11-27 proof本步单独commit后，继续真实性能诊断和修复：现有profile wrapper默认readiness抓heap/alloc/goroutine且stock smoke是64KiB，不能冒充256B热写profile；先绑定新clean HEAD/预建server+SDK，用disk4隔离同负载256B c1/c8在实际write stage抓CPU/alloc delta/等待和I/O，定位五application proposals剩余串行成本。不得靠关Sync、降低RF3/quorum或未知mutation replay提速。正式当前HEAD旧新、真正groupcommit/全局dirty owner退役/完整rollout/在线RAID故障写/跨物理机掉电仍分别open。

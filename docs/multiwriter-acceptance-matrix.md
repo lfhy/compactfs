@@ -1,3 +1,5 @@
+2026-11-27 [RPC loop HMAC](rpc-frame-authenticator-20261127.md)通过root全量/八包race/实际weighted及Hashi三Meta三RF3普通及race与首轮1540项审计，4800写0失败。小帧分配显著下降但c1 +2.10%、c8 −1.71%，不关闭正式性能/整体吞吐；诊断profile/trace严格包含仍INCOMPLETE，其他跨机/掉电/rollout/RAID/全局退役验收保持open。
+
 2026-11-27 [HashiCorp listener handoff](hashicorp-listener-handoff-20261127.md)独立修复真实进程测试端口预选后关闭的竞态；保留原 race 失败，新增确定性负控和实际继承 FD/restart/最终释放回归。测试修复不增加性能、跨机、掉电或生产 rollout 资格。
 
 2026-11-27 [同RPC quorum proof](postcommit-quorum-proof-20261127.md)通过root全量、真实weighted/Hashi三Meta三RF3普通与实际race、独立1024项AB审计；原native Sync/第三失败保持。四case c1 −1.85%、c8 +3.78%，不关闭整体/正式性能；最多省一次读quorum的源码/确定性证据不替代生产hit ratio、跨机/掉电或完整rollout。

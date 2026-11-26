@@ -1,3 +1,5 @@
+2026-11-27 RPC最终对照基线5267369，disk4 p15owhqb/ab-v2三对fresh3Meta1/1/1(priority100/80/60)+单Auth1/100+3RF3Data+Gateway，400c1再400c8/256Braw/最大1MiBchunk/逐Sync(true)。GOMAXPROCS2/GOGC200/CGO0/GOWORKoff，未清缓存、保留宿主负载且worker窗口无其他taskGo/test/product。micro为默认GOMAXPROCS96，产品race实际CGO1；范围见[报告](rpc-frame-authenticator-20261127.md)。
+
 2026-11-27 listener handoff 使用 disk4 隔离根 o32sqzun/短 TMPDIR，normal CGO0、race CGO1、GOWORKoff；父 socket 在 child SIGKILL 后仍预留端口，可能排队 TCP 连接，不 Accept/TLS/Raft ACK。未触碰 /data1、未停用户服务、未跑性能计时。见[记录](hashicorp-listener-handoff-20261127.md)。
 
 2026-11-27 [post-commit proof](postcommit-quorum-proof-20261127.md)最终绑定5027580+7生产Go、主/产品1368全递归Go-module与718生产输入；disk4隔离、短TMPDIR、CGO0/race1/GOWORKoff。AB三等权Meta priority100/80/60、三RF3 Data、Auth单voter1/100、Gateway；256B raw/fixed1MiB逐次Sync(true)，c1/c8各400每侧2case，GOMAXPROCS2/GOGC200/缓存不清/用户负载保留。仅同宿主loopback诊断，产品netns不冒充跨物理机。

@@ -500,12 +500,13 @@ func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFu
 		}
 	}
 	lastSeq := uint64(1)
+	verifier := newFrameAuthenticator(identity.SecretAccessKey, "client")
 	for {
 		f, err := readFrame(ctx, conn, s.cfg.MaxMessageBytes)
 		if err != nil {
 			return
 		}
-		if f.ConnID != connID || f.ClusterID != s.cfg.ClusterID || f.NodeID != s.cfg.NodeID || f.Sequence <= lastSeq || !validFrame(identity.SecretAccessKey, "client", f) {
+		if f.ConnID != connID || f.ClusterID != s.cfg.ClusterID || f.NodeID != s.cfg.NodeID || f.Sequence <= lastSeq || !verifier.valid(f) {
 			return
 		}
 		lastSeq = f.Sequence
@@ -587,6 +588,7 @@ func rpcFailure(err error) *RPCError {
 
 func runWriter(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, out <-chan rpcFrame, max int64, timeout, ping time.Duration, secret, direction, cluster, node, connID string, seq uint64) {
 	defer cancel()
+	signer := newFrameAuthenticator(secret, direction)
 	ticker := time.NewTicker(ping)
 	defer ticker.Stop()
 	for {
@@ -600,7 +602,7 @@ func runWriter(ctx context.Context, cancel context.CancelFunc, conn *websocket.C
 			f.NodeID = node
 			f.ConnID = connID
 			f.Sequence = seq
-			signFrame(secret, direction, &f)
+			signer.sign(&f)
 			writeCtx, stop := context.WithTimeout(ctx, timeout)
 			err := writeFrame(writeCtx, conn, max, f)
 			stop()
@@ -749,13 +751,14 @@ func (c *RPCClient) fail(err error) {
 }
 func (c *RPCClient) readLoop() {
 	lastSeq := uint64(1)
+	verifier := newFrameAuthenticator(c.cfg.SecretAccessKey, "server")
 	for {
 		f, err := readFrame(c.ctx, c.conn, c.cfg.MaxMessageBytes)
 		if err != nil {
 			c.fail(fmt.Errorf("RPC transport: %w", err))
 			return
 		}
-		if f.Type != "response" || f.ConnID != c.connID || f.ClusterID != c.cfg.ClusterID || f.NodeID != c.nodeID || f.Sequence <= lastSeq || !validFrame(c.cfg.SecretAccessKey, "server", f) {
+		if f.Type != "response" || f.ConnID != c.connID || f.ClusterID != c.cfg.ClusterID || f.NodeID != c.nodeID || f.Sequence <= lastSeq || !verifier.valid(f) {
 			c.fail(Error(CodeUnauthenticated, "invalid RPC response"))
 			return
 		}

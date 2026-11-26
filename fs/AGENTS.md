@@ -1,3 +1,5 @@
+2026-11-27 RPC稳态HMAC由读写循环分别拥有，三种export经原core/files链可达，无新option/CLI/TOML/卷格式；确认边界不变。micro低分配与三对真实写无整体收益分开记录，见[证据](../docs/rpc-frame-authenticator-20261127.md)。
+
 2026-11-27 Authority Linux 进程 fixture 持有父 listener 并经 FD 交接/重启，native Sync 与各 export 接线不变；这只是测试端口所有权修复，不构成性能、跨机或掉电资格。见[记录](../docs/hashicorp-listener-handoff-20261127.md)。
 
 2026-11-27 external mapping 经 meta.PostCommitSyncer/Scope→replica→Authority 使用同操作一次 proof，core 立即 defer finish；普通 FUSE/Afero/NBD、History 与不支持引擎保持原 Sync。无配置/卷格式变化，见[实现与实测](../docs/postcommit-quorum-proof-20261127.md)。
