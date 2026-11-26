@@ -401,6 +401,56 @@ func TestRollbackAuthorityMigrationRetainsDestinationAndSource(t *testing.T) {
 	}
 }
 
+func TestValidateQuarantinedAuthorityMigrationBindsDestinationBytes(t *testing.T) {
+	source, _, _ := newMigrationFixture(t)
+	manifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 24, 6, 7, 8, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(t.TempDir(), "authority-destination")
+	if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); err != nil {
+		t.Fatal(err)
+	}
+	quarantine := filepath.Join(t.TempDir(), "authority-quarantine")
+	if _, err := RollbackAuthorityMigration(destination, quarantine); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ValidateQuarantinedAuthorityMigration(quarantine)
+	if err != nil {
+		t.Fatalf("validate intact quarantine: %v", err)
+	}
+	if !sameMigrationIdentity(got, manifest) {
+		t.Fatalf("quarantined manifest=%+v want=%+v", got, manifest)
+	}
+	// A directory that still has the manifest but lost the migration stamp is
+	// not evidence that the prepared destination was preserved.
+	db, err := bolt.Open(filepath.Join(quarantine, authorityDatabaseFileName), 0600, &bolt.Options{Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	updateErr := db.Update(func(tx *bolt.Tx) error {
+		return tx.DeleteBucket([]byte(migrationStampBucket))
+	})
+	err = errors.Join(updateErr, db.Sync(), db.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ValidateQuarantinedAuthorityMigration(quarantine); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("unstamped quarantine err=%v", err)
+	}
+}
+
+func TestValidateQuarantinedAuthorityMigrationRequiresManifestAndDirectory(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "absent")
+	if _, err := ValidateQuarantinedAuthorityMigration(missing); err == nil {
+		t.Fatal("missing quarantine directory was accepted")
+	}
+	empty := t.TempDir()
+	if _, err := ValidateQuarantinedAuthorityMigration(empty); !errors.Is(err, ErrMigrationRequired) {
+		t.Fatalf("empty quarantine directory err=%v", err)
+	}
+}
+
 func TestAuthorityMigrationRejectsUnstableSourceCut(t *testing.T) {
 	t.Run("plan rejects pending tail", func(t *testing.T) {
 		source, paired, _ := newMigrationFixture(t)

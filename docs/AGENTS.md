@@ -1,3 +1,5 @@
+2026-11-26 Added rollout quarantine resume (docs/migration-rollout-quarantine-resume-20261126.md): interrupted rollback_in_progress can resume after either destination was renamed into quarantine; absent Authority requires canonical engine marker/stable cut/stamp validation, native requires matching ID plus size/mode/SHA-256 reverify. No cross-directory atomicity, operator drain/fence, cross-host or power-loss evidence.
+
 2026-11-26 Added [current `8bddbdf` Meta/Auth HashiCorp netns gate](meta-auth-hashicorp-netns-8bddbdf.md): normal/race reruns pass on disk4 with owned cleanup; scope remains same-host Linux network evidence only.
 
 2026-11-26 `953e70b` 在 disk4 隔离 TMPDIR 复跑 rollout coordinator 外部 argv 与 Auth fence binding 回归（cmd/cluster 0.086s、cmd/server 0.012s）；证据仍限同宿主 helper/本地 HTTP，不升级为跨机、掉电或生产切换。详见 [binding rerun](migration-rollout-binding-run-20261126.md)。

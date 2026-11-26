@@ -1,3 +1,5 @@
+2026-11-26 下一步把 rollout quarantine resume 接到真实 operator stop/fence 的完整演练：在隔离目录先让 Meta/Auth 真实 quiesce、再产生 native drain evidence，然后崩溃重试；当前修复只覆盖本机 durable 状态与 fixture 进程。随后继续 HashiCorp 生产 Meta/Auth engine 切换、HashiCorp paused writer/FenceAll/ESTALE 与跨物理机网络。
+
 2026-11-26 Next performance: Placement 单屏障已通过 focused normal/race，端到端无收益；下一步以真实 trace/命令计数定位 Authority 与 weighted Raft 的逐操作持久事务，优先做不改变 quorum + durable-before-ACK 的 bounded group commit。当前 `writer-lease`、`placement`、`namespace` 每个逻辑小写仍至少各有一次 Authority command。
 
 2026-11-26 下一步继续真实 Meta/Auth/native operator stop/fence/start/confirm/rollback；native drain producer、HashiCorp paused writer/FenceAll/ESTALE、跨物理机网络、掉电和生产默认 engine 仍未闭合。

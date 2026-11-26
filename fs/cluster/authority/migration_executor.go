@@ -219,6 +219,38 @@ func ValidatePreparedAuthorityMigration(sourceDirectory, destinationDirectory st
 	return manifest, nil
 }
 
+// ValidateQuarantinedAuthorityMigration rechecks a prepared destination that
+// has already been renamed into a quarantine directory. It deliberately does
+// not read the source directory: after a completed rollback an operator may
+// restart the source engine and advance its cut, which must not invalidate the
+// preserved quarantined bytes. The check still binds the local engine marker,
+// published manifest, stable database cut and migration stamp to each other so
+// that a missing destination can only be reported as rolled back when its
+// destination bytes survived the rename.
+func ValidateQuarantinedAuthorityMigration(quarantineDirectory string) (AuthorityMigrationManifest, error) {
+	var empty AuthorityMigrationManifest
+	quarantineDirectory, err := filepath.Abs(quarantineDirectory)
+	if err != nil {
+		return empty, err
+	}
+	release, err := lockAuthorityEngineDirectory(quarantineDirectory)
+	if err != nil {
+		return empty, err
+	}
+	defer release()
+	manifest, exists, err := readAuthorityMigration(quarantineDirectory)
+	if err != nil {
+		return empty, err
+	}
+	if !exists {
+		return empty, fmt.Errorf("%w: quarantined destination has no migration manifest", ErrMigrationRequired)
+	}
+	if err := validateMigrationDestination(quarantineDirectory, manifest, manifest.sourceEngine(), manifest.destinationEngine()); err != nil {
+		return empty, err
+	}
+	return manifest, nil
+}
+
 func copyRegularFile(source, destination string) error {
 	info, err := os.Lstat(source)
 	if err != nil {

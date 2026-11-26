@@ -502,6 +502,347 @@ func TestMigrationRolloutStepResumesRollbackIntent(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutStepResumesAfterAuthorityQuarantine(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("state exists=%t err=%v", exists, err)
+	}
+	state.Phase = migrationRolloutPhaseRoll
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a crash after the rollback proof was accepted and the Authority
+	// destination was renamed into quarantine, but before the native quarantine
+	// and the final rolled_back state. The prepared destination is now absent.
+	if _, err := clusterauthority.RollbackAuthorityMigration(cfg.AuthorityDestinationDirectory, cfg.AuthorityQuarantineDirectory); err != nil {
+		t.Fatalf("simulate partial rollback: %v", err)
+	}
+	if _, err := os.Lstat(cfg.AuthorityDestinationDirectory); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Authority destination still present after simulated quarantine: %v", err)
+	}
+	resumed, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := resumed.Step(t.Context())
+	if err != nil || !done {
+		t.Fatalf("partial rollback resume done=%t err=%v", done, err)
+	}
+	state, _, err = readMigrationRolloutState(cfg.StatePath)
+	if err != nil || state.Phase != migrationRolloutPhaseClosed {
+		t.Fatalf("partial rollback resume phase=%q err=%v", state.Phase, err)
+	}
+	if _, err := os.Stat(cfg.NativeQuarantineDirectory); err != nil {
+		t.Fatalf("native quarantine after resume: %v", err)
+	}
+}
+
+func TestMigrationRolloutStepResumesAfterBothQuarantines(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("state exists=%t err=%v", exists, err)
+	}
+	state.Phase = migrationRolloutPhaseRoll
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a crash after both destination renames succeeded but before the
+	// final rolled_back write. A resume must verify both quarantine manifests
+	// instead of inventing work or rejecting the missing destinations.
+	if _, err := clusterauthority.RollbackAuthorityMigration(cfg.AuthorityDestinationDirectory, cfg.AuthorityQuarantineDirectory); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RollbackNativeMigration(cfg.NativeDestinationDirectory, cfg.NativeQuarantineDirectory); err != nil {
+		t.Fatal(err)
+	}
+	resumed, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := resumed.Step(t.Context())
+	if err != nil || !done {
+		t.Fatalf("completed-quarantine resume done=%t err=%v", done, err)
+	}
+	if state, _, err = readMigrationRolloutState(cfg.StatePath); err != nil || state.Phase != migrationRolloutPhaseClosed {
+		t.Fatalf("completed-quarantine resume phase=%q err=%v", state.Phase, err)
+	}
+}
+
+func TestMigrationRolloutResumeRejectsAbsentDestinationsWithoutQuarantine(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("state exists=%t err=%v", exists, err)
+	}
+	state.Phase = migrationRolloutPhaseRoll
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	// Losing the prepared destination without a corresponding quarantine is not
+	// evidence that it was rolled back. Both the Authority and the native
+	// destination checks must refuse to invent completion.
+	if err := os.RemoveAll(cfg.AuthorityDestinationDirectory); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.quarantineAuthorityDestination(state); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("absent Authority destination without quarantine err=%v", err)
+	}
+	if err := os.RemoveAll(cfg.NativeDestinationDirectory); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.quarantineNativeDestination(state); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("absent native destination without quarantine err=%v", err)
+	}
+}
+
+func TestMigrationRolloutRejectsQuarantineFromAnotherMigration(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("state exists=%t err=%v", exists, err)
+	}
+	// Move both destinations aside, then hand the coordinator a quarantine
+	// whose manifest belongs to a different migration. Matching directory
+	// names alone must not authorize completion.
+	if _, err := clusterauthority.RollbackAuthorityMigration(cfg.AuthorityDestinationDirectory, cfg.AuthorityQuarantineDirectory); err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthorityQuarantineDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest.MigrationID = "another-migration"
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg.AuthorityQuarantineDirectory, "authority-migration.json"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.quarantineAuthorityDestination(state); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("foreign Authority quarantine err=%v", err)
+	}
+}
+
+// A crash after RollbackAuthorityMigration's rename but before the terminal
+// rollout state must be resumable, but only when the quarantined destination
+// still carries the published migration stamp. The same directory shape with
+// plain source bytes is not rollback evidence.
+func TestMigrationRolloutResumeRejectsQuarantineWithoutMigrationStamp(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("state exists=%t err=%v", exists, err)
+	}
+	state.Phase = migrationRolloutPhaseRoll
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := clusterauthority.RollbackAuthorityMigration(cfg.AuthorityDestinationDirectory, cfg.AuthorityQuarantineDirectory); err != nil {
+		t.Fatal(err)
+	}
+	// Replace the quarantined database with the source copy. Its published
+	// manifest and cut are identical but it was never stamped for the target
+	// engine, so it cannot prove that the prepared destination was preserved.
+	sourceDB := filepath.Join(cfg.AuthoritySourceDirectory, "authority.db")
+	quarantineDB := filepath.Join(cfg.AuthorityQuarantineDirectory, "authority.db")
+	raw, err := os.ReadFile(sourceDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(quarantineDB, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.quarantineAuthorityDestination(state); err == nil {
+		t.Fatal("unstamped quarantined Authority destination was accepted")
+	}
+	if _, err := r.Step(t.Context()); err == nil {
+		t.Fatal("rollout advanced with an unstamped quarantined destination")
+	}
+	if got, _, err := readMigrationRolloutState(cfg.StatePath); err != nil || got.Phase != migrationRolloutPhaseRoll {
+		t.Fatalf("failed resume phase=%q err=%v", got.Phase, err)
+	}
+}
+
+// RollbackNativeMigration renames the verified destination before rewriting
+// the manifest phase. A crash in that window leaves a complete destination at
+// the quarantine path with a committed (target_installed) manifest. Resume
+// must verify the bytes and finish the interrupted phase transition.
+func TestMigrationRolloutResumeCompletesNativePhaseAfterQuarantineRename(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("state exists=%t err=%v", exists, err)
+	}
+	state.Phase = migrationRolloutPhaseRoll
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(cfg.NativeDestinationDirectory, cfg.NativeQuarantineDirectory); err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := readNativeMigrationManifest(filepath.Join(cfg.NativeQuarantineDirectory, nativeMigrationFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Phase != nativeMigrationPhaseDone {
+		t.Fatalf("simulated window phase=%q", manifest.Phase)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatalf("native rename-window resume: %v", err)
+	}
+	manifest, err = readNativeMigrationManifest(filepath.Join(cfg.NativeQuarantineDirectory, nativeMigrationFile))
+	if err != nil || manifest.Phase != nativeMigrationPhaseRoll {
+		t.Fatalf("native quarantine phase=%q err=%v", manifest.Phase, err)
+	}
+	if got, _, err := readMigrationRolloutState(cfg.StatePath); err != nil || got.Phase != migrationRolloutPhaseClosed {
+		t.Fatalf("resume phase=%q err=%v", got.Phase, err)
+	}
+}
+
+// A complete quarantine of a different, otherwise valid migration must not
+// stand in for this rollout's destination.
+func TestMigrationRolloutRejectsValidQuarantineFromAnotherMigration(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("state exists=%t err=%v", exists, err)
+	}
+	state.Phase = migrationRolloutPhaseRoll
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	foreignSource := filepath.Join(t.TempDir(), "foreign-source")
+	a, err := clusterauthority.Open(clusterauthority.Config{
+		Directory: foreignSource, ClusterID: "foreign-cluster", NodeID: "meta-z", PeerNodeID: "meta-y",
+		Incarnation: "foreign-incarnation", Epoch: 1, Role: clusterauthority.Follower,
+		Engine: clusterauthority.EnginePairedAuthority, EngineVersion: clusterauthority.EngineVersionV1,
+		Weighted: false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := clusterauthority.PlanAuthorityMigrationTo(foreignSource, clusterauthority.EngineHashiCorpRaft, time.Date(2026, 11, 25, 9, 10, 11, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifest.MigrationID == state.AuthorityMigrationID {
+		t.Fatal("fixture migrations unexpectedly share an identity")
+	}
+	if _, err := clusterauthority.ExecuteAuthorityMigration(foreignSource, cfg.AuthorityQuarantineDirectory, clusterauthority.EngineHashiCorpRaft); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(cfg.AuthorityDestinationDirectory); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.quarantineAuthorityDestination(state); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("foreign valid quarantine err=%v", err)
+	}
+}
+
+// A quarantined native destination whose bytes no longer match its manifest
+// must not be reported as rolled back.
+func TestMigrationRolloutResumeRejectsTamperedNativeQuarantine(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("state exists=%t err=%v", exists, err)
+	}
+	state.Phase = migrationRolloutPhaseRoll
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := clusterauthority.RollbackAuthorityMigration(cfg.AuthorityDestinationDirectory, cfg.AuthorityQuarantineDirectory); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RollbackNativeMigration(cfg.NativeDestinationDirectory, cfg.NativeQuarantineDirectory); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg.NativeQuarantineDirectory, "namespace.db"), []byte("tampered"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.quarantineNativeDestination(state); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("tampered native quarantine err=%v", err)
+	}
+}
+
 func TestMigrationRolloutTransfersHashiCorpTargetBeforeStartAndRollsBack(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	sourceInventory := cfg.HashiCorpTargetInventoryPath

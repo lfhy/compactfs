@@ -504,9 +504,7 @@ func (r *MigrationRollout) finishRollback(ctx context.Context, state *migrationR
 	if err := validateMigrationRollbackProof(proof, *state); err != nil {
 		return err
 	}
-	authorityManifest, err := clusterauthority.ValidatePreparedAuthorityMigration(
-		r.cfg.AuthoritySourceDirectory, r.cfg.AuthorityDestinationDirectory, state.Destination.Engine,
-	)
+	authorityManifest, err := r.rollbackAuthorityManifest(*state)
 	if err != nil {
 		return err
 	}
@@ -527,6 +525,60 @@ func (r *MigrationRollout) finishRollback(ctx context.Context, state *migrationR
 	}
 	state.Phase = migrationRolloutPhaseClosed
 	return writeMigrationRolloutState(r.cfg.StatePath, *state)
+}
+
+// rollbackAuthorityManifest binds a retried rollback to the prepared
+// destination. A crash can leave the destination already renamed into its
+// quarantine directory while the rollout state still says rollback_in_progress;
+// revalidating the now-missing destination would make that durable intent
+// permanently unresumable. When the destination is absent, the quarantined
+// destination must still pass the same canonical prepared-migration validation
+// against the persisted identity. A state where both directories are absent is
+// rejected.
+func (r *MigrationRollout) rollbackAuthorityManifest(state migrationRolloutState) (clusterauthority.AuthorityMigrationManifest, error) {
+	var empty clusterauthority.AuthorityMigrationManifest
+	destination, err := os.Lstat(r.cfg.AuthorityDestinationDirectory)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return empty, err
+	}
+	if err == nil {
+		if !destination.IsDir() {
+			return empty, fmt.Errorf("%w: Authority destination is not a directory", ErrMigrationRollout)
+		}
+		return clusterauthority.ValidatePreparedAuthorityMigration(
+			r.cfg.AuthoritySourceDirectory, r.cfg.AuthorityDestinationDirectory, state.Destination.Engine,
+		)
+	}
+	return r.validateQuarantinedAuthority(state)
+}
+
+// validateQuarantinedAuthority proves that an absent prepared Authority
+// destination was moved into quarantine by this rollout. It runs the full
+// destination validation against the quarantined directory, so a quarantined
+// manifest whose engine marker, migration stamp, or migration identity differs
+// is rejected rather than trusted because a directory exists. The durable
+// AuthorityMigrationID covers the original source cut, so the missing source
+// directory does not weaken the binding.
+func (r *MigrationRollout) validateQuarantinedAuthority(state migrationRolloutState) (clusterauthority.AuthorityMigrationManifest, error) {
+	var empty clusterauthority.AuthorityMigrationManifest
+	quarantine, err := os.Lstat(r.cfg.AuthorityQuarantineDirectory)
+	if errors.Is(err, os.ErrNotExist) {
+		return empty, fmt.Errorf("%w: Authority destination and quarantine are both absent", ErrMigrationRolloutState)
+	}
+	if err != nil {
+		return empty, err
+	}
+	if !quarantine.IsDir() {
+		return empty, fmt.Errorf("%w: Authority quarantine is not a directory", ErrMigrationRollout)
+	}
+	manifest, err := clusterauthority.ValidateQuarantinedAuthorityMigration(r.cfg.AuthorityQuarantineDirectory)
+	if err != nil {
+		return empty, err
+	}
+	if manifest.MigrationID != state.AuthorityMigrationID || manifest.Destination != state.Destination {
+		return empty, fmt.Errorf("%w: quarantined Authority identity differs", ErrMigrationRolloutState)
+	}
+	return manifest, nil
 }
 
 func (r *MigrationRollout) validateBundle() (MigrationBundle, error) {
@@ -827,6 +879,12 @@ func boundedCommandOutput(stdout, stderr *migrationBoundedOutput) string {
 
 func (r *MigrationRollout) quarantineAuthorityDestination(state migrationRolloutState) error {
 	if _, err := os.Lstat(r.cfg.AuthorityDestinationDirectory); errors.Is(err, os.ErrNotExist) {
+		// The destination is already gone. Only a completed quarantine of the
+		// same migration may account for its absence; otherwise a deleted or
+		// never-materialized destination would be reported as rolled back.
+		if _, err := r.validateQuarantinedAuthority(state); err != nil {
+			return fmt.Errorf("%w: Authority destination is absent without a valid quarantine: %v", ErrMigrationRolloutState, err)
+		}
 		return nil
 	} else if err != nil {
 		return err
@@ -855,6 +913,35 @@ func (r *MigrationRollout) quarantineAuthorityDestination(state migrationRollout
 
 func (r *MigrationRollout) quarantineNativeDestination(state migrationRolloutState) error {
 	if _, err := os.Lstat(r.cfg.NativeDestinationDirectory); errors.Is(err, os.ErrNotExist) {
+		// As with Authority, an absent destination is only complete when the
+		// matching native manifest is already quarantined for this rollout.
+		manifestPath := filepath.Join(r.cfg.NativeQuarantineDirectory, nativeMigrationFile)
+		manifest, quarantineErr := readNativeMigrationManifest(manifestPath)
+		if quarantineErr != nil {
+			return fmt.Errorf("%w: native destination is absent without a valid quarantine: %v", ErrMigrationRolloutState, quarantineErr)
+		}
+		if manifest.MigrationID != state.NativeMigrationID {
+			return fmt.Errorf("%w: quarantined native identity differs", ErrMigrationRolloutState)
+		}
+		if manifest.Phase == nativeMigrationPhaseDone {
+			// RollbackNativeMigration renames the verified destination before
+			// rewriting its phase. A crash in that window leaves the complete
+			// destination at the quarantine path with its committed manifest;
+			// verify the bytes and finish the interrupted phase transition.
+			if err := verifyNativeDestination(r.cfg.NativeQuarantineDirectory, manifest); err != nil {
+				return fmt.Errorf("%w: quarantined native destination differs: %v", ErrMigrationRolloutState, err)
+			}
+			if err := replaceNativeManifest(manifestPath, manifestWithPhase(manifest, nativeMigrationPhaseRoll)); err != nil {
+				return err
+			}
+			return nil
+		}
+		if manifest.Phase != nativeMigrationPhaseRoll {
+			return fmt.Errorf("%w: quarantined native phase %q is not rollback evidence", ErrMigrationRolloutState, manifest.Phase)
+		}
+		if err := verifyNativeDestination(r.cfg.NativeQuarantineDirectory, manifest); err != nil {
+			return fmt.Errorf("%w: quarantined native destination differs: %v", ErrMigrationRolloutState, err)
+		}
 		return nil
 	} else if err != nil {
 		return err
