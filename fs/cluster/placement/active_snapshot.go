@@ -489,7 +489,16 @@ func removeActiveSnapshot(path string, expected os.FileInfo) error {
 }
 
 func openActiveSnapshotDB(path string) (*bolt.DB, error) {
-	return bolt.Open(path, 0600, &bolt.Options{Timeout: time.Second})
+	return openPlacementIndex(path)
+}
+
+// openPlacementIndex disables bbolt's per-commit data and meta syncs. Root
+// stores always call Store.syncIndex (db.Sync) after an applied mutation, and
+// snapshot maintenance code calls db.Sync before publishing its image. Keeping
+// one explicit filesystem barrier preserves durability while avoiding the two
+// internal bbolt fdatasyncs on every committed index update.
+func openPlacementIndex(path string) (*bolt.DB, error) {
+	return bolt.Open(path, 0600, &bolt.Options{Timeout: time.Second, NoSync: true})
 }
 
 func (s *Store) restoreClosedActiveOrCause(path string, expected os.FileInfo, identity string, sequence uint64, pinned bool, cause error) error {

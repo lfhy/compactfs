@@ -151,6 +151,9 @@ func TestActiveSnapshotRebasesPinsAndPersists(t *testing.T) {
 		info.StorageIdentity != localIdentity || info.SourceStorageIdentity != fixture.expect.StorageIdentity {
 		t.Fatalf("active install info=%+v", info)
 	}
+	if !target.db.NoSync {
+		t.Fatal("active snapshot reopened with bbolt implicit sync; explicit index barrier would be duplicated")
+	}
 	if _, err := target.Stat(ctx, "old"); !errors.Is(err, backend.ErrNotFound) {
 		t.Fatalf("old active index survived replacement: %v", err)
 	}
@@ -180,6 +183,9 @@ func TestActiveSnapshotRebasesPinsAndPersists(t *testing.T) {
 	assertNoActiveSnapshotFiles(t, filepath.Dir(path))
 	reopened := fixture.top.Open(t, path)
 	defer reopened.Close()
+	if !reopened.db.NoSync {
+		t.Fatal("restart disabled the explicit placement durability barrier")
+	}
 	if got := reopened.StorageIdentity(); got != localIdentity {
 		t.Fatalf("restart identity=%q want %q", got, localIdentity)
 	}

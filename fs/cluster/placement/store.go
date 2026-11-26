@@ -312,7 +312,10 @@ func Open(cfg Config) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(cfg.Path), 0700); err != nil {
 		return nil, err
 	}
-	db, err := bolt.Open(cfg.Path, 0600, &bolt.Options{Timeout: time.Second})
+	// Every acknowledged Placement mutation ends in apply's explicit
+	// syncIndex. Keep that single durability point instead of paying bbolt's
+	// implicit data and meta fdatasyncs as well.
+	db, err := openPlacementIndex(cfg.Path)
 	if err != nil {
 		return nil, err
 	}

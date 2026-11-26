@@ -1,3 +1,5 @@
+2026-11-26 Placement 单屏障只删除本机索引冗余 fsync；真实 100 次 A/B 显示 c=8 1.266681→1.316 s 的轻微差异，不能写成吞吐收益。真实 leader trace 约 49.5 fsync/op，Authority 与 weighted Raft 各约 21.8/op，Namespace 4.7/op，Placement 仅 1.3/op；逐逻辑写仍串行执行 `writer-lease acquire`、`placement publish`、`namespace commit`、异步 `writer-lease release`。后续必须缩短这些 Authority/Raft 持久事务或安全 group commit，不能用 TTL、内存锁或关闭 Sync/副本替代。
+
 2026-11-26 rollout source cut 已绑定 canonical Authority.Source；当前 command environment 仍需保证继承的旧 `CPFS_MIGRATION_*` 不会 shadow durable state。真实 native drain producer、HashiCorp paused writer/FenceAll/ESTALE、跨物理机网络、物理掉电和生产默认 HashiCorp 切换仍未证明.
 
 2026-11-26 evidence envelope 已绑定三类 ID/kind/phase/destination；source cut binding 将进一步绑定 canonical Authority.Source。真实 native drain producer、HashiCorp paused writer/FenceAll/ESTALE、跨物理机网络、物理掉电和生产默认 HashiCorp 切换仍未证明。

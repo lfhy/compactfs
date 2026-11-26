@@ -1,3 +1,5 @@
+2026-11-26 performance：Placement 活动库/快照重开改为 `NoSync: true` + 唯一显式 `syncIndex`，只删除本机索引冗余同步；100 次 256 B 静默 A/B 为 c=1 1.615789→1.616 s、c=8 1.266681→1.316 s，无可辨识收益且 c=8 轻微回退，不宣称 PASS。真实 leader trace 仍约 49.5 fsync/op，其中 Authority 21.8、weighted Raft 21.8、Namespace 4.7、Placement 1.3；主要瓶颈是每个逻辑写串行产生多个 Authority/Raft 持久命令，不是 Placement。详见 [Placement 单屏障](../../../docs/placement-index-single-barrier-20261126.md)。
+
 2026-11-26 rollout command environment binding 已提交：外部 stop/fence/start/confirm/rollback argv 将先移除继承的 coordinator-owned `CPFS_MIGRATION_*` 重复键，再注入当前 durable phase/IDs/destination/evidence paths；新增 exactly-one 环境负控。待受影响普通/race、全仓 test/vet/build 后单独提交。
 
 2026-11-26 source-cut binding 已提交：target proof 先复用 canonical `MigrationBundle.Authority.Source` 再校验 Meta/Auth evidence；rollback 只重验 prepared Authority manifest，避免触碰 HashiCorp post-start inventory 语义。已补 wrong-source-cut 负控，待受影响普通/race、全仓 test/vet/build 后单独提交。

@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	bolt "go.etcd.io/bbolt"
 )
@@ -108,7 +107,7 @@ func rebaseSnapshotStorageIdentity(ctx context.Context, filename, source, local 
 	if source == local {
 		return nil
 	}
-	db, err := bolt.Open(filename, 0600, &bolt.Options{Timeout: time.Second})
+	db, err := openPlacementIndex(filename)
 	if err != nil {
 		return err
 	}

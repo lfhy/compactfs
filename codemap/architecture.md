@@ -67,6 +67,8 @@ RPC `frameMAC` 对小 payload 的 `cpfs-rpc-v1` 混合字符串/数字/RawMessag
 
 Placement `Publish` 在 serialized mutation 成功后直接返回已验证 `Prepared.Record` 的受保护副本，避免为相同 canonical 值重复读取本地 bbolt；该路径不改变 RF3 receipt、fencing、Sync、authority 提交或后续 Apply 语义。详见 [Publish readback hot path](../docs/placement-publish-readback-hotpath-20261126.md)。
 
+Placement 活动库与活动快照重开统一以 `NoSync: true` 打开 bbolt，只保留原有的显式 `Store.syncIndex`/`db.Sync()` 持久屏障，避免每个事务后再叠加一次同步。该改动只影响本机索引内部 syscall，不改 schema、RF3、Authority 或确认边界；100 次 256 B A/B 没有可辨识的端到端收益，不能宣称吞吐优化。详见 [Placement 单屏障](../docs/placement-index-single-barrier-20261126.md)。
+
 该 Data 变更后的 product HashiCorp netns/veth gate 也在 `6b5fe12` 复跑通过 13.766s；它只证明
 同宿主 Linux 多数派和恢复路径，不能替代跨物理机网络、掉电或生产 rollout。
 
