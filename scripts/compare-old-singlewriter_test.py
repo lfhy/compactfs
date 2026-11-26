@@ -560,7 +560,8 @@ class CurrentReportValidationTest(unittest.TestCase):
                 "gateway": {"count": 1, "region": "benchmark"},
                 "auth": {"count": 1, "independent_process": True},
                 "meta": {
-                    "count": 3, "raft_voters": 3, "voter_weights": [120, 100, 80],
+                    "count": 3, "raft_voters": 3, "voter_weights": [1, 1, 1],
+                    "election_priorities": [100, 80, 60],
                     "metadata_engine": "bbolt", "maintenance_interval": "0",
                 },
                 "data": {
@@ -607,6 +608,39 @@ class CurrentReportValidationTest(unittest.TestCase):
             with self.subTest(path=path):
                 with self.assertRaises(COMPARE.CompareError):
                     COMPARE.validate_current_plan(mutated, 1000, args)
+
+    def test_current_topology_rejects_historical_weight_misreport(self):
+        report = self.current_report()
+        report["configuration"]["meta"]["voter_weights"] = [120, 100, 80]
+        args = types.SimpleNamespace(payload_bytes=4096, append_bytes=1024)
+        with self.assertRaisesRegex(COMPARE.CompareError, r"meta\.voter_weights"):
+            COMPARE.validate_current_plan(report, 1000, args)
+
+    def test_current_topology_requires_election_priorities(self):
+        report = self.current_report()
+        del report["configuration"]["meta"]["election_priorities"]
+        args = types.SimpleNamespace(payload_bytes=4096, append_bytes=1024)
+        with self.assertRaisesRegex(COMPARE.CompareError, r"meta\.election_priorities"):
+            COMPARE.validate_current_plan(report, 1000, args)
+
+    def test_current_topology_rejects_incorrect_election_priorities(self):
+        args = types.SimpleNamespace(payload_bytes=4096, append_bytes=1024)
+        for priorities in ([120, 100, 80], [100, 80, 61], [60, 80, 100],
+                           [100, 80], [100.0, 80, 60]):
+            with self.subTest(priorities=priorities):
+                report = self.current_report()
+                report["configuration"]["meta"]["election_priorities"] = priorities
+                with self.assertRaisesRegex(COMPARE.CompareError, r"meta\.election_priorities"):
+                    COMPARE.validate_current_plan(report, 1000, args)
+
+    def test_current_topology_rejects_noninteger_voter_weights(self):
+        args = types.SimpleNamespace(payload_bytes=4096, append_bytes=1024)
+        for weights in ([True, 1, 1], [1.0, 1, 1]):
+            with self.subTest(weights=weights):
+                report = self.current_report()
+                report["configuration"]["meta"]["voter_weights"] = weights
+                with self.assertRaisesRegex(COMPARE.CompareError, r"meta\.voter_weights"):
+                    COMPARE.validate_current_plan(report, 1000, args)
 
     def test_current_artifacts_bind_report_summary_and_manifest(self):
         with tempfile.TemporaryDirectory() as temporary:

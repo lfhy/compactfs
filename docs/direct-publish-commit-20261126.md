@@ -1,3 +1,5 @@
+2026-11-26 元数据勘误：本报告保留的 current raw/summary 权重误报已逐 startup 配置核实，实际 Meta 为等权 `[1,1,1]`、优先级 `[100,80,60]`。历史数值与原件不改；先前拓扑元数据完整资格撤回，旧 verifier PASS 不证明真实配置权重，新版拒绝该误报。见[勘误与范围](benchmark-topology-reporting-20261126.md)。
+
 # Fixed raw 写入合并 publish/commit 控制 RPC
 
 本步新增可选 `VolumeInfo.PublishCommit`（JSON `publish_commit`）与

@@ -998,7 +998,8 @@ class Benchmark:
         )
         auth_cfg = json.loads((self.credentials / "auth.json").read_text())
         meta_cfg = json.loads((self.credentials / "meta-1.json").read_text())
-        if len(meta_cfg.get("consensus", {}).get("members", [])) != 3:
+        meta_members = meta_cfg.get("consensus", {}).get("members", [])
+        if len(meta_members) != 3:
             raise RuntimeError("server init did not create exactly three Meta voters")
         self.auth_port = self.port()
         auth = self.start(
@@ -1097,8 +1098,9 @@ class Benchmark:
             },
             "meta": {
                 "count": 3,
-                "raft_voters": len(meta_cfg.get("consensus", {}).get("members", [])),
-                "voter_weights": [120, 100, 80],
+                "raft_voters": sum(member["weight"] > 0 for member in meta_members),
+                "voter_weights": [member["weight"] for member in meta_members],
+                "election_priorities": [member["priority"] for member in meta_members],
                 "listen": [f"127.0.0.1:{port}" for port in self.meta_ports],
                 "metadata_engine": "bbolt",
                 "authority_directory": "independent per Meta",

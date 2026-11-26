@@ -1,3 +1,5 @@
+2026-11-26 benchmark 权重交接必须引用逐 startup 配置绑定的历史审计：14 current raw/14 summary 均误报，42 Meta 实际等权。保留旧 PASS 事实并撤回元数据完整资格，不能把修脚本/200次 smoke 当正式旧新对比重验。
+
 2026-11-26 pending 交接区分candidate稳定路径1笔本地事务、旧API/未applied前缀2笔与Authority两原事务；6656全stage记录中只有3200 measured write、3456 setup-only cleanup。raw voter_weights错误必须记录真实config hash，不能把诊断算术通过当全部元数据资格PASS。
 
 2026-11-26 generation 交接记录同一旧 RPC、仍有效的 durable lease、未 FenceAll 的实际 term/activation 前进、精确 skip-callback 负控与源码恢复；不得把入口 Gate 或前台 mapping guard 当成所有后台/关闭写回的分布式 fencing。

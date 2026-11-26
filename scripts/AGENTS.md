@@ -1,3 +1,5 @@
+2026-11-26 benchmark Meta 的 voter_weights/election_priorities 必须从实际 generated consensus.members 取得，禁止把 priority 当 weight；oldcmp 两个 consumer 严格拒绝旧误报/缺 priority，默认矩阵与 revision pins 不变。历史 raw/summary/manifest/verifier 原件保留，只在新勘误记录实际配置；见[修复与审计](../docs/benchmark-topology-reporting-20261126.md)。
+
 # scripts：构建、基准与恢复验证
 
 2026-11-26 `verify-old-singlewriter-formal_test.py` 新增回归：fixture 先声明 2×2 矩阵，再恢复 verifier 默认 3×3 全局后调用 `verify()`，确认验证器读取 report.configuration 而不是依赖预置模块状态；静态测试 61 项通过。

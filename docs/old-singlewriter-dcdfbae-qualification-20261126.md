@@ -1,3 +1,5 @@
+2026-11-26 元数据勘误：本报告保留的 current raw/summary 权重误报已逐 startup 配置核实，实际 Meta 为等权 `[1,1,1]`、优先级 `[100,80,60]`。历史数值与原件不改；先前拓扑元数据完整资格撤回，旧 verifier PASS 不证明真实配置权重，新版拒绝该误报。见[勘误与范围](benchmark-topology-reporting-20261126.md)。
+
 # 旧单 Writer / 分布式 c=1 正式对比（dcdfbae，3×2）
 
 本轮预先声明的 **3 轮 × 1k/10k** 真实同机对比通过独立严格验证器：producer exit 0，verifier

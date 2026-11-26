@@ -1,3 +1,5 @@
+2026-11-26 [基准权重修复与历史勘误](benchmark-topology-reporting-20261126.md)：14 current raw/14 summary 错误权重已与 42 Meta 配置逐项核定，实际等权/优先级100/80/60；历史拓扑元数据完整资格撤回，原数值与 PASS 原件保留但不能重追认。producer/consumers 已修、200次真实写 smoke 与完整 Go 门禁通过，仅报告正确性，不新增性能或跨机/掉电/生产切换资格。
+
 2026-11-26 pending候选基于b75bd57，disk4隔离root pc00mnfs；主树全门禁通过，711个生产输入绑定独立product/AB，三weighted Meta/三RF3 Data现有产品普通14.445s、实际race42.147s通过。AB四case真实Meta等权1/1/1、优先级100/80/60，raw硬编码weights错误保留并提示；无task-owned构建/测试与测量重叠，见[报告](weighted-pending-atomic-commit-20261126.md)。
 
 2026-11-26 generation修复所有运行数据/短TMPDIR位于disk4隔离根c8bcnd6d；主树全门禁通过，独立eb557a9+完整补丁archive的710个生产输入与主树一致，三Hashi Meta/三RF3 Data的既有产品netns普通16.027s、实际race产品+harness38.109s通过并清理自有资源。新增换代因果注入为本地single-voter真实协议，不能冒充多进程/跨机同场景；无性能测量，见[报告](meta-files-generation-20261126.md)。

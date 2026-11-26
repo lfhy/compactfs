@@ -1,3 +1,5 @@
+2026-11-26 benchmark producer/两个consumer权重错误已修，三报告族14current raw/14summary的实际42Meta等权经独立只读审计确认；历史拓扑元数据完整资格撤回，不能沿用旧verifier PASS宣称真实配置权重已验。200次新smoke只证明新报告/配置一致；旧10k约24.5倍吞吐差距仍open。不要为合批lease释放人为等下一Acquire，成功mapping后的token必须保持真实持久释放语义；后续优化仍需保留Sync/quorum/RF3与原错误不重放契约。
+
 2026-11-26 新审计确认benchmark脚本把configuration.meta.voter_weights硬编码为[120,100,80]，当前四case实际12份Meta均[1,1,1]、priorities[100,80,60]，Auth单voter1且Data无该误报；raw保留、真实config SHA绑定，脚本/历史报告权重维度待独立修复复核。pending缩至1笔本地事务与小矩阵+10.88%/+5.41%不消除约24.5倍正式差距，不是多command groupcommit。WAL crash fixture的Apply是RAM map，真实native组装由产品门禁另验；跨机/掉电/完整rollout、generic/HTTP/background/dirty retirement仍open。
 
 2026-11-26 旧Files借新Authority代际的入口/health与direct mapping prepare窗口已修复；精确skip-callback负控证明原durable Validate仍成功时旧请求会改变mapping。剩余generic metadata/兼容HTTP/background（含direct前置flush混用路径）尚未代际fence；namespaceServices.Close在Files失败后仍关Runtime且Runtime/core sync.Once可能固化首次错误，dirty/staging/history/orphan owner不能靠永久Engine.Update guard或统一关闭豁免解决。底层Hashi dispatch Ready短窗也保留。完整门禁通过不等于吞吐差距已解或跨机/掉电/完整生产迁移合格。

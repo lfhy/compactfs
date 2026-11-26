@@ -692,14 +692,20 @@ def validate_current_topology(configuration_value: Any,
             "current raw Auth generated membership count must be 1")
 
     meta = expect_object(configuration.get("meta"), "current raw configuration.meta")
-    exact_keys(meta, {"count", "raft_voters", "voter_weights", "listen",
+    exact_keys(meta, {"count", "raft_voters", "voter_weights", "election_priorities", "listen",
                       "metadata_engine", "authority_directory",
                       "maintenance_interval"},
                "current raw configuration.meta")
     require(meta.get("count") == 3, "current raw Meta count must be 3")
     require(meta.get("raft_voters") == 3, "current raw Meta Raft voter count must be 3")
-    require(meta.get("voter_weights") == [120, 100, 80],
-            "current raw Meta voter weights must be [120, 100, 80]")
+    for field, expected, label in (
+        ("voter_weights", [1, 1, 1], "voter weights"),
+        ("election_priorities", [100, 80, 60], "election priorities"),
+    ):
+        values = expect_list(meta.get(field), f"current raw Meta {label}", 3)
+        for index, value in enumerate(values):
+            expect_int(value, f"current raw Meta {label}[{index}]")
+        require(values == expected, f"current raw Meta {label} must be {expected}")
     meta_listen = expect_list(meta.get("listen"), "current raw Meta listen", 3)
     for index, (value, port) in enumerate(zip(meta_listen, ports["meta"])):
         loopback_listen(value, int(port), f"current raw Meta listen[{index}]")

@@ -1,0 +1,352 @@
+{
+  "version": 1,
+  "scope": "benchmark topology reporting correction, real smoke and retrospective metadata errata only",
+  "source_base": "73d865e",
+  "source_sha256": {
+    "scripts/benchmark-multiwriter.py": "2130215d34a1a9be85f36530f5881ba2034190284313e36c7e230e32ea6c1221",
+    "scripts/compare-old-singlewriter.py": "cca53a736da62aa5060712ad602a8db458b44a607ee82c7e27a9d04309188354",
+    "scripts/verify-old-singlewriter-formal.py": "658a58b0e9e77d7ca287a389f1bb760b27c16f5dae3f3f2bd9136403e8ea2299",
+    "scripts/compare-old-singlewriter_test.py": "b41da5bbf5ad275769f258b0df84ac9ae1b68d5ce20f6f732dbe71765516d9e4",
+    "scripts/verify-old-singlewriter-formal_test.py": "b4c11a6ac423fa9a5b6c7cae0a75724aaa5d9640148d035697322184f1050fa0"
+  },
+  "behavior": {
+    "generated_configuration_changed": false,
+    "weights_from": "generated meta-1.json consensus.members[].weight",
+    "priorities_from": "generated meta-1.json consensus.members[].priority",
+    "actual_weights": [
+      1,
+      1,
+      1
+    ],
+    "actual_priorities": [
+      100,
+      80,
+      60
+    ],
+    "consumer_policy": "strictly reject old wrong weights, absent priorities and invalid values; no automatic historical requalification",
+    "default_oldcmp_matrix_or_revision_pins_changed": false
+  },
+  "historical_audit": {
+    "path": "/srv/compactfs-xfs/disk4/cpfs-voter-metadata-audit-20261126.2r_b2ypy/retained-config-audit.json",
+    "sha256": "b84edcfa8ab98793c6cc9a9b84b5270434e598ae51d299ab18d90c60101c547a",
+    "status": "metadata_warning_confirmed",
+    "totals": {
+      "report_families": 3,
+      "affected_current_raw_reports": 14,
+      "affected_current_summary_reports": 14,
+      "active_meta_configs": 42,
+      "active_auth_configs": 14,
+      "active_data_configs": 42,
+      "active_config_files": 98,
+      "legacy_raw_reports_not_affected": 6,
+      "input_files": 151,
+      "checks": 596,
+      "errors": 0
+    },
+    "raw_summary_manifest_or_historical_verifier_results_modified": false,
+    "performance_numbers_recomputed": false,
+    "qualification": "historical PASS records remain historical facts; topology metadata completeness is withdrawn; no replacement PASS"
+  },
+  "smoke": {
+    "scope": "real same-host report/config metadata smoke; not performance qualification",
+    "status": "pass",
+    "config_bindings": [
+      {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-bench-topology-20261126.oib_n09r/cpfs-multiwriter-benchmark-0j3c9kug/credentials/meta-1.json",
+        "sha256": "7f5dc0f832466b0fb010c6c5c559e41f580f8ac3e1dfcd722082cba28de89163",
+        "bytes": 4984,
+        "role": "meta",
+        "members": [
+          {
+            "id": "meta-1",
+            "weight": 1,
+            "priority": 100
+          },
+          {
+            "id": "meta-2",
+            "weight": 1,
+            "priority": 80
+          },
+          {
+            "id": "meta-3",
+            "weight": 1,
+            "priority": 60
+          }
+        ]
+      },
+      {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-bench-topology-20261126.oib_n09r/cpfs-multiwriter-benchmark-0j3c9kug/credentials/meta-2.json",
+        "sha256": "f1cb28525d3a66f82175a3be1e521c7cfcb348d4583fe94c5a6ee106c2aafa3a",
+        "bytes": 4984,
+        "role": "meta",
+        "members": [
+          {
+            "id": "meta-1",
+            "weight": 1,
+            "priority": 100
+          },
+          {
+            "id": "meta-2",
+            "weight": 1,
+            "priority": 80
+          },
+          {
+            "id": "meta-3",
+            "weight": 1,
+            "priority": 60
+          }
+        ]
+      },
+      {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-bench-topology-20261126.oib_n09r/cpfs-multiwriter-benchmark-0j3c9kug/credentials/meta-3.json",
+        "sha256": "1d84a0853f19b811436afacf7c2ed5dca7627a1028efd1fe7955520c5a8cd472",
+        "bytes": 4984,
+        "role": "meta",
+        "members": [
+          {
+            "id": "meta-1",
+            "weight": 1,
+            "priority": 100
+          },
+          {
+            "id": "meta-2",
+            "weight": 1,
+            "priority": 80
+          },
+          {
+            "id": "meta-3",
+            "weight": 1,
+            "priority": 60
+          }
+        ]
+      },
+      {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-bench-topology-20261126.oib_n09r/cpfs-multiwriter-benchmark-0j3c9kug/credentials/auth.json",
+        "sha256": "b021d50763450e4dd52e56b55447ac0c0f6f3d6f51c13aabad6b7905f9958652",
+        "bytes": 4649,
+        "role": "auth",
+        "members": [
+          {
+            "id": "auth-a",
+            "weight": 1,
+            "priority": 100
+          }
+        ]
+      },
+      {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-bench-topology-20261126.oib_n09r/cpfs-multiwriter-benchmark-0j3c9kug/credentials/data-1.json",
+        "sha256": "83b04937921df47cb198ce86621fa9bdd9f6172f22b3bbb28cfb640d90b6ae6b",
+        "bytes": 811,
+        "role": "data",
+        "members": []
+      },
+      {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-bench-topology-20261126.oib_n09r/cpfs-multiwriter-benchmark-0j3c9kug/credentials/data-2.json",
+        "sha256": "afc571eaa824a01be91d96c2f966cb7c8b5822a78d6555bff96ad1417e4d0c01",
+        "bytes": 811,
+        "role": "data",
+        "members": []
+      },
+      {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-bench-topology-20261126.oib_n09r/cpfs-multiwriter-benchmark-0j3c9kug/credentials/data-3.json",
+        "sha256": "da77b10190522318852d8a566baa009e8698dd6cfa5182fa25a975774fa68a8d",
+        "bytes": 811,
+        "role": "data",
+        "members": []
+      }
+    ],
+    "report_meta": {
+      "authority_directory": "independent per Meta",
+      "count": 3,
+      "election_priorities": [
+        100,
+        80,
+        60
+      ],
+      "listen": [
+        "127.0.0.1:48043",
+        "127.0.0.1:36885",
+        "127.0.0.1:43051"
+      ],
+      "maintenance_interval": "0",
+      "metadata_engine": "bbolt",
+      "raft_voters": 3,
+      "voter_weights": [
+        1,
+        1,
+        1
+      ]
+    },
+    "measured_write_operations": 200,
+    "measured_write_readback_samples": 11,
+    "setup_only_operations": 264,
+    "all_stage_operations": 464,
+    "failures": 0,
+    "physical_backend_files": 1200,
+    "physical_rf3_correspondence": "final path and raw SHA only; not per-success receipts or power loss",
+    "production_inputs_equal_main_and_smoke_source": 711,
+    "producer_equal_main_and_smoke_source": true,
+    "process_observations": [
+      {
+        "name": "gateway",
+        "pid": 1814147,
+        "starttime": 192491434,
+        "same_identity_alive": false
+      },
+      {
+        "name": "auth",
+        "pid": 1814158,
+        "starttime": 192491438,
+        "same_identity_alive": false
+      },
+      {
+        "name": "meta-1",
+        "pid": 1814165,
+        "starttime": 192491597,
+        "same_identity_alive": false
+      },
+      {
+        "name": "meta-2",
+        "pid": 1814166,
+        "starttime": 192491597,
+        "same_identity_alive": false
+      },
+      {
+        "name": "meta-3",
+        "pid": 1814167,
+        "starttime": 192491597,
+        "same_identity_alive": false
+      },
+      {
+        "name": "data-1",
+        "pid": 1814171,
+        "starttime": 192491598,
+        "same_identity_alive": false
+      },
+      {
+        "name": "data-2",
+        "pid": 1814175,
+        "starttime": 192491598,
+        "same_identity_alive": false
+      },
+      {
+        "name": "data-3",
+        "pid": 1814179,
+        "starttime": 192491598,
+        "same_identity_alive": false
+      }
+    ],
+    "closed_ports": [
+      52745,
+      49905,
+      48043,
+      36885,
+      43051,
+      39367,
+      40841,
+      46593
+    ],
+    "visible_owned_exe_refs": [],
+    "visible_mount_root_refs": false
+  },
+  "smoke_audit_artifact": {
+    "path": "/srv/compactfs-xfs/disk4/cpfs-bench-topology-20261126.oib_n09r/smoke-audit.json",
+    "sha256": "0d24d0621ec864cfbf20467d28ebeb403d1082c609d0de2887a6a6b2c5c4f3bd"
+  },
+  "smoke_elapsed_including_setup_seconds": 17.28506064414978,
+  "checks": {
+    "producer-python": {
+      "label": "producer-python",
+      "command": [
+        "python3",
+        "-B",
+        "scripts/benchmark-multiwriter_test.py"
+      ],
+      "exit": 0,
+      "elapsed_seconds": 0.20770263671875,
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+    },
+    "compare-python": {
+      "label": "compare-python",
+      "command": [
+        "python3",
+        "-B",
+        "scripts/compare-old-singlewriter_test.py"
+      ],
+      "exit": 0,
+      "elapsed_seconds": 0.22917652130126953,
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+    },
+    "formal-python": {
+      "label": "formal-python",
+      "command": [
+        "python3",
+        "-B",
+        "scripts/verify-old-singlewriter-formal_test.py"
+      ],
+      "exit": 0,
+      "elapsed_seconds": 8.450145721435547,
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+    },
+    "full": {
+      "label": "full",
+      "command": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "exit": 0,
+      "elapsed_seconds": 1.9200019836425781,
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+    },
+    "vet": {
+      "label": "vet",
+      "command": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "exit": 0,
+      "elapsed_seconds": 0.4356811046600342,
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+    },
+    "build": {
+      "label": "build",
+      "command": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "exit": 0,
+      "elapsed_seconds": 1.3456039428710938,
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+    }
+  },
+  "limitations": [
+    "No throughput gain, formal old/current rerun, cross-host, physical power-loss or HashiCorp production rollout claim.",
+    "200 measured write records plus 264 setup cleanup records; all 464 below the 1M limit.",
+    "Smoke RF3 path/SHA correlation and 11 sampled complete readbacks do not bind every successful ACK to per-object receipts.",
+    "Full Go tests used the existing Go cache; no Go source or concurrent lifecycle change in this step.",
+    "First audit helper path discovery incorrectly found both configured objects root and nested objects directory; original helper retained and corrected to exact configured roots, no product/raw change."
+  ],
+  "final_evidence_manifest": {
+    "path": "/srv/compactfs-xfs/disk4/cpfs-bench-topology-20261126.oib_n09r/final-evidence-manifest.json",
+    "sha256": "4318c85e399afb1bed023acabcf234cd939374bc0cb9db2c26bf01cde684f374",
+    "records": 29
+  }
+}

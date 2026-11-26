@@ -1,3 +1,5 @@
+2026-11-26 [基准权重勘误](benchmark-topology-reporting-20261126.md)覆盖三报告族 14 current raw/14 summary 与 42 Meta 配置。保留历史 PASS 原件，但撤回拓扑元数据完整资格；新 smoke 只验证报告/配置一致，不称性能提升或正式对比重验。
+
 2026-11-26 [weighted pending atomic commit](weighted-pending-atomic-commit-20261126.md) 区分每提案单笔本地事务与多 command group commit；WAL+RAM Apply 的 SIGKILL 回归不能当 native DB/跨机/掉电保证。基准 raw 权重元数据有已确认错误，报告必须绑定实际 generated config，不得声称拓扑字段全部资格通过。
 
 2026-11-26 [Meta Files generation](meta-files-generation-20261126.md) 必须区分本地真实 weighted 协议换代负控、生产 netns 接线路径和 generic/HTTP/background/dirty owner 仍开放的边界；不把前台 mapping guard 宣称全局 fencing 或性能结果。

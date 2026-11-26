@@ -739,7 +739,8 @@ def validate_current_plan(report, scale, args):
         "gateway": {"count": 1, "region": "benchmark"},
         "auth": {"count": 1, "independent_process": True},
         "meta": {
-            "count": 3, "raft_voters": 3, "voter_weights": [120, 100, 80],
+            "count": 3, "raft_voters": 3, "voter_weights": [1, 1, 1],
+            "election_priorities": [100, 80, 60],
             "metadata_engine": "bbolt", "maintenance_interval": "0",
         },
         "data": {
@@ -757,9 +758,15 @@ def validate_current_plan(report, scale, args):
     for section, fields in expected_topology.items():
         observed = topology.get(section) or {}
         for field, expected in fields.items():
-            if observed.get(field) != expected:
+            value = observed.get(field)
+            valid = value == expected
+            if section == "meta" and field in ("voter_weights", "election_priorities"):
+                valid = valid and isinstance(value, list) and all(
+                    type(item) is int for item in value
+                )
+            if not valid:
                 raise CompareError(
-                    f"current topology mismatch: {section}.{field}={observed.get(field)!r}, "
+                    f"current topology mismatch: {section}.{field}={value!r}, "
                     f"expected {expected!r}"
                 )
     if topology.get("workload_route") != "Gateway proxy":

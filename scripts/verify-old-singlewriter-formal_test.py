@@ -370,7 +370,8 @@ def current_raw(scale, round_number, report_path, summary_path, manifest_path,
         "meta": {
             "count": 3,
             "raft_voters": 3,
-            "voter_weights": [120, 100, 80],
+            "voter_weights": [1, 1, 1],
+            "election_priorities": [100, 80, 60],
             "listen": [f"127.0.0.1:{port}" for port in ports["meta"]],
             "metadata_engine": "bbolt",
             "authority_directory": "independent per Meta",
@@ -1231,6 +1232,51 @@ class FixtureTest(unittest.TestCase):
         extra["extra_topology"] = True
         with self.assertRaisesRegex(VERIFIER.FormalVerificationError, "keys differ"):
             VERIFIER.validate_current_topology(extra, ports)
+
+    def test_current_topology_rejects_historical_weight_misreport(self):
+        raw = json.loads(
+            pathlib.Path(self.report["rounds"]["current"][0]["report_path"]).read_text()
+        )
+        ports, _ = VERIFIER.current_ports(raw)
+        configuration = copy.deepcopy(raw["configuration"])
+        configuration["meta"]["voter_weights"] = [120, 100, 80]
+        with self.assertRaisesRegex(VERIFIER.FormalVerificationError, "voter weights"):
+            VERIFIER.validate_current_topology(configuration, ports)
+
+    def test_current_topology_requires_election_priorities(self):
+        raw = json.loads(
+            pathlib.Path(self.report["rounds"]["current"][0]["report_path"]).read_text()
+        )
+        ports, _ = VERIFIER.current_ports(raw)
+        configuration = copy.deepcopy(raw["configuration"])
+        del configuration["meta"]["election_priorities"]
+        with self.assertRaisesRegex(VERIFIER.FormalVerificationError, "keys differ"):
+            VERIFIER.validate_current_topology(configuration, ports)
+
+    def test_current_topology_rejects_incorrect_election_priorities(self):
+        raw = json.loads(
+            pathlib.Path(self.report["rounds"]["current"][0]["report_path"]).read_text()
+        )
+        ports, _ = VERIFIER.current_ports(raw)
+        for priorities in ([120, 100, 80], [100, 80, 61], [60, 80, 100],
+                           [100, 80], [100.0, 80, 60]):
+            with self.subTest(priorities=priorities):
+                configuration = copy.deepcopy(raw["configuration"])
+                configuration["meta"]["election_priorities"] = priorities
+                with self.assertRaisesRegex(VERIFIER.FormalVerificationError, "election priorities"):
+                    VERIFIER.validate_current_topology(configuration, ports)
+
+    def test_current_topology_rejects_noninteger_voter_weights(self):
+        raw = json.loads(
+            pathlib.Path(self.report["rounds"]["current"][0]["report_path"]).read_text()
+        )
+        ports, _ = VERIFIER.current_ports(raw)
+        for weights in ([True, 1, 1], [1.0, 1, 1]):
+            with self.subTest(weights=weights):
+                configuration = copy.deepcopy(raw["configuration"])
+                configuration["meta"]["voter_weights"] = weights
+                with self.assertRaisesRegex(VERIFIER.FormalVerificationError, "voter weights"):
+                    VERIFIER.validate_current_topology(configuration, ports)
 
     def test_current_raw_source_bindings_are_exact(self):
         raw_path = pathlib.Path(

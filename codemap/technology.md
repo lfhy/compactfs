@@ -1,3 +1,5 @@
+基准 `configuration.meta` 的 weight 与 election priority 来源为初始化器生成的 consensus.members，不使用意图常量。oldcmp 的协调器与独立 verifier 固定校验实际等权/优先级；新增 priority 字段为必需，历史误报明确拒绝。见[修复、真实 smoke 与历史勘误](../docs/benchmark-topology-reporting-20261126.md)。
+
 # 技术选型
 
 HashiCorp migration rollout uses canonical target manifest/inventory files plus a bounded canonical

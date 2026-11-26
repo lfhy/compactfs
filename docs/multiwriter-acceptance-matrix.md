@@ -1,3 +1,5 @@
+2026-11-26 [基准权重修复与历史勘误](benchmark-topology-reporting-20261126.md)：14 current raw/14 summary 错误权重已与 42 Meta 配置逐项核定，实际等权/优先级100/80/60；历史拓扑元数据完整资格撤回，原数值与 PASS 原件保留但不能重追认。producer/consumers 已修、200次真实写 smoke 与完整 Go 门禁通过，仅报告正确性，不新增性能或跨机/掉电/生产切换资格。
+
 2026-11-26 [weighted pending原子提交](weighted-pending-atomic-commit-20261126.md)通过真实1笔/旧2笔事务、错误计票因果负控、SIGKILL、全门禁及独立产品snapshot/隔离/恢复。四case3200写0失败，c1/c8观察+10.88%/+5.41%；raw权重字段错误与实际1/1/1配置明确绑定，仅诊断观察，不升级正式性能、元数据完整资格、跨机/掉电或groupcommit完成。
 
 2026-11-26 [Meta Files generation](meta-files-generation-20261126.md)关闭新入口/health与direct native mapping的服务代际窗口，未FenceAll旧lease仍valid的真实本地协议负控实际提交，修复拒绝且保留mapping/owner。affected/full/race/vet/build及独立既有三Meta/三RF3产品netns普通/实际race通过；新增代际时序未做多进程注入，generic/HTTP/background与脏owner退役、正式吞吐差距、完整rollout/跨机/掉电仍分别open。
