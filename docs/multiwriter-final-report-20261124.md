@@ -1,3 +1,5 @@
+2026-11-27 [HashiCorp listener handoff](hashicorp-listener-handoff-20261127.md)关闭一项真实进程测试端口 close/rebind 竞态，新增本地可选工厂不改变认证/共识/持久边界。原 race 失败保留且原占用者未记录；性能优化另行验证，正式性能差距与跨机/掉电/完整 rollout 保持未完成。
+
 2026-11-27 [post-commit quorum proof](postcommit-quorum-proof-20261127.md)在同external mapping操作复用成功weighted proposal的线性化点，最多省一次读quorum而保留native Sync/错误；History/Hashi/不符cut原路。完整root/实际三Meta三RF3产品普通及race通过，AB3200写0失败、独立1024检查，但c1 −1.85%、c8 +3.78%，未解决整体性能差距，也不关闭正式当前HEAD对比、全局退役、完整rollout、在线RAID故障写、跨物理机/掉电。
 
 2026-11-26 [Hashi dispatch backlog保活](hashicorp-dispatch-readiness-20261126.md)闭合一项正常派发短窗误退役机制：真实旧负控失败，root全量与netns普通/实际race通过，业务quorum/native prefix/Sync保持。原file.sync EOF日志归因仍有限；本步未包含proof性能优化、未产生新吞吐资格。

@@ -36,6 +36,7 @@ import (
 const (
 	authorityHCHelperEnv  = "COMPACTFS_AUTHORITY_HC_HELPER"
 	authorityHCHelperSpec = "COMPACTFS_AUTHORITY_HC_SPEC"
+	authorityHCListenerFD = "COMPACTFS_AUTHORITY_HC_LISTENER_FD"
 )
 
 type authorityHCProcessSpec struct {
@@ -48,6 +49,9 @@ type authorityHCProcessSpec struct {
 	Members                                               []hashicorpraft.Member
 	CertFile, KeyFile, CAFile                             string
 	Peers                                                 map[string]string
+
+	// The parent retains this socket across helper restarts. It is never serialized.
+	listener *net.TCPListener
 }
 
 type authorityHCRequest struct {
@@ -215,6 +219,29 @@ func TestAuthorityHashiCorpProcessHelper(t *testing.T) {
 	transport, err := loadAuthorityHCTransport(spec)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if inherited := os.Getenv(authorityHCListenerFD); inherited != "" {
+		if inherited != "3" || spec.NetNS != "" {
+			t.Fatal("invalid inherited loopback listener")
+		}
+		file := os.NewFile(3, "authority-hashicorp-listener")
+		listener, listenErr := net.FileListener(file)
+		_ = file.Close()
+		if listenErr != nil {
+			t.Fatal(listenErr)
+		}
+		t.Cleanup(func() { _ = listener.Close() })
+		if listener.Addr().String() != spec.Bind {
+			t.Fatalf("inherited listener %s does not match bind %s", listener.Addr(), spec.Bind)
+		}
+		used := false
+		transport.Listen = func(network, address string) (net.Listener, error) {
+			if used || network != "tcp" || address != spec.Bind {
+				return nil, fmt.Errorf("invalid inherited listener request: %s %s (used=%t)", network, address, used)
+			}
+			used = true
+			return listener, nil
+		}
 	}
 	a, err := Open(Config{
 		Directory: spec.Directory, ClusterID: spec.ClusterID, NodeID: spec.NodeID,
@@ -445,6 +472,20 @@ func startAuthorityHCProcess(t *testing.T, spec authorityHCProcessSpec) *authori
 	}
 	cmd := exec.Command(processName, processArgs...)
 	cmd.Env = append(os.Environ(), authorityHCHelperEnv+"=1", authorityHCHelperSpec+"="+specFile, "GOMAXPROCS=2")
+	// Never inherit a listener selection accidentally from a parent helper.
+	cmd.Env = append(cmd.Env, authorityHCListenerFD+"=")
+	if spec.listener != nil {
+		if spec.NetNS != "" || spec.listener.Addr().String() != spec.Bind {
+			t.Fatal("reserved listener must match the helper's host-loopback bind")
+		}
+		file, fileErr := spec.listener.File()
+		if fileErr != nil {
+			t.Fatal(fileErr)
+		}
+		defer file.Close()
+		cmd.ExtraFiles = []*os.File{file}
+		cmd.Env = append(cmd.Env, authorityHCListenerFD+"=3")
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -658,17 +699,19 @@ func loadAuthorityHCTransport(spec authorityHCProcessSpec) (*hashicorpraft.Secur
 	}, nil
 }
 
-func reserveAuthorityHCAddr(t *testing.T) string {
+// reserveAuthorityHCListener keeps the port bound from allocation through every
+// helper restart. The parent never accepts; children inherit a duplicated FD and
+// the ordinary mTLS transport owns each child copy. During a killed helper's
+// absence TCP connects may queue in the kernel backlog, but no Raft request can
+// be accepted or acknowledged until a helper is running again.
+func reserveAuthorityHCListener(t *testing.T) *net.TCPListener {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.ParseIP("127.0.0.1")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	address := listener.Addr().String()
-	if err = listener.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return address
+	t.Cleanup(func() { _ = listener.Close() })
+	return listener
 }
 
 func TestAuthorityHashiCorpThreeProcessFailoverSnapshot(t *testing.T) {
@@ -678,7 +721,11 @@ func TestAuthorityHashiCorpThreeProcessFailoverSnapshot(t *testing.T) {
 	root := t.TempDir()
 	ids := []string{"authority-1", "authority-2", "authority-3"}
 	tlsFixture := buildAuthorityHCTestTLS(t, root, ids)
-	addresses := []string{reserveAuthorityHCAddr(t), reserveAuthorityHCAddr(t), reserveAuthorityHCAddr(t)}
+	listeners := []*net.TCPListener{reserveAuthorityHCListener(t), reserveAuthorityHCListener(t), reserveAuthorityHCListener(t)}
+	addresses := make([]string, len(listeners))
+	for i, listener := range listeners {
+		addresses[i] = listener.Addr().String()
+	}
 	members := make([]hashicorpraft.Member, len(ids))
 	for i := range ids {
 		members[i] = hashicorpraft.Member{ID: ids[i], Address: addresses[i]}
@@ -690,6 +737,7 @@ func TestAuthorityHashiCorpThreeProcessFailoverSnapshot(t *testing.T) {
 			NodeID: ids[i], PeerNodeID: "raft:authority-hashicorp-process", Incarnation: "process-generation",
 			Epoch: 9, GroupID: "authority-hashicorp-group", Generation: 4,
 			Bind: addresses[i], Advertise: addresses[i], Members: members,
+			listener: listeners[i],
 			CertFile: filepath.Join(root, ids[i]+".crt"), KeyFile: filepath.Join(root, ids[i]+".key"),
 			CAFile: tlsFixture.caFile, Peers: tlsFixture.pins,
 		}

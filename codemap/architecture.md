@@ -1,3 +1,5 @@
+2026-11-27 `SecureTransport.Listen` 是本地可选 listener 工厂（nil→net.Listen），成功返回后 transport 拥有、构造失败关闭；原 mTLS/hello/pins/静态身份路径不变。Authority Linux fixture 的父 listener→ExtraFiles→child net.FileListener 在每次重启传递 FD，父 socket 仅预留端口不 Accept/ACK，NetNS 禁用继承 host listener；这不是 RPC/共识/卷格式变化，见[证据](../docs/hashicorp-listener-handoff-20261127.md)。
+
 2026-11-27 external mapping 的本地可选 `meta.PostCommitSyncer.BeginPostCommitSync` 经 namespace Scope 转发到 replica Engine；core在无自动History的mapping Modify前开始并立即defer finish。Engine用`TransactWithPostCommitProof`取得成功weighted proposal+Apply的opaque proof，后续Sync由`ViewAfterCommit`绑定同Authority/runtime/完整app与Raft cut后仍调用base.Sync；不符走原ViewBarrier，inactive/fenced/closed拒绝。one-use/revoke在gate+apply锁内重验，finish覆盖已取proof等待gate；本地scope锁仅管理所有权，不能代表一致性。普通Update/Sync、Hashi/paired、History和三种export配置保持，wire/格式不变。见[契约与限制](../docs/postcommit-quorum-proof-20261127.md)。
 
 2026-11-26 Hashi Authority.decorate对Started/self leader/同非零active term和activation、非suspend-poison且Commit>dispatch的窗口保留生命周期Ready；底层Node.Ready仍报告进度，所有操作仍走原VerifyLeader、ReadBarrier或native-prefix检查。见[生命周期边界](../docs/hashicorp-dispatch-readiness-20261126.md)。

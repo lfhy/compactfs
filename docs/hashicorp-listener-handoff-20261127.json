@@ -1,0 +1,183 @@
+{
+  "format": "compactfs-hashicorp-listener-handoff-evidence-v1",
+  "base": "ea53bcd821fac41fd949306cfb235b8c7ae1af42",
+  "scope": "same-host Linux listener ownership and process recovery; no performance/cross-host/power qualification",
+  "evidence_root": "/srv/compactfs-xfs/disk4/cpfs-hashi-listener-handoff-20261127.o32sqzun",
+  "evidence_index_sha256": "53bad4ae7c4d0486bdad72c41d299c47ef4bf39562016595c145e1dc572bda64",
+  "artifacts_rehashed": 74,
+  "original_race_failure_log_sha256": "0e915ba819fc18ee1d33d7ca9b56e9ef38b4eee0fe525bc24ce3aaf585615ea0",
+  "original_competing_socket_owner": "not recorded",
+  "v1_gates_retained": true,
+  "final_go_inputs": 1370,
+  "final_production_inputs": 718,
+  "changed_go": {
+    "utils/hashicorpraft/transport.go": "eaa4eaa1aa0d244d4f66c12726589e048f2d11e64a2fa8a501057dc99de44dfe",
+    "utils/hashicorpraft/transport_listener_test.go": "3f7c337df5320502e3c73d282b00233f22d8ff8c3ff7be2827ae562b8abf88e7",
+    "fs/cluster/authority/hashicorp_cluster_linux_test.go": "6cddddc4da6818804d3a241fdb4cbc994e7c93ebc5dcf952c81e3b2ba08ad5db",
+    "fs/cluster/authority/hashicorp_target_rehearsal_linux_test.go": "bbce9f8cc238668149147a8b4c84492ba14872e70bb8c8098f9655c1c91f12fe",
+    "fs/cluster/authority/hashicorp_listener_handoff_linux_test.go": "205def21c48cd0831c06b0f6bb7665dcb97c4496ae4efaa2779b09fb6e8ed8ad"
+  },
+  "results": {
+    "focused": {
+      "exit": 0,
+      "seconds": 4.240912437438965,
+      "source_unchanged": true,
+      "log_sha256": "dce633477b82581c536053f6bb562c989d702e258a5022fc0c9f5ea876e2963b",
+      "argv": [
+        "go",
+        "test",
+        "./utils/hashicorpraft",
+        "./fs/cluster/authority",
+        "-run",
+        "^(TestSecureTransportListenFactory.*|TestSecureTransportDefaultListenKeepsOccupiedAddress|TestAuthorityHashiCorpRetainedListenerHandoff|TestAuthorityHashiCorpThreeProcessFailoverSnapshot)$",
+        "-count=1",
+        "-v"
+      ],
+      "cgo": "0"
+    },
+    "affected": {
+      "exit": 0,
+      "seconds": 43.057270526885986,
+      "source_unchanged": true,
+      "log_sha256": "03562952650f7da95f32ad707a2b228d6ec505ede7f26c624dd7e472ddb2cb21",
+      "argv": [
+        "go",
+        "test",
+        "./utils/hashicorpraft",
+        "./fs/cluster/authority",
+        "-count=1"
+      ],
+      "cgo": "0"
+    },
+    "full": {
+      "exit": 0,
+      "seconds": 49.065834045410156,
+      "source_unchanged": true,
+      "log_sha256": "3b7a6eb3ab33a132a4910e6bf4ca55f345bf502dc28988b5b02d24eb26c627b5",
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "cgo": "0"
+    },
+    "race8": {
+      "exit": 0,
+      "seconds": 62.15183711051941,
+      "source_unchanged": true,
+      "log_sha256": "75665cc79a85726ba50cc2fc764bcda5ca5fc877e0ace3c01ef5c1092e88406c",
+      "argv": [
+        "go",
+        "test",
+        "-race",
+        "./utils/hashicorpraft",
+        "./fs/cluster",
+        "./fs/cluster/authority",
+        "./fs/cluster/auth",
+        "./fs/cluster/files",
+        "./fs/cluster/placement",
+        "./fs/cluster/writerlease",
+        "./cmd/server",
+        "-count=1"
+      ],
+      "cgo": "1"
+    },
+    "rehearsal-normal": {
+      "exit": 0,
+      "seconds": 1.6385307312011719,
+      "source_unchanged": true,
+      "log_sha256": "736c49b896fc100007cd04a9fced7bd69db09ba7896112218a377d8f45ca095b",
+      "argv": [
+        "go",
+        "test",
+        "./fs/cluster/authority",
+        "-run",
+        "^TestHashiCorpTargetStateMaterializeRestartFailoverRollback$",
+        "-count=1",
+        "-v"
+      ],
+      "cgo": "0"
+    },
+    "rehearsal-race": {
+      "exit": 0,
+      "seconds": 3.2305641174316406,
+      "source_unchanged": true,
+      "log_sha256": "8de693742d4acdfe44ed532e0e40271279433d81b77f336de9f1d398de72a1d4",
+      "argv": [
+        "go",
+        "test",
+        "-race",
+        "./fs/cluster/authority",
+        "-run",
+        "^TestHashiCorpTargetStateMaterializeRestartFailoverRollback$",
+        "-count=1",
+        "-v"
+      ],
+      "cgo": "1"
+    },
+    "vet": {
+      "exit": 0,
+      "seconds": 1.159632921218872,
+      "source_unchanged": true,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "cgo": "0"
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 3.1864688396453857,
+      "source_unchanged": true,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "cgo": "0"
+    },
+    "negative-original-listen": {
+      "expected_exit": 1,
+      "actual_exit": 1,
+      "seconds": 2.113973617553711,
+      "behavioral_failure": true,
+      "log_sha256": "232b822d011a652689869c718afaf46cea480a668dffd95f6f2afba64654b96d"
+    },
+    "negative-runtime-json": {
+      "expected_exit": 1,
+      "actual_exit": 1,
+      "seconds": 0.6336753368377686,
+      "behavioral_failure": true,
+      "log_sha256": "07151d98ef3ef59b0deefe08573defd18ae4b23ac13ea45b86d14fea8a1597f4"
+    }
+  },
+  "full_packages_ok": 54,
+  "full_packages_cached": 42,
+  "build_sha256": "eb81c3c4f662fd1316c4a15f06536115aafe22bb422620b2a3fd07bbe41ac9a2",
+  "cleanup": {
+    "helper_processes_after": [],
+    "rehearsal_roots_empty": true,
+    "retained_endpoint_rebound_after_all_owners_close": true
+  },
+  "runtime_api": "SecureTransport.Listen (local callback, json:\"-\", nil retains net.Listen)",
+  "persistent_and_wire_format_change": false,
+  "rpc_optimization_parked_files": 5,
+  "rpc_v1_ab_builds": 0,
+  "rpc_v1_timed_cases": 0,
+  "open": [
+    "write performance gap",
+    "RPC candidate product and A/B gates",
+    "true group commit",
+    "global generation retirement",
+    "complete production rollout",
+    "RAID/EC writes during rebuild",
+    "cross-physical-host",
+    "physical power loss"
+  ]
+}

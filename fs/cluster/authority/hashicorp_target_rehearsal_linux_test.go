@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,7 +56,11 @@ func TestHashiCorpTargetStateMaterializeRestartFailoverRollback(t *testing.T) {
 
 	ids := []string{"target-a", "target-b", "target-c"}
 	tlsFixture := buildAuthorityHCTestTLS(t, root, ids)
-	addresses := []string{reserveAuthorityHCAddr(t), reserveAuthorityHCAddr(t), reserveAuthorityHCAddr(t)}
+	listeners := []*net.TCPListener{reserveAuthorityHCListener(t), reserveAuthorityHCListener(t), reserveAuthorityHCListener(t)}
+	addresses := make([]string, len(listeners))
+	for i, listener := range listeners {
+		addresses[i] = listener.Addr().String()
+	}
 	members := make([]hashicorpraft.Member, len(ids))
 	for i, id := range ids {
 		members[i] = hashicorpraft.Member{ID: id, Address: addresses[i]}
@@ -94,6 +99,7 @@ func TestHashiCorpTargetStateMaterializeRestartFailoverRollback(t *testing.T) {
 			PeerNodeID: targetMembers[i].PeerNodeID, Incarnation: targetMembers[i].Incarnation,
 			Epoch: target.Epoch, GroupID: target.GroupID, Generation: target.Generation,
 			Bind: addresses[i], Advertise: addresses[i], Members: members,
+			listener: listeners[i],
 			CertFile: filepath.Join(root, id+".crt"), KeyFile: filepath.Join(root, id+".key"),
 			CAFile: tlsFixture.caFile, Peers: tlsFixture.pins,
 		}

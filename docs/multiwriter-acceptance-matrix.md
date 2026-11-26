@@ -1,3 +1,5 @@
+2026-11-27 [HashiCorp listener handoff](hashicorp-listener-handoff-20261127.md)独立修复真实进程测试端口预选后关闭的竞态；保留原 race 失败，新增确定性负控和实际继承 FD/restart/最终释放回归。测试修复不增加性能、跨机、掉电或生产 rollout 资格。
+
 2026-11-27 [同RPC quorum proof](postcommit-quorum-proof-20261127.md)通过root全量、真实weighted/Hashi三Meta三RF3普通与实际race、独立1024项AB审计；原native Sync/第三失败保持。四case c1 −1.85%、c8 +3.78%，不关闭整体/正式性能；最多省一次读quorum的源码/确定性证据不替代生产hit ratio、跨机/掉电或完整rollout。
 
 2026-11-26 [Hashi dispatch生命周期](hashicorp-dispatch-readiness-20261126.md)独立修复通过真实旧代码负控、root完整Go门禁和三Meta三RF3 netns普通/实际race；保留全部quorum/Sync。原file.sync EOF未唯一归因，proof仍parked/AB0，不关闭正式性能、跨机/掉电或生产rollout。

@@ -1,3 +1,5 @@
+2026-11-27 [listener handoff](hashicorp-listener-handoff-20261127.md)须保留原 race EADDRINUSE 与确定性原 net.Listen 负控，区分未记录的原占用者、修复后的端口所有权和父 backlog 行为；不得把此测试修复称性能提升或跨机/掉电资格。
+
 2026-11-27 [post-commit proof](postcommit-quorum-proof-20261127.md)报告须保留 focused fixture/History 失败、原 Hashi race EOF 与独立5027580修复、AB v1/v2零计时准备和v3实际producer绑定；1024检查/624 AB artifacts不代表整体提速，c1观察回退。历史stage RF3列表缺失，不能补写perACK/mapping coverage。
 
 2026-11-26 [Hashi dispatch生命周期修复](hashicorp-dispatch-readiness-20261126.md)必须区分原file.sync EOF、单次诊断create EOF和确定性129barriers旧负控；后采样Ready=true不冒充原瞬间gap。root完整/真实netns普通及实际race通过，proof性能功能仍待重绑。

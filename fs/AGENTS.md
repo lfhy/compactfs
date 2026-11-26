@@ -1,3 +1,5 @@
+2026-11-27 Authority Linux 进程 fixture 持有父 listener 并经 FD 交接/重启，native Sync 与各 export 接线不变；这只是测试端口所有权修复，不构成性能、跨机或掉电资格。见[记录](../docs/hashicorp-listener-handoff-20261127.md)。
+
 2026-11-27 external mapping 经 meta.PostCommitSyncer/Scope→replica→Authority 使用同操作一次 proof，core 立即 defer finish；普通 FUSE/Afero/NBD、History 与不支持引擎保持原 Sync。无配置/卷格式变化，见[实现与实测](../docs/postcommit-quorum-proof-20261127.md)。
 
 2026-11-26 Hashi Authority的生命周期Ready与底层dispatch进度分开：仅同已激活leader的严格backlog保活，所有逐次quorum/native准入保持。见[实现与限制](../docs/hashicorp-dispatch-readiness-20261126.md)，不授予提前确认。

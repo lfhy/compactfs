@@ -1,3 +1,5 @@
+2026-11-27 Authority 进程测试端口改为父 socket 全生命周期保留、逐 child 继承 FD；新的 SecureTransport.Listen 为本地 adapter，nil 默认与原认证保持。RPC 优化独立 park，原 race 端口失败保留。见[记录](../../docs/hashicorp-listener-handoff-20261127.md)。
+
 2026-11-27 Authority 可选 TransactWithPostCommitProof/ViewAfterCommit/Revoke 仅复用同操作成功 weighted proposal 的 exact cut；实际 native Sync 必须执行，任何 cut 不符回原 barrier，已知失活/fence 拒绝。proof 不进 wire/session/后台；低层调用方必须实际结束时撤销，见[契约](../../docs/postcommit-quorum-proof-20261127.md)。
 
 2026-11-26 Hashi已激活同term leader因dispatch backlog短窗不得触发Meta退役；Authority限定self/Started/activation/非suspend-poison条件，原Node进度和所有业务准入保持。见[独立修复](../../docs/hashicorp-dispatch-readiness-20261126.md)。

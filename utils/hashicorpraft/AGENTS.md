@@ -1,3 +1,5 @@
+2026-11-27 SecureTransport.Listen 是可选本地工厂（json:"-"，不进入序列化），nil 调 net.Listen；返回 listener 由 transport 拥有，工厂同时报错/认证构造失败均关闭，nil,nil 明确拒绝。TLS/hello/静态证书与集群身份校验保留，无新配置/线格式；实际继承 FD 的 Authority fixture 与失败所有权回归见[记录](../../docs/hashicorp-listener-handoff-20261127.md)。
+
 2026-11-26 `loadBootstrapMarker` now uses the same bounded stable-FD reader as `LoadIdentity`, with a 64 KiB bound and preserved missing-marker `(zero,false,nil)` behavior. Linux rejects final symlink/path replacement inputs; bootstrap state and JSON semantics are unchanged. This is local evidence hardening only, not WAL conversion, cross-host, power-loss, or production rollout proof. See [bootstrap marker stable-FD binding](../../docs/hashicorp-raft-bootstrap-marker-fd-binding-20261126.md).
 # utils/hashicorpraft：版本化 HashiCorp Raft 引擎适配器
 

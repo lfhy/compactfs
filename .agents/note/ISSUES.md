@@ -1,3 +1,5 @@
+2026-11-27 RPC优化验证因原 HashiCorp 三进程 fixture 预选端口后 close→child bind 空窗失败，原占用者未观测。独立 retained-listener/FD handoff 修复不降低 mTLS 或 quorum，但父 backlog 跨kill仍存在，不能将其称 TCP endpoint 死亡测试。RPC实现仅有局部低分配证据、AB0build/0timed；正式性能差距与 group commit/全局退役/rollout/RAID在线/跨机掉电仍 open，完整门禁见 docs/hashicorp-listener-handoff-20261127.json。
+
 2026-11-27 性能仍未闭合：同RPC proof机械减少至多一次读quorum，但真实四case c1 −1.85%、c8 +3.78%，只有2样本/variant，不证明整体或稳定收益/生产命中率。原Hashi race file.sync EOF仍缺唯一归因（独立5027580已修已证dispatch机制）；History全部原路。stage RF3只保留producer计数/方法，最终19200对象独立复核不能升格perACK/mapping coverage。根完整/实际weighted和Hashi普通及race通过只关闭本步范围；下一步热写profile、正式性能差距与其他全局/物理验收保持open。
 
 2026-11-26 同代Hashi dispatch backlog误退役机制已有真实129barriers负控、最小修复与三Meta三RF3 netns普通/实际race验证；不把原无retirement日志的file.sync EOF唯一归因，单次诊断另在create捕获同term/activation Readyfalse退役。proof仍parked未提交且AB0；正式吞吐差距、真正groupcommit、全局dirty退役、完整rollout、在线RAID/EC故障写与跨物理机/掉电仍open。见docs/hashicorp-dispatch-readiness-20261126.md。

@@ -1,3 +1,5 @@
+2026-11-27 listener handoff 使用 disk4 隔离根 o32sqzun/短 TMPDIR，normal CGO0、race CGO1、GOWORKoff；父 socket 在 child SIGKILL 后仍预留端口，可能排队 TCP 连接，不 Accept/TLS/Raft ACK。未触碰 /data1、未停用户服务、未跑性能计时。见[记录](hashicorp-listener-handoff-20261127.md)。
+
 2026-11-27 [post-commit proof](postcommit-quorum-proof-20261127.md)最终绑定5027580+7生产Go、主/产品1368全递归Go-module与718生产输入；disk4隔离、短TMPDIR、CGO0/race1/GOWORKoff。AB三等权Meta priority100/80/60、三RF3 Data、Auth单voter1/100、Gateway；256B raw/fixed1MiB逐次Sync(true)，c1/c8各400每侧2case，GOMAXPROCS2/GOGC200/缓存不清/用户负载保留。仅同宿主loopback诊断，产品netns不冒充跨物理机。
 
 2026-11-26 [Hashi dispatch修复](hashicorp-dispatch-readiness-20261126.md)绑定48f7939+单生产Go改动，1362含全Go和根/嵌套module输入、715生产/module输入；disk4短TMPDIR、CGO0/race1/GOWORKoff，三Meta三RF3 kernel netns普通20.615s/实际race37.020s且清理。单voter回归和baseline诊断另列，不冒充跨机。

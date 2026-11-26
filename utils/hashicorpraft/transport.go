@@ -54,6 +54,10 @@ type SecureTransport struct {
 	ServerName       string
 	PeerCertificates map[string]string
 	HandshakeTimeout time.Duration
+	// Listen optionally supplies the TCP listener; nil uses net.Listen. A
+	// returned listener transfers to the transport, which closes it on setup
+	// failure (including a simultaneous error) or when the transport closes.
+	Listen func(network, address string) (net.Listener, error) `json:"-"`
 }
 
 // Validate checks that this transport has a complete local identity and a
@@ -165,9 +169,19 @@ type secureStream struct {
 func newSecureStream(cfg SecureTransport, bind, advertise string, members []Member,
 	localNodeID, clusterID, groupID, incarnation string, generation, epoch uint64,
 	logger hclog.Logger) (*secureStream, error) {
-	raw, err := net.Listen("tcp", bind)
+	listen := cfg.Listen
+	if listen == nil {
+		listen = net.Listen
+	}
+	raw, err := listen("tcp", bind)
 	if err != nil {
+		if raw != nil {
+			_ = raw.Close()
+		}
 		return nil, err
+	}
+	if raw == nil {
+		return nil, errors.New("hashicorpraft: listener factory returned nil listener")
 	}
 	return newSecureStreamFromListener(raw, cfg, advertise, members, localNodeID, clusterID,
 		groupID, incarnation, generation, epoch, logger)

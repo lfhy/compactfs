@@ -1,3 +1,5 @@
+2026-11-27 listener handoff 交接保留 RPC 五文件完整 park、原七包 race 端口失败与独立负控；新 fixture 父 socket 跨 kill 保留不能称 endpoint 消失，RPC AB v1仍0build/0timed，后续双方须重绑独立修复。见[记录](../../docs/hashicorp-listener-handoff-20261127.md)。
+
 2026-11-27 proof交接必须记录5027580后的最终root/产品与AB v3来源，1368/718递归输入和1366/716 canonical计数分开；v1/v2零build/零timed保留，实际producer guard增强不改变workload。1024/624审计通过但c1 −1.85%、c8 +3.78%，不可称整体提速。见[报告](../../docs/postcommit-quorum-proof-20261127.md)。
 
 2026-11-26 Hashi dispatch交接记录原file.sync EOF、baseline诊断create EOF和单voter129barriers机制负控三类证据；诊断patch只在隔离副本，不混production。proof14文件逐SHA完整park，独立fix先commit后恢复并双方重绑，见[记录](../../docs/hashicorp-dispatch-readiness-20261126.md)。

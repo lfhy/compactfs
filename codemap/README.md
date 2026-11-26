@@ -1,3 +1,5 @@
+2026-11-27 [HashiCorp listener handoff](../docs/hashicorp-listener-handoff-20261127.md)修复真实进程测试端口 close/rebind 空窗；本地可选 listener factory 保留完整认证、默认监听和共识/Sync/RF3边界，无吞吐结论。
+
 2026-11-27 [同 RPC post-commit quorum proof](../docs/postcommit-quorum-proof-20261127.md)已接 core/meta/replica/Authority：合格 exact cut 最多省一次读 quorum，真实 Sync 保留。完整 root/产品/race 与独立1024项审计通过，四 case c1 −1.85%、c8 +3.78%，不称整体吞吐改善。
 
 2026-11-26 [Hashi dispatch lifecycle](../docs/hashicorp-dispatch-readiness-20261126.md)修复同已激活leader的正常派发落后触发Meta退役/EOF；Node进度与业务准入保持，root与真实三Meta三RF3 netns普通/实际race通过。原无事件日志EOF不唯一归因，proof优化尚无新性能结论。

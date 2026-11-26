@@ -1,3 +1,5 @@
+2026-11-27 地图区分 SecureTransport.Listen 本地工厂与 wire/共识接口，记录 FD 所有权、nil 默认、完整认证及父 backlog 跨 child 退出的限制。见[记录](../docs/hashicorp-listener-handoff-20261127.md)。
+
 2026-11-27 地图记录同 external Update→Sync 的 weighted一次 proof、本地可选API、实际native Sync与finish撤销，History/Hashi/changed cut回退和无整体性能收益；源码计数与运行时hit ratio分开，见[报告](../docs/postcommit-quorum-proof-20261127.md)。
 
 2026-11-26 Authority生命周期Ready、底层Hashi dispatch进度与逐次业务quorum/native准入分别描述；同term backlog保活不能画成已完成native Apply。见[证据](../docs/hashicorp-dispatch-readiness-20261126.md)。
