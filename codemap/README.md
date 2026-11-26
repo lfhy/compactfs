@@ -1,3 +1,5 @@
+2026-11-26 [709百万文件拓扑勘误](../docs/multiwriter-cap1m-topology-erratum-20261126.md)绑定108输入/62检查：三Meta实际等权且priorities100/80/60，原报告误写，20项历史PASS未覆盖此维度；保留原性能数据与JSON。
+
 2026-11-26 [Writer Lease WAL-only Apply](../docs/writerlease-wal-atomic-apply-20261126.md)在显式纯RAM域将fresh journal+Applied合为一笔同步事务；原native域保持。完整门禁和三节点产品通过，四case诊断无整体吞吐收益，正式性能差距仍open。
 
 2026-11-26 [节点注册短租约退避](../docs/node-registration-backoff-20261126.md)修复整轮失败后固定1秒导致恢复延迟；默认heartbeat行为保持，过期Data仍拒绝。该变更不提供吞吐或跨机资格。

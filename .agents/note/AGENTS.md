@@ -1,3 +1,5 @@
+2026-11-26 709百万补审交接保留108输入原SHA与旧MD正文，仅顶部warning+独立sidecar；原20PASS与本轮62check的范围不同，不能当原auditor已验证权重。原worktree换HEAD及/tmp历史命令需显式提示，禁止为勘误重跑大数据。
+
 2026-11-26 WAL-only交接保留原Apply幂等fix与nodefix前置独立commit，最终source/ELF与fac94af候选补丁绑定。Tx.ID和单条Apply优化不能叫group commit或writer ACK持久资格；六local FSM SIGKILL、真实Close、三节点产品、四case无整体收益分别记录，不隐藏c8观察回退。
 
 2026-11-26 节点退避交接必须保留旧1s代码的确定性403/unavailable负控、短TMPDIR前后门禁和先failed再取expiry的时序；原E2E缺AuthCode事件仍未归因。独立node修复先commit，WAL-only A/B双方都重绑它，未计时计划保留。

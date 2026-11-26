@@ -1,3 +1,5 @@
+2026-11-26 [709百万拓扑勘误](multiwriter-cap1m-topology-erratum-20261126.md)以保留startup argv对应的三Meta文件确认等权1/1/1及优先级100/80/60，不是exec时文件内容签证。原bench worktree已换HEAD，历史/tmp重建示例不作为当前操作方法；本步仅disk4只读元数据补审，没有产品/基准重跑。
+
 2026-11-26 [WAL-only Lease Apply](writerlease-wal-atomic-apply-20261126.md)固定fac94af与同基线+7生产Go，disk4/短TMPDIR，普通CGO0/race1且GOWORKoff。713 canonical生产输入/1359 Go与root mod/sum绑定，另绑go-fuse nested mod/sum两项；真实weighted/Hashi三Meta三RF3普通及实际race产品，AB为同宿主loopback、等权Meta、单voterAuth、256B raw fixed1MiB、逐次Sync(true)、c1/c8、每侧两样本，未作物理资格。
 
 2026-11-26 节点注册退避在disk4隔离clean ba6058d+仅两Go文件验证；使用单voter weighted Authority、真实认证TCP与Data HEAD，非独立三进程/RF3。长TMPDIR曾导致Unix socket路径过长，原失败保留，最终统一短disk4 TMPDIR；命令及结果见 [记录](node-registration-backoff-20261126.md)。

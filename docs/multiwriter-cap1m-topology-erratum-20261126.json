@@ -1,0 +1,187 @@
+{
+  "format": "compactfs-cap1m-709218d-topology-erratum-v1",
+  "historical_source_revision": "709218debca4916d73b470385917202c41bae884",
+  "status": "metadata_warning_confirmed",
+  "scope": "retained historical topology metadata and retained worker metric cross-check; no product, Go, old auditor, benchmark, or full old qualification re-run",
+  "audit": {
+    "path": "/srv/compactfs-xfs/disk4/cpfs-cap1m-metadata-audit-20261126.im32cuvx/audit.json",
+    "sha256": "963bace11c1c345254bd30947628d2db8f72c215277d19c73472df687a560f76",
+    "input_count": 108,
+    "check_count": 62,
+    "failures": 0,
+    "root_rehashed_all_108_before_annotation": true
+  },
+  "historical_parser_semantics": {
+    "path": "/srv/compactfs-xfs/disk4/cpfs-cap1m-metadata-audit-20261126.im32cuvx/source-semantics.json",
+    "sha256": "b8babe7c4437efe83743a46d8e776d404a220dfba012877cfc92d90fb39d2498",
+    "meaning": "original709 parser parts[2] is voter weight; parts[3] is election priority, init calls this parser"
+  },
+  "actual_topology": {
+    "Meta_voters": 3,
+    "Meta_weights": [
+      1,
+      1,
+      1
+    ],
+    "Meta_priorities": [
+      100,
+      80,
+      60
+    ],
+    "observed_startup_binding": "retained startup argv points to retained generated configs; not exec-time file-content attestation"
+  },
+  "incorrect_historical_fields": {
+    "raw_summary_weights": [
+      120,
+      100,
+      80
+    ],
+    "raw_summary_election_priorities": "missing",
+    "public_md_environment_table_weights": [
+      120,
+      100,
+      80
+    ],
+    "public_qualification_json": "does not contain incorrect weights; unchanged"
+  },
+  "preservation": {
+    "all_raw_summary_manifest_workers_configs_original_audit_unchanged": true,
+    "old_public_json_sha256": "25955e4f9614086ed8a9cd882e62b5a0539685ab3e18f37c75f1682451e97dd0",
+    "original_md_body_preserved_exactly": true,
+    "original_md_body_sha256": "128ff5bed8f35710b077e05cdc08474c3d60f83e9d2afdd82a8017cd6d13caa6",
+    "original_md_git_revision": "1d92528ba1bbc5fb22796d95cd0747da4f9797d0"
+  },
+  "original_audit": {
+    "checks": 20,
+    "failures": 0,
+    "historical_status": "pass",
+    "weight_priority_dimension_validated": false,
+    "reexecuted": false
+  },
+  "performance_preserved": [
+    {
+      "action": "seed_meta",
+      "workers": 32,
+      "operations": 1000000,
+      "failures": 0,
+      "published_rate": 429.873,
+      "rate_unit": "files_per_second",
+      "recomputed_retained_worker_rate": 429.87295465167136,
+      "retained_measurement_seconds": 2326.268701436,
+      "published_wall_seconds": 2326.274827,
+      "setup_only": true,
+      "p50_us": 73739,
+      "p95_us": 83043,
+      "p99_us": 103253
+    },
+    {
+      "action": "lookup",
+      "workers": 32,
+      "operations": 1000000,
+      "failures": 0,
+      "published_rate": 3559.473,
+      "rate_unit": "ops_per_second",
+      "recomputed_retained_worker_rate": 3559.4730323996782,
+      "retained_measurement_seconds": 280.940462506,
+      "published_wall_seconds": 280.946884,
+      "setup_only": false,
+      "p50_us": 9039,
+      "p95_us": 9784,
+      "p99_us": 10590
+    },
+    {
+      "action": "stat",
+      "workers": 32,
+      "operations": 1000000,
+      "failures": 0,
+      "published_rate": 1761.788,
+      "rate_unit": "ops_per_second",
+      "recomputed_retained_worker_rate": 1761.7876188367136,
+      "retained_measurement_seconds": 567.605305718,
+      "published_wall_seconds": 567.634781,
+      "setup_only": false,
+      "p50_us": 18437,
+      "p95_us": 19566,
+      "p99_us": 21179
+    },
+    {
+      "action": "list",
+      "workers": 1,
+      "operations": 1000000,
+      "failures": 0,
+      "published_rate": 72249.568,
+      "rate_unit": "entries_per_second",
+      "recomputed_retained_worker_rate": 72249.56781182755,
+      "retained_measurement_seconds": 13.840913244,
+      "published_wall_seconds": 14.082236,
+      "setup_only": false,
+      "p50_us": 3564,
+      "p95_us": 3708,
+      "p99_us": 4520
+    }
+  ],
+  "qualification_effect": "original 20-check PASS remains historical; topology metadata completeness is withdrawn until an explicit erratum explains the actual retained equal-weight configuration; measured throughput and failure values are unchanged and not remeasured",
+  "not_verified": [
+    "historical exec-time config-content attestation",
+    "current source/binary provenance requalification",
+    "full original 20 checks rerun",
+    "1M write/open/random/sync throughput",
+    "old/new performance comparison",
+    "cross-host or power-loss qualification"
+  ],
+  "no_new_product_or_benchmark_run": true,
+  "step_validation": {
+    "go_gates": [
+      {
+        "command": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy",
+        "exit": 0,
+        "elapsed_seconds": 1.9245927333831787,
+        "path": "/srv/compactfs-xfs/disk4/cpfs-cap1m-metadata-audit-20261126.im32cuvx/root-gates/full.json",
+        "sha256": "ba88cdf17dca43c3bd87bc3ec8064474f62d9844ca4772f66994b32f826b69dd"
+      },
+      {
+        "command": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy",
+        "exit": 0,
+        "elapsed_seconds": 0.4377119541168213,
+        "path": "/srv/compactfs-xfs/disk4/cpfs-cap1m-metadata-audit-20261126.im32cuvx/root-gates/vet.json",
+        "sha256": "1493ab75d1d4c580bd70facf2e7b0fd762742b4569b9d7e68a872fdc976f27f5"
+      },
+      {
+        "command": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy",
+        "exit": 0,
+        "elapsed_seconds": 1.2674777507781982,
+        "path": "/srv/compactfs-xfs/disk4/cpfs-cap1m-metadata-audit-20261126.im32cuvx/root-gates/build.json",
+        "sha256": "bef795c1ab8aa4e42c43818fed16bf994cee4fdefa9c9e4d161be915adc90f7c"
+      }
+    ],
+    "full_ok_packages": 54,
+    "full_cached_packages": 54,
+    "historical_remaining_107_input_files_unchanged_after_annotation": true,
+    "old_md_body_verified_against_parent_git_blob": true
+  },
+  "observed_old_worktree_head": "edc188af4b155dad4cddc5fe47273370d8c35a57"
+}

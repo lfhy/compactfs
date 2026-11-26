@@ -1,3 +1,5 @@
+2026-11-26 百万报告地图单独索引709拓扑补审，不能把此前三族审计外推全部历史；区分保留性能数值和撤回metadata完整资格。见 [sidecar](../docs/multiwriter-cap1m-topology-erratum-20261126.md)。
+
 2026-11-26 WAL-only地图需区分一条命令的本地事务合并与多命令group commit，借出Manager锁/有界delta的所有权、原Apply重放和本地FSM返回与writer ACK边界。实际c1/c8诊断没有整体收益，不把Tx.ID下降写成端到端吞吐提升。见 [记录](../docs/writerlease-wal-atomic-apply-20261126.md)。
 
 2026-11-26 地图记录 Data/Compute 注册失败退避与 heartbeat 的边界：只有成功ACK推进expiry，Authority backup barrier跨expiry仍拒绝Data；原E2E通用403与受控回归因果分开。见 [注册退避](../docs/node-registration-backoff-20261126.md)。

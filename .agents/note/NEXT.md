@@ -1,3 +1,5 @@
+2026-11-26 继续当前post-commit proof独立实现：/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/source，base1d92528；review_generation_binding统筹core/meta/replica/scoped，子agent负责Authority opaque proof和跨层负控。只在同direct commit RPC已成功真实proposal+nativeApply后复用quorum线性化点，仍真实base.Sync/第三Sync故障；旧scope跨RPC、完整Raft未决tail、新命令/fence/换代/取消/ErrIndeterminate严格拒绝或原fresh路径，Hashi未证明时原路。先确定性normal/race，再freeze与root整合/完整Go/真实产品/预声明AB，不能copy/cherry-pick半成品。百万metadata勘误本步已闭合。
+
 2026-11-26 WAL-only单事务不能解决端到端慢：四case c1仅+0.76%、c8 -1.69%。继续按当前source/profiles量化更大串行开销（五application commands、重复quorum RPC/JSON/状态复制）并做独立修复；不能放松Sync/RF3/quorum、延迟真实lease释放或重放未知写。709百万权重108输入/62检查补审已封存im32cuvx，下一独立勘误；generic/HTTP/background/dirty retirement、真正groupcommit/rollout/在线RAID故障写/物理跨机掉电仍open。
 
 2026-11-26 本步node退避独立commit后，保留主树WAL-only既有14文件，按新HEAD+仅7productionGo重建product-gates-v3与ab-v3两端；所有Go完成、713生产/全测试/ELF/plan/source/SHA预绑定后才执行base1/candidate1/base2/candidate2相同400×c1/c8。ab和ab-v2均0timed保留，v3 coordinator不回显raw尾日志。原E2E403归因与1M权重补审勘误仍独立open。

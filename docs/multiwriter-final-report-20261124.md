@@ -1,3 +1,5 @@
+2026-11-26 [709百万拓扑勘误](multiwriter-cap1m-topology-erratum-20261126.md)：原MD/raw/summary的120/100/80错误，实际三Meta权重1/1/1、priority100/80/60。原20PASS不验证该维度，元数据完整资格撤回；429.873/3559.473/1761.788/72250等历史性能数值保留，未重测或重授跨机/掉电/旧新资格。
+
 2026-11-26 [Writer Lease WAL-only Apply](writerlease-wal-atomic-apply-20261126.md)新增本地Stage/Publish/Discard契约，把fresh纯RAM域Apply缩为1笔同步Authority事务；native域/peer协议/卷格式保持。root与真实三Meta三RF3普通/实际race门禁通过，但四case端到端无整体收益（c1 +0.76%、c8 -1.69%），正式性能差距仍待解决。
 
 2026-11-26 [节点注册退避修复](node-registration-backoff-20261126.md)只修完整seed失败后的固定等待：默认保留，短heartbeat受限，合法ACK与过期拒绝不变。原backup E2E403缺机器码，不能把受控负控当原事件精确归因；性能/跨机/掉电仍按各自未闭合项处理。
