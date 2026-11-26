@@ -205,7 +205,25 @@ func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error
 		if c.action != "fence" {
 			return errors.New("migration-fence evidence file requires fence action")
 		}
-		if err := writeMigrationFenceEvidence(evidenceFile, encoded); err != nil {
+		phase := os.Getenv(migrationRolloutPhaseEnv)
+		evidence := encoded
+		if phase == clusterruntime.MigrationRolloutPhaseFence && os.Getenv(migrationRolloutIDEnv) != "" &&
+			os.Getenv(migrationRolloutAuthorityIDEnv) != "" && os.Getenv(migrationRolloutNativeIDEnv) != "" {
+			kind := clusterruntime.MigrationEvidenceKindMeta
+			if c.service == "auth" {
+				kind = clusterruntime.MigrationEvidenceKindAuth
+			}
+			evidence, err = json.Marshal(clusterruntime.MigrationFenceEvidence{
+				Format: clusterruntime.MigrationFenceEvidenceFormat, FormatVersion: clusterruntime.MigrationFenceEvidenceVersion,
+				Kind: kind, Phase: phase, MigrationID: result.Fence.MigrationID,
+				AuthorityMigrationID: result.Fence.AuthorityMigrationID, NativeMigrationID: result.Fence.NativeMigrationID,
+				Destination: result.Fence.Destination, Response: result,
+			})
+			if err != nil {
+				return err
+			}
+		}
+		if err := writeMigrationFenceEvidence(evidenceFile, evidence); err != nil {
 			return err
 		}
 	}

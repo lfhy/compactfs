@@ -35,6 +35,13 @@ const (
 	migrationRollbackProofVersionV2 = uint32(2)
 	migrationRollbackProofVersion   = uint32(3)
 	migrationEvidenceDigestBytes    = sha256.Size
+	migrationDrainEvidenceFormat    = "compactfs-migration-drain-evidence"
+	migrationDrainEvidenceVersion   = uint32(1)
+	migrationEvidenceKindNative     = "native_drain"
+	migrationFenceEvidenceFormat    = "compactfs-migration-fence-evidence"
+	migrationFenceEvidenceVersion   = uint32(1)
+	migrationEvidenceKindMeta       = "meta_quiesce"
+	migrationEvidenceKindAuth       = "auth_quiesce"
 	migrationRolloutPhaseReady      = "prepared"
 	migrationRolloutPhaseStop       = "stopping"
 	migrationRolloutPhaseFence      = "fencing"
@@ -43,6 +50,17 @@ const (
 	migrationRolloutPhaseServe      = "serving"
 	migrationRolloutPhaseRoll       = "rollback_in_progress"
 	migrationRolloutPhaseClosed     = "rolled_back"
+)
+
+const (
+	MigrationFenceEvidenceFormat  = migrationFenceEvidenceFormat
+	MigrationFenceEvidenceVersion = migrationFenceEvidenceVersion
+	MigrationEvidenceKindMeta     = migrationEvidenceKindMeta
+	MigrationEvidenceKindAuth     = migrationEvidenceKindAuth
+	MigrationDrainEvidenceFormat  = migrationDrainEvidenceFormat
+	MigrationDrainEvidenceVersion = migrationDrainEvidenceVersion
+	MigrationEvidenceKindNative   = migrationEvidenceKindNative
+	MigrationRolloutPhaseFence    = migrationRolloutPhaseFence
 )
 
 var (
@@ -94,6 +112,40 @@ type MigrationEvidenceDigests struct {
 	MetaQuiesce string `json:"meta_quiesce_sha256"`
 	AuthQuiesce string `json:"auth_quiesce_sha256"`
 	NativeDrain string `json:"native_drain_sha256"`
+}
+
+// MigrationDrainEvidence is the canonical operator record for the native
+// domain drain. Meta/Auth evidence keeps the authenticated
+// authority.MigrationAdminResult wire format; native has no RPC response, so
+// its record carries an explicit type, phase and rollout identity.
+type MigrationDrainEvidence struct {
+	Format               string                           `json:"format"`
+	FormatVersion        uint32                           `json:"format_version"`
+	Kind                 string                           `json:"kind"`
+	Phase                string                           `json:"phase"`
+	MigrationID          string                           `json:"migration_id"`
+	AuthorityMigrationID string                           `json:"authority_migration_id"`
+	NativeMigrationID    string                           `json:"native_migration_id"`
+	Destination          clusterauthority.MigrationEngine `json:"destination"`
+	Drained              bool                             `json:"drained"`
+	Payload              json.RawMessage                  `json:"payload"`
+}
+
+// MigrationFenceEvidence wraps the authenticated Meta/Auth response before it
+// is written to the rollout evidence path. The command's stdout remains the
+// existing MigrationAdminResult response for CLI compatibility; the wrapper
+// gives the coordinator an explicit service kind and fencing phase so Meta and
+// Auth evidence cannot be swapped by path or replayed as native evidence.
+type MigrationFenceEvidence struct {
+	Format               string                                `json:"format"`
+	FormatVersion        uint32                                `json:"format_version"`
+	Kind                 string                                `json:"kind"`
+	Phase                string                                `json:"phase"`
+	MigrationID          string                                `json:"migration_id"`
+	AuthorityMigrationID string                                `json:"authority_migration_id"`
+	NativeMigrationID    string                                `json:"native_migration_id"`
+	Destination          clusterauthority.MigrationEngine      `json:"destination"`
+	Response             clusterauthority.MigrationAdminResult `json:"response"`
 }
 
 // MigrationTargetProof is the canonical, operator-produced target-before-
@@ -376,7 +428,7 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := validateMigrationTargetProof(proof, state); err != nil {
 			return false, err
 		}
-		if err := r.validateEvidenceFiles(proof.Evidence); err != nil {
+		if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, proof.Evidence); err != nil {
 			return false, err
 		}
 		if _, err := r.validateBundleForState(state); err != nil {
@@ -451,7 +503,7 @@ func (r *MigrationRollout) finishRollback(ctx context.Context, state *migrationR
 	if err := validateMigrationRollbackProof(proof, *state); err != nil {
 		return err
 	}
-	if err := r.validateEvidenceFiles(proof.Evidence); err != nil {
+	if err := r.validateEvidenceFiles(*state, migrationRolloutPhaseRoll, proof.Evidence); err != nil {
 		return err
 	}
 	if err := r.rollbackHashiCorpTargetState(proof); err != nil {
@@ -834,7 +886,7 @@ func (r *MigrationRollout) migrationRolloutEnvironment(state migrationRolloutSta
 	}
 }
 
-func (r *MigrationRollout) validateEvidenceFiles(evidence MigrationEvidenceDigests) error {
+func (r *MigrationRollout) validateEvidenceFiles(state migrationRolloutState, nativePhase string, evidence MigrationEvidenceDigests) error {
 	paths := map[string]string{
 		"meta_quiesce_sha256": r.cfg.MetaQuiesceEvidencePath,
 		"auth_quiesce_sha256": r.cfg.AuthQuiesceEvidencePath,
@@ -850,10 +902,105 @@ func (r *MigrationRollout) validateEvidenceFiles(evidence MigrationEvidenceDiges
 		if err != nil {
 			return fmt.Errorf("%w: read %s evidence file: %v", ErrMigrationRolloutProof, name, err)
 		}
+		switch name {
+		case "meta_quiesce_sha256", "auth_quiesce_sha256":
+			kind := migrationEvidenceKindMeta
+			if name == "auth_quiesce_sha256" {
+				kind = migrationEvidenceKindAuth
+			}
+			if err := validateMigrationAdminEvidence(raw, state, kind); err != nil {
+				return fmt.Errorf("%w: %s evidence record: %v", ErrMigrationRolloutProof, name, err)
+			}
+		case "native_drain_sha256":
+			if err := validateMigrationDrainEvidence(raw, state, nativePhase); err != nil {
+				return fmt.Errorf("%w: %s evidence record: %v", ErrMigrationRolloutProof, name, err)
+			}
+		}
 		sum := sha256.Sum256(raw)
 		if got := hex.EncodeToString(sum[:]); got != digests[name] {
 			return fmt.Errorf("%w: %s evidence digest does not match proof", ErrMigrationRolloutProof, name)
 		}
+	}
+	return nil
+}
+
+func validateMigrationAdminEvidence(raw []byte, state migrationRolloutState, kind string) error {
+	if bytes.HasSuffix(raw, []byte("\n")) {
+		raw = bytes.TrimSuffix(raw, []byte("\n"))
+	}
+	if len(raw) == 0 {
+		return errors.New("must be one canonical JSON object")
+	}
+	if err := rejectDuplicateNativeJSONKeys(raw); err != nil {
+		return fmt.Errorf("duplicate or malformed JSON: %v", err)
+	}
+	var evidence MigrationFenceEvidence
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&evidence); err != nil {
+		return fmt.Errorf("decode response envelope: %v", err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return errors.New("response envelope has trailing data")
+	}
+	canonical, err := json.Marshal(evidence)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return errors.New("response envelope is not canonical JSON")
+	}
+	if evidence.Format != migrationFenceEvidenceFormat || evidence.FormatVersion != migrationFenceEvidenceVersion ||
+		evidence.Kind != kind || evidence.Phase != migrationRolloutPhaseFence || evidence.MigrationID != state.MigrationID ||
+		evidence.AuthorityMigrationID != state.AuthorityMigrationID || evidence.NativeMigrationID != state.NativeMigrationID ||
+		evidence.Destination != state.Destination {
+		return errors.New("response envelope identity, kind, phase or destination is invalid")
+	}
+	return validateMigrationAdminResponse(evidence.Response, state)
+}
+
+func validateMigrationAdminResponse(result clusterauthority.MigrationAdminResult, state migrationRolloutState) error {
+	if result.Fence == nil {
+		return errors.New("response has no durable fence")
+	}
+	fence := result.Fence
+	if fence.Format != "compactfs-authority-migration-fence" || fence.FormatVersion != 1 ||
+		fence.MigrationID != state.MigrationID || fence.AuthorityMigrationID != state.AuthorityMigrationID ||
+		fence.NativeMigrationID != state.NativeMigrationID || fence.Destination != state.Destination ||
+		fence.Source != result.StableCut || result.ProofVersion != clusterauthority.MigrationProofVersion || !result.Quiesced {
+		return errors.New("response fence, stable cut or quiesce proof is not bound to rollout")
+	}
+	quiesce := bytes.TrimSpace(result.QuiesceEvidence)
+	if len(quiesce) == 0 || bytes.Equal(quiesce, []byte("null")) || !json.Valid(quiesce) {
+		return errors.New("response has no valid quiesce evidence")
+	}
+	return nil
+}
+
+func validateMigrationDrainEvidence(raw []byte, state migrationRolloutState, phase string) error {
+	if phase != migrationRolloutPhaseTarget && phase != migrationRolloutPhaseRoll {
+		return errors.New("native evidence phase is invalid")
+	}
+	if err := rejectDuplicateNativeJSONKeys(raw); err != nil {
+		return fmt.Errorf("duplicate or malformed JSON: %v", err)
+	}
+	var evidence MigrationDrainEvidence
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&evidence); err != nil {
+		return fmt.Errorf("decode record: %v", err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return errors.New("record has trailing data")
+	}
+	canonical, err := json.Marshal(evidence)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return errors.New("record is not canonical JSON")
+	}
+	payload := bytes.TrimSpace(evidence.Payload)
+	if evidence.Format != migrationDrainEvidenceFormat || evidence.FormatVersion != migrationDrainEvidenceVersion ||
+		evidence.Kind != migrationEvidenceKindNative || evidence.Phase != phase ||
+		evidence.MigrationID != state.MigrationID || evidence.AuthorityMigrationID != state.AuthorityMigrationID ||
+		evidence.NativeMigrationID != state.NativeMigrationID || evidence.Destination != state.Destination || !evidence.Drained ||
+		len(payload) == 0 || bytes.Equal(payload, []byte("null")) || !json.Valid(payload) {
+		return errors.New("record identity, phase, destination or drained state is invalid")
 	}
 	return nil
 }

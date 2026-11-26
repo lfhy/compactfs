@@ -1,3 +1,5 @@
+2026-11-26 下一步把 本步提交 的 envelope 接到真实 Meta/Auth/native operator stop/fence/start/confirm/rollback；随后处理 evidence source cut 与 canonical bundle 的进一步绑定、HashiCorp paused writer/FenceAll/ESTALE、跨物理机网络、掉电和生产默认 engine。不得用同宿主 helper 或 netns 证据代替这些资格。
+
 2026-11-26 下一步仍需把 `migration-fence` 接到真实 Meta/Auth operator stop/fence/start/confirm/rollback；当前 coordinator helper 只验证 argv 环境绑定，不能替代 native drain、跨节点 fencing、跨物理机或掉电证据。
 
 2026-11-26 下一步用真实 rollout coordinator argv 直接调用 migration-fence，验证同一 migration ID 的 Meta/Auth evidence 绑定，再接 native drain/confirm/rollback；保持跨物理机和掉电边界未闭合。
@@ -516,3 +518,4 @@ stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为
 2026-11-26 Next: keep the post-start HashiCorp rollback inventory gap explicit; a future step must bind rollback proof to a post-run inventory without weakening accepted-writes/fencing checks. The current fix only covers no destination published.
 2026-11-26 Next: run the real three-member target-state lifecycle through `MigrationRollout` commands so rollback proof v3 is produced by an operator-shaped process, then bind Meta/Auth/native drain evidence; same-host rehearsal still does not close cross-host/power or production-default cutover.
 2026-11-26 当前 HEAD netns 证据已更新；下一步继续把 Meta/Auth `migration-fence` 接入真实 operator stop/fence/start/confirm/rollback，并产出三份绑定 evidence，再评估可获得的跨物理机或掉电资格。不得把本轮同宿主 netns 结果升级为生产切换。
+2026-11-26 下一步先提交 rollout evidence envelope 这一独立修复：确认普通/race、全仓 test/vet/build 和文档一致后，再把 envelope 接到真实 Meta/Auth/native operator stop/fence/start/confirm/rollback。Meta/Auth source cut 与 canonical bundle 的进一步绑定、HashiCorp paused writer/FenceAll/ESTALE、跨物理机网络、掉电和生产默认 engine 仍是后续边界，不能由本次同宿主 helper 或 netns 证据代替。

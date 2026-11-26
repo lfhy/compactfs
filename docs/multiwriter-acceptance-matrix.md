@@ -215,3 +215,6 @@ clean detached `709218debca4916d73b470385917202c41bae884`、单共享宿主 loop
 5. `34ff102` 的正式 `evidence` 已完成并单独资格化（326 stages、`success=true`、无残留）；两物理主机 Multi-Writer 仅为单次功能 PASS。代码变化或正式复验要求出现时再从干净 current HEAD 重跑。
 6. 串行完成全仓 `go test ./...`、vet、race 目标和 `CGO_ENABLED=0` build，更新本矩阵、notes/codemap 后提交。
 7. 对仍不能闭合的物理掉电、跨物理主机、旧 Writer/Array 互操作和严格跨重启 lease TTL，保留为真实阻塞或明确能力边界，不以单元测试或本地 loopback 替代。
+# 2026-11-26 rollout evidence envelope
+
+rollout proof 现在先解析并绑定版本化 Meta/Auth fence envelope 与 native drain envelope，再检查三份 SHA-256：kind、phase、migration/authority/native IDs、destination、quiesce/drained 状态和 JSON payload 必须匹配；任意字节、旧证据和 Meta/Auth 互换会 fail closed。该步只收紧本地 proof 输入，不产生真实 native drain、跨节点/跨物理机、掉电或生产 engine 切换资格，详见 [envelope 记录](migration-rollout-evidence-envelope-20261126.md)。

@@ -1,3 +1,5 @@
+2026-11-26 本步提交 已修复 rollout evidence replay gap：Meta/Auth 使用带 kind/phase/三类 ID/destination 的 `MigrationFenceEvidence` v1，native 使用 `MigrationDrainEvidence` v1；语义校验后才比较 SHA，任意字节、旧 migration、Meta/Auth 互换不能进入 serving/quarantine。仍未闭合：evidence source cut 对 canonical bundle 的复核、真实 native drain producer、HashiCorp paused writer/FenceAll/ESTALE、跨物理机网络、物理掉电和生产默认 HashiCorp 切换。
+
 2026-11-26 `953e70b` rollout binding rerun 仅覆盖 disk4 同宿主外部 argv helper 与本地 Auth HTTP；真实服务生命周期、native drain、旧 writer 跨节点 fencing、跨物理机网络、掉电和生产切换仍未证明。
 
 2026-11-26 migration-fence 已 fail-closed 绑定 rollout fencing phase、evidence path 和三类 migration ID，但只验证本地响应字节；native drain 内容、旧 writer 跨节点 fencing、服务 stop/start、跨机网络、掉电和生产切换仍未证明。
@@ -480,3 +482,4 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-26 Pre-transfer HashiCorp rollback now handles an entirely empty destination safely and rejects a member-without-inventory partial state. Post-start Raft election metadata can still differ from the pre-start inventory, so rollback after opening a real target needs a separate post-run inventory/proof design.
 2026-11-26 MigrationRollout now handles post-start Raft metadata changes through a proof-bound separate rollback inventory; pre-start inventory remains immutable and v2 proofs reject changed member records. External service drain/fence semantics, cross-directory atomicity, cross-host networking, and power-loss evidence remain open.
 2026-11-26 `8bddbdf` netns/veth 普通/race gate 只证明同宿主 Linux 多进程网络：真实跨物理机网络、整机掉电、native/WAL target-state、operator stop/fence/start/confirm/rollback 和生产默认引擎切换仍未证明。
+2026-11-26 rollout evidence replay gap 已修复于当前未提交 diff：Meta/Auth 使用带 kind/phase/三类 ID/destination 的 `MigrationFenceEvidence` v1，native 使用 `MigrationDrainEvidence` v1；语义校验后才比较 SHA，任意字节、旧 migration、Meta/Auth 互换不能进入 serving/quarantine。仍未闭合：evidence source cut 对 canonical bundle 的复核、真实 native drain producer、HashiCorp paused writer/FenceAll/ESTALE、跨物理机网络、物理掉电和生产默认 HashiCorp 切换。

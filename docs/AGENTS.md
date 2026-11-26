@@ -914,3 +914,6 @@ size checks; HashiCorp identity markers use the same binding and snapshot digest
 hardening only, not cross-host, power-loss, or production rollout evidence.
 2026-11-26 Added [post-start HashiCorp rollback inventory](migration-rollout-post-start-inventory-20261126.md): rollback proof v3 binds changed opened target state to a separate inventory, while version 2 remains valid for unchanged state. This is local lifecycle binding, not cross-host or power-loss evidence.
 2026-11-26 Added [rollback before HashiCorp target transfer](migration-rollout-empty-target-rollback-20261126.md): no destination state is a safe no-op, while partial state without inventory remains fail-closed. This is a local rollout-state fix only.
+# 2026-11-26 rollout evidence envelope
+
+`MigrationRollout` now decodes canonical v1 Meta/Auth fence envelopes and native drain envelopes, binding kind, phase, migration IDs, destination, quiesce/drained state and payload before comparing SHA-256. `migration-fence` keeps bare stdout; under the complete fencing environment it writes the versioned wrapper, while standalone evidence-file use remains compatible. This closes arbitrary/stale/swapped evidence replay only; native/WAL conversion, cross-host, power-loss and production cutover remain open. See [rollout evidence envelopes](migration-rollout-evidence-envelope-20261126.md).

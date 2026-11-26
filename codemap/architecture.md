@@ -459,3 +459,6 @@ transactions, native Apply, quorum, or confirmation semantics; the local
 benchmark is diagnostic only. See
 [Authority entry-hash hot path](../docs/authority-entry-hash-hotpath-20261126.md).
 2026-11-26 current `8bddbdf` 复跑 Auth/Meta HashiCorp 三节点真实进程网络隔离：veth down 时多数派提交、无多数派拒写、替代选主和旧状态追赶通过；它仍只描述同宿主 Linux 网络，不改变生产默认 weighted 或跨机/掉电边界。
+# 2026-11-26 rollout evidence envelope
+
+`MigrationRollout` semantically decodes canonical v1 Meta/Auth fence wrappers and native drain envelopes before digest comparison, binding evidence kind, phase, IDs, destination and quiesce/drained payload. `migration-fence` preserves bare stdout and only wraps the evidence file under the complete coordinator fencing environment. This closes byte-only replay and Meta/Auth swaps without adding cross-host, power-loss or native/WAL conversion guarantees.

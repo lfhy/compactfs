@@ -200,3 +200,6 @@ torn write、跨物理机、活动native hot swap或WAL compaction。详见
 
 - `meta/promote` 的 `--data-volume-bytes/objects/slots` 统一绑定 `[meta.data_volume]`，默认32MiB/64/64；初始化验证8MiB..1TiB、1..10000对象、1..4096槽，Store按其MaxObjectBytes再检查。strict和eventual Home都使用相同placement配置；维护单轮预算至少容纳一个配置中的完整卷，不分批切换卷内路由。三种export共用files.Client/core，不另设DataVolume参数。见[逻辑卷与去重](../../docs/data-volume.md)。
 2026-11-26 current `8bddbdf` Meta HashiCorp product netns/veth gate normal/race 13.080s/10.970s 通过，三 Meta/三 Data 真实进程覆盖 veth 多数派丢失、拒写、替代选主和旧状态追赶；race harness 启动的 product binary 为纯 Go。证据仍限同宿主 Linux，详见 [current gate](../../docs/meta-auth-hashicorp-netns-8bddbdf.md)。
+# 2026-11-26 migration-fence evidence envelope
+
+When the complete rollout fencing environment is present, `migration-fence fence --evidence-file` keeps its bare `MigrationAdminResult` on stdout and durably writes a canonical v1 `MigrationFenceEvidence` wrapper with service kind, fencing phase, IDs and destination. Without that environment it retains the standalone bare response file format. The wrapper prevents Meta/Auth evidence swapping and stale replay; it does not create native drain, cross-host, power-loss or production cutover evidence. See [rollout evidence envelope](../../docs/migration-rollout-evidence-envelope-20261126.md).

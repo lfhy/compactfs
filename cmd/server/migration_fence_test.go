@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/fs/cluster"
 	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
 	"github.com/lfhy/compactfs/fs/cluster/authority"
@@ -133,8 +134,18 @@ func TestMigrationFenceCLIUsesAuthControlPathAndNode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(evidence) != output.String() {
-		t.Fatalf("evidence=%q output=%q", evidence, output.String())
+	var wrapped clusterruntime.MigrationFenceEvidence
+	if err := json.Unmarshal(evidence, &wrapped); err != nil {
+		t.Fatalf("evidence=%q decode err=%v", evidence, err)
+	}
+	if wrapped.Format != clusterruntime.MigrationFenceEvidenceFormat || wrapped.Kind != clusterruntime.MigrationEvidenceKindAuth ||
+		wrapped.Phase != clusterruntime.MigrationRolloutPhaseFence || wrapped.Response.Fence == nil ||
+		wrapped.Response.Fence.MigrationID != fence.Fence.MigrationID {
+		t.Fatalf("unexpected evidence wrapper=%+v", wrapped)
+	}
+	var stdout authority.MigrationAdminResult
+	if err := json.Unmarshal([]byte(output.String()), &stdout); err != nil || stdout.Fence == nil || stdout.Fence.MigrationID != fence.Fence.MigrationID {
+		t.Fatalf("stdout=%q result=%+v err=%v", output.String(), stdout, err)
 	}
 	if gotPath != "/v1/auth/control" || gotPrincipal != "operator" || gotMethod != authority.MethodMigrationFence {
 		t.Fatalf("path=%q principal=%q method=%q", gotPath, gotPrincipal, gotMethod)

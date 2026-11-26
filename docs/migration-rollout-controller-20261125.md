@@ -43,6 +43,14 @@ current phase, both prepared migration IDs, and the destination engine/version.
 The operator must make every command idempotent for that ID. A successful exit
 code alone is never a target-serving authorization.
 
+The evidence files have versioned semantic envelopes. Meta/Auth fencing writes
+`compactfs-migration-fence-evidence` v1 with a service kind and the nested
+authenticated `MigrationAdminResult`; native drain writes
+`compactfs-migration-drain-evidence` v1 with its confirm/rollback phase and
+drain payload. The coordinator rejects arbitrary, stale or cross-service
+records before comparing their SHA-256. This binds the local proof input but
+does not establish native/WAL conversion, cross-host or power-loss evidence.
+
 `Rollback` is accepted only before `serving`. Its canonical v2 proof carries the
 same three evidence digests and additionally requires
 `target_serving: false`. It persists
