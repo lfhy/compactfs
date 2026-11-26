@@ -1,3 +1,5 @@
+2026-11-27 闭合本次eventual/bbolt重开EADDRINUSE的fixture端口所有权空窗及新test readiness无timeout/端口分配顺序风险；不是全部fixture端口资格。U原fullFAIL仍INCOMPLETE，namespace优化未采纳/未计时。整体性能差距、全局退役、完整rollout、在线RAID、跨机掉电仍OPEN。 见[端口所有权修复](../../docs/metadata-replica-listener-ownership-20261127.md)。
+
 2026-11-27 已闭合普通weighted Transact的stale journal cut→same-term reactivation→重复应用seq提交故障：clean17c原journal同步Tx→RAM前真实FAIL、guard-onlyFAIL，修复提前ErrNotReady且fresh调用成功，完整root/实际产品门禁通过。Bootstrap任意外部并发仍是独立未证风险OPEN；已有diverged committedWAL不自动修复。R native-first候选c8+3.80%未达5%且暴露此边界，已撤回；整体性能差距、当前HEAD正式旧新/百万新资格、namespace convoy、全局退役、完整rollout、在线RAID、跨物理机与掉电仍OPEN。 见[准入修复](../../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../../docs/placement-native-atomic-screen-20261127.md)。
 
 2026-11-27 P候选NOT_ADOPTED：c1−0.3169277%、c8−4.5500876%，c8三对全负；3样本无CI，不称稳定生产回退。候选namespace进展回归通过但未保留于主树，当前长publish/append状态锁、convoy、正式旧/current差距继续OPEN。v1旧取消test state锁不再等于join已在私有v2精确适配；原件保留。真正groupcommit、全局dirty退役、rollout、RAID在线写、跨机/掉电未闭合；下一native Authority合并仍仅审查。见[记录](../../docs/direct-publish-commit-lock-screen-20261127.md)。

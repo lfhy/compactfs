@@ -1,0 +1,301 @@
+{
+  "format": "compactfs-eventual-listener-ownership-report-v1",
+  "date": "2026-11-27",
+  "status": "VALIDATED_CORRECTNESS_FIX_NO_PERFORMANCE_CLAIM",
+  "evidence_root": "/srv/compactfs-xfs/disk4/cpfs-eventual-listener-ownership-20261127.s4ppie56",
+  "trigger": {
+    "U_first_full_test": "FAIL_ORIGINAL_RETAINED",
+    "test": "TestEventualMetaRuntimeOfflinePeerCatchupAndRestart/bbolt",
+    "phase": "restart replica listen",
+    "error": "listen: address already in use",
+    "U_affected": "PASS_WITHIN_ITS_SCOPE",
+    "U_weighted_and_Hashi_product_normal_race": "FOUR_PASS_WITHIN_THEIR_SCOPES_DO_NOT_OVERRIDE_FULL_FAIL",
+    "U_AB": {
+      "builds": 0,
+      "timed_cases": 0,
+      "auditor_runs": 0
+    },
+    "U_frozen_evidence": "INCOMPLETE_RETAINED_NEW_BASELINE_RERUN_REQUIRED",
+    "actual_competing_port_owner": "NOT_RECORDED"
+  },
+  "implementation": {
+    "scope": "test TCP port ownership plus private replica-listener injection only",
+    "files": [
+      "cmd/server/command.go",
+      "cmd/server/meta_eventual_replica.go",
+      "cmd/server/meta_eventual_runtime_test.go",
+      "cmd/server/meta_eventual_listener_test.go"
+    ],
+    "private_hook": "Command.metadataReplicaListen",
+    "nil_behavior": "original net.Listen",
+    "injection_point": "replica actual listen only",
+    "fixture": "retain parent TCP socket, dup descriptor into FileListener per start/restart",
+    "offline_application_accept_HTTP_RPC_ACK": false,
+    "offline_kernel_handshake_or_backlog_possible": true,
+    "original_boundaries_retained": [
+      "metadata/RPC validation",
+      "open/close",
+      "offline behavior",
+      "outbox catchup",
+      "restart",
+      "complete payload readback"
+    ],
+    "new_test_functions": [
+      "TestMetadataReplicaRetainedListenerRestartAndOwnership",
+      "TestMetadataReplicaNilListenerFactoryKeepsNetListen"
+    ],
+    "public_distributed_interfaces_added": [],
+    "additional_failure_path_guards": [
+      "Bind retained replica parent before selecting Home address",
+      "Owned HTTP readiness client has 1s timeout and bounded helper"
+    ]
+  },
+  "validation": {
+    "targeted_normal": {
+      "status": "PASS",
+      "exit": 0,
+      "wrapper_elapsed_seconds": 2.9830319879110903,
+      "result": {
+        "bytes": 1300,
+        "path": "/srv/compactfs-xfs/disk4/cpfs-eventual-listener-ownership-20261127.s4ppie56/implementation-evidence-v1/final-normal-v2/result.json",
+        "sha256": "fc7d6e675720c20ce326c969f8de40adf59e87b493a37610dbacba45062425b5"
+      },
+      "argv": [
+        "go",
+        "test",
+        "./cmd/server",
+        "-run",
+        "^(TestEventualMetaRuntimeOfflinePeerCatchupAndRestart|TestMetadataReplica)",
+        "-count=1",
+        "-v",
+        "-timeout=120s"
+      ],
+      "source_unchanged": true
+    },
+    "targeted_race": {
+      "status": "PASS",
+      "exit": 0,
+      "wrapper_elapsed_seconds": 7.947584010893479,
+      "result": {
+        "bytes": 1312,
+        "path": "/srv/compactfs-xfs/disk4/cpfs-eventual-listener-ownership-20261127.s4ppie56/implementation-evidence-v1/final-race-v2/result.json",
+        "sha256": "40fe4a422936a3adad585fbd89a7c1df045051360a9e7f461af8c0fbcac98af0"
+      },
+      "argv": [
+        "go",
+        "test",
+        "-race",
+        "./cmd/server",
+        "-run",
+        "^(TestEventualMetaRuntimeOfflinePeerCatchupAndRestart|TestMetadataReplica)",
+        "-count=1",
+        "-v",
+        "-timeout=120s"
+      ],
+      "source_unchanged": true
+    },
+    "old_factory_route_negative_control": {
+      "status": "EXPECTED_FAIL_REPRODUCED",
+      "exit": 1,
+      "wrapper_elapsed_seconds": 2.2622505500912666,
+      "result": {
+        "bytes": 1281,
+        "path": "/srv/compactfs-xfs/disk4/cpfs-eventual-listener-ownership-20261127.s4ppie56/implementation-evidence-v1/negative-ignore-factory-v2/result.json",
+        "sha256": "0669aa7ed87f7981d1c9ae6a3449519dc9b6981fd10f1c006c84ca4ff79d9f9e"
+      },
+      "argv": [
+        "go",
+        "test",
+        "./cmd/server",
+        "-run",
+        "^TestMetadataReplicaRetainedListenerRestartAndOwnership$",
+        "-count=1",
+        "-v",
+        "-timeout=45s"
+      ],
+      "source_unchanged": true
+    },
+    "full_go_test": {
+      "status": "PASS",
+      "exit": 0,
+      "elapsed_seconds": 14.127548694610596,
+      "result": {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-eventual-listener-ownership-20261127.s4ppie56/main-gates-v1/root-gates/full.json",
+        "sha256": "22cbf985b6ea44c598341b5431b27c712864af7c3cd8cfd8beaf59513c051f18",
+        "bytes": 297733
+      },
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "source_unchanged": true
+    },
+    "go_vet": {
+      "status": "PASS",
+      "exit": 0,
+      "elapsed_seconds": 0.7610344886779785,
+      "result": {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-eventual-listener-ownership-20261127.s4ppie56/main-gates-v1/root-gates/vet.json",
+        "sha256": "26dca2fa9fd6157609250d34f16bc9358743852e5e1b4006a911af0286bf97c1",
+        "bytes": 297732
+      },
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "source_unchanged": true
+    },
+    "trimpath_build": {
+      "status": "PASS",
+      "exit": 0,
+      "elapsed_seconds": 1.8267266750335693,
+      "result": {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-eventual-listener-ownership-20261127.s4ppie56/main-gates-v1/root-gates/build.json",
+        "sha256": "7e232d187d36718a7c6600ff3e593be99008377be676d120e54c47280d9e2488",
+        "bytes": 297780
+      },
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "source_unchanged": true
+    },
+    "affected_package": {
+      "status": "PASS",
+      "exit": 0,
+      "elapsed_seconds": 34.47404360771179,
+      "result": {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-eventual-listener-ownership-20261127.s4ppie56/main-gates-v1/root-gates/affected.json",
+        "sha256": "25ed863300065efeec3d6aa70d77e8baf9ddd7d80c663f56b5ad1a33a1d26b56",
+        "bytes": 297744
+      },
+      "argv": [
+        "go",
+        "test",
+        "./cmd/server"
+      ],
+      "source_unchanged": true
+    },
+    "full_server_race": {
+      "status": "PASS",
+      "exit": 0,
+      "elapsed_seconds": 42.730368852615356,
+      "result": {
+        "path": "/srv/compactfs-xfs/disk4/cpfs-eventual-listener-ownership-20261127.s4ppie56/main-gates-v1/root-gates/race-server.json",
+        "sha256": "559c4d5a6285dcd71de06a016bb81d16415d8a93feefb26298de351c21300a55",
+        "bytes": 297777
+      },
+      "argv": [
+        "go",
+        "test",
+        "-race",
+        "./cmd/server",
+        "-count=1"
+      ],
+      "source_unchanged": true
+    }
+  },
+  "environment": {
+    "normal_CGO_ENABLED": "0",
+    "race_CGO_ENABLED": "1",
+    "GOWORK": "off",
+    "data": "owned disk4 isolation only",
+    "data1_written": false,
+    "compiler": "go1.26.0",
+    "module_minimum": "go1.25.0",
+    "full_ok_packages": 54,
+    "full_cached_packages": 50,
+    "root_QA_and_products_overlap": false
+  },
+  "not_claimed": [
+    "namespace fast-path correctness qualification",
+    "distributed protocol or TTL fix",
+    "changed persistence confirmation guarantee",
+    "throughput gain",
+    "cross-physical-machine qualification",
+    "physical power-loss qualification",
+    "formal performance qualification",
+    "complete Multi-Writer acceptance"
+  ],
+  "draft_preparation": {
+    "only_files": [
+      "report.md",
+      "report.json"
+    ],
+    "main_changes": 0,
+    "Go_runs": 0,
+    "builds": 0,
+    "test_runs": 0,
+    "workloads": 0
+  },
+  "base_revision": "22bcc951e518a38f77b251dd04ad6780c04f092d",
+  "source": {
+    "Go_module_count": 1378,
+    "Go_count": 1374,
+    "module_metadata_count": 4,
+    "Go_module_map_sha256": "f3557fe87076af174061264cb764538a5b4c9bb2c716b7b7b4c96f7787ab2b7e",
+    "production_patch_sha256": "65d5b2eef422bc8c2444d6de3dd209fbad62dd0dc0b9292517e20384c6af01c6",
+    "owned_Go_file_sha256": {
+      "cmd/server/command.go": "b87c9ac92a130cb3729bae427a6b692f1d8973b79ce0acc4077642cfd63ca687",
+      "cmd/server/meta_eventual_listener_test.go": "af32bcea403af7689e5deff5f0c5d86dd642be85b42e1cb9220d1abbe1592440",
+      "cmd/server/meta_eventual_replica.go": "7425fab23143181ba23d0a3f9d4d765afefc46961fa99141f91696b95b38add4",
+      "cmd/server/meta_eventual_runtime_test.go": "d7095221e7a5fcad0ab387c060db0f612c3e967e8784dbc01068749f8cde9190"
+    },
+    "old_test_scope": "656 old test files unchanged; one existing runtime fixture adapts endpoint ownership, with all original assertions retained; one new test file"
+  },
+  "evidence": {
+    "focused_freeze": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-eventual-listener-ownership-20261127.s4ppie56/implementation-evidence-v1/frozen-binding.json",
+      "sha256": "521b126e5d6c50a9027c298dc6c421631c4e93e270629b0cc5acee5b4555d2ee",
+      "bytes": 7964
+    },
+    "focused_manifest": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-eventual-listener-ownership-20261127.s4ppie56/implementation-evidence-v1/evidence-manifest.json",
+      "sha256": "b5b88024e64666c517a2b2531b129eea8299b5ac45485e51a89c41140d2bca19",
+      "bytes": 17632
+    },
+    "root_QA": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-eventual-listener-ownership-20261127.s4ppie56/main-gates-v1/final-manifest.json",
+      "sha256": "3985d51c5355b4ede2a2279d29ac7c55ca954d6468c15ef26bb7e6d625d7453e",
+      "bytes": 3112
+    },
+    "initial_U_full_failure": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/root-full-failure-v1.json",
+      "sha256": "a3787571616e147425056991326049b032730a2ea2935d971a640488570f0d65",
+      "bytes": 1054
+    },
+    "old_U_product_manifest": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-namespace-native-atomic-20261127.j3qv8fbt/product-gates-v1/final-manifest.json",
+      "sha256": "5bfe0610939e25ac185a76dc2c3cf2f5d1623fe9dea3969a791283767792f4ed",
+      "bytes": 135759
+    },
+    "final_index": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-eventual-listener-ownership-20261127.s4ppie56/final-evidence-index.json",
+      "bytes": 3443,
+      "sha256": "cbee827d00bcc2a852fafc64ac768f2f99826f16cfc8a0e7f817663ddffada54"
+    }
+  },
+  "root_binary": {
+    "sha256": "eb3d9a80d2f264c4121c9a022fc058be188281a02b3971d87d336f46739c248b",
+    "build_info": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-eventual-listener-ownership-20261127.s4ppie56/main-gates-v1/root-build-info.txt",
+      "sha256": "d4f2688f293b32600ad40f7ccac450d28d138db3300443d254ec3226d1c2f81b",
+      "bytes": 8149
+    },
+    "scope": "precommit root build, VCS22bcc modifiedtrue; no claim this is future clean commit ELF"
+  },
+  "next": "Commit V independently, restore U production/test patches in a new detached worktree based on V, then rebind complete gates/products and predeclared AB before adoption.",
+  "original_U_evidence_modified": false,
+  "prior_performance_raw_artifacts_modified": false,
+  "maintenance_prefaces": {
+    "path": "/srv/compactfs-xfs/disk4/cpfs-eventual-listener-ownership-20261127.s4ppie56/root-maintenance-docs.json",
+    "bytes": 3895,
+    "sha256": "0d7838ef9b4d8274024c9d18568e5831e05ef84b35326b5ba8953f17c29cfbcd"
+  }
+}

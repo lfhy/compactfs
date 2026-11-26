@@ -21,6 +21,10 @@ import (
 
 // Command owns the cpfs server command and its component lifetimes.
 type Command struct {
+	// metadataReplicaListen optionally supplies an owned listener for replica-only
+	// startup, with the same owned-listener/error contract as net.Listen.
+	// It is fixed before Run; nil preserves the ordinary net.Listen.
+	metadataReplicaListen                                                                                        func(network, address string) (net.Listener, error)
 	dataVolumeBytesText                                                                                          string
 	dataVolumeBytes                                                                                              int64
 	dataVolumeObjects, dataVolumeSlots                                                                           int

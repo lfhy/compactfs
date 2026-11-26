@@ -1,3 +1,5 @@
+2026-11-27 本次eventual重启端口fix报告保留原U完整FAIL、V负控与真实root门禁；明确同宿主fixture及私有注入范围，不把旧U产品PASS、测试运行时间或父socket存活当性能/掉电资格。 见[端口所有权修复](metadata-replica-listener-ownership-20261127.md)。
+
 2026-11-27 新增两份报告及机器摘要分别记录 R native-first 候选 NOT_ADOPTED（c8+3.80%未达5%，后发现重入故障）与 S ordinary weighted admission-cut 独立修复。原 PASS/FAIL/静态审查范围撤回保留，R405/S73直接引用及产品409/首审933嵌套集合不得相加称 unique 总数。 见[准入修复](authority-admission-cut-20261127.md)与[拒绝筛选](placement-native-atomic-screen-20261127.md)。
 
 2026-11-27 [publish_commit拒绝筛选](direct-publish-commit-lock-screen-20261127.md)必须区分v1/v2候选门禁、首审1553/933 PASS与提速screen失败；c8三对全负仍无稳定回退结论。325引用与两409产品/933首审集合重叠，原件不重写；当前主树长锁、convoy与正式差距仍OPEN。

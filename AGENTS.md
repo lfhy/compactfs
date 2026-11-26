@@ -1,3 +1,5 @@
+2026-11-27 eventual replica-only 仅新增私有listener factory，nil保持原net.Listen和原生命周期；重启fixture保留父socket、逐次FD交真实服务，离线无应用ACK但TCP可排队。不得用其他产品PASS覆盖全量FAIL；V修复已完成独立全门禁，U namespace优化仍须新基线重绑。 见[端口所有权修复](docs/metadata-replica-listener-ownership-20261127.md)。
+
 2026-11-27 普通 weighted Transact 在 prepare 前复核 journal 标量 cut 与 Activation/activeTerm，变化即 ErrNotReady、0prepare/0append，不自动重放；原 quorum/Sync 保持。取消后同任期重新激活拼接旧 cut 已在 clean17c 真实复现并修复。R placement 单 Authority Tx 候选 c1+2.95%/c8+3.80% 未达原5%筛选且暴露该交错，已撤回；当前生产无 RegisterDurableNative。 见[准入修复](docs/authority-admission-cut-20261127.md)与[拒绝筛选](docs/placement-native-atomic-screen-20261127.md)。
 
 2026-11-27 direct.publish_commit 长状态锁候选经三对提速筛选 NOT_ADOPTED，已撤回；c1/c8 中位观察−0.317%/−4.550%，c8 0/3正向，正确性/真实产品PASS不等于提速。当前长锁与namespace convoy仍OPEN，五份生产源码只留disk4候选；不写/data1，详见[拒绝筛选](docs/direct-publish-commit-lock-screen-20261127.md)。下一 native Authority 事务优化仅选点审查，snapshot/恢复不得ahead旁路。

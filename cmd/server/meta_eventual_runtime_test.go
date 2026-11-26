@@ -36,7 +36,10 @@ func testEventualMetaRuntime(t *testing.T, engine string) {
 	serviceConfigHome(t)
 	root := t.TempDir()
 	roles := filepath.Join(root, "roles")
-	homeAddress, replicaAddress := backupFreeAddress(t), backupFreeAddress(t)
+	// Bind the retained replica first so Home cannot preselect its port.
+	replicaListener := newMetadataReplicaRetainedListener(t)
+	homeAddress := backupFreeAddress(t)
+	replicaAddress := replicaListener.parent.Addr().String()
 	homeURL, replicaURL := "http://"+homeAddress, "http://"+replicaAddress
 	initialize := &Command{}
 	if err := initialize.Init("init", "--directory", roles, "--data-nodes", "3", "--compute-nodes", "0", "--meta-server", homeURL); err != nil {
@@ -72,6 +75,9 @@ func testEventualMetaRuntime(t *testing.T, engine string) {
 	}
 	homeCommand := metaCommand(homeAddress, filepath.Join(root, "home"), "--replica-peers=copy@"+replicaURL)
 	replicaCommand := metaCommand(replicaAddress, filepath.Join(root, "replica"), "--replica-only", "--replica-id=copy")
+	// Keep the parent bound while offline; each actual Run owns a duplicate.
+	// The parent never Accepts or ACKs and may only queue TCP connections.
+	replicaCommand.metadataReplicaListen = replicaListener.listen
 	homeConfig, err := homeCommand.eventual.HomeConfig(cfg)
 	if err != nil {
 		t.Fatal(err)

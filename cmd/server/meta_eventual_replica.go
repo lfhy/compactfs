@@ -71,7 +71,11 @@ func (s *MetadataReplicaServer) Run(ctx context.Context) (result error) {
 	mux := http.NewServeMux()
 	mux.Handle("/v1/control", rpc)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	listener, err := net.Listen("tcp", c.listen)
+	listen := c.metadataReplicaListen
+	if listen == nil {
+		listen = net.Listen
+	}
+	listener, err := listen("tcp", c.listen)
 	if err != nil {
 		return err
 	}

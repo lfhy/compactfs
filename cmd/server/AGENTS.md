@@ -1,3 +1,5 @@
+2026-11-27 eventual replica-only 可选私有 listener factory 仅替换原监听点，nil 保持 net.Listen，验证/native打开和 RPC join→receiver/store 关闭顺序不变。runtime 重启 fixture 由父 TCP socket 持续占端口，每次 FileListener duplicate 交真实服务拥有，临时 FD 必关；离线父 socket 不 Accept/不产生 ACK，但可排队 TCP，不能称 endpoint 消失。
+
 2026-11-26 registerNode 完整失败扫描后按 min(heartbeat,1s) 等待，避免30ms heartbeat/500ms lease因固定1s退避放大一次超时。实际单voter Authority ViewBarrier、认证注册RPC与Data HEAD回归必须先观测gate阻塞失败，再取原expiry，区分恢复ACK和无ACK超期拒绝；fixture按所有权停止/join再关闭。原backup E2E403缺AuthCode，不能以独立target PASS宣称已归因。见 [记录](../../docs/node-registration-backoff-20261126.md)。
 
 2026-11-26 Raft Meta 每个 Files runtime 固定捕获 authority Term/Activation，default 与动态 child 共用 fresh ViewBarrier generation Gate；health 从同一 immutable published bundle 取 Files/gate，检查后复核 bundle 未替换。direct native commit 另在 Engine.Transact prepare 中纯 Status 校验固定代际，再原 durable writerlease.Validate，不递归 Authority gate。MetadataCacheEpoch 对该 runtime 固定。仅此 direct 跨代提交窗口新增门禁；generic metadata、兼容 HTTP transfer 与后台写回跨代边界仍待独立处理，CloseLocal/Sync 不包永久 generation guard。

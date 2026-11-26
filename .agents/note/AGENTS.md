@@ -1,3 +1,5 @@
+2026-11-27 每次失败与对应源码冻结分开保留：U旧full因eventual重启EADDRINUSE为INCOMPLETE，V独立修复通过，不倒改U原报告；恢复U须新worktree/基线/QA/product/AB绑定。 见[端口所有权修复](../../docs/metadata-replica-listener-ownership-20261127.md)。
+
 2026-11-27 记录 clean17c 原 journal Tx→RAM/取消/同term重新激活的真实 FAIL、原native门禁有限PASS、guard-onlyFAIL及修复后0prepare/0append/fresh成功。R筛选NOT_ADOPTED与S全门禁分开；普通weighted修复不外推Bootstrap、既有diverged WAL修复或提速。 见[准入修复](../../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../../docs/placement-native-atomic-screen-20261127.md)。
 
 2026-11-27 P交接记录NOT_ADOPTED、c1−0.317%/c8−4.550%与c8 0/3正向；v2仅旧取消test同步适配，原失败/首审不改。候选655old不改+1适配+2new、main1379与AB1377三test差异及回退1376必须分开，见[报告](../../docs/direct-publish-commit-lock-screen-20261127.md)。

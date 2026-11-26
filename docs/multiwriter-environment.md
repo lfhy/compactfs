@@ -1,3 +1,5 @@
+2026-11-27 V在同宿主disk4隔离目录运行真实服务/HTTP/认证RPC普通及race；Go1.26.0、module最低1.25.0、CGO0/GOWORKoff(raceCGO1)，完整root串行无产品重叠。父socket离线只无应用ACK，TCP可握手排队；未写/data1。 见[端口所有权修复](metadata-replica-listener-ownership-20261127.md)。
+
 2026-11-27 S以clean17c+两生产Go/一新test、1377Go/module输入独立验证；Go1.26.0（go.mod最低1.25.0），CGO0/GOWORKoff、race CGO1，disk4隔离目录和短TMPDIR。局部故障复现为真实single weighted voter+native bbolt；产品为同宿主三Meta三RF3，weighted TCP relay/snapshot、Hashi kernel netns/veth，普通/实际race全通过。R三对A/B另有固定GOMAXPROCS2/GOGC200/256B raw/逐Sync矩阵，其未过筛选数据不授S吞吐资格。 见[准入修复](authority-admission-cut-20261127.md)与[拒绝筛选](placement-native-atomic-screen-20261127.md)。
 
 2026-11-27 [P拒绝筛选](direct-publish-commit-lock-screen-20261127.md)使用disk4隔离目录、同宿主loopback的3Meta等权priority100/80/60、1Auth、3RF3Data、Gateway，256B raw每写Sync(true)、GOMAXPROCS2/GOGC200；不碰/data1、不drop缓存/停用户服务。单位owner回归的单weighted voter+Memory Data与两轮真实磁盘产品门禁分开；NOT_ADOPTED不升级跨机/掉电或性能资格。

@@ -1,3 +1,5 @@
+2026-11-27 V独立修复eventual重启测试EADDRINUSE：原U full失败和所有原件保留，V定向/负控/root完整门禁已完成；不以测试端口修复声明写性能改善。U仍待新HEAD/source-v2与完整重测。 见[端口所有权修复](../docs/metadata-replica-listener-ownership-20261127.md)。
+
 2026-11-27 交接区分 R 被拒绝的性能候选与 S 独立正确性修复：R1380/AB1377输入与S1377输入分别绑定；三对c8+3.80%未达5%不改门槛。新真实重入 FAIL 推翻原静态无block的总体覆盖，原件、scope retraction和所有失败保留；数据只在disk4。 见[准入修复](../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../docs/placement-native-atomic-screen-20261127.md)。
 
 2026-11-27 [publish_commit筛选](../docs/direct-publish-commit-lock-screen-20261127.md)NOT_ADOPTED；候选55c map/原首审/两轮产品与325索引保留，主树恢复1376基线输入。交接不能将确定性namespace进展用例或1553检查PASS说成提速，所有数据仅disk4。
