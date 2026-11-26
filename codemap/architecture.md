@@ -195,8 +195,13 @@ Authority 根目录另有 canonical `authority-engine.json`，把 `authority.db`
 `cmd/server/hashicorp_network_netns_linux_test.go` 提供显式 opt-in 的产品层 Linux
 network namespace gate：三份真实 Meta 进程各在独立 veth/bridge namespace 中运行，三份 Data
 进程通过 bridge 地址向 Meta 回连，测试实际拉低 veth 验证 HashiCorp mTLS 的多数派提交、追赶、
-无多数派拒写、替代选主与同 state 重开。它是同机内核网络证据，不能代替跨物理机网络或掉电验证；
-详见 [Meta HashiCorp netns gate](../docs/meta-hashicorp-netns-20261125.md)。
+无多数派拒写、替代选主与同 state 重开。该gate还暂停已经RF3 publish、尚未commit mapping的writer，
+隔离旧leader并SIGKILL，在replacement真正Files health后取一次fresh durable List：旧Expires前
+Fence/Epoch前进、旧record消失、同inode/range新writer立即提交读回，再重开旧state追赶。
+Authority.Active可以早于activation FenceAll/Files publication，不能把它当Files就绪。
+旧token在replacement handle上的ESTALE不单独证明native Validate；正常纯Go和实际race产品+harness通过，
+跳过后续activation FenceAll的隔离负控失败。它是同机内核网络证据，不能代替跨物理机网络或掉电验证；
+详见 [暂停writer回归](../docs/hashicorp-paused-writer-netns-20261126.md)。
 
 `TestMetaHashiCorpNetworkIsolationRealProcess` 把每个 Meta 的 HashiCorp mTLS static member address 指向独立的
 owned relay，Meta HTTP endpoint 保持直连作为控制面。独立产品进程覆盖单 follower Raft relay 隔离、多数派提交、

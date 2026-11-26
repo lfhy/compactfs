@@ -1,3 +1,5 @@
+2026-11-26 architecture与README记录HashiCorp产品paused-writer netns回归、产品health晚于Authority.Active的就绪边界、真实race产品与FenceAll负控；native admission和跨机/掉电/完整rollout仍分开登记。
+
 2026-11-26 architecture与README记录weighted Raft read-through decode cache；它只复用当前字节完全相同的已验证条目，Data返回独立，8项/1MiB上限、冷miss成本与HashiCorp不受影响均保持明确。
 
 2026-11-26 architecture与README记录direct.prepare阶段所有权、pending/mutation及晚结果拒绝；正式吞吐、direct.publish/commit和剩余共识瓶颈保持未闭合。

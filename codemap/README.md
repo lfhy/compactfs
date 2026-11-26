@@ -1,3 +1,5 @@
+2026-11-26 HashiCorp netns产品回归已覆盖RF3 publish后暂停、旧leader隔离+SIGKILL、旧Expires前Fence推进/record消失/同范围新writer提交及旧state追赶。纯Go与真实race产品+harness均通过，取消后续FenceAll的负控失败；旧ESTALE仍只证明本地计划拒绝，完整rollout/native admission/跨机/掉电待验。见 [回归与原始证据](../docs/hashicorp-paused-writer-netns-20261126.md)。
+
 2026-11-26 weighted Raft反复解码由有界read-through cache复用，每次仍读取当前WAL并逐字节比对；同宿主400×c1/c8诊断观察吞吐+14.56%/+17.68%，完整回归/门禁通过，冷miss成本未隐藏。见 [实现与原始证据](../docs/raft-entry-decode-cache-20261126.md)。
 
 2026-11-26 direct.prepare改为短锁预占、锁外Store/签票及最终session/lease重验；有界pending与mutation覆盖私有Prepared清理。常规写入诊断没有吞吐改善，余下Raft与direct publish/commit继续处理。见 [实现与证据](../docs/direct-prepare-lock-boundary-20261126.md)。

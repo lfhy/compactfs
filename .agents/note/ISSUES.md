@@ -1,3 +1,5 @@
+2026-11-26 HashiCorp paused-writer组合已具备同宿主真实netns普通及实际race产品证据和FenceAll负控；旧commit使用replacement本地handle+旧token，ESTALE不是native Manager.Validate执行证据，不能据此关闭native admission独立注入或完整生产rollout。Authority.Active早于Files activation，门禁必须等产品health后再一次fresh List；旧Expires前严格Fence推进/旧record消失/同range新提交均已验证。跨物理机、物理掉电、native/WAL迁移、生产默认HashiCorp与正式old/current资格仍未闭合；性能诊断+14.56%/+17.68%仍只绑定e7749eb前后小矩阵。
+
 2026-11-26 cache诊断+14.56%/+17.68%不是正式old/current资格；仅weighted read解码优化，HashiCorp未变，五个application command/持久屏障仍在。cold周期读耗时+3.94%–7.90%且19→21alloc，顺序重放可能承担成本；20s CPU GC反而4.86→5.72s，不能宣称整体分配/GC下降。正式当前HEAD比较、HashiCorp paused writer/native admission与完整rollout、RAID/EC在线故障、跨机及物理掉电仍未闭合。
 
 2026-11-26 direct.prepare移出状态锁只修复慢Store/签票阻塞无关请求；两组400×c1/c8 wall中位数观察+0.91%/+1.10%，没有可辨识吞吐收益。取消后的pending/mutation归还仍需短s.mu，剩余generic direct.begin/publish/renew/commit仍可持锁等待底层。五条application command与持久屏障保留，不能靠关Sync/RF3提前ACK。后续Raft解码优化必须逐字节复核当前WAL，正式当前HEAD旧/新、跨机/掉电和生产rollout仍未闭合。

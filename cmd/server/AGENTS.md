@@ -207,3 +207,15 @@ torn write、跨物理机、活动native hot swap或WAL compaction。详见
 # 2026-11-26 migration-fence evidence envelope
 
 When the complete rollout fencing environment is present, `migration-fence fence --evidence-file` keeps its bare `MigrationAdminResult` on stdout and durably writes a canonical v1 `MigrationFenceEvidence` wrapper with service kind, fencing phase, IDs and destination. Without that environment it retains the standalone bare response file format. The wrapper prevents Meta/Auth evidence swapping and stale replay; it does not create native drain, cross-host, power-loss or production cutover evidence. See [rollout evidence envelope](../../docs/migration-rollout-evidence-envelope-20261126.md).
+
+2026-11-26 `TestMetaHashiCorpNetworkIsolationNetNS` 在少数派恢复后新增 paused writer：真实
+raw RPC 完成 `direct.begin/prepare`、三个独立 RF3 PUT（响应与 durable receipt 均校验）及 publish，
+保留未 commit 的 namespace mapping 和完整 durable lease。旧 leader veth 隔离后 SIGKILL，替代者必须
+在旧 `Expires` 前以 fresh admin List 证明 Fence 严格增长、旧 record 消失，并立即允许同 inode/range
+的新 writer 取得更高 Fence、提交并读回；旧 published plan 用 replacement 的有效 handle 提交必须 ESTALE。
+该 ESTALE 只证明新服务拒绝旧本地 plan，不能单独作为 native Manager.Validate 的证据；durable fencing
+依靠 List generation/token 与新 admission 的联合断言。完整前后 List 留在自有测试目录，不记录 STS 密钥。
+Authority.Active 可早于 Files publication；replacement 必须先通过产品 health，随后只取一次 List，
+不得以轮询 Fence 或等待 TTL 放宽断言。纯 Go 与实际 race 产品+harness通过，跳过后续 FenceAll 的
+隔离负控失败；详见[回归及证据](../../docs/hashicorp-paused-writer-netns-20261126.md)。此回归仍只覆盖
+同宿主真实产品进程、namespace/veth 和 SIGKILL，不替代跨物理机或掉电资格。

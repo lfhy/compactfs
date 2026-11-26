@@ -1,3 +1,5 @@
+2026-11-26 [HashiCorp paused writer netns](hashicorp-paused-writer-netns-20261126.md) 增加RF3 publish后暂停、隔离旧leader并SIGKILL、Expires前Fence/List/同范围新writer与旧state追赶的真实产品回归。普通及实际race产品+harness通过，跳过后续FenceAll的隔离负控失败；保留两次fixture失败，不把旧计划ESTALE当native Validate或跨机/掉电资格。
+
 2026-11-26 [Raft逐字节复核decode cache](raft-entry-decode-cache-20261126.md) 记录8项/1MiB owned缓存、每次实际WAL比较、损坏/截断/快照/别名回归与完整门禁；真实小矩阵吞吐观察+14.56%/+17.68%，同时保留冷读+4%–8%成本和GC未降证据，不升级正式跨机/旧新资格。
 
 2026-11-26 [direct.prepare锁边界](direct-prepare-lock-boundary-20261126.md) 记录短锁预占/锁外Store与签票/最终重验、独占Prepared与4096共享预算；同宿主常规A/B无吞吐收益且wall观察略增，不能升级正式性能资格。

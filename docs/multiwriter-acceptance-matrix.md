@@ -1,3 +1,5 @@
+2026-11-26 HashiCorp paused-writer产品netns增量：固定e7749eb产品，三Meta/三RF3 Data在RF3 publish后暂停旧writer，旧leader隔离并SIGKILL；真正Files health后一次fresh List证明Expires前Fence2→3、Epoch7→8、旧record消失，同范围新writer立即提交读回、旧state追赶。纯Go17.665s、实际race产品+harness29.953s；跳过后续FenceAll负控在旧Expires前约28秒按预期失败。只关闭该同宿主组合回归，旧ESTALE不升级native Validate，完整rollout、跨机/掉电和正式性能仍未闭合。见 [报告](hashicorp-paused-writer-netns-20261126.md)。
+
 2026-11-26 weighted Raft decode cache增量：相对5d3c3b1，真实3 Meta/3 RF3 Data、两组400×c1/c8诊断800成功/轮、0失败，吞吐中位数观察70.830→81.141与86.826→102.179 ops/s（+14.56%/+17.68%）；每次仍实际读取/逐字节复核WAL，8项/1MiB有界，Sync/quorum/RF3未删。相关normal/race和full test/vet/build通过，cold microbench耗时反增4%–8%，CPU GC未降。只升级诊断记录，不升级正式旧/新、跨机、掉电或最终签收，见 [完整报告](raft-entry-decode-cache-20261126.md)。
 
 2026-11-26 性能增量仍只作同宿主诊断：3a7a1dc/a30b97c共享Meta view与external Auth batch；dbb92fb修复Close清理等待；44d1591有界cleanup在32-plan真实会话关闭中从32条释放合为1条，常规写无合批收益。本步direct.prepare把Store/签票移出状态锁，真实四轮400×c1/c8均0失败，但wall中位数观察增加0.91%/1.10%，不升级正式性能/无回归/跨机资格。见 [cleanup](lease-cleanup-batch-20261126.md) 与 [prepare](direct-prepare-lock-boundary-20261126.md)；剩余direct与持久共识瓶颈未闭合。

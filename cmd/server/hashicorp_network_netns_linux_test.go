@@ -212,6 +212,7 @@ func TestMetaHashiCorpNetworkIsolationNetNS(t *testing.T) {
 		t.Fatalf("isolated follower exited: %v", metaProcesses[follower].exitError())
 	}
 	client := &http.Client{Transport: metaRestartTransport(), Timeout: 2 * time.Second}
+	defer client.CloseIdleConnections()
 	waitMetaRestartUnreachable(t, ctx, "http://"+addresses[follower], client)
 	leaderBefore, err := readMetaRuntimeStatus(ctx, "http://"+addresses[leader.index], clientHTTP)
 	if err != nil {
@@ -236,8 +237,8 @@ func TestMetaHashiCorpNetworkIsolationNetNS(t *testing.T) {
 	waitMetaRuntimeProcessApplied(t, ctx, "http://"+addresses[follower], metaProcesses[follower], leaderAfter, clientHTTP)
 
 	// Block both followers. A lone leader must lose Active and reject a
-	// mutation; once restored, the old leader is terminated and the other two
-	// elect a replacement before the old process is reopened on the same state.
+	// mutation. After restoration, pause a writer after RF3 publication but
+	// before its namespace mapping commit, then isolate and kill its leader.
 	leader = waitMetaRuntimeLeader(t, ctx, addresses, metaProcesses, clientHTTP)
 	for i := range metaProcesses {
 		if i != leader.index {
@@ -272,13 +273,37 @@ func TestMetaHashiCorpNetworkIsolationNetNS(t *testing.T) {
 	for i := range metaProcesses {
 		netns.setBlocked(i, false)
 	}
+	leader = waitMetaRuntimeLeader(t, ctx, addresses, metaProcesses, clientHTTP)
+	waitMetaRestartProcessHealth(t, ctx, "http://"+addresses[leader.index], metaProcesses[leader.index])
+	paused := prepareHashiCorpPausedWriter(t, ctx, "http://"+addresses[leader.index], credentials, root, clientHTTP)
 	oldLeader := leader.index
-	metaProcesses[oldLeader].terminate(t)
+	// An isolated old service cannot turn session retirement into a committed
+	// lease release. Kill it before reconnecting its veth, retaining the old
+	// token until the replacement's activation FenceAll invalidates it.
+	netns.setBlocked(oldLeader, true)
+	if metaProcesses[oldLeader].hasExited() {
+		t.Fatalf("paused writer leader exited before SIGKILL: %v", metaProcesses[oldLeader].exitError())
+	}
+	metaProcesses[oldLeader].killNine(t)
 	metaProcesses[oldLeader] = nil
-	newLeader := waitMetaRuntimeLeaderExcept(t, ctx, addresses, metaProcesses, clientHTTP, oldLeader)
+	fenceCtx, stopFence := context.WithDeadline(ctx, paused.record.Expires)
+	defer stopFence()
+	newLeader := waitMetaRuntimeLeaderExcept(t, fenceCtx, addresses, metaProcesses, clientHTTP, oldLeader)
 	if newLeader.index == oldLeader {
 		t.Fatal("isolated old leader remained selected")
 	}
+	// Authority.Active precedes activation FenceAll and Files publication.
+	// The product health endpoint requires the actual Files service, a current
+	// quorum check and healthy Data; only then take one fresh durable List.
+	waitMetaRestartProcessHealth(t, fenceCtx, "http://"+addresses[newLeader.index], metaProcesses[newLeader.index])
+	paused.assertReplacement(t, fenceCtx, "http://"+addresses[newLeader.index])
+	newLeader.status, err = readMetaRuntimeStatus(ctx, "http://"+addresses[newLeader.index], clientHTTP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Reopen the original durable state only after the replacement has fenced
+	// the paused token and committed a new writer's mapping.
+	netns.setBlocked(oldLeader, false)
 	restarted := startProductNetNSProcess(t, root, temp, "meta-restarted", binary, metaArgs[oldLeader], netns.namespaces[oldLeader])
 	processes = append(processes, restarted)
 	metaProcesses[oldLeader] = restarted

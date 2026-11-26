@@ -1,0 +1,321 @@
+//go:build linux
+
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/cluster"
+	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
+	"github.com/lfhy/compactfs/fs/cluster/writerlease"
+)
+
+// These private wire views exercise the existing RPC protocol. They expose no
+// product testing API and deliberately leave each mutating call single-attempt.
+type hashicorpWriterRequest struct {
+	Session    string                  `json:"session"`
+	Handle     string                  `json:"handle,omitempty"`
+	Inode      uint64                  `json:"inode,omitempty"`
+	Lease      string                  `json:"lease,omitempty"`
+	LeaseEpoch uint64                  `json:"lease_epoch,omitempty"`
+	LeaseFence uint64                  `json:"lease_fence,omitempty"`
+	Offset     int64                   `json:"offset,omitempty"`
+	Size       int64                   `json:"size,omitempty"`
+	Descriptor *clusterdata.Descriptor `json:"descriptor,omitempty"`
+	Reference  chunk.Ref               `json:"reference,omitempty"`
+	ObjectID   string                  `json:"object_id,omitempty"`
+	Receipts   []clusterdata.Receipt   `json:"receipts,omitempty"`
+}
+
+type hashicorpWriterPlan struct {
+	ID         string    `json:"id"`
+	LeaseEpoch uint64    `json:"lease_epoch"`
+	LeaseFence uint64    `json:"lease_fence"`
+	Expires    time.Time `json:"expires"`
+}
+
+type hashicorpWriterObject struct {
+	ID       string    `json:"id"`
+	Ref      chunk.Ref `json:"ref"`
+	Existing bool      `json:"existing"`
+	Grants   []struct {
+		Node        clusterdata.Node     `json:"node"`
+		Transfer    clusterdata.Transfer `json:"transfer"`
+		Credentials cluster.Credentials  `json:"credentials"`
+	} `json:"grants"`
+}
+
+type hashicorpWriterReply struct {
+	Errno   uint32                 `json:"errno"`
+	Message string                 `json:"message"`
+	Handle  string                 `json:"handle"`
+	Direct  *hashicorpWriterPlan   `json:"direct"`
+	Object  *hashicorpWriterObject `json:"object"`
+}
+
+func hashicorpWriterCall(ctx context.Context, rpc *cluster.RPCClient, method string, request hashicorpWriterRequest) (hashicorpWriterReply, error) {
+	var reply hashicorpWriterReply
+	if err := rpc.Call(ctx, method, request, &reply); err != nil {
+		return reply, err
+	}
+	if reply.Errno != 0 {
+		return reply, fmt.Errorf("%s: %w", reply.Message, syscall.Errno(reply.Errno))
+	}
+	return reply, nil
+}
+
+type hashicorpPausedWriter struct {
+	identity, admin, meta cluster.Config
+	http                  *http.Client
+	root, name            string
+	inode                 uint64
+	baseline, paused      []byte
+	record                writerlease.Record
+	before                writerlease.ListResult
+	published             chunk.Ref
+}
+
+func prepareHashiCorpPausedWriter(t *testing.T, ctx context.Context, endpoint, credentials, root string, httpClient *http.Client) *hashicorpPausedWriter {
+	t.Helper()
+	load := func(name string) cluster.Config {
+		config, err := cluster.LoadConfig(filepath.Join(credentials, name+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return config
+	}
+	p := &hashicorpPausedWriter{identity: load("client"), admin: load("admin"), meta: load("meta-1"), http: httpClient, root: root,
+		name: "netns-paused-writer.bin", baseline: metaRestartPayload("netns-paused-baseline", 4096), paused: metaRestartPayload("netns-paused-uncommitted", 4096)}
+	client := p.filesClient(t, ctx, endpoint)
+	writeMetaRestartFile(t, ctx, client, p.name, p.baseline)
+	entry, err := client.Lookup(ctx, 1, p.name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.inode = entry.Inode
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	rpc, request := p.openWriter(t, ctx, endpoint)
+	plan, published := p.publish(t, ctx, rpc, request, p.paused)
+	p.published = published
+	p.before = p.list(t, ctx, endpoint, request.Session)
+	if len(p.before.Leases) != 1 {
+		t.Fatalf("paused writer must have exactly one durable lease: %+v", p.before)
+	}
+	p.record = p.before.Leases[0]
+	r := p.record
+	if r.ID != plan.ID || r.Epoch != plan.LeaseEpoch || r.Fence != plan.LeaseFence || p.before.Fence != r.Fence ||
+		r.NamespaceID != p.identity.NamespaceID || r.FileID != p.inode || r.WriterID != "client" || r.SessionID != request.Session ||
+		r.HandleID != request.Handle || r.Start != 0 || r.End != int64(len(p.paused)) || r.Exclusive || !r.Expires.Equal(plan.Expires) {
+		t.Fatalf("paused plan and complete durable token disagree: plan=%+v record=%+v list=%+v", plan, r, p.before)
+	}
+	if time.Until(r.Expires) < 15*time.Second {
+		t.Fatalf("paused token has insufficient time for pre-expiry fencing: expires=%s remaining=%v", r.Expires, time.Until(r.Expires))
+	}
+	p.evidence(t, "paused-writer-before.json", p.before)
+	// Publishing the RF3 object must leave the namespace mapping untouched.
+	client = p.filesClient(t, ctx, endpoint)
+	readMetaRestartFile(t, ctx, client, p.name, p.baseline)
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("paused writer: inode=%d record=%+v RF3 object=%s; namespace still contains baseline", p.inode, r, published.Hash)
+	return p
+}
+
+func (p *hashicorpPausedWriter) filesClient(t *testing.T, ctx context.Context, endpoint string) *clusterfs.Client {
+	t.Helper()
+	client, err := clusterfs.Dial(ctx, clusterfs.ClientConfig{Server: endpoint, DataRoute: "direct", HTTPClient: p.http,
+		ClusterID: p.identity.ClusterID, NodeID: p.identity.MetaNodeID, AccessKeyID: p.identity.AccessKeyID, SecretAccessKey: p.identity.SecretAccessKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	return client
+}
+
+func (p *hashicorpPausedWriter) dial(t *testing.T, ctx context.Context, endpoint string, identity cluster.Config) *cluster.RPCClient {
+	t.Helper()
+	config := identity.RPCConfig()
+	config.HTTPClient = p.http
+	rpc, err := cluster.DialRPC(ctx, endpoint+"/v1/control", config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = rpc.Close() })
+	return rpc
+}
+
+func (p *hashicorpPausedWriter) openWriter(t *testing.T, ctx context.Context, endpoint string) (*cluster.RPCClient, hashicorpWriterRequest) {
+	t.Helper()
+	session, err := cluster.NewSecret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rpc := p.dial(t, ctx, endpoint, p.identity)
+	request := hashicorpWriterRequest{Session: session, Inode: p.inode}
+	reply, err := hashicorpWriterCall(ctx, rpc, "open", request)
+	if err != nil || reply.Handle == "" {
+		t.Fatalf("open paused-writer inode=%d: handle=%q err=%v", p.inode, reply.Handle, err)
+	}
+	request.Handle, request.Inode = reply.Handle, 0
+	return rpc, request
+}
+
+// publish leaves the lease and handle open; it never sends direct.commit,
+// direct.abort, file.close or session.close on the paused writer's connection.
+func (p *hashicorpPausedWriter) publish(t *testing.T, ctx context.Context, rpc *cluster.RPCClient, request hashicorpWriterRequest, raw []byte) (hashicorpWriterPlan, chunk.Ref) {
+	t.Helper()
+	request.Size = int64(len(raw))
+	begin, err := hashicorpWriterCall(ctx, rpc, "direct.begin", request)
+	if err != nil || begin.Direct == nil || begin.Direct.ID == "" {
+		t.Fatalf("direct.begin: reply=%+v err=%v", begin, err)
+	}
+	plan := *begin.Direct
+	request.Lease, request.LeaseEpoch, request.LeaseFence = plan.ID, plan.LeaseEpoch, plan.LeaseFence
+	descriptor, err := clusterdata.NewScopedDescriptor(p.identity.NamespaceID, chunk.Hash(raw), int64(len(raw)), "raw", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Descriptor = &descriptor
+	request.Reference = chunk.Ref{Hash: descriptor.RawHash, RawSize: descriptor.RawSize, StoredSize: descriptor.EncodedSize, Codec: descriptor.Codec}
+	prepared, err := hashicorpWriterCall(ctx, rpc, "direct.prepare", request)
+	if err != nil || prepared.Object == nil || prepared.Object.Existing || len(prepared.Object.Grants) != 3 {
+		t.Fatalf("direct.prepare requires a new RF3 object: reply=%+v err=%v", prepared, err)
+	}
+	object := prepared.Object
+	seen := map[string]bool{}
+	var receipts []clusterdata.Receipt
+	for _, grant := range object.Grants {
+		if seen[grant.Node.NodeID] || grant.Transfer.Descriptor != descriptor || grant.Transfer.UploadID == "" || grant.Transfer.AttemptID == "" {
+			t.Fatalf("invalid or repeated RF3 grant: node=%s transfer=%+v", grant.Node.NodeID, grant.Transfer)
+		}
+		seen[grant.Node.NodeID] = true
+		dataClient, err := clusterdata.NewClient(clusterdata.ClientConfig{HTTPClient: p.http,
+			Authorize: func(r *http.Request, op clusterdata.Operation, transfer clusterdata.Transfer) error {
+				id, err := cluster.NewSecret()
+				if err != nil {
+					return err
+				}
+				return cluster.SignRequest(r, grant.Credentials, cluster.RequestScope{TargetNodeID: transfer.NodeID, Operation: string(op), Object: clusterdata.TransferObject(transfer), RequestID: id})
+			},
+			VerifyResponse: func(r *http.Response, op clusterdata.Operation, transfer clusterdata.Transfer) error {
+				return clusterdata.VerifyResponse(grant.Credentials.SecretAccessKey, r, op, transfer)
+			},
+			VerifyReceipt: func(receipt clusterdata.Receipt) error {
+				key, ok := p.meta.NodeKeys[receipt.NodeID]
+				if !ok {
+					return fmt.Errorf("unknown receipt node %s", receipt.NodeID)
+				}
+				return cluster.VerifyReceipt(key.ReceiptKey, clusterdata.ReceiptBytes(receipt), receipt.Signature)
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		receipt, err := dataClient.Put(ctx, grant.Node, grant.Transfer, bytes.NewReader(raw))
+		dataClient.Close()
+		if err != nil {
+			t.Fatalf("RF3 PUT node=%s: %v", grant.Node.NodeID, err)
+		}
+		receipts = append(receipts, receipt)
+	}
+	request.Descriptor, request.Reference = nil, chunk.Ref{}
+	request.ObjectID, request.Receipts = object.ID, receipts
+	published, err := hashicorpWriterCall(ctx, rpc, "direct.publish", request)
+	if err != nil || published.Object == nil || published.Object.ID != object.ID || !published.Object.Existing || published.Object.Ref.Hash != descriptor.RawHash {
+		t.Fatalf("direct.publish: reply=%+v err=%v", published, err)
+	}
+	return plan, published.Object.Ref
+}
+
+func (p *hashicorpPausedWriter) list(t *testing.T, ctx context.Context, endpoint, session string) writerlease.ListResult {
+	t.Helper()
+	rpc := p.dial(t, ctx, endpoint, p.admin)
+	defer rpc.Close()
+	var result writerlease.ListResult
+	if err := rpc.Call(ctx, writerlease.MethodList, writerlease.ListRequest{Selector: writerlease.Selector{SessionID: session}, Limit: 16}, &result); err != nil {
+		t.Fatalf("fresh durable writerlease.list: %v", err)
+	}
+	return result
+}
+
+func (p *hashicorpPausedWriter) evidence(t *testing.T, name string, value any) {
+	t.Helper()
+	raw, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(p.root, name), append(raw, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (p *hashicorpPausedWriter) assertReplacement(t *testing.T, ctx context.Context, endpoint string) {
+	t.Helper()
+	after := p.list(t, ctx, endpoint, p.record.SessionID)
+	p.evidence(t, "paused-writer-after-activation.json", after)
+	if !time.Now().Before(p.record.Expires) || after.Fence <= p.record.Fence || after.Epoch <= p.before.Epoch || len(after.Leases) != 0 {
+		t.Fatalf("replacement must fence the complete old token before its expiry: old=%+v before=%+v after=%+v now=%s", p.record, p.before, after, time.Now())
+	}
+	client := p.filesClient(t, ctx, endpoint)
+	readMetaRestartFile(t, ctx, client, p.name, p.baseline)
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	rpc, request := p.openWriter(t, ctx, endpoint)
+	request.Lease, request.LeaseEpoch, request.LeaseFence = p.record.ID, p.record.Epoch, p.record.Fence
+	request.Reference = p.published
+	if _, err := hashicorpWriterCall(ctx, rpc, "direct.commit", request); !errors.Is(err, syscall.ESTALE) {
+		t.Fatalf("old published plan commit must be rejected with ESTALE: %v", err)
+	}
+	// A rejected commit must preserve the mapping as well as its error result;
+	// verify before a fresh writer can overwrite and hide any partial change.
+	client = p.filesClient(t, ctx, endpoint)
+	readMetaRestartFile(t, ctx, client, p.name, p.baseline)
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// The replacement has a new local handle, so ESTALE alone is not native
+	// Manager.Validate evidence. The fresh durable List above proves generation
+	// advancement and token removal; admission below proves immediate reuse of
+	// the exact old inode/range without waiting for its TTL.
+	request.Lease, request.LeaseEpoch, request.LeaseFence, request.Reference = "", 0, 0, chunk.Ref{}
+	raw := metaRestartPayload("netns-replacement-committed", len(p.baseline))
+	plan, reference := p.publish(t, ctx, rpc, request, raw)
+	fresh := p.list(t, ctx, endpoint, request.Session)
+	p.evidence(t, "paused-writer-replacement.json", fresh)
+	if !time.Now().Before(p.record.Expires) || len(fresh.Leases) != 1 {
+		t.Fatalf("replacement writer did not obtain the same range before old expiry: old=%+v fresh=%+v", p.record, fresh)
+	}
+	r := fresh.Leases[0]
+	if r.ID != plan.ID || r.Epoch != plan.LeaseEpoch || r.Fence != plan.LeaseFence || r.Fence <= p.record.Fence ||
+		r.Fence != fresh.Fence || r.NamespaceID != p.record.NamespaceID || r.WriterID != "client" || r.SessionID != request.Session ||
+		r.HandleID != request.Handle || !r.Expires.Equal(plan.Expires) || r.FileID != p.record.FileID ||
+		r.Start != p.record.Start || r.End != p.record.End || r.Exclusive != p.record.Exclusive {
+		t.Fatalf("replacement plan must own the exact old range at a higher fence: old=%+v plan=%+v fresh=%+v", p.record, plan, fresh)
+	}
+	request.Lease, request.LeaseEpoch, request.LeaseFence, request.Reference = plan.ID, plan.LeaseEpoch, plan.LeaseFence, reference
+	if _, err := hashicorpWriterCall(ctx, rpc, "direct.commit", request); err != nil {
+		t.Fatalf("replacement direct.commit: %v", err)
+	}
+	client = p.filesClient(t, ctx, endpoint)
+	readMetaRestartFile(t, ctx, client, p.name, raw)
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("paused writer fenced before expiry: old_fence=%d replacement_fence=%d expires=%s now=%s; old commit ESTALE and replacement mapping readback verified", p.record.Fence, r.Fence, p.record.Expires, time.Now())
+}
