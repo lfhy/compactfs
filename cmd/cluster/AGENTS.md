@@ -5,6 +5,8 @@
 2026-11-26 native migration manifests now use the parameterized bounded stable-FD reader (`nativeMigrationMaxBytes`), preserving missing-path errors while rejecting final symlinks and size changes on Linux. This keeps canonical manifest bytes and only hardens local operator input binding; it does not provide native/WAL conversion, cross-host, or power-loss evidence. See [native manifest stable-FD binding](../../docs/migration-native-manifest-fd-binding-20261126.md).
 2026-11-26 `readMigrationRolloutState` now consumes the same bounded stable-FD reader as rollout evidence; missing state still returns `exists=false`, while symlinks, non-regular, empty, oversized, or changed files fail closed. Linux uses `O_NOFOLLOW|O_NONBLOCK`; this binds the local state inode only and does not prove service drain, cross-host rollout, or power-loss recovery. See [rollout state stable-FD binding](../../docs/migration-rollout-state-fd-binding-20261126.md).
 2026-11-26 `MigrationRollout.hashiCorpTargetSourceDigest` now computes the durable source digest from the canonical inventory object already validated by `LoadHashiCorpTargetStateInventory`; it no longer reopens the path, so validation and digest cannot bind different final-path files. This preserves the canonical JSON SHA and does not add cross-host or production rollout proof. See [source inventory digest binding](../../docs/migration-rollout-source-inventory-digest-20261126.md).
+2026-11-26 `953e70b` 的 rollout/fence binding 回归在 disk4 隔离 TMPDIR 通过；真实外部 argv helper 只证明环境 ID/path 传递和 proof 绑定，不证明服务 stop/start、native drain、跨物理机或掉电。详见 [binding rerun](../../docs/migration-rollout-binding-run-20261126.md)。
+
 # cmd/cluster：共享集群进程组装
 
 继承[命令层约定](../AGENTS.md)，Go 包名 `clusterruntime`。

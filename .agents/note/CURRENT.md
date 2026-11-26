@@ -1,3 +1,5 @@
+2026-11-26 `953e70b` rollout binding 已在 disk4 隔离 TMPDIR 复跑：cmd/cluster 外部 argv helper 的 fencing/retry/HashiCorp target identity 组合 0.086s，cmd/server Auth path/phase/identity/evidence symlink 组合 0.012s；仅是同宿主 coordinator 与本地 HTTP 证据，不含真实 stop/start、native drain、跨机或掉电。详见 `docs/migration-rollout-binding-run-20261126.md`。
+
 2026-11-26 migration-fence rollout binding 已完成：fencing phase 自动选择 Meta/Auth evidence path，显式路径与环境路径必须一致，response 的 migration/authority/native IDs 必须匹配 rollout 环境；不匹配不会写 stdout/evidence。受影响 cmd/server 测试通过；该步仍不生成 native drain、跨节点/跨物理机、掉电或生产切换证据。
 
 2026-11-26 current `dac78fe` 的 Auth/Meta HashiCorp netns/veth gate 已复跑：普通 6.704s/10.086s，race harness 6.766s/11.358s，均 disk4 隔离、owned namespace/process 清理干净。Meta race harness 启动的 product binary 仍是纯 Go，因此不把它写成 product binary race 资格。该证据仅限同宿主 Linux 网络；operator stop/fence/start/confirm/rollback、native/WAL、跨物理机和掉电仍未闭合。详见 `docs/meta-auth-hashicorp-netns-dac78fe.md`。

@@ -1,3 +1,5 @@
+2026-11-26 `953e70b` 的 rollout binding 复跑记录了 disk4 同宿主 coordinator 外部 argv 与 Auth fence 回归；地图保留其 helper/本地 HTTP 边界，不把它扩展为真实服务切换或跨物理机证据。详见 [`binding rerun`](../docs/migration-rollout-binding-run-20261126.md)。
+
 2026-11-26 migration-fence now binds rollout fencing phase, evidence path, and three migration IDs before publishing Meta/Auth evidence; this reduces wrapper ambiguity without adding native or cross-host proof. See [`rollout binding`](../docs/migration-fence-rollout-binding-20261126.md).
 
 2026-11-26 current `dac78fe` 的 Auth/Meta HashiCorp netns/veth gate 已普通/race 复跑；地图保留其同宿主网络边界，不将它扩展为跨物理机、掉电或生产 rollout 证据。详见 [`current netns gate`](../docs/meta-auth-hashicorp-netns-dac78fe.md)。

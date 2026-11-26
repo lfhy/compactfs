@@ -1,3 +1,5 @@
+2026-11-26 `953e70b` rollout binding rerun 仅覆盖 disk4 同宿主外部 argv helper 与本地 Auth HTTP；真实服务生命周期、native drain、旧 writer 跨节点 fencing、跨物理机网络、掉电和生产切换仍未证明。
+
 2026-11-26 migration-fence 已 fail-closed 绑定 rollout fencing phase、evidence path 和三类 migration ID，但只验证本地响应字节；native drain 内容、旧 writer 跨节点 fencing、服务 stop/start、跨机网络、掉电和生产切换仍未证明。
 
 2026-11-26 `dac78fe` Auth/Meta netns/veth 普通/race gate 通过，但只证明同宿主 Linux 多进程网络；Meta 的 race harness 仍启动纯 Go product binary。跨物理机交换机/防火墙、掉电、native/WAL target-state 和完整 operator rollout 仍未证明。

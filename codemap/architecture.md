@@ -1,3 +1,5 @@
+2026-11-26 `953e70b` rollout binding 在 disk4 以真实外部 argv helper 和本地 Auth HTTP 回归；它只确认 phase/identity/path 绑定顺序，不改变 native drain、服务生命周期或跨机边界。
+
 2026-11-26 `cmd/server migration-fence` consumes coordinator fencing environment variables to select the service-specific evidence path and reject migration identity/path mismatches before authenticated response publication. Native drain and lifecycle ownership remain external.
 
 2026-11-26 current `dac78fe` 的 Auth/Meta 产品层 HashiCorp netns/veth 复跑验证了三节点多数派丢失、替代选主和 state 追赶；这是同宿主 Linux 网络运行证据，不改变 native/WAL、operator lifecycle、跨物理机或掉电边界。
