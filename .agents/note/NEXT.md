@@ -1,3 +1,5 @@
+2026-11-26 Next performance：Close cleanup等待已可取消/重试，接下来实现exact ReleaseBatch与真实files清理链合并；新批处理应在Acquire前预占有界cleanup预算，首项立即提交、仅合并当前积压，不加固定linger、不引入overflow无界goroutine。队列任务仍逐项join，Close封队后锁外排空；全部exact token在Authority prepare内验证并复用v2 revoke，不能误删renew后lease。
+
 2026-11-26 Next performance：两级batch grant已完成，接下来在真实cleanup链合并exact lease release，复用现有v2 revoke targets；必须Authority prepare内验证完整token、保留renew后新lease，队列及生命周期有界、低c1不固定linger、Close可取消并join。先完成本步独立commit，再实现下一步；随后再评估Raft持久事务/批提交，保持确认即持久边界。
 
 2026-11-26 Next performance：Meta RF3 batch issuer已完成，保留create/post-publication Sync及5个application command。下一个独立commit实现external Auth `token.issue.batch`，一次fresh Auth gate后同一immutable snapshot逐项policy/身份expiry/v3 origin revision检查，bounded ordered结果且失败不重放；先完成兼容/撤销/取消负控，再同负载交错实测。之后评估exact lease release批提交和Raft持久事务；不能以异步ACK/关Sync换吞吐。

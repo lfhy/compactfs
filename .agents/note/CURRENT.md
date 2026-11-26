@@ -1,3 +1,7 @@
+2026-11-26 files.Close等待durable lease cleanup已修复：RPC/reaper排空后在状态锁内建立一次releaseDone，锁外按ctx等待，再可取消重拿锁清理storage；waiter只Wait/close channel，无权稍后关闭文件。真实direct.abort/Acquire后失败RPC+可控lease替身旧函数负控两分支各1s超时失败，修复focused/files normal/race与全仓test/vet/build通过；底层ReleasePrepared/reference.Close/CloseLocal仍可能不响应ctx。见 `docs/server-close-lease-cleanup-deadline-20261126.md`。
+
+2026-11-26 a30b97c独立git archive源码补跑HashiCorp组装：Meta启动/故障接管8.154s、Auth6.079s PASS，CGO0/disk4短TMPDIR。测试进程内三服务实例+真实mTLS TCP，不是独立OS三进程、SIGKILL、跨机或掉电；原log保存在Auth batch诊断根hashicorp-meta.log/hashicorp-auth.log。
+
 2026-11-26 external Auth bounded批签票已实现：`token.issue.batch` / Server.IssueBatch / Client.IssueBatch为1–16项，一次fresh gate后同一snapshot重验caller与每grant policy/expiry/v3；Raft Meta一次ViewBarrier内调一个RPC。失败/取消/错数无任何scalar/local重试，旧Auth拒绝batch，部署先Auth后Meta。相对3a7a1dc两组交错400文件×c1/c8，median wall观察缩短3.87%/5.46%，每轮0失败、RF3对象SHA相关性/抽样读回及owned cleanup通过。Auth/server normal/race与full test/vet/build通过；首轮test fixture编译错误已修复并保留日志。仍5个application command，详见 `docs/auth-grant-batch-20261126.md`。
 
 2026-11-26 Raft Meta RF3 direct grants 接入 `cluster.BatchIssuer` / `files.ServerConfig.IssueBatch`：一次 fresh Authority.ViewBarrier 内用 raw signer 签三份独立精确票，default/child namespace 共用；nil 保留逐票路径，失败/取消/错数量拒绝整批且不重试。两组交错各400文件×c1/c8真实多进程诊断，0失败、RF3对象SHA相关性与抽样读回通过，median wall观察缩短1.27%/3.31%，不是正式性能资格。normal/race、全仓test/vet/build均通过；external Auth仍3次RPC。见 `docs/meta-rf3-grant-batch-20261126.md`。

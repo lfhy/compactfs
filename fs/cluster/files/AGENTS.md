@@ -1,5 +1,7 @@
 # files：共享文件操作的网络入口
 
+2026-11-26 `Server.Close` 在停止 RPC、join reaper，并在 `s.mu` 内 closed/drop 最终 lease 后，只初始化一次 `releaseDone` waiter；waiter 只等待 `releaseWG` 并关闭 channel，不碰存储。Close 必须释放 `s.mu` 后按调用方 context 等待，再可取消重拿锁，由显式调用执行 reference/file 清理。超时保留所有权，并发/重试共用 channel；全部 releaseWG.Add 生产者必须在 waiter 建立前停止。回归使用真实 direct RPC 与可控 WriterLeases 测试替身，不能冒充真实共识/故障。`ReleasePrepared` 和实际 reference/file Close 仍可能不响应 context，见[Lease cleanup 关闭期限](../../../docs/server-close-lease-cleanup-deadline-20261126.md)。
+
 2026-11-25 `Server.QuiesceProof` 只允许在 `Quiesce` callback 的 barrier 内成功，遍历 default 与所有已发布
 namespace，要求每个服务 `quiescing && mutationOps==0 && !closed`，返回版本化的 cluster/node、namespace、
 metadata-instance 和零 mutation 计数。它证明本机文件层已排空并完成 callback 前的 flush，不证明 Authority

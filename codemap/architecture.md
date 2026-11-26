@@ -16,6 +16,11 @@ The opt-in Linux target-state rehearsal (`COMPACTFS_AUTHORITY_TARGET_REHEARSAL_R
 `MigrationRollout.hashiCorpTargetSourceDigest` validates the HashiCorp source inventory once and hashes `json.Marshal` of that validated canonical object; it avoids a second `os.ReadFile` path lookup and preserves the source digest bytes. This closes the local validation/digest replacement window only; lifecycle, cross-host, and power-loss guarantees remain external.
 # 架构与依赖
 
+`files.Server.Close` 在 RPC/reaper join 和最终 dropLease 后建立唯一 `releaseDone`；
+waiter只等待任务并关闭channel。调用方锁外按ctx等待，再可取消重拿状态锁执行存储清理；
+超时保留文件/句柄/会话/引用所有权，重试不创建额外waiter。底层ReleasePrepared、
+reference.Close、CloseLocal仍可能不响应ctx，见 [cleanup deadline](../docs/server-close-lease-cleanup-deadline-20261126.md)。
+
 Raft Meta 的 direct RF3 grants 通过可选 `cluster.BatchIssuer` /
 `files.ServerConfig.IssueBatch` 在一个 fresh `Authority.ViewBarrier` 内签发；
 每副本仍是独立精确 scope，先检查写入 RF3 完整，再交付有序完整票据。nil 保留逐票

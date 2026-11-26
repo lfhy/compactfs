@@ -182,7 +182,11 @@ type Server struct {
 	cancel           context.CancelFunc
 	wg               sync.WaitGroup
 	releaseWG        sync.WaitGroup
-	closed           bool
+	// releaseDone is initialized under mu after RPC/reaper shutdown and the
+	// final dropLease. Its sole waiter only joins cleanup tasks; storage stays
+	// owned until an explicit Close has waited and reacquired mu.
+	releaseDone chan struct{}
+	closed      bool
 	// quiescing rejects mutating admissions while a capture barrier is
 	// installed. mutationOps counts admissions which continue after Server.mu
 	// is released; quiesceDrained is closed when the last one finishes.
@@ -914,13 +918,32 @@ func (s *Server) Close(ctx context.Context) error {
 	if err := lock(&s.mu); err != nil {
 		return err
 	}
-	defer s.mu.Unlock()
 	s.closed = true
 	s.plans = map[string]*transferPlan{}
 	for id := range s.leases {
 		s.dropLease(id)
 	}
-	s.releaseWG.Wait()
+	if s.releaseDone == nil {
+		// Every producer holds mu. RPC handlers and the reaper have joined,
+		// and closed rejects the remaining HTTP admissions, so no new Add
+		// can race this Wait. Repeated Close calls share this one waiter.
+		s.releaseDone = make(chan struct{})
+		go func(done chan struct{}) {
+			s.releaseWG.Wait()
+			close(done)
+		}(s.releaseDone)
+	}
+	releaseDone := s.releaseDone
+	s.mu.Unlock()
+	select {
+	case <-releaseDone:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if err := lock(&s.mu); err != nil {
+		return err
+	}
+	defer s.mu.Unlock()
 	var result error
 	for id, r := range s.references {
 		if err := r.reference.Close(ctx); err != nil {
