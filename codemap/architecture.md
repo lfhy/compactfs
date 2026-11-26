@@ -462,3 +462,6 @@ benchmark is diagnostic only. See
 # 2026-11-26 rollout evidence envelope
 
 `MigrationRollout` semantically decodes canonical v1 Meta/Auth fence wrappers and native drain envelopes before digest comparison, binding evidence kind, phase, IDs, destination and quiesce/drained payload. `migration-fence` preserves bare stdout and only wraps the evidence file under the complete coordinator fencing environment. This closes byte-only replay and Meta/Auth swaps without adding cross-host, power-loss or native/WAL conversion guarantees.
+# 2026-11-26 rollout source-cut binding
+
+Target proof validation reuses the canonical Authority source cut returned by bundle preflight; rollback reads the prepared Authority manifest without forcing mutable HashiCorp target inventory validation. Meta/Auth evidence therefore cannot pair current IDs with a different source history. Cross-host, power-loss and production-engine claims remain external.

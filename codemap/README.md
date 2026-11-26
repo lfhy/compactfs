@@ -398,3 +398,6 @@ expand into cross-host, power-loss, or production rollout qualification. See
 # 2026-11-26 rollout evidence envelope
 
 `cmd/cluster` now owns strict v1 rollout evidence decoding: Meta/Auth use a service-kind fence envelope around the authenticated response, and native uses a phase-bound drain envelope. `cmd/server migration-fence` writes the wrapper only when invoked with the full rollout fencing environment while preserving bare stdout. SHA-256 remains a byte binding after semantic validation; this does not prove cross-host or power-loss rollout. See [evidence envelope](../docs/migration-rollout-evidence-envelope-20261126.md).
+# 2026-11-26 rollout source-cut binding
+
+`MigrationRollout` validates its canonical Authority bundle before target evidence and compares Meta/Auth fence `Source` with `MigrationBundle.Authority.Source`; rollback checks the prepared Authority manifest without re-running mutable HashiCorp target inventory. See [source-cut binding](../docs/migration-rollout-source-cut-binding-20261126.md).

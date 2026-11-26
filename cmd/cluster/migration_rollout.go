@@ -428,10 +428,11 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := validateMigrationTargetProof(proof, state); err != nil {
 			return false, err
 		}
-		if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, proof.Evidence); err != nil {
+		bundle, err := r.validateBundleForState(state)
+		if err != nil {
 			return false, err
 		}
-		if _, err := r.validateBundleForState(state); err != nil {
+		if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, bundle.Authority.Source, proof.Evidence); err != nil {
 			return false, err
 		}
 		sum := sha256.Sum256(proofRaw)
@@ -503,7 +504,16 @@ func (r *MigrationRollout) finishRollback(ctx context.Context, state *migrationR
 	if err := validateMigrationRollbackProof(proof, *state); err != nil {
 		return err
 	}
-	if err := r.validateEvidenceFiles(*state, migrationRolloutPhaseRoll, proof.Evidence); err != nil {
+	authorityManifest, err := clusterauthority.ValidatePreparedAuthorityMigration(
+		r.cfg.AuthoritySourceDirectory, r.cfg.AuthorityDestinationDirectory, state.Destination.Engine,
+	)
+	if err != nil {
+		return err
+	}
+	if authorityManifest.MigrationID != state.AuthorityMigrationID || authorityManifest.Destination != state.Destination {
+		return fmt.Errorf("%w: prepared Authority identity changed", ErrMigrationRolloutState)
+	}
+	if err := r.validateEvidenceFiles(*state, migrationRolloutPhaseRoll, authorityManifest.Source, proof.Evidence); err != nil {
 		return err
 	}
 	if err := r.rollbackHashiCorpTargetState(proof); err != nil {
@@ -886,7 +896,7 @@ func (r *MigrationRollout) migrationRolloutEnvironment(state migrationRolloutSta
 	}
 }
 
-func (r *MigrationRollout) validateEvidenceFiles(state migrationRolloutState, nativePhase string, evidence MigrationEvidenceDigests) error {
+func (r *MigrationRollout) validateEvidenceFiles(state migrationRolloutState, nativePhase string, expectedSource clusterauthority.MigrationCut, evidence MigrationEvidenceDigests) error {
 	paths := map[string]string{
 		"meta_quiesce_sha256": r.cfg.MetaQuiesceEvidencePath,
 		"auth_quiesce_sha256": r.cfg.AuthQuiesceEvidencePath,
@@ -908,7 +918,7 @@ func (r *MigrationRollout) validateEvidenceFiles(state migrationRolloutState, na
 			if name == "auth_quiesce_sha256" {
 				kind = migrationEvidenceKindAuth
 			}
-			if err := validateMigrationAdminEvidence(raw, state, kind); err != nil {
+			if err := validateMigrationAdminEvidence(raw, state, expectedSource, kind); err != nil {
 				return fmt.Errorf("%w: %s evidence record: %v", ErrMigrationRolloutProof, name, err)
 			}
 		case "native_drain_sha256":
@@ -924,7 +934,7 @@ func (r *MigrationRollout) validateEvidenceFiles(state migrationRolloutState, na
 	return nil
 }
 
-func validateMigrationAdminEvidence(raw []byte, state migrationRolloutState, kind string) error {
+func validateMigrationAdminEvidence(raw []byte, state migrationRolloutState, expectedSource clusterauthority.MigrationCut, kind string) error {
 	if bytes.HasSuffix(raw, []byte("\n")) {
 		raw = bytes.TrimSuffix(raw, []byte("\n"))
 	}
@@ -953,10 +963,10 @@ func validateMigrationAdminEvidence(raw []byte, state migrationRolloutState, kin
 		evidence.Destination != state.Destination {
 		return errors.New("response envelope identity, kind, phase or destination is invalid")
 	}
-	return validateMigrationAdminResponse(evidence.Response, state)
+	return validateMigrationAdminResponse(evidence.Response, state, expectedSource)
 }
 
-func validateMigrationAdminResponse(result clusterauthority.MigrationAdminResult, state migrationRolloutState) error {
+func validateMigrationAdminResponse(result clusterauthority.MigrationAdminResult, state migrationRolloutState, expectedSource clusterauthority.MigrationCut) error {
 	if result.Fence == nil {
 		return errors.New("response has no durable fence")
 	}
@@ -964,7 +974,8 @@ func validateMigrationAdminResponse(result clusterauthority.MigrationAdminResult
 	if fence.Format != "compactfs-authority-migration-fence" || fence.FormatVersion != 1 ||
 		fence.MigrationID != state.MigrationID || fence.AuthorityMigrationID != state.AuthorityMigrationID ||
 		fence.NativeMigrationID != state.NativeMigrationID || fence.Destination != state.Destination ||
-		fence.Source != result.StableCut || result.ProofVersion != clusterauthority.MigrationProofVersion || !result.Quiesced {
+		fence.Source != expectedSource || fence.Source != result.StableCut ||
+		result.ProofVersion != clusterauthority.MigrationProofVersion || !result.Quiesced {
 		return errors.New("response fence, stable cut or quiesce proof is not bound to rollout")
 	}
 	quiesce := bytes.TrimSpace(result.QuiesceEvidence)

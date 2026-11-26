@@ -917,3 +917,6 @@ hardening only, not cross-host, power-loss, or production rollout evidence.
 # 2026-11-26 rollout evidence envelope
 
 `MigrationRollout` now decodes canonical v1 Meta/Auth fence envelopes and native drain envelopes, binding kind, phase, migration IDs, destination, quiesce/drained state and payload before comparing SHA-256. `migration-fence` keeps bare stdout; under the complete fencing environment it writes the versioned wrapper, while standalone evidence-file use remains compatible. This closes arbitrary/stale/swapped evidence replay only; native/WAL conversion, cross-host, power-loss and production cutover remain open. See [rollout evidence envelopes](migration-rollout-evidence-envelope-20261126.md).
+# 2026-11-26 rollout source-cut binding
+
+Rollout target proof now checks Meta/Auth fence source against the canonical Authority bundle cut; rollback uses the prepared Authority manifest without revalidating mutable HashiCorp target inventory. Wrong source history fails closed. This remains local evidence binding and does not qualify native/WAL conversion, cross-host, power-loss or production cutover. See [source-cut binding](migration-rollout-source-cut-binding-20261126.md).

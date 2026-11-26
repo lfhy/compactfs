@@ -82,3 +82,6 @@ native/WAL 转换或跨物理机/掉电证据。详见 [evidence binding](../../
 # 2026-11-26 rollout evidence envelope
 
 `MigrationRollout` validates canonical v1 `MigrationFenceEvidence` for Meta/Auth and `MigrationDrainEvidence` for native before accepting proof digests. It binds kind, fencing/confirm/rollback phase, all migration IDs, destination and quiesce/drained payload state, rejecting arbitrary, stale or swapped files. This remains operator input validation only; native/WAL conversion, cross-host, power-loss and production engine cutover are open. See [rollout evidence envelope](../../docs/migration-rollout-evidence-envelope-20261126.md).
+# 2026-11-26 rollout source-cut binding
+
+Target confirmation now validates the canonical bundle before evidence and binds Meta/Auth fence `Source` to `MigrationBundle.Authority.Source`; rollback revalidates only the prepared Authority manifest so HashiCorp post-start inventory proof remains separate. Wrong source cuts fail closed. This is local manifest binding only, not native/WAL, cross-host, power-loss or production-engine qualification. See [source-cut binding](../../docs/migration-rollout-source-cut-binding-20261126.md).

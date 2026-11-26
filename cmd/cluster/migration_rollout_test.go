@@ -27,7 +27,17 @@ func writeMigrationTestEvidence(env, kind string) string {
 	}
 	version, _ := strconv.ParseUint(os.Getenv("CPFS_MIGRATION_DESTINATION_VERSION"), 10, 32)
 	destination := clusterauthority.MigrationEngine{Engine: clusterauthority.EngineID(os.Getenv("CPFS_MIGRATION_DESTINATION_ENGINE")), Version: uint32(version)}
-	source := clusterauthority.MigrationCut{Engine: "weighted-raft", EngineVersion: 1, ClusterID: "test-cluster", NodeID: "meta-a", Incarnation: "test-incarnation", Epoch: 1}
+	parseUint := func(name string) uint64 {
+		value, _ := strconv.ParseUint(os.Getenv(name), 10, 64)
+		return value
+	}
+	source := clusterauthority.MigrationCut{
+		Engine: clusterauthority.EngineID(os.Getenv("CPFS_MIGRATION_TEST_SOURCE_ENGINE")), EngineVersion: uint32(parseUint("CPFS_MIGRATION_TEST_SOURCE_ENGINE_VERSION")),
+		ClusterID: os.Getenv("CPFS_MIGRATION_TEST_SOURCE_CLUSTER_ID"), NodeID: os.Getenv("CPFS_MIGRATION_TEST_SOURCE_NODE_ID"),
+		Incarnation: os.Getenv("CPFS_MIGRATION_TEST_SOURCE_INCARNATION"), Epoch: parseUint("CPFS_MIGRATION_TEST_SOURCE_EPOCH"),
+		Last: parseUint("CPFS_MIGRATION_TEST_SOURCE_LAST"), Committed: parseUint("CPFS_MIGRATION_TEST_SOURCE_COMMITTED"),
+		Applied: parseUint("CPFS_MIGRATION_TEST_SOURCE_APPLIED"), HeadHash: os.Getenv("CPFS_MIGRATION_TEST_SOURCE_HEAD_HASH"),
+	}
 	var raw []byte
 	if kind == migrationEvidenceKindNative {
 		record := MigrationDrainEvidence{
@@ -154,6 +164,16 @@ func newMigrationRolloutFixture(t *testing.T) MigrationRolloutConfig {
 	if _, err := clusterauthority.ExecuteAuthorityMigration(authoritySource, authorityDestination, clusterauthority.EngineHashiCorpRaft); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_ENGINE", string(authorityManifest.Source.Engine))
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_ENGINE_VERSION", strconv.FormatUint(uint64(authorityManifest.Source.EngineVersion), 10))
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_CLUSTER_ID", authorityManifest.Source.ClusterID)
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_NODE_ID", authorityManifest.Source.NodeID)
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_INCARNATION", authorityManifest.Source.Incarnation)
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_EPOCH", strconv.FormatUint(authorityManifest.Source.Epoch, 10))
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_LAST", strconv.FormatUint(authorityManifest.Source.Last, 10))
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_COMMITTED", strconv.FormatUint(authorityManifest.Source.Committed, 10))
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_APPLIED", strconv.FormatUint(authorityManifest.Source.Applied, 10))
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_HEAD_HASH", authorityManifest.Source.HeadHash)
 	nativeSource := filepath.Join(root, "namespace.db")
 	if err := os.WriteFile(nativeSource, []byte("namespace-state"), 0600); err != nil {
 		t.Fatal(err)
@@ -915,14 +935,35 @@ func TestMigrationEvidenceFilesMustMatchProofDigests(t *testing.T) {
 	}
 	r := &MigrationRollout{cfg: MigrationRolloutConfig{MetaQuiesceEvidencePath: paths[0], AuthQuiesceEvidencePath: paths[1], NativeDrainEvidencePath: paths[2]}}
 	valid := MigrationEvidenceDigests{MetaQuiesce: digest(contents[0]), AuthQuiesce: digest(contents[1]), NativeDrain: digest(contents[2])}
-	if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, valid); err != nil {
+	if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, source, valid); err != nil {
 		t.Fatalf("valid evidence rejected: %v", err)
 	}
 	if err := os.WriteFile(paths[1], []byte("tampered auth evidence"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, valid); !errors.Is(err, ErrMigrationRolloutProof) {
+	if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, source, valid); !errors.Is(err, ErrMigrationRolloutProof) {
 		t.Fatalf("tampered evidence accepted: %v", err)
+	}
+	wrongSource := source
+	wrongSource.Epoch++
+	wrongFence := fence
+	wrongFence.Source = wrongSource
+	wrongSourceEvidence, _ := json.Marshal(MigrationFenceEvidence{
+		Format: migrationFenceEvidenceFormat, FormatVersion: migrationFenceEvidenceVersion, Kind: migrationEvidenceKindMeta,
+		Phase: migrationRolloutPhaseFence, MigrationID: state.MigrationID, AuthorityMigrationID: state.AuthorityMigrationID,
+		NativeMigrationID: state.NativeMigrationID, Destination: destination,
+		Response: clusterauthority.MigrationAdminResult{Status: response.Status, Fence: &wrongFence, ProofVersion: clusterauthority.MigrationProofVersion, Quiesced: true, QuiesceEvidence: response.QuiesceEvidence, StableCut: wrongSource},
+	})
+	if err := os.WriteFile(paths[0], wrongSourceEvidence, 0600); err != nil {
+		t.Fatal(err)
+	}
+	wrongSourceProof := valid
+	wrongSourceProof.MetaQuiesce = digest(wrongSourceEvidence)
+	if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, source, wrongSourceProof); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("wrong source cut accepted: %v", err)
+	}
+	if err := os.WriteFile(paths[0], meta, 0600); err != nil {
+		t.Fatal(err)
 	}
 	arbitrary := []byte("native evidence from a different rollout")
 	if err := os.WriteFile(paths[2], arbitrary, 0600); err != nil {
@@ -930,7 +971,7 @@ func TestMigrationEvidenceFilesMustMatchProofDigests(t *testing.T) {
 	}
 	arbitraryProof := valid
 	arbitraryProof.NativeDrain = digest(arbitrary)
-	if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, arbitraryProof); !errors.Is(err, ErrMigrationRolloutProof) {
+	if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, source, arbitraryProof); !errors.Is(err, ErrMigrationRolloutProof) {
 		t.Fatalf("arbitrary native evidence accepted: %v", err)
 	}
 	wrong := MigrationDrainEvidence{
@@ -946,7 +987,7 @@ func TestMigrationEvidenceFilesMustMatchProofDigests(t *testing.T) {
 	}
 	wrongProof := valid
 	wrongProof.NativeDrain = digest(wrongRaw)
-	if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, wrongProof); !errors.Is(err, ErrMigrationRolloutProof) {
+	if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, source, wrongProof); !errors.Is(err, ErrMigrationRolloutProof) {
 		t.Fatalf("wrong migration evidence accepted: %v", err)
 	}
 	if err := os.WriteFile(paths[2], native, 0600); err != nil {
@@ -958,7 +999,7 @@ func TestMigrationEvidenceFilesMustMatchProofDigests(t *testing.T) {
 	swappedProof := valid
 	swappedProof.NativeDrain = digest(native)
 	swappedProof.AuthQuiesce = digest(meta)
-	if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, swappedProof); !errors.Is(err, ErrMigrationRolloutProof) {
+	if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, source, swappedProof); !errors.Is(err, ErrMigrationRolloutProof) {
 		t.Fatalf("swapped Meta/Auth evidence accepted: %v", err)
 	}
 }
