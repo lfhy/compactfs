@@ -1,3 +1,5 @@
+2026-11-26 新候选实际 race product 在多数派恢复后 direct.publish_commit baseline WriteAt 收到 EOF；原失败保留，未进行 A/B或提交该功能。确定性负控与完整门禁确认并修复 HashiCorp 正常 Pending 被 decorate 误作 Active=false 的确定性缺口，但缺逐次 retirement 事件，不能声称这次 EOF 已动态归因。底层 node Ready 的 commit→FSM dispatch 短窗、health/Files 服务代际绑定仍未关闭；修复不减少确认边界。
+
 2026-11-26 原 full-suite starting-resume 失败已定位：target inventory JSON 的 CreatedAt 被误当 state 身份，跨秒同数据误拒。独立修复、确定性旧源码负控与完整门禁已完成。native readiness 主树变更暂存 NnL6NUw0/suspended-main，候选 publish_commit 暂存 wb3alq0r/suspended-feature；原 actual race EOF 与剩余底层 dispatch/generation 绑定边界仍保留，性能差距未关闭。
 
 2026-11-26 原live plan HashiCorp native CommitAdmission因果回归已关闭：固定5f82ad6真实产品普通/race通过，仅跳过Engine admission使旧commit成功并改变mapping的负控精确失败。仍不覆盖拟新增publish_commit真实Hashi产品、跨物理机、物理掉电、完整operator stop/fence/start/confirm/rollback/native drain。生产默认weighted未改；正式10k write24.5倍差距仍未解决，codec小矩阵不构成稳定整体收益。

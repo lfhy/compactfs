@@ -1,3 +1,5 @@
+2026-11-26 HashiCorp native Apply 生命周期修复：正常 durable Committed/native Applied 的 Pending 差异不再额外撤销 Active；proposal/read barrier、native Apply 和 Sync 全部保留。它不改变正式 10k write 对照的性能差距，也没有新增跨机/掉电或完整生产 rollout 资格，见 [修复与限制](hashicorp-native-apply-readiness-20261126.md)。
+
 2026-11-26 修复离线 HashiCorp target inventory 同状态重试跨秒被拒，首次观察文件和完整 member/identity 校验保留；不改变原迁移原子性或验收边界，见 [记录](authority-hashicorp-inventory-idempotence-20261126.md)。
 
 # CompactFS 分布式 Multi-Writer 内核交付报告（2026-11-24）

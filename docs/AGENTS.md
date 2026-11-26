@@ -1,3 +1,5 @@
+2026-11-26 [HashiCorp native Apply readiness](hashicorp-native-apply-readiness-20261126.md) 区分正常 Pending 与失活；原 race EOF 只有触发背景，缺逐事件日志不能写成已精确归因。回归必须证明不退役与不提前确认/准入，底层 dispatch Ready 短窗口另列。
+
 2026-11-26 [HashiCorp inventory 跨秒幂等](authority-hashicorp-inventory-idempotence-20261126.md) 记录 full-suite 暴露的 starting resume 失败、固定不同时间戳的确定性回归与原表达式负控；不得用 retry 碰过或改写首次 observation。
 
 2026-11-26 HashiCorp同live plan native admission增量：原RPC/session/handle与已publish plan在admin Fence前后lookup仍存，原commit必须ESTALE且含ErrStale；Version/Size/Index/Ref、Authority namespace apply watermark和完整正文不变。固定5f82ad6产品真实netns普通20.443s、实际race产品+harness25.887s通过；仅跳过Engine admission负控11.713s精确失败（旧commit成功、水位39→45）。见 [报告](hashicorp-native-admission-netns-20261126.md)。只关闭该同宿主因果回归，完整生产rollout/跨机/掉电仍待验。

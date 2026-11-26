@@ -1,3 +1,5 @@
+2026-11-26 HashiCorp 正常 native Apply Pending 不再额外撤销 Ready/Active，避免生命周期采样将正常提交当作退役；完整 prefix/barrier/持久确认保留。本步没有性能资格或跨机/掉电增量，原候选 race EOF 的逐事件原因仍未证实，详见 [修复记录](hashicorp-native-apply-readiness-20261126.md)。
+
 2026-11-26 HashiCorp target inventory 跨秒同状态重试修复属于离线 starting/resume 正确性；保留首次 observation/member 校验与 NOREPLACE，不增加完整生产迁移、跨物理机、掉电或吞吐资格。见 [修复记录](authority-hashicorp-inventory-idempotence-20261126.md)。
 
 2026-11-26 HashiCorp同live plan native admission增量：原RPC/session/handle与已publish plan在admin Fence前后lookup仍存，原commit必须ESTALE且含ErrStale；Version/Size/Index/Ref、Authority namespace apply watermark和完整正文不变。固定5f82ad6产品真实netns普通20.443s、实际race产品+harness25.887s通过；仅跳过Engine admission负控11.713s精确失败（旧commit成功、水位39→45）。见 [报告](hashicorp-native-admission-netns-20261126.md)。只关闭该同宿主因果回归，完整生产rollout/跨机/掉电仍待验。

@@ -1,3 +1,5 @@
+2026-11-26 architecture/README 记录 HashiCorp 正常 native Apply Pending 不额外撤销生命周期 Active；proposal/read barrier 与持久确认不变，底层 dispatch Ready 短窗口和 Files 代际绑定仍单独跟踪。
+
 2026-11-26 README/architecture 记录 target inventory 时间无关的同状态匹配、首次 canonical record 所有权与 Execute 返回值；保留 member/identity 严格校验和原发布/迁移边界。
 
 2026-11-26 README/architecture记录HashiCorp原live plan native admission回归和skip-admission因果负控；namespace数值明确为Authority记录的apply watermark，非独立native marker直读。

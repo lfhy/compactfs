@@ -1,3 +1,5 @@
+2026-11-26 HashiCorp decorate 的生命周期 Ready 不再依赖 Authority Pending/Applied；native Apply 正常落后于 durable Committed 时，Meta 仍保留当前 Files。新请求仍经共用 gate、VerifyLeader/ReadBarrier 与 raftApplyMu，Transact 显式稳定 prefix、激活及 snapshot 完整 cut 校验不变。底层 node Ready 仍有 commit 至 FSM dispatch 的短暂变化，本步未改 Files health 的代际绑定。见 [修复](../docs/hashicorp-native-apply-readiness-20261126.md)。
+
 2026-11-26 离线 HashiCorp target inventory 发布将 CreatedAt 与 state 身份分开：同一完整目标/member state 的重试不受观察时间影响，原 canonical 字节不覆盖，Execute 返回实际已发布记录；不同成员内容/身份仍拒绝。逐目录 materialization、NOREPLACE 与 WAL/native/跨目录边界不变。见 [修复](../docs/authority-hashicorp-inventory-idempotence-20261126.md)。
 
 2026-11-26 HashiCorp同live plan native admission增量：原RPC/session/handle与已publish plan在admin Fence前后lookup仍存，原commit必须ESTALE且含ErrStale；Version/Size/Index/Ref、Authority namespace apply watermark和完整正文不变。固定5f82ad6产品真实netns普通20.443s、实际race产品+harness25.887s通过；仅跳过Engine admission负控11.713s精确失败（旧commit成功、水位39→45）。见 [报告](../docs/hashicorp-native-admission-netns-20261126.md)。只关闭该同宿主因果回归，完整生产rollout/跨机/掉电仍待验。

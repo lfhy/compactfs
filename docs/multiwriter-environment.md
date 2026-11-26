@@ -1,3 +1,5 @@
+2026-11-26 HashiCorp native Apply readiness 回归使用 disk4 隔离目录；候选先前实际 race product/netns 的 EOF 原始证据保留，不重写为 PASS。确定性新逻辑/旧表达式负控、actual normal/race product netns 与重新执行的 affected/full/race/vet/build 均按预期通过。只限同宿主测试，不扩大为跨物理机或掉电，见 [报告](hashicorp-native-apply-readiness-20261126.md)。
+
 2026-11-26 full-suite 在 disk4 隔离 TMPDIR 暴露 target inventory 跨秒重试错误，原失败日志保留；本步独立固定时间戳回归，fixed focused/旧源码负控、affected/full/race/vet/build 全部按预期通过。native readiness/RPC 优化均保存后暂离主树，详见 [记录](authority-hashicorp-inventory-idempotence-20261126.md)。
 
 2026-11-26 HashiCorp同live plan native admission增量：原RPC/session/handle与已publish plan在admin Fence前后lookup仍存，原commit必须ESTALE且含ErrStale；Version/Size/Index/Ref、Authority namespace apply watermark和完整正文不变。固定5f82ad6产品真实netns普通20.443s、实际race产品+harness25.887s通过；仅跳过Engine admission负控11.713s精确失败（旧commit成功、水位39→45）。见 [报告](hashicorp-native-admission-netns-20261126.md)。只关闭该同宿主因果回归，完整生产rollout/跨机/掉电仍待验。

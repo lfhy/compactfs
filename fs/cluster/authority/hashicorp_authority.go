@@ -81,7 +81,10 @@ func (r *authorityHashiCorpRaft) decorate(s *Status) {
 		s.Role = Leader
 	}
 	poisoned := r.poisoned() != nil
-	s.Ready = v.Ready && !poisoned && !s.Pending && s.Applied == s.Committed
+	// Committed journal state is persisted before native Apply completes.
+	// Admission waits for the gate/barrier; this normal pending window must
+	// not retire the active Files runtime and cancel its committing client.
+	s.Ready = v.Ready && !poisoned
 	s.Active = s.Ready && s.Role == Leader && !r.suspended.Load() && r.activeTerm.Load() == v.Term
 }
 
