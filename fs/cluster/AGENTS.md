@@ -1,3 +1,5 @@
+2026-11-26 Hashi已激活同term leader因dispatch backlog短窗不得触发Meta退役；Authority限定self/Started/activation/非suspend-poison条件，原Node进度和所有业务准入保持。见[独立修复](../../docs/hashicorp-dispatch-readiness-20261126.md)。
+
 2026-11-26 Authority新增RegisterWALOnly/StageApplyFunc/StagedApply显式注册契约，生产仅writerlease：完整校验的有界delta跨默认同步journal+Applied+Hashi hook事务，提交后Publish，失败Discard；旧pending/abort/replay与native域保留原Apply。无新RPC/日志或卷格式，不是多命令group commit；主树与真实weighted/Hashi产品门禁、A/B见 [记录](../../docs/writerlease-wal-atomic-apply-20261126.md)。
 
 2026-11-26 writerlease 普通 Apply 在 Authority 已验证 journal hash/decision 后，对已应用非零 seq 幂等；HashiCorp reconciliation 后上游可能重复旧 index，fresh 状态仍必须完整重建。见[恢复修复](../../docs/writerlease-replay-idempotence-20261126.md)，不改变原 Sync/quorum 或格式。

@@ -81,10 +81,16 @@ func (r *authorityHashiCorpRaft) decorate(s *Status) {
 		s.Role = Leader
 	}
 	poisoned := r.poisoned() != nil
-	// Committed journal state is persisted before native Apply completes.
-	// Admission waits for the gate/barrier; this normal pending window must
-	// not retire the active Files runtime and cancel its committing client.
-	s.Ready = v.Ready && !poisoned
+	// Ready is the serving runtime's lifecycle state, not write/read admission.
+	// Upstream Applied counts dispatch to the FSM; a full dispatch queue may
+	// temporarily trail Commit even for this already activated leader. Keep
+	// that generation alive while its original admission barriers/native prefix
+	// checks wait. Initial activation and every actual operation still require
+	// the original complete prefix; role/term changes and fences remain closed.
+	dispatchBacklog := v.Started && v.State == "Leader" && v.Term != 0 &&
+		v.Leader != "" && v.LeaderID == v.NodeID && s.Activation != 0 &&
+		r.activeTerm.Load() == v.Term && !r.suspended.Load() && v.Applied < v.Commit
+	s.Ready = v.Started && !poisoned && (v.Ready || dispatchBacklog)
 	s.Active = s.Ready && s.Role == Leader && !r.suspended.Load() && r.activeTerm.Load() == v.Term
 }
 

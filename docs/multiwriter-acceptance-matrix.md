@@ -1,3 +1,5 @@
+2026-11-26 [Hashi dispatch生命周期](hashicorp-dispatch-readiness-20261126.md)独立修复通过真实旧代码负控、root完整Go门禁和三Meta三RF3 netns普通/实际race；保留全部quorum/Sync。原file.sync EOF未唯一归因，proof仍parked/AB0，不关闭正式性能、跨机/掉电或生产rollout。
+
 2026-11-26 [709百万报告补审](multiwriter-cap1m-topology-erratum-20261126.md)确认历史权重误报：实际1/1/1、priority100/80/60。原20PASS检查不含此维度，拓扑元数据完整资格撤回；四阶段原数值由97worker复算支持，未重测/未重授其他资格。
 
 2026-11-26 [Writer Lease WAL-only单事务](writerlease-wal-atomic-apply-20261126.md)在完整root/真实weighted与Hashi三Meta三RF3产品门禁通过后完成四case诊断：3200写0失败；c1中位观察+0.76%、c8 -1.69%，没有整体收益。Tx计数减少不关闭正式性能/真正group commit；跨机/掉电/全局退役/完整rollout仍open。

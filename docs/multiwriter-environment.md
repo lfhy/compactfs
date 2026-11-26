@@ -1,3 +1,5 @@
+2026-11-26 [Hashi dispatch修复](hashicorp-dispatch-readiness-20261126.md)绑定48f7939+单生产Go改动，1362含全Go和根/嵌套module输入、715生产/module输入；disk4短TMPDIR、CGO0/race1/GOWORKoff，三Meta三RF3 kernel netns普通20.615s/实际race37.020s且清理。单voter回归和baseline诊断另列，不冒充跨机。
+
 2026-11-26 [709百万拓扑勘误](multiwriter-cap1m-topology-erratum-20261126.md)以保留startup argv对应的三Meta文件确认等权1/1/1及优先级100/80/60，不是exec时文件内容签证。原bench worktree已换HEAD，历史/tmp重建示例不作为当前操作方法；本步仅disk4只读元数据补审，没有产品/基准重跑。
 
 2026-11-26 [WAL-only Lease Apply](writerlease-wal-atomic-apply-20261126.md)固定fac94af与同基线+7生产Go，disk4/短TMPDIR，普通CGO0/race1且GOWORKoff。713 canonical生产输入/1359 Go与root mod/sum绑定，另绑go-fuse nested mod/sum两项；真实weighted/Hashi三Meta三RF3普通及实际race产品，AB为同宿主loopback、等权Meta、单voterAuth、256B raw fixed1MiB、逐次Sync(true)、c1/c8、每侧两样本，未作物理资格。

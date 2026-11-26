@@ -1,3 +1,5 @@
+2026-11-26 HashiCorp `decorate` 的 Ready 代表已激活服务代生命周期：仅已 Started、同 term 已激活的 self Leader、地址已知且未 suspend/poison，在真实 `Commit>Applied` dispatch gap 时保活。底层 `Node.Status.Ready`、诊断 `engineStatus`、首次激活完整前缀及每次 Check/View/Transact 的原 quorum/barrier/native-prefix 检查保持；这不是读写准入或远端多数派发现。新回归暂停真实 native bbolt Apply，以 129 个分别提交的上游 barrier 填满 128 项 FSM 队列并保持 gap 超过 Meta 100ms 轮询，证明同代不退休且 native 完成前不确认操作；只属本机单 voter 生命周期证据，不是跨机或掉电资格。
+
 2026-11-26 `RegisterWALOnly(domain, originalApply, stage)` 显式注册无第二 native DB、全部状态可由完整 committed WAL 或同 cut snapshot 重建的 RAM 域；它是下文普通 `ApplyFunc` native 同事务要求的独立例外，不允许 namespace/placement/Auth 借此跳过 native 持久边界。原 Apply 与 stage 在同一次 pre-start 注册中关联，ReplayDomain、旧前缀、duplicate、pending 和 abort 仍走原 Apply 路径，事件/journal bucket/快照格式不变。实现与验证范围见 [WAL-only atomic apply](../../../docs/writerlease-wal-atomic-apply-20261126.md)。
 
 原 `ApplyFunc` 必须对外层已验证为同一 journal entry 的已应用序号幂等：HashiCorp 启动 reconcile 可先重建域 RAM/推进 Authority Applied，而旧 FSM 水位后的相同 command 随后仍会重放。WAL-only 域用 RAM applied marker 判断该受信重试，fresh manager 必须完整按序重建；新 Stage 仍严格校验 epoch/fence，不得用幂等重试放宽新事件或不同 payload/hash 的外层拒绝。Authority 的 native、旧前缀及 duplicate 调用路径不因本说明改变。

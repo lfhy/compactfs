@@ -1,3 +1,5 @@
+2026-11-26 Hashi dispatch交接记录原file.sync EOF、baseline诊断create EOF和单voter129barriers机制负控三类证据；诊断patch只在隔离副本，不混production。proof14文件逐SHA完整park，独立fix先commit后恢复并双方重绑，见[记录](../../docs/hashicorp-dispatch-readiness-20261126.md)。
+
 2026-11-26 709百万补审交接保留108输入原SHA与旧MD正文，仅顶部warning+独立sidecar；原20PASS与本轮62check的范围不同，不能当原auditor已验证权重。原worktree换HEAD及/tmp历史命令需显式提示，禁止为勘误重跑大数据。
 
 2026-11-26 WAL-only交接保留原Apply幂等fix与nodefix前置独立commit，最终source/ELF与fac94af候选补丁绑定。Tx.ID和单条Apply优化不能叫group commit或writer ACK持久资格；六local FSM SIGKILL、真实Close、三节点产品、四case无整体收益分别记录，不隐藏c8观察回退。

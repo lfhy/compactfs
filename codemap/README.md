@@ -1,3 +1,5 @@
+2026-11-26 [Hashi dispatch lifecycle](../docs/hashicorp-dispatch-readiness-20261126.md)修复同已激活leader的正常派发落后触发Meta退役/EOF；Node进度与业务准入保持，root与真实三Meta三RF3 netns普通/实际race通过。原无事件日志EOF不唯一归因，proof优化尚无新性能结论。
+
 2026-11-26 [709百万文件拓扑勘误](../docs/multiwriter-cap1m-topology-erratum-20261126.md)绑定108输入/62检查：三Meta实际等权且priorities100/80/60，原报告误写，20项历史PASS未覆盖此维度；保留原性能数据与JSON。
 
 2026-11-26 [Writer Lease WAL-only Apply](../docs/writerlease-wal-atomic-apply-20261126.md)在显式纯RAM域将fresh journal+Applied合为一笔同步事务；原native域保持。完整门禁和三节点产品通过，四case诊断无整体吞吐收益，正式性能差距仍open。

@@ -1,3 +1,5 @@
+2026-11-26 HashiCorp Authority仅对已激活同term/self leader的真实commit→FSM dispatch backlog保留生命周期Ready；底层Node进度、初始激活、VerifyLeader/ReadBarrier/native prefix/Sync不变。禁止把生命周期Status当quorum或持久化证明，见[回归与真实产品门禁](docs/hashicorp-dispatch-readiness-20261126.md)。
+
 2026-11-26 历史基准拓扑勘误采用独立sidecar：原raw/summary/worker/审计JSON保持字节，旧MD只前置警示；区分原PASS检查范围、配置路径绑定与exec内容签证，不因数值复算重授源码/掉电资格。见 [1M补审](docs/multiwriter-cap1m-topology-erratum-20261126.md)。
 
 2026-11-26 Authority.RegisterWALOnly只允许完整journal/snapshot重建的纯RAM域显式选择，Stage借出锁与有界delta，默认同步Tx后Publish、失败Discard；native域继续原路径，原Apply对已验证旧seq须幂等。Writer Lease接线与边界见 [WAL-only Apply](docs/writerlease-wal-atomic-apply-20261126.md)。

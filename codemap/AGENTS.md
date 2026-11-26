@@ -1,3 +1,5 @@
+2026-11-26 Authority生命周期Ready、底层Hashi dispatch进度与逐次业务quorum/native准入分别描述；同term backlog保活不能画成已完成native Apply。见[证据](../docs/hashicorp-dispatch-readiness-20261126.md)。
+
 2026-11-26 百万报告地图单独索引709拓扑补审，不能把此前三族审计外推全部历史；区分保留性能数值和撤回metadata完整资格。见 [sidecar](../docs/multiwriter-cap1m-topology-erratum-20261126.md)。
 
 2026-11-26 WAL-only地图需区分一条命令的本地事务合并与多命令group commit，借出Manager锁/有界delta的所有权、原Apply重放和本地FSM返回与writer ACK边界。实际c1/c8诊断没有整体收益，不把Tx.ID下降写成端到端吞吐提升。见 [记录](../docs/writerlease-wal-atomic-apply-20261126.md)。

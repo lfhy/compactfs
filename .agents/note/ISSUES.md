@@ -1,3 +1,5 @@
+2026-11-26 同代Hashi dispatch backlog误退役机制已有真实129barriers负控、最小修复与三Meta三RF3 netns普通/实际race验证；不把原无retirement日志的file.sync EOF唯一归因，单次诊断另在create捕获同term/activation Readyfalse退役。proof仍parked未提交且AB0；正式吞吐差距、真正groupcommit、全局dirty退役、完整rollout、在线RAID/EC故障写与跨物理机/掉电仍open。见docs/hashicorp-dispatch-readiness-20261126.md。
+
 2026-11-26 709百万权重误报的独立sidecar已闭合，原始20PASS和性能数据保持，元数据完整资格按warning撤回；配置路径不是exec当刻签证，未重验旧worktree/binary/sidecar。当前性能仍open：1d92528小矩阵没有整体收益；新post-commit proof隔离实现尚无PASS/性能结论，不能用纯Status证明远端没有新leader，必须依赖同RPC内成功quorum proposal且保留真实Sync。原403无AuthCode、真正groupcommit/全局dirty退役/rollout/在线RAID/物理资格仍open。
 
 2026-11-26 WAL-only每条Lease Apply从2事务变1但没有端到端整体收益：同fac94af四case c1 +0.76%、c8 -1.69%，每侧2样本无稳定gain/CI，不累计不同commit诊断百分比。五application commands/串行quorum瓶颈仍在，Acquire prepare仍clone与Stage扫描，持mu跨Tx尾延迟需关注。最终root和weighted/Hashi真实产品全过不关闭原无AuthCode403历史归因、百万权重勘误、全局代际退役、完整rollout、在线RAID故障写及物理资格。

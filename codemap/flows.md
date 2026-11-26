@@ -1,3 +1,5 @@
+2026-11-26 Meta100ms生命周期轮询不应因同代Hashi commit→FSM dispatch backlog关闭Files RPC；严格保活只改变Authority.decorate，实际请求的quorum/Apply锁/native确认路径保持，见[真实负控及产品验证](../docs/hashicorp-dispatch-readiness-20261126.md)。
+
 2026-11-26 Writer Lease fresh Apply：核stable prefix/hash/limit→序列化owned Entry→Stage借只读payload与域锁/有界delta→同步单Tx(entry+Applied/DomainApplied+Hashi marker)→Publish domain RAM并unlock→Authority RAM。提交后取消仍publish；Tx失败只Discard，Stage失败/提前取消保留原committed Pending，旧路径幂等恢复。其他native域仍原两阶段；见 [WAL-only Apply](../docs/writerlease-wal-atomic-apply-20261126.md)。
 
 2026-11-26 节点注册恢复流：认证register/heartbeat→合法ACK校验→原子写expiry→按heartbeat续期；完整seed扫描失败→min(heartbeat,1s)退避→新连接register。没有ACK不能延长expiry，Data在过期时仍拒绝；不包装文件写重放。见 [回归](../docs/node-registration-backoff-20261126.md)。

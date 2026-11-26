@@ -1,0 +1,238 @@
+{
+  "format": "compactfs-hashicorp-dispatch-readiness-20261126-v1",
+  "status": "pass_for_independent_lifecycle_fix",
+  "base_revision": "48f7939399af98685c084dda3fd91ef2518ba5e7",
+  "source": {
+    "changed_production_file": "fs/cluster/authority/hashicorp_authority.go",
+    "new_test": "fs/cluster/authority/hashicorp_dispatch_readiness_test.go",
+    "production_patch_sha256": "c244317ed1fb8a2500206b52b3b8a456ea6eb7496df68304ce2500abf799b55c",
+    "all_go_all_module_input_count": 1362,
+    "production_and_all_module_input_count": 715,
+    "root_and_product_source_inputs_equal": true,
+    "original_paused_native_test": {
+      "path": "fs/cluster/authority/hashicorp_apply_readiness_test.go",
+      "unchanged": true,
+      "sha256": "739d1e176d49c2c49d72a1b1411558884e5b63741d9f65c29bd37283fa8fc6ae"
+    },
+    "generic_node_status_unchanged": {
+      "path": "utils/hashicorpraft/node.go",
+      "sha256": "b84ae2dbf0b2384cd6af333444267bd704935fc8a06417fe70deb0ebf3accd38",
+      "unchanged": true
+    }
+  },
+  "interfaces_or_formats_changed": false,
+  "normal_environment": {
+    "CGO_ENABLED": "0",
+    "GOWORK": "off",
+    "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+  },
+  "race_CGO_ENABLED": "1",
+  "focused_gates": {
+    "old-code-dispatch-negative": {
+      "exit_code": 1,
+      "wall_seconds": 2.8349530696868896,
+      "source_unchanged": true,
+      "log": "/srv/compactfs-xfs/disk4/cpfs-hashi-dispatch-lifecycle-20261126.o728qhxs/tests/old-code-dispatch-negative.log",
+      "log_sha256": "c9d16b040fe0ab7931245aadd93e90d9fb29297ad827e405844f445cc0b30275",
+      "report": "/srv/compactfs-xfs/disk4/cpfs-hashi-dispatch-lifecycle-20261126.o728qhxs/tests/old-code-dispatch-negative.json",
+      "report_sha256": "b28489fd7d85edb1a7c911f2f91c6cf71f541e7074058bce5d6df5eac6ba2f6e"
+    },
+    "fixed-dispatch-normal-1": {
+      "exit_code": 0,
+      "wall_seconds": 5.510836124420166,
+      "source_unchanged": true,
+      "log": "/srv/compactfs-xfs/disk4/cpfs-hashi-dispatch-lifecycle-20261126.o728qhxs/tests/fixed-dispatch-normal-1.log",
+      "log_sha256": "b7c275625dee1ab2508714cdc664094c493e84e8e5433a11de58d6ea7a76ad5f",
+      "report": "/srv/compactfs-xfs/disk4/cpfs-hashi-dispatch-lifecycle-20261126.o728qhxs/tests/fixed-dispatch-normal-1.json",
+      "report_sha256": "86a7c55c342cca42c2f2595066fabb058fd7169b2c324f0c7251975a7d9f02de"
+    },
+    "fixed-dispatch-race-1": {
+      "exit_code": 0,
+      "wall_seconds": 10.812346935272217,
+      "source_unchanged": true,
+      "log": "/srv/compactfs-xfs/disk4/cpfs-hashi-dispatch-lifecycle-20261126.o728qhxs/tests/fixed-dispatch-race-1.log",
+      "log_sha256": "81630a8654bd03e95bcf535db2bf91c679068c60e22969667e20a4f4a1726b2a",
+      "report": "/srv/compactfs-xfs/disk4/cpfs-hashi-dispatch-lifecycle-20261126.o728qhxs/tests/fixed-dispatch-race-1.json",
+      "report_sha256": "653edf213dc86a0693962933cfc3ed9c8391bbaea44a9a6781c44637b6c13849"
+    }
+  },
+  "root_gates": {
+    "affected": {
+      "argv": [
+        "go",
+        "test",
+        "./fs/cluster/authority",
+        "./cmd/server",
+        "-count=1"
+      ],
+      "exit": 0,
+      "elapsed_seconds": 33.97691082954407,
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "source_unchanged": true,
+      "log_sha256": "b806099935d7d56bc7919d6063db307f708469fd7961388fa6cd92767a423e6b",
+      "report_sha256": "ca5c357cbf47ed0690ab4ec2505ca57c1d90f10bf63ece40fecd02eb1806fe20"
+    },
+    "full": {
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "exit": 0,
+      "elapsed_seconds": 34.01466178894043,
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "source_unchanged": true,
+      "log_sha256": "9abf38e5a7580cff271033c0eb781026310e5db88e3c847ded508e9b01814420",
+      "report_sha256": "016f168b7c717143886c85603396bfcc4a79911606354facb5c620564b5883b2"
+    },
+    "race": {
+      "argv": [
+        "go",
+        "test",
+        "-race",
+        "./fs/cluster/authority",
+        "./fs/cluster/writerlease",
+        "./fs/cluster/files",
+        "./fs/cluster/placement",
+        "./fs/replica",
+        "./fs/core",
+        "./cmd/server",
+        "-count=1"
+      ],
+      "exit": 0,
+      "elapsed_seconds": 51.845866441726685,
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "source_unchanged": true,
+      "log_sha256": "65ace090859213084c6b375689cd293d962589c2ecac576af0a123355afdf0d7",
+      "report_sha256": "c79e441e7fa4e9e295905418915826317a05d6be992cf9966f4c2db3b401c68e"
+    },
+    "vet": {
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "exit": 0,
+      "elapsed_seconds": 1.4640305042266846,
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "source_unchanged": true,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "report_sha256": "b514d2f330451a7b1a00ec1f75873ff4ff015b1d884b50347764aa0e732f24f4"
+    },
+    "build": {
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "exit": 0,
+      "elapsed_seconds": 3.4864115715026855,
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "source_unchanged": true,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "report_sha256": "ddfd1cf84614e57bec7e6fec4f9b12b755982f98806a4f752b7a78eeeaff8f36"
+    }
+  },
+  "full_test_packages": 54,
+  "full_test_cached_packages": 21,
+  "product_gates": [
+    {
+      "label": "build-pure",
+      "exit": 0,
+      "driver_log_sha256": "91a565ed77edb28de8e397176321f6ff63ab58dcf93ba66f51ec50f1282f51ce",
+      "elapsed_seconds": 1.3645708560943604,
+      "source_unchanged": true,
+      "result_sha256": "568d70c25cbbc9d116cd5f1559bf2f56338acce9d786faec0c692b33426e55bd"
+    },
+    {
+      "label": "build-race",
+      "exit": 0,
+      "driver_log_sha256": "f51d2e6d1bd9cb7e256740e199519e91e8d20a7a32a6f90b7bdb4f24cde670bd",
+      "elapsed_seconds": 7.924877166748047,
+      "source_unchanged": true,
+      "result_sha256": "c59409b8026a565a2ebc61306ce66757a905e9201d169ebc0069b156bc8d2307"
+    },
+    {
+      "label": "hashicorp-normal",
+      "exit": 0,
+      "driver_log_sha256": "5b224684a2ce5061f2799b4d091eb3860ab09ad32a3b95a0d8286a3a9a6d5227",
+      "elapsed_seconds": 20.614694356918335,
+      "cleanup_ok": true,
+      "source_unchanged": true,
+      "target_test_passed": true,
+      "result_sha256": "7b94c9a73876ed01a7d9a24abedde10272a909c8a6c61ee5d417dc1ce11cf5c2"
+    },
+    {
+      "label": "hashicorp-race",
+      "exit": 0,
+      "driver_log_sha256": "bb21a87de654ea5f4424839394eedaa8b9cd71acc35960d3342629791c98c752",
+      "elapsed_seconds": 37.020487785339355,
+      "cleanup_ok": true,
+      "source_unchanged": true,
+      "target_test_passed": true,
+      "result_sha256": "2cd493955e63719d3eac5839d62254b3b161d37660d4a281232775b38bf4d7dc"
+    }
+  ],
+  "pure_product_sha256": "5e5bfa1f57e9be9aac49018b764041eb07332e3326be5db3752553ed8d2316fc",
+  "race_product_sha256": "01c1b126a6be2c5b77868df52b92c91528429ce7bebd31cff8c0e2f410c80c31",
+  "original_failure": {
+    "test_source": "cmd/server/hashicorp_network_netns_linux_test.go:278",
+    "stage": "after majority recovery; baseline WriteAt completed, file.sync EOF before paused RF3 publication and SIGKILL",
+    "exact_root_cause_confirmed": false,
+    "result": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/product-gates-v1/hashicorp-race.json",
+      "sha256": "7ed90afe0424a7bef46eb27c7f47c4004090386be303b464693874d56aa9f01c",
+      "bytes": 297171
+    }
+  },
+  "diagnostic": {
+    "source_base": "48f7939399af98685c084dda3fd91ef2518ba5e7",
+    "proof_or_fix_included": false,
+    "retirement_event": "same term/activation, leader, Ready=false/Active=false, Pending=false, later sampled Ready=true and Commit==dispatch; no direct gap sampling at retirement",
+    "test_source": "cmd/server/hashicorp_network_netns_linux_test.go:228 create_data EOF",
+    "single_case_only": true,
+    "summary": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-hashi-dispatch-lifecycle-20261126.o728qhxs/diagnostic-original-eof/diagnostic-summary-v2.json",
+      "sha256": "2a7cdd733f9a2af509fd34db74f7d383ea1277fffa61d5d6ce10da1f2e790bb2",
+      "bytes": 4786
+    },
+    "status": "diagnostic_expected_unmodified_behavior_failed_not_a_product_qualification"
+  },
+  "evidence_index": {
+    "path": "/srv/compactfs-xfs/disk4/cpfs-hashi-dispatch-lifecycle-20261126.o728qhxs/final-evidence-index.json",
+    "sha256": "6b1f056eb55165fc81f1fe25fca97795279e9e065293b1e15568ba933b9eba82",
+    "bytes": 10269
+  },
+  "handoff": {
+    "path": "/srv/compactfs-xfs/disk4/cpfs-hashi-dispatch-lifecycle-20261126.o728qhxs/handoff.json",
+    "sha256": "42fc78c966e5bbdaca57dc88b3dd92925a7b1be3fc24340b81217db133aae3df",
+    "bytes": 4699
+  },
+  "product_manifest": {
+    "path": "/srv/compactfs-xfs/disk4/cpfs-hashi-dispatch-lifecycle-20261126.o728qhxs/product-gates-v1/final-manifest.json",
+    "sha256": "e8661c4b89e6f64118ec02e002499c37da82a0e8cb3a7295b3e78c8646763c5f",
+    "bytes": 59679
+  },
+  "proof_park_record": {
+    "path": "/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/parked-main.json",
+    "sha256": "e8403ee426b4eee033d483eff21e6ae2600b980add2de3917a8e52d364236f15",
+    "bytes": 1922
+  },
+  "not_claimed": [
+    "original noninstrumented EOF unique causal attribution",
+    "postcommit-proof feature qualification",
+    "new throughput benefit",
+    "formal old/current benchmark",
+    "true group commit",
+    "cross-physical-host or physical power-loss qualification",
+    "production engine cutover"
+  ]
+}

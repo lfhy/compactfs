@@ -1,3 +1,5 @@
+2026-11-26 本步Hashi生命周期fix独立commit后，恢复0bhljis1 proof 7prodGo+3tests，Authority AGENTS按段合并保留新fix，禁止用旧snapshot覆盖新说明；root完整Go/真实weighted+Hashi普通/实际race重绑，AB另开v2双方clean基线均含本fix及节点/WAL修复。v1 plan/base/candidate仅准备0build0timed、失败产品原件保留；只有全部验证和独立审计完成后再提交proof。见docs/hashicorp-dispatch-readiness-20261126.md。
+
 2026-11-26 继续当前post-commit proof独立实现：/srv/compactfs-xfs/disk4/cpfs-postcommit-proof-20261126.0bhljis1/source，base1d92528；review_generation_binding统筹core/meta/replica/scoped，子agent负责Authority opaque proof和跨层负控。只在同direct commit RPC已成功真实proposal+nativeApply后复用quorum线性化点，仍真实base.Sync/第三Sync故障；旧scope跨RPC、完整Raft未决tail、新命令/fence/换代/取消/ErrIndeterminate严格拒绝或原fresh路径，Hashi未证明时原路。先确定性normal/race，再freeze与root整合/完整Go/真实产品/预声明AB，不能copy/cherry-pick半成品。百万metadata勘误本步已闭合。
 
 2026-11-26 WAL-only单事务不能解决端到端慢：四case c1仅+0.76%、c8 -1.69%。继续按当前source/profiles量化更大串行开销（五application commands、重复quorum RPC/JSON/状态复制）并做独立修复；不能放松Sync/RF3/quorum、延迟真实lease释放或重放未知写。709百万权重108输入/62检查补审已封存im32cuvx，下一独立勘误；generic/HTTP/background/dirty retirement、真正groupcommit/rollout/在线RAID故障写/物理跨机掉电仍open。

@@ -1,3 +1,5 @@
+2026-11-26 Hashi Raft v1.8.0的AppliedIndex是派发水位，不能替代native完成。Authority针对已激活同代严格backlog分离生命周期Ready，Node.Ready及业务完整前缀准入保持；129真实barriers/120ms回归与netns证据见[记录](../docs/hashicorp-dispatch-readiness-20261126.md)。
+
 基准 `configuration.meta` 的 weight 与 election priority 来源为初始化器生成的 consensus.members，不使用意图常量。oldcmp 的协调器与独立 verifier 固定校验实际等权/优先级；新增 priority 字段为必需，历史误报明确拒绝。见[修复、真实 smoke 与历史勘误](../docs/benchmark-topology-reporting-20261126.md)。
 
 # 技术选型
