@@ -1,3 +1,5 @@
+2026-11-27 [Raft交接验证](raft-replication-handoff-20261127.md)继续使用disk4隔离数据、同宿主HTTP多节点/真实进程与netns；preH CPU诊断单c1 8000×256B、两个20s样本严格处于原SDK写窗口内，用户负载/缓存保留。无/data1写入、跨物理机或掉电增量。
+
 2026-11-27 [namespace单Tx筛选](namespace-native-atomic-screen-20261127.md)仍为同宿主loopback三Meta/三RF3，等权priority100/80/60、Go1.26.0、GOMAXPROCS2/GOGC200；数据仅disk4，用户负载及缓存保留。性能未过预声明门槛，候选未合入；无跨机或掉电增量。
 
 2026-11-27 V在同宿主disk4隔离目录运行真实服务/HTTP/认证RPC普通及race；Go1.26.0、module最低1.25.0、CGO0/GOWORKoff(raceCGO1)，完整root串行无产品重叠。父socket离线只无应用ACK，TCP可握手排队；未写/data1。 见[端口所有权修复](metadata-replica-listener-ownership-20261127.md)。

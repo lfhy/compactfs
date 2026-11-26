@@ -1,0 +1,391 @@
+{
+  "format": "compactfs-weighted-raft-replication-handoff-report-v1",
+  "status": "LIVENESS_FIX_VERIFIED_COST_OBSERVED_NO_THROUGHPUT_IMPROVEMENT_CLAIM",
+  "source": {
+    "private_base": "e4bfb8b3c600cd6b2a26cdb7145c7706dfb871f4",
+    "main_gate_base": "cff3269a5325c773f29b1a63af9e60c3d1704175",
+    "path": "/srv/compactfs-xfs/disk4/cpfs-raft-replication-handoff-20261127.g6ebfg7w/source",
+    "Go_module_inputs": 1379,
+    "Go_module_map_sha256": "0b01658876b20947c2645230d61e0822e10b7901741a07d9f0d3a806e01b69d8",
+    "owned_files": {
+      "utils/raft/protocol.go": "65278e1e4a66170e3e580c5a7838feabb767e27b67bf88fdf3208c6904a4e529",
+      "utils/raft/types.go": "415fb566b8a4f5ce709c15ad761b3887ebffb074b1a0e3ec724ba6310168ed15",
+      "utils/raft/replication_handoff_test.go": "e76e3baa854331ff04a7f95811b146f701244aa7f3dc21760a0ba5a489894a54",
+      "utils/raft/AGENTS.md": "6f418dec9278ae4f5e743691e5970b3088820b68c54ca2561a358448907a3e64"
+    },
+    "production_Go_files": 2,
+    "new_test_files": 1,
+    "new_test_lines": 420,
+    "old_test_files_byte_unchanged": 658,
+    "public_interfaces_added": [],
+    "wire_volume_schema_changes": false,
+    "production_patch_sha256": "8ba5e1fc351472020b2c072b74cc01a547ed10973bba25055bb65d9ad4b3c1dd"
+  },
+  "change": {
+    "bug": "A broadcast can observe inflight=true after its peer worker has decided more=false but before the deferred ownership release. The broadcast is skipped and the old worker exits without delivering this immediate kick.",
+    "production_scope": "A later heartbeat or external replication notification remains a fallback; the deterministic test parks the actual run/ticker and proves the lost kick, not permanent production unavailability.",
+    "fix": "One bounded wanted bit per fixed busy peer, consumed under Node.mu while capturing request cut; on exit atomically release old ownership and, only if still available leader, transfer to one current-term successor for the same peer.",
+    "release_does_not": [
+      "signal changed",
+      "notify global replication",
+      "start work after Close/fatal",
+      "retry an error without a subsequent external kick"
+    ],
+    "invariants_preserved": [
+      "exact ACK identity/config/term/MatchIndex",
+      "strict durable weighted quorum",
+      "pending cancellation/index ownership",
+      "Sync and native Apply success boundary",
+      "single ordinary replication owner per peer"
+    ],
+    "test_hooks": {
+      "count": 2,
+      "names": [
+        "beforeReplicationRelease",
+        "afterReplicationBroadcast"
+      ],
+      "production_value": null,
+      "execution": "Outside Node.mu; test callbacks observe lifecycle cancellation. Production nil release path keeps the original one lock round."
+    }
+  },
+  "tests": {
+    "negative_original": {
+      "exit": 1,
+      "package_seconds": 2.262,
+      "wrapper_seconds": 4.005930518032983,
+      "source_unchanged": true,
+      "failure": "lost replication kick: next proposal cannot reach an actual peer while the periodic run is parked",
+      "original_release_semantics_with_only_nil_schedule_hooks": true,
+      "primary_test_body_byte_preserved": true,
+      "result_timeout_seconds": 2
+    },
+    "final_related_normal": {
+      "exit": 0,
+      "package_seconds": 8.585,
+      "wrapper_seconds": 8.909967948915437,
+      "source_unchanged": true
+    },
+    "final_related_race": {
+      "exit": 0,
+      "package_seconds": 10.295,
+      "wrapper_seconds": 13.215353063074872,
+      "source_unchanged": true
+    },
+    "coverage": [
+      "real three-Node HTTP and bbolt remote WAL plus local test-RAM Apply",
+      "coalesced idle append kicks with post-Handle delivery error or wrong MatchIndex; no spontaneous retry",
+      "actual higher-term Handle and Close cancellation/join",
+      "cancelled pending persists before distinct next index and both Apply"
+    ],
+    "original_failure_records_retained": true,
+    "independent_review": "NO_BLOCKING_FINDINGS_WITHIN_REVIEWED_SCOPE"
+  },
+  "root_QA": {
+    "all_pass": true,
+    "source_unchanged": true,
+    "full_packages_ok": 54,
+    "full_packages_cached": 42,
+    "commands": [
+      {
+        "label": "affected",
+        "exit": 0,
+        "elapsed_seconds": 47.33210802078247
+      },
+      {
+        "label": "full",
+        "exit": 0,
+        "elapsed_seconds": 44.69594049453735
+      },
+      {
+        "label": "race9",
+        "exit": 0,
+        "elapsed_seconds": 61.379042863845825
+      },
+      {
+        "label": "vet",
+        "exit": 0,
+        "elapsed_seconds": 1.2159671783447266
+      },
+      {
+        "label": "build",
+        "exit": 0,
+        "elapsed_seconds": 3.541614055633545
+      }
+    ],
+    "binary_sha256": "7fcdd463111a29b1428887f1dd3d4103b841b9b2689cf1356c16c3a610e2a407"
+  },
+  "products": {
+    "cases_and_builds_complete": true,
+    "results": [
+      {
+        "label": "build-pure",
+        "exit": 0,
+        "elapsed_seconds": 1.1763181686401367,
+        "source_unchanged": true
+      },
+      {
+        "label": "build-race",
+        "exit": 0,
+        "elapsed_seconds": 7.834743022918701,
+        "source_unchanged": true
+      },
+      {
+        "label": "weighted-normal",
+        "exit": 0,
+        "elapsed_seconds": 13.113317251205444,
+        "cleanup_ok": true,
+        "source_unchanged": true
+      },
+      {
+        "label": "weighted-race",
+        "exit": 0,
+        "elapsed_seconds": 38.8901891708374,
+        "cleanup_ok": true,
+        "source_unchanged": true
+      },
+      {
+        "label": "hashicorp-normal",
+        "exit": 0,
+        "elapsed_seconds": 16.650468826293945,
+        "cleanup_ok": true,
+        "source_unchanged": true
+      },
+      {
+        "label": "hashicorp-race",
+        "exit": 0,
+        "elapsed_seconds": 26.917861938476562,
+        "cleanup_ok": true,
+        "source_unchanged": true
+      }
+    ],
+    "pure_binary_sha256": "4c6bd42e5578f38f2672c7ce387a521d322870d283c7725993427ce73b88ad4a",
+    "race_binary_sha256": "4818ea98e232e4d6396705eb5507cbebcb9b6b98eab157eb2a6be1f35872df86",
+    "source_identity_sha256": "07b9d777329820215177a3a3f8c5bc7153f228336e0c04a1aad6a1741a83cc77",
+    "final_artifact_manifest_status": "PASS",
+    "scope": "Existing single-host real-process weighted snapshot/TCP-relay and HashiCorp kernel-netns product regressions; actual race product binaries, no cross-physical-host or power-loss qualification.",
+    "final_artifact_manifest_sha256": "640b625a23bd415cd0ad84ad54e28523f1c2c760e5b3bfb7bae65dbb638a72c3"
+  },
+  "cost_diagnostic": {
+    "status": "COMPLETE_WITH_OBSERVED_C8_COST",
+    "measured_matrix": {
+      "pairs": 3,
+      "operations_per_concurrency_per_case": 400,
+      "concurrency": [
+        1,
+        8
+      ],
+      "payload_bytes": 256,
+      "codec": "raw",
+      "confirmation": "backend File.Sync(true)",
+      "meta_weights": [
+        1,
+        1,
+        1
+      ],
+      "meta_priorities": [
+        100,
+        80,
+        60
+      ],
+      "data_nodes": 3,
+      "replication_factor": 3,
+      "GOMAXPROCS": "2",
+      "GOGC": "200",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "metadata_sync": "actual default SyncInterval; ApplyReplication explicit Sync unchanged"
+    },
+    "comparison_from_audited_rounded_3_decimal_stage_rates": {
+      "c1": {
+        "base_rates_ops_per_second": [
+          "108.421",
+          "105.151",
+          "104.657"
+        ],
+        "candidate_rates_ops_per_second": [
+          "106.58",
+          "107.53",
+          "103.816"
+        ],
+        "base_median_ops_per_second": "105.151",
+        "candidate_median_ops_per_second": "106.58",
+        "change_of_median_rates_percent": "1.358998012382193226883244096584911222900",
+        "paired_change_percent": [
+          "-1.698010533014821851855267890906743158610",
+          "2.262460651824519025021160046029043946300",
+          "-0.8035774004605520892056909714591475008800"
+        ],
+        "median_paired_change_percent": "-0.8035774004605520892056909714591475008800",
+        "positive_pairs": 1
+      },
+      "c8": {
+        "base_rates_ops_per_second": [
+          "135.052",
+          "137.937",
+          "130.125"
+        ],
+        "candidate_rates_ops_per_second": [
+          "128.307",
+          "132.28",
+          "130.578"
+        ],
+        "base_median_ops_per_second": "135.052",
+        "candidate_median_ops_per_second": "130.578",
+        "change_of_median_rates_percent": "-3.312798033350116991973462073867843497320",
+        "paired_change_percent": [
+          "-4.994372537985368598761958356781091727630",
+          "-4.101147625365202954972197452460181097170",
+          "0.348126801152737752161383285302593659900"
+        ],
+        "median_paired_change_percent": "-4.101147625365202954972197452460181097170",
+        "positive_pairs": 1
+      }
+    },
+    "totals": {
+      "all_stage_records": 9984,
+      "complete_write_readbacks": 156,
+      "final_physical_rf3_files": 28800,
+      "measured_operations": 4800,
+      "setup_only_operations": 5184
+    },
+    "failures": 0,
+    "guards": 12,
+    "all_cases_exit0": true,
+    "all_bound_inputs_and_ELFs_unchanged": true,
+    "preparation_failure_preserved": {
+      "v1_path": "/srv/compactfs-xfs/disk4/cpfs-raft-replication-handoff-20261127.g6ebfg7w/ab-execution-driver-v1/prepare-result.json",
+      "exit": 1,
+      "stage": "source preparation before any build, timed case or auditor",
+      "cause": "Frozen prepare.py referred to absent root-intent.json instead of existing byte-identical adoption-screen-intent.json.",
+      "correction": "Authorized new v2 tool revision changes only this pathname; v1 evidence retained, no sample rerun, matrix and original auditor unchanged.",
+      "intent_sha256": "48e8f2d523aa499ab41e41ec89ac0fd935526eaf315206edebbd72b358e6bcdb"
+    },
+    "limits": [
+      "Same shared physical host; loopback network and retained page cache/user loads.",
+      "Only 156 complete sampled write readbacks; worker deterministic checksums cover all measured writes.",
+      "RF3 final path/content correlation is not full mapping coverage or per-success receipt durability; false dataset_coverage_complete and durability_receipt_correlation_supported are retained.",
+      "No cross-physical-host, physical power-loss, stable production gain, formal old/current or full Multi-Writer acceptance claim.",
+      "Actual root race gate covers nine packages including utils/raft; compatibility artifact label race8 is an explicit alias.",
+      "No H acceptance threshold was introduced or changed."
+    ],
+    "audit_status": "PASS",
+    "audit_check_count": 1560,
+    "audit_artifact_count": 940,
+    "auditor_invocations": 1,
+    "auditor_retries": 0,
+    "throughput_improvement_proven": false,
+    "c8_observed_cost_remains_open": true,
+    "performance_adoption_threshold": null,
+    "legacy_note": "Original auditor format/limitations still contain placement/namespace static prose; actual H scope comes from bound two-production patch/plan/source. Legacy root race8 alias denotes actual native race9 command with9 packages, including utils/raft."
+  },
+  "pre_H_CPU_context": {
+    "source_HEAD": "cff3269a5325c773f29b1a63af9e60c3d1704175",
+    "source_inputs": 1378,
+    "source_map_sha256": "f3557fe87076af174061264cb764538a5b4c9bb2c716b7b7b4c96f7787ab2b7e",
+    "writes": 8000,
+    "write_failures": 0,
+    "complete_readbacks": 8000,
+    "concurrency": 1,
+    "payload_bytes": 256,
+    "CPU_capture_requested_seconds": 20,
+    "strict_contained_captures": 2,
+    "sampled_CPU_seconds": {
+      "Meta1": 12.33,
+      "Data1": 1.2
+    },
+    "scope": "Pre-fix shared-host diagnostic using original SDK and full Sync(true)/RF3. CPU samples exclude sleep/I/O wait; cumulative rows overlap. Not a wall-time attribution, baseline/candidate comparison or benefit of this fix."
+  },
+  "environment": {
+    "GOWORK": "off",
+    "normal_CGO_ENABLED": 0,
+    "race_CGO_ENABLED": 1,
+    "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy",
+    "data": "Owned isolated disk4 paths; no /data1 writes"
+  },
+  "limitations": [
+    "Local HTTP Node fixture uses RAM test Apply, not the product native/RF3 persistence fixture.",
+    "Idle fault/run-park regression does not dynamically combine a new pending quorum commit and a faulty other peer while periodic run stays active; release has no global wake/changed signal by source inspection.",
+    "Higher-term handler coverage is not full re-election with an old paused worker.",
+    "No new public distributed interface; the wanted map only schedules local peer work and is not a consistency lock.",
+    "No throughput gain, formal old/current comparison, cross-host or physical power-loss claim. Existing broader Multi-Writer OPEN items remain open."
+  ],
+  "references": {
+    "frozen_source": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-replication-handoff-20261127.g6ebfg7w/freeze-v1/frozen-binding.json",
+      "bytes": 4489,
+      "sha256": "7ec6056faf7681bfa1630a589a8694da892dafbab33653d7f3f9c5ee96188cac"
+    },
+    "production_patch": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-replication-handoff-20261127.g6ebfg7w/freeze-v1/production.patch",
+      "bytes": 3598,
+      "sha256": "8ba5e1fc351472020b2c072b74cc01a547ed10973bba25055bb65d9ad4b3c1dd"
+    },
+    "negative_result": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-replication-handoff-20261127.g6ebfg7w/negative-original-handoff-v1/result.json",
+      "bytes": 669,
+      "sha256": "ca90393c123efa673aa1e2333aec73d3df668e6fb455e1e5fe7dd870b9d83771"
+    },
+    "negative_log": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-replication-handoff-20261127.g6ebfg7w/negative-original-handoff-v1/combined.log",
+      "bytes": 518,
+      "sha256": "034a44b677b32b278354dd626ca68bc8b0ad9ebea649669dc705cf95803dcdfd"
+    },
+    "targeted_normal": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-replication-handoff-20261127.g6ebfg7w/final-related-normal-v1/result.json",
+      "bytes": 741,
+      "sha256": "9c21d1cdd2152220376f050ff1cabd177e0e8c77d8e479ca266ceeb7668be8e0"
+    },
+    "targeted_race": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-replication-handoff-20261127.g6ebfg7w/final-related-race-v1/result.json",
+      "bytes": 756,
+      "sha256": "fb5173ee9a974fc32d51f34d13cd62d619c95e8907c60fdceb3ddcba27b0e277"
+    },
+    "independent_review": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-replication-handoff-20261127.g6ebfg7w/independent-review-v1/final-review.json",
+      "bytes": 4738,
+      "sha256": "e2ad5f7a9379d3946a6d70e5debb47112da389f7884f5a49db024ba6067ba92e"
+    },
+    "root_QA": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-replication-handoff-20261127.g6ebfg7w/main-gates-v1/final-manifest.json",
+      "bytes": 4689,
+      "sha256": "7c01a3bc0b32cca849c47e840b9c54b6ec9684213cd2270a432339af70f33d5c"
+    },
+    "product_results": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-replication-handoff-20261127.g6ebfg7w/product-gates-v1/run-results.json",
+      "bytes": 2521,
+      "sha256": "d960be0978fcd59f81f8c36b4151ff1d3ce458c5892cf4bc0128025cbce23e25"
+    },
+    "pre_H_CPU": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-active-cpu-diagnostic-20261127.j337w_l9/quickfacts.json",
+      "bytes": 5435,
+      "sha256": "bf01fd572f5896761faa9cec92e866a45d27980d30db2f987503fb37aacd032d"
+    },
+    "pre_H_CPU_manifest": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-active-cpu-diagnostic-20261127.j337w_l9/final-manifest.json",
+      "bytes": 3570,
+      "sha256": "c0ca39a11b22b994dd930d7bcce5dd7676db86a3a74948fa3251bc4a35a9bd2e"
+    },
+    "product_final": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-replication-handoff-20261127.g6ebfg7w/product-gates-v1/final-manifest.json",
+      "bytes": 8348,
+      "sha256": "640b625a23bd415cd0ad84ad54e28523f1c2c760e5b3bfb7bae65dbb638a72c3"
+    },
+    "cost_execution_final": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-replication-handoff-20261127.g6ebfg7w/ab-execution-driver-v2/final-manifest.json",
+      "bytes": 6148,
+      "sha256": "9bf24c8bb2cfc05d03fbf4e7c5c99931118d7c27a327b8f2790499ac2c39448f"
+    },
+    "cost_observations": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-replication-handoff-20261127.g6ebfg7w/ab-execution-driver-v2/cost-observations.json",
+      "bytes": 15829,
+      "sha256": "0129ecd3eba3864f2bc1658f6ca4f3bc053df1942264e8c822352cdee288e63d"
+    },
+    "cost_first_audit": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-replication-handoff-20261127.g6ebfg7w/ab-v1/independent-audit.json",
+      "bytes": 615498,
+      "sha256": "676cedf2cec4cd0d245378677345320df3032a868dbd5d40bdfab6fe00c7e72e"
+    }
+  },
+  "report_created_unix_ns": 1795735520706280381,
+  "finalized_unix_ns": 1795736612611468673
+}

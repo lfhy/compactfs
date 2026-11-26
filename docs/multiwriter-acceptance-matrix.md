@@ -1,3 +1,5 @@
+2026-11-27 [Raft复制owner交接修复](raft-replication-handoff-20261127.md)以真实HTTP/bbolt确定性回归保留busy peer的即时kick，原远端ACK/quorum/Sync/Apply不变；不把周期run被park时的超时外推为生产永久不可用或整体性能提升。其余验收保持各自范围。
+
 2026-11-27 [namespace单Tx候选](namespace-native-atomic-screen-20261127.md)的v2完整/真实产品门禁与独立首审通过，但性能NOT_MET且从未合入main；每副本整轮Tx8399→5866不升级吞吐、正式旧新或物理资格。整体性能差距与剩余验收继续OPEN。
 
 2026-11-27 新增V测试资源所有权闭合：原eventual重开EADDRINUSE失败保留，私有factory/FD生命周期回归与完整root验证通过；U namespace候选整体仍INCOMPLETE待新基线，不新增正式吞吐/跨机/掉电资格。 见[端口所有权修复](metadata-replica-listener-ownership-20261127.md)。

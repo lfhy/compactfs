@@ -1,3 +1,5 @@
+2026-11-27 [Raft复制交接修复](raft-replication-handoff-20261127.md)保留旧worker退出窗口内的新kick，固定peer一位wanted且无全局自激；原确认/格式不变。确定性回归与普通/race完整门禁通过，不单凭本步声称整体吞吐或最终Multi-Writer验收完成。
+
 2026-11-27 [namespace单Authority事务候选](namespace-native-atomic-screen-20261127.md)未采纳：三对c1/c8中位+0.130%/−0.043%，仅1/3并发对正向。完整正确性、真实产品及独立审计PASS与性能结论分开；当前生产无该新增接口，整体性能差距和未完成验收仍OPEN。
 
 2026-11-27 V已修复eventual重启测试端口所有权：private factory nil原net.Listen，原native/RPC/持久化不变；定向/负控/完整root均真实完成。无新增公共分布式接口或吞吐声明，U原优化须新HEAD重测后再决定。 见[端口所有权修复](metadata-replica-listener-ownership-20261127.md)。

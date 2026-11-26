@@ -1,3 +1,5 @@
+2026-11-27 weighted复制流程：broadcast遇busy→记录peer wanted→旧worker锁内捕获请求时消费，或退出时清inflight并交同peer新worker→真实远端持久ACK→原quorum/commit/Apply。角色变化/关闭拒绝接班，错误无新kick不自行重试；无全局唤醒回环，见[交接修复](../docs/raft-replication-handoff-20261127.md)。
+
 2026-11-27 eventual测试端口流程为父TCPsocket先bind→分配Home→每Run复制FD并关临时File→真实Serve/RPC→stop/join并关child/native→最后关parent。父不Accept/应用ACK，TCP仍可排队，不能称网络隔离。 见[端口所有权修复](../docs/metadata-replica-listener-ownership-20261127.md)。
 
 2026-11-27 取消调用可先释放Authority gate，已committed FSM继续 journal Tx→RAM/native发布；同term重新激活不取此gate。普通weighted第二请求在prepare前复核cut/Activation，防止旧序号与新Active拼接后提交同序不同payload。变化请求不prepare、不append；后续新显式请求取fresh cut。 见[准入修复](../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../docs/placement-native-atomic-screen-20261127.md)。

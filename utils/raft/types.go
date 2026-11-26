@@ -198,6 +198,14 @@ type Node struct {
 	// Package-private persistence boundaries; production leaves both nil.
 	pendingCommitBefore func() error
 	pendingCommitAfter  func()
+	// One queued replication kick per fixed peer, protected by mu. A worker
+	// consumes it when capturing a request or handing off its ownership.
+	replicationWanted map[string]bool
+
+	// Package-private scheduling boundaries; production leaves both nil. They
+	// run without mu and must return when the node context is cancelled.
+	beforeReplicationRelease  func(string)
+	afterReplicationBroadcast func()
 }
 
 func weightedChecksum(v any) string {

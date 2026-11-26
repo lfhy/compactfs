@@ -1,3 +1,5 @@
+2026-11-27 raft worker退出以固定peer有界wanted交接已有复制请求，属于本机调度修复，仍依赖原远端持久ACK/加权quorum/本地Apply；无新分布式接口、wire或WAL格式，见[记录](../docs/raft-replication-handoff-20261127.md)。
+
 2026-11-27 hashicorpraft.SecureTransport.Listen 仅替换本地 listener 创建，nil 默认、成功转移所有权、失败关闭，仍经原完整 TLS/静态身份校验；用于无 close/rebind 空窗的进程测试 FD 交接。见[记录](../docs/hashicorp-listener-handoff-20261127.md)。
 
 2026-11-26 weighted ProposeInTermProof 的稳定前缀使用独立单条 pending，把 leader 本地 entry+hard Commit 合成一笔同步事务；不能提前计 self ACK，Authority/native/RF3 不变，见 [实现与证据](../docs/weighted-pending-atomic-commit-20261126.md)。

@@ -1,3 +1,5 @@
+2026-11-27 weighted Raft固定peer的复制owner退出交接新增本机wanted位；架构/流程记录调度而非共识权重，原持久确认不变，见[报告](../docs/raft-replication-handoff-20261127.md)。
+
 2026-11-27 namespace native-first单Authority事务仅为未采纳私有候选，当前地图不得把RegisterDurableNative/NewDurableNativeEngine写成生产接口；实际资格与性能边界见[记录](../docs/namespace-native-atomic-screen-20261127.md)。
 
 2026-11-27 地图新增eventual replica私有listener注入与测试FD所有权；nil保留生产net.Listen，父socket存活不等于TCP离线。U新namespace优化目前只在独立候选，不能提前画入生产路径。 见[端口所有权修复](../docs/metadata-replica-listener-ownership-20261127.md)。

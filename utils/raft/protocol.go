@@ -240,6 +240,7 @@ func (r *Node) run(parent context.Context) {
 		case <-ticker.C:
 		case <-r.wakeReplication:
 		}
+		var afterBroadcast func()
 		r.mu.Lock()
 		if r.availableLocked() != nil {
 			r.mu.Unlock()
@@ -252,6 +253,7 @@ func (r *Node) run(parent context.Context) {
 			}
 		} else if r.role == "leader" {
 			r.broadcastLocked()
+			afterBroadcast = r.afterReplicationBroadcast
 		} else if !r.campaigning && time.Now().After(r.deadline) {
 			m := r.members[r.cfg.NodeID]
 			if m.Weight > 0 && m.Priority > 0 {
@@ -261,6 +263,9 @@ func (r *Node) run(parent context.Context) {
 			}
 		}
 		r.mu.Unlock()
+		if afterBroadcast != nil {
+			afterBroadcast()
+		}
 	}
 }
 func (r *Node) runApply() {
@@ -416,26 +421,57 @@ func (r *Node) broadcastLocked() {
 	if r.role != "leader" || r.availableLocked() != nil {
 		return
 	}
-	term := r.state.Term
 	for id := range r.members {
-		if id == r.cfg.NodeID || r.inflight[id] {
+		if id == r.cfg.NodeID {
 			continue
 		}
-		target := id
-		r.inflight[target] = true
-		if !r.launchLocked(func() { r.replicatePeer(target, term) }) {
-			r.inflight[target] = false
+		if r.inflight[id] {
+			if r.replicationWanted == nil {
+				r.replicationWanted = make(map[string]bool, len(r.members)-1)
+			}
+			r.replicationWanted[id] = true
+			continue
 		}
+		r.startPeerReplicationLocked(id)
 	}
 }
+
+func (r *Node) startPeerReplicationLocked(target string) {
+	term := r.state.Term
+	r.inflight[target] = true
+	delete(r.replicationWanted, target)
+	if !r.launchLocked(func() { r.replicatePeer(target, term) }) {
+		r.inflight[target] = false
+	}
+}
+
 func (r *Node) replicatePeer(target string, term uint64) {
-	defer func() { r.mu.Lock(); r.inflight[target] = false; r.mu.Unlock() }()
+	defer func() {
+		r.mu.Lock()
+		if beforeRelease := r.beforeReplicationRelease; beforeRelease != nil {
+			r.mu.Unlock()
+			beforeRelease(target)
+			r.mu.Lock()
+		}
+		r.inflight[target] = false
+		wanted := r.replicationWanted[target]
+		delete(r.replicationWanted, target)
+		if wanted && r.role == "leader" && r.availableLocked() == nil {
+			// Transfer only this peer. A global wake here would mark other busy
+			// peers wanted and could keep idle workers waking one another.
+			r.startPeerReplicationLocked(target)
+		}
+		r.mu.Unlock()
+	}()
 	for {
 		r.mu.Lock()
 		if r.availableLocked() != nil || r.role != "leader" || r.state.Term != term {
 			r.mu.Unlock()
 			return
 		}
+		// This request captures the latest tail/pending/commit cut under mu.
+		// A later broadcast must remain queued until that work is captured.
+		delete(r.replicationWanted, target)
 		next := r.next[target]
 		if next < 1 {
 			next = 1

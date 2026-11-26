@@ -1,3 +1,5 @@
+2026-11-27 weighted Raft 对忙peer收到的复制请求保留一位有界wanted，在请求捕获或旧owner退出时消费/交接；仅本peer接班，不新增全局wake/changed，原exact ACK/quorum/Sync/Apply不变。修复真实退出交错丢kick，周期heartbeat原本仍可兜底；不将确定性回归称吞吐提升，见[修复记录](docs/raft-replication-handoff-20261127.md)。
+
 2026-11-27 namespace native 单 Authority Tx 候选未合入：整轮每副本事务8399→5866已实核，但三对c1/c8中位仅+0.130%/−0.043%，未过预声明筛选；生产继续原namespace两事务。Sync/quorum/RF3及卷格式不变，见[未采纳记录](docs/namespace-native-atomic-screen-20261127.md)。
 
 2026-11-27 eventual replica-only 仅新增私有listener factory，nil保持原net.Listen和原生命周期；重启fixture保留父socket、逐次FD交真实服务，离线无应用ACK但TCP可排队。不得用其他产品PASS覆盖全量FAIL；V修复已完成独立全门禁，U namespace优化仍须新基线重绑。 见[端口所有权修复](docs/metadata-replica-listener-ownership-20261127.md)。

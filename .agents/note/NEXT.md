@@ -1,3 +1,5 @@
+2026-11-27 H修复复制owner退出时丢即时kick，三对c8观察−3.313%、正常吞吐收益未证。下一步用真实Call计数验证同cut已成功ACK后的重复接班，尝试省空Append但必须保留新proposal/pending-cancel进展与fault不自旋；preH active-only CPU两20s窗口/8000成功全读已严格包含，但CPU不覆盖I/O等待。JSON预检去重预算偏小，暂不当主要提速候选；继续定位持久写临界路径与真正groupcommit，同时保持原Sync/quorum。见[本步](../../docs/raft-replication-handoff-20261127.md)。
+
 2026-11-27 不重做U单Tx或修改采纳门槛：已证整轮每副本少2533笔namespace事务但无吞吐收益。下一步验证Raft worker退出时inflight交接丢唤醒的具体交错，并在真实active写窗口内采样CPU/等待；尚无主瓶颈或提速结论。原完整rollout/全局退役/在线RAID及物理资格继续推进，见[U记录](../../docs/namespace-native-atomic-screen-20261127.md)。
 
 2026-11-27 先独立提交V端口所有权fix，再新建U/source-v2基于该clean HEAD，应用U原5prod/6test patch并合并3叶guide前言，原U/source/证据保留不动；新base捕获后重绑定向/root完整/weighted+Hashi实际产品和预声明AB三对原门槛，不放宽Sync/quorum/RF3。 见[端口所有权修复](../../docs/metadata-replica-listener-ownership-20261127.md)。

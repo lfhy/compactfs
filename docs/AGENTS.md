@@ -1,3 +1,5 @@
+2026-11-27 [Raft复制交接](raft-replication-handoff-20261127.md)记录确定性旧逻辑FAIL、同源normal/race与完整门禁、真实产品及固定三对成本诊断；范围限本机调度/实际验证，不以park-run回归声称永久不可用或整体吞吐提升。
+
 2026-11-27 [namespace native 候选筛选](namespace-native-atomic-screen-20261127.md)分开记录v1全量FAIL、独立端口修复、v2完整门禁PASS与性能NOT_MET；候选从未进入main，整轮Tx核账不能充当timed-op或syscall成本。
 
 2026-11-27 本次eventual重启端口fix报告保留原U完整FAIL、V负控与真实root门禁；明确同宿主fixture及私有注入范围，不把旧U产品PASS、测试运行时间或父socket存活当性能/掉电资格。 见[端口所有权修复](metadata-replica-listener-ownership-20261127.md)。

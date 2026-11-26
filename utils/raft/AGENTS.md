@@ -1,5 +1,7 @@
 # raft：通用固定成员加权共识
 
+2026-11-27 普通复制 worker 尚在退出交接时收到的 broadcast，为固定 peer 记录一位有界 wanted；worker 在同一 mu 下捕获最新 tail/pending/commit cut 时消费，退出先归还旧 inflight，再仅向该 peer 交接一次。没有新 kick 的错误不会自行重试，不新增全局 wake 或 changed signal，避免跨 peer/读等待自激。角色、可用性和当前 term 仍须复核；Close/fatal 不接班，原 exact ACK、quorum、Sync 与 Apply 不变。两个包内 nil 调度 hook 仅用于真实 HTTP 回归，均锁外运行且必须响应 Node 生命周期取消；生产 nil 退出路径只取原一轮状态锁。该修复为已复现的唤醒丢失边界，不构成吞吐改善结论。
+
 2026-11-22 更新：本包已有界 InstallSnapshot/落后 follower 传输原语，以及手动 `Node.CompactWAL(ctx)` WAL 前缀回收 primitive；生产 Authority 已通过默认关闭、admin-only 的 `authority.raft.compact-wal` 与 `cpfs server raft compact-wal` 显式接入，启动、恢复和 snapshot 创建不会自动调用。跨路径 placement identity/rebase 等自动策略依赖仍需独立验收，本包不会自行裁剪 WAL。
 
 继承[根约定](../../AGENTS.md)与 [utils 指南](../AGENTS.md)。公开包路径为

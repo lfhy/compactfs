@@ -1,3 +1,5 @@
+2026-11-27 weighted Raft `broadcastLocked` 对已有inflight peer只保留一位wanted；worker在同mu内构造最新请求时消费，退出先归还旧owner、按当前有效leader任期启动同peer接班。接班不发global wake/changed，不因错误自行造kick；exact durable ACK、commit、Apply和native Sync仍原路径。wanted不是分布式lease/quorum证明，见[验证范围](../docs/raft-replication-handoff-20261127.md)。
+
 2026-11-27 namespace native-first合并Authority journal事务的私有候选未被采纳；当前普通NewEngine/Register及原确认、恢复、snapshot顺序保持。实际事务减少未带来整体吞吐改善，见[筛选记录](../docs/namespace-native-atomic-screen-20261127.md)。
 
 2026-11-27 Command借用启动前固定的私有replica listener factory，返回listener按net.Listen所有权归Run；nil使用原实现。仅真实listen点接线，原meta/RPC/native关闭链不变，无公共分布式接口。 见[端口所有权修复](../docs/metadata-replica-listener-ownership-20261127.md)。
