@@ -1,3 +1,12 @@
+2026-11-28 当前 HEAD `412a0fa` 在 `2e5b4d0`/`c4e6314` 的基础上闭合
+HashiCorp target identity 的 rollout 落点：`starting` 阶段把外部、已校验
+manifest 原子 no-replace 发布到目标 Authority 的固定
+`hashicorp-target.json`，真实 start 可读取精确 per-member `PeerNodeID`；
+rollback 对已存在的目标 manifest 做 Authority migration 与 durable target
+ID/digest 校验，篡改时 fail closed。该项不生成/转换 WAL，不证明多成员
+durable state、operator drain/fence、跨物理机或掉电；完整 HashiCorp 生产
+切换仍 OPEN。
+
 2026-11-28 当前 HEAD `b9e5a74` 的 weighted/HashiCorp normal/race veth/netns 门禁重新通过（22.874/36.336s、1.306/2.300s），四次均清理自有资源；证据只限同宿主 Linux 多数派/替代选主/追赶，不覆盖跨物理机、掉电或默认 engine。见 [当前记录](meta-auth-hashicorp-netns-current-b9e5a74.md)。
 
 2026-11-28 `fc29951` current smoke 回归报告已保留：三 Meta/三 RF3、0 failures/errors、CAS/snapshot/cleanup 通过；`write-c1/c2` 99.430/121.689 ops/s 只作同宿主方向性观察，不升级旧/新或百万级性能资格。见 [报告](core-create-durable-generation-current-smoke-20261128.md)。
