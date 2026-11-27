@@ -1,3 +1,5 @@
+2026-11-28 `fc29951` 的 disk4 smoke 回归成功（write c1/c2 99.430/121.689 ops/s，0 failures），只作同宿主方向性证据；报告和 SHA 见 `../docs/core-create-durable-generation-current-smoke-20261128.md`。
+
 2026-11-28 修复 durable Create 暴露的 external pre-drain 回归：`commitExternal` 只 invalidate durable 标记再执行原 Sync，恢复 post-publication failure、retry 和 History read rounds；与 Hashi snapshot 优化分开提交。见[记录](../docs/core-external-pre-drain-after-durable-create-20261128.md)。
 
 2026-11-28 HashiCorp admission 的 Node.Status 预检重复读已删，VerifyLeader/ReadBarrier 后的快照复用仅减本地状态锁读；完整 authority normal/race 待提交前门禁完成，不能写成默认 weighted 或整体吞吐收益。见[记录](../docs/hashicorp-status-snapshot-reuse-20261128.md)。

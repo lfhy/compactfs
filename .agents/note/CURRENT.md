@@ -1,3 +1,5 @@
+2026-11-28 `fc29951` post-fix disk4 smoke 已成功：三 Meta/三 RF3 loopback、全部 stage 0 failures/errors、CAS/snapshot/cleanup PASS；write c1/c2 99.430/121.689 ops/s。报告/summary/ELF SHA 见 `../../docs/core-create-durable-generation-current-smoke-20261128.md`。仅同宿主方向性回归，不是正式性能资格。
+
 2026-11-28 durable Create 后 external pre-drain 回归已修复：`commitExternal` 只 invalidate handle durable 标记，仍强制原 pre-drain Sync；三个 replica 边界测试和 root full 已通过，待本步 race/vet/build 后独立提交。普通 ExternalSnapshot/Sync generation 复用不变。见 `../../docs/core-external-pre-drain-after-durable-create-20261128.md`。
 
 2026-11-28 HashiCorp status snapshot reuse 已实现：`hashicorpTransact` 去掉 VerifyLeader 前只作预检的 Node.Status，Transact/View 复用 VerifyLeader/ReadBarrier 后快照做投影；proposal expected-term、Apply、native Sync 和最终复核不变。authority normal/race、全包后续门禁待本步提交前完成。见 `../../docs/hashicorp-status-snapshot-reuse-20261128.md`。

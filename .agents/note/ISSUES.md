@@ -1,3 +1,5 @@
+2026-11-28 `fc29951` current smoke 全部成功但只能作同宿主回归观察（write c1/c2 99.430/121.689 ops/s）；正式 old/current、百万级、Hashi 默认切换、group commit、跨机/掉电和在线 RAID/EC 仍 OPEN。
+
 2026-11-28 durable Create 曾让 `CommitExternal` 跳过显式 pre-drain，已通过 handle durability invalidation 修复并恢复 failure/retry/History 边界；真正 group commit、默认 Hashi engine、migration/rollback、跨机/掉电和在线 RAID/EC 仍 OPEN。
 
 2026-11-28 HashiCorp write/read admission 只减少重复 `Node.Status` 读取，VerifyLeader/ReadBarrier、expected-term、Apply、native Sync 和最终状态复核继续保留；没有默认 weighted、跨机、掉电或正式性能资格增量。真正 durable command 串行/group commit、默认 Hashi engine、migration/rollback、在线 RAID/EC 仍 OPEN。

@@ -1,3 +1,5 @@
+2026-11-28 `fc29951` current smoke 已按三 Meta/三 RF3 loopback 重新执行并成功清理；`write-c1/c2` 观察 99.430/121.689 ops/s，不作为跨机、掉电或正式性能资格。原 external pre-drain 与普通 Create snapshot 两条边界均保留。见[证据](../docs/core-create-durable-generation-current-smoke-20261128.md)。
+
 2026-11-28 `CommitExternal` 流程在 size 校验后先 invalidate 当前 handle durable 标记→pre-drain `sync(ctx,true)`→immutable publish→markDirty→post-publication `SyncMetadata`；invalidate 不推进 generation，Sync 失败和 History 的原 read/Sync rounds 保持。普通 Create 后 `ExternalSnapshot` 不走该 external mutation 分支。见[记录](../docs/core-external-pre-drain-after-durable-create-20261128.md)。
 
 2026-11-28 HashiCorp Transact 流程为 gate→VerifyLeader→单次 Node.Status 快照→Authority 投影→prepare→expected-term proposal；View 为 gate→VerifyLeader→ReadBarrier→复用同一快照→Apply lock 下 fresh Authority.Status。投影快照只减少本地状态读，不能替代最终 leadership/cut、Apply 或 native Sync 校验。见[记录](../docs/hashicorp-status-snapshot-reuse-20261128.md)。

@@ -1,3 +1,5 @@
+2026-11-28 `fc29951` smoke 回归通过但只是一对同宿主方向性样本；下一步回到 Authority/Raft durable commit 串行与受限 group commit 真实 profile，保留 pre-drain/Sync/quorum/Apply/RF3 边界。
+
 2026-11-28 durable Create 的 external pre-drain 修复提交后，继续做 core/replica race 和完整门禁；当前性能主因仍是 bbolt/fsync、RPC JSON 与串行 durable command，不能因局部 generation 复用宣称 group commit 已完成。
 
 2026-11-28 HashiCorp status snapshot reuse 已通过 authority normal/race，提交后继续完整 root gate；默认 weighted 的主要成本仍是 bbolt/fsync、RPC JSON 和串行 durable command，不能把 Hashi 局部读优化写成整体提速。继续受限 group commit 评估并保留 quorum/Apply/native Sync/RF3。

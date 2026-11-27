@@ -1,3 +1,5 @@
+2026-11-28 `fc29951` 的 disk4 smoke 重新验证 Create generation 复用与 external pre-drain 修复：三 Meta/三 RF3、CAS/snapshot/cleanup 全成功；结果限同宿主方向性观察，bbolt/fsync、RPC JSON 和串行 durable command 仍是主成本。见[当前 smoke](../docs/core-create-durable-generation-current-smoke-20261128.md)。
+
 2026-11-28 外部 immutable mapping 发布在 pre-drain 前显式使 handle durable 标记失效，再执行原 metadata/native Sync；严格 Create 的普通快照复用不再压过这个独立边界，失败后仍保持 dirty/retry。无卷格式、quorum、Apply、Sync 或 RF3 变化。见[记录](../docs/core-external-pre-drain-after-durable-create-20261128.md)。
 
 2026-11-28 HashiCorp write/read admission 在 `VerifyLeader`/`ReadBarrier` 完成后复用同一 upstream status snapshot，避免仅用于预检的额外 `Node.Status` 锁读；`ProposeInTerm` expected term、FSM/native durability 和最终 `Authority.Status` 复核仍独立执行。该点不改变默认 weighted 或共识确认边界。见[记录](../docs/hashicorp-status-snapshot-reuse-20261128.md)。

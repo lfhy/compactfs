@@ -1,3 +1,5 @@
+2026-11-28 `fc29951` current smoke 回归报告已保留：三 Meta/三 RF3、0 failures/errors、CAS/snapshot/cleanup 通过；`write-c1/c2` 99.430/121.689 ops/s 只作同宿主方向性观察，不升级旧/新或百万级性能资格。见 [报告](core-create-durable-generation-current-smoke-20261128.md)。
+
 2026-11-28 durable Create 与 external pre-drain 回归已修复：外部 immutable publish 继续执行显式 Sync，失败/retry/History boundary 测试恢复；普通 generation 复用仍只覆盖已确认 durable 的快照路径。无新的性能或跨机资格。详见 [记录](core-external-pre-drain-after-durable-create-20261128.md)。
 
 2026-11-28 当前 HEAD 的 HashiCorp admission 复用 VerifyLeader/ReadBarrier 后 status snapshot，删除预检重复 Node.Status；只属本地锁读优化，默认 weighted、quorum/Apply/native Sync、跨机/掉电和正式性能资格均不变。详见 [记录](hashicorp-status-snapshot-reuse-20261128.md)。
