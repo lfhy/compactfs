@@ -16,7 +16,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/lfhy/compactfs/utils/hashicorpraft"
@@ -117,8 +116,9 @@ func InspectHashiCorpTargetState(target HashiCorpTargetManifest, directories map
 	if err := ValidateHashiCorpTargetManifest(target); err != nil {
 		return HashiCorpTargetStateInventory{}, err
 	}
-	if len(directories) != len(target.Members) {
-		return HashiCorpTargetStateInventory{}, fmt.Errorf("%w: state directory count does not match target members", ErrMigrationMismatch)
+	normalized, err := normalizeHashiCorpStateDirectories(target, directories, true)
+	if err != nil {
+		return HashiCorpTargetStateInventory{}, err
 	}
 	inventory := HashiCorpTargetStateInventory{
 		Format: hashicorpStateInventoryFormat, FormatVersion: hashicorpStateInventoryVersion,
@@ -127,10 +127,7 @@ func InspectHashiCorpTargetState(target HashiCorpTargetManifest, directories map
 		Members:   make([]HashiCorpTargetStateRecord, 0, len(target.Members)),
 	}
 	for _, member := range target.Members {
-		directory, ok := directories[member.NodeID]
-		if !ok || strings.TrimSpace(directory) == "" {
-			return HashiCorpTargetStateInventory{}, fmt.Errorf("%w: missing state directory for %q", ErrMigrationMismatch, member.NodeID)
-		}
+		directory := normalized[member.NodeID]
 		record, err := inspectHashiCorpTargetStateMember(target, member, directory)
 		if err != nil {
 			return HashiCorpTargetStateInventory{}, err

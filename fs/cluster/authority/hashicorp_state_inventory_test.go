@@ -161,6 +161,36 @@ func TestInspectHashiCorpTargetStateRejectsMissingSymlinkAndIdentityMismatch(t *
 	}
 }
 
+func TestInspectHashiCorpTargetStateRejectsSymlinkAncestor(t *testing.T) {
+	source, _, _ := newMigrationFixture(t)
+	authorityManifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := NewHashiCorpTargetManifest(authorityManifest, authorityManifest.Source.ClusterID, "inventory-symlink-group", 11, authorityManifest.Source.Epoch, targetManifestMembers(), time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	directories := make(map[string]string, len(target.Members))
+	for _, member := range target.Members {
+		directory := filepath.Join(root, member.NodeID)
+		writeInventoryStateMember(t, directory, target, member)
+		directories[member.NodeID] = directory
+	}
+	realRoot := filepath.Join(t.TempDir(), "target-state")
+	realMember := filepath.Join(realRoot, target.Members[0].NodeID)
+	writeInventoryStateMember(t, realMember, target, target.Members[0])
+	aliasRoot := filepath.Join(root, "alias")
+	if err := os.Symlink(realRoot, aliasRoot); err != nil {
+		t.Fatal(err)
+	}
+	directories[target.Members[0].NodeID] = filepath.Join(aliasRoot, target.Members[0].NodeID)
+	if _, err := InspectHashiCorpTargetState(target, directories, time.Now().UTC()); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("symlink ancestor accepted: %v", err)
+	}
+}
+
 func TestLoadHashiCorpTargetStateInventoryRequiresCanonicalBoundRecord(t *testing.T) {
 	source, _, _ := newMigrationFixture(t)
 	authorityManifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 25, 15, 20, 17, 0, time.UTC))

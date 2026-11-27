@@ -280,3 +280,5 @@ cutover evidence. See [stable-FD binding](../../../docs/authority-hashicorp-stat
 2026-11-27 `HashicorpConfig.validate` 通过 `hashicorpraft.ValidateOptions` 在 `ensureConsensusEngineOwnership` 前拒绝 malformed bind/advertise 和不合法 upstream raft timer，避免 authority-engine marker 先落盘再在 Start 失败。该预检不改变默认 weighted engine 或 TLS/跨机资格。
 
 2026-11-27 `TestHashiCorpTargetStateMaterializeRestartFailoverRollback` current HEAD rehearsal passed normal/race on disk4: materialized per-member state starts, elects, survives leader kill/replacement, inventories post-start election metadata, and quarantines on rollback. It still does not convert weighted WAL or prove cross-directory atomicity, external drain/fence, cross-host, or power-loss semantics.
+
+2026-11-27 `InspectHashiCorpTargetState` 复用 member path normalization，拒绝父级 symlink、成员路径重叠和非 regular directory；inventory/Validate 的本地路径绑定与 Materialize 一致。该修复只强化本机 operator 输入，不提供跨机、掉电、WAL 转换或默认 engine 切换证据。

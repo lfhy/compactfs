@@ -1033,3 +1033,5 @@ Coordinator-owned `CPFS_MIGRATION_*` values are now de-duplicated against inheri
 2026-11-27 新增 [HashiCorp startup restore poison](hashicorp-startup-poison-20261127.md)：启动 FSM Restore 失败后同一 Authority 进程拒绝重试，并绑定真实单成员 TLS snapshot+tail 回归；仅属本机生命周期证据，不覆盖跨机、掉电、WAL 转换或生产切换。
 
 2026-11-27 新增 [rollout state/evidence alias guard](migration-rollout-state-evidence-alias-20261127.md)：拒绝 rollout state 与 quiesce/drain evidence 的绝对路径别名，防止阶段状态写覆盖 proof 输入；不扩大为跨目录、跨机、掉电或生产切换资格。
+
+2026-11-27 新增 [HashiCorp inventory symlink-ancestor guard](hashicorp-state-inventory-symlink-ancestor-20261127.md)：inventory inspection 拒绝父级 symlink 逃逸，测试绑定 `ErrMigrationMismatch`；仍是本机路径安全证据。
