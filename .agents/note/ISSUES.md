@@ -1,3 +1,5 @@
+2026-11-27 显式 batch 的本机 durable 复核已减少为一个有界 read transaction，逐项 index/Entry/checksum、Sync/quorum/Apply 仍保持；未取得端到端收益数据，正式旧新/百万资格、HashiCorp 默认切换、migration/rollout、跨物理机/掉电和在线 RAID/EC 仍 OPEN。
+
 2026-11-27 已补齐 `persistStateLocked` hard-state-only tail 的 key/index、Entry 语义和 checksum 校验；合法 JSON corruption 现 fail-closed 并回滚 hard state。该步未改变确认边界，也没有端到端性能收益数据；正式旧新/百万资格、HashiCorp 默认切换、migration/rollout、跨物理机/掉电和在线 RAID/EC 仍 OPEN。
 
 2026-11-27 `ReadBarrier` exact `last==Commit` 已复用同一成功 term lookup，减少一处本地 bbolt read；不改变 fresh quorum/ReadID/Sync/Apply。该修复没有端到端收益实测，正式旧新/百万资格、HashiCorp 默认切换、migration/rollout、跨物理机/掉电和在线 RAID/EC 仍 OPEN。

@@ -296,6 +296,33 @@ func TestWeightedRaftEntryCacheAppendConflictAndRejectedBatch(t *testing.T) {
 	}
 }
 
+func TestWeightedRaftBatchDurableVerifierStopsAtFirstProposalMismatch(t *testing.T) {
+	node := newEntryCacheTestNode(t, []byte("first"))
+	node.mu.Lock()
+	second := Entry{Index: 2, Term: 1, Kind: "command", Data: []byte("second")}
+	second.Checksum = weightedEntryChecksum(second)
+	third := Entry{Index: 3, Term: 1, Kind: "command", Data: []byte("third")}
+	third.Checksum = weightedEntryChecksum(third)
+	if err := node.persistLocked([]Entry{second, third}, 0); err != nil {
+		node.mu.Unlock()
+		t.Fatal(err)
+	}
+	node.mu.Unlock()
+	if err := node.db.Update(func(tx *bolt.Tx) error {
+		return tx.Bucket(weightedLogBucket).Put(weightedKey(third.Index), []byte("{"))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	second.Checksum = "proposal-mismatch"
+	node.mu.Lock()
+	matched, err := node.verifyEntriesRangeLocked([]Entry{second, third})
+	fatal := node.fatal
+	node.mu.Unlock()
+	if err != nil || matched || fatal != nil {
+		t.Fatalf("later corruption changed first proposal mismatch semantics: matched=%v err=%v fatal=%v", matched, err, fatal)
+	}
+}
+
 func TestWeightedRaftEntryCacheSnapshotInstallRemovesWarmTail(t *testing.T) {
 	node := openSnapshotInstallAuditNode(t, snapshotInstallAuditConfig(t.TempDir(), true, newSnapshotTestFSM()), true)
 	defer closeSnapshotInstallAuditNode(t, node)

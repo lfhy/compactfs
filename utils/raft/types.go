@@ -546,6 +546,48 @@ func (r *Node) entriesRangeLocked(first, last uint64, maxEntries, maxBytes int) 
 	return entries, nil
 }
 
+// verifyEntriesRangeLocked validates and compares an expected contiguous
+// range in one bbolt read transaction. It stops at the first checksum
+// mismatch so callers retain the ordinary durable-versus-proposal error
+// boundary; malformed durable data still returns an error for fail-closed
+// handling by the caller.
+func (r *Node) verifyEntriesRangeLocked(expected []Entry) (bool, error) {
+	if len(expected) == 0 {
+		return true, nil
+	}
+	matched := true
+	err := r.db.View(func(tx *bolt.Tx) error {
+		b := tx.Bucket(weightedLogBucket)
+		for _, want := range expected {
+			raw := b.Get(weightedKey(want.Index))
+			if raw == nil {
+				return fmt.Errorf("missing weighted raft index %d", want.Index)
+			}
+			var durable Entry
+			if cached, ok := r.entryCache.lookup(want.Index, raw); ok {
+				durable = cached
+			} else {
+				if err := json.Unmarshal(raw, &durable); err != nil {
+					return err
+				}
+				if durable.Index != want.Index {
+					return ErrSequence
+				}
+				if err := r.validateEntry(durable); err != nil {
+					return err
+				}
+				r.entryCache.remember(want.Index, raw, durable)
+			}
+			if durable.Checksum != want.Checksum {
+				matched = false
+				return nil
+			}
+		}
+		return nil
+	})
+	return matched, err
+}
+
 func (r *Node) persistLocked(entries []Entry, truncate uint64) error {
 	return r.persistStateLocked(entries, truncate, r.state, nil, nil)
 }

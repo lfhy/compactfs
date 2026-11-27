@@ -4,6 +4,8 @@
 
 2026-11-27 `ReadBarrier` 在 captured `last==Commit` 且首次 committed-term 校验成功时，把该同一 index/term 传给本轮 fresh quorum，避免重复 bbolt `View`/JSON/checksum lookup；target 不同、任期/角色变化或首次 lookup 错误仍走原读取并 fail-closed。ReadID、quorum、WAL、Sync、Apply、snapshot 和 wire 不变，未作端到端吞吐声明。见[ReadBarrier term reuse](../../docs/raft-read-term-reuse-20261127.md)。
 
+2026-11-27 `ProposeBatchInTerm` 在本机 Apply 完成后的 durable 证明改用一次按 expected range 的 bbolt read，仍受 batch count/entry limits 约束并逐项校验 index、语义和 checksum；expected checksum mismatch 在原位置返回 `ErrNotLeader`，缺失/损坏继续 fail-closed。WAL、quorum、Sync、Apply 顺序和确认边界不变，未作端到端吞吐声明。见[batch durable range read](../../docs/raft-batch-durable-range-read-20261127.md)。
+
 2026-11-27 direct.prepare 同 RPC 读证明候选筛选未采纳：主树保持原 fresh Gate/fresh RF3 与1384/e5a，私有候选仅留disk4；局部轮数变化不作吞吐、事务或生产API结论。见报告 `docs/direct-prepare-read-proof-screen-20261127.md`。
 
 2026-11-27 Acquire生产cohort筛选未过；本包当前仍B显式ProposeBatchInTerm，候选Proof/limits与Authority/Files接线未合入，不能将局部3Acquire单Tx称生产提速。 见[未采纳筛选](../../docs/writerlease-acquire-cohort-screen-20261127.md)。

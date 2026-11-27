@@ -1,3 +1,5 @@
+2026-11-27 显式 weighted batch 本机 durable 复核优化：Apply 完成后用一次 expected-range bbolt read 替代逐 entry View，仍逐项校验 index/Entry/checksum；首个 expected checksum mismatch 保持 `ErrNotLeader`，缺失/损坏 fail-closed。WAL、quorum、Sync、Apply 和确认边界不变，normal/race、root full/vet/build 已通过，未宣称端到端吞吐。见 `docs/raft-batch-durable-range-read-20261127.md`。
+
 2026-11-27 `persistStateLocked` 尾项完整性修复：hard-state-only Update 现在检查 bbolt key 长度/大端 index、Entry index、Kind/Term/size/checksum；合法 JSON 损坏、key/index 错配和非法 entry 均回滚并 fail-closed。新增 checksum/key-index 与 hard-state rollback 回归，`utils/raft` normal/race 通过。见 `docs/raft-persist-tail-integrity-20261127.md`。
 
 2026-11-27 `ReadBarrier` 热路径修复：当 captured `last==Commit` 且首次 committed-term lookup 成功时，将同一 index/term 传入 fresh quorum round，省去一次重复 bbolt `View`/JSON/checksum 读取；target 不同、角色/任期变化或首次 lookup 错误继续原路径并 fail-closed。`utils/raft` normal/race 通过，未宣称端到端吞吐。见 `docs/raft-read-term-reuse-20261127.md`。

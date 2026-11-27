@@ -1,3 +1,5 @@
+2026-11-27 weighted batch durable verify 已合并为单个有界 read transaction；先跑 `utils/raft` normal/race，再跑 root full/vet/build。仍不宣称端到端提速，HashiCorp 默认切换、WAL/native migration、operator rollout、跨机网络/掉电和在线 RAID/EC OPEN。
+
 2026-11-27 Raft tail fast path 的合法 JSON corruption 缺口已修复并通过 affected normal/race；提交前继续跑 root full/vet/build。ReadBarrier 局部复用仅是本地热路径优化，HashiCorp 默认切换、WAL/native migration、operator rollout、跨机网络/掉电和在线 RAID/EC 仍 OPEN。
 
 2026-11-27 ReadBarrier committed-term lookup reuse 已实现并通过受影响包 normal/race；仅绑定本地热路径重复读取，下一步仍须完整 root 门禁及真实产品诊断，不能把它写成端到端性能资格。HashiCorp 默认切换、WAL/native migration、operator rollout、跨机网络/掉电与在线 RAID/EC 仍 OPEN。

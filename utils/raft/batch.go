@@ -84,15 +84,13 @@ func (r *Node) ProposeBatchInTerm(ctx context.Context, expectedTerm uint64, comm
 			return indices, errors.Join(ErrIndeterminate, ErrNotLeader)
 		}
 		if r.applied >= tail {
-			for _, entry := range entries {
-				durable, err := r.entryLocked(entry.Index)
-				if err != nil {
-					r.failLocked(err)
-					return indices, errors.Join(ErrIndeterminate, err)
-				}
-				if durable.Checksum != entry.Checksum {
-					return indices, errors.Join(ErrIndeterminate, ErrNotLeader)
-				}
+			matched, err := r.verifyEntriesRangeLocked(entries)
+			if err != nil {
+				r.failLocked(err)
+				return indices, errors.Join(ErrIndeterminate, err)
+			}
+			if !matched {
+				return indices, errors.Join(ErrIndeterminate, ErrNotLeader)
 			}
 			return indices, nil
 		}
