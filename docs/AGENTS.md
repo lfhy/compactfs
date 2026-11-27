@@ -1107,3 +1107,4 @@ Coordinator-owned `CPFS_MIGRATION_*` values are now de-duplicated against inheri
 2026-11-28 [HashiCorp RaftStatus poison snapshot](hashicorp-raft-status-poison-snapshot-20261128.md)缓存一次 poison 读取供 Ready/Error 共用，减少诊断状态锁开销；不改变准入、quorum、Apply、Sync、RF3 或性能资格。
 2026-11-28 [Current HashiCorp Meta product netns gate at `05914a4`](meta-hashicorp-netns-current-05914a4.md) pure Go/race 15.878/27.421s 通过，disk4 隔离目录清理为空；范围仍限同宿主 Linux，不覆盖跨机、掉电、默认 engine 或正式性能。
 2026-11-28 [Current weighted Meta product netns gate at `43d8d3b`](meta-weighted-netns-current-43d8d3b.md) pure Go/race 23.269/30.509s 通过，disk4 隔离目录清理为空；范围仍限同宿主 Linux，不覆盖跨机、掉电或正式性能。
+2026-11-28 [Eventual snapshot lost-commit regression stability](eventual-snapshot-commit-test-stability-20261128.md) makes the ACK-loss test wait for durable install before the intentional timeout; receipt, sequence, cursor, and cleanup assertions remain strict, with no distributed or power-loss qualification.

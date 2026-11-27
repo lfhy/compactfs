@@ -3,6 +3,11 @@
 继承[存储层约定](../AGENTS.md)与[根约定](../../AGENTS.md)。
 
 2026-11-26 `BeginPostCommitSync` 仅供 core 无 history external mapping 的单次 Modify→原 SyncMetadata 使用。
+
+2026-11-28 `EventualSnapshotRPCLostCommitResponseReconcilesReceiptBeforeEvents`
+在 durable install 返回后再等待故意丢失的 commit ACK，并以有界 outer
+deadline join sender；SnapshotTimeout 仍有限且 receipt/sequence/cursor 断言不变。
+该测试稳定性修复不改变在线快照协议、持久边界或跨机/掉电资格。
 私有 scope 只接纳一次成功 Update 的 Authority opaque proof，finish/invalid 撤销 issued proof，
 包括 Sync 已取走 proof 而尚在等 Authority gate 的窗口；已通过 gate/apply 锁验证的 native Sync
 不受 Revoke 取消或等待。多 Update、嵌套 Begin、旧 ctx、并发早到 Sync、失败与不支持引擎走原路。

@@ -228,6 +228,7 @@ func TestEventualSnapshotRPCRepairsPrunedBaselineAndReopens(t *testing.T) {
 
 func TestEventualSnapshotRPCLostCommitResponseReconcilesReceiptBeforeEvents(t *testing.T) {
 	var begins, commits, probes, applies atomic.Int64
+	commitInstalled := make(chan struct{})
 	f := newEventualSnapshotRPCFixture(t, func(next cluster.RPCHandler) cluster.RPCHandler {
 		return func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 			switch method {
@@ -240,6 +241,7 @@ func TestEventualSnapshotRPCLostCommitResponseReconcilesReceiptBeforeEvents(t *t
 			}
 			result, err := next(ctx, p, method, raw)
 			if method == "eventual.snapshot.commit" && err == nil && commits.Add(1) == 1 {
+				close(commitInstalled)
 				<-ctx.Done() // Installation is durable, but the exact receipt reply is lost.
 				return nil, ctx.Err()
 			}
@@ -249,9 +251,31 @@ func TestEventualSnapshotRPCLostCommitResponseReconcilesReceiptBeforeEvents(t *t
 	f.append(t, "one", "baseline")
 	f.prune(t)
 	sender := f.sender(t, nil)
-	sender.config.SnapshotTimeout = 300 * time.Millisecond
-	if progress, err := sender.ReplicateOnce(context.Background()); err == nil || progress {
-		t.Fatalf("lost commit response: progress=%t error=%v", progress, err)
+	sender.config.SnapshotTimeout = 2 * time.Second
+	callCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	resultCh := make(chan struct {
+		progress bool
+		err      error
+	}, 1)
+	go func() {
+		progress, err := sender.ReplicateOnce(callCtx)
+		resultCh <- struct {
+			progress bool
+			err      error
+		}{progress: progress, err: err}
+	}()
+	select {
+	case <-commitInstalled:
+	case result := <-resultCh:
+		t.Fatalf("lost commit response before durable install: progress=%t error=%v", result.progress, result.err)
+	case <-callCtx.Done():
+		result := <-resultCh
+		t.Fatalf("lost commit response timed out before durable install: progress=%t error=%v", result.progress, result.err)
+	}
+	result := <-resultCh
+	if result.err == nil || result.progress {
+		t.Fatalf("lost commit response: progress=%t error=%v", result.progress, result.err)
 	}
 	eventualSnapshotAssertCursor(t, f, 0)
 	eventualAssertValue(t, f.store, "one", "baseline")
