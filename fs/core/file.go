@@ -105,9 +105,20 @@ func (f *FileSystem) CreateFile(ctx context.Context, parent uint64, name string,
 	}
 	f.quota.CommitCreate(entry.Inode)
 	file := f.registerOpenLocked(entry.Inode, name)
-	// Creating the dentry is a mutation covered by the first close/sync even
-	// when the caller has not written any chunks yet.
-	file.h.markDirty()
+	// A strict replicated metadata engine has already synchronously applied and
+	// synced this create before Update returned.  The new inode has no backend
+	// bytes yet, so record that exact generation as durable and let the first
+	// ExternalSnapshot avoid repeating the same barrier.  Unknown, eventual and
+	// local engines retain the conservative dirty generation until their first
+	// explicit sync.
+	if capability, ok := f.namespace.Store().Engine.(meta.DurableReplicatedCommitter); ok && capability.DurableReplicatedCommit() {
+		generation := file.h.dirtyGeneration.Load()
+		file.h.markDurableAt(generation, true)
+	} else {
+		// Creating the dentry is a mutation covered by the first close/sync even
+		// when the caller has not written any chunks yet.
+		file.h.markDirty()
+	}
 	return file, nil
 }
 

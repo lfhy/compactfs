@@ -1059,3 +1059,4 @@ Coordinator-owned `CPFS_MIGRATION_*` values are now de-duplicated against inheri
 2026-11-27 新增 [HashiCorp inventory symlink-ancestor guard](hashicorp-state-inventory-symlink-ancestor-20261127.md)：inventory inspection 拒绝父级 symlink 逃逸，测试绑定 `ErrMigrationMismatch`；仍是本机路径安全证据。
 
 2026-11-27 current `9161252` target-state lifecycle rehearsal normal/race passed (1.222s/2.286s); see [current rehearsal](authority-hashicorp-target-rehearsal-current-9161252.md). It remains same-host copy/restart evidence only.
+2026-11-27 core create durable generation 只复用严格复制引擎成功 Update 已完成的 native Sync；普通/未知引擎与后续写入仍保留原 barrier，未把局部单测当作端到端提速资格。见[记录](core-create-durable-generation-20261127.md)。

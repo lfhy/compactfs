@@ -19,6 +19,10 @@ type generationSyncEngine struct {
 	failNext atomic.Bool
 }
 
+type durableGenerationEngine struct{ *generationSyncEngine }
+
+func (*durableGenerationEngine) DurableReplicatedCommit() bool { return true }
+
 func (e *generationSyncEngine) Sync(ctx context.Context) error {
 	e.syncs.Add(1)
 	if e.failNext.Swap(false) {
@@ -28,13 +32,21 @@ func (e *generationSyncEngine) Sync(ctx context.Context) error {
 }
 
 func newGenerationFixture(t *testing.T) (*FileSystem, *generationSyncEngine) {
+	return newGenerationFixtureWithEngine(t, false)
+}
+
+func newGenerationFixtureWithEngine(t *testing.T, durable bool) (*FileSystem, *generationSyncEngine) {
 	t.Helper()
 	root := t.TempDir()
 	logEngine, err := meta.OpenLog(filepath.Join(root, "metadata.log"), meta.LogOptions{SyncPolicy: meta.SyncNever})
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine := &generationSyncEngine{Engine: logEngine}
+	base := &generationSyncEngine{Engine: logEngine}
+	var engine meta.Engine = base
+	if durable {
+		engine = &durableGenerationEngine{generationSyncEngine: base}
+	}
 	ns, err := meta.OpenNamespace(context.Background(), engine)
 	if err != nil {
 		_ = logEngine.Close()
@@ -57,7 +69,58 @@ func newGenerationFixture(t *testing.T) (*FileSystem, *generationSyncEngine) {
 			t.Error(err)
 		}
 	})
-	return filesystem, engine
+	return filesystem, base
+}
+
+func TestCreateFileReusesDurableReplicatedGeneration(t *testing.T) {
+	ctx := context.Background()
+	filesystem, engine := newGenerationFixtureWithEngine(t, true)
+	file, err := filesystem.CreateFile(ctx, 1, "durable-create", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := file.Close(ctx); err != nil {
+			t.Errorf("close durable create: %v", err)
+		}
+	}()
+	afterCreate := engine.syncs.Load()
+	if _, err := file.ExternalSnapshot(ctx); err != nil {
+		t.Fatalf("external snapshot after durable create: %v", err)
+	}
+	if got := engine.syncs.Load(); got != afterCreate {
+		t.Fatalf("first external snapshot repeated durable create barrier: before=%d after=%d", afterCreate, got)
+	}
+	if err := file.Sync(ctx, true); err != nil {
+		t.Fatalf("sync after external snapshot: %v", err)
+	}
+	if got := engine.syncs.Load(); got != afterCreate {
+		t.Fatalf("sync repeated durable create barrier: before=%d after=%d", afterCreate, got)
+	}
+}
+
+func TestCreateFileDurableGenerationInvalidatesAfterWrite(t *testing.T) {
+	ctx := context.Background()
+	filesystem, engine := newGenerationFixtureWithEngine(t, true)
+	file, err := filesystem.CreateFile(ctx, 1, "durable-create-write", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := file.Close(ctx); err != nil {
+			t.Errorf("close durable create write: %v", err)
+		}
+	}()
+	if _, err := file.WriteAt(ctx, []byte("new bytes"), 0); err != nil {
+		t.Fatal(err)
+	}
+	before := engine.syncs.Load()
+	if _, err := file.ExternalSnapshot(ctx); err != nil {
+		t.Fatalf("external snapshot after write: %v", err)
+	}
+	if got := engine.syncs.Load(); got != before+1 {
+		t.Fatalf("external snapshot after write did not re-establish barrier: before=%d after=%d", before, got)
+	}
 }
 
 func TestSyncGenerationAvoidsDuplicateCloseBarrier(t *testing.T) {

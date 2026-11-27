@@ -571,3 +571,4 @@ External rollout argv now get a filtered inherited environment plus one current 
 2026-11-27 weighted Raft leader replication batch 将 durable suffix 的逐 entry bbolt View 合并为一次 `entriesRangeLocked` read transaction；每项仍做 raw/cache、JSON、index、checksum 校验，pending/WAL/quorum/Sync 语义不变。
 2026-11-27 cmd/server 增加 weighted Meta 真实 veth/netns 多数派门禁：三 Meta weighted-raft/三 Data product subprocess 在 disk4 隔离目录运行，验证 follower loss、leader loss、replacement 与重启追赶；不改变生产默认引擎。
 2026-11-27 Authority HashiCorp target materialization rehearsal now has current HEAD normal/race evidence for three-member mTLS start, leader replacement and post-run quarantine; the transfer remains copy-only and does not create weighted-to-HashiCorp WAL.
+2026-11-27 `fs/core.CreateFile` 仅在 metadata engine 明确声明 `DurableReplicatedCommitter` 时复用 create Update 已完成的 durable generation；其它引擎保持初始 dirty，避免把 capability 误当作通用 barrier。见 `docs/core-create-durable-generation-20261127.md`。

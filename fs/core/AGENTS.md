@@ -1,5 +1,7 @@
 # core：共享文件读写引擎
 
+2026-11-27 `CreateFile` 在显式 `meta.DurableReplicatedCommitter=true` 的严格复制引擎上把同一成功 Update/native Sync 的初始代际直接标为 durable，避免首个 `ExternalSnapshot`/Close 重复 metadata barrier；unknown/eventual/local engine 仍走原 dirty 路径，后续 Write/属性/失败边界都会失效该代际。见[create durable generation](../../docs/core-create-durable-generation-20261127.md)。
+
 `commitExternal` 仅在无 history 时 namespace.Modify 至原 SyncMetadata（含 orphan reap）期间借用可选
 `meta.PostCommitSyncer` scope，并立即 defer finish；保留 post-publication Sync、错误与 dirty generation
 处理。scope 不传给后续 File.Sync/Close、普通 exporter 或其他 RPC；多 Update、取消及 owner 结束不能

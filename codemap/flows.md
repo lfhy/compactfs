@@ -517,3 +517,4 @@ create 使用 `Namespace.CreateSizedAdmitted`：在 name/`topologyMu` 门禁内�
 2026-11-27 follower replication：leader 在持有 Raft mutex 时确定 next→durableLast，单次 bbolt View 读取连续 durable entries，再按原 byte/entry 上限拼 Append；durable tail 后的 pending group 仍独立完整发送。
 2026-11-27 weighted netns gate 流程：server init → 三 Meta/三 Data product 进程 → down 一个 follower 后多数派文件提交 → down 两个 follower 后 mutation 拒绝 → 恢复选主 → SIGKILL 旧 leader → replacement 提交 → 旧节点重启并追赶。网络隔离为同宿主 bridge/veth。
 2026-11-27 offline target rehearsal：停止 source 三成员 → canonical inventory → per-member staged copy/validation → target start/选主 → leader SIGKILL/replacement → post-run inventory → per-member quarantine。rollback 不宣称跨目录原子事务。
+2026-11-27 严格复制 create 流程为 namespace durable Update/native Sync→Handle durable generation；首次 external snapshot 仅在同代且无新 mutation 时跳过重复 Sync，失败/写入/未知引擎回到原确认边界。详见 `docs/core-create-durable-generation-20261127.md`。
