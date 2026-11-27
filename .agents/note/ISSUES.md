@@ -1,3 +1,5 @@
+2026-11-27 Authority.Close 现在先取 gate 并标记 closed 后才 stop runtime，关闭 Start 发布窗口的 DB-close/Raft-live 竞态；不改变确认边界。默认 HashiCorp engine、native/WAL migration、完整 operator fence、跨物理机、掉电与在线 RAID/EC 仍 OPEN。
+
 2026-11-27 `StartHashiCorpRaft` fresh `Last==0` state path 已拒绝 final/ancestor symlink，避免 `MkdirAll` 跟随 redirect 创建 identity/raft/snapshot；只关闭本机路径风险，默认 HashiCorp engine、native/WAL migration、operator fence、跨物理机、掉电与在线 RAID/EC 仍 OPEN。
 
 2026-11-27 native migration executor 现拒绝 source/destination 的 lexical overlap、所有相关 ancestor symlink，以及 rollback 的双向 overlap/quarantine parent redirect；source 检查先于 lock/open，manifest path 也受保护。该步只关闭本机路径重定向/嵌套写入风险，不关闭 native/WAL 转换、operator fence、默认 HashiCorp engine、跨物理机、掉电或在线 RAID/EC。

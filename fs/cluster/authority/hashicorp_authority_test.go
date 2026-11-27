@@ -334,6 +334,54 @@ func TestHashiCorpStartRejectsFreshStateSymlink(t *testing.T) {
 	}
 }
 
+func TestHashiCorpCloseWaitsForStartBeforeStoppingRuntime(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "authority")
+	a, err := Open(hashicorpMarkerConfig(t, directory))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	a.beforeHashicorpRuntimePublish = func() {
+		close(entered)
+		<-release
+	}
+	startDone := make(chan error, 1)
+	go func() {
+		startDone <- a.StartHashiCorpRaft(context.Background(), func(context.Context, Status) error { return nil })
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("HashiCorp start did not reach runtime publication boundary")
+	}
+	closeDone := make(chan error, 1)
+	go func() { closeDone <- a.Close() }()
+	select {
+	case err := <-closeDone:
+		t.Fatalf("Close returned before Start released Authority gate: %v", err)
+	case <-time.After(25 * time.Millisecond):
+	}
+	close(release)
+	if err := <-startDone; err != nil {
+		t.Fatalf("start failed: %v", err)
+	}
+	if err := <-closeDone; err != nil {
+		t.Fatalf("close failed: %v", err)
+	}
+	a.mu.RLock()
+	remaining := a.hashicorp
+	a.mu.RUnlock()
+	if remaining == nil || remaining.node.Status().State != "Closed" {
+		t.Fatalf("Close returned with HashiCorp runtime state=%v", func() string {
+			if remaining == nil {
+				return "nil"
+			}
+			return remaining.node.Status().State
+		}())
+	}
+}
+
 func TestHashiCorpNativeReconcileRebuildsFreshDomainsAndPendingTail(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "authority")
 	first, err := Open(hashicorpMarkerConfig(t, directory))

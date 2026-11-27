@@ -1,3 +1,5 @@
+2026-11-27 [Authority Close/Start gate ordering](authority-close-start-gate-20261127.md)让 Close 在停止 runtime 前取得既有 Authority gate 并标记 closed，消除 Start 发布窗口的 DB-close/Raft-live 竞态；不新增锁或改变确认边界。
+
 2026-11-27 [HashiCorp fresh state path guard](authority-hashicorp-fresh-state-path-guard-20261127.md)在 `StartHashiCorpRaft` 的空 Authority `MkdirAll` 前拒绝 state final/ancestor symlink，防止启动文件落到外部树；不改变 engine、FSM、TLS、migration 或确认边界。
 
 2026-11-27 [Native migration path guards](native-migration-path-guards-20261127.md)在 Plan/Execute/Validate/Rollback 前拒绝 source/destination/quarantine 的 lexical overlap 和 ancestor symlink；检查先于 source lock/open，保持 manifest、fsync/rename 与外部 fence 边界不变。

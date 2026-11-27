@@ -207,6 +207,9 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 		return fmt.Errorf("open HashiCorp Raft: %w", err)
 	}
 	r.node = node
+	if a.beforeHashicorpRuntimePublish != nil {
+		a.beforeHashicorpRuntimePublish()
+	}
 	a.mu.Lock()
 	a.hashicorp = r
 	a.mu.Unlock()

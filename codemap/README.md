@@ -1,3 +1,5 @@
+2026-11-27 Authority lifecycle guard 已提交：`Authority.Close` 先持有既有 gate 并发布 closed，再停止 consensus runtime/关闭 bbolt，消除 Start 的 Node.Open→runtime publish 窗口；没有新增公开接口或锁语义。见 [`docs/authority-close-start-gate-20261127.md`](../docs/authority-close-start-gate-20261127.md)。
+
 2026-11-27 HashiCorp fresh-state path guard 已提交：`StartHashiCorpRaft` 在空 Authority 创建 `<authority>/hashicorp` 前逐级 `Lstat` 拒绝 final/ancestor symlink，避免 identity/raft/snapshot 外泄；不改变引擎 marker、FSM、migration、TLS 或确认边界。见 [`docs/authority-hashicorp-fresh-state-path-guard-20261127.md`](../docs/authority-hashicorp-fresh-state-path-guard-20261127.md)。
 
 2026-11-27 native migration path guards 已提交：`cmd/cluster/native_migration.go` 在 source lock/open、destination staging/rename、offline bundle validation 与 quarantine rollback 前检查 source/destination lexical overlap 和逐级 ancestor symlink；source/destination/quarantine/manifest 的外部 parent redirect fail closed。该能力只绑定本机路径，不改变卷/manifest 格式或 operator fence/native-WAL/跨机/掉电边界。见 [`docs/native-migration-path-guards-20261127.md`](../docs/native-migration-path-guards-20261127.md)。

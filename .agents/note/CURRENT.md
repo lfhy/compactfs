@@ -1,3 +1,5 @@
+2026-11-27 Authority Close/Start gate ordering 已修复：Close 先持有既有 gate、标记 closed，再停止 consensus runtime/关闭 bbolt；测试 hook 确定性复现 Node.Open→publish 窗口并确认 Close 后 Node.State=Closed。authority race、root full test、vet、纯 Go build 已通过，待独立提交。
+
 2026-11-27 HashiCorp fresh `Last==0` startup 现在在 `MkdirAll(<authority>/hashicorp)` 前拒绝 final/ancestor symlink，新增 outside-tree 负控；authority normal/race、root full test、vet、纯 Go build 已通过，待提交独立修复。该步只关闭本机路径重定向，不提供跨机、掉电、native/WAL 或默认 engine 切换资格。
 
 2026-11-27 native migration path guard 已实现：Plan 在 manifest/source lock/open 前拒绝 manifest/source ancestor symlink；Execute/Validate 另拒绝 source/destination lexical overlap、destination ancestor symlink；Rollback 拒绝双向 overlap 和 quarantine ancestor symlink。cluster normal/race、root full test、vet、纯 Go build 已通过，待提交独立修复。该步仍不提供 native/WAL、operator fence、跨机或掉电证据。

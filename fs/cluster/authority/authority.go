@@ -55,8 +55,9 @@ type Authority struct {
 	hashicorpPoison error
 	raftApplyMu     sync.Mutex
 	// Package-private scheduling boundaries; production leaves both nil.
-	afterTransactStatus     func(Status)
-	afterJournalTxBeforeRAM func()
+	afterTransactStatus           func(Status)
+	afterJournalTxBeforeRAM       func()
+	beforeHashicorpRuntimePublish func()
 
 	// Package-private transaction boundaries; production leaves both nil.
 	walOnlyCommitBefore func() error
@@ -822,12 +823,6 @@ func (a *Authority) Activate(ctx context.Context, installDataGates func(context.
 	return a.saveState(s)
 }
 func (a *Authority) Close() error {
-	if a.cfg.Weighted {
-		a.stopWeighted()
-	}
-	if a.cfg.Hashicorp != nil {
-		a.stopHashiCorp()
-	}
 	<-a.gate
 	defer a.release()
 	a.mu.Lock()
@@ -837,5 +832,11 @@ func (a *Authority) Close() error {
 	}
 	a.closed = true
 	a.mu.Unlock()
+	if a.cfg.Weighted {
+		a.stopWeighted()
+	}
+	if a.cfg.Hashicorp != nil {
+		a.stopHashiCorp()
+	}
 	return a.db.Close()
 }
