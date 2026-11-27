@@ -173,3 +173,4 @@ python3 scripts/verify-gateway-cluster.py --binary "$WORK/compactfs-base" \
 此次 `WORK=/data1/cpfs-multiwriter-Racp62`，报告 `success=true`。验证三个网关入组与持久路由、独立 Data 注册、两个 FUSE 端的 direct/proxy 双路径与完整数据校验、RF3 去重既有 payload 数和字节不变、删除首个文件不影响另一引用、Auth 和 Gateway 分别 SIGKILL 后重启恢复。具体服务动态端口、目录和启动命令在本机报告；不将报告或该目录内的生成凭据提交。全量 Go 测试部分命中缓存。这一轮不是性能测试、跨物理机测试或 Meta 选主测试。
 
 复现建议：按系统包管理器准备 Go（不低于 go.mod）、Git、Python 3.11+、fuse3、fio 和 iproute；没有物理测试节点时使用本地独立 PID/TCP/磁盘目录。没有可隔离的 netns 时，用只绑定自有端口的 TCP 故障代理。每次使用新的工作目录与生成的短期测试身份；先等待 runner 回收其 FUSE 挂载和子进程。保留原始日志后只处理对应 owner 标记目录，勿复用生产数据目录或更改宿主路由。部署与正式恢复见[加权集群部署](weighted-deployment.md)。
+2026-11-27 Create durable-generation A/B 使用 disk4 隔离目录、CGO0/GOWORKoff 和显式缓存，绑定 clean `fb7a43e`/`243277f`、真实三 Meta/三 RF3 Data loopback smoke；报告与二进制 SHA 见 [A/B 记录](core-create-durable-generation-ab-20261127.md)。这是同宿主诊断，不是跨机、掉电或正式性能资格。

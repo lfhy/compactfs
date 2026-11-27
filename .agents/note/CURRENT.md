@@ -1,3 +1,5 @@
+2026-11-27 `243277f` 已提交 strict Create durable-generation 优化：成功 replicated Update/native Sync 后复用当前 handle generation，首次 ExternalSnapshot/Sync 不重复 metadata Sync；写入后仍正确 dirty。受影响测试、root full/vet/pure build 和 race 全过。disk4 成功 A/B 的 write c1/c2 wall 观察 -4.84%/-4.04%，只有一对成功运行；候选首跑 Data 503（938/1000）原件保留，不能称正式性能资格。见 `../../docs/core-create-durable-generation-ab-20261127.md`。
+
 2026-11-27 clean `5264885` product netns gates 已重绑：weighted Meta normal/race 26.857/36.046s；HashiCorp Meta 19.748/28.684s、Auth 5.204/7.895s；纯 Go/race ELF SHA 及 disk4 路径已记录，`ip netns list` 清空。仅同宿主 Linux veth 证据，不覆盖跨机/掉电/default engine/native-WAL。
 
 2026-11-27 `utils/hashicorpraft.Node.Start` snapshot path guard 已实现：在打开 `raft.db` 前拒绝 `snapshots` final/ancestor symlink，新增外部目录不创建负控；hashicorpraft normal/race、root full test（并行与 `-p 1` 重跑）、vet、纯 Go build 已通过，待独立提交。性能/确认边界不变。

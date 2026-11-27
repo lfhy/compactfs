@@ -1,3 +1,5 @@
+2026-11-27 strict CreateFile 流程在 `CreateSizedAdmitted`→replicated quota commit→register 后检查 `DurableReplicatedCommitter`：成功的 replicated Update/native Sync 复用当前 generation 的 durable 标记；后续 WriteAt/属性变更照常使其 dirty，unknown/local/eventual 保持原 markDirty。这个优化不缩短 Authority quorum、Data RF3 或 backend confirmation 边界，disk4 A/B 仅作方向性观察。见 [记录](../docs/core-create-durable-generation-ab-20261127.md)。
+
 2026-11-27 `faf8138` 配置门禁后的 Auth/Meta HashiCorp netns/veth normal/race 重新验证通过；它只绑定同宿主真实进程 quorum/隔离与追赶，不替代跨物理机、掉电或生产 rollout。见[当前门禁](../docs/meta-auth-hashicorp-netns-current-faf8138.md)。
 
 2026-11-27 配置加载先在 `cluster.Config.Validate` 对显式 HashiCorp static voter 做等正权、正 priority、ID/pin 集合和本地 Advertise 映射校验；失败不会创建 Authority marker 或 Raft 状态。HashiCorp static address 与 HTTP consensus endpoint 不互相比较。见[配置门禁](../docs/hashicorp-consensus-membership-gate-20261127.md)。

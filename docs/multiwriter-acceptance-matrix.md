@@ -1,3 +1,5 @@
+2026-11-27 当前 HEAD `243277f` 的 strict Create durable-generation A/B 已绑定 disk4：write c1/c2 单次配对 wall 观察 -4.84%/-4.04%，两次成功报告零 failures/errors；候选首跑 Data 503 原件保留。该证据限同宿主 loopback smoke，不升级正式旧/新或百万级性能资格，确认边界未变。详见 [A/B 记录](core-create-durable-generation-ab-20261127.md)。
+
 2026-11-27 当前 HEAD 范围补充：direct.prepare 读证明候选完成完整门禁、产品和固定三对 A/B，但 c8 +0.138715%、仅1/3正向，NOT_ADOPTED；不改变历史 PASS 条目的原始范围。详见 [筛选报告](direct-prepare-read-proof-screen-20261127.md)。
 
 2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](writerlease-acquire-cohort-screen-20261127.md)。

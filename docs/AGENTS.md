@@ -1,3 +1,5 @@
+2026-11-27 [Create durable generation A/B](core-create-durable-generation-ab-20261127.md)绑定 `fb7a43e`→`243277f` 的 disk4 smoke：严格创建后的 write c1/c2 墙钟观察 -4.84%/-4.04%，但只有一对成功运行，不能授予正式性能资格；候选首跑 503 失败原件保留。确认边界、Authority quorum、Data RF3 和 native Sync 未改变。
+
 2026-11-27 [Current netns gates at `5264885`](meta-auth-hashicorp-netns-current-5264885.md)重绑 HashiCorp Meta/Auth normal/race（19.748/28.684s、5.204/7.895s）与 weighted Meta（26.857/36.046s），产品 ELF SHA 已记录；仅同宿主 disk4 veth/netns，不替代跨机、掉电或默认 engine 切换。
 
 2026-11-27 [HashiCorp Raft snapshot path guard](hashicorp-raft-snapshot-path-guard-20261127.md)在 adapter `Node.Start` 打开 store 前拒绝 snapshots final/ancestor symlink，防止 snapshot store 外泄；不改变 identity、FSM、quorum、fsync 或格式边界。

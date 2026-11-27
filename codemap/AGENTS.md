@@ -1,3 +1,5 @@
+2026-11-27 `243277f` 的严格 CreateFile 在 replicated Update/native Sync 已成功时复用 durable generation，避免首次 ExternalSnapshot 重复元数据 Sync；只作用于明确 capability，unknown/local/eventual 和后续写入仍 dirty。disk4 A/B 仅一对成功 smoke，不是正式性能资格，见 `docs/core-create-durable-generation-ab-20261127.md`。
+
 2026-11-27 direct.prepare 同 RPC 读证明候选筛选未采纳：主树保持原 fresh Gate/fresh RF3 与1384/e5a，私有候选仅留disk4；局部轮数变化不作吞吐、事务或生产API结论。见报告 `docs/direct-prepare-read-proof-screen-20261127.md`。
 
 2026-11-27 验收措辞澄清：709218d历史百万级与dcdfbae历史旧/新PASS保持各自原范围；OPEN仅指尚未绑定当前HEAD的复验及原未闭合项，不撤销历史证据，不为本次短screen重授资格。 见[范围澄清](../docs/writerlease-acquire-cohort-screen-20261127.md)。

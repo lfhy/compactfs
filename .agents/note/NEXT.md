@@ -1,3 +1,5 @@
+2026-11-27 `243277f` 的 strict Create durable-generation 已完成并有真实 disk4 smoke A/B；下一步继续 profile Authority/Raft durable 串行与受限 group commit，必须保留 quorum/Apply/native Sync/Data RF3 确认边界。A/B 只有一对成功样本，不作为正式性能资格。
+
 2026-11-27 `5264885` weighted/HashiCorp product netns normal/race 已重绑并待提交为 docs-only evidence；之后回到当前 HEAD 细粒度性能 profile 与受限 group commit 评估，保留 Sync/quorum/RF3 确认边界。
 
 2026-11-27 snapshot path guard 的 hashicorpraft normal/race、root full/vet/pure build 已通过并待提交；随后回到真实性能 profile/受限 group commit 评估，不删 Sync/quorum、不把局部证据写成提速资格。

@@ -1,3 +1,5 @@
+2026-11-27 `243277f` 关闭严格 Create 后重复 metadata Sync 的 generation 状态浪费；disk4 单对成功 smoke 只显示 write c1/c2 wall -4.84%/-4.04% 观察，候选首跑 503 失败保留，正式旧/新、百万级、跨机、掉电、HashiCorp 默认切换、migration/rollback、group commit 和在线 RAID/EC 仍 OPEN。
+
 2026-11-27 `5264885` product netns gates 全部 normal/race 通过并绑定 disk4 ELF；证据仍仅同宿主 Linux veth，多物理机网络、物理掉电、shared-block fencing、默认 HashiCorp engine、native/WAL migration 与在线 RAID/EC 继续 OPEN。
 
 2026-11-27 HashiCorp adapter `Node.Start` 现拒绝 snapshots final/ancestor symlink，避免 snapshot store 跟随 redirect 写外部树；该步只关闭本机路径风险，默认 engine、native/WAL migration、operator fence、跨机、掉电与在线 RAID/EC 仍 OPEN。
