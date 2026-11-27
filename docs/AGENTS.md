@@ -1,4 +1,4 @@
-2026-11-27 [Raft WAL 尾项发布优化](raft-persist-tail-fastpath-20261127.md)仅对可证明连续 suffix 省去同步 Update 后重复 View/JSON 尾读；hard-state、非连续、snapshot 边界与无替换截断保留原读回和 fail-closed 检查，不改变确认边界，也未宣称端到端提速。
+2026-11-27 [Raft WAL 尾项发布优化](raft-persist-tail-fastpath-20261127.md)对连续 suffix 直接发布尾项，并把 hard-state/非连续尾项校验放入同一 Update 事务；损坏仍回滚并 fail-closed，不改变确认边界，也未宣称端到端提速。
 
 2026-11-27 尾项优化提交后 smoke/pprof 已绑定 `ca6a5ea`，12/12 profile 完整且测试返回 0；证据仍是同宿主 loopback 诊断，不作吞吐、跨机或掉电资格。
 

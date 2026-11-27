@@ -510,4 +510,4 @@ create 使用 `Namespace.CreateSizedAdmitted`：在 name/`topologyMu` 门禁内�
 在线恢复：sender 空闲也检查 peer 回退/待确认快照，先probe receipt再读旧outbox → 缺基线则 cmd 单份 spool owner 取 serial→全部 Files.Quiesce→Home capture(S) → 释放门禁 → 持久 offer → HMAC WS begin/≤1MiB chunks/commit → ReplicaStore 校验/交换/Sync/重开 → 精确 ACK → 源 AckSnapshot → S+1 增量。传输失败关闭reader并重新捕获，lost commit ACK可凭durable pending offer恢复。关闭 capture准入/join→files/core→sender/retention/status join→spool close→Home；临时spool非重启恢复依赖，crash residue不自动扫删。
 
 逻辑卷写入：单inode lease → 分块并计算rawhash → 每页256个内容探测 → 命中跳过编码/上传，miss的同内容pending共享卷/RF3 → 三份持久回执 → canonical完整引用 → inode版本CAS。读：已批准leaf Ref → RAM DataVolume→RF3 → 健康注册成员/本region优先 → 精确批量STS → HTTP数据完整校验。整卷维护：预算覆盖完整卷 → seal+epoch fence → 验证/复制全对象集 → CAS发布新路由；失败沿用原布局。协调快照同事务读取对象与卷，单空间恢复保留其他租户。描述符GC保守保留活对象所有实体，不承诺迁移残留立即回收。
-2026-11-27 Raft append/pending/init 的连续 suffix 在一次同步 bbolt Update 写入后直接发布尾项水位；hard-state 和无法由参数确定尾项的路径继续 View 校验现有 WAL。该优化不跳过 Sync、quorum 或 native Apply。
+2026-11-27 Raft append/pending/init 的连续 suffix 在一次同步 bbolt Update 写入后直接发布尾项水位；hard-state 和无法由参数确定尾项的路径在同一 Update 内校验 WAL，坏尾项整体回滚。该优化不跳过 Sync、quorum 或 native Apply。

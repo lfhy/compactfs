@@ -511,6 +511,26 @@ func (r *Node) persistStateLocked(entries []Entry, truncate uint64, hard weighte
 		r.failLocked(err)
 		return err
 	}
+	derivable := false
+	var tail Entry
+	if len(entries) > 0 {
+		expected := r.last + 1
+		if truncate > 0 {
+			expected = truncate
+		}
+		derivable = expected > 0
+		for _, entry := range entries {
+			if entry.Index != expected || (r.snapshot.LastIncludedIndex > 0 && entry.Index <= r.snapshot.LastIncludedIndex) {
+				derivable = false
+				break
+			}
+			expected++
+		}
+		if derivable {
+			tail = entries[len(entries)-1]
+		}
+	}
+	verifiedLast, verifiedLastTerm := r.snapshot.LastIncludedIndex, r.snapshot.LastIncludedTerm
 	err = r.db.Update(func(tx *bolt.Tx) error {
 		b := tx.Bucket(weightedLogBucket)
 		if truncate > 0 {
@@ -536,7 +556,22 @@ func (r *Node) persistStateLocked(entries []Entry, truncate uint64, hard weighte
 			return err
 		}
 		if before != nil {
-			return before()
+			if err := before(); err != nil {
+				return err
+			}
+		}
+		if !derivable {
+			k, v := b.Cursor().Last()
+			if k == nil {
+				return nil
+			}
+			var e Entry
+			if err := json.Unmarshal(v, &e); err != nil {
+				return err
+			}
+			if e.Index >= verifiedLast {
+				verifiedLast, verifiedLastTerm = e.Index, e.Term
+			}
 		}
 		return nil
 	})
@@ -549,52 +584,15 @@ func (r *Node) persistStateLocked(entries []Entry, truncate uint64, hard weighte
 	}
 	r.state = hard
 	// The normal append paths write a contiguous suffix, so the supplied tail
-	// is the durable log tail. Avoid opening a second read transaction and
-	// decoding that same entry after every append. Hard-state-only writes still
-	// perform the verified readback below: it is also the fail-closed check for
-	// a damaged existing WAL tail. A truncate with no replacement entries is
-	// another case where the deleted tail cannot be derived from the arguments.
-	if len(entries) > 0 {
-		expected := r.last + 1
-		if truncate > 0 {
-			expected = truncate
-		}
-		derivable := expected > 0
-		for _, entry := range entries {
-			if entry.Index != expected || (r.snapshot.LastIncludedIndex > 0 && entry.Index <= r.snapshot.LastIncludedIndex) {
-				derivable = false
-				break
-			}
-			expected++
-		}
-		if derivable {
-			tail := entries[len(entries)-1]
-			r.last, r.lastTerm = tail.Index, tail.Term
-			return nil
-		}
-		// Keep the old durable-tail verification for callers that do not append
-		// the exact contiguous suffix expected by the replication paths.
+	// is the durable log tail. Publish it without a second read transaction.
+	// Other callers verify the durable tail inside the same Update transaction;
+	// a malformed value rolls that transaction back and fails the node closed.
+	if derivable {
+		r.last, r.lastTerm = tail.Index, tail.Term
+	} else {
+		r.last, r.lastTerm = verifiedLast, verifiedLastTerm
 	}
-	err = r.db.View(func(tx *bolt.Tx) error {
-		r.last, r.lastTerm = r.snapshot.LastIncludedIndex, r.snapshot.LastIncludedTerm
-		k, v := tx.Bucket(weightedLogBucket).Cursor().Last()
-		if k == nil {
-			return nil
-		}
-		var e Entry
-		if err := json.Unmarshal(v, &e); err != nil {
-			return err
-		}
-		if e.Index >= r.last {
-			r.last = e.Index
-			r.lastTerm = e.Term
-		}
-		return nil
-	})
-	if err != nil {
-		r.failLocked(err)
-	}
-	return err
+	return nil
 }
 
 // termAtLocked resolves a log position from either the retained WAL or the
