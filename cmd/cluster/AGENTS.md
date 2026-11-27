@@ -79,6 +79,12 @@ native/WAL 转换或跨物理机/掉电证据。详见 [evidence binding](../../
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/cluster ./cmd/server ./cmd/auth ./cmd/gw`；
 连接、取消、续租或共识组装变更追加这些受影响包的 race。
+
+2026-11-27 `NewMigrationRollout` 把 durable rollout state 与三份
+quiesce/drain evidence 按绝对规范路径检查，拒绝 `.`/相对拼写造成的
+state/evidence alias，避免阶段写覆盖后续 proof 输入。该 guard 只保护本机
+配置与证据完整性，不提供跨目录原子性、operator drain/fence、跨机、掉电或
+weighted→HashiCorp WAL 转换。
 2026-11-26 `MigrationRollout` now binds rollback of an opened HashiCorp target to a post-run inventory digest. Rollback proof version 3 is accepted alongside version 2 for unchanged state; changed `raft.db`/snapshot state requires the proof digest, gets a separate `.rollback` inventory, and leaves the pre-start transfer inventory untouched. This preserves zero-write/target-fenced evidence and does not add cross-host, power-loss, or cross-directory atomicity. See [post-start rollback inventory](../../docs/migration-rollout-post-start-inventory-20261126.md).
 2026-11-26 `MigrationRollout.rollbackHashiCorpTargetState` now safely no-ops when rollback happens before any HashiCorp destination member or inventory is published; a present member with a missing inventory remains fail-closed. This only fixes the pre-transfer rollback boundary and does not add post-start inventory refresh, cross-directory atomicity, cross-host, or power-loss evidence. See [empty target rollback](../../docs/migration-rollout-empty-target-rollback-20261126.md).
 # 2026-11-26 rollout evidence envelope

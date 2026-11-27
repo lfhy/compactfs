@@ -895,3 +895,5 @@ inode replacement 回归通过。identity JSON/WAL 语义不变，仍不构成�
 2026-11-27 HashiCorp 启动 snapshot Restore 失败现在记录为 Authority process-local startup poison；失败的单次 Node 关闭后同一 Authority 的 Start 立即返回 ErrNotReady，不再重放可能部分恢复的 native 状态。失败路径关闭未启动 activationLoop 的 done，避免并发 Close 永久等待。真实单成员 TLS snapshot+tail 回归 normal 通过；仅本机生命周期证据，不是跨机/掉电/WAL 转换/生产切换资格。见 `docs/hashicorp-startup-poison-20261127.md`。
 
 2026-11-27 current `e41a6bb` target-state rehearsal normal/race PASS 0.982/2.125s：三成员 mTLS materialize、启动、leader SIGKILL、替代选主、post-run inventory、rollback quarantine；仍是同宿主 copy/restart 证据，不生成 weighted→HashiCorp WAL。见 `docs/authority-hashicorp-target-rehearsal-current-e41a6bb.md`。
+
+2026-11-27 MigrationRollout 配置现在拒绝 durable state 与 Meta/Auth/native evidence 的绝对/规范路径别名，避免阶段状态写覆盖 proof 输入；新增 alias 负控通过。仅是本机配置保护，不是跨目录原子、operator fence、跨机/掉电或 WAL 转换证据。见 `docs/migration-rollout-state-evidence-alias-20261127.md`。

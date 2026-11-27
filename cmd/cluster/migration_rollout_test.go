@@ -375,6 +375,14 @@ func TestMigrationRolloutPersistsPhasesAndProof(t *testing.T) {
 	}
 }
 
+func TestNewMigrationRolloutRejectsStateEvidenceAlias(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	cfg.StatePath = filepath.Join(filepath.Dir(cfg.MetaQuiesceEvidencePath), ".", filepath.Base(cfg.MetaQuiesceEvidencePath))
+	if _, err := NewMigrationRollout(cfg); !errors.Is(err, ErrMigrationRollout) || !strings.Contains(err.Error(), "aliases") {
+		t.Fatalf("state/evidence alias err=%v, want ErrMigrationRollout alias rejection", err)
+	}
+}
+
 func TestMigrationRolloutRetriesPersistedIntentAndRejectsBadProof(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	r, err := NewMigrationRollout(cfg)

@@ -229,6 +229,7 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 		return nil, fmt.Errorf("%w: rollout paths and destination are required", ErrMigrationRollout)
 	}
 	evidencePaths := map[string]string{
+		"rollout state":         cfg.StatePath,
 		"meta quiesce evidence": cfg.MetaQuiesceEvidencePath,
 		"Auth quiesce evidence": cfg.AuthQuiesceEvidencePath,
 		"native drain evidence": cfg.NativeDrainEvidencePath,
@@ -238,6 +239,10 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 		clean := filepath.Clean(path)
 		if clean == "." || clean == string(filepath.Separator) {
 			return nil, fmt.Errorf("%w: %s path is invalid", ErrMigrationRollout, name)
+		}
+		clean, err := filepath.Abs(clean)
+		if err != nil {
+			return nil, fmt.Errorf("%w: resolve %s path: %v", ErrMigrationRollout, name, err)
 		}
 		if previous, exists := seenEvidencePaths[clean]; exists {
 			return nil, fmt.Errorf("%w: %s path aliases %s", ErrMigrationRollout, name, previous)

@@ -597,3 +597,5 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-27 OPEN：HashiCorp target state rehearsal 已有同宿主三成员 restart/failover/rollback；仍无 weighted→HashiCorp WAL/native 转换、跨目录原子发布、真实 operator drain/fence、跨物理机网络或物理掉电证据。startup Restore poison 只防止同一 Authority 进程重试部分恢复状态。
 
 2026-11-27 current `e41a6bb` rehearsal normal/race 已重新绑定；上述 production rollout 缺口仍 OPEN，不能因当前 target-state 生命周期 PASS 而切换默认 engine。
+
+2026-11-27 rollout state/evidence alias 已在配置层拒绝；跨目录原子发布、真实 operator drain/fence、weighted→HashiCorp WAL/native 转换、跨物理机网络和物理掉电仍 OPEN。

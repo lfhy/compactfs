@@ -479,3 +479,5 @@ expand into cross-host, power-loss, or production rollout qualification. See
 2026-11-27 HashiCorp startup Restore failure is retained as Authority process-local poison; retry is rejected and pre-activation failure closes its lifecycle channel. See [startup restore poison](../docs/hashicorp-startup-poison-20261127.md).
 
 2026-11-27 current `e41a6bb` target-state lifecycle rehearsal normal/race passed (0.982s/2.125s) with three mTLS members, leader SIGKILL, replacement term, post-run inventory and quarantine; see [current rehearsal](../docs/authority-hashicorp-target-rehearsal-current-e41a6bb.md).
+
+2026-11-27 MigrationRollout rejects absolute/normalized aliases between durable state and Meta/Auth/native evidence paths before execution; see [state/evidence alias guard](../docs/migration-rollout-state-evidence-alias-20261127.md).
