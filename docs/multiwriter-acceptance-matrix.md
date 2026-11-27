@@ -282,3 +282,7 @@ clean detached `709218debca4916d73b470385917202c41bae884`、单共享宿主 loop
 # 2026-11-26 rollout evidence envelope
 
 rollout proof 现在先解析并绑定版本化 Meta/Auth fence envelope 与 native drain envelope，再检查三份 SHA-256：kind、phase、migration/authority/native IDs、destination、quiesce/drained 状态和 JSON payload 必须匹配；任意字节、旧证据和 Meta/Auth 互换会 fail closed。该步只收紧本地 proof 输入，不产生真实 native drain、跨节点/跨物理机、掉电或生产 engine 切换资格，详见 [envelope 记录](migration-rollout-evidence-envelope-20261126.md)。
+
+## 2026-11-27 当前 HashiCorp target rehearsal
+
+`a4f7c8c` 的 `TestHashiCorpTargetStateMaterializeRestartFailoverRollback` 在 disk4 隔离根 normal/race 通过（0.917s/2.068s）：三成员 mTLS source 停止后逐成员 materialize，真实 target 启动/选主，leader SIGKILL 后替代 term，post-run inventory 与逐成员 rollback quarantine 均通过。该证据只覆盖同宿主 target-state lifecycle；copy-only materializer 未生成 weighted→HashiCorp WAL/native conversion，跨目录原子切换、operator drain/fence、跨物理机、掉电和默认 engine switch 仍 OPEN。详见 [current rehearsal](authority-hashicorp-target-rehearsal-current-a4f7c8c.md)。

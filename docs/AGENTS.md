@@ -1028,3 +1028,5 @@ Coordinator-owned `CPFS_MIGRATION_*` values are now de-duplicated against inheri
 2026-11-27 current HEAD `16ca70f` HashiCorp Meta/Auth netns normal evidence is bound in [current netns evidence](meta-auth-hashicorp-netns-current-16ca70f.md): Meta 15.66s, Auth 6.60s, same-host disk4 only.
 
 2026-11-27 weighted netns 同宿主 race product 证据：`CGO_ENABLED=1 GOWORK=off go build -race` binary SHA `a720923fa7c9e8734b65868cb83155a4628a43b25c461651839c8b2af8fc3c3c`，`go test -race ./cmd/server -run '^TestMetaWeightedNetworkIsolationNetNS$'` PASS 37.51s；仍不外推跨机/掉电。
+
+2026-11-27 current `a4f7c8c` target-state lifecycle rehearsal normal/race passed (0.917s/2.068s) with three mTLS members, leader SIGKILL, replacement term, post-run inventory and quarantine; see [current rehearsal](authority-hashicorp-target-rehearsal-current-a4f7c8c.md).
