@@ -1,3 +1,5 @@
+2026-11-27 `faf8138` 后 Auth/Meta HashiCorp netns/veth normal/race 重新通过；配置门禁未破坏有效三成员启动。证据仍是同宿主网络，不扩大为跨机、掉电或默认生产切换。见[当前门禁](../docs/meta-auth-hashicorp-netns-current-faf8138.md)。
+
 2026-11-27 显式 HashiCorp 共识配置在 cluster.Validate 先做静态 voter 门禁：成员 ID/pin 集合精确匹配、Weight 全正且相等、Priority 正且有界、本节点 Advertise 必须命中 HashiCorp static address；Raft address 与 HTTP endpoint 保持不同协议字段。该 gate 只防止无效拓扑在 marker/open 前启动，不改变默认 weighted、迁移或 wire/卷格式。见[配置门禁](../docs/hashicorp-consensus-membership-gate-20261127.md)。
 
 2026-11-27 当前 HEAD 已重新绑定 HashiCorp 同宿主 netns/veth 多数派证据；生产默认 engine、FSM、migration marker 和 rollout 接线未改变，跨机/掉电仍未证。见[当前门禁](../docs/meta-auth-hashicorp-netns-current-98b3b9a.md)。

@@ -1,3 +1,5 @@
+2026-11-27 `faf8138` 配置门禁提交后，Auth/Meta HashiCorp netns/veth normal/race 重新通过（7.098/19.115/8.305/24.503s），disk4 隔离目录清理成功；Meta race harness 启动的 product binary 仍纯 Go。证据范围同宿主 Linux，非跨机/掉电/默认生产切换。见[当前门禁](../../docs/meta-auth-hashicorp-netns-current-faf8138.md)。
+
 2026-11-27 HashiCorp static voter config gate 已实现：显式 HashiCorp engine 在 `cluster.Config.Validate` 拒绝零/不等权或越界 Weight、零/越界 Priority、额外 pin、成员 ID 集合漂移和本地 Advertise 不命中 static Raft address；HTTP endpoint 与 Raft address 不做字符串相等。新增正/负控在 `fs/cluster/config_test.go`，普通 `fs/cluster/...` 通过。卷格式、wire、默认 weighted 与 migration 不变。见[记录](../../docs/hashicorp-consensus-membership-gate-20261127.md)。
 
 2026-11-27 当前 HEAD `98b3b9a` HashiCorp Auth/Meta netns/veth normal/race 已重新实测通过（Auth 5.786/7.374s，Meta 16.772/16.918s），真实多进程多数派/少数派拒写/替代选主/重启追赶；范围仍同宿主 Linux，不是跨机/掉电/生产切换。见[门禁](../../docs/meta-auth-hashicorp-netns-current-98b3b9a.md)。

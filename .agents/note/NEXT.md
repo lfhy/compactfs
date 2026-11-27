@@ -1,3 +1,5 @@
+2026-11-27 配置门禁后的 Auth/Meta netns/veth 已重绑通过。下一步不把该证据扩大为跨机/掉电；继续处理 HashiCorp native/WAL migration、operator drain/fence 与 rollback，或在源码/实测确认后推进持久写路径优化。
+
 2026-11-27 下一步仍是 HashiCorp 生产切换边界：先补三节点 Authority 成员 open/snapshot/FSM 真实接线与离线 WAL/native migration executor 的 fail-closed 演练；当前 static voter gate 和同宿主 netns 不能替代跨机/掉电。默认 Meta/Auth 仍 weighted，不在缺少 rollback/operator fence 证据时切换默认。
 
 2026-11-27 下一步优先审查并实现 HashiCorp engine open/snapshot/FSM/member 生产接线与离线 migration executor；当前 netns 证据只绑定运行时 quorum，不关闭生产切换缺口。

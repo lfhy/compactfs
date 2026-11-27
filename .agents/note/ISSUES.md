@@ -1,3 +1,5 @@
+2026-11-27 `faf8138` 后 HashiCorp Auth/Meta netns/veth normal/race 仍通过，但只属于同宿主证据；默认生产 engine、native/WAL migration、operator drain/fence、跨物理机网络、物理掉电与在线 RAID/EC 故障写入仍 OPEN。
+
 2026-11-27 已关闭一个启动前配置缺口：显式 HashiCorp static voter 现在要求等正权、正 priority、精确成员/pin 集合和本地 Advertise 映射。仍 OPEN：默认生产 engine 切换、三节点 Authority native WAL/snapshot 迁移与回滚、operator drain/fence、跨物理机网络、物理掉电、在线 RAID/EC 故障写入；同宿主 netns 仅是局部证据。
 
 2026-11-27 HashiCorp current netns gate 通过但仍未完成默认生产 engine 切换、三物理节点、离线迁移回滚、跨物理机和掉电证据；不得以同宿主 netns 结论覆盖这些项。

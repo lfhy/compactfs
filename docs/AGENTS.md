@@ -1,3 +1,5 @@
+2026-11-27 [faf8138 HashiCorp netns current gate](meta-auth-hashicorp-netns-current-faf8138.md)在配置门禁提交后重新通过 Auth/Meta normal 与 race；证据仍只限同宿主 Linux，默认 weighted、migration rollout、跨机和掉电边界不变。
+
 2026-11-27 [HashiCorp static voter configuration gate](hashicorp-consensus-membership-gate-20261127.md)在 cluster config.Validate 阶段拒绝零/不等权、零 priority、额外 pin、成员 ID 集合不一致及本地 Advertise 不匹配；HashiCorp Raft 地址仍与 HTTP endpoint 独立。该步只修复启动前 fail-closed 配置，不改变卷格式、wire、默认 weighted、迁移或性能资格。
 
 2026-11-27 当前 HEAD `98b3b9a` 的 Auth/Meta HashiCorp netns/veth normal/race 门禁重新通过；证据仅限同宿主 Linux，当前生产 engine 默认和 migration rollout 未改变。见 [当前门禁](meta-auth-hashicorp-netns-current-98b3b9a.md)。

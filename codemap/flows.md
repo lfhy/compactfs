@@ -1,3 +1,5 @@
+2026-11-27 `faf8138` 配置门禁后的 Auth/Meta HashiCorp netns/veth normal/race 重新验证通过；它只绑定同宿主真实进程 quorum/隔离与追赶，不替代跨物理机、掉电或生产 rollout。见[当前门禁](../docs/meta-auth-hashicorp-netns-current-faf8138.md)。
+
 2026-11-27 配置加载先在 `cluster.Config.Validate` 对显式 HashiCorp static voter 做等正权、正 priority、ID/pin 集合和本地 Advertise 映射校验；失败不会创建 Authority marker 或 Raft 状态。HashiCorp static address 与 HTTP consensus endpoint 不互相比较。见[配置门禁](../docs/hashicorp-consensus-membership-gate-20261127.md)。
 
 2026-11-27 HashiCorp 当前门禁验证真实进程网络分区下的 quorum reject、替代选主和 restart/catch-up；它不改变启动或迁移流程，也不替代跨机/掉电证据。见[门禁](../docs/meta-auth-hashicorp-netns-current-98b3b9a.md)。
