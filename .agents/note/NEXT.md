@@ -1,3 +1,7 @@
+2026-11-28 当前 HEAD 的 HashiCorp Authority netns gate 已重绑并清理 disk4；下一步
+仍是离线多成员 WAL/native executor 和真实 operator drain/fence，不能把同宿主
+netns PASS 外推为跨机或掉电资格。
+
 2026-11-28 当前 target-state rehearsal 已绑定 `9a78c5c` 并清理 disk4 根；下一步
 继续离线 HashiCorp 多成员 durable WAL/native executor 与真实 operator
 drain/fence 边界，不能把 rehearsal 的 copy-only state 当转换或跨机/掉电资格。

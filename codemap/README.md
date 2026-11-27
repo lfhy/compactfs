@@ -1,3 +1,8 @@
+2026-11-28 Current `9a78c5c` HashiCorp Authority netns/veth normal/race gate
+passes with real majority loss, inactive old leader, replacement and catch-up;
+it remains same-host Linux evidence only. See
+[`docs/meta-hashicorp-authority-netns-current-9a78c5c.md`](../docs/meta-hashicorp-authority-netns-current-9a78c5c.md).
+
 2026-11-28 The current `9a78c5c` target-state rehearsal passed in normal and
 race modes with three mTLS HashiCorp members, leader replacement and rollback
 quarantine. It remains same-host lifecycle evidence; no WAL/native conversion

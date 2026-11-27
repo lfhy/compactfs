@@ -1,3 +1,7 @@
+2026-11-28 `9a78c5c` HashiCorp Authority netns/veth normal/race 通过并清理完成，
+闭合当前 HEAD 的同宿主多数派丢失/旧 leader 失活/替代追赶证据；跨物理机、共享块
+fencing、掉电、WAL/native conversion 和 operator drain/fence 仍 OPEN。
+
 2026-11-28 `9a78c5c` target-state rehearsal normal/race 通过且清理完成；它只
 证明同宿主三成员 mTLS materialize/failover/rollback lifecycle。多成员
 weighted→HashiCorp WAL/native conversion、统一 operator drain/fence、跨机和

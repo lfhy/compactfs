@@ -1109,6 +1109,12 @@ Coordinator-owned `CPFS_MIGRATION_*` values are now de-duplicated against inheri
 2026-11-28 [Current weighted Meta product netns gate at `43d8d3b`](meta-weighted-netns-current-43d8d3b.md) pure Go/race 23.269/30.509s 通过，disk4 隔离目录清理为空；范围仍限同宿主 Linux，不覆盖跨机、掉电或正式性能。
 2026-11-28 [Eventual snapshot lost-commit regression stability](eventual-snapshot-commit-test-stability-20261128.md) makes the ACK-loss test wait for durable install before the intentional timeout; receipt, sequence, cursor, and cleanup assertions remain strict, with no distributed or power-loss qualification.
 2026-11-28 [PostCommit proof status snapshot reuse](postcommit-proof-status-snapshot-20261128.md) removes one duplicate weighted Raft status lock read during proof mint/consume; complete cut, fallback quorum, native Apply/Sync and fencing semantics remain unchanged, with no end-to-end performance qualification.
+2026-11-28 clean `9a78c5c` HashiCorp Authority netns/veth gate normal/race
+通过（1.204s/2.479s），disk4 TMPDIR 和 test-owned state 清理完成；范围仅
+同宿主多数派/少数派/旧 leader 失活/替代选主/追赶，不覆盖跨机、掉电、
+WAL/native、operator drain/fence 或默认 engine。见
+[`meta-hashicorp-authority-netns-current-9a78c5c.md`](meta-hashicorp-authority-netns-current-9a78c5c.md)。
+
 2026-11-28 当前 clean `9a78c5c` 的 HashiCorp target-state rehearsal normal/race
 通过（0.916s/2.067s），三成员 mTLS materialize、替代选主、状态追赶和
 rollback quarantine 均有 disk4 隔离证据；该结果不覆盖 WAL/native conversion、
