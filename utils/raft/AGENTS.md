@@ -46,3 +46,4 @@
 `entry_cache_test.go` 覆盖 cold/hit Data 与借入 raw 独立性、warm 后覆盖/bitrot/坏 JSON/index/语义/删除/关闭、真实 Handle Append 冲突截断与末项非法整批拒绝、InstallSnapshot 删旧尾后重写、真实 CompactWAL 事务回滚和删除、重开 WAL 全量验证及条数/原文+Data 字节上限。直接 Handle 与本地 bbolt fixture 只证明这些代码边界，不是跨机网络或掉电资格。`BenchmarkWeightedRaftEntryRead` 对同一 payload 比较完整 checksum decode、真实 DB uncached/warm，以及轮读 9 条自然 cold miss；记录 allocs，运行必须显式固定 `-benchtime`/`-count` 且总操作数不超 1,000,000，不把 cache 清零计为生产 cold miss 成本。
 
 2026-11-26 当前实现、真实事务ID/错误计票负控/强杀与产品恢复、实际性能观察及benchmark权重元数据限制见 [pending atomic commit](../../docs/weighted-pending-atomic-commit-20261126.md)。
+2026-11-27 `Handle` 的 append 成功返回在 commit 不变时复用入口 `responseLocked` 的 CommitTerm lookup，仅刷新动态 role/leader/term/commit/ready；commit 推进仍重新校验 WAL。Entry checksum、quorum、Sync、Apply 和 wire 保持，见[response term reuse](../../docs/raft-response-committerm-reuse-20261127.md)。

@@ -609,6 +609,16 @@ func TestWeightedRaftPersistentVoteAndCommittedPrefixProtection(t *testing.T) {
 		t.Fatalf("append %v %v", resp, err)
 	}
 	weightedWait(t, func() bool { return n.Status().Applied == 1 })
+	second := Entry{Index: 2, Term: 2, Kind: "command", Data: []byte("unchanged-commit")}
+	second.Checksum = weightedEntryChecksum(second)
+	appendRequest = request("b", "append", 2)
+	appendRequest.Entries = []Entry{second}
+	appendRequest.PrevLogIndex, appendRequest.PrevLogTerm = 1, 2
+	appendRequest.LeaderCommit = 1
+	resp, err = n.Handle(context.Background(), "b", appendRequest)
+	if err != nil || !resp.Success || resp.Commit != 1 || resp.CommitTerm != 2 {
+		t.Fatalf("append with unchanged commit lost validated term: %v %v", resp, err)
+	}
 	// Even a higher-term authenticated member cannot replace a committed slot.
 	entry.Term = 3
 	entry.Data = []byte("overwrite")

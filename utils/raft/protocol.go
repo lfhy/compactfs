@@ -209,7 +209,19 @@ func (r *Node) Handle(ctx context.Context, from string, q Request) (Response, er
 		}
 		r.signalLocked()
 	}
-	resp = r.responseLocked()
+	if r.state.Commit != oldCommit {
+		// A new commit cut needs a fresh termAtLocked integrity check.
+		resp = r.responseLocked()
+	} else {
+		// responseLocked above already performed the existing CommitTerm lookup
+		// for the unchanged committed tail. Refresh only fields changed while
+		// handling this append; CommitTerm needs no second WAL read.
+		resp.Role = r.role
+		resp.LeaderID = r.leader
+		resp.Commit = r.state.Commit
+		resp.VotingReady = r.state.VotingReady
+		resp.Term = r.state.Term
+	}
 	resp.ReadID = q.ReadID
 	resp.Success = true
 	resp.MatchIndex = matched

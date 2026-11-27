@@ -1015,3 +1015,4 @@ Rollout target proof now checks Meta/Auth fence source against the canonical Aut
 # 2026-11-26 rollout command environment binding
 
 Coordinator-owned `CPFS_MIGRATION_*` values are now de-duplicated against inherited environment entries before external commands run, so stale parent identities cannot shadow durable rollout state. This is process-local hygiene only; lifecycle, native/WAL, cross-host, power-loss and production cutover remain open. See [environment binding](migration-rollout-environment-binding-20261126.md).
+2026-11-27 [Raft append response commit-term reuse](raft-response-committerm-reuse-20261127.md)仅复用同一 Handle 调用开始时已完整校验且未变化的 CommitTerm；commit cut 变化继续完整 WAL 读回，不改变 wire、quorum、Sync 或 Apply，也未宣称端到端提速。

@@ -586,3 +586,4 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-27 `ca6a5ea` smoke/pprof 仅完成当前 HEAD 绑定和运行健康检查；采样扰动与 loopback 范围保留，正式性能、跨机、掉电和生产切换仍 OPEN。
 
 2026-11-27 `1b296bf` smoke/pprof 及 HashiCorp netns normal/race 已重绑；这只关闭本次源码变更的回归范围，正式性能、跨机、掉电、native/WAL migration 和生产切换仍 OPEN。
+2026-11-27 Raft append response 只在 commit 不变时复用同调用入口的 CommitTerm lookup；commit 推进和完整性边界保留。未形成正式性能 A/B，生产 HashiCorp 默认切换、native/WAL migration、跨机/掉电、在线 RAID 仍 OPEN。
