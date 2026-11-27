@@ -308,3 +308,4 @@ rollout proof 现在先解析并绑定版本化 Meta/Auth fence envelope 与 nat
 ## 2026-11-28 当前 HashiCorp target rehearsal
 
 `b9e5a74` 的 `TestHashiCorpTargetStateMaterializeRestartFailoverRollback` 在 disk4 隔离根 normal/race 通过（1.181s/2.239s）：三成员 mTLS target materialize、重启/选主、leader SIGKILL、高任期替代、post-run inventory 与 rollback quarantine 均通过。该证据只覆盖同宿主 target-state lifecycle；copy-only materializer 未生成 weighted→HashiCorp WAL/native conversion，跨目录原子切换、operator drain/fence、跨物理机、掉电和默认 engine switch 仍 OPEN。详见 [current rehearsal](authority-hashicorp-target-rehearsal-current-b9e5a74.md)。
+2026-11-28 当前 HEAD `b461404` 的 weighted/HashiCorp veth/netns 门禁重新通过：weighted normal/race 21.663/30.408s、HashiCorp Authority normal/race 1.462/2.355s；disk4 二进制 SHA 和清理结果已记录。证据仅同宿主 Linux，不覆盖跨物理机、掉电、默认 engine 或 native/WAL rollout。见 [当前记录](meta-auth-hashicorp-netns-current-b461404.md)。

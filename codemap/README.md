@@ -508,3 +508,4 @@ expand into cross-host, power-loss, or production rollout qualification. See
 
 2026-11-27 current `9161252` target-state lifecycle rehearsal normal/race passed (1.222s/2.286s) with three mTLS members and rollback quarantine; see [current rehearsal](../docs/authority-hashicorp-target-rehearsal-current-9161252.md).
 2026-11-28 当前 `b9e5a74` weighted/HashiCorp normal/race netns 门禁重新绑定：weighted 22.874/36.336s、HashiCorp Authority 1.306/2.300s，disk4 纯 Go/race ELF SHA 已记录；证据仅同宿主 Linux，不覆盖跨机、掉电或默认 engine switch。见 [current gate](../docs/meta-auth-hashicorp-netns-current-b9e5a74.md)。
+2026-11-28 当前 map 绑定 `b461404` 的 weighted/HashiCorp netns 门禁；它描述同宿主真实 veth/进程与 disk4 隔离证据，不升级跨机、掉电或默认 engine rollout。详见 `docs/meta-auth-hashicorp-netns-current-b461404.md`。

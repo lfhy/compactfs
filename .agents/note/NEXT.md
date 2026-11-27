@@ -671,3 +671,4 @@ stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为
 2026-11-28 先完成 rollout managed-path guard 的 full test/vet/pure build/race 和独立 commit；随后继续受限 Authority/Raft profile 与 HashiCorp offline migration/operator drain/fence 审查。不得把本机 path hardening 或同宿主 netns/target rehearsal 扩大为跨机、掉电或默认 engine 切换资格。
 2026-11-28 完成 entry-hash benchmark fixture 修复后，继续用 disk4 隔离 profile；当前单节点诊断显示 weighted/HashiCorp Transact 约 357µs/op，HashiCorp View 约 91.6µs/op（VerifyLeader+ReadBarrier 线性化门禁，不能删除）。不把该诊断外推为网络/多节点性能资格。
 2026-11-28 完成 server target-state map path guard 的 cmd/server normal/race、root full/vet/pure build 和独立 commit；随后继续 HashiCorp operator rollout/WAL-native conversion 的真实边界审查，不把本机输入保护当跨机或掉电资格。
+2026-11-28 `b461404` netns evidence 已重新绑定并待 docs-only commit；下一步继续 production HashiCorp rollout 的 drain/fence、WAL/native migration 和 rollback 边界，不把同宿主门禁扩大为跨机/掉电资格。
