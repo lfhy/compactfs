@@ -246,3 +246,4 @@ Fence 前后 `direct.lookup` 必须仍返回原已发布完整 ref；原 handle 
 2026-11-26 代际 guard 的证据和限制见 [Meta Files generation](../../docs/meta-files-generation-20261126.md)：新进入请求与 direct mapping prepare 绑定同一服务，不能据此宣称 generic/HTTP/background 或脏 owner 退役已闭合。
 
 2026-11-27 `meta_weighted_network_netns_linux_test.go` 复用 `productNetNS` 和真实 product subprocess，显式 `COMPACTFS_META_WEIGHTED_NETNS=1` 才运行；Data 仍在宿主 gateway 地址，Meta veth down 是实际同宿主隔离。测试覆盖 weighted majority/loss/re-election/rejoin，不宣称跨物理机或掉电。
+2026-11-28 `loadHashiCorpTargetStateDirectories` now rejects final and existing ancestor symlinks before the bounded stable-FD read; the Linux regression rejects a canonical map under a redirected parent. This is local operator-input hardening and preserves map JSON, engine, transfer, fencing, cross-host and power-loss boundaries. See [`docs/server-migration-target-state-path-guards-20261128.md`](../../docs/server-migration-target-state-path-guards-20261128.md).

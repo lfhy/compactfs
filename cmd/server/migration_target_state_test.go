@@ -75,3 +75,22 @@ func TestLoadHashiCorpTargetStateDirectoriesRejectsFinalSymlink(t *testing.T) {
 		t.Fatal("final symlink was accepted")
 	}
 }
+
+func TestLoadHashiCorpTargetStateDirectoriesRejectsAncestorSymlink(t *testing.T) {
+	root := t.TempDir()
+	outside := filepath.Join(root, "outside")
+	if err := os.MkdirAll(outside, 0700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(outside, "dirs.json")
+	if err := os.WriteFile(target, []byte(`{"target-a":"/srv/target-a"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "redirect")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Skipf("symlink unsupported: %v", err)
+	}
+	if _, err := loadHashiCorpTargetStateDirectories(filepath.Join(link, "dirs.json")); err == nil {
+		t.Fatal("ancestor symlink was accepted")
+	}
+}
