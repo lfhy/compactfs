@@ -1,3 +1,5 @@
+2026-11-27 HashiCorp fresh `Last==0` startup 现在在 `MkdirAll(<authority>/hashicorp)` 前拒绝 final/ancestor symlink，新增 outside-tree 负控；authority normal/race、root full test、vet、纯 Go build 已通过，待提交独立修复。该步只关闭本机路径重定向，不提供跨机、掉电、native/WAL 或默认 engine 切换资格。
+
 2026-11-27 native migration path guard 已实现：Plan 在 manifest/source lock/open 前拒绝 manifest/source ancestor symlink；Execute/Validate 另拒绝 source/destination lexical overlap、destination ancestor symlink；Rollback 拒绝双向 overlap 和 quarantine ancestor symlink。cluster normal/race、root full test、vet、纯 Go build 已通过，待提交独立修复。该步仍不提供 native/WAL、operator fence、跨机或掉电证据。
 
 2026-11-27 clean `8d619a6` HashiCorp Meta/Auth product netns/veth normal/race 重绑通过：Meta 19.377s/25.318s、Auth 5.371s/7.160s，均使用真实 race product ELF；覆盖多数派、少数派拒写、替代选主和重启追赶。仅同宿主 Linux，不是跨机/掉电/native-WAL migration/默认 engine 切换。见 `docs/meta-auth-hashicorp-netns-current-8d619a6.md`。

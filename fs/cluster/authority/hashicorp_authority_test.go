@@ -308,6 +308,32 @@ func TestHashiCorpStartRejectsFreshConsensusForExistingAuthorityHistory(t *testi
 	}
 }
 
+func TestHashiCorpStartRejectsFreshStateSymlink(t *testing.T) {
+	root := t.TempDir()
+	directory := filepath.Join(root, "authority")
+	a, err := Open(hashicorpMarkerConfig(t, directory))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	outside := filepath.Join(root, "outside")
+	if err := os.Mkdir(outside, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stateDir := filepath.Join(directory, hashicorpStateDirName)
+	if err := os.Symlink(outside, stateDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.StartHashiCorpRaft(context.Background(), func(context.Context, Status) error { return nil }); err == nil {
+		t.Fatal("fresh HashiCorp state symlink was accepted")
+	}
+	if entries, err := os.ReadDir(outside); err != nil {
+		t.Fatal(err)
+	} else if len(entries) != 0 {
+		t.Fatalf("fresh state was created through symlink: %v", entries)
+	}
+}
+
 func TestHashiCorpNativeReconcileRebuildsFreshDomainsAndPendingTail(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "authority")
 	first, err := Open(hashicorpMarkerConfig(t, directory))

@@ -1,3 +1,5 @@
+2026-11-27 `StartHashiCorpRaft` 在 fresh `Last==0` 路径的 `MkdirAll(<authority>/hashicorp)` 前逐级 `Lstat`，拒绝最终目录或任一父级 symlink，避免空 Authority 启动把 identity/raft/snapshot 写到外部树；既有 marker、migration、FSM、TLS 与确认边界不变。见[Fresh state path guard](../../../docs/authority-hashicorp-fresh-state-path-guard-20261127.md)。
+
 2026-11-27 离线 Authority migration executor 增加 source/destination/quarantine 的 lexical overlap 与逐级 `Lstat` ancestor symlink guard；在 lock、`MkdirAll`、copy 或 rename 前拒绝 nested source、symlink parent/final path，覆盖 Execute/Validate/Rollback。source marker ownership、外部 fence/switch 和 migration manifest 语义不变。见[路径 guard](../../../docs/authority-migration-path-guards-20261127.md)。
 
 2026-11-27 HashiCorp 启动时的 FSM snapshot Restore 错误会把本次 Authority 标记为 process-local startup poison；关闭失败的单次 Node 后，同一 Authority 不得重试并重新回放可能部分恢复的 native 状态，必须重新 Open。失败路径还关闭尚未启动 activationLoop 的 done，避免并发 Close 永久等待。该门禁只覆盖本机启动生命周期，不能外推跨机、掉电或生产迁移。

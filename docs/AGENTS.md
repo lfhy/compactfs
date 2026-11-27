@@ -1,3 +1,5 @@
+2026-11-27 [HashiCorp fresh state path guard](authority-hashicorp-fresh-state-path-guard-20261127.md)在 `StartHashiCorpRaft` 的空 Authority `MkdirAll` 前拒绝 state final/ancestor symlink，防止启动文件落到外部树；不改变 engine、FSM、TLS、migration 或确认边界。
+
 2026-11-27 [Native migration path guards](native-migration-path-guards-20261127.md)在 Plan/Execute/Validate/Rollback 前拒绝 source/destination/quarantine 的 lexical overlap 和 ancestor symlink；检查先于 source lock/open，保持 manifest、fsync/rename 与外部 fence 边界不变。
 
 2026-11-27 [Authority migration path guards](authority-migration-path-guards-20261127.md)在离线 Execute/Validate/Rollback 前拒绝 source/destination/quarantine overlap 与 ancestor symlink，避免 parent redirect 或 nested staging 改写 source；不改变 marker ownership、外部 fence/switch 或迁移格式。

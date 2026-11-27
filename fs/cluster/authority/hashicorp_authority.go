@@ -162,7 +162,11 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 	if err := a.reconcileHashiCorpNativeState(ctx); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Join(a.cfg.Directory, hashicorpStateDirName), 0o700); err != nil {
+	stateDir := filepath.Join(a.cfg.Directory, hashicorpStateDirName)
+	if err := rejectAuthorityMigrationPathSymlinks(stateDir); err != nil {
+		return fmt.Errorf("inspect HashiCorp state path: %w", err)
+	}
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		return fmt.Errorf("create HashiCorp state directory: %w", err)
 	}
 	hooks, err := a.RaftFSMHooks()
@@ -197,7 +201,7 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 		}
 		return err
 	}
-	node, err := hashicorpraft.Open(a.cfg.Hashicorp.options(a.cfg, filepath.Join(a.cfg.Directory, hashicorpStateDirName)))
+	node, err := hashicorpraft.Open(a.cfg.Hashicorp.options(a.cfg, stateDir))
 	if err != nil {
 		cancel()
 		return fmt.Errorf("open HashiCorp Raft: %w", err)

@@ -1,3 +1,5 @@
+2026-11-27 HashiCorp fresh-state path guard 已提交：`StartHashiCorpRaft` 在空 Authority 创建 `<authority>/hashicorp` 前逐级 `Lstat` 拒绝 final/ancestor symlink，避免 identity/raft/snapshot 外泄；不改变引擎 marker、FSM、migration、TLS 或确认边界。见 [`docs/authority-hashicorp-fresh-state-path-guard-20261127.md`](../docs/authority-hashicorp-fresh-state-path-guard-20261127.md)。
+
 2026-11-27 native migration path guards 已提交：`cmd/cluster/native_migration.go` 在 source lock/open、destination staging/rename、offline bundle validation 与 quarantine rollback 前检查 source/destination lexical overlap 和逐级 ancestor symlink；source/destination/quarantine/manifest 的外部 parent redirect fail closed。该能力只绑定本机路径，不改变卷/manifest 格式或 operator fence/native-WAL/跨机/掉电边界。见 [`docs/native-migration-path-guards-20261127.md`](../docs/native-migration-path-guards-20261127.md)。
 
 2026-11-27 当前 `8d619a6` HashiCorp Meta/Auth product netns/veth normal/race 已重绑（19.377/25.318s、5.371/7.160s）；三 Meta/三 Data 与三 Auth 的多数派/少数派/替代选主/追赶证据仍限同宿主 Linux。见 [current gate](../docs/meta-auth-hashicorp-netns-current-8d619a6.md)。
