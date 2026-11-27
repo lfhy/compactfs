@@ -548,6 +548,33 @@ func (r *Node) persistStateLocked(entries []Entry, truncate uint64, hard weighte
 		after()
 	}
 	r.state = hard
+	// The normal append paths write a contiguous suffix, so the supplied tail
+	// is the durable log tail. Avoid opening a second read transaction and
+	// decoding that same entry after every append. Hard-state-only writes still
+	// perform the verified readback below: it is also the fail-closed check for
+	// a damaged existing WAL tail. A truncate with no replacement entries is
+	// another case where the deleted tail cannot be derived from the arguments.
+	if len(entries) > 0 {
+		expected := r.last + 1
+		if truncate > 0 {
+			expected = truncate
+		}
+		derivable := expected > 0
+		for _, entry := range entries {
+			if entry.Index != expected || (r.snapshot.LastIncludedIndex > 0 && entry.Index <= r.snapshot.LastIncludedIndex) {
+				derivable = false
+				break
+			}
+			expected++
+		}
+		if derivable {
+			tail := entries[len(entries)-1]
+			r.last, r.lastTerm = tail.Index, tail.Term
+			return nil
+		}
+		// Keep the old durable-tail verification for callers that do not append
+		// the exact contiguous suffix expected by the replication paths.
+	}
 	err = r.db.View(func(tx *bolt.Tx) error {
 		r.last, r.lastTerm = r.snapshot.LastIncludedIndex, r.snapshot.LastIncludedTerm
 		k, v := tx.Bucket(weightedLogBucket).Cursor().Last()

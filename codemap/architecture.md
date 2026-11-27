@@ -564,3 +564,4 @@ Target proof validation reuses the canonical Authority source cut returned by bu
 # 2026-11-26 rollout command environment binding
 
 External rollout argv now get a filtered inherited environment plus one current value for each coordinator-owned `CPFS_MIGRATION_*` key. This prevents stale parent process values from shadowing durable phase/identity state and does not alter distributed fencing semantics.
+2026-11-27 weighted Raft WAL 持久化在同步 Update 成功后，对可证明的连续追加 suffix 直接从已写 entry 尾项更新 `last/lastTerm`，避免重复 bbolt View/JSON 解码；hard-state、非连续/快照边界/无替换截断保留原尾项读回和损坏 fail-closed 检查。协议、WAL 格式、quorum、Apply 与确认边界不变，性能报告仅作诊断定位，未授予端到端资格。

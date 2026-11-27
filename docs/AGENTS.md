@@ -1,3 +1,5 @@
+2026-11-27 [Raft WAL 尾项发布优化](raft-persist-tail-fastpath-20261127.md)仅对可证明连续 suffix 省去同步 Update 后重复 View/JSON 尾读；hard-state、非连续、snapshot 边界与无替换截断保留原读回和 fail-closed 检查，不改变确认边界，也未宣称端到端提速。
+
 2026-11-27 [faf8138 HashiCorp netns current gate](meta-auth-hashicorp-netns-current-faf8138.md)在配置门禁提交后重新通过 Auth/Meta normal 与 race；证据仍只限同宿主 Linux，默认 weighted、migration rollout、跨机和掉电边界不变。
 
 2026-11-27 [HashiCorp static voter configuration gate](hashicorp-consensus-membership-gate-20261127.md)在 cluster config.Validate 阶段拒绝零/不等权、零 priority、额外 pin、成员 ID 集合不一致及本地 Advertise 不匹配；HashiCorp Raft 地址仍与 HTTP endpoint 独立。该步只修复启动前 fail-closed 配置，不改变卷格式、wire、默认 weighted、迁移或性能资格。
