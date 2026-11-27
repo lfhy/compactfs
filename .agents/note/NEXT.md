@@ -625,3 +625,4 @@ stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为
 2026-11-27 weighted netns gate 已有真实 normal 通过；若跑 race 必须显式使用 CGO=1 race product binary/harness，不能把纯 Go product + race harness 写成 race 产品证据。HashiCorp production switch/native migration/operator fence 仍优先。
 2026-11-27 当前 HEAD HashiCorp Meta/Auth netns normal 已重绑；下一步仍是 production HashiCorp engine identity/open/snapshot/member wiring 与 native/WAL migration executor/rollback，不能把 same-host gate 当生产切换。
 2026-11-27 target rehearsal 已绑定当前 HEAD；下一步仍需真正 weighted→HashiCorp WAL/native conversion 或明确保持 2+ 成员 migration fail-closed，并把 external Meta/Auth drain/fence 接入 operator-shaped rollout。不能把 copy-only rehearsal 当生产切换。
+下一步优先审查 HashiCorp target rollout 的 operator drain/fence/start/confirm/rollback 与 native/WAL 转换边界；startup poison 仅关闭本进程失败重试，不能把 copy-only rehearsal 升格为生产切换。继续保持跨物理机、掉电、正式 old/current 性能、在线 RAID/EC 和全局 dirty owner 门禁为 OPEN。

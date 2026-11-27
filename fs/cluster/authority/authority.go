@@ -48,7 +48,12 @@ type Authority struct {
 	closed         bool
 	raft           *authorityRaft
 	hashicorp      *authorityHashiCorpRaft
-	raftApplyMu    sync.Mutex
+	// hashicorpPoison records a startup restore/apply failure after the
+	// HashiCorp node has been closed.  Retrying in the same Authority process
+	// could replay a partially restored native state, so callers must reopen
+	// after this durable-runtime boundary has failed.
+	hashicorpPoison error
+	raftApplyMu     sync.Mutex
 	// Package-private scheduling boundaries; production leaves both nil.
 	afterTransactStatus     func(Status)
 	afterJournalTxBeforeRAM func()

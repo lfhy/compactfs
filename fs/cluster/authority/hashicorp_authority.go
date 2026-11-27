@@ -138,6 +138,7 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 	defer a.release()
 	a.mu.RLock()
 	existing := a.hashicorp
+	startupPoison := a.hashicorpPoison
 	closed := a.closed
 	a.mu.RUnlock()
 	if closed {
@@ -145,6 +146,9 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 	}
 	if existing != nil {
 		return errors.New("HashiCorp Raft already started")
+	}
+	if startupPoison != nil {
+		return fmt.Errorf("%w: previous HashiCorp startup poisoned Authority: %w", ErrNotReady, startupPoison)
 	}
 	if a.raft != nil {
 		return errors.New("authority already runs a consensus runtime")
@@ -203,10 +207,30 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 	a.hashicorp = r
 	a.mu.Unlock()
 	r.replaying.Store(true)
-	if err = node.Start(life, hooks); err != nil {
+	err = node.Start(life, hooks)
+	if poison := r.poisoned(); poison != nil {
+		if err == nil {
+			err = fmt.Errorf("startup FSM restore poisoned Authority: %w", poison)
+		} else {
+			err = errors.Join(err, poison)
+		}
+	}
+	if err != nil {
 		r.replaying.Store(false)
+		if poison := r.poisoned(); poison != nil {
+			a.mu.Lock()
+			if a.hashicorpPoison == nil {
+				a.hashicorpPoison = poison
+			}
+			a.mu.Unlock()
+		}
 		cancel()
 		_ = node.Close()
+		// activationLoop owns done after a successful Start.  On this
+		// pre-activation failure no loop was launched, so close it here so a
+		// concurrent Authority.Close cannot wait forever for a lifecycle that
+		// will never run.
+		close(r.done)
 		a.mu.Lock()
 		if a.hashicorp == r {
 			a.hashicorp = nil

@@ -12,17 +12,70 @@ import (
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"math/big"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/hashicorp/raft"
 	"github.com/lfhy/compactfs/utils/hashicorpraft"
 )
+
+type hashicorpStartupPoisonDomain struct {
+	mu           sync.Mutex
+	applied      uint64
+	failRestore  bool
+	restoreCalls int
+	restores     int
+}
+
+func (d *hashicorpStartupPoisonDomain) apply(_ context.Context, sequence uint64, _ []byte) error {
+	d.mu.Lock()
+	if sequence > d.applied {
+		d.applied = sequence
+	}
+	d.mu.Unlock()
+	return nil
+}
+
+func (d *hashicorpStartupPoisonDomain) watermark(context.Context) (uint64, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.applied, nil
+}
+
+func (d *hashicorpStartupPoisonDomain) participant() SnapshotParticipant {
+	return SnapshotParticipant{
+		Capture: func(_ context.Context, cut SnapshotDomain) ([]byte, error) {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			if cut.Applied != d.applied {
+				return nil, fmt.Errorf("snapshot cut=%d domain=%d", cut.Applied, d.applied)
+			}
+			return []byte("startup-poison-domain"), nil
+		},
+		Restore: func(_ context.Context, image SnapshotDomain) error {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			d.restoreCalls++
+			if d.failRestore {
+				return errHashicorpStartupRestore
+			}
+			if string(image.Payload) != "startup-poison-domain" {
+				return errors.New("unexpected startup-poison snapshot")
+			}
+			d.applied, d.restores = image.Applied, d.restores+1
+			return nil
+		},
+	}
+}
+
+var errHashicorpStartupRestore = errors.New("deliberate HashiCorp startup restore failure")
 
 func hashicorpTestTransport(t *testing.T, id string) *hashicorpraft.SecureTransport {
 	t.Helper()
@@ -327,5 +380,117 @@ func TestHashiCorpNativeReconcileRebuildsFreshDomainsAndPendingTail(t *testing.T
 	misaligned.DomainApplied["alpha"] = 2
 	if reopened.hashiCorpNativeWatermarksAligned(context.Background(), misaligned, map[string]uint64{"alpha": 2, "beta": 2}) {
 		t.Fatal("fast path accepted a committed head with a stale domain watermark")
+	}
+}
+
+func TestHashiCorpStartupRestorePoisonRejectsRetry(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "authority")
+	cfg := hashicorpMarkerConfig(t, directory)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := listener.Addr().String()
+	if err = listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Role = Leader
+	cfg.Hashicorp.Bind, cfg.Hashicorp.Advertise, cfg.Hashicorp.Members[0].Address = address, address, address
+	cfg.Hashicorp.Heartbeat, cfg.Hashicorp.Election, cfg.Hashicorp.LeaderLease = 100*time.Millisecond, 100*time.Millisecond, 50*time.Millisecond
+	first, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	domain := &hashicorpStartupPoisonDomain{}
+	if err = first.Register("domain", domain.apply); err != nil {
+		t.Fatal(err)
+	}
+	if err = first.RegisterWatermark("domain", domain.watermark); err != nil {
+		t.Fatal(err)
+	}
+	if err = first.RegisterSnapshotParticipant("domain", domain.participant()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err = first.StartHashiCorpRaft(ctx, func(context.Context, Status) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	for !first.Status().Active {
+		select {
+		case <-ctx.Done():
+			_ = first.Close()
+			t.Fatalf("activate first HashiCorp runtime: %v", ctx.Err())
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	if _, err = first.Transact(ctx, "domain", func(context.Context, uint64) ([]byte, error) { return []byte("value"), nil }); err != nil {
+		_ = first.Close()
+		t.Fatal(err)
+	}
+	status := first.Status()
+	if status.Last != 1 || domain.applied != 1 {
+		_ = first.Close()
+		t.Fatalf("unexpected first Authority status=%+v domain=%d", status, domain.applied)
+	}
+	if err = first.CreateHashiCorpSnapshot(ctx); err != nil {
+		_ = first.Close()
+		t.Fatal(err)
+	}
+	if snapshots, readErr := os.ReadDir(filepath.Join(directory, hashicorpStateDirName, "snapshots")); readErr != nil || len(snapshots) == 0 {
+		_ = first.Close()
+		t.Fatalf("snapshot was not persisted: entries=%d err=%v", len(snapshots), readErr)
+	}
+	if _, err = first.Transact(ctx, "domain", func(context.Context, uint64) ([]byte, error) { return []byte("tail"), nil }); err != nil {
+		_ = first.Close()
+		t.Fatal(err)
+	}
+	status = first.Status()
+	if err = first.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	failing := &hashicorpStartupPoisonDomain{applied: status.Last, failRestore: true}
+	if err = reopened.Register("domain", failing.apply); err != nil {
+		t.Fatal(err)
+	}
+	if err = reopened.RegisterWatermark("domain", failing.watermark); err != nil {
+		t.Fatal(err)
+	}
+	if err = reopened.RegisterSnapshotParticipant("domain", failing.participant()); err != nil {
+		t.Fatal(err)
+	}
+	startErr := reopened.StartHashiCorpRaft(ctx, func(context.Context, Status) error { return nil })
+	if !errors.Is(startErr, errHashicorpStartupRestore) {
+		t.Fatalf("startup restore error=%v, want deliberate restore failure", startErr)
+	}
+	failing.mu.Lock()
+	restoreCalls := failing.restoreCalls
+	restores := failing.restores
+	failing.mu.Unlock()
+	if restoreCalls != 1 {
+		t.Fatalf("startup restore callback calls=%d, want 1", restoreCalls)
+	}
+	if restores != 0 {
+		t.Fatalf("failed restore unexpectedly advanced domain: restores=%d", restores)
+	}
+	retryErr := reopened.StartHashiCorpRaft(ctx, func(context.Context, Status) error { return nil })
+	if !errors.Is(retryErr, ErrNotReady) || !errors.Is(retryErr, errHashicorpStartupRestore) {
+		t.Fatalf("retry error=%v, want ErrNotReady and startup poison", retryErr)
+	}
+	failing.mu.Lock()
+	restoreCalls = failing.restoreCalls
+	restores = failing.restores
+	failing.mu.Unlock()
+	if restoreCalls != 1 {
+		t.Fatalf("poisoned retry reran restore: calls=%d", restoreCalls)
+	}
+	if restores != 0 {
+		t.Fatalf("poisoned retry reran restore: restores=%d", restores)
 	}
 }

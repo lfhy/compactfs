@@ -476,3 +476,4 @@ expand into cross-host, power-loss, or production rollout qualification. See
 # 2026-11-26 rollout command environment binding
 
 `MigrationRollout` filters inherited coordinator-owned `CPFS_MIGRATION_*` entries before appending the current durable environment, giving child commands one authoritative value per key. See [environment binding](../docs/migration-rollout-environment-binding-20261126.md).
+2026-11-27 HashiCorp startup Restore failure is retained as Authority process-local poison; retry is rejected and pre-activation failure closes its lifecycle channel. See [startup restore poison](../docs/hashicorp-startup-poison-20261127.md).

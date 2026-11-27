@@ -1,3 +1,5 @@
+2026-11-27 HashiCorp 启动时的 FSM snapshot Restore 错误会把本次 Authority 标记为 process-local startup poison；关闭失败的单次 Node 后，同一 Authority 不得重试并重新回放可能部分恢复的 native 状态，必须重新 Open。失败路径还关闭尚未启动 activationLoop 的 done，避免并发 Close 永久等待。该门禁只覆盖本机启动生命周期，不能外推跨机、掉电或生产迁移。
+
 2026-11-27 direct.prepare 同 RPC 读证明候选筛选未采纳：主树保持原 fresh Gate/fresh RF3 与1384/e5a，私有候选仅留disk4；局部轮数变化不作吞吐、事务或生产API结论。见报告 `docs/direct-prepare-read-proof-screen-20261127.md`。
 
 2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](../../../docs/writerlease-acquire-cohort-screen-20261127.md)。
