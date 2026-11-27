@@ -1,3 +1,5 @@
+2026-11-27 验收措辞澄清：709218d历史百万级与dcdfbae历史旧/新PASS保持各自原范围；OPEN仅指尚未绑定当前HEAD的复验及原未闭合项，不撤销历史证据，不为本次短screen重授资格。 见[范围澄清](../docs/writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](../docs/writerlease-acquire-cohort-screen-20261127.md)。
 
 2026-11-27 weighted显式batch primitive已实现，existing Entry/whole group Append→默认同步Tx→有序Apply；Authority/三种export生产链仍single，无新CLI/格式或吞吐资格。 见[实现](../docs/weighted-durable-batch-20261127.md)。

@@ -46,12 +46,12 @@ files 在 enqueue 前已持原 pending/MaxPlans、mutation pin、cleanup permit�
 | c1 | 109.958 | 109.321 | −0.579312% | −0.930692% |
 | c8 | 135.265 | 135.966 | +0.518242% | +0.462795% |
 
-c8虽3/3配对正向，仍未达到原≥5%必要门槛；c1回退在≤3%内不能补偿该失败。screen为 **NOT_MET**，root决定 **NOT_ADOPTED**。原screen自身只计算必要筛选、不自动作采纳决定，其原字段保持不变。原1M与正式性能资格不能由本次共享宿主、保留缓存/用户负载的三对短诊断重授。
+c8虽3/3配对正向，仍未达到原≥5%必要门槛；c1回退在≤3%内不能补偿该失败。screen为 **NOT_MET**，root决定 **NOT_ADOPTED**。原screen自身只计算必要筛选、不自动作采纳决定，其原字段保持不变。历史709218d百万测试和dcdfbae旧/新对比资格保持各自已验证的范围；本次共享宿主三对短诊断不能将它们升级为当前HEAD资格。
 
 一次只读36DB核账（18 application+18 Raft）显示：每个 application Tx.ID=8399，journal1..4999连续，namespace2533/placement865/writer-lease1601；Lease为800条原v1 acquire、800 release、1 fence。每个Raft保留1..5000、commit5000、1 noop，其余4999项与application逐条完整字段匹配。每case最低Raft Tx.ID在base/candidate均为5007，其他副本因角色/选举/hard-state等约9993..10003。该整轮证据含setup、读回、delete，不能推导timed fsync次数、实际Acquire cohort>1或整轮事务减少；v1事件本来没有组标记，不能拿release形状代替Acquire组计数，也不跨副本累加为唯一命令。
 
 最终封存已出：15 direct refs，不递归膨胀求和；raw证据未改，Go窗口释放。48个owned server退出、48个声明端口无监听，无owned group/mount残留，36DB无FD/mmap泄露。AB封存时main为clean987、1384输入/e5a7ddf…；1392输入/233a254…候选仅留隔离目录。base ELF为66ca82b6…、candidate ELF为5fdf48fd…（与产品pure一致）。
 
-引用小清单（直接路径、bytes、SHA-256）及实际结果见 [writerlease-acquire-cohort-screen-20261127.json](writerlease-acquire-cohort-screen-20261127.json)；分层指南、地图、交接笔记、验收/环境和最终报告在同一步文档提交维护。本步只提交文档拒绝记录；本报告不把候选接口描述为已合入，也不把下一只读选点审查描述为已实现优化。原1M、正式旧/新、完整rollout、全局验收未闭合项、RAID/EC组合、跨物理机与真实掉电继续 **OPEN**。
+引用小清单（直接路径、bytes、SHA-256）及实际结果见 [writerlease-acquire-cohort-screen-20261127.json](writerlease-acquire-cohort-screen-20261127.json)；分层指南、地图、交接笔记、验收/环境和最终报告在同一步文档提交维护。本步只提交文档拒绝记录；本报告不把候选接口描述为已合入，也不把下一只读选点审查描述为已实现优化。待补的是绑定当前HEAD的百万级与正式旧/新资格，以及完整rollout、全局验收未闭合项、RAID/EC组合、跨物理机与真实掉电；历史已通过项不重判为OPEN。历史范围见[百万级资格](multiwriter-cap1m-709218d-qualification.md)、[拓扑补审](multiwriter-cap1m-topology-erratum-20261126.md)与[旧/新资格](old-singlewriter-dcdfbae-qualification-20261126.md)。
 
 主树文档提交前已复核 gofmt、四受影响包测试、全量测试、vet 与纯 Go build，全部 exit0；使用有效 Go 测试缓存，1384 个 Go/module 输入仍为 e5a7ddf…，结果原件由 JSON 绑定，测试命令时长不作为性能数据。

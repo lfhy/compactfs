@@ -1,3 +1,5 @@
+2026-11-27 验收措辞澄清：709218d历史百万级与dcdfbae历史旧/新PASS保持各自原范围；OPEN仅指尚未绑定当前HEAD的复验及原未闭合项，不撤销历史证据，不为本次短screen重授资格。 见[范围澄清](writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](writerlease-acquire-cohort-screen-20261127.md)。
 
 2026-11-27 weighted durable batch区分真实3命令1 Tx/两负控、ordered Apply prefix与业务原子性；原single Authority产品门禁不升级为新API生产接线/吞吐/物理资格，原FAIL及schema差异保留。 见[实现](weighted-durable-batch-20261127.md)。

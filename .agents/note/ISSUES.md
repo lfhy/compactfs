@@ -1,3 +1,5 @@
+2026-11-27 验收措辞澄清：709218d历史百万级与dcdfbae历史旧/新PASS保持各自原范围；OPEN仅指尚未绑定当前HEAD的复验及原未闭合项，不撤销历史证据，不为本次短screen重授资格。 见[范围澄清](../../docs/writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 A候选正确性/产品/首审PASS不关闭性能差距：c8+0.518242%<5%，实际36DB未证多Acquire cohort或整轮事务减少。主树未引入新Authority/Acquire接口；通用groupcommit、正式新HEAD旧新/百万、rollout/全局退役/在线RAID/跨机掉电继续OPEN。 见[筛选](../../docs/writerlease-acquire-cohort-screen-20261127.md)。
 
 2026-11-27 B只关闭显式Raft多opaque-command一次本机同步Tx原语；当前文件生产写未使用新batch，性能差距仍OPEN。Authority planner/跨域fencing/StageBatch及真正生产资格、rollout/全局代际/在线RAID/跨机掉电均未闭合。 见[实现](../../docs/weighted-durable-batch-20261127.md)。

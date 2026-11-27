@@ -303,6 +303,14 @@
   ],
   "evidence_root": "/srv/compactfs-xfs/disk4/cpfs-authority-lease-cohort-20261127.vp59mdue",
   "format": "compactfs-writerlease-acquire-cohort-screen-report-v1",
+  "historical_qualification_scope": {
+    "current_HEAD_requalified_by_this_screen": false,
+    "historical_PASS_retained": true,
+    "historical_cap1m": "docs/multiwriter-cap1m-709218d-qualification.md",
+    "historical_cap1m_topology_erratum": "docs/multiwriter-cap1m-topology-erratum-20261126.md",
+    "historical_old_current": "docs/old-singlewriter-dcdfbae-qualification-20261126.md",
+    "raw_evidence_modified": false
+  },
   "independent_review": {
     "no_independent_review_Go_execution": true,
     "v1": {
@@ -455,8 +463,8 @@
     }
   ],
   "remaining_OPEN": [
-    "\u539f1M current-HEAD\u5b8c\u6574\u9a8c\u6536",
-    "\u6b63\u5f0f\u65e7/\u65b0\u6027\u80fd\u8d44\u683c\u4e0e\u5dee\u8ddd",
+    "\u7ed1\u5b9a\u5f53\u524dHEAD\u7684\u767e\u4e07\u7ea7\u5b8c\u6574\u8d44\u683c\uff08\u5386\u53f2709218d PASS\u4fdd\u6301\u539f\u8303\u56f4\uff09",
+    "\u7ed1\u5b9a\u5f53\u524dHEAD\u7684\u6b63\u5f0f\u65e7/\u65b0\u6027\u80fd\u8d44\u683c\u4e0e\u5dee\u8ddd\uff08\u5386\u53f2dcdfbae PASS\u4fdd\u6301\u539f\u8303\u56f4\uff09",
     "\u5b8c\u6574\u751f\u4ea7rollout",
     "\u5168\u5c40\u9a8c\u6536\u95e8\u7981\u672a\u95ed\u5408\u9879\uff08\u533a\u522b\u4e8e\u672c\u6b21root correctness PASS\uff09",
     "RAID/EC\u4e0e\u591aWriter\u6b63\u5f0f\u7ec4\u5408\u8d44\u683c",
