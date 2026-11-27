@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp Transact 流程为 gate→VerifyLeader→单次 Node.Status 快照→Authority 投影→prepare→expected-term proposal；View 为 gate→VerifyLeader→ReadBarrier→复用同一快照→Apply lock 下 fresh Authority.Status。投影快照只减少本地状态读，不能替代最终 leadership/cut、Apply 或 native Sync 校验。见[记录](../docs/hashicorp-status-snapshot-reuse-20261128.md)。
+
 2026-11-27 strict CreateFile 流程在 `CreateSizedAdmitted`→replicated quota commit→register 后检查 `DurableReplicatedCommitter`：成功的 replicated Update/native Sync 复用当前 generation 的 durable 标记；后续 WriteAt/属性变更照常使其 dirty，unknown/local/eventual 保持原 markDirty。这个优化不缩短 Authority quorum、Data RF3 或 backend confirmation 边界，disk4 A/B 仅作方向性观察。见 [记录](../docs/core-create-durable-generation-ab-20261127.md)。
 
 2026-11-27 `faf8138` 配置门禁后的 Auth/Meta HashiCorp netns/veth normal/race 重新验证通过；它只绑定同宿主真实进程 quorum/隔离与追赶，不替代跨物理机、掉电或生产 rollout。见[当前门禁](../docs/meta-auth-hashicorp-netns-current-faf8138.md)。

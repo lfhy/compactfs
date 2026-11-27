@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp admission 的 Node.Status 预检重复读已删，VerifyLeader/ReadBarrier 后的快照复用仅减本地状态锁读；完整 authority normal/race 待提交前门禁完成，不能写成默认 weighted 或整体吞吐收益。见[记录](../docs/hashicorp-status-snapshot-reuse-20261128.md)。
+
 2026-11-27 `243277f` 严格 CreateFile durable-generation 优化已提交并通过完整门禁；disk4 A/B 的 `write-c1/c2` 观察值改善但仅一对成功运行，候选首跑 Data 503 原件保留，不写成正式性能资格。见 `../docs/core-create-durable-generation-ab-20261127.md`。
 
 2026-11-27 direct.prepare 同 RPC 读证明候选筛选未采纳：主树保持原 fresh Gate/fresh RF3 与1384/e5a，私有候选仅留disk4；局部轮数变化不作吞吐、事务或生产API结论。见报告 `docs/direct-prepare-read-proof-screen-20261127.md`。

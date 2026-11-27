@@ -71,7 +71,14 @@ func (r *authorityHashiCorpRaft) poisoned() error {
 }
 
 func (r *authorityHashiCorpRaft) decorate(s *Status) {
-	v := r.node.Status()
+	r.decorateStatus(s, r.node.Status())
+}
+
+// decorateStatus projects one already-captured upstream status into the
+// Authority status. Callers that have just completed VerifyLeader/ReadBarrier
+// can reuse that same point-in-time observation; the final proposal or apply
+// check still performs its own fresh leadership validation.
+func (r *authorityHashiCorpRaft) decorateStatus(s *Status, v hashicorpraft.Status) {
 	s.Consensus = string(EngineHashiCorpRaft)
 	s.Role = Follower
 	s.Term, s.LeaderID = v.Term, v.LeaderID
@@ -642,14 +649,6 @@ func (a *Authority) hashicorpTransact(ctx context.Context, domain string, prepar
 	if r.suspended.Load() {
 		return Result{}, fmt.Errorf("%w: HashiCorp Authority is deactivated", ErrNotReady)
 	}
-	v := r.node.Status()
-	if v.State != "Leader" {
-		return Result{}, fmt.Errorf("%w: HashiCorp node state is %s", ErrNotLeader, v.State)
-	}
-	if v.Term == 0 {
-		return Result{}, ErrNotLeader
-	}
-	term := v.Term
 	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 	defer stop()
 	// VerifyLeader is the quorum round for write admission.  The activation
@@ -660,11 +659,12 @@ func (a *Authority) hashicorpTransact(ctx context.Context, domain string, prepar
 		return Result{}, mapHashicorpLeadershipError(err)
 	}
 	now := r.node.Status()
-	if now.State != "Leader" || now.Term != term || !now.Ready {
+	if now.State != "Leader" || now.Term == 0 || !now.Ready {
 		return Result{}, fmt.Errorf("%w: leadership changed during verification", ErrNotLeader)
 	}
+	term := now.Term
 	s := a.transactStatus()
-	r.decorate(&s)
+	r.decorateStatus(&s, now)
 	if !bootstrap && (!s.Active || s.Term != term) {
 		return Result{}, fmt.Errorf("%w: leader is not activated for term %d", ErrNotReady, term)
 	}
@@ -753,7 +753,7 @@ func (a *Authority) hashicorpView(ctx context.Context, fn func(Status) error) er
 		return fmt.Errorf("%w: leadership changed during read barrier", ErrNotLeader)
 	}
 	admission := a.transactStatus()
-	r.decorate(&admission)
+	r.decorateStatus(&admission, now)
 	if !admission.Active {
 		return ErrNotLeader
 	}

@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp status snapshot reuse 已通过 authority normal/race，提交后继续完整 root gate；默认 weighted 的主要成本仍是 bbolt/fsync、RPC JSON 和串行 durable command，不能把 Hashi 局部读优化写成整体提速。继续受限 group commit 评估并保留 quorum/Apply/native Sync/RF3。
+
 2026-11-27 `243277f` 的 strict Create durable-generation 已完成并有真实 disk4 smoke A/B；下一步继续 profile Authority/Raft durable 串行与受限 group commit，必须保留 quorum/Apply/native Sync/Data RF3 确认边界。A/B 只有一对成功样本，不作为正式性能资格。
 
 2026-11-27 `5264885` weighted/HashiCorp product netns normal/race 已重绑并待提交为 docs-only evidence；之后回到当前 HEAD 细粒度性能 profile 与受限 group commit 评估，保留 Sync/quorum/RF3 确认边界。

@@ -34,6 +34,22 @@ type hashicorpStartupPoisonDomain struct {
 	restores     int
 }
 
+func TestHashiCorpDecorateStatusUsesCapturedRaftStatus(t *testing.T) {
+	r := &authorityHashiCorpRaft{}
+	r.activeTerm.Store(7)
+	got := Status{Epoch: 3, Incarnation: "generation-a"}
+	r.decorateStatus(&got, hashicorpraft.Status{
+		State: "Leader", LeaderID: "authority-1", Leader: "127.0.0.1:23001",
+		Term: 7, Started: true, Ready: true, NodeID: "authority-1",
+	})
+	if got.Consensus != string(EngineHashiCorpRaft) || got.Role != Leader || !got.Ready || !got.Active {
+		t.Fatalf("decorateStatus projected %+v, want active leader", got)
+	}
+	if got.Term != 7 || got.LeaderID != "authority-1" || !got.VotingReady || got.Epoch != 3 || got.Incarnation != "generation-a" {
+		t.Fatalf("decorateStatus lost captured/base fields: %+v", got)
+	}
+}
+
 func (d *hashicorpStartupPoisonDomain) apply(_ context.Context, sequence uint64, _ []byte) error {
 	d.mu.Lock()
 	if sequence > d.applied {

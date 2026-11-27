@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp `hashicorpTransact` 直接以 `VerifyLeader` 后的单次 `Node.Status` 检查 leader/term/Ready，并由 `decorateStatus` 复用刚完成 `VerifyLeader`/`ReadBarrier` 的快照；删除验证前只作预检的重复状态读。proposal expected-term、Authority gate、Apply、native Sync、最终状态复核和错误边界不变。见[状态快照复用](../../../docs/hashicorp-status-snapshot-reuse-20261128.md)。
+
 2026-11-27 `Authority.Close` 先取得既有 gate、标记 closed，再停止 weighted/HashiCorp runtime 并关闭 bbolt；修复 Start 在 Node.Open→runtime publish 窗口与 Close 交错导致 DB 已关但 Raft 仍活的竞态。测试放大该窗口并检查 Node Closed；不新增锁、线/卷格式或确认边界。见[Close/Start gate ordering](../../../docs/authority-close-start-gate-20261127.md)。
 
 2026-11-27 `StartHashiCorpRaft` 在 fresh `Last==0` 路径的 `MkdirAll(<authority>/hashicorp)` 前逐级 `Lstat`，拒绝最终目录或任一父级 symlink，避免空 Authority 启动把 identity/raft/snapshot 写到外部树；既有 marker、migration、FSM、TLS 与确认边界不变。见[Fresh state path guard](../../../docs/authority-hashicorp-fresh-state-path-guard-20261127.md)。

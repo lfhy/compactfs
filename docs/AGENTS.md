@@ -1,3 +1,5 @@
+2026-11-28 [HashiCorp leader status snapshot reuse](hashicorp-status-snapshot-reuse-20261128.md)删除 `VerifyLeader` 前只作预检的重复 Node.Status，并复用 VerifyLeader/ReadBarrier 后的快照做 Authority 投影；proposal expected-term、Apply、native Sync 和最终复核保持。仅本地状态读优化，不改变默认 weighted 或性能资格。
+
 2026-11-27 [Create durable generation A/B](core-create-durable-generation-ab-20261127.md)绑定 `fb7a43e`→`243277f` 的 disk4 smoke：严格创建后的 write c1/c2 墙钟观察 -4.84%/-4.04%，但只有一对成功运行，不能授予正式性能资格；候选首跑 503 失败原件保留。确认边界、Authority quorum、Data RF3 和 native Sync 未改变。
 
 2026-11-27 [Current netns gates at `5264885`](meta-auth-hashicorp-netns-current-5264885.md)重绑 HashiCorp Meta/Auth normal/race（19.748/28.684s、5.204/7.895s）与 weighted Meta（26.857/36.046s），产品 ELF SHA 已记录；仅同宿主 disk4 veth/netns，不替代跨机、掉电或默认 engine 切换。

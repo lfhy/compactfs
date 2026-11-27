@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp write/read admission 在 `VerifyLeader`/`ReadBarrier` 完成后复用同一 upstream status snapshot，避免仅用于预检的额外 `Node.Status` 锁读；`ProposeInTerm` expected term、FSM/native durability 和最终 `Authority.Status` 复核仍独立执行。该点不改变默认 weighted 或共识确认边界。见[记录](../docs/hashicorp-status-snapshot-reuse-20261128.md)。
+
 2026-11-27 `CreateFile` 在 `DurableReplicatedCommitter` 明确报告成功 replicated Update/native Sync 时，把新 handle 的当前 generation 直接记为 backend durable；ExternalSnapshot/Sync 因而不会重复元数据 Sync，第一次写入仍使 generation dirty。capability 只在 strict replicated 路径开放，不能替代 quorum、Apply、Data RF3 或 native Sync。见 [A/B](../docs/core-create-durable-generation-ab-20261127.md)。
 
 2026-11-27 `faf8138` 后 Auth/Meta HashiCorp netns/veth normal/race 重新通过；配置门禁未破坏有效三成员启动。证据仍是同宿主网络，不扩大为跨机、掉电或默认生产切换。见[当前门禁](../docs/meta-auth-hashicorp-netns-current-faf8138.md)。
