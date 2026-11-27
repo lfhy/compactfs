@@ -1074,3 +1074,4 @@ Coordinator-owned `CPFS_MIGRATION_*` values are now de-duplicated against inheri
 2026-11-27 core create durable generation 只复用严格复制引擎成功 Update 已完成的 native Sync；普通/未知引擎与后续写入仍保留原 barrier，未把局部单测当作端到端提速资格。见[记录](core-create-durable-generation-20261127.md)。
 2026-11-28 [Weighted Raft apply range prefetch](raft-apply-range-prefetch-20261128.md) 将 committed replay 的 raw WAL 按现有 batch 上限一次读取，再逐条校验与 Apply；仅减少 bbolt read transaction，不改变 quorum/Sync/Apply/WAL/snapshot 边界，也没有端到端性能资格。
 2026-11-28 [Authority migration destination lock](authority-migration-destination-lock-20261128.md) 为已存在 destination 的 Execute 校验补上 engine flock；只防本机 ownership-check 竞态，不替代 offline drain/fence、跨机或掉电证据。
+2026-11-28 [Current weighted/HashiCorp netns gates at `b9e5a74`](meta-auth-hashicorp-netns-current-b9e5a74.md) 重新绑定当前 source：weighted 22.874/36.336s、HashiCorp 1.306/2.300s，四次 PASS 且资源清理为空；范围仍限同宿主 Linux，不替代跨机、掉电、默认 engine 或 migration rollout。

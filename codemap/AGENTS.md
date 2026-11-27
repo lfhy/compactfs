@@ -103,3 +103,4 @@
 验证：本地链接存在、受维护目录均有 AGENTS、包名与 `GOWORK=off go list ./...` 一致、命令与配置来自源码，执行 `git diff --check`。
 
 2026-11-27 architecture/flows now bind Raft append response/previous-term reuse, one-View replication range reads, HashiCorp marker preflight, and weighted Meta veth/netns majority-loss gates to their current commits; all performance and network claims remain scoped diagnostics or same-host evidence.
+2026-11-28 `b9e5a74` 的 weighted/HashiCorp netns normal/race 门禁重新绑定到当前产品与 disk4 证据；地图只记录同宿主 Linux 多数派/追赶，默认 engine、跨机、掉电和 migration rollout 仍 OPEN。见 `../docs/meta-auth-hashicorp-netns-current-b9e5a74.md`。

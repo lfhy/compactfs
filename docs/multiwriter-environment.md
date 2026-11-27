@@ -174,3 +174,4 @@ python3 scripts/verify-gateway-cluster.py --binary "$WORK/compactfs-base" \
 
 复现建议：按系统包管理器准备 Go（不低于 go.mod）、Git、Python 3.11+、fuse3、fio 和 iproute；没有物理测试节点时使用本地独立 PID/TCP/磁盘目录。没有可隔离的 netns 时，用只绑定自有端口的 TCP 故障代理。每次使用新的工作目录与生成的短期测试身份；先等待 runner 回收其 FUSE 挂载和子进程。保留原始日志后只处理对应 owner 标记目录，勿复用生产数据目录或更改宿主路由。部署与正式恢复见[加权集群部署](weighted-deployment.md)。
 2026-11-27 Create durable-generation A/B 使用 disk4 隔离目录、CGO0/GOWORKoff 和显式缓存，绑定 clean `fb7a43e`/`243277f`、真实三 Meta/三 RF3 Data loopback smoke；报告与二进制 SHA 见 [A/B 记录](core-create-durable-generation-ab-20261127.md)。这是同宿主诊断，不是跨机、掉电或正式性能资格。
+2026-11-28 当前 `b9e5a74` weighted/HashiCorp netns/veth 门禁在 disk4 重新实测：weighted normal/race 22.874/36.336s，HashiCorp Authority normal/race 1.306/2.300s，纯 Go/race ELF SHA 与命令见 [当前记录](meta-auth-hashicorp-netns-current-b9e5a74.md)。仅同宿主 Linux，不覆盖跨物理机、掉电、默认 engine 或 native/WAL rollout。
