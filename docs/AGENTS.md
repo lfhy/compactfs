@@ -1,3 +1,5 @@
+2026-11-28 [HashiCorp PeerNodeID contract blocker](hashicorp-peer-node-id-contract-20261128.md) records the unresolved shared production `PeerNodeID` versus unique target-manifest identity contract. No executor or identity rewrite is claimed; a versioned mapping/manifest rule and compatibility tests are required before multi-member migration.
+
 2026-11-28 [Raft duplicate-ACK advance gate](raft-duplicate-ack-advance-gate-20261128.md) skips repeated commit-tail scans only when accepted peer `match` and `VotingReady` are unchanged; quorum, current-term, WAL/checksum, Sync, Apply and confirmation boundaries remain unchanged, with no end-to-end throughput qualification.
 
 2026-11-28 [HashiCorp empty-target rollback intent](migration-rollout-empty-target-intent-20261128.md) binds transfer-start and rollback-origin provenance in durable rollout state; all-missing materialized/ambiguous targets now fail closed while a proven pre-transfer source target remains a no-op. Rollout state is version 2 with version-1 read/next-write migration; service fence, native/WAL, cross-host and power-loss boundaries remain unchanged.

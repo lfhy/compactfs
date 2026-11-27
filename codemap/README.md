@@ -1,3 +1,10 @@
+2026-11-28 HashiCorp production migration has an explicit identity blocker:
+`cmd/cluster` emits shared `PeerNodeID=raft:<GroupID>`, while target
+manifest/inventory validation requires exact unique per-member IDs. A versioned
+mapping or manifest contract is required before an offline multi-member
+executor. See
+[`docs/hashicorp-peer-node-id-contract-20261128.md`](../docs/hashicorp-peer-node-id-contract-20261128.md).
+
 2026-11-28 `utils/raft` skips duplicate-ACK `advanceCommitLocked` calls when a
 peer's quorum input is unchanged; changed `match`/`VotingReady` follows the
 existing commit validation path. See

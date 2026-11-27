@@ -1,6 +1,8 @@
-2026-11-28 先验证并提交 duplicate-ACK advance gate；之后继续 HashiCorp engine open/snapshot/FSM/member wiring 与 migration executor，保留 quorum/Sync/Apply/RF3。
+2026-11-28 下一步先为 HashiCorp PeerNodeID 建立版本化 per-member mapping/manifest 兼容契约与只读 preflight，再实现离线 WAL/native executor；当前 shared identity 与唯一 manifest 不可直接拼接，不能宣称生产切换完成。
 
-2026-11-28 rollout state v2 对 v1 的读取/下次写迁移与兼容回归已通过并待独立提交；之后继续 Authority/Raft durable 串行热点和 HashiCorp engine open/snapshot/FSM/migration executor，不扩大同宿主证据为跨机/掉电资格。
+2026-11-28 duplicate-ACK advance gate 已提交；下一步先为 HashiCorp PeerNodeID 建立版本化 per-member mapping/manifest 兼容契约与只读 preflight，再实现离线 WAL/native executor，保留 quorum/Sync/Apply/RF3。
+
+2026-11-28 rollout state v2 对 v1 的读取/下次写迁移与兼容回归已提交；之后继续 HashiCorp PeerNodeID 契约、离线 WAL/native executor 和 Authority/Raft durable 串行热点，不扩大同宿主证据为跨机/掉电资格。
 
 2026-11-28 `commitDirect` single-object fast path 已独立提交；继续 profile Authority/Raft durable 串行和 HashiCorp operator rollout，不减少 quorum/Sync/Apply/RF3。
 

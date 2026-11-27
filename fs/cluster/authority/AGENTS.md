@@ -2,6 +2,8 @@
 
 2026-11-27 `Authority.Close` 先取得既有 gate、标记 closed，再停止 weighted/HashiCorp runtime 并关闭 bbolt；修复 Start 在 Node.Open→runtime publish 窗口与 Close 交错导致 DB 已关但 Raft 仍活的竞态。测试放大该窗口并检查 Node Closed；不新增锁、线/卷格式或确认边界。见[Close/Start gate ordering](../../../docs/authority-close-start-gate-20261127.md)。
 
+2026-11-28 HashiCorp production migration remains blocked by an identity contract: command assembly currently uses shared `PeerNodeID=raft:<GroupID>`, while target manifests and materialized inventories require unique per-member values and exact restart matching. No WAL conversion or identity rewrite is implemented; a versioned mapping/manifest rule and compatibility tests are required before a multi-member executor can be enabled. See [`docs/hashicorp-peer-node-id-contract-20261128.md`](../../../docs/hashicorp-peer-node-id-contract-20261128.md).
+
 2026-11-27 `StartHashiCorpRaft` 在 fresh `Last==0` 路径的 `MkdirAll(<authority>/hashicorp)` 前逐级 `Lstat`，拒绝最终目录或任一父级 symlink，避免空 Authority 启动把 identity/raft/snapshot 写到外部树；既有 marker、migration、FSM、TLS 与确认边界不变。见[Fresh state path guard](../../../docs/authority-hashicorp-fresh-state-path-guard-20261127.md)。
 
 2026-11-27 离线 Authority migration executor 增加 source/destination/quarantine 的 lexical overlap 与逐级 `Lstat` ancestor symlink guard；在 lock、`MkdirAll`、copy 或 rename 前拒绝 nested source、symlink parent/final path，覆盖 Execute/Validate/Rollback。source marker ownership、外部 fence/switch 和 migration manifest 语义不变。见[路径 guard](../../../docs/authority-migration-path-guards-20261127.md)。
