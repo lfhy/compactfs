@@ -540,21 +540,34 @@ func (r *Node) replicatePeer(target string, term uint64) {
 		limit := r.cfg.MaxBatchBytes
 		bytes := 0
 		var sentPending *pendingProposal
-		for index := next; index <= r.replicationLastLocked() && len(q.Entries) < r.cfg.MaxBatchEntries; index++ {
-			var e Entry
-			var err error
-			if index > r.last {
-				p := r.pending
-				if len(p.batch) == 0 {
-					e = p.entry
-					if len(q.Entries) > 0 && len(e.Data) > limit-bytes {
-						break
-					}
+		replicationLast := r.replicationLastLocked()
+		durableLast := replicationLast
+		if durableLast > r.last {
+			durableLast = r.last
+		}
+		if next <= durableLast {
+			entries, err := r.entriesRangeLocked(next, durableLast, r.cfg.MaxBatchEntries, limit-bytes)
+			if err != nil {
+				r.failLocked(err)
+				r.mu.Unlock()
+				return
+			}
+			for _, entry := range entries {
+				q.Entries = append(q.Entries, entry)
+				bytes += len(entry.Data)
+			}
+			next += uint64(len(entries))
+		}
+		if next > r.last && next <= replicationLast && len(q.Entries) < r.cfg.MaxBatchEntries {
+			p := r.pending
+			if len(p.batch) == 0 {
+				e := p.entry
+				if len(q.Entries) == 0 || len(e.Data) <= limit-bytes {
 					e.Data = append([]byte(nil), e.Data...)
 					q.Entries = append(q.Entries, e)
 					sentPending = p
-					break
 				}
+			} else {
 				entries := p.entries()
 				pendingBytes := 0
 				for _, item := range entries {
@@ -563,28 +576,14 @@ func (r *Node) replicatePeer(target string, term uint64) {
 				// A pending group is sent only as a complete range. Catch up
 				// the durable prefix first if this request cannot fit it all.
 				// A single oversized entry retains its existing exception.
-				if len(q.Entries) > 0 && (len(q.Entries)+len(entries) > r.cfg.MaxBatchEntries || pendingBytes > limit-bytes) {
-					break
+				if len(q.Entries) == 0 || (len(q.Entries)+len(entries) <= r.cfg.MaxBatchEntries && pendingBytes <= limit-bytes) {
+					for _, item := range entries {
+						item.Data = append([]byte(nil), item.Data...)
+						q.Entries = append(q.Entries, item)
+					}
+					sentPending = p
 				}
-				for _, item := range entries {
-					item.Data = append([]byte(nil), item.Data...)
-					q.Entries = append(q.Entries, item)
-				}
-				sentPending = p
-				break
-			} else {
-				e, err = r.entryLocked(index)
 			}
-			if err != nil {
-				r.failLocked(err)
-				r.mu.Unlock()
-				return
-			}
-			if len(q.Entries) > 0 && bytes+len(e.Data) > limit {
-				break
-			}
-			q.Entries = append(q.Entries, e)
-			bytes += len(e.Data)
 		}
 		// Call borrows its request and may retain or modify its buffers. Keep
 		// the exact sent range independent of that borrowed request.

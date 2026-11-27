@@ -497,6 +497,55 @@ func (r *Node) entryOptionalLocked(i uint64) (Entry, bool, error) {
 	return e, found, err
 }
 
+// entriesRangeLocked reads and validates a contiguous durable range in one
+// bbolt read transaction. It stops before an entry that would exceed the
+// caller's byte budget, except that the first entry is admitted to preserve
+// the single-oversized-entry behavior of the replication path.
+func (r *Node) entriesRangeLocked(first, last uint64, maxEntries, maxBytes int) ([]Entry, error) {
+	if first == 0 || first > last || maxEntries <= 0 {
+		return nil, nil
+	}
+	entries := make([]Entry, 0, maxEntries)
+	used := 0
+	err := r.db.View(func(tx *bolt.Tx) error {
+		b := tx.Bucket(weightedLogBucket)
+		for index := first; index <= last && len(entries) < maxEntries; index++ {
+			raw := b.Get(weightedKey(index))
+			if raw == nil {
+				return fmt.Errorf("missing weighted raft index %d", index)
+			}
+			var entry Entry
+			if cached, ok := r.entryCache.lookup(index, raw); ok {
+				entry = cached
+			} else {
+				if err := json.Unmarshal(raw, &entry); err != nil {
+					return err
+				}
+				if entry.Index != index {
+					return ErrSequence
+				}
+				if err := r.validateEntry(entry); err != nil {
+					return err
+				}
+				r.entryCache.remember(index, raw, entry)
+			}
+			if len(entries) > 0 && used+len(entry.Data) > maxBytes {
+				break
+			}
+			entries = append(entries, entry)
+			used += len(entry.Data)
+			if index == ^uint64(0) {
+				break
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return entries, nil
+}
+
 func (r *Node) persistLocked(entries []Entry, truncate uint64) error {
 	return r.persistStateLocked(entries, truncate, r.state, nil, nil)
 }

@@ -887,3 +887,4 @@ inode replacement 回归通过。identity JSON/WAL 语义不变，仍不构成�
 2026-11-27 weighted Raft Handle append response 已修复重复 CommitTerm WAL lookup：commit 不变复用入口 lookup 结果，commit 推进仍完整重读；新增前缀/不变 commit 回归，未宣称端到端提速。见 `docs/raft-response-committerm-reuse-20261127.md`。
 2026-11-27 append previous-term lookup 在 `PrevLogIndex == Commit` 时复用入口成功结果；错误仍二次读取并触发 fail-closed。新增损坏 committed entry 回归，未宣称端到端提速。见 `docs/raft-append-prev-term-reuse-20261127.md`。
 2026-11-27 HashiCorp `ValidateOptions` 已接入 Authority marker 前预检：ResolveTCPAddr、static member/TLS、identity、snapshot limit、upstream raft config；bad bind 与 500µs CommitTimeout 不再先写 marker。normal/race authority 与 adapter 通过，默认 engine/迁移/跨机边界不变。见 `docs/hashicorp-option-validation-20261127.md`。
+2026-11-27 replication batch durable range 已从逐 entry bbolt View 改为单 View 读取/校验，保留 entry cache、checksum、MaxBatchBytes/Entries、pending group 与首项超大语义；Raft normal/race 通过，未宣称端到端吞吐收益。见 `docs/raft-replication-range-read-20261127.md`。

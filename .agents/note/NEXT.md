@@ -621,3 +621,4 @@ stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为
 2026-11-27 response CommitTerm reuse 后先跑全量门禁与同 HEAD smoke；不要把局部重复读减少推成整体收益。当前真正成本仍是 RPC JSON/socket、bbolt Sync、Authority/FSM 与完整 rollout/native migration。
 2026-11-27 同一 append 的 `PrevLogIndex == Commit` 重复 WAL lookup 已缩小；仅成功 lookup 复用，损坏回归通过后再跑全量门禁。继续把批量 replication WAL 读取视为较大风险项，不直接改。
 2026-11-27 HashiCorp 参数预检已提交前验证；下一步仍需真实三节点 Authority engine/leader SIGKILL 后 migration executor 与 rollback 演练。不要把纯配置预检当作默认 engine 切换或跨机证据。
+2026-11-27 replication range read 后需完成全量门禁和同 HEAD smoke；若观察到收益也只能绑定同矩阵诊断，不能替代 old/current 正式 A/B。批量读事务已优化，下一优先仍是 HashiCorp migration/native WAL 与多数派 netns。

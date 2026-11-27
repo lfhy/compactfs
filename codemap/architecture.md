@@ -568,3 +568,4 @@ External rollout argv now get a filtered inherited environment plus one current 
 2026-11-27 weighted Raft Append response 在 commit cut 未变化时复用入口 `termAtLocked` lookup 的 CommitTerm，cut 推进仍走 termAt/entry 校验；仅省重复读，不改变协议、quorum、Sync、Apply 或 WAL。
 2026-11-27 weighted Raft Append 在 `PrevLogIndex == state.Commit` 且入口 CommitTerm lookup 成功时复用 previous term；lookup 失败仍二次校验，避免掩盖 WAL 损坏。
 2026-11-27 HashiCorp Authority 配置在 engine marker 前调用 adapter 的 side-effect-free `ValidateOptions`，校验 TCP 地址、静态成员/TLS、identity digest、snapshot 限制和 upstream `raft.ValidateConfig`；非法配置不产生 Authority/engine marker。
+2026-11-27 weighted Raft leader replication batch 将 durable suffix 的逐 entry bbolt View 合并为一次 `entriesRangeLocked` read transaction；每项仍做 raw/cache、JSON、index、checksum 校验，pending/WAL/quorum/Sync 语义不变。
