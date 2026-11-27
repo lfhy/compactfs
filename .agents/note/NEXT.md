@@ -697,3 +697,4 @@ stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为
 2026-11-28 HashiCorp Meta product netns 证据已绑定 `05914a4`；weighted product gate、跨物理机/掉电、WAL/native executor 与默认 engine 仍分别 OPEN。
 2026-11-28 weighted product netns 证据已绑定 `43d8d3b`；跨物理机/掉电、正式旧新性能、HashiCorp 默认切换与 WAL/native executor 仍 OPEN。
 2026-11-28 Stabilize the eventual snapshot ACK-loss regression before further Authority work; do not treat the old full-suite `commit=0` timing failure as a protocol result. After this independent commit, continue HashiCorp default-switch/WAL conversion and formal old/current qualification blockers.
+2026-11-28 PostCommit proof status-read optimization is the next independent gate; after it passes, continue the HashiCorp PeerNodeID versioned contract and offline WAL/native executor. Do not count the local lock-read reduction as closing the 24.5x end-to-end gap.

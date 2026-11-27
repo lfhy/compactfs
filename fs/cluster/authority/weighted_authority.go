@@ -27,7 +27,10 @@ type authorityRaft struct {
 }
 
 func (r *authorityRaft) decorate(s *Status) {
-	v := r.engine.Status()
+	r.decorateStatus(s, r.engine.Status())
+}
+
+func (r *authorityRaft) decorateStatus(s *Status, v raft.Status) {
 	s.Role = Follower
 	s.Term, s.LeaderID = v.Term, v.LeaderID
 	s.VotingReady = v.VotingReady

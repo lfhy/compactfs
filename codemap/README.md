@@ -589,3 +589,4 @@ expand into cross-host, power-loss, or production rollout qualification. See
 2026-11-28 当前 map 绑定 `b461404` 的 weighted/HashiCorp netns 门禁；它描述同宿主真实 veth/进程与 disk4 隔离证据，不升级跨机、掉电或默认 engine rollout。详见 `docs/meta-auth-hashicorp-netns-current-b461404.md`。
 2026-11-28 当前 map 绑定 `48a04af` HashiCorp target-state lifecycle rehearsal；它记录 disk4 同宿主 materialize/restart/failover/rollback，不升级 native/WAL、跨机、掉电或默认 engine 证据。
 2026-11-28 [Eventual snapshot lost-commit regression stability](../docs/eventual-snapshot-commit-test-stability-20261128.md) synchronizes the test on durable install before simulating a lost commit ACK; it changes no sender/receiver protocol or durability boundary.
+2026-11-28 [PostCommit proof status snapshot reuse](../docs/postcommit-proof-status-snapshot-20261128.md) captures weighted Raft status once for proof mint/consume while retaining complete cut validation and fallback ViewBarrier; no protocol or durability boundary changes.

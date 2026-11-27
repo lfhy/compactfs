@@ -104,7 +104,9 @@ func (a *Authority) viewAfterCommitLocked(ctx context.Context, proof *postCommit
 	if err := ctx.Err(); err != nil {
 		return true, err
 	}
-	s, v := a.Status(), r.engine.Status()
+	s, _ := a.snapshotState()
+	v := r.engine.Status()
+	r.decorateStatus(&s, v)
 	if !s.Active {
 		return true, ErrNotLeader
 	}
@@ -130,7 +132,9 @@ func (a *Authority) newPostCommitProof(ctx context.Context, r *authorityRaft, en
 	if ctx.Err() != nil || a.migrationFenced() {
 		return nil
 	}
-	s, v := a.Status(), r.engine.Status()
+	s, _ := a.snapshotState()
+	v := r.engine.Status()
+	r.decorateStatus(&s, v)
 	if !stablePostCommitCut(s, v) || s.Term != proposal.Term || proposal.Role != "leader" || !proposal.Ready ||
 		proposal.Index != v.Last || proposal.Applied != proposal.Index ||
 		s.Last != entry.Sequence || s.HeadHash != entry.Hash || s.Epoch != entry.Epoch ||
