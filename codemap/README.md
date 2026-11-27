@@ -24,6 +24,12 @@ removing a duplicate status lock read while preserving the callback's fresh
 term/leader check and dispatch-backlog semantics. See
 [`docs/hashicorp-view-status-lock-20261128.md`](../docs/hashicorp-view-status-lock-20261128.md).
 
+2026-11-28 The real Authority veth/netns gate now explicitly observes the
+isolated old leader becoming inactive and rejects a mutation through its local
+control path before replacement election and catch-up. This is stronger
+same-host evidence only; it does not qualify cross-host or power-loss behavior.
+See [`docs/hashicorp-authority-netns-old-leader-assertion-20261128.md`](../docs/hashicorp-authority-netns-old-leader-assertion-20261128.md).
+
 2026-11-28 `utils/raft` skips duplicate-ACK `advanceCommitLocked` calls when a
 peer's quorum input is unchanged; changed `match`/`VotingReady` follows the
 existing commit validation path. See

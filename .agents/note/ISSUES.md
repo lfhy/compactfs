@@ -666,3 +666,4 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-28 `48a04af` target-state lifecycle normal/race 通过但未关闭 operator drain/fence、native/WAL conversion、跨物理机、掉电、默认 HashiCorp switch 或在线 RAID/EC。
 2026-11-28 HashiCorp target manifest 现在会在 runtime 启动前校验当前 cluster/group/generation/epoch、静态成员地址和本地身份，shared `PeerNodeID=raft:<GroupID>` 与 unique target PeerNodeID 的冲突会更早失败。该步未解决版本化身份契约、WAL/native conversion、默认 engine、跨物理机或掉电资格。
 2026-11-28 HashiCorp ViewBarrier 局部状态读重复已移除并通过 authority 普通/race；该步只降低本机状态锁/快照开销，Authority 串行 durable command、group commit、跨机/掉电和正式 old/current 性能差距仍 OPEN。
+2026-11-28 HashiCorp Authority netns 现在明确验证隔离旧 leader 的 Active=false 与写拒绝；这只补同宿主证据，跨物理机网络、掉电、shared-block fencing 和默认 engine 切换仍 OPEN。

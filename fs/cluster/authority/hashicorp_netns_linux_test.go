@@ -122,7 +122,15 @@ func TestAuthorityHashiCorpNetNSMajorityIsolation(t *testing.T) {
 
 	// Isolate the old leader and let the remaining two voters elect a new one.
 	leaderIndex := authorityHCNetNSIndex(specs, leaderID)
+	oldLeader := processes[leaderID]
 	harness.setBlocked(leaderIndex, true)
+	waitAuthorityHCNetNSInactive(t, oldLeader, 15*time.Second)
+	stale := mustAuthorityHCCall(t, oldLeader, authorityHCRequest{
+		ID: 104, Op: "transact", Domain: "namespace", Payload: `{"key":"netns:isolated-old-leader","value":"must-not-commit"}`,
+	})
+	if stale.Result != nil || stale.Error == "" || (!stale.NotLeader && !stale.NotReady && !stale.Indeterminate) {
+		t.Fatalf("isolated old leader acknowledged mutation: %+v", stale)
+	}
 	remaining := map[string]*authorityHCProcess{}
 	for id, process := range processes {
 		if id != leaderID {
@@ -137,6 +145,20 @@ func TestAuthorityHashiCorpNetNSMajorityIsolation(t *testing.T) {
 	if recovered := mustAuthorityHCStatus(t, processes[leaderID]); recovered.Status.Last != 3 {
 		t.Fatalf("isolated old leader did not catch up: %+v", recovered.Status)
 	}
+}
+
+func waitAuthorityHCNetNSInactive(t *testing.T, process *authorityHCProcess, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		response, err := process.call(authorityHCRequest{ID: int(time.Now().UnixNano() & 0x7fffffff), Op: "status"})
+		if err == nil && !response.Status.Active {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	status := mustAuthorityHCStatus(t, process)
+	t.Fatalf("isolated old leader remained active: %+v", status.Status)
 }
 
 func commitAuthorityHCNetNSTransact(t *testing.T, process *authorityHCProcess, id int, sequence uint64, payload string) {
