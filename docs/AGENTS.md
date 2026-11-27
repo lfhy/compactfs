@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp SecureTransport 证书 pin 唯一性修复记录：本地 leaf fingerprint 也必须参与静态成员重复检测；测试与安全边界见[证书 pin 唯一性](hashicorp-transport-cert-pin-uniqueness-20261128.md)。
+
 2026-11-28 [Current weighted/HashiCorp netns gates at `c347b72`](meta-auth-hashicorp-netns-current-c347b72.md)重新绑定纯 Go/race 产品：weighted 21.784/30.613s，HashiCorp 1.451/2.607s，四次均 PASS 且 netns/process 清理为空；范围限同宿主 Linux，不替代跨机、掉电或默认 engine 切换。
 
 2026-11-28 [Current smoke after external pre-drain fix](core-create-durable-generation-current-smoke-20261128.md)绑定 clean `fc29951` 的 disk4 三 Meta/三 RF3 smoke：`write-c1/c2` 99.430/121.689 ops/s，全部 stage 0 failure；仅回归和方向性观察，不授正式性能资格。

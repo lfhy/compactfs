@@ -1,3 +1,5 @@
+HashiCorp `SecureTransport.Validate` 将本地叶证书 fingerprint 与全部静态 voter pin 一起做唯一性检查；任何成员复用本地证书都会 fail closed，避免证书持有者冒充另一 NodeID。该修复不改变 TLS hello、quorum、WAL 或线格式。
+
 2026-11-27 post-commit proof只是一项本地内存能力，无新依赖、wire、卷版本、CLI/TOML或持久状态；不缓存leader lease。只以同高层操作先前成功proposal为线性化基础，完整cut比较不能单独证明远端无leader。root1368递归Go/module与产品一致，AB生产718输入/实际ELF一致；源码最多9→8读quorum不代表每op命中或吞吐收益。见[实测](../docs/postcommit-quorum-proof-20261127.md)。
 
 2026-11-26 Hashi Raft v1.8.0的AppliedIndex是派发水位，不能替代native完成。Authority针对已激活同代严格backlog分离生命周期Ready，Node.Ready及业务完整前缀准入保持；129真实barriers/120ms回归与netns证据见[记录](../docs/hashicorp-dispatch-readiness-20261126.md)。

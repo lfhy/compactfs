@@ -84,6 +84,10 @@ func (s SecureTransport) validate(localNodeID string, members []Member) error {
 	}
 	localFingerprint := leafFingerprint(s.Certificate)
 	seen := make(map[string]string, len(s.PeerCertificates))
+	// The local certificate is one of the static member pins too. Keep it in
+	// the duplicate set before scanning remote members; otherwise another
+	// member could reuse the local leaf certificate and pass validation.
+	seen[localFingerprint] = localNodeID
 	for _, member := range members {
 		fingerprint, ok := s.PeerCertificates[member.ID]
 		if !ok {

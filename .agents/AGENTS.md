@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp SecureTransport 证书 pin 唯一性已修复：本地 leaf fingerprint 纳入全成员重复检查，复用本地证书的远端成员配置拒绝；见 `docs/hashicorp-transport-cert-pin-uniqueness-20261128.md`。
+
 2026-11-28 当前 `c347b72` weighted/HashiCorp veth/netns normal/race 四门禁已实测通过并清理为空；仅同宿主 Linux 证据，不能写成跨机、掉电或默认 engine 切换。见[记录](../docs/meta-auth-hashicorp-netns-current-c347b72.md)。
 
 2026-11-28 `fc29951` 的 disk4 smoke 回归成功（write c1/c2 99.430/121.689 ops/s，0 failures），只作同宿主方向性证据；报告和 SHA 见 `../docs/core-create-durable-generation-current-smoke-20261128.md`。

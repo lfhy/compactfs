@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp SecureTransport 证书 pin 修复已实现：`Validate` 之前跳过本地成员的重复指纹检查，现在把本地 leaf fingerprint 先放入 `seen`，复用本地证书的另一 voter 配置 fail closed；新增 normal/race 负控待本步门禁。TLS hello、quorum、WAL 与线格式不变。见 `docs/hashicorp-transport-cert-pin-uniqueness-20261128.md`。
+
 2026-11-28 当前 `c347b72` weighted/HashiCorp veth/netns 门禁已重绑：weighted normal/race 21.784/30.613s，HashiCorp Authority normal/race 1.451/2.607s，四次 PASS，`ip netns list`/owned process 清空。仅同宿主 Linux，见 `../../docs/meta-auth-hashicorp-netns-current-c347b72.md`。
 
 2026-11-28 `fc29951` post-fix disk4 smoke 已成功：三 Meta/三 RF3 loopback、全部 stage 0 failures/errors、CAS/snapshot/cleanup PASS；write c1/c2 99.430/121.689 ops/s。报告/summary/ELF SHA 见 `../../docs/core-create-durable-generation-current-smoke-20261128.md`。仅同宿主方向性回归，不是正式性能资格。

@@ -154,6 +154,14 @@ func TestSecureTransportValidateRejectsIncompleteIdentity(t *testing.T) {
 	if err := valid.Validate("node-1", members); err != nil {
 		t.Fatalf("valid transport: %v", err)
 	}
+	duplicateLocalPin := *valid
+	duplicateLocalPin.PeerCertificates = map[string]string{
+		"node-1": fingerprint,
+		"node-2": fingerprint,
+	}
+	if err := duplicateLocalPin.Validate("node-1", members); !errors.Is(err, ErrTransportIdentity) {
+		t.Fatalf("local certificate reused by another member err=%v, want %v", err, ErrTransportIdentity)
+	}
 	missingPin := *valid
 	missingPin.PeerCertificates = map[string]string{"node-1": fingerprint}
 	if err := missingPin.Validate("node-1", members); !errors.Is(err, ErrTransportIdentity) {

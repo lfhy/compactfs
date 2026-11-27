@@ -1,3 +1,5 @@
+2026-11-28 `SecureTransport.Validate` 现在把本地叶证书指纹加入静态成员重复集合；本地 pin 被另一 voter 复用时 fail closed，避免持有本地证书的连接冒充其他 NodeID。TLS hello、成员/集群绑定、quorum、WAL 与线格式不变。回归见[证书 pin 唯一性](../../docs/hashicorp-transport-cert-pin-uniqueness-20261128.md)。
+
 2026-11-27 `Node.Start` 在打开 `raft.db` 前逐级 `Lstat` `snapshots` final/ancestor，拒绝 symlink redirect，避免 `NewFileSnapshotStoreWithLogger` 把快照写到外部树；identity/bootstrap/snapshot envelope、quorum 与 fsync 边界不变。见[Snapshot path guard](../../docs/hashicorp-raft-snapshot-path-guard-20261127.md)。
 
 2026-11-27 TLS拒绝fixture用必变指纹、已退出进程过滤、目标证书pin与真实Accept后sentinel区分结果；timeout/错误TLS/错误目标不授拒绝PASS，owned listener/连接与acceptloop显式关闭等待。仅测试变化，生产认证/格式/Sync/quorum不变。
