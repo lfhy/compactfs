@@ -28,3 +28,4 @@
 2026-11-28 `utils/raft.applyCommitted` 已加入有界 raw WAL range prefetch：一次 bbolt View 后仍逐条 decode/checksum/Apply，保留 applyMu、snapshot frontier 和 fail-closed 语义；只记录本地读事务优化，未宣称端到端吞吐。见 `../docs/raft-apply-range-prefetch-20261128.md`。
 2026-11-28 Authority migration Execute 已补 destination-existing 路径的 engine flock，修复重复验证绕过本机 ownership-check 的竞态；锁只覆盖检查，不是运行时 fencing。见 `../docs/authority-migration-destination-lock-20261128.md`。
 2026-11-28 当前 `b9e5a74` weighted/HashiCorp veth/netns normal/race 四门禁已重新实测通过并清理为空；weighted 22.874/36.336s，HashiCorp 1.306/2.300s。仅同宿主 Linux，不能写成跨机、掉电、默认 engine 或 migration rollout 证据。见 `../docs/meta-auth-hashicorp-netns-current-b9e5a74.md`。
+2026-11-28 `b9e5a74` HashiCorp target-state rehearsal normal/race 在 disk4 通过（1.181/2.239s），覆盖三成员 materialize、重启/替代选主、inventory 与 rollback quarantine；只属同宿主 lifecycle，WAL/native conversion、operator drain/fence、跨机、掉电和默认 engine 仍 OPEN。见 `../docs/authority-hashicorp-target-rehearsal-current-b9e5a74.md`。

@@ -664,3 +664,4 @@ stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为
 2026-11-28 applyCommitted raw range prefetch 已完成代码与顺序回归，下一步跑 utils/raft race、root full/vet/pure build 后独立提交；随后用当前 HEAD 做受限 A/B/profile，不能把一次 bbolt View 省读事务写成正式吞吐资格。HashiCorp 默认 engine、native/WAL migration/rollback、跨物理机、掉电与在线 RAID/EC 仍 OPEN。
 2026-11-28 destination-existing migration lock 修复后，下一步完成 authority normal/race、root full/vet/pure build 并独立提交；不要把 engine flock 解释为运行时 fencing。HashiCorp 默认切换、native/WAL operator rollout、跨机/掉电和在线 RAID/EC 仍 OPEN。
 2026-11-28 `b9e5a74` 当前 netns gate 已重绑通过；下一步继续 HashiCorp 默认 engine identity/open/snapshot/FSM/member production wiring、native/WAL migration 与 operator drain/fence/rollback，不把同宿主门禁当跨机/掉电资格。
+2026-11-28 current target-state rehearsal 已通过；下一步仍需外部 operator stop/fence/native drain 与完整 rollout/rollback 证据，不能把 copy-only target materialize 写成 WAL migration 或默认 HashiCorp 切换。跨物理机、掉电和在线 RAID/EC 继续 OPEN。

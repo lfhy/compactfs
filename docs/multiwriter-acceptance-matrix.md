@@ -305,3 +305,6 @@ rollout proof 现在先解析并绑定版本化 Meta/Auth fence envelope 与 nat
 
 `9161252` 之后的当前 target-state rehearsal normal/race 通过（1.222s/2.286s）；symlink-ancestor inventory guard 变更后，三成员 mTLS materialize、restart/failover 和 rollback quarantine 仍通过。范围仍仅同宿主 lifecycle，不闭合 WAL/native conversion、跨目录原子、operator drain/fence、跨机、掉电或默认 engine switch。详见 [current rehearsal](authority-hashicorp-target-rehearsal-current-9161252.md)。
 2026-11-28 当前 HEAD `b9e5a74` 的 weighted/HashiCorp normal/race veth/netns 门禁重新通过（22.874/36.336s、1.306/2.300s），四次均清理自有资源；证据只限同宿主 Linux 多数派/替代选主/追赶，不覆盖跨物理机、掉电或默认 engine。见 [当前记录](meta-auth-hashicorp-netns-current-b9e5a74.md)。
+## 2026-11-28 当前 HashiCorp target rehearsal
+
+`b9e5a74` 的 `TestHashiCorpTargetStateMaterializeRestartFailoverRollback` 在 disk4 隔离根 normal/race 通过（1.181s/2.239s）：三成员 mTLS target materialize、重启/选主、leader SIGKILL、高任期替代、post-run inventory 与 rollback quarantine 均通过。该证据只覆盖同宿主 target-state lifecycle；copy-only materializer 未生成 weighted→HashiCorp WAL/native conversion，跨目录原子切换、operator drain/fence、跨物理机、掉电和默认 engine switch 仍 OPEN。详见 [current rehearsal](authority-hashicorp-target-rehearsal-current-b9e5a74.md)。

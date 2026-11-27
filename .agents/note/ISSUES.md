@@ -641,3 +641,4 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-28 weighted committed replay 现在只在一次有界 bbolt View 中复制 raw range，仍逐条 Apply；局部读事务成本下降尚未有当前 HEAD 的端到端 A/B，正式旧/新、百万级、group commit、HashiCorp 默认切换、migration/rollback、跨机/掉电和在线 RAID/EC 继续 OPEN。
 2026-11-28 离线 Authority Execute 已在已存在 destination 校验前取得 destination engine flock，关闭本机 ownership-check 竞态；该锁不覆盖运行时写入，仍需外部停服/排空/fence，跨机/掉电、默认 HashiCorp 切换与在线 RAID/EC 继续 OPEN。
 2026-11-28 `b9e5a74` weighted/HashiCorp 四次真实 netns/veth 门禁通过并清理，但只关闭当前 HEAD 的同宿主多数派/追赶证据；跨物理机网络、物理掉电、shared-block fencing、默认 HashiCorp engine、native/WAL migration、operator rollback 和在线 RAID/EC 仍 OPEN。
+2026-11-28 `b9e5a74` target-state rehearsal normal/race 通过，但只证明同宿主 materialize/restart/failover/quarantine lifecycle；weighted→HashiCorp WAL/native conversion、跨目录原子切换、operator drain/fence、跨机、掉电、默认 engine 与在线 RAID/EC 仍 OPEN。
