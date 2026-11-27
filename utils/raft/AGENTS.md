@@ -1,3 +1,5 @@
+2026-11-27 Acquire生产cohort筛选未过；本包当前仍B显式ProposeBatchInTerm，候选Proof/limits与Authority/Files接线未合入，不能将局部3Acquire单Tx称生产提速。 见[未采纳筛选](../../docs/writerlease-acquire-cohort-screen-20261127.md)。
+
 # raft：通用固定成员加权共识
 
 2026-11-27 `ProposeBatchInTerm` 是显式有界 opaque-command durable batch primitive：调用方提供一组独立命令，按现 `MaxBatchEntries`/`MaxBatchBytes` 总量及 `MaxEntryBytes` 单条硬限校验并 owned clone；无 linger、自动收集或 Authority 接线。仅同 term、VotingReady 且 `last==Commit==applied` 准入，否则零 indices/`ErrNotReady`；旧 API/noop 语义保持。复制仅在剩余 count/bytes 能容纳完整组时附 pending，否则先追 durable prefix；完整组尾 exact member/config/term/MatchIndex 且 VotingReady 的远端 voter ACK 加潜在 self 权重达 quorum 后，一笔默认同步 bbolt Tx 写所有 entry+hard Commit，成功才发布 self/Last/Commit，按原序 Apply 全部完成才返回成功。Apply 是可见的有序 prefix，不是业务事务回滚或跨域 speculative prepare 合同；中间错误 fail closed。原 term 取消先一次持久整组未提交 tail 再放 gate，返回所有非零 indices+ErrIndeterminate；换 term/snapshot/Close/fatal 退休整组，迟到 ACK 不能跨 owner/term；后任按原 Raft 语义可在新 term 覆盖数字 index。WAL/wire/Entry/snapshot 格式保持，未证明生产吞吐改善。

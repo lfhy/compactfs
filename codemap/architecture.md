@@ -1,3 +1,5 @@
+2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](../docs/writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 weighted Node.ProposeBatchInTerm在既有proposal owner内持有bounded owned组，整组exact ACK+潜在self权重够票后同步写entries+hardCommit再publish/apply；Authority未接线，FSM仅有序prefix不提供业务rollback，Hashi原路径保持。 见[实现](../docs/weighted-durable-batch-20261127.md)。
 
 2026-11-27 cleanup候选NOT_ADOPTED，主树没有ReleaseBatchFunc/新wire或格式。现有Entries数组/批存储事务不能代替有界multi-entry owner、虚拟prepare/StageBatch与跨域fencing。 见[筛选](../docs/cleanup-gate-cohort-screen-20261127.md)。

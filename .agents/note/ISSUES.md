@@ -1,3 +1,5 @@
+2026-11-27 A候选正确性/产品/首审PASS不关闭性能差距：c8+0.518242%<5%，实际36DB未证多Acquire cohort或整轮事务减少。主树未引入新Authority/Acquire接口；通用groupcommit、正式新HEAD旧新/百万、rollout/全局退役/在线RAID/跨机掉电继续OPEN。 见[筛选](../../docs/writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 B只关闭显式Raft多opaque-command一次本机同步Tx原语；当前文件生产写未使用新batch，性能差距仍OPEN。Authority planner/跨域fencing/StageBatch及真正生产资格、rollout/全局代际/在线RAID/跨机掉电均未闭合。 见[实现](../../docs/weighted-durable-batch-20261127.md)。
 
 2026-11-27 C正确性/产品/首审PASS不关闭性能差距；实际E2E无多token合批，c8+1.944%低于5%而未采纳。当前正式旧新/百万、通用groupcommit、rollout/全局代际/在线RAID/跨机掉电继续OPEN。 见[筛选](../../docs/cleanup-gate-cohort-screen-20261127.md)。

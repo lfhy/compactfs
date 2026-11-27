@@ -1,3 +1,5 @@
+2026-11-27 A候选NOT_ADOPTED：1392/233a、6prod+5new/663旧test0改完整QA及weighted+Hashi普通/实际race全过；3pairs4800写0fail/156完整sample读/首审1562checks942refs0issues。c1−0.579312%、c8+0.518242%<5%；36DB appTx8399/seq1..4999，Raftseq1..5000/最低Tx5007两侧相同，无实测cohort或整轮Tx减少。主树Go仍1384/e5a，候选从未合入。 见[筛选](../../docs/writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 B显式weighted batch原语完成，3prod+2newtests，旧661tests0改；1384 canonical e5a/721prod+module/663tests，真实3命令Tx+1，逐条Tx+3与partial-tail错误commit负控均FAIL后恢复。最终raft normal/race、根全量/vet/build及weighted+Hashi普通/实际race全过，生产Authority仍single、无整体提速声明。 见[实现](../../docs/weighted-durable-batch-20261127.md)。
 
 2026-11-27 C未采纳：3pairs×400×c1/c8，−1.625077%/+1.943801%<原5%；4800写0fail、156抽样读、首审1561checks941refs0issues，完整root/真实weighted+Hashi普通及实际race全过。18DB均800singleton/0multi、Tx8399。候选1383dba/3prod+2newtests留disk4；主树1381c14未集成候选。 见[筛选](../../docs/cleanup-gate-cohort-screen-20261127.md)。

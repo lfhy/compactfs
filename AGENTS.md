@@ -1,3 +1,5 @@
+2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](docs/writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 新增weighted Node.ProposeBatchInTerm显式有界opaque组，whole-tail exact durable ACK+本机同步Tx后发布、成功等有序Apply；3命令Tx.ID+1、逐条/partial ACK负控真实FAIL并恢复。Authority仍single，不能称文件吞吐改善。 见[实现](docs/weighted-durable-batch-20261127.md)。
 
 2026-11-27 cleanup gate内cohort候选三对c8仅+1.944%、未过预声明5%，从未合入；18DB实际均单token release，局部负控/完整门禁PASS不能称提速。 见[筛选](docs/cleanup-gate-cohort-screen-20261127.md)。

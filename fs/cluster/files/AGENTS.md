@@ -1,3 +1,5 @@
+2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](../../../docs/writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 延迟cleanup cohort未采纳，当前仍门禁前drain，无deferredBatchWriterLeases；候选deadline/carry/permit/WG/Close及真实gate负控保留disk4。 见[筛选](../../../docs/cleanup-gate-cohort-screen-20261127.md)。
 
 2026-11-27 publish_commit有界owner短锁候选已因提速筛选未过而完整撤回，当前仍原Server.mu→file.mu覆盖Store.Publish/native commit。候选retired预算/cleanup/HTTP freshGate/Quiesce/Close回归仅在隔离源通过；v2只修旧取消test实际owner.done同步，655old不改+1适配+2new。不得把候选资源owner画为已上线或分布式Lease，见[NOT_ADOPTED记录](../../../docs/direct-publish-commit-lock-screen-20261127.md)。

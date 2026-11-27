@@ -1,3 +1,5 @@
+2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](../../docs/writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 [Dwait](../../docs/multiwriter-sync-wait-diagnostic-20261127.md)交接保留首FAIL、两行修复/新run路径、actual SDK窗口和source/ELF不同stamp；PASS仅诊断范围，禁以全8000作20s调用分母或猜测partial。
 
 2026-11-27 same-cut ACK 局部去重证据与三对无收益分别交接，首次撤回曾恢复 H 1379 输入（后续独立 TLS fixture 修复增加两测试文件）；新增 K 测试移私有备份，不删除负控/原样本、不重跑首审，见[记录](../../docs/raft-samecut-ack-screen-20261127.md)。

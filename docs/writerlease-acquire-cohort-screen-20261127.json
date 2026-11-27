@@ -1,0 +1,819 @@
+{
+  "AB": {
+    "AB_cleanup_reported_by_root": {
+      "declared_ports_no_listener": 48,
+      "owned_DB_FD_or_mmap_leaks": 0,
+      "owned_process_groups_or_mount_refs": 0,
+      "owned_servers_exited": 48
+    },
+    "adoption_decision": "NOT_ADOPTED_BY_ROOT",
+    "case_order": [
+      "base1",
+      "candidate1",
+      "base2",
+      "candidate2",
+      "base3",
+      "candidate3"
+    ],
+    "decision_reason": "c8 median rate gain +0.518241969% < predeclared 5%; c8 3/3 positive and c1 regression within3% cannot substitute for this failed predicate.",
+    "declaration": "\u539f\u9884\u58f0\u660e\u53capending\u5386\u53f2\u5b57\u6bb5\u4fdd\u6301\u539f\u5b57\u8282\uff1b\u5b9e\u9645final-v3\u4e0eQA/product\u7ed1\u5b9a\u548c\u5c01\u5b58\u89c1ab-binding-v1/binding.json\u53caab-execution-driver-v1/final-manifest.json\u3002",
+    "final_manifest_direct_refs": 15,
+    "fixed_predicates": {
+      "at_least_two_positive_c8_pairs": true,
+      "c1_median_regression_no_more_than_3_percent": true,
+      "c8_median_gain_at_least_5_percent": false
+    },
+    "independent_first_and_only_audit": {
+      "checks": 1562,
+      "direct_artifact_refs": 942,
+      "issues": 0,
+      "status": "PASS"
+    },
+    "nested_refs_must_not_be_summed": true,
+    "pairs": 3,
+    "performance_screen": {
+      "c1_median_rate_regression_maximum_percent": 3,
+      "c8_median_rate_gain_minimum_percent": 5,
+      "median_rate_metric": "100*(median(candidate ops/s)/median(base ops/s)-1), separately for c1,c8; not median of paired percent values",
+      "no_post_result_change": true,
+      "pairs": 3,
+      "positive_c8_paired_cases_minimum": 2,
+      "prerequisites": [
+        "correctness/root affected+full+race+vet+build all PASS",
+        "all6real weighted/Hashi build/pure/race product gates PASS",
+        "unchanged original first-and-only independent completed-run audit PASS"
+      ]
+    },
+    "performance_screen_result": "NOT_MET",
+    "rate_or_gain_results": {
+      "c1": {
+        "median_paired_change_percent": "-0.9306919926052126001377460400",
+        "median_rate_change_percent": "-0.5793121009840120773386202000",
+        "medians": {
+          "base": "109.958",
+          "candidate": "109.321"
+        },
+        "paired_rate_change_percent": [
+          "-0.5229269357391003837828989300",
+          "-0.9306919926052126001377460400",
+          "-1.906360035211267605633802820"
+        ],
+        "positive_pairs": 0,
+        "rates": {
+          "base": [
+            "109.958",
+            "110.348",
+            "109.056"
+          ],
+          "candidate": [
+            "109.383",
+            "109.321",
+            "106.977"
+          ]
+        }
+      },
+      "c8": {
+        "median_paired_change_percent": "0.462795253761135548737663100",
+        "median_rate_change_percent": "0.518241969467341884449044500",
+        "medians": {
+          "base": "135.265",
+          "candidate": "135.966"
+        },
+        "paired_rate_change_percent": [
+          "0.313535127000169677833435400",
+          "0.462795253761135548737663100",
+          "1.123796065598155516715629800"
+        ],
+        "positive_pairs": 3,
+        "rates": {
+          "base": [
+            "135.551",
+            "135.265",
+            "134.455"
+          ],
+          "candidate": [
+            "135.976",
+            "135.891",
+            "135.966"
+          ]
+        }
+      }
+    },
+    "result_status": "COMPLETED_FIRST_ONLY_AUDIT_PASS_SCREEN_NOT_MET_READONLY_ACCOUNTING_PASS",
+    "root_Go_window_released": true,
+    "screen_metrics_distinct": "median_rate_change_percent=100*(median(candidate)/median(base)-1); median_paired_change_percent is separate and must not be substituted.",
+    "screen_necessary_not_automatic_adoption_or_formal_qualification": true,
+    "screen_raw_artifact_overall_adoption_decision_made": false,
+    "stages": [
+      {
+        "concurrency": 1,
+        "operations": 400
+      },
+      {
+        "concurrency": 8,
+        "operations": 400
+      }
+    ],
+    "workload": "raw/1MiB chunk max/256B payload/backend/retained page cache; every CreateData+WriteAt+Sync(true)+Close; Meta3+Auth1+Data3 RF3+Gateway1",
+    "workload_results": {
+      "RF3_qualification": "\u8def\u5f84/\u5b57\u8282\u5173\u8054\uff0c\u4e0d\u662f\u65b0receipt\u8bc1\u660e",
+      "complete_sample_readbacks": 156,
+      "failed_writes": 0,
+      "physical_RF3_files": 28800,
+      "sample_readbacks_are_all_4800": false,
+      "writes": 4800
+    }
+  },
+  "additional_preserved_control": "private/files-diagnostic/scalar-route-negative-v1.json\uff1a\u65e7 scalar \u8def\u7531\u771f\u5b9e FAIL\uff0c\u6062\u590d positive \u7559\u5b58\uff1b\u4e24\u9879\u6700\u7ec8\u6743\u5a01\u8d1f\u63a7\u5982\u4e0a\u3002",
+  "compatibility_static_failure": {
+    "AB_clones_Go_build_SDK_product_timed_or_audit_runs_before_repair": 0,
+    "error": "missing root-QA-binding-v1/root-gates/race8.json",
+    "phase": "AB binding\u9759\u6001readiness",
+    "repair": "\u539f final-v3 \u56db\u5305 race result byte-identical alias\uff1b\u539f QA\u4e0e\u539fFAIL\u4fdd\u7559\uff1b\u65e0Go\u91cd\u8dd1\u3002"
+  },
+  "created_at_utc": "2026-11-27T03:11:46.947697+00:00",
+  "current_main": {
+    "base_before_this_documentation_step": "9872754083ae3d582ab14d4fed9a3f59d1d31848",
+    "candidate_ever_integrated": false,
+    "canonical_map_sha256": "e5a7ddf69a5c599cbb40b1487c1b3f2abe7d00c6e958c28c365feb8f13fef273",
+    "new_production_interfaces_this_step": 0,
+    "production_module_count": 721,
+    "source_count": 1384,
+    "tests": 663
+  },
+  "direct_reference_manifest": [
+    {
+      "bytes": 9439,
+      "path": "private/HANDOFF.md",
+      "sha256": "5eca73101972b784be7e893f403a1bb7a76c6c97363267e9468ece09bc75d224"
+    },
+    {
+      "bytes": 4450,
+      "path": "private/FINAL.json",
+      "sha256": "dd5ab981e8eebdf6c89d0d0d3be5ff6f9d32b2194e5d7019259ebd128b63f74d"
+    },
+    {
+      "bytes": 2848,
+      "path": "freeze-v1/freeze.json",
+      "sha256": "22e75bd31bf7253e3cb67bdbfd18ba705dec2dcdba9200936e344630d2f2a14b"
+    },
+    {
+      "bytes": 147250,
+      "path": "freeze-v1/candidate-go-module.json",
+      "sha256": "233a254e2f1d9f6b486b899a46326042a311aa3e386085b439b487935db43e6d"
+    },
+    {
+      "bytes": 9017,
+      "path": "root-QA-binding-v1/manifest.json",
+      "sha256": "3db9738caff6cc311138db216c7c6b1e40f36b7802b50f1258e48279fb5b046d"
+    },
+    {
+      "bytes": 991,
+      "path": "root-QA-binding-v1/compatibility-addendum-v1.json",
+      "sha256": "a423eab011619b6788a2c4c972edbc40bf0152ca2c53167f7100245c91b15d12"
+    },
+    {
+      "bytes": 4283,
+      "path": "root-gates-v1/summary.json",
+      "sha256": "4f0d38f99160e61ec9bb6fc4ff8cbc1cd9cb1c9aa8fdf12657b8153ad9b1a1a7"
+    },
+    {
+      "bytes": 8039,
+      "path": "independent-source-review-v1/review.json",
+      "sha256": "f9225cfb2e99b9bd46b5c18751d21c2f987a00028ddee87672d85e62a6568806"
+    },
+    {
+      "bytes": 14918,
+      "path": "independent-source-review-v2/review.json",
+      "sha256": "f88b609399ee9d43483da25211f13496ebf5e448d4873846b398d3830aa91294"
+    },
+    {
+      "bytes": 11325,
+      "path": "product-preparation-v1/final-manifest.json",
+      "sha256": "db384c21aef5c0536be62d9ce175d0564386753df96e7bd6c82c62c1874464a1"
+    },
+    {
+      "bytes": 7166,
+      "path": "product-preparation-v1/completion.json",
+      "sha256": "978ab81967e194c4ac0d639ad208ed07aa40aff7c018eddf7f8b57447d38640e"
+    },
+    {
+      "bytes": 4195,
+      "path": "ab-preparation-v1/adoption-screen-intent.json",
+      "sha256": "52023614c4b6b1d644e7f6587e5a66825d5d204cfa7978683818255ad8990c2d"
+    },
+    {
+      "bytes": 1365,
+      "path": "ab-binding-static-failure-v1/result.json",
+      "sha256": "9172d0485521ddb344d84e7262f6e6e835a5be284caeaff318aa077342eab19c"
+    },
+    {
+      "bytes": 2166,
+      "path": "ab-binding-v1/binding.json",
+      "sha256": "04e75d47a50bbaf13e8153623fcb32bfb8ff91618ea01187d465146e98df2662"
+    },
+    {
+      "bytes": 2543,
+      "path": "ab-v1/performance-screen.json",
+      "sha256": "374c99be3d011459a5e3dde1d06bf1eedde187e774e502eb19e3d74ed1c9c8d4"
+    },
+    {
+      "bytes": 614136,
+      "path": "ab-v1/independent-audit.json",
+      "sha256": "be6a41dc294333d2c691ad39d88c477795fba8763b046613fa395a3c8be2eaa9"
+    },
+    {
+      "bytes": 217422,
+      "path": "tx-accounting-run-v1/result.json",
+      "sha256": "f804a9ccfe89aaa2b6cd596191b7aef3c8fb45912e1dcf5de766d5f749a49bae"
+    },
+    {
+      "bytes": 8600,
+      "path": "tx-accounting-run-v1/quickfacts.json",
+      "sha256": "8bce2e39e324a9a50367f5c288ef2abaafc06c9d1c5cb7aa65107b3034a42e50"
+    },
+    {
+      "bytes": 8373,
+      "path": "ab-execution-driver-v1/observations.json",
+      "sha256": "096dd163bd4925a787bbab2a2eff66504091affa3556ccdf6458aa1a4546e3b7"
+    },
+    {
+      "bytes": 4059,
+      "path": "ab-execution-driver-v1/final-manifest.json",
+      "sha256": "5404b75d77520ce11564d02102b90c2000bff251fa19fee1cb5eae1333141246"
+    },
+    {
+      "bytes": 4068,
+      "path": "documentation-main-gates-v1/summary.json",
+      "sha256": "2dd76477d839e6cf563e13080f48ef5e77dc4e3f846c78ec7b679d9bdea856b6"
+    }
+  ],
+  "draft_inputs": {
+    "evidence-summary.json": "2a3b25d8c24ac20297debf1bbb5336a58ca8b98190438e96b3fc72f7892c89ee",
+    "maintenance-plan.json": "13820e6bdedcaba68d5e88a791c6c1401848b28813e0b632fb145ac3a9cb0da9",
+    "technical.md": "e34e879664dfb4e57ddb537a1db52bf62b105b9009adb36a6273a500264456eb"
+  },
+  "effective_negative_controls": [
+    {
+      "exit": 1,
+      "kind": "scalar_proposals",
+      "observation": "\u53ea\u628a\u540c\u4e00 Authority gate \u5185\u7ec4\u63d0\u6848\u6362\u56de\u539f\u9010 command \u63d0\u6848\uff1b\u771f\u5b9e\u4e09 Acquire \u6d4b\u5f97 Raft \u540c\u6b65 Tx.ID +3\uff0c\u671f\u671b +1\u3002",
+      "restoration": {
+        "bytes": 193,
+        "path": "private/negative-authority-scalar-final-v4-artifacts/restoration.json",
+        "sha256": "e9a19dd16ef69c2981c60742efab38e69dae0715c13f59ae42247d71eec58752"
+      },
+      "restored_exact": true,
+      "result": {
+        "bytes": 846,
+        "path": "private/negative-authority-scalar-final-v4-run/result.json",
+        "sha256": "575e7f9ce84c0ecd07f792948bb520f9729ab7a89284fb60fc6bf544faef183e"
+      },
+      "seconds": 2.5130929828155786,
+      "source_stable_during_negative": true,
+      "stdout": {
+        "bytes": 359,
+        "path": "private/negative-authority-scalar-final-v4-run/stdout",
+        "sha256": "a3f481a1610776dde2c6e473cfd77ff2428f268c01f0c6beeabe738d8a96fb9d"
+      }
+    },
+    {
+      "exit": 1,
+      "kind": "omitted_virtual_put",
+      "observation": "\u53ea\u7701\u7565\u6210\u529f\u9879\u865a\u62df lease put\uff1b\u771f\u5b9e\u539f Apply fail closed\uff0c\u6d4b\u8bd5\u8f93\u51fa indeterminate/node closed\u3002",
+      "restoration": {
+        "bytes": 193,
+        "path": "private/negative-virtual-final-v3-artifacts/restored.json",
+        "sha256": "ef35905d01b3f22947e3325dc8212794bce5bc0650a816b0127e423fc63c266e"
+      },
+      "restored_exact": true,
+      "result": {
+        "bytes": 840,
+        "path": "private/negative-virtual-final-v3-run/result.json",
+        "sha256": "721bad38f2eff1c470f11ec7cc107f4bf9ed78d33c9c7b761e5d838ffccf1349"
+      },
+      "seconds": 0.8646615571342409,
+      "source_stable_during_negative": true,
+      "stdout": {
+        "bytes": 510,
+        "path": "private/negative-virtual-final-v3-run/stdout",
+        "sha256": "75ebf49e824a5cedfb834ec06a2f2265e42185f6585733612f4f3c2e37bbeadd"
+      }
+    }
+  ],
+  "evidence_root": "/srv/compactfs-xfs/disk4/cpfs-authority-lease-cohort-20261127.vp59mdue",
+  "format": "compactfs-writerlease-acquire-cohort-screen-report-v1",
+  "independent_review": {
+    "no_independent_review_Go_execution": true,
+    "v1": {
+      "blocking": "B1 \u5927\u5408\u6cd5 Manager \u5bb9\u91cf/\u957f incarnation \u53ef\u4f7f\u81ea\u52a8 batch \u8d85\u9884\u7b97\u800c\u539f scalar \u53ef\u63a5\u53d7\uff1b\u9700\u80fd\u529b fallback\u3002",
+      "freeze": "final-v2",
+      "nonblocking": "N1 unsupported tests \u672a\u9694\u79bb active runtime domain guard\u3002",
+      "verdict": "REQUIRES_UPDATE"
+    },
+    "v2": {
+      "B1": "\u80fd\u529b\u95e8\u69db\u53ca65536\u5bb9\u91cf/513B\u8eab\u4efd\u7684scalar\u6210\u529f\u30010collect\u56de\u5f52\u5173\u95ed\u3002",
+      "N1": "active WAL-only runtime \u4e0b native/missing/cross-domain \u96f6 prepare/append \u56de\u5f52\u5173\u95ed\u3002",
+      "budget": "review \u9759\u6001\u4fdd\u5b88\u4e0a\u754c6,199,128B<8,388,608B\uff1b\u4e0d\u662f\u5927\u72b6\u6001\u8fd0\u884c\u6d4b\u91cf\u3002",
+      "freeze": "final-v3",
+      "verdict": "PASS_STATIC_REVIEW"
+    }
+  },
+  "invalid_harness": {
+    "reason": "artifact/run\u76ee\u5f55\u51b2\u7a81\u5bfc\u81f4Go\u6267\u884c\u524dFileExistsError\uff1b\u4e0d\u8ba1\u6709\u6548\u8d1f\u63a7\uff1bfinal-v4\u624d\u662f\u771f\u5b9eTx3 FAIL\u3002",
+    "reference": {
+      "bytes": 340,
+      "path": "private/negative-authority-scalar-final-v3/INVALID-HARNESS.json",
+      "sha256": "c2c426a263c4f4de409df32f8e2828299f0a615338c85e358a0cb805f2c6bf0d"
+    }
+  },
+  "local_interface_and_boundary": {
+    "Close": "join RPC/reaper producers, final drop, seal Acquire/cleanup queues, wait Acquire worker and releaseDone/cleanup worker; timed-out Close retains resources for fresh-context retry",
+    "Raft_whole_tail_exact_ACK_quorum_local_sync_ordered_Apply_retained": true,
+    "business_all_or_none_or_rollback": false,
+    "each_application_entry_original_synchronous_Authority_Tx_Stage_Publish": true,
+    "exports": "FUSE/Afero/NBD remote writes retain existing core.Access\u2192files/direct path; append scalar path unchanged; no adapter-specific API/configuration or format change",
+    "failed_virtual_validation_prunes_state": false,
+    "legacy_independent_v1_acquire_events_and_hash_chain_retained": true,
+    "new_RPC_CLI_TOML_option_or_format": false,
+    "public_interfaces_are_in_process_Go_only": true,
+    "scalar_fallbacks": [
+      "HashiCorp/paired/custom non-capable lease implementations",
+      "unstarted runtime or unsupported domain/engine",
+      "normalized Raft MaxBatchEntries<64 or MaxBatchBytes<8MiB",
+      "raw Authority incarnation>512 bytes",
+      "Manager.max>DefaultMax4096",
+      "Files lacks Store or existing cleanup budget"
+    ],
+    "selected_shorter_deadline_cancels_group": true,
+    "single_entry_and_total_hard_limits_retained": true,
+    "single_explicit_registered_WAL_only_RAM_domain": true,
+    "unknown_exact_Record_cleanup_only_no_install_no_scalar_replay": true,
+    "worker": {
+      "count": 1,
+      "drain": "only existing backlog inside actual Authority prepare",
+      "first_task": "immediate",
+      "linger": false,
+      "max_selected": 64,
+      "ownership": "before enqueue no durable ownership; after enqueue original RPC owner synchronously joins reply while retaining pending/mutation/cleanup budget; exact late result transfers to existing cleanup",
+      "queue_capacity": "MaxPlans"
+    }
+  },
+  "main_documentation_checks": {
+    "Go_test_cache": "valid cache accepted; test command timings are not performance measurements",
+    "actual_argv_and_exit": [
+      {
+        "argv": [
+          "gofmt",
+          "-l",
+          "utils/raft",
+          "fs/cluster/authority",
+          "fs/cluster/writerlease",
+          "fs/cluster/files"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 0.04034839617088437
+      },
+      {
+        "argv": [
+          "go",
+          "test",
+          "./utils/raft",
+          "./fs/cluster/authority",
+          "./fs/cluster/writerlease",
+          "./fs/cluster/files"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 0.3702978629153222
+      },
+      {
+        "argv": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "exit_code": 0,
+        "wall_seconds": 1.9379872491117567
+      },
+      {
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "exit_code": 0,
+        "wall_seconds": 0.4498341509606689
+      },
+      {
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "exit_code": 0,
+        "wall_seconds": 1.2074293619953096
+      }
+    ],
+    "binary_build_basis": "main9872754 plus this documentation delta; unchanged production Go/module map e5a; not the candidate AB/product ELF",
+    "binary_sha256": "d505622eac0c254f1986f9c7b8f1c39dd40ddcb4bd50f1007e847294ff6662aa",
+    "source_count": 1384,
+    "source_map_sha256": "e5a7ddf69a5c599cbb40b1487c1b3f2abe7d00c6e958c28c365feb8f13fef273",
+    "source_unchanged": true,
+    "summary_path": "documentation-main-gates-v1/summary.json",
+    "summary_sha256": "2dd76477d839e6cf563e13080f48ef5e77dc4e3f846c78ec7b679d9bdea856b6"
+  },
+  "preserved_FAILs": [
+    {
+      "exit": 1,
+      "reason": "fixture \u9519\u628a fresh fence \u671f\u671b\u4e3a1\uff1b\u539f FAIL \u4fdd\u7559\uff0cv2 \u5148\u5b9e\u9645 serving Fence\u3002",
+      "result": {
+        "bytes": 804,
+        "path": "private/diagnostic-integration-v1/result.json",
+        "sha256": "36d632cd0ea791c530a8b2b275283e63403c2f73b03a04cabe180362060fa31d"
+      }
+    },
+    {
+      "exit": 1,
+      "reason": "\u540c\u4e00\u521d\u7248 fence fixture \u5047\u8bbe\u7684\u539f FAIL\uff1b\u4e0d\u8986\u76d6\u6216\u6539\u6807\u3002",
+      "result": {
+        "bytes": 833,
+        "path": "private/diagnostic-authority-v1/result.json",
+        "sha256": "50be4f96bc17ced6984696f129681715b3ec01744919d1f9d98bbf5f7ddab016"
+      }
+    },
+    {
+      "exit": 1,
+      "reason": "\u65b0\u6d4b\u8bd5\u6f0f raft import \u7684\u771f\u5b9e build FAIL\uff1bv2 \u4fee\u590d\u540e\u7ed3\u679c\u72ec\u7acb\u4fdd\u7559\u3002",
+      "result": {
+        "bytes": 870,
+        "path": "private/diagnostic-capacity-fallback-v1/result.json",
+        "sha256": "c577434792d615c44946e86e521b270301438de17de55dd633f6cd0a15b669b5"
+      }
+    }
+  ],
+  "remaining_OPEN": [
+    "\u539f1M current-HEAD\u5b8c\u6574\u9a8c\u6536",
+    "\u6b63\u5f0f\u65e7/\u65b0\u6027\u80fd\u8d44\u683c\u4e0e\u5dee\u8ddd",
+    "\u5b8c\u6574\u751f\u4ea7rollout",
+    "\u5168\u5c40\u9a8c\u6536\u95e8\u7981\u672a\u95ed\u5408\u9879\uff08\u533a\u522b\u4e8e\u672c\u6b21root correctness PASS\uff09",
+    "RAID/EC\u4e0e\u591aWriter\u6b63\u5f0f\u7ec4\u5408\u8d44\u683c",
+    "\u8de8\u7269\u7406\u673a\u7f51\u7edc",
+    "\u771f\u5b9e\u6574\u673a\u6389\u7535/torn-write\u53ca\u5bf9\u5e94\u6301\u4e45\u6545\u969c\u8d44\u683c"
+  ],
+  "report_limit": "\u5019\u9009\u672a\u91c7\u7eb3\u3001\u751f\u4ea7\u6e90\u7801\u672a\u5408\u5165\uff1bPASS\u4ec5\u9650\u5404\u8bb0\u5f55\u5b9e\u9645\u8303\u56f4\uff1b\u4e0d\u79f0\u541e\u5410\u4fee\u590d\u3001\u6b63\u5f0f\u65e7\u65b0\u3001\u8de8\u673a\u6216\u6389\u7535\u8d44\u683c\u3002",
+  "scope": "\u53ea\u8bfb\u73b0\u6709\u51bb\u7ed3\u4e0e\u9a8c\u8bc1\u539f\u4ef6\uff0c\u62a5\u544a\u5199\u5165 A/report-draft-v1\uff1b\u672c\u62a5\u544a\u4f5c\u8005\u672a\u8fd0\u884c Go/build/test/bench/SDK/product\uff0c\u672a\u6539 main/source\uff0c\u672a\u53d1\u5916\u90e8\u6d88\u606f\u3002",
+  "source": {
+    "base": "9872754083ae3d582ab14d4fed9a3f59d1d31848",
+    "base_map_sha256": "e5a7ddf69a5c599cbb40b1487c1b3f2abe7d00c6e958c28c365feb8f13fef273",
+    "current_frozen_input_hashes_rechecked": true,
+    "current_frozen_input_mismatch_count": 0,
+    "deleted": [],
+    "existing_tests_unchanged": true,
+    "freeze": "private/freeze-final-v3",
+    "main_state_reported_by_root": {
+      "candidate_production_code_landed": false,
+      "canonical_sha256": "e5a7ddf69a5c599cbb40b1487c1b3f2abe7d00c6e958c28c365feb8f13fef273",
+      "clean": true,
+      "input_count": 1384,
+      "revision": "9872754083ae3d582ab14d4fed9a3f59d1d31848"
+    },
+    "old_tests_changed": [],
+    "old_tests_count": 663,
+    "owned_count": 11,
+    "owned_newtests_count": 5,
+    "owned_paths": [
+      "fs/cluster/authority/wal_only_batch.go",
+      "fs/cluster/authority/wal_only_batch_admission_test.go",
+      "fs/cluster/authority/wal_only_batch_test.go",
+      "fs/cluster/authority/writerlease_batch_integration_test.go",
+      "fs/cluster/files/direct_begin_operation.go",
+      "fs/cluster/files/lease_acquire.go",
+      "fs/cluster/files/lease_acquire_test.go",
+      "fs/cluster/files/server.go",
+      "fs/cluster/writerlease/acquire_batch.go",
+      "fs/cluster/writerlease/acquire_batch_test.go",
+      "utils/raft/batch.go"
+    ],
+    "owned_production_count": 6,
+    "production_Go_count": 720,
+    "production_files": [
+      {
+        "bytes": 5038,
+        "line": 28,
+        "local_api": "ProposeBatchInTermProof\uff1bProposalBatchLimits\uff08125\uff09",
+        "path": "utils/raft/batch.go",
+        "role": "\u539f batch \u5171\u7528\u5b8c\u6210\u8bc1\u660e\u4e0e\u5f52\u4e00\u5316\u53ea\u8bfb\u9884\u7b97\uff0c\u4fdd\u7559\u539f ProposeBatchInTerm\u3002",
+        "sha256": "0ffbb09eb3c197f08539a329390c2e8f36cc0622a57314e89ec0015c1399360e"
+      },
+      {
+        "bytes": 5019,
+        "line": 17,
+        "local_api": "BatchPrepareFunc\uff1bMaxWALOnlyBatch\uff1bWALOnlyBatchSupported\uff0822\uff09\uff1bTransactWALOnlyBatch\uff0843\uff09",
+        "path": "fs/cluster/authority/wal_only_batch.go",
+        "role": "\u4e00\u4e2a\u663e\u5f0f\u6ce8\u518c WAL-only \u7eaf RAM domain \u7684 bounded planned batch\u3002",
+        "sha256": "0af0f32546900d7f674c293ea1db401eeb0b324fb80b012541a2c439110c4885"
+      },
+      {
+        "bytes": 6687,
+        "line": 18,
+        "local_api": "AcquireRequest\uff1bAcquireResult\uff1bMaxAcquireBatch\uff1bAcquireBatchSupported\uff0837\uff09\uff1bAcquireBatchFunc\uff0851\uff09",
+        "path": "fs/cluster/writerlease/acquire_batch.go",
+        "role": "\u9010 caller context\u3001\u79c1\u6709\u865a\u62df\u72b6\u6001\u53ca\u539f v1 acquire \u4e8b\u4ef6\u89c4\u5212\u3002",
+        "sha256": "d3cec01ffa53b4d11e6ee9030d56fe6f97d49028542dbf590b91832f854729cc"
+      },
+      {
+        "bytes": 3045,
+        "line": 10,
+        "local_api": "\u65e0\u65b0\u589e\u5bfc\u51fa\u63a5\u53e3\uff1b\u79c1\u6709\u53ef\u9009 capability/worker",
+        "path": "fs/cluster/files/lease_acquire.go",
+        "role": "\u5b9e\u9645 Authority prepare \u5185\u53ea drain \u5df2\u6709 backlog\uff0c\u6700\u591a64\u9879\u3002",
+        "sha256": "fff9c59ebb1c9d7631a16cd0aa694835f9e1a231969b0f9e033e1a00f6b75af7"
+      },
+      {
+        "bytes": 38860,
+        "line": 306,
+        "local_api": "\u65e0\u65b0\u589e\u5bfc\u51fa\u63a5\u53e3\uff1bNewServer/Close \u73b0\u6709\u751f\u547d\u5468\u671f\u63a5\u7ebf",
+        "path": "fs/cluster/files/server.go",
+        "role": "MaxPlans queue \u4e0e\u5355 worker\uff1bjoin/seal \u987a\u5e8f\u4fdd\u6301 cleanup \u6240\u6709\u6743\u3002",
+        "sha256": "d4a9cd689de13151de833e136c399e9a306d4519e86f87c843a5e1cc1484f18d"
+      },
+      {
+        "bytes": 7962,
+        "line": 178,
+        "local_api": "\u65e0\u65b0\u589e\u5bfc\u51fa\u63a5\u53e3\uff1b\u539f direct.begin \u672c\u5730\u8c03\u7528\u66ff\u6362",
+        "path": "fs/cluster/files/direct_begin_operation.go",
+        "role": "\u539f RPC owner \u540c\u6b65 join\uff0c\u6210\u529f\u5b89\u88c5\u6216 exact late/unknown cleanup\u3002",
+        "sha256": "58b73b82590add68c51809855b333a2b5e46b6be110651ef47a6958ca5eaab40"
+      }
+    ],
+    "production_map_sha256": "d11164d9e3117bae6533b59d8bdabab3515ab73c3a0397d1374e38ed020a88d5",
+    "production_module_count": 724,
+    "production_patch_sha256": "e10ca449f3b6a4f08351e57c9d235a4d633c12946e3e3a17526f3560fd7aea8a",
+    "source_canonical_sha256": "233a254e2f1d9f6b486b899a46326042a311aa3e386085b439b487935db43e6d",
+    "source_count": 1392,
+    "source_hash_recheck_input_count": 1392,
+    "tests_count": 668
+  },
+  "status": "NOT_ADOPTED",
+  "validation": {
+    "actual_race_packages": [
+      "./utils/raft",
+      "./fs/cluster/authority",
+      "./fs/cluster/writerlease",
+      "./fs/cluster/files"
+    ],
+    "affected_final_actual_race_seconds": 66.19182842900045,
+    "affected_final_normal_seconds": 49.520631494000554,
+    "all_final_source_maps_stable": true,
+    "evidence_scopes": [
+      {
+        "kind": "same_process_authenticated_three_HTTP_voters",
+        "scope": "\u72ec\u7acb bbolt Raft/Authority DB\uff1b\u771f\u5b9e\u4e09 Acquire \u7684 leader Raft Tx.ID+1\u3001\u6bcf\u4e2a Authority DB Tx.ID+3\uff1b\u4fdd\u7559\u9010 entry app Sync\uff0c\u4e0d\u662f\u4e09\u8fdb\u7a0b\u4ea7\u54c1\u8bc1\u636e\u3002"
+      },
+      {
+        "kind": "cohort_Fence_native_mapping_combination",
+        "scope": "\u540c\u8fdb\u7a0b\u4e09 HTTP voter+native namespace bbolt+Memory chunk backend\uff1b\u540c\u7ec4 token\u2192FenceAll\u2192\u539f core.CommitExternalBeforeAdmitted \u62d2\u7edd ErrStale\uff0cmapping/version/watermark\u4e0d\u53d8\uff0c900\u5b57\u8282\u5b8c\u6574\u65e7\u6b63\u6587\u8bfb\u56de\uff1b\u65e0 Files RF3 \u4e0a\u4f20\u3002"
+      },
+      {
+        "kind": "Files_authenticated_control_RPC",
+        "scope": "\u771f\u5b9e\u8ba4\u8bc1 control RPC\uff0c\u53d7\u63a7 lease batch surface\uff1b\u9a8c\u8bc1\u961f\u5217/\u53d6\u6d88/cleanup/Close owner\uff0c\u4e0d\u628a\u66ff\u8eab\u5f53 quorum \u8bc1\u660e\u3002"
+      },
+      {
+        "kind": "weighted_product_same_host_processes",
+        "scope": "\u771f\u5b9e\u4e09 Meta+\u4e09 RF3 Data\uff1bsnapshot/restart\u3001relay \u9694\u79bb/\u8ffd\u8d76\uff0cpure \u4e0e actual race\u3002"
+      },
+      {
+        "kind": "HashiCorp_product_same_host_netns",
+        "scope": "\u771f\u5b9e Linux netns/veth \u591a\u8fdb\u7a0b majority\u3001paused writer\u3001native admission\uff0cpure \u4e0e actual race\uff0cAcquire \u4fdd\u6301 scalar\u3002"
+      }
+    ],
+    "product_cleanup": "owned products/Go tasks/mount root refs empty; netns/routes restored; normal/race each six Hashi ports closed",
+    "product_observed_multi_request_cohort_or_transaction_reduction_proved": false,
+    "product_six_steps": [
+      {
+        "elapsed_seconds": 1.2760801315307617,
+        "exit": 0,
+        "label": "build-pure",
+        "result_sha256": "10134dd6acf4e95b6c970d056e4c22da37334c4ac7964d407edb445bd55a9a0a",
+        "source_unchanged": true
+      },
+      {
+        "actual_product_reports": [
+          {
+            "kind": "relay_partition",
+            "seconds": 5.301940925,
+            "sha256": "9d3a9e119534aaa79c3f3c7a5357cebae58aa969baec9f9b1880258e801c954c",
+            "success": true
+          },
+          {
+            "kind": "snapshot_install_restart",
+            "seconds": 3.560764653,
+            "sha256": "e62f679b0785a453520ef87fd02cf5a0c71448bf7d5eec071e0fe258ba121ad5",
+            "success": true
+          }
+        ],
+        "all_product_reports_success": true,
+        "cleanup_ok": true,
+        "elapsed_seconds": 9.927365064620972,
+        "exit": 0,
+        "label": "weighted-normal",
+        "result_sha256": "7ae519d997a47b78c8a6bfe4d104214093e8e5f1af021bc802870d3d235695b1",
+        "source_unchanged": true
+      },
+      {
+        "cleanup_ok": true,
+        "elapsed_seconds": 20.72261118888855,
+        "exit": 0,
+        "label": "hashicorp-normal",
+        "result_sha256": "06d25186ccf19fe81e23546901c43e197199650f968107723b677806fc43923d",
+        "source_unchanged": true,
+        "target_test_passed": true
+      },
+      {
+        "elapsed_seconds": 8.37598180770874,
+        "exit": 0,
+        "label": "build-race",
+        "result_sha256": "2f27e4ea9f2890b1fbf90dfdab41f771ec1152a07a5e7a310c39b0fb474fb90d",
+        "source_unchanged": true
+      },
+      {
+        "actual_product_reports": [
+          {
+            "kind": "relay_partition",
+            "seconds": 13.712217457,
+            "sha256": "0708b78d4919c6157f152e459fe7e3a5b390de37f1161b6ff5ba491657bd36a4",
+            "success": true
+          },
+          {
+            "kind": "snapshot_install_restart",
+            "seconds": 11.894294426,
+            "sha256": "bf1e9bfc5ad8401dac4439d1e0e56c19ab99d90ec815d31f85855b9c0e7a21e2",
+            "success": true
+          }
+        ],
+        "all_product_reports_success": true,
+        "cleanup_ok": true,
+        "elapsed_seconds": 34.9309515953064,
+        "exit": 0,
+        "label": "weighted-race",
+        "result_sha256": "02f3c6c27488ecd0234a3d15d52abb255d113d6593a896fc586d88f20af36f15",
+        "source_unchanged": true
+      },
+      {
+        "cleanup_ok": true,
+        "elapsed_seconds": 25.910547018051147,
+        "exit": 0,
+        "label": "hashicorp-race",
+        "result_sha256": "17c2790d29b82d9fffbb06994731e6d024ac2bab2cebab4168ce3f5262a73f91",
+        "source_unchanged": true,
+        "target_test_passed": true
+      }
+    ],
+    "product_steps_interpretation": "2 builds + 4 product/harness invocations\uff1b\u4e0d\u662f\u516d\u4e2a\u72ec\u7acb\u62d3\u6251\u3002weighted \u6bcf\u79cd build \u7684 relay partition\u3001snapshot install/restart \u4e24\u4efd\u4ea7\u54c1\u62a5\u544a\u5747\u6210\u529f\uff1bHashi \u6bcf\u79cd build \u7684 netns/veth target test \u6210\u529f\u3002",
+    "race8_is_compatibility_label_actual_package_count": 4,
+    "root_QA_rows": [
+      {
+        "CGO_ENABLED": 0,
+        "GOWORK": "off",
+        "argv": [
+          "go",
+          "test",
+          "./utils/raft",
+          "./fs/cluster/authority",
+          "./fs/cluster/writerlease",
+          "./fs/cluster/files"
+        ],
+        "elapsed_seconds": 49.520631494000554,
+        "exit": 0,
+        "inputs_unchanged": true,
+        "label": "affected",
+        "original_result_path": "/srv/compactfs-xfs/disk4/cpfs-authority-lease-cohort-20261127.vp59mdue/private/affected-normal-final-v3/result.json",
+        "original_result_sha256": "352807ddcd61be25bb45133ea2e8caa600b368b493e3b28f1b5a8553ec4df2b0"
+      },
+      {
+        "CGO_ENABLED": 0,
+        "GOWORK": "off",
+        "argv": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "elapsed_seconds": 10.603653533849865,
+        "exit": 0,
+        "inputs_unchanged": true,
+        "label": "full",
+        "original_result_path": "/srv/compactfs-xfs/disk4/cpfs-authority-lease-cohort-20261127.vp59mdue/root-gates-v1/2-result.json",
+        "original_result_sha256": "b63509c8bd2e36ffc54829ed873785e96044684cdae2d15a848be0ba2509033f"
+      },
+      {
+        "CGO_ENABLED": 1,
+        "GOWORK": "off",
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "./utils/raft",
+          "./fs/cluster/authority",
+          "./fs/cluster/writerlease",
+          "./fs/cluster/files"
+        ],
+        "elapsed_seconds": 66.19182842900045,
+        "exit": 0,
+        "inputs_unchanged": true,
+        "label": "race8",
+        "original_result_path": "/srv/compactfs-xfs/disk4/cpfs-authority-lease-cohort-20261127.vp59mdue/private/affected-race-final-v3/result.json",
+        "original_result_sha256": "f9a46a74bad00319eaf71f53610edc1dd719cd3b44ba1fc1539e41dc49dd5615"
+      },
+      {
+        "CGO_ENABLED": 0,
+        "GOWORK": "off",
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "elapsed_seconds": 1.5671930271200836,
+        "exit": 0,
+        "inputs_unchanged": true,
+        "label": "vet",
+        "original_result_path": "/srv/compactfs-xfs/disk4/cpfs-authority-lease-cohort-20261127.vp59mdue/root-gates-v1/3-result.json",
+        "original_result_sha256": "2c2977075029ba343229bd670a2de2dd647483987e79a3696f784c7a0999ad67"
+      },
+      {
+        "CGO_ENABLED": 0,
+        "GOWORK": "off",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "elapsed_seconds": 3.434087270870805,
+        "exit": 0,
+        "inputs_unchanged": true,
+        "label": "build",
+        "original_result_path": "/srv/compactfs-xfs/disk4/cpfs-authority-lease-cohort-20261127.vp59mdue/root-gates-v1/4-result.json",
+        "original_result_sha256": "9cce5ba516ef043b5a4a4e61c80bb1a9cfae7b85b0e27657151bf1e4b1db82b1"
+      }
+    ],
+    "root_additional_replica_cmd_test": {
+      "argv": [
+        "go",
+        "test",
+        "./fs/replica",
+        "./cmd/..."
+      ],
+      "exit": 0,
+      "seconds": 35.30004725186154
+    }
+  },
+  "whole_case_transaction_accounting": {
+    "Go_build_workload_runs": 0,
+    "Raft_DBs": 18,
+    "actual_parser_attempts": 1,
+    "all_Raft_application_commands_match_journal": true,
+    "all_Raft_hard_commit": 5000,
+    "all_Raft_noop_count": 1,
+    "all_Raft_retained_indices": [
+      1,
+      5000
+    ],
+    "all_application_TxID": 8399,
+    "application_DBs": 18,
+    "application_journal_sequence_range": [
+      1,
+      4999
+    ],
+    "every_case_minimum_Raft_TxID_base_and_candidate": 5007,
+    "no_owned_DB_FD_mmap_before_and_after": true,
+    "not_proved": [
+      "\u5b9e\u9645Acquire cohort>1",
+      "\u6574\u8f6e\u6700\u4f4eRaft Tx\u51cf\u5c11",
+      "\u9010entry Authority Tx\u51cf\u5c11",
+      "fsync/fdatasync\u6b21\u6570\u4e0b\u964d\u6216\u56e0\u679c\u541e\u5410\u6536\u76ca"
+    ],
+    "other_replica_Raft_TxID_observed_range": [
+      9993,
+      10003
+    ],
+    "per_replica_domain_commands": {
+      "namespace": 2533,
+      "placement": 865,
+      "writer-lease": 1601
+    },
+    "per_replica_writerlease_events": {
+      "v1.acquire": 800,
+      "v1.fence": 1,
+      "v1.release": 800
+    },
+    "replicated_command_counts_are_not_summed_as_unique_logical_commands": true,
+    "scope": "\u4e00\u6b21\u53ea\u8bfb\u6574\u8f6e\u6838\u8d26\uff0c\u542bsetup\u3001\u4e24write\u9636\u6bb5\u3001\u5f02\u6b65\u3001\u62bd\u6837\u5b8c\u6574\u8bfb\u56de\u3001delete\uff1b\u975etimed-stage syscall/fsync\u8ba1\u6570\u3002",
+    "status": "PASS_WHOLECASE_TXID_AND_EVENT_CONTINUITY_ONLY",
+    "unchanged_v1_events_have_no_group_marker": true
+  }
+}

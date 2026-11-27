@@ -1,3 +1,5 @@
+2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](../docs/writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 [同步调用实测](../docs/multiwriter-sync-wait-diagnostic-20261127.md)仅为owned进程诊断，无新增生产接口/格式或确认变化；当前性能差距与真正groupcommit保持OPEN，原Sync/quorum/RF3保持。
 
 2026-11-27 same-cut ACK 候选未合入，当前生产仍 H queued-kick 交接；不添加候选 API/格式，不把局部少 Append 写成提速，见[筛选](../docs/raft-samecut-ack-screen-20261127.md)。

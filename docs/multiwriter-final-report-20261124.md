@@ -1,3 +1,5 @@
+2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 新增公开raft.Node.ProposeBatchInTerm及其真实单Tx/whole-tail ACK/ordered Apply/取消与重放回归；生产Authority仍single，整体吞吐未证改善，通用groupcommit与原未完成资格继续OPEN。 见[实现](weighted-durable-batch-20261127.md)。
 
 2026-11-27 cleanup gate候选未合入：c1−1.625%、c8+1.944%<5%，实际18DB没有多token合批；大幅性能差距与通用groupcommit/Authority接线仍OPEN。 见[筛选](cleanup-gate-cohort-screen-20261127.md)。

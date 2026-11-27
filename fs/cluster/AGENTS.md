@@ -1,3 +1,5 @@
+2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](../../docs/writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 cleanup gate内候选NOT_ADOPTED，当前无ReleaseBatchFunc；原ReleaseBatch/Authority确认与格式保持，真正groupcommit仍须multi-entry owner与虚拟prepare/StageBatch。 见[筛选](../../docs/cleanup-gate-cohort-screen-20261127.md)。
 
 2026-11-27 Authority 普通 weighted Transact 动态准入后再次核标量 cut 与 Activation/activeTerm，变化安全拒绝并由新显式请求重新准入；本机检查不替代原 quorum。真实 journal Tx→RAM 发布暂停复现旧代码提交重复序号后 fail-closed；修复保留原共识/持久边界。 见[准入修复](../../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../../docs/placement-native-atomic-screen-20261127.md)。

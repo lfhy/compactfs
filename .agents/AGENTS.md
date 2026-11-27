@@ -1,3 +1,5 @@
+2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](../docs/writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 V独立修复eventual重启测试EADDRINUSE：原U full失败和所有原件保留，V定向/负控/root完整门禁已完成；不以测试端口修复声明写性能改善。U仍待新HEAD/source-v2与完整重测。 见[端口所有权修复](../docs/metadata-replica-listener-ownership-20261127.md)。
 
 2026-11-27 交接区分 R 被拒绝的性能候选与 S 独立正确性修复：R1380/AB1377输入与S1377输入分别绑定；三对c8+3.80%未达5%不改门槛。新真实重入 FAIL 推翻原静态无block的总体覆盖，原件、scope retraction和所有失败保留；数据只在disk4。 见[准入修复](../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../docs/placement-native-atomic-screen-20261127.md)。

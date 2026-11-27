@@ -1,3 +1,5 @@
+2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 新增weighted显式Raft batch primitive功能证据：3命令单Tx、两负控、真实HTTP/SIGKILL/重放与完整门禁通过；Authority仍single，不升级生产groupcommit/吞吐或跨机掉电验收。 见[实现](weighted-durable-batch-20261127.md)。
 
 2026-11-27 cleanup gate cohort NOT_ADOPTED：完整候选/产品/首审通过但c8+1.944%未达5%，主树无新接口/格式或性能资格。 见[筛选](cleanup-gate-cohort-screen-20261127.md)。

@@ -1,3 +1,5 @@
+2026-11-27 Acquire候选筛选仍为disk4同宿主3Meta等权priority100/80/60+1Auth+3RF3Data/Gateway、3pairs×400×c1/c8、256B raw逐Sync、GOMAX2/GOGC200；用户负载/缓存保留，无/data1写入。候选未采纳，不增跨机/掉电资格。 见[未采纳筛选](writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 weighted batch回归为同进程三HTTP节点/独立bbolt与单child SIGKILL；另weighted/Hashi真实多进程普通/race验证原single链。全部数据/cache/TMP disk4，CGO0/GOWORKoff（raceCGO1），无/data1写或新物理资格。 见[实现](weighted-durable-batch-20261127.md)。
 
 2026-11-27 cleanup筛选为disk4同宿主3Meta等权priority100/80/60、1Auth/3RF3Data/Gateway、3pairs×400×c1/c8、256B raw逐Sync、GOMAX2/GOGC200；未采纳，无/data1写或物理资格增量。 见[筛选](cleanup-gate-cohort-screen-20261127.md)。

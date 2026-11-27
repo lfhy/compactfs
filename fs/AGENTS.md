@@ -1,3 +1,5 @@
+2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](../docs/writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 普通 weighted 写入拒绝旧 journal cut 与新激活状态拼接，guard 位于资源拥有型 prepare 之前；保留原 term-bound quorum、native Apply/Sync、格式和三种导出链。R native-first placement 候选未采纳，当前 native 域仍原两笔 Authority 事务。 见[准入修复](../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../docs/placement-native-atomic-screen-20261127.md)。
 
 2026-11-27 [publish_commit锁边界筛选](../docs/direct-publish-commit-lock-screen-20261127.md)未采纳且已撤回；当前三种export仍原core/files长锁与确认路径，无新接口/CLI/格式。候选本机publisher资源所有权不等于分布式Lease；跨inode进展回归通过不能充当整体提速。

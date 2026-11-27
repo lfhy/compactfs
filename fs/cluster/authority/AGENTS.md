@@ -1,3 +1,5 @@
+2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](../../../docs/writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 底层weighted raft已有ProposeBatchInTerm原语，Authority当前仍调用单条ProposeInTermProof；不得循环prepare读旧RAM或重复Stage借锁冒充安全批接线，跨域Fence/mapping与通用groupcommit仍待实现。 见[实现](../../../docs/weighted-durable-batch-20261127.md)。
 
 2026-11-27 本步原失败、guard-only 负控、后续 fresh 进展及完整普通/race/真实三 Meta 三 RF3 产品验证均已留证。R 单事务 native-first 候选未保留接口/接线，普通 Register/native 两事务保持。Bootstrap 任意外部并发仍为独立未证风险，已分歧 committed WAL 无自动修复。 见[准入修复](../../../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../../../docs/placement-native-atomic-screen-20261127.md)。

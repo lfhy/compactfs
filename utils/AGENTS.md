@@ -1,3 +1,5 @@
+2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](../docs/writerlease-acquire-cohort-screen-20261127.md)。
+
 2026-11-27 raft新增显式bounded batch原语，复用Entry/Entries与默认同步Tx、保留原single API和格式；父utils依赖不变，未接Authority/CLI/export。 见[实现](../docs/weighted-durable-batch-20261127.md)。
 
 2026-11-27 hashicorpraft仅修正TLS拒绝fixture输入、目标和接纳观测：指纹必变/live peer/pinned证书/Accept sentinel及owned退出；生产SecureTransport保持，见[记录](../docs/hashicorp-tls-rejection-fixtures-20261127.md)。
