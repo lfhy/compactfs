@@ -690,3 +690,4 @@ stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为
 2026-11-28 runtime preflight 已提交前完成验证；下一步仍需定义版本化 per-member PeerNodeID mapping/manifest 兼容契约，再实现离线多成员 WAL/native executor 与回滚。preflight 只提前 fail closed，不能宣称生产切换完成。
 2026-11-28 ViewBarrier 状态读取优化待提交前门禁已通过；继续审查 Authority/Raft durable 串行热点，但不牺牲 quorum/Sync/Apply，也不把局部结果写成正式吞吐资格。
 2026-11-28 Authority netns 旧 leader 失活/拒写断言已加入，待真实 netns normal/race 运行后绑定 commit；继续保持跨物理机、掉电和 shared-block fencing 为 OPEN。
+2026-11-28 Authority-only netns evidence 已绑定 `c7abb36`；weighted/HashiCorp Meta product gate 与跨物理机/掉电仍需分别验证，不能由本轮 Authority-only 结果替代。

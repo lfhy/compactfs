@@ -30,6 +30,11 @@ control path before replacement election and catch-up. This is stronger
 same-host evidence only; it does not qualify cross-host or power-loss behavior.
 See [`docs/hashicorp-authority-netns-old-leader-assertion-20261128.md`](../docs/hashicorp-authority-netns-old-leader-assertion-20261128.md).
 
+2026-11-28 Authority-only netns evidence is rebound to `c7abb36` with pure-Go
+and race PASS (1.546s/2.610s) and clean namespace/helper cleanup. This remains
+same-host Linux evidence; see
+[`docs/hashicorp-authority-netns-current-c7abb36.md`](../docs/hashicorp-authority-netns-current-c7abb36.md).
+
 2026-11-28 `utils/raft` skips duplicate-ACK `advanceCommitLocked` calls when a
 peer's quorum input is unchanged; changed `match`/`VotingReady` follows the
 existing commit validation path. See
