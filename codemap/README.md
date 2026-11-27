@@ -1,3 +1,5 @@
+2026-11-27 `utils/raft.persistStateLocked` 的 hard-state-only 路径现在在同一 bbolt Update 内校验尾项 key/index 与完整 Entry 语义/checksum；合法 JSON 损坏不再被发布，事务回滚并 fail-closed。见 [Raft tail integrity](../docs/raft-persist-tail-integrity-20261127.md)。
+
 2026-11-27 `utils/raft.ReadBarrier` 在 exact `last==Commit` 的稳态 fresh quorum round 复用已成功校验的 committed term，避免重复 WAL read；target、term、quorum、Sync、Apply 与 fail-closed 边界不变。见 [ReadBarrier term reuse](../docs/raft-read-term-reuse-20261127.md)。
 
 2026-11-27 新增[direct.prepare 读证明筛选](../docs/direct-prepare-read-proof-screen-20261127.md)拒绝报告：候选 ReadProof/PrepareScope 仍为 disk4 私有源码，生产 weighted/default/Hashi/History 接线未改变；真实三对 screen 未满足门槛。

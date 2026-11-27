@@ -1,5 +1,7 @@
 2026-11-27 `persistStateLocked` 对从 `r.last+1` 或 truncate 点开始的连续追加 suffix 直接用已写入尾项发布 `last/lastTerm`；hard-state、非连续输入、snapshot base、truncate 无替换项在同一 bbolt Update 内校验尾项，损坏会回滚并 fail-closed。WAL/JSON、Sync/quorum/Apply/确认边界不变，尚无端到端吞吐资格。见[尾项优化](../../docs/raft-persist-tail-fastpath-20261127.md)。
 
+2026-11-27 `persistStateLocked` 的非连续 tail 校验补齐 bbolt key 长度/大端 index、Entry index 和 `validateEntry`（Kind/Term/size/checksum）；合法 JSON 损坏、key/index 错配和非法 entry 均回滚同一 hard-state transaction 并 fail-closed。卷/WAL/Sync/quorum/Apply/确认边界不变。见[tail integrity](../../docs/raft-persist-tail-integrity-20261127.md)。
+
 2026-11-27 `ReadBarrier` 在 captured `last==Commit` 且首次 committed-term 校验成功时，把该同一 index/term 传给本轮 fresh quorum，避免重复 bbolt `View`/JSON/checksum lookup；target 不同、任期/角色变化或首次 lookup 错误仍走原读取并 fail-closed。ReadID、quorum、WAL、Sync、Apply、snapshot 和 wire 不变，未作端到端吞吐声明。见[ReadBarrier term reuse](../../docs/raft-read-term-reuse-20261127.md)。
 
 2026-11-27 direct.prepare 同 RPC 读证明候选筛选未采纳：主树保持原 fresh Gate/fresh RF3 与1384/e5a，私有候选仅留disk4；局部轮数变化不作吞吐、事务或生产API结论。见报告 `docs/direct-prepare-read-proof-screen-20261127.md`。

@@ -614,8 +614,17 @@ func (r *Node) persistStateLocked(entries []Entry, truncate uint64, hard weighte
 			if k == nil {
 				return nil
 			}
+			if len(k) != 8 {
+				return ErrSequence
+			}
 			var e Entry
 			if err := json.Unmarshal(v, &e); err != nil {
+				return err
+			}
+			if binary.BigEndian.Uint64(k) != e.Index {
+				return ErrSequence
+			}
+			if err := r.validateEntry(e); err != nil {
 				return err
 			}
 			if e.Index >= verifiedLast {
