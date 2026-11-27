@@ -45,6 +45,11 @@ PASS was 1.457s/2.599s, with clean namespace/helper cleanup. See
 admission or durability. See
 [`docs/hashicorp-raft-status-poison-snapshot-20261128.md`](../docs/hashicorp-raft-status-poison-snapshot-20261128.md).
 
+2026-11-28 HashiCorp Meta product netns/veth gate is rebound to `05914a4`:
+pure-Go/race product runs PASS (15.878s/27.421s) with RF3 Data, paused-writer
+fencing and restart catch-up; it remains same-host evidence. See
+[`docs/meta-hashicorp-netns-current-05914a4.md`](../docs/meta-hashicorp-netns-current-05914a4.md).
+
 2026-11-28 The Authority netns no-majority negative control now waits for the
 isolated leader's `Active=false` before checking mutation rejection, avoiding a
 single transient transport error as evidence. See the old-leader assertion

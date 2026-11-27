@@ -671,3 +671,4 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-28 Authority netns no-majority gate 现在有明确 Active loss 后拒写断言；这只是测试证据增强，跨物理机网络、掉电、shared-block fencing 和默认 engine 仍 OPEN。
 2026-11-28 `5552c18` netns 证据确认 no-majority/old-leader 拒写门禁；跨物理机、掉电、shared-block fencing、默认 HashiCorp 与 WAL/native migration 仍 OPEN。
 2026-11-28 RaftStatus 诊断重复 poison 锁读已改为一次快照，待门禁提交；正式 Authority/Raft durable 串行、group commit、跨机/掉电和 old/current 性能差距仍 OPEN。
+2026-11-28 `05914a4` HashiCorp Meta product netns normal/race 真实多进程门禁通过并清理；仍不覆盖跨物理机、掉电、shared-block fencing、默认切换、WAL/native migration 或正式吞吐。
