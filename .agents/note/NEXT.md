@@ -662,3 +662,4 @@ stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为
 下一步优先审查 HashiCorp target rollout 的 operator drain/fence/start/confirm/rollback 与 native/WAL 转换边界；startup poison 仅关闭本进程失败重试，不能把 copy-only rehearsal 升格为生产切换。继续保持跨物理机、掉电、正式 old/current 性能、在线 RAID/EC 和全局 dirty owner 门禁为 OPEN。
 2026-11-27 先完成 create durable generation 这一个独立性能修复的 affected/race/full/vet/build，再在 disk4 真实小写 workload 做 before/current 对比；若收益不稳定只保留正确性修复，不把局部代际复用写成整体提速。其余真正 group commit、HashiCorp 默认切换、migration/rollout、跨机/掉电和在线 RAID/EC 仍 OPEN。
 2026-11-28 applyCommitted raw range prefetch 已完成代码与顺序回归，下一步跑 utils/raft race、root full/vet/pure build 后独立提交；随后用当前 HEAD 做受限 A/B/profile，不能把一次 bbolt View 省读事务写成正式吞吐资格。HashiCorp 默认 engine、native/WAL migration/rollback、跨物理机、掉电与在线 RAID/EC 仍 OPEN。
+2026-11-28 destination-existing migration lock 修复后，下一步完成 authority normal/race、root full/vet/pure build 并独立提交；不要把 engine flock 解释为运行时 fencing。HashiCorp 默认切换、native/WAL operator rollout、跨机/掉电和在线 RAID/EC 仍 OPEN。

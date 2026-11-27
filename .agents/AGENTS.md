@@ -26,3 +26,4 @@
 
 继承[根开发约定](../AGENTS.md)。当前进度、恢复步骤和未解决问题保存在 [note](note/CURRENT.md)。提交记录只引用父提交或上一已完成提交，当前笔记提交使用 `git log -1 -- .agents/note` 确认，避免在提交内容中自引用 Git 哈希。不要复制隔离测试目录中的凭据或完整配置。
 2026-11-28 `utils/raft.applyCommitted` 已加入有界 raw WAL range prefetch：一次 bbolt View 后仍逐条 decode/checksum/Apply，保留 applyMu、snapshot frontier 和 fail-closed 语义；只记录本地读事务优化，未宣称端到端吞吐。见 `../docs/raft-apply-range-prefetch-20261128.md`。
+2026-11-28 Authority migration Execute 已补 destination-existing 路径的 engine flock，修复重复验证绕过本机 ownership-check 的竞态；锁只覆盖检查，不是运行时 fencing。见 `../docs/authority-migration-destination-lock-20261128.md`。

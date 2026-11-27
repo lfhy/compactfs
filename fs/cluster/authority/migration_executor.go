@@ -92,6 +92,11 @@ func ExecuteAuthorityMigration(sourceDirectory, destinationDirectory string, des
 		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			return empty, fmt.Errorf("%w: destination is not a regular directory", ErrMigrationMismatch)
 		}
+		releaseDestination, lockErr := lockAuthorityEngineDirectory(destinationDirectory)
+		if lockErr != nil {
+			return empty, lockErr
+		}
+		defer releaseDestination()
 		if err := validateMigrationDestination(destinationDirectory, manifest, source, target); err != nil {
 			return empty, err
 		}
