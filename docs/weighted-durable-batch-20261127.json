@@ -1,0 +1,638 @@
+{
+  "Apply_semantics": "ordered committed prefix, not atomic business transaction or rollback",
+  "Authority_batch_integration": false,
+  "added_tests": [
+    "utils/raft/batch_crash_linux_test.go",
+    "utils/raft/batch_test.go"
+  ],
+  "admission": "nonzero expectedTerm; fully durable committed/applied leader; count<=MaxBatchEntries; each command<=MaxEntryBytes and sum<=MaxBatchBytes; invalid/pre-cancel/notready returns no indices",
+  "all_661_existing_tests_unchanged": true,
+  "base_commit": "d8ed1e9694a4226808b5963aeea4dd5cf6670a48",
+  "confirmation": "whole exact-range VotingReady remote ACKs plus potential self weight must reach quorum; one default synchronous bbolt entries+hardCommit Tx completes before self/watermarks publication; success waits all ordered local Apply",
+  "direct_refs": [
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/freeze-v1/freeze.json",
+      "sha256": "721949a0ef49aa2ebf2f79c6f434a689b4e6d9390013d4ebc260f686a58a6508"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/freeze-v1/production.patch",
+      "sha256": "b172a57fd6d0220b1e921e395ae07102b79257cf870aa8386c75dfc8813c9881"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/freeze-v1/candidate-go-module.json",
+      "sha256": "e5a7ddf69a5c599cbb40b1487c1b3f2abe7d00c6e958c28c365feb8f13fef273"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/freeze-schema-reconciliation-v1.json",
+      "sha256": "b2547fd15b551bc4a188fd88e298eab77e7cee9ef4684a3e2a03491e3b5d3035"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/private/batch-v1/native-freeze.json",
+      "sha256": "422cbdd3121fed8f54f3aa036226d660660856e43488446f365cd345a5964c84"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/private/batch-v1/artifact-index.json",
+      "sha256": "5269487627a03115943ebfe50654e22bca77e35951950d2a0198255e18409de5"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/private/batch-v1/focused-v2.json",
+      "sha256": "af196e903690d0077a97d103915725f014b9de89056ed3412fb847082834571c"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/private/batch-v1/tx-negative-per-entry-sync.json",
+      "sha256": "f612138f3c82202c2ccdbb5a950b94abba20464a772d8f97c8bccfe4f8c2e264"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/private/batch-v1/ack-partial-tail-negative.json",
+      "sha256": "c980d7ef21a8b63b1cfcdf5694be236d9ff40f2ea5e2da7276a437a203069496"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/private/batch-v1/raft-final-normal.json",
+      "sha256": "14640ab11a9710d6a2bcc74a1cbb3b2701fd55fb34e7be85afd34cc6b20ef421"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/private/batch-v1/race-raft-final.json",
+      "sha256": "579f7954e6ef95de4572782f35749889fd4359be39f4f01f004ff0de39f17122"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/private/final-readonly-child-review-v1/review.json",
+      "sha256": "18cc86d3a68f89610d5d8bf2d5720584fe9e24c6fd90c8b04b5e3cd63dc21d5e"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/root-gates-v1/summary.json",
+      "sha256": "3c89432756b6482118242315e4eb39792aebb98f8b91652f14732c31b60647d2"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/main-gates-v1/summary.json",
+      "sha256": "93966fea44ba49cc44bc4f217d89c2d29d2559a05105f61ae8f3c1e3444f919d"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/product-preparation-v1/final-manifest.json",
+      "sha256": "ca9aa0f27dfce13138cbb9566f2f324ae5d4da1b4df3936e215bb9d5de1160cd"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/independent-source-review-v1/review.json",
+      "sha256": "7c249d7b4b784b4e976302cf0594815212e35a9995285718d9ed816384167e2e"
+    }
+  ],
+  "error_ownership": "owned command bytes and per-Call clones; after admission return full allocated indices with ErrIndeterminate on failure; original-term cancellation preserves entire uncommitted range; changed term never overwrites replacement history; no automatic replay",
+  "exact_ACK_negative": {
+    "change": "one line skip only new batch exact MatchIndex range check",
+    "negative_exit": 1,
+    "new_test_HB": "bad response must be consumed by same peer worker before rejection assertions; worker-release/next-call boundary",
+    "observed_wrong_Last_and_Commit": 4,
+    "restored_exit": 0
+  },
+  "format": "weighted-raft-explicit-durable-batch-v1",
+  "limitations": [
+    "no production A/B or general Authority batch path in this step",
+    "actual HTTP three nodes share one test process; three SIGKILL modes kill that child process with independent three WALs",
+    "product multi-process same host not cross-physical-host or power loss",
+    "first snapshot test fixture FAIL preserved; restore/verified proof fixed, production snapshot gate unchanged",
+    "initial ACK hook-seen-only test coverage was strengthened before final tests",
+    "native text-list digest and canonical JSON digest differ by schema; initial root assertion FAIL preserved and dict equality verified without source edits",
+    "formal old/new currentHEAD/million and rollout/global retirement/onlineRAID/physical qualification OPEN"
+  ],
+  "local_Tx_evidence": {
+    "commands": 3,
+    "negative_actual_Tx_ID_delta": 3,
+    "negative_exit": 1,
+    "not_physical_fsync_syscall_count_or_throughput": true,
+    "positive_actual_Tx_ID_delta": 1,
+    "restored_positive_exit": 0
+  },
+  "main_affected_full_vet_build": {
+    "mode": "main-gates-v1",
+    "results": [
+      {
+        "argv": [
+          "gofmt",
+          "-l",
+          "utils/raft"
+        ],
+        "cwd": "/root/compactfs",
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+          "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+        },
+        "exit_code": 0,
+        "finished_ns": 1795745755343955164,
+        "source_files": 1384,
+        "started_ns": 1795745755329387780,
+        "wall_seconds": 0.014417903032153845
+      },
+      {
+        "argv": [
+          "go",
+          "test",
+          "./utils/raft",
+          "./fs/cluster/authority",
+          "./fs/replica",
+          "./cmd/..."
+        ],
+        "cwd": "/root/compactfs",
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+          "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+        },
+        "exit_code": 0,
+        "finished_ns": 1795745800822220775,
+        "source_files": 1384,
+        "started_ns": 1795745755344158398,
+        "wall_seconds": 45.47792874905281
+      },
+      {
+        "argv": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "cwd": "/root/compactfs",
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+          "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+        },
+        "exit_code": 0,
+        "finished_ns": 1795745822500052485,
+        "source_files": 1384,
+        "started_ns": 1795745800822432610,
+        "wall_seconds": 21.677443464985117
+      },
+      {
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "cwd": "/root/compactfs",
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+          "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+        },
+        "exit_code": 0,
+        "finished_ns": 1795745823728592113,
+        "source_files": 1384,
+        "started_ns": 1795745822500287424,
+        "wall_seconds": 1.2281668239738792
+      },
+      {
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "cwd": "/root/compactfs",
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+          "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+        },
+        "exit_code": 0,
+        "finished_ns": 1795745824970163466,
+        "source_files": 1384,
+        "started_ns": 1795745823728805965,
+        "wall_seconds": 1.2412211520131677
+      }
+    ],
+    "source_map_sha256": "e5a7ddf69a5c599cbb40b1487c1b3f2abe7d00c6e958c28c365feb8f13fef273",
+    "source_stable": true
+  },
+  "native_gates": {
+    "ack-partial-tail-negative": {
+      "command": [
+        "go",
+        "test",
+        "./utils/raft",
+        "-run",
+        "^TestWeightedRaftBatchRejectsInvalidACKAndPreservesWholeCancelledRange/partial-tail$",
+        "-count=1",
+        "-v"
+      ],
+      "elapsed": 1.104254961013794,
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+        "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "exit": 1,
+      "map_before_equals_after": true,
+      "map_count": 32,
+      "map_scope": "utils/raft-go-plus-root-module"
+    },
+    "ack-partial-tail-restored": {
+      "command": [
+        "go",
+        "test",
+        "./utils/raft",
+        "-run",
+        "^TestWeightedRaftBatchRejectsInvalidACKAndPreservesWholeCancelledRange/partial-tail$",
+        "-count=1",
+        "-v"
+      ],
+      "elapsed": 0.5438365936279297,
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+        "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "exit": 0,
+      "map_before_equals_after": true,
+      "map_count": 32,
+      "map_scope": "utils/raft-go-plus-root-module"
+    },
+    "ack-processed-positive": {
+      "command": [
+        "go",
+        "test",
+        "./utils/raft",
+        "-run",
+        "^TestWeightedRaftBatch(RejectsInvalidACKAndPreservesWholeCancelledRange|LearnerCannotSupplyWeight)$",
+        "-count=1",
+        "-v"
+      ],
+      "elapsed": 3.4228410720825195,
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+        "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "exit": 0,
+      "map_before_equals_after": true,
+      "map_count": 32,
+      "map_scope": "utils/raft-go-plus-root-module"
+    },
+    "race-raft-authority": {
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./utils/raft",
+        "./fs/cluster/authority"
+      ],
+      "elapsed": 61.993407249450684,
+      "environment": {
+        "CGO_ENABLED": "1",
+        "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+        "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "exit": 0,
+      "map_before_equals_after": true,
+      "map_count": 32,
+      "map_scope": "utils/raft-go-plus-root-module"
+    },
+    "race-raft-final": {
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./utils/raft"
+      ],
+      "elapsed": 30.25553798675537,
+      "environment": {
+        "CGO_ENABLED": "1",
+        "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+        "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "exit": 0,
+      "map_before_equals_after": true,
+      "map_count": 1384,
+      "map_scope": "full-go-module"
+    },
+    "raft-authority-normal": {
+      "command": [
+        "go",
+        "test",
+        "./utils/raft",
+        "./fs/cluster/authority"
+      ],
+      "elapsed": 46.27572178840637,
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+        "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "exit": 0,
+      "map_before_equals_after": true,
+      "map_count": 32,
+      "map_scope": "utils/raft-go-plus-root-module"
+    },
+    "raft-final-normal": {
+      "command": [
+        "go",
+        "test",
+        "./utils/raft"
+      ],
+      "elapsed": 25.49427580833435,
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+        "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "exit": 0,
+      "map_before_equals_after": true,
+      "map_count": 1384,
+      "map_scope": "full-go-module"
+    },
+    "tx-negative-per-entry-sync": {
+      "command": [
+        "go",
+        "test",
+        "./utils/raft",
+        "-run",
+        "^TestWeightedRaftBatchLocalWriteTransactionCount$",
+        "-count=1",
+        "-v"
+      ],
+      "elapsed": 1.0134742259979248,
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+        "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "exit": 1,
+      "map_before_equals_after": true,
+      "map_count": 32,
+      "map_scope": "utils/raft-go-plus-root-module"
+    },
+    "tx-positive-before": {
+      "command": [
+        "go",
+        "test",
+        "./utils/raft",
+        "-run",
+        "^TestWeightedRaftBatchLocalWriteTransactionCount$",
+        "-count=1",
+        "-v"
+      ],
+      "elapsed": 1.1294794082641602,
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+        "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "exit": 0,
+      "map_before_equals_after": true,
+      "map_count": 32,
+      "map_scope": "utils/raft-go-plus-root-module"
+    },
+    "tx-positive-restored": {
+      "command": [
+        "go",
+        "test",
+        "./utils/raft",
+        "-run",
+        "^TestWeightedRaftBatchLocalWriteTransactionCount$",
+        "-count=1",
+        "-v"
+      ],
+      "elapsed": 0.608191728591919,
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+        "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "exit": 0,
+      "map_before_equals_after": true,
+      "map_count": 32,
+      "map_scope": "utils/raft-go-plus-root-module"
+    }
+  },
+  "native_sha256sum_text_sha256": "71bc4ab858cf370c59fbca7d3ce94615717cae1fadfe1ff6b024ef1cefdc0b29",
+  "new_interfaces": [
+    "raft.Node.ProposeBatchInTerm(context.Context,uint64,[][]byte)([]uint64,error)"
+  ],
+  "new_wire_WAL_snapshot_volume_format": false,
+  "non_author_source_review": {
+    "nonblocking_coverage_note": "prefix regression stresses count limit3; byte-only remaining-prefix branch statically reviewed, no separate regression",
+    "path": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/independent-source-review-v1/review.json",
+    "scope": "source/core tests/direct negative artifacts only; 0Go/0source edits; no Authority integration/performance qualification",
+    "sha256": "7c249d7b4b784b4e976302cf0594815212e35a9995285718d9ed816384167e2e"
+  },
+  "product": {
+    "coverage": "existing single-command Authority production path only; explicit batch API independently tested; no Authority batch or general group commit qualification",
+    "pure_ELF_sha256": "66ca82b6d9d72fe2694ae8f87ed8b1e56105a43e6dee33b51fb0f20fe409aa8b",
+    "race_ELF_sha256": "ed29ed0d378236d711da25263559bbfc0516e1c9fef300043b7df5c1f0e7fa41",
+    "results": [
+      {
+        "driver_log_sha256": "58bc8f65a0453ce322e34a4f5e651d16f156603d4dc733a154958178f9f6db41",
+        "elapsed_seconds": 1.232426404953003,
+        "exit": 0,
+        "label": "build-pure",
+        "result_sha256": "df29c6e1abc7e68df5b197670d7ebed5b9109d5004db76688ee3033608f47438",
+        "source_unchanged": true
+      },
+      {
+        "all_product_reports_success": true,
+        "cleanup_ok": true,
+        "driver_log_sha256": "0c699ea1007c157def27dcd05627f6a7fbb865e200c5355c9eee780bafb68a6c",
+        "elapsed_seconds": 9.976082563400269,
+        "exit": 0,
+        "label": "weighted-normal",
+        "result_sha256": "c5c3b313b4b24a7d9790449f1b81bdc24b4fef7806e11ed72055756b2d166047",
+        "source_unchanged": true
+      },
+      {
+        "cleanup_ok": true,
+        "driver_log_sha256": "0de614e86d71286fe0f131c582ef22a0f1bc74de5ca57b8b991729098a7d325a",
+        "elapsed_seconds": 17.598437786102295,
+        "exit": 0,
+        "label": "hashicorp-normal",
+        "result_sha256": "5ea12a13f9211b16615694aa3f3e437c3163a02cacf709ba98cc1e8e6b7ea01d",
+        "source_unchanged": true,
+        "target_test_passed": true
+      },
+      {
+        "driver_log_sha256": "c3fd98c036eb156c8db56a46ad7cf81ba60dd1cf0dc14e85df1a1586751d4e43",
+        "elapsed_seconds": 8.470282316207886,
+        "exit": 0,
+        "label": "build-race",
+        "result_sha256": "a4f01fc473224cbea1ff0ccefd0c911579dde166c61563e84fe7132619f85c88",
+        "source_unchanged": true
+      },
+      {
+        "all_product_reports_success": true,
+        "cleanup_ok": true,
+        "driver_log_sha256": "a8fbf160211c24cb425e9d40b563a15957a57feb682b2a108d1e9cf855a40613",
+        "elapsed_seconds": 35.88453269004822,
+        "exit": 0,
+        "label": "weighted-race",
+        "result_sha256": "3fb30594a7446215445c50c27de54cc4a42ca1a06607f14e707d5c5017eb44e6",
+        "source_unchanged": true
+      },
+      {
+        "cleanup_ok": true,
+        "driver_log_sha256": "b439a43a9c370ca8ea2057e5642222b47e470cc48bac0fd3173cc24df7fd4a3c",
+        "elapsed_seconds": 29.84087300300598,
+        "exit": 0,
+        "label": "hashicorp-race",
+        "result_sha256": "c413b592efab5ec187e384695623e639001160a8918859d3360508402a75ea27",
+        "source_unchanged": true,
+        "target_test_passed": true
+      }
+    ],
+    "status": "pass"
+  },
+  "production_Go_count": 717,
+  "production_module_count": 721,
+  "production_patch_sha256": "b172a57fd6d0220b1e921e395ae07102b79257cf870aa8386c75dfc8813c9881",
+  "production_throughput_improvement_proved": false,
+  "review_disclosure": "child26check reviewer authored initial crash tests; separate non-author review is recorded separately",
+  "root_broaden_full_vet_build": {
+    "mode": "root-gates-v1",
+    "results": [
+      {
+        "argv": [
+          "gofmt",
+          "-l",
+          "utils/raft"
+        ],
+        "cwd": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/source",
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+          "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+        },
+        "exit_code": 0,
+        "finished_ns": 1795745340488958311,
+        "source_files": 1384,
+        "started_ns": 1795745340474851392,
+        "wall_seconds": 0.013961797812953591
+      },
+      {
+        "argv": [
+          "go",
+          "test",
+          "./fs/replica",
+          "./cmd/..."
+        ],
+        "cwd": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/source",
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+          "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+        },
+        "exit_code": 0,
+        "finished_ns": 1795745372844347296,
+        "source_files": 1384,
+        "started_ns": 1795745340489156629,
+        "wall_seconds": 32.35502211400308
+      },
+      {
+        "argv": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "cwd": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/source",
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+          "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+        },
+        "exit_code": 0,
+        "finished_ns": 1795745394948965867,
+        "source_files": 1384,
+        "started_ns": 1795745372844564516,
+        "wall_seconds": 22.10426847706549
+      },
+      {
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "cwd": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/source",
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+          "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+        },
+        "exit_code": 0,
+        "finished_ns": 1795745396530909788,
+        "source_files": 1384,
+        "started_ns": 1795745394949218156,
+        "wall_seconds": 1.5815581008791924
+      },
+      {
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "cwd": "/srv/compactfs-xfs/disk4/cpfs-raft-durable-batch-20261127.t4nzhy0s/source",
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+          "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+        },
+        "exit_code": 0,
+        "finished_ns": 1795745400104242505,
+        "source_files": 1384,
+        "started_ns": 1795745396531161540,
+        "wall_seconds": 3.572939621983096
+      }
+    ],
+    "source_map_sha256": "e5a7ddf69a5c599cbb40b1487c1b3f2abe7d00c6e958c28c365feb8f13fef273",
+    "source_stable": true
+  },
+  "root_main_built_ELF_sha256": "e29beca056f265ca2a987f075a51b6243b5aa47f48a8e3b736c6132ba46dd313",
+  "source_canonical_JSON_sha256": "e5a7ddf69a5c599cbb40b1487c1b3f2abe7d00c6e958c28c365feb8f13fef273",
+  "source_input_count": 1384,
+  "source_paths": [
+    "utils/raft/batch.go",
+    "utils/raft/pending.go",
+    "utils/raft/protocol.go"
+  ],
+  "status": "IMPLEMENTED_PRIMITIVE_ONLY",
+  "test_file_count": 663
+}

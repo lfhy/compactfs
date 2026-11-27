@@ -1,3 +1,5 @@
+2026-11-27 下一步把显式Raft batch接入受限Authority cohort：先审单pure-RAM域私有虚拟prepare/有序epoch/hash与完整gate、取消/unknown所有权，原逐entry Authority Apply/native Sync继续保留；不得据底层API已存在宣布通用groupcommit完成，再按预声明真实A/B决定生产优化。 见[实现](../../docs/weighted-durable-batch-20261127.md)。
+
 2026-11-27 C提速筛选未过，下一独立实现weighted bounded multi-command durable batch：真实HTTP/TxID证明多条原Entry一次同步事务，保留exact ACK/quorum/self durability/index取消/Apply/崩溃；Authority后续虚拟prepare/StageBatch须拒绝跨域Fence→mapping旧RAM准入，不自动重放unknown。 见[筛选](../../docs/cleanup-gate-cohort-screen-20261127.md)。
 
 2026-11-27 下一步实现并检验旧v2 revoke可表达的有界cleanup cohort：现有worker在进入Authority gate前drain，等待gate期间新增任务无法并入；选择移到prepare需保存每任务deadline/permit/Close与未知结果不重排。先真实gate失败回归、再完整root/weighted+Hashi产品和预声明AB，未通过即撤回。Acquire批量需要新event版本，当前不冒充已支持；Sync/quorum/RF3保持。见[实测与限制](../../docs/multiwriter-sync-wait-diagnostic-20261127.md)。

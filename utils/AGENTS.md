@@ -1,3 +1,5 @@
+2026-11-27 raft新增显式bounded batch原语，复用Entry/Entries与默认同步Tx、保留原single API和格式；父utils依赖不变，未接Authority/CLI/export。 见[实现](../docs/weighted-durable-batch-20261127.md)。
+
 2026-11-27 hashicorpraft仅修正TLS拒绝fixture输入、目标和接纳观测：指纹必变/live peer/pinned证书/Accept sentinel及owned退出；生产SecureTransport保持，见[记录](../docs/hashicorp-tls-rejection-fixtures-20261127.md)。
 
 2026-11-27 raft worker退出以固定peer有界wanted交接已有复制请求，属于本机调度修复，仍依赖原远端持久ACK/加权quorum/本地Apply；无新分布式接口、wire或WAL格式，见[记录](../docs/raft-replication-handoff-20261127.md)。

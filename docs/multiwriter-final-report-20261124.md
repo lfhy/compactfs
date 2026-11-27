@@ -1,3 +1,5 @@
+2026-11-27 新增公开raft.Node.ProposeBatchInTerm及其真实单Tx/whole-tail ACK/ordered Apply/取消与重放回归；生产Authority仍single，整体吞吐未证改善，通用groupcommit与原未完成资格继续OPEN。 见[实现](weighted-durable-batch-20261127.md)。
+
 2026-11-27 cleanup gate候选未合入：c1−1.625%、c8+1.944%<5%，实际18DB没有多token合批；大幅性能差距与通用groupcommit/Authority接线仍OPEN。 见[筛选](cleanup-gate-cohort-screen-20261127.md)。
 
 2026-11-27 [Raft复制交接修复](raft-replication-handoff-20261127.md)保留旧worker退出窗口内的新kick，固定peer一位wanted且无全局自激；原确认/格式不变。确定性回归与普通/race完整门禁通过，不单凭本步声称整体吞吐或最终Multi-Writer验收完成。

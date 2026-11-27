@@ -1,3 +1,5 @@
+2026-11-27 weighted Node.ProposeBatchInTerm在既有proposal owner内持有bounded owned组，整组exact ACK+潜在self权重够票后同步写entries+hardCommit再publish/apply；Authority未接线，FSM仅有序prefix不提供业务rollback，Hashi原路径保持。 见[实现](../docs/weighted-durable-batch-20261127.md)。
+
 2026-11-27 cleanup候选NOT_ADOPTED，主树没有ReleaseBatchFunc/新wire或格式。现有Entries数组/批存储事务不能代替有界multi-entry owner、虚拟prepare/StageBatch与跨域fencing。 见[筛选](../docs/cleanup-gate-cohort-screen-20261127.md)。
 
 2026-11-27 weighted Raft 仍采用 H 的固定 peer wanted 交接。成功 same-cut ACK 省重复 Append 的候选只保留在 disk4：真实三对 c1/c8 −2.580%/−7.097%，没有合入生产；旧 ACK 不作为新 ReadID/quorum 证明，见[记录](../docs/raft-samecut-ack-screen-20261127.md)。

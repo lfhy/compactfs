@@ -1,3 +1,5 @@
+2026-11-27 weighted显式batch primitive已实现，existing Entry/whole group Append→默认同步Tx→有序Apply；Authority/三种export生产链仍single，无新CLI/格式或吞吐资格。 见[实现](../docs/weighted-durable-batch-20261127.md)。
+
 2026-11-27 cleanup gate cohort从未合入，当前原queue→ReleaseBatch→Authority链不变；真正多命令durable batch与Authority planner待实现。 见[筛选](../docs/cleanup-gate-cohort-screen-20261127.md)。
 
 2026-11-27 [真实sync窗口](../docs/multiwriter-sync-wait-diagnostic-20261127.md)：三Meta+Data1完整20s syscall与8000写读验证，不能将目标区间相加解释wall；下一cleanup gate内cohort仍待实现与筛选。

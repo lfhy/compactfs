@@ -2,18 +2,35 @@ package raft
 
 import "errors"
 
-// pendingProposal is one proposal owned by the proposal gate and Node.mu. It
+// pendingProposal is one bounded proposal owned by the proposal gate and Node.mu. It
 // is not part of the durable WAL, last, match, or entry decode cache. Each Call
 // receives its own copy of entry.Data; acks refer only to requests which sent
 // this exact object in its original term.
 type pendingProposal struct {
 	entry Entry
+	// batch, when nonempty, owns the complete explicit group; entry remains
+	// its first entry so the existing single-command owner is unchanged.
+	batch []Entry
 	acks  map[string]bool
+}
+
+func (p *pendingProposal) entries() []Entry {
+	if len(p.batch) > 0 {
+		return p.batch
+	}
+	return []Entry{p.entry}
+}
+
+func (p *pendingProposal) tail() Entry {
+	if len(p.batch) > 0 {
+		return p.batch[len(p.batch)-1]
+	}
+	return p.entry
 }
 
 func (r *Node) replicationLastLocked() uint64 {
 	if p := r.pending; p != nil && r.role == "leader" && p.entry.Term == r.state.Term && p.entry.Index == r.last+1 {
-		return p.entry.Index
+		return p.tail().Index
 	}
 	return r.last
 }
@@ -40,8 +57,8 @@ func (r *Node) tryCommitPendingLocked() error {
 		return nil
 	}
 	hard := r.state
-	hard.Commit = p.entry.Index
-	if err := r.persistStateLocked([]Entry{p.entry}, 0, hard, r.pendingCommitBefore, r.pendingCommitAfter); err != nil {
+	hard.Commit = p.tail().Index
+	if err := r.persistStateLocked(p.entries(), 0, hard, r.pendingCommitBefore, r.pendingCommitAfter); err != nil {
 		return err
 	}
 	r.publishPendingLocked(p)
@@ -60,11 +77,11 @@ func (r *Node) publishPendingLocked(p *pendingProposal) {
 	r.peerVoting[r.cfg.NodeID] = r.state.VotingReady
 	for id, voting := range p.acks {
 		r.peerVoting[id] = voting
-		if r.match[id] < p.entry.Index {
-			r.match[id] = p.entry.Index
+		if r.match[id] < p.tail().Index {
+			r.match[id] = p.tail().Index
 		}
-		if r.next[id] < p.entry.Index+1 {
-			r.next[id] = p.entry.Index + 1
+		if r.next[id] < p.tail().Index+1 {
+			r.next[id] = p.tail().Index + 1
 		}
 	}
 }
@@ -88,7 +105,7 @@ func (r *Node) preservePendingLocked(entry Entry) error {
 		r.failLocked(err)
 		return err
 	}
-	if err := r.persistLocked([]Entry{p.entry}, 0); err != nil {
+	if err := r.persistLocked(p.entries(), 0); err != nil {
 		return err
 	}
 	r.publishPendingLocked(p)

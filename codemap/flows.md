@@ -1,3 +1,5 @@
+2026-11-27 显式raft batch流：term/stable-cut/size准入→owned pending→落后peer追prefix→whole-group exact ACK→同步单Tx entries+hardCommit→self/水位发布→ordered Apply→成功；错误保留indices/unknown不自动重放。Authority当前仍single。 见[实现](../docs/weighted-durable-batch-20261127.md)。
+
 2026-11-27 weighted复制流程：broadcast遇busy→记录peer wanted→旧worker锁内捕获请求时消费，或退出时清inflight并交同peer新worker→真实远端持久ACK→原quorum/commit/Apply。角色变化/关闭拒绝接班，错误无新kick不自行重试；无全局唤醒回环，见[交接修复](../docs/raft-replication-handoff-20261127.md)。
 
 2026-11-27 eventual测试端口流程为父TCPsocket先bind→分配Home→每Run复制FD并关临时File→真实Serve/RPC→stop/join并关child/native→最后关parent。父不Accept/应用ACK，TCP仍可排队，不能称网络隔离。 见[端口所有权修复](../docs/metadata-replica-listener-ownership-20261127.md)。

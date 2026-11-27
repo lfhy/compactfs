@@ -521,9 +521,34 @@ func (r *Node) replicatePeer(target string, term uint64) {
 			var e Entry
 			var err error
 			if index > r.last {
-				sentPending = r.pending
-				e = sentPending.entry
-				e.Data = append([]byte(nil), e.Data...)
+				p := r.pending
+				if len(p.batch) == 0 {
+					e = p.entry
+					if len(q.Entries) > 0 && len(e.Data) > limit-bytes {
+						break
+					}
+					e.Data = append([]byte(nil), e.Data...)
+					q.Entries = append(q.Entries, e)
+					sentPending = p
+					break
+				}
+				entries := p.entries()
+				pendingBytes := 0
+				for _, item := range entries {
+					pendingBytes += len(item.Data)
+				}
+				// A pending group is sent only as a complete range. Catch up
+				// the durable prefix first if this request cannot fit it all.
+				// A single oversized entry retains its existing exception.
+				if len(q.Entries) > 0 && (len(q.Entries)+len(entries) > r.cfg.MaxBatchEntries || pendingBytes > limit-bytes) {
+					break
+				}
+				for _, item := range entries {
+					item.Data = append([]byte(nil), item.Data...)
+					q.Entries = append(q.Entries, item)
+				}
+				sentPending = p
+				break
 			} else {
 				e, err = r.entryLocked(index)
 			}
@@ -533,9 +558,6 @@ func (r *Node) replicatePeer(target string, term uint64) {
 				return
 			}
 			if len(q.Entries) > 0 && bytes+len(e.Data) > limit {
-				if index > r.last {
-					sentPending = nil
-				}
 				break
 			}
 			q.Entries = append(q.Entries, e)
@@ -568,7 +590,7 @@ func (r *Node) replicatePeer(target string, term uint64) {
 				return
 			}
 			if matched > r.last {
-				if sentPending == nil || r.pending != sentPending || matched != sentPending.entry.Index {
+				if sentPending == nil || r.pending != sentPending || matched != sentPending.tail().Index {
 					r.mu.Unlock()
 					return
 				}
@@ -598,7 +620,7 @@ func (r *Node) replicatePeer(target string, term uint64) {
 					r.mu.Unlock()
 					return
 				}
-				if e.Checksum != sentPending.entry.Checksum {
+				if e.Checksum != sentPending.tail().Checksum {
 					r.mu.Unlock()
 					return
 				}

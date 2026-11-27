@@ -1,3 +1,5 @@
+2026-11-27 新增weighted Node.ProposeBatchInTerm显式有界opaque组，whole-tail exact durable ACK+本机同步Tx后发布、成功等有序Apply；3命令Tx.ID+1、逐条/partial ACK负控真实FAIL并恢复。Authority仍single，不能称文件吞吐改善。 见[实现](docs/weighted-durable-batch-20261127.md)。
+
 2026-11-27 cleanup gate内cohort候选三对c8仅+1.944%、未过预声明5%，从未合入；18DB实际均单token release，局部负控/完整门禁PASS不能称提速。 见[筛选](docs/cleanup-gate-cohort-screen-20261127.md)。
 
 2026-11-27 [同步调用诊断](docs/multiwriter-sync-wait-diagnostic-20261127.md)以原SDK8000写/8000完整读回和三Meta+Data1严格20s窗口测实际syscall；-T含探针/调度且各目标区间不能相加当wall，未定位全部差距或关闭性能验收。v1触发FAIL与v2两行修复原件保留，不跳过Sync。

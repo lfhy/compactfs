@@ -1,5 +1,9 @@
 # raft：通用固定成员加权共识
 
+2026-11-27 `ProposeBatchInTerm` 是显式有界 opaque-command durable batch primitive：调用方提供一组独立命令，按现 `MaxBatchEntries`/`MaxBatchBytes` 总量及 `MaxEntryBytes` 单条硬限校验并 owned clone；无 linger、自动收集或 Authority 接线。仅同 term、VotingReady 且 `last==Commit==applied` 准入，否则零 indices/`ErrNotReady`；旧 API/noop 语义保持。复制仅在剩余 count/bytes 能容纳完整组时附 pending，否则先追 durable prefix；完整组尾 exact member/config/term/MatchIndex 且 VotingReady 的远端 voter ACK 加潜在 self 权重达 quorum 后，一笔默认同步 bbolt Tx 写所有 entry+hard Commit，成功才发布 self/Last/Commit，按原序 Apply 全部完成才返回成功。Apply 是可见的有序 prefix，不是业务事务回滚或跨域 speculative prepare 合同；中间错误 fail closed。原 term 取消先一次持久整组未提交 tail 再放 gate，返回所有非零 indices+ErrIndeterminate；换 term/snapshot/Close/fatal 退休整组，迟到 ACK 不能跨 owner/term；后任按原 Raft 语义可在新 term 覆盖数字 index。WAL/wire/Entry/snapshot 格式保持，未证明生产吞吐改善。
+
+`batch_test.go` 用真实三节点 HTTP/独立 bbolt 覆盖 N=3 本机 Tx.ID 仅+1、真实远端 ACK 与本机事务提交前/后扣留、owned input/Call bytes、Apply 阻塞/中间失败、坏 member/config/term/完整范围/VotingReady/learner、整组取消不复用、准入 count/bytes/term、事务回滚、term/snapshot/Close 退休、落后 peer 先追 prefix 再整组、旧单条 WAL 与 snapshot+tail 两次重开及原 verified-proof 后 CompactWAL。`batch_crash_linux_test.go` 是三节点真实 HTTP 的事务前/后/成功后 SIGKILL、整组 all-or-none 和两次重放；只证明本机进程崩溃，不是物理掉电资格。精确逐 entry 独立同步负控与恢复正控、命令/env/hash/原 FAIL 均保留任务隔离 private 目录，root 全量/产品仍须独立验证。
+
 2026-11-27 普通复制 worker 尚在退出交接时收到的 broadcast，为固定 peer 记录一位有界 wanted；worker 在同一 mu 下捕获最新 tail/pending/commit cut 时消费，退出先归还旧 inflight，再仅向该 peer 交接一次。没有新 kick 的错误不会自行重试，不新增全局 wake 或 changed signal，避免跨 peer/读等待自激。角色、可用性和当前 term 仍须复核；Close/fatal 不接班，原 exact ACK、quorum、Sync 与 Apply 不变。两个包内 nil 调度 hook 仅用于真实 HTTP 回归，均锁外运行且必须响应 Node 生命周期取消；生产 nil 退出路径只取原一轮状态锁。该修复为已复现的唤醒丢失边界，不构成吞吐改善结论。
 
 2026-11-22 更新：本包已有界 InstallSnapshot/落后 follower 传输原语，以及手动 `Node.CompactWAL(ctx)` WAL 前缀回收 primitive；生产 Authority 已通过默认关闭、admin-only 的 `authority.raft.compact-wal` 与 `cpfs server raft compact-wal` 显式接入，启动、恢复和 snapshot 创建不会自动调用。跨路径 placement identity/rebase 等自动策略依赖仍需独立验收，本包不会自行裁剪 WAL。

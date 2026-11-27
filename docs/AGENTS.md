@@ -1,3 +1,5 @@
+2026-11-27 weighted durable batch区分真实3命令1 Tx/两负控、ordered Apply prefix与业务原子性；原single Authority产品门禁不升级为新API生产接线/吞吐/物理资格，原FAIL及schema差异保留。 见[实现](weighted-durable-batch-20261127.md)。
+
 2026-11-27 cleanup cohort记录正确性/产品/首审PASS与性能NOT_MET的不同范围；18DB整轮单token核账，保留工具null-schema首FAIL与v2修复，不冒充timed fsync。 见[筛选](cleanup-gate-cohort-screen-20261127.md)。
 
 2026-11-27 [multiwriter-sync-wait-diagnostic-20261127](./multiwriter-sync-wait-diagnostic-20261127.md)区分原v1 0trace/0全读FAIL、v2严格窗口/8000写读PASS、源码9f比较点与实际ELFa71dirty。实际count/并集不作设备纯延迟或全链路因果份额，不用20s calls除全8000，原31/file估计不冒充实测。

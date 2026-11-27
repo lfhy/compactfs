@@ -1,3 +1,5 @@
+2026-11-27 新增weighted显式Raft batch primitive功能证据：3命令单Tx、两负控、真实HTTP/SIGKILL/重放与完整门禁通过；Authority仍single，不升级生产groupcommit/吞吐或跨机掉电验收。 见[实现](weighted-durable-batch-20261127.md)。
+
 2026-11-27 cleanup gate cohort NOT_ADOPTED：完整候选/产品/首审通过但c8+1.944%未达5%，主树无新接口/格式或性能资格。 见[筛选](cleanup-gate-cohort-screen-20261127.md)。
 
 2026-11-27 [Raft复制owner交接修复](raft-replication-handoff-20261127.md)以真实HTTP/bbolt确定性回归保留busy peer的即时kick，原远端ACK/quorum/Sync/Apply不变；不把周期run被park时的超时外推为生产永久不可用或整体性能提升。其余验收保持各自范围。

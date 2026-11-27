@@ -1,3 +1,5 @@
+2026-11-27 底层weighted raft已有ProposeBatchInTerm原语，Authority当前仍调用单条ProposeInTermProof；不得循环prepare读旧RAM或重复Stage借锁冒充安全批接线，跨域Fence/mapping与通用groupcommit仍待实现。 见[实现](../../../docs/weighted-durable-batch-20261127.md)。
+
 2026-11-27 本步原失败、guard-only 负控、后续 fresh 进展及完整普通/race/真实三 Meta 三 RF3 产品验证均已留证。R 单事务 native-first 候选未保留接口/接线，普通 Register/native 两事务保持。Bootstrap 任意外部并发仍为独立未证风险，已分歧 committed WAL 无自动修复。 见[准入修复](../../../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../../../docs/placement-native-atomic-screen-20261127.md)。
 
 2026-11-27 普通 weighted Transact 在动态准入通过后、prepare 前重采 journal 标量 cut；Last/Committed/Applied/HeadHash/Pending/Epoch/Incarnation 或已读 activation/activeTerm 不匹配就返回 ErrNotReady，不调用 prepare、不追加/自动重跑。已取消 caller 可能释放 gate 而旧 committed FSM 仍在 journal→RAM 发布，activation 不持该 gate；禁止拼接旧 cut 与新激活代际。新的显式调用重新准入。只增加本机标量复核，原 quorum/term-bound proposal/native Apply/Sync 保持，HashiCorp/paired/bootstrap 旧分支不变；不把普通 Active 证明外推为 Bootstrap 完整前缀资格。包内 nil afterJournalTxBeforeRAM/afterTransactStatus 仅供真实单 voter 回归确定性暂停原边界，不生产注入、不能递归 Authority。
