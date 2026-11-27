@@ -1,3 +1,5 @@
+2026-11-27 cleanup候选NOT_ADOPTED，主树没有ReleaseBatchFunc/新wire或格式。现有Entries数组/批存储事务不能代替有界multi-entry owner、虚拟prepare/StageBatch与跨域fencing。 见[筛选](../docs/cleanup-gate-cohort-screen-20261127.md)。
+
 2026-11-27 weighted Raft 仍采用 H 的固定 peer wanted 交接。成功 same-cut ACK 省重复 Append 的候选只保留在 disk4：真实三对 c1/c8 −2.580%/−7.097%，没有合入生产；旧 ACK 不作为新 ReadID/quorum 证明，见[记录](../docs/raft-samecut-ack-screen-20261127.md)。
 
 2026-11-27 weighted Raft `broadcastLocked` 对已有inflight peer只保留一位wanted；worker在同mu内构造最新请求时消费，退出先归还旧owner、按当前有效leader任期启动同peer接班。接班不发global wake/changed，不因错误自行造kick；exact durable ACK、commit、Apply和native Sync仍原路径。wanted不是分布式lease/quorum证明，见[验证范围](../docs/raft-replication-handoff-20261127.md)。

@@ -1,3 +1,5 @@
+2026-11-27 延迟cleanup cohort未采纳，当前仍门禁前drain，无deferredBatchWriterLeases；候选deadline/carry/permit/WG/Close及真实gate负控保留disk4。 见[筛选](../../../docs/cleanup-gate-cohort-screen-20261127.md)。
+
 2026-11-27 publish_commit有界owner短锁候选已因提速筛选未过而完整撤回，当前仍原Server.mu→file.mu覆盖Store.Publish/native commit。候选retired预算/cleanup/HTTP freshGate/Quiesce/Close回归仅在隔离源通过；v2只修旧取消test实际owner.done同步，655old不改+1适配+2new。不得把候选资源owner画为已上线或分布式Lease，见[NOT_ADOPTED记录](../../../docs/direct-publish-commit-lock-screen-20261127.md)。
 
 2026-11-27 每Server通知式stateMutex仅在隔离worktree筛选，未进入主树；原Server.mu sync.Mutex/lockContext 1ms轮询保留。局部synctest/取消/真实RPC与全门禁通过，但三对c1−2.16%/c8−1.12%不满足预声明采纳条件。下一步publish_commit锁外工作必须有有界owner保护Prepared/lease表项与pending预算、state外等待及重验，不能直接解锁，见[完整筛选](../../../docs/files-state-wakeup-screen-20261127.md)。

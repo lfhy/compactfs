@@ -1,3 +1,5 @@
+2026-11-27 C未采纳：3pairs×400×c1/c8，−1.625077%/+1.943801%<原5%；4800写0fail、156抽样读、首审1561checks941refs0issues，完整root/真实weighted+Hashi普通及实际race全过。18DB均800singleton/0multi、Tx8399。候选1383dba/3prod+2newtests留disk4；主树1381c14未集成候选。 见[筛选](../../docs/cleanup-gate-cohort-screen-20261127.md)。
+
 2026-11-27 Dwait v2 8000写/8000完整读回0fail，三Meta+Data1公共20s及完整attach/detach严格SDK实际窗内。各目标sync区间并集2.419542/1.486792/2.494154/0.388840s（不可相加当wall）；窗前后Meta2 leader，延迟内核统计关闭。v1漏原pprof marker触发而FAIL/0trace/0全读保留，v2仅两行更正。未定位全差距，无提速声明，见[报告](../../docs/multiwriter-sync-wait-diagnostic-20261127.md)。
 
 2026-11-27 K same-cut ACK 候选 NOT_ADOPTED：c1/c8 各侧中位 −2.579625%/−7.097067%，c8 0/3 正向。候选完整根/产品与首审 PASS 仅对应候选正确性范围，不能覆盖吞吐；首次撤回时主树恢复 H 956d48f 的 Go/module 1379 map 0b016588…b69d8，四 owned 备份和新增测试移 disk4，原件不删。最初恢复门禁TLS双FAIL已由a71f409独立修复，当前1381测试输入/720生产输入同H，原FAIL保留。见[拒绝报告](../../docs/raft-samecut-ack-screen-20261127.md)。

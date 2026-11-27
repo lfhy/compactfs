@@ -1,3 +1,5 @@
+2026-11-27 cleanup gate内候选NOT_ADOPTED，当前无ReleaseBatchFunc；原ReleaseBatch/Authority确认与格式保持，真正groupcommit仍须multi-entry owner与虚拟prepare/StageBatch。 见[筛选](../../docs/cleanup-gate-cohort-screen-20261127.md)。
+
 2026-11-27 Authority 普通 weighted Transact 动态准入后再次核标量 cut 与 Activation/activeTerm，变化安全拒绝并由新显式请求重新准入；本机检查不替代原 quorum。真实 journal Tx→RAM 发布暂停复现旧代码提交重复序号后 fail-closed；修复保留原共识/持久边界。 见[准入修复](../../docs/authority-admission-cut-20261127.md)与[拒绝筛选](../../docs/placement-native-atomic-screen-20261127.md)。
 
 2026-11-27 [publish_commit候选](../../docs/direct-publish-commit-lock-screen-20261127.md)正确性/两轮真实weighted+Hashi普通及实际race通过，但三对c8−4.550%、0/3正向，NOT_ADOPTED。主树原锁/两事务仍在，没有新分布式接口或wire/格式；native Authority合并仅审查，snapshot恢复须原顺序，禁止ahead旁路。

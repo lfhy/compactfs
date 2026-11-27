@@ -1,3 +1,5 @@
+2026-11-27 cleanup筛选为disk4同宿主3Meta等权priority100/80/60、1Auth/3RF3Data/Gateway、3pairs×400×c1/c8、256B raw逐Sync、GOMAX2/GOGC200；未采纳，无/data1写或物理资格增量。 见[筛选](cleanup-gate-cohort-screen-20261127.md)。
+
 2026-11-27 [Raft交接验证](raft-replication-handoff-20261127.md)继续使用disk4隔离数据、同宿主HTTP多节点/真实进程与netns；preH CPU诊断单c1 8000×256B、两个20s样本严格处于原SDK写窗口内，用户负载/缓存保留。无/data1写入、跨物理机或掉电增量。
 
 2026-11-27 [namespace单Tx筛选](namespace-native-atomic-screen-20261127.md)仍为同宿主loopback三Meta/三RF3，等权priority100/80/60、Go1.26.0、GOMAXPROCS2/GOGC200；数据仅disk4，用户负载及缓存保留。性能未过预声明门槛，候选未合入；无跨机或掉电增量。

@@ -1,3 +1,5 @@
+2026-11-27 C正确性/产品/首审PASS不关闭性能差距；实际E2E无多token合批，c8+1.944%低于5%而未采纳。当前正式旧新/百万、通用groupcommit、rollout/全局代际/在线RAID/跨机掉电继续OPEN。 见[筛选](../../docs/cleanup-gate-cohort-screen-20261127.md)。
+
 2026-11-27 Dwait实际同步调用已测，但不能由其区间并集直接解释全RPC/FSM/调度等待；schedstats/delayacct不可用不是零等待，其他两Data未trace。性能、真正groupcommit/正式新HEAD对比和既有Multi-Writer OPEN仍未闭合；下一cleanup cohort仅待验证候选，见[报告](../../docs/multiwriter-sync-wait-diagnostic-20261127.md)。
 
 2026-11-27 性能差距仍 OPEN：same-cut ACK 候选局部真实 Call 去重成立，但三对 c1/c8 观察 −2.580%/−7.097%，未采纳并恢复 H。事务/调用次数下降、QA 和首审 PASS 都不能证明整体提速；三样本也不证稳定回退或单一因果。实际 Meta 持久调用 wall 成本尚待诊断，见[记录](../../docs/raft-samecut-ack-screen-20261127.md)。

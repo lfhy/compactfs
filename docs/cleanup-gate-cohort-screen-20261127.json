@@ -1,0 +1,358 @@
+{
+  "actual_journal_accounting": {
+    "actual_multitoken_event_evidence": false,
+    "databases": 18,
+    "each_case_three_replicas_agree": true,
+    "each_replica_bbolt_transaction_id": 8399,
+    "each_replica_cleanup_commands": 800,
+    "each_replica_cleanup_tokens": 800,
+    "each_replica_v1_release": 800,
+    "each_replica_v2_revoke": 0,
+    "each_sequence_first": 1,
+    "each_sequence_last": 4999,
+    "first_tool_run": "FAIL before DB parsing; cleanup_errors:null required [] incorrectly; original preserved",
+    "prefix_holes_or_trim": false,
+    "scope": "entire case including setup and cleanup; not timed fsync samples or causal performance evidence",
+    "second_tool_run": "PASS; only predicate changed to not cleanup_errors, original parser unchanged"
+  },
+  "base_commit": "668aad2b7443b8cf6939fa7eb6394ce8830e1afd",
+  "bound_ELF": {
+    "base_ab": "4c6bd42e5578f38f2672c7ce387a521d322870d283c7725993427ce73b88ad4a",
+    "candidate_ab_and_product": "bc3ec0a36af3d55ea88604506d820e7a69343ef611baed111c598d66794ca72c",
+    "candidate_race_product": "1e922179153835f8439cf1ae11d31736a763f3b379ea7f508578a13180c151f9"
+  },
+  "candidate": {
+    "all_661_existing_tests_byte_unchanged": true,
+    "all_go_module_map_sha256": "dba46eaee5043d132ebc80e390606718a92ee97a8dad41482951c36056c4863a",
+    "candidate_only_interfaces": [
+      "writerlease.Manager.ReleaseBatchFunc",
+      "files.deferredBatchWriterLeases"
+    ],
+    "deadline_extension_or_unknown_replay": false,
+    "format_change": false,
+    "max_carried": 63,
+    "max_scanned": 64,
+    "private_source": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/source",
+    "production_count": 720,
+    "production_patch_sha256": "fbb6cbe7063a433a8ca365b2fa7713716f4c8f7bb7e4ebac616586b065ce2dad",
+    "root_count": 1383,
+    "test_files": 663
+  },
+  "candidate_QA": {
+    "full_vet_build": {
+      "mode": "root-gates-v1",
+      "results": [
+        {
+          "argv": [
+            "go",
+            "test",
+            "./..."
+          ],
+          "cwd": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/source",
+          "environment": {
+            "CGO_ENABLED": "0",
+            "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+            "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+            "GOWORK": "off",
+            "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+          },
+          "exit_code": 0,
+          "finished_ns": 1795742631821013851,
+          "source_files": 1383,
+          "started_ns": 1795742583787980255,
+          "wall_seconds": 48.032876470824704
+        },
+        {
+          "argv": [
+            "go",
+            "vet",
+            "./..."
+          ],
+          "cwd": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/source",
+          "environment": {
+            "CGO_ENABLED": "0",
+            "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+            "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+            "GOWORK": "off",
+            "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+          },
+          "exit_code": 0,
+          "finished_ns": 1795742633387075663,
+          "source_files": 1383,
+          "started_ns": 1795742631821242600,
+          "wall_seconds": 1.5656595670152456
+        },
+        {
+          "argv": [
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "bin/compactfs",
+            "."
+          ],
+          "cwd": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/source",
+          "environment": {
+            "CGO_ENABLED": "0",
+            "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+            "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+            "GOWORK": "off",
+            "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+          },
+          "exit_code": 0,
+          "finished_ns": 1795742636150123991,
+          "source_files": 1383,
+          "started_ns": 1795742633387315003,
+          "wall_seconds": 2.762678147992119
+        }
+      ],
+      "source_map_sha256": "dba46eaee5043d132ebc80e390606718a92ee97a8dad41482951c36056c4863a",
+      "source_stable": true
+    },
+    "inherited_race8_name_is_two_actual_packages": true,
+    "normal_and_actual_race": {
+      "mode": "combined-local-v1",
+      "results": [
+        {
+          "argv": [
+            "go",
+            "test",
+            "./fs/cluster/files",
+            "./fs/cluster/writerlease",
+            "-count=1",
+            "-timeout=180s"
+          ],
+          "cwd": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/source",
+          "environment": {
+            "CGO_ENABLED": "0",
+            "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+            "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+            "GOWORK": "off",
+            "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+          },
+          "exit_code": 0,
+          "finished_ns": 1795742487047957798,
+          "source_files": 1383,
+          "started_ns": 1795742466863920141,
+          "wall_seconds": 20.183890341082588
+        },
+        {
+          "argv": [
+            "go",
+            "test",
+            "-race",
+            "./fs/cluster/files",
+            "./fs/cluster/writerlease",
+            "-count=1",
+            "-timeout=240s"
+          ],
+          "cwd": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/source",
+          "environment": {
+            "CGO_ENABLED": "1",
+            "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+            "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+            "GOWORK": "off",
+            "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+          },
+          "exit_code": 0,
+          "finished_ns": 1795742533834195048,
+          "source_files": 1383,
+          "started_ns": 1795742487048181882,
+          "wall_seconds": 46.78585331188515
+        }
+      ],
+      "source_map_sha256": "dba46eaee5043d132ebc80e390606718a92ee97a8dad41482951c36056c4863a",
+      "source_stable": true
+    },
+    "precise_negative": "only disable new worker branch; actual FAIL sizes[1,2], Authority.Last11->13",
+    "race_packages": [
+      "./fs/cluster/files",
+      "./fs/cluster/writerlease"
+    ],
+    "restored_files_new_tests": 4,
+    "writerlease_new_tests": 4
+  },
+  "direct_refs": [
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/freeze-v1/freeze.json",
+      "sha256": "3b219d6b41cac85a7614f40e80d02a46b0a7c89890c7f003f3adf9fb15180122"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/writerlease-api/summary.json",
+      "sha256": "b604e49063f0d1b9745d3ba8cc207ae6e8cb9a3da428af61bb5798ee0a8458a9"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/combined-local-v1/summary.json",
+      "sha256": "d914d345679a8e11233c92e4264dacc28c90a29a9a59efd68914bad65358e860"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/files-negative-v1/summary.json",
+      "sha256": "42e5c88f7579d6c8a0248cdb1522f66811c2f2769ce16e79a74af22e0ad0576a"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/files-restored-v1/summary.json",
+      "sha256": "d7960d6e222194ce4d1fc0173fd39112a1ef7cc2d1e01792920e2cc1b290c4de"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/root-QA-binding-v1/manifest.json",
+      "sha256": "ee538911be99f6fc02f3da913bbc2b2afb58f0132e4e7db9951762e709d58e79"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/product-preparation-v1/final-manifest.json",
+      "sha256": "90500c310779e1d5bddebe413d8c1f7361938f8cdf95ae6f6bc44ded56d583ea"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/independent-source-review-v1/review.json",
+      "sha256": "7a7a25e4a11003ba9dbb6e9cccd7be718e90dc244cf85661928c14126b1aaea3"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/ab-preparation-v1/adoption-screen-intent.json",
+      "sha256": "40ba68e5a9d8e30de19926133f9b4169abfb72444292647e50588d5daf547f0a"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/ab-v1/plan.json",
+      "sha256": "7fc8b5813165688d5220ef6779fcd20ab5731db2f64ff427e7ec79abd6a5beca"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/ab-v1/independent-audit.json",
+      "sha256": "69c212b88044114cecf5f13aa0ee12a9e2db263b272511a5995eaca768b4892f"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/ab-v1/performance-screen.json",
+      "sha256": "fc42f6bc90cbc8ed49473a9b736110feec9bbcaafc93a3ea0b1ffc9e63bd2c0b"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/ab-execution-driver-v1/final-manifest.json",
+      "sha256": "3cffad248ca1d04af4a85aa4b981955474fe9206625034746e938435404b3a27"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/cleanup-accounting-run-v1/result.json",
+      "sha256": "2ddb4274fb1264ae1126cbb3d03aad14402560acd7eef7324f3231d7b1ce6d8b"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/cleanup-accounting-run-v2/final-manifest.json",
+      "sha256": "0ce1d4872f0b528cd65859f872a530868c9c1c7f7d2dc6b414a857e6f6d5b8cc"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/next-groupcommit-audit-v1/review.json",
+      "sha256": "391296f573a7d391983dae16a591487c32977f9be819ec4190eedbe5f5c89d84"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/documentation-main-gates-v1/summary.json",
+      "sha256": "9b078ac43a3fe07887520c8fd737ae0fee6a74c08eff71c561acea996cc2e734"
+    }
+  ],
+  "format": "cleanup-gate-cohort-screen-v1",
+  "independent_audit": {
+    "checks": 1561,
+    "invocations": 1,
+    "issues": [],
+    "references": 941,
+    "retries": 0,
+    "status": "PASS",
+    "totals": {
+      "all_stage_records": 9984,
+      "complete_write_readbacks": 156,
+      "final_physical_rf3_files": 28800,
+      "measured_operations": 4800,
+      "setup_only_operations": 5184
+    }
+  },
+  "limits": [
+    "same host not cross physical host or power loss",
+    "diagnostic screen not formal currentHEAD old/new or million qualification",
+    "156 sampled full readbacks not all4800",
+    "RF3 physical path accounting is correlation not everyACK/mapping proof",
+    "candidate API absent from main; source-before-build historical main label refers private C/source",
+    "general Authority group commit/rollout/global retirement/online RAID and performance gap OPEN"
+  ],
+  "main_documentation_validation": {
+    "command_scope": "main documentation only; affected baseline packages/full/vet/build all exit0; source/module unchanged; gofmt-l output empty",
+    "not_the_measured_candidate_binary": true,
+    "root_binary_sha256": "2565bd457c131e32e33d9fbbd9a34008d21e1a12fb8c249ecb1d3b3cb7b24761",
+    "summary_path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/documentation-main-gates-v1/summary.json",
+    "summary_sha256": "9b078ac43a3fe07887520c8fd737ae0fee6a74c08eff71c561acea996cc2e734"
+  },
+  "main_go_module": {
+    "candidate_was_never_integrated": true,
+    "count": 1381,
+    "new_interfaces": [],
+    "sha256": "c14d7e2192f5925bff2e3fc1332bbb49b68e13072d608c79def8cb83ef3c7723"
+  },
+  "screen": {
+    "Go_build_audit_product_workload_runs": 0,
+    "adoption_screen_intent_sha256": "40ba68e5a9d8e30de19926133f9b4169abfb72444292647e50588d5daf547f0a",
+    "audit_sha256": "69c212b88044114cecf5f13aa0ee12a9e2db263b272511a5995eaca768b4892f",
+    "comparisons": {
+      "c1": {
+        "median_paired_change_percent": "1.092252647476581743648753100",
+        "median_rate_change_percent": "-1.625076739734931927341013330",
+        "medians": {
+          "base": "110.764",
+          "candidate": "108.964"
+        },
+        "paired_rate_change_percent": [
+          "1.636041414047197089823710500",
+          "1.092252647476581743648753100",
+          "-1.877866454804810227149615400"
+        ],
+        "positive_pairs": 2,
+        "rates": {
+          "base": [
+            "107.21",
+            "111.238",
+            "110.764"
+          ],
+          "candidate": [
+            "108.964",
+            "112.453",
+            "108.684"
+          ]
+        }
+      },
+      "c8": {
+        "median_paired_change_percent": "2.207856566986442207412776700",
+        "median_rate_change_percent": "1.943801359477510928335268800",
+        "medians": {
+          "base": "135.199",
+          "candidate": "137.827"
+        },
+        "paired_rate_change_percent": [
+          "8.117415417441304057923265800",
+          "2.207856566986442207412776700",
+          "-4.830861057614560209347113390"
+        ],
+        "positive_pairs": 2,
+        "rates": {
+          "base": [
+            "127.479",
+            "135.199",
+            "136.042"
+          ],
+          "candidate": [
+            "137.827",
+            "138.184",
+            "129.47"
+          ]
+        }
+      }
+    },
+    "fixed_predicates": {
+      "at_least_two_positive_c8_pairs": true,
+      "c1_median_regression_no_more_than_3_percent": true,
+      "c8_median_gain_at_least_5_percent": false
+    },
+    "format": "compactfs-cleanup-gate-cohort-diagnostic-screen-v1",
+    "limitations": [
+      "shared host loopback, retained cache and user workloads, three samples per variant, no confidence interval",
+      "audit and performance screen cannot establish full correctness, formal old/current, cross-machine or power-loss qualification",
+      "independent final cleanup/cohort cancellation/quiesce/revoke correctness review remains necessary"
+    ],
+    "overall_adoption_decision_made": false,
+    "performance_screen": "NOT_MET",
+    "plan_sha256": "7fc8b5813165688d5220ef6779fcd20ab5731db2f64ff427e7ec79abd6a5beca",
+    "scope": "independent C candidate predeclared necessary screen only; never requalifies rejected R/U/K or grants formal qualification",
+    "stable_gain_claimed": false
+  },
+  "status": "NOT_ADOPTED"
+}
