@@ -103,18 +103,16 @@ func TestHashicorpConsensusValidation(t *testing.T) {
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("valid HashiCorp consensus config rejected: %v", err)
 	}
-	withoutWeightedFields := hashicorpConsensusConfigForTest()
-	withoutWeightedFields.Consensus.Members[0].Weight = 0
-	withoutWeightedFields.Consensus.Members[0].Priority = 0
-	if err := withoutWeightedFields.Validate(); err != nil {
-		t.Fatalf("HashiCorp config should not require weighted voter fields: %v", err)
-	}
 	for name, mutate := range map[string]func(*Config){
 		"unknown engine":                 func(c *Config) { c.Consensus.Engine = "other" },
 		"weighted with hashicorp fields": func(c *Config) { c.Consensus.Engine = "weighted-raft" },
 		"group mismatch":                 func(c *Config) { c.Consensus.Hashicorp.GroupID = "wrong" },
 		"missing pin":                    func(c *Config) { delete(c.Consensus.Hashicorp.PeerCertificates, "meta-a") },
+		"extra pin":                      func(c *Config) { c.Consensus.Hashicorp.PeerCertificates["stale"] = strings.Repeat("s", 64) },
 		"missing local member":           func(c *Config) { c.Consensus.Hashicorp.Members[0].ID = "meta-b" },
+		"advertise mismatch":             func(c *Config) { c.Consensus.Hashicorp.Advertise = "127.0.0.1:17411" },
+		"zero voter weight":              func(c *Config) { c.Consensus.Members[0].Weight = 0 },
+		"zero voter priority":            func(c *Config) { c.Consensus.Members[0].Priority = 0 },
 		"duplicate address": func(c *Config) {
 			c.Consensus.Members = append(c.Consensus.Members, ConsensusMember{ID: "meta-b", Endpoint: "https://127.0.0.1:7411", Weight: 1, Priority: 1})
 			c.Consensus.Hashicorp.Members = append(c.Consensus.Hashicorp.Members, HashicorpConsensusMember{ID: "meta-b", Address: "127.0.0.1:17410"})
@@ -129,6 +127,20 @@ func TestHashicorpConsensusValidation(t *testing.T) {
 				t.Fatal("unsafe HashiCorp consensus configuration accepted")
 			}
 		})
+	}
+	unequal := hashicorpConsensusConfigForTest()
+	unequal.Consensus.Members = append(unequal.Consensus.Members,
+		ConsensusMember{ID: "meta-b", Endpoint: "https://127.0.0.1:7411", Weight: 2, Priority: 1})
+	unequal.Consensus.Hashicorp.Members = append(unequal.Consensus.Hashicorp.Members,
+		HashicorpConsensusMember{ID: "meta-b", Address: "127.0.0.1:17411"})
+	unequal.Consensus.Hashicorp.PeerCertificates["meta-b"] = strings.Repeat("b", 64)
+	if err := unequal.Validate(); err == nil || !strings.Contains(err.Error(), "equal weight") {
+		t.Fatalf("unequal HashiCorp voter weights accepted: %v", err)
+	}
+	// HashiCorp's transport address is a separate static Raft address; it is
+	// intentionally different from the consensus HTTP endpoint above.
+	if err := valid.Validate(); err != nil {
+		t.Fatalf("independent HashiCorp transport address rejected: %v", err)
 	}
 }
 

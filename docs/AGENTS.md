@@ -1,3 +1,5 @@
+2026-11-27 [HashiCorp static voter configuration gate](hashicorp-consensus-membership-gate-20261127.md)在 cluster config.Validate 阶段拒绝零/不等权、零 priority、额外 pin、成员 ID 集合不一致及本地 Advertise 不匹配；HashiCorp Raft 地址仍与 HTTP endpoint 独立。该步只修复启动前 fail-closed 配置，不改变卷格式、wire、默认 weighted、迁移或性能资格。
+
 2026-11-27 当前 HEAD `98b3b9a` 的 Auth/Meta HashiCorp netns/veth normal/race 门禁重新通过；证据仅限同宿主 Linux，当前生产 engine 默认和 migration rollout 未改变。见 [当前门禁](meta-auth-hashicorp-netns-current-98b3b9a.md)。
 
 2026-11-27 [direct.prepare 读证明筛选](direct-prepare-read-proof-screen-20261127.md)记录 Q 候选完整 root/产品/审计通过但固定三对性能 NOT_MET，源码未进入主树。局部同 RPC proof 轮数变化不等于 E2E 命中或 Tx 减少；地图、格式和 cleanup/失败边界见同名 JSON 与[下一步审查](direct-prepare-read-proof-next-step-audit-20261127.md)。

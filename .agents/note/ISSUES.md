@@ -1,3 +1,5 @@
+2026-11-27 已关闭一个启动前配置缺口：显式 HashiCorp static voter 现在要求等正权、正 priority、精确成员/pin 集合和本地 Advertise 映射。仍 OPEN：默认生产 engine 切换、三节点 Authority native WAL/snapshot 迁移与回滚、operator drain/fence、跨物理机网络、物理掉电、在线 RAID/EC 故障写入；同宿主 netns 仅是局部证据。
+
 2026-11-27 HashiCorp current netns gate 通过但仍未完成默认生产 engine 切换、三物理节点、离线迁移回滚、跨物理机和掉电证据；不得以同宿主 netns 结论覆盖这些项。
 
 2026-11-27 RPC payload fast path 尚无正式吞吐资格；只证明本地 Marshal 来源不重复做 fitsFrame 语法扫描，writer 最终 Marshal/HMAC/Sync/quorum/RF3 边界未改变。

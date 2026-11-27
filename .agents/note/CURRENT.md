@@ -1,3 +1,5 @@
+2026-11-27 HashiCorp static voter config gate 已实现：显式 HashiCorp engine 在 `cluster.Config.Validate` 拒绝零/不等权或越界 Weight、零/越界 Priority、额外 pin、成员 ID 集合漂移和本地 Advertise 不命中 static Raft address；HTTP endpoint 与 Raft address 不做字符串相等。新增正/负控在 `fs/cluster/config_test.go`，普通 `fs/cluster/...` 通过。卷格式、wire、默认 weighted 与 migration 不变。见[记录](../../docs/hashicorp-consensus-membership-gate-20261127.md)。
+
 2026-11-27 当前 HEAD `98b3b9a` HashiCorp Auth/Meta netns/veth normal/race 已重新实测通过（Auth 5.786/7.374s，Meta 16.772/16.918s），真实多进程多数派/少数派拒写/替代选主/重启追赶；范围仍同宿主 Linux，不是跨机/掉电/生产切换。见[门禁](../../docs/meta-auth-hashicorp-netns-current-98b3b9a.md)。
 
 2026-11-27 RPC payload 预检去重已实现：仅本进程 json.Marshal 成功的 request/response 通过私有 rpcOutbound 设置标记，wire/手工帧仍完整 Valid/compact 校验；标准最终 Marshal/HMAC/长度和协议未改。受影响包 normal/race、全量 go test、vet 和纯 Go build 均通过；该步不含正式吞吐资格。见[记录](../../docs/rpc-payload-validation-fastpath-20261127.md)。

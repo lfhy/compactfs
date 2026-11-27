@@ -1,3 +1,5 @@
+2026-11-27 配置加载先在 `cluster.Config.Validate` 对显式 HashiCorp static voter 做等正权、正 priority、ID/pin 集合和本地 Advertise 映射校验；失败不会创建 Authority marker 或 Raft 状态。HashiCorp static address 与 HTTP consensus endpoint 不互相比较。见[配置门禁](../docs/hashicorp-consensus-membership-gate-20261127.md)。
+
 2026-11-27 HashiCorp 当前门禁验证真实进程网络分区下的 quorum reject、替代选主和 restart/catch-up；它不改变启动或迁移流程，也不替代跨机/掉电证据。见[门禁](../docs/meta-auth-hashicorp-netns-current-98b3b9a.md)。
 
 2026-11-27 RPC Call/handler response 的本地 JSON 在入 writer 前带私有已验证标记，省略重复 payload 预检；标准 writeFrame 仍是最终编码与确认边界。见[记录](../docs/rpc-payload-validation-fastpath-20261127.md)。

@@ -1,3 +1,5 @@
+2026-11-27 `validateConsensus` 对显式 HashiCorp engine 要求 consensus 成员是等正权、正 priority 的静态 voter，HashiCorp/HTTP 成员 ID 与 pins 精确对应，并要求本地 Advertise 命中静态 Raft 地址；HTTP endpoint 与 Raft address 不做字符串比较。启动前 fail-closed 记录见 [配置门禁](../../docs/hashicorp-consensus-membership-gate-20261127.md)。
+
 2026-11-27 RPC payload fast path 仅对本进程 json.Marshal 后且仍由该帧拥有的 payload 跳过重复 fitsFrame 预检；wire/手工帧仍完整校验，最终 Marshal/HMAC/长度边界不变。见 [RPC 记录](../../docs/rpc-payload-validation-fastpath-20261127.md)。
 
 2026-11-27 direct.prepare 同 RPC 读证明候选筛选未采纳：主树保持原 fresh Gate/fresh RF3 与1384/e5a，私有候选仅留disk4；局部轮数变化不作吞吐、事务或生产API结论。见报告 `docs/direct-prepare-read-proof-screen-20261127.md`。
