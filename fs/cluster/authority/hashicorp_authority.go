@@ -163,6 +163,9 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 	if err := a.db.View(checkRestoreComplete); err != nil {
 		return err
 	}
+	if err := a.validateHashiCorpTargetManifestIfPresent(); err != nil {
+		return err
+	}
 	if err := a.validateHashiCorpDurableState(); err != nil {
 		return err
 	}
@@ -317,6 +320,9 @@ func (a *Authority) validateHashiCorpTargetManifestIfPresent() error {
 	if err != nil {
 		return fmt.Errorf("HashiCorp target manifest rejected: %w", err)
 	}
+	if err := validateHashiCorpTargetManifestForRuntime(target, a.cfg); err != nil {
+		return fmt.Errorf("HashiCorp target manifest rejected by runtime preflight: %w", err)
+	}
 	authority, exists, err := readAuthorityMigration(a.cfg.Directory)
 	if err != nil {
 		return fmt.Errorf("read Authority migration for target manifest: %w", err)
@@ -344,9 +350,6 @@ func (a *Authority) validateHashiCorpMigrationBootstrap(status Status) error {
 	}
 	if !exists || manifest.destinationEngine() != hashicorpConsensusEngine {
 		return fmt.Errorf("HashiCorp Authority history requires durable consensus state")
-	}
-	if err := a.validateHashiCorpTargetManifestIfPresent(); err != nil {
-		return err
 	}
 	// The executor copies only the Authority journal; it cannot materialize a
 	// multi-member HashiCorp WAL, bootstrap marker, or per-member identity.

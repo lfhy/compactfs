@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/lfhy/compactfs/utils"
@@ -125,6 +126,59 @@ func ValidateHashiCorpTargetManifestForAuthority(target HashiCorpTargetManifest,
 	}
 	if target.MigrationID != authority.MigrationID || target.ClusterID != authority.Source.ClusterID || target.Epoch != authority.Source.Epoch {
 		return fmt.Errorf("%w: HashiCorp target identity is not bound to Authority migration", ErrMigrationMismatch)
+	}
+	return nil
+}
+
+// validateHashiCorpTargetManifestForRuntime binds an already validated target
+// manifest to the local runtime configuration that will open it. The offline
+// manifest is intentionally kept independent from Config so it can be
+// published before a process is configured, but a process must fail before
+// opening Raft when its local static identity differs from that manifest.
+func validateHashiCorpTargetManifestForRuntime(target HashiCorpTargetManifest, cfg Config) error {
+	h := cfg.Hashicorp
+	if h == nil || cfg.Engine != EngineHashiCorpRaft {
+		return nil
+	}
+	if target.ClusterID != cfg.ClusterID {
+		return fmt.Errorf("%w: target cluster %q differs from runtime cluster %q", ErrMigrationMismatch, target.ClusterID, cfg.ClusterID)
+	}
+	if target.GroupID != h.GroupID || target.Generation != h.Generation {
+		return fmt.Errorf("%w: target HashiCorp group %q/v%d differs from runtime %q/v%d", ErrMigrationMismatch, target.GroupID, target.Generation, h.GroupID, h.Generation)
+	}
+	if target.Epoch != cfg.Epoch {
+		return fmt.Errorf("%w: target epoch %d differs from runtime epoch %d", ErrMigrationMismatch, target.Epoch, cfg.Epoch)
+	}
+	runtimeMembers := make(map[string]string, len(h.Members))
+	for _, member := range h.Members {
+		runtimeMembers[member.ID] = member.Address
+	}
+	if len(runtimeMembers) != len(target.Members) {
+		return fmt.Errorf("%w: target has %d members but runtime has %d", ErrMigrationMismatch, len(target.Members), len(runtimeMembers))
+	}
+	local := false
+	for _, member := range target.Members {
+		address, ok := runtimeMembers[member.NodeID]
+		if !ok || address != member.Address {
+			return fmt.Errorf("%w: target member %q/%q differs from runtime static membership", ErrMigrationMismatch, member.NodeID, member.Address)
+		}
+		if member.NodeID != cfg.NodeID {
+			continue
+		}
+		local = true
+		if member.Address != h.Advertise || member.PeerNodeID != cfg.PeerNodeID ||
+			member.Incarnation != cfg.Incarnation || member.Epoch != cfg.Epoch {
+			return fmt.Errorf("%w: target local identity for %q differs from runtime", ErrMigrationMismatch, cfg.NodeID)
+		}
+		if h.Transport != nil {
+			pinned := strings.ToLower(strings.TrimSpace(h.Transport.PeerCertificates[member.NodeID]))
+			if pinned != member.CertificateFingerprint {
+				return fmt.Errorf("%w: target certificate pin for local member %q differs from runtime", ErrMigrationMismatch, member.NodeID)
+			}
+		}
+	}
+	if !local {
+		return fmt.Errorf("%w: target manifest has no local member %q", ErrMigrationMismatch, cfg.NodeID)
 	}
 	return nil
 }

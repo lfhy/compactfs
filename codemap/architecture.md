@@ -12,6 +12,14 @@
 
 2026-11-27 显式 HashiCorp 共识配置在 cluster.Validate 先做静态 voter 门禁：成员 ID/pin 集合精确匹配、Weight 全正且相等、Priority 正且有界、本节点 Advertise 必须命中 HashiCorp static address；Raft address 与 HTTP endpoint 保持不同协议字段。该 gate 只防止无效拓扑在 marker/open 前启动，不改变默认 weighted、迁移或 wire/卷格式。见[配置门禁](../docs/hashicorp-consensus-membership-gate-20261127.md)。
 
+2026-11-28 HashiCorp target startup adds a read-only runtime preflight: the
+published target manifest must match cluster/group/generation/epoch, the full
+static member NodeID/address set, and the local Advertise/PeerNodeID/incarnation
+(and local certificate pin when available). A mismatch fails before opening the
+Raft runtime. The check only reveals the existing identity blocker earlier; it
+does not rewrite PeerNodeID or provide WAL/native conversion. See [runtime
+preflight](../docs/hashicorp-target-runtime-preflight-20261128.md).
+
 2026-11-27 当前 HEAD 已重新绑定 HashiCorp 同宿主 netns/veth 多数派证据；生产默认 engine、FSM、migration marker 和 rollout 接线未改变，跨机/掉电仍未证。见[当前门禁](../docs/meta-auth-hashicorp-netns-current-98b3b9a.md)。
 
 2026-11-27 cluster RPC 在本地 Marshal payload 上保留私有来源标记，避免重复 Valid/compact 预检；wire 解码仍完整验证，最终 JSON/HMAC/大小边界保持原路径。该步没有正式性能资格。见[记录](../docs/rpc-payload-validation-fastpath-20261127.md)。

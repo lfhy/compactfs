@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/lfhy/compactfs/utils/hashicorpraft"
 )
 
 func TestHashiCorpTargetManifestMigrationGate(t *testing.T) {
@@ -47,6 +49,52 @@ func TestHashiCorpTargetManifestMigrationGate(t *testing.T) {
 	}
 	if err := a.validateHashiCorpTargetManifestIfPresent(); !errors.Is(err, ErrMigrationMismatch) {
 		t.Fatalf("cross-migration target manifest err=%v", err)
+	}
+}
+
+func TestHashiCorpTargetManifestRuntimePreflight(t *testing.T) {
+	source, _, _ := newMigrationFixture(t)
+	authorityManifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 25, 12, 13, 14, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := NewHashiCorpTargetManifest(authorityManifest, authorityManifest.Source.ClusterID, "target-group", 9, authorityManifest.Source.Epoch, targetManifestMembers(), time.Date(2026, 11, 25, 12, 13, 15, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &Authority{cfg: Config{
+		Directory: source, ClusterID: authorityManifest.Source.ClusterID, NodeID: "node-a", PeerNodeID: "raft:a",
+		Incarnation: "inc-generation", Epoch: target.Epoch, Engine: EngineHashiCorpRaft,
+		Hashicorp: &HashicorpConfig{GroupID: target.GroupID, Generation: target.Generation, Advertise: "10.0.0.1:17410", Members: []hashicorpraft.Member{
+			{ID: "node-a", Address: "10.0.0.1:17410"}, {ID: "node-b", Address: "10.0.0.2:17410"}, {ID: "node-c", Address: "10.0.0.3:17410"},
+		}},
+	}}
+	if err := validateHashiCorpTargetManifestForRuntime(target, a.cfg); err != nil {
+		t.Fatalf("matching runtime rejected: %v", err)
+	}
+	cases := []struct {
+		name string
+		edit func(*HashiCorpTargetManifest, *Config)
+	}{
+		{name: "group", edit: func(m *HashiCorpTargetManifest, _ *Config) { m.GroupID = "other-group" }},
+		{name: "generation", edit: func(m *HashiCorpTargetManifest, _ *Config) { m.Generation++ }},
+		{name: "member address", edit: func(m *HashiCorpTargetManifest, _ *Config) { m.Members[0].Address = "10.0.0.99:17410" }},
+		{name: "local advertise", edit: func(_ *HashiCorpTargetManifest, cfg *Config) { cfg.Hashicorp.Advertise = "10.0.0.99:17410" }},
+		{name: "peer node id", edit: func(m *HashiCorpTargetManifest, _ *Config) { m.Members[0].PeerNodeID = "raft:shared" }},
+		{name: "local incarnation", edit: func(m *HashiCorpTargetManifest, _ *Config) { m.Members[0].Incarnation = "other-incarnation" }},
+		{name: "member set", edit: func(m *HashiCorpTargetManifest, _ *Config) { m.Members = m.Members[:2] }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			candidate := target
+			candidate.Members = append([]HashiCorpTargetMember(nil), target.Members...)
+			cfg := a.cfg
+			cfg.Hashicorp = &HashicorpConfig{GroupID: a.cfg.Hashicorp.GroupID, Generation: a.cfg.Hashicorp.Generation, Advertise: a.cfg.Hashicorp.Advertise, Members: append([]hashicorpraft.Member(nil), a.cfg.Hashicorp.Members...)}
+			tc.edit(&candidate, &cfg)
+			if err := validateHashiCorpTargetManifestForRuntime(candidate, cfg); !errors.Is(err, ErrMigrationMismatch) {
+				t.Fatalf("mismatch accepted: %v", err)
+			}
+		})
 	}
 }
 

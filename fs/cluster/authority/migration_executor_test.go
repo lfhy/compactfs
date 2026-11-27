@@ -164,6 +164,56 @@ func TestMigratedHashiCorpAuthorityBootstrapsFreshStaticGroup(t *testing.T) {
 	}
 }
 
+func TestMigratedHashiCorpAuthorityRunsTargetRuntimePreflightBeforeOpen(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "source")
+	sourceCfg := hashicorpMarkerConfig(t, source)
+	sourceCfg.Engine = EnginePairedAuthority
+	sourceCfg.Hashicorp = nil
+	sourceCfg.Role = Leader
+	writeLegacyAuthorityDatabase(t, sourceCfg, "")
+	if err := writeEngineIdentity(source, engineIdentityFor(pairedConsensusEngine), nil); err != nil {
+		t.Fatal(err)
+	}
+	seedStableMigrationEntry(t, sourceCfg)
+	manifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 25, 10, 11, 12, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(root, "destination")
+	if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); err != nil {
+		t.Fatal(err)
+	}
+	cfg := hashicorpMarkerConfig(t, destination)
+	cfg.Role = Leader
+	members := []HashiCorpTargetMember{{
+		NodeID: "authority-1", Address: cfg.Hashicorp.Advertise, PeerNodeID: "raft:wrong",
+		Incarnation: cfg.Incarnation, Epoch: cfg.Epoch,
+		CertificateFingerprint: cfg.Hashicorp.Transport.PeerCertificates["authority-1"],
+	}}
+	target, err := NewHashiCorpTargetManifest(manifest, cfg.ClusterID, cfg.Hashicorp.GroupID, cfg.Hashicorp.Generation, cfg.Epoch, members, time.Date(2026, 11, 25, 10, 11, 13, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := PublishHashiCorpTargetManifest(HashiCorpTargetManifestPath(destination), target); err != nil {
+		t.Fatal(err)
+	}
+	a, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.StartHashiCorpRaft(context.Background(), func(context.Context, Status) error { return nil }); !errors.Is(err, ErrMigrationMismatch) {
+		_ = a.Close()
+		t.Fatalf("runtime PeerNodeID mismatch reached Raft start: %v", err)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(destination, hashicorpStateDirName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("preflight mismatch created HashiCorp state: %v", err)
+	}
+}
+
 func TestMigratedHashiCorpAuthorityRejectsMultiMemberFreshBootstrap(t *testing.T) {
 	root := t.TempDir()
 	source := filepath.Join(root, "source")

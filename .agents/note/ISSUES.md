@@ -664,3 +664,4 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-28 external fence/provision command 的 symlink shell alias 已修复；执行时 path replacement/exec-FD pin、真实 service drain/fence、跨机/掉电和默认 HashiCorp rollout 仍 OPEN。
 2026-11-28 rollout 恢复时省略 source transfer 配置会静默跳过 target materialization 的缺口已修复；operator drain/fence、native/WAL conversion、跨机/掉电和默认 HashiCorp switch 仍 OPEN。
 2026-11-28 `48a04af` target-state lifecycle normal/race 通过但未关闭 operator drain/fence、native/WAL conversion、跨物理机、掉电、默认 HashiCorp switch 或在线 RAID/EC。
+2026-11-28 HashiCorp target manifest 现在会在 runtime 启动前校验当前 cluster/group/generation/epoch、静态成员地址和本地身份，shared `PeerNodeID=raft:<GroupID>` 与 unique target PeerNodeID 的冲突会更早失败。该步未解决版本化身份契约、WAL/native conversion、默认 engine、跨物理机或掉电资格。

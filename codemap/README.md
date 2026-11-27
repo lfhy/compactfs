@@ -10,6 +10,14 @@ mapping or manifest contract is required before an offline multi-member
 executor. See
 [`docs/hashicorp-peer-node-id-contract-20261128.md`](../docs/hashicorp-peer-node-id-contract-20261128.md).
 
+2026-11-28 HashiCorp target startup now performs a read-only runtime preflight
+against `hashicorp-target.json`: cluster/group/generation/epoch, the complete
+static member address set, and the local Advertise/PeerNodeID/incarnation (plus
+the local TLS pin when configured) must match. This exposes the unresolved
+shared-vs-unique PeerNodeID contract before Raft opens; it does not rewrite
+identity or convert WAL/native state. See
+[`docs/hashicorp-target-runtime-preflight-20261128.md`](../docs/hashicorp-target-runtime-preflight-20261128.md).
+
 2026-11-28 `utils/raft` skips duplicate-ACK `advanceCommitLocked` calls when a
 peer's quorum input is unchanged; changed `match`/`VotingReady` follows the
 existing commit validation path. See
