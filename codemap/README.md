@@ -18,6 +18,12 @@ shared-vs-unique PeerNodeID contract before Raft opens; it does not rewrite
 identity or convert WAL/native state. See
 [`docs/hashicorp-target-runtime-preflight-20261128.md`](../docs/hashicorp-target-runtime-preflight-20261128.md).
 
+2026-11-28 HashiCorp ViewBarrier now takes its final upstream status inside the
+existing `raftApplyMu` section and projects the full Authority snapshot from it,
+removing a duplicate status lock read while preserving the callback's fresh
+term/leader check and dispatch-backlog semantics. See
+[`docs/hashicorp-view-status-lock-20261128.md`](../docs/hashicorp-view-status-lock-20261128.md).
+
 2026-11-28 `utils/raft` skips duplicate-ACK `advanceCommitLocked` calls when a
 peer's quorum input is unchanged; changed `match`/`VotingReady` follows the
 existing commit validation path. See

@@ -751,18 +751,19 @@ func (a *Authority) hashicorpView(ctx context.Context, fn func(Status) error) er
 	if err = r.node.ReadBarrier(call); err != nil {
 		return mapHashicorpLeadershipError(err)
 	}
-	now := r.node.Status()
-	if now.State != "Leader" || now.Term != term || !now.Ready {
-		return fmt.Errorf("%w: leadership changed during read barrier", ErrNotLeader)
-	}
-	admission := a.transactStatus()
-	r.decorateStatus(&admission, now)
-	if !admission.Active {
-		return ErrNotLeader
-	}
+	// Keep the final status read under the same apply lock as the callback. This
+	// preserves the fresh term/leader check immediately before the view while
+	// avoiding a pre-lock scalar snapshot and a second Node.Status inside
+	// Authority.Status. decorateStatus still admits an already activated leader
+	// during the normal commit-to-dispatch backlog window.
 	a.raftApplyMu.Lock()
 	defer a.raftApplyMu.Unlock()
-	s := a.Status()
+	now := r.node.Status()
+	if now.State != "Leader" || now.Term != term {
+		return fmt.Errorf("%w: leadership changed during read barrier", ErrNotLeader)
+	}
+	s, _ := a.snapshotState()
+	r.decorateStatus(&s, now)
 	if !s.Active || s.Term != term {
 		return ErrNotLeader
 	}

@@ -688,3 +688,4 @@ stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为
 2026-11-28 完成 HashiCorp source-transfer intent 对称绑定的 full cluster/root 门禁后，继续 operator stop/drain/fence、WAL/native migration 与 rollback 真实边界；不把本机 state binding 当生产切换资格。
 2026-11-28 target-state rehearsal 已绑定 `48a04af`；下一步继续真实 operator drain/fence、WAL/native migration executor 与 rollback 失败恢复边界，保留同宿主/跨机证据分界。
 2026-11-28 runtime preflight 已提交前完成验证；下一步仍需定义版本化 per-member PeerNodeID mapping/manifest 兼容契约，再实现离线多成员 WAL/native executor 与回滚。preflight 只提前 fail closed，不能宣称生产切换完成。
+2026-11-28 ViewBarrier 状态读取优化待提交前门禁已通过；继续审查 Authority/Raft durable 串行热点，但不牺牲 quorum/Sync/Apply，也不把局部结果写成正式吞吐资格。
