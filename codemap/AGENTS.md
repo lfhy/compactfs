@@ -99,3 +99,5 @@
 - 删除实现时同步移除当前目录、API 和工具入口；历史报告通过归档说明访问当时源码，不将历史性能或命令写成当前能力，不修改原始 JSON。
 
 验证：本地链接存在、受维护目录均有 AGENTS、包名与 `GOWORK=off go list ./...` 一致、命令与配置来自源码，执行 `git diff --check`。
+
+2026-11-27 architecture/flows now bind Raft append response/previous-term reuse, one-View replication range reads, HashiCorp marker preflight, and weighted Meta veth/netns majority-loss gates to their current commits; all performance and network claims remain scoped diagnostics or same-host evidence.
