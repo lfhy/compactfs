@@ -651,3 +651,4 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-28 当前 HEAD `b461404` 的真实 netns 多数派证据已补齐，但跨物理机网络、掉电、shared-block fencing、默认 HashiCorp switch、native/WAL migration 与在线 RAID/EC 仍 OPEN。
 2026-11-28 external fence/provision command 的 symlink shell alias 已修复；执行时 path replacement/exec-FD pin、真实 service drain/fence、跨机/掉电和默认 HashiCorp rollout 仍 OPEN。
 2026-11-28 rollout 恢复时省略 source transfer 配置会静默跳过 target materialization 的缺口已修复；operator drain/fence、native/WAL conversion、跨机/掉电和默认 HashiCorp switch 仍 OPEN。
+2026-11-28 `48a04af` target-state lifecycle normal/race 通过但未关闭 operator drain/fence、native/WAL conversion、跨物理机、掉电、默认 HashiCorp switch 或在线 RAID/EC。

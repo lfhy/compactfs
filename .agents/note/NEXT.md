@@ -674,3 +674,4 @@ stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为
 2026-11-28 `b461404` netns evidence 已重新绑定并待 docs-only commit；下一步继续 production HashiCorp rollout 的 drain/fence、WAL/native migration 和 rollback 边界，不把同宿主门禁扩大为跨机/掉电资格。
 2026-11-28 完成 process command identity guard 的 cluster normal/race、root full/vet/pure build 后独立提交；继续 production rollout 的真实 service drain/fence、WAL/native migration 与 rollback 边界。
 2026-11-28 完成 HashiCorp source-transfer intent 对称绑定的 full cluster/root 门禁后，继续 operator stop/drain/fence、WAL/native migration 与 rollback 真实边界；不把本机 state binding 当生产切换资格。
+2026-11-28 target-state rehearsal 已绑定 `48a04af`；下一步继续真实 operator drain/fence、WAL/native migration executor 与 rollback 失败恢复边界，保留同宿主/跨机证据分界。
