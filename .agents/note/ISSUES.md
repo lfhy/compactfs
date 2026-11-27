@@ -649,3 +649,4 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-28 entry-hash 64 MiB benchmark 之前因 fixture 使用默认 8 MiB 限制而错误失败，已修复并保留失败原因；当前仍无正式 Authority 多节点吞吐资格，bbolt/fsync、RPC JSON 和串行 durable command 是主要成本。
 2026-11-28 server `loadHashiCorpTargetStateDirectories` 的 parent symlink redirect 已修复并待本步提交；仍有 parent replacement 的稳定 openat 限制，以及 operator drain/fence、WAL/native conversion、跨机/掉电和默认 HashiCorp rollout OPEN。
 2026-11-28 当前 HEAD `b461404` 的真实 netns 多数派证据已补齐，但跨物理机网络、掉电、shared-block fencing、默认 HashiCorp switch、native/WAL migration 与在线 RAID/EC 仍 OPEN。
+2026-11-28 external fence/provision command 的 symlink shell alias 已修复；执行时 path replacement/exec-FD pin、真实 service drain/fence、跨机/掉电和默认 HashiCorp rollout 仍 OPEN。
