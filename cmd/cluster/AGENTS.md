@@ -11,6 +11,15 @@
 
 # cmd/cluster：共享集群进程组装
 
+2026-11-28 `MigrationRollout` now atomically publishes the validated external
+HashiCorp target manifest into the prepared Authority destination before the
+start command. This makes `AuthorityConfigChecked`'s exact per-member
+`PeerNodeID` binding reachable in the real destination path; retries are
+idempotent and conflicting identities fail closed. Authority quarantine moves
+the manifest with the destination. This does not implement WAL/native
+conversion, operator drain/fence, cross-host or power-loss proof. See
+[`docs/hashicorp-target-manifest-materialization-20261128.md`](../../docs/hashicorp-target-manifest-materialization-20261128.md).
+
 2026-11-28 rollout rollback now persists HashiCorp target transfer intent and
 the original rollback phase. An all-missing target is a no-op only for a
 durably pre-transfer source rollout; deleted materialized/starting targets and

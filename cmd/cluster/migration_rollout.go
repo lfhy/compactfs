@@ -436,6 +436,9 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := r.transferHashiCorpTargetState(); err != nil {
 			return false, err
 		}
+		if err := r.materializeHashiCorpTargetManifest(state); err != nil {
+			return false, err
+		}
 		if r.hashiCorpTargetTransferConfigured() {
 			if _, err := r.validateBundleForStateWithTarget(state); err != nil {
 				return false, err
@@ -732,6 +735,38 @@ func (r *MigrationRollout) transferHashiCorpTargetState() error {
 		r.cfg.HashiCorpTargetSourceInventoryPath, r.cfg.HashiCorpTargetSourceStateDirectories,
 		r.cfg.HashiCorpTargetStateDirectories, r.cfg.HashiCorpTargetInventoryPath)
 	return err
+}
+
+// materializeHashiCorpTargetManifest publishes the operator-validated target
+// identity into the prepared Authority directory. AuthorityConfigChecked
+// reads only this reserved destination path when selecting the local
+// per-member PeerNodeID; keeping the external manifest as the source of truth
+// without publishing it would silently fall back to the legacy shared
+// identity at process start. PublishHashiCorpTargetManifest is canonical and
+// no-replace, so retries are idempotent while a different target is rejected.
+func (r *MigrationRollout) materializeHashiCorpTargetManifest(state migrationRolloutState) error {
+	if r.cfg.Destination.Engine != clusterauthority.EngineHashiCorpRaft {
+		return nil
+	}
+	authorityManifest, err := clusterauthority.LoadAuthorityMigrationManifest(r.cfg.AuthorityDestinationDirectory)
+	if err != nil {
+		return err
+	}
+	if authorityManifest.MigrationID != state.AuthorityMigrationID || authorityManifest.Destination != state.Destination {
+		return fmt.Errorf("%w: prepared Authority identity differs before HashiCorp target publication", ErrMigrationRolloutState)
+	}
+	target, err := r.loadHashiCorpTargetManifest(authorityManifest)
+	if err != nil {
+		return err
+	}
+	if target.MigrationID != state.HashiCorpTargetID || target.TargetDigest != state.HashiCorpTargetDigest {
+		return fmt.Errorf("%w: HashiCorp target identity differs before publication", ErrMigrationRolloutState)
+	}
+	destinationPath := clusterauthority.HashiCorpTargetManifestPath(r.cfg.AuthorityDestinationDirectory)
+	if err := clusterauthority.PublishHashiCorpTargetManifest(destinationPath, target); err != nil {
+		return fmt.Errorf("%w: publish HashiCorp target manifest: %w", ErrMigrationRollout, err)
+	}
+	return nil
 }
 
 func (r *MigrationRollout) rollbackHashiCorpTargetState(proof MigrationRollbackProof) error {

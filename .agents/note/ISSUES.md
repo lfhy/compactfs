@@ -1,3 +1,9 @@
+2026-11-28 HashiCorp target manifest external-path gap 已修复：rollout 在
+`start` 前将已校验 manifest 原子 no-replace 发布到目标 Authority 固定路径，
+因此 `AuthorityConfigChecked` 的精确 per-member `PeerNodeID` 在真实目标目录
+可达。剩余阻塞仍是多成员 WAL/native durable state conversion、operator
+drain/fence、跨物理机和掉电；manifest/transfer 不得冒充这些证据。
+
 2026-11-28 migration-fence evidence ancestor-symlink guard 修复 standalone 输出重定向缺口；只关闭本机路径风险，没有新增跨机/掉电/服务 drain/fence 或性能资格。HashiCorp identity/WAL migration、默认 engine 与在线 RAID/EC 仍 OPEN。
 
 2026-11-28 HashiCorp command assembly now consumes the version-1 target manifest's exact per-member PeerNodeID and retains shared legacy fallback only without a target manifest. No multi-member WAL/native conversion or rollback executor exists yet; cross-host, power-loss, default engine switch and online RAID/EC remain OPEN.

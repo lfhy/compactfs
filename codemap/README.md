@@ -1,3 +1,11 @@
+2026-11-28 HashiCorp migration rollout now publishes the validated target
+manifest into the prepared Authority destination before start, binding the
+versioned per-member `PeerNodeID` used by command assembly to the directory
+the target actually opens. Publication is canonical/no-replace and moves with
+Authority quarantine; it does not create HashiCorp WAL state or close the
+multi-member offline conversion blocker. See
+[`docs/hashicorp-target-manifest-materialization-20261128.md`](../docs/hashicorp-target-manifest-materialization-20261128.md).
+
 2026-11-28 `cmd/server.writeMigrationFenceEvidence` rejects final/ancestor
 symlinks before temporary evidence creation and rename, closing standalone
 fence-output redirection. See

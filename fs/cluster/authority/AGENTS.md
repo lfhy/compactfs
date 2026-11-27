@@ -2,7 +2,18 @@
 
 2026-11-27 `Authority.Close` 先取得既有 gate、标记 closed，再停止 weighted/HashiCorp runtime 并关闭 bbolt；修复 Start 在 Node.Open→runtime publish 窗口与 Close 交错导致 DB 已关但 Raft 仍活的竞态。测试放大该窗口并检查 Node Closed；不新增锁、线/卷格式或确认边界。见[Close/Start gate ordering](../../../docs/authority-close-start-gate-20261127.md)。
 
-2026-11-28 HashiCorp production migration remains blocked by an identity contract: command assembly currently uses shared `PeerNodeID=raft:<GroupID>`, while target manifests and materialized inventories require unique per-member values and exact restart matching. No WAL conversion or identity rewrite is implemented; a versioned mapping/manifest rule and compatibility tests are required before a multi-member executor can be enabled. See [`docs/hashicorp-peer-node-id-contract-20261128.md`](../../../docs/hashicorp-peer-node-id-contract-20261128.md).
+2026-11-28 `MigrationRollout` now publishes the validated HashiCorp target
+manifest into the prepared Authority destination before start, so the
+versioned per-member `PeerNodeID` selected by command assembly is present at
+the path opened by the target process. Publication is canonical, synced and
+no-replace; Authority quarantine carries it on rollback. WAL/native
+conversion, operator fencing, cross-host and power-loss evidence remain open.
+See [`docs/hashicorp-target-manifest-materialization-20261128.md`](../../../docs/hashicorp-target-manifest-materialization-20261128.md).
+
+2026-11-28 HashiCorp production migration remains blocked by the offline
+multi-member state boundary: command assembly and rollout now bind the
+versioned per-member `PeerNodeID`, but no WAL conversion or durable state
+generation is implemented. See [`docs/hashicorp-peer-node-id-contract-20261128.md`](../../../docs/hashicorp-peer-node-id-contract-20261128.md).
 
 2026-11-27 `StartHashiCorpRaft` 在 fresh `Last==0` 路径的 `MkdirAll(<authority>/hashicorp)` 前逐级 `Lstat`，拒绝最终目录或任一父级 symlink，避免空 Authority 启动把 identity/raft/snapshot 写到外部树；既有 marker、migration、FSM、TLS 与确认边界不变。见[Fresh state path guard](../../../docs/authority-hashicorp-fresh-state-path-guard-20261127.md)。
 

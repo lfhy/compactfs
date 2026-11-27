@@ -295,6 +295,77 @@ func writeRolloutTargetState(t *testing.T, root string, authorityManifest cluste
 	return manifestPath, inventoryPath, directories
 }
 
+func TestMigrationRolloutMaterializesHashiCorpTargetManifestForStart(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorityManifest, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthorityDestinationDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := migrationRolloutState{
+		AuthorityMigrationID:  authorityManifest.MigrationID,
+		HashiCorpTargetID:     target.MigrationID,
+		HashiCorpTargetDigest: target.TargetDigest,
+		Destination:           cfg.Destination,
+	}
+	if err := r.materializeHashiCorpTargetManifest(state); err != nil {
+		t.Fatal(err)
+	}
+	destinationPath := clusterauthority.HashiCorpTargetManifestPath(cfg.AuthorityDestinationDirectory)
+	got, err := clusterauthority.LoadHashiCorpTargetManifest(destinationPath)
+	if err != nil {
+		t.Fatalf("load destination target manifest: %v", err)
+	}
+	if got.MigrationID != target.MigrationID || got.TargetDigest != target.TargetDigest ||
+		len(got.Members) != len(target.Members) || got.Members[0].PeerNodeID != target.Members[0].PeerNodeID {
+		t.Fatalf("destination target manifest=%+v, want source identity=%+v", got, target)
+	}
+	if err := r.materializeHashiCorpTargetManifest(state); err != nil {
+		t.Fatalf("idempotent target manifest publication: %v", err)
+	}
+}
+
+func TestMigrationRolloutRejectsConflictingHashiCorpTargetManifest(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorityManifest, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthorityDestinationDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conflict, err := clusterauthority.NewHashiCorpTargetManifest(authorityManifest, target.ClusterID,
+		"conflicting-group", target.Generation, target.Epoch, target.Members, time.Date(2026, 11, 25, 9, 10, 15, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	destinationPath := clusterauthority.HashiCorpTargetManifestPath(cfg.AuthorityDestinationDirectory)
+	if err := clusterauthority.PublishHashiCorpTargetManifest(destinationPath, conflict); err != nil {
+		t.Fatal(err)
+	}
+	state := migrationRolloutState{
+		AuthorityMigrationID:  authorityManifest.MigrationID,
+		HashiCorpTargetID:     target.MigrationID,
+		HashiCorpTargetDigest: target.TargetDigest,
+		Destination:           cfg.Destination,
+	}
+	if err := r.materializeHashiCorpTargetManifest(state); !errors.Is(err, clusterauthority.ErrMigrationMismatch) {
+		t.Fatalf("conflicting destination target manifest accepted: %v", err)
+	}
+}
+
 func TestHashiCorpRolloutPreflightRejectsChangedMemberState(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	directory := cfg.HashiCorpTargetStateDirectories["target-a"]
@@ -966,8 +1037,20 @@ func TestMigrationRolloutTransfersHashiCorpTargetBeforeStartAndRollsBack(t *test
 	if _, err := os.Stat(cfg.HashiCorpTargetInventoryPath); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := os.Stat(clusterauthority.HashiCorpTargetManifestPath(cfg.AuthorityDestinationDirectory)); err != nil {
+		t.Fatalf("destination target manifest was not materialized: %v", err)
+	}
 	if err := r.Rollback(t.Context()); err != nil {
 		t.Fatal(err)
+	}
+	quarantinedManifest, err := clusterauthority.LoadHashiCorpTargetManifest(
+		clusterauthority.HashiCorpTargetManifestPath(cfg.AuthorityQuarantineDirectory))
+	if err != nil {
+		t.Fatalf("target manifest did not move with Authority quarantine: %v", err)
+	}
+	sourceManifest, err := clusterauthority.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil || quarantinedManifest.TargetDigest != sourceManifest.TargetDigest || quarantinedManifest.MigrationID != sourceManifest.MigrationID {
+		t.Fatalf("quarantined target manifest=%+v source=%+v err=%v", quarantinedManifest, sourceManifest, err)
 	}
 	for node, destination := range destinationDirs {
 		if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {

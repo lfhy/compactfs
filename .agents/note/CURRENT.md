@@ -1,3 +1,13 @@
+2026-11-28 HashiCorp rollout identity materialization is now wired: phase
+`starting` validates the external target manifest against the prepared
+Authority migration and publishes canonical no-replace
+`<authority-destination>/hashicorp-target.json` before the start command.
+Retries accept the same target and conflicting identities fail closed; the
+Authority quarantine carries the file. This closes only the runtime
+PeerNodeID path gap; no multi-member WAL/native conversion or cross-host/
+power-loss proof is claimed. See
+`docs/hashicorp-target-manifest-materialization-20261128.md`.
+
 2026-11-28 `migration-fence --evidence-file` now rejects ancestor symlink redirects before temp/rename; server normal/race, root full test, vet and pure Go build passed before commit. Evidence/rollout/Sync semantics unchanged; local path hardening only. See `docs/migration-fence-evidence-path-guard-20261128.md`.
 
 2026-11-28 HashiCorp open/FSM/snapshot/member wiring and target identity assembly are present: explicit command startup consumes the version-1 manifest's exact local PeerNodeID and keeps shared legacy fallback only without a target manifest. Production migration remains blocked by the multi-member WAL/native executor and rollback. See `docs/hashicorp-peer-node-id-assembly-20261128.md`.
