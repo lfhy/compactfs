@@ -1,3 +1,5 @@
+2026-11-28 当前门禁与迁移 rehearsal 已绑定 `b9e5a74`，inventory/authority path guards 已提交；文档中的同宿主证据不替代跨机、掉电、operator drain/fence 或 WAL/native conversion。
+
 2026-11-28 HashiCorp SecureTransport 证书 pin 唯一性修复记录：本地 leaf fingerprint 也必须参与静态成员重复检测；测试与安全边界见[证书 pin 唯一性](hashicorp-transport-cert-pin-uniqueness-20261128.md)。
 
 2026-11-28 [Current weighted/HashiCorp netns gates at `c347b72`](meta-auth-hashicorp-netns-current-c347b72.md)重新绑定纯 Go/race 产品：weighted 21.784/30.613s，HashiCorp 1.451/2.607s，四次均 PASS 且 netns/process 清理为空；范围限同宿主 Linux，不替代跨机、掉电或默认 engine 切换。

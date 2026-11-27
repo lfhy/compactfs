@@ -1,4 +1,4 @@
-2026-11-27 当前候选环境证据补充：Q 仅使用 disk4 隔离目录；weighted relay 与 HashiCorp kernel netns/veth 是同宿主证据，未外推跨物理机或掉电。读证明候选 NOT_ADOPTED，主树未接线。详见 [筛选报告](direct-prepare-read-proof-screen-20261127.md)。
+2026-11-28 当前 `b9e5a74` weighted/HashiCorp netns/veth 门禁在 disk4 重新实测：weighted normal/race 22.874/36.336s，HashiCorp Authority normal/race 1.306/2.300s；同宿主 Linux 证据见 [当前门禁](meta-auth-hashicorp-netns-current-b9e5a74.md)，target-state lifecycle 见 [当前 rehearsal](authority-hashicorp-target-rehearsal-current-b9e5a74.md)。跨物理机、掉电、默认 engine 和 native/WAL rollout 仍未闭合。
 
 2026-11-27 Acquire候选筛选仍为disk4同宿主3Meta等权priority100/80/60+1Auth+3RF3Data/Gateway、3pairs×400×c1/c8、256B raw逐Sync、GOMAX2/GOGC200；用户负载/缓存保留，无/data1写入。候选未采纳，不增跨机/掉电资格。 见[未采纳筛选](writerlease-acquire-cohort-screen-20261127.md)。
 

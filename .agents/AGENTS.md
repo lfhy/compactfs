@@ -1,3 +1,5 @@
+2026-11-28 当前工作已提交至 `67555c2`：bounded apply prefetch、migration destination flock、inventory parent-path guard、当前 netns 与 target rehearsal 证据均已更新；所有结论仍限定本机/同宿主边界，不能写成默认 HashiCorp 生产切换。
+
 2026-11-28 HashiCorp SecureTransport 证书 pin 唯一性已修复：本地 leaf fingerprint 纳入全成员重复检查，复用本地证书的远端成员配置拒绝；见 `docs/hashicorp-transport-cert-pin-uniqueness-20261128.md`。
 
 2026-11-28 当前 `c347b72` weighted/HashiCorp veth/netns normal/race 四门禁已实测通过并清理为空；仅同宿主 Linux 证据，不能写成跨机、掉电或默认 engine 切换。见[记录](../docs/meta-auth-hashicorp-netns-current-c347b72.md)。

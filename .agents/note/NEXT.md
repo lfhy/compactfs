@@ -1,3 +1,5 @@
+2026-11-28 下一步仍是完整 HashiCorp operator rollout：停服/排空/fence、native/WAL 转换或明确阻塞的跨机演练；现有 local path guards、target rehearsal 和 netns 不能冒充这些资格。性能方面继续受限 profile，保留 quorum/Sync/Apply/RF3。
+
 2026-11-28 证书 pin 唯一性修复后先完成 utils/hashicorpraft normal/race、root full/vet/pure build 和 commit；之后继续 Authority/Raft 串行 durable commit 的受限 profile 与 HashiCorp offline migration/rollout，不能将本机 mTLS/netns 证据扩大为跨机/掉电资格。
 
 2026-11-28 current `c347b72` weighted/HashiCorp netns normal/race 已通过；下一步继续 HashiCorp 默认 engine identity/open/snapshot/FSM/member production wiring、native/WAL migration executor 与 operator drain/fence/rollback，不把同宿主门禁当跨机/掉电资格。

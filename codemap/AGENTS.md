@@ -1,3 +1,5 @@
+2026-11-28 当前地图绑定 `b9e5a74`/`67555c2` 的 netns、target rehearsal 和本机迁移路径 guard；这些只描述已实测的同宿主与本机边界，默认 engine/跨机/掉电仍 OPEN。
+
 2026-11-27 `243277f` 的严格 CreateFile 在 replicated Update/native Sync 已成功时复用 durable generation，避免首次 ExternalSnapshot 重复元数据 Sync；只作用于明确 capability，unknown/local/eventual 和后续写入仍 dirty。disk4 A/B 仅一对成功 smoke，不是正式性能资格，见 `docs/core-create-durable-generation-ab-20261127.md`。
 
 2026-11-27 direct.prepare 同 RPC 读证明候选筛选未采纳：主树保持原 fresh Gate/fresh RF3 与1384/e5a，私有候选仅留disk4；局部轮数变化不作吞吐、事务或生产API结论。见报告 `docs/direct-prepare-read-proof-screen-20261127.md`。

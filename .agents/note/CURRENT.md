@@ -1,3 +1,5 @@
+2026-11-28 当前交接：`67555c2` inventory parent-path guard、`fa03dab` target rehearsal、`22f1cc7` netns gate、`b9e5a74` destination flock、`606a640` apply prefetch 均已提交并实测；只关闭本机路径/检查和同宿主证据，HashiCorp 默认切换、operator drain/fence、WAL/native conversion、跨机、掉电与在线 RAID/EC 仍 OPEN。
+
 2026-11-28 HashiCorp SecureTransport 证书 pin 修复已实现：`Validate` 之前跳过本地成员的重复指纹检查，现在把本地 leaf fingerprint 先放入 `seen`，复用本地证书的另一 voter 配置 fail closed；新增 normal/race 负控待本步门禁。TLS hello、quorum、WAL 与线格式不变。见 `docs/hashicorp-transport-cert-pin-uniqueness-20261128.md`。
 
 2026-11-28 当前 `c347b72` weighted/HashiCorp veth/netns 门禁已重绑：weighted normal/race 21.784/30.613s，HashiCorp Authority normal/race 1.451/2.607s，四次 PASS，`ip netns list`/owned process 清空。仅同宿主 Linux，见 `../../docs/meta-auth-hashicorp-netns-current-c347b72.md`。
