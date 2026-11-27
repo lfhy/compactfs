@@ -103,6 +103,7 @@ func (r *authorityHashiCorpRaft) decorateStatus(s *Status, v hashicorpraft.Statu
 
 func (r *authorityHashiCorpRaft) engineStatus() weightedraft.Status {
 	v := r.node.Status()
+	poison := r.poisoned()
 	role := strings.ToLower(v.State)
 	if v.State == "Leader" {
 		role = "leader"
@@ -117,9 +118,9 @@ func (r *authorityHashiCorpRaft) engineStatus() weightedraft.Status {
 		Commit:      v.Commit,
 		Applied:     v.Applied,
 		Last:        v.Last,
-		Ready:       v.Ready && r.poisoned() == nil,
+		Ready:       v.Ready && poison == nil,
 	}
-	if poison := r.poisoned(); poison != nil {
+	if poison != nil {
 		status.Error = poison.Error()
 	} else {
 		status.Error = r.activationError()

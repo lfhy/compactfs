@@ -40,6 +40,11 @@ making the no-majority negative control wait for `Active=false`; pure-Go/race
 PASS was 1.457s/2.599s, with clean namespace/helper cleanup. See
 [`docs/hashicorp-authority-netns-current-5552c18.md`](../docs/hashicorp-authority-netns-current-5552c18.md).
 
+2026-11-28 HashiCorp `RaftStatus` reuses one poison snapshot for its `Ready` and
+`Error` projection, removing a duplicate diagnostic lock read without touching
+admission or durability. See
+[`docs/hashicorp-raft-status-poison-snapshot-20261128.md`](../docs/hashicorp-raft-status-poison-snapshot-20261128.md).
+
 2026-11-28 The Authority netns no-majority negative control now waits for the
 isolated leader's `Active=false` before checking mutation rejection, avoiding a
 single transient transport error as evidence. See the old-leader assertion

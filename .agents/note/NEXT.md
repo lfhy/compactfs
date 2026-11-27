@@ -693,3 +693,4 @@ stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为
 2026-11-28 Authority-only netns evidence 已绑定 `c7abb36`；weighted/HashiCorp Meta product gate 与跨物理机/掉电仍需分别验证，不能由本轮 Authority-only 结果替代。
 2026-11-28 no-majority netns 负控已消除单次 transport error 假通过；同宿主范围仍已绑定，继续处理跨机/掉电外部阻塞。
 2026-11-28 Authority-only netns 文档已绑定 `5552c18`；weighted/HashiCorp Meta product gate 与跨机/掉电仍需分别验证，不由本证据覆盖。
+2026-11-28 下一步门禁包含 RaftStatus poison snapshot 局部优化；它不解决 Authority durable 串行热点或正式 old/current 性能差距。

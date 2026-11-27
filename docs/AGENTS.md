@@ -1104,3 +1104,4 @@ Coordinator-owned `CPFS_MIGRATION_*` values are now de-duplicated against inheri
 2026-11-28 [Current Authority HashiCorp netns gate at `c7abb36`](hashicorp-authority-netns-current-c7abb36.md) pure Go/race 1.546/2.610s 通过，包含旧 leader Active=false/拒写断言；范围仍是 disk4 同宿主 veth/namespace，不覆盖跨机、掉电、shared-block fencing 或默认 engine 切换。
 2026-11-28 同一 Authority netns gate 进一步把双 follower 丢多数派段落改为先等待 `Active=false` 再断言拒写，消除单次瞬时网络错误造成假通过；仍仅同宿主 Linux 证据。
 2026-11-28 [Current Authority HashiCorp netns gate at `5552c18`](hashicorp-authority-netns-current-5552c18.md) pure Go/race 1.457/2.599s 通过，含旧 leader 与 no-majority 的 Active=false/拒写断言；范围仍是 disk4 同宿主 veth/namespace。
+2026-11-28 [HashiCorp RaftStatus poison snapshot](hashicorp-raft-status-poison-snapshot-20261128.md)缓存一次 poison 读取供 Ready/Error 共用，减少诊断状态锁开销；不改变准入、quorum、Apply、Sync、RF3 或性能资格。
