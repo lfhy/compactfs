@@ -1,3 +1,5 @@
+2026-11-28 files direct client: `commitDirect` uses a direct `chunk.Ref` comparison for a single published fixed-window object and keeps the map for append/multi-object plans. This only reduces local allocation; lease admission, Authority quorum, Data RF3, Sync, and confirmation semantics remain unchanged. See [`docs/direct-commit-single-object-fastpath-20261128.md`](../docs/direct-commit-single-object-fastpath-20261128.md).
+
 2026-11-28 files direct client: `beginDirect` reuses one retry timer across confirmed `EAGAIN` waits. This only reduces retry-loop allocation; lease admission, Authority quorum, Data RF3, Sync, and confirmation semantics remain unchanged. See [`docs/direct-begin-retry-timer-20261128.md`](../docs/direct-begin-retry-timer-20261128.md).
 
 2026-11-28 当前 `b9e5a74` weighted/HashiCorp normal/race netns 门禁重新绑定：weighted 22.874/36.336s、HashiCorp Authority 1.306/2.300s，disk4 纯 Go/race ELF SHA 已记录；证据仅同宿主 Linux，不覆盖跨机、掉电或默认 engine switch。见 [current gate](../docs/meta-auth-hashicorp-netns-current-b9e5a74.md)。

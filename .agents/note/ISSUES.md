@@ -1,3 +1,5 @@
+2026-11-28 `commitDirect` 单对象 map fast path 的 files/root 全量、race、vet、纯 Go build 已通过；它只减少常见 fixed-window 的本机临时分配，Authority durable command 串行、完整 HashiCorp rollout、跨机/掉电与在线 RAID/EC 仍 OPEN。
+
 2026-11-28 timer reuse 的 files normal/race、root full test、vet、纯 Go build 已通过；它只减少高冲突 EAGAIN loop 的 timer allocation，Authority durable command 串行、完整 HashiCorp rollout、跨机/掉电与在线 RAID/EC 仍 OPEN。
 
 2026-11-28 当前 HEAD 的 local migration guards、target-state rehearsal、netns gates 和 bounded apply prefetch 均有真实门禁；正式 HashiCorp 默认切换、外部 drain/fence、WAL/native conversion、跨物理机、物理掉电、真正 group commit、在线 RAID/EC 和严格当前旧/新资格仍 OPEN。

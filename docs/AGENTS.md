@@ -1,3 +1,5 @@
+2026-11-28 [`direct.commit` single-object fast path](direct-commit-single-object-fastpath-20261128.md) avoids a temporary published-reference map for the common one-object window; append/multi-object validation and lease/quorum/RF3/Sync boundaries remain unchanged, with no end-to-end throughput qualification.
+
 2026-11-28 [`direct.begin` retry timer reuse](direct-begin-retry-timer-20261128.md) reduces per-`EAGAIN` timer allocation in the bounded client retry loop; cancel/deadline and lease/quorum/RF3/Sync confirmation semantics are unchanged, and no end-to-end throughput qualification is claimed.
 
 2026-11-28 当前门禁与迁移 rehearsal 已绑定 `b9e5a74`，inventory/authority path guards 已提交；文档中的同宿主证据不替代跨机、掉电、operator drain/fence 或 WAL/native conversion。

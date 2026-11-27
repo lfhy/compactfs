@@ -644,10 +644,21 @@ func (s *Server) commitDirect(ctx context.Context, ef externalFile, l *writeLeas
 	if int64(len(refs)) != count {
 		return syscall.EINVAL
 	}
-	published := make(map[chunk.Ref]struct{}, len(l.objects))
-	for _, o := range l.objects {
-		if o.published {
-			published[o.ref] = struct{}{}
+	var published map[chunk.Ref]struct{}
+	var singlePublished chunk.Ref
+	singlePublishedOK := false
+	if len(l.objects) == 1 {
+		for _, o := range l.objects {
+			if o.published {
+				singlePublished, singlePublishedOK = o.ref, true
+			}
+		}
+	} else if len(l.objects) > 1 {
+		published = make(map[chunk.Ref]struct{}, len(l.objects))
+		for _, o := range l.objects {
+			if o.published {
+				published[o.ref] = struct{}{}
+			}
 		}
 	}
 	patches := make([]core.ExternalChunk, len(refs))
@@ -663,7 +674,11 @@ func (s *Server) commitDirect(ctx context.Context, ef externalFile, l *writeLeas
 			return err
 		}
 		for _, leaf := range leaves {
-			if _, found := published[leaf]; !found {
+			found := singlePublishedOK && leaf == singlePublished
+			if !found && published != nil {
+				_, found = published[leaf]
+			}
+			if !found {
 				return syscall.EACCES
 			}
 		}

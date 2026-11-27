@@ -1,3 +1,5 @@
+2026-11-28 `commitDirect` 单对象 fixed-window 现在绕过 published map 分配，保留 append/多对象 map 与所有引用/lease/CAS/Sync 校验；定向 normal/race、files 全量、root 全量、vet 和纯 Go build 已通过。局部 allocation 优化不作端到端吞吐结论。
+
 2026-11-28 `beginDirect` confirmed-`EAGAIN` retry now reuses one timer instead of allocating per 2ms wait; files normal/race, root full test, vet and pure Go build passed. This is a bounded client allocation optimization only; no end-to-end throughput or distributed durability claim.
 
 2026-11-28 当前交接：`67555c2` inventory parent-path guard、`fa03dab` target rehearsal、`22f1cc7` netns gate、`b9e5a74` destination flock、`606a640` apply prefetch 均已提交并实测；只关闭本机路径/检查和同宿主证据，HashiCorp 默认切换、operator drain/fence、WAL/native conversion、跨机、掉电与在线 RAID/EC 仍 OPEN。
