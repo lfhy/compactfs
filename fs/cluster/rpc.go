@@ -88,9 +88,6 @@ type rpcFrame struct {
 	Payload       json.RawMessage `json:"payload,omitempty"`
 	Error         *RPCError       `json:"error,omitempty"`
 	Signature     string          `json:"signature,omitempty"`
-	// payloadValidated is set only for payloads produced by json.Marshal in
-	// this process. Frames decoded from the wire retain the full checks.
-	payloadValidated bool
 }
 
 const frameMACAssemblePayloadLimit = 64 << 10
@@ -196,6 +193,11 @@ func normalizedBounds(message int64, inflight, queue int, writeTimeout, ping tim
 
 // RPCServer owns upgraded connections, not the enclosing HTTP server/listener.
 // Its handler must honor context cancellation so Close can drain it.
+type rpcOutbound struct {
+	frame            rpcFrame
+	payloadValidated bool
+}
+
 type RPCServer struct {
 	cfg        RPCServerConfig
 	mu         sync.Mutex
@@ -310,9 +312,17 @@ func writeFrame(ctx context.Context, conn *websocket.Conn, max int64, f rpcFrame
 }
 
 func fitsFrame(max int64, f rpcFrame, clusterID, nodeID, connID string) bool {
+	return fitsFrameForPayload(max, f, clusterID, nodeID, connID, false)
+}
+
+func fitsFrameKnownPayload(max int64, f rpcFrame, clusterID, nodeID, connID string) bool {
+	return fitsFrameForPayload(max, f, clusterID, nodeID, connID, true)
+}
+
+func fitsFrameForPayload(max int64, f rpcFrame, clusterID, nodeID, connID string, payloadValidated bool) bool {
 	f.Version, f.ClusterID, f.NodeID, f.ConnID = ProtocolVersion, clusterID, nodeID, connID
 	f.Sequence, f.Signature = math.MaxUint64, strings.Repeat("0", 64)
-	if size, ok := fastFrameSize(f); ok {
+	if size, ok := fastFrameSizeForPayload(f, payloadValidated); ok {
 		return int64(size) <= max
 	}
 	data, err := json.Marshal(f)
@@ -325,7 +335,15 @@ func fitsFrame(max int64, f rpcFrame, clusterID, nodeID, connID string) bool {
 // escaping pass. Frames containing characters that encoding/json escapes use
 // the existing marshal path so the size guard remains conservative.
 func fastFrameSize(f rpcFrame) (int, bool) {
-	if len(f.Payload) != 0 && !f.payloadValidated {
+	return fastFrameSizeForPayload(f, false)
+}
+
+func fastFrameSizeKnownPayload(f rpcFrame) (int, bool) {
+	return fastFrameSizeForPayload(f, true)
+}
+
+func fastFrameSizeForPayload(f rpcFrame, payloadValidated bool) (int, bool) {
+	if len(f.Payload) != 0 && !payloadValidated {
 		if !json.Valid(f.Payload) || !compactJSONPayload(f.Payload) {
 			return 0, false
 		}
@@ -476,7 +494,7 @@ func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFu
 	}
 	stopHandshake()
 
-	out := make(chan rpcFrame, s.cfg.WriteQueue)
+	out := make(chan rpcOutbound, s.cfg.WriteQueue)
 	writerDone := make(chan struct{})
 	go func() {
 		defer close(writerDone)
@@ -496,9 +514,9 @@ func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFu
 		handlers.Wait()
 		<-writerDone
 	}()
-	respond := func(f rpcFrame) {
+	respond := func(f rpcFrame, payloadValidated bool) {
 		select {
-		case out <- f:
+		case out <- rpcOutbound{frame: f, payloadValidated: payloadValidated}:
 		case <-ctx.Done():
 		}
 	}
@@ -535,7 +553,7 @@ func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFu
 		}
 		if len(active) >= s.cfg.MaxInflight {
 			activeMu.Unlock()
-			respond(rpcFrame{Type: "response", RequestID: f.RequestID, Error: Error(CodeResourceExhausted, "RPC inflight limit reached")})
+			respond(rpcFrame{Type: "response", RequestID: f.RequestID, Error: Error(CodeResourceExhausted, "RPC inflight limit reached")}, false)
 			continue
 		}
 		deadline := time.Now().Add(s.cfg.MaxCallDuration)
@@ -561,17 +579,20 @@ func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFu
 				response.Error = rpcFailure(err)
 			} else {
 				response.Payload, err = json.Marshal(result)
-				response.payloadValidated = err == nil
 				if err != nil {
 					response.Error = rpcFailure(err)
 				}
 			}
 			// Oversize results become a bounded error without tearing down other RPCs.
-			if !fitsFrame(s.cfg.MaxMessageBytes, response, s.cfg.ClusterID, s.cfg.NodeID, connID) {
+			fits := fitsFrameKnownPayload(s.cfg.MaxMessageBytes, response, s.cfg.ClusterID, s.cfg.NodeID, connID)
+			if err != nil {
+				fits = fitsFrame(s.cfg.MaxMessageBytes, response, s.cfg.ClusterID, s.cfg.NodeID, connID)
+			}
+			if !fits {
 				response.Payload = nil
 				response.Error = Error(CodeResourceExhausted, "RPC response exceeds size limit")
 			}
-			respond(response)
+			respond(response, err == nil)
 		}(f)
 	}
 }
@@ -590,7 +611,7 @@ func rpcFailure(err error) *RPCError {
 	return Error(CodeInternal, err.Error())
 }
 
-func runWriter(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, out <-chan rpcFrame, max int64, timeout, ping time.Duration, secret, direction, cluster, node, connID string, seq uint64) {
+func runWriter(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, out <-chan rpcOutbound, max int64, timeout, ping time.Duration, secret, direction, cluster, node, connID string, seq uint64) {
 	defer cancel()
 	signer := newFrameAuthenticator(secret, direction)
 	ticker := time.NewTicker(ping)
@@ -599,7 +620,8 @@ func runWriter(ctx context.Context, cancel context.CancelFunc, conn *websocket.C
 		select {
 		case <-ctx.Done():
 			return
-		case f := <-out:
+		case item := <-out:
+			f := item.frame
 			seq++
 			f.Version = ProtocolVersion
 			f.ClusterID = cluster
@@ -608,6 +630,11 @@ func runWriter(ctx context.Context, cancel context.CancelFunc, conn *websocket.C
 			f.Sequence = seq
 			signer.sign(&f)
 			writeCtx, stop := context.WithTimeout(ctx, timeout)
+			if !fitsFrameForPayload(max, f, cluster, node, connID, item.payloadValidated) {
+				stop()
+				_ = conn.CloseNow()
+				return
+			}
 			err := writeFrame(writeCtx, conn, max, f)
 			stop()
 			if err != nil {
@@ -662,7 +689,7 @@ type RPCClient struct {
 	ctx            context.Context
 	cancel         context.CancelFunc
 	connID, nodeID string
-	out            chan rpcFrame
+	out            chan rpcOutbound
 	slots          chan struct{}
 	next           atomic.Uint64
 	mu             sync.Mutex
@@ -726,7 +753,7 @@ func DialRPC(ctx context.Context, endpoint string, cfg RPCClientConfig) (*RPCCli
 		return fail(Error(CodeUnauthenticated, "invalid RPC server proof"))
 	}
 	life, cancel := context.WithCancel(context.Background())
-	client := &RPCClient{cfg: cfg, conn: conn, ctx: life, cancel: cancel, connID: hello.ConnID, nodeID: hello.NodeID, out: make(chan rpcFrame, cfg.WriteQueue), slots: make(chan struct{}, cfg.MaxInflight), pending: make(map[string]chan rpcReply), closed: make(chan struct{})}
+	client := &RPCClient{cfg: cfg, conn: conn, ctx: life, cancel: cancel, connID: hello.ConnID, nodeID: hello.NodeID, out: make(chan rpcOutbound, cfg.WriteQueue), slots: make(chan struct{}, cfg.MaxInflight), pending: make(map[string]chan rpcReply), closed: make(chan struct{})}
 	client.wg.Add(2)
 	go func() {
 		defer client.wg.Done()
@@ -813,15 +840,15 @@ func (c *RPCClient) Call(ctx context.Context, method string, args, result any) e
 	c.pending[id] = ch
 	c.mu.Unlock()
 	defer func() { c.mu.Lock(); delete(c.pending, id); c.mu.Unlock() }()
-	f := rpcFrame{Type: "request", RequestID: id, Method: method, Payload: payload, payloadValidated: true}
+	f := rpcFrame{Type: "request", RequestID: id, Method: method, Payload: payload}
 	if deadline, ok := ctx.Deadline(); ok {
 		f.Deadline = deadline.UnixNano()
 	}
-	if !fitsFrame(c.cfg.MaxMessageBytes, f, c.cfg.ClusterID, c.nodeID, c.connID) {
+	if !fitsFrameKnownPayload(c.cfg.MaxMessageBytes, f, c.cfg.ClusterID, c.nodeID, c.connID) {
 		return Error(CodeResourceExhausted, "RPC request exceeds size limit")
 	}
 	select {
-	case c.out <- f:
+	case c.out <- rpcOutbound{frame: f, payloadValidated: true}:
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-c.ctx.Done():
@@ -838,7 +865,7 @@ func (c *RPCClient) Call(ctx context.Context, method string, args, result any) e
 		return json.Unmarshal(reply.payload, result)
 	case <-ctx.Done():
 		select {
-		case c.out <- rpcFrame{Type: "cancel", RequestID: id}:
+		case c.out <- rpcOutbound{frame: rpcFrame{Type: "cancel", RequestID: id}}:
 		default:
 		}
 		return ctx.Err()

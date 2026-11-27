@@ -100,8 +100,7 @@ func TestRPCFastFrameSizeMatchesJSON(t *testing.T) {
 	}
 	validated := frames[0]
 	validated.Payload, _ = json.Marshal(map[string]string{"operation": "status"})
-	validated.payloadValidated = true
-	if got, ok := fastFrameSize(validated); !ok {
+	if got, ok := fastFrameSizeKnownPayload(validated); !ok {
 		t.Fatal("validated local payload did not use fast path")
 	} else {
 		want, err := json.Marshal(validated)
