@@ -595,3 +595,5 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-27 weighted netns 已有 normal 与 race product（CGO=1）同宿主证据；HashiCorp race product、跨物理机/掉电、默认 engine switch/native WAL migration 仍 OPEN。
 2026-11-27 当前 target rehearsal normal/race 已通过；未闭合仍是 weighted→HashiCorp WAL/native conversion、跨目录原子 cut、真实 operator drain/fence、跨物理机、掉电和默认 HashiCorp engine switch。
 2026-11-27 OPEN：HashiCorp target state rehearsal 已有同宿主三成员 restart/failover/rollback；仍无 weighted→HashiCorp WAL/native 转换、跨目录原子发布、真实 operator drain/fence、跨物理机网络或物理掉电证据。startup Restore poison 只防止同一 Authority 进程重试部分恢复状态。
+
+2026-11-27 current `e41a6bb` rehearsal normal/race 已重新绑定；上述 production rollout 缺口仍 OPEN，不能因当前 target-state 生命周期 PASS 而切换默认 engine。

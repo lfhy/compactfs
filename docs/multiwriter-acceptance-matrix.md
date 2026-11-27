@@ -285,4 +285,4 @@ rollout proof 现在先解析并绑定版本化 Meta/Auth fence envelope 与 nat
 
 ## 2026-11-27 当前 HashiCorp target rehearsal
 
-`a4f7c8c` 的 `TestHashiCorpTargetStateMaterializeRestartFailoverRollback` 在 disk4 隔离根 normal/race 通过（0.917s/2.068s）：三成员 mTLS source 停止后逐成员 materialize，真实 target 启动/选主，leader SIGKILL 后替代 term，post-run inventory 与逐成员 rollback quarantine 均通过。该证据只覆盖同宿主 target-state lifecycle；copy-only materializer 未生成 weighted→HashiCorp WAL/native conversion，跨目录原子切换、operator drain/fence、跨物理机、掉电和默认 engine switch 仍 OPEN。详见 [current rehearsal](authority-hashicorp-target-rehearsal-current-a4f7c8c.md)。
+`e41a6bb` 的 `TestHashiCorpTargetStateMaterializeRestartFailoverRollback` 在 disk4 隔离根 normal/race 通过（0.982s/2.125s）：三成员 mTLS source 停止后逐成员 materialize，真实 target 启动/选主，leader SIGKILL 后替代 term，post-run inventory 与逐成员 rollback quarantine 均通过。该证据只覆盖同宿主 target-state lifecycle；copy-only materializer 未生成 weighted→HashiCorp WAL/native conversion，跨目录原子切换、operator drain/fence、跨物理机、掉电和默认 engine switch 仍 OPEN。详见 [current rehearsal](authority-hashicorp-target-rehearsal-current-e41a6bb.md)。
