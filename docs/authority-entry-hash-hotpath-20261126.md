@@ -29,6 +29,8 @@ CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority -run '^$' \
   -benchmem -benchtime=1s -count=3
 ```
 
-The test file also defines a 64 MiB sub-benchmark for an explicit `-benchtime=1x`
-run. These are local bbolt/write-path measurements only; they are not Raft,
+The benchmark fixture explicitly sets the accepted `MaxEntryBytes` to 64 MiB so
+the 64 MiB sub-benchmark exercises the configured upper bound instead of
+failing against the production default 8 MiB limit. These are local
+bbolt/write-path measurements only; they are not Raft,
 RF3, cross-host, crash, or production throughput qualification.

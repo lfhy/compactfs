@@ -52,6 +52,7 @@ func openApplyBenchmarkAuthority(b testing.TB) *Authority {
 		Directory: b.TempDir(), ClusterID: "entry-hash-benchmark", NodeID: "node-a", PeerNodeID: "node-b",
 		Incarnation: "generation-1", Epoch: 1, Role: Leader, Weighted: true,
 		Engine: EngineWeightedRaft, EngineVersion: EngineVersionV1,
+		MaxEntryBytes: 64 << 20,
 	})
 	if err != nil {
 		b.Fatal(err)
