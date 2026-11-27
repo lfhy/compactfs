@@ -1,3 +1,5 @@
+2026-11-28 当前 clean `c347b72` 的 weighted/HashiCorp 真实 veth/netns 门禁均以纯 Go 与 race 产品通过；证据仍只覆盖同宿主多数派/少数派和追赶，默认 engine、跨机、掉电与 shared-block fencing 未闭合。见[当前门禁](../docs/meta-auth-hashicorp-netns-current-c347b72.md)。
+
 2026-11-28 `fc29951` 的 disk4 smoke 重新验证 Create generation 复用与 external pre-drain 修复：三 Meta/三 RF3、CAS/snapshot/cleanup 全成功；结果限同宿主方向性观察，bbolt/fsync、RPC JSON 和串行 durable command 仍是主成本。见[当前 smoke](../docs/core-create-durable-generation-current-smoke-20261128.md)。
 
 2026-11-28 外部 immutable mapping 发布在 pre-drain 前显式使 handle durable 标记失效，再执行原 metadata/native Sync；严格 Create 的普通快照复用不再压过这个独立边界，失败后仍保持 dirty/retry。无卷格式、quorum、Apply、Sync 或 RF3 变化。见[记录](../docs/core-external-pre-drain-after-durable-create-20261128.md)。

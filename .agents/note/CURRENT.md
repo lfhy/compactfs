@@ -1,3 +1,5 @@
+2026-11-28 当前 `c347b72` weighted/HashiCorp veth/netns 门禁已重绑：weighted normal/race 21.784/30.613s，HashiCorp Authority normal/race 1.451/2.607s，四次 PASS，`ip netns list`/owned process 清空。仅同宿主 Linux，见 `../../docs/meta-auth-hashicorp-netns-current-c347b72.md`。
+
 2026-11-28 `fc29951` post-fix disk4 smoke 已成功：三 Meta/三 RF3 loopback、全部 stage 0 failures/errors、CAS/snapshot/cleanup PASS；write c1/c2 99.430/121.689 ops/s。报告/summary/ELF SHA 见 `../../docs/core-create-durable-generation-current-smoke-20261128.md`。仅同宿主方向性回归，不是正式性能资格。
 
 2026-11-28 durable Create 后 external pre-drain 回归已修复：`commitExternal` 只 invalidate handle durable 标记，仍强制原 pre-drain Sync；三个 replica 边界测试和 root full 已通过，待本步 race/vet/build 后独立提交。普通 ExternalSnapshot/Sync generation 复用不变。见 `../../docs/core-external-pre-drain-after-durable-create-20261128.md`。

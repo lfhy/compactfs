@@ -1,3 +1,5 @@
+2026-11-28 [Current weighted/HashiCorp netns gates at `c347b72`](meta-auth-hashicorp-netns-current-c347b72.md)重新绑定纯 Go/race 产品：weighted 21.784/30.613s，HashiCorp 1.451/2.607s，四次均 PASS 且 netns/process 清理为空；范围限同宿主 Linux，不替代跨机、掉电或默认 engine 切换。
+
 2026-11-28 [Current smoke after external pre-drain fix](core-create-durable-generation-current-smoke-20261128.md)绑定 clean `fc29951` 的 disk4 三 Meta/三 RF3 smoke：`write-c1/c2` 99.430/121.689 ops/s，全部 stage 0 failure；仅回归和方向性观察，不授正式性能资格。
 
 2026-11-28 [External publication pre-drain fix](core-external-pre-drain-after-durable-create-20261128.md)在 `commitExternal` 前失效 Create 的 durable 标记，恢复 pre-drain Sync 及失败/History 边界；普通 ExternalSnapshot/Sync 的 generation 复用仍保留，确认边界不变。

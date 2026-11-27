@@ -1,3 +1,5 @@
+2026-11-28 当前 netns 流程由 weighted 三 Meta/三 RF3 与 HashiCorp 三 Authority 分别在 disk4 隔离根启动；切断自有 veth 后验证多数派拒写/替代选主，再恢复并检查旧节点追赶。纯 Go/race 四次均清理自有 netns/process；同宿主边界保持。见[门禁记录](../docs/meta-auth-hashicorp-netns-current-c347b72.md)。
+
 2026-11-28 `fc29951` current smoke 已按三 Meta/三 RF3 loopback 重新执行并成功清理；`write-c1/c2` 观察 99.430/121.689 ops/s，不作为跨机、掉电或正式性能资格。原 external pre-drain 与普通 Create snapshot 两条边界均保留。见[证据](../docs/core-create-durable-generation-current-smoke-20261128.md)。
 
 2026-11-28 `CommitExternal` 流程在 size 校验后先 invalidate 当前 handle durable 标记→pre-drain `sync(ctx,true)`→immutable publish→markDirty→post-publication `SyncMetadata`；invalidate 不推进 generation，Sync 失败和 History 的原 read/Sync rounds 保持。普通 Create 后 `ExternalSnapshot` 不走该 external mutation 分支。见[记录](../docs/core-external-pre-drain-after-durable-create-20261128.md)。

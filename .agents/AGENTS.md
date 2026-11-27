@@ -1,3 +1,5 @@
+2026-11-28 当前 `c347b72` weighted/HashiCorp veth/netns normal/race 四门禁已实测通过并清理为空；仅同宿主 Linux 证据，不能写成跨机、掉电或默认 engine 切换。见[记录](../docs/meta-auth-hashicorp-netns-current-c347b72.md)。
+
 2026-11-28 `fc29951` 的 disk4 smoke 回归成功（write c1/c2 99.430/121.689 ops/s，0 failures），只作同宿主方向性证据；报告和 SHA 见 `../docs/core-create-durable-generation-current-smoke-20261128.md`。
 
 2026-11-28 修复 durable Create 暴露的 external pre-drain 回归：`commitExternal` 只 invalidate durable 标记再执行原 Sync，恢复 post-publication failure、retry 和 History read rounds；与 Hashi snapshot 优化分开提交。见[记录](../docs/core-external-pre-drain-after-durable-create-20261128.md)。
