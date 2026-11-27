@@ -1,3 +1,5 @@
+2026-11-27 `utils/raft.ReadBarrier` 在 exact `last==Commit` 的稳态 fresh quorum round 复用已成功校验的 committed term，避免重复 WAL read；target、term、quorum、Sync、Apply 与 fail-closed 边界不变。见 [ReadBarrier term reuse](../docs/raft-read-term-reuse-20261127.md)。
+
 2026-11-27 新增[direct.prepare 读证明筛选](../docs/direct-prepare-read-proof-screen-20261127.md)拒绝报告：候选 ReadProof/PrepareScope 仍为 disk4 私有源码，生产 weighted/default/Hashi/History 接线未改变；真实三对 screen 未满足门槛。
 
 2026-11-27 验收措辞澄清：709218d历史百万级与dcdfbae历史旧/新PASS保持各自原范围；OPEN仅指尚未绑定当前HEAD的复验及原未闭合项，不撤销历史证据，不为本次短screen重授资格。 见[范围澄清](../docs/writerlease-acquire-cohort-screen-20261127.md)。

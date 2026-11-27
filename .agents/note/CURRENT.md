@@ -1,3 +1,5 @@
+2026-11-27 `ReadBarrier` 热路径修复：当 captured `last==Commit` 且首次 committed-term lookup 成功时，将同一 index/term 传入 fresh quorum round，省去一次重复 bbolt `View`/JSON/checksum 读取；target 不同、角色/任期变化或首次 lookup 错误继续原路径并 fail-closed。`utils/raft` normal/race 通过，未宣称端到端吞吐。见 `docs/raft-read-term-reuse-20261127.md`。
+
 2026-11-27 `faf8138` 配置门禁提交后，Auth/Meta HashiCorp netns/veth normal/race 重新通过（7.098/19.115/8.305/24.503s），disk4 隔离目录清理成功；Meta race harness 启动的 product binary 仍纯 Go。证据范围同宿主 Linux，非跨机/掉电/默认生产切换。见[当前门禁](../../docs/meta-auth-hashicorp-netns-current-faf8138.md)。
 
 2026-11-27 HashiCorp static voter config gate 已实现：显式 HashiCorp engine 在 `cluster.Config.Validate` 拒绝零/不等权或越界 Weight、零/越界 Priority、额外 pin、成员 ID 集合漂移和本地 Advertise 不命中 static Raft address；HTTP endpoint 与 Raft address 不做字符串相等。新增正/负控在 `fs/cluster/config_test.go`，普通 `fs/cluster/...` 通过。卷格式、wire、默认 weighted 与 migration 不变。见[记录](../../docs/hashicorp-consensus-membership-gate-20261127.md)。

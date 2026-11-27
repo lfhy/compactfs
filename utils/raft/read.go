@@ -36,6 +36,8 @@ func (r *Node) ReadBarrier(ctx context.Context) error {
 		return err
 	}
 	term, target := r.state.Term, r.last
+	var targetTerm uint64
+	targetTermKnown := false
 	currentTermCommitted := false
 	if r.state.Commit > 0 {
 		commitTerm, err := r.termAtLocked(r.state.Commit)
@@ -45,6 +47,13 @@ func (r *Node) ReadBarrier(ctx context.Context) error {
 			return err
 		}
 		currentTermCommitted = commitTerm == term
+		// When the captured tail is exactly the committed prefix, this lookup
+		// already validated the term needed by the read round. Keep the value
+		// only for this barrier; a later round still rechecks role and term.
+		if currentTermCommitted && target == r.state.Commit {
+			targetTerm = commitTerm
+			targetTermKnown = true
+		}
 	}
 	r.mu.Unlock()
 	if !currentTermCommitted {
@@ -52,7 +61,7 @@ func (r *Node) ReadBarrier(ctx context.Context) error {
 		return err
 	}
 	for {
-		ok, err := r.readQuorumRound(ctx, term, target)
+		ok, err := r.readQuorumRound(ctx, term, target, targetTerm, targetTermKnown)
 		if err != nil {
 			return err
 		}
@@ -84,7 +93,7 @@ func (r *Node) ReadBarrier(ctx context.Context) error {
 		}
 	}
 }
-func (r *Node) readQuorumRound(parent context.Context, term, target uint64) (bool, error) {
+func (r *Node) readQuorumRound(parent context.Context, term, target, targetTerm uint64, targetTermKnown bool) (bool, error) {
 	var nonce [16]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return false, err
@@ -113,13 +122,16 @@ func (r *Node) readQuorumRound(parent context.Context, term, target uint64) (boo
 	q.PrevLogIndex = target
 	q.LeaderCommit = r.state.Commit
 	if target > 0 {
-		term, err := r.termAtLocked(target)
-		if err != nil {
-			r.failLocked(err)
-			r.mu.Unlock()
-			return false, err
+		if !targetTermKnown {
+			var err error
+			targetTerm, err = r.termAtLocked(target)
+			if err != nil {
+				r.failLocked(err)
+				r.mu.Unlock()
+				return false, err
+			}
 		}
-		q.PrevLogTerm = term
+		q.PrevLogTerm = targetTerm
 	}
 	results := make(chan weightedVoteResult, len(r.members))
 	pending := 0
