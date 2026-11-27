@@ -1,3 +1,8 @@
+2026-11-28 `9a78c5c` target-state rehearsal normal/race 通过且清理完成；它只
+证明同宿主三成员 mTLS materialize/failover/rollback lifecycle。多成员
+weighted→HashiCorp WAL/native conversion、统一 operator drain/fence、跨机和
+掉电仍 OPEN。
+
 2026-11-28 rollback 现对存在的 HashiCorp target manifest 做 Authority 绑定和
 durable target ID/digest 校验，篡改/错配 fail closed；旧的 publication 前
 rollback 若没有 reserved file 仍兼容。剩余多成员 WAL/native conversion、

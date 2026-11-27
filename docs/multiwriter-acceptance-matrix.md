@@ -1,3 +1,10 @@
+2026-11-28 当前 HEAD `9a78c5c` 的 HashiCorp target-state rehearsal normal/race
+重新通过（0.916s/2.067s）：三成员 mTLS materialize、目标选主、leader
+SIGKILL 后高任期替代、状态追赶和逐成员 rollback quarantine 均通过，disk4
+隔离根清理完成。该证据只覆盖同宿主 lifecycle；copy-only transfer 未生成
+weighted→HashiCorp WAL/native conversion，不覆盖 operator drain/fence、跨机、
+掉电或默认 engine switch。见 [当前 rehearsal](authority-hashicorp-target-rehearsal-current-9a78c5c.md)。
+
 2026-11-28 当前 HEAD `412a0fa` 在 `2e5b4d0`/`c4e6314` 的基础上闭合
 HashiCorp target identity 的 rollout 落点：`starting` 阶段把外部、已校验
 manifest 原子 no-replace 发布到目标 Authority 的固定

@@ -1,3 +1,10 @@
+2026-11-28 clean `9a78c5c` 在 disk4 隔离根重跑 HashiCorp 三成员
+target-state rehearsal：normal/race 0.916s/2.067s PASS，覆盖 mTLS
+materialize、目标选主、leader SIGKILL/高任期替代、状态追赶和 rollback
+quarantine；测试根已清理。仍只是同宿主 lifecycle，不是 WAL/native conversion、
+operator drain/fence、跨机或掉电证据。见
+`docs/authority-hashicorp-target-rehearsal-current-9a78c5c.md`。
+
 2026-11-28 HashiCorp rollback now validates any existing destination or
 quarantine `hashicorp-target.json` against the Authority migration and durable
 rollout target ID/digest before accepting rollback evidence. Missing files

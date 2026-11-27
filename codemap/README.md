@@ -1,3 +1,9 @@
+2026-11-28 The current `9a78c5c` target-state rehearsal passed in normal and
+race modes with three mTLS HashiCorp members, leader replacement and rollback
+quarantine. It remains same-host lifecycle evidence; no WAL/native conversion
+or cross-host/power-loss qualification follows from it. See
+[`docs/authority-hashicorp-target-rehearsal-current-9a78c5c.md`](../docs/authority-hashicorp-target-rehearsal-current-9a78c5c.md).
+
 2026-11-28 Rollback accepts a HashiCorp Authority quarantine only after
 validating any existing reserved target manifest against the Authority
 migration and durable rollout target identity; a missing file remains

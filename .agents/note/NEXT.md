@@ -1,3 +1,7 @@
+2026-11-28 当前 target-state rehearsal 已绑定 `9a78c5c` 并清理 disk4 根；下一步
+继续离线 HashiCorp 多成员 durable WAL/native executor 与真实 operator
+drain/fence 边界，不能把 rehearsal 的 copy-only state 当转换或跨机/掉电资格。
+
 2026-11-28 target manifest rollback integrity check 已完成定向验证；下一步继续
 离线 HashiCorp 多成员 durable state/WAL executor 的真实边界和 rollback
 rehearsal。manifest 缺失仍兼容旧 pre-publication rollback；不要以此冒充

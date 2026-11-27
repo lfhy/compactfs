@@ -2,6 +2,13 @@
 
 2026-11-27 `Authority.Close` 先取得既有 gate、标记 closed，再停止 weighted/HashiCorp runtime 并关闭 bbolt；修复 Start 在 Node.Open→runtime publish 窗口与 Close 交错导致 DB 已关但 Raft 仍活的竞态。测试放大该窗口并检查 Node Closed；不新增锁、线/卷格式或确认边界。见[Close/Start gate ordering](../../../docs/authority-close-start-gate-20261127.md)。
 
+2026-11-28 clean `9a78c5c` target-state rehearsal normal/race passed
+(0.916s/2.067s) with three mTLS members, target failover and rollback
+quarantine; disk4-owned roots were cleaned. This is same-host lifecycle
+evidence only. Copy-only transfer still does not convert WAL/native state or
+prove operator fencing, cross-host networking or power loss. See
+[`docs/authority-hashicorp-target-rehearsal-current-9a78c5c.md`](../../../docs/authority-hashicorp-target-rehearsal-current-9a78c5c.md).
+
 2026-11-28 Rollback now fail-closes when an existing quarantined
 `hashicorp-target.json` is malformed, not bound to the Authority migration, or
 differs from the durable rollout target ID/digest. Missing files remain
