@@ -970,3 +970,4 @@ inode replacement 回归通过。identity JSON/WAL 语义不变，仍不构成�
 2026-11-28 `5552c18` Authority-only HashiCorp veth/netns evidence 重绑：pure Go/race 1.457/2.599s PASS，no-majority 与旧 leader 均先确认 Active=false 再拒写，netns/helper 清理为空；仅同宿主 disk4。见 `docs/hashicorp-authority-netns-current-5552c18.md`。
 2026-11-28 HashiCorp `RaftStatus` poison 读取已合并为一次一致快照，避免 Ready/Error 诊断投影重复锁；不进入 Check/View/Transact 或 quorum/Apply/Sync。待本步 authority/root 门禁后提交，见 `docs/hashicorp-raft-status-poison-snapshot-20261128.md`。
 2026-11-28 当前 `05914a4` HashiCorp Meta product netns/veth normal/race 15.878/27.421s PASS，三 Meta/三 RF3、少数派、旧 leader、paused writer/native admission/restart catch-up 均过，disk4 清理为空；仅同宿主 Linux。见 `docs/meta-hashicorp-netns-current-05914a4.md`。
+2026-11-28 当前 `43d8d3b` weighted Meta product netns/veth normal/race 23.269/30.509s PASS，三 Meta/三 RF3 覆盖多数派、丢多数派拒写、旧 leader SIGKILL/替代/追赶，disk4 清理为空；仅同宿主 Linux。见 `docs/meta-weighted-netns-current-43d8d3b.md`。

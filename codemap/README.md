@@ -50,6 +50,11 @@ pure-Go/race product runs PASS (15.878s/27.421s) with RF3 Data, paused-writer
 fencing and restart catch-up; it remains same-host evidence. See
 [`docs/meta-hashicorp-netns-current-05914a4.md`](../docs/meta-hashicorp-netns-current-05914a4.md).
 
+2026-11-28 The default weighted Meta product netns/veth gate is rebound to
+`43d8d3b`: pure-Go/race product runs PASS (23.269s/30.509s) with majority-loss,
+old-leader SIGKILL and restart catch-up. It remains same-host evidence; see
+[`docs/meta-weighted-netns-current-43d8d3b.md`](../docs/meta-weighted-netns-current-43d8d3b.md).
+
 2026-11-28 The Authority netns no-majority negative control now waits for the
 isolated leader's `Active=false` before checking mutation rejection, avoiding a
 single transient transport error as evidence. See the old-leader assertion
