@@ -1072,3 +1072,4 @@ Coordinator-owned `CPFS_MIGRATION_*` values are now de-duplicated against inheri
 
 2026-11-27 current `9161252` target-state lifecycle rehearsal normal/race passed (1.222s/2.286s); see [current rehearsal](authority-hashicorp-target-rehearsal-current-9161252.md). It remains same-host copy/restart evidence only.
 2026-11-27 core create durable generation 只复用严格复制引擎成功 Update 已完成的 native Sync；普通/未知引擎与后续写入仍保留原 barrier，未把局部单测当作端到端提速资格。见[记录](core-create-durable-generation-20261127.md)。
+2026-11-28 [Weighted Raft apply range prefetch](raft-apply-range-prefetch-20261128.md) 将 committed replay 的 raw WAL 按现有 batch 上限一次读取，再逐条校验与 Apply；仅减少 bbolt read transaction，不改变 quorum/Sync/Apply/WAL/snapshot 边界，也没有端到端性能资格。

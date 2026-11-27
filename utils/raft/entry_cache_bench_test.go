@@ -28,14 +28,14 @@ func readEntryCacheBenchmarkUncached(node *Node, index uint64) (Entry, error) {
 var entryCacheBenchmarkResult Entry
 
 // Use a fixed iteration count when running these benchmarks. For example,
-// -benchtime=10000x -count=5 runs 750,000 measured reads across all 15 cases,
+// -benchtime=10000x -count=5 runs 900,000 measured reads across all 18 cases,
 // below the repository's one-million-operation ceiling. Cold reads cycle nine
 // real WAL values so the eight-entry cache naturally misses; they do not clear
 // or otherwise edit the cache inside the measured loop.
 func BenchmarkWeightedRaftEntryRead(b *testing.B) {
 	for _, size := range []int{256, 4096, 65536} {
 		b.Run(fmt.Sprintf("%dB", size), func(b *testing.B) {
-			for _, mode := range []string{"checked-decode", "db-checked-hot", "db-warm-cache", "db-checked-cycle9", "db-cold-cycle9"} {
+			for _, mode := range []string{"checked-decode", "db-checked-hot", "db-warm-cache", "db-checked-cycle9", "db-cold-cycle9", "db-raw-range9"} {
 				b.Run(mode, func(b *testing.B) {
 					payloads := make([][]byte, 9)
 					for i := range payloads {
@@ -72,6 +72,17 @@ func BenchmarkWeightedRaftEntryRead(b *testing.B) {
 							}
 						case "db-checked-hot", "db-checked-cycle9":
 							entry, err = readEntryCacheBenchmarkUncached(node, index)
+						case "db-raw-range9":
+							rawEntries, rangeErr := node.rawEntriesRangeLocked(1, 9, 9, node.cfg.MaxBatchBytes)
+							if rangeErr != nil || len(rawEntries) != 9 {
+								b.Fatalf("raw range: entries=%d err=%v", len(rawEntries), rangeErr)
+							}
+							for _, rawEntry := range rawEntries {
+								entry, err = node.decodeEntryLocked(rawEntry.index, rawEntry.raw)
+								if err != nil {
+									break
+								}
+							}
 						default:
 							var found bool
 							entry, found, err = node.entryOptionalLocked(index)

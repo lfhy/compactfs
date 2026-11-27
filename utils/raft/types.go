@@ -143,6 +143,12 @@ type weightedHardState struct {
 	Checksum    string `json:"checksum"`
 }
 
+type rawApplyEntry struct {
+	index   uint64
+	raw     []byte
+	decoded *Entry
+}
+
 var weightedStateBucket = []byte("weighted-raft-state-v1")
 var weightedLogBucket = []byte("weighted-raft-log-v1")
 var weightedSnapshotBucket = []byte("weighted-raft-snapshot-v1")
@@ -478,23 +484,65 @@ func (r *Node) entryOptionalLocked(i uint64) (Entry, bool, error) {
 			return nil
 		}
 		found = true
-		if cached, ok := r.entryCache.lookup(i, b); ok {
-			e = cached
-			return nil
-		}
-		if err := json.Unmarshal(b, &e); err != nil {
-			return err
-		}
-		if e.Index != i {
-			return ErrSequence
-		}
-		if err := r.validateEntry(e); err != nil {
-			return err
-		}
-		r.entryCache.remember(i, b, e)
-		return nil
+		var err error
+		e, err = r.decodeEntryLocked(i, b)
+		return err
 	})
 	return e, found, err
+}
+
+func (r *Node) decodeEntryLocked(index uint64, raw []byte) (Entry, error) {
+	if cached, ok := r.entryCache.lookup(index, raw); ok {
+		return cached, nil
+	}
+	var entry Entry
+	if err := json.Unmarshal(raw, &entry); err != nil {
+		return Entry{}, err
+	}
+	if entry.Index != index {
+		return Entry{}, ErrSequence
+	}
+	if err := r.validateEntry(entry); err != nil {
+		return Entry{}, err
+	}
+	r.entryCache.remember(index, raw, entry)
+	return entry, nil
+}
+
+// rawEntriesRangeLocked copies a bounded contiguous WAL range while one bbolt
+// read transaction is open. Decode and semantic validation remain in the
+// apply loop so a malformed later entry still allows the already valid prefix
+// to Apply before the same fail-closed error is reported.
+func (r *Node) rawEntriesRangeLocked(first, last uint64, maxEntries, maxBytes int) ([]rawApplyEntry, error) {
+	if first == 0 || first > last || maxEntries <= 0 {
+		return nil, nil
+	}
+	entries := make([]rawApplyEntry, 0, maxEntries)
+	used := 0
+	var rangeErr error
+	err := r.db.View(func(tx *bolt.Tx) error {
+		b := tx.Bucket(weightedLogBucket)
+		for index := first; index <= last && len(entries) < maxEntries; index++ {
+			raw := b.Get(weightedKey(index))
+			if raw == nil {
+				rangeErr = fmt.Errorf("missing weighted raft index %d", index)
+				return nil
+			}
+			if len(entries) > 0 && used+len(raw) > maxBytes {
+				return nil
+			}
+			entries = append(entries, rawApplyEntry{index: index, raw: append([]byte(nil), raw...)})
+			used += len(raw)
+			if index == ^uint64(0) {
+				break
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return entries, rangeErr
 }
 
 // entriesRangeLocked reads and validates a contiguous durable range in one
@@ -805,7 +853,55 @@ func (r *Node) Start(ctx context.Context) error {
 	return nil
 }
 func (r *Node) applyCommitted(ctx context.Context) error {
+	var pending []rawApplyEntry
+	var pendingErr error
 	for {
+		if len(pending) == 0 {
+			r.applyMu.Lock()
+			r.mu.Lock()
+			if r.fatal != nil {
+				err := r.fatal
+				r.mu.Unlock()
+				r.applyMu.Unlock()
+				return err
+			}
+			if err := ctx.Err(); err != nil {
+				r.mu.Unlock()
+				r.applyMu.Unlock()
+				return err
+			}
+			if r.applied >= r.state.Commit {
+				r.markSnapshotVerifiedLocked()
+				r.mu.Unlock()
+				r.applyMu.Unlock()
+				return nil
+			}
+			if r.cfg.MaxBatchEntries == 1 || r.state.Commit == r.applied+1 {
+				e, err := r.entryLocked(r.applied + 1)
+				if err != nil {
+					r.failLocked(err)
+					r.mu.Unlock()
+					r.applyMu.Unlock()
+					return err
+				}
+				pending = []rawApplyEntry{{index: e.Index, decoded: &e}}
+				pendingErr = nil
+			} else {
+				pending, pendingErr = r.rawEntriesRangeLocked(r.applied+1, r.state.Commit, r.cfg.MaxBatchEntries, r.cfg.MaxBatchBytes)
+			}
+			r.mu.Unlock()
+			r.applyMu.Unlock()
+			if len(pending) == 0 && pendingErr != nil {
+				r.applyMu.Lock()
+				r.mu.Lock()
+				r.failLocked(pendingErr)
+				r.mu.Unlock()
+				r.applyMu.Unlock()
+				return pendingErr
+			}
+		}
+		raw := pending[0]
+		pending = pending[1:]
 		r.applyMu.Lock()
 		r.mu.Lock()
 		if r.fatal != nil {
@@ -819,13 +915,23 @@ func (r *Node) applyCommitted(ctx context.Context) error {
 			r.applyMu.Unlock()
 			return err
 		}
-		if r.applied >= r.state.Commit {
-			r.markSnapshotVerifiedLocked()
+		// A snapshot or restore may have advanced the applied prefix while the
+		// previous prefetched item was being applied. Drop the stale batch and
+		// take a fresh contiguous cut rather than overwriting that prefix.
+		if r.applied+1 != raw.index || r.state.Commit < raw.index {
+			pending = nil
+			pendingErr = nil
 			r.mu.Unlock()
 			r.applyMu.Unlock()
-			return nil
+			continue
 		}
-		e, err := r.entryLocked(r.applied + 1)
+		var e Entry
+		var err error
+		if raw.decoded != nil {
+			e = *raw.decoded
+		} else {
+			e, err = r.decodeEntryLocked(raw.index, raw.raw)
+		}
 		if err != nil {
 			r.failLocked(err)
 			r.mu.Unlock()
@@ -843,10 +949,25 @@ func (r *Node) applyCommitted(ctx context.Context) error {
 			r.applyMu.Unlock()
 			return err
 		}
+		if r.applied+1 != e.Index || r.state.Commit < e.Index {
+			err = fmt.Errorf("weighted raft apply prefix changed at index %d", e.Index)
+			r.failLocked(err)
+			r.mu.Unlock()
+			r.applyMu.Unlock()
+			return err
+		}
 		r.applied = e.Index
 		r.signalLocked()
 		r.mu.Unlock()
 		r.applyMu.Unlock()
+		if len(pending) == 0 && pendingErr != nil {
+			r.applyMu.Lock()
+			r.mu.Lock()
+			r.failLocked(pendingErr)
+			r.mu.Unlock()
+			r.applyMu.Unlock()
+			return pendingErr
+		}
 	}
 }
 func (r *Node) Close() error {

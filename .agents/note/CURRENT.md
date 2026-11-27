@@ -936,3 +936,4 @@ inode replacement 回归通过。identity JSON/WAL 语义不变，仍不构成�
 
 2026-11-27 current `9161252` target-state rehearsal normal/race PASS 1.222/2.286s：三成员 mTLS materialize、启动、leader SIGKILL、替代选主、post-run inventory、rollback quarantine；仍是同宿主 copy/restart 证据。见 `docs/authority-hashicorp-target-rehearsal-current-9161252.md`。
 2026-11-27 当前进行中的性能修复：`CreateFile` 只在显式 `DurableReplicatedCommitter=true` 时复用成功 metadata Update 已同步的初始 Handle 代际，避免首个 external snapshot/close 重复 barrier；新增后续 Write 失效和普通引擎保守路径回归，待本步完整门禁与真实 A/B。不是关闭 Sync/quorum/RF3，也不是端到端资格。
+2026-11-28 `utils/raft.applyCommitted` 已实现有界 raw WAL range prefetch：按现有 `MaxBatchEntries`/`MaxBatchBytes` 在一次 bbolt View 中复制连续 raw，再逐条 decode/index/语义/checksum/Apply；旧顺序、applyMu、snapshot frontier、quorum/Sync/WAL 和 fail-closed 边界保持。新增 follower 隔离追赶顺序回归通过；当前只证明局部实现与语义，未取得端到端吞吐资格。见 `../../docs/raft-apply-range-prefetch-20261128.md`。

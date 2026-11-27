@@ -22,6 +22,7 @@ import (
 type weightedTestMachine struct {
 	mu         sync.Mutex
 	data       map[uint64]string
+	order      []uint64
 	calls      int
 	restores   int
 	restoreErr error
@@ -59,6 +60,7 @@ func (m *weightedTestMachine) apply(ctx context.Context, index, term uint64, dat
 		return errors.New("non-idempotent native replay")
 	}
 	m.data[index] = string(data)
+	m.order = append(m.order, index)
 	return nil
 }
 func (m *weightedTestMachine) snapshot() map[uint64]string {
@@ -69,6 +71,12 @@ func (m *weightedTestMachine) snapshot() map[uint64]string {
 		out[k] = v
 	}
 	return out
+}
+
+func (m *weightedTestMachine) appliedOrder() []uint64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]uint64(nil), m.order...)
 }
 
 func (m *weightedTestMachine) capture(_ context.Context, meta Snapshot) ([]byte, error) {
@@ -405,6 +413,46 @@ func TestWeightedRaftHTTPQuorumAndEmptyDiskRebuild(t *testing.T) {
 		t.Fatal("stable leader term changed")
 	}
 }
+
+func TestWeightedRaftFollowerApplyPrefetchKeepsOrderedPrefix(t *testing.T) {
+	c := newWeightedHTTPCluster(t, []Member{{"a", 1, 1}, {"b", 1, 1}, {"c", 1, 1}})
+	leader := c.leader("a", "b", "c")
+	leaderID := leader.cfg.NodeID
+	var follower string
+	for _, member := range c.members {
+		if member.ID != leaderID {
+			follower = member.ID
+			break
+		}
+	}
+	var peers []string
+	for _, member := range c.members {
+		if member.ID != follower {
+			peers = append(peers, member.ID)
+		}
+	}
+	c.partition([]string{follower}, peers)
+	const commands = 11
+	for i := 0; i < commands; i++ {
+		weightedPropose(t, leader, fmt.Sprintf("prefetch-%02d", i))
+	}
+	c.heal()
+	weightedWait(t, func() bool {
+		return len(c.machines[follower].snapshot()) == commands
+	})
+	order := c.machines[follower].appliedOrder()
+	if len(order) != commands {
+		t.Fatalf("follower applied %d commands, want %d", len(order), commands)
+	}
+	first := order[0]
+	for i, index := range order {
+		want := first + uint64(i)
+		if index != want {
+			t.Fatalf("follower apply order[%d] = %d, want %d", i, index, want)
+		}
+	}
+}
+
 func TestWeightedRaftWeightsOverrideNodeCountAndPriorityZero(t *testing.T) {
 	c := newWeightedHTTPCluster(t, []Member{{"heavy", 5, 1}, {"b", 1, 20}, {"c", 1, 0}})
 	leader := c.leader("heavy", "b")

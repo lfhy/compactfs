@@ -638,3 +638,4 @@ transfer, physical power loss, or production rollout qualification.
 
 2026-11-27 current `9161252` rehearsal normal/race 已重新绑定；production rollout、WAL/native conversion、跨机和掉电边界仍 OPEN。
 2026-11-27 create durable generation 候选已实现待验证：仅 strict replica 明确 `DurableReplicatedCommitter` 时把创建 Update 已完成的 native Sync 记为 Handle durable；unknown/eventual/local 保留 dirty，后续 mutation/失败 sync 仍失效。尚无当前 HEAD 端到端 A/B，不能宣称解决主要性能差距；真正 group commit、HashiCorp 默认切换、完整 rollout、跨机/掉电与在线 RAID/EC 继续 OPEN。
+2026-11-28 weighted committed replay 现在只在一次有界 bbolt View 中复制 raw range，仍逐条 Apply；局部读事务成本下降尚未有当前 HEAD 的端到端 A/B，正式旧/新、百万级、group commit、HashiCorp 默认切换、migration/rollback、跨机/掉电和在线 RAID/EC 继续 OPEN。
