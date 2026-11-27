@@ -1,3 +1,5 @@
+2026-11-27 HashiCorp Meta/Auth current netns normal/race 已绑定 `8d619a6`；继续处理默认 engine switch、native/WAL migration、operator drain/fence/rollback、跨物理机网络、掉电和在线 RAID/EC。netns 证据不能替代跨机资格。
+
 2026-11-27 weighted Meta current netns normal/race 已绑定 `8d619a6`，只关闭同宿主 veth/多数派证据；继续 HashiCorp 默认切换、native/WAL migration、operator fence/rollback、跨物理机网络、掉电和在线 RAID/EC。不要将 netns gate 写成跨机资格。
 
 2026-11-27 Authority migration path guard 已提交，authority normal/race、root full/vet/build 通过。继续生产 HashiCorp WAL/native migration 与 operator fence/rollback；不扩大为跨机或掉电证据。

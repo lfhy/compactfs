@@ -1,3 +1,5 @@
+2026-11-27 current `8d619a6` Auth HashiCorp netns/veth normal/race 通过（5.371s/7.160s），真实 race product ELF 覆盖三 AuthServer 多数派、少数派拒写、替代选主与重启追赶；仅同宿主 Linux，不是跨机、掉电或生产切换。见 [current gate](../../docs/meta-auth-hashicorp-netns-current-8d619a6.md)。
+
 2026-11-27 当前 HEAD Auth HashiCorp netns/veth normal/race 通过（5.786s/7.374s），三真实 AuthServer 进程覆盖多数派、少数派拒写、替代选主和重启追赶；仅同宿主 Linux，不是跨机/掉电/生产切换。见 [当前门禁](../../docs/meta-auth-hashicorp-netns-current-98b3b9a.md)。
 
 2026-11-26 current `dac78fe` 的 Auth HashiCorp netns/veth gate 普通/race 均通过（6.704s/6.766s），覆盖真实三进程多数派、少数派拒写、替代选主与 state 追赶；disk4 和 owned namespace/process 清理完成。该证据只限同宿主 Linux，不扩展到跨物理机、掉电或生产 rollout，详见 [current gate](../../docs/meta-auth-hashicorp-netns-dac78fe.md)。

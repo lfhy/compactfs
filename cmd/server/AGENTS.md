@@ -1,3 +1,5 @@
+2026-11-27 current `8d619a6` HashiCorp Meta netns/veth normal/race 通过（19.377s/25.318s），真实 race product ELF 覆盖三 Meta/三 RF3 Data 的多数派、少数派拒写、替代选主和重启追赶；仅同宿主 Linux，不是跨机、掉电或默认 engine 切换。见 [current gate](../../docs/meta-auth-hashicorp-netns-current-8d619a6.md)。
+
 2026-11-27 current `8d619a6` weighted product netns/veth gate normal/race 通过（29.012s/29.897s），race 使用真实 race product ELF；覆盖 follower/majority loss、minority reject、old leader SIGKILL、replacement 和 restart catch-up。证据只限同宿主 Linux，不是跨机、掉电或默认 engine 切换。见 [current gate](../../docs/meta-weighted-netns-current-8d619a6.md)。
 
 2026-11-27 当前 HEAD Meta HashiCorp netns/veth normal/race 通过（16.772s/16.918s）；三 Meta/Data 真实进程覆盖多数派、少数派拒写、替代选主和旧状态追赶。race 只覆盖 harness/control plane，不能写成 spawned product race；见 [当前门禁](../../docs/meta-auth-hashicorp-netns-current-98b3b9a.md)。

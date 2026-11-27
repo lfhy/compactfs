@@ -10,6 +10,8 @@
 
 2026-11-27 尾项优化提交后 smoke/pprof 已绑定 `ca6a5ea`，12/12 profile 完整且测试返回 0；证据仍是同宿主 loopback 诊断，不作吞吐、跨机或掉电资格。
 
+2026-11-27 [HashiCorp Meta/Auth current netns gate](meta-auth-hashicorp-netns-current-8d619a6.md)重新绑定 clean `8d619a6`：Meta normal/race 19.377s/25.318s、Auth normal/race 5.371s/7.160s，使用真实纯 Go/race product ELF；证据限同宿主 Linux，不替代跨机、掉电、native/WAL migration 或默认 engine 切换。
+
 2026-11-27 [Weighted Meta current netns gate](meta-weighted-netns-current-8d619a6.md)重新绑定 clean `8d619a6`：normal 29.012s、race product+harness 29.897s，纯 Go/race ELF SHA 已记录；三 Meta/三 Data owned veth/netns 覆盖多数派、少数派拒写、旧 leader SIGKILL、替代选主和重启追赶。仅同宿主 Linux，不能外推跨物理机、掉电或默认 engine 切换。
 
 2026-11-27 `1b296bf` 后 smoke/pprof 与 Auth/Meta netns normal/race 重新通过；证据见 [尾项报告](raft-persist-tail-fastpath-20261127.md) 与 [当前 netns 门禁](meta-auth-hashicorp-netns-current-1b296bf.md)，仍不扩大为吞吐、跨机、掉电或默认生产切换资格。
