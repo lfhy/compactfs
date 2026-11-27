@@ -645,3 +645,4 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-28 `b9e5a74` weighted/HashiCorp 四次真实 netns/veth 门禁通过并清理，但只关闭当前 HEAD 的同宿主多数派/追赶证据；跨物理机网络、物理掉电、shared-block fencing、默认 HashiCorp engine、native/WAL migration、operator rollback 和在线 RAID/EC 仍 OPEN。
 2026-11-28 `b9e5a74` target-state rehearsal normal/race 通过，但只证明同宿主 materialize/restart/failover/quarantine lifecycle；weighted→HashiCorp WAL/native conversion、跨目录原子切换、operator drain/fence、跨机、掉电、默认 engine 与在线 RAID/EC 仍 OPEN。
 2026-11-28 HashiCorp inventory final/ancestor symlink risk is closed for local read/publish/transfer inputs; member state dirs still require external stop/fence, and WAL/native conversion, cross-host, power-loss, default engine and online RAID/EC remain OPEN.
+2026-11-28 rollout state/evidence parent symlink gap 已修复并待本步门禁：构造和每次 coordinator/state/evidence 访问逐级检查，仍有 parent replacement 的稳定 openat/跨目录原子性限制；operator drain/fence、native/WAL conversion、跨机/掉电和默认 HashiCorp rollout 继续 OPEN。

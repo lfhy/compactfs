@@ -279,6 +279,9 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 			return nil, fmt.Errorf("%w: HashiCorp target source inventory and directories must be provided together", ErrMigrationRollout)
 		}
 	}
+	if err := validateMigrationRolloutManagedPaths(cfg); err != nil {
+		return nil, err
+	}
 	if err := utils.MkdirAll(filepath.Dir(cfg.StatePath), 0700); err != nil {
 		return nil, err
 	}
@@ -288,6 +291,9 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 // Status reads the durable state under the same process-shared lock used by
 // Step and Rollback. A missing state returns exists=false and no error.
 func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
+	if err := r.validateManagedPaths(); err != nil {
+		return MigrationRolloutStatus{}, false, err
+	}
 	release, err := utils.LockState(r.cfg.StatePath)
 	if err != nil {
 		return MigrationRolloutStatus{}, false, err
@@ -314,6 +320,9 @@ func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
 // A rollback_in_progress state is resumed through the same idempotent proof
 // and quarantine sequence after a process crash.
 func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
+	if err := r.validateManagedPaths(); err != nil {
+		return false, err
+	}
 	release, err := utils.LockState(r.cfg.StatePath)
 	if err != nil {
 		return false, err
@@ -470,6 +479,9 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 // fails, the persisted phase is retried; no cross-directory atomicity is
 // claimed. A serving target is never rolled back by this API.
 func (r *MigrationRollout) Rollback(ctx context.Context) error {
+	if err := r.validateManagedPaths(); err != nil {
+		return err
+	}
 	release, err := utils.LockState(r.cfg.StatePath)
 	if err != nil {
 		return err
@@ -817,6 +829,37 @@ func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) erro
 	return nil
 }
 
+func (r *MigrationRollout) validateManagedPaths() error {
+	return validateMigrationRolloutManagedPaths(r.cfg)
+}
+
+func validateMigrationRolloutManagedPaths(cfg MigrationRolloutConfig) error {
+	paths := []struct {
+		name string
+		path string
+	}{
+		{name: "rollout state", path: cfg.StatePath},
+		{name: "meta quiesce evidence", path: cfg.MetaQuiesceEvidencePath},
+		{name: "Auth quiesce evidence", path: cfg.AuthQuiesceEvidencePath},
+		{name: "native drain evidence", path: cfg.NativeDrainEvidencePath},
+	}
+	if cfg.Destination.Engine == clusterauthority.EngineHashiCorpRaft {
+		paths = append(paths, struct {
+			name string
+			path string
+		}{name: "HashiCorp rollback inventory", path: cfg.HashiCorpTargetRollbackInventoryPath})
+	}
+	for _, item := range paths {
+		if item.path == "" {
+			continue
+		}
+		if err := validateMigrationRolloutPath(item.name, item.path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (r *MigrationRollout) runIntentCommand(ctx context.Context, state *migrationRolloutState, phase string, argv []string) error {
 	state.Phase = phase
 	if err := writeMigrationRolloutState(r.cfg.StatePath, *state); err != nil {
@@ -1018,6 +1061,9 @@ func (r *MigrationRollout) validateEvidenceFiles(state migrationRolloutState, na
 		"native_drain_sha256": evidence.NativeDrain,
 	}
 	for name, path := range paths {
+		if err := validateMigrationRolloutPath(name, path); err != nil {
+			return fmt.Errorf("%w: %s", ErrMigrationRolloutProof, err)
+		}
 		raw, err := readMigrationEvidenceFile(path)
 		if err != nil {
 			return fmt.Errorf("%w: read %s evidence file: %v", ErrMigrationRolloutProof, name, err)
@@ -1232,6 +1278,9 @@ func decodeMigrationRollbackProof(raw []byte) (MigrationRollbackProof, error) {
 
 func readMigrationRolloutState(path string) (migrationRolloutState, bool, error) {
 	var state migrationRolloutState
+	if err := validateMigrationRolloutPath("rollout state", path); err != nil {
+		return state, false, fmt.Errorf("%w: %v", ErrMigrationRolloutState, err)
+	}
 	raw, err := readMigrationEvidenceFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return state, false, nil
@@ -1304,6 +1353,9 @@ func validateMigrationRolloutState(state migrationRolloutState) error {
 }
 
 func writeMigrationRolloutState(path string, state migrationRolloutState) error {
+	if err := validateMigrationRolloutPath("rollout state", path); err != nil {
+		return err
+	}
 	state.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	if err := validateMigrationRolloutState(state); err != nil {
 		return err
@@ -1349,4 +1401,15 @@ func (b *migrationBoundedOutput) Write(p []byte) (int, error) {
 		_, _ = b.Buffer.Write(p[:keep])
 	}
 	return n, nil
+}
+
+func validateMigrationRolloutPath(name, path string) error {
+	clean := filepath.Clean(path)
+	if clean == "." || clean == string(filepath.Separator) {
+		return fmt.Errorf("%w: %s path is invalid", ErrMigrationRollout, name)
+	}
+	if err := rejectNativeMigrationPathSymlinks(clean); err != nil {
+		return fmt.Errorf("%w: %s path: %v", ErrMigrationRollout, name, err)
+	}
+	return nil
 }

@@ -668,3 +668,4 @@ stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为
 2026-11-28 `b9e5a74` 当前 netns gate 已重绑通过；下一步继续 HashiCorp 默认 engine identity/open/snapshot/FSM/member production wiring、native/WAL migration 与 operator drain/fence/rollback，不把同宿主门禁当跨机/掉电资格。
 2026-11-28 current target-state rehearsal 已通过；下一步仍需外部 operator stop/fence/native drain 与完整 rollout/rollback 证据，不能把 copy-only target materialize 写成 WAL migration 或默认 HashiCorp 切换。跨物理机、掉电和在线 RAID/EC 继续 OPEN。
 2026-11-28 inventory parent-path guard implemented; next run authority normal/race, root full/vet/pure build and commit. Do not interpret this local path hardening as runtime fencing or completed HashiCorp rollout.
+2026-11-28 先完成 rollout managed-path guard 的 full test/vet/pure build/race 和独立 commit；随后继续受限 Authority/Raft profile 与 HashiCorp offline migration/operator drain/fence 审查。不得把本机 path hardening 或同宿主 netns/target rehearsal 扩大为跨机、掉电或默认 engine 切换资格。
