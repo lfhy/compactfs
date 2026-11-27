@@ -95,20 +95,19 @@ func TestAuthorityHashiCorpNetNSMajorityIsolation(t *testing.T) {
 	waitAuthorityHCNetNSSubset(t, processes, 2, 30*time.Second)
 
 	// Removing both followers leaves the former leader without a majority. A
-	// proposal may be reported indeterminate, but it must never be acknowledged
-	// as a committed Authority transaction.
+	// A proposal may be reported indeterminate, but it must never be acknowledged
+	// as a committed Authority transaction. Wait for the local serving state to
+	// lose Active before sending the mutation so a transient transport error
+	// cannot masquerade as the majority gate.
 	for i, spec := range specs {
 		if spec.NodeID != leaderID {
 			harness.setBlocked(i, true)
 		}
 	}
-	deadline := time.Now().Add(8 * time.Second)
-	for time.Now().Before(deadline) {
-		response := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 102, Op: "transact", Domain: "namespace", Payload: `{"key":"netns:no-majority","value":"must-not-commit"}`})
-		if response.Result != nil || response.Error == "" {
-			t.Fatalf("single node acknowledged write without majority: %+v", response)
-		}
-		break
+	waitAuthorityHCNetNSInactive(t, leader, 8*time.Second)
+	response := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 102, Op: "transact", Domain: "namespace", Payload: `{"key":"netns:no-majority","value":"must-not-commit"}`})
+	if response.Result != nil || response.Error == "" || (!response.NotLeader && !response.NotReady && !response.Indeterminate) {
+		t.Fatalf("single node acknowledged write without majority: %+v", response)
 	}
 	for i, spec := range specs {
 		if spec.NodeID != leaderID {

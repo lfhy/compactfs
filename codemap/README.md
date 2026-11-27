@@ -35,6 +35,11 @@ and race PASS (1.546s/2.610s) and clean namespace/helper cleanup. This remains
 same-host Linux evidence; see
 [`docs/hashicorp-authority-netns-current-c7abb36.md`](../docs/hashicorp-authority-netns-current-c7abb36.md).
 
+2026-11-28 The Authority netns no-majority negative control now waits for the
+isolated leader's `Active=false` before checking mutation rejection, avoiding a
+single transient transport error as evidence. See the old-leader assertion
+record for the same-host scope.
+
 2026-11-28 `utils/raft` skips duplicate-ACK `advanceCommitLocked` calls when a
 peer's quorum input is unchanged; changed `match`/`VotingReady` follows the
 existing commit validation path. See
