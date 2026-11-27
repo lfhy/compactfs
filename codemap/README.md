@@ -3,19 +3,18 @@ symlinks before temporary evidence creation and rename, closing standalone
 fence-output redirection. See
 [`docs/migration-fence-evidence-path-guard-20261128.md`](../docs/migration-fence-evidence-path-guard-20261128.md).
 
-2026-11-28 HashiCorp production migration has an explicit identity blocker:
-`cmd/cluster` emits shared `PeerNodeID=raft:<GroupID>`, while target
-manifest/inventory validation requires exact unique per-member IDs. A versioned
-mapping or manifest contract is required before an offline multi-member
-executor. See
-[`docs/hashicorp-peer-node-id-contract-20261128.md`](../docs/hashicorp-peer-node-id-contract-20261128.md).
+2026-11-28 HashiCorp assembly now consumes the exact version-1 target-manifest
+NodeID→PeerNodeID mapping when present, while preserving the shared
+`raft:<GroupID>` spelling for no-manifest legacy directories. The remaining
+production blocker is offline multi-member WAL/native conversion and rollback.
+See [`docs/hashicorp-peer-node-id-assembly-20261128.md`](../docs/hashicorp-peer-node-id-assembly-20261128.md).
 
-2026-11-28 HashiCorp target startup now performs a read-only runtime preflight
+2026-11-28 HashiCorp target startup performs a read-only runtime preflight
 against `hashicorp-target.json`: cluster/group/generation/epoch, the complete
 static member address set, and the local Advertise/PeerNodeID/incarnation (plus
-the local TLS pin when configured) must match. This exposes the unresolved
-shared-vs-unique PeerNodeID contract before Raft opens; it does not rewrite
-identity or convert WAL/native state. See
+the local TLS pin when configured) must match. Command assembly now selects the
+same exact member identity before Authority open; the path does not convert
+WAL/native state. See
 [`docs/hashicorp-target-runtime-preflight-20261128.md`](../docs/hashicorp-target-runtime-preflight-20261128.md).
 
 2026-11-28 HashiCorp ViewBarrier now takes its final upstream status inside the
@@ -588,5 +587,6 @@ expand into cross-host, power-loss, or production rollout qualification. See
 2026-11-28 当前 `b9e5a74` weighted/HashiCorp normal/race netns 门禁重新绑定：weighted 22.874/36.336s、HashiCorp Authority 1.306/2.300s，disk4 纯 Go/race ELF SHA 已记录；证据仅同宿主 Linux，不覆盖跨机、掉电或默认 engine switch。见 [current gate](../docs/meta-auth-hashicorp-netns-current-b9e5a74.md)。
 2026-11-28 当前 map 绑定 `b461404` 的 weighted/HashiCorp netns 门禁；它描述同宿主真实 veth/进程与 disk4 隔离证据，不升级跨机、掉电或默认 engine rollout。详见 `docs/meta-auth-hashicorp-netns-current-b461404.md`。
 2026-11-28 当前 map 绑定 `48a04af` HashiCorp target-state lifecycle rehearsal；它记录 disk4 同宿主 materialize/restart/failover/rollback，不升级 native/WAL、跨机、掉电或默认 engine 证据。
+2026-11-28 [HashiCorp target PeerNodeID assembly](../docs/hashicorp-peer-node-id-assembly-20261128.md) resolves exact local per-member identity from the validated target manifest before Authority open, retaining legacy fallback without a manifest; it does not implement WAL/native conversion or alter wire/volume format.
 2026-11-28 [Eventual snapshot lost-commit regression stability](../docs/eventual-snapshot-commit-test-stability-20261128.md) synchronizes the test on durable install before simulating a lost commit ACK; it changes no sender/receiver protocol or durability boundary.
 2026-11-28 [PostCommit proof status snapshot reuse](../docs/postcommit-proof-status-snapshot-20261128.md) captures weighted Raft status once for proof mint/consume while retaining complete cut validation and fallback ViewBarrier; no protocol or durability boundary changes.

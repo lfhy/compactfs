@@ -33,7 +33,8 @@ func AuthorityConfigChecked(cfg cluster.Config, directory string) (cm.Config, er
 	if cfg.Consensus == nil {
 		return cm.Config{}, errors.New("consensus membership required")
 	}
-	base := cm.Config{Directory: directory, ClusterID: cfg.ClusterID, NodeID: cfg.ReplicaID, PeerNodeID: "raft:" + cfg.Consensus.GroupID, Incarnation: cfg.Incarnation, Epoch: cfg.AuthEpoch, Role: cm.Follower, Engine: cm.EngineWeightedRaft, EngineVersion: cm.EngineVersionV1, Weighted: true, MaxEntryBytes: 32 << 20}
+	peerNodeID := "raft:" + cfg.Consensus.GroupID
+	base := cm.Config{Directory: directory, ClusterID: cfg.ClusterID, NodeID: cfg.ReplicaID, PeerNodeID: peerNodeID, Incarnation: cfg.Incarnation, Epoch: cfg.AuthEpoch, Role: cm.Follower, Engine: cm.EngineWeightedRaft, EngineVersion: cm.EngineVersionV1, Weighted: true, MaxEntryBytes: 32 << 20}
 	if cfg.Consensus.Engine == "" || cfg.Consensus.Engine == "weighted-raft" {
 		return base, nil
 	}
@@ -41,6 +42,11 @@ func AuthorityConfigChecked(cfg cluster.Config, directory string) (cm.Config, er
 		return cm.Config{}, fmt.Errorf("unsupported consensus engine %q", cfg.Consensus.Engine)
 	}
 	h := cfg.Consensus.Hashicorp
+	peerNodeID, err := resolveHashiCorpPeerNodeID(directory, cfg, h)
+	if err != nil {
+		return cm.Config{}, err
+	}
+	base.PeerNodeID = peerNodeID
 	certPEM, err := os.ReadFile(conf.ExpandUser(h.CertificateFile))
 	if err != nil {
 		return cm.Config{}, fmt.Errorf("read HashiCorp certificate: %w", err)
@@ -73,6 +79,49 @@ func AuthorityConfigChecked(cfg cluster.Config, directory string) (cm.Config, er
 	base.Engine, base.Weighted = cm.EngineHashiCorpRaft, false
 	base.Hashicorp = &cm.HashicorpConfig{GroupID: h.GroupID, Generation: h.Generation, Bind: h.Bind, Advertise: h.Advertise, Members: members, Transport: transport}
 	return base, nil
+}
+
+// resolveHashiCorpPeerNodeID keeps legacy standalone HashiCorp configurations
+// readable while making a published target manifest authoritative for a
+// migrated multi-member group. The manifest is versioned and carries the
+// exact per-member identity that runtime preflight verifies before opening
+// Raft; it is never synthesized from a local process name.
+func resolveHashiCorpPeerNodeID(directory string, cfg cluster.Config, h *cluster.HashicorpConsensusConfig) (string, error) {
+	legacy := "raft:" + h.GroupID
+	manifest, err := cm.LoadHashiCorpTargetManifest(cm.HashiCorpTargetManifestPath(directory))
+	if errors.Is(err, os.ErrNotExist) {
+		return legacy, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("load HashiCorp target manifest for runtime identity: %w", err)
+	}
+	if manifest.ClusterID != cfg.ClusterID || manifest.GroupID != h.GroupID || manifest.Generation != h.Generation || manifest.Epoch != cfg.AuthEpoch {
+		return "", fmt.Errorf("%w: HashiCorp target manifest does not match runtime identity", cm.ErrMigrationMismatch)
+	}
+	runtimeMembers := make(map[string]string, len(h.Members))
+	for _, member := range h.Members {
+		runtimeMembers[member.ID] = member.Address
+	}
+	if len(runtimeMembers) != len(manifest.Members) {
+		return "", fmt.Errorf("%w: target member count differs from runtime static membership", cm.ErrMigrationMismatch)
+	}
+	for _, member := range manifest.Members {
+		if address, ok := runtimeMembers[member.NodeID]; !ok || address != member.Address {
+			return "", fmt.Errorf("%w: target member %q does not match runtime static membership", cm.ErrMigrationMismatch, member.NodeID)
+		}
+	}
+	for _, member := range manifest.Members {
+		if member.NodeID == cfg.ReplicaID {
+			if member.Address != h.Advertise || member.Incarnation != cfg.Incarnation || member.Epoch != cfg.AuthEpoch {
+				return "", fmt.Errorf("%w: target local member %q does not match runtime identity", cm.ErrMigrationMismatch, cfg.ReplicaID)
+			}
+			if pin, ok := h.PeerCertificates[member.NodeID]; ok && strings.ToLower(strings.TrimSpace(pin)) != member.CertificateFingerprint {
+				return "", fmt.Errorf("%w: target certificate pin for local member %q differs from runtime", cm.ErrMigrationMismatch, cfg.ReplicaID)
+			}
+			return member.PeerNodeID, nil
+		}
+	}
+	return "", fmt.Errorf("%w: HashiCorp target manifest has no local member %q", cm.ErrMigrationMismatch, cfg.ReplicaID)
 }
 
 func UsesHashicorpConsensus(cfg cluster.Config) bool {

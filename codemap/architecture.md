@@ -15,10 +15,11 @@
 2026-11-28 HashiCorp target startup adds a read-only runtime preflight: the
 published target manifest must match cluster/group/generation/epoch, the full
 static member NodeID/address set, and the local Advertise/PeerNodeID/incarnation
-(and local certificate pin when available). A mismatch fails before opening the
-Raft runtime. The check only reveals the existing identity blocker earlier; it
-does not rewrite PeerNodeID or provide WAL/native conversion. See [runtime
-preflight](../docs/hashicorp-target-runtime-preflight-20261128.md).
+(and local certificate pin when available). Command assembly selects the same
+exact member identity before Authority open, and a mismatch fails before Raft
+opens. This does not provide WAL/native conversion. See [runtime
+preflight](../docs/hashicorp-target-runtime-preflight-20261128.md) and [target
+identity assembly](../docs/hashicorp-peer-node-id-assembly-20261128.md).
 
 2026-11-28 HashiCorp ViewBarrier reuses the final upstream status captured under
 the existing FSM apply lock to build the complete Authority view, eliminating a
@@ -641,5 +642,6 @@ External rollout argv now get a filtered inherited environment plus one current 
 2026-11-28 外部 operator command parser 在 basename denylist 前解析现有 executable symlink，阻止 `/tmp/link -> /bin/sh` 绕过 shell/no-op 策略；执行时替换竞态与跨机/掉电边界仍不被声称已解决。
 2026-11-28 MigrationRollout durable state/config identity includes symmetric HashiCorp source-transfer intent binding; this is a local state-machine guard and does not convert native/WAL state or provide cross-host/power-loss proof。
 2026-11-28 HashiCorp target-state rehearsal at `48a04af` confirms same-host three-member mTLS lifecycle and inventory-bound rollback; operator drain/fence, native/WAL conversion, cross-host and power-loss remain outside the architecture evidence。
+2026-11-28 Explicit HashiCorp command assembly consumes the canonical target manifest's version-1 NodeID→PeerNodeID mapping when present, otherwise retaining the legacy shared spelling; runtime preflight rechecks the same identity before Raft open. No WAL/native conversion, wire/volume change, or cross-host/power qualification is implied. See [target identity assembly](../docs/hashicorp-peer-node-id-assembly-20261128.md).
 2026-11-28 `EventualSnapshotRPCLostCommitResponseReconcilesReceiptBeforeEvents` now joins a bounded sender call after observing durable install, then verifies receipt-first reconciliation; this is test harness synchronization only and does not alter the eventual snapshot protocol or confirmation boundary. See [the regression note](../docs/eventual-snapshot-commit-test-stability-20261128.md).
 2026-11-28 Weighted `PostCommitProof` mint/consume reuses a single captured Raft status with `snapshotState`/`decorateStatus`, avoiding a duplicate local status lock read; exact cut, `raftApplyMu`, quorum, Apply, Sync and fallback semantics remain. See [proof status snapshot reuse](../docs/postcommit-proof-status-snapshot-20261128.md).

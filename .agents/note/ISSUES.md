@@ -1,6 +1,6 @@
 2026-11-28 migration-fence evidence ancestor-symlink guard 修复 standalone 输出重定向缺口；只关闭本机路径风险，没有新增跨机/掉电/服务 drain/fence 或性能资格。HashiCorp identity/WAL migration、默认 engine 与在线 RAID/EC 仍 OPEN。
 
-2026-11-28 HashiCorp production migration blocker confirmed: command assembly uses shared `PeerNodeID=raft:<GroupID>`, target manifest/inventory requires unique exact per-member IDs, and no multi-member WAL conversion executor exists. Must define/version mapping and preflight before enabling migration; do not rewrite persisted identity ad hoc. Cross-host, power-loss, default engine switch and online RAID/EC remain OPEN.
+2026-11-28 HashiCorp command assembly now consumes the version-1 target manifest's exact per-member PeerNodeID and retains shared legacy fallback only without a target manifest. No multi-member WAL/native conversion or rollback executor exists yet; cross-host, power-loss, default engine switch and online RAID/EC remain OPEN.
 
 2026-11-28 duplicate ACK gate 只减少无状态变化时的本机 commit-tail 扫描；没有端到端性能资格，真正 Authority durable 串行/group commit、HashiCorp 默认切换、跨机/掉电和在线 RAID/EC 仍 OPEN。
 
@@ -675,3 +675,4 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-28 `43d8d3b` weighted Meta product netns normal/race 真实多进程门禁通过并清理；同宿主范围不覆盖跨物理机、掉电、shared-block fencing、正式吞吐或生产 engine 切换。
 2026-11-28 Full-suite scheduling could make the eventual snapshot ACK-loss regression time out before durable install (`commit=0`); the test now observes install completion and joins the bounded sender call before asserting lost-ACK reconciliation. This does not add cross-host, power-loss, or performance qualification.
 2026-11-28 PostCommit proof mint/consume previously read weighted Raft status twice; the local duplicate is removed without weakening cut/term/fallback checks. The durable Authority command/group-commit hotspot, formal old/current performance, HashiCorp default switch, cross-host/power and online RAID/EC remain OPEN.
+2026-11-28 Version-1 target manifest NodeID→PeerNodeID is now consumed by explicit HashiCorp command assembly, while no-manifest legacy shared identity remains compatible. Production migration is still blocked by missing multi-member WAL/native conversion, operator drain/fence, cross-host networking and power-loss evidence.
