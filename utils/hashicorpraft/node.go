@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -151,27 +152,8 @@ type Node struct {
 func Open(opts Options) (*Node, error) {
 	opts = withDefaults(opts)
 	opts.Members = append([]Member(nil), opts.Members...)
-	if opts.Bind == "" {
-		return nil, errors.New("hashicorpraft: empty bind address")
-	}
-	if opts.Advertise == "" {
-		opts.Advertise = opts.Bind
-	}
-	if opts.MaxSnapshotBytes > maxSnapshotBytesLimit {
-		return nil, fmt.Errorf("hashicorpraft: MaxSnapshotBytes %d exceeds limit %d",
-			opts.MaxSnapshotBytes, maxSnapshotBytesLimit)
-	}
-	if err := validateMembers(opts.Members); err != nil {
+	if err := ValidateOptions(opts); err != nil {
 		return nil, err
-	}
-	if opts.SecureTransport != nil {
-		if err := opts.SecureTransport.validate(opts.NodeID, opts.Members); err != nil {
-			return nil, err
-		}
-	}
-	if !hasMember(opts.Members, opts.NodeID, opts.Advertise) {
-		return nil, fmt.Errorf("hashicorpraft: local node %q at %q is not the advertised static member",
-			opts.NodeID, opts.Advertise)
 	}
 	identity, err := EnsureIdentity(opts.Dir, opts.identitySpec())
 	if err != nil {
@@ -228,7 +210,62 @@ func withDefaults(opts Options) Options {
 	if opts.MaxSnapshotBytes <= 0 {
 		opts.MaxSnapshotBytes = defaultSnapshotBytes
 	}
+	if opts.Advertise == "" {
+		opts.Advertise = opts.Bind
+	}
 	return opts
+}
+
+// ValidateOptions checks all side-effect-free adapter and upstream Raft
+// options. It deliberately does not create an identity marker, open a store,
+// bind a listener, or otherwise mutate Options.Dir; callers can use it before
+// publishing an engine marker.
+func ValidateOptions(raw Options) error {
+	opts := withDefaults(raw)
+	if strings.TrimSpace(opts.Bind) == "" {
+		return errors.New("hashicorpraft: empty bind address")
+	}
+	if strings.TrimSpace(opts.Advertise) == "" {
+		return errors.New("hashicorpraft: empty advertise address")
+	}
+	if _, err := net.ResolveTCPAddr("tcp", opts.Bind); err != nil {
+		return fmt.Errorf("hashicorpraft: resolve bind address: %w", err)
+	}
+	if _, err := net.ResolveTCPAddr("tcp", opts.Advertise); err != nil {
+		return fmt.Errorf("hashicorpraft: resolve advertise address: %w", err)
+	}
+	if opts.MaxSnapshotBytes > maxSnapshotBytesLimit {
+		return fmt.Errorf("hashicorpraft: MaxSnapshotBytes %d exceeds limit %d", opts.MaxSnapshotBytes, maxSnapshotBytesLimit)
+	}
+	if err := validateMembers(opts.Members); err != nil {
+		return err
+	}
+	if opts.SecureTransport != nil {
+		if err := opts.SecureTransport.validate(opts.NodeID, opts.Members); err != nil {
+			return err
+		}
+	}
+	if !hasMember(opts.Members, opts.NodeID, opts.Advertise) {
+		return fmt.Errorf("hashicorpraft: local node %q at %q is not the advertised static member", opts.NodeID, opts.Advertise)
+	}
+	if _, err := identityFromSpec(opts.identitySpec()); err != nil {
+		return err
+	}
+	config := raft.DefaultConfig()
+	config.LocalID = raft.ServerID(opts.NodeID)
+	config.HeartbeatTimeout = opts.HeartbeatTimeout
+	config.ElectionTimeout = opts.ElectionTimeout
+	config.CommitTimeout = opts.CommitTimeout
+	config.LeaderLeaseTimeout = opts.LeaderLease
+	config.MaxAppendEntries = opts.MaxAppendEntries
+	config.SnapshotInterval = opts.SnapshotInterval
+	config.SnapshotThreshold = opts.SnapshotThreshold
+	config.TrailingLogs = opts.TrailingLogs
+	config.ShutdownOnRemove = false
+	if err := raft.ValidateConfig(config); err != nil {
+		return fmt.Errorf("hashicorpraft: invalid raft config: %w", err)
+	}
+	return nil
 }
 
 // Identity returns the durable identity validated by Open.

@@ -588,3 +588,4 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-27 `1b296bf` smoke/pprof 及 HashiCorp netns normal/race 已重绑；这只关闭本次源码变更的回归范围，正式性能、跨机、掉电、native/WAL migration 和生产切换仍 OPEN。
 2026-11-27 Raft append response 只在 commit 不变时复用同调用入口的 CommitTerm lookup；commit 推进和完整性边界保留。未形成正式性能 A/B，生产 HashiCorp 默认切换、native/WAL migration、跨机/掉电、在线 RAID 仍 OPEN。
 2026-11-27 `PrevLogIndex == Commit` 的 previous-term lookup 复用已加 fail-closed 负控；仅减少同请求重复读，正式性能、HashiCorp 默认切换、native/WAL migration、跨机/掉电和在线 RAID 仍 OPEN。
+2026-11-27 HashiCorp option validation 已关闭 malformed address/upstream timer 在 marker 前泄漏；生产默认 HashiCorp switch、native/WAL migration、operator fence、跨机/掉电与在线 RAID 仍 OPEN。

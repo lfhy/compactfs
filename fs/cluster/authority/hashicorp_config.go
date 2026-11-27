@@ -2,6 +2,7 @@ package authority
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/lfhy/compactfs/utils/hashicorpraft"
@@ -57,6 +58,9 @@ func (h *HashicorpConfig) validate(authority Config) error {
 	}
 	if h.MaxAppendEntries < 0 || h.RetainSnapshots < 0 || h.MaxSnapshotBytes < 0 {
 		return fmt.Errorf("%w: HashiCorp limits cannot be negative", ErrEngineIdentity)
+	}
+	if err := hashicorpraft.ValidateOptions(h.options(authority, filepath.Join(authority.Directory, hashicorpStateDirName))); err != nil {
+		return fmt.Errorf("%w: invalid HashiCorp adapter options: %v", ErrEngineIdentity, err)
 	}
 	return nil
 }

@@ -513,3 +513,4 @@ create 使用 `Namespace.CreateSizedAdmitted`：在 name/`topologyMu` 门禁内�
 2026-11-27 Raft append/pending/init 的连续 suffix 在一次同步 bbolt Update 写入后直接发布尾项水位；hard-state 和无法由参数确定尾项的路径在同一 Update 内校验 WAL，坏尾项整体回滚。该优化不跳过 Sync、quorum 或 native Apply。
 2026-11-27 follower Handle append：入口响应先执行 committed term lookup；持久追加后若 commit 未变则复用该 lookup 结果，若 commit 推进则重读 WAL，再返回动态 leader/term 状态。
 2026-11-27 follower Handle append：当 previous index 正好是 committed index 时复用入口 term lookup；索引不同或 lookup 出错仍执行独立 `termAtLocked`。
+2026-11-27 HashiCorp 启动流：`configuredConsensusEngine` → `HashicorpConfig.validate` → `ValidateOptions`（纯校验）→ `ensureConsensusEngineOwnership`；只有地址/member/TLS/raft timer 合法才允许发布 Authority engine marker，之后 `StartHashiCorpRaft` 才打开 store/transport。

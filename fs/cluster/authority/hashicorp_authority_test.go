@@ -117,6 +117,22 @@ func TestHashiCorpEngineMarkerRequiresPlayableConfig(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(unplayable.Directory, authorityEngineFile)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("unplayable TLS config published a marker: %v", err)
 	}
+	badAddress := hashicorpMarkerConfig(t, filepath.Join(root, "bad-address"))
+	badAddress.Hashicorp.Bind = "not-a-tcp-address"
+	if _, err := Open(badAddress); !errors.Is(err, ErrEngineIdentity) {
+		t.Fatalf("malformed HashiCorp address err=%v, want ErrEngineIdentity", err)
+	}
+	if _, err := os.Stat(filepath.Join(badAddress.Directory, authorityEngineFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("malformed HashiCorp address published a marker: %v", err)
+	}
+	badTimer := hashicorpMarkerConfig(t, filepath.Join(root, "bad-timer"))
+	badTimer.Hashicorp.Commit = 500 * time.Microsecond
+	if _, err := Open(badTimer); !errors.Is(err, ErrEngineIdentity) {
+		t.Fatalf("invalid HashiCorp commit timeout err=%v, want ErrEngineIdentity", err)
+	}
+	if _, err := os.Stat(filepath.Join(badTimer.Directory, authorityEngineFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("invalid HashiCorp commit timeout published a marker: %v", err)
+	}
 
 	directory := filepath.Join(root, "playable")
 	cfg := hashicorpMarkerConfig(t, directory)

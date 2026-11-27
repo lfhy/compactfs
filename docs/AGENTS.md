@@ -1018,3 +1018,5 @@ Coordinator-owned `CPFS_MIGRATION_*` values are now de-duplicated against inheri
 2026-11-27 [Raft append response commit-term reuse](raft-response-committerm-reuse-20261127.md)仅复用同一 Handle 调用开始时已完整校验且未变化的 CommitTerm；commit cut 变化继续完整 WAL 读回，不改变 wire、quorum、Sync 或 Apply，也未宣称端到端提速。
 
 2026-11-27 weighted Raft Append 在 `PrevLogIndex == Commit` 时复用同一响应构造中的 previous-term lookup；lookup 出错仍走原二次 `termAtLocked` 并 fail-closed，其他索引不复用。见 [append previous-term lookup reuse](raft-append-prev-term-reuse-20261127.md)。
+
+2026-11-27 HashiCorp adapter `ValidateOptions` 在 Authority engine marker 发布前纯校验地址、TLS/member identity、snapshot 上限和 upstream `raft.ValidateConfig`；不创建 marker、store 或 listener。非法 bind/CommitTimeout 现在在 `Open` 阶段 fail-closed，见 [HashiCorp option validation](hashicorp-option-validation-20261127.md)。

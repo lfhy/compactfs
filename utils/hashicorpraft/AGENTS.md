@@ -35,3 +35,4 @@ CGO_ENABLED=0 GOWORK=off go vet ./utils/hashicorpraft ./utils/raftstore
 `O_NOFOLLOW|O_NONBLOCK`、有界读取和读取后尺寸复核，避免 final-path replacement
 把另一份 identity 带入 decode；非 Linux 保留 `Lstat` fallback 并复核打开后的文件。
 这是本地 identity 证据绑定，不扩大为跨主机、掉电或生产切换证明。
+2026-11-27 `ValidateOptions` 是无副作用的 HashiCorp adapter 预检：`Open` 在 `EnsureIdentity` 前调用，检查 ResolveTCPAddr、static member/TLS、identity digest、snapshot 上限和 upstream raft config；不监听、不写 identity marker。启动语义和明文开发 transport 保持。
