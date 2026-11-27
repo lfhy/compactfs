@@ -1,7 +1,8 @@
 2026-11-28 `cmd/cluster/migration_rollout.go` now records HashiCorp target
 transfer-start and rollback-origin phase before quarantining. Empty-target
 rollback is accepted only for a proven pre-transfer source configuration;
-deleted materialized targets fail closed. See
+deleted materialized targets fail closed. Rollout state is version 2 with
+version-1 read/next-write migration. See
 [`docs/migration-rollout-empty-target-intent-20261128.md`](../docs/migration-rollout-empty-target-intent-20261128.md).
 
 2026-11-28 files direct client: `commitDirect` uses a direct `chunk.Ref` comparison for a single published fixed-window object and keeps the map for append/multi-object plans. This only reduces local allocation; lease admission, Authority quorum, Data RF3, Sync, and confirmation semantics remain unchanged. See [`docs/direct-commit-single-object-fastpath-20261128.md`](../docs/direct-commit-single-object-fastpath-20261128.md).

@@ -15,7 +15,7 @@
 the original rollback phase. An all-missing target is a no-op only for a
 durably pre-transfer source rollout; deleted materialized/starting targets and
 ambiguous old rollback state fail closed. Rollback retries preserve the
-original phase. State format remains v1 with optional fields; this is local
+original phase. State format is v2 with a v1 read/next-write migration; this is local
 rollback evidence only, not service drain/fence, native/WAL conversion,
 cross-host, or power-loss proof. See
 [`docs/migration-rollout-empty-target-intent-20261128.md`](../../docs/migration-rollout-empty-target-intent-20261128.md).

@@ -1,4 +1,4 @@
-2026-11-28 HashiCorp rollout rollback now durably records target transfer-start and rollback-origin phase. All-missing target state is a no-op only for a proven pre-transfer source rollout; deleted pre-materialized/starting targets and ambiguous old rollback state fail closed. Cluster normal/race, root full test, vet, and pure Go build passed before commit. See `docs/migration-rollout-empty-target-intent-20261128.md`.
+2026-11-28 `8d76d0d` HashiCorp rollout rollback now durably records target transfer-start and rollback-origin phase; all-missing materialized/ambiguous targets fail closed. Follow-up bumps rollout state to v2, accepts v1 read and upgrades on next write, and rejects legacy rollback without origin. Cluster normal/race, root full test, vet, pure Go build passed. See `docs/migration-rollout-empty-target-intent-20261128.md`.
 
 2026-11-28 `commitDirect` 单对象 fixed-window 现在绕过 published map 分配，保留 append/多对象 map 与所有引用/lease/CAS/Sync 校验；定向 normal/race、files 全量、root 全量、vet 和纯 Go build 已通过。局部 allocation 优化不作端到端吞吐结论。
 

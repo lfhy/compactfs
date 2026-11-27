@@ -13,5 +13,7 @@ missing, the rollout still calls the normal inventory-bound rollback and fails
 closed. A partial publication cannot be silently treated as an empty target.
 Pre-materialized targets, `starting`/`target` rollback origins, missing legacy
 rollback provenance, and non-transfer configurations with all artifacts
-missing also fail closed. This change does not add cross-directory atomicity or
-lifecycle evidence.
+missing also fail closed. The new provenance fields are a version-2 state
+extension; readers accept version 1 and migrate it on the next write, while an
+old rollback-in-progress state without an origin is rejected. This change does
+not add cross-directory atomicity or lifecycle evidence.

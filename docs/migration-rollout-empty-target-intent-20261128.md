@@ -13,9 +13,10 @@ started, an ambiguous old rollback state, or a target deleted after
 materialization fails closed with `ErrMigrationRolloutState`. Existing target
 inventories and quarantine resumes retain their identity and digest checks.
 
-The state JSON remains format version 1 with optional fields; missing
-provenance is treated conservatively on rollback. Regression coverage includes
-empty pre-transfer rollback, all-missing targets after a transfer intent, and
-all-missing pre-materialized targets. This is a local durable-state safety fix;
-it does not provide service drain/fence, native/WAL conversion, cross-host, or
-power-loss evidence.
+The state JSON is now format version 2. Readers accept legacy version 1 states
+and the next durable write upgrades them; a legacy rollback state without an
+origin phase is rejected because it cannot prove what was transferred.
+Regression coverage includes legacy read/upgrade, empty pre-transfer rollback,
+all-missing targets after a transfer intent, and all-missing pre-materialized
+targets. This is a local durable-state safety fix; it does not provide service
+drain/fence, native/WAL conversion, cross-host, or power-loss evidence.

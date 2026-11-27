@@ -1,4 +1,4 @@
-2026-11-28 先完成 HashiCorp rollout empty-target rollback intent 修复的 cluster normal/race、root full/vet/pure build 与独立 commit；之后继续 Authority/Raft durable 串行热点和 HashiCorp engine open/snapshot/FSM/migration executor，不扩大同宿主证据为跨机/掉电资格。
+2026-11-28 rollout state v2 对 v1 的读取/下次写迁移与兼容回归已通过并待独立提交；之后继续 Authority/Raft durable 串行热点和 HashiCorp engine open/snapshot/FSM/migration executor，不扩大同宿主证据为跨机/掉电资格。
 
 2026-11-28 `commitDirect` single-object fast path 已独立提交；继续 profile Authority/Raft durable 串行和 HashiCorp operator rollout，不减少 quorum/Sync/Apply/RF3。
 

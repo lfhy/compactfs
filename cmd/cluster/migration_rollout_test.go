@@ -332,6 +332,70 @@ func TestHashiCorpRolloutBindsTargetIdentityAcrossResume(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutMigratesLegacyStateVersionOnWrite(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || state.FormatVersion != migrationRolloutVersion {
+		t.Fatalf("initial state version=%d exists=%t err=%v", state.FormatVersion, exists, err)
+	}
+	state.FormatVersion = migrationRolloutLegacyVersion
+	state.HashiCorpTargetTransferStarted = false
+	state.RollbackOriginPhase = ""
+	raw, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg.StatePath, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	legacy, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || legacy.FormatVersion != migrationRolloutLegacyVersion {
+		t.Fatalf("legacy state read version=%d exists=%t err=%v", legacy.FormatVersion, exists, err)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	migrated, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || migrated.FormatVersion != migrationRolloutVersion {
+		t.Fatalf("migrated state version=%d exists=%t err=%v", migrated.FormatVersion, exists, err)
+	}
+}
+
+func TestMigrationRolloutRejectsLegacyRollbackWithoutOrigin(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	state, _, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.FormatVersion = migrationRolloutLegacyVersion
+	state.Phase = migrationRolloutPhaseRoll
+	state.RollbackOriginPhase = ""
+	raw, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg.StatePath, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := readMigrationRolloutState(cfg.StatePath); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("legacy rollback without origin accepted: %v", err)
+	}
+}
+
 func TestMigrationRolloutPersistsPhasesAndProof(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	r, err := NewMigrationRollout(cfg)

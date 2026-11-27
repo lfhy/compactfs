@@ -27,7 +27,8 @@ import (
 
 const (
 	migrationRolloutFormat          = "compactfs-migration-rollout"
-	migrationRolloutVersion         = uint32(1)
+	migrationRolloutLegacyVersion   = uint32(1)
+	migrationRolloutVersion         = uint32(2)
 	migrationRolloutMaxBytes        = int64(64 << 10)
 	migrationProofFormat            = "compactfs-migration-target-proof"
 	migrationProofVersion           = uint32(2)
@@ -856,7 +857,7 @@ func hashiCorpEmptyRollbackOriginAllowed(phase string) bool {
 }
 
 func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) error {
-	if state.Format != migrationRolloutFormat || state.FormatVersion != migrationRolloutVersion || state.MigrationID == "" ||
+	if state.Format != migrationRolloutFormat || !validMigrationRolloutVersion(state.FormatVersion) || state.MigrationID == "" ||
 		state.AuthorityMigrationID == "" || state.NativeMigrationID == "" || state.Destination != r.cfg.Destination {
 		return fmt.Errorf("%w: state does not match rollout configuration", ErrMigrationRolloutState)
 	}
@@ -1355,7 +1356,7 @@ func readMigrationRolloutState(path string) (migrationRolloutState, bool, error)
 }
 
 func validateMigrationRolloutState(state migrationRolloutState) error {
-	if state.Format != migrationRolloutFormat || state.FormatVersion != migrationRolloutVersion || state.MigrationID == "" ||
+	if state.Format != migrationRolloutFormat || !validMigrationRolloutVersion(state.FormatVersion) || state.MigrationID == "" ||
 		state.AuthorityMigrationID == "" || state.NativeMigrationID == "" || state.Destination.Engine == "" || state.Destination.Version == 0 {
 		return fmt.Errorf("%w: incomplete state identity", ErrMigrationRolloutState)
 	}
@@ -1419,9 +1420,16 @@ func hashiCorpRollbackOriginPhaseValid(phase string) bool {
 	}
 }
 
+func validMigrationRolloutVersion(version uint32) bool {
+	return version == migrationRolloutLegacyVersion || version == migrationRolloutVersion
+}
+
 func writeMigrationRolloutState(path string, state migrationRolloutState) error {
 	if err := validateMigrationRolloutPath("rollout state", path); err != nil {
 		return err
+	}
+	if state.FormatVersion == migrationRolloutLegacyVersion {
+		state.FormatVersion = migrationRolloutVersion
 	}
 	state.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	if err := validateMigrationRolloutState(state); err != nil {
