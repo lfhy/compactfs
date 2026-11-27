@@ -1,3 +1,5 @@
+2026-11-27 snapshot path guard 的 hashicorpraft normal/race、root full/vet/pure build 已通过并待提交；随后回到真实性能 profile/受限 group commit 评估，不删 Sync/quorum、不把局部证据写成提速资格。
+
 2026-11-27 Close/Start gate ordering 的 authority race、root full/vet/pure build 已通过并待提交；之后独立处理 `utils/hashicorpraft.Node.Start` snapshots final/ancestor symlink guard。性能主瓶颈仍是每小写双 Authority durable transaction，不能删 Sync/quorum。
 
 2026-11-27 HashiCorp fresh-state path guard 的 authority normal/race、root full/vet/pure build 已通过并待提交；下一独立步优先修 Authority Close 与 Start 的 gate 顺序竞态，再处理 adapter snapshots path guard。不能把本机 symlink 负控扩大为跨机/掉电资格。

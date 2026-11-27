@@ -1,3 +1,5 @@
+2026-11-27 `Node.Start` 在打开 `raft.db` 前逐级 `Lstat` `snapshots` final/ancestor，拒绝 symlink redirect，避免 `NewFileSnapshotStoreWithLogger` 把快照写到外部树；identity/bootstrap/snapshot envelope、quorum 与 fsync 边界不变。见[Snapshot path guard](../../docs/hashicorp-raft-snapshot-path-guard-20261127.md)。
+
 2026-11-27 TLS拒绝fixture用必变指纹、已退出进程过滤、目标证书pin与真实Accept后sentinel区分结果；timeout/错误TLS/错误目标不授拒绝PASS，owned listener/连接与acceptloop显式关闭等待。仅测试变化，生产认证/格式/Sync/quorum不变。
 
 2026-11-27 SecureTransport.Listen 是可选本地工厂（json:"-"，不进入序列化），nil 调 net.Listen；返回 listener 由 transport 拥有，工厂同时报错/认证构造失败均关闭，nil,nil 明确拒绝。TLS/hello/静态证书与集群身份校验保留，无新配置/线格式；实际继承 FD 的 Authority fixture 与失败所有权回归见[记录](../../docs/hashicorp-listener-handoff-20261127.md)。

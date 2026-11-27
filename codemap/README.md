@@ -1,3 +1,5 @@
+2026-11-27 HashiCorp adapter snapshot path guard 已提交：`utils/hashicorpraft.Node.Start` 在 `raft.db`/snapshot store 之前逐级 `Lstat` `snapshots` 路径并拒绝 final/ancestor symlink；不改变 identity、bootstrap、FSM、quorum 或快照格式。见 [`docs/hashicorp-raft-snapshot-path-guard-20261127.md`](../docs/hashicorp-raft-snapshot-path-guard-20261127.md)。
+
 2026-11-27 Authority lifecycle guard 已提交：`Authority.Close` 先持有既有 gate 并发布 closed，再停止 consensus runtime/关闭 bbolt，消除 Start 的 Node.Open→runtime publish 窗口；没有新增公开接口或锁语义。见 [`docs/authority-close-start-gate-20261127.md`](../docs/authority-close-start-gate-20261127.md)。
 
 2026-11-27 HashiCorp fresh-state path guard 已提交：`StartHashiCorpRaft` 在空 Authority 创建 `<authority>/hashicorp` 前逐级 `Lstat` 拒绝 final/ancestor symlink，避免 identity/raft/snapshot 外泄；不改变引擎 marker、FSM、migration、TLS 或确认边界。见 [`docs/authority-hashicorp-fresh-state-path-guard-20261127.md`](../docs/authority-hashicorp-fresh-state-path-guard-20261127.md)。

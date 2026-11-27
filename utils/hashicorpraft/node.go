@@ -303,6 +303,10 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 	if identity != n.identity {
 		return mismatchError(identity, n.identity)
 	}
+	snapshotDir := filepath.Join(n.opts.Dir, snapshotsDirName)
+	if err := rejectHashiCorpPathSymlinks(snapshotDir); err != nil {
+		return fmt.Errorf("hashicorpraft: inspect snapshot path: %w", err)
+	}
 	logger := n.opts.Logger
 	if logger == nil {
 		logger = hclog.New(&hclog.LoggerOptions{
@@ -318,7 +322,6 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 		_ = store.Close()
 		return startErr
 	}
-	snapshotDir := filepath.Join(n.opts.Dir, snapshotsDirName)
 	if err := os.Mkdir(snapshotDir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 		return fail(fmt.Errorf("hashicorpraft: create snapshot directory: %w", err))
 	}
@@ -395,6 +398,27 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 	n.started = true
 	n.mu.Unlock()
 	return nil
+}
+
+func rejectHashiCorpPathSymlinks(path string) error {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return fmt.Errorf("resolve %s: %v", path, err)
+	}
+	for current := filepath.Clean(absolute); ; current = filepath.Dir(current) {
+		info, err := os.Lstat(current)
+		if err == nil {
+			if info.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("path component %s is a symlink", current)
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("inspect %s: %v", current, err)
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return nil
+		}
+	}
 }
 
 func (n *Node) raftConfig(identity Identity, logger hclog.Logger) *raft.Config {

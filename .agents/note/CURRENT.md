@@ -1,3 +1,5 @@
+2026-11-27 `utils/hashicorpraft.Node.Start` snapshot path guard 已实现：在打开 `raft.db` 前拒绝 `snapshots` final/ancestor symlink，新增外部目录不创建负控；hashicorpraft normal/race、root full test（并行与 `-p 1` 重跑）、vet、纯 Go build 已通过，待独立提交。性能/确认边界不变。
+
 2026-11-27 Authority Close/Start gate ordering 已修复：Close 先持有既有 gate、标记 closed，再停止 consensus runtime/关闭 bbolt；测试 hook 确定性复现 Node.Open→publish 窗口并确认 Close 后 Node.State=Closed。authority race、root full test、vet、纯 Go build 已通过，待独立提交。
 
 2026-11-27 HashiCorp fresh `Last==0` startup 现在在 `MkdirAll(<authority>/hashicorp)` 前拒绝 final/ancestor symlink，新增 outside-tree 负控；authority normal/race、root full test、vet、纯 Go build 已通过，待提交独立修复。该步只关闭本机路径重定向，不提供跨机、掉电、native/WAL 或默认 engine 切换资格。

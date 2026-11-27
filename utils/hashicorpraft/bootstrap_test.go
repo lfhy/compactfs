@@ -90,6 +90,28 @@ func TestStartRejectsCompletedBootstrapWithoutRaftState(t *testing.T) {
 	}
 }
 
+func TestStartRejectsSnapshotDirectorySymlink(t *testing.T) {
+	dir := t.TempDir()
+	opts := bootstrapTestOptions(dir, testTCPAddr(t))
+	node, err := Open(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = node.Close() }()
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dir, snapshotsDirName)); err != nil {
+		t.Fatal(err)
+	}
+	if err := node.Start(t.Context(), bootstrapTestHooks()); err == nil {
+		t.Fatal("snapshot directory symlink was accepted")
+	}
+	if entries, err := os.ReadDir(outside); err != nil {
+		t.Fatal(err)
+	} else if len(entries) != 0 {
+		t.Fatalf("snapshot state was created through symlink: %v", entries)
+	}
+}
+
 func TestStartRejectsCompletedMarkerWithSnapshotButLostRaftTerm(t *testing.T) {
 	dir := t.TempDir()
 	opts := bootstrapTestOptions(dir, testTCPAddr(t))
