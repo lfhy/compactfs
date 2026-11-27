@@ -1,4 +1,4 @@
-2026-11-27 新 RPC payload fast path 待完成全量门禁；旧 profile 仅给约2.1% Meta sampled CPU 的预检预算，不可写成端到端收益。下一步完成 required checks 后再决定是否绑定小 A/B。
+2026-11-27 新 RPC payload fast path 已完成全量门禁；旧 profile 仅给约2.1% Meta sampled CPU 的预检预算，不可写成端到端收益。下一步再决定是否绑定小 A/B。
 
 2026-11-27 direct.prepare 候选未采纳后的下一选点仅为证据补齐：真实 SDK→generation Gate→native snapshot→cleanup queue→Authority 的组合 fixture，先证明排队窗口与取消/Close/Fence所有权，再决定是否实现；同RPC begin+prepare 可行性审查要求服务端snapshot核full-cover、阶段间精确cleanup、晚EAGAIN/unknown不重放，不能借proof或TTL。见[审查](../../docs/direct-prepare-read-proof-next-step-audit-20261127.md)。
 
