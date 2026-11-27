@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -249,7 +250,7 @@ func TestHashicorpRaftThreeProcessTLSFailover(t *testing.T) {
 	want["tls-after"] = "c"
 	waitForStateKeys(t, survivors, want, 20*time.Second)
 
-	if err := probeForeignCluster(t, addrs, fixture, members); !errors.Is(err, hashicorpraft.ErrTransportIdentity) {
+	if err := probeForeignCluster(t, children, fixture); !errors.Is(err, hashicorpraft.ErrTransportIdentity) {
 		t.Fatalf("foreign cluster identity was not rejected by the live cluster: %v", err)
 	}
 }
@@ -258,7 +259,27 @@ func TestHashicorpRaftThreeProcessTLSFailover(t *testing.T) {
 // the cluster CA but is not pinned to any static member, then sends a hello
 // claiming a foreign cluster. TLS must succeed and the static-identity check
 // must drop the connection; this is a real socket from a separate process.
-func probeForeignCluster(t *testing.T, addrs []string, fixture tlsFixture, members []hashicorpraft.Member) error {
+type tlsProbeTarget struct{ ID, Address string }
+
+func liveTLSProbeTargets(nodes []*processNode) []tlsProbeTarget {
+	var targets []tlsProbeTarget
+	for _, node := range nodes {
+		select {
+		case <-node.done:
+			continue
+		default:
+		}
+		targets = append(targets, tlsProbeTarget{ID: node.spec.ID, Address: node.spec.Bind})
+	}
+	return targets
+}
+
+func probeForeignCluster(t *testing.T, nodes []*processNode, fixture tlsFixture) error {
+	t.Helper()
+	return probeForeignClusterTargets(t, liveTLSProbeTargets(nodes), fixture)
+}
+
+func probeForeignClusterTargets(t *testing.T, targets []tlsProbeTarget, fixture tlsFixture) error {
 	t.Helper()
 	intruderCert, _ := issueLeaf(t, fixture.caCert, fixture.caKey, "intruder")
 	tlsConfig := &tls.Config{
@@ -292,8 +313,8 @@ func probeForeignCluster(t *testing.T, addrs []string, fixture tlsFixture, membe
 	frame = append(frame, payload...)
 	deadline := time.Now().Add(5 * time.Second)
 	var last error
-	for _, addr := range addrs {
-		raw, err := net.DialTimeout("tcp", addr, time.Second)
+	for _, target := range targets {
+		raw, err := net.DialTimeout("tcp", target.Address, time.Second)
 		if err != nil {
 			last = err
 			continue
@@ -304,34 +325,67 @@ func probeForeignCluster(t *testing.T, addrs []string, fixture tlsFixture, membe
 			_ = raw.Close()
 			return fmt.Errorf("intruder TLS handshake failed before identity check: %w", err)
 		}
+		state := conn.ConnectionState()
+		if len(state.PeerCertificates) == 0 {
+			_ = conn.Close()
+			return errors.New("probe server has no certificate")
+		}
+		sum := sha256.Sum256(state.PeerCertificates[0].Raw)
+		if fixture.pins[target.ID] != hex.EncodeToString(sum[:]) {
+			_ = conn.Close()
+			return errors.New("probe server is not the targeted pinned member")
+		}
 		if _, err := conn.Write(frame); err != nil {
 			_ = conn.Close()
-			continue
+			return fmt.Errorf("write foreign hello: %w", err)
 		}
 		// The server sends its own hello first; consume it, then require the
 		// connection to be dropped rather than left open for raft traffic.
 		header := make([]byte, len("CPFS-RFT1")+4)
 		if _, err := io.ReadFull(conn, header); err != nil {
 			_ = conn.Close()
-			return hashicorpraft.ErrTransportIdentity
+			return fmt.Errorf("read probe server hello: %w", err)
+		}
+		if string(header[:len("CPFS-RFT1")]) != "CPFS-RFT1" {
+			_ = conn.Close()
+			return errors.New("bad probe server hello magic")
 		}
 		size := int(binary.BigEndian.Uint32(header[len("CPFS-RFT1"):]))
 		if size <= 0 || size > 8192 {
 			_ = conn.Close()
-			return hashicorpraft.ErrTransportIdentity
+			return errors.New("invalid probe server hello size")
 		}
 		body := make([]byte, size)
-		_, _ = io.ReadFull(conn, body)
+		if _, err := io.ReadFull(conn, body); err != nil {
+			_ = conn.Close()
+			return fmt.Errorf("read probe server hello body: %w", err)
+		}
+		var remote struct {
+			Format          string `json:"format"`
+			Version         int    `json:"version"`
+			NodeID          string `json:"node_id"`
+			CertFingerprint string `json:"cert_fingerprint"`
+		}
+		if err := json.Unmarshal(body, &remote); err != nil || remote.Format != "compactfs-hashicorp-raft-transport" || remote.Version != 1 || remote.NodeID != target.ID || remote.CertFingerprint != fixture.pins[target.ID] {
+			_ = conn.Close()
+			return errors.New("unexpected probe server identity")
+		}
 		_ = conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
 		if _, err := conn.Read(make([]byte, 1)); err != nil {
 			_ = conn.Close()
 			if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
 				return fmt.Errorf("intruder connection stayed open")
 			}
-			return hashicorpraft.ErrTransportIdentity
+			if errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET) {
+				return hashicorpraft.ErrTransportIdentity
+			}
+			return fmt.Errorf("unexpected probe read failure: %w", err)
 		}
 		_ = conn.Close()
 		return fmt.Errorf("intruder received raft data")
 	}
-	return last
+	if last != nil {
+		return last
+	}
+	return errors.New("no live TLS probe target")
 }

@@ -1,3 +1,5 @@
+2026-11-27 [hashicorp-tls-rejection-fixtures-20261127](./hashicorp-tls-rejection-fixtures-20261127.md)保存恢复全量原TLS双FAIL、两个确定性fixture负控、实际normal/race及root门禁；未知原指纹/端口owner不得补造，网络/TLS超时与真实身份拒绝分开，不称性能修复。
+
 2026-11-27 [Raft复制交接](raft-replication-handoff-20261127.md)记录确定性旧逻辑FAIL、同源normal/race与完整门禁、真实产品及固定三对成本诊断；范围限本机调度/实际验证，不以park-run回归声称永久不可用或整体吞吐提升。
 
 2026-11-27 [namespace native 候选筛选](namespace-native-atomic-screen-20261127.md)分开记录v1全量FAIL、独立端口修复、v2完整门禁PASS与性能NOT_MET；候选从未进入main，整轮Tx核账不能充当timed-op或syscall成本。

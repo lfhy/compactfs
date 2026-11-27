@@ -1,3 +1,5 @@
+2026-11-27 [TLS拒绝fixture修复](../docs/hashicorp-tls-rejection-fixtures-20261127.md)闭合随机指纹修改可能无效、故障后误探已dead地址和timeout接纳观测缺陷；生产TLS/Raft/Sync不变，无性能声明。
+
 2026-11-27 [Raft复制交接修复](../docs/raft-replication-handoff-20261127.md)：busy peer的即时kick有界保留，退出同peer接班；没有新的公开分布式接口、卷/WAL/wire格式或确认边界。整体性能与物理资格仍按未完成项处理。
 
 2026-11-27 [namespace单Tx筛选](../docs/namespace-native-atomic-screen-20261127.md)未达门槛，五份生产候选与六份新增测试均只留disk4。当前namespace仍走原native两Authority事务；无新增生产接口、wire或卷格式。

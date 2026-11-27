@@ -1,3 +1,5 @@
+2026-11-27 TLS fixture交接保留原恢复full双FAIL与所有负控原件；原指纹和endpoint owner未记录，只有可达缺陷及确定性测试证据。K文档park待独立修复后恢复，见[记录](../../docs/hashicorp-tls-rejection-fixtures-20261127.md)。
+
 2026-11-27 Raft交接回归的park-run仅隔离周期救援，不能把原lostkick称永久不可用。真实CPU采样、完整测试和成本诊断各保范围，不以CPU份额充当wall等待归因，见[报告](../../docs/raft-replication-handoff-20261127.md)。
 
 2026-11-27 namespace单Tx筛选未采纳：真实事务减少与吞吐结果分开记录，v1FAIL和v2PASS各留原件；当前生产接口及确认边界未改，见[记录](../../docs/namespace-native-atomic-screen-20261127.md)。

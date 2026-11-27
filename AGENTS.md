@@ -1,3 +1,5 @@
+2026-11-27 HashiCorp TLS拒绝测试以必变指纹、live survivor目标和真实Accept后sentinel绑定结果；timeout/错误TLS/错误目标不作拒绝PASS，owned连接与acceptloop显式关闭并等待。生产认证/共识/持久边界不变，见[修复](docs/hashicorp-tls-rejection-fixtures-20261127.md)。
+
 2026-11-27 weighted Raft 对忙peer收到的复制请求保留一位有界wanted，在请求捕获或旧owner退出时消费/交接；仅本peer接班，不新增全局wake/changed，原exact ACK/quorum/Sync/Apply不变。修复真实退出交错丢kick，周期heartbeat原本仍可兜底；不将确定性回归称吞吐提升，见[修复记录](docs/raft-replication-handoff-20261127.md)。
 
 2026-11-27 namespace native 单 Authority Tx 候选未合入：整轮每副本事务8399→5866已实核，但三对c1/c8中位仅+0.130%/−0.043%，未过预声明筛选；生产继续原namespace两事务。Sync/quorum/RF3及卷格式不变，见[未采纳记录](docs/namespace-native-atomic-screen-20261127.md)。

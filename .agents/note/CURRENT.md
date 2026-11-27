@@ -1,3 +1,5 @@
+2026-11-27 H956恢复后的root full真实TLS双FAIL推动独立测试fixture修复：必变指纹、明确存活peer/目标证书、Accept后sentinel与owned资源join。生产认证/共识/Sync/格式无改，不能称性能提升；K候选已撤回，其文档暂park后续恢复并重绑定，见[证据](../../docs/hashicorp-tls-rejection-fixtures-20261127.md)。
+
 2026-11-27 H Raft复制交接已真实复现旧route丢即时kick并修复：2prod+1新测试/658旧test零改，1379map0b016588；定向普通/race、独立review及root affected47.332/full44.696/race9 61.379/vet1.216/build3.542全过。原heartbeat兜底仍在；weighted及Hashi普通/实际race产品全过；三对4800写0fail、首审1560checks/940refs，c1各侧中位+1.359%、c8−3.313%，配对中位−0.804%/−4.101%，未证提速；c8成本继续OPEN。首prepare路径FAIL/v2一行修正均保留，0样本重跑。见[记录](../../docs/raft-replication-handoff-20261127.md)。
 
 2026-11-27 U namespace单Tx候选NOT_ADOPTED，从未合入main。基线e4bfb8b，完整候选1385输入；v2根完整/9包race/weighted及Hashi真实普通和实际race均PASS，首审1560checks/940refs/0issues。三对4800measured/0fail，c1+0.1300378%、c8−0.0433595%且仅1/3正向。18DB全case Tx8399→5866、N2533/P865/L1601只证明路由执行，不解释timed性能。原v1 full EADDRINUSE失败与V修复独立保留，见[完整记录](../../docs/namespace-native-atomic-screen-20261127.md)。

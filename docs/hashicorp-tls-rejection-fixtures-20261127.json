@@ -1,0 +1,279 @@
+{
+  "format": "compactfs-hashicorp-tls-rejection-fixtures-report-v1",
+  "status": "PASS_WITHIN_TEST_FIXTURE_SCOPE",
+  "candidate": {
+    "format": "compactfs-tls-rejection-fixture-freeze-v1",
+    "base": "956d48f5faae6bbe2684235f345afe7a32fc4f2e",
+    "source_root": "/srv/compactfs-xfs/disk4/cpfs-tls-rejection-fixture-20261127.2xdkl1kf/source",
+    "source_inputs": 1381,
+    "production_inputs": 720,
+    "production_unchanged": true,
+    "source_map_sha256": "c14d7e2192f5925bff2e3fc1332bbb49b68e13072d608c79def8cb83ef3c7723",
+    "owned": {
+      "utils/hashicorpraft/transport_tls_test.go": "8426202ce4bd754f9bed02ac5f721d12d6db1e7b214b385a32f05558d686f112",
+      "utils/hashicorpraft/transport_rejection_fixture_test.go": "b0b9d97908ad902540d72ab30bd301d41a943c11a048264a64e5cb7dc5621090",
+      "utils/hashicorpraft/cluster_tls_linux_test.go": "803e0cf2f69b10272d1050f1ee4a1e5a0e6c111b4b2cb6309b15f091273b8be6",
+      "utils/hashicorpraft/cluster_tls_probe_linux_test.go": "0d452a5e59bef873272ca163e45399c9a3046e58d4016e7b971f6e7692983ec0",
+      "utils/hashicorpraft/AGENTS.md": "60b50fb804dadeca895469f06ec7dd13fefc8759554ce2a1fe16af16be529da6"
+    },
+    "existing_tests_unchanged": 657,
+    "existing_tests_adapted": [
+      "utils/hashicorpraft/cluster_tls_linux_test.go",
+      "utils/hashicorpraft/transport_tls_test.go"
+    ],
+    "new_tests": [
+      "utils/hashicorpraft/cluster_tls_probe_linux_test.go",
+      "utils/hashicorpraft/transport_rejection_fixture_test.go"
+    ]
+  },
+  "root_gate": {
+    "all_pass": true,
+    "base_head": "956d48f5faae6bbe2684235f345afe7a32fc4f2e",
+    "binary_sha256": "71bac4f957608ffc86e7241d95da126c7e17f21fff732f5298137263f6e85332",
+    "commands": [
+      {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "argv": [
+          "gofmt",
+          "-l",
+          "utils/hashicorpraft/transport_tls_test.go",
+          "utils/hashicorpraft/transport_rejection_fixture_test.go",
+          "utils/hashicorpraft/cluster_tls_linux_test.go",
+          "utils/hashicorpraft/cluster_tls_probe_linux_test.go"
+        ],
+        "elapsed_seconds": 0.04258955596014857,
+        "exit": 0,
+        "inputs_unchanged": true,
+        "label": "gofmt",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "argv": [
+          "go",
+          "test",
+          "./utils/hashicorpraft",
+          "./utils/raftstore",
+          "-count=1"
+        ],
+        "elapsed_seconds": 6.258337350096554,
+        "exit": 0,
+        "inputs_unchanged": true,
+        "label": "affected",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "2170b42035192a70b7be530bc7c3527ae4bc70736bbe6044e87f82a9a15c61fb"
+      },
+      {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "argv": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "elapsed_seconds": 7.3602324451785535,
+        "exit": 0,
+        "inputs_unchanged": true,
+        "label": "full",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "b85770ee161cb525de5351802ca2a1d62c1f053fbe40a97dd9ceb09f09196c33"
+      },
+      {
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "./utils/hashicorpraft",
+          "-count=1"
+        ],
+        "elapsed_seconds": 9.111070648068562,
+        "exit": 0,
+        "inputs_unchanged": true,
+        "label": "race",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "5db1da19bc07e968f68f362cff9122aa576dce9a865c640914ed73efab79afee"
+      },
+      {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "elapsed_seconds": 0.5996790309436619,
+        "exit": 0,
+        "inputs_unchanged": true,
+        "label": "vet",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "elapsed_seconds": 1.2505641160532832,
+        "exit": 0,
+        "inputs_unchanged": true,
+        "label": "build",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "environment": {
+      "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+      "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+    },
+    "format": "compactfs-tls-rejection-fixture-main-gates-v1",
+    "production_inputs": 720,
+    "source_inputs": 1381,
+    "source_map_sha256": "c14d7e2192f5925bff2e3fc1332bbb49b68e13072d608c79def8cb83ef3c7723"
+  },
+  "production_changed": false,
+  "original_failure": {
+    "source_inputs": 1379,
+    "source_map_sha256": "0b01658876b20947c2645230d61e0822e10b7901741a07d9f0d3a806e01b69d8",
+    "full_exit": 1,
+    "full_seconds": 58.33913440909237,
+    "fingerprint_value_recorded": false,
+    "connected_endpoint_and_occupant_recorded": false,
+    "specific_cause_of_original_failures": "UNKNOWN; reachable fixture defects independently reproduced, not retroactive event attribution"
+  },
+  "verification": {
+    "final_normal": {
+      "argv": [
+        "go",
+        "test",
+        "./utils/hashicorpraft",
+        "-run",
+        "Test(Rejection|SecureStreamRejects|ForeignClusterProbe|HashicorpRaftThreeProcessTLSFailover)",
+        "-count=1"
+      ],
+      "elapsed_seconds": 3.0043614001479,
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+        "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "exit": 0,
+      "log_sha256": "883dd3ede7849b5909210a3cf47366cb135962fb4264816fe558aabcd40d3e77",
+      "map_sha256": "c14d7e2192f5925bff2e3fc1332bbb49b68e13072d608c79def8cb83ef3c7723",
+      "source_inputs": 1381,
+      "source_unchanged": true
+    },
+    "precise_negatives": {
+      "results": [
+        {
+          "label": "negative-fingerprint-v1",
+          "exact_failure_found": true,
+          "exit": 1,
+          "elapsed_seconds": 0.7008452150039375
+        },
+        {
+          "label": "negative-dead-target-v1",
+          "exact_failure_found": true,
+          "exit": 1,
+          "elapsed_seconds": 0.4499809208791703
+        },
+        {
+          "label": "negative-timeout-v1",
+          "exact_failure_found": true,
+          "exit": 1,
+          "elapsed_seconds": 2.702605496160686
+        }
+      ],
+      "candidate_restored_after_each": true
+    },
+    "root_gates": "PASS",
+    "controlled_endpoint_scope": "External dead-target and wrong-server-pin tests use owned real TCP/TLS peers; they verify the probe, not production Raft identity verification. Original full three-process failover remains and runs separately."
+  },
+  "references": {
+    "original_full_log": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/restored-documentation-gates-v1/full.stdout",
+      "bytes": 3727,
+      "sha256": "66edfbaa5096770c041f5c714358274d7a2832d047afddd8069cc817f8510df7"
+    },
+    "original_full_stderr": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/restored-documentation-gates-v1/full.stderr",
+      "bytes": 4388,
+      "sha256": "af1423d60e88c4b23213a21ad4aa65803e6f0a95451f68c4153db4184fb6c95a"
+    },
+    "original_incomplete_gate": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/restored-documentation-gates-v1/incomplete-manifest.json",
+      "bytes": 1603,
+      "sha256": "df21af5b6771c1670b942763e769777852f607af07806951a7408bbb242f4529"
+    },
+    "freeze": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-tls-rejection-fixture-20261127.2xdkl1kf/freeze-v1/frozen-binding.json",
+      "bytes": 1319,
+      "sha256": "bcf5183f3388a93c8ff188939ee969f0684088d2d20337f3243c948fc1eac455"
+    },
+    "final_normal": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-tls-rejection-fixture-20261127.2xdkl1kf/final-normal-v1/result.json",
+      "bytes": 877,
+      "sha256": "430c276791d47031ffceae80b03dbbe558aa334a13802642415c2eafa4a47015"
+    },
+    "negative-fingerprint-v1": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-tls-rejection-fixture-20261127.2xdkl1kf/negative-fingerprint-v1/result.json",
+      "bytes": 827,
+      "sha256": "1a43f49025c841df013649c96b68691ec17f09ea868e0b3eff95544ebdff57b3"
+    },
+    "negative-dead-target-v1": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-tls-rejection-fixture-20261127.2xdkl1kf/negative-dead-target-v1/result.json",
+      "bytes": 831,
+      "sha256": "f8922fbd5d7cfdd48cb712dfb5f8f5498bf49717a4dfc0bee402ebf576d931d9"
+    },
+    "negative-timeout-v1": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-tls-rejection-fixture-20261127.2xdkl1kf/negative-timeout-v1/result.json",
+      "bytes": 832,
+      "sha256": "f64af2f3569564a39d7bbce62941a56c142861a2a3abb46fc4073bfa80581560"
+    },
+    "negative-fingerprint-v1_log": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-tls-rejection-fixture-20261127.2xdkl1kf/negative-fingerprint-v1/combined.log",
+      "bytes": 204,
+      "sha256": "eede65a5da38383edc880938fe563faf7047acd9e11a5e17c976a8d5b4c6c2bc"
+    },
+    "negative-dead-target-v1_log": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-tls-rejection-fixture-20261127.2xdkl1kf/negative-dead-target-v1/combined.log",
+      "bytes": 297,
+      "sha256": "e6aca6861eabafb385afd2f34ba5689dd6e18740284c22cb8be96a29de416e75"
+    },
+    "negative-timeout-v1_log": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-tls-rejection-fixture-20261127.2xdkl1kf/negative-timeout-v1/combined.log",
+      "bytes": 227,
+      "sha256": "29e090e2e910089b0640220ad2e56ce3833e0cb34a079d34c4a7be5b87d2bf0d"
+    },
+    "root_gates": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-tls-rejection-main-20261127.6dwgk9ag/main-gates-v1/final-manifest.json",
+      "bytes": 3765,
+      "sha256": "c7dd6af47f1644feacdc4f345ce762259550c7d8ac341e19a4fc9abf8f7800eb"
+    },
+    "independent_review": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-tls-rejection-fixture-20261127.2xdkl1kf/independent-review-v1/review.json",
+      "bytes": 2917,
+      "sha256": "d37b1599aa8edd1096e4cf3b2558c29c1a7fcfe49f76fd48052fea00219b150b"
+    }
+  },
+  "compiled_binary": {
+    "archived_path": "/srv/compactfs-xfs/disk4/cpfs-tls-rejection-main-20261127.6dwgk9ag/main-gates-v1/compactfs-root-built",
+    "sha256": "71bac4f957608ffc86e7241d95da126c7e17f21fff732f5298137263f6e85332",
+    "build_phase": "before commit, source parent956d48f with only test/documentation changes; not claimed clean future-HEAD stamp"
+  },
+  "independent_review": "NO_BLOCKING_FINDINGS_WITHIN_REVIEWED_SCOPE"
+}

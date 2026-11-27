@@ -1,3 +1,5 @@
+2026-11-27 HashiCorp TLS测试的拒绝与接纳绑定到改变后的指纹、alive peer和真实Accept；生产API/格式与依赖不变，见[记录](../docs/hashicorp-tls-rejection-fixtures-20261127.md)。
+
 2026-11-27 weighted Raft固定peer的复制owner退出交接新增本机wanted位；架构/流程记录调度而非共识权重，原持久确认不变，见[报告](../docs/raft-replication-handoff-20261127.md)。
 
 2026-11-27 namespace native-first单Authority事务仅为未采纳私有候选，当前地图不得把RegisterDurableNative/NewDurableNativeEngine写成生产接口；实际资格与性能边界见[记录](../docs/namespace-native-atomic-screen-20261127.md)。

@@ -13,13 +13,14 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"github.com/hashicorp/raft"
 	"io"
 	"math/big"
 	"net"
 	"os"
 	"path/filepath"
-	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -180,12 +181,15 @@ func secureConfig(t *testing.T, ca *testAuthority, cert tls.Certificate, pins ma
 // whether the server dropped the connection afterwards.
 func expectRejected(t *testing.T, addr string, clientTLS *tls.Config, hello transportHello) error {
 	t.Helper()
-	raw, err := net.Dial("tcp", addr)
+	raw, err := net.DialTimeout("tcp", addr, 2*time.Second)
 	if err != nil {
 		return err
 	}
 	defer raw.Close()
 	conn := tls.Client(raw, clientTLS)
+	if err := conn.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		return err
+	}
 	if err := conn.Handshake(); err != nil {
 		return err
 	}
@@ -196,25 +200,33 @@ func expectRejected(t *testing.T, addr string, clientTLS *tls.Config, hello tran
 	if _, err := conn.Write(frame); err != nil {
 		return err
 	}
-	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	// This server writes its complete hello before checking the incoming identity.
+	// Malformed/truncated replies and timeouts do not prove identity rejection.
 	if _, err := readTransportHelloFrame(conn); err != nil {
-		// A server that rejects the peer may still drop before flushing its
-		// own hello; either way the connection is closed.
-		return ErrTransportIdentity
+		return fmt.Errorf("read server hello: %w", err)
 	}
-	_ = conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
-	buffer := make([]byte, 1)
-	_, readErr := conn.Read(buffer)
-	if readErr == nil {
-		return nil
+	var reply [1]byte
+	if _, err := io.ReadFull(conn, reply[:]); err != nil {
+		if errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET) {
+			return ErrTransportIdentity
+		}
+		return fmt.Errorf("wait for identity decision: %w", err)
 	}
-	// A timeout means the server accepted the stream and is waiting for raft
-	// protocol bytes, i.e. the identity check passed. EOF/reset means the
-	// server dropped the connection after rejecting the peer.
-	if netErr, ok := readErr.(net.Error); ok && netErr.Timeout() {
-		return nil
+	if reply[0] != acceptedTestPeer {
+		return fmt.Errorf("unexpected acceptance byte %x", reply[0])
 	}
-	return ErrTransportIdentity
+	return nil
+}
+
+// Change a real fingerprint without a random no-op when its prefix is 00.
+func alteredTestFingerprint(t *testing.T, fingerprint string) string {
+	t.Helper()
+	data, err := hex.DecodeString(fingerprint)
+	if err != nil || len(data) != sha256.Size {
+		t.Fatalf("invalid fixture fingerprint %q: %v", fingerprint, err)
+	}
+	data[0] ^= 1
+	return hex.EncodeToString(data)
 }
 
 func readTransportHelloFrame(conn net.Conn) (transportHello, error) {
@@ -311,7 +323,7 @@ func TestSecureStreamRejectsForeignClusterAndUnpinnedCertificates(t *testing.T) 
 		t.Fatal(err)
 	}
 	defer server.Close()
-	go serveRejections(server)
+	serveRejections(t, server)
 
 	clientTLS := &tls.Config{
 		Certificates:       []tls.Certificate{cert1},
@@ -351,7 +363,7 @@ func TestSecureStreamRejectsForeignClusterAndUnpinnedCertificates(t *testing.T) 
 		t.Fatalf("pinned-certificate mismatch was not rejected: %v", err)
 	}
 	pinnedWrong := base
-	pinnedWrong.CertFingerprint = "00" + fp1[2:]
+	pinnedWrong.CertFingerprint = alteredTestFingerprint(t, fp1)
 	if err := expectRejected(t, addr, clientTLS, pinnedWrong); !errors.Is(err, ErrTransportIdentity) {
 		t.Fatalf("handshake fingerprint mismatch was not rejected: %v", err)
 	}
@@ -380,22 +392,31 @@ func TestSecureStreamRejectsForeignClusterAndUnpinnedCertificates(t *testing.T) 
 	}
 }
 
-var (
-	heldMu         sync.Mutex
-	heldRejections []net.Conn
-)
+const acceptedTestPeer = byte(0xa5)
 
-// serveRejections runs the accept loop and keeps authenticated connections
-// open for the lifetime of the test so an accepted peer is distinguishable
-// from a dropped one.
-func serveRejections(server *secureStream) {
-	for {
-		conn, err := server.Accept()
-		if err != nil {
-			return
+// The sentinel is written only after real Accept completes static identity
+// verification. The test owns every accepted connection and joins this loop.
+func serveRejections(t *testing.T, server *secureStream) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			conn, err := server.Accept()
+			if err != nil {
+				return
+			}
+			_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+			_, _ = conn.Write([]byte{acceptedTestPeer})
+			_ = conn.Close()
 		}
-		heldMu.Lock()
-		heldRejections = append(heldRejections, conn)
-		heldMu.Unlock()
-	}
+	}()
+	t.Cleanup(func() {
+		_ = server.Close()
+		select {
+		case <-done:
+		case <-time.After(4 * time.Second):
+			t.Error("rejection accept loop did not exit")
+		}
+	})
 }
