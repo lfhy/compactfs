@@ -181,19 +181,21 @@ type MigrationRollbackProof struct {
 }
 
 type migrationRolloutState struct {
-	Format                string                           `json:"format"`
-	FormatVersion         uint32                           `json:"format_version"`
-	MigrationID           string                           `json:"migration_id"`
-	Phase                 string                           `json:"phase"`
-	AuthorityMigrationID  string                           `json:"authority_migration_id"`
-	NativeMigrationID     string                           `json:"native_migration_id"`
-	HashiCorpTargetID     string                           `json:"hashicorp_target_id,omitempty"`
-	HashiCorpTargetDigest string                           `json:"hashicorp_target_digest,omitempty"`
-	HashiCorpSourceDigest string                           `json:"hashicorp_source_digest,omitempty"`
-	Destination           clusterauthority.MigrationEngine `json:"destination"`
-	Proof                 MigrationTargetProof             `json:"proof,omitempty"`
-	ProofSHA256           string                           `json:"proof_sha256,omitempty"`
-	UpdatedAt             string                           `json:"updated_at"`
+	Format                         string                           `json:"format"`
+	FormatVersion                  uint32                           `json:"format_version"`
+	MigrationID                    string                           `json:"migration_id"`
+	Phase                          string                           `json:"phase"`
+	AuthorityMigrationID           string                           `json:"authority_migration_id"`
+	NativeMigrationID              string                           `json:"native_migration_id"`
+	HashiCorpTargetID              string                           `json:"hashicorp_target_id,omitempty"`
+	HashiCorpTargetDigest          string                           `json:"hashicorp_target_digest,omitempty"`
+	HashiCorpSourceDigest          string                           `json:"hashicorp_source_digest,omitempty"`
+	HashiCorpTargetTransferStarted bool                             `json:"hashicorp_target_transfer_started,omitempty"`
+	RollbackOriginPhase            string                           `json:"rollback_origin_phase,omitempty"`
+	Destination                    clusterauthority.MigrationEngine `json:"destination"`
+	Proof                          MigrationTargetProof             `json:"proof,omitempty"`
+	ProofSHA256                    string                           `json:"proof_sha256,omitempty"`
+	UpdatedAt                      string                           `json:"updated_at"`
 }
 
 // MigrationRollout coordinates one prepared bundle. It intentionally has no
@@ -206,16 +208,18 @@ type MigrationRollout struct {
 // transition. It contains identity and proof digest metadata, never command
 // output or credentials.
 type MigrationRolloutStatus struct {
-	MigrationID           string                           `json:"migration_id"`
-	Phase                 string                           `json:"phase"`
-	AuthorityMigrationID  string                           `json:"authority_migration_id"`
-	NativeMigrationID     string                           `json:"native_migration_id"`
-	HashiCorpTargetID     string                           `json:"hashicorp_target_id,omitempty"`
-	HashiCorpTargetDigest string                           `json:"hashicorp_target_digest,omitempty"`
-	HashiCorpSourceDigest string                           `json:"hashicorp_source_digest,omitempty"`
-	Destination           clusterauthority.MigrationEngine `json:"destination"`
-	ProofSHA256           string                           `json:"proof_sha256,omitempty"`
-	UpdatedAt             string                           `json:"updated_at"`
+	MigrationID                    string                           `json:"migration_id"`
+	Phase                          string                           `json:"phase"`
+	AuthorityMigrationID           string                           `json:"authority_migration_id"`
+	NativeMigrationID              string                           `json:"native_migration_id"`
+	HashiCorpTargetID              string                           `json:"hashicorp_target_id,omitempty"`
+	HashiCorpTargetDigest          string                           `json:"hashicorp_target_digest,omitempty"`
+	HashiCorpSourceDigest          string                           `json:"hashicorp_source_digest,omitempty"`
+	HashiCorpTargetTransferStarted bool                             `json:"hashicorp_target_transfer_started,omitempty"`
+	RollbackOriginPhase            string                           `json:"rollback_origin_phase,omitempty"`
+	Destination                    clusterauthority.MigrationEngine `json:"destination"`
+	ProofSHA256                    string                           `json:"proof_sha256,omitempty"`
+	UpdatedAt                      string                           `json:"updated_at"`
 }
 
 // NewMigrationRollout validates the operator-owned rollout configuration and
@@ -310,8 +314,10 @@ func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
 		MigrationID: state.MigrationID, Phase: state.Phase,
 		AuthorityMigrationID: state.AuthorityMigrationID, NativeMigrationID: state.NativeMigrationID,
 		HashiCorpTargetID: state.HashiCorpTargetID, HashiCorpTargetDigest: state.HashiCorpTargetDigest,
-		HashiCorpSourceDigest: state.HashiCorpSourceDigest,
-		Destination:           state.Destination, ProofSHA256: state.ProofSHA256, UpdatedAt: state.UpdatedAt,
+		HashiCorpSourceDigest:          state.HashiCorpSourceDigest,
+		HashiCorpTargetTransferStarted: state.HashiCorpTargetTransferStarted,
+		RollbackOriginPhase:            state.RollbackOriginPhase,
+		Destination:                    state.Destination, ProofSHA256: state.ProofSHA256, UpdatedAt: state.UpdatedAt,
 	}, true, nil
 }
 
@@ -417,6 +423,15 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
 			return false, err
 		}
+		if r.hashiCorpTargetTransferConfigured() {
+			// Bind the transfer attempt before any destination materialization. A
+			// later all-missing target cannot be mistaken for a pre-transfer
+			// no-op after this durable intent is written.
+			state.HashiCorpTargetTransferStarted = true
+			if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
+				return false, err
+			}
+		}
 		if err := r.transferHashiCorpTargetState(); err != nil {
 			return false, err
 		}
@@ -503,6 +518,9 @@ func (r *MigrationRollout) Rollback(ctx context.Context) error {
 	if state.Phase == migrationRolloutPhaseClosed {
 		return nil
 	}
+	if state.Phase != migrationRolloutPhaseRoll {
+		state.RollbackOriginPhase = state.Phase
+	}
 	state.Phase = migrationRolloutPhaseRoll
 	if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
 		return err
@@ -531,7 +549,7 @@ func (r *MigrationRollout) finishRollback(ctx context.Context, state *migrationR
 	if err := r.validateEvidenceFiles(*state, migrationRolloutPhaseRoll, authorityManifest.Source, proof.Evidence); err != nil {
 		return err
 	}
-	if err := r.rollbackHashiCorpTargetState(proof); err != nil {
+	if err := r.rollbackHashiCorpTargetStateForState(*state, proof); err != nil {
 		return err
 	}
 	if err := r.quarantineAuthorityDestination(*state); err != nil {
@@ -716,15 +734,25 @@ func (r *MigrationRollout) transferHashiCorpTargetState() error {
 }
 
 func (r *MigrationRollout) rollbackHashiCorpTargetState(proof MigrationRollbackProof) error {
+	return r.rollbackHashiCorpTargetStateForState(migrationRolloutState{}, proof)
+}
+
+func (r *MigrationRollout) rollbackHashiCorpTargetStateForState(state migrationRolloutState, proof MigrationRollbackProof) error {
 	if r.cfg.Destination.Engine != clusterauthority.EngineHashiCorpRaft {
 		return nil
 	}
 	// A stop or fence failure can leave rollback before the starting phase. In
 	// that case no destination inventory or member directory exists yet, so
-	// there is no HashiCorp state to quarantine. If even one member directory
-	// exists, keep the normal inventory validation and fail closed when its
-	// publication is missing or inconsistent.
+	// there is no HashiCorp state to quarantine. This no-op is valid only for a
+	// durable pre-transfer source configuration; an all-missing target after a
+	// transfer attempt (or for a pre-materialized target) is fail-closed.
 	if _, err := os.Lstat(r.cfg.HashiCorpTargetInventoryPath); errors.Is(err, os.ErrNotExist) {
+		if _, rollbackErr := os.Lstat(r.cfg.HashiCorpTargetRollbackInventoryPath); rollbackErr == nil {
+			return clusterauthority.RollbackHashiCorpTargetStateMigration(r.cfg.HashiCorpTargetManifestPath,
+				r.cfg.HashiCorpTargetRollbackInventoryPath, r.cfg.HashiCorpTargetStateDirectories, r.cfg.HashiCorpTargetQuarantineDirectory)
+		} else if !errors.Is(rollbackErr, os.ErrNotExist) {
+			return rollbackErr
+		}
 		for _, directory := range r.cfg.HashiCorpTargetStateDirectories {
 			if _, memberErr := os.Lstat(directory); memberErr == nil {
 				return clusterauthority.RollbackHashiCorpTargetStateMigration(r.cfg.HashiCorpTargetManifestPath,
@@ -732,6 +760,10 @@ func (r *MigrationRollout) rollbackHashiCorpTargetState(proof MigrationRollbackP
 			} else if !errors.Is(memberErr, os.ErrNotExist) {
 				return memberErr
 			}
+		}
+		if state.MigrationID == "" || !r.hashiCorpTargetTransferConfigured() ||
+			state.HashiCorpTargetTransferStarted || !hashiCorpEmptyRollbackOriginAllowed(state.RollbackOriginPhase) {
+			return fmt.Errorf("%w: empty HashiCorp target is not proven pre-transfer", ErrMigrationRolloutState)
 		}
 		return nil
 	} else if err != nil {
@@ -814,6 +846,15 @@ func (r *MigrationRollout) rollbackHashiCorpTargetState(proof MigrationRollbackP
 	}
 }
 
+func hashiCorpEmptyRollbackOriginAllowed(phase string) bool {
+	switch phase {
+	case migrationRolloutPhaseReady, migrationRolloutPhaseStop, migrationRolloutPhaseFence:
+		return true
+	default:
+		return false
+	}
+}
+
 func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) error {
 	if state.Format != migrationRolloutFormat || state.FormatVersion != migrationRolloutVersion || state.MigrationID == "" ||
 		state.AuthorityMigrationID == "" || state.NativeMigrationID == "" || state.Destination != r.cfg.Destination {
@@ -829,6 +870,9 @@ func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) erro
 	}
 	if !transferConfigured && state.HashiCorpSourceDigest != "" {
 		return fmt.Errorf("%w: rollout config omits HashiCorp source transfer bound by state", ErrMigrationRolloutState)
+	}
+	if state.HashiCorpTargetTransferStarted && !transferConfigured {
+		return fmt.Errorf("%w: state records HashiCorp transfer without source configuration", ErrMigrationRolloutState)
 	}
 	return nil
 }
@@ -1338,6 +1382,15 @@ func validateMigrationRolloutState(state migrationRolloutState) error {
 	default:
 		return fmt.Errorf("%w: unknown phase %q", ErrMigrationRolloutState, state.Phase)
 	}
+	if state.Phase == migrationRolloutPhaseRoll {
+		if !hashiCorpRollbackOriginPhaseValid(state.RollbackOriginPhase) {
+			return fmt.Errorf("%w: rollback state lacks durable origin phase", ErrMigrationRolloutState)
+		}
+	} else if state.RollbackOriginPhase != "" {
+		if state.Phase != migrationRolloutPhaseClosed || !hashiCorpRollbackOriginPhaseValid(state.RollbackOriginPhase) {
+			return fmt.Errorf("%w: rollback origin phase is misplaced", ErrMigrationRolloutState)
+		}
+	}
 	if state.Phase == migrationRolloutPhaseServe {
 		if err := validateMigrationTargetProof(state.Proof, state); err != nil {
 			return fmt.Errorf("%w: serving state has no valid target proof: %v", ErrMigrationRolloutState, err)
@@ -1354,6 +1407,16 @@ func validateMigrationRolloutState(state migrationRolloutState) error {
 		return fmt.Errorf("%w: non-serving state contains a target proof", ErrMigrationRolloutState)
 	}
 	return nil
+}
+
+func hashiCorpRollbackOriginPhaseValid(phase string) bool {
+	switch phase {
+	case migrationRolloutPhaseReady, migrationRolloutPhaseStop, migrationRolloutPhaseFence,
+		migrationRolloutPhaseStart, migrationRolloutPhaseTarget:
+		return true
+	default:
+		return false
+	}
 }
 
 func writeMigrationRolloutState(path string, state migrationRolloutState) error {

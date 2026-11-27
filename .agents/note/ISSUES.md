@@ -1,3 +1,5 @@
+2026-11-28 修复 HashiCorp rollback 在 inventory 与全部 member 目录被删光时误报成功的 fail-open：durable transfer intent/origin phase 现在约束空目标 no-op，目标已 materialize 或状态含糊时拒绝。仍未闭合 service drain/fence、native/WAL conversion、默认 HashiCorp engine、跨物理机、物理掉电、真正 group commit 与在线 RAID/EC。
+
 2026-11-28 `commitDirect` 单对象 map fast path 的 files/root 全量、race、vet、纯 Go build 已通过；它只减少常见 fixed-window 的本机临时分配，Authority durable command 串行、完整 HashiCorp rollout、跨机/掉电与在线 RAID/EC 仍 OPEN。
 
 2026-11-28 timer reuse 的 files normal/race、root full test、vet、纯 Go build 已通过；它只减少高冲突 EAGAIN loop 的 timer allocation，Authority durable command 串行、完整 HashiCorp rollout、跨机/掉电与在线 RAID/EC 仍 OPEN。

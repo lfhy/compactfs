@@ -11,6 +11,15 @@
 
 # cmd/cluster：共享集群进程组装
 
+2026-11-28 rollout rollback now persists HashiCorp target transfer intent and
+the original rollback phase. An all-missing target is a no-op only for a
+durably pre-transfer source rollout; deleted materialized/starting targets and
+ambiguous old rollback state fail closed. Rollback retries preserve the
+original phase. State format remains v1 with optional fields; this is local
+rollback evidence only, not service drain/fence, native/WAL conversion,
+cross-host, or power-loss proof. See
+[`docs/migration-rollout-empty-target-intent-20261128.md`](../../docs/migration-rollout-empty-target-intent-20261128.md).
+
 2026-11-27 native migration 在 Plan/Execute/Validate/Rollback 前拒绝 source
 目录与 destination/quarantine 的任意重叠，并逐级拒绝 ancestor symlink；source
 路径在 lock/open 前检查，manifest path 也拒绝父级 redirect。该 guard 只保护本机

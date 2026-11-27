@@ -1,12 +1,17 @@
 # Rollback before HashiCorp target transfer
 
-`MigrationRollout.Rollback` now treats a missing HashiCorp destination
-inventory as an empty target only when every configured destination member
-directory is also absent. This covers a stop/fence failure before the
-`starting` phase has transferred any state, so rollback can still quarantine
-the Authority and native destinations and close its durable intent.
+`MigrationRollout.Rollback` treats a missing HashiCorp destination inventory as
+an empty target only when every configured destination member directory is also
+absent and durable state proves a source-transfer rollout was still before
+`starting`/transfer. The state records `rollback_origin_phase` and writes
+`hashicorp_target_transfer_started` before materialization. This covers a
+stop/fence failure before transfer while preventing a deleted materialized
+target from being reported as a successful no-op.
 
 If any target member directory exists while the destination inventory is
 missing, the rollout still calls the normal inventory-bound rollback and fails
 closed. A partial publication cannot be silently treated as an empty target.
-This change does not add cross-directory atomicity or lifecycle evidence.
+Pre-materialized targets, `starting`/`target` rollback origins, missing legacy
+rollback provenance, and non-transfer configurations with all artifacts
+missing also fail closed. This change does not add cross-directory atomicity or
+lifecycle evidence.

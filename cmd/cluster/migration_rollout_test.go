@@ -479,6 +479,7 @@ func TestMigrationRolloutStepResumesRollbackIntent(t *testing.T) {
 	}
 	// Simulate a process crash after rollback_in_progress was persisted but
 	// before the rollback command/quarantine sequence completed.
+	state.RollbackOriginPhase = migrationRolloutPhaseTarget
 	state.Phase = migrationRolloutPhaseRoll
 	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
 		t.Fatal(err)
@@ -525,6 +526,7 @@ func TestMigrationRolloutStepResumesAfterAuthorityQuarantine(t *testing.T) {
 	if err != nil || !exists {
 		t.Fatalf("state exists=%t err=%v", exists, err)
 	}
+	state.RollbackOriginPhase = migrationRolloutPhaseTarget
 	state.Phase = migrationRolloutPhaseRoll
 	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
 		t.Fatal(err)
@@ -570,6 +572,7 @@ func TestMigrationRolloutStepResumesAfterBothQuarantines(t *testing.T) {
 	if err != nil || !exists {
 		t.Fatalf("state exists=%t err=%v", exists, err)
 	}
+	state.RollbackOriginPhase = migrationRolloutPhaseTarget
 	state.Phase = migrationRolloutPhaseRoll
 	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
 		t.Fatal(err)
@@ -611,6 +614,7 @@ func TestMigrationRolloutResumeRejectsAbsentDestinationsWithoutQuarantine(t *tes
 	if err != nil || !exists {
 		t.Fatalf("state exists=%t err=%v", exists, err)
 	}
+	state.RollbackOriginPhase = migrationRolloutPhaseTarget
 	state.Phase = migrationRolloutPhaseRoll
 	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
 		t.Fatal(err)
@@ -689,6 +693,7 @@ func TestMigrationRolloutResumeRejectsQuarantineWithoutMigrationStamp(t *testing
 	if err != nil || !exists {
 		t.Fatalf("state exists=%t err=%v", exists, err)
 	}
+	state.RollbackOriginPhase = migrationRolloutPhaseTarget
 	state.Phase = migrationRolloutPhaseRoll
 	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
 		t.Fatal(err)
@@ -738,6 +743,7 @@ func TestMigrationRolloutResumeCompletesNativePhaseAfterQuarantineRename(t *test
 	if err != nil || !exists {
 		t.Fatalf("state exists=%t err=%v", exists, err)
 	}
+	state.RollbackOriginPhase = migrationRolloutPhaseTarget
 	state.Phase = migrationRolloutPhaseRoll
 	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
 		t.Fatal(err)
@@ -781,6 +787,7 @@ func TestMigrationRolloutRejectsValidQuarantineFromAnotherMigration(t *testing.T
 	if err != nil || !exists {
 		t.Fatalf("state exists=%t err=%v", exists, err)
 	}
+	state.RollbackOriginPhase = migrationRolloutPhaseTarget
 	state.Phase = migrationRolloutPhaseRoll
 	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
 		t.Fatal(err)
@@ -833,6 +840,7 @@ func TestMigrationRolloutResumeRejectsTamperedNativeQuarantine(t *testing.T) {
 	if err != nil || !exists {
 		t.Fatalf("state exists=%t err=%v", exists, err)
 	}
+	state.RollbackOriginPhase = migrationRolloutPhaseTarget
 	state.Phase = migrationRolloutPhaseRoll
 	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
 		t.Fatal(err)
@@ -953,6 +961,51 @@ func TestMigrationRolloutRollbackRejectsMemberWithoutHashiCorpInventory(t *testi
 	}
 	if err := (&MigrationRollout{cfg: cfg}).rollbackHashiCorpTargetState(MigrationRollbackProof{}); !errors.Is(err, clusterauthority.ErrMigrationMismatch) {
 		t.Fatalf("member without inventory accepted: %v", err)
+	}
+}
+
+func TestMigrationRolloutRollbackRejectsAllMissingHashiCorpTargetAfterTransferIntent(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	cfg.HashiCorpTargetSourceInventoryPath = cfg.HashiCorpTargetInventoryPath
+	cfg.HashiCorpTargetSourceStateDirectories = cfg.HashiCorpTargetStateDirectories
+	cfg.HashiCorpTargetStateDirectories = map[string]string{
+		"target-a": filepath.Join(filepath.Dir(cfg.StatePath), "empty-transfer", "target-a"),
+		"target-b": filepath.Join(filepath.Dir(cfg.StatePath), "empty-transfer", "target-b"),
+		"target-c": filepath.Join(filepath.Dir(cfg.StatePath), "empty-transfer", "target-c"),
+	}
+	cfg.HashiCorpTargetInventoryPath = filepath.Join(filepath.Dir(cfg.StatePath), "empty-transfer", "inventory.json")
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := migrationRolloutState{
+		MigrationID: "rollout", RollbackOriginPhase: migrationRolloutPhaseStart,
+		HashiCorpTargetTransferStarted: true,
+	}
+	if err := r.rollbackHashiCorpTargetStateForState(state, MigrationRollbackProof{}); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("all-missing target after transfer intent accepted: %v", err)
+	}
+}
+
+func TestMigrationRolloutRollbackRejectsAllMissingPreMaterializedHashiCorpTarget(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	for _, directory := range cfg.HashiCorpTargetStateDirectories {
+		if err := os.RemoveAll(directory); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Remove(cfg.HashiCorpTargetInventoryPath); err != nil {
+		t.Fatal(err)
+	}
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := migrationRolloutState{
+		MigrationID: "rollout", RollbackOriginPhase: migrationRolloutPhaseReady,
+	}
+	if err := r.rollbackHashiCorpTargetStateForState(state, MigrationRollbackProof{}); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("all-missing pre-materialized target accepted: %v", err)
 	}
 }
 

@@ -1,3 +1,5 @@
+2026-11-28 先完成 HashiCorp rollout empty-target rollback intent 修复的 cluster normal/race、root full/vet/pure build 与独立 commit；之后继续 Authority/Raft durable 串行热点和 HashiCorp engine open/snapshot/FSM/migration executor，不扩大同宿主证据为跨机/掉电资格。
+
 2026-11-28 `commitDirect` single-object fast path 已独立提交；继续 profile Authority/Raft durable 串行和 HashiCorp operator rollout，不减少 quorum/Sync/Apply/RF3。
 
 2026-11-28 已提交 `beginDirect` retry timer reuse；下一步仍回到 Authority/Raft 串行 durable commit 与完整 HashiCorp operator rollout，保留两分钟 deadline、caller cancel、lease/Authority quorum/Data RF3/Sync 边界，不把局部 allocation 优化写成端到端提速。

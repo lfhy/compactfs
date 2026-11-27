@@ -1,3 +1,5 @@
+2026-11-28 [HashiCorp empty-target rollback intent](migration-rollout-empty-target-intent-20261128.md) binds transfer-start and rollback-origin provenance in durable rollout state; all-missing materialized/ambiguous targets now fail closed while a proven pre-transfer source target remains a no-op. State format, service fence, native/WAL, cross-host and power-loss boundaries remain unchanged.
+
 2026-11-28 [`direct.commit` single-object fast path](direct-commit-single-object-fastpath-20261128.md) avoids a temporary published-reference map for the common one-object window; append/multi-object validation and lease/quorum/RF3/Sync boundaries remain unchanged, with no end-to-end throughput qualification.
 
 2026-11-28 [`direct.begin` retry timer reuse](direct-begin-retry-timer-20261128.md) reduces per-`EAGAIN` timer allocation in the bounded client retry loop; cancel/deadline and lease/quorum/RF3/Sync confirmation semantics are unchanged, and no end-to-end throughput qualification is claimed.
