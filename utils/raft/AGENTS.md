@@ -47,3 +47,4 @@
 
 2026-11-26 当前实现、真实事务ID/错误计票负控/强杀与产品恢复、实际性能观察及benchmark权重元数据限制见 [pending atomic commit](../../docs/weighted-pending-atomic-commit-20261126.md)。
 2026-11-27 `Handle` 的 append 成功返回在 commit 不变时复用入口 `responseLocked` 的 CommitTerm lookup，仅刷新动态 role/leader/term/commit/ready；commit 推进仍重新校验 WAL。Entry checksum、quorum、Sync、Apply 和 wire 保持，见[response term reuse](../../docs/raft-response-committerm-reuse-20261127.md)。
+2026-11-27 append 的 `PrevLogIndex == Commit` 路径复用同一 `responseWithCommitTermLocked` lookup；只有 lookup 成功才跳过重复 `termAtLocked`，错误仍二次读取并 fail-closed。见 [previous-term lookup reuse](../../docs/raft-append-prev-term-reuse-20261127.md)。

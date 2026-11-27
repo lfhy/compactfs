@@ -885,3 +885,4 @@ inode replacement 回归通过。identity JSON/WAL 语义不变，仍不构成�
 
 2026-11-27 `1b296bf` 后 smoke/pprof 仍 12/12 完整，Auth/Meta HashiCorp netns normal/race 为 4.913/19.541/7.214/18.338s；同宿主证据已绑定当前 HEAD，默认 engine、migration、跨机/掉电边界不变。见 `docs/meta-auth-hashicorp-netns-current-1b296bf.md`。
 2026-11-27 weighted Raft Handle append response 已修复重复 CommitTerm WAL lookup：commit 不变复用入口 lookup 结果，commit 推进仍完整重读；新增前缀/不变 commit 回归，未宣称端到端提速。见 `docs/raft-response-committerm-reuse-20261127.md`。
+2026-11-27 append previous-term lookup 在 `PrevLogIndex == Commit` 时复用入口成功结果；错误仍二次读取并触发 fail-closed。新增损坏 committed entry 回归，未宣称端到端提速。见 `docs/raft-append-prev-term-reuse-20261127.md`。

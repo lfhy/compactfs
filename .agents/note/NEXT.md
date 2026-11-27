@@ -619,3 +619,4 @@ stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为
 
 2026-11-27 `1b296bf` 已重绑 smoke 与 Auth/Meta netns normal/race；pprof 仍只作当前热点诊断，正式 old/current、默认 HashiCorp 切换、native/WAL migration、operator fence、跨机/掉电和在线 RAID 仍 OPEN。
 2026-11-27 response CommitTerm reuse 后先跑全量门禁与同 HEAD smoke；不要把局部重复读减少推成整体收益。当前真正成本仍是 RPC JSON/socket、bbolt Sync、Authority/FSM 与完整 rollout/native migration。
+2026-11-27 同一 append 的 `PrevLogIndex == Commit` 重复 WAL lookup 已缩小；仅成功 lookup 复用，损坏回归通过后再跑全量门禁。继续把批量 replication WAL 读取视为较大风险项，不直接改。

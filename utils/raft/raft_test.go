@@ -643,6 +643,18 @@ func TestWeightedRaftPersistentVoteAndCommittedPrefixProtection(t *testing.T) {
 	if !errors.Is(err, ErrDiverged) || n.Status().Term != before.Term {
 		t.Fatal("configuration mismatch affected durable term")
 	}
+	// A damaged committed entry must not be hidden by the same-index term reuse.
+	if err = n.db.Update(func(tx *bolt.Tx) error {
+		return tx.Bucket(weightedLogBucket).Put(weightedKey(1), []byte("corrupt"))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	appendRequest = request("b", "append", 3)
+	appendRequest.PrevLogIndex, appendRequest.PrevLogTerm = 1, 2
+	resp, err = n.Handle(context.Background(), "b", appendRequest)
+	if err == nil || resp.Success || n.Status().Ready {
+		t.Fatalf("corrupt committed entry was hidden by response reuse: %v %v ready=%v", resp, err, n.Status().Ready)
+	}
 }
 
 func TestWeightedRaftReadBarrierWaitsForNativeApply(t *testing.T) {

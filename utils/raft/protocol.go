@@ -11,13 +11,20 @@ func (r *Node) requestLocked(op string) Request {
 	return Request{Operation: op, ClusterID: r.cfg.ClusterID, ConfigHash: r.state.ConfigHash, NodeID: r.cfg.NodeID, Term: r.state.Term}
 }
 func (r *Node) responseLocked() Response {
+	resp, _ := r.responseWithCommitTermLocked()
+	return resp
+}
+func (r *Node) responseWithCommitTermLocked() (Response, bool) {
 	resp := Response{NodeID: r.cfg.NodeID, ConfigHash: r.state.ConfigHash, Term: r.state.Term, Role: r.role, LeaderID: r.leader, Commit: r.state.Commit, VotingReady: r.state.VotingReady}
+	commitTermOK := true
 	if r.state.Commit > 0 {
 		if term, err := r.termAtLocked(r.state.Commit); err == nil {
 			resp.CommitTerm = term
+		} else {
+			commitTermOK = false
 		}
 	}
-	return resp
+	return resp, commitTermOK
 }
 func (r *Node) stepDownLocked(term uint64) error {
 	r.pending = nil
@@ -139,7 +146,7 @@ func (r *Node) Handle(ctx context.Context, from string, q Request) (Response, er
 	r.activity++
 	r.resetElectionLocked()
 	r.signalLocked()
-	resp := r.responseLocked()
+	resp, commitTermOK := r.responseWithCommitTermLocked()
 	resp.ReadID = q.ReadID
 	if r.snapshot.LastIncludedIndex > 0 && q.PrevLogIndex < r.snapshot.LastIncludedIndex {
 		resp.ConflictIndex = r.snapshot.LastIncludedIndex + 1
@@ -150,10 +157,14 @@ func (r *Node) Handle(ctx context.Context, from string, q Request) (Response, er
 		return resp, nil
 	}
 	if q.PrevLogIndex > 0 {
-		term, err := r.termAtLocked(q.PrevLogIndex)
-		if err != nil {
-			r.failLocked(err)
-			return resp, err
+		term := resp.CommitTerm
+		if q.PrevLogIndex != r.state.Commit || !commitTermOK {
+			var err error
+			term, err = r.termAtLocked(q.PrevLogIndex)
+			if err != nil {
+				r.failLocked(err)
+				return resp, err
+			}
 		}
 		if term != q.PrevLogTerm {
 			resp.ConflictIndex = q.PrevLogIndex
