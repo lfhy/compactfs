@@ -515,3 +515,4 @@ create 使用 `Namespace.CreateSizedAdmitted`：在 name/`topologyMu` 门禁内�
 2026-11-27 follower Handle append：当 previous index 正好是 committed index 时复用入口 term lookup；索引不同或 lookup 出错仍执行独立 `termAtLocked`。
 2026-11-27 HashiCorp 启动流：`configuredConsensusEngine` → `HashicorpConfig.validate` → `ValidateOptions`（纯校验）→ `ensureConsensusEngineOwnership`；只有地址/member/TLS/raft timer 合法才允许发布 Authority engine marker，之后 `StartHashiCorpRaft` 才打开 store/transport。
 2026-11-27 follower replication：leader 在持有 Raft mutex 时确定 next→durableLast，单次 bbolt View 读取连续 durable entries，再按原 byte/entry 上限拼 Append；durable tail 后的 pending group 仍独立完整发送。
+2026-11-27 weighted netns gate 流程：server init → 三 Meta/三 Data product 进程 → down 一个 follower 后多数派文件提交 → down 两个 follower 后 mutation 拒绝 → 恢复选主 → SIGKILL 旧 leader → replacement 提交 → 旧节点重启并追赶。网络隔离为同宿主 bridge/veth。
