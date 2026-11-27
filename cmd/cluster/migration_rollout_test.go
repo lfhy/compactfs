@@ -366,6 +366,43 @@ func TestMigrationRolloutRejectsConflictingHashiCorpTargetManifest(t *testing.T)
 	}
 }
 
+func TestMigrationRolloutRejectsTamperedHashiCorpManifestDuringRollback(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorityManifest, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthorityDestinationDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tampered, err := clusterauthority.NewHashiCorpTargetManifest(authorityManifest, target.ClusterID,
+		"tampered-group", target.Generation, target.Epoch, target.Members, time.Date(2026, 11, 25, 9, 10, 16, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := clusterauthority.PublishHashiCorpTargetManifest(
+		clusterauthority.HashiCorpTargetManifestPath(cfg.AuthorityDestinationDirectory), tampered); err != nil {
+		t.Fatal(err)
+	}
+	state := migrationRolloutState{
+		AuthorityMigrationID:  authorityManifest.MigrationID,
+		HashiCorpTargetID:     target.MigrationID,
+		HashiCorpTargetDigest: target.TargetDigest,
+		Destination:           cfg.Destination,
+	}
+	if err := r.quarantineAuthorityDestination(state); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("tampered target manifest accepted during rollback: %v", err)
+	}
+	if _, err := os.Stat(cfg.AuthorityDestinationDirectory); err != nil {
+		t.Fatalf("rollback moved tampered destination after rejection: %v", err)
+	}
+}
+
 func TestHashiCorpRolloutPreflightRejectsChangedMemberState(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	directory := cfg.HashiCorpTargetStateDirectories["target-a"]

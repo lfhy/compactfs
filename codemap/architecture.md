@@ -12,6 +12,12 @@
 
 2026-11-27 显式 HashiCorp 共识配置在 cluster.Validate 先做静态 voter 门禁：成员 ID/pin 集合精确匹配、Weight 全正且相等、Priority 正且有界、本节点 Advertise 必须命中 HashiCorp static address；Raft address 与 HTTP endpoint 保持不同协议字段。该 gate 只防止无效拓扑在 marker/open 前启动，不改变默认 weighted、迁移或 wire/卷格式。见[配置门禁](../docs/hashicorp-consensus-membership-gate-20261127.md)。
 
+2026-11-28 Rollback/quarantine validates an existing
+`hashicorp-target.json` against the Authority migration and durable rollout
+target ID/digest before accepting the directory as evidence. Missing files are
+allowed only for pre-publication compatibility; this does not add WAL/native
+conversion or physical failure qualification.
+
 2026-11-28 HashiCorp rollout identity path: the external target manifest is
 revalidated against the prepared Authority cut and atomically published as
 `<authority-destination>/hashicorp-target.json` immediately before the start

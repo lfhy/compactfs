@@ -1,3 +1,8 @@
+2026-11-28 target manifest rollback integrity check 已完成定向验证；下一步继续
+离线 HashiCorp 多成员 durable state/WAL executor 的真实边界和 rollback
+rehearsal。manifest 缺失仍兼容旧 pre-publication rollback；不要以此冒充
+WAL conversion、跨机或掉电资格。
+
 2026-11-28 target manifest materialization 已完成实现与定向验证；下一步继续
 离线 HashiCorp 多成员 durable state/WAL executor 的真实边界和 rollback
 rehearsal。现有 transfer 只复制已 materialized state，2+ 成员无 durable

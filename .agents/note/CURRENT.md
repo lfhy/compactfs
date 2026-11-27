@@ -1,3 +1,10 @@
+2026-11-28 HashiCorp rollback now validates any existing destination or
+quarantine `hashicorp-target.json` against the Authority migration and durable
+rollout target ID/digest before accepting rollback evidence. Missing files
+remain compatible with pre-publication rollback; this is local evidence
+hardening only and does not add WAL/native conversion or cross-host/power-loss
+proof. See `docs/hashicorp-target-manifest-materialization-20261128.md`.
+
 2026-11-28 HashiCorp rollout identity materialization is now wired: phase
 `starting` validates the external target manifest against the prepared
 Authority migration and publishes canonical no-replace

@@ -1,3 +1,8 @@
+2026-11-28 rollback 现对存在的 HashiCorp target manifest 做 Authority 绑定和
+durable target ID/digest 校验，篡改/错配 fail closed；旧的 publication 前
+rollback 若没有 reserved file 仍兼容。剩余多成员 WAL/native conversion、
+operator drain/fence、跨物理机和掉电阻塞不变。
+
 2026-11-28 HashiCorp target manifest external-path gap 已修复：rollout 在
 `start` 前将已校验 manifest 原子 no-replace 发布到目标 Authority 固定路径，
 因此 `AuthorityConfigChecked` 的精确 per-member `PeerNodeID` 在真实目标目录

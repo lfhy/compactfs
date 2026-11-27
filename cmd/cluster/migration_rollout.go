@@ -617,7 +617,38 @@ func (r *MigrationRollout) validateQuarantinedAuthority(state migrationRolloutSt
 	if manifest.MigrationID != state.AuthorityMigrationID || manifest.Destination != state.Destination {
 		return empty, fmt.Errorf("%w: quarantined Authority identity differs", ErrMigrationRolloutState)
 	}
+	if err := r.validateHashiCorpTargetManifestAt(r.cfg.AuthorityQuarantineDirectory, manifest, state); err != nil {
+		return empty, err
+	}
 	return manifest, nil
+}
+
+// validateHashiCorpTargetManifestAt binds an already materialized target
+// manifest to the Authority migration and durable rollout identity. A missing
+// reserved file remains compatible with rollbacks that happened before the
+// manifest publication phase; when the file exists, accepting a changed or
+// malformed identity would quarantine evidence that cannot be resumed safely.
+func (r *MigrationRollout) validateHashiCorpTargetManifestAt(directory string, authorityManifest clusterauthority.AuthorityMigrationManifest, state migrationRolloutState) error {
+	if r.cfg.Destination.Engine != clusterauthority.EngineHashiCorpRaft {
+		return nil
+	}
+	path := clusterauthority.HashiCorpTargetManifestPath(directory)
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(path)
+	if err != nil {
+		return fmt.Errorf("%w: validate HashiCorp target manifest at %s: %v", ErrMigrationRolloutState, directory, err)
+	}
+	if err := clusterauthority.ValidateHashiCorpTargetManifestForAuthority(target, authorityManifest); err != nil {
+		return fmt.Errorf("%w: HashiCorp target manifest at %s is not bound to Authority: %v", ErrMigrationRolloutState, directory, err)
+	}
+	if state.HashiCorpTargetID != "" && (target.MigrationID != state.HashiCorpTargetID || target.TargetDigest != state.HashiCorpTargetDigest) {
+		return fmt.Errorf("%w: HashiCorp target manifest at %s differs from rollout identity", ErrMigrationRolloutState, directory)
+	}
+	return nil
 }
 
 func (r *MigrationRollout) validateBundle() (MigrationBundle, error) {
@@ -1032,6 +1063,9 @@ func (r *MigrationRollout) quarantineAuthorityDestination(state migrationRollout
 	}
 	if manifest.MigrationID != state.AuthorityMigrationID {
 		return fmt.Errorf("%w: Authority destination migration id differs", ErrMigrationRollout)
+	}
+	if err := r.validateHashiCorpTargetManifestAt(r.cfg.AuthorityDestinationDirectory, manifest, state); err != nil {
+		return err
 	}
 	manifest, err = clusterauthority.RollbackAuthorityMigration(r.cfg.AuthorityDestinationDirectory, r.cfg.AuthorityQuarantineDirectory)
 	if err != nil {

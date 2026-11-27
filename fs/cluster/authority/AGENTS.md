@@ -2,6 +2,13 @@
 
 2026-11-27 `Authority.Close` 先取得既有 gate、标记 closed，再停止 weighted/HashiCorp runtime 并关闭 bbolt；修复 Start 在 Node.Open→runtime publish 窗口与 Close 交错导致 DB 已关但 Raft 仍活的竞态。测试放大该窗口并检查 Node Closed；不新增锁、线/卷格式或确认边界。见[Close/Start gate ordering](../../../docs/authority-close-start-gate-20261127.md)。
 
+2026-11-28 Rollback now fail-closes when an existing quarantined
+`hashicorp-target.json` is malformed, not bound to the Authority migration, or
+differs from the durable rollout target ID/digest. Missing files remain
+compatible with pre-publication rollback. This checks local evidence only and
+does not add WAL/native conversion, operator fencing, cross-host or power-loss
+proof. See [`docs/hashicorp-target-manifest-materialization-20261128.md`](../../../docs/hashicorp-target-manifest-materialization-20261128.md).
+
 2026-11-28 `MigrationRollout` now publishes the validated HashiCorp target
 manifest into the prepared Authority destination before start, so the
 versioned per-member `PeerNodeID` selected by command assembly is present at

@@ -11,6 +11,12 @@
 
 # cmd/cluster：共享集群进程组装
 
+2026-11-28 HashiCorp rollback validates any existing destination/quarantine
+target manifest against the Authority migration and durable rollout target
+identity before accepting quarantine evidence; missing files remain compatible
+with pre-publication rollback. This is local tamper detection only and does
+not implement WAL/native conversion or cross-host/power-loss proof.
+
 2026-11-28 `MigrationRollout` now atomically publishes the validated external
 HashiCorp target manifest into the prepared Authority destination before the
 start command. This makes `AuthorityConfigChecked`'s exact per-member

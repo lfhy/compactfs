@@ -1109,6 +1109,13 @@ Coordinator-owned `CPFS_MIGRATION_*` values are now de-duplicated against inheri
 2026-11-28 [Current weighted Meta product netns gate at `43d8d3b`](meta-weighted-netns-current-43d8d3b.md) pure Go/race 23.269/30.509s 通过，disk4 隔离目录清理为空；范围仍限同宿主 Linux，不覆盖跨机、掉电或正式性能。
 2026-11-28 [Eventual snapshot lost-commit regression stability](eventual-snapshot-commit-test-stability-20261128.md) makes the ACK-loss test wait for durable install before the intentional timeout; receipt, sequence, cursor, and cleanup assertions remain strict, with no distributed or power-loss qualification.
 2026-11-28 [PostCommit proof status snapshot reuse](postcommit-proof-status-snapshot-20261128.md) removes one duplicate weighted Raft status lock read during proof mint/consume; complete cut, fallback quorum, native Apply/Sync and fencing semantics remain unchanged, with no end-to-end performance qualification.
+2026-11-28 HashiCorp rollback now rejects an existing malformed, unbound, or
+state-mismatched target manifest in the destination/quarantine path while
+retaining compatibility for rollbacks before publication. This remains local
+evidence validation; WAL/native conversion, operator drain/fence, cross-host
+and power-loss evidence remain open. See
+[`hashicorp-target-manifest-materialization-20261128.md`](hashicorp-target-manifest-materialization-20261128.md).
+
 2026-11-28 HashiCorp rollout now materializes the validated target manifest at
 the prepared Authority destination before start, closing the external-path to
 runtime `PeerNodeID` binding gap. Canonical no-replace publication and

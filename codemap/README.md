@@ -1,3 +1,10 @@
+2026-11-28 Rollback accepts a HashiCorp Authority quarantine only after
+validating any existing reserved target manifest against the Authority
+migration and durable rollout target identity; a missing file remains
+compatible with pre-publication rollback. This is local evidence binding, not
+WAL/native conversion or cross-host/power-loss proof. See
+[`docs/hashicorp-target-manifest-materialization-20261128.md`](../docs/hashicorp-target-manifest-materialization-20261128.md).
+
 2026-11-28 HashiCorp migration rollout now publishes the validated target
 manifest into the prepared Authority destination before start, binding the
 versioned per-member `PeerNodeID` used by command assembly to the directory
