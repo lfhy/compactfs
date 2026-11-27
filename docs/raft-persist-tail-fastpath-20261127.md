@@ -25,3 +25,13 @@ RF3 Data、Auth、Gateway 的 loopback smoke 返回 0，12/12 个 20 秒 pprof �
 SHA-256 为 `840515d0195b172f7c32d34fd69a3bca50735ffc2532b761ff3bc5fb481ec3ac`，report
 SHA-256 为 `42e7338bc1a73d9c52d270a4822e64d7adc3bd6f2dfbed536fef976630f7ea6a`。
 这仍是同宿主诊断，采样会扰动延迟，不能证明跨物理机、掉电或正式吞吐提升。
+
+随后 `1b296bf` 把尾项校验移入同一 Update，并重新绑定 smoke/pprof：证据位于
+`/srv/compactfs-xfs/disk4/cpfs-profile-1b296bf-evidence`，source commit
+`1b296bf78b9150c13b2defee58fd5f0abb49ef64`，纯 Go binary SHA-256 为
+`b24e50fec465d944909a5d5500d3517362726815c76bd8c7c5fe331c940bfbd2`。benchmark 返回
+0，12/12 个 20 秒 profile 完整；summary SHA-256 为
+`045bec40ecc053636ae7bb436a8e0d2b92799562b5aa3aa0c88d51f75f1f5ccb`，report SHA-256
+为 `1ff6040ddd07b862769cf06200329545fb956a4c1d228a164028ac41f8005305`。与前一份
+profile 的采样结果只能说明当前热点仍含同步 bbolt/调度成本，不能从两次不同 smoke
+运行推导吞吐百分比。

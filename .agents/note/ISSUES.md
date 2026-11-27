@@ -584,3 +584,5 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-27 Raft 尾项重复读已按连续 suffix 优化，hard-state/非连续尾项校验移入同一 Update 且坏数据回滚 fail-closed；当前没有端到端吞吐 A/B，正式 old/current、默认 HashiCorp production switch、native/WAL migration、跨机/掉电与在线 RAID/EC 故障写入继续 OPEN。
 
 2026-11-27 `ca6a5ea` smoke/pprof 仅完成当前 HEAD 绑定和运行健康检查；采样扰动与 loopback 范围保留，正式性能、跨机、掉电和生产切换仍 OPEN。
+
+2026-11-27 `1b296bf` smoke/pprof 及 HashiCorp netns normal/race 已重绑；这只关闭本次源码变更的回归范围，正式性能、跨机、掉电、native/WAL migration 和生产切换仍 OPEN。

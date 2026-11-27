@@ -616,3 +616,5 @@ stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为
 2026-11-27 尾项快路径（含同 Update 尾项校验）后先完成全量 root/vet/build 与当前 HEAD 小 smoke；若做性能结论，必须重跑同数据/同步边界的独立 A/B，不能把 pprof 诊断或单包耗时当吞吐资格。HashiCorp 默认切换、WAL/native migration、operator fence、跨机/掉电和在线 RAID 仍优先未闭合。
 
 2026-11-27 当前 smoke 已绑定 `ca6a5ea`；下一次性能判断仍需未采样、同矩阵、同同步边界的 A/B，不能用 12 个 pprof sample 或 smoke wall time 凑成正式收益。HashiCorp 默认切换与 native/WAL migration 继续优先。
+
+2026-11-27 `1b296bf` 已重绑 smoke 与 Auth/Meta netns normal/race；pprof 仍只作当前热点诊断，正式 old/current、默认 HashiCorp 切换、native/WAL migration、operator fence、跨机/掉电和在线 RAID 仍 OPEN。
