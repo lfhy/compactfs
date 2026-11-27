@@ -1,3 +1,5 @@
+2026-11-27 clean `5264885` weighted/HashiCorp Meta/Auth product netns normal/race 已重绑通过：weighted 26.857/36.046s，HashiCorp Meta 19.748/28.684s，Auth 5.204/7.895s；纯 Go/race ELF SHA 与 disk4 work roots 见当前报告。证据仅同宿主 Linux veth/netns，不覆盖跨物理机、掉电或默认 engine switch。见 [`docs/meta-auth-hashicorp-netns-current-5264885.md`](../docs/meta-auth-hashicorp-netns-current-5264885.md) 与 [`docs/meta-weighted-netns-current-5264885.md`](../docs/meta-weighted-netns-current-5264885.md)。
+
 2026-11-27 HashiCorp adapter snapshot path guard 已提交：`utils/hashicorpraft.Node.Start` 在 `raft.db`/snapshot store 之前逐级 `Lstat` `snapshots` 路径并拒绝 final/ancestor symlink；不改变 identity、bootstrap、FSM、quorum 或快照格式。见 [`docs/hashicorp-raft-snapshot-path-guard-20261127.md`](../docs/hashicorp-raft-snapshot-path-guard-20261127.md)。
 
 2026-11-27 Authority lifecycle guard 已提交：`Authority.Close` 先持有既有 gate 并发布 closed，再停止 consensus runtime/关闭 bbolt，消除 Start 的 Node.Open→runtime publish 窗口；没有新增公开接口或锁语义。见 [`docs/authority-close-start-gate-20261127.md`](../docs/authority-close-start-gate-20261127.md)。

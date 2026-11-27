@@ -1,3 +1,5 @@
+2026-11-27 clean `5264885` product netns gates 已重绑：weighted Meta normal/race 26.857/36.046s；HashiCorp Meta 19.748/28.684s、Auth 5.204/7.895s；纯 Go/race ELF SHA 及 disk4 路径已记录，`ip netns list` 清空。仅同宿主 Linux veth 证据，不覆盖跨机/掉电/default engine/native-WAL。
+
 2026-11-27 `utils/hashicorpraft.Node.Start` snapshot path guard 已实现：在打开 `raft.db` 前拒绝 `snapshots` final/ancestor symlink，新增外部目录不创建负控；hashicorpraft normal/race、root full test（并行与 `-p 1` 重跑）、vet、纯 Go build 已通过，待独立提交。性能/确认边界不变。
 
 2026-11-27 Authority Close/Start gate ordering 已修复：Close 先持有既有 gate、标记 closed，再停止 consensus runtime/关闭 bbolt；测试 hook 确定性复现 Node.Open→publish 窗口并确认 Close 后 Node.State=Closed。authority race、root full test、vet、纯 Go build 已通过，待独立提交。

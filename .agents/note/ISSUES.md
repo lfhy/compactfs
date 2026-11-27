@@ -1,3 +1,5 @@
+2026-11-27 `5264885` product netns gates 全部 normal/race 通过并绑定 disk4 ELF；证据仍仅同宿主 Linux veth，多物理机网络、物理掉电、shared-block fencing、默认 HashiCorp engine、native/WAL migration 与在线 RAID/EC 继续 OPEN。
+
 2026-11-27 HashiCorp adapter `Node.Start` 现拒绝 snapshots final/ancestor symlink，避免 snapshot store 跟随 redirect 写外部树；该步只关闭本机路径风险，默认 engine、native/WAL migration、operator fence、跨机、掉电与在线 RAID/EC 仍 OPEN。
 
 2026-11-27 Authority.Close 现在先取 gate 并标记 closed 后才 stop runtime，关闭 Start 发布窗口的 DB-close/Raft-live 竞态；不改变确认边界。默认 HashiCorp engine、native/WAL migration、完整 operator fence、跨物理机、掉电与在线 RAID/EC 仍 OPEN。

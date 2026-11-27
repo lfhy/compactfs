@@ -1,3 +1,5 @@
+2026-11-27 [Current netns gates at `5264885`](meta-auth-hashicorp-netns-current-5264885.md)重绑 HashiCorp Meta/Auth normal/race（19.748/28.684s、5.204/7.895s）与 weighted Meta（26.857/36.046s），产品 ELF SHA 已记录；仅同宿主 disk4 veth/netns，不替代跨机、掉电或默认 engine 切换。
+
 2026-11-27 [HashiCorp Raft snapshot path guard](hashicorp-raft-snapshot-path-guard-20261127.md)在 adapter `Node.Start` 打开 store 前拒绝 snapshots final/ancestor symlink，防止 snapshot store 外泄；不改变 identity、FSM、quorum、fsync 或格式边界。
 
 2026-11-27 [Authority Close/Start gate ordering](authority-close-start-gate-20261127.md)让 Close 在停止 runtime 前取得既有 Authority gate 并标记 closed，消除 Start 发布窗口的 DB-close/Raft-live 竞态；不新增锁或改变确认边界。

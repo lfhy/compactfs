@@ -1,3 +1,5 @@
+2026-11-27 `5264885` weighted/HashiCorp product netns normal/race 已重绑并待提交为 docs-only evidence；之后回到当前 HEAD 细粒度性能 profile 与受限 group commit 评估，保留 Sync/quorum/RF3 确认边界。
+
 2026-11-27 snapshot path guard 的 hashicorpraft normal/race、root full/vet/pure build 已通过并待提交；随后回到真实性能 profile/受限 group commit 评估，不删 Sync/quorum、不把局部证据写成提速资格。
 
 2026-11-27 Close/Start gate ordering 的 authority race、root full/vet/pure build 已通过并待提交；之后独立处理 `utils/hashicorpraft.Node.Start` snapshots final/ancestor symlink guard。性能主瓶颈仍是每小写双 Authority durable transaction，不能删 Sync/quorum。
