@@ -1026,3 +1026,5 @@ Coordinator-owned `CPFS_MIGRATION_*` values are now de-duplicated against inheri
 2026-11-27 新增 opt-in `TestMetaWeightedNetworkIsolationNetNS`：使用 product weighted-raft 三 Meta/三 Data 与 owned veth/netns，验证单 follower 隔离时多数派写入、双 follower 隔离时拒写、旧 leader SIGKILL、替代 leader 写入及旧节点重启追赶。证据只限同宿主 Linux，工作目录必须在 disk4。
 
 2026-11-27 current HEAD `16ca70f` HashiCorp Meta/Auth netns normal evidence is bound in [current netns evidence](meta-auth-hashicorp-netns-current-16ca70f.md): Meta 15.66s, Auth 6.60s, same-host disk4 only.
+
+2026-11-27 weighted netns 同宿主 race product 证据：`CGO_ENABLED=1 GOWORK=off go build -race` binary SHA `a720923fa7c9e8734b65868cb83155a4628a43b25c461651839c8b2af8fc3c3c`，`go test -race ./cmd/server -run '^TestMetaWeightedNetworkIsolationNetNS$'` PASS 37.51s；仍不外推跨机/掉电。

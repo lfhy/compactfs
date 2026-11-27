@@ -592,3 +592,4 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-27 leader replication durable range 的读事务合并已加回归；正式性能 A/B、HashiCorp 默认切换、native/WAL migration、operator fence、跨机/掉电和在线 RAID 仍 OPEN。
 2026-11-27 weighted Meta netns 多数派/丢失/替代/追赶 gate 已加入并通过同宿主 normal；跨物理机、物理掉电、HashiCorp 默认切换、native/WAL migration、operator fence 与在线 RAID 仍 OPEN。
 2026-11-27 `16ca70f` HashiCorp Meta/Auth netns normal 已绑定当前 binary；race product、跨物理机网络、掉电、默认 engine switch、native/WAL migration 和在线 RAID 仍 OPEN。
+2026-11-27 weighted netns 已有 normal 与 race product（CGO=1）同宿主证据；HashiCorp race product、跨物理机/掉电、默认 engine switch/native WAL migration 仍 OPEN。

@@ -890,3 +890,4 @@ inode replacement 回归通过。identity JSON/WAL 语义不变，仍不构成�
 2026-11-27 replication batch durable range 已从逐 entry bbolt View 改为单 View 读取/校验，保留 entry cache、checksum、MaxBatchBytes/Entries、pending group 与首项超大语义；Raft normal/race 通过，未宣称端到端吞吐收益。见 `docs/raft-replication-range-read-20261127.md`。
 2026-11-27 `TestMetaWeightedNetworkIsolationNetNS` 真实通过 27.72s：三 Meta/三 Data product weighted-raft，single follower veth 隔离仍多数派写入，双 follower 隔离拒写，旧 leader SIGKILL 后 replacement 写入，旧节点重启追赶。仅同宿主 netns/veth，不是跨机/掉电证据。见 `cmd/server/meta_weighted_network_netns_linux_test.go`。
 2026-11-27 当前 `16ca70f` 重建纯 Go binary 后，HashiCorp Meta/Auth product netns normal 分别 15.66s/6.60s PASS；证据见 `docs/meta-auth-hashicorp-netns-current-16ca70f.md`。仍非 race product、跨物理机、掉电或默认 engine 切换资格。
+2026-11-27 weighted netns race product 也通过：CGO=1 race binary `a720923fa7c9e8734b65868cb83155a4628a43b25c461651839c8b2af8fc3c3c`，`TestMetaWeightedNetworkIsolationNetNS` 37.51s PASS；证据仍只限同宿主。
