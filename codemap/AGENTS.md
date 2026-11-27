@@ -111,3 +111,4 @@
 2026-11-28 cmd/cluster/migration_rollout.go 的 durable state/evidence/HashiCorp rollback inventory 现在逐级拒绝 final/ancestor symlink，并在 coordinator 状态锁、state/evidence 读写前复核；地图只记录本机路径 hardening，不升级跨机、掉电或生产切换证据。详见 docs/migration-rollout-path-guards-20261128.md。
 2026-11-28 server target-state map loader now rejects final/ancestor symlinks before stable-FD decoding; map format and transfer semantics remain unchanged, and this entry records only local CLI path hardening.
 2026-11-28 process command map now records resolved existing executable identity checks for shell/no-op aliases; this is local command-input hardening only and leaves lifecycle/cross-host/power-loss qualification open.
+2026-11-28 MigrationRollout source-transfer intent is now recorded as a symmetric durable-config binding; resume cannot drop source inputs and bypass target materialization. This remains local rollout correctness, not cross-host or power-loss evidence.

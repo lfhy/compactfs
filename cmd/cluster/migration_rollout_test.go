@@ -1105,6 +1105,32 @@ func TestMigrationRolloutRejectsChangedHashiCorpSourceInventoryOnResume(t *testi
 	}
 }
 
+func TestMigrationRolloutRejectsRemovedHashiCorpSourceTransferOnResume(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	cfg.HashiCorpTargetSourceInventoryPath = cfg.HashiCorpTargetInventoryPath
+	cfg.HashiCorpTargetSourceStateDirectories = cfg.HashiCorpTargetStateDirectories
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || state.HashiCorpSourceDigest == "" {
+		t.Fatalf("source transfer intent was not persisted: exists=%t state=%+v err=%v", exists, state, err)
+	}
+	cfg.HashiCorpTargetSourceInventoryPath = ""
+	cfg.HashiCorpTargetSourceStateDirectories = nil
+	resumed, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resumed.Step(t.Context()); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("removed source transfer was accepted on resume: %v", err)
+	}
+}
+
 func TestMigrationRolloutRollbackBeforeServingOnly(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	r, err := NewMigrationRollout(cfg)

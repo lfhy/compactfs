@@ -823,8 +823,12 @@ func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) erro
 		(state.HashiCorpTargetID == "" || state.HashiCorpTargetDigest == "") {
 		return fmt.Errorf("%w: state lacks HashiCorp target identity", ErrMigrationRolloutState)
 	}
-	if r.hashiCorpTargetTransferConfigured() && state.HashiCorpSourceDigest == "" {
+	transferConfigured := r.hashiCorpTargetTransferConfigured()
+	if transferConfigured && state.HashiCorpSourceDigest == "" {
 		return fmt.Errorf("%w: state lacks HashiCorp source inventory digest", ErrMigrationRolloutState)
+	}
+	if !transferConfigured && state.HashiCorpSourceDigest != "" {
+		return fmt.Errorf("%w: rollout config omits HashiCorp source transfer bound by state", ErrMigrationRolloutState)
 	}
 	return nil
 }

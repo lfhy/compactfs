@@ -590,3 +590,4 @@ External rollout argv now get a filtered inherited environment plus one current 
 2026-11-28 Authority entry-hash microbenchmark fixture explicitly raises only its test `MaxEntryBytes` to the supported 64 MiB ceiling, keeping production default 8 MiB and all journal/quorum/Apply/Sync boundaries unchanged.
 2026-11-28 当前 weighted/HashiCorp product netns gates 已绑定 `b461404`：同宿主 Linux veth/多进程多数派、少数派拒写、替代选主和追赶通过；跨物理机、掉电、默认 HashiCorp switch 与 native/WAL migration 仍未证明。
 2026-11-28 外部 operator command parser 在 basename denylist 前解析现有 executable symlink，阻止 `/tmp/link -> /bin/sh` 绕过 shell/no-op 策略；执行时替换竞态与跨机/掉电边界仍不被声称已解决。
+2026-11-28 MigrationRollout durable state/config identity includes symmetric HashiCorp source-transfer intent binding; this is a local state-machine guard and does not convert native/WAL state or provide cross-host/power-loss proof。
