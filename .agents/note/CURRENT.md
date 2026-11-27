@@ -1,3 +1,5 @@
+2026-11-27 direct.prepare 读证明候选已完成真实门禁/产品/固定三对筛选：候选 NOT_ADOPTED。c1 各侧中位 +1.067184%，c8 +0.138715%，仅1/3 c8 配对正向；4800 measured writes 0 fail、156完整抽样读、首次审计1562 checks/942 refs/0 issues；36DB只读核账无E2E proof命中或整轮Tx减少证明。主树仍26ecde0/1384/e5a，候选留disk4。见[筛选](../../docs/direct-prepare-read-proof-screen-20261127.md)。
+
 2026-11-27 验收措辞澄清：709218d历史百万级与dcdfbae历史旧/新PASS保持各自原范围；OPEN仅指尚未绑定当前HEAD的复验及原未闭合项，不撤销历史证据，不为本次短screen重授资格。 见[范围澄清](../../docs/writerlease-acquire-cohort-screen-20261127.md)。
 
 2026-11-27 A候选NOT_ADOPTED：1392/233a、6prod+5new/663旧test0改完整QA及weighted+Hashi普通/实际race全过；3pairs4800写0fail/156完整sample读/首审1562checks942refs0issues。c1−0.579312%、c8+0.518242%<5%；36DB appTx8399/seq1..4999，Raftseq1..5000/最低Tx5007两侧相同，无实测cohort或整轮Tx减少。主树Go仍1384/e5a，候选从未合入。 见[筛选](../../docs/writerlease-acquire-cohort-screen-20261127.md)。

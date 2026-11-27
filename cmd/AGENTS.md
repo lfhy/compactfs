@@ -1,3 +1,5 @@
+2026-11-27 direct.prepare 同 RPC 读证明候选筛选未采纳：主树保持原 fresh Gate/fresh RF3 与1384/e5a，私有候选仅留disk4；局部轮数变化不作吞吐、事务或生产API结论。见报告 `docs/direct-prepare-read-proof-screen-20261127.md`。
+
 2026-11-27 server eventual replica-only 的可选私有listener factory只替换原监听点，nil原路；fixture先bind父socket再分配Home，逐Run拥有duplicate，先stop/join再关native与父socket。没有CLI/存储选项/分布式协议变更。 见[端口所有权修复](../docs/metadata-replica-listener-ownership-20261127.md)。
 
 2026-11-26 server 的 Data/Compute 注册循环将整轮失败退避限制为 min(heartbeat,1s)，默认行为保持；合法 ACK、node generation 与 lease 过期拒绝不变，文件写不隐式重试。见 [短租约回归](../docs/node-registration-backoff-20261126.md)。

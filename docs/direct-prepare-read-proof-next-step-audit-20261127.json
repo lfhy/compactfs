@@ -1,0 +1,523 @@
+{
+  "format": "compactfs-next-step-source-audit-v1",
+  "created_at_utc": "2026-11-27T04:12:35.049542+00:00",
+  "status": "SOURCE_AUDIT_COMPLETE_WITH_CONDITIONAL_TRANSPORT_COMPOSITION_FEASIBILITY",
+  "main_revision": "26ecde08483c13ded72c4b0911e4425ae3eebfc6",
+  "operation_counts": {
+    "Go": 0,
+    "build": 0,
+    "tests": 0,
+    "SDK": 0,
+    "products": 0,
+    "benchmarks": 0,
+    "DB_opens_or_parses": 0,
+    "proc_scans": 0,
+    "source_documentation_sample_mutations": 0
+  },
+  "write_scope": [
+    "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/next-step-source-audit-v1.md",
+    "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/next-step-source-audit-v1.json"
+  ],
+  "historical_evidence_scope": {
+    "A": {
+      "source": "published report only; no DB reparse",
+      "application_Dbs": 18,
+      "Raft_Dbs": 18,
+      "v1_events": {
+        "v1.acquire": 800,
+        "v1.fence": 1,
+        "v1.release": 800
+      },
+      "application_TxID": 8399,
+      "minimum_Raft_TxID_each_case_base_candidate": 5007,
+      "no_group_marker": true,
+      "conclusion": "No observed whole-case transaction reduction or acquired-cohort>1 proof. The event shape cannot recover collector sizes or establish all singleton calls."
+    },
+    "C": {
+      "source": "published report only; no DB reparse",
+      "application_Dbs": 18,
+      "v1_release_per_replica": 800,
+      "v2_revoke_per_replica": 0,
+      "conclusion": "Each recorded release payload had one matched target. It does not establish collector input length: stale/duplicate/expired work can be excluded."
+    }
+  },
+  "fixed_producer_and_SDK_equality": [
+    {
+      "relative_path": "scripts/benchmark-multiwriter.py",
+      "identical_main_A_C": true,
+      "sha256": "2130215d34a1a9be85f36530f5881ba2034190284313e36c7e230e32ea6c1221"
+    },
+    {
+      "relative_path": "scripts/benchmark-multiwriter-client.go",
+      "identical_main_A_C": true,
+      "sha256": "3fc6f11524f2591aec35f53b152d36d6bff647e1465446336e017e6fd17297b7"
+    },
+    {
+      "relative_path": "fs/cluster/files/direct_client.go",
+      "identical_main_A_C": true,
+      "sha256": "79f83374986d2ed2af7f9e950ae9206ca822480ed94574ee6c5c285c14d313a0"
+    },
+    {
+      "relative_path": "fs/cluster/files/direct_publish_commit.go",
+      "identical_main_A_C": true,
+      "sha256": "e1c0b5f3e848cf3312c1fdd9b6cf0d38e9d3d32896456c770da5ef8a86e29477"
+    }
+  ],
+  "source_facts": [
+    "One process/client per producer worker; each worker serially completes CreateData -> WriteAt -> Sync(true) -> Close before its next operation. c8 is eight independent workers, not eight calls serialized by one client mutex.",
+    "A 256-byte fixed/raw single window issues one direct.begin per operation. A valid batch still writes one original v1 acquire per request, so 800 acquire events are compatible with either scalar or grouped Raft proposals.",
+    "Before A acquireQueue enqueue: original fresh generation Gate, shared Authority semaphore, state lock checks, pending/cleanup budget, real ExternalSnapshot drain, then owner revalidation. These waits are upstream of the collector.",
+    "A worker takes its first item immediately and nonblocking-drains only existing queued items inside real TransactWALOnlyBatch prepare after a.acquire. No wait for future Acquire; each queued owner joins its reply.",
+    "Successful publish_commit holds the legacy state/file locks through Store.Publish and native commit; only then dropLease enqueues cleanup. Other requests may wait at state checks or fresh Gate rather than cleanupQueue.",
+    "C first item fixes the original deadline; ReleaseBatchFunc enters real Transact gate before draining existing queue/carry, scans at most64, filters expired/earlier deadlines, then matches/deduplicates exact tokens. No linger or selected mutation replay.",
+    "The state lock is not held while A/C workers wait for Authority. Neither worker enforces a queue or collector maximum of one; independent files can enqueue more than one."
+  ],
+  "inferences_and_limits": [
+    "Serialized upstream admission/snapshot/publish stages and immediate worker service can reduce opportunities for backlog. This is a scheduling hypothesis consistent with source, not a measured cause of the screen result.",
+    "Per-worker synchronous sequencing bounds outstanding Acquire from that worker to one; it does not bound all c8 workers to one. Cleanup is asynchronous, so Close/Sync is not a proof that its durable release already completed.",
+    "C existing test demonstrates3 collected tokens with actual Authority admission but creates drops directly, bypassing the producer publication path. A existing RPC worker test demonstrates3 requests using a controlled batch surface, not the complete real Authority/native/RF3 path.",
+    "No source invariant or historical collector trace proves every real collector saw at mostone. Shared s.mu/Authority gates are concrete waiting positions, not new performance attribution."
+  ],
+  "next_small_step": {
+    "production_optimization_selected": false,
+    "reason": "No proven structural blocker forces singleton collection, and existing source/evidence does not justify another production change or repackaging the rejected cohort candidates.",
+    "concrete_test_only_point_if_cohort_revisited": "Fill the private full-path fixture gap: original authenticated Files SDK + original generation Gate + native snapshot + actual weighted Authority + real lease manager. Keep the producer/TTL/Sync/quorum/RF3/unknown-outcome semantics unchanged.",
+    "deterministic_phases": [
+      "Hold the actual Authority gate before RPC fresh admission: assert requests stay upstream of the worker and no collector runs. Negative control omitting the generation Gate must fail this assertion.",
+      "After two distinct real snapshots have completed, park their returns with per-instance fixture wrappers; hold actual Authority admission, let both owners enqueue, then release the gate. Assert drain of already queued tasks and each exact reply/permit; no timer or production linger waits for a future caller.",
+      "For A, assert one real grouped Raft durable proposal and unchanged per-entry application transactions; for C assert the matched multi-target payload. Moving collect outside the gate or switching to scalar proposals must fail exact assertions.",
+      "Cancel/close/fence during each controlled phase and require original deadline, no success plan after failure, exactly-owned late token cleanup and zero automatic replay of selected unknown mutation."
+    ],
+    "scope": "Future deterministic test-only decision aid in isolated candidate fixtures; no test or implementation written/executed in this audit, no benchmark rerun or adoption recommendation."
+  },
+  "references": [
+    {
+      "role": "producer",
+      "path": "/root/compactfs/scripts/benchmark-multiwriter.py",
+      "bytes": 156432,
+      "sha256": "2130215d34a1a9be85f36530f5881ba2034190284313e36c7e230e32ea6c1221",
+      "line_anchors": [
+        1283,
+        1309,
+        1318
+      ]
+    },
+    {
+      "role": "worker SDK sequence",
+      "path": "/root/compactfs/scripts/benchmark-multiwriter-client.go",
+      "bytes": 45169,
+      "sha256": "3fc6f11524f2591aec35f53b152d36d6bff647e1465446336e017e6fd17297b7",
+      "line_anchors": [
+        221,
+        610,
+        619,
+        623,
+        628,
+        630
+      ]
+    },
+    {
+      "role": "SDK direct window",
+      "path": "/root/compactfs/fs/cluster/files/direct_client.go",
+      "bytes": 22897,
+      "sha256": "79f83374986d2ed2af7f9e950ae9206ca822480ed94574ee6c5c285c14d313a0",
+      "line_anchors": [
+        128,
+        149,
+        162,
+        465,
+        473,
+        567,
+        589,
+        614,
+        618,
+        625,
+        636,
+        648
+      ]
+    },
+    {
+      "role": "SDK public operations",
+      "path": "/root/compactfs/fs/cluster/files/client.go",
+      "bytes": 19403,
+      "sha256": "74a386534c178ee20e31530467f3881800d18b0d7b3c3cf6b7976a91ea9d5ded",
+      "line_anchors": [
+        104,
+        110,
+        120,
+        125,
+        135,
+        145,
+        269,
+        295,
+        300,
+        346,
+        382,
+        451
+      ]
+    },
+    {
+      "role": "pre-Gate and legacy state lock",
+      "path": "/root/compactfs/fs/cluster/files/server.go",
+      "bytes": 38052,
+      "sha256": "d0882fd43f3680b519fda57aefbccea50a1df14cd4cae672edfc1a6bdc737a14",
+      "line_anchors": [
+        326,
+        494,
+        603,
+        607,
+        615,
+        680,
+        683,
+        718,
+        756
+      ]
+    },
+    {
+      "role": "generation fresh admission",
+      "path": "/root/compactfs/cmd/server/meta_service_generation.go",
+      "bytes": 2623,
+      "sha256": "93a384084cfcc30cf279d14138782d30c959b9bcd9bb800505584cb88626bda0",
+      "line_anchors": [
+        26,
+        40
+      ]
+    },
+    {
+      "role": "shared Authority gate",
+      "path": "/root/compactfs/fs/cluster/authority/authority.go",
+      "bytes": 25509,
+      "sha256": "767d870a62bdf6e68cf3567238a0c209e15c812b9130272570656240cccc68b8",
+      "line_anchors": [
+        208,
+        227
+      ]
+    },
+    {
+      "role": "weighted fresh view and proposal",
+      "path": "/root/compactfs/fs/cluster/authority/weighted_authority.go",
+      "bytes": 15311,
+      "sha256": "851744a5ff5d52101c65bb3a90fb14443687d2dad810db3bfa46f7f160698a48",
+      "line_anchors": [
+        240,
+        244,
+        262,
+        298,
+        312,
+        346
+      ]
+    },
+    {
+      "role": "snapshot before enqueue",
+      "path": "/root/compactfs/fs/core/external.go",
+      "bytes": 9257,
+      "sha256": "8e30a4c1beb985d84e0e43fe4fcdfdee59435893f08e762738c3351afd6647d3",
+      "line_anchors": [
+        53,
+        61
+      ]
+    },
+    {
+      "role": "drop and cleanup enqueue",
+      "path": "/root/compactfs/fs/cluster/files/direct.go",
+      "bytes": 27311,
+      "sha256": "fca4adb35f75192f568b50ff8b3b9b247a72f0b7385c70e2468d372ab85fb264",
+      "line_anchors": [
+        122,
+        130,
+        138,
+        150
+      ]
+    },
+    {
+      "role": "publish/commit holds caller locks",
+      "path": "/root/compactfs/fs/cluster/files/direct_publish_commit.go",
+      "bytes": 5579,
+      "sha256": "e1c0b5f3e848cf3312c1fdd9b6cf0d38e9d3d32896456c770da5ef8a86e29477",
+      "line_anchors": [
+        16,
+        23,
+        51,
+        65,
+        78,
+        81,
+        85,
+        95,
+        102,
+        126,
+        131,
+        139,
+        141
+      ]
+    },
+    {
+      "role": "A begin enqueue point",
+      "path": "/srv/compactfs-xfs/disk4/cpfs-authority-lease-cohort-20261127.vp59mdue/source/fs/cluster/files/direct_begin_operation.go",
+      "bytes": 7962,
+      "sha256": "58b73b82590add68c51809855b333a2b5e46b6be110651ef47a6958ca5eaab40",
+      "line_anchors": [
+        122,
+        141,
+        155,
+        165,
+        178
+      ]
+    },
+    {
+      "role": "A queue collector",
+      "path": "/srv/compactfs-xfs/disk4/cpfs-authority-lease-cohort-20261127.vp59mdue/source/fs/cluster/files/lease_acquire.go",
+      "bytes": 3045,
+      "sha256": "fff9c59ebb1c9d7631a16cd0aa694835f9e1a231969b0f9e033e1a00f6b75af7",
+      "line_anchors": [
+        27,
+        39,
+        43,
+        45,
+        54,
+        56,
+        58,
+        60,
+        67
+      ]
+    },
+    {
+      "role": "A real transaction prepare",
+      "path": "/srv/compactfs-xfs/disk4/cpfs-authority-lease-cohort-20261127.vp59mdue/source/fs/cluster/authority/wal_only_batch.go",
+      "bytes": 5019,
+      "sha256": "0af0f32546900d7f674c293ea1db401eeb0b324fb80b012541a2c439110c4885",
+      "line_anchors": [
+        43,
+        47,
+        85,
+        105,
+        114
+      ]
+    },
+    {
+      "role": "A per-item planning",
+      "path": "/srv/compactfs-xfs/disk4/cpfs-authority-lease-cohort-20261127.vp59mdue/source/fs/cluster/writerlease/acquire_batch.go",
+      "bytes": 6687,
+      "sha256": "d3cec01ffa53b4d11e6ee9030d56fe6f97d49028542dbf590b91832f854729cc",
+      "line_anchors": [
+        71,
+        72,
+        79,
+        85,
+        110,
+        131,
+        141
+      ]
+    },
+    {
+      "role": "A controlled RPC test limitation",
+      "path": "/srv/compactfs-xfs/disk4/cpfs-authority-lease-cohort-20261127.vp59mdue/source/fs/cluster/files/lease_acquire_test.go",
+      "bytes": 13466,
+      "sha256": "b4a0c1796eb3f0a1f2745e0897a1062af58d031abaa7cee1fa4fc822c7b16179",
+      "line_anchors": [
+        16,
+        121,
+        129,
+        136
+      ]
+    },
+    {
+      "role": "C gate-time collector",
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/source/fs/cluster/files/lease_cleanup.go",
+      "bytes": 4653,
+      "sha256": "d13f292fd51fbf9ff5dadb4cf1c20c402ecb1cccaf6578aec60b3aba4e1a7587",
+      "line_anchors": [
+        95,
+        110,
+        115,
+        124,
+        135,
+        144,
+        158,
+        161
+      ]
+    },
+    {
+      "role": "C exact matcher and event shape",
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/source/fs/cluster/writerlease/release_batch.go",
+      "bytes": 3850,
+      "sha256": "32de92dd3e9cbf6807869a8fc3f02a250b94735244f49560946a439956d45a6d",
+      "line_anchors": [
+        52,
+        56,
+        70,
+        72,
+        77,
+        84,
+        87,
+        93
+      ]
+    },
+    {
+      "role": "C real gate test uses direct local drop",
+      "path": "/srv/compactfs-xfs/disk4/cpfs-cleanup-gate-cohort-20261127.q5cw4des/source/fs/cluster/files/lease_cleanup_collect_test.go",
+      "bytes": 8839,
+      "sha256": "08686d3ad714934ca25eb1cb0703a34a0a932a7b73f8aa635e5fe8969c515b93",
+      "line_anchors": [
+        41,
+        63,
+        79,
+        84,
+        92,
+        119
+      ]
+    },
+    {
+      "role": "published A evidence scope",
+      "path": "/root/compactfs/docs/writerlease-acquire-cohort-screen-20261127.json",
+      "bytes": 34306,
+      "sha256": "ee3a2c7ecad3c5dfe366c3a4faad197533e637d2c4fd828b9d623beea4ee1ad7",
+      "line_anchors": [
+        783,
+        800,
+        818,
+        825
+      ]
+    },
+    {
+      "role": "published C evidence scope",
+      "path": "/root/compactfs/docs/cleanup-gate-cohort-screen-20261127.json",
+      "bytes": 15265,
+      "sha256": "056cf8d90ae979940d25ee3c05306a05a7606e18e33a19f05bd1da63d1638fc4",
+      "line_anchors": [
+        2,
+        7,
+        9
+      ]
+    },
+    {
+      "role": "volume negotiation and composed request/reply values",
+      "path": "/root/compactfs/fs/cluster/files/protocol.go",
+      "bytes": 9177,
+      "sha256": "bc5797d0345379d944337212f121077ec77c7ec1981c4b5e7c920a1927bd0c11",
+      "line_anchors": [
+        52,
+        82,
+        94,
+        115,
+        135,
+        139,
+        140
+      ]
+    },
+    {
+      "role": "reconnect capability identity",
+      "path": "/root/compactfs/fs/cluster/files/reconnect.go",
+      "bytes": 5509,
+      "sha256": "f1e713573de749f57fa32e7eaed834b4e2368d46928d739545e864c2da1bdcbc",
+      "line_anchors": [
+        141,
+        142,
+        153
+      ]
+    },
+    {
+      "role": "namespace-scoped descriptor from owned bytes",
+      "path": "/root/compactfs/fs/cluster/data/protocol.go",
+      "bytes": 6316,
+      "sha256": "94e38f9d1374d34ea6dd93354a5348bcf9ee513303e5c555aa0d746fb365274a",
+      "line_anchors": [
+        66,
+        68,
+        73
+      ]
+    },
+    {
+      "role": "main begin snapshot lease install and cleanup ownership",
+      "path": "/root/compactfs/fs/cluster/files/direct_begin_operation.go",
+      "bytes": 7717,
+      "sha256": "2510959587882464abe68bb7b7b16d8d87e8b04fb292a3109bc2527102d0bac8",
+      "line_anchors": [
+        19,
+        33,
+        44,
+        102,
+        141,
+        155,
+        165,
+        178,
+        235,
+        241,
+        243
+      ]
+    },
+    {
+      "role": "main prepare independent ownership and post-prepare failure",
+      "path": "/root/compactfs/fs/cluster/files/direct_prepare_operation.go",
+      "bytes": 4959,
+      "sha256": "fb8c7be4e79e3ddf3fc6b3aa2b290b932c990615496a2d864984d293030b92f6",
+      "line_anchors": [
+        14,
+        52,
+        61,
+        75,
+        80,
+        84,
+        97,
+        113,
+        136,
+        147,
+        156
+      ]
+    },
+    {
+      "role": "raw encoder is final before write",
+      "path": "/root/compactfs/fs/cluster/files/compute.go",
+      "bytes": 7842,
+      "sha256": "8ed770de316608654d8b9f09ccc6db11a8219f03572c6fb98ebcc139171e3a00",
+      "line_anchors": [
+        128,
+        129,
+        147,
+        151
+      ]
+    }
+  ],
+  "input_scope": "Only listed source/report files were hashed; not a new all-source freeze or performance audit. Q in-flight AB outputs were not read.",
+  "report_markdown_sha256": "2f2cf234ac2263ddf93de2e14232ea82464efb47930cbc1964107ce4e282dbdf",
+  "listed_inputs_stable_through_report_write": true,
+  "conditional_begin_prepare_feasibility": {
+    "request_from_parent": "Read-only assessment of an optional same-RPC begin+prepare for a bounded raw complete-file write; zero implementation authorized.",
+    "assessment": "Conditionally feasible for fixed/raw, offset zero, one window, authoritative snapshot size equal to body length; no codec-arrival or lock-order impossibility found. Existing handlers cannot simply be concatenated safely.",
+    "production_change_selected_or_adopted": false,
+    "performance_prediction_or_qualification": false,
+    "Q_screen_status_reported_by_root": "NOT_MET; no independent AB reparse in this audit",
+    "separate_from_cohort_concurrency_causality": true,
+    "facts": [
+      "Client learns validated Format/ChunkSize, MaxIO, NamespaceID and Encoder during Dial volume; raw encoder bypasses compute replacement.",
+      "File has no authoritative size field; CreateData returns only handle, inode and generation into File.",
+      "Current begin captures a real ExternalSnapshot before Acquire; its pending owner, writeEpoch revalidation and original native CAS remain necessary.",
+      "Current request has descriptor/reference and offset/size; reply has independent Direct and Object fields. No raw body need be added to control RPC.",
+      "Begin returns after releasing s.mu and f.mu; prepare never takes f.mu, owns uninstalled Prepared privately, executes Prepare/signing outside s.mu, then checks exact lease identity.",
+      "Begin cleanup stops releasing an installed lease; prepare only releases its uninstalled Prepared, not that installed write lease.",
+      "beginDirect repeats EAGAIN; prepare can return EAGAIN after Store.Prepare/signing. Generic reuse of that retry loop is unsafe for a combined request.",
+      "Original fresh Gate is at RPC dispatch, not in the two helpers; calling both helpers does not automatically preserve both original phase admissions.",
+      "VolumeInfo has optional capability fields but no explicit History field; existing PublishCommit only asserts Store/fixed support and cannot certify noHistory."
+    ],
+    "required_safety_conditions": [
+      "Server checks complete coverage against original fresh snapshot and validates bounds before acquiring a new write lease or preparing placement; a client size assumption is insufficient.",
+      "Keep original fresh admission for both phases; no pre-Acquire proof reused for later signing, no skipping quorum, durableLeaseAcquire, snapshot, RF3, native admission, CAS or Sync.",
+      "Composite caller owns installed lease/token/cleanup permit and private Prepared across phase failure and close/cancel/fence; exact cleanup handoff and mutation join must remain closed.",
+      "Do not hold begin file lock into prepare. ReleasePrepared does not roll back durable placement; cleanup handoff is not durable release confirmation.",
+      "Negotiate a new server capability bound by reconnect; oldserver absence, partial/nonraw/multiwindow and History retain original path. Do not infer noHistory from HasWriteback or PublishCommit.",
+      "No speculative retry/fallback after Acquire/Prepare, late EAGAIN, transport error or lost ACK. Only explicit pre-new-lease/placement eligibility rejection can select ordinary flow.",
+      "Request owns bytes through RF3 PUT join; reply owns plan/object values. Preserve canonical-hit handling, response validation, receipt verification, final publication and confirmation."
+    ],
+    "future_deterministic_tests_not_written_or_run": [
+      "Real SDK complete raw one-window write reduces control call count by one while both fresh admissions, durable Acquire, actual RF3/receipts, CAS and Sync assertions hold.",
+      "Partial/oldserver/History/concurrent-size-change cases choose ordinary flow before new lease/placement; a wrong full-coverage eligibility negative control fails.",
+      "Cancel/Close/Fence between installed begin and prepare/signing completion: no successful combined plan, private Prepared released once, exact lease/permit handed off once, original quiesce/join waits.",
+      "Late EAGAIN/lost ACK yields no second Acquire, fallback or automatic replay; deliberately removing the phase distinction fails. Original gate/lease/plan/object/receipt negative checks remain required."
+    ],
+    "excluded": "No new API, protocol, owner, tests, implementation, benchmark rerun, expected-speedup claim, or source/documentation/sample edit outside the two audit files."
+  },
+  "feasibility_appendix_at_utc": "2026-11-27T04:19:10.391593+00:00",
+  "pre_append_report_identity": {
+    "markdown_sha256": "7fb177b5b835b19cb4a4b47b2a8f7f54f5e8fdff1bc424d41b81a2658813557d",
+    "json_sha256": "f110a2711efd24a66c83a063021bdc64a709e6ecfa2908b33da4bf10c6128e6b"
+  }
+}

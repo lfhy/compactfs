@@ -1,3 +1,5 @@
+2026-11-27 direct.prepare 同 RPC 读证明候选筛选未采纳：主树保持原 fresh Gate/fresh RF3 与1384/e5a，私有候选仅留disk4；局部轮数变化不作吞吐、事务或生产API结论。见报告 `docs/direct-prepare-read-proof-screen-20261127.md`。
+
 2026-11-27 eventual replica-only 可选私有 listener factory 仅替换原监听点，nil 保持 net.Listen，验证/native打开和 RPC join→receiver/store 关闭顺序不变。runtime 重启 fixture 由父 TCP socket 持续占端口，每次 FileListener duplicate 交真实服务拥有，临时 FD 必关；离线父 socket 不 Accept/不产生 ACK，但可排队 TCP，不能称 endpoint 消失。
 
 2026-11-26 registerNode 完整失败扫描后按 min(heartbeat,1s) 等待，避免30ms heartbeat/500ms lease因固定1s退避放大一次超时。实际单voter Authority ViewBarrier、认证注册RPC与Data HEAD回归必须先观测gate阻塞失败，再取原expiry，区分恢复ACK和无ACK超期拒绝；fixture按所有权停止/join再关闭。原backup E2E403缺AuthCode，不能以独立target PASS宣称已归因。见 [记录](../../docs/node-registration-backoff-20261126.md)。

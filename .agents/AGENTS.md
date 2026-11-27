@@ -1,3 +1,5 @@
+2026-11-27 direct.prepare 同 RPC 读证明候选筛选未采纳：主树保持原 fresh Gate/fresh RF3 与1384/e5a，私有候选仅留disk4；局部轮数变化不作吞吐、事务或生产API结论。见报告 `docs/direct-prepare-read-proof-screen-20261127.md`。
+
 2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](../docs/writerlease-acquire-cohort-screen-20261127.md)。
 
 2026-11-27 V独立修复eventual重启测试EADDRINUSE：原U full失败和所有原件保留，V定向/负控/root完整门禁已完成；不以测试端口修复声明写性能改善。U仍待新HEAD/source-v2与完整重测。 见[端口所有权修复](../docs/metadata-replica-listener-ownership-20261127.md)。

@@ -1,3 +1,5 @@
+2026-11-27 direct.prepare 同 RPC 读证明候选筛选未采纳：主树保持原 fresh Gate/fresh RF3 与1384/e5a，私有候选仅留disk4；局部轮数变化不作吞吐、事务或生产API结论。见报告 `docs/direct-prepare-read-proof-screen-20261127.md`。
+
 2026-11-27 Acquire生产cohort筛选未过；本包当前仍B显式ProposeBatchInTerm，候选Proof/limits与Authority/Files接线未合入，不能将局部3Acquire单Tx称生产提速。 见[未采纳筛选](../../docs/writerlease-acquire-cohort-screen-20261127.md)。
 
 # raft：通用固定成员加权共识

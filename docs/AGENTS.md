@@ -1,3 +1,5 @@
+2026-11-27 [direct.prepare 读证明筛选](direct-prepare-read-proof-screen-20261127.md)记录 Q 候选完整 root/产品/审计通过但固定三对性能 NOT_MET，源码未进入主树。局部同 RPC proof 轮数变化不等于 E2E 命中或 Tx 减少；地图、格式和 cleanup/失败边界见同名 JSON 与[下一步审查](direct-prepare-read-proof-next-step-audit-20261127.md)。
+
 2026-11-27 验收措辞澄清：709218d历史百万级与dcdfbae历史旧/新PASS保持各自原范围；OPEN仅指尚未绑定当前HEAD的复验及原未闭合项，不撤销历史证据，不为本次短screen重授资格。 见[范围澄清](writerlease-acquire-cohort-screen-20261127.md)。
 
 2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](writerlease-acquire-cohort-screen-20261127.md)。

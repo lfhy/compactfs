@@ -1,3 +1,5 @@
+2026-11-27 direct.prepare 候选未采纳后的下一选点仅为证据补齐：真实 SDK→generation Gate→native snapshot→cleanup queue→Authority 的组合 fixture，先证明排队窗口与取消/Close/Fence所有权，再决定是否实现；同RPC begin+prepare 可行性审查要求服务端snapshot核full-cover、阶段间精确cleanup、晚EAGAIN/unknown不重放，不能借proof或TTL。见[审查](../../docs/direct-prepare-read-proof-next-step-audit-20261127.md)。
+
 2026-11-27 Acquire cohort未达提速门槛，不合入或重包装复跑。下一步只读定位真实RPC重复quorum：weighted Acquire本已无read quorum，不能省不存在的barrier；direct.prepare Gate→RF3 signer同调用exact-cut scope须真实ReadBarrier覆盖proof、cut变化/新volume/Hashi/History原路径，不跳global Gate/proposal/native Sync/RF3。尚未实现。 见[筛选](../../docs/writerlease-acquire-cohort-screen-20261127.md)。
 
 2026-11-27 下一步把显式Raft batch接入受限Authority cohort：先审单pure-RAM域私有虚拟prepare/有序epoch/hash与完整gate、取消/unknown所有权，原逐entry Authority Apply/native Sync继续保留；不得据底层API已存在宣布通用groupcommit完成，再按预声明真实A/B决定生产优化。 见[实现](../../docs/weighted-durable-batch-20261127.md)。

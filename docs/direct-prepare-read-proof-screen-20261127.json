@@ -1,0 +1,261 @@
+{
+  "accounting": {
+    "application_databases": 18,
+    "application_txid": 8399,
+    "causal_tx_saving_proved": false,
+    "domains": {
+      "namespace": 2533,
+      "placement": 865,
+      "writer-lease": 1601
+    },
+    "journal_range": [
+      1,
+      4999
+    ],
+    "raft_databases": 18,
+    "raft_ranges": "base2 replicas 1..5001/commit5001/2 noops; all other case replicas 1..5000/commit5000/1 noop",
+    "readproof_markers": false,
+    "status": "PASS_WHOLECASE_TXID_AND_EVENT_CONTINUITY_ONLY"
+  },
+  "adoption_decision": "NOT_ADOPTED",
+  "candidate_base": "6262647a749e977d991dfc5d742ac1f87dc43012",
+  "candidate_changed_scope": {
+    "candidate_documents": 11,
+    "new_tests": 4,
+    "original_tests_unchanged": 663,
+    "production_api_current_main": false,
+    "production_paths": 8
+  },
+  "candidate_go_module_count": 1390,
+  "cleanup": {
+    "db_fd_mmaps_empty": true,
+    "declared_endpoints": 48,
+    "owned_groups_checked": 48,
+    "status": "PASS_OWNED_CONFIGURED_ENDPOINT_PID_GROUP_DB_QUIESCENCE",
+    "unrelated_listener_untouched": true,
+    "v1_failure_sha256": "23c7837822c179aa3250a46be7d4f249934476abb1e6d85af7d2cec658a9abd8",
+    "v2_failure": "sha(__file__) str/Path helper type error",
+    "v3_result_sha256": "d08fde9a4973a52fbe49451f7d31d8569cbbb3c94563ea5ea2c9bf7f1c256a99"
+  },
+  "format": "compactfs-direct-prepare-read-proof-screen-report-draft-v2",
+  "limitations": [
+    "N1 first focused-v1 cmd source was captured after fixture correction; original exact source attestation is incomplete",
+    "same-host/process and netns evidence is not cross-physical or power-loss evidence",
+    "historical 709218d million and dcdfbae old/current PASS retain original scopes; current HEAD formal qualification remains OPEN",
+    "full rollout/native WAL conversion, generic HTTP/background retirement, RAID/EC online rebuild writes remain OPEN"
+  ],
+  "main_go_module_count": 1384,
+  "main_head": "26ecde08483c13ded72c4b0911e4425ae3eebfc6",
+  "maintenance_prefixes_file": "direct-prepare-read-proof-maintenance-prefixes-20261127.md",
+  "maps": {
+    "all": {
+      "canonical_pretty_sha256": "ee7aa44b0833d5ca1ffd59b366ff1ed4857f65b03acb1c220851371748a69d9e",
+      "count": 1390,
+      "native_compact_sha256": "d34a9b1d89af12d1debc95ed7a7c4e666a0a447da385725acffdc33ea48224ac"
+    },
+    "production_module": {
+      "canonical_pretty_sha256": "52a4f6d7ad00a478eedfda53923f70e02f59b2a8f416ae9aa7c939c197431450",
+      "count": 723,
+      "native_compact_sha256": "bddef102fb5c5783cbd8096f9ea0d8e5bbe9578f49700102c725828e41391354"
+    },
+    "tests": {
+      "canonical_pretty_sha256": "e1e436701abc2f30dfa92230181e9f7a0375317e61b5e273d3104252ac3fc6fb",
+      "count": 667,
+      "native_compact_sha256": "5a15bb5d7e20fc979f74189f6dab7e8c676b85e795867203ebc82053b6112358"
+    }
+  },
+  "products": {
+    "hashicorp_normal_seconds": 15.64694356918335,
+    "hashicorp_race_seconds": 26.720097541809082,
+    "pure_elf": "1ddaf1ed243c5d63d8d583093694f405d686be7a6dc07549c17c29d46bb8d930",
+    "pure_seconds": 1.2931392192840576,
+    "race_build_seconds": 8.454914331436157,
+    "race_elf": "4efa624aed541197dd09f5fc1a195b778246eaeb16c229d15c9080a4361e5b07",
+    "scope": "same-host weighted relay partition and HashiCorp kernel netns/veth; no cross-host/power evidence; ReadID reduction not measured",
+    "status": "pass",
+    "weighted_normal_seconds": 9.050100326538086,
+    "weighted_race_seconds": 28.543641805648804
+  },
+  "references": {
+    "ab-execution-driver-v1/final-manifest.json": {
+      "bytes": 4064,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/ab-execution-driver-v1/final-manifest.json",
+      "sha256": "8e634db37f2034dbb7fa427d31d4fab80574e144bd1b5022314ab3fe408c6774"
+    },
+    "ab-execution-driver-v1/observations.json": {
+      "bytes": 10414,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/ab-execution-driver-v1/observations.json",
+      "sha256": "3c13c4d874c2cff4567f1b0e10082724b8d10e9f7cdb51f8465fcf0c24814435"
+    },
+    "ab-v1/independent-audit.json": {
+      "bytes": 612146,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/ab-v1/independent-audit.json",
+      "sha256": "b3b40b37b0538257816e4e4f033647e9d273830321d8b1b054afaf620dad0cc7"
+    },
+    "ab-v1/performance-screen.json": {
+      "bytes": 2655,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/ab-v1/performance-screen.json",
+      "sha256": "ac85a40818358dafaec937416b7e551bc39b2bdda3294e0e342046d24e8657e0"
+    },
+    "cleanup-postcheck-v1/result.json": {
+      "bytes": 3949,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/cleanup-postcheck-v1/result.json",
+      "sha256": "23c7837822c179aa3250a46be7d4f249934476abb1e6d85af7d2cec658a9abd8"
+    },
+    "cleanup-postcheck-v2/result.json": {
+      "bytes": 484,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/cleanup-postcheck-v2/result.json",
+      "sha256": "e830f50ac391c728a01563271ac8eb295c97089103691b7e10f559d626a6a643"
+    },
+    "cleanup-postcheck-v3/result.json": {
+      "bytes": 6402,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/cleanup-postcheck-v3/result.json",
+      "sha256": "d08fde9a4973a52fbe49451f7d31d8569cbbb3c94563ea5ea2c9bf7f1c256a99"
+    },
+    "direct-prepare-read-proof-maintenance-prefixes-20261127.md": {
+      "bytes": 1749,
+      "path": "/root/compactfs/docs/direct-prepare-read-proof-maintenance-prefixes-20261127.md",
+      "sha256": "a480f5828008bbc4444afc5ceb117ed471321a8637927acb546cb0626e4fd820"
+    },
+    "documentation-main-gates-v1/summary.json": {
+      "bytes": 4114,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/documentation-main-gates-v1/summary.json",
+      "sha256": "db5cfb16d4ec68e9b0da1055fc77b2d44c7643a5338251fbe2d6855c55f2eea7"
+    },
+    "first-fail-v1-source/capture-limitation.json": {
+      "bytes": 727,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/first-fail-v1-source/capture-limitation.json",
+      "sha256": "8e77da33f756798cb7c74e6ef3bf02d6832be94f2b2e3ae9e209952f14e30686"
+    },
+    "freeze-v1/candidate-go-module.json": {
+      "bytes": 141410,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/freeze-v1/candidate-go-module.json",
+      "sha256": "d34a9b1d89af12d1debc95ed7a7c4e666a0a447da385725acffdc33ea48224ac"
+    },
+    "freeze-v1/freeze.json": {
+      "bytes": 4447,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/freeze-v1/freeze.json",
+      "sha256": "49c7808813e17ec83889566fbc934dfc987e95bc05932088cf9ad664d5752e17"
+    },
+    "freeze-v1/production.patch": {
+      "bytes": 19490,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/freeze-v1/production.patch",
+      "sha256": "d6b6f5ceb22900d108dd653134066264185e25d6d6b61bbdf1db8c332beeef5c"
+    },
+    "handoff.json": {
+      "bytes": 9103,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/handoff.json",
+      "sha256": "7337db2d93da97c5ccd6bb55650bf96ed79a5d0aa37e0f2edbaae2ca777e0a5a"
+    },
+    "independent-source-review-v1/review.json": {
+      "bytes": 20251,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/independent-source-review-v1/review.json",
+      "sha256": "d3d7d38004267eb5dcbf1827a39bff20415ae4e67d7ee7cad8da761de0295299"
+    },
+    "independent-source-review-v1/review.md": {
+      "bytes": 10290,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/independent-source-review-v1/review.md",
+      "sha256": "311d2d96858164be34c237dd2ba8baa64f3d831f9f3114bd2b26a7b28aa4be0f"
+    },
+    "independent-source-review-v2/review.json": {
+      "bytes": 20178,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/independent-source-review-v2/review.json",
+      "sha256": "8b22e433a5b985088021717329204d9a69bede00ca5e3aed78f7748d84d275f9"
+    },
+    "independent-source-review-v2/review.md": {
+      "bytes": 7170,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/independent-source-review-v2/review.md",
+      "sha256": "6ea4f9c7305140366ae30b1f5321376dec43c27def16870c97fd68550cdbb92c"
+    },
+    "negative-controls-v2.json": {
+      "bytes": 3208,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/negative-controls-v2.json",
+      "sha256": "19067000116fdccf8b1e5bc76d064e3e83c901e184f77e62668649101c506c9f"
+    },
+    "negative-v2-final-source-binding.json": {
+      "bytes": 449,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/negative-v2-final-source-binding.json",
+      "sha256": "51b3b985a78837074429f4bf44bb8f9178ed9b4207862e065ba5089a4d2ff34e"
+    },
+    "product-preparation-v1/completion.json": {
+      "bytes": 9453,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/product-preparation-v1/completion.json",
+      "sha256": "5ccd280d5d90dd3dd183741def9b7dfe5a2c4b41bf8d93928f9d32e431c8aae4"
+    },
+    "product-preparation-v1/final-manifest.json": {
+      "bytes": 11552,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/product-preparation-v1/final-manifest.json",
+      "sha256": "9980c69466767c5ce85ca6397dffda72df501c0f5a3b0d32f94e414289d9364a"
+    },
+    "root-QA-binding-v1/manifest.json": {
+      "bytes": 14073,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/root-QA-binding-v1/manifest.json",
+      "sha256": "e2fadb1784fd0f1cbc17bad256840cfc21470d14b3875f06a74cda7e17ce7bb2"
+    },
+    "source-map-serialization-reconciliation-v1.json": {
+      "bytes": 2126,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/source-map-serialization-reconciliation-v1.json",
+      "sha256": "8cc041bd36c1492b921d4d00cea17c4bfe38ee69de3966222a6d273942b4f464"
+    },
+    "tx-accounting-run-v1/quickfacts.json": {
+      "bytes": 13761,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/tx-accounting-run-v1/quickfacts.json",
+      "sha256": "69f5e7abafee5c16a346f5a7d48e7fe2ebe33c6c3ff75d5ea6c819ae277f2284"
+    },
+    "tx-accounting-run-v1/result.json": {
+      "bytes": 223943,
+      "path": "/srv/compactfs-xfs/disk4/cpfs-prepare-quorum-scope-20261127.7p2kdgn0/tx-accounting-run-v1/result.json",
+      "sha256": "6e5089d50020bdc6ad86b377de79a8611d8c55c5bd295c21e1df64440b8d0618"
+    }
+  },
+  "report_agent_execution": {
+    "DB": 0,
+    "Go": 0,
+    "SDK": 0,
+    "build": 0,
+    "main_or_candidate_source_changes": 0,
+    "product": 0,
+    "test": 0
+  },
+  "root_qa": {
+    "affected_seconds": 38.726192998932675,
+    "build_seconds": 3.7608694871887565,
+    "full_seconds": 57.00756586296484,
+    "race_label": "race8 compatibility label; actual packages utils/raft, authority, files, cmd/server",
+    "race_seconds": 65.04570894711651,
+    "status": "pass",
+    "vet_seconds": 1.633119166828692
+  },
+  "round_observation": {
+    "baseline": [
+      2,
+      2,
+      2
+    ],
+    "candidate": [
+      2,
+      1,
+      2
+    ],
+    "meaning": "same-process 3 authenticated weighted voters + independent DB + real Files/RF3; not AB hit rate or Tx reduction"
+  },
+  "screen": {
+    "c1_median_paired_change_percent": 1.0912626953828424,
+    "c1_median_rate_change_percent": 1.0671836498043195,
+    "c1_predicate": true,
+    "c8_gain_predicate": false,
+    "c8_median_paired_change_percent": -0.818421417672354,
+    "c8_median_rate_change_percent": 0.138715494520738,
+    "c8_positive_pairs": 1,
+    "c8_positive_predicate": false,
+    "complete_sample_reads": 156,
+    "first_audit": "PASS:1562 checks, 942 refs, 0 issues",
+    "measured_scope": "400 operations each at c1 and c8 per six case; extra setup records are not measured writes",
+    "pairs": 3,
+    "rf3_path_byte_correlations": 28800,
+    "status": "NOT_MET",
+    "write_failures": 0,
+    "writes": 4800
+  },
+  "status": "NOT_ADOPTED"
+}

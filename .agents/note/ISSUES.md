@@ -1,3 +1,5 @@
+2026-11-27 direct.prepare 读证明候选因正式screen NOT_MET撤回：c8中位仅+0.138715%且1/3正向，不能把局部稳定卷2→1轮说成吞吐收益。Root/产品/真实race均PASS但不授正式性能资格；完整跨机/掉电/生产Authority切换仍OPEN。见[报告](../../docs/direct-prepare-read-proof-screen-20261127.md)。
+
 2026-11-27 验收措辞澄清：709218d历史百万级与dcdfbae历史旧/新PASS保持各自原范围；OPEN仅指尚未绑定当前HEAD的复验及原未闭合项，不撤销历史证据，不为本次短screen重授资格。 见[范围澄清](../../docs/writerlease-acquire-cohort-screen-20261127.md)。
 
 2026-11-27 A候选正确性/产品/首审PASS不关闭性能差距：c8+0.518242%<5%，实际36DB未证多Acquire cohort或整轮事务减少。主树未引入新Authority/Acquire接口；通用groupcommit、正式新HEAD旧新/百万、rollout/全局退役/在线RAID/跨机掉电继续OPEN。 见[筛选](../../docs/writerlease-acquire-cohort-screen-20261127.md)。
