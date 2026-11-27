@@ -37,8 +37,8 @@ func ExecuteAuthorityMigration(sourceDirectory, destinationDirectory string, des
 	if err != nil {
 		return empty, err
 	}
-	if sourceDirectory == destinationDirectory {
-		return empty, fmt.Errorf("%w: source and destination directories are identical", ErrMigrationMismatch)
+	if err := validateAuthorityMigrationPaths("source", sourceDirectory, "destination", destinationDirectory); err != nil {
+		return empty, err
 	}
 	target := consensusEngine{ID: destination, Version: EngineVersionV1}
 	if err := validatePlayableEngine(target); err != nil {
@@ -158,8 +158,8 @@ func ValidatePreparedAuthorityMigration(sourceDirectory, destinationDirectory st
 	if err != nil {
 		return empty, err
 	}
-	if sourceDirectory == destinationDirectory {
-		return empty, fmt.Errorf("%w: source and destination directories are identical", ErrMigrationMismatch)
+	if err := validateAuthorityMigrationPaths("source", sourceDirectory, "destination", destinationDirectory); err != nil {
+		return empty, err
 	}
 	target := consensusEngine{ID: destination, Version: EngineVersionV1}
 	if err := validatePlayableEngine(target); err != nil {
@@ -232,6 +232,9 @@ func ValidateQuarantinedAuthorityMigration(quarantineDirectory string) (Authorit
 	quarantineDirectory, err := filepath.Abs(quarantineDirectory)
 	if err != nil {
 		return empty, err
+	}
+	if err := rejectAuthorityMigrationPathSymlinks(quarantineDirectory); err != nil {
+		return empty, fmt.Errorf("%w: quarantine path: %v", ErrMigrationMismatch, err)
 	}
 	release, err := lockAuthorityEngineDirectory(quarantineDirectory)
 	if err != nil {
@@ -387,11 +390,8 @@ func RollbackAuthorityMigration(destinationDirectory, quarantineDirectory string
 	if err != nil {
 		return empty, err
 	}
-	if destinationDirectory == quarantineDirectory {
-		return empty, fmt.Errorf("%w: destination and quarantine directories are identical", ErrMigrationMismatch)
-	}
-	if rel, relErr := filepath.Rel(destinationDirectory, quarantineDirectory); relErr == nil && rel != ".." && len(rel) >= 3 && rel[:3] != "../" {
-		return empty, fmt.Errorf("%w: quarantine directory is inside destination", ErrMigrationMismatch)
+	if err := validateAuthorityMigrationPaths("destination", destinationDirectory, "quarantine", quarantineDirectory); err != nil {
+		return empty, err
 	}
 	release, err := lockAuthorityEngineDirectory(destinationDirectory)
 	if err != nil {
@@ -424,4 +424,36 @@ func RollbackAuthorityMigration(destinationDirectory, quarantineDirectory string
 		return empty, fmt.Errorf("%w: sync quarantine parent: %v", ErrMigrationMismatch, err)
 	}
 	return manifest, nil
+}
+
+func validateAuthorityMigrationPaths(leftLabel, left, rightLabel, right string) error {
+	for _, path := range []struct {
+		label string
+		value string
+	}{{leftLabel, left}, {rightLabel, right}} {
+		if err := rejectAuthorityMigrationPathSymlinks(path.value); err != nil {
+			return fmt.Errorf("%w: %s path: %v", ErrMigrationMismatch, path.label, err)
+		}
+	}
+	if pathsOverlapEither(left, right) {
+		return fmt.Errorf("%w: %s and %s directories overlap", ErrMigrationMismatch, leftLabel, rightLabel)
+	}
+	return nil
+}
+
+func rejectAuthorityMigrationPathSymlinks(path string) error {
+	for current := filepath.Clean(path); ; current = filepath.Dir(current) {
+		info, err := os.Lstat(current)
+		if err == nil {
+			if info.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("%s contains symlink ancestor %s", path, current)
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("inspect %s: %v", current, err)
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return nil
+		}
+	}
 }

@@ -369,6 +369,42 @@ func TestExecuteAuthorityMigrationRejectsMissingManifestAndExistingDestination(t
 	}
 }
 
+func TestAuthorityMigrationRejectsOverlappingAndSymlinkedPaths(t *testing.T) {
+	t.Run("destination nested under source", func(t *testing.T) {
+		source, _, _ := newMigrationFixture(t)
+		if _, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+		destination := filepath.Join(source, "nested-destination")
+		if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); !errors.Is(err, ErrMigrationMismatch) {
+			t.Fatalf("nested destination accepted: %v", err)
+		}
+		if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("nested destination was created: %v", err)
+		}
+	})
+
+	t.Run("destination parent symlink", func(t *testing.T) {
+		source, _, _ := newMigrationFixture(t)
+		if _, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+		root := t.TempDir()
+		outside := t.TempDir()
+		link := filepath.Join(root, "link")
+		if err := os.Symlink(outside, link); err != nil {
+			t.Fatal(err)
+		}
+		destination := filepath.Join(link, "destination")
+		if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); !errors.Is(err, ErrMigrationMismatch) {
+			t.Fatalf("symlinked destination parent accepted: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(outside, "destination")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("symlink target was modified: %v", err)
+		}
+	})
+}
+
 func TestRollbackAuthorityMigrationRetainsDestinationAndSource(t *testing.T) {
 	source, _, _ := newMigrationFixture(t)
 	manifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 24, 5, 6, 7, 0, time.UTC))
