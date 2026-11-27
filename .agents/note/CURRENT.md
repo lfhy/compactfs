@@ -1,3 +1,5 @@
+2026-11-27 RPC payload 预检去重已实现：仅本进程 json.Marshal 成功的 request/response 帧设置私有标记，wire/手工帧仍完整 Valid/compact 校验；标准最终 Marshal/HMAC/长度和协议未改。受影响包 normal/race 定向通过，待本步全量门禁与 commit。见[记录](../../docs/rpc-payload-validation-fastpath-20261127.md)。
+
 2026-11-27 direct.prepare 读证明候选已完成真实门禁/产品/固定三对筛选：候选 NOT_ADOPTED。c1 各侧中位 +1.067184%，c8 +0.138715%，仅1/3 c8 配对正向；4800 measured writes 0 fail、156完整抽样读、首次审计1562 checks/942 refs/0 issues；36DB只读核账无E2E proof命中或整轮Tx减少证明。主树仍26ecde0/1384/e5a，候选留disk4。见[筛选](../../docs/direct-prepare-read-proof-screen-20261127.md)。
 
 2026-11-27 验收措辞澄清：709218d历史百万级与dcdfbae历史旧/新PASS保持各自原范围；OPEN仅指尚未绑定当前HEAD的复验及原未闭合项，不撤销历史证据，不为本次短screen重授资格。 见[范围澄清](../../docs/writerlease-acquire-cohort-screen-20261127.md)。

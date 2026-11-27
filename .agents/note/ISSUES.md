@@ -1,3 +1,5 @@
+2026-11-27 RPC payload fast path 尚无正式吞吐资格；只证明本地 Marshal 来源不重复做 fitsFrame 语法扫描，writer 最终 Marshal/HMAC/Sync/quorum/RF3 边界未改变。
+
 2026-11-27 direct.prepare 读证明候选因正式screen NOT_MET撤回：c8中位仅+0.138715%且1/3正向，不能把局部稳定卷2→1轮说成吞吐收益。Root/产品/真实race均PASS但不授正式性能资格；完整跨机/掉电/生产Authority切换仍OPEN。见[报告](../../docs/direct-prepare-read-proof-screen-20261127.md)。
 
 2026-11-27 验收措辞澄清：709218d历史百万级与dcdfbae历史旧/新PASS保持各自原范围；OPEN仅指尚未绑定当前HEAD的复验及原未闭合项，不撤销历史证据，不为本次短screen重授资格。 见[范围澄清](../../docs/writerlease-acquire-cohort-screen-20261127.md)。

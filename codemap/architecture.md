@@ -1,3 +1,5 @@
+2026-11-27 cluster RPC 在本地 Marshal payload 上保留私有来源标记，避免重复 Valid/compact 预检；wire 解码仍完整验证，最终 JSON/HMAC/大小边界保持原路径。该步没有正式性能资格。见[记录](../docs/rpc-payload-validation-fastpath-20261127.md)。
+
 2026-11-27 direct.prepare proof 候选已撤回。当前架构仍每次沿原 generation Gate、Authority fresh quorum、native Sync 与独立 RF3；候选的 opaque full-cut ReadProof 未进入生产接口。下一步只能先补真实 queue/取消所有权证据，不能从局部轮数推导性能。见[报告](../docs/direct-prepare-read-proof-screen-20261127.md)。
 
 2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](../docs/writerlease-acquire-cohort-screen-20261127.md)。

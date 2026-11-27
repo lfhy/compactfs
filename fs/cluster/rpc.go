@@ -88,6 +88,9 @@ type rpcFrame struct {
 	Payload       json.RawMessage `json:"payload,omitempty"`
 	Error         *RPCError       `json:"error,omitempty"`
 	Signature     string          `json:"signature,omitempty"`
+	// payloadValidated is set only for payloads produced by json.Marshal in
+	// this process. Frames decoded from the wire retain the full checks.
+	payloadValidated bool
 }
 
 const frameMACAssemblePayloadLimit = 64 << 10
@@ -322,7 +325,7 @@ func fitsFrame(max int64, f rpcFrame, clusterID, nodeID, connID string) bool {
 // escaping pass. Frames containing characters that encoding/json escapes use
 // the existing marshal path so the size guard remains conservative.
 func fastFrameSize(f rpcFrame) (int, bool) {
-	if len(f.Payload) != 0 {
+	if len(f.Payload) != 0 && !f.payloadValidated {
 		if !json.Valid(f.Payload) || !compactJSONPayload(f.Payload) {
 			return 0, false
 		}
@@ -558,6 +561,7 @@ func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFu
 				response.Error = rpcFailure(err)
 			} else {
 				response.Payload, err = json.Marshal(result)
+				response.payloadValidated = err == nil
 				if err != nil {
 					response.Error = rpcFailure(err)
 				}
@@ -809,7 +813,7 @@ func (c *RPCClient) Call(ctx context.Context, method string, args, result any) e
 	c.pending[id] = ch
 	c.mu.Unlock()
 	defer func() { c.mu.Lock(); delete(c.pending, id); c.mu.Unlock() }()
-	f := rpcFrame{Type: "request", RequestID: id, Method: method, Payload: payload}
+	f := rpcFrame{Type: "request", RequestID: id, Method: method, Payload: payload, payloadValidated: true}
 	if deadline, ok := ctx.Deadline(); ok {
 		f.Deadline = deadline.UnixNano()
 	}

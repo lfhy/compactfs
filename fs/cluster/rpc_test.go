@@ -98,6 +98,20 @@ func TestRPCFastFrameSizeMatchesJSON(t *testing.T) {
 			t.Fatalf("frame size=%d, JSON size=%d: %s", got, len(wantBytes), wantBytes)
 		}
 	}
+	validated := frames[0]
+	validated.Payload, _ = json.Marshal(map[string]string{"operation": "status"})
+	validated.payloadValidated = true
+	if got, ok := fastFrameSize(validated); !ok {
+		t.Fatal("validated local payload did not use fast path")
+	} else {
+		want, err := json.Marshal(validated)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != len(want) {
+			t.Fatalf("validated frame size=%d, JSON size=%d", got, len(want))
+		}
+	}
 	escaped := frames[0]
 	escaped.Method = "method<escaped>"
 	if _, ok := fastFrameSize(escaped); ok {

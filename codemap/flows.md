@@ -1,3 +1,5 @@
+2026-11-27 RPC Call/handler response 的本地 JSON 在入 writer 前带私有已验证标记，省略重复 payload 预检；标准 writeFrame 仍是最终编码与确认边界。见[记录](../docs/rpc-payload-validation-fastpath-20261127.md)。
+
 2026-11-27 direct.prepare proof 候选未采纳；当前流程仍为 begin→prepare→RF3 PUT/join→publish/commit→Sync，未改变确认边界。候选屏幕和同 RPC 可行性边界见[筛选](../docs/direct-prepare-read-proof-screen-20261127.md)与[审查](../docs/direct-prepare-read-proof-next-step-audit-20261127.md)。
 
 2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](../docs/writerlease-acquire-cohort-screen-20261127.md)。
