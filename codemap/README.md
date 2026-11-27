@@ -1,3 +1,5 @@
+2026-11-28 files direct client: `beginDirect` reuses one retry timer across confirmed `EAGAIN` waits. This only reduces retry-loop allocation; lease admission, Authority quorum, Data RF3, Sync, and confirmation semantics remain unchanged. See [`docs/direct-begin-retry-timer-20261128.md`](../docs/direct-begin-retry-timer-20261128.md).
+
 2026-11-28 当前 `b9e5a74` weighted/HashiCorp normal/race netns 门禁重新绑定：weighted 22.874/36.336s、HashiCorp Authority 1.306/2.300s，disk4 纯 Go/race ELF SHA 已记录；证据仅同宿主 Linux，不覆盖跨机、掉电或默认 engine switch。见 [current gate](../docs/meta-auth-hashicorp-netns-current-b9e5a74.md)。
 
 2026-11-27 HashiCorp adapter snapshot path guard 已提交：`utils/hashicorpraft.Node.Start` 在 `raft.db`/snapshot store 之前逐级 `Lstat` `snapshots` 路径并拒绝 final/ancestor symlink；不改变 identity、bootstrap、FSM、quorum 或快照格式。见 [`docs/hashicorp-raft-snapshot-path-guard-20261127.md`](../docs/hashicorp-raft-snapshot-path-guard-20261127.md)。

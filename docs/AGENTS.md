@@ -1,3 +1,5 @@
+2026-11-28 [`direct.begin` retry timer reuse](direct-begin-retry-timer-20261128.md) reduces per-`EAGAIN` timer allocation in the bounded client retry loop; cancel/deadline and lease/quorum/RF3/Sync confirmation semantics are unchanged, and no end-to-end throughput qualification is claimed.
+
 2026-11-28 当前门禁与迁移 rehearsal 已绑定 `b9e5a74`，inventory/authority path guards 已提交；文档中的同宿主证据不替代跨机、掉电、operator drain/fence 或 WAL/native conversion。
 
 2026-11-28 HashiCorp SecureTransport 证书 pin 唯一性修复记录：本地 leaf fingerprint 也必须参与静态成员重复检测；测试与安全边界见[证书 pin 唯一性](hashicorp-transport-cert-pin-uniqueness-20261128.md)。

@@ -1,3 +1,5 @@
+2026-11-28 `beginDirect` confirmed-`EAGAIN` retry now reuses one timer instead of allocating per 2ms wait; files normal/race, root full test, vet and pure Go build passed. This is a bounded client allocation optimization only; no end-to-end throughput or distributed durability claim.
+
 2026-11-28 当前交接：`67555c2` inventory parent-path guard、`fa03dab` target rehearsal、`22f1cc7` netns gate、`b9e5a74` destination flock、`606a640` apply prefetch 均已提交并实测；只关闭本机路径/检查和同宿主证据，HashiCorp 默认切换、operator drain/fence、WAL/native conversion、跨机、掉电与在线 RAID/EC 仍 OPEN。
 
 2026-11-28 HashiCorp SecureTransport 证书 pin 修复已实现：`Validate` 之前跳过本地成员的重复指纹检查，现在把本地 leaf fingerprint 先放入 `seen`，复用本地证书的另一 voter 配置 fail closed；新增 normal/race 负控待本步门禁。TLS hello、quorum、WAL 与线格式不变。见 `docs/hashicorp-transport-cert-pin-uniqueness-20261128.md`。

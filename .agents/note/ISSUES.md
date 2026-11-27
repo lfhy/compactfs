@@ -1,3 +1,5 @@
+2026-11-28 timer reuse 的 files normal/race、root full test、vet、纯 Go build 已通过；它只减少高冲突 EAGAIN loop 的 timer allocation，Authority durable command 串行、完整 HashiCorp rollout、跨机/掉电与在线 RAID/EC 仍 OPEN。
+
 2026-11-28 当前 HEAD 的 local migration guards、target-state rehearsal、netns gates 和 bounded apply prefetch 均有真实门禁；正式 HashiCorp 默认切换、外部 drain/fence、WAL/native conversion、跨物理机、物理掉电、真正 group commit、在线 RAID/EC 和严格当前旧/新资格仍 OPEN。
 
 2026-11-28 `SecureTransport.Validate` 曾只检查非本地成员间的重复 fingerprint，导致另一 voter 复用本地证书时错误通过；本步将本地 leaf fingerprint 纳入 `seen` 并补负控。该修复只收紧同机认证配置，未证明证书轮换/吊销、跨机网络或物理掉电。

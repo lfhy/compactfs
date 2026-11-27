@@ -468,21 +468,31 @@ func (f *File) beginDirect(ctx context.Context, method string, off int64, size i
 	// Only a confirmed busy reply is retried. An RPC/network error may have
 	// allocated a lease and must never replay a mutation speculatively.
 	deadline := time.NewTimer(2 * time.Minute)
-	defer deadline.Stop()
+	retry := time.NewTimer(time.Hour)
+	if !retry.Stop() {
+		<-retry.C
+	}
+	defer func() {
+		deadline.Stop()
+		if !retry.Stop() {
+			select {
+			case <-retry.C:
+			default:
+			}
+		}
+	}()
 	for {
 		r, err = f.call(ctx, method, request{Offset: off, Size: int64(size), GrantFormat: directGrantFormat})
 		if !errors.Is(err, syscall.EAGAIN) {
 			break
 		}
-		tick := time.NewTimer(2 * time.Millisecond)
+		retry.Reset(2 * time.Millisecond)
 		select {
 		case <-ctx.Done():
-			tick.Stop()
 			return directPlan{}, ctx.Err()
 		case <-deadline.C:
-			tick.Stop()
 			return directPlan{}, syscall.EAGAIN
-		case <-tick.C:
+		case <-retry.C:
 		}
 	}
 	if err != nil {
