@@ -11,6 +11,12 @@
 
 # cmd/cluster：共享集群进程组装
 
+2026-11-27 native migration 在 Plan/Execute/Validate/Rollback 前拒绝 source
+目录与 destination/quarantine 的任意重叠，并逐级拒绝 ancestor symlink；source
+路径在 lock/open 前检查，manifest path 也拒绝父级 redirect。该 guard 只保护本机
+路径边界，不提供 native/WAL 转换、operator fence、跨机或掉电证明，详见
+[`docs/native-migration-path-guards-20261127.md`](../../docs/native-migration-path-guards-20261127.md)。
+
 继承[命令层约定](../AGENTS.md)，Go 包名 `clusterruntime`。
 本包没有 CLI 命令、子命令注册或命令分派；实际命令分别在
 [server](../server/AGENTS.md)、[auth](../auth/AGENTS.md)、[gw](../gw/AGENTS.md)。

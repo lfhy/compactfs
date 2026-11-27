@@ -1,3 +1,5 @@
+2026-11-27 [Native migration path guards](native-migration-path-guards-20261127.md)在 Plan/Execute/Validate/Rollback 前拒绝 source/destination/quarantine 的 lexical overlap 和 ancestor symlink；检查先于 source lock/open，保持 manifest、fsync/rename 与外部 fence 边界不变。
+
 2026-11-27 [Authority migration path guards](authority-migration-path-guards-20261127.md)在离线 Execute/Validate/Rollback 前拒绝 source/destination/quarantine overlap 与 ancestor symlink，避免 parent redirect 或 nested staging 改写 source；不改变 marker ownership、外部 fence/switch 或迁移格式。
 
 2026-11-27 [Raft WAL 尾项发布优化](raft-persist-tail-fastpath-20261127.md)对连续 suffix 直接发布尾项，并把 hard-state/非连续尾项校验放入同一 Update 事务；损坏仍回滚并 fail-closed，不改变确认边界，也未宣称端到端提速。

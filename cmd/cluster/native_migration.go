@@ -149,6 +149,9 @@ func validateMigrationBundle(authoritySourceDirectory, authorityDestinationDirec
 	if err != nil {
 		return bundle, err
 	}
+	if err := validateNativeMigrationPaths(nativeSourceManifest, nativeDestinationDirectory); err != nil {
+		return bundle, err
+	}
 	nativeManifest, err := readNativeMigrationManifest(filepath.Join(nativeDestinationDirectory, nativeMigrationFile))
 	if err != nil {
 		return bundle, err
@@ -251,6 +254,9 @@ func PlanNativeMigration(manifestPath string, cut NativeMigrationCut, specs []Na
 	if err != nil {
 		return empty, err
 	}
+	if err := rejectNativeMigrationPathSymlinks(manifestPath); err != nil {
+		return empty, fmt.Errorf("%w: manifest path: %v", ErrNativeMigration, err)
+	}
 	if err := validateNativeCut(cut); err != nil {
 		return empty, err
 	}
@@ -291,6 +297,9 @@ func ExecuteNativeMigration(manifestPath, destinationDirectory string) (NativeMi
 		return NativeMigrationManifest{}, err
 	}
 	if err := validateNativeManifest(manifest); err != nil {
+		return NativeMigrationManifest{}, err
+	}
+	if err := validateNativeMigrationPaths(manifest, destinationDirectory); err != nil {
 		return NativeMigrationManifest{}, err
 	}
 	if manifest.Phase != nativeMigrationPhasePlan {
@@ -368,8 +377,8 @@ func RollbackNativeMigration(destinationDirectory, quarantineDirectory string) (
 	if err != nil {
 		return NativeMigrationManifest{}, err
 	}
-	if destinationDirectory == quarantineDirectory || isPathWithin(quarantineDirectory, destinationDirectory) {
-		return NativeMigrationManifest{}, fmt.Errorf("%w: quarantine must be outside destination", ErrNativeMigration)
+	if err := validateNativeMigrationPathPair("destination", destinationDirectory, "quarantine", quarantineDirectory); err != nil {
+		return NativeMigrationManifest{}, err
 	}
 	manifest, err := readNativeMigrationManifest(filepath.Join(destinationDirectory, nativeMigrationFile))
 	if err != nil {
@@ -430,6 +439,9 @@ func inspectNativeSources(specs []NativeMigrationDomainSpec) ([]NativeMigrationD
 		if err != nil {
 			return nil, err
 		}
+		if err := rejectNativeMigrationPathSymlinks(source); err != nil {
+			return nil, fmt.Errorf("%w: source path: %v", ErrNativeMigration, err)
+		}
 		file, info, err := openNativeRegularFile(source)
 		if err != nil {
 			return nil, fmt.Errorf("%w: inspect %s: %v", ErrNativeMigration, source, err)
@@ -447,6 +459,9 @@ func inspectNativeSources(specs []NativeMigrationDomainSpec) ([]NativeMigrationD
 func lockNativeSpecSources(specs []NativeMigrationDomainSpec) ([]func(), error) {
 	domains := make([]NativeMigrationDomain, len(specs))
 	for i, spec := range specs {
+		if err := rejectNativeMigrationPathSymlinks(spec.SourcePath); err != nil {
+			return nil, fmt.Errorf("%w: source path: %v", ErrNativeMigration, err)
+		}
 		domains[i] = NativeMigrationDomain{SourcePath: spec.SourcePath}
 	}
 	return lockNativeSources(domains)
@@ -459,6 +474,9 @@ func lockNativeSources(domains []NativeMigrationDomain) ([]func(), error) {
 		path, err := filepath.Abs(domain.SourcePath)
 		if err != nil {
 			return nil, err
+		}
+		if err := rejectNativeMigrationPathSymlinks(path); err != nil {
+			return nil, fmt.Errorf("%w: source path: %v", ErrNativeMigration, err)
 		}
 		if !seen[path] {
 			seen[path] = true
@@ -594,6 +612,9 @@ func validateNativeSources(manifest NativeMigrationManifest) error {
 	}
 	defer releaseLocks(releases)
 	for _, domain := range manifest.Domains {
+		if err := rejectNativeMigrationPathSymlinks(domain.SourcePath); err != nil {
+			return fmt.Errorf("%w: source path: %v", ErrNativeMigration, err)
+		}
 		file, info, err := openNativeRegularFile(domain.SourcePath)
 		if err != nil {
 			return fmt.Errorf("%w: inspect native source %s: %v", ErrNativeMigration, domain.Name, err)
@@ -909,6 +930,64 @@ func safeNativeJoin(root, relative string) (string, error) {
 		}
 	}
 	return filepath.Join(root, clean), nil
+}
+
+func validateNativeMigrationPaths(manifest NativeMigrationManifest, destination string) error {
+	destination = filepath.Clean(destination)
+	if err := rejectNativeMigrationPathSymlinks(destination); err != nil {
+		return fmt.Errorf("%w: destination path: %v", ErrNativeMigration, err)
+	}
+	for _, domain := range manifest.Domains {
+		source := filepath.Clean(domain.SourcePath)
+		if err := rejectNativeMigrationPathSymlinks(source); err != nil {
+			return fmt.Errorf("%w: source path: %v", ErrNativeMigration, err)
+		}
+		if nativeMigrationPathsOverlap(source, destination) {
+			return fmt.Errorf("%w: source %s overlaps destination %s", ErrNativeMigration, source, destination)
+		}
+	}
+	return nil
+}
+
+func validateNativeMigrationPathPair(leftLabel, left, rightLabel, right string) error {
+	left, right = filepath.Clean(left), filepath.Clean(right)
+	if err := rejectNativeMigrationPathSymlinks(left); err != nil {
+		return fmt.Errorf("%w: %s path: %v", ErrNativeMigration, leftLabel, err)
+	}
+	if err := rejectNativeMigrationPathSymlinks(right); err != nil {
+		return fmt.Errorf("%w: %s path: %v", ErrNativeMigration, rightLabel, err)
+	}
+	if nativeMigrationPathsOverlap(left, right) {
+		return fmt.Errorf("%w: %s %s overlaps %s %s", ErrNativeMigration, leftLabel, left, rightLabel, right)
+	}
+	return nil
+}
+
+func nativeMigrationPathsOverlap(left, right string) bool {
+	return left == right || isPathWithin(left, right) || isPathWithin(right, left)
+}
+
+func rejectNativeMigrationPathSymlinks(path string) error {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return fmt.Errorf("resolve path %s: %v", path, err)
+	}
+	path = filepath.Clean(absolute)
+	for {
+		info, err := os.Lstat(path)
+		if err == nil {
+			if info.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("path component %s is a symlink", path)
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("inspect path component %s: %v", path, err)
+		}
+		parent := filepath.Dir(path)
+		if parent == path {
+			return nil
+		}
+		path = parent
+	}
 }
 
 func isPathWithin(path, root string) bool {

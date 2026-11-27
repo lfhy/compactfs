@@ -1,3 +1,5 @@
+2026-11-27 native migration path guard 的 cluster normal/race、root full/vet/pure build 已通过并待提交；提交后继续 HashiCorp engine open/snapshot/FSM/member production wiring、离线 WAL/native migration executor 与 operator fence/rollback。不能把同宿主 netns 或本机路径 guard 扩大为跨机/掉电资格。
+
 2026-11-27 HashiCorp Meta/Auth current netns normal/race 已绑定 `8d619a6`；继续处理默认 engine switch、native/WAL migration、operator drain/fence/rollback、跨物理机网络、掉电和在线 RAID/EC。netns 证据不能替代跨机资格。
 
 2026-11-27 weighted Meta current netns normal/race 已绑定 `8d619a6`，只关闭同宿主 veth/多数派证据；继续 HashiCorp 默认切换、native/WAL migration、operator fence/rollback、跨物理机网络、掉电和在线 RAID/EC。不要将 netns gate 写成跨机资格。

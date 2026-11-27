@@ -1,3 +1,5 @@
+2026-11-27 native migration executor 现拒绝 source/destination 的 lexical overlap、所有相关 ancestor symlink，以及 rollback 的双向 overlap/quarantine parent redirect；source 检查先于 lock/open，manifest path 也受保护。该步只关闭本机路径重定向/嵌套写入风险，不关闭 native/WAL 转换、operator fence、默认 HashiCorp engine、跨物理机、掉电或在线 RAID/EC。
+
 2026-11-27 `8d619a6` HashiCorp Meta/Auth netns normal/race 已重绑通过；仅确认同宿主真实 namespace/veth 多数派路径。跨物理机网络、掉电、shared-block fencing、默认 engine switch、native/WAL migration 与在线 RAID/EC 仍 OPEN。
 
 2026-11-27 weighted Meta netns/veth gate 已在 `8d619a6` normal/race 重绑通过，确认同宿主多数派丢失和替代选主路径；跨物理机网络、物理掉电、shared-block fencing、默认 HashiCorp engine、native/WAL migration 与在线 RAID/EC 仍 OPEN。

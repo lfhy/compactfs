@@ -185,6 +185,28 @@ func TestNativeMigrationPlanExecuteVerifyAndRollback(t *testing.T) {
 	if got, err := PlanNativeMigration(manifestPath, testNativeCut(), []NativeMigrationDomainSpec{{Name: "namespace", SourcePath: namespace, Target: "namespace.db", Applied: 7}, {Name: "placement", SourcePath: placement, Target: "placement.db", Applied: 6}}, time.Now()); err != nil || got.MigrationID != manifest.MigrationID {
 		t.Fatalf("idempotent plan got=%+v err=%v", got, err)
 	}
+	nestedDestination := filepath.Join(namespace, "nested", "destination")
+	if _, err := ExecuteNativeMigration(manifestPath, nestedDestination); !errors.Is(err, ErrNativeMigration) {
+		t.Fatalf("destination nested under source was accepted: %v", err)
+	}
+	if got, err := os.ReadFile(namespace); err != nil || string(got) != "namespace-state" {
+		t.Fatalf("nested destination changed source file: got=%q err=%v", got, err)
+	}
+	outside := filepath.Join(root, "outside")
+	if err := os.Mkdir(outside, 0700); err != nil {
+		t.Fatal(err)
+	}
+	redirect := filepath.Join(root, "redirect")
+	if err := os.Symlink(outside, redirect); err != nil {
+		t.Fatal(err)
+	}
+	redirectedDestination := filepath.Join(redirect, "destination")
+	if _, err := ExecuteNativeMigration(manifestPath, redirectedDestination); !errors.Is(err, ErrNativeMigration) {
+		t.Fatalf("destination through parent symlink was accepted: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(outside, "destination")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("redirected destination was created outside root: %v", err)
+	}
 	destination := filepath.Join(root, "destination")
 	installed, err := ExecuteNativeMigration(manifestPath, destination)
 	if err != nil {
@@ -209,6 +231,24 @@ func TestNativeMigrationPlanExecuteVerifyAndRollback(t *testing.T) {
 	}
 	if err := os.Remove(filepath.Join(destination, "unexpected.db")); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := RollbackNativeMigration(filepath.Join(destination, "nested"), destination); !errors.Is(err, ErrNativeMigration) {
+		t.Fatalf("reverse-overlapping rollback paths were accepted: %v", err)
+	}
+	quarantineOutside := filepath.Join(root, "quarantine-outside")
+	if err := os.Mkdir(quarantineOutside, 0700); err != nil {
+		t.Fatal(err)
+	}
+	quarantineRedirect := filepath.Join(root, "quarantine-redirect")
+	if err := os.Symlink(quarantineOutside, quarantineRedirect); err != nil {
+		t.Fatal(err)
+	}
+	redirectedQuarantine := filepath.Join(quarantineRedirect, "quarantine")
+	if _, err := RollbackNativeMigration(destination, redirectedQuarantine); !errors.Is(err, ErrNativeMigration) {
+		t.Fatalf("quarantine through parent symlink was accepted: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(quarantineOutside, "quarantine")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("redirected quarantine was created outside root: %v", err)
 	}
 	quarantine := filepath.Join(root, "quarantine")
 	rolled, err := RollbackNativeMigration(destination, quarantine)
@@ -248,6 +288,40 @@ func TestNativeMigrationRejectsLiveSourceSymlinkAndTraversal(t *testing.T) {
 	file := filepath.Join(source, "state.db")
 	if err := os.WriteFile(file, []byte("state"), 0600); err != nil {
 		t.Fatal(err)
+	}
+	outside := filepath.Join(root, "source-outside")
+	if err := os.Mkdir(outside, 0700); err != nil {
+		t.Fatal(err)
+	}
+	outsideFile := filepath.Join(outside, "state.db")
+	if err := os.WriteFile(outsideFile, []byte("outside-state"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	parentLink := filepath.Join(root, "source-parent-link")
+	if err := os.Symlink(outside, parentLink); err != nil {
+		t.Fatal(err)
+	}
+	_, err := PlanNativeMigration(filepath.Join(root, "symlink-parent-manifest.json"), testNativeCut(), []NativeMigrationDomainSpec{{Name: "state", SourcePath: filepath.Join(parentLink, "state.db"), Target: "state.db"}}, time.Now())
+	if !errors.Is(err, ErrNativeMigration) {
+		t.Fatalf("source parent symlink was accepted: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "symlink-parent-manifest.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("manifest was published after source parent symlink: %v", err)
+	}
+	manifestOutside := filepath.Join(root, "manifest-outside")
+	if err := os.Mkdir(manifestOutside, 0700); err != nil {
+		t.Fatal(err)
+	}
+	manifestRedirect := filepath.Join(root, "manifest-redirect")
+	if err := os.Symlink(manifestOutside, manifestRedirect); err != nil {
+		t.Fatal(err)
+	}
+	_, err = PlanNativeMigration(filepath.Join(manifestRedirect, nativeMigrationFile), testNativeCut(), []NativeMigrationDomainSpec{{Name: "state", SourcePath: file, Target: "state.db"}}, time.Now())
+	if !errors.Is(err, ErrNativeMigration) {
+		t.Fatalf("manifest parent symlink was accepted: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(manifestOutside, nativeMigrationFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("manifest was published through parent symlink: %v", err)
 	}
 	locked, err := utils.LockState(file)
 	if err != nil {
