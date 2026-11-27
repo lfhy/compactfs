@@ -68,6 +68,8 @@
 
 2026-11-26 `migration-fence fence --evidence-file` 已能把成功 Meta/Auth authenticated response 以 0600、fsync、原子 rename 和父目录同步发布为 rollout 输入；quiesce 字段仍必须由服务 callback 提供，native drain 与跨机/掉电证据不由 CLI 生成。
 
+2026-11-27 当前 `8d619a6` weighted Meta product netns/veth gate normal 29.012s、race product+harness 29.897s 通过；真实三 Meta/三 Data owned namespace 覆盖多数派提交、无多数拒写、旧 leader SIGKILL、替代选主和重启追赶。证据仅同宿主 Linux，不覆盖跨物理机网络、掉电、shared-block fencing 或默认 HashiCorp 切换。详见 [当前 weighted netns 记录](meta-weighted-netns-current-8d619a6.md)。
+
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
 2026-11-26 新增 Auth HashiCorp product netns/veth gate：三个真实 `AuthServer` 子进程覆盖 follower 隔离、多数派继续提交、双 follower 丢多数派拒写、替代选主、旧 state 重启及 `Last/Committed/Applied/HeadHash` 追赶；普通/race 均 PASS。该结果只绑定同宿主 Linux 内核网络，不覆盖跨物理机、掉电、native/WAL target-state 或生产 HashiCorp rollout，详见 [Auth netns 记录](auth-hashicorp-netns-20261126.md)。

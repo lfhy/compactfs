@@ -1,3 +1,5 @@
+2026-11-27 weighted Meta netns/veth gate 已在 `8d619a6` normal/race 重绑通过，确认同宿主多数派丢失和替代选主路径；跨物理机网络、物理掉电、shared-block fencing、默认 HashiCorp engine、native/WAL migration 与在线 RAID/EC 仍 OPEN。
+
 2026-11-27 Authority migration executor 现拒绝 source/destination/quarantine overlap 和 ancestor symlink，关闭 nested staging/parent redirect 风险；这不提供跨物理机、掉电或 operator fence/switch 证明，HashiCorp 默认切换与 native/WAL migration 仍 OPEN。
 
 2026-11-27 显式 batch 的本机 durable 复核已减少为一个有界 read transaction，逐项 index/Entry/checksum、Sync/quorum/Apply 仍保持；未取得端到端收益数据，正式旧新/百万资格、HashiCorp 默认切换、migration/rollout、跨物理机/掉电和在线 RAID/EC 仍 OPEN。

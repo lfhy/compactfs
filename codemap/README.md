@@ -1,3 +1,5 @@
+2026-11-27 当前 `8d619a6` weighted Meta product netns/veth normal/race 已重绑：三 Meta/三 Data owned namespace 覆盖 follower/majority loss、minority reject、SIGKILL replacement 和 restart catch-up；范围仅同宿主 Linux。见 [current gate](../docs/meta-weighted-netns-current-8d619a6.md)。
+
 2026-11-27 Authority offline migration executor 在 source/destination/quarantine lock 前拒绝 lexical overlap 与 ancestor symlink，防止 nested destination/staging 或 parent redirect 触碰 source；engine marker ownership 与外部切换边界保持。见 [Authority migration path guards](../docs/authority-migration-path-guards-20261127.md)。
 
 2026-11-27 `ProposeBatchInTerm` 的本机 durable 复核使用一个受现有 count/bytes 限制的 `entriesRangeLocked` read transaction，仍逐项校验 index/Entry/checksum；不改变写事务、Sync/quorum/Apply 或确认边界。见 [batch durable range read](../docs/raft-batch-durable-range-read-20261127.md)。

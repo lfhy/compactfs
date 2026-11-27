@@ -1,3 +1,5 @@
+2026-11-27 clean `8d619a6` weighted Meta product netns/veth gate 重绑通过：normal 29.012s、race product+harness 29.897s；三 Meta/三 Data 覆盖 follower/majority loss、minority reject、old leader SIGKILL、replacement 与 restart catch-up，纯 Go/race ELF SHA 已记录。仅同宿主 Linux，不是跨机/掉电/默认 engine 切换。见 `docs/meta-weighted-netns-current-8d619a6.md`。
+
 2026-11-27 离线 Authority migration path guard 已实现：Execute/Validate/Rollback 在 lock/MkdirAll/copy/rename 前拒绝 source/destination/quarantine lexical overlap 与任一路径 ancestor symlink，nested destination 不再可能改写 source，外部 symlink target 不会被创建；authority normal/race、root full/vet/build 均通过。见 `docs/authority-migration-path-guards-20261127.md`。
 
 2026-11-27 显式 weighted batch 本机 durable 复核优化：Apply 完成后用一次 expected-range bbolt read 替代逐 entry View，仍逐项校验 index/Entry/checksum；首个 expected checksum mismatch 保持 `ErrNotLeader`，缺失/损坏 fail-closed。WAL、quorum、Sync、Apply 和确认边界不变，normal/race、root full/vet/build 已通过，未宣称端到端吞吐。见 `docs/raft-batch-durable-range-read-20261127.md`。
