@@ -1,3 +1,5 @@
+2026-11-28 `commitExternal` 在 immutable mapping 发布前显式失效当前 durable 标记，保留 pre-drain metadata/native Sync 及其错误；只是不推进 data generation。这样严格 Create 的初始 durable generation 仍能优化普通 ExternalSnapshot/Sync，同时外部发布不会跳过独立的健康/持久边界，History 和 post-publication dirty/retry 保持。见[pre-drain 修复](../../docs/core-external-pre-drain-after-durable-create-20261128.md)。
+
 # core：共享文件读写引擎
 
 2026-11-27 `CreateFile` 在显式 `meta.DurableReplicatedCommitter=true` 的严格复制引擎上把同一成功 Update/native Sync 的初始代际直接标为 durable，避免首个 `ExternalSnapshot`/Close 重复 metadata barrier；unknown/eventual/local engine 仍走原 dirty 路径，后续 Write/属性/失败边界都会失效该代际。见[create durable generation](../../docs/core-create-durable-generation-20261127.md)。

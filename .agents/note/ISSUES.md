@@ -1,3 +1,5 @@
+2026-11-28 durable Create 曾让 `CommitExternal` 跳过显式 pre-drain，已通过 handle durability invalidation 修复并恢复 failure/retry/History 边界；真正 group commit、默认 Hashi engine、migration/rollback、跨机/掉电和在线 RAID/EC 仍 OPEN。
+
 2026-11-28 HashiCorp write/read admission 只减少重复 `Node.Status` 读取，VerifyLeader/ReadBarrier、expected-term、Apply、native Sync 和最终状态复核继续保留；没有默认 weighted、跨机、掉电或正式性能资格增量。真正 durable command 串行/group commit、默认 Hashi engine、migration/rollback、在线 RAID/EC 仍 OPEN。
 
 2026-11-27 `243277f` 关闭严格 Create 后重复 metadata Sync 的 generation 状态浪费；disk4 单对成功 smoke 只显示 write c1/c2 wall -4.84%/-4.04% 观察，候选首跑 503 失败保留，正式旧/新、百万级、跨机、掉电、HashiCorp 默认切换、migration/rollback、group commit 和在线 RAID/EC 仍 OPEN。

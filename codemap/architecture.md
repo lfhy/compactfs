@@ -1,3 +1,5 @@
+2026-11-28 外部 immutable mapping 发布在 pre-drain 前显式使 handle durable 标记失效，再执行原 metadata/native Sync；严格 Create 的普通快照复用不再压过这个独立边界，失败后仍保持 dirty/retry。无卷格式、quorum、Apply、Sync 或 RF3 变化。见[记录](../docs/core-external-pre-drain-after-durable-create-20261128.md)。
+
 2026-11-28 HashiCorp write/read admission 在 `VerifyLeader`/`ReadBarrier` 完成后复用同一 upstream status snapshot，避免仅用于预检的额外 `Node.Status` 锁读；`ProposeInTerm` expected term、FSM/native durability 和最终 `Authority.Status` 复核仍独立执行。该点不改变默认 weighted 或共识确认边界。见[记录](../docs/hashicorp-status-snapshot-reuse-20261128.md)。
 
 2026-11-27 `CreateFile` 在 `DurableReplicatedCommitter` 明确报告成功 replicated Update/native Sync 时，把新 handle 的当前 generation 直接记为 backend durable；ExternalSnapshot/Sync 因而不会重复元数据 Sync，第一次写入仍使 generation dirty。capability 只在 strict replicated 路径开放，不能替代 quorum、Apply、Data RF3 或 native Sync。见 [A/B](../docs/core-create-durable-generation-ab-20261127.md)。

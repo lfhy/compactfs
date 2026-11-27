@@ -53,6 +53,12 @@ func (h *Handle) markDirty() {
 	h.durableValid.Store(false)
 }
 
+// invalidateDurability forces the next explicit sync to re-establish its
+// boundary without inventing a new data generation. External metadata
+// publication uses this before its pre-drain: that operation is an explicit
+// health/durability barrier even when the current bytes were already synced.
+func (h *Handle) invalidateDurability() { h.durableValid.Store(false) }
+
 func (h *Handle) markDurableAt(generation uint64, backend bool) {
 	if h.dirtyGeneration.Load() != generation {
 		h.durableValid.Store(false)

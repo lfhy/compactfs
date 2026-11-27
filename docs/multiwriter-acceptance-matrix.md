@@ -1,3 +1,5 @@
+2026-11-28 durable Create 与 external pre-drain 回归已修复：外部 immutable publish 继续执行显式 Sync，失败/retry/History boundary 测试恢复；普通 generation 复用仍只覆盖已确认 durable 的快照路径。无新的性能或跨机资格。详见 [记录](core-external-pre-drain-after-durable-create-20261128.md)。
+
 2026-11-28 当前 HEAD 的 HashiCorp admission 复用 VerifyLeader/ReadBarrier 后 status snapshot，删除预检重复 Node.Status；只属本地锁读优化，默认 weighted、quorum/Apply/native Sync、跨机/掉电和正式性能资格均不变。详见 [记录](hashicorp-status-snapshot-reuse-20261128.md)。
 
 2026-11-27 当前 HEAD `243277f` 的 strict Create durable-generation A/B 已绑定 disk4：write c1/c2 单次配对 wall 观察 -4.84%/-4.04%，两次成功报告零 failures/errors；候选首跑 Data 503 原件保留。该证据限同宿主 loopback smoke，不升级正式旧/新或百万级性能资格，确认边界未变。详见 [A/B 记录](core-create-durable-generation-ab-20261127.md)。

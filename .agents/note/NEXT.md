@@ -1,3 +1,5 @@
+2026-11-28 durable Create 的 external pre-drain 修复提交后，继续做 core/replica race 和完整门禁；当前性能主因仍是 bbolt/fsync、RPC JSON 与串行 durable command，不能因局部 generation 复用宣称 group commit 已完成。
+
 2026-11-28 HashiCorp status snapshot reuse 已通过 authority normal/race，提交后继续完整 root gate；默认 weighted 的主要成本仍是 bbolt/fsync、RPC JSON 和串行 durable command，不能把 Hashi 局部读优化写成整体提速。继续受限 group commit 评估并保留 quorum/Apply/native Sync/RF3。
 
 2026-11-27 `243277f` 的 strict Create durable-generation 已完成并有真实 disk4 smoke A/B；下一步继续 profile Authority/Raft durable 串行与受限 group commit，必须保留 quorum/Apply/native Sync/Data RF3 确认边界。A/B 只有一对成功样本，不作为正式性能资格。

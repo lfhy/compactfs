@@ -1,3 +1,5 @@
+2026-11-28 [External publication pre-drain fix](core-external-pre-drain-after-durable-create-20261128.md)在 `commitExternal` 前失效 Create 的 durable 标记，恢复 pre-drain Sync 及失败/History 边界；普通 ExternalSnapshot/Sync 的 generation 复用仍保留，确认边界不变。
+
 2026-11-28 [HashiCorp leader status snapshot reuse](hashicorp-status-snapshot-reuse-20261128.md)删除 `VerifyLeader` 前只作预检的重复 Node.Status，并复用 VerifyLeader/ReadBarrier 后的快照做 Authority 投影；proposal expected-term、Apply、native Sync 和最终复核保持。仅本地状态读优化，不改变默认 weighted 或性能资格。
 
 2026-11-27 [Create durable generation A/B](core-create-durable-generation-ab-20261127.md)绑定 `fb7a43e`→`243277f` 的 disk4 smoke：严格创建后的 write c1/c2 墙钟观察 -4.84%/-4.04%，但只有一对成功运行，不能授予正式性能资格；候选首跑 503 失败原件保留。确认边界、Authority quorum、Data RF3 和 native Sync 未改变。

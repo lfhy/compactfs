@@ -1,3 +1,5 @@
+2026-11-28 durable Create 后 external pre-drain 回归已修复：`commitExternal` 只 invalidate handle durable 标记，仍强制原 pre-drain Sync；三个 replica 边界测试和 root full 已通过，待本步 race/vet/build 后独立提交。普通 ExternalSnapshot/Sync generation 复用不变。见 `../../docs/core-external-pre-drain-after-durable-create-20261128.md`。
+
 2026-11-28 HashiCorp status snapshot reuse 已实现：`hashicorpTransact` 去掉 VerifyLeader 前只作预检的 Node.Status，Transact/View 复用 VerifyLeader/ReadBarrier 后快照做投影；proposal expected-term、Apply、native Sync 和最终复核不变。authority normal/race、全包后续门禁待本步提交前完成。见 `../../docs/hashicorp-status-snapshot-reuse-20261128.md`。
 
 2026-11-27 `243277f` 已提交 strict Create durable-generation 优化：成功 replicated Update/native Sync 后复用当前 handle generation，首次 ExternalSnapshot/Sync 不重复 metadata Sync；写入后仍正确 dirty。受影响测试、root full/vet/pure build 和 race 全过。disk4 成功 A/B 的 write c1/c2 wall 观察 -4.84%/-4.04%，只有一对成功运行；候选首跑 Data 503（938/1000）原件保留，不能称正式性能资格。见 `../../docs/core-create-durable-generation-ab-20261127.md`。

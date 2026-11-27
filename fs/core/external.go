@@ -136,6 +136,10 @@ func (f *File) commitExternal(ctx context.Context, size int64, patches []Externa
 	if err := fs.checkFileSize(size); err != nil {
 		return meta.Entry{}, err
 	}
+	// External publication has an explicit pre-drain boundary. A prior
+	// replicated Create may have marked this generation durable, but that
+	// proof must not suppress the pre-publication Sync or hide its errors.
+	f.h.invalidateDurability()
 	if err := f.sync(ctx, true); err != nil {
 		return meta.Entry{}, err
 	}
