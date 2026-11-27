@@ -1,3 +1,5 @@
+2026-11-27 [same-cut ACK 筛选](../docs/raft-samecut-ack-screen-20261127.md)未观察到吞吐收益、候选已撤回；当前 H 复制交接/原 Sync/quorum/RF3 保持，无新分布式接口。
+
 2026-11-27 [TLS拒绝fixture修复](../docs/hashicorp-tls-rejection-fixtures-20261127.md)闭合随机指纹修改可能无效、故障后误探已dead地址和timeout接纳观测缺陷；生产TLS/Raft/Sync不变，无性能声明。
 
 2026-11-27 [Raft复制交接修复](../docs/raft-replication-handoff-20261127.md)：busy peer的即时kick有界保留，退出同peer接班；没有新的公开分布式接口、卷/WAL/wire格式或确认边界。整体性能与物理资格仍按未完成项处理。

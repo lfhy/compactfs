@@ -1,3 +1,5 @@
+2026-11-27 K same-cut ACK 候选 NOT_ADOPTED：c1/c8 各侧中位 −2.579625%/−7.097067%，c8 0/3 正向。候选完整根/产品与首审 PASS 仅对应候选正确性范围，不能覆盖吞吐；首次撤回时主树恢复 H 956d48f 的 Go/module 1379 map 0b016588…b69d8，四 owned 备份和新增测试移 disk4，原件不删。最初恢复门禁TLS双FAIL已由a71f409独立修复，当前1381测试输入/720生产输入同H，原FAIL保留。见[拒绝报告](../../docs/raft-samecut-ack-screen-20261127.md)。
+
 2026-11-27 H956恢复后的root full真实TLS双FAIL推动独立测试fixture修复：必变指纹、明确存活peer/目标证书、Accept后sentinel与owned资源join。生产认证/共识/Sync/格式无改，不能称性能提升；K候选已撤回，其文档暂park后续恢复并重绑定，见[证据](../../docs/hashicorp-tls-rejection-fixtures-20261127.md)。
 
 2026-11-27 H Raft复制交接已真实复现旧route丢即时kick并修复：2prod+1新测试/658旧test零改，1379map0b016588；定向普通/race、独立review及root affected47.332/full44.696/race9 61.379/vet1.216/build3.542全过。原heartbeat兜底仍在；weighted及Hashi普通/实际race产品全过；三对4800写0fail、首审1560checks/940refs，c1各侧中位+1.359%、c8−3.313%，配对中位−0.804%/−4.101%，未证提速；c8成本继续OPEN。首prepare路径FAIL/v2一行修正均保留，0样本重跑。见[记录](../../docs/raft-replication-handoff-20261127.md)。

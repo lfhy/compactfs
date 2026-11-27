@@ -1,3 +1,5 @@
+2026-11-27 weighted Raft 仍采用 H 的固定 peer wanted 交接。成功 same-cut ACK 省重复 Append 的候选只保留在 disk4：真实三对 c1/c8 −2.580%/−7.097%，没有合入生产；旧 ACK 不作为新 ReadID/quorum 证明，见[记录](../docs/raft-samecut-ack-screen-20261127.md)。
+
 2026-11-27 weighted Raft `broadcastLocked` 对已有inflight peer只保留一位wanted；worker在同mu内构造最新请求时消费，退出先归还旧owner、按当前有效leader任期启动同peer接班。接班不发global wake/changed，不因错误自行造kick；exact durable ACK、commit、Apply和native Sync仍原路径。wanted不是分布式lease/quorum证明，见[验证范围](../docs/raft-replication-handoff-20261127.md)。
 
 2026-11-27 namespace native-first合并Authority journal事务的私有候选未被采纳；当前普通NewEngine/Register及原确认、恢复、snapshot顺序保持。实际事务减少未带来整体吞吐改善，见[筛选记录](../docs/namespace-native-atomic-screen-20261127.md)。

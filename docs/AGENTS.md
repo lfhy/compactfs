@@ -1,3 +1,5 @@
+2026-11-27 [raft-samecut-ack-screen-20261127](./raft-samecut-ack-screen-20261127.md)记录 same-cut ACK 候选 NOT_ADOPTED、真实三对全样本和主树恢复；局部 exact Call 计数/完整 QA/真实产品/首审 PASS 与整体吞吐分开，不推断稳定生产回退或 skip 唯一因果。原件保留，数据仅 disk4。
+
 2026-11-27 [hashicorp-tls-rejection-fixtures-20261127](./hashicorp-tls-rejection-fixtures-20261127.md)保存恢复全量原TLS双FAIL、两个确定性fixture负控、实际normal/race及root门禁；未知原指纹/端口owner不得补造，网络/TLS超时与真实身份拒绝分开，不称性能修复。
 
 2026-11-27 [Raft复制交接](raft-replication-handoff-20261127.md)记录确定性旧逻辑FAIL、同源normal/race与完整门禁、真实产品及固定三对成本诊断；范围限本机调度/实际验证，不以park-run回归声称永久不可用或整体吞吐提升。

@@ -1,3 +1,5 @@
+2026-11-27 Raft same-cut ACK 去重候选三对 c1/c8 中位观察 −2.580%/−7.097%，未采纳；主树保留 H 有界复制交接，候选源码/新旧测试/负控与实测全部留 disk4。局部 Call 减少和正确性 PASS 不等于吞吐收益，见[拒绝记录](docs/raft-samecut-ack-screen-20261127.md)。
+
 2026-11-27 HashiCorp TLS拒绝测试以必变指纹、live survivor目标和真实Accept后sentinel绑定结果；timeout/错误TLS/错误目标不作拒绝PASS，owned连接与acceptloop显式关闭并等待。生产认证/共识/持久边界不变，见[修复](docs/hashicorp-tls-rejection-fixtures-20261127.md)。
 
 2026-11-27 weighted Raft 对忙peer收到的复制请求保留一位有界wanted，在请求捕获或旧owner退出时消费/交接；仅本peer接班，不新增全局wake/changed，原exact ACK/quorum/Sync/Apply不变。修复真实退出交错丢kick，周期heartbeat原本仍可兜底；不将确定性回归称吞吐提升，见[修复记录](docs/raft-replication-handoff-20261127.md)。

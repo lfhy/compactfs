@@ -1,3 +1,5 @@
+2026-11-27 性能差距仍 OPEN：same-cut ACK 候选局部真实 Call 去重成立，但三对 c1/c8 观察 −2.580%/−7.097%，未采纳并恢复 H。事务/调用次数下降、QA 和首审 PASS 都不能证明整体提速；三样本也不证稳定回退或单一因果。实际 Meta 持久调用 wall 成本尚待诊断，见[记录](../../docs/raft-samecut-ack-screen-20261127.md)。
+
 2026-11-27 原TLS失败的具体随机指纹/被探端口owner未知，不能倒填归因；fixture修复只关闭已证可达的输入/目标/接纳观测缺陷。K性能候选未采纳，性能差距和原Multi-Writer OPEN边界保持，见[记录](../../docs/hashicorp-tls-rejection-fixtures-20261127.md)。
 
 2026-11-27 H确定性park-run复现只关闭复制交接丢即时kick，原生产heartbeat可兜底；未证它是当前吞吐差距主因；三对c8各侧中位−3.313%/配对中位−4.101%，成本待优化，不能称无回退。fault idle+park测试未动态组合pending达quorum/真实run消费commit通知/另一peer错误，该范围限制保留。正式旧新/百万当前资格、长锁convoy、真正groupcommit、完整rollout、全局dirty退役、在线RAID与跨机/掉电仍OPEN，见[报告](../../docs/raft-replication-handoff-20261127.md)。

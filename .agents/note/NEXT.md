@@ -1,3 +1,5 @@
+2026-11-27 K 同 cut 空 Append 候选三对无收益已撤回，不继续以局部 Call/Tx 数推断吞吐。下一步仅对本次自建 Meta 进程采集真实 fsync/fdatasync 次数/耗时与等待，测窗须严格落于未改 SDK 实际 measure 区间；保留探针开销限制、PID/ELF/source 绑定和清理。随后由真实 wall 临界路径证据选择可实现修复，Sync/quorum/RF3 不变。完整 rollout/全局退役/在线 RAID/跨机掉电仍 OPEN，见[K 记录](../../docs/raft-samecut-ack-screen-20261127.md)。
+
 2026-11-27 TLS拒绝fixture独立修复提交后，先恢复K NOT_ADOPTED文档（区分最初H1379恢复与本次新测试输入），完成新全量门禁并提交；随后用新clean源码比较点、实际QA ELF/stamp运行owned三Meta+Data1共同20s持久调用诊断，不把trace开销当无探针吞吐。见[修复](../../docs/hashicorp-tls-rejection-fixtures-20261127.md)。
 
 2026-11-27 H修复复制owner退出时丢即时kick，三对c8观察−3.313%、正常吞吐收益未证。下一步用真实Call计数验证同cut已成功ACK后的重复接班，尝试省空Append但必须保留新proposal/pending-cancel进展与fault不自旋；preH active-only CPU两20s窗口/8000成功全读已严格包含，但CPU不覆盖I/O等待。JSON预检去重预算偏小，暂不当主要提速候选；继续定位持久写临界路径与真正groupcommit，同时保持原Sync/quorum。见[本步](../../docs/raft-replication-handoff-20261127.md)。

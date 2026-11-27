@@ -1,0 +1,558 @@
+{
+  "format": "compactfs-raft-samecut-ack-rejection-report-v1",
+  "status": "NOT_ADOPTED",
+  "created_unix_ns": 1795738560138122897,
+  "decision": {
+    "owner": "root",
+    "reason": "Observed no aggregate throughput benefit in fixed three-pair cost diagnostic; do not merge this optimization.",
+    "main_final_target": "Production remains H956d48f; main comparison base a71f4090b42b99e33218ce40e97563d238350fac also includes independent TLS test-fixture fix.",
+    "rollback_and_postrollback_gate_binding": "Main restored; see main_restoration and postrollback_gates below.",
+    "not_a_performance_PASS": true,
+    "no_predeclared_optimization_adoption_threshold": true,
+    "not_causal_or_stable_production_regression": true
+  },
+  "candidate": {
+    "base": "956d48f5faae6bbe2684235f345afe7a32fc4f2e",
+    "retained_private_source": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/source",
+    "production_changes": [
+      "utils/raft/protocol.go"
+    ],
+    "production_patch_sha256": "1912a4bb9acbf24f65ea9592a6c3a8ca20e85182a9ebfc4eff44313755420e97",
+    "Go_module_inputs": 1380,
+    "production_input_count": 720,
+    "map_sha256": "6ba9890564d563add77b2a3084be2845c5db0e922a7e16aa68b45466a9079e3b",
+    "owned_files": {
+      "utils/raft/protocol.go": "64c3a3f8d166f0ed16a84a779a4844cb3d7029f18f43089b80da6869c7bd6faa",
+      "utils/raft/replication_samecut_test.go": "8ffedc70540431106edc029f35d10057120d387f8dd31c07f5869fb5bae67d63",
+      "utils/raft/replication_handoff_test.go": "10b49487ee93d3e5231bacbc831ceac02ecc6eef3d53854683f2bc97b3f365b1",
+      "utils/raft/AGENTS.md": "1f421e445f273f2eb741df7fbaa9a82ca7927cf1ac97010377afff8e5455036d"
+    },
+    "new_test_lines": 293,
+    "new_test_top_level": 4,
+    "old_tests": {
+      "tracked": 659,
+      "unchanged": 658,
+      "adapted": 1,
+      "adaptation": "H CoalescesFaultsWithoutSpin only healthy same-cut retry +1 becomes exactly0; faulty peer stays exactly+1; original version retained."
+    },
+    "scope": "Three loop-local ACK cut scalars and conservative same-cut wanted consumption. No new API/wire/format/Sync/quorum/Apply/ReadID/RF3 semantics."
+  },
+  "local_effect_and_safety": {
+    "proved_fixture_effect": "Parked run after complete successful voting-ready ACK: duplicate same-cut actual ordinary Calls fall from exactly+1 per peer to0; next real proposal still reaches remote WAL/local RAM test Apply.",
+    "baseline_negative": {
+      "exit": 1,
+      "package_seconds": 0.301,
+      "wrapper_seconds": 1.1012003149371594,
+      "actual_ordinary_Calls_before": {
+        "b": 1,
+        "c": 1
+      },
+      "actual_ordinary_Calls_after": {
+        "b": 2,
+        "c": 2
+      },
+      "scope": "Unmodified 956 production plus unchanged new primary test; actual run/ticker and successful idle workers parked."
+    },
+    "commit_guard_negative": {
+      "exit": 1,
+      "package_seconds": 0.317,
+      "wrapper_seconds": 1.1020904718898237,
+      "actual_peer": "c",
+      "Calls_before": 1,
+      "Calls_after": 1,
+      "expected_Calls_after": 2,
+      "scope": "Disable only Commit comparison; old request lacks new LeaderCommit, unchanged tail still requires actual propagation. Positive protocol restored byte-for-byte."
+    },
+    "targeted_normal": {
+      "exit": 0,
+      "package_seconds": 10.155,
+      "wrapper_seconds": 10.912474382901564,
+      "source_unchanged": true
+    },
+    "targeted_race": {
+      "exit": 0,
+      "package_seconds": 11.425,
+      "wrapper_seconds": 13.267571496777236,
+      "source_unchanged": true
+    },
+    "new_boundary_tests": [
+      "same-cut zero duplicate actual Call plus next real proposal remote WAL/local Apply",
+      "commit-only change requires one real Call and follower Apply with tail unchanged",
+      "VotingReady=false retains exactly one retry",
+      "later actual ReadID unready result retains repair; no fresh quorum succeeds"
+    ],
+    "independent_review": "NO_BLOCKING_FINDINGS_WITHIN_REVIEWED_SCOPE",
+    "limitation": "Local duplicate Call reduction is not overall throughput benefit or a fresh ReadID/lease proof."
+  },
+  "candidate_root_QA": {
+    "status": "PASS",
+    "commands": [
+      {
+        "label": "affected",
+        "exit": 0,
+        "elapsed_seconds": 47.32232737541199,
+        "inputs_unchanged": true
+      },
+      {
+        "label": "full",
+        "exit": 0,
+        "elapsed_seconds": 45.82698154449463,
+        "inputs_unchanged": true
+      },
+      {
+        "label": "race9",
+        "exit": 0,
+        "elapsed_seconds": 64.22848868370056,
+        "inputs_unchanged": true
+      },
+      {
+        "label": "vet",
+        "exit": 0,
+        "elapsed_seconds": 1.2463123798370361,
+        "inputs_unchanged": true
+      },
+      {
+        "label": "build",
+        "exit": 0,
+        "elapsed_seconds": 3.553654670715332,
+        "inputs_unchanged": true
+      }
+    ],
+    "full_packages_ok": 54,
+    "full_packages_cached": 43,
+    "source_map_sha256": "6ba9890564d563add77b2a3084be2845c5db0e922a7e16aa68b45466a9079e3b",
+    "binary_sha256": "bc49dc094c2800e1257bb284022b161dadfe622b5c5565a0532b0b4150155148"
+  },
+  "candidate_products": {
+    "status": "PASS_WITHIN_DECLARED_PRODUCT_SCOPE",
+    "source_map_sha256": "6ba9890564d563add77b2a3084be2845c5db0e922a7e16aa68b45466a9079e3b",
+    "source_inputs": 1380,
+    "results": [
+      {
+        "label": "build-pure",
+        "exit": 0,
+        "elapsed_seconds": 1.1968235969543457,
+        "source_unchanged": true
+      },
+      {
+        "label": "build-race",
+        "exit": 0,
+        "elapsed_seconds": 7.848623275756836,
+        "source_unchanged": true
+      },
+      {
+        "label": "weighted-normal",
+        "exit": 0,
+        "elapsed_seconds": 14.269431352615356,
+        "source_unchanged": true,
+        "cleanup_ok": true
+      },
+      {
+        "label": "weighted-race",
+        "exit": 0,
+        "elapsed_seconds": 37.98321461677551,
+        "source_unchanged": true,
+        "cleanup_ok": true
+      },
+      {
+        "label": "hashicorp-normal",
+        "exit": 0,
+        "elapsed_seconds": 16.693920612335205,
+        "source_unchanged": true,
+        "cleanup_ok": true
+      },
+      {
+        "label": "hashicorp-race",
+        "exit": 0,
+        "elapsed_seconds": 26.583214044570923,
+        "source_unchanged": true,
+        "cleanup_ok": true
+      }
+    ],
+    "pure_binary_sha256": "4a0a6b8cfe6416119563125801cd5e00eedcf19df26970bcd4f8ff1f5f17e4a4",
+    "race_binary_sha256": "c52a45916bef2604d976f6f284ebb81d9630748f8f2b42752b3bc42d43b453d1",
+    "direct_artifact_refs": 14,
+    "cleanup_owned_remaining": [],
+    "scope": "same-host weighted three-Meta/three-RF3-Data snapshot/restart/relay-partition regressions and Hashi kernel-netns/veth majority/paused-writer/native-admission regressions, each pure and actual race product/harness; no new consensus API or persistence boundary"
+  },
+  "AB": {
+    "status": "AUDIT_PASS_COST_OBSERVATIONS_NEGATIVE_NOT_ADOPTED",
+    "case_order": [
+      "base1",
+      "candidate1",
+      "base2",
+      "candidate2",
+      "base3",
+      "candidate3"
+    ],
+    "case_invocations": 6,
+    "case_retries": 0,
+    "audit_invocations": 1,
+    "audit_retries": 0,
+    "audit_status": "PASS",
+    "audit_checks": 1560,
+    "audit_artifact_refs": 940,
+    "audit_issues": [],
+    "guards": 12,
+    "failures": 0,
+    "totals": {
+      "all_stage_records": 9984,
+      "complete_write_readbacks": 156,
+      "final_physical_rf3_files": 28800,
+      "measured_operations": 4800,
+      "setup_only_operations": 5184
+    },
+    "matrix": {
+      "CGO_ENABLED": "0",
+      "GOGC": "200",
+      "GOMAXPROCS": "2",
+      "GOWORK": "off",
+      "auth_nodes": 1,
+      "cache_and_user_loads": "retained",
+      "chunk_max_bytes": 1048576,
+      "codec": "raw",
+      "concurrency": [
+        1,
+        8
+      ],
+      "confirmation": "backend CreateData+WriteAt+File.Sync(true)+Close",
+      "data_nodes": 3,
+      "gateway_nodes": 1,
+      "meta_priorities": [
+        100,
+        80,
+        60
+      ],
+      "meta_weights": [
+        1,
+        1,
+        1
+      ],
+      "metadata_sync": "actual default SyncInterval; ApplyReplication explicit Sync unchanged",
+      "operations_per_concurrency_per_case": 400,
+      "pairs": 3,
+      "payload_bytes": 256,
+      "replication_factor": 3
+    },
+    "source_counts": {
+      "AB_base_all": 1379,
+      "AB_baseline_tests_each": 659,
+      "AB_candidate_all": 1379,
+      "AB_production_each": 720,
+      "root_AB_test_differences": 2,
+      "root_all": 1380,
+      "root_production": 720,
+      "root_tests": 660
+    },
+    "binary_sha256": {
+      "base": "4c6bd42e5578f38f2672c7ce387a521d322870d283c7725993427ce73b88ad4a",
+      "candidate": "4a0a6b8cfe6416119563125801cd5e00eedcf19df26970bcd4f8ff1f5f17e4a4"
+    },
+    "candidate_ELF_equals_product_pure": true,
+    "all_bound_inputs_and_ELFs_unchanged": true,
+    "source_SDK_producer_guard_scope": "Original source/SDK/ELF/producer/config/worker union/count/checksum/RF3 path-content correlation/owned cleanup checks; not overall correctness or performance adoption.",
+    "comparison_from_audited_3_decimal_stage_rates": {
+      "c1": {
+        "base_rates": [
+          "107.535",
+          "110.254",
+          "107.217"
+        ],
+        "candidate_rates": [
+          "108.256",
+          "104.761",
+          "104.5"
+        ],
+        "base_median": "107.535",
+        "candidate_median": "104.761",
+        "change_of_medians_percent": "-2.5796252382945087645882735853443065048588831543220",
+        "paired_percent": [
+          "0.6704793788069000790440321755707444087971358162500",
+          "-4.9821321675404066972626843470531681390244344876380",
+          "-2.5341130604288499025341130604288499025341130604290"
+        ],
+        "paired_median_percent": "-2.5341130604288499025341130604288499025341130604290",
+        "positive_pairs": 1
+      },
+      "c8": {
+        "base_rates": [
+          "136.826",
+          "136.635",
+          "136.803"
+        ],
+        "candidate_rates": [
+          "136.006",
+          "127.094",
+          "126.853"
+        ],
+        "base_median": "136.803",
+        "candidate_median": "127.094",
+        "change_of_medians_percent": "-7.0970665847971170222875229344385722535324517737180",
+        "paired_percent": [
+          "-0.59930130238404981509362255711633753818718664581300",
+          "-6.9828374867347312182090972298459399129066491016210",
+          "-7.2732323121568971440684780304525485552217422132560"
+        ],
+        "paired_median_percent": "-6.9828374867347312182090972298459399129066491016210",
+        "positive_pairs": 0
+      }
+    },
+    "cleanup": "Each case owned PID/starttime/process-group and declared-port residue empty; no work-directory mount reference.",
+    "RF3_scope": "Final per-case three Data roots each1600 paths, common SHA correlation; original dataset_coverage_complete=false and durability_receipt_correlation_supported=false retained. Not per-ACK durable receipt proof."
+  },
+  "interpretation": {
+    "H_c8_minus_3_313": "Earlier H observation only motivated this candidate, not evidence of causation. H liveness fix remains production baseline.",
+    "K": "c1 and c8 median rates lower, c8 all3 pairs negative; root rejects this candidate despite correct fixture behavior and product/audit PASS.",
+    "statistics": "Three pairs on a shared loopback host, retained caches and user load; no confidence interval or causal profile. Neither stable production regression nor skip-only cause is established."
+  },
+  "preserved": [
+    "Original DRAFT in doc-preparation-v1 unchanged",
+    "K/source, freeze and patches",
+    "Both precise negative originals and restored positive source",
+    "All focused/root/product/AB logs, raw, audit and summaries; no reruns to obtain PASS",
+    "Original H tests and K new test; root moves main copy to private backup rather than deleting it"
+  ],
+  "environment": {
+    "GOWORK": "off",
+    "normal_CGO_ENABLED": 0,
+    "race_CGO_ENABLED": 1,
+    "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy",
+    "data": "Owned disk4 isolation only; no /data1 writes"
+  },
+  "limits": [
+    "156 sampled complete readbacks, not4800 complete readbacks; all measured write payloads have deterministic worker checksum coverage.",
+    "AB retains659 original tests on both sides; root/product include new K test plus one H adaptation, so AB/root complete maps differ at2 test paths while production projection/ELF match.",
+    "Frozen old auditor placement/namespace format labels are historical wording; actual one-file K production patch is explicitly bound.",
+    "No cross-host, physical power loss, formal old/current, stable performance improvement/regression or complete Multi-Writer acceptance claim.",
+    "Next owned Meta fdatasync/fsync and scheduler diagnostic is only planned; no new result asserted here."
+  ],
+  "references": {
+    "freeze": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/freeze-v1/frozen-binding.json",
+      "bytes": 4075,
+      "sha256": "2c71efd7fd8d0925886a3becc4639e96666c939b1051c0757d8c0279de0541dd"
+    },
+    "production_patch": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/freeze-v1/production.patch",
+      "bytes": 1624,
+      "sha256": "1912a4bb9acbf24f65ea9592a6c3a8ca20e85182a9ebfc4eff44313755420e97"
+    },
+    "baseline_negative": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/negative-baseline-v1/result.json",
+      "bytes": 665,
+      "sha256": "f3d093c0097ed372e45b912cc0514546c4a796ab04e9a2483ee9eb4141bd4326"
+    },
+    "baseline_negative_log": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/negative-baseline-v1/combined.log",
+      "bytes": 322,
+      "sha256": "60951a423e6624cf388d3b77f9434354949dd4ed103703c357f6d18443918790"
+    },
+    "commit_guard_negative": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/negative-commit-guard-v1/result.json",
+      "bytes": 665,
+      "sha256": "94baf279130f5b1e8d537c55e37cfcbdcc7c38b6b58370c3e7ffb3c20bd0b52a"
+    },
+    "commit_guard_negative_log": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/negative-commit-guard-v1/combined.log",
+      "bytes": 293,
+      "sha256": "2a63e099b6dcf4a6e03d062384af1fb5978db052990f445e781859ecb182c1b1"
+    },
+    "targeted_normal": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/final-related-normal-v1/result.json",
+      "bytes": 778,
+      "sha256": "37a0dd0a94f0f7ce30cd15c149d2ddc18b173c76c460da4a0987e304e552d8c0"
+    },
+    "targeted_race": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/final-related-race-v1/result.json",
+      "bytes": 791,
+      "sha256": "fb6c6768723f0e341621de75bfe6d8af27a7038087913e1b20ebf27879f16572"
+    },
+    "independent_source_review": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/independent-review-v1/final-review.json",
+      "bytes": 2780,
+      "sha256": "e258292c049c8f0cda87f29452c6a8343d47027353987a2d707a473aebeb1dde"
+    },
+    "candidate_root_QA": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/main-gates-v1/final-manifest.json",
+      "bytes": 4608,
+      "sha256": "e0e3c0a39fb2e01fce32cca23443b6b93f6b154d5e1d4bb154c8b7d196a60990"
+    },
+    "candidate_product_manifest": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/product-gates-v1/final-manifest.json",
+      "bytes": 8221,
+      "sha256": "0b06daadd62d7cb1bbdbae6980a77b1feba863659977c5065e0ace423c002533"
+    },
+    "AB_final_manifest": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/ab-execution-driver-v1/final-manifest.json",
+      "bytes": 6031,
+      "sha256": "d9fdf40b3ebe97ca7f552f0ee638c5eede3e08ebf24fd037bb97d3f54d59dd7d"
+    },
+    "AB_cost_observations": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/ab-execution-driver-v1/cost-observations.json",
+      "bytes": 18826,
+      "sha256": "a0b617ea1ae661566b372f1fe29e134d8b88b8e32c6157c991817bbc4b80787c"
+    },
+    "AB_first_audit": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/ab-v1/independent-audit.json",
+      "bytes": 607585,
+      "sha256": "666e383785eb99109d0f7c7bd820d32ccaf93d7a32d5458da7fa285a074e25e7"
+    },
+    "main_restoration": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/main-rejected-backup-v1/restore-witness.json",
+      "bytes": 998,
+      "sha256": "e4b120e831ef8c63bc8400a329c1600bd1a909793aa2d8d99cba5c65832f1798"
+    },
+    "original_postrollback_failure": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/restored-documentation-gates-v1/incomplete-manifest.json",
+      "bytes": 1603,
+      "sha256": "df21af5b6771c1670b942763e769777852f607af07806951a7408bbb242f4529"
+    },
+    "independent_fixture_fix_report": {
+      "path": "/root/compactfs/docs/hashicorp-tls-rejection-fixtures-20261127.json",
+      "bytes": 11764,
+      "sha256": "cc38d6925c72aa70748ec5dba8fd9a036f4c7bb1814a95f896ff6dbd118cf52c"
+    },
+    "current_documentation_gates": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/restored-documentation-gates-v2/final-manifest.json",
+      "bytes": 3090,
+      "sha256": "f1715e37ff0749b8fd90066eb26d53c1392752269f2da441a99065233799fc3f"
+    },
+    "transition_review": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/public-final-transition-review-v1/review.json",
+      "bytes": 2004,
+      "sha256": "b501927c2b0bca5985c241f84f44ce3ec3043530c0bf8141a60b9e9a4fee6d5b"
+    }
+  },
+  "main_restoration": {
+    "format": "compactfs-main-rejected-candidate-preservation-v1",
+    "base_head": "956d48f5faae6bbe2684235f345afe7a32fc4f2e",
+    "decision": "NOT_ADOPTED",
+    "owned_before_restore": {
+      "utils/raft/protocol.go": "64c3a3f8d166f0ed16a84a779a4844cb3d7029f18f43089b80da6869c7bd6faa",
+      "utils/raft/replication_handoff_test.go": "10b49487ee93d3e5231bacbc831ceac02ecc6eef3d53854683f2bc97b3f365b1",
+      "utils/raft/AGENTS.md": "1f421e445f273f2eb741df7fbaa9a82ca7927cf1ac97010377afff8e5455036d",
+      "utils/raft/replication_samecut_test.go": "8ffedc70540431106edc029f35d10057120d387f8dd31c07f5869fb5bae67d63"
+    },
+    "new_test_moved_not_deleted": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/main-rejected-backup-v1/replication_samecut_test-main-moved.go",
+    "restored_go_module_map_sha256": "0b01658876b20947c2645230d61e0822e10b7901741a07d9f0d3a806e01b69d8",
+    "all_inputs": 1379,
+    "production_inputs": 720,
+    "status_after_restore": "",
+    "created_unix_ns": 1795738700425960144
+  },
+  "postrollback_gates": {
+    "status": "PASS_AFTER_INDEPENDENT_FIX",
+    "first_attempt_status": "FAIL",
+    "first_attempt_manifest": "/srv/compactfs-xfs/disk4/cpfs-raft-samecut-ack-20261127.bxm2oear/restored-documentation-gates-v1/incomplete-manifest.json",
+    "independent_fix": "a71f4090b42b99e33218ce40e97563d238350fac",
+    "current_documentation_gate": {
+      "all_pass": true,
+      "base_head": "a71f4090b42b99e33218ce40e97563d238350fac",
+      "binary_sha256": "e8048dd7e731c914d94dd2bb5858e95bb8b101ed3866a6ad3235d99359ab0ca3",
+      "commands": [
+        {
+          "CGO_ENABLED": 0,
+          "GOWORK": "off",
+          "argv": [
+            "gofmt",
+            "-l",
+            "utils/raft/protocol.go",
+            "utils/raft/replication_handoff_test.go"
+          ],
+          "elapsed_seconds": 0.041785816894844174,
+          "exit": 0,
+          "inputs_unchanged": true,
+          "label": "gofmt",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "CGO_ENABLED": 0,
+          "GOWORK": "off",
+          "argv": [
+            "go",
+            "test",
+            "./utils/raft",
+            "-count=1"
+          ],
+          "elapsed_seconds": 20.174023865023628,
+          "exit": 0,
+          "inputs_unchanged": true,
+          "label": "affected",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout_sha256": "7159dd4f7b1faad5661e1162fc488c5e11208d0206c043276e1709451b6b6b14"
+        },
+        {
+          "CGO_ENABLED": 0,
+          "GOWORK": "off",
+          "argv": [
+            "go",
+            "test",
+            "./..."
+          ],
+          "elapsed_seconds": 2.0020279749296606,
+          "exit": 0,
+          "inputs_unchanged": true,
+          "label": "full",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout_sha256": "38a6cbbaf732ac9dac0e5050d99582accd877b837451584ea994b9107cb42c2d"
+        },
+        {
+          "CGO_ENABLED": 0,
+          "GOWORK": "off",
+          "argv": [
+            "go",
+            "vet",
+            "./..."
+          ],
+          "elapsed_seconds": 0.5004217480309308,
+          "exit": 0,
+          "inputs_unchanged": true,
+          "label": "vet",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "CGO_ENABLED": 0,
+          "GOWORK": "off",
+          "argv": [
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "bin/compactfs",
+            "."
+          ],
+          "elapsed_seconds": 1.251533905044198,
+          "exit": 0,
+          "inputs_unchanged": true,
+          "label": "build",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+        "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+      },
+      "format": "compactfs-rejected-candidate-restored-documentation-gates-v1",
+      "source_inputs": 1381,
+      "source_map_sha256": "c14d7e2192f5925bff2e3fc1332bbb49b68e13072d608c79def8cb83ef3c7723"
+    }
+  },
+  "main_after_independent_fixture_fix": {
+    "comparison_head": "a71f4090b42b99e33218ce40e97563d238350fac",
+    "source_inputs": 1381,
+    "production_inputs": 720,
+    "production_unchanged_from_H": true,
+    "source_map_sha256": "c14d7e2192f5925bff2e3fc1332bbb49b68e13072d608c79def8cb83ef3c7723",
+    "reason": "Original postrollback full test failed two TLS fixture checks; separate fix committed before restoring this rejection documentation.",
+    "original_postrollback_full_exit": 1,
+    "original_failures_preserved": true,
+    "fixture_report": "hashicorp-tls-rejection-fixtures-20261127.json"
+  },
+  "transition_review": "NO_BLOCKING_FINDINGS; review made before current documentation-gate completion; final actual gate is bound separately."
+}
