@@ -1,3 +1,5 @@
+2026-11-27 [同步调用诊断](docs/multiwriter-sync-wait-diagnostic-20261127.md)以原SDK8000写/8000完整读回和三Meta+Data1严格20s窗口测实际syscall；-T含探针/调度且各目标区间不能相加当wall，未定位全部差距或关闭性能验收。v1触发FAIL与v2两行修复原件保留，不跳过Sync。
+
 2026-11-27 Raft same-cut ACK 去重候选三对 c1/c8 中位观察 −2.580%/−7.097%，未采纳；主树保留 H 有界复制交接，候选源码/新旧测试/负控与实测全部留 disk4。局部 Call 减少和正确性 PASS 不等于吞吐收益，见[拒绝记录](docs/raft-samecut-ack-screen-20261127.md)。
 
 2026-11-27 HashiCorp TLS拒绝测试以必变指纹、live survivor目标和真实Accept后sentinel绑定结果；timeout/错误TLS/错误目标不作拒绝PASS，owned连接与acceptloop显式关闭并等待。生产认证/共识/持久边界不变，见[修复](docs/hashicorp-tls-rejection-fixtures-20261127.md)。

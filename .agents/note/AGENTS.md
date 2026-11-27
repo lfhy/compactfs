@@ -1,3 +1,5 @@
+2026-11-27 [Dwait](../../docs/multiwriter-sync-wait-diagnostic-20261127.md)交接保留首FAIL、两行修复/新run路径、actual SDK窗口和source/ELF不同stamp；PASS仅诊断范围，禁以全8000作20s调用分母或猜测partial。
+
 2026-11-27 same-cut ACK 局部去重证据与三对无收益分别交接，首次撤回曾恢复 H 1379 输入（后续独立 TLS fixture 修复增加两测试文件）；新增 K 测试移私有备份，不删除负控/原样本、不重跑首审，见[记录](../../docs/raft-samecut-ack-screen-20261127.md)。
 
 2026-11-27 TLS fixture交接保留原恢复full双FAIL与所有负控原件；原指纹和endpoint owner未记录，只有可达缺陷及确定性测试证据。K文档park待独立修复后恢复，见[记录](../../docs/hashicorp-tls-rejection-fixtures-20261127.md)。

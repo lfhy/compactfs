@@ -1,3 +1,5 @@
+2026-11-27 [同步调用实测](../docs/multiwriter-sync-wait-diagnostic-20261127.md)仅为owned进程诊断，无新增生产接口/格式或确认变化；当前性能差距与真正groupcommit保持OPEN，原Sync/quorum/RF3保持。
+
 2026-11-27 same-cut ACK 候选未合入，当前生产仍 H queued-kick 交接；不添加候选 API/格式，不把局部少 Append 写成提速，见[筛选](../docs/raft-samecut-ack-screen-20261127.md)。
 
 2026-11-27 HashiCorp TLS测试的拒绝与接纳绑定到改变后的指纹、alive peer和真实Accept；生产API/格式与依赖不变，见[记录](../docs/hashicorp-tls-rejection-fixtures-20261127.md)。

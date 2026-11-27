@@ -1,3 +1,5 @@
+2026-11-27 [真实sync窗口](../docs/multiwriter-sync-wait-diagnostic-20261127.md)：三Meta+Data1完整20s syscall与8000写读验证，不能将目标区间相加解释wall；下一cleanup gate内cohort仍待实现与筛选。
+
 2026-11-27 [same-cut ACK 筛选](../docs/raft-samecut-ack-screen-20261127.md)未观察到吞吐收益、候选已撤回；当前 H 复制交接/原 Sync/quorum/RF3 保持，无新分布式接口。
 
 2026-11-27 [TLS拒绝fixture修复](../docs/hashicorp-tls-rejection-fixtures-20261127.md)闭合随机指纹修改可能无效、故障后误探已dead地址和timeout接纳观测缺陷；生产TLS/Raft/Sync不变，无性能声明。

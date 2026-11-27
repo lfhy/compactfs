@@ -1,0 +1,486 @@
+{
+  "QA_base_HEAD": "a71f4090b42b99e33218ce40e97563d238350fac",
+  "RF3": {
+    "dataset_coverage_complete": false,
+    "durability_receipt_correlation_supported": false,
+    "scope": "16000 new path/byte correlation per Data checkpoint; not per-success write mapping or API receipt durability.",
+    "status": "spot_check_content_correlation_only",
+    "verified_checkpoints": [
+      {
+        "label": "active-write-8000-c1",
+        "method": "set difference across three Data roots, then per-path raw SHA-256 correlation",
+        "new_object_count": 16000
+      }
+    ]
+  },
+  "SDK_binary_sha256": "18600ff9792c2ca4fbd566e0c68e3930028f2d49e723e8a7699efb84a648b521",
+  "actual_server_embedded_vcs": {
+    "availability": "embedded values only; absent if built -buildvcs=false",
+    "vcs.modified": "true",
+    "vcs.revision": "a71f4090b42b99e33218ce40e97563d238350fac",
+    "vcs.time": "2026-11-27T00:40:59Z"
+  },
+  "common_analysis_seconds": 20,
+  "execution": {
+    "CPU_profile_requests": 0,
+    "Go_runs": 0,
+    "SDK_instrumentation": false,
+    "builds": 0,
+    "extra_loopback_diagnostic_listeners": 6,
+    "v1": "First failed diagnostic retained:8000write0fail,0trace,0fullreadback; marker flag missing.",
+    "v2_invocations": 1,
+    "v2_retries": 0
+  },
+  "format": "compactfs-multiwriter-sync-wait-report-v1",
+  "full_complete_readbacks": 8000,
+  "full_readback_checksum_bytes": 2048000,
+  "full_readback_checksum_equal_original_write": true,
+  "full_readback_failures": 0,
+  "leader_before_after_observation": {
+    "after_leader_id": "meta-2",
+    "after_meta_index_zero_based": 1,
+    "after_term": 1,
+    "before_leader_id": "meta-2",
+    "before_meta_index_zero_based": 1,
+    "before_term": 1,
+    "scope": "Actual before-attach/after-detach observations only, not continuous leader stability. No extra status/quorum requests within common analysis window; all targets reported individually."
+  },
+  "limits": [
+    "-T durations include kernel wait, CPU scheduling and ptrace overhead, not isolated device latency.",
+    "Per-thread/path/target cumulative durations overlap. Per-target interval union is a set of observed syscall intervals, not causal device wall share; never sum targets into wall fractions.",
+    "No divide20s call counts by all8000 write operations or infer window file count from Data calls. No equivalence to historical31sync/file estimate is established or refuted.",
+    "Only complete common-window calls count, with1us timestamp rounding margin. All signals, one outside-common detach partial and complete outside-window calls remain raw.",
+    "Only Data1 traced; RF3 other Data nodes and full interprocess/client waiting chains are not localized by these traces.",
+    "Trace/proc sampling perturbs execution. One shared-host loopback diagnostic is not unprobed throughput, formal comparison, stable performance, cross-host, power-loss or full acceptance qualification."
+  ],
+  "server_binary_sha256": "e8048dd7e731c914d94dd2bb5858e95bb8b101ed3866a6ad3235d99359ab0ca3",
+  "source_comparison_HEAD": "9f48546fbf584d8b6e9dbb2fb1fb805679c19282",
+  "source_inputs": 1381,
+  "source_map_sha256": "c14d7e2192f5925bff2e3fc1332bbb49b68e13072d608c79def8cb83ef3c7723",
+  "status": "PASS_DIAGNOSTIC_SCOPE_ONLY",
+  "strict_actual_worker_containment": true,
+  "targets": [
+    {
+      "block_io_delay_status": "UNAVAILABLE_TASK_DELAYACCT_DISABLED",
+      "complete_call_count": 48829,
+      "complete_calls_outside_common_window": 518,
+      "noncall_or_partial_line_classification": {
+        "signal_notification": 217
+      },
+      "path_categories": {
+        "authority.db": {
+          "count": 19873,
+          "cumulative_duration_ns": 951395000,
+          "fdatasync": 19870,
+          "fsync": 3
+        },
+        "namespace.db": {
+          "count": 2882,
+          "cumulative_duration_ns": 100676000,
+          "fdatasync": 2879,
+          "fsync": 3
+        },
+        "placement.db": {
+          "count": 1251,
+          "cumulative_duration_ns": 75067000,
+          "fdatasync": 1249,
+          "fsync": 2
+        },
+        "weighted-raft.db": {
+          "count": 24823,
+          "cumulative_duration_ns": 1402250000,
+          "fdatasync": 24820,
+          "fsync": 3
+        }
+      },
+      "proc_io_delta": {
+        "cancelled_write_bytes": 0,
+        "rchar": 21579210,
+        "read_bytes": 0,
+        "syscr": 48935,
+        "syscw": 158343,
+        "wchar": 591433813,
+        "write_bytes": 927985664
+      },
+      "scheduler_wait_status": "UNAVAILABLE_KERNEL_SCHEDSTATS_DISABLED",
+      "syscalls": {
+        "fdatasync": {
+          "count": 48818,
+          "cumulative_duration_ns": 2528916000,
+          "errors": 0,
+          "max_duration_ns": 1295000,
+          "p50_ns": 23000,
+          "p95_ns": 172000
+        },
+        "fsync": {
+          "count": 11,
+          "cumulative_duration_ns": 472000,
+          "errors": 0,
+          "max_duration_ns": 58000,
+          "p50_ns": 44000,
+          "p95_ns": 58000
+        }
+      },
+      "target": "meta-1",
+      "union_of_contained_syscall_intervals_ns": 2419542000,
+      "partial_scope": "No syscall partial classified."
+    },
+    {
+      "block_io_delay_status": "UNAVAILABLE_TASK_DELAYACCT_DISABLED",
+      "complete_call_count": 38907,
+      "complete_calls_outside_common_window": 236,
+      "noncall_or_partial_line_classification": {
+        "signal_notification": 413
+      },
+      "path_categories": {
+        "authority.db": {
+          "count": 19875,
+          "cumulative_duration_ns": 846656000,
+          "fdatasync": 19872,
+          "fsync": 3
+        },
+        "namespace.db": {
+          "count": 5362,
+          "cumulative_duration_ns": 126918000,
+          "fdatasync": 5359,
+          "fsync": 3
+        },
+        "placement.db": {
+          "count": 1251,
+          "cumulative_duration_ns": 63466000,
+          "fdatasync": 1249,
+          "fsync": 2
+        },
+        "weighted-raft.db": {
+          "count": 12419,
+          "cumulative_duration_ns": 449891000,
+          "fdatasync": 12416,
+          "fsync": 3
+        }
+      },
+      "proc_io_delta": {
+        "cancelled_write_bytes": 0,
+        "rchar": 34152304,
+        "read_bytes": 0,
+        "syscr": 102250,
+        "syscw": 178201,
+        "wchar": 561950129,
+        "write_bytes": 786362368
+      },
+      "scheduler_wait_status": "UNAVAILABLE_KERNEL_SCHEDSTATS_DISABLED",
+      "syscalls": {
+        "fdatasync": {
+          "count": 38896,
+          "cumulative_duration_ns": 1486371000,
+          "errors": 0,
+          "max_duration_ns": 1839000,
+          "p50_ns": 22000,
+          "p95_ns": 114000
+        },
+        "fsync": {
+          "count": 11,
+          "cumulative_duration_ns": 560000,
+          "errors": 0,
+          "max_duration_ns": 138000,
+          "p50_ns": 44000,
+          "p95_ns": 138000
+        }
+      },
+      "target": "meta-2",
+      "union_of_contained_syscall_intervals_ns": 1486792000,
+      "partial_scope": "No syscall partial classified."
+    },
+    {
+      "block_io_delay_status": "UNAVAILABLE_TASK_DELAYACCT_DISABLED",
+      "complete_call_count": 48827,
+      "complete_calls_outside_common_window": 176,
+      "noncall_or_partial_line_classification": {
+        "detached_or_partial_syscall": 1,
+        "signal_notification": 247
+      },
+      "path_categories": {
+        "authority.db": {
+          "count": 19873,
+          "cumulative_duration_ns": 957654000,
+          "fdatasync": 19870,
+          "fsync": 3
+        },
+        "namespace.db": {
+          "count": 2882,
+          "cumulative_duration_ns": 108357000,
+          "fdatasync": 2879,
+          "fsync": 3
+        },
+        "placement.db": {
+          "count": 1251,
+          "cumulative_duration_ns": 83766000,
+          "fdatasync": 1249,
+          "fsync": 2
+        },
+        "weighted-raft.db": {
+          "count": 24821,
+          "cumulative_duration_ns": 1470507000,
+          "fdatasync": 24818,
+          "fsync": 3
+        }
+      },
+      "proc_io_delta": {
+        "cancelled_write_bytes": 0,
+        "rchar": 21690462,
+        "read_bytes": 0,
+        "syscr": 48289,
+        "syscw": 158479,
+        "wchar": 591468022,
+        "write_bytes": 922034176
+      },
+      "scheduler_wait_status": "UNAVAILABLE_KERNEL_SCHEDSTATS_DISABLED",
+      "syscalls": {
+        "fdatasync": {
+          "count": 48816,
+          "cumulative_duration_ns": 2619784000,
+          "errors": 0,
+          "max_duration_ns": 1650000,
+          "p50_ns": 24000,
+          "p95_ns": 177000
+        },
+        "fsync": {
+          "count": 11,
+          "cumulative_duration_ns": 500000,
+          "errors": 0,
+          "max_duration_ns": 54000,
+          "p50_ns": 44000,
+          "p95_ns": 54000
+        }
+      },
+      "target": "meta-3",
+      "union_of_contained_syscall_intervals_ns": 2494154000,
+      "partial_scope": "One detached syscall started after common window; raw line stays in private trace."
+    },
+    {
+      "block_io_delay_status": "UNAVAILABLE_TASK_DELAYACCT_DISABLED",
+      "complete_call_count": 7443,
+      "complete_calls_outside_common_window": 6,
+      "noncall_or_partial_line_classification": {
+        "signal_notification": 20
+      },
+      "path_categories": {
+        "descriptors": {
+          "count": 1240,
+          "cumulative_duration_ns": 41134000,
+          "fdatasync": 0,
+          "fsync": 1240
+        },
+        "inventory.db": {
+          "count": 2483,
+          "cumulative_duration_ns": 65514000,
+          "fdatasync": 2480,
+          "fsync": 3
+        },
+        "objects": {
+          "count": 1240,
+          "cumulative_duration_ns": 43874000,
+          "fdatasync": 0,
+          "fsync": 1240
+        },
+        "temporary-basename-.compactfs-put-*": {
+          "count": 1240,
+          "cumulative_duration_ns": 140621000,
+          "fdatasync": 0,
+          "fsync": 1240
+        },
+        "temporary-basename-compactfs-data-*": {
+          "count": 1240,
+          "cumulative_duration_ns": 97697000,
+          "fdatasync": 0,
+          "fsync": 1240
+        }
+      },
+      "proc_io_delta": {
+        "cancelled_write_bytes": 0,
+        "rchar": 3321599,
+        "read_bytes": 0,
+        "syscr": 3863,
+        "syscw": 12162,
+        "wchar": 30814584,
+        "write_bytes": 54902784
+      },
+      "scheduler_wait_status": "UNAVAILABLE_KERNEL_SCHEDSTATS_DISABLED",
+      "syscalls": {
+        "fdatasync": {
+          "count": 2480,
+          "cumulative_duration_ns": 65396000,
+          "errors": 0,
+          "max_duration_ns": 264000,
+          "p50_ns": 22000,
+          "p95_ns": 87000
+        },
+        "fsync": {
+          "count": 4963,
+          "cumulative_duration_ns": 323444000,
+          "errors": 0,
+          "max_duration_ns": 410000,
+          "p50_ns": 65000,
+          "p95_ns": 128000
+        }
+      },
+      "target": "data-1",
+      "union_of_contained_syscall_intervals_ns": 388840000,
+      "partial_scope": "No syscall partial classified."
+    }
+  ],
+  "window": {
+    "common_window_finish_ns": 1795740695513694272,
+    "common_window_start_ns": 1795740675513694272,
+    "trace_outer_finish_ns": 1795740695527483416,
+    "trace_outer_start_ns": 1795740675267595185,
+    "worker_measure_finish_unix_ns": 1795740754324263611,
+    "worker_measure_start_unix_ns": 1795740674212475144
+  },
+  "write_failures": 0,
+  "write_operations": 8000,
+  "performance_gap": "OPEN; no optimization or formal performance acceptance claimed",
+  "references": {
+    "final_manifest": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-meta-sync-wait-diagnostic-20261127.v3x4xjf0/execution-driver-v2/final-manifest.json",
+      "bytes": 5155,
+      "sha256": "eb0b5cde22cafc251b847ef9ac46853535a7f6aa181fd8ea7bc99280fb35bb76"
+    },
+    "observations": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-meta-sync-wait-diagnostic-20261127.v3x4xjf0/execution-driver-v2/observations.json",
+      "bytes": 14118,
+      "sha256": "0d332a82f67503b9ae91e3c04cb49ad443f9e232278cd873ccb93a566c7191f4"
+    },
+    "worker_window": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-meta-sync-wait-diagnostic-20261127.v3x4xjf0/run-v2/worker-window.json",
+      "bytes": 752,
+      "sha256": "a533663aa29e6886ab07fde74f03ca98d430b1ebc70604c04b8caf478c06abe1"
+    },
+    "full_readback": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-meta-sync-wait-diagnostic-20261127.v3x4xjf0/run-v2/full-readback.json",
+      "bytes": 399,
+      "sha256": "be1e8aea86f1fef064ce326bdf6979fb8f97e8b9b8b9bea3f17262591659e340"
+    },
+    "cleanup": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-meta-sync-wait-diagnostic-20261127.v3x4xjf0/execution-driver-v2/cleanup-witness.json",
+      "bytes": 897,
+      "sha256": "be4cee18a5b55dbba957f21c898239755866d6fad811544dbc058b21cfe95d22"
+    },
+    "binding": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-meta-sync-wait-diagnostic-20261127.v3x4xjf0/execution-binding-v1/binding.json",
+      "bytes": 160365,
+      "sha256": "8eff5b65a788e280c5537abf42e0e3263228ae30e141f3ce85eb2fa791fa1499"
+    },
+    "v1_cleanup": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-meta-sync-wait-diagnostic-20261127.v3x4xjf0/execution-driver-v1/cleanup-witness.json",
+      "bytes": 788,
+      "sha256": "394d0df8b8a5dacc34c6fa63ee541a0106084a50b06d6f80d4fb9dd98bebb2cc"
+    },
+    "v1_to_v2_diff": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-meta-sync-wait-diagnostic-20261127.v3x4xjf0/execution-driver-v1/v1-to-v2-driver.patch",
+      "bytes": 1949,
+      "sha256": "bf7fd2980d371f66d1b565042fba68dd01d9ca5b125efc00e2162335d777446c"
+    },
+    "v2_preparation": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-meta-sync-wait-diagnostic-20261127.v3x4xjf0/tool-preparation-v2/preparation-manifest.json",
+      "bytes": 4295,
+      "sha256": "77abc3c8aef86b6acc6fd49a2f285c72f514915633075e72ca4be8272b63d10d"
+    },
+    "independent_review": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-meta-sync-wait-diagnostic-20261127.v3x4xjf0/independent-review-v1/review.json",
+      "bytes": 3412,
+      "sha256": "c8f9c5bbd5acf343661f37919b0a2b1a055722c5863789aafcd678737be7818f"
+    },
+    "v1_failed_execution": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-meta-sync-wait-diagnostic-20261127.v3x4xjf0/execution-driver-v1/run-result.json",
+      "bytes": 898,
+      "sha256": "714f2616caea6c6f40167e2421133c4077a9d0396c80a9743b2f3c84712de11a"
+    },
+    "documentation_gates": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-meta-sync-wait-diagnostic-20261127.v3x4xjf0/documentation-main-gates-v1/final-manifest.json",
+      "bytes": 2631,
+      "sha256": "5bf8cd344977761ac9feee724f83911213735ade98d9be8ae983283823fd06ab"
+    }
+  },
+  "documentation_gates": {
+    "all_pass": true,
+    "base_head": "9f48546fbf584d8b6e9dbb2fb1fb805679c19282",
+    "binary_sha256": "ca5ca614da18bc191c77d6db3e347794cca3674ab3240feff4bebd562b933d1d",
+    "commands": [
+      {
+        "CGO_ENABLED": 0,
+        "GOWORK": "off",
+        "argv": [
+          "gofmt",
+          "-l",
+          "utils/raft/protocol.go",
+          "utils/raft/replication_handoff_test.go"
+        ],
+        "elapsed_seconds": 0.042725980980321765,
+        "exit": 0,
+        "inputs_unchanged": true,
+        "label": "gofmt",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "CGO_ENABLED": 0,
+        "GOWORK": "off",
+        "argv": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "elapsed_seconds": 2.0532454231288284,
+        "exit": 0,
+        "inputs_unchanged": true,
+        "label": "full",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "38a6cbbaf732ac9dac0e5050d99582accd877b837451584ea994b9107cb42c2d"
+      },
+      {
+        "CGO_ENABLED": 0,
+        "GOWORK": "off",
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "elapsed_seconds": 0.5000125661026686,
+        "exit": 0,
+        "inputs_unchanged": true,
+        "label": "vet",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "CGO_ENABLED": 0,
+        "GOWORK": "off",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "elapsed_seconds": 1.3016373249702156,
+        "exit": 0,
+        "inputs_unchanged": true,
+        "label": "build",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "environment": {
+      "CGO_ENABLED": "0",
+      "GOCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/.cache/go-build",
+      "GOMODCACHE": "/srv/compactfs-xfs/disk4/cpfs-command-inspection-ab-20261126.sksgwokc/cpfs-multiwriter-benchmark-joq08pxc/home/go/pkg/mod",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk4/t.PwcyZy"
+    },
+    "format": "compactfs-rejected-candidate-restored-documentation-gates-v1",
+    "source_inputs": 1381,
+    "source_map_sha256": "c14d7e2192f5925bff2e3fc1332bbb49b68e13072d608c79def8cb83ef3c7723"
+  },
+  "documentation_gate_format_note": "Native helper retains an inherited document-gate format label; actual argv/source/results below belong to this diagnostic documentation step."
+}

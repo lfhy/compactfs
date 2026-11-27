@@ -1,3 +1,5 @@
+2026-11-27 下一步实现并检验旧v2 revoke可表达的有界cleanup cohort：现有worker在进入Authority gate前drain，等待gate期间新增任务无法并入；选择移到prepare需保存每任务deadline/permit/Close与未知结果不重排。先真实gate失败回归、再完整root/weighted+Hashi产品和预声明AB，未通过即撤回。Acquire批量需要新event版本，当前不冒充已支持；Sync/quorum/RF3保持。见[实测与限制](../../docs/multiwriter-sync-wait-diagnostic-20261127.md)。
+
 2026-11-27 K 同 cut 空 Append 候选三对无收益已撤回，不继续以局部 Call/Tx 数推断吞吐。下一步仅对本次自建 Meta 进程采集真实 fsync/fdatasync 次数/耗时与等待，测窗须严格落于未改 SDK 实际 measure 区间；保留探针开销限制、PID/ELF/source 绑定和清理。随后由真实 wall 临界路径证据选择可实现修复，Sync/quorum/RF3 不变。完整 rollout/全局退役/在线 RAID/跨机掉电仍 OPEN，见[K 记录](../../docs/raft-samecut-ack-screen-20261127.md)。
 
 2026-11-27 TLS拒绝fixture独立修复提交后，先恢复K NOT_ADOPTED文档（区分最初H1379恢复与本次新测试输入），完成新全量门禁并提交；随后用新clean源码比较点、实际QA ELF/stamp运行owned三Meta+Data1共同20s持久调用诊断，不把trace开销当无探针吞吐。见[修复](../../docs/hashicorp-tls-rejection-fixtures-20261127.md)。
