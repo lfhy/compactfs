@@ -36,6 +36,11 @@ const (
 // starts a Raft node.
 func LoadHashiCorpTargetStateInventory(path string, target HashiCorpTargetManifest) (HashiCorpTargetStateInventory, error) {
 	var inventory HashiCorpTargetStateInventory
+	var err error
+	path, err = normalizeHashiCorpInventoryPath(path)
+	if err != nil {
+		return inventory, err
+	}
 	raw, err := readHashiCorpRegularFile(path, maxStateInventoryDocumentBytes)
 	if err != nil {
 		return inventory, fmt.Errorf("%w: read HashiCorp state inventory: %v", ErrMigrationMismatch, err)
@@ -59,6 +64,20 @@ func LoadHashiCorpTargetStateInventory(path string, target HashiCorpTargetManife
 		return inventory, err
 	}
 	return inventory, nil
+}
+
+func normalizeHashiCorpInventoryPath(path string) (string, error) {
+	if len(path) == 0 {
+		return "", fmt.Errorf("%w: HashiCorp state inventory path is empty", ErrMigrationMismatch)
+	}
+	absolute, err := filepath.Abs(path)
+	if err != nil || absolute == "." {
+		return "", fmt.Errorf("%w: invalid HashiCorp state inventory path", ErrMigrationMismatch)
+	}
+	if err := rejectHashiCorpStatePathSymlinks(absolute); err != nil {
+		return "", err
+	}
+	return absolute, nil
 }
 
 // HashiCorpTargetStateRecord is a portable digest record for one already

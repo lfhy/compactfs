@@ -105,3 +105,4 @@
 2026-11-27 architecture/flows now bind Raft append response/previous-term reuse, one-View replication range reads, HashiCorp marker preflight, and weighted Meta veth/netns majority-loss gates to their current commits; all performance and network claims remain scoped diagnostics or same-host evidence.
 2026-11-28 `b9e5a74` 的 weighted/HashiCorp netns normal/race 门禁重新绑定到当前产品与 disk4 证据；地图只记录同宿主 Linux 多数派/追赶，默认 engine、跨机、掉电和 migration rollout 仍 OPEN。见 `../docs/meta-auth-hashicorp-netns-current-b9e5a74.md`。
 2026-11-28 当前 `b9e5a74` target-state rehearsal normal/race 已绑定 disk4；地图只记录同宿主 materialize/failover/quarantine lifecycle，不把它扩展成 WAL/native migration、跨机、掉电或默认 engine switch。
+2026-11-28 current map records HashiCorp inventory path guard before read/publish; it is local input hardening only, not runtime fencing or migration completion. See `../docs/hashicorp-inventory-parent-path-guard-20261128.md`.

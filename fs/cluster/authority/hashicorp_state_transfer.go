@@ -115,10 +115,11 @@ func rejectHashiCorpTransferInventoryOverlap(inventoryPath string, directories m
 	if strings.TrimSpace(inventoryPath) == "" {
 		return fmt.Errorf("%w: inventory path is required", ErrMigrationMismatch)
 	}
-	inventoryPath, err := filepath.Abs(inventoryPath)
-	if err != nil || inventoryPath == "." {
-		return fmt.Errorf("%w: invalid inventory path", ErrMigrationMismatch)
+	normalized, err := normalizeHashiCorpInventoryPath(inventoryPath)
+	if err != nil {
+		return err
 	}
+	inventoryPath = normalized
 	for _, directory := range directories {
 		directory, err := filepath.Abs(directory)
 		if err != nil || pathsOverlapEither(inventoryPath, directory) {
@@ -143,9 +144,9 @@ func publishHashiCorpTargetStateInventory(path string, target HashiCorpTargetMan
 	if err != nil {
 		return zero, err
 	}
-	path, err = filepath.Abs(path)
-	if err != nil || path == "." {
-		return zero, fmt.Errorf("%w: invalid HashiCorp destination inventory path", ErrMigrationMismatch)
+	path, err = normalizeHashiCorpInventoryPath(path)
+	if err != nil {
+		return zero, err
 	}
 	parent := filepath.Dir(path)
 	if err := os.MkdirAll(parent, 0700); err != nil {
