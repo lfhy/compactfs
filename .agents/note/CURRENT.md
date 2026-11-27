@@ -1,3 +1,5 @@
+2026-11-28 `migration-fence --evidence-file` now rejects ancestor symlink redirects before temp/rename; server normal/race, root full test, vet and pure Go build passed before commit. Evidence/rollout/Sync semantics unchanged; local path hardening only. See `docs/migration-fence-evidence-path-guard-20261128.md`.
+
 2026-11-28 HashiCorp open/FSM/snapshot/member wiring is present, but production migration remains blocked: `cmd/cluster` emits shared `PeerNodeID=raft:<GroupID>` while target manifest/inventory requires unique exact per-member IDs; executor still lacks WAL conversion. See `docs/hashicorp-peer-node-id-contract-20261128.md`.
 
 2026-11-28 `d1bb05b` Raft duplicate ACK gate: replication/read-barrier only rescan commit tail when peer `match` or `VotingReady` changes; full WAL/checksum/current-term path remains. utils/raft normal/race, root full, vet, and pure Go build passed; no end-to-end throughput claim. See `docs/raft-duplicate-ack-advance-gate-20261128.md`.

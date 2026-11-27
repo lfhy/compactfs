@@ -1,3 +1,8 @@
+2026-11-28 `cmd/server.writeMigrationFenceEvidence` rejects final/ancestor
+symlinks before temporary evidence creation and rename, closing standalone
+fence-output redirection. See
+[`docs/migration-fence-evidence-path-guard-20261128.md`](../docs/migration-fence-evidence-path-guard-20261128.md).
+
 2026-11-28 HashiCorp production migration has an explicit identity blocker:
 `cmd/cluster` emits shared `PeerNodeID=raft:<GroupID>`, while target
 manifest/inventory validation requires exact unique per-member IDs. A versioned

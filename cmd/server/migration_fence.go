@@ -280,6 +280,9 @@ func writeMigrationFenceEvidence(path string, encoded []byte) error {
 	if path == "" {
 		return errors.New("migration fence evidence path is empty")
 	}
+	if err := rejectServerPathSymlinks(path); err != nil {
+		return err
+	}
 	if len(encoded) == 0 || len(encoded) > migrationFenceEvidenceMaxBytes {
 		return errors.New("migration fence evidence exceeds the bounded output size")
 	}

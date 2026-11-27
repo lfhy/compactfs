@@ -1,3 +1,10 @@
+2026-11-28 `writeMigrationFenceEvidence` now rejects final and ancestor
+symlinks before creating the temporary evidence file or renaming it. The
+standalone `migration-fence --evidence-file` path therefore cannot redirect
+output through a parent symlink; missing components remain valid. Evidence
+JSON, authenticated RPC, rollout binding, sync and confirmation boundaries are
+unchanged. See [`docs/migration-fence-evidence-path-guard-20261128.md`](../../docs/migration-fence-evidence-path-guard-20261128.md).
+
 2026-11-27 current `8d619a6` HashiCorp Meta netns/veth normal/race 通过（19.377s/25.318s），真实 race product ELF 覆盖三 Meta/三 RF3 Data 的多数派、少数派拒写、替代选主和重启追赶；仅同宿主 Linux，不是跨机、掉电或默认 engine 切换。见 [current gate](../../docs/meta-auth-hashicorp-netns-current-8d619a6.md)。
 
 2026-11-27 current `8d619a6` weighted product netns/veth gate normal/race 通过（29.012s/29.897s），race 使用真实 race product ELF；覆盖 follower/majority loss、minority reject、old leader SIGKILL、replacement 和 restart catch-up。证据只限同宿主 Linux，不是跨机、掉电或默认 engine 切换。见 [current gate](../../docs/meta-weighted-netns-current-8d619a6.md)。

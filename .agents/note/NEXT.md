@@ -1,3 +1,5 @@
+2026-11-28 migration-fence ancestor-symlink 修复已提交；下一步回到 HashiCorp PeerNodeID 版本化契约和离线 WAL/native executor。
+
 2026-11-28 下一步先为 HashiCorp PeerNodeID 建立版本化 per-member mapping/manifest 兼容契约与只读 preflight，再实现离线 WAL/native executor；当前 shared identity 与唯一 manifest 不可直接拼接，不能宣称生产切换完成。
 
 2026-11-28 duplicate-ACK advance gate 已提交；下一步先为 HashiCorp PeerNodeID 建立版本化 per-member mapping/manifest 兼容契约与只读 preflight，再实现离线 WAL/native executor，保留 quorum/Sync/Apply/RF3。

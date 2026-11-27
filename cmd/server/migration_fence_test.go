@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -186,6 +187,25 @@ func TestMigrationFenceEvidenceRejectsFinalSymlink(t *testing.T) {
 	content, err := os.ReadFile(target)
 	if err != nil || string(content) != "keep" {
 		t.Fatalf("target content=%q err=%v", content, err)
+	}
+}
+
+func TestMigrationFenceEvidenceRejectsAncestorSymlink(t *testing.T) {
+	root := t.TempDir()
+	realDir := filepath.Join(t.TempDir(), "real")
+	if err := os.MkdirAll(realDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	redirect := filepath.Join(root, "redirect")
+	if err := os.Symlink(realDir, redirect); err != nil {
+		t.Skipf("symlink unsupported: %v", err)
+	}
+	path := filepath.Join(redirect, "evidence.json")
+	if err := writeMigrationFenceEvidence(path, []byte("{}\n")); err == nil {
+		t.Fatal("ancestor symlink was accepted")
+	}
+	if _, err := os.Stat(filepath.Join(realDir, "evidence.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("redirect target was modified: %v", err)
 	}
 }
 

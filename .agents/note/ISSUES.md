@@ -1,3 +1,5 @@
+2026-11-28 migration-fence evidence ancestor-symlink guard 修复 standalone 输出重定向缺口；只关闭本机路径风险，没有新增跨机/掉电/服务 drain/fence 或性能资格。HashiCorp identity/WAL migration、默认 engine 与在线 RAID/EC 仍 OPEN。
+
 2026-11-28 HashiCorp production migration blocker confirmed: command assembly uses shared `PeerNodeID=raft:<GroupID>`, target manifest/inventory requires unique exact per-member IDs, and no multi-member WAL conversion executor exists. Must define/version mapping and preflight before enabling migration; do not rewrite persisted identity ad hoc. Cross-host, power-loss, default engine switch and online RAID/EC remain OPEN.
 
 2026-11-28 duplicate ACK gate 只减少无状态变化时的本机 commit-tail 扫描；没有端到端性能资格，真正 Authority durable 串行/group commit、HashiCorp 默认切换、跨机/掉电和在线 RAID/EC 仍 OPEN。
