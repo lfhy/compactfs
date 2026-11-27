@@ -35,6 +35,11 @@ and race PASS (1.546s/2.610s) and clean namespace/helper cleanup. This remains
 same-host Linux evidence; see
 [`docs/hashicorp-authority-netns-current-c7abb36.md`](../docs/hashicorp-authority-netns-current-c7abb36.md).
 
+2026-11-28 Authority-only netns evidence is rebound again to `5552c18` after
+making the no-majority negative control wait for `Active=false`; pure-Go/race
+PASS was 1.457s/2.599s, with clean namespace/helper cleanup. See
+[`docs/hashicorp-authority-netns-current-5552c18.md`](../docs/hashicorp-authority-netns-current-5552c18.md).
+
 2026-11-28 The Authority netns no-majority negative control now waits for the
 isolated leader's `Active=false` before checking mutation rejection, avoiding a
 single transient transport error as evidence. See the old-leader assertion

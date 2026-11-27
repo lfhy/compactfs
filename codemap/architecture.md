@@ -42,6 +42,10 @@ cutover behavior. See [current evidence](../docs/hashicorp-authority-netns-curre
 inactive before asserting a rejected transaction; this is a test-evidence
 strengthening only and remains same-host Linux scope.
 
+2026-11-28 Authority-only netns evidence for that deterministic no-majority
+check is bound to `5552c18` (pure-Go/race PASS, clean owned-resource teardown);
+the scope remains same-host Linux. See [current run](../docs/hashicorp-authority-netns-current-5552c18.md).
+
 2026-11-27 当前 HEAD 已重新绑定 HashiCorp 同宿主 netns/veth 多数派证据；生产默认 engine、FSM、migration marker 和 rollout 接线未改变，跨机/掉电仍未证。见[当前门禁](../docs/meta-auth-hashicorp-netns-current-98b3b9a.md)。
 
 2026-11-27 cluster RPC 在本地 Marshal payload 上保留私有来源标记，避免重复 Valid/compact 预检；wire 解码仍完整验证，最终 JSON/HMAC/大小边界保持原路径。该步没有正式性能资格。见[记录](../docs/rpc-payload-validation-fastpath-20261127.md)。

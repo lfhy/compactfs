@@ -967,3 +967,4 @@ inode replacement 回归通过。identity JSON/WAL 语义不变，仍不构成�
 2026-11-28 HashiCorp Authority 真实 veth/netns 测试补强：关闭旧 leader veth 后明确等待 `Active=false`，并通过本地控制 API 验证事务返回 NotLeader/NotReady/Indeterminate，再做替代选主与追赶；authority 普通/race 编译回归通过。范围仍同宿主 Linux，不是跨机/掉电证据。见 `docs/hashicorp-authority-netns-old-leader-assertion-20261128.md`。
 2026-11-28 `c7abb36` Authority-only HashiCorp veth/netns gate 重跑：pure Go/race 1.546/2.610s PASS，包含旧 leader Active=false/拒写，结束无 cfhns/helper 残留；仅同宿主 disk4 证据。见 `docs/hashicorp-authority-netns-current-c7abb36.md`。
 2026-11-28 Authority netns 双 follower 丢多数派负控已修正为先等待 leader `Active=false` 再检查 NotLeader/NotReady/Indeterminate，真实 normal/race 1.526/2.534s PASS；避免瞬时 transport error 假通过，生产代码未改。
+2026-11-28 `5552c18` Authority-only HashiCorp veth/netns evidence 重绑：pure Go/race 1.457/2.599s PASS，no-majority 与旧 leader 均先确认 Active=false 再拒写，netns/helper 清理为空；仅同宿主 disk4。见 `docs/hashicorp-authority-netns-current-5552c18.md`。
