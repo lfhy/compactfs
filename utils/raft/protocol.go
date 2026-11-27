@@ -647,6 +647,8 @@ func (r *Node) replicatePeer(target string, term uint64) {
 					return
 				}
 			}
+			previousVoting := r.peerVoting[target]
+			previousMatch := r.match[target]
 			r.peerVoting[target] = resp.VotingReady
 			if matched > r.match[target] {
 				r.match[target] = matched
@@ -654,7 +656,9 @@ func (r *Node) replicatePeer(target string, term uint64) {
 			if r.next[target] < matched+1 {
 				r.next[target] = matched + 1
 			}
-			r.advanceCommitLocked()
+			if previousVoting != resp.VotingReady || previousMatch < matched {
+				r.advanceCommitLocked()
+			}
 			more := matched < r.replicationLastLocked()
 			r.mu.Unlock()
 			if !more {

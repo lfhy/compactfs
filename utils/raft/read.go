@@ -185,6 +185,8 @@ func (r *Node) readQuorumRound(parent context.Context, term, target, targetTerm 
 				return false, ErrNotLeader
 			}
 			if valid && response.Term == term && response.ReadID == readID && response.Success && response.MatchIndex == target {
+				previousVoting := r.peerVoting[result.id]
+				previousMatch := r.match[result.id]
 				r.peerVoting[result.id] = response.VotingReady
 				if target > r.match[result.id] {
 					r.match[result.id] = target
@@ -192,7 +194,9 @@ func (r *Node) readQuorumRound(parent context.Context, term, target, targetTerm 
 				if response.VotingReady {
 					weight += r.members[result.id].Weight
 				}
-				r.advanceCommitLocked()
+				if previousVoting != response.VotingReady || previousMatch < target {
+					r.advanceCommitLocked()
+				}
 			}
 			quorum := weight > r.total/2
 			r.mu.Unlock()

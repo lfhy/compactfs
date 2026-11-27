@@ -1,3 +1,8 @@
+2026-11-28 `utils/raft` skips duplicate-ACK `advanceCommitLocked` calls when a
+peer's quorum input is unchanged; changed `match`/`VotingReady` follows the
+existing commit validation path. See
+[`docs/raft-duplicate-ack-advance-gate-20261128.md`](../docs/raft-duplicate-ack-advance-gate-20261128.md).
+
 2026-11-28 `cmd/cluster/migration_rollout.go` now records HashiCorp target
 transfer-start and rollback-origin phase before quarantining. Empty-target
 rollback is accepted only for a proven pre-transfer source configuration;

@@ -1,3 +1,10 @@
+2026-11-28 weighted replication/read-barrier duplicate ACKs now skip
+`advanceCommitLocked` when both `match` and `VotingReady` are unchanged; any
+quorum-input change still takes the original WAL/checksum/current-term commit
+path. `next`, quorum, term fencing, WAL, Sync, Apply and confirmation
+boundaries are unchanged, with no end-to-end throughput qualification. See
+[`docs/raft-duplicate-ack-advance-gate-20261128.md`](../../docs/raft-duplicate-ack-advance-gate-20261128.md).
+
 2026-11-27 `persistStateLocked` 对从 `r.last+1` 或 truncate 点开始的连续追加 suffix 直接用已写入尾项发布 `last/lastTerm`；hard-state、非连续输入、snapshot base、truncate 无替换项在同一 bbolt Update 内校验尾项，损坏会回滚并 fail-closed。WAL/JSON、Sync/quorum/Apply/确认边界不变，尚无端到端吞吐资格。见[尾项优化](../../docs/raft-persist-tail-fastpath-20261127.md)。
 
 2026-11-27 `persistStateLocked` 的非连续 tail 校验补齐 bbolt key 长度/大端 index、Entry index 和 `validateEntry`（Kind/Term/size/checksum）；合法 JSON 损坏、key/index 错配和非法 entry 均回滚同一 hard-state transaction 并 fail-closed。卷/WAL/Sync/quorum/Apply/确认边界不变。见[tail integrity](../../docs/raft-persist-tail-integrity-20261127.md)。

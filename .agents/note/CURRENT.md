@@ -1,3 +1,5 @@
+2026-11-28 Raft duplicate ACK gate is implemented but not yet committed: replication/read-barrier only rescan commit tail when peer `match` or `VotingReady` changes; full WAL/checksum/current-term path remains. Targeted/full gates pending; no end-to-end throughput claim. See `docs/raft-duplicate-ack-advance-gate-20261128.md`.
+
 2026-11-28 `8d76d0d` HashiCorp rollout rollback now durably records target transfer-start and rollback-origin phase; all-missing materialized/ambiguous targets fail closed. Follow-up bumps rollout state to v2, accepts v1 read and upgrades on next write, and rejects legacy rollback without origin. Cluster normal/race, root full test, vet, pure Go build passed. See `docs/migration-rollout-empty-target-intent-20261128.md`.
 
 2026-11-28 `commitDirect` 单对象 fixed-window 现在绕过 published map 分配，保留 append/多对象 map 与所有引用/lease/CAS/Sync 校验；定向 normal/race、files 全量、root 全量、vet 和纯 Go build 已通过。局部 allocation 优化不作端到端吞吐结论。

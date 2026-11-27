@@ -1,3 +1,5 @@
+2026-11-28 duplicate ACK gate 只减少无状态变化时的本机 commit-tail 扫描；没有端到端性能资格，真正 Authority durable 串行/group commit、HashiCorp 默认切换、跨机/掉电和在线 RAID/EC 仍 OPEN。
+
 2026-11-28 修复 HashiCorp rollback 在 inventory 与全部 member 目录被删光时误报成功的 fail-open：durable transfer intent/origin phase 现在约束空目标 no-op，目标已 materialize 或状态含糊时拒绝。rollout state 的新增字段已进入 v2 迁移，v1 读后下次写升级，旧 rollback 无 origin fail closed。仍未闭合 service drain/fence、native/WAL conversion、默认 HashiCorp engine、跨物理机、物理掉电、真正 group commit 与在线 RAID/EC。
 
 2026-11-28 `commitDirect` 单对象 map fast path 的 files/root 全量、race、vet、纯 Go build 已通过；它只减少常见 fixed-window 的本机临时分配，Authority durable command 串行、完整 HashiCorp rollout、跨机/掉电与在线 RAID/EC 仍 OPEN。
