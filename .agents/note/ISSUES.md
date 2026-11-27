@@ -1,3 +1,5 @@
+2026-11-27 HashiCorp current netns gate 通过但仍未完成默认生产 engine 切换、三物理节点、离线迁移回滚、跨物理机和掉电证据；不得以同宿主 netns 结论覆盖这些项。
+
 2026-11-27 RPC payload fast path 尚无正式吞吐资格；只证明本地 Marshal 来源不重复做 fitsFrame 语法扫描，writer 最终 Marshal/HMAC/Sync/quorum/RF3 边界未改变。
 
 2026-11-27 direct.prepare 读证明候选因正式screen NOT_MET撤回：c8中位仅+0.138715%且1/3正向，不能把局部稳定卷2→1轮说成吞吐收益。Root/产品/真实race均PASS但不授正式性能资格；完整跨机/掉电/生产Authority切换仍OPEN。见[报告](../../docs/direct-prepare-read-proof-screen-20261127.md)。

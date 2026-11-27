@@ -1,3 +1,5 @@
+2026-11-27 HashiCorp 当前门禁验证真实进程网络分区下的 quorum reject、替代选主和 restart/catch-up；它不改变启动或迁移流程，也不替代跨机/掉电证据。见[门禁](../docs/meta-auth-hashicorp-netns-current-98b3b9a.md)。
+
 2026-11-27 RPC Call/handler response 的本地 JSON 在入 writer 前带私有已验证标记，省略重复 payload 预检；标准 writeFrame 仍是最终编码与确认边界。见[记录](../docs/rpc-payload-validation-fastpath-20261127.md)。
 
 2026-11-27 direct.prepare proof 候选未采纳；当前流程仍为 begin→prepare→RF3 PUT/join→publish/commit→Sync，未改变确认边界。候选屏幕和同 RPC 可行性边界见[筛选](../docs/direct-prepare-read-proof-screen-20261127.md)与[审查](../docs/direct-prepare-read-proof-next-step-audit-20261127.md)。

@@ -1,3 +1,5 @@
+2026-11-27 当前 HEAD `98b3b9a` HashiCorp Auth/Meta netns/veth normal/race 已重新实测通过（Auth 5.786/7.374s，Meta 16.772/16.918s），真实多进程多数派/少数派拒写/替代选主/重启追赶；范围仍同宿主 Linux，不是跨机/掉电/生产切换。见[门禁](../../docs/meta-auth-hashicorp-netns-current-98b3b9a.md)。
+
 2026-11-27 RPC payload 预检去重已实现：仅本进程 json.Marshal 成功的 request/response 通过私有 rpcOutbound 设置标记，wire/手工帧仍完整 Valid/compact 校验；标准最终 Marshal/HMAC/长度和协议未改。受影响包 normal/race、全量 go test、vet 和纯 Go build 均通过；该步不含正式吞吐资格。见[记录](../../docs/rpc-payload-validation-fastpath-20261127.md)。
 
 2026-11-27 direct.prepare 读证明候选已完成真实门禁/产品/固定三对筛选：候选 NOT_ADOPTED。c1 各侧中位 +1.067184%，c8 +0.138715%，仅1/3 c8 配对正向；4800 measured writes 0 fail、156完整抽样读、首次审计1562 checks/942 refs/0 issues；36DB只读核账无E2E proof命中或整轮Tx减少证明。主树仍26ecde0/1384/e5a，候选留disk4。见[筛选](../../docs/direct-prepare-read-proof-screen-20261127.md)。

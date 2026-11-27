@@ -1,3 +1,5 @@
+2026-11-27 当前 HEAD 已重新绑定 HashiCorp 同宿主 netns/veth 多数派证据；生产默认 engine、FSM、migration marker 和 rollout 接线未改变，跨机/掉电仍未证。见[当前门禁](../docs/meta-auth-hashicorp-netns-current-98b3b9a.md)。
+
 2026-11-27 cluster RPC 在本地 Marshal payload 上保留私有来源标记，避免重复 Valid/compact 预检；wire 解码仍完整验证，最终 JSON/HMAC/大小边界保持原路径。该步没有正式性能资格。见[记录](../docs/rpc-payload-validation-fastpath-20261127.md)。
 
 2026-11-27 direct.prepare proof 候选已撤回。当前架构仍每次沿原 generation Gate、Authority fresh quorum、native Sync 与独立 RF3；候选的 opaque full-cut ReadProof 未进入生产接口。下一步只能先补真实 queue/取消所有权证据，不能从局部轮数推导性能。见[报告](../docs/direct-prepare-read-proof-screen-20261127.md)。

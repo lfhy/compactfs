@@ -1,0 +1,92 @@
+{
+  "binary": {
+    "bytes": 47934105,
+    "path": "/root/compactfs/bin/compactfs",
+    "sha256": "562ea4188aacbf0272af8a11316b433ca663f0c88f2c3792391c12064a44167b"
+  },
+  "cleanup": "Each test cleanup completed with exit 0; no /data1 access.",
+  "environment": {
+    "GOWORK": "off",
+    "normal_CGO_ENABLED": "0",
+    "race_CGO_ENABLED": "1",
+    "work_root_normal": "/srv/compactfs-xfs/disk4/cpfs-current-hashi-netns-20261127",
+    "work_root_race": "/srv/compactfs-xfs/disk4/cpfs-current-hashi-netns-20261127-race"
+  },
+  "format": "compactfs-current-head-hashicorp-netns-gate-v1",
+  "go_module_input_count": 1384,
+  "head": "98b3b9ac9b6c8bc900a29af3bb8fb1c01cf6f5b6",
+  "limitations": [
+    "same-host Linux kernel netns/veth, not cross-physical-host network",
+    "not physical power-loss evidence",
+    "not production HashiCorp default cutover or offline migration execution",
+    "does not change consensus engine selection or migration markers"
+  ],
+  "runs": [
+    {
+      "argv": [
+        "go",
+        "test",
+        "./cmd/auth",
+        "-run",
+        "^TestAuthHashiCorpNetworkIsolationNetNS$",
+        "-count=1",
+        "-timeout=10m"
+      ],
+      "elapsed_seconds": 5.786,
+      "environment_root": "disk4/auth",
+      "exit_code": 0,
+      "label": "auth-normal",
+      "scope": "three AuthServer subprocesses in owned named netns/veth; majority, minority reject, replacement election, restart/catch-up"
+    },
+    {
+      "argv": [
+        "go",
+        "test",
+        "./cmd/server",
+        "-run",
+        "^TestMetaHashiCorpNetworkIsolationNetNS$",
+        "-count=1",
+        "-timeout=10m"
+      ],
+      "elapsed_seconds": 16.772,
+      "environment_root": "disk4/meta",
+      "exit_code": 0,
+      "label": "meta-normal",
+      "scope": "three Meta/Data product processes in owned named netns/veth; majority, minority reject, replacement election, restart/catch-up"
+    },
+    {
+      "argv": [
+        "go",
+        "test",
+        "-race",
+        "./cmd/auth",
+        "-run",
+        "^TestAuthHashiCorpNetworkIsolationNetNS$",
+        "-count=1",
+        "-timeout=10m"
+      ],
+      "elapsed_seconds": 7.374,
+      "environment_root": "disk4/auth-race",
+      "exit_code": 0,
+      "label": "auth-race",
+      "scope": "race harness/control plane; same-host network only"
+    },
+    {
+      "argv": [
+        "go",
+        "test",
+        "-race",
+        "./cmd/server",
+        "-run",
+        "^TestMetaHashiCorpNetworkIsolationNetNS$",
+        "-count=1",
+        "-timeout=10m"
+      ],
+      "elapsed_seconds": 16.918,
+      "environment_root": "disk4/meta-race",
+      "exit_code": 0,
+      "label": "meta-race",
+      "scope": "race harness/control plane; spawned product binary remains pure-Go as test defines"
+    }
+  ]
+}

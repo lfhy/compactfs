@@ -1,3 +1,5 @@
+2026-11-27 当前 HEAD Auth HashiCorp netns/veth normal/race 通过（5.786s/7.374s），三真实 AuthServer 进程覆盖多数派、少数派拒写、替代选主和重启追赶；仅同宿主 Linux，不是跨机/掉电/生产切换。见 [当前门禁](../../docs/meta-auth-hashicorp-netns-current-98b3b9a.md)。
+
 2026-11-26 current `dac78fe` 的 Auth HashiCorp netns/veth gate 普通/race 均通过（6.704s/6.766s），覆盖真实三进程多数派、少数派拒写、替代选主与 state 追赶；disk4 和 owned namespace/process 清理完成。该证据只限同宿主 Linux，不扩展到跨物理机、掉电或生产 rollout，详见 [current gate](../../docs/meta-auth-hashicorp-netns-dac78fe.md)。
 
 2026-11-25 Auth weighted/HashiCorp/paired command 现在把 admin-only `authority.migration.fence|clear|status` 接到 `AdminMigrationHandlerWithQuiesce`；handler 在 fence 前持有 `fs/cluster/auth.Server.Quiesce`，返回 Auth 本地 generation/sequence evidence，再由 Authority 完成 quorum/native-watermark fence。clear/status 仍可在服务退休后调用；本地 proof 不构成完整 Meta/Auth、跨物理机或掉电 target proof。见 [Auth migration fence](../../docs/auth-migration-admin-20261125.md) 与 [Auth quiesce proof](../../docs/auth-quiesce-proof-20261125.md)。

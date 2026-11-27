@@ -1,3 +1,5 @@
+2026-11-27 当前 HEAD Meta HashiCorp netns/veth normal/race 通过（16.772s/16.918s）；三 Meta/Data 真实进程覆盖多数派、少数派拒写、替代选主和旧状态追赶。race 只覆盖 harness/control plane，不能写成 spawned product race；见 [当前门禁](../../docs/meta-auth-hashicorp-netns-current-98b3b9a.md)。
+
 2026-11-27 direct.prepare 同 RPC 读证明候选筛选未采纳：主树保持原 fresh Gate/fresh RF3 与1384/e5a，私有候选仅留disk4；局部轮数变化不作吞吐、事务或生产API结论。见报告 `docs/direct-prepare-read-proof-screen-20261127.md`。
 
 2026-11-27 eventual replica-only 可选私有 listener factory 仅替换原监听点，nil 保持 net.Listen，验证/native打开和 RPC join→receiver/store 关闭顺序不变。runtime 重启 fixture 由父 TCP socket 持续占端口，每次 FileListener duplicate 交真实服务拥有，临时 FD 必关；离线父 socket 不 Accept/不产生 ACK，但可排队 TCP，不能称 endpoint 消失。
