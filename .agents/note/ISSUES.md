@@ -601,3 +601,5 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-27 rollout state/evidence alias 已在配置层拒绝；跨目录原子发布、真实 operator drain/fence、weighted→HashiCorp WAL/native 转换、跨物理机网络和物理掉电仍 OPEN。
 
 2026-11-27 inventory parent-symlink path escape 已关闭；跨目录原子发布、真实 operator drain/fence、weighted→HashiCorp WAL/native 转换、跨物理机网络和物理掉电仍 OPEN.
+
+2026-11-27 current `9161252` rehearsal normal/race 已重新绑定；production rollout、WAL/native conversion、跨机和掉电边界仍 OPEN。

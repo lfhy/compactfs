@@ -483,3 +483,5 @@ expand into cross-host, power-loss, or production rollout qualification. See
 2026-11-27 MigrationRollout rejects absolute/normalized aliases between durable state and Meta/Auth/native evidence paths before execution; see [state/evidence alias guard](../docs/migration-rollout-state-evidence-alias-20261127.md).
 
 2026-11-27 HashiCorp target inventory inspection now applies the same no-symlink-ancestor/member-overlap normalization as materialization; see [inventory symlink-ancestor guard](../docs/hashicorp-state-inventory-symlink-ancestor-20261127.md).
+
+2026-11-27 current `9161252` target-state lifecycle rehearsal normal/race passed (1.222s/2.286s) with three mTLS members and rollback quarantine; see [current rehearsal](../docs/authority-hashicorp-target-rehearsal-current-9161252.md).

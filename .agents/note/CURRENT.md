@@ -899,3 +899,5 @@ inode replacement 回归通过。identity JSON/WAL 语义不变，仍不构成�
 2026-11-27 MigrationRollout 配置现在拒绝 durable state 与 Meta/Auth/native evidence 的绝对/规范路径别名，避免阶段状态写覆盖 proof 输入；新增 alias 负控通过。仅是本机配置保护，不是跨目录原子、operator fence、跨机/掉电或 WAL 转换证据。见 `docs/migration-rollout-state-evidence-alias-20261127.md`。
 
 2026-11-27 `InspectHashiCorpTargetState` 现在复用 member path normalization，拒绝父级 symlink 逃逸、路径重叠和非 regular directory；新增真实 symlink ancestor 负控通过。仅强化本机 inventory 输入绑定，不覆盖跨机/掉电/WAL 转换/生产切换。见 `docs/hashicorp-state-inventory-symlink-ancestor-20261127.md`。
+
+2026-11-27 current `9161252` target-state rehearsal normal/race PASS 1.222/2.286s：三成员 mTLS materialize、启动、leader SIGKILL、替代选主、post-run inventory、rollback quarantine；仍是同宿主 copy/restart 证据。见 `docs/authority-hashicorp-target-rehearsal-current-9161252.md`。
