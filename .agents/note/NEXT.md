@@ -614,3 +614,5 @@ stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为
 2026-11-26 当前 HEAD netns 证据已更新；下一步继续把 Meta/Auth `migration-fence` 接入真实 operator stop/fence/start/confirm/rollback，并产出三份绑定 evidence，再评估可获得的跨物理机或掉电资格。不得把本轮同宿主 netns 结果升级为生产切换。
 2026-11-26 下一步先提交 rollout evidence envelope 这一独立修复：确认普通/race、全仓 test/vet/build 和文档一致后，再把 envelope 接到真实 Meta/Auth/native operator stop/fence/start/confirm/rollback。Meta/Auth source cut 与 canonical bundle 的进一步绑定、HashiCorp paused writer/FenceAll/ESTALE、跨物理机网络、掉电和生产默认 engine 仍是后续边界，不能由本次同宿主 helper 或 netns 证据代替。
 2026-11-27 尾项快路径后先完成全量 root/vet/build 与当前 HEAD 小 smoke；若做性能结论，必须重跑同数据/同步边界的独立 A/B，不能把 pprof 诊断或单包耗时当吞吐资格。HashiCorp 默认切换、WAL/native migration、operator fence、跨机/掉电和在线 RAID 仍优先未闭合。
+
+2026-11-27 当前 smoke 已绑定 `ca6a5ea`；下一次性能判断仍需未采样、同矩阵、同同步边界的 A/B，不能用 12 个 pprof sample 或 smoke wall time 凑成正式收益。HashiCorp 默认切换与 native/WAL migration 继续优先。

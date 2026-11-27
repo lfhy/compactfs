@@ -16,3 +16,12 @@ follower additions/conflict replacement 和 pending preserve 都传入从 `r.las
 因此没有改变 JSON/WAL bucket、卷格式、同步事务、quorum ACK、Apply 顺序或确认边界。
 本步尚未声称端到端吞吐提升；需要同一当前 HEAD、相同数据与同步边界的独立 A/B 才能
 形成性能资格。测试覆盖现有 Raft 追加、冲突、pending、snapshot、重开与崩溃回归。
+
+提交后重新绑定的 smoke/pprof 证据位于
+`/srv/compactfs-xfs/disk4/cpfs-profile-ca6a5ea-evidence-3`：source commit
+`ca6a5ea5e93e953d227fbae21fa6cfd68732ab4c`，工作树干净，纯 Go binary SHA-256 为
+`e1ecca2201d3c979ab277bd4d36c979b4505f52ec33e8539e586538f4a4e846f`。三 Meta、三
+RF3 Data、Auth、Gateway 的 loopback smoke 返回 0，12/12 个 20 秒 pprof 完整；summary
+SHA-256 为 `840515d0195b172f7c32d34fd69a3bca50735ffc2532b761ff3bc5fb481ec3ac`，report
+SHA-256 为 `42e7338bc1a73d9c52d270a4822e64d7adc3bd6f2dfbed536fef976630f7ea6a`。
+这仍是同宿主诊断，采样会扰动延迟，不能证明跨物理机、掉电或正式吞吐提升。
