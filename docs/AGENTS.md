@@ -1,3 +1,5 @@
+2026-11-28 [Authority fence evidence retry](authority-fence-evidence-retry-20261128.md) records same-fence crash recovery and conflict rejection; it remains local rollout evidence hardening, not cross-host fencing or physical-failure qualification.
+
 2026-11-28 [MigrationRollout stopping-resume preflight](migration-rollout-stop-resume-preflight-20261128.md) records the full source-directory recheck before a crash-window Stop retry; it is local fail-closed hardening, not operator fencing or physical-failure qualification.
 
 2026-11-28 [Array repair different-key concurrency](array-repair-different-key-concurrency-20261128.md) records the RAID5/EC foreground Repair gate; it does not qualify background rebuild, reshape, physical disk failure or formal throughput.

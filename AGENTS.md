@@ -1,3 +1,5 @@
+2026-11-28 AdminMigrationHandlerWithQuiesce 对已 durable 的同一 canonical fence 支持 evidence crash-resume：重新 Quiesce、幂等 Install、返回原 StableCut；不同 fence 仍 conflict。首次 active/stable/quorum/watermark 校验未放宽。只修本机 evidence 窗口，不是 operator drain/WAL conversion/跨机/掉电资格。见 docs/authority-fence-evidence-retry-20261128.md。
+
 2026-11-28 MigrationRollout 的 HashiCorp `stopping` crash-resume 现在在重试 Stop 前重验全部 source member 目录；inventory 未变但 raft.db/snapshot 失配会 fail-closed 且不重复 Stop。该步只收敛本机 rollout 窗口，不提供 operator fence、WAL/native conversion、跨机或掉电资格。见 docs/migration-rollout-stop-resume-preflight-20261128.md。
 
 2026-11-28 RAID5/EC foreground Repair 的不同对象并发写门禁已补齐；只证明 per-object Repair 与另一个 key 的写入/读回并行，不提供后台全量重建、reshape、物理盘故障或正式性能资格。见 docs/array-repair-different-key-concurrency-20261128.md。

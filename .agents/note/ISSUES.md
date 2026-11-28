@@ -1,3 +1,5 @@
+2026-11-28 durable fence 后 evidence crash-resume 已有同 fence/不同 fence 回归；OPEN 仍是完整 operator drain/fence/start/rollback lifecycle、跨机/shared-block fencing、WAL/native conversion、掉电和默认 engine switch。
+
 2026-11-28 stopping-resume source preflight 已实现并有 inventory-不变/成员漂移负控；待本步完整门禁后仍仅 local fail-closed，operator drain/fence、WAL/native conversion、跨机和掉电继续 OPEN。
 
 2026-11-28 RAID5/EC per-object Repair/different-key 写入回归已通过；OPEN 仍是后台 all-object rebuild、reshape、进度/代际协议、物理故障和重建期间正式性能资格。

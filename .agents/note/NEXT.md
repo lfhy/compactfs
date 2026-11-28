@@ -1,3 +1,5 @@
+2026-11-28 fence evidence crash-resume 已闭合；下一步继续做 full root gates，并审查跨服务 Meta/Auth/native drain 的真实 operator lifecycle，不能把同 fence 重试升级成跨机 fencing。
+
 2026-11-28 下一步先完成 stopping-resume preflight 的 cmd/cluster normal/race、root full/vet/build，再继续审查 fence evidence crash recovery；不要把本地 rollout 重试保护写成完整 operator fencing。
 
 2026-11-28 RAID5/EC 不同对象 Repair 并发证据已补齐；后台全量重建仍需要新的进度/所有权/代际/失败恢复协议，不能用该测试冒充。

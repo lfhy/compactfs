@@ -1,3 +1,5 @@
+2026-11-28 Authority fence evidence now has an idempotent same-fence retry path after durable publication, preserving the original source cut and rejecting conflicting identities; first-install quorum and watermark checks remain unchanged. See [`../docs/authority-fence-evidence-retry-20261128.md`](../docs/authority-fence-evidence-retry-20261128.md)。
+
 2026-11-28 MigrationRollout `stopping` 恢复重试现在在再次 Stop 前验证 HashiCorp source 全成员目录，关闭 inventory 不变但成员状态漂移的重复停机窗口；不改变 operator fence、WAL/native 或跨机边界。见 [`../docs/migration-rollout-stop-resume-preflight-20261128.md`](../docs/migration-rollout-stop-resume-preflight-20261128.md)。
 
 2026-11-28 RAID5/EC 现在有确定性的 foreground Repair/different-key write 并发证据；后台全量重建、reshape、进度/代际协议仍未实现。见 [`../docs/array-repair-different-key-concurrency-20261128.md`](../docs/array-repair-different-key-concurrency-20261128.md)。

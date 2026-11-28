@@ -104,6 +104,26 @@ func AdminMigrationHandlerWithQuiesce(a *Authority, quiesce MigrationQuiesceFunc
 			var stable Status
 			var proof MigrationAdminResult
 			quiesceEvidence, err := quiesce(ctx, func() error {
+				if existing, ok := a.MigrationFence(); ok {
+					if existing != fence {
+						return fmt.Errorf("%w: a different migration fence is already active", ErrMigrationFenced)
+					}
+					// A process may crash after InstallMigrationFence has durably
+					// retired the runtime but before the operator receives the
+					// evidence. The same canonical fence is idempotent; retry it
+					// before sampling the now-inactive diagnostic status.
+					if err := a.InstallMigrationFence(ctx, fence); err != nil {
+						return err
+					}
+					stable = a.Status()
+					copy := fence
+					proof = MigrationAdminResult{
+						Status: stable, Fence: &copy, ProofVersion: MigrationProofVersion,
+						Quiesced: true, StableCut: fence.Source,
+						DomainApplied: cloneDomainApplied(stable.DomainApplied), AuthorityStatus: stable,
+					}
+					return nil
+				}
 				stable = a.Status()
 				if stable.Role != Leader || !stable.Active || stable.Pending || stable.Last != stable.Committed || stable.Committed != stable.Applied {
 					return fmt.Errorf("%w: migration proof requires an active stable Authority cut", ErrNotReady)

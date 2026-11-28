@@ -1,3 +1,5 @@
+2026-11-28 Authority migration fencing tolerates a crash after durable fence publication but before evidence return: the exact fence can be retried under a fresh quiesce barrier, while a different identity conflicts. The first-install stable/quorum/watermark path is unchanged. See `../docs/authority-fence-evidence-retry-20261128.md`.
+
 2026-11-28 MigrationRollout now rechecks the full HashiCorp source member state before retrying an idempotent Stop from a persisted `stopping` intent. Inventory and directory drift fail closed without another Stop; lifecycle, fencing and durable format boundaries are unchanged. See `../docs/migration-rollout-stop-resume-preflight-20261128.md`.
 
 2026-11-28 Array repair coverage now includes a paused per-object RAID5/EC Repair with a different-key write/readback completing on a distinct mutation stripe. This is concurrency evidence for the existing foreground API only; no background rebuild or physical-failure semantics were added. See `../docs/array-repair-different-key-concurrency-20261128.md`.

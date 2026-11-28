@@ -151,6 +151,53 @@ func TestAdminMigrationHandlerWithQuiesceReturnsPreFenceStableCut(t *testing.T) 
 	}
 }
 
+func TestAdminMigrationHandlerWithQuiesceRetriesExistingFence(t *testing.T) {
+	a := migrationFenceFixture(t, t.TempDir())
+	defer a.Close()
+	fence := testMigrationFence()
+	if err := a.InstallMigrationFence(context.Background(), fence); err != nil {
+		t.Fatal(err)
+	}
+	evidence := json.RawMessage(`{"version":1,"quiesced":true,"retry":true}`)
+	callbackCalled := false
+	handler := AdminMigrationHandlerWithQuiesce(a, func(ctx context.Context, callback func() error) (json.RawMessage, error) {
+		callbackCalled = true
+		if err := callback(); err != nil {
+			return nil, err
+		}
+		return evidence, nil
+	})
+	raw, err := json.Marshal(MigrationFenceRequest{Fence: fence})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := handler(context.Background(), cluster.Principal{ID: "operator", Roles: []string{"admin"}}, MethodMigrationFence, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, ok := value.(MigrationAdminResult)
+	if !ok || !callbackCalled || !result.Quiesced || result.Fence == nil || *result.Fence != fence {
+		t.Fatalf("same-fence retry result=%T %+v callback=%t", value, value, callbackCalled)
+	}
+	if result.StableCut != fence.Source || result.AuthorityStatus.Active {
+		t.Fatalf("same-fence retry proof=%+v", result)
+	}
+	if string(result.QuiesceEvidence) != string(evidence) {
+		t.Fatalf("same-fence retry evidence=%s want=%s", result.QuiesceEvidence, evidence)
+	}
+	other := fence
+	other.MigrationID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	otherRaw, err := json.Marshal(MigrationFenceRequest{Fence: other})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = handler(context.Background(), cluster.Principal{ID: "operator", Roles: []string{"admin"}}, MethodMigrationFence, otherRaw)
+	var rpcErr *cluster.RPCError
+	if !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodeConflict {
+		t.Fatalf("different fence retry error=%v", err)
+	}
+}
+
 func TestAdminMigrationHandlerWithQuiesceRejectsInvalidEvidence(t *testing.T) {
 	for name, evidence := range map[string]json.RawMessage{"empty": nil, "null": json.RawMessage(`null`), "invalid": json.RawMessage(`{"broken"`)} {
 		t.Run(name, func(t *testing.T) {

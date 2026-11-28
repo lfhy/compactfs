@@ -1,3 +1,5 @@
+2026-11-28 Authority fence evidence crash-resume now accepts the exact durable fence after a pre-response process loss and rejects a different fence; first stable/quorum/watermark checks remain. This is local rollout recovery only, not full operator fencing, WAL/native conversion, cross-host or power-loss qualification. See [fence evidence retry](authority-fence-evidence-retry-20261128.md)。
+
 2026-11-28 HashiCorp `stopping` crash-resume 现在在重试 Stop 前重验全部 source member state，inventory 不变但目录漂移时 fail-closed；这是本机 rollout 边界修复，不关闭 operator drain/fence、WAL/native conversion、跨机或掉电验收。见 [stopping-resume preflight](migration-rollout-stop-resume-preflight-20261128.md)。
 
 2026-11-28 RAID5/EC foreground Repair 现在有不同对象写入/读回的确定性 normal/race 回归；这是 per-object 并发证据，不是后台全量重建、reshape、物理盘故障或正式性能资格。见 [repair concurrency](array-repair-different-key-concurrency-20261128.md)。
