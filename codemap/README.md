@@ -1,3 +1,5 @@
+2026-11-29 [RPC 终端响应退休顺序](../docs/rpc-response-retirement-20261129.md)：有界队列成功入队后移交 writer，响应可见前退休旧 active；真正执行中限流、取消与 Close 保持。定向验证完成，完整17QA与独立审核已完成。
+
 2026-11-29 [Files 读/删除夹具顺序修复](../docs/read-unlink-fixture-order-20261129.md)只增加测试事件门，生产路径不变；旧失败、新normal/race各400 PASS及六QA分别绑定，Acquire性能screen仍待新干净基线。
 
 2026-11-28 HashiCorp Bootstrap 改等真实 ReadBarrier/FSM future并在等待后复核ctx/poison，普通写仍VerifyLeader，原term/quorum/native Sync/格式保持。旧四失败叶由离线WAL两条不同seq1证实；五case×20 normal/race各100叶PASS、三overlay负控真实FAIL，完整17QA/四实际ELF/八normal-race网络门禁通过。1415输入110d4d38…冻结，无文件吞吐A/B，不修已有poison WAL，20.5397倍写差距与迁移/在线重建/跨机掉电继续OPEN。 见[实现与证据](../docs/authority-hashicorp-bootstrap-prefix-20261128.md)。

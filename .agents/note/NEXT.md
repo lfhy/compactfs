@@ -1,3 +1,5 @@
+2026-11-29 RPC 独立17QA、实际ELF/源码及资源切点审核已完成，下一步审阅提交/合入；随后为保留的Acquire测试与拒绝报告重新绑定恢复验证，不能用新RPC QA覆盖原screen或acdf full FAIL。性能继续实际同步事务路径，保持原矩阵/门槛/Sync，不复活R/U，见[报告](../../docs/rpc-response-retirement-20261129.md)。
+
 2026-11-29 先独立审阅提交并合入Files夹具修复，再从包含修复的最新干净提交重建/冻结性能baseline与candidate，重绑micro机制准入及完整17QA后才可执行原12case矩阵。新screen隔离目录已准备但尚无plan冻结/Go执行；保留旧QA FAIL、原阈值/预算和全部失败，勿静默复用490比较，见[报告](../../docs/read-unlink-fixture-order-20261129.md)。
 
 2026-11-28 HashiCorp Bootstrap 改等真实 ReadBarrier/FSM future并在等待后复核ctx/poison，普通写仍VerifyLeader，原term/quorum/native Sync/格式保持。旧四失败叶由离线WAL两条不同seq1证实；五case×20 normal/race各100叶PASS、三overlay负控真实FAIL，完整17QA/四实际ELF/八normal-race网络门禁通过。1415输入110d4d38…冻结，无文件吞吐A/B，不修已有poison WAL，20.5397倍写差距与迁移/在线重建/跨机掉电继续OPEN。 下一步先实现/验证scalar Acquire只读规划免clone，再按原预声明三对c1/c8门槛筛选；未过即撤回候选，不用micro或近阈值凑PASS。 见[实现与证据](../../docs/authority-hashicorp-bootstrap-prefix-20261128.md)。

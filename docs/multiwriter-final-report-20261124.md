@@ -1,3 +1,5 @@
+2026-11-29 RPC 完成顺序修复保留队列/执行中限流与取消所有权，旧两断言真实失败、新normal/race各150 PASS及Eventual各20次完成；完整17QA与独立审核已完成。无吞吐结论、新API/格式或跨机/掉电资格，原Acquire NOT_ADOPTED与旧FAIL不变，见[报告](rpc-response-retirement-20261129.md)。
+
 2026-11-29 Files仅修getattr/unlink测试时序，保留ENOENT并补合法重叠成功正例；旧race七失败、新normal/race各400 PASS、六QA和44项独立审计分开留证。无生产/API/格式变化，Acquire候选原完整QA仍FAIL、E2E未执行；新基线重绑及20.5397倍差距/正式/迁移/跨机/掉电仍OPEN，见[报告](read-unlink-fixture-order-20261129.md)。
 
 2026-11-28 HashiCorp Bootstrap 改等真实 ReadBarrier/FSM future并在等待后复核ctx/poison，普通写仍VerifyLeader，原term/quorum/native Sync/格式保持。旧四失败叶由离线WAL两条不同seq1证实；五case×20 normal/race各100叶PASS、三overlay负控真实FAIL，完整17QA/四实际ELF/八normal-race网络门禁通过。1415输入110d4d38…冻结，无文件吞吐A/B，不修已有poison WAL，20.5397倍写差距与迁移/在线重建/跨机掉电继续OPEN。 见[实现与证据](authority-hashicorp-bootstrap-prefix-20261128.md)。

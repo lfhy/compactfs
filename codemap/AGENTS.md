@@ -1,3 +1,5 @@
+2026-11-29 architecture/flows 记录 RPC response queue→writer 退休→写帧的唯一所有权和有界反压；不将本机完成顺序当作共识/持久性或性能改进。见[报告](../docs/rpc-response-retirement-20261129.md)。
+
 2026-11-29 地图只更新 Files 测试顺序与证据边界：允许删除提交前重叠读成功，删除后仍须 ENOENT；生产依赖/格式未变，Acquire候选须新干净基线重绑。见[报告](../docs/read-unlink-fixture-order-20261129.md)。
 
 2026-11-28 HashiCorp Bootstrap 改等真实 ReadBarrier/FSM future并在等待后复核ctx/poison，普通写仍VerifyLeader，原term/quorum/native Sync/格式保持。旧四失败叶由离线WAL两条不同seq1证实；五case×20 normal/race各100叶PASS、三overlay负控真实FAIL，完整17QA/四实际ELF/八normal-race网络门禁通过。1415输入110d4d38…冻结，无文件吞吐A/B，不修已有poison WAL，20.5397倍写差距与迁移/在线重建/跨机掉电继续OPEN。 见[实现与证据](../docs/authority-hashicorp-bootstrap-prefix-20261128.md)。

@@ -196,6 +196,9 @@ func normalizedBounds(message int64, inflight, queue int, writeTimeout, ping tim
 type rpcOutbound struct {
 	frame            rpcFrame
 	payloadValidated bool
+	// Server responses transfer the active-call slot to the writer. Retire it
+	// before exposing the response, after acquiring bounded queue capacity.
+	beforeWrite func()
 }
 
 type RPCServer struct {
@@ -206,6 +209,9 @@ type RPCServer struct {
 	wg         sync.WaitGroup
 	closeOnce  sync.Once
 	closedDone chan struct{}
+	// Test observers are installed before serving; nil in production.
+	afterResponseQueued func(string)
+	afterCallFinished   func(string)
 }
 
 func NewRPCServer(cfg RPCServerConfig) (*RPCServer, error) {
@@ -514,10 +520,12 @@ func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFu
 		handlers.Wait()
 		<-writerDone
 	}()
-	respond := func(f rpcFrame, payloadValidated bool) {
+	respond := func(item rpcOutbound) bool {
 		select {
-		case out <- rpcOutbound{frame: f, payloadValidated: payloadValidated}:
+		case out <- item:
+			return true
 		case <-ctx.Done():
+			return false
 		}
 	}
 	lastSeq := uint64(1)
@@ -553,7 +561,7 @@ func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFu
 		}
 		if len(active) >= s.cfg.MaxInflight {
 			activeMu.Unlock()
-			respond(rpcFrame{Type: "response", RequestID: f.RequestID, Error: Error(CodeResourceExhausted, "RPC inflight limit reached")}, false)
+			respond(rpcOutbound{frame: rpcFrame{Type: "response", RequestID: f.RequestID, Error: Error(CodeResourceExhausted, "RPC inflight limit reached")}})
 			continue
 		}
 		deadline := time.Now().Add(s.cfg.MaxCallDuration)
@@ -566,7 +574,24 @@ func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFu
 		handlers.Add(1)
 		go func(f rpcFrame) {
 			defer handlers.Done()
-			defer func() { stop(); activeMu.Lock(); delete(active, f.RequestID); activeMu.Unlock() }()
+			requestID := f.RequestID
+			retire := func() {
+				stop()
+				activeMu.Lock()
+				delete(active, requestID)
+				activeMu.Unlock()
+			}
+			queued := false
+			defer func() {
+				// A successful enqueue gives the writer sole ownership of retire.
+				// A late handler exit must not delete a reused request ID.
+				if !queued {
+					retire()
+				}
+				if s.afterCallFinished != nil {
+					s.afterCallFinished(f.RequestID)
+				}
+			}()
 			var result any
 			err := callCtx.Err()
 			if err == nil {
@@ -592,7 +617,10 @@ func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFu
 				response.Payload = nil
 				response.Error = Error(CodeResourceExhausted, "RPC response exceeds size limit")
 			}
-			respond(response, err == nil)
+			queued = respond(rpcOutbound{frame: response, payloadValidated: err == nil, beforeWrite: retire})
+			if queued && s.afterResponseQueued != nil {
+				s.afterResponseQueued(f.RequestID)
+			}
 		}(f)
 	}
 }
@@ -634,6 +662,9 @@ func runWriter(ctx context.Context, cancel context.CancelFunc, conn *websocket.C
 				stop()
 				_ = conn.CloseNow()
 				return
+			}
+			if item.beforeWrite != nil {
+				item.beforeWrite()
 			}
 			err := writeFrame(writeCtx, conn, max, f)
 			stop()

@@ -1,3 +1,5 @@
+2026-11-29 RPC 独立修复以 bf2 为父；定向证据已完成、完整17QA与独立审核已完成，原 Acquire screen/恢复 full 失败保持各自范围。交接仅引用源冻结和原件，不预写提交号，见[报告](../docs/rpc-response-retirement-20261129.md)。
+
 2026-11-29 交接保留 Files 原 race 七次失败与独立夹具修复证据；Acquire候选仍未提交，原完整QA FAIL、E2E零case，修复提交后再重绑干净性能基线。勿预填本步哈希或主树clean状态，见[报告](../docs/read-unlink-fixture-order-20261129.md)。
 
 2026-11-28 HashiCorp Bootstrap 改等真实 ReadBarrier/FSM future并在等待后复核ctx/poison，普通写仍VerifyLeader，原term/quorum/native Sync/格式保持。旧四失败叶由离线WAL两条不同seq1证实；五case×20 normal/race各100叶PASS、三overlay负控真实FAIL，完整17QA/四实际ELF/八normal-race网络门禁通过。1415输入110d4d38…冻结，无文件吞吐A/B，不修已有poison WAL，20.5397倍写差距与迁移/在线重建/跨机掉电继续OPEN。 见[实现与证据](../docs/authority-hashicorp-bootstrap-prefix-20261128.md)。

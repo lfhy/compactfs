@@ -1,3 +1,5 @@
+2026-11-29 parent bf2 的独立 RPC 修复已冻结1416输入465bc754…：旧 observer-only normal/race 各2断言FAIL+1限流PASS；修复三例各150 PASS、原 Eventual 集成各20次/60 Test events PASS，47项/36引用独立审核完成。完整17QA与独立审核已完成、尚未提交合入；旧 acdf full FAIL与Acquire NOT_ADOPTED另步保留，见[报告](../../docs/rpc-response-retirement-20261129.md)。
+
 2026-11-29 parent490的独立Files夹具修复已完成验证、待最终审阅提交：旧normal200 PASS、race193 PASS/7原断言FAIL；修复两例normal/race各400 PASS、六QA和44/44检查/32引用通过，1415输入45d741…且730生产输入与旧490相同。ELF无VCS字段；主Acquire候选仍未提交、原完整QA FAIL、E2E未开始，见[报告](../../docs/read-unlink-fixture-order-20261129.md)。
 
 2026-11-28 HashiCorp Bootstrap 改等真实 ReadBarrier/FSM future并在等待后复核ctx/poison，普通写仍VerifyLeader，原term/quorum/native Sync/格式保持。旧四失败叶由离线WAL两条不同seq1证实；五case×20 normal/race各100叶PASS、三overlay负控真实FAIL，完整17QA/四实际ELF/八normal-race网络门禁通过。1415输入110d4d38…冻结，无文件吞吐A/B，不修已有poison WAL，20.5397倍写差距与迁移/在线重建/跨机掉电继续OPEN。 见[实现与证据](../../docs/authority-hashicorp-bootstrap-prefix-20261128.md)。

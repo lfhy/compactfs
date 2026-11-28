@@ -1,3 +1,5 @@
+2026-11-29 RPC 完成顺序：handler/序列化→等待有界 out（仍占 active）→成功入队移交→writer 校验/签名→retire→writeFrame。未入队由 defer 回收，取消只 stop，连接关闭 cancel/join；真实串行与复用 ID 负控见[报告](../docs/rpc-response-retirement-20261129.md)。
+
 2026-11-29 Files 夹具新增两种受控顺序：GetAttr门等待unlink成功后放行→ENOENT；Unlink门停在CloseLocal/缓存移除后、namespace删除前→重叠getattr成功，放行后再读ENOENT。cleanup释放门/锁并cancel、join自有worker，生产流程未改，见[报告](../docs/read-unlink-fixture-order-20261129.md)。
 
 2026-11-28 HashiCorp Bootstrap 改等真实 ReadBarrier/FSM future并在等待后复核ctx/poison，普通写仍VerifyLeader，原term/quorum/native Sync/格式保持。旧四失败叶由离线WAL两条不同seq1证实；五case×20 normal/race各100叶PASS、三overlay负控真实FAIL，完整17QA/四实际ELF/八normal-race网络门禁通过。1415输入110d4d38…冻结，无文件吞吐A/B，不修已有poison WAL，20.5397倍写差距与迁移/在线重建/跨机掉电继续OPEN。 Bootstrap顺序为actual Barrier→ctx/poison→fresh状态/完整prefix→历史no-op或prepare/propose；upstream AppliedIndex仅dispatch，不作完成证明。 见[实现与证据](../docs/authority-hashicorp-bootstrap-prefix-20261128.md)。

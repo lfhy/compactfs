@@ -1,3 +1,5 @@
+2026-11-29 RPC 证据在 disk4 独立 cpfs-rpc-response-retire-20261129.vnn16t0k，parent bf2/1416输入465bc754…；Go1.26/GOWORKoff/GOMAX4、normal CGO0/race CGO1、TMPDIR disk4/tv32。四actual测试ELF均无VCS字段；同宿主WebSocket/Eventual定向完成，完整17QA与独立审核已完成，见[报告](rpc-response-retirement-20261129.md)。
+
 2026-11-29 Files夹具在disk4自有worktree（parent490、1415/45d741…）验证，normal CGO0/race CGO1、GOWORKoff/GOMAX4、TMPDIR disk4/tv32；新两例各200、normal/race共各400 PASS及六QA完成。未跑产品网络或E2E，保留产品ELF2995137c…且实际无VCS字段，见[报告](read-unlink-fixture-order-20261129.md)。
 
 2026-11-28 HashiCorp Bootstrap 改等真实 ReadBarrier/FSM future并在等待后复核ctx/poison，普通写仍VerifyLeader，原term/quorum/native Sync/格式保持。旧四失败叶由离线WAL两条不同seq1证实；五case×20 normal/race各100叶PASS、三overlay负控真实FAIL，完整17QA/四实际ELF/八normal-race网络门禁通过。1415输入110d4d38…冻结，无文件吞吐A/B，不修已有poison WAL，20.5397倍写差距与迁移/在线重建/跨机掉电继续OPEN。 见[实现与证据](authority-hashicorp-bootstrap-prefix-20261128.md)。

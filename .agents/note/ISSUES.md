@@ -1,3 +1,5 @@
+2026-11-29 RPC 终端响应早于 active 退休的窗口已由确定性旧负控暴露并实现修复，定向验证通过，完整17QA与独立审核已完成。原恢复full失败的具体内部调度未直接跟踪；Acquire NOT_ADOPTED/原screen FAIL、20.5397倍差距与正式/迁移/在线重建/跨机/掉电继续OPEN，见[报告](../../docs/rpc-response-retirement-20261129.md)。
+
 2026-11-29 Files旧测试缺少namespace读取晚于删除的顺序约束，已以纯夹具事件门修复并通过六QA；不据此修改生产。Acquire候选原完整QA FAIL、E2E零case，须提交后新基线重绑；20.5397倍历史写差距、正式当前/百万复验、迁移/在线重建/跨机/掉电仍OPEN，见[报告](../../docs/read-unlink-fixture-order-20261129.md)。
 
 2026-11-28 OPEN：20.5397倍写差距未解决。HashiCorp Bootstrap 改等真实 ReadBarrier/FSM future并在等待后复核ctx/poison，普通写仍VerifyLeader，原term/quorum/native Sync/格式保持。旧四失败叶由离线WAL两条不同seq1证实；五case×20 normal/race各100叶PASS、三overlay负控真实FAIL，完整17QA/四实际ELF/八normal-race网络门禁通过。1415输入110d4d38…冻结，无文件吞吐A/B，不修已有poison WAL，20.5397倍写差距与迁移/在线重建/跨机掉电继续OPEN。 见[实现与证据](../../docs/authority-hashicorp-bootstrap-prefix-20261128.md)。
