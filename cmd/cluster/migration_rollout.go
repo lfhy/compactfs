@@ -418,6 +418,17 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		state.Phase = migrationRolloutPhaseFence
 		return false, writeMigrationRolloutState(r.cfg.StatePath, state)
 	case migrationRolloutPhaseFence:
+		// A crash after stop returned but before the fence command returned leaves
+		// this durable phase. Revalidate the prepared source before repeating an
+		// external fence so a changed HashiCorp source cannot be fenced under a
+		// stale rollout identity.
+		bundle, err := r.validateBundleForState(state)
+		if err != nil {
+			return false, err
+		}
+		if err := r.validateHashiCorpTargetSourceState(bundle.Authority); err != nil {
+			return false, err
+		}
 		state.Phase = migrationRolloutPhaseFence
 		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
 			return false, err

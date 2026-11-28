@@ -1,3 +1,5 @@
+2026-11-28 MigrationRollout fencing resume now performs the same source/member preflight as stopping resume before repeating an external Fence command; the phase remains durable and fail-closed on drift. See [`../docs/migration-rollout-fence-resume-preflight-20261128.md`](../docs/migration-rollout-fence-resume-preflight-20261128.md). This does not implement operator fencing or cross-host/power-loss semantics.
+
 2026-11-28 [`4e75209` old/current qualification](../docs/old-singlewriter-qualification-4e75209.md) binds the current detached source to a verified 3×(1k/10k) comparison. The roughly 0.0485 current/legacy 10k-write ratio is recorded as a real durability-path gap; it does not authorize weakening Sync/quorum or extend to cross-host/power-loss evidence.
 
 2026-11-28 [`090bc4a` pprof diagnostic](../docs/multiwriter-pprof-diagnostic-20261128.md) records the current clean smoke profile and binds the observed Meta bbolt/Raft/RPC/JSON costs. It is diagnostic-only; no confirmation-boundary shortcut or formal throughput claim follows.

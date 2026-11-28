@@ -132,6 +132,8 @@ durable state、operator drain/fence、跨物理机或掉电；完整 HashiCorp 
 
 2026-11-27 当前 `8d619a6` weighted Meta product netns/veth gate normal 29.012s、race product+harness 29.897s 通过；真实三 Meta/三 Data owned namespace 覆盖多数派提交、无多数拒写、旧 leader SIGKILL、替代选主和重启追赶。证据仅同宿主 Linux，不覆盖跨物理机网络、掉电、shared-block fencing 或默认 HashiCorp 切换。详见 [当前 weighted netns 记录](meta-weighted-netns-current-8d619a6.md)。
 
+2026-11-28 MigrationRollout `fencing` resume 在重复 Fence 前重验 durable bundle 和 HashiCorp source member state；漂移时不调用 helper、phase 保持 fencing。该项只收敛本机 crash window，不改变 operator fence、WAL/native、跨机或掉电验收状态。见 [fencing preflight](migration-rollout-fence-resume-preflight-20261128.md)。
+
 2026-11-28 当前 detached `4e75209` 的 3×(1k/10k) old/current 报告通过 18 项独立 verifier；10k write current/legacy=0.04853。该结果只绑定同宿主 single-writer durability comparison，不能覆盖 1M、多 Writer 扩展性、跨机、掉电或 HashiCorp WAL/native conversion。见 [正式对比](old-singlewriter-qualification-4e75209.md)。
 
 2026-11-28 `090bc4a` disk4 pprof smoke 的 12/12 profile 完整且 benchmark 成功，但仅为诊断；Meta durable bbolt/Raft/RPC/JSON 仍是主要采样栈，未授正式性能资格，也没有改变 HashiCorp WAL/native、operator fence、跨机或掉电验收状态。见 [pprof 记录](multiwriter-pprof-diagnostic-20261128.md)。

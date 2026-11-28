@@ -15,6 +15,8 @@
 
 # cmd/cluster：共享集群进程组装
 
+2026-11-28 `MigrationRollout` 的 `fencing` 恢复现在在重复外部 Fence 前重验 durable bundle 与 HashiCorp source 全成员状态；源 `raft.db` 漂移时保持 fencing、拒绝并且不调用 Fence helper。该项只收敛本机 crash window，不是 operator fencing、WAL/native、跨机或掉电证据。见 [`docs/migration-rollout-fence-resume-preflight-20261128.md`](../../docs/migration-rollout-fence-resume-preflight-20261128.md)。
+
 2026-11-28 HashiCorp rollback validates any existing destination/quarantine
 target manifest against the Authority migration and durable rollout target
 identity before accepting quarantine evidence; missing files remain compatible

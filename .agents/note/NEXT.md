@@ -1,3 +1,5 @@
+2026-11-28 fencing resume source preflight 已闭合一个本机 crash window；下一步仍是多成员 HashiCorp WAL/native executor 和真实 operator drain/fence，target_confirming 前置校验需尊重启动期 raft.db 合法变化，不要把本地检查升级为跨机/掉电证据。
+
 2026-11-28 formal current 3×(1k/10k) verifier PASS now binds the 0.04853 10k-write current/legacy ratio. Treat this as the measured durable-path gap; continue HashiCorp multi-member WAL/native executor and operator drain/fence, and only consider a candidate with a new real A/B that keeps the confirmation contract.
 
 2026-11-28 pprof diagnostic confirms the remaining cost is durable Raft/bbolt/RPC/JSON work, not a proven removable lock. Do not skip Sync/quorum or introduce implicit group commit; continue the multi-member HashiCorp WAL/native executor and operator drain/fence boundary, with a real A/B only after a candidate preserves the confirmation contract.
