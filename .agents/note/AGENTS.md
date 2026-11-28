@@ -1,3 +1,5 @@
+2026-11-29 journal工具记录真实bbolt格式反例/活writer锁、旧停止案例及主树六QA的不同范围；不将Tx差值当分组/提速，不把cleanup声明当运行态fence，见[报告](../../docs/multiwriter-offline-journal-verifier-20261129.md)。
+
 2026-11-29 weighted native Applied checkpoint screen NOT_ADOPTED：固定三对 c1 中位 +2.6747598814% 未达原 5%，c8 +2.4210270531%；12k写/全读及候选17QA通过不授提速。七份生产及三份候选专用测试完整归档后撤回，当前无 RegisterDurableNative API；恢复首轮full FAIL与独立core夹具修复0e27357分开留证，最终1417/0a746538恢复六QA全部通过。历史20.5397倍差距及其余验收仍OPEN。 见[拒绝记录](../../docs/authority-native-checkpoint-screen-20261129.md)。
 
 2026-11-29 core fixture 仅 +8/-1，730生产输入不变；交接保留原 FAIL、两类 overlay 的实际断言位置、normal/race叶计数和六QA，不扩大为产品网络/吞吐资格，见[报告](../../docs/core-create-publication-fixture-20261129.md)。

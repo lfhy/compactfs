@@ -1,3 +1,5 @@
+2026-11-29 [离线journal验证工具](../docs/multiwriter-offline-journal-verifier-20261129.md)是build-ignore脚本，只读已停止的三Meta weighted完整journal及native marker；Tx.ID不再作为精确成败模型，不授原screen或性能资格。
+
 2026-11-29 native checkpoint筛选未采纳：c1三对中位仅+2.6747598814%，生产及专用新测试全部归档撤回，当前仍普通native Register/原两笔Authority事务。原全量失败/core夹具修复及恢复验证独立绑定；性能差距继续OPEN。 见[拒绝记录](../docs/authority-native-checkpoint-screen-20261129.md)。
 
 2026-11-29 [CreateFile 发布夹具](../docs/core-create-publication-fixture-20261129.md)等待既有 Namespace RAM 发布边界，保留拓扑/句柄断言，生产不变；原失败、真实负控及六QA分别留存。

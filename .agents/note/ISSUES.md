@@ -1,3 +1,5 @@
+2026-11-29 scalar Tx精确模型会误拒合法WAL-only range，新增离线工具改核完整链与native marker；既有8782观察不能定位实际分组，原A screen FAIL仍保留。活服务/Hashi/compacted/envelope v2不支持，正式/性能/迁移/物理OPEN保持，见[报告](../../docs/multiwriter-offline-journal-verifier-20261129.md)。
+
 2026-11-29 OPEN：native checkpoint真实减少Authority事务仍仅c1中位+2.6747598814%，未达原5%而撤回；没有解决20.5397倍写差距。N restored-v1 full FAIL保留，独立core夹具修复0e27357已过隔离六QA，不能回填原FAIL；主树最终1417/0a746538恢复六QA全部通过。Tx.ID不是固定scalar公式/合批或timed阶段归因。当前正式/百万复验、Hashi WAL/native conversion/operator fence、在线重建写、跨物理机/掉电保持OPEN。 见[拒绝记录](../../docs/authority-native-checkpoint-screen-20261129.md)。
 
 2026-11-29 CreateFile 原测试把 Engine commit 当作 RAM publication 的夹具窗口已修，生产未改；原恢复full FAIL留存，新隔离树六QA另绑来源。native checkpoint screen拒绝与20.5397倍差距/正式/迁移/在线重建/跨机/掉电OPEN保持，见[报告](../../docs/core-create-publication-fixture-20261129.md)。

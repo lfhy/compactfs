@@ -1,3 +1,5 @@
+2026-11-29 新增 build-ignore 离线 journal 开发工具：以完整 Authority/Raft 链、DomainApplied及namespace/placement marker验证已停止的三Meta weighted留存，Tx.ID只观察。显式两文件normal/race及完整六QA通过；不改生产/旧A原FAIL或授提速资格，见[使用与范围](docs/multiwriter-offline-journal-verifier-20261129.md)。
+
 2026-11-29 weighted native Applied checkpoint screen NOT_ADOPTED：固定三对 c1 中位 +2.6747598814% 未达原 5%，c8 +2.4210270531%；12k写/全读及候选17QA通过不授提速。七份生产及三份候选专用测试完整归档后撤回，当前无 RegisterDurableNative API；恢复首轮full FAIL与独立core夹具修复0e27357分开留证，最终1417/0a746538恢复六QA全部通过。历史20.5397倍差距及其余验收仍OPEN。 见[拒绝记录](docs/authority-native-checkpoint-screen-20261129.md)。
 
 2026-11-29 CreateFile 拓扑夹具改等 Namespace RAM 发布后再 Lookup，全部原断言保留；强制旧窗口失败、修复重复及隔离六QA通过，730生产输入与dc22056相同。原恢复 full FAIL 与性能 screen 拒绝原件不改，无新资格，见[报告](docs/core-create-publication-fixture-20261129.md)。

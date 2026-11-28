@@ -1,3 +1,5 @@
+2026-11-29 parent ea30115主树已集成两份build-ignore离线journal工具，生产730输入原字节相同；1419/c27542c5…六QA全0，显式normal/race各31事件/28叶PASS。旧A停止案例8783/8783/8782兼容及14输入不变仅为留存观察，原screen FAIL不改，见[报告](../../docs/multiwriter-offline-journal-verifier-20261129.md)。
+
 2026-11-29 dc22056上的native checkpoint固定12case完成且NOT_ADOPTED：c1三对+3.5340966621/−2.6406069853/+2.6747598814%，中位未过5%；c8中位+2.4210270531%。候选1421/92571d完整17QA/八网络门禁、12k写全读及E2E40checks630refs独立核验通过只属正确性，原success=false保留。10份候选Go已封存N/withdrawn-source并全部撤回；首次恢复1417/fde fullFAIL，由独立core夹具修复0e27357解决，现1417/0a746538恢复六QA全部通过。D私有阶段计时SDK正在准备，尚未启动新负载；20.5397倍差距OPEN。 见[拒绝记录](../../docs/authority-native-checkpoint-screen-20261129.md)。
 
 2026-11-29 parent dc22056 的 core 创建夹具已独立完成最小修复和六QA：原强制 RAM 窗口 normal/race各4叶FAIL，新原场景各80叶PASS、同门控各40叶PASS；生产730输入原字节相同，1417输入0a746538…，详见[报告](../../docs/core-create-publication-fixture-20261129.md)。

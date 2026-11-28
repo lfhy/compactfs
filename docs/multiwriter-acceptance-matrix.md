@@ -1,3 +1,5 @@
+2026-11-29 离线journal工具通过真实bbolt反例、停止旧案例兼容与集成六QA；范围仅original Entry v1/完整weighted日志及namespace-placement native水位。Tx.ID仅观察，原A FAIL与native checkpoint拒绝不改，无新吞吐/正式/物理资格，见[报告](multiwriter-offline-journal-verifier-20261129.md)。
+
 2026-11-29 weighted native Applied checkpoint screen NOT_ADOPTED：固定三对 c1 中位 +2.6747598814% 未达原 5%，c8 +2.4210270531%；12k写/全读及候选17QA通过不授提速。七份生产及三份候选专用测试完整归档后撤回，当前无 RegisterDurableNative API；恢复首轮full FAIL与独立core夹具修复0e27357分开留证，最终1417/0a746538恢复六QA全部通过。历史20.5397倍差距及其余验收仍OPEN。 见[拒绝记录](authority-native-checkpoint-screen-20261129.md)。
 
 2026-11-29 core 创建夹具等待 Namespace RAM 发布后再 Lookup，生产/API/格式未变；强制旧四叶失败、新normal/race各80+40叶PASS和隔离六QA通过。原恢复full FAIL与性能screen NOT_ADOPTED仍各保来源，无新正式/物理资格，见[报告](core-create-publication-fixture-20261129.md)。
