@@ -90,6 +90,10 @@ func TestMigrationRolloutCommandHelper(t *testing.T) {
 	if os.Getenv("CPFS_MIGRATION_TEST_FAIL_PHASE") == phase {
 		os.Exit(23)
 	}
+	if phase == migrationRolloutPhaseFence && os.Getenv("CPFS_MIGRATION_TEST_MISSING_FENCE_EVIDENCE") != "1" {
+		writeMigrationTestEvidence("CPFS_MIGRATION_META_QUIESCE_EVIDENCE_PATH", migrationEvidenceKindMeta)
+		writeMigrationTestEvidence("CPFS_MIGRATION_AUTH_QUIESCE_EVIDENCE_PATH", migrationEvidenceKindAuth)
+	}
 	if phase == migrationRolloutPhaseTarget {
 		version, _ := strconv.ParseUint(os.Getenv("CPFS_MIGRATION_DESTINATION_VERSION"), 10, 32)
 		accepted, _ := strconv.ParseUint(os.Getenv("CPFS_MIGRATION_TEST_ACCEPTED_WRITES"), 10, 64)
@@ -602,6 +606,43 @@ func TestMigrationRolloutRetriesPersistedIntentAndRejectsBadProof(t *testing.T) 
 	t.Setenv("CPFS_MIGRATION_TEST_MISSING_EVIDENCE", "")
 	if done, err := r.Step(t.Context()); err != nil || !done {
 		t.Fatalf("corrected proof done=%t err=%v", done, err)
+	}
+}
+
+func TestMigrationRolloutRequiresFenceEvidenceBeforeStart(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CPFS_MIGRATION_TEST_MISSING_FENCE_EVIDENCE", "1")
+	if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("exit-zero fence without service evidence was accepted: %v", err)
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || state.Phase != migrationRolloutPhaseFence {
+		t.Fatalf("fence phase advanced without evidence: exists=%t phase=%q err=%v", exists, state.Phase, err)
+	}
+	log, err := os.ReadFile(filepath.Join(filepath.Dir(cfg.StatePath), "commands.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(log)); got != strings.Join([]string{migrationRolloutPhaseStop, migrationRolloutPhaseFence}, "\n") {
+		t.Fatalf("start ran after missing fence evidence: %q", got)
+	}
+	t.Setenv("CPFS_MIGRATION_TEST_MISSING_FENCE_EVIDENCE", "")
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	state, _, err = readMigrationRolloutState(cfg.StatePath)
+	if err != nil || state.Phase != migrationRolloutPhaseStart {
+		t.Fatalf("valid fence evidence did not advance to starting: phase=%q err=%v", state.Phase, err)
 	}
 }
 

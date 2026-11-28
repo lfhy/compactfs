@@ -436,6 +436,9 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := r.runCommand(ctx, state, r.cfg.FenceCommand); err != nil {
 			return false, err
 		}
+		if err := r.validateFenceEvidence(state, bundle.Authority.Source); err != nil {
+			return false, err
+		}
 		state.Phase = migrationRolloutPhaseStart
 		return false, writeMigrationRolloutState(r.cfg.StatePath, state)
 	case migrationRolloutPhaseStart:
@@ -1249,6 +1252,33 @@ func (r *MigrationRollout) validateEvidenceFiles(state migrationRolloutState, na
 		sum := sha256.Sum256(raw)
 		if got := hex.EncodeToString(sum[:]); got != digests[name] {
 			return fmt.Errorf("%w: %s evidence digest does not match proof", ErrMigrationRolloutProof, name)
+		}
+	}
+	return nil
+}
+
+// validateFenceEvidence is the pre-start gate. A successful external Fence
+// command is only an invocation result; Meta and Auth must each publish a
+// canonical, source-cut-bound fence response before the target start intent is
+// durable. Native drain remains a target-confirming proof and is deliberately
+// not accepted here.
+func (r *MigrationRollout) validateFenceEvidence(state migrationRolloutState, expectedSource clusterauthority.MigrationCut) error {
+	for name, kindPath := range map[string]struct {
+		path string
+		kind string
+	}{
+		"meta": {path: r.cfg.MetaQuiesceEvidencePath, kind: migrationEvidenceKindMeta},
+		"auth": {path: r.cfg.AuthQuiesceEvidencePath, kind: migrationEvidenceKindAuth},
+	} {
+		if err := validateMigrationRolloutPath(name+" quiesce evidence", kindPath.path); err != nil {
+			return fmt.Errorf("%w: %s", ErrMigrationRolloutProof, err)
+		}
+		raw, err := readMigrationEvidenceFile(kindPath.path)
+		if err != nil {
+			return fmt.Errorf("%w: read %s fence evidence: %v", ErrMigrationRolloutProof, name, err)
+		}
+		if err := validateMigrationAdminEvidence(raw, state, expectedSource, kindPath.kind); err != nil {
+			return fmt.Errorf("%w: %s fence evidence: %v", ErrMigrationRolloutProof, name, err)
 		}
 	}
 	return nil

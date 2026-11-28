@@ -1,3 +1,5 @@
+2026-11-28 下一步先完成 pre-start fence evidence 的完整 root gate 与独立 commit；之后继续 source weighted membership/quorum proof、HashiCorp 多成员 WAL/native executor、逐成员 durable phase、rollback 和真实 operator drain/fence，不能把本机 evidence gate 当跨机资格。
+
 2026-11-28 下一步先完成 CPFSAIM1 artifact 的完整 root gate 与 commit；之后才能把 artifact 作为 fresh HashiCorp staging 的输入，仍需 source weighted membership/quorum proof、逐成员 durable phase、rollback 演练与真实 operator drain/fence，不能把 sidecar 当 WAL 转换或生产切换授权。
 
 2026-11-28 fencing resume source preflight 已闭合一个本机 crash window；下一步仍是多成员 HashiCorp WAL/native executor 和真实 operator drain/fence，target_confirming 前置校验需尊重启动期 raft.db 合法变化，不要把本地检查升级为跨机/掉电证据。

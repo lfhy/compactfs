@@ -114,3 +114,4 @@
 2026-11-28 server target-state map loader now rejects final/ancestor symlinks before stable-FD decoding; map format and transfer semantics remain unchanged, and this entry records only local CLI path hardening.
 2026-11-28 process command map now records resolved existing executable identity checks for shell/no-op aliases; this is local command-input hardening only and leaves lifecycle/cross-host/power-loss qualification open.
 2026-11-28 MigrationRollout source-transfer intent is now recorded as a symmetric durable-config binding; resume cannot drop source inputs and bypass target materialization. This remains local rollout correctness, not cross-host or power-loss evidence.
+2026-11-28 MigrationRollout pre-start fencing evidence is mapped separately from target-confirming native drain; the new Meta/Auth source-cut gate only closes a local exit-zero-without-evidence window and must not be described as cross-host fencing or migration completion.
