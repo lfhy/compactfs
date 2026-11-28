@@ -138,6 +138,9 @@ func quarantineHashiCorpTargetState(target HashiCorpTargetManifest, destinations
 	if err != nil || quarantineRoot == "." {
 		return fmt.Errorf("%w: invalid HashiCorp quarantine root", ErrMigrationMismatch)
 	}
+	if err := rejectHashiCorpStatePathSymlinks(quarantineRoot); err != nil {
+		return fmt.Errorf("%w: quarantine root path: %v", ErrMigrationMismatch, err)
+	}
 	for _, destination := range destinationDirs {
 		if pathsOverlapEither(destination, quarantineRoot) {
 			return fmt.Errorf("%w: quarantine root overlaps destination", ErrMigrationMismatch)

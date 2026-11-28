@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp target-state quarantine now rejects final/ancestor symlink roots before creation/rename; this is local path hardening and does not change migration format, cross-directory atomicity, WAL/native conversion or physical-failure qualification. See [`../docs/hashicorp-target-quarantine-path-guard-20261128.md`](../docs/hashicorp-target-quarantine-path-guard-20261128.md).
+
 2026-11-28 `MigrationRollout` 对配置 source transfer 的 HashiCorp 成员状态增加 stop 前全量只读 preflight，并保留 fence 后 copy 前复核；这是 rollout fail-closed/停机窗口收敛，不是 WAL/native conversion 或跨机/掉电资格。见 [`../docs/migration-rollout-source-state-preflight-20261128.md`](../docs/migration-rollout-source-state-preflight-20261128.md)。
 
 2026-11-28 Product Meta HashiCorp and weighted netns/veth gates are rebound to

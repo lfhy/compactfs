@@ -1,3 +1,10 @@
+2026-11-28 HashiCorp target-state quarantine now rejects final/ancestor
+symlinks in its root before creation or member rename. The Linux negative
+control leaves the outside tree and all prepared members untouched. This is
+local path hardening only; no WAL/native conversion, cross-directory
+atomicity, operator fencing, cross-host or power-loss evidence is added. See
+`docs/hashicorp-target-quarantine-path-guard-20261128.md`.
+
 2026-11-28 HashiCorp source transfer now performs a read-only full-member
 preflight before the first durable rollout intent and before `prepared`→
 `stopping`; a known stale inventory/member digest fails without invoking stop.

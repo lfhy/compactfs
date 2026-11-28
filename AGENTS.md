@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp target-state rollback now rejects final/ancestor symlinks in the quarantine root before MkdirAll or member rename; the outside tree cannot receive prepared state through a parent redirect. This is local path hardening only and does not add WAL/native conversion, cross-directory atomicity, operator fence, cross-host or power-loss evidence. See `docs/hashicorp-target-quarantine-path-guard-20261128.md`.
+
 2026-11-28 HashiCorp source-transfer rollout 现在在首次 intent 和 stop/fence 前全量重验 source inventory/member state，已知失配不进入停机窗口；fence 后仍复核 live race。该步不改变 WAL/native、operator fence、跨机或掉电边界，见 `docs/migration-rollout-source-state-preflight-20261128.md`。
 
 2026-11-27 direct.prepare 同 RPC 读证明候选筛选未采纳：主树保持原 fresh Gate/fresh RF3 与1384/e5a，私有候选仅留disk4；局部轮数变化不作吞吐、事务或生产API结论。见报告 `docs/direct-prepare-read-proof-screen-20261127.md`。

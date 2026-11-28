@@ -1,3 +1,8 @@
+2026-11-28 target-state quarantine path redirect is closed with a
+fail-closed ancestor walk. Continue the multi-member WAL/native executor and
+operator drain/fence boundary; do not turn local path safety into migration or
+cross-host/power-loss qualification.
+
 2026-11-28 source-transfer preflight now rejects known-bad HashiCorp member
 state before stop/fence while retaining the post-fence race check. Next keep
 the offline multi-member WAL/native executor and real operator drain/fence

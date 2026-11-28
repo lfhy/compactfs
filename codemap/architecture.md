@@ -1,3 +1,5 @@
+2026-11-28 `QuarantineHashiCorpTargetState` validates every quarantine-root ancestor before `MkdirAll` and per-member rename, preventing path redirects while retaining idempotent member quarantine. It remains a local guard without cross-directory atomicity, WAL/native conversion, operator fence, cross-host or power-loss proof. See `../docs/hashicorp-target-quarantine-path-guard-20261128.md`.
+
 2026-11-28 `MigrationRollout` 对启用 source transfer 的 HashiCorp 目标在首次 durable intent 及 `prepared`→`stopping` 前执行 source inventory/member 全量只读重验；停服/fence 后的 materializer 仍再次检查 source cut。该路径只收敛已知失配的停机窗口，未引入 WAL/native conversion、跨目录事务或跨机/掉电证明。见 `../docs/migration-rollout-source-state-preflight-20261128.md`。
 
 2026-11-28 当前 `b9e5a74` weighted/HashiCorp 真实 veth/netns 门禁以纯 Go/race 产品重新通过；范围仍是同宿主多数派/少数派与追赶，默认 engine、跨机、掉电和 shared-block fencing 未闭合。见[当前门禁](../docs/meta-auth-hashicorp-netns-current-b9e5a74.md)。
