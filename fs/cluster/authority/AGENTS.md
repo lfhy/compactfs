@@ -2,12 +2,12 @@
 
 2026-11-27 `Authority.Close` 先取得既有 gate、标记 closed，再停止 weighted/HashiCorp runtime 并关闭 bbolt；修复 Start 在 Node.Open→runtime publish 窗口与 Close 交错导致 DB 已关但 Raft 仍活的竞态。测试放大该窗口并检查 Node Closed；不新增锁、线/卷格式或确认边界。见[Close/Start gate ordering](../../../docs/authority-close-start-gate-20261127.md)。
 
-2026-11-28 clean `9a78c5c` Authority netns/veth normal/race passed
+2026-11-28 clean `fdfa36b` Authority netns/veth normal/race passed
 (1.204s/2.479s) with majority loss, inactive old leader, replacement and
 catch-up; disk4 TMPDIR and owned resources were cleaned. This remains same-host
 Linux network evidence and does not qualify cross-host, power-loss,
 WAL/native-conversion or operator-fence behavior. See
-[`docs/meta-hashicorp-authority-netns-current-9a78c5c.md`](../../../docs/meta-hashicorp-authority-netns-current-9a78c5c.md).
+[`docs/meta-hashicorp-authority-netns-current-fdfa36b.md`](../../../docs/meta-hashicorp-authority-netns-current-fdfa36b.md).
 
 2026-11-28 clean `9a78c5c` target-state rehearsal normal/race passed
 (0.916s/2.067s) with three mTLS members, target failover and rollback

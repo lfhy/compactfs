@@ -1,4 +1,4 @@
-2026-11-28 当前 HEAD 的 HashiCorp Authority netns gate 已重绑并清理 disk4；下一步
+2026-11-28 当前 `fdfa36b` 的 HashiCorp Authority netns gate 已重绑并清理 disk4；下一步
 仍是离线多成员 WAL/native executor 和真实 operator drain/fence，不能把同宿主
 netns PASS 外推为跨机或掉电资格。
 

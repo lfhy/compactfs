@@ -1,6 +1,6 @@
-# HashiCorp Authority netns gate at `9a78c5c`
+# HashiCorp Authority netns gate at `fdfa36b`
 
-The opt-in Linux namespace test was rerun from clean source `9a78c5c` on
+The opt-in Linux namespace test was rerun from clean source `fdfa36b` on
 2026-11-28. `TMPDIR` and all test-owned state were below
 `/srv/compactfs-xfs/disk4`; the temporary roots were empty and removed after
 each run.

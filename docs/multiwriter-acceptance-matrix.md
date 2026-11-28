@@ -1,8 +1,8 @@
-2026-11-28 当前 HEAD `9a78c5c` 的 HashiCorp Authority Linux netns/veth gate
+2026-11-28 当前 HEAD `fdfa36b` 的 HashiCorp Authority Linux netns/veth gate
 normal/race 通过（1.204s/2.479s），TMPDIR 在 disk4 隔离根且测试目录清理完成；
 覆盖多数派提交、少数派拒写、旧 leader 隔离失活、替代选主和追赶。证据仅限
 同宿主 Linux 网络，不覆盖跨物理机、共享块 fencing、掉电、WAL/native
-conversion、operator drain/fence 或默认 engine 切换。见 [当前 gate](meta-hashicorp-authority-netns-current-9a78c5c.md)。
+conversion、operator drain/fence 或默认 engine 切换。见 [当前 gate](meta-hashicorp-authority-netns-current-fdfa36b.md)。
 
 2026-11-28 当前 HEAD `9a78c5c` 的 HashiCorp target-state rehearsal normal/race
 重新通过（0.916s/2.067s）：三成员 mTLS materialize、目标选主、leader

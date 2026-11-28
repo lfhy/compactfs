@@ -1,8 +1,8 @@
-2026-11-28 clean `9a78c5c` HashiCorp Authority netns/veth gate 在 disk4
+2026-11-28 clean `fdfa36b` HashiCorp Authority netns/veth gate 在 disk4
 TMPDIR 通过 normal/race 1.204s/2.479s：多数派提交、少数派拒写、旧 leader
 隔离失活、替代选主和追赶均通过，测试根清理完成。仍仅同宿主 Linux 网络证据，
 不覆盖跨机、掉电、WAL/native conversion 或 operator drain/fence。见
-`docs/meta-hashicorp-authority-netns-current-9a78c5c.md`。
+`docs/meta-hashicorp-authority-netns-current-fdfa36b.md`。
 
 2026-11-28 clean `9a78c5c` 在 disk4 隔离根重跑 HashiCorp 三成员
 target-state rehearsal：normal/race 0.916s/2.067s PASS，覆盖 mTLS
