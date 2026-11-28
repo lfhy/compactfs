@@ -138,6 +138,10 @@ durable state、operator drain/fence、跨物理机或掉电；完整 HashiCorp 
 
 2026-11-28 `090bc4a` disk4 pprof smoke 的 12/12 profile 完整且 benchmark 成功，但仅为诊断；Meta durable bbolt/Raft/RPC/JSON 仍是主要采样栈，未授正式性能资格，也没有改变 HashiCorp WAL/native、operator fence、跨机或掉电验收状态。见 [pprof 记录](multiwriter-pprof-diagnostic-20261128.md)。
 
+2026-11-28 `4ac8947`/`1657ad3`/`ba683b2` 补齐 Authority neutral image 的三段只读边界：CPFSAIM1 payload+sidecar 以 migration/source cut、SHA、size 和 destination 绑定并 fsync/NOREPLACE 发布；prepared preflight 必须重新核验 source/destination/stamp 后才加载 artifact；live `CaptureAuthoritySnapshotImage` 复用 ViewBarrier/FSM apply serialization 捕获 stable applied prefix。三项都不生成 HashiCorp WAL、不证明 source weighted membership/quorum、不执行 operator fence，也不放宽 2+ 成员 non-empty-history gate。见 [artifact](authority-snapshot-image-artifact-20261128.md)、[preflight](authority-prepared-image-preflight-20261128.md) 和 [capture](authority-snapshot-image-capture-20261128.md)。
+
+2026-11-28 `e64ba61` 修复 MigrationRollout 的 fencing→starting 窗口：FenceCommand exit 0 后必须有绑定当前 rollout、Authority/native IDs、durable fence/quiesced 和 freshly rechecked source cut 的 Meta/Auth evidence；缺失/错误证据保持 fencing，不调用 Start。native drain 仍只在 target_confirming 校验；这只是本机 evidence gate，不是跨机/shared-block fencing、WAL/native conversion 或掉电资格。见 [pre-start fence evidence](migration-rollout-prestart-fence-evidence-20261128.md)。
+
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
 2026-11-26 新增 Auth HashiCorp product netns/veth gate：三个真实 `AuthServer` 子进程覆盖 follower 隔离、多数派继续提交、双 follower 丢多数派拒写、替代选主、旧 state 重启及 `Last/Committed/Applied/HeadHash` 追赶；普通/race 均 PASS。该结果只绑定同宿主 Linux 内核网络，不覆盖跨物理机、掉电、native/WAL target-state 或生产 HashiCorp rollout，详见 [Auth netns 记录](auth-hashicorp-netns-20261126.md)。
