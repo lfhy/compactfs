@@ -1,3 +1,10 @@
+2026-11-28 当前 HEAD `2d94533` 的三个 rollout 边界修复已独立通过：`05b28b5` 在
+HashiCorp source transfer 首次 intent 与 stop/fence 前重验全部源成员，已知失配不进入停机窗口；
+`ed20408` 拒绝 target-state quarantine root 的最终/祖先 symlink；`2d94533` 拒绝 target
+manifest 发布路径的最终/祖先 symlink。它们只改善本机 fail-closed/路径安全，不生成或转换
+WAL/native，不提供 operator drain/fence、跨机或掉电证据；完整 HashiCorp 生产切换仍 OPEN。
+见 [source preflight](migration-rollout-source-state-preflight-20261128.md)、[quarantine guard](hashicorp-target-quarantine-path-guard-20261128.md) 和 [manifest guard](hashicorp-target-manifest-path-guard-20261128.md)。
+
 2026-11-28 当前纯 Go product ELF（source `1c7050e`，SHA-256
 `1a563839b0524c77bdf0242291946b25d5f84516f8ccc6183e83694791f270bb`）的 Meta
 HashiCorp 与 weighted veth/netns gates normal/race 全部通过：15.665/17.369s、
