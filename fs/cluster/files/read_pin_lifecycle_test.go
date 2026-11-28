@@ -79,10 +79,16 @@ func (f *readLifecycleFile) Flush(context.Context) syscall.Errno { f.flushes.Add
 
 type readLifecycleFS struct {
 	core.Access
-	unlinks       atomic.Int32
-	removed       atomic.Bool
-	lookupStarted chan struct{}
-	lookupProceed chan struct{}
+	unlinks        atomic.Int32
+	removed        atomic.Bool
+	lookupStarted  chan struct{}
+	lookupProceed  chan struct{}
+	getattrStarted chan struct{}
+	getattrProceed chan struct{}
+	getattrStart   sync.Once
+	unlinkStarted  chan struct{}
+	unlinkProceed  chan struct{}
+	unlinkStart    sync.Once
 }
 
 func (f *readLifecycleFS) Lookup(ctx context.Context, _ uint64, _ string) (meta.Entry, error) {
@@ -100,13 +106,29 @@ func (f *readLifecycleFS) Lookup(ctx context.Context, _ uint64, _ string) (meta.
 	return meta.Entry{Inode: readLifecycleInode, Kind: meta.KindFile, Nlink: 1}, nil
 }
 
-func (f *readLifecycleFS) Unlink(context.Context, uint64, string, meta.UnlinkKind) error {
+func (f *readLifecycleFS) Unlink(ctx context.Context, _ uint64, _ string, _ meta.UnlinkKind) error {
 	f.unlinks.Add(1)
+	if f.unlinkStarted != nil {
+		f.unlinkStart.Do(func() { close(f.unlinkStarted) })
+		select {
+		case <-f.unlinkProceed:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	f.removed.Store(true)
 	return nil
 }
 
-func (f *readLifecycleFS) GetAttr(_ context.Context, inode uint64) (meta.Entry, error) {
+func (f *readLifecycleFS) GetAttr(ctx context.Context, inode uint64) (meta.Entry, error) {
+	if f.getattrStarted != nil {
+		f.getattrStart.Do(func() { close(f.getattrStarted) })
+		select {
+		case <-f.getattrProceed:
+		case <-ctx.Done():
+			return meta.Entry{}, ctx.Err()
+		}
+	}
 	if f.removed.Load() {
 		return meta.Entry{}, meta.ErrNotFound
 	}
@@ -719,39 +741,112 @@ func TestReadLifecycleWaitingSessionClose(t *testing.T) {
 }
 
 func TestReadLifecycleWaitingGetattrRechecksUnlink(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	f := newReadLifecycleFile()
 	f.unblockStat()
-	fs := &readLifecycleFS{lookupStarted: make(chan struct{}), lookupProceed: make(chan struct{})}
-	var releaseLookup sync.Once
-	t.Cleanup(func() { releaseLookup.Do(func() { close(fs.lookupProceed) }) })
+	fs := &readLifecycleFS{lookupStarted: make(chan struct{}), lookupProceed: make(chan struct{}),
+		getattrStarted: make(chan struct{}), getattrProceed: make(chan struct{})}
+	var releaseLookup, releaseGetattr sync.Once
+	var workers sync.WaitGroup
 	s, shared := newReadLifecycleServer(f, fs, false)
 	shared.mu.Lock()
 	locked := true
-	defer func() {
+	t.Cleanup(func() {
+		releaseLookup.Do(func() { close(fs.lookupProceed) })
+		releaseGetattr.Do(func() { close(fs.getattrProceed) })
 		if locked {
 			shared.mu.Unlock()
 		}
-	}()
+		cancel()
+		workers.Wait()
+	})
 	readLifecycleClearTouch(s)
 	readDone := make(chan readLifecycleResult, 1)
+	workers.Add(1)
 	go func() {
-		readDone <- readLifecycleCall(context.Background(), s, "getattr", request{Session: "session", Inode: readLifecycleInode})
+		defer workers.Done()
+		readDone <- readLifecycleCall(ctx, s, "getattr", request{Session: "session", Inode: readLifecycleInode})
 	}()
 	readLifecycleAwaitTouch(t, s)
 	unlinkDone := make(chan readLifecycleResult, 1)
+	workers.Add(1)
 	go func() {
-		unlinkDone <- readLifecycleCall(context.Background(), s, "unlink", request{Session: "session", Parent: 1, Name: "name", UnlinkKind: meta.UnlinkNonDirectory})
+		defer workers.Done()
+		unlinkDone <- readLifecycleCall(ctx, s, "unlink", request{Session: "session", Parent: 1, Name: "name", UnlinkKind: meta.UnlinkNonDirectory})
 	}()
 	readLifecycleAwaitStart(t, fs.lookupStarted)
 	shared.mu.Unlock()
 	locked = false
 	releaseLookup.Do(func() { close(fs.lookupProceed) })
+	// Observe the namespace fallback, then order its read after actual deletion.
+	readLifecycleAwaitStart(t, fs.getattrStarted)
+	select {
+	case <-f.started:
+		t.Fatal("retiring getattr reached DataFile.Stat")
+	default:
+	}
 	unlinked := readLifecycleAwaitResult(t, unlinkDone)
-	read := readLifecycleAwaitResult(t, readDone)
 	if unlinked.err != nil || unlinked.reply.err() != nil || f.local.Load() != 1 || fs.unlinks.Load() != 1 {
 		t.Fatalf("unlink did not close before removing: result=%+v CloseLocal=%d unlinks=%d", unlinked, f.local.Load(), fs.unlinks.Load())
 	}
+	if !fs.removed.Load() {
+		t.Fatal("namespace fallback released before unlink committed")
+	}
+	releaseGetattr.Do(func() { close(fs.getattrProceed) })
+	read := readLifecycleAwaitResult(t, readDone)
+	workers.Wait()
 	if read.err != nil || !errors.Is(read.reply.err(), syscall.ENOENT) {
 		t.Fatalf("waiting getattr used an unlinked shared file: %+v", read)
+	}
+	select {
+	case <-f.started:
+		t.Fatal("post-unlink getattr reached DataFile.Stat")
+	default:
+	}
+}
+
+func TestReadLifecycleGetattrOverlapsUncommittedUnlink(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	f := newReadLifecycleFile()
+	f.unblockStat()
+	fs := &readLifecycleFS{unlinkStarted: make(chan struct{}), unlinkProceed: make(chan struct{})}
+	s, _ := newReadLifecycleServer(f, fs, false)
+	var releaseUnlink sync.Once
+	var workers sync.WaitGroup
+	t.Cleanup(func() { releaseUnlink.Do(func() { close(fs.unlinkProceed) }); cancel(); workers.Wait() })
+	unlinkDone := make(chan readLifecycleResult, 1)
+	workers.Add(1)
+	go func() {
+		defer workers.Done()
+		unlinkDone <- readLifecycleCall(ctx, s, "unlink", request{Session: "session", Parent: 1, Name: "name", UnlinkKind: meta.UnlinkNonDirectory})
+	}()
+	readLifecycleAwaitStart(t, fs.unlinkStarted)
+	if fs.removed.Load() || f.local.Load() != 1 {
+		t.Fatal("unlink pause did not follow close and precede deletion")
+	}
+	q := request{Session: "session", Inode: readLifecycleInode}
+	read := readLifecycleCall(ctx, s, "getattr", q)
+	if read.err != nil || read.reply.err() != nil || read.reply.Entry.Inode != readLifecycleInode {
+		t.Fatalf("overlapping namespace read could not linearize before unlink: %+v", read)
+	}
+	select {
+	case <-f.started:
+		t.Fatal("pre-unlink getattr reached closed DataFile.Stat")
+	default:
+	}
+	releaseUnlink.Do(func() { close(fs.unlinkProceed) })
+	unlinked := readLifecycleAwaitResult(t, unlinkDone)
+	workers.Wait()
+	if unlinked.err != nil || unlinked.reply.err() != nil || fs.unlinks.Load() != 1 || !fs.removed.Load() {
+		t.Fatalf("paused unlink did not commit: %+v", unlinked)
+	}
+	read = readLifecycleCall(ctx, s, "getattr", q)
+	if read.err != nil || !errors.Is(read.reply.err(), syscall.ENOENT) {
+		t.Fatalf("post-unlink namespace read: %+v", read)
+	}
+	select {
+	case <-f.started:
+		t.Fatal("post-unlink getattr reached closed DataFile.Stat")
+	default:
 	}
 }

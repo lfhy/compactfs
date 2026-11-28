@@ -1,3 +1,5 @@
+2026-11-29 Files夹具在disk4自有worktree（parent490、1415/45d741…）验证，normal CGO0/race CGO1、GOWORKoff/GOMAX4、TMPDIR disk4/tv32；新两例各200、normal/race共各400 PASS及六QA完成。未跑产品网络或E2E，保留产品ELF2995137c…且实际无VCS字段，见[报告](read-unlink-fixture-order-20261129.md)。
+
 2026-11-28 HashiCorp Bootstrap 改等真实 ReadBarrier/FSM future并在等待后复核ctx/poison，普通写仍VerifyLeader，原term/quorum/native Sync/格式保持。旧四失败叶由离线WAL两条不同seq1证实；五case×20 normal/race各100叶PASS、三overlay负控真实FAIL，完整17QA/四实际ELF/八normal-race网络门禁通过。1415输入110d4d38…冻结，无文件吞吐A/B，不修已有poison WAL，20.5397倍写差距与迁移/在线重建/跨机掉电继续OPEN。 见[实现与证据](authority-hashicorp-bootstrap-prefix-20261128.md)。
 
 2026-11-28 weighted Bootstrap correctness数据位于disk4 cpfs-weighted-bootstrap-cut-20261128.b68mi4j9，parent0a51faf+1414输入67ed2386…，Go1.26/GOMAX4/CGO0普通-CGO1race/GOWORKoff，TMPDIR disk4/tv32。前两反例/正控真实单voter-native bbolt/Sync，第三为同进程三认证TCP voter关闭follower RPC，不能称netns/跨机/掉电；后续实际八normal/race Meta/Auth netns门禁已显式PASS，四实际ELF保留；原before7/after13 links、后来余1再恢复7baseline为不同cut，18项/47引用审计完成，不证明连续所有权。无/data1或服务操作/吞吐基准。 见[记录](authority-bootstrap-cut-20261128.md)。

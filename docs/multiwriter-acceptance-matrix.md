@@ -1,3 +1,5 @@
+2026-11-29 Files读/删除夹具独立修复：旧race193 PASS/7 FAIL，新normal/race各400 PASS与六QA通过；只改变测试顺序，ELF无VCS字段，44项审计限于所列证据。Acquire候选原完整QA仍FAIL、E2E未开始，需新干净基线重绑；20.5397倍差距及正式/迁移/跨机/掉电OPEN不变。见[报告](read-unlink-fixture-order-20261129.md)。
+
 2026-11-28 HashiCorp Bootstrap 改等真实 ReadBarrier/FSM future并在等待后复核ctx/poison，普通写仍VerifyLeader，原term/quorum/native Sync/格式保持。旧四失败叶由离线WAL两条不同seq1证实；五case×20 normal/race各100叶PASS、三overlay负控真实FAIL，完整17QA/四实际ELF/八normal-race网络门禁通过。1415输入110d4d38…冻结，无文件吞吐A/B，不修已有poison WAL，20.5397倍写差距与迁移/在线重建/跨机掉电继续OPEN。 见[实现与证据](authority-hashicorp-bootstrap-prefix-20261128.md)。
 
 2026-11-28 weighted Bootstrap fresh-zero准入已补，unfixed三真实反例和activation-before-Active正控、修复4case×20 normal/race及三机制负控完成；完整17QA/八项真实normal-race网络门禁通过；18项/47引用独立审计完成，原after多6veth与later恢复baseline只属不同cut。只防新seed从旧/未完成前缀prepare，无新格式/API/性能或poison WAL修复保证；20.5397倍差距与原物理/迁移OPEN保持。 见[记录](authority-bootstrap-cut-20261128.md)。

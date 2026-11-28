@@ -1,3 +1,5 @@
+2026-11-29 `read_pin_lifecycle_test.go` 用可选 FS.GetAttr/Unlink 门建立真实先后关系；等待测试保留 ENOENT，新正例允许未提交删除的重叠读成功，两例 cleanup 释放门/文件锁并 cancel、join 全部自有 worker。仅夹具修改，旧 race 七失败与新 normal/race 各400 PASS、六QA见[报告](../../../docs/read-unlink-fixture-order-20261129.md)。
+
 2026-11-28 Files本包仍原Gate调用；weighted组装方现传入sealed-cohort fresh Gate，仅调用开始前已入队成员共享新证明。取消不创造token，生命周期归Meta runtime；health/签票/Engine.Sync独立。此步未恢复AcquireBatch候选/worker/stats或修改Lease/CAS确认。 见[实现与实测](../../../docs/meta-files-gate-cohort-screen-20261128.md)。
 
 2026-11-28 direct.begin Acquire range collector候选未采纳并完整撤回：10新回归与全门禁通过，三对c8中位4.9902600961%严格未达5%。两个新测试文件及全部候选留disk4，不删除现有仓库测试；当前无AcquireBatch配置/worker/stats，原scalar路径保持。 见[筛选记录](../../../docs/files-acquire-range-screen-20261128.md)。
