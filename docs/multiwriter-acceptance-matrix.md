@@ -1,3 +1,5 @@
+2026-11-29 Acquire借用规划NOT_ADOPTED：原screen FAIL，c1三对−0.5002864706287635%且1正；micro和候选17QA通过不授采纳。生产回scalar clone、保留测试，原acdf fullFAIL及f9后新来源六QA分别记录；20.5397倍差距与正式/物理/迁移OPEN保持，见[报告](writerlease-acquire-borrow-screen-20261129.md)。
+
 2026-11-29 RPC 完成交接修复通过旧 observer-only 两断言失败、新三例 normal/race 各150 PASS、Eventual 各20次与47项独立审核；完整17QA与独立审核已完成。仅控制 RPC 正确性，不覆盖旧Acquire screen/恢复full FAIL或授予性能/物理资格，见[报告](rpc-response-retirement-20261129.md)。
 
 2026-11-29 Files读/删除夹具独立修复：旧race193 PASS/7 FAIL，新normal/race各400 PASS与六QA通过；只改变测试顺序，ELF无VCS字段，44项审计限于所列证据。Acquire候选原完整QA仍FAIL、E2E未开始，需新干净基线重绑；20.5397倍差距及正式/迁移/跨机/掉电OPEN不变。见[报告](read-unlink-fixture-order-20261129.md)。

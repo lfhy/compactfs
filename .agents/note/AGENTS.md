@@ -1,3 +1,5 @@
+2026-11-29 交接区分候选9631、首轮恢复acdf FAIL与RPCfix后fde430六QA；只读观察判REJECTED_NOT_QUALIFIED，原screen仍FAIL。当前无借用规划生产优化或新资格，见[报告](../../docs/writerlease-acquire-borrow-screen-20261129.md)。
+
 2026-11-29 交接须区分 RPC 新定向验证、本步17QA与独立审核、旧 acdf full FAIL 与 Acquire NOT_ADOPTED；不得相互覆盖或追授性能资格。见[报告](../../docs/rpc-response-retirement-20261129.md)。
 
 2026-11-29 本步交接区分旧193/7失败、新两例normal/race各400 PASS与六QA；ELF无VCS字段，44项审计不授生产或性能资格。保留候选QA FAIL及E2E未执行状态，见[报告](../../docs/read-unlink-fixture-order-20261129.md)。

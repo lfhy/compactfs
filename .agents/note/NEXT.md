@@ -1,3 +1,5 @@
+2026-11-29 借用规划候选不再采纳；先提交保留测试与拒绝报告，下一独立优化定位实际同步事务路径，并为既有合法range Apply建立正确验算模型。保持原矩阵/门槛/预算和Sync/quorum/RF3，不复活借用/R/U候选；条件checkpoint尚未实施，无新性能资格，见[报告](../../docs/writerlease-acquire-borrow-screen-20261129.md)。
+
 2026-11-29 RPC 独立17QA、实际ELF/源码及资源切点审核已完成，下一步审阅提交/合入；随后为保留的Acquire测试与拒绝报告重新绑定恢复验证，不能用新RPC QA覆盖原screen或acdf full FAIL。性能继续实际同步事务路径，保持原矩阵/门槛/Sync，不复活R/U，见[报告](../../docs/rpc-response-retirement-20261129.md)。
 
 2026-11-29 先独立审阅提交并合入Files夹具修复，再从包含修复的最新干净提交重建/冻结性能baseline与candidate，重绑micro机制准入及完整17QA后才可执行原12case矩阵。新screen隔离目录已准备但尚无plan冻结/Go执行；保留旧QA FAIL、原阈值/预算和全部失败，勿静默复用490比较，见[报告](../../docs/read-unlink-fixture-order-20261129.md)。

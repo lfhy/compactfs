@@ -1,3 +1,5 @@
+2026-11-29 Acquire借用规划候选已撤回，三种export仍经原core/files的scalar clone路径，Sync/quorum/RF3保持；本步仅保留测试与拒绝记录。原screen及首轮恢复FAIL、新f9来源六QA分别绑定，见[报告](../docs/writerlease-acquire-borrow-screen-20261129.md)。
+
 2026-11-29 共享控制 RPC 修复响应可见与 active 退休顺序，三种 export 经原 core/files 路径可达；无新 option/API/格式，Sync/quorum/RF3 保持。定向证据已完成、完整17QA与独立审核已完成，见[报告](../docs/rpc-response-retirement-20261129.md)。
 
 2026-11-29 Files 只修 getattr/unlink 生命周期测试的事件顺序，保留删除后 ENOENT 并覆盖合法重叠成功；生产存储与同步边界未改。重复验证、六QA与后续基线重绑见[报告](../docs/read-unlink-fixture-order-20261129.md)。

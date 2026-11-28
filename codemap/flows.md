@@ -1,3 +1,5 @@
+2026-11-29 scalar Acquire继续now cut→RLock/clone/RUnlock→规划/编码→原proposal/Stage/Sync；借用候选已撤回。保留真实commit后取消、晚Apply、exact cleanup与重放测试；原E2E verifier FAIL及两轮恢复QA分开，见[报告](../docs/writerlease-acquire-borrow-screen-20261129.md)。
+
 2026-11-29 RPC 完成顺序：handler/序列化→等待有界 out（仍占 active）→成功入队移交→writer 校验/签名→retire→writeFrame。未入队由 defer 回收，取消只 stop，连接关闭 cancel/join；真实串行与复用 ID 负控见[报告](../docs/rpc-response-retirement-20261129.md)。
 
 2026-11-29 Files 夹具新增两种受控顺序：GetAttr门等待unlink成功后放行→ENOENT；Unlink门停在CloseLocal/缓存移除后、namespace删除前→重叠getattr成功，放行后再读ENOENT。cleanup释放门/锁并cancel、join自有worker，生产流程未改，见[报告](../docs/read-unlink-fixture-order-20261129.md)。

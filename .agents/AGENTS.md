@@ -1,3 +1,5 @@
+2026-11-29 Acquire筛选NOT_ADOPTED，本步仅保留测试及18MD；原screen/首次restore full FAIL、新f9生产来源六QA分别交接，不以新QA覆盖旧失败。原门槛/矩阵/预算保持，见[报告](../docs/writerlease-acquire-borrow-screen-20261129.md)。
+
 2026-11-29 RPC 独立修复以 bf2 为父；定向证据已完成、完整17QA与独立审核已完成，原 Acquire screen/恢复 full 失败保持各自范围。交接仅引用源冻结和原件，不预写提交号，见[报告](../docs/rpc-response-retirement-20261129.md)。
 
 2026-11-29 交接保留 Files 原 race 七次失败与独立夹具修复证据；Acquire候选仍未提交，原完整QA FAIL、E2E零case，修复提交后再重绑干净性能基线。勿预填本步哈希或主树clean状态，见[报告](../docs/read-unlink-fixture-order-20261129.md)。

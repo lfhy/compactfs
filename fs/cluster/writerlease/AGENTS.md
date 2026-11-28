@@ -1,3 +1,5 @@
+2026-11-29 借用RLock规划候选真实三对c1中位−0.5002864706287635%/1正，NOT_ADOPTED；scalar Acquire继续原cloneState后规划，Batch/Stage/时钟/fence/epoch与取消语义保持。保留330行oracle/真实取消晚Apply与重放测试，最终f9生产加测试六QA通过；组件分配收益不授E2E资格，见[报告](../../../docs/writerlease-acquire-borrow-screen-20261129.md)。
+
 2026-11-28 `AcquireBatch` 是显式、最多64项的 weighted WAL-only consumer：在一次 Authority gate 内 clone committed lease state，使用同一个 ratchet now cut 顺序规划，冲突/容量/重复ID/epoch耗尽/取消都先整批拒绝；只有完整计划才返回原 v1 acquire payload。每项 Context（nil继承整批ctx）一直联动至调用完成，未知提交只返回用于 exact cleanup 的 planned Record，不能视为成功或自动单条重试。`New` 同时注册 scalar Stage 和 batch Stage；batch 在一次 Manager.mu 下私有验证原 owner/fence/epoch/range 边界，默认同步 journal Tx 后一次 Publish，失败 Discard 不提前更新 RAM。单条 Acquire/HashiCorp 仍沿原 scalar 路径，未接自动 collector，不授文件吞吐、跨机或掉电资格。事件/卷/snapshot 格式不变，真实本机测试覆盖64边界、过期容量、同 inode 冲突、selected取消、未知结果晚Apply与exact清理、snapshot restore后混合tail与两次重开。
 
 2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](../../../docs/writerlease-acquire-cohort-screen-20261127.md)。

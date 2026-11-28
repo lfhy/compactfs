@@ -1,3 +1,5 @@
+2026-11-29 [Acquire借用规划拒绝报告](writerlease-acquire-borrow-screen-20261129.md)分别保留micro/候选17QA、原screen FAIL、24组拒绝观察与原acdf恢复full FAIL；f9独立RPC修复后新来源六QA另列，不追改历史或授性能资格。
+
 2026-11-29 [RPC 响应退休顺序](rpc-response-retirement-20261129.md)区分原恢复 full 失败的静态因果链与本步确定性真实 RPC 负控；定向47项/36引用独立审核完成，完整17QA与独立审核已完成，不覆盖旧性能 verifier FAIL。
 
 2026-11-29 [Files 读/删除夹具顺序报告](read-unlink-fixture-order-20261129.md)分别记录旧 race 193 PASS/7 FAIL、新 normal/race 各400 PASS、六QA及44项独立审计。生产未改，ELF无VCS字段；不能覆盖Acquire候选原完整QA FAIL或授予尚未开始的E2E资格。

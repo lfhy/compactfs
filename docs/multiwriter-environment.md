@@ -1,3 +1,5 @@
+2026-11-29 Acquire screen在disk4 kzbzi0tr、clean bf2对9631候选、三对c1/c8/1000×4KiB/raw/1MiB/backend Sync、3Meta/RF3Data/Auth/Gateway、GOMAX2/GOGC200；未改矩阵/缓存/门槛，候选未采纳。最终f9生产+330行测试1417/fde430六QA使用GOMAX4、CGO0/race1，仅build未运行新产品，见[报告](writerlease-acquire-borrow-screen-20261129.md)。
+
 2026-11-29 RPC 证据在 disk4 独立 cpfs-rpc-response-retire-20261129.vnn16t0k，parent bf2/1416输入465bc754…；Go1.26/GOWORKoff/GOMAX4、normal CGO0/race CGO1、TMPDIR disk4/tv32。四actual测试ELF均无VCS字段；同宿主WebSocket/Eventual定向完成，完整17QA与独立审核已完成，见[报告](rpc-response-retirement-20261129.md)。
 
 2026-11-29 Files夹具在disk4自有worktree（parent490、1415/45d741…）验证，normal CGO0/race CGO1、GOWORKoff/GOMAX4、TMPDIR disk4/tv32；新两例各200、normal/race共各400 PASS及六QA完成。未跑产品网络或E2E，保留产品ELF2995137c…且实际无VCS字段，见[报告](read-unlink-fixture-order-20261129.md)。

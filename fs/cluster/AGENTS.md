@@ -1,3 +1,5 @@
+2026-11-29 scalar Acquire免clone候选NOT_ADOPTED并撤回；当前writerlease规划仍clone，已有weighted WAL-only range Apply保留。TxExact公式不是所有副本的恒等式，但原screen FAIL和主性能未过门槛均保持；无新分布式接口，见[报告](../../docs/writerlease-acquire-borrow-screen-20261129.md)。
+
 2026-11-29 RPC response 成功入队后由 writer 独占 retire，writeFrame 前移除 active；未入队由 handler 回收，取消不提前释放预算。三例 normal/race 各150 PASS及旧两断言失败留证，完整17QA与独立审核已完成；无 wire/确认边界变化，见[报告](../../docs/rpc-response-retirement-20261129.md)。
 
 2026-11-29 Files 夹具显式区分 namespace 删除前重叠成功与删除后 ENOENT，不改变 RPC、共识或生产生命周期。旧失败与本步六QA分别保留，见[报告](../../docs/read-unlink-fixture-order-20261129.md)。
