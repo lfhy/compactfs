@@ -1,3 +1,8 @@
+2026-11-28 HashiCorp target-manifest publication now fails closed on
+final/ancestor symlink paths. Remaining blockers are multi-member
+weighted→HashiCorp WAL/native conversion, operator drain/fence, cross-host
+networking, power-loss and default-engine cutover.
+
 2026-11-28 HashiCorp quarantine now fails closed on final/ancestor symlink
 roots, preserving destination members on rejection. The actual blockers remain
 multi-member weighted→HashiCorp WAL/native conversion, operator drain/fence,

@@ -1,3 +1,5 @@
+2026-11-28 [HashiCorp target manifest path guard](hashicorp-target-manifest-path-guard-20261128.md) rejects final/ancestor symlinks before manifest publication; it closes local redirect risk only and leaves WAL/native conversion, operator fence, cross-host and power-loss evidence open.
+
 2026-11-28 [HashiCorp target quarantine path guard](hashicorp-target-quarantine-path-guard-20261128.md) rejects final/ancestor symlinks before quarantine root creation or member rename; this closes local redirect risk only and leaves WAL/native conversion, operator fencing, cross-host and power-loss evidence open.
 
 2026-11-28 [HashiCorp source-state preflight](migration-rollout-source-state-preflight-20261128.md) 在 rollout 首次 intent 与 stop/fence 前重验 source inventory 和全部成员目录，已知失配不再进入停机窗口；starting 后仍二次检查。只改善本机 rollout 错误边界，不提供 WAL/native conversion、operator fence、跨机或掉电资格。

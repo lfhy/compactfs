@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp target manifest publication rejects final/ancestor symlinks before no-replace temp/link publication, so the operator identity cannot be redirected by a missing parent path. This remains local path hardening without WAL/native conversion, operator fencing, cross-directory atomicity or physical-failure proof. See `../docs/hashicorp-target-manifest-path-guard-20261128.md`.
+
 2026-11-28 `QuarantineHashiCorpTargetState` validates every quarantine-root ancestor before `MkdirAll` and per-member rename, preventing path redirects while retaining idempotent member quarantine. It remains a local guard without cross-directory atomicity, WAL/native conversion, operator fence, cross-host or power-loss proof. See `../docs/hashicorp-target-quarantine-path-guard-20261128.md`.
 
 2026-11-28 `MigrationRollout` 对启用 source transfer 的 HashiCorp 目标在首次 durable intent 及 `prepared`→`stopping` 前执行 source inventory/member 全量只读重验；停服/fence 后的 materializer 仍再次检查 source cut。该路径只收敛已知失配的停机窗口，未引入 WAL/native conversion、跨目录事务或跨机/掉电证明。见 `../docs/migration-rollout-source-state-preflight-20261128.md`。

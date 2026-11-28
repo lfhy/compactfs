@@ -1,3 +1,10 @@
+2026-11-28 HashiCorp target-manifest publication now rejects final/ancestor
+symlinks before `MkdirAll`, temp creation, or no-replace link. The Linux
+negative control confirms a redirected parent remains untouched. Identity,
+canonical bytes and fsync semantics are unchanged; WAL/native conversion,
+operator fencing, cross-host and power-loss evidence remain open. See
+`docs/hashicorp-target-manifest-path-guard-20261128.md`.
+
 2026-11-28 HashiCorp target-state quarantine now rejects final/ancestor
 symlinks in its root before creation or member rename. The Linux negative
 control leaves the outside tree and all prepared members untouched. This is

@@ -228,6 +228,13 @@ func PublishHashiCorpTargetManifest(path string, manifest HashiCorpTargetManifes
 	if err := ValidateHashiCorpTargetManifest(manifest); err != nil {
 		return err
 	}
+	path, err := filepath.Abs(path)
+	if err != nil || path == "." || path == string(filepath.Separator) {
+		return fmt.Errorf("%w: invalid target manifest path", ErrMigrationMismatch)
+	}
+	if err := rejectHashiCorpStatePathSymlinks(path); err != nil {
+		return fmt.Errorf("%w: target manifest path: %v", ErrMigrationMismatch, err)
+	}
 	raw, err := json.Marshal(manifest)
 	if err != nil {
 		return err

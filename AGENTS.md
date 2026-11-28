@@ -1,3 +1,5 @@
+2026-11-28 `PublishHashiCorpTargetManifest` now rejects final/ancestor symlinks before temporary publication or `MkdirAll`, preventing a target manifest from being redirected outside its configured tree. This is local path hardening only; WAL/native conversion, operator fencing, cross-directory atomicity, cross-host and power-loss evidence remain open. See `docs/hashicorp-target-manifest-path-guard-20261128.md`.
+
 2026-11-28 HashiCorp target-state rollback now rejects final/ancestor symlinks in the quarantine root before MkdirAll or member rename; the outside tree cannot receive prepared state through a parent redirect. This is local path hardening only and does not add WAL/native conversion, cross-directory atomicity, operator fence, cross-host or power-loss evidence. See `docs/hashicorp-target-quarantine-path-guard-20261128.md`.
 
 2026-11-28 HashiCorp source-transfer rollout 现在在首次 intent 和 stop/fence 前全量重验 source inventory/member state，已知失配不进入停机窗口；fence 后仍复核 live race。该步不改变 WAL/native、operator fence、跨机或掉电边界，见 `docs/migration-rollout-source-state-preflight-20261128.md`。

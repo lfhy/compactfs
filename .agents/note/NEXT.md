@@ -1,3 +1,8 @@
+2026-11-28 target manifest publication redirect is closed with a
+fail-closed ancestor walk. Continue the offline multi-member WAL/native
+executor and operator drain/fence boundary; local path guards are not
+migration or cross-host/power-loss qualification.
+
 2026-11-28 target-state quarantine path redirect is closed with a
 fail-closed ancestor walk. Continue the multi-member WAL/native executor and
 operator drain/fence boundary; do not turn local path safety into migration or
