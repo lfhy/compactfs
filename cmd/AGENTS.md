@@ -1,3 +1,5 @@
+2026-11-28 `MigrationRollout` 的 `stopping` 恢复路径复用 HashiCorp source member 全量 preflight，已知目录失配不再重跑 Stop；Stop/fence、WAL/native、跨机和掉电边界未改变。见 [stopping-resume preflight](../docs/migration-rollout-stop-resume-preflight-20261128.md)。
+
 2026-11-28 weighted Raft commit probe 的本地 bbolt range-read 优化保持完整性校验和确认边界；命令层不新增配置或协议，端到端性能仍需独立资格。见 [commit range read](../docs/raft-commit-range-read-20261128.md)。
 
 2026-11-28 `cmd/auth` 新增 opt-in weighted AuthServer 三进程 netns/veth gate，normal/race 真实运行通过并清理 owned disk4 资源；只证明同宿主网络多数派/恢复，不外推跨机、掉电或 HashiCorp WAL/native conversion。见 [weighted Auth netns](../docs/auth-weighted-netns-20261128.md)。

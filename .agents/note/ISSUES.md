@@ -1,3 +1,5 @@
+2026-11-28 stopping-resume source preflight 已实现并有 inventory-不变/成员漂移负控；待本步完整门禁后仍仅 local fail-closed，operator drain/fence、WAL/native conversion、跨机和掉电继续 OPEN。
+
 2026-11-28 RAID5/EC per-object Repair/different-key 写入回归已通过；OPEN 仍是后台 all-object rebuild、reshape、进度/代际协议、物理故障和重建期间正式性能资格。
 
 2026-11-28 weighted Raft commit probe 的单 read transaction 优化已通过 normal/race，但没有端到端资格；bbolt fsync、RPC 编解码、Authority FSM/native durable command 与正式旧/新性能差距仍 OPEN。

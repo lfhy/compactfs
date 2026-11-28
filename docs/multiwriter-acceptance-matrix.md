@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp `stopping` crash-resume 现在在重试 Stop 前重验全部 source member state，inventory 不变但目录漂移时 fail-closed；这是本机 rollout 边界修复，不关闭 operator drain/fence、WAL/native conversion、跨机或掉电验收。见 [stopping-resume preflight](migration-rollout-stop-resume-preflight-20261128.md)。
+
 2026-11-28 RAID5/EC foreground Repair 现在有不同对象写入/读回的确定性 normal/race 回归；这是 per-object 并发证据，不是后台全量重建、reshape、物理盘故障或正式性能资格。见 [repair concurrency](array-repair-different-key-concurrency-20261128.md)。
 
 2026-11-28 weighted Raft commit probe now uses one bbolt read transaction per descending candidate scan while retaining per-entry WAL/checksum validation; the affected normal/race package tests pass. This is a local optimization only, with no formal throughput or confirmation-boundary change. See [commit range read](raft-commit-range-read-20261128.md).

@@ -1,3 +1,5 @@
+2026-11-28 下一步先完成 stopping-resume preflight 的 cmd/cluster normal/race、root full/vet/build，再继续审查 fence evidence crash recovery；不要把本地 rollout 重试保护写成完整 operator fencing。
+
 2026-11-28 RAID5/EC 不同对象 Repair 并发证据已补齐；后台全量重建仍需要新的进度/所有权/代际/失败恢复协议，不能用该测试冒充。
 
 2026-11-28 commit probe range-read 优化已完成并保留原确认边界；下一步仍需真实 E2E profile/A-B 才能判断是否命中主要成本，不能把局部事务减少写成正式吞吐。

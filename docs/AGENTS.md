@@ -1,3 +1,5 @@
+2026-11-28 [MigrationRollout stopping-resume preflight](migration-rollout-stop-resume-preflight-20261128.md) records the full source-directory recheck before a crash-window Stop retry; it is local fail-closed hardening, not operator fencing or physical-failure qualification.
+
 2026-11-28 [Array repair different-key concurrency](array-repair-different-key-concurrency-20261128.md) records the RAID5/EC foreground Repair gate; it does not qualify background rebuild, reshape, physical disk failure or formal throughput.
 
 2026-11-28 [Weighted Raft commit range read](raft-commit-range-read-20261128.md) records the single-read-transaction probe and corrupt-tail negative control; it is local overhead reduction only and does not qualify end-to-end throughput or physical failure behavior.

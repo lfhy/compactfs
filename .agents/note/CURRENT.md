@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp MigrationRollout 的 `stopping` crash-resume 路径已补 source inventory+全部成员目录 preflight；inventory 未变但 raft.db/snapshot 漂移时保持 stopping 且不再调用 Stop。cmd/cluster normal/race 待本步完整门禁确认；该项仍只收敛本机 rollout 窗口，不是 operator fence/WAL conversion/跨机/掉电证据。见 `docs/migration-rollout-stop-resume-preflight-20261128.md`。
+
 2026-11-28 RAID5/EC foreground `Array.Repair` 新增不同对象并发门禁，normal/race 通过；暂停对象 A 分片发布时，对象 B 写入/读回完成，随后 A 修复收敛。只证明 per-object Repair 并发，不覆盖后台 rebuild/reshape、进度/代际、物理盘故障或正式性能。见 `docs/array-repair-different-key-concurrency-20261128.md`。
 
 2026-11-28 weighted Raft `advanceCommitLocked` 已把下降 commit candidate probe 合并到一次 bbolt read transaction；逐项 raw/index/kind/term/size/checksum 校验与损坏 fail-closed 保持。`utils/raft` normal/race 通过；这是本地事务 setup 优化，不是端到端吞吐资格。见 `docs/raft-commit-range-read-20261128.md`。

@@ -405,7 +405,11 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		// idempotent for the rollout ID, so retrying is the only safe way to
 		// establish the fence phase instead of treating the durable intent as
 		// an unknown state.
-		if _, err := r.validateBundleForState(state); err != nil {
+		bundle, err := r.validateBundleForState(state)
+		if err != nil {
+			return false, err
+		}
+		if err := r.validateHashiCorpTargetSourceState(bundle.Authority); err != nil {
 			return false, err
 		}
 		if err := r.runCommand(ctx, state, r.cfg.StopCommand); err != nil {

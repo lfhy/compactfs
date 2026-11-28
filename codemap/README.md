@@ -1,3 +1,5 @@
+2026-11-28 MigrationRollout `stopping` 恢复重试现在在再次 Stop 前验证 HashiCorp source 全成员目录，关闭 inventory 不变但成员状态漂移的重复停机窗口；不改变 operator fence、WAL/native 或跨机边界。见 [`../docs/migration-rollout-stop-resume-preflight-20261128.md`](../docs/migration-rollout-stop-resume-preflight-20261128.md)。
+
 2026-11-28 RAID5/EC 现在有确定性的 foreground Repair/different-key write 并发证据；后台全量重建、reshape、进度/代际协议仍未实现。见 [`../docs/array-repair-different-key-concurrency-20261128.md`](../docs/array-repair-different-key-concurrency-20261128.md)。
 
 2026-11-28 weighted Raft `advanceCommitLocked` 将下降候选检查合并到单一 bbolt read transaction，逐项 raw/WAL 校验和 fail-closed 保持；这是本地事务开销优化，不是端到端吞吐资格。见 [`../docs/raft-commit-range-read-20261128.md`](../docs/raft-commit-range-read-20261128.md)。

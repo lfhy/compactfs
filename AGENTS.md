@@ -1,3 +1,5 @@
+2026-11-28 MigrationRollout 的 HashiCorp `stopping` crash-resume 现在在重试 Stop 前重验全部 source member 目录；inventory 未变但 raft.db/snapshot 失配会 fail-closed 且不重复 Stop。该步只收敛本机 rollout 窗口，不提供 operator fence、WAL/native conversion、跨机或掉电资格。见 docs/migration-rollout-stop-resume-preflight-20261128.md。
+
 2026-11-28 RAID5/EC foreground Repair 的不同对象并发写门禁已补齐；只证明 per-object Repair 与另一个 key 的写入/读回并行，不提供后台全量重建、reshape、物理盘故障或正式性能资格。见 docs/array-repair-different-key-concurrency-20261128.md。
 
 2026-11-28 weighted Raft commit 推进把下降的 current-term/quorum WAL probe 放在一次 bbolt read transaction 中，逐项 raw/index/term/checksum 校验仍保持；减少本地 read transaction setup，不改变 quorum、Sync、Apply 或确认边界，也没有端到端吞吐资格。见 docs/raft-commit-range-read-20261128.md。

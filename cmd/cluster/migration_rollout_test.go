@@ -634,6 +634,69 @@ func TestMigrationRolloutResumesStoppingIntent(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutRejectsChangedHashiCorpSourceOnStoppingResume(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	sourceInventory := cfg.HashiCorpTargetInventoryPath
+	sourceDirs := cfg.HashiCorpTargetStateDirectories
+	destinationRoot := filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-stopping-destination")
+	destinationDirs := make(map[string]string, len(sourceDirs))
+	for node := range sourceDirs {
+		destinationDirs[node] = filepath.Join(destinationRoot, node)
+	}
+	cfg.HashiCorpTargetSourceInventoryPath = sourceInventory
+	cfg.HashiCorpTargetSourceStateDirectories = sourceDirs
+	cfg.HashiCorpTargetStateDirectories = destinationDirs
+	cfg.HashiCorpTargetInventoryPath = filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-stopping-inventory.json")
+	cfg.HashiCorpTargetQuarantineDirectory = filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-stopping-quarantine")
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("state exists=%t err=%v", exists, err)
+	}
+	state.Phase = migrationRolloutPhaseStop
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	logBefore, err := os.ReadFile(os.Getenv("CPFS_MIGRATION_TEST_LOG"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sourceDir string
+	for _, directory := range sourceDirs {
+		sourceDir = directory
+		break
+	}
+	if sourceDir == "" {
+		t.Fatal("source state directories are empty")
+	}
+	if err := os.WriteFile(filepath.Join(sourceDir, "raft.db"), []byte("changed-during-stopping-resume"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRollout) {
+		t.Fatalf("changed source state was accepted on stopping resume: %v", err)
+	}
+	state, exists, err = readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || state.Phase != migrationRolloutPhaseStop {
+		t.Fatalf("stopping intent changed after source rejection: exists=%t phase=%q err=%v", exists, state.Phase, err)
+	}
+	logAfter, err := os.ReadFile(os.Getenv("CPFS_MIGRATION_TEST_LOG"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(logAfter) != string(logBefore) {
+		t.Fatalf("stop command ran after stopping-resume preflight: before=%q after=%q", logBefore, logAfter)
+	}
+}
+
 func TestMigrationRolloutStepResumesRollbackIntent(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	r, err := NewMigrationRollout(cfg)
