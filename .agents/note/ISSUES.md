@@ -743,3 +743,5 @@ weighted-to-HashiCorp group; conversion, operator fencing, cross-host transfer
 and power-loss evidence remain incomplete.
 
 2026-11-28 old/current comparison remains OPEN for later HEADs and scales beyond the declared 3×(1k/10k) run. The detached `6a04b6c` report/verifier PASS is retained as exact same-host c=1 evidence only.
+
+2026-11-28 direct append duplicate pre-drain optimization is locally tested but E2E impact is OPEN pending fresh A/B. Immutable tail read-modify-write, RF3 upload and Meta durable Raft/bbolt remain real costs and must not be removed for speed.

@@ -1,3 +1,5 @@
+2026-11-28 [Direct immutable snapshot proof](core-direct-snapshot-proof-20261128.md) removes one duplicate direct begin-to-commit pre-drain only after an explicit generation/version-bound snapshot proof; RF3, lease/CAS, quorum, native Sync and post-publication barriers remain, and no E2E performance qualification is claimed.
+
 2026-11-28 [MigrationRollout fencing resume preflight](migration-rollout-fence-resume-preflight-20261128.md) rechecks the prepared bundle and HashiCorp source before retrying an external Fence after a crash; changed member state stays in `fencing` and no helper runs. This remains local fail-closed hardening, not operator, cross-host, power-loss, or WAL/native qualification.
 
 2026-11-28 [`4e75209` old/current qualification](old-singlewriter-qualification-4e75209.md) completes 3×(1k/10k) on the current detached source and passes independent provenance/artifact verification. It quantifies the durable distributed cost without changing Sync/quorum semantics or claiming 1M, cross-host, or power-loss qualification.

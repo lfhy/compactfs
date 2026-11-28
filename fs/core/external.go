@@ -64,6 +64,34 @@ func (f *File) ExternalSnapshot(ctx context.Context) (meta.Entry, error) {
 	return f.h.fs.namespace.Get(f.h.inode)
 }
 
+// ExternalSnapshotForDirect establishes the explicit pre-drain proof consumed
+// by the direct immutable publish path. It deliberately invalidates a prior
+// durable mark first: a durable Create is not a substitute for this publish
+// boundary. The proof is bound to the current handle generation and exact
+// ExternalVersion, and is never used by generic CommitExternal callers.
+func (f *File) ExternalSnapshotForDirect(ctx context.Context) (meta.Entry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return meta.Entry{}, os.ErrClosed
+	}
+	f.h.opMu.Lock()
+	defer f.h.opMu.Unlock()
+	f.directSnapshotValid = false
+	f.h.invalidateDurability()
+	if err := f.sync(ctx, true); err != nil {
+		return meta.Entry{}, err
+	}
+	entry, err := f.h.fs.namespace.Get(f.h.inode)
+	if err != nil {
+		return meta.Entry{}, err
+	}
+	f.directSnapshotGeneration = f.h.dirtyGeneration.Load()
+	f.directSnapshotVersion = ExternalVersion(entry)
+	f.directSnapshotValid = true
+	return entry, nil
+}
+
 type ExternalChunk struct {
 	Index int
 	Ref   chunk.Ref
@@ -80,7 +108,7 @@ func (f *File) CommitExternal(ctx context.Context, version string, size int64, p
 // mutation admission callback. An admitted transaction can finish after the
 // deadline; a transaction waiting for admission cannot use an expired plan.
 func (f *File) CommitExternalBefore(ctx context.Context, version string, size int64, patches []ExternalChunk, expires time.Time) (meta.Entry, error) {
-	return f.commitExternal(ctx, size, patches, expires, nil, func(e meta.Entry) bool {
+	return f.commitExternal(ctx, size, patches, expires, nil, false, version, func(e meta.Entry) bool {
 		return ExternalVersion(e) == version
 	})
 }
@@ -88,7 +116,16 @@ func (f *File) CommitExternalBefore(ctx context.Context, version string, size in
 // CommitExternalBeforeAdmitted adds an ownership check evaluated inside the
 // strict metadata engine's common authority gate.
 func (f *File) CommitExternalBeforeAdmitted(ctx context.Context, version string, size int64, patches []ExternalChunk, expires time.Time, admit meta.CommitAdmission) (meta.Entry, error) {
-	return f.commitExternal(ctx, size, patches, expires, admit, func(e meta.Entry) bool {
+	return f.commitExternal(ctx, size, patches, expires, admit, false, version, func(e meta.Entry) bool {
+		return ExternalVersion(e) == version
+	})
+}
+
+// CommitExternalDirectBeforeAdmitted consumes only the proof established by
+// ExternalSnapshotForDirect. If the generation or version changed, it falls
+// back to the generic independent pre-drain rather than skipping durability.
+func (f *File) CommitExternalDirectBeforeAdmitted(ctx context.Context, version string, size int64, patches []ExternalChunk, expires time.Time, admit meta.CommitAdmission) (meta.Entry, error) {
+	return f.commitExternal(ctx, size, patches, expires, admit, true, version, func(e meta.Entry) bool {
 		return ExternalVersion(e) == version
 	})
 }
@@ -104,12 +141,22 @@ func (f *File) CommitExternalWindow(ctx context.Context, size int64, previous ch
 // CommitExternalWindowAdmitted is CommitExternalWindow with an ownership check
 // evaluated in the same serialized metadata transaction as the window CAS.
 func (f *File) CommitExternalWindowAdmitted(ctx context.Context, size int64, previous chunk.Ref, patch ExternalChunk, expires time.Time, admit meta.CommitAdmission) (meta.Entry, error) {
+	return f.commitExternalWindow(ctx, "", size, previous, patch, expires, admit, false)
+}
+
+// CommitExternalWindowDirectAdmitted consumes the explicit snapshot proof
+// established by ExternalSnapshotForDirect for a direct immutable window.
+func (f *File) CommitExternalWindowDirectAdmitted(ctx context.Context, version string, size int64, previous chunk.Ref, patch ExternalChunk, expires time.Time, admit meta.CommitAdmission) (meta.Entry, error) {
+	return f.commitExternalWindow(ctx, version, size, previous, patch, expires, admit, true)
+}
+
+func (f *File) commitExternalWindow(ctx context.Context, version string, size int64, previous chunk.Ref, patch ExternalChunk, expires time.Time, admit meta.CommitAdmission, direct bool) (meta.Entry, error) {
 	cs := int64(f.h.fs.ChunkSize())
 	if size <= 0 || patch.Index < 0 || int64(patch.Index) > (size-1)/cs ||
 		patch.Ref.RawSize != min(cs, size-int64(patch.Index)*cs) {
 		return meta.Entry{}, syscall.EINVAL
 	}
-	return f.commitExternal(ctx, size, []ExternalChunk{patch}, expires, admit, func(e meta.Entry) bool {
+	return f.commitExternal(ctx, size, []ExternalChunk{patch}, expires, admit, direct, version, func(e meta.Entry) bool {
 		if e.Size != size {
 			return false
 		}
@@ -121,7 +168,7 @@ func (f *File) CommitExternalWindowAdmitted(ctx context.Context, size int64, pre
 	})
 }
 
-func (f *File) commitExternal(ctx context.Context, size int64, patches []ExternalChunk, expires time.Time, admit meta.CommitAdmission, matches func(meta.Entry) bool) (meta.Entry, error) {
+func (f *File) commitExternal(ctx context.Context, size int64, patches []ExternalChunk, expires time.Time, admit meta.CommitAdmission, direct bool, version string, matches func(meta.Entry) bool) (meta.Entry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.closed {
@@ -136,12 +183,21 @@ func (f *File) commitExternal(ctx context.Context, size int64, patches []Externa
 	if err := fs.checkFileSize(size); err != nil {
 		return meta.Entry{}, err
 	}
-	// External publication has an explicit pre-drain boundary. A prior
-	// replicated Create may have marked this generation durable, but that
-	// proof must not suppress the pre-publication Sync or hide its errors.
-	f.h.invalidateDurability()
-	if err := f.sync(ctx, true); err != nil {
-		return meta.Entry{}, err
+	// Generic external publication has an explicit pre-drain boundary. The
+	// direct path may consume only the single-use proof established by
+	// ExternalSnapshotForDirect; a durable Create or unrelated Sync never
+	// satisfies this condition. Consume the proof on every commit attempt so a
+	// failed or mismatched publication cannot be replayed without a fresh drain.
+	useDirectSnapshot := direct && f.directSnapshotValid &&
+		f.directSnapshotVersion == version &&
+		f.directSnapshotGeneration == f.h.dirtyGeneration.Load() &&
+		f.h.syncSatisfied(true)
+	f.directSnapshotValid = false
+	if !useDirectSnapshot {
+		f.h.invalidateDurability()
+		if err := f.sync(ctx, true); err != nil {
+			return meta.Entry{}, err
+		}
 	}
 	if admit != nil {
 		if !implementsCommitAdmission(fs.namespace.Store().Engine) {

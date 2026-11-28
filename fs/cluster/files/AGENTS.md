@@ -1,3 +1,5 @@
+2026-11-28 direct begin/append dispatch uses the core single-use snapshot proof and direct commit/window wrappers; test doubles without the optional interface retain the generic path. This removes only a duplicate pre-drain, not RF3, leases, CAS, quorum, Sync or confirmation boundaries. See [`docs/core-direct-snapshot-proof-20261128.md`](../../../docs/core-direct-snapshot-proof-20261128.md).
+
 2026-11-28 `commitDirect` 对恰好一个已发布对象的固定窗口直接比较 `chunk.Ref`，避免为单对象提交分配 published map；append/多对象和空/未发布集合保留原拒绝与 map 校验。lease、CAS、Authority quorum、Data RF3、Sync 和确认边界不变。见 [`docs/direct-commit-single-object-fastpath-20261128.md`](../../../docs/direct-commit-single-object-fastpath-20261128.md)。
 
 2026-11-28 `Client.beginDirect` 在确认的 `EAGAIN` 重试循环中复用单个 2ms retry timer，避免高冲突时每轮分配 `time.Timer`；两分钟上限、caller cancel、只重试明确 busy、lease/pending/Authority quorum/Data RF3/Sync 确认边界不变。见 [`docs/direct-begin-retry-timer-20261128.md`](../../../docs/direct-begin-retry-timer-20261128.md)。

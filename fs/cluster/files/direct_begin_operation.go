@@ -152,7 +152,7 @@ func (s *Server) handleDirectBegin(ctx context.Context, p cluster.Principal, q r
 			writeEpoch, inode = f.writeEpoch, f.file.Inode()
 			s.mu.Unlock()
 			stateLocked = false
-			return ef.ExternalSnapshot(ctx)
+			return directExternalSnapshot(ctx, ef)
 		}()
 		if err != nil {
 			return failure(err), nil

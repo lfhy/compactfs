@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/fs/backend"
@@ -120,6 +121,102 @@ func TestCreateFileDurableGenerationInvalidatesAfterWrite(t *testing.T) {
 	}
 	if got := engine.syncs.Load(); got != before+1 {
 		t.Fatalf("external snapshot after write did not re-establish barrier: before=%d after=%d", before, got)
+	}
+}
+
+func TestDirectExternalSnapshotProofAvoidsOnlyDuplicatePreDrain(t *testing.T) {
+	ctx := context.Background()
+	filesystem, engine := newGenerationFixture(t)
+	file, err := filesystem.CreateFile(ctx, 1, "direct-proof", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := file.Close(ctx); err != nil {
+			t.Errorf("close direct proof: %v", err)
+		}
+	}()
+	before, err := file.ExternalSnapshotForDirect(ctx)
+	if err != nil {
+		t.Fatalf("direct snapshot: %v", err)
+	}
+	snapshotSyncs := engine.syncs.Load()
+	body := []byte("direct publish")
+	ref, err := filesystem.chunks.Put(ctx, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.CommitExternalDirectBeforeAdmitted(ctx, ExternalVersion(before), int64(len(body)), []ExternalChunk{{Index: 0, Ref: ref}}, time.Time{}, nil); err != nil {
+		t.Fatalf("direct external commit: %v", err)
+	}
+	if got := engine.syncs.Load(); got != snapshotSyncs+1 {
+		t.Fatalf("direct commit repeated the pre-drain: snapshot=%d after=%d", snapshotSyncs, got)
+	}
+}
+
+func TestGenericExternalCommitKeepsIndependentPreDrain(t *testing.T) {
+	ctx := context.Background()
+	filesystem, engine := newGenerationFixture(t)
+	file, err := filesystem.CreateFile(ctx, 1, "generic-proof", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := file.Close(ctx); err != nil {
+			t.Errorf("close generic proof: %v", err)
+		}
+	}()
+	before, err := file.ExternalSnapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshotSyncs := engine.syncs.Load()
+	body := []byte("generic publish")
+	ref, err := filesystem.chunks.Put(ctx, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.CommitExternal(ctx, ExternalVersion(before), int64(len(body)), []ExternalChunk{{Index: 0, Ref: ref}}); err != nil {
+		t.Fatalf("generic external commit: %v", err)
+	}
+	if got := engine.syncs.Load(); got != snapshotSyncs+2 {
+		t.Fatalf("generic commit did not retain independent pre-drain and post barrier: snapshot=%d after=%d", snapshotSyncs, got)
+	}
+}
+
+func TestDirectExternalSnapshotProofMismatchFallsBackAndConsumes(t *testing.T) {
+	ctx := context.Background()
+	filesystem, engine := newGenerationFixture(t)
+	file, err := filesystem.CreateFile(ctx, 1, "direct-proof-mismatch", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := file.Close(ctx); err != nil {
+			t.Errorf("close direct proof mismatch: %v", err)
+		}
+	}()
+	before, err := file.ExternalSnapshotForDirect(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshotSyncs := engine.syncs.Load()
+	body := []byte("mismatch")
+	ref, err := filesystem.chunks.Put(ctx, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.CommitExternalDirectBeforeAdmitted(ctx, "wrong-version", int64(len(body)), []ExternalChunk{{Index: 0, Ref: ref}}, time.Time{}, nil); err == nil {
+		t.Fatal("mismatched direct version was accepted")
+	}
+	if got := engine.syncs.Load(); got != snapshotSyncs+1 {
+		t.Fatalf("mismatched direct commit did not fall back to pre-drain: snapshot=%d after=%d", snapshotSyncs, got)
+	}
+	if _, err := file.CommitExternalDirectBeforeAdmitted(ctx, ExternalVersion(before), int64(len(body)), []ExternalChunk{{Index: 0, Ref: ref}}, time.Time{}, nil); err != nil {
+		t.Fatalf("retry after consumed proof: %v", err)
+	}
+	if got := engine.syncs.Load(); got != snapshotSyncs+3 {
+		t.Fatalf("consumed proof did not require a fresh pre-drain and post barrier: got=%d want=%d", got, snapshotSyncs+3)
 	}
 }
 

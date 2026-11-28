@@ -765,3 +765,5 @@ intent and weighted membership/quorum equivalence before any executor wiring;
 do not copy weighted WAL or claim HashiCorp production conversion.
 
 2026-11-28 old/current qualification is now closed for detached `6a04b6c` at the declared 3×(1k/10k) scope. Later source changes require a new explicitly bound run; do not reuse its numbers as current-HEAD or cross-host evidence.
+
+2026-11-28 direct snapshot proof is implemented and awaiting root gates plus a fresh disk4 A/B. Do not reuse the detached old/current qualification to claim this optimization; compare an exact baseline and candidate while retaining all Sync/quorum/RF3 boundaries.

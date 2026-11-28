@@ -18,6 +18,13 @@ type File struct {
 	mu     sync.RWMutex
 	h      *Handle
 	closed bool
+
+	// directSnapshot records the one explicit pre-drain proof that the direct
+	// immutable publish path may consume. Generic external publication keeps
+	// its independent pre-drain even when the handle already looks durable.
+	directSnapshotGeneration uint64
+	directSnapshotVersion    string
+	directSnapshotValid      bool
 }
 
 func (f *FileSystem) ChunkSize() int { return f.splitter.Size }

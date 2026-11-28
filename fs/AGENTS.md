@@ -1,3 +1,5 @@
+2026-11-28 direct immutable publish proof: the files adapter may consume only the explicit core snapshot proof for its matching commit; generic external publication keeps the independent pre-drain. No RF3/quorum/Sync boundary changed. See [`docs/core-direct-snapshot-proof-20261128.md`](../docs/core-direct-snapshot-proof-20261128.md).
+
 2026-11-28 Authority fence evidence retry now accepts the exact already-durable fence inside a fresh caller-owned quiesce callback while keeping the original StableCut; different fence identities still conflict and first-install checks remain strict. This is local crash-window recovery only. See `../docs/authority-fence-evidence-retry-20261128.md`.
 
 2026-11-27 direct.prepare 同 RPC 读证明候选筛选未采纳：主树保持原 fresh Gate/fresh RF3 与1384/e5a，私有候选仅留disk4；局部轮数变化不作吞吐、事务或生产API结论。见报告 `docs/direct-prepare-read-proof-screen-20261127.md`。

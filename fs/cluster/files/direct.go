@@ -78,6 +78,35 @@ type externalFile interface {
 	CommitExternalBeforeAdmitted(context.Context, string, int64, []core.ExternalChunk, time.Time, meta.CommitAdmission) (meta.Entry, error)
 	CommitExternalWindowAdmitted(context.Context, int64, chunk.Ref, core.ExternalChunk, time.Time, meta.CommitAdmission) (meta.Entry, error)
 }
+
+type directExternalFile interface {
+	externalFile
+	ExternalSnapshotForDirect(context.Context) (meta.Entry, error)
+	CommitExternalDirectBeforeAdmitted(context.Context, string, int64, []core.ExternalChunk, time.Time, meta.CommitAdmission) (meta.Entry, error)
+	CommitExternalWindowDirectAdmitted(context.Context, string, int64, chunk.Ref, core.ExternalChunk, time.Time, meta.CommitAdmission) (meta.Entry, error)
+}
+
+func directExternalSnapshot(ctx context.Context, f externalFile) (meta.Entry, error) {
+	if direct, ok := f.(directExternalFile); ok {
+		return direct.ExternalSnapshotForDirect(ctx)
+	}
+	return f.ExternalSnapshot(ctx)
+}
+
+func directCommitExternal(ctx context.Context, f externalFile, version string, size int64, patches []core.ExternalChunk, expires time.Time, admit meta.CommitAdmission) (meta.Entry, error) {
+	if direct, ok := f.(directExternalFile); ok {
+		return direct.CommitExternalDirectBeforeAdmitted(ctx, version, size, patches, expires, admit)
+	}
+	return f.CommitExternalBeforeAdmitted(ctx, version, size, patches, expires, admit)
+}
+
+func directCommitExternalWindow(ctx context.Context, f externalFile, version string, size int64, previous chunk.Ref, patch core.ExternalChunk, expires time.Time, admit meta.CommitAdmission) (meta.Entry, error) {
+	if direct, ok := f.(directExternalFile); ok {
+		return direct.CommitExternalWindowDirectAdmitted(ctx, version, size, previous, patch, expires, admit)
+	}
+	return f.CommitExternalWindowAdmitted(ctx, size, previous, patch, expires, admit)
+}
+
 type storedReferences interface {
 	StoredReference(context.Context, string, int64) (chunk.Ref, error)
 	VerifyStoredReference(context.Context, chunk.Ref) error
@@ -454,7 +483,7 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 		if writing && (s.conflictingLease(f, index) || len(s.leases)+s.pendingBegins >= s.cfg.MaxPlans) {
 			return failure(syscall.EAGAIN), nil
 		}
-		e, err := ef.ExternalSnapshot(ctx)
+		e, err := directExternalSnapshot(ctx, ef)
 		if err != nil {
 			return failure(err), nil
 		}
@@ -694,10 +723,10 @@ func (s *Server) commitDirect(ctx context.Context, ef externalFile, l *writeLeas
 		patches[i] = core.ExternalChunk{Index: index, Ref: ref}
 	}
 	if l.window {
-		_, err := ef.CommitExternalWindowAdmitted(ctx, l.plan.Size, l.plan.Ref.ref(), patches[0], l.plan.Expires, s.leaseAdmission(l))
+		_, err := directCommitExternalWindow(ctx, ef, l.plan.Version, l.plan.Size, l.plan.Ref.ref(), patches[0], l.plan.Expires, s.leaseAdmission(l))
 		return err
 	}
-	_, err := ef.CommitExternalBeforeAdmitted(ctx, l.plan.Version, newSize, patches, l.plan.Expires, s.leaseAdmission(l))
+	_, err := directCommitExternal(ctx, ef, l.plan.Version, newSize, patches, l.plan.Expires, s.leaseAdmission(l))
 	return err
 }
 
