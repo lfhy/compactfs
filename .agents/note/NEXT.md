@@ -758,3 +758,8 @@ stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为
 2026-11-28 Fresh HashiCorp snapshot primitive is committed next only after full gates; wire it into migration only with CPFSAIM1 image digest, source weighted membership/quorum proof, durable per-member phase and rollback tests. Keep multi-member non-empty-history fail-closed until then.
 2026-11-28 Fresh snapshot primitive now has a three-member loopback restore/election/propose regression; after this test-only follow-up gate, wire it into migration only with CPFSAIM1 image digest, source weighted membership/quorum proof, durable per-member phase and rollback tests. Keep multi-member non-empty-history fail-closed until then.
 2026-11-28 Current Auth veth/netns gates are rebound to `800a2e1`; continue the source-bound fresh snapshot/multi-member migration executor and operator drain/fence, without treating this same-host evidence as cross-host or power-loss qualification.
+
+2026-11-28 migration image cut binding is implemented as a read-only v1
+preflight. The next migration work must still prove source image SHA/transfer
+intent and weighted membership/quorum equivalence before any executor wiring;
+do not copy weighted WAL or claim HashiCorp production conversion.

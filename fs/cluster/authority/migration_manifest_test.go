@@ -84,6 +84,68 @@ func stampForManifest(manifest AuthorityMigrationManifest) *migrationStamp {
 	}
 }
 
+func migrationManifestForSnapshotImage(t *testing.T, image AuthoritySnapshotImage) AuthorityMigrationManifest {
+	t.Helper()
+	cut := MigrationCut{
+		Engine: EngineWeightedRaft, EngineVersion: EngineVersionV1,
+		ClusterID: image.ClusterID, NodeID: image.SourceNodeID,
+		Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch,
+		Last: image.Last, Committed: image.Committed, Applied: image.Applied,
+		HeadHash: image.HeadHash,
+	}
+	digest, err := migrationSourceDigest(cut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination := consensusEngine{ID: EngineHashiCorpRaft, Version: EngineVersionV1}
+	manifest := AuthorityMigrationManifest{
+		Format: authorityMigrationFormat, FormatVersion: authorityMigrationFormatVer,
+		Sequence: currentMigrationSequence, Source: cut, SourceDigest: digest,
+		Destination: MigrationEngine{Engine: destination.ID, Version: destination.Version},
+		CreatedAt:   "2026-11-28T00:00:00Z",
+	}
+	manifest.MigrationID = migrationIdentity(cut, destination)
+	return manifest
+}
+
+func TestValidateAuthoritySnapshotImageAtMigrationCut(t *testing.T) {
+	image := neutralSnapshotImageFixture(t)
+	manifest := migrationManifestForSnapshotImage(t, image)
+	if err := ValidateAuthoritySnapshotImageAtMigrationCut(image, manifest); err != nil {
+		t.Fatalf("matching snapshot image rejected: %v", err)
+	}
+
+	cases := []struct {
+		name string
+		edit func(*AuthoritySnapshotImage)
+	}{
+		{name: "cluster", edit: func(candidate *AuthoritySnapshotImage) { candidate.ClusterID = "other" }},
+		{name: "source node", edit: func(candidate *AuthoritySnapshotImage) { candidate.SourceNodeID = "other" }},
+		{name: "incarnation", edit: func(candidate *AuthoritySnapshotImage) { candidate.SourceIncarnation = "other" }},
+		{name: "epoch", edit: func(candidate *AuthoritySnapshotImage) { candidate.SourceEpoch++ }},
+		{name: "last", edit: func(candidate *AuthoritySnapshotImage) { candidate.Last++ }},
+		{name: "committed", edit: func(candidate *AuthoritySnapshotImage) { candidate.Committed++ }},
+		{name: "applied", edit: func(candidate *AuthoritySnapshotImage) { candidate.Applied++ }},
+		{name: "head hash", edit: func(candidate *AuthoritySnapshotImage) { candidate.HeadHash = "00000000000000000000000000000000" }},
+		{name: "invalid image", edit: func(candidate *AuthoritySnapshotImage) { candidate.Journal = nil }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			candidate := cloneAuthoritySnapshotImage(image)
+			tc.edit(&candidate)
+			if err := ValidateAuthoritySnapshotImageAtMigrationCut(candidate, manifest); !errors.Is(err, ErrMigrationMismatch) {
+				t.Fatalf("snapshot mismatch accepted: %v", err)
+			}
+		})
+	}
+
+	badManifest := manifest
+	badManifest.SourceDigest = strings.Repeat("0", migrationDigestHexLength)
+	if err := ValidateAuthoritySnapshotImageAtMigrationCut(image, badManifest); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("invalid manifest accepted: %v", err)
+	}
+}
+
 func TestAuthorityMigrationManifestCanonicalAndStrict(t *testing.T) {
 	dir, _, _ := newMigrationFixture(t)
 	manifest, err := PlanAuthorityMigration(dir, weightedConsensusEngine, time.Date(2026, 11, 24, 1, 2, 3, 0, time.UTC))

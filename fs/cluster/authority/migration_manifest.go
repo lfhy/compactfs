@@ -203,6 +203,34 @@ func migrationSourceDigest(cut MigrationCut) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
+// ValidateAuthoritySnapshotImageAtMigrationCut verifies that an engine-neutral
+// snapshot carries the exact application cut recorded by a migration
+// manifest. The neutral image intentionally has no consensus-engine field, so
+// the manifest still owns source/destination engine validation; this helper
+// binds the shared cluster identity, source incarnation/epoch, watermarks and
+// journal head before a future executor materializes engine-specific state.
+// It is read-only and does not authorize a writer or prove a consensus WAL.
+func ValidateAuthoritySnapshotImageAtMigrationCut(image AuthoritySnapshotImage, manifest AuthorityMigrationManifest) error {
+	if err := manifest.validate(); err != nil {
+		return err
+	}
+	if err := ValidateAuthoritySnapshotImage(image); err != nil {
+		return fmt.Errorf("%w: snapshot image is invalid: %v", ErrMigrationMismatch, err)
+	}
+	want := manifest.Source
+	if image.ClusterID != want.ClusterID ||
+		image.SourceNodeID != want.NodeID ||
+		image.SourceIncarnation != want.Incarnation ||
+		image.SourceEpoch != want.Epoch ||
+		image.Last != want.Last ||
+		image.Committed != want.Committed ||
+		image.Applied != want.Applied ||
+		image.HeadHash != want.HeadHash {
+		return fmt.Errorf("%w: snapshot image cut differs from migration source", ErrMigrationMismatch)
+	}
+	return nil
+}
+
 func validateStableMigrationStatus(status Status) error {
 	if status.Pending || status.Applied != status.Committed || status.Committed != status.Last {
 		return fmt.Errorf("%w: migration requires stable Authority cut (last=%d committed=%d applied=%d pending=%t)",

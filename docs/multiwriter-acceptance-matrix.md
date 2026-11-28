@@ -367,3 +367,8 @@ rollout proof 现在先解析并绑定版本化 Meta/Auth fence envelope 与 nat
 2026-11-28 Authority FSM apply now avoids one redundant read-only `DomainApplied` copy per serialized command; clone-before-publish, bbolt durability, quorum, native Apply and confirmation semantics are unchanged. The benchmark is allocation-only and does not close the formal old/current or distributed performance qualification.
 2026-11-28 HashiCorp now has a staging-only fresh snapshot primitive using upstream BootstrapCluster and the validating snapshot store; one- and three-member same-host restore/election/propose regressions pass, but multi-member weighted→HashiCorp WAL/native migration, image binding, quorum proof, operator fencing and rollback remain OPEN.
 2026-11-28 HEAD `800a2e1` weighted and HashiCorp Auth veth/netns gates pass normal/race with clean owned resources; this closes only current same-host Auth majority/replacement evidence, not cross-host, power-loss, operator fencing or WAL/native migration.
+
+2026-11-28 migration image cut preflight: PASS for local canonical validation
+and exact source-cut field binding; NOT QUALIFIED for weighted-to-HashiCorp WAL
+conversion, multi-member quorum equivalence, operator fencing, cross-host
+transfer, power-loss recovery, or production engine switch.

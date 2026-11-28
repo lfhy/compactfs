@@ -735,3 +735,9 @@ transfer, physical power loss, or production rollout qualification.
 2026-11-28 `journalStatusApply` removes one redundant `DomainApplied` map copy in serialized weighted/HashiCorp apply; affected normal/race tests pass and the multi-domain benchmark is diagnostic only. Durable bbolt/fsync, RPC/JSON, quorum, native Apply, HashiCorp multi-member WAL/native conversion, operator fence, cross-host and power-loss remain OPEN.
 2026-11-28 `PrepareFreshStaticSnapshot` now has one- and three-member same-host restore/election/propose regressions, but remains an adapter primitive. The actual production blocker remains Authority-bound image SHA, weighted→target quorum semantics, multi-member durable publish/rollback, operator drain/fence, cross-host networking and power-loss evidence.
 2026-11-28 Current HEAD `800a2e1` Auth weighted/HashiCorp normal/race netns gates pass and clean up; remaining blockers are cross-host networking, power loss, operator drain/fence, source image/quorum binding, and weighted→HashiCorp WAL/native conversion.
+
+2026-11-28 OPEN: neutral image cut validation now exists, but v1 manifests do
+not persist a neutral image SHA or weighted source membership/weights. The
+executor therefore cannot safely materialize a non-empty multi-member
+weighted-to-HashiCorp group; conversion, operator fencing, cross-host transfer
+and power-loss evidence remain incomplete.

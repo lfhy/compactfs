@@ -646,3 +646,9 @@ expand into cross-host, power-loss, or production rollout qualification. See
 2026-11-28 Authority FSM apply now uses a private read-only journal status snapshot before the existing clone-on-publish path, avoiding one redundant `DomainApplied` map copy per serialized command. Public status snapshots and all durable/consensus boundaries remain unchanged; see [`../docs/authority-apply-status-copy-20261128.md`](../docs/authority-apply-status-copy-20261128.md).
 2026-11-28 `utils/hashicorpraft` exposes a staging-only fresh static snapshot primitive that creates target-generated 1/1 bootstrap metadata and uses the validating snapshot sink; Authority image binding, weighted quorum equivalence, operator fencing and multi-member rollback remain in the migration layer. See [`../docs/hashicorp-fresh-snapshot-import-20261128.md`](../docs/hashicorp-fresh-snapshot-import-20261128.md).
 2026-11-28 Current Auth weighted/HashiCorp three-process veth/netns gates are rebound to `800a2e1`; majority loss, replacement and catch-up pass normal/race, while cross-host, power-loss and production migration remain separate open evidence. See [`../docs/auth-current-netns-800a2e1.md`](../docs/auth-current-netns-800a2e1.md).
+
+2026-11-28 [Authority migration image cut validation](../docs/authority-migration-image-cut-validation-20261128.md)
+adds a read-only exact comparison between the v1 migration source cut and a
+neutral `CPFSAIM1` snapshot image. It is executor input validation only;
+weighted-to-HashiCorp WAL/native conversion, fencing, cross-host transfer and
+production cutover remain open.

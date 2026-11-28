@@ -343,3 +343,13 @@ cutover evidence. See [stable-FD binding](../../../docs/authority-hashicorp-stat
 2026-11-28 HashiCorp `RaftStatus` 只读取一次 poison 状态并同时投影 `Ready/Error`，去掉诊断轮询的重复锁读并保持快照一致；不参与写读准入、quorum、Apply、Sync 或 RF3。见 [`docs/hashicorp-raft-status-poison-snapshot-20261128.md`](../../../docs/hashicorp-raft-status-poison-snapshot-20261128.md)。
 2026-11-28 weighted PostCommit proof mint/consume now use one `snapshotState` plus one captured `raft.Status` via `decorateStatus`, instead of `Authority.Status()` followed by a duplicate engine status lock read. Complete cut/domain map, `raftApplyMu`, term/leader, fallback ViewBarrier and quorum/Apply/Sync boundaries remain unchanged. See [`docs/postcommit-proof-status-snapshot-20261128.md`](../../../docs/postcommit-proof-status-snapshot-20261128.md).
 2026-11-28 `journalStatusApply` 为 serialized weighted/HashiCorp FSM apply 提供只读的浅状态快照，避免先复制 `DomainApplied`、随后 `applyEntryTxWithStatus`/WAL-only 再复制一次；所有实际发布前的 map clone、bbolt Update/Sync、quorum、native Apply 与 replay 边界保持。多域 benchmark 只作分配诊断，见 [`../../../docs/authority-apply-status-copy-20261128.md`](../../../docs/authority-apply-status-copy-20261128.md)。
+
+## 2026-11-28 migration image cut preflight
+
+`ValidateAuthoritySnapshotImageAtMigrationCut` is a read-only helper for a
+future offline executor. It validates the existing v1 migration manifest and
+neutral `CPFSAIM1` image, then binds cluster/source identity, epoch, stable
+watermarks and journal head hash field by field. It does not change the
+manifest format, persist an image digest, convert weighted WAL/native state,
+fence a writer, or publish a destination; multi-member migration remains
+fail-closed.
