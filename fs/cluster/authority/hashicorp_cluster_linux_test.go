@@ -49,33 +49,47 @@ type authorityHCProcessSpec struct {
 	Members                                               []hashicorpraft.Member
 	CertFile, KeyFile, CAFile                             string
 	Peers                                                 map[string]string
+	// Zero keeps the original fixture timers. Longer values are test-only and
+	// let a partitioned leader be observed before its lease expires.
+	Heartbeat, Election, LeaderLease time.Duration
 
 	// The parent retains this socket across helper restarts. It is never serialized.
 	listener *net.TCPListener
 }
 
 type authorityHCRequest struct {
-	ID           int    `json:"id"`
-	Op           string `json:"op"`
-	Domain       string `json:"domain,omitempty"`
-	Payload      string `json:"payload,omitempty"`
-	ExpectedTerm uint64 `json:"expected_term,omitempty"`
+	ID           int             `json:"id"`
+	Op           string          `json:"op"`
+	Domain       string          `json:"domain,omitempty"`
+	Payload      string          `json:"payload,omitempty"`
+	ExpectedTerm uint64          `json:"expected_term,omitempty"`
+	Timeout      time.Duration   `json:"timeout_ns,omitempty"`
+	Fence        *MigrationFence `json:"fence,omitempty"`
+	MigrationID  string          `json:"migration_id,omitempty"`
 }
 
 type authorityHCResponse struct {
-	ID            int                  `json:"id"`
-	Error         string               `json:"error,omitempty"`
-	NotLeader     bool                 `json:"not_leader,omitempty"`
-	NotReady      bool                 `json:"not_ready,omitempty"`
-	Indeterminate bool                 `json:"indeterminate,omitempty"`
-	RaftError     string               `json:"raft_error,omitempty"`
-	PoisonError   string               `json:"poison_error,omitempty"`
-	Status        Status               `json:"status"`
-	HashiCorp     hashicorpraft.Status `json:"hashicorp_status"`
-	Result        *Result              `json:"result,omitempty"`
-	Domains       map[string]uint64    `json:"domains,omitempty"`
-	Restores      map[string]uint64    `json:"restores,omitempty"`
-	Values        map[string]string    `json:"values,omitempty"`
+	ID               int                  `json:"id"`
+	Op               string               `json:"op"`
+	Error            string               `json:"error,omitempty"`
+	NotLeader        bool                 `json:"not_leader,omitempty"`
+	NotReady         bool                 `json:"not_ready,omitempty"`
+	Indeterminate    bool                 `json:"indeterminate,omitempty"`
+	RaftError        string               `json:"raft_error,omitempty"`
+	PoisonError      string               `json:"poison_error,omitempty"`
+	Status           Status               `json:"status"`
+	HashiCorp        hashicorpraft.Status `json:"hashicorp_status"`
+	Result           *Result              `json:"result,omitempty"`
+	Domains          map[string]uint64    `json:"domains,omitempty"`
+	Restores         map[string]uint64    `json:"restores,omitempty"`
+	Values           map[string]string    `json:"values,omitempty"`
+	EntryStatus      Status               `json:"entry_status"`
+	EntryHashiCorp   hashicorpraft.Status `json:"entry_hashicorp_status"`
+	ViewCallbacks    int                  `json:"view_callbacks"`
+	ViewStatus       *Status              `json:"view_status,omitempty"`
+	DeadlineExceeded bool                 `json:"deadline_exceeded,omitempty"`
+	FenceBefore      *MigrationFence      `json:"fence_before,omitempty"`
+	FenceAfter       *MigrationFence      `json:"fence_after,omitempty"`
 }
 
 type authorityHCDomain struct {
@@ -243,6 +257,16 @@ func TestAuthorityHashiCorpProcessHelper(t *testing.T) {
 			return listener, nil
 		}
 	}
+	heartbeat, election, leaderLease := 150*time.Millisecond, 250*time.Millisecond, 100*time.Millisecond
+	if spec.Heartbeat != 0 {
+		heartbeat = spec.Heartbeat
+	}
+	if spec.Election != 0 {
+		election = spec.Election
+	}
+	if spec.LeaderLease != 0 {
+		leaderLease = spec.LeaderLease
+	}
 	a, err := Open(Config{
 		Directory: spec.Directory, ClusterID: spec.ClusterID, NodeID: spec.NodeID,
 		PeerNodeID: spec.PeerNodeID, Incarnation: spec.Incarnation, Epoch: spec.Epoch,
@@ -251,8 +275,8 @@ func TestAuthorityHashiCorpProcessHelper(t *testing.T) {
 		Hashicorp: &HashicorpConfig{
 			GroupID: spec.GroupID, Generation: spec.Generation, Bind: spec.Bind, Advertise: spec.Advertise,
 			Members: spec.Members, Transport: transport, Timeout: 3 * time.Second,
-			Heartbeat: 150 * time.Millisecond, Election: 250 * time.Millisecond,
-			Commit: 10 * time.Millisecond, LeaderLease: 100 * time.Millisecond,
+			Heartbeat: heartbeat, Election: election,
+			Commit: 10 * time.Millisecond, LeaderLease: leaderLease,
 			SnapshotThreshold: 1 << 20, SnapshotInterval: time.Hour, TrailingLogs: 10240,
 			RetainSnapshots: 3, MaxSnapshotBytes: 8 << 20,
 			Logger: hclog.New(&hclog.LoggerOptions{Name: "authority-hashicorp-test", Level: hclog.Error, Output: os.Stderr}),
@@ -302,12 +326,39 @@ func TestAuthorityHashiCorpProcessHelper(t *testing.T) {
 }
 
 func authorityHCHandle(a *Authority, domains map[string]*authorityHCDomain, request authorityHCRequest) authorityHCResponse {
-	response := authorityHCResponse{ID: request.ID}
+	response := authorityHCResponse{ID: request.ID, Op: request.Op}
 	var err error
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	response.EntryStatus = a.Status()
+	response.EntryHashiCorp, _ = a.HashiCorpStatus()
+	if fence, ok := a.MigrationFence(); ok {
+		response.FenceBefore = &fence
+	}
+	timeout := 10 * time.Second
+	if request.Timeout > 0 {
+		timeout = request.Timeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	switch request.Op {
 	case "status":
+	case "check":
+		err = a.Check(ctx)
+	case "view":
+		err = a.ViewBarrier(ctx, func(status Status) error {
+			response.ViewCallbacks++
+			response.ViewStatus = &status
+			return nil
+		})
+	case "leader-barrier":
+		err = a.LeaderBarrier(ctx)
+	case "install-fence":
+		if request.Fence == nil {
+			err = errors.New("test migration fence required")
+		} else {
+			err = a.InstallMigrationFence(ctx, *request.Fence)
+		}
+	case "clear-fence":
+		err = a.ClearMigrationFence(ctx, request.MigrationID)
 	case "transact":
 		var result Result
 		result, err = a.Transact(ctx, request.Domain, func(context.Context, uint64) ([]byte, error) {
@@ -346,6 +397,9 @@ func authorityHCHandle(a *Authority, domains map[string]*authorityHCDomain, requ
 		err = fmt.Errorf("unknown operation %q", request.Op)
 	}
 	response.Status = a.Status()
+	if fence, ok := a.MigrationFence(); ok {
+		response.FenceAfter = &fence
+	}
 	response.RaftError = a.RaftStatus().Error
 	a.mu.RLock()
 	if runtime := a.hashicorp; runtime != nil {
@@ -375,6 +429,7 @@ func authorityHCHandle(a *Authority, domains map[string]*authorityHCDomain, requ
 		response.NotLeader = errors.Is(err, ErrNotLeader)
 		response.NotReady = errors.Is(err, ErrNotReady)
 		response.Indeterminate = errors.Is(err, ErrIndeterminate)
+		response.DeadlineExceeded = errors.Is(err, context.DeadlineExceeded)
 	}
 	return response
 }

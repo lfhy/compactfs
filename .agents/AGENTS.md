@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp读准入交接绑定parent43d25de、1412输入6c7c7983…、完整QA/真实普通及actual-race Meta/Auth与两负控；保留首个baseline和overlay编译错误，不能把engine-only Barrier晚commit说成无WAL副作用。weighted20.5397倍差距仍OPEN。 见[实现与真实验证](../docs/hashicorp-read-admission-20261128.md)。
+
 2026-11-28 交接新增8cd3639正式3×(1k/10k)，保留12raw/6summary和18检查原件、固定source/ELF及sidecar采样限制；10k写差距20.5397倍仍OPEN，不将证据完整性PASS说成性能已修复。 见[正式对比记录](../docs/old-singlewriter-qualification-8cd3639.md)。
 
 2026-11-28 交接区分已采纳fresh Gate cohort与未采纳旧Acquire collector：前者三对c8+10.3548865741%/c1−0.2645906961%、772/1653项通过、实际race产品netns通过；保留真实负控和fixture失败，不追授正式/物理资格。 见[实现与实测](../docs/meta-files-gate-cohort-screen-20261128.md)。

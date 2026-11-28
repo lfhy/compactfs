@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp View/内部LeaderBarrier/migration fence quorum helper各保留真实新LogBarrier，只省其前重复VerifyLeader。无新公共分布式接口/协议或格式；migration clear仍直接Node以支持fenced状态，多数派丢失早期窗口与正常/实际race服务已实测。 见[实现与真实验证](../../docs/hashicorp-read-admission-20261128.md)。
+
 2026-11-28 weighted Meta给同代default/child Files共享sealed-cohort Gate，每批仍真正ViewBarrier+generation check，后到者不能复用旧proof。Lease Acquire仍scalar，8986159显式内核保留，旧collector未恢复；无新RPC或格式，root拥有worker Close。 见[实现与实测](../../docs/meta-files-gate-cohort-screen-20261128.md)。
 
 2026-11-28 Files collector候选真实三Meta/RF3合批少2,994 Authority Tx，但c8中位4.9902600961%未达原5%而撤回；生产Files仍scalar，8986159显式range内核保留。无新生产接口/格式。 见[筛选记录](../../docs/files-acquire-range-screen-20261128.md)。

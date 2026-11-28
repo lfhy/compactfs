@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp Check/View、内部LeaderBarrier和migration fence helper采用保留的新durable LogBarrier同时提供多数派与FIFO完成，只省重复VerifyLeader；原Authority gate/apply锁管理本机所有权，不代替共识。write/activation/snapshot Verify不改，migration clear不经fenced View，无新API/格式。 见[实现与真实验证](../docs/hashicorp-read-admission-20261128.md)。
+
 2026-11-28 8cd3639正式对比继续三等权weighted Meta（priority100/80/60）/三RF3 Local Data/独立Auth与Gateway/单SDK，对照pre-distributed f761ef6 native Afero单进程；18检查PASS并不等价于相同架构或确认成本，10k写current/legacy仅0.04868628。无新分布式接口/格式。 见[正式对比记录](../docs/old-singlewriter-qualification-8cd3639.md)。
 
 2026-11-28 weighted Meta每代显式拥有metaFileGate，只给Files default/child共享：bounded queue→seal成员→原generation.Gate/ViewBarrier→各caller结果。晚到者下一轮，无proof缓存/TTL；health保留独立Gate，Lease/native/签票/Engine.Sync不改。Close先cancel/seal/join再释放Files/runtime，失败留owner阻止新代；统计只在全部join后打印。 见[实现与实测](../docs/meta-files-gate-cohort-screen-20261128.md)。
@@ -69,8 +71,8 @@ identity assembly](../docs/hashicorp-peer-node-id-assembly-20261128.md).
 
 2026-11-28 HashiCorp ViewBarrier reuses the final upstream status captured under
 the existing FSM apply lock to build the complete Authority view, eliminating a
-duplicate `Node.Status` read and scalar admission snapshot. The fresh
-VerifyLeader/ReadBarrier and callback-before term check, dispatch-backlog
+duplicate `Node.Status` read and scalar admission snapshot. The new
+quorum-committed ReadBarrier and callback-before term check, dispatch-backlog
 handling, native Apply and Sync boundaries remain intact. See [view status
 hotpath](../docs/hashicorp-view-status-lock-20261128.md).
 

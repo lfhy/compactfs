@@ -1,3 +1,5 @@
+2026-11-28 下一步继续weighted真实写路径优化。只读新线索为command_codec.go合法raw Entry仍完整Token扫描再typed Decode；weighted生产写入继续encodeLegacyCommand，因此可独立实现“仅合法flat Entry成功的单遍typed快路径，异常/envelope回旧严格decoder”，配兼容差分/重复字段/EOF负控及完整QA，收益必须新声明matched A/B验证，不预承诺5%或解决20.5397倍。不得恢复旧near-5/Acquire/native-first候选、跳Sync或修改既有原证据。Hashi本步没有端到端资格。 见[实现与真实验证](../../docs/hashicorp-read-admission-20261128.md)。
+
 2026-11-28 8cd3639正式3×(1k/10k)已通过证据链，下一步独立实现Hashi读准入只去掉紧邻真正ReadBarrier前的冗余VerifyLeader：保留新durable LogBarrier/多数派/真实FSM future及View末尾term/Active/apply锁；补still-Active多数派隔离读、已释放gate的FIFO/取消/Close、migration install/clear失败不改fence。写入/activation/snapshot Verify不动。weighted单写者20.5397倍差距、真正多command/native串行优化及Hashi WAL/native迁移仍需继续。 见[正式对比记录](../../docs/old-singlewriter-qualification-8cd3639.md)。
 
 2026-11-28 下一步先绑定本次提交的正式old/current 3×(1k/10k)复验，保持声明矩阵/verifier/provenance，继续定位单Writer实际成本。新fresh Gate cohort仅c8同宿主诊断收益，c1仍−0.2645906961%；当前Data独立inode无可直接合并Sync，目录generation/inventory batch已存在，若新增pack必须独立版本/迁移/兼容与ACK持久边界。不得恢复旧near-5候选或调门槛凑PASS。 见[实现与实测](../../docs/meta-files-gate-cohort-screen-20261128.md)。

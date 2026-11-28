@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp hashicorpView/hashicorpLeaderBarrier/migrationFenceQuorumBarrier只移除紧邻新ReadBarrier前的VerifyLeader；真实新quorum日志/FSM future保持，View末尾同term/Active/apply锁保持。取消后的空Barrier可能晚提交，错误时序不承诺相同；normal/race重复、still-Active netns、两个移除Barrier负控及全QA/实际Meta/Auth产品通过。 见[实现与真实验证](../../../docs/hashicorp-read-admission-20261128.md)。
+
 2026-11-28 `RegisterWALOnlyBatch`/`TransactWALOnlyBatch` 和 weighted range Apply 只对显式注册同域 fresh stable prefix 合并同步 journal Tx；至多64条/8MiB encoded 原命令，cut/activation/term及原 quorum/Apply 保持。StageBatch 一次 Publish/Discard，失败保留原 decided pending range；坏后缀先完成合法 prefix，旧/abort/native 仍 scalar。没有新 Entry/WAL/wire/卷格式，不能将显式接口称 Files 自动合批或整体提速。见[实现与边界](../../../docs/authority-wal-range-apply-20261128.md)。
 
 2026-11-28 `AdminMigrationHandlerWithQuiesce` 在已存在同一 durable `MigrationFence` 时允许 evidence crash-resume：仍在 caller quiesce barrier 内调用 idempotent `InstallMigrationFence`，StableCut 使用既有 fence.Source，AuthorityStatus 仅作当前 inactive 诊断；不同 fence 返回 `ErrMigrationFenced`。首次 fence 的稳定 cut/quorum/watermark 约束未变，见 [`../../docs/authority-fence-evidence-retry-20261128.md`](../../docs/authority-fence-evidence-retry-20261128.md)。
@@ -260,8 +262,8 @@ Authority。见[FSM 适配](../../../docs/authority-fsm-20261124.md)。
 `utils/hashicorpraft`，要求静态成员、group/generation 与 mutual-TLS
 `SecureTransport`；没有第二套状态机。`Transact` 用一次 `VerifyLeader` quorum
 heartbeat 核对 term，再用 `ProposeInTerm` 提交 canonical Entry；Authority gate 与已
-激活的完整 applied prefix 保证不需额外本地 `ReadBarrier`。`Check`/`ViewBarrier` 仍执行
-`VerifyLeader` + `ReadBarrier` 后再核对同一 term；follower、term 改变、leadership lost 与入队/apply 超时分别映射为
+激活的完整 applied prefix 保证不需额外本地 `ReadBarrier`。`Check`/`ViewBarrier` 执行
+新的 quorum-committed `ReadBarrier` 后再核对同一 term；2026-11-28 移除紧邻它之前的重复 `VerifyLeader`，见[读准入边界](../../../docs/hashicorp-read-admission-20261128.md)。follower、term 改变、leadership lost 与入队/apply 超时分别映射为
 `ErrNotLeader`/`ErrIndeterminate`，FSM/Restore 失败 poison 本进程并停止写。
 leader term 的 activation callback 只在新 quorum barrier 和完整 applied prefix
 校验后执行。运行中 InstallSnapshot 拒绝旧索引、application cut 回退和同 application

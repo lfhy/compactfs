@@ -746,9 +746,8 @@ func (a *Authority) hashicorpView(ctx context.Context, fn func(Status) error) er
 	term := v.Term
 	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 	defer stop()
-	if err = r.node.VerifyLeader(call); err != nil {
-		return mapHashicorpLeadershipError(err)
-	}
+	// ReadBarrier commits a new Raft log entry through the quorum and waits for
+	// the preceding FSM work. It supplies both checks needed by this view.
 	if err = r.node.ReadBarrier(call); err != nil {
 		return mapHashicorpLeadershipError(err)
 	}
@@ -782,9 +781,7 @@ func (a *Authority) hashicorpLeaderBarrier(ctx context.Context) error {
 	}
 	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 	defer stop()
-	if err = r.node.VerifyLeader(call); err != nil {
-		return mapHashicorpLeadershipError(err)
-	}
+	// The new, quorum-committed barrier also waits for earlier FSM work.
 	return mapHashicorpLeadershipError(r.node.ReadBarrier(call))
 }
 

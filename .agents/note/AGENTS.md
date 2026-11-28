@@ -1,3 +1,5 @@
+2026-11-28 本步交接必须区分候选normal-v2与编译前baseline-v1、firstinstall与clear、正常activation额外Barrier与被测读、真实closed-resource错误与fdatasync故障。1412输入完整门禁、actual-race产品和两机制负控分别留证；没有A/B吞吐资格或weighted差距修复。 见[实现与真实验证](../../docs/hashicorp-read-admission-20261128.md)。
+
 2026-11-28 8cd3639正式对比交接必须区分12rawround、6current summary和18顶层检查；当前输入1411/4a98078a…不变，sidecar非额外独立rawstat、RF3内容全hash本批未运行，verifier旧18raw文案已记录待修。 见[正式对比记录](../../docs/old-singlewriter-qualification-8cd3639.md)。
 
 2026-11-28 fresh Gate cohort交接必须保留seal-before-new-round证据、迟到RPC拒绝和去join负控、Close超时owner重试、1411输入SHA/ELF、3对原ns与同机scope；不能把本地attempt计数称全部Raft消息减少，Authority Tx未减少。 见[实现与实测](../../docs/meta-files-gate-cohort-screen-20261128.md)。

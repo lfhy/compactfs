@@ -1,3 +1,5 @@
+2026-11-28 地图更新HashiCorp读流程：新quorum-committed LogBarrier→真实FSM future→View末尾term/Active，而非Verify+Barrier双验证。write/activation/snapshot Verify保留，migration clear直接Node；没有新API/格式/默认切换或weighted性能结论。 见[实现与真实验证](../docs/hashicorp-read-admission-20261128.md)。
+
 2026-11-28 地图增加8cd3639正式3×(1k/10k)证据，保留现生产Go源码及1411输入4a98078a…；10k写仍20.5397倍差距，证据PASS不画成性能目标闭合，无新API/格式/引擎切换。 见[正式对比记录](../docs/old-singlewriter-qualification-8cd3639.md)。
 
 2026-11-28 地图新增weighted Files sealed-cohort准入，仅预封闭成员共享下一次真实ViewBarrier，无TTL/cache或新分布式格式。root保存失败join的worker owner，health保留独立Gate；实际c8诊断通过，原Authority/native写路径不变。 见[实现与实测](../docs/meta-files-gate-cohort-screen-20261128.md)。

@@ -277,9 +277,8 @@ func (a *Authority) migrationFenceQuorumBarrier(ctx context.Context) error {
 		}
 		call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 		defer stop()
-		if err := r.node.VerifyLeader(call); err != nil {
-			return mapHashicorpLeadershipError(err)
-		}
+		// Keep the node-level barrier: clearing a durable fence must work while
+		// Authority views are fenced, and the new log entry still needs quorum.
 		if err := r.node.ReadBarrier(call); err != nil {
 			return mapHashicorpLeadershipError(err)
 		}

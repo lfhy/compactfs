@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp 三条读准入仅移除实际 ReadBarrier 前的重复 VerifyLeader；新的 durable LogBarrier、多数派、FSM future 和 View 同 term/Active 复核保持。完整normal/race/full/vet/pure build、真实 Meta/Auth netns 与两负控已过；没有 weighted 提速或端到端 A/B 结论，20.5397倍单Writer差距仍OPEN。 见[实现与真实验证](docs/hashicorp-read-admission-20261128.md)。
+
 2026-11-28 clean detached8cd3639的正式old/current声明矩阵3×(1k/10k)完成，原独立verifier18检查PASS、12rawround+6current summary，wall2192.968275s。10k write107.676 vs2211.629289 ops/s（current/legacy0.04868628，仍慢20.5397倍），random_read391.996 vs71188.052931；PASS仅指证据/正确性矩阵，不是性能目标达成。 保留backend Sync、quorum、RF3和完整错误口径；本步仅记录证据/纠正文档拓扑，无新Go接口或格式，历史不同时间结果不作为受控提速。 见[正式对比记录](docs/old-singlewriter-qualification-8cd3639.md)。
 
 2026-11-28 weighted Meta Files新增sealed-cohort fresh Gate：仅调用新ViewBarrier前已入队成员共享，后来者必须下一轮，无TTL/证明缓存。3对c8中位+10.3548865741%、c1−0.2645906961%，12k写/全读零失败；全QA与实际race产品netns通过。正式当前资格/历史单Writer差距仍OPEN。 见[实现与实测](docs/meta-files-gate-cohort-screen-20261128.md)。

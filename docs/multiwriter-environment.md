@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp读准入候选parent43d25de+1412输入6c7c7983…，Go1.26/GOMAX4、normal CGO0/race CGO1/GOWORKoff，disk4独占netns/veth；实际normal/race Meta main ELF和Auth服务helper分别实测。所有数据/TMPDIR在disk4，无/data1或服务操作；只限同宿主，不是跨机/掉电或性能资格。 见[实现与真实验证](hashicorp-read-admission-20261128.md)。
+
 2026-11-28 8cd3639正式3×(1k/10k)位于disk4 cpfs-oldcmp-8cd3639-5kyysuxo：standalone clean detached current/legacy、三等权Meta(priority100/80/60)/三RF3Data/Auth/Gateway、raw4KiB/append1KiB/1MiBchunk/backend Sync、GOMAX2/GOGC200、共享主机/缓存不drop。18检查PASS不授跨机/掉电/1M资格。 见[正式对比记录](old-singlewriter-qualification-8cd3639.md)。
 
 2026-11-28 fresh Gate cohort固定clean603b0da vs dirty1411输入ELF、共同SDK/producer；disk4同宿主3等权Meta/3RF3 Data/Auth/Gateway、4KiB/raw/1MiB chunk/backend Sync、c1/c8、GOMAX2/GOGC200、未drop缓存。3对c8中位+10.3548865741%，120owned空；随后纯Go与真实race产品netns均过，14owned及后续names/link集合清理验证（即时after仍有2owned veth，原快照保留），无/data1或新物理资格。 见[实现与实测](meta-files-gate-cohort-screen-20261128.md)。

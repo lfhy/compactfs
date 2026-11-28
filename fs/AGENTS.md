@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp read admission 去掉真实 Barrier 前的重复验证，FUSE/Afero/NBD 经原 core/files/replica 可达，无新 option/CLI/TOML/格式。quorum/FSM/native Sync/RF3及借用资源的 Close join保持；完整QA与实际race产品netns通过，但默认weighted差距未修复。 见[实现与真实验证](../docs/hashicorp-read-admission-20261128.md)。
+
 2026-11-28 weighted Meta组装层只合并Files并发准入的fresh ViewBarrier；FUSE/Afero/NBD仍共用原core/files路径，Lease Acquire/Sync/存储选项及格式未变。c8诊断中位+10.3548865741%、c1−0.2645906961%；旧Acquire collector仍撤回。 见[实现与实测](../docs/meta-files-gate-cohort-screen-20261128.md)。
 
 2026-11-28 Files并发Acquire collector候选已撤回，三种export仍共用原core/files scalar路径；显式Authority/Writerlease range kernel保留。真实事务减少与吞吐门槛分开，不增加storage option/协议或持久保证。 见[筛选记录](../docs/files-acquire-range-screen-20261128.md)。
