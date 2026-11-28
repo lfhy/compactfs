@@ -40,3 +40,4 @@ CGO_ENABLED=0 GOWORK=off go vet ./utils/hashicorpraft ./utils/raftstore
 把另一份 identity 带入 decode；非 Linux 保留 `Lstat` fallback 并复核打开后的文件。
 这是本地 identity 证据绑定，不扩大为跨主机、掉电或生产切换证明。
 2026-11-27 `ValidateOptions` 是无副作用的 HashiCorp adapter 预检：`Open` 在 `EnsureIdentity` 前调用，检查 ResolveTCPAddr、static member/TLS、identity digest、snapshot 上限和 upstream raft config；不监听、不写 identity marker。启动语义和明文开发 transport 保持。
+2026-11-28 `PrepareFreshStaticSnapshot` adds a staging-only adapter primitive: `EnsureIdentity` + upstream `BootstrapCluster` term/config index 1 + validating `FileSnapshotStore` opaque image, leaving the bootstrap marker `initializing` until real `Node.Start` restores and completes it. It never accepts source term/index or weighted WAL, and does not authorize Authority migration, quorum-semantic conversion, fencing, multi-member publication or rollback. See [`../../docs/hashicorp-fresh-snapshot-import-20261128.md`](../../docs/hashicorp-fresh-snapshot-import-20261128.md).
