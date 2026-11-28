@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp Bootstrap 改等真实 ReadBarrier/FSM future并在等待后复核ctx/poison，普通写仍VerifyLeader，原term/quorum/native Sync/格式保持。旧四失败叶由离线WAL两条不同seq1证实；五case×20 normal/race各100叶PASS、三overlay负控真实FAIL，完整17QA/四实际ELF/八normal-race网络门禁通过。1415输入110d4d38…冻结，无文件吞吐A/B，不修已有poison WAL，20.5397倍写差距与迁移/在线重建/跨机掉电继续OPEN。 Bootstrap顺序为actual Barrier→ctx/poison→fresh状态/完整prefix→历史no-op或prepare/propose；upstream AppliedIndex仅dispatch，不作完成证明。 见[实现与证据](../docs/authority-hashicorp-bootstrap-prefix-20261128.md)。
+
 2026-11-28 weighted Bootstrap fresh-zero：capture journal cut→单份engine Status/decorate→原role/Ready→重验七项cut→Authority及engine完整/selfLeader→prepare→原term-bound quorum提案/Apply/native Sync。Active前activation seed保持；captured Last>0走原no-op，不能当fresh read证明。不跨quorum等候持apply锁，完整17QA及八项真实normal/race网络门禁通过。 见[报告](../docs/authority-bootstrap-cut-20261128.md)。
 
 2026-11-28 HashiCorp read：gate/fence/runtime→新LogBarrier经真实多数派commit与FSM future→View在raftApplyMu内同leader/term/Active→callback。内部LeaderBarrier只提供quorum/FSM；fence clear直接Node。取消可留下晚commit的空日志，不增加application seq；完整QA/实际race产品已验证。 见[实现与真实验证](../docs/hashicorp-read-admission-20261128.md)。

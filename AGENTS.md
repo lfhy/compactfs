@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp Bootstrap 改等真实 ReadBarrier/FSM future并在等待后复核ctx/poison，普通写仍VerifyLeader，原term/quorum/native Sync/格式保持。旧四失败叶由离线WAL两条不同seq1证实；五case×20 normal/race各100叶PASS、三overlay负控真实FAIL，完整17QA/四实际ELF/八normal-race网络门禁通过。1415输入110d4d38…冻结，无文件吞吐A/B，不修已有poison WAL，20.5397倍写差距与迁移/在线重建/跨机掉电继续OPEN。 见[实现与证据](docs/authority-hashicorp-bootstrap-prefix-20261128.md)。
+
 2026-11-28 weighted Bootstrap fresh-zero准入已修复：prepare前重验七项journal cut，并拒绝真实Raft committed Apply gap/未提交tail，保留activation内Active=false seed与已有历史no-op。旧源码三真实反例、四case×20 normal/race各80PASS及三机制弱化负控已过；完整17QA/八项真实网络门禁通过，18项/47引用独立审计完成，资源仅按later单cut陈述。无新API/格式/吞吐资格，20.5397倍差距仍OPEN。 见[实现与证据](docs/authority-bootstrap-cut-20261128.md)。
 
 2026-11-28 weighted flat Entry decoder筛选NOT_ADOPTED：raw CPU micro虽+71.691988%/+87.955108%，真实三对c1中位−0.2922779556%且仅1/3正，未达原≥5%及2正；生产回b1887d4，五兼容测试+Fuzz保留，候选15QA/恢复6QA及独立审计分开绑定。原格式/Sync/quorum/RF3不变，20.5397倍写差距仍OPEN。 见[未采纳记录](docs/weighted-entry-decode-screen-20261128.md)。

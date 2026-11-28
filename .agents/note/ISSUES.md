@@ -1,3 +1,5 @@
+2026-11-28 OPEN：20.5397倍写差距未解决。HashiCorp Bootstrap 改等真实 ReadBarrier/FSM future并在等待后复核ctx/poison，普通写仍VerifyLeader，原term/quorum/native Sync/格式保持。旧四失败叶由离线WAL两条不同seq1证实；五case×20 normal/race各100叶PASS、三overlay负控真实FAIL，完整17QA/四实际ELF/八normal-race网络门禁通过。1415输入110d4d38…冻结，无文件吞吐A/B，不修已有poison WAL，20.5397倍写差距与迁移/在线重建/跨机掉电继续OPEN。 见[实现与证据](../../docs/authority-hashicorp-bootstrap-prefix-20261128.md)。
+
 2026-11-28 weighted Bootstrap fresh-zero三个静态风险已在unfixed parent真实复现并实现准入修复；focused normal/race及三机制负控完成，完整17QA/八项真实网络门禁通过，18项/47引用审计已完成（原after多6veth，后来先余1再恢复7baseline，只限不同cut）。此修复不修已有poison WAL，Last>0 no-op不是同步读证明；20.5397倍写差距、weighted串行同步成本、Hashi转换/operator fence、在线RAID/EC重建写、current1M/跨物理机/掉电仍OPEN。 见[记录](../../docs/authority-bootstrap-cut-20261128.md)。
 
 2026-11-28 OPEN：weighted flat Entry单遍decoder通过兼容/QA/micro但真实c1中位−0.2922779556%/1正未过原门槛，已撤回生产并保留5tests+Fuzz；20.5397倍单Writer差距、串行同步事务成本未闭合。Bootstrap admission仅静态三case风险待真实复现，不称已确认运行故障；Hashi转换/operator fence、在线RAID/EC重建写、current-HEAD 1M、跨物理机/掉电仍OPEN。 见[记录](../../docs/weighted-entry-decode-screen-20261128.md)。

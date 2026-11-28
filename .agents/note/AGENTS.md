@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp Bootstrap 改等真实 ReadBarrier/FSM future并在等待后复核ctx/poison，普通写仍VerifyLeader，原term/quorum/native Sync/格式保持。旧四失败叶由离线WAL两条不同seq1证实；五case×20 normal/race各100叶PASS、三overlay负控真实FAIL，完整17QA/四实际ELF/八normal-race网络门禁通过。1415输入110d4d38…冻结，无文件吞吐A/B，不修已有poison WAL，20.5397倍写差距与迁移/在线重建/跨机掉电继续OPEN。 见[实现与证据](../../docs/authority-hashicorp-bootstrap-prefix-20261128.md)。
+
 2026-11-28 weighted Bootstrap交接须区分三旧源码实际追加失败、activation-before-Active正控、修复normal/race各80PASS、三个overlay机制FAIL与已完成17QA/四实际ELF/八项网络门禁；18项/47引用独立审计完成，资源仅按later单cut陈述。offline Open仅证明Last/Commit，Applied在Start前为0；old-v1缺Apply配置/首JSONchunk解析错误原件保留。无新吞吐/格式或poison WAL恢复保证。 见[报告](../../docs/authority-bootstrap-cut-20261128.md)。
 
 2026-11-28 decoder筛选交接区分micro PASS与真实c1 FAIL/NOT_ADOPTED、候选1413 f0db…与生产恢复且保留测试1413 7f605838…、15候选与6恢复QA。保留fuzzv1非全disk4/v2非coverage/v3真插桩、负控解析首FAIL及network不同cut；2499/4279审计不追授RF3全payload独立重算或物理资格。 见[报告](../../docs/weighted-entry-decode-screen-20261128.md)。

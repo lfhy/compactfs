@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp Bootstrap 改等真实 ReadBarrier/FSM future并在等待后复核ctx/poison，普通写仍VerifyLeader，原term/quorum/native Sync/格式保持。旧四失败叶由离线WAL两条不同seq1证实；五case×20 normal/race各100叶PASS、三overlay负控真实FAIL，完整17QA/四实际ELF/八normal-race网络门禁通过。1415输入110d4d38…冻结，无文件吞吐A/B，不修已有poison WAL，20.5397倍写差距与迁移/在线重建/跨机掉电继续OPEN。 见[实现与证据](../../../docs/authority-hashicorp-bootstrap-prefix-20261128.md)。
+
 2026-11-28 weighted Bootstrap fresh-zero正确性门禁已实现：weightedTransactWithPostCommitProof复用单份engine Status做decorate与tail检查；所有进入prepare分支重验七项Authority cut，普通Activation/activeTerm原样，fresh Bootstrap另需Authority完整、v.Last=Commit=Applied且selfLeader。已有历史Last>0 no-op保留，不是读证明；真实quorum/Sync/Apply不变。三旧反例/三弱化负控与4case×20 normal/race各80PASS；完整17QA/四实际ELF及八项normal/race网络门禁通过，不修已有poison WAL。 见[报告](../../../docs/authority-bootstrap-cut-20261128.md)。
 
 2026-11-28 flat raw Entry typed单遍候选NOT_ADOPTED：micro时间过关但versioned128B B/op+11.798680%/allocs+12，真实c1中位−0.2922779556%/1正不达≥5%且2正。command_codec.go逐byte回b188，command_codec_compatibility_test.go保留5Tests+Fuzz/冻结oracle；候选1413 f0db…与恢复1413 7f605838…独立QA。Bootstrap三个边界目前仅静态计划，须先真实复现，不能称已修复。 见[完整记录](../../../docs/weighted-entry-decode-screen-20261128.md)。

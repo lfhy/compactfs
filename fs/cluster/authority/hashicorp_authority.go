@@ -655,12 +655,30 @@ func (a *Authority) hashicorpTransact(ctx context.Context, domain string, prepar
 	}
 	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 	defer stop()
-	// VerifyLeader is the quorum round for write admission.  The activation
-	// fence requires a complete applied prefix, and the Authority gate
-	// serializes this call with prior proposals; waiting for a second local
-	// LogBarrier here only adds an extra Raft log entry and FSM turn.
-	if err = r.node.VerifyLeader(call); err != nil {
+	if bootstrap {
+		// A cancelled proposal can release the Authority gate while its
+		// committed FSM still runs. Bootstrap also runs before activation, so
+		// neither the gate nor Active can prove that its zero prefix is fresh.
+		// The real Barrier future joins every preceding FSM callback; upstream
+		// AppliedIndex only records dispatch and is insufficient here.
+		err = r.node.ReadBarrier(call)
+	} else {
+		// Ordinary writes require the completed activation fence below and
+		// retain their fresh quorum verification without an extra log entry.
+		err = r.node.VerifyLeader(call)
+	}
+	if err != nil {
 		return Result{}, mapHashicorpLeadershipError(err)
+	}
+	if bootstrap {
+		if err := call.Err(); err != nil {
+			return Result{}, err
+		}
+		// A Barrier succeeding does not propagate an earlier FSM error. That
+		// callback may have poisoned the runtime after our entry-time check.
+		if err := r.poisoned(); err != nil {
+			return Result{}, fmt.Errorf("%w: %w", ErrNotReady, err)
+		}
 	}
 	now := r.node.Status()
 	if now.State != "Leader" || now.Term == 0 || !now.Ready {

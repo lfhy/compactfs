@@ -1,3 +1,5 @@
+2026-11-28 HashiCorp Bootstrap 改等真实 ReadBarrier/FSM future并在等待后复核ctx/poison，普通写仍VerifyLeader，原term/quorum/native Sync/格式保持。旧四失败叶由离线WAL两条不同seq1证实；五case×20 normal/race各100叶PASS、三overlay负控真实FAIL，完整17QA/四实际ELF/八normal-race网络门禁通过。1415输入110d4d38…冻结，无文件吞吐A/B，不修已有poison WAL，20.5397倍写差距与迁移/在线重建/跨机掉电继续OPEN。 下一步先实现/验证scalar Acquire只读规划免clone，再按原预声明三对c1/c8门槛筛选；未过即撤回候选，不用micro或近阈值凑PASS。 见[实现与证据](../../docs/authority-hashicorp-bootstrap-prefix-20261128.md)。
+
 2026-11-28 weighted Bootstrap correctness本步完成：真实三反例/三机制负控、normal/race各80PASS、17QA/四实际ELF/八网络门禁和18项47引用独立审计均已绑定。下一独立优化优先真正weighted串行同步事务路径，需新实现/声明矩阵/真实实测，保留native edits+marker原子性、quorum/Sync/Apply/取消/重放恢复；不恢复已拒R/U、flat decoder或调门槛凑性能PASS。HashiCorp Bootstrap交错尚未定向覆盖，后续先独立审查/真实复现，不称已确认缺陷；20.5397倍差距继续OPEN。 见[本步记录](../../docs/authority-bootstrap-cut-20261128.md)。
 
 2026-11-28 decoder候选已按真实c1门槛撤回，不再用micro提速推导文件吞吐；优先定位weighted串行同步事务路径。下一独立正确性步先真实复现Bootstrap三个静态计划case：旧零cut在前FSM完成/重激活后恢复、标量相同但committed Apply仍在途、activation callback内正常seed；再决定guard修复，不能用Active-only或持apply锁等quorum破坏正常启动。原proposal/quorum/Sync/重放保持，R/U等拒绝候选不恢复；3case尚未实现/实测。 见[筛选与后续](../../docs/weighted-entry-decode-screen-20261128.md)。
