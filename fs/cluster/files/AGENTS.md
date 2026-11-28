@@ -1,3 +1,5 @@
+2026-11-28 begin+prepare候选已完整撤回：14新回归与全门禁PASS，三对c1中位+4.9929637955%未达原5%，c8−0.2525363755%；源码/测试保留disk4，生产仍两个RPC。见[筛选记录](../../../docs/direct-begin-prepare-screen-20261128.md)。
+
 2026-11-28 format-2 `readGrants` 复用既有 `IssueBatch`，每批最多三张独立 read-page 票、每票最多256对象；原 scalar fallback、精确 scope/版本/region顺序与失败整计划丢弃保持。Raft Meta 使用一次 fresh ViewBarrier，外部 Auth 保留独立 batch admission。无新接口/格式/选项，不影响 Sync/RF3/Lease/Fencing。见 [read-page batch](../../../docs/read-page-grant-batch-20261128.md)。
 
 2026-11-28 direct begin/append dispatch uses the core single-use snapshot proof and direct commit/window wrappers; test doubles without the optional interface retain the generic path. This removes only a duplicate pre-drain, not RF3, leases, CAS, quorum, Sync or confirmation boundaries. See [`docs/core-direct-snapshot-proof-20261128.md`](../../../docs/core-direct-snapshot-proof-20261128.md).

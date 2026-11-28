@@ -1,3 +1,5 @@
+2026-11-28 OPEN：begin+prepare同RPC候选未达原5%门槛已撤回，c1中位4.9929637955%不能round成PASS。历史10k写20.6×差距未闭合；共识freelist重复写仅是待测线索，HashiCorp转换/operator fence/跨机/掉电仍OPEN。
+
 2026-11-28 读取漏接批签已修，3对256文件同机诊断c1中位观察+23.715%，不能外推10k/1M或跨机。OPEN：旧/新10k write历史仍约20.6倍慢；两次Authority/native durable事务与额外控制往返仍需真实写A/B修复，禁止关Sync/quorum/Apply。HashiCorp转换/operator fence/物理资格仍未完成。
 
 2026-11-28 OPEN：`ValidateFreshStaticSnapshot` 只证明单个新建 HashiCorp staging 的本地字节完整性与静态身份；没有 weighted WAL→HashiCorp native 转换、source quorum 等价证明、per-member durable publish/rollback、operator fence/drain、跨物理机或掉电证据。

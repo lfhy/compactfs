@@ -1,3 +1,5 @@
+2026-11-28 下一独立步选 weighted Raft bbolt NoFreelistSync 的写放大诊断：保留NoSync=false/NoGrowSync=false、事务与quorum；先补旧默认→新→旧默认重开、碎片复用与SIGKILL边界，必须实测Sync与真实A/B。不得把源码不对称/2.3GB聚合I/O直接归因或称提速。
+
 2026-11-28 当前优先级按用户转为实际性能优化/修复。读票bounded batch已通过3对真实A/B；下一独立步审实现fixed/raw完整窗口begin+prepare同控制RPC，必须保留两阶段fresh Gate、durable Acquire、RF3/Sync/Apply/CAS与晚失败/丢ACK不重放；旧可行性审查尚无实现，不得以读取收益关闭写入差距。
 
 2026-11-28 下一步优先：将只读 fresh staging evidence 接入离线 migration manifest/executor 的显式 preflight，但保持多成员 weighted WAL/native conversion 无实现时 fail-closed；之后继续真实 netns/跨宿主可行性和 operator drain/fence 证据。

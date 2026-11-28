@@ -1,3 +1,5 @@
+2026-11-28 写架构仍使用独立direct.begin与direct.prepare。组合RPC候选虽保留双Gate/持久Lease/RF3/Sync并通过回归，三对c1中位4.9929637955%未达5%而完整撤回，未新增生产接口。见[筛选](../docs/direct-begin-prepare-screen-20261128.md)。
+
 2026-11-28 format-2 RF3 read-page issuance now shares one fresh Meta view for up to three exact read-page grants through the existing batch interface; independent Auth admission and per-token scopes remain. See [read-page grant batch](../docs/read-page-grant-batch-20261128.md).
 
 2026-11-28 HashiCorp fresh staging validation reads fixed bbolt buckets and upstream snapshot files directly, checking term/index baseline, static membership digest, CRC64 and adapter v2 envelope without constructing the mutating snapshot store. The marker remains initializing; this does not authorize serving or migration. See [`../docs/hashicorp-fresh-snapshot-validation-20261128.md`](../docs/hashicorp-fresh-snapshot-validation-20261128.md).

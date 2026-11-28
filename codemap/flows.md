@@ -1,3 +1,5 @@
+2026-11-28 begin+prepare同RPC实验已撤回，生产写流程继续begin→prepare→RF3 PUT全部join→publish_commit或Existing commit；不因14新回归/887项审计PASS授予性能采纳。见[记录](../docs/direct-begin-prepare-screen-20261128.md)。
+
 2026-11-28 当前 netns 流程在 `b9e5a74` 重新执行：weighted 三 Meta/三 RF3 与 HashiCorp 三 Authority 在 disk4 自有 netns 中验证多数派拒写、替代选主和追赶，normal/race 均通过并清理资源；仍是同宿主证据。见[门禁记录](../docs/meta-auth-hashicorp-netns-current-b9e5a74.md)。
 
 2026-11-28 `fc29951` current smoke 已按三 Meta/三 RF3 loopback 重新执行并成功清理；`write-c1/c2` 观察 99.430/121.689 ops/s，不作为跨机、掉电或正式性能资格。原 external pre-drain 与普通 Create snapshot 两条边界均保留。见[证据](../docs/core-create-durable-generation-current-smoke-20261128.md)。

@@ -1,3 +1,5 @@
+2026-11-28 [begin+prepare候选](../docs/direct-begin-prepare-screen-20261128.md)已撤回：三对c1中位+4.9929637955%未达5%，c8−0.2525363755%。生产仍direct.begin→direct.prepare；读票批签改动保留，写差距仍OPEN。
+
 2026-11-28 format-2 RF3 read-page issuance now shares one fresh Meta view for up to three exact read-page grants through the existing batch interface; independent Auth admission and per-token scopes remain. See [read-page grant batch](../docs/read-page-grant-batch-20261128.md).
 
 2026-11-28 HashiCorp fresh staging now has a read-only validator bound to the v2 identity, initializing marker, exact bootstrap configuration and identity-bound, checksummed snapshot bytes; `raftstore.OpenReadOnly` prevents validation from creating buckets or mutating `raft.db`. This is offline evidence only and leaves weighted WAL/native conversion, quorum equivalence, fencing, cross-host and power-loss open. See [`../docs/hashicorp-fresh-snapshot-validation-20261128.md`](../docs/hashicorp-fresh-snapshot-validation-20261128.md).

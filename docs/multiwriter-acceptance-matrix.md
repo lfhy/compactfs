@@ -1,3 +1,5 @@
+2026-11-28 [begin+prepare实验](direct-begin-prepare-screen-20261128.md)NOT_ADOPTED：12k写/12k完整读回零失败与887项受限审计PASS只证明诊断一致性，c1中位4.9929637955%未达原5%且完整撤回；生产无新capability，正式性能和历史写差距仍OPEN。
+
 2026-11-28 format-2读取漏接既有BatchIssuer已修，3对真实三Meta/三RF3同机A/B通过预声明筛选，c1配对吞吐中位观察+23.715%、c8+1.823%，36k完整读校验零失败。该256文件诊断不授正式旧/新、1M、跨机或掉电资格；写入约20.6倍差距仍OPEN。见 [读票批签](read-page-grant-batch-20261128.md)。
 
 2026-11-28 fresh HashiCorp staging 新增只读验收，复核 identity、initializing marker、term/index-1 bootstrap log、snapshot metadata/CRC/adapter envelope 与可选外部 payload SHA。它不启动节点、不修改 marker，完整生产切换继续 OPEN。见 [staging validation](hashicorp-fresh-snapshot-validation-20261128.md)。

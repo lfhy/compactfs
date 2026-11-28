@@ -1,3 +1,5 @@
+2026-11-28 files begin+prepare同RPC候选未达到原性能门槛并撤回；当前无新capability或接口，原Gate/Acquire/RF3/Sync保持。见[记录](../../docs/direct-begin-prepare-screen-20261128.md)。
+
 2026-11-28 files format-2 reads now use the existing BatchIssuer for at most three independently approved target/pages per fresh Meta view; exact token scopes and independent external Auth admission remain. See [read-page batch](../../docs/read-page-grant-batch-20261128.md).
 
 2026-11-28 Authority migration fence 的 quiesce handler 现在覆盖“durable fence 后 evidence 写回前崩溃”的重试：同一 canonical fence 重新取 quiesce evidence 并 idempotent 返回原 source cut，不同 fence 仍拒绝。首次 fence 的 active/stable/quorum/native watermark gate 不变；不提供跨机 fencing、WAL/native conversion 或掉电资格。见 [`../docs/authority-fence-evidence-retry-20261128.md`](../docs/authority-fence-evidence-retry-20261128.md)。

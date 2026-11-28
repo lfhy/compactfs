@@ -1,3 +1,5 @@
+2026-11-28 begin+prepare同RPC候选全门禁/14新回归/887项受限审计PASS，但三对c1中位+4.9929637955%未达原5%，c8−0.2525363755%，NOT_ADOPTED且12Go完整撤回/保留disk4。12000写+12000全读+192抽查零失败；原FAIL和baseline无VCS stamp限制均记录。生产仍c44读批签+原两个写RPC。见 docs/direct-begin-prepare-screen-20261128.md。
+
 2026-11-28 用户要求优先修实际性能：format-2 readGrants漏接既有BatchIssuer已修，每批最多3个独立target/page，单叶RF3签票由3次Meta view/Auth RPC降到1批。9fda8a7 vs preserved patch 的3对disk4真实集群A/B，c1配对吞吐中位观察+23.715%、c8+1.823%，36k完整读校验、0失败/0自有进程残留；normal/race/full/vet/pure build及独立1834/1834审核通过。只作256文件同机诊断，写入20.6倍差距仍OPEN。见 docs/read-page-grant-batch-20261128.md。
 
 2026-11-28 新增 `ValidateFreshStaticSnapshot` 与 `raftstore.OpenReadOnly`，affected normal/race、root full/vet、bin/compactfs pure-Go build 已通过。validator 只读校验 identity、initializing marker、term/index=1 配置日志、唯一 snapshot 的 metadata/CRC/envelope 和 payload SHA；测试确认 marker/state bytes 不变并拒绝错误 digest/篡改。仍不转换 weighted WAL、不证明 source quorum、operator fence、多成员发布、跨机或掉电。见 `docs/hashicorp-fresh-snapshot-validation-20261128.md`。

@@ -1,3 +1,5 @@
+2026-11-28 [begin+prepare筛选](direct-begin-prepare-screen-20261128.md)记录14新回归、全门禁和887项受限审计PASS，但c1中位4.9929637955%未达5%而NOT_ADOPTED；所有候选源码/测试及原FAIL留disk4，不能四舍五入授采纳。
+
 2026-11-28 format-2 RF3 read-page issuance now shares one fresh Meta view for up to three exact read-page grants through the existing batch interface; independent Auth admission and per-token scopes remain. See [read-page grant batch](read-page-grant-batch-20261128.md).
 
 2026-11-28 [HashiCorp fresh snapshot validation](hashicorp-fresh-snapshot-validation-20261128.md) records the read-only staging validator: identity, initializing marker, bootstrap log, snapshot metadata/CRC/envelope and payload digest are checked without writable state or Node.Start. It remains staging evidence only; weighted WAL conversion, source quorum, fencing, multi-member publication, cross-host and power-loss qualification remain open.
