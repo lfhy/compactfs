@@ -1,3 +1,5 @@
+2026-11-29 T 使用 disk4 隔离目录、CGO0/GOWORKoff/GOMAX2/GOGC200、三 weighted Meta+RF3 Data+独立 Auth/Gateway loopback；产品 ELF 与 SDK 来源单独绑定。它没有跨物理机或掉电含义。见 [阶段诊断](multiwriter-meta-phase-diagnostic-20261129.md)。
+
 2026-11-29 P screen为disk4同宿主loopback、三等权weighted Meta(priority100/80/60)/三RF3Data/Auth/Gateway，三对c1/c8各1000×4KiBraw/1MiBchunk/backendSync+64warm/fullread，GOMAX2/GOGC200、不drop cache。baseline1419/c275、private最终1422/ce1；主树未引入候选。QA原7→9→later7仅离散cut，未授跨机/掉电资格。 见[拒绝记录](raft-commit-piggyback-screen-20261129.md)。
 
 2026-11-29 D诊断位于disk4 cpfs-writepath-span-20261129.3k0cl1ts，clean dc22056产品/私有SDK不同源及ELF，Go1.26/CGO0/GOWORKoff/GOMAX2/GOGC200；同宿主loopback三等权Meta(priority100/80/60)/三RF3Data/Auth/Gateway，c1/c8各1000×4KiBraw/1MiBchunk/backendSync+64warm/全读。XFS /dev/nvme0n1、TMPDIR disk4/tv32，未drop缓存/碰data1；38k spans只按worker并集，单cut资源空不称持续证明。本步六QA已实测全部退出0，见[报告](multiwriter-writepath-phase-diagnostic-20261129.md)。

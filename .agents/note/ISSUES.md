@@ -1,3 +1,5 @@
+2026-11-29 OPEN：T 阶段诊断显示 sampled leader 的 proposal_complete 与 files.gate_wait 区间占主要部分，但区间含 RPC/调度/服务等待，不能直接归因 CPU/磁盘 syscall；20.5397 倍差距、正式性能、跨机/掉电、HashiCorp 生产切换仍 OPEN。
+
 2026-11-29 OPEN：piggyback真实机制和候选完整QA通过仍未达到c1原5%性能门槛，主树从未引入。20.5397倍差距、当前正式/百万复验、Hashi转换/operator fence、在线重建写、跨机/掉电不闭合；netns later资源单cut不作持续证明。 见[拒绝记录](../../docs/raft-commit-piggyback-screen-20261129.md)。
 
 2026-11-29 OPEN：D两例已定位RPC调用区间占主要墙时，但未拆分服务端queue/lock/Raft/Sync/网络，未修复20.5397倍差距。原v1 verifier FAIL保留且v2不重跑c1；38k全ok、RF3 checkpoint/全读、停止态reader及单cut清理不授正式/跨机/掉电资格。本步主树六QA已实测全部退出0，见[报告](../../docs/multiwriter-writepath-phase-diagnostic-20261129.md)。

@@ -1,3 +1,5 @@
+2026-11-29 新增 T Meta 阶段诊断：固定两组、10,000 测量写入/完整读回、三 Meta 输出与独立 Auth size upper 审计通过；这是定位证据，不改变正式性能/跨机/掉电验收状态。见 [报告](multiwriter-meta-phase-diagnostic-20261129.md)。
+
 2026-11-29 piggyback screen NOT_ADOPTED：固定c1三对中位4.778374048790468%/2正低于原5%，c8 guard通过；12k写/全读、候选两代17QA及独立拒绝审计不授性能资格。主树未引入候选API，20.5397倍差距与原正式/物理OPEN保持。 见[拒绝记录](raft-commit-piggyback-screen-20261129.md)。
 
 2026-11-29 [私有写路径阶段诊断](multiwriter-writepath-phase-diagnostic-20261129.md)固定两例2k写/全读、38k spans全ok和停止态链/native marker验证完成；仅指向RPC阶段，不授优化/当前HEAD性能或物理资格。原v1 verifier FAIL保留，v2仅重验c1/首次c8，67966预算内；生产不改，20.5397倍差距及原OPEN保持，本步六QA已实测全部退出0。

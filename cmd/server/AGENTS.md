@@ -1,3 +1,5 @@
+2026-11-29 T 私有 MetaServer.Run wrapper 在原 body 全部 cleanup 后才写诊断 JSON，配置/写出错误不改变原服务返回；它不进入 server 生产组装。
+
 2026-11-28 meta_file_gate为每代Files提供fresh Gate cohort：queued64+active64（至多128），无linger/cache，晚到者下一轮；独立caller取消、all-selected取消round、空间反压、Close seal/join且失败保留owner。meta_raft在FenceAll/Bind后登记owner，失败startup同retirement重试；健康Gate/Admit不改。Stats仅attempts。全QA/772审计及真实race产品netns通过，三对c8+10.3548865741%只属同宿主诊断。 见[实现与实测](../../docs/meta-files-gate-cohort-screen-20261128.md)。
 
 2026-11-28 weighted-only Files AcquireBatch组装候选未采纳：真实三对c8中位4.9902600961%未达原5%，全部接线/close stats已撤回。生产default/child仍原scalar，HashiCorp/paired与格式/Sync未改。 见[筛选记录](../../docs/files-acquire-range-screen-20261128.md)。

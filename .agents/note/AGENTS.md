@@ -1,3 +1,5 @@
+2026-11-29 交接记录新增 T Meta phase diagnostic：结果只在 disk4，所有 source/product/helper/reader/audit SHA 绑定；主树无生产插桩。
+
 2026-11-29 三件套分别记录 piggyback 固定拒绝、后续实际服务端诊断与未闭合性能/资格；不把候选17QA或独立审计当采纳，不覆盖任何旧失败。 见[拒绝记录](../../docs/raft-commit-piggyback-screen-20261129.md)。
 
 2026-11-29 D交接逐worker保存API/RPC/PUT并集与WriteAt独占；c8只列各worker min/max，不将累计作wall。原v1 FAIL、v2无c1重跑、38k全ok、停止态reader与单cut资源观察各保范围，本步六QA已实测全部退出0，见[报告](../../docs/multiwriter-writepath-phase-diagnostic-20261129.md)。

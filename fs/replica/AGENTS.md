@@ -1,3 +1,5 @@
+2026-11-29 T 私有副本在原 Engine.Sync callback 记录 native_sync（含 native lock/flush/Sync），后台 Apply 使用生命周期 ctx 未挂 caller；主树无 recorder。
+
 # replica：元数据与应用 Authority 的适配
 
 继承[存储层约定](../AGENTS.md)与[根约定](../../AGENTS.md)。

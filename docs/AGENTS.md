@@ -1,3 +1,5 @@
+2026-11-29 新增 [Meta 阶段诊断报告](multiwriter-meta-phase-diagnostic-20261129.md)：私有插桩仅记录 caller gate、Authority proposal 和 caller native Sync，v1 verifier 的 omitempty 失败与 v2 修复均留证；主树无生产插桩。
+
 2026-11-29 piggyback 拒绝报告区分固定 screen 的 terminal 0 与 success=false、两代17QA、原 fixture/setup/VCS审计失败及 pending-only 覆盖补充；1,887项独立证据检查不授采纳。主树未引入候选，原阈值/失败/20.5397倍差距保持。 见[拒绝记录](raft-commit-piggyback-screen-20261129.md)。
 
 2026-11-29 [写路径阶段诊断](multiwriter-writepath-phase-diagnostic-20261129.md)区分clean dc22056产品、私有SDK与主树4955；2k写/全读、38k spans全ok，c1最大RPC为publish_commit、c8每worker为begin。保留v1选择器FAIL及v2仅重验c1/首次c8，RF3仅checkpoint内容相关，预算67966；无生产变化/提速资格，本步六QA已实测全部退出0。

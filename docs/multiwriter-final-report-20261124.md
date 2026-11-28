@@ -1,3 +1,5 @@
+2026-11-29 补充：T 私有 Meta phase diagnostic 已完成，两组固定目录结果与 7,314 项独立审计见 [报告](multiwriter-meta-phase-diagnostic-20261129.md)；它仍是诊断证据，不授正式吞吐、跨机或掉电资格。
+
 2026-11-29 weighted scalar commit piggyback 未采纳：固定c1中位4.778374048790468%未达原5%，c8 guard及12k写/全读正确性通过。候选源码/六测试与原失败全部留私有artifact，主树仍原提交通知/读probe；两代17QA及独立审计不覆盖门槛，20.5397倍差距/正式/迁移/物理OPEN保持。 见[拒绝记录](raft-commit-piggyback-screen-20261129.md)。
 
 2026-11-29 新增[写路径阶段诊断](multiwriter-writepath-phase-diagnostic-20261129.md)：clean dc22056产品+私有SDK完成固定c1/c8两例，2k写/全读、38k spans全ok；RPC占c1 87.122%、c8各worker97.184–97.416%，下一定位begin/publish_commit服务端子阶段。主树4955生产/API/格式/确认边界不变，原v1 verifier FAIL与v2不重跑c1留证；未授提速，20.5397倍差距/正式/迁移/在线重建/跨机掉电仍OPEN，本步六QA已实测全部退出0。

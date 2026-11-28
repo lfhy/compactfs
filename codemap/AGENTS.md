@@ -1,3 +1,5 @@
+2026-11-29 Meta 写路径阶段诊断在隔离 T 副本完成，主树不新增包/API；阶段区间只作同进程 union 诊断，不能跨进程相加或称 syscall/性能资格。见 [报告](../docs/multiwriter-meta-phase-diagnostic-20261129.md)。
+
 2026-11-29 地图继续描述主树原 commit notify、ReadID LeaderCommit 与 bool wanted；私有 piggyback capability 未采纳、未进入主树。候选完整归档，两代QA与拒绝结果各保来源，不把局部机制证据写为生产提速。 见[拒绝记录](../docs/raft-commit-piggyback-screen-20261129.md)。
 
 2026-11-29 地图仅引用[私有阶段诊断](../docs/multiwriter-writepath-phase-diagnostic-20261129.md)的实际API/RPC/PUT区间，不把D/checkout插桩登记为生产API或将c8累计当wall份额。Sync/quorum/RF3及格式保持，写差距OPEN，本步六QA已实测全部退出0。
