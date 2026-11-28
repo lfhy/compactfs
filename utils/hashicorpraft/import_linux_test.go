@@ -5,8 +5,12 @@ package hashicorpraft
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +21,7 @@ func TestPrepareFreshStaticSnapshotRestoresBeforeServing(t *testing.T) {
 	dir := t.TempDir()
 	addr := testTCPAddr(t)
 	payload := []byte("CPFSAIM1-test-image")
+	digest := sha256.Sum256(payload)
 	spec := FreshSnapshotSpec{
 		Dir: dir,
 		Identity: IdentitySpec{
@@ -24,7 +29,8 @@ func TestPrepareFreshStaticSnapshotRestoresBeforeServing(t *testing.T) {
 			Incarnation: "incarnation-1", Epoch: 7, GroupID: "group-1", Generation: 1,
 			Members: []Member{{ID: "node-1", Address: addr}},
 		},
-		Payload: payload,
+		Payload:       payload,
+		PayloadSHA256: hex.EncodeToString(digest[:]),
 	}
 	result, err := PrepareFreshStaticSnapshot(spec)
 	if err != nil {
@@ -88,6 +94,34 @@ func TestPrepareFreshStaticSnapshotRestoresBeforeServing(t *testing.T) {
 	}
 	if _, err := PrepareFreshStaticSnapshot(spec); !errors.Is(err, ErrSnapshotImport) {
 		t.Fatalf("second import err=%v, want ErrSnapshotImport", err)
+	}
+}
+
+func TestPrepareFreshStaticSnapshotRejectsPayloadDigestBeforePublishing(t *testing.T) {
+	payload := []byte("CPFSAIM1-digest-image")
+	addr := testTCPAddr(t)
+	identity := IdentitySpec{
+		ClusterID: "digest-cluster", NodeID: "node-1", PeerNodeID: "raft:digest-cluster",
+		Incarnation: "incarnation-1", Epoch: 7, GroupID: "digest-group", Generation: 1,
+		Members: []Member{{ID: "node-1", Address: addr}},
+	}
+	actual := sha256.Sum256(payload)
+	for _, digest := range []string{
+		strings.Repeat("0", sha256.Size*2),
+		strings.ToUpper(hex.EncodeToString(actual[:])),
+	} {
+		dir := t.TempDir()
+		_, err := PrepareFreshStaticSnapshot(FreshSnapshotSpec{Dir: dir, Identity: identity, Payload: payload, PayloadSHA256: digest})
+		if !errors.Is(err, ErrSnapshotImport) {
+			t.Fatalf("digest %q err=%v, want ErrSnapshotImport", digest, err)
+		}
+		entries, readErr := os.ReadDir(dir)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if len(entries) != 0 {
+			t.Fatalf("digest rejection published staging files: %v", entries)
+		}
 	}
 }
 

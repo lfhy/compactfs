@@ -2,6 +2,8 @@ package hashicorpraft
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -31,9 +33,13 @@ var ErrSnapshotImport = errors.New("hashicorpraft: fresh snapshot import rejecte
 // marker). Partial native state is rejected rather than resumed; the caller
 // owns quarantine and rollback of failed staging directories.
 type FreshSnapshotSpec struct {
-	Dir              string
-	Identity         IdentitySpec
-	Payload          []byte
+	Dir      string
+	Identity IdentitySpec
+	Payload  []byte
+	// PayloadSHA256 optionally binds the opaque payload to an independently
+	// persisted artifact digest. When present it must be lowercase SHA-256;
+	// validation happens before any staging directory mutation.
+	PayloadSHA256    string
 	MaxSnapshotBytes int64
 }
 
@@ -70,6 +76,19 @@ func PrepareFreshStaticSnapshot(spec FreshSnapshotSpec) (FreshSnapshotResult, er
 	}
 	if int64(len(spec.Payload)) > spec.MaxSnapshotBytes {
 		return result, fmt.Errorf("%w: payload %d exceeds limit %d", ErrSnapshotImport, len(spec.Payload), spec.MaxSnapshotBytes)
+	}
+	if spec.PayloadSHA256 != "" {
+		if len(spec.PayloadSHA256) != sha256.Size*2 {
+			return result, fmt.Errorf("%w: payload SHA-256 must be 64 lowercase hex characters", ErrSnapshotImport)
+		}
+		decoded, err := hex.DecodeString(spec.PayloadSHA256)
+		if err != nil || hex.EncodeToString(decoded) != spec.PayloadSHA256 {
+			return result, fmt.Errorf("%w: payload SHA-256 must be 64 lowercase hex characters", ErrSnapshotImport)
+		}
+		actual := sha256.Sum256(spec.Payload)
+		if spec.PayloadSHA256 != hex.EncodeToString(actual[:]) {
+			return result, fmt.Errorf("%w: payload SHA-256 does not match payload", ErrSnapshotImport)
+		}
 	}
 	directory, err := filepath.Abs(spec.Dir)
 	if err != nil || directory == "." || directory == string(filepath.Separator) {

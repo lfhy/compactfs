@@ -1,3 +1,5 @@
+2026-11-28 工作树待提交：`FreshSnapshotSpec.PayloadSHA256` 在 `PrepareFreshStaticSnapshot` 首次写入前校验 artifact payload digest，错 SHA/uppercase/非法长度保持 staging 目录空。它只防止 artifact→staging 输入替换，不是 WAL 转换、source quorum/membership、fence 或多成员 serving 授权。见 `docs/hashicorp-fresh-snapshot-payload-digest-20261128.md`。
+
 2026-11-28 工作树待提交：MigrationRollout 构造及每次外部 exec 前统一复核 executable identity；构造后 symlink 替换为 shell 时在 phase 不推进前 fail closed。此为本机命令输入 hardening，仍非 exec-FD pin、跨机 fence、drain 或掉电证明。见 `docs/migration-rollout-executable-identity-20261128.md`。
 
 2026-11-28 工作树待提交：新增 `Authority.CaptureAuthoritySnapshotImage`，通过 ViewBarrier 的现有 quorum/leader barrier 和 FSM apply serialization 捕获 stable applied participants+journal，返回 canonical CPFSAIM1；empty/pending/不稳定 cut fail closed。只读，不带 term/index/quorum/membership/fence；迁移仍需 artifact sidecar。见 `docs/authority-snapshot-image-capture-20261128.md`。

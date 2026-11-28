@@ -1,3 +1,5 @@
+2026-11-28 FreshSnapshot staging 已可绑定可选 payload SHA（待 gate/commit），但仍只是 initializing term/index-1 primitive；WAL/native conversion、source membership/quorum proof、逐成员 phase、rollback、operator fence、跨机与掉电继续 OPEN。
+
 2026-11-28 rollout executable replacement window 已收紧（待 gate/commit），但 check-to-exec race/exec-FD pin、外部 service drain/shared-block fence、WAL/native conversion、跨机和掉电仍 OPEN。
 
 2026-11-28 Authority 现在能在 live barrier 下导出 canonical CPFSAIM1；这仍不是 source membership/quorum proof。OPEN 继续包括 HashiCorp 多成员 WAL/native conversion、逐成员 durable phase、rollback、operator drain/fence、跨机与掉电。

@@ -663,3 +663,4 @@ production cutover remain open.
 2026-11-28 The prepared Authority migration map now indexes the image-aware read-only preflight; it returns only a cut-bound CPFSAIM1 payload and does not authorize WAL/native conversion or target start.
 2026-11-28 The live Authority CPFSAIM1 capture API is indexed with the artifact/preflight records; it remains read-only and does not authorize migration or WAL creation.
 2026-11-28 The rollout map records construction-time and pre-exec executable identity checks, with the remaining check-to-exec/exec-FD limitation explicit.
+2026-11-28 The HashiCorp adapter map records pre-publication payload SHA binding for fresh staging, with WAL conversion and membership/quorum proof still open.
