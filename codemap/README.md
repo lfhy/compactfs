@@ -1,3 +1,5 @@
+2026-11-29 [CreateFile 发布夹具](../docs/core-create-publication-fixture-20261129.md)等待既有 Namespace RAM 发布边界，保留拓扑/句柄断言，生产不变；原失败、真实负控及六QA分别留存。
+
 2026-11-29 [scalar Acquire借用规划筛选](../docs/writerlease-acquire-borrow-screen-20261129.md)NOT_ADOPTED：c1未过原门槛、原最终verifier FAIL。当前生产scalar clone，330行测试保留；首轮恢复FAIL与f9后六QA独立绑定，历史差距OPEN。
 
 2026-11-29 [RPC 终端响应退休顺序](../docs/rpc-response-retirement-20261129.md)：有界队列成功入队后移交 writer，响应可见前退休旧 active；真正执行中限流、取消与 Close 保持。定向验证完成，完整17QA与独立审核已完成。

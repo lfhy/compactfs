@@ -1,3 +1,5 @@
+2026-11-29 architecture 仅澄清 core 创建测试的 commit/RAM/Handle 三个时点，生产依赖与锁序未变；证据集中在[报告](../docs/core-create-publication-fixture-20261129.md)。
+
 2026-11-29 地图记录Acquire仍scalar clone及既有range Apply可达性；借用规划候选已撤回，组件收益与12case原verifier FAIL分开。未来事务模型先独立正确验算，见[报告](../docs/writerlease-acquire-borrow-screen-20261129.md)。
 
 2026-11-29 architecture/flows 记录 RPC response queue→writer 退休→写帧的唯一所有权和有界反压；不将本机完成顺序当作共识/持久性或性能改进。见[报告](../docs/rpc-response-retirement-20261129.md)。

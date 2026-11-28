@@ -1,3 +1,5 @@
+2026-11-29 `create_topology_test.go` 的 Engine 通知早于 Namespace RAM 发布，测试先 `ViewPublished` 再执行原 Lookup，继续以 openMu 阻止首个句柄注册；topology锁/句柄存活原断言和生产代码保持。强制旧失败、正控及六QA见[报告](../../docs/core-create-publication-fixture-20261129.md)。
+
 2026-11-28 direct immutable publication now has a single-use `ExternalSnapshotForDirect` proof bound to handle generation and `ExternalVersion`; only the matching direct commit/window consumes it. Generic external publication still forces its independent pre-drain, while post-publication SyncMetadata, RF3 receipts, lease/CAS and native Sync boundaries remain. See [`docs/core-direct-snapshot-proof-20261128.md`](../../docs/core-direct-snapshot-proof-20261128.md).
 
 2026-11-28 `commitExternal` 在 immutable mapping 发布前显式失效当前 durable 标记，保留 pre-drain metadata/native Sync 及其错误；只是不推进 data generation。这样严格 Create 的初始 durable generation 仍能优化普通 ExternalSnapshot/Sync，同时外部发布不会跳过独立的健康/持久边界，History 和 post-publication dirty/retry 保持。见[pre-drain 修复](../../docs/core-external-pre-drain-after-durable-create-20261128.md)。

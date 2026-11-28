@@ -1,3 +1,5 @@
+2026-11-29 core `CreateFile` 仍持 topologyMu 读锁覆盖 Namespace create 到首个 Handle 注册。Engine.Update 完成早于 Namespace RAM 索引发布，普通 Lookup 可读旧态；拓扑测试经既有 ViewPublished join 后才观察名字，未改变生产锁序或普通读契约，见[报告](../docs/core-create-publication-fixture-20261129.md)。
+
 2026-11-29 Acquire生产保持Authority gate内复制committed lease state后规划，未采纳借用RLock候选；无新API/依赖/格式。既有ApplyBatch可在follower backlog合并连续scalar WAL-only事件，不能从最终Tx.ID反推出实际分组或归因优化，见[报告](../docs/writerlease-acquire-borrow-screen-20261129.md)。
 
 2026-11-29 RPC active 的完成所有权由私有 rpcOutbound.beforeWrite 显式移交：未入队归 handler，已入队归 writer，连接退出归原 cancel/join 生命周期。writeFrame 前退休，旧 handler 晚退出不删复用 ID；wire、鉴权、共识和持久边界保持，见[报告](../docs/rpc-response-retirement-20261129.md)。

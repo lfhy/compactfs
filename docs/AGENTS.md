@@ -1,3 +1,5 @@
+2026-11-29 [core 创建发布夹具](core-create-publication-fixture-20261129.md)区分原full失败的静态可达性与强制Engine返回前窗口实证，保留四种拓扑原断言；只改测试、六QA完成，原screen拒绝与物理/正式资格不变。
+
 2026-11-29 [Acquire借用规划拒绝报告](writerlease-acquire-borrow-screen-20261129.md)分别保留micro/候选17QA、原screen FAIL、24组拒绝观察与原acdf恢复full FAIL；f9独立RPC修复后新来源六QA另列，不追改历史或授性能资格。
 
 2026-11-29 [RPC 响应退休顺序](rpc-response-retirement-20261129.md)区分原恢复 full 失败的静态因果链与本步确定性真实 RPC 负控；定向47项/36引用独立审核完成，完整17QA与独立审核已完成，不覆盖旧性能 verifier FAIL。

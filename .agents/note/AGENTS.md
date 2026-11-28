@@ -1,3 +1,5 @@
+2026-11-29 core fixture 仅 +8/-1，730生产输入不变；交接保留原 FAIL、两类 overlay 的实际断言位置、normal/race叶计数和六QA，不扩大为产品网络/吞吐资格，见[报告](../../docs/core-create-publication-fixture-20261129.md)。
+
 2026-11-29 交接区分候选9631、首轮恢复acdf FAIL与RPCfix后fde430六QA；只读观察判REJECTED_NOT_QUALIFIED，原screen仍FAIL。当前无借用规划生产优化或新资格，见[报告](../../docs/writerlease-acquire-borrow-screen-20261129.md)。
 
 2026-11-29 交接须区分 RPC 新定向验证、本步17QA与独立审核、旧 acdf full FAIL 与 Acquire NOT_ADOPTED；不得相互覆盖或追授性能资格。见[报告](../../docs/rpc-response-retirement-20261129.md)。

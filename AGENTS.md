@@ -1,3 +1,5 @@
+2026-11-29 CreateFile 拓扑夹具改等 Namespace RAM 发布后再 Lookup，全部原断言保留；强制旧窗口失败、修复重复及隔离六QA通过，730生产输入与dc22056相同。原恢复 full FAIL 与性能 screen 拒绝原件不改，无新资格，见[报告](docs/core-create-publication-fixture-20261129.md)。
+
 2026-11-29 scalar Acquire借用规划筛选NOT_ADOPTED：原screen最终FAIL，c1三对中位−0.5002864706287635%且仅1正，生产恢复scalar clone，仅保留330行测试。原acdf恢复fullFAIL留存，独立RPC修复f9合入后1417/fde430六QA通过；无新API/格式或提速资格，20.5397倍差距仍OPEN，见[报告](docs/writerlease-acquire-borrow-screen-20261129.md)。
 
 2026-11-29 RPC 终端响应现于真正写帧前退休 active；入队反压、执行中限流、取消与 Close 所有权保持。旧 observer-only 两例真实失败、新三例 normal/race 各150 PASS及 Eventual 集成各20次通过；完整17QA与独立审核已完成，无性能或新分布式资格。见[报告](docs/rpc-response-retirement-20261129.md)。

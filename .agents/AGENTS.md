@@ -1,3 +1,5 @@
+2026-11-29 core 创建夹具交接区分原恢复 full FAIL、强制 RAM 窗口旧断言 FAIL 与独立隔离树六QA PASS；来源/ELF按实际绑定，无VCS字段不预填父hash，见[报告](../docs/core-create-publication-fixture-20261129.md)。
+
 2026-11-29 Acquire筛选NOT_ADOPTED，本步仅保留测试及18MD；原screen/首次restore full FAIL、新f9生产来源六QA分别交接，不以新QA覆盖旧失败。原门槛/矩阵/预算保持，见[报告](../docs/writerlease-acquire-borrow-screen-20261129.md)。
 
 2026-11-29 RPC 独立修复以 bf2 为父；定向证据已完成、完整17QA与独立审核已完成，原 Acquire screen/恢复 full 失败保持各自范围。交接仅引用源冻结和原件，不预写提交号，见[报告](../docs/rpc-response-retirement-20261129.md)。

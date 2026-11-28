@@ -1,3 +1,5 @@
+2026-11-29 CreateFile 原测试把 Engine commit 当作 RAM publication 的夹具窗口已修，生产未改；原恢复full FAIL留存，新隔离树六QA另绑来源。native checkpoint screen拒绝与20.5397倍差距/正式/迁移/在线重建/跨机/掉电OPEN保持，见[报告](../../docs/core-create-publication-fixture-20261129.md)。
+
 2026-11-29 Acquire借用规划未过c1门槛并撤回；原screen TxExact失败、首轮acdf恢复fullFAIL保持历史cut，f9后六QA不覆盖它们。累计逻辑预算662464（Authority physical替代793384）未超1M，不授百万级资格；20.5397倍差距/正式/迁移/在线重建/跨机/掉电仍OPEN，见[报告](../../docs/writerlease-acquire-borrow-screen-20261129.md)。
 
 2026-11-29 RPC 终端响应早于 active 退休的窗口已由确定性旧负控暴露并实现修复，定向验证通过，完整17QA与独立审核已完成。原恢复full失败的具体内部调度未直接跟踪；Acquire NOT_ADOPTED/原screen FAIL、20.5397倍差距与正式/迁移/在线重建/跨机/掉电继续OPEN，见[报告](../../docs/rpc-response-retirement-20261129.md)。

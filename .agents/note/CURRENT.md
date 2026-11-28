@@ -1,3 +1,5 @@
+2026-11-29 parent dc22056 的 core 创建夹具已独立完成最小修复和六QA：原强制 RAM 窗口 normal/race各4叶FAIL，新原场景各80叶PASS、同门控各40叶PASS；生产730输入原字节相同，1417输入0a746538…，详见[报告](../../docs/core-create-publication-fixture-20261129.md)。
+
 2026-11-29 bf2上的Acquire借用规划screen NOT_ADOPTED：原screen最终FAIL，c1中位−0.5002864706287635%/1正，24组只读拒绝观察保留TxExact1false；生产已撤回，仅330行测试。首轮acdf只3rows且fullFAIL；独立RPCfix f9提交FF后，生产==f9、1417/fde430六QA全部通过，本步测试/18MD待审阅提交，见[报告](../../docs/writerlease-acquire-borrow-screen-20261129.md)。
 
 2026-11-29 parent bf2 的独立 RPC 修复已冻结1416输入465bc754…：旧 observer-only normal/race 各2断言FAIL+1限流PASS；修复三例各150 PASS、原 Eventual 集成各20次/60 Test events PASS，47项/36引用独立审核完成。完整17QA与独立审核已完成、尚未提交合入；旧 acdf full FAIL与Acquire NOT_ADOPTED另步保留，见[报告](../../docs/rpc-response-retirement-20261129.md)。

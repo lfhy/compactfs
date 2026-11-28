@@ -1,3 +1,5 @@
+2026-11-29 core 创建夹具只补 Engine事务与Namespace RAM发布的顺序，全部原断言与730生产输入保持；强制旧FAIL、新normal/race重复及六QA分别绑定。此前screen拒绝、原恢复full FAIL及20.5397倍差距/正式/物理OPEN不改变，见[报告](core-create-publication-fixture-20261129.md)。
+
 2026-11-29 scalar Acquire借用规划筛选未采纳，主门槛失败且原screen最终FAIL；生产恢复clone，仅保留测试，无API/格式或吞吐变化。候选17QA、原acdf fullFAIL与RPCfix后六QA各保来源，历史20.5397倍差距和正式/迁移/物理资格继续OPEN，见[报告](writerlease-acquire-borrow-screen-20261129.md)。
 
 2026-11-29 RPC 完成顺序修复保留队列/执行中限流与取消所有权，旧两断言真实失败、新normal/race各150 PASS及Eventual各20次完成；完整17QA与独立审核已完成。无吞吐结论、新API/格式或跨机/掉电资格，原Acquire NOT_ADOPTED与旧FAIL不变，见[报告](rpc-response-retirement-20261129.md)。

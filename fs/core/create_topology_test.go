@@ -196,7 +196,14 @@ func TestCreateFilePublishesHandleBeforeTopologyMutation(t *testing.T) {
 				t.Fatal("create did not commit its metadata")
 			}
 
-			entry, err := fs.Lookup(ctx, 1, "created")
+			// The engine signal precedes Namespace's RAM publication. Join that
+			// publication while openMu still holds CreateFile at handle registration.
+			var entry meta.Entry
+			err := fs.namespace.ViewPublished(ctx, func() error {
+				var err error
+				entry, err = fs.Lookup(ctx, 1, "created")
+				return err
+			})
 			if err != nil {
 				t.Fatalf("committed dentry is not visible: %v", err)
 			}
