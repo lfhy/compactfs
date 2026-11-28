@@ -738,3 +738,4 @@ verifier reopens and validates those rows under the original per-stage
 JSON budget. This is tooling only: sampling does not define a distributed
 confirmation, physical-device traffic or complete worker lifetime. See
 [actual diagnostic](../docs/multiwriter-process-io-20261128.md).
+2026-11-29 Authority migration 的 `PrepareHashiCorpAuthoritySeed` 由已验证 CPFSAIM1 应用快照为每个静态成员生成独立 fresh identity/configuration/raft.db/snapshot；初始化 marker、seed inventory 和 serving inventory 分离，失败只 quarantine。它不转换 weighted WAL，也不授予 source quorum、operator fence、跨机或掉电资格，真实 Node.Start 仍负责恢复和 serving 激活。

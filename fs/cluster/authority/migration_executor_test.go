@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -97,6 +98,163 @@ func TestExecuteAuthorityMigrationKeepsSourceAndPublishesIndependentDestination(
 	}
 	if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); err != nil {
 		t.Fatalf("idempotent execution: %v", err)
+	}
+}
+
+func TestPrepareHashiCorpAuthoritySeedMaterializesEveryMemberAndIsIdempotent(t *testing.T) {
+	image := neutralSnapshotImageFixture(t)
+	authorityManifest := migrationManifestForSnapshotImage(t, image)
+	payload := encodeNeutralImageForTest(t, image)
+	imageDirectory := t.TempDir()
+	if _, err := PublishAuthoritySnapshotImageArtifact(imageDirectory, authorityManifest, payload, time.Date(2026, 11, 29, 1, 2, 3, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	members := []HashiCorpTargetMember{
+		{NodeID: "seed-a", Address: "127.0.0.1:18101", PeerNodeID: "raft:seed-a", Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch, CertificateFingerprint: strings.Repeat("a", 64)},
+		{NodeID: "seed-b", Address: "127.0.0.1:18102", PeerNodeID: "raft:seed-b", Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch, CertificateFingerprint: strings.Repeat("b", 64)},
+		{NodeID: "seed-c", Address: "127.0.0.1:18103", PeerNodeID: "raft:seed-c", Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch, CertificateFingerprint: strings.Repeat("c", 64)},
+	}
+	target, err := NewHashiCorpTargetManifest(authorityManifest, image.ClusterID, "seed-group", 4, image.SourceEpoch, members, time.Date(2026, 11, 29, 1, 2, 4, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	destinations := map[string]string{
+		"seed-a": filepath.Join(root, "a"),
+		"seed-b": filepath.Join(root, "b"),
+		"seed-c": filepath.Join(root, "c"),
+	}
+	inventoryPath := filepath.Join(root, "inventory.json")
+	spec := HashiCorpAuthoritySeedSpec{
+		Authority: authorityManifest, Target: target, ImageDir: imageDirectory,
+		Destinations: destinations, Quarantine: filepath.Join(root, "quarantine"), Inventory: inventoryPath,
+	}
+	inventory, err := PrepareHashiCorpAuthoritySeed(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inventory.Members) != len(members) {
+		t.Fatalf("inventory members=%d want=%d", len(inventory.Members), len(members))
+	}
+	if err := ValidateHashiCorpAuthoritySeedInventory(target, inventory); err != nil {
+		t.Fatalf("seed inventory validation: %v", err)
+	}
+	for _, member := range target.Members {
+		if _, err := inspectHashiCorpAuthoritySeedMember(target, member, destinations[member.NodeID]); err != nil {
+			t.Fatalf("seed member %q: %v", member.NodeID, err)
+		}
+	}
+	if _, err := os.Stat(inventoryPath); err != nil {
+		t.Fatalf("published inventory: %v", err)
+	}
+	later := inventory
+	later.CreatedAt = time.Date(2026, 11, 29, 2, 2, 3, 0, time.UTC).Format(time.RFC3339)
+	if err := PublishHashiCorpAuthoritySeedInventory(inventoryPath, target, later); err != nil {
+		t.Fatalf("idempotent inventory publication with a later observation time: %v", err)
+	}
+	markerPath := filepath.Join(destinations["seed-a"], "bootstrap-state.json")
+	markerRaw, err := os.ReadFile(markerPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	completeMarker := strings.Replace(string(markerRaw), `"state":"initializing"`, `"state":"complete"`, 1)
+	if completeMarker == string(markerRaw) {
+		t.Fatal("seed marker did not contain initializing state")
+	}
+	if err := os.WriteFile(markerPath, []byte(completeMarker), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PrepareHashiCorpAuthoritySeed(spec); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("completed seed marker was accepted: %v", err)
+	}
+	if err := os.WriteFile(markerPath, markerRaw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	retry, err := PrepareHashiCorpAuthoritySeed(spec)
+	if err != nil {
+		t.Fatalf("idempotent seed: %v", err)
+	}
+	if retry.CreatedAt != inventory.CreatedAt {
+		t.Fatalf("idempotent inventory timestamp changed: first=%q retry=%q", inventory.CreatedAt, retry.CreatedAt)
+	}
+	if len(inventory.Members) != len(retry.Members) {
+		t.Fatalf("idempotent inventory changed: first=%+v retry=%+v", inventory, retry)
+	}
+	for i := range inventory.Members {
+		if inventory.Members[i] != retry.Members[i] {
+			t.Fatalf("idempotent inventory changed: first=%+v retry=%+v", inventory, retry)
+		}
+	}
+}
+
+func TestPrepareHashiCorpAuthoritySeedQuarantinesPartialState(t *testing.T) {
+	image := neutralSnapshotImageFixture(t)
+	authorityManifest := migrationManifestForSnapshotImage(t, image)
+	payload := encodeNeutralImageForTest(t, image)
+	imageDirectory := t.TempDir()
+	if _, err := PublishAuthoritySnapshotImageArtifact(imageDirectory, authorityManifest, payload, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	members := []HashiCorpTargetMember{
+		{NodeID: "seed-a", Address: "127.0.0.1:18201", PeerNodeID: "raft:seed-a", Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch, CertificateFingerprint: strings.Repeat("a", 64)},
+		{NodeID: "seed-b", Address: "127.0.0.1:18202", PeerNodeID: "raft:seed-b", Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch, CertificateFingerprint: strings.Repeat("b", 64)},
+	}
+	target, err := NewHashiCorpTargetManifest(authorityManifest, image.ClusterID, "seed-group-fail", 5, image.SourceEpoch, members, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	destinations := map[string]string{"seed-a": filepath.Join(root, "a"), "seed-b": filepath.Join(root, "b")}
+	stageB := destinations["seed-b"] + ".compactfs-hashicorp-seed-" + target.MigrationID + "-" + hashicorpStateNodeSuffix("seed-b")
+	if err := os.MkdirAll(stageB, 0700); err != nil {
+		t.Fatal(err)
+	}
+	quarantine := filepath.Join(root, "quarantine")
+	if _, err := PrepareHashiCorpAuthoritySeed(HashiCorpAuthoritySeedSpec{
+		Authority: authorityManifest, Target: target, ImageDir: imageDirectory,
+		Destinations: destinations, Quarantine: quarantine,
+	}); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("staging collision err=%v", err)
+	}
+	if _, err := os.Stat(destinations["seed-a"]); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("partial destination survived: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(quarantine, hashicorpStateNodeSuffix("seed-a"))); err != nil {
+		t.Fatalf("partial state was not quarantined: %v", err)
+	}
+	if _, err := os.Stat(stageB); err != nil {
+		t.Fatalf("pre-existing staging sentinel was removed: %v", err)
+	}
+}
+
+func TestPublishHashiCorpDirectoryNoReplacePreservesExistingDestination(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("atomic directory no-replace publication is Linux-only")
+	}
+	root := t.TempDir()
+	stage := filepath.Join(root, "stage")
+	destination := filepath.Join(root, "destination")
+	if err := os.MkdirAll(filepath.Join(stage, "snapshots"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stage, "marker"), []byte("staged"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(destination, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(destination, "sentinel"), []byte("serving"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishHashiCorpDirectoryNoReplace(stage, destination); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("existing destination publish err=%v, want os.ErrExist", err)
+	}
+	if _, err := os.Stat(filepath.Join(stage, "marker")); err != nil {
+		t.Fatalf("staged directory was consumed: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(destination, "sentinel"))
+	if err != nil || string(got) != "serving" {
+		t.Fatalf("existing destination changed: bytes=%q err=%v", got, err)
 	}
 }
 

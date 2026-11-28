@@ -1,3 +1,5 @@
+2026-11-29 新增 [HashiCorp fresh seed 记录](authority-hashicorp-fresh-seed-20261129.md)：离线为每个静态成员生成 fresh state，初始化 marker、quarantine 和 seed inventory 边界明确；不把 CPFSAIM1 快照伪称 weighted WAL 转换或跨机/掉电资格。
+
 2026-11-29 新增 [Meta 阶段诊断报告](multiwriter-meta-phase-diagnostic-20261129.md)：私有插桩仅记录 caller gate、Authority proposal 和 caller native Sync，v1 verifier 的 omitempty 失败与 v2 修复均留证；主树无生产插桩。
 
 2026-11-29 piggyback 拒绝报告区分固定 screen 的 terminal 0 与 success=false、两代17QA、原 fixture/setup/VCS审计失败及 pending-only 覆盖补充；1,887项独立证据检查不授采纳。主树未引入候选，原阈值/失败/20.5397倍差距保持。 见[拒绝记录](raft-commit-piggyback-screen-20261129.md)。

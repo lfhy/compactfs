@@ -1,0 +1,460 @@
+package authority
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/lfhy/compactfs/utils"
+	"github.com/lfhy/compactfs/utils/hashicorpraft"
+)
+
+// HashiCorpAuthoritySeedSpec describes an offline, fresh static-group seed.
+// The Authority snapshot image must already have been validated against the
+// source migration cut. Each destination is a new member state directory;
+// source Authority bytes and the image artifact are never modified.
+//
+// This primitive creates fresh HashiCorp configuration/WAL/snapshot state for
+// every target member. It deliberately does not convert weighted Raft entries
+// into a HashiCorp log: the CPFSAIM1 image is the application baseline and the
+// target Raft group starts at its own index/term one. A caller must still run
+// the normal Authority open/start and operator fence checks before serving.
+type HashiCorpAuthoritySeedSpec struct {
+	Authority    AuthorityMigrationManifest
+	Target       HashiCorpTargetManifest
+	ImageDir     string
+	Destinations map[string]string
+	Quarantine   string
+	Inventory    string
+}
+
+// HashiCorpAuthoritySeedInventory records the durable files produced by a
+// fresh seed. Its bootstrap markers are intentionally "initializing" until a
+// real Node.Start restores the snapshot and publishes the completed marker,
+// so it is distinct from HashiCorpTargetStateInventory.
+type HashiCorpAuthoritySeedInventory struct {
+	Format        string                       `json:"format"`
+	FormatVersion uint32                       `json:"format_version"`
+	MigrationID   string                       `json:"migration_id"`
+	TargetDigest  string                       `json:"target_digest"`
+	Members       []HashiCorpTargetStateRecord `json:"members"`
+	CreatedAt     string                       `json:"created_at"`
+}
+
+// PrepareHashiCorpAuthoritySeed materializes one fresh HashiCorp static-group
+// state directory per target member from a validated CPFSAIM1 artifact. The
+// operation is offline and fail-closed: destinations must be absent (or all
+// already valid for an idempotent retry), every partial state is moved to the
+// supplied quarantine directory, and no data is deleted.
+//
+// A successful return includes a read-only state inventory. If Inventory is
+// non-empty, the canonical inventory is also published with no-replace
+// semantics before the function returns. Existing serving state is never
+// overwritten; use QuarantineHashiCorpTargetState for an explicit rollback.
+func PrepareHashiCorpAuthoritySeed(spec HashiCorpAuthoritySeedSpec) (HashiCorpAuthoritySeedInventory, error) {
+	var zero HashiCorpAuthoritySeedInventory
+	if err := ValidateHashiCorpTargetManifestForAuthority(spec.Target, spec.Authority); err != nil {
+		return zero, err
+	}
+	if spec.Authority.Destination != (MigrationEngine{Engine: EngineHashiCorpRaft, Version: EngineVersionV1}) {
+		return zero, fmt.Errorf("%w: Authority migration destination is not HashiCorp Raft", ErrMigrationMismatch)
+	}
+	if spec.ImageDir == "" || spec.Quarantine == "" {
+		return zero, fmt.Errorf("%w: image and quarantine directories are required", ErrMigrationMismatch)
+	}
+	destinations, err := normalizeHashiCorpStateDirectories(spec.Target, spec.Destinations, false)
+	if err != nil {
+		return zero, err
+	}
+	imageDir, err := filepath.Abs(spec.ImageDir)
+	if err != nil {
+		return zero, fmt.Errorf("%w: image directory: %v", ErrMigrationMismatch, err)
+	}
+	quarantine, err := filepath.Abs(spec.Quarantine)
+	if err != nil {
+		return zero, fmt.Errorf("%w: quarantine directory: %v", ErrMigrationMismatch, err)
+	}
+	for label, path := range map[string]string{"image": imageDir, "quarantine": quarantine} {
+		if err := rejectHashiCorpStatePathSymlinks(path); err != nil {
+			return zero, fmt.Errorf("%w: %s path: %v", ErrMigrationMismatch, label, err)
+		}
+	}
+	for _, destination := range destinations {
+		if pathsOverlapEither(imageDir, destination) || pathsOverlapEither(quarantine, destination) {
+			return zero, fmt.Errorf("%w: seed support path overlaps member state", ErrMigrationMismatch)
+		}
+	}
+	if pathsOverlapEither(imageDir, quarantine) {
+		return zero, fmt.Errorf("%w: image and quarantine directories overlap", ErrMigrationMismatch)
+	}
+	inventoryPath := ""
+	if spec.Inventory != "" {
+		inventoryPath, err = filepath.Abs(spec.Inventory)
+		if err != nil {
+			return zero, fmt.Errorf("%w: inventory path: %v", ErrMigrationMismatch, err)
+		}
+		if err := rejectHashiCorpStatePathSymlinks(inventoryPath); err != nil {
+			return zero, fmt.Errorf("%w: inventory path: %v", ErrMigrationMismatch, err)
+		}
+		for _, destination := range destinations {
+			if pathsOverlapEither(inventoryPath, destination) || pathsOverlapEither(inventoryPath, quarantine) || pathsOverlapEither(inventoryPath, imageDir) {
+				return zero, fmt.Errorf("%w: inventory path overlaps seed state or support path", ErrMigrationMismatch)
+			}
+		}
+	}
+	artifact, payload, err := LoadAuthoritySnapshotImageArtifact(imageDir, spec.Authority)
+	if err != nil {
+		return zero, err
+	}
+
+	// An all-present target is an idempotent retry. Inspect it before touching
+	// anything, including the quarantine path. A mixed target is ambiguous and
+	// must be resolved by the operator rather than guessed at here.
+	present := 0
+	for _, member := range spec.Target.Members {
+		info, statErr := os.Lstat(destinations[member.NodeID])
+		if statErr == nil {
+			if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+				return zero, fmt.Errorf("%w: destination state for %q is not a regular directory", ErrMigrationMismatch, member.NodeID)
+			}
+			present++
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			return zero, fmt.Errorf("%w: inspect destination state for %q: %v", ErrMigrationMismatch, member.NodeID, statErr)
+		}
+	}
+	if present == len(spec.Target.Members) {
+		inventory, err := inspectHashiCorpAuthoritySeed(spec.Target, destinations, time.Now().UTC())
+		if err != nil {
+			return zero, err
+		}
+		if inventoryPath != "" {
+			if err := PublishHashiCorpAuthoritySeedInventory(inventoryPath, spec.Target, inventory); err != nil {
+				return zero, err
+			}
+			return LoadHashiCorpAuthoritySeedInventory(inventoryPath, spec.Target)
+		}
+		return inventory, nil
+	}
+	if present != 0 {
+		return zero, fmt.Errorf("%w: target has a partial set of member state directories", ErrMigrationMismatch)
+	}
+
+	type stagedState struct {
+		node        string
+		stage       string
+		destination string
+	}
+	staged := make([]stagedState, 0, len(spec.Target.Members))
+	quarantinePublished := func() error {
+		if len(staged) == 0 {
+			return nil
+		}
+		if err := utils.MkdirAll(quarantine, 0700); err != nil {
+			return err
+		}
+		var joined error
+		for _, item := range staged {
+			for _, source := range []string{item.stage, item.destination} {
+				info, statErr := os.Lstat(source)
+				if errors.Is(statErr, os.ErrNotExist) {
+					continue
+				}
+				if statErr != nil {
+					joined = errors.Join(joined, statErr)
+					continue
+				}
+				if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+					joined = errors.Join(joined, fmt.Errorf("%w: partial state %s is not a directory", ErrMigrationMismatch, source))
+					continue
+				}
+				target := filepath.Join(quarantine, hashicorpStateNodeSuffix(item.node))
+				if _, targetErr := os.Lstat(target); targetErr == nil {
+					joined = errors.Join(joined, fmt.Errorf("%w: quarantine already contains %q", ErrMigrationMismatch, item.node))
+					continue
+				} else if !errors.Is(targetErr, os.ErrNotExist) {
+					joined = errors.Join(joined, targetErr)
+					continue
+				}
+				if renameErr := os.Rename(source, target); renameErr != nil {
+					joined = errors.Join(joined, renameErr)
+				} else if syncErr := utils.SyncDir(filepath.Dir(source)); syncErr != nil {
+					joined = errors.Join(joined, syncErr)
+				}
+				break
+			}
+		}
+		if inventoryPath != "" {
+			if info, statErr := os.Lstat(inventoryPath); statErr == nil {
+				if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+					joined = errors.Join(joined, fmt.Errorf("%w: seed inventory is not a regular file", ErrMigrationMismatch))
+				} else {
+					inventoryTarget := filepath.Join(quarantine, "seed-inventory-"+spec.Target.MigrationID+".json")
+					if _, targetErr := os.Lstat(inventoryTarget); errors.Is(targetErr, os.ErrNotExist) {
+						if renameErr := os.Rename(inventoryPath, inventoryTarget); renameErr != nil {
+							joined = errors.Join(joined, renameErr)
+						} else if syncErr := utils.SyncDir(filepath.Dir(inventoryPath)); syncErr != nil {
+							joined = errors.Join(joined, syncErr)
+						}
+					} else if targetErr == nil {
+						joined = errors.Join(joined, fmt.Errorf("%w: quarantine already contains seed inventory", ErrMigrationMismatch))
+					} else {
+						joined = errors.Join(joined, targetErr)
+					}
+				}
+			} else if !errors.Is(statErr, os.ErrNotExist) {
+				joined = errors.Join(joined, statErr)
+			}
+		}
+		joined = errors.Join(joined, utils.SyncDir(quarantine))
+		return joined
+	}
+	fail := func(cause error) (HashiCorpAuthoritySeedInventory, error) {
+		return zero, errors.Join(cause, quarantinePublished())
+	}
+
+	allMembers := make([]hashicorpraft.Member, 0, len(spec.Target.Members))
+	for _, member := range spec.Target.Members {
+		allMembers = append(allMembers, hashicorpraft.Member{ID: member.NodeID, Address: member.Address})
+	}
+	for _, member := range spec.Target.Members {
+		destination := destinations[member.NodeID]
+		if err := utils.MkdirAll(filepath.Dir(destination), 0700); err != nil {
+			return fail(err)
+		}
+		stage := destination + ".compactfs-hashicorp-seed-" + spec.Target.MigrationID + "-" + hashicorpStateNodeSuffix(member.NodeID)
+		if _, statErr := os.Lstat(stage); statErr == nil {
+			return fail(fmt.Errorf("%w: seed staging directory already exists for %q", ErrMigrationMismatch, member.NodeID))
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			return fail(statErr)
+		}
+		if err := os.Mkdir(stage, 0700); err != nil {
+			return fail(fmt.Errorf("%w: create seed staging directory for %q: %v", ErrMigrationMismatch, member.NodeID, err))
+		}
+		staged = append(staged, stagedState{node: member.NodeID, stage: stage, destination: destination})
+		_, err = hashicorpraft.PrepareFreshStaticSnapshot(hashicorpraft.FreshSnapshotSpec{
+			Dir: stage,
+			Identity: hashicorpraft.IdentitySpec{
+				ClusterID: spec.Target.ClusterID, NodeID: member.NodeID, PeerNodeID: member.PeerNodeID,
+				Incarnation: member.Incarnation, Epoch: member.Epoch, GroupID: spec.Target.GroupID,
+				Generation: spec.Target.Generation, Members: allMembers,
+			},
+			Payload: payload, PayloadSHA256: artifact.ImageSHA256,
+		})
+		if err != nil {
+			return fail(fmt.Errorf("%w: prepare member %q: %v", ErrMigrationMismatch, member.NodeID, err))
+		}
+		if _, err := inspectHashiCorpAuthoritySeedMember(spec.Target, member, stage); err != nil {
+			return fail(err)
+		}
+	}
+	for _, item := range staged {
+		if err := publishHashiCorpDirectoryNoReplace(item.stage, item.destination); err != nil {
+			return fail(fmt.Errorf("%w: publish member %q: %v", ErrMigrationMismatch, item.node, err))
+		}
+		if err := utils.SyncDir(filepath.Dir(item.destination)); err != nil {
+			return fail(fmt.Errorf("%w: sync member parent %q: %v", ErrMigrationMismatch, item.node, err))
+		}
+	}
+	inventory, err := inspectHashiCorpAuthoritySeed(spec.Target, destinations, time.Now().UTC())
+	if err != nil {
+		return fail(err)
+	}
+	if inventoryPath != "" {
+		if err := PublishHashiCorpAuthoritySeedInventory(inventoryPath, spec.Target, inventory); err != nil {
+			return fail(err)
+		}
+		return LoadHashiCorpAuthoritySeedInventory(inventoryPath, spec.Target)
+	}
+	return inventory, nil
+}
+
+const (
+	hashicorpAuthoritySeedInventoryFormat  = "compactfs-hashicorp-authority-seed"
+	hashicorpAuthoritySeedInventoryVersion = uint32(1)
+)
+
+func inspectHashiCorpAuthoritySeed(target HashiCorpTargetManifest, directories map[string]string, now time.Time) (HashiCorpAuthoritySeedInventory, error) {
+	if err := ValidateHashiCorpTargetManifest(target); err != nil {
+		return HashiCorpAuthoritySeedInventory{}, err
+	}
+	normalized, err := normalizeHashiCorpStateDirectories(target, directories, true)
+	if err != nil {
+		return HashiCorpAuthoritySeedInventory{}, err
+	}
+	inventory := HashiCorpAuthoritySeedInventory{
+		Format: hashicorpAuthoritySeedInventoryFormat, FormatVersion: hashicorpAuthoritySeedInventoryVersion,
+		MigrationID: target.MigrationID, TargetDigest: target.TargetDigest,
+		CreatedAt: now.UTC().Format(time.RFC3339), Members: make([]HashiCorpTargetStateRecord, 0, len(target.Members)),
+	}
+	for _, member := range target.Members {
+		record, err := inspectHashiCorpAuthoritySeedMember(target, member, normalized[member.NodeID])
+		if err != nil {
+			return HashiCorpAuthoritySeedInventory{}, err
+		}
+		inventory.Members = append(inventory.Members, record)
+	}
+	if err := ValidateHashiCorpAuthoritySeedInventory(target, inventory); err != nil {
+		return HashiCorpAuthoritySeedInventory{}, err
+	}
+	return inventory, nil
+}
+
+func inspectHashiCorpAuthoritySeedMember(target HashiCorpTargetManifest, member HashiCorpTargetMember, directory string) (HashiCorpTargetStateRecord, error) {
+	return inspectHashiCorpTargetStateMemberWithBootstrap(target, member, directory, true)
+}
+
+// ValidateHashiCorpAuthoritySeedInventory validates the portable record for
+// initializing member state. It does not authorize serving; Node.Start must
+// still restore the image and publish a completed bootstrap marker.
+func ValidateHashiCorpAuthoritySeedInventory(target HashiCorpTargetManifest, inventory HashiCorpAuthoritySeedInventory) error {
+	if err := ValidateHashiCorpTargetManifest(target); err != nil {
+		return err
+	}
+	if inventory.Format != hashicorpAuthoritySeedInventoryFormat || inventory.FormatVersion != hashicorpAuthoritySeedInventoryVersion ||
+		inventory.MigrationID != target.MigrationID || inventory.TargetDigest != target.TargetDigest || len(inventory.Members) != len(target.Members) {
+		return fmt.Errorf("%w: HashiCorp seed inventory identity or version mismatch", ErrMigrationMismatch)
+	}
+	if created, err := time.Parse(time.RFC3339, inventory.CreatedAt); err != nil || created.UTC().Format(time.RFC3339) != inventory.CreatedAt {
+		return fmt.Errorf("%w: invalid HashiCorp seed inventory timestamp", ErrMigrationMismatch)
+	}
+	want := make(map[string]struct{}, len(target.Members))
+	for _, member := range target.Members {
+		want[member.NodeID] = struct{}{}
+	}
+	previous := ""
+	seen := make(map[string]bool, len(inventory.Members))
+	for _, record := range inventory.Members {
+		if previous != "" && record.NodeID <= previous {
+			return fmt.Errorf("%w: HashiCorp seed inventory members are not sorted", ErrMigrationMismatch)
+		}
+		if seen[record.NodeID] {
+			return fmt.Errorf("%w: duplicate HashiCorp seed inventory member %q", ErrMigrationMismatch, record.NodeID)
+		}
+		if _, ok := want[record.NodeID]; !ok {
+			return fmt.Errorf("%w: unknown HashiCorp seed inventory member %q", ErrMigrationMismatch, record.NodeID)
+		}
+		for name, digest := range map[string]string{
+			"identity_sha256": record.IdentitySHA256, "raft_store_sha256": record.RaftStoreSHA256,
+			"bootstrap_sha256": record.BootstrapSHA256, "snapshots_sha256": record.SnapshotsSHA256,
+			"state_sha256": record.StateSHA256,
+		} {
+			if !isLowerHex(digest, 64) {
+				return fmt.Errorf("%w: invalid %s for %q", ErrMigrationMismatch, name, record.NodeID)
+			}
+		}
+		if record.StateSHA256 != combinedStateDigest(record.IdentitySHA256, record.RaftStoreSHA256, record.BootstrapSHA256, record.SnapshotsSHA256) {
+			return fmt.Errorf("%w: seed state digest does not cover %q", ErrMigrationMismatch, record.NodeID)
+		}
+		seen[record.NodeID] = true
+		previous = record.NodeID
+	}
+	return nil
+}
+
+// LoadHashiCorpAuthoritySeedInventory reads the canonical seed inventory. It
+// is evidence for the offline seed only; an initializing marker never
+// authorizes serving.
+func LoadHashiCorpAuthoritySeedInventory(path string, target HashiCorpTargetManifest) (HashiCorpAuthoritySeedInventory, error) {
+	var inventory HashiCorpAuthoritySeedInventory
+	normalized, err := normalizeHashiCorpInventoryPath(path)
+	if err != nil {
+		return inventory, err
+	}
+	raw, err := readHashiCorpRegularFile(normalized, maxStateInventoryDocumentBytes)
+	if err != nil {
+		return inventory, fmt.Errorf("%w: read HashiCorp seed inventory: %v", ErrMigrationMismatch, err)
+	}
+	if err := rejectDuplicateJSONKeys(raw); err != nil {
+		return inventory, fmt.Errorf("%w: HashiCorp seed inventory: %v", ErrMigrationMismatch, err)
+	}
+	if err := json.Unmarshal(raw, &inventory); err != nil {
+		return inventory, fmt.Errorf("%w: decode HashiCorp seed inventory: %v", ErrMigrationMismatch, err)
+	}
+	canonical, err := json.Marshal(inventory)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return inventory, fmt.Errorf("%w: HashiCorp seed inventory is not canonical JSON", ErrMigrationMismatch)
+	}
+	if err := ValidateHashiCorpAuthoritySeedInventory(target, inventory); err != nil {
+		return inventory, err
+	}
+	return inventory, nil
+}
+
+// PublishHashiCorpAuthoritySeedInventory writes the canonical seed inventory
+// without replacement. A changed retry is a fork, just like target state
+// inventories; the file is evidence only and never enables serving.
+func PublishHashiCorpAuthoritySeedInventory(path string, target HashiCorpTargetManifest, inventory HashiCorpAuthoritySeedInventory) error {
+	if err := ValidateHashiCorpAuthoritySeedInventory(target, inventory); err != nil {
+		return err
+	}
+	path, err := filepath.Abs(path)
+	if err != nil || path == "." || path == string(filepath.Separator) {
+		return fmt.Errorf("%w: invalid HashiCorp seed inventory path", ErrMigrationMismatch)
+	}
+	if err := rejectHashiCorpStatePathSymlinks(path); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(inventory)
+	if err != nil {
+		return err
+	}
+	if info, statErr := os.Lstat(path); statErr == nil {
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: seed inventory is not a regular file", ErrMigrationMismatch)
+		}
+		got, readErr := readHashiCorpRegularFile(path, maxStateInventoryDocumentBytes)
+		if readErr != nil {
+			return fmt.Errorf("%w: read existing seed inventory: %v", ErrMigrationMismatch, readErr)
+		}
+		if bytes.Equal(got, raw) {
+			return nil
+		}
+		existing, err := LoadHashiCorpAuthoritySeedInventory(path, target)
+		if err != nil {
+			return err
+		}
+		if existing.MigrationID == inventory.MigrationID && existing.TargetDigest == inventory.TargetDigest && slicesEqual(existing.Members, inventory.Members) {
+			// CreatedAt records the first durable observation. It must not make
+			// a later idempotent retry look like a fork.
+			return nil
+		}
+		return fmt.Errorf("%w: seed inventory already has different bytes", ErrMigrationFork)
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return statErr
+	}
+	if err := utils.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".compactfs-hashicorp-seed-inventory-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(raw); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Link(tmpName, path); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return PublishHashiCorpAuthoritySeedInventory(path, target, inventory)
+		}
+		return fmt.Errorf("%w: publish HashiCorp seed inventory: %v", ErrMigrationMismatch, err)
+	}
+	return utils.SyncDir(filepath.Dir(path))
+}

@@ -1,3 +1,5 @@
+2026-11-29 新增离线 `PrepareHashiCorpAuthoritySeed`：已验证 CPFSAIM1 可为每个静态成员生成独立 fresh identity/configuration/raft.db/snapshot，初始化 marker 在真实 Node.Start 前保持 initializing；Linux 目录 no-replace 发布、seed inventory、目录 fsync、失败 quarantine 和跨秒幂等重试有定向回归。该能力不转换 weighted WAL、不证明 source quorum/membership、operator drain/fence、跨机或掉电，HashiCorp 生产切换仍未闭合。详见 [fresh seed](authority-hashicorp-fresh-seed-20261129.md)。
+
 2026-11-29 新增 T Meta 阶段诊断：固定两组、10,000 测量写入/完整读回、三 Meta 输出与独立 Auth size upper 审计通过；这是定位证据，不改变正式性能/跨机/掉电验收状态。见 [报告](multiwriter-meta-phase-diagnostic-20261129.md)。
 
 2026-11-29 piggyback screen NOT_ADOPTED：固定c1三对中位4.778374048790468%/2正低于原5%，c8 guard通过；12k写/全读、候选两代17QA及独立拒绝审计不授性能资格。主树未引入候选API，20.5397倍差距与原正式/物理OPEN保持。 见[拒绝记录](raft-commit-piggyback-screen-20261129.md)。

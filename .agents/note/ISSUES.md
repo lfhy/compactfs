@@ -1,3 +1,5 @@
+2026-11-29 OPEN：`PrepareHashiCorpAuthoritySeed` 只生成 CPFSAIM1 驱动的多成员 fresh Hashi state（index/term=1），不读取或转换 weighted WAL。仍缺 source 多成员 quorum/membership 证明、逐成员 native/Authority 切换编排、operator drain/fence、启动后真实三成员 readback，以及跨物理机/掉电证据。
+
 2026-11-29 OPEN：T 诊断热点不能直接旁路。Gate 缓存/TTL 会削弱 fresh quorum/fencing，publish 的微优化不足以解释20.5397倍差距；正式性能仍 OPEN，HashiCorp engine切换、离线迁移/rollback、跨机/掉电也 OPEN。
 
 2026-11-29 OPEN：T 阶段诊断显示 sampled leader 的 proposal_complete 与 files.gate_wait 区间占主要部分，但区间含 RPC/调度/服务等待，不能直接归因 CPU/磁盘 syscall；20.5397 倍差距、正式性能、跨机/掉电、HashiCorp 生产切换仍 OPEN。

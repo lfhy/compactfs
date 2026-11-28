@@ -1,3 +1,5 @@
+2026-11-29 离线 HashiCorp fresh seed 流程为：校验 Authority/target manifest 与 CPFSAIM1 artifact → 校验成员目录和 quarantine 不重叠 → 每成员 staging 写 identity、static configuration、fresh snapshot → Linux 用 `renameat2(RENAME_NOREPLACE)` 逐目录发布并 fsync → 记录 initializing seed inventory；任何阶段失败都保留到 quarantine。真实 Node.Start 仍负责 Restore、完成 marker 和 serving 激活，流程不转换 weighted WAL。
+
 2026-11-29 scalar Acquire继续now cut→RLock/clone/RUnlock→规划/编码→原proposal/Stage/Sync；借用候选已撤回。保留真实commit后取消、晚Apply、exact cleanup与重放测试；原E2E verifier FAIL及两轮恢复QA分开，见[报告](../docs/writerlease-acquire-borrow-screen-20261129.md)。
 
 2026-11-29 RPC 完成顺序：handler/序列化→等待有界 out（仍占 active）→成功入队移交→writer 校验/签名→retire→writeFrame。未入队由 defer 回收，取消只 stop，连接关闭 cancel/join；真实串行与复用 ID 负控见[报告](../docs/rpc-response-retirement-20261129.md)。

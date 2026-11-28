@@ -1,3 +1,5 @@
+2026-11-29 `authority.PrepareHashiCorpAuthoritySeed` 复用 `utils/hashicorpraft.PrepareFreshStaticSnapshot` 为多成员生成目标 fresh state，并以 `HashiCorpAuthoritySeedInventory` 区分 initializing 与已完成 serving inventory；Linux 目录发布使用 `renameat2(RENAME_NOREPLACE)`，inventory 使用原子 no-replace，目录 fsync 和 quarantine 保留失败字节。该 API 是 snapshot baseline seed，不是 weighted WAL/native 转换。
+
 HashiCorp `SecureTransport.Validate` 将本地叶证书 fingerprint 与全部静态 voter pin 一起做唯一性检查；任何成员复用本地证书都会 fail closed，避免证书持有者冒充另一 NodeID。该修复不改变 TLS hello、quorum、WAL 或线格式。
 
 2026-11-27 post-commit proof只是一项本地内存能力，无新依赖、wire、卷版本、CLI/TOML或持久状态；不缓存leader lease。只以同高层操作先前成功proposal为线性化基础，完整cut比较不能单独证明远端无leader。root1368递归Go/module与产品一致，AB生产718输入/实际ELF一致；源码最多9→8读quorum不代表每op命中或吞吐收益。见[实测](../docs/postcommit-quorum-proof-20261127.md)。

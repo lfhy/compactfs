@@ -230,6 +230,10 @@ func ValidateHashiCorpTargetState(target HashiCorpTargetManifest, inventory Hash
 }
 
 func inspectHashiCorpTargetStateMember(target HashiCorpTargetManifest, member HashiCorpTargetMember, directory string) (HashiCorpTargetStateRecord, error) {
+	return inspectHashiCorpTargetStateMemberWithBootstrap(target, member, directory, false)
+}
+
+func inspectHashiCorpTargetStateMemberWithBootstrap(target HashiCorpTargetManifest, member HashiCorpTargetMember, directory string, allowInitializing bool) (HashiCorpTargetStateRecord, error) {
 	info, err := os.Lstat(directory)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return HashiCorpTargetStateRecord{}, fmt.Errorf("%w: state directory for %q is not a regular directory: %v", ErrMigrationMismatch, member.NodeID, err)
@@ -268,7 +272,11 @@ func inspectHashiCorpTargetStateMember(target HashiCorpTargetManifest, member Ha
 	if identity.ConfigurationSHA256 != configurationDigest {
 		return HashiCorpTargetStateRecord{}, fmt.Errorf("%w: identity for %q has a different static configuration", ErrMigrationMismatch, member.NodeID)
 	}
-	if err := validateCompletedBootstrapMarker(bootstrapPath, identity); err != nil {
+	expectation := bootstrapMarkerCompleted
+	if allowInitializing {
+		expectation = bootstrapMarkerInitializing
+	}
+	if err := validateBootstrapMarker(bootstrapPath, identity, expectation); err != nil {
 		return HashiCorpTargetStateRecord{}, err
 	}
 	identityDigest, err := hashFileSHA256(identityPath, maxStateInventorySmallFile)
@@ -304,6 +312,17 @@ func combinedStateDigest(identity, store, bootstrap, snapshots string) string {
 }
 
 func validateCompletedBootstrapMarker(path string, identity hashicorpraft.Identity) error {
+	return validateBootstrapMarker(path, identity, bootstrapMarkerCompleted)
+}
+
+type bootstrapMarkerExpectation uint8
+
+const (
+	bootstrapMarkerCompleted bootstrapMarkerExpectation = iota + 1
+	bootstrapMarkerInitializing
+)
+
+func validateBootstrapMarker(path string, identity hashicorpraft.Identity, expectation bootstrapMarkerExpectation) error {
 	raw, err := readHashiCorpRegularFile(path, maxStateInventorySmallFile)
 	if err != nil {
 		return fmt.Errorf("%w: read bootstrap marker: %v", ErrMigrationMismatch, err)
@@ -336,11 +355,15 @@ func validateCompletedBootstrapMarker(path string, identity hashicorpraft.Identi
 	if err != nil || !bytes.Equal(raw, canonical) {
 		return fmt.Errorf("%w: bootstrap marker is not canonical JSON", ErrMigrationMismatch)
 	}
+	stateMatches := marker.State == "complete"
+	if expectation == bootstrapMarkerInitializing {
+		stateMatches = marker.State == "initializing"
+	}
 	if marker.Engine != identity.Engine || marker.FormatVersion != identity.FormatVersion || marker.ClusterID != identity.ClusterID ||
 		marker.NodeID != identity.NodeID || marker.PeerNodeID != identity.PeerNodeID || marker.Incarnation != identity.Incarnation ||
 		marker.Epoch != identity.Epoch || marker.GroupID != identity.GroupID || marker.Generation != identity.Generation ||
-		marker.ConfigurationSHA256 != identity.ConfigurationSHA256 || marker.State != "complete" {
-		return fmt.Errorf("%w: bootstrap marker does not match completed identity", ErrMigrationMismatch)
+		marker.ConfigurationSHA256 != identity.ConfigurationSHA256 || !stateMatches {
+		return fmt.Errorf("%w: bootstrap marker does not match expected state", ErrMigrationMismatch)
 	}
 	return nil
 }
