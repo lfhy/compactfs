@@ -1,3 +1,5 @@
+2026-11-28 range Apply 交接须区分已实现的显式 Raft/Authority/Lease 合批与未接线的 Files collector；原日志逐项兼容、pending/取消/精确 cleanup 所有权和当前性能差距保持明确。见[报告](../../docs/authority-wal-range-apply-20261128.md)。
+
 2026-11-28 FD交接保留raw未配对/边界/时间精度口径与v1/v2独立冻结；69/21/12/35项审核不扩展为性能或物理资格。公开Sync新I/O错误检查保留，下一步实际命令合批仍需完整门禁。见[记录](../../docs/multiwriter-meta-fd-20261128.md)。
 
 2026-11-28 进程证据交接必须保留完整sidecar、report/summary引用及独立验算；Meta约94%只属本轮采样计数，不外推物理盘/旧raw/具体DB。首轮SDK超时与nonroot祖先权限FAIL保留，后续实现优化仍需新A/B。见[记录](../../docs/multiwriter-process-io-20261128.md)。

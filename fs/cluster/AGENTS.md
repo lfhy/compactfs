@@ -1,3 +1,5 @@
+2026-11-28 weighted Authority 接入可选 Raft ApplyBatch，仅 fresh stable 同 WAL-only 域合并 journal+applied；Writerlease 显式虚拟 AcquireBatch 与一次 StageBatch 所有权，native 域及 HashiCorp/paired 单条路径保持。无新 RPC/格式，Files collector 尚未接线。见[实现](../../docs/authority-wal-range-apply-20261128.md)。
+
 2026-11-28 files begin+prepare同RPC候选未达到原性能门槛并撤回；当前无新capability或接口，原Gate/Acquire/RF3/Sync保持。见[记录](../../docs/direct-begin-prepare-screen-20261128.md)。
 
 2026-11-28 files format-2 reads now use the existing BatchIssuer for at most three independently approved target/pages per fresh Meta view; exact token scopes and independent external Auth admission remain. See [read-page batch](../../docs/read-page-grant-batch-20261128.md).

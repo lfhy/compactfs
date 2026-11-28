@@ -32,123 +32,133 @@ func (m *Manager) stageApply(_ context.Context, sequence uint64, payload []byte)
 	return m.stageEvent(sequence, payload, false)
 }
 
-func (m *Manager) stageEvent(sequence uint64, payload []byte, replay bool) (authority.StagedApply, error) {
+func decodeLeaseEvent(payload []byte) (event, error) {
 	var e event
 	if err := json.Unmarshal(payload, &e); err != nil {
-		return authority.StagedApply{}, err
+		return event{}, err
 	}
 	if (e.Version != eventVersion && e.Version != revokeEventVersion) || e.Operation == "revoke" && e.Version != revokeEventVersion || e.Version == revokeEventVersion && e.Operation != "revoke" || e.Epoch == 0 {
-		return authority.StagedApply{}, errors.New("unsupported writerlease event")
+		return event{}, errors.New("unsupported writerlease event")
+	}
+	return e, nil
+}
+
+func (m *Manager) stageEvent(sequence uint64, payload []byte, replay bool) (authority.StagedApply, error) {
+	e, err := decodeLeaseEvent(payload)
+	if err != nil {
+		return authority.StagedApply{}, err
 	}
 	m.mu.Lock()
-	staged := false
-	defer func() {
-		if !staged {
-			m.mu.Unlock()
-		}
-	}()
-	// Ordinary replay may revisit a verified journal sequence after restart
-	// reconciliation repaired the domain but not the engine's FSM marker.
-	// Authority has already checked the entry hash/decision; a fresh Stage
-	// never uses this skip and still validates the exact next epoch below.
+	// Only Authority-verified ordinary replay can revisit an applied sequence.
 	if replay && sequence > 0 && sequence <= m.state.applied {
-		staged = true
 		return authority.StagedApply{Publish: m.mu.Unlock, Discard: m.mu.Unlock}, nil
 	}
-	if e.Epoch != m.state.epoch+1 || (e.Operation != "fence" && e.Fence != m.state.fence) {
-		return authority.StagedApply{}, errors.New("writerlease event sequence or fence mismatch")
+	delta, err := m.stageLeaseDelta(m.state, e)
+	if err != nil {
+		m.mu.Unlock()
+		return authority.StagedApply{}, err
+	}
+	return authority.StagedApply{
+		Publish: func() {
+			publishLeaseDelta(&m.state, delta, e, sequence)
+			m.mu.Unlock()
+		},
+		Discard: m.mu.Unlock,
+	}, nil
+}
+
+// stageLeaseDelta validates without locking or changing s. Both scalar staging
+// and batch virtual-state validation use the same ownership/fence boundaries.
+func (m *Manager) stageLeaseDelta(s state, e event) (leaseDelta, error) {
+	if e.Epoch != s.epoch+1 || (e.Operation != "fence" && e.Fence != s.fence) {
+		return leaseDelta{}, errors.New("writerlease event sequence or fence mismatch")
 	}
 	var delta leaseDelta
 	switch e.Operation {
 	case "acquire":
 		if e.Record.ID == "" || e.Record.Fence != e.Fence || e.Record.Epoch != e.Epoch || e.Record.Expires.IsZero() {
-			return authority.StagedApply{}, errors.New("invalid writerlease acquisition")
+			return leaseDelta{}, errors.New("invalid writerlease acquisition")
 		}
 		if len(e.Remove) != 0 {
-			delta.remove = make(map[string]struct{}, min(len(e.Remove), len(m.state.leases)))
+			delta.remove = make(map[string]struct{}, min(len(e.Remove), len(s.leases)))
 			for _, id := range e.Remove {
-				if _, exists := m.state.leases[id]; exists {
+				if _, exists := s.leases[id]; exists {
 					delta.remove[id] = struct{}{}
 				}
 			}
 		}
-		for id, held := range m.state.leases {
+		for id, held := range s.leases {
 			if _, removed := delta.remove[id]; removed || id == e.Record.ID {
 				continue
 			}
 			if rangesConflict(e.Record, held) {
-				return authority.StagedApply{}, errors.New("writerlease acquisition overlaps applied lease")
+				return leaseDelta{}, errors.New("writerlease acquisition overlaps applied lease")
 			}
 		}
-		old, exists := m.state.leases[e.Record.ID]
+		old, exists := s.leases[e.Record.ID]
 		if _, removed := delta.remove[e.Record.ID]; removed {
 			exists = false
 		}
 		if exists {
 			if !sameOwner(old, e.Record) {
-				return authority.StagedApply{}, ErrConflict
+				return leaseDelta{}, ErrConflict
 			}
-		} else if len(m.state.leases)-len(delta.remove) >= m.max {
-			return authority.StagedApply{}, ErrCapacity
+		} else if len(s.leases)-len(delta.remove) >= m.max {
+			return leaseDelta{}, ErrCapacity
 		}
 		delta.put, delta.record = true, e.Record
 	case "renew":
-		old, ok := m.state.leases[e.Record.ID]
+		old, ok := s.leases[e.Record.ID]
 		if !ok || !sameOwner(old, e.Record) || e.Record.Epoch != e.Epoch || e.Record.Fence != e.Fence || !e.Record.Expires.After(old.Expires) {
-			return authority.StagedApply{}, ErrStale
+			return leaseDelta{}, ErrStale
 		}
 		delta.put, delta.record = true, e.Record
 	case "release":
-		old, ok := m.state.leases[e.Record.ID]
+		old, ok := s.leases[e.Record.ID]
 		if !ok || !sameOwner(old, e.Record) || old.Epoch != e.Record.Epoch || old.Fence != e.Fence {
-			return authority.StagedApply{}, ErrStale
+			return leaseDelta{}, ErrStale
 		}
 		delta.remove = map[string]struct{}{e.Record.ID: {}}
 	case "revoke":
 		if len(e.Targets) == 0 || strings.TrimSpace(e.Reason) == "" || len(e.Reason) > MaxReasonBytes {
-			return authority.StagedApply{}, errors.New("invalid writerlease revoke")
+			return leaseDelta{}, errors.New("invalid writerlease revoke")
 		}
-		delta.remove = make(map[string]struct{}, min(len(e.Targets), len(m.state.leases)))
+		delta.remove = make(map[string]struct{}, min(len(e.Targets), len(s.leases)))
 		for _, target := range e.Targets {
 			if target.ID == "" || target.Epoch == 0 || target.Fence != e.Fence {
-				return authority.StagedApply{}, errors.New("invalid writerlease revoke target")
+				return leaseDelta{}, errors.New("invalid writerlease revoke target")
 			}
 			if _, duplicate := delta.remove[target.ID]; duplicate {
-				return authority.StagedApply{}, errors.New("duplicate writerlease revoke target")
+				return leaseDelta{}, errors.New("duplicate writerlease revoke target")
 			}
-			old, ok := m.state.leases[target.ID]
+			old, ok := s.leases[target.ID]
 			if !ok || !sameOwner(old, target) || old.Epoch != target.Epoch || old.Fence != target.Fence {
-				return authority.StagedApply{}, ErrStale
+				return leaseDelta{}, ErrStale
 			}
 			delta.remove[target.ID] = struct{}{}
 		}
 	case "fence":
-		if e.Fence != m.state.fence+1 {
-			return authority.StagedApply{}, errors.New("writerlease fence did not advance exactly once")
+		if e.Fence != s.fence+1 {
+			return leaseDelta{}, errors.New("writerlease fence did not advance exactly once")
 		}
 		// Allocate before the durable transaction; Publish only assigns it.
 		delta.reset = make(map[string]Record)
 	default:
-		return authority.StagedApply{}, errors.New("unknown writerlease operation")
+		return leaseDelta{}, errors.New("unknown writerlease operation")
 	}
-	staged = true
-	return authority.StagedApply{
-		Publish: func() {
-			if delta.reset != nil {
-				m.state.leases = delta.reset
-			} else {
-				for id := range delta.remove {
-					delete(m.state.leases, id)
-				}
-				if delta.put {
-					m.state.leases[delta.record.ID] = delta.record
-				}
-			}
-			m.state.fence = e.Fence
-			m.state.epoch = e.Epoch
-			m.state.applied = sequence
-			m.mu.Unlock()
-		},
-		Discard: m.mu.Unlock,
-	}, nil
+	return delta, nil
+}
+
+func publishLeaseDelta(s *state, delta leaseDelta, e event, sequence uint64) {
+	if delta.reset != nil {
+		s.leases = delta.reset
+	} else {
+		for id := range delta.remove {
+			delete(s.leases, id)
+		}
+		if delta.put {
+			s.leases[delta.record.ID] = delta.record
+		}
+	}
+	s.fence, s.epoch, s.applied = e.Fence, e.Epoch, sequence
 }

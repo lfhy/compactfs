@@ -1,3 +1,5 @@
+2026-11-28 下一步接 Files 实际 Acquire collector：窗口必须在 Authority gate/Server.mu/File.mu 外；用既有 pending 仅作本机收集 hint，绝不能作为 distributed fencing。绑定所有 caller取消、unknown exact cleanup/Close join/有界预算；证明cohort>1与Authority Tx减少，再按预声明矩阵/门槛跑真实三Meta+RF3 matched A/B。当前显式range Apply已实现，尚未宣称整体提速。见 docs/authority-wal-range-apply-20261128.md。
+
 2026-11-28 下一独立实现聚焦真正application command/transaction合批：FD已定位Authority+WAL 99,318成功fdatasync/1000写包络，不能再用freelist字节或namespace后台timer代替主要路径。先精确绑定committed command与安全prepare/stage owner，再做有界实际批接线、失败/重放/取消负控与当前HEAD真实A/B；已撤回native-first/cohort不得直接恢复或沿用旧资格。
 
 2026-11-28 下一独立步按本轮role证据追Meta具体DB/FD：真实进程strict窗口successful pwrite/Sync计数，保留全部确认边界，再选能被负控与真实A/B验证的优化。仅本轮Meta sampled write_bytes约94%，不能把历史聚合补归因、把CPU份额当wall等待或重开已撤回候选凑PASS。

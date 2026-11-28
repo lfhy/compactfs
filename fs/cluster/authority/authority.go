@@ -39,6 +39,7 @@ type Authority struct {
 	peer           Peer
 	domains        map[string]ApplyFunc
 	walOnly        map[string]StageApplyFunc
+	walOnlyBatch   map[string]StageBatchApplyFunc
 	watermarks     map[string]func(context.Context) (uint64, error)
 	snapshots      map[string]SnapshotParticipant
 	restartMu      sync.RWMutex
@@ -335,7 +336,7 @@ func (a *Authority) saveStateTx(s Status, hook func(*bolt.Tx) error) error {
 	return nil
 }
 func (a *Authority) Register(domain string, apply ApplyFunc) error {
-	return a.registerDomain(domain, apply, nil)
+	return a.registerDomain(domain, apply, nil, nil)
 }
 
 // RegisterWALOnly explicitly registers a domain with no second native
@@ -351,10 +352,20 @@ func (a *Authority) RegisterWALOnly(domain string, apply ApplyFunc, stage StageA
 	if stage == nil {
 		return errors.New("WAL-only domain requires a stage function")
 	}
-	return a.registerDomain(domain, apply, stage)
+	return a.registerDomain(domain, apply, stage, nil)
 }
 
-func (a *Authority) registerDomain(domain string, apply ApplyFunc, stage StageApplyFunc) error {
+// RegisterWALOnlyBatch adds explicit range staging to the WAL-only contract.
+// Existing single commands and replay keep their original Apply/Stage paths;
+// no command, journal, snapshot or wire format is changed.
+func (a *Authority) RegisterWALOnlyBatch(domain string, apply ApplyFunc, stage StageApplyFunc, batch StageBatchApplyFunc) error {
+	if stage == nil || batch == nil {
+		return errors.New("WAL-only batch domain requires both stage functions")
+	}
+	return a.registerDomain(domain, apply, stage, batch)
+}
+
+func (a *Authority) registerDomain(domain string, apply ApplyFunc, stage StageApplyFunc, batch StageBatchApplyFunc) error {
 	if domain == "" || len(domain) > 128 || apply == nil {
 		return errors.New("valid authority domain and apply function required")
 	}
@@ -375,6 +386,12 @@ func (a *Authority) registerDomain(domain string, apply ApplyFunc, stage StageAp
 			a.walOnly = make(map[string]StageApplyFunc)
 		}
 		a.walOnly[domain] = stage
+	}
+	if batch != nil {
+		if a.walOnlyBatch == nil {
+			a.walOnlyBatch = make(map[string]StageBatchApplyFunc)
+		}
+		a.walOnlyBatch[domain] = batch
 	}
 	return nil
 }

@@ -20,10 +20,26 @@ import (
 // but before RAM publication, then captures a cancelled caller's old journal
 // cut before actual reactivation. It is not a power-loss or product test.
 func TestWeightedTransactRejectsCutChangedDuringReactivation(t *testing.T) {
+	for _, batch := range []bool{false, true} {
+		name := "scalar"
+		if batch {
+			name = "wal-only-batch"
+		}
+		t.Run(name, func(t *testing.T) { testWeightedTransactRejectsCutChangedDuringReactivation(t, batch) })
+	}
+}
+
+func testWeightedTransactRejectsCutChangedDuringReactivation(t *testing.T, batch bool) {
 	a := openApplyTestAuthority(t, filepath.Join(t.TempDir(), "authority"))
 	native, err := bolt.Open(filepath.Join(t.TempDir(), "native.db"), 0600, &bolt.Options{NoSync: true, Timeout: time.Second})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if batch {
+		d := &walOnlyTestDomain{}
+		if err := a.RegisterWALOnlyBatch("wal-memory", d.apply, d.stage, walBatchStage(d)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	entered, releaseNative := make(chan struct{}), make(chan struct{})
 	statusCaptured, releaseStatus := make(chan Status, 1), make(chan struct{})
@@ -173,10 +189,19 @@ func TestWeightedTransactRejectsCutChangedDuringReactivation(t *testing.T) {
 	second := make(chan error, 1)
 	var prepareSeq atomic.Uint64
 	go func() {
-		_, err := a.Transact(secondCtx, "placement", func(_ context.Context, seq uint64) ([]byte, error) {
+		prepare := func(_ context.Context, seq uint64) ([]byte, error) {
 			prepareSeq.Store(seq)
 			return []byte("second-different-payload"), nil
-		})
+		}
+		var err error
+		if batch {
+			_, err = a.TransactWALOnlyBatch(secondCtx, "wal-memory", func(ctx context.Context, seq uint64) ([][]byte, error) {
+				payload, err := prepare(ctx, seq)
+				return [][]byte{payload, payload}, err
+			})
+		} else {
+			_, err = a.Transact(secondCtx, "placement", prepare)
+		}
 		second <- err
 	}()
 	var captured Status

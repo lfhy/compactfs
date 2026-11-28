@@ -1,3 +1,5 @@
+2026-11-28 OPEN：weighted WAL-only显式应用合批已实现，但Files仍单条Acquire，尚无实际写路径合批/新A-B吞吐结论；约20.6倍历史写差距保持。原旧cohort候选未恢复；Hashi migration/operator fencing、RAID/EC在线重建、跨物理机及掉电仍未闭合。参见 docs/authority-wal-range-apply-20261128.md。
+
 2026-11-28 OPEN：具体FD已定位Authority/WAL主写流（80.712%选中pwrite、99,318 fdatasync），未证明wall瓶颈比例或减少确认成本。真正多command合批/安全prepare与stage owner仍未接生产；显式Sync新I/O错误检查不能缓存跳过。历史20.6×写差距及原migration/operator/RAID/跨机/掉电项仍OPEN。
 
 2026-11-28 OPEN：本轮逐PID证据定位Meta占sampled write_bytes约94%，具体DB/Sync次数与端到端主成本仍需实测；没有新提速结论，历史20.6×写差距未闭合。采样worker被reap会漏尾，Linux计数非物理流量；新sidecar不追授历史raw。文档检查另记录4个既有历史坏链接（artifact local-link-review.json），新增链接无坏链；后续单独维护。HashiCorp转换/operator fence/在线重建写/跨机/掉电仍OPEN。

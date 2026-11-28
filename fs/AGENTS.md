@@ -1,3 +1,5 @@
+2026-11-28 Authority/Writerlease 新增显式 WAL-only range Apply 与 AcquireBatch，完整原日志项同同步事务后统一发布；三种 export 仍原 core/files scalar Acquire 路径，无新 option/CLI/TOML/格式或吞吐结论。见[实现](../docs/authority-wal-range-apply-20261128.md)。
+
 2026-11-28 direct immutable publish proof: the files adapter may consume only the explicit core snapshot proof for its matching commit; generic external publication keeps the independent pre-drain. No RF3/quorum/Sync boundary changed. See [`docs/core-direct-snapshot-proof-20261128.md`](../docs/core-direct-snapshot-proof-20261128.md).
 
 2026-11-28 Authority fence evidence retry now accepts the exact already-durable fence inside a fresh caller-owned quiesce callback while keeping the original StableCut; different fence identities still conflict and first-install checks remain strict. This is local crash-window recovery only. See `../docs/authority-fence-evidence-retry-20261128.md`.

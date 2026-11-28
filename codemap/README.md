@@ -1,3 +1,5 @@
+2026-11-28 [WAL-only range Apply](../docs/authority-wal-range-apply-20261128.md)接通显式 weighted 命令组的 Authority 同步事务和 Writerlease 私有状态发布；Files 自动收集、实际吞吐及当前完整资格仍 OPEN。
+
 2026-11-28 [Meta具体FD诊断](../docs/multiwriter-meta-fd-20261128.md)：clean523c6f7、1k真实写+全读无失败，Authority/WAL合计99,318成功fdatasync、80.712%选中pwrite字节；确认主写流位置，尚无新吞吐优化。
 
 2026-11-28 [分进程I/O证据](../docs/multiwriter-process-io-20261128.md)已落地：有界身份采样与独立sidecar验算；真实2k写/2k全读零失败，本轮Meta占sampled write_bytes约94%，下一步追具体DB，写入差距仍OPEN。

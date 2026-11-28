@@ -1,3 +1,5 @@
+2026-11-28 [WAL-only range Apply](authority-wal-range-apply-20261128.md)已实现显式多命令应用事务合并与 Lease 虚拟规划，保持原格式/Sync/quorum/Apply；Files 自动收集与实际性能改善尚未闭合，历史约20.6倍写差距、当前正式资格及物理验收继续 OPEN。
+
 2026-11-28 [Meta FD诊断](multiwriter-meta-fd-20261128.md)绑定clean523c6f7与1k写/全读：69/21/12/35项受限验证通过，Authority/WAL为80.712%选中pwrite与99,318 fdatasync；仅打印包络内syscall诊断，无吞吐/物理资格，实际多command合批及历史写差距仍OPEN。
 
 2026-11-28 [分进程I/O诊断](multiwriter-process-io-20261128.md)新增128进程有界身份首末sidecar及独立验算。真实2k写/2k全读/32抽查零失败，Meta约94% sampled write_bytes；没有matched A/B，不授吞吐或物理资格。具体DB归因、历史20.6×写差距和原OPEN项继续保留。

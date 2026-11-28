@@ -1,3 +1,5 @@
+2026-11-28 raft 可选有界 ApplyBatch 交付逐项校验的 committed commands，精确 prefix/owned bytes/snapshot 与 Close 边界保持；Authority 经显式 WAL-only stager 接线，不改变父 utils 依赖。见[实现](../docs/authority-wal-range-apply-20261128.md)。
+
 2026-11-28 weighted Raft NoFreelistSync候选已撤回：单voter syscall少4,096,000B/1000次提案且Sync次数保持，但三对真实写c1中位−0.0615%未达原5%，c8+0.6253%。生产仍原opts，不能把局部I/O减少称吞吐改善。见[记录](../docs/raft-freelist-screen-20261128.md)。
 
 2026-11-27 direct.prepare 同 RPC 读证明候选筛选未采纳：主树保持原 fresh Gate/fresh RF3 与1384/e5a，私有候选仅留disk4；局部轮数变化不作吞吐、事务或生产API结论。见报告 `docs/direct-prepare-read-proof-screen-20261127.md`。

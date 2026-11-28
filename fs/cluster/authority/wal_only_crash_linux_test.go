@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/utils"
+	"github.com/lfhy/compactfs/utils/raft"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -25,13 +26,14 @@ const (
 )
 
 type walOnlyCrashObservation struct {
-	Engine                string `json:"engine"`
-	Stage                 string `json:"stage"`
-	PID                   int    `json:"pid"`
-	RAMJournal            Status `json:"ram_journal"`
-	RAMDomainSequence     uint64 `json:"ram_domain_sequence"`
-	LocalFSMApplyReturned bool   `json:"local_fsm_apply_returned"`
-	Entry                 Entry  `json:"entry"`
+	Engine                string  `json:"engine"`
+	Stage                 string  `json:"stage"`
+	PID                   int     `json:"pid"`
+	RAMJournal            Status  `json:"ram_journal"`
+	RAMDomainSequence     uint64  `json:"ram_domain_sequence"`
+	LocalFSMApplyReturned bool    `json:"local_fsm_apply_returned"`
+	Entry                 Entry   `json:"entry"`
+	Entries               []Entry `json:"entries,omitempty"`
 }
 
 func walOnlyCrashConfig(t *testing.T, directory, engine string) Config {
@@ -53,7 +55,7 @@ func walOnlyCrashConfig(t *testing.T, directory, engine string) Config {
 // public ReplayDomain API; it is not a native DB, physical power-loss test, or a
 // writerlease/three-node quorum qualification.
 func TestWALOnlyJournalSIGKILLRebuildsRAMFromDurableCut(t *testing.T) {
-	for _, engine := range []string{"weighted", "hashicorp"} {
+	for _, engine := range []string{"weighted", "hashicorp", "weighted-batch"} {
 		for _, stage := range []string{"before-commit", "after-commit-before-publish", "local-apply-return"} {
 			t.Run(engine+"/"+stage, func(t *testing.T) {
 				directory := filepath.Join(t.TempDir(), "authority")
@@ -119,19 +121,37 @@ func TestWALOnlyJournalSIGKILLRebuildsRAMFromDurableCut(t *testing.T) {
 					t.Fatalf("unexpected child wait status: %v", exit.Sys())
 				}
 				want := uint64(1)
+				if engine == "weighted-batch" {
+					want = 3
+				}
+				fullCut := want
 				if stage == "before-commit" {
 					want = 0
 				}
 				if stage == "local-apply-return" {
-					if !observation.LocalFSMApplyReturned || observation.RAMDomainSequence != 1 || observation.RAMJournal.Applied != 1 {
+					if !observation.LocalFSMApplyReturned || observation.RAMDomainSequence != fullCut || observation.RAMJournal.Applied != fullCut {
 						t.Fatalf("local Apply completion missing: %+v", observation)
 					}
 				} else if observation.LocalFSMApplyReturned || observation.RAMDomainSequence != 0 || observation.RAMJournal.Applied != 0 {
 					t.Fatalf("RAM published before requested boundary: %+v", observation)
 				}
 				entry := observation.Entry
-				if entry.Sequence != 1 || entry.Hash != entryHash(entry) {
+				if entry.Sequence != fullCut || entry.Hash != entryHash(entry) {
 					t.Fatal("helper entry hash is invalid")
+				}
+				entries := observation.Entries
+				if engine != "weighted-batch" {
+					entries = []Entry{entry}
+				}
+				if uint64(len(entries)) != fullCut {
+					t.Fatal("helper did not retain the complete original range")
+				}
+				previous := ""
+				for i, e := range entries {
+					if e.Sequence != uint64(i)+1 || e.Previous != previous || e.Hash != entryHash(e) {
+						t.Fatal("invalid original helper hash chain")
+					}
+					previous = e.Hash
 				}
 				// Inspect bytes before Open performs its normal restart-state write.
 				db, err := bolt.Open(filepath.Join(directory, filename), 0600, &bolt.Options{ReadOnly: true, Timeout: time.Second})
@@ -146,16 +166,18 @@ func TestWALOnlyJournalSIGKILLRebuildsRAMFromDurableCut(t *testing.T) {
 					if persisted.Last != want || persisted.Committed != want || persisted.Applied != want || persisted.Pending || persisted.DomainApplied[entry.Domain] != want {
 						t.Fatalf("non-atomic cold journal cut: %+v", persisted)
 					}
-					raw := tx.Bucket(entriesBucket).Get(seqKey(1))
-					if want == 0 {
-						if raw != nil {
-							t.Fatal("uncommitted transaction survived kill")
-						}
-					} else {
-						entry.Decision = "commit"
-						canonical, _ := json.Marshal(entry)
-						if !bytes.Equal(raw, canonical) || persisted.HeadHash != entry.Hash {
-							t.Fatal("durable canonical entry/hash lost after kill")
+					for _, e := range entries {
+						raw := tx.Bucket(entriesBucket).Get(seqKey(e.Sequence))
+						if want == 0 {
+							if raw != nil {
+								t.Fatal("uncommitted transaction survived kill")
+							}
+						} else {
+							e.Decision = "commit"
+							canonical, _ := json.Marshal(e)
+							if !bytes.Equal(raw, canonical) || persisted.HeadHash != entry.Hash {
+								t.Fatal("durable canonical entry/hash lost after kill")
+							}
 						}
 					}
 					watermark := tx.Bucket(fsmBucket).Get([]byte(raftFSMWatermarkKey))
@@ -200,8 +222,8 @@ func TestWALOnlyJournalSIGKILLRebuildsRAMFromDurableCut(t *testing.T) {
 						_ = a.Close()
 						t.Fatalf("WAL did not rebuild full RAM cut: reopen=%d state=%+v calls=%d stages=%d", reopen, d.state(), d.applyCalls.Load(), d.stages.Load())
 					}
-					if want == 1 {
-						expected, decodeErr := walOnlyDecode(1, entry.Payload)
+					if want > 0 {
+						expected, decodeErr := walOnlyDecode(want, entry.Payload)
 						if decodeErr != nil || d.state() != expected {
 							_ = a.Close()
 							t.Fatalf("reconstructed wrong payload: %+v err=%v", d.state(), decodeErr)
@@ -221,7 +243,7 @@ func TestWALOnlyJournalCrashHelper(t *testing.T) {
 	if engine == "" || stage == "" || directory == "" {
 		t.Skip("subprocess helper")
 	}
-	if engine != "weighted" && engine != "hashicorp" {
+	if engine != "weighted" && engine != "hashicorp" && engine != "weighted-batch" {
 		t.Fatal("unknown crash engine")
 	}
 	a, err := Open(walOnlyCrashConfig(t, directory, engine))
@@ -230,12 +252,23 @@ func TestWALOnlyJournalCrashHelper(t *testing.T) {
 	}
 	defer a.Close()
 	d := &walOnlyTestDomain{}
-	if err = a.RegisterWALOnly("wal-memory", d.apply, d.stage); err != nil {
+	if engine == "weighted-batch" {
+		err = a.RegisterWALOnlyBatch("wal-memory", d.apply, d.stage, walBatchStage(d))
+	} else {
+		err = a.RegisterWALOnly("wal-memory", d.apply, d.stage)
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	entry := walOnlyEntry(t, a, "survives-real-SIGKILL")
+	var entries []Entry
+	var commands []raft.Entry
+	if engine == "weighted-batch" {
+		entries, commands = walBatchEntries(t, a, 3)
+		entry = entries[len(entries)-1]
+	}
 	stop := func(localReturned bool) {
-		observation := walOnlyCrashObservation{Engine: engine, Stage: stage, PID: os.Getpid(), RAMJournal: a.journalStatus(), RAMDomainSequence: d.state().Sequence, LocalFSMApplyReturned: localReturned, Entry: entry}
+		observation := walOnlyCrashObservation{Engine: engine, Stage: stage, PID: os.Getpid(), RAMJournal: a.journalStatus(), RAMDomainSequence: d.state().Sequence, LocalFSMApplyReturned: localReturned, Entry: entry, Entries: entries}
 		data, err := json.Marshal(observation)
 		if err != nil {
 			t.Fatal(err)
@@ -271,7 +304,16 @@ func TestWALOnlyJournalCrashHelper(t *testing.T) {
 	default:
 		t.Fatal("unknown crash stage")
 	}
-	if err = walOnlyApply(t, a, engine, context.Background(), entry); err != nil {
+	if engine == "weighted-batch" {
+		var n int
+		n, err = a.applyWeightedBatch(context.Background(), commands)
+		if err == nil && n != len(commands) {
+			t.Fatal("batch did not finish every original command")
+		}
+	} else {
+		err = walOnlyApply(t, a, engine, context.Background(), entry)
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	if stage != "local-apply-return" {

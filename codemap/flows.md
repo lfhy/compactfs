@@ -1,3 +1,5 @@
+2026-11-28 显式 AcquireBatch：锁外 caller contexts 绑定 → Authority cut/term gate → clone/虚拟规划原事件 → 释放 Manager 锁 → 原 Raft quorum batch → FSM 一次 StageBatch → 同步写全部原 journal Entry+final applied → 一次 Publish → 全 Apply 后成功。取消/Stage失败保留原已决定命令，unknown 仅允许 exact cleanup；Files collector 未接入。见[实现](../docs/authority-wal-range-apply-20261128.md)。
+
 2026-11-28 begin+prepare同RPC实验已撤回，生产写流程继续begin→prepare→RF3 PUT全部join→publish_commit或Existing commit；不因14新回归/887项审计PASS授予性能采纳。见[记录](../docs/direct-begin-prepare-screen-20261128.md)。
 
 2026-11-28 当前 netns 流程在 `b9e5a74` 重新执行：weighted 三 Meta/三 RF3 与 HashiCorp 三 Authority 在 disk4 自有 netns 中验证多数派拒写、替代选主和追赶，normal/race 均通过并清理资源；仍是同宿主证据。见[门禁记录](../docs/meta-auth-hashicorp-netns-current-b9e5a74.md)。

@@ -1,3 +1,5 @@
+2026-11-28 WAL-only range Apply 文档区分真实应用事务合并与 Files 尚未接线：原格式/默认 Sync、Stage ownership、精确 prefix、取消/重放/本机 SIGKILL分别记录；事务数量不能替代实际吞吐/跨机/掉电资格。见[报告](authority-wal-range-apply-20261128.md)。
+
 2026-11-28 [Meta FD采集](multiwriter-meta-fd-20261128.md)只报告strict printed-time包络内成功syscall；量化扩展不约束kernel/ptrace实际时间，不能把-T相加当wall。Authority/WAL 99,318 fdatasync及80.712% pwrite只限本轮，不授提速或物理资格。
 
 2026-11-28 [分进程I/O诊断](multiwriter-process-io-20261128.md)区分 sampled /proc、真实物理流量和具体DB归因；本轮Meta占94%左右只定位进程角色，无A/B提速结论。保留首轮SDK构建超时与UID65534路径环境FAIL、独立sidecar核验和所有未完成项。

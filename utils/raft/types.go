@@ -30,11 +30,20 @@ type Member struct {
 }
 
 type Config struct {
-	Directory, ClusterID, NodeID                   string
-	Members                                        []Member
-	Bootstrap                                      bool // Only provision an entirely new cluster; never use to reopen a lost voter disk.
-	Call                                           func(context.Context, string, Request) (Response, error)
-	Apply                                          func(context.Context, uint64, uint64, []byte) error
+	Directory, ClusterID, NodeID string
+	Members                      []Member
+	Bootstrap                    bool // Only provision an entirely new cluster; never use to reopen a lost voter disk.
+	Call                         func(context.Context, string, Request) (Response, error)
+	Apply                        func(context.Context, uint64, uint64, []byte) error
+	// ApplyBatch optionally applies a bounded contiguous run of committed
+	// commands. Each Entry and its Data are privately owned by this call;
+	// changing them cannot change the WAL or the Raft applied frontier. Noops
+	// and single commands larger than MaxBatchBytes retain Apply, which is
+	// still required. The hook must report the exact successful prefix. A nil
+	// error requires all entries; a partial prefix with an error is published
+	// before the node fails closed. It must respond to cancellation and must
+	// not recursively propose, take a read barrier, snapshot, or close Node.
+	ApplyBatch                                     func(context.Context, []Entry) (applied int, err error)
 	RestoreSnapshot                                func(context.Context, Snapshot) error
 	ElectionTimeout, HeartbeatInterval, RPCTimeout time.Duration
 	SnapshotInstallTimeout                         time.Duration
@@ -937,6 +946,22 @@ func (r *Node) applyCommitted(ctx context.Context) error {
 			r.mu.Unlock()
 			r.applyMu.Unlock()
 			return err
+		}
+		if e.Kind == "command" && r.cfg.ApplyBatch != nil && len(e.Data) <= r.cfg.MaxBatchBytes {
+			consumed, err := r.applyBatchLocked(ctx, e, pending)
+			pending = pending[consumed-1:]
+			if err == nil && len(pending) == 0 {
+				err = pendingErr
+			}
+			if err != nil {
+				r.failLocked(err)
+				r.mu.Unlock()
+				r.applyMu.Unlock()
+				return err
+			}
+			r.mu.Unlock()
+			r.applyMu.Unlock()
+			continue
 		}
 		r.mu.Unlock()
 		if e.Kind == "command" {

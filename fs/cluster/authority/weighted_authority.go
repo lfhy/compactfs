@@ -50,6 +50,7 @@ func (a *Authority) weightedRaftConfig(cfg raft.Config) raft.Config {
 		cfg.Directory = filepath.Join(a.cfg.Directory, "raft")
 	}
 	cfg.Apply = a.applyWeighted
+	cfg.ApplyBatch = a.applyWeightedBatch
 	if cfg.RestoreSnapshot == nil {
 		cfg.RestoreSnapshot = a.RestoreLocalSnapshot
 	}
@@ -380,13 +381,29 @@ func (a *Authority) weightedTransactWithPostCommitProof(ctx context.Context, dom
 }
 
 func (a *Authority) applyWeighted(ctx context.Context, _, _ uint64, payload []byte) error {
-	e, err := DecodeCommand(payload, a.cfg.MaxEntryBytes)
+	e, err := a.decodeWeightedEntry(payload)
 	if err != nil {
 		return err
 	}
-	if (e.Decision != "" && e.Decision != "abort") || e.Epoch == 0 || e.Epoch > a.cfg.Epoch || e.Incarnation == "" || (e.Epoch == a.cfg.Epoch && e.Incarnation != a.cfg.Incarnation) || e.Hash != entryHash(e) || len(e.Payload) > a.cfg.MaxEntryBytes {
-		return ErrDiverged
+	a.raftApplyMu.Lock()
+	defer a.raftApplyMu.Unlock()
+	return a.applyWeightedEntryLocked(ctx, e)
+}
+
+func (a *Authority) decodeWeightedEntry(payload []byte) (Entry, error) {
+	e, err := DecodeCommand(payload, a.cfg.MaxEntryBytes)
+	if err != nil {
+		return Entry{}, err
 	}
+	if (e.Decision != "" && e.Decision != "abort") || e.Epoch == 0 || e.Epoch > a.cfg.Epoch || e.Incarnation == "" || (e.Epoch == a.cfg.Epoch && e.Incarnation != a.cfg.Incarnation) || e.Hash != entryHash(e) || len(e.Payload) > a.cfg.MaxEntryBytes {
+		return Entry{}, ErrDiverged
+	}
+	return e, nil
+}
+
+// applyWeightedEntryLocked retains the single-entry replay/native path. The
+// range adapter uses it for old prefixes, aborts and domains without staging.
+func (a *Authority) applyWeightedEntryLocked(ctx context.Context, e Entry) error {
 	// An explicitly provisioned disaster-recovery genesis retains the original
 	// hash chain, including older generations and aborted application slots.
 	decision := e.Decision
@@ -394,8 +411,6 @@ func (a *Authority) applyWeighted(ctx context.Context, _, _ uint64, payload []by
 		decision = "commit"
 	}
 	e.Decision = ""
-	a.raftApplyMu.Lock()
-	defer a.raftApplyMu.Unlock()
 	s := a.journalStatusApply()
 	if e.Sequence <= s.Last {
 		old, err := a.getEntry(e.Sequence)

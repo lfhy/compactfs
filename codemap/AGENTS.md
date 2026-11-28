@@ -1,3 +1,5 @@
+2026-11-28 地图记录 weighted WAL-only ApplyBatch 和显式 AcquireBatch：有界原命令、虚拟规划、一次 durable Tx 后发布；Files collector 及端到端改善仍未实现，不把本机事务门禁外推为性能或分布式物理资格。见[报告](../docs/authority-wal-range-apply-20261128.md)。
+
 2026-11-28 地图以[Meta FD实测](../docs/multiwriter-meta-fd-20261128.md)定位Authority/WAL写流；不得从每DB调用数推导wall因果，也不得把未实现的公开Sync缓存或后台timer候选画入生产。
 
 2026-11-28 基准地图记录角色与owned identity绑定、sidecar SHA链和128进程/首末样本预算；它是开发工具证据接口，非产品分布式API、卷格式或新的持久保证。见[诊断](../docs/multiwriter-process-io-20261128.md)。

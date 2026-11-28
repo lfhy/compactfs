@@ -1,3 +1,13 @@
+2026-11-28 可选 `Config.ApplyBatch` 在原 committed WAL 上交付受
+`MaxBatchEntries`/`MaxBatchBytes` 限制、逐项校验的连续 command range；Entry/Data
+独立拥有，callback 改输入不能改 WAL/cache 或推进索引。noop 和超过 batch byte
+上限的合法单项保留必需的原 `Apply`。nil callback 保持原路径。成功须返回完整
+count；错误先发布精确成功 prefix 再 fail closed，partial,nil 或非法 count 同样
+fail closed，不隐式重试。坏后项/缺失后项先应用合法 prefix；snapshot/restore 与
+整个调用保持原 applyMu 排序，取消/Close 仍 join callback，旧 snapshot+tail
+可两次重开重放。WAL/Entry、quorum、Sync、确认边界不变；接口和实际边界回归见
+`apply_batch.go`、`apply_batch_test.go`，不代表生产收集、跨机或吞吐资格。
+
 2026-11-28 NoFreelistSync候选NOT_ADOPTED且源码/新兼容测试保留disk4；2新行为回归、完整门禁、36项syscall与889项A/B审计PASS只保各自范围，三对c1中位−0.0615%未达5%而撤回。生产仍持久化freelist，无新接口/格式；不扩展旧option-set兼容为任意旧bbolt。见[筛选](../../docs/raft-freelist-screen-20261128.md)。
 
 2026-11-28 `advanceCommitLocked` 在一次 bbolt `View` 中完成下降的 current-term/quorum probe，逐项读取并 decode/校验 WAL raw、index、kind、size、term、checksum；缺失/损坏仍 fail-closed，之后沿原同步 hard-state commit、Apply/replication 通知。仅减少 read transaction setup，不改变 quorum、Sync、Apply、wire/卷格式或确认边界，未作端到端吞吐资格。见 [`docs/raft-commit-range-read-20261128.md`](../../docs/raft-commit-range-read-20261128.md)。

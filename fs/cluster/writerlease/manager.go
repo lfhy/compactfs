@@ -167,7 +167,7 @@ func newManager(a *authority.Authority, max int, now func() time.Time) (*Manager
 		return nil, errors.New("writerlease capacity must be 1..65536")
 	}
 	m := &Manager{authority: a, max: max, now: now, state: state{leases: make(map[string]Record)}}
-	if err := a.RegisterWALOnly(Domain, m.apply, m.stageApply); err != nil {
+	if err := a.RegisterWALOnlyBatch(Domain, m.apply, m.stageApply, m.stageBatchApply); err != nil {
 		return nil, err
 	}
 	if err := a.RegisterWatermark(Domain, m.AppliedSequence); err != nil {
@@ -279,37 +279,17 @@ func (m *Manager) Acquire(ctx context.Context, req Request) (Record, error) {
 			return Record{}, err
 		}
 	}
-	record := Record{ID: req.ID, NamespaceID: req.NamespaceID, FileID: req.FileID, WriterID: req.WriterID, SessionID: req.SessionID, HandleID: req.HandleID, Start: req.Start, End: req.End, Exclusive: req.Exclusive}
+	var record Record
 	_, err = m.authority.Transact(ctx, Domain, func(context.Context, uint64) ([]byte, error) {
 		now := m.now()
-		record.Expires = now.Add(req.TTL)
 		m.mu.RLock()
 		leases, fence, epoch := cloneState(m.state)
 		m.mu.RUnlock()
-		remove := make([]string, 0)
-		reused := false
-		for id, held := range leases {
-			if !now.Before(held.Expires) {
-				remove = append(remove, id)
-				delete(leases, id)
-				continue
-			}
-			if id == record.ID {
-				if !sameOwner(record, held) {
-					return nil, fmt.Errorf("%w: lease ID belongs to another owner", ErrConflict)
-				}
-				reused = true
-				continue
-			}
-			if rangesConflict(record, held) {
-				return nil, fmt.Errorf("%w: held by %s until %s", ErrConflict, held.ID, held.Expires.Format(time.RFC3339Nano))
-			}
+		e, err := planAcquisition(state{leases: leases, fence: fence, epoch: epoch}, req, now, m.max)
+		if err != nil {
+			return nil, err
 		}
-		if !reused && len(leases) >= m.max {
-			return nil, ErrCapacity
-		}
-		record.Fence, record.Epoch = fence, epoch+1
-		e := event{Version: eventVersion, Operation: "acquire", Fence: fence, Epoch: record.Epoch, Record: record, Remove: remove}
+		record = e.Record
 		return json.Marshal(e)
 	})
 	if err != nil {

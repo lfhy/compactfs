@@ -1,3 +1,7 @@
+2026-11-28 本步最终门禁已通过：affected normal/race、full、vet、pure trimpath build；Go/module 1407 输入前后SHA相同。真实三TCP voter每副本3原事件Tx+1，禁用batch hook负控Tx+3 FAIL；移除cutguard负控复现stale seq1/diverged FAIL。Files collector仍OPEN，不宣称写吞吐收益。证据在 docs/authority-wal-range-apply-20261128.md。
+
+2026-11-28 在 parent21a7a20 实现真正 WAL-only range Apply：Raft可选有界 ApplyBatch、Authority显式原命令组同同步journal Tx、Writerlease AcquireBatch虚拟规划与一次StageBatch发布。Files仍scalar Acquire，不宣称吞吐改善。单条旧格式、取消/Stage失败/pending、坏后缀prefix、三断点batch SIGKILL与两次scalar重放纳入门禁。最终门禁及证据见 docs/authority-wal-range-apply-20261128.md；当前提交以git log核实。
+
 2026-11-28 clean523c6f7三Meta具体FD采集完成：64warm+1000×4KiB c1写/1000全读/16抽查零失败，14owned进程及tracer均退出。SDK printed包络内Authority DB/WAL成功fdatasync 48,724/50,594、pwrite字节合计80.712%；namespace/placement为9,159/3,087次fdatasync，不能把全部nativeSync归timer。69/69run、21/21独立parser、12fixtures、35/35精度审核通过，32冻结引用root重哈无差。公开Sync缓存因新I/O错误契约在实现前拒绝，尚无写吞吐改善；见 docs/multiwriter-meta-fd-20261128.md。
 
 2026-11-28 有界分角色进程采样已实现：PID/PGID/starttime双检、missing/regression显式、首末sidecar及独立验算，原aggregate保持。disk4真实1000×4KiB×c1/c8+2000全读+32抽查零失败；本轮Meta占sampled write_bytes 94.264%/93.850%，并非物理流量或具体DB归因。55/46/65/129项脚本tests（129另以无int限制复跑）、独立514/514实际审计、Go full/vet/build通过；无Go改动或提速结论。首轮SDK构建180s timeout和UID65534路径环境FAIL原件保留。见 docs/multiwriter-process-io-20261128.md。

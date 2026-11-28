@@ -90,6 +90,25 @@ type StagedApply struct {
 // to release ownership; otherwise an error must retain no resources.
 type StageApplyFunc func(context.Context, uint64, []byte) (StagedApply, error)
 
+// BatchCommand is one original journal command in an ordered WAL-only range.
+// Payload is borrowed read-only until Publish or Discard finishes.
+type BatchCommand struct {
+	Sequence uint64
+	Payload  []byte
+}
+
+// StageBatchApplyFunc validates a complete range against private domain state.
+// It has the same ownership contract as StageApplyFunc, with one finish for
+// the whole range. It must not implement staging by repeatedly borrowing a
+// non-reentrant domain lock through StageApplyFunc.
+type StageBatchApplyFunc func(context.Context, []BatchCommand) (StagedApply, error)
+
+// PrepareBatchFunc plans independent, original-format commands in order under
+// the Authority gate. It must use private virtual state, leave visible state
+// unchanged and release all domain locks before returning. It cannot call
+// Authority recursively. A failed plan proposes no commands.
+type PrepareBatchFunc func(context.Context, uint64) ([][]byte, error)
+
 // PrepareFunc runs under the common authority gate against the last committed
 // state. It must not recursively call Commit, Transact or ViewBarrier.
 type PrepareFunc func(context.Context, uint64) ([]byte, error)

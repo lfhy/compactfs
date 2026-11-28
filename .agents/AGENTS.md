@@ -1,3 +1,5 @@
+2026-11-28 WAL-only range Apply 已实现显式命令组的应用事务合并；交接保留 Files 未接线、原格式/Sync/未知 cleanup 与真实门禁范围，不能把事务计数称吞吐资格。见 [报告](../docs/authority-wal-range-apply-20261128.md)。
+
 2026-11-28 当前工作已提交至 `67555c2`：bounded apply prefetch、migration destination flock、inventory parent-path guard、当前 netns 与 target rehearsal 证据均已更新；所有结论仍限定本机/同宿主边界，不能写成默认 HashiCorp 生产切换。
 
 2026-11-28 HashiCorp SecureTransport 证书 pin 唯一性已修复：本地 leaf fingerprint 纳入全成员重复检查，复用本地证书的远端成员配置拒绝；见 `docs/hashicorp-transport-cert-pin-uniqueness-20261128.md`。
