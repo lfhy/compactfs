@@ -1,3 +1,5 @@
+2026-11-29 私有weighted组装的PiggybackScalarCommit=true随候选筛选拒绝，未进入主树；无新CLI/TOML/API。共享组装和Hashi路径保持，候选QA/固定A-B不授主树性能资格。 见[拒绝记录](../docs/raft-commit-piggyback-screen-20261129.md)。
+
 2026-11-28 weighted Meta的Files准入通过私有coordinator收集既有并发请求，真正Gate前封闭成员；health仍独立fresh Gate。root显式拥有cancel/join/retry生命周期，无新flag/TOML/RPC/格式。真实三对诊断通过，不能外推物理资格。 见[实现与实测](../docs/meta-files-gate-cohort-screen-20261128.md)。
 
 2026-11-28 weighted Meta到Files AcquireBatch接线候选因真实三对筛选未达原5%而撤回；命令层无新callback/关闭统计/配置。当前仍8986159 scalar Files组装，候选仅留disk4。 见[筛选记录](../docs/files-acquire-range-screen-20261128.md)。

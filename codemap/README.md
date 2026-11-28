@@ -1,3 +1,5 @@
+2026-11-29 weighted scalar piggyback 固定筛选拒绝：c1 +4.778374048790468%未达原5%。主树仍原notify/read LeaderCommit/bool wanted；两代17QA、真实负控及独立证据审计各保范围，候选未进入主树。 见[拒绝记录](../docs/raft-commit-piggyback-screen-20261129.md)。
+
 2026-11-29 [写路径阶段诊断](../docs/multiwriter-writepath-phase-diagnostic-20261129.md)完成clean dc22056产品+私有SDK固定两例；实际等待集中RPC，c1 publish_commit/c8各worker begin最大。插桩未进主树；38k全ok不授提速，历史差距和原OPEN保持。
 
 2026-11-29 [离线journal验证工具](../docs/multiwriter-offline-journal-verifier-20261129.md)是build-ignore脚本，只读已停止的三Meta weighted完整journal及native marker；Tx.ID不再作为精确成败模型，不授原screen或性能资格。

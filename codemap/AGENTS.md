@@ -1,3 +1,5 @@
+2026-11-29 地图继续描述主树原 commit notify、ReadID LeaderCommit 与 bool wanted；私有 piggyback capability 未采纳、未进入主树。候选完整归档，两代QA与拒绝结果各保来源，不把局部机制证据写为生产提速。 见[拒绝记录](../docs/raft-commit-piggyback-screen-20261129.md)。
+
 2026-11-29 地图仅引用[私有阶段诊断](../docs/multiwriter-writepath-phase-diagnostic-20261129.md)的实际API/RPC/PUT区间，不把D/checkout插桩登记为生产API或将c8累计当wall份额。Sync/quorum/RF3及格式保持，写差距OPEN，本步六QA已实测全部退出0。
 
 2026-11-29 README/architecture新增独立离线journal开发工具入口；它不进入产品依赖，以完整链与native marker替代scalar Tx门槛，原screen失败和同步语义保持，见[范围](../docs/multiwriter-offline-journal-verifier-20261129.md)。

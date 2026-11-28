@@ -1,3 +1,5 @@
+2026-11-29 weighted RuntimeConfig 的私有 piggyback 接线仅留隔离树；主树未引入cap字段或组装变更，Hashi/wire/格式不改。固定c1未达原门槛，全部源码/测试/失败保留，无提速资格。 见[拒绝记录](../../docs/raft-commit-piggyback-screen-20261129.md)。
+
 2026-11-28 HashiCorp source transfer 在 `stopping` crash-resume 也执行 inventory+全部成员目录只读重验；inventory JSON 未变而 raft.db/snapshot/marker 变化时，状态保持 stopping、Stop helper 不再调用。初次 intent、prepared→stopping、fence 后 materializer 检查保持。该项只改善本机 fail-closed rollout，不是 operator fence/WAL conversion/跨机/掉电资格。见 [`docs/migration-rollout-stop-resume-preflight-20261128.md`](../../docs/migration-rollout-stop-resume-preflight-20261128.md)。
 
 2026-11-28 `MigrationRollout` 在首次建立 durable state 及 `prepared`→`stopping` 前，对已配置的 HashiCorp source inventory 和全部 member state 做只读重验；已知失配会在 stop/fence 前 fail closed，starting 阶段仍保留一次 post-fence race check。该步只缩短错误 rollout 的停机窗口，不实现 WAL/native conversion、operator fence、跨机或掉电证明。见 [`docs/migration-rollout-source-state-preflight-20261128.md`](../../docs/migration-rollout-source-state-preflight-20261128.md)。

@@ -1,3 +1,5 @@
+2026-11-29 交接记录 piggyback NOT_ADOPTED、原失败与 pending-only 覆盖闭合；主树始终原路径。后续以真实 RPC 服务端/同步事务诊断推进，原矩阵阈值、Sync/quorum/RF3及20.5397倍OPEN保持。 见[拒绝记录](../docs/raft-commit-piggyback-screen-20261129.md)。
+
 2026-11-29 D两例私有阶段诊断交接必须保留v1 glob附件误计FAIL、v2仅重验原c1/首次c8、clean产品与patched SDK的不同源/ELF及无VCS字段事实。38k spans全ok、61项摘要审核、67966预算仅诊断；本步主树六QA已实测全部退出0，20.5397倍差距OPEN，见[报告](../docs/multiwriter-writepath-phase-diagnostic-20261129.md)。
 
 2026-11-29 离线journal工具交接保留旧A原FAIL与独立12DB/14输入不变观察；集成仅两份build-ignore原字节，显式normal/race和六QA另绑1419输入，见[报告](../docs/multiwriter-offline-journal-verifier-20261129.md)。

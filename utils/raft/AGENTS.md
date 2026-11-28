@@ -1,3 +1,5 @@
+2026-11-29 fresh scalar piggyback 候选 NOT_ADOPTED，c1中位4.778374048790468%不能round到5%。主树pending/普通commit仍notify、ReadID保留LeaderCommit、replicationWanted仍bool；private owner-demand/cap及六测试归档未引入。原H测试保留，force=false缺口由候选pending-only真测试/负控闭合。 见[拒绝记录](../../docs/raft-commit-piggyback-screen-20261129.md)。
+
 2026-11-28 可选 `Config.ApplyBatch` 在原 committed WAL 上交付受
 `MaxBatchEntries`/`MaxBatchBytes` 限制、逐项校验的连续 command range；Entry/Data
 独立拥有，callback 改输入不能改 WAL/cache 或推进索引。noop 和超过 batch byte

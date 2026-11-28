@@ -1,3 +1,5 @@
+2026-11-29 piggyback固定12case terminal0但success=false/NOT_ADOPTED：c1中位4.778374048790468%/2正未达原5%，c8 guard通过；12k写/全读与reader均0失败。候选五生产/六测试始终私有，主树仍原路径；两代17QA和最终63/74审计、1887/526 E2E拒绝审计分别绑定，原失败全部留存。 见[拒绝记录](../../docs/raft-commit-piggyback-screen-20261129.md)。 本步主树1419/c275六QA也全部实际退出0，来源独立于候选。
+
 2026-11-29 parent4955b0a上D私有阶段诊断完成：独立clean dc22056产品+patched SDK，固定c1/c8各1000写/全读/64warm，38000 spans全ok、2000Sync/6000PUT。c1 RPC并集87.122%且publish_commit最大，c8各worker97.184–97.416%且begin最大；不能当服务端Sync归因/跨workerwall。原v1 selector FAIL保留，v2只重验c1/首次c8；两个reader exit0、61项摘要审核、预算67966。主树仅MD，六QA已由root实测全部退出0；差距OPEN，见[报告](../../docs/multiwriter-writepath-phase-diagnostic-20261129.md)。
 
 2026-11-29 parent ea30115主树已集成两份build-ignore离线journal工具，生产730输入原字节相同；1419/c27542c5…六QA全0，显式normal/race各31事件/28叶PASS。旧A停止案例8783/8783/8782兼容及14输入不变仅为留存观察，原screen FAIL不改，见[报告](../../docs/multiwriter-offline-journal-verifier-20261129.md)。

@@ -1,3 +1,5 @@
+2026-11-29 weighted scalar commit piggyback 固定筛选 NOT_ADOPTED：c1 三对中位 +4.778374048790468%（2 正）未达原 5%，c8 +4.2541902863052705%；12k 写/全读、两代候选17QA与独立审计通过不授提速。候选五生产/六测试始终只在隔离树，主树仍原 notify/read LeaderCommit/bool wanted，无 cap API；失败与源码完整保留，20.5397倍差距及正式/物理资格仍OPEN。 见[拒绝记录](docs/raft-commit-piggyback-screen-20261129.md)。
+
 2026-11-29 私有写路径阶段诊断完成固定c1/c8各1000写与完整读回，38k spans全ok；实际RPC区间占c1根并集87.122%、c8各worker97.184–97.416%，不跨进程求wall份额。clean dc22056产品/私有SDK分别绑定，主树4955生产未改；原v1 verifier FAIL保留、v2不重跑c1。仅诊断，20.5397倍差距OPEN，本步主树六QA已实测全部退出0，见[报告](docs/multiwriter-writepath-phase-diagnostic-20261129.md)。
 
 2026-11-29 新增 build-ignore 离线 journal 开发工具：以完整 Authority/Raft 链、DomainApplied及namespace/placement marker验证已停止的三Meta weighted留存，Tx.ID只观察。显式两文件normal/race及完整六QA通过；不改生产/旧A原FAIL或授提速资格，见[使用与范围](docs/multiwriter-offline-journal-verifier-20261129.md)。

@@ -1,3 +1,5 @@
+2026-11-29 不追加piggyback样本或恢复近门槛候选；下一步优先拆direct.begin/publish_commit实际服务端同步事务/RPC子阶段。T私有probe尚非主树优化，按独立来源和实际测试决定后续，保留原矩阵/阈值/预算、Sync/quorum/RF3及所有旧FAIL。 见[拒绝记录](../../docs/raft-commit-piggyback-screen-20261129.md)。
+
 2026-11-29 D诊断报告本步主树六QA已全部退出0，接续审阅提交；下一性能工作优先细分direct.begin/publish_commit实际RPC服务端阶段，并独立冻结候选与真实A/B，不能从RPC墙时猜Sync成本。私有probe不进生产、不重跑D样本；其他worktree候选尚未采纳，Sync/quorum/RF3/原门槛与20.5397倍OPEN保持，见[报告](../../docs/multiwriter-writepath-phase-diagnostic-20261129.md)。
 
 2026-11-29 先审阅提交离线journal工具；后续性能候选以实际同步/RPC诊断和新来源绑定决定，完整链/native marker替代不成立的scalar Tx门槛，Tx仅观察。保留原矩阵/阈值及所有旧FAIL，不因新读者改写资格或追加旧样本，见[报告](../../docs/multiwriter-offline-journal-verifier-20261129.md)。

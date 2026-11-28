@@ -1,3 +1,5 @@
+2026-11-29 OPEN：piggyback真实机制和候选完整QA通过仍未达到c1原5%性能门槛，主树从未引入。20.5397倍差距、当前正式/百万复验、Hashi转换/operator fence、在线重建写、跨机/掉电不闭合；netns later资源单cut不作持续证明。 见[拒绝记录](../../docs/raft-commit-piggyback-screen-20261129.md)。
+
 2026-11-29 OPEN：D两例已定位RPC调用区间占主要墙时，但未拆分服务端queue/lock/Raft/Sync/网络，未修复20.5397倍差距。原v1 verifier FAIL保留且v2不重跑c1；38k全ok、RF3 checkpoint/全读、停止态reader及单cut清理不授正式/跨机/掉电资格。本步主树六QA已实测全部退出0，见[报告](../../docs/multiwriter-writepath-phase-diagnostic-20261129.md)。
 
 2026-11-29 scalar Tx精确模型会误拒合法WAL-only range，新增离线工具改核完整链与native marker；既有8782观察不能定位实际分组，原A screen FAIL仍保留。活服务/Hashi/compacted/envelope v2不支持，正式/性能/迁移/物理OPEN保持，见[报告](../../docs/multiwriter-offline-journal-verifier-20261129.md)。
