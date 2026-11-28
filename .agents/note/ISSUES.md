@@ -1,3 +1,5 @@
+2026-11-28 OPEN：NoFreelistSync局部少写15.99%未转化为真实三对c1吞吐（中位−0.0615%）且已撤回；历史10k写20.6×差距继续OPEN。旧ProcSampler.finish只保留聚合，2.313GB写计数不能归Meta/Data/Auth；已只读排除32MiB实体预分配/placement全map。HashiCorp转换/operator fence/跨机/掉电仍OPEN。
+
 2026-11-28 OPEN：begin+prepare同RPC候选未达原5%门槛已撤回，c1中位4.9929637955%不能round成PASS。历史10k写20.6×差距未闭合；共识freelist重复写仅是待测线索，HashiCorp转换/operator fence/跨机/掉电仍OPEN。
 
 2026-11-28 读取漏接批签已修，3对256文件同机诊断c1中位观察+23.715%，不能外推10k/1M或跨机。OPEN：旧/新10k write历史仍约20.6倍慢；两次Authority/native durable事务与额外控制往返仍需真实写A/B修复，禁止关Sync/quorum/Apply。HashiCorp转换/operator fence/物理资格仍未完成。

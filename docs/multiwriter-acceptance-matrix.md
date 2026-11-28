@@ -1,3 +1,5 @@
+2026-11-28 [NoFreelistSync候选](raft-freelist-screen-20261128.md)NOT_ADOPTED：局部36项syscall及889项真实A/B一致性PASS、12k写/12k读零失败，但c1中位−0.0615%未达原5%而完整撤回；当前写性能差距和正式资格仍OPEN。
+
 2026-11-28 [begin+prepare实验](direct-begin-prepare-screen-20261128.md)NOT_ADOPTED：12k写/12k完整读回零失败与887项受限审计PASS只证明诊断一致性，c1中位4.9929637955%未达原5%且完整撤回；生产无新capability，正式性能和历史写差距仍OPEN。
 
 2026-11-28 format-2读取漏接既有BatchIssuer已修，3对真实三Meta/三RF3同机A/B通过预声明筛选，c1配对吞吐中位观察+23.715%、c8+1.823%，36k完整读校验零失败。该256文件诊断不授正式旧/新、1M、跨机或掉电资格；写入约20.6倍差距仍OPEN。见 [读票批签](read-page-grant-batch-20261128.md)。

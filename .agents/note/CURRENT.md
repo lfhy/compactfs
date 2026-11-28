@@ -1,3 +1,5 @@
+2026-11-28 weighted Raft NoFreelistSync候选已完整撤回/保留disk4（types.go+新compat测试）。2新行为测试/full/race/vet/build、36项syscall与889项受限A/B审计PASS，但三对c1中位−0.0614852703%/c8+0.6253093434%未达原5%。单voter少4,096,000B/1000proposals且2000fdatasync+1fsync只属局部成本。12k写/12k全读/192抽查零失败，原FAIL与证据限制保留。见 docs/raft-freelist-screen-20261128.md。
+
 2026-11-28 begin+prepare同RPC候选全门禁/14新回归/887项受限审计PASS，但三对c1中位+4.9929637955%未达原5%，c8−0.2525363755%，NOT_ADOPTED且12Go完整撤回/保留disk4。12000写+12000全读+192抽查零失败；原FAIL和baseline无VCS stamp限制均记录。生产仍c44读批签+原两个写RPC。见 docs/direct-begin-prepare-screen-20261128.md。
 
 2026-11-28 用户要求优先修实际性能：format-2 readGrants漏接既有BatchIssuer已修，每批最多3个独立target/page，单叶RF3签票由3次Meta view/Auth RPC降到1批。9fda8a7 vs preserved patch 的3对disk4真实集群A/B，c1配对吞吐中位观察+23.715%、c8+1.823%，36k完整读校验、0失败/0自有进程残留；normal/race/full/vet/pure build及独立1834/1834审核通过。只作256文件同机诊断，写入20.6倍差距仍OPEN。见 docs/read-page-grant-batch-20261128.md。

@@ -1,3 +1,5 @@
+2026-11-28 [Raft freelist实验](../docs/raft-freelist-screen-20261128.md)NOT_ADOPTED并撤回：少写WAL页15.99%未转化为真实三对c1提速（中位−0.0615%）；生产仍原opts，写入差距OPEN。
+
 2026-11-28 [begin+prepare候选](../docs/direct-begin-prepare-screen-20261128.md)已撤回：三对c1中位+4.9929637955%未达5%，c8−0.2525363755%。生产仍direct.begin→direct.prepare；读票批签改动保留，写差距仍OPEN。
 
 2026-11-28 format-2 RF3 read-page issuance now shares one fresh Meta view for up to three exact read-page grants through the existing batch interface; independent Auth admission and per-token scopes remain. See [read-page grant batch](../docs/read-page-grant-batch-20261128.md).

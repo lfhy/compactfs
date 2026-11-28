@@ -1,3 +1,5 @@
+2026-11-28 [weighted freelist筛选](raft-freelist-screen-20261128.md)记录局部少写15.99%且2000fdatasync+1fsync保持，但真实三对c1中位−0.0615%未达门槛而完整撤回；36/889项审计PASS不授吞吐或掉电资格。
+
 2026-11-28 [begin+prepare筛选](direct-begin-prepare-screen-20261128.md)记录14新回归、全门禁和887项受限审计PASS，但c1中位4.9929637955%未达5%而NOT_ADOPTED；所有候选源码/测试及原FAIL留disk4，不能四舍五入授采纳。
 
 2026-11-28 format-2 RF3 read-page issuance now shares one fresh Meta view for up to three exact read-page grants through the existing batch interface; independent Auth admission and per-token scopes remain. See [read-page grant batch](read-page-grant-batch-20261128.md).

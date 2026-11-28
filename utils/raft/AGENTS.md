@@ -1,3 +1,5 @@
+2026-11-28 NoFreelistSync候选NOT_ADOPTED且源码/新兼容测试保留disk4；2新行为回归、完整门禁、36项syscall与889项A/B审计PASS只保各自范围，三对c1中位−0.0615%未达5%而撤回。生产仍持久化freelist，无新接口/格式；不扩展旧option-set兼容为任意旧bbolt。见[筛选](../../docs/raft-freelist-screen-20261128.md)。
+
 2026-11-28 `advanceCommitLocked` 在一次 bbolt `View` 中完成下降的 current-term/quorum probe，逐项读取并 decode/校验 WAL raw、index、kind、size、term、checksum；缺失/损坏仍 fail-closed，之后沿原同步 hard-state commit、Apply/replication 通知。仅减少 read transaction setup，不改变 quorum、Sync、Apply、wire/卷格式或确认边界，未作端到端吞吐资格。见 [`docs/raft-commit-range-read-20261128.md`](../../docs/raft-commit-range-read-20261128.md)。
 
 2026-11-28 weighted replication/read-barrier duplicate ACKs now skip
