@@ -1,3 +1,5 @@
+2026-11-29 weighted native Applied checkpoint screen NOT_ADOPTED：固定三对 c1 中位 +2.6747598814% 未达原 5%，c8 +2.4210270531%；12k写/全读及候选17QA通过不授提速。七份生产及三份候选专用测试完整归档后撤回，当前无 RegisterDurableNative API；恢复首轮full FAIL与独立core夹具修复0e27357分开留证，最终1417/0a746538恢复六QA全部通过。历史20.5397倍差距及其余验收仍OPEN。 见[拒绝记录](authority-native-checkpoint-screen-20261129.md)。
+
 2026-11-29 core 创建夹具等待 Namespace RAM 发布后再 Lookup，生产/API/格式未变；强制旧四叶失败、新normal/race各80+40叶PASS和隔离六QA通过。原恢复full FAIL与性能screen NOT_ADOPTED仍各保来源，无新正式/物理资格，见[报告](core-create-publication-fixture-20261129.md)。
 
 2026-11-29 Acquire借用规划NOT_ADOPTED：原screen FAIL，c1三对−0.5002864706287635%且1正；micro和候选17QA通过不授采纳。生产回scalar clone、保留测试，原acdf fullFAIL及f9后新来源六QA分别记录；20.5397倍差距与正式/物理/迁移OPEN保持，见[报告](writerlease-acquire-borrow-screen-20261129.md)。

@@ -1,3 +1,5 @@
+2026-11-29 weighted native Applied checkpoint screen NOT_ADOPTED：固定三对 c1 中位 +2.6747598814% 未达原 5%，c8 +2.4210270531%；12k写/全读及候选17QA通过不授提速。七份生产及三份候选专用测试完整归档后撤回，当前无 RegisterDurableNative API；恢复首轮full FAIL与独立core夹具修复0e27357分开留证，最终1417/0a746538恢复六QA全部通过。历史20.5397倍差距及其余验收仍OPEN。 见[拒绝记录](authority-native-checkpoint-screen-20261129.md)。
+
 2026-11-29 [core 创建发布夹具](core-create-publication-fixture-20261129.md)区分原full失败的静态可达性与强制Engine返回前窗口实证，保留四种拓扑原断言；只改测试、六QA完成，原screen拒绝与物理/正式资格不变。
 
 2026-11-29 [Acquire借用规划拒绝报告](writerlease-acquire-borrow-screen-20261129.md)分别保留micro/候选17QA、原screen FAIL、24组拒绝观察与原acdf恢复full FAIL；f9独立RPC修复后新来源六QA另列，不追改历史或授性能资格。

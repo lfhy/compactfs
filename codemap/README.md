@@ -1,3 +1,5 @@
+2026-11-29 native checkpoint筛选未采纳：c1三对中位仅+2.6747598814%，生产及专用新测试全部归档撤回，当前仍普通native Register/原两笔Authority事务。原全量失败/core夹具修复及恢复验证独立绑定；性能差距继续OPEN。 见[拒绝记录](../docs/authority-native-checkpoint-screen-20261129.md)。
+
 2026-11-29 [CreateFile 发布夹具](../docs/core-create-publication-fixture-20261129.md)等待既有 Namespace RAM 发布边界，保留拓扑/句柄断言，生产不变；原失败、真实负控及六QA分别留存。
 
 2026-11-29 [scalar Acquire借用规划筛选](../docs/writerlease-acquire-borrow-screen-20261129.md)NOT_ADOPTED：c1未过原门槛、原最终verifier FAIL。当前生产scalar clone，330行测试保留；首轮恢复FAIL与f9后六QA独立绑定，历史差距OPEN。

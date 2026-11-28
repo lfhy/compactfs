@@ -1,3 +1,5 @@
+2026-11-29 weighted native Applied checkpoint screen NOT_ADOPTED：固定三对 c1 中位 +2.6747598814% 未达原 5%，c8 +2.4210270531%；12k写/全读及候选17QA通过不授提速。七份生产及三份候选专用测试完整归档后撤回，当前无 RegisterDurableNative API；恢复首轮full FAIL与独立core夹具修复0e27357分开留证，最终1417/0a746538恢复六QA全部通过。历史20.5397倍差距及其余验收仍OPEN。 见[拒绝记录](docs/authority-native-checkpoint-screen-20261129.md)。
+
 2026-11-29 CreateFile 拓扑夹具改等 Namespace RAM 发布后再 Lookup，全部原断言保留；强制旧窗口失败、修复重复及隔离六QA通过，730生产输入与dc22056相同。原恢复 full FAIL 与性能 screen 拒绝原件不改，无新资格，见[报告](docs/core-create-publication-fixture-20261129.md)。
 
 2026-11-29 scalar Acquire借用规划筛选NOT_ADOPTED：原screen最终FAIL，c1三对中位−0.5002864706287635%且仅1正，生产恢复scalar clone，仅保留330行测试。原acdf恢复fullFAIL留存，独立RPC修复f9合入后1417/fde430六QA通过；无新API/格式或提速资格，20.5397倍差距仍OPEN，见[报告](docs/writerlease-acquire-borrow-screen-20261129.md)。

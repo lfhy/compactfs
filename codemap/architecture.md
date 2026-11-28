@@ -1,3 +1,5 @@
+2026-11-29 weighted native域保持原 Register、先同步journal/decision、native edits+marker/Sync、再同步Applied checkpoint。未采纳候选只曾把第二笔header延后，现已完全撤回；无新公共API/协议/格式，snapshot/Export/Quiesce/Close仍原路径。预声明c1性能门槛失败，真实较少事务不等于端到端提速。 见[拒绝记录](../docs/authority-native-checkpoint-screen-20261129.md)。
+
 2026-11-29 core `CreateFile` 仍持 topologyMu 读锁覆盖 Namespace create 到首个 Handle 注册。Engine.Update 完成早于 Namespace RAM 索引发布，普通 Lookup 可读旧态；拓扑测试经既有 ViewPublished join 后才观察名字，未改变生产锁序或普通读契约，见[报告](../docs/core-create-publication-fixture-20261129.md)。
 
 2026-11-29 Acquire生产保持Authority gate内复制committed lease state后规划，未采纳借用RLock候选；无新API/依赖/格式。既有ApplyBatch可在follower backlog合并连续scalar WAL-only事件，不能从最终Tx.ID反推出实际分组或归因优化，见[报告](../docs/writerlease-acquire-borrow-screen-20261129.md)。

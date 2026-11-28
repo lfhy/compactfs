@@ -1,3 +1,5 @@
+2026-11-29 native checkpoint候选已按原c1门槛拒绝并完整撤回，不追加样本或复活近门槛候选。0e27357后最终恢复六QA已通过；本步拒绝记录提交后，独立合入完整journal/DomainApplied/native marker只读验证工具；D私有SDK两case诊断在源码/ELF/容量冻结和真实目标测试后执行，定位API/RPC/三PUT区间，不能将跨进程/重叠累计当wall份额。保持Sync/quorum/RF3、原失败与全部OPEN。 见[拒绝记录](../../docs/authority-native-checkpoint-screen-20261129.md)。
+
 2026-11-29 core 创建夹具修复完成，合入后冻结最终主树并完成 native checkpoint 候选撤回后的恢复验证；隔离树六QA不回填旧full FAIL。原固定screen拒绝结果、矩阵、阈值与raw不改，不追加样本或复活候选，见[报告](../../docs/core-create-publication-fixture-20261129.md)。
 
 2026-11-29 借用规划候选不再采纳；先提交保留测试与拒绝报告，下一独立优化定位实际同步事务路径，并为既有合法range Apply建立正确验算模型。保持原矩阵/门槛/预算和Sync/quorum/RF3，不复活借用/R/U候选；条件checkpoint尚未实施，无新性能资格，见[报告](../../docs/writerlease-acquire-borrow-screen-20261129.md)。

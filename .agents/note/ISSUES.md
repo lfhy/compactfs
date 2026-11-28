@@ -1,3 +1,5 @@
+2026-11-29 OPEN：native checkpoint真实减少Authority事务仍仅c1中位+2.6747598814%，未达原5%而撤回；没有解决20.5397倍写差距。N restored-v1 full FAIL保留，独立core夹具修复0e27357已过隔离六QA，不能回填原FAIL；主树最终1417/0a746538恢复六QA全部通过。Tx.ID不是固定scalar公式/合批或timed阶段归因。当前正式/百万复验、Hashi WAL/native conversion/operator fence、在线重建写、跨物理机/掉电保持OPEN。 见[拒绝记录](../../docs/authority-native-checkpoint-screen-20261129.md)。
+
 2026-11-29 CreateFile 原测试把 Engine commit 当作 RAM publication 的夹具窗口已修，生产未改；原恢复full FAIL留存，新隔离树六QA另绑来源。native checkpoint screen拒绝与20.5397倍差距/正式/迁移/在线重建/跨机/掉电OPEN保持，见[报告](../../docs/core-create-publication-fixture-20261129.md)。
 
 2026-11-29 Acquire借用规划未过c1门槛并撤回；原screen TxExact失败、首轮acdf恢复fullFAIL保持历史cut，f9后六QA不覆盖它们。累计逻辑预算662464（Authority physical替代793384）未超1M，不授百万级资格；20.5397倍差距/正式/迁移/在线重建/跨机/掉电仍OPEN，见[报告](../../docs/writerlease-acquire-borrow-screen-20261129.md)。

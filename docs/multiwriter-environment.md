@@ -1,3 +1,5 @@
+2026-11-29 N screen在disk4 cpfs-native-checkpoint-screen-20261129.35c2opfi，clean dc22056基线/92571d候选、三对c1/c8各1000×4KiBraw/1MiBchunk/backendSync、三等权Meta(priority100/80/60)/三RF3Data/Auth/Gateway、GOMAX2/GOGC200、共享宿主缓存不drop。c1门槛失败候选已撤回；17QA/实际race产品netns与fixed12case只属同宿主。所有数据/TMPDIR在disk4，无/data1/用户服务操作；恢复1417/0a746538六QA全部通过。 见[拒绝记录](authority-native-checkpoint-screen-20261129.md)。
+
 2026-11-29 core fixture在disk4 native-checkpoint artifact的自有 core-topology-fixture-step/checkout验证，parent dc22056、1417/0a746538…；Go1.26/GOWORKoff/GOMAX4、CGO0/race1、TMPDIR disk4/tv32及既有cache。九ELF实际无VCS字段，required产品仅build；定向/六QA见[报告](core-create-publication-fixture-20261129.md)。
 
 2026-11-29 Acquire screen在disk4 kzbzi0tr、clean bf2对9631候选、三对c1/c8/1000×4KiB/raw/1MiB/backend Sync、3Meta/RF3Data/Auth/Gateway、GOMAX2/GOGC200；未改矩阵/缓存/门槛，候选未采纳。最终f9生产+330行测试1417/fde430六QA使用GOMAX4、CGO0/race1，仅build未运行新产品，见[报告](writerlease-acquire-borrow-screen-20261129.md)。
