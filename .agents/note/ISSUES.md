@@ -1,3 +1,5 @@
+2026-11-28 CPFSAIM1 artifact binding 已补齐 source image digest/cut 的持久证据（待本步 gate/commit）；OPEN 仍是 source weighted membership/quorum proof、HashiCorp 多成员 WAL/native executor、逐成员 durable phase、rollback、operator drain/fence、跨物理机与掉电。
+
 2026-11-28 fencing resume 现在在重复外部 Fence 前重验 HashiCorp source/member state，漂移时 fail closed；仍 OPEN：真实 operator drain/fence、target lifecycle、WAL/native conversion、跨物理机、掉电和默认 HashiCorp engine 切换。target_confirming 的运行态 `raft.db` 可能合法变化，未贸然添加同样前置检查。
 
 2026-11-28 current detached `4e75209` old/current 3×(1k/10k) report and independent verifier are PASS, but 10k write is only 0.04853× legacy and random_read 0.00467×. This is a same-host single-writer durability comparison; formal 1M, multi-writer scaling, cross-host, power-loss, HashiCorp WAL/native conversion and operator fence remain OPEN. See `docs/old-singlewriter-qualification-4e75209.md`.

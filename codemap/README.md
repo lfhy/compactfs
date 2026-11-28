@@ -658,3 +658,4 @@ production cutover remain open.
 2026-11-28 [Direct immutable snapshot proof](../docs/core-direct-snapshot-proof-20261128.md) lets `direct.begin`/`append` consume one explicit generation/version-bound pre-drain proof at the matching immutable commit. Generic external publication retains its independent barrier; RF3, leases, CAS, quorum, native Sync and post-publish durability are unchanged, with no end-to-end qualification yet.
 
 2026-11-28 [Direct snapshot proof A/B](../docs/core-direct-snapshot-proof-ab-20261128.md) records one pure-Go 1k disk4 pair (+2.6% append, +3.0% write observed). The sample is directional only and does not alter qualification scope.
+2026-11-28 Authority CPFSAIM1 artifact binding is recorded in `architecture.md` and `docs/authority-snapshot-image-artifact-20261128.md`; it remains staging evidence, not WAL conversion or production cutover.

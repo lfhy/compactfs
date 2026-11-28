@@ -353,3 +353,4 @@ watermarks and journal head hash field by field. It does not change the
 manifest format, persist an image digest, convert weighted WAL/native state,
 fence a writer, or publish a destination; multi-member migration remains
 fail-closed.
+2026-11-28 `PublishAuthoritySnapshotImageArtifact` 持久化 canonical CPFSAIM1 与 version-1 sidecar；sidecar 绑定 migration ID/source digest/destination、image size/SHA，payload 与 sidecar 采用 stable bounded read、fsync temp、NOREPLACE link 和目录 fsync，重复同 bytes 幂等、cut/digest/path 漂移 fail closed。它只是 future fresh HashiCorp staging 的 source image evidence，不是 WAL/quorum/membership/fence 或多成员启动授权；`ExecuteAuthorityMigration` 与现有 multi-member gate 不变。见 [`docs/authority-snapshot-image-artifact-20261128.md`](../../../docs/authority-snapshot-image-artifact-20261128.md)。

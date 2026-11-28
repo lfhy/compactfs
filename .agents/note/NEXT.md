@@ -1,3 +1,5 @@
+2026-11-28 下一步先完成 CPFSAIM1 artifact 的完整 root gate 与 commit；之后才能把 artifact 作为 fresh HashiCorp staging 的输入，仍需 source weighted membership/quorum proof、逐成员 durable phase、rollback 演练与真实 operator drain/fence，不能把 sidecar 当 WAL 转换或生产切换授权。
+
 2026-11-28 fencing resume source preflight 已闭合一个本机 crash window；下一步仍是多成员 HashiCorp WAL/native executor 和真实 operator drain/fence，target_confirming 前置校验需尊重启动期 raft.db 合法变化，不要把本地检查升级为跨机/掉电证据。
 
 2026-11-28 formal current 3×(1k/10k) verifier PASS now binds the 0.04853 10k-write current/legacy ratio. Treat this as the measured durable-path gap; continue HashiCorp multi-member WAL/native executor and operator drain/fence, and only consider a candidate with a new real A/B that keeps the confirmation contract.
