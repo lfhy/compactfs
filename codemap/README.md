@@ -1,3 +1,5 @@
+2026-11-28 Files Acquire range collector候选NOT_ADOPTED并撤回：真实合批少2,994 Authority Tx，c8三对中位4.9902600961%严格未达原5%；生产Files仍scalar，8986159显式range内核保留，写差距OPEN。 见[筛选记录](../docs/files-acquire-range-screen-20261128.md)。
+
 2026-11-28 [WAL-only range Apply](../docs/authority-wal-range-apply-20261128.md)接通显式 weighted 命令组的 Authority 同步事务和 Writerlease 私有状态发布；Files 自动收集、实际吞吐及当前完整资格仍 OPEN。
 
 2026-11-28 [Meta具体FD诊断](../docs/multiwriter-meta-fd-20261128.md)：clean523c6f7、1k真实写+全读无失败，Authority/WAL合计99,318成功fdatasync、80.712%选中pwrite字节；确认主写流位置，尚无新吞吐优化。

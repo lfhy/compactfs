@@ -1,3 +1,5 @@
+2026-11-28 Files collector三对screen未达原门槛，Go/module已恢复8986159的1407输入；完整候选1410输入及两个新tests留disk4。交接须保留原race FAIL、独立原ns复算、事务whole-case范围及未闭合性能/物理项。 见[筛选记录](../../docs/files-acquire-range-screen-20261128.md)。
+
 2026-11-28 range Apply 交接须区分已实现的显式 Raft/Authority/Lease 合批与未接线的 Files collector；原日志逐项兼容、pending/取消/精确 cleanup 所有权和当前性能差距保持明确。见[报告](../../docs/authority-wal-range-apply-20261128.md)。
 
 2026-11-28 FD交接保留raw未配对/边界/时间精度口径与v1/v2独立冻结；69/21/12/35项审核不扩展为性能或物理资格。公开Sync新I/O错误检查保留，下一步实际命令合批仍需完整门禁。见[记录](../../docs/multiwriter-meta-fd-20261128.md)。

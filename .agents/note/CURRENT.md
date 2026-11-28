@@ -1,3 +1,5 @@
+2026-11-28 HEAD8986159上的Files range collector已全量实现/测试后按门槛撤回：三对c1中位+2.5634962133%、c8+4.9902600961%<原5%；12k写/12k全读/192抽查零失败，真实少2,994 Authority Tx。740/740审计及1611/1611重哈通过，原race fixture FAIL保留并修复后全QA通过。全部候选/两个新tests/1410输入tar留disk4；生产1407输入恢复898并重过affected/full/vet/build，Files仍scalar，内核range保留。 见[筛选记录](../../docs/files-acquire-range-screen-20261128.md)。
+
 2026-11-28 本步最终门禁已通过：affected normal/race、full、vet、pure trimpath build；Go/module 1407 输入前后SHA相同。真实三TCP voter每副本3原事件Tx+1，禁用batch hook负控Tx+3 FAIL；移除cutguard负控复现stale seq1/diverged FAIL。Files collector仍OPEN，不宣称写吞吐收益。证据在 docs/authority-wal-range-apply-20261128.md。
 
 2026-11-28 在 parent21a7a20 实现真正 WAL-only range Apply：Raft可选有界 ApplyBatch、Authority显式原命令组同同步journal Tx、Writerlease AcquireBatch虚拟规划与一次StageBatch发布。Files仍scalar Acquire，不宣称吞吐改善。单条旧格式、取消/Stage失败/pending、坏后缀prefix、三断点batch SIGKILL与两次scalar重放纳入门禁。最终门禁及证据见 docs/authority-wal-range-apply-20261128.md；当前提交以git log核实。

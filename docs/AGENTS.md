@@ -1,3 +1,5 @@
+2026-11-28 Files Acquire range screen保留QA-v1 race FAIL、仅fixture确定性修复、完整QA-v2和真实三对740项审计；4.9902600961%不能round到5%采纳。候选/new tests封存disk4，生产恢复8986159且restore checks通过。 见[筛选记录](files-acquire-range-screen-20261128.md)。
+
 2026-11-28 WAL-only range Apply 文档区分真实应用事务合并与 Files 尚未接线：原格式/默认 Sync、Stage ownership、精确 prefix、取消/重放/本机 SIGKILL分别记录；事务数量不能替代实际吞吐/跨机/掉电资格。见[报告](authority-wal-range-apply-20261128.md)。
 
 2026-11-28 [Meta FD采集](multiwriter-meta-fd-20261128.md)只报告strict printed-time包络内成功syscall；量化扩展不约束kernel/ptrace实际时间，不能把-T相加当wall。Authority/WAL 99,318 fdatasync及80.712% pwrite只限本轮，不授提速或物理资格。

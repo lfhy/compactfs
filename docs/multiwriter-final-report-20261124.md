@@ -1,3 +1,5 @@
+2026-11-28 Files range collector实际三对筛选未采纳并完整撤回：c8中位4.9902600961%严格低于原5%，真实少2,994 Authority Tx仅作whole-case证据。生产仍8986159显式内核+scalar Files，无新增生产接口/格式；完整Multi-Writer验收、写差距与物理/迁移阻塞继续OPEN。 见[筛选记录](files-acquire-range-screen-20261128.md)。
+
 2026-11-28 [Meta具体FD实测](multiwriter-meta-fd-20261128.md)进一步绑定Authority/WAL主写流及成功同步调用量，保留全部确认边界和公开Sync新I/O错误检查；1k写/全读通过但无A/B提速结论。多命令合批、历史写性能差距及原OPEN项不变。
 
 2026-11-28 [分角色资源证据](multiwriter-process-io-20261128.md)已补：有界owned identity双检、首末sidecar、独立算术/摘要验证，2k写和2k全读无失败。本轮Meta约94% sampled write_bytes只指向下一步具体DB追踪；未新增生产接口/卷格式或提速、跨机、掉电资格，正式性能差距及其余OPEN项保持。

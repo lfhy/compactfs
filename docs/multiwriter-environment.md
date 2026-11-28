@@ -1,3 +1,5 @@
+2026-11-28 Files range screen固定clean8986159与dirty候选ELF、共同baseline SDK；disk4同宿主3等权Meta/3RF3 Data/独立Auth/Gateway，1MiB chunk/raw CPU/4KiB文件、backend Sync、c1/c8、GOMAX2/GOGC200、未drop缓存。6case共120owned均退出；candidate c8中位4.9902600961%未达5%而撤回，无/data1写入或新跨机/掉电资格。 见[筛选记录](files-acquire-range-screen-20261128.md)。
+
 2026-11-28 [Meta FD采集](multiwriter-meta-fd-20261128.md)：clean523c6f7、disk4同宿主3weighted Meta/3RF3 Data/独立Auth/Gateway，CGO0/GOWORKoff/GOMAX2/GOGC200；1000×4KiB写受三strace扰动，实际全部线程先attach后barrier，14owned均退出。无/data1写入或新跨机/掉电资格。
 
 2026-11-28 [进程I/O诊断](multiwriter-process-io-20261128.md)：disk4同宿主loopback 3等权weighted Meta(priority100/80/60)+3RF3 Data+独立Auth/Gateway，Go1.26.0/CGO0/GOWORKoff/GOMAX2/GOGC200，2×1000×4KiB写+全读。dirty工具patch与ELF/1397Go-module输入独立冻结；原构建超时保留。verifier UID65534测试仅在private mount namespace绑定disk4临时目录到/tmp，无父权限/全局挂载变更。无/data1写、跨机或掉电增量。

@@ -1,3 +1,5 @@
+2026-11-28 weighted-only Files AcquireBatch组装候选未采纳：真实三对c8中位4.9902600961%未达原5%，全部接线/close stats已撤回。生产default/child仍原scalar，HashiCorp/paired与格式/Sync未改。 见[筛选记录](../../docs/files-acquire-range-screen-20261128.md)。
+
 2026-11-28 Current product Meta HashiCorp and weighted netns/veth gates passed
 normal/race from pure-Go ELF source `1c7050e` (15.665/17.369s and
 21.859/23.999s); disk4 work roots, namespaces and owned processes were cleaned.

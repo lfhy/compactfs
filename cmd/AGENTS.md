@@ -1,3 +1,5 @@
+2026-11-28 weighted Meta到Files AcquireBatch接线候选因真实三对筛选未达原5%而撤回；命令层无新callback/关闭统计/配置。当前仍8986159 scalar Files组装，候选仅留disk4。 见[筛选记录](../docs/files-acquire-range-screen-20261128.md)。
+
 2026-11-28 `MigrationRollout` 的 `stopping` 恢复路径复用 HashiCorp source member 全量 preflight，已知目录失配不再重跑 Stop；Stop/fence、WAL/native、跨机和掉电边界未改变。见 [stopping-resume preflight](../docs/migration-rollout-stop-resume-preflight-20261128.md)。
 
 2026-11-28 weighted Raft commit probe 的本地 bbolt range-read 优化保持完整性校验和确认边界；命令层不新增配置或协议，端到端性能仍需独立资格。见 [commit range read](../docs/raft-commit-range-read-20261128.md)。

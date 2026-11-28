@@ -1,3 +1,5 @@
+2026-11-28 当前Files仍scalar Acquire。候选锁外MaxPlans/64/1ms collector虽形成真实组并少2,994 Authority Tx，三对c8中位4.9902600961%未达原5%而完整撤回；无新生产Files callback/stats/RPC，原Entry/Lease/WAL/卷格式与Sync/quorum保持。 见[筛选记录](../docs/files-acquire-range-screen-20261128.md)。
+
 2026-11-28 weighted `Config.ApplyBatch` → Authority same-domain WAL-only stager → Writerlease private state 是本地 FSM 调用链。每条仍为原独立命令/hash chain；一笔默认同步 Authority Tx 保存全部原 Entry 与最终水位后一次 Publish，错误精确 prefix/fail closed，native/旧 prefix/abort 保持 scalar。`TransactWALOnlyBatch`/`AcquireBatch` 显式调用不自动收集，Files 尚未使用。见[报告](../docs/authority-wal-range-apply-20261128.md)。
 
 2026-11-28 weighted Raft仍使用原bbolt freelist同步选项；NoFreelistSync候选通过兼容/回放和Sync syscall检查，但三对真实写未达原5%门槛而撤回。无新API或卷格式，见[记录](../docs/raft-freelist-screen-20261128.md)。

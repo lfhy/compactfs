@@ -1,3 +1,5 @@
+2026-11-28 下一独立步定位Data immutable对象owned FD上的真实Sync合批机会；每caller必须等覆盖自己data+index durable后才ACK，保留错误/取消/重开与SIGKILL负控，不允许关Sync或用本机锁冒充分布式一致性。Files range screen本轮c8中位4.9902600961%未达原5%已撤回，禁止调窗口/门槛或重跑挑样本凑PASS；未找到安全点不得补猜测收益。 见[筛选记录](../../docs/files-acquire-range-screen-20261128.md)。
+
 2026-11-28 下一步接 Files 实际 Acquire collector：窗口必须在 Authority gate/Server.mu/File.mu 外；用既有 pending 仅作本机收集 hint，绝不能作为 distributed fencing。绑定所有 caller取消、unknown exact cleanup/Close join/有界预算；证明cohort>1与Authority Tx减少，再按预声明矩阵/门槛跑真实三Meta+RF3 matched A/B。当前显式range Apply已实现，尚未宣称整体提速。见 docs/authority-wal-range-apply-20261128.md。
 
 2026-11-28 下一独立实现聚焦真正application command/transaction合批：FD已定位Authority+WAL 99,318成功fdatasync/1000写包络，不能再用freelist字节或namespace后台timer代替主要路径。先精确绑定committed command与安全prepare/stage owner，再做有界实际批接线、失败/重放/取消负控与当前HEAD真实A/B；已撤回native-first/cohort不得直接恢复或沿用旧资格。

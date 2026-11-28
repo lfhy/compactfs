@@ -1,3 +1,5 @@
+2026-11-28 Files collector候选真实三Meta/RF3合批少2,994 Authority Tx，但c8中位4.9902600961%未达原5%而撤回；生产Files仍scalar，8986159显式range内核保留。无新生产接口/格式。 见[筛选记录](../../docs/files-acquire-range-screen-20261128.md)。
+
 2026-11-28 weighted Authority 接入可选 Raft ApplyBatch，仅 fresh stable 同 WAL-only 域合并 journal+applied；Writerlease 显式虚拟 AcquireBatch 与一次 StageBatch 所有权，native 域及 HashiCorp/paired 单条路径保持。无新 RPC/格式，Files collector 尚未接线。见[实现](../../docs/authority-wal-range-apply-20261128.md)。
 
 2026-11-28 files begin+prepare同RPC候选未达到原性能门槛并撤回；当前无新capability或接口，原Gate/Acquire/RF3/Sync保持。见[记录](../../docs/direct-begin-prepare-screen-20261128.md)。

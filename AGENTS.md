@@ -1,3 +1,5 @@
+2026-11-28 Files Acquire range collector 筛选未采纳：真实合批/少2,994 Authority Tx，但三对c8中位4.9902600961%严格未达预声明5%；候选源码及新测试已封存disk4，生产回到8986159、Files仍scalar。原格式/Sync/quorum保持，写性能差距继续OPEN。 见[筛选记录](docs/files-acquire-range-screen-20261128.md)。
+
 2026-11-28 weighted WAL-only 显式 range Apply 已实现：原 Entry/Lease 格式、quorum/Sync/Apply 保持；生产仅 writerlease 注册，Files 自动收集尚未接入，不声明端到端提速。见 [实现与验证](docs/authority-wal-range-apply-20261128.md)。
 
 2026-11-28 AdminMigrationHandlerWithQuiesce 对已 durable 的同一 canonical fence 支持 evidence crash-resume：重新 Quiesce、幂等 Install、返回原 StableCut；不同 fence 仍 conflict。首次 active/stable/quorum/watermark 校验未放宽。只修本机 evidence 窗口，不是 operator drain/WAL conversion/跨机/掉电资格。见 docs/authority-fence-evidence-retry-20261128.md。

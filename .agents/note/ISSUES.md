@@ -1,3 +1,5 @@
+2026-11-28 OPEN：8986159显式range内核保留，但Files collector真实筛选c8中位4.9902600961%<原5%，已撤回。整case少2,994 Authority Tx/3对正向不能授性能PASS；历史约20.6倍单Writer写差距与当前资格仍OPEN。Hashi conversion/operator fence、RAID/EC在线重建写、跨物理机/掉电仍未闭合。 见[筛选记录](../../docs/files-acquire-range-screen-20261128.md)。
+
 2026-11-28 OPEN：weighted WAL-only显式应用合批已实现，但Files仍单条Acquire，尚无实际写路径合批/新A-B吞吐结论；约20.6倍历史写差距保持。原旧cohort候选未恢复；Hashi migration/operator fencing、RAID/EC在线重建、跨物理机及掉电仍未闭合。参见 docs/authority-wal-range-apply-20261128.md。
 
 2026-11-28 OPEN：具体FD已定位Authority/WAL主写流（80.712%选中pwrite、99,318 fdatasync），未证明wall瓶颈比例或减少确认成本。真正多command合批/安全prepare与stage owner仍未接生产；显式Sync新I/O错误检查不能缓存跳过。历史20.6×写差距及原migration/operator/RAID/跨机/掉电项仍OPEN。

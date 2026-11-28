@@ -1,3 +1,5 @@
+2026-11-28 交接记录Files range screen NOT_ADOPTED、QA-v1失败/fixture修复、740/1611项受限核验及全部候选封存；新测试移隔离归档，现有仓库测试未删。不要从少事务或4.9902600961%推导达到5%。 见[筛选记录](../docs/files-acquire-range-screen-20261128.md)。
+
 2026-11-28 WAL-only range Apply 已实现显式命令组的应用事务合并；交接保留 Files 未接线、原格式/Sync/未知 cleanup 与真实门禁范围，不能把事务计数称吞吐资格。见 [报告](../docs/authority-wal-range-apply-20261128.md)。
 
 2026-11-28 当前工作已提交至 `67555c2`：bounded apply prefetch、migration destination flock、inventory parent-path guard、当前 netns 与 target rehearsal 证据均已更新；所有结论仍限定本机/同宿主边界，不能写成默认 HashiCorp 生产切换。
