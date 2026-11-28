@@ -662,3 +662,4 @@ production cutover remain open.
 2026-11-28 MigrationRollout pre-start fence evidence is indexed in `architecture.md` and `docs/migration-rollout-prestart-fence-evidence-20261128.md`; exit-zero external fencing without bound Meta/Auth evidence cannot advance to target start.
 2026-11-28 The prepared Authority migration map now indexes the image-aware read-only preflight; it returns only a cut-bound CPFSAIM1 payload and does not authorize WAL/native conversion or target start.
 2026-11-28 The live Authority CPFSAIM1 capture API is indexed with the artifact/preflight records; it remains read-only and does not authorize migration or WAL creation.
+2026-11-28 The rollout map records construction-time and pre-exec executable identity checks, with the remaining check-to-exec/exec-FD limitation explicit.

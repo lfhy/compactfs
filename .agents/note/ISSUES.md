@@ -1,3 +1,5 @@
+2026-11-28 rollout executable replacement window 已收紧（待 gate/commit），但 check-to-exec race/exec-FD pin、外部 service drain/shared-block fence、WAL/native conversion、跨机和掉电仍 OPEN。
+
 2026-11-28 Authority 现在能在 live barrier 下导出 canonical CPFSAIM1；这仍不是 source membership/quorum proof。OPEN 继续包括 HashiCorp 多成员 WAL/native conversion、逐成员 durable phase、rollback、operator drain/fence、跨机与掉电。
 
 2026-11-28 prepared migration 现在可只读绑定 CPFSAIM1 artifact；OPEN 仍是 source weighted membership/quorum proof、HashiCorp 多成员 WAL/native executor、逐成员 durable phase、rollback、operator drain/fence、跨机与掉电。

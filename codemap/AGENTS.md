@@ -117,3 +117,4 @@
 2026-11-28 MigrationRollout pre-start fencing evidence is mapped separately from target-confirming native drain; the new Meta/Auth source-cut gate only closes a local exit-zero-without-evidence window and must not be described as cross-host fencing or migration completion.
 2026-11-28 The image-aware prepared-migration preflight is mapped as a read-only source/destination plus CPFSAIM1 binding; future engine-specific staging must add independent WAL, membership/quorum and rollback proof.
 2026-11-28 Live CPFSAIM1 capture is mapped as a ViewBarrier/apply-bound read operation; artifact publication and future engine conversion must remain separate evidence layers.
+2026-11-28 Map rollout executable identity checks as local command hardening only; do not describe them as an external fence or cross-host lifecycle proof.

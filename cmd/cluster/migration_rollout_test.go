@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -643,6 +644,40 @@ func TestMigrationRolloutRequiresFenceEvidenceBeforeStart(t *testing.T) {
 	state, _, err = readMigrationRolloutState(cfg.StatePath)
 	if err != nil || state.Phase != migrationRolloutPhaseStart {
 		t.Fatalf("valid fence evidence did not advance to starting: phase=%q err=%v", state.Phase, err)
+	}
+}
+
+func TestMigrationRolloutRejectsExecutableReplacementBeforeCommand(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	root := filepath.Dir(cfg.StatePath)
+	commandLink := filepath.Join(root, "stop-command")
+	if err := os.Symlink(os.Args[0], commandLink); err != nil {
+		t.Fatal(err)
+	}
+	cfg.StopCommand = []string{commandLink, "-test.run=^TestMigrationRolloutCommandHelper$"}
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(commandLink); err != nil {
+		t.Fatal(err)
+	}
+	shell, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skipf("shell unavailable: %v", err)
+	}
+	if err := os.Symlink(shell, commandLink); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRollout) {
+		t.Fatalf("replacement executable was accepted: %v", err)
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || state.Phase != migrationRolloutPhaseStop {
+		t.Fatalf("replacement advanced rollout phase: exists=%t phase=%q err=%v", exists, state.Phase, err)
 	}
 }
 

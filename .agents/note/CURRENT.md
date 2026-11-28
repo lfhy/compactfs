@@ -1,3 +1,5 @@
+2026-11-28 工作树待提交：MigrationRollout 构造及每次外部 exec 前统一复核 executable identity；构造后 symlink 替换为 shell 时在 phase 不推进前 fail closed。此为本机命令输入 hardening，仍非 exec-FD pin、跨机 fence、drain 或掉电证明。见 `docs/migration-rollout-executable-identity-20261128.md`。
+
 2026-11-28 工作树待提交：新增 `Authority.CaptureAuthoritySnapshotImage`，通过 ViewBarrier 的现有 quorum/leader barrier 和 FSM apply serialization 捕获 stable applied participants+journal，返回 canonical CPFSAIM1；empty/pending/不稳定 cut fail closed。只读，不带 term/index/quorum/membership/fence；迁移仍需 artifact sidecar。见 `docs/authority-snapshot-image-capture-20261128.md`。
 
 2026-11-28 工作树待提交：新增 `ValidatePreparedAuthorityMigrationWithSnapshotImage`，先复用 source/destination/stamp 只读重验，再加载 CPFSAIM1 artifact；只有相同 migration/source cut/image digest 才返回 payload。它不发布、不创建 WAL、不复制 native、不 fence、不放宽 multi-member gate。见 `docs/authority-prepared-image-preflight-20261128.md`。

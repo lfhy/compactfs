@@ -1033,6 +1033,9 @@ func (r *MigrationRollout) runIntentCommand(ctx context.Context, state *migratio
 }
 
 func (r *MigrationRollout) runCommand(ctx context.Context, state migrationRolloutState, argv []string) error {
+	if err := validateMigrationRolloutCommand("external", argv); err != nil {
+		return err
+	}
 	operation, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
 	defer cancel()
 	command := exec.CommandContext(operation, argv[0], argv[1:]...)
@@ -1047,6 +1050,9 @@ func (r *MigrationRollout) runCommand(ctx context.Context, state migrationRollou
 }
 
 func (r *MigrationRollout) runProofCommand(ctx context.Context, state migrationRolloutState) ([]byte, error) {
+	if err := validateMigrationRolloutCommand("confirm", r.cfg.ConfirmCommand); err != nil {
+		return nil, err
+	}
 	operation, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
 	defer cancel()
 	command := exec.CommandContext(operation, r.cfg.ConfirmCommand[0], r.cfg.ConfirmCommand[1:]...)
@@ -1065,6 +1071,9 @@ func (r *MigrationRollout) runProofCommand(ctx context.Context, state migrationR
 }
 
 func (r *MigrationRollout) runRollbackProofCommand(ctx context.Context, state migrationRolloutState) (MigrationRollbackProof, error) {
+	if err := validateMigrationRolloutCommand("rollback", r.cfg.RollbackCommand); err != nil {
+		return MigrationRollbackProof{}, err
+	}
 	operation, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
 	defer cancel()
 	command := exec.CommandContext(operation, r.cfg.RollbackCommand[0], r.cfg.RollbackCommand[1:]...)
@@ -1373,6 +1382,9 @@ func validateMigrationRolloutCommand(name string, argv []string) error {
 	switch filepath.Base(argv[0]) {
 	case "sh", "bash", "dash", "zsh", "fish", "cmd", "powershell", "true", "false", "echo":
 		return fmt.Errorf("%w: %s command cannot be a shell or proof stub", ErrMigrationRollout, name)
+	}
+	if err := validateProcessExecutable(argv[0]); err != nil {
+		return fmt.Errorf("%w: %s command executable is invalid: %v", ErrMigrationRollout, name, err)
 	}
 	return nil
 }
