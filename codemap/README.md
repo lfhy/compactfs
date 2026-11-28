@@ -1,3 +1,5 @@
+2026-11-28 weighted Raft `advanceCommitLocked` 将下降候选检查合并到单一 bbolt read transaction，逐项 raw/WAL 校验和 fail-closed 保持；这是本地事务开销优化，不是端到端吞吐资格。见 [`../docs/raft-commit-range-read-20261128.md`](../docs/raft-commit-range-read-20261128.md)。
+
 2026-11-28 `cmd/auth/weighted_network_netns_linux_test.go` 增加默认 weighted AuthServer 的真实三进程 netns/veth 门禁，normal/race 实测通过；这是同宿主网络故障证据，不是跨机/掉电/生产转换资格。见 [`../docs/auth-weighted-netns-20261128.md`](../docs/auth-weighted-netns-20261128.md)。
 
 2026-11-28 HashiCorp target-manifest publication now walks final/ancestor components before creating or linking the canonical file; this local path guard leaves identity, format and fsync semantics unchanged and is not WAL/native or cross-host qualification. See [`../docs/hashicorp-target-manifest-path-guard-20261128.md`](../docs/hashicorp-target-manifest-path-guard-20261128.md).

@@ -1,3 +1,5 @@
+2026-11-28 `advanceCommitLocked` 在一次 bbolt `View` 中完成下降的 current-term/quorum probe，逐项读取并 decode/校验 WAL raw、index、kind、size、term、checksum；缺失/损坏仍 fail-closed，之后沿原同步 hard-state commit、Apply/replication 通知。仅减少 read transaction setup，不改变 quorum、Sync、Apply、wire/卷格式或确认边界，未作端到端吞吐资格。见 [`docs/raft-commit-range-read-20261128.md`](../../docs/raft-commit-range-read-20261128.md)。
+
 2026-11-28 weighted replication/read-barrier duplicate ACKs now skip
 `advanceCommitLocked` when both `match` and `VotingReady` are unchanged; any
 quorum-input change still takes the original WAL/checksum/current-term commit

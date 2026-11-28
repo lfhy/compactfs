@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	bolt "go.etcd.io/bbolt"
 )
 
 func (r *Node) requestLocked(op string) Request {
@@ -681,32 +683,55 @@ func (r *Node) replicatePeer(target string, term uint64) {
 	}
 }
 func (r *Node) advanceCommitLocked() {
-	for index := r.last; index > r.state.Commit; index-- {
-		entry, err := r.entryLocked(index)
-		if err != nil {
-			r.failLocked(err)
-			return
+	// Keep the entire descending probe in one read transaction. Every raw
+	// value is still decoded and validated through decodeEntryLocked, so this
+	// only removes repeated bbolt View setup from the commit hot path; it does
+	// not trust cached terms or weaken the corruption fail-closed rule.
+	candidate := r.state.Commit
+	err := r.db.View(func(tx *bolt.Tx) error {
+		logs := tx.Bucket(weightedLogBucket)
+		if logs == nil {
+			return errors.New("weighted raft log bucket is missing")
 		}
-		if entry.Term != r.state.Term {
-			continue
-		}
-		weight := uint64(0)
-		for id, m := range r.members {
-			if r.peerVoting[id] && r.match[id] >= index {
-				weight += m.Weight
+		for index := r.last; index > r.state.Commit; index-- {
+			raw := logs.Get(weightedKey(index))
+			if raw == nil {
+				return fmt.Errorf("missing weighted raft index %d", index)
+			}
+			entry, err := r.decodeEntryLocked(index, raw)
+			if err != nil {
+				return err
+			}
+			if entry.Term != r.state.Term {
+				continue
+			}
+			weight := uint64(0)
+			for id, m := range r.members {
+				if r.peerVoting[id] && r.match[id] >= index {
+					weight += m.Weight
+				}
+			}
+			if weight > r.total/2 {
+				candidate = index
+				break
 			}
 		}
-		if weight > r.total/2 {
-			r.state.Commit = index
-			if r.persistLocked(nil, 0) != nil {
-				return
-			}
-			r.signalLocked()
-			r.notifyApply()
-			r.notifyReplication()
-			return
-		}
+		return nil
+	})
+	if err != nil {
+		r.failLocked(err)
+		return
 	}
+	if candidate <= r.state.Commit {
+		return
+	}
+	r.state.Commit = candidate
+	if r.persistLocked(nil, 0) != nil {
+		return
+	}
+	r.signalLocked()
+	r.notifyApply()
+	r.notifyReplication()
 }
 
 // Propose serializes one command until its durable weighted-quorum commit and

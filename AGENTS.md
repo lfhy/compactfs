@@ -1,3 +1,5 @@
+2026-11-28 weighted Raft commit 推进把下降的 current-term/quorum WAL probe 放在一次 bbolt read transaction 中，逐项 raw/index/term/checksum 校验仍保持；减少本地 read transaction setup，不改变 quorum、Sync、Apply 或确认边界，也没有端到端吞吐资格。见 docs/raft-commit-range-read-20261128.md。
+
 2026-11-28 新增 weighted AuthServer 三进程真实 netns/veth 多数派门禁：normal 2.861s、race 3.862s，覆盖 follower 隔离多数派提交、双 follower 丢多数拒写、替代选主、旧节点重启追赶；仅同宿主 Linux 证据，不覆盖跨机/掉电/HashiCorp 转换。见 docs/auth-weighted-netns-20261128.md。
 
 2026-11-28 `PublishHashiCorpTargetManifest` now rejects final/ancestor symlinks before temporary publication or `MkdirAll`, preventing a target manifest from being redirected outside its configured tree. This is local path hardening only; WAL/native conversion, operator fencing, cross-directory atomicity, cross-host and power-loss evidence remain open. See `docs/hashicorp-target-manifest-path-guard-20261128.md`.

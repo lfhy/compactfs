@@ -1,3 +1,5 @@
+2026-11-28 weighted Raft commit probe 的单 read transaction 优化已通过 normal/race，但没有端到端资格；bbolt fsync、RPC 编解码、Authority FSM/native durable command 与正式旧/新性能差距仍 OPEN。
+
 2026-11-28 weighted AuthServer 的真实同宿主 netns/veth 多数派门禁已通过；OPEN 仍包括跨物理机、物理掉电、operator drain/fence、weighted→HashiCorp 多成员 WAL/native conversion、默认 HashiCorp engine 切换和在线 RAID/EC。
 
 2026-11-28 HashiCorp target-manifest publication now fails closed on

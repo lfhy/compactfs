@@ -1,3 +1,5 @@
+2026-11-28 weighted Raft commit probe 的本地 bbolt range-read 优化保持完整性校验和确认边界；命令层不新增配置或协议，端到端性能仍需独立资格。见 [commit range read](../docs/raft-commit-range-read-20261128.md)。
+
 2026-11-28 `cmd/auth` 新增 opt-in weighted AuthServer 三进程 netns/veth gate，normal/race 真实运行通过并清理 owned disk4 资源；只证明同宿主网络多数派/恢复，不外推跨机、掉电或 HashiCorp WAL/native conversion。见 [weighted Auth netns](../docs/auth-weighted-netns-20261128.md)。
 
 2026-11-27 direct.prepare 同 RPC 读证明候选筛选未采纳：主树保持原 fresh Gate/fresh RF3 与1384/e5a，私有候选仅留disk4；局部轮数变化不作吞吐、事务或生产API结论。见报告 `docs/direct-prepare-read-proof-screen-20261127.md`。

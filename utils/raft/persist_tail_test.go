@@ -106,3 +106,22 @@ func TestPersistStateTailFastPathRejectsValidJSONCorruption(t *testing.T) {
 		})
 	}
 }
+
+func TestAdvanceCommitRangeReadFailsClosedOnCorruptTail(t *testing.T) {
+	node := newEntryCacheTestNode(t, []byte("tail"))
+	if err := node.db.Update(func(tx *bolt.Tx) error {
+		return tx.Bucket(weightedLogBucket).Put(weightedKey(node.last), []byte("corrupt"))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	node.mu.Lock()
+	node.role = "leader"
+	node.peerVoting[node.cfg.NodeID] = true
+	node.match[node.cfg.NodeID] = node.last
+	node.advanceCommitLocked()
+	fatal, ready, commit := node.fatal, node.ready, node.state.Commit
+	node.mu.Unlock()
+	if fatal == nil || ready || commit != 0 {
+		t.Fatalf("corrupt commit probe did not fail closed: fatal=%v ready=%v commit=%d", fatal, ready, commit)
+	}
+}
