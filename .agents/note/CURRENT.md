@@ -1058,3 +1058,5 @@ migration source cut with fail-closed `ErrMigrationMismatch`. It is read-only
 future-executor preflight; it does not persist image SHA, convert weighted WAL,
 fence writers, publish destinations, or close multi-member production
 migration. See `docs/authority-migration-image-cut-validation-20261128.md`.
+
+2026-11-28 detached formal old/current comparison bound to `6a04b6c` completed 3 rounds × 1k/10k with report and independent verifier PASS. Raw report SHA `c8f928c78d8d8f632ac773bec7efd975a671bc21df4d836bee761de32e6bfdd5`, verification SHA `9997a7998a02aef0ca6bbe07056ebf1e2a2ea0505322d1b9c9db599faf265177`; 10k median current write/append 111.280/95.106 ops/s vs legacy 2,287.875/1,852.775. This is same-host c=1 durable-boundary evidence exact to the detached commit, not later-HEAD, cross-host, power-loss, RAID/EC or multi-writer qualification. See `docs/old-singlewriter-qualification-6a04b6c.md`.

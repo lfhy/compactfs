@@ -1173,3 +1173,5 @@ See [Authority migration image cut validation](authority-migration-image-cut-val
 The helper is a local, read-only binding check and does not qualify WAL/native
 conversion, fencing, cross-host transfer, power-loss recovery, or production
 engine switching.
+
+2026-11-28 [`6a04b6c` old/current qualification](old-singlewriter-qualification-6a04b6c.md) completed 3×(1k/10k) with independent report/verifier PASS. It is bound to the detached source commit/tree and records the durable distributed gap; it does not qualify later commits, cross-host, power-loss, RAID/EC, or multi-writer scaling.

@@ -372,3 +372,5 @@ rollout proof 现在先解析并绑定版本化 Meta/Auth fence envelope 与 nat
 and exact source-cut field binding; NOT QUALIFIED for weighted-to-HashiCorp WAL
 conversion, multi-member quorum equivalence, operator fencing, cross-host
 transfer, power-loss recovery, or production engine switch.
+
+2026-11-28 old/current c=1 qualification: PASS for detached `6a04b6c`, 3×(1k/10k) with independent verifier; OPEN for later HEAD rebinding, 100k/1M comparison, multi-writer scaling, cross-host, power-loss and RAID/EC.

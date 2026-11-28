@@ -763,3 +763,5 @@ stop/fence/start/rollback rehearsal。不要把本地路径安全修复外推为
 preflight. The next migration work must still prove source image SHA/transfer
 intent and weighted membership/quorum equivalence before any executor wiring;
 do not copy weighted WAL or claim HashiCorp production conversion.
+
+2026-11-28 old/current qualification is now closed for detached `6a04b6c` at the declared 3×(1k/10k) scope. Later source changes require a new explicitly bound run; do not reuse its numbers as current-HEAD or cross-host evidence.

@@ -652,3 +652,5 @@ adds a read-only exact comparison between the v1 migration source cut and a
 neutral `CPFSAIM1` snapshot image. It is executor input validation only;
 weighted-to-HashiCorp WAL/native conversion, fencing, cross-host transfer and
 production cutover remain open.
+
+2026-11-28 [`6a04b6c` old/current qualification](../docs/old-singlewriter-qualification-6a04b6c.md) independently verified the declared 3×(1k/10k) c=1 matrix. Current 10k median write/append were 111.280/95.106 ops/s versus legacy 2,287.875/1,852.775; the result is exact to the detached source commit and does not weaken Sync/quorum or extend to cross-host/power-loss/multi-writer qualification.

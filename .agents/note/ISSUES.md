@@ -741,3 +741,5 @@ not persist a neutral image SHA or weighted source membership/weights. The
 executor therefore cannot safely materialize a non-empty multi-member
 weighted-to-HashiCorp group; conversion, operator fencing, cross-host transfer
 and power-loss evidence remain incomplete.
+
+2026-11-28 old/current comparison remains OPEN for later HEADs and scales beyond the declared 3×(1k/10k) run. The detached `6a04b6c` report/verifier PASS is retained as exact same-host c=1 evidence only.

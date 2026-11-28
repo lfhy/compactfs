@@ -126,3 +126,5 @@
 - `verify-weighted-cluster.py` 的同一 local-only 流程还会构建 `verify-open-handle.go`：一个独立 SDK 进程先完整读取远程 inode 并把 inode/Nlink/size/完整 SHA-256 原子发布到私有 0600 状态目录；另一客户端随后 rename 和 unlink 该路径。持有句柄必须在 Nlink 1→0 后仍读到同 inode 的完整正文，最后正常 close；runner 只把结构化状态写进 report，不输出凭据。`scripts/verify-open-handle_test.go` 只覆盖状态原子发布、0600、拒绝覆盖、临时文件清理和 marker 必须为普通文件；真实三 voter/RF3 运行尚待无重负载窗口，静态测试不能外推为原子 rename/delete 证据。
 
 - `verify-gateway-cluster.py --window-client` 使用同一 Go helper 的 `window` 模式，两个独立 writer 在实际 HTTP Data PUT 前暂停，核对两边均有上传计划且另一挂载仍读到空洞；放行后核对两个窗口和 Meta 强杀重开后的完整内容。一次负控失败是并行能力对照，不代表旧版返回了错误内容。
+
+2026-11-28 [old/current qualification bound to `6a04b6c`](../docs/old-singlewriter-qualification-6a04b6c.md) completed the declared 3×(1k/10k) matrix with independent report/verifier PASS. The evidence is detached and exact to that commit/tree; it measures same-host c=1 durable boundaries only and does not qualify the later HEAD, cross-host, power-loss, RAID/EC, or multi-writer scaling.
