@@ -142,6 +142,10 @@ durable state、operator drain/fence、跨物理机或掉电；完整 HashiCorp 
 
 2026-11-28 `e64ba61` 修复 MigrationRollout 的 fencing→starting 窗口：FenceCommand exit 0 后必须有绑定当前 rollout、Authority/native IDs、durable fence/quiesced 和 freshly rechecked source cut 的 Meta/Auth evidence；缺失/错误证据保持 fencing，不调用 Start。native drain 仍只在 target_confirming 校验；这只是本机 evidence gate，不是跨机/shared-block fencing、WAL/native conversion 或掉电资格。见 [pre-start fence evidence](migration-rollout-prestart-fence-evidence-20261128.md)。
 
+2026-11-28 `7df93fc` 为 `PrepareFreshStaticSnapshot` 增加可选 payload SHA-256：artifact bytes 在任何 identity/raft.db/snapshot/marker 写入前校验，错 digest/uppercase/非法长度不会留下 staging 文件。它只收紧 fresh staging 输入完整性，仍不转换 weighted WAL、不证明 source quorum/membership、不执行 fencing，也不放宽多成员 non-empty-history gate。见 [payload digest](hashicorp-fresh-snapshot-payload-digest-20261128.md)。
+
+2026-11-28 `fe86eb0` 为 MigrationRollout 构造和每次外部命令执行增加 executable identity 重验；构造后 shell symlink replacement 保持 durable phase、不执行替换命令。该项是本机 argv hardening，仍不等同 exec-FD pin、跨机/shared-block fence、服务 drain 或掉电资格。见 [executable identity](migration-rollout-executable-identity-20261128.md)。
+
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
 2026-11-26 新增 Auth HashiCorp product netns/veth gate：三个真实 `AuthServer` 子进程覆盖 follower 隔离、多数派继续提交、双 follower 丢多数派拒写、替代选主、旧 state 重启及 `Last/Committed/Applied/HeadHash` 追赶；普通/race 均 PASS。该结果只绑定同宿主 Linux 内核网络，不覆盖跨物理机、掉电、native/WAL target-state 或生产 HashiCorp rollout，详见 [Auth netns 记录](auth-hashicorp-netns-20261126.md)。

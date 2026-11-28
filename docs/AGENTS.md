@@ -1186,3 +1186,4 @@ engine switching.
 2026-11-28 `multiwriter-acceptance-matrix.md` records commits `4ac8947`, `1657ad3`, `ba683b2` (CPFSAIM1 artifact/preflight/live capture) and `e64ba61` (pre-start Meta/Auth fence evidence gate); all remain read-only/local evidence and do not close WAL conversion, operator fencing, cross-host or power-loss acceptance.
 2026-11-28 `migration-rollout-executable-identity-20261128.md` documents repeated executable validation and its residual check-to-exec limitation; keep this separate from operator drain/fence and physical-failure evidence.
 2026-11-28 `hashicorp-fresh-snapshot-payload-digest-20261128.md` documents the pre-publication payload SHA check and its staging-only scope.
+2026-11-28 Acceptance matrix records `fe86eb0` rollout executable identity recheck and `7df93fc` fresh staging payload SHA binding; both are local fail-closed boundaries and do not expand cross-host, power-loss, WAL conversion or operator-fence qualification.
