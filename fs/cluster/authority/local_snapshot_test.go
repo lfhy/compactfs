@@ -211,6 +211,17 @@ func TestAuthorityLocalSnapshotCaptureAndRestoreTail(t *testing.T) {
 	commitLocalSnapshotValue(t, ctx, first.authority, "beta", "beta-1")
 	commitLocalSnapshotValue(t, ctx, first.authority, "alpha", "alpha-2")
 	waitLocalSnapshotApplied(t, ctx, first.authority, 3)
+	imagePayload, err := first.authority.CaptureAuthoritySnapshotImage(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := DecodeAuthoritySnapshotImage(imagePayload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if image.Applied != 3 || image.Last != 3 || image.Committed != 3 || image.HeadHash == "" {
+		t.Fatalf("unexpected captured neutral image: %+v", image)
+	}
 
 	block, entered := make(chan struct{}), make(chan struct{}, 1)
 	first.alpha.mu.Lock()

@@ -116,3 +116,4 @@
 2026-11-28 MigrationRollout source-transfer intent is now recorded as a symmetric durable-config binding; resume cannot drop source inputs and bypass target materialization. This remains local rollout correctness, not cross-host or power-loss evidence.
 2026-11-28 MigrationRollout pre-start fencing evidence is mapped separately from target-confirming native drain; the new Meta/Auth source-cut gate only closes a local exit-zero-without-evidence window and must not be described as cross-host fencing or migration completion.
 2026-11-28 The image-aware prepared-migration preflight is mapped as a read-only source/destination plus CPFSAIM1 binding; future engine-specific staging must add independent WAL, membership/quorum and rollback proof.
+2026-11-28 Live CPFSAIM1 capture is mapped as a ViewBarrier/apply-bound read operation; artifact publication and future engine conversion must remain separate evidence layers.

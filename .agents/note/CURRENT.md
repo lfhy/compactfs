@@ -1,3 +1,5 @@
+2026-11-28 工作树待提交：新增 `Authority.CaptureAuthoritySnapshotImage`，通过 ViewBarrier 的现有 quorum/leader barrier 和 FSM apply serialization 捕获 stable applied participants+journal，返回 canonical CPFSAIM1；empty/pending/不稳定 cut fail closed。只读，不带 term/index/quorum/membership/fence；迁移仍需 artifact sidecar。见 `docs/authority-snapshot-image-capture-20261128.md`。
+
 2026-11-28 工作树待提交：新增 `ValidatePreparedAuthorityMigrationWithSnapshotImage`，先复用 source/destination/stamp 只读重验，再加载 CPFSAIM1 artifact；只有相同 migration/source cut/image digest 才返回 payload。它不发布、不创建 WAL、不复制 native、不 fence、不放宽 multi-member gate。见 `docs/authority-prepared-image-preflight-20261128.md`。
 
 2026-11-28 工作树待提交：MigrationRollout fencing→starting 现在在 FenceCommand 成功后强制校验 Meta/Auth canonical fence evidence，绑定 rollout/Authority/native IDs、destination、durable fence/quiesced 和 freshly validated source cut；缺失或仅 exit-0 保持 fencing，不调用 Start。native drain 仍只在 target_confirming 校验；不声称跨机/shared-block fence、WAL/native conversion 或掉电。见 `docs/migration-rollout-prestart-fence-evidence-20261128.md`。
