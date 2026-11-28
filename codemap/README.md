@@ -1,3 +1,5 @@
+2026-11-28 clean detached8cd3639的正式old/current声明矩阵3×(1k/10k)完成，原独立verifier18检查PASS、12rawround+6current summary，wall2192.968275s。10k write107.676 vs2211.629289 ops/s（current/legacy0.04868628，仍慢20.5397倍），random_read391.996 vs71188.052931；PASS仅指证据/正确性矩阵，不是性能目标达成。 本批不覆盖1M、跨机、掉电或Hashi生产迁移，Go分层/确认边界保持。 见[正式对比记录](../docs/old-singlewriter-qualification-8cd3639.md)。
+
 2026-11-28 weighted Meta Files采用sealed-cohort fresh Gate：实际新quorum前封闭成员，晚到者下一轮，root拥有可重试Close；同宿主3对c8中位+10.3548865741%、c1−0.2645906961%，12k写/全读零失败，实际race产品netns通过。历史写差距/正式/物理项保持OPEN。 见[实现与实测](../docs/meta-files-gate-cohort-screen-20261128.md)。
 
 2026-11-28 Files Acquire range collector候选NOT_ADOPTED并撤回：真实合批少2,994 Authority Tx，c8三对中位4.9902600961%严格未达原5%；生产Files仍scalar，8986159显式range内核保留，写差距OPEN。 见[筛选记录](../docs/files-acquire-range-screen-20261128.md)。

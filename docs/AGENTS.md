@@ -1,3 +1,5 @@
+2026-11-28 clean detached8cd3639的正式old/current声明矩阵3×(1k/10k)完成，原独立verifier18检查PASS、12rawround+6current summary，wall2192.968275s。10k write107.676 vs2211.629289 ops/s（current/legacy0.04868628，仍慢20.5397倍），random_read391.996 vs71188.052931；PASS仅指证据/正确性矩阵，不是性能目标达成。 报告区分声明矩阵、18检查与12raw；旧limitations误写18raw单列说明，原件不改，额外RF3全内容hash未运行。 见[正式对比记录](old-singlewriter-qualification-8cd3639.md)。
+
 2026-11-28 fresh Gate cohort记录772/772审计、1653/1653来源复核与三对c8中位+10.3548865741%（c1−0.2645906961%），Authority Tx两侧完全相同，不把Gate函数attempts解释为全部成功quorum或少fsync。三TCP错误共享/去join负控FAIL与初始fixture密钥FAIL保留；实际race产品netns通过但非跨机/掉电。 见[实现与实测](meta-files-gate-cohort-screen-20261128.md)。
 
 2026-11-28 Files Acquire range screen保留QA-v1 race FAIL、仅fixture确定性修复、完整QA-v2和真实三对740项审计；4.9902600961%不能round到5%采纳。候选/new tests封存disk4，生产恢复8986159且restore checks通过。 见[筛选记录](files-acquire-range-screen-20261128.md)。

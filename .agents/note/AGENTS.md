@@ -1,3 +1,5 @@
+2026-11-28 8cd3639正式对比交接必须区分12rawround、6current summary和18顶层检查；当前输入1411/4a98078a…不变，sidecar非额外独立rawstat、RF3内容全hash本批未运行，verifier旧18raw文案已记录待修。 见[正式对比记录](../../docs/old-singlewriter-qualification-8cd3639.md)。
+
 2026-11-28 fresh Gate cohort交接必须保留seal-before-new-round证据、迟到RPC拒绝和去join负控、Close超时owner重试、1411输入SHA/ELF、3对原ns与同机scope；不能把本地attempt计数称全部Raft消息减少，Authority Tx未减少。 见[实现与实测](../../docs/meta-files-gate-cohort-screen-20261128.md)。
 
 2026-11-28 Files collector三对screen未达原门槛，Go/module已恢复8986159的1407输入；完整候选1410输入及两个新tests留disk4。交接须保留原race FAIL、独立原ns复算、事务whole-case范围及未闭合性能/物理项。 见[筛选记录](../../docs/files-acquire-range-screen-20261128.md)。

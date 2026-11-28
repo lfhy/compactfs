@@ -1,3 +1,5 @@
+2026-11-28 OPEN：8cd3639正式3×(1k/10k)18检查通过，但10k写107.676 vs2211.629289 ops/s仍慢20.5397倍；读391.996 vs71188.052931，不能宣称性能达标。current-HEAD 1M、Hashi WAL/native转换/operator fence、在线重建写、跨物理机/掉电仍未完成。本批RF3全内容hash未跑；verifier.limitations旧固定18raw文字与本次实际12raw不符，原件保留、标签待独立修复。 见[正式对比记录](../../docs/old-singlewriter-qualification-8cd3639.md)。
+
 2026-11-28 OPEN：fresh Gate cohort虽通过3对c8+10.3548865741%筛选和真实race产品netns，c1中位−0.2645906961%且Authority Tx完全未减少，历史约20.6×单Writer写差距未闭合；新HEAD正式旧/新及百万复验、Hashi WAL/native转换/operator fence、在线RAID/EC重建写、跨物理机与掉电仍未完成。 见[实现与实测](../../docs/meta-files-gate-cohort-screen-20261128.md)。
 
 2026-11-28 OPEN：8986159显式range内核保留，但Files collector真实筛选c8中位4.9902600961%<原5%，已撤回。整case少2,994 Authority Tx/3对正向不能授性能PASS；历史约20.6倍单Writer写差距与当前资格仍OPEN。Hashi conversion/operator fence、RAID/EC在线重建写、跨物理机/掉电仍未闭合。 见[筛选记录](../../docs/files-acquire-range-screen-20261128.md)。

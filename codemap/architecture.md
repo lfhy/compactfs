@@ -1,3 +1,5 @@
+2026-11-28 8cd3639正式对比继续三等权weighted Meta（priority100/80/60）/三RF3 Local Data/独立Auth与Gateway/单SDK，对照pre-distributed f761ef6 native Afero单进程；18检查PASS并不等价于相同架构或确认成本，10k写current/legacy仅0.04868628。无新分布式接口/格式。 见[正式对比记录](../docs/old-singlewriter-qualification-8cd3639.md)。
+
 2026-11-28 weighted Meta每代显式拥有metaFileGate，只给Files default/child共享：bounded queue→seal成员→原generation.Gate/ViewBarrier→各caller结果。晚到者下一轮，无proof缓存/TTL；health保留独立Gate，Lease/native/签票/Engine.Sync不改。Close先cancel/seal/join再释放Files/runtime，失败留owner阻止新代；统计只在全部join后打印。 见[实现与实测](../docs/meta-files-gate-cohort-screen-20261128.md)。
 
 2026-11-28 当前Files仍scalar Acquire。候选锁外MaxPlans/64/1ms collector虽形成真实组并少2,994 Authority Tx，三对c8中位4.9902600961%未达原5%而完整撤回；无新生产Files callback/stats/RPC，原Entry/Lease/WAL/卷格式与Sync/quorum保持。 见[筛选记录](../docs/files-acquire-range-screen-20261128.md)。

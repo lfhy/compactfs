@@ -1,3 +1,5 @@
+2026-11-28 交接新增8cd3639正式3×(1k/10k)，保留12raw/6summary和18检查原件、固定source/ELF及sidecar采样限制；10k写差距20.5397倍仍OPEN，不将证据完整性PASS说成性能已修复。 见[正式对比记录](../docs/old-singlewriter-qualification-8cd3639.md)。
+
 2026-11-28 交接区分已采纳fresh Gate cohort与未采纳旧Acquire collector：前者三对c8+10.3548865741%/c1−0.2645906961%、772/1653项通过、实际race产品netns通过；保留真实负控和fixture失败，不追授正式/物理资格。 见[实现与实测](../docs/meta-files-gate-cohort-screen-20261128.md)。
 
 2026-11-28 交接记录Files range screen NOT_ADOPTED、QA-v1失败/fixture修复、740/1611项受限核验及全部候选封存；新测试移隔离归档，现有仓库测试未删。不要从少事务或4.9902600961%推导达到5%。 见[筛选记录](../docs/files-acquire-range-screen-20261128.md)。

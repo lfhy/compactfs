@@ -1,3 +1,5 @@
+2026-11-28 8cd3639正式3×(1k/10k)已通过证据链，下一步独立实现Hashi读准入只去掉紧邻真正ReadBarrier前的冗余VerifyLeader：保留新durable LogBarrier/多数派/真实FSM future及View末尾term/Active/apply锁；补still-Active多数派隔离读、已释放gate的FIFO/取消/Close、migration install/clear失败不改fence。写入/activation/snapshot Verify不动。weighted单写者20.5397倍差距、真正多command/native串行优化及Hashi WAL/native迁移仍需继续。 见[正式对比记录](../../docs/old-singlewriter-qualification-8cd3639.md)。
+
 2026-11-28 下一步先绑定本次提交的正式old/current 3×(1k/10k)复验，保持声明矩阵/verifier/provenance，继续定位单Writer实际成本。新fresh Gate cohort仅c8同宿主诊断收益，c1仍−0.2645906961%；当前Data独立inode无可直接合并Sync，目录generation/inventory batch已存在，若新增pack必须独立版本/迁移/兼容与ACK持久边界。不得恢复旧near-5候选或调门槛凑PASS。 见[实现与实测](../../docs/meta-files-gate-cohort-screen-20261128.md)。
 
 2026-11-28 下一独立步定位Data immutable对象owned FD上的真实Sync合批机会；每caller必须等覆盖自己data+index durable后才ACK，保留错误/取消/重开与SIGKILL负控，不允许关Sync或用本机锁冒充分布式一致性。Files range screen本轮c8中位4.9902600961%未达原5%已撤回，禁止调窗口/门槛或重跑挑样本凑PASS；未找到安全点不得补猜测收益。 见[筛选记录](../../docs/files-acquire-range-screen-20261128.md)。
