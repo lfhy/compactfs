@@ -1,3 +1,5 @@
+2026-11-29 阶段诊断后的热点审查没有安全可合入的旁路：不得以 Gate cache/TTL/跨请求 proof 替代 fresh quorum/fencing；微秒级重复校验不作为独立功能。
+
 2026-11-29 私有 Meta 阶段诊断已完成：T 副本只做 server-side bounded spans，固定 small/large 两组共 10,000 测量写入与完整读回；主树无 Go 变更，无正式性能资格。结果见 [阶段诊断](docs/multiwriter-meta-phase-diagnostic-20261129.md)。
 
 2026-11-29 weighted scalar commit piggyback 固定筛选 NOT_ADOPTED：c1 三对中位 +4.778374048790468%（2 正）未达原 5%，c8 +4.2541902863052705%；12k 写/全读、两代候选17QA与独立审计通过不授提速。候选五生产/六测试始终只在隔离树，主树仍原 notify/read LeaderCommit/bool wanted，无 cap API；失败与源码完整保留，20.5397倍差距及正式/物理资格仍OPEN。 见[拒绝记录](docs/raft-commit-piggyback-screen-20261129.md)。

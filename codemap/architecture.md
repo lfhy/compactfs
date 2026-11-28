@@ -1,3 +1,5 @@
+2026-11-29 T 后续代码审查确认主树不引入 Gate cache/TTL 或跨请求 proof；fresh ViewBarrier 仍是每次文件同步的线性化边界，publish 仅保留原确认顺序。下一工程项转 HashiCorp Authority production wiring。
+
 2026-11-29 T 隔离副本对 CreateData→direct.begin/prepare/publish_commit→File.Sync/Close 记录 caller-rooted spans，proposal 含 quorum/persist/local Apply，caller native Sync 保持原 ctx；主树未接线。见 [诊断报告](../docs/multiwriter-meta-phase-diagnostic-20261129.md)。
 
 2026-11-29 当前weighted Raft在pending publish/普通commit推进后通知复制，ReadID带原LeaderCommit，忙peer以bool wanted交接。显式cap+owner demand的piggyback候选仅在隔离树验证并因c1原门槛拒绝；无新主树API/依赖/协议/格式或吞吐结论。 见[拒绝记录](../docs/raft-commit-piggyback-screen-20261129.md)。

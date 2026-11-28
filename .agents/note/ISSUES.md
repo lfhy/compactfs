@@ -1,3 +1,5 @@
+2026-11-29 OPEN：T 诊断热点不能直接旁路。Gate 缓存/TTL 会削弱 fresh quorum/fencing，publish 的微优化不足以解释20.5397倍差距；正式性能仍 OPEN，HashiCorp engine切换、离线迁移/rollback、跨机/掉电也 OPEN。
+
 2026-11-29 OPEN：T 阶段诊断显示 sampled leader 的 proposal_complete 与 files.gate_wait 区间占主要部分，但区间含 RPC/调度/服务等待，不能直接归因 CPU/磁盘 syscall；20.5397 倍差距、正式性能、跨机/掉电、HashiCorp 生产切换仍 OPEN。
 
 2026-11-29 OPEN：piggyback真实机制和候选完整QA通过仍未达到c1原5%性能门槛，主树从未引入。20.5397倍差距、当前正式/百万复验、Hashi转换/operator fence、在线重建写、跨机/掉电不闭合；netns later资源单cut不作持续证明。 见[拒绝记录](../../docs/raft-commit-piggyback-screen-20261129.md)。

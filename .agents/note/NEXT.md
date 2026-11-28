@@ -1,3 +1,5 @@
+2026-11-29 阶段诊断未产生安全可合入的吞吐优化：继续按优先级审查 HashiCorp Authority 生产切换（engine open/snapshot/成员接线、离线迁移 executor/rollback），再选有完整确认边界的 publish/namespace 优化；不复活已拒绝 Gate/piggyback 候选。
+
 2026-11-29 下一步根据 T 阶段 union 设计最小安全优化：先拆 direct.publish_commit 的服务端提交等待与 files.gate_wait 的共享 gate 边界，保持 quorum、持久 Apply、native Sync 和 Lease/Fencing；不恢复已拒绝 piggyback 候选，不把 loopback diagnostic 当资格。
 
 2026-11-29 不追加piggyback样本或恢复近门槛候选；下一步优先拆direct.begin/publish_commit实际服务端同步事务/RPC子阶段。T私有probe尚非主树优化，按独立来源和实际测试决定后续，保留原矩阵/阈值/预算、Sync/quorum/RF3及所有旧FAIL。 见[拒绝记录](../../docs/raft-commit-piggyback-screen-20261129.md)。
