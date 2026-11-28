@@ -344,6 +344,9 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err != nil {
 			return false, err
 		}
+		if err := r.validateHashiCorpTargetSourceState(bundle.Authority); err != nil {
+			return false, err
+		}
 		id, err := cluster.NewSecret()
 		if err != nil {
 			return false, err
@@ -380,7 +383,11 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 	}
 	switch state.Phase {
 	case migrationRolloutPhaseReady:
-		if _, err := r.validateBundleForState(state); err != nil {
+		bundle, err := r.validateBundleForState(state)
+		if err != nil {
+			return false, err
+		}
+		if err := r.validateHashiCorpTargetSourceState(bundle.Authority); err != nil {
 			return false, err
 		}
 		state.Phase = migrationRolloutPhaseStop
@@ -756,6 +763,30 @@ func (r *MigrationRollout) hashiCorpTargetSourceDigest(target clusterauthority.H
 
 func (r *MigrationRollout) hashiCorpTargetTransferConfigured() bool {
 	return r.cfg.Destination.Engine == clusterauthority.EngineHashiCorpRaft && r.cfg.HashiCorpTargetSourceInventoryPath != ""
+}
+
+// validateHashiCorpTargetSourceState checks every source member before the
+// coordinator asks an operator to stop and fence the old service. The source
+// is inspected again after that fence by ExecuteHashiCorpTargetStateMigration,
+// because this early check cannot freeze a live writer. Keeping both checks
+// prevents a known-bad inventory from needlessly entering the outage window
+// while preserving the post-fence race check.
+func (r *MigrationRollout) validateHashiCorpTargetSourceState(authorityManifest clusterauthority.AuthorityMigrationManifest) error {
+	if !r.hashiCorpTargetTransferConfigured() {
+		return nil
+	}
+	target, err := r.loadHashiCorpTargetManifest(authorityManifest)
+	if err != nil {
+		return err
+	}
+	inventory, err := clusterauthority.LoadHashiCorpTargetStateInventory(r.cfg.HashiCorpTargetSourceInventoryPath, target)
+	if err != nil {
+		return fmt.Errorf("%w: load HashiCorp source inventory before stop: %w", ErrMigrationRollout, err)
+	}
+	if err := clusterauthority.ValidateHashiCorpTargetState(target, inventory, r.cfg.HashiCorpTargetSourceStateDirectories); err != nil {
+		return fmt.Errorf("%w: validate HashiCorp source state before stop: %w", ErrMigrationRollout, err)
+	}
+	return nil
 }
 
 func (r *MigrationRollout) transferHashiCorpTargetState() error {

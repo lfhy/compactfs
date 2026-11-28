@@ -1100,6 +1100,38 @@ func TestMigrationRolloutTransfersHashiCorpTargetBeforeStartAndRollsBack(t *test
 	}
 }
 
+func TestMigrationRolloutRejectsChangedHashiCorpSourceBeforeStop(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	sourceInventory := cfg.HashiCorpTargetInventoryPath
+	sourceDirs := cfg.HashiCorpTargetStateDirectories
+	destinationRoot := filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-preflight-destination")
+	destinationDirs := make(map[string]string, len(sourceDirs))
+	for node := range sourceDirs {
+		destinationDirs[node] = filepath.Join(destinationRoot, node)
+	}
+	cfg.HashiCorpTargetSourceInventoryPath = sourceInventory
+	cfg.HashiCorpTargetSourceStateDirectories = sourceDirs
+	cfg.HashiCorpTargetStateDirectories = destinationDirs
+	cfg.HashiCorpTargetInventoryPath = filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-preflight-inventory.json")
+	cfg.HashiCorpTargetQuarantineDirectory = filepath.Join(filepath.Dir(cfg.StatePath), "hashicorp-target-preflight-quarantine")
+	if err := os.WriteFile(filepath.Join(sourceDirs["target-a"], "raft.db"), []byte("changed-before-stop"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRollout) {
+		t.Fatalf("changed source state was not rejected before stop: %v", err)
+	}
+	if _, err := os.Stat(cfg.StatePath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("rollout state was written after preflight rejection: %v", err)
+	}
+	if _, err := os.Stat(os.Getenv("CPFS_MIGRATION_TEST_LOG")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stop command ran after preflight rejection: %v", err)
+	}
+}
+
 func TestMigrationRolloutRollbackBeforeHashiCorpTransferIsNoop(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	sourceInventory := cfg.HashiCorpTargetInventoryPath

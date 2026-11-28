@@ -1,3 +1,5 @@
+2026-11-28 [HashiCorp source-state preflight](migration-rollout-source-state-preflight-20261128.md) 在 rollout 首次 intent 与 stop/fence 前重验 source inventory 和全部成员目录，已知失配不再进入停机窗口；starting 后仍二次检查。只改善本机 rollout 错误边界，不提供 WAL/native conversion、operator fence、跨机或掉电资格。
+
 2026-11-28 [Migration-fence evidence path guard](migration-fence-evidence-path-guard-20261128.md) rejects final/ancestor symlinks before standalone evidence temp creation and rename; evidence JSON, authenticated fence binding, Sync and rollout semantics remain unchanged, with no cross-host/power-loss qualification.
 
 2026-11-28 [HashiCorp target PeerNodeID assembly](hashicorp-peer-node-id-assembly-20261128.md) makes version-1 target-manifest member identity authoritative during explicit HashiCorp assembly while preserving no-manifest legacy fallback; startup preflight, WAL/native conversion and cross-host/power boundaries remain explicit. The remaining migration blocker is the offline multi-member executor.

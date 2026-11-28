@@ -1,3 +1,9 @@
+2026-11-28 source-transfer preflight now rejects known-bad HashiCorp member
+state before stop/fence while retaining the post-fence race check. Next keep
+the offline multi-member WAL/native executor and real operator drain/fence
+boundary explicit; do not treat this local preflight or same-host rehearsal
+as cross-host/power-loss evidence.
+
 2026-11-28 当前 product netns gates 已绑定 source `1c7050e` 并清理 disk4；下一步
 仍是多成员 WAL/native executor 与 operator drain/fence，不能把同宿主 product
 PASS 写成跨机或掉电资格。

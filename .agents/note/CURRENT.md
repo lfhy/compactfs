@@ -1,3 +1,11 @@
+2026-11-28 HashiCorp source transfer now performs a read-only full-member
+preflight before the first durable rollout intent and before `prepared`→
+`stopping`; a known stale inventory/member digest fails without invoking stop.
+The post-fence materializer still rechecks the live source cut. This only
+narrows the local outage window and does not implement WAL/native conversion,
+operator fencing, cross-host or power-loss recovery. See
+`docs/migration-rollout-source-state-preflight-20261128.md`.
+
 2026-11-28 source `1c7050e` pure-Go product ELF 绑定的 Meta HashiCorp/weighted
 netns-veth normal/race gates 全部 PASS（15.665/17.369s、21.859/23.999s）；
 disk4、namespace、process 清理完成。race 只 instrument harness，spawned product

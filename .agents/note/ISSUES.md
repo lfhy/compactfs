@@ -1,3 +1,9 @@
+2026-11-28 HashiCorp source-transfer preflight closes the avoidable case where
+an already stale source inventory caused stop/fence before failure. It does
+not close the actual multi-member weighted→HashiCorp WAL/native conversion,
+operator drain/fence, cross-host networking, power-loss, or default-engine
+switch blockers; the post-fence source race remains intentionally checked.
+
 2026-11-28 `1c7050e` pure-Go product 的 HashiCorp/weighted Meta netns normal/race
 四次通过并清理完成；race 仅 harness，spawned product 仍纯 Go。跨物理机、共享块
 fencing、掉电、WAL/native conversion 和 operator drain/fence 仍 OPEN。
