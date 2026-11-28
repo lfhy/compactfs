@@ -1,3 +1,5 @@
+2026-11-28 RAID5/EC 不同对象 Repair 并发证据已补齐；后台全量重建仍需要新的进度/所有权/代际/失败恢复协议，不能用该测试冒充。
+
 2026-11-28 commit probe range-read 优化已完成并保留原确认边界；下一步仍需真实 E2E profile/A-B 才能判断是否命中主要成本，不能把局部事务减少写成正式吞吐。
 
 2026-11-28 weighted Auth netns/veth gate 已闭合同宿主默认引擎多数派缺口；下一步仍是 HashiCorp 多成员离线 WAL/native 转换、operator drain/fence、跨机网络与掉电证据。不得把本门禁升级成跨机或生产切换资格。

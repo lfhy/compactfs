@@ -1,3 +1,5 @@
+2026-11-28 RAID5/EC foreground `Array.Repair` 新增不同对象并发门禁，normal/race 通过；暂停对象 A 分片发布时，对象 B 写入/读回完成，随后 A 修复收敛。只证明 per-object Repair 并发，不覆盖后台 rebuild/reshape、进度/代际、物理盘故障或正式性能。见 `docs/array-repair-different-key-concurrency-20261128.md`。
+
 2026-11-28 weighted Raft `advanceCommitLocked` 已把下降 commit candidate probe 合并到一次 bbolt read transaction；逐项 raw/index/kind/term/size/checksum 校验与损坏 fail-closed 保持。`utils/raft` normal/race 通过；这是本地事务 setup 优化，不是端到端吞吐资格。见 `docs/raft-commit-range-read-20261128.md`。
 
 2026-11-28 新增 weighted AuthServer 三进程真实 netns/veth 门禁，normal/race 均通过（2.861s/3.862s），覆盖 follower 隔离多数派提交、双 follower 丢多数拒写、替代选主和旧节点重启追赶；disk4 owned 根、namespace、helper 清理完成。仅同宿主 Linux 网络证据，不覆盖跨机、掉电、operator drain/fence、HashiCorp WAL/native conversion 或默认生产 engine 切换。见 `docs/auth-weighted-netns-20261128.md`。

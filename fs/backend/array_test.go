@@ -154,6 +154,95 @@ func TestArrayConcurrentRepairDeleteDoesNotResurrect(t *testing.T) {
 	}
 }
 
+func TestArrayConcurrentRepairDifferentKeyWriteProgresses(t *testing.T) {
+	cases := []struct {
+		level          string
+		n, group, k, m int
+	}{
+		{"raid5", 4, 0, 0, 0},
+		{"ec", 6, 0, 4, 2},
+	}
+	for _, c := range cases {
+		t.Run(c.level, func(t *testing.T) {
+			ctx := context.Background()
+			root := t.TempDir()
+			barrier := newArrayPartBarrier()
+			defer barrier.unblock()
+			options := ArrayOptions{ID: "repair-write-" + c.level, Level: c.level, GroupSize: c.group, DataShards: c.k, ParityShards: c.m, TempDir: t.TempDir()}
+			for i := 0; i < c.n; i++ {
+				local, err := NewLocal(filepath.Join(root, string(rune('a'+i))))
+				if err != nil {
+					t.Fatal(err)
+				}
+				gate := &arrayPartPutGate{Local: local, barrier: barrier}
+				options.Members = append(options.Members, ArrayMember{ID: string(rune('a' + i)), Backend: gate})
+			}
+			writer, err := NewArray(ctx, options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			repairer, err := NewArray(ctx, options)
+			if err != nil {
+				t.Fatal(err)
+			}
+			const repairKey = "chunks/repair-source"
+			payload := bytes.Repeat([]byte("repair/write concurrency\n"), 2048)
+			if err := writer.PutImmutable(ctx, repairKey, bytes.NewReader(payload), int64(len(payload))); err != nil {
+				t.Fatal(err)
+			}
+			barrier.armed.Store(true)
+			repairDone := make(chan error, 1)
+			go func() { repairDone <- repairer.Repair(ctx, repairKey) }()
+			select {
+			case <-barrier.entered:
+			case err := <-repairDone:
+				t.Fatalf("repair completed before its part publication: %v", err)
+			case <-time.After(5 * time.Second):
+				barrier.unblock()
+				t.Fatal("repair did not reach its part publication")
+			}
+			writeKey := "chunks/concurrent-write"
+			for suffix := 0; ; suffix++ {
+				candidate := fmt.Sprintf("%s-%d", writeKey, suffix)
+				if mutationStripe(arrayMutationLockKey(writer.fingerprint, repairKey)) != mutationStripe(arrayMutationLockKey(writer.fingerprint, candidate)) {
+					writeKey = candidate
+					break
+				}
+			}
+			writePayload := []byte("write completed while repair was reconstructing")
+			writeDone := make(chan error, 1)
+			go func() {
+				writeDone <- writer.PutImmutable(ctx, writeKey, bytes.NewReader(writePayload), int64(len(writePayload)))
+			}()
+			select {
+			case err := <-writeDone:
+				if err != nil {
+					barrier.unblock()
+					t.Fatalf("different-key write during repair: %v", err)
+				}
+			case <-time.After(5 * time.Second):
+				barrier.unblock()
+				t.Fatal("different-key write stalled behind per-object repair")
+			}
+			if got := readArray(t, writer, writeKey); !bytes.Equal(got, writePayload) {
+				t.Fatalf("different-key write readback mismatch: %q", got)
+			}
+			barrier.unblock()
+			select {
+			case err := <-repairDone:
+				if err != nil {
+					t.Fatalf("repair after different-key write: %v", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("repair did not finish after different-key write")
+			}
+			if got := readArray(t, writer, repairKey); !bytes.Equal(got, payload) {
+				t.Fatal("repair changed the source object")
+			}
+		})
+	}
+}
+
 // A mutable Put must not publish a non-deleted commit record after another
 // instance completed a Delete and removed the shared parts. The test pauses a
 // real Local record publication, lets Delete run, then verifies the observable

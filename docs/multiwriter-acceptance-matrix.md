@@ -1,3 +1,5 @@
+2026-11-28 RAID5/EC foreground Repair 现在有不同对象写入/读回的确定性 normal/race 回归；这是 per-object 并发证据，不是后台全量重建、reshape、物理盘故障或正式性能资格。见 [repair concurrency](array-repair-different-key-concurrency-20261128.md)。
+
 2026-11-28 weighted Raft commit probe now uses one bbolt read transaction per descending candidate scan while retaining per-entry WAL/checksum validation; the affected normal/race package tests pass. This is a local optimization only, with no formal throughput or confirmation-boundary change. See [commit range read](raft-commit-range-read-20261128.md).
 
 2026-11-28 `cmd/auth` weighted AuthServer 三进程 netns/veth gate 已实测通过（normal 2.861s，race 3.862s），覆盖多数派提交、无多数拒写、替代选主和重启追赶。该项只关闭同宿主默认 weighted Auth 的网络证据缺口；跨物理机、掉电、operator drain/fence、HashiCorp WAL/native conversion 和正式性能资格仍 OPEN。见 [gate report](auth-weighted-netns-20261128.md)。

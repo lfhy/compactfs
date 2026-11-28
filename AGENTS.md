@@ -1,3 +1,5 @@
+2026-11-28 RAID5/EC foreground Repair 的不同对象并发写门禁已补齐；只证明 per-object Repair 与另一个 key 的写入/读回并行，不提供后台全量重建、reshape、物理盘故障或正式性能资格。见 docs/array-repair-different-key-concurrency-20261128.md。
+
 2026-11-28 weighted Raft commit 推进把下降的 current-term/quorum WAL probe 放在一次 bbolt read transaction 中，逐项 raw/index/term/checksum 校验仍保持；减少本地 read transaction setup，不改变 quorum、Sync、Apply 或确认边界，也没有端到端吞吐资格。见 docs/raft-commit-range-read-20261128.md。
 
 2026-11-28 新增 weighted AuthServer 三进程真实 netns/veth 多数派门禁：normal 2.861s、race 3.862s，覆盖 follower 隔离多数派提交、双 follower 丢多数拒写、替代选主、旧节点重启追赶；仅同宿主 Linux 证据，不覆盖跨机/掉电/HashiCorp 转换。见 docs/auth-weighted-netns-20261128.md。

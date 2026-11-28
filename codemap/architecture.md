@@ -1,3 +1,5 @@
+2026-11-28 Array repair coverage now includes a paused per-object RAID5/EC Repair with a different-key write/readback completing on a distinct mutation stripe. This is concurrency evidence for the existing foreground API only; no background rebuild or physical-failure semantics were added. See `../docs/array-repair-different-key-concurrency-20261128.md`.
+
 2026-11-28 Weighted Raft commit advancement reads its descending candidate range under one bbolt read transaction while retaining per-entry integrity validation and the original synchronous hard-state publication. Quorum, Apply, Sync, wire and volume boundaries are unchanged; no end-to-end qualification follows. See `../docs/raft-commit-range-read-20261128.md`.
 
 2026-11-28 Weighted AuthServer now has an opt-in three-process Linux netns/veth gate covering majority loss, minority rejection, replacement election and restart catch-up. The gate is evidence for same-host networking only; it does not change consensus, durability, WAL/native conversion or cross-host/power-loss qualification. See `../docs/auth-weighted-netns-20261128.md`.

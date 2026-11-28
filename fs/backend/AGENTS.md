@@ -1,3 +1,5 @@
+2026-11-28 新增 `TestArrayConcurrentRepairDifferentKeyWriteProgresses`，在暂停 RAID5/EC 对象 A 的 foreground Repair 分片发布时，验证不同 mutation stripe 的对象 B 可以写入并读回，再完成 A 修复。实现、owner marker、布局、确认边界未变；不宣称后台 rebuild/reshape 或物理故障资格。见 [`docs/array-repair-different-key-concurrency-20261128.md`](../../docs/array-repair-different-key-concurrency-20261128.md)。
+
 # backend：对象存储契约
 
 继承[根约定](../../AGENTS.md)与 [fs 指南](../AGENTS.md)。

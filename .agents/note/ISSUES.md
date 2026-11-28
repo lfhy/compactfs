@@ -1,3 +1,5 @@
+2026-11-28 RAID5/EC per-object Repair/different-key 写入回归已通过；OPEN 仍是后台 all-object rebuild、reshape、进度/代际协议、物理故障和重建期间正式性能资格。
+
 2026-11-28 weighted Raft commit probe 的单 read transaction 优化已通过 normal/race，但没有端到端资格；bbolt fsync、RPC 编解码、Authority FSM/native durable command 与正式旧/新性能差距仍 OPEN。
 
 2026-11-28 weighted AuthServer 的真实同宿主 netns/veth 多数派门禁已通过；OPEN 仍包括跨物理机、物理掉电、operator drain/fence、weighted→HashiCorp 多成员 WAL/native conversion、默认 HashiCorp engine 切换和在线 RAID/EC。
