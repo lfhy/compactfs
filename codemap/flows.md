@@ -1,3 +1,5 @@
+2026-11-28 weighted Bootstrap fresh-zero：capture journal cut→单份engine Status/decorate→原role/Ready→重验七项cut→Authority及engine完整/selfLeader→prepare→原term-bound quorum提案/Apply/native Sync。Active前activation seed保持；captured Last>0走原no-op，不能当fresh read证明。不跨quorum等候持apply锁，完整17QA及八项真实normal/race网络门禁通过。 见[报告](../docs/authority-bootstrap-cut-20261128.md)。
+
 2026-11-28 HashiCorp read：gate/fence/runtime→新LogBarrier经真实多数派commit与FSM future→View在raftApplyMu内同leader/term/Active→callback。内部LeaderBarrier只提供quorum/FSM；fence clear直接Node。取消可留下晚commit的空日志，不增加application seq；完整QA/实际race产品已验证。 见[实现与真实验证](../docs/hashicorp-read-admission-20261128.md)。
 
 2026-11-28 显式 AcquireBatch：锁外 caller contexts 绑定 → Authority cut/term gate → clone/虚拟规划原事件 → 释放 Manager 锁 → 原 Raft quorum batch → FSM 一次 StageBatch → 同步写全部原 journal Entry+final applied → 一次 Publish → 全 Apply 后成功。取消/Stage失败保留原已决定命令，unknown 仅允许 exact cleanup；Files collector 未接入。见[实现](../docs/authority-wal-range-apply-20261128.md)。

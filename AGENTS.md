@@ -1,3 +1,5 @@
+2026-11-28 weighted Bootstrap fresh-zero准入已修复：prepare前重验七项journal cut，并拒绝真实Raft committed Apply gap/未提交tail，保留activation内Active=false seed与已有历史no-op。旧源码三真实反例、四case×20 normal/race各80PASS及三机制弱化负控已过；完整17QA/八项真实网络门禁通过，18项/47引用独立审计完成，资源仅按later单cut陈述。无新API/格式/吞吐资格，20.5397倍差距仍OPEN。 见[实现与证据](docs/authority-bootstrap-cut-20261128.md)。
+
 2026-11-28 weighted flat Entry decoder筛选NOT_ADOPTED：raw CPU micro虽+71.691988%/+87.955108%，真实三对c1中位−0.2922779556%且仅1/3正，未达原≥5%及2正；生产回b1887d4，五兼容测试+Fuzz保留，候选15QA/恢复6QA及独立审计分开绑定。原格式/Sync/quorum/RF3不变，20.5397倍写差距仍OPEN。 见[未采纳记录](docs/weighted-entry-decode-screen-20261128.md)。
 
 2026-11-28 HashiCorp 三条读准入仅移除实际 ReadBarrier 前的重复 VerifyLeader；新的 durable LogBarrier、多数派、FSM future 和 View 同 term/Active 复核保持。完整normal/race/full/vet/pure build、真实 Meta/Auth netns 与两负控已过；没有 weighted 提速或端到端 A/B 结论，20.5397倍单Writer差距仍OPEN。 见[实现与真实验证](docs/hashicorp-read-admission-20261128.md)。

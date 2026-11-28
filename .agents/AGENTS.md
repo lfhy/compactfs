@@ -1,3 +1,5 @@
+2026-11-28 parent0a51faf上的weighted Bootstrap三case静态计划已推进为真实三反例与独立correctness修复，保留activation-before-Active正控；1414输入67ed2386…，normal/race各80PASS及三机制弱化FAIL。old-v1 fixture/解析首错不覆盖，完整17QA/八项真实网络门禁通过，四实际ELF绑定，18项/47引用独立审计完成，资源仅按later单cut陈述；不扩展为poison WAL修复、普遍quorum证明或提速。 见[记录](../docs/authority-bootstrap-cut-20261128.md)。
+
 2026-11-28 交接weighted decoder筛选NOT_ADOPTED，候选f0db…完整封存，生产回b188且5兼容tests+Fuzz保留为7f605838…；15候选QA与6恢复QA独立绑定，首编译/负控解析FAIL和三轮fuzz限制保留。真实c1−0.2922779556%/1正不授提速；下一Bootstrap仅静态三case计划。 见[记录](../docs/weighted-entry-decode-screen-20261128.md)。
 
 2026-11-28 HashiCorp读准入交接绑定parent43d25de、1412输入6c7c7983…、完整QA/真实普通及actual-race Meta/Auth与两负控；保留首个baseline和overlay编译错误，不能把engine-only Barrier晚commit说成无WAL副作用。weighted20.5397倍差距仍OPEN。 见[实现与真实验证](../docs/hashicorp-read-admission-20261128.md)。

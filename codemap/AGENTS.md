@@ -1,3 +1,5 @@
+2026-11-28 地图新增weighted Bootstrap fresh-zero prepare守卫：单份engine快照+新旧Authority cut复核，保留真正term-bound quorum/Apply/Sync；本地Status只拒绝准备，不冒充分布式证明。已有历史no-op与Active前seed保留，完整17QA/八项真实网络门禁通过，无新API/格式/性能结论。 见[记录](../docs/authority-bootstrap-cut-20261128.md)。
+
 2026-11-28 地图记录weighted flat Entry筛选未采纳，生产仍b188原严格decoder，新增兼容测试/Fuzz仅作coverage；没有新公共API/格式/确认边界。CPU micro收益不能覆盖真实c1筛选失败，串行同步事务优化与20.5397倍差距继续OPEN。 见[报告](../docs/weighted-entry-decode-screen-20261128.md)。
 
 2026-11-28 地图更新HashiCorp读流程：新quorum-committed LogBarrier→真实FSM future→View末尾term/Active，而非Verify+Barrier双验证。write/activation/snapshot Verify保留，migration clear直接Node；没有新API/格式/默认切换或weighted性能结论。 见[实现与真实验证](../docs/hashicorp-read-admission-20261128.md)。

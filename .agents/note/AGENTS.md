@@ -1,3 +1,5 @@
+2026-11-28 weighted Bootstrap交接须区分三旧源码实际追加失败、activation-before-Active正控、修复normal/race各80PASS、三个overlay机制FAIL与已完成17QA/四实际ELF/八项网络门禁；18项/47引用独立审计完成，资源仅按later单cut陈述。offline Open仅证明Last/Commit，Applied在Start前为0；old-v1缺Apply配置/首JSONchunk解析错误原件保留。无新吞吐/格式或poison WAL恢复保证。 见[报告](../../docs/authority-bootstrap-cut-20261128.md)。
+
 2026-11-28 decoder筛选交接区分micro PASS与真实c1 FAIL/NOT_ADOPTED、候选1413 f0db…与生产恢复且保留测试1413 7f605838…、15候选与6恢复QA。保留fuzzv1非全disk4/v2非coverage/v3真插桩、负控解析首FAIL及network不同cut；2499/4279审计不追授RF3全payload独立重算或物理资格。 见[报告](../../docs/weighted-entry-decode-screen-20261128.md)。
 
 2026-11-28 本步交接必须区分候选normal-v2与编译前baseline-v1、firstinstall与clear、正常activation额外Barrier与被测读、真实closed-resource错误与fdatasync故障。1412输入完整门禁、actual-race产品和两机制负控分别留证；没有A/B吞吐资格或weighted差距修复。 见[实现与真实验证](../../docs/hashicorp-read-admission-20261128.md)。

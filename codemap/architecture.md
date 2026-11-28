@@ -1,3 +1,5 @@
+2026-11-28 weighted Bootstrap仅fresh-zero准备路径增加本地fail-closed检查：同份engine Status用于decorate/tail，新旧七项journal cut相同且两层完整才prepare；最终仍需原expected-term quorum提案/Apply/Sync。activation内可Active=false seed，Last>0 no-op保持且不作读屏障；不修复已有冲突WAL。focused/三负控完成，完整17QA及八项真实normal/race网络门禁通过。 见[记录](../docs/authority-bootstrap-cut-20261128.md)。
+
 2026-11-28 Authority生产继续b188的inspect→严格legacy/envelope decode；flat Entry单遍候选真实c1筛选失败已撤回，只保留独立冻结oracle兼容测试/Fuzz。weighted encodeLegacyCommand、应用hash/seq/native marker、quorum/Apply/Sync/RF3路径不变，无新分布式接口或格式；Bootstrap风险目前仅静态三case计划，不是已复现/修复。 见[记录](../docs/weighted-entry-decode-screen-20261128.md)。
 
 2026-11-28 HashiCorp Check/View、内部LeaderBarrier和migration fence helper采用保留的新durable LogBarrier同时提供多数派与FIFO完成，只省重复VerifyLeader；原Authority gate/apply锁管理本机所有权，不代替共识。write/activation/snapshot Verify不改，migration clear不经fenced View，无新API/格式。 见[实现与真实验证](../docs/hashicorp-read-admission-20261128.md)。

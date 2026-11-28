@@ -1,3 +1,5 @@
+2026-11-28 [weighted Bootstrap fresh-zero准入](authority-bootstrap-cut-20261128.md)记录三种旧源码真实额外追加、正常activation seed、唯一production guard、四case重复normal/race及三弱化机制失败。old-v1 reopen配置错误和freeze解析首FAIL留存；完整17QA/八项网络门禁通过、四实际ELF已绑定，18项/47引用独立审计完成，资源仅按later单cut陈述。既有非空history no-op不是fresh读证明，无吞吐/API/格式/跨机掉电资格。
+
 2026-11-28 [weighted flat Entry筛选](weighted-entry-decode-screen-20261128.md)记录NOT_ADOPTED：真实三对c1−0.2922779556%/1正未过原门槛，生产回b188、兼容tests/Fuzz保留。micro/15候选QA/6恢复QA/2499候选审计/4279恢复审计各保范围；fuzz缓存、JSON解析首FAIL、network after瞬时多link及RF3无全路径hash清单均明示，不授性能或物理资格。
 
 2026-11-28 HashiCorp读准入报告区分“省一次重复Verify”与仍保留的新durable Barrier；1412输入6c7c7983…绑定全部QA和真实普通/race Meta/Auth。baseline首次编译、负控compile FAIL与两个机制FAIL保留，closed-native Sync非fdatasync故障，firstinstall负控非clear负控；无新吞吐资格。 见[实现与真实验证](hashicorp-read-admission-20261128.md)。

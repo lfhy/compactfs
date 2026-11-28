@@ -1,3 +1,5 @@
+2026-11-28 weighted Bootstrap correctness数据位于disk4 cpfs-weighted-bootstrap-cut-20261128.b68mi4j9，parent0a51faf+1414输入67ed2386…，Go1.26/GOMAX4/CGO0普通-CGO1race/GOWORKoff，TMPDIR disk4/tv32。前两反例/正控真实单voter-native bbolt/Sync，第三为同进程三认证TCP voter关闭follower RPC，不能称netns/跨机/掉电；后续实际八normal/race Meta/Auth netns门禁已显式PASS，四实际ELF保留；原before7/after13 links、后来余1再恢复7baseline为不同cut，18项/47引用审计完成，不证明连续所有权。无/data1或服务操作/吞吐基准。 见[记录](authority-bootstrap-cut-20261128.md)。
+
 2026-11-28 weighted decoder screen固定clean b188 vs dirty f0db1413输入，12个独立cluster/cell、三对c1/c8各1000×4KiB/raw/1MiBchunk，三等权Meta/三RF3Data/Auth/Gateway、backend Sync、Go1.26/GOMAX2/GOGC200/不drop缓存。数据/TMPDIR在disk4；fuzzv1默认corpus cache非全隔离，v2非coverage，v3真插桩且全disk4，不能改写为全轮隔离。候选真实netns八门禁仅同宿主，network before7/after8后来7为不同cut，无/data1服务操作或物理资格。 见[记录](weighted-entry-decode-screen-20261128.md)。
 
 2026-11-28 HashiCorp读准入候选parent43d25de+1412输入6c7c7983…，Go1.26/GOMAX4、normal CGO0/race CGO1/GOWORKoff，disk4独占netns/veth；实际normal/race Meta main ELF和Auth服务helper分别实测。所有数据/TMPDIR在disk4，无/data1或服务操作；只限同宿主，不是跨机/掉电或性能资格。 见[实现与真实验证](hashicorp-read-admission-20261128.md)。

@@ -1,3 +1,5 @@
+2026-11-28 [weighted Bootstrap fresh-zero cut](../docs/authority-bootstrap-cut-20261128.md)新增准备前journal重验及engine完整前缀拒绝，不改已有历史no-op或真实quorum/Sync。旧源码三反例、四case×20 normal/race各80PASS、三机制负控通过；完整17QA及八项实际normal/race网络门禁通过，无新格式/API/吞吐资格，20.5397倍写差距仍OPEN。
+
 2026-11-28 [weighted Entry decoder筛选](../docs/weighted-entry-decode-screen-20261128.md)NOT_ADOPTED：micro raw速度+71.691988%/+87.955108%，真实c1三对−0.2922779556%/1正，未达原≥5%且2正。生产回b188严格decoder，五兼容测试+Fuzz保留，无新API/格式；同步事务成本与20.5397倍写差距仍OPEN。
 
 2026-11-28 HashiCorp读准入保留每次新LogBarrier/多数派/FSM，只去掉紧邻它前的重复VerifyLeader；View末尾同任期/Active与migration fence原规则不变。1412输入、全QA、真实普通/race Meta/Auth和两机制负控已绑定；默认weighted20.5397倍写差距继续OPEN。 见[实现与真实验证](../docs/hashicorp-read-admission-20261128.md)。

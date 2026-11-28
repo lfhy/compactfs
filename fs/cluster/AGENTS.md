@@ -1,3 +1,5 @@
+2026-11-28 weighted Bootstrap fresh-zero在prepare前比较新旧journal标量并拒绝engine未完成前缀，已有历史no-op不改、不作fresh read证明。真实expected-term提案/quorum/Apply/native Sync/RF3和Lease/Fencing保持，无新分布式接口；focused与三负控已完成、完整17QA及八项真实normal/race网络门禁已通过。 见[记录](../../docs/authority-bootstrap-cut-20261128.md)。
+
 2026-11-28 weighted raw Entry单遍decoder筛选NOT_ADOPTED，c1中位−0.2922779556%/1正未达原门槛；Authority生产decoder回b188，五兼容测试+Fuzz保留。Entry/WAL/wire、quorum/Apply/native Sync/RF3及Lease/Fencing不变，无新分布式接口；候选真实八项网络QA不追授恢复树。 见[记录](../../docs/weighted-entry-decode-screen-20261128.md)。
 
 2026-11-28 HashiCorp View/内部LeaderBarrier/migration fence quorum helper各保留真实新LogBarrier，只省其前重复VerifyLeader。无新公共分布式接口/协议或格式；migration clear仍直接Node以支持fenced状态，多数派丢失早期窗口与正常/实际race服务已实测。 见[实现与真实验证](../../docs/hashicorp-read-admission-20261128.md)。

@@ -321,25 +321,32 @@ func (a *Authority) weightedTransactWithPostCommitProof(ctx context.Context, dom
 	if a.afterTransactStatus != nil {
 		a.afterTransactStatus(s)
 	}
-	r.decorate(&s)
+	v := r.engine.Status()
+	r.decorateStatus(&s, v)
 	if bootstrap && s.Last > 0 {
 		return Result{s.Applied, s.Epoch, s.Incarnation}, nil, nil
 	}
 	if s.Role != Leader || !s.Ready || !bootstrap && !s.Active {
 		return Result{}, nil, ErrNotLeader
 	}
-	if !bootstrap {
-		// A cancelled proposal releases this gate while its committed FSM can
-		// still publish a newer journal cut. Reactivation does not take this
-		// gate: never combine an older cut with its newly active generation.
-		// Reject before prepare, which may own resources and cannot be retried
-		// implicitly. The next explicit call must take a fresh admission cut.
-		current := a.transactStatus()
-		if current.Last != s.Last || current.Committed != s.Committed || current.Applied != s.Applied ||
-			current.HeadHash != s.HeadHash || current.Pending != s.Pending || current.Epoch != s.Epoch ||
-			current.Incarnation != s.Incarnation || r.activation.Load() != s.Activation || r.activeTerm.Load() != s.Term {
-			return Result{}, nil, ErrNotReady
-		}
+	// A cancelled proposal releases this gate while its committed FSM can
+	// still publish a newer journal cut. Bootstrap also prepares from that
+	// cut, even before activation. Reject before resource-owning prepare;
+	// never retry a callback implicitly with a different sequence.
+	current := a.transactStatus()
+	if current.Last != s.Last || current.Committed != s.Committed || current.Applied != s.Applied ||
+		current.HeadHash != s.HeadHash || current.Pending != s.Pending || current.Epoch != s.Epoch ||
+		current.Incarnation != s.Incarnation || !bootstrap && (r.activation.Load() != s.Activation || r.activeTerm.Load() != s.Term) {
+		return Result{}, nil, ErrNotReady
+	}
+	// Unlike ordinary writes, Bootstrap can run before the activation barrier
+	// has completed. Matching journal scalars alone can hide a committed FSM
+	// before RAM publication, or an indeterminate uncommitted Raft tail. These
+	// local checks only reject unsafe preparation; the proposal below still
+	// requires the actual expected-term quorum and complete local Apply.
+	if bootstrap && (s.Pending || s.Last != s.Committed || s.Committed != s.Applied ||
+		v.Last != v.Commit || v.Commit != v.Applied || v.LeaderID != a.cfg.NodeID) {
+		return Result{}, nil, ErrNotReady
 	}
 	a.mu.RLock()
 	apply := a.domains[domain]
