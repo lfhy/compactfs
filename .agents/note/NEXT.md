@@ -1,3 +1,5 @@
+2026-11-28 下一步先绑定本次提交的正式old/current 3×(1k/10k)复验，保持声明矩阵/verifier/provenance，继续定位单Writer实际成本。新fresh Gate cohort仅c8同宿主诊断收益，c1仍−0.2645906961%；当前Data独立inode无可直接合并Sync，目录generation/inventory batch已存在，若新增pack必须独立版本/迁移/兼容与ACK持久边界。不得恢复旧near-5候选或调门槛凑PASS。 见[实现与实测](../../docs/meta-files-gate-cohort-screen-20261128.md)。
+
 2026-11-28 下一独立步定位Data immutable对象owned FD上的真实Sync合批机会；每caller必须等覆盖自己data+index durable后才ACK，保留错误/取消/重开与SIGKILL负控，不允许关Sync或用本机锁冒充分布式一致性。Files range screen本轮c8中位4.9902600961%未达原5%已撤回，禁止调窗口/门槛或重跑挑样本凑PASS；未找到安全点不得补猜测收益。 见[筛选记录](../../docs/files-acquire-range-screen-20261128.md)。
 
 2026-11-28 下一步接 Files 实际 Acquire collector：窗口必须在 Authority gate/Server.mu/File.mu 外；用既有 pending 仅作本机收集 hint，绝不能作为 distributed fencing。绑定所有 caller取消、unknown exact cleanup/Close join/有界预算；证明cohort>1与Authority Tx减少，再按预声明矩阵/门槛跑真实三Meta+RF3 matched A/B。当前显式range Apply已实现，尚未宣称整体提速。见 docs/authority-wal-range-apply-20261128.md。

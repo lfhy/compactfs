@@ -1,3 +1,5 @@
+2026-11-28 fresh Gate cohort固定clean603b0da vs dirty1411输入ELF、共同SDK/producer；disk4同宿主3等权Meta/3RF3 Data/Auth/Gateway、4KiB/raw/1MiB chunk/backend Sync、c1/c8、GOMAX2/GOGC200、未drop缓存。3对c8中位+10.3548865741%，120owned空；随后纯Go与真实race产品netns均过，14owned及后续names/link集合清理验证（即时after仍有2owned veth，原快照保留），无/data1或新物理资格。 见[实现与实测](meta-files-gate-cohort-screen-20261128.md)。
+
 2026-11-28 Files range screen固定clean8986159与dirty候选ELF、共同baseline SDK；disk4同宿主3等权Meta/3RF3 Data/独立Auth/Gateway，1MiB chunk/raw CPU/4KiB文件、backend Sync、c1/c8、GOMAX2/GOGC200、未drop缓存。6case共120owned均退出；candidate c8中位4.9902600961%未达5%而撤回，无/data1写入或新跨机/掉电资格。 见[筛选记录](files-acquire-range-screen-20261128.md)。
 
 2026-11-28 [Meta FD采集](multiwriter-meta-fd-20261128.md)：clean523c6f7、disk4同宿主3weighted Meta/3RF3 Data/独立Auth/Gateway，CGO0/GOWORKoff/GOMAX2/GOGC200；1000×4KiB写受三strace扰动，实际全部线程先attach后barrier，14owned均退出。无/data1写入或新跨机/掉电资格。

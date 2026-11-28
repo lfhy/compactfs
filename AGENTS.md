@@ -1,3 +1,5 @@
+2026-11-28 weighted Meta Files新增sealed-cohort fresh Gate：仅调用新ViewBarrier前已入队成员共享，后来者必须下一轮，无TTL/证明缓存。3对c8中位+10.3548865741%、c1−0.2645906961%，12k写/全读零失败；全QA与实际race产品netns通过。正式当前资格/历史单Writer差距仍OPEN。 见[实现与实测](docs/meta-files-gate-cohort-screen-20261128.md)。
+
 2026-11-28 Files Acquire range collector 筛选未采纳：真实合批/少2,994 Authority Tx，但三对c8中位4.9902600961%严格未达预声明5%；候选源码及新测试已封存disk4，生产回到8986159、Files仍scalar。原格式/Sync/quorum保持，写性能差距继续OPEN。 见[筛选记录](docs/files-acquire-range-screen-20261128.md)。
 
 2026-11-28 weighted WAL-only 显式 range Apply 已实现：原 Entry/Lease 格式、quorum/Sync/Apply 保持；生产仅 writerlease 注册，Files 自动收集尚未接入，不声明端到端提速。见 [实现与验证](docs/authority-wal-range-apply-20261128.md)。

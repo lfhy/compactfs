@@ -1,3 +1,5 @@
+2026-11-28 在603b0da后实现weighted Files sealed-cohort fresh Gate，queued64+active64、无linger/TTL/cache、晚到必须新round、独立取消与Close保留owner。1411输入冻结4a98078a…，全五门禁/两负控通过；三对c8中位+10.3548865741%、c1−0.2645906961%，12k写/12k全读/192抽查零失败。772/772审计+1653/1653来源核验，Gate实际calls<requests/max7，Authority Tx两侧151623相同。真实netns普通27.481s/实际race产品36.376s通过，14owned与网络资源清理空。无新格式/公共接口，旧Acquire候选仍撤回。 见[实现与实测](../../docs/meta-files-gate-cohort-screen-20261128.md)。
+
 2026-11-28 HEAD8986159上的Files range collector已全量实现/测试后按门槛撤回：三对c1中位+2.5634962133%、c8+4.9902600961%<原5%；12k写/12k全读/192抽查零失败，真实少2,994 Authority Tx。740/740审计及1611/1611重哈通过，原race fixture FAIL保留并修复后全QA通过。全部候选/两个新tests/1410输入tar留disk4；生产1407输入恢复898并重过affected/full/vet/build，Files仍scalar，内核range保留。 见[筛选记录](../../docs/files-acquire-range-screen-20261128.md)。
 
 2026-11-28 本步最终门禁已通过：affected normal/race、full、vet、pure trimpath build；Go/module 1407 输入前后SHA相同。真实三TCP voter每副本3原事件Tx+1，禁用batch hook负控Tx+3 FAIL；移除cutguard负控复现stale seq1/diverged FAIL。Files collector仍OPEN，不宣称写吞吐收益。证据在 docs/authority-wal-range-apply-20261128.md。

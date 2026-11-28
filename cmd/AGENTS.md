@@ -1,3 +1,5 @@
+2026-11-28 weighted Meta的Files准入通过私有coordinator收集既有并发请求，真正Gate前封闭成员；health仍独立fresh Gate。root显式拥有cancel/join/retry生命周期，无新flag/TOML/RPC/格式。真实三对诊断通过，不能外推物理资格。 见[实现与实测](../docs/meta-files-gate-cohort-screen-20261128.md)。
+
 2026-11-28 weighted Meta到Files AcquireBatch接线候选因真实三对筛选未达原5%而撤回；命令层无新callback/关闭统计/配置。当前仍8986159 scalar Files组装，候选仅留disk4。 见[筛选记录](../docs/files-acquire-range-screen-20261128.md)。
 
 2026-11-28 `MigrationRollout` 的 `stopping` 恢复路径复用 HashiCorp source member 全量 preflight，已知目录失配不再重跑 Stop；Stop/fence、WAL/native、跨机和掉电边界未改变。见 [stopping-resume preflight](../docs/migration-rollout-stop-resume-preflight-20261128.md)。

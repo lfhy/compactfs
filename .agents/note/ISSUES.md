@@ -1,3 +1,5 @@
+2026-11-28 OPEN：fresh Gate cohort虽通过3对c8+10.3548865741%筛选和真实race产品netns，c1中位−0.2645906961%且Authority Tx完全未减少，历史约20.6×单Writer写差距未闭合；新HEAD正式旧/新及百万复验、Hashi WAL/native转换/operator fence、在线RAID/EC重建写、跨物理机与掉电仍未完成。 见[实现与实测](../../docs/meta-files-gate-cohort-screen-20261128.md)。
+
 2026-11-28 OPEN：8986159显式range内核保留，但Files collector真实筛选c8中位4.9902600961%<原5%，已撤回。整case少2,994 Authority Tx/3对正向不能授性能PASS；历史约20.6倍单Writer写差距与当前资格仍OPEN。Hashi conversion/operator fence、RAID/EC在线重建写、跨物理机/掉电仍未闭合。 见[筛选记录](../../docs/files-acquire-range-screen-20261128.md)。
 
 2026-11-28 OPEN：weighted WAL-only显式应用合批已实现，但Files仍单条Acquire，尚无实际写路径合批/新A-B吞吐结论；约20.6倍历史写差距保持。原旧cohort候选未恢复；Hashi migration/operator fencing、RAID/EC在线重建、跨物理机及掉电仍未闭合。参见 docs/authority-wal-range-apply-20261128.md。

@@ -391,6 +391,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	var services *namespaceServices
+	var serviceGate *metaFileGate
 	var serviceCancel context.CancelFunc
 	var serviceTerm uint64
 	var serviceActivation uint64
@@ -407,14 +408,24 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			serviceCancel()
 			serviceCancel = nil
 		}
-		var closeErr error
+		join, stop := context.WithTimeout(context.Background(), 30*time.Second)
+		defer stop()
+		var closeOwned func() error
 		if services != nil {
-			closeErr = services.Close()
-			if closeErr == nil {
-				services = nil
-			}
+			closeOwned = services.Close
 		}
-		return closeErr
+		if err := closeMetaFileRuntime(join, serviceGate, closeOwned); err != nil {
+			// Keep both owners for an explicit retirement retry. A gate may
+			// still be inside an Authority view after its caller has cancelled.
+			return err
+		}
+		services = nil
+		if serviceGate != nil {
+			stats := serviceGate.Stats()
+			fmt.Fprintf(os.Stderr, "compactfs Meta file-gate calls=%d requests=%d max_group=%d\n", stats.Calls, stats.Requests, stats.MaxGroup)
+			serviceGate = nil
+		}
+		return nil
 	}
 	defer func() { result = errors.Join(result, closeServices()) }()
 	for {
@@ -423,7 +434,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			return nil
 		}
 		v := authority.Status()
-		if services != nil && (serviceRetiring || !v.Active || v.Term != serviceTerm || v.Activation != serviceActivation) {
+		if (services != nil || serviceGate != nil) && (serviceRetiring || !v.Active || v.Term != serviceTerm || v.Activation != serviceActivation) {
 			// Losing leadership must not terminate this Raft voter. A local
 			// service can still be draining a handle whose CloseLocal needs an
 			// authority operation, so retry retirement while remaining available
@@ -440,7 +451,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 				}
 			}
 		}
-		if services == nil && v.Active {
+		if services == nil && serviceGate == nil && v.Active {
 			serviceCtx, stop := context.WithCancel(life)
 			generation := metaServiceGeneration{authority: authority, expected: v}
 			if leaseFenceTerm != v.Term || leaseFenceActivation != v.Activation {
@@ -463,16 +474,32 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			}
 			cacheEpoch := fmt.Sprintf("%s/%d/%d/%d", v.Incarnation, v.Epoch, v.Term, v.Activation)
 			scope := namespaceAuthorityScope{authority: authority, directCommitAdmission: generation.Admit, metadataCacheEpoch: func() string { return cacheEpoch }}
-			opened, err := c.openNamespaceServices(serviceCtx, cfg, namespace, store, tickets, registry, issuer, batchIssuer, authenticate, authKeys, other, generation.Gate, leases, true, scope)
+			fileGate := generation.Gate
+			if authorityCfg.Weighted {
+				// Only callers sealed before a new fresh view share that view.
+				// Health keeps the independent generation Gate below.
+				serviceGate = newMetaFileGate(serviceCtx, generation.Gate)
+				fileGate = serviceGate.Do
+			}
+			// Publish ownership before opening any service that can use the
+			// coordinator. Failed startup uses the same retryable retirement.
+			serviceCancel, serviceTerm, serviceActivation = stop, v.Term, v.Activation
+			opened, err := c.openNamespaceServices(serviceCtx, cfg, namespace, store, tickets, registry, issuer, batchIssuer, authenticate, authKeys, other, fileGate, leases, true, scope)
 			if err != nil {
-				stop()
+				serviceRetiring = true
+				if closeErr := closeServices(); closeErr != nil {
+					err = errors.Join(err, closeErr)
+					retirementRetry = time.Now().Add(time.Second)
+				} else {
+					serviceRetiring = false
+					retirementRetry = time.Time{}
+				}
 				if life.Err() != nil {
 					return nil
 				}
 				fmt.Fprintf(os.Stderr, "compactfs Meta opening applied state: %v\n", err)
 			} else {
-				services, serviceCancel, serviceTerm = opened, stop, v.Term
-				serviceActivation = v.Activation
+				services = opened
 				backupMu.Lock()
 				backupHandler = newNamespaceBackupHandler(services.roots.backupSource(), cfg.ClusterID, newClusterBackupHandler(services.roots.backupSource(), cfg.ClusterID, services.Runtime.FileSystem.VolumeID(), services.roots.protection), services.roots.protection)
 				backupMu.Unlock()
@@ -489,6 +516,21 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		case <-ticker.C:
 		}
 	}
+}
+
+// closeMetaFileRuntime joins the generation's independent view worker before
+// releasing its Files/runtime owners. On error the caller retains both owners
+// and may retry with a fresh context; this helper never transfers ownership.
+func closeMetaFileRuntime(ctx context.Context, gate *metaFileGate, closeOwned func() error) error {
+	if gate != nil {
+		if err := gate.Close(ctx); err != nil {
+			return err
+		}
+	}
+	if closeOwned != nil {
+		return closeOwned()
+	}
+	return nil
 }
 
 func alignRaftNodeRegistration(ctx context.Context, client *http.Client, cfg cluster.Config, status cm.Status, p cluster.Principal, method string, raw json.RawMessage) (json.RawMessage, error) {

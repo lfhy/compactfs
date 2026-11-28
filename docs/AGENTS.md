@@ -1,3 +1,5 @@
+2026-11-28 fresh Gate cohort记录772/772审计、1653/1653来源复核与三对c8中位+10.3548865741%（c1−0.2645906961%），Authority Tx两侧完全相同，不把Gate函数attempts解释为全部成功quorum或少fsync。三TCP错误共享/去join负控FAIL与初始fixture密钥FAIL保留；实际race产品netns通过但非跨机/掉电。 见[实现与实测](meta-files-gate-cohort-screen-20261128.md)。
+
 2026-11-28 Files Acquire range screen保留QA-v1 race FAIL、仅fixture确定性修复、完整QA-v2和真实三对740项审计；4.9902600961%不能round到5%采纳。候选/new tests封存disk4，生产恢复8986159且restore checks通过。 见[筛选记录](files-acquire-range-screen-20261128.md)。
 
 2026-11-28 WAL-only range Apply 文档区分真实应用事务合并与 Files 尚未接线：原格式/默认 Sync、Stage ownership、精确 prefix、取消/重放/本机 SIGKILL分别记录；事务数量不能替代实际吞吐/跨机/掉电资格。见[报告](authority-wal-range-apply-20261128.md)。

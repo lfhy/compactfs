@@ -1,3 +1,5 @@
+2026-11-28 地图新增weighted Files sealed-cohort准入，仅预封闭成员共享下一次真实ViewBarrier，无TTL/cache或新分布式格式。root保存失败join的worker owner，health保留独立Gate；实际c8诊断通过，原Authority/native写路径不变。 见[实现与实测](../docs/meta-files-gate-cohort-screen-20261128.md)。
+
 2026-11-28 地图保持Files scalar：range collector真实减少2,994 Authority Tx，但三对c8中位4.9902600961%未达原5%而撤回；不能把候选callback/stats画成生产接口，显式8986159内核保持。 见[筛选记录](../docs/files-acquire-range-screen-20261128.md)。
 
 2026-11-28 地图记录 weighted WAL-only ApplyBatch 和显式 AcquireBatch：有界原命令、虚拟规划、一次 durable Tx 后发布；Files collector 及端到端改善仍未实现，不把本机事务门禁外推为性能或分布式物理资格。见[报告](../docs/authority-wal-range-apply-20261128.md)。

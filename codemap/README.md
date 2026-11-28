@@ -1,3 +1,5 @@
+2026-11-28 weighted Meta Files采用sealed-cohort fresh Gate：实际新quorum前封闭成员，晚到者下一轮，root拥有可重试Close；同宿主3对c8中位+10.3548865741%、c1−0.2645906961%，12k写/全读零失败，实际race产品netns通过。历史写差距/正式/物理项保持OPEN。 见[实现与实测](../docs/meta-files-gate-cohort-screen-20261128.md)。
+
 2026-11-28 Files Acquire range collector候选NOT_ADOPTED并撤回：真实合批少2,994 Authority Tx，c8三对中位4.9902600961%严格未达原5%；生产Files仍scalar，8986159显式range内核保留，写差距OPEN。 见[筛选记录](../docs/files-acquire-range-screen-20261128.md)。
 
 2026-11-28 [WAL-only range Apply](../docs/authority-wal-range-apply-20261128.md)接通显式 weighted 命令组的 Authority 同步事务和 Writerlease 私有状态发布；Files 自动收集、实际吞吐及当前完整资格仍 OPEN。

@@ -1,3 +1,5 @@
+2026-11-28 新增已采纳weighted Files sealed-cohort fresh Gate：每批新鲜多数派读、晚到下一轮，无新RPC/格式；三对c8中位+10.3548865741%、c1−0.2645906961%、12k全写全读零失败，全QA与实际race产品netns通过。只限同宿主诊断，历史单Writer差距、正式当前资格/迁移/在线重建/跨机掉电仍OPEN。 见[实现与实测](meta-files-gate-cohort-screen-20261128.md)。
+
 2026-11-28 Files range collector实际三对筛选未采纳并完整撤回：c8中位4.9902600961%严格低于原5%，真实少2,994 Authority Tx仅作whole-case证据。生产仍8986159显式内核+scalar Files，无新增生产接口/格式；完整Multi-Writer验收、写差距与物理/迁移阻塞继续OPEN。 见[筛选记录](files-acquire-range-screen-20261128.md)。
 
 2026-11-28 [Meta具体FD实测](multiwriter-meta-fd-20261128.md)进一步绑定Authority/WAL主写流及成功同步调用量，保留全部确认边界和公开Sync新I/O错误检查；1k写/全读通过但无A/B提速结论。多命令合批、历史写性能差距及原OPEN项不变。

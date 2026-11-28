@@ -1,3 +1,5 @@
+2026-11-28 weighted Meta组装层只合并Files并发准入的fresh ViewBarrier；FUSE/Afero/NBD仍共用原core/files路径，Lease Acquire/Sync/存储选项及格式未变。c8诊断中位+10.3548865741%、c1−0.2645906961%；旧Acquire collector仍撤回。 见[实现与实测](../docs/meta-files-gate-cohort-screen-20261128.md)。
+
 2026-11-28 Files并发Acquire collector候选已撤回，三种export仍共用原core/files scalar路径；显式Authority/Writerlease range kernel保留。真实事务减少与吞吐门槛分开，不增加storage option/协议或持久保证。 见[筛选记录](../docs/files-acquire-range-screen-20261128.md)。
 
 2026-11-28 Authority/Writerlease 新增显式 WAL-only range Apply 与 AcquireBatch，完整原日志项同同步事务后统一发布；三种 export 仍原 core/files scalar Acquire 路径，无新 option/CLI/TOML/格式或吞吐结论。见[实现](../docs/authority-wal-range-apply-20261128.md)。

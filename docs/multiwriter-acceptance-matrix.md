@@ -1,3 +1,5 @@
+2026-11-28 weighted Files fresh Gate cohort通过预声明同宿主诊断：三对c8+10.3548865741%、c1−0.2645906961%、12k写/全读零失败，实际race产品netns通过。它不授正式old/current或当前1M/跨机/掉电资格；Authority Tx未减少、历史单Writer差距与迁移/在线重建等继续OPEN。 见[实现与实测](meta-files-gate-cohort-screen-20261128.md)。
+
 2026-11-28 Files range collector筛选NOT_ADOPTED：三对c8中位4.9902600961%未达原5%，尽管真实组/少2,994 Authority Tx与12k全写全读零失败。候选已撤回、生产Files仍scalar；8986159内核保留，正式旧/新、1M当前复验与历史写差距/物理验收继续OPEN。 见[筛选记录](files-acquire-range-screen-20261128.md)。
 
 2026-11-28 [WAL-only range Apply](authority-wal-range-apply-20261128.md)已实现显式多命令应用事务合并与 Lease 虚拟规划，保持原格式/Sync/quorum/Apply；Files 自动收集与实际性能改善尚未闭合，历史约20.6倍写差距、当前正式资格及物理验收继续 OPEN。

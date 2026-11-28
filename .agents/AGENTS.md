@@ -1,3 +1,5 @@
+2026-11-28 交接区分已采纳fresh Gate cohort与未采纳旧Acquire collector：前者三对c8+10.3548865741%/c1−0.2645906961%、772/1653项通过、实际race产品netns通过；保留真实负控和fixture失败，不追授正式/物理资格。 见[实现与实测](../docs/meta-files-gate-cohort-screen-20261128.md)。
+
 2026-11-28 交接记录Files range screen NOT_ADOPTED、QA-v1失败/fixture修复、740/1611项受限核验及全部候选封存；新测试移隔离归档，现有仓库测试未删。不要从少事务或4.9902600961%推导达到5%。 见[筛选记录](../docs/files-acquire-range-screen-20261128.md)。
 
 2026-11-28 WAL-only range Apply 已实现显式命令组的应用事务合并；交接保留 Files 未接线、原格式/Sync/未知 cleanup 与真实门禁范围，不能把事务计数称吞吐资格。见 [报告](../docs/authority-wal-range-apply-20261128.md)。
