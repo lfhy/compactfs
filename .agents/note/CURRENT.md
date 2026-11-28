@@ -1,4 +1,4 @@
-2026-11-29 新增 `authority.PrepareHashiCorpAuthoritySeed`：在 source 停写且 Authority/target/CPFSAIM1 artifact 已独立校验后，为每个 HashiCorp static member 生成 identity、configuration log、fresh `raft.db` 和 snapshot。初始化 marker 保持 initializing，Linux staging 发布使用 `RENAME_NOREPLACE`，seed inventory 与 serving inventory 分开；失败移动 quarantine，不删除源。定向 authority normal/race 及全包测试通过；不宣称 weighted WAL 转换、source quorum/operator fence、跨机或掉电资格。见 [记录](../../docs/authority-hashicorp-fresh-seed-20261129.md)。
+2026-11-29 `PrepareHashiCorpAuthoritySeed` 现在先读取 source 目录中与 Authority manifest 精确匹配的 durable `MigrationFence`（其安装路径已执行 quorum barrier），再为每个 HashiCorp static member 生成 fresh identity/configuration/raft.db/snapshot。初始化 marker 保持 initializing，Linux staging 发布使用 `RENAME_NOREPLACE`，seed inventory 与 serving inventory 分开；失败移动 quarantine，不删除源。定向 authority normal/race 及全包测试通过；不宣称 weighted WAL 转换、source 成员集合、跨机或掉电资格。见 [记录](../../docs/authority-hashicorp-fresh-seed-20261129.md)。
 
 2026-11-29 T 后续热点审查结论：Gate fresh ViewBarrier/ sealed cohort 是线性化与 fencing 边界，既往 c1 Gate A/B 中位 -0.2645906961%，不引入 TTL/cache/跨请求证明复用；direct.publish_commit 重复 hash/LeafRefs 仅微秒级且不值得独立提交。主树保持32d3488，生产边界未放宽。
 

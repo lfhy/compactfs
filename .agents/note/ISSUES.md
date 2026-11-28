@@ -1,4 +1,4 @@
-2026-11-29 OPEN：`PrepareHashiCorpAuthoritySeed` 只生成 CPFSAIM1 驱动的多成员 fresh Hashi state（index/term=1），不读取或转换 weighted WAL。仍缺 source 多成员 quorum/membership 证明、逐成员 native/Authority 切换编排、operator drain/fence、启动后真实三成员 readback，以及跨物理机/掉电证据。
+2026-11-29 OPEN：`PrepareHashiCorpAuthoritySeed` 已读取并绑定 source durable MigrationFence（安装路径含 quorum barrier），但不读取或转换 weighted WAL，也没有 source 成员集合证据。仍缺逐成员 native/Authority 切换编排、operator drain/fence、启动后真实三成员 readback，以及跨物理机/掉电证据。
 
 2026-11-29 OPEN：T 诊断热点不能直接旁路。Gate 缓存/TTL 会削弱 fresh quorum/fencing，publish 的微优化不足以解释20.5397倍差距；正式性能仍 OPEN，HashiCorp engine切换、离线迁移/rollback、跨机/掉电也 OPEN。
 

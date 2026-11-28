@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/lfhy/compactfs/utils"
@@ -16,7 +17,9 @@ import (
 // HashiCorpAuthoritySeedSpec describes an offline, fresh static-group seed.
 // The Authority snapshot image must already have been validated against the
 // source migration cut. Each destination is a new member state directory;
-// source Authority bytes and the image artifact are never modified.
+// source Authority bytes and the image artifact are never modified. The
+// source directory and fence id identify the durable quorum/fencing result
+// that must match the migration manifest before any target bytes are written.
 //
 // This primitive creates fresh HashiCorp configuration/WAL/snapshot state for
 // every target member. It deliberately does not convert weighted Raft entries
@@ -24,12 +27,14 @@ import (
 // target Raft group starts at its own index/term one. A caller must still run
 // the normal Authority open/start and operator fence checks before serving.
 type HashiCorpAuthoritySeedSpec struct {
-	Authority    AuthorityMigrationManifest
-	Target       HashiCorpTargetManifest
-	ImageDir     string
-	Destinations map[string]string
-	Quarantine   string
-	Inventory    string
+	Authority       AuthorityMigrationManifest
+	Target          HashiCorpTargetManifest
+	SourceDirectory string
+	SourceFenceID   string
+	ImageDir        string
+	Destinations    map[string]string
+	Quarantine      string
+	Inventory       string
 }
 
 // HashiCorpAuthoritySeedInventory records the durable files produced by a
@@ -59,6 +64,9 @@ func PrepareHashiCorpAuthoritySeed(spec HashiCorpAuthoritySeedSpec) (HashiCorpAu
 	var zero HashiCorpAuthoritySeedInventory
 	if err := ValidateHashiCorpTargetManifestForAuthority(spec.Target, spec.Authority); err != nil {
 		return zero, err
+	}
+	if strings.TrimSpace(spec.SourceDirectory) == "" || !migrationIDPattern.MatchString(spec.SourceFenceID) {
+		return zero, fmt.Errorf("%w: source Authority directory and durable fence id are required", ErrMigrationMismatch)
 	}
 	if spec.Authority.Destination != (MigrationEngine{Engine: EngineHashiCorpRaft, Version: EngineVersionV1}) {
 		return zero, fmt.Errorf("%w: Authority migration destination is not HashiCorp Raft", ErrMigrationMismatch)
@@ -91,6 +99,25 @@ func PrepareHashiCorpAuthoritySeed(spec HashiCorpAuthoritySeedSpec) (HashiCorpAu
 	if pathsOverlapEither(imageDir, quarantine) {
 		return zero, fmt.Errorf("%w: image and quarantine directories overlap", ErrMigrationMismatch)
 	}
+	sourceDirectory, err := filepath.Abs(spec.SourceDirectory)
+	if err != nil {
+		return zero, fmt.Errorf("%w: source Authority directory: %v", ErrMigrationMismatch, err)
+	}
+	if err := rejectAuthorityMigrationPathSymlinks(sourceDirectory); err != nil {
+		return zero, fmt.Errorf("%w: source Authority directory: %v", ErrMigrationMismatch, err)
+	}
+	for _, path := range destinations {
+		if pathsOverlapEither(sourceDirectory, path) || pathsOverlapEither(sourceDirectory, imageDir) || pathsOverlapEither(sourceDirectory, quarantine) {
+			return zero, fmt.Errorf("%w: source Authority directory overlaps seed state or support path", ErrMigrationMismatch)
+		}
+	}
+	fence, err := ReadMigrationFence(sourceDirectory, spec.SourceFenceID)
+	if err != nil {
+		return zero, err
+	}
+	if err := ValidateHashiCorpAuthoritySeedSourceFence(fence, spec.Authority); err != nil {
+		return zero, err
+	}
 	inventoryPath := ""
 	if spec.Inventory != "" {
 		inventoryPath, err = filepath.Abs(spec.Inventory)
@@ -101,7 +128,7 @@ func PrepareHashiCorpAuthoritySeed(spec HashiCorpAuthoritySeedSpec) (HashiCorpAu
 			return zero, fmt.Errorf("%w: inventory path: %v", ErrMigrationMismatch, err)
 		}
 		for _, destination := range destinations {
-			if pathsOverlapEither(inventoryPath, destination) || pathsOverlapEither(inventoryPath, quarantine) || pathsOverlapEither(inventoryPath, imageDir) {
+			if pathsOverlapEither(inventoryPath, destination) || pathsOverlapEither(inventoryPath, quarantine) || pathsOverlapEither(inventoryPath, imageDir) || pathsOverlapEither(inventoryPath, sourceDirectory) {
 				return zero, fmt.Errorf("%w: inventory path overlaps seed state or support path", ErrMigrationMismatch)
 			}
 		}
@@ -270,6 +297,24 @@ func PrepareHashiCorpAuthoritySeed(spec HashiCorpAuthoritySeedSpec) (HashiCorpAu
 		return LoadHashiCorpAuthoritySeedInventory(inventoryPath, spec.Target)
 	}
 	return inventory, nil
+}
+
+// ValidateHashiCorpAuthoritySeedSourceFence binds the durable source fence to
+// the exact Authority migration cut consumed by the fresh seed. The fence's
+// installation path performs the live quorum barrier; this check only binds
+// its persisted result and does not claim cross-host or power-loss evidence.
+func ValidateHashiCorpAuthoritySeedSourceFence(fence MigrationFence, authority AuthorityMigrationManifest) error {
+	if err := authority.validate(); err != nil {
+		return err
+	}
+	if err := fence.validate(); err != nil {
+		return err
+	}
+	sourceEngine := MigrationEngine{Engine: authority.Source.Engine, Version: authority.Source.EngineVersion}
+	if fence.AuthorityMigrationID != authority.MigrationID || fence.Destination != sourceEngine || fence.Source != authority.Source {
+		return fmt.Errorf("%w: source fence does not match Authority migration cut", ErrMigrationMismatch)
+	}
+	return nil
 }
 
 const (

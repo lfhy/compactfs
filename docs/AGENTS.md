@@ -1,4 +1,4 @@
-2026-11-29 新增 [HashiCorp fresh seed 记录](authority-hashicorp-fresh-seed-20261129.md)：离线为每个静态成员生成 fresh state，初始化 marker、quarantine 和 seed inventory 边界明确；不把 CPFSAIM1 快照伪称 weighted WAL 转换或跨机/掉电资格。
+2026-11-29 新增 [HashiCorp fresh seed 记录](authority-hashicorp-fresh-seed-20261129.md)：离线先绑定 source durable MigrationFence，再为每个静态成员生成 fresh state；初始化 marker、Linux no-replace、quarantine 和 seed inventory 边界明确；不把 CPFSAIM1 快照伪称 weighted WAL 转换或跨机/掉电资格。
 
 2026-11-29 新增 [Meta 阶段诊断报告](multiwriter-meta-phase-diagnostic-20261129.md)：私有插桩仅记录 caller gate、Authority proposal 和 caller native Sync，v1 verifier 的 omitempty 失败与 v2 修复均留证；主树无生产插桩。
 

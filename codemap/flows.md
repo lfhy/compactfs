@@ -1,4 +1,4 @@
-2026-11-29 离线 HashiCorp fresh seed 流程为：校验 Authority/target manifest 与 CPFSAIM1 artifact → 校验成员目录和 quarantine 不重叠 → 每成员 staging 写 identity、static configuration、fresh snapshot → Linux 用 `renameat2(RENAME_NOREPLACE)` 逐目录发布并 fsync → 记录 initializing seed inventory；任何阶段失败都保留到 quarantine。真实 Node.Start 仍负责 Restore、完成 marker 和 serving 激活，流程不转换 weighted WAL。
+2026-11-29 离线 HashiCorp fresh seed 流程为：读取并校验 source durable MigrationFence/quorum barrier → 校验 Authority/target manifest 与 CPFSAIM1 artifact → 校验 source、成员目录和 quarantine 不重叠 → 每成员 staging 写 identity、static configuration、fresh snapshot → Linux 用 `renameat2(RENAME_NOREPLACE)` 逐目录发布并 fsync → 记录 initializing seed inventory；任何阶段失败都保留到 quarantine。真实 Node.Start 仍负责 Restore、完成 marker 和 serving 激活，流程不转换 weighted WAL。
 
 2026-11-29 scalar Acquire继续now cut→RLock/clone/RUnlock→规划/编码→原proposal/Stage/Sync；借用候选已撤回。保留真实commit后取消、晚Apply、exact cleanup与重放测试；原E2E verifier FAIL及两轮恢复QA分开，见[报告](../docs/writerlease-acquire-borrow-screen-20261129.md)。
 

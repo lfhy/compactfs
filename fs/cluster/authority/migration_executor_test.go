@@ -51,6 +51,41 @@ func seedStableMigrationEntry(t *testing.T, cfg Config) {
 	}
 }
 
+func seedDurableMigrationFence(t *testing.T, directory string, manifest AuthorityMigrationManifest) string {
+	t.Helper()
+	fence := MigrationFence{
+		Format: migrationFenceFormat, FormatVersion: migrationFenceVersion,
+		MigrationID:          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		AuthorityMigrationID: manifest.MigrationID,
+		NativeMigrationID:    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		Destination:          MigrationEngine{Engine: manifest.Source.Engine, Version: manifest.Source.EngineVersion},
+		Source:               manifest.Source,
+	}
+	raw, err := json.Marshal(fence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := bolt.Open(filepath.Join(directory, authorityDatabaseFileName), 0600, &bolt.Options{Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Update(func(tx *bolt.Tx) error {
+		bucket, err := tx.CreateBucketIfNotExists(migrationFenceBucket)
+		if err != nil {
+			return err
+		}
+		return bucket.Put(migrationFenceKey, raw)
+	})
+	err = errors.Join(err, db.Sync(), db.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fence.MigrationID
+}
+
 func TestExecuteAuthorityMigrationKeepsSourceAndPublishesIndependentDestination(t *testing.T) {
 	source, _, _ := newMigrationFixture(t)
 	manifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 24, 4, 5, 6, 0, time.UTC))
@@ -119,6 +154,8 @@ func TestPrepareHashiCorpAuthoritySeedMaterializesEveryMemberAndIsIdempotent(t *
 		t.Fatal(err)
 	}
 	root := t.TempDir()
+	sourceDirectory := filepath.Join(root, "source")
+	sourceFenceID := seedDurableMigrationFence(t, sourceDirectory, authorityManifest)
 	destinations := map[string]string{
 		"seed-a": filepath.Join(root, "a"),
 		"seed-b": filepath.Join(root, "b"),
@@ -126,7 +163,7 @@ func TestPrepareHashiCorpAuthoritySeedMaterializesEveryMemberAndIsIdempotent(t *
 	}
 	inventoryPath := filepath.Join(root, "inventory.json")
 	spec := HashiCorpAuthoritySeedSpec{
-		Authority: authorityManifest, Target: target, ImageDir: imageDirectory,
+		Authority: authorityManifest, Target: target, SourceDirectory: sourceDirectory, SourceFenceID: sourceFenceID, ImageDir: imageDirectory,
 		Destinations: destinations, Quarantine: filepath.Join(root, "quarantine"), Inventory: inventoryPath,
 	}
 	inventory, err := PrepareHashiCorpAuthoritySeed(spec)
@@ -204,6 +241,8 @@ func TestPrepareHashiCorpAuthoritySeedQuarantinesPartialState(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
+	sourceDirectory := filepath.Join(root, "source")
+	sourceFenceID := seedDurableMigrationFence(t, sourceDirectory, authorityManifest)
 	destinations := map[string]string{"seed-a": filepath.Join(root, "a"), "seed-b": filepath.Join(root, "b")}
 	stageB := destinations["seed-b"] + ".compactfs-hashicorp-seed-" + target.MigrationID + "-" + hashicorpStateNodeSuffix("seed-b")
 	if err := os.MkdirAll(stageB, 0700); err != nil {
@@ -211,7 +250,7 @@ func TestPrepareHashiCorpAuthoritySeedQuarantinesPartialState(t *testing.T) {
 	}
 	quarantine := filepath.Join(root, "quarantine")
 	if _, err := PrepareHashiCorpAuthoritySeed(HashiCorpAuthoritySeedSpec{
-		Authority: authorityManifest, Target: target, ImageDir: imageDirectory,
+		Authority: authorityManifest, Target: target, SourceDirectory: sourceDirectory, SourceFenceID: sourceFenceID, ImageDir: imageDirectory,
 		Destinations: destinations, Quarantine: quarantine,
 	}); !errors.Is(err, ErrMigrationMismatch) {
 		t.Fatalf("staging collision err=%v", err)

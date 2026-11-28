@@ -1,4 +1,4 @@
-2026-11-29 `authority.PrepareHashiCorpAuthoritySeed` 复用 `utils/hashicorpraft.PrepareFreshStaticSnapshot` 为多成员生成目标 fresh state，并以 `HashiCorpAuthoritySeedInventory` 区分 initializing 与已完成 serving inventory；Linux 目录发布使用 `renameat2(RENAME_NOREPLACE)`，inventory 使用原子 no-replace，目录 fsync 和 quarantine 保留失败字节。该 API 是 snapshot baseline seed，不是 weighted WAL/native 转换。
+2026-11-29 `authority.PrepareHashiCorpAuthoritySeed` 先读取与 manifest 绑定的 source durable `MigrationFence`，再复用 `utils/hashicorpraft.PrepareFreshStaticSnapshot` 为多成员生成目标 fresh state，并以 `HashiCorpAuthoritySeedInventory` 区分 initializing 与已完成 serving inventory；Linux 目录发布使用 `renameat2(RENAME_NOREPLACE)`，inventory 使用原子 no-replace，目录 fsync 和 quarantine 保留失败字节。该 API 是 snapshot baseline seed，不是 weighted WAL/native 转换。
 
 HashiCorp `SecureTransport.Validate` 将本地叶证书 fingerprint 与全部静态 voter pin 一起做唯一性检查；任何成员复用本地证书都会 fail closed，避免证书持有者冒充另一 NodeID。该修复不改变 TLS hello、quorum、WAL 或线格式。
 

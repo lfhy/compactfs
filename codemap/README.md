@@ -1,4 +1,4 @@
-2026-11-29 Authority migration 新增 `PrepareHashiCorpAuthoritySeed`：使用已验证 CPFSAIM1 为每个静态成员生成 fresh identity/configuration/raft.db/snapshot，初始化 marker 在 Node.Start 前保持 initializing，失败目录进入 quarantine；seed inventory 不复用 serving inventory。该路径仍不做 weighted WAL 转换、source quorum/operator fence 或跨机/掉电证明。见 [`docs/authority-hashicorp-fresh-seed-20261129.md`](../docs/authority-hashicorp-fresh-seed-20261129.md)。
+2026-11-29 Authority migration 新增 `PrepareHashiCorpAuthoritySeed`：先读取与 manifest 精确匹配的 source durable `MigrationFence`，再使用已验证 CPFSAIM1 为每个静态成员生成 fresh identity/configuration/raft.db/snapshot，初始化 marker 在 Node.Start 前保持 initializing，失败目录进入 quarantine；Linux 发布为 `RENAME_NOREPLACE`，seed inventory 不复用 serving inventory。该路径仍不做 weighted WAL 转换、source 成员集合/operator drain-fence 或跨机/掉电证明。见 [`docs/authority-hashicorp-fresh-seed-20261129.md`](../docs/authority-hashicorp-fresh-seed-20261129.md)。
 
 2026-11-29 私有 Meta phase recorder 的结果与边界见 [固定两组阶段诊断](../docs/multiwriter-meta-phase-diagnostic-20261129.md)；它不进入生产依赖图，下一优化点是 direct.publish_commit / files.gate_wait。
 

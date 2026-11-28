@@ -1,4 +1,4 @@
-2026-11-29 `PrepareHashiCorpAuthoritySeed` 为已验证 CPFSAIM1 artifact 生成多成员 HashiCorp fresh identity/configuration/raft.db/snapshot；初始化 marker 在真实 Node.Start 前保持 initializing。Linux staging→destination 使用 `renameat2(RENAME_NOREPLACE)`，失败移动 quarantine，seed inventory 与 serving inventory 分离；不支持原子目录 no-replace 的平台 fail closed。它不转换 weighted WAL、不证明 source quorum/operator fence/跨机或掉电；见 `docs/authority-hashicorp-fresh-seed-20261129.md`。
+2026-11-29 `PrepareHashiCorpAuthoritySeed` 先读取并校验 source 目录中与 Authority manifest 精确匹配的 durable `MigrationFence`（destination 仍为 source engine），再为已验证 CPFSAIM1 artifact 生成多成员 HashiCorp fresh identity/configuration/raft.db/snapshot；初始化 marker 在真实 Node.Start 前保持 initializing。Linux staging→destination 使用 `renameat2(RENAME_NOREPLACE)`，失败移动 quarantine，seed inventory 与 serving inventory 分离；不支持原子目录 no-replace 的平台 fail closed。它不转换 weighted WAL、不证明 source 成员集合、跨机或掉电；见 `docs/authority-hashicorp-fresh-seed-20261129.md`。
 
 2026-11-29 T 诊断的 authority.gate_wait/prepare/proposal_complete 只作 caller-rooted观测；proposal 包含 quorum、持久提交和 local Apply 等待，不能解释为单独 fsync。生产 Authority 不变。
 
