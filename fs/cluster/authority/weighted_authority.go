@@ -396,7 +396,7 @@ func (a *Authority) applyWeighted(ctx context.Context, _, _ uint64, payload []by
 	e.Decision = ""
 	a.raftApplyMu.Lock()
 	defer a.raftApplyMu.Unlock()
-	s := a.journalStatus()
+	s := a.journalStatusApply()
 	if e.Sequence <= s.Last {
 		old, err := a.getEntry(e.Sequence)
 		if err != nil {

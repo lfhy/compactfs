@@ -254,6 +254,18 @@ func (a *Authority) journalStatus() Status {
 	return s
 }
 
+// journalStatusApply returns the persisted journal watermarks for the
+// serialized FSM apply path. DomainApplied is borrowed read-only: every
+// helper that can publish a changed status clones it before mutating the map.
+// Keeping this distinction local avoids an otherwise redundant deep copy
+// before applyEntryTxWithStatus or tryApplyWALOnly performs its own copy.
+func (a *Authority) journalStatusApply() Status {
+	a.mu.RLock()
+	s := a.state
+	a.mu.RUnlock()
+	return s
+}
+
 // transactStatus snapshots only the scalar journal fields needed to prepare a
 // client proposal. Write admission does not inspect DomainApplied; avoiding a
 // map clone here keeps the serialized write gate focused on its actual proof.

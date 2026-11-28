@@ -241,7 +241,7 @@ func (a *Authority) applyRaftEntryTxValidated(ctx context.Context, e Entry, deci
 }
 
 func (a *Authority) applyRaftEntryTxInternal(ctx context.Context, e Entry, decision string, hook func(*bolt.Tx) error, hashValidated bool) error {
-	s := a.journalStatus()
+	s := a.journalStatusApply()
 	if e.Sequence <= s.Last {
 		old, err := a.getEntry(e.Sequence)
 		if err != nil {
