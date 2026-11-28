@@ -1,3 +1,5 @@
+2026-11-28 [Meta FD诊断](multiwriter-meta-fd-20261128.md)绑定clean523c6f7与1k写/全读：69/21/12/35项受限验证通过，Authority/WAL为80.712%选中pwrite与99,318 fdatasync；仅打印包络内syscall诊断，无吞吐/物理资格，实际多command合批及历史写差距仍OPEN。
+
 2026-11-28 [分进程I/O诊断](multiwriter-process-io-20261128.md)新增128进程有界身份首末sidecar及独立验算。真实2k写/2k全读/32抽查零失败，Meta约94% sampled write_bytes；没有matched A/B，不授吞吐或物理资格。具体DB归因、历史20.6×写差距和原OPEN项继续保留。
 
 2026-11-28 [NoFreelistSync候选](raft-freelist-screen-20261128.md)NOT_ADOPTED：局部36项syscall及889项真实A/B一致性PASS、12k写/12k读零失败，但c1中位−0.0615%未达原5%而完整撤回；当前写性能差距和正式资格仍OPEN。

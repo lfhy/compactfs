@@ -1,3 +1,5 @@
+2026-11-28 具体DB诊断的strace runner/parser留owned disk4，不作为产品依赖；必须先核全线程TracerPid、独立PGID/finally detach和零残留，unfinished配对/返回值/边界/打印精度均独立核验。见[Meta FD证据](../docs/multiwriter-meta-fd-20261128.md)。
+
 2026-11-28 ProcSampler 使用显式 role/PID/PGID/starttime 和前后身份复核；完整有界首末证据保存在 retained results/<stage>/process-resources.json，report/summary只留摘要引用，独立verifier重开验算且共享原stage预算。不得将missing补零、PID复用串接或worker尾采缺失写成完整stage；旧raw不补归因。见[分进程诊断](../docs/multiwriter-process-io-20261128.md)。
 
 2026-11-28 当前 `4e75209` old/current 正式对比完成：3 轮 × 1k/10k、detached provenance、18 项独立 verifier 全部 PASS。10k write current 110.606 vs legacy 2279.090 ops/s（比值 0.04853），差距与 durable Raft/bbolt/RPC 边界一致；不改变默认 3×1k/10k/100k 矩阵，也不把结果扩展为 1M、跨机或掉电资格。见 [对比记录](../docs/old-singlewriter-qualification-4e75209.md)。

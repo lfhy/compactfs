@@ -1,3 +1,5 @@
+2026-11-28 [Meta具体FD实测](multiwriter-meta-fd-20261128.md)进一步绑定Authority/WAL主写流及成功同步调用量，保留全部确认边界和公开Sync新I/O错误检查；1k写/全读通过但无A/B提速结论。多命令合批、历史写性能差距及原OPEN项不变。
+
 2026-11-28 [分角色资源证据](multiwriter-process-io-20261128.md)已补：有界owned identity双检、首末sidecar、独立算术/摘要验证，2k写和2k全读无失败。本轮Meta约94% sampled write_bytes只指向下一步具体DB追踪；未新增生产接口/卷格式或提速、跨机、掉电资格，正式性能差距及其余OPEN项保持。
 
 2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](writerlease-acquire-cohort-screen-20261127.md)。

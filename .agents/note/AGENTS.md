@@ -1,3 +1,5 @@
+2026-11-28 FD交接保留raw未配对/边界/时间精度口径与v1/v2独立冻结；69/21/12/35项审核不扩展为性能或物理资格。公开Sync新I/O错误检查保留，下一步实际命令合批仍需完整门禁。见[记录](../../docs/multiwriter-meta-fd-20261128.md)。
+
 2026-11-28 进程证据交接必须保留完整sidecar、report/summary引用及独立验算；Meta约94%只属本轮采样计数，不外推物理盘/旧raw/具体DB。首轮SDK超时与nonroot祖先权限FAIL保留，后续实现优化仍需新A/B。见[记录](../../docs/multiwriter-process-io-20261128.md)。
 
 2026-11-27 `243277f` strict CreateFile durable generation 已完成并有 disk4 A/B：成功 pair 的 write c1/c2 wall 观察 -4.84%/-4.04%，但只是一对同宿主 smoke；候选首跑 Data 503 保留，不能称正式性能资格。见 `../../docs/core-create-durable-generation-ab-20261127.md`。
