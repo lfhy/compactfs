@@ -1165,3 +1165,4 @@ drain/fence, cross-host and power-loss evidence remain open. See
 [`hashicorp-target-manifest-materialization-20261128.md`](hashicorp-target-manifest-materialization-20261128.md).
 2026-11-28 [Authority apply status copy](authority-apply-status-copy-20261128.md) records the read-only `DomainApplied` snapshot optimization and its multi-domain allocation benchmark; it does not claim end-to-end throughput or alter durability/consensus boundaries.
 2026-11-28 [HashiCorp fresh snapshot import](hashicorp-fresh-snapshot-import-20261128.md) records the staging-only BootstrapCluster/FileSnapshotStore primitive and its limits; it is not a multi-member WAL/native migration or production cutover qualification.
+2026-11-28 [Current Auth netns gate](auth-current-netns-800a2e1.md) rebinds weighted and HashiCorp three-process veth tests to HEAD `800a2e1`; it remains same-host network evidence and does not qualify cross-host, power-loss or production migration.

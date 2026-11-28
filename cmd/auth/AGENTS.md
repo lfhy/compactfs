@@ -42,3 +42,4 @@
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/auth`；并发/取消/关闭和HA变更追加race。
 2026-11-26 current `8bddbdf` Auth HashiCorp netns/veth gate normal/race 5.937s/7.625s 通过；真实三进程、veth 多数派/少数派和恢复证据只限同宿主 Linux，未覆盖跨机、掉电或生产切换。详见 [current gate](../../docs/meta-auth-hashicorp-netns-8bddbdf.md)。
+2026-11-28 Current HEAD `800a2e1` weighted and explicit HashiCorp Auth real three-process veth/netns gates pass normal/race (2.686s/8.229s and 4.691s/6.802s) with owned resource cleanup. Scope is same-host Linux majority/no-majority/replacement/catch-up evidence only; it is not cross-host, power-loss, operator-fence, WAL/native-conversion or production-engine-switch evidence. See [`../../docs/auth-current-netns-800a2e1.md`](../../docs/auth-current-netns-800a2e1.md).
