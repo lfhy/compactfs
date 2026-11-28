@@ -1,3 +1,5 @@
+2026-11-28 prepared migration 现在可只读绑定 CPFSAIM1 artifact；OPEN 仍是 source weighted membership/quorum proof、HashiCorp 多成员 WAL/native executor、逐成员 durable phase、rollback、operator drain/fence、跨机与掉电。
+
 2026-11-28 MigrationRollout 已增加 FenceCommand 后的 Meta/Auth evidence fail-closed gate（待本步 gate/commit）；OPEN 仍是外部服务实际 drain/shared-block fencing、source weighted membership/quorum proof、HashiCorp 多成员 WAL/native conversion、rollback、跨机与掉电。
 
 2026-11-28 CPFSAIM1 artifact binding 已补齐 source image digest/cut 的持久证据（待本步 gate/commit）；OPEN 仍是 source weighted membership/quorum proof、HashiCorp 多成员 WAL/native executor、逐成员 durable phase、rollback、operator drain/fence、跨物理机与掉电。

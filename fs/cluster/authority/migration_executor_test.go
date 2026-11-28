@@ -100,6 +100,49 @@ func TestExecuteAuthorityMigrationKeepsSourceAndPublishesIndependentDestination(
 	}
 }
 
+func TestValidatePreparedAuthorityMigrationWithSnapshotImageBindsPreparedCut(t *testing.T) {
+	source, sourceCfg, _ := newMigrationFixture(t)
+	seedStableMigrationEntry(t, sourceCfg)
+	manifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 28, 2, 3, 4, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(t.TempDir(), "authority-destination")
+	if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); err != nil {
+		t.Fatal(err)
+	}
+	entry := Entry{Sequence: 1, Epoch: sourceCfg.Epoch, Incarnation: sourceCfg.Incarnation, Domain: "domain", Payload: []byte(`{"key":"value"}`), Decision: "commit"}
+	entry.Hash = entryHash(entry)
+	image := AuthoritySnapshotImage{
+		AuthorityVersion: Version, ClusterID: sourceCfg.ClusterID, SourceNodeID: sourceCfg.NodeID,
+		SourceIncarnation: sourceCfg.Incarnation, SourceEpoch: sourceCfg.Epoch,
+		Last: 1, Committed: 1, Applied: 1, HeadHash: entry.Hash,
+		DomainApplied: map[string]uint64{"domain": 1}, Journal: []Entry{entry},
+		Domains: []SnapshotDomain{{Version: SnapshotDomainVersion, Domain: "domain", Applied: 1}},
+	}
+	payload, err := EncodeAuthoritySnapshotImage(image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imageDirectory := t.TempDir()
+	if _, err := PublishAuthoritySnapshotImageArtifact(imageDirectory, manifest, payload, time.Date(2026, 11, 28, 2, 3, 5, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	got, loaded, err := ValidatePreparedAuthorityMigrationWithSnapshotImage(source, destination, EngineHashiCorpRaft, imageDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sameMigrationIdentity(got, manifest) || string(loaded) != string(payload) {
+		t.Fatalf("validated artifact mismatch: manifest=%+v payload=%d", got, len(loaded))
+	}
+	if err := os.WriteFile(AuthoritySnapshotImageArtifactPath(imageDirectory), []byte(`{"format":"compactfs-authority-snapshot-image-artifact"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ValidatePreparedAuthorityMigrationWithSnapshotImage(source, destination, EngineHashiCorpRaft, imageDirectory); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("tampered image artifact was accepted: %v", err)
+	}
+}
+
 func TestMigratedHashiCorpAuthorityBootstrapsFreshStaticGroup(t *testing.T) {
 	root := t.TempDir()
 	source := filepath.Join(root, "source")

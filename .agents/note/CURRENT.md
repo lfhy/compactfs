@@ -1,3 +1,5 @@
+2026-11-28 工作树待提交：新增 `ValidatePreparedAuthorityMigrationWithSnapshotImage`，先复用 source/destination/stamp 只读重验，再加载 CPFSAIM1 artifact；只有相同 migration/source cut/image digest 才返回 payload。它不发布、不创建 WAL、不复制 native、不 fence、不放宽 multi-member gate。见 `docs/authority-prepared-image-preflight-20261128.md`。
+
 2026-11-28 工作树待提交：MigrationRollout fencing→starting 现在在 FenceCommand 成功后强制校验 Meta/Auth canonical fence evidence，绑定 rollout/Authority/native IDs、destination、durable fence/quiesced 和 freshly validated source cut；缺失或仅 exit-0 保持 fencing，不调用 Start。native drain 仍只在 target_confirming 校验；不声称跨机/shared-block fence、WAL/native conversion 或掉电。见 `docs/migration-rollout-prestart-fence-evidence-20261128.md`。
 
 2026-11-28 `6360201` 后新增 CPFSAIM1 artifact/sidecar 绑定（工作树待提交）：canonical image 按 migration source cut 校验，持久记录 migration/source digest、destination、image size/SHA，stable bounded read + fsync temp + NOREPLACE + dir fsync；同 bytes 幂等，cut/digest/path 漂移拒绝。它只为 future fresh HashiCorp staging 提供 source image evidence，不是 WAL/quorum/source membership/operator fence，也未放宽 2+ 成员 non-empty gate。见 `docs/authority-snapshot-image-artifact-20261128.md`。

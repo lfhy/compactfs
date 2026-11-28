@@ -115,3 +115,4 @@
 2026-11-28 process command map now records resolved existing executable identity checks for shell/no-op aliases; this is local command-input hardening only and leaves lifecycle/cross-host/power-loss qualification open.
 2026-11-28 MigrationRollout source-transfer intent is now recorded as a symmetric durable-config binding; resume cannot drop source inputs and bypass target materialization. This remains local rollout correctness, not cross-host or power-loss evidence.
 2026-11-28 MigrationRollout pre-start fencing evidence is mapped separately from target-confirming native drain; the new Meta/Auth source-cut gate only closes a local exit-zero-without-evidence window and must not be described as cross-host fencing or migration completion.
+2026-11-28 The image-aware prepared-migration preflight is mapped as a read-only source/destination plus CPFSAIM1 binding; future engine-specific staging must add independent WAL, membership/quorum and rollback proof.

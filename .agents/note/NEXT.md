@@ -1,3 +1,5 @@
+2026-11-28 下一步先完成 image-aware prepared preflight 的完整 root gate 与独立 commit；之后继续实现受 source membership/quorum proof、逐成员 durable phase 和 rollback 约束的 HashiCorp fresh staging，不能把 neutral payload 直接当 WAL 转换。
+
 2026-11-28 下一步先完成 pre-start fence evidence 的完整 root gate 与独立 commit；之后继续 source weighted membership/quorum proof、HashiCorp 多成员 WAL/native executor、逐成员 durable phase、rollback 和真实 operator drain/fence，不能把本机 evidence gate 当跨机资格。
 
 2026-11-28 下一步先完成 CPFSAIM1 artifact 的完整 root gate 与 commit；之后才能把 artifact 作为 fresh HashiCorp staging 的输入，仍需 source weighted membership/quorum proof、逐成员 durable phase、rollback 演练与真实 operator drain/fence，不能把 sidecar 当 WAL 转换或生产切换授权。

@@ -224,6 +224,23 @@ func ValidatePreparedAuthorityMigration(sourceDirectory, destinationDirectory st
 	return manifest, nil
 }
 
+// ValidatePreparedAuthorityMigrationWithSnapshotImage performs the ordinary
+// prepared-directory preflight and then requires a durable CPFSAIM1 artifact
+// bound to the same migration source cut. It returns the validated neutral
+// payload for a future engine-specific staging executor; it does not create a
+// Raft WAL, import native state, fence a writer, or publish either directory.
+func ValidatePreparedAuthorityMigrationWithSnapshotImage(sourceDirectory, destinationDirectory string, destination EngineID, imageDirectory string) (AuthorityMigrationManifest, []byte, error) {
+	manifest, err := ValidatePreparedAuthorityMigration(sourceDirectory, destinationDirectory, destination)
+	if err != nil {
+		return AuthorityMigrationManifest{}, nil, err
+	}
+	_, payload, err := LoadAuthoritySnapshotImageArtifact(imageDirectory, manifest)
+	if err != nil {
+		return AuthorityMigrationManifest{}, nil, err
+	}
+	return manifest, payload, nil
+}
+
 // ValidateQuarantinedAuthorityMigration rechecks a prepared destination that
 // has already been renamed into a quarantine directory. It deliberately does
 // not read the source directory: after a completed rollback an operator may

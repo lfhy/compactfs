@@ -660,3 +660,4 @@ production cutover remain open.
 2026-11-28 [Direct snapshot proof A/B](../docs/core-direct-snapshot-proof-ab-20261128.md) records one pure-Go 1k disk4 pair (+2.6% append, +3.0% write observed). The sample is directional only and does not alter qualification scope.
 2026-11-28 Authority CPFSAIM1 artifact binding is recorded in `architecture.md` and `docs/authority-snapshot-image-artifact-20261128.md`; it remains staging evidence, not WAL conversion or production cutover.
 2026-11-28 MigrationRollout pre-start fence evidence is indexed in `architecture.md` and `docs/migration-rollout-prestart-fence-evidence-20261128.md`; exit-zero external fencing without bound Meta/Auth evidence cannot advance to target start.
+2026-11-28 The prepared Authority migration map now indexes the image-aware read-only preflight; it returns only a cut-bound CPFSAIM1 payload and does not authorize WAL/native conversion or target start.
