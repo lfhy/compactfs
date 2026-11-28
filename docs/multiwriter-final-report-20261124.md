@@ -1,3 +1,5 @@
+2026-11-28 [分角色资源证据](multiwriter-process-io-20261128.md)已补：有界owned identity双检、首末sidecar、独立算术/摘要验证，2k写和2k全读无失败。本轮Meta约94% sampled write_bytes只指向下一步具体DB追踪；未新增生产接口/卷格式或提速、跨机、掉电资格，正式性能差距及其余OPEN项保持。
+
 2026-11-27 Acquire cohort候选未采纳：三对c1/c8中位观察−0.579312%/+0.518242%，未达预声明5%；36DB无可观察整轮事务减少/多请求合批证明，完整QA/产品/首审PASS不能称提速。候选6prod+5newtests仅留disk4，当前Authority/Acquire生产仍single。 见[未采纳筛选](writerlease-acquire-cohort-screen-20261127.md)。
 
 2026-11-27 新增公开raft.Node.ProposeBatchInTerm及其真实单Tx/whole-tail ACK/ordered Apply/取消与重放回归；生产Authority仍single，整体吞吐未证改善，通用groupcommit与原未完成资格继续OPEN。 见[实现](weighted-durable-batch-20261127.md)。

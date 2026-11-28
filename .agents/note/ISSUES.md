@@ -1,3 +1,5 @@
+2026-11-28 OPEN：本轮逐PID证据定位Meta占sampled write_bytes约94%，具体DB/Sync次数与端到端主成本仍需实测；没有新提速结论，历史20.6×写差距未闭合。采样worker被reap会漏尾，Linux计数非物理流量；新sidecar不追授历史raw。文档检查另记录4个既有历史坏链接（artifact local-link-review.json），新增链接无坏链；后续单独维护。HashiCorp转换/operator fence/在线重建写/跨机/掉电仍OPEN。
+
 2026-11-28 OPEN：NoFreelistSync局部少写15.99%未转化为真实三对c1吞吐（中位−0.0615%）且已撤回；历史10k写20.6×差距继续OPEN。旧ProcSampler.finish只保留聚合，2.313GB写计数不能归Meta/Data/Auth；已只读排除32MiB实体预分配/placement全map。HashiCorp转换/operator fence/跨机/掉电仍OPEN。
 
 2026-11-28 OPEN：begin+prepare同RPC候选未达原5%门槛已撤回，c1中位4.9929637955%不能round成PASS。历史10k写20.6×差距未闭合；共识freelist重复写仅是待测线索，HashiCorp转换/operator fence/跨机/掉电仍OPEN。

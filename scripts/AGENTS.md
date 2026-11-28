@@ -1,3 +1,5 @@
+2026-11-28 ProcSampler 使用显式 role/PID/PGID/starttime 和前后身份复核；完整有界首末证据保存在 retained results/<stage>/process-resources.json，report/summary只留摘要引用，独立verifier重开验算且共享原stage预算。不得将missing补零、PID复用串接或worker尾采缺失写成完整stage；旧raw不补归因。见[分进程诊断](../docs/multiwriter-process-io-20261128.md)。
+
 2026-11-28 当前 `4e75209` old/current 正式对比完成：3 轮 × 1k/10k、detached provenance、18 项独立 verifier 全部 PASS。10k write current 110.606 vs legacy 2279.090 ops/s（比值 0.04853），差距与 durable Raft/bbolt/RPC 边界一致；不改变默认 3×1k/10k/100k 矩阵，也不把结果扩展为 1M、跨机或掉电资格。见 [对比记录](../docs/old-singlewriter-qualification-4e75209.md)。
 
 2026-11-26 benchmark Meta 的 voter_weights/election_priorities 必须从实际 generated consensus.members 取得，禁止把 priority 当 weight；oldcmp 两个 consumer 严格拒绝旧误报/缺 priority，默认矩阵与 revision pins 不变。历史 raw/summary/manifest/verifier 原件保留，只在新勘误记录实际配置；见[修复与审计](../docs/benchmark-topology-reporting-20261126.md)。

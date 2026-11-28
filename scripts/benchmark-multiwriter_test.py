@@ -644,8 +644,9 @@ class SpecialStageReportTest(unittest.TestCase):
     class FakeRangeProcess:
         """Minimal runner-boundary stand-in; no product or network is started."""
 
-        def __init__(self, name, argv, work, env):
+        def __init__(self, name, argv, work, env, record_command=None, role="other"):
             self.name = name
+            self.role = role
             self.process = self
             self.log = io.StringIO()
             result = Path(argv[argv.index("-result") + 1])
@@ -700,7 +701,9 @@ class SpecialStageReportTest(unittest.TestCase):
         runner.delete_shared_file = mock.Mock()
         sampler = mock.Mock()
         sampler.start.return_value = sampler
-        sampler.finish.return_value = {}
+        sampler.finish.return_value = {
+            "processes": [], "clock_ticks_per_second": BENCHMARK.CLK_TCK,
+        }
         interface = mock.Mock()
         interface.finish.return_value = {"status": "fixture"}
         with mock.patch.object(BENCHMARK, "OwnedProcess", self.FakeRangeProcess), \
@@ -785,6 +788,378 @@ class SpecialStageReportTest(unittest.TestCase):
                     self.assertIn("synthetic later failure", report["error"])
                 elif mode == "fallback":
                     self.assertEqual(report["error"], "interrupted before report construction")
+
+
+class ProcSamplerTest(unittest.TestCase):
+    """Exercise owned-process accounting without sampling real processes."""
+
+    IO_FIELDS = ("read_bytes", "write_bytes", "rchar", "wchar")
+
+    def owned(self, pid, name="meta-1", role="meta"):
+        return SimpleNamespace(
+            name=name, role=role, pid=pid, pgid=pid, starttime=1000 + pid,
+        )
+
+    def identity(self, owned, ticks=12, rss=1024):
+        return {
+            "pid": owned.pid, "state": "S", "ppid": 1,
+            "pgrp": owned.pgid, "starttime": owned.starttime,
+            "utime": ticks - 2, "stime": 2, "rss_bytes": rss,
+        }
+
+    def counters(self, start):
+        return {field: start + index for index, field in enumerate(self.IO_FIELDS)}
+
+    @contextlib.contextmanager
+    def sampling(self, owned, identities=None, counters=None):
+        identities = identities if identities is not None else {
+            item.pid: self.identity(item) for item in owned
+        }
+        counters = counters if counters is not None else {
+            item.pid: self.counters(100) for item in owned
+        }
+
+        def identity(pid):
+            value = identities[pid]
+            if isinstance(value, BaseException):
+                raise value
+            return dict(value)
+
+        def io_counters(pid):
+            value = counters[pid]
+            if isinstance(value, BaseException):
+                raise value
+            return dict(value)
+
+        thread = mock.Mock()
+        thread.is_alive.return_value = False
+        with mock.patch.object(BENCHMARK.threading, "Thread", return_value=thread), \
+                mock.patch.object(BENCHMARK, "proc_identity", side_effect=identity), \
+                mock.patch.object(BENCHMARK, "proc_io_counters", side_effect=io_counters,
+                                  create=True) as read_io:
+            sampler = BENCHMARK.ProcSampler(owned).start()
+            yield sampler, identities, counters, read_io, thread
+
+    def rows(self, result):
+        return {row["pid"]: row for row in result["processes"]}
+
+    def test_two_processes_keep_identity_and_recompute_aggregates(self):
+        meta = self.owned(101)
+        writer = self.owned(202, "seed-writer-0", "writer")
+        initial_io = {meta.pid: self.counters(100), writer.pid: self.counters(200)}
+        with self.sampling([meta, writer], counters=initial_io) as fixture:
+            sampler, identities, counters, _, _ = fixture
+            identities[meta.pid] = self.identity(meta, ticks=32, rss=4096)
+            identities[writer.pid] = self.identity(writer, ticks=42, rss=2048)
+            counters[meta.pid] = self.counters(150)
+            counters[writer.pid] = self.counters(280)
+            result = sampler.finish()
+        rows = self.rows(result)
+        self.assertEqual(result["processes_version"], 1)
+        self.assertEqual(result["io_coverage"], "sampled_observations_only")
+        self.assertEqual(result["io_unavailable_processes"], 0)
+        self.assertEqual(result["io_regressed_processes"], 0)
+        for owned, delta_ticks, first_io, last_io in (
+            (meta, 20, 100, 150), (writer, 30, 200, 280),
+        ):
+            row = rows[owned.pid]
+            self.assertEqual(
+                [row[key] for key in ("name", "role", "pid", "pgid", "starttime_ticks")],
+                [owned.name, owned.role, owned.pid, owned.pgid, owned.starttime],
+            )
+            self.assertGreaterEqual(row["samples"], 2)
+            self.assertEqual(row["cpu"]["first_ticks"], 12)
+            self.assertEqual(row["cpu"]["last_ticks"], 12 + delta_ticks)
+            self.assertEqual(row["cpu"]["delta_ticks"], delta_ticks)
+            self.assertAlmostEqual(row["cpu"]["seconds"], delta_ticks / BENCHMARK.CLK_TCK)
+            self.assertEqual(row["io"]["first"]["counters"], self.counters(first_io))
+            self.assertEqual(row["io"]["last"]["counters"], self.counters(last_io))
+            self.assertEqual(row["io"]["delta"], {
+                field: last_io - first_io for field in self.IO_FIELDS
+            })
+            for snapshot in (row["io"]["first"], row["io"]["last"]):
+                self.assertIsInstance(snapshot["observed_from_ns"], int)
+                self.assertLessEqual(snapshot["observed_from_ns"], snapshot["observed_to_ns"])
+        self.assertEqual(result["sampled_processes"], 2)
+        self.assertAlmostEqual(result["cpu_seconds"], sum(
+            row["cpu"]["seconds"] for row in rows.values()
+        ))
+        self.assertEqual(result["rss_peak_sum_bytes"], sum(
+            row["rss_peak_bytes"] for row in rows.values()
+        ))
+        for field in self.IO_FIELDS:
+            self.assertEqual(result[field], sum(
+                row["io"]["delta"][field] for row in rows.values()
+            ))
+
+    def test_pid_reuse_quarantines_process_and_preserves_valid_prefix(self):
+        owned = self.owned(101)
+        with self.sampling([owned]) as fixture:
+            sampler, identities, counters, read_io, _ = fixture
+            identities[owned.pid] = self.identity(owned, ticks=22)
+            counters[owned.pid] = self.counters(150)
+            sampler._sample(owned.pid, BENCHMARK.time.monotonic())
+            identities[owned.pid]["starttime"] += 1
+            identities[owned.pid]["utime"] = 100000
+            counters[owned.pid] = self.counters(100000)
+            calls_before = read_io.call_count
+            sampler._sample(owned.pid, BENCHMARK.time.monotonic())
+            identities[owned.pid] = self.identity(owned, ticks=200000)
+            result = sampler.finish()
+            self.assertEqual(read_io.call_count, calls_before)
+        row = self.rows(result)[owned.pid]
+        self.assertEqual(row["cpu"]["last_ticks"], 22)
+        self.assertEqual(row["io"]["delta"], {field: 50 for field in self.IO_FIELDS})
+        self.assertGreater(sum(row["errors"].values()), 0)
+
+    def test_changed_process_group_cannot_supply_a_new_sample(self):
+        owned = self.owned(101)
+        with self.sampling([owned]) as fixture:
+            sampler, identities, counters, read_io, _ = fixture
+            identities[owned.pid]["pgrp"] += 1
+            counters[owned.pid] = self.counters(100000)
+            calls_before = read_io.call_count
+            result = sampler.finish()
+            self.assertEqual(read_io.call_count, calls_before)
+        row = self.rows(result)[owned.pid]
+        self.assertEqual(row["io"]["samples"], 1)
+        self.assertEqual(row["io"]["delta"], {field: 0 for field in self.IO_FIELDS})
+        self.assertGreater(sum(row["errors"].values()), 0)
+
+    def test_identity_change_during_io_discards_that_io_observation(self):
+        owned = self.owned(101)
+        with self.sampling([owned]) as fixture:
+            sampler, identities, counters, read_io, _ = fixture
+
+            def reused_during_read(pid):
+                identities[pid]["starttime"] += 1
+                return self.counters(100000)
+
+            read_io.side_effect = reused_during_read
+            result = sampler.finish()
+        row = self.rows(result)[owned.pid]
+        self.assertEqual(row["io"]["samples"], 1)
+        self.assertEqual(row["io"]["first"]["counters"], self.counters(100))
+        self.assertEqual(row["io"]["last"]["counters"], self.counters(100))
+        self.assertEqual(row["io"]["delta"], {field: 0 for field in self.IO_FIELDS})
+        self.assertGreater(sum(row["errors"].values()), 0)
+
+    def test_unavailable_io_is_not_reported_as_measured_zero(self):
+        owned = self.owned(101)
+        with self.sampling([owned], counters={owned.pid: PermissionError("denied")}) as fixture:
+            result = fixture[0].finish()
+        row = self.rows(result)[owned.pid]
+        self.assertEqual(row["io"]["status"], "unavailable")
+        self.assertEqual(row["io"]["samples"], 0)
+        self.assertIsNone(row["io"]["first"])
+        self.assertIsNone(row["io"]["last"])
+        self.assertIsNone(row["io"]["delta"])
+        self.assertGreater(sum(row["errors"].values()), 0)
+        self.assertEqual(result["io_unavailable_processes"], 1)
+        self.assertEqual(result["io_coverage"], "sampled_observations_only")
+
+    def test_counter_regression_is_explicit_and_excluded_from_io_total(self):
+        bad, good = self.owned(101), self.owned(202, "data-1", "data")
+        with self.sampling([bad, good]) as fixture:
+            sampler, _, counters, _, _ = fixture
+            counters[bad.pid] = self.counters(50)
+            sampler._sample(bad.pid, BENCHMARK.time.monotonic())
+            counters[bad.pid] = self.counters(160)
+            counters[good.pid] = self.counters(140)
+            result = sampler.finish()
+        rows = self.rows(result)
+        self.assertEqual(rows[bad.pid]["io"]["status"], "counter_regression")
+        self.assertIsNone(rows[bad.pid]["io"]["delta"])
+        self.assertEqual(result["io_regressed_processes"], 1)
+        for field in self.IO_FIELDS:
+            self.assertEqual(result[field], 40)
+
+    def test_cpu_counter_regression_is_explicit_and_excluded_from_total(self):
+        bad, good = self.owned(101), self.owned(202, "data-1", "data")
+        with self.sampling([bad, good]) as fixture:
+            sampler, identities, _, _, _ = fixture
+            identities[bad.pid] = self.identity(bad, ticks=5)
+            identities[good.pid] = self.identity(good, ticks=32)
+            result = sampler.finish()
+        rows = self.rows(result)
+        self.assertEqual(rows[bad.pid]["cpu"]["status"], "counter_regression")
+        self.assertEqual(rows[bad.pid]["cpu"]["first_ticks"], 12)
+        self.assertEqual(rows[bad.pid]["cpu"]["last_ticks"], 5)
+        self.assertIsNone(rows[bad.pid]["cpu"]["delta_ticks"])
+        self.assertIsNone(rows[bad.pid]["cpu"]["seconds"])
+        self.assertAlmostEqual(result["cpu_seconds"], 20 / BENCHMARK.CLK_TCK)
+
+    def test_process_exiting_after_one_sample_keeps_single_sample_label(self):
+        owned = self.owned(101)
+        with self.sampling([owned]) as fixture:
+            sampler, identities, _, _, _ = fixture
+            identities[owned.pid] = FileNotFoundError()
+            result = sampler.finish()
+        row = self.rows(result)[owned.pid]
+        self.assertEqual(row["samples"], 1)
+        self.assertEqual(row["io"]["status"], "single_sample")
+        self.assertEqual(row["io"]["samples"], 1)
+        self.assertEqual(row["cpu"]["delta_ticks"], 0)
+        self.assertEqual(row["io"]["delta"], {field: 0 for field in self.IO_FIELDS})
+
+    def test_process_exiting_before_initial_sample_stays_unavailable(self):
+        owned = self.owned(101)
+        with self.sampling([owned], identities={owned.pid: FileNotFoundError()}) as fixture:
+            result = fixture[0].finish()
+        row = self.rows(result)[owned.pid]
+        self.assertEqual(row["samples"], 0)
+        self.assertEqual(row["cpu"]["status"], "unavailable")
+        self.assertIsNone(row["cpu"]["first_ticks"])
+        self.assertIsNone(row["cpu"]["last_ticks"])
+        self.assertIsNone(row["cpu"]["delta_ticks"])
+        self.assertIsNone(row["cpu"]["seconds"])
+        self.assertEqual(row["io"]["status"], "unavailable")
+        self.assertIsNone(row["io"]["delta"])
+        self.assertEqual(result["sampled_processes"], 0)
+
+    def test_process_budget_is_accepted_at_limit_and_rejected_above_it(self):
+        self.assertEqual(BENCHMARK.MAX_SAMPLED_PROCESSES, 128)
+        owned = [self.owned(pid) for pid in range(1, 129)]
+        with self.sampling(owned) as fixture:
+            self.assertEqual(len(fixture[0].finish()["processes"]), 128)
+        with mock.patch.object(BENCHMARK, "proc_identity") as read_identity:
+            with self.assertRaises(ValueError):
+                BENCHMARK.ProcSampler(owned + [self.owned(129)])
+            read_identity.assert_not_called()
+
+    def test_duplicate_pid_is_rejected_before_sampling(self):
+        with mock.patch.object(BENCHMARK, "proc_identity") as read_identity:
+            with self.assertRaises(ValueError):
+                BENCHMARK.ProcSampler([self.owned(101), self.owned(101, "data-1", "data")])
+            read_identity.assert_not_called()
+
+    def test_invalid_owned_identity_is_rejected_before_sampling(self):
+        for field, value in (("pid", 0), ("pid", True), ("pgid", 0), ("starttime", -1)):
+            with self.subTest(field=field, value=value):
+                owned = self.owned(101)
+                setattr(owned, field, value)
+                with mock.patch.object(BENCHMARK, "proc_identity") as read_identity:
+                    with self.assertRaises(ValueError):
+                        BENCHMARK.ProcSampler([owned])
+                    read_identity.assert_not_called()
+
+    def test_live_sampler_thread_cannot_be_summarized(self):
+        owned = self.owned(101)
+        with self.sampling([owned]) as fixture:
+            sampler, _, _, _, thread = fixture
+            thread.is_alive.return_value = True
+            with self.assertRaises(RuntimeError):
+                sampler.finish()
+
+    def test_io_parser_requires_all_four_nonnegative_counters(self):
+        valid = "\n".join(f"{field}: {value}" for field, value in self.counters(100).items())
+        with mock.patch.object(Path, "read_text", return_value=valid + "\ncancelled_write_bytes: 3\n"):
+            self.assertEqual(BENCHMARK.proc_io_counters(101), self.counters(100))
+        invalid = (
+            "read_bytes: 1\nwrite_bytes: 2\nrchar: 3\n",
+            valid.replace("read_bytes: 100", "read_bytes: -1"),
+            valid.replace("read_bytes: 100", "read_bytes: invalid"),
+        )
+        for body in invalid:
+            with self.subTest(body=body), mock.patch.object(Path, "read_text", return_value=body):
+                with self.assertRaises(ValueError):
+                    BENCHMARK.proc_io_counters(101)
+
+    def test_process_resource_sidecar_preserves_full_rows_and_aggregate_values(self):
+        owned = [self.owned(101), self.owned(202, "data-1", "data")]
+        with self.sampling(owned) as fixture:
+            sampler, identities, counters, _, _ = fixture
+            identities[101] = self.identity(owned[0], ticks=32, rss=4096)
+            counters[101] = self.counters(150)
+            resources = sampler.finish()
+        original = json.loads(json.dumps(resources))
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "stage" / "process-resources.json"
+            with mock.patch.object(BENCHMARK.os, "fsync", wraps=BENCHMARK.os.fsync) as sync:
+                published = BENCHMARK.publish_process_resources(resources, path)
+            self.assertEqual(sync.call_count, 2)
+            body = path.read_bytes()
+        self.assertIsNot(published, resources)
+        self.assertEqual(resources, original)
+        self.assertNotIn("processes", published)
+        reference = published["processes_file"]
+        self.assertEqual(reference, {
+            "version": 1, "path": str(path.absolute()), "bytes": len(body),
+            "sha256": hashlib.sha256(body).hexdigest(), "rows": len(owned),
+        })
+        self.assertEqual(json.loads(body), {
+            "version": 1, "clock_ticks_per_second": BENCHMARK.CLK_TCK,
+            "processes": original["processes"],
+        })
+        self.assertEqual(
+            {key: value for key, value in published.items() if key != "processes_file"},
+            {key: value for key, value in original.items() if key != "processes"},
+        )
+
+    def test_compact_report_preserves_sidecar_reference_without_process_rows(self):
+        with self.sampling([self.owned(101)]) as fixture:
+            resources = fixture[0].finish()
+        with tempfile.TemporaryDirectory() as temporary:
+            published = BENCHMARK.publish_process_resources(
+                resources, Path(temporary) / "process-resources.json",
+            )
+        report = {key: None for key in (
+            "version", "success", "error", "started_utc", "finished_utc", "profile", "plan",
+            "object_limit", "matrix_reasons", "not_run", "unsupported", "checks", "environment",
+            "configuration", "discovery", "raft_readiness", "roles", "ports", "work_directory",
+            "commands", "actual_matrix", "observed_concurrency_cells", "writer_processes_started",
+            "usage_checkpoints", "server_processes", "cleanup",
+        )}
+        report["stages"] = [{"key": "sampled-stage", "resources": published}]
+        runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+        compact = runner.compact_report(report)
+        self.assertEqual(compact["stages"][0]["resources"], published)
+        self.assertEqual(
+            compact["stages"][0]["resources"]["processes_file"], published["processes_file"],
+        )
+        self.assertNotIn('"processes":', json.dumps(compact))
+
+    def assert_runner_stops_sampler_after_failure(self, range_mode, fail_at):
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stderr(io.StringIO()):
+            runner = SpecialStageReportTest.make_runner(self, temporary)
+            sampler = mock.Mock()
+            sampler.start.return_value = sampler
+            sampler.finish.return_value = {
+                "processes": [], "clock_ticks_per_second": BENCHMARK.CLK_TCK,
+            }
+            interface = mock.Mock()
+            interface_options = {"return_value": interface}
+            if fail_at == "interface_init":
+                interface_options = {"side_effect": RuntimeError("fixture failure")}
+            fake_process = SpecialStageReportTest.FakeRangeProcess
+            with contextlib.ExitStack() as patches:
+                patches.enter_context(mock.patch.object(BENCHMARK, "OwnedProcess", fake_process))
+                patches.enter_context(mock.patch.object(BENCHMARK, "wait_until"))
+                patches.enter_context(mock.patch.object(BENCHMARK, "ProcSampler", return_value=sampler))
+                patches.enter_context(mock.patch.object(BENCHMARK, "InterfaceSampler", **interface_options))
+                if fail_at == "writer_wait":
+                    patches.enter_context(mock.patch.object(
+                        fake_process, "wait", side_effect=RuntimeError("fixture failure"),
+                    ))
+                if range_mode:
+                    runner.run_workers = mock.Mock(return_value=BENCHMARK.Stage("prepare", {}))
+                    operation = runner.correctness_ranges
+                else:
+                    operation = lambda: runner.run_workers("fixture-stage", "lookup", 1, 1)
+                with self.assertRaisesRegex(RuntimeError, "fixture failure"):
+                    operation()
+            sampler.start.assert_called_once_with()
+            sampler.finish.assert_called_once_with()
+
+    def test_run_workers_stops_sampler_when_stage_raises(self):
+        for fail_at in ("interface_init", "writer_wait"):
+            with self.subTest(fail_at=fail_at):
+                self.assert_runner_stops_sampler_after_failure(False, fail_at)
+
+    def test_correctness_ranges_stops_sampler_when_stage_raises(self):
+        for fail_at in ("interface_init", "writer_wait"):
+            with self.subTest(fail_at=fail_at):
+                self.assert_runner_stops_sampler_after_failure(True, fail_at)
 
 
 if __name__ == "__main__":

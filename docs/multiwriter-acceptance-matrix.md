@@ -1,3 +1,5 @@
+2026-11-28 [分进程I/O诊断](multiwriter-process-io-20261128.md)新增128进程有界身份首末sidecar及独立验算。真实2k写/2k全读/32抽查零失败，Meta约94% sampled write_bytes；没有matched A/B，不授吞吐或物理资格。具体DB归因、历史20.6×写差距和原OPEN项继续保留。
+
 2026-11-28 [NoFreelistSync候选](raft-freelist-screen-20261128.md)NOT_ADOPTED：局部36项syscall及889项真实A/B一致性PASS、12k写/12k读零失败，但c1中位−0.0615%未达原5%而完整撤回；当前写性能差距和正式资格仍OPEN。
 
 2026-11-28 [begin+prepare实验](direct-begin-prepare-screen-20261128.md)NOT_ADOPTED：12k写/12k完整读回零失败与887项受限审计PASS只证明诊断一致性，c1中位4.9929637955%未达原5%且完整撤回；生产无新capability，正式性能和历史写差距仍OPEN。

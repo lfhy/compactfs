@@ -689,3 +689,16 @@ External rollout argv now get a filtered inherited environment plus one current 
 2026-11-28 `Authority.CaptureAuthoritySnapshotImage` 复用 live `ViewBarrier` 与 FSM apply serialization 生成 canonical CPFSAIM1；它只返回稳定 applied prefix，不提供 quorum/membership/fence 或写入确认，随后必须由 artifact sidecar 绑定离线 migration cut。见 [capture API](../docs/authority-snapshot-image-capture-20261128.md)。
 2026-11-28 MigrationRollout external commands repeat resolved executable validation immediately before exec; replacement by shell aliases fails closed without phase advance. This is local argv hardening only; descriptor pinning, operator fencing, cross-host and power-loss evidence remain open. See [executable identity](../docs/migration-rollout-executable-identity-20261128.md).
 2026-11-28 `PrepareFreshStaticSnapshot` 可在任何 staging 写入前校验 `PayloadSHA256`，把 CPFSAIM1 artifact bytes 绑定到 fresh input；这仍是 initializing term/index-1 primitive，不是 weighted WAL 转换、source quorum proof、operator fence 或多成员 serving 授权。见 [payload digest](../docs/hashicorp-fresh-snapshot-payload-digest-20261128.md)。
+
+
+## Benchmark process resource evidence
+
+The Python runner assigns process roles explicitly and samples only copied
+owned PID/PGID/starttime identities, checked before and after each I/O read.
+It keeps at most 128 rows, first/last CPU and I/O observations and peak RSS;
+missing/regressed counters remain explicit. Retained per-stage sidecars hold
+full rows while report/summary carry size/SHA/path references. The independent
+verifier reopens and validates those rows under the original per-stage
+JSON budget. This is tooling only: sampling does not define a distributed
+confirmation, physical-device traffic or complete worker lifetime. See
+[actual diagnostic](../docs/multiwriter-process-io-20261128.md).

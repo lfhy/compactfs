@@ -38,6 +38,8 @@ CLIENT_SOURCE = ROOT / "scripts" / "benchmark-multiwriter-client.go"
 CLK_TCK = os.sysconf("SC_CLK_TCK")
 PAGE_SIZE = os.sysconf("SC_PAGE_SIZE")
 MAX_OBJECTS = 1_000_000
+MAX_SAMPLED_PROCESSES = 128
+PROC_IO_FIELDS = ("read_bytes", "write_bytes", "rchar", "wchar")
 DEFAULT_DATA_PAYLOAD_BYTES = 65_536
 DEFAULT_APPEND_PAYLOAD_BYTES = 4_096
 MAX_DATA_PAYLOAD_BYTES = 8 << 20
@@ -324,6 +326,19 @@ def proc_cmdline(pid):
     return body.replace(b"\0", b" ").decode(errors="replace")
 
 
+def proc_io_counters(pid):
+    values = {}
+    for line in Path(f"/proc/{pid}/io").read_text().splitlines():
+        key, value = line.split(":", 1)
+        if key in PROC_IO_FIELDS:
+            if key in values:
+                raise ValueError("duplicate process I/O counter")
+            values[key] = int(value)
+    if set(values) != set(PROC_IO_FIELDS) or any(value < 0 for value in values.values()):
+        raise ValueError("missing or negative process I/O counter")
+    return values
+
+
 def process_group_members(pgid):
     members = []
     for entry in Path("/proc").iterdir():
@@ -403,8 +418,9 @@ class InterfaceSampler:
 
 
 class OwnedProcess:
-    def __init__(self, name, argv, root, env, record_command=None):
+    def __init__(self, name, argv, root, env, record_command=None, role="other"):
         self.name = name
+        self.role = role
         self.root = Path(root)
         self.log_path = self.root / f"{name}.log"
         self.log = open(self.log_path, "ab", buffering=0)
@@ -466,15 +482,38 @@ class OwnedProcess:
 
 
 class ProcSampler:
-    """Samples only explicit PIDs; RSS is the sum of per-process peaks."""
+    """Bounded first/last observations, bound to runner-owned process identities.
+
+    This is neither a full process-lifetime counter nor an exact workload
+    window: a worker reaped before the final sample can lose its tail. RSS is
+    the sum of per-process peaks, not a simultaneous aggregate peak.
+    """
     def __init__(self, processes):
         self.processes = list(processes)
+        if len(self.processes) > MAX_SAMPLED_PROCESSES:
+            raise ValueError("process sampling budget exceeded")
         self.pids = [p.pid for p in self.processes]
-        self.baseline = {}
-        self.last = {}
-        self.io_baseline = {}
-        self.io_last = {}
-        self.peak = Counter()
+        if len(set(self.pids)) != len(self.pids):
+            raise ValueError("duplicate sampled PID")
+        self.rows = {}
+        self.quarantined = set()
+        for process in self.processes:
+            if any(type(value) is not int or value <= 0
+                   for value in (process.pid, process.pgid, process.starttime)):
+                raise ValueError("invalid owned process identity")
+            self.rows[process.pid] = {
+                "name": str(process.name), "role": str(process.role),
+                "pid": process.pid, "pgid": process.pgid,
+                "starttime_ticks": process.starttime,
+                "status": "unavailable", "samples": 0, "errors": {},
+                "cpu": {"status": "unavailable", "samples": 0,
+                        "first_ticks": None, "last_ticks": None,
+                        "first_observation": None, "last_observation": None,
+                        "delta_ticks": None, "seconds": None},
+                "rss_peak_bytes": 0,
+                "io": {"status": "unavailable", "samples": 0,
+                       "first": None, "last": None, "delta": None},
+            }
         self.stop_event = threading.Event()
         self.thread = threading.Thread(target=self._run, daemon=True)
         now = time.monotonic()
@@ -482,30 +521,85 @@ class ProcSampler:
             self._sample(pid, now)
 
     def _sample(self, pid, now):
+        if pid in self.quarantined:
+            return
+        row = self.rows[pid]
+
+        def error(reason):
+            row["errors"][reason] = row["errors"].get(reason, 0) + 1
+            row["status"] = "partial"
+
+        def matches(item):
+            if (item["starttime"] == row["starttime_ticks"]
+                    and item["pgrp"] == row["pgid"] and item["pid"] == pid):
+                return True
+            error("identity_changed")
+            self.quarantined.add(pid)
+            return False
+
+        stat_from = time.monotonic_ns()
         try:
             item = proc_identity(pid)
-        except (FileNotFoundError, ProcessLookupError):
+        except (OSError, ValueError, IndexError):
+            error("stat_unavailable")
             return
-        ticks = item["utime"] + item["stime"]
-        self.baseline.setdefault(pid, (now, ticks))
-        self.last[pid] = (now, ticks)
+        if not matches(item):
+            return
+        stat_to = time.monotonic_ns()
+        observed_from = time.monotonic_ns()
+        current_io = None
         try:
-            io_values = {}
-            for line in Path(f"/proc/{pid}/io").read_text().splitlines():
-                key, value = line.split(":", 1)
-                io_values[key] = int(value)
-            current_io = (
-                io_values.get("read_bytes", 0),
-                io_values.get("write_bytes", 0),
-                io_values.get("rchar", 0),
-                io_values.get("wchar", 0),
-            )
-            self.io_baseline.setdefault(pid, current_io)
-            self.io_last[pid] = current_io
-        except (FileNotFoundError, ProcessLookupError, OSError, ValueError):
-            pass
-        if item["rss_bytes"] > self.peak[pid]:
-            self.peak[pid] = item["rss_bytes"]
+            current_io = proc_io_counters(pid)
+        except (OSError, ValueError):
+            error("io_unavailable")
+        observed_to = time.monotonic_ns()
+        try:
+            after = proc_identity(pid)
+        except (OSError, ValueError, IndexError):
+            error("stat_after_io_unavailable")
+            return
+        if not matches(after):
+            return
+        # Publish only after both identity checks; no counter from a reused
+        # PID can be attached to an earlier process's baseline.
+        row["samples"] += 1
+        if not row["errors"]:
+            row["status"] = "observed"
+        cpu = row["cpu"]
+        ticks = item["utime"] + item["stime"]
+        cpu["samples"] += 1
+        if cpu["first_ticks"] is None:
+            cpu["first_ticks"] = ticks
+            cpu["first_observation"] = {"observed_from_ns": stat_from, "observed_to_ns": stat_to}
+        elif ticks < cpu["last_ticks"]:
+            cpu["status"] = "counter_regression"
+            error("cpu_counter_regression")
+        cpu["last_ticks"] = ticks
+        cpu["last_observation"] = {"observed_from_ns": stat_from, "observed_to_ns": stat_to}
+        if cpu["status"] != "counter_regression":
+            cpu["status"] = "single_sample" if cpu["samples"] == 1 else "observed"
+            cpu["delta_ticks"] = ticks - cpu["first_ticks"]
+            cpu["seconds"] = cpu["delta_ticks"] / CLK_TCK
+        else:
+            cpu["delta_ticks"] = cpu["seconds"] = None
+        row["rss_peak_bytes"] = max(row["rss_peak_bytes"], item["rss_bytes"])
+        if current_io is not None:
+            io = row["io"]
+            snapshot = {"observed_from_ns": observed_from, "observed_to_ns": observed_to,
+                        "counters": current_io}
+            io["samples"] += 1
+            if io["first"] is None:
+                io["first"] = snapshot
+            elif any(current_io[key] < io["last"]["counters"][key] for key in PROC_IO_FIELDS):
+                io["status"] = "counter_regression"
+                error("io_counter_regression")
+            io["last"] = snapshot
+            if io["status"] != "counter_regression":
+                io["status"] = "single_sample" if io["samples"] == 1 else "observed"
+                io["delta"] = {key: current_io[key] - io["first"]["counters"][key]
+                               for key in PROC_IO_FIELDS}
+            else:
+                io["delta"] = None
 
     def _run(self):
         while not self.stop_event.wait(0.2):
@@ -520,24 +614,33 @@ class ProcSampler:
     def finish(self):
         self.stop_event.set()
         self.thread.join(timeout=2)
+        if self.thread.is_alive():
+            raise RuntimeError("process sampler did not stop; refusing concurrent summary")
         now = time.monotonic()
         for pid in self.pids:
             self._sample(pid, now)
-        cpu = sum((last - self.baseline.get(pid, (now, last))[1]) for pid, (_, last) in self.last.items()) / CLK_TCK
-        io_delta = [0, 0, 0, 0]
-        for pid, current in self.io_last.items():
-            baseline = self.io_baseline.get(pid, current)
-            for index in range(4):
-                io_delta[index] += max(0, current[index] - baseline[index])
+        rows = list(self.rows.values())
+        observed_io = [row["io"]["delta"] for row in rows if row["io"]["delta"] is not None]
         return {
-            "cpu_seconds": cpu,
-            "rss_peak_sum_bytes": sum(self.peak.values()),
-            "sampled_processes": len(self.last),
+            "cpu_seconds": sum(row["cpu"]["delta_ticks"] or 0 for row in rows) / CLK_TCK,
+            "rss_peak_sum_bytes": sum(row["rss_peak_bytes"] for row in rows),
+            "sampled_processes": sum(row["samples"] > 0 for row in rows),
             "sample_interval_ms": 200,
-            "read_bytes": io_delta[0],
-            "write_bytes": io_delta[1],
-            "rchar": io_delta[2],
-            "wchar": io_delta[3],
+            **{key: sum(delta[key] for delta in observed_io) for key in PROC_IO_FIELDS},
+            "processes_version": 1,
+            "clock_ticks_per_second": CLK_TCK,
+            "processes": rows,
+            "io_observed_processes": len(observed_io),
+            "io_unavailable_processes": sum(row["io"]["samples"] == 0 for row in rows),
+            "io_regressed_processes": sum(row["io"]["status"] == "counter_regression" for row in rows),
+            "cpu_regressed_processes": sum(row["cpu"]["status"] == "counter_regression" for row in rows),
+            "io_coverage": "sampled_observations_only",
+            "processes_scope": (
+                "Explicit owned identities only; per-process first/last observations, not exact stage or "
+                "lifetime bounds. Reaped workers may lose their tail. Missing/regressed counters are "
+                "excluded from numeric totals; see rows. RSS sums individual peaks. Linux /proc io "
+                "counters are not physical-device traffic; rchar/wchar include non-storage I/O."
+            ),
         }
 
 
@@ -547,6 +650,26 @@ def sha256_file(path):
         for block in iter(lambda: handle.read(1 << 20), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def publish_process_resources(resources, path):
+    """Keep fixed-size stage references instead of duplicating all PID rows.
+
+    The runner retains its owned work/results directories after stopping the
+    cluster. Report consumers can hash and reopen this sidecar independently.
+    """
+    result = dict(resources)
+    processes = result.pop("processes")
+    body = (json.dumps({"version": 1,
+                       "clock_ticks_per_second": result["clock_ticks_per_second"],
+                       "processes": processes}, sort_keys=True, indent=2) + "\n").encode()
+    path = Path(path).absolute()
+    write_bytes_atomic(path, body)
+    result["processes_file"] = {
+        "version": 1, "path": str(path), "bytes": len(body),
+        "sha256": hashlib.sha256(body).hexdigest(), "rows": len(processes),
+    }
+    return result
 
 
 def write_bytes_atomic(path, data):
@@ -845,13 +968,14 @@ class Benchmark:
         redacted = ["<mesh-key>" if str(value) == self.mesh_key else str(value) for value in argv]
         return redacted
 
-    def start(self, name, argv, cwd=None, env=None):
+    def start(self, name, argv, cwd=None, env=None, role="other"):
         process = OwnedProcess(
             name,
             self.command(argv),
             self.work,
             env or self.env,
             record_command=self.recorded(self.command(argv)),
+            role=role,
         )
         self.owned.append(process)
         self.startup_processes.append(process)
@@ -986,6 +1110,7 @@ class Benchmark:
             "gateway",
             ["-gw", self.gateway, "gw", "-c", self.empty, "--host", "127.0.0.1", "--port", gw_port,
              "--advertise", self.gateway, "--region", "benchmark", "--mesh-key", self.mesh_key],
+            role="gateway",
         )
         wait_until("gateway health", lambda: http_ok(self.gateway + "/healthz"), (gateway,), 30)
         members = ",".join(
@@ -1007,6 +1132,7 @@ class Benchmark:
             ["-gw", self.gateway, "auth", "-c", self.empty, "--cluster-config", self.credentials / "auth.json",
              "--host", "127.0.0.1", "--port", self.auth_port, "--advertise", f"http://127.0.0.1:{self.auth_port}",
              "--state", self.work / "auth" / "state.db", "--mesh-key", self.mesh_key],
+            role="auth",
         )
         wait_until("auth health", lambda: http_ok(f"http://127.0.0.1:{self.auth_port}/healthz"), (auth,), 60)
         self.meta_ports = [self.port() for _ in range(3)]
@@ -1033,7 +1159,7 @@ class Benchmark:
                 port = self.port()
                 self.meta_pprof_ports.append(port)
                 argv.extend(["--pprof-listen", f"127.0.0.1:{port}"])
-            process = self.start(f"meta-{i+1}", argv)
+            process = self.start(f"meta-{i+1}", argv, role="meta")
             self.metas.append(process)
         self.data_ports = [self.port() for _ in range(3)]
         self.data_pprof_ports = []
@@ -1053,7 +1179,7 @@ class Benchmark:
                 port = self.port()
                 self.data_pprof_ports.append(port)
                 argv.extend(["--pprof-listen", f"127.0.0.1:{port}"])
-            process = self.start(f"data-{i+1}", argv)
+            process = self.start(f"data-{i+1}", argv, role="data")
             self.datas.append(process)
         if self.args.pprof:
             eprint(
@@ -1307,7 +1433,8 @@ class Benchmark:
                 argv += ["-inode-list", str(stage_dir / f"worker-{worker}.inodes.bin")]
             writer_argv.append(self.recorded(argv))
             process = OwnedProcess(
-                f"{key}-writer-{worker}", argv, stage_dir, self.env, record_command=self.recorded(argv)
+                f"{key}-writer-{worker}", argv, stage_dir, self.env,
+                record_command=self.recorded(argv), role="writer",
             )
             self.owned.append(process)
             self.writer_process_count += 1
@@ -1323,26 +1450,29 @@ class Benchmark:
                 process.terminate()
             raise
         sampler = ProcSampler([process for process in self.owned if process.poll() is None]).start()
-        interface_sampler = InterfaceSampler(self.args.network_interface)
-        started = time.monotonic()
-        (barrier / "start").write_text("")
-        stage_started_utc = utc_now_nanoseconds()
-        if self.args.pprof:
-            eprint(stage_start_event_line(key, action, stage_started_utc))
-        deadline = started + self.args_stage_timeout
-        for process, _ in runs:
-            remaining = min(max(1.0, deadline - time.monotonic()), self.remaining_budget())
-            if remaining <= 0:
-                for owned, _ in runs:
-                    owned.terminate()
-                raise RuntimeError(f"{key}: total wall-time budget exhausted during stage")
-            try:
-                process.process.wait(timeout=remaining)
-            except subprocess.TimeoutExpired:
-                process.terminate()
-                raise RuntimeError(f"{key}: writer timeout")
-        wall = time.monotonic() - started
-        resources = sampler.finish()
+        try:
+            interface_sampler = InterfaceSampler(self.args.network_interface)
+            started = time.monotonic()
+            (barrier / "start").write_text("")
+            stage_started_utc = utc_now_nanoseconds()
+            if self.args.pprof:
+                eprint(stage_start_event_line(key, action, stage_started_utc))
+            deadline = started + self.args_stage_timeout
+            for process, _ in runs:
+                remaining = min(max(1.0, deadline - time.monotonic()), self.remaining_budget())
+                if remaining <= 0:
+                    for owned, _ in runs:
+                        owned.terminate()
+                    raise RuntimeError(f"{key}: total wall-time budget exhausted during stage")
+                try:
+                    process.process.wait(timeout=remaining)
+                except subprocess.TimeoutExpired:
+                    process.terminate()
+                    raise RuntimeError(f"{key}: writer timeout")
+            wall = time.monotonic() - started
+        finally:
+            resources = sampler.finish()
+        resources = publish_process_resources(resources, stage_dir / "process-resources.json")
         resources["network_interface"] = interface_sampler.finish()
         results = []
         errors = []
@@ -1749,7 +1879,7 @@ class Benchmark:
                 "-timeout", f"{self.args_stage_timeout}s",
             ]
             argv_record.append(self.recorded(argv))
-            process = OwnedProcess(f"correctness-range-{worker}", argv, self.work, self.env)
+            process = OwnedProcess(f"correctness-range-{worker}", argv, self.work, self.env, role="writer")
             self.owned.append(process)
             self.writer_process_count += 1
             procs.append(process)
@@ -1759,31 +1889,36 @@ class Benchmark:
             procs, 60,
         )
         sampler = ProcSampler(procs).start()
-        interface_sampler = InterfaceSampler(self.args.network_interface)
-        (barrier / "start").write_text("")
-        range_results = []
-        go_num_gc = go_pause_ns = writer_cpu_ns = 0
-        for process, result_path in zip(procs, result_paths):
-            process.process.wait(timeout=max(1, min(self.args_stage_timeout, self.remaining_budget())))
-            process.log.close()
-            if process.poll() != 0 or not result_path.exists():
-                raise RuntimeError(f"correctness range writer failed: {process.name} rc={process.poll()}")
-            item = json.loads(result_path.read_text())
-            if item.get("error") or int(item.get("failures", 0)) != 0 or int(item.get("bytes", 0)) != 16 << 20:
-                raise RuntimeError(f"correctness range writer mismatch: {item}")
-            range_results.append(item)
-            go_num_gc += int(item.get("go_num_gc", 0))
-            go_pause_ns += int(item.get("go_gc_pause_ns", 0))
-            writer_cpu_ns += int(item.get("cpu_user_ns", 0)) + int(item.get("cpu_system_ns", 0))
-            measurement_seconds_max = max(measurement_seconds_max, float(item.get("measurement_seconds", 0)))
-            timed_bytes += int(item.get("timed_bytes", 0))
-            if int(item.get("measure_start_unix_ns", 0)) > 0:
-                measure_start_ns.append(int(item["measure_start_unix_ns"]))
-            if int(item.get("measure_finish_unix_ns", 0)) > 0:
-                measure_finish_ns.append(int(item["measure_finish_unix_ns"]))
-            for bucket in item.get("latency_buckets") or []:
-                histogram[str(int(bucket.get("upper_us", 0)))] += int(bucket.get("count", 0))
-        resources = sampler.finish()
+        try:
+            interface_sampler = InterfaceSampler(self.args.network_interface)
+            (barrier / "start").write_text("")
+            range_results = []
+            go_num_gc = go_pause_ns = writer_cpu_ns = 0
+            for process, result_path in zip(procs, result_paths):
+                process.process.wait(timeout=max(1, min(self.args_stage_timeout, self.remaining_budget())))
+                process.log.close()
+                if process.poll() != 0 or not result_path.exists():
+                    raise RuntimeError(f"correctness range writer failed: {process.name} rc={process.poll()}")
+                item = json.loads(result_path.read_text())
+                if item.get("error") or int(item.get("failures", 0)) != 0 or int(item.get("bytes", 0)) != 16 << 20:
+                    raise RuntimeError(f"correctness range writer mismatch: {item}")
+                range_results.append(item)
+                go_num_gc += int(item.get("go_num_gc", 0))
+                go_pause_ns += int(item.get("go_gc_pause_ns", 0))
+                writer_cpu_ns += int(item.get("cpu_user_ns", 0)) + int(item.get("cpu_system_ns", 0))
+                measurement_seconds_max = max(measurement_seconds_max, float(item.get("measurement_seconds", 0)))
+                timed_bytes += int(item.get("timed_bytes", 0))
+                if int(item.get("measure_start_unix_ns", 0)) > 0:
+                    measure_start_ns.append(int(item["measure_start_unix_ns"]))
+                if int(item.get("measure_finish_unix_ns", 0)) > 0:
+                    measure_finish_ns.append(int(item["measure_finish_unix_ns"]))
+                for bucket in item.get("latency_buckets") or []:
+                    histogram[str(int(bucket.get("upper_us", 0)))] += int(bucket.get("count", 0))
+        finally:
+            resources = sampler.finish()
+        resources = publish_process_resources(
+            resources, self.work / "results" / "correctness-disjoint-ranges" / "process-resources.json"
+        )
         resources["network_interface"] = interface_sampler.finish()
         writers_finished = time.monotonic()
         verify = self.work / "correctness-verify.json"
@@ -1913,7 +2048,8 @@ class Benchmark:
         return stage
 
     def run_child_direct(self, argv, result_path, barrier=None):
-        process = OwnedProcess("direct-" + Path(result_path).stem, [str(self.client)] + argv, self.work, self.env)
+        process = OwnedProcess("direct-" + Path(result_path).stem, [str(self.client)] + argv,
+                               self.work, self.env, role="writer")
         self.owned.append(process)
         try:
             process.process.wait(timeout=max(1, min(self.args_stage_timeout, self.remaining_budget())))
@@ -2780,6 +2916,7 @@ class Benchmark:
             "server_processes": [
                 {
                     "name": process.name,
+                    "role": process.role,
                     "pid": process.pid,
                     "pgid": process.pgid,
                     "starttime": process.starttime,

@@ -1,3 +1,5 @@
+2026-11-28 有界分角色进程采样已实现：PID/PGID/starttime双检、missing/regression显式、首末sidecar及独立验算，原aggregate保持。disk4真实1000×4KiB×c1/c8+2000全读+32抽查零失败；本轮Meta占sampled write_bytes 94.264%/93.850%，并非物理流量或具体DB归因。55/46/65/129项脚本tests（129另以无int限制复跑）、独立514/514实际审计、Go full/vet/build通过；无Go改动或提速结论。首轮SDK构建180s timeout和UID65534路径环境FAIL原件保留。见 docs/multiwriter-process-io-20261128.md。
+
 2026-11-28 weighted Raft NoFreelistSync候选已完整撤回/保留disk4（types.go+新compat测试）。2新行为测试/full/race/vet/build、36项syscall与889项受限A/B审计PASS，但三对c1中位−0.0614852703%/c8+0.6253093434%未达原5%。单voter少4,096,000B/1000proposals且2000fdatasync+1fsync只属局部成本。12k写/12k全读/192抽查零失败，原FAIL与证据限制保留。见 docs/raft-freelist-screen-20261128.md。
 
 2026-11-28 begin+prepare同RPC候选全门禁/14新回归/887项受限审计PASS，但三对c1中位+4.9929637955%未达原5%，c8−0.2525363755%，NOT_ADOPTED且12Go完整撤回/保留disk4。12000写+12000全读+192抽查零失败；原FAIL和baseline无VCS stamp限制均记录。生产仍c44读批签+原两个写RPC。见 docs/direct-begin-prepare-screen-20261128.md。

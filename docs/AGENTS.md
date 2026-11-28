@@ -1,3 +1,5 @@
+2026-11-28 [分进程I/O诊断](multiwriter-process-io-20261128.md)区分 sampled /proc、真实物理流量和具体DB归因；本轮Meta占94%左右只定位进程角色，无A/B提速结论。保留首轮SDK构建超时与UID65534路径环境FAIL、独立sidecar核验和所有未完成项。
+
 2026-11-28 [weighted freelist筛选](raft-freelist-screen-20261128.md)记录局部少写15.99%且2000fdatasync+1fsync保持，但真实三对c1中位−0.0615%未达门槛而完整撤回；36/889项审计PASS不授吞吐或掉电资格。
 
 2026-11-28 [begin+prepare筛选](direct-begin-prepare-screen-20261128.md)记录14新回归、全门禁和887项受限审计PASS，但c1中位4.9929637955%未达5%而NOT_ADOPTED；所有候选源码/测试及原FAIL留disk4，不能四舍五入授采纳。

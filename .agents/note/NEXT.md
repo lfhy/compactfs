@@ -1,3 +1,5 @@
+2026-11-28 下一独立步按本轮role证据追Meta具体DB/FD：真实进程strict窗口successful pwrite/Sync计数，保留全部确认边界，再选能被负控与真实A/B验证的优化。仅本轮Meta sampled write_bytes约94%，不能把历史聚合补归因、把CPU份额当wall等待或重开已撤回候选凑PASS。
+
 2026-11-28 下一独立步补benchmark ProcSampler的有界分进程角色/PID/starttime I/O起止证据，保留原聚合算法与历史raw，实跑一次同边界真实写后按主要角色追踪具体DB的pwrite/Sync。旧样本无PID明细，不能补造归因；先别再套freelist或猜32MiB预分配/全map。
 
 2026-11-28 下一独立步选 weighted Raft bbolt NoFreelistSync 的写放大诊断：保留NoSync=false/NoGrowSync=false、事务与quorum；先补旧默认→新→旧默认重开、碎片复用与SIGKILL边界，必须实测Sync与真实A/B。不得把源码不对称/2.3GB聚合I/O直接归因或称提速。

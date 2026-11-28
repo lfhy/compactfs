@@ -6,6 +6,8 @@ does not import the benchmark runner.  It checks the report/summary/manifest
 chain and reconstructs selected stage metrics from retained worker JSON.  Raw
 workers are not bound by the producer's artifact manifest; therefore even a
 clean run of these checks is INCOMPLETE, not a performance qualification.
+Optional process-resource sidecars are bound to report SHA-256 references;
+their arithmetic is checked without asserting independent /proc provenance.
 
 All inputs must be explicitly supplied and must be non-secret evidence chosen
 by the operator. Paths are opened component by component without following
@@ -42,6 +44,8 @@ MAX_WORKER_BUCKETS = 4096
 MAX_STAGE_BUCKETS = MAX_WORKERS * MAX_WORKER_BUCKETS
 MAX_SIDECAR_BYTES = 8 * MAX_RECORDS
 MAX_STAGE_DIRECTORY_ENTRIES = 512
+MAX_RESOURCE_PROCESSES = 128
+PROCESS_IO_FIELDS = ("read_bytes", "write_bytes", "rchar", "wchar")
 # `not_run` describes matrix cells, not per-file records. Bound both its
 # input size and its expanded action/scale pairs, including duplicates.
 MAX_NOT_RUN_ROWS = MAX_STAGES
@@ -418,6 +422,118 @@ def validate_stage_measurements(stage):
                     nonnegative_number(network[field])
 
 
+def validate_process_resources(resources, payload):
+    """Check sampled counter arithmetic, never actual /proc or lifetime coverage."""
+    def require(condition):
+        if not condition:
+            raise Refused("inconsistent process resource observations")
+
+    def count(value):
+        return integer(value, MAX_JSON_INTEGER)
+
+    def observation(value):
+        require(isinstance(value, dict))
+        start = count(value.get("observed_from_ns"))
+        finish = count(value.get("observed_to_ns"))
+        require(start <= finish)
+        return start, finish
+
+    def bounds(first, last, samples):
+        first_bounds, last_bounds = observation(first), observation(last)
+        require(first_bounds[0] <= last_bounds[0] and first_bounds[1] <= last_bounds[1])
+        require(samples == 1 or first_bounds[1] <= last_bounds[0])
+        require(samples != 1 or same_json_value(first, last))
+
+    def counters(value):
+        require(isinstance(value, dict) and set(value) == set(PROCESS_IO_FIELDS))
+        return {key: count(value[key]) for key in PROCESS_IO_FIELDS}
+
+    require(type(payload.get("version")) is int and payload["version"] == 1)
+    require(type(resources.get("processes_version")) is int and resources["processes_version"] == 1)
+    clock = count(payload.get("clock_ticks_per_second"))
+    require(clock > 0 and type(resources.get("clock_ticks_per_second")) is int
+            and resources["clock_ticks_per_second"] == clock)
+    rows = payload.get("processes")
+    require(isinstance(rows, list) and len(rows) <= MAX_RESOURCE_PROCESSES)
+    identities = set()
+    totals = Counter()
+    error_names = {"stat_unavailable", "io_unavailable", "stat_after_io_unavailable",
+                   "identity_changed", "cpu_counter_regression", "io_counter_regression"}
+    for row in rows:
+        require(isinstance(row, dict))
+        for key in ("name", "role"):
+            require(isinstance(row.get(key), str) and 0 < len(row[key]) <= 256)
+        identity = tuple(count(row.get(key)) for key in ("pid", "pgid", "starttime_ticks"))
+        require(all(identity) and identity[0] not in identities)
+        identities.add(identity[0])
+        samples = count(row.get("samples"))
+        errors = row.get("errors")
+        require(isinstance(errors, dict) and set(errors) <= error_names)
+        require(all(count(value) > 0 for value in errors.values()))
+        require(row.get("status") == ("partial" if errors else
+                                      "observed" if samples else "unavailable"))
+        rss = count(row.get("rss_peak_bytes"))
+        require(samples > 0 or rss == 0)
+        totals["rss_peak_sum_bytes"] += rss
+        totals["sampled_processes"] += samples > 0
+        cpu = row.get("cpu")
+        require(isinstance(cpu, dict) and count(cpu.get("samples")) == samples)
+        if not samples:
+            require(cpu.get("status") == "unavailable" and all(cpu.get(key) is None for key in
+                    ("first_ticks", "last_ticks", "first_observation", "last_observation",
+                     "delta_ticks", "seconds")))
+            require("cpu_counter_regression" not in errors)
+        else:
+            first, last = count(cpu.get("first_ticks")), count(cpu.get("last_ticks"))
+            bounds(cpu.get("first_observation"), cpu.get("last_observation"), samples)
+            require(samples != 1 or first == last)
+            if cpu.get("status") == "counter_regression":
+                require(samples > 1 and "cpu_counter_regression" in errors
+                        and cpu.get("delta_ticks") is None and cpu.get("seconds") is None)
+                require(samples != 2 or last < first)
+                totals["cpu_regressed_processes"] += 1
+            else:
+                require(cpu.get("status") == ("single_sample" if samples == 1 else "observed"))
+                require("cpu_counter_regression" not in errors and last >= first
+                        and count(cpu.get("delta_ticks")) == last - first)
+                require(math.isclose(nonnegative_number(cpu.get("seconds")), (last - first) / clock,
+                                     rel_tol=1e-12, abs_tol=1e-12))
+                totals["cpu_ticks"] += last - first
+        io = row.get("io")
+        require(isinstance(io, dict))
+        io_samples = count(io.get("samples"))
+        require(io_samples <= samples)
+        if not io_samples:
+            require(io.get("status") == "unavailable" and all(io.get(key) is None
+                    for key in ("first", "last", "delta")))
+            require("io_counter_regression" not in errors)
+            totals["io_unavailable_processes"] += 1
+        else:
+            bounds(io.get("first"), io.get("last"), io_samples)
+            first, last = counters(io["first"].get("counters")), counters(io["last"].get("counters"))
+            require(io["first"]["observed_from_ns"] >= cpu["first_observation"]["observed_to_ns"])
+            if io.get("status") == "counter_regression":
+                require(io_samples > 1 and "io_counter_regression" in errors and io.get("delta") is None)
+                require(io_samples != 2 or any(last[key] < first[key] for key in PROCESS_IO_FIELDS))
+                totals["io_regressed_processes"] += 1
+            else:
+                require(io.get("status") == ("single_sample" if io_samples == 1 else "observed"))
+                require("io_counter_regression" not in errors)
+                delta = counters(io.get("delta"))
+                require(all(last[key] >= first[key] and delta[key] == last[key] - first[key]
+                            for key in PROCESS_IO_FIELDS))
+                totals.update(delta)
+                totals["io_observed_processes"] += 1
+    for key in (*PROCESS_IO_FIELDS, "rss_peak_sum_bytes", "sampled_processes", "io_observed_processes",
+                "io_unavailable_processes", "io_regressed_processes", "cpu_regressed_processes"):
+        require(count(resources.get(key)) == totals[key])
+    require(math.isclose(nonnegative_number(resources.get("cpu_seconds")), totals["cpu_ticks"] / clock,
+                         rel_tol=1e-12, abs_tol=1e-12))
+    require(type(resources.get("sample_interval_ms")) is int and resources["sample_interval_ms"] == 200)
+    require(resources.get("io_coverage") == "sampled_observations_only")
+    require(isinstance(resources.get("processes_scope"), str) and bool(resources["processes_scope"]))
+
+
 def digest(body):
     return hashlib.sha256(body).hexdigest()
 
@@ -709,6 +825,38 @@ class Verifier:
         budget["json_bytes"] += len(body)
         return parse_json(body, budget)
 
+    def verify_process_resources(self, stage, budget):
+        resources = stage.get("resources")
+        if not isinstance(resources, dict) or "processes_file" not in resources:
+            self.degrade("some stages lack bound per-process resource evidence")
+            return
+        reference = resources["processes_file"]
+        if (not isinstance(reference, dict) or type(reference.get("version")) is not int
+                or reference["version"] != 1 or "processes" in resources):
+            raise Refused("invalid process resource sidecar reference")
+        expected = f"{self.paths['work']}/results/{stage['key']}/process-resources.json"
+        if reference.get("path") != expected:
+            raise Refused("process resource sidecar path binding")
+        size = integer(reference.get("bytes"), MAX_WORKER_JSON_BYTES)
+        rows = integer(reference.get("rows"), MAX_RESOURCE_PROCESSES)
+        sha = reference.get("sha256")
+        if size == 0 or not isinstance(sha, str) or SHA_RE.fullmatch(sha) is None:
+            raise Refused("invalid process resource sidecar reference")
+        remaining = MAX_STAGE_WORKER_JSON_BYTES - budget["json_bytes"]
+        if remaining <= 0:
+            raise Refused("stage worker JSON byte limit exceeded")
+        body = read_regular(expected, min(MAX_WORKER_JSON_BYTES, remaining))
+        budget["json_bytes"] += len(body)
+        if len(body) != size or digest(body) != sha:
+            raise Refused("process resource sidecar bytes or SHA-256")
+        payload = parse_json(body, budget)
+        validate_process_resources(resources, payload)
+        if len(payload["processes"]) != rows:
+            raise Refused("process resource sidecar row count")
+        self.counts["process_resource_sidecars_read"] += 1
+        self.counts["process_resource_rows_checked"] += rows
+        self.degrade("process resources are sampled observations, not independently measured process lifetimes")
+
     def read_worker(self, path, worker, workers, action, stage, budget):
         result = self.read_stage_json(path, budget)
         self.counts["worker_json_read"] += 1
@@ -798,6 +946,7 @@ class Verifier:
         if workers < 1:
             raise Refused("zero workers")
         budget = {"json_bytes": 0, "buckets": 0, "samples": 0}
+        self.verify_process_resources(stage, budget)
         if special:
             self.require(workers == 2, "range concurrency", key)
             results = [self.read_worker(f"{self.paths['work']}/correctness-range-{i}.json", i, workers,
@@ -1107,6 +1256,7 @@ class Verifier:
 
     def verify_snapshot(self, stage):
         validate_stage_measurements(stage)
+        self.verify_process_resources(stage, {"json_bytes": 0})
         key = stage["key"]
         snapshot = stage.get("snapshot")
         if not isinstance(snapshot, dict):

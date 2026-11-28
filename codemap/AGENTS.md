@@ -1,3 +1,5 @@
+2026-11-28 基准地图记录角色与owned identity绑定、sidecar SHA链和128进程/首末样本预算；它是开发工具证据接口，非产品分布式API、卷格式或新的持久保证。见[诊断](../docs/multiwriter-process-io-20261128.md)。
+
 2026-11-28 weighted freelist实验已撤回，地图继续原bbolt opts；局部Sync保留/少写页与真实写无提速分开，下一步分进程I/O证据不能猜聚合归因。见[记录](../docs/raft-freelist-screen-20261128.md)。
 
 2026-11-28 begin+prepare候选未采纳，地图维持生产两RPC，无新接口/格式；正确性/审计PASS与性能门槛分开。见[记录](../docs/direct-begin-prepare-screen-20261128.md)。

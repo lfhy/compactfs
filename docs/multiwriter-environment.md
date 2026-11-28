@@ -1,3 +1,5 @@
+2026-11-28 [进程I/O诊断](multiwriter-process-io-20261128.md)：disk4同宿主loopback 3等权weighted Meta(priority100/80/60)+3RF3 Data+独立Auth/Gateway，Go1.26.0/CGO0/GOWORKoff/GOMAX2/GOGC200，2×1000×4KiB写+全读。dirty工具patch与ELF/1397Go-module输入独立冻结；原构建超时保留。verifier UID65534测试仅在private mount namespace绑定disk4临时目录到/tmp，无父权限/全局挂载变更。无/data1写、跨机或掉电增量。
+
 2026-11-28 当前 `b9e5a74` weighted/HashiCorp netns/veth 门禁在 disk4 重新实测：weighted normal/race 22.874/36.336s，HashiCorp Authority normal/race 1.306/2.300s；同宿主 Linux 证据见 [当前门禁](meta-auth-hashicorp-netns-current-b9e5a74.md)，target-state lifecycle 见 [当前 rehearsal](authority-hashicorp-target-rehearsal-current-b9e5a74.md)。跨物理机、掉电、默认 engine 和 native/WAL rollout 仍未闭合。
 
 2026-11-27 Acquire候选筛选仍为disk4同宿主3Meta等权priority100/80/60+1Auth+3RF3Data/Gateway、3pairs×400×c1/c8、256B raw逐Sync、GOMAX2/GOGC200；用户负载/缓存保留，无/data1写入。候选未采纳，不增跨机/掉电资格。 见[未采纳筛选](writerlease-acquire-cohort-screen-20261127.md)。

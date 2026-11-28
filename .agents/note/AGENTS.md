@@ -1,3 +1,5 @@
+2026-11-28 进程证据交接必须保留完整sidecar、report/summary引用及独立验算；Meta约94%只属本轮采样计数，不外推物理盘/旧raw/具体DB。首轮SDK超时与nonroot祖先权限FAIL保留，后续实现优化仍需新A/B。见[记录](../../docs/multiwriter-process-io-20261128.md)。
+
 2026-11-27 `243277f` strict CreateFile durable generation 已完成并有 disk4 A/B：成功 pair 的 write c1/c2 wall 观察 -4.84%/-4.04%，但只是一对同宿主 smoke；候选首跑 Data 503 保留，不能称正式性能资格。见 `../../docs/core-create-durable-generation-ab-20261127.md`。
 
 2026-11-27 direct.prepare 同 RPC 读证明候选筛选未采纳：主树保持原 fresh Gate/fresh RF3 与1384/e5a，私有候选仅留disk4；局部轮数变化不作吞吐、事务或生产API结论。见报告 `docs/direct-prepare-read-proof-screen-20261127.md`。

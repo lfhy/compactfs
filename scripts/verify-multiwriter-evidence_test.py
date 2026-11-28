@@ -2,6 +2,7 @@
 """Small tempfile-only tests; these do not start a product or benchmark."""
 
 import contextlib
+import copy
 import hashlib
 import importlib.util
 import io
@@ -155,6 +156,211 @@ class Fixture(unittest.TestCase):
         worker = json.loads(path.read_bytes())
         edit(worker)
         path.write_bytes(body(worker))
+
+    def process_row(self, pid=123):
+        fields = verify.PROCESS_IO_FIELDS
+        return {
+            "name": "meta-1", "role": "meta", "pid": pid, "pgid": pid,
+            "starttime_ticks": 1234, "status": "observed", "samples": 2, "errors": {},
+            "rss_peak_bytes": 4096,
+            "cpu": {"status": "observed", "samples": 2, "first_ticks": 1, "last_ticks": 3,
+                    "delta_ticks": 2, "seconds": 0.02,
+                    "first_observation": {"observed_from_ns": 10, "observed_to_ns": 11},
+                    "last_observation": {"observed_from_ns": 100, "observed_to_ns": 101}},
+            "io": {"status": "observed", "samples": 2,
+                   "first": {"observed_from_ns": 12, "observed_to_ns": 13,
+                             "counters": {key: 10 + i for i, key in enumerate(fields)}},
+                   "last": {"observed_from_ns": 102, "observed_to_ns": 103,
+                            "counters": {key: 20 + i for i, key in enumerate(fields)}},
+                   "delta": {key: 10 for key in fields}},
+        }
+
+    def rewrite_process_sidecar(self, payload, index=1):
+        stage = self.report["stages"][index]
+        path = self.work / "results" / stage["key"] / "process-resources.json"
+        raw = body(payload)
+        path.write_bytes(raw)
+        stage["resources"]["processes_file"] = {
+            "version": 1, "path": str(path), "bytes": len(raw), "sha256": sha(raw),
+            "rows": len(payload["processes"]),
+        }
+        self.publish()
+        return path
+
+    def attach_process_resources(self, rows=None, index=1):
+        rows = [self.process_row()] if rows is None else rows
+        io = [row["io"]["delta"] for row in rows if row["io"]["delta"] is not None]
+        resources = {
+            "cpu_seconds": sum(row["cpu"]["delta_ticks"] or 0 for row in rows) / 100,
+            "rss_peak_sum_bytes": sum(row["rss_peak_bytes"] for row in rows),
+            "sampled_processes": sum(row["samples"] > 0 for row in rows),
+            "sample_interval_ms": 200, "clock_ticks_per_second": 100, "processes_version": 1,
+            "io_observed_processes": len(io),
+            "io_unavailable_processes": sum(row["io"]["samples"] == 0 for row in rows),
+            "io_regressed_processes": sum(row["io"]["status"] == "counter_regression" for row in rows),
+            "cpu_regressed_processes": sum(row["cpu"]["status"] == "counter_regression" for row in rows),
+            "io_coverage": "sampled_observations_only", "processes_scope": "fixture observations only",
+            **{key: sum(delta[key] for delta in io) for key in verify.PROCESS_IO_FIELDS},
+        }
+        self.report["stages"][index]["resources"] = resources
+        payload = {"version": 1, "clock_ticks_per_second": 100, "processes": rows}
+        self.rewrite_process_sidecar(payload, index)
+        return resources, payload
+
+    def test_process_sidecar_hash_bound_observations_remain_incomplete(self):
+        self.attach_process_resources()
+        result = self.result()
+        self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertEqual(result["failures"], [])
+        self.assertEqual(result["counts"]["process_resource_sidecars_read"], 1)
+        self.assertEqual(result["counts"]["process_resource_rows_checked"], 1)
+
+    def test_process_sidecar_missing_io_regressions_and_single_samples_are_explicit(self):
+        normal, missing, regressed_io, regressed_cpu, absent, single = [
+            self.process_row(pid) for pid in range(101, 107)]
+        # A later identity mismatch preserves the earlier valid prefix.
+        normal.update(status="partial", errors={"identity_changed": 1})
+        missing["status"] = "partial"
+        missing["errors"] = {"io_unavailable": 2}
+        missing["io"] = {"status": "unavailable", "samples": 0,
+                         "first": None, "last": None, "delta": None}
+        regressed_io["status"] = "partial"
+        regressed_io["errors"] = {"io_counter_regression": 1}
+        regressed_io["io"]["status"] = "counter_regression"
+        regressed_io["io"]["delta"] = None
+        regressed_io["io"]["last"]["counters"] = {key: 5 for key in verify.PROCESS_IO_FIELDS}
+        regressed_cpu["status"] = "partial"
+        regressed_cpu["errors"] = {"cpu_counter_regression": 1}
+        regressed_cpu["cpu"].update(status="counter_regression", last_ticks=0,
+                                     delta_ticks=None, seconds=None)
+        absent.update(status="partial", samples=0, errors={"stat_unavailable": 2}, rss_peak_bytes=0)
+        absent["cpu"] = {"status": "unavailable", "samples": 0, "first_ticks": None,
+                         "last_ticks": None, "delta_ticks": None, "seconds": None,
+                         "first_observation": None, "last_observation": None}
+        absent["io"] = copy.deepcopy(missing["io"])
+        single["samples"] = 1
+        single["cpu"].update(status="single_sample", samples=1, last_ticks=1,
+                              delta_ticks=0, seconds=0.0)
+        single["cpu"]["last_observation"] = copy.deepcopy(single["cpu"]["first_observation"])
+        single["io"].update(status="single_sample", samples=1,
+                             delta={key: 0 for key in verify.PROCESS_IO_FIELDS})
+        single["io"]["last"] = copy.deepcopy(single["io"]["first"])
+        self.attach_process_resources([normal, missing, regressed_io, regressed_cpu, absent, single])
+        result = self.result()
+        self.assertEqual(result["failures"], [])
+        self.assertEqual(result["counts"]["process_resource_rows_checked"], 6)
+
+    def test_process_sidecar_accepts_128_rows_but_refuses_129(self):
+        self.attach_process_resources([self.process_row(pid) for pid in range(1, 129)])
+        self.assertEqual(self.result()["failures"], [])
+        resources, _ = self.attach_process_resources([self.process_row(pid) for pid in range(1, 130)])
+        self.assertIn("invalid nonnegative integer", self.checks(self.result()))
+        resources["processes_file"]["rows"] = 128
+        self.publish()
+        self.assertIn("inconsistent process resource observations", self.checks(self.result()))
+
+    def test_process_sidecar_duplicate_pid_is_refused_even_with_different_starttime(self):
+        first, second = self.process_row(), self.process_row()
+        second["starttime_ticks"] += 1
+        self.attach_process_resources([first, second])
+        self.assertIn("inconsistent process resource observations", self.checks(self.result()))
+
+    def test_process_sidecar_rejects_counter_status_time_and_identity_inconsistency(self):
+        edits = (
+            lambda row: row.update(pid=True),
+            lambda row: row.update(pgid=0),
+            lambda row: row["io"]["delta"].update(write_bytes=11),
+            lambda row: row["cpu"].update(delta_ticks=3),
+            lambda row: row["cpu"].update(seconds=100.0),
+            lambda row: row["cpu"]["first_observation"].update(observed_from_ns=20),
+            lambda row: row["io"]["first"].update(observed_from_ns=1),
+            lambda row: row["io"].update(samples=3),
+            lambda row: row["errors"].update(stat_unavailable=1),
+            lambda row: row["io"].update(status="counter_regression"),
+            lambda row: row["io"]["last"]["counters"].update(read_bytes=1),
+        )
+        for edit in edits:
+            with self.subTest(edit=edit):
+                resources, payload = self.attach_process_resources()
+                edit(payload["processes"][0])
+                self.rewrite_process_sidecar(payload)
+                self.assertTrue(self.result()["failures"])
+
+    def test_process_sidecar_aggregate_and_coverage_fields_are_reconstructed(self):
+        fields = (*verify.PROCESS_IO_FIELDS, "cpu_seconds", "rss_peak_sum_bytes", "sampled_processes",
+                  "io_observed_processes", "io_unavailable_processes", "io_regressed_processes",
+                  "cpu_regressed_processes", "clock_ticks_per_second", "sample_interval_ms")
+        for field in fields:
+            with self.subTest(field=field):
+                resources, _ = self.attach_process_resources()
+                resources[field] += 1
+                self.publish()
+                self.assertIn("inconsistent process resource observations", self.checks(self.result()))
+        resources, _ = self.attach_process_resources()
+        resources["io_coverage"] = "complete_lifetime"
+        self.publish()
+        self.assertIn("inconsistent process resource observations", self.checks(self.result()))
+
+    def test_process_sidecar_rejects_size_hash_rows_and_version_mismatch(self):
+        edits = (
+            lambda ref: ref.update(bytes=ref["bytes"] + 1),
+            lambda ref: ref.update(sha256="0" * 64),
+            lambda ref: ref.update(rows=2),
+            lambda ref: ref.update(version=True),
+        )
+        for edit in edits:
+            with self.subTest(edit=edit):
+                resources, _ = self.attach_process_resources()
+                edit(resources["processes_file"])
+                self.publish()
+                self.assertTrue(self.result()["failures"])
+
+    def test_process_sidecar_refuses_unbound_path_before_reading_it(self):
+        resources, _ = self.attach_process_resources()
+        resources["processes_file"]["path"] = str(self.root / "outside.json")
+        self.publish()
+        result = self.result()
+        self.assertIn("process resource sidecar path binding", self.checks(result))
+
+    def test_process_sidecar_symlink_and_hardlink_are_safely_refused(self):
+        resources, _ = self.attach_process_resources()
+        path = Path(resources["processes_file"]["path"])
+        other = path.with_name("other.json")
+        path.rename(other)
+        path.symlink_to(other)
+        self.assertIn("input cannot be safely opened", self.checks(self.result()))
+        path.unlink()
+        os.link(other, path)
+        self.assertIn("multiply linked input refused", self.checks(self.result()))
+
+    def test_process_sidecar_missing_input_is_incomplete_without_success(self):
+        resources, _ = self.attach_process_resources()
+        Path(resources["processes_file"]["path"]).unlink()
+        result = self.result()
+        self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertFalse(result["success"])
+        self.assertIn("required input absent", result["degraded"])
+
+    def test_process_sidecar_and_worker_share_stage_json_budgets(self):
+        resources, _ = self.attach_process_resources()
+        sidecar = Path(resources["processes_file"]["path"]).read_bytes()
+        worker = Path(self.report["stages"][1]["results_directory"]) / "worker-0.json"
+        worker_body = worker.read_bytes()
+        with mock.patch.object(verify, "MAX_STAGE_WORKER_JSON_BYTES", len(sidecar) + len(worker_body) - 1):
+            self.assertIn("stage worker JSON byte limit exceeded", self.checks(self.result()))
+        tokens = verify.json_structural_tokens(sidecar) + verify.json_structural_tokens(worker_body)
+        with mock.patch.object(verify, "MAX_STAGE_JSON_STRUCTURAL_TOKENS", tokens - 1):
+            self.assertIn("stage JSON structural token limit exceeded", self.checks(self.result()))
+
+    def test_process_sidecar_duplicate_keys_remain_refused_after_hash_rebinding(self):
+        resources, _ = self.attach_process_resources()
+        reference = resources["processes_file"]
+        path = Path(reference["path"])
+        raw = path.read_bytes().replace(b'"version": 1', b'"version": 1, "version": 1')
+        path.write_bytes(raw)
+        reference.update(bytes=len(raw), sha256=sha(raw))
+        self.publish()
+        self.assertIn("invalid JSON", self.checks(self.result()))
 
     def test_complete_synthetic_subset_is_explicitly_incomplete(self):
         result = self.result()

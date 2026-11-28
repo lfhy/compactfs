@@ -1325,7 +1325,7 @@ def preflight(args):
             "Rename/delete path lookup and SDK RPC granularity are not byte-identical and remain explicitly attributed.",
             "Current sync is adapter-normalized to Lookup + OpenData + Sync(true) + Close; the legacy stage uses open+Sync+Close.",
             "Reads may consume host page cache. Caches are not dropped globally; alternating order and repeated rounds are the control.",
-            "Current live_process CPU/RSS is summed across owned Gateway/Meta/Data/writer processes and has no per-role split; writer_go is a subset. Legacy exposes only whole-process before/after totals rather than per-stage resources.",
+            "Current live_process CPU/RSS sums owned process observations; historical raws have no per-role split. New resources.processes rows, when present, retain sampled identity-bound role observations, not exact stage/lifetime coverage; writer_go is a subset. Legacy exposes only whole-process before/after totals rather than per-stage resources.",
             "Raft commit and fencing latency are not isolated; all current latency is end-to-end SDK/Gateway/Meta/RF3 work. No network partition or lease takeover is injected.",
             "The legacy full-volume disk observation and current Data-root checkpoint have different scopes, so the coordinator suppresses a single storage ratio.",
             "No physical power loss, RAID/EC, cross-host network, or distributed GC behavior is exercised by this comparison.",
