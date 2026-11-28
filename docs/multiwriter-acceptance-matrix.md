@@ -1,3 +1,5 @@
+2026-11-29 [私有写路径阶段诊断](multiwriter-writepath-phase-diagnostic-20261129.md)固定两例2k写/全读、38k spans全ok和停止态链/native marker验证完成；仅指向RPC阶段，不授优化/当前HEAD性能或物理资格。原v1 verifier FAIL保留，v2仅重验c1/首次c8，67966预算内；生产不改，20.5397倍差距及原OPEN保持，本步六QA已实测全部退出0。
+
 2026-11-29 离线journal工具通过真实bbolt反例、停止旧案例兼容与集成六QA；范围仅original Entry v1/完整weighted日志及namespace-placement native水位。Tx.ID仅观察，原A FAIL与native checkpoint拒绝不改，无新吞吐/正式/物理资格，见[报告](multiwriter-offline-journal-verifier-20261129.md)。
 
 2026-11-29 weighted native Applied checkpoint screen NOT_ADOPTED：固定三对 c1 中位 +2.6747598814% 未达原 5%，c8 +2.4210270531%；12k写/全读及候选17QA通过不授提速。七份生产及三份候选专用测试完整归档后撤回，当前无 RegisterDurableNative API；恢复首轮full FAIL与独立core夹具修复0e27357分开留证，最终1417/0a746538恢复六QA全部通过。历史20.5397倍差距及其余验收仍OPEN。 见[拒绝记录](authority-native-checkpoint-screen-20261129.md)。

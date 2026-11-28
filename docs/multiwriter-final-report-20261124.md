@@ -1,3 +1,5 @@
+2026-11-29 新增[写路径阶段诊断](multiwriter-writepath-phase-diagnostic-20261129.md)：clean dc22056产品+私有SDK完成固定c1/c8两例，2k写/全读、38k spans全ok；RPC占c1 87.122%、c8各worker97.184–97.416%，下一定位begin/publish_commit服务端子阶段。主树4955生产/API/格式/确认边界不变，原v1 verifier FAIL与v2不重跑c1留证；未授提速，20.5397倍差距/正式/迁移/在线重建/跨机掉电仍OPEN，本步六QA已实测全部退出0。
+
 2026-11-29 新增build-ignore离线journal工具，以完整Authority/Raft链、DomainApplied及两native marker核对停止态；scalar Tx差值仅观察，旧screen FAIL不变。工具normal/race及六QA通过不授提速、当前正式或物理资格，见[报告](multiwriter-offline-journal-verifier-20261129.md)。
 
 2026-11-29 weighted native Applied checkpoint screen NOT_ADOPTED：固定三对 c1 中位 +2.6747598814% 未达原 5%，c8 +2.4210270531%；12k写/全读及候选17QA通过不授提速。七份生产及三份候选专用测试完整归档后撤回，当前无 RegisterDurableNative API；恢复首轮full FAIL与独立core夹具修复0e27357分开留证，最终1417/0a746538恢复六QA全部通过。历史20.5397倍差距及其余验收仍OPEN。 见[拒绝记录](authority-native-checkpoint-screen-20261129.md)。

@@ -1,3 +1,5 @@
+2026-11-29 写路径私有诊断沿既有CreateData→WriteAt→Sync(true)→Close观察logical/physical RPC及三PUT，只在disk4 SDK副本加本地context/span，clean dc22056产品与主树4955原生产路径保持。38k全ok；RPC区间占c1 87.122%、c8每worker97.184–97.416%，不能拆成服务器Sync/锁/网络占比或跨进程相加。无新生产接口/依赖/格式，见[报告](../docs/multiwriter-writepath-phase-diagnostic-20261129.md)。
+
 2026-11-29 [verify-multiwriter-journal.go](../scripts/verify-multiwriter-journal.go)独立读取三Meta Authority/weighted Raft/namespace/placement共12库；完整commit/abort归一链、DomainApplied与native marker精确比较，Tx.ID仅输出观察。无生产包依赖、API或格式变更，单库ReadOnly锁与producer cleanup不能形成跨库快照或未来writer fence，见[使用范围](../docs/multiwriter-offline-journal-verifier-20261129.md)。
 
 2026-11-29 weighted native域保持原 Register、先同步journal/decision、native edits+marker/Sync、再同步Applied checkpoint。未采纳候选只曾把第二笔header延后，现已完全撤回；无新公共API/协议/格式，snapshot/Export/Quiesce/Close仍原路径。预声明c1性能门槛失败，真实较少事务不等于端到端提速。 见[拒绝记录](../docs/authority-native-checkpoint-screen-20261129.md)。

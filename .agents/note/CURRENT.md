@@ -1,3 +1,5 @@
+2026-11-29 parent4955b0a上D私有阶段诊断完成：独立clean dc22056产品+patched SDK，固定c1/c8各1000写/全读/64warm，38000 spans全ok、2000Sync/6000PUT。c1 RPC并集87.122%且publish_commit最大，c8各worker97.184–97.416%且begin最大；不能当服务端Sync归因/跨workerwall。原v1 selector FAIL保留，v2只重验c1/首次c8；两个reader exit0、61项摘要审核、预算67966。主树仅MD，六QA已由root实测全部退出0；差距OPEN，见[报告](../../docs/multiwriter-writepath-phase-diagnostic-20261129.md)。
+
 2026-11-29 parent ea30115主树已集成两份build-ignore离线journal工具，生产730输入原字节相同；1419/c27542c5…六QA全0，显式normal/race各31事件/28叶PASS。旧A停止案例8783/8783/8782兼容及14输入不变仅为留存观察，原screen FAIL不改，见[报告](../../docs/multiwriter-offline-journal-verifier-20261129.md)。
 
 2026-11-29 dc22056上的native checkpoint固定12case完成且NOT_ADOPTED：c1三对+3.5340966621/−2.6406069853/+2.6747598814%，中位未过5%；c8中位+2.4210270531%。候选1421/92571d完整17QA/八网络门禁、12k写全读及E2E40checks630refs独立核验通过只属正确性，原success=false保留。10份候选Go已封存N/withdrawn-source并全部撤回；首次恢复1417/fde fullFAIL，由独立core夹具修复0e27357解决，现1417/0a746538恢复六QA全部通过。D私有阶段计时SDK正在准备，尚未启动新负载；20.5397倍差距OPEN。 见[拒绝记录](../../docs/authority-native-checkpoint-screen-20261129.md)。

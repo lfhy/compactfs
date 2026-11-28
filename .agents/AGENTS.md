@@ -1,3 +1,5 @@
+2026-11-29 D两例私有阶段诊断交接必须保留v1 glob附件误计FAIL、v2仅重验原c1/首次c8、clean产品与patched SDK的不同源/ELF及无VCS字段事实。38k spans全ok、61项摘要审核、67966预算仅诊断；本步主树六QA已实测全部退出0，20.5397倍差距OPEN，见[报告](../docs/multiwriter-writepath-phase-diagnostic-20261129.md)。
+
 2026-11-29 离线journal工具交接保留旧A原FAIL与独立12DB/14输入不变观察；集成仅两份build-ignore原字节，显式normal/race和六QA另绑1419输入，见[报告](../docs/multiwriter-offline-journal-verifier-20261129.md)。
 
 2026-11-29 weighted native Applied checkpoint screen NOT_ADOPTED：固定三对 c1 中位 +2.6747598814% 未达原 5%，c8 +2.4210270531%；12k写/全读及候选17QA通过不授提速。七份生产及三份候选专用测试完整归档后撤回，当前无 RegisterDurableNative API；恢复首轮full FAIL与独立core夹具修复0e27357分开留证，最终1417/0a746538恢复六QA全部通过。历史20.5397倍差距及其余验收仍OPEN。 见[拒绝记录](../docs/authority-native-checkpoint-screen-20261129.md)。

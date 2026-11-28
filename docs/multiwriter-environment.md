@@ -1,3 +1,5 @@
+2026-11-29 D诊断位于disk4 cpfs-writepath-span-20261129.3k0cl1ts，clean dc22056产品/私有SDK不同源及ELF，Go1.26/CGO0/GOWORKoff/GOMAX2/GOGC200；同宿主loopback三等权Meta(priority100/80/60)/三RF3Data/Auth/Gateway，c1/c8各1000×4KiBraw/1MiBchunk/backendSync+64warm/全读。XFS /dev/nvme0n1、TMPDIR disk4/tv32，未drop缓存/碰data1；38k spans只按worker并集，单cut资源空不称持续证明。本步六QA已实测全部退出0，见[报告](multiwriter-writepath-phase-diagnostic-20261129.md)。
+
 2026-11-29 离线journal工具主树集成parent ea30115、1419/c27542c5…；normal CGO0/race CGO1、GOWORKoff/GOMAX4、disk4/tv32与既有cache，六QA全0。旧12DB/14输入案例只引用原停止读取，本步未新跑产品或benchmark，见[报告](multiwriter-offline-journal-verifier-20261129.md)。
 
 2026-11-29 N screen在disk4 cpfs-native-checkpoint-screen-20261129.35c2opfi，clean dc22056基线/92571d候选、三对c1/c8各1000×4KiBraw/1MiBchunk/backendSync、三等权Meta(priority100/80/60)/三RF3Data/Auth/Gateway、GOMAX2/GOGC200、共享宿主缓存不drop。c1门槛失败候选已撤回；17QA/实际race产品netns与fixed12case只属同宿主。所有数据/TMPDIR在disk4，无/data1/用户服务操作；恢复1417/0a746538六QA全部通过。 见[拒绝记录](authority-native-checkpoint-screen-20261129.md)。

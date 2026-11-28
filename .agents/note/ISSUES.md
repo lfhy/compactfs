@@ -1,3 +1,5 @@
+2026-11-29 OPEN：D两例已定位RPC调用区间占主要墙时，但未拆分服务端queue/lock/Raft/Sync/网络，未修复20.5397倍差距。原v1 verifier FAIL保留且v2不重跑c1；38k全ok、RF3 checkpoint/全读、停止态reader及单cut清理不授正式/跨机/掉电资格。本步主树六QA已实测全部退出0，见[报告](../../docs/multiwriter-writepath-phase-diagnostic-20261129.md)。
+
 2026-11-29 scalar Tx精确模型会误拒合法WAL-only range，新增离线工具改核完整链与native marker；既有8782观察不能定位实际分组，原A screen FAIL仍保留。活服务/Hashi/compacted/envelope v2不支持，正式/性能/迁移/物理OPEN保持，见[报告](../../docs/multiwriter-offline-journal-verifier-20261129.md)。
 
 2026-11-29 OPEN：native checkpoint真实减少Authority事务仍仅c1中位+2.6747598814%，未达原5%而撤回；没有解决20.5397倍写差距。N restored-v1 full FAIL保留，独立core夹具修复0e27357已过隔离六QA，不能回填原FAIL；主树最终1417/0a746538恢复六QA全部通过。Tx.ID不是固定scalar公式/合批或timed阶段归因。当前正式/百万复验、Hashi WAL/native conversion/operator fence、在线重建写、跨物理机/掉电保持OPEN。 见[拒绝记录](../../docs/authority-native-checkpoint-screen-20261129.md)。

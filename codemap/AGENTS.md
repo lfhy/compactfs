@@ -1,3 +1,5 @@
+2026-11-29 地图仅引用[私有阶段诊断](../docs/multiwriter-writepath-phase-diagnostic-20261129.md)的实际API/RPC/PUT区间，不把D/checkout插桩登记为生产API或将c8累计当wall份额。Sync/quorum/RF3及格式保持，写差距OPEN，本步六QA已实测全部退出0。
+
 2026-11-29 README/architecture新增独立离线journal开发工具入口；它不进入产品依赖，以完整链与native marker替代scalar Tx门槛，原screen失败和同步语义保持，见[范围](../docs/multiwriter-offline-journal-verifier-20261129.md)。
 
 2026-11-29 weighted native Applied checkpoint screen NOT_ADOPTED：固定三对 c1 中位 +2.6747598814% 未达原 5%，c8 +2.4210270531%；12k写/全读及候选17QA通过不授提速。七份生产及三份候选专用测试完整归档后撤回，当前无 RegisterDurableNative API；恢复首轮full FAIL与独立core夹具修复0e27357分开留证，最终1417/0a746538恢复六QA全部通过。历史20.5397倍差距及其余验收仍OPEN。 见[拒绝记录](../docs/authority-native-checkpoint-screen-20261129.md)。

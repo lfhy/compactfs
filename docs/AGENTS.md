@@ -1,3 +1,5 @@
+2026-11-29 [写路径阶段诊断](multiwriter-writepath-phase-diagnostic-20261129.md)区分clean dc22056产品、私有SDK与主树4955；2k写/全读、38k spans全ok，c1最大RPC为publish_commit、c8每worker为begin。保留v1选择器FAIL及v2仅重验c1/首次c8，RF3仅checkpoint内容相关，预算67966；无生产变化/提速资格，本步六QA已实测全部退出0。
+
 2026-11-29 [离线journal工具](multiwriter-offline-journal-verifier-20261129.md)记录完整应用链/水位判断、Tx.ID观察范围、真实bbolt反例及集成六QA；Hashi/compacted/envelope v2/活服务不支持，原A失败不改，无新性能资格。
 
 2026-11-29 weighted native Applied checkpoint screen NOT_ADOPTED：固定三对 c1 中位 +2.6747598814% 未达原 5%，c8 +2.4210270531%；12k写/全读及候选17QA通过不授提速。七份生产及三份候选专用测试完整归档后撤回，当前无 RegisterDurableNative API；恢复首轮full FAIL与独立core夹具修复0e27357分开留证，最终1417/0a746538恢复六QA全部通过。历史20.5397倍差距及其余验收仍OPEN。 见[拒绝记录](authority-native-checkpoint-screen-20261129.md)。
