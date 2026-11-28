@@ -19,6 +19,7 @@ weighted WAL. The caller still owns CPFSAIM1 validation and source image
 digest binding, weighted-quorum/equal-voter proof, operator drain/fence,
 per-member publish phases, inventory, and rollback. It therefore does not
 relax the existing multi-member non-empty-history gate or qualify production
-cutover. The Linux regression starts the imported one-voter target, verifies
-FSM restore, elects it, and proves a post-import proposal advances past the
-fresh snapshot baseline.
+cutover. Linux regressions start both a one-voter target and three imported
+members, verify FSM restore and one leader, and prove a post-import proposal
+advances past the fresh snapshot baseline. They remain same-host adapter
+evidence only.

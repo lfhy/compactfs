@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
@@ -87,5 +88,80 @@ func TestPrepareFreshStaticSnapshotRestoresBeforeServing(t *testing.T) {
 	}
 	if _, err := PrepareFreshStaticSnapshot(spec); !errors.Is(err, ErrSnapshotImport) {
 		t.Fatalf("second import err=%v, want ErrSnapshotImport", err)
+	}
+}
+
+func TestPrepareFreshStaticSnapshotThreeMemberGroup(t *testing.T) {
+	const memberCount = 3
+	addresses := make([]string, memberCount)
+	members := make([]Member, memberCount)
+	for i := range members {
+		addresses[i] = testTCPAddr(t)
+		members[i] = Member{ID: "node-" + strconv.Itoa(i+1), Address: addresses[i]}
+	}
+	payload := []byte("CPFSAIM1-three-member-image")
+	nodes := make([]*Node, 0, memberCount)
+	defer func() {
+		for _, node := range nodes {
+			_ = node.Close()
+		}
+	}()
+	for i, member := range members {
+		dir := t.TempDir()
+		identity := IdentitySpec{
+			ClusterID: "import-three", NodeID: member.ID, PeerNodeID: "raft:" + member.ID,
+			Incarnation: "incarnation-1", Epoch: 7, GroupID: "group-three", Generation: 1,
+			Members: members,
+		}
+		if _, err := PrepareFreshStaticSnapshot(FreshSnapshotSpec{Dir: dir, Identity: identity, Payload: payload}); err != nil {
+			t.Fatalf("member %d prepare: %v", i, err)
+		}
+		node, err := Open(Options{
+			Dir: dir, ClusterID: identity.ClusterID, NodeID: identity.NodeID, PeerNodeID: identity.PeerNodeID,
+			Incarnation: identity.Incarnation, Epoch: identity.Epoch, GroupID: identity.GroupID,
+			Generation: identity.Generation, Bind: member.Address, Advertise: member.Address,
+			Members: members, HeartbeatTimeout: 100 * time.Millisecond, ElectionTimeout: 300 * time.Millisecond,
+			LeaderLease: 50 * time.Millisecond, MaxSnapshotBytes: 1 << 20,
+		})
+		if err != nil {
+			t.Fatalf("member %d open: %v", i, err)
+		}
+		nodes = append(nodes, node)
+		if err := node.Start(context.Background(), Hooks{
+			Apply:   func(context.Context, *raft.Log) any { return nil },
+			Capture: func(context.Context) ([]byte, error) { return payload, nil },
+			Restore: func(context.Context, SnapshotMeta, []byte) error { return nil },
+		}); err != nil {
+			t.Fatalf("member %d start: %v", i, err)
+		}
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	var leader *Node
+	for time.Now().Before(deadline) {
+		leaders := 0
+		for _, node := range nodes {
+			if node.Status().State == "Leader" {
+				leaders++
+				leader = node
+			}
+		}
+		if leaders == 1 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if leader == nil || leader.Status().State != "Leader" {
+		statuses := make([]Status, len(nodes))
+		for i, node := range nodes {
+			statuses[i] = node.Status()
+		}
+		t.Fatalf("three imported members did not elect one leader: %+v", statuses)
+	}
+	proposal, err := leader.Propose(context.Background(), []byte("three-member-command"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if proposal.Index <= FreshSnapshotIndex {
+		t.Fatalf("proposal index=%d did not advance past fresh snapshot", proposal.Index)
 	}
 }
