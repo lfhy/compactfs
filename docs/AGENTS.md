@@ -1,3 +1,5 @@
+2026-11-28 [`4e75209` old/current qualification](old-singlewriter-qualification-4e75209.md) completes 3×(1k/10k) on the current detached source and passes independent provenance/artifact verification. It quantifies the durable distributed cost without changing Sync/quorum semantics or claiming 1M, cross-host, or power-loss qualification.
+
 2026-11-28 [`090bc4a` Multi-Writer pprof 诊断](multiwriter-pprof-diagnostic-20261128.md) 绑定 disk4 隔离 smoke 的 12/12 完整 profile：Meta 热点仍是 bbolt durable commit/fdatasync、Raft quorum、RPC/JSON 和 GC，Data 样本不足以归因；明确不授性能资格，也不以跳过 Sync/quorum 或隐式合并冒充优化。
 
 2026-11-28 [Authority fence evidence retry](authority-fence-evidence-retry-20261128.md) records same-fence crash recovery and conflict rejection; it remains local rollout evidence hardening, not cross-host fencing or physical-failure qualification.

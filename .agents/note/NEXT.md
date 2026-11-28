@@ -1,3 +1,5 @@
+2026-11-28 formal current 3×(1k/10k) verifier PASS now binds the 0.04853 10k-write current/legacy ratio. Treat this as the measured durable-path gap; continue HashiCorp multi-member WAL/native executor and operator drain/fence, and only consider a candidate with a new real A/B that keeps the confirmation contract.
+
 2026-11-28 pprof diagnostic confirms the remaining cost is durable Raft/bbolt/RPC/JSON work, not a proven removable lock. Do not skip Sync/quorum or introduce implicit group commit; continue the multi-member HashiCorp WAL/native executor and operator drain/fence boundary, with a real A/B only after a candidate preserves the confirmation contract.
 
 2026-11-28 fence evidence crash-resume 已闭合；下一步继续做 full root gates，并审查跨服务 Meta/Auth/native drain 的真实 operator lifecycle，不能把同 fence 重试升级成跨机 fencing。

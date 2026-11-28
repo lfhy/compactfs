@@ -1,3 +1,5 @@
+2026-11-28 current detached `4e75209` old/current 3×(1k/10k) comparison passed independent verifier (18 checks, all current artifacts rehashed). 10k write current 110.606 vs legacy 2279.090 ops/s, ratio 0.04853; random_read ratio 0.00467. This confirms the durable distributed path remains much slower; no Sync/quorum relaxation is justified. See `docs/old-singlewriter-qualification-4e75209.md`.
+
 2026-11-28 clean `090bc4a` disk4 pprof smoke completed with 12/12 captures, benchmark exit 0 and `diagnostic_only=true`. Meta CPU is dominated by durable bbolt/Raft commit, syscall, RPC/WebSocket and JSON; Data has too few samples for a hotspot claim. No safe shortcut was found that preserves Sync/quorum/Apply/fencing, so no performance qualification is claimed. See `docs/multiwriter-pprof-diagnostic-20261128.md`.
 
 2026-11-28 Authority quiesce fence handler 已修复 durable fence→evidence 写回前崩溃窗口：同一 canonical fence 重试时重新取 quiesce evidence、保留原 StableCut 并幂等返回；不同 fence 仍 conflict。normal/race focused 通过；首次 active/stable/quorum/watermark gate 未放宽。见 `docs/authority-fence-evidence-retry-20261128.md`。
