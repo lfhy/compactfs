@@ -45,6 +45,16 @@ type Store struct {
 // exist so the caller controls permissions; when this call creates the database,
 // Open also syncs the parent directory before returning.
 func Open(path string) (*Store, error) {
+	return open(path, false)
+}
+
+// OpenReadOnly opens an existing store without creating buckets or starting a
+// write transaction. It is intended for offline validation and diagnostics.
+func OpenReadOnly(path string) (*Store, error) {
+	return open(path, true)
+}
+
+func open(path string, readOnly bool) (*Store, error) {
 	if path == "" {
 		return nil, errors.New("raftstore: empty path")
 	}
@@ -59,23 +69,34 @@ func Open(path string) (*Store, error) {
 	if statErr == nil && !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("raftstore: %s is %s, want regular file", path, info.Mode().Type())
 	}
-	db, err := bolt.Open(path, 0o600, &bolt.Options{Timeout: 5 * time.Second})
+	db, err := bolt.Open(path, 0o600, &bolt.Options{Timeout: 5 * time.Second, ReadOnly: readOnly})
 	if err != nil {
 		return nil, fmt.Errorf("raftstore: open %s: %w", path, err)
 	}
-	err = db.Update(func(tx *bolt.Tx) error {
-		for _, name := range [][]byte{logsBucket, stableBucket, u64Bucket} {
-			if _, err := tx.CreateBucketIfNotExists(name); err != nil {
-				return err
+	if readOnly {
+		err = db.View(func(tx *bolt.Tx) error {
+			for _, name := range [][]byte{logsBucket, stableBucket, u64Bucket} {
+				if tx.Bucket(name) == nil {
+					return fmt.Errorf("raftstore: missing bucket %q", name)
+				}
 			}
-		}
-		return nil
-	})
+			return nil
+		})
+	} else {
+		err = db.Update(func(tx *bolt.Tx) error {
+			for _, name := range [][]byte{logsBucket, stableBucket, u64Bucket} {
+				if _, err := tx.CreateBucketIfNotExists(name); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	}
 	if err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("raftstore: create buckets: %w", err)
 	}
-	if created {
+	if created && !readOnly {
 		if err := utils.SyncDir(filepath.Dir(path)); err != nil {
 			_ = db.Close()
 			return nil, fmt.Errorf("raftstore: sync database directory: %w", err)
@@ -122,6 +143,9 @@ func (s *Store) FirstIndex() (uint64, error) {
 		if len(key) == 0 {
 			return nil
 		}
+		if len(key) != 8 {
+			return fmt.Errorf("raftstore: corrupt log key length %d", len(key))
+		}
 		index = binary.BigEndian.Uint64(key)
 		return nil
 	})
@@ -135,6 +159,9 @@ func (s *Store) LastIndex() (uint64, error) {
 		key, _ := tx.Bucket(logsBucket).Cursor().Last()
 		if len(key) == 0 {
 			return nil
+		}
+		if len(key) != 8 {
+			return fmt.Errorf("raftstore: corrupt log key length %d", len(key))
 		}
 		index = binary.BigEndian.Uint64(key)
 		return nil

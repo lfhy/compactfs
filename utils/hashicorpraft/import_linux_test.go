@@ -9,12 +9,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/hashicorp/raft"
+	"github.com/lfhy/compactfs/utils/raftstore"
 )
 
 func TestPrepareFreshStaticSnapshotRestoresBeforeServing(t *testing.T) {
@@ -122,6 +124,120 @@ func TestPrepareFreshStaticSnapshotRejectsPayloadDigestBeforePublishing(t *testi
 		if len(entries) != 0 {
 			t.Fatalf("digest rejection published staging files: %v", entries)
 		}
+	}
+}
+
+func TestValidateFreshStaticSnapshotIsReadOnlyAndBindsDigest(t *testing.T) {
+	dir := t.TempDir()
+	addr := testTCPAddr(t)
+	payload := []byte("CPFSAIM1-validate-image")
+	digest := sha256.Sum256(payload)
+	spec := FreshSnapshotSpec{
+		Dir: dir,
+		Identity: IdentitySpec{
+			ClusterID: "validate-cluster", NodeID: "node-1", PeerNodeID: "raft:validate-cluster",
+			Incarnation: "incarnation-1", Epoch: 7, GroupID: "validate-group", Generation: 1,
+			Members: []Member{{ID: "node-1", Address: addr}},
+		},
+		Payload: payload, PayloadSHA256: hex.EncodeToString(digest[:]),
+	}
+	if _, err := PrepareFreshStaticSnapshot(spec); err != nil {
+		t.Fatal(err)
+	}
+	markerBefore, err := os.ReadFile(filepath.Join(dir, bootstrapStateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	statePath := filepath.Join(dir, snapshotsDirName, snapshotsDirName)
+	entries, err := os.ReadDir(statePath)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("snapshot entries=%v err=%v", entries, err)
+	}
+	statePath = filepath.Join(statePath, entries[0].Name(), "state.bin")
+	stateBefore, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	validated, err := ValidateFreshStaticSnapshot(FreshSnapshotValidationSpec{
+		Dir: dir, Identity: spec.Identity, PayloadSHA256: hex.EncodeToString(digest[:]), MaxSnapshotBytes: 1 << 20,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if validated.SnapshotIndex != FreshSnapshotIndex || validated.SnapshotTerm != FreshSnapshotTerm ||
+		validated.PayloadSHA256 != hex.EncodeToString(digest[:]) || validated.PayloadSize != int64(len(payload)) {
+		t.Fatalf("validation=%+v", validated)
+	}
+	markerAfter, err := os.ReadFile(filepath.Join(dir, bootstrapStateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stateAfter, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(markerBefore, markerAfter) || !bytes.Equal(stateBefore, stateAfter) {
+		t.Fatal("read-only validation changed staging bytes")
+	}
+	if _, err := ValidateFreshStaticSnapshot(FreshSnapshotValidationSpec{
+		Dir: dir, Identity: spec.Identity, PayloadSHA256: strings.Repeat("0", sha256.Size*2), MaxSnapshotBytes: 1 << 20,
+	}); !errors.Is(err, ErrSnapshotImport) {
+		t.Fatalf("wrong expected digest err=%v, want ErrSnapshotImport", err)
+	}
+	if err := os.WriteFile(statePath, append(append([]byte(nil), stateBefore...), 'x'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ValidateFreshStaticSnapshot(FreshSnapshotValidationSpec{Dir: dir, Identity: spec.Identity, MaxSnapshotBytes: 1 << 20}); !errors.Is(err, ErrSnapshotImport) {
+		t.Fatalf("tampered snapshot err=%v, want ErrSnapshotImport", err)
+	}
+}
+
+func TestValidateFreshStaticSnapshotRejectsChangedStaging(t *testing.T) {
+	for _, change := range []string{"identity", "complete", "extra-log", "configuration", "temporary-snapshot"} {
+		t.Run(change, func(t *testing.T) {
+			spec := FreshSnapshotSpec{
+				Dir: t.TempDir(), Payload: []byte("opaque-application-image"),
+				Identity: IdentitySpec{
+					ClusterID: "validate", NodeID: "node-1", PeerNodeID: "peer-1",
+					Incarnation: "incarnation", Epoch: 1, GroupID: "group", Generation: 1,
+					Members: []Member{{ID: "node-1", Address: "127.0.0.1:1234"}},
+				},
+			}
+			prepared, err := PrepareFreshStaticSnapshot(spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch change {
+			case "identity":
+				spec.Identity.Generation++
+			case "complete":
+				if err := writeBootstrapMarker(spec.Dir, prepared.Identity, bootstrapStateCompleted); err != nil {
+					t.Fatal(err)
+				}
+			case "extra-log", "configuration":
+				store, err := raftstore.Open(filepath.Join(spec.Dir, storeFileName))
+				if err != nil {
+					t.Fatal(err)
+				}
+				log := raft.Log{Index: 2, Term: 1, Type: raft.LogCommand, Data: []byte("unexpected")}
+				if change == "configuration" {
+					log = raft.Log{Index: 1, Term: 1, Type: raft.LogConfiguration,
+						Data: raft.EncodeConfiguration(raftConfiguration([]Member{{ID: "other", Address: "127.0.0.1:2345"}}))}
+				}
+				writeErr := store.StoreLog(&log)
+				closeErr := store.Close()
+				if writeErr != nil || closeErr != nil {
+					t.Fatalf("change log: write=%v close=%v", writeErr, closeErr)
+				}
+			case "temporary-snapshot":
+				if err := os.Mkdir(filepath.Join(spec.Dir, snapshotsDirName, snapshotsDirName, "extra.tmp"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := ValidateFreshStaticSnapshot(FreshSnapshotValidationSpec{Dir: spec.Dir, Identity: spec.Identity}); !errors.Is(err, ErrSnapshotImport) {
+				t.Fatalf("changed %s err=%v, want ErrSnapshotImport", change, err)
+			}
+		})
 	}
 }
 

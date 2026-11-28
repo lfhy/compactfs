@@ -1,3 +1,4 @@
+2026-11-28 新增 `ValidateFreshStaticSnapshot` 与 `raftstore.OpenReadOnly`，affected normal/race、root full/vet、bin/compactfs pure-Go build 已通过。validator 只读校验 identity、initializing marker、term/index=1 配置日志、唯一 snapshot 的 metadata/CRC/envelope 和 payload SHA；测试确认 marker/state bytes 不变并拒绝错误 digest/篡改。仍不转换 weighted WAL、不证明 source quorum、operator fence、多成员发布、跨机或掉电。见 `docs/hashicorp-fresh-snapshot-validation-20261128.md`。
 2026-11-28 工作树待提交：`FreshSnapshotSpec.PayloadSHA256` 在 `PrepareFreshStaticSnapshot` 首次写入前校验 artifact payload digest，错 SHA/uppercase/非法长度保持 staging 目录空。它只防止 artifact→staging 输入替换，不是 WAL 转换、source quorum/membership、fence 或多成员 serving 授权。见 `docs/hashicorp-fresh-snapshot-payload-digest-20261128.md`。
 
 2026-11-28 工作树待提交：MigrationRollout 构造及每次外部 exec 前统一复核 executable identity；构造后 symlink 替换为 shell 时在 phase 不推进前 fail closed。此为本机命令输入 hardening，仍非 exec-FD pin、跨机 fence、drain 或掉电证明。见 `docs/migration-rollout-executable-identity-20261128.md`。

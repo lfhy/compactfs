@@ -1,3 +1,5 @@
+2026-11-28 fresh HashiCorp staging 新增只读验收，复核 identity、initializing marker、term/index-1 bootstrap log、snapshot metadata/CRC/adapter envelope 与可选外部 payload SHA。它不启动节点、不修改 marker，完整生产切换继续 OPEN。见 [staging validation](hashicorp-fresh-snapshot-validation-20261128.md)。
+
 2026-11-28 Authority fence evidence crash-resume now accepts the exact durable fence after a pre-response process loss and rejects a different fence; first stable/quorum/watermark checks remain. This is local rollout recovery only, not full operator fencing, WAL/native conversion, cross-host or power-loss qualification. See [fence evidence retry](authority-fence-evidence-retry-20261128.md)。
 
 2026-11-28 HashiCorp `stopping` crash-resume 现在在重试 Stop 前重验全部 source member state，inventory 不变但目录漂移时 fail-closed；这是本机 rollout 边界修复，不关闭 operator drain/fence、WAL/native conversion、跨机或掉电验收。见 [stopping-resume preflight](migration-rollout-stop-resume-preflight-20261128.md)。

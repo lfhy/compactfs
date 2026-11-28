@@ -1,3 +1,4 @@
+2026-11-28 OPEN：`ValidateFreshStaticSnapshot` 只证明单个新建 HashiCorp staging 的本地字节完整性与静态身份；没有 weighted WAL→HashiCorp native 转换、source quorum 等价证明、per-member durable publish/rollback、operator fence/drain、跨物理机或掉电证据。
 2026-11-28 FreshSnapshot staging 已可绑定可选 payload SHA（待 gate/commit），但仍只是 initializing term/index-1 primitive；WAL/native conversion、source membership/quorum proof、逐成员 phase、rollback、operator fence、跨机与掉电继续 OPEN。
 
 2026-11-28 rollout executable replacement window 已收紧（待 gate/commit），但 check-to-exec race/exec-FD pin、外部 service drain/shared-block fence、WAL/native conversion、跨机和掉电仍 OPEN。

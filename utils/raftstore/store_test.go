@@ -184,3 +184,47 @@ func TestOpenRejectsSymlinkPath(t *testing.T) {
 		t.Fatal("symlink database path accepted")
 	}
 }
+
+func TestOpenReadOnlyDoesNotCreateOrMutate(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "missing.db")
+	if _, err := OpenReadOnly(missing); err == nil {
+		t.Fatal("read-only open created a missing database")
+	}
+	if _, err := os.Stat(missing); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing database stat err=%v", err)
+	}
+
+	path := filepath.Join(dir, "raft.db")
+	store := openTest(t, path)
+	if err := store.StoreLog(logEntry(1, 1, "before")); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readOnly, err := OpenReadOnly(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readOnly.LastIndex(); err != nil || got != 1 {
+		t.Fatalf("read-only last=%d err=%v", got, err)
+	}
+	if err := readOnly.StoreLog(logEntry(2, 1, "must-reject")); err == nil {
+		t.Fatal("read-only store accepted a write")
+	}
+	if err := readOnly.Close(); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("read-only open or rejected write changed database bytes")
+	}
+}

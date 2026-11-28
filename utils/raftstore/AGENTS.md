@@ -1,3 +1,4 @@
+2026-11-28 新增 `OpenReadOnly`：bbolt `ReadOnly` 打开既有 store，先确认固定 buckets 存在，不创建文件、不执行 Update；供 HashiCorp fresh staging 离线验收使用。写路径 `Open`、bucket 布局和确认边界不变。
 # utils/raftstore：HashiCorp Raft 持久化原语
 
 继承[utils 指南](../AGENTS.md)与[根约定](../../AGENTS.md)。

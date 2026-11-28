@@ -1,3 +1,4 @@
+2026-11-28 下一步优先：将只读 fresh staging evidence 接入离线 migration manifest/executor 的显式 preflight，但保持多成员 weighted WAL/native conversion 无实现时 fail-closed；之后继续真实 netns/跨宿主可行性和 operator drain/fence 证据。
 2026-11-28 下一步先完成 fresh staging payload digest 的完整 root gate 与独立 commit；之后继续只读 fresh-state validator、source membership/quorum proof 和 multi-member WAL/native executor/rollback/operator fence。
 
 2026-11-28 下一步先完成 executable identity recheck 的完整 root gate 与独立 commit；之后继续 fresh HashiCorp staging 的 payload digest、source membership/quorum proof、WAL/native executor 和真实 operator fence。
