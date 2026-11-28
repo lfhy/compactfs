@@ -1,3 +1,5 @@
+2026-11-28 OPEN：weighted flat Entry单遍decoder通过兼容/QA/micro但真实c1中位−0.2922779556%/1正未过原门槛，已撤回生产并保留5tests+Fuzz；20.5397倍单Writer差距、串行同步事务成本未闭合。Bootstrap admission仅静态三case风险待真实复现，不称已确认运行故障；Hashi转换/operator fence、在线RAID/EC重建写、current-HEAD 1M、跨物理机/掉电仍OPEN。 见[记录](../../docs/weighted-entry-decode-screen-20261128.md)。
+
 2026-11-28 OPEN：Hashi读准入省重复Verify已通过完整QA/真实ordinary及actual-race Meta/Auth，但未做吞吐A/B，默认weighted正式10k写107.676 vs2211.629289 ops/s（20.5397倍）不受本步影响。Hashi WAL/native转换/operator fence、在线RAID/EC重建写、current-HEAD 1M、跨物理机/掉电仍未闭合。取消可留下晚commit空Barrier；不能扩大为新取消或持久保证。 见[实现与真实验证](../../docs/hashicorp-read-admission-20261128.md)。
 
 2026-11-28 OPEN：8cd3639正式3×(1k/10k)18检查通过，但10k写107.676 vs2211.629289 ops/s仍慢20.5397倍；读391.996 vs71188.052931，不能宣称性能达标。current-HEAD 1M、Hashi WAL/native转换/operator fence、在线重建写、跨物理机/掉电仍未完成。本批RF3全内容hash未跑；verifier.limitations旧固定18raw文字与本次实际12raw不符，原件保留、标签待独立修复。 见[正式对比记录](../../docs/old-singlewriter-qualification-8cd3639.md)。

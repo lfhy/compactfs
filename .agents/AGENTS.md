@@ -1,3 +1,5 @@
+2026-11-28 交接weighted decoder筛选NOT_ADOPTED，候选f0db…完整封存，生产回b188且5兼容tests+Fuzz保留为7f605838…；15候选QA与6恢复QA独立绑定，首编译/负控解析FAIL和三轮fuzz限制保留。真实c1−0.2922779556%/1正不授提速；下一Bootstrap仅静态三case计划。 见[记录](../docs/weighted-entry-decode-screen-20261128.md)。
+
 2026-11-28 HashiCorp读准入交接绑定parent43d25de、1412输入6c7c7983…、完整QA/真实普通及actual-race Meta/Auth与两负控；保留首个baseline和overlay编译错误，不能把engine-only Barrier晚commit说成无WAL副作用。weighted20.5397倍差距仍OPEN。 见[实现与真实验证](../docs/hashicorp-read-admission-20261128.md)。
 
 2026-11-28 交接新增8cd3639正式3×(1k/10k)，保留12raw/6summary和18检查原件、固定source/ELF及sidecar采样限制；10k写差距20.5397倍仍OPEN，不将证据完整性PASS说成性能已修复。 见[正式对比记录](../docs/old-singlewriter-qualification-8cd3639.md)。

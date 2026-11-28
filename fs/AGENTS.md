@@ -1,3 +1,5 @@
+2026-11-28 weighted flat Entry decoder候选因真实c1三对中位−0.2922779556%/1正未过预声明而撤回；生产回b188，兼容测试/Fuzz保留，FUSE/Afero/NBD经原core/files路径，无新option/API/格式或确认边界。micro收益不授文件吞吐资格，写差距继续OPEN。 见[筛选记录](../docs/weighted-entry-decode-screen-20261128.md)。
+
 2026-11-28 HashiCorp read admission 去掉真实 Barrier 前的重复验证，FUSE/Afero/NBD 经原 core/files/replica 可达，无新 option/CLI/TOML/格式。quorum/FSM/native Sync/RF3及借用资源的 Close join保持；完整QA与实际race产品netns通过，但默认weighted差距未修复。 见[实现与真实验证](../docs/hashicorp-read-admission-20261128.md)。
 
 2026-11-28 weighted Meta组装层只合并Files并发准入的fresh ViewBarrier；FUSE/Afero/NBD仍共用原core/files路径，Lease Acquire/Sync/存储选项及格式未变。c8诊断中位+10.3548865741%、c1−0.2645906961%；旧Acquire collector仍撤回。 见[实现与实测](../docs/meta-files-gate-cohort-screen-20261128.md)。

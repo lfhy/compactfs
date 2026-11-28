@@ -1,3 +1,5 @@
+2026-11-28 Authority生产继续b188的inspect→严格legacy/envelope decode；flat Entry单遍候选真实c1筛选失败已撤回，只保留独立冻结oracle兼容测试/Fuzz。weighted encodeLegacyCommand、应用hash/seq/native marker、quorum/Apply/Sync/RF3路径不变，无新分布式接口或格式；Bootstrap风险目前仅静态三case计划，不是已复现/修复。 见[记录](../docs/weighted-entry-decode-screen-20261128.md)。
+
 2026-11-28 HashiCorp Check/View、内部LeaderBarrier和migration fence helper采用保留的新durable LogBarrier同时提供多数派与FIFO完成，只省重复VerifyLeader；原Authority gate/apply锁管理本机所有权，不代替共识。write/activation/snapshot Verify不改，migration clear不经fenced View，无新API/格式。 见[实现与真实验证](../docs/hashicorp-read-admission-20261128.md)。
 
 2026-11-28 8cd3639正式对比继续三等权weighted Meta（priority100/80/60）/三RF3 Local Data/独立Auth与Gateway/单SDK，对照pre-distributed f761ef6 native Afero单进程；18检查PASS并不等价于相同架构或确认成本，10k写current/legacy仅0.04868628。无新分布式接口/格式。 见[正式对比记录](../docs/old-singlewriter-qualification-8cd3639.md)。

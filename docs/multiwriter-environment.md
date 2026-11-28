@@ -1,3 +1,5 @@
+2026-11-28 weighted decoder screen固定clean b188 vs dirty f0db1413输入，12个独立cluster/cell、三对c1/c8各1000×4KiB/raw/1MiBchunk，三等权Meta/三RF3Data/Auth/Gateway、backend Sync、Go1.26/GOMAX2/GOGC200/不drop缓存。数据/TMPDIR在disk4；fuzzv1默认corpus cache非全隔离，v2非coverage，v3真插桩且全disk4，不能改写为全轮隔离。候选真实netns八门禁仅同宿主，network before7/after8后来7为不同cut，无/data1服务操作或物理资格。 见[记录](weighted-entry-decode-screen-20261128.md)。
+
 2026-11-28 HashiCorp读准入候选parent43d25de+1412输入6c7c7983…，Go1.26/GOMAX4、normal CGO0/race CGO1/GOWORKoff，disk4独占netns/veth；实际normal/race Meta main ELF和Auth服务helper分别实测。所有数据/TMPDIR在disk4，无/data1或服务操作；只限同宿主，不是跨机/掉电或性能资格。 见[实现与真实验证](hashicorp-read-admission-20261128.md)。
 
 2026-11-28 8cd3639正式3×(1k/10k)位于disk4 cpfs-oldcmp-8cd3639-5kyysuxo：standalone clean detached current/legacy、三等权Meta(priority100/80/60)/三RF3Data/Auth/Gateway、raw4KiB/append1KiB/1MiBchunk/backend Sync、GOMAX2/GOGC200、共享主机/缓存不drop。18检查PASS不授跨机/掉电/1M资格。 见[正式对比记录](old-singlewriter-qualification-8cd3639.md)。

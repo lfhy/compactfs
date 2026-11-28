@@ -1,3 +1,5 @@
+2026-11-28 [weighted Entry decoder筛选](../docs/weighted-entry-decode-screen-20261128.md)NOT_ADOPTED：micro raw速度+71.691988%/+87.955108%，真实c1三对−0.2922779556%/1正，未达原≥5%且2正。生产回b188严格decoder，五兼容测试+Fuzz保留，无新API/格式；同步事务成本与20.5397倍写差距仍OPEN。
+
 2026-11-28 HashiCorp读准入保留每次新LogBarrier/多数派/FSM，只去掉紧邻它前的重复VerifyLeader；View末尾同任期/Active与migration fence原规则不变。1412输入、全QA、真实普通/race Meta/Auth和两机制负控已绑定；默认weighted20.5397倍写差距继续OPEN。 见[实现与真实验证](../docs/hashicorp-read-admission-20261128.md)。
 
 2026-11-28 clean detached8cd3639的正式old/current声明矩阵3×(1k/10k)完成，原独立verifier18检查PASS、12rawround+6current summary，wall2192.968275s。10k write107.676 vs2211.629289 ops/s（current/legacy0.04868628，仍慢20.5397倍），random_read391.996 vs71188.052931；PASS仅指证据/正确性矩阵，不是性能目标达成。 本批不覆盖1M、跨机、掉电或Hashi生产迁移，Go分层/确认边界保持。 见[正式对比记录](../docs/old-singlewriter-qualification-8cd3639.md)。

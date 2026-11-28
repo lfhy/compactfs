@@ -1,3 +1,5 @@
+2026-11-28 weighted flat Entry decoder候选经固定三对A/B判NOT_ADOPTED，c1中位−0.2922779556%/1正，c8+0.3231007384%；raw CPU micro收益与12k全写全读零失败不等于文件提速。生产回b188、五兼容测试+Fuzz保留，15候选QA/6恢复QA及2499/4279受限审计各自通过。无新公共分布式接口/格式/确认边界；正式20.5397倍写差距、迁移/在线重建/跨机掉电继续OPEN。 见[记录](weighted-entry-decode-screen-20261128.md)。
+
 2026-11-28 clean detached8cd3639的正式old/current声明矩阵3×(1k/10k)完成，原独立verifier18检查PASS、12rawround+6current summary，wall2192.968275s。10k write107.676 vs2211.629289 ops/s（current/legacy0.04868628，仍慢20.5397倍），random_read391.996 vs71188.052931；PASS仅指证据/正确性矩阵，不是性能目标达成。 后续文档提交与该实测commit分开标识；当前1M/物理验证/Hashi生产迁移及写性能目标仍OPEN。 见[正式对比记录](old-singlewriter-qualification-8cd3639.md)。
 
 2026-11-28 新增已采纳weighted Files sealed-cohort fresh Gate：每批新鲜多数派读、晚到下一轮，无新RPC/格式；三对c8中位+10.3548865741%、c1−0.2645906961%、12k全写全读零失败，全QA与实际race产品netns通过。只限同宿主诊断，历史单Writer差距、正式当前资格/迁移/在线重建/跨机掉电仍OPEN。 见[实现与实测](meta-files-gate-cohort-screen-20261128.md)。

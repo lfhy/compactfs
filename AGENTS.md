@@ -1,3 +1,5 @@
+2026-11-28 weighted flat Entry decoder筛选NOT_ADOPTED：raw CPU micro虽+71.691988%/+87.955108%，真实三对c1中位−0.2922779556%且仅1/3正，未达原≥5%及2正；生产回b1887d4，五兼容测试+Fuzz保留，候选15QA/恢复6QA及独立审计分开绑定。原格式/Sync/quorum/RF3不变，20.5397倍写差距仍OPEN。 见[未采纳记录](docs/weighted-entry-decode-screen-20261128.md)。
+
 2026-11-28 HashiCorp 三条读准入仅移除实际 ReadBarrier 前的重复 VerifyLeader；新的 durable LogBarrier、多数派、FSM future 和 View 同 term/Active 复核保持。完整normal/race/full/vet/pure build、真实 Meta/Auth netns 与两负控已过；没有 weighted 提速或端到端 A/B 结论，20.5397倍单Writer差距仍OPEN。 见[实现与真实验证](docs/hashicorp-read-admission-20261128.md)。
 
 2026-11-28 clean detached8cd3639的正式old/current声明矩阵3×(1k/10k)完成，原独立verifier18检查PASS、12rawround+6current summary，wall2192.968275s。10k write107.676 vs2211.629289 ops/s（current/legacy0.04868628，仍慢20.5397倍），random_read391.996 vs71188.052931；PASS仅指证据/正确性矩阵，不是性能目标达成。 保留backend Sync、quorum、RF3和完整错误口径；本步仅记录证据/纠正文档拓扑，无新Go接口或格式，历史不同时间结果不作为受控提速。 见[正式对比记录](docs/old-singlewriter-qualification-8cd3639.md)。

@@ -1,3 +1,5 @@
+2026-11-28 [weighted flat Entry筛选](weighted-entry-decode-screen-20261128.md)记录NOT_ADOPTED：真实三对c1−0.2922779556%/1正未过原门槛，生产回b188、兼容tests/Fuzz保留。micro/15候选QA/6恢复QA/2499候选审计/4279恢复审计各保范围；fuzz缓存、JSON解析首FAIL、network after瞬时多link及RF3无全路径hash清单均明示，不授性能或物理资格。
+
 2026-11-28 HashiCorp读准入报告区分“省一次重复Verify”与仍保留的新durable Barrier；1412输入6c7c7983…绑定全部QA和真实普通/race Meta/Auth。baseline首次编译、负控compile FAIL与两个机制FAIL保留，closed-native Sync非fdatasync故障，firstinstall负控非clear负控；无新吞吐资格。 见[实现与真实验证](hashicorp-read-admission-20261128.md)。
 
 2026-11-28 clean detached8cd3639的正式old/current声明矩阵3×(1k/10k)完成，原独立verifier18检查PASS、12rawround+6current summary，wall2192.968275s。10k write107.676 vs2211.629289 ops/s（current/legacy0.04868628，仍慢20.5397倍），random_read391.996 vs71188.052931；PASS仅指证据/正确性矩阵，不是性能目标达成。 报告区分声明矩阵、18检查与12raw；旧limitations误写18raw单列说明，原件不改，额外RF3全内容hash未运行。 见[正式对比记录](old-singlewriter-qualification-8cd3639.md)。

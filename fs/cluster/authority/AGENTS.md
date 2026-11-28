@@ -1,3 +1,5 @@
+2026-11-28 flat raw Entry typed单遍候选NOT_ADOPTED：micro时间过关但versioned128B B/op+11.798680%/allocs+12，真实c1中位−0.2922779556%/1正不达≥5%且2正。command_codec.go逐byte回b188，command_codec_compatibility_test.go保留5Tests+Fuzz/冻结oracle；候选1413 f0db…与恢复1413 7f605838…独立QA。Bootstrap三个边界目前仅静态计划，须先真实复现，不能称已修复。 见[完整记录](../../../docs/weighted-entry-decode-screen-20261128.md)。
+
 2026-11-28 HashiCorp hashicorpView/hashicorpLeaderBarrier/migrationFenceQuorumBarrier只移除紧邻新ReadBarrier前的VerifyLeader；真实新quorum日志/FSM future保持，View末尾同term/Active/apply锁保持。取消后的空Barrier可能晚提交，错误时序不承诺相同；normal/race重复、still-Active netns、两个移除Barrier负控及全QA/实际Meta/Auth产品通过。 见[实现与真实验证](../../../docs/hashicorp-read-admission-20261128.md)。
 
 2026-11-28 `RegisterWALOnlyBatch`/`TransactWALOnlyBatch` 和 weighted range Apply 只对显式注册同域 fresh stable prefix 合并同步 journal Tx；至多64条/8MiB encoded 原命令，cut/activation/term及原 quorum/Apply 保持。StageBatch 一次 Publish/Discard，失败保留原 decided pending range；坏后缀先完成合法 prefix，旧/abort/native 仍 scalar。没有新 Entry/WAL/wire/卷格式，不能将显式接口称 Files 自动合批或整体提速。见[实现与边界](../../../docs/authority-wal-range-apply-20261128.md)。
