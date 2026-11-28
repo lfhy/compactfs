@@ -1,3 +1,9 @@
+2026-11-28 source `1c7050e` pure-Go product ELF 绑定的 Meta HashiCorp/weighted
+netns-veth normal/race gates 全部 PASS（15.665/17.369s、21.859/23.999s）；
+disk4、namespace、process 清理完成。race 只 instrument harness，spawned product
+仍为纯 Go；不扩大为跨机、掉电、WAL/native 或 operator fence 证据。见
+`docs/meta-auth-hashicorp-product-netns-current-1c7050e.md`。
+
 2026-11-28 clean `fdfa36b` HashiCorp Authority netns/veth gate 在 disk4
 TMPDIR 通过 normal/race 1.204s/2.479s：多数派提交、少数派拒写、旧 leader
 隔离失活、替代选主和追赶均通过，测试根清理完成。仍仅同宿主 Linux 网络证据，

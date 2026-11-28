@@ -1,3 +1,12 @@
+2026-11-28 当前纯 Go product ELF（source `1c7050e`，SHA-256
+`1a563839b0524c77bdf0242291946b25d5f84516f8ccc6183e83694791f270bb`）的 Meta
+HashiCorp 与 weighted veth/netns gates normal/race 全部通过：15.665/17.369s、
+21.859/23.999s；disk4 隔离根、namespace 和进程清理完成。覆盖三 Meta/三 RF3
+Data 的多数派丢失、少数派拒写、替代选主、旧 leader 重开追赶及 HashiCorp
+paused-writer/native admission。race 只 instrument harness，spawned product
+仍是上述纯 Go ELF；证据仅限同宿主，不覆盖跨机、掉电、WAL/native conversion、
+operator drain/fence 或默认 engine。见 [当前 product gates](meta-auth-hashicorp-product-netns-current-1c7050e.md)。
+
 2026-11-28 当前 HEAD `fdfa36b` 的 HashiCorp Authority Linux netns/veth gate
 normal/race 通过（1.204s/2.479s），TMPDIR 在 disk4 隔离根且测试目录清理完成；
 覆盖多数派提交、少数派拒写、旧 leader 隔离失活、替代选主和追赶。证据仅限

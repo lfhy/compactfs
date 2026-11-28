@@ -1109,6 +1109,13 @@ Coordinator-owned `CPFS_MIGRATION_*` values are now de-duplicated against inheri
 2026-11-28 [Current weighted Meta product netns gate at `43d8d3b`](meta-weighted-netns-current-43d8d3b.md) pure Go/race 23.269/30.509s 通过，disk4 隔离目录清理为空；范围仍限同宿主 Linux，不覆盖跨机、掉电或正式性能。
 2026-11-28 [Eventual snapshot lost-commit regression stability](eventual-snapshot-commit-test-stability-20261128.md) makes the ACK-loss test wait for durable install before the intentional timeout; receipt, sequence, cursor, and cleanup assertions remain strict, with no distributed or power-loss qualification.
 2026-11-28 [PostCommit proof status snapshot reuse](postcommit-proof-status-snapshot-20261128.md) removes one duplicate weighted Raft status lock read during proof mint/consume; complete cut, fallback quorum, native Apply/Sync and fencing semantics remain unchanged, with no end-to-end performance qualification.
+2026-11-28 source `1c7050e` rebuilt pure-Go product ELF and Meta HashiCorp/
+weighted product netns gates all passed in normal/race (15.665/17.369s and
+21.859/23.999s) with disk4 cleanup. The race harness does not make the spawned
+product ELF a race binary; this remains same-host evidence, not cross-host,
+power-loss, WAL/native or operator-fence qualification. See
+[`meta-auth-hashicorp-product-netns-current-1c7050e.md`](meta-auth-hashicorp-product-netns-current-1c7050e.md).
+
 2026-11-28 clean `fdfa36b` HashiCorp Authority netns/veth gate normal/race
 通过（1.204s/2.479s），disk4 TMPDIR 和 test-owned state 清理完成；范围仅
 同宿主多数派/少数派/旧 leader 失活/替代选主/追赶，不覆盖跨机、掉电、

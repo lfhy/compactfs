@@ -1,3 +1,11 @@
+2026-11-28 Current product Meta HashiCorp and weighted netns/veth gates passed
+normal/race from pure-Go ELF source `1c7050e` (15.665/17.369s and
+21.859/23.999s); disk4 work roots, namespaces and owned processes were cleaned.
+The `-race` invocation instruments the harness only; the spawned product stays
+pure Go. This is same-host Linux evidence and does not prove cross-host,
+power-loss, WAL/native conversion or operator drain/fence. See
+[`docs/meta-auth-hashicorp-product-netns-current-1c7050e.md`](../../docs/meta-auth-hashicorp-product-netns-current-1c7050e.md).
+
 2026-11-28 `writeMigrationFenceEvidence` now rejects final and ancestor
 symlinks before creating the temporary evidence file or renaming it. The
 standalone `migration-fence --evidence-file` path therefore cannot redirect

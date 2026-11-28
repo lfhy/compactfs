@@ -1,3 +1,7 @@
+2026-11-28 `1c7050e` pure-Go product 的 HashiCorp/weighted Meta netns normal/race
+四次通过并清理完成；race 仅 harness，spawned product 仍纯 Go。跨物理机、共享块
+fencing、掉电、WAL/native conversion 和 operator drain/fence 仍 OPEN。
+
 2026-11-28 `fdfa36b` HashiCorp Authority netns/veth normal/race 通过并清理完成，
 闭合当前 HEAD 的同宿主多数派丢失/旧 leader 失活/替代追赶证据；跨物理机、共享块
 fencing、掉电、WAL/native conversion 和 operator drain/fence 仍 OPEN。

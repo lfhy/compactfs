@@ -1,3 +1,8 @@
+2026-11-28 Product Meta HashiCorp and weighted netns/veth gates are rebound to
+source `1c7050e` with normal/race results and pure-Go ELF provenance; they remain
+same-host evidence only. See
+[`docs/meta-auth-hashicorp-product-netns-current-1c7050e.md`](../docs/meta-auth-hashicorp-product-netns-current-1c7050e.md).
+
 2026-11-28 Current `fdfa36b` HashiCorp Authority netns/veth normal/race gate
 passes with real majority loss, inactive old leader, replacement and catch-up;
 it remains same-host Linux evidence only. See
