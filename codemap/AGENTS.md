@@ -1,3 +1,5 @@
+2026-11-28 format-2 RF3 read-page issuance now shares one fresh Meta view for up to three exact read-page grants through the existing batch interface; independent Auth admission and per-token scopes remain. See [read-page grant batch](../docs/read-page-grant-batch-20261128.md).
+
 2026-11-28 地图区分 fresh HashiCorp staging 的只读 identity/log/snapshot 验收与 serving/migration 授权；adapter envelope 仅校验 opaque payload 的长度与摘要，不解析 Authority CPFSAIM1。见 [staging validation](../docs/hashicorp-fresh-snapshot-validation-20261128.md)。
 
 2026-11-28 当前地图绑定 `b9e5a74`/`67555c2` 的 netns、target rehearsal 和本机迁移路径 guard；这些只描述已实测的同宿主与本机边界，默认 engine/跨机/掉电仍 OPEN。

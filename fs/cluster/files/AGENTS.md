@@ -1,3 +1,5 @@
+2026-11-28 format-2 `readGrants` 复用既有 `IssueBatch`，每批最多三张独立 read-page 票、每票最多256对象；原 scalar fallback、精确 scope/版本/region顺序与失败整计划丢弃保持。Raft Meta 使用一次 fresh ViewBarrier，外部 Auth 保留独立 batch admission。无新接口/格式/选项，不影响 Sync/RF3/Lease/Fencing。见 [read-page batch](../../../docs/read-page-grant-batch-20261128.md)。
+
 2026-11-28 direct begin/append dispatch uses the core single-use snapshot proof and direct commit/window wrappers; test doubles without the optional interface retain the generic path. This removes only a duplicate pre-drain, not RF3, leases, CAS, quorum, Sync or confirmation boundaries. See [`docs/core-direct-snapshot-proof-20261128.md`](../../../docs/core-direct-snapshot-proof-20261128.md).
 
 2026-11-28 `commitDirect` 对恰好一个已发布对象的固定窗口直接比较 `chunk.Ref`，避免为单对象提交分配 published map；append/多对象和空/未发布集合保留原拒绝与 map 校验。lease、CAS、Authority quorum、Data RF3、Sync 和确认边界不变。见 [`docs/direct-commit-single-object-fastpath-20261128.md`](../../../docs/direct-commit-single-object-fastpath-20261128.md)。

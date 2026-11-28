@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"sync/atomic"
 	"testing"
@@ -160,7 +161,98 @@ func TestDirectReplicaBatchIssuerWritesAndReadsRF3(t *testing.T) {
 	if _, err := file.ReadAt(t.Context(), got, 0); err != nil || !bytes.Equal(got, raw) {
 		t.Fatalf("readback err=%v match=%t", err, bytes.Equal(got, raw))
 	}
+	if batchCalls.Load() != 2 {
+		t.Fatalf("write and read batch calls=%d want 2", batchCalls.Load())
+	}
 	if err := file.Close(t.Context()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDirectReadPageBatchIssuerKeepsExactScope(t *testing.T) {
+	for _, count := range []int{1, 128, 257} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			fixture := newReadGrantFixture(t, count)
+			signer := fixture.server.cfg.Issue
+			fixture.server.cfg.Issue = func(context.Context, string, cluster.Grant) (cluster.Credentials, error) {
+				t.Fatal("read page used scalar issuer instead of the configured batch issuer")
+				return cluster.Credentials{}, nil
+			}
+			calls := 0
+			fixture.server.cfg.IssueBatch = func(ctx context.Context, principal string, grants []cluster.Grant) ([]cluster.Credentials, error) {
+				calls++
+				if len(grants) == 0 || len(grants) > clusterstore.Replicas {
+					t.Fatalf("unbounded read page batch: %d", len(grants))
+				}
+				credentials := make([]cluster.Credentials, len(grants))
+				for i, grant := range grants {
+					var err error
+					credentials[i], err = signer(ctx, principal, grant)
+					if err != nil {
+						return nil, err
+					}
+				}
+				return credentials, nil
+			}
+			plan, err := fixture.plan(directGrantFormat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantCalls := (count + readGrantObjects - 1) / readGrantObjects
+			if calls != wantCalls || fixture.issued.Load() != int64(wantCalls*clusterstore.Replicas) {
+				t.Fatalf("batch calls=%d signatures=%d want %d/%d", calls, fixture.issued.Load(), wantCalls, wantCalls*clusterstore.Replicas)
+			}
+			leaves, err := chunk.LeafRefs(fixture.entry.Chunks[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			for index, leaf := range leaves {
+				grants := plan.Leaves[leaf.Hash]
+				if len(grants) != clusterstore.Replicas || grants[0].Node.NodeID != "data-2" {
+					t.Fatalf("read batch lost replicas or local preference: %+v", grants)
+				}
+				objects := min(readGrantObjects, count-(index/readGrantObjects)*readGrantObjects)
+				for _, grant := range grants {
+					verifyReadGrant(t, fixture, plan, grant, objects)
+				}
+			}
+		})
+	}
+}
+
+func TestDirectReadPageBatchIssuerRejectsPartialPlan(t *testing.T) {
+	for _, mode := range []string{"failure", "short", "extra", "canceled", "later-batch"} {
+		t.Run(mode, func(t *testing.T) {
+			count := 1
+			if mode == "later-batch" {
+				count = 257
+			}
+			fixture := newReadGrantFixture(t, count)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			calls := 0
+			fixture.server.cfg.IssueBatch = func(_ context.Context, _ string, grants []cluster.Grant) ([]cluster.Credentials, error) {
+				calls++
+				switch mode {
+				case "failure":
+					return make([]cluster.Credentials, 1), errors.New("signer unavailable")
+				case "short":
+					return make([]cluster.Credentials, len(grants)-1), nil
+				case "extra":
+					return make([]cluster.Credentials, len(grants)+1), nil
+				case "canceled":
+					cancel()
+				case "later-batch":
+					if calls == 2 {
+						return nil, errors.New("later batch failed")
+					}
+				}
+				return make([]cluster.Credentials, len(grants)), nil
+			}
+			plan, err := fixture.server.makeDirectPlan(ctx, fixture.principal, request{Size: fixture.entry.Size, GrantFormat: directGrantFormat}, nil, fixture.entry, false)
+			if err == nil || !reflect.DeepEqual(plan, directPlan{}) || fixture.issued.Load() != 0 {
+				t.Fatalf("failed batch leaked plan or fell back: plan=%+v err=%v scalar=%d", plan, err, fixture.issued.Load())
+			}
+		})
 	}
 }

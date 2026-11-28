@@ -1,3 +1,5 @@
+2026-11-28 读取漏接批签已修，3对256文件同机诊断c1中位观察+23.715%，不能外推10k/1M或跨机。OPEN：旧/新10k write历史仍约20.6倍慢；两次Authority/native durable事务与额外控制往返仍需真实写A/B修复，禁止关Sync/quorum/Apply。HashiCorp转换/operator fence/物理资格仍未完成。
+
 2026-11-28 OPEN：`ValidateFreshStaticSnapshot` 只证明单个新建 HashiCorp staging 的本地字节完整性与静态身份；没有 weighted WAL→HashiCorp native 转换、source quorum 等价证明、per-member durable publish/rollback、operator fence/drain、跨物理机或掉电证据。
 2026-11-28 FreshSnapshot staging 已可绑定可选 payload SHA（待 gate/commit），但仍只是 initializing term/index-1 primitive；WAL/native conversion、source membership/quorum proof、逐成员 phase、rollback、operator fence、跨机与掉电继续 OPEN。
 

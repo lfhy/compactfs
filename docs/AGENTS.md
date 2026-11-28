@@ -1,3 +1,5 @@
+2026-11-28 format-2 RF3 read-page issuance now shares one fresh Meta view for up to three exact read-page grants through the existing batch interface; independent Auth admission and per-token scopes remain. See [read-page grant batch](read-page-grant-batch-20261128.md).
+
 2026-11-28 [HashiCorp fresh snapshot validation](hashicorp-fresh-snapshot-validation-20261128.md) records the read-only staging validator: identity, initializing marker, bootstrap log, snapshot metadata/CRC/envelope and payload digest are checked without writable state or Node.Start. It remains staging evidence only; weighted WAL conversion, source quorum, fencing, multi-member publication, cross-host and power-loss qualification remain open.
 2026-11-28 [Direct immutable snapshot proof](core-direct-snapshot-proof-20261128.md) removes one duplicate direct begin-to-commit pre-drain only after an explicit generation/version-bound snapshot proof; RF3, lease/CAS, quorum, native Sync and post-publication barriers remain, and no E2E performance qualification is claimed.
 

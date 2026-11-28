@@ -1,3 +1,5 @@
+2026-11-28 format-2 RF3 read-page issuance now shares one fresh Meta view for up to three exact read-page grants through the existing batch interface; independent Auth admission and per-token scopes remain. See [read-page grant batch](../docs/read-page-grant-batch-20261128.md).
+
 2026-11-28 HashiCorp fresh staging validation reads fixed bbolt buckets and upstream snapshot files directly, checking term/index baseline, static membership digest, CRC64 and adapter v2 envelope without constructing the mutating snapshot store. The marker remains initializing; this does not authorize serving or migration. See [`../docs/hashicorp-fresh-snapshot-validation-20261128.md`](../docs/hashicorp-fresh-snapshot-validation-20261128.md).
 2026-11-28 Authority migration fencing tolerates a crash after durable fence publication but before evidence return: the exact fence can be retried under a fresh quiesce barrier, while a different identity conflicts. The first-install stable/quorum/watermark path is unchanged. See `../docs/authority-fence-evidence-retry-20261128.md`.
 

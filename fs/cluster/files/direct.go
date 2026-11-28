@@ -276,6 +276,36 @@ func (s *Server) readGrants(ctx context.Context, p cluster.Principal, records []
 		return order[i].incarnation < order[j].incarnation
 	})
 	result := make(map[string][]dataGrant)
+	// Bound each issuer call and the pending page scopes to RF3's three
+	// grants. Batch-capable issuers can validate these approved read scopes
+	// against one fresh Authority view; scalar issuers retain their old path.
+	type grantPage struct {
+		items []pending
+		grant cluster.Grant
+	}
+	pages := make([]grantPage, 0, clusterstore.Replicas)
+	flush := func() error {
+		if len(pages) == 0 {
+			return nil
+		}
+		grants := make([]cluster.Grant, len(pages))
+		for i := range pages {
+			grants[i] = pages[i].grant
+		}
+		credentials, err := s.issueBatch(ctx, p.AccessKeyID, grants)
+		if err != nil {
+			return err
+		}
+		for i, page := range pages {
+			for _, item := range page.items {
+				item.grant.Credentials = credentials[i]
+				result[item.hash] = append(result[item.hash], item.grant)
+			}
+		}
+		clear(pages)
+		pages = pages[:0]
+		return nil
+	}
 	for _, key := range order {
 		items := groups[key]
 		for start := 0; start < len(items); start += readGrantObjects {
@@ -284,15 +314,16 @@ func (s *Server) readGrants(ctx context.Context, p cluster.Principal, records []
 			for i, item := range page {
 				objects[i] = clusterdata.TransferObject(item.grant.Transfer)
 			}
-			credentials, err := s.issue(ctx, p.AccessKeyID, cluster.Grant{NamespaceID: s.cfg.NamespaceID, TargetNodeID: key.node, StorageIncarnation: key.incarnation, Operation: string(clusterdata.Read), VolumeID: s.cfg.FileSystem.VolumeID(), PlanID: planID, Objects: objects, Expires: expiry})
-			if err != nil {
-				return nil, err
-			}
-			for _, item := range page {
-				item.grant.Credentials = credentials
-				result[item.hash] = append(result[item.hash], item.grant)
+			pages = append(pages, grantPage{items: page, grant: cluster.Grant{NamespaceID: s.cfg.NamespaceID, TargetNodeID: key.node, StorageIncarnation: key.incarnation, Operation: string(clusterdata.Read), VolumeID: s.cfg.FileSystem.VolumeID(), PlanID: planID, Objects: objects, Expires: expiry}})
+			if len(pages) == clusterstore.Replicas {
+				if err := flush(); err != nil {
+					return nil, err
+				}
 			}
 		}
+	}
+	if err := flush(); err != nil {
+		return nil, err
 	}
 	for hash, grants := range result {
 		ranks := preferred[hash]

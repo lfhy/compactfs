@@ -67,10 +67,10 @@ type ServerConfig struct {
 	// Issue may be called concurrently for independently admitted plans; it
 	// must honor context cancellation and must not panic.
 	Issue cluster.Issuer
-	// IssueBatch optionally signs all replica grants for one approved object
-	// under a shared authority barrier. It has the same cancellation and
+	// IssueBatch optionally signs independently approved replica or read-page
+	// grants under a shared authority barrier. It has the same cancellation and
 	// concurrency requirements as Issue and must preserve order and exact scope.
-	// When nil, direct grants use Issue once per replica.
+	// When nil, direct grants use Issue once per replica or read page.
 	IssueBatch                  cluster.BatchIssuer
 	Authenticate                cluster.Authenticator
 	MaxIO, MaxHandles, MaxPlans int

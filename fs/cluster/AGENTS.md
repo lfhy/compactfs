@@ -1,3 +1,5 @@
+2026-11-28 files format-2 reads now use the existing BatchIssuer for at most three independently approved target/pages per fresh Meta view; exact token scopes and independent external Auth admission remain. See [read-page batch](../../docs/read-page-grant-batch-20261128.md).
+
 2026-11-28 Authority migration fence 的 quiesce handler 现在覆盖“durable fence 后 evidence 写回前崩溃”的重试：同一 canonical fence 重新取 quiesce evidence 并 idempotent 返回原 source cut，不同 fence 仍拒绝。首次 fence 的 active/stable/quorum/native watermark gate 不变；不提供跨机 fencing、WAL/native conversion 或掉电资格。见 [`../docs/authority-fence-evidence-retry-20261128.md`](../docs/authority-fence-evidence-retry-20261128.md)。
 
 2026-11-27 `validateConsensus` 对显式 HashiCorp engine 要求 consensus 成员是等正权、正 priority 的静态 voter，HashiCorp/HTTP 成员 ID 与 pins 精确对应，并要求本地 Advertise 命中静态 Raft 地址；HTTP endpoint 与 Raft address 不做字符串比较。启动前 fail-closed 记录见 [配置门禁](../../docs/hashicorp-consensus-membership-gate-20261127.md)。
