@@ -1,3 +1,5 @@
+2026-11-28 clean `090bc4a` disk4 pprof smoke completed with 12/12 captures, benchmark exit 0 and `diagnostic_only=true`. Meta CPU is dominated by durable bbolt/Raft commit, syscall, RPC/WebSocket and JSON; Data has too few samples for a hotspot claim. No safe shortcut was found that preserves Sync/quorum/Apply/fencing, so no performance qualification is claimed. See `docs/multiwriter-pprof-diagnostic-20261128.md`.
+
 2026-11-28 Authority quiesce fence handler 已修复 durable fence→evidence 写回前崩溃窗口：同一 canonical fence 重试时重新取 quiesce evidence、保留原 StableCut 并幂等返回；不同 fence 仍 conflict。normal/race focused 通过；首次 active/stable/quorum/watermark gate 未放宽。见 `docs/authority-fence-evidence-retry-20261128.md`。
 
 2026-11-28 HashiCorp MigrationRollout 的 `stopping` crash-resume 路径已补 source inventory+全部成员目录 preflight；inventory 未变但 raft.db/snapshot 漂移时保持 stopping 且不再调用 Stop。cmd/cluster normal/race 待本步完整门禁确认；该项仍只收敛本机 rollout 窗口，不是 operator fence/WAL conversion/跨机/掉电证据。见 `docs/migration-rollout-stop-resume-preflight-20261128.md`。

@@ -1,3 +1,5 @@
+2026-11-28 pprof diagnostic confirms the remaining cost is durable Raft/bbolt/RPC/JSON work, not a proven removable lock. Do not skip Sync/quorum or introduce implicit group commit; continue the multi-member HashiCorp WAL/native executor and operator drain/fence boundary, with a real A/B only after a candidate preserves the confirmation contract.
+
 2026-11-28 fence evidence crash-resume 已闭合；下一步继续做 full root gates，并审查跨服务 Meta/Auth/native drain 的真实 operator lifecycle，不能把同 fence 重试升级成跨机 fencing。
 
 2026-11-28 下一步先完成 stopping-resume preflight 的 cmd/cluster normal/race、root full/vet/build，再继续审查 fence evidence crash recovery；不要把本地 rollout 重试保护写成完整 operator fencing。

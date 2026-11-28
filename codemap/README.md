@@ -1,3 +1,5 @@
+2026-11-28 [`090bc4a` pprof diagnostic](../docs/multiwriter-pprof-diagnostic-20261128.md) records the current clean smoke profile and binds the observed Meta bbolt/Raft/RPC/JSON costs. It is diagnostic-only; no confirmation-boundary shortcut or formal throughput claim follows.
+
 2026-11-28 Authority fence evidence now has an idempotent same-fence retry path after durable publication, preserving the original source cut and rejecting conflicting identities; first-install quorum and watermark checks remain unchanged. See [`../docs/authority-fence-evidence-retry-20261128.md`](../docs/authority-fence-evidence-retry-20261128.md)。
 
 2026-11-28 MigrationRollout `stopping` 恢复重试现在在再次 Stop 前验证 HashiCorp source 全成员目录，关闭 inventory 不变但成员状态漂移的重复停机窗口；不改变 operator fence、WAL/native 或跨机边界。见 [`../docs/migration-rollout-stop-resume-preflight-20261128.md`](../docs/migration-rollout-stop-resume-preflight-20261128.md)。
