@@ -1,3 +1,5 @@
+2026-11-28 `cmd/auth/weighted_network_netns_linux_test.go` 增加默认 weighted AuthServer 的真实三进程 netns/veth 门禁，normal/race 实测通过；这是同宿主网络故障证据，不是跨机/掉电/生产转换资格。见 [`../docs/auth-weighted-netns-20261128.md`](../docs/auth-weighted-netns-20261128.md)。
+
 2026-11-28 HashiCorp target-manifest publication now walks final/ancestor components before creating or linking the canonical file; this local path guard leaves identity, format and fsync semantics unchanged and is not WAL/native or cross-host qualification. See [`../docs/hashicorp-target-manifest-path-guard-20261128.md`](../docs/hashicorp-target-manifest-path-guard-20261128.md).
 
 2026-11-28 HashiCorp target-state quarantine now rejects final/ancestor symlink roots before creation/rename; this is local path hardening and does not change migration format, cross-directory atomicity, WAL/native conversion or physical-failure qualification. See [`../docs/hashicorp-target-quarantine-path-guard-20261128.md`](../docs/hashicorp-target-quarantine-path-guard-20261128.md).

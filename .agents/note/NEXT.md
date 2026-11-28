@@ -1,3 +1,5 @@
+2026-11-28 weighted Auth netns/veth gate 已闭合同宿主默认引擎多数派缺口；下一步仍是 HashiCorp 多成员离线 WAL/native 转换、operator drain/fence、跨机网络与掉电证据。不得把本门禁升级成跨机或生产切换资格。
+
 2026-11-28 target manifest publication redirect is closed with a
 fail-closed ancestor walk. Continue the offline multi-member WAL/native
 executor and operator drain/fence boundary; local path guards are not

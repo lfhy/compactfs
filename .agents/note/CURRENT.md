@@ -1,3 +1,5 @@
+2026-11-28 新增 weighted AuthServer 三进程真实 netns/veth 门禁，normal/race 均通过（2.861s/3.862s），覆盖 follower 隔离多数派提交、双 follower 丢多数拒写、替代选主和旧节点重启追赶；disk4 owned 根、namespace、helper 清理完成。仅同宿主 Linux 网络证据，不覆盖跨机、掉电、operator drain/fence、HashiCorp WAL/native conversion 或默认生产 engine 切换。见 `docs/auth-weighted-netns-20261128.md`。
+
 2026-11-28 HashiCorp target-manifest publication now rejects final/ancestor
 symlinks before `MkdirAll`, temp creation, or no-replace link. The Linux
 negative control confirms a redirected parent remains untouched. Identity,

@@ -1,3 +1,5 @@
+2026-11-28 Weighted AuthServer now has an opt-in three-process Linux netns/veth gate covering majority loss, minority rejection, replacement election and restart catch-up. The gate is evidence for same-host networking only; it does not change consensus, durability, WAL/native conversion or cross-host/power-loss qualification. See `../docs/auth-weighted-netns-20261128.md`.
+
 2026-11-28 HashiCorp target manifest publication rejects final/ancestor symlinks before no-replace temp/link publication, so the operator identity cannot be redirected by a missing parent path. This remains local path hardening without WAL/native conversion, operator fencing, cross-directory atomicity or physical-failure proof. See `../docs/hashicorp-target-manifest-path-guard-20261128.md`.
 
 2026-11-28 `QuarantineHashiCorpTargetState` validates every quarantine-root ancestor before `MkdirAll` and per-member rename, preventing path redirects while retaining idempotent member quarantine. It remains a local guard without cross-directory atomicity, WAL/native conversion, operator fence, cross-host or power-loss proof. See `../docs/hashicorp-target-quarantine-path-guard-20261128.md`.

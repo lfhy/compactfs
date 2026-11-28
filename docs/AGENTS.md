@@ -1,3 +1,5 @@
+2026-11-28 新增 [weighted Auth netns gate](auth-weighted-netns-20261128.md)，绑定当前源码的 normal/race 实测与 owned disk4 清理；仅同宿主 Linux 网络证据，未覆盖跨机、掉电、operator fencing 或 weighted→HashiCorp WAL/native conversion。
+
 2026-11-28 [HashiCorp target manifest path guard](hashicorp-target-manifest-path-guard-20261128.md) rejects final/ancestor symlinks before manifest publication; it closes local redirect risk only and leaves WAL/native conversion, operator fence, cross-host and power-loss evidence open.
 
 2026-11-28 [HashiCorp target quarantine path guard](hashicorp-target-quarantine-path-guard-20261128.md) rejects final/ancestor symlinks before quarantine root creation or member rename; this closes local redirect risk only and leaves WAL/native conversion, operator fencing, cross-host and power-loss evidence open.

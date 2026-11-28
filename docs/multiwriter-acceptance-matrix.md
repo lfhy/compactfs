@@ -1,3 +1,5 @@
+2026-11-28 `cmd/auth` weighted AuthServer 三进程 netns/veth gate 已实测通过（normal 2.861s，race 3.862s），覆盖多数派提交、无多数拒写、替代选主和重启追赶。该项只关闭同宿主默认 weighted Auth 的网络证据缺口；跨物理机、掉电、operator drain/fence、HashiCorp WAL/native conversion 和正式性能资格仍 OPEN。见 [gate report](auth-weighted-netns-20261128.md)。
+
 2026-11-28 当前 HEAD `2d94533` 的三个 rollout 边界修复已独立通过：`05b28b5` 在
 HashiCorp source transfer 首次 intent 与 stop/fence 前重验全部源成员，已知失配不进入停机窗口；
 `ed20408` 拒绝 target-state quarantine root 的最终/祖先 symlink；`2d94533` 拒绝 target

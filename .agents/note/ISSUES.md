@@ -1,3 +1,5 @@
+2026-11-28 weighted AuthServer 的真实同宿主 netns/veth 多数派门禁已通过；OPEN 仍包括跨物理机、物理掉电、operator drain/fence、weighted→HashiCorp 多成员 WAL/native conversion、默认 HashiCorp engine 切换和在线 RAID/EC。
+
 2026-11-28 HashiCorp target-manifest publication now fails closed on
 final/ancestor symlink paths. Remaining blockers are multi-member
 weighted→HashiCorp WAL/native conversion, operator drain/fence, cross-host

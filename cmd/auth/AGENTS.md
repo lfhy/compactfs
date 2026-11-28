@@ -1,3 +1,5 @@
+2026-11-28 新增 `TestAuthWeightedNetworkIsolationNetNS`：三个真实 weighted `AuthServer` 子进程运行于自有 Linux netns/veth，验证 follower 隔离多数派提交、无多数拒写、替代选主和重启追赶；normal/race 2.861s/3.862s，资源清理完成。证据限同宿主 Linux，默认 weighted 配置、WAL/Sync/Apply 和卷格式未改。见 [weighted Auth netns gate](../../docs/auth-weighted-netns-20261128.md)。
+
 2026-11-27 current `8d619a6` Auth HashiCorp netns/veth normal/race 通过（5.371s/7.160s），真实 race product ELF 覆盖三 AuthServer 多数派、少数派拒写、替代选主与重启追赶；仅同宿主 Linux，不是跨机、掉电或生产切换。见 [current gate](../../docs/meta-auth-hashicorp-netns-current-8d619a6.md)。
 
 2026-11-27 当前 HEAD Auth HashiCorp netns/veth normal/race 通过（5.786s/7.374s），三真实 AuthServer 进程覆盖多数派、少数派拒写、替代选主和重启追赶；仅同宿主 Linux，不是跨机/掉电/生产切换。见 [当前门禁](../../docs/meta-auth-hashicorp-netns-current-98b3b9a.md)。
