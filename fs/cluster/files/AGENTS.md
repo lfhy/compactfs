@@ -137,3 +137,7 @@ fence。见源码 `quiesce_proof.go` 与 focused 回归。
 - 成功创建 direct 写 lease 时在 `s.mu` 下更换该共享 inode 的进程内 `writeEpoch`。write plan 在签票前记录，发布前以及 HTTP 最终取 `f.mu` 前复核；已完成结果先于代次判定，不能重写。被 410 拒绝的未完成旧计划只在表项指针仍匹配时删除以归还容量。代次只覆盖本服务进程内成功的 direct lease 更替，不是持久 lease token；HTTP 后台写回没有继承持久 lease admission，不能据此声称跨 leader fencing。客户端当前将 410 当通用传输错误；见[写代次边界](../../../docs/server-http-write-epoch-20261123.md)。
 
 2026-11-26 `DirectCommitAdmission` 仅在实际 strict admission-aware namespace、durable leases 和 Store 齐全时接受；它在原 lease Validate 之前执行，不能递归 Authority barrier，也不包装 Sync/Close。真实换代因果回归与边界见 [服务代际](../../../docs/meta-files-generation-20261126.md)。
+
+The direct snapshot proof's one-pair pure-Go disk4 A/B is recorded as a
+方向性观察 only; no multi-scale or production throughput claim follows.
+See [`docs/core-direct-snapshot-proof-ab-20261128.md`](../../../docs/core-direct-snapshot-proof-ab-20261128.md).

@@ -1177,3 +1177,5 @@ conversion, fencing, cross-host transfer, power-loss recovery, or production
 engine switching.
 
 2026-11-28 [`6a04b6c` old/current qualification](old-singlewriter-qualification-6a04b6c.md) completed 3×(1k/10k) with independent report/verifier PASS. It is bound to the detached source commit/tree and records the durable distributed gap; it does not qualify later commits, cross-host, power-loss, RAID/EC, or multi-writer scaling.
+
+2026-11-28 [Direct snapshot proof direction check](core-direct-snapshot-proof-ab-20261128.md) records one pure-Go 1k pair with zero failures and a small observed improvement; it is not formal performance qualification.

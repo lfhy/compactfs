@@ -136,3 +136,7 @@ Update/Sync 对，整条历史写入路径保留原准入，不在本步优化�
 `CommitExternalWindow` 只发布已存在范围内的一个窗口：同样在实际 mutation callback 复核期限，CAS 比较当时 EOF 与该窗口的完整旧 `chunk.Ref`（空洞为空引用），保留其他窗口与当前属性。调用方必须协调会改变 EOF 或 inode 生命周期的操作；历史记录、引用计数和元数据持久边界不变。
 
 `CommitExternalBeforeAdmitted` / `CommitExternalWindowAdmitted` 可把调用方所有权检查附加到同一元数据事务。只接受声明支持 `CommitAdmission` 的严格引擎；检查与权威日志 prepare 在同一门禁中执行，普通本地引擎显式拒绝而不是静默忽略。旧方法保留无附加检查的兼容路径。
+
+The single pure-Go disk4 A/B for the direct snapshot proof was only a 1k
+same-host direction check (append 83.069→85.215 ops/s; write 98.617→101.595);
+it is not a qualification result. See [`docs/core-direct-snapshot-proof-ab-20261128.md`](../../docs/core-direct-snapshot-proof-ab-20261128.md).

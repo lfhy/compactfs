@@ -656,3 +656,5 @@ production cutover remain open.
 2026-11-28 [`6a04b6c` old/current qualification](../docs/old-singlewriter-qualification-6a04b6c.md) independently verified the declared 3×(1k/10k) c=1 matrix. Current 10k median write/append were 111.280/95.106 ops/s versus legacy 2,287.875/1,852.775; the result is exact to the detached source commit and does not weaken Sync/quorum or extend to cross-host/power-loss/multi-writer qualification.
 
 2026-11-28 [Direct immutable snapshot proof](../docs/core-direct-snapshot-proof-20261128.md) lets `direct.begin`/`append` consume one explicit generation/version-bound pre-drain proof at the matching immutable commit. Generic external publication retains its independent barrier; RF3, leases, CAS, quorum, native Sync and post-publish durability are unchanged, with no end-to-end qualification yet.
+
+2026-11-28 [Direct snapshot proof A/B](../docs/core-direct-snapshot-proof-ab-20261128.md) records one pure-Go 1k disk4 pair (+2.6% append, +3.0% write observed). The sample is directional only and does not alter qualification scope.

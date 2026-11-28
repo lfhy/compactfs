@@ -376,3 +376,5 @@ transfer, power-loss recovery, or production engine switch.
 2026-11-28 old/current c=1 qualification: PASS for detached `6a04b6c`, 3×(1k/10k) with independent verifier; OPEN for later HEAD rebinding, 100k/1M comparison, multi-writer scaling, cross-host, power-loss and RAID/EC.
 
 2026-11-28 direct snapshot proof: local normal/race PASS; E2E throughput effect OPEN pending a fresh exact A/B. Durability, RF3, lease/CAS, quorum and Sync confirmation boundaries remain qualified as before.
+
+2026-11-28 direct snapshot proof A/B: directional PASS (one pure-Go 1k pair, zero failures); formal performance qualification OPEN.
