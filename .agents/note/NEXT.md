@@ -1,3 +1,5 @@
+2026-11-29 下一独立步：继续 source fence 后逐成员 bundle 与真实 Node.Start readback，再做 operator quiesce/fence positive/negative；当前 CLI e2e 不证明 WAL/native conversion、跨物理机或掉电。
+
 2026-11-29 下一独立步：完成真实 `migration-authority-seed prepare` CLI positive/negative 回归（weighted membership、fresh seed、quarantine），再继续 source fence 后逐成员 bundle 与 Node.Start readback；planner 修复不等于 WAL/native conversion 或 operator drain/fence。
 
 2026-11-29 下一独立步：做真实 `migration-authority-seed prepare` CLI positive/negative 回归（weighted sidecar、三成员 fresh state、Node.Start readback、失败 quarantine），并验证 rollout 缺失/篡改证据不会触发 Stop；随后继续完整 operator quiesce/fence 编排。性能 20.5397× 差距另行处理。

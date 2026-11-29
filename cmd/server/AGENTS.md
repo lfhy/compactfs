@@ -1,3 +1,5 @@
+2026-11-29 `migration-authority-seed prepare` 通过真实 weighted Authority 正向/负向回归：source 先关闭让公开 planner 读取 durable `raft/`，重开后捕获 membership、安装 fence、发布 CPFSAIM1/target，正向生成 fresh member 与 inventory，缺失 sidecar 在创建 destination 前 fail closed。normal/race 仅是同宿主 CLI 证据，不等价 WAL/native conversion、operator drain/fence、跨机或掉电。见 [`seed CLI e2e`](../../docs/authority-hashicorp-seed-cli-e2e-20261129.md)。
+
 2026-11-29 `migration-rollout` CLI 新增 `hashicorp_source_membership` / `--hashicorp-source-membership`，传给 coordinator 作为 weighted→HashiCorp 的 source membership evidence；缺失或漂移在外部 Stop/Fence 前拒绝，仍不执行服务 drain、WAL/native conversion 或跨机/掉电证明。见 [`migration-rollout-source-membership`](../../docs/migration-rollout-source-membership-20261129.md)。
 
 2026-11-29 新增 `migration-authority-seed prepare`：CLI 只组装现有离线

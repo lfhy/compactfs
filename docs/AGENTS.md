@@ -1,3 +1,5 @@
+2026-11-29 新增 [HashiCorp seed CLI e2e](authority-hashicorp-seed-cli-e2e-20261129.md)：真实 weighted Authority 经 planner、membership、durable fence、CPFSAIM1 与 target manifest 后执行 CLI，正向 inventory 可读，缺失 sidecar 在 destination 前拒绝；证据限同宿主，不覆盖 WAL/native conversion、operator drain/fence、跨机或掉电。
+
 2026-11-29 新增 [Authority migration planner ownership](authority-migration-planner-source-engine-20261129.md)：planner 先校验 source engine identity，允许真实 weighted `raft/` 生成 weighted→HashiCorp manifest，同时保持 paired/HashiCorp foreign state、WAL/native conversion、operator fence、跨机和掉电边界。
 
 2026-11-29 新增 [MigrationRollout source membership gate](migration-rollout-source-membership-20261129.md)：weighted→HashiCorp 在写 rollout 状态和外部 Stop/Fence/Start 前复核 sidecar、durable fence 与 ConfigHash；它只收紧本机 operator 输入，不提供 WAL/native 转换、跨机或掉电资格。

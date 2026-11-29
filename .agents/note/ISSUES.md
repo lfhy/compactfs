@@ -1,3 +1,5 @@
+2026-11-29 seed CLI public positive/negative 已闭合本机组合回归；仍 OPEN：真实 operator rollout positive/negative、source fence 后逐成员 Authority/native bundle 与 Node.Start readback、WAL/native conversion、operator drain/fence、跨机/掉电及 20.5397× 写差距。
+
 2026-11-29 已关闭一个 manifest 规划阻塞：真实 weighted source 的 `raft/` 不再被 migration planner 当作 HashiCorp foreign state；仍 OPEN：CLI/rollout operator positive/negative、WAL/native conversion、逐成员启动 readback、operator drain/fence、跨机/掉电及 20.5397× 写差距。
 
 2026-11-29 OPEN：CLI 目前已接入离线 fresh-seed executor，MigrationRollout 已有 source membership fail-closed gate，但尚缺真实 operator CLI positive/negative rollout、source fence 后逐成员 bundle 与 Node.Start readback；WAL/native conversion、operator drain/fence、跨物理机/掉电及 20.5397× 写差距仍未闭合。

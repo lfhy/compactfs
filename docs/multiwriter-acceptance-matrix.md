@@ -1,3 +1,5 @@
+2026-11-29 `migration-authority-seed prepare` 真实 weighted source 正向生成 fresh member/inventory，缺 membership sidecar 在 destination 前返回 `ErrMigrationMismatch`；normal/race 仅组合回归，不闭合 WAL/native conversion、operator drain/fence、跨机或掉电。见 [CLI e2e](authority-hashicorp-seed-cli-e2e-20261129.md)。
+
 2026-11-29 Authority migration planner now reads the source engine identity before foreign-state gating, so a real weighted source `raft/` directory can produce a weighted→HashiCorp manifest; paired/HashiCorp mixed state still fails closed. This only unblocks manifest planning and does not qualify WAL/native conversion, operator drain/fence, cross-host, or power-loss behavior. See [planner ownership](authority-migration-planner-source-engine-20261129.md).
 
 2026-11-29 `MigrationRollout` 对 weighted→HashiCorp 新增 source membership sidecar gate：首次状态写入及 Stop/Fence/Start 恢复前复读 canonical sidecar、source durable fence 和 weighted ConfigHash；缺失/漂移不执行外部生命周期命令。该门禁不等同 WAL/native conversion、operator drain/fence、跨机或掉电资格，见 [rollout gate](migration-rollout-source-membership-20261129.md)。

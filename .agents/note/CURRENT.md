@@ -1,3 +1,5 @@
+2026-11-29 真实 seed CLI positive/negative 回归已通过：weighted source 关闭后由公开 planner 生成 manifest，重开捕获 membership、安装 durable fence、发布 CPFSAIM1/target；valid inventory 可读，缺 sidecar 不创建 destination。normal 0.43s，race 1.58s；仅同宿主组合证据。
+
 2026-11-29 已修复真实 weighted→HashiCorp manifest planner 阻塞：先读取 source engine identity，再允许 source-owned `raft/`；paired source/HashiCorp foreign state 仍拒绝。authority focused planner tests 已通过；本步只改变离线 manifest 规划，未改变 runtime ownership、serving、WAL/native conversion 或物理资格。
 
 2026-11-29 current HEAD `6257b9f6` fresh-seed three-member process regression rebound：normal 0.765s、race 1.753s PASS，覆盖 seed 后真实 mTLS child start/readback、append、leader SIGKILL、higher-term replacement/reconverge；同宿主证据，不等于跨机/掉电/WAL conversion。

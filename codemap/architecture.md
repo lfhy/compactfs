@@ -1,3 +1,5 @@
+2026-11-29 seed CLI e2e 走公开 weighted source planner、重开 runtime、membership sidecar、durable fence、CPFSAIM1 artifact 和 target manifest；正向 fresh member/inventory 成功，缺 sidecar 在 destination 前拒绝。仅验证本机组合边界，不改变 runtime API、卷格式或跨机资格。见 [seed CLI e2e](../docs/authority-hashicorp-seed-cli-e2e-20261129.md)。
+
 2026-11-29 `PlanAuthorityMigrationTo` 在读取 source identity 后执行迁移专用 ownership 检查，允许真实 weighted source 的 `raft/` 参与 weighted→HashiCorp manifest 规划，同时继续拒绝 paired source 或 HashiCorp state；Authority 正常 open/start 的严格 ownership gate、WAL/native conversion 与 serving 边界不变。见 [planner ownership](../docs/authority-migration-planner-source-engine-20261129.md)。
 
 2026-11-29 `MigrationRollout` 接受 `HashiCorpSourceMembershipEvidencePath`，对 weighted→HashiCorp 在首次状态写入及 stop/fence/start 恢复前复读 sidecar、source durable fence 与 weighted ConfigHash；paired/HashiCorp source 兼容旧流程，live fence/WAL conversion/跨机边界不变。

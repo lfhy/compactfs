@@ -1,3 +1,5 @@
+2026-11-29 地图记录 seed CLI 的真实 weighted source 正负向组合回归及证据边界；测试不增加运行时接口、卷格式或跨机资格。
+
 2026-11-29 architecture/flows 记录 migration planner 的 source-owned weighted `raft/` 读取顺序与严格 runtime ownership gate；仅解除真实 manifest 规划阻塞，不增加 serving、格式或性能承诺。
 
 2026-11-29 Meta 写路径阶段诊断在隔离 T 副本完成，主树不新增包/API；阶段区间只作同进程 union 诊断，不能跨进程相加或称 syscall/性能资格。见 [报告](../docs/multiwriter-meta-phase-diagnostic-20261129.md)。
