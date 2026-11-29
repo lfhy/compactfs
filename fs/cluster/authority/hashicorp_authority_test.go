@@ -228,6 +228,39 @@ func TestHashiCorpEngineMarkerRequiresPlayableConfig(t *testing.T) {
 	}
 }
 
+func TestHashiCorpEngineMarkerRejectsUnusableLocalCertificate(t *testing.T) {
+	for _, name := range []string{"missing-key", "wrong-key", "malformed-leaf", "malformed-intermediate"} {
+		t.Run(name, func(t *testing.T) {
+			cfg := hashicorpMarkerConfig(t, filepath.Join(t.TempDir(), "authority"))
+			certificate := &cfg.Hashicorp.Transport.Certificate
+			switch name {
+			case "missing-key":
+				certificate.PrivateKey = nil
+			case "wrong-key":
+				certificate.PrivateKey = hashicorpTestTransport(t, cfg.NodeID).Certificate.PrivateKey
+			case "malformed-leaf":
+				certificate.Certificate = [][]byte{{1}}
+			case "malformed-intermediate":
+				certificate.Certificate = append(append([][]byte(nil), certificate.Certificate...), []byte{1})
+			}
+			fingerprint := sha256.Sum256(certificate.Certificate[0])
+			cfg.Hashicorp.Transport.PeerCertificates[cfg.NodeID] = hex.EncodeToString(fingerprint[:])
+			a, err := Open(cfg)
+			if a != nil {
+				_ = a.Close()
+			}
+			if !errors.Is(err, ErrEngineIdentity) {
+				t.Errorf("unusable local certificate err=%v, want ErrEngineIdentity", err)
+			}
+			for _, file := range []string{authorityEngineFile, authorityDatabaseFileName} {
+				if _, err := os.Lstat(filepath.Join(cfg.Directory, file)); !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("unusable local certificate published %s: %v", file, err)
+				}
+			}
+		})
+	}
+}
+
 func TestHashiCorpEngineMarkerCannotBeClaimedWithoutRuntime(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "authority")
 	cfg := hashicorpMarkerConfig(t, directory)

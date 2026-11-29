@@ -1,3 +1,5 @@
+2026-11-29 HashiCorp Authority/adapter startup rejects malformed local certificate DER and missing/mismatched signer keys before persistent identity publication; peer TLS trust and wire formats remain unchanged. See [record](../docs/hashicorp-local-key-preflight-20261129.md).
+
 2026-11-29 Current corrective product gates: Auth HashiCorp netns/veth normal/race 4.28/4.92s and Meta 15.79/17.14s pass at `11daf32c` plus the fallback fix. Ordinary multi-member runtimes keep shared `raft:<GroupID>` PeerNodeID fallback; static member NodeID supplies Raft uniqueness. Same-host evidence only; see [current Meta/Auth evidence](../docs/meta-auth-hashicorp-netns-current-11daf32c.md).
 
 2026-11-29 Authority HashiCorp netns/veth majority-loss and read-admission gates were rerun at HEAD `917ee031` (normal/race 1.30/1.46s and 12.52/19.86s). The live stale rejoin remains below the replacement cut until catch-up; this is same-host evidence only. See [current Authority gate](../docs/authority-hashicorp-netns-current-917ee031.md).

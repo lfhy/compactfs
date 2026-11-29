@@ -1,3 +1,5 @@
+2026-11-29 HashiCorp Authority marker preflight now rejects missing/mismatched local signer keys and malformed local certificate DER before any Authority database or engine marker is created. See [record](../../docs/hashicorp-local-key-preflight-20261129.md).
+
 2026-11-29 The per-handle direct durable Sync/Fsync elision was withdrawn because server core Handle durability is shared across sessions by inode; no client-local proof may bypass that boundary.
 
 2026-11-29 Authority migration 增加多成员 fresh HashiCorp state seed：从已验证 CPFSAIM1 为每个 member 生成独立 `raft.db`/snapshot，失败保留至 quarantine；不改变 weighted WAL、应用格式或确认边界。

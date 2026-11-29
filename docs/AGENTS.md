@@ -1,3 +1,5 @@
+2026-11-29 [HashiCorp local key preflight](hashicorp-local-key-preflight-20261129.md) records actual old-code negative failures and early DER/signer rejection while retaining peer trust semantics; this is startup correctness only.
+
 2026-11-29 Current corrective Meta/Auth HashiCorp product netns/veth gates pass at `11daf32c` plus the fallback fix (Auth 4.28/4.92s; Meta 15.79/17.14s normal/race). The retained 45.57s Auth no-leader run came from an over-strict missing-manifest guard that was removed. Same-host only; see [current evidence](meta-auth-hashicorp-netns-current-11daf32c.md).
 
 2026-11-29 Current HEAD `917ee031` Authority HashiCorp netns/veth gate passed normal/race: MajorityIsolation 1.30/1.46s and ReadAdmissionBeforeLeaseExpiry 12.52/19.86s. The live stale rejoin probe remained at the replacement cut before catch-up. This is same-host Linux evidence only; cross-host, power-loss, operator drain/fence and WAL/native conversion remain OPEN. See [current Authority gate](authority-hashicorp-netns-current-917ee031.md).

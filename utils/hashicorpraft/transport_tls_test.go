@@ -20,6 +20,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -171,6 +172,50 @@ func TestSecureTransportValidateRejectsIncompleteIdentity(t *testing.T) {
 	missingCA.RootCAs = nil
 	if err := missingCA.Validate("node-1", members); !errors.Is(err, ErrTransportIdentity) {
 		t.Fatalf("missing roots err=%v, want %v", err, ErrTransportIdentity)
+	}
+}
+
+func TestSecureTransportValidateRejectsUnusableLocalCertificate(t *testing.T) {
+	ca := newTestAuthority(t)
+	cert, _ := ca.issue(t, "transport-local-certificate")
+	otherCert, _ := ca.issue(t, "transport-other-key")
+	var nilKey *ecdsa.PrivateKey
+	tests := []struct {
+		name   string
+		change func(*tls.Certificate)
+		want   string
+	}{
+		{"missing-key", func(c *tls.Certificate) { c.PrivateKey = nil }, "private key"},
+		{"typed-nil-key", func(c *tls.Certificate) { c.PrivateKey = nilKey }, "private key"},
+		{"wrong-key", func(c *tls.Certificate) { c.PrivateKey = otherCert.PrivateKey }, "do not match"},
+		{"unsupported-key", func(c *tls.Certificate) { c.PrivateKey = struct{}{} }, "crypto.Signer"},
+		{"malformed-leaf", func(c *tls.Certificate) { c.Certificate = [][]byte{{1}} }, "leaf certificate"},
+		{"malformed-intermediate", func(c *tls.Certificate) {
+			c.Certificate = append(append([][]byte(nil), c.Certificate...), []byte{1})
+		}, "intermediate certificate"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			changed := cert
+			test.change(&changed)
+			cfg := secureConfig(t, ca, changed, map[string]string{"node-1": leafFingerprint(changed)})
+			err := cfg.Validate("node-1", []Member{{ID: "node-1", Address: "127.0.0.1:1"}})
+			if !errors.Is(err, ErrTransportIdentity) || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("unusable local certificate err=%v, want %v containing %q", err, ErrTransportIdentity, test.want)
+			}
+		})
+	}
+}
+
+func TestSecureTransportValidateKeepsPeerVerificationContract(t *testing.T) {
+	localCA, peerCA := newTestAuthority(t), newTestAuthority(t)
+	cert, fingerprint := localCA.issue(t, "transport-local-identity")
+	cfg := secureConfig(t, peerCA, cert, map[string]string{"node-1": fingerprint})
+	// ServerName and RootCAs describe the peer being dialed. They need not
+	// authenticate the certificate this node presents to the peer.
+	cfg.ServerName = "remote.example.invalid"
+	if err := cfg.Validate("node-1", []Member{{ID: "node-1", Address: "127.0.0.1:1"}}); err != nil {
+		t.Fatalf("local identity was checked against peer verification settings: %v", err)
 	}
 }
 

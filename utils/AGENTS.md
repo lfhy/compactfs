@@ -1,3 +1,5 @@
+2026-11-29 hashicorpraft startup validates local DER and signer public-key equality before identity publication; it does not verify local identity using peer RootCAs/ServerName. See [record](../docs/hashicorp-local-key-preflight-20261129.md).
+
 2026-11-29 utils/raft 私有 scalar commit piggyback 筛选未达 c1 原5%而未采纳；主树通用Raft无新cap/API，保留原提交通知、读probe及H交接。候选机制/崩溃验证仅限所绑定来源，无新吞吐或物理资格。 见[拒绝记录](../docs/raft-commit-piggyback-screen-20261129.md)。
 
 2026-11-28 raft 可选有界 ApplyBatch 交付逐项校验的 committed commands，精确 prefix/owned bytes/snapshot 与 Close 边界保持；Authority 经显式 WAL-only stager 接线，不改变父 utils 依赖。见[实现](../docs/authority-wal-range-apply-20261128.md)。

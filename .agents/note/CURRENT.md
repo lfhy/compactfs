@@ -1,3 +1,5 @@
+2026-11-29 HashiCorp TLS local key preflight rejects malformed DER and missing/mismatched signer material before Authority marker/database publication; old-code negatives reproduced the gap. Peer RootCAs/ServerName remain remote settings. See docs/hashicorp-local-key-preflight-20261129.md.
+
 2026-11-29 Corrective current-head product evidence: Auth HashiCorp netns/veth normal/race 4.28/4.92s and Meta 15.79/17.14s pass after removing the over-strict missing-manifest guard. The 45.57s Auth no-leader attempt is retained as a regression diagnostic; same-host only. See `docs/meta-auth-hashicorp-netns-current-11daf32c.md`.
 
 2026-11-29 HEAD `917ee031` Authority HashiCorp netns/veth majority-loss and read-admission gates reran normal/race on disk4 (1.30/1.46s and 12.52/19.86s). The live stale rejoin probe stayed at the replacement cut before catch-up. Same-host only; cross-host, power-loss, operator drain/fence and WAL/native conversion remain OPEN. See `docs/authority-hashicorp-netns-current-917ee031.md`.

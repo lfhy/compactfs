@@ -1,3 +1,5 @@
+2026-11-29 HashiCorp local TLS preflight now rejects malformed certificate DER and missing/mismatched signer keys before publishing an engine marker; peer trust and dialing ServerName semantics remain unchanged. See [record](docs/hashicorp-local-key-preflight-20261129.md).
+
 2026-11-29 HashiCorp multi-member identity correction: ordinary materialized runtimes retain shared `raft:<GroupID>` PeerNodeID because static member NodeID supplies Raft uniqueness; target manifests remain authoritative when present. Auth/Meta product netns normal/race gates pass at `11daf32c` plus the fallback fix; the retained 45.57s Auth no-leader run was the over-strict guard regression. See `docs/hashicorp-peer-node-id-fallback-regression-20261129.md`.
 
 2026-11-29 阶段诊断后的热点审查没有安全可合入的旁路：不得以 Gate cache/TTL/跨请求 proof 替代 fresh quorum/fencing；微秒级重复校验不作为独立功能。

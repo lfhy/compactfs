@@ -1,3 +1,5 @@
+2026-11-29 TLS preflight is a startup correctness step. Next performance implementation is the bounded AcquireAfterRelease kernel using existing v1 Remove semantics; Files ownership wiring and matched end-to-end A/B remain separate required work. Do not claim the 20× gap fixed.
+
 2026-11-29 Before migration rollout, target manifests must still be published and verified per member; ordinary already-materialized multi-member HashiCorp runtimes intentionally retain shared `raft:<GroupID>` fallback. Current Auth/Meta product gates pass after the corrective removal of the over-strict guard; continue WAL/native conversion, operator drain/fence and per-member serving proof.
 
 2026-11-29 Authority netns/veth evidence is rebound to HEAD `917ee031`; next network step remains real operator drain/fence or a genuinely cross-host environment. Keep weighted WAL/native conversion and physical power-loss OPEN.

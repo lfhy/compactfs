@@ -1,3 +1,5 @@
+2026-11-29 CLOSED local TLS preflight gap: malformed certificate DER and missing/mismatched local signer keys fail before Authority marker/database publication. OPEN remains the ~20× write gap, Files release/acquire coalescing and A/B, migration drain/fence/WAL/native, cross-host and physical power loss.
+
 2026-11-29 CLOSED regression correction: the missing-manifest multi-member guard was too strict because static member NodeID already provides Raft uniqueness. It caused a retained 45.57s Auth no-leader run and was removed; current Auth/Meta product gates pass normal/race. OPEN remains weighted WAL/native conversion, operator drain/fence, per-member serving proof, cross-host, power-loss and formal performance.
 
 2026-11-29 CLOSED current-HEAD evidence rebinding: Authority HashiCorp netns/veth MajorityIsolation and ReadAdmissionBeforeLeaseExpiry passed normal/race at `917ee031`, including live stale rejoin rejection. This remains same-host evidence; operator drain/fence, weighted WAL/native conversion, cross-host, power-loss and formal performance remain OPEN.

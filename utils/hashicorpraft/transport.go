@@ -1,6 +1,8 @@
 package hashicorpraft
 
 import (
+	"bytes"
+	"crypto"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -11,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"reflect"
 	"strings"
 	"time"
 
@@ -72,6 +75,9 @@ func (s SecureTransport) validate(localNodeID string, members []Member) error {
 	if len(s.Certificate.Certificate) == 0 {
 		return fmt.Errorf("%w: missing local certificate", ErrTransportIdentity)
 	}
+	if err := validateLocalCertificate(s.Certificate); err != nil {
+		return err
+	}
 	if s.RootCAs == nil {
 		return fmt.Errorf("%w: missing root CAs", ErrTransportIdentity)
 	}
@@ -112,6 +118,49 @@ func (s SecureTransport) validate(localNodeID string, members []Member) error {
 	}
 	if s.HandshakeTimeout < 0 || s.HandshakeTimeout > time.Minute {
 		return fmt.Errorf("%w: handshake timeout %s is outside (0, 1m]", ErrTransportIdentity, s.HandshakeTimeout)
+	}
+	return nil
+}
+
+// validateLocalCertificate checks the local material that TLS would otherwise
+// reject only after an engine marker has been published. RootCAs and ServerName
+// describe the remote peer; they must not be used to authenticate our own
+// certificate here. Chain trust, hostname, expiry and usages remain part of the
+// existing peer TLS handshake.
+func validateLocalCertificate(cert tls.Certificate) error {
+	leaf, err := x509.ParseCertificate(cert.Certificate[0])
+	if err != nil {
+		return fmt.Errorf("%w: parse local leaf certificate: %v", ErrTransportIdentity, err)
+	}
+	for index, der := range cert.Certificate[1:] {
+		if _, err := x509.ParseCertificate(der); err != nil {
+			return fmt.Errorf("%w: parse local intermediate certificate %d: %v", ErrTransportIdentity, index, err)
+		}
+	}
+	key := reflect.ValueOf(cert.PrivateKey)
+	if !key.IsValid() {
+		return fmt.Errorf("%w: missing local private key", ErrTransportIdentity)
+	}
+	switch key.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		if key.IsNil() {
+			return fmt.Errorf("%w: missing local private key", ErrTransportIdentity)
+		}
+	}
+	signer, ok := cert.PrivateKey.(crypto.Signer)
+	if !ok {
+		return fmt.Errorf("%w: local private key does not implement crypto.Signer", ErrTransportIdentity)
+	}
+	leafPublic, err := x509.MarshalPKIXPublicKey(leaf.PublicKey)
+	if err != nil {
+		return fmt.Errorf("%w: marshal local certificate key: %v", ErrTransportIdentity, err)
+	}
+	privatePublic, err := x509.MarshalPKIXPublicKey(signer.Public())
+	if err != nil {
+		return fmt.Errorf("%w: marshal local private key: %v", ErrTransportIdentity, err)
+	}
+	if !bytes.Equal(leafPublic, privatePublic) {
+		return fmt.Errorf("%w: local certificate and private key do not match", ErrTransportIdentity)
 	}
 	return nil
 }
