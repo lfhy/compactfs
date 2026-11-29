@@ -1,3 +1,5 @@
+2026-11-29 Multi-Writer 写路径热点审查绑定 `c4084307` 与 disk4 微基准/profile；没有安全生产旁路，`direct.publish_commit` 锁外化须先证明 prepared owner、Lease/CAS、取消和 Close 回收。正式 20× old/current gap 仍 OPEN。见 [热点审查](../docs/multiwriter-writepath-hotpath-audit-20261129.md)。
+
 2026-11-29 `MigrationRollout` HashiCorp `target_confirming` now verifies a v3 proof against a fresh post-start inventory digest, allowing only `raft.db` changes from `Node.Start`; identity/bootstrap/snapshot drift and missing members fail closed. v2 remains for non-HashiCorp targets. See [target readback](../docs/migration-rollout-target-readback-20261129.md); no WAL/native, cross-host or power-loss qualification.
 
 2026-11-29 HashiCorp runtime target preflight now checks all static-member TLS fingerprints against configured pins before `Node.Open`; this is a local fail-closed identity check and does not change the migration, WAL/native or cross-host boundaries.

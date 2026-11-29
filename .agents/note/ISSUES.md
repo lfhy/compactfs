@@ -1,3 +1,5 @@
+2026-11-29 OPEN performance: current `c4084307` disk4 direct fixed/raw profile shows RPC/JSON, syscall, ExternalVersion and GC costs, but no safe production bypass was found. `direct.publish_commit` lock splitting requires a full owner/Lease/CAS/Close proof; formal old/current ~20× write gap remains OPEN. See `docs/multiwriter-writepath-hotpath-audit-20261129.md`.
+
 2026-11-29 CLOSED local rollout readback gap: HashiCorp `target_confirming` now accepts the `raft.db` mutation expected from `Node.Start` only when proof v3 matches a fresh inventory and identity/bootstrap/snapshots still match pre-start records. Missing/tampered readback fails closed. OPEN: operator drain/fence, weighted WAL/native conversion, cross-host, power-loss and the 20x write gap.
 
 2026-11-29 CLOSED local HashiCorp target identity gap: runtime preflight now verifies every static member certificate fingerprint against local mTLS pins, with a remote-pin drift negative test. This does not provide WAL/native conversion, operator drain/fence, cross-host or power-loss qualification.

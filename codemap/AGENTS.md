@@ -1,3 +1,5 @@
+2026-11-29 写路径热点地图绑定 `c4084307`：disk4 direct fixed/raw profile 显示 RPC/JSON、ExternalVersion、系统调用和 GC 均在诊断热路径；未找到可安全独立合入的生产优化，正式 20× 差距保持 OPEN。见 [报告](../docs/multiwriter-writepath-hotpath-audit-20261129.md)。
+
 2026-11-29 `MigrationRollout` HashiCorp target confirmation records a fresh post-start inventory digest in proof v3. `raft.db` may change during `Node.Start`, but identity/bootstrap/snapshot records remain bound to pre-start inventory; same-host fail-closed evidence only.
 
 2026-11-29 Authority map: HashiCorp target preflight now checks all static-member TLS pins against runtime configuration before Node.Open; local fail-closed identity only, with no cross-host or power-loss qualification.

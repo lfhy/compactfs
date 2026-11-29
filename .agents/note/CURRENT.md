@@ -1,3 +1,5 @@
+2026-11-29 写路径热点审查已绑定 `c4084307`：disk4 direct fixed/raw 4KiB 微基准中位约 1.64ms/op，profile 主要为 RPC/JSON、ExternalVersion、syscall、GC；没有安全生产旁路可合入。锁外化需完整 prepared owner/Lease/CAS/取消回收证明，正式 20× old/current gap 仍 OPEN。见 `docs/multiwriter-writepath-hotpath-audit-20261129.md`。
+
 2026-11-29 `MigrationRollout` HashiCorp target confirmation now uses proof v3 with a fresh post-start per-member inventory digest. It allows `raft.db` changes made by `Node.Start`, while identity/bootstrap/snapshot records remain bound to the pre-start inventory; missing/readback/tamper cases fail closed. v2 remains valid for non-HashiCorp targets. Same-host evidence only; WAL/native conversion, operator drain/fence, cross-host and power-loss remain OPEN. See `docs/migration-rollout-target-readback-20261129.md`.
 
 2026-11-29 HashiCorp target manifest preflight now compares every static member certificate fingerprint with the configured mTLS pin table before opening the node; remote pin drift returns `ErrMigrationMismatch`. Focused normal test added. This closes a local late-failure identity gap only; WAL/native conversion, operator drain/fence, cross-host and power-loss remain OPEN.
