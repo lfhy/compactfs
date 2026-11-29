@@ -1,3 +1,5 @@
+2026-11-30 Meta activation fences retain exact Authority generation, using only bounded term/Activation audit reasons. No new interface or format; see [record](../docs/meta-long-incarnation-activation-20261130.md).
+
 2026-11-30 Auth namespace membership derives its MultiUser policy within the same native transaction; restart repair changes only a legacy false header. See [record](../docs/auth-first-namespace-policy-20261130.md).
 
 2026-11-30 map old/current cumulative preflight separately from historical per-stage qualification: known-over-budget execution refuses before build, low floor is unproven. See [record](../docs/old-singlewriter-cumulative-budget-20261130.md).

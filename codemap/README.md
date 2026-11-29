@@ -1,3 +1,5 @@
+2026-11-30 [Meta long-generation activation](../docs/meta-long-incarnation-activation-20261130.md): fence audit reason contains bounded term/Activation; complete opaque Incarnation remains in Authority identity/journal. Real local SDK readiness/backend Sync/full readback and old-code failure covered.
+
 2026-11-30 [Auth first-namespace policy](../docs/auth-first-namespace-policy-20261130.md): transaction-visible cursor sets MultiUser immediately; legacy open repairs derived header while preserving every non-header raw record, including exact native applied marker. Original quorum/Sync/schema stay unchanged.
 
 2026-11-30 [old/current cumulative budget](../docs/old-singlewriter-cumulative-budget-20261130.md): 3×(1k,10k) needs at least 1,031,097 file/operation records. The coordinator now refuses known over-limit execution before building; defaults/verifier remain unchanged. Current formal requalification and write gap remain OPEN.

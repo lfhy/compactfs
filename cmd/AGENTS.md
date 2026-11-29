@@ -1,3 +1,5 @@
+2026-11-30 Meta Raft activation bounds only fence audit text, not configured Incarnation. Real Meta/Data SDK regression covers readiness/backend Sync/full readback and exact stopped journal generation; see [record](../docs/meta-long-incarnation-activation-20261130.md).
+
 2026-11-29 weighted Meta assembly supplies the same lease manager's AcquireAfterRelease callback to default and dynamic namespace services. Existing generation Gate/native admission remain; no new CLI/TOML or export parameter. See [record](../docs/files-release-acquire-screen-20261129.md).
 
 2026-11-29 Command-layer HashiCorp identity correction: ordinary multi-member runtimes keep shared `raft:<GroupID>` application identity while static member NodeID is the Raft identity; target manifests still bind migrated members. Current Auth/Meta product netns gates pass at `11daf32c` plus the fallback fix; see `../docs/meta-auth-hashicorp-netns-current-11daf32c.md`.

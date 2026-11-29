@@ -1,3 +1,5 @@
+2026-11-30 Handoff bounded Meta activation audit reason separately from Auth native snapshot/performance; keep old failure and exact long journal identity evidence.
+
 2026-11-30 Handoff Auth first-namespace admission fix separately from native snapshot work; preserve old-code failures and exact non-header compatibility evidence, without performance claims.
 
 2026-11-30 handoff must distinguish the new cumulative floor from old per-stage/per-domain qualification. Current 3×(1k,10k) cannot run within1M; no new benchmark was started. See [budget](../docs/old-singlewriter-cumulative-budget-20261130.md).

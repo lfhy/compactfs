@@ -455,7 +455,9 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			serviceCtx, stop := context.WithCancel(life)
 			generation := metaServiceGeneration{authority: authority, expected: v}
 			if leaseFenceTerm != v.Term || leaseFenceActivation != v.Activation {
-				if _, err := leases.FenceAll(serviceCtx, "Meta activation generation "+v.Incarnation); err != nil {
+				// Incarnation is an opaque identity, with no operator-reason size
+				// limit. The Authority entry already binds its exact generation.
+				if _, err := leases.FenceAll(serviceCtx, fmt.Sprintf("Meta activation term=%d activation=%d", v.Term, v.Activation)); err != nil {
 					stop()
 					if life.Err() != nil {
 						return nil

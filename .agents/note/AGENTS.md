@@ -1,3 +1,5 @@
+2026-11-30 Record valid long-generation Meta activation failure/fix and actual same-process service scope; no throughput or cross-host claim.
+
 2026-11-30 Record first-namespace Auth origin-policy regression/fix and legacy header-only repair; native snapshot and formal performance remain separate open steps.
 
 2026-11-30 record current formal requalification budget blocker: fixed3×(1k,10k) floor1,031,097, new execute pre-build refusal, old PASS unchanged in original scope. Low floor is not qualification; performance gap remains OPEN.
