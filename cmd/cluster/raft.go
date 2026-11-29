@@ -90,6 +90,9 @@ func resolveHashiCorpPeerNodeID(directory string, cfg cluster.Config, h *cluster
 	legacy := "raft:" + h.GroupID
 	manifest, err := cm.LoadHashiCorpTargetManifest(cm.HashiCorpTargetManifestPath(directory))
 	if errors.Is(err, os.ErrNotExist) {
+		if len(h.Members) > 1 {
+			return "", fmt.Errorf("%w: multi-member HashiCorp runtime requires a published target manifest", cm.ErrMigrationMismatch)
+		}
 		return legacy, nil
 	}
 	if err != nil {
