@@ -1,3 +1,5 @@
+2026-11-30 No-history external single-check candidate NOT_ADOPTED: fixed three-pair c1 median +1.1052% <5%; c8 +0.6485%, 705/705 integrity checks and 12000 measured writes plus12000 fullreads pass. Candidate source/tests stay only in disk4; active code retains original Get/CAS/quota/Modify boundaries. See [screen](../../docs/core-external-single-check-screen-20261130.md).
+
 # meta：命名空间与事务引擎
 
 可选 `PostCommitSyncer.BeginPostCommitSync` 只借用一次同步 Update 与随后原位置 Sync 的请求作用域；

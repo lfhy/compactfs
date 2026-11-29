@@ -1,3 +1,5 @@
+2026-11-30 Preserve external single-check NOT_ADOPTED screen, exact old/candidate patches, original full QA and all six cases. Integrity success does not satisfy c1 throughput gate; do not re-adopt or append cases. Carry599310 into subsequent diagnostic budget.
+
 2026-11-30 Record native Auth image version/raw-record compatibility, gate/lock/transaction ownership and actual same-host process recovery; do not generalize validation rollback to injected Sync-I/O success.
 
 2026-11-30 Record producer static mapping provenance, old failures and complete local process recovery; no physical or throughput claim.

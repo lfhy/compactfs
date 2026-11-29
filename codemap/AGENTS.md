@@ -1,3 +1,5 @@
+2026-11-30 No-history external single-check candidate NOT_ADOPTED: fixed three-pair c1 median +1.1052% <5%; c8 +0.6485%, 705/705 integrity checks and 12000 measured writes plus12000 fullreads pass. Candidate source/tests stay only in disk4; active code retains original Get/CAS/quota/Modify boundaries. See [screen](../docs/core-external-single-check-screen-20261130.md).
+
 2026-11-30 Auth native participant is registered by shared command assembly: bounded raw-record image, same-generation transactional restore, monotone revocation/retirement and ahead-native tail admission. See [record](../docs/auth-native-authority-snapshot-20261130.md).
 
 2026-11-30 HashiCorp target manifest provides trusted producer NodeID→Peer mapping to both bootstrap snapshot validation and runtime restore. Original envelope/local marker and group identity remain; see [record](../docs/hashicorp-snapshot-producer-binding-20261130.md).

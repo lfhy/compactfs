@@ -1,3 +1,5 @@
+2026-11-30 Next independent implementation: writer-owned bounded RPC encoder for locally marshaled canonical payload, exact wire JSON/HMAC/seq/size/deadline/cancel/retirement oracle and fallback. Core single-check stays NOT_ADOPTED. Freeze new correctness/source before a newly declared small diagnostic matrix, carry prior599310 in1M cap; preserve original core matrix/gates and all raw evidence. No throughput claim yet.
+
 2026-11-30 After complete Auth native local recovery, bind core nohistory single-CAS candidate to this final clean baseline; freeze complete QA inputs, run full required checks and fixed3pair screen under1M additive budget, original thresholds unchanged. Operator per-service cuts/fencing, complete migration/rollback, formal performance and physical qualifications remain OPEN.
 
 2026-11-30 Producer mapping plus sparse-WAL recovery now pass real runtime/cold-reopen. Next rebind frozen Auth native SnapshotParticipant to this completed baseline and run default full process normal/race; then bind core nohistory CAS candidate for full QA and fixed3pair A/B. Keep formal/migration/operator/physical OPEN.

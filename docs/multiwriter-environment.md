@@ -1,3 +1,5 @@
+2026-11-30 External single-check screen NOT_ADOPTED: same-host3Meta/RF3, fixed3pairs, c1median+1.1052%<5%, c8+0.6485%; 705/705 integrity and zero operation failures do not grant adoption. Source never merged; cumulative599310 includes physical/logical/files and samples. [Evidence](core-external-single-check-screen-20261130.md).
+
 2026-11-30 Auth native snapshot combination uses owned disk4 data/TMPDIR, one real weighted source process and three static mTLS HashiCorp processes with actual Auth DB/API, public manifests and held runtime inbound. Full normal/actual-race passes; no full CLI rollout, cross-host, physical power-loss or throughput claim. See [record](auth-native-authority-snapshot-20261130.md).
 
 2026-11-30 Producer snapshot binding uses real3process static mTLS HashiCorp group with test-domain callbacks, owned disk4 files/TMPDIR and dynamic retained listeners; default runtime install/cold-reopen/append7 normal/race pass. This is same-host loopback, not real Auth native/cross-host/physical-power-loss or throughput. See [record](hashicorp-snapshot-producer-binding-20261130.md).

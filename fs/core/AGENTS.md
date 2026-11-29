@@ -1,3 +1,5 @@
+2026-11-30 No-history external single-check candidate NOT_ADOPTED: fixed three-pair c1 median +1.1052% <5%; c8 +0.6485%, 705/705 integrity checks and 12000 measured writes plus12000 fullreads pass. Candidate source/tests stay only in disk4; active code retains original Get/CAS/quota/Modify boundaries. See [screen](../../docs/core-external-single-check-screen-20261130.md).
+
 2026-11-29 `ExternalSnapshotForDirectWithVersion` 返回与 immutable direct snapshot 同一份 `ExternalVersion`；direct plan 可复用该值而不重复 hash。generic ExternalSnapshot、Sync、RF3、Lease/CAS 与确认边界保持，详见[版本复用记录](../../docs/direct-snapshot-version-reuse-20261129.md)。
 
 2026-11-29 `create_topology_test.go` 的 Engine 通知早于 Namespace RAM 发布，测试先 `ViewPublished` 再执行原 Lookup，继续以 openMu 阻止首个句柄注册；topology锁/句柄存活原断言和生产代码保持。强制旧失败、正控及六QA见[报告](../../docs/core-create-publication-fixture-20261129.md)。

@@ -1,3 +1,5 @@
+2026-11-30 External single-check screen NOT_ADOPTED: same-host3Meta/RF3, fixed3pairs, c1median+1.1052%<5%, c8+0.6485%; 705/705 integrity and zero operation failures do not grant adoption. Source never merged; cumulative599310 includes physical/logical/files and samples. [Evidence](core-external-single-check-screen-20261130.md).
+
 2026-11-30 Auth native snapshot capture/restore/shared registration now passes full same-host weighted-source→3HashiCorp native startup/tail/runtime recovery normal/race. Schema2/raw marker/hash and monotone revocation retained; not full operator rollout/physical/throughput qualification. See [record](auth-native-authority-snapshot-20261130.md).
 
 2026-11-30 HashiCorp target runtime snapshots now validate producer pairs by trusted static manifest, preserving local/group identity. Actual same-host3process install/cold-reopen/append normal/race passes with test domains; native Auth/full migration/performance/physical qualification remain OPEN. See [record](hashicorp-snapshot-producer-binding-20261130.md).
