@@ -14,7 +14,9 @@ import (
 	"testing"
 	"time"
 
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
 	clusterauthority "github.com/lfhy/compactfs/fs/cluster/authority"
+	clusterfiles "github.com/lfhy/compactfs/fs/cluster/files"
 	"github.com/lfhy/compactfs/utils/hashicorpraft"
 	"github.com/lfhy/compactfs/utils/raft"
 )
@@ -60,7 +62,7 @@ func writeMigrationTestEvidence(env, kind string) string {
 		result := clusterauthority.MigrationAdminResult{
 			Status: clusterauthority.Status{ClusterID: source.ClusterID, NodeID: source.NodeID, Incarnation: source.Incarnation, Epoch: source.Epoch},
 			Fence:  fence, ProofVersion: clusterauthority.MigrationProofVersion, Quiesced: true,
-			QuiesceEvidence: json.RawMessage(`{"source":"test-helper","quiesced":true}`), StableCut: source,
+			QuiesceEvidence: migrationTestQuiesceEvidence(kind, source), StableCut: source,
 		}
 		evidence := MigrationFenceEvidence{
 			Format: migrationFenceEvidenceFormat, FormatVersion: migrationFenceEvidenceVersion,
@@ -75,6 +77,23 @@ func writeMigrationTestEvidence(env, kind string) string {
 	}
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
+}
+
+func migrationTestQuiesceEvidence(kind string, source clusterauthority.MigrationCut) json.RawMessage {
+	var proof any
+	if kind == migrationEvidenceKindMeta {
+		proof = clusterfiles.QuiesceProof{
+			Version: clusterfiles.QuiesceProofVersion, ClusterID: source.ClusterID, NodeID: "meta",
+			Namespaces: []clusterfiles.QuiesceNamespaceProof{{NamespaceID: "default", MetadataInstance: "test-instance"}},
+		}
+	} else {
+		proof = clusterauth.QuiesceProof{
+			Version: clusterauth.QuiesceProofVersion, ClusterID: source.ClusterID, NodeID: clusterauth.NodeID,
+			Epoch: source.Epoch, Incarnation: source.Incarnation,
+		}
+	}
+	raw, _ := json.Marshal(proof)
+	return raw
 }
 
 func TestMigrationRolloutCommandHelper(t *testing.T) {
@@ -2213,7 +2232,7 @@ func TestMigrationRolloutCommandEnvironmentOverridesInheritedIdentity(t *testing
 func TestMigrationEvidenceFilesMustMatchProofDigests(t *testing.T) {
 	root := t.TempDir()
 	paths := []string{filepath.Join(root, "meta"), filepath.Join(root, "auth"), filepath.Join(root, "native")}
-	source := clusterauthority.MigrationCut{Engine: "weighted-raft", EngineVersion: 1, ClusterID: "cluster", NodeID: "meta", Incarnation: "inc", Epoch: 1}
+	source := clusterauthority.MigrationCut{Engine: "weighted-raft", EngineVersion: 1, ClusterID: "cluster", NodeID: "meta-a", Incarnation: "inc", Epoch: 1}
 	destination := clusterauthority.MigrationEngine{Engine: clusterauthority.EngineHashiCorpRaft, Version: 1}
 	state := migrationRolloutState{
 		MigrationID: "11111111111111111111111111111111", AuthorityMigrationID: "22222222222222222222222222222222",
@@ -2227,8 +2246,10 @@ func TestMigrationEvidenceFilesMustMatchProofDigests(t *testing.T) {
 	response := clusterauthority.MigrationAdminResult{
 		Status: clusterauthority.Status{ClusterID: source.ClusterID, NodeID: source.NodeID, Incarnation: source.Incarnation, Epoch: source.Epoch},
 		Fence:  &fence, ProofVersion: clusterauthority.MigrationProofVersion, Quiesced: true,
-		QuiesceEvidence: json.RawMessage(`{"drained":true}`), StableCut: source,
+		QuiesceEvidence: migrationTestQuiesceEvidence(migrationEvidenceKindMeta, source), StableCut: source,
 	}
+	authResponse := response
+	authResponse.QuiesceEvidence = migrationTestQuiesceEvidence(migrationEvidenceKindAuth, source)
 	meta, _ := json.Marshal(MigrationFenceEvidence{
 		Format: migrationFenceEvidenceFormat, FormatVersion: migrationFenceEvidenceVersion, Kind: migrationEvidenceKindMeta,
 		Phase: migrationRolloutPhaseFence, MigrationID: state.MigrationID, AuthorityMigrationID: state.AuthorityMigrationID,
@@ -2237,7 +2258,7 @@ func TestMigrationEvidenceFilesMustMatchProofDigests(t *testing.T) {
 	auth, _ := json.Marshal(MigrationFenceEvidence{
 		Format: migrationFenceEvidenceFormat, FormatVersion: migrationFenceEvidenceVersion, Kind: migrationEvidenceKindAuth,
 		Phase: migrationRolloutPhaseFence, MigrationID: state.MigrationID, AuthorityMigrationID: state.AuthorityMigrationID,
-		NativeMigrationID: state.NativeMigrationID, Destination: destination, Response: response,
+		NativeMigrationID: state.NativeMigrationID, Destination: destination, Response: authResponse,
 	})
 	native, _ := json.Marshal(MigrationDrainEvidence{
 		Format: migrationDrainEvidenceFormat, FormatVersion: migrationDrainEvidenceVersion,
@@ -2324,5 +2345,41 @@ func TestMigrationEvidenceFilesMustMatchProofDigests(t *testing.T) {
 	swappedProof.AuthQuiesce = digest(meta)
 	if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, source, swappedProof); !errors.Is(err, ErrMigrationRolloutProof) {
 		t.Fatalf("swapped Meta/Auth evidence accepted: %v", err)
+	}
+}
+
+func TestMigrationQuiesceEvidenceRejectsOpaqueAndStaleProofs(t *testing.T) {
+	source := clusterauthority.MigrationCut{Engine: "weighted-raft", EngineVersion: 1, ClusterID: "cluster", NodeID: "meta-a", Incarnation: "inc", Epoch: 1}
+	validMeta := migrationTestQuiesceEvidence(migrationEvidenceKindMeta, source)
+	if err := validateMigrationQuiesceEvidence(validMeta, source, migrationEvidenceKindMeta); err != nil {
+		t.Fatalf("valid Meta proof rejected: %v", err)
+	}
+	validAuth := migrationTestQuiesceEvidence(migrationEvidenceKindAuth, source)
+	if err := validateMigrationQuiesceEvidence(validAuth, source, migrationEvidenceKindAuth); err != nil {
+		t.Fatalf("valid Auth proof rejected: %v", err)
+	}
+	for name, raw := range map[string][]byte{
+		"opaque": []byte(`{"quiesced":true}`),
+		"stale cluster": func() []byte {
+			proof := clusterfiles.QuiesceProof{Version: clusterfiles.QuiesceProofVersion, ClusterID: "old-cluster", NodeID: source.NodeID, Namespaces: []clusterfiles.QuiesceNamespaceProof{{NamespaceID: "default", MetadataInstance: "instance"}}}
+			encoded, _ := json.Marshal(proof)
+			return encoded
+		}(),
+		"in-flight mutation": func() []byte {
+			proof := clusterfiles.QuiesceProof{Version: clusterfiles.QuiesceProofVersion, ClusterID: source.ClusterID, NodeID: source.NodeID, Namespaces: []clusterfiles.QuiesceNamespaceProof{{NamespaceID: "default", MetadataInstance: "instance", MutationOps: 1}}}
+			encoded, _ := json.Marshal(proof)
+			return encoded
+		}(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := validateMigrationQuiesceEvidence(raw, source, migrationEvidenceKindMeta); err == nil {
+				t.Fatal("invalid Meta proof accepted")
+			}
+		})
+	}
+	staleAuth := clusterauth.QuiesceProof{Version: clusterauth.QuiesceProofVersion, ClusterID: source.ClusterID, NodeID: clusterauth.NodeID, Epoch: source.Epoch + 1, Incarnation: source.Incarnation}
+	staleRaw, _ := json.Marshal(staleAuth)
+	if err := validateMigrationQuiesceEvidence(staleRaw, source, migrationEvidenceKindAuth); err == nil {
+		t.Fatal("stale Auth proof accepted")
 	}
 }

@@ -21,7 +21,9 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
 	clusterauthority "github.com/lfhy/compactfs/fs/cluster/authority"
+	clusterfiles "github.com/lfhy/compactfs/fs/cluster/files"
 	"github.com/lfhy/compactfs/utils"
 )
 
@@ -1457,10 +1459,10 @@ func validateMigrationAdminEvidence(raw []byte, state migrationRolloutState, exp
 		evidence.Destination != state.Destination {
 		return errors.New("response envelope identity, kind, phase or destination is invalid")
 	}
-	return validateMigrationAdminResponse(evidence.Response, state, expectedSource)
+	return validateMigrationAdminResponse(evidence.Response, state, expectedSource, kind)
 }
 
-func validateMigrationAdminResponse(result clusterauthority.MigrationAdminResult, state migrationRolloutState, expectedSource clusterauthority.MigrationCut) error {
+func validateMigrationAdminResponse(result clusterauthority.MigrationAdminResult, state migrationRolloutState, expectedSource clusterauthority.MigrationCut, kind string) error {
 	if result.Fence == nil {
 		return errors.New("response has no durable fence")
 	}
@@ -1476,7 +1478,73 @@ func validateMigrationAdminResponse(result clusterauthority.MigrationAdminResult
 	if len(quiesce) == 0 || bytes.Equal(quiesce, []byte("null")) || !json.Valid(quiesce) {
 		return errors.New("response has no valid quiesce evidence")
 	}
-	return nil
+	return validateMigrationQuiesceEvidence(quiesce, expectedSource, kind)
+}
+
+// validateMigrationQuiesceEvidence validates the concrete proof emitted by
+// the Meta Files or Auth service. A valid JSON object alone is insufficient:
+// accepting an opaque payload would let a stale/manual evidence file satisfy
+// the rollout fence while the local mutation barrier was never held.
+func validateMigrationQuiesceEvidence(raw []byte, expectedSource clusterauthority.MigrationCut, kind string) error {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		return errors.New("quiesce evidence must be one canonical JSON object")
+	}
+	if err := rejectDuplicateNativeJSONKeys(raw); err != nil {
+		return fmt.Errorf("quiesce evidence has duplicate or malformed JSON: %v", err)
+	}
+	decodeCanonical := func(dst any) error {
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(dst); err != nil {
+			return fmt.Errorf("decode quiesce evidence: %v", err)
+		}
+		if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+			return errors.New("quiesce evidence has trailing data")
+		}
+		canonical, err := json.Marshal(dst)
+		if err != nil || !bytes.Equal(raw, canonical) {
+			return errors.New("quiesce evidence is not canonical JSON")
+		}
+		return nil
+	}
+	switch kind {
+	case migrationEvidenceKindMeta:
+		var proof clusterfiles.QuiesceProof
+		if err := decodeCanonical(&proof); err != nil {
+			return err
+		}
+		// Authority's source NodeID is the physical replica identity (for
+		// example, meta-a), while Files.QuiesceProof carries the stable Meta
+		// service identity (for example, meta). The rollout cut does not carry
+		// that separate service ID, so bind the cluster and require a non-empty
+		// service identity rather than comparing the two different namespaces.
+		if proof.Version != clusterfiles.QuiesceProofVersion || proof.ClusterID != expectedSource.ClusterID || proof.NodeID == "" || len(proof.Namespaces) == 0 {
+			return errors.New("Meta quiesce proof is not bound to the source service")
+		}
+		seen := make(map[string]struct{}, len(proof.Namespaces))
+		for _, namespace := range proof.Namespaces {
+			if namespace.NamespaceID == "" || namespace.MetadataInstance == "" || namespace.MutationOps != 0 {
+				return errors.New("Meta quiesce proof is not drained")
+			}
+			if _, ok := seen[namespace.NamespaceID]; ok {
+				return errors.New("Meta quiesce proof contains duplicate namespaces")
+			}
+			seen[namespace.NamespaceID] = struct{}{}
+		}
+		return nil
+	case migrationEvidenceKindAuth:
+		var proof clusterauth.QuiesceProof
+		if err := decodeCanonical(&proof); err != nil {
+			return err
+		}
+		if proof.Version != clusterauth.QuiesceProofVersion || proof.ClusterID != expectedSource.ClusterID || proof.NodeID != clusterauth.NodeID || proof.Epoch != expectedSource.Epoch || proof.Incarnation == "" || proof.Incarnation != expectedSource.Incarnation {
+			return errors.New("Auth quiesce proof is not bound to the source service")
+		}
+		return nil
+	default:
+		return errors.New("unknown quiesce evidence kind")
+	}
 }
 
 func validateMigrationDrainEvidence(raw []byte, state migrationRolloutState, phase string) error {

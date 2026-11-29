@@ -1,3 +1,4 @@
+2026-11-29 Next rollout work remains real operator drain/fence and per-member production start/readback. Kind-specific local quiesce proof binding is closed in the coordinator, but does not provide cross-host, WAL/native conversion or power-loss evidence.
 2026-11-29 性能下一步只能做 server-side 分段 matched A/B，或先设计带 prepared owner/失败回收/Lease/CAS 重验的完整锁外路径；不得用 Gate cache、TTL 或跨请求 proof 旁路 fresh quorum/fencing。当前热点审查未找到安全微优化，20× gap 保持 OPEN。
 
 2026-11-29 Next rollout step is per-member production start/readback with real operator drain/fence evidence. The new target proof v3 only closes the local post-start `raft.db` inventory false rejection; weighted WAL/native conversion, cross-host and power-loss remain OPEN.
