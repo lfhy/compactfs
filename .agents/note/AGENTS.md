@@ -1,3 +1,5 @@
+2026-11-30 RPC exact-JSON writer candidate NOT_ADOPTED: fixed three-pair c1 median +3.6764% <5%, c8 +2.9146%, 712/712 integrity checks; original production codec retained. Carry cumulative747284 (including prior599310) into the next diagnostic budget. See [record](../../docs/rpc-frame-encoder-screen-20261130.md).
+
 2026-11-30 Preserve external single-check NOT_ADOPTED screen, exact old/candidate patches, original full QA and all six cases. Integrity success does not satisfy c1 throughput gate; do not re-adopt or append cases. Carry599310 into subsequent diagnostic budget.
 
 2026-11-30 Record native Auth image version/raw-record compatibility, gate/lock/transaction ownership and actual same-host process recovery; do not generalize validation rollback to injected Sync-I/O success.

@@ -1,3 +1,5 @@
+2026-11-30 RPC exact-JSON writer candidate NOT_ADOPTED: fixed three-pair c1 median +3.6764% <5%, c8 +2.9146%, 712/712 integrity checks; original production codec retained. Carry cumulative747284 (including prior599310) into the next diagnostic budget. See [record](../../docs/rpc-frame-encoder-screen-20261130.md).
+
 2026-11-30 Auth exposes SnapshotParticipant for existing Authority Capture/Restore gates; full typed state includes original payload hash/retirements/feed, max32MiB. Same-host weighted→three HashiCorp process recovery passes; see [record](../../docs/auth-native-authority-snapshot-20261130.md).
 
 2026-11-30 Authority derives snapshot producer bindings from one fully validated target/Authority manifest and supplies them before bootstrap snapshot validation. Shared ordinary fallback and all group/epoch/config checks remain; see [record](../../docs/hashicorp-snapshot-producer-binding-20261130.md).

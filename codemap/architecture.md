@@ -1,3 +1,5 @@
+2026-11-30 RPC exact-JSON writer candidate NOT_ADOPTED: fixed three-pair c1 median +3.6764% <5%, c8 +2.9146%, 712/712 integrity checks; original production codec retained. Carry cumulative747284 (including prior599310) into the next diagnostic budget. See [record](../docs/rpc-frame-encoder-screen-20261130.md).
+
 2026-11-30 No-history external single-check candidate NOT_ADOPTED: fixed three-pair c1 median +1.1052% <5%; c8 +0.6485%, 705/705 integrity checks and 12000 measured writes plus12000 fullreads pass. Candidate source/tests stay only in disk4; active code retains original Get/CAS/quota/Modify boundaries. See [screen](../docs/core-external-single-check-screen-20261130.md).
 
 2026-11-29 weighted Meta → immutable namespaceAuthorityScope → Files.ServerConfig.AcquireAfterRelease → writerlease.Manager：原单 cleanup worker 借出至多64个已完成 token，保留原 MaxPlans permit/WG 和5秒期限，下一 direct.begin 在同一 v1 acquire Remove 中清理并授权。确定失败交回 worker；unknown/panic 不重放；Close 先RPC join再seal，Quiesce等mutation pin。原 Authority quorum/Sync/native admission不变。三对同宿主 c1/c8 +10.7448%/+14.0008%，正式20×及物理资格仍OPEN；见[报告](../docs/files-release-acquire-screen-20261129.md)。

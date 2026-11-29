@@ -1,3 +1,5 @@
+2026-11-30 RPC exact-JSON writer candidate NOT_ADOPTED: fixed three-pair c1 median +3.6764% <5%, c8 +2.9146%, 712/712 integrity checks; original production codec retained. Carry cumulative747284 (including prior599310) into the next diagnostic budget. See [record](rpc-frame-encoder-screen-20261130.md).
+
 2026-11-30 No-history external single-check candidate NOT_ADOPTED: fixed three-pair c1 median +1.1052% <5%; c8 +0.6485%, 705/705 integrity checks and 12000 measured writes plus12000 fullreads pass. Candidate source/tests stay only in disk4; active code retains original Get/CAS/quota/Modify boundaries. See [screen](core-external-single-check-screen-20261130.md).
 
 2026-11-30 Auth native snapshot report distinguishes same-generation consensus images from disaster recovery, original verification rollback from untested commit-I/O failures, and real same-host native processes from operator/cross-host qualification. See [record](auth-native-authority-snapshot-20261130.md).
