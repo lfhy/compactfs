@@ -1,3 +1,4 @@
+
 # Direct durable sync elision (2026-11-29)
 
 A successful direct write already returns only after the RF3 Data receipts,
@@ -14,6 +15,8 @@ caller's cancellation instead of waiting indefinitely on a process mutex. A
 successful direct write or append sets the state only after its final commit
 reply. A failed or ambiguous commit therefore remains conservative and keeps
 the server RPC path.
+
+The fast path also takes the handle lifecycle read lock before consulting the proof. A handle closed before `Sync` or `Fsync` therefore still returns `EBADF`; the proof never turns a released server-owned handle into a successful local no-op.
 
 `TestDirectWriteSkipsRedundantSyncAfterDurableCommit` uses the authenticated
 WebSocket control path, real placement and three RF3 HTTP Data servers. It

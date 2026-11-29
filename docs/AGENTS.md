@@ -1,3 +1,5 @@
+2026-11-29 Direct durable Sync/Fsync 记录补充 Close 后的 `EBADF` 生命周期回归；该客户端快路径不改 wire、卷格式、RF3、Lease/Fencing 或持久化确认边界。
+
 2026-11-29 新增 `authority-hashicorp-live-source-seed-process-20261129.md`：真实 weighted source planner/reopen/capture/fence 接入三成员 mTLS Node.Start/readback/failover；文档明确同宿主范围及 WAL/native、operator fence、跨机和掉电未闭合。
 
 2026-11-29 新增 [current-head old/current qualification](old-singlewriter-qualification-5a264c05.md)：clean detached `5a264c05` 的 3×(1k,10k) 正式比较与独立 verifier 均 PASS；write 10k 为 112.066 vs 2260.045 ops/s（0.049586×），只绑定同宿主单 writer durability 证据，20×差距仍 OPEN。

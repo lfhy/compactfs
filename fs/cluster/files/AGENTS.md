@@ -1,3 +1,5 @@
+2026-11-29 `Sync`/`Fsync` 的 direct durable proof 读取现在先经过 handle lifecycle read lock；已关闭句柄仍返回 `EBADF`，不会因本地快路径把 server-owned release 隐藏为成功。回归见 `direct_publish_commit_test.go` 与 [记录](../../../docs/direct-durable-sync-elision-20261129.md)。
+
 2026-11-29 T 诊断把 files.gate_wait、state/file lock、snapshot、lease、publish 和 namespace commit 作为嵌套观察区间；它不改变 direct write/Sync/Close 所有权或错误边界，主树未接入。
 
 2026-11-29 `read_pin_lifecycle_test.go` 用可选 FS.GetAttr/Unlink 门建立真实先后关系；等待测试保留 ENOENT，新正例允许未提交删除的重叠读成功，两例 cleanup 释放门/文件锁并 cancel、join 全部自有 worker。仅夹具修改，旧 race 七失败与新 normal/race 各400 PASS、六QA见[报告](../../../docs/read-unlink-fixture-order-20261129.md)。

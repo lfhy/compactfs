@@ -1,3 +1,5 @@
+2026-11-29 Files direct durable Sync/Fsync proof checks the handle lifecycle lock before eliding a control RPC, preserving `EBADF` after Close; no wire, quorum, RF3 or persistence boundary changes.
+
 2026-11-29 Authority migration 增加多成员 fresh HashiCorp state seed：从已验证 CPFSAIM1 为每个 member 生成独立 `raft.db`/snapshot，失败保留至 quarantine；不改变 weighted WAL、应用格式或确认边界。
 
 2026-11-29 T 私有 recorder 只在隔离副本观察 caller-rooted Meta RPC 阶段；共享 Gate cohort 和 Raft async Apply 不归属于 caller，主树 cluster 包未改。

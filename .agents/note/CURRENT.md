@@ -1,3 +1,5 @@
+2026-11-29 `90f76935` 后续生命周期回归：direct durable Sync/Fsync 快路径现在在 handle lifecycle read lock 下复核 `closed`，已关闭句柄仍返回 EBADF；新增真实 direct fixture normal/race 通过。无 wire/格式/确认边界变化，20× distributed-versus-Afero 差距仍 OPEN。
+
 2026-11-29 current HEAD direct-client optimization: after a successful RF3/placement/namespace durable commit, the per-handle `directDurable` proof skips redundant `Sync/Fsync` RPCs; metadata mutation and failed/ambiguous writes invalidate it. Authenticated targeted normal/race regression passes, with context-aware cancellation preserved. No formal throughput claim.
 
 2026-11-29 current HEAD `9c6474316bcf` re-bound Authority-only netns/veth normal/race gates: MajorityIsolation 1.47/1.15s and ReadAdmissionBeforeLeaseExpiry 17.05/16.89s PASS. This is same-host disk4 evidence only; cross-host, power-loss, operator fence and WAL/native conversion remain open.

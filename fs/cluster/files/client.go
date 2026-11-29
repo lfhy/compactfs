@@ -368,6 +368,19 @@ func (f *File) lockWrite(ctx context.Context) error {
 
 func (f *File) unlockWrite() { <-f.writeGate }
 
+// durableSyncSatisfied reads the local proof used by Sync/Fsync without
+// bypassing the handle lifecycle check performed by call. A closed handle
+// must keep returning EBADF even when its last direct write had completed the
+// durable commit path.
+func (f *File) durableSyncSatisfied() (bool, error) {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	if f.closed {
+		return false, syscall.EBADF
+	}
+	return f.directDurable.Load(), nil
+}
+
 func (f *File) call(ctx context.Context, method string, q request) (reply, error) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
@@ -412,7 +425,11 @@ func (f *File) Sync(ctx context.Context, backend bool) error {
 		return err
 	}
 	defer f.unlockWrite()
-	if f.directDurable.Load() {
+	durable, err := f.durableSyncSatisfied()
+	if err != nil {
+		return err
+	}
+	if durable {
 		return nil
 	}
 	_, e := f.call(ctx, "file.sync", request{Backend: backend})
@@ -427,7 +444,11 @@ func (f *File) Fsync(ctx context.Context) syscall.Errno {
 		return core.Errno(err)
 	}
 	defer f.unlockWrite()
-	if f.directDurable.Load() {
+	durable, err := f.durableSyncSatisfied()
+	if err != nil {
+		return core.Errno(err)
+	}
+	if durable {
 		return 0
 	}
 	_, e := f.call(ctx, "file.fsync", request{})

@@ -176,6 +176,21 @@ func TestDirectWriteSkipsRedundantSyncAfterDurableCommit(t *testing.T) {
 	if got := calls.count("file.fsync"); got != 0 {
 		t.Fatalf("direct durable fsync issued %d file.fsync RPCs, want 0", got)
 	}
+	if err := file.Close(t.Context()); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	if err := file.Sync(t.Context(), true); !errors.Is(err, syscall.EBADF) {
+		t.Fatalf("sync on closed durable handle = %v, want EBADF", err)
+	}
+	if errno := file.Fsync(t.Context()); errno != syscall.EBADF {
+		t.Fatalf("fsync on closed durable handle = %v, want EBADF", errno)
+	}
+
+	file = publishCommitFile(t, client, "sync-generation-metadata")
+	calls.reset()
+	if n, err := file.WriteAt(t.Context(), body, 0); err != nil || n != len(body) {
+		t.Fatalf("metadata test write n=%d err=%v", n, err)
+	}
 	mode := uint32(0o640)
 	if _, err := file.SetAttr(t.Context(), core.AttrUpdate{Mode: &mode}); err != nil {
 		t.Fatalf("setattr: %v", err)

@@ -1,3 +1,5 @@
+2026-11-29 CLOSED for the direct durable fast path: `Sync`/`Fsync` now recheck `File.closed` under the lifecycle lock before local elision, and the authenticated regression proves a closed handle returns `EBADF`. The structural 20× durable write gap, formal matched A/B, HashiCorp WAL/native conversion, operator fence, cross-host and power-loss evidence remain OPEN.
+
 2026-11-29 Direct client now removes one duplicate post-commit Sync/Fsync RPC under an explicit durable proof; this does not fix the structural 20x distributed-versus-Afero gap. Formal throughput, group commit, WAL/native conversion, operator fence, cross-host and power-loss remain OPEN.
 
 2026-11-29 Current-head Authority netns evidence is rebound and passing (normal/race: majority 1.47/1.15s, read admission 17.05/16.89s); the 20x durable write gap and HashiCorp WAL/native, operator-fence, cross-host and power-loss qualifications remain OPEN.
