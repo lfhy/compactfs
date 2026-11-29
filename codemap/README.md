@@ -1,4 +1,7 @@
 2026-11-29 `MigrationRollout` validates kind-specific Files/Auth quiesce proofs (namespace drained state, service identity, Auth epoch/incarnation and canonical JSON) before accepting Meta/Auth fence evidence. Wire, volume, journal, Sync/quorum and migration formats remain unchanged; this is local rollout fail-closed evidence only. See [quiesce proof binding](../docs/migration-rollout-quiesce-proof-binding-20261129.md).
+
+2026-11-29 Meta product HashiCorp netns/veth now keeps an isolated old leader alive through replacement, restores its veth, and rejects the first direct stale write before catch-up; normal/race opt-in runs pass. This is same-host Linux evidence only. See [live stale gate](../docs/meta-hashicorp-live-stale-netns-20261129.md).
+
 2026-11-29 Multi-Writer 写路径热点审查绑定 `c4084307` 与 disk4 微基准/profile；没有安全生产旁路，`direct.publish_commit` 锁外化须先证明 prepared owner、Lease/CAS、取消和 Close 回收。正式 20× old/current gap 仍 OPEN。见 [热点审查](../docs/multiwriter-writepath-hotpath-audit-20261129.md)。
 
 2026-11-29 `MigrationRollout` HashiCorp `target_confirming` now verifies a v3 proof against a fresh post-start inventory digest, allowing only `raft.db` changes from `Node.Start`; identity/bootstrap/snapshot drift and missing members fail closed. v2 remains for non-HashiCorp targets. See [target readback](../docs/migration-rollout-target-readback-20261129.md); no WAL/native, cross-host or power-loss qualification.

@@ -1,3 +1,5 @@
+2026-11-29 Meta HashiCorp product network flow: isolate the old leader's veth, elect and commit on the remaining two voters, restore the live old process, reject its first direct stale write without advancing the replacement cut, then catch up and perform restart/readback. This remains same-host veth evidence only; no cross-host or power-loss inference.
+
 2026-11-29 Meta product netns flow allocates unique per-run bridge/namespace/veth names before starting the three Meta and three Data processes; the existing partition/fence/restart assertions then run without PID-name reuse.
 
 2026-11-29 real Linux netns/veth flow now allocates per-run kernel object names for both Authority and Auth product fixtures, preventing interrupted-run collisions before the existing majority-loss and stale-leader assertions. No serving or wire path changed. See [record](../docs/netns-harness-unique-names-20261129.md).

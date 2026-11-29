@@ -238,7 +238,7 @@ func TestMetaHashiCorpNetworkIsolationNetNS(t *testing.T) {
 
 	// Block both followers. A lone leader must lose Active and reject a
 	// mutation. After restoration, pause a writer after RF3 publication but
-	// before its namespace mapping commit, then isolate and kill its leader.
+	// before its namespace mapping commit, then isolate its leader.
 	leader = waitMetaRuntimeLeader(t, ctx, addresses, metaProcesses, clientHTTP)
 	for i := range metaProcesses {
 		if i != leader.index {
@@ -277,15 +277,12 @@ func TestMetaHashiCorpNetworkIsolationNetNS(t *testing.T) {
 	waitMetaRestartProcessHealth(t, ctx, "http://"+addresses[leader.index], metaProcesses[leader.index])
 	paused := prepareHashiCorpPausedWriter(t, ctx, "http://"+addresses[leader.index], credentials, root, clientHTTP)
 	oldLeader := leader.index
-	// An isolated old service cannot turn session retirement into a committed
-	// lease release. Kill it before reconnecting its veth, retaining the old
-	// token until the replacement's activation FenceAll invalidates it.
+	// Keep the old service alive while its veth is isolated. Its process must
+	// not be able to turn the lost quorum into a committed lease release.
 	netns.setBlocked(oldLeader, true)
 	if metaProcesses[oldLeader].hasExited() {
-		t.Fatalf("paused writer leader exited before SIGKILL: %v", metaProcesses[oldLeader].exitError())
+		t.Fatalf("paused writer leader exited while isolated: %v", metaProcesses[oldLeader].exitError())
 	}
-	metaProcesses[oldLeader].killNine(t)
-	metaProcesses[oldLeader] = nil
 	fenceCtx, stopFence := context.WithDeadline(ctx, paused.record.Expires)
 	defer stopFence()
 	newLeader := waitMetaRuntimeLeaderExcept(t, fenceCtx, addresses, metaProcesses, clientHTTP, oldLeader)
@@ -301,9 +298,51 @@ func TestMetaHashiCorpNetworkIsolationNetNS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Reopen the original durable state only after the replacement has fenced
-	// the paused token and committed a new writer's mapping.
+	// Reconnect the still-live old process before it has caught up. A direct
+	// client request to that endpoint must fail closed in the stale term and
+	// must not advance beyond the replacement's committed cut. This exercises
+	// the product service and HTTP/Raft transport, rather than only Authority.
 	netns.setBlocked(oldLeader, false)
+	if metaProcesses[oldLeader].hasExited() {
+		t.Fatalf("old leader exited before stale live-writer probe: %v", metaProcesses[oldLeader].exitError())
+	}
+	staleBefore, staleBeforeErr := readMetaRuntimeStatus(ctx, "http://"+addresses[oldLeader], clientHTTP)
+	if staleBeforeErr != nil {
+		t.Fatalf("read stale Meta leader status before rejected mutation: %v", staleBeforeErr)
+	}
+	if staleBefore.Last > newLeader.status.Last || staleBefore.Committed > newLeader.status.Committed || staleBefore.Applied > newLeader.status.Applied {
+		t.Fatalf("stale Meta leader advanced beyond replacement cut before probe: stale=%+v replacement=%+v", staleBefore, newLeader.status)
+	}
+	staleCtx, stopStale := context.WithTimeout(fenceCtx, 5*time.Second)
+	staleClient, staleDialErr := clusterfs.Dial(staleCtx, clusterfs.ClientConfig{
+		Server: "http://" + addresses[oldLeader], DataRoute: "direct", HTTPClient: clientHTTP,
+		ClusterID: identity.ClusterID, NodeID: identity.MetaNodeID,
+		AccessKeyID: identity.AccessKeyID, SecretAccessKey: identity.SecretAccessKey,
+	})
+	var staleWriteErr error = staleDialErr
+	if staleDialErr == nil {
+		_, staleWriteErr = staleClient.CreateData(staleCtx, 1, "netns-live-stale.bin", 0)
+		_ = staleClient.Close()
+	}
+	stopStale()
+	if staleWriteErr == nil {
+		t.Fatal("reconnected stale Meta leader acknowledged a mutation")
+	}
+	staleStatus, staleStatusErr := readMetaRuntimeStatus(ctx, "http://"+addresses[oldLeader], clientHTTP)
+	if staleStatusErr != nil {
+		t.Fatalf("read stale Meta leader status after rejected mutation: %v", staleStatusErr)
+	}
+	if staleStatus.Last > newLeader.status.Last || staleStatus.Committed > newLeader.status.Committed || staleStatus.Applied > newLeader.status.Applied {
+		t.Fatalf("stale Meta leader advanced beyond replacement cut: stale=%+v replacement=%+v err=%v", staleStatus, newLeader.status, staleWriteErr)
+	}
+	t.Logf("live stale Meta write rejected: before=%+v after=%+v replacement=%+v err=%v", staleBefore, staleStatus, newLeader.status, staleWriteErr)
+	waitMetaRuntimeProcessApplied(t, fenceCtx, "http://"+addresses[oldLeader], metaProcesses[oldLeader], newLeader.status, clientHTTP)
+
+	// Kill and reopen the original durable state only after the live stale
+	// probe and catch-up readback. The restart check retains the existing
+	// process-level recovery evidence without replacing the stale probe.
+	metaProcesses[oldLeader].killNine(t)
+	metaProcesses[oldLeader] = nil
 	restarted := startProductNetNSProcess(t, root, temp, "meta-restarted", binary, metaArgs[oldLeader], netns.namespaces[oldLeader])
 	processes = append(processes, restarted)
 	metaProcesses[oldLeader] = restarted

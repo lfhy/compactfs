@@ -1,3 +1,5 @@
+2026-11-29 Meta HashiCorp product netns now keeps the old leader process alive through replacement, restores its veth, and rejects the first direct stale write before catch-up; normal/race opt-in runs pass. This is same-host evidence only; it does not qualify cross-host, power-loss, operator drain/fence, or WAL/native conversion. See [live stale gate](../../docs/meta-hashicorp-live-stale-netns-20261129.md).
+
 2026-11-29 Meta product HashiCorp netns fixture now uses a per-run token for bridge, namespace and veth names instead of PID-only names. Current product normal/race runs pass after the fix; Meta/RF3/lease/fence behavior is unchanged and remains same-host evidence. See [netns harness record](../../docs/netns-harness-unique-names-20261129.md).
 
 2026-11-29 `migration-rollout step` 通过 `MigrationRollout` 的 durable `starting` resume gate：再次执行 transfer/target start 前复核 Meta/Auth fence evidence，篡改或漂移保持 phase 并 fail closed。该 CLI 仍不执行 operator drain、WAL/native conversion 或跨机/掉电证明，详见 [`migration-rollout-start-resume-fence-revalidation`](../../docs/migration-rollout-start-resume-fence-revalidation-20261129.md)。

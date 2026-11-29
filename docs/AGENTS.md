@@ -1,4 +1,7 @@
 2026-11-29 `MigrationRollout` fence evidence now validates the concrete Files/Auth quiesce proof payload, not only valid JSON. The new record documents canonical schema, source generation binding and same-host-only scope; no operator drain/fence, WAL/native, cross-host or power-loss qualification is claimed. See [quiesce proof binding](migration-rollout-quiesce-proof-binding-20261129.md).
+
+2026-11-29 `TestMetaHashiCorpNetworkIsolationNetNS` now verifies a live stale Meta leader after veth restoration: the first direct write is rejected and the service cannot advance beyond the replacement cut before catch-up. The normal/race opt-in runs pass on disk4; scope remains same-host Linux only. See [live stale gate](meta-hashicorp-live-stale-netns-20261129.md).
+
 2026-11-29 写路径热点审查绑定当前 `c4084307`：disk4 隔离 direct fixed/raw 微基准与 CPU profile 只作 server-side 诊断，没有安全生产旁路可合入；`direct.publish_commit` 锁外化需要完整 owner/Lease/CAS/取消重验，跨请求 ExternalVersion 缓存不安全。正式约 20× old/current 写差距继续 OPEN。见 [热点审查](multiwriter-writepath-hotpath-audit-20261129.md)。
 
 2026-11-29 `MigrationRollout` HashiCorp target confirmation now requires proof v3 with a fresh post-start per-member inventory digest. Identity/bootstrap/snapshots stay bound to the pre-start inventory while `raft.db` may change during `Node.Start`; missing or changed readback fails closed. v2 remains valid for non-HashiCorp targets. See [target readback](migration-rollout-target-readback-20261129.md); this is same-host evidence only.

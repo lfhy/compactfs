@@ -1,4 +1,7 @@
 2026-11-29 Next rollout work remains real operator drain/fence and per-member production start/readback. Kind-specific local quiesce proof binding is closed in the coordinator, but does not provide cross-host, WAL/native conversion or power-loss evidence.
+
+2026-11-29 下一步网络证据已补 Meta HashiCorp 产品 live stale writer：旧 leader 不杀进程重连后的第一笔 direct 写必须 fail-closed，之后再 catch-up/readback。继续只做同宿主 netns/veth 或真实 operator drain/fence；不得把它外推为跨机、掉电、WAL/native conversion 或默认 engine 切换。见 `docs/meta-hashicorp-live-stale-netns-20261129.md`。
+
 2026-11-29 性能下一步只能做 server-side 分段 matched A/B，或先设计带 prepared owner/失败回收/Lease/CAS 重验的完整锁外路径；不得用 Gate cache、TTL 或跨请求 proof 旁路 fresh quorum/fencing。当前热点审查未找到安全微优化，20× gap 保持 OPEN。
 
 2026-11-29 Next rollout step is per-member production start/readback with real operator drain/fence evidence. The new target proof v3 only closes the local post-start `raft.db` inventory false rejection; weighted WAL/native conversion, cross-host and power-loss remain OPEN.
