@@ -1,3 +1,6 @@
+
+2026-11-30 `fs/cluster/files/direct_publish_batch.go` contains the Files client/server page protocol and lifecycle helpers; focused boundary/transport/three-voter tests live beside it. No new volume format or command directory was added.
+
 2026-11-30 Placement adds publish_batch.go plus planning/lifecycle/network regressions; cmd/server adds real opened-engine batch registration tests. Existing Apply/Sync and directory layering remain; public batch API is not yet consumed by default Files/exports. See [publication batch](../docs/placement-publication-batch-20261130.md).
 
 # 具体目录与代码入口

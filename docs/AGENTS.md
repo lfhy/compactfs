@@ -1,3 +1,6 @@
+
+2026-11-30 Added the Files FastCDC publication batch record. It documents the bounded page protocol, immutable capability, failure/no-replay rules, real normal/race and three-voter mechanism tests, and the budget-rejected CDC A/B. It does not claim formal throughput or physical-failure qualification.
+
 2026-11-30 Placement publication batch report distinguishes private planning committer tests, real single-voter prefix/lateApply/Close recovery, and same-process authenticated3voter actualRaftTx/nativeSync evidence. Seven final QA roles pass; no automatic Files consumer or4KiB/throughput/physical qualification. See [publication batch](placement-publication-batch-20261130.md).
 
 2026-11-30 Official CPU diagnostic records four real HTTP profiles, exact protobuf/SDK coverage and36/36 integrity checks on frozen6a020de3; it does not qualify current HEAD or explain the20× gap by CPU percentages. Carry cumulative820180, preserve raw/limits. See [CPU evidence](multiwriter-cpu-diagnostic-20261130.md).

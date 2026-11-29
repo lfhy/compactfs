@@ -549,12 +549,19 @@ func (f *File) uploadWindow(ctx context.Context, dp *directPlan, body []byte, of
 		}
 	}
 	canonical := make([]chunk.Ref, 0, len(spans))
-	for i, span := range spans {
-		ref, err := f.writeLeaf(ctx, dp, next[span.Start:span.End], probes[i].Hash, existing[i])
+	if options.Mode == chunk.FastCDC && len(spans) > 1 && f.publishBatchSupported() {
+		canonical, err = f.uploadBatchLeaves(ctx, dp, next, spans, probes, existing)
 		if err != nil {
 			return wireRef{}, err
 		}
-		canonical = append(canonical, ref)
+	} else {
+		for i, span := range spans {
+			ref, err := f.writeLeaf(ctx, dp, next[span.Start:span.End], probes[i].Hash, existing[i])
+			if err != nil {
+				return wireRef{}, err
+			}
+			canonical = append(canonical, ref)
+		}
 	}
 	ref, err := chunk.ManifestReference(chunk.Hash(next), size, canonical)
 	if err != nil {

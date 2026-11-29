@@ -1,3 +1,6 @@
+
+2026-11-30 The Files direct client now has a bounded FastCDC multi-leaf publication consumer backed by placement.PublishBatch. Mapping remains a separate direct.commit admission; update the map and flow when changing this boundary.
+
 2026-11-30 Map explicit placement publication batching and static weighted constructor wiring, retaining per-entry native Apply/Sync and original v1 commands. Record resource ownership/unknown prefix and absent Files consumer; do not turn Raft Tx counts into throughput. See [publication batch](../docs/placement-publication-batch-20261130.md).
 
 2026-11-30 Map the completed bounded CPU diagnostic separately from production batching: sampled Meta stacks overlap, Data1 sample count is7 per stage, and measured coverage contains setup/idle/cleanup. No new runtime path or performance qualification; cumulative820180. See [CPU evidence](../docs/multiwriter-cpu-diagnostic-20261130.md).

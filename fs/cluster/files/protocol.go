@@ -53,6 +53,7 @@ type VolumeInfo struct {
 	NamespaceID        string          `json:"namespace_id,omitempty"`
 	Direct             bool            `json:"direct,omitempty"`
 	PublishCommit      bool            `json:"publish_commit,omitempty"`
+	PublishBatch       bool            `json:"publish_batch,omitempty"`
 	AtomicAppend       bool            `json:"atomic_append,omitempty"`
 	WriterRenew        bool            `json:"writer_renew,omitempty"`
 	WriterRenewObjects bool            `json:"writer_renew_objects,omitempty"`
@@ -80,6 +81,7 @@ type VolumeInfo struct {
 }
 
 type request struct {
+	Publications   []directPublication     `json:"publications,omitempty"`
 	Contents       []contentProbe          `json:"contents,omitempty"`
 	ChangesAfter   meta.ChangeCursor       `json:"changes_after,omitzero"`
 	XattrName      []byte                  `json:"xattr_name,omitempty"`

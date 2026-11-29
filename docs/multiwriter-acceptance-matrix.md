@@ -1,3 +1,6 @@
+
+2026-11-30 Files FastCDC publication batch: correctness and race gates CLOSED for the bounded consumer (Files package normal/race, full Go, three-voter mechanism fixture). Formal old/current throughput, fixed 4KiB command reduction, cross-physical-host, power-loss and production HashiCorp rollout remain OPEN. The planned CDC A/B was rejected before execution because the conservative six-case record budget exceeded 1M. See [record](files-cdc-publication-batch-20261130.md).
+
 2026-11-30 Placement explicit weighted PublishBatch kernel passes seven final QA roles and true authenticated3voter mechanism test: 3 original commands, leaderRaftTx1, eachnativeTx/Sync3 andAuthorityTx6. Local prefix/lateApply/Close cold recovery verified; not production Files wiring, measured throughput,4KiB reduction or physical qualification. Prior820180 unchanged. See [publication batch](placement-publication-batch-20261130.md).
 
 2026-11-30 Bounded official CPU diagnostic completed36/36 on frozen6a020de3, same-host3weightedMeta/RF3: four full-coverage profiles with setup/idle/cleanup and small sample counts. It grants no A/B/current-HEAD/formal throughput or physical qualification; historical20× gap stays OPEN. Future additive budget prior820180. See [CPU evidence](multiwriter-cpu-diagnostic-20261130.md).

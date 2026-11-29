@@ -1,3 +1,6 @@
+
+2026-11-30 The Files direct path adds an optional `VolumeInfo.PublishBatch` edge to placement.Store.PublishBatch for already-uploaded multi-leaf CDC objects. It does not merge placement with namespace mapping: direct.commit remains the Lease/Fence/expiry/CAS/native durability boundary.
+
 2026-11-30 Placement exposes Publication/BatchCommitFunc/PublishBatch/SupportsPublishBatch; callback lives in shared storeState and Meta installs it only for Open-validated weighted engine. Local operation→sorted numeric stripes→allocation owns planning; original Authority term/quorum and native per-entry Sync own consistency. No default Files consumer or4KiB proposal reduction. See [publication batch](../docs/placement-publication-batch-20261130.md).
 
 2026-11-30 Performance evidence: actual official CPU profiles of one weighted leader and Data1 on frozen6a020de3 cover the complete SDK write windows but also setup/idle/cleanup. Raft/Apply/bbolt/RPC stacks remain investigation leads; no causal ACK-wall share, no altered consensus/Sync architecture. Cumulative820180. See [CPU evidence](../docs/multiwriter-cpu-diagnostic-20261130.md).

@@ -1,3 +1,6 @@
+
+2026-11-30 Handoff notes include the Files FastCDC publication consumer and its disk4-only validation. Keep the 820180 cumulative performance budget and record the CDC screen's fail-closed over-cap result; do not call mechanism tests a throughput or cross-host result.
+
 2026-11-30 Publication kernel evidence separates local planner tests, real1voter cold-reopen prefixes and real authenticated3voter single-process transactions. Seven final QA roles complete; root1463 Go/module map matches tested source, target PGID audits joined and root commands exited0. No throughput claim; future performance prior remains820180. See [publication batch](../docs/placement-publication-batch-20261130.md).
 
 2026-11-30 CPU evidence is frozen under3hezf4r4 with36/36 checks; actual product6a020de3 remains distinct from current mixed-batch kernel. Carry cumulative820180 including all profile observations; do not substitute CPU sample shares for ACK-wall causes. See [CPU evidence](../docs/multiwriter-cpu-diagnostic-20261130.md).

@@ -697,6 +697,8 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 		return reply{Object: &directObject{ID: q.ObjectID, Ref: toWire(obj.ref), Existing: true}}, nil
 	case "direct.publish_commit":
 		return s.publishCommitDirect(ctx, ef, l, q), nil
+	case "direct.publish_batch":
+		return s.publishDirectBatch(ctx, l, q), nil
 	case "direct.commit":
 		refs := q.References
 		if !l.append {

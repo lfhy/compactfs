@@ -1,3 +1,6 @@
+
+2026-11-30 Files CDC batch verification used an isolated source/data tree under `/srv/compactfs-xfs/disk4/cpfs-files-cdc-batch-20261130.krsf8oyb`, CGO0/GOWORKoff normal and CGO1 race. A full-tree run with an overly long TMPDIR reproduced an existing Unix-socket path-length bind failure; the required rerun used a short isolated disk4 TMPDIR. No `/data1` or user service was touched.
+
 2026-11-30 Placement batch tests use only short disk4 isolation/TMPDIR, CGO0/GOWORKoff or raceCGO1. Unit Data fixture uses real HTTP/Local writes with receipt:<node> test signatures. Real authenticatedWS3weighted voters plus independent DBs run in one process; native recovery cases use1voter. Seven final QA roles pass, no new benchmark/cross-host/power-loss evidence. See [publication batch](placement-publication-batch-20261130.md).
 
 2026-11-30 CPU diagnostic used disk4 isolation and frozen6a020de3 product/shared SDK, three weighted Meta/RF3 Data/Auth/Gateway on one host/loopback, raw4KiB/1MiB chunk/backend Sync. Official pprof only sampled actualleader Meta1/Data1, fixed64warm+128writes/fullreads atc1/c8; four3s HTTP profiles and all owned processes/readers/ports joined,36/36 checks. No cross-host/power-loss/A-B claim. Cumulative820180. See [CPU evidence](multiwriter-cpu-diagnostic-20261130.md).

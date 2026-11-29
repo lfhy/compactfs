@@ -1,3 +1,6 @@
+
+2026-11-30 Files consumes the bounded placement publication batch only for multi-leaf FastCDC windows. RF3 PUT joins, receipt/canonical checks, final mapping admission, Sync and volume formats remain unchanged; no 4KiB or throughput claim. See [Files CDC batch](../docs/files-cdc-publication-batch-20261130.md).
+
 2026-11-30 Placement explicit publication batches retain original v1 commands and per-entry native Apply/Sync, exposing a bounded API for already-completed PUTs. Weighted assembly only; no automatic export/Files consumer or throughput qualification. See [publication batch](../docs/placement-publication-batch-20261130.md).
 
 2026-11-30 Authority adds weighted-only explicit TransactBatch: one caller/prepare, independent original domain entries, term-bound durable Raft range and ordered native Apply/Sync. No automatic Files consumer, per-file command reduction or throughput qualification. New syscall evidence carries conservative786144 including trace/identity observations. See [implementation/evidence](../docs/authority-mixed-transact-batch-20261130.md).

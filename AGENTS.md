@@ -1,3 +1,6 @@
+
+2026-11-30 Files FastCDC publication batch is now wired to placement.PublishBatch. It only batches missing multi-leaf CDC publications after all RF3 PUTs join; fixed/raw, single-leaf, old peers and paired/Hashi capability=false remain scalar. The final direct.commit still owns Lease/Fence/expiry/CAS/native admission. See docs/files-cdc-publication-batch-20261130.md; no throughput qualification yet.
+
 2026-11-30 Placement now has explicit weighted PublishBatch consuming original TransactBatch; at most64 items, sorted unique numeric stripes, virtual canonical/CAS/capacity, owned reservations and original per-entry native Sync. True3voter test: three commands leaderRaftTx1, eachnativeTx/Sync3 andAuthorityTx6. Seven final QA roles pass; no automatic Files consumer/4KiB reduction/throughput claim. See [publication batch](docs/placement-publication-batch-20261130.md).
 
 2026-11-30 CPU diagnostic completed on frozen6a020de3 ELF: 36/36 checks, Meta c1/c8 65/63 CPU sample events and Data1 only7 each; windows include setup/idle/cleanup, no causal ACK-wall or throughput claim. New conservative cumulative820180 must carry forward; current mixed-batch kernel still has no automatic Files consumer. See [CPU evidence](docs/multiwriter-cpu-diagnostic-20261130.md).
