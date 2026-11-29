@@ -1,3 +1,5 @@
+2026-11-29 AcquireAfterRelease kernel is implemented with existing v1 Remove, original quorum/Sync/Apply and exact token matching. Real weighted cancel/late Apply, paired lost-ACK recovery and independent baseline-reader replay pass in isolation; Files is not yet wired and no throughput gain is claimed. See docs/writerlease-acquire-after-release-kernel-20261129.md.
+
 2026-11-29 HashiCorp TLS local key preflight rejects malformed DER and missing/mismatched signer material before Authority marker/database publication; old-code negatives reproduced the gap. Peer RootCAs/ServerName remain remote settings. See docs/hashicorp-local-key-preflight-20261129.md.
 
 2026-11-29 Corrective current-head product evidence: Auth HashiCorp netns/veth normal/race 4.28/4.92s and Meta 15.79/17.14s pass after removing the over-strict missing-manifest guard. The 45.57s Auth no-leader attempt is retained as a regression diagnostic; same-host only. See `docs/meta-auth-hashicorp-netns-current-11daf32c.md`.

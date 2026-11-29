@@ -1,3 +1,5 @@
+2026-11-29 HashiCorp proposal error mapping retains Authority ErrClosed and ErrIndeterminate together when upstream reports both, preserving possible-token cleanup contracts. Pure closed admission remains definite; this does not assert a production Close race. See [kernel contract](../../../docs/writerlease-acquire-after-release-kernel-20261129.md).
+
 2026-11-29 HashiCorp Open rejects unusable local TLS DER/signer material before marker/database publication; tests retain valid asymmetric peer trust/ServerName semantics. No format, consensus or confirmation change. See [record](../../../docs/hashicorp-local-key-preflight-20261129.md).
 
 2026-11-29 Current HEAD `917ee031` reran the real Authority HashiCorp netns/veth majority and read-admission gates (normal/race 1.30/1.46s and 12.52/19.86s). The live stale leader rejoin remains fail-closed at the replacement cut before catch-up. Same-host evidence only; no cross-host, power-loss, operator drain/fence or weighted WAL/native conversion claim.

@@ -859,6 +859,12 @@ func mapHashicorpProposalError(err error) error {
 	}
 	switch {
 	case errors.Is(err, hashicorpraft.ErrClosed):
+		// Shutdown after enqueue or commit cannot make the proposal definite.
+		// Keep both Authority classifications so callers retain the exact
+		// possible token while still observing the closed runtime.
+		if errors.Is(err, hashicorpraft.ErrIndeterminate) || errors.Is(err, hashicorpraft.ErrCommitted) {
+			return errors.Join(ErrClosed, ErrIndeterminate, err)
+		}
 		return errors.Join(ErrClosed, err)
 	case errors.Is(err, hashicorpraft.ErrCommitted), errors.Is(err, hashicorpraft.ErrIndeterminate),
 		errors.Is(err, hashicorpraft.ErrLeadershipLost), errors.Is(err, hashicorpraft.ErrAbortedByRestore):

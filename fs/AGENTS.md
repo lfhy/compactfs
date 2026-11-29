@@ -1,3 +1,5 @@
+2026-11-29 AcquireAfterRelease is a caller-owned writerlease kernel only: at most 64 exact tokens plus one acquisition share original quorum/Sync/Apply. FUSE/Afero/NBD still reach existing scalar Files paths; no CLI/TOML/volume/wire change. See [kernel](../docs/writerlease-acquire-after-release-kernel-20261129.md).
+
 2026-11-29 Authority HashiCorp Open fails with ErrEngineIdentity before marker/database publication when local TLS DER or signer key is unusable; remote-peer trust settings remain independent. See [record](../docs/hashicorp-local-key-preflight-20261129.md).
 
 2026-11-29 Files does not elide remote Sync/Fsync from a per-client direct-write proof: shared inode Handle generations can be advanced by another writer, so the server barrier remains authoritative.

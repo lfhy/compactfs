@@ -1,3 +1,5 @@
+2026-11-29 writerlease adds bounded AcquireAfterRelease: exact completed tokens and one new lease share one existing v1 acquire/Remove decision, with no separate release on definite failure. Files remains scalar until the independent ownership wiring and real A/B pass; see [kernel](docs/writerlease-acquire-after-release-kernel-20261129.md).
+
 2026-11-29 HashiCorp local TLS preflight now rejects malformed certificate DER and missing/mismatched signer keys before publishing an engine marker; peer trust and dialing ServerName semantics remain unchanged. See [record](docs/hashicorp-local-key-preflight-20261129.md).
 
 2026-11-29 HashiCorp multi-member identity correction: ordinary materialized runtimes retain shared `raft:<GroupID>` PeerNodeID because static member NodeID supplies Raft uniqueness; target manifests remain authoritative when present. Auth/Meta product netns normal/race gates pass at `11daf32c` plus the fallback fix; the retained 45.57s Auth no-leader run was the over-strict guard regression. See `docs/hashicorp-peer-node-id-fallback-regression-20261129.md`.

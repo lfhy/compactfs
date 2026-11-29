@@ -301,6 +301,29 @@ func TestHashiCorpAuthorityErrorClassification(t *testing.T) {
 	}
 }
 
+func TestHashiCorpProposalClosedPreservesUnknownOutcome(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		err     error
+		unknown bool
+	}{
+		{"closed-before-proposal", hashicorpraft.ErrClosed, false},
+		{"closed-after-enqueue", errors.Join(hashicorpraft.ErrClosed, hashicorpraft.ErrIndeterminate), true},
+		{"closed-after-commit", errors.Join(hashicorpraft.ErrClosed, hashicorpraft.ErrCommitted), true},
+		{"wrapped-closed-after-enqueue", fmt.Errorf("proposal stopped: %w", errors.Join(hashicorpraft.ErrIndeterminate, hashicorpraft.ErrClosed)), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := mapHashicorpProposalError(tc.err)
+			if !errors.Is(got, ErrClosed) || !errors.Is(got, tc.err) {
+				t.Fatalf("mapped error %v lost closed or source error %v", got, tc.err)
+			}
+			if errors.Is(got, ErrIndeterminate) != tc.unknown {
+				t.Fatalf("mapped error %v indeterminate=%t, want %t", got, errors.Is(got, ErrIndeterminate), tc.unknown)
+			}
+		})
+	}
+}
+
 func TestHashiCorpAuthorityUnstartedFailClosed(t *testing.T) {
 	cfg := hashicorpMarkerConfig(t, filepath.Join(t.TempDir(), "authority"))
 	a, err := Open(cfg)

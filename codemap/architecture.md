@@ -1,3 +1,5 @@
+2026-11-29 Writerlease 新增显式 `AcquireAfterRelease` 内核：≤64 caller-owned exact cleanup token 只在同一私有 planning state 中移除，随后与新租约编码为一条旧 v1 acquire Remove；原 quorum/Sync/Stage 后发布与错误边界保持。只有 ErrIndeterminate 返回可能提交 token，失败不独立 release 或自动重试。Files 尚未接线，无吞吐或物理资格；见[实现与 baseline reader](../docs/writerlease-acquire-after-release-kernel-20261129.md)。
+
 2026-11-29 Multi-Writer 写路径 profile 只作诊断：`direct.publish_commit` 仍在 Server/inode gate 下完成 Publish 与 commit，锁外化需要完整 prepared owner/Lease/CAS/取消重验；没有安全生产旁路，正式 20× 差距继续 OPEN。见 [热点审查](../docs/multiwriter-writepath-hotpath-audit-20261129.md)。
 
 2026-11-29 core direct snapshot proof 返回 exact `ExternalVersion`，Files 的 direct.begin 与 legacy direct plan 复用它；generic external path 与所有 distributed durability/CAS 边界保持。局部收益不授正式性能资格，见 [记录](../docs/direct-snapshot-version-reuse-20261129.md)。

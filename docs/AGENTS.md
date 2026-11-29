@@ -1,3 +1,5 @@
+2026-11-29 [AcquireAfterRelease kernel](writerlease-acquire-after-release-kernel-20261129.md) records exact-token atomic cleanup/acquisition, actual weighted/paired failure tests and independent baseline-reader compatibility. Files remains scalar; no throughput improvement is claimed.
+
 2026-11-29 [HashiCorp local key preflight](hashicorp-local-key-preflight-20261129.md) records actual old-code negative failures and early DER/signer rejection while retaining peer trust semantics; this is startup correctness only.
 
 2026-11-29 Current corrective Meta/Auth HashiCorp product netns/veth gates pass at `11daf32c` plus the fallback fix (Auth 4.28/4.92s; Meta 15.79/17.14s normal/race). The retained 45.57s Auth no-leader run came from an over-strict missing-manifest guard that was removed. Same-host only; see [current evidence](meta-auth-hashicorp-netns-current-11daf32c.md).

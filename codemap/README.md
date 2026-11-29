@@ -1,3 +1,5 @@
+2026-11-29 writerlease AcquireAfterRelease can retire up to 64 exact completed tokens and install one lease in a single original v1 acquire command; failures do not separately publish cleanup. Files ownership wiring and end-to-end A/B remain pending. See [kernel](../docs/writerlease-acquire-after-release-kernel-20261129.md).
+
 2026-11-29 HashiCorp Authority/adapter startup rejects malformed local certificate DER and missing/mismatched signer keys before persistent identity publication; peer TLS trust and wire formats remain unchanged. See [record](../docs/hashicorp-local-key-preflight-20261129.md).
 
 2026-11-29 Current corrective product gates: Auth HashiCorp netns/veth normal/race 4.28/4.92s and Meta 15.79/17.14s pass at `11daf32c` plus the fallback fix. Ordinary multi-member runtimes keep shared `raft:<GroupID>` PeerNodeID fallback; static member NodeID supplies Raft uniqueness. Same-host evidence only; see [current Meta/Auth evidence](../docs/meta-auth-hashicorp-netns-current-11daf32c.md).
