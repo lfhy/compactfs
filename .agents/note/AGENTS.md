@@ -1,3 +1,5 @@
+2026-11-29 交接记录 current `5a264c05` old/current 3×(1k,10k) raw 与显式 commit/tree verifier PASS；10k write 仍约 20× gap，性能优化须新 matched server-phase A/B。
+
 2026-11-29 交接记录真实 weighted rollout bundle 的 missing/tampered/valid sidecar Step 回归；外部 Stop/Fence 未在 gate 前执行，证据限同宿主。
 
 2026-11-29 交接记录 seed CLI 公开路径的真实 planner/reopen/membership/fence/artifact 正向与缺 sidecar 负向回归；normal/race 仅同宿主证据。

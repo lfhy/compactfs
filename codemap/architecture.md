@@ -1,3 +1,5 @@
+2026-11-29 current `5a264c05` old/current formal run 绑定 clean legacy/current tree、三 Meta/三 Data RF3 与一 writer；独立 verifier PASS，但 10k write current/legacy=0.049586，durable Raft/bbolt/RPC 成本与安全优化边界仍 OPEN。见 [qualification](../docs/old-singlewriter-qualification-5a264c05.md)。
+
 2026-11-29 `MigrationRollout` 真实 weighted source regression 用公开 planner、重开 runtime、membership sidecar、durable fence、Authority/native executor 组成离线 bundle；missing/tampered sidecar 在首次 Step 前 fail closed，valid sidecar 进入 prepared。生产 gate/确认边界未改。见 [rollout regression](../docs/migration-rollout-weighted-source-regression-20261129.md)。
 2026-11-29 seed CLI e2e 走公开 weighted source planner、重开 runtime、membership sidecar、durable fence、CPFSAIM1 artifact 和 target manifest；正向 fresh member/inventory 成功，缺 sidecar 在 destination 前拒绝。仅验证本机组合边界，不改变 runtime API、卷格式或跨机资格。见 [seed CLI e2e](../docs/authority-hashicorp-seed-cli-e2e-20261129.md)。
 

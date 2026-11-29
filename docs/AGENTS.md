@@ -1,3 +1,5 @@
+2026-11-29 新增 [current-head old/current qualification](old-singlewriter-qualification-5a264c05.md)：clean detached `5a264c05` 的 3×(1k,10k) 正式比较与独立 verifier 均 PASS；write 10k 为 112.066 vs 2260.045 ops/s（0.049586×），只绑定同宿主单 writer durability 证据，20×差距仍 OPEN。
+
 2026-11-29 新增 [MigrationRollout weighted source regression](migration-rollout-weighted-source-regression-20261129.md)：真实 weighted Authority 经 planner/reopen/membership/fence 与目标执行器组成 bundle，缺失/篡改 sidecar 在首次 Step 前不写状态、不调用外部 Stop/Fence；仅同宿主 gate 证据。
 2026-11-29 新增 [HashiCorp seed CLI e2e](authority-hashicorp-seed-cli-e2e-20261129.md)：真实 weighted Authority 经 planner、membership、durable fence、CPFSAIM1 与 target manifest 后执行 CLI，正向 inventory 可读，缺失 sidecar 在 destination 前拒绝；证据限同宿主，不覆盖 WAL/native conversion、operator drain/fence、跨机或掉电。
 

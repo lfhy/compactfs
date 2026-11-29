@@ -1,3 +1,5 @@
+2026-11-29 current-head old/current 3×(1k,10k) verifier PASS 但 10k write 仍 0.049586× legacy，真实 20× gap 未修复；仍 OPEN：安全 server-phase A/B、HashiCorp WAL/native conversion、operator drain/fence、逐成员 Node.Start、跨机/掉电。
+
 2026-11-29 真实 weighted rollout membership gate 正负向 Step 回归已闭合本机状态/Stop-Fence 顺序；仍 OPEN：真实 operator rollout lifecycle、逐成员 Node.Start readback、WAL/native conversion、drain/fence、跨机/掉电及 20.5397× 写差距。
 2026-11-29 seed CLI public positive/negative 已闭合本机组合回归；仍 OPEN：真实 operator rollout positive/negative、source fence 后逐成员 Authority/native bundle 与 Node.Start readback、WAL/native conversion、operator drain/fence、跨机/掉电及 20.5397× 写差距。
 

@@ -1,3 +1,5 @@
+2026-11-29 old/current qualification 已绑定当前 HEAD；下一性能步只能做私有 server-phase instrumentation 与 matched A/B（direct.begin/publish_commit 的 RPC、Store.Publish、Authority proposal/native Sync 分段），保持原 5% 且 2/3 正向门槛，不复活已拒绝候选；同时继续逐成员 Node.Start/operator fence。
+
 2026-11-29 下一独立步：继续 source fence 后逐成员 Authority/native bundle 与真实 HashiCorp Node.Start readback，再做 operator drain/fence positive/negative；当前 rollout Step 回归仅本机 gate，不是跨机/掉电或 WAL conversion 资格。
 2026-11-29 下一独立步：继续 source fence 后逐成员 bundle 与真实 Node.Start readback，再做 operator quiesce/fence positive/negative；当前 CLI e2e 不证明 WAL/native conversion、跨物理机或掉电。
 

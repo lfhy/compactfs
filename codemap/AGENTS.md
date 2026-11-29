@@ -1,3 +1,5 @@
+2026-11-29 地图记录 current-head old/current 正式比较的实际 3×(1k,10k) 矩阵、独立 verifier 绑定与 20× write gap；不把同宿主结果扩展为跨机、掉电或优化资格。
+
 2026-11-29 地图记录真实 weighted rollout bundle 的 Step gate 正负向回归；只验证本机 evidence ordering，不增加 production API、卷格式或跨机资格。
 
 2026-11-29 地图记录 seed CLI 的真实 weighted source 正负向组合回归及证据边界；测试不增加运行时接口、卷格式或跨机资格。

@@ -1,3 +1,5 @@
+2026-11-29 current HEAD `5a264c05` 的 old/current 3×(1k,10k) 正式实跑与独立 verifier 均 PASS（disk4）；10k write 112.066 vs 2260.045 ops/s、0.049586×，因此 20.5397×历史级别差距仍 OPEN，不能称性能达标或跨机资格。见 [报告](old-singlewriter-qualification-5a264c05.md)。
+
 2026-11-29 真实 weighted rollout bundle 回归覆盖 missing/tampered/valid membership：前两者首次 Step 前不写 rollout state、不调用 Stop/Fence，后者进入 prepared；normal/race 仅同宿主 operator gate 证据，不闭合 WAL/native conversion、drain/fence、跨机或掉电。见 [回归](migration-rollout-weighted-source-regression-20261129.md)。
 
 2026-11-29 `migration-authority-seed prepare` 真实 weighted source 正向生成 fresh member/inventory，缺 membership sidecar 在 destination 前返回 `ErrMigrationMismatch`；normal/race 仅组合回归，不闭合 WAL/native conversion、operator drain/fence、跨机或掉电。见 [CLI e2e](authority-hashicorp-seed-cli-e2e-20261129.md)。

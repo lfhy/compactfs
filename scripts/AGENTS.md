@@ -1,3 +1,5 @@
+2026-11-29 `compare-old-singlewriter.py`/`verify-old-singlewriter-formal.py` 在 clean detached current `5a264c05` 实跑 3×(1k,10k)：producer 与显式 commit/tree verifier 均 PASS，保留 disk4 raw/report SHA；动态矩阵参数化已生效，10k write 仍约 20× 慢，不能把结果外推跨机/掉电或性能达标。见 `docs/old-singlewriter-qualification-5a264c05.md`。
+
 2026-11-29 `verify-multiwriter-journal.go`及测试均为build-ignore，须显式按文件构建/测试；只读已停止的disk2/disk4三Meta original Entry v1/完整未compacted weighted journal与两个native marker。cleanup声明与单库锁不fence未来writer，Tx.ID仅观察，不能修写旧screen FAIL，见[报告](../docs/multiwriter-offline-journal-verifier-20261129.md)。
 
 2026-11-28 同一compare/verifier在8cd3639实际3×(1k/10k)再次通过；预固定commit/tree、clean detached来源、保留work/client ELF，两端均GOMAX2/GOGC200。18检查不是18raw：实际12rawround+6current summary，现verifier.limitations旧固定18raw文案待独立修正；本步不改脚本或默认矩阵。 见[正式对比记录](../docs/old-singlewriter-qualification-8cd3639.md)。

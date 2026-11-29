@@ -1,3 +1,5 @@
+2026-11-29 old/current qualification flow：clean detached legacy/current → alternating fresh rounds at 1k/10k → raw/summary/manifest publication → explicit current commit/tree verifier → median ratio report；它只测同宿主 durability path，不绕过 Sync/quorum/RF3。
+
 2026-11-29 weighted rollout test flow：weighted start/close → public planner → reopen/capture membership → install fence → execute Authority/native destinations → MigrationRollout.Step；missing/tampered sidecar stops before state/Stop/Fence，valid sidecar persists prepared。
 2026-11-29 seed CLI regression flow：weighted commit/apply → close → public migration planner → reopen/capture membership → durable fence → publish CPFSAIM1/target → CLI prepare；valid sidecar publishes fresh seed inventory，missing sidecar fails before destination creation。
 
