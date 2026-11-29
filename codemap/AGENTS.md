@@ -1,3 +1,6 @@
+2026-11-29 Auth HashiCorp product netns map now records the live stale leader rejoin negative control and its disk4 same-host-only scope; it does not represent cross-host, power-loss, operator fencing or WAL/native conversion.
+
+2026-11-29 Auth HashiCorp netns map now records a live old leader that reconnects after replacement, rejects its first direct namespace mutation, and stays at or below the replacement cut until catch-up; evidence is same-host Linux only. See [Auth live stale gate](../docs/auth-hashicorp-live-stale-netns-20261129.md).
 2026-11-29 写路径热点地图绑定 `c4084307`：disk4 direct fixed/raw profile 显示 RPC/JSON、ExternalVersion、系统调用和 GC 均在诊断热路径；未找到可安全独立合入的生产优化，正式 20× 差距保持 OPEN。见 [报告](../docs/multiwriter-writepath-hotpath-audit-20261129.md)。
 
 2026-11-29 `MigrationRollout` HashiCorp target confirmation records a fresh post-start inventory digest in proof v3. `raft.db` may change during `Node.Start`, but identity/bootstrap/snapshot records remain bound to pre-start inventory; same-host fail-closed evidence only.

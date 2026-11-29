@@ -1,3 +1,4 @@
+2026-11-29 Auth product stale-live writer negative control is now covered for HashiCorp netns; next network work remains real operator drain/fence or an actual cross-host environment. Keep WAL/native conversion and physical power-loss OPEN.
 2026-11-29 Next rollout work remains real operator drain/fence and per-member production start/readback. Start-attempt v3 only prevents duplicate Start after an ambiguous crash; it does not prove service state or replace operator confirmation.
 2026-11-29 Next rollout work remains real operator drain/fence and per-member production start/readback. Auth quiesce proof sequence is now bound to the Authority `DomainApplied["auth"]` watermark; this local gate does not provide cross-host, WAL/native conversion or power-loss evidence.
 

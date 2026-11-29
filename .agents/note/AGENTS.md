@@ -1,3 +1,6 @@
+2026-11-29 Auth live stale rejoin handoff records the real veth negative control and keeps cross-host, power-loss, operator fence and WAL/native conversion explicitly open.
+
+2026-11-29 交接笔记记录 Auth HashiCorp live stale leader 的同宿主 netns/veth 负控：旧进程保持存活，重连后的第一笔 CreateNamespace 被拒绝且水位不越 replacement cut；normal/race disk4 通过。跨机、掉电、operator fence 与 WAL/native 仍 OPEN。见 `docs/auth-hashicorp-live-stale-netns-20261129.md`。
 2026-11-29 Current Authority netns evidence was rerun and rebound to `21c41a95`; only owned disk4 test roots were used and cleaned.
 
 2026-11-29 交接记录 live weighted source→HashiCorp 三成员 seed/readback/failover 的真实 normal/race 结果与同宿主边界；不把它写成 WAL/native 转换、operator fence、跨机/掉电或性能资格。

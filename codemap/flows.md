@@ -1,3 +1,4 @@
+2026-11-29 Auth HashiCorp product network flow: isolate the old leader veth, elect and commit on the remaining two voters, restore the live old process, reject its first direct namespace mutation without advancing the replacement cut, then catch up and restart/read back the catalog. This remains same-host veth evidence only.
 2026-11-29 Meta HashiCorp product network flow: isolate the old leader's veth, elect and commit on the remaining two voters, restore the live old process, reject its first direct stale write without advancing the replacement cut, then catch up and perform restart/readback. This remains same-host veth evidence only; no cross-host or power-loss inference.
 
 2026-11-29 Meta product netns flow allocates unique per-run bridge/namespace/veth names before starting the three Meta and three Data processes; the existing partition/fence/restart assertions then run without PID-name reuse.
