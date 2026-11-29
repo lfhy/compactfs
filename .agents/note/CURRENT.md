@@ -1,3 +1,5 @@
+2026-11-29 current HEAD `9c6474316bcf` re-bound Authority-only netns/veth normal/race gates: MajorityIsolation 1.47/1.15s and ReadAdmissionBeforeLeaseExpiry 17.05/16.89s PASS. This is same-host disk4 evidence only; cross-host, power-loss, operator fence and WAL/native conversion remain open.
+
 2026-11-29 新增 live weighted source→HashiCorp seed process 回归：真实单 voter weighted Authority commit/image，close→planner，reopen capture membership/install durable fence，再生成三成员 seed；三 mTLS child Node.Start 校验 target identity、completed marker、三域 restore/value、post-seed append、leader replacement/failover append。normal/race 1.48/2.10s，仍仅同宿主，不闭合 WAL/native/operator fence/跨机/掉电。
 
 2026-11-29 Authority HashiCorp netns MajorityIsolation 增强为 live stale rejoin 回归：replacement 在 sequence 3 提交后旧 leader 不杀进程，恢复 veth 后第一次 transact 必须无 Result、带 admission error 且不得超过 sequence 3，随后正常追赶。source tree `45aa4924` normal 1.37s、race 2.62s；ReadAdmission 15.26/19.25s，disk4 资源清理空。仅同宿主网络 fail-closed 证据，不闭合跨机、掉电、operator fence 或 WAL/native conversion。

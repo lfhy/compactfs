@@ -1,3 +1,5 @@
+2026-11-29 Next evidence step is now bound to current HEAD `9c6474316bcf`: retain the Authority netns normal/race gate results (1.47/1.15s majority, 17.05/16.89s read admission) as same-host evidence, then continue operator drain/fence and per-member bundle work; do not infer cross-host or production cutover.
+
 2026-11-29 live source seed process readback 已闭合本机组合边界；下一步仍是把 per-member bundle 接入真实 operator drain/fence positive/negative 与 production rollout executor，随后才可讨论 WAL/native conversion。性能继续私有 server-phase A/B，不改 Sync/quorum。
 
 2026-11-29 已补 live stale leader rejoin fail-closed：旧 HashiCorp Authority 进程在替代 leader sequence 3 提交后保持存活，veth 恢复后的第一次写被拒且无新 sequence；下一步仍是 source fence→per-member Authority/native bundle 与真实 Node.Start readback，再做 operator drain/fence 正负控。性能只继续私有 server-phase A/B，不改 Sync/quorum。

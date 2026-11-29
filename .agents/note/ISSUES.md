@@ -1,3 +1,5 @@
+2026-11-29 Current-head Authority netns evidence is rebound and passing (normal/race: majority 1.47/1.15s, read admission 17.05/16.89s); the 20x durable write gap and HashiCorp WAL/native, operator-fence, cross-host and power-loss qualifications remain OPEN.
+
 2026-11-29 live weighted source→three-member HashiCorp Node.Start/readback/failover 组合已通过并关闭本机证据缺口；仍 OPEN：weighted WAL/native conversion、operator drain/fence、跨物理机、掉电及 20× write gap 的安全端到端优化。
 
 2026-11-29 已关闭一个同宿主网络回归缺口：live stale leader 重连后的第一笔写现在有真实 veth 负控，必须 fail-closed 且不得超 replacement cut。跨物理机、物理掉电、operator drain/fence、weighted WAL/native conversion 仍 OPEN；20× write gap 仍需安全的端到端 A/B。

@@ -1,3 +1,5 @@
+2026-11-29 Current HEAD `9c6474316bcf` rebinds the Authority-only Linux netns/veth gate: normal/race MajorityIsolation 1.47/1.15s and ReadAdmissionBeforeLeaseExpiry 17.05/16.89s. This remains same-host evidence only; it does not qualify cross-host, power-loss, operator fencing or WAL/native conversion.
+
 2026-11-29 The live weighted source seed process gate now joins real
 source-side planner/reopen/membership/fence evidence to three mTLS HashiCorp
 child starts. Per-member identity, completed bootstrap, domain restore and
