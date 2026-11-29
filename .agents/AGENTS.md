@@ -1,3 +1,5 @@
+2026-11-30 Handoff Auth native snapshot complete local combination after independent policy/sparse-WAL/producer fixes. Keep prior failures and native-ahead/public-manifest/runtime evidence; operator/migration/performance/physical remain open.
+
 2026-11-30 Handoff producer-map repair with full runtime/cold-reopen evidence after d04a8222, retaining all partial/failed attempts and original source bindings; native Auth and performance remain separate steps.
 
 2026-11-30 Handoff snapshot-covered WAL-gap startup fix with original old failure and independent same-host scope; producer-map/native full integration remains subsequent work.

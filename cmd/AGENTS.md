@@ -1,3 +1,5 @@
+2026-11-30 Auth weighted/HashiCorp shared registration adds native snapshot participant before consensus starts. Real same-host source→three-member snapshot/tail/runtime restore tests supplement existing commands; no new CLI/TOML or volume format. See [record](../docs/auth-native-authority-snapshot-20261130.md).
+
 2026-11-30 Meta Raft activation bounds only fence audit text, not configured Incarnation. Real Meta/Data SDK regression covers readiness/backend Sync/full readback and exact stopped journal generation; see [record](../docs/meta-long-incarnation-activation-20261130.md).
 
 2026-11-29 weighted Meta assembly supplies the same lease manager's AcquireAfterRelease callback to default and dynamic namespace services. Existing generation Gate/native admission remain; no new CLI/TOML or export parameter. See [record](../docs/files-release-acquire-screen-20261129.md).

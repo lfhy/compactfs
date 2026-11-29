@@ -1,3 +1,5 @@
+2026-11-30 Auth exposes SnapshotParticipant for existing Authority Capture/Restore gates; full typed state includes original payload hash/retirements/feed, max32MiB. Same-host weighted→three HashiCorp process recovery passes; see [record](../../docs/auth-native-authority-snapshot-20261130.md).
+
 2026-11-30 Authority derives snapshot producer bindings from one fully validated target/Authority manifest and supplies them before bootstrap snapshot validation. Shared ordinary fallback and all group/epoch/config checks remain; see [record](../../docs/hashicorp-snapshot-producer-binding-20261130.md).
 
 2026-11-30 Auth derives MultiUser from transaction-visible namespace keys before native commit/RAM publication. Legacy open repairs only the header, retaining applied/feed/catalog bytes and original consensus boundaries; see [record](../../docs/auth-first-namespace-policy-20261130.md).

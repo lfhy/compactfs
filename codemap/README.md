@@ -1,3 +1,5 @@
+2026-11-30 [Auth native Authority snapshots](../docs/auth-native-authority-snapshot-20261130.md): shared weighted/HashiCorp registration captures original typed records and payload hash in bounded versioned image; transactional restore publishes RAM after commit, keeps retirement/feed monotone and retains verified native-ahead startup state until tail admission. Real source/three-target/runtime tests pass locally.
+
 2026-11-30 [HashiCorp producer-bound snapshots](../docs/hashicorp-snapshot-producer-binding-20261130.md): complete validated target-member mapping permits cross-member peer provenance while preserving every group/config identity check; same-host three-process install/cold reopen/append normal/race pass.
 
 2026-11-30 [HashiCorp sparse-WAL restart](../docs/hashicorp-snapshot-covered-wal-gap-20261130.md): verified snapshots authorize only covered holes; bounded actual-record traversal retains every historical configuration check. Store.VisitLogs returns owned records from one read Tx; wire/disk/Sync unchanged.

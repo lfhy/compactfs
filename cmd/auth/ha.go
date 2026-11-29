@@ -103,6 +103,9 @@ func registerAuthAuthority(authority *cm.Authority, auth *clusterauth.Server) er
 	if err := authority.RegisterWatermark("auth", auth.AppliedSequence); err != nil {
 		return err
 	}
+	if err := authority.RegisterSnapshotParticipant("auth", auth.SnapshotParticipant()); err != nil {
+		return err
+	}
 	auth.SetCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]byte, error)) error {
 		_, err := authority.Transact(ctx, "auth", prepare)
 		return err

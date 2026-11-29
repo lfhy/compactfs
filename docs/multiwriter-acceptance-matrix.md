@@ -1,3 +1,5 @@
+2026-11-30 Auth native snapshot capture/restore/shared registration now passes full same-host weighted-source→3HashiCorp native startup/tail/runtime recovery normal/race. Schema2/raw marker/hash and monotone revocation retained; not full operator rollout/physical/throughput qualification. See [record](auth-native-authority-snapshot-20261130.md).
+
 2026-11-30 HashiCorp target runtime snapshots now validate producer pairs by trusted static manifest, preserving local/group identity. Actual same-host3process install/cold-reopen/append normal/race passes with test domains; native Auth/full migration/performance/physical qualification remain OPEN. See [record](hashicorp-snapshot-producer-binding-20261130.md).
 
 2026-11-30 HashiCorp snapshot-covered sparse WAL restart fixed using verified snapshot cut and bounded actual-record inspection; corrupt/history-config and uncovered holes remain rejected. This is local Node.Start evidence, not cross-member install or performance qualification. See [record](hashicorp-snapshot-covered-wal-gap-20261130.md).

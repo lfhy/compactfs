@@ -1,3 +1,5 @@
+2026-11-30 Auth native snapshot callbacks preserve schema2/raw markers and publish RAM only after original DB Update succeeds. Export options/volume formats unchanged; see [record](../docs/auth-native-authority-snapshot-20261130.md).
+
 2026-11-30 Authority HashiCorp target runtime accepts a mapped remote snapshot producer without changing local identity or exports/storage options. Real same-host install+cold-reopen passes; see [record](../docs/hashicorp-snapshot-producer-binding-20261130.md).
 
 2026-11-30 Auth first namespace immediately requires user origin AK; legacy header repair preserves exact native marker and all other records. No export/storage option or volume-format change; see [record](../docs/auth-first-namespace-policy-20261130.md).

@@ -1,3 +1,5 @@
+2026-11-30 Record native Auth image version/raw-record compatibility, gate/lock/transaction ownership and actual same-host process recovery; do not generalize validation rollback to injected Sync-I/O success.
+
 2026-11-30 Record producer static mapping provenance, old failures and complete local process recovery; no physical or throughput claim.
 
 2026-11-30 Record first-usable verified snapshot selection, actual-record VisitLogs and uncovered/corrupt WAL refusal; no performance/cross-host qualification.

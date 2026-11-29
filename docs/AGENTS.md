@@ -1,3 +1,5 @@
+2026-11-30 Auth native snapshot report distinguishes same-generation consensus images from disaster recovery, original verification rollback from untested commit-I/O failures, and real same-host native processes from operator/cross-host qualification. See [record](auth-native-authority-snapshot-20261130.md).
+
 2026-11-30 Record manifest-bound producer snapshots separately from sparse-WAL/native fixes. Runtime+cold-reopen uses real mTLS processes with test domains; no cross-host/physical/throughput qualification. See [record](hashicorp-snapshot-producer-binding-20261130.md).
 
 2026-11-30 Keep snapshot-covered WAL-gap restart fix separate from producer identity/native integration. Tests model valid holes in owned stopped stores and then use real Node.Start; do not claim network installation or throughput from this fixture. See [record](hashicorp-snapshot-covered-wal-gap-20261130.md).

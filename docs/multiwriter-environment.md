@@ -1,3 +1,5 @@
+2026-11-30 Auth native snapshot combination uses owned disk4 data/TMPDIR, one real weighted source process and three static mTLS HashiCorp processes with actual Auth DB/API, public manifests and held runtime inbound. Full normal/actual-race passes; no full CLI rollout, cross-host, physical power-loss or throughput claim. See [record](auth-native-authority-snapshot-20261130.md).
+
 2026-11-30 Producer snapshot binding uses real3process static mTLS HashiCorp group with test-domain callbacks, owned disk4 files/TMPDIR and dynamic retained listeners; default runtime install/cold-reopen/append7 normal/race pass. This is same-host loopback, not real Auth native/cross-host/physical-power-loss or throughput. See [record](hashicorp-snapshot-producer-binding-20261130.md).
 
 2026-11-30 Long-Incarnation regression uses real MetaServer.Run, one weighted voter, three Data services and dynamic Gateway/RPC in one Go test process; disk4 data/TMPDIR only, normal CGO0/race CGO1/GOWORKoff. This is not separate-process/cross-host or throughput evidence. See [record](meta-long-incarnation-activation-20261130.md).

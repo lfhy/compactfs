@@ -1,3 +1,5 @@
+2026-11-30 After complete Auth native local recovery, bind core nohistory single-CAS candidate to this final clean baseline; freeze complete QA inputs, run full required checks and fixed3pair screen under1M additive budget, original thresholds unchanged. Operator per-service cuts/fencing, complete migration/rollback, formal performance and physical qualifications remain OPEN.
+
 2026-11-30 Producer mapping plus sparse-WAL recovery now pass real runtime/cold-reopen. Next rebind frozen Auth native SnapshotParticipant to this completed baseline and run default full process normal/race; then bind core nohistory CAS candidate for full QA and fixed3pair A/B. Keep formal/migration/operator/physical OPEN.
 
 2026-11-30 After independent sparse-WAL fix, rebase producer-map candidate and rerun actual three-process runtime InstallSnapshot+cold reopen, then Auth native combination. Rebind nohistory external-commit CPU candidate to final baseline for full QA and fixed A/B; none currently grants throughput or complete migration qualification.
