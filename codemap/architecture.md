@@ -1,3 +1,5 @@
+2026-11-29 `cmd/server/migration_authority_seed.go` 暴露离线 `PrepareHashiCorpAuthoritySeed`：canonical source/target manifest 与成员目录 map 由 CLI 读取，source fence、weighted membership sidecar、CPFSAIM1 image、quarantine 和 seed inventory 原样交给 Authority executor；不启动 Raft、不改变 serving、WAL/native conversion 或跨机边界。
+
 2026-11-29 T 后续代码审查确认主树不引入 Gate cache/TTL 或跨请求 proof；fresh ViewBarrier 仍是每次文件同步的线性化边界，publish 仅保留原确认顺序。下一工程项转 HashiCorp Authority production wiring。
 
 2026-11-29 T 隔离副本对 CreateData→direct.begin/prepare/publish_commit→File.Sync/Close 记录 caller-rooted spans，proposal 含 quorum/persist/local Apply，caller native Sync 保持原 ctx；主树未接线。见 [诊断报告](../docs/multiwriter-meta-phase-diagnostic-20261129.md)。

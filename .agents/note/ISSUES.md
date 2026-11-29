@@ -813,3 +813,4 @@ and power-loss evidence remain incomplete.
 2026-11-29 OPEN：membership capture 已有 fresh barrier API，但 capture 与 durable InstallMigrationFence 之间仍无单事务原子性；完整 rollout/quiesce 编排、逐成员 native/Authority bundle、跨机与物理掉电继续未闭合。
 2026-11-29 OPEN：`0bc996bf` 的 netns/veth 只证明同宿主多数派/旧 leader/fresh barrier 行为；跨物理机、交换机/整机故障、operator drain/fence、WAL/native rollout 与物理掉电仍无证据。
 2026-11-29 OPEN：seed 已 fail-closed 消费 weighted membership sidecar，但 CLI/MigrationRollout 尚未自动生成/传递该路径；operator drain/fence、逐成员 native bundle、跨机与掉电仍未闭合。
+2026-11-29 OPEN：`migration-authority-seed prepare` 已能调用离线 fresh-seed executor，但仍需真实 operator CLI 执行回归、启动后多成员 readback，以及 MigrationRollout source membership gate；weighted WAL/native conversion、operator drain/fence、跨物理机和掉电仍未闭合。性能 20.5397× 写差距也未因本步改变。

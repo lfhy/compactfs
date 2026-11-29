@@ -1,0 +1,33 @@
+package server
+
+import (
+	"path/filepath"
+	"testing"
+)
+
+func TestMigrationAuthoritySeedCLIParsesPrepare(t *testing.T) {
+	root := t.TempDir()
+	var c Command
+	err := c.Init("migration-authority-seed", "prepare", "--config=",
+		"--authority-source", filepath.Join(root, "authority-source"),
+		"--target-manifest", filepath.Join(root, "target.json"),
+		"--source-fence-id", "11111111111111111111111111111111",
+		"--source-membership", filepath.Join(root, "membership.json"),
+		"--image-directory", filepath.Join(root, "image"),
+		"--destination-state-dirs", filepath.Join(root, "destinations.json"),
+		"--quarantine", filepath.Join(root, "quarantine"),
+		"--inventory", filepath.Join(root, "inventory.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.migrationAuthoritySeed == nil || c.migrationAuthoritySeed.action != "prepare" {
+		t.Fatalf("unexpected seed command: %+v", c.migrationAuthoritySeed)
+	}
+}
+
+func TestMigrationAuthoritySeedCLIRejectsMissingInputs(t *testing.T) {
+	var c Command
+	if err := c.Init("migration-authority-seed", "prepare", "--config=", "--authority-source", "source"); err == nil {
+		t.Fatal("incomplete seed command was accepted")
+	}
+}

@@ -835,3 +835,4 @@ do not copy weighted WAL or claim HashiCorp production conversion.
 2026-11-29 source membership capture 已能在 fresh ViewBarrier 后取得 runtime 成员/hash；仍需把 capture+fence 在完整 operator quiesce/rollout 中可靠编排，并闭合逐成员 bundle、跨机和掉电证据。
 2026-11-29 当前 netns 多数派/读准入门禁已绑定 `0bc996bf`；后续仍需真实跨物理机隔离、operator drain/fence、逐成员 native/WAL bundle 与物理掉电，不能把本机 veth 结果外推。
 2026-11-29 seed 已消费 membership evidence；后续需把 SourceMembershipPath 接入实际 MigrationRollout/CLI 编排并完成 source fence 后逐成员 bundle/readback，不能把离线 gate 当 production cutover。
+2026-11-29 下一独立步：为 `migration-authority-seed` 做真实 CLI 执行回归（weighted source sidecar、三成员 fresh state、Node.Start readback、失败 quarantine），再接 MigrationRollout 的 source membership fail-closed gate；不把 CLI 接线当 WAL/native conversion 或跨机资格。

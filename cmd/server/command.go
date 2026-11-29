@@ -44,6 +44,7 @@ type Command struct {
 	migrationRollout                                                                                             *migrationRolloutCommand
 	migrationFence                                                                                               *migrationFenceCommand
 	migrationTargetState                                                                                         *migrationTargetStateCommand
+	migrationAuthoritySeed                                                                                       *migrationAuthoritySeedCommand
 	snapshot                                                                                                     *snapshotCommand
 	raft                                                                                                         *raftCommand
 	maintenanceInterval                                                                                          time.Duration
@@ -71,11 +72,11 @@ type Command struct {
 
 func (*Command) Name() string { return "server" }
 func (*Command) Help() string {
-	return "集群服务：init、meta/data/compress、supervise/promote、migration-rollout、migration-target-state、migration-fence、maintain、backup/namespace-backup、writerlease、snapshot、raft compact-wal"
+	return "集群服务：init、meta/data/compress、supervise/promote、migration-rollout、migration-target-state、migration-authority-seed、migration-fence、maintain、backup/namespace-backup、writerlease、snapshot、raft compact-wal"
 }
 func (c *Command) Init(args ...string) error {
 	if len(args) == 0 {
-		return errors.New("server 需要 init、raft-init、meta、data、compress、gateway、supervise、promote、migration-rollout、migration-target-state、migration-fence、maintain、backup、namespace-backup、writerlease、snapshot 或 raft 子命令")
+		return errors.New("server 需要 init、raft-init、meta、data、compress、gateway、supervise、promote、migration-rollout、migration-target-state、migration-authority-seed、migration-fence、maintain、backup、namespace-backup、writerlease、snapshot 或 raft 子命令")
 	}
 	c.action, args = args[0], args[1:]
 	if c.action == "raft-init" {
@@ -125,6 +126,10 @@ func (c *Command) Init(args ...string) error {
 	if c.action == "migration-target-state" {
 		c.migrationTargetState = &migrationTargetStateCommand{}
 		return c.migrationTargetState.Init(args...)
+	}
+	if c.action == "migration-authority-seed" {
+		c.migrationAuthoritySeed = &migrationAuthoritySeedCommand{}
+		return c.migrationAuthoritySeed.Init(args...)
 	}
 	flags, err := c.flagSet()
 	if err != nil {
@@ -285,6 +290,9 @@ func (c *Command) Run(...string) (result error) {
 	if c.migrationTargetState != nil {
 		return c.migrationTargetState.Run()
 	}
+	if c.migrationAuthoritySeed != nil {
+		return c.migrationAuthoritySeed.Run()
+	}
 	if c.action == "backup" {
 		return c.backup.Run()
 	}
@@ -424,7 +432,7 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 		flags.StringVar(&c.listen, "listen", "127.0.0.1:7420", "HTTP/WebSocket 监听地址")
 		flags.StringVar(&c.upstream, "upstream", "", "Meta 内网 http(s) base URL；/nodes 转发由 Meta 的 registry 解析")
 	default:
-		return nil, errors.New("server 子命令为 init、meta、data、compress、gateway、promote、migration-rollout、migration-target-state、migration-fence、backup、writerlease、snapshot 或 raft")
+		return nil, errors.New("server 子命令为 init、meta、data、compress、gateway、promote、migration-rollout、migration-target-state、migration-authority-seed、migration-fence、backup、writerlease、snapshot 或 raft")
 	}
 	if c.action == "meta" || c.action == "data" || c.action == "compress" {
 		flags.IntConfigVar(&c.port, "port", c.action, "port", 0, "监听端口，覆盖 listen 的端口")
