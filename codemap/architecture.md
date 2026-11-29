@@ -1,3 +1,5 @@
+2026-11-30 Performance evidence: actual official CPU profiles of one weighted leader and Data1 on frozen6a020de3 cover the complete SDK write windows but also setup/idle/cleanup. Raft/Apply/bbolt/RPC stacks remain investigation leads; no causal ACK-wall share, no altered consensus/Sync architecture. Cumulative820180. See [CPU evidence](../docs/multiwriter-cpu-diagnostic-20261130.md).
+
 2026-11-30 Authority adds weighted-only explicit TransactBatch: one caller/prepare, independent original domain entries, term-bound durable Raft range and ordered native Apply/Sync. No automatic Files consumer, per-file command reduction or throughput qualification. New syscall evidence carries conservative786144 including trace/identity observations. See [implementation/evidence](../docs/authority-mixed-transact-batch-20261130.md).
 
 2026-11-30 RPC exact-JSON writer candidate NOT_ADOPTED: fixed three-pair c1 median +3.6764% <5%, c8 +2.9146%, 712/712 integrity checks; original production codec retained. Carry cumulative747284 (including prior599310) into the next diagnostic budget. See [record](../docs/rpc-frame-encoder-screen-20261130.md).

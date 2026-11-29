@@ -1,3 +1,5 @@
+2026-11-30 Bounded official CPU diagnostic completed36/36 on frozen6a020de3, same-host3weightedMeta/RF3: four full-coverage profiles with setup/idle/cleanup and small sample counts. It grants no A/B/current-HEAD/formal throughput or physical qualification; historical20× gap stays OPEN. Future additive budget prior820180. See [CPU evidence](multiwriter-cpu-diagnostic-20261130.md).
+
 2026-11-30 Authority adds weighted-only explicit TransactBatch: one caller/prepare, independent original domain entries, term-bound durable Raft range and ordered native Apply/Sync. No automatic Files consumer, per-file command reduction or throughput qualification. New syscall evidence carries conservative786144 including trace/identity observations. See [implementation/evidence](authority-mixed-transact-batch-20261130.md).
 
 2026-11-30 RPC exact-JSON writer candidate NOT_ADOPTED: fixed three-pair c1 median +3.6764% <5%, c8 +2.9146%, 712/712 integrity checks; original production codec retained. Carry cumulative747284 (including prior599310) into the next diagnostic budget. See [record](rpc-frame-encoder-screen-20261130.md).
