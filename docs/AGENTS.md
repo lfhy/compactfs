@@ -1,3 +1,4 @@
+2026-11-30 新增 [Meta HashiCorp iptables netns 门禁](meta-hashicorp-iptables-netns-20261130.md)：真实三进程同宿主 firewall isolation、多数派丢失、旧 leader stale write 与收敛 normal/race 通过；不扩大为跨机、掉电或完整迁移资格。
 
 2026-11-30 Added the Files FastCDC publication batch record. It documents the bounded page protocol, immutable capability, failure/no-replay rules, real normal/race and three-voter mechanism tests, and the budget-rejected CDC A/B. It does not claim formal throughput or physical-failure qualification.
 

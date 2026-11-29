@@ -1,3 +1,4 @@
+2026-11-30 Meta HashiCorp iptables gate ran from `/srv/compactfs-xfs/disk4` only: real three-process Linux netns/veth, per-member mTLS Raft ports, owned iptables token chains and short TMPDIR; normal 9.440s/race 9.385s passed. It is same-host evidence, not cross-host or power-loss. No `/data1` or user service was touched. See [record](meta-hashicorp-iptables-netns-20261130.md).
 
 2026-11-30 Files CDC batch verification used an isolated source/data tree under `/srv/compactfs-xfs/disk4/cpfs-files-cdc-batch-20261130.krsf8oyb`, CGO0/GOWORKoff normal and CGO1 race. A full-tree run with an overly long TMPDIR reproduced an existing Unix-socket path-length bind failure; the required rerun used a short isolated disk4 TMPDIR. No `/data1` or user service was touched.
 

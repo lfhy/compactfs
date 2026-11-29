@@ -1,3 +1,4 @@
+2026-11-30 Meta HashiCorp product netns 新增独立 iptables 端口隔离门禁：每成员 mTLS Raft 端口与 HTTP 分离，自有 namespace chain、DROP counter、恢复精确收敛及 stale writer fail-closed 均由真实进程验证；仍是同宿主证据。见 [iptables gate](../docs/meta-hashicorp-iptables-netns-20261130.md)。
 
 2026-11-30 Files FastCDC multi-leaf writes can consume the explicit placement publication batch. The client capability is immutable per connection and the namespace mapping remains a later direct.commit. See [CDC publication batch](../docs/files-cdc-publication-batch-20261130.md).
 
