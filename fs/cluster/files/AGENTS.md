@@ -153,3 +153,4 @@ fence。见源码 `quiesce_proof.go` 与 focused 回归。
 The direct snapshot proof's one-pair pure-Go disk4 A/B is recorded as a
 方向性观察 only; no multi-scale or production throughput claim follows.
 See [`docs/core-direct-snapshot-proof-ab-20261128.md`](../../../docs/core-direct-snapshot-proof-ab-20261128.md).
+2026-11-29 direct 写入成功后客户端按 handle 记录已完成 RF3/placement/namespace native durability；后续 Sync/Fsync 在 context-aware per-file gate 后省掉重复 `file.sync`/`file.fsync` RPC。SetAttr/Discard/非 direct WriteAt/新写入先失效标记，失败或丢 ACK 不设 durable；Close、Lease/Fencing、quorum、格式和确认边界保持。见 [`docs/direct-durable-sync-elision-20261129.md`](../../../docs/direct-durable-sync-elision-20261129.md)。

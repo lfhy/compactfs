@@ -177,3 +177,4 @@
 2026-11-28 Keep fresh staging payload-digest validation mapped as input integrity only; it does not establish source consensus equivalence or production cutover.
 2026-11-29 地图新增 Authority live stale rejoin netns 回归：旧 leader 存活且 veth 恢复后的第一次写在 replacement cut 上 fail-closed；只绑定 disk4 同宿主网络，不外推跨机、掉电、operator fence 或 WAL/native conversion。见 [current gate](../docs/authority-hashicorp-netns-current-20261129.md)。
 2026-11-29 architecture map rebinds the Authority-only netns/veth gate to current HEAD `9c6474316bcf` with normal/race timings 1.47/1.15s and 17.05/16.89s; this remains same-host evidence only.
+2026-11-29 architecture map records the Files client durable-generation proof that skips only redundant post-direct-write Sync/Fsync RPCs; context-aware waiting and mutation invalidation preserve the original server confirmation boundary.

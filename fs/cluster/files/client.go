@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -290,14 +291,14 @@ func (c *Client) OpenData(ctx context.Context, inode uint64) (core.DataFile, err
 	if e != nil {
 		return nil, e
 	}
-	return &File{client: c, id: r.Handle, inode: r.Entry.Inode, generation: generation}, nil
+	return &File{client: c, id: r.Handle, inode: r.Entry.Inode, writeGate: make(chan struct{}, 1), generation: generation}, nil
 }
 func (c *Client) CreateData(ctx context.Context, parent uint64, name string, size int64) (core.DataFile, error) {
 	r, generation, e := c.callGeneration(ctx, "create_data", request{Parent: parent, Name: name, Size: size})
 	if e != nil {
 		return nil, e
 	}
-	return &File{client: c, id: r.Handle, inode: r.Entry.Inode, generation: generation}, nil
+	return &File{client: c, id: r.Handle, inode: r.Entry.Inode, writeGate: make(chan struct{}, 1), generation: generation}, nil
 }
 func (c *Client) SetAttr(ctx context.Context, inode uint64, a core.AttrUpdate) (meta.Entry, error) {
 	r, e := c.call(ctx, "setattr", request{Inode: inode, Attr: a})
@@ -344,16 +345,29 @@ func (c *Client) EnsureBlockGeometry(ctx context.Context, inode uint64, size int
 // handles of the same inode. Handle operations always use the server; the
 // optional namespace metadata cache never hides a stale handle generation.
 type File struct {
-	client     *Client
-	id         string
-	inode      uint64
-	mu         sync.RWMutex
-	closed     bool
-	writeMu    sync.Mutex
-	generation uint64
+	client        *Client
+	id            string
+	inode         uint64
+	mu            sync.RWMutex
+	closed        bool
+	writeGate     chan struct{}
+	directDurable atomic.Bool
+	generation    uint64
 }
 
 func (f *File) Inode() uint64 { return f.inode }
+
+func (f *File) lockWrite(ctx context.Context) error {
+	select {
+	case f.writeGate <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (f *File) unlockWrite() { <-f.writeGate }
+
 func (f *File) call(ctx context.Context, method string, q request) (reply, error) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
@@ -368,6 +382,11 @@ func (f *File) Stat(ctx context.Context) (meta.Entry, error) {
 	return r.Entry, e
 }
 func (f *File) SetAttr(ctx context.Context, a core.AttrUpdate) (meta.Entry, error) {
+	if err := f.lockWrite(ctx); err != nil {
+		return meta.Entry{}, err
+	}
+	defer f.unlockWrite()
+	f.directDurable.Store(false)
 	r, e := f.call(ctx, "file.setattr", request{Attr: a})
 	return r.Entry, e
 }
@@ -376,10 +395,26 @@ func (f *File) Truncate(ctx context.Context, size int64) error {
 	return e
 }
 func (f *File) Discard(ctx context.Context, off, size int64) error {
+	if err := f.lockWrite(ctx); err != nil {
+		return err
+	}
+	defer f.unlockWrite()
+	f.directDurable.Store(false)
 	_, e := f.call(ctx, "file.discard", request{Offset: off, Size: size})
 	return e
 }
 func (f *File) Sync(ctx context.Context, backend bool) error {
+	// A successful direct commit has already completed RF3 receipt validation,
+	// placement publication and the namespace native durability barrier. Keep
+	// the write lock across this check so a concurrent direct writer cannot make
+	// a positive result stale between the check and return.
+	if err := f.lockWrite(ctx); err != nil {
+		return err
+	}
+	defer f.unlockWrite()
+	if f.directDurable.Load() {
+		return nil
+	}
 	_, e := f.call(ctx, "file.sync", request{Backend: backend})
 	return e
 }
@@ -388,6 +423,13 @@ func (f *File) Flush(ctx context.Context) syscall.Errno {
 	return core.Errno(e)
 }
 func (f *File) Fsync(ctx context.Context) syscall.Errno {
+	if err := f.lockWrite(ctx); err != nil {
+		return core.Errno(err)
+	}
+	defer f.unlockWrite()
+	if f.directDurable.Load() {
+		return 0
+	}
 	_, e := f.call(ctx, "file.fsync", request{})
 	return core.Errno(e)
 }
@@ -454,6 +496,7 @@ func (f *File) WriteAt(ctx context.Context, p []byte, off int64) (int, error) {
 	if f.client.info.Direct {
 		return f.directWriteAt(ctx, p, off)
 	}
+	f.directDurable.Store(false)
 	if off < 0 {
 		return 0, syscall.EINVAL
 	}

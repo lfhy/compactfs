@@ -117,3 +117,4 @@
 - PersistentGate/RevocationGate.Guard以独立操作锁将不可逆节点删除与代数/撤销安装排序，callback可读取当前Authority/State但不得递归更新门禁。
 
 - RevocationGate另存{authority generation,cursor}事务header，推进代数或迁移旧库从0全量拉取，不从历史AK事件max推导cursor；历史revision floor/tombstone永久保留。恢复Auth退休旧AK的低revision禁用事件只加强墓碑，不降低floor；低revision启用必须拒绝。cursor持久化失败不能返回签名ACK；同代数查询不阻塞正在传输的节点操作。
+2026-11-29 Files direct client now elides only the post-success duplicate Sync/Fsync RPC after the server has already confirmed RF3 plus namespace native durability; a context-aware per-file gate preserves cancellation and metadata mutations invalidate the proof. No wire/format/quorum/Lease boundary changed. 见 [`docs/direct-durable-sync-elision-20261129.md`](../../docs/direct-durable-sync-elision-20261129.md)。

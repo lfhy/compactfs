@@ -1,3 +1,5 @@
+2026-11-29 Files direct clients now retain a per-handle durable-generation proof after a successful RF3/placement/namespace commit and skip only the subsequent duplicate Sync/Fsync RPC. A context-aware per-file gate and mutation invalidation preserve cancellation and all server durability/fencing boundaries; see `../docs/direct-durable-sync-elision-20261129.md`.
+
 2026-11-29 Current HEAD `9c6474316bcf` rebinds the Authority-only Linux netns/veth gate: normal/race MajorityIsolation 1.47/1.15s and ReadAdmissionBeforeLeaseExpiry 17.05/16.89s. This remains same-host evidence only; it does not qualify cross-host, power-loss, operator fencing or WAL/native conversion.
 
 2026-11-29 The live weighted source seed process gate now joins real
