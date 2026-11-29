@@ -1,3 +1,5 @@
+2026-11-29 Next rollout step is per-member production start/readback with real operator drain/fence evidence. The new target proof v3 only closes the local post-start `raft.db` inventory false rejection; weighted WAL/native conversion, cross-host and power-loss remain OPEN.
+
 2026-11-29 下一独立 Authority 小步：复核 HashiCorp target runtime 的全成员身份与证书 pin 后，再继续 per-member bundle/operator drain-fence；本步只在 Node.Open 前 fail closed，不扩展 WAL/native conversion、跨机或掉电结论。
 
 2026-11-29 Current network evidence now includes Authority, Auth product and Meta product netns/veth gates; next work remains operator drain/fence and a genuinely cross-host environment. Keep WAL/native conversion and physical power-loss OPEN.

@@ -1,3 +1,5 @@
+2026-11-29 `MigrationRollout` HashiCorp target confirmation now requires proof v3 with a fresh post-start per-member inventory digest. Identity/bootstrap/snapshots stay bound to the pre-start inventory while `raft.db` may change during `Node.Start`; missing or changed readback fails closed. v2 remains valid for non-HashiCorp targets. See [target readback](migration-rollout-target-readback-20261129.md); this is same-host evidence only.
+
 2026-11-29 Runtime preflight record now covers remote as well as local HashiCorp mTLS pin drift; it remains a local startup invariant and does not claim cross-host, power-loss or WAL/native conversion.
 
 2026-11-29 `TestMetaHashiCorpNetworkIsolationNetNS` was rebound at current HEAD after the product fixture received per-run kernel object names; normal/race pass with Meta, RF3 Data, stale-writer fencing and restart readback. This remains same-host evidence.

@@ -786,3 +786,4 @@ or tampered membership evidence fails before first rollout state or external
 Stop/Fence; valid evidence reaches `prepared`. This remains local same-host
 operator-gate evidence and does not add WAL/native conversion or cross-host
 qualification.
+2026-11-29 `MigrationRollout` HashiCorp `target_confirming` now binds a v3 target proof to a fresh per-member post-start inventory. Identity/bootstrap/snapshot digests remain bound to the pre-start transfer inventory while `raft.db` may change during `Node.Start`; missing members or readback drift fail closed. v2 remains for non-HashiCorp targets. This is local rollout evidence only, not WAL/native conversion, operator drain/fence, cross-host or power-loss qualification. See [`target readback`](../docs/migration-rollout-target-readback-20261129.md).

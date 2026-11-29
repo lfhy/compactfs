@@ -1,3 +1,5 @@
+2026-11-29 `MigrationRollout` HashiCorp target confirmation now uses proof v3 with a fresh post-start per-member inventory digest. It allows `raft.db` changes made by `Node.Start`, while identity/bootstrap/snapshot records remain bound to the pre-start inventory; missing/readback/tamper cases fail closed. v2 remains valid for non-HashiCorp targets. Same-host evidence only; WAL/native conversion, operator drain/fence, cross-host and power-loss remain OPEN. See `docs/migration-rollout-target-readback-20261129.md`.
+
 2026-11-29 HashiCorp target manifest preflight now compares every static member certificate fingerprint with the configured mTLS pin table before opening the node; remote pin drift returns `ErrMigrationMismatch`. Focused normal test added. This closes a local late-failure identity gap only; WAL/native conversion, operator drain/fence, cross-host and power-loss remain OPEN.
 
 2026-11-29 Meta product HashiCorp netns/veth normal/race now pass at current HEAD (18.942s/15.813s) with real Meta+RF3 Data processes, stale writer fence and restart mapping readback. Product fixture names now include the per-run token; evidence is same-host only.

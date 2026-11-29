@@ -1,3 +1,5 @@
+2026-11-29 `MigrationRollout` HashiCorp `target_confirming` now verifies a v3 proof against a fresh post-start inventory digest, allowing only `raft.db` changes from `Node.Start`; identity/bootstrap/snapshot drift and missing members fail closed. v2 remains for non-HashiCorp targets. See [target readback](../docs/migration-rollout-target-readback-20261129.md); no WAL/native, cross-host or power-loss qualification.
+
 2026-11-29 HashiCorp runtime target preflight now checks all static-member TLS fingerprints against configured pins before `Node.Open`; this is a local fail-closed identity check and does not change the migration, WAL/native or cross-host boundaries.
 
 2026-11-29 The Meta product netns/veth fixture also uses per-run names; current product normal/race runs cover RF3 and lease/fence readback on the owned same-host topology.

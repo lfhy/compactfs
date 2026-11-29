@@ -1,3 +1,5 @@
+2026-11-29 CLOSED local rollout readback gap: HashiCorp `target_confirming` now accepts the `raft.db` mutation expected from `Node.Start` only when proof v3 matches a fresh inventory and identity/bootstrap/snapshots still match pre-start records. Missing/tampered readback fails closed. OPEN: operator drain/fence, weighted WAL/native conversion, cross-host, power-loss and the 20x write gap.
+
 2026-11-29 CLOSED local HashiCorp target identity gap: runtime preflight now verifies every static member certificate fingerprint against local mTLS pins, with a remote-pin drift negative test. This does not provide WAL/native conversion, operator drain/fence, cross-host or power-loss qualification.
 
 2026-11-29 CLOSED test harness extension: Meta product netns bridge/namespace/veth names were also PID-only; the per-run token now covers this fixture, and current normal/race product gates pass. This does not close cross-host, power-loss, operator fence or WAL/native conversion.

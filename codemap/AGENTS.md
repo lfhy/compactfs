@@ -1,3 +1,5 @@
+2026-11-29 `MigrationRollout` HashiCorp target confirmation records a fresh post-start inventory digest in proof v3. `raft.db` may change during `Node.Start`, but identity/bootstrap/snapshot records remain bound to pre-start inventory; same-host fail-closed evidence only.
+
 2026-11-29 Authority map: HashiCorp target preflight now checks all static-member TLS pins against runtime configuration before Node.Open; local fail-closed identity only, with no cross-host or power-loss qualification.
 
 2026-11-29 Meta product netns fixtures now share the per-run kernel-name token rule with Authority/Auth fixtures; current product netns normal/race evidence is recorded without widening physical-host claims.

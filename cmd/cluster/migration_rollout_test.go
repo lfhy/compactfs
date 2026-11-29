@@ -108,6 +108,48 @@ func TestMigrationRolloutCommandHelper(t *testing.T) {
 		if os.Getenv("CPFS_MIGRATION_TEST_MISSING_EVIDENCE") == "1" {
 			evidence = MigrationEvidenceDigests{}
 		}
+		var targetDirectories map[string]string
+		if rawDirectories := os.Getenv("CPFS_MIGRATION_HASHICORP_TARGET_STATE_DIRECTORIES_JSON"); rawDirectories != "" {
+			if err := json.Unmarshal([]byte(rawDirectories), &targetDirectories); err != nil {
+				os.Exit(93)
+			}
+			for _, directory := range targetDirectories {
+				if os.Getenv("CPFS_MIGRATION_TEST_MUTATE_RAFT_BEFORE_PROOF") == "1" {
+					if err := os.WriteFile(filepath.Join(directory, "raft.db"), []byte("opened-by-node-start"), 0600); err != nil {
+						os.Exit(93)
+					}
+				}
+				if os.Getenv("CPFS_MIGRATION_TEST_TAMPER_IDENTITY_BEFORE_PROOF") == "1" {
+					if err := os.WriteFile(filepath.Join(directory, "engine-identity.json"), []byte("tampered-identity"), 0600); err != nil {
+						os.Exit(93)
+					}
+				}
+				if os.Getenv("CPFS_MIGRATION_TEST_TAMPER_BOOTSTRAP_BEFORE_PROOF") == "1" {
+					if err := os.WriteFile(filepath.Join(directory, "bootstrap-state.json"), []byte("tampered-bootstrap"), 0600); err != nil {
+						os.Exit(93)
+					}
+				}
+				break
+			}
+		}
+		targetReadback := ""
+		if manifestPath := os.Getenv("CPFS_MIGRATION_HASHICORP_TARGET_MANIFEST_PATH"); manifestPath != "" {
+			manifest, err := clusterauthority.LoadHashiCorpTargetManifest(manifestPath)
+			if err != nil {
+				os.Exit(93)
+			}
+			inventory, err := clusterauthority.InspectHashiCorpTargetState(manifest, targetDirectories, time.Now().UTC())
+			if err != nil {
+				os.Exit(93)
+			}
+			targetReadback, err = clusterauthority.HashiCorpTargetStateInventorySHA256(manifest, inventory)
+			if err != nil {
+				os.Exit(93)
+			}
+		}
+		if os.Getenv("CPFS_MIGRATION_TEST_MISSING_TARGET_READBACK") == "1" {
+			targetReadback = ""
+		}
 		proof := MigrationTargetProof{
 			Format: migrationProofFormat, FormatVersion: migrationProofVersion,
 			MigrationID:          os.Getenv("CPFS_MIGRATION_ID"),
@@ -115,10 +157,19 @@ func TestMigrationRolloutCommandHelper(t *testing.T) {
 			NativeMigrationID:    os.Getenv("CPFS_MIGRATION_NATIVE_ID"),
 			Destination:          clusterauthority.MigrationEngine{Engine: clusterauthority.EngineID(os.Getenv("CPFS_MIGRATION_DESTINATION_ENGINE")), Version: uint32(version)},
 			AcceptedWrites:       accepted, TargetIdentity: "test-target-identity",
-			Evidence: evidence,
+			TargetStateInventorySHA256: targetReadback,
+			Evidence:                   evidence,
 		}
 		raw, _ := json.Marshal(proof)
 		_, _ = os.Stdout.Write(raw)
+		if os.Getenv("CPFS_MIGRATION_TEST_TAMPER_TARGET_READBACK") == "1" {
+			for _, directory := range targetDirectories {
+				if err := os.WriteFile(filepath.Join(directory, "raft.db"), []byte("tampered-after-proof"), 0600); err != nil {
+					os.Exit(93)
+				}
+				break
+			}
+		}
 	}
 	if phase == migrationRolloutPhaseRoll {
 		version, _ := strconv.ParseUint(os.Getenv("CPFS_MIGRATION_DESTINATION_VERSION"), 10, 32)
@@ -805,6 +856,109 @@ func TestMigrationRolloutPersistsPhasesAndProof(t *testing.T) {
 	}
 	if done, err := resumed.Step(t.Context()); err != nil || !done {
 		t.Fatalf("serving resume done=%t err=%v", done, err)
+	}
+}
+
+func TestMigrationRolloutRequiresHashiCorpTargetReadback(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	t.Setenv("CPFS_MIGRATION_TEST_MISSING_TARGET_READBACK", "1")
+	if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("missing HashiCorp target readback accepted: %v", err)
+	}
+	state, _, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || state.Phase != migrationRolloutPhaseTarget {
+		t.Fatalf("missing readback advanced rollout: phase=%q err=%v", state.Phase, err)
+	}
+}
+
+func TestMigrationRolloutRejectsHashiCorpTargetReadbackTamper(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	t.Setenv("CPFS_MIGRATION_TEST_TAMPER_TARGET_READBACK", "1")
+	if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("tampered HashiCorp target readback accepted: %v", err)
+	}
+	state, _, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || state.Phase != migrationRolloutPhaseTarget {
+		t.Fatalf("tampered readback advanced rollout: phase=%q err=%v", state.Phase, err)
+	}
+}
+
+func TestMigrationRolloutAcceptsOpenedRaftStoreReadback(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	t.Setenv("CPFS_MIGRATION_TEST_MUTATE_RAFT_BEFORE_PROOF", "1")
+	if done, err := r.Step(t.Context()); err != nil || !done {
+		t.Fatalf("opened raft store readback rejected: done=%t err=%v", done, err)
+	}
+}
+
+func TestMigrationRolloutRejectsTargetIdentityOrBootstrapTamper(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		env  string
+	}{
+		{name: "identity", env: "CPFS_MIGRATION_TEST_TAMPER_IDENTITY_BEFORE_PROOF"},
+		{name: "bootstrap", env: "CPFS_MIGRATION_TEST_TAMPER_BOOTSTRAP_BEFORE_PROOF"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := newMigrationRolloutFixture(t)
+			r, err := NewMigrationRollout(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := 0; i < 4; i++ {
+				if _, err := r.Step(t.Context()); err != nil {
+					t.Fatalf("step %d: %v", i, err)
+				}
+			}
+			t.Setenv(test.env, "1")
+			if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRolloutProof) {
+				t.Fatalf("%s tamper accepted: %v", test.name, err)
+			}
+			state, _, err := readMigrationRolloutState(cfg.StatePath)
+			if err != nil || state.Phase != migrationRolloutPhaseTarget {
+				t.Fatalf("%s tamper advanced rollout: phase=%q err=%v", test.name, state.Phase, err)
+			}
+		})
+	}
+}
+
+func TestMigrationTargetProofV2RemainsValidForNonHashiCorp(t *testing.T) {
+	state := migrationRolloutState{MigrationID: "migration", AuthorityMigrationID: "authority", NativeMigrationID: "native",
+		Destination: clusterauthority.MigrationEngine{Engine: clusterauthority.EnginePairedAuthority, Version: 1}}
+	proof := MigrationTargetProof{Format: migrationProofFormat, FormatVersion: migrationProofVersionV2,
+		MigrationID: state.MigrationID, AuthorityMigrationID: state.AuthorityMigrationID, NativeMigrationID: state.NativeMigrationID,
+		Destination: state.Destination, TargetIdentity: "target", Evidence: MigrationEvidenceDigests{
+			MetaQuiesce: strings.Repeat("a", 64), AuthQuiesce: strings.Repeat("b", 64), NativeDrain: strings.Repeat("c", 64),
+		}}
+	if err := validateMigrationTargetProof(proof, state); err != nil {
+		t.Fatalf("non-HashiCorp v2 proof rejected: %v", err)
 	}
 }
 

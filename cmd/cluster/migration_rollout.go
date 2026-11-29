@@ -31,7 +31,8 @@ const (
 	migrationRolloutVersion         = uint32(2)
 	migrationRolloutMaxBytes        = int64(64 << 10)
 	migrationProofFormat            = "compactfs-migration-target-proof"
-	migrationProofVersion           = uint32(2)
+	migrationProofVersionV2         = uint32(2)
+	migrationProofVersion           = uint32(3)
 	migrationRollbackProofFormat    = "compactfs-migration-rollback-proof"
 	migrationRollbackProofVersionV2 = uint32(2)
 	migrationRollbackProofVersion   = uint32(3)
@@ -150,18 +151,20 @@ type MigrationFenceEvidence struct {
 	Response             clusterauthority.MigrationAdminResult `json:"response"`
 }
 
-// MigrationTargetProof is the canonical, operator-produced target-before-
-// write assertion. An exit code without this exact proof is insufficient.
+// MigrationTargetProof is the canonical, operator-produced target-serving
+// assertion. HashiCorp proof v3 also binds the post-start state readback;
+// an exit code without this exact proof is insufficient.
 type MigrationTargetProof struct {
-	Format               string                           `json:"format"`
-	FormatVersion        uint32                           `json:"format_version"`
-	MigrationID          string                           `json:"migration_id"`
-	AuthorityMigrationID string                           `json:"authority_migration_id"`
-	NativeMigrationID    string                           `json:"native_migration_id"`
-	Destination          clusterauthority.MigrationEngine `json:"destination"`
-	AcceptedWrites       uint64                           `json:"accepted_writes"`
-	TargetIdentity       string                           `json:"target_identity"`
-	Evidence             MigrationEvidenceDigests         `json:"evidence"`
+	Format                     string                           `json:"format"`
+	FormatVersion              uint32                           `json:"format_version"`
+	MigrationID                string                           `json:"migration_id"`
+	AuthorityMigrationID       string                           `json:"authority_migration_id"`
+	NativeMigrationID          string                           `json:"native_migration_id"`
+	Destination                clusterauthority.MigrationEngine `json:"destination"`
+	AcceptedWrites             uint64                           `json:"accepted_writes"`
+	TargetIdentity             string                           `json:"target_identity"`
+	TargetStateInventorySHA256 string                           `json:"target_state_inventory_sha256,omitempty"`
+	Evidence                   MigrationEvidenceDigests         `json:"evidence"`
 }
 
 // MigrationRollbackProof is the canonical assertion required before prepared
@@ -499,7 +502,7 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		state.Phase = migrationRolloutPhaseTarget
 		return false, writeMigrationRolloutState(r.cfg.StatePath, state)
 	case migrationRolloutPhaseTarget:
-		proofRaw, err := r.runProofCommand(ctx, state)
+		proofRaw, readbackDigest, err := r.runProofCommand(ctx, state)
 		if err != nil {
 			return false, err
 		}
@@ -510,9 +513,17 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := validateMigrationTargetProof(proof, state); err != nil {
 			return false, err
 		}
-		bundle, err := r.validateBundleForState(state)
+		if state.Destination.Engine == clusterauthority.EngineHashiCorpRaft && proof.TargetStateInventorySHA256 != readbackDigest {
+			return false, fmt.Errorf("%w: target state readback digest does not match the coordinator observation", ErrMigrationRolloutProof)
+		}
+		bundle, err := r.validateBundleWithoutTargetForState(state)
 		if err != nil {
 			return false, err
+		}
+		if state.Destination.Engine == clusterauthority.EngineHashiCorpRaft {
+			if err := r.validateHashiCorpTargetReadback(state, readbackDigest); err != nil {
+				return false, err
+			}
 		}
 		if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, bundle.Authority.Source, proof.Evidence); err != nil {
 			return false, err
@@ -864,6 +875,60 @@ func (r *MigrationRollout) transferHashiCorpTargetState() error {
 	return err
 }
 
+// inspectHashiCorpTargetReadback captures the state that the target processes
+// actually opened after Start. Node.Start persists election metadata in
+// raft.db, so this observation is intentionally separate from the immutable
+// pre-start transfer inventory. The digest excludes the observation timestamp
+// and is stable while every member remains at the same opened state.
+func (r *MigrationRollout) inspectHashiCorpTargetReadback(state migrationRolloutState) (clusterauthority.HashiCorpTargetStateInventory, string, error) {
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(r.cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		return clusterauthority.HashiCorpTargetStateInventory{}, "", err
+	}
+	if target.MigrationID != state.HashiCorpTargetID || target.TargetDigest != state.HashiCorpTargetDigest {
+		return clusterauthority.HashiCorpTargetStateInventory{}, "", fmt.Errorf("%w: HashiCorp target readback identity differs", ErrMigrationRolloutState)
+	}
+	inventory, err := clusterauthority.InspectHashiCorpTargetState(target, r.cfg.HashiCorpTargetStateDirectories, time.Now().UTC())
+	if err != nil {
+		return clusterauthority.HashiCorpTargetStateInventory{}, "", fmt.Errorf("%w: inspect HashiCorp target after start: %v", ErrMigrationRolloutProof, err)
+	}
+	digest, err := clusterauthority.HashiCorpTargetStateInventorySHA256(target, inventory)
+	if err != nil {
+		return clusterauthority.HashiCorpTargetStateInventory{}, "", fmt.Errorf("%w: hash HashiCorp target readback: %v", ErrMigrationRolloutProof, err)
+	}
+	return inventory, digest, nil
+}
+
+func (r *MigrationRollout) validateHashiCorpTargetReadback(state migrationRolloutState, expectedDigest string) error {
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(r.cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		return err
+	}
+	current, digest, err := r.inspectHashiCorpTargetReadback(state)
+	if err != nil {
+		return err
+	}
+	if digest != expectedDigest {
+		return fmt.Errorf("%w: HashiCorp target readback changed after confirm", ErrMigrationRolloutProof)
+	}
+	baseline, err := clusterauthority.LoadHashiCorpTargetStateInventory(r.cfg.HashiCorpTargetInventoryPath, target)
+	if err != nil {
+		return fmt.Errorf("%w: load HashiCorp pre-start inventory: %v", ErrMigrationRolloutProof, err)
+	}
+	want := make(map[string]clusterauthority.HashiCorpTargetStateRecord, len(baseline.Members))
+	for _, record := range baseline.Members {
+		want[record.NodeID] = record
+	}
+	for _, record := range current.Members {
+		before, ok := want[record.NodeID]
+		if !ok || before.IdentitySHA256 != record.IdentitySHA256 || before.BootstrapSHA256 != record.BootstrapSHA256 ||
+			before.SnapshotsSHA256 != record.SnapshotsSHA256 || before.SnapshotFiles != record.SnapshotFiles || before.SnapshotBytes != record.SnapshotBytes {
+			return fmt.Errorf("%w: HashiCorp target member %q changed outside its opened Raft store", ErrMigrationRolloutProof, record.NodeID)
+		}
+	}
+	return nil
+}
+
 // materializeHashiCorpTargetManifest publishes the operator-validated target
 // identity into the prepared Authority directory. AuthorityConfigChecked
 // reads only this reserved destination path when selecting the local
@@ -1102,9 +1167,9 @@ func (r *MigrationRollout) runCommand(ctx context.Context, state migrationRollou
 	return nil
 }
 
-func (r *MigrationRollout) runProofCommand(ctx context.Context, state migrationRolloutState) ([]byte, error) {
+func (r *MigrationRollout) runProofCommand(ctx context.Context, state migrationRolloutState) ([]byte, string, error) {
 	if err := validateMigrationRolloutCommand("confirm", r.cfg.ConfirmCommand); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	operation, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
 	defer cancel()
@@ -1115,12 +1180,20 @@ func (r *MigrationRollout) runProofCommand(ctx context.Context, state migrationR
 	stderr := &migrationBoundedOutput{limit: 64 << 10}
 	command.Stdout, command.Stderr = stdout, stderr
 	if err := command.Run(); err != nil {
-		return nil, fmt.Errorf("%w: confirm command %q: %v: %s", ErrMigrationRolloutProof, r.cfg.ConfirmCommand[0], err, boundedCommandOutput(stdout, stderr))
+		return nil, "", fmt.Errorf("%w: confirm command %q: %v: %s", ErrMigrationRolloutProof, r.cfg.ConfirmCommand[0], err, boundedCommandOutput(stdout, stderr))
 	}
 	if stderr.Len() != 0 {
-		return nil, fmt.Errorf("%w: confirm command wrote stderr: %s", ErrMigrationRolloutProof, stderr.String())
+		return nil, "", fmt.Errorf("%w: confirm command wrote stderr: %s", ErrMigrationRolloutProof, stderr.String())
 	}
-	return append([]byte(nil), stdout.Bytes()...), nil
+	readbackDigest := ""
+	if state.Destination.Engine == clusterauthority.EngineHashiCorpRaft {
+		var err error
+		_, readbackDigest, err = r.inspectHashiCorpTargetReadback(state)
+		if err != nil {
+			return nil, "", err
+		}
+	}
+	return append([]byte(nil), stdout.Bytes()...), readbackDigest, nil
 }
 
 func (r *MigrationRollout) runRollbackProofCommand(ctx context.Context, state migrationRolloutState) (MigrationRollbackProof, error) {
@@ -1246,7 +1319,7 @@ func (r *MigrationRollout) quarantineNativeDestination(state migrationRolloutSta
 }
 
 func (r *MigrationRollout) migrationRolloutEnvironment(state migrationRolloutState) []string {
-	return []string{
+	override := []string{
 		"CPFS_MIGRATION_ID=" + state.MigrationID,
 		"CPFS_MIGRATION_PHASE=" + state.Phase,
 		"CPFS_MIGRATION_AUTHORITY_ID=" + state.AuthorityMigrationID,
@@ -1258,6 +1331,15 @@ func (r *MigrationRollout) migrationRolloutEnvironment(state migrationRolloutSta
 		"CPFS_MIGRATION_NATIVE_DRAIN_EVIDENCE_PATH=" + r.cfg.NativeDrainEvidencePath,
 		"CPFS_MIGRATION_HASHICORP_ROLLBACK_INVENTORY_PATH=" + r.cfg.HashiCorpTargetRollbackInventoryPath,
 	}
+	if state.Destination.Engine == clusterauthority.EngineHashiCorpRaft {
+		directories, err := json.Marshal(r.cfg.HashiCorpTargetStateDirectories)
+		if err == nil {
+			override = append(override,
+				"CPFS_MIGRATION_HASHICORP_TARGET_MANIFEST_PATH="+r.cfg.HashiCorpTargetManifestPath,
+				"CPFS_MIGRATION_HASHICORP_TARGET_STATE_DIRECTORIES_JSON="+string(directories))
+		}
+	}
+	return override
 }
 
 func (r *MigrationRollout) migrationRolloutCommandEnvironment(state migrationRolloutState) []string {
@@ -1443,14 +1525,36 @@ func validateMigrationRolloutCommand(name string, argv []string) error {
 }
 
 func validateMigrationTargetProof(proof MigrationTargetProof, state migrationRolloutState) error {
-	if proof.Format != migrationProofFormat || proof.FormatVersion != migrationProofVersion ||
+	if proof.Format != migrationProofFormat || (proof.FormatVersion != migrationProofVersion && proof.FormatVersion != migrationProofVersionV2) ||
 		proof.MigrationID != state.MigrationID ||
 		proof.AuthorityMigrationID != state.AuthorityMigrationID || proof.NativeMigrationID != state.NativeMigrationID ||
 		proof.Destination != state.Destination || proof.AcceptedWrites != 0 || strings.TrimSpace(proof.TargetIdentity) == "" {
 		return fmt.Errorf("%w: proof identity, destination or accepted_writes is invalid", ErrMigrationRolloutProof)
 	}
+	if state.Destination.Engine == clusterauthority.EngineHashiCorpRaft {
+		if proof.FormatVersion != migrationProofVersion {
+			return fmt.Errorf("%w: HashiCorp target proof requires version %d", ErrMigrationRolloutProof, migrationProofVersion)
+		}
+		if err := validateSHA256Digest("target_state_inventory_sha256", proof.TargetStateInventorySHA256); err != nil {
+			return err
+		}
+	} else if proof.TargetStateInventorySHA256 != "" {
+		if err := validateSHA256Digest("target_state_inventory_sha256", proof.TargetStateInventorySHA256); err != nil {
+			return err
+		}
+	}
 	if err := validateMigrationEvidenceDigests(proof.Evidence); err != nil {
 		return err
+	}
+	return nil
+}
+
+func validateSHA256Digest(name, value string) error {
+	if len(value) != sha256.Size*2 || strings.ToLower(value) != value {
+		return fmt.Errorf("%w: %s must be lowercase SHA-256", ErrMigrationRolloutProof, name)
+	}
+	if _, err := hex.DecodeString(value); err != nil {
+		return fmt.Errorf("%w: %s is not hexadecimal SHA-256", ErrMigrationRolloutProof, name)
 	}
 	return nil
 }
