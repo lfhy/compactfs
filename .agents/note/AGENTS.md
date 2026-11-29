@@ -1,3 +1,5 @@
+2026-11-29 交接记录 live weighted source→HashiCorp 三成员 seed/readback/failover 的真实 normal/race 结果与同宿主边界；不把它写成 WAL/native 转换、operator fence、跨机/掉电或性能资格。
+
 2026-11-29 交接记录 current `5a264c05` old/current 3×(1k,10k) raw 与显式 commit/tree verifier PASS；10k write 仍约 20× gap，性能优化须新 matched server-phase A/B。
 
 2026-11-29 交接记录真实 weighted rollout bundle 的 missing/tampered/valid sidecar Step 回归；外部 Stop/Fence 未在 gate 前执行，证据限同宿主。

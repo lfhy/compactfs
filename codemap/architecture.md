@@ -1,3 +1,11 @@
+2026-11-29 The live weighted source seed process gate now joins real
+source-side planner/reopen/membership/fence evidence to three mTLS HashiCorp
+child starts. Per-member identity, completed bootstrap, domain restore and
+post-failover append are checked. It remains same-host evidence and does not
+convert weighted WAL/native state or qualify operator fencing, cross-host
+networking or power loss. See
+[`authority-hashicorp-live-source-seed-process-20261129.md`](../docs/authority-hashicorp-live-source-seed-process-20261129.md).
+
 2026-11-29 Authority HashiCorp veth/netns MajorityIsolation now keeps the old
 leader process alive through replacement, restores its interface, and probes a
 write before catch-up; a stale reconnect must return an admission error with no

@@ -1,3 +1,5 @@
+2026-11-29 live source seed process readback 已闭合本机组合边界；下一步仍是把 per-member bundle 接入真实 operator drain/fence positive/negative 与 production rollout executor，随后才可讨论 WAL/native conversion。性能继续私有 server-phase A/B，不改 Sync/quorum。
+
 2026-11-29 已补 live stale leader rejoin fail-closed：旧 HashiCorp Authority 进程在替代 leader sequence 3 提交后保持存活，veth 恢复后的第一次写被拒且无新 sequence；下一步仍是 source fence→per-member Authority/native bundle 与真实 Node.Start readback，再做 operator drain/fence 正负控。性能只继续私有 server-phase A/B，不改 Sync/quorum。
 
 2026-11-29 old/current qualification 已绑定当前 HEAD；下一性能步只能做私有 server-phase instrumentation 与 matched A/B（direct.begin/publish_commit 的 RPC、Store.Publish、Authority proposal/native Sync 分段），保持原 5% 且 2/3 正向门槛，不复活已拒绝候选；同时继续逐成员 Node.Start/operator fence。

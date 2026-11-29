@@ -1,3 +1,12 @@
+2026-11-29 Linux `TestPrepareHashiCorpAuthoritySeedFromLiveWeightedSource`
+connects a real weighted source commit/capture/reopen/membership/fence sequence
+to three fresh HashiCorp member directories and real mTLS child `Node.Start`
+readback. Identity, completed marker, restored domain watermarks/values,
+post-seed append, leader replacement and failover append all pass normal/race.
+This is same-host evidence only; weighted WAL/native conversion, operator
+drain/fence, cross-host networking and power-loss qualification remain open.
+See `docs/authority-hashicorp-live-source-seed-process-20261129.md`.
+
 2026-11-29 HashiCorp Authority Linux netns MajorityIsolation now verifies a
 live stale leader after veth restoration: the replacement commits sequence 3,
 the old process remains alive, and its first reconnected transact is rejected
