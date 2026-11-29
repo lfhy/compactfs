@@ -14,6 +14,14 @@ automatically, so the operator must supply valid confirmation or rollback
 evidence. This does not provide service drain/fence, WAL/native conversion,
 cross-host, or power-loss evidence.
 
+The durable state invariant is fail-closed: `prepared`, `stopping` and
+`fencing` must not carry `start_attempted`, while `target_confirming` and
+`serving` must carry it. `starting`, `rollback_in_progress` and `rolled_back`
+may retain either value because a rollback can begin before or after the
+start-intent marker. Legacy v1/v2 target or serving states infer the marker
+before validation, while their original canonical JSON remains accepted; a
+legacy pre-start or starting state is not treated as proof that Start ran.
+
 Validation covers v2-to-v3 migration and a failed StartCommand followed by a
 resume that records exactly one start invocation. Tests use isolated temporary
 directories and helper subprocesses.

@@ -843,6 +843,120 @@ func TestMigrationRolloutMigratesVersion2StateOnWrite(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutInfersStartAttemptForLegacyTargetState(t *testing.T) {
+	for _, version := range []uint32{migrationRolloutLegacyVersion, migrationRolloutVersionV2} {
+		t.Run(strconv.FormatUint(uint64(version), 10), func(t *testing.T) {
+			cfg := newMigrationRolloutFixture(t)
+			r, err := NewMigrationRollout(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.Step(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			state, exists, err := readMigrationRolloutState(cfg.StatePath)
+			if err != nil || !exists {
+				t.Fatalf("initial state exists=%t err=%v", exists, err)
+			}
+			state.FormatVersion = version
+			state.Phase = migrationRolloutPhaseTarget
+			state.StartAttempted = false
+			raw, err := json.Marshal(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(cfg.StatePath, raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+			legacy, exists, err := readMigrationRolloutState(cfg.StatePath)
+			if err != nil || !exists || !legacy.StartAttempted || legacy.FormatVersion != version {
+				t.Fatalf("legacy target normalization exists=%t state=%+v err=%v", exists, legacy, err)
+			}
+			if err := writeMigrationRolloutState(cfg.StatePath, legacy); err != nil {
+				t.Fatal(err)
+			}
+			migrated, exists, err := readMigrationRolloutState(cfg.StatePath)
+			if err != nil || !exists || migrated.FormatVersion != migrationRolloutVersion || !migrated.StartAttempted {
+				t.Fatalf("legacy target was not upgraded with marker: exists=%t state=%+v err=%v", exists, migrated, err)
+			}
+		})
+	}
+}
+
+func TestMigrationRolloutRejectsImpossibleStartAttemptMarker(t *testing.T) {
+	cases := []struct {
+		name   string
+		phase  string
+		marker bool
+	}{
+		{name: "prepared-with-marker", phase: migrationRolloutPhaseReady, marker: true},
+		{name: "stopping-with-marker", phase: migrationRolloutPhaseStop, marker: true},
+		{name: "fencing-with-marker", phase: migrationRolloutPhaseFence, marker: true},
+		{name: "target-without-marker", phase: migrationRolloutPhaseTarget, marker: false},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := newMigrationRolloutFixture(t)
+			r, err := NewMigrationRollout(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.Step(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			state, exists, err := readMigrationRolloutState(cfg.StatePath)
+			if err != nil || !exists {
+				t.Fatalf("initial state exists=%t err=%v", exists, err)
+			}
+			state.Phase = test.phase
+			state.StartAttempted = test.marker
+			state.Proof = MigrationTargetProof{}
+			state.ProofSHA256 = ""
+			raw, err := json.Marshal(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(cfg.StatePath, raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := readMigrationRolloutState(cfg.StatePath); !errors.Is(err, ErrMigrationRolloutState) {
+				t.Fatalf("impossible %s marker accepted: %v", test.phase, err)
+			}
+		})
+	}
+}
+
+func TestMigrationRolloutRejectsServingStateWithoutStartAttemptMarker(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	if done, err := r.Step(t.Context()); err != nil || !done {
+		t.Fatalf("target confirmation done=%t err=%v", done, err)
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || state.Phase != migrationRolloutPhaseServe {
+		t.Fatalf("serving state exists=%t state=%+v err=%v", exists, state, err)
+	}
+	state.StartAttempted = false
+	raw, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg.StatePath, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := readMigrationRolloutState(cfg.StatePath); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("serving state without start marker accepted: %v", err)
+	}
+}
+
 func TestMigrationRolloutRejectsLegacyRollbackWithoutOrigin(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	r, err := NewMigrationRollout(cfg)

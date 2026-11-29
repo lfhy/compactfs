@@ -1758,14 +1758,35 @@ func readMigrationRolloutState(path string) (migrationRolloutState, bool, error)
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 		return state, false, fmt.Errorf("%w: state has trailing data", ErrMigrationRolloutState)
 	}
+	// State versions before v3 had no start_attempted field.  A legacy state
+	// that already reached target confirmation or serving necessarily passed
+	// the external StartCommand, so restore that fact before validating the v3
+	// phase/marker invariant.  Keep canonical validation against the decoded
+	// legacy object below so adding the inferred field does not reject an old
+	// canonical state file.
+	legacyState := state
+	normalizeMigrationRolloutStartAttempt(&state)
 	if err := validateMigrationRolloutState(state); err != nil {
 		return state, false, err
 	}
-	canonical, err := json.Marshal(state)
+	canonical, err := json.Marshal(legacyState)
 	if err != nil || !bytes.Equal(raw, canonical) {
 		return state, false, fmt.Errorf("%w: state is not canonical JSON", ErrMigrationRolloutState)
 	}
 	return state, true, nil
+}
+
+// normalizeMigrationRolloutStartAttempt restores the v3 marker's historical
+// meaning when reading a v1/v2 state.  Those versions had no marker, but their
+// target_confirming and serving phases were only written after StartCommand.
+// A pre-start or starting state remains unmarked because its old durable
+// intent cannot prove whether the command ran; the existing v1/v2 resume
+// behavior is preserved and v3 never infers an attempt for those phases.
+func normalizeMigrationRolloutStartAttempt(state *migrationRolloutState) {
+	if state.FormatVersion < migrationRolloutVersion &&
+		(state.Phase == migrationRolloutPhaseTarget || state.Phase == migrationRolloutPhaseServe) {
+		state.StartAttempted = true
+	}
 }
 
 func validateMigrationRolloutState(state migrationRolloutState) error {
@@ -1795,6 +1816,16 @@ func validateMigrationRolloutState(state migrationRolloutState) error {
 		migrationRolloutPhaseRoll, migrationRolloutPhaseClosed:
 	default:
 		return fmt.Errorf("%w: unknown phase %q", ErrMigrationRolloutState, state.Phase)
+	}
+	switch state.Phase {
+	case migrationRolloutPhaseReady, migrationRolloutPhaseStop, migrationRolloutPhaseFence:
+		if state.StartAttempted {
+			return fmt.Errorf("%w: pre-start phase %q carries start_attempted", ErrMigrationRolloutState, state.Phase)
+		}
+	case migrationRolloutPhaseTarget, migrationRolloutPhaseServe:
+		if !state.StartAttempted {
+			return fmt.Errorf("%w: phase %q lacks start_attempted", ErrMigrationRolloutState, state.Phase)
+		}
 	}
 	if state.Phase == migrationRolloutPhaseRoll {
 		if !hashiCorpRollbackOriginPhaseValid(state.RollbackOriginPhase) {
@@ -1841,6 +1872,7 @@ func writeMigrationRolloutState(path string, state migrationRolloutState) error 
 	if err := validateMigrationRolloutPath("rollout state", path); err != nil {
 		return err
 	}
+	normalizeMigrationRolloutStartAttempt(&state)
 	if state.FormatVersion < migrationRolloutVersion {
 		state.FormatVersion = migrationRolloutVersion
 	}
