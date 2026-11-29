@@ -1,3 +1,5 @@
+2026-11-29 Direct durable Sync/Fsync 记录补充 `Truncate` 的 proof invalidation 与 `file.sync`/`file.fsync` 回归；客户端 gate 不改 wire、卷格式、RF3、Lease/Fencing 或持久化确认边界。
+
 2026-11-29 Direct durable Sync/Fsync 记录补充 Close 后的 `EBADF` 生命周期回归；该客户端快路径不改 wire、卷格式、RF3、Lease/Fencing 或持久化确认边界。
 
 2026-11-29 新增 `authority-hashicorp-live-source-seed-process-20261129.md`：真实 weighted source planner/reopen/capture/fence 接入三成员 mTLS Node.Start/readback/failover；文档明确同宿主范围及 WAL/native、operator fence、跨机和掉电未闭合。
@@ -1260,3 +1262,4 @@ engine switching.
 2026-11-29 `authority-hashicorp-netns-current-20261129.md` 绑定 live stale leader rejoin 的当前 source-tree normal/race 结果：旧 leader 恢复 veth 后首次事务 fail-closed；文档仍明确同宿主范围及跨机、掉电、WAL/native、operator fence 未闭合。
 2026-11-29 current HEAD `9c6474316bcf` netns evidence rebinding records normal/race Authority-only veth gates (1.47/1.15s majority, 17.05/16.89s read admission); retain same-host scope and unresolved cross-host, power-loss, operator-fence and WAL/native boundaries.
 2026-11-29 [direct durable sync elision](direct-durable-sync-elision-20261129.md) records the client-only duplicate `file.sync`/`file.fsync` suppression after a confirmed RF3+namespace barrier; it is targeted correctness evidence, not a formal throughput qualification or changed persistence boundary.
+2026-11-29 Direct durable sync 记录补充 `Truncate` 失效回归；截断后 `Sync`/`Fsync` 仍走原 server barrier，未改变 wire、卷格式或 RF3/Lease/Fencing。

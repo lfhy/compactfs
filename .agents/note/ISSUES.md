@@ -1,3 +1,5 @@
+2026-11-29 FIXED：direct durable fast path 曾漏掉 `Truncate` invalidation；现在由 context-aware gate 保护并清除 proof，真实 Sync/Fsync 回归已通过。
+
 2026-11-29 CLOSED for the direct durable fast path: `Sync`/`Fsync` now recheck `File.closed` under the lifecycle lock before local elision, and the authenticated regression proves a closed handle returns `EBADF`. The structural 20× durable write gap, formal matched A/B, HashiCorp WAL/native conversion, operator fence, cross-host and power-loss evidence remain OPEN.
 
 2026-11-29 Direct client now removes one duplicate post-commit Sync/Fsync RPC under an explicit durable proof; this does not fix the structural 20x distributed-versus-Afero gap. Formal throughput, group commit, WAL/native conversion, operator fence, cross-host and power-loss remain OPEN.

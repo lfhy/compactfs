@@ -203,6 +203,35 @@ func TestDirectWriteSkipsRedundantSyncAfterDurableCommit(t *testing.T) {
 	}
 }
 
+func TestDirectWriteInvalidatesDurableSyncAfterTruncate(t *testing.T) {
+	f := newDirectFixture(t, false, "raw")
+	client, calls := newPublishCommitClient(t, f, false, nil)
+	file := publishCommitFile(t, client, "sync-generation-truncate")
+	body := bytes.Repeat([]byte{'t'}, 64<<10)
+	if n, err := file.WriteAt(t.Context(), body, 0); err != nil || n != len(body) {
+		t.Fatalf("write n=%d err=%v", n, err)
+	}
+	calls.reset()
+	if err := file.Truncate(t.Context(), 1); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if err := file.Sync(t.Context(), true); err != nil {
+		t.Fatalf("sync after truncate: %v", err)
+	}
+	if got := calls.count("file.truncate"); got != 1 {
+		t.Fatalf("truncate issued %d file.truncate RPCs, want 1", got)
+	}
+	if got := calls.count("file.sync"); got != 1 {
+		t.Fatalf("sync after truncate issued %d file.sync RPCs, want 1", got)
+	}
+	if errno := file.Fsync(t.Context()); errno != 0 {
+		t.Fatalf("fsync after truncate sync: %v", errno)
+	}
+	if got := calls.count("file.fsync"); got != 1 {
+		t.Fatalf("fsync after truncate issued %d file.fsync RPCs, want 1", got)
+	}
+}
+
 func TestDirectPublishCommitRawMissAndExistingPeerCompatibility(t *testing.T) {
 	for _, oldPeer := range []bool{false, true} {
 		name := "new-peer"

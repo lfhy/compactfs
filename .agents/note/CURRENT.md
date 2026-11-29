@@ -1,3 +1,5 @@
+2026-11-29 修复 direct durable proof 漏洞：`Truncate` 现在取得 context-aware writeGate 并清除 `directDurable`；真实 direct fixture 验证截断后 `Sync`/`Fsync` 各保留一次 RPC。本步随独立提交落地，无确认边界放宽。
+
 2026-11-29 `90f76935` 后续生命周期回归：direct durable Sync/Fsync 快路径现在在 handle lifecycle read lock 下复核 `closed`，已关闭句柄仍返回 EBADF；新增真实 direct fixture normal/race 通过。无 wire/格式/确认边界变化，20× distributed-versus-Afero 差距仍 OPEN。
 
 2026-11-29 current HEAD direct-client optimization: after a successful RF3/placement/namespace durable commit, the per-handle `directDurable` proof skips redundant `Sync/Fsync` RPCs; metadata mutation and failed/ambiguous writes invalidate it. Authenticated targeted normal/race regression passes, with context-aware cancellation preserved. No formal throughput claim.

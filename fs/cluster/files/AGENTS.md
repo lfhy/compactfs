@@ -1,3 +1,5 @@
+2026-11-29 `Truncate` 与 `SetAttr`/`Discard` 一样取得可取消的 per-file gate 并清除 `directDurable`；直接写后截断再 `Sync`/`Fsync` 不会错误跳过 server barrier。真实 direct fixture 覆盖 `file.sync`/`file.fsync` 各一次。
+
 2026-11-29 `Sync`/`Fsync` 的 direct durable proof 读取现在先经过 handle lifecycle read lock；已关闭句柄仍返回 `EBADF`，不会因本地快路径把 server-owned release 隐藏为成功。回归见 `direct_publish_commit_test.go` 与 [记录](../../../docs/direct-durable-sync-elision-20261129.md)。
 
 2026-11-29 T 诊断把 files.gate_wait、state/file lock、snapshot、lease、publish 和 namespace commit 作为嵌套观察区间；它不改变 direct write/Sync/Close 所有权或错误边界，主树未接入。

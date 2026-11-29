@@ -1,3 +1,5 @@
+2026-11-29 Files `Truncate` invalidates the per-handle direct durable proof under the context-aware write gate; post-truncate Sync/Fsync retain server confirmation, with no wire or quorum change.
+
 2026-11-29 Files direct durable Sync/Fsync proof checks the handle lifecycle lock before eliding a control RPC, preserving `EBADF` after Close; no wire, quorum, RF3 or persistence boundary changes.
 
 2026-11-29 Authority migration 增加多成员 fresh HashiCorp state seed：从已验证 CPFSAIM1 为每个 member 生成独立 `raft.db`/snapshot，失败保留至 quarantine；不改变 weighted WAL、应用格式或确认边界。
@@ -120,3 +122,4 @@
 
 - RevocationGate另存{authority generation,cursor}事务header，推进代数或迁移旧库从0全量拉取，不从历史AK事件max推导cursor；历史revision floor/tombstone永久保留。恢复Auth退休旧AK的低revision禁用事件只加强墓碑，不降低floor；低revision启用必须拒绝。cursor持久化失败不能返回签名ACK；同代数查询不阻塞正在传输的节点操作。
 2026-11-29 Files direct client now elides only the post-success duplicate Sync/Fsync RPC after the server has already confirmed RF3 plus namespace native durability; a context-aware per-file gate preserves cancellation and metadata mutations invalidate the proof. No wire/format/quorum/Lease boundary changed. 见 [`docs/direct-durable-sync-elision-20261129.md`](../../docs/direct-durable-sync-elision-20261129.md)。
+2026-11-29 Files 的 direct durable proof 在 `Truncate` 前失效并保留后续 Sync/Fsync RPC；截断仍经 server-owned handle、RF3 与原确认边界。

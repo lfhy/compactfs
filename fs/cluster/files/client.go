@@ -404,6 +404,11 @@ func (f *File) SetAttr(ctx context.Context, a core.AttrUpdate) (meta.Entry, erro
 	return r.Entry, e
 }
 func (f *File) Truncate(ctx context.Context, size int64) error {
+	if err := f.lockWrite(ctx); err != nil {
+		return err
+	}
+	defer f.unlockWrite()
+	f.directDurable.Store(false)
 	_, e := f.call(ctx, "file.truncate", request{Size: size})
 	return e
 }

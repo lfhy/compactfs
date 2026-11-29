@@ -1,3 +1,5 @@
+2026-11-29 Files `Truncate` 现在与 SetAttr/Discard 共用可取消 gate 并清除 direct durable proof，避免截断后 Sync/Fsync 错误省略 server barrier。
+
 2026-11-29 Files 的 direct durable Sync/Fsync 快路径在读取 proof 前复核句柄生命周期；Close 后仍按既有 `EBADF` 语义返回，分布式确认边界不变。
 
 2026-11-29 core 创建夹具仅修 Engine commit→Namespace RAM publication 的等待顺序，FUSE/Afero/blk 生产路径及 Sync/quorum/RF3 均未变。定向负控、重复和六QA见[报告](../docs/core-create-publication-fixture-20261129.md)。
@@ -86,3 +88,4 @@ group commit；每个调用等待 durable transaction 后才返回，payload/RF3
 - `cluster/auth` 用 bbolt 事务与不可变内存快照管理账号、资源策略和 Meta 已批准的精确 STS；`cluster/backup` 捕获 namespace/placement/authority 协调镜像并实施离线恢复。账号库另行备份，文件版本和布局仍由 Meta 决定。
 - `cluster/gateway` 维护对等成员、服务租约和 HTTP/WS 路由；发现不参与 quorum，反熵不续租，持久 peers 不含签票密钥。Raft在线物理GC仍因跨leader删除fencing未接入而拒启。
 2026-11-29 fs/cluster/files direct client records the server-confirmed durable generation and skips only a redundant follow-up Sync/Fsync RPC; context cancellation, later metadata mutation, RF3, native Sync, quorum and Lease/Fencing boundaries remain unchanged. 见 [`docs/direct-durable-sync-elision-20261129.md`](../docs/direct-durable-sync-elision-20261129.md)。
+2026-11-29 Files direct durable Sync/Fsync proof 将 `Truncate` 视为会改变数据/大小的 mutation，先过可取消 gate 并清除 proof，保持同步边界。
