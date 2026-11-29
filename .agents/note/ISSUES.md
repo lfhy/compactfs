@@ -809,3 +809,4 @@ and power-loss evidence remain incomplete.
 
 2026-11-28 OPEN: direct snapshot proof E2E improvement is unqualified; only one pure-Go 1k pair exists. Meta durable Raft/bbolt and immutable RF3 tail read-modify-write remain the dominant observed costs.
 2026-11-29 OPEN：独立 `WeightedSourceMembershipEvidence` 只绑定 source fence/manifest 与 weighted durable ConfigHash，解决配置集合离线校验缺口；尚未由真实运行时原子采集成员证据，也未闭合逐成员 native/Authority 切换、operator drain/fence、跨机或掉电。
+2026-11-29 OPEN：fresh HashiCorp seed 的三成员真实启动/选主/读回与 leader SIGKILL failover 仅证明同宿主 loopback；source membership 原子采集、operator drain/fence、WAL/native conversion、跨机与物理掉电仍未闭合。
