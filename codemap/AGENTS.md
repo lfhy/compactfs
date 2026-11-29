@@ -1,3 +1,4 @@
+2026-11-30 architecture/flows 记录 conversion receipt 仅为离线 source-cut 证据；不得把它画成 HashiCorp Node.Start/WAL importer 或生产 engine switch。
 2026-11-30 architecture/flows 需引用 Meta HashiCorp 独立端口 iptables 门禁的同宿主边界；不要把它扩写为跨物理机或掉电证明。
 
 2026-11-30 The Files direct client now has a bounded FastCDC multi-leaf publication consumer backed by placement.PublishBatch. Mapping remains a separate direct.commit admission; update the map and flow when changing this boundary.

@@ -1,3 +1,4 @@
+2026-11-30 新增独立 `AuthorityConversionReceipt` 严格绑定 weighted source fence/cut、CPFSAIM1、native domains 和完整 HashiCorp target；当前只做离线证据读写/校验，不接 Node.Start/WAL，不宣称生产切换。见 docs/hashicorp-conversion-receipt-20261130.md。
 2026-11-30 Meta HashiCorp 独立 Raft 端口 iptables 门禁已加入：仅在自有 netns token chain 上 DROP HashiCorp mTLS 端口，HTTP 仍可读；普通/race 实际产品通过，范围只限同宿主，不替代跨机、掉电或 weighted WAL/native rollout。见 docs/meta-hashicorp-iptables-netns-20261130.md。
 
 2026-11-30 Files FastCDC publication batch is now wired to placement.PublishBatch. It only batches missing multi-leaf CDC publications after all RF3 PUTs join; fixed/raw, single-leaf, old peers and paired/Hashi capability=false remain scalar. The final direct.commit still owns Lease/Fence/expiry/CAS/native admission. See docs/files-cdc-publication-batch-20261130.md; no throughput qualification yet.
