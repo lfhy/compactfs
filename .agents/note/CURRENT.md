@@ -1,3 +1,5 @@
+2026-11-30 oldcmp known-over-budget execution now refuses before mkdir/build/workload. Fixed3×(1k,10k) floor=1,031,097 from complete logical operations and measured-create leader dual logs; 12 historical raws independently recount965,097 logical. No new benchmark; Python51/65/55, full Go/vet/build pass. See docs/old-singlewriter-cumulative-budget-20261130.md.
+
 2026-11-29 weighted Files release/acquire wiring adopted after original six-case diagnostic screen: c1 paired median +10.744821906% (3/3 positive), c8 +14.000828821%; 12k writes/fullread zero failures, 692/692 audit, actual commands/file/replica 5.080910853→4.082364341 and all leases empty. Main Go source and ELF exactly match screened candidate. See docs/files-release-acquire-screen-20261129.md.
 
 2026-11-29 AcquireAfterRelease kernel is implemented with existing v1 Remove, original quorum/Sync/Apply and exact token matching. Real weighted cancel/late Apply, paired lost-ACK recovery and independent baseline-reader replay pass in isolation; Files is not yet wired and no throughput gain is claimed. See docs/writerlease-acquire-after-release-kernel-20261129.md.

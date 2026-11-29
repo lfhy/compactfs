@@ -11,12 +11,55 @@ import stat
 import tempfile
 import types
 import unittest
+from unittest.mock import patch
 
 
 MODULE_PATH = Path(__file__).with_name("compare-old-singlewriter.py")
 SPEC = importlib.util.spec_from_file_location("compare_old_singlewriter", MODULE_PATH)
 COMPARE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(COMPARE)
+
+
+class FileRecordFloorTest(unittest.TestCase):
+    def args(self, *, rounds=3, scales=(1000, 10000), verify_every=64):
+        return types.SimpleNamespace(
+            rounds=rounds, scales=scales, verify_every=verify_every,
+        )
+
+    def test_declared_3_by_1k_10k_already_exceeds_limit_without_other_storage(self):
+        floor = COMPARE.file_record_floor(self.args())
+        self.assertEqual(floor["logical_operations"], 965097)
+        self.assertEqual(floor["leader_create_authority_and_raft_records"], 66000)
+        self.assertEqual(floor["minimum_total"], 1031097)
+        self.assertEqual(floor["status"], "known_exceeds_limit")
+        with self.assertRaisesRegex(COMPARE.CompareError, "1,031,097"):
+            COMPARE.require_file_record_floor(self.args())
+
+    def test_default_matrix_is_preserved_but_cannot_execute_over_limit(self):
+        args = self.args(scales=(1000, 10000, 100000))
+        with self.assertRaisesRegex(COMPARE.CompareError, "no workload started"):
+            COMPARE.require_file_record_floor(args)
+
+    def test_small_matrix_floor_does_not_claim_complete_budget_or_pass(self):
+        floor = COMPARE.require_file_record_floor(self.args(scales=(1000,)))
+        self.assertEqual(floor["minimum_total"], 96414)
+        self.assertEqual(floor["status"], "not_proven")
+        self.assertTrue(floor["omitted"])
+
+    def test_small_scale_warmup_and_sample_rounding(self):
+        # One current stage set (17), one legacy set (12), 10+7 warmups,
+        # two constant checks, three sampled readbacks and two log records.
+        floor = COMPARE.file_record_floor(self.args(rounds=1, scales=(1,)))
+        self.assertEqual(floor["minimum_total"], 53)
+        full = COMPARE.file_record_floor(self.args(rounds=1, scales=(65,), verify_every=1))
+        self.assertEqual(full["minimum_total"], 31 * 65 + 17 * 64 + 2 + 3 * 65)
+
+    def test_execute_refuses_before_run_directory_build_or_process(self):
+        with patch.object(COMPARE.tempfile, "mkdtemp", side_effect=AssertionError("created run")), \
+                patch.object(COMPARE, "build_legacy", side_effect=AssertionError("built ELF")), \
+                patch.object(COMPARE, "run", side_effect=AssertionError("started child")):
+            with self.assertRaisesRegex(COMPARE.CompareError, "cumulative 1,000,000"):
+                COMPARE.execute(self.args(), {})
 
 
 class StageNormalizationTest(unittest.TestCase):

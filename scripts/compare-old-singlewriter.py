@@ -50,6 +50,55 @@ ACTIONS = (
 CURRENT_ACTION_ALIASES = {"sync_reopen": "sync"}
 REPORT_VERSION = 1
 NANOSECONDS_PER_SECOND = 1_000_000_000
+FILE_RECORD_LIMIT = 1_000_000
+
+
+def file_record_floor(args):
+    """Count mandatory records, not bytes or a complete storage forecast.
+
+    The fixed oldcmp profile has 17N current and 12N legacy stage operations,
+    ten current warmup stages, seven legacy warmup operations per file, two
+    constant legacy checks and three sampled legacy readbacks. Each measured
+    current create also requires an Authority command and a Raft command on
+    the leader. Deliberately omit all other replicas, native KV, Data files,
+    source, logs and artifacts: exceeding even this floor forbids execution;
+    being below it does not establish a complete budget.
+    """
+    population = args.rounds * sum(args.scales)
+    cases = args.rounds * len(args.scales)
+    warm = args.rounds * sum(min(scale, 64) for scale in args.scales)
+    samples = args.rounds * sum(
+        (scale + args.verify_every - 1) // args.verify_every
+        for scale in args.scales
+    )
+    logical = 29 * population + 17 * warm + 2 * cases + 3 * samples
+    leader_create_commands = 2 * population
+    total = logical + leader_create_commands
+    return {
+        "version": 1,
+        "limit": FILE_RECORD_LIMIT,
+        "logical_operations": logical,
+        "leader_create_authority_and_raft_records": leader_create_commands,
+        "minimum_total": total,
+        "status": "known_exceeds_limit" if total > FILE_RECORD_LIMIT else "not_proven",
+        "scope": "cumulative across every declared case; files/records, never bytes",
+        "omitted": [
+            "other Authority/Raft commands and replicas", "all native database records",
+            "all backend files", "source, build, log and report artifacts",
+        ],
+        "limitation": "A floor below the limit is not a complete budget or execution qualification.",
+    }
+
+
+def require_file_record_floor(args):
+    budget = file_record_floor(args)
+    if budget["status"] == "known_exceeds_limit":
+        raise CompareError(
+            f"declared matrix requires at least {budget['minimum_total']:,} file/operation "
+            f"records, exceeding the cumulative {FILE_RECORD_LIMIT:,} limit before "
+            "other replicas, native KV, Data files or artifacts; no workload started"
+        )
+    return budget
 
 
 def parent_go_mod_cache():
@@ -1297,6 +1346,7 @@ def preflight(args):
         "current_source": current,
         "provenance": provenance,
         "environment": environment,
+        "file_record_floor": file_record_floor(args),
         "configuration": {
             "rounds": args.rounds,
             "scales": list(args.scales),
@@ -1339,6 +1389,9 @@ def preflight(args):
 
 
 def execute(args, report):
+    # Keep this before creating a run directory, building either ELF or starting
+    # a workload, including callers which invoke execute without main/preflight.
+    require_file_record_floor(args)
     run_root = Path(tempfile.mkdtemp(prefix="cpfs-oldcmp-", dir=args.work_root))
     report["run_root"] = str(run_root)
     (run_root / "home").mkdir()

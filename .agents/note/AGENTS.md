@@ -1,3 +1,5 @@
+2026-11-30 record current formal requalification budget blocker: fixed3×(1k,10k) floor1,031,097, new execute pre-build refusal, old PASS unchanged in original scope. Low floor is not qualification; performance gap remains OPEN.
+
 2026-11-29 Auth live stale rejoin handoff records the real veth negative control and keeps cross-host, power-loss, operator fence and WAL/native conversion explicitly open.
 
 2026-11-29 交接笔记记录 Auth HashiCorp live stale leader 的同宿主 netns/veth 负控：旧进程保持存活，重连后的第一笔 CreateNamespace 被拒绝且水位不越 replacement cut；normal/race disk4 通过。跨机、掉电、operator fence 与 WAL/native 仍 OPEN。见 `docs/auth-hashicorp-live-stale-netns-20261129.md`。

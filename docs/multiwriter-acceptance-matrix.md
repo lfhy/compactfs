@@ -1,3 +1,5 @@
+2026-11-30 current-HEAD formal old/current3×(1k,10k) is budget-blocked: mandatory cumulative floor1,031,097>1M, before all other replicas/native KV/Data files. Coordinator now refuses execution before build; no new benchmark or PASS. Historical qualification retains its original scope; see [budget](old-singlewriter-cumulative-budget-20261130.md).
+
 2026-11-29 weighted Files release/acquire consumer passed fixed three-pair raw4KiB/backend-Sync diagnostic A/B: c1 paired median +10.744821906%, c8 +14.000828821%, zero failures/full readback; actual commands/file/replica 5.080910853→4.082364341 with all final leases empty. This is an adopted local optimization, not formal old/current or million-file requalification; the historical ~20× gap and physical/migration OPEN items remain. See [report](files-release-acquire-screen-20261129.md).
 
 2026-11-29 Current corrective product gate: Auth HashiCorp netns/veth normal/race 4.28/4.92s and Meta 15.79/17.14s pass at `11daf32c` plus the fallback fix; the retained 45.57s Auth no-leader run is a failed regression attempt, not PASS. Same-host only. See [evidence](meta-auth-hashicorp-netns-current-11daf32c.md).

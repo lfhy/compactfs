@@ -1,3 +1,5 @@
+2026-11-30 map old/current cumulative preflight separately from historical per-stage qualification: known-over-budget execution refuses before build, low floor is unproven. See [record](../docs/old-singlewriter-cumulative-budget-20261130.md).
+
 2026-11-29 map the active weighted Files cleanup/acquire consumer, same namespace generation scope and original worker permit/WG ownership. The matched diagnostic screen passed, while formal old/current and physical qualifications remain open. See [record](../docs/files-release-acquire-screen-20261129.md).
 
 2026-11-29 writerlease AcquireAfterRelease is a bounded explicit consumer of existing v1 acquire Remove, retaining one durable decision and unknown planned-token ownership. The bounded weighted Files consumer is now connected and screened. See [kernel](../docs/writerlease-acquire-after-release-kernel-20261129.md).

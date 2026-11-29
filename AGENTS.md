@@ -1,3 +1,5 @@
+2026-11-30 old/current execution rejects a declared matrix whose mandatory cumulative file/record floor already exceeds 1M, before run-directory/build/workload creation. Defaults and historical verifier stay unchanged; a lower floor is not a complete budget. See [budget](docs/old-singlewriter-cumulative-budget-20261130.md).
+
 2026-11-29 weighted Files now hands completed exact cleanup tokens to the next AcquireAfterRelease through the existing bounded worker. Fixed three-pair raw4KiB/backend-Sync A/B passed: c1 +10.7448%, c8 +14.0008%; original quorum/Sync/fencing remain. See [implementation and evidence](docs/files-release-acquire-screen-20261129.md).
 
 2026-11-29 writerlease adds bounded AcquireAfterRelease: exact completed tokens and one new lease share one existing v1 acquire/Remove decision, with no separate release on definite failure. The independent weighted Files ownership wiring and fixed A/B now pass; see [kernel](docs/writerlease-acquire-after-release-kernel-20261129.md).

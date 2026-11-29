@@ -1,3 +1,5 @@
+2026-11-30 `compare-old-singlewriter.py` computes the full declared matrix floor: logical operations plus only measured-create leader Authority/Raft records. Known >1M refuses before mkdtemp/build/workload; dry-run still records defaults, low floor=`not_proven`. Existing verifier PASS does not validate this cumulative scope. See [budget](../docs/old-singlewriter-cumulative-budget-20261130.md).
+
 2026-11-29 `compare-old-singlewriter.py`/`verify-old-singlewriter-formal.py` 在 clean detached current `5a264c05` 实跑 3×(1k,10k)：producer 与显式 commit/tree verifier 均 PASS，保留 disk4 raw/report SHA；动态矩阵参数化已生效，10k write 仍约 20× 慢，不能把结果外推跨机/掉电或性能达标。见 `docs/old-singlewriter-qualification-5a264c05.md`。
 
 2026-11-29 `verify-multiwriter-journal.go`及测试均为build-ignore，须显式按文件构建/测试；只读已停止的disk2/disk4三Meta original Entry v1/完整未compacted weighted journal与两个native marker。cleanup声明与单库锁不fence未来writer，Tx.ID仅观察，不能修写旧screen FAIL，见[报告](../docs/multiwriter-offline-journal-verifier-20261129.md)。
