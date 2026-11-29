@@ -1,3 +1,5 @@
+2026-11-29 `MigrationRollout` starting crash-resume now revalidates source-cut Meta/Auth fence evidence before transfer, target materialize, or Start. Tampering returns `ErrMigrationRolloutProof`, preserves durable `starting`, and emits no target-start command; normal/race cmd/cluster tests pass. This is local fail-closed evidence only, not operator drain/fence, WAL/native conversion, cross-host, or power-loss proof. See `docs/migration-rollout-start-resume-fence-revalidation-20261129.md`.
+
 2026-11-29 current HEAD `21c41a95` Authority netns/veth rerun passes: MajorityIsolation normal/race 1.15/1.56s and ReadAdmissionBeforeLeaseExpiry 16.39/14.09s. Four runs used isolated disk4 roots and cleaned resources; evidence remains same-host only.
 
 2026-11-29 安全撤回 `90f76935`/`106587da`/`95bc23a9` 的 client-local direct durable Sync/Fsync elision：server `core.Handle` 按 inode 跨 session 共享 dirtyGeneration，另一 writer 的 mutation 无法线性化通知旧 client。新增 cross-handle authenticated negative regression；当前仍保留 server Sync/Fsync，无性能资格结论。

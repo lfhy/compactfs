@@ -1,3 +1,5 @@
+2026-11-29 地图记录 `MigrationRollout` durable `starting` 恢复前的 Meta/Auth fence evidence 复核；篡改或 source-cut 漂移会保持 phase 并 fail closed。该项只覆盖本机 crash-resume，不扩展 operator fence、WAL/native conversion、跨机或掉电语义，详见 [`migration-rollout-start-resume-fence-revalidation`](../docs/migration-rollout-start-resume-fence-revalidation-20261129.md)。
+
 2026-11-29 Current Authority netns gate is rebound to `21c41a95` with four fresh disk4 normal/race runs; the matrix still excludes cross-host, power-loss and operator-fence qualification.
 
 2026-11-29 地图新增真实 weighted source→membership/fence→三成员 HashiCorp Node.Start 组合门禁；身份/marker/domain/readback/failover 通过，仍限同宿主，不闭合 WAL/native、operator fence、跨机或掉电。见 [live source seed](../docs/authority-hashicorp-live-source-seed-process-20261129.md)。

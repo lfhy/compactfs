@@ -1,3 +1,5 @@
+2026-11-29 `MigrationRollout` 从 durable `starting` intent 恢复时，在任何 transfer、target materialize 或 `Start` 前重验 source-cut Meta/Auth fence evidence；证据被篡改或漂移则保持 phase 并 fail closed。该项只修复本机 crash-resume 窗口，不是 operator drain/fence、WAL/native conversion、跨机或掉电证明。见 [`migration-rollout-start-resume-fence-revalidation`](../docs/migration-rollout-start-resume-fence-revalidation-20261129.md)。
+
 2026-11-29 [current Authority netns gate](../docs/authority-hashicorp-netns-current-20261129.md) is rebound to `21c41a95`: MajorityIsolation 1.15/1.56s and ReadAdmissionBeforeLeaseExpiry 16.39/14.09s normal/race, with owned disk4 resources cleaned; cross-host, power-loss and operator rollout remain OPEN.
 
 2026-11-29 The direct durable Sync/Fsync elision was withdrawn after the cross-session shared-Handle audit; the active client keeps server barriers. See [`withdrawn proof`](../docs/direct-durable-sync-elision-withdrawn-20261129.md).

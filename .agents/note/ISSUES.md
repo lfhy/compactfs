@@ -1,3 +1,5 @@
+2026-11-29 CLOSED local rollout fail-open: `MigrationRollout` now revalidates Meta/Auth fence evidence when resuming durable `starting` before transfer/materialize/Start; tampering preserves phase and emits no target-start command. OPEN remains live operator drain/fence, weighted WAL/native conversion, per-member production start, cross-host, power-loss, and the 20x write gap.
+
 2026-11-29 CLOSED evidence rebinding: four current-HEAD Authority netns/veth normal/race runs pass on disk4; cross-host, physical power-loss, WAL/native conversion and operator fence remain OPEN.
 
 2026-11-29 CLOSED/withdrawn: `90f76935`, `106587da`, and `95bc23a9` attempted client-local direct durable Sync/Fsync elision, but shared inode `core.Handle` generations make it unsafe across sessions. The active tree keeps server barriers; future work requires a linearizable server-side proof. The 20× gap and formal matched A/B remain OPEN.

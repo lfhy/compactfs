@@ -1,3 +1,5 @@
+2026-11-29 下一独立步：把 `starting` resume 的 fence 证据复核与 per-member target bundle/真实 operator drain-fence 正负向编排继续接上；当前修复只保证本机 durable intent 遇证据篡改时 fail closed，不改变 WAL/native conversion、跨机、掉电或性能资格。性能仍不得恢复 client-local Sync/Fsync proof。
+
 2026-11-29 Netns evidence is now bound to `21c41a95`; next work remains operator drain/fence and per-member rollout, with no cross-host or power-loss inference.
 
 2026-11-29 下一步性能只能设计 server-side generation/probe 或 matched server-phase A/B；不得恢复 client-local per-handle Sync/Fsync proof。跨 writer shared Handle、quorum/RF3/Lease/Fencing 和正式性能口径保持不变。

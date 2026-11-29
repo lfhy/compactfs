@@ -462,6 +462,13 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := r.validateHashiCorpSourceMembership(bundle.Authority); err != nil {
 			return false, err
 		}
+		// The starting intent is durable and may be resumed after a crash.
+		// Recheck the source-cut-bound Meta/Auth fence evidence before any
+		// transfer or target start so tampering after the fence phase cannot
+		// turn a resumed rollout into an unfenced start.
+		if err := r.validateFenceEvidence(state, bundle.Authority.Source); err != nil {
+			return false, err
+		}
 		state.Phase = migrationRolloutPhaseStart
 		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
 			return false, err

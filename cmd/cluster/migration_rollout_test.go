@@ -903,6 +903,40 @@ func TestMigrationRolloutRequiresFenceEvidenceBeforeStart(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutRevalidatesFenceEvidenceOnStartingResume(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || state.Phase != migrationRolloutPhaseStart {
+		t.Fatalf("starting intent was not persisted: exists=%t state=%+v err=%v", exists, state, err)
+	}
+	if err := os.WriteFile(cfg.MetaQuiesceEvidencePath, []byte("{}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("tampered fence evidence allowed start: %v", err)
+	}
+	state, exists, err = readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || state.Phase != migrationRolloutPhaseStart {
+		t.Fatalf("tampered evidence changed starting intent: exists=%t state=%+v err=%v", exists, state, err)
+	}
+	log, err := os.ReadFile(filepath.Join(filepath.Dir(cfg.StatePath), "commands.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(log)); got != strings.Join([]string{migrationRolloutPhaseStop, migrationRolloutPhaseFence}, "\n") {
+		t.Fatalf("target start ran after evidence tamper: %q", got)
+	}
+}
+
 func TestMigrationRolloutRejectsExecutableReplacementBeforeCommand(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	root := filepath.Dir(cfg.StatePath)
