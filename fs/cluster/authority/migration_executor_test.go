@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/utils/hashicorpraft"
+	weightedraft "github.com/lfhy/compactfs/utils/raft"
 
 	bolt "go.etcd.io/bbolt"
 )
@@ -86,6 +87,29 @@ func seedDurableMigrationFence(t *testing.T, directory string, manifest Authorit
 	return fence.MigrationID
 }
 
+func seedWeightedSourceMembershipEvidence(t *testing.T, directory string, manifest AuthorityMigrationManifest, fenceID string) string {
+	t.Helper()
+	members := []weightedraft.Member{{ID: manifest.Source.NodeID, Weight: 1, Priority: 100}}
+	if err := weightedraft.Initialize(weightedraft.Config{
+		Directory: filepath.Join(directory, "raft"), ClusterID: manifest.Source.ClusterID,
+		NodeID: manifest.Source.NodeID, Members: members,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	evidence := WeightedSourceMembershipEvidence{
+		Format: weightedSourceMembershipEvidenceFormat, FormatVersion: weightedSourceMembershipEvidenceVersion,
+		MigrationID: manifest.MigrationID, SourceDigest: manifest.SourceDigest, SourceFenceID: fenceID,
+		ClusterID: manifest.Source.ClusterID, NodeID: manifest.Source.NodeID,
+		ConfigHash: weightedraft.ConfigHashForMembers(manifest.Source.ClusterID, members), Members: members,
+		CreatedAt: "2026-11-29T03:04:05Z",
+	}
+	path := filepath.Join(directory, "source-membership.json")
+	if err := PublishWeightedSourceMembershipEvidence(path, manifest, evidence); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func TestExecuteAuthorityMigrationKeepsSourceAndPublishesIndependentDestination(t *testing.T) {
 	source, _, _ := newMigrationFixture(t)
 	manifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 24, 4, 5, 6, 0, time.UTC))
@@ -156,6 +180,7 @@ func TestPrepareHashiCorpAuthoritySeedMaterializesEveryMemberAndIsIdempotent(t *
 	root := t.TempDir()
 	sourceDirectory := filepath.Join(root, "source")
 	sourceFenceID := seedDurableMigrationFence(t, sourceDirectory, authorityManifest)
+	sourceMembershipPath := seedWeightedSourceMembershipEvidence(t, sourceDirectory, authorityManifest, sourceFenceID)
 	destinations := map[string]string{
 		"seed-a": filepath.Join(root, "a"),
 		"seed-b": filepath.Join(root, "b"),
@@ -163,8 +188,18 @@ func TestPrepareHashiCorpAuthoritySeedMaterializesEveryMemberAndIsIdempotent(t *
 	}
 	inventoryPath := filepath.Join(root, "inventory.json")
 	spec := HashiCorpAuthoritySeedSpec{
-		Authority: authorityManifest, Target: target, SourceDirectory: sourceDirectory, SourceFenceID: sourceFenceID, ImageDir: imageDirectory,
+		Authority: authorityManifest, Target: target, SourceDirectory: sourceDirectory, SourceFenceID: sourceFenceID, SourceMembershipPath: sourceMembershipPath, ImageDir: imageDirectory,
 		Destinations: destinations, Quarantine: filepath.Join(root, "quarantine"), Inventory: inventoryPath,
+	}
+	missingMembership := spec
+	missingMembership.SourceMembershipPath = ""
+	if _, err := PrepareHashiCorpAuthoritySeed(missingMembership); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("missing weighted source membership evidence accepted: %v", err)
+	}
+	for node, destination := range destinations {
+		if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("missing membership gate wrote destination %q: %v", node, err)
+		}
 	}
 	inventory, err := PrepareHashiCorpAuthoritySeed(spec)
 	if err != nil {
@@ -243,6 +278,7 @@ func TestPrepareHashiCorpAuthoritySeedQuarantinesPartialState(t *testing.T) {
 	root := t.TempDir()
 	sourceDirectory := filepath.Join(root, "source")
 	sourceFenceID := seedDurableMigrationFence(t, sourceDirectory, authorityManifest)
+	sourceMembershipPath := seedWeightedSourceMembershipEvidence(t, sourceDirectory, authorityManifest, sourceFenceID)
 	destinations := map[string]string{"seed-a": filepath.Join(root, "a"), "seed-b": filepath.Join(root, "b")}
 	stageB := destinations["seed-b"] + ".compactfs-hashicorp-seed-" + target.MigrationID + "-" + hashicorpStateNodeSuffix("seed-b")
 	if err := os.MkdirAll(stageB, 0700); err != nil {
@@ -250,7 +286,7 @@ func TestPrepareHashiCorpAuthoritySeedQuarantinesPartialState(t *testing.T) {
 	}
 	quarantine := filepath.Join(root, "quarantine")
 	if _, err := PrepareHashiCorpAuthoritySeed(HashiCorpAuthoritySeedSpec{
-		Authority: authorityManifest, Target: target, SourceDirectory: sourceDirectory, SourceFenceID: sourceFenceID, ImageDir: imageDirectory,
+		Authority: authorityManifest, Target: target, SourceDirectory: sourceDirectory, SourceFenceID: sourceFenceID, SourceMembershipPath: sourceMembershipPath, ImageDir: imageDirectory,
 		Destinations: destinations, Quarantine: quarantine,
 	}); !errors.Is(err, ErrMigrationMismatch) {
 		t.Fatalf("staging collision err=%v", err)

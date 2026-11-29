@@ -34,6 +34,7 @@ func TestPrepareHashiCorpAuthoritySeedStartsThreeMembers(t *testing.T) {
 	}
 	sourceDirectory := filepath.Join(root, "source")
 	sourceFenceID := seedDurableMigrationFence(t, sourceDirectory, manifest)
+	sourceMembershipPath := seedWeightedSourceMembershipEvidence(t, sourceDirectory, manifest, sourceFenceID)
 
 	ids := []string{"authority-1", "authority-2", "authority-3"}
 	tlsFixture := buildAuthorityHCTestTLS(t, root, ids)
@@ -75,7 +76,7 @@ func TestPrepareHashiCorpAuthoritySeedStartsThreeMembers(t *testing.T) {
 	}
 	inventoryPath := filepath.Join(root, "seed-inventory.json")
 	inventory, err := PrepareHashiCorpAuthoritySeed(HashiCorpAuthoritySeedSpec{
-		Authority: manifest, Target: target, SourceDirectory: sourceDirectory, SourceFenceID: sourceFenceID,
+		Authority: manifest, Target: target, SourceDirectory: sourceDirectory, SourceFenceID: sourceFenceID, SourceMembershipPath: sourceMembershipPath,
 		ImageDir: imageDirectory, Destinations: memberDirectories,
 		Quarantine: filepath.Join(root, "quarantine"), Inventory: inventoryPath,
 	})

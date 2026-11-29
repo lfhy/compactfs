@@ -9,9 +9,11 @@ HashiCorp 静态成员目录。每个成员使用 `hashicorpraft.PrepareFreshSta
 `renameat2(RENAME_NOREPLACE)`，遇到并发目标或已有 serving 目录会失败且保留
 staging；不支持该原子能力的平台直接 fail closed。
 
-函数要求 Authority migration manifest、target manifest、source Authority 目录和
-持久化 fence ID；它只接受 source 目录中与 manifest 精确匹配的 durable
-`MigrationFence`（其 destination 必须仍是 source engine）。每个成员的目标目录和 quarantine 目录必须与 source/image
+函数要求 Authority migration manifest、target manifest、source Authority 目录、
+持久化 fence ID，以及 weighted source 的 canonical membership evidence sidecar；
+它只接受 source 目录中与 manifest 精确匹配的 durable `MigrationFence`（其
+destination 必须仍是 source engine），并在任何目标 staging 前复读 evidence、fence
+和 weighted `raft/weighted-raft.db` 的 ConfigHash。每个成员的目标目录和 quarantine 目录必须与 source/image
 互相不重叠。目标目录必须全部不存在，或全部已经能被 seed
 inventory 只读校验；中途失败会把已生成的 staging/目标目录移动到 quarantine，
 不删除源 Authority、快照 artifact 或部分结果。可选的 seed inventory 使用
@@ -20,8 +22,8 @@ no-replace + fsync，且与 serving 用的 `HashiCorpTargetStateInventory` 分�
 
 这一步生成的是目标共识的 fresh baseline，不是 weighted Raft WAL 到 HashiCorp
 Raft log 的原位转换。应用历史由 CPFSAIM1 快照恢复，目标 Raft 从 index/term 1
-开始；source fence 的安装路径已包含多数派 barrier，但执行前仍必须完成 source
-成员集合证据、operator drain/fence、
+开始；source fence 的安装路径已包含多数派 barrier，membership evidence 只绑定
+配置身份证据，仍必须完成 operator drain/fence、
 每个 Authority/native 目录切换和启动后的真实 readback。现有跨进程 mTLS、选主、
 SIGKILL/restart 证据仍只代表同宿主 Linux，不代表跨物理机或掉电。
 

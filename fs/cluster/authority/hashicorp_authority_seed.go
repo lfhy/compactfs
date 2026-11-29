@@ -31,10 +31,14 @@ type HashiCorpAuthoritySeedSpec struct {
 	Target          HashiCorpTargetManifest
 	SourceDirectory string
 	SourceFenceID   string
-	ImageDir        string
-	Destinations    map[string]string
-	Quarantine      string
-	Inventory       string
+	// SourceMembershipPath is required when the source engine is weighted
+	// Raft. It is an independent, canonical sidecar; validating it before
+	// staging prevents a target seed from silently inventing source members.
+	SourceMembershipPath string
+	ImageDir             string
+	Destinations         map[string]string
+	Quarantine           string
+	Inventory            string
 }
 
 // HashiCorpAuthoritySeedInventory records the durable files produced by a
@@ -117,6 +121,33 @@ func PrepareHashiCorpAuthoritySeed(spec HashiCorpAuthoritySeedSpec) (HashiCorpAu
 	}
 	if err := ValidateHashiCorpAuthoritySeedSourceFence(fence, spec.Authority); err != nil {
 		return zero, err
+	}
+	if spec.Authority.Source.Engine == EngineWeightedRaft {
+		if strings.TrimSpace(spec.SourceMembershipPath) == "" {
+			return zero, fmt.Errorf("%w: weighted source membership evidence is required", ErrMigrationMismatch)
+		}
+		membershipPath, pathErr := filepath.Abs(spec.SourceMembershipPath)
+		if pathErr != nil {
+			return zero, fmt.Errorf("%w: source membership evidence path: %v", ErrMigrationMismatch, pathErr)
+		}
+		if err := rejectHashiCorpStatePathSymlinks(membershipPath); err != nil {
+			return zero, fmt.Errorf("%w: source membership evidence path: %v", ErrMigrationMismatch, err)
+		}
+		if pathsOverlapEither(membershipPath, imageDir) || pathsOverlapEither(membershipPath, quarantine) {
+			return zero, fmt.Errorf("%w: source membership evidence overlaps seed support path", ErrMigrationMismatch)
+		}
+		for _, destination := range destinations {
+			if pathsOverlapEither(membershipPath, destination) {
+				return zero, fmt.Errorf("%w: source membership evidence overlaps member state", ErrMigrationMismatch)
+			}
+		}
+		membership, loadErr := LoadWeightedSourceMembershipEvidence(membershipPath, spec.Authority)
+		if loadErr != nil {
+			return zero, loadErr
+		}
+		if err := ValidateWeightedSourceMembershipEvidenceAtSource(sourceDirectory, spec.Authority, membership); err != nil {
+			return zero, err
+		}
 	}
 	inventoryPath := ""
 	if spec.Inventory != "" {
