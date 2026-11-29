@@ -30,6 +30,14 @@ func TestWeightedTransactRejectsCutChangedDuringReactivation(t *testing.T) {
 }
 
 func testWeightedTransactRejectsCutChangedDuringReactivation(t *testing.T, batch bool) {
+	testWeightedTransactReactivationAdmission(t, batch, false)
+}
+
+func TestTransactBatchRejectsRealReactivationCut(t *testing.T) {
+	testWeightedTransactReactivationAdmission(t, false, true)
+}
+
+func testWeightedTransactReactivationAdmission(t *testing.T, batch, nativeBatch bool) {
 	a := openApplyTestAuthority(t, filepath.Join(t.TempDir(), "authority"))
 	native, err := bolt.Open(filepath.Join(t.TempDir(), "native.db"), 0600, &bolt.Options{NoSync: true, Timeout: time.Second})
 	if err != nil {
@@ -194,7 +202,12 @@ func testWeightedTransactRejectsCutChangedDuringReactivation(t *testing.T, batch
 			return []byte("second-different-payload"), nil
 		}
 		var err error
-		if batch {
+		if nativeBatch {
+			_, err = a.TransactBatch(secondCtx, func(ctx context.Context, seq uint64) ([]DomainPayload, error) {
+				payload, err := prepare(ctx, seq)
+				return []DomainPayload{{Domain: "placement", Payload: payload}, {Domain: "placement", Payload: []byte("third-different-payload")}}, err
+			})
+		} else if batch {
 			_, err = a.TransactWALOnlyBatch(secondCtx, "wal-memory", func(ctx context.Context, seq uint64) ([][]byte, error) {
 				payload, err := prepare(ctx, seq)
 				return [][]byte{payload, payload}, err

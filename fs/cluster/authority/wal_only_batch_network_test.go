@@ -159,6 +159,13 @@ type walBatchNetworkFixture struct {
 
 func newWALBatchNetworkFixture(t *testing.T, failLeader bool) *walBatchNetworkFixture {
 	t.Helper()
+	return newWALBatchNetworkFixtureWithDomains(t, failLeader, nil)
+}
+
+// register runs before consensus starts, so additional tests can supply real
+// native participants without replacing the existing WAL-only fixture domain.
+func newWALBatchNetworkFixtureWithDomains(t *testing.T, failLeader bool, register func(*Authority)) *walBatchNetworkFixture {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	f := &walBatchNetworkFixture{ctx: ctx, nodes: map[string]*walBatchNetworkNode{}, servers: map[string]*httptest.Server{},
 		rpc: map[string]*cluster.RPCServer{}, links: map[string]*postCommitTestLink{}}
@@ -208,6 +215,9 @@ func newWALBatchNetworkFixture(t *testing.T, failLeader bool) *walBatchNetworkFi
 		}
 		if err := a.RegisterWatermark("native-control", func(context.Context) (uint64, error) { return 0, nil }); err != nil {
 			t.Fatal(err)
+		}
+		if register != nil {
+			register(a)
 		}
 	}
 	for _, m := range members {
