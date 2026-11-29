@@ -1,9 +1,3 @@
-2026-11-29 下一步继续保持 matched server-phase A/B，评估 direct durable RPC 去重的实际收益；不把本地 RPC 去重写成正式吞吐资格。
-
-2026-11-29 下一步保持 direct durable proof 的 Close/取消/失败回归，并继续只在 matched server-phase A/B 中评估实际收益；不得把本地 RPC 去重写成正式吞吐资格。HashiCorp operator drain/fence、WAL/native conversion、跨机/掉电仍独立 OPEN。
-
-2026-11-29 Direct durable-generation elision is merged as a narrow client optimization; next measurement must use matched server-phase A/B and verify the RPC reduction does not alter Sync/quorum/RF3/Lease semantics. Continue HashiCorp operator fence and per-member rollout evidence separately.
-
 2026-11-29 Next evidence step is now bound to current HEAD `9c6474316bcf`: retain the Authority netns normal/race gate results (1.47/1.15s majority, 17.05/16.89s read admission) as same-host evidence, then continue operator drain/fence and per-member bundle work; do not infer cross-host or production cutover.
 
 2026-11-29 live source seed process readback 已闭合本机组合边界；下一步仍是把 per-member bundle 接入真实 operator drain/fence positive/negative 与 production rollout executor，随后才可讨论 WAL/native conversion。性能继续私有 server-phase A/B，不改 Sync/quorum。

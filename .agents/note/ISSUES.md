@@ -1,9 +1,3 @@
-2026-11-29 FIXED：direct durable fast path 曾漏掉 `Truncate` invalidation；现在由 context-aware gate 保护并清除 proof，真实 Sync/Fsync 回归已通过。
-
-2026-11-29 CLOSED for the direct durable fast path: `Sync`/`Fsync` now recheck `File.closed` under the lifecycle lock before local elision, and the authenticated regression proves a closed handle returns `EBADF`. The structural 20× durable write gap, formal matched A/B, HashiCorp WAL/native conversion, operator fence, cross-host and power-loss evidence remain OPEN.
-
-2026-11-29 Direct client now removes one duplicate post-commit Sync/Fsync RPC under an explicit durable proof; this does not fix the structural 20x distributed-versus-Afero gap. Formal throughput, group commit, WAL/native conversion, operator fence, cross-host and power-loss remain OPEN.
-
 2026-11-29 Current-head Authority netns evidence is rebound and passing (normal/race: majority 1.47/1.15s, read admission 17.05/16.89s); the 20x durable write gap and HashiCorp WAL/native, operator-fence, cross-host and power-loss qualifications remain OPEN.
 
 2026-11-29 live weighted source→three-member HashiCorp Node.Start/readback/failover 组合已通过并关闭本机证据缺口；仍 OPEN：weighted WAL/native conversion、operator drain/fence、跨物理机、掉电及 20× write gap 的安全端到端优化。

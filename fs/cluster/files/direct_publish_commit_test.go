@@ -49,12 +49,6 @@ func (c *publishCommitCalls) requireDirect(t *testing.T, want map[string]int) {
 	}
 }
 
-func (c *publishCommitCalls) count(method string) int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.methods[method]
-}
-
 // The wrapper preserves the production authenticated WebSocket protocol and
 // real server handler, placement DB, core and RF3 HTTP uploads. Only the hook
 // can alter a control request/reply or withhold an already committed ACK.
@@ -153,83 +147,6 @@ func preparePublishCommit(t *testing.T, remote *File, body []byte) (directPlan, 
 		t.Fatalf("upload obj=%+v receipts=%d err=%v", obj, len(receipts), err)
 	}
 	return dp, obj, receipts
-}
-
-func TestDirectWriteSkipsRedundantSyncAfterDurableCommit(t *testing.T) {
-	f := newDirectFixture(t, false, "raw")
-	client, calls := newPublishCommitClient(t, f, false, nil)
-	file := publishCommitFile(t, client, "sync-generation")
-	body := bytes.Repeat([]byte{'s'}, 64<<10)
-	calls.reset()
-	if n, err := file.WriteAt(t.Context(), body, 0); err != nil || n != len(body) {
-		t.Fatalf("write n=%d err=%v", n, err)
-	}
-	if err := file.Sync(t.Context(), true); err != nil {
-		t.Fatalf("durable sync after direct commit: %v", err)
-	}
-	if got := calls.count("file.sync"); got != 0 {
-		t.Fatalf("direct durable sync issued %d file.sync RPCs, want 0", got)
-	}
-	if errno := file.Fsync(t.Context()); errno != 0 {
-		t.Fatalf("durable fsync after direct commit: %v", errno)
-	}
-	if got := calls.count("file.fsync"); got != 0 {
-		t.Fatalf("direct durable fsync issued %d file.fsync RPCs, want 0", got)
-	}
-	if err := file.Close(t.Context()); err != nil {
-		t.Fatalf("close: %v", err)
-	}
-	if err := file.Sync(t.Context(), true); !errors.Is(err, syscall.EBADF) {
-		t.Fatalf("sync on closed durable handle = %v, want EBADF", err)
-	}
-	if errno := file.Fsync(t.Context()); errno != syscall.EBADF {
-		t.Fatalf("fsync on closed durable handle = %v, want EBADF", errno)
-	}
-
-	file = publishCommitFile(t, client, "sync-generation-metadata")
-	calls.reset()
-	if n, err := file.WriteAt(t.Context(), body, 0); err != nil || n != len(body) {
-		t.Fatalf("metadata test write n=%d err=%v", n, err)
-	}
-	mode := uint32(0o640)
-	if _, err := file.SetAttr(t.Context(), core.AttrUpdate{Mode: &mode}); err != nil {
-		t.Fatalf("setattr: %v", err)
-	}
-	if err := file.Sync(t.Context(), true); err != nil {
-		t.Fatalf("sync after metadata mutation: %v", err)
-	}
-	if got := calls.count("file.sync"); got != 1 {
-		t.Fatalf("sync after metadata mutation issued %d file.sync RPCs, want 1", got)
-	}
-}
-
-func TestDirectWriteInvalidatesDurableSyncAfterTruncate(t *testing.T) {
-	f := newDirectFixture(t, false, "raw")
-	client, calls := newPublishCommitClient(t, f, false, nil)
-	file := publishCommitFile(t, client, "sync-generation-truncate")
-	body := bytes.Repeat([]byte{'t'}, 64<<10)
-	if n, err := file.WriteAt(t.Context(), body, 0); err != nil || n != len(body) {
-		t.Fatalf("write n=%d err=%v", n, err)
-	}
-	calls.reset()
-	if err := file.Truncate(t.Context(), 1); err != nil {
-		t.Fatalf("truncate: %v", err)
-	}
-	if err := file.Sync(t.Context(), true); err != nil {
-		t.Fatalf("sync after truncate: %v", err)
-	}
-	if got := calls.count("file.truncate"); got != 1 {
-		t.Fatalf("truncate issued %d file.truncate RPCs, want 1", got)
-	}
-	if got := calls.count("file.sync"); got != 1 {
-		t.Fatalf("sync after truncate issued %d file.sync RPCs, want 1", got)
-	}
-	if errno := file.Fsync(t.Context()); errno != 0 {
-		t.Fatalf("fsync after truncate sync: %v", errno)
-	}
-	if got := calls.count("file.fsync"); got != 1 {
-		t.Fatalf("fsync after truncate issued %d file.fsync RPCs, want 1", got)
-	}
 }
 
 func TestDirectPublishCommitRawMissAndExistingPeerCompatibility(t *testing.T) {

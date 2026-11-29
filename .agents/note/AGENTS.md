@@ -109,4 +109,3 @@
 继承[研发交接约定](../AGENTS.md)。每个独立提交更新阶段、验证范围和剩余边界。环境和可复现实验放在 docs，未通过和未执行分开记录。
 2026-11-29 交接记录 Authority live stale rejoin 的真实 veth 负控与当前 source tree normal/race 时间；不把同宿主网络证据写成跨机/掉电/生产切换或性能结论。
 2026-11-29 current-head netns evidence rebinding records both normal/race Authority-only gates and preserves the same-host-only scope; do not promote it to cross-host, power-loss, operator fence, WAL/native or performance qualification.
-2026-11-29 direct client durable-generation optimization is recorded as a duplicate-barrier elimination only; preserve context cancellation, mutation invalidation, RF3/native Sync/quorum/Lease semantics and do not call the targeted RPC count a throughput qualification.

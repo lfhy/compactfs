@@ -1,7 +1,3 @@
-2026-11-29 Files `Truncate` now takes the context-aware per-file gate and invalidates the direct durable proof before its RPC; post-truncate Sync/Fsync retain their server barriers. The change is covered by the direct durable sync record.
-
-2026-11-29 Files direct durable Sync/Fsync proof now rechecks handle lifecycle under `File.mu` before elision, so Close still yields `EBADF`; see [`direct durable sync`](../docs/direct-durable-sync-elision-20261129.md).
-
 2026-11-29 Authority migration 新增 `PrepareHashiCorpAuthoritySeed`：先读取与 manifest 精确匹配的 source durable `MigrationFence`，再使用已验证 CPFSAIM1 为每个静态成员生成 fresh identity/configuration/raft.db/snapshot，初始化 marker 在 Node.Start 前保持 initializing，失败目录进入 quarantine；Linux 发布为 `RENAME_NOREPLACE`，seed inventory 不复用 serving inventory。该路径仍不做 weighted WAL 转换、source 成员集合/operator drain-fence 或跨机/掉电证明。见 [`docs/authority-hashicorp-fresh-seed-20261129.md`](../docs/authority-hashicorp-fresh-seed-20261129.md)。
 
 2026-11-29 私有 Meta phase recorder 的结果与边界见 [固定两组阶段诊断](../docs/multiwriter-meta-phase-diagnostic-20261129.md)；它不进入生产依赖图，下一优化点是 direct.publish_commit / files.gate_wait。
@@ -719,4 +715,3 @@ production cutover remain open.
 2026-11-29 新增 [weighted source membership capture](../docs/authority-weighted-source-membership-capture-20261129.md)：Authority fresh ViewBarrier 后采集 runtime members/ConfigHash，供 caller 在 quiesce 内接续 InstallMigrationFence；两步不构成原子 fence 或跨机/掉电证明。
 2026-11-29 [current Authority netns gate](../docs/authority-hashicorp-netns-current-20261129.md) 重新绑定 `0bc996bf`：同宿主 Linux veth 多数派/旧 leader/fresh barrier normal+raced PASS，资源清理为空，跨机/掉电/rollout 仍 OPEN。
 2026-11-29 新增 [HashiCorp seed process startup evidence](../docs/authority-hashicorp-seed-process-start-20261129.md)：三成员 fresh seed 在真实 mTLS 子进程中恢复、选主、读回并在 leader SIGKILL 后继续写入；仅同宿主 loopback 证据，跨机/掉电/生产切换仍 OPEN。
-2026-11-29 Direct durable Sync/Fsync elision invalidates on `Truncate` as well as metadata/discard/write mutations; the truncate regression is in the authenticated direct fixture.

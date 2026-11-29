@@ -1,9 +1,3 @@
-2026-11-29 Files `Truncate` now takes the context-aware per-file gate and invalidates `directDurable` before the server call, preserving post-truncate Sync/Fsync barriers without changing wire or volume format.
-
-2026-11-29 Files direct durable Sync/Fsync fast path checks `File.closed` under the lifecycle read lock before returning locally; a closed handle remains `EBADF`. The optimization only removes a duplicate post-commit control RPC and does not alter RF3, quorum, native Sync, Lease/Fencing or wire/volume format.
-
-2026-11-29 Files direct clients now retain a per-handle durable-generation proof after a successful RF3/placement/namespace commit and skip only the subsequent duplicate Sync/Fsync RPC. A context-aware per-file gate and mutation invalidation preserve cancellation and all server durability/fencing boundaries; see `../docs/direct-durable-sync-elision-20261129.md`.
-
 2026-11-29 Current HEAD `9c6474316bcf` rebinds the Authority-only Linux netns/veth gate: normal/race MajorityIsolation 1.47/1.15s and ReadAdmissionBeforeLeaseExpiry 17.05/16.89s. This remains same-host evidence only; it does not qualify cross-host, power-loss, operator fencing or WAL/native conversion.
 
 2026-11-29 The live weighted source seed process gate now joins real
@@ -786,4 +780,3 @@ or tampered membership evidence fails before first rollout state or external
 Stop/Fence; valid evidence reaches `prepared`. This remains local same-host
 operator-gate evidence and does not add WAL/native conversion or cross-host
 qualification.
-2026-11-29 Files direct durable proof is invalidated by `Truncate` under the same context-aware per-file gate as other mutations; subsequent Sync/Fsync retain their server RPCs.

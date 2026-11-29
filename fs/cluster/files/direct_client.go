@@ -129,14 +129,8 @@ func (f *File) directWriteAt(ctx context.Context, p []byte, off int64) (int, err
 	if off < 0 {
 		return 0, syscall.EINVAL
 	}
-	if err := f.lockWrite(ctx); err != nil {
-		return 0, err
-	}
-	defer f.unlockWrite()
-	if len(p) == 0 {
-		return 0, nil
-	}
-	f.directDurable.Store(false)
+	f.writeMu.Lock()
+	defer f.writeMu.Unlock()
 	total := 0
 	cs := int64(f.client.ChunkSize())
 	for len(p) > 0 {
@@ -149,7 +143,6 @@ func (f *File) directWriteAt(ctx context.Context, p []byte, off int64) (int, err
 		off += int64(n)
 		p = p[n:]
 	}
-	f.directDurable.Store(true)
 	return total, nil
 }
 func (f *File) writeWindow(ctx context.Context, body []byte, off int64) (err error) {
@@ -199,11 +192,8 @@ func (f *File) Append(ctx context.Context, p []byte) (offset int64, n int, err e
 	}
 	done := f.client.metadataCache.beginMutation()
 	defer done()
-	if err := f.lockWrite(ctx); err != nil {
-		return 0, 0, err
-	}
-	defer f.unlockWrite()
-	f.directDurable.Store(false)
+	f.writeMu.Lock()
+	defer f.writeMu.Unlock()
 	dp, err := f.beginDirect(ctx, "direct.append", 0, len(p))
 	if err != nil {
 		return 0, 0, err
@@ -249,7 +239,6 @@ func (f *File) Append(ctx context.Context, p []byte) (offset int64, n int, err e
 	if _, err := f.call(ctx, "direct.commit", request{Lease: dp.ID, References: refs}); err != nil {
 		return 0, 0, errors.Join(core.ErrAppendOutcomeUnknown, err)
 	}
-	f.directDurable.Store(true)
 	return dp.Size, int(end - dp.Size), nil
 }
 

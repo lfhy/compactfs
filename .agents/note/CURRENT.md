@@ -1,9 +1,3 @@
-2026-11-29 修复 direct durable proof 漏洞：`Truncate` 现在取得 context-aware writeGate 并清除 `directDurable`；真实 direct fixture 验证截断后 `Sync`/`Fsync` 各保留一次 RPC。本步随独立提交落地，无确认边界放宽。
-
-2026-11-29 `90f76935` 后续生命周期回归：direct durable Sync/Fsync 快路径现在在 handle lifecycle read lock 下复核 `closed`，已关闭句柄仍返回 EBADF；新增真实 direct fixture normal/race 通过。无 wire/格式/确认边界变化，20× distributed-versus-Afero 差距仍 OPEN。
-
-2026-11-29 current HEAD direct-client optimization: after a successful RF3/placement/namespace durable commit, the per-handle `directDurable` proof skips redundant `Sync/Fsync` RPCs; metadata mutation and failed/ambiguous writes invalidate it. Authenticated targeted normal/race regression passes, with context-aware cancellation preserved. No formal throughput claim.
-
 2026-11-29 current HEAD `9c6474316bcf` re-bound Authority-only netns/veth normal/race gates: MajorityIsolation 1.47/1.15s and ReadAdmissionBeforeLeaseExpiry 17.05/16.89s PASS. This is same-host disk4 evidence only; cross-host, power-loss, operator fence and WAL/native conversion remain open.
 
 2026-11-29 新增 live weighted source→HashiCorp seed process 回归：真实单 voter weighted Authority commit/image，close→planner，reopen capture membership/install durable fence，再生成三成员 seed；三 mTLS child Node.Start 校验 target identity、completed marker、三域 restore/value、post-seed append、leader replacement/failover append。normal/race 1.48/2.10s，仍仅同宿主，不闭合 WAL/native/operator fence/跨机/掉电。
