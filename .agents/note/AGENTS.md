@@ -1,3 +1,5 @@
+2026-11-30 Handoff publication batch preserves original API-missing FAIL, pre-execution cmd fixture correction, final source timing and1461→1463 nested-module supplement. No callback fallback or unconfirmed records; consumer/A-B remain separate. See [publication batch](../../docs/placement-publication-batch-20261130.md).
+
 2026-11-30 Handoff CPU diagnostic distinguishes actual6a020de3 ELF, four full-coverage profiles, small sample counts and pre/post-write activity; cumulative820180 supersedes786144 for future additive budgets. No new throughput or physical qualification. See [CPU evidence](../../docs/multiwriter-cpu-diagnostic-20261130.md).
 
 2026-11-30 Authority adds weighted-only explicit TransactBatch: one caller/prepare, independent original domain entries, term-bound durable Raft range and ordered native Apply/Sync. No automatic Files consumer, per-file command reduction or throughput qualification. New syscall evidence carries conservative786144 including trace/identity observations. See [implementation/evidence](../../docs/authority-mixed-transact-batch-20261130.md).

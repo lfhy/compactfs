@@ -417,18 +417,9 @@ func (s *Store) Publish(ctx context.Context, p Prepared, receipts []clusterdata.
 }
 
 func (s *Store) publishPrepared(ctx context.Context, p Prepared, receipts []clusterdata.Receipt, keyLocked bool) (Record, error) {
-	if p.indexEpoch != s.indexEpoch {
-		return Record{}, ErrPlacementChanged
-	}
-	if p.Expires.IsZero() || !time.Now().Before(p.Expires) {
-		return Record{}, errors.New("prepared publication lease expired")
-	}
-	physical, err := s.scopedKey(p.Key)
+	physical, err := s.validatePreparedScope(p)
 	if err != nil {
 		return Record{}, err
-	}
-	if p.Record.Descriptor.NamespaceID != s.namespaceID {
-		return Record{}, errors.New("prepared record outside placement namespace")
 	}
 	if !keyLocked {
 		unlock, err := s.keyLock(ctx, physical)
@@ -443,38 +434,63 @@ func (s *Store) publishPrepared(ctx context.Context, p Prepared, receipts []clus
 	}
 	defer unlock()
 	defer s.releaseReservation(p.UploadID)
-	if r, e := s.record(ctx, p.Key); e == nil {
+	current, err := s.record(ctx, p.Key)
+	if err != nil && !errors.Is(err, backend.ErrNotFound) {
+		return Record{}, err
+	}
+	result, mutation, err := s.planPublication(ctx, p, receipts, physical, current, err == nil)
+	if err != nil {
+		return Record{}, err
+	}
+	if mutation == nil {
+		return result, nil
+	}
+	if err := s.mutation(ctx, *mutation); err != nil {
+		return Record{}, err
+	}
+	s.releaseContentReservations(physical, p.Record.Descriptor.RawHash)
+	// The serialized mutation already identifies this publication's canonical
+	// record. Return an owned slice without reading a later database version.
+	result.Replicas = append([]Replica(nil), result.Replicas...)
+	return result, nil
+}
+
+// planPublication performs the original scalar publication checks without
+// committing, releasing reservations or publishing RAM. Its caller holds the
+// physical key stripe and allocation gate; a batch supplies a virtual current
+// record selected by preceding commands in input order.
+func (s *Store) planPublication(ctx context.Context, p Prepared, receipts []clusterdata.Receipt, physical string, current Record, exists bool) (Record, *indexMutation, error) {
+	if exists {
+		r := current
 		if p.Expected == "" {
-			return r, nil
+			return r, nil, nil
 		}
 		if fingerprint(r) != p.Expected {
-			return Record{}, ErrPlacementChanged
+			return Record{}, nil, ErrPlacementChanged
 		}
-	} else if !errors.Is(e, backend.ErrNotFound) {
-		return Record{}, e
 	} else if p.Expected != "" {
-		return Record{}, ErrPlacementChanged
+		return Record{}, nil, ErrPlacementChanged
 	}
 	s.reservationMu.Lock()
 	reservation, ok := s.reservations[p.UploadID]
 	s.reservationMu.Unlock()
 	if !ok || reservation.key != physical || reservation.volume != p.Record.DataVolumeID || reservation.epoch != p.VolumeEpoch || reservation.descriptor != p.Record.Descriptor || !time.Now().Before(reservation.expires) {
-		return Record{}, ErrPlacementChanged
+		return Record{}, nil, ErrPlacementChanged
 	}
 	v, err := s.resolveVolume(ctx, p.Record.DataVolumeID)
 	if err != nil {
-		return Record{}, err
+		return Record{}, nil, err
 	}
 	if v.Epoch != p.VolumeEpoch || !sameReplicas(v.Replicas, p.Record.Replicas) {
-		return Record{}, ErrPlacementChanged
+		return Record{}, nil, ErrPlacementChanged
 	}
 	if p.Existing || len(receipts) != Replicas || len(p.Record.Replicas) != Replicas {
-		return Record{}, errors.New("three planned durable receipts required")
+		return Record{}, nil, errors.New("three planned durable receipts required")
 	}
 	seen := map[string]bool{}
 	for _, r := range receipts {
 		if seen[r.NodeID] || r.Descriptor != p.Record.Descriptor || r.UploadID != p.UploadID || r.AttemptID != p.AttemptID || r.DurableAt.IsZero() {
-			return Record{}, errors.New("receipt outside upload plan")
+			return Record{}, nil, errors.New("receipt outside upload plan")
 		}
 		matched := false
 		for _, replica := range v.Replicas {
@@ -484,25 +500,15 @@ func (s *Store) publishPrepared(ctx context.Context, p Prepared, receipts []clus
 			}
 		}
 		if !matched {
-			return Record{}, errors.New("unplanned replica")
+			return Record{}, nil, errors.New("unplanned replica")
 		}
 		seen[r.NodeID] = true
 	}
 	if err := s.validateRecord(p.Record); err != nil {
-		return Record{}, err
+		return Record{}, nil, err
 	}
-	if err := s.mutation(ctx, indexMutation{Key: physical, Record: &p.Record, Expected: p.Expected, VolumeEpoch: p.VolumeEpoch}); err != nil {
-		return Record{}, err
-	}
-	s.releaseContentReservations(physical, p.Record.Descriptor.RawHash)
-	// The mutation above is the serialized publication of this exact prepared
-	// record. Avoid a second local bbolt View solely to reconstruct the value;
-	// return an owned replica slice so callers cannot mutate the prepared plan's
-	// storage after the commit. A later authority Apply may publish a newer
-	// record, but this result describes this publication's committed record.
-	result := p.Record
-	result.Replicas = append([]Replica(nil), p.Record.Replicas...)
-	return result, nil
+
+	return p.Record, &indexMutation{Key: physical, Record: &p.Record, Expected: p.Expected, VolumeEpoch: p.VolumeEpoch}, nil
 }
 
 // Abort releases only the in-memory capacity reservation. Uploaded entities and

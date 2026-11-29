@@ -1,3 +1,5 @@
+2026-11-30 Meta registerPlacement installs BatchCommitFunc only from the Open-validated weighted Consensus identity at construction. Do not derive capability from live Ready/Role or ErrNotReady, and do not scalar-fallback unknown ranges. No CLI/TOML change. See [publication batch](../docs/placement-publication-batch-20261130.md).
+
 2026-11-30 Auth weighted/HashiCorp shared registration adds native snapshot participant before consensus starts. Real same-host source→three-member snapshot/tail/runtime restore tests supplement existing commands; no new CLI/TOML or volume format. See [record](../docs/auth-native-authority-snapshot-20261130.md).
 
 2026-11-30 Meta Raft activation bounds only fence audit text, not configured Incarnation. Real Meta/Data SDK regression covers readiness/backend Sync/full readback and exact stopped journal generation; see [record](../docs/meta-long-incarnation-activation-20261130.md).

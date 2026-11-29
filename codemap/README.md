@@ -1,3 +1,5 @@
+2026-11-30 Placement PublishBatch now consumes explicit weighted durable range commit for already-uploaded independent publication plans. True3voter evidence shows leaderRaftTx1 for3 commands with nativeSync3 retained; default Files consumer and performance qualification remain pending. See [publication batch](../docs/placement-publication-batch-20261130.md).
+
 2026-11-30 Bounded official Meta/Data CPU diagnostic completed with36/36 integrity checks on frozen6a020de3; overlapping sampled stacks and7 Data events per stage are diagnostic leads only. No production consumer or measured throughput gain from mixed TransactBatch; cumulative820180. See [CPU evidence](../docs/multiwriter-cpu-diagnostic-20261130.md).
 
 2026-11-30 Authority adds weighted-only explicit TransactBatch: one caller/prepare, independent original domain entries, term-bound durable Raft range and ordered native Apply/Sync. No automatic Files consumer, per-file command reduction or throughput qualification. New syscall evidence carries conservative786144 including trace/identity observations. See [implementation/evidence](../docs/authority-mixed-transact-batch-20261130.md).

@@ -1,3 +1,5 @@
+2026-11-30 Map explicit placement publication batching and static weighted constructor wiring, retaining per-entry native Apply/Sync and original v1 commands. Record resource ownership/unknown prefix and absent Files consumer; do not turn Raft Tx counts into throughput. See [publication batch](../docs/placement-publication-batch-20261130.md).
+
 2026-11-30 Map the completed bounded CPU diagnostic separately from production batching: sampled Meta stacks overlap, Data1 sample count is7 per stage, and measured coverage contains setup/idle/cleanup. No new runtime path or performance qualification; cumulative820180. See [CPU evidence](../docs/multiwriter-cpu-diagnostic-20261130.md).
 
 2026-11-30 Authority adds weighted-only explicit TransactBatch: one caller/prepare, independent original domain entries, term-bound durable Raft range and ordered native Apply/Sync. No automatic Files consumer, per-file command reduction or throughput qualification. New syscall evidence carries conservative786144 including trace/identity observations. See [implementation/evidence](../docs/authority-mixed-transact-batch-20261130.md).

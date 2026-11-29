@@ -105,6 +105,7 @@ type storeState struct {
 	slots            chan struct{}
 	locks            [128]chan struct{}
 	commit           CommitFunc
+	batchCommit      BatchCommitFunc
 	identity         string
 	identityMu       sync.RWMutex
 	identityPinned   bool

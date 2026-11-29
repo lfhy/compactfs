@@ -1,3 +1,5 @@
+2026-11-30 Placement publication batch report distinguishes private planning committer tests, real single-voter prefix/lateApply/Close recovery, and same-process authenticated3voter actualRaftTx/nativeSync evidence. Seven final QA roles pass; no automatic Files consumer or4KiB/throughput/physical qualification. See [publication batch](placement-publication-batch-20261130.md).
+
 2026-11-30 Official CPU diagnostic records four real HTTP profiles, exact protobuf/SDK coverage and36/36 integrity checks on frozen6a020de3; it does not qualify current HEAD or explain the20× gap by CPU percentages. Carry cumulative820180, preserve raw/limits. See [CPU evidence](multiwriter-cpu-diagnostic-20261130.md).
 
 2026-11-30 Authority adds weighted-only explicit TransactBatch: one caller/prepare, independent original domain entries, term-bound durable Raft range and ordered native Apply/Sync. No automatic Files consumer, per-file command reduction or throughput qualification. New syscall evidence carries conservative786144 including trace/identity observations. See [implementation/evidence](authority-mixed-transact-batch-20261130.md).

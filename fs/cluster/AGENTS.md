@@ -1,3 +1,5 @@
+2026-11-30 Placement PublishBatch uses true term-bound Authority range commit with sorted unique existing key stripes and strict virtual planning; local locks own resources only. Unknown returns no confirmed Records and must not enter mapping or replay. No wire/volume change or file-throughput claim. See [publication batch](../../docs/placement-publication-batch-20261130.md).
+
 2026-11-30 Authority adds weighted-only explicit TransactBatch: one caller/prepare, independent original domain entries, term-bound durable Raft range and ordered native Apply/Sync. No automatic Files consumer, per-file command reduction or throughput qualification. New syscall evidence carries conservative786144 including trace/identity observations. See [implementation/evidence](../../docs/authority-mixed-transact-batch-20261130.md).
 
 2026-11-30 RPC exact-JSON writer candidate NOT_ADOPTED: fixed three-pair c1 median +3.6764% <5%, c8 +2.9146%, 712/712 integrity checks; original production codec retained. Carry cumulative747284 (including prior599310) into the next diagnostic budget. See [record](../../docs/rpc-frame-encoder-screen-20261130.md).

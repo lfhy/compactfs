@@ -1,0 +1,308 @@
+package placement
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sort"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/backend"
+	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
+	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
+	"github.com/zeebo/xxh3"
+)
+
+const MaxPublishBatch = clustermeta.MaxTransactBatchEntries
+
+var ErrPublishBatchUnsupported = errors.New("placement publication batch is not supported")
+
+// A private prepare result, never a consensus outcome. Exact equality and the
+// callback's completed no-op plan distinguish it from every engine error.
+var errPublicationBatchUnchanged = errors.New("publication batch is already canonical")
+
+// Publication borrows one caller-owned plan and its externally verified durable
+// receipts. All PUT workers must have joined before PublishBatch. The caller
+// must not mutate these inputs or abort their reservations during the call.
+type Publication struct {
+	Prepared Prepared
+	Receipts []clusterdata.Receipt
+}
+
+// BatchCommitFunc invokes prepare once under the shared Authority gate and
+// commits its ordered original placement commands as one bounded Raft range.
+// It returns nil only after every native Apply and Sync finishes. Errors after
+// Raft index allocation or uncertain consensus must preserve indeterminacy; no
+// scalar retry
+// or implicit replay is permitted. An error returned by prepare is propagated
+// unchanged. The committer must not retain prepare or its payload slices after
+// return, though consensus may finish applying its own copied commands later.
+type BatchCommitFunc func(context.Context, func(context.Context, uint64) ([][]byte, error)) error
+
+// SetBatchCommitter, like SetCommitter, runs before exposing any root or scope.
+// Only an engine with an explicit durable range primitive may install it.
+func (s *Store) SetBatchCommitter(commit BatchCommitFunc) { s.batchCommit = commit }
+
+// SupportsPublishBatch reports installed capability, never current readiness,
+// quorum, ownership or a durability proof. All scopes share the same callback.
+func (s *Store) SupportsPublishBatch() bool { return s.batchCommit != nil }
+
+// PublishBatch publishes at most MaxPublishBatch plans in input order. Same-key
+// candidates select the first canonical record, including a record selected by
+// an earlier command in this group. Success returns independently owned records;
+// no mapping is committed here. Mapping admission must happen after success.
+//
+// Planning failures append nothing. Consensus failures may leave a durable
+// prefix or late Apply, so an error returns no confirmed records and never
+// retries. Once allocation is acquired the call consumes only its exact input
+// reservations on every outcome; uploaded entities and their original protection
+// deadlines survive. Only complete success releases sibling content reservations.
+func (s *Store) PublishBatch(ctx context.Context, publications []Publication) ([]Record, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if len(publications) == 0 {
+		return nil, nil
+	}
+	if len(publications) > MaxPublishBatch {
+		return nil, errors.New("publication batch exceeds count limit")
+	}
+	if !s.SupportsPublishBatch() {
+		return nil, ErrPublishBatchUnsupported
+	}
+	if err := s.beginOperation(ctx); err != nil {
+		return nil, err
+	}
+	defer s.endOperation()
+	owned := make([]Publication, len(publications))
+	keys := make([]string, len(publications))
+	for i, publication := range publications {
+		if len(publication.Receipts) > Replicas || len(publication.Prepared.Record.Replicas) > Replicas {
+			return nil, errors.New("publication batch item exceeds replica limit")
+		}
+		owned[i] = publication
+		owned[i].Prepared.Record.Replicas = append([]Replica(nil), publication.Prepared.Record.Replicas...)
+		owned[i].Receipts = append([]clusterdata.Receipt(nil), publication.Receipts...)
+		key, err := s.validatePreparedScope(owned[i].Prepared)
+		if err != nil {
+			return nil, err
+		}
+		keys[i] = key
+	}
+	unlockKeys, err := s.lockPublicationKeys(ctx, keys)
+	if err != nil {
+		return nil, err
+	}
+	defer unlockKeys()
+	unlock, err := s.lockAllocation(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	defer func() {
+		for i := range owned {
+			s.releasePublicationReservation(owned[i].Prepared, keys[i])
+		}
+	}()
+	var records []Record
+	published := make(map[publicationContent]bool)
+	unchanged := false
+	prepared := 0
+	s.operationMu.beginCommit()
+	err = func() error {
+		defer s.operationMu.endCommit()
+		return s.batchCommit(ctx, func(call context.Context, _ uint64) ([][]byte, error) {
+			prepared++
+			if prepared != 1 {
+				return nil, errors.New("publication batch prepare repeated")
+			}
+			var commands [][]byte
+			var planErr error
+			records, commands, planErr = s.planPublicationBatch(call, owned, keys, clustermeta.MaxTransactBatchBytes, published)
+			if planErr != nil {
+				return nil, planErr
+			}
+			if len(commands) == 0 {
+				unchanged = true
+				return nil, errPublicationBatchUnchanged
+			}
+			return commands, nil
+		})
+	}()
+	if err != nil && !(unchanged && err == errPublicationBatchUnchanged) {
+		return nil, err
+	}
+	if prepared != 1 || len(records) != len(owned) {
+		return nil, errors.Join(clustermeta.ErrIndeterminate, errors.New("publication batch committer did not complete one plan"))
+	}
+	for content := range published {
+		s.releaseContentReservations(content.key, content.hash)
+	}
+	return records, nil
+}
+
+// Acquiring distinct keys individually is insufficient: different keys can
+// share one of the 128 stripes. Sort and acquire each numeric stripe once.
+func (s *Store) lockPublicationKeys(ctx context.Context, keys []string) (func(), error) {
+	selected := make(map[int]bool, len(keys))
+	var slots []int
+	for _, key := range keys {
+		slot := int(xxh3.HashString(key) % uint64(len(s.locks)))
+		if !selected[slot] {
+			selected[slot] = true
+			slots = append(slots, slot)
+		}
+	}
+	sort.Ints(slots)
+	locked := 0
+	unlock := func() {
+		for locked > 0 {
+			locked--
+			<-s.locks[slots[locked]]
+		}
+	}
+	for _, slot := range slots {
+		select {
+		case s.locks[slot] <- struct{}{}:
+			locked++
+		case <-ctx.Done():
+			unlock()
+			return nil, ctx.Err()
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		unlock()
+		return nil, err
+	}
+	return unlock, nil
+}
+
+func (s *Store) releasePublicationReservation(p Prepared, physical string) {
+	s.reservationMu.Lock()
+	defer s.reservationMu.Unlock()
+	if current, ok := s.reservations[p.UploadID]; ok && current.key == physical && current.volume == p.Record.DataVolumeID && current.epoch == p.VolumeEpoch && current.descriptor == p.Record.Descriptor {
+		s.releaseReservationLocked(p.UploadID)
+	}
+}
+
+func (s *Store) validatePreparedScope(p Prepared) (string, error) {
+	if p.indexEpoch != s.indexEpoch {
+		return "", ErrPlacementChanged
+	}
+	if p.Expires.IsZero() || !time.Now().Before(p.Expires) {
+		return "", errors.New("prepared publication lease expired")
+	}
+	physical, err := s.scopedKey(p.Key)
+	if err != nil {
+		return "", err
+	}
+	if p.Record.Descriptor.NamespaceID != s.namespaceID {
+		return "", errors.New("prepared record outside placement namespace")
+	}
+	return physical, nil
+}
+
+type publicationContent struct{ key, hash string }
+
+type publicationCanonical struct {
+	record Record
+	exists bool
+}
+
+func (s *Store) planPublicationBatch(ctx context.Context, input []Publication, keys []string, maxBytes int, published map[publicationContent]bool) ([]Record, [][]byte, error) {
+	if err := s.routingError(); err != nil {
+		return nil, nil, err
+	}
+	canonical := make(map[string]publicationCanonical, len(input))
+	volumes := make(map[string]DataVolume)
+	loadVolume := func(id string) (DataVolume, error) {
+		if v, ok := volumes[id]; ok {
+			return v, nil
+		}
+		v, err := s.resolveVolume(ctx, id)
+		if err == nil {
+			volumes[id] = v
+		}
+		return v, err
+	}
+	results := make([]Record, len(input))
+	var commands [][]byte
+	total := 0
+	for i, publication := range input {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		physical, err := s.validatePreparedScope(publication.Prepared)
+		if err != nil || physical != keys[i] {
+			if err == nil {
+				err = ErrPlacementChanged
+			}
+			return nil, nil, err
+		}
+		current, ok := canonical[physical]
+		if !ok {
+			r, err := s.record(ctx, publication.Prepared.Key)
+			if err != nil && !errors.Is(err, backend.ErrNotFound) {
+				return nil, nil, err
+			}
+			current = publicationCanonical{r, err == nil}
+			canonical[physical] = current
+		}
+		record, mutation, err := s.planPublication(ctx, publication.Prepared, publication.Receipts, physical, current.record, current.exists)
+		if err != nil {
+			return nil, nil, err
+		}
+		if mutation != nil {
+			// Model the scalar native transaction's decrements and capacity check
+			// before proposing any command, including replacements sharing a volume.
+			if !current.exists || !sameStoredRecord(current.record, record) {
+				if current.exists {
+					v, err := loadVolume(current.record.DataVolumeID)
+					if err != nil {
+						return nil, nil, err
+					}
+					v.Objects--
+					v.EncodedBytes -= current.record.Descriptor.EncodedSize
+					if err := validateVolume(v); err != nil {
+						return nil, nil, err
+					}
+					volumes[v.ID] = v
+				}
+				v, err := loadVolume(record.DataVolumeID)
+				if err != nil {
+					return nil, nil, err
+				}
+				if v.Epoch != mutation.VolumeEpoch || v.Objects >= s.cfg.DataVolumeObjects || record.Descriptor.EncodedSize > s.cfg.DataVolumeBytes-v.EncodedBytes {
+					return nil, nil, ErrPlacementChanged
+				}
+				v.Objects++
+				v.EncodedBytes += record.Descriptor.EncodedSize
+				if err := validateVolume(v); err != nil {
+					return nil, nil, err
+				}
+				volumes[v.ID] = v
+			}
+			mutation.Version = 1
+			s.identityMu.RLock()
+			mutation.Identity = s.identity
+			s.identityMu.RUnlock()
+			payload, err := json.Marshal(mutation)
+			if err != nil {
+				return nil, nil, err
+			}
+			if len(payload) > 64<<10 || len(payload) > maxBytes-total {
+				return nil, nil, errors.New("publication batch exceeds byte limit")
+			}
+			total += len(payload)
+			commands = append(commands, payload)
+			published[publicationContent{physical, record.Descriptor.RawHash}] = true
+			canonical[physical] = publicationCanonical{record, true}
+		}
+		record.Replicas = append([]Replica(nil), record.Replicas...)
+		results[i] = record
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	return results, commands, nil
+}

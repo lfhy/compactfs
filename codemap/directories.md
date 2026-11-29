@@ -1,3 +1,5 @@
+2026-11-30 Placement adds publish_batch.go plus planning/lifecycle/network regressions; cmd/server adds real opened-engine batch registration tests. Existing Apply/Sync and directory layering remain; public batch API is not yet consumed by default Files/exports. See [publication batch](../docs/placement-publication-batch-20261130.md).
+
 # 具体目录与代码入口
 
 [base-padded FUSE/XFS 布局筛选](../docs/metadata-fuse-layout-screen-20261116.md)及[JSON](../docs/metadata-fuse-layout-screen-20261116.json)是外部冻结 ELF 的 mutation screen 证据：CREATE 局部约 +4.4%–+5.2%，UNLINK/RENAME 混合，XFS 差距仍在；padding 和统一 inode component 均未进入生产 FUSE。它不新增 `fs/meta` API、格式或导出依赖，原始 report/audit/build provenance 留在 `/data1`。

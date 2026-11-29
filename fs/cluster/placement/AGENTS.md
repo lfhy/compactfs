@@ -1,3 +1,5 @@
+2026-11-30 Explicit PublishBatch accepts <=64 already-uploaded plans; copy limits <=3 replicas/receipts, operation→unique sorted numeric stripes→allocation→Authority gate, virtual canonical/CAS/volume accounting. Scope shares BatchCommitFunc. All-existing exact private sentinel has no proposal; errors only consume own matched reservations, complete confirmed mutations release siblings, Data/descriptor protection retained. Original scalar helper/Apply/Sync/v1 payload preserved; no implicit retry or file mapping. See [publication batch](../../../docs/placement-publication-batch-20261130.md).
+
 # placement：三副本对象索引
 
 继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
