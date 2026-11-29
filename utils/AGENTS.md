@@ -1,3 +1,5 @@
+2026-11-30 HashiCorp adds optional owned static snapshot producer bindings; unknown producer/wrong peer fail before domain restore or file publication. No envelope/marker/Sync change; see [record](../docs/hashicorp-snapshot-producer-binding-20261130.md).
+
 2026-11-30 HashiCorp snapshot-covered sparse WAL startup uses a validated snapshot cut and single-View actual-record visitor, retaining historical static-config checks. No on-disk or Sync change; see [record](../docs/hashicorp-snapshot-covered-wal-gap-20261130.md).
 
 2026-11-29 hashicorpraft startup validates local DER and signer public-key equality before identity publication; it does not verify local identity using peer RootCAs/ServerName. See [record](../docs/hashicorp-local-key-preflight-20261129.md).

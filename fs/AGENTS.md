@@ -1,3 +1,5 @@
+2026-11-30 Authority HashiCorp target runtime accepts a mapped remote snapshot producer without changing local identity or exports/storage options. Real same-host install+cold-reopen passes; see [record](../docs/hashicorp-snapshot-producer-binding-20261130.md).
+
 2026-11-30 Auth first namespace immediately requires user origin AK; legacy header repair preserves exact native marker and all other records. No export/storage option or volume-format change; see [record](../docs/auth-first-namespace-policy-20261130.md).
 
 2026-11-29 weighted Files connects AcquireAfterRelease with bounded completed-token handoff. FUSE/Afero/NBD share the existing Files direct client; backend Sync, RF3, Lease/CAS and volume/wire formats remain. Same-host matched c1/c8 screen passed; see [record](../docs/files-release-acquire-screen-20261129.md).

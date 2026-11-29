@@ -1,3 +1,5 @@
+2026-11-30 StartHashiCorpRaft supplies a complete snapshot producer map from the same fully validated target manifest, before the validating store/bootstrap preflight. Ordinary no-manifest runtimes keep legacy peer matching; local engine/bootstrap identity is unchanged. Three-process runtime install, cold reopen and append7 normal/race pass on disk4 with test domains. See [record](../../../docs/hashicorp-snapshot-producer-binding-20261130.md).
+
 2026-11-29 HashiCorp proposal error mapping retains Authority ErrClosed and ErrIndeterminate together when upstream reports both, preserving possible-token cleanup contracts. Pure closed admission remains definite; this does not assert a production Close race. See [kernel contract](../../../docs/writerlease-acquire-after-release-kernel-20261129.md).
 
 2026-11-29 HashiCorp Open rejects unusable local TLS DER/signer material before marker/database publication; tests retain valid asymmetric peer trust/ServerName semantics. No format, consensus or confirmation change. See [record](../../../docs/hashicorp-local-key-preflight-20261129.md).

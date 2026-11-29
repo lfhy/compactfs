@@ -52,6 +52,8 @@ type authorityHCProcessSpec struct {
 	// Zero keeps the original fixture timers. Longer values are test-only and
 	// let a partitioned leader be observed before its lease expires.
 	Heartbeat, Election, LeaderLease time.Duration
+	TrailingLogs                     uint64
+	HoldInbound                      bool
 
 	// The parent retains this socket across helper restarts. It is never serialized.
 	listener *net.TCPListener
@@ -257,6 +259,21 @@ func TestAuthorityHashiCorpProcessHelper(t *testing.T) {
 			return listener, nil
 		}
 	}
+	var inbound *authorityHCHeldListener
+	if spec.HoldInbound {
+		listen := transport.Listen
+		if listen == nil {
+			listen = net.Listen
+		}
+		transport.Listen = func(network, address string) (net.Listener, error) {
+			listener, err := listen(network, address)
+			if err != nil {
+				return nil, err
+			}
+			inbound = &authorityHCHeldListener{Listener: listener, resume: make(chan struct{}), closed: make(chan struct{})}
+			return inbound, nil
+		}
+	}
 	heartbeat, election, leaderLease := 150*time.Millisecond, 250*time.Millisecond, 100*time.Millisecond
 	if spec.Heartbeat != 0 {
 		heartbeat = spec.Heartbeat
@@ -266,6 +283,10 @@ func TestAuthorityHashiCorpProcessHelper(t *testing.T) {
 	}
 	if spec.LeaderLease != 0 {
 		leaderLease = spec.LeaderLease
+	}
+	trailingLogs := uint64(10240)
+	if spec.TrailingLogs != 0 {
+		trailingLogs = spec.TrailingLogs
 	}
 	a, err := Open(Config{
 		Directory: spec.Directory, ClusterID: spec.ClusterID, NodeID: spec.NodeID,
@@ -277,7 +298,7 @@ func TestAuthorityHashiCorpProcessHelper(t *testing.T) {
 			Members: spec.Members, Transport: transport, Timeout: 3 * time.Second,
 			Heartbeat: heartbeat, Election: election,
 			Commit: 10 * time.Millisecond, LeaderLease: leaderLease,
-			SnapshotThreshold: 1 << 20, SnapshotInterval: time.Hour, TrailingLogs: 10240,
+			SnapshotThreshold: 1 << 20, SnapshotInterval: time.Hour, TrailingLogs: trailingLogs,
 			RetainSnapshots: 3, MaxSnapshotBytes: 8 << 20,
 			Logger: hclog.New(&hclog.LoggerOptions{Name: "authority-hashicorp-test", Level: hclog.Error, Output: os.Stderr}),
 		},
@@ -318,7 +339,14 @@ func TestAuthorityHashiCorpProcessHelper(t *testing.T) {
 		if err := json.Unmarshal(scanner.Bytes(), &request); err != nil {
 			t.Fatal(err)
 		}
-		response := authorityHCHandle(a, domains, request)
+		var response authorityHCResponse
+		if request.Op == "resume-inbound" && inbound != nil {
+			inbound.resumeOnce.Do(func() { close(inbound.resume) })
+			request.Op = "status"
+			response = authorityHCHandle(a, domains, request)
+		} else {
+			response = authorityHCHandle(a, domains, request)
+		}
 		if err := encoder.Encode(response); err != nil {
 			t.Fatal(err)
 		}

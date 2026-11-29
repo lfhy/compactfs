@@ -1,3 +1,5 @@
+2026-11-30 Record producer static mapping provenance, old failures and complete local process recovery; no physical or throughput claim.
+
 2026-11-30 Record first-usable verified snapshot selection, actual-record VisitLogs and uncovered/corrupt WAL refusal; no performance/cross-host qualification.
 
 2026-11-30 Record valid long-generation Meta activation failure/fix and actual same-process service scope; no throughput or cross-host claim.

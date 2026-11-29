@@ -1,3 +1,5 @@
+2026-11-30 [HashiCorp producer-bound snapshots](../docs/hashicorp-snapshot-producer-binding-20261130.md): complete validated target-member mapping permits cross-member peer provenance while preserving every group/config identity check; same-host three-process install/cold reopen/append normal/race pass.
+
 2026-11-30 [HashiCorp sparse-WAL restart](../docs/hashicorp-snapshot-covered-wal-gap-20261130.md): verified snapshots authorize only covered holes; bounded actual-record traversal retains every historical configuration check. Store.VisitLogs returns owned records from one read Tx; wire/disk/Sync unchanged.
 
 2026-11-30 [Meta long-generation activation](../docs/meta-long-incarnation-activation-20261130.md): fence audit reason contains bounded term/Activation; complete opaque Incarnation remains in Authority identity/journal. Real local SDK readiness/backend Sync/full readback and old-code failure covered.

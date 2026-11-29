@@ -164,7 +164,8 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 	if err := a.db.View(checkRestoreComplete); err != nil {
 		return err
 	}
-	if err := a.validateHashiCorpTargetManifestIfPresent(); err != nil {
+	snapshotPeers, err := a.hashicorpSnapshotPeersIfPresent()
+	if err != nil {
 		return err
 	}
 	if err := a.validateHashiCorpDurableState(); err != nil {
@@ -212,7 +213,9 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 		}
 		return err
 	}
-	node, err := hashicorpraft.Open(a.cfg.Hashicorp.options(a.cfg, stateDir))
+	options := a.cfg.Hashicorp.options(a.cfg, stateDir)
+	options.SnapshotPeerNodeIDs = snapshotPeers
+	node, err := hashicorpraft.Open(options)
 	if err != nil {
 		cancel()
 		return fmt.Errorf("open HashiCorp Raft: %w", err)
@@ -311,30 +314,43 @@ func (a *Authority) validateHashiCorpDurableState() error {
 // its presence can never weaken the migration gate or authorize fresh
 // multi-member bootstrap without durable Raft state.
 func (a *Authority) validateHashiCorpTargetManifestIfPresent() error {
+	_, err := a.hashicorpSnapshotPeersIfPresent()
+	return err
+}
+
+// hashicorpSnapshotPeersIfPresent derives producer provenance only from the
+// same fully validated manifest used by runtime startup. The v2 snapshot still
+// carries the producer's original NodeID/PeerNodeID; local engine identity and
+// bootstrap markers remain unchanged. No manifest keeps the legacy rule.
+func (a *Authority) hashicorpSnapshotPeersIfPresent() (map[string]string, error) {
 	path := HashiCorpTargetManifestPath(a.cfg.Directory)
 	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
-		return nil
+		return nil, nil
 	} else if err != nil {
-		return fmt.Errorf("inspect HashiCorp target manifest: %w", err)
+		return nil, fmt.Errorf("inspect HashiCorp target manifest: %w", err)
 	}
 	target, err := LoadHashiCorpTargetManifest(path)
 	if err != nil {
-		return fmt.Errorf("HashiCorp target manifest rejected: %w", err)
+		return nil, fmt.Errorf("HashiCorp target manifest rejected: %w", err)
 	}
 	if err := validateHashiCorpTargetManifestForRuntime(target, a.cfg); err != nil {
-		return fmt.Errorf("HashiCorp target manifest rejected by runtime preflight: %w", err)
+		return nil, fmt.Errorf("HashiCorp target manifest rejected by runtime preflight: %w", err)
 	}
 	authority, exists, err := readAuthorityMigration(a.cfg.Directory)
 	if err != nil {
-		return fmt.Errorf("read Authority migration for target manifest: %w", err)
+		return nil, fmt.Errorf("read Authority migration for target manifest: %w", err)
 	}
 	if !exists {
-		return fmt.Errorf("HashiCorp target manifest rejected: Authority migration manifest is missing")
+		return nil, fmt.Errorf("HashiCorp target manifest rejected: Authority migration manifest is missing")
 	}
 	if err := ValidateHashiCorpTargetManifestForAuthority(target, authority); err != nil {
-		return fmt.Errorf("HashiCorp target manifest rejected: %w", err)
+		return nil, fmt.Errorf("HashiCorp target manifest rejected: %w", err)
 	}
-	return nil
+	peers := make(map[string]string, len(target.Members))
+	for _, member := range target.Members {
+		peers[member.NodeID] = member.PeerNodeID
+	}
+	return peers, nil
 }
 
 // validateHashiCorpMigrationBootstrap authorizes the one safe exception to

@@ -1,3 +1,5 @@
+2026-11-30 HashiCorp target snapshots bind producer NodeID/PeerNodeID through the fully validated static manifest. Group identities and local markers stay exact; actual three-process install/cold-reopen passes. See [record](docs/hashicorp-snapshot-producer-binding-20261130.md).
+
 2026-11-30 HashiCorp startup accepts WAL holes only beneath the first fully validated usable snapshot cut. Actual-record VisitLogs still validates historical configuration and rejects uncovered/corrupt records; see [fix/evidence](docs/hashicorp-snapshot-covered-wal-gap-20261130.md).
 
 2026-11-30 Meta activation audit reason uses bounded term/Activation while preserving the full opaque Incarnation in Authority identity/journal. Long valid generations must reach Files readiness; see [regression and evidence](docs/meta-long-incarnation-activation-20261130.md).

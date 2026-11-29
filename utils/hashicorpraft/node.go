@@ -83,6 +83,15 @@ type Options struct {
 	Advertise   string
 	Members     []Member
 
+	// SnapshotPeerNodeIDs optionally binds each snapshot producer's NodeID to
+	// its exact PeerNodeID from a trusted static-group manifest. The map must
+	// cover Members exactly, including this node's local PeerNodeID. Open owns
+	// a defensive copy. A nil map preserves the legacy shared PeerNodeID rule;
+	// a non-nil empty or incomplete map is rejected. This is provenance
+	// validation, not transport authentication; SecureTransport remains required
+	// by production callers.
+	SnapshotPeerNodeIDs map[string]string
+
 	Timeout           time.Duration
 	HeartbeatTimeout  time.Duration
 	ElectionTimeout   time.Duration
@@ -152,6 +161,13 @@ type Node struct {
 func Open(opts Options) (*Node, error) {
 	opts = withDefaults(opts)
 	opts.Members = append([]Member(nil), opts.Members...)
+	if opts.SnapshotPeerNodeIDs != nil {
+		peers := make(map[string]string, len(opts.SnapshotPeerNodeIDs))
+		for node, peer := range opts.SnapshotPeerNodeIDs {
+			peers[node] = peer
+		}
+		opts.SnapshotPeerNodeIDs = peers
+	}
 	if err := ValidateOptions(opts); err != nil {
 		return nil, err
 	}
@@ -239,6 +255,17 @@ func ValidateOptions(raw Options) error {
 	}
 	if err := validateMembers(opts.Members); err != nil {
 		return err
+	}
+	if opts.SnapshotPeerNodeIDs != nil {
+		if len(opts.SnapshotPeerNodeIDs) != len(opts.Members) {
+			return fmt.Errorf("%w: snapshot producer map must cover the complete static membership", ErrIdentity)
+		}
+		for _, member := range opts.Members {
+			peer, ok := opts.SnapshotPeerNodeIDs[member.ID]
+			if !ok || peer == "" || peer == member.ID || member.ID == opts.NodeID && peer != opts.PeerNodeID {
+				return fmt.Errorf("%w: invalid snapshot producer binding for %q", ErrIdentity, member.ID)
+			}
+		}
 	}
 	if opts.SecureTransport != nil {
 		if err := opts.SecureTransport.validate(opts.NodeID, opts.Members); err != nil {
@@ -347,6 +374,7 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 	config := n.raftConfig(identity, logger)
 	configuration := raftConfiguration(n.opts.Members)
 	fsm := newCallbackFSM(identity, hooks, n.lifecycle, n.opts.MaxSnapshotBytes)
+	fsm.snapshotPeerNodeIDs = n.opts.SnapshotPeerNodeIDs
 	snapshotStore := newCallbackSnapshotStore(snapshotFile, fsm)
 	decision, err := prepareBootstrap(n.opts.Dir, identity, store, snapshotStore, configuration)
 	if err != nil {

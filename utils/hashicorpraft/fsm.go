@@ -45,9 +45,11 @@ var (
 
 // SnapshotMeta is explicit metadata carried inside every adapter snapshot.
 // NodeID identifies the producer and may differ from the receiver when a
-// follower installs a snapshot. Every other identity and configuration field
-// must match the destination engine exactly. The payload itself is opaque to
-// this package and belongs to the injected Authority Capture/Restore callbacks.
+// follower installs a snapshot. PeerNodeID belongs to that producer: an
+// explicitly configured producer map binds the pair, otherwise the legacy
+// shared PeerNodeID must match the receiver. All group/configuration fields
+// must match exactly. These provenance fields are not a signature; transport
+// authentication belongs to SecureTransport. The payload itself is opaque.
 type SnapshotMeta struct {
 	Engine              string
 	FormatVersion       uint32
@@ -84,10 +86,11 @@ type snapshotEnvelope struct {
 }
 
 type callbackFSM struct {
-	identity         Identity
-	hooks            Hooks
-	ctx              context.Context
-	maxSnapshotBytes int64
+	identity            Identity
+	hooks               Hooks
+	ctx                 context.Context
+	maxSnapshotBytes    int64
+	snapshotPeerNodeIDs map[string]string
 
 	mu          sync.Mutex
 	restoredMax uint64
@@ -199,7 +202,18 @@ func (f *callbackFSM) validateSnapshot(meta SnapshotMeta) error {
 		return fmt.Errorf("%w: engine=%q format=%d", ErrSnapshotIdentity,
 			meta.Engine, meta.FormatVersion)
 	}
-	if meta.ClusterID != f.identity.ClusterID || meta.PeerNodeID != f.identity.PeerNodeID ||
+	expectedPeer := f.identity.PeerNodeID
+	if f.snapshotPeerNodeIDs != nil {
+		var known bool
+		expectedPeer, known = f.snapshotPeerNodeIDs[meta.NodeID]
+		if !known || expectedPeer == "" {
+			return fmt.Errorf("%w: snapshot producer %q is not a bound static member", ErrSnapshotIdentity, meta.NodeID)
+		}
+	}
+	if meta.PeerNodeID != expectedPeer {
+		return fmt.Errorf("%w: snapshot producer %q peer %q differs from bound peer %q", ErrSnapshotIdentity, meta.NodeID, meta.PeerNodeID, expectedPeer)
+	}
+	if meta.ClusterID != f.identity.ClusterID ||
 		meta.Incarnation != f.identity.Incarnation || meta.Epoch != f.identity.Epoch ||
 		meta.GroupID != f.identity.GroupID || meta.Generation != f.identity.Generation ||
 		!sameDigest(meta.ConfigurationSHA256, f.identity.ConfigurationSHA256) {

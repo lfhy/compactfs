@@ -1,3 +1,5 @@
+2026-11-30 Producer snapshot binding uses real3process static mTLS HashiCorp group with test-domain callbacks, owned disk4 files/TMPDIR and dynamic retained listeners; default runtime install/cold-reopen/append7 normal/race pass. This is same-host loopback, not real Auth native/cross-host/physical-power-loss or throughput. See [record](hashicorp-snapshot-producer-binding-20261130.md).
+
 2026-11-30 Long-Incarnation regression uses real MetaServer.Run, one weighted voter, three Data services and dynamic Gateway/RPC in one Go test process; disk4 data/TMPDIR only, normal CGO0/race CGO1/GOWORKoff. This is not separate-process/cross-host or throughput evidence. See [record](meta-long-incarnation-activation-20261130.md).
 
 2026-11-29 release/acquire screen used only disk4 isolation: three equal weighted Meta + RF3 Data + independent Auth/Gateway on one host/loopback, raw4KiB/1MiB chunk/backend Sync, GOMAXPROCS2/GOGC200/CGO0/GOWORKoff, shared SDK, no cache drop or user-service changes. Source/actual ELF and full six-case results are bound in [report](files-release-acquire-screen-20261129.md); same-host evidence only.

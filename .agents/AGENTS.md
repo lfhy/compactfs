@@ -1,3 +1,5 @@
+2026-11-30 Handoff producer-map repair with full runtime/cold-reopen evidence after d04a8222, retaining all partial/failed attempts and original source bindings; native Auth and performance remain separate steps.
+
 2026-11-30 Handoff snapshot-covered WAL-gap startup fix with original old failure and independent same-host scope; producer-map/native full integration remains subsequent work.
 
 2026-11-30 Handoff bounded Meta activation audit reason separately from Auth native snapshot/performance; keep old failure and exact long journal identity evidence.

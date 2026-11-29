@@ -1,3 +1,5 @@
+2026-11-30 Record manifest-bound producer snapshots separately from sparse-WAL/native fixes. Runtime+cold-reopen uses real mTLS processes with test domains; no cross-host/physical/throughput qualification. See [record](hashicorp-snapshot-producer-binding-20261130.md).
+
 2026-11-30 Keep snapshot-covered WAL-gap restart fix separate from producer identity/native integration. Tests model valid holes in owned stopped stores and then use real Node.Start; do not claim network installation or throughput from this fixture. See [record](hashicorp-snapshot-covered-wal-gap-20261130.md).
 
 2026-11-30 Preserve old long-Incarnation activation failure and bounded-reason fix; local real services in one test process are not independent-node or performance qualification. See [record](meta-long-incarnation-activation-20261130.md).
