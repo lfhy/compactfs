@@ -811,6 +811,15 @@ func (r *Node) Status() Status {
 	return s
 }
 
+// Members returns the immutable fixed membership that was validated when the
+// node opened. The returned slice and its elements are owned by the caller;
+// reading it never opens a transaction or changes consensus state.
+func (r *Node) Members() []Member {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]Member(nil), r.cfg.Members...)
+}
+
 // Start replays all committed commands before admitting RPC and elections.
 // Apply callbacks must use native transactional markers to tolerate this replay.
 func (r *Node) Start(ctx context.Context) error {

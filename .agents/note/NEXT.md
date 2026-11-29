@@ -832,3 +832,4 @@ do not copy weighted WAL or claim HashiCorp production conversion.
 2026-11-28 direct snapshot proof has only one direction-check pair; if performance qualification is required, repeat an exact multi-round disk4 A/B after the tree is otherwise quiet. Keep the formal old/current report bound to `6a04b6c` separate.
 2026-11-29 source membership evidence sidecar 已有只读 inspector 与 canonical validator；后续仍需把 evidence 在真实 InstallMigrationFence 采集/绑定、逐成员 Authority/native bundle、operator drain/fence 和启动后 readback 接入，不能把 sidecar/hash 当 fresh quorum 或 WAL 转换证明。
 2026-11-29 seed 三成员同宿主启动/readback/failover 已有真实回归；下一步仍需 source membership runtime 原子采集、operator drain/fence、逐成员 Authority/native bundle 与跨物理机网络隔离，不得把该测试当跨机或掉电资格。
+2026-11-29 source membership capture 已能在 fresh ViewBarrier 后取得 runtime 成员/hash；仍需把 capture+fence 在完整 operator quiesce/rollout 中可靠编排，并闭合逐成员 bundle、跨机和掉电证据。

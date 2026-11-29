@@ -434,3 +434,4 @@ transfer, power-loss recovery, or production engine switch.
 2026-11-28 direct snapshot proof: local normal/race PASS; E2E throughput effect OPEN pending a fresh exact A/B. Durability, RF3, lease/CAS, quorum and Sync confirmation boundaries remain qualified as before.
 
 2026-11-28 direct snapshot proof A/B: directional PASS (one pure-Go 1k pair, zero failures); formal performance qualification OPEN.
+2026-11-29 新增 `Authority.CaptureWeightedSourceMembershipEvidence`：在 weighted fresh ViewBarrier 后采集固定成员与 durable ConfigHash，绑定 manifest/fence id，供 sidecar 离线校验；capture 与 InstallMigrationFence 非原子，未关闭 operator drain、WAL/native conversion、跨机或掉电项。详见 [capture](authority-weighted-source-membership-capture-20261129.md)。

@@ -1,4 +1,5 @@
 2026-11-29 新增独立 `WeightedSourceMembershipEvidence` sidecar/API，不改 MigrationFence v1/Authority manifest：canonical Load/Validate/Publish no-replace 绑定 migration/source digest/fence id、排序唯一与 weighted quorum 规则；AtSource 复读 durable fence 和 weighted hard-state ConfigHash。它是离线配置身份证据，不替代 fence fresh quorum、operator drain、跨机或掉电证明。
+2026-11-29 `Authority.CaptureWeightedSourceMembershipEvidence` 在 `weightedView` 的 fresh quorum/native barrier 后读取 immutable runtime members 与 ConfigHash，绑定 manifest/source cut/fence id；它不安装 fence，caller 必须在同一 quiesce 内随后调用 `InstallMigrationFence`，两步不构成原子切换。
 
 2026-11-29 `PrepareHashiCorpAuthoritySeed` 先读取并校验 source 目录中与 Authority manifest 精确匹配的 durable `MigrationFence`（destination 仍为 source engine），再为已验证 CPFSAIM1 artifact 生成多成员 HashiCorp fresh identity/configuration/raft.db/snapshot；初始化 marker 在真实 Node.Start 前保持 initializing。Linux staging→destination 使用 `renameat2(RENAME_NOREPLACE)`，失败移动 quarantine，seed inventory 与 serving inventory 分离；不支持原子目录 no-replace 的平台 fail closed。它不转换 weighted WAL、不证明 source 成员集合、跨机或掉电；见 `docs/authority-hashicorp-fresh-seed-20261129.md`。
 
