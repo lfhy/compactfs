@@ -1,3 +1,4 @@
+2026-11-29 新增 [MigrationRollout weighted source regression](migration-rollout-weighted-source-regression-20261129.md)：真实 weighted Authority 经 planner/reopen/membership/fence 与目标执行器组成 bundle，缺失/篡改 sidecar 在首次 Step 前不写状态、不调用外部 Stop/Fence；仅同宿主 gate 证据。
 2026-11-29 新增 [HashiCorp seed CLI e2e](authority-hashicorp-seed-cli-e2e-20261129.md)：真实 weighted Authority 经 planner、membership、durable fence、CPFSAIM1 与 target manifest 后执行 CLI，正向 inventory 可读，缺失 sidecar 在 destination 前拒绝；证据限同宿主，不覆盖 WAL/native conversion、operator drain/fence、跨机或掉电。
 
 2026-11-29 新增 [Authority migration planner ownership](authority-migration-planner-source-engine-20261129.md)：planner 先校验 source engine identity，允许真实 weighted `raft/` 生成 weighted→HashiCorp manifest，同时保持 paired/HashiCorp foreign state、WAL/native conversion、operator fence、跨机和掉电边界。
@@ -1249,3 +1250,4 @@ engine switching.
 2026-11-29 `authority-hashicorp-netns-current-20261129.md` 绑定 HEAD `0bc996bf` 的 Authority Linux netns/veth normal+raced 多数派、无多数派拒写、旧 leader 隔离/替代选主与 fresh read/fence gate；仅同宿主网络证据，不扩展跨机、掉电或生产切换。
 2026-11-29 `authority-hashicorp-seed-process-start-20261129.md` records the Linux loopback three-member fresh-seed process startup/readback/failover regression; it remains same-host evidence and does not close cross-host, power-loss, operator-fence, WAL-conversion or production-engine-switch gaps.
 2026-11-29 fresh seed now requires a weighted source membership sidecar and revalidates its fence/source digest/ConfigHash before staging any target bytes; the sidecar is configuration identity only and may reside under the stopped source tree, while operator fencing, WAL conversion, cross-host and power-loss gaps remain open.
+2026-11-29 新增 [MigrationRollout weighted source regression](migration-rollout-weighted-source-regression-20261129.md)：真实 weighted Authority planner/reopen/capture/fence 与 Authority/native bundle 夹具验证缺失/篡改 membership 在首次 Step 前不写 state、不执行外部 Stop/Fence，有效 sidecar 进入 prepared；证据仍限同宿主本机 gate。

@@ -1,3 +1,5 @@
+2026-11-29 地图记录真实 weighted rollout bundle 的 Step gate 正负向回归；只验证本机 evidence ordering，不增加 production API、卷格式或跨机资格。
+
 2026-11-29 地图记录 seed CLI 的真实 weighted source 正负向组合回归及证据边界；测试不增加运行时接口、卷格式或跨机资格。
 
 2026-11-29 architecture/flows 记录 migration planner 的 source-owned weighted `raft/` 读取顺序与严格 runtime ownership gate；仅解除真实 manifest 规划阻塞，不增加 serving、格式或性能承诺。

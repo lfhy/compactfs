@@ -1,3 +1,4 @@
+2026-11-29 MigrationRollout 真实 weighted source bundle 正负向回归通过：planner 在 close 后读取 source，reopen capture membership，安装 durable fence，执行 Authority/native destinations；missing/tampered sidecar 首次 Step 前无 state 且 helper log 为空，valid 进入 prepared。normal 1.302s，race 2.559s。
 2026-11-29 真实 seed CLI positive/negative 回归已通过：weighted source 关闭后由公开 planner 生成 manifest，重开捕获 membership、安装 durable fence、发布 CPFSAIM1/target；valid inventory 可读，缺 sidecar 不创建 destination。normal 0.43s，race 1.58s；仅同宿主组合证据。
 
 2026-11-29 已修复真实 weighted→HashiCorp manifest planner 阻塞：先读取 source engine identity，再允许 source-owned `raft/`；paired source/HashiCorp foreign state 仍拒绝。authority focused planner tests 已通过；本步只改变离线 manifest 规划，未改变 runtime ownership、serving、WAL/native conversion 或物理资格。
@@ -1139,3 +1140,8 @@ migration. See `docs/authority-migration-image-cut-validation-20261128.md`.
 2026-11-29 `Authority.CaptureWeightedSourceMembershipEvidence` 已接入 weighted fresh ViewBarrier/runtime members+ConfigHash capture，并以真实 single-voter Authority regression 验证 cut/hash binding；它与 InstallMigrationFence 仍是 caller quiesce 下的两步，未宣称原子 fence/全体在线/跨机/掉电。
 2026-11-29 `PrepareHashiCorpAuthoritySeed` 已把 weighted membership sidecar 设为 target staging 前的必需 gate，复读 source fence 与 durable ConfigHash；缺失/漂移不写目标，sidecar 仍不等价于 live operator fencing 或 WAL conversion。
 2026-11-29 HEAD `0bc996bf` Authority netns/veth 多数派门禁重新实测：MajorityIsolation normal/race 1.49/2.38s，ReadAdmissionBeforeLeaseExpiry 15.61/13.71s；每项独立运行、disk4 TMPDIR、资源清理为空。仅同宿主网络证据。
+2026-11-29 MigrationRollout weighted source positive/negative regression now
+uses a real weighted Authority planner/reopen/capture/durable-fence bundle.
+Missing or tampered membership sidecar fails on first Step with no rollout
+state and no Stop/Fence helper; valid sidecar reaches prepared. Normal/race
+passed on disk4; evidence remains same-host local operator-gate only.

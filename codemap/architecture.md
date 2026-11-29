@@ -1,3 +1,4 @@
+2026-11-29 `MigrationRollout` 真实 weighted source regression 用公开 planner、重开 runtime、membership sidecar、durable fence、Authority/native executor 组成离线 bundle；missing/tampered sidecar 在首次 Step 前 fail closed，valid sidecar 进入 prepared。生产 gate/确认边界未改。见 [rollout regression](../docs/migration-rollout-weighted-source-regression-20261129.md)。
 2026-11-29 seed CLI e2e 走公开 weighted source planner、重开 runtime、membership sidecar、durable fence、CPFSAIM1 artifact 和 target manifest；正向 fresh member/inventory 成功，缺 sidecar 在 destination 前拒绝。仅验证本机组合边界，不改变 runtime API、卷格式或跨机资格。见 [seed CLI e2e](../docs/authority-hashicorp-seed-cli-e2e-20261129.md)。
 
 2026-11-29 `PlanAuthorityMigrationTo` 在读取 source identity 后执行迁移专用 ownership 检查，允许真实 weighted source 的 `raft/` 参与 weighted→HashiCorp manifest 规划，同时继续拒绝 paired source 或 HashiCorp state；Authority 正常 open/start 的严格 ownership gate、WAL/native conversion 与 serving 边界不变。见 [planner ownership](../docs/authority-migration-planner-source-engine-20261129.md)。
@@ -752,3 +753,10 @@ confirmation, physical-device traffic or complete worker lifetime. See
 2026-11-29 source membership capture 复用 Authority `weightedView` 的 fresh quorum/native prefix barrier，再从 immutable weighted runtime 取得成员/hash；sidecar 与后续 `InstallMigrationFence` 仍由 caller quiesce 顺序编排，不能画成原子迁移或在线成员全体证明。
 2026-11-29 Authority netns gate 在 `0bc996bf` 重新验证了真实 Linux veth 的多数派丢失、替代选主、追赶与 lease-expiry 前 fresh read/fence；它是同宿主传输/准入证据，不改变共识格式，也不覆盖跨机/掉电。
 2026-11-29 fresh seed 在 target staging 前消费并离线复核 weighted membership sidecar、source fence 和 durable ConfigHash；source sidecar 可在 stopped source tree 中保存，仍只是配置身份 gate。
+2026-11-29 `MigrationRollout` weighted-source regression now exercises the
+public planner, reopened weighted runtime membership capture, durable source
+fence, and Authority/native destination executors in one real bundle. Missing
+or tampered membership evidence fails before first rollout state or external
+Stop/Fence; valid evidence reaches `prepared`. This remains local same-host
+operator-gate evidence and does not add WAL/native conversion or cross-host
+qualification.

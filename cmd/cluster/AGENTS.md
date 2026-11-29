@@ -19,6 +19,8 @@
 
 # cmd/cluster：共享集群进程组装
 
+2026-11-29 `TestMigrationRolloutWeightedSourceMembershipGatesFirstStep` 用真实单节点 weighted Authority、公开 migration planner、重开后 membership capture、durable source fence 及 Authority/native target executor 组成完整 rollout bundle；缺失或篡改 sidecar 在首次 Step 前不写 rollout state、不调用 Stop/Fence helper，有效 sidecar 进入 `prepared`。normal/race 均通过；证据限同宿主本机 gate，不等同 WAL/native conversion、operator drain/fence、跨机或掉电。见 [`migration-rollout-weighted-source-regression`](../../docs/migration-rollout-weighted-source-regression-20261129.md)。
+
 2026-11-28 `MigrationRollout` 的 `fencing` 恢复现在在重复外部 Fence 前重验 durable bundle 与 HashiCorp source 全成员状态；源 `raft.db` 漂移时保持 fencing、拒绝并且不调用 Fence helper。该项只收敛本机 crash window，不是 operator fencing、WAL/native、跨机或掉电证据。见 [`docs/migration-rollout-fence-resume-preflight-20261128.md`](../../docs/migration-rollout-fence-resume-preflight-20261128.md)。
 
 2026-11-28 HashiCorp rollback validates any existing destination/quarantine

@@ -1,3 +1,5 @@
+2026-11-29 交接记录真实 weighted rollout bundle 的 missing/tampered/valid sidecar Step 回归；外部 Stop/Fence 未在 gate 前执行，证据限同宿主。
+
 2026-11-29 交接记录 seed CLI 公开路径的真实 planner/reopen/membership/fence/artifact 正向与缺 sidecar 负向回归；normal/race 仅同宿主证据。
 
 2026-11-29 本步交接记录 weighted source `raft/` planner 误拒绝的修复与验证边界；只解除 manifest 规划阻塞，不覆盖 WAL/native conversion、operator fence、跨机或掉电证据。

@@ -1,6 +1,7 @@
 package clusterruntime
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 
 	clusterauthority "github.com/lfhy/compactfs/fs/cluster/authority"
 	"github.com/lfhy/compactfs/utils/hashicorpraft"
+	"github.com/lfhy/compactfs/utils/raft"
 )
 
 func migrationRolloutHelperCommand() []string {
@@ -360,6 +362,235 @@ func TestMigrationRolloutAllowsPairedSourceWithoutWeightedMembership(t *testing.
 	if err := r.validateHashiCorpSourceMembership(manifest); err != nil {
 		t.Fatalf("paired source unexpectedly required weighted membership: %v", err)
 	}
+}
+
+// newWeightedMigrationRolloutFixture builds the complete offline bundle from
+// a real single-node weighted Authority. The source Raft WAL, migration fence,
+// membership sidecar, Authority destination and native destination are all
+// produced through their public APIs; the fixture does not fabricate a source
+// cut or bypass the durable membership checks.
+func newWeightedMigrationRolloutFixture(t *testing.T) (MigrationRolloutConfig, string) {
+	t.Helper()
+	root := t.TempDir()
+	authoritySource := filepath.Join(root, "authority-source")
+	a, err := clusterauthority.Open(clusterauthority.Config{
+		Directory: authoritySource, ClusterID: "weighted-rollout-cluster", NodeID: "meta-a", PeerNodeID: "raft:weighted-rollout",
+		Incarnation: "weighted-rollout-incarnation", Epoch: 1, Role: clusterauthority.Leader,
+		Engine: clusterauthority.EngineWeightedRaft, EngineVersion: clusterauthority.EngineVersionV1, Weighted: true,
+		ReplicationTimeout: time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Register("namespace", func(context.Context, uint64, []byte) error { return nil }); err != nil {
+		a.Close()
+		t.Fatal(err)
+	}
+	if err := a.RegisterWatermark("namespace", func(context.Context) (uint64, error) { return 0, nil }); err != nil {
+		a.Close()
+		t.Fatal(err)
+	}
+	raftConfig := raft.Config{
+		Directory: filepath.Join(authoritySource, "raft"), ClusterID: "weighted-rollout-cluster", NodeID: "meta-a",
+		Members:         []raft.Member{{ID: "meta-a", Weight: 1, Priority: 100}},
+		ElectionTimeout: 100 * time.Millisecond, HeartbeatInterval: 20 * time.Millisecond, RPCTimeout: 100 * time.Millisecond,
+	}
+	if err := raft.Initialize(raftConfig); err != nil {
+		a.Close()
+		t.Fatal(err)
+	}
+	if err := a.StartWeightedRaft(context.Background(), raftConfig, func(context.Context, clusterauthority.Status) error { return nil }); err != nil {
+		a.Close()
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !a.Status().Active && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !a.Status().Active {
+		a.Close()
+		t.Fatalf("weighted source did not become active: %+v", a.Status())
+	}
+	// The planner intentionally opens the Authority bbolt file read-only and
+	// therefore must run after the live writer has closed. Reopen the weighted
+	// runtime afterwards to capture the same cut and install the durable fence
+	// through the real quorum/fencing API.
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	authorityManifest, err := clusterauthority.PlanAuthorityMigrationTo(authoritySource, clusterauthority.EngineHashiCorpRaft, time.Date(2026, 11, 29, 14, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("plan weighted migration: %v", err)
+	}
+	a, err = clusterauthority.Open(clusterauthority.Config{
+		Directory: authoritySource, ClusterID: "weighted-rollout-cluster", NodeID: "meta-a", PeerNodeID: "raft:weighted-rollout",
+		Incarnation: "weighted-rollout-incarnation", Epoch: 1, Role: clusterauthority.Leader,
+		Engine: clusterauthority.EngineWeightedRaft, EngineVersion: clusterauthority.EngineVersionV1, Weighted: true,
+		ReplicationTimeout: time.Second,
+	})
+	if err != nil {
+		t.Fatalf("reopen weighted source: %v", err)
+	}
+	if err := a.Register("namespace", func(context.Context, uint64, []byte) error { return nil }); err != nil {
+		a.Close()
+		t.Fatal(err)
+	}
+	if err := a.RegisterWatermark("namespace", func(context.Context) (uint64, error) { return 0, nil }); err != nil {
+		a.Close()
+		t.Fatal(err)
+	}
+	if err := a.StartWeightedRaft(context.Background(), raftConfig, func(context.Context, clusterauthority.Status) error { return nil }); err != nil {
+		a.Close()
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(5 * time.Second)
+	for !a.Status().Active && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !a.Status().Active {
+		a.Close()
+		t.Fatalf("reopened weighted source did not become active: %+v", a.Status())
+	}
+	fenceID := strings.Repeat("a", 32)
+	evidence, err := a.CaptureWeightedSourceMembershipEvidence(context.Background(), authorityManifest, fenceID, time.Date(2026, 11, 29, 14, 0, 1, 0, time.UTC))
+	if err != nil {
+		a.Close()
+		t.Fatalf("capture weighted membership: %v", err)
+	}
+	sourceMembershipPath := filepath.Join(root, "weighted-source-membership.json")
+	if err := clusterauthority.PublishWeightedSourceMembershipEvidence(sourceMembershipPath, authorityManifest, evidence); err != nil {
+		a.Close()
+		t.Fatalf("publish weighted membership: %v", err)
+	}
+	fence := clusterauthority.MigrationFence{
+		Format: "compactfs-authority-migration-fence", FormatVersion: 1,
+		MigrationID: fenceID, AuthorityMigrationID: authorityManifest.MigrationID, NativeMigrationID: strings.Repeat("b", 32),
+		Destination: clusterauthority.MigrationEngine{Engine: clusterauthority.EngineWeightedRaft, Version: clusterauthority.EngineVersionV1},
+		Source:      authorityManifest.Source,
+	}
+	if err := a.InstallMigrationFence(context.Background(), fence); err != nil {
+		a.Close()
+		t.Fatalf("install weighted source fence: %v", err)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	authorityDestination := filepath.Join(root, "authority-destination")
+	if _, err := clusterauthority.ExecuteAuthorityMigration(authoritySource, authorityDestination, clusterauthority.EngineHashiCorpRaft); err != nil {
+		t.Fatalf("execute Authority migration: %v", err)
+	}
+	nativeSource := filepath.Join(root, "namespace.db")
+	if err := os.WriteFile(nativeSource, []byte("weighted-rollout-namespace"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	nativeManifestPath := filepath.Join(root, "native-migration.json")
+	if _, err := PlanNativeMigrationFromAuthority(nativeManifestPath, authoritySource, authorityManifest.Destination,
+		[]NativeMigrationDomainSpec{{Name: "namespace", SourcePath: nativeSource, Target: "namespace.db", Applied: 0}},
+		time.Date(2026, 11, 29, 14, 0, 2, 0, time.UTC)); err != nil {
+		t.Fatalf("plan native migration: %v", err)
+	}
+	nativeDestination := filepath.Join(root, "native-destination")
+	if _, err := ExecuteNativeMigration(nativeManifestPath, nativeDestination); err != nil {
+		t.Fatalf("execute native migration: %v", err)
+	}
+	targetManifestPath, targetInventoryPath, targetStateDirs := writeRolloutTargetState(t, root, authorityManifest)
+	logPath := filepath.Join(root, "commands.log")
+	t.Setenv("CPFS_MIGRATION_TEST_HELPER", "1")
+	t.Setenv("CPFS_MIGRATION_TEST_LOG", logPath)
+	return MigrationRolloutConfig{
+		StatePath: filepath.Join(root, "rollout.json"), AuthoritySourceDirectory: authoritySource,
+		AuthorityDestinationDirectory: authorityDestination, NativeManifestPath: nativeManifestPath, NativeDestinationDirectory: nativeDestination,
+		AuthorityQuarantineDirectory: filepath.Join(root, "authority-quarantine"), NativeQuarantineDirectory: filepath.Join(root, "native-quarantine"),
+		MetaQuiesceEvidencePath: filepath.Join(root, "meta-quiesce-evidence"), AuthQuiesceEvidencePath: filepath.Join(root, "auth-quiesce-evidence"),
+		NativeDrainEvidencePath: filepath.Join(root, "native-drain-evidence"), HashiCorpTargetManifestPath: targetManifestPath,
+		HashiCorpTargetInventoryPath: targetInventoryPath, HashiCorpTargetStateDirectories: targetStateDirs,
+		HashiCorpSourceMembershipEvidencePath: sourceMembershipPath, HashiCorpTargetQuarantineDirectory: filepath.Join(root, "hashicorp-target-quarantine"),
+		Destination: authorityManifest.Destination, StopCommand: migrationRolloutHelperCommand(), FenceCommand: migrationRolloutHelperCommand(),
+		StartCommand: migrationRolloutHelperCommand(), ConfirmCommand: migrationRolloutHelperCommand(), RollbackCommand: migrationRolloutHelperCommand(), OperationTimeout: time.Minute,
+	}, sourceMembershipPath
+}
+
+func TestMigrationRolloutWeightedSourceMembershipGatesFirstStep(t *testing.T) {
+	t.Run("missing", func(t *testing.T) {
+		cfg, membershipPath := newWeightedMigrationRolloutFixture(t)
+		cfg.HashiCorpSourceMembershipEvidencePath = membershipPath + ".missing"
+		r, err := NewMigrationRollout(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRollout) {
+			t.Fatalf("missing membership was accepted: %v", err)
+		}
+		if _, err := os.Stat(cfg.StatePath); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("missing membership created rollout state: %v", err)
+		}
+		if raw, readErr := os.ReadFile(os.Getenv("CPFS_MIGRATION_TEST_LOG")); readErr == nil && len(raw) != 0 {
+			t.Fatalf("external helper ran before membership gate: %q", raw)
+		}
+	})
+
+	t.Run("tampered", func(t *testing.T) {
+		cfg, membershipPath := newWeightedMigrationRolloutFixture(t)
+		if err := os.WriteFile(membershipPath, []byte(`{"format":"compactfs-weighted-source-membership"}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		r, err := NewMigrationRollout(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRollout) {
+			t.Fatalf("tampered membership was accepted: %v", err)
+		}
+		if _, err := os.Stat(cfg.StatePath); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("tampered membership created rollout state: %v", err)
+		}
+		if raw, readErr := os.ReadFile(os.Getenv("CPFS_MIGRATION_TEST_LOG")); readErr == nil && len(raw) != 0 {
+			t.Fatalf("external helper ran before membership gate: %q", raw)
+		}
+	})
+
+	t.Run("valid", func(t *testing.T) {
+		cfg, _ := newWeightedMigrationRolloutFixture(t)
+		r, err := NewMigrationRollout(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done, err := r.Step(t.Context())
+		if err != nil || done {
+			t.Fatalf("valid membership did not enter prepared phase: done=%t err=%v", done, err)
+		}
+		state, exists, err := readMigrationRolloutState(cfg.StatePath)
+		if err != nil || !exists || state.Phase != migrationRolloutPhaseReady {
+			t.Fatalf("valid membership state=%+v exists=%t err=%v", state, exists, err)
+		}
+		if raw, readErr := os.ReadFile(os.Getenv("CPFS_MIGRATION_TEST_LOG")); readErr == nil && len(raw) != 0 {
+			t.Fatalf("external helper ran during initial prepared step: %q", raw)
+		}
+	})
+
+	t.Run("tampered-before-stop", func(t *testing.T) {
+		cfg, membershipPath := newWeightedMigrationRolloutFixture(t)
+		r, err := NewMigrationRollout(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if done, err := r.Step(t.Context()); err != nil || done {
+			t.Fatalf("initial valid step: done=%t err=%v", done, err)
+		}
+		if err := os.WriteFile(membershipPath, []byte(`{"format":"compactfs-weighted-source-membership"}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRollout) {
+			t.Fatalf("tampered membership was accepted before Stop: %v", err)
+		}
+		state, exists, err := readMigrationRolloutState(cfg.StatePath)
+		if err != nil || !exists || state.Phase != migrationRolloutPhaseReady {
+			t.Fatalf("tampered membership changed prepared state: state=%+v exists=%t err=%v", state, exists, err)
+		}
+		if raw, readErr := os.ReadFile(os.Getenv("CPFS_MIGRATION_TEST_LOG")); readErr == nil && len(raw) != 0 {
+			t.Fatalf("Stop helper ran after membership tamper: %q", raw)
+		}
+	})
 }
 
 func TestMigrationRolloutRejectsConflictingHashiCorpTargetManifest(t *testing.T) {

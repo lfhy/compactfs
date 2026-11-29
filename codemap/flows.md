@@ -1,3 +1,4 @@
+2026-11-29 weighted rollout test flow：weighted start/close → public planner → reopen/capture membership → install fence → execute Authority/native destinations → MigrationRollout.Step；missing/tampered sidecar stops before state/Stop/Fence，valid sidecar persists prepared。
 2026-11-29 seed CLI regression flow：weighted commit/apply → close → public migration planner → reopen/capture membership → durable fence → publish CPFSAIM1/target → CLI prepare；valid sidecar publishes fresh seed inventory，missing sidecar fails before destination creation。
 
 2026-11-29 weighted→HashiCorp planner flow：锁定 source directory → inspect Authority DB → 读取并验证 source engine identity → 仅允许 source-owned weighted `raft/`、拒绝 HashiCorp/paired foreign state → 计算并发布 canonical migration manifest；该流程不执行 WAL/native conversion、fence、serving 或跨机复制。
@@ -570,3 +571,8 @@ create 使用 `Namespace.CreateSizedAdmitted`：在 name/`topologyMu` 门禁内�
 2026-11-29 capture 流程为：caller 持有 quiesce → `weightedView` fresh quorum/native barrier → `Node.Members`/ConfigHash capture → canonical sidecar publish → caller 顺序 InstallMigrationFence；capture 与 fence 不共享事务，仍需独立 operator/跨机证据。
 2026-11-29 netns flow at `0bc996bf` is: private bridge/veth → isolate follower or old leader → require majority/fresh barrier rejection → replacement election and catch-up → owned namespace cleanup; the flow remains same-host Linux evidence.
 2026-11-29 seed 流程在 CPFSAIM1 读取前先校验 weighted `SourceMembershipPath`、source fence 与 `weighted-raft.db` ConfigHash；任一缺失/漂移都在 target staging 前拒绝，sidecar 仍不替代 live fence 或 WAL conversion。
+2026-11-29 rollout weighted-source regression flow: live weighted Authority
+start/close → public migration planner → reopen/capture membership → durable
+source fence → Authority/native target materialization → MigrationRollout first
+Step. Missing or tampered sidecar stops before state persistence and external
+commands; valid sidecar persists `prepared`.

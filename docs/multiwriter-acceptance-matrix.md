@@ -1,3 +1,5 @@
+2026-11-29 真实 weighted rollout bundle 回归覆盖 missing/tampered/valid membership：前两者首次 Step 前不写 rollout state、不调用 Stop/Fence，后者进入 prepared；normal/race 仅同宿主 operator gate 证据，不闭合 WAL/native conversion、drain/fence、跨机或掉电。见 [回归](migration-rollout-weighted-source-regression-20261129.md)。
+
 2026-11-29 `migration-authority-seed prepare` 真实 weighted source 正向生成 fresh member/inventory，缺 membership sidecar 在 destination 前返回 `ErrMigrationMismatch`；normal/race 仅组合回归，不闭合 WAL/native conversion、operator drain/fence、跨机或掉电。见 [CLI e2e](authority-hashicorp-seed-cli-e2e-20261129.md)。
 
 2026-11-29 Authority migration planner now reads the source engine identity before foreign-state gating, so a real weighted source `raft/` directory can produce a weighted→HashiCorp manifest; paired/HashiCorp mixed state still fails closed. This only unblocks manifest planning and does not qualify WAL/native conversion, operator drain/fence, cross-host, or power-loss behavior. See [planner ownership](authority-migration-planner-source-engine-20261129.md).

@@ -1,3 +1,4 @@
+2026-11-29 下一独立步：继续 source fence 后逐成员 Authority/native bundle 与真实 HashiCorp Node.Start readback，再做 operator drain/fence positive/negative；当前 rollout Step 回归仅本机 gate，不是跨机/掉电或 WAL conversion 资格。
 2026-11-29 下一独立步：继续 source fence 后逐成员 bundle 与真实 Node.Start readback，再做 operator quiesce/fence positive/negative；当前 CLI e2e 不证明 WAL/native conversion、跨物理机或掉电。
 
 2026-11-29 下一独立步：完成真实 `migration-authority-seed prepare` CLI positive/negative 回归（weighted membership、fresh seed、quarantine），再继续 source fence 后逐成员 bundle 与 Node.Start readback；planner 修复不等于 WAL/native conversion 或 operator drain/fence。
@@ -843,3 +844,4 @@ do not copy weighted WAL or claim HashiCorp production conversion.
 2026-11-29 下一独立步：把 rollout gate 绑定到真实 weighted source sidecar + durable fence 的 CLI 执行回归，并验证缺失/篡改不会触发 Stop；随后继续 HashiCorp seed 三成员启动/readback。性能 20.5397× 差距另行处理。
 
 2026-11-29 下一独立步：为 `migration-authority-seed` 做真实 CLI 执行回归（weighted source sidecar、三成员 fresh state、Node.Start readback、失败 quarantine），再接 MigrationRollout 的 source membership fail-closed gate；不把 CLI 接线当 WAL/native conversion 或跨机资格。
+2026-11-29 下一步：在真实 source-fence 后继续逐成员 Authority/native bundle 与 Node.Start readback；本步 rollout gate 只证明 sidecar 缺失/篡改不会在首次 Step 前触发 Stop/Fence，WAL/native conversion、operator drain/fence、跨机和掉电仍 OPEN。

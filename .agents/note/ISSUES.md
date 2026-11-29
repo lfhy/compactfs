@@ -1,3 +1,4 @@
+2026-11-29 真实 weighted rollout membership gate 正负向 Step 回归已闭合本机状态/Stop-Fence 顺序；仍 OPEN：真实 operator rollout lifecycle、逐成员 Node.Start readback、WAL/native conversion、drain/fence、跨机/掉电及 20.5397× 写差距。
 2026-11-29 seed CLI public positive/negative 已闭合本机组合回归；仍 OPEN：真实 operator rollout positive/negative、source fence 后逐成员 Authority/native bundle 与 Node.Start readback、WAL/native conversion、operator drain/fence、跨机/掉电及 20.5397× 写差距。
 
 2026-11-29 已关闭一个 manifest 规划阻塞：真实 weighted source 的 `raft/` 不再被 migration planner 当作 HashiCorp foreign state；仍 OPEN：CLI/rollout operator positive/negative、WAL/native conversion、逐成员启动 readback、operator drain/fence、跨机/掉电及 20.5397× 写差距。
@@ -821,3 +822,4 @@ and power-loss evidence remain incomplete.
 2026-11-29 OPEN：MigrationRollout source membership gate 已 fail closed，但尚未做真实 weighted CLI rollout（含 external Stop/Fence 负控）和完整三成员 seed→Node.Start readback；WAL/native conversion、operator drain/fence、跨物理机/掉电及 20.5397× 写差距仍未闭合。
 
 2026-11-29 OPEN：`migration-authority-seed prepare` 已能调用离线 fresh-seed executor，但仍需真实 operator CLI 执行回归、启动后多成员 readback，以及 MigrationRollout source membership gate；weighted WAL/native conversion、operator drain/fence、跨物理机和掉电仍未闭合。性能 20.5397× 写差距也未因本步改变。
+2026-11-29 OPEN：MigrationRollout weighted source 首次 Step 的真实正负回归已通过（normal/race）；仍未闭合 source fence 后逐成员 bundle/Node.Start readback、weighted WAL/native conversion、operator drain/fence、跨物理机与掉电。性能 20.5397× 写差距继续 OPEN。
