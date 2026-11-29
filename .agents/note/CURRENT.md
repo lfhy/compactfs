@@ -1,3 +1,5 @@
+2026-11-29 Meta product HashiCorp netns/veth normal/race now pass at current HEAD (18.942s/15.813s) with real Meta+RF3 Data processes, stale writer fence and restart mapping readback. Product fixture names now include the per-run token; evidence is same-host only.
+
 2026-11-29 CLOSED netns fixture repeatability: Authority and Auth product bridge/namespace/veth names now include a per-run token. The previous combined race run exposed `RTNETLINK answers: File exists` from PID-only reuse; current Authority majority/read gates and Auth product isolation pass normal/race on disk4. Evidence remains same-host only. See `docs/netns-harness-unique-names-20261129.md`.
 
 2026-11-29 direct snapshot version reuse committed candidate: core returns the exact hash from `ExternalSnapshotForDirectWithVersion`, Files carries it into direct.begin/legacy plan, and no durability or fencing boundary changed. A matched local 5x100 screen was about 7.8% median faster for 4KiB raw write miss; this is a micro-screen only, not formal qualification. The 20x write gap remains OPEN. See `docs/direct-snapshot-version-reuse-20261129.md`.

@@ -1,3 +1,5 @@
+2026-11-29 The Meta product netns/veth fixture also uses per-run names; current product normal/race runs cover RF3 and lease/fence readback on the owned same-host topology.
+
 2026-11-29 Authority/Auth netns fixtures use per-run bridge/namespace/veth tokens to avoid stale PID-name collisions; current normal/race evidence is rebound after the fix and remains same-host only. See [record](../docs/netns-harness-unique-names-20261129.md).
 
 2026-11-29 direct immutable snapshot 现在把同一次 snapshot 的 `ExternalVersion` 传给 Files direct plan，避免重复 JSON/hash；该优化不改变 wire/volume format、Sync、RF3 或 fencing 语义，正式 old/current 20× 写差距仍 OPEN。见 [记录](../docs/direct-snapshot-version-reuse-20261129.md)。

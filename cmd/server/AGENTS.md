@@ -1,3 +1,5 @@
+2026-11-29 Meta product HashiCorp netns fixture now uses a per-run token for bridge, namespace and veth names instead of PID-only names. Current product normal/race runs pass after the fix; Meta/RF3/lease/fence behavior is unchanged and remains same-host evidence. See [netns harness record](../../docs/netns-harness-unique-names-20261129.md).
+
 2026-11-29 `migration-rollout step` 通过 `MigrationRollout` 的 durable `starting` resume gate：再次执行 transfer/target start 前复核 Meta/Auth fence evidence，篡改或漂移保持 phase 并 fail closed。该 CLI 仍不执行 operator drain、WAL/native conversion 或跨机/掉电证明，详见 [`migration-rollout-start-resume-fence-revalidation`](../../docs/migration-rollout-start-resume-fence-revalidation-20261129.md)。
 
 2026-11-29 `migration-authority-seed prepare` 通过真实 weighted Authority 正向/负向回归：source 先关闭让公开 planner 读取 durable `raft/`，重开后捕获 membership、安装 fence、发布 CPFSAIM1/target，正向生成 fresh member 与 inventory，缺失 sidecar 在创建 destination 前 fail closed。normal/race 仅是同宿主 CLI 证据，不等价 WAL/native conversion、operator drain/fence、跨机或掉电。见 [`seed CLI e2e`](../../docs/authority-hashicorp-seed-cli-e2e-20261129.md)。

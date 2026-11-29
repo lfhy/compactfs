@@ -1,3 +1,5 @@
+2026-11-29 CLOSED test harness extension: Meta product netns bridge/namespace/veth names were also PID-only; the per-run token now covers this fixture, and current normal/race product gates pass. This does not close cross-host, power-loss, operator fence or WAL/native conversion.
+
 2026-11-29 CLOSED test-only blocker: PID-only names in Authority/Auth opt-in netns fixtures could collide after an interrupted run and caused a false `RTNETLINK File exists` failure. Per-run tokens and combined normal/race reruns pass. Same-host limitation and operator fence/WAL/native/cross-host/power-loss OPEN items remain. See `docs/netns-harness-unique-names-20261129.md`.
 
 2026-11-29 OPEN: direct snapshot version reuse only removes a duplicate `ExternalVersion` hash and showed ~7.8% on one matched 4KiB raw-write-miss screen; it does not close the formal 20x write gap or justify changing any confirmation boundary. Remaining bottleneck and qualification work must use server-side evidence. See `docs/direct-snapshot-version-reuse-20261129.md`.

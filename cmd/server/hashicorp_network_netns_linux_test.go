@@ -337,10 +337,13 @@ func newProductNetNS(t *testing.T, count int) *productNetNS {
 	if _, err := exec.LookPath("/bin/sh"); err != nil {
 		t.Skipf("product netns gate requires /bin/sh: %v", err)
 	}
-	h := &productNetNS{t: t, ip: ip, bridge: fmt.Sprintf("cfspbr%05d", os.Getpid()%100000)}
+	// PID-only names can collide with stale kernel objects after an interrupted
+	// opt-in run. A short time token keeps repeated normal/race runs separate.
+	token := fmt.Sprintf("%08x", uint32(time.Now().UnixNano())^uint32(os.Getpid()))
+	h := &productNetNS{t: t, ip: ip, bridge: "cfspbr" + token}
 	for i := 0; i < count; i++ {
-		h.namespaces = append(h.namespaces, fmt.Sprintf("cfspns%05d%d", os.Getpid()%100000, i))
-		h.interfaces = append(h.interfaces, fmt.Sprintf("cfspe%05d%d", os.Getpid()%100000, i))
+		h.namespaces = append(h.namespaces, fmt.Sprintf("cfspns%s%d", token, i))
+		h.interfaces = append(h.interfaces, fmt.Sprintf("cfspe%s%d", token, i))
 	}
 	t.Cleanup(h.close)
 	h.startGuardian()
@@ -349,8 +352,8 @@ func newProductNetNS(t *testing.T, count int) *productNetNS {
 	h.run("link", "set", h.bridge, "up")
 	for i, namespace := range h.namespaces {
 		h.run("netns", "add", namespace)
-		host := fmt.Sprintf("cfspvh%05d%d", os.Getpid()%100000, i)
-		peer := fmt.Sprintf("cfspvp%05d%d", os.Getpid()%100000, i)
+		host := fmt.Sprintf("cfspvh%s%d", token, i)
+		peer := fmt.Sprintf("cfspvp%s%d", token, i)
 		h.run("link", "add", host, "type", "veth", "peer", "name", peer)
 		h.run("link", "set", host, "master", h.bridge)
 		h.run("link", "set", host, "up")

@@ -1,3 +1,5 @@
+2026-11-29 `TestMetaHashiCorpNetworkIsolationNetNS` was rebound at current HEAD after the product fixture received per-run kernel object names; normal/race pass with Meta, RF3 Data, stale-writer fencing and restart readback. This remains same-host evidence.
+
 2026-11-29 [netns harness unique names](netns-harness-unique-names-20261129.md) fixes PID-only kernel object collisions in the Authority and Auth product opt-in tests. Current combined normal/race runs pass; evidence remains same-host only.
 
 2026-11-29 新增 [direct snapshot version reuse](direct-snapshot-version-reuse-20261129.md)：direct begin/legacy plan 复用 core 在同一 immutable snapshot 上计算的 `ExternalVersion`，局部基准约 7.8% 观察收益；这不是正式 old/current 性能资格，20× 写差距仍 OPEN。

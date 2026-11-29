@@ -1,3 +1,5 @@
+2026-11-29 Current-head Meta product HashiCorp netns/veth gate passes normal 18.942s and race 15.813s after the per-run name fix; it covers real Meta/Data processes, RF3, lease fencing and restart readback. Same-host only; cross-host, power-loss, operator fence and WAL/native conversion remain OPEN.
+
 2026-11-29 Authority HashiCorp netns MajorityIsolation/ReadAdmission and Auth product NetworkIsolation were rerun at current HEAD after fixing PID-only test object-name collisions; combined normal/race runs pass. This strengthens same-host evidence repeatability only and does not qualify cross-host, power-loss, operator fence or WAL/native conversion. See [record](netns-harness-unique-names-20261129.md).
 
 2026-11-29 direct plan version reuse removes one duplicate immutable-entry hash in the client server path; matched local 5x100 screen observed about 7.8% median improvement, with no formal qualification. The current old/current 20x write gap remains OPEN and all Sync/quorum/RF3/Lease/CAS boundaries stay required. See [record](direct-snapshot-version-reuse-20261129.md).

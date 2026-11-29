@@ -1,3 +1,5 @@
+2026-11-29 Current network evidence now includes Authority, Auth product and Meta product netns/veth gates; next work remains operator drain/fence and a genuinely cross-host environment. Keep WAL/native conversion and physical power-loss OPEN.
+
 2026-11-29 Next network step remains production rollout/operator drain-fence and, separately, any cross-host-capable environment. The per-run netns token only fixes test repeatability; do not broaden the current same-host normal/race evidence.
 
 2026-11-29 Keep the direct snapshot version reuse under regression watch; do not treat its local ~7.8% micro-screen as end-to-end qualification. The next performance work still needs server-phase matched A/B around direct.publish_commit/files.gate_wait while preserving Sync/quorum/RF3/Lease/CAS. HashiCorp WAL/native conversion, operator drain/fence, cross-host and power-loss remain open.

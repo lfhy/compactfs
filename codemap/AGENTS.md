@@ -1,3 +1,5 @@
+2026-11-29 Meta product netns fixtures now share the per-run kernel-name token rule with Authority/Auth fixtures; current product netns normal/race evidence is recorded without widening physical-host claims.
+
 2026-11-29 netns test topology names are per-run tokens rather than PID-only; this is test cleanup/repeatability, not a production networking or fencing change. See [record](../docs/netns-harness-unique-names-20261129.md).
 
 2026-11-29 地图记录 direct snapshot 的 exact version 从 core proof 传入 Files plan，消除重复 hash；没有新增卷格式、RPC 或确认边界，局部 benchmark 不能替代正式 20× 性能结论。见 [记录](../docs/direct-snapshot-version-reuse-20261129.md)。
