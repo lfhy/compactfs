@@ -1,3 +1,5 @@
+2026-11-29 Release/acquire optimization passed and is wired only for weighted Files. Next performance step: rebind formal old/current 3×(1k,10k) to the new clean commit, then target remaining direct.begin/publish_commit serialized work from new evidence. Preserve original Sync/quorum/RF3/Lease/CAS and rejected-candidate history; migration drain/fence/WAL-native, online rebuild, cross-host and physical power loss remain OPEN.
+
 2026-11-29 Next performance step is Files bounded cleanup-batch ownership transfer into AcquireAfterRelease (isolated implementation ongoing), then frozen three-pair c1/c8 full-readback A/B and actual command accounting. Plan: disk4 cpfs-release-acquire-screen-20261129.DTazGk/plan.json; no samples run yet, no thresholds may change after running.
 
 2026-11-29 TLS preflight is a startup correctness step. Next performance implementation is the bounded AcquireAfterRelease kernel using existing v1 Remove semantics; Files ownership wiring and matched end-to-end A/B remain separate required work. Do not claim the 20× gap fixed.

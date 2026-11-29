@@ -1,5 +1,7 @@
 # AcquireAfterRelease 原子清理内核
 
+后续 weighted Files consumer 已完成接线和固定三对诊断 A/B，见 [Files 实现与实测](files-release-acquire-screen-20261129.md)。本报告保留独立内核步骤当时的范围与证据。
+
 本步新增 `writerlease.Manager.AcquireAfterRelease(ctx, req, records)`，把一个新租约的规划与至多 64 个已经完成工作的 exact cleanup token 放入同一条既有 v1 acquire 决策。Files 尚未接线；本步没有文件吞吐或约 20.5397 倍写差距改善结论，正式性能、跨物理机和掉电资格仍 OPEN。
 
 实现位于 [`acquire_after_release.go`](../fs/cluster/writerlease/acquire_after_release.go)，测试位于 [`acquire_after_release_test.go`](../fs/cluster/writerlease/acquire_after_release_test.go)。既有 `Acquire`、`ReleaseBatch`、decoder、stager 和快照实现均未修改。

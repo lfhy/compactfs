@@ -1,4 +1,6 @@
-2026-11-29 [AcquireAfterRelease kernel](writerlease-acquire-after-release-kernel-20261129.md) records exact-token atomic cleanup/acquisition, actual weighted/paired failure tests and independent baseline-reader compatibility. Files remains scalar; no throughput improvement is claimed.
+2026-11-29 [Files cleanup/acquire report](files-release-acquire-screen-20261129.md) records adopted weighted wiring, raw matched c1/c8 gains, real command reduction, final empty leases, complete readback, preparation failures and source/ELF/QA bindings. This is same-host diagnostic evidence; formal old/current and physical qualifications remain open.
+
+2026-11-29 [AcquireAfterRelease kernel](writerlease-acquire-after-release-kernel-20261129.md) records exact-token atomic cleanup/acquisition, actual weighted/paired failure tests and independent baseline-reader compatibility. The kernel step is separately tested; the subsequent weighted Files consumer now has fixed diagnostic A/B evidence.
 
 2026-11-29 [HashiCorp local key preflight](hashicorp-local-key-preflight-20261129.md) records actual old-code negative failures and early DER/signer rejection while retaining peer trust semantics; this is startup correctness only.
 

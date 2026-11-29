@@ -64,6 +64,17 @@ type ServerConfig struct {
 	Authority            *cluster.Authority
 	Leases               WriterLeases
 	RequireDurableLeases bool
+	// AcquireAfterRelease optionally combines the next direct.begin acquisition
+	// with a bounded batch of completed plans' exact cleanup tokens. It must
+	// use Leases' same durable manager, honor cancellation, and return a possibly
+	// committed token with authority.ErrIndeterminate after an unknown result.
+	// The input slice is read-only, borrowed only for the call, and must not be
+	// modified or retained. All callback-owned access to that slice must end
+	// before return; an already submitted Authority decision can still finish
+	// after ErrIndeterminate. Nil retains immediate
+	// cleanup and scalar acquisition. This is local composition, not a protocol
+	// capability or a replacement for Gate/native commit admission.
+	AcquireAfterRelease LeaseAcquireAfterRelease
 	// Issue may be called concurrently for independently admitted plans; it
 	// must honor context cancellation and must not panic.
 	Issue cluster.Issuer
@@ -98,6 +109,10 @@ type WriterLeases interface {
 type batchWriterLeases interface {
 	ReleaseBatch(context.Context, []writerlease.Record) error
 }
+
+// LeaseAcquireAfterRelease atomically consumes exact completed-plan cleanup
+// tokens together with one new acquisition. See ServerConfig.AcquireAfterRelease.
+type LeaseAcquireAfterRelease func(context.Context, writerlease.Request, []writerlease.Record) (writerlease.Record, error)
 
 func normalizeWriterLeases(leases WriterLeases) WriterLeases {
 	if leases == nil {
@@ -211,6 +226,7 @@ type Server struct {
 	cleanupQueue      chan leaseCleanup
 	cleanupWorkerDone chan struct{}
 	cleanupBatch      batchWriterLeases
+	leaseTurnover     *leaseTurnover
 	cleanupSealed     bool
 	// quiescing rejects mutating admissions while a capture barrier is
 	// installed. mutationOps counts admissions which continue after Server.mu
@@ -232,6 +248,11 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		return nil, errors.New("filesystem, authority, cluster and node identity required")
 	}
 	cfg.Leases = normalizeWriterLeases(cfg.Leases)
+	if cfg.AcquireAfterRelease != nil {
+		if _, ok := cfg.Leases.(batchWriterLeases); !ok || !cfg.RequireDurableLeases {
+			return nil, errors.New("combined lease acquisition requires durable leases and exact batch cleanup")
+		}
+	}
 	if cfg.RequireDurableLeases && cfg.Leases == nil {
 		return nil, errors.New("strict file service requires durable writer leases")
 	}
@@ -292,6 +313,10 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	s.rpc = rpc
 	if batch, ok := cfg.Leases.(batchWriterLeases); ok {
 		s.cleanupBatch = batch
+		if cfg.AcquireAfterRelease != nil {
+			s.leaseTurnover = &leaseTurnover{leases: cfg.Leases, cleanup: batch, acquire: cfg.AcquireAfterRelease}
+			s.cleanupBatch = s.leaseTurnover
+		}
 		s.cleanupSlots = make(chan struct{}, cfg.MaxPlans)
 		s.cleanupQueue = make(chan leaseCleanup, cfg.MaxPlans)
 		s.cleanupWorkerDone = make(chan struct{})
@@ -1055,6 +1080,9 @@ func (s *Server) Close(ctx context.Context) error {
 		s.dropLease(id)
 	}
 	if s.cleanupQueue != nil && !s.cleanupSealed {
+		if s.leaseTurnover != nil {
+			s.leaseTurnover.seal()
+		}
 		close(s.cleanupQueue)
 		s.cleanupSealed = true
 	}

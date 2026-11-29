@@ -1,4 +1,6 @@
-2026-11-29 writerlease adds bounded AcquireAfterRelease: exact completed tokens and one new lease share one existing v1 acquire/Remove decision, with no separate release on definite failure. Files remains scalar until the independent ownership wiring and real A/B pass; see [kernel](docs/writerlease-acquire-after-release-kernel-20261129.md).
+2026-11-29 weighted Files now hands completed exact cleanup tokens to the next AcquireAfterRelease through the existing bounded worker. Fixed three-pair raw4KiB/backend-Sync A/B passed: c1 +10.7448%, c8 +14.0008%; original quorum/Sync/fencing remain. See [implementation and evidence](docs/files-release-acquire-screen-20261129.md).
+
+2026-11-29 writerlease adds bounded AcquireAfterRelease: exact completed tokens and one new lease share one existing v1 acquire/Remove decision, with no separate release on definite failure. The independent weighted Files ownership wiring and fixed A/B now pass; see [kernel](docs/writerlease-acquire-after-release-kernel-20261129.md).
 
 2026-11-29 HashiCorp local TLS preflight now rejects malformed certificate DER and missing/mismatched signer keys before publishing an engine marker; peer trust and dialing ServerName semantics remain unchanged. See [record](docs/hashicorp-local-key-preflight-20261129.md).
 

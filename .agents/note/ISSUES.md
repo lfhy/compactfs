@@ -1,3 +1,5 @@
+2026-11-29 CLOSED bounded Files cleanup/acquire ownership integration and fixed local A/B: c1/c8 +10.7448%/+14.0008%, actual commands reduced with all final leases empty. OPEN: formal old/current requalification at the new commit, historical ~20× gap, current million-file qualification, migration operator drain/fence/WAL-native, online rebuild, cross-host and physical power loss. Local screen is not a substitute for those.
+
 2026-11-29 OPEN performance: bounded atomic release/acquire kernel is implemented, but Files ownership integration, actual fewer commands per file and matched A/B remain unproven. The formal ~20× gap remains OPEN. Existing v1 reader compatibility does not grant cross-host, power-loss or complete migration qualification.
 
 2026-11-29 CLOSED local TLS preflight gap: malformed certificate DER and missing/mismatched local signer keys fail before Authority marker/database publication. OPEN remains the ~20× write gap, Files release/acquire coalescing and A/B, migration drain/fence/WAL/native, cross-host and physical power loss.

@@ -12,8 +12,9 @@ type leaseCleanup struct {
 	deadline time.Time
 }
 
-// runLeaseCleanup owns no server/file lock. It immediately attempts isolated
-// work, combining only records already queued while another attempt ran.
+// runLeaseCleanup owns no server/file lock. It combines only records already
+// queued while another attempt ran. Without optional lease turnover it attempts
+// isolated work immediately; turnover retains this worker's original budget.
 // The queue is sealed after the final producer joins; server cancellation must
 // not discard cleanup added by Close itself.
 func (s *Server) runLeaseCleanup() {

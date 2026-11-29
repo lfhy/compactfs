@@ -570,9 +570,13 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 					case s.cleanupSlots <- struct{}{}:
 						cleanupSlot = true
 					default:
+						s.flushLeaseCleanup()
 						return failure(syscall.EAGAIN), nil
 					}
 				}
+				// Append retains its original scalar/locked path. Do not leave
+				// its predecessor cleanup waiting for a direct.begin borrower.
+				s.flushLeaseCleanup()
 				record, err := s.cfg.Leases.Acquire(ctx, writerlease.Request{ID: id, NamespaceID: s.cfg.NamespaceID, FileID: f.file.Inode(), WriterID: p.ID, SessionID: q.Session, HandleID: q.Handle, Start: q.Offset, End: end, Exclusive: !window, TTL: s.writerLeaseTTL()})
 				if err != nil {
 					if cleanupSlot {

@@ -124,6 +124,7 @@ func (s *Server) handleDirectBegin(ctx context.Context, p cluster.Principal, q r
 			case s.cleanupSlots <- struct{}{}:
 				cleanupSlot = true
 			default:
+				s.flushLeaseCleanup()
 				f.mu.Unlock()
 				s.mu.Unlock()
 				return failure(syscall.EAGAIN), nil
@@ -175,8 +176,11 @@ func (s *Server) handleDirectBegin(ctx context.Context, p cluster.Principal, q r
 			return failure(err), nil
 		}
 		if s.cfg.Leases != nil {
-			record, err := s.cfg.Leases.Acquire(ctx, writerlease.Request{ID: id, NamespaceID: s.cfg.NamespaceID, FileID: inode, WriterID: p.ID, SessionID: q.Session, HandleID: q.Handle, Start: q.Offset, End: end, Exclusive: !window, TTL: s.writerLeaseTTL()})
+			record, err := s.acquireDirectLease(ctx, writerlease.Request{ID: id, NamespaceID: s.cfg.NamespaceID, FileID: inode, WriterID: p.ID, SessionID: q.Session, HandleID: q.Handle, Start: q.Offset, End: end, Exclusive: !window, TTL: s.writerLeaseTTL()})
 			if err != nil {
+				if s.leaseTurnover != nil && record.ID != "" {
+					durable = &record
+				}
 				return failure(s.leaseError(err)), nil
 			}
 			durable = &record

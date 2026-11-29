@@ -1,4 +1,6 @@
-2026-11-29 AcquireAfterRelease is a caller-owned writerlease kernel only: at most 64 exact tokens plus one acquisition share original quorum/Sync/Apply. FUSE/Afero/NBD still reach existing scalar Files paths; no CLI/TOML/volume/wire change. See [kernel](../docs/writerlease-acquire-after-release-kernel-20261129.md).
+2026-11-29 weighted Files connects AcquireAfterRelease with bounded completed-token handoff. FUSE/Afero/NBD share the existing Files direct client; backend Sync, RF3, Lease/CAS and volume/wire formats remain. Same-host matched c1/c8 screen passed; see [record](../docs/files-release-acquire-screen-20261129.md).
+
+2026-11-29 AcquireAfterRelease is a caller-owned writerlease kernel: at most 64 exact tokens plus one acquisition share original quorum/Sync/Apply. FUSE/Afero/NBD share Files; weighted assembly now supplies the tested consumer; no CLI/TOML/volume/wire change. See [kernel](../docs/writerlease-acquire-after-release-kernel-20261129.md).
 
 2026-11-29 Authority HashiCorp Open fails with ErrEngineIdentity before marker/database publication when local TLS DER or signer key is unusable; remote-peer trust settings remain independent. See [record](../docs/hashicorp-local-key-preflight-20261129.md).
 

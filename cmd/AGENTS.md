@@ -1,3 +1,5 @@
+2026-11-29 weighted Meta assembly supplies the same lease manager's AcquireAfterRelease callback to default and dynamic namespace services. Existing generation Gate/native admission remain; no new CLI/TOML or export parameter. See [record](../docs/files-release-acquire-screen-20261129.md).
+
 2026-11-29 Command-layer HashiCorp identity correction: ordinary multi-member runtimes keep shared `raft:<GroupID>` application identity while static member NodeID is the Raft identity; target manifests still bind migrated members. Current Auth/Meta product netns gates pass at `11daf32c` plus the fallback fix; see `../docs/meta-auth-hashicorp-netns-current-11daf32c.md`.
 
 2026-11-29 私有weighted组装的PiggybackScalarCommit=true随候选筛选拒绝，未进入主树；无新CLI/TOML/API。共享组装和Hashi路径保持，候选QA/固定A-B不授主树性能资格。 见[拒绝记录](../docs/raft-commit-piggyback-screen-20261129.md)。

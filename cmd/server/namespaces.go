@@ -78,6 +78,20 @@ type namespaceAuthorityScope struct {
 	authority             *cm.Authority
 	directCommitAdmission meta.CommitAdmission
 	metadataCacheEpoch    func() string
+	acquireAfterRelease   clusterfs.LeaseAcquireAfterRelease
+}
+
+// metaNamespaceScope captures the same Authority and activation for every
+// namespace opened by one Meta runtime. Only weighted production assembly
+// opts into completed-token handoff; other engines keep scalar acquisition.
+func metaNamespaceScope(a *cm.Authority, expected cm.Status, leases *writerlease.Manager, weighted bool) namespaceAuthorityScope {
+	generation := metaServiceGeneration{authority: a, expected: expected}
+	cacheEpoch := fmt.Sprintf("%s/%d/%d/%d", expected.Incarnation, expected.Epoch, expected.Term, expected.Activation)
+	scope := namespaceAuthorityScope{authority: a, directCommitAdmission: generation.Admit, metadataCacheEpoch: func() string { return cacheEpoch }}
+	if weighted {
+		scope.acquireAfterRelease = leases.AcquireAfterRelease
+	}
+	return scope
 }
 
 func (s *namespaceServices) Close() (result error) {
@@ -309,6 +323,7 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 		if len(replicas) != 0 && replicas[0].authority != nil {
 			scope := replicas[0]
 			fileConfig.DirectCommitAdmission = scope.directCommitAdmission
+			fileConfig.AcquireAfterRelease = scope.acquireAfterRelease
 			fileConfig.MetadataCacheEpoch = scope.metadataCacheEpoch
 			if fileConfig.MetadataCacheEpoch == nil {
 				fileConfig.MetadataCacheEpoch = func() string {

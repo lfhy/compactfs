@@ -472,8 +472,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 				}
 				continue
 			}
-			cacheEpoch := fmt.Sprintf("%s/%d/%d/%d", v.Incarnation, v.Epoch, v.Term, v.Activation)
-			scope := namespaceAuthorityScope{authority: authority, directCommitAdmission: generation.Admit, metadataCacheEpoch: func() string { return cacheEpoch }}
+			scope := metaNamespaceScope(authority, v, leases, authorityCfg.Weighted)
 			fileGate := generation.Gate
 			if authorityCfg.Weighted {
 				// Only callers sealed before a new fresh view share that view.

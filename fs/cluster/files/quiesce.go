@@ -34,6 +34,7 @@ func (s *Server) beginQuiesce(ctx context.Context) (func(), error) {
 		s.quiesceDrained = drained
 	}
 	s.mu.Unlock()
+	s.flushLeaseCleanup()
 	if drained != nil {
 		select {
 		case <-drained:

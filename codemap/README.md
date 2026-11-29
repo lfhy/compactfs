@@ -1,4 +1,6 @@
-2026-11-29 writerlease AcquireAfterRelease can retire up to 64 exact completed tokens and install one lease in a single original v1 acquire command; failures do not separately publish cleanup. Files ownership wiring and end-to-end A/B remain pending. See [kernel](../docs/writerlease-acquire-after-release-kernel-20261129.md).
+2026-11-29 weighted Files now uses bounded exact completed-token handoff into one new AcquireAfterRelease. Fixed three-pair screen: c1 +10.7448%, c8 +14.0008%, actual per-file/per-replica commands 5.08091→4.08236 and final leases empty. See [implementation, tests and limits](../docs/files-release-acquire-screen-20261129.md).
+
+2026-11-29 writerlease AcquireAfterRelease can retire up to 64 exact completed tokens and install one lease in a single original v1 acquire command; failures do not separately publish cleanup. The bounded weighted Files ownership wiring and fixed end-to-end A/B now pass. See [kernel](../docs/writerlease-acquire-after-release-kernel-20261129.md).
 
 2026-11-29 HashiCorp Authority/adapter startup rejects malformed local certificate DER and missing/mismatched signer keys before persistent identity publication; peer TLS trust and wire formats remain unchanged. See [record](../docs/hashicorp-local-key-preflight-20261129.md).
 

@@ -1,3 +1,5 @@
+2026-11-29 补充：weighted Files 精确cleanup/下一Acquire合并已通过固定三对同宿主A/B，c1 +10.7448%、c8 +14.0008%，12k测写与全读零失败；每文件每副本Authority/Raft命令5.08091→4.08236，最终lease全空。原Sync/quorum/RF3/fencing保持，详见[实现与实测](files-release-acquire-screen-20261129.md)。该诊断不关闭正式约20×差距、当前百万复验、迁移/在线重建/跨机/掉电OPEN项。
+
 2026-11-29 补充：T 私有 Meta phase diagnostic 已完成，两组固定目录结果与 7,314 项独立审计见 [报告](multiwriter-meta-phase-diagnostic-20261129.md)；它仍是诊断证据，不授正式吞吐、跨机或掉电资格。
 
 2026-11-29 weighted scalar commit piggyback 未采纳：固定c1中位4.778374048790468%未达原5%，c8 guard及12k写/全读正确性通过。候选源码/六测试与原失败全部留私有artifact，主树仍原提交通知/读probe；两代17QA及独立审计不覆盖门槛，20.5397倍差距/正式/迁移/物理OPEN保持。 见[拒绝记录](raft-commit-piggyback-screen-20261129.md)。

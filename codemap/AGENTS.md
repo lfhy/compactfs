@@ -1,4 +1,6 @@
-2026-11-29 writerlease AcquireAfterRelease is a bounded explicit consumer of existing v1 acquire Remove, retaining one durable decision and unknown planned-token ownership. It is not yet connected to Files. See [kernel](../docs/writerlease-acquire-after-release-kernel-20261129.md).
+2026-11-29 map the active weighted Files cleanup/acquire consumer, same namespace generation scope and original worker permit/WG ownership. The matched diagnostic screen passed, while formal old/current and physical qualifications remain open. See [record](../docs/files-release-acquire-screen-20261129.md).
+
+2026-11-29 writerlease AcquireAfterRelease is a bounded explicit consumer of existing v1 acquire Remove, retaining one durable decision and unknown planned-token ownership. The bounded weighted Files consumer is now connected and screened. See [kernel](../docs/writerlease-acquire-after-release-kernel-20261129.md).
 
 2026-11-29 HashiCorp transport startup now validates local DER and signer key correspondence before marker publication; peer RootCAs/dial ServerName remain remote verification settings. See [record](../docs/hashicorp-local-key-preflight-20261129.md).
 
