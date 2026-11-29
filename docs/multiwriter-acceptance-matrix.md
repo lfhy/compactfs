@@ -1,3 +1,5 @@
+2026-11-29 `MigrationRollout` 对 weighted→HashiCorp 新增 source membership sidecar gate：首次状态写入及 Stop/Fence/Start 恢复前复读 canonical sidecar、source durable fence 和 weighted ConfigHash；缺失/漂移不执行外部生命周期命令。该门禁不等同 WAL/native conversion、operator drain/fence、跨机或掉电资格，见 [rollout gate](migration-rollout-source-membership-20261129.md)。
+
 2026-11-29 新增离线 `PrepareHashiCorpAuthoritySeed`：先绑定 source durable MigrationFence/quorum barrier，再由已验证 CPFSAIM1 为每个静态成员生成独立 fresh identity/configuration/raft.db/snapshot，初始化 marker 在真实 Node.Start 前保持 initializing；Linux 目录 no-replace 发布、seed inventory、目录 fsync、失败 quarantine 和跨秒幂等重试有定向回归。该能力不转换 weighted WAL、不证明 source 成员集合、operator drain/fence、跨机或掉电，HashiCorp 生产切换仍未闭合。详见 [fresh seed](authority-hashicorp-fresh-seed-20261129.md)。
 
 2026-11-29 新增 T Meta 阶段诊断：固定两组、10,000 测量写入/完整读回、三 Meta 输出与独立 Auth size upper 审计通过；这是定位证据，不改变正式性能/跨机/掉电验收状态。见 [报告](multiwriter-meta-phase-diagnostic-20261129.md)。
@@ -437,3 +439,4 @@ transfer, power-loss recovery, or production engine switch.
 2026-11-29 新增 `Authority.CaptureWeightedSourceMembershipEvidence`：在 weighted fresh ViewBarrier 后采集固定成员与 durable ConfigHash，绑定 manifest/fence id，供 sidecar 离线校验；capture 与 InstallMigrationFence 非原子，未关闭 operator drain、WAL/native conversion、跨机或掉电项。详见 [capture](authority-weighted-source-membership-capture-20261129.md)。
 2026-11-29 `PrepareHashiCorpAuthoritySeed` 现在对 weighted source 强制消费 membership sidecar，并在任何 target bytes 前复读 source fence/weighted hard-state ConfigHash；缺失/篡改负控通过，仍不闭合 live operator fence、WAL/native conversion、跨机或掉电。
 2026-11-29 当前 HEAD `0bc996bf` 的 HashiCorp Authority netns/veth normal+raced 门禁分别通过：MajorityIsolation 1.49/2.38s，ReadAdmissionBeforeLeaseExpiry 15.61/13.71s；资源清理为空。它只绑定同宿主 Linux 网络，多数派/旧 leader/fresh barrier 证据不等于跨机、掉电或生产 rollout。详见 [current netns gate](authority-hashicorp-netns-current-20261129.md)。
+2026-11-29 current HEAD `6257b9f6` fresh-seed 三成员真实 process regression normal 0.765s、race 1.753s PASS；覆盖 seed 后 mTLS start/readback、post-seed append、leader SIGKILL、higher-term replacement/reconverge。该证据仍限同宿主，不闭合跨机、掉电或 weighted WAL/native conversion。

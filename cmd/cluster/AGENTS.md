@@ -1,3 +1,5 @@
+2026-11-29 `MigrationRollout` 对 weighted→HashiCorp 目标新增 source membership sidecar gate：首次建 rollout 状态、stopping/fencing 恢复和 starting 前都复读 canonical evidence、source durable fence 与 weighted hard-state ConfigHash；缺失/漂移在 Stop/Fence/target materialize 前 fail closed。paired/HashiCorp source 不要求该 weighted sidecar；它仍不等同 live operator fence、WAL/native conversion、跨机或掉电证据，详见 [`migration-rollout-source-membership`](../../docs/migration-rollout-source-membership-20261129.md)。
+
 2026-11-29 weighted RuntimeConfig 的私有 piggyback 接线仅留隔离树；主树未引入cap字段或组装变更，Hashi/wire/格式不改。固定c1未达原门槛，全部源码/测试/失败保留，无提速资格。 见[拒绝记录](../../docs/raft-commit-piggyback-screen-20261129.md)。
 
 2026-11-28 HashiCorp source transfer 在 `stopping` crash-resume 也执行 inventory+全部成员目录只读重验；inventory JSON 未变而 raft.db/snapshot/marker 变化时，状态保持 stopping、Stop helper 不再调用。初次 intent、prepared→stopping、fence 后 materializer 检查保持。该项只改善本机 fail-closed rollout，不是 operator fence/WAL conversion/跨机/掉电资格。见 [`docs/migration-rollout-stop-resume-preflight-20261128.md`](../../docs/migration-rollout-stop-resume-preflight-20261128.md)。

@@ -94,6 +94,7 @@ type MigrationRolloutConfig struct {
 	HashiCorpTargetStateDirectories       map[string]string
 	HashiCorpTargetSourceInventoryPath    string
 	HashiCorpTargetSourceStateDirectories map[string]string
+	HashiCorpSourceMembershipEvidencePath string
 	HashiCorpTargetQuarantineDirectory    string
 	Destination                           clusterauthority.MigrationEngine
 	StopCommand                           []string
@@ -347,6 +348,9 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := r.validateHashiCorpTargetSourceState(bundle.Authority); err != nil {
 			return false, err
 		}
+		if err := r.validateHashiCorpSourceMembership(bundle.Authority); err != nil {
+			return false, err
+		}
 		id, err := cluster.NewSecret()
 		if err != nil {
 			return false, err
@@ -390,6 +394,9 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := r.validateHashiCorpTargetSourceState(bundle.Authority); err != nil {
 			return false, err
 		}
+		if err := r.validateHashiCorpSourceMembership(bundle.Authority); err != nil {
+			return false, err
+		}
 		state.Phase = migrationRolloutPhaseStop
 		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
 			return false, err
@@ -412,6 +419,9 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := r.validateHashiCorpTargetSourceState(bundle.Authority); err != nil {
 			return false, err
 		}
+		if err := r.validateHashiCorpSourceMembership(bundle.Authority); err != nil {
+			return false, err
+		}
 		if err := r.runCommand(ctx, state, r.cfg.StopCommand); err != nil {
 			return false, err
 		}
@@ -429,6 +439,9 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := r.validateHashiCorpTargetSourceState(bundle.Authority); err != nil {
 			return false, err
 		}
+		if err := r.validateHashiCorpSourceMembership(bundle.Authority); err != nil {
+			return false, err
+		}
 		state.Phase = migrationRolloutPhaseFence
 		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
 			return false, err
@@ -442,7 +455,11 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		state.Phase = migrationRolloutPhaseStart
 		return false, writeMigrationRolloutState(r.cfg.StatePath, state)
 	case migrationRolloutPhaseStart:
-		if _, err := r.validateBundleForState(state); err != nil {
+		bundle, err := r.validateBundleForState(state)
+		if err != nil {
+			return false, err
+		}
+		if err := r.validateHashiCorpSourceMembership(bundle.Authority); err != nil {
 			return false, err
 		}
 		state.Phase = migrationRolloutPhaseStart
@@ -807,6 +824,29 @@ func (r *MigrationRollout) validateHashiCorpTargetSourceState(authorityManifest 
 	return nil
 }
 
+// validateHashiCorpSourceMembership binds a weighted source to the canonical
+// member set captured at its migration cut. It runs before every transition
+// that can enter or resume the stop/fence/start window. The sidecar is only a
+// durable configuration identity; live operator fence evidence remains a
+// separate gate.
+func (r *MigrationRollout) validateHashiCorpSourceMembership(authorityManifest clusterauthority.AuthorityMigrationManifest) error {
+	if r.cfg.Destination.Engine != clusterauthority.EngineHashiCorpRaft || authorityManifest.Source.Engine != clusterauthority.EngineWeightedRaft {
+		return nil
+	}
+	path := strings.TrimSpace(r.cfg.HashiCorpSourceMembershipEvidencePath)
+	if path == "" {
+		return fmt.Errorf("%w: weighted-to-HashiCorp rollout requires source membership evidence", ErrMigrationRollout)
+	}
+	evidence, err := clusterauthority.LoadWeightedSourceMembershipEvidence(path, authorityManifest)
+	if err != nil {
+		return fmt.Errorf("%w: load source membership evidence: %w", ErrMigrationRollout, err)
+	}
+	if err := clusterauthority.ValidateWeightedSourceMembershipEvidenceAtSource(r.cfg.AuthoritySourceDirectory, authorityManifest, evidence); err != nil {
+		return fmt.Errorf("%w: validate source membership evidence: %w", ErrMigrationRollout, err)
+	}
+	return nil
+}
+
 func (r *MigrationRollout) transferHashiCorpTargetState() error {
 	if !r.hashiCorpTargetTransferConfigured() {
 		return nil
@@ -1012,6 +1052,12 @@ func validateMigrationRolloutManagedPaths(cfg MigrationRolloutConfig) error {
 			name string
 			path string
 		}{name: "HashiCorp rollback inventory", path: cfg.HashiCorpTargetRollbackInventoryPath})
+		if cfg.HashiCorpSourceMembershipEvidencePath != "" {
+			paths = append(paths, struct {
+				name string
+				path string
+			}{name: "HashiCorp source membership evidence", path: cfg.HashiCorpSourceMembershipEvidencePath})
+		}
 	}
 	for _, item := range paths {
 		if item.path == "" {

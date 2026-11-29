@@ -1,3 +1,5 @@
+2026-11-29 新增 [MigrationRollout source membership gate](migration-rollout-source-membership-20261129.md)：weighted→HashiCorp 在写 rollout 状态和外部 Stop/Fence/Start 前复核 sidecar、durable fence 与 ConfigHash；它只收紧本机 operator 输入，不提供 WAL/native 转换、跨机或掉电资格。
+
 2026-11-29 新增 [HashiCorp seed CLI](authority-hashicorp-seed-cli-20261129.md)：operator 可通过
 `migration-authority-seed prepare` 调用既有离线 fresh-seed executor，weighted source 的 membership
 sidecar/fence/ConfigHash gate 在写目标前生效；命令不启动服务、不转换 WAL、不提供跨机或掉电资格。

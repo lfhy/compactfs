@@ -1,3 +1,5 @@
+2026-11-29 rollout weighted source flow：Load bundle → load/validate source membership sidecar at source → persist prepared/stopping/fencing intent → external Stop/Fence → revalidate before Start/target transfer；任一 sidecar/fence/ConfigHash drift 都不进入外部生命周期命令。
+
 2026-11-29 CLI seed flow：`migration-authority-seed prepare` → source manifest/target manifest/map 读取 → `PrepareHashiCorpAuthoritySeed` 的 fence、membership、CPFSAIM1 和路径 gate → 每成员 fresh staging/no-replace/quarantine → initializing seed inventory；CLI 不负责 start、fence、WAL 转换或 serving。
 
 2026-11-29 离线 HashiCorp fresh seed 流程为：读取并校验 source durable MigrationFence/quorum barrier → 校验 Authority/target manifest 与 CPFSAIM1 artifact → 校验 source、成员目录和 quarantine 不重叠 → 每成员 staging 写 identity、static configuration、fresh snapshot → Linux 用 `renameat2(RENAME_NOREPLACE)` 逐目录发布并 fsync → 记录 initializing seed inventory；任何阶段失败都保留到 quarantine。真实 Node.Start 仍负责 Restore、完成 marker 和 serving 激活，流程不转换 weighted WAL。

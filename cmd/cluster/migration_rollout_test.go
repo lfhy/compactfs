@@ -337,6 +337,31 @@ func TestMigrationRolloutMaterializesHashiCorpTargetManifestForStart(t *testing.
 	}
 }
 
+func TestMigrationRolloutRequiresWeightedSourceMembershipBeforeCutover(t *testing.T) {
+	r := &MigrationRollout{cfg: MigrationRolloutConfig{
+		Destination:              clusterauthority.MigrationEngine{Engine: clusterauthority.EngineHashiCorpRaft, Version: clusterauthority.EngineVersionV1},
+		AuthoritySourceDirectory: t.TempDir(),
+	}}
+	manifest := clusterauthority.AuthorityMigrationManifest{
+		Source: clusterauthority.MigrationCut{Engine: clusterauthority.EngineWeightedRaft, EngineVersion: clusterauthority.EngineVersionV1},
+	}
+	if err := r.validateHashiCorpSourceMembership(manifest); err == nil {
+		t.Fatal("weighted-to-HashiCorp rollout accepted without source membership evidence")
+	}
+}
+
+func TestMigrationRolloutAllowsPairedSourceWithoutWeightedMembership(t *testing.T) {
+	r := &MigrationRollout{cfg: MigrationRolloutConfig{
+		Destination: clusterauthority.MigrationEngine{Engine: clusterauthority.EngineHashiCorpRaft, Version: clusterauthority.EngineVersionV1},
+	}}
+	manifest := clusterauthority.AuthorityMigrationManifest{
+		Source: clusterauthority.MigrationCut{Engine: clusterauthority.EnginePairedAuthority, EngineVersion: clusterauthority.EngineVersionV1},
+	}
+	if err := r.validateHashiCorpSourceMembership(manifest); err != nil {
+		t.Fatalf("paired source unexpectedly required weighted membership: %v", err)
+	}
+}
+
 func TestMigrationRolloutRejectsConflictingHashiCorpTargetManifest(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	r, err := NewMigrationRollout(cfg)

@@ -33,6 +33,7 @@ func migrationRolloutCLIArgs(t *testing.T, stop string) []string {
 		"--hashicorp-target-manifest", filepath.Join(root, "hashicorp-target.json"),
 		"--hashicorp-target-inventory", filepath.Join(root, "hashicorp-inventory.json"),
 		"--hashicorp-target-state-dirs", filepath.Join(root, "hashicorp-state-dirs.json"),
+		"--hashicorp-source-membership", filepath.Join(root, "hashicorp-source-membership.json"),
 		"--hashicorp-target-quarantine", filepath.Join(root, "hashicorp-target-quarantine"),
 		"--destination-engine", "hashicorp-raft", "--destination-version", "1",
 		"--stop-command", stop, "--fence-command", string(command), "--start-command", string(command),
@@ -53,7 +54,7 @@ func TestMigrationRolloutCLIParsesExplicitOperatorInputs(t *testing.T) {
 	if c.migrationRollout == nil || c.migrationRollout.action != "step" || c.migrationRollout.destinationVersion != 1 {
 		t.Fatalf("unexpected migration rollout command: %+v", c.migrationRollout)
 	}
-	if c.migrationRollout.timeout <= 0 || c.migrationRollout.destinationEngine != "hashicorp-raft" {
+	if c.migrationRollout.timeout <= 0 || c.migrationRollout.destinationEngine != "hashicorp-raft" || c.migrationRollout.hashicorpSourceMembership == "" {
 		t.Fatalf("unexpected rollout defaults: %+v", c.migrationRollout)
 	}
 }

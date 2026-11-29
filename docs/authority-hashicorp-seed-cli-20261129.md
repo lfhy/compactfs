@@ -30,3 +30,15 @@ CGO_ENABLED=0 GOWORK=off compactfs server migration-authority-seed prepare \
 This is operator wiring only. Same-host tests do not provide cross-host or
 power-loss evidence, and weighted-to-HashiCorp WAL/native conversion remains a
 separate open requirement.
+
+Current-HEAD executor regression (`6257b9f6`) passed with the isolated disk4
+temporary root:
+
+```text
+CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority -run '^TestPrepareHashiCorpAuthoritySeedStartsThreeMembers$' -count=1  # PASS 0.765s
+CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/authority -run '^TestPrepareHashiCorpAuthoritySeedStartsThreeMembers$' -count=1  # PASS 1.753s
+```
+
+The test starts three same-host mTLS child processes, checks restored domains
+and watermarks, appends after seeding, kills the leader, and verifies a higher
+term replacement append and reconvergence. It remains same-host evidence.

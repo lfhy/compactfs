@@ -1132,4 +1132,7 @@ migration. See `docs/authority-migration-image-cut-validation-20261128.md`.
 2026-11-29 `Authority.CaptureWeightedSourceMembershipEvidence` 已接入 weighted fresh ViewBarrier/runtime members+ConfigHash capture，并以真实 single-voter Authority regression 验证 cut/hash binding；它与 InstallMigrationFence 仍是 caller quiesce 下的两步，未宣称原子 fence/全体在线/跨机/掉电。
 2026-11-29 `PrepareHashiCorpAuthoritySeed` 已把 weighted membership sidecar 设为 target staging 前的必需 gate，复读 source fence 与 durable ConfigHash；缺失/漂移不写目标，sidecar 仍不等价于 live operator fencing 或 WAL conversion。
 2026-11-29 HEAD `0bc996bf` Authority netns/veth 多数派门禁重新实测：MajorityIsolation normal/race 1.49/2.38s，ReadAdmissionBeforeLeaseExpiry 15.61/13.71s；每项独立运行、disk4 TMPDIR、资源清理为空。仅同宿主网络证据。
+2026-11-29 `MigrationRollout` 已接入 weighted→HashiCorp source membership gate：首次写状态及 Stop/Fence/Start 恢复前复读 canonical sidecar、source durable fence 和 weighted ConfigHash，缺失/漂移不调用外部命令。paired/HashiCorp source 兼容，live fence/WAL conversion/跨机/掉电仍 OPEN。
+
 2026-11-29 `migration-authority-seed prepare` 已接入现有离线 `PrepareHashiCorpAuthoritySeed`：operator 可从 source manifest/target manifest/map 直接执行 fresh 多成员 seed；weighted source 传 membership sidecar 后在写目标前复核 durable fence/ConfigHash。CLI 不启动服务、不转换 WAL、不授跨机/掉电资格。见 `docs/authority-hashicorp-seed-cli-20261129.md`。
+2026-11-29 current HEAD `6257b9f6` fresh-seed three-member process regression rebound：normal 0.765s、race 1.753s PASS，覆盖 seed 后真实 mTLS child start/readback、append、leader SIGKILL、higher-term replacement/reconverge；同宿主证据，不等于跨机/掉电/WAL conversion。

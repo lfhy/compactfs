@@ -1,3 +1,5 @@
+2026-11-29 `migration-rollout` CLI 新增 `hashicorp_source_membership` / `--hashicorp-source-membership`，传给 coordinator 作为 weighted→HashiCorp 的 source membership evidence；缺失或漂移在外部 Stop/Fence 前拒绝，仍不执行服务 drain、WAL/native conversion 或跨机/掉电证明。见 [`migration-rollout-source-membership`](../../docs/migration-rollout-source-membership-20261129.md)。
+
 2026-11-29 新增 `migration-authority-seed prepare`：CLI 只组装现有离线
 `PrepareHashiCorpAuthoritySeed`，读取 source/target manifest、成员目录 map、durable fence、CPFSAIM1
 image、quarantine 和可选 seed inventory；weighted source 必须传 membership sidecar。它不启动 Raft、
