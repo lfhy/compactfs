@@ -1,3 +1,5 @@
+2026-11-29 Current HEAD `21c41a95` netns/veth rerun passes: MajorityIsolation 1.15/1.56s and ReadAdmissionBeforeLeaseExpiry 16.39/14.09s (normal/race). Same-host evidence only; no cross-host or power-loss claim.
+
 2026-11-29 Linux `TestPrepareHashiCorpAuthoritySeedFromLiveWeightedSource`
 connects a real weighted source commit/capture/reopen/membership/fence sequence
 to three fresh HashiCorp member directories and real mTLS child `Node.Start`

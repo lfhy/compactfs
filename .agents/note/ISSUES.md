@@ -1,3 +1,5 @@
+2026-11-29 CLOSED evidence rebinding: four current-HEAD Authority netns/veth normal/race runs pass on disk4; cross-host, physical power-loss, WAL/native conversion and operator fence remain OPEN.
+
 2026-11-29 CLOSED/withdrawn: `90f76935`, `106587da`, and `95bc23a9` attempted client-local direct durable Sync/Fsync elision, but shared inode `core.Handle` generations make it unsafe across sessions. The active tree keeps server barriers; future work requires a linearizable server-side proof. The 20× gap and formal matched A/B remain OPEN.
 
 2026-11-29 Current-head Authority netns evidence is rebound and passing (normal/race: majority 1.47/1.15s, read admission 17.05/16.89s); the 20x durable write gap and HashiCorp WAL/native, operator-fence, cross-host and power-loss qualifications remain OPEN.

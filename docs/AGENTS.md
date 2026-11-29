@@ -1,3 +1,5 @@
+2026-11-29 Authority netns/veth evidence rerun at current HEAD `21c41a95`: MajorityIsolation normal/race 1.15/1.56s and ReadAdmissionBeforeLeaseExpiry 16.39/14.09s. This remains same-host evidence only.
+
 2026-11-29 The direct durable Sync/Fsync elision was withdrawn after a cross-session shared-Handle audit; the withdrawal record preserves the exact failure mode and required server-side proof for future work.
 
 2026-11-29 新增 `authority-hashicorp-live-source-seed-process-20261129.md`：真实 weighted source planner/reopen/capture/fence 接入三成员 mTLS Node.Start/readback/failover；文档明确同宿主范围及 WAL/native、operator fence、跨机和掉电未闭合。

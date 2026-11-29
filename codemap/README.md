@@ -1,3 +1,5 @@
+2026-11-29 [current Authority netns gate](../docs/authority-hashicorp-netns-current-20261129.md) is rebound to `21c41a95`: MajorityIsolation 1.15/1.56s and ReadAdmissionBeforeLeaseExpiry 16.39/14.09s normal/race, with owned disk4 resources cleaned; cross-host, power-loss and operator rollout remain OPEN.
+
 2026-11-29 The direct durable Sync/Fsync elision was withdrawn after the cross-session shared-Handle audit; the active client keeps server barriers. See [`withdrawn proof`](../docs/direct-durable-sync-elision-withdrawn-20261129.md).
 
 2026-11-29 Authority migration 新增 `PrepareHashiCorpAuthoritySeed`：先读取与 manifest 精确匹配的 source durable `MigrationFence`，再使用已验证 CPFSAIM1 为每个静态成员生成 fresh identity/configuration/raft.db/snapshot，初始化 marker 在 Node.Start 前保持 initializing，失败目录进入 quarantine；Linux 发布为 `RENAME_NOREPLACE`，seed inventory 不复用 serving inventory。该路径仍不做 weighted WAL 转换、source 成员集合/operator drain-fence 或跨机/掉电证明。见 [`docs/authority-hashicorp-fresh-seed-20261129.md`](../docs/authority-hashicorp-fresh-seed-20261129.md)。

@@ -1,6 +1,6 @@
 2026-11-29 A client-local direct durable Sync/Fsync proof was withdrawn: `core.Handle` durability is shared by inode across sessions, so another writer's dirty generation cannot be safely observed by a local File. The active path keeps server Sync/Fsync; see the [withdrawal record](../docs/direct-durable-sync-elision-withdrawn-20261129.md).
 
-2026-11-29 Current HEAD `9c6474316bcf` rebinds the Authority-only Linux netns/veth gate: normal/race MajorityIsolation 1.47/1.15s and ReadAdmissionBeforeLeaseExpiry 17.05/16.89s. This remains same-host evidence only; it does not qualify cross-host, power-loss, operator fencing or WAL/native conversion.
+2026-11-29 Current HEAD `21c41a95` rebinds the Authority-only Linux netns/veth gate: normal/race MajorityIsolation 1.15/1.56s and ReadAdmissionBeforeLeaseExpiry 16.39/14.09s. This remains same-host evidence only; it does not qualify cross-host, power-loss, operator fencing or WAL/native conversion.
 
 2026-11-29 The live weighted source seed process gate now joins real
 source-side planner/reopen/membership/fence evidence to three mTLS HashiCorp

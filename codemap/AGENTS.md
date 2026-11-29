@@ -1,3 +1,5 @@
+2026-11-29 Current Authority netns gate is rebound to `21c41a95` with four fresh disk4 normal/race runs; the matrix still excludes cross-host, power-loss and operator-fence qualification.
+
 2026-11-29 地图新增真实 weighted source→membership/fence→三成员 HashiCorp Node.Start 组合门禁；身份/marker/domain/readback/failover 通过，仍限同宿主，不闭合 WAL/native、operator fence、跨机或掉电。见 [live source seed](../docs/authority-hashicorp-live-source-seed-process-20261129.md)。
 
 2026-11-29 地图记录 current-head old/current 正式比较的实际 3×(1k,10k) 矩阵、独立 verifier 绑定与 20× write gap；不把同宿主结果扩展为跨机、掉电或优化资格。

@@ -1,3 +1,5 @@
+2026-11-29 Netns evidence is now bound to `21c41a95`; next work remains operator drain/fence and per-member rollout, with no cross-host or power-loss inference.
+
 2026-11-29 下一步性能只能设计 server-side generation/probe 或 matched server-phase A/B；不得恢复 client-local per-handle Sync/Fsync proof。跨 writer shared Handle、quorum/RF3/Lease/Fencing 和正式性能口径保持不变。
 
 2026-11-29 Next evidence step is now bound to current HEAD `9c6474316bcf`: retain the Authority netns normal/race gate results (1.47/1.15s majority, 17.05/16.89s read admission) as same-host evidence, then continue operator drain/fence and per-member bundle work; do not infer cross-host or production cutover.

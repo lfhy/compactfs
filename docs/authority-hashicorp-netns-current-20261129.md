@@ -1,6 +1,6 @@
 # Current HashiCorp Authority netns gate
 
-From current HEAD `9c6474316bcf` with the live-stale-rejoin assertion
+From current HEAD `21c41a95` with the live-stale-rejoin assertion
 in this feature commit, the Linux root host ran the two opt-in Authority network
 namespace tests against private bridge/veth resources and loopback mTLS child
 processes. Each test was run separately so the harness's PID-derived veth
@@ -8,8 +8,8 @@ names could not collide between two back-to-back harness instances.
 
 | Test | CGO=0 | CGO=1 race | Result |
 | --- | ---: | ---: | --- |
-| `TestAuthorityHashiCorpNetNSMajorityIsolation` | 1.47 s | 1.15 s | PASS |
-| `TestAuthorityHashiCorpNetNSReadAdmissionBeforeLeaseExpiry` | 17.05 s | 16.89 s | PASS |
+| `TestAuthorityHashiCorpNetNSMajorityIsolation` | 1.15 s | 1.56 s | PASS |
+| `TestAuthorityHashiCorpNetNSReadAdmissionBeforeLeaseExpiry` | 16.39 s | 14.09 s | PASS |
 
 The gate covered one isolated follower while the two-node majority committed,
 no-majority write rejection, old-leader isolation, replacement election,
