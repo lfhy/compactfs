@@ -1,3 +1,4 @@
+2026-11-29 OPEN：CLI 目前已接入离线 fresh-seed executor，MigrationRollout 已有 source membership fail-closed gate，但尚缺真实 operator CLI positive/negative rollout、source fence 后逐成员 bundle 与 Node.Start readback；WAL/native conversion、operator drain/fence、跨物理机/掉电及 20.5397× 写差距仍未闭合。
 2026-11-29 OPEN：`PrepareHashiCorpAuthoritySeed` 已读取并绑定 source durable MigrationFence（安装路径含 quorum barrier），但不读取或转换 weighted WAL，也没有 source 成员集合证据。仍缺逐成员 native/Authority 切换编排、operator drain/fence、启动后真实三成员 readback，以及跨物理机/掉电证据。
 
 2026-11-29 OPEN：T 诊断热点不能直接旁路。Gate 缓存/TTL 会削弱 fresh quorum/fencing，publish 的微优化不足以解释20.5397倍差距；正式性能仍 OPEN，HashiCorp engine切换、离线迁移/rollback、跨机/掉电也 OPEN。
