@@ -1,3 +1,5 @@
+2026-11-29 direct plan version reuse removes one duplicate immutable-entry hash in the client server path; matched local 5x100 screen observed about 7.8% median improvement, with no formal qualification. The current old/current 20x write gap remains OPEN and all Sync/quorum/RF3/Lease/CAS boundaries stay required. See [record](direct-snapshot-version-reuse-20261129.md).
+
 2026-11-29 `MigrationRollout` durable `starting` crash-resume 在 transfer、target materialize 和 `Start` 前重新验证 source-cut Meta/Auth fence evidence；篡改证据时保持 `starting`、不调用 target start。该项只关闭本机 fail-open 回归，不增加 operator drain/fence、WAL/native conversion、跨机或掉电资格。见 [starting resume fence revalidation](migration-rollout-start-resume-fence-revalidation-20261129.md)。
 
 2026-11-29 `TestPrepareHashiCorpAuthoritySeedFromLiveWeightedSource` 通过真实 weighted source planner/reopen/membership/fence 生成三成员 HashiCorp seed，并完成 mTLS Node.Start identity/domain readback、leader replacement 与追加；normal/race 1.48/2.10s。仅同宿主组合证据，不等于 WAL/native conversion、operator drain/fence、跨机或掉电资格，见 [live-source seed gate](authority-hashicorp-live-source-seed-process-20261129.md)。

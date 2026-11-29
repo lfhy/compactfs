@@ -86,11 +86,26 @@ type directExternalFile interface {
 	CommitExternalWindowDirectAdmitted(context.Context, string, int64, chunk.Ref, core.ExternalChunk, time.Time, meta.CommitAdmission) (meta.Entry, error)
 }
 
-func directExternalSnapshot(ctx context.Context, f externalFile) (meta.Entry, error) {
-	if direct, ok := f.(directExternalFile); ok {
-		return direct.ExternalSnapshotForDirect(ctx)
+type versionedDirectExternalFile interface {
+	ExternalSnapshotForDirectWithVersion(context.Context) (meta.Entry, string, error)
+}
+
+func directExternalSnapshot(ctx context.Context, f externalFile) (meta.Entry, string, error) {
+	if versioned, ok := f.(versionedDirectExternalFile); ok {
+		return versioned.ExternalSnapshotForDirectWithVersion(ctx)
 	}
-	return f.ExternalSnapshot(ctx)
+	if direct, ok := f.(directExternalFile); ok {
+		entry, err := direct.ExternalSnapshotForDirect(ctx)
+		if err != nil {
+			return meta.Entry{}, "", err
+		}
+		return entry, core.ExternalVersion(entry), nil
+	}
+	entry, err := f.ExternalSnapshot(ctx)
+	if err != nil {
+		return meta.Entry{}, "", err
+	}
+	return entry, core.ExternalVersion(entry), nil
 }
 
 func directCommitExternal(ctx context.Context, f externalFile, version string, size int64, patches []core.ExternalChunk, expires time.Time, admit meta.CommitAdmission) (meta.Entry, error) {
@@ -340,6 +355,10 @@ func (s *Server) readGrants(ctx context.Context, p cluster.Principal, records []
 	return result, nil
 }
 func (s *Server) makeDirectPlan(ctx context.Context, p cluster.Principal, q request, f *sharedFile, e meta.Entry, writing bool) (directPlan, error) {
+	return s.makeDirectPlanWithVersion(ctx, p, q, f, e, core.ExternalVersion(e), writing)
+}
+
+func (s *Server) makeDirectPlanWithVersion(ctx context.Context, p cluster.Principal, q request, f *sharedFile, e meta.Entry, version string, writing bool) (directPlan, error) {
 	if q.GrantFormat != 0 && q.GrantFormat != 1 && q.GrantFormat != directGrantFormat {
 		return directPlan{}, syscall.EPROTONOSUPPORT
 	}
@@ -351,7 +370,7 @@ func (s *Server) makeDirectPlan(ctx context.Context, p cluster.Principal, q requ
 	if q.Size > cs-q.Offset%cs {
 		return directPlan{}, syscall.EINVAL
 	}
-	plan := directPlan{Version: core.ExternalVersion(e), Size: e.Size, Index: index, Leaves: map[string][]dataGrant{}, Expires: time.Now().Add(s.cfg.PlanTTL)}
+	plan := directPlan{Version: version, Size: e.Size, Index: index, Leaves: map[string][]dataGrant{}, Expires: time.Now().Add(s.cfg.PlanTTL)}
 	if q.GrantFormat == directGrantFormat {
 		plan.GrantFormat = directGrantFormat
 	}
@@ -514,7 +533,7 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 		if writing && (s.conflictingLease(f, index) || len(s.leases)+s.pendingBegins >= s.cfg.MaxPlans) {
 			return failure(syscall.EAGAIN), nil
 		}
-		e, err := directExternalSnapshot(ctx, ef)
+		e, version, err := directExternalSnapshot(ctx, ef)
 		if err != nil {
 			return failure(err), nil
 		}
@@ -564,7 +583,7 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 				durable = &record
 			}
 		}
-		dp, err := s.makeDirectPlan(ctx, p, q, f, e, writing)
+		dp, err := s.makeDirectPlanWithVersion(ctx, p, q, f, e, version, writing)
 		if err != nil {
 			if durable != nil {
 				s.releaseDurableLease(*durable, cleanupSlot)

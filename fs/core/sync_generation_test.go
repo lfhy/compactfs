@@ -136,9 +136,12 @@ func TestDirectExternalSnapshotProofAvoidsOnlyDuplicatePreDrain(t *testing.T) {
 			t.Errorf("close direct proof: %v", err)
 		}
 	}()
-	before, err := file.ExternalSnapshotForDirect(ctx)
+	before, version, err := file.ExternalSnapshotForDirectWithVersion(ctx)
 	if err != nil {
 		t.Fatalf("direct snapshot: %v", err)
+	}
+	if version != ExternalVersion(before) {
+		t.Fatalf("direct snapshot version=%q does not match entry version=%q", version, ExternalVersion(before))
 	}
 	snapshotSyncs := engine.syncs.Load()
 	body := []byte("direct publish")
@@ -146,7 +149,7 @@ func TestDirectExternalSnapshotProofAvoidsOnlyDuplicatePreDrain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := file.CommitExternalDirectBeforeAdmitted(ctx, ExternalVersion(before), int64(len(body)), []ExternalChunk{{Index: 0, Ref: ref}}, time.Time{}, nil); err != nil {
+	if _, err := file.CommitExternalDirectBeforeAdmitted(ctx, version, int64(len(body)), []ExternalChunk{{Index: 0, Ref: ref}}, time.Time{}, nil); err != nil {
 		t.Fatalf("direct external commit: %v", err)
 	}
 	if got := engine.syncs.Load(); got != snapshotSyncs+1 {

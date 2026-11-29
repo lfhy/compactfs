@@ -141,7 +141,7 @@ func (s *Server) handleDirectBegin(ctx context.Context, p cluster.Principal, q r
 		owner = &directBeginOwner{done: make(chan struct{})}
 		f.pendingBegin = owner
 		s.pendingBegins++
-		e, err := func() (meta.Entry, error) {
+		e, version, err := func() (meta.Entry, string, error) {
 			stateLocked := true
 			defer func() {
 				if stateLocked {
@@ -183,7 +183,8 @@ func (s *Server) handleDirectBegin(ctx context.Context, p cluster.Principal, q r
 		}
 		// makeDirectPlan consumes only the captured immutable metadata; it
 		// deliberately receives no DataFile that close may already have retired.
-		dp, err := s.makeDirectPlan(ctx, p, q, nil, e, true)
+		var dp directPlan
+		dp, err = s.makeDirectPlanWithVersion(ctx, p, q, nil, e, version, true)
 		if err != nil {
 			return failure(err), nil
 		}

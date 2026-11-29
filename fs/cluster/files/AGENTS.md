@@ -1,3 +1,5 @@
+2026-11-29 direct begin/legacy direct plan 携带 core snapshot 返回的精确 `ExternalVersion`，去掉同一 immutable entry 的第二次 hash；optional interface 缺失时保留一次 fallback hash，wire、Lease/CAS、Authority/Data durability 与 Sync 边界不变。见[版本复用记录](../../../docs/direct-snapshot-version-reuse-20261129.md)。
+
 2026-11-29 withdrawn client-side direct durable Sync/Fsync elision: the proof was per remote File but core.Handle durability is shared by inode across sessions. Keep server Sync/Fsync until a server-side generation/probe preserves that boundary. See [withdrawal](../../../docs/direct-durable-sync-elision-withdrawn-20261129.md) and the cross-handle negative regression.
 
 2026-11-29 T 诊断把 files.gate_wait、state/file lock、snapshot、lease、publish 和 namespace commit 作为嵌套观察区间；它不改变 direct write/Sync/Close 所有权或错误边界，主树未接入。

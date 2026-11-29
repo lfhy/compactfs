@@ -1,3 +1,5 @@
+2026-11-29 core direct snapshot proof 返回 exact `ExternalVersion`，Files 的 direct.begin 与 legacy direct plan 复用它；generic external path 与所有 distributed durability/CAS 边界保持。局部收益不授正式性能资格，见 [记录](../docs/direct-snapshot-version-reuse-20261129.md)。
+
 2026-11-29 `MigrationRollout` 的 durable `starting` resume 在 transfer、target materialize 和 `Start` 前重新验证 source-cut 绑定的 Meta/Auth fence evidence；被替换或漂移时保持 `starting` 且不发出目标启动命令。该 gate 只收敛本机 crash-resume fail-open 窗口，不增加 operator drain/fence、WAL/native conversion、跨机或掉电资格。见 [`migration-rollout-start-resume-fence-revalidation`](../docs/migration-rollout-start-resume-fence-revalidation-20261129.md)。
 
 2026-11-29 A client-local direct durable Sync/Fsync proof was withdrawn: `core.Handle` durability is shared by inode across sessions, so another writer's dirty generation cannot be safely observed by a local File. The active path keeps server Sync/Fsync; see the [withdrawal record](../docs/direct-durable-sync-elision-withdrawn-20261129.md).

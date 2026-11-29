@@ -1,3 +1,5 @@
+2026-11-29 `ExternalSnapshotForDirectWithVersion` 返回与 immutable direct snapshot 同一份 `ExternalVersion`；direct plan 可复用该值而不重复 hash。generic ExternalSnapshot、Sync、RF3、Lease/CAS 与确认边界保持，详见[版本复用记录](../../docs/direct-snapshot-version-reuse-20261129.md)。
+
 2026-11-29 `create_topology_test.go` 的 Engine 通知早于 Namespace RAM 发布，测试先 `ViewPublished` 再执行原 Lookup，继续以 openMu 阻止首个句柄注册；topology锁/句柄存活原断言和生产代码保持。强制旧失败、正控及六QA见[报告](../../docs/core-create-publication-fixture-20261129.md)。
 
 2026-11-28 direct immutable publication now has a single-use `ExternalSnapshotForDirect` proof bound to handle generation and `ExternalVersion`; only the matching direct commit/window consumes it. Generic external publication still forces its independent pre-drain, while post-publication SyncMetadata, RF3 receipts, lease/CAS and native Sync boundaries remain. See [`docs/core-direct-snapshot-proof-20261128.md`](../../docs/core-direct-snapshot-proof-20261128.md).

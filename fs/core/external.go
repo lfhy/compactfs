@@ -70,26 +70,36 @@ func (f *File) ExternalSnapshot(ctx context.Context) (meta.Entry, error) {
 // boundary. The proof is bound to the current handle generation and exact
 // ExternalVersion, and is never used by generic CommitExternal callers.
 func (f *File) ExternalSnapshotForDirect(ctx context.Context) (meta.Entry, error) {
+	entry, _, err := f.ExternalSnapshotForDirectWithVersion(ctx)
+	return entry, err
+}
+
+// ExternalSnapshotForDirectWithVersion establishes the direct immutable
+// publish proof and returns the exact ExternalVersion computed for that same
+// snapshot. Callers that build a direct plan can carry this value forward
+// instead of hashing the unchanged entry a second time.
+func (f *File) ExternalSnapshotForDirectWithVersion(ctx context.Context) (meta.Entry, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.closed {
-		return meta.Entry{}, os.ErrClosed
+		return meta.Entry{}, "", os.ErrClosed
 	}
 	f.h.opMu.Lock()
 	defer f.h.opMu.Unlock()
 	f.directSnapshotValid = false
 	f.h.invalidateDurability()
 	if err := f.sync(ctx, true); err != nil {
-		return meta.Entry{}, err
+		return meta.Entry{}, "", err
 	}
 	entry, err := f.h.fs.namespace.Get(f.h.inode)
 	if err != nil {
-		return meta.Entry{}, err
+		return meta.Entry{}, "", err
 	}
 	f.directSnapshotGeneration = f.h.dirtyGeneration.Load()
-	f.directSnapshotVersion = ExternalVersion(entry)
+	version := ExternalVersion(entry)
+	f.directSnapshotVersion = version
 	f.directSnapshotValid = true
-	return entry, nil
+	return entry, version, nil
 }
 
 type ExternalChunk struct {
