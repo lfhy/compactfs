@@ -1,4 +1,4 @@
-2026-11-29 `MigrationRollout` fence evidence now validates the concrete Files/Auth quiesce proof payload, not only valid JSON. The new record documents canonical schema, source generation binding and same-host-only scope; no operator drain/fence, WAL/native, cross-host or power-loss qualification is claimed. See [quiesce proof binding](migration-rollout-quiesce-proof-binding-20261129.md).
+2026-11-29 `MigrationRollout` fence evidence now validates the concrete Files/Auth quiesce proof payload, not only valid JSON. The new record documents canonical schema, source generation and Auth watermark binding, and same-host-only scope; no operator drain/fence, WAL/native, cross-host or power-loss qualification is claimed. See [quiesce proof binding](migration-rollout-quiesce-proof-binding-20261129.md).
 
 2026-11-29 `TestMetaHashiCorpNetworkIsolationNetNS` now verifies a live stale Meta leader after veth restoration: the first direct write is rejected and the service cannot advance beyond the replacement cut before catch-up. The normal/race opt-in runs pass on disk4; scope remains same-host Linux only. See [live stale gate](meta-hashicorp-live-stale-netns-20261129.md).
 

@@ -1,4 +1,4 @@
-2026-11-29 Next rollout work remains real operator drain/fence and per-member production start/readback. Kind-specific local quiesce proof binding is closed in the coordinator, but does not provide cross-host, WAL/native conversion or power-loss evidence.
+2026-11-29 Next rollout work remains real operator drain/fence and per-member production start/readback. Auth quiesce proof sequence is now bound to the Authority `DomainApplied["auth"]` watermark; this local gate does not provide cross-host, WAL/native conversion or power-loss evidence.
 
 2026-11-29 下一步网络证据已补 Meta HashiCorp 产品 live stale writer：旧 leader 不杀进程重连后的第一笔 direct 写必须 fail-closed，之后再 catch-up/readback。继续只做同宿主 netns/veth 或真实 operator drain/fence；不得把它外推为跨机、掉电、WAL/native conversion 或默认 engine 切换。见 `docs/meta-hashicorp-live-stale-netns-20261129.md`。
 

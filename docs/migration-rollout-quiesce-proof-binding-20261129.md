@@ -12,7 +12,9 @@ namespace, use unique namespace IDs, carry a non-empty metadata instance, and
 report `mutation_ops == 0` for every namespace. The physical Authority
 replica ID and stable Meta service ID are separate identities. Auth evidence
 must be `auth.QuiesceProof` v1 for the source cluster, the Auth node identity,
-and the source epoch/incarnation. Both proofs
+the source epoch/incarnation, and the exact `sequence` recorded in the
+Authority response's `DomainApplied["auth"]` watermark. A same-generation
+older Auth sequence therefore cannot be replayed as fresh fence evidence. Both proofs
 must be canonical JSON with no duplicate or unknown fields. Opaque, stale,
 cross-service, in-flight, or replay-shaped payloads fail closed before the
 rollout can leave `fencing`.

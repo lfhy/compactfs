@@ -63,6 +63,7 @@ func writeMigrationTestEvidence(env, kind string) string {
 			Status: clusterauthority.Status{ClusterID: source.ClusterID, NodeID: source.NodeID, Incarnation: source.Incarnation, Epoch: source.Epoch},
 			Fence:  fence, ProofVersion: clusterauthority.MigrationProofVersion, Quiesced: true,
 			QuiesceEvidence: migrationTestQuiesceEvidence(kind, source), StableCut: source,
+			DomainApplied: map[string]uint64{"auth": 0},
 		}
 		evidence := MigrationFenceEvidence{
 			Format: migrationFenceEvidenceFormat, FormatVersion: migrationFenceEvidenceVersion,
@@ -2247,6 +2248,7 @@ func TestMigrationEvidenceFilesMustMatchProofDigests(t *testing.T) {
 		Status: clusterauthority.Status{ClusterID: source.ClusterID, NodeID: source.NodeID, Incarnation: source.Incarnation, Epoch: source.Epoch},
 		Fence:  &fence, ProofVersion: clusterauthority.MigrationProofVersion, Quiesced: true,
 		QuiesceEvidence: migrationTestQuiesceEvidence(migrationEvidenceKindMeta, source), StableCut: source,
+		DomainApplied: map[string]uint64{"auth": 0},
 	}
 	authResponse := response
 	authResponse.QuiesceEvidence = migrationTestQuiesceEvidence(migrationEvidenceKindAuth, source)
@@ -2381,5 +2383,27 @@ func TestMigrationQuiesceEvidenceRejectsOpaqueAndStaleProofs(t *testing.T) {
 	staleRaw, _ := json.Marshal(staleAuth)
 	if err := validateMigrationQuiesceEvidence(staleRaw, source, migrationEvidenceKindAuth); err == nil {
 		t.Fatal("stale Auth proof accepted")
+	}
+	state := migrationRolloutState{
+		MigrationID: "migration", AuthorityMigrationID: "authority", NativeMigrationID: "native",
+		Destination: clusterauthority.MigrationEngine{Engine: clusterauthority.EngineHashiCorpRaft, Version: 1},
+	}
+	fence := clusterauthority.MigrationFence{
+		Format: "compactfs-authority-migration-fence", FormatVersion: 1,
+		MigrationID: state.MigrationID, AuthorityMigrationID: state.AuthorityMigrationID,
+		NativeMigrationID: state.NativeMigrationID, Destination: state.Destination, Source: source,
+	}
+	result := clusterauthority.MigrationAdminResult{
+		Fence: &fence, ProofVersion: clusterauthority.MigrationProofVersion, Quiesced: true,
+		QuiesceEvidence: validAuth, StableCut: source, DomainApplied: map[string]uint64{"auth": 0},
+	}
+	if err := validateMigrationAdminResponse(result, state, source, migrationEvidenceKindAuth); err != nil {
+		t.Fatalf("watermark-bound Auth proof rejected: %v", err)
+	}
+	staleSequence := clusterauth.QuiesceProof{Version: clusterauth.QuiesceProofVersion, ClusterID: source.ClusterID, NodeID: clusterauth.NodeID, Epoch: source.Epoch, Incarnation: source.Incarnation, Sequence: 1}
+	staleSequenceRaw, _ := json.Marshal(staleSequence)
+	result.QuiesceEvidence = staleSequenceRaw
+	if err := validateMigrationAdminResponse(result, state, source, migrationEvidenceKindAuth); err == nil {
+		t.Fatal("Auth proof with stale native sequence accepted")
 	}
 }

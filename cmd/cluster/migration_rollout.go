@@ -1478,7 +1478,22 @@ func validateMigrationAdminResponse(result clusterauthority.MigrationAdminResult
 	if len(quiesce) == 0 || bytes.Equal(quiesce, []byte("null")) || !json.Valid(quiesce) {
 		return errors.New("response has no valid quiesce evidence")
 	}
-	return validateMigrationQuiesceEvidence(quiesce, expectedSource, kind)
+	if err := validateMigrationQuiesceEvidence(quiesce, expectedSource, kind); err != nil {
+		return err
+	}
+	if kind == migrationEvidenceKindAuth {
+		var proof clusterauth.QuiesceProof
+		if err := json.Unmarshal(quiesce, &proof); err != nil {
+			// validateMigrationQuiesceEvidence already decoded the canonical
+			// payload; retain a bound error if the representation changes.
+			return fmt.Errorf("decode Auth quiesce proof sequence: %v", err)
+		}
+		sequence, ok := result.DomainApplied["auth"]
+		if !ok || proof.Sequence != sequence {
+			return errors.New("Auth quiesce proof sequence is not bound to the Authority watermark")
+		}
+	}
+	return nil
 }
 
 // validateMigrationQuiesceEvidence validates the concrete proof emitted by
