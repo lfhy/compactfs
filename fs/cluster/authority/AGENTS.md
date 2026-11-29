@@ -1,3 +1,5 @@
+2026-11-29 `PlanAuthorityMigrationTo` 先读取并校验 source engine identity，再做 migration-only foreign-state 检查：真实 weighted source 的 `raft/` 允许作为 source-owned state 参与 weighted→HashiCorp manifest 规划；paired source 或任何 HashiCorp state 仍 fail closed。正常 Authority open/start 继续使用严格 ownership gate，因此不放宽 in-place engine switch、WAL/native conversion、operator fence 或跨机/掉电边界。见 `docs/authority-migration-planner-source-engine-20261129.md`。
+
 2026-11-29 新增独立 `WeightedSourceMembershipEvidence` sidecar/API，不改 MigrationFence v1/Authority manifest：canonical Load/Validate/Publish no-replace 绑定 migration/source digest/fence id、排序唯一与 weighted quorum 规则；AtSource 复读 durable fence 和 weighted hard-state ConfigHash。它是离线配置身份证据，不替代 fence fresh quorum、operator drain、跨机或掉电证明。
 2026-11-29 `Authority.CaptureWeightedSourceMembershipEvidence` 在 `weightedView` 的 fresh quorum/native barrier 后读取 immutable runtime members 与 ConfigHash，绑定 manifest/source cut/fence id；它不安装 fence，caller 必须在同一 quiesce 内随后调用 `InstallMigrationFence`，两步不构成原子切换。
 

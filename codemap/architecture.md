@@ -1,3 +1,5 @@
+2026-11-29 `PlanAuthorityMigrationTo` 在读取 source identity 后执行迁移专用 ownership 检查，允许真实 weighted source 的 `raft/` 参与 weighted→HashiCorp manifest 规划，同时继续拒绝 paired source 或 HashiCorp state；Authority 正常 open/start 的严格 ownership gate、WAL/native conversion 与 serving 边界不变。见 [planner ownership](../docs/authority-migration-planner-source-engine-20261129.md)。
+
 2026-11-29 `MigrationRollout` 接受 `HashiCorpSourceMembershipEvidencePath`，对 weighted→HashiCorp 在首次状态写入及 stop/fence/start 恢复前复读 sidecar、source durable fence 与 weighted ConfigHash；paired/HashiCorp source 兼容旧流程，live fence/WAL conversion/跨机边界不变。
 
 2026-11-29 `cmd/server/migration_authority_seed.go` 暴露离线 `PrepareHashiCorpAuthoritySeed`：canonical source/target manifest 与成员目录 map 由 CLI 读取，source fence、weighted membership sidecar、CPFSAIM1 image、quarantine 和 seed inventory 原样交给 Authority executor；不启动 Raft、不改变 serving、WAL/native conversion 或跨机边界。

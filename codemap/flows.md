@@ -1,3 +1,5 @@
+2026-11-29 weighted→HashiCorp planner flow：锁定 source directory → inspect Authority DB → 读取并验证 source engine identity → 仅允许 source-owned weighted `raft/`、拒绝 HashiCorp/paired foreign state → 计算并发布 canonical migration manifest；该流程不执行 WAL/native conversion、fence、serving 或跨机复制。
+
 2026-11-29 rollout weighted source flow：Load bundle → load/validate source membership sidecar at source → persist prepared/stopping/fencing intent → external Stop/Fence → revalidate before Start/target transfer；任一 sidecar/fence/ConfigHash drift 都不进入外部生命周期命令。
 
 2026-11-29 CLI seed flow：`migration-authority-seed prepare` → source manifest/target manifest/map 读取 → `PrepareHashiCorpAuthoritySeed` 的 fence、membership、CPFSAIM1 和路径 gate → 每成员 fresh staging/no-replace/quarantine → initializing seed inventory；CLI 不负责 start、fence、WAL 转换或 serving。

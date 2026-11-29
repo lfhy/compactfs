@@ -1,3 +1,5 @@
+2026-11-29 已关闭一个 manifest 规划阻塞：真实 weighted source 的 `raft/` 不再被 migration planner 当作 HashiCorp foreign state；仍 OPEN：CLI/rollout operator positive/negative、WAL/native conversion、逐成员启动 readback、operator drain/fence、跨机/掉电及 20.5397× 写差距。
+
 2026-11-29 OPEN：CLI 目前已接入离线 fresh-seed executor，MigrationRollout 已有 source membership fail-closed gate，但尚缺真实 operator CLI positive/negative rollout、source fence 后逐成员 bundle 与 Node.Start readback；WAL/native conversion、operator drain/fence、跨物理机/掉电及 20.5397× 写差距仍未闭合。
 2026-11-29 OPEN：`PrepareHashiCorpAuthoritySeed` 已读取并绑定 source durable MigrationFence（安装路径含 quorum barrier），但不读取或转换 weighted WAL，也没有 source 成员集合证据。仍缺逐成员 native/Authority 切换编排、operator drain/fence、启动后真实三成员 readback，以及跨物理机/掉电证据。
 

@@ -363,9 +363,6 @@ func PlanAuthorityMigration(directory string, destination consensusEngine, now t
 	}
 	defer release()
 
-	if err := rejectForeignConsensusEngine(directory, destination); err != nil {
-		return manifest, err
-	}
 	if err := inspectAuthorityDatabaseFile(directory); err != nil {
 		return manifest, err
 	}
@@ -378,6 +375,9 @@ func PlanAuthorityMigration(directory string, destination consensusEngine, now t
 	}
 	source, err := identity.consensusEngine()
 	if err != nil {
+		return manifest, err
+	}
+	if err := rejectForeignConsensusEngineForMigration(directory, source, destination); err != nil {
 		return manifest, err
 	}
 	if source == destination {

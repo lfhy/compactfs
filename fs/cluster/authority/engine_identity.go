@@ -246,6 +246,32 @@ func rejectForeignConsensusEngine(directory string, want consensusEngine) error 
 	return nil
 }
 
+// rejectForeignConsensusEngineForMigration keeps the destination ownership
+// check strict while allowing a planner to inspect the source engine's own
+// durable state. A weighted source necessarily has raft/; that directory is
+// evidence of the source engine, not HashiCorp target state, once the source
+// marker has been read and validated. The normal engine-open gate continues to
+// use rejectForeignConsensusEngine and therefore cannot switch in place.
+func rejectForeignConsensusEngineForMigration(directory string, source, want consensusEngine) error {
+	if want.ID == EngineHashiCorpRaft && source.ID == EngineWeightedRaft {
+		for _, name := range []string{
+			hashicorpStateDirName,
+			hashicorpEngineMarkerFileName,
+			hashicorpStoreFileName,
+			hashicorpSnapshotsDirName,
+			hashicorpBootstrapFile,
+		} {
+			if _, err := os.Lstat(filepath.Join(directory, name)); err == nil {
+				return fmt.Errorf("%w: HashiCorp state %s is present", ErrEngineConflict, name)
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("%w: inspect %s: %v", ErrEngineConflict, name, err)
+			}
+		}
+		return nil
+	}
+	return rejectForeignConsensusEngine(directory, want)
+}
+
 func cleanupEngineMarkerTemps(directory string) error {
 	entries, err := os.ReadDir(directory)
 	if err != nil {

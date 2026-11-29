@@ -1,3 +1,5 @@
+2026-11-29 已修复真实 weighted→HashiCorp manifest planner 阻塞：先读取 source engine identity，再允许 source-owned `raft/`；paired source/HashiCorp foreign state 仍拒绝。authority focused planner tests 已通过；本步只改变离线 manifest 规划，未改变 runtime ownership、serving、WAL/native conversion 或物理资格。
+
 2026-11-29 current HEAD `6257b9f6` fresh-seed three-member process regression rebound：normal 0.765s、race 1.753s PASS，覆盖 seed 后真实 mTLS child start/readback、append、leader SIGKILL、higher-term replacement/reconverge；同宿主证据，不等于跨机/掉电/WAL conversion。
 2026-11-29 `MigrationRollout` 已接入 weighted→HashiCorp source membership gate：首次写状态及 Stop/Fence/Start 恢复前复读 canonical sidecar、source durable fence 和 weighted ConfigHash，缺失/漂移不调用外部命令。paired/HashiCorp source 兼容，live fence/WAL conversion/跨机/掉电仍 OPEN。
 2026-11-29 `migration-authority-seed prepare` 已接入现有离线 `PrepareHashiCorpAuthoritySeed`：operator 可从 source manifest/target manifest/map 直接执行 fresh 多成员 seed；weighted source 传 membership sidecar 后在写目标前复核 durable fence/ConfigHash。CLI 不启动服务、不转换 WAL、不授跨机/掉电资格。见 `docs/authority-hashicorp-seed-cli-20261129.md`。

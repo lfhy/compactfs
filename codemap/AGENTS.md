@@ -1,3 +1,5 @@
+2026-11-29 architecture/flows 记录 migration planner 的 source-owned weighted `raft/` 读取顺序与严格 runtime ownership gate；仅解除真实 manifest 规划阻塞，不增加 serving、格式或性能承诺。
+
 2026-11-29 Meta 写路径阶段诊断在隔离 T 副本完成，主树不新增包/API；阶段区间只作同进程 union 诊断，不能跨进程相加或称 syscall/性能资格。见 [报告](../docs/multiwriter-meta-phase-diagnostic-20261129.md)。
 
 2026-11-29 地图继续描述主树原 commit notify、ReadID LeaderCommit 与 bool wanted；私有 piggyback capability 未采纳、未进入主树。候选完整归档，两代QA与拒绝结果各保来源，不把局部机制证据写为生产提速。 见[拒绝记录](../docs/raft-commit-piggyback-screen-20261129.md)。

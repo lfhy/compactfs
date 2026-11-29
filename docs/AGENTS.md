@@ -1,3 +1,5 @@
+2026-11-29 新增 [Authority migration planner ownership](authority-migration-planner-source-engine-20261129.md)：planner 先校验 source engine identity，允许真实 weighted `raft/` 生成 weighted→HashiCorp manifest，同时保持 paired/HashiCorp foreign state、WAL/native conversion、operator fence、跨机和掉电边界。
+
 2026-11-29 新增 [MigrationRollout source membership gate](migration-rollout-source-membership-20261129.md)：weighted→HashiCorp 在写 rollout 状态和外部 Stop/Fence/Start 前复核 sidecar、durable fence 与 ConfigHash；它只收紧本机 operator 输入，不提供 WAL/native 转换、跨机或掉电资格。
 
 2026-11-29 新增 [HashiCorp seed CLI](authority-hashicorp-seed-cli-20261129.md)：operator 可通过

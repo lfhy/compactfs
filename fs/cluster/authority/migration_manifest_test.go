@@ -471,6 +471,37 @@ func TestPlanAuthorityMigrationToUsesPublicEngineID(t *testing.T) {
 	}
 }
 
+func TestPlanAuthorityMigrationAllowsWeightedSourceRaftDirectory(t *testing.T) {
+	directory, _, weighted := newMigrationFixture(t)
+	convertFixtureDatabase(t, weighted, string(EngineWeightedRaft), nil, nil)
+	if err := os.Remove(filepath.Join(directory, authorityEngineFile)); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeEngineIdentity(directory, engineIdentityFor(weightedConsensusEngine), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(directory, "raft"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := PlanAuthorityMigrationTo(directory, EngineHashiCorpRaft, time.Date(2026, 11, 29, 13, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("weighted source with raft directory was rejected: %v", err)
+	}
+	if manifest.Source.Engine != EngineWeightedRaft || manifest.Destination.Engine != EngineHashiCorpRaft {
+		t.Fatalf("unexpected migration engines: source=%s destination=%s", manifest.Source.Engine, manifest.Destination.Engine)
+	}
+}
+
+func TestPlanAuthorityMigrationStillRejectsPairedSourceRaftDirectory(t *testing.T) {
+	directory, _, _ := newMigrationFixture(t)
+	if err := os.Mkdir(filepath.Join(directory, "raft"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PlanAuthorityMigrationTo(directory, EngineHashiCorpRaft, time.Date(2026, 11, 29, 13, 0, 1, 0, time.UTC)); !errors.Is(err, ErrEngineConflict) {
+		t.Fatalf("paired source with foreign raft directory returned %v", err)
+	}
+}
+
 func TestAuthorityMigrationRecoversStaleTempAndPostLinkCrash(t *testing.T) {
 	dir, _, weighted := newMigrationFixture(t)
 	if _, err := PlanAuthorityMigration(dir, weightedConsensusEngine, time.Now()); err != nil {

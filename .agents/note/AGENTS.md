@@ -1,3 +1,5 @@
+2026-11-29 本步交接记录 weighted source `raft/` planner 误拒绝的修复与验证边界；只解除 manifest 规划阻塞，不覆盖 WAL/native conversion、operator fence、跨机或掉电证据。
+
 2026-11-29 交接记录新增 T Meta phase diagnostic：结果只在 disk4，所有 source/product/helper/reader/audit SHA 绑定；主树无生产插桩。
 
 2026-11-29 三件套分别记录 piggyback 固定拒绝、后续实际服务端诊断与未闭合性能/资格；不把候选17QA或独立审计当采纳，不覆盖任何旧失败。 见[拒绝记录](../../docs/raft-commit-piggyback-screen-20261129.md)。
