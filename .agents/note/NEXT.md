@@ -1,3 +1,5 @@
+2026-11-29 下一独立 Authority 小步：复核 HashiCorp target runtime 的全成员身份与证书 pin 后，再继续 per-member bundle/operator drain-fence；本步只在 Node.Open 前 fail closed，不扩展 WAL/native conversion、跨机或掉电结论。
+
 2026-11-29 Current network evidence now includes Authority, Auth product and Meta product netns/veth gates; next work remains operator drain/fence and a genuinely cross-host environment. Keep WAL/native conversion and physical power-loss OPEN.
 
 2026-11-29 Next network step remains production rollout/operator drain-fence and, separately, any cross-host-capable environment. The per-run netns token only fixes test repeatability; do not broaden the current same-host normal/race evidence.

@@ -1,3 +1,5 @@
+2026-11-29 Authority map: HashiCorp target preflight now checks all static-member TLS pins against runtime configuration before Node.Open; local fail-closed identity only, with no cross-host or power-loss qualification.
+
 2026-11-29 Meta product netns fixtures now share the per-run kernel-name token rule with Authority/Auth fixtures; current product netns normal/race evidence is recorded without widening physical-host claims.
 
 2026-11-29 netns test topology names are per-run tokens rather than PID-only; this is test cleanup/repeatability, not a production networking or fencing change. See [record](../docs/netns-harness-unique-names-20261129.md).

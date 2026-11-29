@@ -162,6 +162,12 @@ func validateHashiCorpTargetManifestForRuntime(target HashiCorpTargetManifest, c
 		if !ok || address != member.Address {
 			return fmt.Errorf("%w: target member %q/%q differs from runtime static membership", ErrMigrationMismatch, member.NodeID, member.Address)
 		}
+		if h.Transport != nil {
+			pinned := strings.ToLower(strings.TrimSpace(h.Transport.PeerCertificates[member.NodeID]))
+			if pinned != member.CertificateFingerprint {
+				return fmt.Errorf("%w: target certificate pin for member %q differs from runtime", ErrMigrationMismatch, member.NodeID)
+			}
+		}
 		if member.NodeID != cfg.NodeID {
 			continue
 		}
@@ -169,12 +175,6 @@ func validateHashiCorpTargetManifestForRuntime(target HashiCorpTargetManifest, c
 		if member.Address != h.Advertise || member.PeerNodeID != cfg.PeerNodeID ||
 			member.Incarnation != cfg.Incarnation || member.Epoch != cfg.Epoch {
 			return fmt.Errorf("%w: target local identity for %q differs from runtime", ErrMigrationMismatch, cfg.NodeID)
-		}
-		if h.Transport != nil {
-			pinned := strings.ToLower(strings.TrimSpace(h.Transport.PeerCertificates[member.NodeID]))
-			if pinned != member.CertificateFingerprint {
-				return fmt.Errorf("%w: target certificate pin for local member %q differs from runtime", ErrMigrationMismatch, member.NodeID)
-			}
 		}
 	}
 	if !local {

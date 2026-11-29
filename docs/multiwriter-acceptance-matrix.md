@@ -1,3 +1,5 @@
+2026-11-29 HashiCorp target runtime preflight now binds every static member certificate fingerprint to the local mTLS pin table before opening Raft; remote pin drift fails closed with `ErrMigrationMismatch`. This is local identity wiring only and does not qualify WAL/native conversion, operator drain/fence, cross-host networking or power-loss recovery. See [runtime preflight](hashicorp-target-runtime-preflight-20261128.md).
+
 2026-11-29 Current-head Meta product HashiCorp netns/veth gate passes normal 18.942s and race 15.813s after the per-run name fix; it covers real Meta/Data processes, RF3, lease fencing and restart readback. Same-host only; cross-host, power-loss, operator fence and WAL/native conversion remain OPEN.
 
 2026-11-29 Authority HashiCorp netns MajorityIsolation/ReadAdmission and Auth product NetworkIsolation were rerun at current HEAD after fixing PID-only test object-name collisions; combined normal/race runs pass. This strengthens same-host evidence repeatability only and does not qualify cross-host, power-loss, operator fence or WAL/native conversion. See [record](netns-harness-unique-names-20261129.md).

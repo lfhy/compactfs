@@ -98,6 +98,44 @@ func TestHashiCorpTargetManifestRuntimePreflight(t *testing.T) {
 	}
 }
 
+func TestHashiCorpTargetManifestRuntimePreflightRejectsRemoteCertificatePinMismatch(t *testing.T) {
+	source, _, _ := newMigrationFixture(t)
+	authorityManifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 25, 12, 13, 14, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := NewHashiCorpTargetManifest(authorityManifest, authorityManifest.Source.ClusterID, "target-group", 9, authorityManifest.Source.Epoch, targetManifestMembers(), time.Date(2026, 11, 25, 12, 13, 15, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{
+		Directory: source, ClusterID: authorityManifest.Source.ClusterID, NodeID: "node-a", PeerNodeID: "raft:a",
+		Incarnation: "inc-generation", Epoch: target.Epoch, Engine: EngineHashiCorpRaft,
+		Hashicorp: &HashicorpConfig{
+			GroupID: target.GroupID, Generation: target.Generation, Advertise: "10.0.0.1:17410",
+			Members: []hashicorpraft.Member{
+				{ID: "node-a", Address: "10.0.0.1:17410"}, {ID: "node-b", Address: "10.0.0.2:17410"}, {ID: "node-c", Address: "10.0.0.3:17410"},
+			},
+			Transport: &hashicorpraft.SecureTransport{PeerCertificates: map[string]string{
+				"node-a": strings.Repeat("a", 64), "node-b": strings.Repeat("b", 64), "node-c": strings.Repeat("c", 64),
+			}},
+		},
+	}
+	if err := validateHashiCorpTargetManifestForRuntime(target, cfg); err != nil {
+		t.Fatalf("matching remote certificate pins rejected: %v", err)
+	}
+	candidate := target
+	candidate.Members = append([]HashiCorpTargetMember(nil), target.Members...)
+	candidate.Members[1].CertificateFingerprint = strings.Repeat("9", 64)
+	candidate.TargetDigest, err = hashicorpTargetDigest(candidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validateHashiCorpTargetManifestForRuntime(candidate, cfg); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("remote certificate pin mismatch accepted: %v", err)
+	}
+}
+
 func targetManifestMembers() []HashiCorpTargetMember {
 	return []HashiCorpTargetMember{
 		{NodeID: "node-c", Address: "10.0.0.3:17410", PeerNodeID: "raft:c", Incarnation: "inc-generation", Epoch: 7, CertificateFingerprint: strings.Repeat("c", 64)},

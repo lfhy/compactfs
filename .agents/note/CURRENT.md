@@ -1,3 +1,5 @@
+2026-11-29 HashiCorp target manifest preflight now compares every static member certificate fingerprint with the configured mTLS pin table before opening the node; remote pin drift returns `ErrMigrationMismatch`. Focused normal test added. This closes a local late-failure identity gap only; WAL/native conversion, operator drain/fence, cross-host and power-loss remain OPEN.
+
 2026-11-29 Meta product HashiCorp netns/veth normal/race now pass at current HEAD (18.942s/15.813s) with real Meta+RF3 Data processes, stale writer fence and restart mapping readback. Product fixture names now include the per-run token; evidence is same-host only.
 
 2026-11-29 CLOSED netns fixture repeatability: Authority and Auth product bridge/namespace/veth names now include a per-run token. The previous combined race run exposed `RTNETLINK answers: File exists` from PID-only reuse; current Authority majority/read gates and Auth product isolation pass normal/race on disk4. Evidence remains same-host only. See `docs/netns-harness-unique-names-20261129.md`.

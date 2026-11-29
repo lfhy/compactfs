@@ -1,3 +1,5 @@
+2026-11-29 HashiCorp runtime target preflight now checks all static-member TLS fingerprints against configured pins before `Node.Open`; this is a local fail-closed identity check and does not change the migration, WAL/native or cross-host boundaries.
+
 2026-11-29 The Meta product netns/veth fixture also uses per-run names; current product normal/race runs cover RF3 and lease/fence readback on the owned same-host topology.
 
 2026-11-29 Authority/Auth netns fixtures use per-run bridge/namespace/veth tokens to avoid stale PID-name collisions; current normal/race evidence is rebound after the fix and remains same-host only. See [record](../docs/netns-harness-unique-names-20261129.md).

@@ -1,3 +1,5 @@
+2026-11-29 CLOSED local HashiCorp target identity gap: runtime preflight now verifies every static member certificate fingerprint against local mTLS pins, with a remote-pin drift negative test. This does not provide WAL/native conversion, operator drain/fence, cross-host or power-loss qualification.
+
 2026-11-29 CLOSED test harness extension: Meta product netns bridge/namespace/veth names were also PID-only; the per-run token now covers this fixture, and current normal/race product gates pass. This does not close cross-host, power-loss, operator fence or WAL/native conversion.
 
 2026-11-29 CLOSED test-only blocker: PID-only names in Authority/Auth opt-in netns fixtures could collide after an interrupted run and caused a false `RTNETLINK File exists` failure. Per-run tokens and combined normal/race reruns pass. Same-host limitation and operator fence/WAL/native/cross-host/power-loss OPEN items remain. See `docs/netns-harness-unique-names-20261129.md`.
