@@ -1,3 +1,5 @@
+2026-11-29 Authority HashiCorp netns/veth majority-loss and read-admission gates were rerun at HEAD `917ee031` (normal/race 1.30/1.46s and 12.52/19.86s). The live stale rejoin remains below the replacement cut until catch-up; this is same-host evidence only. See [current Authority gate](../docs/authority-hashicorp-netns-current-917ee031.md).
+
 2026-11-29 HashiCorp runtime assembly rejects a multi-member configuration without `hashicorp-target.json`; only single-member legacy paths may use `raft:<GroupID>`, preventing duplicate Raft identities before open. This is local startup hardening only. See [multi-member identity guard](../docs/hashicorp-peer-node-id-multimember-guard-20261129.md).
 
 2026-11-29 Auth HashiCorp product netns/veth now keeps the old leader alive through replacement, rejects its first direct stale namespace mutation after veth restoration, and checks watermarks before catch-up. This is same-host Linux evidence only. See [Auth live stale gate](../docs/auth-hashicorp-live-stale-netns-20261129.md).

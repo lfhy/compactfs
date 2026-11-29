@@ -1,3 +1,5 @@
+2026-11-29 Current HEAD `917ee031` Authority HashiCorp netns/veth gate rerun passed normal/race on disk4: MajorityIsolation 1.30/1.46s and ReadAdmissionBeforeLeaseExpiry 12.52/19.86s. The live stale rejoin probe remained at the replacement cut before catch-up; owned namespaces/processes were cleaned. This is same-host Linux evidence only and does not qualify cross-host networking, physical power loss, operator drain/fence or weighted WAL/native conversion. See [current Authority gate](authority-hashicorp-netns-current-917ee031.md).
+
 2026-11-29 live weighted source→HashiCorp seed process gate 在 disk4 TMPDIR 通过（normal/race 1.48/2.10s）：真实 source planner/reopen/capture/membership/fence 后三成员 mTLS child 启动、身份和 domain readback、leader replacement 全部通过；只限同宿主 loopback，不覆盖 WAL/native conversion、operator fence、跨机或掉电，见 [记录](authority-hashicorp-live-source-seed-process-20261129.md)。
 
 2026-11-29 T 使用 disk4 隔离目录、CGO0/GOWORKoff/GOMAX2/GOGC200、三 weighted Meta+RF3 Data+独立 Auth/Gateway loopback；产品 ELF 与 SDK 来源单独绑定。它没有跨物理机或掉电含义。见 [阶段诊断](multiwriter-meta-phase-diagnostic-20261129.md)。

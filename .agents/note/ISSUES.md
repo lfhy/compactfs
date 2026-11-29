@@ -1,3 +1,5 @@
+2026-11-29 CLOSED current-HEAD evidence rebinding: Authority HashiCorp netns/veth MajorityIsolation and ReadAdmissionBeforeLeaseExpiry passed normal/race at `917ee031`, including live stale rejoin rejection. This remains same-host evidence; operator drain/fence, weighted WAL/native conversion, cross-host, power-loss and formal performance remain OPEN.
+
 2026-11-29 CLOSED local duplicate HashiCorp peer identity gap: multi-member runtime assembly now requires the published per-member target manifest; only single-member legacy fallback remains. OPEN remains weighted WAL/native conversion, operator drain/fence, per-member serving proof, cross-host, power-loss and formal performance.
 
 2026-11-29 CLOSED same-host Auth stale-writer gap: a live old HashiCorp Auth leader reconnects after replacement, its first namespace mutation is rejected, and its watermarks do not pass the replacement cut before catch-up. OPEN remains cross-host networking, physical power loss, operator drain/fence, weighted WAL/native conversion and formal performance.

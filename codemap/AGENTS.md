@@ -1,3 +1,5 @@
+2026-11-29 Authority HashiCorp netns/veth evidence is rebound to HEAD `917ee031`: normal/race MajorityIsolation 1.30/1.46s and ReadAdmissionBeforeLeaseExpiry 12.52/19.86s. Same-host Linux only; production drain/fence, WAL/native conversion, cross-host and power-loss remain open. See [current gate](../docs/authority-hashicorp-netns-current-917ee031.md).
+
 2026-11-29 Auth HashiCorp product netns map now records the live stale leader rejoin negative control and its disk4 same-host-only scope; it does not represent cross-host, power-loss, operator fencing or WAL/native conversion.
 
 2026-11-29 Auth HashiCorp netns map now records a live old leader that reconnects after replacement, rejects its first direct namespace mutation, and stays at or below the replacement cut until catch-up; evidence is same-host Linux only. See [Auth live stale gate](../docs/auth-hashicorp-live-stale-netns-20261129.md).
