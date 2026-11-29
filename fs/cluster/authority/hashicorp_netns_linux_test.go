@@ -411,10 +411,14 @@ func newAuthorityHCNetNS(t *testing.T, count int) *authorityHCNetNS {
 	if err != nil {
 		t.Skipf("owned netns test requires iproute2: %v", err)
 	}
-	h := &authorityHCNetNS{t: t, ip: ipPath, root: t.TempDir(), bridge: fmt.Sprintf("cfhbr%05d", os.Getpid()%100000)}
+	// PID-only names can collide with interfaces left by an interrupted prior
+	// run or with the next opt-in test before netlink has finished removing a
+	// bridge. Keep every kernel object name unique within the short test run.
+	token := fmt.Sprintf("%08x", uint32(time.Now().UnixNano())^uint32(os.Getpid()))
+	h := &authorityHCNetNS{t: t, ip: ipPath, root: t.TempDir(), bridge: "cfhbr" + token}
 	for i := 0; i < count; i++ {
-		h.namespaces = append(h.namespaces, fmt.Sprintf("cfhns%05d%d", os.Getpid()%100000, i))
-		h.interfaces = append(h.interfaces, fmt.Sprintf("cfheth%05d%d", os.Getpid()%100000, i))
+		h.namespaces = append(h.namespaces, fmt.Sprintf("cfhns%s%d", token, i))
+		h.interfaces = append(h.interfaces, fmt.Sprintf("cfheth%s%d", token, i))
 	}
 	t.Cleanup(h.close)
 	h.startGuardian()
@@ -422,8 +426,8 @@ func newAuthorityHCNetNS(t *testing.T, count int) *authorityHCNetNS {
 	h.run("link", "set", h.bridge, "up")
 	for i, namespace := range h.namespaces {
 		h.run("netns", "add", namespace)
-		host := fmt.Sprintf("cfhv%05d%d", os.Getpid()%100000, i)
-		peer := fmt.Sprintf("cfhp%05d%d", os.Getpid()%100000, i)
+		host := fmt.Sprintf("cfhv%s%d", token, i)
+		peer := fmt.Sprintf("cfhp%s%d", token, i)
 		h.run("link", "add", host, "type", "veth", "peer", "name", peer)
 		h.run("link", "set", host, "master", h.bridge)
 		h.run("link", "set", host, "up")

@@ -1,3 +1,5 @@
+2026-11-29 Next network step remains production rollout/operator drain-fence and, separately, any cross-host-capable environment. The per-run netns token only fixes test repeatability; do not broaden the current same-host normal/race evidence.
+
 2026-11-29 Keep the direct snapshot version reuse under regression watch; do not treat its local ~7.8% micro-screen as end-to-end qualification. The next performance work still needs server-phase matched A/B around direct.publish_commit/files.gate_wait while preserving Sync/quorum/RF3/Lease/CAS. HashiCorp WAL/native conversion, operator drain/fence, cross-host and power-loss remain open.
 
 2026-11-29 下一独立步：把 `starting` resume 的 fence 证据复核与 per-member target bundle/真实 operator drain-fence 正负向编排继续接上；当前修复只保证本机 durable intent 遇证据篡改时 fail closed，不改变 WAL/native conversion、跨机、掉电或性能资格。性能仍不得恢复 client-local Sync/Fsync proof。

@@ -1,3 +1,5 @@
+2026-11-29 netns harness now uses a short per-run token in bridge, namespace and veth names instead of PID-only names; this prevents stale/interrupted objects from making a later normal/race run fail with RTNETLINK `File exists`. The topology and majority/read admission assertions are unchanged. See [netns harness record](../../../docs/netns-harness-unique-names-20261129.md).
+
 2026-11-29 Current HEAD `21c41a95` netns/veth rerun passes: MajorityIsolation 1.15/1.56s and ReadAdmissionBeforeLeaseExpiry 16.39/14.09s (normal/race). Same-host evidence only; no cross-host or power-loss claim.
 
 2026-11-29 Linux `TestPrepareHashiCorpAuthoritySeedFromLiveWeightedSource`

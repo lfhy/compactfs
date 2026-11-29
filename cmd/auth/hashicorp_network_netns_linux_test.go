@@ -277,10 +277,13 @@ func newAuthHashiCorpNetNS(t *testing.T, ipPath, workRoot string) *authHashiCorp
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &authHashiCorpNetNS{t: t, ip: ipPath, root: root, bridge: fmt.Sprintf("cfahbr%05d", os.Getpid()%100000)}
+	// PID-only names can collide with stale kernel objects after an interrupted
+	// opt-in run. A short time token keeps repeated normal/race runs separate.
+	token := fmt.Sprintf("%08x", uint32(time.Now().UnixNano())^uint32(os.Getpid()))
+	h := &authHashiCorpNetNS{t: t, ip: ipPath, root: root, bridge: "cfahbr" + token}
 	for i := 0; i < 3; i++ {
-		h.namespaces = append(h.namespaces, fmt.Sprintf("cfahns%05d%d", os.Getpid()%100000, i))
-		h.interfaces = append(h.interfaces, fmt.Sprintf("cfahe%05d%d", os.Getpid()%100000, i))
+		h.namespaces = append(h.namespaces, fmt.Sprintf("cfahns%s%d", token, i))
+		h.interfaces = append(h.interfaces, fmt.Sprintf("cfahe%s%d", token, i))
 	}
 	t.Cleanup(h.close)
 	h.startGuardian()
@@ -288,8 +291,8 @@ func newAuthHashiCorpNetNS(t *testing.T, ipPath, workRoot string) *authHashiCorp
 	h.run("addr", "add", h.gatewayAddress()+"/24", "dev", h.bridge)
 	h.run("link", "set", h.bridge, "up")
 	for i, namespace := range h.namespaces {
-		host := fmt.Sprintf("cfahv%05d%d", os.Getpid()%100000, i)
-		peer := fmt.Sprintf("cfahp%05d%d", os.Getpid()%100000, i)
+		host := fmt.Sprintf("cfahv%s%d", token, i)
+		peer := fmt.Sprintf("cfahp%s%d", token, i)
 		h.run("netns", "add", namespace)
 		h.run("link", "add", host, "type", "veth", "peer", "name", peer)
 		h.run("link", "set", host, "master", h.bridge)

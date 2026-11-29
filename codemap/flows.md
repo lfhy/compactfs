@@ -1,3 +1,5 @@
+2026-11-29 real Linux netns/veth flow now allocates per-run kernel object names for both Authority and Auth product fixtures, preventing interrupted-run collisions before the existing majority-loss and stale-leader assertions. No serving or wire path changed. See [record](../docs/netns-harness-unique-names-20261129.md).
+
 2026-11-29 old/current qualification flow：clean detached legacy/current → alternating fresh rounds at 1k/10k → raw/summary/manifest publication → explicit current commit/tree verifier → median ratio report；它只测同宿主 durability path，不绕过 Sync/quorum/RF3。
 
 2026-11-29 weighted rollout test flow：weighted start/close → public planner → reopen/capture membership → install fence → execute Authority/native destinations → MigrationRollout.Step；missing/tampered sidecar stops before state/Stop/Fence，valid sidecar persists prepared。

@@ -1,3 +1,5 @@
+2026-11-29 Authority/Auth netns fixtures use per-run bridge/namespace/veth tokens to avoid stale PID-name collisions; current normal/race evidence is rebound after the fix and remains same-host only. See [record](../docs/netns-harness-unique-names-20261129.md).
+
 2026-11-29 direct immutable snapshot 现在把同一次 snapshot 的 `ExternalVersion` 传给 Files direct plan，避免重复 JSON/hash；该优化不改变 wire/volume format、Sync、RF3 或 fencing 语义，正式 old/current 20× 写差距仍 OPEN。见 [记录](../docs/direct-snapshot-version-reuse-20261129.md)。
 
 2026-11-29 `MigrationRollout` 从 durable `starting` intent 恢复时，在任何 transfer、target materialize 或 `Start` 前重验 source-cut Meta/Auth fence evidence；证据被篡改或漂移则保持 phase 并 fail closed。该项只修复本机 crash-resume 窗口，不是 operator drain/fence、WAL/native conversion、跨机或掉电证明。见 [`migration-rollout-start-resume-fence-revalidation`](../docs/migration-rollout-start-resume-fence-revalidation-20261129.md)。

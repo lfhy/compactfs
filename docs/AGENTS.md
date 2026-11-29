@@ -1,3 +1,5 @@
+2026-11-29 [netns harness unique names](netns-harness-unique-names-20261129.md) fixes PID-only kernel object collisions in the Authority and Auth product opt-in tests. Current combined normal/race runs pass; evidence remains same-host only.
+
 2026-11-29 新增 [direct snapshot version reuse](direct-snapshot-version-reuse-20261129.md)：direct begin/legacy plan 复用 core 在同一 immutable snapshot 上计算的 `ExternalVersion`，局部基准约 7.8% 观察收益；这不是正式 old/current 性能资格，20× 写差距仍 OPEN。
 
 2026-11-29 新增 [`migration-rollout-start-resume-fence-revalidation`](migration-rollout-start-resume-fence-revalidation-20261129.md)：durable `starting` crash-resume 在 transfer/materialize/start 前重验 source-cut Meta/Auth fence evidence，篡改时保持 phase 并 fail closed。该记录只覆盖同宿主本机边界，不扩展为 operator fence、WAL/native conversion、跨机或掉电资格。

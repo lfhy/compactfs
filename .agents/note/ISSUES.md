@@ -1,3 +1,5 @@
+2026-11-29 CLOSED test-only blocker: PID-only names in Authority/Auth opt-in netns fixtures could collide after an interrupted run and caused a false `RTNETLINK File exists` failure. Per-run tokens and combined normal/race reruns pass. Same-host limitation and operator fence/WAL/native/cross-host/power-loss OPEN items remain. See `docs/netns-harness-unique-names-20261129.md`.
+
 2026-11-29 OPEN: direct snapshot version reuse only removes a duplicate `ExternalVersion` hash and showed ~7.8% on one matched 4KiB raw-write-miss screen; it does not close the formal 20x write gap or justify changing any confirmation boundary. Remaining bottleneck and qualification work must use server-side evidence. See `docs/direct-snapshot-version-reuse-20261129.md`.
 
 2026-11-29 CLOSED local rollout fail-open: `MigrationRollout` now revalidates Meta/Auth fence evidence when resuming durable `starting` before transfer/materialize/Start; tampering preserves phase and emits no target-start command. OPEN remains live operator drain/fence, weighted WAL/native conversion, per-member production start, cross-host, power-loss, and the 20x write gap.
