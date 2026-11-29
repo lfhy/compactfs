@@ -163,6 +163,19 @@ func sequenceKey(seq uint64) []byte {
 	return b[:]
 }
 
+// A cursor includes pending writes in this transaction. Bucket.Stats reports
+// persisted pages and can miss the first named namespace before commit.
+func hasMultipleNamespaces(tx *bolt.Tx) bool {
+	bucket := tx.Bucket(namespaceBucket)
+	if bucket == nil {
+		return false // readSnapshot still rejects a missing namespace table.
+	}
+	cursor := bucket.Cursor()
+	cursor.First()
+	key, _ := cursor.Next()
+	return key != nil
+}
+
 func openStore(path string, cfg cluster.Config) (*bolt.DB, *stateSnapshot, error) {
 	if err := rejectSymlinks(path); err != nil {
 		return nil, nil, err
@@ -240,6 +253,11 @@ func openStore(path string, cfg cluster.Config) (*bolt.DB, *stateSnapshot, error
 				return err
 			}
 			header.Generation.Epoch, header.Generation.Incarnation = cfg.AuthEpoch, cfg.Incarnation
+		}
+		// Repair the derived policy bit left by the old write-Tx Stats check.
+		// Preserve the exact native applied marker and every catalog record.
+		if hasMultipleNamespaces(tx) {
+			header.MultiUser = true
 		}
 		if err := putRecord(meta, headerKey, header); err != nil {
 			return err
@@ -502,7 +520,7 @@ func (s *Server) Apply(ctx context.Context, seq uint64, payload []byte) error {
 		if err := decodeRecord(meta.Get(headerKey), &header); err != nil {
 			return err
 		}
-		if tx.Bucket(namespaceBucket).Stats().KeyN > 1 {
+		if hasMultipleNamespaces(tx) {
 			header.MultiUser = true
 		}
 		if err := putRecord(meta, headerKey, header); err != nil {

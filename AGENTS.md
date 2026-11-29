@@ -1,3 +1,5 @@
+2026-11-30 Auth first named namespace switches MultiUser policy in the original native Apply transaction using its cursor, not persisted-page Stats. Open repairs legacy false headers without changing any non-header record; see [fix and evidence](docs/auth-first-namespace-policy-20261130.md).
+
 2026-11-30 old/current execution rejects a declared matrix whose mandatory cumulative file/record floor already exceeds 1M, before run-directory/build/workload creation. Defaults and historical verifier stay unchanged; a lower floor is not a complete budget. See [budget](docs/old-singlewriter-cumulative-budget-20261130.md).
 
 2026-11-29 weighted Files now hands completed exact cleanup tokens to the next AcquireAfterRelease through the existing bounded worker. Fixed three-pair raw4KiB/backend-Sync A/B passed: c1 +10.7448%, c8 +14.0008%; original quorum/Sync/fencing remain. See [implementation and evidence](docs/files-release-acquire-screen-20261129.md).

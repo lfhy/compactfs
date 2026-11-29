@@ -1,3 +1,5 @@
+2026-11-30 Handoff Auth first-namespace admission fix separately from native snapshot work; preserve old-code failures and exact non-header compatibility evidence, without performance claims.
+
 2026-11-30 handoff must distinguish the new cumulative floor from old per-stage/per-domain qualification. Current 3×(1k,10k) cannot run within1M; no new benchmark was started. See [budget](../docs/old-singlewriter-cumulative-budget-20261130.md).
 
 2026-11-29 T 私有阶段诊断已完成首次两组；v1 omitempty verifier 错误保留，v2 仅兼容省略的零值字段后复用 small 并首次执行 large。不得把 diagnostic terminal0 当性能 PASS。见 [报告](../docs/multiwriter-meta-phase-diagnostic-20261129.md)。

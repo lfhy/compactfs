@@ -1,3 +1,5 @@
+2026-11-30 Auth derives MultiUser from transaction-visible namespace keys before native commit/RAM publication. Legacy open repairs only the header, retaining applied/feed/catalog bytes and original consensus boundaries; see [record](../../docs/auth-first-namespace-policy-20261130.md).
+
 2026-11-29 weighted Files consumes the original v1 AcquireAfterRelease kernel: local mutexes transfer cleanup ownership only; distributed decisions still use original Authority quorum/Sync/Apply. Fixed screen passed c1/c8 +10.7448%/+14.0008%; see [record](../../docs/files-release-acquire-screen-20261129.md).
 
 2026-11-29 writerlease AcquireAfterRelease merges exact completed-lease cleanup with one new lease using existing v1 Remove semantics, preserving original consensus and durable Apply. The separate weighted Files ownership wiring/A-B now pass; see [kernel](../../docs/writerlease-acquire-after-release-kernel-20261129.md).

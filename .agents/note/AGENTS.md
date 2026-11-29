@@ -1,3 +1,5 @@
+2026-11-30 Record first-namespace Auth origin-policy regression/fix and legacy header-only repair; native snapshot and formal performance remain separate open steps.
+
 2026-11-30 record current formal requalification budget blocker: fixed3×(1k,10k) floor1,031,097, new execute pre-build refusal, old PASS unchanged in original scope. Low floor is not qualification; performance gap remains OPEN.
 
 2026-11-29 Auth live stale rejoin handoff records the real veth negative control and keeps cross-host, power-loss, operator fence and WAL/native conversion explicitly open.

@@ -1,3 +1,5 @@
+2026-11-30 First named namespace must set header.MultiUser in the same Apply transaction: use cursor-visible keys, never Bucket.Stats for pending writes. Existing multiple-namespace databases repair false headers on open without changing non-header records; exact user AK required immediately, Meta service aliases remain valid. HTTP/reopen regression and evidence: [record](../../../docs/auth-first-namespace-policy-20261130.md).
+
 2026-11-25 `Server.Quiesce` 在拿到分布式 Gate 后按 `mutationMu → applyMu` 排空并持有本地 Apply barrier，直到 migration callback 返回；`QuiesceProof.Sequence` 因而不会在 fence callback 内被后台 Apply 推进。Apply/Close 的锁序保持一致，拿到 apply barrier 后再次检查 ctx，取消不会调用 callback。该 proof 仍只描述当前 Auth 进程。
 
 2026-11-25 Auth migration admin 现在通过 `Server.Quiesce` 持有本地 catalog mutation barrier，再由 `cmd/auth` 的 `AdminMigrationHandlerWithQuiesce` 绑定版本化 `QuiesceProof`、Authority quorum fence 与 Auth native watermark。`QuiesceProof` 只证明当前 Auth 进程在 callback 内的 generation/sequence 观察，不证明其他成员、Meta、跨物理机或掉电；clear/status 不依赖该 barrier。

@@ -1,3 +1,5 @@
+2026-11-30 Record Auth first-namespace policy regression, old-code failures, atomic cursor fix and exact-record-preserving legacy header repair; no performance or complete migration claim. See [record](auth-first-namespace-policy-20261130.md).
+
 2026-11-30 [old/current cumulative budget](old-singlewriter-cumulative-budget-20261130.md) proves 3×(1k,10k) already needs at least 1,031,097 records and records the new early refusal, real raw recount and QA. No new benchmark or performance PASS; historical qualification keeps its original scope.
 
 2026-11-29 [Files cleanup/acquire report](files-release-acquire-screen-20261129.md) records adopted weighted wiring, raw matched c1/c8 gains, real command reduction, final empty leases, complete readback, preparation failures and source/ELF/QA bindings. This is same-host diagnostic evidence; formal old/current and physical qualifications remain open.

@@ -1,3 +1,5 @@
+2026-11-30 Auth namespace membership derives its MultiUser policy within the same native transaction; restart repair changes only a legacy false header. See [record](../docs/auth-first-namespace-policy-20261130.md).
+
 2026-11-30 map old/current cumulative preflight separately from historical per-stage qualification: known-over-budget execution refuses before build, low floor is unproven. See [record](../docs/old-singlewriter-cumulative-budget-20261130.md).
 
 2026-11-29 map the active weighted Files cleanup/acquire consumer, same namespace generation scope and original worker permit/WG ownership. The matched diagnostic screen passed, while formal old/current and physical qualifications remain open. See [record](../docs/files-release-acquire-screen-20261129.md).
