@@ -808,6 +808,41 @@ func TestMigrationRolloutMigratesLegacyStateVersionOnWrite(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutMigratesVersion2StateOnWrite(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("initial state exists=%t err=%v", exists, err)
+	}
+	state.FormatVersion = migrationRolloutVersionV2
+	state.StartAttempted = false
+	raw, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg.StatePath, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	legacy, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || legacy.FormatVersion != migrationRolloutVersionV2 {
+		t.Fatalf("version-2 state read version=%d exists=%t err=%v", legacy.FormatVersion, exists, err)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	migrated, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || migrated.FormatVersion != migrationRolloutVersion {
+		t.Fatalf("version-2 state was not upgraded: version=%d exists=%t err=%v", migrated.FormatVersion, exists, err)
+	}
+}
+
 func TestMigrationRolloutRejectsLegacyRollbackWithoutOrigin(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	r, err := NewMigrationRollout(cfg)
@@ -1759,6 +1794,42 @@ func TestMigrationRolloutTransfersHashiCorpTargetBeforeStartAndRollsBack(t *test
 	entries, err := os.ReadDir(cfg.HashiCorpTargetQuarantineDirectory)
 	if err != nil || len(entries) != len(destinationDirs) {
 		t.Fatalf("target quarantine entries=%d err=%v", len(entries), err)
+	}
+}
+
+func TestMigrationRolloutDoesNotRepeatStartAfterAttemptMarker(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	t.Setenv("CPFS_MIGRATION_TEST_FAIL_PHASE", migrationRolloutPhaseStart)
+	if _, err := r.Step(t.Context()); err == nil {
+		t.Fatal("start failure was accepted")
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || state.Phase != migrationRolloutPhaseStart || !state.StartAttempted {
+		t.Fatalf("start marker was not durable: exists=%t state=%+v err=%v", exists, state, err)
+	}
+	t.Setenv("CPFS_MIGRATION_TEST_FAIL_PHASE", "")
+	if done, err := r.Step(t.Context()); err != nil || done {
+		t.Fatalf("ambiguous start resume done=%t err=%v", done, err)
+	}
+	state, exists, err = readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || state.Phase != migrationRolloutPhaseTarget || !state.StartAttempted {
+		t.Fatalf("ambiguous start did not move to target confirmation: exists=%t state=%+v err=%v", exists, state, err)
+	}
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(cfg.StatePath), "commands.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(strings.TrimSpace(string(raw)), migrationRolloutPhaseStart); got != 1 {
+		t.Fatalf("StartCommand was repeated after durable marker: count=%d log=%q", got, raw)
 	}
 }
 

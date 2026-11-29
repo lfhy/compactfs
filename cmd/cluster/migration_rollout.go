@@ -30,7 +30,8 @@ import (
 const (
 	migrationRolloutFormat          = "compactfs-migration-rollout"
 	migrationRolloutLegacyVersion   = uint32(1)
-	migrationRolloutVersion         = uint32(2)
+	migrationRolloutVersionV2       = uint32(2)
+	migrationRolloutVersion         = uint32(3)
 	migrationRolloutMaxBytes        = int64(64 << 10)
 	migrationProofFormat            = "compactfs-migration-target-proof"
 	migrationProofVersionV2         = uint32(2)
@@ -198,6 +199,7 @@ type migrationRolloutState struct {
 	HashiCorpTargetDigest          string                           `json:"hashicorp_target_digest,omitempty"`
 	HashiCorpSourceDigest          string                           `json:"hashicorp_source_digest,omitempty"`
 	HashiCorpTargetTransferStarted bool                             `json:"hashicorp_target_transfer_started,omitempty"`
+	StartAttempted                 bool                             `json:"start_attempted,omitempty"`
 	RollbackOriginPhase            string                           `json:"rollback_origin_phase,omitempty"`
 	Destination                    clusterauthority.MigrationEngine `json:"destination"`
 	Proof                          MigrationTargetProof             `json:"proof,omitempty"`
@@ -223,6 +225,7 @@ type MigrationRolloutStatus struct {
 	HashiCorpTargetDigest          string                           `json:"hashicorp_target_digest,omitempty"`
 	HashiCorpSourceDigest          string                           `json:"hashicorp_source_digest,omitempty"`
 	HashiCorpTargetTransferStarted bool                             `json:"hashicorp_target_transfer_started,omitempty"`
+	StartAttempted                 bool                             `json:"start_attempted,omitempty"`
 	RollbackOriginPhase            string                           `json:"rollback_origin_phase,omitempty"`
 	Destination                    clusterauthority.MigrationEngine `json:"destination"`
 	ProofSHA256                    string                           `json:"proof_sha256,omitempty"`
@@ -323,6 +326,7 @@ func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
 		HashiCorpTargetID: state.HashiCorpTargetID, HashiCorpTargetDigest: state.HashiCorpTargetDigest,
 		HashiCorpSourceDigest:          state.HashiCorpSourceDigest,
 		HashiCorpTargetTransferStarted: state.HashiCorpTargetTransferStarted,
+		StartAttempted:                 state.StartAttempted,
 		RollbackOriginPhase:            state.RollbackOriginPhase,
 		Destination:                    state.Destination, ProofSHA256: state.ProofSHA256, UpdatedAt: state.UpdatedAt,
 	}, true, nil
@@ -474,6 +478,14 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := r.validateFenceEvidence(state, bundle.Authority.Source); err != nil {
 			return false, err
 		}
+		if state.StartAttempted {
+			// The durable marker is written immediately before StartCommand. A
+			// crash or ambiguous command result must never cause a second start;
+			// move to confirmation so the operator proof or rollback path decides
+			// whether the target is actually serving.
+			state.Phase = migrationRolloutPhaseTarget
+			return false, writeMigrationRolloutState(r.cfg.StatePath, state)
+		}
 		state.Phase = migrationRolloutPhaseStart
 		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
 			return false, err
@@ -497,6 +509,10 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			if _, err := r.validateBundleForStateWithTarget(state); err != nil {
 				return false, err
 			}
+		}
+		state.StartAttempted = true
+		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
+			return false, err
 		}
 		if err := r.runCommand(ctx, state, r.cfg.StartCommand); err != nil {
 			return false, err
@@ -1818,14 +1834,14 @@ func hashiCorpRollbackOriginPhaseValid(phase string) bool {
 }
 
 func validMigrationRolloutVersion(version uint32) bool {
-	return version == migrationRolloutLegacyVersion || version == migrationRolloutVersion
+	return version == migrationRolloutLegacyVersion || version == migrationRolloutVersionV2 || version == migrationRolloutVersion
 }
 
 func writeMigrationRolloutState(path string, state migrationRolloutState) error {
 	if err := validateMigrationRolloutPath("rollout state", path); err != nil {
 		return err
 	}
-	if state.FormatVersion == migrationRolloutLegacyVersion {
+	if state.FormatVersion < migrationRolloutVersion {
 		state.FormatVersion = migrationRolloutVersion
 	}
 	state.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
