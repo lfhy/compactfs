@@ -1,7 +1,7 @@
-# Current-head old/current comparison
+# Product-commit old/current comparison
 
-The formal same-host comparison was rerun from clean detached sources at current
-HEAD `5a264c05765329dfed376405cca4a4274804b1af` (tree
+The formal same-host comparison was rerun from a clean detached product source
+at commit `5a264c05765329dfed376405cca4a4274804b1af` (tree
 `732086d3bed79aeddea3a48cfa1264e035f5bf82`) against legacy
 `f761ef6e81df0251e7d88975bea052b35d62916c` (tree
 `12c5a669cb345c45d94996a6805a4b35e434297f`). It used three fresh rounds at
@@ -35,3 +35,6 @@ target. The roughly 20× write gap remains OPEN; no Sync, quorum, RF3 or native
 confirmation boundary was weakened to improve it. A safe production
 optimization still requires a matched server-side phase A/B and the existing
 5%/2-of-3 admission rule.
+The repository has since added documentation-only commit `d9f0e4a6`; the
+measured product source and verifier binding remain the explicit `5a264c05`
+commit/tree above.
