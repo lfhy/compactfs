@@ -1,3 +1,5 @@
+2026-11-30 CLOSED local snapshot-covered WAL-gap false refusal and unbounded-by-index scan risk: fully validated first usable snapshot cut plus actual-record traversal preserves all existing static-config checks. OPEN producer-map runtime+cold reopen combination, native Auth, operator migration, ~20× write gap and physical qualifications. See docs/hashicorp-snapshot-covered-wal-gap-20261130.md.
+
 2026-11-30 CLOSED valid long-Incarnation Meta activation failure: old reason exceeded512 bytes before Authority.Transact, leaving Active without Files and rapid local retries. Bound only audit text; full generation preserved. No CPU/performance improvement measured. Other migration/performance/physical OPEN items remain. See docs/meta-long-incarnation-activation-20261130.md.
 
 2026-11-30 CLOSED Auth first-namespace admission window: persisted-page Stats omitted pending namespace and left MultiUser=false until next mutation. Same-Tx cursor and header-only legacy reopen repair preserve original marker/catalog/feed bytes. Native snapshot/complete migration and ~20× performance gap remain OPEN. See docs/auth-first-namespace-policy-20261130.md.

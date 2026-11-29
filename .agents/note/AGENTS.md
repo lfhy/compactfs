@@ -1,3 +1,5 @@
+2026-11-30 Record first-usable verified snapshot selection, actual-record VisitLogs and uncovered/corrupt WAL refusal; no performance/cross-host qualification.
+
 2026-11-30 Record valid long-generation Meta activation failure/fix and actual same-process service scope; no throughput or cross-host claim.
 
 2026-11-30 Record first-namespace Auth origin-policy regression/fix and legacy header-only repair; native snapshot and formal performance remain separate open steps.

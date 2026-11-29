@@ -184,6 +184,42 @@ func (s *Store) GetLog(index uint64, out *raft.Log) error {
 	return err
 }
 
+// VisitLogs visits every persisted log in index order in one read transaction.
+// It validates each key and its decoded index, including records before a
+// compacted snapshot cut. Each callback receives an independently owned Log
+// which may be retained. A callback must not reenter Store methods or Close;
+// its error stops iteration and is returned unchanged.
+func (s *Store) VisitLogs(visit func(*raft.Log) error) error {
+	if visit == nil {
+		return errors.New("raftstore: nil log visitor")
+	}
+	return s.tx(true, func(tx *bolt.Tx) error {
+		var previous uint64
+		cursor := tx.Bucket(logsBucket).Cursor()
+		for key, raw := cursor.First(); key != nil; key, raw = cursor.Next() {
+			if len(key) != 8 {
+				return fmt.Errorf("raftstore: corrupt log key length %d", len(key))
+			}
+			index := binary.BigEndian.Uint64(key)
+			if index == 0 || index <= previous {
+				return fmt.Errorf("raftstore: invalid log key index %d after %d", index, previous)
+			}
+			var log raft.Log
+			if err := json.Unmarshal(raw, &log); err != nil {
+				return fmt.Errorf("raftstore: decode log %d: %w", index, err)
+			}
+			if log.Index != index {
+				return fmt.Errorf("raftstore: log key index %d differs from record %d", index, log.Index)
+			}
+			if err := visit(&log); err != nil {
+				return err
+			}
+			previous = index
+		}
+		return nil
+	})
+}
+
 // StoreLog implements raft.LogStore.
 func (s *Store) StoreLog(log *raft.Log) error {
 	if log == nil {

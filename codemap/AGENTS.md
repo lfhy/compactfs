@@ -1,3 +1,5 @@
+2026-11-30 HashiCorp startup obtains its sparse-WAL cut only from the first fully verified snapshot in upstream priority order; raftstore VisitLogs checks actual records in one View. See [record](../docs/hashicorp-snapshot-covered-wal-gap-20261130.md).
+
 2026-11-30 Meta activation fences retain exact Authority generation, using only bounded term/Activation audit reasons. No new interface or format; see [record](../docs/meta-long-incarnation-activation-20261130.md).
 
 2026-11-30 Auth namespace membership derives its MultiUser policy within the same native transaction; restart repair changes only a legacy false header. See [record](../docs/auth-first-namespace-policy-20261130.md).

@@ -1,3 +1,5 @@
+2026-11-30 Handoff snapshot-covered WAL-gap startup fix with original old failure and independent same-host scope; producer-map/native full integration remains subsequent work.
+
 2026-11-30 Handoff bounded Meta activation audit reason separately from Auth native snapshot/performance; keep old failure and exact long journal identity evidence.
 
 2026-11-30 Handoff Auth first-namespace admission fix separately from native snapshot work; preserve old-code failures and exact non-header compatibility evidence, without performance claims.

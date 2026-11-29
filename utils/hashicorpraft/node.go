@@ -346,7 +346,9 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 	}
 	config := n.raftConfig(identity, logger)
 	configuration := raftConfiguration(n.opts.Members)
-	decision, err := prepareBootstrap(n.opts.Dir, identity, store, snapshotFile, configuration)
+	fsm := newCallbackFSM(identity, hooks, n.lifecycle, n.opts.MaxSnapshotBytes)
+	snapshotStore := newCallbackSnapshotStore(snapshotFile, fsm)
+	decision, err := prepareBootstrap(n.opts.Dir, identity, store, snapshotStore, configuration)
 	if err != nil {
 		return failTransport(err)
 	}
@@ -355,8 +357,6 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 			return failTransport(fmt.Errorf("hashicorpraft: bootstrap static members: %w", err))
 		}
 	}
-	fsm := newCallbackFSM(identity, hooks, n.lifecycle, n.opts.MaxSnapshotBytes)
-	snapshotStore := newCallbackSnapshotStore(snapshotFile, fsm)
 	engine, err := raft.NewRaft(config, fsm, boundStore, store, snapshotStore, trans)
 	if err != nil {
 		return failTransport(fmt.Errorf("hashicorpraft: start raft: %w", err))

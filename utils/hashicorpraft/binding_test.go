@@ -157,7 +157,7 @@ func TestStaticConfigurationValidationScansHistoricalReads(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := validateDurableConfigurations(store, identity); !errors.Is(err, ErrConfiguration) {
+	if err := validateDurableConfigurations(store, identity, 0); !errors.Is(err, ErrConfiguration) {
 		t.Fatalf("historical wrong configuration err=%v", err)
 	}
 }
@@ -185,5 +185,58 @@ func TestDecodeStaticConfigurationRejectsMalformedAndNonCanonicalData(t *testing
 				t.Fatalf("malformed configuration %x was accepted", raw)
 			}
 		})
+	}
+}
+
+func TestDurableConfigurationCoverageUsesActualIndices(t *testing.T) {
+	const maximum = ^uint64(0)
+	for _, tc := range []struct {
+		name    string
+		logs    []uint64
+		cut     uint64
+		missing bool
+	}{
+		{"prefix-covered", []uint64{6}, 5, false},
+		{"prefix-missing-above-cut", []uint64{7}, 5, true},
+		{"middle-covered", []uint64{1, 6}, 5, false},
+		{"middle-missing-above-cut", []uint64{1, 7}, 5, true},
+		{"largest-covered-gap", []uint64{1, maximum}, maximum - 1, false},
+		{"adjacent-at-maximum", []uint64{maximum - 1, maximum}, maximum - 2, false},
+		{"snapshot-only", nil, 5, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, err := raftstore.Open(filepath.Join(t.TempDir(), "raft.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = store.Close() }()
+			for _, index := range tc.logs {
+				if err := store.StoreLog(&raft.Log{Index: index, Term: 1, Type: raft.LogCommand}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err = validateDurableConfigurations(store, snapshotTestIdentity("node-1"), tc.cut)
+			if tc.missing {
+				if !errors.Is(err, ErrConfiguration) || !errors.Is(err, raft.ErrLogNotFound) {
+					t.Fatalf("uncovered gap err=%v", err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestDurableConfigurationScanPreservesNonMissingStoreError(t *testing.T) {
+	store, err := raftstore.Open(filepath.Join(t.TempDir(), "raft.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	err = validateDurableConfigurations(store, snapshotTestIdentity("node-1"), ^uint64(0))
+	if !errors.Is(err, ErrConfiguration) || errors.Is(err, raft.ErrLogNotFound) || err == nil {
+		t.Fatalf("closed store was hidden by cut: %v", err)
 	}
 }

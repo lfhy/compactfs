@@ -1,3 +1,5 @@
+2026-11-30 After independent sparse-WAL fix, rebase producer-map candidate and rerun actual three-process runtime InstallSnapshot+cold reopen, then Auth native combination. Rebind nohistory external-commit CPU candidate to final baseline for full QA and fixed A/B; none currently grants throughput or complete migration qualification.
+
 2026-11-30 Meta long-generation activation repair integrated after Auth policy commit. Continue native Auth snapshot real recovery/negative gates and safe write-path optimization; formal ~20× gap/cumulative oldcmp budget, complete migration/operator fence and physical qualifications remain OPEN.
 
 2026-11-30 After Auth namespace-policy fix, continue isolated Auth native SnapshotParticipant validation (ahead native/tail recovery, missing/conflicting tail negatives, runtime restore). Separately integrate bounded Meta activation reason regression; formal ~20× gap and cumulative oldcmp budget remain OPEN.

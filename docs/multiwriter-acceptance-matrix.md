@@ -1,3 +1,5 @@
+2026-11-30 HashiCorp snapshot-covered sparse WAL restart fixed using verified snapshot cut and bounded actual-record inspection; corrupt/history-config and uncovered holes remain rejected. This is local Node.Start evidence, not cross-member install or performance qualification. See [record](hashicorp-snapshot-covered-wal-gap-20261130.md).
+
 2026-11-30 Meta accepts existing valid long Incarnation during activation: bounded fence audit reason preserves complete Authority identity. Same-process Meta+RF3 Data real RPC/backend Sync/fullread and stopped-journal tests close this startup regression only. Performance/migration/cross-host/power-loss remain OPEN. See [record](meta-long-incarnation-activation-20261130.md).
 
 2026-11-30 Auth first named namespace now atomically enables origin-AK policy; legacy header-only repair preserves all non-header raw records. This closes a local admission regression only; native snapshot/migration, formal performance, cross-host and power loss remain OPEN. See [evidence](auth-first-namespace-policy-20261130.md).

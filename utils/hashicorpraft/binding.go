@@ -117,31 +117,27 @@ func newStaticConfigurationLogStore(store *raftstore.Store, identity Identity) *
 // NewRaft. NewRaft panics when LogStore.GetLog returns an error, so validation
 // cannot be implemented by rejecting reads. Scanning also catches a foreign
 // historical configuration followed by a locally matching latest configuration.
-func validateDurableConfigurations(store *raftstore.Store, identity Identity) error {
-	first, err := store.FirstIndex()
-	if err != nil {
-		return fmt.Errorf("%w: read first log index: %v", ErrConfiguration, err)
-	}
-	last, err := store.LastIndex()
-	if err != nil {
-		return fmt.Errorf("%w: read last log index: %v", ErrConfiguration, err)
-	}
-	if first == 0 || last == 0 {
-		return nil
-	}
+func validateDurableConfigurations(store *raftstore.Store, identity Identity, snapshotCut uint64) error {
 	validator := newStaticConfigurationLogStore(store, identity)
-	for index := first; ; index++ {
-		var log raft.Log
-		if err := store.GetLog(index, &log); err != nil {
-			return fmt.Errorf("%w: read durable log %d: %v", ErrConfiguration, index, err)
+	var previous uint64
+	err := store.VisitLogs(func(log *raft.Log) error {
+		// Subtraction avoids overflow at MaxUint64. This also checks the
+		// missing prefix before the first record; an entirely snapshot-only
+		// store has no records and remains a separate valid startup path.
+		if log.Index-previous > 1 && log.Index-1 > snapshotCut {
+			return fmt.Errorf("%w: missing durable logs %d..%d beyond validated snapshot %d: %w",
+				ErrConfiguration, previous+1, log.Index-1, snapshotCut, raft.ErrLogNotFound)
 		}
-		if err := validator.validate(&log); err != nil {
-			return fmt.Errorf("validate durable log %d: %w", index, err)
+		if err := validator.validate(log); err != nil {
+			return fmt.Errorf("validate durable log %d: %w", log.Index, err)
 		}
-		if index == last {
-			return nil
-		}
+		previous = log.Index
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("%w: validate durable logs: %w", ErrConfiguration, err)
 	}
+	return nil
 }
 
 func (s *staticConfigurationLogStore) StoreLog(log *raft.Log) error {

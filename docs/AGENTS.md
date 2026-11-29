@@ -1,3 +1,5 @@
+2026-11-30 Keep snapshot-covered WAL-gap restart fix separate from producer identity/native integration. Tests model valid holes in owned stopped stores and then use real Node.Start; do not claim network installation or throughput from this fixture. See [record](hashicorp-snapshot-covered-wal-gap-20261130.md).
+
 2026-11-30 Preserve old long-Incarnation activation failure and bounded-reason fix; local real services in one test process are not independent-node or performance qualification. See [record](meta-long-incarnation-activation-20261130.md).
 
 2026-11-30 Record Auth first-namespace policy regression, old-code failures, atomic cursor fix and exact-record-preserving legacy header repair; no performance or complete migration claim. See [record](auth-first-namespace-policy-20261130.md).

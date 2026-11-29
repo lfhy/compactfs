@@ -1,3 +1,5 @@
+2026-11-30 [HashiCorp sparse-WAL restart](../docs/hashicorp-snapshot-covered-wal-gap-20261130.md): verified snapshots authorize only covered holes; bounded actual-record traversal retains every historical configuration check. Store.VisitLogs returns owned records from one read Tx; wire/disk/Sync unchanged.
+
 2026-11-30 [Meta long-generation activation](../docs/meta-long-incarnation-activation-20261130.md): fence audit reason contains bounded term/Activation; complete opaque Incarnation remains in Authority identity/journal. Real local SDK readiness/backend Sync/full readback and old-code failure covered.
 
 2026-11-30 [Auth first-namespace policy](../docs/auth-first-namespace-policy-20261130.md): transaction-visible cursor sets MultiUser immediately; legacy open repairs derived header while preserving every non-header raw record, including exact native applied marker. Original quorum/Sync/schema stay unchanged.

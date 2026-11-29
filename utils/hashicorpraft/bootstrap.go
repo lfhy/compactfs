@@ -57,7 +57,7 @@ type bootstrapDecision struct {
 // state with exactly that one scalar is reset to an empty store and safely
 // bootstrapped again. Any other ambiguous state is rejected.
 func prepareBootstrap(dir string, identity Identity, store *raftstore.Store,
-	snapshots raft.SnapshotStore, want raft.Configuration) (bootstrapDecision, error) {
+	snapshots *callbackSnapshotStore, want raft.Configuration) (bootstrapDecision, error) {
 	term, err := store.GetUint64(currentTermKey)
 	if err != nil {
 		return bootstrapDecision{}, bootstrapInconsistent("read CurrentTerm: %v", err)
@@ -70,7 +70,27 @@ func prepareBootstrap(dir string, identity Identity, store *raftstore.Store,
 	if err != nil {
 		return bootstrapDecision{}, bootstrapInconsistent("list snapshots: %v", err)
 	}
-	if err := validateDurableConfigurations(store, identity); err != nil {
+	// List metadata alone cannot authorize a gap. Open through the validating
+	// store verifies the complete durable file, CRC, envelope, payload and
+	// static configuration without invoking the application's Restore hook.
+	// Like upstream recovery, a rejected newer file may fall back to an older
+	// valid snapshot; only the index actually returned by Open is trusted.
+	var snapshotCut uint64
+	for _, listed := range snapshotList {
+		meta, reader, err := snapshots.Open(listed.ID)
+		if err != nil {
+			continue
+		}
+		if err := reader.Close(); err != nil {
+			continue
+		}
+		// Upstream restores the first usable file in this same List order,
+		// which prioritizes term before index. A later higher-index file must
+		// not hide a gap after the snapshot upstream will actually restore.
+		snapshotCut = meta.Index
+		break
+	}
+	if err := validateDurableConfigurations(store, identity, snapshotCut); err != nil {
 		return bootstrapDecision{}, err
 	}
 	hasState := term > 0 || lastIndex > 0 || len(snapshotList) > 0

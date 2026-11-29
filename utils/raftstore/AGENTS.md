@@ -1,3 +1,5 @@
+2026-11-30 VisitLogs iterates actual persisted logs in one read Tx, validates key/order/JSON/index, and gives independent owned decoded records. Callback must not reenter Store/Close; errors release Tx and propagate unchanged. It permits bounded sparse-WAL startup inspection, with unchanged buckets/commit/fsync. See [record](../../docs/hashicorp-snapshot-covered-wal-gap-20261130.md).
+
 2026-11-28 新增 `OpenReadOnly`：bbolt `ReadOnly` 打开既有 store，先确认固定 buckets 存在，不创建文件、不执行 Update；供 HashiCorp fresh staging 离线验收使用。写路径 `Open`、bucket 布局和确认边界不变。
 # utils/raftstore：HashiCorp Raft 持久化原语
 
