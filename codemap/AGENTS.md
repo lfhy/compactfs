@@ -1,3 +1,5 @@
+2026-11-29 Current Meta/Auth HashiCorp product netns evidence is bound to `11daf32c` plus the fallback fix (Auth 4.28/4.92s; Meta 15.79/17.14s normal/race). The ordinary multi-member identity fallback is intentional; target manifests remain authoritative when present. See [evidence](../docs/meta-auth-hashicorp-netns-current-11daf32c.md).
+
 2026-11-29 Authority HashiCorp netns/veth evidence is rebound to HEAD `917ee031`: normal/race MajorityIsolation 1.30/1.46s and ReadAdmissionBeforeLeaseExpiry 12.52/19.86s. Same-host Linux only; production drain/fence, WAL/native conversion, cross-host and power-loss remain open. See [current gate](../docs/authority-hashicorp-netns-current-917ee031.md).
 
 2026-11-29 Auth HashiCorp product netns map now records the live stale leader rejoin negative control and its disk4 same-host-only scope; it does not represent cross-host, power-loss, operator fencing or WAL/native conversion.

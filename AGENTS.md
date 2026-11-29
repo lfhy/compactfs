@@ -1,3 +1,5 @@
+2026-11-29 HashiCorp multi-member identity correction: ordinary materialized runtimes retain shared `raft:<GroupID>` PeerNodeID because static member NodeID supplies Raft uniqueness; target manifests remain authoritative when present. Auth/Meta product netns normal/race gates pass at `11daf32c` plus the fallback fix; the retained 45.57s Auth no-leader run was the over-strict guard regression. See `docs/hashicorp-peer-node-id-fallback-regression-20261129.md`.
+
 2026-11-29 阶段诊断后的热点审查没有安全可合入的旁路：不得以 Gate cache/TTL/跨请求 proof 替代 fresh quorum/fencing；微秒级重复校验不作为独立功能。
 
 2026-11-29 私有 Meta 阶段诊断已完成：T 副本只做 server-side bounded spans，固定 small/large 两组共 10,000 测量写入与完整读回；主树无 Go 变更，无正式性能资格。结果见 [阶段诊断](docs/multiwriter-meta-phase-diagnostic-20261129.md)。

@@ -8,8 +8,8 @@ first authenticated `CreateNamespace` against its endpoint must fail; its
 cut. The old process then catches up, is restarted, and the existing catalog
 readback remains required.
 
-The normal opt-in run passed in 4.25 s and the race harness run passed in
-5.55 s. Both use private roots under `/srv/compactfs-xfs/disk4`; the spawned
+The normal opt-in run passed in 4.28 s and the race harness run passed in
+4.92 s. Both use private roots under `/srv/compactfs-xfs/disk4`; the spawned
 Auth product binary is the pure-Go test binary supplied by `go test`, and the
 race run instruments the harness. Owned namespaces, veths, processes and
 state are cleaned up.

@@ -117,7 +117,7 @@ func TestAuthorityConfigCheckedUsesVersionedTargetPeerNodeID(t *testing.T) {
 	}
 }
 
-func TestResolveHashiCorpPeerNodeIDRejectsMultiMemberLegacyFallback(t *testing.T) {
+func TestResolveHashiCorpPeerNodeIDKeepsMultiMemberLegacyFallback(t *testing.T) {
 	cfg := cluster.Config{ClusterID: "cluster", ReplicaID: "meta-a", Incarnation: "one", AuthEpoch: 9}
 	h := &cluster.HashicorpConsensusConfig{
 		GroupID: "meta-group", Generation: 2,
@@ -126,9 +126,9 @@ func TestResolveHashiCorpPeerNodeIDRejectsMultiMemberLegacyFallback(t *testing.T
 			{ID: "meta-b", Address: "127.0.0.1:17411"},
 		},
 	}
-	_, err := resolveHashiCorpPeerNodeID(filepath.Join(t.TempDir(), "authority"), cfg, h)
-	if err == nil || !errors.Is(err, cm.ErrMigrationMismatch) {
-		t.Fatalf("multi-member HashiCorp configuration without target manifest accepted: %v", err)
+	got, err := resolveHashiCorpPeerNodeID(filepath.Join(t.TempDir(), "authority"), cfg, h)
+	if err != nil || got != "raft:meta-group" {
+		t.Fatalf("multi-member HashiCorp legacy identity=%q err=%v, want shared group fallback", got, err)
 	}
 }
 

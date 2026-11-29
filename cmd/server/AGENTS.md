@@ -1,3 +1,5 @@
+2026-11-29 Corrective current HEAD `11daf32c` plus the fallback fix Meta HashiCorp product netns/veth normal/race passed (15.79s/17.14s) with the ordinary multi-member PeerNodeID fallback restored; static member NodeID remains the Raft identity. Same-host evidence only. See [current Meta/Auth gate](../../docs/meta-auth-hashicorp-netns-current-11daf32c.md).
+
 2026-11-29 Meta HashiCorp product netns now keeps the old leader process alive through replacement, restores its veth, and rejects the first direct stale write before catch-up; normal/race opt-in runs pass. This is same-host evidence only; it does not qualify cross-host, power-loss, operator drain/fence, or WAL/native conversion. See [live stale gate](../../docs/meta-hashicorp-live-stale-netns-20261129.md).
 
 2026-11-29 Meta product HashiCorp netns fixture now uses a per-run token for bridge, namespace and veth names instead of PID-only names. Current product normal/race runs pass after the fix; Meta/RF3/lease/fence behavior is unchanged and remains same-host evidence. See [netns harness record](../../docs/netns-harness-unique-names-20261129.md).

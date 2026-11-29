@@ -10,10 +10,13 @@ still rechecks the complete static member set, local address, incarnation,
 certificate pin, and chosen `PeerNodeID` before opening Raft.
 
 When no target manifest exists, the existing `raft:<GroupID>` spelling remains
-only for single-member standalone HashiCorp directories and older configuration
-paths. Multi-member runtime assembly fails closed because that shared spelling
-would collide across members. This is a version-1 manifest mapping rule, not a
-synthesized per-process identity and not a WAL conversion.
+for compatibility with standalone HashiCorp directories and older configuration
+paths, including ordinary multi-member runtimes. HashiCorp transport uses the
+static member `NodeID` for Raft uniqueness; `PeerNodeID` is the shared
+application identity. A published target manifest remains authoritative when
+present, but is optional for an already-materialized standalone runtime. This
+is a version-1 manifest mapping rule, not a synthesized per-process identity
+and not a WAL conversion.
 
 Tests cover legacy fallback, target-member selection, canonical manifest
 binding, and the existing mTLS assembly. The step changes no volume, journal,

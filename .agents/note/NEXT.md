@@ -1,6 +1,8 @@
+2026-11-29 Before migration rollout, target manifests must still be published and verified per member; ordinary already-materialized multi-member HashiCorp runtimes intentionally retain shared `raft:<GroupID>` fallback. Current Auth/Meta product gates pass after the corrective removal of the over-strict guard; continue WAL/native conversion, operator drain/fence and per-member serving proof.
+
 2026-11-29 Authority netns/veth evidence is rebound to HEAD `917ee031`; next network step remains real operator drain/fence or a genuinely cross-host environment. Keep weighted WAL/native conversion and physical power-loss OPEN.
 
-2026-11-29 Next HashiCorp rollout work must publish and verify per-member target manifests before opening any multi-member runtime; missing-manifest startup now fails closed. Continue with real per-member operator drain/fence and readback; do not infer WAL/native, cross-host or power-loss evidence from this local guard.
+2026-11-29 Next HashiCorp rollout work still publishes and verifies per-member target manifests for migration directories; ordinary materialized multi-member runtimes retain the shared PeerNodeID fallback. Continue with real per-member operator drain/fence and readback; do not infer WAL/native, cross-host or power-loss evidence from local identity checks.
 
 2026-11-29 Auth product stale-live writer negative control is now covered for HashiCorp netns; next network work remains real operator drain/fence or an actual cross-host environment. Keep WAL/native conversion and physical power-loss OPEN.
 2026-11-29 Next rollout work remains real operator drain/fence and per-member production start/readback. Start-attempt v3 now also rejects impossible phase/marker combinations and infers the historical marker for legacy target/serving state; it only prevents duplicate Start after an ambiguous crash and does not prove service state or replace operator confirmation.
