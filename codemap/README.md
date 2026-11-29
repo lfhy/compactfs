@@ -711,3 +711,4 @@ production cutover remain open.
 2026-11-28 The live Authority CPFSAIM1 capture API is indexed with the artifact/preflight records; it remains read-only and does not authorize migration or WAL creation.
 2026-11-28 The rollout map records construction-time and pre-exec executable identity checks, with the remaining check-to-exec/exec-FD limitation explicit.
 2026-11-28 The HashiCorp adapter map records pre-publication payload SHA binding for fresh staging, with WAL conversion and membership/quorum proof still open.
+2026-11-29 新增 [weighted source membership evidence](../docs/authority-weighted-source-membership-evidence-20261129.md)：HashiCorp fresh seed 的 source 成员集合采用独立 canonical sidecar 与只读 weighted hard-state inspector 绑定；不改 MigrationFence v1/manifest，不把配置 hash 外推为 quorum/跨机/掉电资格。

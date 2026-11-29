@@ -1,3 +1,5 @@
+2026-11-29 新增只读 `InspectDurableConfig`：直接以 bbolt ReadOnly 读取 weighted-raft.db hard state，严格 canonical JSON/unknown/trailing/checksum/identity 校验；`ConfigHashForMembers`/`ValidateConfigHash` 仅校验固定配置身份，不证明 quorum/liveness，不调用 Open、不创建/清理 WAL。见 `durable_config.go`。
+
 2026-11-29 fresh scalar piggyback 候选 NOT_ADOPTED，c1中位4.778374048790468%不能round到5%。主树pending/普通commit仍notify、ReadID保留LeaderCommit、replicationWanted仍bool；private owner-demand/cap及六测试归档未引入。原H测试保留，force=false缺口由候选pending-only真测试/负控闭合。 见[拒绝记录](../../docs/raft-commit-piggyback-screen-20261129.md)。
 
 2026-11-28 可选 `Config.ApplyBatch` 在原 committed WAL 上交付受

@@ -739,3 +739,4 @@ JSON budget. This is tooling only: sampling does not define a distributed
 confirmation, physical-device traffic or complete worker lifetime. See
 [actual diagnostic](../docs/multiwriter-process-io-20261128.md).
 2026-11-29 Authority migration 的 `PrepareHashiCorpAuthoritySeed` 先读取与 manifest 精确匹配的 source durable `MigrationFence`（其安装路径含 quorum barrier），再由已验证 CPFSAIM1 应用快照为每个静态成员生成独立 fresh identity/configuration/raft.db/snapshot；初始化 marker、seed inventory 和 serving inventory 分离，失败只 quarantine。它不转换 weighted WAL，也不授予 source 成员集合、operator drain/fence、跨机或掉电资格，真实 Node.Start 仍负责恢复和 serving 激活。
+2026-11-29 HashiCorp fresh seed 的 source membership 现在有独立 `WeightedSourceMembershipEvidence` canonical sidecar：它绑定 Authority migration/source digest、durable fence id、成员排序/权重规则和 weighted hard-state ConfigHash；RO inspector 不启动 weighted Node，也不改变 MigrationFence v1/manifest。证据仅为离线配置身份，fresh quorum/fencing、逐成员 native 切换、跨机与掉电仍独立 OPEN。

@@ -1234,3 +1234,4 @@ engine switching.
 2026-11-28 `migration-rollout-executable-identity-20261128.md` documents repeated executable validation and its residual check-to-exec limitation; keep this separate from operator drain/fence and physical-failure evidence.
 2026-11-28 `hashicorp-fresh-snapshot-payload-digest-20261128.md` documents the pre-publication payload SHA check and its staging-only scope.
 2026-11-28 Acceptance matrix records `fe86eb0` rollout executable identity recheck and `7df93fc` fresh staging payload SHA binding; both are local fail-closed boundaries and do not expand cross-host, power-loss, WAL conversion or operator-fence qualification.
+2026-11-29 新增 [weighted source membership evidence](authority-weighted-source-membership-evidence-20261129.md)：独立 canonical sidecar 绑定 migration/source digest、durable fence id、成员排序/权重规则和 weighted hard-state ConfigHash；不改 v1 fence/manifest，不替代 fence fresh quorum、全体在线、operator drain、跨机或掉电证据。

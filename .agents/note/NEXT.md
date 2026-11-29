@@ -830,3 +830,4 @@ do not copy weighted WAL or claim HashiCorp production conversion.
 2026-11-28 direct snapshot proof is implemented and awaiting root gates plus a fresh disk4 A/B. Do not reuse the detached old/current qualification to claim this optimization; compare an exact baseline and candidate while retaining all Sync/quorum/RF3 boundaries.
 
 2026-11-28 direct snapshot proof has only one direction-check pair; if performance qualification is required, repeat an exact multi-round disk4 A/B after the tree is otherwise quiet. Keep the formal old/current report bound to `6a04b6c` separate.
+2026-11-29 source membership evidence sidecar 已有只读 inspector 与 canonical validator；后续仍需把 evidence 在真实 InstallMigrationFence 采集/绑定、逐成员 Authority/native bundle、operator drain/fence 和启动后 readback 接入，不能把 sidecar/hash 当 fresh quorum 或 WAL 转换证明。
