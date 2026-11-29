@@ -49,6 +49,12 @@ func (c *publishCommitCalls) requireDirect(t *testing.T, want map[string]int) {
 	}
 }
 
+func (c *publishCommitCalls) count(method string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.methods[method]
+}
+
 // The wrapper preserves the production authenticated WebSocket protocol and
 // real server handler, placement DB, core and RF3 HTTP uploads. Only the hook
 // can alter a control request/reply or withhold an already committed ACK.
@@ -183,6 +189,35 @@ func TestDirectPublishCommitRawMissAndExistingPeerCompatibility(t *testing.T) {
 				t.Fatalf("existing content issued %d Data requests", got)
 			}
 		})
+	}
+}
+
+func TestDirectWriteDoesNotHideOtherHandleMutationSync(t *testing.T) {
+	// The server shares one core Handle by inode across sessions. A local
+	// client proof must therefore never hide a later mutation from another
+	// writer behind a skipped file.sync RPC.
+	f := newDirectFixture(t, false, "raw")
+	client, calls := newPublishCommitClient(t, f, false, nil)
+	first := publishCommitFile(t, client, "shared-sync-generation")
+	secondData, err := f.peer.OpenData(t.Context(), first.Inode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := secondData.(*File)
+	body := bytes.Repeat([]byte{'m'}, 64<<10)
+	if n, err := first.WriteAt(t.Context(), body, 0); err != nil || n != len(body) {
+		t.Fatalf("write n=%d err=%v", n, err)
+	}
+	calls.reset()
+	mode := uint32(0o640)
+	if _, err := second.SetAttr(t.Context(), core.AttrUpdate{Mode: &mode}); err != nil {
+		t.Fatalf("other-handle setattr: %v", err)
+	}
+	if err := first.Sync(t.Context(), true); err != nil {
+		t.Fatalf("sync after other-handle mutation: %v", err)
+	}
+	if got := calls.count("file.sync"); got != 1 {
+		t.Fatalf("sync after other-handle mutation issued %d file.sync RPCs, want 1", got)
 	}
 }
 

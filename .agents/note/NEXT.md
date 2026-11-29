@@ -1,3 +1,5 @@
+2026-11-29 下一步性能只能设计 server-side generation/probe 或 matched server-phase A/B；不得恢复 client-local per-handle Sync/Fsync proof。跨 writer shared Handle、quorum/RF3/Lease/Fencing 和正式性能口径保持不变。
+
 2026-11-29 Next evidence step is now bound to current HEAD `9c6474316bcf`: retain the Authority netns normal/race gate results (1.47/1.15s majority, 17.05/16.89s read admission) as same-host evidence, then continue operator drain/fence and per-member bundle work; do not infer cross-host or production cutover.
 
 2026-11-29 live source seed process readback 已闭合本机组合边界；下一步仍是把 per-member bundle 接入真实 operator drain/fence positive/negative 与 production rollout executor，随后才可讨论 WAL/native conversion。性能继续私有 server-phase A/B，不改 Sync/quorum。

@@ -1,3 +1,5 @@
+2026-11-29 Files does not elide remote Sync/Fsync from a per-client direct-write proof: shared inode Handle generations can be advanced by another writer, so the server barrier remains authoritative.
+
 2026-11-29 core 创建夹具仅修 Engine commit→Namespace RAM publication 的等待顺序，FUSE/Afero/blk 生产路径及 Sync/quorum/RF3 均未变。定向负控、重复和六QA见[报告](../docs/core-create-publication-fixture-20261129.md)。
 
 2026-11-29 Acquire借用规划候选已撤回，三种export仍经原core/files的scalar clone路径，Sync/quorum/RF3保持；本步仅保留测试与拒绝记录。原screen及首轮恢复FAIL、新f9来源六QA分别绑定，见[报告](../docs/writerlease-acquire-borrow-screen-20261129.md)。

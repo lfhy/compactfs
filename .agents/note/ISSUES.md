@@ -1,3 +1,5 @@
+2026-11-29 CLOSED/withdrawn: `90f76935`, `106587da`, and `95bc23a9` attempted client-local direct durable Sync/Fsync elision, but shared inode `core.Handle` generations make it unsafe across sessions. The active tree keeps server barriers; future work requires a linearizable server-side proof. The 20× gap and formal matched A/B remain OPEN.
+
 2026-11-29 Current-head Authority netns evidence is rebound and passing (normal/race: majority 1.47/1.15s, read admission 17.05/16.89s); the 20x durable write gap and HashiCorp WAL/native, operator-fence, cross-host and power-loss qualifications remain OPEN.
 
 2026-11-29 live weighted source→three-member HashiCorp Node.Start/readback/failover 组合已通过并关闭本机证据缺口；仍 OPEN：weighted WAL/native conversion、operator drain/fence、跨物理机、掉电及 20× write gap 的安全端到端优化。

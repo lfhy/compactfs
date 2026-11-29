@@ -1,3 +1,5 @@
+2026-11-29 withdrawn client-side direct durable Sync/Fsync elision: the proof was per remote File but core.Handle durability is shared by inode across sessions. Keep server Sync/Fsync until a server-side generation/probe preserves that boundary. See [withdrawal](../../../docs/direct-durable-sync-elision-withdrawn-20261129.md) and the cross-handle negative regression.
+
 2026-11-29 T 诊断把 files.gate_wait、state/file lock、snapshot、lease、publish 和 namespace commit 作为嵌套观察区间；它不改变 direct write/Sync/Close 所有权或错误边界，主树未接入。
 
 2026-11-29 `read_pin_lifecycle_test.go` 用可选 FS.GetAttr/Unlink 门建立真实先后关系；等待测试保留 ENOENT，新正例允许未提交删除的重叠读成功，两例 cleanup 释放门/文件锁并 cancel、join 全部自有 worker。仅夹具修改，旧 race 七失败与新 normal/race 各400 PASS、六QA见[报告](../../../docs/read-unlink-fixture-order-20261129.md)。
