@@ -1,3 +1,11 @@
+2026-11-29 HashiCorp Authority Linux netns MajorityIsolation now verifies a
+live stale leader after veth restoration: the replacement commits sequence 3,
+the old process remains alive, and its first reconnected transact is rejected
+without a Result or sequence beyond 3 before catch-up. Normal/race runs use
+only owned disk4 namespaces and resources. This is a fail-closed same-host
+network regression; it does not prove cross-host, power-loss, operator
+drain/fence, or WAL/native migration.
+
 2026-11-29 `PlanAuthorityMigrationTo` 先读取并校验 source engine identity，再做 migration-only foreign-state 检查：真实 weighted source 的 `raft/` 允许作为 source-owned state 参与 weighted→HashiCorp manifest 规划；paired source 或任何 HashiCorp state 仍 fail closed。正常 Authority open/start 继续使用严格 ownership gate，因此不放宽 in-place engine switch、WAL/native conversion、operator fence 或跨机/掉电边界。见 `docs/authority-migration-planner-source-engine-20261129.md`。
 
 2026-11-29 新增独立 `WeightedSourceMembershipEvidence` sidecar/API，不改 MigrationFence v1/Authority manifest：canonical Load/Validate/Publish no-replace 绑定 migration/source digest/fence id、排序唯一与 weighted quorum 规则；AtSource 复读 durable fence 和 weighted hard-state ConfigHash。它是离线配置身份证据，不替代 fence fresh quorum、operator drain、跨机或掉电证明。

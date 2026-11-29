@@ -140,7 +140,23 @@ func TestAuthorityHashiCorpNetNSMajorityIsolation(t *testing.T) {
 	newLeader := waitAuthorityHCLeader(t, remaining, 50*time.Second)
 	commitAuthorityHCNetNSTransact(t, newLeader, 103, 3, `{"key":"netns:new-leader","value":"committed"}`)
 	waitAuthorityHCNetNSSubset(t, remaining, 3, 30*time.Second)
+	// Reconnect the old process while it is still alive, before allowing its
+	// stale state to catch up. Its local control path must fail closed as soon
+	// as the new term is visible; a stale leader must never append a fourth
+	// mutation merely because its veth came back.
 	harness.setBlocked(leaderIndex, false)
+	rejoined := mustAuthorityHCCall(t, oldLeader, authorityHCRequest{
+		ID: 105, Op: "transact", Domain: "namespace", Payload: `{"key":"netns:stale-rejoin","value":"must-not-commit"}`,
+	})
+	if rejoined.Result != nil || rejoined.Error == "" || (!rejoined.NotLeader && !rejoined.NotReady && !rejoined.Indeterminate) {
+		t.Fatalf("reconnected stale leader acknowledged mutation: %+v", rejoined)
+	}
+	for id, process := range processes {
+		status := mustAuthorityHCStatus(t, process)
+		if status.Status.Last > 3 || status.Status.Committed > 3 || status.Status.Applied > 3 {
+			t.Fatalf("stale rejoin changed %s beyond replacement cut: %+v", id, status.Status)
+		}
+	}
 	waitAuthorityHCNetNSSubset(t, processes, 3, 40*time.Second)
 	if recovered := mustAuthorityHCStatus(t, processes[leaderID]); recovered.Status.Last != 3 {
 		t.Fatalf("isolated old leader did not catch up: %+v", recovered.Status)

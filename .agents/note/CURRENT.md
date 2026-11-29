@@ -1,3 +1,5 @@
+2026-11-29 Authority HashiCorp netns MajorityIsolation 增强为 live stale rejoin 回归：replacement 在 sequence 3 提交后旧 leader 不杀进程，恢复 veth 后第一次 transact 必须无 Result、带 admission error 且不得超过 sequence 3，随后正常追赶。source tree `45aa4924` normal 1.37s、race 2.62s；ReadAdmission 15.26/19.25s，disk4 资源清理空。仅同宿主网络 fail-closed 证据，不闭合跨机、掉电、operator fence 或 WAL/native conversion。
+
 2026-11-29 product commit `5a264c05` (before documentation-only `d9f0e4a6`) old/current formal 3×(1k,10k) 完成：producer report SHA `896f2097…`、verifier SHA `25272e94…`，6+6 raw、零失败、读回、时间配对、ELF/清理/三 Meta 三 Data RF3 全 PASS。10k write current 112.066 vs legacy 2260.045 ops/s（0.049586×），20× gap 仍 OPEN；未改变 Sync/quorum/RF3/native 边界。
 
 2026-11-29 MigrationRollout 真实 weighted source bundle 正负向回归通过：planner 在 close 后读取 source，reopen capture membership，安装 durable fence，执行 Authority/native destinations；missing/tampered sidecar 首次 Step 前无 state 且 helper log 为空，valid 进入 prepared。normal 1.302s，race 2.559s。

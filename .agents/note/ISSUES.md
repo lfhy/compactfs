@@ -1,3 +1,5 @@
+2026-11-29 已关闭一个同宿主网络回归缺口：live stale leader 重连后的第一笔写现在有真实 veth 负控，必须 fail-closed 且不得超 replacement cut。跨物理机、物理掉电、operator drain/fence、weighted WAL/native conversion 仍 OPEN；20× write gap 仍需安全的端到端 A/B。
+
 2026-11-29 current-head old/current 3×(1k,10k) verifier PASS 但 10k write 仍 0.049586× legacy，真实 20× gap 未修复；仍 OPEN：安全 server-phase A/B、HashiCorp WAL/native conversion、operator drain/fence、逐成员 Node.Start、跨机/掉电。
 
 2026-11-29 真实 weighted rollout membership gate 正负向 Step 回归已闭合本机状态/Stop-Fence 顺序；仍 OPEN：真实 operator rollout lifecycle、逐成员 Node.Start readback、WAL/native conversion、drain/fence、跨机/掉电及 20.5397× 写差距。

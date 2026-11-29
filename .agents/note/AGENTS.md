@@ -105,3 +105,4 @@
 # note：研发记忆
 
 继承[研发交接约定](../AGENTS.md)。每个独立提交更新阶段、验证范围和剩余边界。环境和可复现实验放在 docs，未通过和未执行分开记录。
+2026-11-29 交接记录 Authority live stale rejoin 的真实 veth 负控与当前 source tree normal/race 时间；不把同宿主网络证据写成跨机/掉电/生产切换或性能结论。

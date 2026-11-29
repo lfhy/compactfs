@@ -1,3 +1,11 @@
+2026-11-29 Authority HashiCorp veth/netns MajorityIsolation now keeps the old
+leader process alive through replacement, restores its interface, and probes a
+write before catch-up; a stale reconnect must return an admission error with no
+result and no sequence beyond the replacement cut. Normal/race runs passed on
+the disk4-owned topology. This remains same-host evidence and does not qualify
+cross-host, power-loss, operator fencing, or WAL/native conversion. See
+[`authority-hashicorp-netns-current-20261129.md`](../docs/authority-hashicorp-netns-current-20261129.md).
+
 2026-11-29 current `5a264c05` old/current formal run 绑定 clean legacy/current tree、三 Meta/三 Data RF3 与一 writer；独立 verifier PASS，但 10k write current/legacy=0.049586，durable Raft/bbolt/RPC 成本与安全优化边界仍 OPEN。见 [qualification](../docs/old-singlewriter-qualification-5a264c05.md)。
 
 2026-11-29 `MigrationRollout` 真实 weighted source regression 用公开 planner、重开 runtime、membership sidecar、durable fence、Authority/native executor 组成离线 bundle；missing/tampered sidecar 在首次 Step 前 fail closed，valid sidecar 进入 prepared。生产 gate/确认边界未改。见 [rollout regression](../docs/migration-rollout-weighted-source-regression-20261129.md)。

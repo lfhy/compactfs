@@ -1,18 +1,22 @@
 # Current HashiCorp Authority netns gate
 
-At HEAD `0bc996bf`, the Linux root host ran the two opt-in Authority network
+From the source tree rooted at `45aa4924` with the live-stale-rejoin assertion
+in this feature commit, the Linux root host ran the two opt-in Authority network
 namespace tests against private bridge/veth resources and loopback mTLS child
 processes. Each test was run separately so the harness's PID-derived veth
 names could not collide between two back-to-back harness instances.
 
 | Test | CGO=0 | CGO=1 race | Result |
 | --- | ---: | ---: | --- |
-| `TestAuthorityHashiCorpNetNSMajorityIsolation` | 1.49 s | 2.38 s | PASS |
-| `TestAuthorityHashiCorpNetNSReadAdmissionBeforeLeaseExpiry` | 15.61 s | 13.71 s | PASS |
+| `TestAuthorityHashiCorpNetNSMajorityIsolation` | 1.37 s | 2.62 s | PASS |
+| `TestAuthorityHashiCorpNetNSReadAdmissionBeforeLeaseExpiry` | 15.26 s | 19.25 s | PASS |
 
 The gate covered one isolated follower while the two-node majority committed,
 no-majority write rejection, old-leader isolation, replacement election,
 catch-up, and fresh read/fence barriers before the configured lease expired.
+After the replacement committed sequence 3, the old leader stayed alive,
+reconnected, and received a transaction probe; the probe was rejected with no
+result and no sequence beyond 3 before catch-up.
 The harness used only its own named namespaces, bridge, veths, temporary
 directories and child processes; post-run namespace and bridge checks were
 empty. Data and `TMPDIR` were under `/srv/compactfs-xfs/disk4`.
