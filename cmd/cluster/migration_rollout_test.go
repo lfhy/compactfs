@@ -825,6 +825,44 @@ func TestMigrationRolloutValidatesPerMemberAuthorityDestinations(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutPreflightsRuntimeManifestsBeforePromotion(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorityManifest, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthorityDestinationDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(authorityManifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	destinations := make(map[string]string, len(target.Members))
+	for _, member := range target.Members {
+		directory := filepath.Join(filepath.Dir(cfg.StatePath), "runtime", member.NodeID)
+		if err := os.MkdirAll(directory, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(directory, "authority-migration.json"), raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		destinations[member.NodeID] = directory
+	}
+	r := &MigrationRollout{cfg: cfg}
+	r.cfg.HashiCorpAuthorityDestinationDirectories = destinations
+	if err := r.validateHashiCorpAuthorityDestinationManifests(authorityManifest, target); err != nil {
+		t.Fatalf("matching runtime manifests rejected: %v", err)
+	}
+	if err := os.Remove(filepath.Join(destinations[target.Members[0].NodeID], "authority-migration.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.validateHashiCorpAuthorityDestinationManifests(authorityManifest, target); !errors.Is(err, ErrMigrationRollout) {
+		t.Fatalf("missing runtime manifest accepted: %v", err)
+	}
+}
+
 func TestMigrationRolloutRejectsOmittedConversionReceiptAfterDurableBinding(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	r, err := NewMigrationRollout(cfg)

@@ -422,8 +422,8 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			if targetForReceipt.MigrationID == "" {
 				return false, fmt.Errorf("%w: HashiCorp conversion receipt requires a target manifest", ErrMigrationRollout)
 			}
-			if _, mapErr := r.hashiCorpAuthorityDestinationDirectories(targetForReceipt); mapErr != nil {
-				return false, mapErr
+			if err := r.validateHashiCorpAuthorityDestinationManifests(bundle.Authority, targetForReceipt); err != nil {
+				return false, err
 			}
 			digest, digestErr := r.hashiCorpConversionReceiptDigest(bundle.Authority, targetForReceipt)
 			if digestErr != nil {
@@ -456,6 +456,15 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		}
 		if err := r.validateHashiCorpSourceMembership(bundle.Authority); err != nil {
 			return false, err
+		}
+		if state.HashiCorpConversionReceiptRequired {
+			target, targetErr := r.loadHashiCorpTargetManifest(bundle.Authority)
+			if targetErr != nil {
+				return false, targetErr
+			}
+			if err := r.validateHashiCorpAuthorityDestinationManifests(bundle.Authority, target); err != nil {
+				return false, err
+			}
 		}
 		state.Phase = migrationRolloutPhaseStop
 		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
@@ -1060,20 +1069,14 @@ func (r *MigrationRollout) materializeHashiCorpTargetManifest(state migrationRol
 		if err != nil {
 			return err
 		}
+		if err := r.validateHashiCorpAuthorityDestinationManifests(authorityManifest, target); err != nil {
+			return err
+		}
 		nodes := make([]string, 0, len(destinations))
 		for nodeID := range destinations {
 			nodes = append(nodes, nodeID)
 		}
 		sort.Strings(nodes)
-		for _, nodeID := range nodes {
-			destinationAuthority, err := clusterauthority.LoadAuthorityMigrationManifest(destinations[nodeID])
-			if err != nil {
-				return fmt.Errorf("%w: preflight Authority runtime %q: %v", ErrMigrationRollout, nodeID, err)
-			}
-			if destinationAuthority != authorityManifest {
-				return fmt.Errorf("%w: Authority runtime %q migration differs", ErrMigrationRollout, nodeID)
-			}
-		}
 		for _, nodeID := range nodes {
 			if err := clusterauthority.PublishHashiCorpConversionEvidence(destinations[nodeID], authorityManifest, target,
 				r.cfg.HashiCorpConversionReceiptPath, r.cfg.HashiCorpTargetInventoryPath); err != nil {
@@ -1085,6 +1088,28 @@ func (r *MigrationRollout) materializeHashiCorpTargetManifest(state migrationRol
 	destinationPath := clusterauthority.HashiCorpTargetManifestPath(r.cfg.AuthorityDestinationDirectory)
 	if err := clusterauthority.PublishHashiCorpTargetManifest(destinationPath, target); err != nil {
 		return fmt.Errorf("%w: publish HashiCorp target manifest: %w", ErrMigrationRollout, err)
+	}
+	return nil
+}
+
+func (r *MigrationRollout) validateHashiCorpAuthorityDestinationManifests(authority clusterauthority.AuthorityMigrationManifest, target clusterauthority.HashiCorpTargetManifest) error {
+	destinations, err := r.hashiCorpAuthorityDestinationDirectories(target)
+	if err != nil {
+		return err
+	}
+	nodes := make([]string, 0, len(destinations))
+	for nodeID := range destinations {
+		nodes = append(nodes, nodeID)
+	}
+	sort.Strings(nodes)
+	for _, nodeID := range nodes {
+		manifest, loadErr := clusterauthority.LoadAuthorityMigrationManifest(destinations[nodeID])
+		if loadErr != nil {
+			return fmt.Errorf("%w: preflight Authority runtime %q: %v", ErrMigrationRollout, nodeID, loadErr)
+		}
+		if manifest != authority {
+			return fmt.Errorf("%w: Authority runtime %q migration differs", ErrMigrationRollout, nodeID)
+		}
 	}
 	return nil
 }

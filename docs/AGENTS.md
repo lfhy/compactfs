@@ -1328,3 +1328,5 @@ engine switching.
 2026-11-30 新增 [receipt-gated process record](authority-hashicorp-receipt-process-20261130.md)：真实 weighted seed→Node.Start→逐 runtime promotion→冷重启 gate 通过，范围仍限同宿主。
 
 2026-11-30 新增 [`MigrationRollout per-runtime evidence map`](migration-rollout-hashicorp-runtime-map-20261130.md)：receipt promotion 逐 Authority runtime 发布，成员映射显式且 fail-closed；跨目录 rollback、跨机与掉电仍 OPEN。
+
+2026-11-30 runtime map 记录补充了 prepared 阶段全成员 Authority manifest 预检：缺失/漂移在 Stop/Fence 前 fail closed，范围仍限本机离线编排。

@@ -923,3 +923,4 @@ do not copy weighted WAL or claim HashiCorp production conversion.
 2026-11-30 Next: drive the new promote command after a real weighted seed/Node.Start run, then bind publication for every Authority runtime directory; current helper still promotes one destination directory per invocation.
 2026-11-30 Next: expose the tested per-runtime receipt promotion through the production operator flow and add native manifest/rollback rehearsal; do not claim cross-host or power-loss from this same-host process test.
 2026-11-30 Next: add per-runtime evidence rollback/quarantine and a real weighted receipt/native-manifest rehearsal; current rollout map only makes multi-member publication explicit and fail-closed, with no cross-directory atomicity or cross-host/power claim.
+2026-11-30 Next: continue multi-runtime rollback/quarantine and real operator drain/fence rehearsal; pre-stop manifest validation only narrows the local bad-config stop window.

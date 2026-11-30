@@ -25,3 +25,6 @@ Stop/Fence/Start 命令前 fail closed。
 当前 rollback quarantine 仍由既有单个 `authority_destination` 生命周期负责；多 runtime
 证据的 operator drain/fence、逐目录 rollback 和跨物理机/掉电演练仍是未完成资格，不能
 由本机目录回归外推。
+
+在 `prepared` 阶段就会读取并精确比较所有 runtime 的
+`authority-migration.json`；缺失或漂移会在 rollout state 写入以及外部 Stop/Fence 前失败，避免无效映射先造成服务停顿。

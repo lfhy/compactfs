@@ -813,3 +813,5 @@ qualification.
 2026-11-30 真实 process 流程保持 seed initializing 与 serving evidence 分离：三成员 Node.Start/participant restore 完成后，receipt/inventory/target 才逐 Authority 根发布，随后 cold reopen 由 startup gate 复核。
 
 2026-11-30 MigrationRollout 的 HashiCorp receipt promotion 使用显式 NodeID→Authority runtime root map，完整成员集合按排序逐目录 no-replace 发布；`HashiCorpTargetStateDirectories` 不再承担 runtime 根目录语义，跨目录 rollback/原子性仍未闭合。见 [runtime map](../docs/migration-rollout-hashicorp-runtime-map-20261130.md)。
+
+2026-11-30 多 runtime receipt promotion 在写 rollout state 及 prepared→stopping 前先比较全部 Authority manifest，避免到 starting 才发现目录失配；发布仍逐目录非事务。

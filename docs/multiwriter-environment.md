@@ -252,3 +252,5 @@ python3 scripts/verify-gateway-cluster.py --binary "$WORK/compactfs-base" \
 2026-11-30 Receipt-gated three-member process regression uses `t.TempDir()` only; normal/race both pass and no `/data1` or user service is touched. Evidence remains same-host loopback/mTLS.
 
 2026-11-30 Per-runtime Authority destination-map parser and rollout validation tests use isolated temporary roots and bounded canonical JSON; no `/data1`, service stop, cross-host or power-loss claim. Publication remains a sequence of no-replace directory operations.
+
+2026-11-30 Runtime-map preflight tests use isolated `t.TempDir()` roots and validate missing member manifest before any lifecycle helper; no service or `/data1` access.

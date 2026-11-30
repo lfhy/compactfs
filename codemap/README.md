@@ -786,3 +786,5 @@ production cutover remain open.
 2026-11-30 Authority Linux process regression 已把 bound receipt 接到三成员 seed/Node.Start/cold-reopen：每个 runtime 的 completed inventory 通过后才发布固定 evidence。见 [receipt process](../docs/authority-hashicorp-receipt-process-20261130.md)。
 
 2026-11-30 `server migration-rollout` 新增 `--hashicorp-authority-destination-dirs`，把 bound receipt evidence 发布到每个明确的 Authority runtime 根；多成员 map 缺失/多余/别名 fail closed，跨目录 rollback 与物理故障仍 OPEN。见 [runtime map](../docs/migration-rollout-hashicorp-runtime-map-20261130.md)。
+
+2026-11-30 rollout runtime map 增加 pre-stop 全成员 manifest 预检，错误配置不会先触发外部 Stop/Fence；跨目录 rollback 仍 OPEN。

@@ -156,3 +156,5 @@ External rollout commands now receive a de-duplicated environment: inherited coo
 2026-11-30 MigrationRollout 可选绑定 HashiCorp conversion receipt 的 canonical digest；starting receipt-aware 路径使用 Authority evidence promotion helper，恢复时拒绝 receipt 省略、缺失或漂移。无 receipt 路径保持旧 target-only 兼容；Node.Start/WAL/native、跨机和掉电仍未闭合。见 [`rollout evidence`](../../docs/migration-rollout-hashicorp-conversion-evidence-20261130.md).
 
 2026-11-30 `MigrationRollout` receipt promotion 新增显式 `HashiCorpAuthorityDestinationDirectories`（NodeID→Authority runtime root）：多成员 target 必须完整匹配成员集合，按稳定 NodeID 顺序逐目录发布 receipt/inventory/target，禁止从 HashiCorp state-dir 猜父目录；单成员保留旧单目录兼容，跨目录仍非原子。见 [`docs/migration-rollout-hashicorp-runtime-map-20261130.md`](../../docs/migration-rollout-hashicorp-runtime-map-20261130.md)。
+
+2026-11-30 receipt runtime map 的每个 `authority-migration.json` 现在在首次写 rollout state 和 `prepared→stopping` 前预检；缺失/漂移不会先执行外部 Stop/Fence。见 [`docs/migration-rollout-hashicorp-runtime-map-20261130.md`](../../docs/migration-rollout-hashicorp-runtime-map-20261130.md)。

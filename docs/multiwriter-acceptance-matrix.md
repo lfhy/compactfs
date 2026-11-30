@@ -510,3 +510,5 @@ transfer, power-loss recovery, or production engine switch.
 2026-11-30 真实三成员 receipt-gated seed/Node.Start/cold-reopen normal+race 通过；范围是同宿主 mTLS process，跨物理机、掉电、operator drain/fence 和正式 native manifest 仍 OPEN。
 
 2026-11-30 MigrationRollout receipt promotion now requires an explicit NodeID→Authority runtime-root map for multi-member targets and publishes in stable order; map validation/CLI parsing pass normal tests. This is offline same-host metadata wiring only; cross-directory rollback, operator drain/fence, cross-host and power-loss remain OPEN.
+
+2026-11-30 Runtime-map regression adds a pre-stop/pre-fence manifest gate; missing or drifted member roots fail before durable rollout state and external lifecycle commands. This remains same-host operator-input evidence.
