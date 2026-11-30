@@ -1317,6 +1317,42 @@ func TestMigrationRolloutRequiresHashiCorpTargetReadback(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutFirstStartActivationReadbackRejectsDrift(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r := &MigrationRollout{cfg: cfg}
+	authority, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthorityDestinationDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := migrationRolloutState{
+		AuthorityMigrationID:  authority.MigrationID,
+		HashiCorpTargetID:     target.MigrationID,
+		HashiCorpTargetDigest: target.TargetDigest,
+		Destination:           cfg.Destination,
+	}
+	_, digest, err := r.inspectHashiCorpTargetReadback(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.validateHashiCorpTargetReadback(state, digest); err != nil {
+		t.Fatalf("unchanged first-start readback rejected: %v", err)
+	}
+	for _, directory := range cfg.HashiCorpTargetStateDirectories {
+		path := filepath.Join(directory, "raft.db")
+		if err := os.WriteFile(path, []byte("drifted-after-completion"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		break
+	}
+	if err := r.validateHashiCorpTargetReadback(state, digest); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("post-completion target drift accepted: %v", err)
+	}
+}
+
 func TestMigrationRolloutRejectsHashiCorpTargetReadbackTamper(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	r, err := NewMigrationRollout(cfg)

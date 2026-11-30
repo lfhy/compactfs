@@ -602,3 +602,4 @@ start/close → public migration planner → reopen/capture membership → durab
 source fence → Authority/native target materialization → MigrationRollout first
 Step. Missing or tampered sidecar stops before state persistence and external
 commands; valid sidecar persists `prepared`.
+2026-12-01 First-start rollout flow is now confirm target → release holds → wait for leader completion → re-read every target inventory/static field → persist `serving`; drift remains `target_confirming`. See [record](../docs/migration-rollout-first-start-readback-recheck-20261201.md).

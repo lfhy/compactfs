@@ -950,3 +950,4 @@ The sidecar command is only the preflight/publication step; next must bind Node.
 The bundle is the coordinator input; next is all-member completed-inventory validation plus an explicit activation hold, with quarantine on any member failure.
 Wire this disk-bound preflight into a new rollout phase only with a versioned state migration; do not relax the existing completed-inventory receipt gate or treat the bundle as serving proof.
 2026-12-01 Performance next: only pursue a server-side matched A/B that preserves Sync/quorum/Lease/CAS; do not revive global frame buffers or claim the handshake microbenchmark as end-to-end throughput. Keep the formal write gap OPEN until a full current-HEAD matrix passes.
+2026-12-01 Next: exercise the post-activation readback recheck with an actual leader loss/re-election and operator rollback rehearsal; preserve target-confirming fail-closed state on any member drift and do not claim cross-host or power-loss evidence.

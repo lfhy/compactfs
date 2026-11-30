@@ -1245,7 +1245,8 @@ func (r *MigrationRollout) validateHashiCorpTargetReadback(state migrationRollou
 // the real Node.Start restore before promoting conversion evidence. The seed
 // inventory is never overwritten; target inventory is published only after
 // all members are complete, and receipt promotion remains no-replace and
-// idempotent per Authority runtime root.
+// idempotent per Authority runtime root. The post-release readback is checked
+// again before the caller can persist serving state.
 func (r *MigrationRollout) finalizeHashiCorpFirstStart(ctx context.Context, state migrationRolloutState, authorityManifest clusterauthority.AuthorityMigrationManifest, expectedDigest string) error {
 	target, err := r.loadHashiCorpTargetManifest(authorityManifest)
 	if err != nil {
@@ -1302,6 +1303,9 @@ func (r *MigrationRollout) finalizeHashiCorpFirstStart(ctx context.Context, stat
 		}
 	}
 	if err := r.waitHashiCorpFirstStartActivation(ctx, destinations); err != nil {
+		return err
+	}
+	if err := r.validateHashiCorpTargetReadback(state, expectedDigest); err != nil {
 		return err
 	}
 	return nil

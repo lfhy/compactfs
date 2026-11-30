@@ -1366,3 +1366,4 @@ engine switching.
 
 2026-11-30 新增 [fresh-seed rollback CLI](authority-hashicorp-seed-rollback-cli-20261130.md)：记录 operator quarantine 参数和 completed inventory 拒绝边界。
 2026-12-01 RPC frame-MAC screen records the existing assembled handshake microbenchmark and rejects a global pool because steady-state authentication already owns per-connection scratch. Keep the formal old/current gap and durable confirmation boundary unchanged. See [screen](rpc-frame-mac-screen-20261201.md).
+2026-12-01 Added the first-start post-activation readback recheck: the initial target proof is not reused after hold release and leader completion; every member inventory digest and static identity field is checked again. See [record](migration-rollout-first-start-readback-recheck-20261201.md).

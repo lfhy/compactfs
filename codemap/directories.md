@@ -382,3 +382,4 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 [WAL重复修改诊断](../docs/metadata-wal-shape-validation-20261114.md)及[JSON](../docs/metadata-wal-shape-validation-20261114.json)绑定外部overlay解析器、11项合成资格、四卷只读扫描与资源收据。工具及日志不纳入源码；2560万次chmod完整覆盖与操作距离分布不代替FUSE/XFS测试，没有运行时候选或新增包。
 
 [Native锁争用诊断](../docs/metadata-mutex-validation-20261114.md)及[JSON](../docs/metadata-mutex-validation-20261114.json)绑定临时main/stat overlay与collector、16叶工具资格及race、真实挂载资格和固定两例profile。工具/ELF/profile留在外部测试目录；主线未新增包或接口，全部差分与full/fresh及资源证据分别保留。
+2026-12-01 `cmd/cluster/migration_rollout.go` owns the post-activation readback recheck while `fs/cluster/authority` remains the canonical target inventory reader. See [record](../docs/migration-rollout-first-start-readback-recheck-20261201.md).

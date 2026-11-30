@@ -51,3 +51,4 @@
 - `Main` 的别名与全局入口测试留根；白盒测试随真实职责迁移，跨命令回归用公开命令入口，不导出测试专用私有状态。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/...`；涉及并发或关闭，追加 `CGO_ENABLED=1 GOWORK=off go test -race ./cmd/...`。
+2026-12-01 MigrationRollout first-start completion now has a second target readback after the leader-only activation marker. The original proof predates release; digest or static identity/bootstrap/snapshot drift keeps the phase `target_confirming`. See [readback recheck](../docs/migration-rollout-first-start-readback-recheck-20261201.md).

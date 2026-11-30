@@ -849,3 +849,4 @@ qualification.
 The seed CLI publishes one sidecar per existing member directory plus a complete bundle after loading the same target/receipt/seed evidence; it does not start Raft, promote a partial set, or change the activation gate.
 The bundle hashes the sidecars in target-member order and remains an offline coordinator input, separate from completed inventory publication and activation.
 The disk-bound loader reads those sidecars from each state directory as a pre-Start gate; it has no serving or completed-inventory effect.
+2026-12-01 `MigrationRollout` separates pre-release target proof from post-release target inventory validation; only the second matching digest plus leader completion permits `serving`. See [record](../docs/migration-rollout-first-start-readback-recheck-20261201.md).
