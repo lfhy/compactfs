@@ -1,4 +1,4 @@
-2026-11-30 `cmd/cluster` adds the opt-in MigrationRollout v4 fresh HashiCorp first-start evidence path. It binds sidecar/seed files before lifecycle commands and promotes completed evidence only after all members complete; activation hold and production conversion remain open. See [`migration-rollout-first-start-preflight`](../docs/migration-rollout-first-start-preflight-20261130.md).
+2026-11-30 `cmd/cluster` adds the opt-in MigrationRollout v4 fresh HashiCorp first-start evidence path. It binds sidecar/seed files before lifecycle commands, promotes completed evidence only after all members complete, and releases per-runtime activation afterward; weighted/native conversion and production qualification remain open. See [`migration-rollout-first-start-preflight`](../docs/migration-rollout-first-start-preflight-20261130.md).
 
 2026-11-30 Meta registerPlacement installs BatchCommitFunc only from the Open-validated weighted Consensus identity at construction. Do not derive capability from live Ready/Role or ErrNotReady, and do not scalar-fallback unknown ranges. No CLI/TOML change. See [publication batch](../docs/placement-publication-batch-20261130.md).
 

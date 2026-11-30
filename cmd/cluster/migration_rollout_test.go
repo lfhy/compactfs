@@ -834,14 +834,23 @@ func TestMigrationRolloutFirstStartMaterializesOnlyTargetManifest(t *testing.T) 
 	cfg.HashiCorpAuthorityDestinationDirectories = destinations
 	cfg.HashiCorpAuthorityQuarantineDirectories = quarantines
 	r := &MigrationRollout{cfg: cfg}
-	state := migrationRolloutState{AuthorityMigrationID: authorityManifest.MigrationID, HashiCorpTargetID: target.MigrationID, HashiCorpTargetDigest: target.TargetDigest, Destination: cfg.Destination}
+	state := migrationRolloutState{MigrationID: authorityManifest.MigrationID, AuthorityMigrationID: authorityManifest.MigrationID, HashiCorpTargetID: target.MigrationID, HashiCorpTargetDigest: target.TargetDigest, HashiCorpFirstStartBundleSHA256: strings.Repeat("a", 64), HashiCorpFirstStartSeedSHA256: strings.Repeat("b", 64), Destination: cfg.Destination, UpdatedAt: time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC).Format(time.RFC3339)}
 	if err := r.materializeHashiCorpTargetManifest(state); err != nil {
 		t.Fatal(err)
+	}
+	// A coordinator retry after a crash must reproduce the exact hold bytes;
+	// a fresh wall-clock timestamp would turn an already published marker into
+	// a fork.
+	if err := r.materializeHashiCorpTargetManifest(state); err != nil {
+		t.Fatalf("idempotent first-start materialization failed: %v", err)
 	}
 	for _, member := range target.Members {
 		directory := destinations[member.NodeID]
 		if _, err := clusterauthority.LoadHashiCorpTargetManifest(clusterauthority.HashiCorpTargetManifestPath(directory)); err != nil {
 			t.Fatalf("target manifest missing for %s: %v", member.NodeID, err)
+		}
+		if _, err := os.Stat(clusterauthority.HashiCorpFirstStartActivationHoldPath(directory)); err != nil {
+			t.Fatalf("first-start activation hold missing for %s: %v", member.NodeID, err)
 		}
 		if _, err := os.Stat(clusterauthority.AuthorityConversionReceiptPath(directory)); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("first-start materialization published conversion evidence for %s: %v", member.NodeID, err)

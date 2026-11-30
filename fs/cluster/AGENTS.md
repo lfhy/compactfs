@@ -1,4 +1,6 @@
 
+2026-11-30 Authority first-start rollout now uses per-runtime canonical hold/release markers: sidecar-marked initializing state cannot activate until completed conversion evidence and a matching release are durable. The marker is metadata evidence only; weighted WAL/native conversion, operator drain/fence, cross-host and power-loss remain open.
+
 2026-11-30 Files direct CDC windows consume weighted placement.PublishBatch through an immutable VolumeInfo capability. The request/reply JSON page is bounded at 256 KiB and 64 objects while the existing authenticated 4 MiB RPC frame guard remains; unknown outcomes never replay or scalar fallback. See [Files CDC batch](../../docs/files-cdc-publication-batch-20261130.md).
 
 2026-11-30 Placement PublishBatch uses true term-bound Authority range commit with sorted unique existing key stripes and strict virtual planning; local locks own resources only. Unknown returns no confirmed Records and must not enter mapping or replay. No wire/volume change or file-throughput claim. See [publication batch](../../docs/placement-publication-batch-20261130.md).

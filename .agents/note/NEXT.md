@@ -17,7 +17,7 @@
 
 2026-11-30 Producer mapping plus sparse-WAL recovery now pass real runtime/cold-reopen. Next rebind frozen Auth native SnapshotParticipant to this completed baseline and run default full process normal/race; then bind core nohistory CAS candidate for full QA and fixed3pair A/B. Keep formal/migration/operator/physical OPEN.
 
-2026-11-30 Next rollout step: add the durable cross-process activation hold consumed by `StartHashiCorpRaft` and released only after the all-member first-start promotion. Keep the current v4 preflight/promotion fail-closed; do not infer activation safety from the coordinator phase alone. Then run real three-process start/readback plus operator drain/fence positive/negative evidence. Weighted WAL/native conversion, cross-host and power-loss remain OPEN. See [first-start preflight](../../docs/migration-rollout-first-start-preflight-20261130.md).
+2026-11-30 Next rollout step: exercise the new durable hold/release through real three-process first-start seed/readback and operator drain/fence positive/negative evidence. Keep release no-replace and all-member promotion fail-closed; do not infer weighted WAL conversion, cross-host or power-loss evidence from this local gate. See [first-start preflight](../../docs/migration-rollout-first-start-preflight-20261130.md).
 
 2026-11-30 After independent sparse-WAL fix, rebase producer-map candidate and rerun actual three-process runtime InstallSnapshot+cold reopen, then Auth native combination. Rebind nohistory external-commit CPU candidate to final baseline for full QA and fixed A/B; none currently grants throughput or complete migration qualification.
 

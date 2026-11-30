@@ -1,5 +1,5 @@
 
-2026-11-30 Handoff: MigrationRollout v4 first-start sidecar/seed binding is implemented and tested. Preserve the explicit OPEN activation-hold issue: `StartHashiCorpRaft` activation is not yet controlled by rollout promotion. Keep WAL/native conversion, operator fence, cross-host and power-loss claims separate.
+2026-11-30 Handoff: MigrationRollout v4 first-start sidecar/seed binding and the Authority durable hold/release gate are implemented and tested. Keep weighted WAL/native conversion, operator fence, cross-host and power-loss claims separate.
 
 2026-11-30 Notes for the Files CDC batch step must retain failed and corrected QA records, exact CGO/race arguments, source hashes, and the budget rejection. Never replace an invalid race invocation with a PASS.
 

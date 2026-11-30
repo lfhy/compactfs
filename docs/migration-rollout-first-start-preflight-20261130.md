@@ -25,11 +25,13 @@ runtime root with the existing no-replace helper. A missing or initializing
 member leaves the rollout before `serving`; partial per-directory promotion is
 retryable and is not described as cross-directory atomic.
 
-The coordinator still depends on the target process's activation callback and
-operator-owned quiesce/fence proof. This change does not add a cross-process
-activation hold, weighted WAL conversion, cross-host, or power-loss evidence.
-The first-start path is therefore a fail-closed rollout boundary, not a claim
-that production cutover is complete.
+The target runtime now honors two canonical no-replace files in its Authority
+root: a hold is required before `Node.Start` for a sidecar-marked initializing
+member, and a matching release is required before the activation callback can
+run. The release also rechecks the promoted receipt and completed inventory on
+each activation attempt. This is a local durable gate; operator-owned
+quiesce/fence, weighted WAL conversion, cross-host, and power-loss evidence
+remain separate requirements.
 
 Validation: `CGO_ENABLED=0 GOWORK=off go test ./cmd/cluster` plus the repository
 wide pure-Go tests, vet, and build required by the root development policy.

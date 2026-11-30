@@ -22,18 +22,19 @@ import (
 // remains the only application state machine: every proposal is a canonical
 // Authority command and every committed log is applied through RaftFSMHooks.
 type authorityHashiCorpRaft struct {
-	node        *hashicorpraft.Node
-	cancel      context.CancelFunc
-	done        chan struct{}
-	once        sync.Once
-	activeTerm  atomic.Uint64
-	activation  atomic.Uint64
-	replaying   atomic.Bool
-	suspended   atomic.Bool
-	poisonMu    sync.RWMutex
-	poisonErr   error
-	activateMu  sync.RWMutex
-	activateErr string
+	node           *hashicorpraft.Node
+	cancel         context.CancelFunc
+	done           chan struct{}
+	once           sync.Once
+	activeTerm     atomic.Uint64
+	activation     atomic.Uint64
+	replaying      atomic.Bool
+	suspended      atomic.Bool
+	firstStartHeld bool
+	poisonMu       sync.RWMutex
+	poisonErr      error
+	activateMu     sync.RWMutex
+	activateErr    string
 }
 
 func (r *authorityHashiCorpRaft) setActivationError(err error) {
@@ -178,6 +179,15 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 	if err := rejectAuthorityMigrationPathSymlinks(stateDir); err != nil {
 		return fmt.Errorf("inspect HashiCorp state path: %w", err)
 	}
+	firstStartHeld, err := hashicorpFirstStartBootstrapInitializing(stateDir)
+	if err != nil {
+		return fmt.Errorf("inspect HashiCorp first-start bootstrap marker: %w", err)
+	}
+	if firstStartHeld {
+		if err := validateHashiCorpFirstStartActivationHoldRuntime(a.cfg.Directory); err != nil {
+			return fmt.Errorf("HashiCorp first-start activation hold is required before Node.Start: %w", err)
+		}
+	}
 	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		return fmt.Errorf("create HashiCorp state directory: %w", err)
 	}
@@ -186,7 +196,7 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 		return err
 	}
 	life, cancel := context.WithCancel(ctx)
-	r := &authorityHashiCorpRaft{cancel: cancel, done: make(chan struct{})}
+	r := &authorityHashiCorpRaft{cancel: cancel, done: make(chan struct{}), firstStartHeld: firstStartHeld}
 	// A failed local apply is a committed, potentially partial native update.
 	// Poison the Authority runtime before any subsequent caller can submit on
 	// this process; restart/reconciliation is required.
@@ -617,6 +627,20 @@ func (r *authorityHashiCorpRaft) activationLoop(life context.Context, a *Authori
 func (r *authorityHashiCorpRaft) attemptActivation(life context.Context, a *Authority, activate func(context.Context, Status) error) {
 	if r.poisoned() != nil || r.suspended.Load() || a.migrationFenced() {
 		return
+	}
+	if r.firstStartHeld {
+		released, err := HashiCorpFirstStartActivationReleased(a.cfg.Directory)
+		if err != nil {
+			r.setActivationError(fmt.Errorf("validate first-start activation release: %w", err))
+			return
+		}
+		if !released {
+			return
+		}
+		if err := validateHashiCorpFirstStartActivationRuntime(a, a.cfg.Directory); err != nil {
+			r.setActivationError(fmt.Errorf("validate first-start activation evidence: %w", err))
+			return
+		}
 	}
 	v := r.node.Status()
 	if v.State != "Leader" || !v.Ready || v.Term == 0 || r.activeTerm.Load() == v.Term {

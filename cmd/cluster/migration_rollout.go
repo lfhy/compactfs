@@ -1283,6 +1283,24 @@ func (r *MigrationRollout) finalizeHashiCorpFirstStart(state migrationRolloutSta
 			return fmt.Errorf("%w: promote HashiCorp conversion evidence for member %q: %v", ErrMigrationRollout, nodeID, err)
 		}
 	}
+	activationTime := time.Now().UTC()
+	if parsed, parseErr := time.Parse(time.RFC3339, state.UpdatedAt); parseErr == nil {
+		activationTime = parsed
+	}
+	hold, err := clusterauthority.BuildHashiCorpFirstStartActivationHold(state.MigrationID, authorityManifest, target,
+		state.HashiCorpFirstStartBundleSHA256, state.HashiCorpFirstStartSeedSHA256, activationTime)
+	if err != nil {
+		return err
+	}
+	completedDigest, err := clusterauthority.HashiCorpTargetStateInventorySHA256(target, completed)
+	if err != nil {
+		return err
+	}
+	for _, nodeID := range nodes {
+		if err := clusterauthority.PublishHashiCorpFirstStartActivationRelease(destinations[nodeID], hold, completedDigest, activationTime); err != nil {
+			return fmt.Errorf("%w: release first-start activation for member %q: %v", ErrMigrationRollout, nodeID, err)
+		}
+	}
 	return nil
 }
 
@@ -1328,6 +1346,20 @@ func (r *MigrationRollout) materializeHashiCorpTargetManifest(state migrationRol
 			path := clusterauthority.HashiCorpTargetManifestPath(destinations[nodeID])
 			if err := clusterauthority.PublishHashiCorpTargetManifest(path, target); err != nil {
 				return fmt.Errorf("%w: publish first-start target manifest for member %q: %v", ErrMigrationRollout, nodeID, err)
+			}
+		}
+		activationTime := time.Now().UTC()
+		if parsed, parseErr := time.Parse(time.RFC3339, state.UpdatedAt); parseErr == nil {
+			activationTime = parsed
+		}
+		hold, err := clusterauthority.BuildHashiCorpFirstStartActivationHold(state.MigrationID, authorityManifest, target,
+			state.HashiCorpFirstStartBundleSHA256, state.HashiCorpFirstStartSeedSHA256, activationTime)
+		if err != nil {
+			return err
+		}
+		for _, nodeID := range nodes {
+			if err := clusterauthority.PublishHashiCorpFirstStartActivationHold(destinations[nodeID], hold); err != nil {
+				return fmt.Errorf("%w: publish first-start activation hold for member %q: %v", ErrMigrationRollout, nodeID, err)
 			}
 		}
 		return nil
