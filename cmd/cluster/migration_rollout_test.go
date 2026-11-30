@@ -872,6 +872,32 @@ func TestMigrationRolloutPreflightsRuntimeManifestsBeforePromotion(t *testing.T)
 	}
 }
 
+func TestMigrationRolloutBindsReceiptToNativeManifest(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	manifest, err := readNativeMigrationManifest(cfg.NativeManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(raw)
+	domains := make([]clusterauthority.AuthorityConversionDomain, 0, len(manifest.Domains))
+	for _, domain := range manifest.Domains {
+		domains = append(domains, clusterauthority.AuthorityConversionDomain{Domain: domain.Name, Applied: domain.Applied, Bytes: domain.Size, Mode: domain.Mode, SHA256: domain.SHA256})
+	}
+	receipt := clusterauthority.AuthorityConversionReceipt{NativeManifestDigest: hex.EncodeToString(sum[:]), NativeDomains: domains}
+	r := &MigrationRollout{cfg: cfg}
+	if err := r.validateHashiCorpReceiptNativeManifest(receipt); err != nil {
+		t.Fatalf("matching native manifest rejected: %v", err)
+	}
+	receipt.NativeManifestDigest = strings.Repeat("0", sha256.Size*2)
+	if err := r.validateHashiCorpReceiptNativeManifest(receipt); !errors.Is(err, ErrMigrationRollout) {
+		t.Fatalf("native manifest drift accepted: %v", err)
+	}
+}
+
 func TestMigrationRolloutRejectsOmittedConversionReceiptAfterDurableBinding(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	r, err := NewMigrationRollout(cfg)

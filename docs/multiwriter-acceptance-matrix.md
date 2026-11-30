@@ -514,3 +514,5 @@ transfer, power-loss recovery, or production engine switch.
 2026-11-30 Runtime-map regression adds a pre-stop/pre-fence manifest gate; missing or drifted member roots fail before durable rollout state and external lifecycle commands. This remains same-host operator-input evidence.
 
 2026-11-30 Multi-runtime receipt rollback now has an explicit per-member quarantine map and durable map binding; each rename/readback is retryable, while cross-directory atomicity, operator drain/fence, cross-host and power-loss remain OPEN.
+
+2026-11-30 HashiCorp receipt rollout now checks the canonical native manifest digest and every native domain watermark/file identity before state or fencing; this closes only local input binding, not WAL/native conversion, operator drain/fence, cross-host or power-loss acceptance.

@@ -925,3 +925,4 @@ do not copy weighted WAL or claim HashiCorp production conversion.
 2026-11-30 Next: add per-runtime evidence rollback/quarantine and a real weighted receipt/native-manifest rehearsal; current rollout map only makes multi-member publication explicit and fail-closed, with no cross-directory atomicity or cross-host/power claim.
 2026-11-30 Next: continue multi-runtime rollback/quarantine and real operator drain/fence rehearsal; pre-stop manifest validation only narrows the local bad-config stop window.
 2026-11-30 Next: drive a real weighted receipt/native-manifest/operator drain-fence rehearsal through the two explicit runtime maps; local per-directory rollback is wired but does not qualify production cutover or cross-host/power.
+2026-11-30 Next: drive a real weighted receipt whose native manifest is produced by the stopped native executor, then rehearse drain/fence and rollback; current digest/domain gate does not qualify native transaction or production cutover.

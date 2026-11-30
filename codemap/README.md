@@ -790,3 +790,5 @@ production cutover remain open.
 2026-11-30 rollout runtime map 增加 pre-stop 全成员 manifest 预检，错误配置不会先触发外部 Stop/Fence；跨目录 rollback 仍 OPEN。
 
 2026-11-30 `migration-rollout` 多 runtime receipt 增加 per-member quarantine map 与可重试逐目录 rollback；不把跨目录操作写成原子提交。
+
+2026-11-30 MigrationRollout receipt preflight 新增 native manifest digest/domain binding，防止任意 fixture digest 进入 production rollout；native participant transaction 仍 OPEN。见 [native binding](../docs/migration-rollout-hashicorp-native-binding-20261130.md)。

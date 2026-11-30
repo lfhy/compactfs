@@ -160,3 +160,5 @@ External rollout commands now receive a de-duplicated environment: inherited coo
 2026-11-30 receipt runtime map 的每个 `authority-migration.json` 现在在首次写 rollout state 和 `prepared→stopping` 前预检；缺失/漂移不会先执行外部 Stop/Fence。见 [`docs/migration-rollout-hashicorp-runtime-map-20261130.md`](../../docs/migration-rollout-hashicorp-runtime-map-20261130.md)。
 
 2026-11-30 receipt 多 runtime rollout 新增 `HashiCorpAuthorityQuarantineDirectories`：显式 map 与 destination map 同成员、持久化 digest，rollback 逐 runtime 验证并 quarantine；任一目录失败保持 `rollback_in_progress`，不声明跨目录原子性。见 [`docs/migration-rollout-hashicorp-runtime-map-20261130.md`](../../docs/migration-rollout-hashicorp-runtime-map-20261130.md)。
+
+2026-11-30 receipt-aware `MigrationRollout` 现在绑定 `NativeManifestPath` 的 canonical SHA 和逐域 Applied/Size/Mode/SHA，首次状态写入与恢复均 fail closed；这仍是 native 文件身份检查，不是 WAL 转换或 drain/fence 证明。见 [`docs/migration-rollout-hashicorp-native-binding-20261130.md`](../../docs/migration-rollout-hashicorp-native-binding-20261130.md)。

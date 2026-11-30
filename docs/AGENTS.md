@@ -1332,3 +1332,5 @@ engine switching.
 2026-11-30 runtime map 记录补充了 prepared 阶段全成员 Authority manifest 预检：缺失/漂移在 Stop/Fence 前 fail closed，范围仍限本机离线编排。
 
 2026-11-30 runtime map 文档补充 per-member quarantine：多 runtime rollback 逐目录校验/rename，部分失败保留 durable rollback intent，未形成跨目录原子事务。
+
+2026-11-30 新增 [`HashiCorp receipt native binding`](migration-rollout-hashicorp-native-binding-20261130.md)：receipt 与 native manifest 的 canonical digest/逐域字段在 rollout 初始及恢复时校验。

@@ -909,13 +909,48 @@ func (r *MigrationRollout) hashiCorpConversionReceiptDigest(authorityManifest cl
 	if err := clusterauthority.ValidateAuthorityConversionReceiptForTarget(receipt, authorityManifest, target); err != nil {
 		return "", fmt.Errorf("%w: HashiCorp conversion receipt is not bound to rollout target: %v", ErrMigrationRollout, err)
 	}
+	if err := r.validateHashiCorpReceiptNativeManifest(receipt); err != nil {
+		return "", err
+	}
 	return hashicorpConversionReceiptDigest(receipt)
+}
+
+func (r *MigrationRollout) validateHashiCorpReceiptNativeManifest(receipt clusterauthority.AuthorityConversionReceipt) error {
+	manifest, err := readNativeMigrationManifest(r.cfg.NativeManifestPath)
+	if err != nil {
+		return fmt.Errorf("%w: load native manifest for HashiCorp conversion receipt: %v", ErrMigrationRollout, err)
+	}
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		return fmt.Errorf("%w: encode native manifest for HashiCorp conversion receipt: %v", ErrMigrationRollout, err)
+	}
+	sum := sha256.Sum256(raw)
+	if receipt.NativeManifestDigest != hex.EncodeToString(sum[:]) {
+		return fmt.Errorf("%w: HashiCorp conversion receipt native manifest digest differs", ErrMigrationRollout)
+	}
+	if len(receipt.NativeDomains) != len(manifest.Domains) {
+		return fmt.Errorf("%w: HashiCorp conversion receipt native domain count differs", ErrMigrationRollout)
+	}
+	want := make(map[string]NativeMigrationDomain, len(manifest.Domains))
+	for _, domain := range manifest.Domains {
+		want[domain.Name] = domain
+	}
+	for _, domain := range receipt.NativeDomains {
+		wantDomain, ok := want[domain.Domain]
+		if !ok || wantDomain.Applied != domain.Applied || wantDomain.Size != domain.Bytes || wantDomain.Mode != domain.Mode || wantDomain.SHA256 != domain.SHA256 {
+			return fmt.Errorf("%w: HashiCorp conversion receipt native domain %q differs", ErrMigrationRollout, domain.Domain)
+		}
+	}
+	return nil
 }
 
 func (r *MigrationRollout) hashiCorpConversionReceiptDigestOnly() (string, error) {
 	receipt, err := clusterauthority.LoadAuthorityConversionReceipt(r.cfg.HashiCorpConversionReceiptPath)
 	if err != nil {
 		return "", fmt.Errorf("%w: load HashiCorp conversion receipt: %v", ErrMigrationRolloutState, err)
+	}
+	if err := r.validateHashiCorpReceiptNativeManifest(receipt); err != nil {
+		return "", fmt.Errorf("%w: %v", ErrMigrationRolloutState, err)
 	}
 	return hashicorpConversionReceiptDigest(receipt)
 }

@@ -223,3 +223,5 @@ bash scripts/build-fpga-worker.sh /path/to/fpga-gzip /path/to/compactfs-fpga-wor
 2026-11-30 MigrationRollout 多 runtime receipt 映射在首次状态写入及 Stop/Fence 前预检每个 Authority manifest，减少错误配置造成的停机窗口；仍不提供跨目录原子性。
 
 2026-11-30 多 runtime HashiCorp receipt rollout 同时要求显式 NodeID→quarantine 根目录；durable state 绑定两张 map digest，rollback 逐目录可重试，跨目录原子性仍不宣称。
+
+2026-11-30 HashiCorp conversion receipt 在 MigrationRollout 中绑定 canonical native manifest digest 与逐域元数据，避免测试 fixture digest 冒充生产 native 证据；不改变 WAL、Sync、fence 或跨机边界。
