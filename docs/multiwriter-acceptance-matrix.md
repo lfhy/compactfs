@@ -537,3 +537,4 @@ transfer, power-loss recovery, or production engine switch.
 2026-11-30 HashiCorp fresh-seed quarantine API normal/race 通过：部分 rename 可重试、完成 inventory 不可混用、状态不删除；first-start restore、operator drain/fence、跨机和掉电仍 OPEN。
 
 2026-11-30 `migration-authority-seed rollback` normal/race CLI regression now exercises real fresh-seed quarantine readback; it does not close first-start restore, activation finalize, operator drain/fence, cross-host or power-loss acceptance.
+2026-12-01 Current HEAD `849b8c44` closes two local first-start failure windows: initializing seed rollback now uses the seed inventory quarantine validator, and pre-Start sidecar startup rechecks the local seed member digest. Real three-process seed/readback normal/race passes (0.690s/1.914s). Production conversion, operator drain/fence/rollback qualification, weighted WAL/native conversion, cross-host and power-loss remain OPEN. See [e2e record](hashicorp-first-start-seed-readback-e2e-20261201.md).

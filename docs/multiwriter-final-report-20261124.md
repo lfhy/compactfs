@@ -200,3 +200,4 @@ loop/dm/ext4 证据，仍不等同物理市电掉电或 torn write。
 引擎目录有 `authority-engine.json` 门禁，混用 HashiCorp 状态会被拒绝。
 见 `docs/weighted-deployment.md`、`docs/distributed-operations.md`、`docs/multiwriter-environment.md`。
 
+2026-12-01 Update: HEAD `849b8c44` adds local first-start seed rollback quarantine routing and initializing seed state readback. The live three-process normal/race regression passes on disk4 (0.690s/1.914s). These changes narrow local failure handling only; production HashiCorp conversion, operator drain/fence/rollback qualification, weighted WAL/native conversion, cross-host networking and physical power loss remain unfinished.

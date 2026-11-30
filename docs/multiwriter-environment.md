@@ -278,3 +278,4 @@ python3 scripts/verify-gateway-cluster.py --binary "$WORK/compactfs-base" \
 The CLI parser negative/positive checks also use isolated test roots; no service is started by the sidecar action or bundle publication.
 Bundle normal/race tests likewise use disk4-only temporary roots and validate local canonical evidence, not cross-host or power-loss behavior.
 The disk-bound preflight tests only local regular-directory/file binding; they do not claim cross-host or physical-failure behavior.
+2026-12-01 Current HEAD `849b8c44` first-start seed/readback E2E ran only under isolated `/srv/compactfs-xfs/disk4` roots with CGO0 normal and CGO1 race; real three-process TCP/mTLS normal/race passed 0.690s/1.914s. No `/data1`, user service, cross-host or power-loss resource was used. See [record](hashicorp-first-start-seed-readback-e2e-20261201.md).
