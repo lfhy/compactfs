@@ -802,3 +802,5 @@ production cutover remain open.
 2026-11-30 Follow-up `23b05561` makes FastCDC candidate page sizing genuinely linear by carrying cumulative encoded publication bytes; standalone exact-size checks remain unchanged.
 
 2026-11-30 Authority HashiCorp netns/veth 多数派与读 admission 门禁已绑定当前 HEAD `dca71fd3` normal/race；这是同宿主网络证据，不是跨机或掉电资格。见 [current evidence](../docs/authority-hashicorp-netns-current-dca71fd3-20261130.md)。
+
+2026-11-30 Authority fresh HashiCorp seed 现在有独立的 initializing-state quarantine/rollback API；它不等价 completed evidence 或生产 first-start executor。见 [seed quarantine](../docs/authority-hashicorp-seed-quarantine-20261130.md)。

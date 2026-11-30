@@ -123,6 +123,135 @@ func QuarantineHashiCorpTargetState(target HashiCorpTargetManifest, destinations
 	return quarantineHashiCorpTargetState(target, destinations, quarantineRoot, nil)
 }
 
+// RollbackHashiCorpAuthoritySeedState loads an initializing seed inventory and
+// moves every matching member directory into quarantine. It never deletes
+// state and rejects a completed target inventory, so a fresh seed cannot be
+// confused with a serving HashiCorp runtime during rollback.
+func RollbackHashiCorpAuthoritySeedState(targetManifestPath, seedInventoryPath string, destinations map[string]string, quarantineRoot string) error {
+	target, err := LoadHashiCorpTargetManifest(targetManifestPath)
+	if err != nil {
+		return err
+	}
+	inventory, err := LoadHashiCorpAuthoritySeedInventory(seedInventoryPath, target)
+	if err != nil {
+		return err
+	}
+	return QuarantineHashiCorpAuthoritySeedState(target, inventory, destinations, quarantineRoot)
+}
+
+// QuarantineHashiCorpAuthoritySeedState moves initializing fresh-seed member
+// directories out of the serving path without deleting them. Both the
+// destination and any already-quarantined member are checked against the
+// canonical seed inventory. A partially completed rename is safe to retry;
+// missing members are rejected instead of being silently treated as done.
+func QuarantineHashiCorpAuthoritySeedState(target HashiCorpTargetManifest, inventory HashiCorpAuthoritySeedInventory, destinations map[string]string, quarantineRoot string) error {
+	if err := ValidateHashiCorpAuthoritySeedInventory(target, inventory); err != nil {
+		return err
+	}
+	destinationDirs, err := normalizeHashiCorpStateDirectories(target, destinations, false)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(quarantineRoot) == "" {
+		return fmt.Errorf("%w: invalid HashiCorp seed quarantine root", ErrMigrationMismatch)
+	}
+	quarantineRoot, err = filepath.Abs(quarantineRoot)
+	if err != nil || quarantineRoot == "." || quarantineRoot == string(filepath.Separator) {
+		return fmt.Errorf("%w: invalid HashiCorp seed quarantine root", ErrMigrationMismatch)
+	}
+	if err := rejectHashiCorpStatePathSymlinks(quarantineRoot); err != nil {
+		return fmt.Errorf("%w: seed quarantine root path: %v", ErrMigrationMismatch, err)
+	}
+	for _, destination := range destinationDirs {
+		if err := rejectHashiCorpStatePathSymlinks(destination); err != nil {
+			return fmt.Errorf("%w: seed destination path: %v", ErrMigrationMismatch, err)
+		}
+		if pathsOverlapEither(destination, quarantineRoot) {
+			return fmt.Errorf("%w: seed quarantine root overlaps destination", ErrMigrationMismatch)
+		}
+	}
+	want := make(map[string]HashiCorpTargetStateRecord, len(inventory.Members))
+	for _, record := range inventory.Members {
+		want[record.NodeID] = record
+	}
+	quarantineDirs := make(map[string]string, len(target.Members))
+	for _, member := range target.Members {
+		quarantineDirs[member.NodeID] = filepath.Join(quarantineRoot, hashicorpStateNodeSuffix(member.NodeID))
+	}
+	// Preflight the complete member set before creating or renaming anything.
+	// A member must be present in exactly one side of the idempotent boundary.
+	for _, member := range target.Members {
+		destination := destinationDirs[member.NodeID]
+		quarantine := quarantineDirs[member.NodeID]
+		destinationInfo, destinationErr := os.Lstat(destination)
+		if destinationErr != nil && !errors.Is(destinationErr, os.ErrNotExist) {
+			return fmt.Errorf("%w: inspect seed destination for %q: %v", ErrMigrationMismatch, member.NodeID, destinationErr)
+		}
+		quarantineInfo, quarantineErr := os.Lstat(quarantine)
+		if quarantineErr != nil && !errors.Is(quarantineErr, os.ErrNotExist) {
+			return fmt.Errorf("%w: inspect seed quarantine for %q: %v", ErrMigrationMismatch, member.NodeID, quarantineErr)
+		}
+		destinationPresent := destinationErr == nil
+		quarantinePresent := quarantineErr == nil
+		if destinationPresent == quarantinePresent {
+			return fmt.Errorf("%w: seed member %q must exist in exactly one destination or quarantine", ErrMigrationMismatch, member.NodeID)
+		}
+		if destinationPresent {
+			if !destinationInfo.IsDir() || destinationInfo.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("%w: seed destination for %q is not a regular directory", ErrMigrationMismatch, member.NodeID)
+			}
+			got, inspectErr := inspectHashiCorpAuthoritySeedMember(target, member, destination)
+			if inspectErr != nil {
+				return inspectErr
+			}
+			if got != want[member.NodeID] {
+				return fmt.Errorf("%w: seed destination for %q differs from inventory", ErrMigrationMismatch, member.NodeID)
+			}
+		} else {
+			if !quarantineInfo.IsDir() || quarantineInfo.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("%w: seed quarantine for %q is not a regular directory", ErrMigrationMismatch, member.NodeID)
+			}
+			got, inspectErr := inspectHashiCorpAuthoritySeedMember(target, member, quarantine)
+			if inspectErr != nil {
+				return inspectErr
+			}
+			if got != want[member.NodeID] {
+				return fmt.Errorf("%w: quarantined seed for %q differs from inventory", ErrMigrationMismatch, member.NodeID)
+			}
+		}
+	}
+	if info, statErr := os.Lstat(quarantineRoot); statErr == nil {
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: seed quarantine root is not a regular directory", ErrMigrationMismatch)
+		}
+	} else if errors.Is(statErr, os.ErrNotExist) {
+		if err := os.MkdirAll(quarantineRoot, 0700); err != nil {
+			return err
+		}
+	} else {
+		return statErr
+	}
+	for _, member := range target.Members {
+		destination := destinationDirs[member.NodeID]
+		quarantine := quarantineDirs[member.NodeID]
+		if _, statErr := os.Lstat(destination); errors.Is(statErr, os.ErrNotExist) {
+			continue
+		} else if statErr != nil {
+			return fmt.Errorf("%w: inspect seed destination before quarantine for %q: %v", ErrMigrationMismatch, member.NodeID, statErr)
+		}
+		if err := os.Rename(destination, quarantine); err != nil {
+			return fmt.Errorf("%w: quarantine seed state for %q: %v", ErrMigrationMismatch, member.NodeID, err)
+		}
+		if err := utils.SyncDir(filepath.Dir(destination)); err != nil {
+			return err
+		}
+		if err := utils.SyncDir(quarantineRoot); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func quarantineHashiCorpTargetState(target HashiCorpTargetManifest, destinations map[string]string, quarantineRoot string, expected map[string]HashiCorpTargetStateRecord) error {
 	if err := ValidateHashiCorpTargetManifest(target); err != nil {
 		return err

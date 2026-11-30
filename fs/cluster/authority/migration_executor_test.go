@@ -260,6 +260,79 @@ func TestPrepareHashiCorpAuthoritySeedMaterializesEveryMemberAndIsIdempotent(t *
 	}
 }
 
+func TestRollbackHashiCorpAuthoritySeedStateQuarantinesAndRejectsCompletedInventory(t *testing.T) {
+	image := neutralSnapshotImageFixture(t)
+	authorityManifest := migrationManifestForSnapshotImage(t, image)
+	payload := encodeNeutralImageForTest(t, image)
+	imageDirectory := t.TempDir()
+	if _, err := PublishAuthoritySnapshotImageArtifact(imageDirectory, authorityManifest, payload, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	target, err := NewHashiCorpTargetManifest(authorityManifest, image.ClusterID, "seed-rollback-group", 7, image.SourceEpoch, []HashiCorpTargetMember{
+		{NodeID: "seed-rollback-a", Address: "127.0.0.1:18301", PeerNodeID: "raft:seed-rollback-a", Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch, CertificateFingerprint: strings.Repeat("a", 64)},
+		{NodeID: "seed-rollback-b", Address: "127.0.0.1:18302", PeerNodeID: "raft:seed-rollback-b", Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch, CertificateFingerprint: strings.Repeat("b", 64)},
+	}, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	sourceDirectory := filepath.Join(root, "source")
+	sourceFenceID := seedDurableMigrationFence(t, sourceDirectory, authorityManifest)
+	sourceMembershipPath := seedWeightedSourceMembershipEvidence(t, sourceDirectory, authorityManifest, sourceFenceID)
+	destinations := map[string]string{
+		"seed-rollback-a": filepath.Join(root, "a"),
+		"seed-rollback-b": filepath.Join(root, "b"),
+	}
+	seedInventoryPath := filepath.Join(root, "seed-inventory.json")
+	seedInventory, err := PrepareHashiCorpAuthoritySeed(HashiCorpAuthoritySeedSpec{
+		Authority: authorityManifest, Target: target, SourceDirectory: sourceDirectory, SourceFenceID: sourceFenceID,
+		SourceMembershipPath: sourceMembershipPath, ImageDir: imageDirectory, Destinations: destinations,
+		Quarantine: filepath.Join(root, "seed-quarantine"), Inventory: seedInventoryPath,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	quarantine := filepath.Join(root, "rollback-quarantine")
+	// Simulate a crash after the first directory rename. The retry must verify
+	// the existing quarantine member and move only the remaining destination.
+	if err := os.MkdirAll(quarantine, 0700); err != nil {
+		t.Fatal(err)
+	}
+	firstQuarantine := filepath.Join(quarantine, hashicorpStateNodeSuffix(target.Members[0].NodeID))
+	if err := os.Rename(destinations[target.Members[0].NodeID], firstQuarantine); err != nil {
+		t.Fatal(err)
+	}
+	if err := PublishHashiCorpTargetManifest(filepath.Join(root, "target.json"), target); err != nil {
+		t.Fatal(err)
+	}
+	if err := RollbackHashiCorpAuthoritySeedState(filepath.Join(root, "target.json"), seedInventoryPath, destinations, quarantine); err != nil {
+		t.Fatal(err)
+	}
+	for _, member := range target.Members {
+		if _, err := os.Lstat(destinations[member.NodeID]); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("seed destination %q remains after rollback: %v", member.NodeID, err)
+		}
+		if _, err := os.Lstat(filepath.Join(quarantine, hashicorpStateNodeSuffix(member.NodeID))); err != nil {
+			t.Fatalf("seed quarantine %q missing: %v", member.NodeID, err)
+		}
+	}
+	if err := RollbackHashiCorpAuthoritySeedState(filepath.Join(root, "target.json"), seedInventoryPath, destinations, quarantine); err != nil {
+		t.Fatalf("idempotent seed rollback: %v", err)
+	}
+	completedPath := filepath.Join(root, "completed-inventory.json")
+	completed := HashiCorpTargetStateInventory{Format: hashicorpStateInventoryFormat, FormatVersion: hashicorpStateInventoryVersion,
+		MigrationID: target.MigrationID, TargetDigest: target.TargetDigest, CreatedAt: seedInventory.CreatedAt}
+	for _, record := range seedInventory.Members {
+		completed.Members = append(completed.Members, HashiCorpTargetStateRecord(record))
+	}
+	if err := PublishHashiCorpTargetStateInventory(completedPath, target, completed); err != nil {
+		t.Fatal(err)
+	}
+	if err := RollbackHashiCorpAuthoritySeedState(filepath.Join(root, "target.json"), completedPath, destinations, filepath.Join(root, "completed-quarantine")); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("completed inventory accepted as seed rollback: %v", err)
+	}
+}
+
 func TestPrepareHashiCorpAuthoritySeedBindsConversionReceiptBeforeWriting(t *testing.T) {
 	image := neutralSnapshotImageFixture(t)
 	authorityManifest := migrationManifestForSnapshotImage(t, image)

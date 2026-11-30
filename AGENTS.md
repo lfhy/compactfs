@@ -235,3 +235,5 @@ bash scripts/build-fpga-worker.sh /path/to/fpga-gzip /path/to/compactfs-fpga-wor
 2026-11-30 Follow-up `23b05561` corrected the FastCDC preflight residual scan: `uploadBatchLeaves` now carries cumulative encoded publication bytes and computes each candidate size in O(1); canonical flush wire encoding remains unchanged.
 
 2026-11-30 current HEAD `dca71fd3` 重新验证 Authority HashiCorp 真实 netns/veth 多数派丢失和读 admission；normal/race 通过，证据只限 disk4 同宿主 Linux 网络，不替代跨机、掉电、operator drain/fence 或 WAL/native conversion。
+
+2026-11-30 HashiCorp fresh seed 失败回收新增显式 quarantine API：校验 initializing inventory/marker/identity 后逐成员 rename，支持部分失败重试且不删除数据；不放宽 completed receipt gate 或启动语义。

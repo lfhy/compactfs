@@ -829,3 +829,5 @@ qualification.
 2026-11-30 FastCDC page assembly now computes candidate envelope size from a cumulative publication-byte counter in O(1); complete canonical request marshal remains at flush.
 
 2026-11-30 Authority HashiCorp 三成员真实 namespace/veth 分区在当前 HEAD 重新证明 quorum write/read admission、stale rejoin fail-closed 与恢复收敛；跨物理机/掉电/operator fence/WAL-native 仍 OPEN。
+
+2026-11-30 fresh HashiCorp seed 回收只消费 initializing inventory，并以逐成员 rename+fsync quarantine 保留失败状态；receipt gate、Node.Start 和 serving activation 不变。

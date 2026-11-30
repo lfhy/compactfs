@@ -526,3 +526,5 @@ transfer, power-loss recovery, or production engine switch.
 2026-11-30 Follow-up `23b05561` removes the residual per-candidate page scan from FastCDC preflight; this remains local optimization evidence only, with no formal throughput qualification.
 
 2026-11-30 current HEAD `dca71fd3` Authority HashiCorp netns/veth MajorityIsolation + ReadAdmissionBeforeLeaseExpiry normal/race PASS；同宿主 Linux evidence only，跨机、掉电、operator drain/fence、WAL/native conversion remain OPEN。
+
+2026-11-30 HashiCorp fresh-seed quarantine API normal/race 通过：部分 rename 可重试、完成 inventory 不可混用、状态不删除；first-start restore、operator drain/fence、跨机和掉电仍 OPEN。

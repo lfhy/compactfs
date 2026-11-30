@@ -931,3 +931,4 @@ do not copy weighted WAL or claim HashiCorp production conversion.
 2026-11-30 Next performance evidence remains a fresh bounded server-side/Files consumer measurement under the cumulative 1M guard; publication size preflight is local only. Preserve all migration/operator/physical OPEN items.
 2026-11-30 FastCDC local preflight is now genuinely linear after `23b05561`; do not turn this into a formal throughput or historical 20× qualification claim. Continue receipt-aware Authority restore/operator work.
 2026-11-30 Authority netns/veth gates are re-bound to current HEAD `dca71fd3`; next rollout work remains explicit operator drain/fence and first-start receipt-aware executor, without broadening same-host evidence to cross-host or power-loss.
+2026-11-30 Fresh-seed rollback now preserves failed initializing members safely; next is explicit first-start restore/finalize orchestration with activation held until all members complete, not a gate bypass.
