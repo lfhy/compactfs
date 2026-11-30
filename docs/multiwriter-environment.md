@@ -258,3 +258,5 @@ python3 scripts/verify-gateway-cluster.py --binary "$WORK/compactfs-base" \
 2026-11-30 Quarantine-map parser and per-runtime rollback validation use isolated temporary roots; no `/data1`, service stop, cross-host or power-loss claim. Partial directory rename remains an explicit retry state.
 
 2026-11-30 Native-manifest receipt-binding tests use the existing isolated rollout fixture and no `/data1` or services; the check is canonical metadata only.
+
+2026-11-30 `TestHashiCorpTargetStateMaterializeRestartFailoverRollback` used only `/srv/compactfs-xfs/disk4/authority-target-rehearsal-20261130*`; no `/data1`, service stop or cross-host/power claim.

@@ -416,3 +416,5 @@ fail-closed.
 2026-11-30 `HashiCorpAuthoritySeedSpec.ConversionReceiptPath` 接入离线 seed：在任何目标写入前校验 receipt 与 target、source fence、weighted membership、CPFSAIM1 artifact/image；目标仍以 initializing marker/seed inventory 发布，未接 Node.Start restore。见 [seed receipt](../../../docs/authority-hashicorp-seed-conversion-receipt-20261130.md)。
 2026-11-30 `PublishHashiCorpConversionEvidence` 先验证 receipt/target 与 completed 全成员 inventory，再向 Authority 保留路径逐文件 no-replace 发布；不接受 seed initializing inventory，不启动 Raft/WAL。见 [promotion](../../../docs/hashicorp-conversion-evidence-promotion-20261130.md)。
 2026-11-30 `TestPrepareHashiCorpAuthoritySeedStartsThreeMembers` 现在真实生成 bound conversion receipt，seed 后启动三成员 mTLS、逐 runtime 发布 evidence、冷重启复核 receipt gate；normal/race 通过，仅同宿主证据。见 [record](../../../docs/authority-hashicorp-receipt-process-20261130.md)。
+
+2026-11-30 opt-in `TestHashiCorpTargetStateMaterializeRestartFailoverRollback` 在 disk4 隔离目录 normal 0.921s、race 2.439s 通过，覆盖 target state materialize/启动读回/leader SIGKILL failover/post-run inventory/rollback quarantine；证据限同宿主 helper，不扩展 WAL/native、operator fence、跨机或掉电。见 [rehearsal](../../../docs/authority-target-rehearsal-20261130.md)。

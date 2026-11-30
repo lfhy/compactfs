@@ -225,3 +225,5 @@ bash scripts/build-fpga-worker.sh /path/to/fpga-gzip /path/to/compactfs-fpga-wor
 2026-11-30 多 runtime HashiCorp receipt rollout 同时要求显式 NodeID→quarantine 根目录；durable state 绑定两张 map digest，rollback 逐目录可重试，跨目录原子性仍不宣称。
 
 2026-11-30 HashiCorp conversion receipt 在 MigrationRollout 中绑定 canonical native manifest digest 与逐域元数据，避免测试 fixture digest 冒充生产 native 证据；不改变 WAL、Sync、fence 或跨机边界。
+
+2026-11-30 在 `/srv/compactfs-xfs/disk4` 隔离目录实测 HashiCorp target materialize/restart/failover/rollback normal+raced 通过；仅同宿主 target-state rehearsal，不宣称 WAL/native、operator fence、跨机或掉电。

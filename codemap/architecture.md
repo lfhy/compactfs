@@ -819,3 +819,5 @@ qualification.
 2026-11-30 receipt runtime map 的 rollback 现在消费显式 NodeID→quarantine map，并把 destination/quarantine 两张 map digest 绑定 durable rollout state；逐目录失败保持 rollback intent。
 
 2026-11-30 receipt-aware MigrationRollout 现在把 NativeManifestDigest 与实际 native manifest canonical SHA、逐域 watermark/文件元数据绑定；这是输入身份 gate，不是 WAL/native transaction。
+
+2026-11-30 Authority target rehearsal 在 disk4 隔离目录实测 materialize→restart/readback→leader SIGKILL failover→post-run inventory→rollback quarantine normal/race 通过；证据仍限同宿主。

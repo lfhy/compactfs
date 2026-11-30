@@ -1334,3 +1334,5 @@ engine switching.
 2026-11-30 runtime map 文档补充 per-member quarantine：多 runtime rollback 逐目录校验/rename，部分失败保留 durable rollback intent，未形成跨目录原子事务。
 
 2026-11-30 新增 [`HashiCorp receipt native binding`](migration-rollout-hashicorp-native-binding-20261130.md)：receipt 与 native manifest 的 canonical digest/逐域字段在 rollout 初始及恢复时校验。
+
+2026-11-30 新增 [HashiCorp target rehearsal](authority-target-rehearsal-20261130.md)：disk4 隔离目录实测 materialize/restart/failover/rollback normal+raced 通过，范围限同宿主。

@@ -516,3 +516,5 @@ transfer, power-loss recovery, or production engine switch.
 2026-11-30 Multi-runtime receipt rollback now has an explicit per-member quarantine map and durable map binding; each rename/readback is retryable, while cross-directory atomicity, operator drain/fence, cross-host and power-loss remain OPEN.
 
 2026-11-30 HashiCorp receipt rollout now checks the canonical native manifest digest and every native domain watermark/file identity before state or fencing; this closes only local input binding, not WAL/native conversion, operator drain/fence, cross-host or power-loss acceptance.
+
+2026-11-30 Disk4 opt-in HashiCorp target rehearsal passed normal/race for materialize, restart/readback, leader SIGKILL failover, post-run inventory and rollback quarantine; same-host target-state evidence only, WAL/native/operator-fence/cross-host/power remain OPEN.
