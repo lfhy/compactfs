@@ -13,6 +13,10 @@ target manifest 顺序发布固定 Authority 记录。无 receipt 的旧 rollout
 target manifest。state 锁和跨文件发布仍不是跨目录事务；整目录 rollback 会携带已发布
 证据，但本步不声称 Node.Start restore、WAL/native 转换、跨物理机或掉电保证。
 
+重复执行 promote 时若外部 inventory 已存在，命令会加载该 canonical 文件并以其原始
+时间戳复核所有成员字节；只有 inventory 缺失时才生成新时间戳，因此相同状态可安全
+重试并保留 no-replace 语义。
+
 `server migration-authority-evidence promote` 是独立的 first-start 后置入口：它读取
 每个实际成员目录，要求 completed bootstrap marker、非空 `raft.db` 和合法 snapshots，
 先生成 completed inventory，再调用同一个 promotion helper。该命令不启动 Raft；seed

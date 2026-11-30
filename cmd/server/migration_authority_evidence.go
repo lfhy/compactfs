@@ -91,8 +91,21 @@ func (c *migrationAuthorityEvidenceCommand) run(output io.Writer) error {
 		return fmt.Errorf("inspect completed target state: %w", err)
 	}
 	inventoryPath := conf.ExpandUser(c.inventory)
-	if err := authority.PublishHashiCorpTargetStateInventory(inventoryPath, target, inventory); err != nil {
-		return fmt.Errorf("publish completed target inventory: %w", err)
+	if _, statErr := os.Lstat(inventoryPath); statErr == nil {
+		existing, loadErr := authority.LoadHashiCorpTargetStateInventory(inventoryPath, target)
+		if loadErr != nil {
+			return fmt.Errorf("load existing completed target inventory: %w", loadErr)
+		}
+		if validateErr := authority.ValidateHashiCorpTargetState(target, existing, directories); validateErr != nil {
+			return fmt.Errorf("existing completed target inventory drifted: %w", validateErr)
+		}
+		inventory = existing
+	} else if errors.Is(statErr, os.ErrNotExist) {
+		if err := authority.PublishHashiCorpTargetStateInventory(inventoryPath, target, inventory); err != nil {
+			return fmt.Errorf("publish completed target inventory: %w", err)
+		}
+	} else {
+		return fmt.Errorf("inspect completed target inventory path: %w", statErr)
 	}
 	if err := authority.PublishHashiCorpConversionEvidence(destination, authorityManifest, target, receiptPath, inventoryPath); err != nil {
 		return fmt.Errorf("promote conversion evidence: %w", err)

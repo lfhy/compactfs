@@ -296,3 +296,4 @@ Fence 前后 `direct.lookup` 必须仍返回原已发布完整 ref；原 handle 
 2026-11-30 `migration-authority-seed prepare` 新增可选 `--conversion-receipt`，把 canonical receipt 传入 Authority fresh-seed 的写入前证据校验；不启动 Raft，不把 initializing seed inventory 当 serving 证明。见 [seed receipt](../../docs/authority-hashicorp-seed-conversion-receipt-20261130.md)。
 2026-11-30 `migration-rollout` 新增可选 `--hashicorp-conversion-receipt` / `hashicorp_conversion_receipt`，仅允许 HashiCorp destination；rollout state 绑定 receipt digest，starting 由 controller 调用 evidence promotion helper。
 2026-11-30 新增 `migration-authority-evidence promote` / `cluster.migration_authority_evidence`：加载 bound receipt/target，检查每个实际 member 的 completed marker、非空 raft.db 和 snapshot digest，成功后才发布固定 Authority evidence；不启动进程、不解释 WAL。
+2026-11-30 evidence promote 重试若已有 inventory 会先按其原始时间戳复核全部 member bytes，再复用同一 canonical inventory；仅缺失时生成新 timestamp，避免 no-replace 重试伪失败。
