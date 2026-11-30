@@ -30,15 +30,15 @@ type migrationAuthoritySeedCommand struct {
 }
 
 func (c *migrationAuthoritySeedCommand) Init(args ...string) error {
-	if len(args) == 0 || args[0] != "prepare" {
-		return errors.New("server migration-authority-seed requires prepare")
+	if len(args) == 0 || (args[0] != "prepare" && args[0] != "rollback") {
+		return errors.New("server migration-authority-seed requires prepare or rollback")
 	}
 	c.action, args = args[0], args[1:]
 	configPath, err := conf.DefaultPath()
 	if err != nil {
 		return err
 	}
-	f := lfhflag.NewFlagSet("compactfs server migration-authority-seed prepare", lfhflag.ContinueOnError)
+	f := lfhflag.NewFlagSet("compactfs server migration-authority-seed "+c.action, lfhflag.ContinueOnError)
 	f.ConfigFiles(configPath).Name("config").Alias("c")
 	group := "cluster.migration_authority_seed"
 	f.StringConfigVar(&c.authoritySource, "authority-source", group, "authority_source", "", "已停止且带 migration manifest 的 source Authority 目录")
@@ -56,9 +56,14 @@ func (c *migrationAuthoritySeedCommand) Init(args ...string) error {
 	if len(f.Args()) != 0 {
 		return errors.New("server migration-authority-seed does not accept positional arguments")
 	}
-	if c.authoritySource == "" || c.targetManifest == "" || c.sourceFenceID == "" ||
-		c.imageDirectory == "" || c.destinationDirs == "" || c.quarantine == "" {
-		return errors.New("migration-authority-seed requires authority source, target manifest, source fence, image, destination state dirs and quarantine")
+	if c.targetManifest == "" || c.destinationDirs == "" || c.quarantine == "" {
+		return errors.New("migration-authority-seed requires target manifest, destination state dirs and quarantine")
+	}
+	if c.action == "prepare" && (c.authoritySource == "" || c.sourceFenceID == "" || c.imageDirectory == "") {
+		return errors.New("migration-authority-seed prepare requires authority source, source fence and image")
+	}
+	if c.action == "rollback" && c.inventory == "" {
+		return errors.New("migration-authority-seed rollback requires seed inventory")
 	}
 	return nil
 }
@@ -68,11 +73,6 @@ func (c *migrationAuthoritySeedCommand) Run(...string) error {
 }
 
 func (c *migrationAuthoritySeedCommand) run(output io.Writer) error {
-	sourceDirectory := conf.ExpandUser(c.authoritySource)
-	authorityManifest, err := authority.LoadAuthorityMigrationManifest(sourceDirectory)
-	if err != nil {
-		return fmt.Errorf("authority manifest: %w", err)
-	}
 	target, err := authority.LoadHashiCorpTargetManifest(conf.ExpandUser(c.targetManifest))
 	if err != nil {
 		return fmt.Errorf("target manifest: %w", err)
@@ -80,6 +80,22 @@ func (c *migrationAuthoritySeedCommand) run(output io.Writer) error {
 	destinations, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.destinationDirs))
 	if err != nil {
 		return fmt.Errorf("destination-state-dirs: %w", err)
+	}
+	if c.action == "rollback" {
+		if err := authority.RollbackHashiCorpAuthoritySeedState(conf.ExpandUser(c.targetManifest), conf.ExpandUser(c.inventory), destinations, conf.ExpandUser(c.quarantine)); err != nil {
+			return err
+		}
+		return json.NewEncoder(output).Encode(struct {
+			Action       string `json:"action"`
+			Members      int    `json:"members"`
+			MigrationID  string `json:"migration_id"`
+			TargetDigest string `json:"target_digest"`
+		}{Action: c.action, Members: len(target.Members), MigrationID: target.MigrationID, TargetDigest: target.TargetDigest})
+	}
+	sourceDirectory := conf.ExpandUser(c.authoritySource)
+	authorityManifest, err := authority.LoadAuthorityMigrationManifest(sourceDirectory)
+	if err != nil {
+		return fmt.Errorf("authority manifest: %w", err)
 	}
 	inventory, err := authority.PrepareHashiCorpAuthoritySeed(authority.HashiCorpAuthoritySeedSpec{
 		Authority: authorityManifest, Target: target, SourceDirectory: sourceDirectory,

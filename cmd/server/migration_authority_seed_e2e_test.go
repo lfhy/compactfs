@@ -39,6 +39,25 @@ func TestMigrationAuthoritySeedCLIExecutesWeightedSeedAndFailsClosedWithoutMembe
 	if _, err := authority.LoadHashiCorpAuthoritySeedInventory(filepath.Join(fixture.root, "valid-inventory.json"), fixture.target); err != nil {
 		t.Fatalf("load published seed inventory: %v", err)
 	}
+	rollback := *valid
+	rollback.action = "rollback"
+	rollback.authoritySource = ""
+	rollback.sourceFenceID = ""
+	rollback.sourceMembership = ""
+	rollback.conversionReceipt = ""
+	rollback.imageDirectory = ""
+	rollback.quarantine = filepath.Join(fixture.root, "valid-rollback-quarantine")
+	var rollbackOutput bytes.Buffer
+	if err := rollback.run(&rollbackOutput); err != nil {
+		t.Fatalf("CLI seed rollback failed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(fixture.root, "dest-valid", "member-a")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("seed destination remains after CLI rollback: %v", err)
+	}
+	entries, err := os.ReadDir(rollback.quarantine)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("CLI rollback quarantine entries=%d err=%v", len(entries), err)
+	}
 
 	missing := fixture.command(t, filepath.Join(fixture.root, "dest-missing-membership"), "", "")
 	if err := missing.run(&bytes.Buffer{}); !errors.Is(err, authority.ErrMigrationMismatch) {

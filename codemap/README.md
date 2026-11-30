@@ -804,3 +804,5 @@ production cutover remain open.
 2026-11-30 Authority HashiCorp netns/veth 多数派与读 admission 门禁已绑定当前 HEAD `dca71fd3` normal/race；这是同宿主网络证据，不是跨机或掉电资格。见 [current evidence](../docs/authority-hashicorp-netns-current-dca71fd3-20261130.md)。
 
 2026-11-30 Authority fresh HashiCorp seed 现在有独立的 initializing-state quarantine/rollback API；它不等价 completed evidence 或生产 first-start executor。见 [seed quarantine](../docs/authority-hashicorp-seed-quarantine-20261130.md)。
+
+2026-11-30 `server migration-authority-seed rollback` 已接入 Authority fresh-seed quarantine；它是失败回收入口，不是 first-start restore 或 serving promotion。见 [rollback CLI](../docs/authority-hashicorp-seed-rollback-cli-20261130.md)。

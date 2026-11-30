@@ -35,3 +35,25 @@ func TestMigrationAuthoritySeedCLIRejectsMissingInputs(t *testing.T) {
 		t.Fatal("incomplete seed command was accepted")
 	}
 }
+
+func TestMigrationAuthoritySeedCLIRollbackRequiresSeedInventory(t *testing.T) {
+	root := t.TempDir()
+	var c Command
+	err := c.Init("migration-authority-seed", "rollback", "--config=",
+		"--target-manifest", filepath.Join(root, "target.json"),
+		"--destination-state-dirs", filepath.Join(root, "destinations.json"),
+		"--quarantine", filepath.Join(root, "quarantine"))
+	if err == nil {
+		t.Fatal("rollback without seed inventory was accepted")
+	}
+	if err := c.Init("migration-authority-seed", "rollback", "--config=",
+		"--target-manifest", filepath.Join(root, "target.json"),
+		"--destination-state-dirs", filepath.Join(root, "destinations.json"),
+		"--quarantine", filepath.Join(root, "quarantine"),
+		"--inventory", filepath.Join(root, "seed.json")); err != nil {
+		t.Fatal(err)
+	}
+	if c.migrationAuthoritySeed == nil || c.migrationAuthoritySeed.action != "rollback" {
+		t.Fatalf("unexpected rollback command: %+v", c.migrationAuthoritySeed)
+	}
+}

@@ -831,3 +831,5 @@ qualification.
 2026-11-30 Authority HashiCorp 三成员真实 namespace/veth 分区在当前 HEAD 重新证明 quorum write/read admission、stale rejoin fail-closed 与恢复收敛；跨物理机/掉电/operator fence/WAL-native 仍 OPEN。
 
 2026-11-30 fresh HashiCorp seed 回收只消费 initializing inventory，并以逐成员 rename+fsync quarantine 保留失败状态；receipt gate、Node.Start 和 serving activation 不变。
+
+2026-11-30 server seed operator flow now exposes initializing-state rollback through the Authority quarantine API; completed evidence promotion and Node.Start gates remain separate.

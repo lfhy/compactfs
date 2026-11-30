@@ -911,3 +911,4 @@ and power-loss evidence remain incomplete.
 2026-11-30 OPEN performance qualification: the FastCDC residual O(n²) candidate scan is fixed locally, but no new end-to-end throughput workload or formal current-head qualification exists.
 2026-11-30 OPEN network/rollout qualification: current-head netns/veth majority and read gates pass, but cross-host networking, physical power-loss, operator drain/fence and weighted WAL/native conversion remain unverified.
 2026-11-30 OPEN first-start qualification: seed quarantine is implemented, but no sidecar-bound restore/finalize executor holds serving activation across all members; receipt/WAL/native/operator fence/cross-host/power remain open.
+2026-11-30 OPEN production first-start flow: seed prepare/rollback and completed evidence promotion are separate CLI steps; no single durable executor yet binds initializing seed, Node.Start completion, all-member finalize and activation.

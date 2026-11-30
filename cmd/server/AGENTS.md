@@ -301,3 +301,5 @@ Fence 前后 `direct.lookup` 必须仍返回原已发布完整 ref；原 handle 
 2026-11-30 `server migration-rollout` 新增 `--hashicorp-authority-destination-dirs` / `hashicorp_authority_destination_dirs` canonical JSON map，传递逐成员 Authority runtime 根目录；它只在 receipt 路径生效并拒绝非 HashiCorp destination。见 [`docs/migration-rollout-hashicorp-runtime-map-20261130.md`](../../docs/migration-rollout-hashicorp-runtime-map-20261130.md)。
 
 2026-11-30 `server migration-rollout` 新增 `--hashicorp-authority-quarantine-dirs` / `hashicorp_authority_quarantine_dirs`，为每个 receipt runtime 提供显式回滚 quarantine 根目录，并做 canonical bounded-map 解析。
+
+2026-11-30 `migration-authority-seed rollback` 接入 fresh initializing seed quarantine：要求 target manifest、seed inventory、成员目录 map 和 quarantine，调用 Authority 的无删除/可重试逐成员 rename；不启动 Raft、不发布 receipt、不接受 completed inventory。见 [`docs/authority-hashicorp-seed-rollback-cli-20261130.md`](../../docs/authority-hashicorp-seed-rollback-cli-20261130.md)。

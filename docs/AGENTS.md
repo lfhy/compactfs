@@ -1346,3 +1346,5 @@ engine switching.
 2026-11-30 新增 [Authority current netns evidence](authority-hashicorp-netns-current-dca71fd3-20261130.md)：当前 HEAD normal/race 真实 namespace/veth 门禁通过，仍明确同宿主范围。
 
 2026-11-30 新增 [HashiCorp fresh-seed quarantine](authority-hashicorp-seed-quarantine-20261130.md)：记录 initializing seed 的可重试、无删除 quarantine 边界。
+
+2026-11-30 新增 [fresh-seed rollback CLI](authority-hashicorp-seed-rollback-cli-20261130.md)：记录 operator quarantine 参数和 completed inventory 拒绝边界。

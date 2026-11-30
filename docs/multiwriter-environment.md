@@ -270,3 +270,5 @@ python3 scripts/verify-gateway-cluster.py --binary "$WORK/compactfs-base" \
 2026-11-30 Authority netns/veth current-head rerun used only `/srv/compactfs-xfs/disk4/authority-netns-20261130-head-{n,r}`; normal/race passed and owned resources were cleaned. No `/data1`, service stop, cross-host or power-loss claim. See [current record](authority-hashicorp-netns-current-dca71fd3-20261130.md).
 
 2026-11-30 seed quarantine regression used only `/srv/compactfs-xfs/disk4/seed-quarantine-*`; no `/data1`, service stop, network or physical-failure evidence.
+
+2026-11-30 seed rollback CLI tests used isolated temporary roots under disk4 only; no `/data1`, service stop, cross-host or power-loss evidence.
