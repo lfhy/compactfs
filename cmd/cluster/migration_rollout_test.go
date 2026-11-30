@@ -2403,6 +2403,179 @@ func TestMigrationRolloutRollbackQuarantinesFirstStartSeedBeforeCompletion(t *te
 	}
 }
 
+func TestMigrationRolloutPublicRollbackQuarantinesFirstStartSeed(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	root := filepath.Dir(cfg.StatePath)
+	authorityManifest, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthorityDestinationDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	completed, err := clusterauthority.LoadHashiCorpTargetStateInventory(cfg.HashiCorpTargetInventoryPath, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Turn the fixture's complete member records into a real initializing seed
+	// inventory while retaining the files that the public rollback validator
+	// will inspect and quarantine.
+	seedMembers := append([]clusterauthority.HashiCorpTargetStateRecord(nil), completed.Members...)
+	for i := range seedMembers {
+		directory := cfg.HashiCorpTargetStateDirectories[seedMembers[i].NodeID]
+		markerPath := filepath.Join(directory, "bootstrap-state.json")
+		raw, readErr := os.ReadFile(markerPath)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		initializing := strings.Replace(string(raw), `"state":"complete"`, `"state":"initializing"`, 1)
+		if initializing == string(raw) {
+			t.Fatalf("member %q bootstrap marker was not complete", seedMembers[i].NodeID)
+		}
+		if writeErr := os.WriteFile(markerPath, []byte(initializing), 0600); writeErr != nil {
+			t.Fatal(writeErr)
+		}
+		bootstrapSum := sha256.Sum256([]byte(initializing))
+		seedMembers[i].BootstrapSHA256 = hex.EncodeToString(bootstrapSum[:])
+		stateHash := sha256.New()
+		for _, digest := range []string{seedMembers[i].IdentitySHA256, seedMembers[i].RaftStoreSHA256, seedMembers[i].BootstrapSHA256, seedMembers[i].SnapshotsSHA256} {
+			_, _ = stateHash.Write([]byte(digest))
+		}
+		seedMembers[i].StateSHA256 = hex.EncodeToString(stateHash.Sum(nil))
+	}
+	seed := clusterauthority.HashiCorpAuthoritySeedInventory{
+		Format: "compactfs-hashicorp-authority-seed", FormatVersion: 1,
+		MigrationID: target.MigrationID, TargetDigest: target.TargetDigest,
+		Members: seedMembers, CreatedAt: completed.CreatedAt,
+	}
+	seedPath := filepath.Join(root, "first-start-seed.json")
+	if err := clusterauthority.PublishHashiCorpAuthoritySeedInventory(seedPath, target, seed); err != nil {
+		t.Fatal(err)
+	}
+
+	nativeManifest, err := readNativeMigrationManifest(cfg.NativeManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nativeRaw, err := json.Marshal(nativeManifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nativeSum := sha256.Sum256(nativeRaw)
+	domains := make([]clusterauthority.AuthorityConversionDomain, 0, len(nativeManifest.Domains))
+	for _, domain := range nativeManifest.Domains {
+		domains = append(domains, clusterauthority.AuthorityConversionDomain{
+			Domain: domain.Name, Applied: domain.Applied, Bytes: domain.Size, Mode: domain.Mode, SHA256: domain.SHA256,
+		})
+	}
+	receipt := clusterauthority.AuthorityConversionReceipt{
+		Format:                 "compactfs-hashicorp-authority-conversion",
+		FormatVersion:          1,
+		MigrationID:            strings.Repeat("a", 32),
+		AuthorityMigrationID:   authorityManifest.MigrationID,
+		NativeMigrationID:      nativeManifest.MigrationID,
+		SourceCutDigest:        authorityManifest.SourceDigest,
+		SourceFenceID:          strings.Repeat("b", 32),
+		SourceFenceDigest:      strings.Repeat("c", 64),
+		SourceMembershipDigest: strings.Repeat("d", 64),
+		SourceConfigHash:       strings.Repeat("e", 32),
+		ImageSHA256:            strings.Repeat("f", 64),
+		ImageBytes:             1,
+		JournalEntries:         1,
+		JournalHeadHash:        strings.Repeat("1", 64),
+		NativeManifestDigest:   hex.EncodeToString(nativeSum[:]),
+		NativeDomains:          domains,
+		TargetDigest:           target.TargetDigest,
+		TargetGroupID:          target.GroupID,
+		TargetGeneration:       target.Generation,
+		TargetEpoch:            target.Epoch,
+		TargetMembers:          target.Members,
+		FreshAppliedIndex:      1,
+		FreshAppliedTerm:       1,
+		Phase:                  "prepared",
+		CreatedAt:              "2026-12-01T01:02:03Z",
+	}
+	receiptPath := filepath.Join(root, "first-start-receipt.json")
+	if err := clusterauthority.PublishAuthorityConversionReceipt(receiptPath, receipt); err != nil {
+		t.Fatal(err)
+	}
+
+	sidecars := make(map[string]clusterauthority.HashiCorpFirstStartRestore, len(target.Members))
+	for _, member := range target.Members {
+		sidecar, buildErr := clusterauthority.BuildHashiCorpFirstStartRestore(authorityManifest, target, receipt, seed, member.NodeID, time.Date(2026, 12, 1, 1, 2, 4, 0, time.UTC))
+		if buildErr != nil {
+			t.Fatal(buildErr)
+		}
+		sidecars[member.NodeID] = sidecar
+		if err := clusterauthority.PublishHashiCorpFirstStartRestore(clusterauthority.HashiCorpFirstStartRestorePath(cfg.HashiCorpTargetStateDirectories[member.NodeID]), sidecar); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bundle, err := clusterauthority.BuildHashiCorpFirstStartRestoreBundle(authorityManifest, target, receipt, seed, sidecars, time.Date(2026, 12, 1, 1, 2, 5, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundlePath := filepath.Join(root, "first-start-bundle.json")
+	if err := clusterauthority.PublishHashiCorpFirstStartRestoreBundle(bundlePath, bundle); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(cfg.HashiCorpTargetInventoryPath); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg.HashiCorpConversionReceiptPath = receiptPath
+	cfg.HashiCorpFirstStartRestoreBundlePath = bundlePath
+	cfg.HashiCorpFirstStartSeedInventoryPath = seedPath
+	r := &MigrationRollout{cfg: cfg}
+	bundleRaw, err := clusterauthority.MarshalHashiCorpFirstStartRestoreBundle(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundleSum := sha256.Sum256(bundleRaw)
+	seedDigest, err := clusterauthority.HashiCorpAuthoritySeedInventorySHA256(target, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receiptDigest, err := hashicorpConversionReceiptDigest(receipt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	emptyMapDigest, err := hashicorpAuthorityDestinationDirectoriesDigest(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := migrationRolloutState{
+		Format: migrationRolloutFormat, FormatVersion: migrationRolloutVersion,
+		MigrationID: strings.Repeat("9", 32), Phase: migrationRolloutPhaseReady,
+		AuthorityMigrationID: authorityManifest.MigrationID, NativeMigrationID: nativeManifest.MigrationID,
+		HashiCorpTargetID: target.MigrationID, HashiCorpTargetDigest: target.TargetDigest,
+		HashiCorpConversionReceiptRequired: true, HashiCorpConversionReceiptSHA256: receiptDigest,
+		HashiCorpFirstStartBundleSHA256: hex.EncodeToString(bundleSum[:]), HashiCorpFirstStartSeedSHA256: seedDigest,
+		HashiCorpAuthorityDestinationSHA256: emptyMapDigest, HashiCorpAuthorityQuarantineSHA256: emptyMapDigest,
+		Destination: cfg.Destination, UpdatedAt: "2026-12-01T01:02:06Z",
+	}
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Rollback(t.Context()); err != nil {
+		t.Fatalf("public first-start rollback: %v", err)
+	}
+	closed, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || closed.Phase != migrationRolloutPhaseClosed {
+		t.Fatalf("rollback state=%+v exists=%t err=%v", closed, exists, err)
+	}
+	for _, member := range target.Members {
+		if _, err := os.Lstat(cfg.HashiCorpTargetStateDirectories[member.NodeID]); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("seed destination %q remains after public rollback: %v", member.NodeID, err)
+		}
+		if _, err := os.Lstat(filepath.Join(cfg.HashiCorpTargetQuarantineDirectory, hashicorpStateNodeSuffixForTest(member.NodeID))); err != nil {
+			t.Fatalf("seed member %q was not moved to quarantine: %v", member.NodeID, err)
+		}
+	}
+}
+
 func hashicorpStateNodeSuffixForTest(nodeID string) string {
 	sum := sha256.Sum256([]byte(nodeID))
 	return hex.EncodeToString(sum[:])

@@ -1,3 +1,5 @@
+2026-12-01 Public first-start seed rollback now has local coordinator coverage; next is an operator-shaped rehearsal with real external drain/fence and leader loss, keeping synthetic local proof separate from production conversion. Weighted WAL/native and cross-host/power-loss remain OPEN.
+
 2026-12-01 Keep Authority network convergence evidence bound to exact aggregate and per-domain applied cuts. The real netns result remains same-host only; next priority is operator drain/fence/rollback rehearsal and weighted WAL/native conversion, not cross-host inference.
 
 2026-12-01 Keep the Files envelope-size cache bound to the current upload-window identity and preserve canonical request-size regression tests. Do not turn this local preflight reduction into a formal throughput or old/current qualification; next performance work still requires a declared, within-budget real workload. Operator drain/fence and cross-host/power-loss Authority evidence remain OPEN.

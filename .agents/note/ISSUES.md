@@ -1,3 +1,5 @@
+2026-12-01 CLOSED public coordinator coverage for first-start seed rollback: durable proof/evidence validation now reaches `closed` and quarantines all initializing members. OPEN external operator drain/fence, weighted WAL/native conversion, cross-host and power-loss; the receipt in this test is synthetic. See `docs/migration-rollout-public-first-start-rollback-20261201.md`.
+
 2026-12-01 CLOSED a netns evidence gap: recovery subset convergence now checks exact `DomainApplied` maps as well as `Last/Committed/Applied/HeadHash`; normal/race MajorityIsolation and ReadAdmissionBeforeLeaseExpiry pass on disk4. OPEN cross-host, power-loss, operator drain/fence and weighted WAL/native conversion remain unchanged.
 
 2026-12-01 The FastCDC publication page preflight now avoids repeated JSON marshal of the fixed Lease/Session/Handle envelope. Focused normal/race tests pass, but no throughput qualification was run and the historical old/current write gap remains OPEN. The optimization does not bypass RF3, Lease/Fencing, CAS, mapping `direct.commit` or Sync/quorum. See `docs/files-publication-batch-envelope-cache-20261201.md`.
