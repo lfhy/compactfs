@@ -126,12 +126,12 @@ func (f *File) publicationBatchRequest(id string, page []pendingPublication) (re
 	return q, nil
 }
 
-// publicationBatchRequestSize computes the exact JSON request size without
-// re-marshaling the entire page. Each pending item is marshaled once when it
-// enters the page; the final flush still calls publicationBatchRequest, which
-// remains the sole source of wire bytes.
-func (f *File) publicationBatchRequestSize(id string, page []pendingPublication) (int, error) {
-	if len(page) > directPublishBatchObjects {
+// publicationBatchRequestSizeWithEncoded computes the exact JSON request size
+// from the already accumulated publication bytes. Each pending item is
+// marshaled once when it enters the page; the final flush still calls
+// publicationBatchRequest, which remains the sole source of wire bytes.
+func (f *File) publicationBatchRequestSizeWithEncoded(id string, count, encodedPublications int) (int, error) {
+	if count > directPublishBatchObjects || count < 0 || encodedPublications < 0 {
 		return 0, syscall.E2BIG
 	}
 	f.client.connectionMu.RLock()
@@ -141,11 +141,21 @@ func (f *File) publicationBatchRequestSize(id string, page []pendingPublication)
 	if err != nil {
 		return 0, err
 	}
-	if len(page) == 0 {
+	if count == 0 {
 		return len(envelope), nil
 	}
-	size := len(`{"publications":[`)
-	for i, item := range page {
+	// The envelope begins with '{'; the publications field is followed by a
+	// comma and the remaining exact envelope bytes. encodedPublications is
+	// the sum of item bytes; one separator is needed between each pair.
+	return len(`{"publications":[`) + encodedPublications + count - 1 + len(envelope) + 1, nil
+}
+
+func (f *File) publicationBatchRequestSize(id string, page []pendingPublication) (int, error) {
+	if len(page) > directPublishBatchObjects {
+		return 0, syscall.E2BIG
+	}
+	encodedPublications := 0
+	for _, item := range page {
 		encodedSize := item.encodedSize
 		if encodedSize == 0 {
 			encoded, marshalErr := json.Marshal(item.publication)
@@ -154,15 +164,9 @@ func (f *File) publicationBatchRequestSize(id string, page []pendingPublication)
 			}
 			encodedSize = len(encoded)
 		}
-		if i != 0 {
-			size++
-		}
-		size += encodedSize
+		encodedPublications += encodedSize
 	}
-	// The envelope begins with '{'; the publications field is followed by a
-	// comma and the remaining exact envelope bytes.
-	size += len(envelope) + 1
-	return size, nil
+	return f.publicationBatchRequestSizeWithEncoded(id, len(page), encodedPublications)
 }
 
 // renewPublicationWindow retains an Append call's local Index/preimage while
@@ -192,6 +196,7 @@ func (f *File) renewPublicationWindow(ctx context.Context, plan *directPlan) err
 func (f *File) uploadBatchLeaves(ctx context.Context, plan *directPlan, raw []byte, spans []chunk.Span, probes []contentProbe, existing []directObject) ([]chunk.Ref, error) {
 	canonical := make([]chunk.Ref, len(spans))
 	page := make([]pendingPublication, 0, directPublishBatchObjects)
+	pagePublicationBytes := 0
 	flush := func() error {
 		if len(page) == 0 {
 			return nil
@@ -227,6 +232,7 @@ func (f *File) uploadBatchLeaves(ctx context.Context, plan *directPlan, raw []by
 		}
 		clear(page)
 		page = page[:0]
+		pagePublicationBytes = 0
 		return nil
 	}
 	for i, span := range spans {
@@ -247,8 +253,10 @@ func (f *File) uploadBatchLeaves(ctx context.Context, plan *directPlan, raw []by
 			return nil, err
 		}
 		item := pendingPublication{index: i, publication: publication, encodedSize: len(encodedPublication), hash: probes[i].Hash, size: probes[i].RawSize}
+		itemBytes := len(encodedPublication)
 		candidate := append(page, item)
-		candidateSize, err := f.publicationBatchRequestSize(plan.ID, candidate)
+		candidatePublicationBytes := pagePublicationBytes + itemBytes
+		candidateSize, err := f.publicationBatchRequestSizeWithEncoded(plan.ID, len(candidate), candidatePublicationBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -260,7 +268,8 @@ func (f *File) uploadBatchLeaves(ctx context.Context, plan *directPlan, raw []by
 				return nil, err
 			}
 			candidate = append(page, item)
-			candidateSize, err = f.publicationBatchRequestSize(plan.ID, candidate)
+			candidatePublicationBytes = itemBytes
+			candidateSize, err = f.publicationBatchRequestSizeWithEncoded(plan.ID, len(candidate), candidatePublicationBytes)
 			if err != nil {
 				return nil, err
 			}
@@ -269,6 +278,7 @@ func (f *File) uploadBatchLeaves(ctx context.Context, plan *directPlan, raw []by
 			}
 		}
 		page = candidate
+		pagePublicationBytes = candidatePublicationBytes
 		if len(page) == directPublishBatchObjects {
 			if err := flush(); err != nil {
 				return nil, err
