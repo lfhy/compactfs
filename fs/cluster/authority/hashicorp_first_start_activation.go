@@ -538,6 +538,28 @@ func (a *Authority) validateHashiCorpFirstStartRestoreRuntime() error {
 		sidecar.NodeID != a.cfg.NodeID || sidecar.SeedInventorySHA256 != hold.SeedInventorySHA256 {
 		return fmt.Errorf("%w: first-start restore sidecar identity differs from runtime", ErrMigrationMismatch)
 	}
+	if initializing, err := hashicorpFirstStartBootstrapInitializing(a.cfg.Directory); err != nil {
+		return err
+	} else if initializing {
+		var member HashiCorpTargetMember
+		found := false
+		for _, candidate := range target.Members {
+			if candidate.NodeID == a.cfg.NodeID {
+				member, found = candidate, true
+				break
+			}
+		}
+		if !found {
+			return fmt.Errorf("%w: first-start restore sidecar member %q is absent from target", ErrMigrationMismatch, a.cfg.NodeID)
+		}
+		record, inspectErr := inspectHashiCorpAuthoritySeedMember(target, member, filepath.Join(a.cfg.Directory, hashicorpStateDirName))
+		if inspectErr != nil {
+			return fmt.Errorf("%w: inspect initializing seed state: %v", ErrMigrationMismatch, inspectErr)
+		}
+		if record.StateSHA256 != sidecar.SeedStateSHA256 {
+			return fmt.Errorf("%w: initializing seed state digest differs from restore sidecar", ErrMigrationMismatch)
+		}
+	}
 	receiptPath := AuthorityConversionReceiptPath(a.cfg.Directory)
 	if _, err := os.Lstat(receiptPath); errors.Is(err, os.ErrNotExist) {
 		// The receipt may remain in the rollout coordinator's offline root while
@@ -673,7 +695,9 @@ func validateHashiCorpFirstStartActivationHoldRuntime(directory string) error {
 }
 
 func hashicorpFirstStartBootstrapInitializing(directory string) (bool, error) {
-	path := filepath.Join(directory, "bootstrap-state.json")
+	// The runtime root owns the sidecar; the bootstrap marker lives under the
+	// nested HashiCorp state directory.
+	path := filepath.Join(directory, hashicorpStateDirName, "bootstrap-state.json")
 	raw, err := readHashiCorpRegularFile(path, maxHashicorpFirstStartActivationBytes)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil

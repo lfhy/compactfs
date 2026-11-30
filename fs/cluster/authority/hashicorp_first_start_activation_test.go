@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/lfhy/compactfs/utils/hashicorpraft"
 )
 
 func TestHashiCorpFirstStartActivationHoldReleaseNoReplace(t *testing.T) {
@@ -218,6 +220,89 @@ func TestHashiCorpFirstStartRestoreRuntimeBindsReceiptAndNode(t *testing.T) {
 		t.Fatalf("NodeID-drifted sidecar accepted: %v", err)
 	}
 	_ = hold
+}
+
+func TestHashiCorpFirstStartRestoreRuntimeRejectsSeedStateDrift(t *testing.T) {
+	f := newConversionReceiptFixture(t)
+	payload, err := EncodeAuthoritySnapshotImage(f.image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	memberRoots := make(map[string]string, len(f.target.Members))
+	memberStates := make(map[string]string, len(f.target.Members))
+	staticMembers := make([]hashicorpraft.Member, 0, len(f.target.Members))
+	for _, member := range f.target.Members {
+		staticMembers = append(staticMembers, hashicorpraft.Member{ID: member.NodeID, Address: member.Address})
+	}
+	seedMembers := make([]HashiCorpTargetStateRecord, 0, len(f.target.Members))
+	for _, member := range f.target.Members {
+		root := filepath.Join(t.TempDir(), member.NodeID)
+		state := filepath.Join(root, hashicorpStateDirName)
+		if err := os.MkdirAll(state, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := hashicorpraft.PrepareFreshStaticSnapshot(hashicorpraft.FreshSnapshotSpec{
+			Dir: state,
+			Identity: hashicorpraft.IdentitySpec{
+				ClusterID: f.target.ClusterID, NodeID: member.NodeID, PeerNodeID: member.PeerNodeID,
+				Incarnation: member.Incarnation, Epoch: member.Epoch, GroupID: f.target.GroupID,
+				Generation: f.target.Generation, Members: staticMembers,
+			},
+			Payload: payload, PayloadSHA256: AuthoritySnapshotImageSHA256(payload),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		record, err := inspectHashiCorpAuthoritySeedMember(f.target, member, state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seedMembers = append(seedMembers, record)
+		memberRoots[member.NodeID], memberStates[member.NodeID] = root, state
+	}
+	seed := HashiCorpAuthoritySeedInventory{
+		Format: hashicorpAuthoritySeedInventoryFormat, FormatVersion: hashicorpAuthoritySeedInventoryVersion,
+		MigrationID: f.target.MigrationID, TargetDigest: f.target.TargetDigest, Members: seedMembers,
+		CreatedAt: "2026-12-01T02:03:05Z",
+	}
+	seedDigest, err := HashiCorpAuthoritySeedInventorySHA256(f.target, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := f.target.Members[0]
+	directory := memberRoots[member.NodeID]
+	if err := os.WriteFile(filepath.Join(directory, authorityMigrationFile), mustJSON(t, f.authority), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := PublishHashiCorpTargetManifest(HashiCorpTargetManifestPath(directory), f.target); err != nil {
+		t.Fatal(err)
+	}
+	if err := PublishAuthorityConversionReceipt(AuthorityConversionReceiptPath(directory), f.receipt); err != nil {
+		t.Fatal(err)
+	}
+	sidecar, err := BuildHashiCorpFirstStartRestore(f.authority, f.target, f.receipt, seed, member.NodeID, time.Date(2026, 12, 1, 2, 3, 6, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := PublishHashiCorpFirstStartRestore(HashiCorpFirstStartRestorePath(directory), sidecar); err != nil {
+		t.Fatal(err)
+	}
+	hold, err := BuildHashiCorpFirstStartActivationHold(strings.Repeat("a", migrationIdentityLength), f.authority, f.target, strings.Repeat("b", 64), seedDigest, time.Date(2026, 12, 1, 2, 3, 7, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := PublishHashiCorpFirstStartActivationHold(directory, hold); err != nil {
+		t.Fatal(err)
+	}
+	a := &Authority{cfg: Config{Directory: directory, NodeID: member.NodeID}}
+	if err := a.validateHashiCorpFirstStartRestoreRuntime(); err != nil {
+		t.Fatalf("valid initializing seed rejected: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(memberStates[member.NodeID], hashicorpStoreFileName), []byte("tampered-seed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.validateHashiCorpFirstStartRestoreRuntime(); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("tampered initializing seed accepted: %v", err)
+	}
 }
 
 func TestHashiCorpFirstStartActivationAttemptBindsRelease(t *testing.T) {
