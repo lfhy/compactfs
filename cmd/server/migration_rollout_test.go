@@ -72,6 +72,23 @@ func TestMigrationRolloutCLIParsesConversionReceipt(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutCLIParsesAuthorityDestinationMap(t *testing.T) {
+	root := t.TempDir()
+	mapPath := filepath.Join(root, "authority-destinations.json")
+	if err := os.WriteFile(mapPath, []byte(`{"target-a":"/srv/authority-a","target-b":"/srv/authority-b"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	args := migrationRolloutCLIArgs(t, `["/bin/true"]`)
+	args = append(args, "--hashicorp-authority-destination-dirs", mapPath)
+	var c Command
+	if err := c.Init(args...); err != nil {
+		t.Fatal(err)
+	}
+	if c.migrationRollout == nil || c.migrationRollout.hashicorpAuthorityDestinationDirs != mapPath {
+		t.Fatalf("authority destination map flag was not parsed: %+v", c.migrationRollout)
+	}
+}
+
 func TestMigrationRolloutCLIRejectsShellCommand(t *testing.T) {
 	var c Command
 	if err := c.Init(migrationRolloutCLIArgs(t, `["sh","-c","true"]`)...); err != nil {

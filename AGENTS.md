@@ -217,3 +217,5 @@ bash scripts/build-fpga-worker.sh /path/to/fpga-gzip /path/to/compactfs-fpga-wor
 2026-11-30 MigrationRollout 可选接入 HashiCorp conversion receipt：首次 state 绑定 canonical digest，恢复时拒绝省略/漂移；starting 使用 receipt→completed inventory→target 的 promotion 顺序，无 receipt 保持兼容。见 docs/migration-rollout-hashicorp-conversion-evidence-20261130.md。
 2026-11-30 新增 `server migration-authority-evidence promote`：只对真实 Node.Start 后的 completed member state 做 inventory，再调用 receipt→inventory→target promotion；initializing/partial state 不会发布 serving 证据。
 2026-11-30 真实三成员 weighted seed 测试已接入 conversion receipt：Node.Start 完成后逐 runtime promotion，冷重启再过 receipt gate；证据限同宿主 loopback/mTLS，不外推跨机或掉电。
+
+2026-11-30 MigrationRollout receipt 路径现在要求多成员 target 提供显式 NodeID→Authority runtime 根目录 canonical map，逐成员发布 bound receipt/completed inventory/target；不从 state-dir 猜路径，跨目录非原子，旧单成员路径兼容。见 docs/migration-rollout-hashicorp-runtime-map-20261130.md。

@@ -784,3 +784,5 @@ production cutover remain open.
 2026-11-30 MigrationRollout 可选消费 `HashiCorpConversionReceiptPath`，持久化 canonical receipt digest，并在 starting 阶段走 receipt-aware evidence promotion；恢复省略或漂移 fail closed。见 [rollout promotion](../docs/migration-rollout-hashicorp-conversion-evidence-20261130.md)。
 2026-11-30 `server migration-authority-evidence promote` 将真实成员目录检查与固定 evidence 发布分开，拒绝 initializing/partial state；它是离线 operator 入口，不启动 Raft。
 2026-11-30 Authority Linux process regression 已把 bound receipt 接到三成员 seed/Node.Start/cold-reopen：每个 runtime 的 completed inventory 通过后才发布固定 evidence。见 [receipt process](../docs/authority-hashicorp-receipt-process-20261130.md)。
+
+2026-11-30 `server migration-rollout` 新增 `--hashicorp-authority-destination-dirs`，把 bound receipt evidence 发布到每个明确的 Authority runtime 根；多成员 map 缺失/多余/别名 fail closed，跨目录 rollback 与物理故障仍 OPEN。见 [runtime map](../docs/migration-rollout-hashicorp-runtime-map-20261130.md)。

@@ -781,6 +781,50 @@ func TestMigrationRolloutRejectsConversionReceiptForNonHashiCorpDestination(t *t
 	}
 }
 
+func TestMigrationRolloutRequiresPerMemberAuthorityDestinationsForReceipt(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	cfg.HashiCorpConversionReceiptPath = filepath.Join(filepath.Dir(cfg.StatePath), "receipt.json")
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRollout) {
+		t.Fatalf("multi-member receipt rollout accepted without runtime map: %v", err)
+	}
+}
+
+func TestMigrationRolloutValidatesPerMemberAuthorityDestinations(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(filepath.Dir(cfg.StatePath), "authority-runtimes")
+	destinations := make(map[string]string, len(target.Members))
+	for _, member := range target.Members {
+		destinations[member.NodeID] = filepath.Join(root, member.NodeID)
+	}
+	r := &MigrationRollout{cfg: cfg}
+	r.cfg.HashiCorpAuthorityDestinationDirectories = destinations
+	resolved, err := r.hashiCorpAuthorityDestinationDirectories(target)
+	if err != nil || len(resolved) != len(destinations) {
+		t.Fatalf("valid runtime map rejected: resolved=%v err=%v", resolved, err)
+	}
+	delete(destinations, target.Members[0].NodeID)
+	if _, err := r.hashiCorpAuthorityDestinationDirectories(target); !errors.Is(err, ErrMigrationRollout) {
+		t.Fatalf("missing runtime member accepted: %v", err)
+	}
+	destinations[target.Members[0].NodeID] = destinations[target.Members[1].NodeID]
+	if _, err := r.hashiCorpAuthorityDestinationDirectories(target); !errors.Is(err, ErrMigrationRollout) {
+		t.Fatalf("aliased runtime directories accepted: %v", err)
+	}
+	destinations[target.Members[0].NodeID] = filepath.Join(root, target.Members[0].NodeID)
+	destinations["unknown"] = filepath.Join(root, "unknown")
+	if _, err := r.hashiCorpAuthorityDestinationDirectories(target); !errors.Is(err, ErrMigrationRollout) {
+		t.Fatalf("unknown runtime member accepted: %v", err)
+	}
+}
+
 func TestMigrationRolloutRejectsOmittedConversionReceiptAfterDurableBinding(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	r, err := NewMigrationRollout(cfg)
