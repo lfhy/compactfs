@@ -1,4 +1,6 @@
 
+2026-12-01 HashiCorp first-start activation adds local durable attempt/completion markers around the callback. Preflight uses a strict receipt cut for an unfinished attempt; a follower beyond the cut must prove the cut entry and native watermarks before static evidence rejoin. Sidecar NodeID/hold seed and available receipt digest checks are startup bindings, not WAL conversion or serving tokens. See [record](../docs/hashicorp-first-start-activation-complete-20261201.md).
+
 2026-12-01 The conversion gate is phase-aware: `hashicorpSnapshotPeersIfPresent` compares `Last/Committed/Applied/HeadHash/DomainApplied` with the receipt only while first-start state is initializing and sidecar-marked; completed runtimes retain static evidence and tolerate post-cut advancement. See [record](../docs/hashicorp-conversion-cut-restart-20261201.md).
 
 2026-11-30 HashiCorp conversion receipt startup has two layers: a first-activation live cut readback against the opened Authority status, followed by static receipt/inventory validation for subsequent terms. The latch avoids rejecting valid post-cut writes during re-election; it does not reinterpret weighted WAL. See [record](../docs/hashicorp-conversion-cut-readback-20261130.md).

@@ -1,3 +1,5 @@
+2026-12-01 Next: exercise the durable attempt/completion gate through operator drain/fence and rollback rehearsal. Keep staged coordinator receipt timing, per-member sidecar digest checks, and complete applied-prefix proof fail-closed; do not claim weighted WAL/native conversion, cross-host or power-loss from same-host tests.
+
 2026-12-01 Next: wire the now-validated first-start readback into receipt-aware per-member restore and rollback rehearsal; preserve the completed-marker/static-evidence split, and do not reinterpret weighted WAL or claim cross-host/power-loss from the loopback three-process test. Performance audits found no safe fixed/raw shortcut; keep Sync/quorum/RF3/Lease/CAS intact.
 
 2026-11-30 Next: run real three-process first-start activation with the new one-time source-cut readback and later-term write/re-election regression. Then continue receipt-aware per-member restore, operator drain/fence, and rollback rehearsal; do not reinterpret weighted WAL or call same-host evidence cross-host/power-loss.

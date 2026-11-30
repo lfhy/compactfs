@@ -1,3 +1,5 @@
+2026-12-01 First-start activation is now a durable attempt→callback/barrier→completion sequence. Release/bootstrap alone stays pending; sidecars bind local NodeID and seed evidence, and a complete applied post-cut prefix is required before a follower skips historical-cut readback. See [record](../docs/hashicorp-first-start-activation-complete-20261201.md).
+
 2026-12-01 Cold-restart correction: target preflight reads the receipt cut only for a sidecar-marked initializing bootstrap; once the member is completed, static receipt/inventory checks allow legal later journal entries and member rejoin. See [record](../docs/hashicorp-conversion-cut-restart-20261201.md).
 
 2026-11-30 HashiCorp first-start conversion activation now performs one live source-cut readback against receipt journal/head/native watermarks, then latches after the first successful activation; static evidence remains checked on later terms. See [cut readback](../docs/hashicorp-conversion-cut-readback-20261130.md).

@@ -22,15 +22,16 @@ import (
 // remains the only application state machine: every proposal is a canonical
 // Authority command and every committed log is applied through RaftFSMHooks.
 type authorityHashiCorpRaft struct {
-	node           *hashicorpraft.Node
-	cancel         context.CancelFunc
-	done           chan struct{}
-	once           sync.Once
-	activeTerm     atomic.Uint64
-	activation     atomic.Uint64
-	replaying      atomic.Bool
-	suspended      atomic.Bool
-	firstStartHeld bool
+	node                *hashicorpraft.Node
+	cancel              context.CancelFunc
+	done                chan struct{}
+	once                sync.Once
+	activeTerm          atomic.Uint64
+	activation          atomic.Uint64
+	replaying           atomic.Bool
+	suspended           atomic.Bool
+	firstStartHeld      bool
+	firstStartVerifyCut bool
 	// firstStartConversionVerified latches the source-cut readback after the
 	// first activation succeeds. Later leader terms may legitimately advance
 	// the Authority journal, so they must continue checking static conversion
@@ -184,9 +185,12 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 	if err := rejectAuthorityMigrationPathSymlinks(stateDir); err != nil {
 		return fmt.Errorf("inspect HashiCorp state path: %w", err)
 	}
-	firstStartHeld, err := hashicorpFirstStartBootstrapInitializing(stateDir)
+	firstStartHeld, err := hashicorpFirstStartActivationPending(a.cfg.Directory)
 	if err != nil {
-		return fmt.Errorf("inspect HashiCorp first-start bootstrap marker: %w", err)
+		return fmt.Errorf("inspect HashiCorp first-start activation state: %w", err)
+	}
+	if err := a.validateHashiCorpFirstStartRestoreRuntime(); err != nil {
+		return fmt.Errorf("validate HashiCorp first-start restore sidecar: %w", err)
 	}
 	if firstStartHeld {
 		if err := validateHashiCorpFirstStartActivationHoldRuntime(a.cfg.Directory); err != nil {
@@ -201,7 +205,7 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 		return err
 	}
 	life, cancel := context.WithCancel(ctx)
-	r := &authorityHashiCorpRaft{cancel: cancel, done: make(chan struct{}), firstStartHeld: firstStartHeld}
+	r := &authorityHashiCorpRaft{cancel: cancel, done: make(chan struct{}), firstStartHeld: firstStartHeld, firstStartVerifyCut: firstStartHeld}
 	// A failed local apply is a committed, potentially partial native update.
 	// Poison the Authority runtime before any subsequent caller can submit on
 	// this process; restart/reconciliation is required.
@@ -373,10 +377,21 @@ func (a *Authority) hashicorpSnapshotPeersIfPresent() (map[string]string, error)
 	// comparing the live cut here would reject every cold restart after the
 	// first post-cut transaction.  The activation loop performs the same
 	// one-time live readback and latches it for the current runtime.
-	stateDir := filepath.Join(a.cfg.Directory, hashicorpStateDirName)
-	verifyCut, markerErr := hashicorpFirstStartBootstrapInitializing(stateDir)
+	pending, markerErr := hashicorpFirstStartActivationPending(a.cfg.Directory)
 	if markerErr != nil {
 		return nil, fmt.Errorf("inspect HashiCorp first-start bootstrap marker: %w", markerErr)
+	}
+	// A fresh seed or a follower has not crossed its local leader barrier yet;
+	// its live cut may legitimately be empty or already ahead of the receipt.
+	// The status helper allows a complete post-cut prefix to use static
+	// evidence, while a durable pre-callback attempt always resumes a strict
+	// source-cut readback after a crash.
+	verifyCut := false
+	if pending {
+		verifyCut, markerErr = hashicorpFirstStartActivationVerifyCut(a, a.cfg.Directory, a.Status())
+		if markerErr != nil {
+			return nil, fmt.Errorf("inspect HashiCorp activation cut: %w", markerErr)
+		}
 	}
 	if err := a.validateHashiCorpConversionEvidenceWithCut(authority, target, verifyCut); err != nil {
 		return nil, err
@@ -446,6 +461,30 @@ func validateHashiCorpConversionStatus(status Status, receipt AuthorityConversio
 	for _, domain := range receipt.NativeDomains {
 		if status.DomainApplied[domain.Domain] != domain.Applied {
 			return fmt.Errorf("%w: Authority native watermark for %q differs from conversion receipt", ErrMigrationMismatch, domain.Domain)
+		}
+	}
+	return nil
+}
+
+// validateHashiCorpConversionPrefix proves that a member whose local journal
+// has advanced beyond the offline cut still contains the exact converted
+// prefix.  A later committed/applied entry is a replicated activation proof,
+// but it cannot replace the receipt's cut binding: the entry at the cut and
+// every native watermark must still agree with the receipt.
+func (a *Authority) validateHashiCorpConversionPrefix(status Status, receipt AuthorityConversionReceipt) error {
+	if status.Committed <= receipt.JournalEntries || status.Applied < receipt.JournalEntries || status.Pending {
+		return fmt.Errorf("%w: Authority journal has no complete committed prefix after conversion cut", ErrMigrationMismatch)
+	}
+	entry, err := a.getEntry(receipt.JournalEntries)
+	if err != nil {
+		return fmt.Errorf("%w: read Authority conversion cut entry: %v", ErrMigrationMismatch, err)
+	}
+	if entry.Sequence != receipt.JournalEntries || entry.Hash != receipt.JournalHeadHash {
+		return fmt.Errorf("%w: Authority conversion cut entry differs from receipt", ErrMigrationMismatch)
+	}
+	for _, domain := range receipt.NativeDomains {
+		if status.DomainApplied[domain.Domain] < domain.Applied {
+			return fmt.Errorf("%w: Authority native watermark for %q precedes conversion cut", ErrMigrationMismatch, domain.Domain)
 		}
 	}
 	return nil
@@ -683,10 +722,6 @@ func (r *authorityHashiCorpRaft) attemptActivation(life context.Context, a *Auth
 		if !released {
 			return
 		}
-		if err := validateHashiCorpFirstStartActivationRuntime(a, a.cfg.Directory, !r.firstStartConversionVerified.Load()); err != nil {
-			r.setActivationError(fmt.Errorf("validate first-start activation evidence: %w", err))
-			return
-		}
 	}
 	v := r.node.Status()
 	if v.State != "Leader" || !v.Ready || v.Term == 0 || r.activeTerm.Load() == v.Term {
@@ -722,6 +757,28 @@ func (r *authorityHashiCorpRaft) attemptActivation(life context.Context, a *Auth
 	if a.migrationFenced() {
 		return
 	}
+	if r.firstStartHeld {
+		attempted, err := hashicorpFirstStartActivationAttempted(a.cfg.Directory)
+		if err != nil {
+			r.setActivationError(fmt.Errorf("validate first-start activation attempt: %w", err))
+			return
+		}
+		verifyCut, err := hashicorpFirstStartActivationVerifyCut(a, a.cfg.Directory, status)
+		if err != nil {
+			r.setActivationError(fmt.Errorf("inspect first-start activation cut: %w", err))
+			return
+		}
+		if !attempted && verifyCut {
+			if err := PublishHashiCorpFirstStartActivationAttempt(a.cfg.Directory, time.Now().UTC()); err != nil {
+				r.setActivationError(fmt.Errorf("publish first-start activation attempt: %w", err))
+				return
+			}
+		}
+		if err := validateHashiCorpFirstStartActivationRuntime(a, a.cfg.Directory, r.firstStartVerifyCut && !r.firstStartConversionVerified.Load() && verifyCut); err != nil {
+			r.setActivationError(fmt.Errorf("validate first-start activation evidence: %w", err))
+			return
+		}
+	}
 	if err = activate(attempt, status); err != nil {
 		r.setActivationError(fmt.Errorf("activation callback: %w", err))
 		return
@@ -736,6 +793,12 @@ func (r *authorityHashiCorpRaft) attemptActivation(life context.Context, a *Auth
 	now = r.node.Status()
 	if a.migrationFenced() || now.State != "Leader" || now.Term != term || !now.Ready || r.poisoned() != nil {
 		return
+	}
+	if r.firstStartHeld {
+		if err := PublishHashiCorpFirstStartActivationComplete(a.cfg.Directory, term, time.Now().UTC()); err != nil {
+			r.setActivationError(fmt.Errorf("publish first-start activation completion: %w", err))
+			return
+		}
 	}
 	r.activation.Add(1)
 	r.activeTerm.Store(term)

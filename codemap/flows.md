@@ -1,4 +1,6 @@
 
+2026-12-01 First-start crash flow: sidecar+hold → release → local leader barrier → optional attempt marker → source-cut/prefix proof → callback → final barrier → completion marker. A crash before completion remains pending; followers beyond the source cut require an applied prefix anchor before static rejoin. This flow is same-host lifecycle evidence only. See [record](../docs/hashicorp-first-start-activation-complete-20261201.md).
+
 2026-12-01 Cold rejoin flow: completed bootstrap marker → static receipt/inventory validation → Node.Start/replay later entries → leader admission; only initializing sidecar state takes the historical-cut readback. This closes a false restart rejection without weakening first activation or fencing.
 
 2026-11-30 Conversion activation flow: receipt/target/inventory gate → Node.Start snapshot restore → one live Authority journal/head/native-watermark readback → activation callback → latch → later terms recheck static evidence while allowing new committed entries.

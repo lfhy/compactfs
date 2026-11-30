@@ -1,3 +1,5 @@
+2026-12-01 Added [HashiCorp first-start activation crash gate](hashicorp-first-start-activation-complete-20261201.md): versioned attempt/completion markers, sidecar identity checks, post-cut follower proof and crash-window negatives. It explicitly limits evidence to same-host lifecycle/readback and does not claim weighted WAL/native conversion, operator fencing, cross-host or power loss.
+
 2026-12-01 Added [HashiCorp conversion cold-restart correction](hashicorp-conversion-cut-restart-20261201.md): completed target members no longer compare every later journal cut to the historical receipt; the live readback is limited to initializing first-start state and the real three-process regression covers append, reopen and failover. No WAL/native, operator, cross-host or power-loss claim.
 
 2026-11-30 Added [HashiCorp conversion cut readback](hashicorp-conversion-cut-readback-20261130.md): first activation compares live Authority journal/native watermarks with the conversion receipt, then latches the proof so later legal writes and leader terms remain serviceable. It does not claim weighted WAL conversion, operator fencing, cross-host or power-loss qualification.

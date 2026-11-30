@@ -21,12 +21,16 @@ import (
 )
 
 const (
-	hashicorpFirstStartActivationHoldFormat    = "compactfs-hashicorp-first-start-activation-hold"
-	hashicorpFirstStartActivationReleaseFormat = "compactfs-hashicorp-first-start-activation-release"
-	hashicorpFirstStartActivationVersion       = uint32(1)
-	hashicorpFirstStartActivationHoldFile      = "hashicorp-first-start-activation-hold.json"
-	hashicorpFirstStartActivationReleaseFile   = "hashicorp-first-start-activation-release.json"
-	maxHashicorpFirstStartActivationBytes      = int64(16 << 10)
+	hashicorpFirstStartActivationHoldFormat     = "compactfs-hashicorp-first-start-activation-hold"
+	hashicorpFirstStartActivationReleaseFormat  = "compactfs-hashicorp-first-start-activation-release"
+	hashicorpFirstStartActivationAttemptFormat  = "compactfs-hashicorp-first-start-activation-attempt"
+	hashicorpFirstStartActivationCompleteFormat = "compactfs-hashicorp-first-start-activation-complete"
+	hashicorpFirstStartActivationVersion        = uint32(1)
+	hashicorpFirstStartActivationHoldFile       = "hashicorp-first-start-activation-hold.json"
+	hashicorpFirstStartActivationReleaseFile    = "hashicorp-first-start-activation-release.json"
+	hashicorpFirstStartActivationAttemptFile    = "hashicorp-first-start-activation-attempt.json"
+	hashicorpFirstStartActivationCompleteFile   = "hashicorp-first-start-activation-complete.json"
+	maxHashicorpFirstStartActivationBytes       = int64(16 << 10)
 )
 
 // HashiCorpFirstStartActivationHold binds a local runtime hold to one rollout
@@ -54,12 +58,51 @@ type HashiCorpFirstStartActivationRelease struct {
 	ReleasedAt               string `json:"released_at"`
 }
 
+// HashiCorpFirstStartActivationAttempt records that this local member reached
+// the leader activation barrier. It is written before the callback, so a
+// crash leaves a durable indication that the next open must recheck the live
+// source cut before serving.
+type HashiCorpFirstStartActivationAttempt struct {
+	Format                   string `json:"format"`
+	FormatVersion            uint32 `json:"format_version"`
+	RolloutMigrationID       string `json:"rollout_migration_id"`
+	HoldSHA256               string `json:"hold_sha256"`
+	ReleaseSHA256            string `json:"release_sha256"`
+	CompletedInventorySHA256 string `json:"completed_inventory_sha256"`
+	AttemptedAt              string `json:"attempted_at"`
+}
+
+// HashiCorpFirstStartActivationComplete is written only after the first
+// activation callback and its final leader barrier have succeeded.  The
+// marker closes the crash window where Node.Start has already published a
+// completed bootstrap marker, or an operator has published a release, but the
+// serving callback has not yet become durable.  It is bound to the exact hold
+// and release bytes and is never a serving token by itself.
+type HashiCorpFirstStartActivationComplete struct {
+	Format                   string `json:"format"`
+	FormatVersion            uint32 `json:"format_version"`
+	RolloutMigrationID       string `json:"rollout_migration_id"`
+	HoldSHA256               string `json:"hold_sha256"`
+	ReleaseSHA256            string `json:"release_sha256"`
+	CompletedInventorySHA256 string `json:"completed_inventory_sha256"`
+	ActivatedTerm            uint64 `json:"activated_term"`
+	ActivatedAt              string `json:"activated_at"`
+}
+
 func HashiCorpFirstStartActivationHoldPath(directory string) string {
 	return filepath.Join(directory, hashicorpFirstStartActivationHoldFile)
 }
 
 func HashiCorpFirstStartActivationReleasePath(directory string) string {
 	return filepath.Join(directory, hashicorpFirstStartActivationReleaseFile)
+}
+
+func HashiCorpFirstStartActivationAttemptPath(directory string) string {
+	return filepath.Join(directory, hashicorpFirstStartActivationAttemptFile)
+}
+
+func HashiCorpFirstStartActivationCompletePath(directory string) string {
+	return filepath.Join(directory, hashicorpFirstStartActivationCompleteFile)
 }
 
 func BuildHashiCorpFirstStartActivationHold(rolloutMigrationID string, authority AuthorityMigrationManifest, target HashiCorpTargetManifest, bundleSHA256, seedInventorySHA256 string, now time.Time) (HashiCorpFirstStartActivationHold, error) {
@@ -151,6 +194,204 @@ func PublishHashiCorpFirstStartActivationRelease(directory string, hold HashiCor
 	return publishHashicorpFirstStartActivationFile(HashiCorpFirstStartActivationReleasePath(path), raw)
 }
 
+func MarshalHashiCorpFirstStartActivationRelease(release HashiCorpFirstStartActivationRelease) ([]byte, error) {
+	if err := validateHashiCorpFirstStartActivationRelease(release); err != nil {
+		return nil, err
+	}
+	return json.Marshal(release)
+}
+
+func MarshalHashiCorpFirstStartActivationAttempt(attempt HashiCorpFirstStartActivationAttempt) ([]byte, error) {
+	if err := validateHashiCorpFirstStartActivationAttempt(attempt); err != nil {
+		return nil, err
+	}
+	return json.Marshal(attempt)
+}
+
+// PublishHashiCorpFirstStartActivationAttempt records the local pre-callback
+// barrier. It is no-replace and exact-retry idempotent, just like the hold and
+// release markers.
+func PublishHashiCorpFirstStartActivationAttempt(directory string, attemptedAt time.Time) error {
+	path, err := normalizeHashiCorpEvidenceDirectory(directory)
+	if err != nil {
+		return err
+	}
+	hold, err := LoadHashiCorpFirstStartActivationHold(path)
+	if err != nil {
+		return err
+	}
+	release, err := loadHashiCorpFirstStartActivationRelease(path)
+	if err != nil {
+		return err
+	}
+	holdDigest, err := HashiCorpFirstStartActivationHoldSHA256(hold)
+	if err != nil {
+		return err
+	}
+	if release.RolloutMigrationID != hold.RolloutMigrationID || release.HoldSHA256 != holdDigest {
+		return fmt.Errorf("%w: first-start activation release differs from hold", ErrMigrationMismatch)
+	}
+	releaseRaw, err := MarshalHashiCorpFirstStartActivationRelease(release)
+	if err != nil {
+		return err
+	}
+	releaseSum := sha256.Sum256(releaseRaw)
+	attempt := HashiCorpFirstStartActivationAttempt{
+		Format: hashicorpFirstStartActivationAttemptFormat, FormatVersion: hashicorpFirstStartActivationVersion,
+		RolloutMigrationID: hold.RolloutMigrationID, HoldSHA256: holdDigest,
+		ReleaseSHA256: hex.EncodeToString(releaseSum[:]), CompletedInventorySHA256: release.CompletedInventorySHA256,
+		AttemptedAt: attemptedAt.UTC().Format(time.RFC3339),
+	}
+	raw, err := MarshalHashiCorpFirstStartActivationAttempt(attempt)
+	if err != nil {
+		return err
+	}
+	return publishHashicorpFirstStartActivationFile(HashiCorpFirstStartActivationAttemptPath(path), raw)
+}
+
+// HashiCorpFirstStartActivationCompleteSHA256 returns the canonical digest of
+// a completion marker.  It is useful to bind future operator evidence without
+// opening the consensus store.
+func HashiCorpFirstStartActivationCompleteSHA256(complete HashiCorpFirstStartActivationComplete) (string, error) {
+	raw, err := MarshalHashiCorpFirstStartActivationComplete(complete)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func MarshalHashiCorpFirstStartActivationComplete(complete HashiCorpFirstStartActivationComplete) ([]byte, error) {
+	if err := validateHashiCorpFirstStartActivationComplete(complete); err != nil {
+		return nil, err
+	}
+	return json.Marshal(complete)
+}
+
+// PublishHashiCorpFirstStartActivationComplete publishes the durable
+// post-callback marker.  It loads and binds the current hold/release, making a
+// release that predates completion safe to resume after a crash.
+func PublishHashiCorpFirstStartActivationComplete(directory string, activatedTerm uint64, activatedAt time.Time) error {
+	path, err := normalizeHashiCorpEvidenceDirectory(directory)
+	if err != nil {
+		return err
+	}
+	hold, err := LoadHashiCorpFirstStartActivationHold(path)
+	if err != nil {
+		return err
+	}
+	release, err := loadHashiCorpFirstStartActivationRelease(path)
+	if err != nil {
+		return err
+	}
+	holdDigest, err := HashiCorpFirstStartActivationHoldSHA256(hold)
+	if err != nil {
+		return err
+	}
+	if release.RolloutMigrationID != hold.RolloutMigrationID || release.HoldSHA256 != holdDigest {
+		return fmt.Errorf("%w: first-start activation release differs from hold", ErrMigrationMismatch)
+	}
+	releaseRaw, err := MarshalHashiCorpFirstStartActivationRelease(release)
+	if err != nil {
+		return err
+	}
+	releaseSum := sha256.Sum256(releaseRaw)
+	complete := HashiCorpFirstStartActivationComplete{
+		Format: hashicorpFirstStartActivationCompleteFormat, FormatVersion: hashicorpFirstStartActivationVersion,
+		RolloutMigrationID: hold.RolloutMigrationID, HoldSHA256: holdDigest,
+		ReleaseSHA256: hex.EncodeToString(releaseSum[:]), CompletedInventorySHA256: release.CompletedInventorySHA256,
+		ActivatedTerm: activatedTerm, ActivatedAt: activatedAt.UTC().Format(time.RFC3339),
+	}
+	raw, err := MarshalHashiCorpFirstStartActivationComplete(complete)
+	if err != nil {
+		return err
+	}
+	return publishHashicorpFirstStartActivationFile(HashiCorpFirstStartActivationCompletePath(path), raw)
+}
+
+// HashiCorpFirstStartActivationCompleted verifies the durable completion
+// marker against the current hold/release.  A missing marker means the
+// first-start activation is still pending; malformed or drifted evidence
+// fails closed.
+func HashiCorpFirstStartActivationCompleted(directory string) (bool, error) {
+	path, err := normalizeHashiCorpEvidenceDirectory(directory)
+	if err != nil {
+		return false, err
+	}
+	if _, err := os.Lstat(HashiCorpFirstStartActivationCompletePath(path)); errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	complete, err := LoadHashiCorpFirstStartActivationComplete(HashiCorpFirstStartActivationCompletePath(path))
+	if err != nil {
+		return false, err
+	}
+	hold, err := LoadHashiCorpFirstStartActivationHold(path)
+	if err != nil {
+		return false, err
+	}
+	release, err := loadHashiCorpFirstStartActivationRelease(path)
+	if err != nil {
+		return false, err
+	}
+	holdDigest, err := HashiCorpFirstStartActivationHoldSHA256(hold)
+	if err != nil {
+		return false, err
+	}
+	if release.RolloutMigrationID != hold.RolloutMigrationID || release.HoldSHA256 != holdDigest {
+		return false, fmt.Errorf("%w: first-start activation release differs from hold", ErrMigrationMismatch)
+	}
+	releaseRaw, err := MarshalHashiCorpFirstStartActivationRelease(release)
+	if err != nil {
+		return false, err
+	}
+	releaseSum := sha256.Sum256(releaseRaw)
+	if complete.RolloutMigrationID != hold.RolloutMigrationID || complete.HoldSHA256 != holdDigest || complete.ReleaseSHA256 != hex.EncodeToString(releaseSum[:]) || complete.CompletedInventorySHA256 != release.CompletedInventorySHA256 {
+		return false, fmt.Errorf("%w: first-start activation completion differs from hold or release", ErrMigrationMismatch)
+	}
+	return true, nil
+}
+
+// hashicorpFirstStartActivationAttempted validates the optional pre-callback
+// marker and reports whether this member has crossed its activation barrier.
+func hashicorpFirstStartActivationAttempted(directory string) (bool, error) {
+	path, err := normalizeHashiCorpEvidenceDirectory(directory)
+	if err != nil {
+		return false, err
+	}
+	if _, err := os.Lstat(HashiCorpFirstStartActivationAttemptPath(path)); errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	attempt, err := LoadHashiCorpFirstStartActivationAttempt(HashiCorpFirstStartActivationAttemptPath(path))
+	if err != nil {
+		return false, err
+	}
+	hold, err := LoadHashiCorpFirstStartActivationHold(path)
+	if err != nil {
+		return false, err
+	}
+	release, err := loadHashiCorpFirstStartActivationRelease(path)
+	if err != nil {
+		return false, err
+	}
+	holdDigest, err := HashiCorpFirstStartActivationHoldSHA256(hold)
+	if err != nil {
+		return false, err
+	}
+	releaseRaw, err := MarshalHashiCorpFirstStartActivationRelease(release)
+	if err != nil {
+		return false, err
+	}
+	releaseSum := sha256.Sum256(releaseRaw)
+	if attempt.RolloutMigrationID != hold.RolloutMigrationID || attempt.HoldSHA256 != holdDigest || attempt.ReleaseSHA256 != hex.EncodeToString(releaseSum[:]) || attempt.CompletedInventorySHA256 != release.CompletedInventorySHA256 {
+		return false, fmt.Errorf("%w: first-start activation attempt differs from hold or release", ErrMigrationMismatch)
+	}
+	return true, nil
+}
+
 // HashiCorpFirstStartActivationHeld reports whether this runtime must remain
 // inactive. A malformed hold or release returns an error so callers fail
 // closed rather than treating corrupt evidence as an open gate.
@@ -221,6 +462,115 @@ func HashiCorpFirstStartActivationReleased(directory string) (bool, error) {
 	return true, nil
 }
 
+// hashicorpFirstStartActivationPending detects a durable first-start sidecar
+// whose post-callback completion marker is absent.  It intentionally treats a
+// completed bootstrap marker or an already-published release as pending: both
+// can be durable before the activation callback's final barrier.
+func hashicorpFirstStartActivationPending(directory string) (bool, error) {
+	paths := []string{HashiCorpFirstStartRestorePath(directory), HashiCorpFirstStartActivationHoldPath(directory), HashiCorpFirstStartActivationReleasePath(directory), HashiCorpFirstStartActivationAttemptPath(directory), HashiCorpFirstStartActivationCompletePath(directory)}
+	present := make([]bool, len(paths))
+	for i, path := range paths {
+		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			return false, fmt.Errorf("%w: first-start activation marker %s is not a regular file", ErrMigrationMismatch, filepath.Base(path))
+		}
+		present[i] = true
+	}
+	if !present[0] {
+		for _, marker := range present[1:] {
+			if marker {
+				return false, fmt.Errorf("%w: first-start activation marker exists without restore sidecar", ErrMigrationMismatch)
+			}
+		}
+		return false, nil
+	}
+	if present[3] {
+		if _, err := hashicorpFirstStartActivationAttempted(directory); err != nil {
+			return false, err
+		}
+	}
+	completed, err := HashiCorpFirstStartActivationCompleted(directory)
+	if err != nil {
+		return false, err
+	}
+	return !completed, nil
+}
+
+// validateHashiCorpFirstStartRestoreRuntime binds the per-member sidecar to
+// the evidence that this runtime is about to open.  The bundle preflight
+// already validates the complete seed inventory offline; this startup check
+// repeats the local identity and receipt/seed digest bindings so a copied or
+// edited sidecar cannot turn presence of the marker into activation evidence.
+func (a *Authority) validateHashiCorpFirstStartRestoreRuntime() error {
+	path := HashiCorpFirstStartRestorePath(a.cfg.Directory)
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	sidecar, err := LoadHashiCorpFirstStartRestore(path)
+	if err != nil {
+		return err
+	}
+	authorityManifest, exists, err := readAuthorityMigration(a.cfg.Directory)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("%w: first-start restore sidecar has no Authority migration", ErrMigrationMismatch)
+	}
+	target, err := LoadHashiCorpTargetManifest(HashiCorpTargetManifestPath(a.cfg.Directory))
+	if err != nil {
+		return err
+	}
+	hold, err := LoadHashiCorpFirstStartActivationHold(a.cfg.Directory)
+	if err != nil {
+		return err
+	}
+	if sidecar.AuthorityMigrationID != authorityManifest.MigrationID ||
+		sidecar.TargetMigrationID != target.MigrationID || sidecar.TargetDigest != target.TargetDigest ||
+		sidecar.NodeID != a.cfg.NodeID || sidecar.SeedInventorySHA256 != hold.SeedInventorySHA256 {
+		return fmt.Errorf("%w: first-start restore sidecar identity differs from runtime", ErrMigrationMismatch)
+	}
+	receiptPath := AuthorityConversionReceiptPath(a.cfg.Directory)
+	if _, err := os.Lstat(receiptPath); errors.Is(err, os.ErrNotExist) {
+		// The receipt may remain in the rollout coordinator's offline root while
+		// the member is held.  The rollout preflight already checked this sidecar
+		// against that receipt; when a local copy is present, bind it again below.
+		completed, completeErr := HashiCorpFirstStartActivationCompleted(a.cfg.Directory)
+		if completeErr != nil {
+			return completeErr
+		}
+		if completed {
+			return fmt.Errorf("%w: completed first-start activation has no conversion receipt", ErrMigrationMismatch)
+		}
+		return nil
+	} else if err != nil {
+		return err
+	}
+	receipt, err := LoadAuthorityConversionReceipt(receiptPath)
+	if err != nil {
+		return fmt.Errorf("%w: first-start restore sidecar receipt is unavailable: %v", ErrMigrationMismatch, err)
+	}
+	if err := ValidateAuthorityConversionReceiptForTarget(receipt, authorityManifest, target); err != nil {
+		return fmt.Errorf("%w: first-start restore sidecar receipt is not bound to runtime: %v", ErrMigrationMismatch, err)
+	}
+	receiptDigest, err := AuthorityConversionReceiptSHA256(receipt)
+	if err != nil {
+		return err
+	}
+	if sidecar.ReceiptSHA256 != receiptDigest {
+		return fmt.Errorf("%w: first-start restore sidecar receipt digest differs from runtime", ErrMigrationMismatch)
+	}
+	return nil
+}
+
 func validateHashiCorpFirstStartActivationRuntime(a *Authority, directory string, verifySourceCut bool) error {
 	hold, err := LoadHashiCorpFirstStartActivationHold(directory)
 	if err != nil {
@@ -263,6 +613,44 @@ func validateHashiCorpFirstStartActivationRuntime(a *Authority, directory string
 		return fmt.Errorf("%w: first-start activation release inventory differs", ErrMigrationMismatch)
 	}
 	return nil
+}
+
+// hashicorpFirstStartActivationVerifyCut applies the one-time source-cut
+// rule to a local leader attempt. A member that has not crossed its barrier
+// may be a follower catching up after another member's post-cut write; in
+// that case only the static conversion evidence is checked. A prior attempt
+// always forces a cut readback so a crash cannot silently turn into serving.
+func hashicorpFirstStartActivationVerifyCut(a *Authority, directory string, status Status) (bool, error) {
+	attempted, err := hashicorpFirstStartActivationAttempted(directory)
+	if err != nil {
+		return false, err
+	}
+	if attempted {
+		return true, nil
+	}
+	if _, err := os.Lstat(AuthorityConversionReceiptPath(directory)); errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	receipt, err := LoadAuthorityConversionReceipt(AuthorityConversionReceiptPath(directory))
+	if err != nil {
+		return false, err
+	}
+	if status.Last <= receipt.JournalEntries {
+		return true, nil
+	}
+	// A follower may open after another member has already committed a
+	// post-cut entry. Only a complete, applied prefix proves that the local
+	// member can use static evidence; a pending or partially applied tail must
+	// still take the strict source-cut path.
+	if status.Committed > receipt.JournalEntries && status.Last == status.Committed && status.Applied == status.Committed && !status.Pending {
+		if err := a.validateHashiCorpConversionPrefix(status, receipt); err != nil {
+			return false, err
+		}
+		return false, nil
+	}
+	return true, nil
 }
 
 func validateHashiCorpFirstStartActivationHoldRuntime(directory string) error {
@@ -364,6 +752,30 @@ func loadHashiCorpFirstStartActivationRelease(directory string) (HashiCorpFirstS
 	return release, nil
 }
 
+func LoadHashiCorpFirstStartActivationAttempt(path string) (HashiCorpFirstStartActivationAttempt, error) {
+	var attempt HashiCorpFirstStartActivationAttempt
+	raw, err := readHashiCorpRegularFile(path, maxHashicorpFirstStartActivationBytes)
+	if err != nil {
+		return attempt, fmt.Errorf("%w: read first-start activation attempt: %v", ErrMigrationMismatch, err)
+	}
+	if err := decodeHashicorpFirstStartActivation(raw, &attempt); err != nil {
+		return attempt, err
+	}
+	return attempt, nil
+}
+
+func LoadHashiCorpFirstStartActivationComplete(path string) (HashiCorpFirstStartActivationComplete, error) {
+	var complete HashiCorpFirstStartActivationComplete
+	raw, err := readHashiCorpRegularFile(path, maxHashicorpFirstStartActivationBytes)
+	if err != nil {
+		return complete, fmt.Errorf("%w: read first-start activation completion: %v", ErrMigrationMismatch, err)
+	}
+	if err := decodeHashicorpFirstStartActivation(raw, &complete); err != nil {
+		return complete, err
+	}
+	return complete, nil
+}
+
 func decodeHashicorpFirstStartActivation(raw []byte, value any) error {
 	if err := rejectDuplicateJSONKeys(raw); err != nil {
 		return fmt.Errorf("%w: first-start activation marker: %v", ErrMigrationMismatch, err)
@@ -385,6 +797,10 @@ func decodeHashicorpFirstStartActivation(raw []byte, value any) error {
 		return validateHashiCorpFirstStartActivationHold(*marker)
 	case *HashiCorpFirstStartActivationRelease:
 		return validateHashiCorpFirstStartActivationRelease(*marker)
+	case *HashiCorpFirstStartActivationAttempt:
+		return validateHashiCorpFirstStartActivationAttempt(*marker)
+	case *HashiCorpFirstStartActivationComplete:
+		return validateHashiCorpFirstStartActivationComplete(*marker)
 	default:
 		return fmt.Errorf("%w: unknown first-start activation marker", ErrMigrationMismatch)
 	}
@@ -412,6 +828,32 @@ func validateHashiCorpFirstStartActivationRelease(release HashiCorpFirstStartAct
 	released, err := time.Parse(time.RFC3339, release.ReleasedAt)
 	if err != nil || released.UTC().Format(time.RFC3339) != release.ReleasedAt {
 		return fmt.Errorf("%w: invalid first-start activation release timestamp", ErrMigrationMismatch)
+	}
+	return nil
+}
+
+func validateHashiCorpFirstStartActivationAttempt(attempt HashiCorpFirstStartActivationAttempt) error {
+	if attempt.Format != hashicorpFirstStartActivationAttemptFormat || attempt.FormatVersion != hashicorpFirstStartActivationVersion ||
+		!migrationIDPattern.MatchString(attempt.RolloutMigrationID) || !isLowerHex(attempt.HoldSHA256, sha256.Size*2) ||
+		!isLowerHex(attempt.ReleaseSHA256, sha256.Size*2) || !isLowerHex(attempt.CompletedInventorySHA256, sha256.Size*2) {
+		return fmt.Errorf("%w: invalid first-start activation attempt", ErrMigrationMismatch)
+	}
+	attempted, err := time.Parse(time.RFC3339, attempt.AttemptedAt)
+	if err != nil || attempted.UTC().Format(time.RFC3339) != attempt.AttemptedAt {
+		return fmt.Errorf("%w: invalid first-start activation attempt timestamp", ErrMigrationMismatch)
+	}
+	return nil
+}
+
+func validateHashiCorpFirstStartActivationComplete(complete HashiCorpFirstStartActivationComplete) error {
+	if complete.Format != hashicorpFirstStartActivationCompleteFormat || complete.FormatVersion != hashicorpFirstStartActivationVersion ||
+		!migrationIDPattern.MatchString(complete.RolloutMigrationID) || !isLowerHex(complete.HoldSHA256, sha256.Size*2) ||
+		!isLowerHex(complete.ReleaseSHA256, sha256.Size*2) || !isLowerHex(complete.CompletedInventorySHA256, sha256.Size*2) || complete.ActivatedTerm == 0 {
+		return fmt.Errorf("%w: invalid first-start activation completion", ErrMigrationMismatch)
+	}
+	activated, err := time.Parse(time.RFC3339, complete.ActivatedAt)
+	if err != nil || activated.UTC().Format(time.RFC3339) != complete.ActivatedAt {
+		return fmt.Errorf("%w: invalid first-start activation completion timestamp", ErrMigrationMismatch)
 	}
 	return nil
 }
