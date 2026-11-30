@@ -1312,9 +1312,9 @@ func (r *MigrationRollout) finalizeHashiCorpFirstStart(ctx context.Context, stat
 // callback and final ReadBarrier. The callback is leader-only; followers may
 // remain held without publishing a completion marker. Publishing a release
 // only opens the gate; it is not serving evidence. Every marker that exists is
-// still checked on each pass; drifted evidence fails immediately, while
-// missing evidence keeps the rollout held until the operation context expires
-// and then fails closed.
+// still checked on each pass; drifted evidence fails immediately. If no valid
+// completion exists, missing evidence keeps the rollout held until the operation
+// context expires and then fails closed.
 func (r *MigrationRollout) waitHashiCorpFirstStartActivation(ctx context.Context, destinations map[string]string) error {
 	waitCtx := ctx
 	stop := func() {}

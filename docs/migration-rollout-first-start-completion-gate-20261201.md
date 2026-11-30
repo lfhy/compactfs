@@ -10,8 +10,9 @@ The marker is written by the local activation callback only after the leader's
 final `ReadBarrier` succeeds. The callback is leader-only, so followers that
 are still catching up can remain held without producing a completion marker.
 The coordinator scans every destination on each poll. A missing marker is
-pending until the operation context or configured `OperationTimeout` expires;
-a malformed, orphaned, or hold/release-drifted marker fails closed
+pending while no valid leader marker exists; if all markers remain missing
+until the operation context or configured `OperationTimeout` expires, a
+malformed, orphaned, or hold/release-drifted marker fails closed
 immediately. An empty destination set also fails closed. If the completion
 proof does not arrive, the state remains `target_confirming` and no
 `serving` state is persisted.
