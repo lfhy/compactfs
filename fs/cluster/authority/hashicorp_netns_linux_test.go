@@ -364,6 +364,7 @@ func waitAuthorityHCNetNSSubset(t *testing.T, processes map[string]*authorityHCP
 	for time.Now().Before(deadline) {
 		all := true
 		var head string
+		var domains map[string]uint64
 		for _, process := range processes {
 			response, err := process.call(authorityHCRequest{ID: int(time.Now().UnixNano() & 0x7fffffff), Op: "status"})
 			if err != nil || response.Status.Last != sequence || response.Status.Committed != sequence || response.Status.Applied != sequence {
@@ -372,7 +373,11 @@ func waitAuthorityHCNetNSSubset(t *testing.T, processes map[string]*authorityHCP
 			}
 			if head == "" {
 				head = response.Status.HeadHash
+				domains = maps.Clone(response.Status.DomainApplied)
 			} else if head != response.Status.HeadHash {
+				all = false
+				break
+			} else if !maps.Equal(domains, response.Status.DomainApplied) {
 				all = false
 				break
 			}

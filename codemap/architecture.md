@@ -1,3 +1,5 @@
+2026-12-01 Authority netns recovery evidence requires equal `DomainApplied` maps across every converged subset member in addition to exact aggregate watermarks and head hash. The product protocol is unchanged; the evidence remains same-host only. See [record](../docs/authority-hashicorp-netns-applied-cut-20261201.md).
+
 2026-12-01 FastCDC publication page sizing reuses the exact fixed Lease/Session/Handle envelope length within one `uploadBatchLeaves` window and rechecks identity on every estimate. The complete request marshal remains at flush; no publication, mapping, Lease/Fencing, CAS, RF3 or Sync/quorum boundary changes. See [record](../docs/files-publication-batch-envelope-cache-20261201.md).
 
 2026-12-01 Current Authority HashiCorp transport evidence uses real same-host Linux netns/veth and mTLS ports; majority loss and read admission fail closed before replacement and converge after rejoin. Cross-host and power-loss semantics remain unverified. See [evidence](../docs/authority-hashicorp-netns-current-520495a0.md).

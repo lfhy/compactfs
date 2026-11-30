@@ -1,3 +1,5 @@
+2026-12-01 Same-host Authority HashiCorp netns recovery evidence was tightened: recovered subsets must match exact `Last/Committed/Applied/HeadHash` and `DomainApplied` maps. MajorityIsolation normal/race 1.35/2.42s and ReadAdmissionBeforeLeaseExpiry 13.04/15.40s passed on disk4. This is evidence strengthening only; cross-host, power-loss, operator drain/fence and weighted WAL/native conversion remain unfinished. See [record](authority-hashicorp-netns-applied-cut-20261201.md).
+
 2026-12-01 Current Authority network evidence is bound to source behavior commit `520495a0`: real Linux netns/veth MajorityIsolation normal/race 1.280/2.498s and ReadAdmissionBeforeLeaseExpiry 15.610/14.588s pass from disk4. This strengthens same-host majority/read-admission evidence only; cross-physical-host networking, physical power loss, operator drain/fence and weighted WAL/native conversion remain unfinished.
 
 2026-11-29 补充：weighted Files 精确cleanup/下一Acquire合并已通过固定三对同宿主A/B，c1 +10.7448%、c8 +14.0008%，12k测写与全读零失败；每文件每副本Authority/Raft命令5.08091→4.08236，最终lease全空。原Sync/quorum/RF3/fencing保持，详见[实现与实测](files-release-acquire-screen-20261129.md)。该诊断不关闭正式约20×差距、当前百万复验、迁移/在线重建/跨机/掉电OPEN项。

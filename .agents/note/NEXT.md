@@ -1,3 +1,5 @@
+2026-12-01 Keep Authority network convergence evidence bound to exact aggregate and per-domain applied cuts. The real netns result remains same-host only; next priority is operator drain/fence/rollback rehearsal and weighted WAL/native conversion, not cross-host inference.
+
 2026-12-01 Keep the Files envelope-size cache bound to the current upload-window identity and preserve canonical request-size regression tests. Do not turn this local preflight reduction into a formal throughput or old/current qualification; next performance work still requires a declared, within-budget real workload. Operator drain/fence and cross-host/power-loss Authority evidence remain OPEN.
 
 2026-12-01 Next: use the current first-start completion gate and same-host netns evidence to rehearse operator drain/fence/rollback with leader loss and held followers. Preserve the explicit same-host limits; do not claim cross-host, power-loss or weighted WAL/native conversion.

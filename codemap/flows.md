@@ -1,3 +1,5 @@
+2026-12-01 Authority netns recovery flow declares a subset converged only after exact `Last/Committed/Applied/HeadHash` and equal `DomainApplied` maps are observed for every member. This strengthens same-host test evidence without changing the Raft or native confirmation path. See [record](../docs/authority-hashicorp-netns-applied-cut-20261201.md).
+
 2026-12-01 CDC page assembly reuses the exact fixed request-envelope size while each leaf is admitted, refreshing on Lease/Session/Handle identity changes; flush still performs the complete canonical marshal before `direct.publish_batch`. This only removes local preflight encoding work and does not alter RF3, Lease/Fencing, mapping, Sync/quorum or unknown-outcome handling. See [record](../docs/files-publication-batch-envelope-cache-20261201.md).
 
 2026-12-01 Authority network flow evidence at `520495a0`: form isolated veth partition → observe no-majority rejection and stale-leader fence → restore/re-elect → verify replacement writes and follower convergence. This is a same-host gate, not a physical-host or power-loss result. See [record](../docs/authority-hashicorp-netns-current-520495a0.md).

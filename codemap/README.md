@@ -1,3 +1,5 @@
+2026-12-01 Authority netns recovery convergence now checks exact `DomainApplied` maps alongside `Last/Committed/Applied/HeadHash`; real same-host normal/race majority and read-admission reruns pass. This does not expand cross-host, power-loss, operator-fence or weighted WAL/native evidence. See [applied-cut evidence](../docs/authority-hashicorp-netns-applied-cut-20261201.md).
+
 2026-12-01 Files FastCDC page preflight caches the exact fixed request envelope length for one upload window and refreshes it when Lease/Session/Handle identity changes; final canonical JSON, RF3, Lease/Fencing, CAS, mapping `direct.commit` and Sync/quorum boundaries remain unchanged. See [envelope cache](../docs/files-publication-batch-envelope-cache-20261201.md).
 
 2026-12-01 Authority HashiCorp network flow is verified at source behavior commit `520495a0`: isolate follower → reject no-majority write/read → elect replacement → reject stale leader → catch up. The real netns/veth run is same-host Linux only. See [evidence](../docs/authority-hashicorp-netns-current-520495a0.md).

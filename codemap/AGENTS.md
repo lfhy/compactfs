@@ -1,3 +1,5 @@
+2026-12-01 Map the stricter Authority netns applied-cut assertion: exact aggregate watermarks, head hash and `DomainApplied` maps are required for same-host convergence evidence; do not expand it to cross-host, power-loss, operator-fence or weighted WAL/native qualification. See [record](../docs/authority-hashicorp-netns-applied-cut-20261201.md).
+
 2026-12-01 Map the FastCDC publication envelope-size cache as a local preflight optimization only. It rechecks Lease/Session/Handle identity, preserves final canonical marshal and all RF3/Lease/CAS/Sync boundaries, and carries no formal throughput claim. See [record](../docs/files-publication-batch-envelope-cache-20261201.md).
 
 2026-12-01 Map Authority HashiCorp netns/veth evidence to source behavior commit `520495a0` (majority/read gates normal/race on disk4) and retain the same-host-only boundary; it is not cross-host, power-loss, operator-fence or weighted WAL/native evidence. See [record](../docs/authority-hashicorp-netns-current-520495a0.md).
