@@ -1,4 +1,4 @@
-# Authority HashiCorp netns/veth evidence at `7b7d2a9f`
+# Authority HashiCorp netns/veth evidence at `520495a0`
 
 On 2026-12-01 the Linux Authority netns harness ran from isolated roots below
 `/srv/compactfs-xfs/disk4` with `GOWORK=off`. Normal runs used
@@ -7,8 +7,8 @@ On 2026-12-01 the Linux Authority netns harness ran from isolated roots below
 
 | gate | normal | race |
 | --- | ---: | ---: |
-| `TestAuthorityHashiCorpNetNSMajorityIsolation` | PASS, 1.550s | PASS, 2.630s |
-| `TestAuthorityHashiCorpNetNSReadAdmissionBeforeLeaseExpiry` | PASS, 15.926s | PASS, 15.947s |
+| `TestAuthorityHashiCorpNetNSMajorityIsolation` | PASS, 1.280s | PASS, 2.498s |
+| `TestAuthorityHashiCorpNetNSReadAdmissionBeforeLeaseExpiry` | PASS, 15.610s | PASS, 14.588s |
 
 The real bridge, network namespaces, veth pairs, per-member mTLS Raft ports,
 and independent Authority state directories exercise follower isolation,
