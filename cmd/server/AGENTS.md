@@ -299,3 +299,5 @@ Fence 前后 `direct.lookup` 必须仍返回原已发布完整 ref；原 handle 
 2026-11-30 evidence promote 重试若已有 inventory 会先按其原始时间戳复核全部 member bytes，再复用同一 canonical inventory；仅缺失时生成新 timestamp，避免 no-replace 重试伪失败。
 
 2026-11-30 `server migration-rollout` 新增 `--hashicorp-authority-destination-dirs` / `hashicorp_authority_destination_dirs` canonical JSON map，传递逐成员 Authority runtime 根目录；它只在 receipt 路径生效并拒绝非 HashiCorp destination。见 [`docs/migration-rollout-hashicorp-runtime-map-20261130.md`](../../docs/migration-rollout-hashicorp-runtime-map-20261130.md)。
+
+2026-11-30 `server migration-rollout` 新增 `--hashicorp-authority-quarantine-dirs` / `hashicorp_authority_quarantine_dirs`，为每个 receipt runtime 提供显式回滚 quarantine 根目录，并做 canonical bounded-map 解析。

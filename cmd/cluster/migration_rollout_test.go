@@ -840,8 +840,12 @@ func TestMigrationRolloutPreflightsRuntimeManifestsBeforePromotion(t *testing.T)
 		t.Fatal(err)
 	}
 	destinations := make(map[string]string, len(target.Members))
-	for _, member := range target.Members {
+	quarantines := make(map[string]string, len(target.Members))
+	for index, member := range target.Members {
 		directory := filepath.Join(filepath.Dir(cfg.StatePath), "runtime", member.NodeID)
+		if index == 0 {
+			directory = cfg.AuthorityDestinationDirectory
+		}
 		if err := os.MkdirAll(directory, 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -849,9 +853,14 @@ func TestMigrationRolloutPreflightsRuntimeManifestsBeforePromotion(t *testing.T)
 			t.Fatal(err)
 		}
 		destinations[member.NodeID] = directory
+		quarantines[member.NodeID] = filepath.Join(filepath.Dir(cfg.StatePath), "quarantine", member.NodeID)
+		if index == 0 {
+			quarantines[member.NodeID] = cfg.AuthorityQuarantineDirectory
+		}
 	}
 	r := &MigrationRollout{cfg: cfg}
 	r.cfg.HashiCorpAuthorityDestinationDirectories = destinations
+	r.cfg.HashiCorpAuthorityQuarantineDirectories = quarantines
 	if err := r.validateHashiCorpAuthorityDestinationManifests(authorityManifest, target); err != nil {
 		t.Fatalf("matching runtime manifests rejected: %v", err)
 	}

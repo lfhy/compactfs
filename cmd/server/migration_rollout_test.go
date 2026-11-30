@@ -89,6 +89,23 @@ func TestMigrationRolloutCLIParsesAuthorityDestinationMap(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutCLIParsesAuthorityQuarantineMap(t *testing.T) {
+	root := t.TempDir()
+	mapPath := filepath.Join(root, "authority-quarantines.json")
+	if err := os.WriteFile(mapPath, []byte(`{"target-a":"/srv/quarantine-a","target-b":"/srv/quarantine-b"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	args := migrationRolloutCLIArgs(t, `["/bin/true"]`)
+	args = append(args, "--hashicorp-authority-quarantine-dirs", mapPath)
+	var c Command
+	if err := c.Init(args...); err != nil {
+		t.Fatal(err)
+	}
+	if c.migrationRollout == nil || c.migrationRollout.hashicorpAuthorityQuarantineDirs != mapPath {
+		t.Fatalf("authority quarantine map flag was not parsed: %+v", c.migrationRollout)
+	}
+}
+
 func TestMigrationRolloutCLIRejectsShellCommand(t *testing.T) {
 	var c Command
 	if err := c.Init(migrationRolloutCLIArgs(t, `["sh","-c","true"]`)...); err != nil {

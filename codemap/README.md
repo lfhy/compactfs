@@ -788,3 +788,5 @@ production cutover remain open.
 2026-11-30 `server migration-rollout` 新增 `--hashicorp-authority-destination-dirs`，把 bound receipt evidence 发布到每个明确的 Authority runtime 根；多成员 map 缺失/多余/别名 fail closed，跨目录 rollback 与物理故障仍 OPEN。见 [runtime map](../docs/migration-rollout-hashicorp-runtime-map-20261130.md)。
 
 2026-11-30 rollout runtime map 增加 pre-stop 全成员 manifest 预检，错误配置不会先触发外部 Stop/Fence；跨目录 rollback 仍 OPEN。
+
+2026-11-30 `migration-rollout` 多 runtime receipt 增加 per-member quarantine map 与可重试逐目录 rollback；不把跨目录操作写成原子提交。

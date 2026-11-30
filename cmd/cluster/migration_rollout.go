@@ -103,6 +103,7 @@ type MigrationRolloutConfig struct {
 	// multi-member receipt promotion; deriving roots from state directories
 	// would silently publish evidence to the wrong runtime.
 	HashiCorpAuthorityDestinationDirectories map[string]string
+	HashiCorpAuthorityQuarantineDirectories  map[string]string
 	HashiCorpTargetSourceInventoryPath       string
 	HashiCorpTargetSourceStateDirectories    map[string]string
 	HashiCorpSourceMembershipEvidencePath    string
@@ -209,6 +210,7 @@ type migrationRolloutState struct {
 	HashiCorpConversionReceiptRequired  bool                             `json:"hashicorp_conversion_receipt_required,omitempty"`
 	HashiCorpConversionReceiptSHA256    string                           `json:"hashicorp_conversion_receipt_sha256,omitempty"`
 	HashiCorpAuthorityDestinationSHA256 string                           `json:"hashicorp_authority_destination_sha256,omitempty"`
+	HashiCorpAuthorityQuarantineSHA256  string                           `json:"hashicorp_authority_quarantine_sha256,omitempty"`
 	StartAttempted                      bool                             `json:"start_attempted,omitempty"`
 	RollbackOriginPhase                 string                           `json:"rollback_origin_phase,omitempty"`
 	Destination                         clusterauthority.MigrationEngine `json:"destination"`
@@ -238,6 +240,7 @@ type MigrationRolloutStatus struct {
 	HashiCorpConversionReceiptRequired  bool                             `json:"hashicorp_conversion_receipt_required,omitempty"`
 	HashiCorpConversionReceiptSHA256    string                           `json:"hashicorp_conversion_receipt_sha256,omitempty"`
 	HashiCorpAuthorityDestinationSHA256 string                           `json:"hashicorp_authority_destination_sha256,omitempty"`
+	HashiCorpAuthorityQuarantineSHA256  string                           `json:"hashicorp_authority_quarantine_sha256,omitempty"`
 	StartAttempted                      bool                             `json:"start_attempted,omitempty"`
 	RollbackOriginPhase                 string                           `json:"rollback_origin_phase,omitempty"`
 	Destination                         clusterauthority.MigrationEngine `json:"destination"`
@@ -311,14 +314,23 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 		if len(cfg.HashiCorpAuthorityDestinationDirectories) != 0 && strings.TrimSpace(cfg.HashiCorpConversionReceiptPath) == "" {
 			return nil, fmt.Errorf("%w: HashiCorp Authority destination directories require a conversion receipt", ErrMigrationRollout)
 		}
-	} else if strings.TrimSpace(cfg.HashiCorpConversionReceiptPath) != "" || len(cfg.HashiCorpAuthorityDestinationDirectories) != 0 {
+		if len(cfg.HashiCorpAuthorityQuarantineDirectories) != 0 && len(cfg.HashiCorpAuthorityDestinationDirectories) == 0 {
+			return nil, fmt.Errorf("%w: HashiCorp Authority quarantine directories require destination directories", ErrMigrationRollout)
+		}
+		if len(cfg.HashiCorpAuthorityDestinationDirectories) != len(cfg.HashiCorpAuthorityQuarantineDirectories) {
+			return nil, fmt.Errorf("%w: HashiCorp Authority destination and quarantine directory maps must have equal size", ErrMigrationRollout)
+		}
+	} else if strings.TrimSpace(cfg.HashiCorpConversionReceiptPath) != "" || len(cfg.HashiCorpAuthorityDestinationDirectories) != 0 || len(cfg.HashiCorpAuthorityQuarantineDirectories) != 0 {
 		return nil, fmt.Errorf("%w: HashiCorp conversion evidence requires a HashiCorp destination", ErrMigrationRollout)
 	}
 	if err := validateMigrationRolloutManagedPaths(cfg); err != nil {
 		return nil, err
 	}
-	if len(cfg.HashiCorpAuthorityDestinationDirectories) != 0 || strings.TrimSpace(cfg.HashiCorpConversionReceiptPath) != "" {
+	if len(cfg.HashiCorpAuthorityDestinationDirectories) != 0 || len(cfg.HashiCorpAuthorityQuarantineDirectories) != 0 || strings.TrimSpace(cfg.HashiCorpConversionReceiptPath) != "" {
 		if err := validateHashiCorpAuthorityDestinationPaths(cfg.HashiCorpAuthorityDestinationDirectories); err != nil {
+			return nil, err
+		}
+		if err := validateHashiCorpAuthorityDestinationPaths(cfg.HashiCorpAuthorityQuarantineDirectories); err != nil {
 			return nil, err
 		}
 	}
@@ -355,6 +367,7 @@ func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
 		HashiCorpConversionReceiptRequired:  state.HashiCorpConversionReceiptRequired,
 		HashiCorpConversionReceiptSHA256:    state.HashiCorpConversionReceiptSHA256,
 		HashiCorpAuthorityDestinationSHA256: state.HashiCorpAuthorityDestinationSHA256,
+		HashiCorpAuthorityQuarantineSHA256:  state.HashiCorpAuthorityQuarantineSHA256,
 		StartAttempted:                      state.StartAttempted,
 		RollbackOriginPhase:                 state.RollbackOriginPhase,
 		Destination:                         state.Destination, ProofSHA256: state.ProofSHA256, UpdatedAt: state.UpdatedAt,
@@ -436,6 +449,11 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 				return false, destinationErr
 			}
 			state.HashiCorpAuthorityDestinationSHA256 = destinationDigest
+			quarantineDigest, quarantineErr := hashicorpAuthorityDestinationDirectoriesDigest(r.cfg.HashiCorpAuthorityQuarantineDirectories)
+			if quarantineErr != nil {
+				return false, quarantineErr
+			}
+			state.HashiCorpAuthorityQuarantineSHA256 = quarantineDigest
 		}
 		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
 			return false, err
@@ -739,7 +757,7 @@ func (r *MigrationRollout) rollbackAuthorityManifest(state migrationRolloutState
 func (r *MigrationRollout) validateQuarantinedAuthority(state migrationRolloutState) (clusterauthority.AuthorityMigrationManifest, error) {
 	var empty clusterauthority.AuthorityMigrationManifest
 	quarantine, err := os.Lstat(r.cfg.AuthorityQuarantineDirectory)
-	if errors.Is(err, os.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, clusterauthority.ErrMigrationRequired) {
 		return empty, fmt.Errorf("%w: Authority destination and quarantine are both absent", ErrMigrationRolloutState)
 	}
 	if err != nil {
@@ -1097,6 +1115,9 @@ func (r *MigrationRollout) validateHashiCorpAuthorityDestinationManifests(author
 	if err != nil {
 		return err
 	}
+	if _, err := r.hashiCorpAuthorityQuarantineDirectories(target, destinations); err != nil {
+		return err
+	}
 	nodes := make([]string, 0, len(destinations))
 	for nodeID := range destinations {
 		nodes = append(nodes, nodeID)
@@ -1153,6 +1174,65 @@ func (r *MigrationRollout) hashiCorpAuthorityDestinationDirectories(target clust
 	for nodeID := range configured {
 		if _, ok := want[nodeID]; !ok {
 			return nil, fmt.Errorf("%w: Authority destination directory has unknown member %q", ErrMigrationRollout, nodeID)
+		}
+	}
+	return resolved, nil
+}
+
+func (r *MigrationRollout) hashiCorpAuthorityQuarantineDirectories(target clusterauthority.HashiCorpTargetManifest, destinations map[string]string) (map[string]string, error) {
+	configured := r.cfg.HashiCorpAuthorityQuarantineDirectories
+	if len(r.cfg.HashiCorpAuthorityDestinationDirectories) == 0 {
+		return nil, nil
+	}
+	if len(configured) != len(destinations) {
+		return nil, fmt.Errorf("%w: Authority quarantine map has %d entries, destination map has %d", ErrMigrationRollout, len(configured), len(destinations))
+	}
+	want := make(map[string]struct{}, len(target.Members))
+	for _, member := range target.Members {
+		want[member.NodeID] = struct{}{}
+	}
+	seen := make(map[string]string, len(configured))
+	resolved := make(map[string]string, len(configured))
+	for nodeID := range want {
+		if _, ok := destinations[nodeID]; !ok {
+			continue
+		}
+		path, ok := configured[nodeID]
+		if !ok || strings.TrimSpace(path) == "" {
+			return nil, fmt.Errorf("%w: Authority quarantine directory missing member %q", ErrMigrationRollout, nodeID)
+		}
+		absolute, err := filepath.Abs(filepath.Clean(path))
+		if err != nil || absolute == "." || absolute == string(filepath.Separator) {
+			return nil, fmt.Errorf("%w: invalid Authority quarantine directory for member %q", ErrMigrationRollout, nodeID)
+		}
+		if previous, exists := seen[absolute]; exists {
+			return nil, fmt.Errorf("%w: Authority quarantine directories for %q and %q alias %s", ErrMigrationRollout, previous, nodeID, absolute)
+		}
+		seen[absolute] = nodeID
+		resolved[nodeID] = absolute
+		if destination, ok := destinations[nodeID]; ok && filepath.Clean(destination) == absolute {
+			return nil, fmt.Errorf("%w: Authority destination and quarantine for %q alias %s", ErrMigrationRollout, nodeID, absolute)
+		}
+	}
+	for nodeID := range configured {
+		if _, ok := want[nodeID]; !ok {
+			return nil, fmt.Errorf("%w: Authority quarantine directory has unknown member %q", ErrMigrationRollout, nodeID)
+		}
+	}
+	if _, ok := destinations[target.Members[0].NodeID]; ok {
+		primary := filepath.Clean(r.cfg.AuthorityDestinationDirectory)
+		primaryNode := ""
+		for nodeID, destination := range destinations {
+			if filepath.Clean(destination) == primary {
+				primaryNode = nodeID
+				break
+			}
+		}
+		if primaryNode == "" {
+			return nil, fmt.Errorf("%w: Authority destination map must include authority destination root", ErrMigrationRollout)
+		}
+		if filepath.Clean(resolved[primaryNode]) != filepath.Clean(r.cfg.AuthorityQuarantineDirectory) {
+			return nil, fmt.Errorf("%w: primary Authority quarantine must equal authority quarantine directory", ErrMigrationRollout)
 		}
 	}
 	return resolved, nil
@@ -1306,12 +1386,23 @@ func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) erro
 	if !state.HashiCorpConversionReceiptRequired && state.HashiCorpAuthorityDestinationSHA256 != "" {
 		return fmt.Errorf("%w: HashiCorp Authority destination digest exists without conversion receipt", ErrMigrationRolloutState)
 	}
+	if !state.HashiCorpConversionReceiptRequired && state.HashiCorpAuthorityQuarantineSHA256 != "" {
+		return fmt.Errorf("%w: HashiCorp Authority quarantine digest exists without conversion receipt", ErrMigrationRolloutState)
+	}
 	if state.HashiCorpAuthorityDestinationSHA256 != "" {
 		if len(state.HashiCorpAuthorityDestinationSHA256) != sha256.Size*2 || strings.ToLower(state.HashiCorpAuthorityDestinationSHA256) != state.HashiCorpAuthorityDestinationSHA256 {
 			return fmt.Errorf("%w: invalid HashiCorp Authority destination digest", ErrMigrationRolloutState)
 		}
 		if _, err := hex.DecodeString(state.HashiCorpAuthorityDestinationSHA256); err != nil {
 			return fmt.Errorf("%w: invalid HashiCorp Authority destination digest", ErrMigrationRolloutState)
+		}
+	}
+	if state.HashiCorpAuthorityQuarantineSHA256 != "" {
+		if len(state.HashiCorpAuthorityQuarantineSHA256) != sha256.Size*2 || strings.ToLower(state.HashiCorpAuthorityQuarantineSHA256) != state.HashiCorpAuthorityQuarantineSHA256 {
+			return fmt.Errorf("%w: invalid HashiCorp Authority quarantine digest", ErrMigrationRolloutState)
+		}
+		if _, err := hex.DecodeString(state.HashiCorpAuthorityQuarantineSHA256); err != nil {
+			return fmt.Errorf("%w: invalid HashiCorp Authority quarantine digest", ErrMigrationRolloutState)
 		}
 	}
 	if !state.HashiCorpConversionReceiptRequired && state.HashiCorpAuthorityDestinationSHA256 != "" {
@@ -1336,6 +1427,19 @@ func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) erro
 		}
 		if currentDestinationDigest != state.HashiCorpAuthorityDestinationSHA256 {
 			return fmt.Errorf("%w: HashiCorp Authority destination map changed after rollout state", ErrMigrationRolloutState)
+		}
+		if len(state.HashiCorpAuthorityQuarantineSHA256) != sha256.Size*2 || strings.ToLower(state.HashiCorpAuthorityQuarantineSHA256) != state.HashiCorpAuthorityQuarantineSHA256 {
+			return fmt.Errorf("%w: invalid HashiCorp Authority quarantine map digest", ErrMigrationRolloutState)
+		}
+		if _, err := hex.DecodeString(state.HashiCorpAuthorityQuarantineSHA256); err != nil {
+			return fmt.Errorf("%w: invalid HashiCorp Authority quarantine map digest", ErrMigrationRolloutState)
+		}
+		currentQuarantineDigest, err := hashicorpAuthorityDestinationDirectoriesDigest(r.cfg.HashiCorpAuthorityQuarantineDirectories)
+		if err != nil {
+			return fmt.Errorf("%w: hash HashiCorp Authority quarantine map: %v", ErrMigrationRolloutState, err)
+		}
+		if currentQuarantineDigest != state.HashiCorpAuthorityQuarantineSHA256 {
+			return fmt.Errorf("%w: HashiCorp Authority quarantine map changed after rollout state", ErrMigrationRolloutState)
 		}
 		if len(state.HashiCorpConversionReceiptSHA256) != sha256.Size*2 || strings.ToLower(state.HashiCorpConversionReceiptSHA256) != state.HashiCorpConversionReceiptSHA256 {
 			return fmt.Errorf("%w: invalid HashiCorp conversion receipt digest", ErrMigrationRolloutState)
@@ -1420,6 +1524,12 @@ func validateMigrationRolloutManagedPaths(cfg MigrationRolloutConfig) error {
 				name string
 				path string
 			}{name: "HashiCorp Authority destination " + nodeID, path: directory})
+		}
+		for nodeID, directory := range cfg.HashiCorpAuthorityQuarantineDirectories {
+			paths = append(paths, struct {
+				name string
+				path string
+			}{name: "HashiCorp Authority quarantine " + nodeID, path: directory})
 		}
 	}
 	for _, item := range paths {
@@ -1516,6 +1626,9 @@ func boundedCommandOutput(stdout, stderr *migrationBoundedOutput) string {
 }
 
 func (r *MigrationRollout) quarantineAuthorityDestination(state migrationRolloutState) error {
+	if r.hashiCorpConversionReceiptConfigured() && len(r.cfg.HashiCorpAuthorityDestinationDirectories) != 0 {
+		return r.quarantineHashiCorpAuthorityDestinations(state)
+	}
 	if _, err := os.Lstat(r.cfg.AuthorityDestinationDirectory); errors.Is(err, os.ErrNotExist) {
 		// The destination is already gone. Only a completed quarantine of the
 		// same migration may account for its absence; otherwise a deleted or
@@ -1548,6 +1661,71 @@ func (r *MigrationRollout) quarantineAuthorityDestination(state migrationRollout
 	}
 	if manifest.MigrationID != state.AuthorityMigrationID {
 		return fmt.Errorf("%w: Authority rollback migration id differs", ErrMigrationRollout)
+	}
+	return nil
+}
+
+func (r *MigrationRollout) quarantineHashiCorpAuthorityDestinations(state migrationRolloutState) error {
+	authority, err := clusterauthority.LoadAuthorityMigrationManifest(r.cfg.AuthorityDestinationDirectory)
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, clusterauthority.ErrMigrationRequired) {
+		authority, err = r.validateQuarantinedAuthority(state)
+	}
+	if err != nil {
+		return err
+	}
+	target, err := r.loadHashiCorpTargetManifest(authority)
+	if err != nil {
+		return err
+	}
+	destinations, err := r.hashiCorpAuthorityDestinationDirectories(target)
+	if err != nil {
+		return err
+	}
+	quarantines, err := r.hashiCorpAuthorityQuarantineDirectories(target, destinations)
+	if err != nil {
+		return err
+	}
+	nodes := make([]string, 0, len(destinations))
+	for nodeID := range destinations {
+		nodes = append(nodes, nodeID)
+	}
+	sort.Strings(nodes)
+	for _, nodeID := range nodes {
+		destination, quarantine := destinations[nodeID], quarantines[nodeID]
+		if _, statErr := os.Lstat(destination); errors.Is(statErr, os.ErrNotExist) {
+			manifest, validateErr := clusterauthority.ValidateQuarantinedAuthorityMigration(quarantine)
+			if validateErr != nil {
+				return fmt.Errorf("%w: runtime %q absent without valid quarantine: %v", ErrMigrationRolloutState, nodeID, validateErr)
+			}
+			if manifest.MigrationID != state.AuthorityMigrationID || manifest.Destination != state.Destination {
+				return fmt.Errorf("%w: runtime %q quarantine identity differs", ErrMigrationRolloutState, nodeID)
+			}
+			continue
+		} else if statErr != nil {
+			return statErr
+		}
+		if _, statErr := os.Lstat(quarantine); statErr == nil {
+			return fmt.Errorf("%w: Authority quarantine for runtime %q already exists", ErrMigrationRollout, nodeID)
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			return statErr
+		}
+		manifest, loadErr := clusterauthority.LoadAuthorityMigrationManifest(destination)
+		if loadErr != nil {
+			return loadErr
+		}
+		if manifest.MigrationID != state.AuthorityMigrationID || manifest.Destination != state.Destination {
+			return fmt.Errorf("%w: runtime %q migration identity differs", ErrMigrationRollout, nodeID)
+		}
+		if err := r.validateHashiCorpTargetManifestAt(destination, manifest, state); err != nil {
+			return err
+		}
+		moved, moveErr := clusterauthority.RollbackAuthorityMigration(destination, quarantine)
+		if moveErr != nil {
+			return moveErr
+		}
+		if moved.MigrationID != state.AuthorityMigrationID {
+			return fmt.Errorf("%w: runtime %q rollback migration id differs", ErrMigrationRollout, nodeID)
+		}
 	}
 	return nil
 }
@@ -1632,6 +1810,9 @@ func (r *MigrationRollout) migrationRolloutEnvironment(state migrationRolloutSta
 		}
 		if destinations, marshalErr := json.Marshal(r.cfg.HashiCorpAuthorityDestinationDirectories); marshalErr == nil {
 			override = append(override, "CPFS_MIGRATION_HASHICORP_AUTHORITY_DESTINATION_DIRECTORIES_JSON="+string(destinations))
+		}
+		if quarantines, marshalErr := json.Marshal(r.cfg.HashiCorpAuthorityQuarantineDirectories); marshalErr == nil {
+			override = append(override, "CPFS_MIGRATION_HASHICORP_AUTHORITY_QUARANTINE_DIRECTORIES_JSON="+string(quarantines))
 		}
 	}
 	return override
@@ -2088,6 +2269,23 @@ func validateMigrationRolloutState(state migrationRolloutState) error {
 	}
 	if state.HashiCorpConversionReceiptRequired != (state.HashiCorpConversionReceiptSHA256 != "") {
 		return fmt.Errorf("%w: HashiCorp conversion receipt state is incomplete", ErrMigrationRolloutState)
+	}
+	if !state.HashiCorpConversionReceiptRequired && (state.HashiCorpAuthorityDestinationSHA256 != "" || state.HashiCorpAuthorityQuarantineSHA256 != "") {
+		return fmt.Errorf("%w: HashiCorp runtime map digests exist without conversion receipt", ErrMigrationRolloutState)
+	}
+	for name, digest := range map[string]string{
+		"Authority destination": state.HashiCorpAuthorityDestinationSHA256,
+		"Authority quarantine":  state.HashiCorpAuthorityQuarantineSHA256,
+	} {
+		if digest == "" {
+			continue
+		}
+		if len(digest) != sha256.Size*2 || strings.ToLower(digest) != digest {
+			return fmt.Errorf("%w: invalid HashiCorp %s map digest", ErrMigrationRolloutState, name)
+		}
+		if _, err := hex.DecodeString(digest); err != nil {
+			return fmt.Errorf("%w: invalid HashiCorp %s map digest", ErrMigrationRolloutState, name)
+		}
 	}
 	if state.HashiCorpConversionReceiptSHA256 != "" {
 		if len(state.HashiCorpConversionReceiptSHA256) != sha256.Size*2 || strings.ToLower(state.HashiCorpConversionReceiptSHA256) != state.HashiCorpConversionReceiptSHA256 {

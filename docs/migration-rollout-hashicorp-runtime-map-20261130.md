@@ -28,3 +28,14 @@ Stop/Fence/Start 命令前 fail closed。
 
 在 `prepared` 阶段就会读取并精确比较所有 runtime 的
 `authority-migration.json`；缺失或漂移会在 rollout state 写入以及外部 Stop/Fence 前失败，避免无效映射先造成服务停顿。
+
+多成员 receipt rollout 还接受 `--hashicorp-authority-quarantine-dirs`
+（TOML: `hashicorp_authority_quarantine_dirs`），同样是完整 NodeID map。它与
+runtime map 的 canonical digest 一起写入 durable state；rollback 按稳定成员顺序验证
+每个 destination/quarantine，再逐目录调用 `RollbackAuthorityMigration`，重试时允许已
+完成 rename 的目录通过同一 manifest 校验。任一目录失败都会保持
+`rollback_in_progress`，不伪造跨目录原子成功。
+
+为保持既有 `rollbackAuthorityManifest` 恢复语义，显式 quarantine map 中对应
+`authority_destination` 的条目必须等于既有 `authority_quarantine`；其余成员使用独立
+quarantine 根。这样重试时主目录与 legacy rollback 校验仍绑定同一目录。

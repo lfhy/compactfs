@@ -512,3 +512,5 @@ transfer, power-loss recovery, or production engine switch.
 2026-11-30 MigrationRollout receipt promotion now requires an explicit NodeID→Authority runtime-root map for multi-member targets and publishes in stable order; map validation/CLI parsing pass normal tests. This is offline same-host metadata wiring only; cross-directory rollback, operator drain/fence, cross-host and power-loss remain OPEN.
 
 2026-11-30 Runtime-map regression adds a pre-stop/pre-fence manifest gate; missing or drifted member roots fail before durable rollout state and external lifecycle commands. This remains same-host operator-input evidence.
+
+2026-11-30 Multi-runtime receipt rollback now has an explicit per-member quarantine map and durable map binding; each rename/readback is retryable, while cross-directory atomicity, operator drain/fence, cross-host and power-loss remain OPEN.

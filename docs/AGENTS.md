@@ -1330,3 +1330,5 @@ engine switching.
 2026-11-30 新增 [`MigrationRollout per-runtime evidence map`](migration-rollout-hashicorp-runtime-map-20261130.md)：receipt promotion 逐 Authority runtime 发布，成员映射显式且 fail-closed；跨目录 rollback、跨机与掉电仍 OPEN。
 
 2026-11-30 runtime map 记录补充了 prepared 阶段全成员 Authority manifest 预检：缺失/漂移在 Stop/Fence 前 fail closed，范围仍限本机离线编排。
+
+2026-11-30 runtime map 文档补充 per-member quarantine：多 runtime rollback 逐目录校验/rename，部分失败保留 durable rollback intent，未形成跨目录原子事务。

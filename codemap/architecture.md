@@ -815,3 +815,5 @@ qualification.
 2026-11-30 MigrationRollout 的 HashiCorp receipt promotion 使用显式 NodeID→Authority runtime root map，完整成员集合按排序逐目录 no-replace 发布；`HashiCorpTargetStateDirectories` 不再承担 runtime 根目录语义，跨目录 rollback/原子性仍未闭合。见 [runtime map](../docs/migration-rollout-hashicorp-runtime-map-20261130.md)。
 
 2026-11-30 多 runtime receipt promotion 在写 rollout state 及 prepared→stopping 前先比较全部 Authority manifest，避免到 starting 才发现目录失配；发布仍逐目录非事务。
+
+2026-11-30 receipt runtime map 的 rollback 现在消费显式 NodeID→quarantine map，并把 destination/quarantine 两张 map digest 绑定 durable rollout state；逐目录失败保持 rollback intent。
