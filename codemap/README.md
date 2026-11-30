@@ -1,3 +1,5 @@
+2026-11-30 HashiCorp first-start conversion activation now performs one live source-cut readback against receipt journal/head/native watermarks, then latches after the first successful activation; static evidence remains checked on later terms. See [cut readback](../docs/hashicorp-conversion-cut-readback-20261130.md).
+
 2026-11-30 MigrationRollout v4 first-start preflight is indexed in [architecture](architecture.md) and [rollout record](../docs/migration-rollout-first-start-preflight-20261130.md). It binds sidecar/seed evidence before lifecycle commands and releases per-runtime activation only after all members are complete; weighted/native conversion and physical qualification remain open.
 
 2026-11-30 HashiCorp first-start sidecar is canonical offline evidence binding one initializing target member to migration/target/conversion-receipt/seed digests. No Raft open, state restore, completed marker, serving authorization, or WAL conversion is performed; the explicit executor/finalize/activation hold remains a next step. See [record](../docs/authority-hashicorp-first-start-sidecar-20261130.md).

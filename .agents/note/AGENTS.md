@@ -1,4 +1,6 @@
 
+2026-11-30 Handoff: conversion receipt startup now performs one live Authority cut readback before first activation and latches it after success; do not compare later terms to the historical receipt. Preserve explicit limits: no weighted WAL conversion, operator fence, cross-host or power-loss qualification. See `docs/hashicorp-conversion-cut-readback-20261130.md`.
+
 2026-11-30 Handoff: MigrationRollout v4 first-start sidecar/seed binding and the Authority durable hold/release gate are implemented and tested. Keep weighted WAL/native conversion, operator fence, cross-host and power-loss claims separate.
 
 2026-11-30 Notes for the Files CDC batch step must retain failed and corrected QA records, exact CGO/race arguments, source hashes, and the budget rejection. Never replace an invalid race invocation with a PASS.

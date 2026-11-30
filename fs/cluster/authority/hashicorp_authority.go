@@ -31,10 +31,15 @@ type authorityHashiCorpRaft struct {
 	replaying      atomic.Bool
 	suspended      atomic.Bool
 	firstStartHeld bool
-	poisonMu       sync.RWMutex
-	poisonErr      error
-	activateMu     sync.RWMutex
-	activateErr    string
+	// firstStartConversionVerified latches the source-cut readback after the
+	// first activation succeeds. Later leader terms may legitimately advance
+	// the Authority journal, so they must continue checking static conversion
+	// evidence without comparing the live cut to the historical receipt.
+	firstStartConversionVerified atomic.Bool
+	poisonMu                     sync.RWMutex
+	poisonErr                    error
+	activateMu                   sync.RWMutex
+	activateErr                  string
 }
 
 func (r *authorityHashiCorpRaft) setActivationError(err error) {
@@ -379,6 +384,10 @@ func (a *Authority) hashicorpSnapshotPeersIfPresent() (map[string]string, error)
 // The inventory is evidence only: it does not import WAL or replace the
 // HashiCorp startup validator.
 func (a *Authority) validateHashiCorpConversionEvidence(authority AuthorityMigrationManifest, target HashiCorpTargetManifest) error {
+	return a.validateHashiCorpConversionEvidenceWithCut(authority, target, true)
+}
+
+func (a *Authority) validateHashiCorpConversionEvidenceWithCut(authority AuthorityMigrationManifest, target HashiCorpTargetManifest, verifyCut bool) error {
 	receiptPath := AuthorityConversionReceiptPath(a.cfg.Directory)
 	if _, err := os.Lstat(receiptPath); errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -395,12 +404,37 @@ func (a *Authority) validateHashiCorpConversionEvidence(authority AuthorityMigra
 	if err := ValidateAuthorityConversionReceiptForTarget(receipt, authority, target); err != nil {
 		return fmt.Errorf("HashiCorp conversion receipt rejected: %w", err)
 	}
+	if verifyCut {
+		if err := validateHashiCorpConversionStatus(a.Status(), receipt); err != nil {
+			return fmt.Errorf("HashiCorp conversion cut readback rejected: %w", err)
+		}
+	}
 	inventoryPath := AuthorityConversionInventoryPath(a.cfg.Directory)
 	if _, err := os.Lstat(inventoryPath); err != nil {
 		return fmt.Errorf("%w: HashiCorp conversion inventory is required: %v", ErrMigrationMismatch, err)
 	}
 	if _, err := LoadHashiCorpTargetStateInventory(inventoryPath, target); err != nil {
 		return fmt.Errorf("HashiCorp conversion inventory rejected: %w", err)
+	}
+	return nil
+}
+
+// validateHashiCorpConversionStatus binds the Authority database cut opened by
+// the target runtime to the exact source cut captured in the conversion
+// receipt. The receipt and inventory are portable evidence files; neither is
+// sufficient if the copied Authority journal or its native watermarks drifted
+// before Node.Start or after snapshot restore.
+func validateHashiCorpConversionStatus(status Status, receipt AuthorityConversionReceipt) error {
+	if status.Last != receipt.JournalEntries || status.Committed != receipt.JournalEntries || status.Applied != receipt.JournalEntries || status.Pending || status.HeadHash != receipt.JournalHeadHash {
+		return fmt.Errorf("%w: Authority journal cut differs from conversion receipt", ErrMigrationMismatch)
+	}
+	if len(status.DomainApplied) != len(receipt.NativeDomains) {
+		return fmt.Errorf("%w: Authority native watermark set differs from conversion receipt", ErrMigrationMismatch)
+	}
+	for _, domain := range receipt.NativeDomains {
+		if status.DomainApplied[domain.Domain] != domain.Applied {
+			return fmt.Errorf("%w: Authority native watermark for %q differs from conversion receipt", ErrMigrationMismatch, domain.Domain)
+		}
 	}
 	return nil
 }
@@ -637,7 +671,7 @@ func (r *authorityHashiCorpRaft) attemptActivation(life context.Context, a *Auth
 		if !released {
 			return
 		}
-		if err := validateHashiCorpFirstStartActivationRuntime(a, a.cfg.Directory); err != nil {
+		if err := validateHashiCorpFirstStartActivationRuntime(a, a.cfg.Directory, !r.firstStartConversionVerified.Load()); err != nil {
 			r.setActivationError(fmt.Errorf("validate first-start activation evidence: %w", err))
 			return
 		}
@@ -693,6 +727,9 @@ func (r *authorityHashiCorpRaft) attemptActivation(life context.Context, a *Auth
 	}
 	r.activation.Add(1)
 	r.activeTerm.Store(term)
+	if r.firstStartHeld {
+		r.firstStartConversionVerified.Store(true)
+	}
 	r.setActivationError(nil)
 }
 

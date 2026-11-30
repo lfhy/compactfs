@@ -1,5 +1,7 @@
 2026-11-30 CLOSED local first-start activation hold: sidecar-marked initializing state requires a canonical hold before `Node.Start`, and the activation loop requires a matching no-replace release plus promoted receipt/inventory evidence. This is local durable gating only; operator drain/fence, weighted WAL/native conversion, cross-host and power-loss qualification remain OPEN.
 
+2026-11-30 CLOSED: conversion startup now fails closed if the opened Authority cut or native watermarks differ from the receipt before first activation; the check is latched after successful activation so normal post-cut writes do not make re-election fail forever.
+
 2026-11-30 OPEN production conversion restore: target/inventory preflight now fails closed on explicit receipt, but no receipt-aware Node.Start restore, native participant transaction, operator drain/fence or rollback rehearsal exists. Cross-host and power-loss remain unqualified.
 2026-11-30 OPEN production conversion: receipt validation now exists, but there is no receipt-aware Node.Start restore, per-member native/Authority materialization, operator drain/fence, rollback rehearsal, cross-host networking or power-loss evidence.
 2026-11-30 OPEN same-host-only boundary: the new HashiCorp iptables gate proves namespace-level port isolation and fail-closed recovery, but cannot qualify cross-physical-host partitions or power loss. Weighted and HTTP share `--listen`, so no weighted Raft-only port test was claimed.

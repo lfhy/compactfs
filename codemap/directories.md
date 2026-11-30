@@ -5,6 +5,8 @@
 
 2026-11-30 `fs/cluster/authority/hashicorp_first_start_activation.go` owns the versioned per-runtime first-start activation hold/release markers consumed by `StartHashiCorpRaft`; it is metadata gating, not a WAL or volume-format layer. Rollout wiring is in `cmd/cluster/migration_rollout.go`.
 
+2026-11-30 `fs/cluster/authority/hashicorp_authority.go` owns the first-activation conversion cut readback and its post-success latch; `hashicorp_conversion_evidence.go`/receipt validation remains the static evidence layer. See [cut readback](../docs/hashicorp-conversion-cut-readback-20261130.md).
+
 # 具体目录与代码入口
 
 [base-padded FUSE/XFS 布局筛选](../docs/metadata-fuse-layout-screen-20261116.md)及[JSON](../docs/metadata-fuse-layout-screen-20261116.json)是外部冻结 ELF 的 mutation screen 证据：CREATE 局部约 +4.4%–+5.2%，UNLINK/RENAME 混合，XFS 差距仍在；padding 和统一 inode component 均未进入生产 FUSE。它不新增 `fs/meta` API、格式或导出依赖，原始 report/audit/build provenance 留在 `/data1`。

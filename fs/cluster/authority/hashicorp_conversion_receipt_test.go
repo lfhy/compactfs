@@ -195,7 +195,7 @@ func TestHashiCorpConversionEvidenceGateRequiresCompleteInventory(t *testing.T) 
 	if err := PublishAuthorityConversionReceipt(AuthorityConversionReceiptPath(directory), f.receipt); err != nil {
 		t.Fatal(err)
 	}
-	a := &Authority{cfg: Config{Directory: directory}, state: Status{Last: f.image.Last}}
+	a := &Authority{cfg: Config{Directory: directory}, state: Status{Last: f.image.Last, Committed: f.image.Committed, Applied: f.image.Applied, HeadHash: f.image.HeadHash, DomainApplied: cloneDomainApplied(f.image.DomainApplied)}}
 	if err := a.validateHashiCorpConversionEvidence(f.authority, f.target); !errors.Is(err, ErrMigrationMismatch) {
 		t.Fatalf("missing conversion inventory was accepted: %v", err)
 	}
@@ -211,6 +211,23 @@ func TestHashiCorpConversionEvidenceGateRequiresCompleteInventory(t *testing.T) 
 	}
 	if err := a.validateHashiCorpConversionEvidence(f.authority, f.target); err != nil {
 		t.Fatalf("complete conversion inventory rejected: %v", err)
+	}
+	advanced := &Authority{cfg: Config{Directory: directory}, state: Status{Last: f.image.Last + 1, Committed: f.image.Committed + 1, Applied: f.image.Applied + 1, HeadHash: strings.Repeat("f", len(f.image.HeadHash)), DomainApplied: cloneDomainApplied(f.image.DomainApplied)}}
+	if err := advanced.validateHashiCorpConversionEvidenceWithCut(f.authority, f.target, false); err != nil {
+		t.Fatalf("static conversion evidence rejected after a later term advanced the cut: %v", err)
+	}
+	for name, mutate := range map[string]func(*Authority){
+		"journal head":      func(v *Authority) { v.state.HeadHash = strings.Repeat("0", len(f.image.HeadHash)) },
+		"applied watermark": func(v *Authority) { v.state.Applied++ },
+		"native watermark":  func(v *Authority) { v.state.DomainApplied[f.domains[0].Domain]++ },
+	} {
+		t.Run(name, func(t *testing.T) {
+			candidate := &Authority{cfg: Config{Directory: directory}, state: Status{Last: f.image.Last, Committed: f.image.Committed, Applied: f.image.Applied, HeadHash: f.image.HeadHash, DomainApplied: cloneDomainApplied(f.image.DomainApplied)}}
+			mutate(candidate)
+			if err := candidate.validateHashiCorpConversionEvidence(f.authority, f.target); !errors.Is(err, ErrMigrationMismatch) {
+				t.Fatalf("conversion cut drift accepted: %v", err)
+			}
+		})
 	}
 	if err := os.WriteFile(AuthorityConversionInventoryPath(directory), []byte(`{"format":"tampered"}`), 0600); err != nil {
 		t.Fatal(err)

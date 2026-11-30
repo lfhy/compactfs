@@ -1,4 +1,6 @@
 
+2026-11-30 Conversion activation flow: receipt/target/inventory gate → Node.Start snapshot restore → one live Authority journal/head/native-watermark readback → activation callback → latch → later terms recheck static evidence while allowing new committed entries.
+
 2026-11-30 Fresh HashiCorp rollout flow: validate canonical sidecar bundle against every initializing member → persist v4 evidence digests → stop/fence → publish target manifests + durable holds → Start → require all members' completed markers → publish completed inventory/receipt → publish matching activation releases. A missing/tampered member remains inactive; weighted WAL/native conversion and physical qualification stay open. See [rollout preflight](../docs/migration-rollout-first-start-preflight-20261130.md).
 
 2026-11-30 CDC flow: assemble FastCDC window → lookup → RF3 PUT all leaves → renew if needed → bounded publish_batch pages → validate ordered canonical refs → build manifest → existing final renew/direct.commit. Unknown publish outcomes stop the window and never replay through scalar publish.

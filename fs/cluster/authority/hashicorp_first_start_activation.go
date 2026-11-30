@@ -221,7 +221,7 @@ func HashiCorpFirstStartActivationReleased(directory string) (bool, error) {
 	return true, nil
 }
 
-func validateHashiCorpFirstStartActivationRuntime(a *Authority, directory string) error {
+func validateHashiCorpFirstStartActivationRuntime(a *Authority, directory string, verifySourceCut bool) error {
 	hold, err := LoadHashiCorpFirstStartActivationHold(directory)
 	if err != nil {
 		return err
@@ -248,7 +248,7 @@ func validateHashiCorpFirstStartActivationRuntime(a *Authority, directory string
 	if !exists || authorityManifest.MigrationID != hold.AuthorityMigrationID || target.MigrationID != hold.TargetMigrationID || target.TargetDigest != hold.TargetDigest {
 		return fmt.Errorf("%w: first-start activation identity differs from runtime manifests", ErrMigrationMismatch)
 	}
-	if err := a.validateHashiCorpConversionEvidence(authorityManifest, target); err != nil {
+	if err := a.validateHashiCorpConversionEvidenceWithCut(authorityManifest, target, verifySourceCut); err != nil {
 		return err
 	}
 	inventory, err := LoadHashiCorpTargetStateInventory(AuthorityConversionInventoryPath(directory), target)

@@ -1,3 +1,5 @@
+2026-11-30 Map the HashiCorp conversion cut readback as a one-time live source-cut proof latched after first activation; later terms validate static receipt/inventory while allowing new entries. Keep it separate from weighted WAL conversion and cross-host/power-loss claims. See [record](../docs/hashicorp-conversion-cut-readback-20261130.md).
+
 2026-11-30 `codemap/architecture.md`, `flows.md` and `README.md` record MigrationRollout v4 fresh HashiCorp first-start sidecar/seed preflight, post-Start completed evidence promotion, and per-runtime activation release. Keep WAL/native/cross-host/power-loss limits explicit.
 
 2026-11-30 Map `HashiCorpFirstStartRestore` as versioned canonical offline evidence only: it binds one initializing seed member to authority/target/receipt/seed digests and uses no-replace publication. Keep the future executor, all-member finalize, activation hold, and serving gate distinct; do not draw this sidecar as WAL/native restore or production engine switch. See [sidecar](../docs/authority-hashicorp-first-start-sidecar-20261130.md).

@@ -1,4 +1,6 @@
 
+2026-11-30 HashiCorp conversion receipt startup has two layers: a first-activation live cut readback against the opened Authority status, followed by static receipt/inventory validation for subsequent terms. The latch avoids rejecting valid post-cut writes during re-election; it does not reinterpret weighted WAL. See [record](../docs/hashicorp-conversion-cut-readback-20261130.md).
+
 2026-11-30 `MigrationRollout` state v4 has an opt-in fresh HashiCorp path: the canonical first-start bundle and initializing seed inventory are checked against every member directory before lifecycle commands; only target manifests are materialized before `Node.Start`, and completed inventory plus conversion evidence are promoted before per-runtime activation-release markers. `StartHashiCorpRaft` keeps sidecar-marked initializing members inactive until the matching release and evidence are present. This is a local durable gate, not weighted WAL conversion or cross-host/power-loss qualification. See [first-start preflight](../docs/migration-rollout-first-start-preflight-20261130.md).
 
 2026-11-30 The Files direct path adds an optional `VolumeInfo.PublishBatch` edge to placement.Store.PublishBatch for already-uploaded multi-leaf CDC objects. It does not merge placement with namespace mapping: direct.commit remains the Lease/Fence/expiry/CAS/native durability boundary.
