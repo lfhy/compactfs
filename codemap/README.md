@@ -1,3 +1,5 @@
+2026-12-01 Cold-restart correction: target preflight reads the receipt cut only for a sidecar-marked initializing bootstrap; once the member is completed, static receipt/inventory checks allow legal later journal entries and member rejoin. See [record](../docs/hashicorp-conversion-cut-restart-20261201.md).
+
 2026-11-30 HashiCorp first-start conversion activation now performs one live source-cut readback against receipt journal/head/native watermarks, then latches after the first successful activation; static evidence remains checked on later terms. See [cut readback](../docs/hashicorp-conversion-cut-readback-20261130.md).
 
 2026-11-30 MigrationRollout v4 first-start preflight is indexed in [architecture](architecture.md) and [rollout record](../docs/migration-rollout-first-start-preflight-20261130.md). It binds sidecar/seed evidence before lifecycle commands and releases per-runtime activation only after all members are complete; weighted/native conversion and physical qualification remain open.

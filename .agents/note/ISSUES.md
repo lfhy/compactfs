@@ -1,3 +1,5 @@
+2026-12-01 CLOSED startup phase bug: completed HashiCorp members no longer compare an advanced live journal to the historical conversion receipt on every restart; only initializing sidecar state takes that cut gate. Post-cut append, member cold reopen and failover pass in the real three-process seed test. OPEN remains receipt-aware native restore, operator drain/fence, weighted WAL conversion, formal throughput, cross-host and power loss.
+
 2026-11-30 CLOSED local first-start activation hold: sidecar-marked initializing state requires a canonical hold before `Node.Start`, and the activation loop requires a matching no-replace release plus promoted receipt/inventory evidence. This is local durable gating only; operator drain/fence, weighted WAL/native conversion, cross-host and power-loss qualification remain OPEN.
 
 2026-11-30 CLOSED: conversion startup now fails closed if the opened Authority cut or native watermarks differ from the receipt before first activation; the check is latched after successful activation so normal post-cut writes do not make re-election fail forever.

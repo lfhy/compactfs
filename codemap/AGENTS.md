@@ -1,3 +1,5 @@
+2026-12-01 Map the receipt preflight phase split: initializing sidecar state performs one live source-cut readback; completed state validates static evidence so post-cut journal advancement and cold rejoin remain valid. Keep this separate from WAL/native conversion and cross-host/power evidence. See [record](../docs/hashicorp-conversion-cut-restart-20261201.md).
+
 2026-11-30 Map the HashiCorp conversion cut readback as a one-time live source-cut proof latched after first activation; later terms validate static receipt/inventory while allowing new entries. Keep it separate from weighted WAL conversion and cross-host/power-loss claims. See [record](../docs/hashicorp-conversion-cut-readback-20261130.md).
 
 2026-11-30 `codemap/architecture.md`, `flows.md` and `README.md` record MigrationRollout v4 fresh HashiCorp first-start sidecar/seed preflight, post-Start completed evidence promotion, and per-runtime activation release. Keep WAL/native/cross-host/power-loss limits explicit.

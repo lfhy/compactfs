@@ -3,6 +3,8 @@
 package authority
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net"
 	"os"
@@ -183,6 +185,18 @@ func TestPrepareHashiCorpAuthoritySeedStartsThreeMembers(t *testing.T) {
 		t.Fatalf("post-seed append failed: %+v", appendResult)
 	}
 	waitAuthorityHCConverged(t, processes, manifest.Source.Applied+1, 40*time.Second)
+	// The receipt still records the original source cut.  Reopen one member
+	// after this legitimate post-cut write; completed bootstrap must use static
+	// receipt evidence and permit the member to catch up instead of comparing
+	// the advanced journal to the historical cut.
+	restartID := specs[0].NodeID
+	if restartID == leader.spec.NodeID {
+		restartID = specs[1].NodeID
+	}
+	processes[restartID].kill()
+	delete(processes, restartID)
+	processes[restartID] = startAuthorityHCProcess(t, specs[indexOfAuthorityHC(specs, restartID)])
+	waitAuthorityHCConverged(t, processes, manifest.Source.Applied+1, 40*time.Second)
 	oldLeaderID, oldTerm := leader.spec.NodeID, mustAuthorityHCStatus(t, leader).HashiCorp.Term
 	leader.kill()
 	delete(processes, oldLeaderID)
@@ -196,6 +210,218 @@ func TestPrepareHashiCorpAuthoritySeedStartsThreeMembers(t *testing.T) {
 		t.Fatalf("post-failover append failed: %+v", failoverResult)
 	}
 	waitAuthorityHCConverged(t, processes, manifest.Source.Applied+2, 40*time.Second)
+}
+
+// TestPrepareHashiCorpAuthoritySeedFirstStartActivationReadback drives the
+// first-start hold through real three-process TCP/mTLS helpers.  The target
+// Authority databases intentionally remain fresh: Node.Start restores the
+// CPFSAIM1 image, then the coordinator publishes completed inventory and
+// releases activation.  A later write and cold reopen prove that only the
+// first activation compares the live cut with the receipt.  This is
+// loopback-only evidence and is opt-in because it creates three subprocesses.
+func TestPrepareHashiCorpAuthoritySeedFirstStartActivationReadback(t *testing.T) {
+	if os.Getenv(authorityHCHelperEnv) == "1" {
+		t.Skip("helper process")
+	}
+	base := strings.TrimSpace(os.Getenv("COMPACTFS_AUTHORITY_FIRST_START_ROOT"))
+	if base == "" {
+		t.Skip("set COMPACTFS_AUTHORITY_FIRST_START_ROOT below /srv/compactfs-xfs/disk2 or disk4")
+	}
+	base, err := filepath.Abs(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !allowedAuthorityRehearsalRoot(base) {
+		t.Fatalf("first-start root %q must be below /srv/compactfs-xfs/disk2 or disk4", base)
+	}
+	if err := os.MkdirAll(base, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.MkdirTemp(base, "compactfs-authority-first-start-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+
+	manifest, imagePayload := seedProcessMigrationImage(t)
+	image, err := DecodeAuthoritySnapshotImage(imagePayload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imageDirectory := filepath.Join(root, "image")
+	if err := os.Mkdir(imageDirectory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	artifact, err := PublishAuthoritySnapshotImageArtifact(imageDirectory, manifest, imagePayload, time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourceDirectory := filepath.Join(root, "source")
+	sourceFenceID := seedDurableMigrationFence(t, sourceDirectory, manifest)
+	sourceMembershipPath := seedWeightedSourceMembershipEvidence(t, sourceDirectory, manifest, sourceFenceID)
+	membership, err := LoadWeightedSourceMembershipEvidence(sourceMembershipPath, manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ids := []string{"authority-1", "authority-2", "authority-3"}
+	tlsFixture := buildAuthorityHCTestTLS(t, root, ids)
+	listeners := []*net.TCPListener{reserveAuthorityHCListener(t), reserveAuthorityHCListener(t), reserveAuthorityHCListener(t)}
+	addresses := make([]string, len(listeners))
+	for i, listener := range listeners {
+		addresses[i] = listener.Addr().String()
+	}
+	targetMembers := make([]HashiCorpTargetMember, len(ids))
+	runtimeMembers := make([]hashicorpraft.Member, len(ids))
+	for i, id := range ids {
+		targetMembers[i] = HashiCorpTargetMember{NodeID: id, Address: addresses[i], PeerNodeID: "raft:" + id, Incarnation: manifest.Source.Incarnation, Epoch: manifest.Source.Epoch, CertificateFingerprint: tlsFixture.pins[id]}
+		runtimeMembers[i] = hashicorpraft.Member{ID: id, Address: addresses[i]}
+	}
+	target, err := NewHashiCorpTargetManifest(manifest, manifest.Source.ClusterID, "authority-hashicorp-first-start", 4, manifest.Source.Epoch, targetMembers, time.Date(2026, 12, 1, 2, 0, 1, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	nativeDomains := make([]AuthorityConversionDomain, 0, len(image.DomainApplied))
+	for _, domain := range []string{"inode-attributes", "namespace", "writer-lease"} {
+		nativeDomains = append(nativeDomains, AuthorityConversionDomain{Domain: domain, Applied: image.DomainApplied[domain], Bytes: 1, Mode: 0o600, SHA256: strings.Repeat("a", 64)})
+	}
+	fence := MigrationFence{Format: migrationFenceFormat, FormatVersion: migrationFenceVersion, MigrationID: sourceFenceID, AuthorityMigrationID: manifest.MigrationID, NativeMigrationID: strings.Repeat("b", 32), Destination: manifest.Destination, Source: manifest.Source}
+	receipt, err := NewAuthorityConversionReceipt(manifest, fence, membership, artifact, image, strings.Repeat("c", 64), nativeDomains, target, time.Date(2026, 12, 1, 2, 0, 2, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	receiptPath := filepath.Join(root, "conversion-receipt.json")
+	if err := PublishAuthorityConversionReceipt(receiptPath, receipt); err != nil {
+		t.Fatal(err)
+	}
+
+	memberRoots := make(map[string]string, len(ids))
+	memberStates := make(map[string]string, len(ids))
+	for _, id := range ids {
+		memberRoots[id] = filepath.Join(root, id)
+		memberStates[id] = filepath.Join(memberRoots[id], hashicorpStateDirName)
+	}
+	seedInventoryPath := filepath.Join(root, "seed-inventory.json")
+	seedInventory, err := PrepareHashiCorpAuthoritySeed(HashiCorpAuthoritySeedSpec{Authority: manifest, Target: target, SourceDirectory: sourceDirectory, SourceFenceID: sourceFenceID, SourceMembershipPath: sourceMembershipPath, ConversionReceiptPath: receiptPath, ImageDir: imageDirectory, Destinations: memberStates, Quarantine: filepath.Join(root, "quarantine"), Inventory: seedInventoryPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedDigest, err := HashiCorpAuthoritySeedInventorySHA256(target, seedInventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sidecars := make(map[string]HashiCorpFirstStartRestore, len(ids))
+	for _, id := range ids {
+		if err := os.WriteFile(filepath.Join(memberRoots[id], authorityMigrationFile), mustJSON(t, manifest), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := PublishHashiCorpTargetManifest(HashiCorpTargetManifestPath(memberRoots[id]), target); err != nil {
+			t.Fatal(err)
+		}
+		sidecar, err := BuildHashiCorpFirstStartRestore(manifest, target, receipt, seedInventory, id, time.Date(2026, 12, 1, 2, 0, 3, 0, time.UTC))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sidecars[id] = sidecar
+		if err := PublishHashiCorpFirstStartRestore(HashiCorpFirstStartRestorePath(memberRoots[id]), sidecar); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bundle, err := BuildHashiCorpFirstStartRestoreBundle(manifest, target, receipt, seedInventory, sidecars, time.Date(2026, 12, 1, 2, 0, 4, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundleRaw, err := MarshalHashiCorpFirstStartRestoreBundle(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundleSum := sha256.Sum256(bundleRaw)
+	bundleDigest := hex.EncodeToString(bundleSum[:])
+	hold, err := BuildHashiCorpFirstStartActivationHold("dddddddddddddddddddddddddddddddd", manifest, target, bundleDigest, seedDigest, time.Date(2026, 12, 1, 2, 0, 5, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if err := PublishHashiCorpFirstStartActivationHold(memberRoots[id], hold); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	specs := make([]authorityHCProcessSpec, len(ids))
+	for i, id := range ids {
+		specs[i] = authorityHCProcessSpec{Directory: memberRoots[id], ClusterID: manifest.Source.ClusterID, NodeID: id, PeerNodeID: "raft:" + id, Incarnation: manifest.Source.Incarnation, Epoch: manifest.Source.Epoch, GroupID: target.GroupID, Generation: target.Generation, Bind: addresses[i], Advertise: addresses[i], Members: runtimeMembers, CertFile: filepath.Join(root, id+".crt"), KeyFile: filepath.Join(root, id+".key"), CAFile: tlsFixture.caFile, Peers: tlsFixture.pins, listener: listeners[i]}
+	}
+	processes := make(map[string]*authorityHCProcess, len(ids))
+	for _, spec := range specs {
+		processes[spec.NodeID] = startAuthorityHCProcess(t, spec)
+	}
+	waitAuthorityHCFirstStartHeld(t, processes, manifest.Source.Applied, 40*time.Second)
+	completed, err := InspectHashiCorpTargetState(target, memberStates, time.Date(2026, 12, 1, 2, 0, 6, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	completedPath := filepath.Join(root, "completed-inventory.json")
+	if err := PublishHashiCorpTargetStateInventory(completedPath, target, completed); err != nil {
+		t.Fatal(err)
+	}
+	completedDigest, err := HashiCorpTargetStateInventorySHA256(target, completed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if err := PublishHashiCorpConversionEvidence(memberRoots[id], manifest, target, receiptPath, completedPath); err != nil {
+			t.Fatalf("publish conversion evidence %s: %v", id, err)
+		}
+		if err := PublishHashiCorpFirstStartActivationRelease(memberRoots[id], hold, completedDigest, time.Date(2026, 12, 1, 2, 0, 7, 0, time.UTC)); err != nil {
+			t.Fatalf("release first-start hold %s: %v", id, err)
+		}
+	}
+	leader := waitAuthorityHCLeader(t, processes, 40*time.Second)
+	post := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 900, Op: "transact", Domain: "namespace", Payload: `{"key":"first-start-post-cut","value":"accepted"}`})
+	if post.Error != "" || post.Result == nil || post.Result.Sequence != manifest.Source.Applied+1 {
+		t.Fatalf("post-cut append failed: %+v", post)
+	}
+	waitAuthorityHCConverged(t, processes, manifest.Source.Applied+1, 30*time.Second)
+	oldLeaderID, oldTerm := leader.spec.NodeID, mustAuthorityHCStatus(t, leader).HashiCorp.Term
+	restartID := specs[0].NodeID
+	if restartID == oldLeaderID {
+		restartID = specs[1].NodeID
+	}
+	processes[restartID].kill()
+	delete(processes, restartID)
+	processes[restartID] = startAuthorityHCProcess(t, specs[indexOfAuthorityHC(specs, restartID)])
+	waitAuthorityHCConverged(t, processes, manifest.Source.Applied+1, 40*time.Second)
+	leader.kill()
+	delete(processes, oldLeaderID)
+	newLeader := waitAuthorityHCLeader(t, processes, 50*time.Second)
+	if status := mustAuthorityHCStatus(t, newLeader); status.HashiCorp.Term <= oldTerm {
+		t.Fatalf("leader term=%d did not advance past %d", status.HashiCorp.Term, oldTerm)
+	}
+	postFailover := mustAuthorityHCCall(t, newLeader, authorityHCRequest{ID: 901, Op: "transact", Domain: "writer-lease", Payload: `{"key":"first-start-failover","value":"accepted"}`})
+	if postFailover.Error != "" || postFailover.Result == nil || postFailover.Result.Sequence != manifest.Source.Applied+2 {
+		t.Fatalf("post-failover append failed: %+v", postFailover)
+	}
+	waitAuthorityHCConverged(t, processes, manifest.Source.Applied+2, 30*time.Second)
+}
+
+func waitAuthorityHCFirstStartHeld(t *testing.T, processes map[string]*authorityHCProcess, sequence uint64, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		all := true
+		for _, process := range processes {
+			response, err := process.call(authorityHCRequest{ID: int(time.Now().UnixNano() & 0x7fffffff), Op: "status"})
+			if err != nil || response.Status.Last != sequence || response.Status.Applied != sequence || response.HashiCorp.State == "" || response.Status.Active {
+				all = false
+				break
+			}
+		}
+		if all {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("first-start members did not remain held at sequence %d: %s", sequence, authorityHCDiagnostics(processes))
 }
 
 func seedProcessMigrationImage(t *testing.T) (AuthorityMigrationManifest, []byte) {

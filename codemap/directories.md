@@ -3,6 +3,8 @@
 
 2026-11-30 Placement adds publish_batch.go plus planning/lifecycle/network regressions; cmd/server adds real opened-engine batch registration tests. Existing Apply/Sync and directory layering remain; public batch API is not yet consumed by default Files/exports. See [publication batch](../docs/placement-publication-batch-20261130.md).
 
+2026-12-01 `fs/cluster/authority/hashicorp_authority.go` selects the conversion receipt readback phase from the durable first-start bootstrap marker; `hashicorp_seed_process_linux_test.go` covers post-cut append, member cold reopen and failover. No new format or package boundary.
+
 2026-11-30 `fs/cluster/authority/hashicorp_first_start_activation.go` owns the versioned per-runtime first-start activation hold/release markers consumed by `StartHashiCorpRaft`; it is metadata gating, not a WAL or volume-format layer. Rollout wiring is in `cmd/cluster/migration_rollout.go`.
 
 2026-11-30 `fs/cluster/authority/hashicorp_authority.go` owns the first-activation conversion cut readback and its post-success latch; `hashicorp_conversion_evidence.go`/receipt validation remains the static evidence layer. See [cut readback](../docs/hashicorp-conversion-cut-readback-20261130.md).

@@ -366,7 +366,19 @@ func (a *Authority) hashicorpSnapshotPeersIfPresent() (map[string]string, error)
 	if err := ValidateHashiCorpTargetManifestForAuthority(target, authority); err != nil {
 		return nil, fmt.Errorf("HashiCorp target manifest rejected: %w", err)
 	}
-	if err := a.validateHashiCorpConversionEvidence(authority, target); err != nil {
+	// A receipt-bearing initializing seed must still prove that the opened
+	// Authority database is exactly the source cut before its first
+	// activation.  Once Node.Start has completed the bootstrap marker, later
+	// writes are legitimate and the receipt is only static migration evidence;
+	// comparing the live cut here would reject every cold restart after the
+	// first post-cut transaction.  The activation loop performs the same
+	// one-time live readback and latches it for the current runtime.
+	stateDir := filepath.Join(a.cfg.Directory, hashicorpStateDirName)
+	verifyCut, markerErr := hashicorpFirstStartBootstrapInitializing(stateDir)
+	if markerErr != nil {
+		return nil, fmt.Errorf("inspect HashiCorp first-start bootstrap marker: %w", markerErr)
+	}
+	if err := a.validateHashiCorpConversionEvidenceWithCut(authority, target, verifyCut); err != nil {
 		return nil, err
 	}
 	peers := make(map[string]string, len(target.Members))

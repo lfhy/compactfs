@@ -1,4 +1,6 @@
 
+2026-12-01 Handoff: fixed completed-runtime cold restart false rejection by deriving `verifyCut` from initializing first-start sidecar state in `hashicorpSnapshotPeersIfPresent`; static receipt/inventory still fail closed, and real three-process append/reopen/failover passes. Do not extend this to weighted WAL/native conversion, operator fencing, cross-host or power-loss.
+
 2026-11-30 Handoff: conversion receipt startup now performs one live Authority cut readback before first activation and latches it after success; do not compare later terms to the historical receipt. Preserve explicit limits: no weighted WAL conversion, operator fence, cross-host or power-loss qualification. See `docs/hashicorp-conversion-cut-readback-20261130.md`.
 
 2026-11-30 Handoff: MigrationRollout v4 first-start sidecar/seed binding and the Authority durable hold/release gate are implemented and tested. Keep weighted WAL/native conversion, operator fence, cross-host and power-loss claims separate.

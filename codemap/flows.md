@@ -1,4 +1,6 @@
 
+2026-12-01 Cold rejoin flow: completed bootstrap marker → static receipt/inventory validation → Node.Start/replay later entries → leader admission; only initializing sidecar state takes the historical-cut readback. This closes a false restart rejection without weakening first activation or fencing.
+
 2026-11-30 Conversion activation flow: receipt/target/inventory gate → Node.Start snapshot restore → one live Authority journal/head/native-watermark readback → activation callback → latch → later terms recheck static evidence while allowing new committed entries.
 
 2026-11-30 Fresh HashiCorp rollout flow: validate canonical sidecar bundle against every initializing member → persist v4 evidence digests → stop/fence → publish target manifests + durable holds → Start → require all members' completed markers → publish completed inventory/receipt → publish matching activation releases. A missing/tampered member remains inactive; weighted WAL/native conversion and physical qualification stay open. See [rollout preflight](../docs/migration-rollout-first-start-preflight-20261130.md).

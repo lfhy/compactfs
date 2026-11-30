@@ -1,4 +1,6 @@
 
+2026-12-01 HashiCorp target preflight selects live receipt-cut comparison only while `bootstrap-state.json` is initializing with a first-start sidecar; after completed activation it keeps static target/inventory evidence while allowing later journal terms. Real three-process post-cut append, member cold reopen and failover pass. See [cold-restart correction](../../docs/hashicorp-conversion-cut-restart-20261201.md).
+
 2026-11-30 HashiCorp conversion evidence now binds the first activation to a live Authority cut readback (`Last/Committed/Applied/HeadHash/DomainApplied` versus receipt). The check latches after successful first activation; later leader terms still validate static receipt/inventory without rejecting legitimate new journal entries. Weighted WAL/native conversion and physical qualification remain open. See ../../docs/hashicorp-conversion-cut-readback-20261130.md.
 
 2026-11-30 Authority first-start rollout now uses per-runtime canonical hold/release markers: sidecar-marked initializing state cannot activate until completed conversion evidence and a matching release are durable. The marker is metadata evidence only; weighted WAL/native conversion, operator drain/fence, cross-host and power-loss remain open.
