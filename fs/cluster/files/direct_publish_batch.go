@@ -105,6 +105,18 @@ type pendingPublication struct {
 	size        int64
 }
 
+// publicationBatchSizeCache holds the exact fixed JSON envelope size for one
+// upload window. File.generation rejects a reconnect while this window is in
+// flight, but the session is still checked so callers outside the hot path
+// cannot accidentally reuse a stale size.
+type publicationBatchSizeCache struct {
+	id           string
+	session      string
+	handle       string
+	envelopeSize int
+	valid        bool
+}
+
 // publicationBatchRequest includes the same immutable handle and generation's
 // session that File.call adds. A reconnect cannot silently change either: the
 // actual handleCall still rejects this File's old generation before sending.
@@ -131,23 +143,35 @@ func (f *File) publicationBatchRequest(id string, page []pendingPublication) (re
 // marshaled once when it enters the page; the final flush still calls
 // publicationBatchRequest, which remains the sole source of wire bytes.
 func (f *File) publicationBatchRequestSizeWithEncoded(id string, count, encodedPublications int) (int, error) {
+	var cache publicationBatchSizeCache
+	return f.publicationBatchRequestSizeWithEncodedCached(id, count, encodedPublications, &cache)
+}
+
+func (f *File) publicationBatchRequestSizeWithEncodedCached(id string, count, encodedPublications int, cache *publicationBatchSizeCache) (int, error) {
 	if count > directPublishBatchObjects || count < 0 || encodedPublications < 0 {
 		return 0, syscall.E2BIG
 	}
 	f.client.connectionMu.RLock()
 	session := f.client.session
 	f.client.connectionMu.RUnlock()
-	envelope, err := json.Marshal(request{Lease: id, Session: session, Handle: f.id})
-	if err != nil {
-		return 0, err
+	if cache == nil || !cache.valid || cache.id != id || cache.session != session || cache.handle != f.id {
+		envelope, err := json.Marshal(request{Lease: id, Session: session, Handle: f.id})
+		if err != nil {
+			return 0, err
+		}
+		if cache == nil {
+			cache = &publicationBatchSizeCache{}
+		}
+		cache.id, cache.session, cache.handle = id, session, f.id
+		cache.envelopeSize, cache.valid = len(envelope), true
 	}
 	if count == 0 {
-		return len(envelope), nil
+		return cache.envelopeSize, nil
 	}
 	// The envelope begins with '{'; the publications field is followed by a
 	// comma and the remaining exact envelope bytes. encodedPublications is
 	// the sum of item bytes; one separator is needed between each pair.
-	return len(`{"publications":[`) + encodedPublications + count - 1 + len(envelope) + 1, nil
+	return len(`{"publications":[`) + encodedPublications + count - 1 + cache.envelopeSize + 1, nil
 }
 
 func (f *File) publicationBatchRequestSize(id string, page []pendingPublication) (int, error) {
@@ -197,6 +221,7 @@ func (f *File) uploadBatchLeaves(ctx context.Context, plan *directPlan, raw []by
 	canonical := make([]chunk.Ref, len(spans))
 	page := make([]pendingPublication, 0, directPublishBatchObjects)
 	pagePublicationBytes := 0
+	var sizeCache publicationBatchSizeCache
 	flush := func() error {
 		if len(page) == 0 {
 			return nil
@@ -256,7 +281,7 @@ func (f *File) uploadBatchLeaves(ctx context.Context, plan *directPlan, raw []by
 		itemBytes := len(encodedPublication)
 		candidate := append(page, item)
 		candidatePublicationBytes := pagePublicationBytes + itemBytes
-		candidateSize, err := f.publicationBatchRequestSizeWithEncoded(plan.ID, len(candidate), candidatePublicationBytes)
+		candidateSize, err := f.publicationBatchRequestSizeWithEncodedCached(plan.ID, len(candidate), candidatePublicationBytes, &sizeCache)
 		if err != nil {
 			return nil, err
 		}
@@ -269,7 +294,7 @@ func (f *File) uploadBatchLeaves(ctx context.Context, plan *directPlan, raw []by
 			}
 			candidate = append(page, item)
 			candidatePublicationBytes = itemBytes
-			candidateSize, err = f.publicationBatchRequestSizeWithEncoded(plan.ID, len(candidate), candidatePublicationBytes)
+			candidateSize, err = f.publicationBatchRequestSizeWithEncodedCached(plan.ID, len(candidate), candidatePublicationBytes, &sizeCache)
 			if err != nil {
 				return nil, err
 			}

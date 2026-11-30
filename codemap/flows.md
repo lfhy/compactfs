@@ -1,3 +1,5 @@
+2026-12-01 CDC page assembly reuses the exact fixed request-envelope size while each leaf is admitted, refreshing on Lease/Session/Handle identity changes; flush still performs the complete canonical marshal before `direct.publish_batch`. This only removes local preflight encoding work and does not alter RF3, Lease/Fencing, mapping, Sync/quorum or unknown-outcome handling. See [record](../docs/files-publication-batch-envelope-cache-20261201.md).
+
 2026-12-01 Authority network flow evidence at `520495a0`: form isolated veth partition → observe no-majority rejection and stale-leader fence → restore/re-elect → verify replacement writes and follower convergence. This is a same-host gate, not a physical-host or power-loss result. See [record](../docs/authority-hashicorp-netns-current-520495a0.md).
 
 2026-12-01 HashiCorp first-start rollout flow: validate all-member offline target inventory → publish conversion evidence → publish holds/releases → start runtimes → scan all completion markers → wait for at least one leader completion (followers may remain pending) → validate target proof/evidence → persist `serving`; missing completion times out and drift fails closed.

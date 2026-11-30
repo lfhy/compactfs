@@ -1,3 +1,5 @@
+2026-12-01 Map the FastCDC publication envelope-size cache as a local preflight optimization only. It rechecks Lease/Session/Handle identity, preserves final canonical marshal and all RF3/Lease/CAS/Sync boundaries, and carries no formal throughput claim. See [record](../docs/files-publication-batch-envelope-cache-20261201.md).
+
 2026-12-01 Map Authority HashiCorp netns/veth evidence to source behavior commit `520495a0` (majority/read gates normal/race on disk4) and retain the same-host-only boundary; it is not cross-host, power-loss, operator-fence or weighted WAL/native evidence. See [record](../docs/authority-hashicorp-netns-current-520495a0.md).
 
 2026-12-01 MigrationRollout HashiCorp first-start flow now has a post-release runtime completion gate: at least one valid leader callback marker is required before `serving`, with strict validation of any existing member markers. Keep the all-member offline inventory check and document same-host limits. See ../docs/migration-rollout-first-start-completion-gate-20261201.md.

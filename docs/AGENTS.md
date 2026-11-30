@@ -1,3 +1,5 @@
+2026-12-01 Added the Files FastCDC publication envelope cache record. It binds the local exact-size cache to Lease/Session/Handle identity, keeps the final wire marshal and all durability/fencing boundaries unchanged, and records normal/race focused tests without claiming end-to-end throughput or closing the old/current gap. See [envelope cache](files-publication-batch-envelope-cache-20261201.md).
+
 2026-12-01 Current Authority HashiCorp netns/veth evidence is bound to source behavior commit `520495a0`: both majority-loss and pre-expiry read-admission tests pass normal/race from disk4. Keep same-host Linux, cross-host, power-loss and operator-fence scopes explicit. See [evidence](authority-hashicorp-netns-current-520495a0.md).
 
 2026-12-01 Added the MigrationRollout first-start completion-gate record: leader-only durable activation completion is required before serving, while follower marker absence remains pending and marker drift fails closed. Same-host test evidence does not qualify weighted WAL/native conversion, operator drain/fence/rollback, cross-host or power-loss. See [completion gate](migration-rollout-first-start-completion-gate-20261201.md).

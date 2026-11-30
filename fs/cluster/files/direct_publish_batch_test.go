@@ -336,6 +336,41 @@ func TestDirectPublishBatchRequestSizeMatchesCanonicalMarshal(t *testing.T) {
 	}
 }
 
+func TestDirectPublishBatchRequestSizeCacheTracksSession(t *testing.T) {
+	f := newPublishBatchFixture(t, nil, "raw")
+	remote := publishCommitFile(t, f.client, "size-cache")
+	publication := directPublication{ObjectID: `quote"\\`, Receipts: []clusterdata.Receipt{
+		{Transfer: clusterdata.Transfer{NodeID: "data-a"}, Signature: `sig"\\`},
+		{Transfer: clusterdata.Transfer{NodeID: "data-b"}, Signature: `sig/`},
+		{Transfer: clusterdata.Transfer{NodeID: "data-c"}, Signature: `sig`},
+	}}
+	encoded, err := json.Marshal(publication)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cache publicationBatchSizeCache
+	for _, session := range []string{"session-a", "session-b"} {
+		remote.client.connectionMu.Lock()
+		remote.client.session = session
+		remote.client.connectionMu.Unlock()
+		size, err := remote.publicationBatchRequestSizeWithEncodedCached("lease", 1, len(encoded), &cache)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := request{Lease: "lease", Session: session, Handle: remote.id, Publications: []directPublication{publication}}
+		wire, err := json.Marshal(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if size != len(wire) {
+			t.Fatalf("session=%q cached size=%d canonical size=%d", session, size, len(wire))
+		}
+		if cache.session != session || !cache.valid {
+			t.Fatalf("cache did not bind session %q: %+v", session, cache)
+		}
+	}
+}
+
 func TestDirectPublishBatchCapabilityCannotChangeOnReconnect(t *testing.T) {
 	for _, initial := range []bool{false, true} {
 		f := newReconnectFixture(t, func(v *VolumeInfo, _ *ClientConfig) { v.PublishBatch = initial })

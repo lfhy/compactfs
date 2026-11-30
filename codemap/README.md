@@ -1,3 +1,5 @@
+2026-12-01 Files FastCDC page preflight caches the exact fixed request envelope length for one upload window and refreshes it when Lease/Session/Handle identity changes; final canonical JSON, RF3, Lease/Fencing, CAS, mapping `direct.commit` and Sync/quorum boundaries remain unchanged. See [envelope cache](../docs/files-publication-batch-envelope-cache-20261201.md).
+
 2026-12-01 Authority HashiCorp network flow is verified at source behavior commit `520495a0`: isolate follower → reject no-majority write/read → elect replacement → reject stale leader → catch up. The real netns/veth run is same-host Linux only. See [evidence](../docs/authority-hashicorp-netns-current-520495a0.md).
 
 2026-12-01 MigrationRollout's HashiCorp first-start path now separates all-member offline target inventory proof from the runtime activation gate: after release, one valid leader-only completion marker plus strict validation of all existing markers is required before `serving`; follower absence remains pending. See [completion gate](../docs/migration-rollout-first-start-completion-gate-20261201.md).

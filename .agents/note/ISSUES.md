@@ -1,3 +1,5 @@
+2026-12-01 The FastCDC publication page preflight now avoids repeated JSON marshal of the fixed Lease/Session/Handle envelope. Focused normal/race tests pass, but no throughput qualification was run and the historical old/current write gap remains OPEN. The optimization does not bypass RF3, Lease/Fencing, CAS, mapping `direct.commit` or Sync/quorum. See `docs/files-publication-batch-envelope-cache-20261201.md`.
+
 2026-12-01 Network gate CLOSED only for same-host Linux Authority majority/read admission at `520495a0`; cross-physical-host partition, power-loss, operator drain/fence and weighted WAL/native conversion remain OPEN. Evidence: docs/authority-hashicorp-netns-current-520495a0.md.
 
 2026-12-01 OPEN rollout completion scope: target confirmation now waits for one valid leader-only activation-completion marker after hold release, but follower activation, operator drain/fence/rollback, weighted WAL/native conversion, cross-host networking and power-loss remain unqualified. If no valid leader completion exists, missing completion times out fail-closed; marker drift fails immediately. See docs/migration-rollout-first-start-completion-gate-20261201.md.

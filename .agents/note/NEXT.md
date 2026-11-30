@@ -1,3 +1,5 @@
+2026-12-01 Keep the Files envelope-size cache bound to the current upload-window identity and preserve canonical request-size regression tests. Do not turn this local preflight reduction into a formal throughput or old/current qualification; next performance work still requires a declared, within-budget real workload. Operator drain/fence and cross-host/power-loss Authority evidence remain OPEN.
+
 2026-12-01 Next: use the current first-start completion gate and same-host netns evidence to rehearse operator drain/fence/rollback with leader loss and held followers. Preserve the explicit same-host limits; do not claim cross-host, power-loss or weighted WAL/native conversion.
 
 2026-12-01 Next: exercise the first-start completion gate through operator drain/fence and rollback rehearsal, including leader loss while followers remain held. Preserve the at-least-one leader completion rule, strict validation of existing markers, timeout fail-closed behavior, and all-member offline inventory proof; do not require follower markers or claim weighted WAL/native, cross-host or power-loss evidence.
