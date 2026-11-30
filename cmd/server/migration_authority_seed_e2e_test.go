@@ -33,11 +33,31 @@ func TestMigrationAuthoritySeedCLIExecutesWeightedSeedAndFailsClosedWithoutMembe
 	if err := json.Unmarshal(output.Bytes(), &summary); err != nil {
 		t.Fatalf("decode CLI summary %q: %v", output.String(), err)
 	}
-	if summary.Action != "prepare" || summary.Members != 1 || summary.MigrationID == "" || summary.TargetDigest == "" {
+	if summary.Action != "prepare" || summary.Members != 2 || summary.MigrationID == "" || summary.TargetDigest == "" {
 		t.Fatalf("unexpected CLI summary: %+v", summary)
 	}
 	if _, err := authority.LoadHashiCorpAuthoritySeedInventory(filepath.Join(fixture.root, "valid-inventory.json"), fixture.target); err != nil {
 		t.Fatalf("load published seed inventory: %v", err)
+	}
+	sidecarPrepare := fixture.command(t, filepath.Join(fixture.root, "dest-sidecar"), filepath.Join(fixture.root, "sidecar-inventory.json"), fixture.membershipPath)
+	if err := sidecarPrepare.run(&bytes.Buffer{}); err != nil {
+		t.Fatalf("seed for sidecar CLI failed: %v", err)
+	}
+	sidecar := *sidecarPrepare
+	sidecar.action = "sidecar"
+	sidecar.quarantine = ""
+	sidecar.inventory = filepath.Join(fixture.root, "sidecar-inventory.json")
+	sidecar.bundle = filepath.Join(fixture.root, "first-start-bundle.json")
+	var sidecarOutput bytes.Buffer
+	if err := sidecar.run(&sidecarOutput); err != nil {
+		t.Fatalf("sidecar CLI failed: %v", err)
+	}
+	memberDir := filepath.Join(fixture.root, "dest-sidecar", "member-a")
+	if _, err := authority.LoadHashiCorpFirstStartRestore(authority.HashiCorpFirstStartRestorePath(memberDir)); err != nil {
+		t.Fatalf("load published member sidecar: %v", err)
+	}
+	if _, err := authority.LoadHashiCorpFirstStartRestoreBundle(filepath.Join(fixture.root, "first-start-bundle.json")); err != nil {
+		t.Fatalf("load published first-start bundle: %v", err)
 	}
 	rollback := *valid
 	rollback.action = "rollback"
@@ -51,11 +71,13 @@ func TestMigrationAuthoritySeedCLIExecutesWeightedSeedAndFailsClosedWithoutMembe
 	if err := rollback.run(&rollbackOutput); err != nil {
 		t.Fatalf("CLI seed rollback failed: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(fixture.root, "dest-valid", "member-a")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("seed destination remains after CLI rollback: %v", err)
+	for _, member := range []string{"member-a", "member-b"} {
+		if _, err := os.Stat(filepath.Join(fixture.root, "dest-valid", member)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("seed destination %s remains after CLI rollback: %v", member, err)
+		}
 	}
 	entries, err := os.ReadDir(rollback.quarantine)
-	if err != nil || len(entries) != 1 {
+	if err != nil || len(entries) != 2 {
 		t.Fatalf("CLI rollback quarantine entries=%d err=%v", len(entries), err)
 	}
 
@@ -74,12 +96,13 @@ type seedCLIWeightedFixture struct {
 	manifest       authority.AuthorityMigrationManifest
 	target         authority.HashiCorpTargetManifest
 	membershipPath string
+	receiptPath    string
 }
 
 func (f seedCLIWeightedFixture) command(t *testing.T, destination, inventory, membership string) *migrationAuthoritySeedCommand {
 	t.Helper()
 	directoryMap := filepath.Join(f.root, filepath.Base(destination)+"-map.json")
-	raw, err := json.Marshal(map[string]string{"member-a": filepath.Join(destination, "member-a")})
+	raw, err := json.Marshal(map[string]string{"member-a": filepath.Join(destination, "member-a"), "member-b": filepath.Join(destination, "member-b")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +112,7 @@ func (f seedCLIWeightedFixture) command(t *testing.T, destination, inventory, me
 	return &migrationAuthoritySeedCommand{
 		action: "prepare", authoritySource: f.source,
 		targetManifest: filepath.Join(f.root, "target-manifest.json"), sourceFenceID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		sourceMembership: membership, imageDirectory: filepath.Join(f.root, "image"), destinationDirs: directoryMap,
+		sourceMembership: membership, conversionReceipt: f.receiptPath, imageDirectory: filepath.Join(f.root, "image"), destinationDirs: directoryMap,
 		quarantine: filepath.Join(f.root, filepath.Base(destination)+"-quarantine"), inventory: inventory,
 	}
 }
@@ -182,10 +205,14 @@ func newSeedCLIWeightedFixture(t *testing.T) seedCLIWeightedFixture {
 	if err := os.Mkdir(imageDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := authority.PublishAuthoritySnapshotImageArtifact(imageDir, manifest, image, time.Date(2026, 11, 29, 12, 0, 2, 0, time.UTC)); err != nil {
+	artifact, err := authority.PublishAuthoritySnapshotImageArtifact(imageDir, manifest, image, time.Date(2026, 11, 29, 12, 0, 2, 0, time.UTC))
+	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := authority.NewHashiCorpTargetManifest(manifest, manifest.Source.ClusterID, "seed-cli-target", 1, manifest.Source.Epoch, []authority.HashiCorpTargetMember{{NodeID: "member-a", Address: "127.0.0.1:19401", PeerNodeID: "raft:member-a", Incarnation: "seed-cli-target-inc", Epoch: manifest.Source.Epoch, CertificateFingerprint: strings.Repeat("a", 64)}}, time.Date(2026, 11, 29, 12, 0, 3, 0, time.UTC))
+	target, err := authority.NewHashiCorpTargetManifest(manifest, manifest.Source.ClusterID, "seed-cli-target", 1, manifest.Source.Epoch, []authority.HashiCorpTargetMember{
+		{NodeID: "member-a", Address: "127.0.0.1:19401", PeerNodeID: "raft:member-a", Incarnation: "seed-cli-target-inc", Epoch: manifest.Source.Epoch, CertificateFingerprint: strings.Repeat("a", 64)},
+		{NodeID: "member-b", Address: "127.0.0.1:19402", PeerNodeID: "raft:member-b", Incarnation: "seed-cli-target-inc", Epoch: manifest.Source.Epoch, CertificateFingerprint: strings.Repeat("b", 64)},
+	}, time.Date(2026, 11, 29, 12, 0, 3, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +220,22 @@ func newSeedCLIWeightedFixture(t *testing.T) seedCLIWeightedFixture {
 	if err := authority.PublishHashiCorpTargetManifest(targetPath, target); err != nil {
 		t.Fatal(err)
 	}
-	return seedCLIWeightedFixture{root: root, source: source, manifest: manifest, target: target, membershipPath: filepath.Join(source, "membership.json")}
+	decodedImage, err := authority.DecodeAuthoritySnapshotImage(image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nativeDomains := []authority.AuthorityConversionDomain{{Domain: "domain", Applied: decodedImage.DomainApplied["domain"], Bytes: 1, Mode: 0o600, SHA256: strings.Repeat("a", 64)}}
+	receiptFence := fence
+	receiptFence.Destination = manifest.Destination
+	receipt, err := authority.NewAuthorityConversionReceipt(manifest, receiptFence, evidence, artifact, decodedImage, strings.Repeat("c", 64), nativeDomains, target, time.Date(2026, 11, 29, 12, 0, 4, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	receiptPath := filepath.Join(root, "conversion-receipt.json")
+	if err := authority.PublishAuthorityConversionReceipt(receiptPath, receipt); err != nil {
+		t.Fatal(err)
+	}
+	return seedCLIWeightedFixture{root: root, source: source, manifest: manifest, target: target, membershipPath: filepath.Join(source, "membership.json"), receiptPath: receiptPath}
 }
 
 func registerSeedCLIState(t *testing.T, a *authority.Authority, nativeSeq *atomic.Uint64) {
