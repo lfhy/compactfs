@@ -823,3 +823,4 @@ production cutover remain open.
 2026-11-30 Authority fresh HashiCorp seed 现在有独立的 initializing-state quarantine/rollback API；它不等价 completed evidence 或生产 first-start executor。见 [seed quarantine](../docs/authority-hashicorp-seed-quarantine-20261130.md)。
 
 2026-11-30 `server migration-authority-seed rollback` 已接入 Authority fresh-seed quarantine；它是失败回收入口，不是 first-start restore 或 serving promotion。见 [rollback CLI](../docs/authority-hashicorp-seed-rollback-cli-20261130.md)。
+2026-12-01 RPC framing already keeps steady-state authentication on per-connection reusable scratch; the rejected global pool would target only handshake/oracle code and does not close the formal write gap. See [screen](../docs/rpc-frame-mac-screen-20261201.md).

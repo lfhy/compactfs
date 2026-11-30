@@ -928,3 +928,4 @@ and power-loss evidence remain incomplete.
 The sidecar CLI can leave a partial set after interruption; no code treats that set as serving authorization, and no all-member coordinator exists yet.
 The bundle does not close the missing coordinator: Node.Start completion, completed inventory promotion, activation hold, operator drain/fence, rollback rehearsal, weighted WAL/native conversion, cross-host and power-loss evidence remain OPEN.
 The disk-bound loader is not yet called by MigrationRollout; adding it requires a versioned durable phase and post-Start all-member completion protocol.
+2026-12-01 OPEN performance boundary: frame-MAC handshake allocation is already reduced by the assembled path and steady-state per-connection scratch. No safe new global pool/cache candidate was adopted; durable bbolt/Raft, JSON/syscalls and formal old/current qualification remain unresolved. See docs/rpc-frame-mac-screen-20261201.md.

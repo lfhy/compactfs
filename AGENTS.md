@@ -256,3 +256,4 @@ bash scripts/build-fpga-worker.sh /path/to/fpga-gzip /path/to/compactfs-fpga-wor
 2026-11-30 HashiCorp fresh seed 失败回收新增显式 quarantine API：校验 initializing inventory/marker/identity 后逐成员 rename，支持部分失败重试且不删除数据；不放宽 completed receipt gate 或启动语义。
 
 2026-11-30 `server migration-authority-seed rollback` 已暴露 fresh seed 的安全回收路径；它只处理 initializing inventory，逐成员 rename 到 quarantine，不删除数据、不放宽 Node.Start/receipt gate。
+2026-12-01 The RPC frame-MAC screen confirms the existing assembled handshake path is already faster than the retained streaming oracle (1.165–1.174µs vs 1.965–1.998µs, 832 vs 864 B/op). A global scratch pool was rejected by the cluster-layer no-global-pool rule and would not affect steady-state `frameAuthenticator`; durable bbolt/Raft and RPC JSON/syscall costs remain the real optimization boundary. See [screen](docs/rpc-frame-mac-screen-20261201.md).
