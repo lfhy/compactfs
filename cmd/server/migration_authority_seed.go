@@ -18,14 +18,15 @@ import (
 type migrationAuthoritySeedCommand struct {
 	action string
 
-	authoritySource  string
-	targetManifest   string
-	sourceFenceID    string
-	sourceMembership string
-	imageDirectory   string
-	destinationDirs  string
-	quarantine       string
-	inventory        string
+	authoritySource   string
+	targetManifest    string
+	sourceFenceID     string
+	sourceMembership  string
+	conversionReceipt string
+	imageDirectory    string
+	destinationDirs   string
+	quarantine        string
+	inventory         string
 }
 
 func (c *migrationAuthoritySeedCommand) Init(args ...string) error {
@@ -44,6 +45,7 @@ func (c *migrationAuthoritySeedCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.targetManifest, "target-manifest", group, "target_manifest", "", "canonical HashiCorp target manifest JSON")
 	f.StringConfigVar(&c.sourceFenceID, "source-fence-id", group, "source_fence_id", "", "source Authority durable migration fence ID")
 	f.StringConfigVar(&c.sourceMembership, "source-membership", group, "source_membership", "", "weighted source membership evidence JSON")
+	f.StringConfigVar(&c.conversionReceipt, "conversion-receipt", group, "conversion_receipt", "", "optional canonical weighted-to-HashiCorp conversion receipt JSON")
 	f.StringConfigVar(&c.imageDirectory, "image-directory", group, "image_directory", "", "validated CPFSAIM1 snapshot image directory")
 	f.StringConfigVar(&c.destinationDirs, "destination-state-dirs", group, "destination_state_dirs", "", "canonical JSON map of target member IDs to fresh state directories")
 	f.StringConfigVar(&c.quarantine, "quarantine", group, "quarantine", "", "quarantine directory for failed or partial seed state")
@@ -81,7 +83,7 @@ func (c *migrationAuthoritySeedCommand) run(output io.Writer) error {
 	}
 	inventory, err := authority.PrepareHashiCorpAuthoritySeed(authority.HashiCorpAuthoritySeedSpec{
 		Authority: authorityManifest, Target: target, SourceDirectory: sourceDirectory,
-		SourceFenceID: c.sourceFenceID, SourceMembershipPath: conf.ExpandUser(c.sourceMembership),
+		SourceFenceID: c.sourceFenceID, SourceMembershipPath: conf.ExpandUser(c.sourceMembership), ConversionReceiptPath: conf.ExpandUser(c.conversionReceipt),
 		ImageDir: conf.ExpandUser(c.imageDirectory), Destinations: destinations,
 		Quarantine: conf.ExpandUser(c.quarantine), Inventory: conf.ExpandUser(c.inventory),
 	})

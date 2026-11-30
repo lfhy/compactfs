@@ -1217,3 +1217,4 @@ Missing or tampered membership sidecar fails on first Step with no rollout
 state and no Stop/Fence helper; valid sidecar reaches prepared. Normal/race
 passed on disk4; evidence remains same-host local operator-gate only.
 2026-11-30 CLOSED seed evidence gap: optional `ConversionReceiptPath` now binds fresh HashiCorp per-member seed to migration/target, source fence and membership, CPFSAIM1 artifact and image cut before any target write; drift leaves destinations untouched. Seed remains initializing and does not bypass completed startup gate. See [record](../../docs/authority-hashicorp-seed-conversion-receipt-20261130.md).
+2026-11-30 CLOSED seed CLI wiring gap: `server migration-authority-seed prepare --conversion-receipt` now passes the canonical receipt into the pre-write seed validator; no default behavior changes when omitted. See [record](../../docs/authority-hashicorp-seed-conversion-receipt-20261130.md).
