@@ -235,3 +235,4 @@
 2026-11-29 地图新增 Authority live stale rejoin netns 回归：旧 leader 存活且 veth 恢复后的第一次写在 replacement cut 上 fail-closed；只绑定 disk4 同宿主网络，不外推跨机、掉电、operator fence 或 WAL/native conversion。见 [current gate](../docs/authority-hashicorp-netns-current-20261129.md)。
 2026-11-29 architecture map rebinds the Authority-only netns/veth gate to current HEAD `9c6474316bcf` with normal/race timings 1.47/1.15s and 17.05/16.89s; this remains same-host evidence only.
 2026-11-30 architecture/flows 记录 fresh HashiCorp seed 可选 conversion receipt 前置校验；seed inventory 的 initializing 状态不能作为 completed startup gate 或 serving 证明。见 [seed receipt](../docs/authority-hashicorp-seed-conversion-receipt-20261130.md)。
+2026-11-30 architecture/flows 记录 conversion evidence promotion 只发布已完成 target inventory；不得把多文件 no-replace 晋级描述成跨文件事务或 Node.Start/WAL restore。

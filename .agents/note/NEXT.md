@@ -918,3 +918,4 @@ do not copy weighted WAL or claim HashiCorp production conversion.
 2026-11-29 下一步：在真实 source-fence 后继续逐成员 Authority/native bundle 与 Node.Start readback；本步 rollout gate 只证明 sidecar 缺失/篡改不会在首次 Step 前触发 Stop/Fence，WAL/native conversion、operator drain/fence、跨机和掉电仍 OPEN。
 2026-11-30 Next: add receipt-aware first `Node.Start` restore state machine only after a new initializing/completed inventory matrix; keep weighted WAL out of HashiCorp log, and retain quarantine/rollback on member failure.
 2026-11-30 Next: first-start Node.Start restore still needs an explicit initializing/completed state matrix; CLI receipt input now reaches fresh seed without weakening the completed startup gate.
+2026-11-30 Next: wire evidence promotion into MigrationRollout with an explicit receipt flag and paired completed inventory; publish only after transfer and test startup gate acceptance plus rollback/quarantine handling.

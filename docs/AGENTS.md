@@ -1322,3 +1322,4 @@ engine switching.
 2026-11-29 `authority-hashicorp-netns-current-20261129.md` 绑定 live stale leader rejoin 的当前 source-tree normal/race 结果：旧 leader 恢复 veth 后首次事务 fail-closed；文档仍明确同宿主范围及跨机、掉电、WAL/native、operator fence 未闭合。
 2026-11-29 current HEAD `9c6474316bcf` netns evidence rebinding records normal/race Authority-only veth gates (1.47/1.15s majority, 17.05/16.89s read admission); retain same-host scope and unresolved cross-host, power-loss, operator-fence and WAL/native boundaries.
 2026-11-30 新增 [HashiCorp seed receipt binding](authority-hashicorp-seed-conversion-receipt-20261130.md)：receipt 在每成员 fresh seed 写入前绑定证据并 fail closed；初始化状态不等同 serving，Node.Start restore、native transaction、operator rollback 与跨机/掉电仍 OPEN。
+2026-11-30 新增 [conversion evidence promotion](hashicorp-conversion-evidence-promotion-20261130.md)：完整 receipt/target/inventory 预检后发布固定 Authority 证据路径，跨文件非事务但 partial bundle 仍 fail closed。
