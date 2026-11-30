@@ -920,3 +920,4 @@ do not copy weighted WAL or claim HashiCorp production conversion.
 2026-11-30 Next: first-start Node.Start restore still needs an explicit initializing/completed state matrix; CLI receipt input now reaches fresh seed without weakening the completed startup gate.
 2026-11-30 Next: wire evidence promotion into MigrationRollout with an explicit receipt flag and paired completed inventory; publish only after transfer and test startup gate acceptance plus rollback/quarantine handling.
 2026-11-30 Next: exercise receipt-aware rollout with a real weighted source receipt and first-start Node.Start restore matrix; current CLI/controller wiring only binds offline completed evidence and keeps the startup gate strict.
+2026-11-30 Next: drive the new promote command after a real weighted seed/Node.Start run, then bind publication for every Authority runtime directory; current helper still promotes one destination directory per invocation.
