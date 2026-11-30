@@ -229,3 +229,5 @@ bash scripts/build-fpga-worker.sh /path/to/fpga-gzip /path/to/compactfs-fpga-wor
 2026-11-30 在 `/srv/compactfs-xfs/disk4` 隔离目录实测 HashiCorp target materialize/restart/failover/rollback normal+raced 通过；仅同宿主 target-state rehearsal，不宣称 WAL/native、operator fence、跨机或掉电。
 
 2026-11-30 Authority TransactBatch 采用整批一次 domain registry 读锁后无锁编码，减少本地 RWMutex 操作；不旁路 Sync/quorum/Lease/Fencing/RF3，也不宣称修复历史 20× 性能差距。
+
+2026-11-30 Files FastCDC publication batch preflight 从整页重复 JSON marshal 改为单 leaf 编码 + envelope 精确计数，flush wire marshal 不变；这是局部 O(n) 优化，不宣称修复历史 20× gap。

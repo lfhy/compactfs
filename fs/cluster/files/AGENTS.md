@@ -162,3 +162,5 @@ fence。见源码 `quiesce_proof.go` 与 focused 回归。
 The direct snapshot proof's one-pair pure-Go disk4 A/B is recorded as a
 方向性观察 only; no multi-scale or production throughput claim follows.
 See [`docs/core-direct-snapshot-proof-ab-20261128.md`](../../../docs/core-direct-snapshot-proof-ab-20261128.md).
+
+2026-11-30 FastCDC `uploadBatchLeaves` 使用每 leaf 一次 publication JSON 编码与精确 envelope 字节累加，避免候选页重复 marshal；flush 仍用完整 `publicationBatchRequest` 作为 wire canonical source。Lease/Fencing/CAS/Sync/quorum/RF3 不变，无正式吞吐结论。见 [size preflight](../../../docs/files-publication-batch-size-preflight-20261130.md)。

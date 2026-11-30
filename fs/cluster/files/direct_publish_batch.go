@@ -100,6 +100,7 @@ func (s *Server) publishDirectBatch(ctx context.Context, lease *writeLease, q re
 type pendingPublication struct {
 	index       int
 	publication directPublication
+	encodedSize int
 	hash        string
 	size        int64
 }
@@ -123,6 +124,45 @@ func (f *File) publicationBatchRequest(id string, page []pendingPublication) (re
 		return request{}, syscall.E2BIG
 	}
 	return q, nil
+}
+
+// publicationBatchRequestSize computes the exact JSON request size without
+// re-marshaling the entire page. Each pending item is marshaled once when it
+// enters the page; the final flush still calls publicationBatchRequest, which
+// remains the sole source of wire bytes.
+func (f *File) publicationBatchRequestSize(id string, page []pendingPublication) (int, error) {
+	if len(page) > directPublishBatchObjects {
+		return 0, syscall.E2BIG
+	}
+	f.client.connectionMu.RLock()
+	session := f.client.session
+	f.client.connectionMu.RUnlock()
+	envelope, err := json.Marshal(request{Lease: id, Session: session, Handle: f.id})
+	if err != nil {
+		return 0, err
+	}
+	if len(page) == 0 {
+		return len(envelope), nil
+	}
+	size := len(`{"publications":[`)
+	for i, item := range page {
+		encodedSize := item.encodedSize
+		if encodedSize == 0 {
+			encoded, marshalErr := json.Marshal(item.publication)
+			if marshalErr != nil {
+				return 0, marshalErr
+			}
+			encodedSize = len(encoded)
+		}
+		if i != 0 {
+			size++
+		}
+		size += encodedSize
+	}
+	// The envelope begins with '{'; the publications field is followed by a
+	// comma and the remaining exact envelope bytes.
+	size += len(envelope) + 1
+	return size, nil
 }
 
 // renewPublicationWindow retains an Append call's local Index/preimage while
@@ -201,18 +241,31 @@ func (f *File) uploadBatchLeaves(ctx context.Context, plan *directPlan, raw []by
 			}
 			continue
 		}
-		item := pendingPublication{index: i, publication: directPublication{ObjectID: obj.ID, Receipts: receipts}, hash: probes[i].Hash, size: probes[i].RawSize}
+		publication := directPublication{ObjectID: obj.ID, Receipts: receipts}
+		encodedPublication, err := json.Marshal(publication)
+		if err != nil {
+			return nil, err
+		}
+		item := pendingPublication{index: i, publication: publication, encodedSize: len(encodedPublication), hash: probes[i].Hash, size: probes[i].RawSize}
 		candidate := append(page, item)
-		if _, err := f.publicationBatchRequest(plan.ID, candidate); err != nil {
-			if !errors.Is(err, syscall.E2BIG) || len(page) == 0 {
-				return nil, err
+		candidateSize, err := f.publicationBatchRequestSize(plan.ID, candidate)
+		if err != nil {
+			return nil, err
+		}
+		if candidateSize > directPublishBatchBytes {
+			if len(page) == 0 {
+				return nil, syscall.E2BIG
 			}
 			if err := flush(); err != nil {
 				return nil, err
 			}
 			candidate = append(page, item)
-			if _, err := f.publicationBatchRequest(plan.ID, candidate); err != nil {
+			candidateSize, err = f.publicationBatchRequestSize(plan.ID, candidate)
+			if err != nil {
 				return nil, err
+			}
+			if candidateSize > directPublishBatchBytes {
+				return nil, syscall.E2BIG
 			}
 		}
 		page = candidate

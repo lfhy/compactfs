@@ -520,3 +520,5 @@ transfer, power-loss recovery, or production engine switch.
 2026-11-30 Disk4 opt-in HashiCorp target rehearsal passed normal/race for materialize, restart/readback, leader SIGKILL failover, post-run inventory and rollback quarantine; same-host target-state evidence only, WAL/native/operator-fence/cross-host/power remain OPEN.
 
 2026-11-30 Authority TransactBatch now prevalidates all planned domains under one immutable registry read lock before encoding; normal/race correctness passes, with no Sync/quorum/Lease/RF3 change and no end-to-end throughput claim.
+
+2026-11-30 FastCDC publication batching now uses exact incremental page-size accounting before flush; files normal/race pass with unchanged wire JSON and durability boundaries. No formal throughput or 20× gap claim.

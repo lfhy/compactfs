@@ -823,3 +823,5 @@ qualification.
 2026-11-30 Authority target rehearsal 在 disk4 隔离目录实测 materialize→restart/readback→leader SIGKILL failover→post-run inventory→rollback quarantine normal/race 通过；证据仍限同宿主。
 
 2026-11-30 Authority TransactBatch 在不可变 registry 上整批预校验 domain，再无锁完成 canonical entry 编码；该优化不改变 Raft term/quorum、native Sync 或 Lease/Fencing。
+
+2026-11-30 Files FastCDC publication batch 在页组装期记录每 leaf canonical JSON 长度并精确累加 request envelope，flush 仍完整 marshal；不改变发布确认、Lease/CAS/Sync/RF3。

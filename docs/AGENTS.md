@@ -1338,3 +1338,5 @@ engine switching.
 2026-11-30 新增 [HashiCorp target rehearsal](authority-target-rehearsal-20261130.md)：disk4 隔离目录实测 materialize/restart/failover/rollback normal+raced 通过，范围限同宿主。
 
 2026-11-30 新增 [TransactBatch lock scope](authority-transact-batch-lock-scope-20261130.md)：只记录一次性 domain 校验微优化和其确认边界。
+
+2026-11-30 新增 [FastCDC publication batch size preflight](files-publication-batch-size-preflight-20261130.md)：记录候选页 O(n²) marshal 优化及完整 wire marshal 保留。

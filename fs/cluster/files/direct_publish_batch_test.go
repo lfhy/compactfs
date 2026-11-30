@@ -15,6 +15,7 @@ import (
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
+	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
@@ -288,6 +289,50 @@ func TestDirectPublishBatchRequestBoundsIncludeEnvelopeFields(t *testing.T) {
 	page[0].publication.ObjectID = strings.Repeat("\"", directPublishBatchBytes/2)
 	if _, err := remote.publicationBatchRequest("lease", page); !errors.Is(err, syscall.E2BIG) {
 		t.Fatalf("escaped fields and session/handle overhead escaped bound: %v", err)
+	}
+}
+
+func TestDirectPublishBatchRequestSizeMatchesCanonicalMarshal(t *testing.T) {
+	f := newPublishBatchFixture(t, nil, "raw")
+	remote := publishCommitFile(t, f.client, "size")
+	for _, count := range []int{1, 63, 64, 65} {
+		page := make([]pendingPublication, count)
+		for i := range page {
+			publication := directPublication{
+				ObjectID: strings.Repeat("quote\"\\", (i%3)+1),
+				Receipts: []clusterdata.Receipt{
+					{Transfer: clusterdata.Transfer{NodeID: "data-a"}, Signature: strings.Repeat("sig\"", 3)},
+					{Transfer: clusterdata.Transfer{NodeID: "data-b"}, Signature: strings.Repeat("sig\\", 2)},
+					{Transfer: clusterdata.Transfer{NodeID: "data-c"}, Signature: strings.Repeat("sig/", 2)},
+				},
+			}
+			encoded, err := json.Marshal(publication)
+			if err != nil {
+				t.Fatal(err)
+			}
+			page[i] = pendingPublication{publication: publication, encodedSize: len(encoded)}
+		}
+		q, err := remote.publicationBatchRequest("lease-quote", page)
+		if count > directPublishBatchObjects {
+			if err == nil {
+				t.Fatal("65-item request escaped object bound")
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		wire, err := json.Marshal(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		size, err := remote.publicationBatchRequestSize("lease-quote", page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if size != len(wire) {
+			t.Fatalf("count=%d estimated=%d wire=%d", count, size, len(wire))
+		}
 	}
 }
 
