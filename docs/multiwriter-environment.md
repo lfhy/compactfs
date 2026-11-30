@@ -266,3 +266,5 @@ python3 scripts/verify-gateway-cluster.py --binary "$WORK/compactfs-base" \
 2026-11-30 Files publication batch size tests use isolated package fixtures/TMPDIR only; no new workload, `/data1`, service, cross-host or power-loss claim.
 
 2026-11-30 Follow-up size-preflight fix was validated with the same isolated disk4 TMPDIRs; no new workload or `/data1` activity.
+
+2026-11-30 Authority netns/veth current-head rerun used only `/srv/compactfs-xfs/disk4/authority-netns-20261130-head-{n,r}`; normal/race passed and owned resources were cleaned. No `/data1`, service stop, cross-host or power-loss claim. See [current record](authority-hashicorp-netns-current-dca71fd3-20261130.md).

@@ -233,3 +233,5 @@ bash scripts/build-fpga-worker.sh /path/to/fpga-gzip /path/to/compactfs-fpga-wor
 2026-11-30 Files FastCDC publication batch preflight 从整页重复 JSON marshal 改为单 leaf 编码 + envelope 精确计数，flush wire marshal 不变；这是局部 O(n) 优化，不宣称修复历史 20× gap。
 
 2026-11-30 Follow-up `23b05561` corrected the FastCDC preflight residual scan: `uploadBatchLeaves` now carries cumulative encoded publication bytes and computes each candidate size in O(1); canonical flush wire encoding remains unchanged.
+
+2026-11-30 current HEAD `dca71fd3` 重新验证 Authority HashiCorp 真实 netns/veth 多数派丢失和读 admission；normal/race 通过，证据只限 disk4 同宿主 Linux 网络，不替代跨机、掉电、operator drain/fence 或 WAL/native conversion。

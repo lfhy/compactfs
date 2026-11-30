@@ -1342,3 +1342,5 @@ engine switching.
 2026-11-30 新增 [FastCDC publication batch size preflight](files-publication-batch-size-preflight-20261130.md)：记录候选页 O(n²) marshal 优化及完整 wire marshal 保留。
 
 2026-11-30 FastCDC preflight correction [`23b05561`](files-publication-batch-size-preflight-20261130.md): production candidate sizing uses a cumulative byte counter instead of rescanning the page; no wire or durability change.
+
+2026-11-30 新增 [Authority current netns evidence](authority-hashicorp-netns-current-dca71fd3-20261130.md)：当前 HEAD normal/race 真实 namespace/veth 门禁通过，仍明确同宿主范围。

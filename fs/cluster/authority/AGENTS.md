@@ -420,3 +420,5 @@ fail-closed.
 2026-11-30 opt-in `TestHashiCorpTargetStateMaterializeRestartFailoverRollback` 在 disk4 隔离目录 normal 0.921s、race 2.439s 通过，覆盖 target state materialize/启动读回/leader SIGKILL failover/post-run inventory/rollback quarantine；证据限同宿主 helper，不扩展 WAL/native、operator fence、跨机或掉电。见 [rehearsal](../../../docs/authority-target-rehearsal-20261130.md)。
 
 2026-11-30 `TransactBatch` 在 payload 编码前一次性 RLock 验证完整 planned domain range，编码循环不再逐条取锁；注册表不可变，Lease/Fencing、term/quorum、native Apply/Sync、RF3 和 indeterminate prefix 均不变。仅微优化，无端到端吞吐结论。见 [lock scope](../../../docs/authority-transact-batch-lock-scope-20261130.md)。
+
+2026-11-30 current HEAD `dca71fd3` 的 Authority HashiCorp netns/veth MajorityIsolation 与 ReadAdmissionBeforeLeaseExpiry normal/race 重新通过（17.728s/15.862s）；覆盖多数派丢失、stale rejoin 和 quorum read barrier，范围仍限同宿主 Linux，不扩展到跨机、掉电、operator fence 或 WAL/native conversion。见 [`docs/authority-hashicorp-netns-current-dca71fd3-20261130.md`](../../../docs/authority-hashicorp-netns-current-dca71fd3-20261130.md)。

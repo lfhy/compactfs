@@ -827,3 +827,5 @@ qualification.
 2026-11-30 Files FastCDC publication batch 在页组装期记录每 leaf canonical JSON 长度并精确累加 request envelope，flush 仍完整 marshal；不改变发布确认、Lease/CAS/Sync/RF3。
 
 2026-11-30 FastCDC page assembly now computes candidate envelope size from a cumulative publication-byte counter in O(1); complete canonical request marshal remains at flush.
+
+2026-11-30 Authority HashiCorp 三成员真实 namespace/veth 分区在当前 HEAD 重新证明 quorum write/read admission、stale rejoin fail-closed 与恢复收敛；跨物理机/掉电/operator fence/WAL-native 仍 OPEN。
