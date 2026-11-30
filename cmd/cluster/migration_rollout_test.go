@@ -781,6 +781,92 @@ func TestMigrationRolloutRejectsConversionReceiptForNonHashiCorpDestination(t *t
 	}
 }
 
+func TestMigrationRolloutFirstStartRequiresBundleAndSeedTogether(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	cfg.HashiCorpConversionReceiptPath = filepath.Join(filepath.Dir(cfg.StatePath), "receipt.json")
+	cfg.HashiCorpFirstStartRestoreBundlePath = filepath.Join(filepath.Dir(cfg.StatePath), "first-start-bundle.json")
+	if _, err := NewMigrationRollout(cfg); !errors.Is(err, ErrMigrationRollout) {
+		t.Fatalf("first-start rollout accepted without seed inventory: %v", err)
+	}
+	cfg.HashiCorpFirstStartSeedInventoryPath = filepath.Join(filepath.Dir(cfg.StatePath), "seed-inventory.json")
+	if _, err := NewMigrationRollout(cfg); err != nil {
+		t.Fatalf("valid first-start path configuration rejected: %v", err)
+	}
+}
+
+func TestMigrationRolloutFirstStartMaterializesOnlyTargetManifest(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	root := filepath.Dir(cfg.StatePath)
+	cfg.HashiCorpConversionReceiptPath = filepath.Join(root, "receipt.json")
+	cfg.HashiCorpFirstStartRestoreBundlePath = filepath.Join(root, "first-start-bundle.json")
+	cfg.HashiCorpFirstStartSeedInventoryPath = filepath.Join(root, "seed-inventory.json")
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorityManifest, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthorityDestinationDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(authorityManifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	destinations := make(map[string]string, len(target.Members))
+	quarantines := make(map[string]string, len(target.Members))
+	for index, member := range target.Members {
+		directory := filepath.Join(root, "authority-runtimes", member.NodeID)
+		if index == 0 {
+			directory = cfg.AuthorityDestinationDirectory
+		}
+		if err := os.MkdirAll(directory, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(directory, "authority-migration.json"), raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		destinations[member.NodeID] = directory
+		quarantines[member.NodeID] = filepath.Join(root, "authority-quarantine", member.NodeID)
+		if index == 0 {
+			quarantines[member.NodeID] = cfg.AuthorityQuarantineDirectory
+		}
+	}
+	cfg.HashiCorpAuthorityDestinationDirectories = destinations
+	cfg.HashiCorpAuthorityQuarantineDirectories = quarantines
+	r := &MigrationRollout{cfg: cfg}
+	state := migrationRolloutState{AuthorityMigrationID: authorityManifest.MigrationID, HashiCorpTargetID: target.MigrationID, HashiCorpTargetDigest: target.TargetDigest, Destination: cfg.Destination}
+	if err := r.materializeHashiCorpTargetManifest(state); err != nil {
+		t.Fatal(err)
+	}
+	for _, member := range target.Members {
+		directory := destinations[member.NodeID]
+		if _, err := clusterauthority.LoadHashiCorpTargetManifest(clusterauthority.HashiCorpTargetManifestPath(directory)); err != nil {
+			t.Fatalf("target manifest missing for %s: %v", member.NodeID, err)
+		}
+		if _, err := os.Stat(clusterauthority.AuthorityConversionReceiptPath(directory)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("first-start materialization published conversion evidence for %s: %v", member.NodeID, err)
+		}
+	}
+}
+
+func TestMigrationRolloutFirstStartFailsBeforeStateWhenBundleMissing(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	root := filepath.Dir(cfg.StatePath)
+	cfg.HashiCorpConversionReceiptPath = filepath.Join(root, "missing-receipt.json")
+	cfg.HashiCorpFirstStartRestoreBundlePath = filepath.Join(root, "missing-first-start-bundle.json")
+	cfg.HashiCorpFirstStartSeedInventoryPath = filepath.Join(root, "missing-seed-inventory.json")
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); err == nil {
+		t.Fatal("first-start rollout advanced without conversion evidence")
+	}
+	if _, statErr := os.Stat(cfg.StatePath); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("first-start preflight wrote rollout state: %v", statErr)
+	}
+}
+
 func TestMigrationRolloutRequiresPerMemberAuthorityDestinationsForReceipt(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	cfg.HashiCorpConversionReceiptPath = filepath.Join(filepath.Dir(cfg.StatePath), "receipt.json")

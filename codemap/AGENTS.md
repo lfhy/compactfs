@@ -1,3 +1,5 @@
+2026-11-30 `codemap/architecture.md`, `flows.md` and `README.md` record MigrationRollout v4 fresh HashiCorp first-start sidecar/seed preflight and post-Start completed evidence promotion. Keep the unresolved runtime activation hold and WAL/native/cross-host/power-loss limits explicit.
+
 2026-11-30 Map `HashiCorpFirstStartRestore` as versioned canonical offline evidence only: it binds one initializing seed member to authority/target/receipt/seed digests and uses no-replace publication. Keep the future executor, all-member finalize, activation hold, and serving gate distinct; do not draw this sidecar as WAL/native restore or production engine switch. See [sidecar](../docs/authority-hashicorp-first-start-sidecar-20261130.md).
 The seed CLI may publish the per-member sidecars only into existing regular state directories; it does not infer a complete bundle or alter activation.
 The bundle is a separate all-member evidence hash; keep it distinct from completed inventory and serving activation.

@@ -1,3 +1,5 @@
+2026-11-30 Added [MigrationRollout fresh HashiCorp first-start preflight](migration-rollout-first-start-preflight-20261130.md): rollout v4 binds the disk sidecar bundle and initializing seed inventory, publishes only target manifests before Node.Start, and promotes completed evidence only after all members are complete. Missing/tampered sidecars fail before lifecycle commands; activation hold, WAL conversion, cross-host and power-loss evidence remain open.
+
 2026-11-30 Added [HashiCorp first-start restore sidecar](authority-hashicorp-first-start-sidecar-20261130.md): canonical no-replace offline evidence binds one initializing member to migration/target/receipt/seed state. It does not claim Node.Start restore, serving authorization, WAL/native conversion, operator rollout, cross-host or power-loss qualification.
 The `migration-authority-seed sidecar --bundle` command publishes one sidecar per existing member directory and one all-member bundle; incomplete publication remains fail-closed and non-serving.
 The authority bundle hashes the complete sidecar set for a future coordinator; it is not a completed target inventory or serving proof.

@@ -1,3 +1,5 @@
+2026-11-30 OPEN first-start activation hold: rollout v4 validates sidecars and delays receipt promotion until all target members are completed, but `StartHashiCorpRaft`'s activation loop still runs from the process callback without reading rollout state. A durable cross-process gate is required before claiming production serving authorization.
+
 2026-11-30 OPEN production conversion restore: target/inventory preflight now fails closed on explicit receipt, but no receipt-aware Node.Start restore, native participant transaction, operator drain/fence or rollback rehearsal exists. Cross-host and power-loss remain unqualified.
 2026-11-30 OPEN production conversion: receipt validation now exists, but there is no receipt-aware Node.Start restore, per-member native/Authority materialization, operator drain/fence, rollback rehearsal, cross-host networking or power-loss evidence.
 2026-11-30 OPEN same-host-only boundary: the new HashiCorp iptables gate proves namespace-level port isolation and fail-closed recovery, but cannot qualify cross-physical-host partitions or power loss. Weighted and HTTP share `--listen`, so no weighted Raft-only port test was claimed.

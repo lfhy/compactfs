@@ -1,4 +1,6 @@
 
+2026-11-30 `MigrationRollout` state v4 has an opt-in fresh HashiCorp path: the canonical first-start bundle and initializing seed inventory are checked against every member directory before lifecycle commands; only target manifests are materialized before `Node.Start`, and completed inventory plus conversion evidence are promoted after all members expose completed markers. The runtime activation callback is still outside this coordinator, so no cross-process activation hold or production cutover claim is made. See [first-start preflight](../docs/migration-rollout-first-start-preflight-20261130.md).
+
 2026-11-30 The Files direct path adds an optional `VolumeInfo.PublishBatch` edge to placement.Store.PublishBatch for already-uploaded multi-leaf CDC objects. It does not merge placement with namespace mapping: direct.commit remains the Lease/Fence/expiry/CAS/native durability boundary.
 
 2026-11-30 Placement exposes Publication/BatchCommitFunc/PublishBatch/SupportsPublishBatch; callback lives in shared storeState and Meta installs it only for Open-validated weighted engine. Local operation→sorted numeric stripes→allocation owns planning; original Authority term/quorum and native per-entry Sync own consistency. No default Files consumer or4KiB proposal reduction. See [publication batch](../docs/placement-publication-batch-20261130.md).

@@ -1,4 +1,6 @@
 
+2026-11-30 Fresh HashiCorp rollout flow: validate canonical sidecar bundle against every initializing member → persist v4 evidence digests → stop/fence → publish only per-runtime target manifests → Start → require all members' completed markers → publish completed inventory and promote receipt evidence. A missing/tampered member remains before serving; activation hold and weighted WAL/native conversion are still separate open boundaries. See [rollout preflight](../docs/migration-rollout-first-start-preflight-20261130.md).
+
 2026-11-30 CDC flow: assemble FastCDC window → lookup → RF3 PUT all leaves → renew if needed → bounded publish_batch pages → validate ordered canonical refs → build manifest → existing final renew/direct.commit. Unknown publish outcomes stop the window and never replay through scalar publish.
 
 2026-11-30 Explicit publication range: caller joins PUTs→Store operation admission→unique sorted key stripes→allocation→one Authority prepare validates private canonical/CAS/volume state→original v1 entries form one Raft range→original per-entry native Apply/Sync→return owned records only on full confirmation→caller later mapping admission. Unknown/prefix failure returns no confirmed records and cannot be retried implicitly; original Data/descriptor protection persists. See [publication batch](../docs/placement-publication-batch-20261130.md).

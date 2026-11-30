@@ -32,7 +32,8 @@ const (
 	migrationRolloutFormat          = "compactfs-migration-rollout"
 	migrationRolloutLegacyVersion   = uint32(1)
 	migrationRolloutVersionV2       = uint32(2)
-	migrationRolloutVersion         = uint32(3)
+	migrationRolloutVersionV3       = uint32(3)
+	migrationRolloutVersion         = uint32(4)
 	migrationRolloutMaxBytes        = int64(64 << 10)
 	migrationProofFormat            = "compactfs-migration-target-proof"
 	migrationProofVersionV2         = uint32(2)
@@ -83,19 +84,24 @@ var (
 // the same preflight inputs; the source inventory/map are rechecked only after
 // stop and fence, then the destination inventory is published before start.
 type MigrationRolloutConfig struct {
-	StatePath                            string
-	AuthoritySourceDirectory             string
-	AuthorityDestinationDirectory        string
-	NativeManifestPath                   string
-	NativeDestinationDirectory           string
-	AuthorityQuarantineDirectory         string
-	NativeQuarantineDirectory            string
-	MetaQuiesceEvidencePath              string
-	AuthQuiesceEvidencePath              string
-	NativeDrainEvidencePath              string
-	HashiCorpTargetManifestPath          string
-	HashiCorpTargetInventoryPath         string
-	HashiCorpConversionReceiptPath       string
+	StatePath                      string
+	AuthoritySourceDirectory       string
+	AuthorityDestinationDirectory  string
+	NativeManifestPath             string
+	NativeDestinationDirectory     string
+	AuthorityQuarantineDirectory   string
+	NativeQuarantineDirectory      string
+	MetaQuiesceEvidencePath        string
+	AuthQuiesceEvidencePath        string
+	NativeDrainEvidencePath        string
+	HashiCorpTargetManifestPath    string
+	HashiCorpTargetInventoryPath   string
+	HashiCorpConversionReceiptPath string
+	// First-start fields bind an initializing seed to the offline sidecar
+	// bundle. They are intentionally separate from the completed target
+	// inventory: a seed marker must never satisfy the serving evidence gate.
+	HashiCorpFirstStartRestoreBundlePath string
+	HashiCorpFirstStartSeedInventoryPath string
 	HashiCorpTargetRollbackInventoryPath string
 	HashiCorpTargetStateDirectories      map[string]string
 	// HashiCorpAuthorityDestinationDirectories explicitly maps each target
@@ -209,6 +215,8 @@ type migrationRolloutState struct {
 	HashiCorpTargetTransferStarted      bool                             `json:"hashicorp_target_transfer_started,omitempty"`
 	HashiCorpConversionReceiptRequired  bool                             `json:"hashicorp_conversion_receipt_required,omitempty"`
 	HashiCorpConversionReceiptSHA256    string                           `json:"hashicorp_conversion_receipt_sha256,omitempty"`
+	HashiCorpFirstStartBundleSHA256     string                           `json:"hashicorp_first_start_bundle_sha256,omitempty"`
+	HashiCorpFirstStartSeedSHA256       string                           `json:"hashicorp_first_start_seed_sha256,omitempty"`
 	HashiCorpAuthorityDestinationSHA256 string                           `json:"hashicorp_authority_destination_sha256,omitempty"`
 	HashiCorpAuthorityQuarantineSHA256  string                           `json:"hashicorp_authority_quarantine_sha256,omitempty"`
 	StartAttempted                      bool                             `json:"start_attempted,omitempty"`
@@ -239,6 +247,8 @@ type MigrationRolloutStatus struct {
 	HashiCorpTargetTransferStarted      bool                             `json:"hashicorp_target_transfer_started,omitempty"`
 	HashiCorpConversionReceiptRequired  bool                             `json:"hashicorp_conversion_receipt_required,omitempty"`
 	HashiCorpConversionReceiptSHA256    string                           `json:"hashicorp_conversion_receipt_sha256,omitempty"`
+	HashiCorpFirstStartBundleSHA256     string                           `json:"hashicorp_first_start_bundle_sha256,omitempty"`
+	HashiCorpFirstStartSeedSHA256       string                           `json:"hashicorp_first_start_seed_sha256,omitempty"`
 	HashiCorpAuthorityDestinationSHA256 string                           `json:"hashicorp_authority_destination_sha256,omitempty"`
 	HashiCorpAuthorityQuarantineSHA256  string                           `json:"hashicorp_authority_quarantine_sha256,omitempty"`
 	StartAttempted                      bool                             `json:"start_attempted,omitempty"`
@@ -266,6 +276,12 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 	}
 	if strings.TrimSpace(cfg.HashiCorpConversionReceiptPath) != "" {
 		evidencePaths["HashiCorp conversion receipt"] = cfg.HashiCorpConversionReceiptPath
+	}
+	if strings.TrimSpace(cfg.HashiCorpFirstStartRestoreBundlePath) != "" {
+		evidencePaths["HashiCorp first-start restore bundle"] = cfg.HashiCorpFirstStartRestoreBundlePath
+	}
+	if strings.TrimSpace(cfg.HashiCorpFirstStartSeedInventoryPath) != "" {
+		evidencePaths["HashiCorp first-start seed inventory"] = cfg.HashiCorpFirstStartSeedInventoryPath
 	}
 	seenEvidencePaths := make(map[string]string, len(evidencePaths))
 	for name, path := range evidencePaths {
@@ -296,9 +312,43 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 	if cfg.OperationTimeout <= 0 {
 		return nil, fmt.Errorf("%w: operation timeout must be positive", ErrMigrationRollout)
 	}
+	if strings.TrimSpace(cfg.HashiCorpFirstStartRestoreBundlePath) != "" || strings.TrimSpace(cfg.HashiCorpFirstStartSeedInventoryPath) != "" {
+		paths := map[string]string{
+			"HashiCorp target manifest":    cfg.HashiCorpTargetManifestPath,
+			"HashiCorp target inventory":   cfg.HashiCorpTargetInventoryPath,
+			"HashiCorp conversion receipt": cfg.HashiCorpConversionReceiptPath,
+			"HashiCorp first-start bundle": cfg.HashiCorpFirstStartRestoreBundlePath,
+			"HashiCorp first-start seed":   cfg.HashiCorpFirstStartSeedInventoryPath,
+		}
+		seen := make(map[string]string, len(paths))
+		for name, path := range paths {
+			if strings.TrimSpace(path) == "" {
+				continue
+			}
+			absolute, err := filepath.Abs(filepath.Clean(path))
+			if err != nil {
+				return nil, fmt.Errorf("%w: resolve %s path: %v", ErrMigrationRollout, name, err)
+			}
+			if previous, exists := seen[absolute]; exists {
+				return nil, fmt.Errorf("%w: %s path aliases %s", ErrMigrationRollout, name, previous)
+			}
+			seen[absolute] = name
+		}
+	}
 	if cfg.Destination.Engine == clusterauthority.EngineHashiCorpRaft {
 		if cfg.HashiCorpTargetManifestPath == "" || cfg.HashiCorpTargetInventoryPath == "" || len(cfg.HashiCorpTargetStateDirectories) == 0 {
 			return nil, fmt.Errorf("%w: HashiCorp rollout requires target manifest, inventory and state directories", ErrMigrationRollout)
+		}
+		firstStartBundle := strings.TrimSpace(cfg.HashiCorpFirstStartRestoreBundlePath) != ""
+		firstStartSeed := strings.TrimSpace(cfg.HashiCorpFirstStartSeedInventoryPath) != ""
+		if firstStartBundle != firstStartSeed {
+			return nil, fmt.Errorf("%w: HashiCorp first-start bundle and seed inventory must be provided together", ErrMigrationRollout)
+		}
+		if firstStartBundle && strings.TrimSpace(cfg.HashiCorpConversionReceiptPath) == "" {
+			return nil, fmt.Errorf("%w: HashiCorp first-start restore requires a conversion receipt", ErrMigrationRollout)
+		}
+		if firstStartBundle && (cfg.HashiCorpTargetSourceInventoryPath != "" || len(cfg.HashiCorpTargetSourceStateDirectories) != 0) {
+			return nil, fmt.Errorf("%w: HashiCorp first-start restore cannot combine target transfer with a fresh seed", ErrMigrationRollout)
 		}
 		if cfg.HashiCorpTargetQuarantineDirectory == "" {
 			return nil, fmt.Errorf("%w: HashiCorp rollout requires target quarantine directory", ErrMigrationRollout)
@@ -320,7 +370,7 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 		if len(cfg.HashiCorpAuthorityDestinationDirectories) != len(cfg.HashiCorpAuthorityQuarantineDirectories) {
 			return nil, fmt.Errorf("%w: HashiCorp Authority destination and quarantine directory maps must have equal size", ErrMigrationRollout)
 		}
-	} else if strings.TrimSpace(cfg.HashiCorpConversionReceiptPath) != "" || len(cfg.HashiCorpAuthorityDestinationDirectories) != 0 || len(cfg.HashiCorpAuthorityQuarantineDirectories) != 0 {
+	} else if strings.TrimSpace(cfg.HashiCorpConversionReceiptPath) != "" || strings.TrimSpace(cfg.HashiCorpFirstStartRestoreBundlePath) != "" || strings.TrimSpace(cfg.HashiCorpFirstStartSeedInventoryPath) != "" || len(cfg.HashiCorpAuthorityDestinationDirectories) != 0 || len(cfg.HashiCorpAuthorityQuarantineDirectories) != 0 {
 		return nil, fmt.Errorf("%w: HashiCorp conversion evidence requires a HashiCorp destination", ErrMigrationRollout)
 	}
 	if err := validateMigrationRolloutManagedPaths(cfg); err != nil {
@@ -366,6 +416,8 @@ func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
 		HashiCorpTargetTransferStarted:      state.HashiCorpTargetTransferStarted,
 		HashiCorpConversionReceiptRequired:  state.HashiCorpConversionReceiptRequired,
 		HashiCorpConversionReceiptSHA256:    state.HashiCorpConversionReceiptSHA256,
+		HashiCorpFirstStartBundleSHA256:     state.HashiCorpFirstStartBundleSHA256,
+		HashiCorpFirstStartSeedSHA256:       state.HashiCorpFirstStartSeedSHA256,
 		HashiCorpAuthorityDestinationSHA256: state.HashiCorpAuthorityDestinationSHA256,
 		HashiCorpAuthorityQuarantineSHA256:  state.HashiCorpAuthorityQuarantineSHA256,
 		StartAttempted:                      state.StartAttempted,
@@ -430,6 +482,14 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			state.HashiCorpTargetDigest = target.TargetDigest
 			state.HashiCorpSourceDigest = sourceDigest
 			targetForReceipt = target
+		} else if r.hashiCorpFirstStartConfigured() {
+			target, targetErr := r.validateHashiCorpFirstStartPreflight(bundle.Authority)
+			if targetErr != nil {
+				return false, targetErr
+			}
+			state.HashiCorpTargetID = target.MigrationID
+			state.HashiCorpTargetDigest = target.TargetDigest
+			targetForReceipt = target
 		}
 		if r.hashiCorpConversionReceiptConfigured() {
 			if targetForReceipt.MigrationID == "" {
@@ -454,6 +514,14 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 				return false, quarantineErr
 			}
 			state.HashiCorpAuthorityQuarantineSHA256 = quarantineDigest
+		}
+		if r.hashiCorpFirstStartConfigured() {
+			bundleDigest, seedDigest, digestErr := r.hashicorpFirstStartEvidenceDigests(bundle.Authority, targetForReceipt)
+			if digestErr != nil {
+				return false, digestErr
+			}
+			state.HashiCorpFirstStartBundleSHA256 = bundleDigest
+			state.HashiCorpFirstStartSeedSHA256 = seedDigest
 		}
 		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
 			return false, err
@@ -481,6 +549,11 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 				return false, targetErr
 			}
 			if err := r.validateHashiCorpAuthorityDestinationManifests(bundle.Authority, target); err != nil {
+				return false, err
+			}
+		}
+		if r.hashiCorpFirstStartConfigured() {
+			if _, err := r.validateHashiCorpFirstStartPreflight(bundle.Authority); err != nil {
 				return false, err
 			}
 		}
@@ -583,6 +656,11 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := r.materializeHashiCorpTargetManifest(state); err != nil {
 			return false, err
 		}
+		if r.hashiCorpFirstStartConfigured() {
+			if _, err := r.validateHashiCorpFirstStartPreflight(bundle.Authority); err != nil {
+				return false, err
+			}
+		}
 		if r.hashiCorpTargetTransferConfigured() {
 			if _, err := r.validateBundleForStateWithTarget(state); err != nil {
 				return false, err
@@ -617,7 +695,11 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			return false, err
 		}
 		if state.Destination.Engine == clusterauthority.EngineHashiCorpRaft {
-			if err := r.validateHashiCorpTargetReadback(state, readbackDigest); err != nil {
+			if r.hashiCorpFirstStartConfigured() {
+				if err := r.finalizeHashiCorpFirstStart(state, bundle.Authority, readbackDigest); err != nil {
+					return false, err
+				}
+			} else if err := r.validateHashiCorpTargetReadback(state, readbackDigest); err != nil {
 				return false, err
 			}
 		}
@@ -809,7 +891,7 @@ func (r *MigrationRollout) validateHashiCorpTargetManifestAt(directory string, a
 
 func (r *MigrationRollout) validateBundle() (MigrationBundle, error) {
 	if r.cfg.Destination.Engine == clusterauthority.EngineHashiCorpRaft {
-		if r.hashiCorpTargetTransferConfigured() {
+		if r.hashiCorpTargetTransferConfigured() || r.hashiCorpFirstStartConfigured() {
 			return r.validateBundleWithoutTarget()
 		}
 		return ValidateMigrationBundleWithHashiCorpTarget(r.cfg.AuthoritySourceDirectory, r.cfg.AuthorityDestinationDirectory,
@@ -821,6 +903,9 @@ func (r *MigrationRollout) validateBundle() (MigrationBundle, error) {
 }
 
 func (r *MigrationRollout) validateBundleForState(state migrationRolloutState) (MigrationBundle, error) {
+	if r.hashiCorpFirstStartConfigured() {
+		return r.validateBundleWithoutTargetForState(state)
+	}
 	if r.hashiCorpTargetTransferConfigured() && state.Phase != migrationRolloutPhaseTarget && state.Phase != migrationRolloutPhaseServe {
 		return r.validateBundleWithoutTargetForState(state)
 	}
@@ -899,6 +984,70 @@ func (r *MigrationRollout) loadHashiCorpTargetManifest(authorityManifest cluster
 
 func (r *MigrationRollout) hashiCorpConversionReceiptConfigured() bool {
 	return r.cfg.Destination.Engine == clusterauthority.EngineHashiCorpRaft && strings.TrimSpace(r.cfg.HashiCorpConversionReceiptPath) != ""
+}
+
+func (r *MigrationRollout) hashiCorpFirstStartConfigured() bool {
+	return r.cfg.Destination.Engine == clusterauthority.EngineHashiCorpRaft &&
+		strings.TrimSpace(r.cfg.HashiCorpFirstStartRestoreBundlePath) != "" &&
+		strings.TrimSpace(r.cfg.HashiCorpFirstStartSeedInventoryPath) != ""
+}
+
+// validateHashiCorpFirstStartPreflight binds the initializing seed to the
+// exact target, conversion receipt and every on-disk member sidecar. It is
+// deliberately separate from ValidateMigrationBundleWithHashiCorpTarget:
+// that validator requires a completed inventory and would reject a fresh seed
+// before Node.Start has had a chance to publish the completed marker.
+func (r *MigrationRollout) validateHashiCorpFirstStartPreflight(authorityManifest clusterauthority.AuthorityMigrationManifest) (clusterauthority.HashiCorpTargetManifest, error) {
+	if !r.hashiCorpFirstStartConfigured() {
+		return clusterauthority.HashiCorpTargetManifest{}, nil
+	}
+	target, err := r.loadHashiCorpTargetManifest(authorityManifest)
+	if err != nil {
+		return clusterauthority.HashiCorpTargetManifest{}, err
+	}
+	receipt, err := clusterauthority.LoadAuthorityConversionReceipt(r.cfg.HashiCorpConversionReceiptPath)
+	if err != nil {
+		return clusterauthority.HashiCorpTargetManifest{}, fmt.Errorf("%w: load HashiCorp first-start conversion receipt: %v", ErrMigrationRollout, err)
+	}
+	if err := r.validateHashiCorpReceiptNativeManifest(receipt); err != nil {
+		return clusterauthority.HashiCorpTargetManifest{}, err
+	}
+	seed, err := clusterauthority.LoadHashiCorpAuthoritySeedInventory(r.cfg.HashiCorpFirstStartSeedInventoryPath, target)
+	if err != nil {
+		return clusterauthority.HashiCorpTargetManifest{}, fmt.Errorf("%w: load HashiCorp first-start seed inventory: %v", ErrMigrationRollout, err)
+	}
+	if _, err := clusterauthority.LoadAndValidateHashiCorpFirstStartRestoreBundle(
+		r.cfg.HashiCorpFirstStartRestoreBundlePath, authorityManifest, target, receipt, seed, r.cfg.HashiCorpTargetStateDirectories); err != nil {
+		return clusterauthority.HashiCorpTargetManifest{}, fmt.Errorf("%w: validate HashiCorp first-start restore bundle: %v", ErrMigrationRollout, err)
+	}
+	return target, nil
+}
+
+func (r *MigrationRollout) hashicorpFirstStartEvidenceDigests(authorityManifest clusterauthority.AuthorityMigrationManifest, target clusterauthority.HashiCorpTargetManifest) (string, string, error) {
+	if !r.hashiCorpFirstStartConfigured() {
+		return "", "", nil
+	}
+	bundle, err := clusterauthority.LoadHashiCorpFirstStartRestoreBundle(r.cfg.HashiCorpFirstStartRestoreBundlePath)
+	if err != nil {
+		return "", "", fmt.Errorf("%w: load HashiCorp first-start restore bundle: %v", ErrMigrationRollout, err)
+	}
+	bundleRaw, err := clusterauthority.MarshalHashiCorpFirstStartRestoreBundle(bundle)
+	if err != nil {
+		return "", "", err
+	}
+	bundleSum := sha256.Sum256(bundleRaw)
+	seed, err := clusterauthority.LoadHashiCorpAuthoritySeedInventory(r.cfg.HashiCorpFirstStartSeedInventoryPath, target)
+	if err != nil {
+		return "", "", fmt.Errorf("%w: load HashiCorp first-start seed inventory: %v", ErrMigrationRollout, err)
+	}
+	seedDigest, err := clusterauthority.HashiCorpAuthoritySeedInventorySHA256(target, seed)
+	if err != nil {
+		return "", "", err
+	}
+	if _, err := r.validateHashiCorpFirstStartPreflight(authorityManifest); err != nil {
+		return "", "", err
+	}
+	return hex.EncodeToString(bundleSum[:]), seedDigest, nil
 }
 
 func (r *MigrationRollout) hashiCorpConversionReceiptDigest(authorityManifest clusterauthority.AuthorityMigrationManifest, target clusterauthority.HashiCorpTargetManifest) (string, error) {
@@ -1092,6 +1241,51 @@ func (r *MigrationRollout) validateHashiCorpTargetReadback(state migrationRollou
 	return nil
 }
 
+// finalizeHashiCorpFirstStart requires every fresh member to have completed
+// the real Node.Start restore before promoting conversion evidence. The seed
+// inventory is never overwritten; target inventory is published only after
+// all members are complete, and receipt promotion remains no-replace and
+// idempotent per Authority runtime root.
+func (r *MigrationRollout) finalizeHashiCorpFirstStart(state migrationRolloutState, authorityManifest clusterauthority.AuthorityMigrationManifest, expectedDigest string) error {
+	target, err := r.loadHashiCorpTargetManifest(authorityManifest)
+	if err != nil {
+		return err
+	}
+	if _, err := r.validateHashiCorpFirstStartPreflight(authorityManifest); err != nil {
+		return err
+	}
+	completed, err := clusterauthority.InspectHashiCorpTargetState(target, r.cfg.HashiCorpTargetStateDirectories, time.Now().UTC())
+	if err != nil {
+		return fmt.Errorf("%w: first-start members are not all completed: %v", ErrMigrationRolloutProof, err)
+	}
+	digest, err := clusterauthority.HashiCorpTargetStateInventorySHA256(target, completed)
+	if err != nil {
+		return err
+	}
+	if expectedDigest != "" && digest != expectedDigest {
+		return fmt.Errorf("%w: first-start completed inventory differs from target proof", ErrMigrationRolloutProof)
+	}
+	if err := clusterauthority.PublishHashiCorpTargetStateInventory(r.cfg.HashiCorpTargetInventoryPath, target, completed); err != nil {
+		return fmt.Errorf("%w: publish completed HashiCorp target inventory: %v", ErrMigrationRollout, err)
+	}
+	destinations, err := r.hashiCorpAuthorityDestinationDirectories(target)
+	if err != nil {
+		return err
+	}
+	nodes := make([]string, 0, len(destinations))
+	for nodeID := range destinations {
+		nodes = append(nodes, nodeID)
+	}
+	sort.Strings(nodes)
+	for _, nodeID := range nodes {
+		if err := clusterauthority.PublishHashiCorpConversionEvidence(destinations[nodeID], authorityManifest, target,
+			r.cfg.HashiCorpConversionReceiptPath, r.cfg.HashiCorpTargetInventoryPath); err != nil {
+			return fmt.Errorf("%w: promote HashiCorp conversion evidence for member %q: %v", ErrMigrationRollout, nodeID, err)
+		}
+	}
+	return nil
+}
+
 // materializeHashiCorpTargetManifest publishes the operator-validated target
 // identity into the prepared Authority directory. AuthorityConfigChecked
 // reads only this reserved destination path when selecting the local
@@ -1116,6 +1310,27 @@ func (r *MigrationRollout) materializeHashiCorpTargetManifest(state migrationRol
 	}
 	if target.MigrationID != state.HashiCorpTargetID || target.TargetDigest != state.HashiCorpTargetDigest {
 		return fmt.Errorf("%w: HashiCorp target identity differs before publication", ErrMigrationRolloutState)
+	}
+	if r.hashiCorpFirstStartConfigured() {
+		destinations, err := r.hashiCorpAuthorityDestinationDirectories(target)
+		if err != nil {
+			return err
+		}
+		if err := r.validateHashiCorpAuthorityDestinationManifests(authorityManifest, target); err != nil {
+			return err
+		}
+		nodes := make([]string, 0, len(destinations))
+		for nodeID := range destinations {
+			nodes = append(nodes, nodeID)
+		}
+		sort.Strings(nodes)
+		for _, nodeID := range nodes {
+			path := clusterauthority.HashiCorpTargetManifestPath(destinations[nodeID])
+			if err := clusterauthority.PublishHashiCorpTargetManifest(path, target); err != nil {
+				return fmt.Errorf("%w: publish first-start target manifest for member %q: %v", ErrMigrationRollout, nodeID, err)
+			}
+		}
+		return nil
 	}
 	if r.hashiCorpConversionReceiptConfigured() {
 		destinations, err := r.hashiCorpAuthorityDestinationDirectories(target)
@@ -1424,6 +1639,51 @@ func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) erro
 	if !state.HashiCorpConversionReceiptRequired && state.HashiCorpAuthorityQuarantineSHA256 != "" {
 		return fmt.Errorf("%w: HashiCorp Authority quarantine digest exists without conversion receipt", ErrMigrationRolloutState)
 	}
+	firstStartConfigured := r.hashiCorpFirstStartConfigured()
+	if (state.HashiCorpFirstStartBundleSHA256 == "") != (state.HashiCorpFirstStartSeedSHA256 == "") {
+		return fmt.Errorf("%w: HashiCorp first-start evidence state is incomplete", ErrMigrationRolloutState)
+	}
+	if firstStartConfigured != (state.HashiCorpFirstStartBundleSHA256 != "") {
+		return fmt.Errorf("%w: HashiCorp first-start evidence configuration differs from durable state", ErrMigrationRolloutState)
+	}
+	if !firstStartConfigured && (state.HashiCorpFirstStartBundleSHA256 != "" || state.HashiCorpFirstStartSeedSHA256 != "") {
+		return fmt.Errorf("%w: HashiCorp first-start evidence exists without configuration", ErrMigrationRolloutState)
+	}
+	if firstStartConfigured {
+		if len(state.HashiCorpFirstStartBundleSHA256) != sha256.Size*2 || strings.ToLower(state.HashiCorpFirstStartBundleSHA256) != state.HashiCorpFirstStartBundleSHA256 {
+			return fmt.Errorf("%w: invalid HashiCorp first-start bundle digest", ErrMigrationRolloutState)
+		}
+		if len(state.HashiCorpFirstStartSeedSHA256) != sha256.Size*2 || strings.ToLower(state.HashiCorpFirstStartSeedSHA256) != state.HashiCorpFirstStartSeedSHA256 {
+			return fmt.Errorf("%w: invalid HashiCorp first-start seed digest", ErrMigrationRolloutState)
+		}
+		bundle, err := clusterauthority.LoadHashiCorpFirstStartRestoreBundle(r.cfg.HashiCorpFirstStartRestoreBundlePath)
+		if err != nil {
+			return fmt.Errorf("%w: load HashiCorp first-start bundle: %v", ErrMigrationRolloutState, err)
+		}
+		raw, err := clusterauthority.MarshalHashiCorpFirstStartRestoreBundle(bundle)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(raw)
+		if state.HashiCorpFirstStartBundleSHA256 != hex.EncodeToString(sum[:]) {
+			return fmt.Errorf("%w: HashiCorp first-start bundle changed after rollout state", ErrMigrationRolloutState)
+		}
+		target, err := clusterauthority.LoadHashiCorpTargetManifest(r.cfg.HashiCorpTargetManifestPath)
+		if err != nil {
+			return fmt.Errorf("%w: load HashiCorp first-start target: %v", ErrMigrationRolloutState, err)
+		}
+		seed, err := clusterauthority.LoadHashiCorpAuthoritySeedInventory(r.cfg.HashiCorpFirstStartSeedInventoryPath, target)
+		if err != nil {
+			return fmt.Errorf("%w: load HashiCorp first-start seed: %v", ErrMigrationRolloutState, err)
+		}
+		seedDigest, err := clusterauthority.HashiCorpAuthoritySeedInventorySHA256(target, seed)
+		if err != nil {
+			return err
+		}
+		if state.HashiCorpFirstStartSeedSHA256 != seedDigest {
+			return fmt.Errorf("%w: HashiCorp first-start seed inventory changed after rollout state", ErrMigrationRolloutState)
+		}
+	}
 	if state.HashiCorpAuthorityDestinationSHA256 != "" {
 		if len(state.HashiCorpAuthorityDestinationSHA256) != sha256.Size*2 || strings.ToLower(state.HashiCorpAuthorityDestinationSHA256) != state.HashiCorpAuthorityDestinationSHA256 {
 			return fmt.Errorf("%w: invalid HashiCorp Authority destination digest", ErrMigrationRolloutState)
@@ -1553,6 +1813,18 @@ func validateMigrationRolloutManagedPaths(cfg MigrationRolloutConfig) error {
 				name string
 				path string
 			}{name: "HashiCorp conversion receipt", path: cfg.HashiCorpConversionReceiptPath})
+		}
+		if cfg.HashiCorpFirstStartRestoreBundlePath != "" {
+			paths = append(paths, struct {
+				name string
+				path string
+			}{name: "HashiCorp first-start restore bundle", path: cfg.HashiCorpFirstStartRestoreBundlePath})
+		}
+		if cfg.HashiCorpFirstStartSeedInventoryPath != "" {
+			paths = append(paths, struct {
+				name string
+				path string
+			}{name: "HashiCorp first-start seed inventory", path: cfg.HashiCorpFirstStartSeedInventoryPath})
 		}
 		for nodeID, directory := range cfg.HashiCorpAuthorityDestinationDirectories {
 			paths = append(paths, struct {
@@ -2291,8 +2563,11 @@ func validateMigrationRolloutState(state migrationRolloutState) error {
 		(state.HashiCorpTargetID == "" || state.HashiCorpTargetDigest == "") {
 		return fmt.Errorf("%w: HashiCorp state lacks target identity", ErrMigrationRolloutState)
 	}
-	if state.Destination.Engine != clusterauthority.EngineHashiCorpRaft && state.HashiCorpConversionReceiptRequired {
+	if state.Destination.Engine != clusterauthority.EngineHashiCorpRaft && (state.HashiCorpConversionReceiptRequired || state.HashiCorpFirstStartBundleSHA256 != "" || state.HashiCorpFirstStartSeedSHA256 != "") {
 		return fmt.Errorf("%w: non-HashiCorp state carries a conversion receipt", ErrMigrationRolloutState)
+	}
+	if (state.HashiCorpFirstStartBundleSHA256 == "") != (state.HashiCorpFirstStartSeedSHA256 == "") {
+		return fmt.Errorf("%w: HashiCorp first-start evidence state is incomplete", ErrMigrationRolloutState)
 	}
 	if state.HashiCorpSourceDigest != "" {
 		if len(state.HashiCorpSourceDigest) != sha256.Size*2 || strings.ToLower(state.HashiCorpSourceDigest) != state.HashiCorpSourceDigest {
@@ -2311,6 +2586,8 @@ func validateMigrationRolloutState(state migrationRolloutState) error {
 	for name, digest := range map[string]string{
 		"Authority destination": state.HashiCorpAuthorityDestinationSHA256,
 		"Authority quarantine":  state.HashiCorpAuthorityQuarantineSHA256,
+		"first-start bundle":    state.HashiCorpFirstStartBundleSHA256,
+		"first-start seed":      state.HashiCorpFirstStartSeedSHA256,
 	} {
 		if digest == "" {
 			continue
@@ -2389,7 +2666,7 @@ func hashiCorpRollbackOriginPhaseValid(phase string) bool {
 }
 
 func validMigrationRolloutVersion(version uint32) bool {
-	return version == migrationRolloutLegacyVersion || version == migrationRolloutVersionV2 || version == migrationRolloutVersion
+	return version == migrationRolloutLegacyVersion || version == migrationRolloutVersionV2 || version == migrationRolloutVersionV3 || version == migrationRolloutVersion
 }
 
 func writeMigrationRolloutState(path string, state migrationRolloutState) error {
