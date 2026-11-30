@@ -779,3 +779,4 @@ production cutover remain open.
 2026-11-29 新增 [weighted source membership capture](../docs/authority-weighted-source-membership-capture-20261129.md)：Authority fresh ViewBarrier 后采集 runtime members/ConfigHash，供 caller 在 quiesce 内接续 InstallMigrationFence；两步不构成原子 fence 或跨机/掉电证明。
 2026-11-29 [current Authority netns gate](../docs/authority-hashicorp-netns-current-20261129.md) 重新绑定 `0bc996bf`：同宿主 Linux veth 多数派/旧 leader/fresh barrier normal+raced PASS，资源清理为空，跨机/掉电/rollout 仍 OPEN。
 2026-11-29 新增 [HashiCorp seed process startup evidence](../docs/authority-hashicorp-seed-process-start-20261129.md)：三成员 fresh seed 在真实 mTLS 子进程中恢复、选主、读回并在 leader SIGKILL 后继续写入；仅同宿主 loopback 证据，跨机/掉电/生产切换仍 OPEN。
+2026-11-30 Authority fresh seed 可选消费 conversion receipt，在 target bytes 写入前绑定 fence/membership/CPFSAIM1 image；seed inventory 仍 initializing，不削弱 completed startup gate。见 [seed receipt](../docs/authority-hashicorp-seed-conversion-receipt-20261130.md)。

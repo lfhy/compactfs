@@ -212,3 +212,4 @@ bash scripts/build-fpga-worker.sh /path/to/fpga-gzip /path/to/compactfs-fpga-wor
 - WithHistory 默认关闭；Mode 默认 backend，逐次远端确认；显式 journal 配合持久 Staging 追加有界增量日志，Write 与 fsync/backend sync 边界分明。未处理 epoch 绑定原缓存，禁止绕过恢复；后台上传前不得丢日志。关闭不影响默认异步路径，恢复须停止所有导出和句柄。
 
 - 分布式 Multi-Writer 工作先读 [.agents/note/CURRENT.md](.agents/note/CURRENT.md)、[NEXT](.agents/note/NEXT.md)、[ISSUES](.agents/note/ISSUES.md)、最近提交、[验收总表](docs/multiwriter-acceptance-matrix.md)和[实际验证环境](docs/multiwriter-environment.md)。每个独立提交更新交接笔记；测试凭据、原始带身份的日志和本地 `.env` 留在隔离目录。
+2026-11-30 HashiCorp fresh seed 增加可选 conversion receipt 前置校验：写目标成员前绑定 migration/target/fence/membership/CPFSAIM1 image，漂移 fail closed；seed 仍是 initializing，不绕过 completed inventory 启动门禁。见 docs/authority-hashicorp-seed-conversion-receipt-20261130.md。

@@ -31,6 +31,12 @@ type HashiCorpAuthoritySeedSpec struct {
 	Target          HashiCorpTargetManifest
 	SourceDirectory string
 	SourceFenceID   string
+	// ConversionReceiptPath is optional. When present, the receipt is an
+	// explicit weighted-to-HashiCorp conversion marker and is validated against
+	// the source fence, target and CPFSAIM1 image before any destination bytes
+	// are written. It is evidence only; seed state remains initializing until
+	// a real HashiCorp Node.Start restores it.
+	ConversionReceiptPath string
 	// SourceMembershipPath is required when the source engine is weighted
 	// Raft. It is an independent, canonical sidecar; validating it before
 	// staging prevents a target seed from silently inventing source members.
@@ -122,7 +128,9 @@ func PrepareHashiCorpAuthoritySeed(spec HashiCorpAuthoritySeedSpec) (HashiCorpAu
 	if err := ValidateHashiCorpAuthoritySeedSourceFence(fence, spec.Authority); err != nil {
 		return zero, err
 	}
+	var membership WeightedSourceMembershipEvidence
 	if spec.Authority.Source.Engine == EngineWeightedRaft {
+		var loadErr error
 		if strings.TrimSpace(spec.SourceMembershipPath) == "" {
 			return zero, fmt.Errorf("%w: weighted source membership evidence is required", ErrMigrationMismatch)
 		}
@@ -141,7 +149,7 @@ func PrepareHashiCorpAuthoritySeed(spec HashiCorpAuthoritySeedSpec) (HashiCorpAu
 				return zero, fmt.Errorf("%w: source membership evidence overlaps member state", ErrMigrationMismatch)
 			}
 		}
-		membership, loadErr := LoadWeightedSourceMembershipEvidence(membershipPath, spec.Authority)
+		membership, loadErr = LoadWeightedSourceMembershipEvidence(membershipPath, spec.Authority)
 		if loadErr != nil {
 			return zero, loadErr
 		}
@@ -167,6 +175,11 @@ func PrepareHashiCorpAuthoritySeed(spec HashiCorpAuthoritySeedSpec) (HashiCorpAu
 	artifact, payload, err := LoadAuthoritySnapshotImageArtifact(imageDir, spec.Authority)
 	if err != nil {
 		return zero, err
+	}
+	if spec.ConversionReceiptPath != "" {
+		if err := validateHashiCorpAuthoritySeedConversionReceipt(spec, fence, membership, artifact, payload, imageDir, sourceDirectory, quarantine, destinations); err != nil {
+			return zero, err
+		}
 	}
 
 	// An all-present target is an idempotent retry. Inspect it before touching
@@ -328,6 +341,59 @@ func PrepareHashiCorpAuthoritySeed(spec HashiCorpAuthoritySeedSpec) (HashiCorpAu
 		return LoadHashiCorpAuthoritySeedInventory(inventoryPath, spec.Target)
 	}
 	return inventory, nil
+}
+
+func validateHashiCorpAuthoritySeedConversionReceipt(spec HashiCorpAuthoritySeedSpec, fence MigrationFence, membership WeightedSourceMembershipEvidence, artifact AuthoritySnapshotImageArtifact, payload []byte, imageDir, sourceDirectory, quarantine string, destinations map[string]string) error {
+	receiptPath, err := filepath.Abs(spec.ConversionReceiptPath)
+	if err != nil || receiptPath == "." || receiptPath == string(filepath.Separator) {
+		return fmt.Errorf("%w: conversion receipt path is invalid", ErrMigrationMismatch)
+	}
+	if err := rejectHashiCorpStatePathSymlinks(receiptPath); err != nil {
+		return fmt.Errorf("%w: conversion receipt path: %v", ErrMigrationMismatch, err)
+	}
+	for label, path := range map[string]string{"image": imageDir, "source Authority": sourceDirectory, "quarantine": quarantine} {
+		if pathsOverlapEither(receiptPath, path) {
+			return fmt.Errorf("%w: conversion receipt overlaps %s path", ErrMigrationMismatch, label)
+		}
+	}
+	for node, destination := range destinations {
+		if pathsOverlapEither(receiptPath, destination) {
+			return fmt.Errorf("%w: conversion receipt overlaps member state %q", ErrMigrationMismatch, node)
+		}
+	}
+	receipt, err := LoadAuthorityConversionReceipt(receiptPath)
+	if err != nil {
+		return fmt.Errorf("conversion receipt rejected: %w", err)
+	}
+	if err := ValidateAuthorityConversionReceiptForTarget(receipt, spec.Authority, spec.Target); err != nil {
+		return fmt.Errorf("conversion receipt rejected: %w", err)
+	}
+	// The source runtime may persist the fence with its current engine as the
+	// destination while the conversion receipt records the post-cut target
+	// engine. Bind the same fence ID/source cut and normalize only that
+	// destination field before comparing the receipt digest.
+	receiptFence := fence
+	receiptFence.Destination = spec.Authority.Destination
+	if receipt.SourceFenceID != spec.SourceFenceID || receipt.SourceFenceDigest != authorityConversionDigest(receiptFence) {
+		return fmt.Errorf("%w: conversion receipt is not bound to the source fence", ErrMigrationMismatch)
+	}
+	if receipt.NativeMigrationID != fence.NativeMigrationID {
+		return fmt.Errorf("%w: conversion receipt native migration differs from source fence", ErrMigrationMismatch)
+	}
+	if spec.Authority.Source.Engine == EngineWeightedRaft && receipt.SourceMembershipDigest != authorityConversionDigest(membership) {
+		return fmt.Errorf("%w: conversion receipt is not bound to source membership evidence", ErrMigrationMismatch)
+	}
+	if receipt.ImageSHA256 != artifact.ImageSHA256 || receipt.ImageBytes != artifact.ImageBytes {
+		return fmt.Errorf("%w: conversion receipt image artifact differs", ErrMigrationMismatch)
+	}
+	image, err := DecodeAuthoritySnapshotImage(payload)
+	if err != nil {
+		return fmt.Errorf("%w: decode conversion receipt image: %v", ErrMigrationMismatch, err)
+	}
+	if receipt.JournalEntries != image.Applied || receipt.JournalHeadHash != image.HeadHash {
+		return fmt.Errorf("%w: conversion receipt image cut differs", ErrMigrationMismatch)
+	}
+	return nil
 }
 
 // ValidateHashiCorpAuthoritySeedSourceFence binds the durable source fence to

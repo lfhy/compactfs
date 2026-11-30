@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -255,6 +256,88 @@ func TestPrepareHashiCorpAuthoritySeedMaterializesEveryMemberAndIsIdempotent(t *
 	for i := range inventory.Members {
 		if inventory.Members[i] != retry.Members[i] {
 			t.Fatalf("idempotent inventory changed: first=%+v retry=%+v", inventory, retry)
+		}
+	}
+}
+
+func TestPrepareHashiCorpAuthoritySeedBindsConversionReceiptBeforeWriting(t *testing.T) {
+	image := neutralSnapshotImageFixture(t)
+	authorityManifest := migrationManifestForSnapshotImage(t, image)
+	payload := encodeNeutralImageForTest(t, image)
+	imageDirectory := t.TempDir()
+	artifact, err := PublishAuthoritySnapshotImageArtifact(imageDirectory, authorityManifest, payload, time.Date(2026, 11, 29, 3, 2, 1, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	members := []HashiCorpTargetMember{
+		{NodeID: "receipt-a", Address: "127.0.0.1:18301", PeerNodeID: "raft:receipt-a", Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch, CertificateFingerprint: strings.Repeat("a", 64)},
+		{NodeID: "receipt-b", Address: "127.0.0.1:18302", PeerNodeID: "raft:receipt-b", Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch, CertificateFingerprint: strings.Repeat("b", 64)},
+		{NodeID: "receipt-c", Address: "127.0.0.1:18303", PeerNodeID: "raft:receipt-c", Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch, CertificateFingerprint: strings.Repeat("c", 64)},
+	}
+	target, err := NewHashiCorpTargetManifest(authorityManifest, image.ClusterID, "receipt-seed-group", 6, image.SourceEpoch, members, time.Date(2026, 11, 29, 3, 2, 2, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	sourceDirectory := filepath.Join(root, "source")
+	sourceFenceID := seedDurableMigrationFence(t, sourceDirectory, authorityManifest)
+	sourceMembershipPath := seedWeightedSourceMembershipEvidence(t, sourceDirectory, authorityManifest, sourceFenceID)
+	fence, err := ReadMigrationFence(sourceDirectory, sourceFenceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	membership, err := LoadWeightedSourceMembershipEvidence(sourceMembershipPath, authorityManifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := DecodeAuthoritySnapshotImage(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	domains := make([]AuthorityConversionDomain, 0, len(decoded.DomainApplied))
+	keys := make([]string, 0, len(decoded.DomainApplied))
+	for domain := range decoded.DomainApplied {
+		keys = append(keys, domain)
+	}
+	sort.Strings(keys)
+	for _, domain := range keys {
+		domains = append(domains, AuthorityConversionDomain{Domain: domain, Applied: decoded.DomainApplied[domain], Bytes: 1, Mode: 0o600, SHA256: strings.Repeat("d", 64)})
+	}
+	receiptFence := fence
+	receiptFence.Destination = authorityManifest.Destination
+	receipt, err := NewAuthorityConversionReceipt(authorityManifest, receiptFence, membership, artifact, decoded, strings.Repeat("e", 64), domains, target, time.Date(2026, 11, 29, 3, 2, 3, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	receiptPath := filepath.Join(root, "conversion-receipt.json")
+	if err := PublishAuthorityConversionReceipt(receiptPath, receipt); err != nil {
+		t.Fatal(err)
+	}
+	destinations := map[string]string{"receipt-a": filepath.Join(root, "a"), "receipt-b": filepath.Join(root, "b"), "receipt-c": filepath.Join(root, "c")}
+	spec := HashiCorpAuthoritySeedSpec{Authority: authorityManifest, Target: target, SourceDirectory: sourceDirectory, SourceFenceID: sourceFenceID, SourceMembershipPath: sourceMembershipPath, ConversionReceiptPath: receiptPath, ImageDir: imageDirectory, Destinations: destinations, Quarantine: filepath.Join(root, "quarantine")}
+	if _, err := PrepareHashiCorpAuthoritySeed(spec); err != nil {
+		t.Fatalf("receipt-bound seed rejected: %v", err)
+	}
+	for node, destination := range destinations {
+		if _, err := os.Stat(destination); err != nil {
+			t.Fatalf("receipt-bound seed did not publish %q: %v", node, err)
+		}
+	}
+	changed := receipt
+	changed.ImageSHA256 = strings.Repeat("0", 64)
+	changedReceiptPath := filepath.Join(root, "changed-receipt.json")
+	if err := PublishAuthorityConversionReceipt(changedReceiptPath, changed); err != nil {
+		t.Fatal(err)
+	}
+	changedSpec := spec
+	changedSpec.ConversionReceiptPath = changedReceiptPath
+	changedSpec.Destinations = map[string]string{"receipt-a": filepath.Join(root, "changed-a"), "receipt-b": filepath.Join(root, "changed-b"), "receipt-c": filepath.Join(root, "changed-c")}
+	if _, err := PrepareHashiCorpAuthoritySeed(changedSpec); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("drifted conversion receipt accepted: %v", err)
+	}
+	for node, destination := range changedSpec.Destinations {
+		if _, statErr := os.Stat(destination); !errors.Is(statErr, os.ErrNotExist) {
+			t.Fatalf("drifted receipt wrote destination %q: %v", node, statErr)
 		}
 	}
 }
