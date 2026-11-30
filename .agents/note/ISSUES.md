@@ -915,3 +915,4 @@ and power-loss evidence remain incomplete.
 2026-11-30 OPEN first-start production restore: canonical per-member sidecar evidence is present, but no executor opens/restores target state, no all-member finalize/activation hold, operator drain/fence, rollback rehearsal, weighted WAL/native conversion, cross-host network, or power-loss qualification exists.
 The sidecar CLI can leave a partial set after interruption; no code treats that set as serving authorization, and no all-member coordinator exists yet.
 The bundle does not close the missing coordinator: Node.Start completion, completed inventory promotion, activation hold, operator drain/fence, rollback rehearsal, weighted WAL/native conversion, cross-host and power-loss evidence remain OPEN.
+The disk-bound loader is not yet called by MigrationRollout; adding it requires a versioned durable phase and post-Start all-member completion protocol.

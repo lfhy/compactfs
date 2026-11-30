@@ -39,6 +39,17 @@ func TestHashiCorpFirstStartRestoreBundleCompleteNoReplace(t *testing.T) {
 	if err := PublishHashiCorpFirstStartRestoreBundle(path, bundle); err != nil {
 		t.Fatal(err)
 	}
+	directories := make(map[string]string, len(sidecars))
+	for nodeID, sidecar := range sidecars {
+		directory := t.TempDir()
+		directories[nodeID] = directory
+		if err := PublishHashiCorpFirstStartRestore(HashiCorpFirstStartRestorePath(directory), sidecar); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := LoadAndValidateHashiCorpFirstStartRestoreBundle(path, f.authority, f.target, f.receipt, seed, directories); err != nil {
+		t.Fatalf("disk bundle preflight failed: %v", err)
+	}
 	loaded, err := LoadHashiCorpFirstStartRestoreBundle(path)
 	if err != nil {
 		t.Fatal(err)
@@ -52,6 +63,13 @@ func TestHashiCorpFirstStartRestoreBundleCompleteNoReplace(t *testing.T) {
 	}
 	if err := PublishHashiCorpFirstStartRestoreBundle(path, bundle); err != nil {
 		t.Fatalf("exact retry failed: %v", err)
+	}
+	firstDir := directories[f.target.Members[0].NodeID]
+	if err := os.WriteFile(HashiCorpFirstStartRestorePath(firstDir), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadAndValidateHashiCorpFirstStartRestoreBundle(path, f.authority, f.target, f.receipt, seed, directories); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("tampered disk sidecar accepted: %v", err)
 	}
 	for name, bad := range map[string][]byte{
 		"trailing whitespace": append(append([]byte(nil), raw...), '\n'),

@@ -1,6 +1,7 @@
 2026-11-30 Added [HashiCorp first-start restore sidecar](authority-hashicorp-first-start-sidecar-20261130.md): canonical no-replace offline evidence binds one initializing member to migration/target/receipt/seed state. It does not claim Node.Start restore, serving authorization, WAL/native conversion, operator rollout, cross-host or power-loss qualification.
 The `migration-authority-seed sidecar --bundle` command publishes one sidecar per existing member directory and one all-member bundle; incomplete publication remains fail-closed and non-serving.
 The authority bundle hashes the complete sidecar set for a future coordinator; it is not a completed target inventory or serving proof.
+The disk-bound preflight loads every member sidecar and rejects missing/tampered bytes before Raft open; it does not implement finalization.
 
 2026-11-30 新增 [HashiCorp conversion start gate](hashicorp-conversion-start-gate-20261130.md)：显式 receipt 绑定 target/inventory 并 fail closed；不宣称 WAL restore、operator rollout、跨机或掉电。
 2026-11-30 新增 [weighted→HashiCorp conversion receipt](hashicorp-conversion-receipt-20261130.md)：strict versioned evidence 已测试，Node.Start restore、WAL/native conversion、operator rollout 和 physical qualification 仍 OPEN。

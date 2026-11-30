@@ -32,6 +32,12 @@ members. The bundle has the same strict canonical/no-replace protocol and is
 an all-member preflight record for a future coordinator; it is not an
 activation or serving token.
 
+`LoadAndValidateHashiCorpFirstStartRestoreBundle` is the disk-bound pre-Start
+check: it requires every configured state directory to be an existing regular
+directory, loads the member sidecars below those directories, and checks their
+bytes against the bundle and current receipt/seed evidence. Missing or
+tampered files fail closed before any Raft open.
+
 This is evidence plumbing only. It does not open Raft, restore CPFSAIM1 or
 native state, publish a completed marker, change `Node.Start`, or authorize a
 serving transition. The next production step still needs an explicit

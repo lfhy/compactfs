@@ -193,6 +193,40 @@ func LoadHashiCorpFirstStartRestoreBundle(path string) (HashiCorpFirstStartResto
 	return bundle, nil
 }
 
+// LoadAndValidateHashiCorpFirstStartRestoreBundle loads the coordinator bundle
+// and the canonical sidecar below every existing member state directory. It
+// is the pre-Start check a rollout coordinator can call; it never inspects or
+// starts Raft and never treats the bundle as serving authorization.
+func LoadAndValidateHashiCorpFirstStartRestoreBundle(
+	bundlePath string,
+	authority AuthorityMigrationManifest,
+	target HashiCorpTargetManifest,
+	receipt AuthorityConversionReceipt,
+	seed HashiCorpAuthoritySeedInventory,
+	directories map[string]string,
+) (HashiCorpFirstStartRestoreBundle, error) {
+	bundle, err := LoadHashiCorpFirstStartRestoreBundle(bundlePath)
+	if err != nil {
+		return HashiCorpFirstStartRestoreBundle{}, err
+	}
+	normalized, err := normalizeHashiCorpStateDirectories(target, directories, true)
+	if err != nil {
+		return HashiCorpFirstStartRestoreBundle{}, err
+	}
+	sidecars := make(map[string]HashiCorpFirstStartRestore, len(normalized))
+	for _, member := range target.Members {
+		sidecar, loadErr := LoadHashiCorpFirstStartRestore(HashiCorpFirstStartRestorePath(normalized[member.NodeID]))
+		if loadErr != nil {
+			return HashiCorpFirstStartRestoreBundle{}, fmt.Errorf("%w: load first-start sidecar for %s: %v", ErrMigrationMismatch, member.NodeID, loadErr)
+		}
+		sidecars[member.NodeID] = sidecar
+	}
+	if err := ValidateHashiCorpFirstStartRestoreBundle(bundle, authority, target, receipt, seed, sidecars); err != nil {
+		return HashiCorpFirstStartRestoreBundle{}, err
+	}
+	return bundle, nil
+}
+
 // PublishHashiCorpFirstStartRestoreBundle publishes a canonical bundle with
 // no-replace semantics. Exact retries are idempotent; different bytes fork.
 func PublishHashiCorpFirstStartRestoreBundle(path string, bundle HashiCorpFirstStartRestoreBundle) error {

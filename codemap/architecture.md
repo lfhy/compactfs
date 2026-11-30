@@ -836,3 +836,4 @@ qualification.
 2026-11-30 First-start restore now has a strict canonical sidecar evidence layer. It binds a single initializing member to the migration, target, receipt, complete seed inventory, and member-state digest; no-replace publication is durable evidence only. The sidecar is deliberately outside `Node.Start` and serving activation until a future executor completes every member and finalizes the target.
 The seed CLI publishes one sidecar per existing member directory plus a complete bundle after loading the same target/receipt/seed evidence; it does not start Raft, promote a partial set, or change the activation gate.
 The bundle hashes the sidecars in target-member order and remains an offline coordinator input, separate from completed inventory publication and activation.
+The disk-bound loader reads those sidecars from each state directory as a pre-Start gate; it has no serving or completed-inventory effect.
