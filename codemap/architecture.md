@@ -825,3 +825,5 @@ qualification.
 2026-11-30 Authority TransactBatch 在不可变 registry 上整批预校验 domain，再无锁完成 canonical entry 编码；该优化不改变 Raft term/quorum、native Sync 或 Lease/Fencing。
 
 2026-11-30 Files FastCDC publication batch 在页组装期记录每 leaf canonical JSON 长度并精确累加 request envelope，flush 仍完整 marshal；不改变发布确认、Lease/CAS/Sync/RF3。
+
+2026-11-30 FastCDC page assembly now computes candidate envelope size from a cumulative publication-byte counter in O(1); complete canonical request marshal remains at flush.

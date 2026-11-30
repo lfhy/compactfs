@@ -908,3 +908,4 @@ and power-loss evidence remain incomplete.
 2026-11-30 OPEN despite target rehearsal: no weighted WAL/native conversion, native participant transaction, operator drain/fence, cross-host network or physical power-loss evidence.
 2026-11-30 OPEN performance qualification: TransactBatch lock scope only removes per-entry registry RLock pairs; no end-to-end gain was measured, and the historical durable write gap/formal qualification remains OPEN.
 2026-11-30 OPEN performance qualification: FastCDC page marshal work is reduced locally, but no new throughput workload was run and the historical durable write gap/formal current-head qualification remain OPEN.
+2026-11-30 OPEN performance qualification: the FastCDC residual O(n²) candidate scan is fixed locally, but no new end-to-end throughput workload or formal current-head qualification exists.

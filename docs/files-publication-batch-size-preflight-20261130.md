@@ -10,3 +10,5 @@ JSON 没有变化。页满、E2BIG、转义字符和 63/64/65 边界都保留回
 页组装。它不改变 `direct.publish_batch` 语义、Lease/Fencing、CAS、mapping、Store.PublishBatch、
 Sync/quorum/RF3 或失败 ACK 处理，也没有运行新的正式性能工作负载；历史约 20× write gap
 不能由此宣称修复。
+
+Follow-up 2026-11-30: the first implementation still scanned the existing page while estimating each candidate. Commit `23b05561` adds a cumulative `pagePublicationBytes` counter and an O(1) candidate formula; the page assembly path is now linear. The standalone test helper may still sum a supplied page for exactness checks.

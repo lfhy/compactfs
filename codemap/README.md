@@ -798,3 +798,5 @@ production cutover remain open.
 2026-11-30 `TransactBatch` 的 domain registry lock scope 收窄为每批一次；这是局部 CPU/RWMutex 优化，不是端到端性能资格。见 [lock scope](../docs/authority-transact-batch-lock-scope-20261130.md)。
 
 2026-11-30 FastCDC publication batch size preflight 由重复整页 marshal 改为增量计数，实际 flush wire 编码不变；仅局部性能优化。见 [size preflight](../docs/files-publication-batch-size-preflight-20261130.md)。
+
+2026-11-30 Follow-up `23b05561` makes FastCDC candidate page sizing genuinely linear by carrying cumulative encoded publication bytes; standalone exact-size checks remain unchanged.
