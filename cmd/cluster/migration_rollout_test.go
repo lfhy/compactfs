@@ -2331,6 +2331,83 @@ func TestMigrationRolloutRollbackRejectsMemberWithoutHashiCorpInventory(t *testi
 	}
 }
 
+func TestMigrationRolloutRollbackQuarantinesFirstStartSeedBeforeCompletion(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	completed, err := clusterauthority.LoadHashiCorpTargetStateInventory(cfg.HashiCorpTargetInventoryPath, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedMembers := append([]clusterauthority.HashiCorpTargetStateRecord(nil), completed.Members...)
+	for i := range seedMembers {
+		directory := cfg.HashiCorpTargetStateDirectories[seedMembers[i].NodeID]
+		markerPath := filepath.Join(directory, "bootstrap-state.json")
+		raw, err := os.ReadFile(markerPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		initializing := strings.Replace(string(raw), `"state":"complete"`, `"state":"initializing"`, 1)
+		if initializing == string(raw) {
+			t.Fatalf("member %q bootstrap marker did not contain complete state", seedMembers[i].NodeID)
+		}
+		if err := os.WriteFile(markerPath, []byte(initializing), 0600); err != nil {
+			t.Fatal(err)
+		}
+		bootstrapSum := sha256.Sum256([]byte(initializing))
+		seedMembers[i].BootstrapSHA256 = hex.EncodeToString(bootstrapSum[:])
+		stateHash := sha256.New()
+		for _, digest := range []string{seedMembers[i].IdentitySHA256, seedMembers[i].RaftStoreSHA256, seedMembers[i].BootstrapSHA256, seedMembers[i].SnapshotsSHA256} {
+			_, _ = stateHash.Write([]byte(digest))
+		}
+		seedMembers[i].StateSHA256 = hex.EncodeToString(stateHash.Sum(nil))
+	}
+	seedPath := filepath.Join(filepath.Dir(cfg.StatePath), "first-start-seed-inventory.json")
+	seed := clusterauthority.HashiCorpAuthoritySeedInventory{
+		Format: "compactfs-hashicorp-authority-seed", FormatVersion: 1,
+		MigrationID: target.MigrationID, TargetDigest: target.TargetDigest,
+		Members: seedMembers, CreatedAt: completed.CreatedAt,
+	}
+	if err := clusterauthority.PublishHashiCorpAuthoritySeedInventory(seedPath, target, seed); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(cfg.HashiCorpTargetInventoryPath); err != nil {
+		t.Fatal(err)
+	}
+	cfg.HashiCorpConversionReceiptPath = filepath.Join(filepath.Dir(cfg.StatePath), "conversion-receipt.json")
+	cfg.HashiCorpFirstStartRestoreBundlePath = filepath.Join(filepath.Dir(cfg.StatePath), "first-start-bundle.json")
+	cfg.HashiCorpFirstStartSeedInventoryPath = seedPath
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.rollbackHashiCorpTargetStateForState(migrationRolloutState{}, MigrationRollbackProof{}); err != nil {
+		t.Fatalf("first-start seed rollback: %v", err)
+	}
+	for _, member := range target.Members {
+		if _, err := os.Lstat(cfg.HashiCorpTargetStateDirectories[member.NodeID]); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("seed destination %q remains: %v", member.NodeID, err)
+		}
+	}
+	if err := r.rollbackHashiCorpTargetStateForState(migrationRolloutState{}, MigrationRollbackProof{}); err != nil {
+		t.Fatalf("idempotent first-start seed rollback: %v", err)
+	}
+	tampered := filepath.Join(cfg.HashiCorpTargetQuarantineDirectory, hashicorpStateNodeSuffixForTest(target.Members[0].NodeID))
+	if err := os.WriteFile(filepath.Join(tampered, "raft.db"), []byte("tampered-seed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.rollbackHashiCorpTargetStateForState(migrationRolloutState{}, MigrationRollbackProof{}); !errors.Is(err, clusterauthority.ErrMigrationMismatch) {
+		t.Fatalf("tampered first-start seed quarantine accepted: %v", err)
+	}
+}
+
+func hashicorpStateNodeSuffixForTest(nodeID string) string {
+	sum := sha256.Sum256([]byte(nodeID))
+	return hex.EncodeToString(sum[:])
+}
+
 func TestMigrationRolloutRollbackRejectsAllMissingHashiCorpTargetAfterTransferIntent(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	cfg.HashiCorpTargetSourceInventoryPath = cfg.HashiCorpTargetInventoryPath

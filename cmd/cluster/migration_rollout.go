@@ -1596,6 +1596,19 @@ func (r *MigrationRollout) rollbackHashiCorpTargetStateForState(state migrationR
 		} else if !errors.Is(rollbackErr, os.ErrNotExist) {
 			return rollbackErr
 		}
+		// A fresh first-start seed has only its initializing inventory until
+		// Node.Start publishes the completed target inventory. Route that
+		// pre-activation state through the seed rollback validator; the target
+		// state rollback API deliberately rejects an initializing inventory.
+		if r.hashiCorpFirstStartConfigured() {
+			if _, seedErr := os.Lstat(r.cfg.HashiCorpFirstStartSeedInventoryPath); seedErr == nil {
+				return clusterauthority.RollbackHashiCorpAuthoritySeedState(
+					r.cfg.HashiCorpTargetManifestPath, r.cfg.HashiCorpFirstStartSeedInventoryPath,
+					r.cfg.HashiCorpTargetStateDirectories, r.cfg.HashiCorpTargetQuarantineDirectory)
+			} else if !errors.Is(seedErr, os.ErrNotExist) {
+				return seedErr
+			}
+		}
 		for _, directory := range r.cfg.HashiCorpTargetStateDirectories {
 			if _, memberErr := os.Lstat(directory); memberErr == nil {
 				return clusterauthority.RollbackHashiCorpTargetStateMigration(r.cfg.HashiCorpTargetManifestPath,

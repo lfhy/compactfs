@@ -603,3 +603,4 @@ source fence → Authority/native target materialization → MigrationRollout fi
 Step. Missing or tampered sidecar stops before state persistence and external
 commands; valid sidecar persists `prepared`.
 2026-12-01 First-start rollout flow is now confirm target → release holds → wait for leader completion → re-read every target inventory/static field → persist `serving`; drift remains `target_confirming`. See [record](../docs/migration-rollout-first-start-readback-recheck-20261201.md).
+2026-12-01 First-start rollback flow: absent completed target inventory plus present seed inventory → validate every initializing member against the seed record → rename destinations to per-member quarantine → sync and allow exact retries; any digest or marker drift fails closed. A completed target inventory or rollback inventory keeps the ordinary target-state path.
