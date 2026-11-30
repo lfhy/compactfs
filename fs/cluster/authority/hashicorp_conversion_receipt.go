@@ -65,7 +65,46 @@ const (
 	authorityConversionReceiptVersion  = uint32(1)
 	maxAuthorityConversionReceiptBytes = int64(128 << 10)
 	authorityConversionPhasePrepared   = "prepared"
+	authorityConversionReceiptFile     = "hashicorp-conversion-receipt.json"
+	authorityConversionInventoryFile   = "hashicorp-conversion-inventory.json"
 )
+
+// AuthorityConversionReceiptPath returns the reserved receipt location in a
+// destination Authority directory. Presence opts a materialized multi-member
+// runtime into the stricter conversion evidence gate.
+func AuthorityConversionReceiptPath(directory string) string {
+	return filepath.Join(directory, authorityConversionReceiptFile)
+}
+
+// AuthorityConversionInventoryPath returns the complete post-materialization
+// member inventory consumed by the conversion startup gate.
+func AuthorityConversionInventoryPath(directory string) string {
+	return filepath.Join(directory, authorityConversionInventoryFile)
+}
+
+// ValidateAuthorityConversionReceiptForTarget validates the receipt's strict
+// schema and binds its destination fields to the published migration and
+// target manifest. Source fence, membership, CPFSAIM1 and native bytes were
+// validated offline when the receipt was created; startup does not reinterpret
+// weighted WAL or recreate those inputs.
+func ValidateAuthorityConversionReceiptForTarget(receipt AuthorityConversionReceipt, authority AuthorityMigrationManifest, target HashiCorpTargetManifest) error {
+	if err := authority.validate(); err != nil {
+		return err
+	}
+	if err := ValidateHashiCorpTargetManifestForAuthority(target, authority); err != nil {
+		return err
+	}
+	if err := validateAuthorityConversionReceipt(receipt); err != nil {
+		return err
+	}
+	if receipt.AuthorityMigrationID != authority.MigrationID || receipt.SourceCutDigest != authority.SourceDigest ||
+		receipt.TargetDigest != target.TargetDigest || receipt.TargetGroupID != target.GroupID ||
+		receipt.TargetGeneration != target.Generation || receipt.TargetEpoch != target.Epoch ||
+		!sameConversionMembers(receipt.TargetMembers, target.Members) {
+		return conversionMismatch("conversion receipt is not bound to target migration")
+	}
+	return nil
+}
 
 // NewAuthorityConversionReceipt constructs the only currently supported
 // phase. It requires a non-empty source journal and at least one native
@@ -157,7 +196,11 @@ func MarshalAuthorityConversionReceipt(receipt AuthorityConversionReceipt) ([]by
 // LoadAuthorityConversionReceipt reads one strict canonical receipt.
 func LoadAuthorityConversionReceipt(path string) (AuthorityConversionReceipt, error) {
 	var receipt AuthorityConversionReceipt
-	raw, err := readHashiCorpRegularFile(path, maxAuthorityConversionReceiptBytes)
+	normalized, err := normalizeHashiCorpInventoryPath(path)
+	if err != nil {
+		return receipt, err
+	}
+	raw, err := readHashiCorpRegularFile(normalized, maxAuthorityConversionReceiptBytes)
 	if err != nil {
 		return receipt, conversionMismatch("read receipt: %v", err)
 	}

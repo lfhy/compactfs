@@ -1,3 +1,4 @@
+2026-11-30 新增 [HashiCorp conversion start gate](hashicorp-conversion-start-gate-20261130.md)：显式 receipt 绑定 target/inventory 并 fail closed；不宣称 WAL restore、operator rollout、跨机或掉电。
 2026-11-30 新增 [weighted→HashiCorp conversion receipt](hashicorp-conversion-receipt-20261130.md)：strict versioned evidence 已测试，Node.Start restore、WAL/native conversion、operator rollout 和 physical qualification 仍 OPEN。
 2026-11-30 新增 [Meta HashiCorp iptables netns 门禁](meta-hashicorp-iptables-netns-20261130.md)：真实三进程同宿主 firewall isolation、多数派丢失、旧 leader stale write 与收敛 normal/race 通过；不扩大为跨机、掉电或完整迁移资格。
 

@@ -325,6 +325,11 @@ func (a *Authority) validateHashiCorpTargetManifestIfPresent() error {
 func (a *Authority) hashicorpSnapshotPeersIfPresent() (map[string]string, error) {
 	path := HashiCorpTargetManifestPath(a.cfg.Directory)
 	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		if _, receiptErr := os.Lstat(AuthorityConversionReceiptPath(a.cfg.Directory)); receiptErr == nil {
+			return nil, fmt.Errorf("%w: HashiCorp conversion receipt requires a target manifest", ErrMigrationMismatch)
+		} else if !errors.Is(receiptErr, os.ErrNotExist) {
+			return nil, fmt.Errorf("%w: inspect HashiCorp conversion receipt: %v", ErrMigrationMismatch, receiptErr)
+		}
 		return nil, nil
 	} else if err != nil {
 		return nil, fmt.Errorf("inspect HashiCorp target manifest: %w", err)
@@ -346,11 +351,48 @@ func (a *Authority) hashicorpSnapshotPeersIfPresent() (map[string]string, error)
 	if err := ValidateHashiCorpTargetManifestForAuthority(target, authority); err != nil {
 		return nil, fmt.Errorf("HashiCorp target manifest rejected: %w", err)
 	}
+	if err := a.validateHashiCorpConversionEvidence(authority, target); err != nil {
+		return nil, err
+	}
 	peers := make(map[string]string, len(target.Members))
 	for _, member := range target.Members {
 		peers[member.NodeID] = member.PeerNodeID
 	}
 	return peers, nil
+}
+
+// validateHashiCorpConversionEvidence is an explicit opt-in gate for the
+// offline non-empty weighted-to-HashiCorp conversion path. Ordinary
+// already-materialized HashiCorp runtimes remain compatible when no receipt is
+// present; once the receipt marker exists, startup requires both the strict
+// receipt/target binding and a complete post-materialization member inventory.
+// The inventory is evidence only: it does not import WAL or replace the
+// HashiCorp startup validator.
+func (a *Authority) validateHashiCorpConversionEvidence(authority AuthorityMigrationManifest, target HashiCorpTargetManifest) error {
+	receiptPath := AuthorityConversionReceiptPath(a.cfg.Directory)
+	if _, err := os.Lstat(receiptPath); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("%w: inspect HashiCorp conversion receipt: %v", ErrMigrationMismatch, err)
+	}
+	if a.Status().Last == 0 {
+		return fmt.Errorf("HashiCorp conversion receipt requires a non-empty Authority cut")
+	}
+	receipt, err := LoadAuthorityConversionReceipt(receiptPath)
+	if err != nil {
+		return fmt.Errorf("HashiCorp conversion receipt rejected: %w", err)
+	}
+	if err := ValidateAuthorityConversionReceiptForTarget(receipt, authority, target); err != nil {
+		return fmt.Errorf("HashiCorp conversion receipt rejected: %w", err)
+	}
+	inventoryPath := AuthorityConversionInventoryPath(a.cfg.Directory)
+	if _, err := os.Lstat(inventoryPath); err != nil {
+		return fmt.Errorf("%w: HashiCorp conversion inventory is required: %v", ErrMigrationMismatch, err)
+	}
+	if _, err := LoadHashiCorpTargetStateInventory(inventoryPath, target); err != nil {
+		return fmt.Errorf("HashiCorp conversion inventory rejected: %w", err)
+	}
+	return nil
 }
 
 // validateHashiCorpMigrationBootstrap authorizes the one safe exception to

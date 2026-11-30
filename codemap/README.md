@@ -1,3 +1,4 @@
+2026-11-30 HashiCorp target-manifest startup preflight now has an explicit conversion receipt/inventory gate; ordinary no-receipt materialized runtimes remain compatible, while receipt drift/missing inventory fails before Raft start. See [start gate](../docs/hashicorp-conversion-start-gate-20261130.md).
 2026-11-30 Authority 增加独立 weighted→HashiCorp 非空转换 receipt validator：绑定 fence/cut、membership/config、CPFSAIM1/native domain 和完整 target members，canonical/no-replace；尚未接启动恢复或 WAL 转换。见 [receipt](../docs/hashicorp-conversion-receipt-20261130.md)。
 2026-11-30 Meta HashiCorp product netns 新增独立 iptables 端口隔离门禁：每成员 mTLS Raft 端口与 HTTP 分离，自有 namespace chain、DROP counter、恢复精确收敛及 stale writer fail-closed 均由真实进程验证；仍是同宿主证据。见 [iptables gate](../docs/meta-hashicorp-iptables-netns-20261130.md)。
 

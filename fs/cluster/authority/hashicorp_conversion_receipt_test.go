@@ -175,6 +175,51 @@ func TestAuthorityConversionReceiptRejectsMalformedAndDrift(t *testing.T) {
 	}
 }
 
+func TestHashiCorpConversionEvidenceGateRequiresCompleteInventory(t *testing.T) {
+	f := newConversionReceiptFixture(t)
+	withoutTarget := t.TempDir()
+	if err := PublishAuthorityConversionReceipt(AuthorityConversionReceiptPath(withoutTarget), f.receipt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&Authority{cfg: Config{Directory: withoutTarget}}).hashicorpSnapshotPeersIfPresent(); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("receipt without target manifest was accepted: %v", err)
+	}
+
+	directory := t.TempDir()
+	if err := os.WriteFile(filepath.Join(directory, authorityMigrationFile), mustJSON(t, f.authority), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := PublishHashiCorpTargetManifest(HashiCorpTargetManifestPath(directory), f.target); err != nil {
+		t.Fatal(err)
+	}
+	if err := PublishAuthorityConversionReceipt(AuthorityConversionReceiptPath(directory), f.receipt); err != nil {
+		t.Fatal(err)
+	}
+	a := &Authority{cfg: Config{Directory: directory}, state: Status{Last: f.image.Last}}
+	if err := a.validateHashiCorpConversionEvidence(f.authority, f.target); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("missing conversion inventory was accepted: %v", err)
+	}
+
+	members := make([]HashiCorpTargetStateRecord, 0, len(f.target.Members))
+	for _, member := range f.target.Members {
+		identity, raftStore, bootstrap, snapshots := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64), strings.Repeat("d", 64)
+		members = append(members, HashiCorpTargetStateRecord{NodeID: member.NodeID, IdentitySHA256: identity, RaftStoreSHA256: raftStore, BootstrapSHA256: bootstrap, SnapshotsSHA256: snapshots, SnapshotFiles: 1, SnapshotBytes: 1, StateSHA256: combinedStateDigest(identity, raftStore, bootstrap, snapshots)})
+	}
+	inventory := HashiCorpTargetStateInventory{Format: hashicorpStateInventoryFormat, FormatVersion: hashicorpStateInventoryVersion, MigrationID: f.target.MigrationID, TargetDigest: f.target.TargetDigest, Members: members, CreatedAt: "2026-11-30T01:03:00Z"}
+	if err := PublishHashiCorpTargetStateInventory(AuthorityConversionInventoryPath(directory), f.target, inventory); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.validateHashiCorpConversionEvidence(f.authority, f.target); err != nil {
+		t.Fatalf("complete conversion inventory rejected: %v", err)
+	}
+	if err := os.WriteFile(AuthorityConversionInventoryPath(directory), []byte(`{"format":"tampered"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.validateHashiCorpConversionEvidence(f.authority, f.target); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("tampered conversion inventory was accepted: %v", err)
+	}
+}
+
 func mustJSON(t *testing.T, value any) []byte {
 	t.Helper()
 	raw, err := json.Marshal(value)

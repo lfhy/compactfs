@@ -1,3 +1,4 @@
+2026-11-30 HashiCorp conversion start gate was tested with isolated local authority fixtures only (receipt/target/inventory negative and positive controls); no target process was migrated, no `/data1` touched, and no cross-host/power-loss claim is made. See [start gate](hashicorp-conversion-start-gate-20261130.md).
 2026-11-30 Conversion receipt 单元/边界验证在 disk4 隔离 clone 完成（authority normal 61.201s，CGO1 race 98.698s），没有启动迁移目标、没有写 `/data1`，不提供跨机或掉电证据。见 [record](hashicorp-conversion-receipt-20261130.md)。
 2026-11-30 Meta HashiCorp iptables gate ran from `/srv/compactfs-xfs/disk4` only: real three-process Linux netns/veth, per-member mTLS Raft ports, owned iptables token chains and short TMPDIR; normal 9.440s/race 9.385s passed. It is same-host evidence, not cross-host or power-loss. No `/data1` or user service was touched. See [record](meta-hashicorp-iptables-netns-20261130.md).
 
