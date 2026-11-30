@@ -810,3 +810,4 @@ qualification.
 2026-11-30 `PublishHashiCorpConversionEvidence` 是 rollout 前置的 evidence promotion 边界：receipt/target/inventory 全部预检后按 canonical no-replace 发布三份固定记录；跨文件崩溃不被冒充事务，启动 gate 继续 fail closed。见 [promotion](../docs/hashicorp-conversion-evidence-promotion-20261130.md)。
 2026-11-30 MigrationRollout starting 在配置 receipt 时跳过 target-only materialize，先 transfer completed inventory，再按 promotion helper 发布 receipt/inventory/target；state 保存 receipt SHA-256 以绑定 crash resume。见 [rollout promotion](../docs/migration-rollout-hashicorp-conversion-evidence-20261130.md)。
 2026-11-30 Authority evidence promote CLI 复用 `InspectHashiCorpTargetState` 的 completed-marker/raft.db/snapshot 检查，再调用 promotion helper；seed initializing inventory 不能直接晋级。
+2026-11-30 真实 process 流程保持 seed initializing 与 serving evidence 分离：三成员 Node.Start/participant restore 完成后，receipt/inventory/target 才逐 Authority 根发布，随后 cold reopen 由 startup gate 复核。

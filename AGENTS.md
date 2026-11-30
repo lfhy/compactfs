@@ -216,3 +216,4 @@ bash scripts/build-fpga-worker.sh /path/to/fpga-gzip /path/to/compactfs-fpga-wor
 2026-11-30 Authority 新增 conversion evidence promotion helper：仅把已绑定的 target/receipt/completed inventory no-replace 发布到固定目录；初始化 inventory、漂移和 symlink fail closed，跨文件崩溃仍由启动门禁拒绝。见 docs/hashicorp-conversion-evidence-promotion-20261130.md。
 2026-11-30 MigrationRollout 可选接入 HashiCorp conversion receipt：首次 state 绑定 canonical digest，恢复时拒绝省略/漂移；starting 使用 receipt→completed inventory→target 的 promotion 顺序，无 receipt 保持兼容。见 docs/migration-rollout-hashicorp-conversion-evidence-20261130.md。
 2026-11-30 新增 `server migration-authority-evidence promote`：只对真实 Node.Start 后的 completed member state 做 inventory，再调用 receipt→inventory→target promotion；initializing/partial state 不会发布 serving 证据。
+2026-11-30 真实三成员 weighted seed 测试已接入 conversion receipt：Node.Start 完成后逐 runtime promotion，冷重启再过 receipt gate；证据限同宿主 loopback/mTLS，不外推跨机或掉电。

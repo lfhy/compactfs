@@ -249,3 +249,4 @@ python3 scripts/verify-gateway-cluster.py --binary "$WORK/compactfs-base" \
 2026-11-30 Evidence promotion tests use isolated temporary Authority directories only; no service, `/data1`, cross-host or power-loss claim. They cover completed promotion and initializing-inventory rejection.
 2026-11-30 Rollout receipt wiring tests use isolated temporary directories and paired-source negative controls; no `/data1`, service stop, cross-host or power-loss claim. Authority helper owns the real completed receipt promotion fixture.
 2026-11-30 Evidence promote CLI parser/negative tests use isolated temp roots; completed-state positive authority fixture remains in `fs/cluster/authority`, with no `/data1`, cross-host or power-loss claim.
+2026-11-30 Receipt-gated three-member process regression uses `t.TempDir()` only; normal/race both pass and no `/data1` or user service is touched. Evidence remains same-host loopback/mTLS.

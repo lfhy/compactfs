@@ -7,6 +7,8 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,12 +31,21 @@ func TestPrepareHashiCorpAuthoritySeedStartsThreeMembers(t *testing.T) {
 	if err := os.Mkdir(imageDirectory, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := PublishAuthoritySnapshotImageArtifact(imageDirectory, manifest, imagePayload, time.Date(2026, 11, 29, 8, 0, 0, 0, time.UTC)); err != nil {
+	artifact, err := PublishAuthoritySnapshotImageArtifact(imageDirectory, manifest, imagePayload, time.Date(2026, 11, 29, 8, 0, 0, 0, time.UTC))
+	if err != nil {
 		t.Fatal(err)
 	}
 	sourceDirectory := filepath.Join(root, "source")
 	sourceFenceID := seedDurableMigrationFence(t, sourceDirectory, manifest)
 	sourceMembershipPath := seedWeightedSourceMembershipEvidence(t, sourceDirectory, manifest, sourceFenceID)
+	membership, err := LoadWeightedSourceMembershipEvidence(sourceMembershipPath, manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := DecodeAuthoritySnapshotImage(imagePayload)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	ids := []string{"authority-1", "authority-2", "authority-3"}
 	tlsFixture := buildAuthorityHCTestTLS(t, root, ids)
@@ -57,6 +68,26 @@ func TestPrepareHashiCorpAuthoritySeedStartsThreeMembers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	nativeDomains := make([]AuthorityConversionDomain, 0, len(image.DomainApplied))
+	domainNames := make([]string, 0, len(image.DomainApplied))
+	for domain := range image.DomainApplied {
+		domainNames = append(domainNames, domain)
+	}
+	sort.Strings(domainNames)
+	for _, domain := range domainNames {
+		nativeDomains = append(nativeDomains, AuthorityConversionDomain{Domain: domain, Applied: image.DomainApplied[domain], Bytes: 1, Mode: 0o600, SHA256: strings.Repeat("a", 64)})
+	}
+	fence := MigrationFence{Format: migrationFenceFormat, FormatVersion: migrationFenceVersion,
+		MigrationID: sourceFenceID, AuthorityMigrationID: manifest.MigrationID, NativeMigrationID: strings.Repeat("b", 32),
+		Destination: manifest.Destination, Source: manifest.Source}
+	receipt, err := NewAuthorityConversionReceipt(manifest, fence, membership, artifact, image, strings.Repeat("c", 64), nativeDomains, target, time.Date(2026, 11, 29, 8, 0, 2, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	receiptPath := filepath.Join(root, "conversion-receipt.json")
+	if err := PublishAuthorityConversionReceipt(receiptPath, receipt); err != nil {
+		t.Fatal(err)
+	}
 	memberDirectories := make(map[string]string, len(ids))
 	specs := make([]authorityHCProcessSpec, len(ids))
 	for i, id := range ids {
@@ -77,7 +108,8 @@ func TestPrepareHashiCorpAuthoritySeedStartsThreeMembers(t *testing.T) {
 	inventoryPath := filepath.Join(root, "seed-inventory.json")
 	inventory, err := PrepareHashiCorpAuthoritySeed(HashiCorpAuthoritySeedSpec{
 		Authority: manifest, Target: target, SourceDirectory: sourceDirectory, SourceFenceID: sourceFenceID, SourceMembershipPath: sourceMembershipPath,
-		ImageDir: imageDirectory, Destinations: memberDirectories,
+		ConversionReceiptPath: receiptPath,
+		ImageDir:              imageDirectory, Destinations: memberDirectories,
 		Quarantine: filepath.Join(root, "quarantine"), Inventory: inventoryPath,
 	})
 	if err != nil {
@@ -117,6 +149,33 @@ func TestPrepareHashiCorpAuthoritySeedStartsThreeMembers(t *testing.T) {
 	seeded := mustAuthorityHCStatus(t, leader)
 	if seeded.Values["namespace/namespace:root"] != "created" || seeded.Values["writer-lease/writer:lease-1"] != "epoch=9,fence=7,ttl=30s" {
 		t.Fatalf("seeded domain values were not restored: %+v", seeded.Values)
+	}
+	completedInventory, err := InspectHashiCorpTargetState(target, memberDirectories, time.Date(2026, 11, 29, 8, 0, 4, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	completedInventoryPath := filepath.Join(root, "completed-inventory.json")
+	if err := PublishHashiCorpTargetStateInventory(completedInventoryPath, target, completedInventory); err != nil {
+		t.Fatal(err)
+	}
+	for _, spec := range specs {
+		if err := os.WriteFile(filepath.Join(spec.Directory, authorityMigrationFile), mustJSON(t, manifest), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := PublishHashiCorpConversionEvidence(spec.Directory, manifest, target, receiptPath, completedInventoryPath); err != nil {
+			t.Fatalf("promote conversion evidence for %s: %v", spec.NodeID, err)
+		}
+	}
+	for _, process := range processes {
+		process.kill()
+	}
+	processes = make(map[string]*authorityHCProcess, len(specs))
+	for _, spec := range specs {
+		processes[spec.NodeID] = startAuthorityHCProcess(t, spec)
+	}
+	leader = waitAuthorityHCLeader(t, processes, 40*time.Second)
+	if head := waitAuthorityHCConverged(t, processes, manifest.Source.Applied, 40*time.Second); head == "" {
+		t.Fatal("receipt-gated cluster did not converge after cold reopen")
 	}
 
 	appendResult := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 701, Op: "transact", Domain: "namespace", Payload: `{"key":"namespace:post-seed","value":"written"}`})

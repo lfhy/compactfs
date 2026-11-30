@@ -507,3 +507,4 @@ transfer, power-loss recovery, or production engine switch.
 2026-11-30 HashiCorp evidence promotion primitive now preflights completed target inventory and publishes fixed Authority receipt/inventory paths with no-replace; first-start restore remains OPEN.
 2026-11-30 MigrationRollout now has optional receipt-aware starting wiring with durable receipt digest binding; no receipt keeps compatibility. Positive conversion remains offline evidence only; first-start restore, WAL/native conversion, cross-host and power-loss remain OPEN.
 2026-11-30 新增 offline evidence promote CLI：实际 Node.Start 完成后才检查并发布 completed inventory；first-start restore 仍由 operator/真实 HashiCorp process 负责，验收不将命令本身当作跨机或掉电证据。
+2026-11-30 真实三成员 receipt-gated seed/Node.Start/cold-reopen normal+race 通过；范围是同宿主 mTLS process，跨物理机、掉电、operator drain/fence 和正式 native manifest 仍 OPEN。

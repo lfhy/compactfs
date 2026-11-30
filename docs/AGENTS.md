@@ -1325,3 +1325,4 @@ engine switching.
 2026-11-30 新增 [conversion evidence promotion](hashicorp-conversion-evidence-promotion-20261130.md)：完整 receipt/target/inventory 预检后发布固定 Authority 证据路径，跨文件非事务但 partial bundle 仍 fail closed。
 2026-11-30 新增 [MigrationRollout conversion evidence](migration-rollout-hashicorp-conversion-evidence-20261130.md)：CLI/controller 绑定 receipt digest 并在 starting 阶段调用 promotion；无 receipt 兼容路径及 WAL/native、跨机、掉电边界保持不变。
 2026-11-30 新增 Authority evidence promote CLI 的记录：它只把实际完成的成员 inventory 晋级到固定 runtime 路径，不提供 Node.Start、WAL/native、跨机或掉电保证。
+2026-11-30 新增 [receipt-gated process record](authority-hashicorp-receipt-process-20261130.md)：真实 weighted seed→Node.Start→逐 runtime promotion→冷重启 gate 通过，范围仍限同宿主。
