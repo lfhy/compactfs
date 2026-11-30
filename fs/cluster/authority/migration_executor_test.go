@@ -302,7 +302,20 @@ func TestRollbackHashiCorpAuthoritySeedStateQuarantinesAndRejectsCompletedInvent
 	if err := os.Rename(destinations[target.Members[0].NodeID], firstQuarantine); err != nil {
 		t.Fatal(err)
 	}
+	originalRaft, err := os.ReadFile(filepath.Join(firstQuarantine, "raft.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(firstQuarantine, "raft.db"), []byte("tampered-seed"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := PublishHashiCorpTargetManifest(filepath.Join(root, "target.json"), target); err != nil {
+		t.Fatal(err)
+	}
+	if err := RollbackHashiCorpAuthoritySeedState(filepath.Join(root, "target.json"), seedInventoryPath, destinations, quarantine); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("tampered quarantined seed accepted: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(firstQuarantine, "raft.db"), originalRaft, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := RollbackHashiCorpAuthoritySeedState(filepath.Join(root, "target.json"), seedInventoryPath, destinations, quarantine); err != nil {
