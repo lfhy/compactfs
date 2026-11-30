@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster/authority"
@@ -14,7 +15,8 @@ import (
 )
 
 // migrationAuthoritySeedCommand exposes the offline weighted-to-HashiCorp
-// seed executor. It never starts Raft or changes a serving process.
+// seed executor and its sidecar publication step. It never starts Raft or
+// changes a serving process.
 type migrationAuthoritySeedCommand struct {
 	action string
 
@@ -30,8 +32,8 @@ type migrationAuthoritySeedCommand struct {
 }
 
 func (c *migrationAuthoritySeedCommand) Init(args ...string) error {
-	if len(args) == 0 || (args[0] != "prepare" && args[0] != "rollback") {
-		return errors.New("server migration-authority-seed requires prepare or rollback")
+	if len(args) == 0 || (args[0] != "prepare" && args[0] != "rollback" && args[0] != "sidecar") {
+		return errors.New("server migration-authority-seed requires prepare, rollback or sidecar")
 	}
 	c.action, args = args[0], args[1:]
 	configPath, err := conf.DefaultPath()
@@ -56,14 +58,20 @@ func (c *migrationAuthoritySeedCommand) Init(args ...string) error {
 	if len(f.Args()) != 0 {
 		return errors.New("server migration-authority-seed does not accept positional arguments")
 	}
-	if c.targetManifest == "" || c.destinationDirs == "" || c.quarantine == "" {
-		return errors.New("migration-authority-seed requires target manifest, destination state dirs and quarantine")
+	if c.targetManifest == "" || c.destinationDirs == "" {
+		return errors.New("migration-authority-seed requires target manifest and destination state dirs")
+	}
+	if c.action != "sidecar" && c.quarantine == "" {
+		return errors.New("migration-authority-seed prepare or rollback requires quarantine")
 	}
 	if c.action == "prepare" && (c.authoritySource == "" || c.sourceFenceID == "" || c.imageDirectory == "") {
 		return errors.New("migration-authority-seed prepare requires authority source, source fence and image")
 	}
 	if c.action == "rollback" && c.inventory == "" {
 		return errors.New("migration-authority-seed rollback requires seed inventory")
+	}
+	if c.action == "sidecar" && (c.authoritySource == "" || c.conversionReceipt == "" || c.inventory == "") {
+		return errors.New("migration-authority-seed sidecar requires authority source, conversion receipt and seed inventory")
 	}
 	return nil
 }
@@ -96,6 +104,46 @@ func (c *migrationAuthoritySeedCommand) run(output io.Writer) error {
 	authorityManifest, err := authority.LoadAuthorityMigrationManifest(sourceDirectory)
 	if err != nil {
 		return fmt.Errorf("authority manifest: %w", err)
+	}
+	if c.action == "sidecar" {
+		receipt, err := authority.LoadAuthorityConversionReceipt(conf.ExpandUser(c.conversionReceipt))
+		if err != nil {
+			return fmt.Errorf("conversion receipt: %w", err)
+		}
+		seed, err := authority.LoadHashiCorpAuthoritySeedInventory(conf.ExpandUser(c.inventory), target)
+		if err != nil {
+			return fmt.Errorf("seed inventory: %w", err)
+		}
+		createdAt, err := time.Parse(time.RFC3339, seed.CreatedAt)
+		if err != nil {
+			return fmt.Errorf("seed inventory timestamp: %w", err)
+		}
+		for _, member := range target.Members {
+			directory, ok := destinations[member.NodeID]
+			if !ok {
+				return fmt.Errorf("destination-state-dirs: missing member %q", member.NodeID)
+			}
+			info, err := os.Lstat(directory)
+			if err != nil {
+				return fmt.Errorf("destination-state-dirs: inspect %s: %w", member.NodeID, err)
+			}
+			if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("destination-state-dirs: %s is not a regular directory", member.NodeID)
+			}
+			sidecar, err := authority.BuildHashiCorpFirstStartRestore(authorityManifest, target, receipt, seed, member.NodeID, createdAt)
+			if err != nil {
+				return fmt.Errorf("build first-start sidecar for %s: %w", member.NodeID, err)
+			}
+			if err := authority.PublishHashiCorpFirstStartRestore(authority.HashiCorpFirstStartRestorePath(directory), sidecar); err != nil {
+				return fmt.Errorf("publish first-start sidecar for %s: %w", member.NodeID, err)
+			}
+		}
+		return json.NewEncoder(output).Encode(struct {
+			Action       string `json:"action"`
+			Members      int    `json:"members"`
+			MigrationID  string `json:"migration_id"`
+			TargetDigest string `json:"target_digest"`
+		}{Action: c.action, Members: len(target.Members), MigrationID: target.MigrationID, TargetDigest: target.TargetDigest})
 	}
 	inventory, err := authority.PrepareHashiCorpAuthoritySeed(authority.HashiCorpAuthoritySeedSpec{
 		Authority: authorityManifest, Target: target, SourceDirectory: sourceDirectory,

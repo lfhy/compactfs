@@ -834,3 +834,4 @@ qualification.
 
 2026-11-30 server seed operator flow now exposes initializing-state rollback through the Authority quarantine API; completed evidence promotion and Node.Start gates remain separate.
 2026-11-30 First-start restore now has a strict canonical sidecar evidence layer. It binds a single initializing member to the migration, target, receipt, complete seed inventory, and member-state digest; no-replace publication is durable evidence only. The sidecar is deliberately outside `Node.Start` and serving activation until a future executor completes every member and finalizes the target.
+The seed CLI publishes one sidecar per existing member directory after loading the same target/receipt/seed evidence; it does not start Raft, promote a partial set, or change the activation gate.

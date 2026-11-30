@@ -17,6 +17,13 @@ file violations, and symlinked path components. The tests cover round-trip,
 no-replace retry, malformed JSON, receipt/target/seed/member drift, and the
 completed-inventory negative case in normal and race builds.
 
+The operator surface is `compactfs server migration-authority-seed sidecar`.
+It loads one canonical target manifest, conversion receipt, and initializing
+seed inventory, then requires an existing regular destination directory for
+every target member before publishing that member's sidecar. Publication is
+per-member and retryable; a partial set is never treated as a complete
+restore bundle.
+
 This is evidence plumbing only. It does not open Raft, restore CPFSAIM1 or
 native state, publish a completed marker, change `Node.Start`, or authorize a
 serving transition. The next production step still needs an explicit

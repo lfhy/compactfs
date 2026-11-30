@@ -57,3 +57,24 @@ func TestMigrationAuthoritySeedCLIRollbackRequiresSeedInventory(t *testing.T) {
 		t.Fatalf("unexpected rollback command: %+v", c.migrationAuthoritySeed)
 	}
 }
+
+func TestMigrationAuthoritySeedCLISidecarRequiresEvidence(t *testing.T) {
+	root := t.TempDir()
+	var c Command
+	if err := c.Init("migration-authority-seed", "sidecar", "--config=",
+		"--target-manifest", filepath.Join(root, "target.json"),
+		"--destination-state-dirs", filepath.Join(root, "destinations.json")); err == nil {
+		t.Fatal("sidecar without authority, receipt and seed inventory was accepted")
+	}
+	if err := c.Init("migration-authority-seed", "sidecar", "--config=",
+		"--authority-source", filepath.Join(root, "authority"),
+		"--target-manifest", filepath.Join(root, "target.json"),
+		"--conversion-receipt", filepath.Join(root, "receipt.json"),
+		"--destination-state-dirs", filepath.Join(root, "destinations.json"),
+		"--inventory", filepath.Join(root, "seed.json")); err != nil {
+		t.Fatal(err)
+	}
+	if c.migrationAuthoritySeed == nil || c.migrationAuthoritySeed.action != "sidecar" {
+		t.Fatalf("unexpected sidecar command: %+v", c.migrationAuthoritySeed)
+	}
+}
