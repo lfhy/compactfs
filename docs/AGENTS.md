@@ -1,3 +1,5 @@
+2026-12-01 Current Authority HashiCorp netns/veth evidence is bound to HEAD `7b7d2a9f`: both majority-loss and pre-expiry read-admission tests pass normal/race from disk4. Keep same-host Linux, cross-host, power-loss and operator-fence scopes explicit. See [evidence](authority-hashicorp-netns-current-7b7d2a9f.md).
+
 2026-12-01 Added the MigrationRollout first-start completion-gate record: leader-only durable activation completion is required before serving, while follower marker absence remains pending and marker drift fails closed. Same-host test evidence does not qualify weighted WAL/native conversion, operator drain/fence/rollback, cross-host or power-loss. See [completion gate](migration-rollout-first-start-completion-gate-20261201.md).
 
 2026-12-01 Added [HashiCorp first-start activation crash gate](hashicorp-first-start-activation-complete-20261201.md): versioned attempt/completion markers, sidecar identity checks, post-cut follower proof and crash-window negatives. It explicitly limits evidence to same-host lifecycle/readback and does not claim weighted WAL/native conversion, operator fencing, cross-host or power loss.

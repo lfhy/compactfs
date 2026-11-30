@@ -1,3 +1,5 @@
+2026-12-01 Authority network flow evidence at `7b7d2a9f`: form isolated veth partition → observe no-majority rejection and stale-leader fence → restore/re-elect → verify replacement writes and follower convergence. This is a same-host gate, not a physical-host or power-loss result. See [record](../docs/authority-hashicorp-netns-current-7b7d2a9f.md).
+
 2026-12-01 HashiCorp first-start rollout flow: validate all-member offline target inventory → publish conversion evidence → publish holds/releases → start runtimes → scan all completion markers → wait for at least one leader completion (followers may remain pending) → validate target proof/evidence → persist `serving`; missing completion times out and drift fails closed.
 
 

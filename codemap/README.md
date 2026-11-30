@@ -1,3 +1,5 @@
+2026-12-01 Authority HashiCorp network flow is verified at current HEAD `7b7d2a9f`: isolate follower → reject no-majority write/read → elect replacement → reject stale leader → catch up. The real netns/veth run is same-host Linux only. See [evidence](../docs/authority-hashicorp-netns-current-7b7d2a9f.md).
+
 2026-12-01 MigrationRollout's HashiCorp first-start path now separates all-member offline target inventory proof from the runtime activation gate: after release, one valid leader-only completion marker plus strict validation of all existing markers is required before `serving`; follower absence remains pending. See [completion gate](../docs/migration-rollout-first-start-completion-gate-20261201.md).
 
 2026-12-01 First-start activation is now a durable attempt→callback/barrier→completion sequence. Release/bootstrap alone stays pending; sidecars bind local NodeID and seed evidence, and a complete applied post-cut prefix is required before a follower skips historical-cut readback. See [record](../docs/hashicorp-first-start-activation-complete-20261201.md).

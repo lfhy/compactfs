@@ -1,3 +1,5 @@
+2026-12-01 `fs/cluster/authority/hashicorp_netns_linux_test.go` owns the current real netns/veth majority and read-admission harness; evidence is bound to `7b7d2a9f` and remains same-host-only. See [record](../docs/authority-hashicorp-netns-current-7b7d2a9f.md).
+
 2026-12-01 `cmd/cluster/migration_rollout.go` owns the post-release first-start completion gate; canonical marker validation remains in `fs/cluster/authority`. See [completion-gate record](../docs/migration-rollout-first-start-completion-gate-20261201.md).
 
 

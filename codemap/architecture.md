@@ -1,3 +1,5 @@
+2026-12-01 Current Authority HashiCorp transport evidence uses real same-host Linux netns/veth and mTLS ports; majority loss and read admission fail closed before replacement and converge after rejoin. Cross-host and power-loss semantics remain unverified. See [evidence](../docs/authority-hashicorp-netns-current-7b7d2a9f.md).
+
 2026-12-01 Rollout coordinator publishes per-member first-start release markers, then polls canonical completion markers. A leader writes completion only after the activation callback's final ReadBarrier; any existing drift fails closed, while follower marker absence is allowed until timeout. The coordinator persists `serving` only after one valid completion.
 
 
