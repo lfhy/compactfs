@@ -29,6 +29,7 @@ type migrationAuthoritySeedCommand struct {
 	destinationDirs   string
 	quarantine        string
 	inventory         string
+	bundle            string
 }
 
 func (c *migrationAuthoritySeedCommand) Init(args ...string) error {
@@ -52,6 +53,7 @@ func (c *migrationAuthoritySeedCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.destinationDirs, "destination-state-dirs", group, "destination_state_dirs", "", "canonical JSON map of target member IDs to fresh state directories")
 	f.StringConfigVar(&c.quarantine, "quarantine", group, "quarantine", "", "quarantine directory for failed or partial seed state")
 	f.StringConfigVar(&c.inventory, "inventory", group, "inventory", "", "optional canonical seed inventory JSON")
+	f.StringConfigVar(&c.bundle, "bundle", group, "bundle", "", "canonical all-member first-start restore bundle JSON")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -70,8 +72,8 @@ func (c *migrationAuthoritySeedCommand) Init(args ...string) error {
 	if c.action == "rollback" && c.inventory == "" {
 		return errors.New("migration-authority-seed rollback requires seed inventory")
 	}
-	if c.action == "sidecar" && (c.authoritySource == "" || c.conversionReceipt == "" || c.inventory == "") {
-		return errors.New("migration-authority-seed sidecar requires authority source, conversion receipt and seed inventory")
+	if c.action == "sidecar" && (c.authoritySource == "" || c.conversionReceipt == "" || c.inventory == "" || c.bundle == "") {
+		return errors.New("migration-authority-seed sidecar requires authority source, conversion receipt, seed inventory and bundle")
 	}
 	return nil
 }
@@ -118,6 +120,7 @@ func (c *migrationAuthoritySeedCommand) run(output io.Writer) error {
 		if err != nil {
 			return fmt.Errorf("seed inventory timestamp: %w", err)
 		}
+		sidecars := make(map[string]authority.HashiCorpFirstStartRestore, len(target.Members))
 		for _, member := range target.Members {
 			directory, ok := destinations[member.NodeID]
 			if !ok {
@@ -137,6 +140,14 @@ func (c *migrationAuthoritySeedCommand) run(output io.Writer) error {
 			if err := authority.PublishHashiCorpFirstStartRestore(authority.HashiCorpFirstStartRestorePath(directory), sidecar); err != nil {
 				return fmt.Errorf("publish first-start sidecar for %s: %w", member.NodeID, err)
 			}
+			sidecars[member.NodeID] = sidecar
+		}
+		bundle, err := authority.BuildHashiCorpFirstStartRestoreBundle(authorityManifest, target, receipt, seed, sidecars, createdAt)
+		if err != nil {
+			return fmt.Errorf("build first-start restore bundle: %w", err)
+		}
+		if err := authority.PublishHashiCorpFirstStartRestoreBundle(conf.ExpandUser(c.bundle), bundle); err != nil {
+			return fmt.Errorf("publish first-start restore bundle: %w", err)
 		}
 		return json.NewEncoder(output).Encode(struct {
 			Action       string `json:"action"`

@@ -1,5 +1,6 @@
 2026-11-30 HashiCorp first-start sidecar is canonical offline evidence binding one initializing target member to migration/target/conversion-receipt/seed digests. No Raft open, state restore, completed marker, serving authorization, or WAL conversion is performed; the explicit executor/finalize/activation hold remains a next step. See [record](../docs/authority-hashicorp-first-start-sidecar-20261130.md).
-The operator command `server migration-authority-seed sidecar` publishes these records per existing member directory and fails closed on missing/symlinked destinations; partial output remains non-serving.
+The operator command `server migration-authority-seed sidecar --bundle` publishes these records per existing member directory plus the all-member bundle and fails closed on missing/symlinked destinations; partial output remains non-serving.
+`HashiCorpFirstStartRestoreBundle` records the complete sidecar set for future all-member finalization, without opening Raft or authorizing service.
 
 2026-11-30 HashiCorp target-manifest startup preflight now has an explicit conversion receipt/inventory gate; ordinary no-receipt materialized runtimes remain compatible, while receipt drift/missing inventory fails before Raft start. See [start gate](../docs/hashicorp-conversion-start-gate-20261130.md).
 2026-11-30 Authority 增加独立 weighted→HashiCorp 非空转换 receipt validator：绑定 fence/cut、membership/config、CPFSAIM1/native domain 和完整 target members，canonical/no-replace；尚未接启动恢复或 WAL 转换。见 [receipt](../docs/hashicorp-conversion-receipt-20261130.md)。

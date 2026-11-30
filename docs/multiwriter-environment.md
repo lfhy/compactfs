@@ -273,4 +273,5 @@ python3 scripts/verify-gateway-cluster.py --binary "$WORK/compactfs-base" \
 
 2026-11-30 seed rollback CLI tests used isolated temporary roots under disk4 only; no `/data1`, service stop, cross-host or power-loss evidence.
 2026-11-30 First-start sidecar normal/race tests use isolated short temporary roots under `/srv/compactfs-xfs/disk4`; no `/data1` content or service is touched. These tests validate canonical evidence and local path durability only, not cross-host networking, physical power loss, or production operator rollout.
-The CLI parser negative/positive checks also use isolated test roots; no service is started by the sidecar action.
+The CLI parser negative/positive checks also use isolated test roots; no service is started by the sidecar action or bundle publication.
+Bundle normal/race tests likewise use disk4-only temporary roots and validate local canonical evidence, not cross-host or power-loss behavior.

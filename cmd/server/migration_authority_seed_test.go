@@ -71,7 +71,8 @@ func TestMigrationAuthoritySeedCLISidecarRequiresEvidence(t *testing.T) {
 		"--target-manifest", filepath.Join(root, "target.json"),
 		"--conversion-receipt", filepath.Join(root, "receipt.json"),
 		"--destination-state-dirs", filepath.Join(root, "destinations.json"),
-		"--inventory", filepath.Join(root, "seed.json")); err != nil {
+		"--inventory", filepath.Join(root, "seed.json"),
+		"--bundle", filepath.Join(root, "bundle.json")); err != nil {
 		t.Fatal(err)
 	}
 	if c.migrationAuthoritySeed == nil || c.migrationAuthoritySeed.action != "sidecar" {

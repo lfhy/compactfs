@@ -17,12 +17,20 @@ file violations, and symlinked path components. The tests cover round-trip,
 no-replace retry, malformed JSON, receipt/target/seed/member drift, and the
 completed-inventory negative case in normal and race builds.
 
-The operator surface is `compactfs server migration-authority-seed sidecar`.
+The operator surface is `compactfs server migration-authority-seed sidecar`
+with `--bundle` pointing to a coordinator-owned evidence path.
 It loads one canonical target manifest, conversion receipt, and initializing
 seed inventory, then requires an existing regular destination directory for
 every target member before publishing that member's sidecar. Publication is
 per-member and retryable; a partial set is never treated as a complete
 restore bundle.
+
+The authority package also provides `HashiCorpFirstStartRestoreBundle`. It
+hashes every canonical member sidecar in target order, binds the common
+receipt and seed inventory digests, and rejects missing, extra, or drifted
+members. The bundle has the same strict canonical/no-replace protocol and is
+an all-member preflight record for a future coordinator; it is not an
+activation or serving token.
 
 This is evidence plumbing only. It does not open Raft, restore CPFSAIM1 or
 native state, publish a completed marker, change `Node.Start`, or authorize a
