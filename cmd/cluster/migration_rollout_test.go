@@ -772,6 +772,62 @@ func TestHashiCorpRolloutBindsTargetIdentityAcrossResume(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutRejectsConversionReceiptForNonHashiCorpDestination(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	cfg.Destination = clusterauthority.MigrationEngine{Engine: clusterauthority.EnginePairedAuthority, Version: clusterauthority.EngineVersionV1}
+	cfg.HashiCorpConversionReceiptPath = filepath.Join(filepath.Dir(cfg.StatePath), "receipt.json")
+	if _, err := NewMigrationRollout(cfg); !errors.Is(err, ErrMigrationRollout) {
+		t.Fatalf("conversion receipt accepted for paired destination: %v", err)
+	}
+}
+
+func TestMigrationRolloutRejectsOmittedConversionReceiptAfterDurableBinding(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("initial state exists=%t err=%v", exists, err)
+	}
+	state.HashiCorpConversionReceiptRequired = true
+	state.HashiCorpConversionReceiptSHA256 = strings.Repeat("a", sha256.Size*2)
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("omitted conversion receipt accepted on resume: %v", err)
+	}
+}
+
+func TestMigrationRolloutRejectsMissingBoundConversionReceiptOnResume(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("initial state exists=%t err=%v", exists, err)
+	}
+	r.cfg.HashiCorpConversionReceiptPath = filepath.Join(filepath.Dir(cfg.StatePath), "missing-receipt.json")
+	state.HashiCorpConversionReceiptRequired = true
+	state.HashiCorpConversionReceiptSHA256 = strings.Repeat("b", sha256.Size*2)
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("missing bound conversion receipt accepted on resume: %v", err)
+	}
+}
+
 func TestMigrationRolloutMigratesLegacyStateVersionOnWrite(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	r, err := NewMigrationRollout(cfg)

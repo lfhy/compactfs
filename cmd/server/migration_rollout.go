@@ -30,6 +30,7 @@ type migrationRolloutCommand struct {
 	authorityQuarantine, nativeQuarantine                                                                                string
 	metaQuiesceEvidence, authQuiesceEvidence, nativeDrainEvidence                                                        string
 	hashicorpTargetManifest, hashicorpTargetInventory, hashicorpTargetStateDirs                                          string
+	hashicorpConversionReceipt                                                                                           string
 	hashicorpTargetSourceInventory, hashicorpTargetSourceStateDirs, hashicorpSourceMembership, hashicorpTargetQuarantine string
 	destinationEngine                                                                                                    string
 	destinationVersion                                                                                                   uint64
@@ -62,6 +63,7 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.nativeDrainEvidence, "native-drain-evidence", group, "native_drain_evidence", "", "native drain evidence file written by confirm/rollback commands")
 	f.StringConfigVar(&c.hashicorpTargetManifest, "hashicorp-target-manifest", group, "hashicorp_target_manifest", "", "canonical HashiCorp target manifest JSON")
 	f.StringConfigVar(&c.hashicorpTargetInventory, "hashicorp-target-inventory", group, "hashicorp_target_inventory", "", "canonical per-member HashiCorp state inventory JSON")
+	f.StringConfigVar(&c.hashicorpConversionReceipt, "hashicorp-conversion-receipt", group, "hashicorp_conversion_receipt", "", "bound HashiCorp conversion receipt JSON")
 	f.StringConfigVar(&c.hashicorpTargetStateDirs, "hashicorp-target-state-dirs", group, "hashicorp_target_state_dirs", "", "JSON map of HashiCorp member IDs to state directories")
 	f.StringConfigVar(&c.hashicorpTargetSourceInventory, "hashicorp-target-source-inventory", group, "hashicorp_target_source_inventory", "", "canonical source HashiCorp state inventory JSON for transfer")
 	f.StringConfigVar(&c.hashicorpTargetSourceStateDirs, "hashicorp-target-source-state-dirs", group, "hashicorp_target_source_state_dirs", "", "JSON map of source HashiCorp member IDs to state directories")
@@ -93,6 +95,9 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	if c.destinationEngine == string(clusterauthority.EngineHashiCorpRaft) &&
 		(c.hashicorpTargetManifest == "" || c.hashicorpTargetInventory == "" || c.hashicorpTargetStateDirs == "" || c.hashicorpTargetQuarantine == "") {
 		return errors.New("hashicorp migration-rollout requires target manifest, inventory, state directories and quarantine")
+	}
+	if c.destinationEngine != string(clusterauthority.EngineHashiCorpRaft) && c.hashicorpConversionReceipt != "" {
+		return errors.New("hashicorp conversion receipt requires hashicorp-raft destination")
 	}
 	if (c.hashicorpTargetSourceInventory == "") != (c.hashicorpTargetSourceStateDirs == "") {
 		return errors.New("hashicorp migration-rollout source inventory and state directories must be provided together")
@@ -177,6 +182,7 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 		MetaQuiesceEvidencePath:   conf.ExpandUser(c.metaQuiesceEvidence), AuthQuiesceEvidencePath: conf.ExpandUser(c.authQuiesceEvidence),
 		NativeDrainEvidencePath:     conf.ExpandUser(c.nativeDrainEvidence),
 		HashiCorpTargetManifestPath: conf.ExpandUser(c.hashicorpTargetManifest), HashiCorpTargetInventoryPath: conf.ExpandUser(c.hashicorpTargetInventory),
+		HashiCorpConversionReceiptPath:     conf.ExpandUser(c.hashicorpConversionReceipt),
 		HashiCorpTargetStateDirectories:    targetStateDirs,
 		HashiCorpTargetSourceInventoryPath: conf.ExpandUser(c.hashicorpTargetSourceInventory), HashiCorpTargetSourceStateDirectories: targetSourceStateDirs,
 		HashiCorpSourceMembershipEvidencePath: conf.ExpandUser(c.hashicorpSourceMembership),

@@ -59,6 +59,19 @@ func TestMigrationRolloutCLIParsesExplicitOperatorInputs(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutCLIParsesConversionReceipt(t *testing.T) {
+	receipt := filepath.Join(t.TempDir(), "receipt.json")
+	args := migrationRolloutCLIArgs(t, `["/bin/true"]`)
+	args = append(args, "--hashicorp-conversion-receipt", receipt)
+	var c Command
+	if err := c.Init(args...); err != nil {
+		t.Fatal(err)
+	}
+	if c.migrationRollout == nil || c.migrationRollout.hashicorpConversionReceipt != receipt {
+		t.Fatalf("conversion receipt flag was not parsed: %+v", c.migrationRollout)
+	}
+}
+
 func TestMigrationRolloutCLIRejectsShellCommand(t *testing.T) {
 	var c Command
 	if err := c.Init(migrationRolloutCLIArgs(t, `["sh","-c","true"]`)...); err != nil {
