@@ -74,14 +74,25 @@ func (a *Authority) TransactBatch(ctx context.Context, prepare PrepareDomainBatc
 	}
 	commands := make([][]byte, len(planned))
 	results := make([]Result, len(planned))
-	previous, total := s.HeadHash, 0
-	for i, command := range planned {
-		a.mu.RLock()
-		registered := a.domains[command.Domain] != nil
-		a.mu.RUnlock()
-		if !registered || command.Domain == "" || len(command.Domain) > 128 {
+	// Registration is immutable after consensus/activation. Validate the
+	// complete caller-owned plan under one read lock, then keep the encoder
+	// lock-free; this removes one RWMutex pair per command without weakening
+	// admission, term, quorum, Sync or RF3 boundaries.
+	a.mu.RLock()
+	for _, command := range planned {
+		registered := command.Domain != "" && len(command.Domain) <= 128 && a.domains[command.Domain] != nil
+		if !registered {
+			a.mu.RUnlock()
 			return nil, errors.New("batch command requires a registered authority domain")
 		}
+		if len(command.Payload) > a.cfg.MaxEntryBytes {
+			a.mu.RUnlock()
+			return nil, errors.New("authority proposal batch exceeds byte limit")
+		}
+	}
+	a.mu.RUnlock()
+	previous, total := s.HeadHash, 0
+	for i, command := range planned {
 		if len(command.Payload) > a.cfg.MaxEntryBytes || len(command.Payload) > MaxTransactBatchBytes-total {
 			return nil, errors.New("authority proposal batch exceeds byte limit")
 		}

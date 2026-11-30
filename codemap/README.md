@@ -794,3 +794,5 @@ production cutover remain open.
 2026-11-30 MigrationRollout receipt preflight 新增 native manifest digest/domain binding，防止任意 fixture digest 进入 production rollout；native participant transaction 仍 OPEN。见 [native binding](../docs/migration-rollout-hashicorp-native-binding-20261130.md)。
 
 2026-11-30 新增 [Authority target rehearsal](../docs/authority-target-rehearsal-20261130.md)：disk4 normal/race 实测 target state 生命周期与 rollback quarantine，未扩展跨机/掉电资格。
+
+2026-11-30 `TransactBatch` 的 domain registry lock scope 收窄为每批一次；这是局部 CPU/RWMutex 优化，不是端到端性能资格。见 [lock scope](../docs/authority-transact-batch-lock-scope-20261130.md)。

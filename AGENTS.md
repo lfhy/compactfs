@@ -227,3 +227,5 @@ bash scripts/build-fpga-worker.sh /path/to/fpga-gzip /path/to/compactfs-fpga-wor
 2026-11-30 HashiCorp conversion receipt 在 MigrationRollout 中绑定 canonical native manifest digest 与逐域元数据，避免测试 fixture digest 冒充生产 native 证据；不改变 WAL、Sync、fence 或跨机边界。
 
 2026-11-30 在 `/srv/compactfs-xfs/disk4` 隔离目录实测 HashiCorp target materialize/restart/failover/rollback normal+raced 通过；仅同宿主 target-state rehearsal，不宣称 WAL/native、operator fence、跨机或掉电。
+
+2026-11-30 Authority TransactBatch 采用整批一次 domain registry 读锁后无锁编码，减少本地 RWMutex 操作；不旁路 Sync/quorum/Lease/Fencing/RF3，也不宣称修复历史 20× 性能差距。

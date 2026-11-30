@@ -1336,3 +1336,5 @@ engine switching.
 2026-11-30 新增 [`HashiCorp receipt native binding`](migration-rollout-hashicorp-native-binding-20261130.md)：receipt 与 native manifest 的 canonical digest/逐域字段在 rollout 初始及恢复时校验。
 
 2026-11-30 新增 [HashiCorp target rehearsal](authority-target-rehearsal-20261130.md)：disk4 隔离目录实测 materialize/restart/failover/rollback normal+raced 通过，范围限同宿主。
+
+2026-11-30 新增 [TransactBatch lock scope](authority-transact-batch-lock-scope-20261130.md)：只记录一次性 domain 校验微优化和其确认边界。

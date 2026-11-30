@@ -260,3 +260,5 @@ python3 scripts/verify-gateway-cluster.py --binary "$WORK/compactfs-base" \
 2026-11-30 Native-manifest receipt-binding tests use the existing isolated rollout fixture and no `/data1` or services; the check is canonical metadata only.
 
 2026-11-30 `TestHashiCorpTargetStateMaterializeRestartFailoverRollback` used only `/srv/compactfs-xfs/disk4/authority-target-rehearsal-20261130*`; no `/data1`, service stop or cross-host/power claim.
+
+2026-11-30 TransactBatch lock-scope regression uses isolated package tests only; no `/data1`, service, network or physical-failure claim. No new performance workload was run under the 1M budget.
