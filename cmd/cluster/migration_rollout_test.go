@@ -2419,6 +2419,117 @@ func TestMigrationRolloutRollbackBindsPostStartHashiCorpInventory(t *testing.T) 
 	}
 }
 
+func TestMigrationRolloutWaitsForFirstStartActivationCompletion(t *testing.T) {
+	root := t.TempDir()
+	destinations := map[string]string{"target-a": filepath.Join(root, "target-a"), "target-b": filepath.Join(root, "target-b")}
+	hold := clusterauthority.HashiCorpFirstStartActivationHold{
+		Format:               "compactfs-hashicorp-first-start-activation-hold",
+		FormatVersion:        1,
+		RolloutMigrationID:   strings.Repeat("a", 32),
+		AuthorityMigrationID: strings.Repeat("b", 32),
+		TargetMigrationID:    strings.Repeat("c", 32),
+		TargetDigest:         strings.Repeat("d", 64),
+		BundleSHA256:         strings.Repeat("e", 64),
+		SeedInventorySHA256:  strings.Repeat("f", 64),
+		CreatedAt:            "2026-12-01T00:00:00Z",
+	}
+	for nodeID, directory := range destinations {
+		if err := os.MkdirAll(directory, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := clusterauthority.PublishHashiCorpFirstStartActivationHold(directory, hold); err != nil {
+			t.Fatalf("publish hold %s: %v", nodeID, err)
+		}
+		if err := clusterauthority.PublishHashiCorpFirstStartActivationRelease(directory, hold, strings.Repeat("1", 64), time.Date(2026, 12, 1, 0, 0, 1, 0, time.UTC)); err != nil {
+			t.Fatalf("publish release %s: %v", nodeID, err)
+		}
+	}
+	r := &MigrationRollout{}
+	go func() {
+		time.Sleep(75 * time.Millisecond)
+		_ = clusterauthority.PublishHashiCorpFirstStartActivationComplete(destinations["target-a"], 2, time.Date(2026, 12, 1, 0, 0, 2, 0, time.UTC))
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if err := r.waitHashiCorpFirstStartActivation(ctx, destinations); err != nil {
+		t.Fatalf("completion markers did not unblock rollout: %v", err)
+	}
+}
+
+func TestMigrationRolloutFirstStartCompletionTimeoutFailsClosed(t *testing.T) {
+	directory := t.TempDir()
+	hold := clusterauthority.HashiCorpFirstStartActivationHold{
+		Format:               "compactfs-hashicorp-first-start-activation-hold",
+		FormatVersion:        1,
+		RolloutMigrationID:   strings.Repeat("a", 32),
+		AuthorityMigrationID: strings.Repeat("b", 32),
+		TargetMigrationID:    strings.Repeat("c", 32),
+		TargetDigest:         strings.Repeat("d", 64),
+		BundleSHA256:         strings.Repeat("e", 64),
+		SeedInventorySHA256:  strings.Repeat("f", 64),
+		CreatedAt:            "2026-12-01T00:00:00Z",
+	}
+	if err := clusterauthority.PublishHashiCorpFirstStartActivationHold(directory, hold); err != nil {
+		t.Fatal(err)
+	}
+	if err := clusterauthority.PublishHashiCorpFirstStartActivationRelease(directory, hold, strings.Repeat("1", 64), time.Date(2026, 12, 1, 0, 0, 1, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 80*time.Millisecond)
+	defer cancel()
+	err := (&MigrationRollout{}).waitHashiCorpFirstStartActivation(ctx, map[string]string{"target-a": directory})
+	if !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("missing completion marker error=%v, want ErrMigrationRolloutProof", err)
+	}
+}
+
+func TestMigrationRolloutFirstStartCompletionDriftFailsClosed(t *testing.T) {
+	root := t.TempDir()
+	directory := filepath.Join(root, "target-a")
+	driftedDirectory := filepath.Join(root, "target-b")
+	if err := os.MkdirAll(directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(driftedDirectory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	hold := clusterauthority.HashiCorpFirstStartActivationHold{
+		Format:               "compactfs-hashicorp-first-start-activation-hold",
+		FormatVersion:        1,
+		RolloutMigrationID:   strings.Repeat("a", 32),
+		AuthorityMigrationID: strings.Repeat("b", 32),
+		TargetMigrationID:    strings.Repeat("c", 32),
+		TargetDigest:         strings.Repeat("d", 64),
+		BundleSHA256:         strings.Repeat("e", 64),
+		SeedInventorySHA256:  strings.Repeat("f", 64),
+		CreatedAt:            "2026-12-01T00:00:00Z",
+	}
+	if err := clusterauthority.PublishHashiCorpFirstStartActivationHold(directory, hold); err != nil {
+		t.Fatal(err)
+	}
+	if err := clusterauthority.PublishHashiCorpFirstStartActivationRelease(directory, hold, strings.Repeat("1", 64), time.Date(2026, 12, 1, 0, 0, 1, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	if err := clusterauthority.PublishHashiCorpFirstStartActivationComplete(directory, 2, time.Date(2026, 12, 1, 0, 0, 2, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	if err := clusterauthority.PublishHashiCorpFirstStartActivationHold(driftedDirectory, hold); err != nil {
+		t.Fatal(err)
+	}
+	if err := clusterauthority.PublishHashiCorpFirstStartActivationRelease(driftedDirectory, hold, strings.Repeat("1", 64), time.Date(2026, 12, 1, 0, 0, 1, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(clusterauthority.HashiCorpFirstStartActivationCompletePath(driftedDirectory), []byte(`{"format":"tampered"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	err := (&MigrationRollout{}).waitHashiCorpFirstStartActivation(ctx, map[string]string{"target-a": directory, "target-b": driftedDirectory})
+	if !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("drifted completion marker error=%v, want ErrMigrationRolloutProof", err)
+	}
+}
+
 func TestMigrationRolloutRejectsChangedHashiCorpSourceInventoryOnResume(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	sourceInventory := cfg.HashiCorpTargetInventoryPath

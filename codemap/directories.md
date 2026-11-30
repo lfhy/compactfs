@@ -1,3 +1,5 @@
+2026-12-01 `cmd/cluster/migration_rollout.go` owns the post-release first-start completion gate; canonical marker validation remains in `fs/cluster/authority`. See [completion-gate record](../docs/migration-rollout-first-start-completion-gate-20261201.md).
+
 
 2026-12-01 `fs/cluster/authority/hashicorp_first_start_activation.go` now owns versioned hold/release/attempt/completion markers plus sidecar and receipt identity checks; `hashicorp_authority.go` selects strict cut or static post-cut proof per local activation state. This remains runtime metadata gating with no volume/WAL format change. See [record](../docs/hashicorp-first-start-activation-complete-20261201.md).
 

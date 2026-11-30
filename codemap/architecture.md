@@ -1,3 +1,5 @@
+2026-12-01 Rollout coordinator publishes per-member first-start release markers, then polls canonical completion markers. A leader writes completion only after the activation callback's final ReadBarrier; any existing drift fails closed, while follower marker absence is allowed until timeout. The coordinator persists `serving` only after one valid completion.
+
 
 2026-12-01 HashiCorp first-start activation adds local durable attempt/completion markers around the callback. Preflight uses a strict receipt cut for an unfinished attempt; a follower beyond the cut must prove the cut entry and native watermarks before static evidence rejoin. Sidecar NodeID/hold seed and available receipt digest checks are startup bindings, not WAL conversion or serving tokens. See [record](../docs/hashicorp-first-start-activation-complete-20261201.md).
 

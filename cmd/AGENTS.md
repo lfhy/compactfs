@@ -1,3 +1,5 @@
+2026-12-01 Command rollout target confirmation now waits for a valid leader-only HashiCorp first-start completion marker after hold release; existing drift fails immediately and missing completion keeps the state target_confirming until timeout. This does not claim all followers activated or production conversion. See ../docs/migration-rollout-first-start-completion-gate-20261201.md.
+
 2026-11-30 `cmd/cluster` adds the opt-in MigrationRollout v4 fresh HashiCorp first-start evidence path. It binds sidecar/seed files before lifecycle commands, promotes completed evidence only after all members complete, and releases per-runtime activation afterward; weighted/native conversion and production qualification remain open. See [`migration-rollout-first-start-preflight`](../docs/migration-rollout-first-start-preflight-20261130.md).
 
 2026-11-30 Meta registerPlacement installs BatchCommitFunc only from the Open-validated weighted Consensus identity at construction. Do not derive capability from live Ready/Role or ErrNotReady, and do not scalar-fallback unknown ranges. No CLI/TOML change. See [publication batch](../docs/placement-publication-batch-20261130.md).

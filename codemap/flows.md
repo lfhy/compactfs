@@ -1,3 +1,5 @@
+2026-12-01 HashiCorp first-start rollout flow: validate all-member offline target inventory → publish conversion evidence → publish holds/releases → start runtimes → scan all completion markers → wait for at least one leader completion (followers may remain pending) → validate target proof/evidence → persist `serving`; missing completion times out and drift fails closed.
+
 
 2026-12-01 First-start crash flow: sidecar+hold → release → local leader barrier → optional attempt marker → source-cut/prefix proof → callback → final barrier → completion marker. A crash before completion remains pending; followers beyond the source cut require an applied prefix anchor before static rejoin. This flow is same-host lifecycle evidence only. See [record](../docs/hashicorp-first-start-activation-complete-20261201.md).
 

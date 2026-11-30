@@ -1,3 +1,5 @@
+2026-12-01 Next: exercise the first-start completion gate through operator drain/fence and rollback rehearsal, including leader loss while followers remain held. Preserve the at-least-one leader completion rule, strict validation of existing markers, timeout fail-closed behavior, and all-member offline inventory proof; do not require follower markers or claim weighted WAL/native, cross-host or power-loss evidence.
+
 2026-12-01 Next: exercise the durable attempt/completion gate through operator drain/fence and rollback rehearsal. Keep staged coordinator receipt timing, per-member sidecar digest checks, and complete applied-prefix proof fail-closed; do not claim weighted WAL/native conversion, cross-host or power-loss from same-host tests.
 
 2026-12-01 Next: wire the now-validated first-start readback into receipt-aware per-member restore and rollback rehearsal; preserve the completed-marker/static-evidence split, and do not reinterpret weighted WAL or claim cross-host/power-loss from the loopback three-process test. Performance audits found no safe fixed/raw shortcut; keep Sync/quorum/RF3/Lease/CAS intact.

@@ -1,3 +1,5 @@
+2026-12-01 MigrationRollout HashiCorp first-start flow now has a post-release runtime completion gate: at least one valid leader callback marker is required before `serving`, with strict validation of any existing member markers. Keep the all-member offline inventory check and document same-host limits. See ../docs/migration-rollout-first-start-completion-gate-20261201.md.
+
 2026-12-01 Map first-start activation as two durable phases: an optional per-member attempt marker crosses the local leader barrier, and a completion marker follows callback plus final barrier. Sidecar identity/receipt bindings and complete post-cut prefix proof remain fail-closed; this is not WAL/native or cross-host/power evidence. See [record](../docs/hashicorp-first-start-activation-complete-20261201.md).
 
 2026-12-01 Map the receipt preflight phase split: initializing sidecar state performs one live source-cut readback; completed state validates static evidence so post-cut journal advancement and cold rejoin remain valid. Keep this separate from WAL/native conversion and cross-host/power evidence. See [record](../docs/hashicorp-conversion-cut-restart-20261201.md).

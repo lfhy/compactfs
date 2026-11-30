@@ -696,7 +696,7 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		}
 		if state.Destination.Engine == clusterauthority.EngineHashiCorpRaft {
 			if r.hashiCorpFirstStartConfigured() {
-				if err := r.finalizeHashiCorpFirstStart(state, bundle.Authority, readbackDigest); err != nil {
+				if err := r.finalizeHashiCorpFirstStart(ctx, state, bundle.Authority, readbackDigest); err != nil {
 					return false, err
 				}
 			} else if err := r.validateHashiCorpTargetReadback(state, readbackDigest); err != nil {
@@ -1246,7 +1246,7 @@ func (r *MigrationRollout) validateHashiCorpTargetReadback(state migrationRollou
 // inventory is never overwritten; target inventory is published only after
 // all members are complete, and receipt promotion remains no-replace and
 // idempotent per Authority runtime root.
-func (r *MigrationRollout) finalizeHashiCorpFirstStart(state migrationRolloutState, authorityManifest clusterauthority.AuthorityMigrationManifest, expectedDigest string) error {
+func (r *MigrationRollout) finalizeHashiCorpFirstStart(ctx context.Context, state migrationRolloutState, authorityManifest clusterauthority.AuthorityMigrationManifest, expectedDigest string) error {
 	target, err := r.loadHashiCorpTargetManifest(authorityManifest)
 	if err != nil {
 		return err
@@ -1301,7 +1301,59 @@ func (r *MigrationRollout) finalizeHashiCorpFirstStart(state migrationRolloutSta
 			return fmt.Errorf("%w: release first-start activation for member %q: %v", ErrMigrationRollout, nodeID, err)
 		}
 	}
+	if err := r.waitHashiCorpFirstStartActivation(ctx, destinations); err != nil {
+		return err
+	}
 	return nil
+}
+
+// waitHashiCorpFirstStartActivation keeps the rollout in target_confirming
+// until at least one fresh member has durably completed its local activation
+// callback and final ReadBarrier. The callback is leader-only; followers may
+// remain held without publishing a completion marker. Publishing a release
+// only opens the gate; it is not serving evidence. Every marker that exists is
+// still checked on each pass; drifted evidence fails immediately, while
+// missing evidence keeps the rollout held until the operation context expires
+// and then fails closed.
+func (r *MigrationRollout) waitHashiCorpFirstStartActivation(ctx context.Context, destinations map[string]string) error {
+	waitCtx := ctx
+	stop := func() {}
+	if r.cfg.OperationTimeout > 0 {
+		var cancel context.CancelFunc
+		waitCtx, cancel = context.WithTimeout(ctx, r.cfg.OperationTimeout)
+		stop = cancel
+	}
+	defer stop()
+	if len(destinations) == 0 {
+		return fmt.Errorf("%w: first-start activation has no member destinations", ErrMigrationRolloutProof)
+	}
+	nodes := make([]string, 0, len(destinations))
+	for nodeID := range destinations {
+		nodes = append(nodes, nodeID)
+	}
+	sort.Strings(nodes)
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		completedCount := 0
+		for _, nodeID := range nodes {
+			completed, err := clusterauthority.HashiCorpFirstStartActivationCompleted(destinations[nodeID])
+			if err != nil {
+				return fmt.Errorf("%w: first-start activation completion for member %q: %v", ErrMigrationRolloutProof, nodeID, err)
+			}
+			if completed {
+				completedCount++
+			}
+		}
+		if completedCount != 0 {
+			return nil
+		}
+		select {
+		case <-waitCtx.Done():
+			return fmt.Errorf("%w: first-start activation completion did not arrive before timeout: %v", ErrMigrationRolloutProof, waitCtx.Err())
+		case <-ticker.C:
+		}
+	}
 }
 
 // materializeHashiCorpTargetManifest publishes the operator-validated target
