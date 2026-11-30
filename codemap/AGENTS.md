@@ -1,3 +1,5 @@
+2026-11-30 Map `HashiCorpFirstStartRestore` as versioned canonical offline evidence only: it binds one initializing seed member to authority/target/receipt/seed digests and uses no-replace publication. Keep the future executor, all-member finalize, activation hold, and serving gate distinct; do not draw this sidecar as WAL/native restore or production engine switch. See [sidecar](../docs/authority-hashicorp-first-start-sidecar-20261130.md).
+
 2026-11-30 architecture/flows 需标出 conversion receipt gate 是显式 opt-in 的 target/inventory preflight，不是 HashiCorp WAL importer 或 restore。
 2026-11-30 architecture/flows 记录 conversion receipt 仅为离线 source-cut 证据；不得把它画成 HashiCorp Node.Start/WAL importer 或生产 engine switch。
 2026-11-30 architecture/flows 需引用 Meta HashiCorp 独立端口 iptables 门禁的同宿主边界；不要把它扩写为跨物理机或掉电证明。

@@ -1,3 +1,5 @@
+2026-11-30 HashiCorp first-start restore sidecar now binds an initializing member to canonical migration/target/receipt/seed/member digests with no-replace publication and strict load validation. It is offline evidence only: no Node.Start restore, completed marker, serving authorization, WAL conversion, cross-host or power-loss claim. See docs/authority-hashicorp-first-start-sidecar-20261130.md.
+
 2026-11-30 HashiCorp runtime 对显式 conversion receipt 接入 fail-closed target/inventory gate；普通无 receipt 的已物化实例保持兼容，gate 不解释 weighted WAL、不执行 restore。见 docs/hashicorp-conversion-start-gate-20261130.md。
 2026-11-30 新增独立 `AuthorityConversionReceipt` 严格绑定 weighted source fence/cut、CPFSAIM1、native domains 和完整 HashiCorp target；当前只做离线证据读写/校验，不接 Node.Start/WAL，不宣称生产切换。见 docs/hashicorp-conversion-receipt-20261130.md。
 2026-11-30 Meta HashiCorp 独立 Raft 端口 iptables 门禁已加入：仅在自有 netns token chain 上 DROP HashiCorp mTLS 端口，HTTP 仍可读；普通/race 实际产品通过，范围只限同宿主，不替代跨机、掉电或 weighted WAL/native rollout。见 docs/meta-hashicorp-iptables-netns-20261130.md。

@@ -833,3 +833,4 @@ qualification.
 2026-11-30 fresh HashiCorp seed 回收只消费 initializing inventory，并以逐成员 rename+fsync quarantine 保留失败状态；receipt gate、Node.Start 和 serving activation 不变。
 
 2026-11-30 server seed operator flow now exposes initializing-state rollback through the Authority quarantine API; completed evidence promotion and Node.Start gates remain separate.
+2026-11-30 First-start restore now has a strict canonical sidecar evidence layer. It binds a single initializing member to the migration, target, receipt, complete seed inventory, and member-state digest; no-replace publication is durable evidence only. The sidecar is deliberately outside `Node.Start` and serving activation until a future executor completes every member and finalizes the target.

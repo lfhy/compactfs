@@ -272,3 +272,4 @@ python3 scripts/verify-gateway-cluster.py --binary "$WORK/compactfs-base" \
 2026-11-30 seed quarantine regression used only `/srv/compactfs-xfs/disk4/seed-quarantine-*`; no `/data1`, service stop, network or physical-failure evidence.
 
 2026-11-30 seed rollback CLI tests used isolated temporary roots under disk4 only; no `/data1`, service stop, cross-host or power-loss evidence.
+2026-11-30 First-start sidecar normal/race tests use isolated short temporary roots under `/srv/compactfs-xfs/disk4`; no `/data1` content or service is touched. These tests validate canonical evidence and local path durability only, not cross-host networking, physical power loss, or production operator rollout.

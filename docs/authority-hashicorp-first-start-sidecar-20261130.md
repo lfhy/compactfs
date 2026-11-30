@@ -1,0 +1,25 @@
+# HashiCorp first-start restore sidecar (2026-11-30)
+
+This change adds a versioned, canonical JSON sidecar for the offline
+weighted-to-HashiCorp first-start boundary. The sidecar binds one target
+member's initializing seed to the exact Authority migration, target manifest,
+conversion receipt, complete seed inventory, and member state digest that
+produced it. `BuildHashiCorpFirstStartRestore` and
+`ValidateHashiCorpFirstStartRestore` reject identity, receipt, target, member,
+timestamp, format, and digest drift. Completed HashiCorp state inventories
+are rejected: an initializing seed is not serving evidence.
+
+`PublishHashiCorpFirstStartRestore` uses canonical bytes, a synced temporary
+file, no-replace hard-link publication, and directory sync. An exact retry is
+idempotent; different bytes return `ErrMigrationFork`. Loading rejects
+unknown or duplicate JSON fields, trailing data, non-canonical bytes, regular
+file violations, and symlinked path components. The tests cover round-trip,
+no-replace retry, malformed JSON, receipt/target/seed/member drift, and the
+completed-inventory negative case in normal and race builds.
+
+This is evidence plumbing only. It does not open Raft, restore CPFSAIM1 or
+native state, publish a completed marker, change `Node.Start`, or authorize a
+serving transition. The next production step still needs an explicit
+per-member restore executor, all-member completion/finalization, activation
+hold, quarantine/rollback rehearsal, and operator drain/fence evidence.
+The tests use only isolated `/srv/compactfs-xfs/disk4` temporary roots.
