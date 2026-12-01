@@ -455,7 +455,7 @@ migration.
 
 2026-11-25 [Files local quiesce proof](files-quiesce-proof-20261125.md) 记录 callback-scoped 的本地 mutation drain/flush 观察；它必须和 Authority fence/native proof 绑定，不能单独宣称迁移、跨机或掉电资格。
 
-2026-12-02 Added [whole-file entry-gate fold](files-entry-gate-fold-20261202.md): weighted create/final requests reuse their already-required Authority range admission instead of taking separate dispatcher read Gates. Stale generation has zero proposals; old peers, non-weighted assemblies and unrelated methods retain the old Gate. The theoretical whole-file fresh-read count is 6->4, while Raft ranges, payloads, RF3, native Sync and confirmation boundaries are unchanged. No throughput claim or exact-ELF A/B exists yet.
+2026-12-02 Added [whole-file entry-gate fold](files-entry-gate-fold-20261202.md): weighted create/final requests reuse their already-required Authority range admission instead of taking separate dispatcher read Gates. Stale generation has zero proposals; old peers, non-weighted assemblies and unrelated methods retain the old Gate. The exact-ELF A/B at `4d3fec93` measured +7.890580%/+6.071698%/+6.238937%, median +6.238937%, ADOPTED, with all 12,000 writes durable-closed and RF3/cleanup PASS. It removes admission reads only; the 20.54x gap remains OPEN. See [A/B](files-entry-gate-fold-ab-20261202.md).
 
 2026-12-02 Added [Authority batch post-commit proof](authority-batch-postcommit-proof-20261202.md): `TransactBatchWithPostCommitProof` may bind an exact applied application/Raft range; `TryViewAfterCommit` validates without an implicit fresh read while `ViewAfterCommit` keeps its fallback. No production consumer or throughput result yet.
 
