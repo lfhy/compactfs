@@ -132,6 +132,13 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 				return
 			}
 			a.migrationFencePending.Store(false)
+			if !proposalStarted {
+				// Capability, cut and watermark admission failures happen before
+				// any consensus proposal. Keep the current leader runtime usable
+				// so an operator can upgrade/reconnect a voter and retry without
+				// silently retiring a still-valid source term.
+				return
+			}
 			a.mu.RLock()
 			weighted, hashicorp := a.raft, a.hashicorp
 			a.mu.RUnlock()
@@ -187,6 +194,17 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 	status = a.Status()
 	if !migrationFenceForCut(fence, status) {
 		return fmt.Errorf("%w: fence source cut changed during native watermark validation", ErrMigrationMismatch)
+	}
+	if a.cfg.Weighted {
+		r, err := a.weightedRuntime()
+		if err != nil {
+			return err
+		}
+		call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+		defer stop()
+		if err := r.engine.AllVoterCapabilityBarrier(call, status.Term, weightedAuthorityCapabilities); err != nil {
+			return errors.Join(ErrNotReady, fmt.Errorf("weighted voter capability gate: %w", err))
+		}
 	}
 	engine, err := consensusEngineFromStatus(status)
 	if err != nil {

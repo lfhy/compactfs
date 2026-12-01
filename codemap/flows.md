@@ -1,6 +1,8 @@
+2026-12-01 Migration fence flow: after the fresh quorum and native-watermark checks, weighted Authority probes every positive-weight voter for the exact engine/migration-fence capability set. Any old, unavailable or partitioned voter fails closed before local activation retirement or control proposal; HashiCorp still lacks this explicit all-member capability flow.
+
 2026-12-01 Snapshot flow: a durable migration fence is read with its canonical control marker during capture; the source cut and destination engine are checked, and the versioned CPFSAIM/CPFSAUS payload carries both. HashiCorp restore writes the marker with the application cut/FSM watermark transaction; weighted restore persists it after native participant restore and remains suspended until consensus clear.
 
-2026-12-01 Snapshot flow now checks the replicated migration fence immediately after acquiring the Authority gate, returning `ErrMigrationFenced` before inactive-leader classification; after consensus clear, the existing capture gate and format checks remain unchanged. See [record](../docs/authority-migration-fence-snapshot-gate-20261201.md).
+2026-12-01 Snapshot flow checks the replicated migration fence immediately after acquiring the Authority gate, returning `ErrMigrationFenced` before inactive-leader classification; fenced capture then emits the versioned fence/control metadata and restore remains suspended until consensus clear. See [record](../docs/authority-migration-fence-snapshot-gate-20261201.md).
 
 2026-12-01 Public rollback flow: durable rollback intent → rollback proof/evidence → first-start receipt/bundle/seed validation → initializing seed member quarantine → Authority/native quarantine → `closed`. It is a local coordinator rehearsal and does not imply external fencing, weighted WAL conversion, cross-host or power-loss semantics. See [record](../docs/migration-rollout-public-first-start-rollback-20261201.md).
 

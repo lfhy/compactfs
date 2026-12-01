@@ -16,6 +16,14 @@ func (r *Node) responseLocked() Response {
 	resp, _ := r.responseWithCommitTermLocked()
 	return resp
 }
+func (r *Node) capabilityResponseLocked() Response {
+	resp := r.responseLocked()
+	if r.cfg.Capabilities != nil {
+		resp.CapabilityVersion = CapabilityVersion
+		resp.Capabilities = cloneCapabilities(r.cfg.Capabilities)
+	}
+	return resp
+}
 func (r *Node) responseWithCommitTermLocked() (Response, bool) {
 	resp := Response{NodeID: r.cfg.NodeID, ConfigHash: r.state.ConfigHash, Term: r.state.Term, Role: r.role, LeaderID: r.leader, Commit: r.state.Commit, VotingReady: r.state.VotingReady}
 	commitTermOK := true
@@ -83,6 +91,9 @@ func (r *Node) Handle(ctx context.Context, from string, q Request) (Response, er
 	}
 	if q.Operation == "probe" {
 		return r.responseLocked(), nil
+	}
+	if q.Operation == CapabilityProbeOperation {
+		return r.capabilityResponseLocked(), nil
 	}
 	if q.Operation != "pre_vote" && q.Operation != "vote" && q.Operation != "append" {
 		return r.responseLocked(), errors.New("unknown weighted raft operation")

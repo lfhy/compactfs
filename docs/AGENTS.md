@@ -1,3 +1,5 @@
+2026-12-01 Added [weighted capability barrier](weighted-capability-barrier-20261201.md): weighted Authority probes every positive-weight voter before migration-fence proposal and fails closed on old/missing/partitioned capabilities even with a healthy quorum. HashiCorp all-member capability probing, cross-host and power-loss evidence remain open.
+
 2026-12-01 Added [Authority snapshot fence metadata](authority-snapshot-fence-v2-20261201.md): old CPFSAIM1 v1/CPFSAUS1 v2 bytes remain compatible, fenced images use CPFSAIM1 v2/CPFSAUS1 v3, and restore retains the durable fence/control marker. This does not close mixed-version capability, cross-host or power-loss qualification.
 2026-12-01 Added [Authority migration-fence snapshot gate](authority-migration-fence-snapshot-gate-20261201.md): public weighted/HashiCorp snapshot calls preserve `ErrMigrationFenced` instead of exposing only inactive-leader status, while the existing payload fence gate remains. This is API/error-contract evidence only; no WAL/native, cross-host, power-loss, operator-drain or performance qualification.
 

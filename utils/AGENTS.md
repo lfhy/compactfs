@@ -1,3 +1,5 @@
+2026-12-01 `utils/raft` adds the versioned all-positive-voter capability barrier used by weighted Authority migration fences. It is an additive child-package protocol field and does not alter the parent utility dependency direction, quorum, WAL or confirmation boundaries; HashiCorp all-member capability probing remains open. See [`docs/weighted-capability-barrier-20261201.md`](../docs/weighted-capability-barrier-20261201.md).
+
 2026-11-30 HashiCorp adds optional owned static snapshot producer bindings; unknown producer/wrong peer fail before domain restore or file publication. No envelope/marker/Sync change; see [record](../docs/hashicorp-snapshot-producer-binding-20261130.md).
 
 2026-11-30 HashiCorp snapshot-covered sparse WAL startup uses a validated snapshot cut and single-View actual-record visitor, retaining historical static-config checks. No on-disk or Sync change; see [record](../docs/hashicorp-snapshot-covered-wal-gap-20261130.md).

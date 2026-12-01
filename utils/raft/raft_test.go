@@ -131,6 +131,7 @@ type weightedHTTPCluster struct {
 	client             *http.Client
 	maxEntry, maxBatch int
 	maxSnapshotChunk   int
+	capabilities       map[string][]Capability
 	rpcDelay           time.Duration
 	batches            map[string][][]int
 	installChunks      map[string][]int
@@ -150,7 +151,7 @@ func newWeightedHTTPClusterSnapshot(t testing.TB, members []Member, maxSnapshotC
 func newWeightedHTTPClusterLimitsSnapshot(t testing.TB, members []Member, maxEntry, maxBatch, maxSnapshotChunk int) *weightedHTTPCluster {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &weightedHTTPCluster{maxEntry: maxEntry, maxBatch: maxBatch, maxSnapshotChunk: maxSnapshotChunk, batches: map[string][][]int{}, installChunks: map[string][]int{}, t: t, members: members, nodes: map[string]*Node{}, machines: map[string]*weightedTestMachine{}, dirs: map[string]string{}, servers: map[string]*httptest.Server{}, blocked: map[string]bool{}, client: &http.Client{Timeout: time.Second}, ctx: ctx, cancel: cancel}
+	c := &weightedHTTPCluster{maxEntry: maxEntry, maxBatch: maxBatch, maxSnapshotChunk: maxSnapshotChunk, capabilities: map[string][]Capability{}, batches: map[string][][]int{}, installChunks: map[string][]int{}, t: t, members: members, nodes: map[string]*Node{}, machines: map[string]*weightedTestMachine{}, dirs: map[string]string{}, servers: map[string]*httptest.Server{}, blocked: map[string]bool{}, client: &http.Client{Timeout: time.Second}, ctx: ctx, cancel: cancel}
 	for _, m := range members {
 		id := m.ID
 		c.dirs[id] = filepath.Join(t.TempDir(), id)
@@ -204,6 +205,9 @@ func (c *weightedHTTPCluster) start(id string, fresh bool) {
 	}
 	machine := &weightedTestMachine{data: map[uint64]string{}}
 	cfg := Config{Bootstrap: !fresh, Directory: c.dirs[id], ClusterID: "weighted-test", NodeID: id, Members: c.members, Apply: machine.apply, RestoreSnapshot: machine.restore, ElectionTimeout: 180 * time.Millisecond, HeartbeatInterval: 25 * time.Millisecond, RPCTimeout: 100 * time.Millisecond, MaxBatchEntries: 3, MaxEntryBytes: c.maxEntry, MaxBatchBytes: c.maxBatch, MaxSnapshotChunkBytes: c.maxSnapshotChunk}
+	c.mu.Lock()
+	cfg.Capabilities = cloneCapabilities(c.capabilities[id])
+	c.mu.Unlock()
 	if c.maxBatch > 0 {
 		cfg.MaxBatchEntries = 64
 	}

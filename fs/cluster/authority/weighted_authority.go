@@ -51,6 +51,7 @@ func (a *Authority) weightedRaftConfig(cfg raft.Config) raft.Config {
 	}
 	cfg.Apply = a.applyWeighted
 	cfg.ApplyBatch = a.applyWeightedBatch
+	cfg = addWeightedAuthorityCapabilities(cfg)
 	if cfg.RestoreSnapshot == nil {
 		cfg.RestoreSnapshot = a.RestoreLocalSnapshot
 	}

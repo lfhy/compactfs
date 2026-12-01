@@ -49,6 +49,11 @@ type Config struct {
 	SnapshotInstallTimeout                         time.Duration
 	MaxEntryBytes, MaxBatchEntries, MaxBatchBytes  int
 	MaxSnapshotBytes, MaxSnapshotChunkBytes        int
+	// Capabilities advertises the immutable engine and command versions this
+	// node can execute. A nil slice means the node has no capability probe and
+	// therefore cannot pass AllVoterCapabilityBarrier. The list is copied and
+	// normalized by Open; it is never used by ordinary append/quorum paths.
+	Capabilities []Capability
 }
 
 type Entry struct {
@@ -96,20 +101,22 @@ type SnapshotInstall struct {
 }
 
 type Response struct {
-	ReadID             string `json:"read_id,omitempty"`
-	Role               string `json:"role"`
-	LeaderID           string `json:"leader_id"`
-	Commit             uint64 `json:"commit"`
-	CommitTerm         uint64 `json:"commit_term"`
-	VotingReady        bool   `json:"voting_ready"`
-	NodeID             string `json:"node_id"`
-	ConfigHash         string `json:"config_hash"`
-	Term               uint64 `json:"term"`
-	VoteGranted        bool   `json:"vote_granted,omitempty"`
-	Success            bool   `json:"success,omitempty"`
-	MatchIndex         uint64 `json:"match_index,omitempty"`
-	ConflictIndex      uint64 `json:"conflict_index,omitempty"`
-	SnapshotGeneration uint64 `json:"snapshot_generation,omitempty"`
+	ReadID             string       `json:"read_id,omitempty"`
+	Role               string       `json:"role"`
+	LeaderID           string       `json:"leader_id"`
+	Commit             uint64       `json:"commit"`
+	CommitTerm         uint64       `json:"commit_term"`
+	VotingReady        bool         `json:"voting_ready"`
+	NodeID             string       `json:"node_id"`
+	ConfigHash         string       `json:"config_hash"`
+	Term               uint64       `json:"term"`
+	VoteGranted        bool         `json:"vote_granted,omitempty"`
+	Success            bool         `json:"success,omitempty"`
+	MatchIndex         uint64       `json:"match_index,omitempty"`
+	ConflictIndex      uint64       `json:"conflict_index,omitempty"`
+	SnapshotGeneration uint64       `json:"snapshot_generation,omitempty"`
+	CapabilityVersion  uint32       `json:"capability_version,omitempty"`
+	Capabilities       []Capability `json:"capabilities,omitempty"`
 }
 
 type Status struct {
@@ -289,6 +296,11 @@ func Open(cfg Config) (*Node, error) {
 	if cfg.MaxSnapshotChunkBytes < 1 || cfg.MaxSnapshotChunkBytes > 64<<20 || cfg.MaxSnapshotChunkBytes > cfg.MaxSnapshotBytes {
 		return nil, errors.New("invalid weighted raft snapshot chunk limit")
 	}
+	capabilities, err := normalizeCapabilities(cfg.Capabilities)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Capabilities = capabilities
 	if len(cfg.Members) == 0 {
 		cfg.Members = []Member{{ID: cfg.NodeID, Weight: 1, Priority: 100}}
 	}
