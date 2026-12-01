@@ -1,3 +1,5 @@
+2026-12-02 Product migration-fence CLI netns gate uses the same real `gw`, three weighted Meta, and three RF3 Data ELF, with fence/status/clear and writerlease operations as separate product subprocesses. It validates authenticated mode-0600 evidence, zero-mutation Files proofs, a live majority with unchanged Authority cut and explicit rejected writes/controls, stale-cut/wrong-ID refusal, and exact-ID clear followed by a successful write. Normal/race harness runs pass on disk4; same-host only, without cross-host, power-loss, external operator fence, Auth control, or WAL/native conversion qualification. See [evidence](../docs/migration-fence-cli-product-netns-20261202.md).
+
 2026-12-02 full-window raw `direct.begin_prepare` optionally merges begin snapshot/Gates, writerlease Acquire, placement reservation and Data grants into one control RPC; old peers and non-eligible windows stay scalar. Three-pair c=1 smoke median +6.11%, a control-RTT gain that does not reduce Authority commands or native Sync, so the 20.54x gap stays OPEN. See [record](../docs/direct-begin-prepare-rebase-20261201.md).
 
 
