@@ -23,6 +23,11 @@ import (
 	"github.com/lfhy/compactfs/fs/option"
 )
 
+// GenerationBatchIssuer signs independently approved grants after proving the
+// captured Files service generation in the same fresh Authority view. It must
+// not recursively call the service Gate or Authority ViewBarrier.
+type GenerationBatchIssuer func(context.Context, string, []cluster.Grant) ([]cluster.Credentials, error)
+
 type ServerConfig struct {
 	// NamespaceID is derived from the authenticated identity, never a request path.
 	NamespaceID string
@@ -88,7 +93,14 @@ type ServerConfig struct {
 	// grants under a shared authority barrier. It has the same cancellation and
 	// concurrency requirements as Issue and must preserve order and exact scope.
 	// When nil, direct grants use Issue once per replica or read page.
-	IssueBatch                  cluster.BatchIssuer
+	IssueBatch cluster.BatchIssuer
+	// IssueBatchAtGeneration additionally proves the Files service generation in
+	// the same fresh Authority view that signs these grants. It must not invoke
+	// Gate/ViewBarrier recursively. Direct begin/prepare may reuse this proof
+	// instead of its historical middle standalone Gate. A canonical hit issues
+	// no credentials, so the handler still performs Gate after preparation.
+	// Nil is a plain signer and retains every historical Gate.
+	IssueBatchAtGeneration      GenerationBatchIssuer
 	Authenticate                cluster.Authenticator
 	MaxIO, MaxHandles, MaxPlans int
 	PlanTTL, SessionTTL         time.Duration
@@ -270,6 +282,9 @@ type Server struct {
 func NewServer(cfg ServerConfig) (*Server, error) {
 	if cfg.FileSystem == nil || cfg.Authority == nil || cfg.ClusterID == "" || cfg.NodeID == "" {
 		return nil, errors.New("filesystem, authority, cluster and node identity required")
+	}
+	if cfg.IssueBatchAtGeneration != nil && cfg.Gate == nil {
+		return nil, errors.New("generation-bound batch issuer requires a service gate")
 	}
 	cfg.Leases = normalizeWriterLeases(cfg.Leases)
 	if cfg.AcquireAfterRelease != nil {
@@ -1231,6 +1246,19 @@ func (s *Server) issue(ctx context.Context, principal string, grant cluster.Gran
 func (s *Server) issueBatch(ctx context.Context, principal string, grants []cluster.Grant) ([]cluster.Credentials, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if s.cfg.IssueBatchAtGeneration != nil {
+		credentials, err := s.cfg.IssueBatchAtGeneration(ctx, principal, grants)
+		if err != nil {
+			return nil, err
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if len(credentials) != len(grants) {
+			return nil, errors.New("generation-bound batch issuer returned an incomplete credential set")
+		}
+		return credentials, nil
 	}
 	if s.cfg.IssueBatch != nil {
 		credentials, err := s.cfg.IssueBatch(ctx, principal, grants)

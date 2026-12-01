@@ -475,6 +475,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 				continue
 			}
 			scope := metaNamespaceScope(authority, v, leases, authorityCfg.Weighted)
+			scope.batchIssuer = authorityBatchIssuerAtGeneration(authority.ViewBarrier, generation.check, tickets, rawIssuer, rawBatch)
 			fileGate := generation.Gate
 			if authorityCfg.Weighted {
 				// Only callers sealed before a new fresh view share that view.

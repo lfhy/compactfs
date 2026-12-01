@@ -1,3 +1,5 @@
+2026-12-02 Files adds a distinct generation-bound batch issuer contract. It proves the captured Files term/activation and signs credentials in one fresh Authority view; plain `BatchIssuer` remains weaker and cannot skip the middle begin/prepare Gate. Canonical hits take a post-prepare Gate. Lease/Fencing, RF3, native Apply/Sync and quorum are unchanged. See [record](../docs/direct-begin-prepare-gate-reuse-20261202.md).
+
 
 2026-12-01 Files consumes weighted `TransactBatch` for `direct.publish_commit`: the placement publication and its dependent namespace mapping share one durable Raft range while each native domain keeps its own Apply and Sync. Batch committers must preserve caller domains; no HashiCorp/paired emulation, no cross-domain atomicity and no reduction in native durability steps is claimed.
 

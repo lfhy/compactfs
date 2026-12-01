@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lfhy/compactfs/fs/cluster"
+	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 )
 
@@ -170,7 +172,264 @@ func TestDirectBeginPrepareExistingCanonicalUsesCommit(t *testing.T) {
 	publishCommitReadback(t, f, file.Inode(), body)
 }
 
-func TestDirectBeginPrepareSecondGateFailureNeverRetries(t *testing.T) {
+func TestDirectBeginPrepareIssuerFailureNeverRetries(t *testing.T) {
+	// The lease double controls exact local ownership and cleanup only. Real
+	// placement, authenticated RPCs and RF3 are retained; this is not consensus.
+	leases := newBeginBlockedLeases(false)
+	var gateCalls atomic.Int32
+	var signerCalls atomic.Int32
+	wantCleanup := make(chan writerlease.Record, 1)
+	var server *Server
+	f := newDirectFixtureConfigured(t, false, func(cfg *ServerConfig) {
+		cfg.Leases, cfg.MaxPlans = leases, 1
+		cfg.Gate = func(context.Context) error {
+			gateCalls.Add(1)
+			return nil
+		}
+		cfg.IssueBatchAtGeneration = func(context.Context, string, []cluster.Grant) ([]cluster.Credentials, error) {
+			signerCalls.Add(1)
+			server.mu.Lock()
+			leasesRemaining := len(server.leases)
+			server.mu.Unlock()
+			if leasesRemaining != 1 {
+				return nil, errors.New("fresh signer did not follow the installed begin lease")
+			}
+			leases.mu.Lock()
+			if len(leases.records) == 1 {
+				for _, record := range leases.records {
+					wantCleanup <- record
+				}
+			}
+			leases.mu.Unlock()
+			return nil, syscall.EAGAIN
+		}
+	}, "raw")
+	server = f.server
+	t.Cleanup(leases.resume)
+	t.Cleanup(leases.resumeAcquire)
+	client, calls := newBeginPrepareClient(t, f, nil)
+	file := publishCommitFile(t, client, "fresh-issuer-failure")
+	calls.reset()
+	before := f.calls.Load()
+	gateCalls.Store(0)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if n, err := file.WriteAt(ctx, []byte("late EAGAIN is not a safe begin retry"), 0); !errors.Is(err, syscall.EAGAIN) || n != 0 {
+		t.Fatalf("fresh issuer failure n=%d err=%v", n, err)
+	}
+	if gateCalls.Load() != 1 || signerCalls.Load() != 1 {
+		t.Fatalf("fresh entry Gates=%d signer calls=%d, want one each", gateCalls.Load(), signerCalls.Load())
+	}
+	if leases.calls.Load() != 1 {
+		t.Fatalf("late EAGAIN performed %d Acquire calls", leases.calls.Load())
+	}
+	calls.requireDirect(t, map[string]int{"direct.begin_prepare": 1})
+	if got := f.calls.Load() - before; got != 0 {
+		t.Fatalf("denied fresh issuer issued %d Data requests", got)
+	}
+	var want writerlease.Record
+	select {
+	case want = <-wantCleanup:
+	default:
+		t.Fatal("fresh issuer did not observe the one acquired lease")
+	}
+	cleanup := nextCleanupBatch(t, leases.cleanupBatchLeases)
+	if len(cleanup.records) != 1 || !reflect.DeepEqual(cleanup.records[0], want) {
+		t.Fatalf("cleanup changed acquired token: got=%+v want=%+v", cleanup.records, want)
+	}
+	waitCleanupTasks(t, server)
+	assertBeginDrained(t, server)
+	server.mu.Lock()
+	remaining, permits := len(server.leases), len(server.cleanupSlots)
+	server.mu.Unlock()
+	if remaining != 0 || permits != 0 || leases.scalars.Load() != 0 {
+		t.Fatalf("failed combined ownership leaked: leases=%d permits=%d scalar=%d", remaining, permits, leases.scalars.Load())
+	}
+	select {
+	case <-leases.cleanupBatchLeases.calls:
+		t.Fatal("failed combined RPC submitted cleanup twice")
+	default:
+	}
+	if entry := publishCommitSnapshot(t, f, file.Inode()); entry.Size != 0 || len(entry.Chunks) != 0 {
+		t.Fatalf("denied fresh issuer changed namespace: size=%d chunks=%d", entry.Size, len(entry.Chunks))
+	}
+}
+
+func TestDirectBeginPrepareWithoutBatchIssuerKeepsSecondGate(t *testing.T) {
+	var gates atomic.Int32
+	f := newDirectFixtureConfigured(t, false, func(cfg *ServerConfig) {
+		cfg.Gate = func(context.Context) error {
+			gates.Add(1)
+			return nil
+		}
+	}, "raw")
+	client, calls := newBeginPrepareClient(t, f, nil)
+	file := publishCommitFile(t, client, "scalar-issuer-keeps-gate")
+	defer func() {
+		if err := file.Close(t.Context()); err != nil {
+			t.Errorf("close scalar-issuer file: %v", err)
+		}
+	}()
+	body := []byte("scalar signing retains its original fresh admission")
+	calls.reset()
+	gates.Store(0)
+	prepared, err := file.beginPrepare(t.Context(), body)
+	if err != nil || prepared.BeginPrepareStatus != beginPreparePrepared || prepared.Direct == nil || prepared.Object == nil {
+		t.Fatalf("begin/prepare without batch issuer: reply=%+v err=%v", prepared, err)
+	}
+	if got := gates.Load(); got != 2 {
+		t.Fatalf("scalar issuer fresh Gate calls=%d, want entry plus retained second Gate", got)
+	}
+	abortCleanupPlan(t, file, *prepared.Direct)
+	calls.requireDirect(t, map[string]int{"direct.begin_prepare": 1, "direct.abort": 1})
+}
+
+func TestDirectBeginPrepareExistingCanonicalWithGenerationIssuerStillGates(t *testing.T) {
+	var gates, signers atomic.Int32
+	f := newDirectFixtureConfigured(t, false, func(cfg *ServerConfig) {
+		cfg.Gate = func(context.Context) error {
+			gates.Add(1)
+			return nil
+		}
+		cfg.IssueBatchAtGeneration = func(context.Context, string, []cluster.Grant) ([]cluster.Credentials, error) {
+			signers.Add(1)
+			return nil, errors.New("canonical hit unexpectedly requested credentials")
+		}
+	}, "raw")
+	client, calls := newBeginPrepareClient(t, f, nil)
+	file := publishCommitFile(t, client, "canonical-generation-gate")
+	defer func() {
+		if err := file.Close(t.Context()); err != nil {
+			t.Errorf("close canonical-generation file: %v", err)
+		}
+	}()
+	body := bytes.Repeat([]byte{'c'}, 256)
+	seedBeginData(t, f, file, body)
+	gates.Store(0)
+	signers.Store(0)
+	calls.reset()
+	prepared, err := file.beginPrepare(t.Context(), body)
+	if err != nil || prepared.BeginPrepareStatus != beginPreparePrepared || prepared.Direct == nil || prepared.Object == nil || !prepared.Object.Existing {
+		t.Fatalf("canonical generation-bound reply=%+v err=%v", prepared, err)
+	}
+	if gates.Load() != 2 || signers.Load() != 0 {
+		t.Fatalf("canonical fresh gates=%d signers=%d, want entry plus post-prepare Gate and no signer", gates.Load(), signers.Load())
+	}
+	abortCleanupPlan(t, file, *prepared.Direct)
+	calls.requireDirect(t, map[string]int{"direct.begin_prepare": 1, "direct.abort": 1})
+}
+
+func TestDirectBeginPrepareCanonicalPostGateFailureReleasesExactPlan(t *testing.T) {
+	leases := newBeginBlockedLeases(false)
+	var armed atomic.Bool
+	var gates, signers atomic.Int32
+	wantCleanup := make(chan writerlease.Record, 1)
+	f := newDirectFixtureConfigs(t, false, func(cfg *ServerConfig) {
+		cfg.Leases, cfg.MaxPlans = leases, 1
+		cfg.Gate = func(context.Context) error {
+			if !armed.Load() {
+				return nil
+			}
+			if gates.Add(1) == 2 {
+				leases.mu.Lock()
+				if len(leases.records) == 1 {
+					for _, record := range leases.records {
+						wantCleanup <- record
+					}
+				}
+				leases.mu.Unlock()
+				return syscall.EAGAIN
+			}
+			return nil
+		}
+		cfg.IssueBatchAtGeneration = func(context.Context, string, []cluster.Grant) ([]cluster.Credentials, error) {
+			signers.Add(1)
+			return nil, errors.New("rejected canonical plan requested credentials")
+		}
+	}, func(cfg *clusterstore.Config) {
+		cfg.MaxListEntries = 1
+	}, "raw")
+	t.Cleanup(leases.resume)
+	t.Cleanup(leases.resumeAcquire)
+	client, calls := newBeginPrepareClient(t, f, nil)
+	file := publishCommitFile(t, client, "canonical-post-gate-failure")
+	body := bytes.Repeat([]byte{'p'}, 256)
+	seedBeginData(t, f, file, body)
+	before := publishCommitSnapshot(t, f, file.Inode())
+	calls.reset()
+	dataBefore := f.calls.Load()
+	gates.Store(0)
+	armed.Store(true)
+	if n, err := file.WriteAt(t.Context(), body, 0); !errors.Is(err, syscall.EAGAIN) || n != 0 {
+		t.Fatalf("canonical post-prepare Gate n=%d err=%v", n, err)
+	}
+	armed.Store(false)
+	if gates.Load() != 2 || signers.Load() != 0 || leases.calls.Load() != 1 {
+		t.Fatalf("canonical rejected gates=%d signers=%d acquires=%d", gates.Load(), signers.Load(), leases.calls.Load())
+	}
+	if got := f.calls.Load() - dataBefore; got != 0 {
+		t.Fatalf("canonical post-prepare Gate failure issued %d Data requests", got)
+	}
+	calls.requireDirect(t, map[string]int{"direct.begin_prepare": 1})
+	var want writerlease.Record
+	select {
+	case want = <-wantCleanup:
+	default:
+		t.Fatal("canonical post-prepare Gate did not observe the acquired lease")
+	}
+	cleanup := nextCleanupBatch(t, leases.cleanupBatchLeases)
+	if len(cleanup.records) != 1 || !reflect.DeepEqual(cleanup.records[0], want) {
+		t.Fatalf("canonical post-prepare cleanup changed token: got=%+v want=%+v", cleanup.records, want)
+	}
+	waitCleanupTasks(t, f.server)
+	assertBeginDrained(t, f.server)
+	after := publishCommitSnapshot(t, f, file.Inode())
+	if !reflect.DeepEqual(after, before) {
+		t.Fatalf("canonical post-prepare Gate changed namespace: before=%+v after=%+v", before, after)
+	}
+	// The single-entry placement budget proves the failed private reservation
+	// was released rather than merely hidden behind extra capacity.
+	retried, err := file.beginPrepare(t.Context(), body)
+	if err != nil || retried.BeginPrepareStatus != beginPreparePrepared || retried.Direct == nil || retried.Object == nil {
+		t.Fatalf("canonical retry after Gate cleanup: reply=%+v err=%v", retried, err)
+	}
+	abortCleanupPlan(t, file, *retried.Direct)
+}
+
+func TestDirectBeginPreparePlainBatchIssuerKeepsSecondGate(t *testing.T) {
+	var gates, signers atomic.Int32
+	f := newDirectFixtureConfigured(t, false, func(cfg *ServerConfig) {
+		cfg.Gate = func(context.Context) error {
+			gates.Add(1)
+			return nil
+		}
+		cfg.IssueBatch = func(_ context.Context, _ string, grants []cluster.Grant) ([]cluster.Credentials, error) {
+			signers.Add(1)
+			return make([]cluster.Credentials, len(grants)), nil
+		}
+	}, "raw")
+	gates.Store(0)
+	client, calls := newBeginPrepareClient(t, f, nil)
+	file := publishCommitFile(t, client, "plain-batch-keeps-gate")
+	gates.Store(0)
+	defer func() {
+		if err := file.Close(t.Context()); err != nil {
+			t.Errorf("close plain-batch file: %v", err)
+		}
+	}()
+	body := []byte("plain batch signing cannot prove the Files generation")
+	prepared, err := file.beginPrepare(t.Context(), body)
+	if err != nil || prepared.BeginPrepareStatus != beginPreparePrepared || prepared.Direct == nil || prepared.Object == nil {
+		t.Fatalf("plain batch begin/prepare: reply=%+v err=%v", prepared, err)
+	}
+	if gates.Load() != 2 || signers.Load() != 1 {
+		t.Fatalf("plain batch fresh gates=%d signers=%d, want historical second Gate", gates.Load(), signers.Load())
+	}
+	abortCleanupPlan(t, file, *prepared.Direct)
+	calls.requireDirect(t, map[string]int{"direct.begin_prepare": 1, "direct.abort": 1})
+}
+
+func TestDirectBeginPreparePlainSecondGateFailureNeverRetries(t *testing.T) {
 	// The lease double controls exact local ownership and cleanup only. Real
 	// placement, authenticated RPCs and RF3 are retained; this is not consensus.
 	leases := newBeginBlockedLeases(false)
@@ -201,40 +460,43 @@ func TestDirectBeginPrepareSecondGateFailureNeverRetries(t *testing.T) {
 			leases.mu.Unlock()
 			return syscall.EAGAIN
 		}
+		cfg.IssueBatch = func(context.Context, string, []cluster.Grant) ([]cluster.Credentials, error) {
+			return nil, errors.New("denied plain second Gate unexpectedly signed")
+		}
 	}, "raw")
 	server = f.server
 	t.Cleanup(leases.resume)
 	t.Cleanup(leases.resumeAcquire)
 	client, calls := newBeginPrepareClient(t, f, nil)
-	file := publishCommitFile(t, client, "second-fresh-gate")
+	file := publishCommitFile(t, client, "plain-second-fresh-gate")
 	calls.reset()
 	before := f.calls.Load()
 	armed.Store(true)
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	if n, err := file.WriteAt(ctx, []byte("late EAGAIN is not a safe begin retry"), 0); !errors.Is(err, syscall.EAGAIN) || n != 0 {
-		t.Fatalf("second Gate failure n=%d err=%v", n, err)
+		t.Fatalf("plain second Gate failure n=%d err=%v", n, err)
 	}
 	armed.Store(false)
 	if gateCalls.Load() != 2 || !unlocked.Load() {
-		t.Fatalf("fresh Gates=%d state-unlocked=%t", gateCalls.Load(), unlocked.Load())
+		t.Fatalf("plain fresh Gates=%d state-unlocked=%t", gateCalls.Load(), unlocked.Load())
 	}
 	if leases.calls.Load() != 1 {
 		t.Fatalf("late EAGAIN performed %d Acquire calls", leases.calls.Load())
 	}
 	calls.requireDirect(t, map[string]int{"direct.begin_prepare": 1})
 	if got := f.calls.Load() - before; got != 0 {
-		t.Fatalf("denied second Gate issued %d Data requests", got)
+		t.Fatalf("denied plain second Gate issued %d Data requests", got)
 	}
 	var want writerlease.Record
 	select {
 	case want = <-wantCleanup:
 	default:
-		t.Fatal("second fresh Gate did not observe the one acquired lease")
+		t.Fatal("plain second fresh Gate did not observe the one acquired lease")
 	}
 	cleanup := nextCleanupBatch(t, leases.cleanupBatchLeases)
 	if len(cleanup.records) != 1 || !reflect.DeepEqual(cleanup.records[0], want) {
-		t.Fatalf("cleanup changed acquired token: got=%+v want=%+v", cleanup.records, want)
+		t.Fatalf("plain cleanup changed acquired token: got=%+v want=%+v", cleanup.records, want)
 	}
 	waitCleanupTasks(t, server)
 	assertBeginDrained(t, server)
@@ -242,15 +504,10 @@ func TestDirectBeginPrepareSecondGateFailureNeverRetries(t *testing.T) {
 	remaining, permits := len(server.leases), len(server.cleanupSlots)
 	server.mu.Unlock()
 	if remaining != 0 || permits != 0 || leases.scalars.Load() != 0 {
-		t.Fatalf("failed combined ownership leaked: leases=%d permits=%d scalar=%d", remaining, permits, leases.scalars.Load())
-	}
-	select {
-	case <-leases.cleanupBatchLeases.calls:
-		t.Fatal("failed combined RPC submitted cleanup twice")
-	default:
+		t.Fatalf("plain failed combined ownership leaked: leases=%d permits=%d scalar=%d", remaining, permits, leases.scalars.Load())
 	}
 	if entry := publishCommitSnapshot(t, f, file.Inode()); entry.Size != 0 || len(entry.Chunks) != 0 {
-		t.Fatalf("denied second Gate changed namespace: size=%d chunks=%d", entry.Size, len(entry.Chunks))
+		t.Fatalf("denied plain second Gate changed namespace: size=%d chunks=%d", entry.Size, len(entry.Chunks))
 	}
 }
 

@@ -18,7 +18,7 @@ const (
 	createLeaseFallback  = "fallback"
 )
 
-// A request owns only the exact lease it installed, including across Gate2.
+// A request owns only the exact lease it installed through prepare admission.
 // This pointer is local resource ownership, never a distributed admission proof.
 type directBeginPrepareState struct{ lease *writeLease }
 
@@ -27,8 +27,9 @@ func (s *Server) beginPrepareEnabled() bool {
 	return known && !history.HistoryEnabled() && s.publishCommitEnabled() && s.cfg.Encoder == "raw"
 }
 
-// handleDirectBeginPrepare removes one control round trip, retaining the two
-// independent fresh Gates, durable Acquire and ordinary placement preparation.
+// handleDirectBeginPrepare removes one control round trip, retaining the entry
+// ageing check, durable Acquire, ordinary placement preparation and a fresh
+// Authority view before write credentials are issued.
 func (s *Server) handleDirectBeginPrepare(ctx context.Context, p cluster.Principal, q request) (any, error) {
 	if !s.beginPrepareEnabled() {
 		return reply{BeginPrepareStatus: beginPrepareFallback}, nil
@@ -61,7 +62,7 @@ func (s *Server) handleDirectBeginPrepare(ctx context.Context, p cluster.Princip
 			}
 			s.mu.Unlock()
 		}
-		// Quiesce must also wait for Gate2 and the exact failed lease cleanup.
+		// Quiesce must also wait for prepare and the exact failed lease cleanup.
 		s.endMutation()
 	}()
 	result, err := s.directBegin(ctx, p, q, state)
@@ -75,9 +76,16 @@ func (s *Server) handleDirectBeginPrepare(ctx context.Context, p cluster.Princip
 	if begin.Direct == nil || state.lease == nil {
 		return failure(syscall.EIO), nil
 	}
-	// Calling the prepare handler directly does not run handle's entry Gate.
-	// Recheck it explicitly, without retaining either state or file mutex.
-	if s.cfg.Gate != nil {
+	// The dispatcher already checked service generation before this combined
+	// request took any mutation ownership. A generation-bound batch issuer
+	// proves the captured generation again in the same fresh Authority view
+	// that signs non-canonical upload credentials, so a separate middle Gate is
+	// redundant for that branch. A canonical hit issues no credentials and
+	// therefore takes an explicit Gate after preparation below. Plain batch or
+	// scalar issuers retain the historical middle Gate. This prepare cannot
+	// publish the namespace; the separate final range performs its own entry
+	// Gate and fresh commit admission.
+	if s.cfg.IssueBatchAtGeneration == nil && s.cfg.Gate != nil {
 		if err := s.cfg.Gate(ctx); err != nil {
 			return failure(err), nil
 		}
@@ -93,6 +101,11 @@ func (s *Server) handleDirectBeginPrepare(ctx context.Context, p cluster.Princip
 	}
 	if prepared.Object == nil {
 		return failure(syscall.EIO), nil
+	}
+	if s.cfg.IssueBatchAtGeneration != nil && prepared.Object.Existing && s.cfg.Gate != nil {
+		if err := s.cfg.Gate(ctx); err != nil {
+			return failure(err), nil
+		}
 	}
 	success = true // The client now owns the returned plan; unknown ACKs expire.
 	return reply{BeginPrepareStatus: beginPreparePrepared, Direct: begin.Direct, Object: prepared.Object}, nil

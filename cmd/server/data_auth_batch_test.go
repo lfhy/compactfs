@@ -8,12 +8,36 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
+
+func TestAuthorityBatchIssuerAtGenerationRejectsChangedGenerationBeforeSigning(t *testing.T) {
+	a := &testMetaGenerationAuthority{status: testMetaServingStatus()}
+	generation := metaServiceGeneration{authority: a, expected: a.status}
+	grants := []cluster.Grant{{TargetNodeID: "data-1"}, {TargetNodeID: "data-2"}, {TargetNodeID: "data-3"}}
+	signatures := 0
+	signer := func(context.Context, string, cluster.Grant) (cluster.Credentials, error) {
+		signatures++
+		return cluster.Credentials{AccessKeyID: "must-not-escape-for-old-generation"}, nil
+	}
+	issuer := authorityBatchIssuerAtGeneration(a.ViewBarrier, generation.check, nil, signer, nil)
+	a.status.Term++
+	a.status.Activation++
+	credentials, err := issuer(t.Context(), "origin-ak", grants)
+	if !errors.Is(err, syscall.ESTALE) || !errors.Is(err, cm.ErrNotReady) || credentials != nil || signatures != 0 || a.views != 1 {
+		t.Fatalf("stale generation signed: credentials=%+v err=%v signatures=%d views=%d", credentials, err, signatures, a.views)
+	}
+	a.status = generation.expected
+	credentials, err = issuer(t.Context(), "origin-ak", grants)
+	if err != nil || len(credentials) != len(grants) || signatures != len(grants) || a.views != 2 {
+		t.Fatalf("current generation: credentials=%+v err=%v signatures=%d views=%d", credentials, err, signatures, a.views)
+	}
+}
 
 func TestAuthorityBatchIssuerUsesOneFreshViewForExactGrants(t *testing.T) {
 	grants := make([]cluster.Grant, 3)

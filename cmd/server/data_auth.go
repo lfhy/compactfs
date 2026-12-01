@@ -9,6 +9,7 @@ import (
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 )
 
 func verifyDataRequest(authority *cluster.Authority, r *http.Request, op clusterdata.Operation, t clusterdata.Transfer) error {
@@ -84,12 +85,35 @@ func issueCredentials(ctx context.Context, authority *cluster.Authority, issuer 
 // callback already owns the Authority gate, and recursively acquiring it would
 // deadlock. External Auth still applies its own independent admission checks.
 func authorityBatchIssuer(view func(context.Context, func(cm.Status) error) error, tickets *cluster.Authority, rawIssuer cluster.Issuer, rawBatch cluster.BatchIssuer) cluster.BatchIssuer {
+	return authorityBatchIssuerChecked(view, nil, tickets, rawIssuer, rawBatch)
+}
+
+// authorityBatchIssuerAtGeneration performs the Files runtime's generation
+// check inside the same fresh view that signs credentials. This is the strong
+// admission used by direct begin/prepare when it reuses that view instead of a
+// separate middle Gate. Canonical hits never call this issuer and take Gate
+// explicitly at the Files layer.
+func authorityBatchIssuerAtGeneration(view func(context.Context, func(cm.Status) error) error, check func(cm.Status) error, tickets *cluster.Authority, rawIssuer cluster.Issuer, rawBatch cluster.BatchIssuer) clusterfs.GenerationBatchIssuer {
+	if check == nil {
+		return func(context.Context, string, []cluster.Grant) ([]cluster.Credentials, error) {
+			return nil, errors.New("generation-bound Authority batch issuer requires a check")
+		}
+	}
+	return clusterfs.GenerationBatchIssuer(authorityBatchIssuerChecked(view, check, tickets, rawIssuer, rawBatch))
+}
+
+func authorityBatchIssuerChecked(view func(context.Context, func(cm.Status) error) error, check func(cm.Status) error, tickets *cluster.Authority, rawIssuer cluster.Issuer, rawBatch cluster.BatchIssuer) cluster.BatchIssuer {
 	return func(ctx context.Context, principal string, grants []cluster.Grant) ([]cluster.Credentials, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		credentials := make([]cluster.Credentials, 0, len(grants))
-		err := view(ctx, func(cm.Status) error {
+		err := view(ctx, func(status cm.Status) error {
+			if check != nil {
+				if err := check(status); err != nil {
+					return err
+				}
+			}
 			if rawBatch != nil {
 				issued, err := rawBatch(ctx, principal, grants)
 				if err != nil {

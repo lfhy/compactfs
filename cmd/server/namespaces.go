@@ -79,6 +79,7 @@ type namespaceAuthorityScope struct {
 	directCommitAdmission meta.CommitAdmission
 	metadataCacheEpoch    func() string
 	acquireAfterRelease   clusterfs.LeaseAcquireAfterRelease
+	batchIssuer           clusterfs.GenerationBatchIssuer
 }
 
 // metaNamespaceScope captures the same Authority and activation for every
@@ -324,6 +325,7 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 			scope := replicas[0]
 			fileConfig.DirectCommitAdmission = scope.directCommitAdmission
 			fileConfig.AcquireAfterRelease = scope.acquireAfterRelease
+			fileConfig.IssueBatchAtGeneration = scope.batchIssuer
 			// Bind the immutable weighted engine identity once. Unstarted or
 			// follower state does not advertise a batch capability; each real
 			// TransactBatch call still enforces leader/readiness/activation.

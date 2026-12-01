@@ -23,8 +23,12 @@
 - 只在显式 `busy`（并发计划、清理槽或冲突租约）时由客户端短暂重试；明确的
   `fallback` 才允许回到原两个 RPC。errno、传输错误、丢失 ACK、畸形响应都不
   重放或回落。
-- 两段仍各自执行 fresh Gate；Acquire、Lease/Fencing、RF3 receipts、placement、
-  mapping CAS、native Sync、quorum 和“确认即持久”边界未改变。
+- 2026-12-02 起，配置 generation-bound `IssueBatchAtGeneration` 时可在同一次
+  fresh Authority view 内校验捕获的 generation，并复用该 proof 取消中间第二次
+  Gate；canonical hit 在 prepare 后补 Gate，普通 `IssueBatch` 或 nil issuer 仍执行
+  第二次 Gate。Acquire、Lease/Fencing、RF3 receipts、placement、mapping CAS、native
+  Sync、quorum 和“确认即持久”边界未改变。见
+  [后续记录](direct-begin-prepare-gate-reuse-20261202.md)。
 - 资源所有权：失败时只清理该请求安装的精确 lease；未知结果由租约 TTL 回收，
   不做跨请求证明。
 

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -20,10 +19,14 @@ import (
 // DB. The controllable lease surface proves local ownership, not consensus.
 func newBeginPrepareLifecycleFixture(t *testing.T, leases *beginBlockedLeases, gate func(context.Context) error) (*directFixture, *prepareBlockingSigner) {
 	t.Helper()
+	if gate == nil {
+		gate = func(context.Context) error { return nil }
+	}
 	signer := &prepareBlockingSigner{entered: make(chan []cluster.Grant, 16), release: make(chan struct{}), ignoreCtx: true, signBeforeWait: true}
 	f := newDirectFixtureConfigs(t, false, func(cfg *ServerConfig) {
 		signer.authority = cfg.Authority
-		cfg.Leases, cfg.MaxPlans, cfg.Gate, cfg.IssueBatch = leases, 1, gate, signer.issue
+		cfg.Leases, cfg.MaxPlans, cfg.Gate = leases, 1, gate
+		cfg.IssueBatchAtGeneration = signer.issue
 	}, func(cfg *clusterstore.Config) {
 		// Reusing the descriptor must remain possible after an unpublished
 		// Prepare is discarded; a leaked reservation exhausts this budget.
@@ -79,37 +82,22 @@ func requireBeginPrepareLifecycleCleanup(t *testing.T, server *Server, leases *b
 	}
 }
 
-func TestDirectBeginPrepareQuiesceWaitsAcrossSecondGate(t *testing.T) {
+func TestDirectBeginPrepareQuiesceWaitsAcrossFreshSigner(t *testing.T) {
 	leases := newBeginBlockedLeases(false)
-	var armed atomic.Bool
 	var gates atomic.Int32
-	entered, release := make(chan struct{}), make(chan struct{})
-	var once sync.Once
-	resume := func() { once.Do(func() { close(release) }) }
-	f, _ := newBeginPrepareLifecycleFixture(t, leases, func(ctx context.Context) error {
-		if armed.Load() && gates.Add(1) == 2 {
-			close(entered)
-			select {
-			case <-release:
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		}
+	f, signer := newBeginPrepareLifecycleFixture(t, leases, func(context.Context) error {
+		gates.Add(1)
 		return nil
 	})
-	t.Cleanup(resume)
 	file := beginFile(t, f.client, "begin-prepare-gate-quiesce")
-	body := []byte("second fresh gate still owns the combined mutation")
-	armed.Store(true)
+	body := []byte("fresh signer still owns the combined mutation")
+	gates.Store(0)
+	signer.armed.Store(true)
 	done := startBeginRPC(t.Context(), file, "direct.begin_prepare", beginPrepareLifecycleRequest(t, body))
-	select {
-	case <-entered:
-	case <-time.After(3 * time.Second):
-		t.Fatal("begin+prepare did not perform its second fresh Gate")
-	}
+	waitPrepareEntered(t, signer)
 	l := beginPrepareLifecycleLease(t, f.server)
 	if l.durable == nil {
-		t.Fatal("second Gate was reached without the durable begin record")
+		t.Fatal("fresh signer was reached without the durable begin record")
 	}
 	record := *l.durable
 	captured := make(chan struct{})
@@ -118,12 +106,12 @@ func TestDirectBeginPrepareQuiesceWaitsAcrossSecondGate(t *testing.T) {
 	defer cancel()
 	go func() {
 		quiesced <- f.server.Quiesce(ctx, func() error {
-			close(captured)
 			f.server.mu.Lock()
 			defer f.server.mu.Unlock()
-			if f.server.mutationOps != 0 || len(f.server.leases) != 0 || l.pendingObjects != 0 {
-				return fmt.Errorf("capture crossed combined cleanup: mutations=%d leases=%d pending=%d", f.server.mutationOps, len(f.server.leases), l.pendingObjects)
+			if f.server.mutationOps != 0 || l.pendingObjects != 0 {
+				return fmt.Errorf("capture crossed combined prepare: mutations=%d pending=%d", f.server.mutationOps, l.pendingObjects)
 			}
+			close(captured)
 			return nil
 		})
 	}()
@@ -133,10 +121,10 @@ func TestDirectBeginPrepareQuiesceWaitsAcrossSecondGate(t *testing.T) {
 		t.Fatal("Quiesce captured between begin installation and prepare admission")
 	default:
 	}
-	resume()
+	signer.resume()
 	result := awaitBeginRPC(t, done)
-	if !errors.Is(result.err, syscall.EBUSY) || result.reply.Direct != nil || result.reply.Object != nil {
-		t.Fatalf("quiescing prepare published a plan: reply=%+v err=%v", result.reply, result.err)
+	if result.err != nil || result.reply.Direct == nil || result.reply.Object == nil {
+		t.Fatalf("admitted combined prepare did not finish: reply=%+v err=%v", result.reply, result.err)
 	}
 	select {
 	case err := <-quiesced:
@@ -146,9 +134,10 @@ func TestDirectBeginPrepareQuiesceWaitsAcrossSecondGate(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("Quiesce did not drain the combined owner")
 	}
-	if got := gates.Load(); got != 2 {
-		t.Fatalf("fresh Gate calls=%d, want two", got)
+	if got := gates.Load(); got != 1 {
+		t.Fatalf("fresh entry Gate calls=%d, want one", got)
 	}
+	abortCleanupPlan(t, file, *result.reply.Direct)
 	requireBeginPrepareLifecycleCleanup(t, f.server, leases, record)
 }
 
