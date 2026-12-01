@@ -6,6 +6,8 @@
 
 2026-11-30 No-history external single-check candidate NOT_ADOPTED: fixed three-pair c1 median +1.1052% <5%; c8 +0.6485%, 705/705 integrity checks and 12000 measured writes plus12000 fullreads pass. Candidate source/tests stay only in disk4; active code retains original Get/CAS/quota/Modify boundaries. See [screen](../../docs/core-external-single-check-screen-20261130.md).
 
+2026-12-02 `CreatePreparer.PrepareSizedBatch` prepares at most eight same-parent regular-file creates under one namespace mutation reservation. It rejects in-batch duplicates and existing names before allocation, admits every entry with reverse rollback on any pre-command failure, allocates one contiguous inode range, encodes one deterministic namespace command with one parent timestamp update, and exposes no RAM before that command's exact sequence is published. A mismatch/indeterminate outcome conserves admissions, skips the complete prospective range and enters recovery; `FailClosed` is terminal and releases unpublished gates. Two-member groups emit one change-journal record; wider groups reset the journal generation rather than impersonating per-member transactions. See [record](../../docs/files-create-batch-namespace-20261202.md).
+
 # meta：命名空间与事务引擎
 
 可选 `PostCommitSyncer.BeginPostCommitSync` 只借用一次同步 Update 与随后原位置 Sync 的请求作用域；

@@ -184,6 +184,32 @@ func (n *Namespace) recordChangeLocked(content bool, first, second Dentry, inode
 	journal.records[(record.sequence-1)%uint64(len(journal.records))] = record
 }
 
+// recordCreateBatchChangesLocked publishes one journal record when the bounded
+// width permits it. Larger create groups fall back to one generation reset so
+// consumers never mistake K members for K independent namespace transactions.
+func (n *Namespace) recordCreateBatchChangesLocked(entries []Entry) {
+	if len(entries) == 0 {
+		return
+	}
+	if len(entries) > maxChangeDentries {
+		n.resetChangesLocked()
+		return
+	}
+	var first, second Dentry
+	if len(entries) > 0 {
+		first = Dentry{Parent: entries[0].Parent, Name: entries[0].Name, Inode: entries[0].Inode}
+	}
+	if len(entries) > 1 {
+		second = Dentry{Parent: entries[1].Parent, Name: entries[1].Name, Inode: entries[1].Inode}
+	}
+	inodes := make([]uint64, 0, len(entries)+1)
+	inodes = append(inodes, entries[0].Parent)
+	for _, entry := range entries {
+		inodes = append(inodes, entry.Inode)
+	}
+	n.recordChangeLocked(true, first, second, inodes...)
+}
+
 // ReadChanges returns immediately; stalled readers never delay a publisher.
 // A foreign, reset, future or overwritten cursor returns Reset rather than a
 // partial history. Disable returns Reset with ErrChangeJournalDisabled.

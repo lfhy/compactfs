@@ -77,6 +77,8 @@
 
 2026-11-26 Writer Lease纯RAM域在Authority显式WAL-only注册后合并fresh Apply的journal/applied事务；namespace/placement/Auth原生持久化、核心Sync及三种export复用关系保持。新增本地FSM接线无存储选项或卷格式。见 [实现](../docs/writerlease-wal-atomic-apply-20261126.md)。
 
+2026-12-02 Meta supports a bounded eight-file same-parent create batch with one mutation/directory reservation, contiguous prospective inodes, per-file admission and one deterministic namespace payload. The one native command binds one exact Authority sequence; Publish is all-or-nothing, and sequence mismatch or indeterminate outcome conserves admissions, skips the complete inode range and enters recovery. The change journal preserves one publication boundary, and the Files batch endpoint remains future work; scalar creation and all existing formats are unchanged. See [record](../docs/files-create-batch-namespace-20261202.md).
+
 # fs：共享文件系统存储层
 
 继承[根开发约定](../AGENTS.md)。本目录负责文件系统相关能力，目录本身不增加聚合 Go 包。

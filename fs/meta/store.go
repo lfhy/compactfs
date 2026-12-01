@@ -511,6 +511,23 @@ func (s *EngineStore) prepareCreate(ctx context.Context, entry, parent Entry, ne
 	})
 }
 
+// prepareCreates captures one deterministic namespace batch for multiple new
+// files under the same parent. The caller holds the prepared create's single
+// namespace mutation reservation and the shared Authority gate.
+func (s *EngineStore) prepareCreates(ctx context.Context, entries []Entry, parent Entry, next uint64) ([]byte, error) {
+	parentValue, err := encodeEntryMetadata(parent)
+	if err != nil {
+		return nil, err
+	}
+	previous := make(map[uint64][]chunk.Ref, len(entries))
+	for _, entry := range entries {
+		previous[entry.Inode] = nil
+	}
+	return s.prepareExtra(ctx, entries, nil, next, previous, func(tx Tx) error {
+		return tx.Put([]byte(entriesBucket), inodeKey(parent.Inode), parentValue)
+	})
+}
+
 func (s *EngineStore) applyEntries(tx Tx, puts []Entry, deletes []uint64, nextInode uint64, previousChunks map[uint64][]chunk.Ref, extra func(Tx) error) error {
 	for _, inode := range deletes {
 		if err := deleteXattrs(tx, inode); err != nil {

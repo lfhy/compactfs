@@ -451,6 +451,8 @@ command hash，proposal 成功路径省掉重复 `Status()`/bbolt read；quorum�
 
 2026-12-02 Weighted Authority `TransactBatchWithPostCommitProof` mints a one-use exact applied-range proof; the whole-file new-object final placement+namespace range now consumes it through placement, replica and core to suppress only the duplicate post-Publish fresh metadata barrier/native Sync. Range Apply/Sync, RF3, Lease/Fencing/CAS and quorum remain, all unsupported or stale cases fall back, and no throughput claim exists yet. See [record](../docs/files-whole-file-postcommit-proof-20261202.md).
 
+2026-12-02 `fs/meta` adds a bounded same-parent prepared-create batch with an API limit of eight files. One reservation validates/admission-checks every member with reverse rollback, allocates contiguous prospective inodes and encodes one deterministic namespace command plus one parent update. The one native command binds one exact Authority sequence; Publish is all-or-nothing, while refusal/mismatch/indeterminate release or conserve admissions and enter the correct gate state. The change journal records one publication for two members and conservatively resets for wider groups. No Files endpoint, native-Sync reduction, throughput result or format change yet. See [record](../docs/files-create-batch-namespace-20261202.md).
+
 # compactfs 项目地图
 
 2026-11-25 current `87de481` 在 rollout target-state 接线后复跑 Authority-only/product netns/veth gate（1.45s/10.03s，

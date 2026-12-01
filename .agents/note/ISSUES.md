@@ -628,6 +628,8 @@ fence/quiesce 仍由部署者负责。测试是同机隔离临时目录和辅助
 
 2026-12-02 CODE READY, CONSUMER PENDING: weighted `TransactBatchWithPostCommitProof` mints an exact one-use applied-range proof only under the successful batch cut; `TryViewAfterCommit` has no implicit fallback and the original `ViewAfterCommit` preserves it. Follow-up commits make batch proofs stale. OPEN: placement/replica/core/Files integration for the final whole-file range, stale/orphan/panic/crash tests, and endpoint A/B. No Sync/RF3/Raft reduction or throughput claim yet. See `docs/authority-batch-postcommit-proof-20261202.md`.
 
+2026-12-02 META BATCH IMPLEMENTED, END-TO-END OPEN: bounded same-parent prepared create now exists in Meta with one deterministic namespace payload, one exact native command sequence and all-or-nothing RAM publication. Admission failures roll completed provisional ownership back; mismatch/indeterminate conserves admissions and skips the complete inode range into recovery. Change-journal publication remains one logical event. OPEN: core quota/Handle group plan, Files create+lease+prepare API, final mapping batching, real multi-process tests, exact-ELF A/B, cross-host and power loss. See `docs/files-create-batch-namespace-20261202.md`.
+
 # # 未完成验收
 
 - 2026-11-25 Authority 迁移已提供公开 `PlanAuthorityMigrationTo` 规划入口；它只生成 canonical manifest，不执行生产切换、旧 writer fence 或 native domain 复制，统一 operator-owned rollout 仍未闭合。

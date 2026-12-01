@@ -1,0 +1,356 @@
+package meta
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+)
+
+// MaxPreparedCreateBatch bounds one namespace create reservation. The limit
+// keeps one Authority range comfortably below its command/payload ceilings and
+// prevents an unbounded caller from holding the namespace mutation gate.
+const MaxPreparedCreateBatch = 8
+
+// CreateBatchItem describes one regular file in a same-parent create batch.
+type CreateBatchItem struct {
+	Name string
+	Mode uint32
+	UID  uint32
+	GID  uint32
+	Size int64
+}
+
+// CreateBatchAdmission owns one member's provisional accounting. Rollback is
+// called only when Meta proves the namespace command cannot appear. Conserve is
+// called when an ordered range or sequence mismatch may contain any member, so
+// callers must keep conservative accounting instead of releasing reservations.
+// A successful Publish transfers ownership to the caller, which commits each
+// admitted resource with the published entry. Implementations must not reenter
+// Namespace, Engine or this plan; the namespace mutation and directory gates
+// remain held while callbacks run.
+type CreateBatchAdmission interface {
+	Rollback()
+	Conserve()
+}
+
+// PrepareSizedBatch validates, admits, allocates and encodes up to
+// MaxPreparedCreateBatch files under one parent as one deterministic namespace
+// command. It exposes no RAM entry before Publish. admit runs once per
+// prospective entry in input order while the namespace and directory locks are
+// held; a refusal or payload error rolls back every completed admission.
+func (p *CreatePreparer) PrepareSizedBatch(ctx context.Context, parent uint64, items []CreateBatchItem, admit func(Entry) (CreateBatchAdmission, error)) (*PreparedCreateBatch, error) {
+	if p == nil || p.namespace == nil {
+		return nil, errors.New("metadata namespace is nil")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	p.mu.Lock()
+	if p.claimed || p.released {
+		p.mu.Unlock()
+		return nil, ErrPreparedModificationConsumed
+	}
+	p.claimed = true
+	p.mu.Unlock()
+	defer close(p.working)
+	if len(items) == 0 || len(items) > MaxPreparedCreateBatch {
+		p.releaseOwned()
+		return nil, fmt.Errorf("prepared create batch size %d outside 1..%d", len(items), MaxPreparedCreateBatch)
+	}
+	if err := ctx.Err(); err != nil {
+		p.releaseOwned()
+		return nil, err
+	}
+	names := make(map[string]struct{}, len(items))
+	validated := make([]CreateBatchItem, len(items))
+	for index, item := range items {
+		if err := validateName(item.Name); err != nil {
+			p.releaseOwned()
+			return nil, err
+		}
+		if _, duplicate := names[item.Name]; duplicate {
+			p.releaseOwned()
+			return nil, ErrExists
+		}
+		names[item.Name] = struct{}{}
+		if item.Size < 0 {
+			p.releaseOwned()
+			return nil, ErrInvalidEntry
+		}
+		item.Mode &= 0o7777
+		if err := validateEntryData(Entry{Kind: KindFile, Mode: item.Mode, Size: item.Size}); err != nil {
+			p.releaseOwned()
+			return nil, err
+		}
+		validated[index] = item
+	}
+
+	n := p.namespace
+	dirLock := &n.dirLocks[parent&255]
+	dirLock.Lock()
+	admissions := make([]CreateBatchAdmission, 0, len(items))
+	rollbackAdmissions := func() {
+		for index := len(admissions) - 1; index >= 0; index-- {
+			admissions[index].Rollback()
+		}
+		admissions = nil
+	}
+	fail := func(err error) (*PreparedCreateBatch, error) {
+		rollbackAdmissions()
+		dirLock.Unlock()
+		p.releaseOwned()
+		return nil, err
+	}
+	n.mu.RLock()
+	parentEntry, ok := n.snapshot.Entries[parent]
+	if !ok || n.snapshot.Orphans[parent] != "" {
+		n.mu.RUnlock()
+		return fail(ErrNotFound)
+	}
+	if parentEntry.Kind != KindDirectory {
+		n.mu.RUnlock()
+		return fail(ErrNotDirectory)
+	}
+	for _, item := range validated {
+		if _, exists := n.children[parent][item.Name]; exists {
+			n.mu.RUnlock()
+			return fail(ErrExists)
+		}
+	}
+	firstInode := n.snapshot.NextInode
+	parentEntry = cloneEntry(parentEntry)
+	n.mu.RUnlock()
+	stamp := n.NewWriteStamp()
+	entries := make([]Entry, len(validated))
+	for index, item := range validated {
+		entries[index] = Entry{
+			Inode: firstInode + uint64(index), Parent: parent, Name: item.Name,
+			Kind: KindFile, Mode: item.Mode, UID: item.UID, GID: item.GID,
+			ModTime: stamp.ModTime, AccessTime: stamp.ModTime, ChangeTime: stamp.ChangeTime,
+			Size: item.Size,
+		}
+		if admit != nil {
+			admission, err := admit(cloneEntry(entries[index]))
+			if err != nil {
+				if admission != nil {
+					admission.Rollback()
+				}
+				return fail(err)
+			}
+			if admission != nil {
+				admissions = append(admissions, admission)
+			}
+		}
+	}
+	parentEntry.ModTime, parentEntry.ChangeTime = stamp.ModTime, stamp.ChangeTime
+	if err := ctx.Err(); err != nil {
+		return fail(err)
+	}
+	payload, err := n.store.prepareCreates(ctx, entries, parentEntry, firstInode+uint64(len(entries)))
+	if err != nil {
+		return fail(err)
+	}
+	if len(payload) == 0 {
+		return fail(errors.New("prepared namespace create batch has an empty payload"))
+	}
+	p.transferOwned()
+	return &PreparedCreateBatch{
+		namespace: n, dirLock: dirLock, entries: entries, parent: cloneEntry(parentEntry),
+		stamp: stamp, payload: payload, admissions: admissions,
+	}, nil
+}
+
+// PreparedCreateBatch owns one namespace mutation reservation for several
+// same-parent creates encoded in one native command. The command has one exact
+// Authority sequence; Publish publishes all members only when that sequence
+// matches.
+type PreparedCreateBatch struct {
+	namespace  *Namespace
+	dirLock    *sync.Mutex
+	entries    []Entry
+	parent     Entry
+	stamp      WriteStamp
+	payload    []byte
+	sequence   uint64
+	admissions []CreateBatchAdmission
+
+	mu   sync.Mutex
+	done bool
+}
+
+func (p *PreparedCreateBatch) Payload() []byte {
+	if p == nil {
+		return nil
+	}
+	return p.payload
+}
+
+func (p *PreparedCreateBatch) Len() int {
+	if p == nil {
+		return 0
+	}
+	return len(p.entries)
+}
+
+func (p *PreparedCreateBatch) Entries() []Entry {
+	if p == nil {
+		return nil
+	}
+	out := make([]Entry, len(p.entries))
+	for index, entry := range p.entries {
+		out[index] = cloneEntry(entry)
+	}
+	return out
+}
+
+// BoundSequence returns the one native namespace sequence bound by Bind. Zero
+// means the plan is unbound; this observation is not a durability proof.
+func (p *PreparedCreateBatch) BoundSequence() uint64 {
+	if p == nil {
+		return 0
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.sequence
+}
+
+// Bind records the exact Authority sequence occupied by the batch's single
+// native namespace command. Repeating the identical binding is idempotent.
+func (p *PreparedCreateBatch) Bind(sequence uint64) error {
+	if p == nil {
+		return ErrPreparedModificationConsumed
+	}
+	if sequence == 0 {
+		return ErrPreparedModificationUnbound
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.done {
+		return ErrPreparedModificationConsumed
+	}
+	if p.sequence == 0 {
+		p.sequence = sequence
+		return nil
+	}
+	if p.sequence != sequence {
+		return ErrPreparedModificationSequence
+	}
+	return nil
+}
+
+// Publish installs every dentry, inode and the shared parent only when the
+// caller-provided sequence equals the one native command binding. A mismatch
+// cannot prove the command absent, so it skips the complete inode range,
+// conserves every admission and enters the sticky recovery barrier.
+func (p *PreparedCreateBatch) Publish(sequence uint64) error {
+	if p == nil {
+		return ErrPreparedModificationConsumed
+	}
+	p.mu.Lock()
+	if p.done {
+		p.mu.Unlock()
+		return ErrPreparedModificationConsumed
+	}
+	bound := p.sequence
+	if bound == 0 {
+		p.mu.Unlock()
+		return ErrPreparedModificationUnbound
+	}
+	exact := sequence == bound
+	admissions := p.admissions
+	p.admissions = nil
+	if exact {
+		// Successful publication transfers provisional ownership to the caller.
+		admissions = nil
+	}
+	p.done = true
+	p.mu.Unlock()
+	n := p.namespace
+	n.mu.Lock()
+	last := p.entries[len(p.entries)-1].Inode
+	if n.snapshot.NextInode <= last {
+		n.snapshot.NextInode = last + 1
+	}
+	if exact {
+		for _, entry := range p.entries {
+			n.publishEntryLocked(cloneEntry(entry))
+			n.acceptTimesLocked(entry.Inode, p.stamp, true, true)
+			n.addDentryLocked(Dentry{Parent: entry.Parent, Name: entry.Name, Inode: entry.Inode})
+		}
+		n.publishEntryLocked(cloneEntry(p.parent))
+		n.acceptTimesLocked(p.parent.Inode, p.stamp, true, true)
+		n.recordCreateBatchChangesLocked(p.entries)
+	}
+	n.mu.Unlock()
+	var err error
+	if !exact {
+		err = ErrPreparedModificationSequence
+		conserveAdmissions(admissions)
+		n.EnterRecovery()
+	}
+	p.dirLock.Unlock()
+	p.namespace.mutationMu.Unlock()
+	return err
+}
+
+func (p *PreparedCreateBatch) Abort() {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	if p.done {
+		p.mu.Unlock()
+		return
+	}
+	p.done = true
+	p.mu.Unlock()
+	rollbackAdmissions := p.admissions
+	p.admissions = nil
+	for index := len(rollbackAdmissions) - 1; index >= 0; index-- {
+		rollbackAdmissions[index].Rollback()
+	}
+	p.dirLock.Unlock()
+	p.namespace.mutationMu.Unlock()
+}
+
+// AbandonIndeterminate releases the batch after an unknown Authority outcome.
+// Every prospective inode is skipped and the namespace becomes read-only until
+// restart reconstructs the durable image.
+func (p *PreparedCreateBatch) AbandonIndeterminate() {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	if p.done {
+		p.mu.Unlock()
+		return
+	}
+	p.done = true
+	p.mu.Unlock()
+	conserveAdmissions(p.admissions)
+	p.admissions = nil
+	p.namespace.mu.Lock()
+	last := p.entries[len(p.entries)-1].Inode
+	if p.namespace.snapshot.NextInode <= last {
+		p.namespace.snapshot.NextInode = last + 1
+	}
+	p.namespace.mu.Unlock()
+	p.namespace.EnterRecovery()
+	p.dirLock.Unlock()
+	p.namespace.mutationMu.Unlock()
+}
+
+func (p *PreparedCreateBatch) FailClosed() {
+	if p == nil {
+		return
+	}
+	p.AbandonIndeterminate()
+	p.namespace.EnterRecovery()
+}
+
+func conserveAdmissions(admissions []CreateBatchAdmission) {
+	for index := len(admissions) - 1; index >= 0; index-- {
+		admissions[index].Conserve()
+	}
+}

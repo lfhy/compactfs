@@ -129,6 +129,8 @@ Hashi 启动 reconciliation 可先重建 committed Pending 的 Lease 状态、�
 
 2026-11-26 fixed/raw 新对象的 direct window：begin→prepare→RF3 PUT/join→按阈值 renew→publish_commit。服务端保留 publication 与 namespace 的两个原提交边界，并在中间核对准备 hash/size 的 canonical Ref；publication 后拒绝可能保留对象而映射不变。dedup prepare 命中仍普通 commit；旧 peer/压缩/CDC/append 继续 publish→renew→commit。prepared buffers/receipts 归同步调用，成功映射才排入原 lease cleanup，错误/丢 ACK 无 replay。见 [流程与测试](../docs/direct-publish-commit-20261126.md)。
 
+2026-12-02 Bounded prepared create batch flow: hold one namespace mutation reservation and parent directory lock → validate all names/modes/sizes and reject in-group duplicates or existing names → run per-file admission in request order with reverse rollback on failure → reserve a contiguous prospective inode range → encode all creates and one parent update as one native namespace command → bind the command's one exact Authority sequence → only that sequence publishes dentry/inode/parent RAM. Any admission failure aborts the whole reservation; sequence mismatch or unknown outcome conserves admissions, skips the full range and requires the existing recovery/restart barrier. Files create+lease integration remains planned. See [record](../docs/files-create-batch-namespace-20261202.md).
+
 # 核心流程
 
 本页描述运行时数据和确认顺序。包导入方向见[架构](architecture.md)，参数操作见
