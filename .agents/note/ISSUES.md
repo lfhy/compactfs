@@ -614,6 +614,8 @@ snapshot/migration、跨机网络或掉电。
 fence/quiesce 仍由部署者负责。测试是同机隔离临时目录和辅助子进程，不能证明跨物理机网络、宿主掉电、正式
 生产切换或跨目录原子回滚。生产切换前必须在真实三节点环境执行并保留原始 proof/argv/状态文件。
 
+2026-12-02 CODE READY, A/B PENDING: weighted whole-file `create_data_with_lease` and `direct.publish_commit_close` fold their dispatcher entry Gate into the already-required Authority write range through an explicit internal capability. Create repeats captured-generation admission inside its two-payload batch before encoding/proposal; final close retains strict generation plus durable lease/CAS in its placement+namespace range. Stale paths have zero proposal/mapping/placement/lease evidence, and nil/old/non-weighted/HashiCorp assemblies retain the old Gate. OPEN: exact-ELF three-pair c=1 A/B; the theoretical fresh-read count is 6->4 while Raft ranges, four payloads, RF3, native Sync, quorum and confirmation boundaries are unchanged. The approximately 20.54x gap, cross-host, SIGKILL/reopen and physical power loss remain OPEN. See `docs/files-entry-gate-fold-20261202.md`.
+
 # # 未完成验收
 
 - 2026-11-25 Authority 迁移已提供公开 `PlanAuthorityMigrationTo` 规划入口；它只生成 canonical manifest，不执行生产切换、旧 writer fence 或 native domain 复制，统一 operator-owned rollout 仍未闭合。

@@ -80,6 +80,7 @@ type namespaceAuthorityScope struct {
 	metadataCacheEpoch    func() string
 	acquireAfterRelease   clusterfs.LeaseAcquireAfterRelease
 	batchIssuer           clusterfs.GenerationBatchIssuer
+	createLeaseAdmission  func(context.Context) error
 }
 
 // metaNamespaceScope captures the same Authority and activation for every
@@ -88,7 +89,7 @@ type namespaceAuthorityScope struct {
 func metaNamespaceScope(a *cm.Authority, expected cm.Status, leases *writerlease.Manager, weighted bool) namespaceAuthorityScope {
 	generation := metaServiceGeneration{authority: a, expected: expected}
 	cacheEpoch := fmt.Sprintf("%s/%d/%d/%d", expected.Incarnation, expected.Epoch, expected.Term, expected.Activation)
-	scope := namespaceAuthorityScope{authority: a, directCommitAdmission: generation.Admit, metadataCacheEpoch: func() string { return cacheEpoch }}
+	scope := namespaceAuthorityScope{authority: a, directCommitAdmission: generation.Admit, createLeaseAdmission: generation.Admit, metadataCacheEpoch: func() string { return cacheEpoch }}
 	if weighted {
 		scope.acquireAfterRelease = leases.AcquireAfterRelease
 	}
@@ -332,6 +333,10 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 			if scope.authority.Status().Consensus == string(cm.EngineWeightedRaft) {
 				fileConfig.CreateLeaseBatch = func(ctx context.Context, prepare func(context.Context, uint64) ([]cm.DomainPayload, error)) ([]cm.Result, error) {
 					return scope.authority.TransactBatch(ctx, prepare)
+				}
+				fileConfig.EntryGateFold.CreateLeaseAdmission = scope.createLeaseAdmission
+				if fileConfig.Store != nil && fileConfig.Store.SupportsPublishBatch() {
+					fileConfig.EntryGateFold.PublishCommitClose = true
 				}
 			}
 			fileConfig.MetadataCacheEpoch = scope.metadataCacheEpoch

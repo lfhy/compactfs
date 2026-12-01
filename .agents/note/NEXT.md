@@ -610,6 +610,8 @@ executor 仍是两个 operator-owned 阶段，尚无统一停机/fence/target-be
 - 2026-11-25 `6cdf1a1` native bundle 已独立提交并通过 cmd/cluster race、整仓 test/vet/build；下一步转向真实受控端口/网络隔离矩阵，仍需 operator 提供停机、旧 writer fence、target 未写入证明；bundle 不自动切换 Meta/Auth。
 - 2026-11-24 下一步先完成迁移清单 head-hash 形状门禁提交；随后再做 operator-owned native domain bundle/verify/rollback。Authority executor 继续只负责 authority.db，不反向导入 namespace/placement/writerlease。
 - 2026-11-24 Meta 命令层 HashiCorp gate 已补齐并通过普通/race：真实 `MetaServer.Run`、Gateway/Auth/Data 组装和 mTLS 选主/少数派拒绝/旧节点恢复已闭合。下一步仍是 operator-owned native domain copy 与停机 rollout、真实端口/跨物理机隔离；不能把同机 loopback gate 当生产切换或掉电资格。
+2026-12-02 Next: commit the whole-file entry-gate fold after the normal/race and full repository gates, then run a predeclared exact-ELF three-pair c=1 A/B against baseline `82746aa2` and the new candidate. Use the same candidate SDK runner on both sides, 1000x64 KiB on fresh disk4 clusters, actual `CreateDataWriteClose` paths, zero failures and independent RF3/cleanup/durability checks. Require 2/3 positive pairs and paired median >=5%; otherwise record BELOW_GATE and continue to the next structural reduction instead of changing the gate. Measure fresh reads, Raft ranges, domain payloads, RF3 PUTs and native Sync separately. Keep 20.54x, cross-host, SIGKILL/reopen and physical power loss OPEN.
+
 # # 恢复与下一步
 
 - 2026-11-24 weighted 写事务已移除重复本地读屏障并完成 disk4 current-only 1k 对照；下一步仍需正式 old/current 声明矩阵、真实端口隔离与 HashiCorp/Meta rollout，不能用单轮 +8–10% 诊断替代资格。

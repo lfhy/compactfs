@@ -59,6 +59,8 @@
 
 2026-11-26 可选 ServerConfig.DirectCommitAdmission 在原 strict metadata serialized prepare 内先校验服务固定代际，再执行原 durable lease Validate；callback 必须纯读取且不能递归 Check/ViewBarrier/metadata。NewServer 要求 RequireDurableLeases、有效 Leases/Store 与 FileSystem.Namespace().Store().Engine 的 CommitAdmissionEngine 能力，否则拒绝配置，memory/eventual 不得静默忽略。该回调仅保护 direct mapping commit，不覆盖 generic RPC、兼容 HTTP transfer 或 background 写回，也不改变 CloseLocal/Sync 资源释放。真实单 weighted voter 加 offline observer、native bbolt 与认证 RF3 HTTP 回归在原 RPC publication 后真正换 term/Activation、暂不 FenceAll，证明仍有效旧 token 不能跨服务代际提交；这不是多进程、跨机或掉电证据。
 
+2026-12-02 Weighted whole-file `create_data_with_lease` and `direct.publish_commit_close` may fold only their dispatcher entry Gate into the already-required Authority write range through `ServerConfig.EntryGateFold`. Create requires a service Gate, the exact batch committer and durable leases, repeats captured-generation admission inside its real two-payload batch before encoding/proposal; final close retains strict generation plus durable lease/CAS in its one placement+namespace range. Nil, old-peer, non-weighted/HashiCorp and unrelated methods keep it. RF3, native Sync, quorum and volume/wire formats are unchanged, and the theoretical fresh-read count is 6->4. No throughput claim; exact-ELF A/B is pending. See [record](../../../docs/files-entry-gate-fold-20261202.md).
+
 # files：共享文件操作的网络入口
 
 2026-11-26 `VolumeInfo.PublishCommit`（JSON `publish_commit`）是协议13/14的可选 capability，重连必须保持同一值。

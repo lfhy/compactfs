@@ -443,6 +443,8 @@ command hash，proposal 成功路径省掉重复 `Status()`/bbolt read；quorum�
 
 2026-11-25 Files quiesce proof：`fs/cluster/files/quiesce_proof.go` 只在 `Server.Quiesce` callback 内检查 default/namespace children 已安装 barrier 且 `mutationOps==0`，返回本地 namespace、metadata instance 和版本化观察；它不替代 Authority stable cut、native proof 或跨节点/掉电证据。详见 [`files-quiesce-proof`](../docs/files-quiesce-proof-20261125.md)。
 
+2026-12-02 Weighted whole-file `create_data_with_lease` and `direct.publish_commit_close` can fold their dispatcher entry Gate into the already-required Authority range admission. Create repeats captured-generation admission inside its two-payload batch before encoding/proposal; final close retains strict generation plus durable lease/CAS in its one placement+namespace range. Nil/legacy/non-weighted assemblies keep the old Gate, and Raft ranges, RF3, native Sync, quorum and confirmation boundaries are unchanged. The theoretical fresh-read count drops 6->4; exact-ELF A/B is pending and the 20.54x gap remains OPEN. See [record](../docs/files-entry-gate-fold-20261202.md).
+
 # compactfs 项目地图
 
 2026-11-25 current `87de481` 在 rollout target-state 接线后复跑 Authority-only/product netns/veth gate（1.45s/10.03s，

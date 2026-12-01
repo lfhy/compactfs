@@ -41,8 +41,9 @@ func (g metaServiceGeneration) Gate(ctx context.Context) error {
 	return g.authority.ViewBarrier(ctx, g.check)
 }
 
-// Admit is only called by Engine.Update inside Authority.Transact prepare.
-// Status does not acquire the Authority gate; Check/ViewBarrier would recurse.
+// Admit is called inside Authority.Transact/TransactBatch prepare paths,
+// including direct mapping and create-with-lease. Status does not acquire the
+// Authority gate; Check/ViewBarrier would recurse.
 func (g metaServiceGeneration) Admit(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err

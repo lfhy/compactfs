@@ -105,7 +105,7 @@ func TestNamespaceLeaseTurnoverDefaultAndDynamicShareGenerationManager(t *testin
 	state := a.Status()
 	scope := metaNamespaceScope(a, state, leases, true)
 	wantEpoch := fmt.Sprintf("%s/%d/%d/%d", state.Incarnation, state.Epoch, state.Term, state.Activation)
-	if scope.authority != a || scope.metadataCacheEpoch() != wantEpoch || scope.directCommitAdmission(ctx) != nil || scope.acquireAfterRelease == nil {
+	if scope.authority != a || scope.metadataCacheEpoch() != wantEpoch || scope.directCommitAdmission(ctx) != nil || scope.createLeaseAdmission == nil || scope.createLeaseAdmission(ctx) != nil || scope.acquireAfterRelease == nil {
 		t.Fatal("weighted scope lost its manager or immutable Authority generation")
 	}
 	for _, engineID := range []cm.EngineID{cm.EngineHashiCorpRaft, cm.EnginePairedAuthority} {
@@ -119,6 +119,9 @@ func TestNamespaceLeaseTurnoverDefaultAndDynamicShareGenerationManager(t *testin
 	stale.Activation++
 	if err := metaNamespaceScope(a, stale, leases, true).directCommitAdmission(ctx); !errors.Is(err, syscall.ESTALE) {
 		t.Fatalf("namespace scope lost captured native generation admission: %v", err)
+	}
+	if err := metaNamespaceScope(a, stale, leases, true).createLeaseAdmission(ctx); !errors.Is(err, syscall.ESTALE) {
+		t.Fatalf("namespace scope lost captured create generation admission: %v", err)
 	}
 	events := make(chan string, 128)
 	combined := scope.acquireAfterRelease

@@ -89,6 +89,8 @@ rollback 只做可重试 quarantine，不能宣称跨目录、跨物理机、掉
 
 2026-11-25 Meta weighted/paired control plane 新增 admin-only `authority.migration.fence|clear|status`：fence 在当前 published `Files.Server` 的 `Quiesce` callback 内取得 `QuiesceProof`，再由 Authority 做当前 term quorum barrier、registered native watermark recheck 和 durable fence；响应区分 pre-fence stable cut 与 post-fence diagnostic status。安装后 Files 可被主循环退休，但 clear/status 不依赖 active Files，避免自锁。这只是 Meta 本地 proof；Auth 无等价 native quiesce，不能宣称 Meta/Auth、跨机或掉电迁移完成。见 [Meta migration proof](../../docs/meta-migration-admin-20261125.md)。
 
+2026-12-02 The immutable weighted Authority branch also binds `EntryGateFold.CreateLeaseAdmission` to the same captured `metaServiceGeneration.Admit` used for direct mapping admission. `PublishCommitClose` is enabled only when the placement store supports publication batches. HashiCorp, paired and non-weighted assemblies leave both unset and retain the old entry Gate. No RPC/wire, Authority entry, volume format or Sync boundary changes. See [record](../../docs/files-entry-gate-fold-20261202.md).
+
 # cmd/server：分布式存储服务命令
 
 2026-11-26 Raft Meta 的 default/child namespace `IssueBatch` 复用一次 fresh Authority ViewBarrier 签发一个对象的 RF3 三个独立 grant；callback 只调用 raw local/Auth issuer，禁止从 gate 内递归 Meta Check/Transact/ViewBarrier。失败/取消丢弃整批凭据；paired/eventual 仍走 scalar fallback。该第一阶段在后续external Auth batch中进一步合并成单RPC/单Auth snapshot；Meta gate仍持有到签票结束，性能以真实交错 A/B 为准。详见 [Meta RF3 grant batch](../../docs/meta-rf3-grant-batch-20261126.md)。

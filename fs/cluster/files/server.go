@@ -28,6 +28,22 @@ import (
 // not recursively call the service Gate or Authority ViewBarrier.
 type GenerationBatchIssuer func(context.Context, string, []cluster.Grant) ([]cluster.Credentials, error)
 
+// EntryGateFold is an explicit, immutable composition capability for the two
+// whole-file control requests which already own an ordered Authority write
+// range. It is not a protocol advertisement and does not change the wire or
+// volume format. The omitted dispatcher Gate performs no mutation; the checks
+// it used to provide run in the common Authority gate before index allocation.
+type EntryGateFold struct {
+	// CreateLeaseAdmission validates the captured Files generation before the
+	// create reservation and again inside CreateLeaseBatch's prepare callback.
+	// A nil callback retains the dispatcher entry Gate.
+	CreateLeaseAdmission func(context.Context) error
+	// PublishCommitClose permits only direct.publish_commit_close to rely on
+	// its strict in-range DirectCommitAdmission and durable lease validation.
+	// The dispatcher entry Gate remains for every other method.
+	PublishCommitClose bool
+}
+
 type ServerConfig struct {
 	// NamespaceID is derived from the authenticated identity, never a request path.
 	NamespaceID string
@@ -43,6 +59,12 @@ type ServerConfig struct {
 	DataKeys           map[string]cluster.NodeKeys
 	Encoder            string
 	Gate               func(context.Context) error
+	// EntryGateFold optionally reuses the two required whole-file Authority
+	// write ranges as their own generation admission. It must be configured
+	// only by a homogeneous weighted-runtime assembly with the complete native
+	// and durable-lease prerequisites below. Nil or partial configuration is
+	// rejected or keeps the historical entry Gate.
+	EntryGateFold EntryGateFold
 	// DirectCommitAdmission optionally binds a direct mapping commit to this
 	// service's authority generation. It runs inside the strict metadata
 	// engine's serialized prepare, before the durable writer-lease check. It
@@ -283,6 +305,11 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	if cfg.FileSystem == nil || cfg.Authority == nil || cfg.ClusterID == "" || cfg.NodeID == "" {
 		return nil, errors.New("filesystem, authority, cluster and node identity required")
 	}
+	if cfg.EntryGateFold.CreateLeaseAdmission != nil || cfg.EntryGateFold.PublishCommitClose {
+		if cfg.Gate == nil {
+			return nil, errors.New("entry-gate fold requires a service gate")
+		}
+	}
 	if cfg.IssueBatchAtGeneration != nil && cfg.Gate == nil {
 		return nil, errors.New("generation-bound batch issuer requires a service gate")
 	}
@@ -306,6 +333,18 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		}
 		if _, ok := store.Engine.(meta.CommitAdmissionEngine); !ok {
 			return nil, errors.New("direct commit admission requires an admission-aware namespace engine")
+		}
+	}
+	if cfg.EntryGateFold.CreateLeaseAdmission != nil && (cfg.CreateLeaseBatch == nil || !cfg.RequireDurableLeases || cfg.Leases == nil) {
+		return nil, errors.New("create entry-gate fold requires the exact weighted batch committer and durable writer leases")
+	}
+	if cfg.EntryGateFold.PublishCommitClose {
+		if cfg.DirectCommitAdmission == nil || cfg.Store == nil || !cfg.Store.SupportsPublishBatch() || !cfg.RequireDurableLeases || cfg.Leases == nil || cfg.CreateLeaseBatch == nil {
+			return nil, errors.New("publish-close entry-gate fold requires strict generation, durable-lease and publication-batch admission")
+		}
+		direct, ok := cfg.FileSystem.(interface{ PreparedExternalDirectSupported() bool })
+		if !ok || !direct.PreparedExternalDirectSupported() {
+			return nil, errors.New("publish-close entry-gate fold requires prepared direct mapping support")
 		}
 	}
 	for id, child := range cfg.Namespaces {
@@ -677,7 +716,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		}
 	}
 
-	if s.cfg.Gate != nil {
+	if s.cfg.Gate != nil && !s.entryGateFolded(method) {
 		// Authority admission can wait on a quorum read. Do not hold the
 		// namespace state lock while waiting, but recheck shutdown and all
 		// request ownership below after the gate has admitted the request.
@@ -767,6 +806,21 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		return s.handleDirectBegin(ctx, p, q)
 	}
 	return s.handleLegacyDirect(ctx, p, q, method)
+}
+
+// entryGateFolded is intentionally method-specific. Other direct mutations,
+// generic publication, begin/prepare, state reads and every future method keep
+// the historical dispatcher Gate unless they are added here with a complete
+// in-range admission proof of their own.
+func (s *Server) entryGateFolded(method string) bool {
+	switch method {
+	case "create_data_with_lease":
+		return s.cfg.EntryGateFold.CreateLeaseAdmission != nil && s.createWithLeaseEnabled()
+	case "direct.publish_commit_close":
+		return s.cfg.EntryGateFold.PublishCommitClose && s.cfg.DirectCommitAdmission != nil && s.wholeFileCloseEnabled()
+	default:
+		return false
+	}
 }
 
 // The remaining direct methods retain their original state/file lock scope.

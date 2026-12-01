@@ -2,11 +2,13 @@ package files
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/lfhy/compactfs/fs/chunk"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/replica"
@@ -62,5 +64,68 @@ func TestDirectCommitAdmissionRejectsUnsupportedConfiguration(t *testing.T) {
 				t.Fatalf("wrong configuration refusal: %v", err)
 			}
 		})
+	}
+}
+
+func TestEntryGateFoldRejectsIncompleteConfiguration(t *testing.T) {
+	f := newDirectFixture(t, false, "raw")
+	base := f.server.cfg
+	base.Gate = func(context.Context) error { return nil }
+	base.EntryGateFold.CreateLeaseAdmission = func(context.Context) error { return nil }
+	if server, err := NewServer(base); err == nil {
+		_ = server.Close(t.Context())
+		t.Fatal("create fold without the exact batch committer was accepted")
+	} else if !strings.Contains(err.Error(), "batch committer") {
+		t.Fatalf("wrong create fold refusal: %v", err)
+	}
+
+	base.CreateLeaseBatch = func(context.Context, func(context.Context, uint64) ([]cm.DomainPayload, error)) ([]cm.Result, error) {
+		return nil, errors.New("not called")
+	}
+	base.Gate = nil
+	if server, err := NewServer(base); err == nil {
+		_ = server.Close(t.Context())
+		t.Fatal("entry-gate fold without a service Gate was accepted")
+	} else if !strings.Contains(err.Error(), "service gate") {
+		t.Fatalf("wrong Gate refusal: %v", err)
+	}
+
+	consensus := newConsensusFixture(t, false, true, true, nil)
+	createCfg := consensus.files.server.cfg
+	createCfg.EntryGateFold.CreateLeaseAdmission = func(context.Context) error { return nil }
+	createCfg.RequireDurableLeases = false
+	if server, err := NewServer(createCfg); err == nil {
+		_ = server.Close(t.Context())
+		t.Fatal("create entry-gate fold without durable writer leases was accepted")
+	} else if !strings.Contains(err.Error(), "durable writer leases") {
+		t.Fatalf("wrong create durable-lease refusal: %v", err)
+	}
+
+	cfg := consensus.files.server.cfg
+	cfg.EntryGateFold.PublishCommitClose = true
+	cfg.DirectCommitAdmission = nil
+	if server, err := NewServer(cfg); err == nil {
+		_ = server.Close(t.Context())
+		t.Fatal("publish-close fold without strict generation admission was accepted")
+	} else if !strings.Contains(err.Error(), "strict generation") {
+		t.Fatalf("wrong publish-close refusal: %v", err)
+	}
+
+	cfg.DirectCommitAdmission = func(context.Context) error { return nil }
+	cfg.Store = f.server.cfg.Store
+	if server, err := NewServer(cfg); err == nil {
+		_ = server.Close(t.Context())
+		t.Fatal("publish-close fold without a batch placement store was accepted")
+	} else if !strings.Contains(err.Error(), "publication-batch") {
+		t.Fatalf("wrong publish-close store refusal: %v", err)
+	}
+
+	cfg.Store = consensus.files.server.cfg.Store
+	cfg.RequireDurableLeases, cfg.Leases = false, nil
+	if server, err := NewServer(cfg); err == nil {
+		_ = server.Close(t.Context())
+		t.Fatal("publish-close fold without durable leases was accepted")
+	} else if !strings.Contains(err.Error(), "admission") && !strings.Contains(err.Error(), "durable") {
+		t.Fatalf("wrong durable-lease refusal: %v", err)
 	}
 }

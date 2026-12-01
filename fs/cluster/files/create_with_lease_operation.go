@@ -149,6 +149,15 @@ func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Princi
 	if !ok {
 		return reply{CreateLeaseStatus: createLeaseFallback}, nil
 	}
+	if admit := s.cfg.EntryGateFold.CreateLeaseAdmission; admit != nil {
+		// This method omits its dispatcher Gate only with this explicit
+		// capability. Reject a stale runtime before reserving an inode, quota or
+		// writer lease; repeat the check inside the write range so the proposal
+		// remains fail-closed across this local admission.
+		if err := admit(ctx); err != nil {
+			return failure(err), nil
+		}
+	}
 	created, err := prepare.PrepareCreateFile(ctx, q.Parent, q.Name, q.Size)
 	if err != nil {
 		return failure(err), nil
@@ -211,6 +220,11 @@ func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Princi
 	results, err := s.cfg.CreateLeaseBatch(ctx, func(call context.Context, sequence uint64) ([]clustermeta.DomainPayload, error) {
 		if first != 0 || acquired != nil {
 			return nil, errors.New("create-with-lease prepare called more than once")
+		}
+		if admit := s.cfg.EntryGateFold.CreateLeaseAdmission; admit != nil {
+			if err := admit(call); err != nil {
+				return nil, err
+			}
 		}
 		first = sequence
 		if err := created.Bind(sequence); err != nil {
