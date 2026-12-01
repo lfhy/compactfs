@@ -772,6 +772,35 @@ func TestHashiCorpRolloutBindsTargetIdentityAcrossResume(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutRollbackRejectsChangedTargetIdentityBeforeQuarantine(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done, err := r.Step(t.Context()); err != nil || done {
+		t.Fatalf("prepare rollout done=%t err=%v", done, err)
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("read prepared state exists=%t err=%v", exists, err)
+	}
+	state.HashiCorpTargetID = "replacement-target"
+	state.HashiCorpTargetDigest = strings.Repeat("a", sha256.Size*2)
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Rollback(t.Context()); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("rollback accepted changed target identity: %v", err)
+	}
+	if _, err := os.Stat(cfg.HashiCorpTargetStateDirectories["target-a"]); err != nil {
+		t.Fatalf("rollback moved target state before rejecting identity: %v", err)
+	}
+	if _, err := os.Stat(cfg.HashiCorpTargetQuarantineDirectory); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("rollback created target quarantine before rejecting identity: %v", err)
+	}
+}
+
 func TestMigrationRolloutRejectsConversionReceiptForNonHashiCorpDestination(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	cfg.Destination = clusterauthority.MigrationEngine{Engine: clusterauthority.EnginePairedAuthority, Version: clusterauthority.EngineVersionV1}

@@ -1720,6 +1720,9 @@ func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) erro
 		(state.HashiCorpTargetID == "" || state.HashiCorpTargetDigest == "") {
 		return fmt.Errorf("%w: state lacks HashiCorp target identity", ErrMigrationRolloutState)
 	}
+	if err := r.validateHashiCorpTargetIdentityForState(state); err != nil {
+		return err
+	}
 	transferConfigured := r.hashiCorpTargetTransferConfigured()
 	if transferConfigured && state.HashiCorpSourceDigest == "" {
 		return fmt.Errorf("%w: state lacks HashiCorp source inventory digest", ErrMigrationRolloutState)
@@ -1850,6 +1853,24 @@ func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) erro
 		if current != state.HashiCorpConversionReceiptSHA256 {
 			return fmt.Errorf("%w: HashiCorp conversion receipt changed after rollout state", ErrMigrationRolloutState)
 		}
+	}
+	return nil
+}
+
+// validateHashiCorpTargetIdentityForState binds the durable rollout state to
+// the operator manifest currently named by the configuration. Rollback and
+// status must fail before using a replacement manifest to inspect or
+// quarantine state; a non-empty state field alone is not an identity check.
+func (r *MigrationRollout) validateHashiCorpTargetIdentityForState(state migrationRolloutState) error {
+	if r.cfg.Destination.Engine != clusterauthority.EngineHashiCorpRaft {
+		return nil
+	}
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(r.cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		return fmt.Errorf("%w: load HashiCorp target manifest for rollout state: %v", ErrMigrationRolloutState, err)
+	}
+	if target.MigrationID != state.HashiCorpTargetID || target.TargetDigest != state.HashiCorpTargetDigest {
+		return fmt.Errorf("%w: HashiCorp target manifest differs from rollout state", ErrMigrationRolloutState)
 	}
 	return nil
 }
