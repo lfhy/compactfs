@@ -26,19 +26,32 @@ const (
 // after return, so neither the whole group nor individual commands may be
 // retried implicitly. Returned results are identities, not commit receipts.
 func (a *Authority) TransactBatch(ctx context.Context, prepare PrepareDomainBatchFunc) ([]Result, error) {
+	results, _, err := a.transactBatch(ctx, prepare, false)
+	return results, err
+}
+
+// TransactBatchWithPostCommitProof has TransactBatch's exact commit/error
+// contract and may additionally return one proof of the successful weighted
+// range's applied cut. A nil proof leaves the transaction successful but means
+// callers must retain their normal fresh-read and native-durability path.
+func (a *Authority) TransactBatchWithPostCommitProof(ctx context.Context, prepare PrepareDomainBatchFunc) ([]Result, *PostCommitProof, error) {
+	return a.transactBatch(ctx, prepare, true)
+}
+
+func (a *Authority) transactBatch(ctx context.Context, prepare PrepareDomainBatchFunc, mint bool) ([]Result, *PostCommitProof, error) {
 	if err := a.acquire(ctx); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer a.release()
 	if a.migrationFenced() {
-		return nil, ErrMigrationFenced
+		return nil, nil, ErrMigrationFenced
 	}
 	if !a.cfg.Weighted {
-		return nil, ErrNotReady
+		return nil, nil, ErrNotReady
 	}
 	r, err := a.weightedRuntime()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 	defer stop()
@@ -48,7 +61,7 @@ func (a *Authority) TransactBatch(ctx context.Context, prepare PrepareDomainBatc
 	}
 	r.decorate(&s)
 	if s.Role != Leader || !s.Ready || !s.Active {
-		return nil, ErrNotLeader
+		return nil, nil, ErrNotLeader
 	}
 	// Activation can advance while a cancelled caller's committed FSM still
 	// finishes. Never lend caller resources to prepare against a stitched cut.
@@ -57,20 +70,20 @@ func (a *Authority) TransactBatch(ctx context.Context, prepare PrepareDomainBatc
 		current.HeadHash != s.HeadHash || current.Pending != s.Pending || current.Epoch != s.Epoch ||
 		current.Incarnation != s.Incarnation || r.activation.Load() != s.Activation || r.activeTerm.Load() != s.Term ||
 		s.Pending || s.Last != s.Committed || s.Applied != s.Committed {
-		return nil, ErrNotReady
+		return nil, nil, ErrNotReady
 	}
 	if prepare == nil {
-		return nil, errors.New("batch prepare function required")
+		return nil, nil, errors.New("batch prepare function required")
 	}
 	if s.Last == ^uint64(0) {
-		return nil, ErrSequence
+		return nil, nil, ErrSequence
 	}
 	planned, err := prepare(call, s.Last+1)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(planned) == 0 || len(planned) > MaxTransactBatchEntries || uint64(len(planned)) > ^uint64(0)-s.Last {
-		return nil, errors.New("authority proposal batch exceeds count limit or is empty")
+		return nil, nil, errors.New("authority proposal batch exceeds count limit or is empty")
 	}
 	commands := make([][]byte, len(planned))
 	results := make([]Result, len(planned))
@@ -83,47 +96,69 @@ func (a *Authority) TransactBatch(ctx context.Context, prepare PrepareDomainBatc
 		registered := command.Domain != "" && len(command.Domain) <= 128 && a.domains[command.Domain] != nil
 		if !registered {
 			a.mu.RUnlock()
-			return nil, errors.New("batch command requires a registered authority domain")
+			return nil, nil, errors.New("batch command requires a registered authority domain")
 		}
 		if len(command.Payload) > a.cfg.MaxEntryBytes {
 			a.mu.RUnlock()
-			return nil, errors.New("authority proposal batch exceeds byte limit")
+			return nil, nil, errors.New("authority proposal batch exceeds byte limit")
 		}
 	}
 	a.mu.RUnlock()
 	previous, total := s.HeadHash, 0
+	var tail Entry
 	for i, command := range planned {
 		if len(command.Payload) > a.cfg.MaxEntryBytes || len(command.Payload) > MaxTransactBatchBytes-total {
-			return nil, errors.New("authority proposal batch exceeds byte limit")
+			return nil, nil, errors.New("authority proposal batch exceeds byte limit")
 		}
 		e := Entry{Sequence: s.Last + uint64(i) + 1, Epoch: s.Epoch, Incarnation: s.Incarnation,
 			Domain: command.Domain, Payload: append([]byte(nil), command.Payload...), Previous: previous}
 		e.Hash = entryHash(e)
 		commands[i], err = encodeLegacyCommand(e)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if len(commands[i]) > MaxTransactBatchBytes-total {
-			return nil, errors.New("authority encoded proposal batch exceeds byte limit")
+			return nil, nil, errors.New("authority encoded proposal batch exceeds byte limit")
 		}
 		total += len(commands[i])
 		previous = e.Hash
+		tail = e
 		results[i] = Result{e.Sequence, s.Epoch, s.Incarnation}
 	}
 	if err := call.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	indices, err := r.engine.ProposeBatchInTerm(call, s.Term, commands)
 	if err != nil {
 		if len(indices) == 0 {
-			return nil, authorityRaftError(err)
+			return nil, nil, authorityRaftError(err)
 		}
 		r.activeTerm.Store(0)
-		return results, errors.Join(ErrIndeterminate, authorityRaftError(err))
+		return results, nil, errors.Join(ErrIndeterminate, authorityRaftError(err))
 	}
 	v := r.engine.Status()
 	if v.Role != "leader" || !v.Ready || v.Error != "" || v.Term != s.Term || r.activeTerm.Load() != s.Term || r.activation.Load() != s.Activation {
-		return results, ErrIndeterminate
+		return results, nil, ErrIndeterminate
 	}
-	return results, nil
+	var proof *PostCommitProof
+	if mint && validPostCommitBatchRange(results, indices) {
+		proof = a.newBatchPostCommitProof(ctx, r, results[0].Sequence, results[len(results)-1].Sequence,
+			indices[0], indices[len(indices)-1], tail)
+	}
+	return results, proof, nil
+}
+
+func validPostCommitBatchRange(results []Result, indices []uint64) bool {
+	if len(results) == 0 || len(results) != len(indices) {
+		return false
+	}
+	for i := range results {
+		if results[i].Sequence == 0 || indices[i] == 0 {
+			return false
+		}
+		if i != 0 && (results[i].Sequence != results[i-1].Sequence+1 || indices[i] != indices[i-1]+1) {
+			return false
+		}
+	}
+	return true
 }

@@ -445,6 +445,8 @@ command hash，proposal 成功路径省掉重复 `Status()`/bbolt read；quorum�
 
 2026-12-02 Weighted whole-file `create_data_with_lease` and `direct.publish_commit_close` can fold their dispatcher entry Gate into the already-required Authority range admission. Create repeats captured-generation admission inside its two-payload batch before encoding/proposal; final close retains strict generation plus durable lease/CAS in its one placement+namespace range. Nil/legacy/non-weighted assemblies keep the old Gate, and Raft ranges, RF3, native Sync, quorum and confirmation boundaries are unchanged. The theoretical fresh-read count drops 6->4; exact-ELF A/B is pending and the 20.54x gap remains OPEN. See [record](../docs/files-entry-gate-fold-20261202.md).
 
+2026-12-02 Weighted Authority `TransactBatchWithPostCommitProof` can mint a one-use exact applied-range proof after success; `TryViewAfterCommit` validates it without implicit fallback, while the original `ViewAfterCommit` keeps fresh-read fallback. Proofs bind runtime, generation, term/activation and exact application/Raft range tails; no consumer or throughput claim yet. See [record](../docs/authority-batch-postcommit-proof-20261202.md).
+
 # compactfs 项目地图
 
 2026-11-25 current `87de481` 在 rollout target-state 接线后复跑 Authority-only/product netns/veth gate（1.45s/10.03s，

@@ -184,6 +184,8 @@ ID、digest、成员摘要。它只是 rollout 的只读证据，不复制、转
 
 2026-11-25 authenticated migration admin：`admin_migration.go` 提供 admin-only strict JSON 的 `authority.migration.fence|clear|status`；with-quiesce 变体把调用方的 Files barrier/evidence 与 Authority pre-fence stable cut、DomainApplied 绑定，post-fence Status 只作诊断。它不导入 files，也不替 Auth 证明 native 状态。见 [Meta migration proof](../../../docs/meta-migration-admin-20261125.md)。
 
+2026-12-02 `TransactBatchWithPostCommitProof` may mint one runtime/generation-bound proof only after a successful range is completely applied and the exact tail application/Raft cut is stable. Proofs carry the batch range cut and can be checked by `TryViewAfterCommit` without an implicit fresh read; false means callers must use the full path. `ViewAfterCommit`, scalar proofs, HashiCorp/paired, native Sync and all wire/on-disk formats remain unchanged. No production consumer or endpoint throughput claim exists yet. See [record](../../../docs/authority-batch-postcommit-proof-20261202.md).
+
 # authority：Meta/Auth共用应用WAL与准入门禁
 
 2026-11-25 durable migration fence：新增版本化 `authority-migration-fence-v1` bucket 和

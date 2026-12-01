@@ -455,6 +455,8 @@ migration.
 
 2026-12-02 Added [whole-file entry-gate fold](files-entry-gate-fold-20261202.md): weighted create/final requests reuse their already-required Authority range admission instead of taking separate dispatcher read Gates. Stale generation has zero proposals; old peers, non-weighted assemblies and unrelated methods retain the old Gate. The theoretical whole-file fresh-read count is 6->4, while Raft ranges, payloads, RF3, native Sync and confirmation boundaries are unchanged. No throughput claim or exact-ELF A/B exists yet.
 
+2026-12-02 Added [Authority batch post-commit proof](authority-batch-postcommit-proof-20261202.md): `TransactBatchWithPostCommitProof` may bind an exact applied application/Raft range; `TryViewAfterCommit` validates without an implicit fresh read while `ViewAfterCommit` keeps its fallback. No production consumer or throughput result yet.
+
 # docs：使用说明与实测证据
 
 2026-11-26 新增 [Meta RF3 grant batch](meta-rf3-grant-batch-20261126.md)：可选 BatchIssuer/Files callback 在一次 Meta fresh Authority ViewBarrier 内签发三份独立 replica token；scope/expiry/receipt/metadata admission 不变。本文记录接口、失败/取消与测试边界，未把 quorum 次数减少直接宣称为端到端性能收益；external Auth 仍逐条签发。

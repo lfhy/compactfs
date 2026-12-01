@@ -28,6 +28,29 @@ type postCommitProofState struct {
 	runtime   *authorityRaft
 	status    Status
 	raft      raft.Status
+	rangeCut  *postCommitRangeCut
+}
+
+// postCommitRangeCut names the exact ordered Authority batch whose successful
+// local Apply and native Sync preceded this proof. A scalar proof has no range
+// cut and therefore cannot authorize a batch sync elision.
+type postCommitRangeCut struct {
+	FirstSequence  uint64
+	LastSequence   uint64
+	FirstRaftIndex uint64
+	LastRaftIndex  uint64
+	TailDomain     string
+	TailHash       string
+}
+
+// RangeTail reports the exact application-domain tail of a batch proof. Scalar
+// proofs return false.
+func (p *PostCommitProof) RangeTail() (domain string, sequence uint64, ok bool) {
+	if p == nil || p.state == nil || p.state.rangeCut == nil {
+		return "", 0, false
+	}
+	cut := p.state.rangeCut
+	return cut.TailDomain, cut.LastSequence, true
 }
 
 // Revoke prevents a proof that has not yet passed validation under the
@@ -62,31 +85,38 @@ func (a *Authority) TransactWithPostCommitProof(ctx context.Context, domain stri
 // The callback must retain its actual work, such as native Sync and its errors,
 // and must not recursively transact or acquire an Authority view.
 func (a *Authority) ViewAfterCommit(ctx context.Context, proof *PostCommitProof, fn func(Status) error) error {
+	used, err := a.TryViewAfterCommit(ctx, proof, fn)
+	if used || err != nil {
+		return err
+	}
+	return a.ViewBarrier(ctx, fn)
+}
+
+// TryViewAfterCommit is the no-fallback form of ViewAfterCommit. A true result
+// means fn ran under the same Authority gate and raftApplyMu after validating
+// the exact proof cut. False,nil means the proof was absent, already consumed,
+// foreign, revoked or stale; the caller must perform its full fresh-read and
+// native-durability path. Errors remain closed failures and must not fall back.
+func (a *Authority) TryViewAfterCommit(ctx context.Context, proof *PostCommitProof, fn func(Status) error) (bool, error) {
 	var p *postCommitProofState
 	if proof != nil {
 		p = proof.state
 	}
 	unused := p != nil && p.consumed.CompareAndSwap(false, true)
 	if fn == nil {
-		return errors.New("authority view callback required")
+		return false, errors.New("authority view callback required")
 	}
 	if !unused {
-		return a.ViewBarrier(ctx, fn)
+		return false, nil
 	}
 	if p.authority != a || !a.cfg.Weighted {
-		return a.ViewBarrier(ctx, fn)
+		return false, nil
 	}
 	if err := a.acquire(ctx); err != nil {
-		return err
+		return true, err
 	}
-	used, err := func() (bool, error) {
-		defer a.release()
-		return a.viewAfterCommitLocked(ctx, p, fn)
-	}()
-	if used || err != nil {
-		return err
-	}
-	return a.ViewBarrier(ctx, fn)
+	defer a.release()
+	return a.viewAfterCommitLocked(ctx, p, fn)
 }
 
 // The caller owns a.gate. Keeping raftApplyMu through validation and fn is
@@ -117,10 +147,22 @@ func (a *Authority) viewAfterCommitLocked(ctx context.Context, proof *postCommit
 	}
 	if proof.revoked.Load() ||
 		proof.runtime != r || !stablePostCommitCut(s, v) ||
-		!samePostCommitStatus(proof.status, s) || proof.raft != v {
+		!samePostCommitStatus(proof.status, s) || proof.raft != v ||
+		!postCommitRangeMatches(s, v, proof.rangeCut) {
 		return false, nil
 	}
 	return true, fn(s)
+}
+
+func postCommitRangeMatches(s Status, v raft.Status, cut *postCommitRangeCut) bool {
+	if cut == nil {
+		return true
+	}
+	return cut.FirstSequence != 0 && cut.FirstSequence <= cut.LastSequence &&
+		cut.FirstRaftIndex != 0 && cut.FirstRaftIndex <= cut.LastRaftIndex &&
+		cut.TailDomain != "" && cut.TailHash != "" &&
+		s.Last == cut.LastSequence && s.HeadHash == cut.TailHash &&
+		s.DomainApplied[cut.TailDomain] == cut.LastSequence && v.Last == cut.LastRaftIndex
 }
 
 // The caller still owns the transaction's Authority gate. A proposal proof
@@ -142,6 +184,35 @@ func (a *Authority) newPostCommitProof(ctx context.Context, r *authorityRaft, en
 		return nil
 	}
 	return &PostCommitProof{state: &postCommitProofState{mintDone: ctx.Done(), authority: a, runtime: r, status: s, raft: v}}
+}
+
+// newBatchPostCommitProof is called under the Authority gate after
+// ProposeBatchInTerm returned only after the complete local range applied. It
+// captures the exact application and Raft range tails; no fresh read quorum or
+// additional native Sync is implied. Any later command/replay/activation makes
+// TryViewAfterCommit reject it.
+func (a *Authority) newBatchPostCommitProof(ctx context.Context, r *authorityRaft, firstSequence, lastSequence, firstIndex, lastIndex uint64, tail Entry) *PostCommitProof {
+	a.raftApplyMu.Lock()
+	defer a.raftApplyMu.Unlock()
+	if ctx.Err() != nil || a.migrationFenced() {
+		return nil
+	}
+	s, _ := a.snapshotState()
+	v := r.engine.Status()
+	r.decorateStatus(&s, v)
+	if !stablePostCommitCut(s, v) || s.Last != lastSequence || s.HeadHash != tail.Hash ||
+		s.Epoch != tail.Epoch || s.Incarnation != tail.Incarnation ||
+		s.DomainApplied[tail.Domain] != lastSequence || v.Last != lastIndex {
+		return nil
+	}
+	return &PostCommitProof{state: &postCommitProofState{
+		mintDone: ctx.Done(), authority: a, runtime: r, status: s, raft: v,
+		rangeCut: &postCommitRangeCut{
+			FirstSequence: firstSequence, LastSequence: lastSequence,
+			FirstRaftIndex: firstIndex, LastRaftIndex: lastIndex,
+			TailDomain: tail.Domain, TailHash: tail.Hash,
+		},
+	}}
 }
 
 func stablePostCommitCut(s Status, v raft.Status) bool {
