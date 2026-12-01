@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"sort"
+	"sync"
 	"syscall"
 	"time"
 
@@ -107,6 +108,11 @@ type ExternalChunk struct {
 	Ref   chunk.Ref
 }
 
+// ErrPreparedExternalUnsupported reports that a direct single-window mapping
+// must use the ordinary CommitExternal paths instead of an ordered range plan.
+// History keeps its own durable Update/Sync pairs, so it is never batched here.
+var ErrPreparedExternalUnsupported = errors.New("prepared external mapping is not supported on this file")
+
 // CommitExternal publishes verified immutable refs under a version comparison.
 // The caller owns upload leases and checks durable receipts before calling it.
 // This path confirms backend durability and never manufactures staged refs.
@@ -176,6 +182,318 @@ func (f *File) commitExternalWindow(ctx context.Context, version string, size in
 		}
 		return current == previous
 	})
+}
+
+// PreparedExternalCommit is one direct single-window publication whose
+// namespace command must apply at an exact Authority application sequence. It
+// is created before an ordered Authority range so the pre-drain and validation
+// happen outside the shared gate, then its payload is captured inside that range
+// from the canonical placement record. The returned plan owns the file gate and
+// the namespace mutation reservation until exactly one of Publish or Abort runs.
+type PreparedExternalCommit struct {
+	file *File
+	fs   *FileSystem
+
+	preparer *meta.ModificationPreparer
+	size     int64
+	previous chunk.Ref
+	index    int
+	window   bool
+	expires  time.Time
+	version  string
+	admit    meta.CommitAdmission
+
+	mu   sync.Mutex
+	done bool
+	plan *meta.PreparedModification
+}
+
+// PrepareExternalDirectAdmitted validates and reserves one direct single-window
+// mapping but does not build or propose it. window selects the in-EOF CAS form;
+// otherwise the mapping may extend EOF, exactly like CommitExternalDirect.
+// The caller must run BindWindow inside one ordered Authority range and then
+// Publish after that whole range is durably applied. Scalars, history and every
+// other adapter keep the ordinary CommitExternal* paths.
+func (f *File) PrepareExternalDirectAdmitted(ctx context.Context, version string, size int64, previous chunk.Ref, index int, window bool, expires time.Time, admit meta.CommitAdmission) (*PreparedExternalCommit, error) {
+	cs := int64(f.h.fs.ChunkSize())
+	if index < 0 {
+		return nil, syscall.EINVAL
+	}
+	if window {
+		if size <= 0 || int64(index) > (size-1)/cs {
+			return nil, syscall.EINVAL
+		}
+	} else if size < 0 || int64(index) > size/cs {
+		return nil, syscall.EINVAL
+	}
+	if f.h.fs.history != nil {
+		return nil, ErrPreparedExternalUnsupported
+	}
+	f.mu.Lock()
+	lockedFile := true
+	f.h.opMu.Lock()
+	lockedHandle := true
+	release := func() {
+		if lockedHandle {
+			f.h.opMu.Unlock()
+		}
+		if lockedFile {
+			f.mu.Unlock()
+		}
+	}
+	if f.closed {
+		release()
+		return nil, os.ErrClosed
+	}
+	fs := f.h.fs
+	if err := fs.checkFileSize(size); err != nil {
+		release()
+		return nil, err
+	}
+	// The direct proof is single-use. A durable Create or unrelated Sync never
+	// substitutes for this pre-drain boundary.
+	drain := f.directSnapshotValid &&
+		f.directSnapshotVersion == version &&
+		f.directSnapshotGeneration == f.h.dirtyGeneration.Load() &&
+		f.h.syncSatisfied(true)
+	f.directSnapshotValid = false
+	if !drain {
+		f.h.invalidateDurability()
+		if err := f.sync(ctx, true); err != nil {
+			release()
+			return nil, err
+		}
+	}
+	current, err := fs.namespace.Get(f.h.inode)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	if window {
+		// Window publication keeps the scalar CAS: unchanged size plus the
+		// exact expected chunk. The whole-inode version is not a window
+		// precondition, so another session may map a different window.
+		if current.Size != size {
+			release()
+			return nil, errors.New("external file version conflict")
+		}
+		var existing chunk.Ref
+		if index < len(current.Chunks) {
+			existing = current.Chunks[index]
+		}
+		if existing != previous {
+			release()
+			return nil, errors.New("external file version conflict")
+		}
+	} else {
+		// EOF-extending publication keeps the scalar whole-inode version CAS.
+		if ExternalVersion(current) != version {
+			release()
+			return nil, errors.New("external file version conflict")
+		}
+		if size < current.Size {
+			release()
+			return nil, errors.New("external write cannot truncate")
+		}
+	}
+	if admit != nil && !implementsCommitAdmission(fs.namespace.Store().Engine) {
+		release()
+		return nil, errors.New("metadata engine cannot enforce external ownership admission")
+	}
+	if err := fs.quota.Set(f.h.inode, size); err != nil {
+		release()
+		return nil, err
+	}
+	preparer, err := fs.namespace.BeginPreparedModification(ctx)
+	if err != nil {
+		fs.reconcileQuota()
+		release()
+		return nil, err
+	}
+	lockedFile, lockedHandle = false, false
+	return &PreparedExternalCommit{
+		file: f, fs: fs, preparer: preparer, size: size, previous: previous,
+		index: index, window: window, expires: expires, version: version, admit: admit,
+	}, nil
+}
+
+// Payload returns the prepared namespace command built by BindWindow. It is
+// borrowed until Publish or Abort and must be applied at Sequence.
+func (p *PreparedExternalCommit) Payload() []byte {
+	if p == nil {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.plan == nil {
+		return nil
+	}
+	return p.plan.Payload()
+}
+
+// Sequence reports the exact Authority application sequence bound by
+// BindWindow, or zero before it runs.
+func (p *PreparedExternalCommit) Sequence() uint64 {
+	if p == nil {
+		return 0
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.plan == nil {
+		return 0
+	}
+	return p.plan.Sequence()
+}
+
+// BindWindow captures the namespace payload for the canonical reference chosen
+// by the ordered range plan that called it. It must run while that range holds
+// the shared Authority gate: it only reads and encodes native metadata. The
+// plan binds exactSequence as its own application sequence.
+func (p *PreparedExternalCommit) BindWindow(ctx context.Context, reference chunk.Ref, exactSequence uint64) error {
+	if p == nil {
+		return meta.ErrPreparedModificationConsumed
+	}
+	p.mu.Lock()
+	if p.done || p.plan != nil {
+		p.mu.Unlock()
+		return meta.ErrPreparedModificationConsumed
+	}
+	p.mu.Unlock()
+	cs := int64(p.fs.ChunkSize())
+	if reference.RawSize != min(cs, p.size-int64(p.index)*cs) ||
+		reference.Codec == chunk.StagedCodec || chunk.ValidateHash(reference.Hash) != nil ||
+		reference.RawSize < 1 || reference.RawSize > cs {
+		return errors.New("invalid external reference")
+	}
+	if _, err := chunk.LeafRefs(reference); err != nil {
+		return err
+	}
+	change := func(e *meta.Entry) error {
+		if !p.expires.IsZero() && !time.Now().Before(p.expires) {
+			return syscall.ESTALE
+		}
+		var current chunk.Ref
+		if p.index < len(e.Chunks) {
+			current = e.Chunks[p.index]
+		}
+		if p.window {
+			if e.Size != p.size || current != p.previous {
+				return errors.New("external file version conflict")
+			}
+		} else {
+			if ExternalVersion(*e) != p.version {
+				return errors.New("external file version conflict")
+			}
+			if p.size < e.Size {
+				return errors.New("external write cannot truncate")
+			}
+		}
+		count := int((p.size + cs - 1) / cs)
+		if count > len(e.Chunks) {
+			e.Chunks = append(e.Chunks, make([]chunk.Ref, count-len(e.Chunks))...)
+		}
+		e.Chunks[p.index] = reference
+		e.Size = p.size
+		e.ModTime = time.Now().UTC()
+		e.ChangeTime = e.ModTime
+		return nil
+	}
+	plan, err := p.preparer.Prepare(ctx, p.file.h.inode, p.admit, change)
+	if err != nil {
+		p.mu.Lock()
+		p.done = true
+		p.mu.Unlock()
+		p.abortLocked()
+		return err
+	}
+	if err := plan.Bind(exactSequence); err != nil {
+		plan.Abort()
+		p.mu.Lock()
+		p.done = true
+		p.mu.Unlock()
+		p.abortLocked()
+		return err
+	}
+	p.mu.Lock()
+	p.plan = plan
+	p.mu.Unlock()
+	return nil
+}
+
+// Publish installs the prepared RAM image after the complete ordered range has
+// durably applied this plan's exact sequence, then completes the file handle's
+// post-publication durability bookkeeping. A mapped command whose local RAM
+// publication or post-publication sync fails is indeterminate.
+func (p *PreparedExternalCommit) Publish(ctx context.Context, exactSequence uint64) error {
+	if p == nil {
+		return meta.ErrPreparedModificationConsumed
+	}
+	p.mu.Lock()
+	if p.done {
+		p.mu.Unlock()
+		return meta.ErrPreparedModificationConsumed
+	}
+	plan := p.plan
+	if plan == nil {
+		p.mu.Unlock()
+		return meta.ErrPreparedModificationUnbound
+	}
+	p.done = true
+	p.mu.Unlock()
+	f := p.file
+	if err := plan.Publish(exactSequence); err != nil {
+		p.fs.reconcileQuota()
+		f.h.opMu.Unlock()
+		f.mu.Unlock()
+		return err
+	}
+	// Drain happened before the comparison, so no dirty raw/job owner survives.
+	// Clean raw remains content-addressed; replacing refs cannot serve old bytes.
+	if p.fs.staging != nil {
+		state := p.fs.stagedFile(f.h.inode)
+		state.mu.Lock()
+		state.loaded = false
+		state.mu.Unlock()
+	}
+	f.h.mu.Lock()
+	f.h.entryLoaded = false
+	f.h.mu.Unlock()
+	f.h.markDirty()
+	generation := f.h.dirtyGeneration.Load()
+	err := p.fs.SyncMetadata(ctx)
+	if err == nil {
+		f.h.markDurableAt(generation, true)
+	}
+	f.h.opMu.Unlock()
+	f.mu.Unlock()
+	return err
+}
+
+// Abort releases the namespace reservation, file gate and quota adjustment when
+// the range did not publish this mapping. It is idempotent.
+func (p *PreparedExternalCommit) Abort() {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	if p.done {
+		p.mu.Unlock()
+		return
+	}
+	p.done = true
+	plan := p.plan
+	p.mu.Unlock()
+	if plan != nil {
+		plan.Abort()
+	}
+	p.abortLocked()
+}
+
+func (p *PreparedExternalCommit) abortLocked() {
+	p.preparer.Abort()
+	p.fs.reconcileQuota()
+	p.file.h.opMu.Unlock()
+	p.file.mu.Unlock()
 }
 
 func (f *File) commitExternal(ctx context.Context, size int64, patches []ExternalChunk, expires time.Time, admit meta.CommitAdmission, direct bool, version string, matches func(meta.Entry) bool) (meta.Entry, error) {

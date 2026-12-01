@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/chunk"
+	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 )
 
@@ -218,7 +219,7 @@ func TestDirectPublishBatchCanceledPUTsJoinBeforeReturn(t *testing.T) {
 func TestDirectPublishBatchCloseJoinsCanceledPublication(t *testing.T) {
 	entered, canceled := make(chan struct{}), make(chan struct{})
 	f := newPublishBatchFixture(t, func(cfg *ServerConfig) {
-		cfg.Store.SetBatchCommitter(func(ctx context.Context, _ func(context.Context, uint64) ([][]byte, error)) error {
+		cfg.Store.SetBatchCommitter(func(ctx context.Context, _ func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) error {
 			close(entered)
 			<-ctx.Done()
 			close(canceled)
@@ -264,7 +265,7 @@ func TestDirectPublishBatchQuiesceWaitsForPublication(t *testing.T) {
 	var store *clusterstore.Store
 	f := newPublishBatchFixture(t, func(cfg *ServerConfig) {
 		store = cfg.Store
-		store.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([][]byte, error)) error {
+		store.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) error {
 			sequence, err := store.AppliedSequence(ctx)
 			if err != nil {
 				return err
@@ -280,7 +281,7 @@ func TestDirectPublishBatchQuiesceWaitsForPublication(t *testing.T) {
 				return ctx.Err()
 			}
 			for i, payload := range payloads {
-				if err := store.Apply(ctx, sequence+1+uint64(i), payload); err != nil {
+				if err := store.Apply(ctx, sequence+1+uint64(i), payload.Payload); err != nil {
 					return err
 				}
 			}

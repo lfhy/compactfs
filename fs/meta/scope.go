@@ -112,6 +112,19 @@ func (s *scopedEngine) View(ctx context.Context, fn func(ReadTx) error) error {
 func (s *scopedEngine) Update(ctx context.Context, fn func(Tx) error) error {
 	return s.base.Update(ctx, func(tx Tx) error { return fn(scopedTx{scopedReadTx: scopedReadTx{tx: tx, prefix: s.prefix}, tx: tx}) })
 }
+
+// PrepareReplication captures a scoped namespace transaction without taking a
+// second Authority barrier. Only an explicitly gate-aware base can provide the
+// capability; callers must already hold that Authority's common write gate.
+func (s *scopedEngine) PrepareReplication(ctx context.Context, fn func(Tx) error) ([]byte, error) {
+	preparer, ok := s.base.(ReplicationPreparer)
+	if !ok {
+		return nil, errors.New("metadata base cannot prepare a replicated modification")
+	}
+	return preparer.PrepareReplication(ctx, func(tx Tx) error {
+		return fn(scopedTx{scopedReadTx: scopedReadTx{tx: tx, prefix: s.prefix}, tx: tx})
+	})
+}
 func (*scopedEngine) Close() error { return nil }
 
 // DurableReplicatedCommit is captured when the scope is built. Scope is a

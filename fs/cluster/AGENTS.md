@@ -1,4 +1,6 @@
 
+2026-12-01 Files consumes weighted `TransactBatch` for `direct.publish_commit`: the placement publication and its dependent namespace mapping share one durable Raft range while each native domain keeps its own Apply and Sync. Batch committers must preserve caller domains; no HashiCorp/paired emulation, no cross-domain atomicity and no reduction in native durability steps is claimed.
+
 2026-12-01 HashiCorp first-start runtimes now persist versioned attempt and post-callback completion markers. Crash/release windows and per-member sidecar identity fail closed; complete applied post-cut prefixes allow follower rejoin while unfinished local attempts retain the receipt cut gate. This remains same-host lifecycle evidence, not weighted WAL/native conversion or cross-host/power-loss qualification. See [activation crash gate](../../docs/hashicorp-first-start-activation-complete-20261201.md).
 
 2026-12-01 HashiCorp target preflight selects live receipt-cut comparison only while `bootstrap-state.json` is initializing with a first-start sidecar; after completed activation it keeps static target/inventory evidence while allowing later journal terms. Real three-process post-cut append, member cold reopen and failover pass. See [cold-restart correction](../../docs/hashicorp-conversion-cut-restart-20261201.md).

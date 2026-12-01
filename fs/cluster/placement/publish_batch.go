@@ -37,7 +37,11 @@ type Publication struct {
 // or implicit replay is permitted. An error returned by prepare is propagated
 // unchanged. The committer must not retain prepare or its payload slices after
 // return, though consensus may finish applying its own copied commands later.
-type BatchCommitFunc func(context.Context, func(context.Context, uint64) ([][]byte, error)) error
+//
+// Placement plans return the "placement" domain. A dependent plan may append
+// its own registered domain, so the committer must preserve caller domains
+// instead of relabeling the whole range.
+type BatchCommitFunc func(context.Context, func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) error
 
 // SetBatchCommitter, like SetCommitter, runs before exposing any root or scope.
 // Only an engine with an explicit durable range primitive may install it.
@@ -46,6 +50,26 @@ func (s *Store) SetBatchCommitter(commit BatchCommitFunc) { s.batchCommit = comm
 // SupportsPublishBatch reports installed capability, never current readiness,
 // quorum, ownership or a durability proof. All scopes share the same callback.
 func (s *Store) SupportsPublishBatch() bool { return s.batchCommit != nil }
+
+// BatchDependency is an additional ordered Authority command that depends on
+// the canonical records selected by one placement publication plan. Extend
+// creates Commands and, when it allocates local state, a matching Abort function.
+// Publish runs only after the complete ordered range is durably applied; Abort
+// runs on every earlier outcome and must release the dependent local state
+// without retrying or publishing it.
+type BatchDependency struct {
+	Commands []clustermeta.DomainPayload
+	Publish  func() error
+	Abort    func()
+}
+
+// BatchExtender plans a dependent command after placement has selected its
+// canonical records and before Authority allocates indices. nextSequence is the
+// exact application sequence the first returned dependency command will receive.
+// It is called at most once while the common Authority gate is held. On error,
+// it must release any state it allocated itself. Returned commands remain
+// borrowed until the batch call returns.
+type BatchExtender func(context.Context, []Record, uint64) (BatchDependency, error)
 
 // PublishBatch publishes at most MaxPublishBatch plans in input order. Same-key
 // candidates select the first canonical record, including a record selected by
@@ -58,6 +82,23 @@ func (s *Store) SupportsPublishBatch() bool { return s.batchCommit != nil }
 // reservations on every outcome; uploaded entities and their original protection
 // deadlines survive. Only complete success releases sibling content reservations.
 func (s *Store) PublishBatch(ctx context.Context, publications []Publication) ([]Record, error) {
+	return s.publishBatch(ctx, publications, nil)
+}
+
+// PublishBatchWith is PublishBatch with one caller-ordered dependent Authority
+// command group. It lets a file mapping follow placement publication in the same
+// Raft proposal while both original native domains still perform their own
+// ordered Apply and Sync. It is an ordered prefix, not an atomic cross-domain
+// business transaction. The dependency Publish is never called before the whole
+// range succeeds, and no scalar retry is attempted after proposal ambiguity.
+func (s *Store) PublishBatchWith(ctx context.Context, publications []Publication, extend BatchExtender) ([]Record, error) {
+	if extend == nil {
+		return nil, errors.New("publication batch dependency extender required")
+	}
+	return s.publishBatch(ctx, publications, extend)
+}
+
+func (s *Store) publishBatch(ctx context.Context, publications []Publication, extend BatchExtender) ([]Record, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -108,19 +149,52 @@ func (s *Store) PublishBatch(ctx context.Context, publications []Publication) ([
 	published := make(map[publicationContent]bool)
 	unchanged := false
 	prepared := 0
+	dependencyCreated := false
+	dependencyPublished := false
+	var dependency BatchDependency
+	defer func() {
+		if dependencyCreated && !dependencyPublished && dependency.Abort != nil {
+			dependency.Abort()
+		}
+	}()
 	s.operationMu.beginCommit()
 	err = func() error {
 		defer s.operationMu.endCommit()
-		return s.batchCommit(ctx, func(call context.Context, _ uint64) ([][]byte, error) {
+		return s.batchCommit(ctx, func(call context.Context, first uint64) ([]clustermeta.DomainPayload, error) {
 			prepared++
 			if prepared != 1 {
 				return nil, errors.New("publication batch prepare repeated")
 			}
-			var commands [][]byte
+			var payloads [][]byte
 			var planErr error
-			records, commands, planErr = s.planPublicationBatch(call, owned, keys, clustermeta.MaxTransactBatchBytes, published)
+			records, payloads, planErr = s.planPublicationBatch(call, owned, keys, clustermeta.MaxTransactBatchBytes, published)
 			if planErr != nil {
 				return nil, planErr
+			}
+			commands := make([]clustermeta.DomainPayload, len(payloads))
+			for i, payload := range payloads {
+				commands[i] = clustermeta.DomainPayload{Domain: "placement", Payload: payload}
+			}
+			if extend != nil {
+				dependency, planErr = extend(call, append([]Record(nil), records...), first+uint64(len(commands)))
+				if planErr != nil {
+					return nil, planErr
+				}
+				dependencyCreated = true
+				if len(commands)+len(dependency.Commands) > clustermeta.MaxTransactBatchEntries {
+					return nil, errors.New("publication dependency batch exceeds count limit")
+				}
+				total := 0
+				for _, command := range commands {
+					total += len(command.Payload)
+				}
+				for _, command := range dependency.Commands {
+					if command.Domain == "" || len(command.Payload) == 0 || total > clustermeta.MaxTransactBatchBytes-len(command.Payload) {
+						return nil, errors.New("publication dependency batch exceeds byte limit or lacks a domain")
+					}
+					total += len(command.Payload)
+					commands = append(commands, command)
+				}
 			}
 			if len(commands) == 0 {
 				unchanged = true
@@ -135,6 +209,13 @@ func (s *Store) PublishBatch(ctx context.Context, publications []Publication) ([
 	if prepared != 1 || len(records) != len(owned) {
 		return nil, errors.Join(clustermeta.ErrIndeterminate, errors.New("publication batch committer did not complete one plan"))
 	}
+	if dependencyCreated && dependency.Publish != nil {
+		if pubErr := dependency.Publish(); pubErr != nil {
+			return nil, errors.Join(clustermeta.ErrIndeterminate, pubErr)
+		}
+		dependencyPublished = true
+	}
+	dependencyPublished = true
 	for content := range published {
 		s.releaseContentReservations(content.key, content.hash)
 	}

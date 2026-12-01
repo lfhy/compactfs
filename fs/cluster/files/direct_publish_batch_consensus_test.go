@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -68,38 +70,48 @@ type cdcConsensusGroup struct {
 }
 
 type cdcConsensusFixture struct {
-	ctx       context.Context
-	cancel    context.CancelFunc
-	files     *directFixture
-	core      *core.FileSystem
-	namespace *meta.Namespace
-	nodes     map[string]*cdcConsensusNode
-	links     map[string]*cdcConsensusLink
-	rpcs      map[string]*cluster.RPCServer
-	servers   map[string]*httptest.Server
-	dataHTTP  []*httptest.Server
-	data      map[string]*clusterdata.Server
-	local     map[string]*backend.Local
-	client    *clusterdata.Client
-	groupsMu  sync.Mutex
-	groups    []cdcConsensusGroup
-	once      sync.Once
+	ctx            context.Context
+	cancel         context.CancelFunc
+	files          *directFixture
+	core           *core.FileSystem
+	namespace      *meta.Namespace
+	nodes          map[string]*cdcConsensusNode
+	links          map[string]*cdcConsensusLink
+	rpcs           map[string]*cluster.RPCServer
+	servers        map[string]*httptest.Server
+	dataHTTP       []*httptest.Server
+	allowNamespace bool
+	data           map[string]*clusterdata.Server
+	local          map[string]*backend.Local
+	client         *clusterdata.Client
+	groupsMu       sync.Mutex
+	groups         []cdcConsensusGroup
+	once           sync.Once
 }
 
 const cdcConsensusSecret = "cdc-consensus-test-secret-at-least-32-bytes-"
 
 func newCDCConsensusFixture(t *testing.T, batch bool) *cdcConsensusFixture {
 	t.Helper()
+	return newConsensusFixture(t, true, batch, false, nil)
+}
+
+// newConsensusFixture builds the same three authenticated voters. cdc selects
+// the FastCDC format; allowNamespace admits one in-range namespace command so a
+// combined placement+mapping publication can be observed as one Raft group.
+func newConsensusFixture(t *testing.T, cdc, batch, allowNamespace bool, configureServer func(*ServerConfig)) *cdcConsensusFixture {
+	t.Helper()
 	// Register TempDir cleanup before any owner cleanup, including early fatal paths.
 	root := t.TempDir()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	f := &cdcConsensusFixture{ctx: ctx, cancel: cancel, nodes: map[string]*cdcConsensusNode{},
 		links: map[string]*cdcConsensusLink{}, rpcs: map[string]*cluster.RPCServer{},
-		servers: map[string]*httptest.Server{}, data: map[string]*clusterdata.Server{}, local: map[string]*backend.Local{}}
+		servers: map[string]*httptest.Server{}, data: map[string]*clusterdata.Server{}, local: map[string]*backend.Local{},
+		allowNamespace: allowNamespace}
 	// Register before partial construction. All listeners/owners are recorded
 	// before the next fallible step and joined before their stores are closed.
 	t.Cleanup(func() { f.close(t) })
-	f.files = newDirectFixtureConfigured(t, true, func(cfg *ServerConfig) {
+	f.files = newDirectFixtureConfigured(t, cdc, func(cfg *ServerConfig) {
 		members := f.makeData(t, cfg, root)
 		var err error
 		f.client, err = clusterdata.NewClient(clusterdata.ClientConfig{
@@ -183,7 +195,7 @@ func newCDCConsensusFixture(t *testing.T, batch bool) *cdcConsensusFixture {
 				return nil
 			})
 			if batch {
-				n.store.SetBatchCommitter(func(call context.Context, prepare func(context.Context, uint64) ([][]byte, error)) error {
+				n.store.SetBatchCommitter(func(call context.Context, prepare func(context.Context, uint64) ([]cm.DomainPayload, error)) error {
 					before, err := f.cut(n)
 					if err != nil {
 						return err
@@ -194,12 +206,10 @@ func newCDCConsensusFixture(t *testing.T, batch bool) *cdcConsensusFixture {
 						if err != nil {
 							return nil, err
 						}
-						commands := make([]cm.DomainPayload, len(values))
-						for i, value := range values {
-							payloads = append(payloads, append([]byte(nil), value...))
-							commands[i] = cm.DomainPayload{Domain: "placement", Payload: value}
+						for _, value := range values {
+							payloads = append(payloads, append([]byte(nil), value.Payload...))
 						}
-						return commands, nil
+						return values, nil
 					})
 					if err != nil {
 						return err
@@ -263,7 +273,10 @@ func newCDCConsensusFixture(t *testing.T, batch bool) *cdcConsensusFixture {
 			t.Fatal(err)
 		}
 		encoder, _ := chunk.CPUCodec("raw")
-		policy := chunk.ChunkingOptions{Mode: chunk.FastCDC, MinSize: 4 << 10, AvgSize: 16 << 10, MaxSize: 32 << 10}
+		policy := chunk.ChunkingOptions{}
+		if cdc {
+			policy = chunk.ChunkingOptions{Mode: chunk.FastCDC, MinSize: 4 << 10, AvgSize: 16 << 10, MaxSize: 32 << 10}
+		}
 		f.core, err = core.New(core.Config{Namespace: f.namespace, Chunks: &chunk.Store{Backend: leader.store, Codec: encoder, Chunking: policy},
 			ChunkSize: 64 << 10, Chunking: policy, Workers: 1, WriteQueue: 4})
 		if err != nil {
@@ -271,6 +284,9 @@ func newCDCConsensusFixture(t *testing.T, batch bool) *cdcConsensusFixture {
 		}
 		cfg.FileSystem, cfg.Store, cfg.Gate = f.core, leader.store, leader.a.Check
 		cfg.Leases, cfg.RequireDurableLeases = leader.leases, true
+		if configureServer != nil {
+			configureServer(cfg)
+		}
 	}, "raw")
 	f.files.core = f.core
 	return f
@@ -405,10 +421,10 @@ func (f *cdcConsensusFixture) recordGroup(leader *cdcConsensusNode, before cdcCo
 	if err != nil {
 		return err
 	}
-	if before.term != after.term || before.namespace != after.namespace {
+	if before.term != after.term || (before.namespace != after.namespace && !f.allowNamespace) {
 		return fmt.Errorf("unrelated term/namespace changed within publication group")
 	}
-	group := cdcConsensusGroup{first: first, last: last, payloads: payloads, raftTx: after.raft - before.raft, nativeTx: map[string]uint64{}, namespace: before.namespace}
+	group := cdcConsensusGroup{first: first, last: last, payloads: payloads, raftTx: after.raft - before.raft, nativeTx: map[string]uint64{}, namespace: after.namespace - before.namespace}
 	for id := range f.nodes {
 		group.nativeTx[id] = after.native[id] - before.native[id]
 	}
@@ -780,5 +796,130 @@ func TestDirectPublishBatchThreeVotersCDCOriginalCommandsAndMapping(t *testing.T
 			}
 			t.Logf("actual CDC leaves=%d publication Raft Tx=%d native object Apply/Tx=%d per voter; original v1 commands, separate native mapping, complete RF3 payload and stopped journals verified", len(spans), len(groups), published)
 		})
+	}
+}
+
+// TestDirectPublishCommitCombinedPlacementNamespaceSingleRange proves the
+// optional direct.publish_commit form uses one weighted Raft range for the
+// original placement command and its dependent namespace mapping. Both native
+// domains still Apply and Sync independently; this is one fewer proposal round,
+// not a merged native transaction or a weaker confirmation boundary.
+func TestDirectPublishCommitCombinedPlacementNamespaceSingleRange(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, nil)
+	client, calls := newPublishCommitClient(t, f.files, false, nil)
+	if !client.info.PublishCommit {
+		t.Fatal("publish_commit capability not negotiated")
+	}
+	remote := publishCommitFile(t, client, "combined-window")
+	body := make([]byte, 64<<10)
+	for i := range body {
+		body[i] = byte(i*7 + 3)
+	}
+	calls.reset()
+	if n, err := remote.WriteAt(f.ctx, body, 0); err != nil || n != len(body) {
+		t.Fatalf("combined WriteAt n=%d err=%v", n, err)
+	}
+	if got := calls.count("direct.publish_commit"); got != 1 {
+		t.Fatalf("publish_commit RPCs=%d", got)
+	}
+	if calls.count("direct.publish") != 0 || calls.count("direct.commit") != 0 {
+		t.Fatalf("combined path fell back to scalar publication")
+	}
+	groups := f.groupSnapshot()
+	if len(groups) != 1 {
+		t.Fatalf("publication groups=%d want one combined range", len(groups))
+	}
+	group := groups[0]
+	if group.raftTx != 1 || len(group.payloads) != 2 {
+		t.Fatalf("range [%d,%d] Raft Tx=%d commands=%d want 1/2", group.first, group.last, group.raftTx, len(group.payloads))
+	}
+	// nativeTx observes the placement index only. The namespace domain keeps
+	// its own native Apply+Sync, proven below by the replicated marker.
+	for id, delta := range group.nativeTx {
+		if delta != 1 {
+			t.Fatalf("node %s placement native Apply/Tx=%d want 1", id, delta)
+		}
+	}
+	var placementSeen, namespaceSeen bool
+	for i, payload := range group.payloads {
+		var probe struct {
+			Version    int               `json:"version"`
+			Record     *placement.Record `json:"record"`
+			Operations []json.RawMessage `json:"operations"`
+		}
+		if err := json.Unmarshal(payload, &probe); err != nil {
+			t.Fatalf("payload %d: %v", i, err)
+		}
+		if i == 0 {
+			if probe.Version != 1 || probe.Record == nil || len(probe.Operations) != 0 {
+				t.Fatalf("first command is not the original placement mutation: %s", payload)
+			}
+			placementSeen = true
+			continue
+		}
+		if probe.Version != 6 || probe.Record != nil || len(probe.Operations) == 0 {
+			t.Fatalf("second command is not an original namespace mapping: %s", payload)
+		}
+		namespaceSeen = true
+	}
+	if !placementSeen || !namespaceSeen {
+		t.Fatalf("combined range does not carry both original domains")
+	}
+	if group.last != group.first+1 {
+		t.Fatalf("mapping sequence=%d want placement+1", group.last)
+	}
+	leader := f.nodes["a"]
+	for id, n := range f.nodes {
+		marker, err := meta.ReadReplicatedSequence(f.ctx, n.engine.Base(), "namespace")
+		if err != nil || marker != group.last || marker != leader.a.Status().DomainApplied["namespace"] {
+			t.Fatalf("node %s namespace marker=%d want %d err=%v", id, marker, group.last, err)
+		}
+		placement, err := n.store.AppliedSequence(f.ctx)
+		if err != nil || placement != group.first {
+			t.Fatalf("node %s placement marker=%d want %d err=%v", id, placement, group.first, err)
+		}
+	}
+	publishCommitReadback(t, f.files, remote.Inode(), body)
+	if err := remote.CloseLocal(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestDirectPublishCommitCombinedAdmissionFailurePublishesNothing proves a
+// rejected lease/admission inside the dependent plan aborts before Authority
+// allocates any index: neither the placement object nor the window mapping may
+// become visible.
+func TestDirectPublishCommitCombinedAdmissionFailurePublishesNothing(t *testing.T) {
+	refused := errors.New("combined admission refused")
+	f := newConsensusFixture(t, false, true, true, func(cfg *ServerConfig) {
+		cfg.DirectCommitAdmission = func(context.Context) error { return refused }
+	})
+	client, _ := newPublishCommitClient(t, f.files, false, nil)
+	remote := publishCommitFile(t, client, "combined-refused")
+	body := bytes.Repeat([]byte{'r'}, 64<<10)
+	if _, err := remote.WriteAt(f.ctx, body, 0); err == nil || !strings.Contains(err.Error(), refused.Error()) {
+		t.Fatalf("refused combined write err=%v", err)
+	}
+	if groups := f.groupSnapshot(); len(groups) != 0 {
+		t.Fatalf("refused admission committed %d ranges", len(groups))
+	}
+	key, _ := chunk.Key(chunk.Hash(body))
+	for id, n := range f.nodes {
+		if _, err := n.store.Lookup(f.ctx, key); !errors.Is(err, backend.ErrNotFound) {
+			t.Fatalf("node %s published a refused object: %v", id, err)
+		}
+	}
+	entry, err := f.namespace.Get(remote.Inode())
+	if err != nil || entry.Size != 0 || len(entry.Chunks) != 0 {
+		t.Fatalf("refused admission changed the mapping: %+v err=%v", entry, err)
+	}
+	if err := remote.CloseLocal(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
 	}
 }

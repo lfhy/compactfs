@@ -117,7 +117,7 @@ func newPublicationNetwork(t *testing.T) *publicationNetwork {
 			_, err := n.a.Transact(ctx, SnapshotDomain, prepare)
 			return err
 		})
-		n.s.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([][]byte, error)) error {
+		n.s.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) error {
 			results, err := n.a.TransactBatch(ctx, func(call context.Context, first uint64) ([]clustermeta.DomainPayload, error) {
 				payloads, err := prepare(call, first)
 				if err != nil {
@@ -125,12 +125,10 @@ func newPublicationNetwork(t *testing.T) *publicationNetwork {
 				}
 				f.prepares++
 				f.planned = make([][]byte, len(payloads))
-				commands := make([]clustermeta.DomainPayload, len(payloads))
-				for i, payload := range payloads {
-					f.planned[i] = append([]byte(nil), payload...)
-					commands[i] = clustermeta.DomainPayload{Domain: SnapshotDomain, Payload: payload}
+				for i, command := range payloads {
+					f.planned[i] = append([]byte(nil), command.Payload...)
 				}
-				return commands, nil
+				return payloads, nil
 			})
 			f.results = results
 			return err

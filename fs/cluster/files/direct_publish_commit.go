@@ -4,11 +4,16 @@ import (
 	"context"
 	"errors"
 	"syscall"
+	"time"
 
+	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
+	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
+	"github.com/lfhy/compactfs/fs/core"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 // publishCommitEnabled is an optional protocol capability, independent of the
@@ -26,14 +31,8 @@ func (s *Server) publishDirectObject(ctx context.Context, l *writeLease, q reque
 	if obj == nil {
 		return nil, syscall.EINVAL
 	}
-	for _, receipt := range q.Receipts {
-		key, ok := s.cfg.DataKeys[receipt.NodeID]
-		if !ok {
-			return nil, syscall.EACCES
-		}
-		if err := cluster.VerifyReceipt(key.ReceiptKey, clusterdata.ReceiptBytes(receipt), receipt.Signature); err != nil {
-			return nil, syscall.EACCES
-		}
+	if err := s.verifyDirectReceipts(q); err != nil {
+		return nil, err
 	}
 	record, err := s.cfg.Store.Publish(ctx, obj.prepared, q.Receipts)
 	if err != nil {
@@ -44,10 +43,99 @@ func (s *Server) publishDirectObject(ctx context.Context, l *writeLease, q reque
 	return obj, nil
 }
 
-// publishCommitDirect saves one control request. Placement and namespace keep
-// their separate existing Authority transactions and durable confirmation
-// boundaries. A namespace failure can leave the object published; only a
-// successful native commit drops the local plan and queues normal lease cleanup.
+func (s *Server) verifyDirectReceipts(q request) error {
+	for _, receipt := range q.Receipts {
+		key, ok := s.cfg.DataKeys[receipt.NodeID]
+		if !ok {
+			return syscall.EACCES
+		}
+		if err := cluster.VerifyReceipt(key.ReceiptKey, clusterdata.ReceiptBytes(receipt), receipt.Signature); err != nil {
+			return syscall.EACCES
+		}
+	}
+	return nil
+}
+
+// preparedDirectFile is the optional core capability needed to place namespace
+// mapping and placement publication in one ordered Authority range.
+type preparedDirectFile interface {
+	PrepareExternalDirectAdmitted(context.Context, string, int64, chunk.Ref, int, bool, time.Time, meta.CommitAdmission) (*core.PreparedExternalCommit, error)
+}
+
+// publishCommitCombined proposes placement and its dependent namespace mapping
+// as one ordered weighted-Raft range. Each native domain still performs its own
+// Apply and Sync, so this removes one proposal round instead of a durability
+// step. Unsupported peers keep the scalar publication path.
+func (s *Server) publishCommitCombined(ctx context.Context, file externalFile, l *writeLease, q request, obj *preparedObject) (clusterstore.Record, error) {
+	prepared, ok := file.(preparedDirectFile)
+	if !ok {
+		return clusterstore.Record{}, core.ErrPreparedExternalUnsupported
+	}
+	// Signature verification is the client's proof boundary and is not implied
+	// by the placement plan's receipt-field checks.
+	if err := s.verifyDirectReceipts(q); err != nil {
+		return clusterstore.Record{}, err
+	}
+	descriptor := obj.prepared.Record.Descriptor
+	key, _ := chunk.Key(descriptor.RawHash)
+	canonical := obj.prepared.Record.Reference()
+	existing, err := s.cfg.Store.Lookup(ctx, key)
+	switch {
+	case err == nil:
+		if existing.Descriptor.RawHash != descriptor.RawHash || existing.Descriptor.RawSize != descriptor.RawSize {
+			return clusterstore.Record{}, syscall.EIO
+		}
+		canonical = existing.Reference()
+	case errors.Is(err, backend.ErrNotFound):
+	default:
+		return clusterstore.Record{}, err
+	}
+	size := l.plan.Size
+	if !l.window {
+		size = max(l.plan.Size, l.end)
+	}
+	plan, err := prepared.PrepareExternalDirectAdmitted(ctx, l.plan.Version, size, l.plan.Ref.ref(), l.plan.Index, l.window, l.plan.Expires, s.leaseAdmission(l))
+	if err != nil {
+		return clusterstore.Record{}, err
+	}
+	defer plan.Abort()
+	var records []clusterstore.Record
+	records, err = s.cfg.Store.PublishBatchWith(ctx, []clusterstore.Publication{{Prepared: obj.prepared, Receipts: q.Receipts}}, func(call context.Context, got []clusterstore.Record, first uint64) (clusterstore.BatchDependency, error) {
+		if len(got) != 1 {
+			return clusterstore.BatchDependency{}, errors.New("placement publication returned an unexpected record count")
+		}
+		record := got[0]
+		ref := record.Reference()
+		if _, err := checkedCanonical(ref, descriptor.RawHash, descriptor.RawSize); err != nil {
+			return clusterstore.BatchDependency{}, err
+		}
+		if ref != canonical {
+			return clusterstore.BatchDependency{}, errors.New("placement publication selected an unexpected canonical reference")
+		}
+		if err := plan.BindWindow(call, ref, first); err != nil {
+			return clusterstore.BatchDependency{}, err
+		}
+		return clusterstore.BatchDependency{
+			Commands: []clustermeta.DomainPayload{{Domain: "namespace", Payload: plan.Payload()}},
+			Publish:  func() error { return plan.Publish(ctx, first) },
+			Abort:    plan.Abort,
+		}, nil
+	})
+	if err != nil {
+		return clusterstore.Record{}, err
+	}
+	if len(records) != 1 {
+		return clusterstore.Record{}, errors.Join(clustermeta.ErrIndeterminate, errors.New("combined publication returned no canonical record"))
+	}
+	return records[0], nil
+}
+
+// publishCommitDirect saves one control request. When the weighted batch
+// capability and the core prepared plan are both available, placement
+// publication and the dependent namespace mapping share one ordered Raft range;
+// otherwise the two original Authority transactions run unchanged. A namespace
+// failure can leave the object published; only a successful native commit drops
+// the local plan and queues normal lease cleanup.
 func (s *Server) publishCommitDirect(ctx context.Context, file externalFile, l *writeLease, q request) reply {
 	if err := ctx.Err(); err != nil {
 		return failure(err)
@@ -62,6 +150,22 @@ func (s *Server) publishCommitDirect(ctx context.Context, file externalFile, l *
 	// Do not take an expected hash/location from the client. Prepare already
 	// bound this descriptor to the uploaded complete window and owning lease.
 	descriptor := obj.prepared.Record.Descriptor
+	if s.cfg.Store.SupportsPublishBatch() {
+		if _, ok := file.(preparedDirectFile); ok {
+			record, err := s.publishCommitCombined(ctx, file, l, q, obj)
+			if err == nil {
+				obj.ref = record.Reference()
+				obj.published = true
+				s.dropLease(q.Lease)
+				return reply{Object: &directObject{ID: q.ObjectID, Ref: toWire(obj.ref), Existing: true}}
+			}
+			if !errors.Is(err, core.ErrPreparedExternalUnsupported) {
+				// A definite rejection, expired lease or proposal ambiguity must
+				// never be replayed through the scalar path.
+				return failure(s.leaseError(err))
+			}
+		}
+	}
 	published, err := s.publishDirectObject(ctx, l, q)
 	if err != nil {
 		return failure(err)

@@ -60,17 +60,13 @@ func (f *publicationAuthorityFixture) open(t *testing.T) {
 		_, err := a.Transact(ctx, "placement", prepare)
 		return err
 	})
-	f.store.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([][]byte, error)) error {
+	f.store.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) error {
 		_, err := a.TransactBatch(ctx, func(call context.Context, first uint64) ([]clustermeta.DomainPayload, error) {
 			p, err := prepare(call, first)
 			if err != nil {
 				return nil, err
 			}
-			commands := make([]clustermeta.DomainPayload, len(p))
-			for i, payload := range p {
-				commands[i] = clustermeta.DomainPayload{Domain: "placement", Payload: payload}
-			}
-			return commands, nil
+			return p, nil
 		})
 		return err
 	})

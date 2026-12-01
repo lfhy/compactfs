@@ -15,6 +15,7 @@ import (
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
+	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 	"github.com/lfhy/compactfs/fs/meta"
 )
@@ -54,7 +55,7 @@ func newPublishBatchFixture(t *testing.T, configure func(*ServerConfig), names .
 			sequence++
 			return nil
 		})
-		store.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([][]byte, error)) error {
+		store.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) error {
 			if err := acquire(ctx); err != nil {
 				return err
 			}
@@ -63,8 +64,8 @@ func newPublishBatchFixture(t *testing.T, configure func(*ServerConfig), names .
 			if err != nil {
 				return err
 			}
-			for _, payload := range payloads {
-				if err := store.Apply(ctx, sequence+1, payload); err != nil {
+			for _, command := range payloads {
+				if err := store.Apply(ctx, sequence+1, command.Payload); err != nil {
 					return err
 				}
 				sequence++

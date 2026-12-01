@@ -208,18 +208,8 @@ func registerPlacement(a *cm.Authority, store *clusterstore.Store) error {
 	// Consensus is the immutable engine identity bound by Authority.Open, not
 	// transient readiness. Unsupported engines keep the scalar publication API.
 	if a.Status().Consensus == string(cm.EngineWeightedRaft) {
-		store.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([][]byte, error)) error {
-			_, err := a.TransactBatch(ctx, func(call context.Context, first uint64) ([]cm.DomainPayload, error) {
-				payloads, err := prepare(call, first)
-				if err != nil {
-					return nil, err
-				}
-				commands := make([]cm.DomainPayload, len(payloads))
-				for i, payload := range payloads {
-					commands[i] = cm.DomainPayload{Domain: "placement", Payload: payload}
-				}
-				return commands, nil
-			})
+		store.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]cm.DomainPayload, error)) error {
+			_, err := a.TransactBatch(ctx, prepare)
 			return err
 		})
 	}

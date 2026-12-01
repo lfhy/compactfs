@@ -1,3 +1,5 @@
+2026-12-01 `fs/cluster/files/direct_publish_commit.go` adds the combined publication helper and optional `preparedDirectFile` capability; `fs/core/external.go` owns `PreparedExternalCommit`; `fs/meta/prepared_modification.go` owns the namespace reservation/prepared plan; placement keeps the batch planner. No new command directory or volume format.
+
 2026-12-01 `fs/cluster/authority/hashicorp_netns_linux_test.go` owns the current real netns/veth majority and read-admission harness; evidence is bound to `520495a0` and remains same-host-only. See [record](../docs/authority-hashicorp-netns-current-520495a0.md).
 
 2026-12-01 `cmd/cluster/migration_rollout.go` owns the post-release first-start completion gate; canonical marker validation remains in `fs/cluster/authority`. See [completion-gate record](../docs/migration-rollout-first-start-completion-gate-20261201.md).

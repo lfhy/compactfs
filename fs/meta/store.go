@@ -454,101 +454,140 @@ func (s *EngineStore) applyExtra(ctx context.Context, puts []Entry, deletes []ui
 		previousChunks = clonedPrevious
 	}
 	return updateNamespace(ctx, s.Engine, func(tx Tx) error {
-		for _, inode := range deletes {
-			if err := deleteXattrs(tx, inode); err != nil {
-				return err
-			}
-			key := inodeKey(inode)
-			if err := deleteDentry(tx, key); err != nil {
-				return err
-			}
-			if err := tx.Delete([]byte(entriesBucket), key); err != nil {
-				return err
-			}
-			if previous, known := previousChunks[inode]; known {
-				// Namespace already owns the complete manifest. An empty file
-				// must not scan unrelated chunk records just to remove its inode.
-				for index := range previous {
-					if err := tx.Delete([]byte(chunksBucket), chunkKey(inode, uint64(index))); err != nil {
-						return err
-					}
-				}
-			} else {
-				keys, err := chunkKeys(tx, inode)
-				if err != nil {
-					return err
-				}
-				for _, key := range keys {
-					if err := tx.Delete([]byte(chunksBucket), key); err != nil {
-						return err
-					}
-				}
-			}
+		return s.applyEntries(tx, puts, deletes, nextInode, previousChunks, extra)
+	})
+}
+
+// prepareExtra captures the same deterministic edits as applyExtra without
+// updating the base engine. The strict replica engine supplies this capability
+// only while its shared Authority gate is held, so ordered range preparation and
+// native application observe one cut.
+func (s *EngineStore) prepareExtra(ctx context.Context, puts []Entry, deletes []uint64, nextInode uint64, previousChunks map[uint64][]chunk.Ref, extra func(Tx) error) ([]byte, error) {
+	if s == nil || s.Engine == nil {
+		return nil, errors.New("metadata engine is nil")
+	}
+	preparer, ok := s.Engine.(ReplicationPreparer)
+	if !ok {
+		return nil, errors.New("metadata engine cannot prepare a replicated namespace modification")
+	}
+	clonedPuts := make([]Entry, len(puts))
+	for index, entry := range puts {
+		if err := validateEntryData(entry); err != nil {
+			return nil, err
 		}
-		for _, entry := range puts {
-			key := inodeKey(entry.Inode)
-			if err := replaceDentry(tx, entry); err != nil {
-				return err
-			}
-			var existing map[uint64]chunk.Ref
-			legacyRefsPresent := false
-			if previous, known := previousChunks[entry.Inode]; previousChunks != nil && known {
-				existing = make(map[uint64]chunk.Ref, len(previous))
-				for index, ref := range previous {
-					existing[uint64(index)] = ref
-				}
-			} else {
-				legacyRefs, err := legacyChunkRefs(tx, key)
-				if err != nil {
+		entry.Chunks = append([]chunk.Ref(nil), entry.Chunks...)
+		entry.Xattrs = nil
+		clonedPuts[index] = entry
+	}
+	puts = clonedPuts
+	deletes = append([]uint64(nil), deletes...)
+	if previousChunks != nil {
+		clonedPrevious := make(map[uint64][]chunk.Ref, len(previousChunks))
+		for inode, refs := range previousChunks {
+			clonedPrevious[inode] = append([]chunk.Ref(nil), refs...)
+		}
+		previousChunks = clonedPrevious
+	}
+	return preparer.PrepareReplication(ctx, func(tx Tx) error {
+		return s.applyEntries(tx, puts, deletes, nextInode, previousChunks, extra)
+	})
+}
+
+func (s *EngineStore) applyEntries(tx Tx, puts []Entry, deletes []uint64, nextInode uint64, previousChunks map[uint64][]chunk.Ref, extra func(Tx) error) error {
+	for _, inode := range deletes {
+		if err := deleteXattrs(tx, inode); err != nil {
+			return err
+		}
+		key := inodeKey(inode)
+		if err := deleteDentry(tx, key); err != nil {
+			return err
+		}
+		if err := tx.Delete([]byte(entriesBucket), key); err != nil {
+			return err
+		}
+		if previous, known := previousChunks[inode]; known {
+			// Namespace already owns the complete manifest. An empty file
+			// must not scan unrelated chunk records just to remove its inode.
+			for index := range previous {
+				if err := tx.Delete([]byte(chunksBucket), chunkKey(inode, uint64(index))); err != nil {
 					return err
 				}
-				legacyRefsPresent = len(legacyRefs) != 0
-				existing, err = chunkRefs(tx, entry.Inode)
-				if err != nil {
-					return err
-				}
-				if len(existing) == 0 && len(legacyRefs) > 0 {
-					existing = legacyRefs
-				}
 			}
-			value, err := encodeEntryMetadata(entry)
+		} else {
+			keys, err := chunkKeys(tx, inode)
 			if err != nil {
 				return err
 			}
-			if err := tx.Put([]byte(entriesBucket), key, value); err != nil {
+			for _, key := range keys {
+				if err := tx.Delete([]byte(chunksBucket), key); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	for _, entry := range puts {
+		key := inodeKey(entry.Inode)
+		if err := replaceDentry(tx, entry); err != nil {
+			return err
+		}
+		var existing map[uint64]chunk.Ref
+		legacyRefsPresent := false
+		if previous, known := previousChunks[entry.Inode]; previousChunks != nil && known {
+			existing = make(map[uint64]chunk.Ref, len(previous))
+			for index, ref := range previous {
+				existing[uint64(index)] = ref
+			}
+		} else {
+			legacyRefs, err := legacyChunkRefs(tx, key)
+			if err != nil {
 				return err
 			}
-			for index, ref := range entry.Chunks {
-				old, unchanged := existing[uint64(index)]
-				if unchanged && !legacyRefsPresent && old == ref {
-					delete(existing, uint64(index))
-					continue
-				}
-				refValue, err := encodeChunkRef(ref)
-				if err != nil {
-					return err
-				}
-				if err := tx.Put([]byte(chunksBucket), chunkKey(entry.Inode, uint64(index)), refValue); err != nil {
-					return err
-				}
+			legacyRefsPresent = len(legacyRefs) != 0
+			existing, err = chunkRefs(tx, entry.Inode)
+			if err != nil {
+				return err
+			}
+			if len(existing) == 0 && len(legacyRefs) > 0 {
+				existing = legacyRefs
+			}
+		}
+		value, err := encodeEntryMetadata(entry)
+		if err != nil {
+			return err
+		}
+		if err := tx.Put([]byte(entriesBucket), key, value); err != nil {
+			return err
+		}
+		for index, ref := range entry.Chunks {
+			old, unchanged := existing[uint64(index)]
+			if unchanged && !legacyRefsPresent && old == ref {
 				delete(existing, uint64(index))
+				continue
 			}
-			for index := range existing {
-				if err := tx.Delete([]byte(chunksBucket), chunkKey(entry.Inode, index)); err != nil {
-					return err
-				}
+			refValue, err := encodeChunkRef(ref)
+			if err != nil {
+				return err
 			}
+			if err := tx.Put([]byte(chunksBucket), chunkKey(entry.Inode, uint64(index)), refValue); err != nil {
+				return err
+			}
+			delete(existing, uint64(index))
 		}
-		if nextInode > 0 {
-			if err := putNextInode(tx, nextInode); err != nil {
+		for index := range existing {
+			if err := tx.Delete([]byte(chunksBucket), chunkKey(entry.Inode, index)); err != nil {
 				return err
 			}
 		}
-		if extra != nil {
-			return extra(tx)
+	}
+	if nextInode > 0 {
+		if err := putNextInode(tx, nextInode); err != nil {
+			return err
 		}
-		return nil
-	})
+	}
+	if extra != nil {
+		return extra(tx)
+	}
+	return nil
 }
 
 func updateNamespace(ctx context.Context, engine Engine, fn func(Tx) error) error {

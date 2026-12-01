@@ -93,6 +93,15 @@ func (e *Engine) Update(ctx context.Context, fn func(meta.Tx) error) error {
 	return err
 }
 
+// PrepareReplication captures the same deterministic native edits as Update
+// without taking another Authority barrier. The caller must already own the
+// shared Authority gate and must apply the returned command in that same ordered
+// range before publishing dependent RAM. Ordinary callers use Update, which
+// preserves the public admission and quorum boundary.
+func (e *Engine) PrepareReplication(ctx context.Context, fn func(meta.Tx) error) ([]byte, error) {
+	return meta.PrepareReplication(ctx, e.base, fn)
+}
+
 // DurableReplicatedCommit reports the constructor-proven native durability
 // property documented by meta.DurableReplicatedCommitter. Update returns only
 // after Authority has synchronously applied the proposal, and ApplyReplication

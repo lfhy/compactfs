@@ -34,7 +34,7 @@ type publicationTestCommit struct {
 	sequence atomic.Uint64
 	gate     chan struct{}
 	before   func(context.Context) error
-	after    func(context.Context, [][]byte) error
+	after    func(context.Context, []clustermeta.DomainPayload) error
 }
 
 func installPublicationTestCommit(s *Store) *publicationTestCommit {
@@ -48,7 +48,7 @@ func installPublicationTestCommit(s *Store) *publicationTestCommit {
 		}
 		return s.Apply(ctx, c.sequence.Add(1), p)
 	})
-	s.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([][]byte, error)) error {
+	s.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) error {
 		select {
 		case c.gate <- struct{}{}:
 		case <-ctx.Done():
@@ -73,7 +73,7 @@ func installPublicationTestCommit(s *Store) *publicationTestCommit {
 			return c.after(ctx, commands)
 		}
 		for _, command := range commands {
-			if err := s.Apply(ctx, c.sequence.Add(1), command); err != nil {
+			if err := s.Apply(ctx, c.sequence.Add(1), command.Payload); err != nil {
 				return err
 			}
 		}
@@ -446,7 +446,7 @@ func TestPublishBatchUnsupportedAndNoopDoesNotHideOtherErrors(t *testing.T) {
 	}
 	existing := preparePublication(t, s, top, "unsupported", []byte("unsupported"))
 	original := s.batchCommit
-	s.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([][]byte, error)) error {
+	s.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) error {
 		_, err := prepare(ctx, 100)
 		return errors.Join(err, clustermeta.ErrIndeterminate)
 	})
@@ -467,8 +467,9 @@ func TestPublishBatchOriginalMutationVersionAndSharedVolumeBudget(t *testing.T) 
 	a := preparePublication(t, s, top, "a", []byte("a"))
 	b := preparePublication(t, s, top, "b", []byte("bb"))
 	d := preparePublication(t, s, top, "c", []byte("ccc"))
-	c.after = func(ctx context.Context, commands [][]byte) error {
-		for _, payload := range commands {
+	c.after = func(ctx context.Context, commands []clustermeta.DomainPayload) error {
+		for _, command := range commands {
+			payload := command.Payload
 			var m indexMutation
 			if err := json.Unmarshal(payload, &m); err != nil || m.Version != 1 || m.VolumeEpoch != 1 || m.Record == nil || m.Identity == "" {
 				t.Fatalf("changed original mutation: %s %v", payload, err)
@@ -494,7 +495,7 @@ func TestPublishBatchCommitterMustCompleteExactlyOnePrepare(t *testing.T) {
 			top := newTopology(t, 3)
 			s := openVolumeStore(t, top, 4, 1)
 			p := preparePublication(t, s, top, "callback", []byte("callback"))
-			s.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([][]byte, error)) error {
+			s.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) error {
 				switch mode {
 				case "repeat":
 					_, _ = prepare(ctx, 1)
@@ -523,7 +524,7 @@ func TestPublishBatchCancelAfterPrepareDoesNotProposeOrRetry(t *testing.T) {
 	p := preparePublication(t, s, top, "cancel-plan", []byte("cancel-plan"))
 	ctx, cancel := context.WithCancel(t.Context())
 	var calls atomic.Int64
-	s.SetBatchCommitter(func(call context.Context, prepare func(context.Context, uint64) ([][]byte, error)) error {
+	s.SetBatchCommitter(func(call context.Context, prepare func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) error {
 		calls.Add(1)
 		_, err := prepare(call, c.sequence.Load()+1)
 		if err != nil {

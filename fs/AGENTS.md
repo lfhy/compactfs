@@ -1,4 +1,6 @@
 
+2026-12-01 Optional ordered-range publication: `direct.publish_commit` can place the placement command and the dependent namespace mapping in one weighted Raft range while both native domains still Apply and Sync independently. The pre-drain/CAS/admission boundary, RF3 receipts, Lease/Fencing and confirmation-after-durable-apply are unchanged; unsupported engines keep the scalar path. A/B pending, no throughput claim.
+
 2026-12-01 HashiCorp conversion preflight no longer rechecks a historical receipt cut on every completed-runtime restart: only initializing first-start sidecar state gets the live cut gate; completed members use static receipt/inventory and can catch up legal later entries. No storage/export format or confirmation boundary change. See [cold-restart correction](../docs/hashicorp-conversion-cut-restart-20261201.md).
 
 2026-11-30 Files consumes the bounded placement publication batch only for multi-leaf FastCDC windows. RF3 PUT joins, receipt/canonical checks, final mapping admission, Sync and volume formats remain unchanged; no 4KiB or throughput claim. See [Files CDC batch](../docs/files-cdc-publication-batch-20261130.md).

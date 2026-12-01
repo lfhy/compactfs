@@ -1,3 +1,5 @@
+2026-12-01 `ModificationPreparer` reserves `mutationMu` before an ordered Authority range, so a prepared namespace payload can be built inside that range without inverting the scalar order (mutationMu then Authority). `PreparedModification` binds one exact application sequence with `Bind`, publishes RAM only for that sequence, and every Prepare/Abort path releases the reservation once. Payload bytes, bucket edits and the native Apply/marker format are unchanged.
+
 2026-11-30 No-history external single-check candidate NOT_ADOPTED: fixed three-pair c1 median +1.1052% <5%; c8 +0.6485%, 705/705 integrity checks and 12000 measured writes plus12000 fullreads pass. Candidate source/tests stay only in disk4; active code retains original Get/CAS/quota/Modify boundaries. See [screen](../../docs/core-external-single-check-screen-20261130.md).
 
 # meta：命名空间与事务引擎
