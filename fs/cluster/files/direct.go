@@ -94,7 +94,22 @@ type versionedDirectExternalFile interface {
 	ExternalSnapshotForDirectWithVersion(context.Context) (meta.Entry, string, error)
 }
 
+type createdDirectSnapshotFile interface {
+	ExternalSnapshotForDirectCreatedWithVersion(context.Context) (meta.Entry, string, bool, error)
+}
+
+var _ createdDirectSnapshotFile = (*core.File)(nil)
+
 func directExternalSnapshot(ctx context.Context, f externalFile) (meta.Entry, string, error) {
+	if created, ok := f.(createdDirectSnapshotFile); ok {
+		entry, version, ready, err := created.ExternalSnapshotForDirectCreatedWithVersion(ctx)
+		if err != nil {
+			return meta.Entry{}, "", err
+		}
+		if ready {
+			return entry, version, nil
+		}
+	}
 	if versioned, ok := f.(versionedDirectExternalFile); ok {
 		return versioned.ExternalSnapshotForDirectWithVersion(ctx)
 	}

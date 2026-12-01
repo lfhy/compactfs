@@ -45,19 +45,58 @@ type Handle struct {
 	durableGeneration atomic.Uint64
 	durableBackend    atomic.Bool
 	durableValid      atomic.Bool
+	// createdDirectSnapshot stores the exact dirty generation (plus one; zero
+	// means absent) whose empty-file create barrier is still reusable. A
+	// boolean is insufficient because a concurrent open may write after the
+	// creating caller has already decided to mark the create durable.
+	createdDirectSnapshot atomic.Uint64
 }
 
 func (h *Handle) markDirty() {
 	h.dirtyGeneration.Add(1)
 	h.durableBackend.Store(false)
 	h.durableValid.Store(false)
+	h.createdDirectSnapshot.Store(0)
 }
 
 // invalidateDurability forces the next explicit sync to re-establish its
 // boundary without inventing a new data generation. External metadata
 // publication uses this before its pre-drain: that operation is an explicit
 // health/durability barrier even when the current bytes were already synced.
-func (h *Handle) invalidateDurability() { h.durableValid.Store(false) }
+func (h *Handle) invalidateDurability() {
+	h.durableValid.Store(false)
+	h.createdDirectSnapshot.Store(0)
+}
+
+func (h *Handle) markCreatedDirectSnapshot(generation uint64) {
+	h.createdDirectSnapshot.Store(generation + 1)
+}
+
+func (h *Handle) takeCreatedDirectSnapshot() (uint64, bool) {
+	encoded := h.createdDirectSnapshot.Swap(0)
+	if encoded == 0 {
+		return 0, false
+	}
+	return encoded - 1, true
+}
+
+// markCreatedDurable records only the empty-file barrier that a create has
+// already applied and natively synced. An open through the newly published
+// name may share this Handle before the creating caller gets here. If that open
+// has mutated the inode, or this caller did not allocate the Handle, the create
+// barrier no longer covers the observed state and the ordinary sync/proof path
+// remains mandatory.
+func markCreatedDurable(h *Handle, fresh, replicated bool) {
+	if !replicated {
+		h.markDirty()
+		return
+	}
+	if !fresh || h.dirtyGeneration.Load() != 0 {
+		return
+	}
+	h.markDurableAt(0, true)
+	h.markCreatedDirectSnapshot(0)
+}
 
 func (h *Handle) markDurableAt(generation uint64, backend bool) {
 	if h.dirtyGeneration.Load() != generation {

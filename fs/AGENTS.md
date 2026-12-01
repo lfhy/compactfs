@@ -1,3 +1,5 @@
+2026-12-02 Core direct snapshots may consume only an exact durable-create generation from a fresh Handle; Files prefers that optional proof and falls back to the original versioned/scalar snapshot. A concurrent open/write, local/eventual engine, mutation, stale/consumed proof or error keeps the full metadata barrier. No volume/wire or RF3/Lease/final-Close change. See [record](../docs/files-created-direct-snapshot-20261202.md).
+
 
 2026-12-01 Optional ordered-range publication: `direct.publish_commit` can place the placement command and the dependent namespace mapping in one weighted Raft range while both native domains still Apply and Sync independently. The pre-drain/CAS/admission boundary, RF3 receipts, Lease/Fencing and confirmation-after-durable-apply are unchanged; unsupported engines keep the scalar path. A/B pending, no throughput claim.
 

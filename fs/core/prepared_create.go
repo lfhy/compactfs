@@ -127,13 +127,9 @@ func (p *PreparedCreateFile) Publish(sequence uint64) (*File, error) {
 		return nil, err
 	}
 	p.fs.quota.CommitCreate(p.admitted)
-	file := p.fs.registerOpenLocked(p.plan.Inode(), p.name)
-	if capability, ok := p.fs.namespace.Store().Engine.(meta.DurableReplicatedCommitter); ok && capability.DurableReplicatedCommit() {
-		generation := file.h.dirtyGeneration.Load()
-		file.h.markDurableAt(generation, true)
-	} else {
-		file.h.markDirty()
-	}
+	file, fresh := p.fs.registerOpenLocked(p.plan.Inode(), p.name)
+	capability, replicated := p.fs.namespace.Store().Engine.(meta.DurableReplicatedCommitter)
+	markCreatedDurable(file.h, fresh, replicated && capability.DurableReplicatedCommit())
 	p.fs.quotaSync.RUnlock()
 	p.fs.topologyMu.RUnlock()
 	return file, nil

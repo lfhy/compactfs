@@ -103,6 +103,41 @@ func (f *File) ExternalSnapshotForDirectWithVersion(ctx context.Context) (meta.E
 	return entry, version, nil
 }
 
+// ExternalSnapshotForDirectCreatedWithVersion consumes the durable create
+// barrier only when the same handle is still at the exact generation returned
+// by a replicated CreateFile/Publish and has not been mutated. The create was
+// already natively applied and synced, so re-running a fresh metadata Sync here
+// adds no durability. Any write or explicit invalidation clears the marker and
+// causes the caller to take the ordinary full ExternalSnapshotForDirect path.
+func (f *File) ExternalSnapshotForDirectCreatedWithVersion(ctx context.Context) (meta.Entry, string, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return meta.Entry{}, "", false, os.ErrClosed
+	}
+	f.h.opMu.Lock()
+	defer f.h.opMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return meta.Entry{}, "", false, err
+	}
+	createdGeneration, ok := f.h.takeCreatedDirectSnapshot()
+	if !ok || createdGeneration != f.h.dirtyGeneration.Load() || !f.h.syncSatisfied(true) {
+		return meta.Entry{}, "", false, nil
+	}
+	entry, err := f.h.fs.namespace.Get(f.h.inode)
+	if err != nil {
+		return meta.Entry{}, "", false, err
+	}
+	if f.h.dirtyGeneration.Load() != createdGeneration || !f.h.syncSatisfied(true) {
+		return meta.Entry{}, "", false, nil
+	}
+	version := ExternalVersion(entry)
+	f.directSnapshotGeneration = createdGeneration
+	f.directSnapshotVersion = version
+	f.directSnapshotValid = true
+	return entry, version, true, nil
+}
+
 type ExternalChunk struct {
 	Index int
 	Ref   chunk.Ref

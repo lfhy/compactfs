@@ -32,7 +32,8 @@ func (f *FileSystem) Open(inode uint64) (*Handle, error) {
 	if err := regularFileError(entry.Kind); err != nil {
 		return nil, err
 	}
-	return f.registerOpenLocked(inode, entry.Name).h, nil
+	file, _ := f.registerOpenLocked(inode, entry.Name)
+	return file.h, nil
 }
 
 func (f *FileSystem) HasWriteback() bool { return f.staging != nil }

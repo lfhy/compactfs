@@ -55,20 +55,21 @@ func (f *FileSystem) OpenFile(ctx context.Context, parent uint64, name string) (
 // visible. A newly created inode cannot already have a different cached name,
 // but an earlier open of a concurrently published entry may have registered the
 // same handle.
-func (f *FileSystem) registerOpenLocked(inode uint64, name string) *File {
+func (f *FileSystem) registerOpenLocked(inode uint64, name string) (*File, bool) {
 	f.openMu.Lock()
 	defer f.openMu.Unlock()
 	if f.openHandles == nil {
 		f.openHandles = make(map[uint64]*Handle)
 	}
 	h := f.openHandles[inode]
-	if h == nil {
+	fresh := h == nil
+	if fresh {
 		h = &Handle{fs: f, inode: inode, name: name}
 		f.openHandleCount.Add(1)
 		f.openHandles[inode] = h
 	}
 	h.refs++
-	return &File{h: h}
+	return &File{h: h}, fresh
 }
 
 // CreateFile creates a sparse file and publishes its first open handle as one
@@ -111,21 +112,13 @@ func (f *FileSystem) CreateFile(ctx context.Context, parent uint64, name string,
 		return nil, err
 	}
 	f.quota.CommitCreate(entry.Inode)
-	file := f.registerOpenLocked(entry.Inode, name)
-	// A strict replicated metadata engine has already synchronously applied and
-	// synced this create before Update returned.  The new inode has no backend
-	// bytes yet, so record that exact generation as durable and let the first
-	// ExternalSnapshot avoid repeating the same barrier.  Unknown, eventual and
-	// local engines retain the conservative dirty generation until their first
-	// explicit sync.
-	if capability, ok := f.namespace.Store().Engine.(meta.DurableReplicatedCommitter); ok && capability.DurableReplicatedCommit() {
-		generation := file.h.dirtyGeneration.Load()
-		file.h.markDurableAt(generation, true)
-	} else {
-		// Creating the dentry is a mutation covered by the first close/sync even
-		// when the caller has not written any chunks yet.
-		file.h.markDirty()
-	}
+	file, fresh := f.registerOpenLocked(entry.Inode, name)
+	// The namespace already published the name before this Handle was
+	// registered. A concurrent open can therefore share it and write before
+	// this caller finishes. Only a fresh, still-unmodified Handle may inherit
+	// the replicated create's exact empty-file barrier.
+	capability, replicated := f.namespace.Store().Engine.(meta.DurableReplicatedCommitter)
+	markCreatedDurable(file.h, fresh, replicated && capability.DurableReplicatedCommit())
 	return file, nil
 }
 
