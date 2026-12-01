@@ -238,7 +238,7 @@ func run() (resultData result, runErr error) {
 		barrier: *barrier, ctx: ctx, requested: *count,
 		inodeList: *inodeList,
 		hist:      newLatencyHistogram(), checks: make(map[string]string), dirCache: make(map[string]uint64)}
-	if client.HasCreateWithLease() {
+	if client.HasCreateWithLease() && *action == "write" {
 		w.checks["create_data_path"] = "create_data_with_lease"
 	} else {
 		w.checks["create_data_path"] = "scalar_create_data"
@@ -608,6 +608,17 @@ func payload(index int, size int, salt uint64) []byte {
 	return data
 }
 
+func (w *worker) createData(parent uint64, name string, size int64) (core.DataFile, error) {
+	// Seeding and other non-target actions retain their historical scalar
+	// create semantics. Only the measured new-file write action invokes the
+	// optional combined create/lease API; older servers still fall back inside
+	// that method before any proposal.
+	if w.action == "write" {
+		return w.client.CreateDataWithLease(w.ctx, parent, name, size)
+	}
+	return w.client.CreateData(w.ctx, parent, name, size)
+}
+
 func (w *worker) writeNew() error {
 	if w.checkHash == nil {
 		w.checkHash = sha256.New()
@@ -621,7 +632,7 @@ func (w *worker) writeNew() error {
 		name := w.createdName(index)
 		body := payload(index, w.payloadBytes, w.salt)
 		if err := w.opBytes(int64(len(body)), func() error {
-			file, err := w.client.CreateDataWithLease(w.ctx, dir.Inode, name, int64(len(body)))
+			file, err := w.createData(dir.Inode, name, int64(len(body)))
 			if err != nil {
 				return err
 			}
@@ -699,7 +710,7 @@ func (w *worker) syncOnly() (err error) {
 		}
 		name := w.createdName(index)
 		body := payload(index, w.payloadBytes, w.salt)
-		file, err := w.client.CreateDataWithLease(w.ctx, dir.Inode, name, int64(len(body)))
+		file, err := w.createData(dir.Inode, name, int64(len(body)))
 		if err != nil {
 			w.failures++
 			_ = closeAll()
