@@ -162,3 +162,44 @@ func TestMigrationFenceRejectsNonCanonicalDurableRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestMigrationFenceRetryRevalidatesLiveLeaderAndCut(t *testing.T) {
+	t.Run("source cut drift", func(t *testing.T) {
+		a := migrationFenceFixture(t, filepath.Join(t.TempDir(), "authority"))
+		defer a.Close()
+		fence := testMigrationFence()
+		if err := a.InstallMigrationFence(context.Background(), fence); err != nil {
+			t.Fatal(err)
+		}
+		// Simulate a durable source status that advanced after the original
+		// fence response was lost. A same-fence retry must not trust the local
+		// record without checking the current source cut.
+		a.mu.Lock()
+		a.state.Last++
+		a.mu.Unlock()
+		if err := a.InstallMigrationFence(context.Background(), fence); !errors.Is(err, ErrMigrationMismatch) {
+			t.Fatalf("advanced source cut accepted on same-fence retry: %v", err)
+		}
+	})
+
+	t.Run("runtime unavailable", func(t *testing.T) {
+		a := migrationFenceFixture(t, filepath.Join(t.TempDir(), "authority"))
+		defer a.Close()
+		fence := testMigrationFence()
+		if err := a.InstallMigrationFence(context.Background(), fence); err != nil {
+			t.Fatal(err)
+		}
+		a.mu.RLock()
+		runtime := a.hashicorp
+		a.mu.RUnlock()
+		if runtime == nil {
+			t.Fatal("HashiCorp runtime disappeared before retry")
+		}
+		if err := runtime.node.Shutdown(context.Background()); err != nil {
+			t.Fatalf("shutdown runtime: %v", err)
+		}
+		if err := a.InstallMigrationFence(context.Background(), fence); err == nil {
+			t.Fatal("same-fence retry succeeded without a live quorum runtime")
+		}
+	})
+}

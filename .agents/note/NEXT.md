@@ -1,3 +1,5 @@
+2026-12-01 Same-fence migration retry now fails closed without fresh quorum/leader/exact-cut/native-watermark proof; keep the new netns negative bound to same-host behavior. Next rollout step remains a real operator-shaped drain/fence/leader-loss rehearsal; weighted WAL/native conversion, cross-host and power-loss stay OPEN.
+
 2026-12-01 Public first-start seed rollback now has local coordinator coverage; next is an operator-shaped rehearsal with real external drain/fence and leader loss, keeping synthetic local proof separate from production conversion. Weighted WAL/native and cross-host/power-loss remain OPEN.
 
 2026-12-01 Keep Authority network convergence evidence bound to exact aggregate and per-domain applied cuts. The real netns result remains same-host only; next priority is operator drain/fence/rollback rehearsal and weighted WAL/native conversion, not cross-host inference.

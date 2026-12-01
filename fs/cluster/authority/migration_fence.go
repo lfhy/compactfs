@@ -115,6 +115,32 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 	defer a.release()
 	if current, ok := a.migrationFenceSnapshot(); ok {
 		if current == fence {
+			// A durable fence may have been written immediately before a
+			// process crash or a leader change.  Do not let a retry turn that
+			// local record into fresh operator evidence without re-establishing
+			// leadership, quorum and the exact source cut.  In particular, an
+			// old follower must not acknowledge a fence that was only installed
+			// on its own disk before the cluster moved to another leader.
+			if err := a.migrationFenceQuorumBarrier(ctx); err != nil {
+				return err
+			}
+			status := a.Status()
+			if status.Role != Leader {
+				return ErrNotLeader
+			}
+			if !migrationFenceForCut(fence, status) {
+				return fmt.Errorf("%w: existing fence source cut differs from current Authority status", ErrMigrationMismatch)
+			}
+			if err := a.validateMigrationWatermarks(ctx); err != nil {
+				return err
+			}
+			status = a.Status()
+			if status.Role != Leader {
+				return ErrNotLeader
+			}
+			if !migrationFenceForCut(fence, status) {
+				return fmt.Errorf("%w: existing fence source cut changed during retry validation", ErrMigrationMismatch)
+			}
 			return nil
 		}
 		return fmt.Errorf("%w: a different migration fence is already active", ErrMigrationFenced)

@@ -288,20 +288,28 @@ func TestAuthorityHashiCorpNetNSReadAdmissionBeforeLeaseExpiry(t *testing.T) {
 		t.Fatalf("healthy fence install failed: %+v", installed)
 	}
 	blockFollowers(true)
-	// An already durable identical fence is intentionally idempotent without
-	// another quorum. Clearing it still requires a new quorum while suspended.
-	idempotent := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 205, Op: "install-fence", Fence: &fence, Timeout: probeTimeout})
+	// A retry must re-establish quorum even when the exact fence is already
+	// durable. A local record cannot become fresh operator evidence while this
+	// leader is isolated.
+	isolateRetry := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 205, Op: "install-fence", Fence: &fence, Timeout: probeTimeout})
+	if isolateRetry.Error == "" || isolateRetry.FenceBefore == nil || isolateRetry.FenceAfter == nil ||
+		*isolateRetry.FenceBefore != fence || *isolateRetry.FenceAfter != fence {
+		t.Fatalf("isolated identical fence retry was accepted: %+v", isolateRetry)
+	}
+	blockFollowers(false)
+	idempotent := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 206, Op: "install-fence", Fence: &fence})
 	if idempotent.Error != "" || idempotent.FenceBefore == nil || idempotent.FenceAfter == nil ||
 		*idempotent.FenceBefore != fence || *idempotent.FenceAfter != fence {
-		t.Fatalf("identical durable fence lost idempotence: %+v", idempotent)
+		t.Fatalf("healthy identical fence retry lost idempotence: %+v", idempotent)
 	}
-	failedClear := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 206, Op: "clear-fence", MigrationID: fence.MigrationID, Timeout: probeTimeout})
+	blockFollowers(true)
+	failedClear := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 207, Op: "clear-fence", MigrationID: fence.MigrationID, Timeout: probeTimeout})
 	earlyRejected(failedClear, false)
 	if failedClear.FenceBefore == nil || failedClear.FenceAfter == nil || *failedClear.FenceBefore != fence || *failedClear.FenceAfter != fence {
 		t.Fatalf("no-majority clear changed durable fence: %+v", failedClear)
 	}
 	blockFollowers(false)
-	cleared := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 207, Op: "clear-fence", MigrationID: fence.MigrationID})
+	cleared := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 208, Op: "clear-fence", MigrationID: fence.MigrationID})
 	if cleared.Error != "" || cleared.FenceBefore == nil || *cleared.FenceBefore != fence || cleared.FenceAfter != nil {
 		t.Fatalf("healthy clear failed: %+v", cleared)
 	}
@@ -314,7 +322,7 @@ func TestAuthorityHashiCorpNetNSReadAdmissionBeforeLeaseExpiry(t *testing.T) {
 	// reject a new read even before it learns about their replacement election.
 	leaderIndex := authorityHCNetNSIndex(specs, leader.spec.NodeID)
 	harness.setBlocked(leaderIndex, true)
-	earlyRejected(mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 208, Op: "view", Timeout: probeTimeout}), true)
+	earlyRejected(mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 209, Op: "view", Timeout: probeTimeout}), true)
 	remaining := make(map[string]*authorityHCProcess)
 	for id, process := range processes {
 		if process != leader {
