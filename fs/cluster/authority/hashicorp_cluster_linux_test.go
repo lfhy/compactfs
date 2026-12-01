@@ -371,6 +371,18 @@ func authorityHCHandle(a *Authority, domains map[string]*authorityHCDomain, requ
 	case "status":
 	case "check":
 		err = a.Check(ctx)
+	case "capability-barrier":
+		r, runtimeErr := a.hashicorpRuntime()
+		if runtimeErr != nil {
+			err = runtimeErr
+			break
+		}
+		hashicorpStatus, statusErr := a.HashiCorpStatus()
+		if statusErr != nil {
+			err = statusErr
+			break
+		}
+		err = r.node.AllVoterCapabilityBarrier(ctx, hashicorpStatus.Term, hashicorpAuthorityCapabilities)
 	case "view":
 		err = a.ViewBarrier(ctx, func(status Status) error {
 			response.ViewCallbacks++
@@ -833,6 +845,10 @@ func TestAuthorityHashiCorpThreeProcessFailoverSnapshot(t *testing.T) {
 		processes[specs[i].NodeID] = startAuthorityHCProcess(t, specs[i])
 	}
 	leader := waitAuthorityHCLeader(t, processes, 40*time.Second)
+	capability := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 90, Op: "capability-barrier", Timeout: 10 * time.Second})
+	if capability.Error != "" {
+		t.Fatalf("all-voter capability barrier: %+v", capability)
+	}
 	leaderStatus := mustAuthorityHCStatus(t, leader)
 	if leaderStatus.Status.Last != 0 {
 		t.Fatalf("fresh leader has committed entries: %+v", leaderStatus.Status)

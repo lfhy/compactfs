@@ -50,3 +50,4 @@
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./utils/... ./fs/... ./cmd/...`；任务池变化检查并发和取消，目录工具变化覆盖使用方的恢复/导入测试。
 锁变化须跑真实子进程互斥与 `CGO_ENABLED=1 GOWORK=off go test -race ./utils`。
+2026-12-01 `utils/hashicorpraft` adds a lazy authenticated `CPFS-CAP1` capability probe and an all-static-voter barrier. It leaves the `CPFS-RFT1` hello, ordinary Raft bytes, quorum, WAL and confirmation boundaries unchanged; missing/old/partitioned voters fail closed. See [HashiCorp capability barrier](../docs/hashicorp-capability-barrier-20261201.md). Weighted and HashiCorp gates remain separate, and same-host tests do not qualify cross-host or power-loss behavior.

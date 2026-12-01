@@ -15,6 +15,7 @@ import (
 	"net"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	hclog "github.com/hashicorp/go-hclog"
@@ -214,6 +215,7 @@ type secureStream struct {
 	membersByID  map[string]Member
 	memberByAddr map[string]string
 	pinned       map[string]string
+	capabilities []Capability
 
 	handshakeTimeout time.Duration
 	logger           hclog.Logger
@@ -335,8 +337,60 @@ func (s *secureStream) Accept() (net.Conn, error) {
 			_ = raw.Close()
 			continue
 		}
-		return conn, nil
+		// Leave the connection to NetworkTransport immediately. The first Read
+		// performs the additive capability demultiplexing, so an authenticated
+		// peer that closes before its first Raft byte cannot stall Accept.
+		return &capabilityConn{Conn: conn, stream: s}, nil
 	}
+}
+
+// capabilityConn preserves the first Raft byte while reserving one byte for
+// an additive capability request. The probe is consumed only when the first
+// byte is the marker; ordinary Raft traffic is returned unchanged.
+type capabilityConn struct {
+	net.Conn
+	stream *secureStream
+
+	once     sync.Once
+	prefix   []byte
+	firstErr error
+}
+
+func (c *capabilityConn) initialize() {
+	c.once.Do(func() {
+		var first [1]byte
+		if _, err := io.ReadFull(c.Conn, first[:]); err != nil {
+			c.firstErr = err
+			return
+		}
+		if first[0] == capabilityFrameMarker {
+			if err := c.stream.handleCapabilityProbe(c.Conn); err != nil {
+				c.stream.logger.Warn("rejected hashicorp capability probe", "remote", c.Conn.RemoteAddr().String(), "error", err)
+				c.firstErr = err
+			} else {
+				c.firstErr = io.EOF
+			}
+			_ = c.Conn.Close()
+			return
+		}
+		c.prefix = []byte{first[0]}
+	})
+}
+
+func (c *capabilityConn) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	c.initialize()
+	if len(c.prefix) != 0 {
+		n := copy(p, c.prefix)
+		c.prefix = c.prefix[n:]
+		return n, nil
+	}
+	if c.firstErr != nil {
+		return 0, c.firstErr
+	}
+	return c.Conn.Read(p)
 }
 
 func (s *secureStream) handshakeIncoming(raw net.Conn) (net.Conn, error) {
@@ -500,20 +554,22 @@ func exchangeTransportHello(conn net.Conn, local []byte, timeout time.Duration) 
 // newTransport builds the raft NetworkTransport used by Start. A configured
 // SecureTransport is mandatory to construct the TLS stream; there is no
 // fallback to NewTCPTransport once the option is present.
-func newTransport(bind, advertise string, opts Options, logger hclog.Logger) (*raft.NetworkTransport, error) {
+func newTransport(bind, advertise string, opts Options, logger hclog.Logger) (*raft.NetworkTransport, *secureStream, error) {
 	if opts.SecureTransport == nil {
 		advertiseAddr, err := net.ResolveTCPAddr("tcp", advertise)
 		if err != nil {
-			return nil, fmt.Errorf("hashicorpraft: resolve advertise address: %w", err)
+			return nil, nil, fmt.Errorf("hashicorpraft: resolve advertise address: %w", err)
 		}
-		return raft.NewTCPTransportWithLogger(bind, advertiseAddr, defaultMaxPool, defaultTCPTimeout, logger)
+		trans, err := raft.NewTCPTransportWithLogger(bind, advertiseAddr, defaultMaxPool, defaultTCPTimeout, logger)
+		return trans, nil, err
 	}
 	stream, err := newSecureStream(*opts.SecureTransport, bind, advertise, opts.Members,
 		opts.NodeID, opts.ClusterID, opts.GroupID, opts.Incarnation, opts.Generation, opts.Epoch, logger)
 	if err != nil {
-		return nil, fmt.Errorf("%w: open authenticated transport: %v", ErrTransportIdentity, err)
+		return nil, nil, fmt.Errorf("%w: open authenticated transport: %v", ErrTransportIdentity, err)
 	}
-	return raft.NewNetworkTransportWithLogger(stream, defaultMaxPool, defaultTCPTimeout, logger), nil
+	stream.capabilities = cloneCapabilities(opts.Capabilities)
+	return raft.NewNetworkTransportWithLogger(stream, defaultMaxPool, defaultTCPTimeout, logger), stream, nil
 }
 
 var _ raft.StreamLayer = (*secureStream)(nil)

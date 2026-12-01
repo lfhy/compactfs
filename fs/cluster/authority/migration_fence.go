@@ -205,6 +205,16 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 		if err := r.engine.AllVoterCapabilityBarrier(call, status.Term, weightedAuthorityCapabilities); err != nil {
 			return errors.Join(ErrNotReady, fmt.Errorf("weighted voter capability gate: %w", err))
 		}
+	} else if a.cfg.Hashicorp != nil {
+		r, err := a.hashicorpRuntime()
+		if err != nil {
+			return err
+		}
+		call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+		defer stop()
+		if err := r.node.AllVoterCapabilityBarrier(call, status.Term, hashicorpAuthorityCapabilities); err != nil {
+			return errors.Join(ErrNotReady, fmt.Errorf("HashiCorp voter capability gate: %w", err))
+		}
 	}
 	engine, err := consensusEngineFromStatus(status)
 	if err != nil {

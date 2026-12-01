@@ -91,6 +91,10 @@ type Options struct {
 	// validation, not transport authentication; SecureTransport remains required
 	// by production callers.
 	SnapshotPeerNodeIDs map[string]string
+	// Capabilities is the immutable engine/command set returned by the
+	// authenticated all-voter capability probe. It is not part of the legacy
+	// transport hello and is copied/normalized at Open.
+	Capabilities []Capability
 
 	Timeout           time.Duration
 	HeartbeatTimeout  time.Duration
@@ -147,6 +151,7 @@ type Node struct {
 	trans       *raft.NetworkTransport
 	engine      *raft.Raft
 	fsm         *callbackFSM
+	secure      *secureStream
 	started     bool
 	closed      bool
 	cleanupDone chan struct{}
@@ -168,6 +173,11 @@ func Open(opts Options) (*Node, error) {
 		}
 		opts.SnapshotPeerNodeIDs = peers
 	}
+	capabilities, err := normalizeCapabilities(opts.Capabilities)
+	if err != nil {
+		return nil, err
+	}
+	opts.Capabilities = capabilities
 	if err := ValidateOptions(opts); err != nil {
 		return nil, err
 	}
@@ -238,6 +248,9 @@ func withDefaults(opts Options) Options {
 // publishing an engine marker.
 func ValidateOptions(raw Options) error {
 	opts := withDefaults(raw)
+	if _, err := normalizeCapabilities(opts.Capabilities); err != nil {
+		return err
+	}
 	if strings.TrimSpace(opts.Bind) == "" {
 		return errors.New("hashicorpraft: empty bind address")
 	}
@@ -365,7 +378,7 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 	if err != nil {
 		return fail(fmt.Errorf("hashicorpraft: resolve advertise address: %w", err))
 	}
-	trans, err := newTransport(n.opts.Bind, advertise.String(), n.opts, logger)
+	trans, secure, err := newTransport(n.opts.Bind, advertise.String(), n.opts, logger)
 	if err != nil {
 		return fail(fmt.Errorf("hashicorpraft: open transport: %w", err))
 	}
@@ -426,6 +439,7 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 	}
 	n.store = store
 	n.trans = trans
+	n.secure = secure
 	n.engine = engine
 	n.fsm = fsm
 	n.started = true
@@ -492,6 +506,7 @@ func (n *Node) Shutdown(ctx context.Context) error {
 	n.trans = nil
 	n.store = nil
 	n.fsm = nil
+	n.secure = nil
 	done := make(chan struct{})
 	n.cleanupDone = done
 	n.mu.Unlock()
