@@ -148,6 +148,8 @@ type worker struct {
 	checkHash        hash.Hash
 	checksumBytes    int64
 	checks           map[string]string
+	withLeaseCreates int64
+	scalarCreates    int64
 	dirCache         map[string]uint64
 	measureStart     time.Time
 	measureFinish    time.Time
@@ -273,6 +275,8 @@ func run() (resultData result, runErr error) {
 	resultData.ListUnique = w.listUnique
 	resultData.ListUniqueInodes = w.listUniqueInodes
 	resultData.ChecksumBytes = w.checksumBytes
+	w.checks["create_data_with_lease_files"] = strconv.FormatInt(w.withLeaseCreates, 10)
+	w.checks["scalar_create_data_files"] = strconv.FormatInt(w.scalarCreates, 10)
 	if w.checkHash != nil {
 		resultData.Checksum = hex.EncodeToString(w.checkHash.Sum(nil))
 	}
@@ -613,10 +617,21 @@ func (w *worker) createData(parent uint64, name string, size int64) (core.DataFi
 	// create semantics. Only the measured new-file write action invokes the
 	// optional combined create/lease API; older servers still fall back inside
 	// that method before any proposal.
+	var file core.DataFile
+	var err error
 	if w.action == "write" {
-		return w.client.CreateDataWithLease(w.ctx, parent, name, size)
+		file, err = w.client.CreateDataWithLease(w.ctx, parent, name, size)
+	} else {
+		file, err = w.client.CreateData(w.ctx, parent, name, size)
 	}
-	return w.client.CreateData(w.ctx, parent, name, size)
+	if err == nil {
+		if leased, ok := file.(interface{ HasFirstWriteLease() bool }); ok && leased.HasFirstWriteLease() {
+			w.withLeaseCreates++
+		} else {
+			w.scalarCreates++
+		}
+	}
+	return file, err
 }
 
 func (w *worker) writeNew() error {

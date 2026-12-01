@@ -1,3 +1,5 @@
+2026-12-02 Multiwriter evidence distinguishes actual create-with-lease responses through `File.HasFirstWriteLease` and raw per-worker counters, so scalar fallback is not mistaken for the optimized path. See `docs/create-lease-path-counters-20261202.md`.
+
 2026-12-02 Create-with-lease falls back before proposal when asynchronous cleanup has exhausted its bounded permits; the scalar create path remains the availability backstop. The real c=2 capacity regression and no-residual-lease test are recorded in `docs/create-lease-cleanup-fallback-20261202.md`.
 
 2026-12-02 Benchmark SDK diagnostics expose `Client.HasCreateWithLease`; the multiwriter worker invokes `CreateDataWithLease` only for measured `write`, falling back before proposals on old servers and recording the selected path in per-worker checks. Seed/chunk/sync setup remain scalar after a real 32-way seed run exposed bounded-plan EAGAIN. See `docs/create-lease-benchmark-path-20261202.md`.

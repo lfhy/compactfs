@@ -45,7 +45,7 @@ func TestCreateDataWithLeaseThreeVotersSingleRangeAndFirstWriteReuse(t *testing.
 		t.Fatal(err)
 	}
 	remote := created.(*File)
-	if remote.createPlan == nil || remote.createPlan.ID == "" || remote.createPlan.Size != int64(len(body)) {
+	if !remote.HasFirstWriteLease() || remote.createPlan == nil || remote.createPlan.ID == "" || remote.createPlan.Size != int64(len(body)) {
 		t.Fatalf("missing returned first-window plan: %+v", remote.createPlan)
 	}
 	if calls.count("create_data_with_lease") != 1 || calls.count("create_data") != 0 {
@@ -598,6 +598,9 @@ func TestCreateDataWithLeaseCleanupPressureFallsBackBeforeProposal(t *testing.T)
 	}
 	if calls.count("create_data_with_lease") != 1 || calls.count("create_data") != 1 {
 		t.Fatalf("cleanup fallback RPCs new=%d old=%d", calls.count("create_data_with_lease"), calls.count("create_data"))
+	}
+	if created.(*File).HasFirstWriteLease() {
+		t.Fatal("cleanup fallback adopted a nonexistent first-write lease")
 	}
 	entry, err := f.namespace.LookupAttr(1, "cleanup-fallback")
 	if err != nil || entry.Inode == 0 || entry.Size != 64<<10 {

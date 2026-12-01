@@ -398,6 +398,14 @@ type File struct {
 }
 
 func (f *File) Inode() uint64 { return f.inode }
+
+// HasFirstWriteLease reports whether the server returned the optional durable
+// create/first-write lease for this handle. A server-side fallback before
+// proposal, an old peer and a scalar create all report false. The value is
+// session evidence only and never substitutes for fresh lease admission on a
+// write.
+func (f *File) HasFirstWriteLease() bool { return f != nil && f.createPlan != nil }
+
 func (f *File) call(ctx context.Context, method string, q request) (reply, error) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
