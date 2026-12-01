@@ -445,7 +445,7 @@ command hash，proposal 成功路径省掉重复 `Status()`/bbolt read；quorum�
 
 2026-12-02 Weighted whole-file `create_data_with_lease` and `direct.publish_commit_close` can fold their dispatcher entry Gate into the already-required Authority range admission. Create repeats captured-generation admission inside its two-payload batch before encoding/proposal; final close retains strict generation plus durable lease/CAS in its one placement+namespace range. Nil/legacy/non-weighted assemblies keep the old Gate, and Raft ranges, RF3, native Sync, quorum and confirmation boundaries are unchanged. The theoretical fresh-read count drops 6->4; exact-ELF A/B is pending and the 20.54x gap remains OPEN. See [record](../docs/files-entry-gate-fold-20261202.md).
 
-2026-12-02 Weighted Authority `TransactBatchWithPostCommitProof` can mint a one-use exact applied-range proof after success; `TryViewAfterCommit` validates it without implicit fallback, while the original `ViewAfterCommit` keeps fresh-read fallback. Proofs bind runtime, generation, term/activation and exact application/Raft range tails; no consumer or throughput claim yet. See [record](../docs/authority-batch-postcommit-proof-20261202.md).
+2026-12-02 Weighted Authority `TransactBatchWithPostCommitProof` mints a one-use exact applied-range proof; the whole-file new-object final placement+namespace range now consumes it through placement, replica and core to suppress only the duplicate post-Publish fresh metadata barrier/native Sync. Range Apply/Sync, RF3, Lease/Fencing/CAS and quorum remain, all unsupported or stale cases fall back, and no throughput claim exists yet. See [record](../docs/files-whole-file-postcommit-proof-20261202.md).
 
 # compactfs 项目地图
 

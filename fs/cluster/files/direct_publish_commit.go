@@ -67,6 +67,22 @@ type preparedDirectFile interface {
 // Apply and Sync, so this removes one proposal round instead of a durability
 // step. Unsupported peers keep the scalar publication path.
 func (s *Server) publishCommitCombined(ctx context.Context, file externalFile, l *writeLease, q request, obj *preparedObject) (clusterstore.Record, error) {
+	return s.publishCommitCombinedMode(ctx, file, l, q, obj, false)
+}
+
+// publishCommitCombinedWithProof is restricted to the whole-file final request.
+// Its exact namespace tail proof may suppress only core's duplicate
+// post-Publish fresh barrier and native metadata Sync. The ordered range's own
+// placement and namespace Apply/Sync, RF3 receipts and lease/CAS admission are
+// unchanged.
+func (s *Server) publishCommitCombinedWithProof(ctx context.Context, file externalFile, l *writeLease, q request, obj *preparedObject) (clusterstore.Record, error) {
+	if s.cfg.Store == nil || !s.cfg.Store.SupportsPublishBatchWithProof() {
+		return s.publishCommitCombined(ctx, file, l, q, obj)
+	}
+	return s.publishCommitCombinedMode(ctx, file, l, q, obj, true)
+}
+
+func (s *Server) publishCommitCombinedMode(ctx context.Context, file externalFile, l *writeLease, q request, obj *preparedObject, withProof bool) (clusterstore.Record, error) {
 	prepared, ok := file.(preparedDirectFile)
 	if !ok {
 		return clusterstore.Record{}, core.ErrPreparedExternalUnsupported
@@ -99,8 +115,7 @@ func (s *Server) publishCommitCombined(ctx context.Context, file externalFile, l
 		return clusterstore.Record{}, err
 	}
 	defer plan.Abort()
-	var records []clusterstore.Record
-	records, err = s.cfg.Store.PublishBatchWith(ctx, []clusterstore.Publication{{Prepared: obj.prepared, Receipts: q.Receipts}}, func(call context.Context, got []clusterstore.Record, first uint64) (clusterstore.BatchDependency, error) {
+	extend := func(call context.Context, got []clusterstore.Record, first uint64) (clusterstore.BatchDependency, error) {
 		if len(got) != 1 {
 			return clusterstore.BatchDependency{}, errors.New("placement publication returned an unexpected record count")
 		}
@@ -115,12 +130,35 @@ func (s *Server) publishCommitCombined(ctx context.Context, file externalFile, l
 		if err := plan.BindWindow(call, ref, first); err != nil {
 			return clusterstore.BatchDependency{}, err
 		}
-		return clusterstore.BatchDependency{
+		dependency := clusterstore.BatchDependency{
 			Commands: []clustermeta.DomainPayload{{Domain: "namespace", Payload: plan.Payload()}},
 			Publish:  func() error { return plan.Publish(ctx, first) },
 			Abort:    plan.Abort,
-		}, nil
-	})
+		}
+		if withProof {
+			dependency.PublishWithProof = func(proof *clustermeta.PostCommitProof) error {
+				if proof == nil {
+					// Keep a missing proof as a truly absent optional
+					// capability; passing a typed nil through the interface
+					// would force every consumer to re-establish that fact.
+					return plan.Publish(ctx, first)
+				}
+				return plan.PublishCommitted(ctx, first, proof)
+			}
+		}
+		return dependency, nil
+	}
+	publications := []clusterstore.Publication{{Prepared: obj.prepared, Receipts: q.Receipts}}
+	var records []clusterstore.Record
+	if withProof {
+		var proof *clustermeta.PostCommitProof
+		records, proof, err = s.cfg.Store.PublishBatchWithProof(ctx, publications, extend)
+		if proof != nil {
+			defer proof.Revoke()
+		}
+	} else {
+		records, err = s.cfg.Store.PublishBatchWith(ctx, publications, extend)
+	}
 	if err != nil {
 		return clusterstore.Record{}, err
 	}

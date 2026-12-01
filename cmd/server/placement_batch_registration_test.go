@@ -68,7 +68,7 @@ func TestRegisterPlacementBatchCapabilityUsesOpenedConsensusIdentity(t *testing.
 				if err != nil {
 					t.Fatal(err)
 				}
-				if root.SupportsPublishBatch() || early.SupportsPublishBatch() {
+				if root.SupportsPublishBatch() || root.SupportsPublishBatchWithProof() || early.SupportsPublishBatch() || early.SupportsPublishBatchWithProof() {
 					t.Fatal("unregistered store advertised a batch committer")
 				}
 				if err := registerPlacement(a, root); err != nil {
@@ -89,8 +89,8 @@ func TestRegisterPlacementBatchCapabilityUsesOpenedConsensusIdentity(t *testing.
 					t.Fatalf("unexpected opened identity/lifecycle: %+v", state)
 				}
 				for _, store := range []*clusterstore.Store{root, early, late} {
-					if store.SupportsPublishBatch() != engine.batch {
-						t.Fatalf("%q capability=%v, want %v", store.NamespaceID(), store.SupportsPublishBatch(), engine.batch)
+					if store.SupportsPublishBatch() != engine.batch || store.SupportsPublishBatchWithProof() != engine.batch {
+						t.Fatalf("%q batch/proof capability=%v/%v, want %v/%v", store.NamespaceID(), store.SupportsPublishBatch(), store.SupportsPublishBatchWithProof(), engine.batch, engine.batch)
 					}
 					want := clusterstore.ErrPublishBatchUnsupported
 					if engine.batch {
@@ -108,8 +108,8 @@ func TestRegisterPlacementBatchCapabilityUsesOpenedConsensusIdentity(t *testing.
 						t.Fatalf("borrowed Close closed or changed root: sequence=%d err=%v", seq, err)
 					}
 				}
-				if root.SupportsPublishBatch() != engine.batch {
-					t.Fatal("borrowed Close changed shared capability")
+				if root.SupportsPublishBatch() != engine.batch || root.SupportsPublishBatchWithProof() != engine.batch {
+					t.Fatal("borrowed Close changed shared batch/proof capability")
 				}
 			})
 		}
@@ -163,7 +163,7 @@ func TestRegisterPlacementBatchCapabilityDoesNotAdmitInactiveWeightedLeader(t *t
 		t.Fatalf("activation hook did not retain an inactive elected leader: %+v", state)
 	}
 	for _, store := range []*clusterstore.Store{root, early, late} {
-		if !store.SupportsPublishBatch() {
+		if !store.SupportsPublishBatch() || !store.SupportsPublishBatchWithProof() {
 			t.Fatalf("%q lost immutable weighted capability during activation", store.NamespaceID())
 		}
 		assertPlacementBatchRegistrationAdmission(t, a, store, cm.ErrNotLeader)
@@ -179,7 +179,7 @@ func TestRegisterPlacementBatchCapabilityDoesNotAdmitInactiveWeightedLeader(t *t
 		}
 	}
 	for _, store := range []*clusterstore.Store{root, early, late} {
-		if !store.SupportsPublishBatch() || !errors.Is(store.Ready(), clusterstore.ErrInsufficientNodes) {
+		if !store.SupportsPublishBatch() || !store.SupportsPublishBatchWithProof() || !errors.Is(store.Ready(), clusterstore.ErrInsufficientNodes) {
 			t.Fatal("installed capability was confused with RF3 placement readiness")
 		}
 	}

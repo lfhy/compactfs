@@ -212,6 +212,10 @@ func registerPlacement(a *cm.Authority, store *clusterstore.Store) error {
 			_, err := a.TransactBatch(ctx, prepare)
 			return err
 		})
+		store.SetBatchWithProofCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]cm.DomainPayload, error)) (*cm.PostCommitProof, error) {
+			_, proof, err := a.TransactBatchWithPostCommitProof(ctx, prepare)
+			return proof, err
+		})
 	}
 	return nil
 }

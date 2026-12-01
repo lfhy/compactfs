@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -41,6 +42,73 @@ func (*postCommitScopeTestAdmitted) HonorsCommitAdmission() {}
 type postCommitScopeTestAdmissionOnly struct{ Engine }
 
 func (*postCommitScopeTestAdmissionOnly) HonorsCommitAdmission() {}
+
+type postCommitRangeTestProof struct{ revoked atomic.Int64 }
+
+func (p *postCommitRangeTestProof) Revoke() { p.revoked.Add(1) }
+
+type postCommitRangeTestEngine struct {
+	*postCommitScopeTestEngine
+	confirms atomic.Int64
+	sequence atomic.Uint64
+	used     atomic.Bool
+}
+
+func (e *postCommitRangeTestEngine) ConfirmPostCommitRange(_ context.Context, _ PostCommitRangeProof, sequence uint64) (bool, error) {
+	e.confirms.Add(1)
+	e.sequence.Store(sequence)
+	return e.used.Load(), nil
+}
+
+type postCommitRangeAdmissionTestEngine struct{ *postCommitRangeTestEngine }
+
+func (*postCommitRangeAdmissionTestEngine) HonorsCommitAdmission() {}
+
+func TestScopePostCommitRangeCapabilityIsDelegatedOnlyWhenPresent(t *testing.T) {
+	for _, admitted := range []bool{false, true} {
+		t.Run(map[bool]string{false: "ordinary", true: "admission"}[admitted], func(t *testing.T) {
+			memory := NewMemoryEngine()
+			defer memory.Close()
+			base := &postCommitRangeTestEngine{
+				postCommitScopeTestEngine: &postCommitScopeTestEngine{Engine: memory},
+			}
+			var engine Engine = base
+			if admitted {
+				engine = &postCommitRangeAdmissionTestEngine{base}
+			}
+			view, err := Scope(engine, "team")
+			if err != nil {
+				t.Fatal(err)
+			}
+			capability, ok := view.(PostCommitRangeSyncer)
+			if !ok {
+				t.Fatal("scope hid the explicit exact-range capability")
+			}
+			proof := new(postCommitRangeTestProof)
+			used, err := capability.ConfirmPostCommitRange(t.Context(), proof, 19)
+			if err != nil || used || base.confirms.Load() != 1 || base.sequence.Load() != 19 {
+				t.Fatalf("delegated confirm used=%t err=%v calls=%d sequence=%d", used, err, base.confirms.Load(), base.sequence.Load())
+			}
+			base.used.Store(true)
+			if used, err := capability.ConfirmPostCommitRange(t.Context(), proof, 20); err != nil || !used ||
+				base.confirms.Load() != 2 || base.sequence.Load() != 20 {
+				t.Fatalf("delegated exact confirm used=%t err=%v calls=%d sequence=%d", used, err, base.confirms.Load(), base.sequence.Load())
+			}
+			if err := view.Close(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	plain := NewMemoryEngine()
+	defer plain.Close()
+	view, err := Scope(plain, "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := view.(PostCommitRangeSyncer); ok {
+		t.Fatal("scope invented exact-range support for an unsupported base")
+	}
+}
 
 func TestScopePostCommitSyncCapabilityAndNativeError(t *testing.T) {
 	for _, admitted := range []bool{false, true} {

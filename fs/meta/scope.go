@@ -43,12 +43,19 @@ func Scope(base Engine, namespaceID string) (Engine, error) {
 	}
 	scoped := &scopedEngine{base: base, prefix: namespaceScopePrefix(namespaceID), durableCommit: durableCommit}
 	_, postCommit := base.(PostCommitSyncer)
+	_, postCommitRange := base.(PostCommitRangeSyncer)
 	if _, ok := base.(CommitAdmissionEngine); ok {
 		admitted := &scopedAdmissionEngine{scopedEngine: scoped}
+		if postCommitRange {
+			return &scopedPostCommitRangeAdmissionEngine{scopedAdmissionEngine: admitted}, nil
+		}
 		if postCommit {
 			return &scopedPostCommitAdmissionEngine{scopedAdmissionEngine: admitted}, nil
 		}
 		return admitted, nil
+	}
+	if postCommitRange {
+		return &scopedPostCommitRangeEngine{scopedEngine: scoped}, nil
 	}
 	if postCommit {
 		return &scopedPostCommitEngine{scopedEngine: scoped}, nil
@@ -104,6 +111,29 @@ type scopedPostCommitAdmissionEngine struct{ *scopedAdmissionEngine }
 
 func (s *scopedPostCommitAdmissionEngine) BeginPostCommitSync(ctx context.Context) (context.Context, func()) {
 	return s.base.(PostCommitSyncer).BeginPostCommitSync(ctx)
+}
+
+// A range capability is exposed through its own wrapper. The ordinary
+// post-commit wrappers above must not invent this stronger capability for a
+// base that cannot validate an exact applied batch tail.
+type scopedPostCommitRangeEngine struct{ *scopedEngine }
+
+func (s *scopedPostCommitRangeEngine) BeginPostCommitSync(ctx context.Context) (context.Context, func()) {
+	return s.base.(PostCommitRangeSyncer).BeginPostCommitSync(ctx)
+}
+
+func (s *scopedPostCommitRangeEngine) ConfirmPostCommitRange(ctx context.Context, proof PostCommitRangeProof, sequence uint64) (bool, error) {
+	return s.base.(PostCommitRangeSyncer).ConfirmPostCommitRange(ctx, proof, sequence)
+}
+
+type scopedPostCommitRangeAdmissionEngine struct{ *scopedAdmissionEngine }
+
+func (s *scopedPostCommitRangeAdmissionEngine) BeginPostCommitSync(ctx context.Context) (context.Context, func()) {
+	return s.base.(PostCommitRangeSyncer).BeginPostCommitSync(ctx)
+}
+
+func (s *scopedPostCommitRangeAdmissionEngine) ConfirmPostCommitRange(ctx context.Context, proof PostCommitRangeProof, sequence uint64) (bool, error) {
+	return s.base.(PostCommitRangeSyncer).ConfirmPostCommitRange(ctx, proof, sequence)
 }
 
 func (s *scopedEngine) View(ctx context.Context, fn func(ReadTx) error) error {

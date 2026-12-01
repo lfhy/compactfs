@@ -1,3 +1,5 @@
+2026-12-02 `Engine.ConfirmPostCommitRange` accepts only a real exact batch proof whose tail domain/sequence match this native namespace engine and whose Apply+Sync already completed. Successful confirmation performs no extra read/Sync; stale/foreign/revoked/one-used proofs return `false,nil`, and the caller retains its original full fallback. Runtime reopen and native durability checks fail closed. See [record](../../../docs/files-whole-file-postcommit-proof-20261202.md).
+
 2026-12-01 `Engine.PrepareReplication` exposes payload capture for a caller that already holds the shared Authority gate; it never opens a second gate, Apply or Sync of its own.
 
 2026-11-29 T 私有副本在原 Engine.Sync callback 记录 native_sync（含 native lock/flush/Sync），后台 Apply 使用生命周期 ctx 未挂 caller；主树无 recorder。

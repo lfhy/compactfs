@@ -227,6 +227,81 @@ func postCommitSyncUpdate(ctx context.Context, engine meta.Engine, value string)
 	})
 }
 
+func TestPostCommitRangeConfirmationSkipsFreshReadAndNativeSync(t *testing.T) {
+	c, id := newPostCommitSyncCluster(t)
+	node := c.nodes[id]
+	scoped := newPostCommitSyncScopedEngine(t, node.engine)
+	var proof *clustermeta.PostCommitProof
+	beforeRounds, beforeSyncs := c.readRounds(id), node.base.syncs.Load()
+	results, proof, err := node.authority.TransactBatchWithPostCommitProof(c.ctx, func(call context.Context, _ uint64) ([]clustermeta.DomainPayload, error) {
+		payload, err := meta.PrepareReplication(call, node.base, func(tx meta.Tx) error {
+			return tx.Put([]byte("post-commit-range"), []byte("key"), []byte("value"))
+		})
+		if err != nil {
+			return nil, err
+		}
+		return []clustermeta.DomainPayload{{Domain: "namespace", Payload: payload}}, nil
+	})
+	if err != nil || proof == nil || len(results) != 1 {
+		t.Fatalf("range results=%+v proof=%t err=%v", results, proof != nil, err)
+	}
+	defer proof.Revoke()
+	if got := node.base.syncs.Load() - beforeSyncs; got != 1 {
+		t.Fatalf("range native Apply Sync calls=%d want=1", got)
+	}
+	beforeRounds, beforeSyncs = c.readRounds(id), node.base.syncs.Load()
+	capability, ok := scoped.(meta.PostCommitRangeSyncer)
+	if !ok {
+		t.Fatal("scoped replica did not expose exact-range confirmation")
+	}
+	used, err := capability.ConfirmPostCommitRange(c.ctx, proof, results[0].Sequence)
+	if err != nil || !used {
+		t.Fatalf("exact range confirmation used=%t err=%v", used, err)
+	}
+	if got := c.readRounds(id) - beforeRounds; got != 0 {
+		t.Fatalf("exact range confirmation read rounds=%d want=0", got)
+	}
+	if got := node.base.syncs.Load() - beforeSyncs; got != 0 {
+		t.Fatalf("exact range confirmation native Sync calls=%d want=0", got)
+	}
+	if used, err := capability.ConfirmPostCommitRange(c.ctx, proof, results[0].Sequence); err != nil || used {
+		t.Fatalf("one-use range proof repeated used=%t err=%v", used, err)
+	}
+}
+
+func TestPostCommitRangeConfirmationStaleProofNeedsCallerFallback(t *testing.T) {
+	c, id := newPostCommitSyncCluster(t)
+	node := c.nodes[id]
+	scoped := newPostCommitSyncScopedEngine(t, node.engine)
+	results, proof, err := node.authority.TransactBatchWithPostCommitProof(c.ctx, func(call context.Context, _ uint64) ([]clustermeta.DomainPayload, error) {
+		payload, err := meta.PrepareReplication(call, node.base, func(tx meta.Tx) error {
+			return tx.Put([]byte("post-commit-range-stale"), []byte("key"), []byte("value"))
+		})
+		if err != nil {
+			return nil, err
+		}
+		return []clustermeta.DomainPayload{{Domain: "namespace", Payload: payload}}, nil
+	})
+	if err != nil || proof == nil || len(results) != 1 {
+		t.Fatalf("range results=%+v proof=%t err=%v", results, proof != nil, err)
+	}
+	defer proof.Revoke()
+	if err := postCommitSyncUpdate(c.ctx, scoped, "later mutation"); err != nil {
+		t.Fatal(err)
+	}
+	beforeRounds, beforeSyncs := c.readRounds(id), node.base.syncs.Load()
+	capability := scoped.(meta.PostCommitRangeSyncer)
+	if used, err := capability.ConfirmPostCommitRange(c.ctx, proof, results[0].Sequence); err != nil || used {
+		t.Fatalf("stale range proof used=%t err=%v", used, err)
+	}
+	if got := c.readRounds(id) - beforeRounds; got != 0 {
+		t.Fatalf("stale confirmation performed %d implicit read rounds", got)
+	}
+	if got := node.base.syncs.Load() - beforeSyncs; got != 0 {
+		t.Fatalf("stale confirmation performed %d implicit native Sync calls", got)
+	}
+}
+
 func TestPostCommitSyncOmitsOneAuthenticatedReadRoundAndKeepsNativeSync(t *testing.T) {
 	c, id := newPostCommitSyncCluster(t)
 	node := c.nodes[id]

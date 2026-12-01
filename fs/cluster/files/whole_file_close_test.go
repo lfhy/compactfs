@@ -125,6 +125,49 @@ func TestCreateDataWriteCloseThreeVotersTwoRanges(t *testing.T) {
 	}
 }
 
+func TestCreateDataWriteCloseUsesExactRangeProofLane(t *testing.T) {
+	var proofCommits atomic.Int64
+	var f *cdcConsensusFixture
+	f = newConsensusFixture(t, false, true, true, func(cfg *ServerConfig) {
+		cfg.Store.SetBatchWithProofCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]cm.DomainPayload, error)) (*cm.PostCommitProof, error) {
+			consensus := f.nodes["a"].a
+			for _, node := range f.nodes {
+				if node.a.Status().Role == "leader" {
+					consensus = node.a
+					break
+				}
+			}
+			_, proof, err := consensus.TransactBatchWithPostCommitProof(ctx, prepare)
+			if err == nil {
+				if proof == nil {
+					t.Error("successful whole-file range did not mint an exact proof")
+				} else {
+					proofCommits.Add(1)
+				}
+			}
+			return proof, err
+		})
+	})
+	client, calls := newWholeFileClient(t, f.files, false, nil)
+	body := []byte("exact whole-file range proof")
+	calls.reset()
+	result, err := client.CreateDataWriteClose(f.ctx, 1, "exact-proof-final", body)
+	if err != nil || result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathCombined || !result.Closed || result.File == nil {
+		t.Fatalf("exact proof whole-file result=%+v err=%v", result, err)
+	}
+	if proofCommits.Load() != 1 {
+		t.Fatalf("exact proof batch commits=%d want=1", proofCommits.Load())
+	}
+	if calls.count("direct.publish_commit_close") != 1 || calls.count("direct.publish_commit") != 0 {
+		t.Fatalf("exact proof final/ordinary RPCs=%d/%d", calls.count("direct.publish_commit_close"), calls.count("direct.publish_commit"))
+	}
+	entry, err := f.namespace.LookupAttr(1, "exact-proof-final")
+	if err != nil || entry.Size != int64(len(body)) {
+		t.Fatalf("exact proof mapping=%+v err=%v", entry, err)
+	}
+	publishCommitReadback(t, f.files, result.File.Inode(), body)
+}
+
 func TestCreateDataWriteCloseUnsupportedFallsBackBeforeMutation(t *testing.T) {
 	f := newConsensusFixture(t, false, true, true, nil)
 	client, calls := newWholeFileClient(t, f.files, true, nil)

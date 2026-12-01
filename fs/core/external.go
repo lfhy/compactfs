@@ -425,6 +425,21 @@ func (p *PreparedExternalCommit) BindWindow(ctx context.Context, reference chunk
 // post-publication durability bookkeeping. A mapped command whose local RAM
 // publication or post-publication sync fails is indeterminate.
 func (p *PreparedExternalCommit) Publish(ctx context.Context, exactSequence uint64) error {
+	return p.publish(ctx, exactSequence, nil)
+}
+
+// PublishCommitted is the exact-range form of Publish. proof may authorize
+// skipping only the duplicate post-publication fresh read and native metadata
+// Sync after this plan's namespace command has already applied and synced in
+// the ordered range. Every absent, foreign, stale, revoked or scalar proof runs
+// the original SyncMetadata path. Pending orphan reaping also keeps that path.
+// The caller retains ownership of proof and must revoke it at the operation
+// boundary.
+func (p *PreparedExternalCommit) PublishCommitted(ctx context.Context, exactSequence uint64, proof meta.PostCommitRangeProof) error {
+	return p.publish(ctx, exactSequence, proof)
+}
+
+func (p *PreparedExternalCommit) publish(ctx context.Context, exactSequence uint64, proof meta.PostCommitRangeProof) error {
 	if p == nil {
 		return meta.ErrPreparedModificationConsumed
 	}
@@ -460,13 +475,32 @@ func (p *PreparedExternalCommit) Publish(ctx context.Context, exactSequence uint
 	f.h.mu.Unlock()
 	f.h.markDirty()
 	generation := f.h.dirtyGeneration.Load()
-	err := p.fs.SyncMetadata(ctx)
+	err := p.confirmOrSyncMetadata(ctx, proof, exactSequence)
 	if err == nil {
 		f.h.markDurableAt(generation, true)
 	}
 	f.h.opMu.Unlock()
 	f.mu.Unlock()
 	return err
+}
+
+// confirmOrSyncMetadata consumes at most one exact range proof. It never treats
+// a stale proof as a sync error and never treats a proof-confirmation error as
+// permission to retry through a weaker path.
+func (p *PreparedExternalCommit) confirmOrSyncMetadata(ctx context.Context, proof meta.PostCommitRangeProof, exactSequence uint64) error {
+	if proof != nil && !p.fs.orphansPending.Load() {
+		if syncer, ok := p.fs.namespace.Store().Engine.(meta.PostCommitRangeSyncer); ok {
+			used, err := syncer.ConfirmPostCommitRange(ctx, proof, exactSequence)
+			if used || err != nil {
+				proof.Revoke()
+				return err
+			}
+		}
+	}
+	if proof != nil {
+		proof.Revoke()
+	}
+	return p.fs.SyncMetadata(ctx)
 }
 
 // Abort releases the namespace reservation, file gate and quota adjustment when

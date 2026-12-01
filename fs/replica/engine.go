@@ -141,6 +141,28 @@ func (e *Engine) Sync(ctx context.Context) error {
 	return e.authority.ViewBarrier(ctx, sync)
 }
 
+// ConfirmPostCommitRange recognizes only the exact Authority batch proof whose
+// namespace tail already completed this engine's native Apply and Sync. It does
+// not substitute for a scalar PostCommitProof or infer eligibility from the
+// engine's static durability capability. The Authority consumes the proof once
+// and revalidates its runtime/term/activation/cut under the common gate and
+// raftApplyMu. Any mismatch returns false so core performs its original fresh
+// barrier and native Sync.
+func (e *Engine) ConfirmPostCommitRange(ctx context.Context, candidate meta.PostCommitRangeProof, exactSequence uint64) (bool, error) {
+	if !e.durableCommit || exactSequence == 0 {
+		return false, nil
+	}
+	proof, ok := candidate.(*clustermeta.PostCommitProof)
+	if !ok || proof == nil {
+		return false, nil
+	}
+	domain, sequence, ok := proof.RangeTail()
+	if !ok || domain != e.domain || sequence != exactSequence {
+		return false, nil
+	}
+	return e.authority.TryViewAfterCommit(ctx, proof, func(clustermeta.Status) error { return nil })
+}
+
 // Snapshot requires an existing authority barrier. It snapshots base directly
 // so coordinated capture cannot recursively acquire the authority gate.
 func (e *Engine) Snapshot(ctx context.Context, w io.Writer) error {
@@ -158,5 +180,6 @@ func (e *Engine) Close() error {
 var _ meta.Engine = (*Engine)(nil)
 var _ meta.Syncer = (*Engine)(nil)
 var _ meta.PostCommitSyncer = (*Engine)(nil)
+var _ meta.PostCommitRangeSyncer = (*Engine)(nil)
 var _ meta.Barrier = (*Engine)(nil)
 var _ meta.DurableReplicatedCommitter = (*Engine)(nil)

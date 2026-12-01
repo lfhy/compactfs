@@ -43,13 +43,28 @@ type Publication struct {
 // instead of relabeling the whole range.
 type BatchCommitFunc func(context.Context, func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) error
 
+// BatchWithProofCommitFunc has BatchCommitFunc's commit and error contract. On
+// complete success it may return one Authority batch proof naming the exact
+// applied range tail; nil keeps the ordinary fresh-read/native-Sync fallback.
+type BatchWithProofCommitFunc func(context.Context, func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) (*clustermeta.PostCommitProof, error)
+
 // SetBatchCommitter, like SetCommitter, runs before exposing any root or scope.
 // Only an engine with an explicit durable range primitive may install it.
 func (s *Store) SetBatchCommitter(commit BatchCommitFunc) { s.batchCommit = commit }
 
+// SetBatchWithProofCommitter installs an independent exact-proof lane. The
+// original Scalar and Batch APIs never use it.
+func (s *Store) SetBatchWithProofCommitter(commit BatchWithProofCommitFunc) {
+	s.batchProofCommit = commit
+}
+
 // SupportsPublishBatch reports installed capability, never current readiness,
 // quorum, ownership or a durability proof. All scopes share the same callback.
 func (s *Store) SupportsPublishBatch() bool { return s.batchCommit != nil }
+
+// SupportsPublishBatchWithProof reports only that the proof-enabled range lane
+// was installed. The returned proof is still checked against the live Engine.
+func (s *Store) SupportsPublishBatchWithProof() bool { return s.batchProofCommit != nil }
 
 // BatchDependency is an additional ordered Authority command that depends on
 // the canonical records selected by one placement publication plan. Extend
@@ -60,7 +75,12 @@ func (s *Store) SupportsPublishBatch() bool { return s.batchCommit != nil }
 type BatchDependency struct {
 	Commands []clustermeta.DomainPayload
 	Publish  func() error
-	Abort    func()
+	// PublishWithProof is used only by PublishBatchWithProof. It receives nil
+	// when the range committed without an exact proof; on success it must run
+	// the original full publication path in that case. It must not retain the
+	// proof after return. Publish remains the compatibility path.
+	PublishWithProof func(*clustermeta.PostCommitProof) error
+	Abort            func()
 }
 
 // BatchExtender plans a dependent command after placement has selected its
@@ -98,46 +118,67 @@ func (s *Store) PublishBatchWith(ctx context.Context, publications []Publication
 	return s.publishBatch(ctx, publications, extend)
 }
 
+// PublishBatchWithProof is an independent optional lane for an exact dependent
+// proof consumer. It has PublishBatchWith's records, errors, reservations and
+// ordered Apply/Sync boundaries. A returned proof names the complete committed
+// range and remains owned by the caller, who must Revoke it at the operation
+// boundary; nil proof means the consumer must retain its original full path.
+// The whole range still applies and natively syncs every command before return.
+func (s *Store) PublishBatchWithProof(ctx context.Context, publications []Publication, extend BatchExtender) ([]Record, *clustermeta.PostCommitProof, error) {
+	if extend == nil {
+		return nil, nil, errors.New("publication batch dependency extender required")
+	}
+	if !s.SupportsPublishBatchWithProof() {
+		return nil, nil, ErrPublishBatchUnsupported
+	}
+	return s.publishBatchMode(ctx, publications, extend, true)
+}
+
 func (s *Store) publishBatch(ctx context.Context, publications []Publication, extend BatchExtender) ([]Record, error) {
+	records, _, err := s.publishBatchMode(ctx, publications, extend, false)
+	return records, err
+}
+
+func (s *Store) publishBatchMode(ctx context.Context, publications []Publication, extend BatchExtender, withProof bool) ([]Record, *clustermeta.PostCommitProof, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(publications) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if len(publications) > MaxPublishBatch {
-		return nil, errors.New("publication batch exceeds count limit")
+		return nil, nil, errors.New("publication batch exceeds count limit")
 	}
-	if !s.SupportsPublishBatch() {
-		return nil, ErrPublishBatchUnsupported
+	if !s.SupportsPublishBatch() || withProof && !s.SupportsPublishBatchWithProof() {
+		return nil, nil, ErrPublishBatchUnsupported
 	}
 	if err := s.beginOperation(ctx); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer s.endOperation()
 	owned := make([]Publication, len(publications))
 	keys := make([]string, len(publications))
 	for i, publication := range publications {
 		if len(publication.Receipts) > Replicas || len(publication.Prepared.Record.Replicas) > Replicas {
-			return nil, errors.New("publication batch item exceeds replica limit")
+			return nil, nil, errors.New("publication batch item exceeds replica limit")
 		}
 		owned[i] = publication
 		owned[i].Prepared.Record.Replicas = append([]Replica(nil), publication.Prepared.Record.Replicas...)
 		owned[i].Receipts = append([]clusterdata.Receipt(nil), publication.Receipts...)
 		key, err := s.validatePreparedScope(owned[i].Prepared)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		keys[i] = key
 	}
 	unlockKeys, err := s.lockPublicationKeys(ctx, keys)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer unlockKeys()
 	unlock, err := s.lockAllocation(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer unlock()
 	defer func() {
@@ -152,6 +193,13 @@ func (s *Store) publishBatch(ctx context.Context, publications []Publication, ex
 	dependencyCreated := false
 	dependencyPublished := false
 	var dependency BatchDependency
+	var proof *clustermeta.PostCommitProof
+	proofHandedOff := false
+	defer func() {
+		if proof != nil && !proofHandedOff {
+			proof.Revoke()
+		}
+	}()
 	defer func() {
 		if dependencyCreated && !dependencyPublished && dependency.Abort != nil {
 			dependency.Abort()
@@ -160,7 +208,7 @@ func (s *Store) publishBatch(ctx context.Context, publications []Publication, ex
 	s.operationMu.beginCommit()
 	err = func() error {
 		defer s.operationMu.endCommit()
-		return s.batchCommit(ctx, func(call context.Context, first uint64) ([]clustermeta.DomainPayload, error) {
+		prepareRange := func(call context.Context, first uint64) ([]clustermeta.DomainPayload, error) {
 			prepared++
 			if prepared != 1 {
 				return nil, errors.New("publication batch prepare repeated")
@@ -181,6 +229,9 @@ func (s *Store) publishBatch(ctx context.Context, publications []Publication, ex
 					return nil, planErr
 				}
 				dependencyCreated = true
+				if withProof && dependency.PublishWithProof == nil {
+					return nil, errors.New("proof publication dependency must provide PublishWithProof")
+				}
 				if len(commands)+len(dependency.Commands) > clustermeta.MaxTransactBatchEntries {
 					return nil, errors.New("publication dependency batch exceeds count limit")
 				}
@@ -201,17 +252,33 @@ func (s *Store) publishBatch(ctx context.Context, publications []Publication, ex
 				return nil, errPublicationBatchUnchanged
 			}
 			return commands, nil
-		})
+		}
+		if withProof {
+			var commitErr error
+			proof, commitErr = s.batchProofCommit(ctx, prepareRange)
+			return commitErr
+		}
+		return s.batchCommit(ctx, prepareRange)
 	}()
 	if err != nil && !(unchanged && err == errPublicationBatchUnchanged) {
-		return nil, err
+		return nil, nil, err
+	}
+	if unchanged && proof != nil {
+		proof.Revoke()
+		proof = nil
 	}
 	if prepared != 1 || len(records) != len(owned) {
-		return nil, errors.Join(clustermeta.ErrIndeterminate, errors.New("publication batch committer did not complete one plan"))
+		return nil, nil, errors.Join(clustermeta.ErrIndeterminate, errors.New("publication batch committer did not complete one plan"))
 	}
-	if dependencyCreated && dependency.Publish != nil {
-		if pubErr := dependency.Publish(); pubErr != nil {
-			return nil, errors.Join(clustermeta.ErrIndeterminate, pubErr)
+	if dependencyCreated {
+		if withProof {
+			if pubErr := dependency.PublishWithProof(proof); pubErr != nil {
+				return nil, nil, errors.Join(clustermeta.ErrIndeterminate, pubErr)
+			}
+		} else if dependency.Publish != nil {
+			if pubErr := dependency.Publish(); pubErr != nil {
+				return nil, nil, errors.Join(clustermeta.ErrIndeterminate, pubErr)
+			}
 		}
 		dependencyPublished = true
 	}
@@ -219,7 +286,8 @@ func (s *Store) publishBatch(ctx context.Context, publications []Publication, ex
 	for content := range published {
 		s.releaseContentReservations(content.key, content.hash)
 	}
-	return records, nil
+	proofHandedOff = true
+	return records, proof, nil
 }
 
 // Acquiring distinct keys individually is insufficient: different keys can

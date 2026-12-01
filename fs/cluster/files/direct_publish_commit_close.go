@@ -101,11 +101,11 @@ func (s *Server) publishCommitCloseDirect(ctx context.Context, p cluster.Princip
 		committed.Object = &directObject{ID: q.ObjectID, Ref: toWire(obj.ref), Existing: true}
 	} else {
 		// The whole-file capability is advertised only when the placement store
-		// supports the combined range. Call the same placement+namespace helper
-		// used by direct.publish_commit while preserving its typed error so an
-		// indeterminate Apply can install the local mutation barrier.
+		// supports the combined range. Call the proof lane only for this exact
+		// new-object final request; ordinary direct.publish_commit retains the
+		// existing helper and its full post-Publish durability path.
 		publicationStarted = true
-		record, err := s.publishCommitCombined(ctx, file, l, q, obj)
+		record, err := s.publishCommitCombinedWithProof(ctx, file, l, q, obj)
 		if err != nil {
 			status := wholeFileRejected
 			if errors.Is(err, clustermeta.ErrIndeterminate) {

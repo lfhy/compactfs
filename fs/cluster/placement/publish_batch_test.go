@@ -21,7 +21,7 @@ import (
 
 // The baseline control records a new explicit capability, not a scalar bug.
 func TestPublishBatchAPIIsExplicit(t *testing.T) {
-	for _, name := range []string{"PublishBatch", "SetBatchCommitter", "SupportsPublishBatch"} {
+	for _, name := range []string{"PublishBatch", "SetBatchCommitter", "SupportsPublishBatch", "PublishBatchWithProof", "SetBatchWithProofCommitter", "SupportsPublishBatchWithProof"} {
 		if _, ok := reflect.TypeOf((*Store)(nil)).MethodByName(name); !ok {
 			t.Fatalf("explicit bounded publication API is missing: Store.%s", name)
 		}

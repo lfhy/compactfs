@@ -60,6 +60,34 @@ func TestTransactBatchWithPostCommitProofBindsExactAppliedRange(t *testing.T) {
 	}
 }
 
+func TestTransactBatchPostCommitProofCannotCrossReopenedRuntime(t *testing.T) {
+	f := newPostCommitTestCluster(t)
+	a := f.nodes["a"].authority
+	_, proof, err := a.TransactBatchWithPostCommitProof(f.ctx, func(_ context.Context, seq uint64) ([]DomainPayload, error) {
+		return mixedBatchCommands(t, seq, "alpha", "beta"), nil
+	})
+	if err != nil || proof == nil {
+		t.Fatalf("batch proof=%t err=%v", proof != nil, err)
+	}
+	cfg := a.cfg
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	var called atomic.Bool
+	used, err := reopened.TryViewAfterCommit(f.ctx, proof, func(Status) error {
+		called.Store(true)
+		return nil
+	})
+	if err != nil || used || called.Load() {
+		t.Fatalf("reopened runtime admitted an in-memory range proof: used=%t called=%t err=%v", used, called.Load(), err)
+	}
+}
+
 func TestTransactBatchPostCommitProofBecomesStaleAfterLaterCommit(t *testing.T) {
 	f := newPostCommitTestCluster(t)
 	a := f.nodes["a"].authority
