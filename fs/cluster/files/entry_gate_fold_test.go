@@ -277,7 +277,7 @@ func TestEntryGateFoldIsLimitedToConfiguredWholeFileMethods(t *testing.T) {
 			t.Fatalf("configured method %s retained the entry Gate", method)
 		}
 	}
-	for _, method := range []string{"direct.publish_commit", "direct.begin_prepare", "direct.commit", "create_data", "file.sync", "volume"} {
+	for _, method := range []string{"direct.create_data_with_lease_begin_prepare", "direct.publish_commit", "direct.begin_prepare", "direct.commit", "create_data", "file.sync", "volume"} {
 		if server.entryGateFolded(method) {
 			t.Fatalf("unrelated method %s skipped its entry Gate", method)
 		}

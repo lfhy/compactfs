@@ -55,6 +55,10 @@ type VolumeInfo struct {
 	PublishCommit bool   `json:"publish_commit,omitempty"`
 	PublishBatch  bool   `json:"publish_batch,omitempty"`
 	BeginPrepare  bool   `json:"begin_prepare,omitempty"`
+	// CreatePrepare combines the optional create-with-lease mutation and the
+	// first full-window begin/prepare in one authenticated control request. It
+	// changes no Authority range, RF3 receipt, Lease/Fence/CAS or native Sync.
+	CreatePrepare bool `json:"create_prepare,omitempty"`
 	// CreateWithLease combines a new fixed/raw file and its first durable
 	// writer-lease acquisition in one weighted Authority range. It is
 	// advertised only when the server can also prepare the first upload.
@@ -151,19 +155,23 @@ type reply struct {
 	Changes            *metadataChangeReply `json:"changes,omitempty"`
 	XattrValue         []byte               `json:"xattr_value,omitempty"`
 	Direct             *directPlan          `json:"direct,omitempty"`
-	Object             *directObject        `json:"object,omitempty"`
-	Errno              uint32               `json:"errno,omitempty"`
-	Message            string               `json:"message,omitempty"`
-	Volume             *VolumeInfo          `json:"volume,omitempty"`
-	Entry              meta.Entry           `json:"entry,omitempty"`
-	Entries            []meta.Entry         `json:"entries,omitempty"`
-	Handle             string               `json:"handle,omitempty"`
-	Plan               *plan                `json:"plan,omitempty"`
-	N                  int                  `json:"n,omitempty"`
-	Target             []byte               `json:"target,omitempty"`
-	Version            *meta.EntryVersion   `json:"version,omitempty"`
-	Conflict           bool                 `json:"conflict,omitempty"`
-	WholeFileStatus    string               `json:"whole_file_status,omitempty"`
+	// CreateDirect is the original create-with-lease plan returned beside a
+	// prepared first-window Direct by the fused create/prepare method. Its
+	// absence never authorizes a caller to infer that no create happened.
+	CreateDirect    *directPlan        `json:"create_direct,omitempty"`
+	Object          *directObject      `json:"object,omitempty"`
+	Errno           uint32             `json:"errno,omitempty"`
+	Message         string             `json:"message,omitempty"`
+	Volume          *VolumeInfo        `json:"volume,omitempty"`
+	Entry           meta.Entry         `json:"entry,omitempty"`
+	Entries         []meta.Entry       `json:"entries,omitempty"`
+	Handle          string             `json:"handle,omitempty"`
+	Plan            *plan              `json:"plan,omitempty"`
+	N               int                `json:"n,omitempty"`
+	Target          []byte             `json:"target,omitempty"`
+	Version         *meta.EntryVersion `json:"version,omitempty"`
+	Conflict        bool               `json:"conflict,omitempty"`
+	WholeFileStatus string             `json:"whole_file_status,omitempty"`
 }
 
 func failure(err error) reply {

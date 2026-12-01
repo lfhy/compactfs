@@ -1,3 +1,5 @@
+2026-12-02 Files adds an optional `CreatePrepare` control capability that composes existing create-with-lease and begin/prepare handlers without merging either Authority range. Its method is a dispatched mutation. The fused response retains the exact handle after create and never turns post-send ambiguity into a second name; busy/fallback objects and malformed plans fail closed, clean fallback alone is replayable, and RF3/native Apply/Sync/Lease/Fencing/CAS/final Close remain. See [record](../../docs/files-create-prepare-fusion-20261202.md).
+
 2026-12-02 Files adds a distinct generation-bound batch issuer contract. It proves the captured Files term/activation and signs credentials in one fresh Authority view; plain `BatchIssuer` remains weaker and cannot skip the middle begin/prepare Gate. Canonical hits take a post-prepare Gate. Lease/Fencing, RF3, native Apply/Sync and quorum are unchanged. See [record](../docs/direct-begin-prepare-gate-reuse-20261202.md).
 
 

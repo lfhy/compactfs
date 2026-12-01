@@ -93,11 +93,11 @@ func TestCreateDataWriteCloseThreeVotersTwoRanges(t *testing.T) {
 	if result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathCombined || !result.Closed || result.File == nil || result.Object == nil || result.File.Inode() == 0 || result.Entry.Inode != result.File.Inode() {
 		t.Fatalf("whole-file result=%+v", result)
 	}
-	want := map[string]int{"create_data_with_lease": 1, "direct.begin_prepare": 1, "direct.publish_commit_close": 1}
+	want := map[string]int{"direct.create_data_with_lease_begin_prepare": 1, "direct.publish_commit_close": 1}
 	got := make(map[string]int)
 	calls.mu.Lock()
 	for method, count := range calls.methods {
-		if method == "create_data_with_lease" || method == "direct.begin_prepare" || method == "direct.publish_commit_close" || method == "direct.publish_commit" || method == "file.sync" || method == "file.close" || method == "create_data" || method == "direct.begin" {
+		if method == "direct.create_data_with_lease_begin_prepare" || method == "create_data_with_lease" || method == "direct.begin_prepare" || method == "direct.publish_commit_close" || method == "direct.publish_commit" || method == "file.sync" || method == "file.close" || method == "create_data" || method == "direct.begin" {
 			got[method] = count
 		}
 	}
@@ -122,6 +122,243 @@ func TestCreateDataWriteCloseThreeVotersTwoRanges(t *testing.T) {
 	publishCommitReadback(t, f.files, result.File.Inode(), body)
 	if err := f.wait(func() bool { return len(f.files.server.cleanupSlots) == 0 }); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCreatePrepareIsMutation(t *testing.T) {
+	const method = "direct.create_data_with_lease_begin_prepare"
+	if !mutation(method) || replayableQuery(method) {
+		t.Fatalf("fused create/prepare classification mutation=%t replayable=%t", mutation(method), replayableQuery(method))
+	}
+}
+
+func TestCreateDataWriteCloseFusedPreMutationFallbackUsesOldPath(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, nil)
+	client, calls := newWholeFileClient(t, f.files, false, func(_ context.Context, method string, _ json.RawMessage, next func() (any, error)) (any, error) {
+		if method == "direct.create_data_with_lease_begin_prepare" {
+			return reply{CreateLeaseStatus: createLeaseFallback}, nil
+		}
+		return next()
+	})
+	body := []byte("fused create fallback keeps the two old requests")
+	result, err := client.CreateDataWriteClose(f.ctx, 1, "fused-fallback", body)
+	if err != nil || result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathCombined || !result.Closed {
+		t.Fatalf("fused fallback result=%+v err=%v", result, err)
+	}
+	if calls.count("direct.create_data_with_lease_begin_prepare") != 1 || calls.count("create_data_with_lease") != 1 || calls.count("direct.begin_prepare") != 1 {
+		t.Fatalf("fused fallback RPCs fused=%d create=%d prepare=%d", calls.count("direct.create_data_with_lease_begin_prepare"), calls.count("create_data_with_lease"), calls.count("direct.begin_prepare"))
+	}
+	publishCommitReadback(t, f.files, result.File.Inode(), body)
+}
+
+func TestCreateDataWriteCloseFusedBusyReusesCreatedHandle(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, nil)
+	client, calls := newWholeFileClient(t, f.files, false, func(ctx context.Context, method string, raw json.RawMessage, next func() (any, error)) (any, error) {
+		if method != "direct.create_data_with_lease_begin_prepare" {
+			return next()
+		}
+		result, err := f.files.server.handle(ctx, cluster.Principal{ID: "writer", Roles: []string{"client"}}, "create_data_with_lease", raw)
+		if err != nil {
+			return nil, err
+		}
+		created := result.(reply)
+		if created.Errno != 0 || created.Handle == "" || created.Direct == nil {
+			return created, nil
+		}
+		return reply{Handle: created.Handle, Entry: created.Entry, Direct: created.Direct, CreateDirect: created.Direct, BeginPrepareStatus: beginPrepareBusy}, nil
+	})
+	body := []byte("fused busy reuses its durable create handle")
+	result, err := client.CreateDataWriteClose(f.ctx, 1, "fused-busy", body)
+	if err != nil || result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathCombined || !result.Closed {
+		t.Fatalf("fused busy result=%+v err=%v", result, err)
+	}
+	if calls.count("direct.create_data_with_lease_begin_prepare") != 1 || calls.count("create_data_with_lease") != 0 || calls.count("direct.begin_prepare") != 1 {
+		t.Fatalf("fused busy RPCs fused=%d create=%d prepare=%d", calls.count("direct.create_data_with_lease_begin_prepare"), calls.count("create_data_with_lease"), calls.count("direct.begin_prepare"))
+	}
+	publishCommitReadback(t, f.files, result.File.Inode(), body)
+}
+
+func TestCreateDataWriteCloseFusedPrepareErrorRetainsHandle(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, nil)
+	client, calls := newWholeFileClient(t, f.files, false, func(ctx context.Context, method string, raw json.RawMessage, next func() (any, error)) (any, error) {
+		if method != "direct.create_data_with_lease_begin_prepare" {
+			return next()
+		}
+		result, err := f.files.server.handle(ctx, cluster.Principal{ID: "writer", Roles: []string{"client"}}, "create_data_with_lease", raw)
+		if err != nil {
+			return nil, err
+		}
+		created := result.(reply)
+		r := failure(syscall.EBADF)
+		r.Handle, r.Entry, r.Direct, r.CreateDirect = created.Handle, created.Entry, created.Direct, created.Direct
+		return r, nil
+	})
+	result, err := client.CreateDataWriteClose(f.ctx, 1, "fused-prepare-error", []byte("created before prepare error"))
+	if !errors.Is(err, syscall.EBADF) || result.Outcome != WholeFileCloseUnknown || result.Closed || result.File == nil || result.File.Inode() == 0 {
+		t.Fatalf("fused prepare error result=%+v err=%v", result, err)
+	}
+	if calls.count("direct.create_data_with_lease_begin_prepare") != 1 || calls.count("create_data_with_lease") != 0 || calls.count("direct.begin_prepare") != 0 {
+		t.Fatalf("fused error RPCs fused=%d create=%d prepare=%d", calls.count("direct.create_data_with_lease_begin_prepare"), calls.count("create_data_with_lease"), calls.count("direct.begin_prepare"))
+	}
+	if err := result.File.Close(f.ctx); err != nil {
+		t.Fatalf("close retained fused handle: %v", err)
+	}
+}
+
+func TestCreateDataWriteCloseFusedMalformedNeverReplays(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, nil)
+	client, calls := newWholeFileClient(t, f.files, false, func(_ context.Context, method string, _ json.RawMessage, next func() (any, error)) (any, error) {
+		if method == "direct.create_data_with_lease_begin_prepare" {
+			return reply{Handle: "malformed"}, nil
+		}
+		return next()
+	})
+	result, err := client.CreateDataWriteClose(f.ctx, 1, "fused-malformed", []byte("malformed fused response"))
+	if err == nil || result.Outcome != WholeFileCloseUnknown || result.Closed || result.File != nil {
+		t.Fatalf("malformed fused result=%+v err=%v", result, err)
+	}
+	if calls.count("direct.create_data_with_lease_begin_prepare") != 1 || calls.count("create_data_with_lease") != 0 || calls.count("direct.begin_prepare") != 0 || calls.count("create_data") != 0 {
+		t.Fatalf("malformed fused replayed create=%d prepare=%d scalar=%d", calls.count("create_data_with_lease"), calls.count("direct.begin_prepare"), calls.count("create_data"))
+	}
+}
+
+func TestCreateDataWriteCloseFusedTransportErrorNeverReplays(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, nil)
+	lost := errors.New("injected fused lost ACK")
+	client, calls := newWholeFileClient(t, f.files, false, func(_ context.Context, method string, _ json.RawMessage, next func() (any, error)) (any, error) {
+		if method == "direct.create_data_with_lease_begin_prepare" {
+			return nil, lost
+		}
+		return next()
+	})
+	result, err := client.CreateDataWriteClose(f.ctx, 1, "fused-lost", []byte("lost fused response"))
+	if err == nil || result.Outcome != WholeFileCloseUnknown || result.Closed || result.File != nil {
+		t.Fatalf("lost fused result=%+v err=%v", result, err)
+	}
+	if calls.count("direct.create_data_with_lease_begin_prepare") != 1 || calls.count("create_data_with_lease") != 0 || calls.count("direct.begin_prepare") != 0 || calls.count("create_data") != 0 {
+		t.Fatalf("lost fused replayed create=%d prepare=%d scalar=%d", calls.count("create_data_with_lease"), calls.count("direct.begin_prepare"), calls.count("create_data"))
+	}
+	if f.namespace != nil {
+		if _, lookupErr := f.namespace.LookupAttr(1, "fused-lost"); !errors.Is(lookupErr, meta.ErrNotFound) {
+			t.Fatalf("lost fused hook unexpectedly created a name: %v", lookupErr)
+		}
+	}
+}
+
+func TestCreateDataWriteCloseFusedCommittedLostACKNeverReplays(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, nil)
+	lost := errors.New("injected fused committed response loss")
+	var committed atomic.Bool
+	client, calls := newWholeFileClient(t, f.files, false, func(_ context.Context, method string, _ json.RawMessage, next func() (any, error)) (any, error) {
+		if method != "direct.create_data_with_lease_begin_prepare" {
+			return next()
+		}
+		result, err := next()
+		if err != nil {
+			return nil, err
+		}
+		if result.(reply).Handle == "" {
+			return nil, errors.New("fused committed fixture returned no handle")
+		}
+		committed.Store(true)
+		return nil, lost
+	})
+	body := []byte("committed fused create with a lost response")
+	result, err := client.CreateDataWriteClose(f.ctx, 1, "fused-committed-lost", body)
+	if err == nil || !committed.Load() || result.Outcome != WholeFileCloseUnknown || result.Closed || result.File != nil {
+		t.Fatalf("committed lost fused result=%+v err=%v committed=%t", result, err, committed.Load())
+	}
+	if calls.count("direct.create_data_with_lease_begin_prepare") != 1 || calls.count("create_data_with_lease") != 0 || calls.count("direct.begin_prepare") != 0 || calls.count("create_data") != 0 {
+		t.Fatalf("committed lost fused replayed create=%d prepare=%d scalar=%d", calls.count("create_data_with_lease"), calls.count("direct.begin_prepare"), calls.count("create_data"))
+	}
+	entry, lookupErr := f.namespace.LookupAttr(1, "fused-committed-lost")
+	if lookupErr != nil || entry.Size != int64(len(body)) {
+		t.Fatalf("committed lost fused mapping=%+v err=%v", entry, lookupErr)
+	}
+	f.files.server.mu.Lock()
+	handles, leases := 0, 0
+	for _, h := range f.files.server.handles {
+		if h.session == client.session {
+			handles++
+		}
+	}
+	for _, lease := range f.files.server.leases {
+		if lease.session == client.session {
+			leases++
+		}
+	}
+	f.files.server.mu.Unlock()
+	if handles != 1 || leases != 1 {
+		t.Fatalf("committed lost fused retained handles=%d leases=%d", handles, leases)
+	}
+	if err := client.Close(); err != nil {
+		t.Fatalf("close committed lost fused session: %v", err)
+	}
+	f.files.server.mu.Lock()
+	handles, leases, sessionPresent := 0, 0, false
+	for _, h := range f.files.server.handles {
+		if h.session == client.session {
+			handles++
+		}
+	}
+	for _, lease := range f.files.server.leases {
+		if lease.session == client.session {
+			leases++
+		}
+	}
+	_, sessionPresent = f.files.server.sessions[client.session]
+	f.files.server.mu.Unlock()
+	if handles != 0 || leases != 0 || sessionPresent {
+		t.Fatalf("closed committed lost fused handles=%d leases=%d session=%t", handles, leases, sessionPresent)
+	}
+}
+
+func TestCreateDataWriteCloseFusedNonPreparedObjectFailsClosed(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, nil)
+	client, calls := newWholeFileClient(t, f.files, false, func(ctx context.Context, method string, raw json.RawMessage, next func() (any, error)) (any, error) {
+		if method != "direct.create_data_with_lease_begin_prepare" {
+			return next()
+		}
+		result, err := f.files.server.handle(ctx, cluster.Principal{ID: "writer", Roles: []string{"client"}}, "create_data_with_lease", raw)
+		if err != nil {
+			return nil, err
+		}
+		created := result.(reply)
+		return reply{Handle: created.Handle, Entry: created.Entry, Direct: created.Direct, CreateDirect: created.Direct, BeginPrepareStatus: beginPrepareBusy, Object: &directObject{ID: "unexpected-object", Ref: toWire(chunk.Ref{Hash: chunk.Hash([]byte("unexpected")), RawSize: 1, StoredSize: 1, Codec: "raw"})}}, nil
+	})
+	result, err := client.CreateDataWriteClose(f.ctx, 1, "fused-busy-object", []byte("busy must not allocate"))
+	if err == nil || result.Outcome != WholeFileCloseUnknown || result.Closed || result.File == nil || result.File.Inode() == 0 {
+		t.Fatalf("fused non-prepared object result=%+v err=%v", result, err)
+	}
+	if calls.count("direct.create_data_with_lease_begin_prepare") != 1 || calls.count("create_data_with_lease") != 0 || calls.count("direct.begin_prepare") != 0 {
+		t.Fatalf("non-prepared object replayed fused=%d create=%d prepare=%d", calls.count("direct.create_data_with_lease_begin_prepare"), calls.count("create_data_with_lease"), calls.count("direct.begin_prepare"))
+	}
+	if err := result.File.Close(f.ctx); err != nil {
+		t.Fatalf("close non-prepared object handle: %v", err)
+	}
+}
+
+func TestCreateDataWriteCloseFusedPreparePanicRetainsHandleAndFencesMutations(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, func(cfg *ServerConfig) {
+		cfg.IssueBatchAtGeneration = func(context.Context, string, []cluster.Grant) ([]cluster.Credentials, error) {
+			panic("injected prepare signer panic")
+		}
+	})
+	client, calls := newWholeFileClient(t, f.files, false, nil)
+	body := []byte("fused panic retains create ownership")
+	result, err := client.CreateDataWriteClose(f.ctx, 1, "fused-panic", body)
+	if err == nil || result.Outcome != WholeFileCloseUnknown || result.Closed || result.File == nil || result.File.Inode() == 0 {
+		t.Fatalf("fused panic result=%+v err=%v", result, err)
+	}
+	if calls.count("direct.create_data_with_lease_begin_prepare") != 1 || calls.count("create_data_with_lease") != 0 || calls.count("direct.begin_prepare") != 0 {
+		t.Fatalf("fused panic replayed create=%d prepare=%d", calls.count("create_data_with_lease"), calls.count("direct.begin_prepare"))
+	}
+	if !f.files.server.recoveryRequired {
+		t.Fatal("fused prepare panic did not install the mutation barrier")
+	}
+	entry, lookupErr := f.namespace.LookupAttr(1, "fused-panic")
+	if lookupErr != nil || entry.Inode != result.File.Inode() || entry.Size != int64(len(body)) {
+		t.Fatalf("fused panic mapping=%+v err=%v", entry, lookupErr)
 	}
 }
 
@@ -297,6 +534,17 @@ func TestCreateDataWriteCloseFallbackLostCloseACKIsRetryable(t *testing.T) {
 func TestCreateDataWriteCloseCreateLeaseFallbackReportsPath(t *testing.T) {
 	f := newConsensusFixture(t, false, true, true, nil)
 	client, calls := newWholeFileClient(t, f.files, false, func(_ context.Context, method string, _ json.RawMessage, next func() (any, error)) (any, error) {
+		if method == "volume" {
+			result, err := next()
+			if err != nil {
+				return result, err
+			}
+			r := result.(reply)
+			v := *r.Volume
+			v.CreatePrepare = false
+			r.Volume = &v
+			return r, nil
+		}
 		if method != "create_data_with_lease" {
 			return next()
 		}
@@ -347,6 +595,22 @@ func TestWholeFileCloseCapabilityCannotChangeOnReconnect(t *testing.T) {
 		}
 		if f.client.connectionGeneration() != 1 || f.client.info.WholeFileClose != initial {
 			t.Fatal("incompatible reconnect changed accepted whole-file capability")
+		}
+	}
+}
+
+func TestCreatePrepareCapabilityCannotChangeOnReconnect(t *testing.T) {
+	for _, initial := range []bool{false, true} {
+		f := newReconnectFixture(t, func(v *VolumeInfo, _ *ClientConfig) { v.CreatePrepare = initial })
+		v := *f.volume.Load()
+		v.CreatePrepare = !initial
+		f.volume.Store(&v)
+		f.disconnect()
+		if _, err := f.client.GetAttr(t.Context(), 1); !errors.Is(err, syscall.ESTALE) {
+			t.Fatalf("create/prepare capability %t->%t accepted: %v", initial, !initial, err)
+		}
+		if f.client.connectionGeneration() != 1 || f.client.info.CreatePrepare != initial {
+			t.Fatal("incompatible reconnect changed accepted create/prepare capability")
 		}
 	}
 }

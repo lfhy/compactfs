@@ -74,8 +74,9 @@ func (c *Client) hasWholeFileCloseLocked(info VolumeInfo) bool {
 }
 
 // CreateDataWriteClose creates one fixed/raw file and writes its complete first
-// window. On a capable server the control path is create-with-lease ->
-// begin-prepare -> three RF3 PUTs (zero for a canonical hit) -> one combined
+// window. On a server advertising CreatePrepare the first two control operations
+// share one fused request; otherwise they remain separate. Both forms then use
+// three RF3 PUTs (zero for a canonical hit) and one combined
 // publish/mapping/fresh-Sync/Close request. Unsupported peers fall back before
 // any mutation to the ordinary create/write/sync/close path.
 //
@@ -100,34 +101,62 @@ func (c *Client) CreateDataWriteClose(ctx context.Context, parent uint64, name s
 	}
 	done := c.metadataCache.beginMutation()
 	defer done()
+	hash := chunk.Hash(body)
 
-	created, err := c.CreateDataWithLease(ctx, parent, name, int64(len(body)))
-	if err != nil {
-		return WholeFileCloseResult{Outcome: WholeFileCloseUnknown}, err
+	var file *File
+	var prepared reply
+	var err error
+	consumed := false
+	if info.CreatePrepare {
+		var eligible bool
+		file, prepared, eligible, err = c.createDataWithLeasePrepare(ctx, parent, name, info.NamespaceID, body)
+		consumed = eligible
+		if !eligible && err != nil {
+			return WholeFileCloseResult{Outcome: WholeFileCloseRejected}, err
+		}
+		if eligible {
+			if file != nil {
+				result := WholeFileCloseResult{Entry: file.Entry(), File: file, Path: WholeFileClosePathCombined, Outcome: WholeFileCloseUnknown}
+				if err != nil {
+					return result, err
+				}
+			}
+			if file == nil {
+				return WholeFileCloseResult{Outcome: WholeFileCloseUnknown}, errors.Join(err, errors.New("fused create/prepare retained no handle"))
+			}
+		}
 	}
-	file, ok := created.(*File)
-	if !ok || file == nil {
-		_ = created.Close(ctx)
-		return WholeFileCloseResult{Outcome: WholeFileCloseUnknown}, errors.New("whole-file create returned an unknown handle")
+	if !consumed {
+		created, createErr := c.CreateDataWithLease(ctx, parent, name, int64(len(body)))
+		if createErr != nil {
+			return WholeFileCloseResult{Outcome: WholeFileCloseUnknown}, createErr
+		}
+		var ok bool
+		file, ok = created.(*File)
+		if !ok || file == nil {
+			_ = created.Close(ctx)
+			return WholeFileCloseResult{Outcome: WholeFileCloseUnknown}, errors.New("whole-file create returned an unknown handle")
+		}
+		if !file.HasFirstWriteLease() {
+			// The server proved before proposal that its optional create path was
+			// unavailable and returned the ordinary create handle. Continue on that
+			// already-created handle; never create a second name.
+			result := WholeFileCloseResult{Entry: file.Entry(), File: file, Path: WholeFileClosePathCreateLeaseFallback, Outcome: WholeFileCloseUnknown}
+			result.Outcome, err = writeSyncClose(ctx, file, body)
+			result.Closed = err == nil && result.Outcome == WholeFileCloseDurableClosed
+			return result, err
+		}
 	}
-	result := WholeFileCloseResult{Entry: file.Entry(), File: file, Outcome: WholeFileCloseUnknown}
-	if !file.HasFirstWriteLease() {
-		// The server proved before proposal that its optional create path was
-		// unavailable and returned the ordinary create handle. Continue on that
-		// already-created handle; never create a second name.
-		result.Path = WholeFileClosePathCreateLeaseFallback
-		result.Outcome, err = writeSyncClose(ctx, file, body)
-		result.Closed = err == nil && result.Outcome == WholeFileCloseDurableClosed
-		return result, err
-	}
-	result.Path = WholeFileClosePathCombined
+	result := WholeFileCloseResult{Entry: file.Entry(), File: file, Path: WholeFileClosePathCombined, Outcome: WholeFileCloseUnknown}
 
 	file.writeMu.Lock()
 	defer file.writeMu.Unlock()
 	createPlan := *file.createPlan
-	prepared, err := file.beginPrepare(ctx, body)
-	if err != nil {
-		return result, err
+	if prepared.BeginPrepareStatus != beginPreparePrepared {
+		prepared, err = file.beginPrepare(ctx, body)
+		if err != nil {
+			return result, err
+		}
 	}
 	if prepared.BeginPrepareStatus != beginPreparePrepared || prepared.Direct == nil || prepared.Object == nil {
 		return result, errors.New("whole-file first-window preparation was unavailable")
@@ -137,7 +166,6 @@ func (c *Client) CreateDataWriteClose(ctx context.Context, parent uint64, name s
 		file.abortDirect(plan.ID)
 		return result, errors.New("whole-file create lease identity changed")
 	}
-	hash := chunk.Hash(body)
 	object := *prepared.Object
 	var receipts []clusterdata.Receipt
 	if object.Existing {
@@ -192,6 +220,66 @@ func (c *Client) CreateDataWriteClose(ctx context.Context, parent uint64, name s
 	file.mu.Unlock()
 	result.Outcome, result.Closed = WholeFileCloseDurableClosed, true
 	return result, nil
+}
+
+// createDataWithLeasePrepare consumes the optional fused create/prepare
+// response. eligible=false means the server returned its explicit pre-mutation
+// fallback and the caller may safely use the original two requests. Once
+// eligible=true, a transport or malformed response is never followed by a
+// second create; any returned handle remains available for Close.
+func (c *Client) createDataWithLeasePrepare(ctx context.Context, parent uint64, name, namespaceID string, body []byte) (*File, reply, bool, error) {
+	size := int64(len(body))
+	hash := chunk.Hash(body)
+	descriptor, descriptorErr := clusterdata.NewScopedDescriptor(namespaceID, hash, size, "raw", body)
+	if descriptorErr != nil {
+		return nil, reply{}, false, descriptorErr
+	}
+	r, generation, err := c.callGeneration(ctx, "direct.create_data_with_lease_begin_prepare", request{Parent: parent, Name: name, Size: size, Offset: 0, GrantFormat: directGrantFormat, Descriptor: &descriptor, Reference: toWire(chunk.Ref{Hash: hash, RawSize: size, StoredSize: size, Codec: "raw"})})
+	if err == nil && r.CreateLeaseStatus == createLeaseFallback {
+		if r.Handle != "" || r.Direct != nil || r.CreateDirect != nil || r.Entry.Inode != 0 || r.Object != nil {
+			return nil, r, true, errors.New("fused create fallback retained ownership")
+		}
+		return nil, r, false, nil
+	}
+	if r.Handle == "" || r.Entry.Inode == 0 || r.Entry.Size != size {
+		return nil, r, true, errors.Join(err, errors.New("fused create returned no usable handle"))
+	}
+	file := &File{client: c, id: r.Handle, inode: r.Entry.Inode, generation: generation, entry: r.Entry}
+	createPlan := r.CreateDirect
+	if createPlan == nil {
+		createPlan = r.Direct
+	}
+	if createPlan == nil || createPlan.ID == "" || createPlan.Size != size || createPlan.Index != 0 ||
+		createPlan.Ref.Hash != "" || r.CreateLeaseStatus != "" || !time.Now().Before(createPlan.Expires) {
+		return file, r, true, errors.Join(err, errors.New("fused create returned an invalid lease plan"))
+	}
+	plan := *createPlan
+	file.createPlan = &plan
+	if err != nil {
+		return file, r, true, err
+	}
+	switch r.BeginPrepareStatus {
+	case beginPreparePrepared:
+		if r.Direct == nil || r.Object == nil || !validWholeFileCreatePlan(plan, *r.Direct, size) {
+			if r.Direct != nil && r.Direct.ID != "" {
+				file.abortDirect(r.Direct.ID)
+			}
+			return file, r, true, errors.New("fused create/prepare plan changed")
+		}
+		if r.Object.ID == "" || r.Object.Ref.Hash != hash || r.Object.Ref.RawSize != size || r.Object.Ref.Codec != "raw" {
+			file.abortDirect(r.Direct.ID)
+			return file, r, true, errors.New("fused prepare returned an invalid object")
+		}
+	case beginPrepareFallback, beginPrepareBusy:
+		if r.Object != nil {
+			return file, r, true, errors.New("fused non-prepared response retained an object")
+		}
+		// The create is durable. The caller keeps this exact handle and retries
+		// only begin/prepare; create_data_with_lease is never sent again.
+	default:
+		return file, r, true, errors.New("fused create/prepare returned no status")
+	}
+	return file, r, true, nil
 }
 
 func validWholeFileCreatePlan(created, prepared directPlan, size int64) bool {
