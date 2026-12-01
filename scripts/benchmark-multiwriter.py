@@ -145,6 +145,57 @@ def setup_or_untimed_bytes(action, bytes_done, timed_bytes):
         return int(bytes_done)
     return max(0, int(bytes_done) - int(timed_bytes))
 
+WHOLE_FILE_CLOSE_PATHS = ("combined", "ordinary_fallback", "create_lease_fallback", "scalar_no_api", "unknown")
+WHOLE_FILE_CLOSE_OUTCOMES = ("durable_closed", "mapping_committed_close_pending", "rejected", "unknown")
+
+
+def aggregate_whole_file_close(results, requested):
+    """Validate and sum actual whole-file path/outcome evidence."""
+    if not results:
+        raise ValueError("whole-file close requires worker results")
+    api_values = []
+    try:
+        attempts = 0
+        paths = {name: 0 for name in WHOLE_FILE_CLOSE_PATHS}
+        outcomes = {name: 0 for name in WHOLE_FILE_CLOSE_OUTCOMES}
+        for result in results:
+            evidence = result.get("whole_file_close")
+            if not isinstance(evidence, dict):
+                raise ValueError("whole-file close worker evidence missing")
+            available = evidence.get("api_available")
+            if type(available) is not bool:
+                raise ValueError("whole-file close api_available is not boolean")
+            api_values.append(available)
+            value = evidence.get("attempts")
+            if type(value) is not int or value < 0:
+                raise ValueError("whole-file close attempts are invalid")
+            attempts += value
+            for field, keys, summed in (("paths", WHOLE_FILE_CLOSE_PATHS, paths),
+                                         ("outcomes", WHOLE_FILE_CLOSE_OUTCOMES, outcomes)):
+                values = evidence.get(field)
+                if not isinstance(values, dict) or set(values) != set(keys):
+                    raise ValueError(f"whole-file close {field} keys are invalid")
+                for key in keys:
+                    count = values[key]
+                    if type(count) is not int or count < 0:
+                        raise ValueError(f"whole-file close {field}.{key} is invalid")
+                    summed[key] += count
+    except (AttributeError, TypeError) as exc:
+        raise ValueError("whole-file close worker evidence is malformed") from exc
+    if len(set(api_values)) != 1:
+        raise ValueError("whole-file close api_available differs across workers")
+    if attempts != requested:
+        raise ValueError(f"whole-file close attempts={attempts}, requested={requested}")
+    if sum(paths.values()) != attempts or sum(outcomes.values()) != attempts:
+        raise ValueError("whole-file close path/outcome totals do not match attempts")
+    if outcomes["durable_closed"] != attempts:
+        raise ValueError("whole-file close did not durably close every attempt")
+    if paths["unknown"] or outcomes["unknown"]:
+        raise ValueError("whole-file close contains unknown path or outcome")
+    if paths["scalar_no_api"] and api_values[0]:
+        raise ValueError("whole-file close reports scalar_no_api with API available")
+    return {"api_available": api_values[0], "attempts": attempts, "paths": paths, "outcomes": outcomes}
+
 
 def read_inode_sidecars(worker_directory, workers, result_counts):
     """Read sorted per-worker uint64 sidecars and prove a global unique inode union."""
@@ -1501,6 +1552,7 @@ class Benchmark:
         timed_bytes = 0
         checksums = []
         checks = {}
+        whole_file_close = None
         cas_race_outcomes = []
         for item in results:
             operations += int(item.get("operations", 0))
@@ -1540,6 +1592,11 @@ class Benchmark:
                     upper, amount = bucket
                 histogram[str(int(upper))] += int(amount)
         requested = int(requested if requested is not None else count)
+        if action == "write":
+            try:
+                whole_file_close = aggregate_whole_file_close(results, requested)
+            except ValueError as exc:
+                errors.append(f"{key}: {exc}")
         measured = entries if action == "list" else operations
         expected = requested if action != "list" else requested
         list_expected = sum(int(item.get("list_expected", 0)) for item in results)
@@ -1655,6 +1712,7 @@ class Benchmark:
                 "encoding": "per-worker strictly sorted little-endian uint64 inode arrays under the isolated stage directory",
             } if action == "list" else None,
             "checks": checks,
+            "whole_file_close": whole_file_close,
             "cas_race_outcomes": cas_race_outcomes if action == "cas_race" else None,
             "confirmation_boundary": self.boundary_for(action),
             "query_pattern": "random affine permutation" if randomize else "deterministic sequential partition",

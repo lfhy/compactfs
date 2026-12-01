@@ -554,6 +554,33 @@ class Fixture(unittest.TestCase):
         self.edit_worker(1, lambda worker: worker.update(bytes=0, timed_bytes=1))
         self.assertIn("worker timed bytes exceed bytes", self.checks(self.result()))
 
+    def test_whole_file_close_worker_evidence_is_bounded_and_complete(self):
+        verifier = verify.Verifier({})
+        worker = {
+            "whole_file_close": {
+                "api_available": True,
+                "attempts": 2,
+                "paths": {"combined": 2, "ordinary_fallback": 0,
+                          "create_lease_fallback": 0, "scalar_no_api": 0, "unknown": 0},
+                "outcomes": {"durable_closed": 2, "mapping_committed_close_pending": 0,
+                             "rejected": 0, "unknown": 0},
+            }
+        }
+        verifier.verify_whole_file_close_worker(worker, "write")
+        self.assertEqual(verifier.failures, [])
+
+        worker["whole_file_close"]["paths"]["combined"] = 1
+        worker["whole_file_close"]["paths"]["unknown"] = 1
+        verifier.verify_whole_file_close_worker(worker, "write")
+        self.assertIn("worker whole-file close unknown result",
+                      [item["check"] for item in verifier.failures])
+
+    def test_whole_file_close_worker_evidence_absent_is_degraded(self):
+        verifier = verify.Verifier({})
+        verifier.verify_whole_file_close_worker({}, "write")
+        self.assertEqual(verifier.failures, [])
+        self.assertIn("raw worker whole-file path evidence absent", verifier.degraded)
+
     def test_tampered_worker_window_is_detected(self):
         self.edit_worker(1, lambda worker: worker.update(measure_finish_unix_ns=2_500_000_000))
         result = self.result()

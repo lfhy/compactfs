@@ -81,37 +81,71 @@ func (h *latencyHistogram) buckets() []bucket {
 }
 
 type result struct {
-	Action           string            `json:"action"`
-	Worker           int               `json:"worker"`
-	Workers          int               `json:"workers"`
-	Requested        int               `json:"requested"`
-	Operations       int               `json:"operations"`
-	Failures         int               `json:"failures"`
-	Bytes            int64             `json:"bytes"`
-	Pages            int64             `json:"pages,omitempty"`
-	Entries          int64             `json:"entries,omitempty"`
-	Checksum         string            `json:"checksum_sha256,omitempty"`
-	ChecksumBytes    int64             `json:"checksum_bytes,omitempty"`
-	Verified         int64             `json:"verified,omitempty"`
-	ExecSeconds      float64           `json:"exec_seconds"`
-	MeasurementSecs  float64           `json:"measurement_seconds"`
-	MeasureStartNS   int64             `json:"measure_start_unix_ns,omitempty"`
-	MeasureFinishNS  int64             `json:"measure_finish_unix_ns,omitempty"`
-	TimedBytes       int64             `json:"timed_bytes,omitempty"`
-	ListExpected     int64             `json:"list_expected,omitempty"`
-	ListUnique       int64             `json:"list_unique,omitempty"`
-	ListUniqueInodes int64             `json:"list_unique_inodes,omitempty"`
-	CPUUserNS        int64             `json:"cpu_user_ns"`
-	CPUSystemNS      int64             `json:"cpu_system_ns"`
-	MaxRSSBytes      int64             `json:"max_rss_bytes"`
-	GoNumGC          uint64            `json:"go_num_gc"`
-	GoGCPauseNS      uint64            `json:"go_gc_pause_ns"`
-	GoHeapAllocBytes uint64            `json:"go_heap_alloc_bytes"`
-	GoHeapSysBytes   uint64            `json:"go_heap_sys_bytes"`
-	Latency          []bucket          `json:"latency_buckets"`
-	MaxLatencyUS     int64             `json:"max_latency_us,omitempty"`
-	Error            string            `json:"error,omitempty"`
-	Checks           map[string]string `json:"checks,omitempty"`
+	Action           string               `json:"action"`
+	Worker           int                  `json:"worker"`
+	Workers          int                  `json:"workers"`
+	Requested        int                  `json:"requested"`
+	Operations       int                  `json:"operations"`
+	Failures         int                  `json:"failures"`
+	Bytes            int64                `json:"bytes"`
+	Pages            int64                `json:"pages,omitempty"`
+	Entries          int64                `json:"entries,omitempty"`
+	Checksum         string               `json:"checksum_sha256,omitempty"`
+	ChecksumBytes    int64                `json:"checksum_bytes,omitempty"`
+	Verified         int64                `json:"verified,omitempty"`
+	ExecSeconds      float64              `json:"exec_seconds"`
+	MeasurementSecs  float64              `json:"measurement_seconds"`
+	MeasureStartNS   int64                `json:"measure_start_unix_ns,omitempty"`
+	MeasureFinishNS  int64                `json:"measure_finish_unix_ns,omitempty"`
+	TimedBytes       int64                `json:"timed_bytes,omitempty"`
+	ListExpected     int64                `json:"list_expected,omitempty"`
+	ListUnique       int64                `json:"list_unique,omitempty"`
+	ListUniqueInodes int64                `json:"list_unique_inodes,omitempty"`
+	CPUUserNS        int64                `json:"cpu_user_ns"`
+	CPUSystemNS      int64                `json:"cpu_system_ns"`
+	MaxRSSBytes      int64                `json:"max_rss_bytes"`
+	GoNumGC          uint64               `json:"go_num_gc"`
+	GoGCPauseNS      uint64               `json:"go_gc_pause_ns"`
+	GoHeapAllocBytes uint64               `json:"go_heap_alloc_bytes"`
+	GoHeapSysBytes   uint64               `json:"go_heap_sys_bytes"`
+	Latency          []bucket             `json:"latency_buckets"`
+	MaxLatencyUS     int64                `json:"max_latency_us,omitempty"`
+	Error            string               `json:"error,omitempty"`
+	Checks           map[string]string    `json:"checks,omitempty"`
+	WholeFileClose   *wholeFileCloseStats `json:"whole_file_close,omitempty"`
+}
+
+type wholeFileCloseStats struct {
+	APIAvailable bool             `json:"api_available"`
+	Attempts     int64            `json:"attempts"`
+	Paths        map[string]int64 `json:"paths"`
+	Outcomes     map[string]int64 `json:"outcomes"`
+}
+
+func newWholeFileCloseStats() *wholeFileCloseStats {
+	return &wholeFileCloseStats{
+		APIAvailable: true,
+		Paths: map[string]int64{
+			"combined": 0, "ordinary_fallback": 0, "create_lease_fallback": 0,
+			"scalar_no_api": 0, "unknown": 0,
+		},
+		Outcomes: map[string]int64{
+			"durable_closed": 0, "mapping_committed_close_pending": 0,
+			"rejected": 0, "unknown": 0,
+		},
+	}
+}
+
+func (s *wholeFileCloseStats) record(path, outcome string) {
+	s.Attempts++
+	if path == "" {
+		path = "unknown"
+	}
+	if outcome == "" {
+		outcome = "unknown"
+	}
+	s.Paths[path]++
+	s.Outcomes[outcome]++
 }
 
 type worker struct {
@@ -158,6 +192,7 @@ type worker struct {
 	listUnique       int64
 	listUniqueInodes int64
 	inodeList        string
+	wholeFileClose   *wholeFileCloseStats
 }
 
 func run() (resultData result, runErr error) {
@@ -245,6 +280,9 @@ func run() (resultData result, runErr error) {
 	} else {
 		w.checks["create_data_path"] = "scalar_create_data"
 	}
+	if *action == "write" {
+		w.wholeFileClose = newWholeFileCloseStats()
+	}
 	if w.randomize {
 		w.checks["query_pattern"] = "deterministic-affine-random"
 		w.checks["population"] = strconv.Itoa(w.population)
@@ -283,6 +321,7 @@ func run() (resultData result, runErr error) {
 	resultData.Latency = w.hist.buckets()
 	resultData.MaxLatencyUS = w.hist.maxUS
 	resultData.Checks = w.checks
+	resultData.WholeFileClose = w.wholeFileClose
 	resultData.CPUUserNS, resultData.CPUSystemNS, resultData.MaxRSSBytes = processUsage()
 	resultData.GoNumGC, resultData.GoGCPauseNS, resultData.GoHeapAllocBytes, resultData.GoHeapSysBytes = runtimeUsage()
 	if err != nil {
@@ -647,6 +686,17 @@ func (w *worker) writeNew() error {
 		name := w.createdName(index)
 		body := payload(index, w.payloadBytes, w.salt)
 		if err := w.opBytes(int64(len(body)), func() error {
+			if w.action == "write" {
+				result, err := w.client.CreateDataWriteClose(w.ctx, dir.Inode, name, body)
+				w.wholeFileClose.record(string(result.Path), string(result.Outcome))
+				if err != nil {
+					return err
+				}
+				if !result.Closed || result.Outcome != clusterfs.WholeFileCloseDurableClosed {
+					return fmt.Errorf("whole-file write did not confirm durable close: outcome=%s closed=%t path=%s", result.Outcome, result.Closed, result.Path)
+				}
+				return nil
+			}
 			file, err := w.createData(dir.Inode, name, int64(len(body)))
 			if err != nil {
 				return err

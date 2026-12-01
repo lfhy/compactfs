@@ -299,6 +299,54 @@ class PercentileTest(unittest.TestCase):
 
 
 class MeasurementSemanticsTest(unittest.TestCase):
+    def whole_file_evidence(self, path="combined", outcome="durable_closed", attempts=4, api=True):
+        return {
+            "whole_file_close": {
+                "api_available": api,
+                "attempts": attempts,
+                "paths": {
+                    "combined": attempts if path == "combined" else 0,
+                    "ordinary_fallback": attempts if path == "ordinary_fallback" else 0,
+                    "create_lease_fallback": attempts if path == "create_lease_fallback" else 0,
+                    "scalar_no_api": attempts if path == "scalar_no_api" else 0,
+                    "unknown": attempts if path == "unknown" else 0,
+                },
+                "outcomes": {
+                    "durable_closed": attempts if outcome == "durable_closed" else 0,
+                    "mapping_committed_close_pending": attempts if outcome == "mapping_committed_close_pending" else 0,
+                    "rejected": attempts if outcome == "rejected" else 0,
+                    "unknown": attempts if outcome == "unknown" else 0,
+                },
+            }
+        }
+
+    def test_whole_file_close_paths_are_summed_from_actual_worker_evidence(self):
+        results = [self.whole_file_evidence(attempts=2),
+                   self.whole_file_evidence(path="ordinary_fallback", attempts=3)]
+        evidence = BENCHMARK.aggregate_whole_file_close(results, 5)
+        self.assertTrue(evidence["api_available"])
+        self.assertEqual(evidence["paths"]["combined"], 2)
+        self.assertEqual(evidence["paths"]["ordinary_fallback"], 3)
+        self.assertEqual(evidence["outcomes"]["durable_closed"], 5)
+
+    def test_whole_file_close_rejects_missing_unknown_or_incomplete_evidence(self):
+        cases = [
+            ([{}], 4),
+            ([self.whole_file_evidence(path="unknown")], 4),
+            ([self.whole_file_evidence(outcome="mapping_committed_close_pending")], 4),
+            ([self.whole_file_evidence(attempts=3)], 4),
+        ]
+        for results, requested in cases:
+            with self.subTest(results=results, requested=requested):
+                with self.assertRaises(ValueError):
+                    BENCHMARK.aggregate_whole_file_close(results, requested)
+
+    def test_whole_file_close_rejects_mixed_api_availability(self):
+        results = [self.whole_file_evidence(attempts=2),
+                   self.whole_file_evidence(path="scalar_no_api", attempts=2, api=False)]
+        with self.assertRaisesRegex(ValueError, "api_available differs"):
+            BENCHMARK.aggregate_whole_file_close(results, 4)
+
     def test_list_units_distinguish_entries_from_directory_pages(self):
         semantics = BENCHMARK.measurement_semantics("list", 2.0, 50, 1_000)
         self.assertEqual(semantics["throughput_unit"], "entries_per_second")

@@ -886,6 +886,8 @@ class Verifier:
                 nonnegative_number(result[key])
         self.require(result.get("timed_bytes", 0) <= result["bytes"],
                      "worker timed bytes exceed bytes", stage)
+        if action == "write":
+            self.verify_whole_file_close_worker(result, stage)
         buckets = result.get("latency_buckets", [])
         if not isinstance(buckets, list) or len(buckets) > MAX_WORKER_BUCKETS:
             raise Refused("worker histogram bucket limit exceeded")
@@ -915,6 +917,36 @@ class Verifier:
         budget["buckets"] += len(buckets)
         budget["samples"] += samples
         return result
+
+    def verify_whole_file_close_worker(self, result, stage):
+        evidence = result.get("whole_file_close")
+        if evidence is None:
+            self.degrade("raw worker whole-file path evidence absent")
+            return
+        if not isinstance(evidence, dict) or set(evidence) != {"api_available", "attempts", "paths", "outcomes"}:
+            raise Refused("invalid worker whole-file close evidence")
+        if type(evidence["api_available"]) is not bool:
+            raise Refused("invalid worker whole-file API availability")
+        attempts = integer(evidence["attempts"])
+        expected_paths = {"combined", "ordinary_fallback", "create_lease_fallback", "scalar_no_api", "unknown"}
+        expected_outcomes = {"durable_closed", "mapping_committed_close_pending", "rejected", "unknown"}
+        for field, keys in (("paths", expected_paths), ("outcomes", expected_outcomes)):
+            values = evidence.get(field)
+            if not isinstance(values, dict) or set(values) != keys:
+                raise Refused("invalid worker whole-file close " + field)
+            for key in keys:
+                integer(values[key])
+            self.require(sum(values.values()) == attempts, "worker whole-file close " + field + " total", stage)
+        self.require(evidence["outcomes"]["durable_closed"] == attempts,
+                     "worker whole-file close did not durably close every attempt", stage)
+        self.require(evidence["paths"]["unknown"] == 0 and evidence["outcomes"]["unknown"] == 0,
+                     "worker whole-file close unknown result", stage)
+        if evidence["api_available"]:
+            self.require(evidence["paths"]["scalar_no_api"] == 0,
+                         "worker scalar whole-file path with API available", stage)
+        else:
+            self.require(evidence["paths"]["scalar_no_api"] == attempts,
+                         "worker whole-file API absent without scalar accounting", stage)
 
     def verify_sidecars(self, directory, workers, results, stage):
         seen = set()
@@ -1016,6 +1048,27 @@ class Verifier:
             self.require(stage.get("setup_or_untimed_bytes") == untimed, "untimed byte accounting", key)
             self.require(same_rounded(stage.get("timed_MiB"), sums["timed_bytes"] / (1 << 20), 6),
                          "timed MiB", key)
+        action = stage.get("action")
+        if action == "write":
+            evidence = [r.get("whole_file_close") for r in results]
+            if any(item is None for item in evidence):
+                self.require(stage.get("whole_file_close") is None,
+                             "partial raw whole-file evidence", key)
+            else:
+                aggregated = {
+                    "api_available": evidence[0]["api_available"],
+                    "attempts": sum(item["attempts"] for item in evidence),
+                    "paths": {name: sum(item["paths"][name] for item in evidence)
+                              for name in evidence[0]["paths"]},
+                    "outcomes": {name: sum(item["outcomes"][name] for item in evidence)
+                                 for name in evidence[0]["outcomes"]},
+                }
+                self.require(all(item["api_available"] == aggregated["api_available"] for item in evidence),
+                             "raw whole-file API availability differs", key)
+                self.require(same_json_value(stage.get("whole_file_close"), aggregated),
+                             "raw whole-file close aggregate", key)
+            self.require(sums["timed_bytes"] == sums["bytes"],
+                         "measured write timed bytes differ from total", key)
         self.require(same_rounded(stage.get("MiB"), sums["bytes"] / (1 << 20), 6), "MiB", key)
         action = stage.get("action")
         payload_action = action in {"random_read", "random_write", "append", "write", "chunk_write",
