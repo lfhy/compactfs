@@ -73,6 +73,27 @@ writeback；每轮 1000 次 `CreateData + WriteAt + Sync(true) + Close`，c=1；
 RF3 与 harness 清理通过。未达门槛则只记录机制，不宣称性能关闭；不得用重跑或改
 矩阵凑门槛。
 
+## A/B 结果（2026-12-02）
+
+三对顺序执行，全部 `success=true`、`write-c1 failures=0`、RF3 校验与清理通过：
+
+| 配对 | 基线 wall | 优化 wall | 提升 |
+|---|---:|---:|---:|
+| 1 | 9.927775 s | 9.276348 s | 6.56% |
+| 2 | 9.827298 s | 9.376660 s | 4.59% |
+| 3 | 9.827171 s | 9.226297 s | 6.11% |
+
+Paired c=1 中位 **+6.11%**，3/3 正向，达到预声明门槛。报告目录：
+`/srv/compactfs-xfs/disk4/cpfs-beginprep-ab-20261201a/`（`base1..3.json`、
+`opt1..3.json` 及每份 summary/artifacts）。基线二进制
+`d431a384931b...`，优化二进制 `33cbed29ec87...`。
+
+边界：该优化减少的是一条客户端控制往返和一次服务端 prepare 调度，不减少四条
+Authority 命令（namespace create、writerlease Acquire、placement、mapping），
+也不减少 native Sync、quorum 或 RF3 副本数。**因此不能宣称 20.54× 单/多
+Writer 差距已关闭**，也不能把 +6.11% smoke 当成正式 10k/100k 或跨机资格。
+下一步仍应合并 create 与首写 Acquire 这类真实 Authority 命令。
+
 ## 未完成
 
 - 绑定当前组合实现的预声明三配对 c=1 A/B 与 app commands/file 证明。
