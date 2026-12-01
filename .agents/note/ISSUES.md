@@ -1,3 +1,5 @@
+2026-12-01 OPEN: 写性能仍是 10k write 107.676 vs 2211.629289 ops/s（约 20.54×）。实测 weighted Raft fdatasync 减半无端到端收益，且客户端跳过 `file.sync` 会隐藏其它 session 的共享 inode 变更，均不可用。下一步必须减少每文件串行共识轮次（begin/prepare、placement/namespace 有序合并），以真实 app commands per completed file 下降和预声明 c=1 A/B 为准；跨机、掉电、Hashi 生产 rollout 继续 OPEN。见[诊断](../../docs/multiwriter-writepath-latency-diagnosis-20261201.md)。
+
 2026-12-01 CLOSED: weighted and HashiCorp Raft now have explicit all-voter capability gates for migration fences; HashiCorp probes every static voter with authenticated canonical `CPFS-CAP1` frames after the unchanged mTLS hello. Product-ELF rollout, offline executor/rollback, cross-host networking and physical power-loss evidence remain open.
 
 2026-12-01 CLOSED snapshot fence payload gap: CPFSAIM1 v2 and CPFSAUS1 v3 carry the exact MigrationFence and canonical durable control marker; HashiCorp cut/FSM/fence restore is transactional and weighted restore remains fenced. Old no-fence v1/v2 payloads remain readable. Mixed-version voter capability, product-binary rollout, cross-host and power-loss qualification remain OPEN.

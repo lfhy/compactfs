@@ -1,3 +1,5 @@
+2026-12-01 Added [Multi-Writer write-path latency diagnosis](multiwriter-writepath-latency-diagnosis-20261201.md): current smoke c=1 write is 102.3 ops/s (9.778 s/1000). Halving weighted-Raft fdatasync changed nothing, and client-side `file.sync` skipping is barred by the shared inode handle. The dominant cost is about four serialized Meta control/consensus rounds per file; c=1 round reduction, not fsync trimming, is the next lever.
+
 2026-12-01 Added [weighted capability barrier](weighted-capability-barrier-20261201.md): weighted Authority probes every positive-weight voter before migration-fence proposal and fails closed on old/missing/partitioned capabilities even with a healthy quorum. HashiCorp all-member capability probing, cross-host and power-loss evidence remain open.
 
 2026-12-01 Added [Authority snapshot fence metadata](authority-snapshot-fence-v2-20261201.md): old CPFSAIM1 v1/CPFSAUS1 v2 bytes remain compatible, fenced images use CPFSAIM1 v2/CPFSAUS1 v3, and restore retains the durable fence/control marker. This does not close mixed-version capability, cross-host or power-loss qualification.
