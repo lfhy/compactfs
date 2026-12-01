@@ -157,6 +157,15 @@ type remoteReference struct {
 	principal, session string
 }
 
+// closedHandleTombstone is created only after a successful file.close or the
+// optional whole-file final request completed the real core Close. It lets one
+// exact, authenticated file.close retry converge after a lost final ACK.
+// It is deliberately not a handle capability: read/write/lease operations and
+// mismatched sessions still receive EBADF.
+type closedHandleTombstone struct {
+	principal, session string
+}
+
 type session struct {
 	principal string
 	touched   time.Time
@@ -215,6 +224,8 @@ type Server struct {
 	mu               sync.Mutex
 	files            map[uint64]*sharedFile
 	handles          map[string]remoteHandle
+	closedHandles    map[string]closedHandleTombstone
+	closedHandleFIFO []string
 	references       map[string]remoteReference
 	sessions         map[string]session
 	leases           map[string]*writeLease
@@ -317,7 +328,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		cancel()
 		return nil, err
 	}
-	s := &Server{cfg: cfg, files: map[uint64]*sharedFile{}, handles: map[string]remoteHandle{}, sessions: map[string]session{}, plans: map[string]*transferPlan{}, leases: map[string]*writeLease{}, ctx: ctx, cancel: cancel, metadataInstance: instance, metadataWatchers: make(map[string]struct{})}
+	s := &Server{cfg: cfg, files: map[uint64]*sharedFile{}, handles: map[string]remoteHandle{}, closedHandles: make(map[string]closedHandleTombstone), sessions: map[string]session{}, plans: map[string]*transferPlan{}, leases: map[string]*writeLease{}, ctx: ctx, cancel: cancel, metadataInstance: instance, metadataWatchers: make(map[string]struct{})}
 	rpc, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: cfg.Keys, Authenticate: cfg.Authenticate, Handler: s.handle, MaxMessageBytes: controlMessageBytes, MaxInflight: 64})
 	if err != nil {
 		cancel()
@@ -529,7 +540,7 @@ func (s *Server) handleStateRead(ctx context.Context, p cluster.Principal, q req
 		}
 		_, entryVersioning := versionedAccess(fs)
 		_, entryPathVersioning := versionedPathAccess(fs)
-		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, PublishCommit: s.publishCommitEnabled(), PublishBatch: s.publishBatchEnabled(), BeginPrepare: s.beginPrepareEnabled(), CreateWithLease: s.createWithLeaseEnabled(), AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
+		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, PublishCommit: s.publishCommitEnabled(), PublishBatch: s.publishBatchEnabled(), BeginPrepare: s.beginPrepareEnabled(), CreateWithLease: s.createWithLeaseEnabled(), WholeFileClose: s.wholeFileCloseEnabled(), AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
 	case "heartbeat":
 		return reply{}, nil
 	case "lookup":
@@ -753,7 +764,7 @@ func (s *Server) handleLegacyDirect(ctx context.Context, p cluster.Principal, q 
 	for {
 		result, err, wait := s.tryLegacyDirect(ctx, p, q, method, epoch, file)
 		if wait == nil {
-			return result, err
+			return normalizeWholeFileReply(method, result), err
 		}
 		if epoch == nil {
 			epoch, file = wait.epoch, wait.file

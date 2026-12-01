@@ -175,6 +175,7 @@ func (s *Server) closeSessionAttempt(ctx context.Context, id string, v session) 
 	}
 	if result == nil {
 		delete(s.sessions, id)
+		s.forgetSessionClosedHandlesLocked(id)
 	}
 	s.mu.Unlock()
 	return result

@@ -649,7 +649,10 @@ func (f *File) uploadLeaf(ctx context.Context, dp *directPlan, raw []byte, hash 
 			return directObject{}, nil, err
 		}
 	}
-	d, err := clusterdata.NewScopedDescriptor(f.client.info.NamespaceID, leaf.Hash, leaf.RawSize, leaf.Codec, encoded)
+	f.client.connectionMu.RLock()
+	namespaceID := f.client.info.NamespaceID
+	f.client.connectionMu.RUnlock()
+	d, err := clusterdata.NewScopedDescriptor(namespaceID, leaf.Hash, leaf.RawSize, leaf.Codec, encoded)
 	if err != nil {
 		return directObject{}, nil, err
 	}

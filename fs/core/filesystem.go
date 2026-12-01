@@ -96,6 +96,13 @@ type FileSystem struct {
 // opened. Compression is selected by each chunk reference's codec.
 func (f *FileSystem) Format() fsformat.Volume { return f.format }
 
+// PreparedExternalDirectSupported reports that opened data files expose the
+// optional ordered-range mapping primitive. History keeps its independent
+// durable Update/Sync steps and therefore keeps this capability disabled.
+func (f *FileSystem) PreparedExternalDirectSupported() bool {
+	return f != nil && f.history == nil
+}
+
 // reconcileQuota requires the quota barrier exclusively so a snapshot captured
 // for loss recovery cannot overwrite a successful create that commits while the
 // snapshot is being built. Create admission takes the read side from reservation

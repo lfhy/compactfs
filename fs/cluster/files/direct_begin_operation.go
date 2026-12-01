@@ -283,7 +283,7 @@ func (s *Server) directBegin(ctx context.Context, p cluster.Principal, q request
 			// admission/HTTP writes see this same atomic ownership transition;
 			// cross-node changes remain subject to the original metadata CAS
 			// and durable lease admission at commit.
-			lease := &writeLease{plan: dp, file: f, session: q.Session, handle: q.Handle, end: end, window: window, objects: map[string]*preparedObject{}, durable: durable, cleanupSlot: cleanupSlot}
+			lease := &writeLease{plan: dp, file: f, session: q.Session, handle: q.Handle, end: end, window: window, objects: map[string]*preparedObject{}, durable: durable, cleanupSlot: cleanupSlot, createFirst: createLease != nil}
 			s.leases[id] = lease
 			if combined != nil {
 				combined.lease = lease

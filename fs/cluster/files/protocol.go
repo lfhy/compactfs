@@ -58,7 +58,11 @@ type VolumeInfo struct {
 	// CreateWithLease combines a new fixed/raw file and its first durable
 	// writer-lease acquisition in one weighted Authority range. It is
 	// advertised only when the server can also prepare the first upload.
-	CreateWithLease    bool            `json:"create_with_lease,omitempty"`
+	CreateWithLease bool `json:"create_with_lease,omitempty"`
+	// WholeFileClose combines the final prepared-object publication with the
+	// original server-side file Sync/Close lifecycle. It is only advertised for
+	// the exact new-file first window returned by CreateWithLease.
+	WholeFileClose     bool            `json:"whole_file_close,omitempty"`
 	AtomicAppend       bool            `json:"atomic_append,omitempty"`
 	WriterRenew        bool            `json:"writer_renew,omitempty"`
 	WriterRenewObjects bool            `json:"writer_renew_objects,omitempty"`
@@ -159,6 +163,7 @@ type reply struct {
 	Target             []byte               `json:"target,omitempty"`
 	Version            *meta.EntryVersion   `json:"version,omitempty"`
 	Conflict           bool                 `json:"conflict,omitempty"`
+	WholeFileStatus    string               `json:"whole_file_status,omitempty"`
 }
 
 func failure(err error) reply {

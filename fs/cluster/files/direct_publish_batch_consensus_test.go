@@ -86,6 +86,7 @@ type cdcConsensusFixture struct {
 	client         *clusterdata.Client
 	groupsMu       sync.Mutex
 	groups         []cdcConsensusGroup
+	dataPuts       atomic.Int64
 	once           sync.Once
 }
 
@@ -365,7 +366,12 @@ func (f *cdcConsensusFixture) makeData(t *testing.T, cfg *ServerConfig, root str
 			t.Fatal(err)
 		}
 		f.data[id] = server
-		h := httptest.NewServer(server)
+		h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPut {
+				f.dataPuts.Add(1)
+			}
+			server.ServeHTTP(w, r)
+		}))
 		f.dataHTTP = append(f.dataHTTP, h)
 		members = append(members, placement.Member{NodeID: id, StorageIncarnation: "disk", Endpoints: []string{h.URL}, Healthy: true})
 	}

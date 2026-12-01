@@ -72,6 +72,10 @@ type writeLease struct {
 	pendingObjects  int
 	durable         *writerlease.Record
 	cleanupSlot     bool
+	// createFirst is set only when this lease was adopted from the exact
+	// create-with-lease reservation for this handle's first full window. It is
+	// local routing evidence; durable lease/admission checks still run below.
+	createFirst bool
 }
 type externalFile interface {
 	ExternalSnapshot(context.Context) (meta.Entry, error)
@@ -703,6 +707,8 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 		return reply{Object: &directObject{ID: q.ObjectID, Ref: toWire(obj.ref), Existing: true}}, nil
 	case "direct.publish_commit":
 		return s.publishCommitDirect(ctx, ef, l, q), nil
+	case "direct.publish_commit_close":
+		return s.publishCommitCloseDirect(ctx, p, ef, f, l, q), nil
 	case "direct.publish_batch":
 		return s.publishDirectBatch(ctx, l, q), nil
 	case "direct.commit":

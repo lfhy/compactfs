@@ -11,7 +11,6 @@ import (
 	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
 	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 	"github.com/lfhy/compactfs/fs/core"
-	"github.com/lfhy/compactfs/fs/meta"
 )
 
 // preparedCreateAccess is the narrow core capability needed to make the
@@ -349,7 +348,7 @@ func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Princi
 			cleanupOpenedData(ctx, coreFile)
 		}
 		failClosed = false
-		return reply{Handle: id, Entry: meta.Entry{Inode: record.FileID}, Direct: &plan}, nil
+		return reply{Handle: id, Entry: stripEntry(entry), Direct: &plan}, nil
 	}
 }
 
@@ -363,8 +362,15 @@ func (s *Server) enterCreateLeaseRecovery() {
 		return
 	}
 	s.mu.Lock()
-	s.recoveryRequired = true
+	s.enterCreateLeaseRecoveryLocked()
 	s.mu.Unlock()
+}
+
+func (s *Server) enterCreateLeaseRecoveryLocked() {
+	if s == nil {
+		return
+	}
+	s.recoveryRequired = true
 }
 
 func (s *Server) releaseCreateLeaseLocked(f *sharedFile) {

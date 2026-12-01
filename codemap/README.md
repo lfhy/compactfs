@@ -1,3 +1,5 @@
+2026-12-02 Optional Files `Client.CreateDataWriteClose` implements a new fixed/raw first-window `create-with-lease -> begin-prepare -> three RF3 PUTs -> direct.publish_commit_close` path. The final request keeps the original placement+namespace ordered range, receipt, Lease/Fence/CAS/expiry checks and uses the original core fresh Sync/Close before returning `durable_closed`; pre-handler refusals are explicit rejected outcomes, unknown ACKs do not replay and exact completed-handle close retries are bounded. See [record](../docs/files-whole-file-close-20261202.md).
+
 2026-12-02 The create+writerlease c1 A/B is complete but below gate at +3.34% median. It cuts durable Raft ranges about 3->2 while preserving five domain payloads, stays optional, and does not close the 20.54x old/current gap. See `docs/create-lease-c1-ab-20261202.md`.
 
 2026-12-02 Multiwriter evidence distinguishes actual create-with-lease responses through `File.HasFirstWriteLease` and raw per-worker counters, so scalar fallback is not mistaken for the optimized path. See `docs/create-lease-path-counters-20261202.md`.

@@ -310,7 +310,7 @@ func (c *Client) CreateData(ctx context.Context, parent uint64, name string, siz
 	if e != nil {
 		return nil, e
 	}
-	return &File{client: c, id: r.Handle, inode: r.Entry.Inode, generation: generation}, nil
+	return &File{client: c, id: r.Handle, inode: r.Entry.Inode, generation: generation, entry: r.Entry}, nil
 }
 
 // CreateDataWithLease optionally creates a new fixed/raw file and a durable
@@ -337,7 +337,7 @@ func (c *Client) CreateDataWithLease(ctx context.Context, parent uint64, name st
 		return nil, errors.New("invalid create-with-lease response")
 	}
 	plan := *r.Direct
-	return &File{client: c, id: r.Handle, inode: r.Entry.Inode, generation: generation, createPlan: &plan}, nil
+	return &File{client: c, id: r.Handle, inode: r.Entry.Inode, generation: generation, createPlan: &plan, entry: r.Entry}, nil
 }
 func (c *Client) SetAttr(ctx context.Context, inode uint64, a core.AttrUpdate) (meta.Entry, error) {
 	r, e := c.call(ctx, "setattr", request{Inode: inode, Attr: a})
@@ -391,6 +391,9 @@ type File struct {
 	closed     bool
 	writeMu    sync.Mutex
 	generation uint64
+	// entry is the original create response used by the optional whole-file
+	// API to return the already committed inode metadata without another read.
+	entry meta.Entry
 	// createPlan is the exact first-window lease returned by create. The
 	// server still owns adoption; this copy is protocol evidence and is never
 	// treated as a local lock or a replacement for fresh lease admission.
@@ -405,6 +408,17 @@ func (f *File) Inode() uint64 { return f.inode }
 // session evidence only and never substitutes for fresh lease admission on a
 // write.
 func (f *File) HasFirstWriteLease() bool { return f != nil && f.createPlan != nil }
+
+// Entry returns the metadata observed when this handle was created or opened.
+// It is not a freshness proof; callers requiring current metadata must Stat.
+func (f *File) Entry() meta.Entry {
+	if f == nil {
+		return meta.Entry{}
+	}
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	return f.entry
+}
 
 func (f *File) call(ctx context.Context, method string, q request) (reply, error) {
 	f.mu.RLock()

@@ -102,7 +102,10 @@ func (s *Server) handleDirectBeginPrepare(ctx context.Context, p cluster.Princip
 // transport error, or malformed response never authorizes replay or fallback.
 func (f *File) beginPrepare(ctx context.Context, body []byte) (reply, error) {
 	hash := chunk.Hash(body)
-	d, err := clusterdata.NewScopedDescriptor(f.client.info.NamespaceID, hash, int64(len(body)), "raw", body)
+	f.client.connectionMu.RLock()
+	namespaceID := f.client.info.NamespaceID
+	f.client.connectionMu.RUnlock()
+	d, err := clusterdata.NewScopedDescriptor(namespaceID, hash, int64(len(body)), "raw", body)
 	if err != nil {
 		return reply{}, err
 	}
