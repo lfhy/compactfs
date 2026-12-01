@@ -196,7 +196,11 @@ func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Princi
 			cleanupSlot = true
 		default:
 			s.flushLeaseCleanup()
-			return failure(syscall.EAGAIN), nil
+			// No durable create or acquire has been prepared yet. The optional
+			// optimization must not make a bounded cleanup backlog a user-visible
+			// write failure; reserve nothing and let the client use its original
+			// scalar create plus first-write Acquire path.
+			return reply{CreateLeaseStatus: createLeaseFallback}, nil
 		}
 	}
 	var acquired *writerlease.PreparedAcquire

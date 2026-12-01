@@ -583,6 +583,39 @@ func TestCreateDataWithLeaseFallbackIgnoresAllocatedFields(t *testing.T) {
 	}
 }
 
+func TestCreateDataWithLeaseCleanupPressureFallsBackBeforeProposal(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, func(cfg *ServerConfig) {
+		cfg.MaxPlans = 1
+	})
+	// Occupy the one cleanup permit. The optional optimization previously
+	// returned EAGAIN even though it had made no durable mutation; a client then
+	// turned a temporary internal backlog into a failed file write.
+	f.files.server.cleanupSlots <- struct{}{}
+	client, calls := createLeaseClient(t, f.files)
+	created, err := client.CreateDataWithLease(t.Context(), 1, "cleanup-fallback", 64<<10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls.count("create_data_with_lease") != 1 || calls.count("create_data") != 1 {
+		t.Fatalf("cleanup fallback RPCs new=%d old=%d", calls.count("create_data_with_lease"), calls.count("create_data"))
+	}
+	entry, err := f.namespace.LookupAttr(1, "cleanup-fallback")
+	if err != nil || entry.Inode == 0 || entry.Size != 64<<10 {
+		t.Fatalf("cleanup fallback entry=%+v err=%v", entry, err)
+	}
+	listed, err := f.nodes["a"].leases.List(f.ctx, writerlease.Selector{SessionID: client.session}, 16)
+	if err != nil || len(listed.Leases) != 0 {
+		t.Fatalf("cleanup fallback retained leases: %+v err=%v", listed, err)
+	}
+	<-f.files.server.cleanupSlots
+	if err := created.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCreateDataWithLeaseOldPeerPreAdmittedScalarIsFenced(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	f := newConsensusFixture(t, false, true, true, func(cfg *ServerConfig) {
