@@ -84,6 +84,33 @@ Gateway + 三 RF3 Data 进程；`metadata_engine=bbolt`、`sync_mode=backend`、
 乐观估计。说明这条 RPC 的主要时间仍在两个 native 域各自的 Apply/Sync、
 Authority journal 事务和 RTT，而不是单次提案本身。
 
+## 写路径分段计时（临时诊断，未提交）
+
+为定位剩余串行成本，在 disk4 的 disposable worktree
+`/srv/compactfs-xfs/disk4/cpfs-stage-timing-src2` 中只给基准客户端和 SDK 加了
+环境变量门控计时，产品二进制仍是当前 HEAD 构建，计时改动未进入主仓库。smoke
+c=1，1000 次 64 KiB write，单轮墙钟 9.206 s：
+
+| 阶段 | 总耗时 | 每操作 |
+|---|---:|---:|
+| CreateData | 1.547 s | 1.55 ms |
+| direct.begin | 1.495 s | 1.50 ms |
+| prepare + RF3 PUT | 2.614 s | 2.61 ms |
+| publish_commit | 2.715 s | 2.72 ms |
+| File.Sync(true) | 0.412 s | 0.41 ms |
+| File.Close | 0.392 s | 0.39 ms |
+
+`WriteAt` 内部约 6.85 ms/op，占总量约 74%；其中 begin、RF3 上传与最终提交大致
+三分。CreateData 与 begin 各约 1.5 ms，接近一条 Authority 轮次；Sync/Close 只
+剩控制往返，因为服务端已短路持久工作。这说明下一项有真实希望的工作必须把
+CreateData 的 namespace create 与 writerlease Acquire 合并成一条有序 range，
+或把 begin 的 lease 前置到创建时；仅继续削减单次 fsync 或事务数没有依据。
+
+证据：`/srv/compactfs-xfs/disk4/cpfs-multiwriter-benchmark-6q5ex7on/results/smoke-write-c1/`
+（`CPFS_STAGE_TIMING`/`CPFS_WRITE_TIMING`），报告
+`/srv/compactfs-xfs/disk4/cpfs-stage-timing-20261201e/`。该计时 worktree 不是
+正式性能资格，也不包含产品改动。
+
 ## 为什么没有关闭 20× 差距
 
 当前 c=1 每文件仍串行经过四条约 2 ms 级 Authority 命令：CreateData 的
