@@ -1,0 +1,436 @@
+package authority
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+
+	"github.com/lfhy/compactfs/utils/hashicorpraft"
+	bolt "go.etcd.io/bbolt"
+)
+
+const (
+	migrationFenceCommandFormat  = "compactfs-authority-migration-fence-command"
+	migrationFenceCommandVersion = uint32(1)
+	migrationFenceCommandInstall = "install"
+	migrationFenceCommandClear   = "clear"
+	migrationControlFormat       = "compactfs-authority-migration-control"
+	migrationControlVersion      = uint32(1)
+)
+
+var (
+	errMigrationFenceCommand = errors.New("invalid migration fence control command")
+	migrationControlKey      = []byte("last")
+)
+
+// migrationFenceCommand is a consensus control record. It is deliberately
+// separate from Entry: installing or clearing a fence must not move the
+// application journal cut that the fence names.
+type migrationFenceCommand struct {
+	Format      string          `json:"format"`
+	Version     uint32          `json:"version"`
+	Operation   string          `json:"operation"`
+	MigrationID string          `json:"migration_id,omitempty"`
+	Fence       *MigrationFence `json:"fence,omitempty"`
+}
+
+type migrationFenceControlMetadata struct {
+	Index         uint64
+	Term          uint64
+	PayloadSHA256 string
+}
+
+type migrationFenceControlRecord struct {
+	Format        string   `json:"format"`
+	Version       uint32   `json:"version"`
+	Engine        EngineID `json:"engine"`
+	EngineVersion uint32   `json:"engine_version"`
+	Operation     string   `json:"operation"`
+	MigrationID   string   `json:"migration_id"`
+	FenceSHA256   string   `json:"fence_sha256,omitempty"`
+	Index         uint64   `json:"index"`
+	Term          uint64   `json:"term"`
+	PayloadSHA256 string   `json:"payload_sha256,omitempty"`
+}
+
+func migrationFenceDigest(fence MigrationFence) (string, error) {
+	raw, err := json.Marshal(fence)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func migrationFencePayloadDigest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func migrationFenceCommandRecord(command migrationFenceCommand, metadata migrationFenceControlMetadata, engine consensusEngine) (migrationFenceControlRecord, error) {
+	record := migrationFenceControlRecord{
+		Format: migrationControlFormat, Version: migrationControlVersion,
+		Engine: engine.ID, EngineVersion: engine.Version,
+		Operation: command.Operation, MigrationID: command.MigrationID,
+		Index: metadata.Index, Term: metadata.Term, PayloadSHA256: metadata.PayloadSHA256,
+	}
+	if command.Fence != nil {
+		digest, err := migrationFenceDigest(*command.Fence)
+		if err != nil {
+			return record, err
+		}
+		record.MigrationID = command.Fence.MigrationID
+		record.FenceSHA256 = digest
+	}
+	return record, nil
+}
+
+func encodeMigrationFenceCommand(command migrationFenceCommand) ([]byte, error) {
+	if err := validateMigrationFenceCommand(command); err != nil {
+		return nil, err
+	}
+	return json.Marshal(command)
+}
+
+// decodeMigrationFenceCommand returns recognized=true when the JSON carries
+// this command's format marker. A malformed recognized command is an error;
+// callers must not fall back to treating it as a journal Entry.
+func decodeMigrationFenceCommand(data []byte) (command migrationFenceCommand, recognized bool, err error) {
+	fields, err := inspectCommandJSONObject(data)
+	if err != nil {
+		return command, false, err
+	}
+	var marker struct {
+		Format string `json:"format"`
+	}
+	if err := json.Unmarshal(data, &marker); err != nil {
+		return command, false, fmt.Errorf("%w: decode marker: %v", errMigrationFenceCommand, err)
+	}
+	if marker.Format != migrationFenceCommandFormat {
+		return command, false, nil
+	}
+	for key := range fields {
+		switch key {
+		case "format", "version", "operation", "migration_id", "fence":
+		default:
+			return command, true, fmt.Errorf("%w: unknown field %q", errMigrationFenceCommand, key)
+		}
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&command); err != nil {
+		return command, true, fmt.Errorf("%w: decode: %v", errMigrationFenceCommand, err)
+	}
+	if err := decoder.Decode(&struct{}{}); err == nil {
+		return command, true, fmt.Errorf("%w: trailing JSON", errMigrationFenceCommand)
+	} else if !errors.Is(err, io.EOF) {
+		return command, true, fmt.Errorf("%w: trailing data: %v", errMigrationFenceCommand, err)
+	}
+	if err := validateMigrationFenceCommand(command); err != nil {
+		return command, true, err
+	}
+	canonical, err := json.Marshal(command)
+	if err != nil || !bytes.Equal(data, canonical) {
+		return command, true, fmt.Errorf("%w: noncanonical JSON", errMigrationFenceCommand)
+	}
+	return command, true, nil
+}
+
+func validateMigrationFenceCommand(command migrationFenceCommand) error {
+	if command.Format != migrationFenceCommandFormat || command.Version != migrationFenceCommandVersion {
+		return fmt.Errorf("%w: unsupported format or version", errMigrationFenceCommand)
+	}
+	switch command.Operation {
+	case migrationFenceCommandInstall:
+		if command.MigrationID != "" || command.Fence == nil {
+			return fmt.Errorf("%w: install requires only a fence", errMigrationFenceCommand)
+		}
+		if err := command.Fence.validate(); err != nil {
+			return err
+		}
+	case migrationFenceCommandClear:
+		if command.Fence != nil || !migrationIDPattern.MatchString(command.MigrationID) {
+			return fmt.Errorf("%w: clear requires a migration id", errMigrationFenceCommand)
+		}
+	default:
+		return fmt.Errorf("%w: unknown operation %q", errMigrationFenceCommand, command.Operation)
+	}
+	return nil
+}
+
+// applyMigrationFenceCommand atomically updates the durable fence bucket and
+// the Authority state. Every consensus member invokes this callback; runtime
+// suspension is published only after the transaction commits.
+func (a *Authority) applyMigrationFenceCommand(ctx context.Context, command migrationFenceCommand, metadata migrationFenceControlMetadata, hook func(*bolt.Tx) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := validateMigrationFenceCommand(command); err != nil {
+		return err
+	}
+	var next *MigrationFence
+	status := a.journalStatusApply()
+	engine, err := consensusEngineFromStatus(status)
+	if err != nil {
+		return err
+	}
+	record, err := migrationFenceCommandRecord(command, metadata, engine)
+	if err != nil {
+		return err
+	}
+	recordRaw, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	persisted := a.persistentState(status)
+	err = a.db.Update(func(tx *bolt.Tx) error {
+		bucket, err := tx.CreateBucketIfNotExists(migrationFenceBucket)
+		if err != nil {
+			return err
+		}
+		var current *MigrationFence
+		if raw := bucket.Get(migrationFenceKey); len(raw) != 0 {
+			var fence MigrationFence
+			if err := decodeDurableMigrationFence(raw, &fence); err != nil {
+				return err
+			}
+			current = &fence
+		}
+		switch command.Operation {
+		case migrationFenceCommandInstall:
+			if current != nil && *current != *command.Fence {
+				return fmt.Errorf("%w: a different migration fence is already active", ErrMigrationFenced)
+			}
+			if current == nil {
+				raw, err := json.Marshal(command.Fence)
+				if err != nil {
+					return err
+				}
+				if err := bucket.Put(migrationFenceKey, raw); err != nil {
+					return err
+				}
+			}
+			copy := *command.Fence
+			next = &copy
+		case migrationFenceCommandClear:
+			if current != nil {
+				if current.MigrationID != command.MigrationID {
+					return fmt.Errorf("%w: migration id differs", ErrMigrationFenced)
+				}
+				if err := bucket.Delete(migrationFenceKey); err != nil {
+					return err
+				}
+			}
+		}
+		if err := putState(tx, persisted); err != nil {
+			return err
+		}
+		control, err := tx.CreateBucketIfNotExists(migrationControlBucket)
+		if err != nil {
+			return err
+		}
+		if err := control.Put(migrationControlKey, recordRaw); err != nil {
+			return err
+		}
+		if hook != nil {
+			return hook(tx)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.state = persisted
+	a.migrationFence = next
+	weighted, hashicorp := a.raft, a.hashicorp
+	a.mu.Unlock()
+	if weighted != nil {
+		weighted.activeTerm.Store(0)
+	}
+	if hashicorp != nil {
+		hashicorp.activeTerm.Store(0)
+		hashicorp.suspended.Store(next != nil)
+	}
+	return nil
+}
+
+func decodeDurableMigrationFenceControl(raw []byte, record *migrationFenceControlRecord) error {
+	if len(raw) == 0 {
+		return errors.New("empty migration control marker")
+	}
+	if err := rejectDuplicateJSONKeys(raw); err != nil {
+		return err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(record); err != nil {
+		return err
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return errors.New("migration control marker has trailing data")
+	}
+	canonical, err := json.Marshal(record)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return errors.New("migration control marker is not canonical JSON")
+	}
+	if record.Format != migrationControlFormat || record.Version != migrationControlVersion ||
+		record.EngineVersion == 0 || !migrationIDPattern.MatchString(record.MigrationID) {
+		return errors.New("migration control marker identity is invalid")
+	}
+	if err := validatePlayableEngine(consensusEngine{ID: record.Engine, Version: record.EngineVersion}); err != nil {
+		return err
+	}
+	if record.Operation != migrationFenceCommandInstall && record.Operation != migrationFenceCommandClear {
+		return errors.New("migration control marker operation is invalid")
+	}
+	if record.Operation == migrationFenceCommandInstall {
+		if len(record.FenceSHA256) != sha256.Size*2 {
+			return errors.New("migration control install marker lacks a fence digest")
+		}
+		if _, err := hex.DecodeString(record.FenceSHA256); err != nil {
+			return errors.New("migration control install marker has an invalid fence digest")
+		}
+	} else if record.FenceSHA256 != "" {
+		return errors.New("migration control clear marker has a fence digest")
+	}
+	if record.PayloadSHA256 != "" {
+		if len(record.PayloadSHA256) != sha256.Size*2 {
+			return errors.New("migration control marker has an invalid payload digest")
+		}
+		if _, err := hex.DecodeString(record.PayloadSHA256); err != nil {
+			return errors.New("migration control marker has an invalid payload digest")
+		}
+	}
+	return nil
+}
+
+func (a *Authority) migrationFenceControlMatches(command migrationFenceCommand, engine consensusEngine) (bool, error) {
+	var record migrationFenceControlRecord
+	err := a.db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(migrationControlBucket)
+		if bucket == nil {
+			return nil
+		}
+		raw := bucket.Get(migrationControlKey)
+		if len(raw) == 0 {
+			return nil
+		}
+		return decodeDurableMigrationFenceControl(raw, &record)
+	})
+	wantMigrationID := command.MigrationID
+	if command.Fence != nil {
+		wantMigrationID = command.Fence.MigrationID
+	}
+	if err != nil || record.Format != migrationControlFormat || record.Version != migrationControlVersion ||
+		record.Engine != engine.ID || record.EngineVersion != engine.Version || record.Operation != command.Operation || record.MigrationID != wantMigrationID {
+		return false, err
+	}
+	if command.Fence == nil {
+		return true, nil
+	}
+	digest, err := migrationFenceDigest(*command.Fence)
+	return err == nil && record.FenceSHA256 == digest, err
+}
+
+func (a *Authority) replayOlderMigrationFenceCommand(command migrationFenceCommand) error {
+	// A control record below the persisted Raft watermark can only be safely
+	// replayed when its exact marker and resulting state are still present.
+	status := a.journalStatusApply()
+	engine, err := consensusEngineFromStatus(status)
+	if err != nil {
+		return err
+	}
+	matched, err := a.migrationFenceControlMatches(command, engine)
+	if err != nil {
+		return fmt.Errorf("%w: invalid migration control marker: %v", ErrRaftFSMReplay, err)
+	}
+	if !matched {
+		return fmt.Errorf("%w: older migration fence control marker differs", ErrRaftFSMReplay)
+	}
+	if command.Operation == migrationFenceCommandInstall {
+		current, ok := a.migrationFenceSnapshot()
+		if !ok || current != *command.Fence {
+			return fmt.Errorf("%w: older migration fence install is not durably present", ErrRaftFSMReplay)
+		}
+	} else if _, ok := a.migrationFenceSnapshot(); ok {
+		return fmt.Errorf("%w: older migration fence clear did not remain cleared", ErrRaftFSMReplay)
+	}
+	return nil
+}
+
+// proposeMigrationFenceCommand submits the control record through the active
+// consensus engine. It intentionally bypasses the ordinary migration fence
+// admission check so Clear can recover a fenced runtime and Install can
+// re-drive a locally durable fence to every member after a leader change.
+func (a *Authority) proposeMigrationFenceCommand(ctx context.Context, command migrationFenceCommand, expectedApplied uint64, expectedHead string) error {
+	data, err := encodeMigrationFenceCommand(command)
+	if err != nil {
+		return err
+	}
+	if len(data) > a.cfg.MaxEntryBytes {
+		return ErrCommandTooLarge
+	}
+	if a.cfg.Weighted {
+		r, err := a.weightedRuntime()
+		if err != nil {
+			return err
+		}
+		call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+		defer stop()
+		v := r.engine.Status()
+		if v.Role != "leader" || !v.Ready || v.Error != "" {
+			return ErrNotLeader
+		}
+		if err := r.engine.ReadBarrier(call); err != nil {
+			return errors.Join(ErrIndeterminate, authorityRaftError(err))
+		}
+		v = r.engine.Status()
+		if v.Role != "leader" || !v.Ready || v.Error != "" {
+			return ErrNotLeader
+		}
+		proof, err := r.engine.ProposeInTermProof(call, v.Term, data)
+		if err != nil {
+			return errors.Join(ErrIndeterminate, authorityRaftError(err))
+		}
+		if proof.Role != "leader" || proof.Term != v.Term || !proof.Ready {
+			return ErrIndeterminate
+		}
+		return nil
+	}
+	if a.cfg.Hashicorp != nil {
+		r, err := a.hashicorpRuntime()
+		if err != nil {
+			return err
+		}
+		call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+		defer stop()
+		if err := r.node.VerifyLeader(call); err != nil {
+			return mapHashicorpLeadershipError(err)
+		}
+		now := r.node.Status()
+		if now.State != "Leader" || now.Term == 0 || !now.Ready {
+			return ErrNotLeader
+		}
+		proposal, err := r.node.ProposeInTerm(call, now.Term, data)
+		if err != nil {
+			if errors.Is(err, hashicorpraft.ErrCommitted) {
+				r.poison(err)
+			}
+			return mapHashicorpProposalError(err)
+		}
+		result, ok := proposal.Response.(RaftApplyResult)
+		if !ok || result.Index != proposal.Index || result.Term != now.Term || result.Sequence != expectedApplied || result.HeadHash != expectedHead {
+			err = fmt.Errorf("%w: migration fence proposal index=%d term=%d result=%T %+v", ErrDiverged, proposal.Index, proposal.Term, proposal.Response, proposal.Response)
+			r.poison(err)
+			return errors.Join(ErrIndeterminate, err)
+		}
+		return nil
+	}
+	return fmt.Errorf("%w: migration fence requires a consensus engine", ErrNotReady)
+}

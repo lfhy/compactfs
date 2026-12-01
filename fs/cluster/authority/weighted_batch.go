@@ -117,6 +117,20 @@ func (a *Authority) applyWeightedBatch(ctx context.Context, commands []raft.Entr
 	a.raftApplyMu.Lock()
 	defer a.raftApplyMu.Unlock()
 	for done := 0; done < len(commands); {
+		if command, recognized, err := decodeMigrationFenceCommand(commands[done].Data); recognized {
+			if err != nil {
+				return done, err
+			}
+			entry := commands[done]
+			if err := a.applyMigrationFenceCommand(ctx, command, migrationFenceControlMetadata{Index: entry.Index, Term: entry.Term, PayloadSHA256: migrationFencePayloadDigest(entry.Data)}, nil); err != nil {
+				return done, err
+			}
+			done++
+			if done == len(commands) {
+				return done, nil
+			}
+			continue
+		}
 		first, err := a.decodeWeightedEntry(commands[done].Data)
 		if err != nil {
 			return done, err

@@ -23,9 +23,10 @@ var (
 	entriesBucket = []byte("authority-entries-v1")
 	// fsmBucket stores the deterministic Raft FSM watermark. It is additive:
 	// opening an older database creates it without rewriting any entry.
-	fsmBucket            = []byte("authority-raft-fsm-v1")
-	migrationFenceBucket = []byte("authority-migration-fence-v1")
-	stateKey             = []byte("state")
+	fsmBucket              = []byte("authority-raft-fsm-v1")
+	migrationFenceBucket   = []byte("authority-migration-fence-v1")
+	migrationControlBucket = []byte("authority-migration-control-v1")
+	stateKey               = []byte("state")
 )
 
 const filename = "authority.db"
@@ -110,6 +111,9 @@ func Open(cfg Config) (*Authority, error) {
 		}
 		fenceBucket, err := tx.CreateBucketIfNotExists(migrationFenceBucket)
 		if err != nil {
+			return err
+		}
+		if _, err = tx.CreateBucketIfNotExists(migrationControlBucket); err != nil {
 			return err
 		}
 		if raw := fenceBucket.Get(migrationFenceKey); raw != nil {

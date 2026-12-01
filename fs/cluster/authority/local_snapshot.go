@@ -307,6 +307,12 @@ func (a *Authority) captureLocalSnapshot(ctx context.Context, meta raft.Snapshot
 // Authority prefix. Callers must hold a stable cut: either the Raft apply lock
 // for a local snapshot or the consensus engine's serialized snapshot boundary.
 func (a *Authority) captureAppliedImage(ctx context.Context, status Status) (encodedAuthoritySnapshotImage, error) {
+	// A replicated migration fence is carried by the retained consensus
+	// control record. Do not compact it into an engine-neutral snapshot that
+	// cannot represent fence state; ClearMigrationFence re-enables snapshots.
+	if a.migrationFenced() {
+		return encodedAuthoritySnapshotImage{}, ErrMigrationFenced
+	}
 	a.mu.RLock()
 	participants := make(map[string]SnapshotParticipant, len(a.snapshots))
 	for domain, participant := range a.snapshots {

@@ -387,7 +387,15 @@ func (a *Authority) weightedTransactWithPostCommitProof(ctx context.Context, dom
 	return Result{e.Sequence, s.Epoch, s.Incarnation}, postCommit, nil
 }
 
-func (a *Authority) applyWeighted(ctx context.Context, _, _ uint64, payload []byte) error {
+func (a *Authority) applyWeighted(ctx context.Context, index, term uint64, payload []byte) error {
+	if command, recognized, err := decodeMigrationFenceCommand(payload); recognized {
+		if err != nil {
+			return err
+		}
+		a.raftApplyMu.Lock()
+		defer a.raftApplyMu.Unlock()
+		return a.applyMigrationFenceCommand(ctx, command, migrationFenceControlMetadata{Index: index, Term: term, PayloadSHA256: migrationFencePayloadDigest(payload)}, nil)
+	}
 	e, err := a.decodeWeightedEntry(payload)
 	if err != nil {
 		return err

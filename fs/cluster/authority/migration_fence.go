@@ -2,11 +2,8 @@ package authority
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-
-	bolt "go.etcd.io/bbolt"
 )
 
 const (
@@ -114,60 +111,37 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 	}
 	defer a.release()
 	if current, ok := a.migrationFenceSnapshot(); ok {
-		if current == fence {
-			// A durable fence may have been written immediately before a
-			// process crash or a leader change.  Do not let a retry turn that
-			// local record into fresh operator evidence without re-establishing
-			// leadership, quorum and the exact source cut.  In particular, an
-			// old follower must not acknowledge a fence that was only installed
-			// on its own disk before the cluster moved to another leader.
-			if err := a.migrationFenceQuorumBarrier(ctx); err != nil {
-				return err
-			}
-			status := a.Status()
-			if status.Role != Leader {
-				return ErrNotLeader
-			}
-			if !migrationFenceForCut(fence, status) {
-				return fmt.Errorf("%w: existing fence source cut differs from current Authority status", ErrMigrationMismatch)
-			}
-			if err := a.validateMigrationWatermarks(ctx); err != nil {
-				return err
-			}
-			status = a.Status()
-			if status.Role != Leader {
-				return ErrNotLeader
-			}
-			if !migrationFenceForCut(fence, status) {
-				return fmt.Errorf("%w: existing fence source cut changed during retry validation", ErrMigrationMismatch)
-			}
-			return nil
+		if current != fence {
+			return fmt.Errorf("%w: a different migration fence is already active", ErrMigrationFenced)
 		}
-		return fmt.Errorf("%w: a different migration fence is already active", ErrMigrationFenced)
 	}
 	status := a.Status()
 	if status.Role != Leader {
 		return ErrNotLeader
 	}
-	if !status.Active || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
-		return fmt.Errorf("%w: migration fence requires an active stable Authority cut", ErrNotReady)
-	}
-	engine, err := consensusEngineFromStatus(status)
-	if err != nil {
-		return err
-	}
-	if fence.Destination.Engine != engine.ID || fence.Destination.Version != engine.Version {
-		return fmt.Errorf("%w: fence destination %s/v%d does not match current %s/v%d", ErrMigrationMismatch,
-			fence.Destination.Engine, fence.Destination.Version, engine.ID, engine.Version)
-	}
-	if !migrationFenceForCut(fence, status) {
-		return fmt.Errorf("%w: fence source cut differs from current Authority status", ErrMigrationMismatch)
+	if _, ok := a.migrationFenceSnapshot(); !ok {
+		if !status.Active || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
+			return fmt.Errorf("%w: migration fence requires an active stable Authority cut", ErrNotReady)
+		}
+		engine, err := consensusEngineFromStatus(status)
+		if err != nil {
+			return err
+		}
+		if fence.Destination.Engine != engine.ID || fence.Destination.Version != engine.Version {
+			return fmt.Errorf("%w: fence destination %s/v%d does not match current %s/v%d", ErrMigrationMismatch,
+				fence.Destination.Engine, fence.Destination.Version, engine.ID, engine.Version)
+		}
+		if !migrationFenceForCut(fence, status) {
+			return fmt.Errorf("%w: fence source cut differs from current Authority status", ErrMigrationMismatch)
+		}
+	} else if !migrationFenceForCut(fence, status) {
+		return fmt.Errorf("%w: existing fence source cut differs from current Authority status", ErrMigrationMismatch)
 	}
 	if err := a.migrationFenceQuorumBarrier(ctx); err != nil {
 		return err
 	}
 	status = a.Status()
-	if status.Role != Leader || !status.Active || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
+	if status.Role != Leader || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
 		return fmt.Errorf("%w: migration fence source changed during quorum barrier", ErrNotReady)
 	}
 	if !migrationFenceForCut(fence, status) {
@@ -180,40 +154,27 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 	if !migrationFenceForCut(fence, status) {
 		return fmt.Errorf("%w: fence source cut changed during native watermark validation", ErrMigrationMismatch)
 	}
-
-	// Retire dynamic activation before publishing the durable record so a
-	// concurrent status sample cannot observe an active runtime after the fence
-	// has taken effect. The activation loops also check the durable record on
-	// every term and therefore cannot reactivate after restart.
-	a.mu.RLock()
-	weighted := a.raft
-	hashicorp := a.hashicorp
-	a.mu.RUnlock()
-	if weighted != nil {
-		weighted.activeTerm.Store(0)
-	}
-	if hashicorp != nil {
-		hashicorp.suspended.Store(true)
-		hashicorp.activeTerm.Store(0)
-	}
-	status = a.Status()
-	raw, err := json.Marshal(fence)
+	engine, err := consensusEngineFromStatus(status)
 	if err != nil {
 		return err
 	}
-	if err := a.db.Update(func(tx *bolt.Tx) error {
-		if err := putState(tx, a.persistentState(status)); err != nil {
-			return err
+	command := migrationFenceCommand{Format: migrationFenceCommandFormat, Version: migrationFenceCommandVersion,
+		Operation: migrationFenceCommandInstall, Fence: &fence}
+	if current, ok := a.migrationFenceSnapshot(); ok && current == fence {
+		matched, err := a.migrationFenceControlMatches(command, engine)
+		if err != nil {
+			return fmt.Errorf("%w: invalid migration control marker: %v", ErrMigrationMismatch, err)
 		}
-		return tx.Bucket(migrationFenceBucket).Put(migrationFenceKey, raw)
-	}); err != nil {
+		if matched {
+			return nil
+		}
+	}
+	if err := a.proposeMigrationFenceCommand(ctx, command, status.Applied, status.HeadHash); err != nil {
 		return err
 	}
-	a.mu.Lock()
-	a.state = a.persistentState(status)
-	copy := fence
-	a.migrationFence = &copy
-	a.mu.Unlock()
+	if current, ok := a.migrationFenceSnapshot(); !ok || current != fence {
+		return fmt.Errorf("%w: consensus fence apply did not publish the requested fence", ErrIndeterminate)
+	}
 	return nil
 }
 
@@ -229,30 +190,37 @@ func (a *Authority) ClearMigrationFence(ctx context.Context, migrationID string)
 	}
 	defer a.release()
 	fence, ok := a.migrationFenceSnapshot()
-	if !ok {
-		return nil
-	}
-	if fence.MigrationID != migrationID {
+	if ok && fence.MigrationID != migrationID {
 		return fmt.Errorf("%w: migration id differs", ErrMigrationFenced)
 	}
 	status, err := a.migrationFenceClearBarrier(ctx)
 	if err != nil {
 		return err
 	}
-	if !migrationFenceForCut(fence, status) {
+	if ok && !migrationFenceForCut(fence, status) {
 		return fmt.Errorf("%w: Authority cut changed while fenced", ErrMigrationMismatch)
 	}
-	if err := a.db.Update(func(tx *bolt.Tx) error {
-		return tx.Bucket(migrationFenceBucket).Delete(migrationFenceKey)
-	}); err != nil {
+	engine, err := consensusEngineFromStatus(status)
+	if err != nil {
 		return err
 	}
-	a.mu.Lock()
-	a.migrationFence = nil
-	if a.hashicorp != nil {
-		a.hashicorp.suspended.Store(false)
+	command := migrationFenceCommand{Format: migrationFenceCommandFormat, Version: migrationFenceCommandVersion,
+		Operation: migrationFenceCommandClear, MigrationID: migrationID}
+	if !ok {
+		matched, err := a.migrationFenceControlMatches(command, engine)
+		if err != nil {
+			return fmt.Errorf("%w: invalid migration control marker: %v", ErrMigrationMismatch, err)
+		}
+		if matched {
+			return nil
+		}
 	}
-	a.mu.Unlock()
+	if err := a.proposeMigrationFenceCommand(ctx, command, status.Applied, status.HeadHash); err != nil {
+		return err
+	}
+	if _, stillFenced := a.migrationFenceSnapshot(); stillFenced {
+		return fmt.Errorf("%w: consensus fence clear did not publish", ErrIndeterminate)
+	}
 	return nil
 }
 

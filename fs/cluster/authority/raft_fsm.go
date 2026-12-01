@@ -133,6 +133,23 @@ func (a *Authority) applyRaftLog(ctx context.Context, log *raft.Log) any {
 	}
 	switch log.Type {
 	case raft.LogCommand:
+		if command, recognized, err := decodeMigrationFenceCommand(log.Data); recognized {
+			if err != nil {
+				return err
+			}
+			status := a.journalStatusApply()
+			watermark := raftFSMWatermark{
+				Format: raftFSMWatermarkFormat, Version: raftFSMWatermarkVersion,
+				Index: log.Index, Term: log.Term, Kind: kind, PayloadSHA256: payloadSHA,
+				Sequence: status.Applied, HeadHash: status.HeadHash,
+			}
+			if err := a.applyMigrationFenceCommand(ctx, command, migrationFenceControlMetadata{Index: log.Index, Term: log.Term, PayloadSHA256: payloadSHA}, func(tx *bolt.Tx) error {
+				return putRaftWatermark(tx, watermark)
+			}); err != nil {
+				return err
+			}
+			return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: status.Applied, HeadHash: status.HeadHash}
+		}
 		entry, err := DecodeCommand(log.Data, a.cfg.MaxEntryBytes)
 		if err != nil {
 			return err
@@ -188,6 +205,15 @@ func (a *Authority) replayOlderRaftLog(log *raft.Log, watermark raftFSMWatermark
 	case raft.LogConfiguration:
 		return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: watermark.Sequence, HeadHash: watermark.HeadHash, Duplicate: true}
 	case raft.LogCommand:
+		if command, recognized, err := decodeMigrationFenceCommand(log.Data); recognized {
+			if err != nil {
+				return err
+			}
+			if err := a.replayOlderMigrationFenceCommand(command); err != nil {
+				return err
+			}
+			return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: watermark.Sequence, HeadHash: watermark.HeadHash, Duplicate: true}
+		}
 		entry, err := DecodeCommand(log.Data, a.cfg.MaxEntryBytes)
 		if err != nil {
 			return err
