@@ -1,0 +1,154 @@
+package files
+
+import (
+	"context"
+	"errors"
+	"syscall"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/cluster"
+	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
+)
+
+const (
+	beginPreparePrepared = "prepared"
+	beginPrepareFallback = "fallback"
+	beginPrepareBusy     = "busy"
+)
+
+// A request owns only the exact lease it installed, including across Gate2.
+// This pointer is local resource ownership, never a distributed admission proof.
+type directBeginPrepareState struct{ lease *writeLease }
+
+func (s *Server) beginPrepareEnabled() bool {
+	history, known := s.cfg.FileSystem.(interface{ HistoryEnabled() bool })
+	return known && !history.HistoryEnabled() && s.publishCommitEnabled() && s.cfg.Encoder == "raw"
+}
+
+// handleDirectBeginPrepare removes one control round trip, retaining the two
+// independent fresh Gates, durable Acquire and ordinary placement preparation.
+func (s *Server) handleDirectBeginPrepare(ctx context.Context, p cluster.Principal, q request) (any, error) {
+	if !s.beginPrepareEnabled() {
+		return reply{BeginPrepareStatus: beginPrepareFallback}, nil
+	}
+	ref := q.Reference.ref()
+	if q.Offset != 0 || q.Size < 1 || q.Size > int64(min(s.cfg.MaxIO, s.cfg.FileSystem.ChunkSize())) || q.Descriptor == nil ||
+		ref.Codec != "raw" || ref.Manifest != "" || ref.RawSize != q.Size || ref.StoredSize != q.Size ||
+		q.Descriptor.NamespaceID != s.cfg.NamespaceID || q.Descriptor.RawHash != ref.Hash || q.Descriptor.RawSize != q.Size ||
+		q.Descriptor.Codec != "raw" || q.Descriptor.EncodedSize != q.Size || q.Descriptor.Validate(int64(s.cfg.FileSystem.ChunkSize())) != nil {
+		return failure(syscall.EINVAL), nil
+	}
+	if err := lockContext(ctx, &s.mu); err != nil {
+		return nil, err
+	}
+	if s.closed {
+		s.mu.Unlock()
+		return failure(syscall.ESHUTDOWN), nil
+	}
+	err := s.beginMutationLocked()
+	s.mu.Unlock()
+	if err != nil {
+		return failure(err), nil
+	}
+	state, success := &directBeginPrepareState{}, false
+	defer func() {
+		if !success && state.lease != nil {
+			s.mu.Lock()
+			if s.leases[state.lease.plan.ID] == state.lease {
+				s.dropLease(state.lease.plan.ID)
+			}
+			s.mu.Unlock()
+		}
+		// Quiesce must also wait for Gate2 and the exact failed lease cleanup.
+		s.endMutation()
+	}()
+	result, err := s.directBegin(ctx, p, q, state)
+	if err != nil {
+		return nil, err
+	}
+	begin := result.(reply)
+	if begin.Errno != 0 || begin.BeginPrepareStatus != "" {
+		return begin, nil
+	}
+	if begin.Direct == nil || state.lease == nil {
+		return failure(syscall.EIO), nil
+	}
+	// Calling the prepare handler directly does not run handle's entry Gate.
+	// Recheck it explicitly, without retaining either state or file mutex.
+	if s.cfg.Gate != nil {
+		if err := s.cfg.Gate(ctx); err != nil {
+			return failure(err), nil
+		}
+	}
+	q.Lease = begin.Direct.ID
+	result, err = s.handleDirectPrepare(ctx, p, q)
+	if err != nil {
+		return nil, err
+	}
+	prepared := result.(reply)
+	if prepared.Errno != 0 {
+		return prepared, nil
+	}
+	if prepared.Object == nil {
+		return failure(syscall.EIO), nil
+	}
+	success = true // The client now owns the returned plan; unknown ACKs expire.
+	return reply{BeginPrepareStatus: beginPreparePrepared, Direct: begin.Direct, Object: prepared.Object}, nil
+}
+
+// beginPrepare retries only an explicit pre-Acquire busy result. An errno,
+// transport error, or malformed response never authorizes replay or fallback.
+func (f *File) beginPrepare(ctx context.Context, body []byte) (reply, error) {
+	hash := chunk.Hash(body)
+	d, err := clusterdata.NewScopedDescriptor(f.client.info.NamespaceID, hash, int64(len(body)), "raw", body)
+	if err != nil {
+		return reply{}, err
+	}
+	q := request{Size: int64(len(body)), GrantFormat: directGrantFormat, Descriptor: &d, Reference: toWire(chunk.Ref{Hash: hash, RawSize: int64(len(body)), StoredSize: int64(len(body)), Codec: "raw"})}
+	deadline := time.NewTimer(2 * time.Minute)
+	defer deadline.Stop()
+	for {
+		r, err := f.call(ctx, "direct.begin_prepare", q)
+		if err != nil {
+			return reply{}, err
+		}
+		switch r.BeginPrepareStatus {
+		case beginPreparePrepared:
+			if r.Direct == nil || r.Direct.ID == "" || r.Object == nil || r.Object.ID == "" || r.Direct.Index != 0 || r.Direct.Size < 0 || r.Direct.Size > q.Size ||
+				r.Object.Ref.Hash != hash || r.Object.Ref.RawSize != q.Size {
+				if r.Direct != nil && r.Direct.ID != "" {
+					f.abortDirect(r.Direct.ID)
+				}
+				return reply{}, errors.New("invalid combined upload plan")
+			}
+			return r, nil
+		case beginPrepareFallback, beginPrepareBusy:
+			if r.Direct != nil || r.Object != nil {
+				return reply{}, errors.New("allocated combined fallback plan")
+			}
+			if r.BeginPrepareStatus == beginPrepareFallback {
+				return r, nil
+			}
+		default:
+			return reply{}, errors.New("missing combined upload status")
+		}
+		retry := time.NewTimer(2 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			retry.Stop()
+			return reply{}, ctx.Err()
+		case <-deadline.C:
+			retry.Stop()
+			return reply{}, syscall.EAGAIN
+		case <-retry.C:
+		}
+	}
+}
+
+func (f *File) beginPrepareSupported(off int64) bool {
+	f.client.connectionMu.RLock()
+	enabled := f.client.info.BeginPrepare && f.client.info.PublishCommit && f.client.info.Format.Chunking == "fixed"
+	f.client.connectionMu.RUnlock()
+	return off == 0 && enabled && f.client.encoder.Name() == "raw"
+}

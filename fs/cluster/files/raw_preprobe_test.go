@@ -115,13 +115,13 @@ func TestDirectFixedRawDedupUsesPrepareCanonicalRef(t *testing.T) {
 	if got := afterRPCs["direct.lookup"] - beforeRPCs["direct.lookup"]; got != 0 {
 		t.Fatalf("fresh fixed raw write issued %d direct.lookup calls", got)
 	}
-	if got := afterRPCs["direct.prepare"] - beforeRPCs["direct.prepare"]; got != 1 {
-		t.Fatalf("fresh fixed raw write issued %d direct.prepare calls, want 1", got)
+	if got := afterRPCs["direct.begin_prepare"] - beforeRPCs["direct.begin_prepare"]; got != 1 {
+		t.Fatalf("fresh fixed raw write issued %d direct.begin_prepare calls, want 1", got)
 	}
 	if got := afterRPCs["direct.publish_commit"] - beforeRPCs["direct.publish_commit"]; got != 1 {
 		t.Fatalf("fresh fixed raw write issued %d direct.publish_commit calls, want 1", got)
 	}
-	for _, method := range []string{"direct.publish", "direct.commit"} {
+	for _, method := range []string{"direct.begin", "direct.prepare", "direct.publish", "direct.commit"} {
 		if got := afterRPCs[method] - beforeRPCs[method]; got != 0 {
 			t.Fatalf("fresh fixed raw write issued %d %s calls, want 0", got, method)
 		}
@@ -141,8 +141,8 @@ func TestDirectFixedRawDedupUsesPrepareCanonicalRef(t *testing.T) {
 	if got := afterRPCs["direct.lookup"] - beforeRPCs["direct.lookup"]; got != 0 {
 		t.Fatalf("deduplicated fixed raw write issued %d direct.lookup calls", got)
 	}
-	if got := afterRPCs["direct.prepare"] - beforeRPCs["direct.prepare"]; got != 1 {
-		t.Fatalf("deduplicated fixed raw write issued %d direct.prepare calls, want 1", got)
+	if got := afterRPCs["direct.begin_prepare"] - beforeRPCs["direct.begin_prepare"]; got != 1 {
+		t.Fatalf("deduplicated fixed raw write issued %d direct.begin_prepare calls, want 1", got)
 	}
 	if got := afterRPCs["direct.publish"] - beforeRPCs["direct.publish"]; got != 0 {
 		t.Fatalf("deduplicated fixed raw write issued %d direct.publish calls, want 0", got)

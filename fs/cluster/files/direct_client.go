@@ -146,7 +146,21 @@ func (f *File) directWriteAt(ctx context.Context, p []byte, off int64) (int, err
 	return total, nil
 }
 func (f *File) writeWindow(ctx context.Context, body []byte, off int64) (err error) {
-	dp, err := f.beginDirect(ctx, "direct.begin", off, len(body))
+	var dp directPlan
+	var prepared *directObject
+	if f.beginPrepareSupported(off) {
+		var r reply
+		r, err = f.beginPrepare(ctx, body)
+		if err != nil {
+			return err
+		}
+		if r.BeginPrepareStatus == beginPreparePrepared {
+			dp, prepared = *r.Direct, r.Object
+		}
+	}
+	if prepared == nil {
+		dp, err = f.beginDirect(ctx, "direct.begin", off, len(body))
+	}
 	if err != nil {
 		return err
 	}
@@ -158,6 +172,13 @@ func (f *File) writeWindow(ctx context.Context, body []byte, off int64) (err err
 	dp, err = f.renewDirectIfNeeded(ctx, dp)
 	if err != nil {
 		return err
+	}
+	if prepared != nil {
+		obj, receipts, err := f.uploadPreparedObject(ctx, &dp, body, *prepared)
+		if err != nil {
+			return err
+		}
+		return f.finishRawWindow(ctx, &dp, prepared.Ref.Hash, int64(len(body)), obj, receipts)
 	}
 	if f.publishCommitSupported() {
 		return f.writeFinalRawWindow(ctx, &dp, body, off)
@@ -640,6 +661,13 @@ func (f *File) uploadLeaf(ctx context.Context, dp *directPlan, raw []byte, hash 
 		return directObject{}, nil, errors.New("missing object upload plan")
 	}
 	obj := *pr.Object
+	return f.uploadPreparedObject(ctx, dp, encoded, obj)
+}
+
+// uploadPreparedObject preserves the ordinary renewal and RF3 PUT join for an
+// object returned by either prepare RPC. The caller owns encoded until return.
+func (f *File) uploadPreparedObject(ctx context.Context, dp *directPlan, encoded []byte, obj directObject) (directObject, []clusterdata.Receipt, error) {
+	var err error
 	var receipts []clusterdata.Receipt
 	if !obj.Existing {
 		obj, err = f.renewDirectObjectIfNeeded(ctx, dp, obj)

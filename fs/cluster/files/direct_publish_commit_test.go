@@ -77,6 +77,15 @@ func newPublishCommitClient(t *testing.T, f *directFixture, oldPeer bool, hook p
 					r.Volume = &v
 					result = r
 				}
+				// These tests isolate publish_commit negotiation. Combined begin
+				// tests explicitly opt in through the volume hook below.
+				if method == "volume" && err == nil {
+					r := result.(reply)
+					v := *r.Volume
+					v.BeginPrepare = false
+					r.Volume = &v
+					result = r
+				}
 				return result, err
 			}
 			if hook != nil {

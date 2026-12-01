@@ -227,13 +227,18 @@ func (f *File) writeFinalRawWindow(ctx context.Context, plan *directPlan, body [
 	if err != nil {
 		return err
 	}
+	return f.finishRawWindow(ctx, plan, hash, int64(len(next)), obj, receipts)
+}
+
+func (f *File) finishRawWindow(ctx context.Context, plan *directPlan, hash string, size int64, obj directObject, receipts []clusterdata.Receipt) error {
 	// Preserve renewal after every PUT has joined, before the final mutation.
+	var err error
 	*plan, err = f.renewDirectIfNeeded(ctx, *plan)
 	if err != nil {
 		return err
 	}
 	if obj.Existing {
-		canonical, err := checkedCanonical(obj.Ref.ref(), hash, int64(len(next)))
+		canonical, err := checkedCanonical(obj.Ref.ref(), hash, size)
 		if err != nil {
 			return err
 		}
@@ -248,6 +253,6 @@ func (f *File) writeFinalRawWindow(ctx context.Context, plan *directPlan, body [
 	if ack.Object == nil || ack.Object.ID != obj.ID || !ack.Object.Existing {
 		return errors.New("missing committed canonical object reference")
 	}
-	_, err = checkedCanonical(ack.Object.Ref.ref(), hash, int64(len(next)))
+	_, err = checkedCanonical(ack.Object.Ref.ref(), hash, size)
 	return err
 }

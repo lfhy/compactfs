@@ -54,6 +54,7 @@ type VolumeInfo struct {
 	Direct             bool            `json:"direct,omitempty"`
 	PublishCommit      bool            `json:"publish_commit,omitempty"`
 	PublishBatch       bool            `json:"publish_batch,omitempty"`
+	BeginPrepare       bool            `json:"begin_prepare,omitempty"`
 	AtomicAppend       bool            `json:"atomic_append,omitempty"`
 	WriterRenew        bool            `json:"writer_renew,omitempty"`
 	WriterRenewObjects bool            `json:"writer_renew_objects,omitempty"`
@@ -135,22 +136,24 @@ type plan struct {
 }
 
 type reply struct {
-	Objects    []directObject       `json:"objects,omitempty"`
-	Changes    *metadataChangeReply `json:"changes,omitempty"`
-	XattrValue []byte               `json:"xattr_value,omitempty"`
-	Direct     *directPlan          `json:"direct,omitempty"`
-	Object     *directObject        `json:"object,omitempty"`
-	Errno      uint32               `json:"errno,omitempty"`
-	Message    string               `json:"message,omitempty"`
-	Volume     *VolumeInfo          `json:"volume,omitempty"`
-	Entry      meta.Entry           `json:"entry,omitempty"`
-	Entries    []meta.Entry         `json:"entries,omitempty"`
-	Handle     string               `json:"handle,omitempty"`
-	Plan       *plan                `json:"plan,omitempty"`
-	N          int                  `json:"n,omitempty"`
-	Target     []byte               `json:"target,omitempty"`
-	Version    *meta.EntryVersion   `json:"version,omitempty"`
-	Conflict   bool                 `json:"conflict,omitempty"`
+	// Only fallback/busy prove that begin_prepare never invoked Acquire.
+	BeginPrepareStatus string               `json:"begin_prepare_status,omitempty"`
+	Objects            []directObject       `json:"objects,omitempty"`
+	Changes            *metadataChangeReply `json:"changes,omitempty"`
+	XattrValue         []byte               `json:"xattr_value,omitempty"`
+	Direct             *directPlan          `json:"direct,omitempty"`
+	Object             *directObject        `json:"object,omitempty"`
+	Errno              uint32               `json:"errno,omitempty"`
+	Message            string               `json:"message,omitempty"`
+	Volume             *VolumeInfo          `json:"volume,omitempty"`
+	Entry              meta.Entry           `json:"entry,omitempty"`
+	Entries            []meta.Entry         `json:"entries,omitempty"`
+	Handle             string               `json:"handle,omitempty"`
+	Plan               *plan                `json:"plan,omitempty"`
+	N                  int                  `json:"n,omitempty"`
+	Target             []byte               `json:"target,omitempty"`
+	Version            *meta.EntryVersion   `json:"version,omitempty"`
+	Conflict           bool                 `json:"conflict,omitempty"`
 }
 
 func failure(err error) reply {

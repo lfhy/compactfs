@@ -21,6 +21,10 @@ type directBeginOwner struct{ done chan struct{} }
 // grant construction run outside both locks. It also lets close win during
 // that work; final publication must validate the exact original owners again.
 func (s *Server) handleDirectBegin(ctx context.Context, p cluster.Principal, q request) (any, error) {
+	return s.directBegin(ctx, p, q, nil)
+}
+
+func (s *Server) directBegin(ctx context.Context, p cluster.Principal, q request, combined *directBeginPrepareState) (any, error) {
 	var f *sharedFile
 	var epoch *sessionEpoch
 	var writeEpoch *writePlanEpoch
@@ -105,6 +109,9 @@ func (s *Server) handleDirectBegin(ctx context.Context, p cluster.Principal, q r
 		}
 		if s.conflictingLease(f, int(q.Offset/cs)) || len(s.leases)+s.pendingBegins >= s.cfg.MaxPlans {
 			s.mu.Unlock()
+			if combined != nil {
+				return reply{BeginPrepareStatus: beginPrepareBusy}, nil
+			}
 			return failure(syscall.EAGAIN), nil
 		}
 		if !f.mu.TryLock() {
@@ -127,6 +134,9 @@ func (s *Server) handleDirectBegin(ctx context.Context, p cluster.Principal, q r
 				s.flushLeaseCleanup()
 				f.mu.Unlock()
 				s.mu.Unlock()
+				if combined != nil {
+					return reply{BeginPrepareStatus: beginPrepareBusy}, nil
+				}
 				return failure(syscall.EAGAIN), nil
 			}
 		}
@@ -164,7 +174,17 @@ func (s *Server) handleDirectBegin(ctx context.Context, p cluster.Principal, q r
 			return nil, err
 		}
 		err = s.validateDirectBeginLocked(p, q, f, inode, epoch, writeEpoch, owner)
+		if err == nil && combined != nil && (q.Offset != 0 || e.Size < 0 || e.Size > q.Size) {
+			s.mu.Unlock()
+			// The authoritative image needs a preimage. No Acquire or placement
+			// call has run; the caller may safely use the original two RPCs.
+			return reply{BeginPrepareStatus: beginPrepareFallback}, nil
+		}
 		if err == nil && !window && s.activeConflictingLease(f, -1) {
+			if combined != nil {
+				s.mu.Unlock()
+				return reply{BeginPrepareStatus: beginPrepareBusy}, nil
+			}
 			err = syscall.EAGAIN
 		}
 		s.mu.Unlock()
@@ -237,7 +257,11 @@ func (s *Server) handleDirectBegin(ctx context.Context, p cluster.Principal, q r
 			// admission/HTTP writes see this same atomic ownership transition;
 			// cross-node changes remain subject to the original metadata CAS
 			// and durable lease admission at commit.
-			s.leases[id] = &writeLease{plan: dp, file: f, session: q.Session, handle: q.Handle, end: end, window: window, objects: map[string]*preparedObject{}, durable: durable, cleanupSlot: cleanupSlot}
+			lease := &writeLease{plan: dp, file: f, session: q.Session, handle: q.Handle, end: end, window: window, objects: map[string]*preparedObject{}, durable: durable, cleanupSlot: cleanupSlot}
+			s.leases[id] = lease
+			if combined != nil {
+				combined.lease = lease
+			}
 			f.writeEpoch = &writePlanEpoch{}
 			f.pendingBegin = nil
 			s.pendingBegins--
