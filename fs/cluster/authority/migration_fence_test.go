@@ -1,6 +1,7 @@
 package authority
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -160,6 +161,37 @@ func TestMigrationFenceRejectsNonCanonicalDurableRecord(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(directory, filename)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMigrationFenceRejectsDuplicateDurableFieldsOnOpen(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "authority")
+	a := migrationFenceFixture(t, directory)
+	if err := a.InstallMigrationFence(context.Background(), testMigrationFence()); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := bolt.Open(filepath.Join(directory, filename), 0600, &bolt.Options{Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Update(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(migrationFenceBucket)
+		raw := bucket.Get(migrationFenceKey)
+		dup := bytes.Replace(raw, []byte(`,"format_version":`), []byte(`,"format":"compactfs-authority-migration-fence","format_version":`), 1)
+		return bucket.Put(migrationFenceKey, dup)
+	})
+	if closeErr := db.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(hashicorpMarkerConfig(t, directory)); err == nil {
+		t.Fatal("duplicate migration fence field was accepted")
 	}
 }
 

@@ -110,6 +110,30 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 		return err
 	}
 	defer a.release()
+	_, alreadyFenced := a.migrationFenceSnapshot()
+	wasPending := a.migrationFencePending.Load()
+	pendingSet := !alreadyFenced
+	proposalStarted := false
+	keepPending := false
+	if pendingSet {
+		a.migrationFencePending.Store(true)
+		defer func() {
+			if keepPending || a.migrationFenced() {
+				return
+			}
+			a.migrationFencePending.Store(false)
+			a.mu.RLock()
+			weighted, hashicorp := a.raft, a.hashicorp
+			a.mu.RUnlock()
+			if weighted != nil {
+				weighted.activeTerm.Store(0)
+			}
+			if hashicorp != nil {
+				hashicorp.activeTerm.Store(0)
+				hashicorp.suspended.Store(false)
+			}
+		}()
+	}
 	if current, ok := a.migrationFenceSnapshot(); ok {
 		if current != fence {
 			return fmt.Errorf("%w: a different migration fence is already active", ErrMigrationFenced)
@@ -120,7 +144,7 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 		return ErrNotLeader
 	}
 	if _, ok := a.migrationFenceSnapshot(); !ok {
-		if !status.Active || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
+		if (!wasPending && !status.Active) || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
 			return fmt.Errorf("%w: migration fence requires an active stable Authority cut", ErrNotReady)
 		}
 		engine, err := consensusEngineFromStatus(status)
@@ -158,6 +182,22 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 	if err != nil {
 		return err
 	}
+	// The activation loops do not take Authority.gate. Retire this local term
+	// before enqueueing the consensus control command so a callback cannot
+	// advance native state in the final proposal window. A failed/indeterminate
+	// proposal stays retired and must be retried explicitly; restoring service
+	// without a committed fence would reopen the source cut unsafely.
+	a.mu.RLock()
+	weighted := a.raft
+	hashicorp := a.hashicorp
+	a.mu.RUnlock()
+	if weighted != nil {
+		weighted.activeTerm.Store(0)
+	}
+	if hashicorp != nil {
+		hashicorp.activeTerm.Store(0)
+		hashicorp.suspended.Store(true)
+	}
 	command := migrationFenceCommand{Format: migrationFenceCommandFormat, Version: migrationFenceCommandVersion,
 		Operation: migrationFenceCommandInstall, Fence: &fence}
 	if current, ok := a.migrationFenceSnapshot(); ok && current == fence {
@@ -169,10 +209,13 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 			return nil
 		}
 	}
+	proposalStarted = true
 	if err := a.proposeMigrationFenceCommand(ctx, command, status.Applied, status.HeadHash); err != nil {
+		keepPending = proposalStarted
 		return err
 	}
 	if current, ok := a.migrationFenceSnapshot(); !ok || current != fence {
+		keepPending = true
 		return fmt.Errorf("%w: consensus fence apply did not publish the requested fence", ErrIndeterminate)
 	}
 	return nil

@@ -11,7 +11,11 @@ clear. The command is separate from the application `Entry` journal, so
 `Last`, `Committed`, `Applied`, `HeadHash`, and the migration source cut do not
 move. Each member applies the command by one bbolt transaction that updates
 the migration-fence bucket, a control marker, and the persisted Authority
-state. Only after commit does that member retire or release its local runtime.
+state. The proposing leader pre-retires its current activation term before
+enqueueing the control record because activation callbacks do not take the
+Authority gate; the committed apply then makes that suspension durable on
+every member. A definite pre-proposal failure releases this temporary gate;
+an indeterminate proposal remains retired and requires an explicit retry.
 Different fence identities fail closed; equal installs and clears are
 idempotent. The marker records engine identity, control operation, Raft
 index/term, payload digest, and (for install) the fence digest. A healthy
@@ -29,6 +33,10 @@ rejects the command and returns an indeterminate result; it never falls back to
 a local fence. Operators must upgrade every voting member before installing a
 replicated fence. Automatic capability negotiation, the snapshot v2 migration,
 and a cross-physical-host rehearsal remain open.
+
+Authority startup now applies the same strict canonical decoder to the durable
+fence bucket, so duplicate fields and trailing bytes cannot be loaded as a
+runtime fence.
 
 The authority package tests cover canonical/duplicate-key rejection, atomic
 marker publication, no-extra-log same-fence retries, existing HashiCorp

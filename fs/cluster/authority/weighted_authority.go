@@ -125,7 +125,7 @@ func (a *Authority) StartWeightedRaft(ctx context.Context, cfg raft.Config, acti
 		defer ticker.Stop()
 		for {
 			v := engine.Status()
-			if !a.migrationFenced() && v.Role == "leader" && v.Ready && v.Error == "" && r.activeTerm.Load() != v.Term {
+			if !a.migrationFenced() && !a.migrationFencePending.Load() && v.Role == "leader" && v.Ready && v.Error == "" && r.activeTerm.Load() != v.Term {
 				attempt, stop := context.WithTimeout(life, a.cfg.ReplicationTimeout)
 				err := engine.ReadBarrier(attempt)
 				if err == nil {
@@ -133,15 +133,15 @@ func (a *Authority) StartWeightedRaft(ctx context.Context, cfg raft.Config, acti
 					err = a.validateWatermarks(attempt)
 					a.raftApplyMu.Unlock()
 				}
-				if err == nil && !a.migrationFenced() {
+				if err == nil && !a.migrationFenced() && !a.migrationFencePending.Load() {
 					err = activate(attempt, a.Status())
 				}
-				if err == nil && !a.migrationFenced() {
+				if err == nil && !a.migrationFenced() && !a.migrationFencePending.Load() {
 					err = engine.ReadBarrier(attempt)
 				}
 				if err == nil {
 					now := engine.Status()
-					if !a.migrationFenced() && now.Role == "leader" && now.Term == v.Term {
+					if !a.migrationFenced() && !a.migrationFencePending.Load() && now.Role == "leader" && now.Term == v.Term {
 						r.activation.Add(1)
 						r.activeTerm.Store(v.Term)
 					}

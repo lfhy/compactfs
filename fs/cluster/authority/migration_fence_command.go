@@ -164,8 +164,9 @@ func validateMigrationFenceCommand(command migrationFenceCommand) error {
 }
 
 // applyMigrationFenceCommand atomically updates the durable fence bucket and
-// the Authority state. Every consensus member invokes this callback; runtime
-// suspension is published only after the transaction commits.
+// the Authority state. Every consensus member invokes this callback; the
+// caller pre-retires its own activation window, and the committed transaction
+// publishes the durable suspension to every member before the callback returns.
 func (a *Authority) applyMigrationFenceCommand(ctx context.Context, command migrationFenceCommand, metadata migrationFenceControlMetadata, hook func(*bolt.Tx) error) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -257,6 +258,7 @@ func (a *Authority) applyMigrationFenceCommand(ctx context.Context, command migr
 		hashicorp.activeTerm.Store(0)
 		hashicorp.suspended.Store(next != nil)
 	}
+	a.migrationFencePending.Store(false)
 	return nil
 }
 

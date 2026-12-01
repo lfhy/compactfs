@@ -1,7 +1,6 @@
 package authority
 
 import (
-	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/hex"
@@ -11,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lfhy/compactfs/utils"
@@ -32,24 +32,25 @@ var (
 const filename = "authority.db"
 
 type Authority struct {
-	cfg            Config
-	db             *bolt.DB
-	gate           chan struct{}
-	mu             sync.RWMutex
-	state          Status
-	peer           Peer
-	domains        map[string]ApplyFunc
-	walOnly        map[string]StageApplyFunc
-	walOnlyBatch   map[string]StageBatchApplyFunc
-	watermarks     map[string]func(context.Context) (uint64, error)
-	snapshots      map[string]SnapshotParticipant
-	restartMu      sync.RWMutex
-	restart        SnapshotRestartState
-	restartSet     bool
-	migrationFence *MigrationFence
-	closed         bool
-	raft           *authorityRaft
-	hashicorp      *authorityHashiCorpRaft
+	cfg                   Config
+	db                    *bolt.DB
+	gate                  chan struct{}
+	mu                    sync.RWMutex
+	state                 Status
+	peer                  Peer
+	domains               map[string]ApplyFunc
+	walOnly               map[string]StageApplyFunc
+	walOnlyBatch          map[string]StageBatchApplyFunc
+	watermarks            map[string]func(context.Context) (uint64, error)
+	snapshots             map[string]SnapshotParticipant
+	restartMu             sync.RWMutex
+	restart               SnapshotRestartState
+	restartSet            bool
+	migrationFence        *MigrationFence
+	migrationFencePending atomic.Bool
+	closed                bool
+	raft                  *authorityRaft
+	hashicorp             *authorityHashiCorpRaft
 	// hashicorpPoison records a startup restore/apply failure after the
 	// HashiCorp node has been closed.  Retrying in the same Authority process
 	// could replay a partially restored native state, so callers must reopen
@@ -118,15 +119,8 @@ func Open(cfg Config) (*Authority, error) {
 		}
 		if raw := fenceBucket.Get(migrationFenceKey); raw != nil {
 			var fence MigrationFence
-			if err := json.Unmarshal(raw, &fence); err != nil {
-				return fmt.Errorf("decode migration fence: %w", err)
-			}
-			if err := fence.validate(); err != nil {
+			if err := decodeDurableMigrationFence(raw, &fence); err != nil {
 				return err
-			}
-			canonical, err := json.Marshal(fence)
-			if err != nil || !bytes.Equal(raw, canonical) {
-				return fmt.Errorf("migration fence is not canonical JSON")
 			}
 			copy := fence
 			a.migrationFence = &copy
