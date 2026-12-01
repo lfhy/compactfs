@@ -22,6 +22,13 @@ size 0、超过 chunk 或 `MaxIO`、以及没有 prepared external direct 的服
 都在 mutation 前回退或拒绝。`VolumeInfo.WholeFileClose`、最终状态和结果字段
 均为可选 wire 能力；卷格式未改变。
 
+`WholeFileCloseResult.Path` 记录本次实际执行的分支：`combined`、
+`ordinary_fallback` 或 `create_lease_fallback`。它由返回路径直接赋值，不从
+协商 capability 推断，供基准区分真实命中和回退。`ordinary_fallback` 表示
+whole-file final 回退到普通 write/sync/close，并不保证 create 本身未采用
+可选 create lease；空值表示尚未确定执行分支。`Outcome`/`Closed` 仍只描述
+持久化与关闭结果。
+
 ## 恢复与未知结果
 
 - final 只发送一次。传输错误、取消、畸形响应或未知 ACK 都不重放该 final，

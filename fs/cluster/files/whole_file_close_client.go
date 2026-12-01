@@ -20,6 +20,17 @@ const (
 	WholeFileCloseMappingCommittedClosePending WholeFileCloseOutcome = "mapping_committed_close_pending"
 )
 
+// WholeFileClosePath records which executable branch handled a request. It is
+// response evidence, never an admission proof and never derived from negotiated
+// capability alone.
+type WholeFileClosePath string
+
+const (
+	WholeFileClosePathCombined            WholeFileClosePath = "combined"
+	WholeFileClosePathOrdinaryFallback    WholeFileClosePath = "ordinary_fallback"
+	WholeFileClosePathCreateLeaseFallback WholeFileClosePath = "create_lease_fallback"
+)
+
 // WholeFileCloseObject is the canonical object confirmed by the final server
 // request. It is retained when the mapping committed but the fresh core close
 // failed, or when an unknown response may already have completed the mapping.
@@ -37,6 +48,7 @@ type WholeFileCloseResult struct {
 	Entry   meta.Entry
 	File    *File
 	Object  *WholeFileCloseObject
+	Path    WholeFileClosePath
 	Outcome WholeFileCloseOutcome
 	Closed  bool
 }
@@ -103,10 +115,12 @@ func (c *Client) CreateDataWriteClose(ctx context.Context, parent uint64, name s
 		// The server proved before proposal that its optional create path was
 		// unavailable and returned the ordinary create handle. Continue on that
 		// already-created handle; never create a second name.
+		result.Path = WholeFileClosePathCreateLeaseFallback
 		result.Outcome, err = writeSyncClose(ctx, file, body)
 		result.Closed = err == nil && result.Outcome == WholeFileCloseDurableClosed
 		return result, err
 	}
+	result.Path = WholeFileClosePathCombined
 
 	file.writeMu.Lock()
 	defer file.writeMu.Unlock()
@@ -200,7 +214,7 @@ func (c *Client) createDataWriteCloseFallback(ctx context.Context, parent uint64
 		_ = created.Close(ctx)
 		return WholeFileCloseResult{Outcome: WholeFileCloseUnknown}, errors.New("whole-file fallback returned an unknown handle")
 	}
-	result := WholeFileCloseResult{Entry: file.Entry(), File: file, Outcome: WholeFileCloseUnknown}
+	result := WholeFileCloseResult{Entry: file.Entry(), File: file, Path: WholeFileClosePathOrdinaryFallback, Outcome: WholeFileCloseUnknown}
 	result.Outcome, err = writeSyncClose(ctx, file, body)
 	result.Closed = err == nil && result.Outcome == WholeFileCloseDurableClosed
 	return result, err

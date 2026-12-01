@@ -90,7 +90,7 @@ func TestCreateDataWriteCloseThreeVotersTwoRanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Outcome != WholeFileCloseDurableClosed || !result.Closed || result.File == nil || result.Object == nil || result.File.Inode() == 0 || result.Entry.Inode != result.File.Inode() {
+	if result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathCombined || !result.Closed || result.File == nil || result.Object == nil || result.File.Inode() == 0 || result.Entry.Inode != result.File.Inode() {
 		t.Fatalf("whole-file result=%+v", result)
 	}
 	want := map[string]int{"create_data_with_lease": 1, "direct.begin_prepare": 1, "direct.publish_commit_close": 1}
@@ -133,7 +133,7 @@ func TestCreateDataWriteCloseUnsupportedFallsBackBeforeMutation(t *testing.T) {
 	}
 	calls.reset()
 	result, err := client.CreateDataWriteClose(f.ctx, 1, "fallback", []byte("fallback body"))
-	if err != nil || result.Outcome != WholeFileCloseDurableClosed || !result.Closed || result.File == nil {
+	if err != nil || result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathOrdinaryFallback || !result.Closed || result.File == nil {
 		t.Fatalf("fallback result=%+v err=%v", result, err)
 	}
 	if calls.count("create_data_with_lease") != 1 || calls.count("direct.begin_prepare") != 1 || calls.count("direct.publish_commit") != 1 || calls.count("direct.publish_commit_close") != 0 {
@@ -164,7 +164,7 @@ func TestCreateDataWriteCloseIneligibleFormatFallsBack(t *testing.T) {
 	}
 	calls.reset()
 	result, err := client.CreateDataWriteClose(f.ctx, 1, "cdc-fallback", []byte("FastCDC remains on the ordinary path"))
-	if err != nil || result.Outcome != WholeFileCloseDurableClosed || !result.Closed || result.File == nil {
+	if err != nil || result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathOrdinaryFallback || !result.Closed || result.File == nil {
 		t.Fatalf("CDC fallback result=%+v err=%v", result, err)
 	}
 	if calls.count("create_data_with_lease") != 0 || calls.count("direct.publish_commit_close") != 0 {
@@ -251,6 +251,25 @@ func TestCreateDataWriteCloseFallbackLostCloseACKIsRetryable(t *testing.T) {
 	publishCommitReadback(t, f.files, result.File.Inode(), body)
 }
 
+func TestCreateDataWriteCloseCreateLeaseFallbackReportsPath(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, nil)
+	client, calls := newWholeFileClient(t, f.files, false, func(_ context.Context, method string, _ json.RawMessage, next func() (any, error)) (any, error) {
+		if method != "create_data_with_lease" {
+			return next()
+		}
+		return reply{CreateLeaseStatus: createLeaseFallback}, nil
+	})
+	body := []byte("create lease pre-proposal fallback")
+	result, err := client.CreateDataWriteClose(f.ctx, 1, "create-lease-fallback", body)
+	if err != nil || result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathCreateLeaseFallback || !result.Closed || result.File == nil {
+		t.Fatalf("create-lease fallback result=%+v err=%v", result, err)
+	}
+	if calls.count("create_data_with_lease") != 1 || calls.count("create_data") != 1 || calls.count("direct.publish_commit_close") != 0 {
+		t.Fatalf("create-lease fallback RPCs lease=%d scalar=%d final=%d", calls.count("create_data_with_lease"), calls.count("create_data"), calls.count("direct.publish_commit_close"))
+	}
+	publishCommitReadback(t, f.files, result.File.Inode(), body)
+}
+
 type wholeFileUnsupportedDirect struct{ *core.FileSystem }
 
 func (*wholeFileUnsupportedDirect) PreparedExternalDirectSupported() bool { return false }
@@ -265,7 +284,7 @@ func TestCreateDataWriteCloseRequiresPreparedDirectCapability(t *testing.T) {
 	}
 	calls.reset()
 	result, err := client.CreateDataWriteClose(f.ctx, 1, "direct-capability-fallback", []byte("ordinary direct fallback"))
-	if err != nil || result.Outcome != WholeFileCloseDurableClosed || !result.Closed {
+	if err != nil || result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathOrdinaryFallback || !result.Closed {
 		t.Fatalf("prepared-direct fallback result=%+v err=%v", result, err)
 	}
 	if calls.count("direct.publish_commit_close") != 0 {
