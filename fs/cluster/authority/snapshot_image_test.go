@@ -25,6 +25,8 @@ func cloneAuthoritySnapshotImage(image AuthoritySnapshotImage) AuthoritySnapshot
 	image.DomainApplied = cloneDomainApplied(image.DomainApplied)
 	image.Journal = cloneSnapshotEntries(image.Journal)
 	image.Domains = cloneSnapshotDomains(image.Domains)
+	image.Fence = cloneMigrationFence(image.Fence)
+	image.FenceControl = cloneSnapshotFenceControl(image.FenceControl)
 	return image
 }
 
@@ -617,7 +619,7 @@ func TestLegacyCPFSAUS1V1RemainsReadable(t *testing.T) {
 		}
 	})
 	t.Run("unknown version", func(t *testing.T) {
-		if _, _, _, err := decodeLocalSnapshot(syntheticSnapshotPayload(t, localSnapshotVersion+1, false)); err == nil {
+		if _, _, _, err := decodeLocalSnapshot(syntheticSnapshotPayload(t, localSnapshotFenceVersion+1, false)); err == nil {
 			t.Fatal("unknown CPFSAUS1 version was accepted")
 		}
 	})
@@ -658,5 +660,98 @@ func TestAuthoritySnapshotImageDigestDetectsDifferentImage(t *testing.T) {
 	}
 	if _, err := VerifyAuthoritySnapshotImageSHA256(other, AuthoritySnapshotImageSHA256(other)); err != nil {
 		t.Fatalf("matching alternate image digest was rejected: %v", err)
+	}
+}
+
+func TestAuthoritySnapshotFenceMetadataRoundTripAndVersionBinding(t *testing.T) {
+	image := neutralSnapshotImageFixture(t)
+	fence := testMigrationFence()
+	fence.Source = MigrationCut{
+		Engine: EngineWeightedRaft, EngineVersion: EngineVersionV1,
+		ClusterID: image.ClusterID, NodeID: image.SourceNodeID,
+		Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch,
+		Last: image.Last, Committed: image.Committed, Applied: image.Applied,
+		HeadHash: image.HeadHash,
+	}
+	digest, err := migrationFenceDigest(fence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	control := &SnapshotFenceControl{
+		Format: migrationControlFormat, Version: migrationControlVersion,
+		Engine: EngineWeightedRaft, EngineVersion: EngineVersionV1,
+		Operation: migrationFenceCommandInstall, MigrationID: fence.MigrationID,
+		FenceSHA256: digest, Index: 9, Term: 3,
+		PayloadSHA256: strings.Repeat("a", 64),
+	}
+	image.Fence = &fence
+	image.FenceControl = control
+	payload, err := EncodeAuthoritySnapshotImage(image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	header, err := decodeSnapshotImageHeader(payload[12 : 12+int(binary.BigEndian.Uint32(payload[8:12]))])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if header.Version != SnapshotImageVersion {
+		t.Fatalf("fenced neutral snapshot version=%d want=%d", header.Version, SnapshotImageVersion)
+	}
+	decoded, err := DecodeAuthoritySnapshotImage(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decoded.Fence == nil || decoded.FenceControl == nil || *decoded.Fence != fence || *decoded.FenceControl != *control {
+		t.Fatalf("fence metadata did not round-trip: fence=%+v control=%+v", decoded.Fence, decoded.FenceControl)
+	}
+
+	image.FenceControl = nil
+	if _, err := EncodeAuthoritySnapshotImage(image); err == nil {
+		t.Fatal("fenced neutral snapshot without control marker was accepted")
+	}
+	image.FenceControl = control
+	image.Fence.Source.HeadHash = strings.Repeat("f", 32)
+	if _, err := EncodeAuthoritySnapshotImage(image); err == nil {
+		t.Fatal("fenced neutral snapshot with a mismatched source cut was accepted")
+	}
+}
+
+func TestWeightedSnapshotFenceUsesCPFSAUS1V3(t *testing.T) {
+	image := neutralSnapshotImageFixture(t)
+	fence := testMigrationFence()
+	fence.Destination = MigrationEngine{Engine: EngineWeightedRaft, Version: EngineVersionV1}
+	fence.Source = MigrationCut{
+		Engine: EngineWeightedRaft, EngineVersion: EngineVersionV1,
+		ClusterID: image.ClusterID, NodeID: image.SourceNodeID,
+		Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch,
+		Last: image.Last, Committed: image.Committed, Applied: image.Applied,
+		HeadHash: image.HeadHash,
+	}
+	digest, err := migrationFenceDigest(fence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	image.Fence = &fence
+	image.FenceControl = &SnapshotFenceControl{
+		Format: migrationControlFormat, Version: migrationControlVersion,
+		Engine: EngineWeightedRaft, EngineVersion: EngineVersionV1,
+		Operation: migrationFenceCommandInstall, MigrationID: fence.MigrationID,
+		FenceSHA256: digest, Index: 9, Term: 3,
+		PayloadSHA256: strings.Repeat("b", 64),
+	}
+	payload, err := encodeWeightedLocalSnapshot(image, weightedSnapshotMetadata{
+		NodeID: image.SourceNodeID, PeerNodeID: "raft:" + image.ClusterID,
+		Role: Follower, Consensus: "weighted-raft", Generation: 2,
+		LastIncludedIndex: 4, LastIncludedTerm: 2, Commit: 4, Applied: 4,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	header, decoded, err := decodeLocalSnapshotImage(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if header.Version != localSnapshotFenceVersion || decoded.Fence == nil || decoded.FenceControl == nil {
+		t.Fatalf("fenced weighted snapshot version=%d fence=%v control=%v", header.Version, decoded.Fence, decoded.FenceControl)
 	}
 }

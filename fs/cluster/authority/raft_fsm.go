@@ -331,6 +331,9 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 	if err := ValidateAuthoritySnapshotImage(image); err != nil {
 		return err
 	}
+	if err := a.validateSnapshotFenceRestore(image.Fence, image.FenceControl, a.Status()); err != nil {
+		return err
+	}
 	if image.ClusterID != a.cfg.ClusterID || image.SourceEpoch != a.cfg.Epoch {
 		return fmt.Errorf("%w: image cluster=%q epoch=%d does not match cluster=%q epoch=%d",
 			ErrRaftFSMRestoreOrder, image.ClusterID, image.SourceEpoch, a.cfg.ClusterID, a.cfg.Epoch)
@@ -386,6 +389,11 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 			status.Committed != image.Committed || status.HeadHash != image.HeadHash {
 			return fmt.Errorf("%w: equal-index snapshot contradicts the local cut", ErrRaftFSMRestoreOrder)
 		}
+		if image.Fence != nil {
+			if err := a.persistSnapshotFence(image.Fence, image.FenceControl, status); err != nil {
+				return fmt.Errorf("restore equal-index migration fence: %w", err)
+			}
+		}
 		return nil
 	}
 	if len(participants) != len(registered) {
@@ -430,7 +438,16 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 	}
 	payloadSum := sha256.Sum256(payload)
 	watermark.PayloadSHA256 = hex.EncodeToString(payloadSum[:])
-	if err := a.replaceRaftCut(restored, image.Journal, watermark); err != nil {
+	if image.Fence != nil {
+		engine, err := consensusEngineFromStatus(restored)
+		if err != nil {
+			return err
+		}
+		if image.Fence.Destination.Engine != engine.ID || image.Fence.Destination.Version != engine.Version || image.FenceControl == nil {
+			return fmt.Errorf("%w: snapshot fence destination engine differs from restored engine", ErrRaftFSMRestoreOrder)
+		}
+	}
+	if err := a.replaceRaftCut(restored, image.Journal, watermark, image.Fence, image.FenceControl); err != nil {
 		return err
 	}
 	return nil
@@ -481,7 +498,7 @@ func equalDomainWatermarks(left, right map[string]uint64) bool {
 	return true
 }
 
-func (a *Authority) replaceRaftCut(status Status, journal []Entry, watermark raftFSMWatermark) error {
+func (a *Authority) replaceRaftCut(status Status, journal []Entry, watermark raftFSMWatermark, fence *MigrationFence, control *SnapshotFenceControl) error {
 	persisted := a.persistentState(status)
 	err := a.db.Update(func(tx *bolt.Tx) error {
 		entries := tx.Bucket(entriesBucket)
@@ -503,6 +520,9 @@ func (a *Authority) replaceRaftCut(status Status, journal []Entry, watermark raf
 		if err := putState(tx, persisted); err != nil {
 			return err
 		}
+		if err := putSnapshotFenceTx(tx, fence, control); err != nil {
+			return err
+		}
 		return putRaftWatermark(tx, watermark)
 	})
 	if err != nil {
@@ -510,6 +530,19 @@ func (a *Authority) replaceRaftCut(status Status, journal []Entry, watermark raf
 	}
 	a.mu.Lock()
 	a.state = persisted
+	if fence != nil {
+		copy := *fence
+		a.migrationFence = &copy
+	}
+	if fence != nil {
+		if h := a.hashicorp; h != nil {
+			h.suspended.Store(true)
+			h.activeTerm.Store(0)
+		}
+		if r := a.raft; r != nil {
+			r.activeTerm.Store(0)
+		}
+	}
 	a.mu.Unlock()
 	return nil
 }

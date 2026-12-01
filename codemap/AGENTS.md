@@ -1,3 +1,5 @@
+2026-12-01 Snapshot map: Authority fenced snapshot payloads now use versioned CPFSAIM1 v2/CPFSAUS1 v3 metadata while preserving no-fence v1/v2 bytes; source cut/control marker binding and restore fence semantics are recorded in `codemap/architecture.md` and `codemap/flows.md`. Mixed-version capability and cross-host/power-loss limits remain explicit. See [snapshot fence v2](../docs/authority-snapshot-fence-v2-20261201.md).
+
 2026-12-01 Map the public first-start rollback rehearsal as a local durable coordinator path with bound receipt/bundle/seed evidence and all-member quarantine. Keep synthetic-evidence, external-fence, weighted WAL/native, cross-host and power-loss limits explicit. See [record](../docs/migration-rollout-public-first-start-rollback-20261201.md).
 
 2026-12-01 Map the stricter Authority netns applied-cut assertion: exact aggregate watermarks, head hash and `DomainApplied` maps are required for same-host convergence evidence; do not expand it to cross-host, power-loss, operator-fence or weighted WAL/native qualification. See [record](../docs/authority-hashicorp-netns-applied-cut-20261201.md).

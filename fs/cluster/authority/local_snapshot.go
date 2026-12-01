@@ -18,15 +18,17 @@ import (
 
 const (
 	// SnapshotDomainVersion versions the participant-facing cut/image envelope.
-	SnapshotDomainVersion      = 1
-	localSnapshotVersion       = 2
-	localSnapshotLegacyVersion = 1
-	localSnapshotHeaderMax     = 64 << 10
-	localSnapshotMagic         = "CPFSAUS1"
-	localSnapshotMaxDomains    = 64
-	localSnapshotEntryFrameMax = 4
-	localSnapshotMaxEntryBytes = 64 << 20
-	localSnapshotFormat        = "compactfs-authority-local-snapshot"
+	SnapshotDomainVersion       = 1
+	localSnapshotVersion        = 2
+	localSnapshotJournalVersion = 2
+	localSnapshotFenceVersion   = 3
+	localSnapshotLegacyVersion  = 1
+	localSnapshotHeaderMax      = 64 << 10
+	localSnapshotMagic          = "CPFSAUS1"
+	localSnapshotMaxDomains     = 64
+	localSnapshotEntryFrameMax  = 4
+	localSnapshotMaxEntryBytes  = 64 << 20
+	localSnapshotFormat         = "compactfs-authority-local-snapshot"
 )
 
 // SnapshotDomain is one domain's opaque native state at an Authority applied
@@ -50,6 +52,7 @@ type LocalSnapshotInfo struct {
 	Authority         Status
 	Journal           []Entry
 	Domains           []SnapshotDomain
+	Fence             *MigrationFence
 }
 
 // SnapshotParticipant couples one registered event domain to its native state
@@ -89,6 +92,8 @@ type localSnapshotHeader struct {
 	JournalChecksum   string                      `json:"journal_checksum,omitempty"`
 	Domains           []localSnapshotDomainHeader `json:"domains"`
 	DomainBytes       int64                       `json:"domain_bytes"`
+	Fence             *MigrationFence             `json:"fence,omitempty"`
+	FenceControl      *SnapshotFenceControl       `json:"fence_control,omitempty"`
 	Checksum          string                      `json:"checksum"`
 }
 
@@ -263,18 +268,19 @@ func (a *Authority) CreateLocalSnapshot(ctx context.Context) (raft.Snapshot, err
 		return raft.Snapshot{}, err
 	}
 	defer a.release()
-	// A durable migration fence disables the runtime before this public
-	// snapshot entry point can reach the Raft FSM. Preserve the explicit fence
-	// error instead of reporting only a transient inactive/leader state.
-	if a.migrationFenced() {
-		return raft.Snapshot{}, ErrMigrationFenced
-	}
+	fenced := a.migrationFenced()
 	r, err := a.weightedRuntime()
 	if err != nil {
 		return raft.Snapshot{}, err
 	}
 	if s := a.Status(); !s.Active || s.Role != Leader {
-		return raft.Snapshot{}, ErrNotLeader
+		if !fenced {
+			return raft.Snapshot{}, ErrNotLeader
+		}
+		v := r.engine.Status()
+		if v.Role != "leader" || !v.Ready || v.Error != "" {
+			return raft.Snapshot{}, ErrNotLeader
+		}
 	}
 	barrier, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 	err = r.engine.ReadBarrier(barrier)
@@ -291,7 +297,7 @@ func (a *Authority) CreateLocalSnapshot(ctx context.Context) (raft.Snapshot, err
 
 func (a *Authority) captureLocalSnapshot(ctx context.Context, meta raft.Snapshot) ([]byte, error) {
 	status := a.Status()
-	if !status.Active || status.Role != Leader {
+	if (!status.Active || status.Role != Leader) && !a.migrationFenced() {
 		return nil, ErrNotLeader
 	}
 	if status.Last != status.Committed || status.Applied != status.Committed || status.Pending {
@@ -313,11 +319,15 @@ func (a *Authority) captureLocalSnapshot(ctx context.Context, meta raft.Snapshot
 // Authority prefix. Callers must hold a stable cut: either the Raft apply lock
 // for a local snapshot or the consensus engine's serialized snapshot boundary.
 func (a *Authority) captureAppliedImage(ctx context.Context, status Status) (encodedAuthoritySnapshotImage, error) {
-	// A replicated migration fence is carried by the retained consensus
-	// control record. Do not compact it into an engine-neutral snapshot that
-	// cannot represent fence state; ClearMigrationFence re-enables snapshots.
-	if a.migrationFenced() {
-		return encodedAuthoritySnapshotImage{}, ErrMigrationFenced
+	var fence *MigrationFence
+	var fenceControl *SnapshotFenceControl
+	if current, ok := a.migrationFenceSnapshot(); ok {
+		fence = cloneMigrationFence(&current)
+		var err error
+		fenceControl, err = a.migrationFenceSnapshotControl(current)
+		if err != nil {
+			return encodedAuthoritySnapshotImage{}, fmt.Errorf("capture migration fence control: %w", err)
+		}
 	}
 	a.mu.RLock()
 	participants := make(map[string]SnapshotParticipant, len(a.snapshots))
@@ -366,6 +376,7 @@ func (a *Authority) captureAppliedImage(ctx context.Context, status Status) (enc
 		SourceNodeID: a.cfg.NodeID, SourceIncarnation: a.cfg.Incarnation, SourceEpoch: a.cfg.Epoch,
 		Last: status.Last, Committed: status.Committed, Applied: status.Applied, HeadHash: status.HeadHash,
 		DomainApplied: cloneDomainApplied(status.DomainApplied), Journal: journal, Domains: images,
+		Fence: fence, FenceControl: fenceControl,
 	}
 	domainSections, domainStream, err := encodeSnapshotDomains(images)
 	if err != nil {
@@ -380,7 +391,8 @@ func (a *Authority) captureAppliedImage(ctx context.Context, status Status) (enc
 
 // weightedSnapshotMetadata contains exactly the consensus- and destination-
 // scoped fields that a CPFSAUS1 wrapper injects around an engine-neutral
-// Authority image. It is intentionally absent from CPFSAIM1.
+// Authority image. Ordinary weighted metadata remains absent from CPFSAIM1; a
+// fenced CPFSAIM1 image carries only its explicit migration control proof.
 type weightedSnapshotMetadata struct {
 	NodeID            string
 	PeerNodeID        string
@@ -430,8 +442,12 @@ func encodeWeightedLocalSnapshotSections(sections encodedAuthoritySnapshotImage,
 			Domain: domain.Domain, Applied: domain.Applied, Length: domain.Length, Checksum: domain.Checksum,
 		}
 	}
+	version := localSnapshotJournalVersion
+	if image.Fence != nil {
+		version = localSnapshotFenceVersion
+	}
 	header := localSnapshotHeader{
-		Format: localSnapshotFormat, Version: localSnapshotVersion,
+		Format: localSnapshotFormat, Version: version,
 		ClusterID: image.ClusterID, NodeID: meta.NodeID, PeerNodeID: meta.PeerNodeID,
 		Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch, Consensus: meta.Consensus,
 		RaftGeneration: meta.Generation, LastIncludedIndex: meta.LastIncludedIndex,
@@ -439,6 +455,7 @@ func encodeWeightedLocalSnapshotSections(sections encodedAuthoritySnapshotImage,
 		Authority: authority, JournalEntries: sections.JournalEntries,
 		JournalBytes: sections.JournalBytes, JournalChecksum: sections.JournalChecksum,
 		Domains: domains, DomainBytes: sections.DomainBytes,
+		Fence: cloneMigrationFence(image.Fence), FenceControl: cloneSnapshotFenceControl(image.FenceControl),
 	}
 	header.Checksum = localSnapshotChecksum(header)
 	body, err := json.Marshal(header)
@@ -491,16 +508,22 @@ func decodeLocalSnapshot(payload []byte) (localSnapshotHeader, []SnapshotDomain,
 	if err := json.Unmarshal(payload[12:end], &header); err != nil {
 		return header, nil, nil, err
 	}
-	if header.Format != localSnapshotFormat || (header.Version != localSnapshotVersion && header.Version != localSnapshotLegacyVersion) ||
+	if header.Format != localSnapshotFormat || (header.Version != localSnapshotVersion && header.Version != localSnapshotFenceVersion && header.Version != localSnapshotLegacyVersion) ||
 		header.Checksum == "" || header.Checksum != localSnapshotChecksum(header) {
 		return header, nil, nil, errors.New("unsupported or corrupt authority snapshot header")
+	}
+	if header.Version == localSnapshotVersion && (header.Fence != nil || header.FenceControl != nil) {
+		return header, nil, nil, errors.New("CPFSAUS1 v2 carries unsupported migration fence metadata")
+	}
+	if header.Version == localSnapshotFenceVersion && header.Fence == nil {
+		return header, nil, nil, errors.New("CPFSAUS1 v3 lacks migration fence metadata")
 	}
 	if len(header.Domains) == 0 || len(header.Domains) > localSnapshotMaxDomains || header.DomainBytes < 0 || header.DomainBytes > MaxSnapshotBytes {
 		return header, nil, nil, errors.New("invalid authority snapshot domain count or size")
 	}
 	offset := end
 	var journal []Entry
-	if header.Version == localSnapshotVersion {
+	if header.Version >= localSnapshotJournalVersion {
 		if header.JournalEntries <= 0 || header.JournalBytes <= 0 || header.JournalChecksum == "" ||
 			header.JournalBytes > MaxSnapshotBytes-header.DomainBytes ||
 			header.JournalBytes > int64(len(payload)-offset) {
@@ -537,7 +560,7 @@ func decodeLocalSnapshot(payload []byte) (localSnapshotHeader, []SnapshotDomain,
 	if offset != len(payload) {
 		return header, nil, nil, errors.New("authority snapshot has trailing bytes")
 	}
-	if header.Version == localSnapshotVersion {
+	if header.Version >= localSnapshotJournalVersion {
 		image := authoritySnapshotImageFromLocal(header, journal, domains)
 		// CPFSAUS1 v2 has always required its Authority domain map, journal
 		// commit watermarks, and section framing to agree exactly. Keep that
@@ -559,6 +582,7 @@ func authoritySnapshotImageFromLocal(header localSnapshotHeader, journal []Entry
 		Last: header.Authority.Last, Committed: header.Authority.Committed, Applied: header.Authority.Applied,
 		HeadHash: header.Authority.HeadHash, DomainApplied: cloneDomainApplied(header.Authority.DomainApplied),
 		Journal: cloneSnapshotEntries(journal), Domains: cloneSnapshotDomains(domains),
+		Fence: cloneMigrationFence(header.Fence), FenceControl: cloneSnapshotFenceControl(header.FenceControl),
 	}
 }
 
@@ -567,8 +591,8 @@ func decodeLocalSnapshotImage(payload []byte) (localSnapshotHeader, AuthoritySna
 	if err != nil {
 		return header, AuthoritySnapshotImage{}, err
 	}
-	if header.Version != localSnapshotVersion {
-		return header, AuthoritySnapshotImage{}, errors.New("authority snapshot image requires a CPFSAUS1 v2 journal")
+	if header.Version < localSnapshotJournalVersion {
+		return header, AuthoritySnapshotImage{}, errors.New("authority snapshot image requires a CPFSAUS1 journal")
 	}
 	image := authoritySnapshotImageFromLocal(header, journal, domains)
 	if err := validateWeightedSnapshotImage(image); err != nil {
@@ -619,6 +643,9 @@ func (a *Authority) RestoreLocalSnapshot(ctx context.Context, snapshot raft.Snap
 			return localErr
 		}
 	}
+	if err := a.validateSnapshotFenceRestore(header.Fence, header.FenceControl, a.Status()); err != nil {
+		return err
+	}
 	a.mu.RLock()
 	participants := make(map[string]SnapshotParticipant, len(a.snapshots))
 	for domain, participant := range a.snapshots {
@@ -642,6 +669,12 @@ func (a *Authority) RestoreLocalSnapshot(ctx context.Context, snapshot raft.Snap
 		domain.Payload = append([]byte(nil), domain.Payload...)
 		if err := participant.Restore(ctx, domain); err != nil {
 			return fmt.Errorf("restore authority domain %q: %w", domain.Domain, err)
+		}
+	}
+	if header.Fence != nil {
+		status := a.Status()
+		if err := a.persistSnapshotFence(header.Fence, header.FenceControl, status); err != nil {
+			return fmt.Errorf("restore migration fence: %w", err)
 		}
 	}
 	return nil
@@ -754,6 +787,7 @@ func (a *Authority) InspectLocalSnapshot(ctx context.Context, snapshot raft.Snap
 		Generation: header.RaftGeneration, LastIncludedIndex: header.LastIncludedIndex,
 		LastIncludedTerm: header.LastIncludedTerm, Commit: header.RaftCommit, Applied: header.RaftApplied,
 		Authority: header.Authority, Journal: make([]Entry, len(journal)), Domains: make([]SnapshotDomain, len(domains)),
+		Fence: cloneMigrationFence(header.Fence),
 	}
 	for index, entry := range journal {
 		entry.Payload = append([]byte(nil), entry.Payload...)
@@ -783,10 +817,13 @@ func (a *Authority) inspectLocalSnapshot(ctx context.Context, snapshot raft.Snap
 		header.Authority.Last != header.Authority.Committed || header.Authority.Applied != header.Authority.Committed || header.Authority.Pending {
 		return header, nil, nil, errors.New("invalid authority snapshot status")
 	}
+	if err := a.validateSnapshotFenceRestore(header.Fence, header.FenceControl, a.Status()); err != nil {
+		return header, nil, nil, err
+	}
 	if err := a.validateLocalSnapshotPrefix(ctx, header); err != nil {
 		return header, nil, nil, err
 	}
-	if header.Version == localSnapshotVersion {
+	if header.Version >= localSnapshotJournalVersion {
 		if err := a.validateLocalSnapshotJournal(ctx, header, journal); err != nil {
 			return header, nil, nil, err
 		}

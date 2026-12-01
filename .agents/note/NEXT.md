@@ -1,3 +1,5 @@
+2026-12-01 Snapshot-v2 fence metadata/restore is implemented and old payload compatibility is tested. Next priority is an explicit all-voter command capability gate before rollout, then a real product-binary MigrationRollout rehearsal with external drain/fence and leader loss. Preserve same-host-only scope; cross-host, physical power loss and weighted WAL/native conversion remain OPEN.
+
 2026-12-01 Snapshot-v2 remains the next snapshot item: current public fence gate now reports `ErrMigrationFenced` deterministically, but CPFSAIM1/weighted payloads still cannot encode replicated fence state. Add a versioned snapshot format and restore/compatibility tests before allowing fenced snapshot capture. Keep mixed-version capability, product-binary rollout, operator drain/fence, cross-host and power-loss OPEN.
 
 2026-12-01 Leader-kill fence evidence is bound to `2f324582`; next implement snapshot-v2 fence metadata/restore and an explicit all-voter command capability gate, then exercise the product-binary MigrationRollout path. Preserve same-host-only scope and keep cross-host/power-loss OPEN.

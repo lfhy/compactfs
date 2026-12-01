@@ -17,7 +17,8 @@ const (
 	// SnapshotImageVersion is the standalone engine-neutral image format
 	// version carried by CPFSAIM1. It is independent of CPFSAUS1 versions and
 	// never becomes an inner envelope of the weighted wrapper.
-	SnapshotImageVersion = 1
+	SnapshotImageVersion       = 2
+	snapshotImageLegacyVersion = 1
 	// SnapshotImageFormat identifies the standalone engine-neutral image.
 	SnapshotImageFormat = "compactfs-authority-snapshot-image"
 
@@ -37,10 +38,11 @@ var ErrSnapshotImageDigestMismatch = errors.New("authority snapshot image SHA-25
 var errWeightedSnapshotDomainApplied = errors.New("weighted authority snapshot domain watermarks differ from its journal")
 
 // AuthoritySnapshotImage is one stable application cut and its opaque native
-// domain images. It deliberately contains no consensus engine name, peer group,
-// term, Raft index, role, readiness, activation, or leader state. SourceNodeID,
-// SourceIncarnation, and SourceEpoch are provenance for this cut; they never
-// authorize writes to a destination.
+// domain images. It contains no ordinary consensus membership, role, readiness,
+// activation, or leader state. A fenced image carries only the narrowly scoped
+// destination engine and control-record proof needed to retain the durable
+// migration stop; those fields never authorize writes to a destination.
+// SourceNodeID, SourceIncarnation, and SourceEpoch are provenance for this cut.
 type AuthoritySnapshotImage struct {
 	AuthorityVersion  int
 	ClusterID         string
@@ -54,6 +56,29 @@ type AuthoritySnapshotImage struct {
 	DomainApplied     map[string]uint64
 	Journal           []Entry
 	Domains           []SnapshotDomain
+	// Fence and FenceControl are present together when the source cut was
+	// captured after a replicated migration fence. Older v1 images omit both.
+	// The control marker binds the fence to the consensus log record that made
+	// it durable, so restore can retain the fence without compacting away its
+	// replay proof.
+	Fence        *MigrationFence       `json:"fence,omitempty"`
+	FenceControl *SnapshotFenceControl `json:"fence_control,omitempty"`
+}
+
+// SnapshotFenceControl is the validated, engine-neutral form of the durable
+// migration control marker. It is metadata only: restore still validates the
+// destination engine and never grants leadership or write admission.
+type SnapshotFenceControl struct {
+	Format        string   `json:"format"`
+	Version       uint32   `json:"version"`
+	Engine        EngineID `json:"engine"`
+	EngineVersion uint32   `json:"engine_version"`
+	Operation     string   `json:"operation"`
+	MigrationID   string   `json:"migration_id"`
+	FenceSHA256   string   `json:"fence_sha256,omitempty"`
+	Index         uint64   `json:"index"`
+	Term          uint64   `json:"term"`
+	PayloadSHA256 string   `json:"payload_sha256,omitempty"`
 }
 
 type snapshotDomainSection struct {
@@ -82,6 +107,8 @@ type snapshotImageHeader struct {
 	JournalChecksum   string                  `json:"journal_checksum"`
 	Domains           []snapshotDomainSection `json:"domains"`
 	DomainBytes       int64                   `json:"domain_bytes"`
+	Fence             *MigrationFence         `json:"fence,omitempty"`
+	FenceControl      *SnapshotFenceControl   `json:"fence_control,omitempty"`
 	Checksum          string                  `json:"checksum"`
 }
 
@@ -151,6 +178,52 @@ func ValidateAuthoritySnapshotImage(image AuthoritySnapshotImage) error {
 	}
 	if err := validateSnapshotImageDomains(image); err != nil {
 		return err
+	}
+	if err := validateSnapshotFence(image); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validateSnapshotFence(image AuthoritySnapshotImage) error {
+	if image.Fence == nil {
+		if image.FenceControl != nil {
+			return errors.New("authority snapshot fence control has no fence")
+		}
+		return nil
+	}
+	if err := image.Fence.validate(); err != nil {
+		return fmt.Errorf("authority snapshot fence: %w", err)
+	}
+	fence := image.Fence
+	if fence.Source.ClusterID != image.ClusterID || fence.Source.NodeID != image.SourceNodeID ||
+		fence.Source.Incarnation != image.SourceIncarnation || fence.Source.Epoch != image.SourceEpoch ||
+		fence.Source.Last != image.Last || fence.Source.Committed != image.Committed ||
+		fence.Source.Applied != image.Applied || fence.Source.HeadHash != image.HeadHash {
+		return errors.New("authority snapshot fence source differs from image cut")
+	}
+	control := image.FenceControl
+	if control == nil {
+		return errors.New("authority snapshot fence lacks its control marker")
+	}
+	if control.Format != migrationControlFormat || control.Version != migrationControlVersion ||
+		control.Operation != migrationFenceCommandInstall || control.MigrationID != fence.MigrationID ||
+		control.EngineVersion == 0 || control.Index == 0 || control.Term == 0 ||
+		control.PayloadSHA256 == "" {
+		return errors.New("authority snapshot fence control identity is invalid")
+	}
+	if err := validatePlayableEngine(consensusEngine{ID: control.Engine, Version: control.EngineVersion}); err != nil {
+		return fmt.Errorf("authority snapshot fence control engine: %w", err)
+	}
+	digest, err := migrationFenceDigest(*fence)
+	if err != nil || control.FenceSHA256 != digest {
+		return errors.New("authority snapshot fence control digest differs from fence")
+	}
+	if len(control.PayloadSHA256) != sha256.Size*2 {
+		return errors.New("authority snapshot fence control payload digest is invalid")
+	}
+	if _, err := hex.DecodeString(control.PayloadSHA256); err != nil {
+		return errors.New("authority snapshot fence control payload digest is invalid")
 	}
 	return nil
 }
@@ -444,15 +517,36 @@ func encodeAuthoritySnapshotImageSections(image AuthoritySnapshotImage) (encoded
 }
 
 func snapshotImageHeaderFromSections(sections encodedAuthoritySnapshotImage) snapshotImageHeader {
+	version := snapshotImageLegacyVersion
+	if sections.Image.Fence != nil {
+		version = SnapshotImageVersion
+	}
 	return snapshotImageHeader{
-		Format: SnapshotImageFormat, Version: SnapshotImageVersion, AuthorityVersion: sections.Image.AuthorityVersion,
+		Format: SnapshotImageFormat, Version: version, AuthorityVersion: sections.Image.AuthorityVersion,
 		ClusterID: sections.Image.ClusterID, SourceNodeID: sections.Image.SourceNodeID,
 		SourceIncarnation: sections.Image.SourceIncarnation, SourceEpoch: sections.Image.SourceEpoch,
 		Last: sections.Image.Last, Committed: sections.Image.Committed, Applied: sections.Image.Applied,
 		HeadHash: sections.Image.HeadHash, DomainApplied: cloneDomainApplied(sections.Image.DomainApplied),
 		JournalEntries: sections.JournalEntries, JournalBytes: sections.JournalBytes, JournalChecksum: sections.JournalChecksum,
 		Domains: append([]snapshotDomainSection(nil), sections.Domains...), DomainBytes: sections.DomainBytes,
+		Fence: cloneMigrationFence(sections.Image.Fence), FenceControl: cloneSnapshotFenceControl(sections.Image.FenceControl),
 	}
+}
+
+func cloneMigrationFence(in *MigrationFence) *MigrationFence {
+	if in == nil {
+		return nil
+	}
+	out := *in
+	return &out
+}
+
+func cloneSnapshotFenceControl(in *SnapshotFenceControl) *SnapshotFenceControl {
+	if in == nil {
+		return nil
+	}
+	out := *in
+	return &out
 }
 
 // EncodeAuthoritySnapshotImage writes a standalone engine-neutral image. The
@@ -533,9 +627,15 @@ func DecodeAuthoritySnapshotImage(payload []byte) (AuthoritySnapshotImage, error
 	if err != nil {
 		return zero, err
 	}
-	if header.Format != SnapshotImageFormat || header.Version != SnapshotImageVersion ||
+	if header.Format != SnapshotImageFormat || (header.Version != SnapshotImageVersion && header.Version != snapshotImageLegacyVersion) ||
 		header.Checksum == "" || header.Checksum != snapshotImageChecksum(header) {
 		return zero, errors.New("unsupported or corrupt authority snapshot image header")
+	}
+	if header.Version == snapshotImageLegacyVersion && (header.Fence != nil || header.FenceControl != nil) {
+		return zero, errors.New("CPFSAIM1 v1 carries unsupported migration fence metadata")
+	}
+	if header.Version == SnapshotImageVersion && header.Fence == nil {
+		return zero, errors.New("CPFSAIM1 v2 lacks migration fence metadata")
 	}
 	if len(header.Domains) == 0 || len(header.Domains) > snapshotImageMaxDomains ||
 		header.JournalEntries <= 0 || header.JournalBytes <= 0 || header.JournalChecksum == "" ||
@@ -572,16 +672,19 @@ func DecodeAuthoritySnapshotImage(payload []byte) (AuthoritySnapshotImage, error
 		SourceIncarnation: header.SourceIncarnation, SourceEpoch: header.SourceEpoch,
 		Last: header.Last, Committed: header.Committed, Applied: header.Applied, HeadHash: header.HeadHash,
 		DomainApplied: cloneDomainApplied(header.DomainApplied), Journal: journal, Domains: domains,
+		Fence: cloneMigrationFence(header.Fence), FenceControl: cloneSnapshotFenceControl(header.FenceControl),
 	}
 	if err := ValidateAuthoritySnapshotImage(image); err != nil {
 		return zero, err
 	}
-	canonical, err := EncodeAuthoritySnapshotImage(image)
-	if err != nil {
-		return zero, err
-	}
-	if !bytes.Equal(canonical, payload) {
-		return zero, errors.New("authority snapshot image is not in canonical wire form")
+	if header.Version == snapshotImageLegacyVersion || header.Version == SnapshotImageVersion {
+		canonical, err := EncodeAuthoritySnapshotImage(image)
+		if err != nil {
+			return zero, err
+		}
+		if !bytes.Equal(canonical, payload) {
+			return zero, errors.New("authority snapshot image is not in canonical wire form")
+		}
 	}
 	return image, nil
 }

@@ -792,3 +792,53 @@ func TestRaftFSMConcurrentDuplicateApplies(t *testing.T) {
 		t.Fatalf("unexpected concurrent watermark: %+v", watermark)
 	}
 }
+
+func TestRaftFSMSnapshotCarriesDurableMigrationFence(t *testing.T) {
+	a, _, _, hooks := openRaftFSMNode(t, t.TempDir())
+	log := raftFSMCommandLog(t, a, 7, 2, "alpha", "one")
+	if _, err := raftFSMApply(t, hooks, log); err != nil {
+		t.Fatal(err)
+	}
+	status := a.Status()
+	fence := testMigrationFence()
+	fence.Destination = MigrationEngine{Engine: EngineWeightedRaft, Version: EngineVersionV1}
+	fence.Source = MigrationCut{
+		Engine: EngineWeightedRaft, EngineVersion: EngineVersionV1,
+		ClusterID: status.ClusterID, NodeID: status.NodeID,
+		Incarnation: status.Incarnation, Epoch: status.Epoch,
+		Last: status.Last, Committed: status.Committed, Applied: status.Applied,
+		HeadHash: status.HeadHash,
+	}
+	data, err := encodeMigrationFenceCommand(migrationFenceCommand{
+		Format: migrationFenceCommandFormat, Version: migrationFenceCommandVersion,
+		Operation: migrationFenceCommandInstall, Fence: &fence,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raftFSMApply(t, hooks, &raft.Log{Index: 8, Term: 2, Type: raft.LogCommand, Data: data}); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := hooks.Capture(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := DecodeAuthoritySnapshotImage(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if image.Fence == nil || image.FenceControl == nil || *image.Fence != fence {
+		t.Fatalf("captured fence metadata=%+v control=%+v want=%+v", image.Fence, image.FenceControl, fence)
+	}
+	if image.FenceControl.Index != 8 || image.FenceControl.Term != 2 ||
+		image.FenceControl.PayloadSHA256 != migrationFencePayloadDigest(data) {
+		t.Fatalf("captured fence control=%+v", image.FenceControl)
+	}
+	target, _, _, targetHooks := openRaftFSMNode(t, t.TempDir())
+	if err := targetHooks.Restore(context.Background(), hashicorpraft.SnapshotMeta{AppliedIndex: 8, AppliedTerm: 2}, payload); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := target.MigrationFence(); !ok || got != fence {
+		t.Fatalf("restored fence=%+v present=%t want=%+v", got, ok, fence)
+	}
+}

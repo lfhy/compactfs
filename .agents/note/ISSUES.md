@@ -1,3 +1,5 @@
+2026-12-01 CLOSED snapshot fence payload gap: CPFSAIM1 v2 and CPFSAUS1 v3 carry the exact MigrationFence and canonical durable control marker; HashiCorp cut/FSM/fence restore is transactional and weighted restore remains fenced. Old no-fence v1/v2 payloads remain readable. Mixed-version voter capability, product-binary rollout, cross-host and power-loss qualification remain OPEN.
+
 2026-12-01 CLOSED snapshot error-contract gap: durable migration fences are surfaced as `ErrMigrationFenced` by both public snapshot APIs before runtime inactive/leader errors; the existing payload gate remains. OPEN snapshot-v2 fence metadata/restore compatibility, mixed-version capability, product-binary rollout, operator drain/fence, cross-host and power-loss. See `docs/authority-migration-fence-snapshot-gate-20261201.md`.
 
 2026-12-01 CLOSED current-head replicated fence failover evidence: `2f324582` normal/race real netns/veth leader SIGKILL, replacement rejection, quorum clear and post-clear commit pass on disk4. OPEN snapshot-v2 fence state, mixed-version capability gate, product-binary rollout rehearsal, cross-host and physical power loss.

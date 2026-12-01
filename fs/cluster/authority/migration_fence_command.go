@@ -58,6 +58,131 @@ type migrationFenceControlRecord struct {
 	PayloadSHA256 string   `json:"payload_sha256,omitempty"`
 }
 
+func (r migrationFenceControlRecord) snapshot() *SnapshotFenceControl {
+	return &SnapshotFenceControl{Format: r.Format, Version: r.Version, Engine: r.Engine,
+		EngineVersion: r.EngineVersion, Operation: r.Operation, MigrationID: r.MigrationID,
+		FenceSHA256: r.FenceSHA256, Index: r.Index, Term: r.Term, PayloadSHA256: r.PayloadSHA256}
+}
+
+func (a *Authority) migrationFenceSnapshotControl(fence MigrationFence) (*SnapshotFenceControl, error) {
+	var record migrationFenceControlRecord
+	err := a.db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(migrationControlBucket)
+		if bucket == nil || len(bucket.Get(migrationControlKey)) == 0 {
+			return errors.New("migration fence control marker is missing")
+		}
+		return decodeDurableMigrationFenceControl(bucket.Get(migrationControlKey), &record)
+	})
+	if err != nil {
+		return nil, err
+	}
+	control := record.snapshot()
+	image := AuthoritySnapshotImage{ClusterID: fence.Source.ClusterID, SourceNodeID: fence.Source.NodeID,
+		SourceIncarnation: fence.Source.Incarnation, SourceEpoch: fence.Source.Epoch,
+		Last: fence.Source.Last, Committed: fence.Source.Committed, Applied: fence.Source.Applied,
+		HeadHash: fence.Source.HeadHash, Fence: &fence, FenceControl: control}
+	if err := validateSnapshotFence(image); err != nil {
+		return nil, err
+	}
+	return control, nil
+}
+
+func putSnapshotFenceTx(tx *bolt.Tx, fence *MigrationFence, control *SnapshotFenceControl) error {
+	if fence == nil {
+		return nil
+	}
+	if control == nil {
+		return errors.New("snapshot fence control marker is missing")
+	}
+	image := AuthoritySnapshotImage{ClusterID: fence.Source.ClusterID, SourceNodeID: fence.Source.NodeID,
+		SourceIncarnation: fence.Source.Incarnation, SourceEpoch: fence.Source.Epoch,
+		Last: fence.Source.Last, Committed: fence.Source.Committed, Applied: fence.Source.Applied,
+		HeadHash: fence.Source.HeadHash, Fence: fence, FenceControl: control}
+	if err := validateSnapshotFence(image); err != nil {
+		return err
+	}
+	bucket, err := tx.CreateBucketIfNotExists(migrationFenceBucket)
+	if err != nil {
+		return err
+	}
+	if raw := bucket.Get(migrationFenceKey); len(raw) != 0 {
+		var current MigrationFence
+		if err := decodeDurableMigrationFence(raw, &current); err != nil {
+			return err
+		}
+		if current != *fence {
+			return fmt.Errorf("%w: snapshot fence differs from the durable local fence", ErrMigrationMismatch)
+		}
+	}
+	rawFence, err := json.Marshal(fence)
+	if err != nil {
+		return err
+	}
+	if err := bucket.Put(migrationFenceKey, rawFence); err != nil {
+		return err
+	}
+	rawControl, err := json.Marshal(control)
+	if err != nil {
+		return err
+	}
+	controlBucket, err := tx.CreateBucketIfNotExists(migrationControlBucket)
+	if err != nil {
+		return err
+	}
+	return controlBucket.Put(migrationControlKey, rawControl)
+}
+
+func (a *Authority) persistSnapshotFence(fence *MigrationFence, control *SnapshotFenceControl, status Status) error {
+	if fence == nil {
+		return nil
+	}
+	if current, ok := a.migrationFenceSnapshot(); ok && current != *fence {
+		return fmt.Errorf("%w: snapshot fence differs from the durable local fence", ErrMigrationMismatch)
+	}
+	engine, err := consensusEngineFromStatus(status)
+	if err != nil {
+		return err
+	}
+	if fence.Destination.Engine != engine.ID || fence.Destination.Version != engine.Version || control == nil {
+		return fmt.Errorf("%w: snapshot fence destination engine differs from local engine", ErrMigrationMismatch)
+	}
+	if err := a.db.Update(func(tx *bolt.Tx) error { return putSnapshotFenceTx(tx, fence, control) }); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	copy := *fence
+	a.migrationFence = &copy
+	weighted, hashicorp := a.raft, a.hashicorp
+	a.mu.Unlock()
+	if weighted != nil {
+		weighted.activeTerm.Store(0)
+	}
+	if hashicorp != nil {
+		hashicorp.activeTerm.Store(0)
+		hashicorp.suspended.Store(true)
+	}
+	return nil
+}
+
+func (a *Authority) validateSnapshotFenceRestore(fence *MigrationFence, control *SnapshotFenceControl, status Status) error {
+	current, active := a.migrationFenceSnapshot()
+	if active {
+		if fence == nil || current != *fence {
+			return fmt.Errorf("%w: local migration fence differs from snapshot", ErrMigrationMismatch)
+		}
+	} else if fence != nil {
+		if err := validateSnapshotFence(AuthoritySnapshotImage{
+			AuthorityVersion: status.Version, ClusterID: fence.Source.ClusterID, SourceNodeID: fence.Source.NodeID,
+			SourceIncarnation: fence.Source.Incarnation, SourceEpoch: fence.Source.Epoch,
+			Last: fence.Source.Last, Committed: fence.Source.Committed, Applied: fence.Source.Applied,
+			HeadHash: fence.Source.HeadHash, Fence: fence, FenceControl: control,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func migrationFenceDigest(fence MigrationFence) (string, error) {
 	raw, err := json.Marshal(fence)
 	if err != nil {

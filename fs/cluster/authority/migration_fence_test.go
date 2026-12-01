@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,11 +21,19 @@ func migrationFenceFixture(t *testing.T, directory string) *Authority {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Register("domain", func(context.Context, uint64, []byte) error { return nil }); err != nil {
+	var applied atomic.Uint64
+	if err := a.Register("domain", func(_ context.Context, sequence uint64, _ []byte) error { applied.Store(sequence); return nil }); err != nil {
 		_ = a.Close()
 		t.Fatal(err)
 	}
-	if err := a.RegisterWatermark("domain", func(context.Context) (uint64, error) { return 0, nil }); err != nil {
+	if err := a.RegisterWatermark("domain", func(context.Context) (uint64, error) { return applied.Load(), nil }); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	if err := a.RegisterSnapshotParticipant("domain", SnapshotParticipant{
+		Capture: func(context.Context, SnapshotDomain) ([]byte, error) { return []byte("domain-state"), nil },
+		Restore: func(context.Context, SnapshotDomain) error { return nil },
+	}); err != nil {
 		_ = a.Close()
 		t.Fatal(err)
 	}
@@ -55,16 +64,25 @@ func testMigrationFence() MigrationFence {
 	}
 }
 
-func TestMigrationFenceRejectsHashiCorpSnapshot(t *testing.T) {
+func TestMigrationFenceHashiCorpSnapshotCarriesFence(t *testing.T) {
 	a := migrationFenceFixture(t, filepath.Join(t.TempDir(), "authority"))
 	defer a.Close()
-	if err := a.InstallMigrationFence(context.Background(), testMigrationFence()); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := a.Commit(ctx, "domain", []byte("value")); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	if err := a.CreateHashiCorpSnapshot(ctx); !errors.Is(err, ErrMigrationFenced) {
-		t.Fatalf("fenced HashiCorp snapshot err=%v, want ErrMigrationFenced", err)
+	status := a.Status()
+	fence := testMigrationFence()
+	fence.Source = MigrationCut{Engine: EngineHashiCorpRaft, EngineVersion: EngineVersionV1,
+		ClusterID: status.ClusterID, NodeID: status.NodeID, Incarnation: status.Incarnation,
+		Epoch: status.Epoch, Last: status.Last, Committed: status.Committed,
+		Applied: status.Applied, HeadHash: status.HeadHash}
+	if err := a.InstallMigrationFence(ctx, fence); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.CreateHashiCorpSnapshot(ctx); err != nil {
+		t.Fatalf("fenced HashiCorp snapshot err=%v", err)
 	}
 }
 
@@ -121,11 +139,19 @@ func migrationFenceFixtureOpen(t *testing.T, directory string) *Authority {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Register("domain", func(context.Context, uint64, []byte) error { return nil }); err != nil {
+	var applied atomic.Uint64
+	if err := a.Register("domain", func(_ context.Context, sequence uint64, _ []byte) error { applied.Store(sequence); return nil }); err != nil {
 		_ = a.Close()
 		t.Fatal(err)
 	}
-	if err := a.RegisterWatermark("domain", func(context.Context) (uint64, error) { return 0, nil }); err != nil {
+	if err := a.RegisterWatermark("domain", func(context.Context) (uint64, error) { return applied.Load(), nil }); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	if err := a.RegisterSnapshotParticipant("domain", SnapshotParticipant{
+		Capture: func(context.Context, SnapshotDomain) ([]byte, error) { return []byte("domain-state"), nil },
+		Restore: func(context.Context, SnapshotDomain) error { return nil },
+	}); err != nil {
 		_ = a.Close()
 		t.Fatal(err)
 	}
