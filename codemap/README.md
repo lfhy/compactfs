@@ -453,6 +453,8 @@ command hash，proposal 成功路径省掉重复 `Status()`/bbolt read；quorum�
 
 2026-12-02 `fs/meta` adds a bounded same-parent prepared-create batch with an API limit of eight files. One reservation validates/admission-checks every member with reverse rollback, allocates contiguous prospective inodes and encodes one deterministic namespace command plus one parent update. The one native command binds one exact Authority sequence; Publish is all-or-nothing, while refusal/mismatch/indeterminate release or conserve admissions and enter the correct gate state. The change journal records one publication for two members and conservatively resets for wider groups. No Files endpoint, native-Sync reduction, throughput result or format change yet. See [record](../docs/files-create-batch-namespace-20261202.md).
 
+2026-12-02 Core's `PrepareCreateFileBatch` joins the bounded Meta create command with one topology/quota reservation, real per-inode quota admissions, reverse definite-failure rollback, conservative mismatch/unknown conservation, and all-or-nothing Handle publication after one exact native sequence. Files is not wired yet; no existing control RPC, RF3 PUT, native Sync, Lease/Fencing, final Close or volume format changed. See [record](../docs/core-create-batch-20261202.md).
+
 # compactfs 项目地图
 
 2026-11-25 current `87de481` 在 rollout target-state 接线后复跑 Authority-only/product netns/veth gate（1.45s/10.03s，

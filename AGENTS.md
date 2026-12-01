@@ -161,6 +161,8 @@
 
 2026-12-02 Meta now has bounded multi-file namespace create preparation: up to 8 files under one parent share one mutation/directory reservation, sequential prospective inodes, per-file admission and one exact native command. Duplicate/existing names and any pre-proposal refusal roll back completed admissions and release the whole group; Publish is all-or-nothing and a sequence mismatch conserves admissions and skips the full inode range into sticky recovery. The native command has one exact sequence; the change journal emits one publication for two members and resets conservatively for wider groups. Files has not yet adopted a batch endpoint and no throughput claim follows. See [record](docs/files-create-batch-namespace-20261202.md).
 
+2026-12-02 Core now exposes `PrepareCreateFileBatch` for 1..8 same-parent sparse files. It holds topology/quota barriers once, reserves every prospective inode, routes reverse rollback and conservative conservation through Meta's admission interface, publishes no Handle before the single exact namespace sequence, and commits quota plus opens every Handle only on success. Fail-closed is terminal. Files has not adopted it yet; no request/Sync reduction, RF3, lease or throughput boundary changed. See [record](docs/core-create-batch-20261202.md).
+
 # compactfs 开发与维护约定
 
 适用于整个仓库；子目录的 `AGENTS.md` 在本文件基础上补充职责与验证方式。

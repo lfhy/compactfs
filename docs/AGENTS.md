@@ -465,6 +465,8 @@ migration.
 
 2026-12-02 Added [bounded multi-file namespace create preparation](files-create-batch-namespace-20261202.md): Meta can prepare up to eight same-parent files as one deterministic namespace command with contiguous prospective inodes, reverse-rolled-back admission, one exact Authority sequence and all-or-nothing RAM publication. Duplicate/existing names and any local refusal release the group before exposure; mismatch or indeterminate outcome conserves admissions, skips the complete inode range into recovery, and preserves one change-journal publication boundary. Files has no batch endpoint yet; no throughput, cross-host or power-loss claim.
 
+2026-12-02 Added [bounded core file-create batch](core-create-batch-20261202.md): one topology/quota reservation reserves 1..8 same-parent inodes, uses reverse rollback for definite Meta refusal and conservative quota conservation for sequence mismatch/unknown outcome, and publishes all Handles only after the single exact namespace sequence. Files is not wired; no throughput, cross-host or power-loss qualification.
+
 # docs：使用说明与实测证据
 
 2026-11-26 新增 [Meta RF3 grant batch](meta-rf3-grant-batch-20261126.md)：可选 BatchIssuer/Files callback 在一次 Meta fresh Authority ViewBarrier 内签发三份独立 replica token；scope/expiry/receipt/metadata admission 不变。本文记录接口、失败/取消与测试边界，未把 quorum 次数减少直接宣称为端到端性能收益；external Auth 仍逐条签发。

@@ -626,6 +626,8 @@ executor 仍是两个 operator-owned 阶段，尚无统一停机/fence/target-be
 
 2026-12-02 Next after full-gating the bounded Meta create batch: add a core `PrepareCreateFiles` batch that holds topology/quota barriers once, reserves every member's quota with reverse pre-proposal rollback and conservative unknown-outcome accounting, and publishes all Handles only after the one exact namespace sequence succeeds. Then add a Files create+lease+prepare group API with a hard K bound, per-file outcomes and fail-closed unknown handling. Do not treat one namespace payload as one cross-domain native transaction; RF3, Lease/Fencing/CAS, native Sync and per-file Close remain. Only later run a corrected exact-ELF A/B with legal fallback accounting. Cross-host, SIGKILL/reopen and power loss remain OPEN.
 
+2026-12-02 After core batch create is gated: implement Files `CreateDataWriteCloseBatch` (hard K<=8) that prepares all namespace creates and quotas under one control request, uses existing batch writerlease acquisition in one ordered Authority range, uploads per-file RF3 waves, and keeps per-file final mapping/Close results. Do not share one tail proof across K; final publication remains per file or later gains its own bulk command. Unknown ACKs must retain every created handle/lease and never replay scalar. Cross-host, SIGKILL/reopen and power loss remain OPEN.
+
 # # 恢复与下一步
 
 - 2026-11-24 weighted 写事务已移除重复本地读屏障并完成 disk4 current-only 1k 对照；下一步仍需正式 old/current 声明矩阵、真实端口隔离与 HashiCorp/Meta rollout，不能用单轮 +8–10% 诊断替代资格。

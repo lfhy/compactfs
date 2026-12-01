@@ -131,6 +131,8 @@ Hashi 启动 reconciliation 可先重建 committed Pending 的 Lease 状态、�
 
 2026-12-02 Bounded prepared create batch flow: hold one namespace mutation reservation and parent directory lock → validate all names/modes/sizes and reject in-group duplicates or existing names → run per-file admission in request order with reverse rollback on failure → reserve a contiguous prospective inode range → encode all creates and one parent update as one native namespace command → bind the command's one exact Authority sequence → only that sequence publishes dentry/inode/parent RAM. Any admission failure aborts the whole reservation; sequence mismatch or unknown outcome conserves admissions, skips the full range and requires the existing recovery/restart barrier. Files create+lease integration remains planned. See [record](../docs/files-create-batch-namespace-20261202.md).
 
+2026-12-02 Core batch create flow: 1..8 sizes validate → topology read barrier → quota barrier → Meta same-parent prepared-create reservation → per-inode `quota.BeginCreate` admissions → one native namespace payload → bind/publish one exact sequence → on definite preparation failure roll every admission back; on mismatch/unknown conserve every admission → success commits each quota and registers all Handles before releasing topology/quota. Files integration remains planned. See [record](../docs/core-create-batch-20261202.md).
+
 # 核心流程
 
 本页描述运行时数据和确认顺序。包导入方向见[架构](architecture.md)，参数操作见

@@ -630,6 +630,8 @@ fence/quiesce 仍由部署者负责。测试是同机隔离临时目录和辅助
 
 2026-12-02 META BATCH IMPLEMENTED, END-TO-END OPEN: bounded same-parent prepared create now exists in Meta with one deterministic namespace payload, one exact native command sequence and all-or-nothing RAM publication. Admission failures roll completed provisional ownership back; mismatch/indeterminate conserves admissions and skips the complete inode range into recovery. Change-journal publication remains one logical event. OPEN: core quota/Handle group plan, Files create+lease+prepare API, final mapping batching, real multi-process tests, exact-ELF A/B, cross-host and power loss. See `docs/files-create-batch-namespace-20261202.md`.
 
+2026-12-02 CORE BATCH IMPLEMENTED, FILES WIRING OPEN: `PrepareCreateFileBatch` holds one topology/quota reservation for 1..8 same-parent files, delegates reverse rollback/conservative quota outcomes to Meta admissions, exposes no Handle before one exact namespace command publishes, and releases terminal gates exactly once. OPEN: Files batch endpoint, RF3/lease batching, per-file final mapping/Close accounting, real multi-process workload, exact-ELF A/B, cross-host and power loss. See `docs/core-create-batch-20261202.md`.
+
 # # 未完成验收
 
 - 2026-11-25 Authority 迁移已提供公开 `PlanAuthorityMigrationTo` 规划入口；它只生成 canonical manifest，不执行生产切换、旧 writer fence 或 native domain 复制，统一 operator-owned rollout 仍未闭合。
