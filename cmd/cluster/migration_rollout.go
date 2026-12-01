@@ -537,10 +537,7 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if err := r.validateHashiCorpTargetSourceState(bundle.Authority); err != nil {
-			return false, err
-		}
-		if err := r.validateHashiCorpSourceMembership(bundle.Authority); err != nil {
+		if err := r.validateExternalCommandPreflight(bundle.Authority); err != nil {
 			return false, err
 		}
 		if state.HashiCorpConversionReceiptRequired {
@@ -549,11 +546,6 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 				return false, targetErr
 			}
 			if err := r.validateHashiCorpAuthorityDestinationManifests(bundle.Authority, target); err != nil {
-				return false, err
-			}
-		}
-		if r.hashiCorpFirstStartConfigured() {
-			if _, err := r.validateHashiCorpFirstStartPreflight(bundle.Authority); err != nil {
 				return false, err
 			}
 		}
@@ -576,10 +568,7 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if err := r.validateHashiCorpTargetSourceState(bundle.Authority); err != nil {
-			return false, err
-		}
-		if err := r.validateHashiCorpSourceMembership(bundle.Authority); err != nil {
+		if err := r.validateExternalCommandPreflight(bundle.Authority); err != nil {
 			return false, err
 		}
 		if err := r.runCommand(ctx, state, r.cfg.StopCommand); err != nil {
@@ -596,10 +585,7 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if err := r.validateHashiCorpTargetSourceState(bundle.Authority); err != nil {
-			return false, err
-		}
-		if err := r.validateHashiCorpSourceMembership(bundle.Authority); err != nil {
+		if err := r.validateExternalCommandPreflight(bundle.Authority); err != nil {
 			return false, err
 		}
 		state.Phase = migrationRolloutPhaseFence
@@ -997,6 +983,27 @@ func (r *MigrationRollout) hashiCorpFirstStartConfigured() bool {
 // deliberately separate from ValidateMigrationBundleWithHashiCorpTarget:
 // that validator requires a completed inventory and would reject a fresh seed
 // before Node.Start has had a chance to publish the completed marker.
+// validateExternalCommandPreflight revalidates every disk-bound sidecar and
+// source identity that an external Stop, Fence or Start command will act on.
+// It runs on the initial ready transition and again whenever a restart resumes
+// a durable stopping or fencing intent, so a sidecar removed or changed after
+// the first state write cannot authorize an external command under stale
+// evidence.
+func (r *MigrationRollout) validateExternalCommandPreflight(authorityManifest clusterauthority.AuthorityMigrationManifest) error {
+	if err := r.validateHashiCorpTargetSourceState(authorityManifest); err != nil {
+		return err
+	}
+	if err := r.validateHashiCorpSourceMembership(authorityManifest); err != nil {
+		return err
+	}
+	if r.hashiCorpFirstStartConfigured() {
+		if _, err := r.validateHashiCorpFirstStartPreflight(authorityManifest); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (r *MigrationRollout) validateHashiCorpFirstStartPreflight(authorityManifest clusterauthority.AuthorityMigrationManifest) (clusterauthority.HashiCorpTargetManifest, error) {
 	if !r.hashiCorpFirstStartConfigured() {
 		return clusterauthority.HashiCorpTargetManifest{}, nil

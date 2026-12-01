@@ -811,6 +811,25 @@ func TestMigrationRolloutRejectsConversionReceiptForNonHashiCorpDestination(t *t
 	}
 }
 
+func TestMigrationRolloutExternalCommandPreflightRequiresFirstStartEvidence(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	root := filepath.Dir(cfg.StatePath)
+	cfg.HashiCorpConversionReceiptPath = filepath.Join(root, "preflight-receipt.json")
+	cfg.HashiCorpFirstStartRestoreBundlePath = filepath.Join(root, "preflight-bundle.json")
+	cfg.HashiCorpFirstStartSeedInventoryPath = filepath.Join(root, "preflight-seed.json")
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthorityDestinationDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.validateExternalCommandPreflight(manifest); !errors.Is(err, ErrMigrationRollout) {
+		t.Fatalf("missing first-start evidence authorized an external command: %v", err)
+	}
+}
+
 func TestMigrationRolloutFirstStartRequiresBundleAndSeedTogether(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	cfg.HashiCorpConversionReceiptPath = filepath.Join(filepath.Dir(cfg.StatePath), "receipt.json")
