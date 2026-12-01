@@ -57,6 +57,22 @@ worktree：`/srv/compactfs-xfs/disk4/cpfs-beginprep-rebase-20261201a`，
 历史五个测试文件全部保留：三个新 begin/prepare 测试文件、`publish_commit`
 适配断言和 fixed/raw RPC 计数回归。
 
+## 预声明 A/B（运行前写入）
+
+组合实现提交 `5fd1abc0`（主工作树已 cherry-pick 并重新通过完整 gates）。基线为
+clean detached `fa341224`，二进制 SHA-256
+`d431a384931b8d617906abf353f5d13bbfcf949dcfb752e8529833357e340e20`；优化二进制
+SHA-256 `33cbed29ec8700549945c94d9df673acda56cf638c5ecab506e6c239659a7b34`。
+
+矩阵：同一宿主 loopback、三 Meta weighted voter + 独立 Auth + Gateway + 三 RF3
+Data；`metadata_engine=bbolt`、`sync_mode=backend`、64 KiB fixed/raw、无
+writeback；每轮 1000 次 `CreateData + WriteAt + Sync(true) + Close`，c=1；共三对，
+顺序 base→opt 交替按现有 harness 执行。工作根 `/srv/compactfs-xfs/disk4`。
+
+采用门槛：三对中至少两对正向、paired c=1 中位提升 ≥5%，全部 `failures=0`，
+RF3 与 harness 清理通过。未达门槛则只记录机制，不宣称性能关闭；不得用重跑或改
+矩阵凑门槛。
+
 ## 未完成
 
 - 绑定当前组合实现的预声明三配对 c=1 A/B 与 app commands/file 证明。
