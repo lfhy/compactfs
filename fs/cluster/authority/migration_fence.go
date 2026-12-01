@@ -76,6 +76,16 @@ func migrationFenceForCut(f MigrationFence, status Status) bool {
 		f.Source.Applied == status.Applied && f.Source.HeadHash == status.HeadHash
 }
 
+func migrationFenceForClearCut(f MigrationFence, status Status) bool {
+	// A replicated fence may be cleared by a replacement leader. The source
+	// NodeID is provenance for the original cut, while the current leader's
+	// identity is allowed to differ after a committed failover.
+	return f.Source.ClusterID == status.ClusterID && f.Source.Incarnation == status.Incarnation &&
+		f.Source.Epoch == status.Epoch && f.Source.Last == status.Last &&
+		f.Source.Committed == status.Committed && f.Source.Applied == status.Applied &&
+		f.Source.HeadHash == status.HeadHash
+}
+
 func (a *Authority) migrationFenceSnapshot() (MigrationFence, bool) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
@@ -240,7 +250,7 @@ func (a *Authority) ClearMigrationFence(ctx context.Context, migrationID string)
 	if err != nil {
 		return err
 	}
-	if ok && !migrationFenceForCut(fence, status) {
+	if ok && !migrationFenceForClearCut(fence, status) {
 		return fmt.Errorf("%w: Authority cut changed while fenced", ErrMigrationMismatch)
 	}
 	engine, err := consensusEngineFromStatus(status)

@@ -163,6 +163,156 @@ func TestAuthorityHashiCorpNetNSMajorityIsolation(t *testing.T) {
 	}
 }
 
+// TestAuthorityHashiCorpNetNSMigrationFenceLeaderKill exercises the fence
+// control command across three real Authority processes. The leader is killed
+// only after the fence has committed; a replacement must inherit the fence,
+// reject both reads and writes, and clear it through a fresh quorum before
+// activation resumes. This is an opt-in same-host netns/veth test.
+func TestAuthorityHashiCorpNetNSMigrationFenceLeaderKill(t *testing.T) {
+	if os.Getenv(authorityHCHelperEnv) == "1" {
+		t.Skip("helper process")
+	}
+	if os.Getenv("COMPACTFS_AUTHORITY_NETNS") != "1" || os.Geteuid() != 0 {
+		t.Skip("set COMPACTFS_AUTHORITY_NETNS=1 as root for the owned netns test")
+	}
+	harness := newAuthorityHCNetNS(t, 3)
+	ids := []string{"fence-kill-authority-1", "fence-kill-authority-2", "fence-kill-authority-3"}
+	tlsFixture := buildAuthorityHCTestTLS(t, harness.root, ids)
+	members := make([]hashicorpraft.Member, len(ids))
+	for i, id := range ids {
+		members[i] = hashicorpraft.Member{ID: id, Address: harness.address(i)}
+	}
+	specs := make([]authorityHCProcessSpec, len(ids))
+	processes := make(map[string]*authorityHCProcess, len(ids))
+	for i, id := range ids {
+		directory := harness.path(id)
+		if err := os.Mkdir(directory, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		specs[i] = authorityHCProcessSpec{
+			Directory: directory, ClusterID: "authority-hashicorp-fence-kill", NodeID: id,
+			PeerNodeID: "raft:authority-hashicorp-fence-kill", Incarnation: "fence-kill-generation", Epoch: 17,
+			GroupID: "authority-hashicorp-fence-kill-group", Generation: 9,
+			Bind: harness.address(i), Advertise: harness.address(i), NetNS: harness.namespaces[i],
+			ServerName: "authority-hashicorp-test", Members: members,
+			CertFile: harness.path(id + ".crt"), KeyFile: harness.path(id + ".key"),
+			CAFile: tlsFixture.caFile, Peers: tlsFixture.pins,
+		}
+		processes[id] = startAuthorityHCProcess(t, specs[i])
+	}
+	leader := waitAuthorityHCLeader(t, processes, 40*time.Second)
+	commitAuthorityHCNetNSTransact(t, leader, 301, 1, `{"key":"fence-kill:initial","value":"committed"}`)
+	waitAuthorityHCNetNSSubset(t, processes, 1, 30*time.Second)
+	cut := mustAuthorityHCStatus(t, leader).Status
+	fence := MigrationFence{
+		Format: migrationFenceFormat, FormatVersion: migrationFenceVersion,
+		MigrationID: "77777777777777777777777777777777", AuthorityMigrationID: "88888888888888888888888888888888",
+		NativeMigrationID: "99999999999999999999999999999999",
+		Destination:       MigrationEngine{Engine: EngineHashiCorpRaft, Version: EngineVersionV1},
+		Source: MigrationCut{Engine: EngineHashiCorpRaft, EngineVersion: EngineVersionV1,
+			ClusterID: cut.ClusterID, NodeID: cut.NodeID, Incarnation: cut.Incarnation, Epoch: cut.Epoch,
+			Last: cut.Last, Committed: cut.Committed, Applied: cut.Applied, HeadHash: cut.HeadHash},
+	}
+	installed := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 302, Op: "install-fence", Fence: &fence})
+	if installed.Error != "" || installed.FenceAfter == nil || *installed.FenceAfter != fence {
+		t.Fatalf("fence install failed before leader kill: %+v", installed)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		all := true
+		for id, process := range processes {
+			if id == leader.spec.NodeID {
+				continue
+			}
+			response := mustAuthorityHCCall(t, process, authorityHCRequest{ID: 303, Op: "status"})
+			if response.FenceAfter == nil || *response.FenceAfter != fence {
+				all = false
+				break
+			}
+		}
+		if all {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	for id, process := range processes {
+		if id != leader.spec.NodeID {
+			response := mustAuthorityHCCall(t, process, authorityHCRequest{ID: 304, Op: "status"})
+			if response.FenceAfter == nil || *response.FenceAfter != fence {
+				t.Fatalf("follower %s did not apply replicated fence: %+v", id, response)
+			}
+		}
+	}
+	oldLeaderID := leader.spec.NodeID
+	leader.kill()
+	delete(processes, oldLeaderID)
+	newLeader := waitAuthorityHCFencedLeader(t, processes, 40*time.Second)
+	for id, process := range processes {
+		status := mustAuthorityHCCall(t, process, authorityHCRequest{ID: 305, Op: "status"})
+		if status.FenceAfter == nil || *status.FenceAfter != fence {
+			t.Fatalf("replacement member %s lost replicated fence: %+v", id, status)
+		}
+		check := mustAuthorityHCCall(t, process, authorityHCRequest{ID: 306, Op: "check"})
+		if check.Error == "" || check.Result != nil || !strings.Contains(check.Error, ErrMigrationFenced.Error()) {
+			t.Fatalf("member %s admitted fenced check: %+v", id, check)
+		}
+		write := mustAuthorityHCCall(t, process, authorityHCRequest{ID: 307, Op: "transact", Domain: "namespace", Payload: `{"key":"fence-kill:blocked","value":"must-not-commit"}`})
+		if write.Error == "" || write.Result != nil || !strings.Contains(write.Error, ErrMigrationFenced.Error()) {
+			t.Fatalf("member %s admitted fenced write: %+v", id, write)
+		}
+	}
+	cleared := mustAuthorityHCCall(t, newLeader, authorityHCRequest{ID: 308, Op: "clear-fence", MigrationID: fence.MigrationID})
+	if cleared.Error != "" || cleared.FenceAfter != nil {
+		t.Fatalf("replacement leader clear failed: %+v", cleared)
+	}
+	deadline = time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		all := true
+		for id, process := range processes {
+			response := mustAuthorityHCCall(t, process, authorityHCRequest{ID: 309, Op: "status"})
+			if response.FenceAfter != nil || (id == newLeader.spec.NodeID && !response.Status.Active) {
+				all = false
+				break
+			}
+		}
+		if all {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	for id, process := range processes {
+		status := mustAuthorityHCCall(t, process, authorityHCRequest{ID: 310, Op: "status"})
+		if status.FenceAfter != nil || (id == newLeader.spec.NodeID && !status.Status.Active) {
+			t.Fatalf("member %s did not reactivate after quorum clear: %+v", id, status)
+		}
+	}
+	commitAuthorityHCNetNSTransact(t, newLeader, 311, 2, `{"key":"fence-kill:after-clear","value":"committed"}`)
+	waitAuthorityHCNetNSSubset(t, processes, 2, 30*time.Second)
+}
+
+func waitAuthorityHCFencedLeader(t *testing.T, processes map[string]*authorityHCProcess, timeout time.Duration) *authorityHCProcess {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		var leaders []*authorityHCProcess
+		for _, process := range processes {
+			response, err := process.call(authorityHCRequest{ID: int(time.Now().UnixNano() & 0x7fffffff), Op: "status"})
+			if err == nil && response.HashiCorp.State == "Leader" {
+				leaders = append(leaders, process)
+			}
+		}
+		if len(leaders) == 1 {
+			return leaders[0]
+		}
+		if len(leaders) > 1 {
+			t.Fatalf("multiple fenced HashiCorp leaders: %s", authorityHCDiagnostics(processes))
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("no fenced HashiCorp leader within %s: %s", timeout, authorityHCDiagnostics(processes))
+	return nil
+}
+
 // The longer timers below belong only to this fixture. Every rejected probe
 // starts and finishes while the local engine still believes it is leader, so
 // expiration of the upstream leader lease cannot substitute for a new quorum.
