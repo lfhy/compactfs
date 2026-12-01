@@ -1,3 +1,5 @@
+2026-12-01 Snapshot flow now checks the replicated migration fence immediately after acquiring the Authority gate, returning `ErrMigrationFenced` before inactive-leader classification; after consensus clear, the existing capture gate and format checks remain unchanged. See [record](../docs/authority-migration-fence-snapshot-gate-20261201.md).
+
 2026-12-01 Public rollback flow: durable rollback intent → rollback proof/evidence → first-start receipt/bundle/seed validation → initializing seed member quarantine → Authority/native quarantine → `closed`. It is a local coordinator rehearsal and does not imply external fencing, weighted WAL conversion, cross-host or power-loss semantics. See [record](../docs/migration-rollout-public-first-start-rollback-20261201.md).
 
 2026-12-01 Authority netns recovery flow declares a subset converged only after exact `Last/Committed/Applied/HeadHash` and equal `DomainApplied` maps are observed for every member. This strengthens same-host test evidence without changing the Raft or native confirmation path. See [record](../docs/authority-hashicorp-netns-applied-cut-20261201.md).

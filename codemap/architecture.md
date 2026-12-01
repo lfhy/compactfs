@@ -1,3 +1,5 @@
+2026-12-01 Authority snapshot entry points preserve the durable migration-fence error before runtime leadership checks; `captureAppliedImage` still rejects fenced images because CPFSAIM1/weighted envelopes lack fence metadata. This is an error-contract gate, not a snapshot-v2 or WAL conversion implementation. See [record](../docs/authority-migration-fence-snapshot-gate-20261201.md).
+
 2026-12-01 The replicated migration fence is now exercised through leader SIGKILL and replacement election in the real three-process HashiCorp netns/veth fixture. The control record survives on the two remaining voters; Clear is quorum-bound and application cut remains unchanged. This does not qualify cross-host or physical power loss.
 
 2026-12-01 MigrationRollout public rollback accepts an initializing first-start seed only through bound durable receipt/bundle/state evidence, then uses the seed quarantine validator before closing the rollout. This is coordinator-local evidence; it does not implement weighted WAL/native conversion or external fencing. See [record](../docs/migration-rollout-public-first-start-rollback-20261201.md).

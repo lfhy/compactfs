@@ -1,3 +1,5 @@
+2026-12-01 Map the public Authority snapshot fence gate: a durable replicated migration fence is reported as `ErrMigrationFenced` before the inactive runtime path, and snapshot creation remains blocked until consensus clear because current payloads do not encode fence state. See [record](../docs/authority-migration-fence-snapshot-gate-20261201.md).
+
 2026-12-01 Current HEAD `2f324582` binds a real three-process HashiCorp netns/veth fence leader-kill gate: replicated fence survives SIGKILL, replacement rejects reads/writes, quorum clear reactivates and commits. Normal/race pass on disk4; same-host only. See [`docs/authority-migration-fence-leader-kill-20261201.md`](../docs/authority-migration-fence-leader-kill-20261201.md).
 
 2026-12-01 HashiCorp snapshot producer bindings now reject duplicate static `PeerNodeID` values during side-effect-free `ValidateOptions`; this closes an identity ambiguity before marker publication. See [snapshot producer peer uniqueness](../docs/hashicorp-snapshot-producer-duplicate-peer-20261201.md).

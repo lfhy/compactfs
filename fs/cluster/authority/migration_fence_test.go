@@ -55,6 +55,19 @@ func testMigrationFence() MigrationFence {
 	}
 }
 
+func TestMigrationFenceRejectsHashiCorpSnapshot(t *testing.T) {
+	a := migrationFenceFixture(t, filepath.Join(t.TempDir(), "authority"))
+	defer a.Close()
+	if err := a.InstallMigrationFence(context.Background(), testMigrationFence()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := a.CreateHashiCorpSnapshot(ctx); !errors.Is(err, ErrMigrationFenced) {
+		t.Fatalf("fenced HashiCorp snapshot err=%v, want ErrMigrationFenced", err)
+	}
+}
+
 func TestMigrationFenceSurvivesHashiCorpRestartAndRequiresExplicitClear(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "authority")
 	a := migrationFenceFixture(t, directory)

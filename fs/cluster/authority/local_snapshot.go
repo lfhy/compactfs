@@ -263,6 +263,12 @@ func (a *Authority) CreateLocalSnapshot(ctx context.Context) (raft.Snapshot, err
 		return raft.Snapshot{}, err
 	}
 	defer a.release()
+	// A durable migration fence disables the runtime before this public
+	// snapshot entry point can reach the Raft FSM. Preserve the explicit fence
+	// error instead of reporting only a transient inactive/leader state.
+	if a.migrationFenced() {
+		return raft.Snapshot{}, ErrMigrationFenced
+	}
 	r, err := a.weightedRuntime()
 	if err != nil {
 		return raft.Snapshot{}, err

@@ -1002,6 +1002,13 @@ func (a *Authority) CreateHashiCorpSnapshot(ctx context.Context) error {
 		return err
 	}
 	defer a.release()
+	// A durable migration fence disables the runtime before this public
+	// snapshot entry point can reach the Raft FSM. Return the fence itself so
+	// callers do not misclassify an intentional migration stop as a transient
+	// leadership loss.
+	if a.migrationFenced() {
+		return ErrMigrationFenced
+	}
 	r, err := a.hashicorpRuntime()
 	if err != nil {
 		return err
