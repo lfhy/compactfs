@@ -2528,7 +2528,10 @@ func TestMigrationRolloutPublicRollbackQuarantinesFirstStartSeed(t *testing.T) {
 	cfg.HashiCorpConversionReceiptPath = receiptPath
 	cfg.HashiCorpFirstStartRestoreBundlePath = bundlePath
 	cfg.HashiCorpFirstStartSeedInventoryPath = seedPath
-	r := &MigrationRollout{cfg: cfg}
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
 	bundleRaw, err := clusterauthority.MarshalHashiCorpFirstStartRestoreBundle(bundle)
 	if err != nil {
 		t.Fatal(err)
