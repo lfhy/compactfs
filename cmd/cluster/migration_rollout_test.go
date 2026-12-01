@@ -1,6 +1,7 @@
 package clusterruntime
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -873,6 +874,36 @@ func TestMigrationRolloutFirstStartMaterializesOnlyTargetManifest(t *testing.T) 
 	if err := r.materializeHashiCorpTargetManifest(state); err != nil {
 		t.Fatalf("idempotent first-start materialization failed: %v", err)
 	}
+	firstHoldPath := clusterauthority.HashiCorpFirstStartActivationHoldPath(destinations[target.Members[0].NodeID])
+	firstHold, err := os.ReadFile(firstHoldPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A real coordinator retry follows a durable state write, so UpdatedAt has
+	// advanced. The retry must reuse the published hold bytes rather than mint
+	// a new CreatedAt, and it must complete a partially published hold set.
+	missing := target.Members[len(target.Members)-1].NodeID
+	missingHoldPath := clusterauthority.HashiCorpFirstStartActivationHoldPath(destinations[missing])
+	if err := os.Remove(missingHoldPath); err != nil {
+		t.Fatal(err)
+	}
+	retry := state
+	retry.UpdatedAt = time.Date(2026, 11, 30, 12, 0, 1, 0, time.UTC).Format(time.RFC3339)
+	if err := r.materializeHashiCorpTargetManifest(retry); err != nil {
+		t.Fatalf("retry after state timestamp advance: %v", err)
+	}
+	republished, err := os.ReadFile(missingHoldPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(firstHold, republished) {
+		t.Fatalf("retry minted different hold bytes: first=%s retried=%s", firstHold, republished)
+	}
+	drifted := retry
+	drifted.HashiCorpFirstStartBundleSHA256 = strings.Repeat("c", 64)
+	if err := r.materializeHashiCorpTargetManifest(drifted); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("drifted first-start hold accepted: %v", err)
+	}
 	for _, member := range target.Members {
 		directory := destinations[member.NodeID]
 		if _, err := clusterauthority.LoadHashiCorpTargetManifest(clusterauthority.HashiCorpTargetManifestPath(directory)); err != nil {
@@ -884,6 +915,54 @@ func TestMigrationRolloutFirstStartMaterializesOnlyTargetManifest(t *testing.T) 
 		if _, err := os.Stat(clusterauthority.AuthorityConversionReceiptPath(directory)); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("first-start materialization published conversion evidence for %s: %v", member.NodeID, err)
 		}
+	}
+}
+
+func TestMigrationRolloutFirstStartHoldSetFailsClosedOnDrift(t *testing.T) {
+	root := t.TempDir()
+	destinations := map[string]string{"target-a": filepath.Join(root, "target-a"), "target-b": filepath.Join(root, "target-b")}
+	hold := clusterauthority.HashiCorpFirstStartActivationHold{
+		Format:               "compactfs-hashicorp-first-start-activation-hold",
+		FormatVersion:        1,
+		RolloutMigrationID:   strings.Repeat("a", 32),
+		AuthorityMigrationID: strings.Repeat("b", 32),
+		TargetMigrationID:    strings.Repeat("c", 32),
+		TargetDigest:         strings.Repeat("d", 64),
+		BundleSHA256:         strings.Repeat("e", 64),
+		SeedInventorySHA256:  strings.Repeat("f", 64),
+		CreatedAt:            "2026-12-01T00:00:00Z",
+	}
+	for _, directory := range destinations {
+		if err := os.MkdirAll(directory, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := clusterauthority.PublishHashiCorpFirstStartActivationHold(directory, hold); err != nil {
+			t.Fatal(err)
+		}
+	}
+	authorityManifest := clusterauthority.AuthorityMigrationManifest{MigrationID: hold.AuthorityMigrationID}
+	target := clusterauthority.HashiCorpTargetManifest{MigrationID: hold.TargetMigrationID, TargetDigest: hold.TargetDigest}
+	state := migrationRolloutState{
+		MigrationID: hold.RolloutMigrationID, AuthorityMigrationID: hold.AuthorityMigrationID,
+		HashiCorpTargetID: hold.TargetMigrationID, HashiCorpTargetDigest: hold.TargetDigest,
+		HashiCorpFirstStartBundleSHA256: hold.BundleSHA256, HashiCorpFirstStartSeedSHA256: hold.SeedInventorySHA256,
+		UpdatedAt: "2026-12-01T00:00:05Z",
+	}
+	r := &MigrationRollout{}
+	got, found, err := r.loadHashiCorpFirstStartHoldSet(destinations, state, authorityManifest, target)
+	if err != nil || !found || got.CreatedAt != hold.CreatedAt {
+		t.Fatalf("load common hold: found=%t hold=%+v err=%v", found, got, err)
+	}
+	drifted := hold
+	drifted.CreatedAt = "2026-12-01T00:00:01Z"
+	if err := os.Remove(clusterauthority.HashiCorpFirstStartActivationHoldPath(destinations["target-b"])); err != nil {
+		t.Fatal(err)
+	}
+	if err := clusterauthority.PublishHashiCorpFirstStartActivationHold(destinations["target-b"], drifted); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.loadHashiCorpFirstStartHoldSet(destinations, state, authorityManifest, target); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("per-member hold drift accepted: %v", err)
 	}
 }
 

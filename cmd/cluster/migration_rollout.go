@@ -1284,14 +1284,20 @@ func (r *MigrationRollout) finalizeHashiCorpFirstStart(ctx context.Context, stat
 			return fmt.Errorf("%w: promote HashiCorp conversion evidence for member %q: %v", ErrMigrationRollout, nodeID, err)
 		}
 	}
-	activationTime := time.Now().UTC()
-	if parsed, parseErr := time.Parse(time.RFC3339, state.UpdatedAt); parseErr == nil {
-		activationTime = parsed
-	}
-	hold, err := clusterauthority.BuildHashiCorpFirstStartActivationHold(state.MigrationID, authorityManifest, target,
-		state.HashiCorpFirstStartBundleSHA256, state.HashiCorpFirstStartSeedSHA256, activationTime)
+	// Release the hold that was actually published for this rollout. Rebuilding
+	// it from the mutable rollout state would mint a different CreatedAt as soon
+	// as any later state write advances UpdatedAt, and every member would reject
+	// the release as a mismatch.
+	hold, found, err := r.loadHashiCorpFirstStartHoldSet(destinations, state, authorityManifest, target)
 	if err != nil {
 		return err
+	}
+	if !found {
+		return fmt.Errorf("%w: first-start activation hold is missing before release", ErrMigrationRolloutState)
+	}
+	activationTime, err := time.Parse(time.RFC3339, hold.CreatedAt)
+	if err != nil {
+		return fmt.Errorf("%w: first-start activation hold has an invalid timestamp: %v", clusterauthority.ErrMigrationMismatch, err)
 	}
 	completedDigest, err := clusterauthority.HashiCorpTargetStateInventorySHA256(target, completed)
 	if err != nil {
@@ -1307,6 +1313,73 @@ func (r *MigrationRollout) finalizeHashiCorpFirstStart(ctx context.Context, stat
 	}
 	if err := r.validateHashiCorpTargetReadback(state, expectedDigest); err != nil {
 		return err
+	}
+	return nil
+}
+
+// loadHashiCorpFirstStartHoldSet reads any already published activation holds
+// and requires every present member to carry byte-identical evidence bound to
+// this rollout, Authority manifest, target and first-start bundle. It returns
+// the common hold and whether at least one member had already published it so
+// a crash-interrupted publication can be completed without minting a new
+// timestamp.
+func (r *MigrationRollout) loadHashiCorpFirstStartHoldSet(destinations map[string]string, state migrationRolloutState, authorityManifest clusterauthority.AuthorityMigrationManifest, target clusterauthority.HashiCorpTargetManifest) (clusterauthority.HashiCorpFirstStartActivationHold, bool, error) {
+	nodes := make([]string, 0, len(destinations))
+	for nodeID := range destinations {
+		nodes = append(nodes, nodeID)
+	}
+	sort.Strings(nodes)
+	var common clusterauthority.HashiCorpFirstStartActivationHold
+	var commonRaw []byte
+	found := false
+	for _, nodeID := range nodes {
+		holdPath := clusterauthority.HashiCorpFirstStartActivationHoldPath(destinations[nodeID])
+		info, statErr := os.Lstat(holdPath)
+		if errors.Is(statErr, os.ErrNotExist) {
+			continue
+		}
+		if statErr != nil {
+			return clusterauthority.HashiCorpFirstStartActivationHold{}, false, fmt.Errorf("%w: inspect first-start activation hold for member %q: %v", ErrMigrationRollout, nodeID, statErr)
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			return clusterauthority.HashiCorpFirstStartActivationHold{}, false, fmt.Errorf("%w: first-start activation hold for member %q is not a regular file", clusterauthority.ErrMigrationMismatch, nodeID)
+		}
+		hold, err := clusterauthority.LoadHashiCorpFirstStartActivationHold(destinations[nodeID])
+		if err != nil {
+			return clusterauthority.HashiCorpFirstStartActivationHold{}, false, fmt.Errorf("%w: load first-start activation hold for member %q: %v", ErrMigrationRollout, nodeID, err)
+		}
+		if err := validateHashiCorpFirstStartHoldState(hold, state, authorityManifest, target); err != nil {
+			return clusterauthority.HashiCorpFirstStartActivationHold{}, false, fmt.Errorf("member %q: %w", nodeID, err)
+		}
+		raw, err := clusterauthority.MarshalHashiCorpFirstStartActivationHold(hold)
+		if err != nil {
+			return clusterauthority.HashiCorpFirstStartActivationHold{}, false, err
+		}
+		if !found {
+			common, commonRaw, found = hold, raw, true
+			continue
+		}
+		if !bytes.Equal(commonRaw, raw) {
+			return clusterauthority.HashiCorpFirstStartActivationHold{}, false, fmt.Errorf("%w: first-start activation holds differ across members", ErrMigrationRolloutState)
+		}
+	}
+	return common, found, nil
+}
+
+// validateHashiCorpFirstStartHoldState binds an existing durable hold to the
+// durable rollout fields without reconstructing its CreatedAt. CreatedAt is
+// the publication timestamp of the hold and must stay stable across retries.
+func validateHashiCorpFirstStartHoldState(hold clusterauthority.HashiCorpFirstStartActivationHold, state migrationRolloutState, authorityManifest clusterauthority.AuthorityMigrationManifest, target clusterauthority.HashiCorpTargetManifest) error {
+	if hold.RolloutMigrationID != state.MigrationID ||
+		hold.AuthorityMigrationID != authorityManifest.MigrationID ||
+		hold.TargetMigrationID != target.MigrationID ||
+		hold.TargetDigest != target.TargetDigest ||
+		hold.BundleSHA256 != state.HashiCorpFirstStartBundleSHA256 ||
+		hold.SeedInventorySHA256 != state.HashiCorpFirstStartSeedSHA256 {
+		return fmt.Errorf("%w: first-start activation hold does not match rollout state", ErrMigrationRolloutState)
+	}
+	if _, err := time.Parse(time.RFC3339, hold.CreatedAt); err != nil {
+		return fmt.Errorf("%w: first-start activation hold has an invalid timestamp: %v", clusterauthority.ErrMigrationMismatch, err)
 	}
 	return nil
 }
@@ -1404,14 +1477,19 @@ func (r *MigrationRollout) materializeHashiCorpTargetManifest(state migrationRol
 				return fmt.Errorf("%w: publish first-start target manifest for member %q: %v", ErrMigrationRollout, nodeID, err)
 			}
 		}
-		activationTime := time.Now().UTC()
-		if parsed, parseErr := time.Parse(time.RFC3339, state.UpdatedAt); parseErr == nil {
-			activationTime = parsed
-		}
-		hold, err := clusterauthority.BuildHashiCorpFirstStartActivationHold(state.MigrationID, authorityManifest, target,
-			state.HashiCorpFirstStartBundleSHA256, state.HashiCorpFirstStartSeedSHA256, activationTime)
+		// Prefer a hold that a previous attempt already published. Its CreatedAt
+		// is part of the canonical bytes that the runtime compares with the
+		// release, so a retry must reuse it instead of hashing a fresh timestamp.
+		hold, found, err := r.loadHashiCorpFirstStartHoldSet(destinations, state, authorityManifest, target)
 		if err != nil {
 			return err
+		}
+		if !found {
+			hold, err = clusterauthority.BuildHashiCorpFirstStartActivationHold(state.MigrationID, authorityManifest, target,
+				state.HashiCorpFirstStartBundleSHA256, state.HashiCorpFirstStartSeedSHA256, time.Now().UTC())
+			if err != nil {
+				return err
+			}
 		}
 		for _, nodeID := range nodes {
 			if err := clusterauthority.PublishHashiCorpFirstStartActivationHold(destinations[nodeID], hold); err != nil {
