@@ -1,3 +1,5 @@
+2026-12-02 `benchmark-multiwriter-client.go` now calls `CreateDataWithLease` for new-file and sync setup. The immutable capability selects scalar fallback before a baseline server observes any proposal; capable candidates record the exercised path in raw checks. This neither changes product defaults nor proves throughput; see [correction](../docs/create-lease-benchmark-path-20261202.md).
+
 2026-11-30 `compare-old-singlewriter.py` computes the full declared matrix floor: logical operations plus only measured-create leader Authority/Raft records. Known >1M refuses before mkdtemp/build/workload; dry-run still records defaults, low floor=`not_proven`. Existing verifier PASS does not validate this cumulative scope. See [budget](../docs/old-singlewriter-cumulative-budget-20261130.md).
 
 2026-11-29 `compare-old-singlewriter.py`/`verify-old-singlewriter-formal.py` 在 clean detached current `5a264c05` 实跑 3×(1k,10k)：producer 与显式 commit/tree verifier 均 PASS，保留 disk4 raw/report SHA；动态矩阵参数化已生效，10k write 仍约 20× 慢，不能把结果外推跨机/掉电或性能达标。见 `docs/old-singlewriter-qualification-5a264c05.md`。

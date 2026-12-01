@@ -36,7 +36,7 @@ func createLeaseClient(t *testing.T, f *directFixture) (*Client, *publishCommitC
 func TestCreateDataWithLeaseThreeVotersSingleRangeAndFirstWriteReuse(t *testing.T) {
 	f := newConsensusFixture(t, false, true, true, nil)
 	client, calls := createLeaseClient(t, f.files)
-	if !client.info.CreateWithLease || !client.info.BeginPrepare {
+	if !client.info.CreateWithLease || !client.HasCreateWithLease() || !client.info.BeginPrepare {
 		t.Fatalf("capabilities create=%t begin=%t", client.info.CreateWithLease, client.info.BeginPrepare)
 	}
 	body := bytes.Repeat([]byte{'l'}, 64<<10)
@@ -425,6 +425,9 @@ func TestCreateWithLeaseCapabilityRequiresWeightedBatch(t *testing.T) {
 	client, calls := createLeaseClient(t, f)
 	if client.info.CreateWithLease {
 		t.Fatal("non-batch fixture advertised create_with_lease")
+	}
+	if client.HasCreateWithLease() {
+		t.Fatal("public capability leaked from non-batch fixture")
 	}
 	created, err := client.CreateDataWithLease(t.Context(), 1, "legacy", 64<<10)
 	if err != nil {

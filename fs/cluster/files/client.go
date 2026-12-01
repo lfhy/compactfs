@@ -212,6 +212,19 @@ func (c *Client) VolumeID() string        { return c.info.VolumeID }
 func (c *Client) Format() fsformat.Volume { return c.info.Format }
 func (c *Client) IsRemote() bool          { return true }
 
+// HasCreateWithLease reports whether this session's server advertises the
+// combined fixed/raw create and first-writer-lease capability. It is immutable
+// for the session except for reconnect, where a capability withdrawal fails
+// recertification instead of silently switching paths.
+func (c *Client) HasCreateWithLease() bool {
+	if c == nil {
+		return false
+	}
+	c.connectionMu.RLock()
+	defer c.connectionMu.RUnlock()
+	return c.info.CreateWithLease
+}
+
 // Consistency reports the normalized remote policy used for this session.
 func (c *Client) Consistency() option.ConsistencyConfig {
 	if c == nil {
@@ -308,10 +321,7 @@ func (c *Client) CreateData(ctx context.Context, parent uint64, name string, siz
 // cancellation, malformed response or unknown ACK is never replayed as a
 // second create.
 func (c *Client) CreateDataWithLease(ctx context.Context, parent uint64, name string, size int64) (core.DataFile, error) {
-	c.connectionMu.RLock()
-	enabled := c.info.CreateWithLease
-	c.connectionMu.RUnlock()
-	if !enabled {
+	if !c.HasCreateWithLease() {
 		return c.CreateData(ctx, parent, name, size)
 	}
 	r, generation, err := c.callGeneration(ctx, "create_data_with_lease", request{Parent: parent, Name: name, Size: size, Offset: 0, GrantFormat: directGrantFormat})

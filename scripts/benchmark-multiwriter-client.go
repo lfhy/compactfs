@@ -238,6 +238,11 @@ func run() (resultData result, runErr error) {
 		barrier: *barrier, ctx: ctx, requested: *count,
 		inodeList: *inodeList,
 		hist:      newLatencyHistogram(), checks: make(map[string]string), dirCache: make(map[string]uint64)}
+	if client.HasCreateWithLease() {
+		w.checks["create_data_path"] = "create_data_with_lease"
+	} else {
+		w.checks["create_data_path"] = "scalar_create_data"
+	}
 	if w.randomize {
 		w.checks["query_pattern"] = "deterministic-affine-random"
 		w.checks["population"] = strconv.Itoa(w.population)
@@ -616,7 +621,7 @@ func (w *worker) writeNew() error {
 		name := w.createdName(index)
 		body := payload(index, w.payloadBytes, w.salt)
 		if err := w.opBytes(int64(len(body)), func() error {
-			file, err := w.client.CreateData(w.ctx, dir.Inode, name, int64(len(body)))
+			file, err := w.client.CreateDataWithLease(w.ctx, dir.Inode, name, int64(len(body)))
 			if err != nil {
 				return err
 			}
@@ -694,7 +699,7 @@ func (w *worker) syncOnly() (err error) {
 		}
 		name := w.createdName(index)
 		body := payload(index, w.payloadBytes, w.salt)
-		file, err := w.client.CreateData(w.ctx, dir.Inode, name, int64(len(body)))
+		file, err := w.client.CreateDataWithLease(w.ctx, dir.Inode, name, int64(len(body)))
 		if err != nil {
 			w.failures++
 			_ = closeAll()
