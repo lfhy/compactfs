@@ -1,3 +1,5 @@
+2026-12-01 HashiCorp snapshot producer bindings now reject duplicate static `PeerNodeID` values during side-effect-free `ValidateOptions`; this closes an identity ambiguity before marker publication. See [snapshot producer peer uniqueness](../docs/hashicorp-snapshot-producer-duplicate-peer-20261201.md).
+
 2026-12-01 Public MigrationRollout rollback now exercises the first-start initializing seed path through durable proof/evidence validation and all-member quarantine; local synthetic fixture only, with weighted WAL/native, external fence, cross-host and power-loss limits explicit. See [record](../docs/migration-rollout-public-first-start-rollback-20261201.md).
 
 2026-12-01 Authority netns recovery convergence now checks exact `DomainApplied` maps alongside `Last/Committed/Applied/HeadHash`; real same-host normal/race majority and read-admission reruns pass. This does not expand cross-host, power-loss, operator-fence or weighted WAL/native evidence. See [applied-cut evidence](../docs/authority-hashicorp-netns-applied-cut-20261201.md).

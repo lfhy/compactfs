@@ -104,7 +104,7 @@ func TestSnapshotProducerOptionsRejectIncompleteMapAndOwnInput(t *testing.T) {
 	base := Options{Dir: t.TempDir(), ClusterID: identity.ClusterID, NodeID: identity.NodeID, PeerNodeID: identity.PeerNodeID,
 		Incarnation: identity.Incarnation, Epoch: identity.Epoch, GroupID: identity.GroupID, Generation: identity.Generation,
 		Bind: members[0].Address, Members: members, SnapshotPeerNodeIDs: peers}
-	for _, name := range []string{"empty", "missing", "extra", "empty-peer", "wrong-local", "node-equals-peer"} {
+	for _, name := range []string{"empty", "missing", "extra", "empty-peer", "wrong-local", "node-equals-peer", "duplicate-peer"} {
 		t.Run(name, func(t *testing.T) {
 			candidate := base
 			candidate.Dir = t.TempDir()
@@ -125,6 +125,8 @@ func TestSnapshotProducerOptionsRejectIncompleteMapAndOwnInput(t *testing.T) {
 				candidate.SnapshotPeerNodeIDs["receiver"] = "other"
 			case "node-equals-peer":
 				candidate.SnapshotPeerNodeIDs["producer"] = "producer"
+			case "duplicate-peer":
+				candidate.SnapshotPeerNodeIDs["receiver"] = candidate.SnapshotPeerNodeIDs["producer"]
 			}
 			if _, err := Open(candidate); !errors.Is(err, ErrIdentity) {
 				t.Fatalf("invalid producer map accepted: %v", err)

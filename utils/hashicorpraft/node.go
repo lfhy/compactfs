@@ -260,11 +260,16 @@ func ValidateOptions(raw Options) error {
 		if len(opts.SnapshotPeerNodeIDs) != len(opts.Members) {
 			return fmt.Errorf("%w: snapshot producer map must cover the complete static membership", ErrIdentity)
 		}
+		seenPeers := make(map[string]string, len(opts.SnapshotPeerNodeIDs))
 		for _, member := range opts.Members {
 			peer, ok := opts.SnapshotPeerNodeIDs[member.ID]
 			if !ok || peer == "" || peer == member.ID || member.ID == opts.NodeID && peer != opts.PeerNodeID {
 				return fmt.Errorf("%w: invalid snapshot producer binding for %q", ErrIdentity, member.ID)
 			}
+			if previous, exists := seenPeers[peer]; exists {
+				return fmt.Errorf("%w: snapshot producer peer %q is bound to both %q and %q", ErrIdentity, peer, previous, member.ID)
+			}
+			seenPeers[peer] = member.ID
 		}
 	}
 	if opts.SecureTransport != nil {
