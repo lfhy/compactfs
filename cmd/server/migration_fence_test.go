@@ -95,7 +95,18 @@ func TestMigrationFenceCLIUsesAuthControlPathAndNode(t *testing.T) {
 			if err := json.Unmarshal(raw, &request); err != nil {
 				return nil, err
 			}
-			return authority.MigrationAdminResult{Fence: &request.Fence, Status: authority.Status{ClusterID: "cluster"}}, nil
+			result := authority.MigrationAdminResult{Fence: &request.Fence, Status: authority.Status{ClusterID: "cluster"}}
+			if os.Getenv("CPFS_MIGRATION_TEST_INCOMPLETE_PROOF") != "1" {
+				result.ProofVersion = authority.MigrationProofVersion
+				result.Quiesced = true
+				result.StableCut = request.Fence.Source
+				result.QuiesceEvidence, _ = json.Marshal(clusterauth.QuiesceProof{
+					Version: clusterauth.QuiesceProofVersion, ClusterID: request.Fence.Source.ClusterID,
+					NodeID: clusterauth.NodeID, Epoch: request.Fence.Source.Epoch,
+					Incarnation: request.Fence.Source.Incarnation,
+				})
+			}
+			return result, nil
 		},
 	})
 	if err != nil {
@@ -150,6 +161,31 @@ func TestMigrationFenceCLIUsesAuthControlPathAndNode(t *testing.T) {
 	}
 	if gotPath != "/v1/auth/control" || gotPrincipal != "operator" || gotMethod != authority.MethodMigrationFence {
 		t.Fatalf("path=%q principal=%q method=%q", gotPath, gotPrincipal, gotMethod)
+	}
+	if err := os.Remove(evidencePath); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CPFS_MIGRATION_TEST_INCOMPLETE_PROOF", "1")
+	if err := c.run(context.Background(), &output); err == nil {
+		t.Fatal("incomplete rollout proof was accepted")
+	}
+	if _, err := os.Stat(evidencePath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("incomplete rollout proof wrote evidence: %v", err)
+	}
+}
+
+func TestMigrationFenceRolloutProofRejectsIncompleteResponse(t *testing.T) {
+	fence := &authority.MigrationFence{Source: authority.MigrationCut{ClusterID: "cluster", NodeID: "meta", Incarnation: "inc", Epoch: 1}}
+	if err := validateMigrationFenceRolloutResponse(authority.MigrationAdminResult{Fence: fence}, "auth"); err == nil {
+		t.Fatal("incomplete rollout proof was accepted")
+	}
+	proof, err := json.Marshal(clusterauth.QuiesceProof{Version: clusterauth.QuiesceProofVersion, ClusterID: "cluster", NodeID: clusterauth.NodeID, Epoch: 1, Incarnation: "inc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	valid := authority.MigrationAdminResult{Fence: fence, ProofVersion: authority.MigrationProofVersion, Quiesced: true, StableCut: fence.Source, QuiesceEvidence: proof}
+	if err := validateMigrationFenceRolloutResponse(valid, "auth"); err != nil {
+		t.Fatalf("valid rollout proof rejected: %v", err)
 	}
 }
 

@@ -1,3 +1,5 @@
+2026-12-01 `server migration-fence fence` now validates proof version, quiesced state, exact stable source cut and non-empty JSON before replacing evidence in a complete `MigrationRollout` fencing environment. Bare standalone responses retain compatibility; external operator drain/fence and cross-host/power-loss evidence remain open. See [CLI proof gate](../../docs/migration-fence-cli-proof-gate-20261201.md).
+
 2026-11-30 HashiCorp product netns iptables gate (opt-in) isolates only per-member mTLS Raft ports via an owned token chain; HTTP stays reachable. It proves same-host follower/majority loss, stale leader rejection and catch-up only, not cross-host or power-loss.
 2026-11-30 registerPlacement now wires explicit weighted placement PublishBatch through Authority.TransactBatch. Consensus identity is captured at construction; unstarted/follower/inactive does not change installed capability but original admission still rejects. Hashi/paired keep scalar. Real Open/scope/inactive tests and full affected N/R pass; no default Files consumer or throughput claim. See [publication batch](../../docs/placement-publication-batch-20261130.md).
 

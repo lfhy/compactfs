@@ -183,16 +183,6 @@ func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error
 	if c.action == "fence" && result.Fence == nil {
 		return errors.New("authority returned a fence response without the durable fence")
 	}
-	if c.action == "fence" {
-		if err := validateMigrationFenceRolloutBinding(result.Fence, c.service, c.evidenceFile); err != nil {
-			return err
-		}
-	}
-	encoded, err := json.Marshal(result)
-	if err != nil {
-		return err
-	}
-	encoded = append(encoded, '\n')
 	evidenceFile := c.evidenceFile
 	if evidenceFile == "" && c.action == "fence" {
 		if c.service == "auth" {
@@ -201,6 +191,21 @@ func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error
 			evidenceFile = os.Getenv(migrationRolloutMetaEvidenceEnv)
 		}
 	}
+	if c.action == "fence" {
+		if err := validateMigrationFenceRolloutBinding(result.Fence, c.service, evidenceFile); err != nil {
+			return err
+		}
+		if migrationFenceRolloutProofRequired(evidenceFile) {
+			if err := validateMigrationFenceRolloutResponse(result, c.service); err != nil {
+				return err
+			}
+		}
+	}
+	encoded, err := json.Marshal(result)
+	if err != nil {
+		return err
+	}
+	encoded = append(encoded, '\n')
 	if evidenceFile != "" {
 		if c.action != "fence" {
 			return errors.New("migration-fence evidence file requires fence action")
@@ -233,6 +238,31 @@ func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error
 	}
 	if n != len(encoded) {
 		return io.ErrShortWrite
+	}
+	return nil
+}
+
+func migrationFenceRolloutProofRequired(evidenceFile string) bool {
+	return evidenceFile != "" && os.Getenv(migrationRolloutPhaseEnv) == clusterruntime.MigrationRolloutPhaseFence &&
+		os.Getenv(migrationRolloutIDEnv) != "" && os.Getenv(migrationRolloutAuthorityIDEnv) != "" &&
+		os.Getenv(migrationRolloutNativeIDEnv) != ""
+}
+
+// validateMigrationFenceRolloutResponse prevents the CLI from publishing an
+// evidence wrapper that the coordinator will inevitably reject. Standalone
+// migration-fence invocations without the complete rollout environment keep
+// their legacy raw-response behavior; the coordinator remains the authority
+// for the concrete Meta/Auth proof schemas.
+func validateMigrationFenceRolloutResponse(result authority.MigrationAdminResult, service string) error {
+	if result.Fence == nil {
+		return errors.New("migration fence rollout proof requires a durable fence")
+	}
+	if result.ProofVersion != authority.MigrationProofVersion || !result.Quiesced || result.StableCut != result.Fence.Source {
+		return fmt.Errorf("migration fence %s response is missing the source-cut quiesce proof", service)
+	}
+	proof := bytes.TrimSpace(result.QuiesceEvidence)
+	if len(proof) == 0 || bytes.Equal(proof, []byte("null")) || !json.Valid(proof) {
+		return fmt.Errorf("migration fence %s response has no valid quiesce evidence", service)
 	}
 	return nil
 }
