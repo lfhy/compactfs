@@ -1,3 +1,5 @@
+2026-12-02 The create+writerlease c1 A/B is complete but below gate at +3.34% median. It cuts durable Raft ranges about 3->2 while preserving five domain payloads, stays optional, and does not close the 20.54x old/current gap. See `docs/create-lease-c1-ab-20261202.md`.
+
 2026-12-02 Multiwriter evidence distinguishes actual create-with-lease responses through `File.HasFirstWriteLease` and raw per-worker counters, so scalar fallback is not mistaken for the optimized path. See `docs/create-lease-path-counters-20261202.md`.
 
 2026-12-02 Create-with-lease falls back before proposal when asynchronous cleanup has exhausted its bounded permits; the scalar create path remains the availability backstop. The real c=2 capacity regression and no-residual-lease test are recorded in `docs/create-lease-cleanup-fallback-20261202.md`.
