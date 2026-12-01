@@ -50,11 +50,15 @@ func normalizeMetadataState(state MetadataState) (MetadataState, error) {
 }
 
 type VolumeInfo struct {
-	NamespaceID        string          `json:"namespace_id,omitempty"`
-	Direct             bool            `json:"direct,omitempty"`
-	PublishCommit      bool            `json:"publish_commit,omitempty"`
-	PublishBatch       bool            `json:"publish_batch,omitempty"`
-	BeginPrepare       bool            `json:"begin_prepare,omitempty"`
+	NamespaceID   string `json:"namespace_id,omitempty"`
+	Direct        bool   `json:"direct,omitempty"`
+	PublishCommit bool   `json:"publish_commit,omitempty"`
+	PublishBatch  bool   `json:"publish_batch,omitempty"`
+	BeginPrepare  bool   `json:"begin_prepare,omitempty"`
+	// CreateWithLease combines a new fixed/raw file and its first durable
+	// writer-lease acquisition in one weighted Authority range. It is
+	// advertised only when the server can also prepare the first upload.
+	CreateWithLease    bool            `json:"create_with_lease,omitempty"`
 	AtomicAppend       bool            `json:"atomic_append,omitempty"`
 	WriterRenew        bool            `json:"writer_renew,omitempty"`
 	WriterRenewObjects bool            `json:"writer_renew_objects,omitempty"`
@@ -138,6 +142,7 @@ type plan struct {
 type reply struct {
 	// Only fallback/busy prove that begin_prepare never invoked Acquire.
 	BeginPrepareStatus string               `json:"begin_prepare_status,omitempty"`
+	CreateLeaseStatus  string               `json:"create_lease_status,omitempty"`
 	Objects            []directObject       `json:"objects,omitempty"`
 	Changes            *metadataChangeReply `json:"changes,omitempty"`
 	XattrValue         []byte               `json:"xattr_value,omitempty"`

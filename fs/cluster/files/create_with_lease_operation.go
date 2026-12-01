@@ -1,0 +1,418 @@
+package files
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"syscall"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
+	"github.com/lfhy/compactfs/fs/cluster/writerlease"
+	"github.com/lfhy/compactfs/fs/core"
+	"github.com/lfhy/compactfs/fs/meta"
+)
+
+// preparedCreateAccess is the narrow core capability needed to make the
+// namespace create payload deterministic before its Authority range exists.
+type preparedCreateAccess interface {
+	PrepareCreateFile(context.Context, uint64, string, int64) (*core.PreparedCreateFile, error)
+}
+
+type preparedWriterLeases interface {
+	PrepareAcquire(context.Context, writerlease.Request) (*writerlease.PreparedAcquire, error)
+}
+
+// createWriteLease is a durable acquisition made by create_data_with_lease but
+// not yet adopted by the first direct write. It is local ownership only; the
+// Authority record remains the admission proof and expiry authority.
+type createWriteLease struct {
+	record      writerlease.Record
+	plan        directPlan
+	session     string
+	handle      string
+	cleanupSlot bool
+}
+
+func (s *Server) createWithLeaseEnabled() bool {
+	if s == nil || s.cfg.CreateLeaseBatch == nil || s.cfg.Store == nil || s.cfg.Leases == nil ||
+		s.cfg.Encoder != "raw" || s.cfg.FileSystem == nil || s.cfg.FileSystem.Format().Chunking != "fixed" {
+		return false
+	}
+	if history, ok := s.cfg.FileSystem.(interface{ HistoryEnabled() bool }); !ok || history.HistoryEnabled() {
+		return false
+	}
+	if _, ok := s.cfg.FileSystem.(preparedCreateAccess); !ok {
+		return false
+	}
+	_, ok := s.cfg.Leases.(preparedWriterLeases)
+	return ok && s.publishCommitEnabled() && s.beginPrepareEnabled()
+}
+
+// handleCreateDataWithLease is an optional replacement for create_data. It
+// commits the original namespace create and one writerlease acquisition in a
+// single ordered weighted range. The durable lease is attached to the newly
+// created shared file and first direct.begin/direct.begin_prepare adopts it
+// without another Acquire. A definite pre-range failure publishes no name,
+// inode, quota or lease. An indeterminate proposal is never replayed or
+// followed by the legacy create path.
+func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Principal, q request) (result any, resultErr error) {
+	var prepared *core.PreparedCreateFile
+	proposalPossible := false
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			// The optional committer and the core publication run inside this
+			// handler. A panic after preparation cannot prove the ordered range
+			// absent, so make the process-local outcome explicit before the RPC
+			// connection is torn down.
+			if proposalPossible {
+				s.enterCreateLeaseRecovery()
+				prepared.FailClosed()
+			}
+			result = nil
+			resultErr = errors.Join(clustermeta.ErrIndeterminate, fmt.Errorf("create-with-lease panic: %v", recovered))
+		}
+	}()
+	if !s.createWithLeaseEnabled() {
+		return failure(syscall.ENOSYS), nil
+	}
+	cs := int64(s.cfg.FileSystem.ChunkSize())
+	if q.Size < 1 || q.Size > cs || q.Size > int64(s.cfg.MaxIO) || q.Offset != 0 {
+		// This request has not prepared a name or lease, so the client may use
+		// the original create_data plus direct.begin path.
+		return reply{CreateLeaseStatus: createLeaseFallback}, nil
+	}
+	if history, known := s.cfg.FileSystem.(interface{ HistoryEnabled() bool }); !known || history.HistoryEnabled() {
+		return reply{CreateLeaseStatus: createLeaseFallback}, nil
+	}
+	// failClosed tracks the interval in which the ordered Authority range
+	// could have accepted work. A panic or any response-handling failure after
+	// that point must poison both the namespace and this service rather than
+	// falling through the ordinary Abort path.
+	failClosed := false
+
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return failure(syscall.ESHUTDOWN), nil
+	}
+	if s.blockedByQuiesce("create_data_with_lease", q.ReadOnly) {
+		s.mu.Unlock()
+		return failure(syscall.EBUSY), nil
+	}
+	current, exists := s.sessions[q.Session]
+	if exists && current.principal != p.ID {
+		s.mu.Unlock()
+		return failure(syscall.EACCES), nil
+	}
+	if exists && current.closing {
+		s.mu.Unlock()
+		return failure(syscall.EBADF), nil
+	}
+	if !exists && len(s.sessions) >= s.cfg.MaxHandles {
+		s.mu.Unlock()
+		return failure(syscall.EMFILE), nil
+	}
+	current = s.touchSession(q.Session, p.ID)
+	epoch := current.epoch
+	if len(s.handles)+len(s.references)+s.pendingHandles >= s.cfg.MaxHandles {
+		s.mu.Unlock()
+		return failure(syscall.EMFILE), nil
+	}
+	id, err := cluster.NewSecret()
+	if err != nil {
+		s.mu.Unlock()
+		return failure(err), nil
+	}
+	if err := s.beginMutationLocked(); err != nil {
+		s.mu.Unlock()
+		return failure(err), nil
+	}
+	counted := true
+	s.pendingHandles++
+	pending := true
+	defer func() {
+		if counted {
+			s.endMutation()
+		}
+	}()
+	defer func() {
+		if pending {
+			s.mu.Lock()
+			s.pendingHandles--
+			s.mu.Unlock()
+		}
+	}()
+	s.mu.Unlock()
+
+	prepare, ok := s.cfg.FileSystem.(preparedCreateAccess)
+	if !ok {
+		return reply{CreateLeaseStatus: createLeaseFallback}, nil
+	}
+	created, err := prepare.PrepareCreateFile(ctx, q.Parent, q.Name, q.Size)
+	if err != nil {
+		return failure(err), nil
+	}
+	prepared = created
+	released := false
+	releaseCreated := func(indeterminate bool) {
+		if released || created == nil {
+			return
+		}
+		released = true
+		if indeterminate {
+			created.AbandonIndeterminate()
+		} else {
+			created.Abort()
+		}
+	}
+	defer func() {
+		if failClosed {
+			// Install the service-wide request barrier before releasing the
+			// namespace reservation. Every later admission and every waiter
+			// already past Server.mu then observes fail-closed state.
+			s.enterCreateLeaseRecovery()
+			if released {
+				// A successful Publish followed by handle-install failure has a
+				// durable name but no returned owner. Preserve one authoritative
+				// namespace fail-stop instead of leaving the core image usable by
+				// direct callers after the client observes an error.
+				created.FailClosed()
+			}
+		}
+		if !released {
+			releaseCreated(failClosed)
+		}
+	}()
+	leases, ok := s.cfg.Leases.(preparedWriterLeases)
+	if !ok {
+		return failure(syscall.ENOSYS), nil
+	}
+	cleanupSlot := false
+	if s.cleanupSlots != nil {
+		select {
+		case s.cleanupSlots <- struct{}{}:
+			cleanupSlot = true
+		default:
+			s.flushLeaseCleanup()
+			return failure(syscall.EAGAIN), nil
+		}
+	}
+	var acquired *writerlease.PreparedAcquire
+	var first uint64
+	// From this point onward, a panic or an unclassified return cannot prove
+	// that the proposal did not reach Raft.
+	failClosed = true
+	proposalPossible = true
+	results, err := s.cfg.CreateLeaseBatch(ctx, func(call context.Context, sequence uint64) ([]clustermeta.DomainPayload, error) {
+		if first != 0 || acquired != nil {
+			return nil, errors.New("create-with-lease prepare called more than once")
+		}
+		first = sequence
+		if err := created.Bind(sequence); err != nil {
+			return nil, err
+		}
+		acquired, err = leases.PrepareAcquire(call, writerlease.Request{
+			NamespaceID: s.cfg.NamespaceID, FileID: created.Inode(), WriterID: p.ID,
+			SessionID: q.Session, HandleID: id, Start: 0, End: q.Size, Exclusive: true,
+			TTL: s.writerLeaseTTL(),
+		})
+		if err != nil {
+			return nil, err
+		}
+		if err := acquired.Bind(sequence + 1); err != nil {
+			return nil, err
+		}
+		return []clustermeta.DomainPayload{
+			{Domain: "namespace", Payload: created.Payload()},
+			{Domain: writerlease.Domain, Payload: acquired.Payload()},
+		}, nil
+	})
+	if err != nil {
+		if errors.Is(err, clustermeta.ErrIndeterminate) || len(results) != 0 {
+			// A committer which returned any planned result has crossed the
+			// proposal boundary, even if it labels the error differently.
+			s.enterCreateLeaseRecovery()
+			releaseCreated(true)
+			if acquired != nil && acquired.Record().ID != "" {
+				s.releaseDurableLease(acquired.Record(), cleanupSlot)
+			} else if cleanupSlot {
+				<-s.cleanupSlots
+			}
+			return nil, errors.Join(clustermeta.ErrIndeterminate, err)
+		}
+		if cleanupSlot {
+			<-s.cleanupSlots
+		}
+		// Authority guarantees this is a pre-index definite failure.
+		failClosed = false
+		return failure(err), nil
+	}
+	if acquired == nil || first == 0 || len(results) != 2 || results[0].Sequence != first || results[1].Sequence != first+1 {
+		s.enterCreateLeaseRecovery()
+		releaseCreated(true)
+		if acquired != nil && acquired.Record().ID != "" {
+			s.releaseDurableLease(acquired.Record(), cleanupSlot)
+		} else if cleanupSlot {
+			<-s.cleanupSlots
+		}
+		return nil, errors.Join(clustermeta.ErrIndeterminate, errors.New("create-with-lease returned an incomplete ordered prefix"))
+	}
+	record := acquired.Record()
+	if record.ID == "" || record.FileID != created.Inode() || record.NamespaceID != s.cfg.NamespaceID ||
+		record.WriterID != p.ID || record.SessionID != q.Session || record.HandleID != id ||
+		record.Start != 0 || record.End != q.Size || !time.Now().Before(record.Expires) {
+		s.enterCreateLeaseRecovery()
+		releaseCreated(true)
+		if record.ID != "" {
+			s.releaseDurableLease(record, cleanupSlot)
+		} else if cleanupSlot {
+			<-s.cleanupSlots
+		}
+		return nil, errors.Join(clustermeta.ErrIndeterminate, errors.New("create-with-lease record differs from prepared command"))
+	}
+	coreFile, err := created.Publish(first)
+	released = true
+	if err != nil {
+		s.enterCreateLeaseRecovery()
+		s.releaseDurableLease(record, cleanupSlot)
+		return nil, errors.Join(clustermeta.ErrIndeterminate, fmt.Errorf("publish created namespace image: %w", err))
+	}
+	owned := true
+	leaseOwned := true
+	defer func() {
+		if owned {
+			cleanupOpenedData(ctx, coreFile)
+		}
+		if leaseOwned {
+			s.releaseDurableLease(record, cleanupSlot)
+		}
+	}()
+	entry := created.Entry()
+	plan := directPlan{
+		GrantFormat: directGrantFormat, ID: record.ID, LeaseEpoch: record.Epoch,
+		LeaseFence: record.Fence, Version: core.ExternalVersion(entry), Size: entry.Size,
+		Index: 0, Expires: record.Expires, RenewAfter: renewAfter(time.Now(), record.Expires),
+	}
+
+	tried := make(map[uint64]struct{})
+	for {
+		if err := lockContext(ctx, &s.mu); err != nil {
+			return nil, err
+		}
+		if refusal := s.dataHandleAdmissionRefusalLocked(p, q, epoch); refusal != 0 {
+			s.mu.Unlock()
+			return failure(refusal), nil
+		}
+		f := s.files[record.FileID]
+		if f != nil && f.retiring {
+			s.mu.Unlock()
+			if err := waitOpenRetry(ctx); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if f == nil && len(s.files) >= s.cfg.MaxHandles {
+			s.mu.Unlock()
+			if err := s.evictIdleOpenFile(ctx, tried); err != nil {
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				if err == syscall.EMFILE {
+					return failure(err), nil
+				}
+			}
+			continue
+		}
+		s.pendingHandles--
+		pending = false
+		if f == nil {
+			f = &sharedFile{file: coreFile}
+			s.files[record.FileID] = f
+			owned = false
+		} else if f.createLease != nil {
+			s.mu.Unlock()
+			return failure(syscall.EAGAIN), nil
+		}
+		f.createLease = &createWriteLease{record: record, plan: plan, session: q.Session, handle: id, cleanupSlot: cleanupSlot}
+		s.handles[id] = remoteHandle{file: f, principal: p.ID, session: q.Session}
+		f.refs++
+		leaseOwned = false
+		s.mu.Unlock()
+		if owned {
+			owned = false
+			cleanupOpenedData(ctx, coreFile)
+		}
+		failClosed = false
+		return reply{Handle: id, Entry: meta.Entry{Inode: record.FileID}, Direct: &plan}, nil
+	}
+}
+
+// enterCreateLeaseRecovery installs a sticky mutation barrier after a create
+// range has an unknown outcome or the durable create cannot return its handle.
+// There is no online namespace replay/readback protocol yet, so continuing
+// mutations could reuse a name whose native command applies later. Reads remain
+// available and an operator restart reconstructs RAM from the native image.
+func (s *Server) enterCreateLeaseRecovery() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.recoveryRequired = true
+	s.mu.Unlock()
+}
+
+func (s *Server) releaseCreateLeaseLocked(f *sharedFile) {
+	if f == nil || f.createLease == nil {
+		return
+	}
+	reserved := f.createLease
+	f.createLease = nil
+	s.releaseDurableLease(reserved.record, reserved.cleanupSlot)
+}
+
+func (s *Server) takeCreateLeaseLocked(f *sharedFile, q request, cs int64) (*createWriteLease, *createWriteLease) {
+	if f == nil || f.createLease == nil {
+		return nil, nil
+	}
+	reserved := f.createLease
+	exact := reserved.session == q.Session && reserved.handle == q.Handle && q.Offset == 0 &&
+		q.Size == reserved.plan.Size && q.Size > 0 && q.Size <= cs &&
+		time.Now().Before(reserved.record.Expires)
+	if exact {
+		f.createLease = nil
+		return reserved, nil
+	}
+	if reserved.session == q.Session && reserved.handle == q.Handle {
+		// The creator's first attempt cannot use the reserved window. Remove it
+		// under the state lock, then release it synchronously before the normal
+		// Acquire can observe the old durable range.
+		f.createLease = nil
+		return nil, reserved
+	}
+	return nil, nil
+}
+
+// releaseCreateLeaseMismatch makes the mismatch fallback deterministic. The
+// ordinary Acquire must not race the asynchronously queued close cleanup and
+// incorrectly report the creator's own stale reservation as a conflict.
+func (s *Server) releaseCreateLeaseMismatch(reserved *createWriteLease) error {
+	if reserved == nil {
+		return nil
+	}
+	if reserved.cleanupSlot && s.cleanupSlots != nil {
+		defer func() { <-s.cleanupSlots }()
+	}
+	if s.cfg.Leases == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err := s.cfg.Leases.Release(ctx, reserved.record.ID, reserved.record.Epoch)
+	if errors.Is(err, writerlease.ErrStale) {
+		// An expired token no longer reserves the new range.
+		return nil
+	}
+	return err
+}

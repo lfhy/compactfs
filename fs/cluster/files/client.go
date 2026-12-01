@@ -299,6 +299,36 @@ func (c *Client) CreateData(ctx context.Context, parent uint64, name string, siz
 	}
 	return &File{client: c, id: r.Handle, inode: r.Entry.Inode, generation: generation}, nil
 }
+
+// CreateDataWithLease optionally creates a new fixed/raw file and a durable
+// exclusive writer lease in one weighted Authority range. Its first direct
+// write adopts that exact lease instead of issuing a second Acquire. Older or
+// non-eligible servers are detected before any new mutation and transparently
+// use the original create_data path. Once this request has been sent, an errno,
+// cancellation, malformed response or unknown ACK is never replayed as a
+// second create.
+func (c *Client) CreateDataWithLease(ctx context.Context, parent uint64, name string, size int64) (core.DataFile, error) {
+	c.connectionMu.RLock()
+	enabled := c.info.CreateWithLease
+	c.connectionMu.RUnlock()
+	if !enabled {
+		return c.CreateData(ctx, parent, name, size)
+	}
+	r, generation, err := c.callGeneration(ctx, "create_data_with_lease", request{Parent: parent, Name: name, Size: size, Offset: 0, GrantFormat: directGrantFormat})
+	if err != nil {
+		return nil, err
+	}
+	if r.CreateLeaseStatus == createLeaseFallback {
+		return c.CreateData(ctx, parent, name, size)
+	}
+	if r.CreateLeaseStatus != "" || r.Direct == nil || r.Direct.ID == "" || r.Direct.Size != size ||
+		r.Direct.Index != 0 || r.Direct.Ref.Hash != "" || r.Handle == "" || r.Entry.Inode == 0 ||
+		!time.Now().Before(r.Direct.Expires) {
+		return nil, errors.New("invalid create-with-lease response")
+	}
+	plan := *r.Direct
+	return &File{client: c, id: r.Handle, inode: r.Entry.Inode, generation: generation, createPlan: &plan}, nil
+}
 func (c *Client) SetAttr(ctx context.Context, inode uint64, a core.AttrUpdate) (meta.Entry, error) {
 	r, e := c.call(ctx, "setattr", request{Inode: inode, Attr: a})
 	return r.Entry, e
@@ -351,6 +381,10 @@ type File struct {
 	closed     bool
 	writeMu    sync.Mutex
 	generation uint64
+	// createPlan is the exact first-window lease returned by create. The
+	// server still owns adoption; this copy is protocol evidence and is never
+	// treated as a local lock or a replacement for fresh lease admission.
+	createPlan *directPlan
 }
 
 func (f *File) Inode() uint64 { return f.inode }

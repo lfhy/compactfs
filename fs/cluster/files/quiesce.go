@@ -23,6 +23,10 @@ func (s *Server) beginQuiesce(ctx context.Context) (func(), error) {
 		s.mu.Unlock()
 		return nil, syscall.ESHUTDOWN
 	}
+	if s.recoveryRequired {
+		s.mu.Unlock()
+		return nil, syscall.EBUSY
+	}
 	if s.quiescing {
 		s.mu.Unlock()
 		return nil, syscall.EBUSY
@@ -43,6 +47,16 @@ func (s *Server) beginQuiesce(ctx context.Context) (func(), error) {
 			return nil, ctx.Err()
 		}
 	}
+	s.mu.Lock()
+	recovery := s.recoveryRequired
+	s.mu.Unlock()
+	if recovery {
+		// The barrier prevented new create-with-lease ranges while an
+		// already-admitted one could still fail indeterminately. Its
+		// mutation pin ended only after installing the namespace poison.
+		s.endQuiesce()
+		return nil, syscall.EBUSY
+	}
 	return s.endQuiesce, nil
 }
 
@@ -59,7 +73,7 @@ func (s *Server) endQuiesce() {
 // after Server.mu is released. Server.mu must be held; the matching endMutation
 // must run when the operation finishes or fails.
 func (s *Server) beginMutationLocked() error {
-	if s.quiescing {
+	if s.quiescing || s.recoveryRequired {
 		return syscall.EBUSY
 	}
 	s.mutationOps++
@@ -161,6 +175,9 @@ func (s *Server) syncSharedFiles(ctx context.Context) error {
 // the captured or flushed file image. Metadata syncs run through their own
 // barrier handler so two storage barriers cannot overlap.
 func (s *Server) blockedByQuiesce(method string, readOnly bool) bool {
+	if s.recoveryRequired {
+		return true
+	}
 	if !s.quiescing {
 		return false
 	}

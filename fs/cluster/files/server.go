@@ -15,6 +15,7 @@ import (
 
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
+	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 	"github.com/lfhy/compactfs/fs/core"
@@ -75,6 +76,11 @@ type ServerConfig struct {
 	// cleanup and scalar acquisition. This is local composition, not a protocol
 	// capability or a replacement for Gate/native commit admission.
 	AcquireAfterRelease LeaseAcquireAfterRelease
+	// CreateLeaseBatch is the optional weighted Authority ordered-range
+	// committer used by create_data_with_lease. It must be the engine's real
+	// TransactBatch and return every planned result identity. Nil disables the
+	// protocol capability and keeps create_data plus direct.begin unchanged.
+	CreateLeaseBatch func(context.Context, func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) ([]clustermeta.Result, error)
 	// Issue may be called concurrently for independently admitted plans; it
 	// must honor context cancellation and must not panic.
 	Issue cluster.Issuer
@@ -137,6 +143,10 @@ type sharedFile struct {
 	// It is protected by Server.mu. Open waits for a retiring target instead of
 	// attaching a new handle to a file whose CloseLocal is in flight.
 	retiring bool
+	// createLease is a durable acquisition made in the same ordered range as
+	// this new file. The first matching direct write adopts it instead of a
+	// second Acquire. Protected by Server.mu.
+	createLease *createWriteLease
 }
 type remoteHandle struct {
 	file               *sharedFile
@@ -229,12 +239,15 @@ type Server struct {
 	leaseTurnover     *leaseTurnover
 	cleanupSealed     bool
 	// quiescing rejects mutating admissions while a capture barrier is
-	// installed. mutationOps counts admissions which continue after Server.mu
-	// is released; quiesceDrained is closed when the last one finishes.
-	// All three fields are protected by Server.mu.
-	quiescing      bool
-	mutationOps    int
-	quiesceDrained chan struct{}
+	// installed. recoveryRequired is a sticky local fail-stop after an
+	// indeterminate create range; only process restart reconstructs RAM from
+	// the native image. mutationOps counts admissions which continue after
+	// Server.mu is released; quiesceDrained is closed when the last one
+	// finishes. All fields are protected by Server.mu.
+	quiescing        bool
+	recoveryRequired bool
+	mutationOps      int
+	quiesceDrained   chan struct{}
 	// pendingHandles reserves handle budget for an open or create_data whose
 	// core DataFile call is running after Server.mu is released. It is protected
 	// by Server.mu and is included in every handle/reference admission check.
@@ -353,7 +366,7 @@ func mutation(method string) bool {
 		return true
 	}
 	switch method {
-	case "setxattr", "removexattr", "mknod", "symlink", "create", "create_data", "setattr", "remove", "rename", "link", "unlink", "rename_entry", "file.setattr", "file.truncate", "file.discard", "write.plan", "block.geometry":
+	case "setxattr", "removexattr", "mknod", "symlink", "create", "create_data", "create_data_with_lease", "setattr", "remove", "rename", "link", "unlink", "rename_entry", "file.setattr", "file.truncate", "file.discard", "write.plan", "block.geometry":
 		return true
 	}
 	return false
@@ -516,7 +529,7 @@ func (s *Server) handleStateRead(ctx context.Context, p cluster.Principal, q req
 		}
 		_, entryVersioning := versionedAccess(fs)
 		_, entryPathVersioning := versionedPathAccess(fs)
-		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, PublishCommit: s.publishCommitEnabled(), PublishBatch: s.publishBatchEnabled(), BeginPrepare: s.beginPrepareEnabled(), AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
+		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, PublishCommit: s.publishCommitEnabled(), PublishBatch: s.publishBatchEnabled(), BeginPrepare: s.beginPrepareEnabled(), CreateWithLease: s.createWithLeaseEnabled(), AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
 	case "heartbeat":
 		return reply{}, nil
 	case "lookup":
@@ -627,6 +640,16 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if mutation(method) && !(method == "block.geometry" && q.ReadOnly) && !hasRole(p, "client") {
 		return nil, cluster.Error(cluster.CodePermissionDenied, "read-only identity")
 	}
+	if mutation(method) && !(method == "block.geometry" && q.ReadOnly) {
+		if err := lockContext(ctx, &s.mu); err != nil {
+			return nil, err
+		}
+		recovery := s.recoveryRequired
+		s.mu.Unlock()
+		if recovery {
+			return failure(syscall.EBUSY), nil
+		}
+	}
 
 	if s.cfg.Gate != nil {
 		// Authority admission can wait on a quorum read. Do not hold the
@@ -701,6 +724,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	}
 	if createDataOperation(method) {
 		return s.handleCreateData(ctx, p, q)
+	}
+	if method == "create_data_with_lease" {
+		return s.handleCreateDataWithLease(ctx, p, q)
 	}
 	if openOperation(method) {
 		return s.handleOpen(ctx, p, q)
@@ -808,7 +834,7 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t := s.plans[id]
-	quiesced := t != nil && t.plan.Operation == "file.write" && s.quiescing
+	quiesced := t != nil && t.plan.Operation == "file.write" && (s.quiescing || s.recoveryRequired)
 	s.mu.Unlock()
 	if quiesced {
 		http.Error(w, "volume quiescing; retry the transfer", http.StatusServiceUnavailable)
@@ -868,7 +894,7 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if s.quiescing {
+	if s.quiescing || s.recoveryRequired {
 		s.mu.Unlock()
 		http.Error(w, "volume quiescing; retry the transfer", http.StatusServiceUnavailable)
 		return
@@ -899,7 +925,7 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if s.quiescing {
+	if s.quiescing || s.recoveryRequired {
 		s.mu.Unlock()
 		http.Error(w, "volume quiescing; retry the transfer", http.StatusServiceUnavailable)
 		return
@@ -1021,6 +1047,11 @@ func (s *Server) reap() {
 					expired = append(expired, expiringSession{id, v.touched})
 				}
 			}
+			for _, f := range s.files {
+				if reserved := f.createLease; reserved != nil && !now.Before(reserved.record.Expires) {
+					s.releaseCreateLeaseLocked(f)
+				}
+			}
 			s.mu.Unlock()
 			// Reaping must not hold the state lock while a client file refuses
 			// to close. Each attempt revalidates the session's idle time and
@@ -1084,6 +1115,9 @@ func (s *Server) Close(ctx context.Context) error {
 	s.plans = map[string]*transferPlan{}
 	for id := range s.leases {
 		s.dropLease(id)
+	}
+	for _, f := range s.files {
+		s.releaseCreateLeaseLocked(f)
 	}
 	if s.cleanupQueue != nil && !s.cleanupSealed {
 		if s.leaseTurnover != nil {

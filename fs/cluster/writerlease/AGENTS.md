@@ -1,3 +1,5 @@
+2026-12-02 `PreparedAcquire` plans one server-ID-generated acquisition inside an ordered Authority callback using the same `planAcquisition` state/fence/epoch rules. It publishes only through the existing WAL-only FSM after exact sequence binding; payload stays unavailable until bound, no RAM lease or TTL-based fencing is introduced.
+
 2026-11-29 新增显式 `AcquireAfterRelease(ctx, req, records)`：同一 Authority prepare 内按 ReleaseBatch 的完整 exact token 规则选择至多64项，仅在新 acquire 可完整规划时合入原 v1 Remove，一条 durable 决策后发布。只有 ErrIndeterminate 返回 planned token；其他失败零 Record 且 cleanup 不独立生效。旧 Acquire/ReleaseBatch/stager 不变，weighted Files 已显式消费，见[接线实测](../../../docs/files-release-acquire-screen-20261129.md)；正式与物理资格仍 OPEN。见[内核及独立 baseline reader 验证](../../../docs/writerlease-acquire-after-release-kernel-20261129.md)。
 
 2026-11-29 借用RLock规划候选真实三对c1中位−0.5002864706287635%/1正，NOT_ADOPTED；scalar Acquire继续原cloneState后规划，Batch/Stage/时钟/fence/epoch与取消语义保持。保留330行oracle/真实取消晚Apply与重放测试，最终f9生产加测试六QA通过；组件分配收益不授E2E资格，见[报告](../../../docs/writerlease-acquire-borrow-screen-20261129.md)。

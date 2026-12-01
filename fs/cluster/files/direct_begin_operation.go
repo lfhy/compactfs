@@ -32,6 +32,7 @@ func (s *Server) directBegin(ctx context.Context, p cluster.Principal, q request
 	var owner *directBeginOwner
 	var durable *writerlease.Record
 	cleanupSlot := false
+	var createLease, releasedCreateLease *createWriteLease
 	installed := false
 	var tick *time.Ticker
 	defer func() {
@@ -72,7 +73,7 @@ func (s *Server) directBegin(ctx context.Context, p cluster.Principal, q request
 			s.mu.Unlock()
 			return failure(syscall.ESHUTDOWN), nil
 		}
-		if s.quiescing {
+		if s.quiescing || s.recoveryRequired {
 			s.mu.Unlock()
 			return failure(syscall.EBUSY), nil
 		}
@@ -174,7 +175,8 @@ func (s *Server) directBegin(ctx context.Context, p cluster.Principal, q request
 			return nil, err
 		}
 		err = s.validateDirectBeginLocked(p, q, f, inode, epoch, writeEpoch, owner)
-		if err == nil && combined != nil && (q.Offset != 0 || e.Size < 0 || e.Size > q.Size) {
+		fallback := err == nil && combined != nil && (q.Offset != 0 || e.Size < 0 || e.Size > q.Size)
+		if fallback {
 			s.mu.Unlock()
 			// The authoritative image needs a preimage. No Acquire or placement
 			// call has run; the caller may safely use the original two RPCs.
@@ -187,15 +189,39 @@ func (s *Server) directBegin(ctx context.Context, p cluster.Principal, q request
 			}
 			err = syscall.EAGAIN
 		}
+		if err == nil {
+			// Take only after every request-level rejection. A released mismatch
+			// is drained outside Server.mu before the ordinary Acquire begins.
+			createLease, releasedCreateLease = s.takeCreateLeaseLocked(f, q, cs)
+		}
 		s.mu.Unlock()
+		if releasedCreateLease != nil {
+			if err := s.releaseCreateLeaseMismatch(releasedCreateLease); err != nil {
+				return failure(err), nil
+			}
+		}
 		if err != nil {
 			return failure(err), nil
 		}
-		id, err := cluster.NewSecret()
-		if err != nil {
-			return failure(err), nil
+		id := ""
+		if createLease != nil {
+			record := createLease.record
+			id, durable = record.ID, &record
+			// directBegin reserved a permit before it knew this exact create
+			// lease would replace the ordinary Acquire. Return that unused
+			// permit and carry the already-owned create reservation instead.
+			if cleanupSlot && createLease.cleanupSlot {
+				<-s.cleanupSlots
+			} else if createLease.cleanupSlot {
+				cleanupSlot = true
+			}
+		} else {
+			id, err = cluster.NewSecret()
+			if err != nil {
+				return failure(err), nil
+			}
 		}
-		if s.cfg.Leases != nil {
+		if createLease == nil && s.cfg.Leases != nil {
 			record, err := s.acquireDirectLease(ctx, writerlease.Request{ID: id, NamespaceID: s.cfg.NamespaceID, FileID: inode, WriterID: p.ID, SessionID: q.Session, HandleID: q.Handle, Start: q.Offset, End: end, Exclusive: !window, TTL: s.writerLeaseTTL()})
 			if err != nil {
 				if s.leaseTurnover != nil && record.ID != "" {
@@ -279,6 +305,12 @@ func (s *Server) directBegin(ctx context.Context, p cluster.Principal, q request
 func (s *Server) validateDirectBeginLocked(p cluster.Principal, q request, f *sharedFile, inode uint64, epoch *sessionEpoch, writeEpoch *writePlanEpoch, owner *directBeginOwner) error {
 	if s.closed {
 		return syscall.ESHUTDOWN
+	}
+	if s.recoveryRequired {
+		// An indeterminate namespace create can have admitted before the
+		// sticky barrier was installed. Do not turn that request into a new
+		// durable lease/grant after the namespace has failed closed.
+		return syscall.EBUSY
 	}
 	v, ok := s.sessions[q.Session]
 	if !ok || v.closing || v.epoch != epoch {

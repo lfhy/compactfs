@@ -63,6 +63,10 @@ func (s *Server) QuiesceProof() (QuiesceProof, error) {
 			service.mu.Unlock()
 			return QuiesceProof{}, ErrQuiesceProofUnavailable
 		}
+		if service.recoveryRequired {
+			service.mu.Unlock()
+			return QuiesceProof{}, syscall.EBUSY
+		}
 		if service.mutationOps != 0 {
 			service.mu.Unlock()
 			return QuiesceProof{}, syscall.EBUSY

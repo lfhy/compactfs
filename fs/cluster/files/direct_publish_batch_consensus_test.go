@@ -284,6 +284,44 @@ func newConsensusFixture(t *testing.T, cdc, batch, allowNamespace bool, configur
 		}
 		cfg.FileSystem, cfg.Store, cfg.Gate = f.core, leader.store, leader.a.Check
 		cfg.Leases, cfg.RequireDurableLeases = leader.leases, true
+		cfg.CreateLeaseBatch = func(ctx context.Context, prepare func(context.Context, uint64) ([]cm.DomainPayload, error)) ([]cm.Result, error) {
+			consensus := leader.a
+			for _, n := range f.nodes {
+				if n.a.Status().Role == "leader" {
+					consensus = n.a
+					break
+				}
+			}
+			node := f.nodes["a"]
+			for _, n := range f.nodes {
+				if n.a == consensus {
+					node = n
+					break
+				}
+			}
+			before, err := f.cut(node)
+			if err != nil {
+				return nil, err
+			}
+			var payloads [][]byte
+			results, err := consensus.TransactBatch(ctx, func(call context.Context, first uint64) ([]cm.DomainPayload, error) {
+				commands, err := prepare(call, first)
+				if err != nil {
+					return nil, err
+				}
+				for _, command := range commands {
+					payloads = append(payloads, append([]byte(nil), command.Payload...))
+				}
+				return commands, nil
+			})
+			if err != nil {
+				return results, err
+			}
+			if len(results) != len(payloads) || len(results) == 0 {
+				return results, fmt.Errorf("incomplete create-with-lease range")
+			}
+			return results, f.recordGroup(node, before, results[0].Sequence, payloads)
+		}
 		if configureServer != nil {
 			configureServer(cfg)
 		}

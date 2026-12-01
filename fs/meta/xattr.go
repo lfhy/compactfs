@@ -287,6 +287,9 @@ func (n *Namespace) mutateXattr(ctx context.Context, inode uint64, name string, 
 	}
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
+	if err := n.recoveryErrLocked(); err != nil {
+		return err
+	}
 	n.mu.RLock()
 	entry, ok := n.snapshot.Entries[inode]
 	n.mu.RUnlock()
@@ -354,6 +357,9 @@ func (n *Namespace) RestoreAttributes(ctx context.Context, inode uint64, source 
 	}
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
+	if err := n.recoveryErrLocked(); err != nil {
+		return Entry{}, err
+	}
 	n.mu.RLock()
 	entry, ok := n.snapshot.Entries[inode]
 	n.mu.RUnlock()

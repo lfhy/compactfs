@@ -324,6 +324,14 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 			scope := replicas[0]
 			fileConfig.DirectCommitAdmission = scope.directCommitAdmission
 			fileConfig.AcquireAfterRelease = scope.acquireAfterRelease
+			// Bind the immutable weighted engine identity once. Unstarted or
+			// follower state does not advertise a batch capability; each real
+			// TransactBatch call still enforces leader/readiness/activation.
+			if scope.authority.Status().Consensus == string(cm.EngineWeightedRaft) {
+				fileConfig.CreateLeaseBatch = func(ctx context.Context, prepare func(context.Context, uint64) ([]cm.DomainPayload, error)) ([]cm.Result, error) {
+					return scope.authority.TransactBatch(ctx, prepare)
+				}
+			}
 			fileConfig.MetadataCacheEpoch = scope.metadataCacheEpoch
 			if fileConfig.MetadataCacheEpoch == nil {
 				fileConfig.MetadataCacheEpoch = func() string {

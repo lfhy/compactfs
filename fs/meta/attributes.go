@@ -23,6 +23,9 @@ type AttributeUpdate struct {
 func (n *Namespace) UpdateAttributes(ctx context.Context, inode uint64, update AttributeUpdate) (Entry, error) {
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
+	if err := n.recoveryErrLocked(); err != nil {
+		return Entry{}, err
+	}
 	n.mu.RLock()
 	entry, ok := n.snapshot.Entries[inode]
 	n.mu.RUnlock()

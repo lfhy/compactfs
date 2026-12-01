@@ -140,6 +140,11 @@ var (
 	ErrRootMutation = errors.New("metadata root cannot be mutated")
 	ErrInvalidMove  = errors.New("metadata directory cannot be moved into itself")
 	ErrInvalidEntry = errors.New("metadata entry attributes are invalid")
+	// ErrNamespaceRecoveryRequired is the sticky fail-stop returned to any
+	// namespace mutation after an indeterminate prepared create. The in-memory
+	// image may omit a native command which can still apply, so continuing to
+	// allocate or reuse names is unsafe until process restart reconstructs RAM.
+	ErrNamespaceRecoveryRequired = errors.New("metadata namespace requires restart after an indeterminate create")
 )
 
 // validateEntryData is shared by live mutations, snapshots and history. Only
@@ -493,6 +498,19 @@ func (s *EngineStore) prepareExtra(ctx context.Context, puts []Entry, deletes []
 	})
 }
 
+// prepareCreate captures the same edits as applyCreate without updating the
+// native engine. The caller holds the prepared create's mutation reservation
+// and the shared Authority gate.
+func (s *EngineStore) prepareCreate(ctx context.Context, entry, parent Entry, next uint64) ([]byte, error) {
+	parentValue, err := encodeEntryMetadata(parent)
+	if err != nil {
+		return nil, err
+	}
+	return s.prepareExtra(ctx, []Entry{entry}, nil, next, map[uint64][]chunk.Ref{entry.Inode: {}}, func(tx Tx) error {
+		return tx.Put([]byte(entriesBucket), inodeKey(parent.Inode), parentValue)
+	})
+}
+
 func (s *EngineStore) applyEntries(tx Tx, puts []Entry, deletes []uint64, nextInode uint64, previousChunks map[uint64][]chunk.Ref, extra func(Tx) error) error {
 	for _, inode := range deletes {
 		if err := deleteXattrs(tx, inode); err != nil {
@@ -630,9 +648,14 @@ type Namespace struct {
 	// chunk-manifest mutations during the bbolt commit window. mu protects the
 	// in-memory maps, which remain authoritative for path reads.
 	mutationMu sync.RWMutex
-	mu         sync.RWMutex
-	snapshot   Snapshot
-	children   map[uint64]map[string]uint64
+	// recoveryRequired is set while the exclusive prepared-create reservation is
+	// still held. Every mutation rechecks it immediately after taking
+	// mutationMu, so waiters which entered before the sticky server barrier are
+	// rejected instead of reusing a name whose native create may apply later.
+	recoveryRequired atomic.Bool
+	mu               sync.RWMutex
+	snapshot         Snapshot
+	children         map[uint64]map[string]uint64
 	// directoryAttrs is a bounded per-inode attribute view shared by every
 	// directory AVL node for that inode. Chunk and xattr payloads stay in the
 	// snapshot map and are never retained by this hot-path view.
@@ -644,6 +667,31 @@ type Namespace struct {
 	timeEpoch      atomic.Uint64
 	timeOrders     map[uint64]inodeTimeOrder
 	changes        *changeJournal
+}
+
+func (n *Namespace) recoveryErrLocked() error {
+	if n != nil && n.recoveryRequired.Load() {
+		return ErrNamespaceRecoveryRequired
+	}
+	return nil
+}
+
+// EnterRecovery installs a sticky, process-local fail-stop for namespace
+// mutations. It is used when an ordered create might have applied but the
+// caller cannot prove the resulting name or return its handle. Reads continue
+// against the last published image; only a process restart reconstructs the
+// namespace from the durable native image and clears the barrier.
+func (n *Namespace) EnterRecovery() {
+	if n != nil {
+		n.recoveryRequired.Store(true)
+	}
+}
+
+// RecoveryRequired reports whether the process-local namespace fail-stop is
+// active. It observes no durable state and must not be used as a quorum or
+// lease proof.
+func (n *Namespace) RecoveryRequired() bool {
+	return n != nil && n.recoveryRequired.Load()
 }
 
 // publishEntryLocked installs one complete inode image and keeps the bounded
@@ -926,6 +974,9 @@ func (n *Namespace) createSized(ctx context.Context, parent uint64, name string,
 	}
 	n.mutationMu.RLock()
 	defer n.mutationMu.RUnlock()
+	if err := n.recoveryErrLocked(); err != nil {
+		return Entry{}, err
+	}
 	dirLock := &n.dirLocks[parent&255]
 	dirLock.Lock()
 	defer dirLock.Unlock()
@@ -1010,6 +1061,9 @@ func (n *Namespace) UpdateFileChunk(ctx context.Context, inode uint64, update Fi
 	}
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
+	if err := n.recoveryErrLocked(); err != nil {
+		return nil, err
+	}
 	if err := n.checkWriteStamp(update.WriteStamp); err != nil {
 		return nil, err
 	}
@@ -1104,6 +1158,9 @@ func (n *Namespace) UpdateFileChunk(ctx context.Context, inode uint64, update Fi
 func (n *Namespace) ReplaceChunk(ctx context.Context, inode uint64, index int, expected, replacement chunk.Ref) (bool, error) {
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
+	if err := n.recoveryErrLocked(); err != nil {
+		return false, err
+	}
 	n.mu.RLock()
 	entry, ok := n.snapshot.Entries[inode]
 	n.mu.RUnlock()
@@ -1136,6 +1193,9 @@ func (n *Namespace) Update(ctx context.Context, entry Entry) error {
 	}
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
+	if err := n.recoveryErrLocked(); err != nil {
+		return err
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.updateLocked(ctx, entry)
@@ -1149,6 +1209,9 @@ func (n *Namespace) Update(ctx context.Context, entry Entry) error {
 func (n *Namespace) Modify(ctx context.Context, inode uint64, change func(*Entry) error) (Entry, error) {
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
+	if err := n.recoveryErrLocked(); err != nil {
+		return Entry{}, err
+	}
 	n.mu.RLock()
 	old, ok := n.snapshot.Entries[inode]
 	entry := cloneEntry(old)

@@ -27,6 +27,9 @@ func Errno(err error) syscall.Errno {
 	if errors.Is(err, meta.ErrMutationBackpressure) {
 		return syscall.EAGAIN
 	}
+	if errors.Is(err, meta.ErrNamespaceRecoveryRequired) {
+		return syscall.EBUSY
+	}
 	if errors.Is(err, meta.ErrHomeEpoch) {
 		return syscall.ESTALE
 	}

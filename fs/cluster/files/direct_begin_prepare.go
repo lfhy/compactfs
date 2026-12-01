@@ -15,6 +15,7 @@ const (
 	beginPreparePrepared = "prepared"
 	beginPrepareFallback = "fallback"
 	beginPrepareBusy     = "busy"
+	createLeaseFallback  = "fallback"
 )
 
 // A request owns only the exact lease it installed, including across Gate2.

@@ -343,6 +343,24 @@ func TestReconnectRejectsWriterObjectRenewalDowngrade(t *testing.T) {
 	}
 }
 
+func TestReconnectRejectsCreateWithLeaseDowngrade(t *testing.T) {
+	f := newReconnectFixture(t, func(volume *VolumeInfo, _ *ClientConfig) {
+		volume.CreateWithLease = true
+	})
+	next := *f.volume.Load()
+	next.CreateWithLease = false
+	f.volume.Store(&next)
+	f.disconnect()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := f.client.GetAttr(ctx, 1); !errors.Is(err, syscall.ESTALE) {
+		t.Fatalf("create-with-lease downgrade: %v", err)
+	}
+	if f.client.connectionGeneration() != 1 {
+		t.Fatal("downgraded create-with-lease capability installed as live session")
+	}
+}
+
 func TestReplayableMethodBoundary(t *testing.T) {
 	for _, method := range []string{"volume", "getattr", "lookup", "readdir", "entry_version", "heartbeat", "compute.members"} {
 		if !replayableQuery(method) {

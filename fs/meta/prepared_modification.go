@@ -55,6 +55,10 @@ func (n *Namespace) BeginPreparedModification(ctx context.Context) (*Modificatio
 		return nil, err
 	}
 	n.mutationMu.Lock()
+	if err := n.recoveryErrLocked(); err != nil {
+		n.mutationMu.Unlock()
+		return nil, err
+	}
 	if err := ctx.Err(); err != nil {
 		n.mutationMu.Unlock()
 		return nil, err

@@ -52,6 +52,9 @@ func (n *Namespace) IsOrphan(inode uint64) bool {
 func (n *Namespace) ReapOrphan(ctx context.Context, inode uint64) (Entry, error) {
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
+	if err := n.recoveryErrLocked(); err != nil {
+		return Entry{}, err
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.snapshot.Orphans[inode] == "" {

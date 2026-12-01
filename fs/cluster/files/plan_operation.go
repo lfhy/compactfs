@@ -43,7 +43,7 @@ func (s *Server) handlePlanOperation(ctx context.Context, p cluster.Principal, q
 			s.mu.Unlock()
 			return failure(syscall.ESHUTDOWN), nil
 		}
-		if writing && s.quiescing {
+		if writing && (s.quiescing || s.recoveryRequired) {
 			// Read plans only copy already-committed data; a new write plan
 			// could mutate a file during capture.
 			s.mu.Unlock()
@@ -176,6 +176,9 @@ func (s *Server) handlePlanOperation(ctx context.Context, p cluster.Principal, q
 	if s.closed {
 		return failure(syscall.ESHUTDOWN), nil
 	}
+	if writing && s.recoveryRequired {
+		return failure(syscall.EBUSY), nil
+	}
 	if v, ok := s.sessions[q.Session]; !ok || v.principal != p.ID || v.closing || v.epoch != admittedEpoch {
 		return failure(syscall.EBADF), nil
 	}
@@ -199,6 +202,9 @@ func (s *Server) handlePlanOperation(ctx context.Context, p cluster.Principal, q
 	// Recheck after that work, immediately before the plan becomes visible.
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if writing && s.recoveryRequired {
+		return failure(syscall.EBUSY), nil
 	}
 	if !time.Now().Before(expires) {
 		return failure(syscall.ESTALE), nil

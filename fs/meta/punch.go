@@ -16,6 +16,9 @@ func (n *Namespace) ClearChunks(ctx context.Context, inode uint64, first, count 
 	}
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
+	if err := n.recoveryErrLocked(); err != nil {
+		return nil, err
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	entry, ok := n.snapshot.Entries[inode]

@@ -57,6 +57,9 @@ func (n *Namespace) renameFlags(ctx context.Context, parent uint64, name string,
 	}
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
+	if err := n.recoveryErrLocked(); err != nil {
+		return Entry{}, err
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if flags == RenameExchange {

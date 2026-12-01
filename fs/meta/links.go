@@ -204,6 +204,9 @@ func (n *Namespace) Link(ctx context.Context, inode, parent uint64, name string)
 	}
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
+	if err := n.recoveryErrLocked(); err != nil {
+		return Entry{}, err
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	entry, ok := n.snapshot.Entries[inode]
@@ -265,6 +268,9 @@ func (n *Namespace) UnlinkWithPlan(ctx context.Context, parent uint64, name stri
 	}
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
+	if err := n.recoveryErrLocked(); err != nil {
+		return Entry{}, err
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.unlinkLocked(ctx, parent, name, kind, plan)
@@ -285,6 +291,9 @@ func (n *Namespace) UnlinkInode(ctx context.Context, inode uint64) (Entry, error
 func (n *Namespace) UnlinkInodeWithPlan(ctx context.Context, inode uint64, plan MutationPlan) (Entry, error) {
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
+	if err := n.recoveryErrLocked(); err != nil {
+		return Entry{}, err
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if inode == 1 {
@@ -403,6 +412,9 @@ func (n *Namespace) RenameEntryWithPlan(ctx context.Context, parent uint64, name
 	}
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
+	if err := n.recoveryErrLocked(); err != nil {
+		return Entry{}, err
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.renameEntryLocked(ctx, parent, name, newParent, newName, true, plan)
@@ -415,6 +427,9 @@ func (n *Namespace) renameCanonical(ctx context.Context, inode, newParent uint64
 func (n *Namespace) renameCanonicalWithPlan(ctx context.Context, inode, newParent uint64, newName string, replace bool, plan MutationPlan) (Entry, error) {
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
+	if err := n.recoveryErrLocked(); err != nil {
+		return Entry{}, err
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if inode == 1 {

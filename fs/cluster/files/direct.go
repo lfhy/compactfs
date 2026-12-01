@@ -161,6 +161,12 @@ func (s *Server) revokeLeases(handle, session string) {
 			s.dropLease(id)
 		}
 	}
+	for _, f := range s.files {
+		if reserved := f.createLease; reserved != nil &&
+			(handle != "" && reserved.handle == handle || session != "" && reserved.session == session) {
+			s.releaseCreateLeaseLocked(f)
+		}
+	}
 }
 
 func (s *Server) dropLease(id string) {

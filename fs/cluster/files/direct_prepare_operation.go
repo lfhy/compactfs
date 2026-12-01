@@ -23,7 +23,7 @@ func (s *Server) handleDirectPrepare(ctx context.Context, p cluster.Principal, q
 		s.mu.Unlock()
 		return failure(syscall.ESHUTDOWN), nil
 	}
-	if s.quiescing {
+	if s.quiescing || s.recoveryRequired {
 		s.mu.Unlock()
 		return failure(syscall.EBUSY), nil
 	}
@@ -124,6 +124,9 @@ func (s *Server) handleDirectPrepare(ctx context.Context, p cluster.Principal, q
 	}
 	if s.closed {
 		return failure(syscall.ESHUTDOWN), nil
+	}
+	if s.recoveryRequired {
+		return failure(syscall.EBUSY), nil
 	}
 	current, ok := s.sessions[q.Session]
 	if !ok || current.principal != p.ID || current.closing || current.epoch != epoch {

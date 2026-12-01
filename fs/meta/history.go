@@ -905,6 +905,10 @@ func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint6
 	}
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
+	if recoveryErr := n.recoveryErrLocked(); recoveryErr != nil {
+		err = recoveryErr
+		return
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	dir, ok := n.snapshot.Entries[parent]
