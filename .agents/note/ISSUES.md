@@ -1,3 +1,5 @@
+2026-12-01 CLOSED current-head replicated fence failover evidence: `2f324582` normal/race real netns/veth leader SIGKILL, replacement rejection, quorum clear and post-clear commit pass on disk4. OPEN snapshot-v2 fence state, mixed-version capability gate, product-binary rollout rehearsal, cross-host and physical power loss.
+
 2026-12-01 CLOSED local durable-fence retry gap: identical `InstallMigrationFence` retries now require fresh consensus quorum, leader identity, exact source cut and native watermarks; isolated/closed runtime and cut drift are rejected. This does not close external operator drain/fence, weighted WAL/native conversion, cross-host or power-loss qualification.
 
 2026-12-01 CLOSED public coordinator coverage for first-start seed rollback: durable proof/evidence validation now reaches `closed` and quarantines all initializing members. OPEN external operator drain/fence, weighted WAL/native conversion, cross-host and power-loss; the receipt in this test is synthetic. See `docs/migration-rollout-public-first-start-rollback-20261201.md`.

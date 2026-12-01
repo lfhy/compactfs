@@ -1,3 +1,5 @@
+2026-12-01 Added [replicated fence leader-kill evidence](authority-migration-fence-leader-kill-20261201.md): current HEAD `2f324582` real three-process netns/veth normal/race passes installation, leader SIGKILL, replacement rejection, quorum clear and post-clear commit. Scope remains same-host only.
+
 2026-12-01 Added the public first-start seed rollback rehearsal record. It drives `MigrationRollout.Rollback` through canonical seed/bundle/receipt validation and all-member quarantine, while retaining the synthetic-evidence and local-only limits; it does not claim weighted WAL conversion, external fencing, cross-host or power-loss qualification. See [public rollback rehearsal](migration-rollout-public-first-start-rollback-20261201.md).
 
 2026-12-01 Added the Authority applied-cut netns record. Recovery convergence now checks exact aggregate watermarks, head hash and `DomainApplied` maps; normal/race real same-host runs pass without expanding cross-host, power-loss, operator-fence or weighted WAL/native qualification. See [applied-cut evidence](authority-hashicorp-netns-applied-cut-20261201.md).

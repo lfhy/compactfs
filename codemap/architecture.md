@@ -1,3 +1,5 @@
+2026-12-01 The replicated migration fence is now exercised through leader SIGKILL and replacement election in the real three-process HashiCorp netns/veth fixture. The control record survives on the two remaining voters; Clear is quorum-bound and application cut remains unchanged. This does not qualify cross-host or physical power loss.
+
 2026-12-01 MigrationRollout public rollback accepts an initializing first-start seed only through bound durable receipt/bundle/state evidence, then uses the seed quarantine validator before closing the rollout. This is coordinator-local evidence; it does not implement weighted WAL/native conversion or external fencing. See [record](../docs/migration-rollout-public-first-start-rollback-20261201.md).
 
 2026-12-01 Authority netns recovery evidence requires equal `DomainApplied` maps across every converged subset member in addition to exact aggregate watermarks and head hash. The product protocol is unchanged; the evidence remains same-host only. See [record](../docs/authority-hashicorp-netns-applied-cut-20261201.md).
