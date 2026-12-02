@@ -1,3 +1,5 @@
+2026-12-02 [Native batch/proof SIGKILL recovery](files-native-batch-proof-sigkill-20261202.md) records four actual owned-process kill windows, cold full Raft-range/journal/native checks, exact-root reopen, complete RF3 reads/accounting and child-race negative control. It does not turn a one-child three-voter crash into three product processes or physical-power-loss qualification.
+
 2026-12-02 [Authority fence source/target engines](authority-fence-source-target-engine-20261202.md) fixes runtime/rollout destination disagreement and missing source-engine binding, with new all-voter cross-engine admission, source-owner/explicit-target snapshot lanes and legacy seed compatibility. It records old-code failures, mixed old-leader limitations and the separately open product/physical gates.
 
 2026-12-02 [Native batch/proof integration](files-native-batch-proof-integration-20261202.md) records three network voters in one process, real native range callbacks/transaction IDs, exact proof versus nil fallback, full replica readback and normal/race/full-repository gates. It makes no new throughput, crash or physical qualification claim.

@@ -117,10 +117,36 @@ func newNativeBatchConsensusFixture(t *testing.T, cdc, batch, allowNamespace boo
 	return newConsensusFixtureMode(t, cdc, batch, allowNamespace, true, configureServer)
 }
 
+type cdcConsensusNodeHooks struct {
+	BeforeNativeBatch func(string, *cdcConsensusNode, []cm.BatchCommand)
+	AfterNativeBatch  func(string, *cdcConsensusNode, []cm.BatchCommand)
+}
+
 func newConsensusFixtureMode(t *testing.T, cdc, batch, allowNamespace, nativeBatch bool, configureServer func(*ServerConfig)) *cdcConsensusFixture {
 	t.Helper()
 	// Register TempDir cleanup before any owner cleanup, including early fatal paths.
-	root := t.TempDir()
+	return newConsensusFixtureAtRoot(t, t.TempDir(), true, cdc, batch, allowNamespace, nativeBatch, cdcConsensusNodeHooks{}, configureServer)
+}
+
+// newConsensusFixtureAtRoot owns all services but borrows root. Reopen never
+// provisions voting identity or replaces the original durable databases. Hooks
+// observe only the public native callback edges, not Store's internal Tx/Sync.
+func newConsensusFixtureAtRoot(t *testing.T, root string, fresh, cdc, batch, allowNamespace, nativeBatch bool, hooks cdcConsensusNodeHooks, configureServer func(*ServerConfig)) *cdcConsensusFixture {
+	t.Helper()
+	if root == "" {
+		t.Fatal("consensus fixture root required")
+	}
+	if !fresh {
+		for _, id := range []string{"a", "b", "c"} {
+			for _, name := range []string{"authority.db", "native.db", "placement.db", filepath.Join("raft", "weighted-raft.db")} {
+				path := filepath.Join(root, id, name)
+				info, err := os.Stat(path)
+				if err != nil || !info.Mode().IsRegular() {
+					t.Fatalf("reopen requires original regular state %s: %v", path, err)
+				}
+			}
+		}
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	f := &cdcConsensusFixture{ctx: ctx, cancel: cancel, nodes: map[string]*cdcConsensusNode{},
 		links: map[string]*cdcConsensusLink{}, rpcs: map[string]*cluster.RPCServer{},
@@ -188,8 +214,14 @@ func newConsensusFixtureMode(t *testing.T, cdc, batch, allowNamespace, nativeBat
 			if nativeBatch {
 				err = n.a.RegisterNativeBatch("placement", apply, func(call context.Context, commands []cm.BatchCommand) error {
 					n.nativeBatches.Add(1)
+					if hooks.BeforeNativeBatch != nil {
+						hooks.BeforeNativeBatch(id, n, commands)
+					}
 					if err := n.store.ApplyBatch(call, commands); err != nil {
 						return err
+					}
+					if hooks.AfterNativeBatch != nil {
+						hooks.AfterNativeBatch(id, n, commands)
 					}
 					n.nativeBatchCommands.Add(uint64(len(commands)))
 					for _, command := range commands {
@@ -293,8 +325,10 @@ func newConsensusFixtureMode(t *testing.T, cdc, batch, allowNamespace, nativeBat
 				Call: func(call context.Context, target string, request raft.Request) (raft.Response, error) {
 					return f.call(call, id, target, request)
 				}}
-			if err := raft.Initialize(consensus); err != nil {
-				t.Fatal(err)
+			if fresh {
+				if err := raft.Initialize(consensus); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if err := f.nodes[id].a.StartWeightedRaft(ctx, consensus, func(context.Context, cm.Status) error { return nil }); err != nil {
 				t.Fatal(err)

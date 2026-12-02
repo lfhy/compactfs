@@ -1,3 +1,5 @@
+2026-12-02 architecture maps the native batch/proof outer SIGKILL fixture and its cold original-WAL, native-domain, exact-root replay, RF3 accounting and child-race checks; internal Tx-to-Sync and physical/product-process gates remain separate.
+
 2026-12-02 architecture records source-owned migration fence control versus explicit destination, required-subset versus original exact capability APIs, cross-engine all-voter admission and legacy seed compatibility. Snapshot compatibility is separate from fresh-import/serving authorization.
 
 2026-12-02 README maps the production native placement batch/exact-proof integration test and its actual transaction/readback assertions; the one-process test does not supply SIGKILL, physical or throughput qualification.
