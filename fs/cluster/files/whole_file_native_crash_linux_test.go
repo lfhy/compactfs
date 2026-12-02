@@ -36,6 +36,7 @@ import (
 const (
 	wholeFileCrashRootEnv  = "COMPACTFS_FILES_NATIVE_CRASH_ROOT"
 	wholeFileCrashStageEnv = "COMPACTFS_FILES_NATIVE_CRASH_STAGE"
+	wholeFileCrashRangeEnv = "COMPACTFS_FILES_NATIVE_CRASH_RANGE"
 	wholeFileCrashCount    = 3
 )
 
@@ -48,6 +49,7 @@ type wholeFileCrashCommand struct {
 type wholeFileCrashWitness struct {
 	PID                  int                     `json:"pid"`
 	Stage                string                  `json:"stage"`
+	NativeRange          bool                    `json:"native_range"`
 	First                uint64                  `json:"first"`
 	Last                 uint64                  `json:"last"`
 	Before               cm.Status               `json:"before"`
@@ -77,99 +79,112 @@ func wholeFileCrashItems() []WholeFileWriteItem {
 // recovery of the actual Files assembly; it is not three product processes,
 // cross-host evidence, physical power loss, or the private native Tx/Sync gap.
 func TestCreateDataWriteCloseBatchNativeSIGKILLReopens(t *testing.T) {
-	for _, stage := range []string{"before-native", "after-native-sync", "after-proof-confirm", "after-durable-closed"} {
-		t.Run(stage, func(t *testing.T) {
-			root := t.TempDir()
-			executable, err := os.Executable()
-			if err != nil {
-				t.Fatal(err)
-			}
-			childTMP := filepath.Join(root, "child-tmp")
-			if err := os.Mkdir(childTMP, 0700); err != nil {
-				t.Fatal(err)
-			}
-			command := exec.Command(executable, "-test.run=^TestWholeFileNativeCrashHelper$", "-test.count=1", "-test.timeout=30s")
-			command.Env = append(os.Environ(), wholeFileCrashRootEnv+"="+root, wholeFileCrashStageEnv+"="+stage, "TMPDIR="+childTMP, "GORACE=halt_on_error=1")
-			var output bytes.Buffer
-			command.Stdout, command.Stderr = &output, &output
-			if err := command.Start(); err != nil {
-				t.Fatal(err)
-			}
-			wait := make(chan error, 1)
-			go func() { wait <- command.Wait() }()
-			joined := false
-			t.Cleanup(func() {
-				if !joined {
-					_ = command.Process.Kill()
-					<-wait
+	for _, nativeRange := range []bool{false, true} {
+		for _, stage := range []string{"before-native", "after-native-sync", "after-proof-confirm", "after-durable-closed"} {
+			t.Run(fmt.Sprintf("range-%t/%s", nativeRange, stage), func(t *testing.T) {
+				root := t.TempDir()
+				executable, err := os.Executable()
+				if err != nil {
+					t.Fatal(err)
 				}
-			})
-			deadline := time.NewTimer(20 * time.Second)
-			defer deadline.Stop()
-			tick := time.NewTicker(time.Millisecond)
-			defer tick.Stop()
-			var witness wholeFileCrashWitness
-			for witness.PID == 0 {
-				data, readErr := os.ReadFile(filepath.Join(root, "crash-boundary.json"))
-				if readErr == nil {
-					if err := json.Unmarshal(data, &witness); err != nil {
-						t.Fatal(err)
+				childTMP := filepath.Join(root, "child-tmp")
+				if err := os.Mkdir(childTMP, 0700); err != nil {
+					t.Fatal(err)
+				}
+				command := exec.Command(executable, "-test.run=^TestWholeFileNativeCrashHelper$", "-test.count=1", "-test.timeout=30s")
+				command.Env = append(os.Environ(), wholeFileCrashRootEnv+"="+root, wholeFileCrashStageEnv+"="+stage, fmt.Sprintf("%s=%t", wholeFileCrashRangeEnv, nativeRange), "TMPDIR="+childTMP, "GORACE=halt_on_error=1")
+				var output bytes.Buffer
+				command.Stdout, command.Stderr = &output, &output
+				if err := command.Start(); err != nil {
+					t.Fatal(err)
+				}
+				wait := make(chan error, 1)
+				go func() { wait <- command.Wait() }()
+				joined := false
+				t.Cleanup(func() {
+					if !joined {
+						_ = command.Process.Kill()
+						<-wait
 					}
-				} else if !errors.Is(readErr, os.ErrNotExist) {
-					t.Fatal(readErr)
+				})
+				deadline := time.NewTimer(20 * time.Second)
+				defer deadline.Stop()
+				tick := time.NewTicker(time.Millisecond)
+				defer tick.Stop()
+				var witness wholeFileCrashWitness
+				for witness.PID == 0 {
+					data, readErr := os.ReadFile(filepath.Join(root, "crash-boundary.json"))
+					if readErr == nil {
+						if err := json.Unmarshal(data, &witness); err != nil {
+							t.Fatal(err)
+						}
+					} else if !errors.Is(readErr, os.ErrNotExist) {
+						t.Fatal(readErr)
+					}
+					if witness.PID != 0 {
+						break
+					}
+					select {
+					case err := <-wait:
+						joined = true
+						t.Fatalf("helper exited before %s: %v\n%s", stage, err, output.String())
+					case <-deadline.C:
+						t.Fatalf("helper did not reach %s", stage)
+					case <-tick.C:
+					}
 				}
-				if witness.PID != 0 {
-					break
+				if witness.PID != command.Process.Pid || witness.Stage != stage || witness.NativeRange != nativeRange {
+					t.Fatalf("wrong owned child boundary: %+v", witness)
 				}
-				select {
-				case err := <-wait:
-					joined = true
-					t.Fatalf("helper exited before %s: %v\n%s", stage, err, output.String())
-				case <-deadline.C:
-					t.Fatalf("helper did not reach %s", stage)
-				case <-tick.C:
+				if err := command.Process.Kill(); err != nil {
+					t.Fatal(err)
 				}
-			}
-			if witness.PID != command.Process.Pid || witness.Stage != stage {
-				t.Fatalf("wrong owned child boundary: %+v", witness)
-			}
-			if err := command.Process.Kill(); err != nil {
-				t.Fatal(err)
-			}
-			err = <-wait
-			joined = true
-			var exit *exec.ExitError
-			if !errors.As(err, &exit) {
-				t.Fatalf("child was not killed: %v\n%s", err, output.String())
-			}
-			status, ok := exit.Sys().(syscall.WaitStatus)
-			if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
-				t.Fatalf("wrong exit: %v", exit.Sys())
-			}
-			// A killed race-enabled child never reaches testing's normal race
-			// exit check. Reject any report even if SIGKILL won that exit race.
-			if bytes.Contains(output.Bytes(), []byte("WARNING: DATA RACE")) {
-				t.Fatalf("race in killed helper:\n%s", output.String())
-			}
-			checkWholeFileCrashWitness(t, witness)
-			cold := readWholeFileCrashColdCut(t, root, witness)
-			t.Logf("SIGKILL stage=%s PID=%d range=%d..%d cold Last/Applied=%d/%d placement/namespace=%d/%d", stage, witness.PID, witness.First, witness.Last, cold.status.Last, cold.status.Applied, cold.placement, cold.namespace)
+				err = <-wait
+				joined = true
+				var exit *exec.ExitError
+				if !errors.As(err, &exit) {
+					t.Fatalf("child was not killed: %v\n%s", err, output.String())
+				}
+				status, ok := exit.Sys().(syscall.WaitStatus)
+				if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
+					t.Fatalf("wrong exit: %v", exit.Sys())
+				}
+				// A killed race-enabled child never reaches testing's normal race
+				// exit check. Reject any report even if SIGKILL won that exit race.
+				if bytes.Contains(output.Bytes(), []byte("WARNING: DATA RACE")) {
+					t.Fatalf("race in killed helper:\n%s", output.String())
+				}
+				checkWholeFileCrashWitness(t, witness)
+				cold := readWholeFileCrashColdCut(t, root, witness)
+				t.Logf("SIGKILL nativeRange=%t stage=%s PID=%d range=%d..%d cold Last/Applied=%d/%d placement/namespace=%d/%d", nativeRange, stage, witness.PID, witness.First, witness.Last, cold.status.Last, cold.status.Applied, cold.placement, cold.namespace)
 
-			// No Close runs in the child. This constructor reopens those exact
-			// files, with fresh RAM, HTTP endpoints and client sessions; it may
-			// FenceAll after activation but must never Initialize the old WAL.
-			f := newConsensusFixtureAtRoot(t, root, false, false, true, true, true, cdcConsensusNodeHooks{}, nil)
-			checkWholeFileCrashRecovery(t, f, witness)
-			checkWholeFileCrashRecoveredJournal(t, f, witness)
-			client, _ := newWholeFileClient(t, f.files, false, nil)
-			body := []byte("new writer after native batch process crash")
-			result, err := client.CreateDataWriteClose(f.ctx, 1, "after-crash-new-writer", body)
-			if err != nil || !result.Closed || result.Outcome != WholeFileCloseDurableClosed {
-				t.Fatalf("new write after recovery: %+v err=%v", result, err)
-			}
-			publishCommitReadback(t, f.files, result.File.Inode(), body)
-			checkWholeFileCrashWatermarks(t, f, witness.Last)
-		})
+				// No Close runs in the child. This constructor reopens those exact
+				// files, with fresh RAM, HTTP endpoints and client sessions; it may
+				// FenceAll after activation but must never Initialize the old WAL.
+				f := newConsensusFixtureAtRootWithNativeRange(t, root, false, false, true, true, true, nativeRange, cdcConsensusNodeHooks{}, nil)
+				for id, node := range f.nodes {
+					original := cold.nodes[id]
+					// A follower may have died before it journaled this range;
+					// fresh catch-up can legitimately use its native batch. Only
+					// the already journaled original range must replay scalarly.
+					if original.Last >= witness.Last-1 {
+						if node.nativeBatches.Load() != 0 || node.nativeApplies.Load() < wholeFileCrashCount || node.objects.Load() != wholeFileCrashCount {
+							t.Fatalf("%s journaled pending/old range did not perform original scalar replay: cold=%+v batches=%d applies=%d originalObjects=%d", id, original, node.nativeBatches.Load(), node.nativeApplies.Load(), node.objects.Load())
+						}
+					}
+				}
+				checkWholeFileCrashRecovery(t, f, witness)
+				checkWholeFileCrashRecoveredJournal(t, f, witness)
+				client, _ := newWholeFileClient(t, f.files, false, nil)
+				body := []byte("new writer after native batch process crash")
+				result, err := client.CreateDataWriteClose(f.ctx, 1, "after-crash-new-writer", body)
+				if err != nil || !result.Closed || result.Outcome != WholeFileCloseDurableClosed {
+					t.Fatalf("new write after recovery: %+v err=%v", result, err)
+				}
+				publishCommitReadback(t, f.files, result.File.Inode(), body)
+				checkWholeFileCrashWatermarks(t, f, witness.Last)
+			})
+		}
 	}
 }
 
@@ -196,8 +211,13 @@ func TestWholeFileNativeCrashHelper(t *testing.T) {
 	default:
 		t.Fatalf("unknown crash stage %q", stage)
 	}
+	rangeValue := os.Getenv(wholeFileCrashRangeEnv)
+	if rangeValue != "" && rangeValue != "false" && rangeValue != "true" {
+		t.Fatalf("invalid native range selection %q", rangeValue)
+	}
+	nativeRange := rangeValue == "true"
 	var mu sync.Mutex
-	witness := wholeFileCrashWitness{PID: os.Getpid(), Stage: stage}
+	witness := wholeFileCrashWitness{PID: os.Getpid(), Stage: stage, NativeRange: nativeRange}
 	var f *cdcConsensusFixture
 	stop := func(n *cdcConsensusNode) {
 		mu.Lock()
@@ -258,7 +278,7 @@ func TestWholeFileNativeCrashHelper(t *testing.T) {
 			}
 		}
 	}
-	f = newConsensusFixtureAtRoot(t, root, true, false, true, true, true, cdcConsensusNodeHooks{
+	f = newConsensusFixtureAtRootWithNativeRange(t, root, true, false, true, true, true, nativeRange, cdcConsensusNodeHooks{
 		BeforeNativeBatch: nativeHook("before-native"), AfterNativeBatch: nativeHook("after-native-sync"),
 	}, func(cfg *ServerConfig) {
 		cfg.Store.SetBatchWithProofCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]cm.DomainPayload, error)) (*cm.PostCommitProof, error) {
@@ -369,8 +389,14 @@ func checkWholeFileCrashWitness(t *testing.T, w wholeFileCrashWitness) {
 		if w.Stage == "after-native-sync" {
 			wantPlacement = w.Last - 1
 		}
-		if s.Last != w.Last-1 || s.Committed != s.Last || s.Applied != w.First-1 || !s.Pending || w.Placement != wantPlacement || w.Namespace != w.BeforeNamespace || w.ProofAccepted || w.DurableClosedReplies != 0 {
-			t.Fatalf("wrong public native callback boundary: %+v", w)
+		if w.NativeRange {
+			if s.Last != w.Last || s.Committed != w.Last || s.Applied != w.First-1 || !s.Pending || w.Placement != wantPlacement || w.Namespace != w.BeforeNamespace || w.ProofAccepted || w.DurableClosedReplies != 0 {
+				t.Fatalf("wrong full committed native-range callback boundary: %+v", w)
+			}
+		} else {
+			if s.Last != w.Last-1 || s.Committed != s.Last || s.Applied != w.First-1 || !s.Pending || w.Placement != wantPlacement || w.Namespace != w.BeforeNamespace || w.ProofAccepted || w.DurableClosedReplies != 0 {
+				t.Fatalf("wrong public native callback boundary: %+v", w)
+			}
 		}
 	case "after-proof-confirm", "after-durable-closed":
 		if s.Last < w.Last || s.Applied < w.Last || w.Placement != w.Last-1 || w.Namespace != w.Last || !w.ProofAccepted {
@@ -390,6 +416,7 @@ func checkWholeFileCrashWitness(t *testing.T, w wholeFileCrashWitness) {
 type wholeFileCrashColdCut struct {
 	status               cm.Status
 	placement, namespace uint64
+	nodes                map[string]cm.Status
 }
 
 func readWholeFileCrashColdCut(t *testing.T, root string, w wholeFileCrashWitness) wholeFileCrashColdCut {
@@ -436,6 +463,29 @@ func readWholeFileCrashColdCut(t *testing.T, root string, w wholeFileCrashWitnes
 		return err
 	})
 	read("raft/weighted-raft.db", func(tx *bolt.Tx) error { return readWholeFileCrashRaftTx(tx, w) })
+	cut.nodes = map[string]cm.Status{"a": cut.status}
+	for _, id := range []string{"b", "c"} {
+		db, err := bolt.Open(filepath.Join(root, id, "authority.db"), 0600, &bolt.Options{ReadOnly: true, Timeout: time.Second})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var state cm.Status
+		err = db.View(func(tx *bolt.Tx) error {
+			// A follower may not have journaled the final range yet. Validate
+			// its entire actual chain and every present original payload, without
+			// claiming the leader's complete range is already present there.
+			actualPrefix := w
+			actualPrefix.NativeRange = false
+			var err error
+			state, err = readWholeFileCrashJournalTx(tx, actualPrefix)
+			return err
+		})
+		closeErr := db.Close()
+		if err != nil || closeErr != nil {
+			t.Fatalf("cold %s Authority cut: read=%v close=%v", id, err, closeErr)
+		}
+		cut.nodes[id] = state
+	}
 	if w.Stage != "after-durable-closed" {
 		if cut.status.Last != w.Observed.Last || cut.status.Applied != w.Observed.Applied || cut.status.Pending != w.Observed.Pending || cut.placement != w.Placement || cut.namespace != w.Namespace {
 			t.Fatalf("cold cut differs from stopped callback: cold=%+v witness=%+v", cut, w)
@@ -575,14 +625,23 @@ func readWholeFileCrashJournalTx(tx *bolt.Tx, w wholeFileCrashWitness) (cm.Statu
 	if err != nil {
 		return status, err
 	}
-	if count != status.Last || previous != status.HeadHash || status.Committed != count {
+	if w.NativeRange && count < w.Last {
+		return status, errors.New("native range lost committed namespace tail in Authority journal")
+	}
+	if count != status.Last || previous != status.HeadHash || status.Committed != count || status.Applied > status.Committed || status.Pending != (status.Last != status.Applied) {
 		return status, errors.New("cold Authority chain and cut disagree")
+	}
+	for domain, applied := range status.DomainApplied {
+		if applied > status.Applied {
+			return status, fmt.Errorf("cold domain %s watermark %d exceeds Applied %d", domain, applied, status.Applied)
+		}
 	}
 	return status, nil
 }
 
 // Read a journal image through the real read barrier after cold recovery. This
-// validates the namespace command that was still only in Raft at native cuts,
+// validates the namespace command (old lane: Raft only at native cuts; new
+// lane: committed in Authority but still pending native Apply),
 // without Closing any service or changing the crashed source before inspection.
 func checkWholeFileCrashRecoveredJournal(t *testing.T, f *cdcConsensusFixture, w wholeFileCrashWitness) {
 	t.Helper()

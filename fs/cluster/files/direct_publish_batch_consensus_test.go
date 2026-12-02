@@ -58,6 +58,30 @@ type cdcConsensusNode struct {
 	objects             atomic.Uint64
 	nativeBatches       atomic.Uint64
 	nativeBatchCommands atomic.Uint64
+	nativeApplies       atomic.Uint64
+	nativeNamespace     *cdcConsensusNativeEngine
+}
+
+// Count the original native namespace Sync method after its real return.
+// The embedded Bolt engine still owns Update/Sync/Close and durable bytes.
+// This does not count Bolt's internal synchronous Update separately.
+type cdcConsensusNativeEngine struct {
+	*meta.BoltEngine
+	syncs atomic.Uint64
+}
+
+var (
+	_ meta.Snapshotter  = (*cdcConsensusNativeEngine)(nil)
+	_ meta.Barrier      = (*cdcConsensusNativeEngine)(nil)
+	_ meta.AsyncUpdater = (*cdcConsensusNativeEngine)(nil)
+)
+
+func (e *cdcConsensusNativeEngine) Sync(ctx context.Context) error {
+	if err := e.BoltEngine.Sync(ctx); err != nil {
+		return err
+	}
+	e.syncs.Add(1)
+	return nil
 }
 
 type cdcConsensusLink struct {
@@ -66,11 +90,14 @@ type cdcConsensusLink struct {
 }
 
 type cdcConsensusGroup struct {
-	first, last uint64
-	payloads    [][]byte
-	raftTx      uint64
-	nativeTx    map[string]uint64
-	namespace   uint64
+	first, last    uint64
+	payloads       [][]byte
+	raftTx         uint64
+	nativeTx       map[string]uint64
+	authorityTx    map[string]uint64
+	namespaceTx    map[string]uint64
+	namespaceSyncs map[string]uint64
+	namespace      uint64
 }
 
 type cdcConsensusFixture struct {
@@ -133,6 +160,16 @@ func newConsensusFixtureMode(t *testing.T, cdc, batch, allowNamespace, nativeBat
 // observe only the public native callback edges, not Store's internal Tx/Sync.
 func newConsensusFixtureAtRoot(t *testing.T, root string, fresh, cdc, batch, allowNamespace, nativeBatch bool, hooks cdcConsensusNodeHooks, configureServer func(*ServerConfig)) *cdcConsensusFixture {
 	t.Helper()
+	return newConsensusFixtureAtRootWithNativeRange(t, root, fresh, cdc, batch, allowNamespace, nativeBatch, false, hooks, configureServer)
+}
+
+// nativeRange independently opts into the production placement->namespace
+// Authority journal grouping. All original constructors retain old prefixes.
+func newConsensusFixtureAtRootWithNativeRange(t *testing.T, root string, fresh, cdc, batch, allowNamespace, nativeBatch, nativeRange bool, hooks cdcConsensusNodeHooks, configureServer func(*ServerConfig)) *cdcConsensusFixture {
+	t.Helper()
+	if nativeRange && !nativeBatch {
+		t.Fatal("native range requires explicit native placement batching")
+	}
 	if root == "" {
 		t.Fatal("consensus fixture root required")
 	}
@@ -211,6 +248,7 @@ func newConsensusFixtureAtRoot(t *testing.T, root string, fresh, cdc, batch, all
 				if err := n.store.Apply(call, seq, payload); err != nil {
 					return err
 				}
+				n.nativeApplies.Add(1)
 				return countObject(payload)
 			}
 			if nativeBatch {
@@ -297,10 +335,16 @@ func newConsensusFixtureAtRoot(t *testing.T, root string, fresh, cdc, batch, all
 			if err != nil {
 				t.Fatal(err)
 			}
-			n.engine, err = replica.NewEngine(base, n.a, "namespace")
+			n.nativeNamespace = &cdcConsensusNativeEngine{BoltEngine: base}
+			n.engine, err = replica.NewEngine(n.nativeNamespace, n.a, "namespace")
 			if err != nil {
 				_ = base.Close()
 				t.Fatal(err)
+			}
+			if nativeRange {
+				if err := n.a.RegisterNativeRange("placement", "namespace"); err != nil {
+					t.Fatal(err)
+				}
 			}
 			n.leases, err = writerlease.New(n.a, 64)
 			if err != nil {
@@ -491,9 +535,12 @@ func (f *cdcConsensusFixture) wait(ready func() bool) error {
 }
 
 type cdcConsensusCut struct {
-	term, raft uint64
-	native     map[string]uint64
-	namespace  uint64
+	term, raft      uint64
+	native          map[string]uint64
+	authority       map[string]uint64
+	namespaceNative map[string]uint64
+	namespaceSyncs  map[string]uint64
+	namespace       uint64
 }
 
 func (f *cdcConsensusFixture) cut(leader *cdcConsensusNode) (cdcConsensusCut, error) {
@@ -508,13 +555,22 @@ func (f *cdcConsensusFixture) cut(leader *cdcConsensusNode) (cdcConsensusCut, er
 	}); err != nil {
 		return cdcConsensusCut{}, err
 	}
-	cut := cdcConsensusCut{term: state.Term, native: make(map[string]uint64), namespace: state.DomainApplied["namespace"]}
+	cut := cdcConsensusCut{term: state.Term, native: make(map[string]uint64), authority: make(map[string]uint64), namespaceNative: make(map[string]uint64), namespaceSyncs: make(map[string]uint64), namespace: state.DomainApplied["namespace"]}
 	var err error
 	cut.raft, err = cdcConsensusTxID(filepath.Join(leader.directory, "raft", "weighted-raft.db"))
 	if err != nil {
 		return cut, err
 	}
 	for id, n := range f.nodes {
+		cut.authority[id], err = cdcConsensusTxID(filepath.Join(n.directory, "authority.db"))
+		if err != nil {
+			return cut, err
+		}
+		cut.namespaceNative[id], err = cdcConsensusTxID(filepath.Join(n.directory, "native.db"))
+		if err != nil {
+			return cut, err
+		}
+		cut.namespaceSyncs[id] = n.nativeNamespace.syncs.Load()
 		cut.native[id], err = cdcConsensusTxID(n.index)
 		if err != nil {
 			return cut, err
@@ -542,9 +598,12 @@ func (f *cdcConsensusFixture) recordGroup(leader *cdcConsensusNode, before cdcCo
 	if before.term != after.term || (before.namespace != after.namespace && !f.allowNamespace) {
 		return fmt.Errorf("unrelated term/namespace changed within publication group")
 	}
-	group := cdcConsensusGroup{first: first, last: last, payloads: payloads, raftTx: after.raft - before.raft, nativeTx: map[string]uint64{}, namespace: after.namespace - before.namespace}
+	group := cdcConsensusGroup{first: first, last: last, payloads: payloads, raftTx: after.raft - before.raft, nativeTx: map[string]uint64{}, authorityTx: map[string]uint64{}, namespaceTx: map[string]uint64{}, namespaceSyncs: map[string]uint64{}, namespace: after.namespace - before.namespace}
 	for id := range f.nodes {
 		group.nativeTx[id] = after.native[id] - before.native[id]
+		group.authorityTx[id] = after.authority[id] - before.authority[id]
+		group.namespaceTx[id] = after.namespaceNative[id] - before.namespaceNative[id]
+		group.namespaceSyncs[id] = after.namespaceSyncs[id] - before.namespaceSyncs[id]
 	}
 	f.groupsMu.Lock()
 	f.groups = append(f.groups, group)

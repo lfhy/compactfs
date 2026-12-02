@@ -225,6 +225,14 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	if err = authority.RegisterSnapshotParticipant(clusterstore.SnapshotDomain, placementParticipant.Callbacks()); err != nil {
 		return err
 	}
+	// The opened engine identity is immutable. Only weighted Meta explicitly
+	// permits the original placement -> namespace final range to share its two
+	// Authority journal transactions; every native Apply/Sync remains required.
+	if authority.Status().Consensus == string(cm.EngineWeightedRaft) {
+		if err = authority.RegisterNativeRange(clusterstore.SnapshotDomain, "namespace"); err != nil {
+			return err
+		}
+	}
 	// writerlease must be the final domain registration, after every other
 	// state machine has exposed its watermark and snapshot participant.
 	leases, err := writerlease.New(authority, 4096)

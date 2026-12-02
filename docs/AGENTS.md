@@ -1,3 +1,5 @@
+2026-12-02 [Weighted Meta native-range wiring](meta-native-range-wiring-20261202.md) records production registration, scalar/K3/K8 original-command/native-Sync checks and old/new SIGKILL recovery. A smaller Authority Tx count is mechanism evidence; throughput and physical qualification remain separate.
+
 2026-12-02 [Weighted pending non-campaigner recovery](raft-pending-noncampaigner-recovery-20261202.md) records an actual Files ACK/SIGKILL failure, retained cold WAL/pre-vote evidence, scalar/batch local-first correction and deterministic old/new crash gates. It does not claim automatic repair of already divergent historical WALs or physical qualification.
 
 2026-12-02 [Authority native-domain range](authority-native-range-20261202.md) documents the explicit kernel API, full-slice qualification, two journal Tx with unchanged native durability, whole-Pending failure/scalar replay and original fallback prefix semantics. Mechanism and negative controls are separate from production wiring, cold-native crash and throughput gates.

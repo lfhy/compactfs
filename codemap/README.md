@@ -1,3 +1,5 @@
+2026-12-02 [Weighted Meta native-range wiring](../docs/meta-native-range-wiring-20261202.md): production assembly, old/new scalar/K3/K8 proof and SIGKILL gates; end-to-end speed remains unmeasured for this change.
+
 2026-12-02 [Weighted pending recovery fix](../docs/raft-pending-noncampaigner-recovery-20261202.md): remote-only uncommitted tail and Priority0 voters, actual ACK/SIGKILL failure, local-first scalar/batch and retained original Tx assertions.
 
 2026-12-02 [Explicit native-domain range](../docs/authority-native-range-20261202.md) adds a weighted kernel path for two Authority journal transactions around the original native Apply/Sync obligations. It is opt-in and not yet production-wired or measured.
