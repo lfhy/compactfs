@@ -1,3 +1,5 @@
+2026-12-02 [Authority native-domain range](authority-native-range-20261202.md) documents the explicit kernel API, full-slice qualification, two journal Tx with unchanged native durability, whole-Pending failure/scalar replay and original fallback prefix semantics. Mechanism and negative controls are separate from production wiring, cold-native crash and throughput gates.
+
 2026-12-02 [Native batch/proof SIGKILL recovery](files-native-batch-proof-sigkill-20261202.md) records four actual owned-process kill windows, cold full Raft-range/journal/native checks, exact-root reopen, complete RF3 reads/accounting and child-race negative control. It does not turn a one-child three-voter crash into three product processes or physical-power-loss qualification.
 
 2026-12-02 [Authority fence source/target engines](authority-fence-source-target-engine-20261202.md) fixes runtime/rollout destination disagreement and missing source-engine binding, with new all-voter cross-engine admission, source-owner/explicit-target snapshot lanes and legacy seed compatibility. It records old-code failures, mixed old-leader limitations and the separately open product/physical gates.

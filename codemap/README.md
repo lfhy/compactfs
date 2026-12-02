@@ -1,3 +1,5 @@
+2026-12-02 [Explicit native-domain range](../docs/authority-native-range-20261202.md) adds a weighted kernel path for two Authority journal transactions around the original native Apply/Sync obligations. It is opt-in and not yet production-wired or measured.
+
 2026-12-02 [Native batch/proof SIGKILL regression](../docs/files-native-batch-proof-sigkill-20261202.md) adds four real outer process-kill boundaries to the normal three-voter integration. All voters die in one child; exact-root replay, RF3 full bytes and volume accounting are checked, without new performance or physical claims.
 
 2026-12-02 [Authority source/target engine fix](../docs/authority-fence-source-target-engine-20261202.md) connects fresh fence admission, all-voter capability compatibility, pre-native snapshot validation and unchanged legacy seed normalization. Whole-product rollout, physical evidence and scalar/export performance remain OPEN.

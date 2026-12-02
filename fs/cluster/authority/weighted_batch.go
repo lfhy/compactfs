@@ -150,6 +150,14 @@ func (a *Authority) applyNativeBatch(ctx context.Context, entries []Entry, batch
 func (a *Authority) applyWeightedBatch(ctx context.Context, commands []raft.Entry) (int, error) {
 	a.raftApplyMu.Lock()
 	defer a.raftApplyMu.Unlock()
+	if entries, status, ok := a.nativeRangeEntries(commands); ok {
+		if err := a.applyNativeRange(ctx, entries, status); err != nil {
+			// No Authority Applied prefix is published until the entire opted-in
+			// range finishes. Native callbacks may be ahead and replay is scalar.
+			return 0, err
+		}
+		return len(entries), nil
+	}
 	for done := 0; done < len(commands); {
 		if command, recognized, err := decodeMigrationFenceCommand(commands[done].Data); recognized {
 			if err != nil {

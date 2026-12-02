@@ -1,3 +1,5 @@
+2026-12-02 architecture maps the explicit RegisterNativeRange kernel primitive and its exact complete-pattern/owned-frontier/two-journal-Tx contract. Production registration and performance remain planned; native per-domain visibility is not cross-domain atomicity.
+
 2026-12-02 architecture maps the native batch/proof outer SIGKILL fixture and its cold original-WAL, native-domain, exact-root replay, RF3 accounting and child-race checks; internal Tx-to-Sync and physical/product-process gates remain separate.
 
 2026-12-02 architecture records source-owned migration fence control versus explicit destination, required-subset versus original exact capability APIs, cross-engine all-voter admission and legacy seed compatibility. Snapshot compatibility is separate from fresh-import/serving authorization.
