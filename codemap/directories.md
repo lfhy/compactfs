@@ -1,3 +1,9 @@
+2026-12-02 `cmd/server/migration_authority.go` exposes strict prepare/rollback
+argv for the existing offline Authority directory executor. It rereads the
+published or quarantined manifest and emits a canonical manifest SHA-256;
+there is no WAL conversion, Raft start, or native-domain copy. See
+[CLI record](../docs/authority-migration-cli-20261202.md).
+
 2026-12-01 `fs/cluster/files/direct_publish_commit.go` adds the combined publication helper and optional `preparedDirectFile` capability; `fs/core/external.go` owns `PreparedExternalCommit`; `fs/meta/prepared_modification.go` owns the namespace reservation/prepared plan; placement keeps the batch planner. No new command directory or volume format.
 
 2026-12-01 `fs/cluster/authority/hashicorp_netns_linux_test.go` owns the current real netns/veth majority and read-admission harness; evidence is bound to `520495a0` and remains same-host-only. See [record](../docs/authority-hashicorp-netns-current-520495a0.md).

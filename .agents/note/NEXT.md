@@ -1059,3 +1059,7 @@ Wire this disk-bound preflight into a new rollout phase only with a versioned st
 2026-12-01 Next: run the HashiCorp capability barrier through a real product-binary rollout/leader-loss rehearsal using isolated disk4 bundles, then implement the offline migration executor and rollback evidence. Keep `CPFS-RFT1` compatibility and fail-closed all-member probes; do not claim cross-host, power-loss or weighted WAL/native conversion from same-host mTLS tests.
 2026-12-01 Next: run the corrected HashiCorp target identity gate through the product-binary rollout/leader-loss rehearsal, then continue receipt-aware restore/executor and rollback work. Keep manifest/state identity exact and fail closed before any quarantine mutation; do not claim weighted WAL/native conversion, operator drain/fence, cross-host or power-loss from local tests.
 2026-12-02 NEXT: finish the exact-proof batch gate and commit it independently. Then commit the bounded K=16 widening and cleanup-capacity separation with its diagnostic evidence. Data-plane RF3 PUT batching is the next structural candidate, requiring a new capability, per-object receipts and partial-failure/replay tests; do not batch or acknowledge payloads before durable Sync.
+PRIVATE CANDIDATE: review `feat/authority-migration-cli` wrapper for a possible
+single follow-up commit. Before adoption, run affected/full test, vet and pure
+Go build from a clean worktree; preserve the explicit directory-staging-only
+scope and do not call it weighted WAL/native conversion.
