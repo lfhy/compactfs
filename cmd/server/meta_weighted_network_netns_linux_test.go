@@ -241,8 +241,9 @@ func TestMetaWeightedNetworkIsolationNetNS(t *testing.T) {
 
 	oldLeader := leader.index
 	netns.setBlocked(oldLeader, true)
-	metaProcesses[oldLeader].killNine(t)
-	metaProcesses[oldLeader] = nil
+	if metaProcesses[oldLeader].hasExited() {
+		t.Fatalf("isolated weighted old leader exited before replacement: %v", metaProcesses[oldLeader].exitError())
+	}
 	newLeader := waitMetaRuntimeLeaderExcept(t, ctx, addresses, metaProcesses, clientHTTP, oldLeader)
 	waitMetaRestartProcessHealth(t, ctx, "http://"+addresses[newLeader.index], metaProcesses[newLeader.index])
 	clientConfig.Server = "http://" + addresses[newLeader.index]
@@ -253,11 +254,59 @@ func TestMetaWeightedNetworkIsolationNetNS(t *testing.T) {
 	replacement := metaRestartPayload("weighted-netns-replacement", 4096)
 	writeMetaRestartFile(t, ctx, replacementClient, "weighted-replacement.bin", replacement)
 	_ = replacementClient.Close()
+	replacementStatus, err := readMetaRuntimeStatus(ctx, "http://"+addresses[newLeader.index], clientHTTP)
+	if err != nil {
+		t.Fatalf("read replacement status after commit: %v", err)
+	}
+
+	// Keep the old weighted leader alive across replacement. Once its veth is
+	// restored, the first authenticated mutation against that stale endpoint
+	// must fail closed and must not advance its applied/committed cut beyond the
+	// replacement. This is a product-process stale-writer check; the Authority
+	// and HashiCorp variants have separate coverage.
 	netns.setBlocked(oldLeader, false)
+	if metaProcesses[oldLeader].hasExited() {
+		t.Fatalf("weighted old leader exited before stale-writer probe: %v", metaProcesses[oldLeader].exitError())
+	}
+	staleBefore, err := readMetaRuntimeStatus(ctx, "http://"+addresses[oldLeader], clientHTTP)
+	if err != nil {
+		t.Fatalf("read weighted stale leader before rejected mutation: %v", err)
+	}
+	if staleBefore.Last > replacementStatus.Last || staleBefore.Committed > replacementStatus.Committed || staleBefore.Applied > replacementStatus.Applied {
+		t.Fatalf("weighted stale leader advanced beyond replacement before probe: stale=%+v replacement=%+v", staleBefore, replacementStatus)
+	}
+	staleCtx, stopStale := context.WithTimeout(ctx, 5*time.Second)
+	staleClient, staleDialErr := clusterfs.Dial(staleCtx, clusterfs.ClientConfig{
+		Server: "http://" + addresses[oldLeader], DataRoute: "direct", HTTPClient: clientHTTP,
+		ClusterID: identity.ClusterID, NodeID: identity.MetaNodeID,
+		AccessKeyID: identity.AccessKeyID, SecretAccessKey: identity.SecretAccessKey,
+	})
+	var staleWriteErr error = staleDialErr
+	if staleDialErr == nil {
+		_, staleWriteErr = staleClient.CreateData(staleCtx, 1, "weighted-live-stale.bin", 0)
+		_ = staleClient.Close()
+	}
+	stopStale()
+	if staleWriteErr == nil {
+		t.Fatal("weighted reconnected stale leader acknowledged a mutation")
+	}
+	staleAfter, err := readMetaRuntimeStatus(ctx, "http://"+addresses[oldLeader], clientHTTP)
+	if err != nil {
+		t.Fatalf("read weighted stale leader after rejected mutation: %v", err)
+	}
+	if staleAfter.Last > replacementStatus.Last || staleAfter.Committed > replacementStatus.Committed || staleAfter.Applied > replacementStatus.Applied {
+		t.Fatalf("weighted stale leader advanced beyond replacement: stale=%+v replacement=%+v err=%v", staleAfter, replacementStatus, staleWriteErr)
+	}
+	t.Logf("weighted live stale write rejected: before=%+v after=%+v replacement=%+v err=%v", staleBefore, staleAfter, replacementStatus, staleWriteErr)
+	waitMetaRuntimeProcessApplied(t, ctx, "http://"+addresses[oldLeader], metaProcesses[oldLeader], replacementStatus, clientHTTP)
+
+	// Retain the original SIGKILL/reopen leg after the live stale probe.
+	metaProcesses[oldLeader].killNine(t)
+	metaProcesses[oldLeader] = nil
 	restarted := startProductNetNSProcess(t, root, temp, "meta-restarted", binary, metaArgs[oldLeader], netns.namespaces[oldLeader])
 	processes = append(processes, restarted)
 	metaProcesses[oldLeader] = restarted
-	waitMetaRuntimeProcessApplied(t, ctx, "http://"+addresses[oldLeader], restarted, newLeader.status, clientHTTP)
+	waitMetaRuntimeProcessApplied(t, ctx, "http://"+addresses[oldLeader], restarted, replacementStatus, clientHTTP)
 	clientConfig.Server = "http://" + addresses[newLeader.index]
 	reader, err := clusterfs.Dial(ctx, clientConfig)
 	if err != nil {
