@@ -14,7 +14,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -453,36 +452,6 @@ func waitAuthNativeSnapshotLeader(t *testing.T, processes []*authNativeSnapshotP
 	return -1
 }
 
-// Copy only the real canonical source migration manifest. Target Authority DB
-// and native DB remain fresh, so the actual seeded snapshot must restore them.
-// This test-local metadata publication is not an operator rollout executor.
-func publishAuthNativeTargetManifest(t *testing.T, source, destination string, manifest cm.AuthorityMigrationManifest, target cm.HashiCorpTargetManifest) {
-	t.Helper()
-	sourceManifest, err := cm.LoadAuthorityMigrationManifest(source)
-	if err != nil || !reflect.DeepEqual(sourceManifest, manifest) {
-		t.Fatalf("source manifest differs: %v", err)
-	}
-	raw, err := os.ReadFile(filepath.Join(source, "authority-migration.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	file, err := os.OpenFile(filepath.Join(destination, "authority-migration.json"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, writeErr := file.Write(raw)
-	if err := errors.Join(writeErr, file.Sync(), file.Close()); err != nil {
-		t.Fatal(err)
-	}
-	loaded, err := cm.LoadAuthorityMigrationManifest(destination)
-	if err != nil || !reflect.DeepEqual(loaded, manifest) {
-		t.Fatalf("target copy differs from real source manifest: %v", err)
-	}
-	if err := cm.PublishHashiCorpTargetManifest(cm.HashiCorpTargetManifestPath(destination), target); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestAuthNativeSnapshotWeightedToHashiCorpProcesses(t *testing.T) {
 	root, err := os.MkdirTemp("", "cpfs-auth-native-process-")
 	if err != nil {
@@ -545,6 +514,7 @@ func TestAuthNativeSnapshotWeightedToHashiCorpProcesses(t *testing.T) {
 	listeners := make([]*net.TCPListener, 3)
 	members := make([]hashicorpraft.Member, 3)
 	targetMembers := make([]cm.HashiCorpTargetMember, 3)
+	authorityRoots := map[string]string{}
 	destinations := map[string]string{}
 	for i, id := range ids {
 		listeners[i], err = net.ListenTCP("tcp", &net.TCPAddr{IP: net.ParseIP("127.0.0.1")})
@@ -555,10 +525,17 @@ func TestAuthNativeSnapshotWeightedToHashiCorpProcesses(t *testing.T) {
 		address := listeners[i].Addr().String()
 		members[i] = hashicorpraft.Member{ID: id, Address: address}
 		targetMembers[i] = cm.HashiCorpTargetMember{NodeID: id, Address: address, PeerNodeID: "raft:" + id, Incarnation: identity.Incarnation, Epoch: identity.AuthEpoch, CertificateFingerprint: tlsFixture.pins[id]}
-		destinations[id] = filepath.Join(root, id, "hashicorp")
+		authorityRoots[id] = filepath.Join(root, id)
+		destinations[id] = filepath.Join(authorityRoots[id], "hashicorp")
 	}
 	target, err := cm.NewHashiCorpTargetManifest(manifest, identity.ClusterID, "auth-native-hashicorp-target", 2, identity.AuthEpoch, targetMembers, time.Now().UTC())
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err = cm.PrepareHashiCorpAuthorityRootSet(sourceSpec.Directory, target, authorityRoots, filepath.Join(root, "authority-root-quarantine")); err != nil {
+		t.Fatal(err)
+	}
+	if err = cm.ValidateHashiCorpAuthorityRootSet(target, manifest, authorityRoots); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = cm.PrepareHashiCorpAuthoritySeed(cm.HashiCorpAuthoritySeedSpec{Authority: manifest, Target: target, SourceDirectory: sourceSpec.Directory,
@@ -566,18 +543,22 @@ func TestAuthNativeSnapshotWeightedToHashiCorpProcesses(t *testing.T) {
 		Quarantine: filepath.Join(root, "quarantine"), Inventory: filepath.Join(root, "inventory.json")}); err != nil {
 		t.Fatal(err)
 	}
+	negativeRoots := map[string]string{}
 	negativeDestinations := map[string]string{}
 	for _, id := range ids {
-		negativeDestinations[id] = filepath.Join(root, "negative", id, "hashicorp")
+		negativeRoots[id] = filepath.Join(root, "negative", id)
+		negativeDestinations[id] = filepath.Join(negativeRoots[id], "hashicorp")
+	}
+	if err = cm.PrepareHashiCorpAuthorityRootSet(sourceSpec.Directory, target, negativeRoots, filepath.Join(root, "negative-authority-root-quarantine")); err != nil {
+		t.Fatal(err)
+	}
+	if err = cm.ValidateHashiCorpAuthorityRootSet(target, manifest, negativeRoots); err != nil {
+		t.Fatal(err)
 	}
 	if _, err = cm.PrepareHashiCorpAuthoritySeed(cm.HashiCorpAuthoritySeedSpec{Authority: manifest, Target: target, SourceDirectory: sourceSpec.Directory,
 		SourceFenceID: strings.Repeat("a", 32), SourceMembershipPath: membershipPath, ImageDir: imageDirectory, Destinations: negativeDestinations,
 		Quarantine: filepath.Join(root, "negative-quarantine")}); err != nil {
 		t.Fatal(err)
-	}
-	for _, id := range ids {
-		publishAuthNativeTargetManifest(t, sourceSpec.Directory, filepath.Join(root, id), manifest, target)
-		publishAuthNativeTargetManifest(t, sourceSpec.Directory, filepath.Join(root, "negative", id), manifest, target)
 	}
 	badSpec := authNativeSnapshotProcessSpec{Identity: identity, Directory: filepath.Join(root, "negative", ids[0]), StatePath: filepath.Join(root, "negative", ids[0], "auth.db"),
 		NodeID: ids[0], PeerNodeID: "raft:" + ids[0], Engine: string(cm.EngineHashiCorpRaft), GroupID: target.GroupID, Address: members[0].Address, Members: members, Pins: tlsFixture.pins,

@@ -14,6 +14,13 @@ HashiCorp 重启可先恢复旧 snapshot2，再重放保留 tail3；native3 保�
 
 ## 真实测试与范围
 
+2026-12-03 的同一真实 Auth 加权源→三成员 HashiCorp 进程回归进一步使用
+`PrepareHashiCorpAuthorityRootSet` 发布并校验正常根和错误 native generation
+负控根，再由 `PrepareHashiCorpAuthoritySeed` 写入 child `hashicorp/` 状态；原先
+测试内复制顶层 migration/target 文件的路径已移除。normal 5.313s、race 36.079s
+通过。该修复只绑定真实进程使用 canonical root staging，不增加 operator rollout、
+weighted-WAL/native conversion、跨目录原子、跨机或掉电资格。
+
 旧注册缺失、候选 feed/MultiUser/Disabled 语义失败及早期 runtime peer mismatch 都保留在 `/srv/compactfs-xfs/disk4/cpfs-auth-native-snapshot-20261130.ffLMQI`；无旧证据改写。最终组合基于完整 `48d75e99`，隔离根 `/srv/compactfs-xfs/disk4/cpfs-auth-native-final-20261130.tlUGrx`。只改两份生产 Go 和三个测试 Go。
 
 实际一个 weighted source 进程用真实 Auth Apply 撤销并捕获非零 image，经公开 planner/manifest 发布与 fresh seed 启动三个 mTLS HashiCorp 进程。核完整 native digest、sequence/head、原 marker、可用控制 grant、已撤销 AK 被拒，以及新追加。默认完整测试进一步验证 snapshot2/tail3 重启保留 native3，冲突 marker 拒绝；缺 tail 三个成员在现有 durable-log preflight 拒启，不能宣称该分支已证明另一种 activation 拒绝机制。

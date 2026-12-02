@@ -1,3 +1,5 @@
+2026-12-03 The real Auth weighted-source to three-member HashiCorp process regression now stages both positive and negative-control runtime roots through `PrepareHashiCorpAuthorityRootSet` before creating child seed state; hand-copied top-level manifests were removed. Same-host process evidence only.
+
 2026-12-03 The real Linux three-member HashiCorp seed and first-start process regressions now publish each fresh root through `PrepareHashiCorpAuthorityRootSet` before `PrepareHashiCorpAuthoritySeed`; manual per-member migration/target writes were removed. This binds root staging to a stable weighted source database and remains same-host mechanism evidence only.
 
 2026-12-03 HashiCorp first-start now has `PrepareHashiCorpAuthorityRootSet` for per-member fresh roots: it publishes only canonical migration/target manifests, rejects identity/path/source drift and quarantines partial publication; it never copies authority.db or fabricates HashiCorp WAL. Rollout integration remains a separate open step. See [root-set record](docs/hashicorp-authority-root-set-20261203.md).

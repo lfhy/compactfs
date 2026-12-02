@@ -1,3 +1,5 @@
+2026-12-03 The Auth weighted-source→three-HashiCorp native snapshot process gate now publishes and validates positive and wrong-native-generation top-level runtime roots through `PrepareHashiCorpAuthorityRootSet` before creating each child seed directory. This binds the real Auth subprocess path to canonical root staging; it remains same-host evidence and does not add operator fencing, weighted-WAL/native conversion, cross-host or power-loss qualification.
+
 2026-12-03 HashiCorp first-start staging has a target-aware manifest-only Authority root set. Each member root keeps identity creation and CPFSAIM1/HashiCorp seed restoration in the target process; source-cut/path checks and per-directory quarantine fail closed. It does not provide cross-directory atomicity or weighted-WAL/native conversion. See [root-set record](../docs/hashicorp-authority-root-set-20261203.md).
 
 2026-12-03 修复后 `batchcmp` 三轮 scalar-first/batch-first/scalar-first 均完成 1000 文件、完整读回和 RF3 SHA correlation；aggregate median 1.727895x（计时）/1.410456x（含 setup），未单独统计 `direct.begin_prepare_batch`，不作正式资格。

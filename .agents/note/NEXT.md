@@ -1,3 +1,5 @@
+2026-12-03 下一步：在不扩大同机证据口径的前提下，把真实 Auth 三成员 seed/sidecar/receipt 与 `MigrationRollout` 的 external Stop/Fence/Start/confirm/rollback 串成一条可审计 full lifecycle；若命令适配器或 activation completion 缺失，保留 INCOMPLETE 原始证据，不伪造 PASS。weighted-WAL/native conversion、跨目录原子、跨机和掉电继续 OPEN。
+
 2026-12-03 下一步：把已验证的 root-set CLI、真实 seed/sidecar/receipt/native inventory 与 `MigrationRollout` 的 Stop/Fence/Start/confirm/rollback 外部命令串成一条可审计三成员 full lifecycle；任何失败/不完整都保留原始证据。weighted-WAL/native conversion、operator fence 的真实外部实现、跨目录原子、跨机和掉电继续 OPEN。
 
 2026-12-03 下一步：用 root-set CLI + seed/sidecar + receipt 驱动一次真实三成员 MigrationRollout full lifecycle（含 external Stop/Fence/Start/confirm/rollback），并保留失败/不完整证据；weighted-WAL/native conversion、跨目录原子、跨机和掉电继续 OPEN。

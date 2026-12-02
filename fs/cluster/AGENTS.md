@@ -4,6 +4,8 @@
 
 2026-12-03 Files' optional `direct.begin_prepare_batch` is transport-level fusion only: per-item admission and ownership remain scalar, and server/client cleanup must fail closed on mixed or unknown results. See `docs/files-direct-begin-prepare-batch-20261203.md`.
 
+2026-12-03 The Auth native snapshot process gate now consumes root-set API output for both its positive and wrong-generation roots before child HashiCorp seed state is created; this removes test-only top-level manifest copying while preserving the same-host boundary.
+
 2026-12-03 HashiCorp Authority restart reconciliation now batches bounded contiguous journal reads (128 entries/4 MiB) before the unchanged per-entry native replay. It is an I/O overhead optimization with fail-closed sequence/JSON checks, per-entry cancellation and no format or confirmation-boundary change; see [record](../../docs/authority-hashicorp-replay-batch-20261203.md).
 
 2026-12-02 Files adds an optional `CreatePrepare` control capability that composes existing create-with-lease and begin/prepare handlers without merging either Authority range. Its method is a dispatched mutation. The fused response retains the exact handle after create and never turns post-send ambiguity into a second name; busy/fallback objects and malformed plans fail closed, clean fallback alone is replayable, and RF3/native Apply/Sync/Lease/Fencing/CAS/final Close remain. See [record](../../docs/files-create-prepare-fusion-20261202.md).

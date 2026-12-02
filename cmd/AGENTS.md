@@ -1,3 +1,5 @@
+2026-12-03 Auth's real weighted-source→three-HashiCorp native snapshot process regression now uses `PrepareHashiCorpAuthorityRootSet` for both normal and wrong-native-generation roots before seed materialization; the child processes consume canonical roots instead of test-local manifest copies. It remains same-host evidence and does not qualify CLI rollout, WAL/native conversion, cross-host or power loss.
+
 2026-12-02 Weighted Meta assembly registers the explicit placement->namespace native range after both native domains and snapshot participants exist, before writerlease/consensus. Shared registerPlacement, HashiCorp and paired remain unchanged. No CLI/TOML or confirmation-boundary change; see [record](../docs/meta-native-range-wiring-20261202.md).
 
 2026-12-01 Command rollout target confirmation now waits for a valid leader-only HashiCorp first-start completion marker after hold release; existing drift fails immediately and missing completion keeps the state target_confirming until timeout. This does not claim all followers activated or production conversion. See ../docs/migration-rollout-first-start-completion-gate-20261201.md.

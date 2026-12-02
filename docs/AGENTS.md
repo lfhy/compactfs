@@ -1,3 +1,5 @@
+2026-12-03 The Auth native weighted-source→HashiCorp process evidence now stages normal and negative-control runtime roots through the canonical root-set API before seed materialization; it remains same-host process evidence only.
+
 2026-12-03 The real Linux three-member seed and first-start regressions now exercise root-set staging before HashiCorp seed materialization; this closes the manual-manifest test-path gap only and remains same-host mechanism evidence.
 
 2026-12-03 Added [HashiCorp fresh Authority root set staging](hashicorp-authority-root-set-20261203.md): multi-member first-start roots are manifest-only, idempotent/no-replace and per-member quarantine-safe; no authority.db/WAL/conversion or rollout qualification is inferred.

@@ -1,3 +1,5 @@
+2026-12-03 Auth native snapshot process mapping now records canonical root-set staging/validation before both normal and negative-control HashiCorp seed creation; no test-local top-level manifest copy remains.
+
 2026-12-03 The Authority map's real Linux seed/first-start process regressions now call root-set staging and validation before per-member HashiCorp seed creation; the test path no longer hand-writes top-level migration/target manifests. This remains same-host evidence.
 
 2026-12-03 The Authority map now records the target-aware fresh root-set staging boundary: manifest-only roots, exact member/path/source checks and per-directory quarantine; HashiCorp seed/WAL and rollout wiring remain separate. See [record](../docs/hashicorp-authority-root-set-20261203.md).
