@@ -1,3 +1,5 @@
+2026-12-03 Files batch control-path maintenance: `48f6cbe2` retries only complete explicit pre-Acquire `busy` replies from `direct.begin_prepare_batch`; cleanup permit pressure remains bounded backpressure, and mixed/unknown replies remain fail-closed. See `docs/files-direct-begin-prepare-batch-20261203.md`.
+
 2026-12-03 Files `direct.begin_prepare_batch` is an optional K=1..8 fixed/raw whole-file control fusion. It must remain immutable across reconnect, strict and non-replayable after send; all scalar durability, RF3, lease/fencing, native Sync and Close boundaries remain. See `docs/files-direct-begin-prepare-batch-20261203.md`.
 
 2026-12-03 HashiCorp Authority restart reconciliation now batches bounded contiguous journal reads (128 entries/4 MiB), closes bbolt before unchanged per-entry native replay, and keeps per-entry cancellation/sequence checks. This is an I/O overhead optimization with no format, quorum, Sync or confirmation-boundary change and no throughput qualification. See [record](docs/authority-hashicorp-replay-batch-20261203.md).

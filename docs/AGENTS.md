@@ -1,3 +1,5 @@
+2026-12-03 The direct begin/prepare batch record now includes a real cleanup-permit saturation failure and the bounded all-busy retry repair; failed reports remain explicitly non-qualifying. See [record](files-direct-begin-prepare-batch-20261203.md).
+
 2026-12-03 Added [Files direct begin/prepare batch](files-direct-begin-prepare-batch-20261203.md): optional K=1..8 strict control fusion, same-host mechanism tests, and explicit no-throughput/cross-host/power-loss limits.
 
 2026-12-03 [HashiCorp replay read batching](authority-hashicorp-replay-batch-20261203.md) bounds startup journal windows at 128 entries/4 MiB and closes the bbolt read transaction before existing native apply writes. Per-entry cancellation and fail-closed checks remain; tests pass and no before/after throughput qualification is claimed.

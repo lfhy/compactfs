@@ -1,3 +1,5 @@
+2026-12-03 The first current-head `batchcmp-files=1000` attempt is FAILED/INCOMPLETE: after 56 batch files, all eight next begin/prepare items were explicit pre-Acquire busy because asynchronous cleanup permits filled `MaxPlans=64`; no plan was allocated, but the client misclassified the all-busy reply. `48f6cbe2` fixes bounded retry and a real 8-file cluster rerun passes. The retained 1000-file report is not a throughput or old/current qualification.
+
 2026-12-03 `direct.begin_prepare_batch` is implemented at `2e185eeb` with same-host mechanism evidence only. It removes a client control round trip, not Authority ranges, native Sync or RF3 work; no A/B or throughput qualification exists. Cross-host, physical power loss, formal old/current and online rollback remain OPEN.
 
 2026-12-03 HashiCorp replay startup I/O overhead is reduced by bounded read windows at `0ee4c2b0`; sequence/corrupt-entry and cancellation checks pass. No before/after throughput result exists. Multi-member weighted-WAL/native conversion, serving promotion, cross-host and power-loss remain OPEN.

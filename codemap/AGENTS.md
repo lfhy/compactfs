@@ -1,3 +1,5 @@
+2026-12-03 The Files map records `48f6cbe2` all-busy pre-Acquire retry semantics and the retained failed diagnostic; no performance or distributed-scope expansion is inferred.
+
 2026-12-03 Codemap now records Files `direct.begin_prepare_batch` as an optional strict K=1..8 fixed/raw control fusion with unchanged Authority/native/RF3/Close boundaries and no throughput qualification. Keep implementation facts tied to `fs/cluster/files` and the dedicated record.
 
 2026-12-02 Weighted Meta production assembly opts into the complete placement->namespace native range after domain/participant registration. The map distinguishes two Authority journal Tx from unchanged native Sync/Raft/RF3 and from pending throughput evidence; see [record](../docs/meta-native-range-wiring-20261202.md).

@@ -1,3 +1,5 @@
+2026-12-03 After `48f6cbe2`, rerun only the declared clean exact-ELF K=1..8 diagnostic if cumulative file/object/record budget allows. First audit cleanup-permit behavior and report actual combined paths; do not treat the repaired 8-file regression gate as throughput. Keep the retained 1000-file FAILED report, cross-host, power-loss, formal old/current and HashiCorp production cutover open.
+
 2026-12-03 After `2e185eeb`, bind a fresh same-host K=1..8 exact-ELF A/B only if the declared matrix and cumulative file/record budget fit. Report actual batch/fallback paths; do not infer gain from capability. Keep cross-host, power-loss, formal old/current and HashiCorp production cutover open.
 
 2026-12-03 Replay read batching is committed and verified without a throughput claim. Next optimization candidate is the optional whole-file `direct.begin_prepare_batch` control path, but it requires a new strict capability, fallback/no-leak tests, SIGKILL/reopen gates and a fresh A/B; the stopped NativeRange matrix remains untouched.

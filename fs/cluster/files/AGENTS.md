@@ -1,3 +1,5 @@
+2026-12-03 `48f6cbe2` fixes cleanup-permit backpressure in `direct.begin_prepare_batch`: retry only all items busy with no allocated plan, errno, or transport ambiguity; mixed/partial results still abort known plans and never replay. Focused normal/race, full repository, vet and pure-Go build pass. See [record](../../../docs/files-direct-begin-prepare-batch-20261203.md).
+
 2026-12-03 `direct.begin_prepare_batch` accepts K=1..8 fixed/raw first windows under immutable `VolumeInfo.BeginPrepareBatch`. Strict decoding, old-peer fallback, reconnect equality, per-item plan ownership and server-side cleanup are mandatory; only clean all-item fallback may call scalar begin/prepare. No new volume format or durability boundary.
 
 2026-12-02 Native-batch/range fixture switches are independent and default range off. Old/new scalar K1 and K3/K8 proof/nil tests count actual per-voter Authority/native Tx, original commands, RF3 PUTs and namespace Sync. The four SIGKILL windows now compare both lanes; scalar replay assertions use each node's own cold full journal, not leader state. See [record](../../../docs/meta-native-range-wiring-20261202.md).

@@ -1,3 +1,5 @@
+2026-12-03 `direct.begin_prepare_batch` treats an all-item explicit pre-Acquire busy response as bounded retryable backpressure; transport, malformed, partial, and mixed replies remain non-replayable. See `docs/files-direct-begin-prepare-batch-20261203.md`.
+
 2026-12-03 Files' optional `direct.begin_prepare_batch` is transport-level fusion only: per-item admission and ownership remain scalar, and server/client cleanup must fail closed on mixed or unknown results. See `docs/files-direct-begin-prepare-batch-20261203.md`.
 
 2026-12-03 HashiCorp Authority restart reconciliation now batches bounded contiguous journal reads (128 entries/4 MiB) before the unchanged per-entry native replay. It is an I/O overhead optimization with fail-closed sequence/JSON checks, per-entry cancellation and no format or confirmation-boundary change; see [record](../../docs/authority-hashicorp-replay-batch-20261203.md).
