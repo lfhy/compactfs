@@ -1,3 +1,5 @@
+2026-12-02 Current product HashiCorp iptables/netns majority-loss gate at `2225bbc2` passed normal8.593s and race-harness9.213s with three Meta namespaces, RF3 Data and gateway. It remains same-host evidence only; see [current gate](../../docs/meta-hashicorp-iptables-netns-current-2225bbc2.md).
+
 2026-12-02 meta_raft registers placement->namespace NativeRange only from immutable weighted identity after namespace/placement registration. The real MetaServer.Run scalar gate counts original stopped journal commands and two saved Authority Tx, including actual cleanup. Do not move this into shared registerPlacement. See [record](../../docs/meta-native-range-wiring-20261202.md).
 
 2026-12-02 Weighted `registerPlacement` installs both the original batch committer and the exact-proof committer from the same opened Authority identity. The proof path calls `TransactBatchWithPostCommitProof`; non-weighted/HashiCorp/paired stores expose neither lane. Existing admission/readiness checks still run per call. See [record](../../docs/files-whole-file-postcommit-proof-20261202.md).

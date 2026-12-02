@@ -1,3 +1,5 @@
+2026-12-02 After the current HashiCorp netns gate, continue Authority production cutover: bind engine-open/member/snapshot wiring and offline migration executor/rollback with real multi-node evidence. Do not promote same-host netns to cross-host or power-loss qualification. NativeRange A/B remains INCOMPLETE; any new cleanup matrix must be separately frozen.
+
 2026-12-02 Do not resume the stopped frozen A/B or alter its matrix. If a cleanup-drain/product capacity improvement is pursued, make it an independent predeclared change with affected tests and a fresh A/B plan binding both variants. Keep candidate6ad4151b, planV2 and raw 01-A immutable; no performance claim.
 
 2026-12-02 Finish main post-fix NativeRange wiring normal/race/full/vet/build, then commit and bind that clean candidate to the preserved AB/BA/AB planV2 under disk2 nr.RbJ9. Shared84SDK,128scalar+128K8 each case plus64+64warm, full readback, actual13startup observations and stopped DB/RF3 audit; dual wall/monotonic screens must both pass, qualification remainsfalse. Never measure kernel-only or pre-fix source.

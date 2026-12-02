@@ -1,3 +1,5 @@
+2026-12-02 HashiCorp product iptables/netns majority-loss current gate passes at 2225bbc2, but it is same-host only. Authority production engine switch, offline weighted-WAL/native migration, operator drain/fence, rollback, cross-host and power-loss remain OPEN. NativeRange exact-ELF A/B remains INCOMPLETE after baseline cleanup fallback.
+
 2026-12-02 Exact-ELF NativeRange A/B is INCOMPLETE: baseline case01-A K8 failed its all-combined gate after one create_lease_fallback; B never ran. This is expected bounded cleanup pressure by source inference, not logged branch proof or a NativeRange data error. No speed/qualification claim; see [stopped evidence](../../docs/native-range-ab-incomplete-20261202.md).
 
 2026-12-02 NativeRange weighted production wiring passes main affected normal/race/full test/vet/pure-Go build after c990d38a fixed the actual old-lane ACK/SIGKILL pre-vote deadlock. Original main FAIL and complete cold artifacts remain. Kernel/native proofs pass privately; exact-ELF diagnostic, product-process partition, cross-host/power-loss and full migration/rollback remain OPEN. See [record](../../docs/meta-native-range-wiring-20261202.md).
