@@ -1,3 +1,5 @@
+2026-12-03 Current HEAD `343948de` same-host Authority/Meta/Auth HashiCorp product gates reran after canonical root staging (1.664s/3.966s/5.237s normal); all passed, with external MigrationRollout, cross-host and power-loss boundaries unchanged.
+
 2026-12-03 The Auth native weighted-source→HashiCorp process evidence now stages normal and negative-control runtime roots through the canonical root-set API before seed materialization; it remains same-host process evidence only.
 
 2026-12-03 The real Linux three-member seed and first-start regressions now exercise root-set staging before HashiCorp seed materialization; this closes the manual-manifest test-path gap only and remains same-host mechanism evidence.

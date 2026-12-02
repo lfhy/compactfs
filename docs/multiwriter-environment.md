@@ -1,3 +1,5 @@
+2026-12-03 Current HEAD `343948de` reran the owned same-host product gates after canonical root staging: Authority HashiCorp netns MajorityIsolation normal 1.664s, Meta HashiCorp real-process isolation 3.966s, and Auth HashiCorp startup/failover 5.237s. All passed with disk4 TMPDIR/work roots; this remains same-host evidence and does not qualify external migration lifecycle, cross-host or power loss.
+
 2026-12-02 [Native batch/proof process-crash regression](files-native-batch-proof-sigkill-20261202.md) uses one Linux child containing three real authenticated network voters and three Local-backed Data HTTP services, short isolated disk2/disk4 TMPDIRs and actual owned-PID SIGKILL. The host kernel/cache remains alive; it supplies no physical-power-loss or three-product-process evidence.
 
 2026-12-02 ADDENDUM: [K8 three-round diagnostic](wholefile-k8-three-round-8b1de811-20261202.md) used clean 8b1de811, Go1.26 pure Go, same-host loopback and one disk2 XFS filesystem. All 6384 files including warmup were fully read back. Runtime GOMAXPROCS2/GOGC200 was declared for all rounds and per-PID observed only for round3; no cross-host or physical RF3 protection claim.
