@@ -113,6 +113,8 @@ type result struct {
 	Error            string               `json:"error,omitempty"`
 	Checks           map[string]string    `json:"checks,omitempty"`
 	WholeFileClose   *wholeFileCloseStats `json:"whole_file_close,omitempty"`
+	FullReadback     bool                 `json:"full_readback,omitempty"`
+	WriteBatch       *writeBatchStats     `json:"write_batch,omitempty"`
 }
 
 type wholeFileCloseStats struct {
@@ -148,8 +150,36 @@ func (s *wholeFileCloseStats) record(path, outcome string) {
 	s.Outcomes[outcome]++
 }
 
+// The workload retains the SDK's immutable capability and actual reply paths.
+// Keeping these calls together also permits bounded worker tests without a cluster.
+type wholeFileClient interface {
+	HasWholeFileCloseBatch() bool
+	CreateDataWriteClose(context.Context, uint64, string, []byte) (clusterfs.WholeFileCloseResult, error)
+	CreateDataWriteCloseBatch(context.Context, uint64, []clusterfs.WholeFileWriteItem) ([]clusterfs.WholeFileCloseResult, error)
+	Lookup(context.Context, uint64, string) (meta.Entry, error)
+	OpenData(context.Context, uint64) (core.DataFile, error)
+}
+
+type writeBatchStats struct {
+	CapabilityAvailable bool `json:"capability_available"`
+	BatchK              int  `json:"batch_k"`
+	RequestedRequests   int  `json:"requested_requests"`
+	RequestedFiles      int  `json:"requested_files"`
+	AttemptedRequests   int  `json:"attempted_requests"`
+	AttemptedFiles      int  `json:"attempted_files"`
+	SuccessfulRequests  int  `json:"successful_requests"`
+	SuccessfulFiles     int  `json:"successful_files"`
+	FailedRequests      int  `json:"failed_requests"`
+	// A failed request conservatively fails all K files, even if a prefix committed.
+	FailedFiles      int `json:"failed_files"`
+	ReadbackFailures int `json:"readback_failures"`
+}
+
 type worker struct {
 	client           *clusterfs.Client
+	wholeClient      wholeFileClient
+	fullReadback     bool
+	writeBatch       *writeBatchStats
 	action           string
 	prefix           string
 	dataset          string
@@ -217,6 +247,7 @@ func run() (resultData result, runErr error) {
 	sharedPath := flag.String("path", "", "shared correctness file name")
 	sharedBytes := flag.Int64("shared-bytes", 32<<20, "shared file logical bytes")
 	sampleEvery := flag.Int("sample-every", 0, "verify every Nth data operation, 0 disables per-op sampling")
+	fullReadback := flag.Bool("full-readback", false, "write: verify every file after all timed writes; replaces per-op sampling")
 	randomize := flag.Bool("randomize", false, "visit dataset files in a deterministic affine-random permutation")
 	population := flag.Int("population", 0, "dataset population for randomized traversal; 0 means count*workers")
 	barrier := flag.String("barrier", "", "coordination directory")
@@ -252,6 +283,12 @@ func run() (resultData result, runErr error) {
 	if *action == "list" && *inodeList == "" {
 		return fail(errors.New("list requires -inode-list for cross-worker validation"))
 	}
+	if *fullReadback && *action != "write" {
+		return fail(errors.New("-full-readback is only valid for write"))
+	}
+	if *action == "write_batch" && (*count > 1_000_000 / *batchK || !*flat) {
+		return fail(errors.New("write_batch requires flat placement and at most 1000000 files"))
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
 	cfg, err := cluster.LoadConfig(*credentials)
@@ -270,7 +307,7 @@ func run() (resultData result, runErr error) {
 	if *population == 0 {
 		*population = *count * *workerCount
 	}
-	w := &worker{client: client, action: *action, prefix: *prefix, dataset: *dataset, datasetWriters: *datasetWriters,
+	w := &worker{client: client, wholeClient: client, fullReadback: *fullReadback, action: *action, prefix: *prefix, dataset: *dataset, datasetWriters: *datasetWriters,
 		flat:   *flat,
 		worker: *workerIndex, workers: *workerCount, start: *start, count: *count, payloadBytes: *payloadBytes,
 		batchK: *batchK,
@@ -333,6 +370,8 @@ func run() (resultData result, runErr error) {
 	resultData.MaxLatencyUS = w.hist.maxUS
 	resultData.Checks = w.checks
 	resultData.WholeFileClose = w.wholeFileClose
+	resultData.FullReadback = w.fullReadback || *action == "write_batch"
+	resultData.WriteBatch = w.writeBatch
 	resultData.CPUUserNS, resultData.CPUSystemNS, resultData.MaxRSSBytes = processUsage()
 	resultData.GoNumGC, resultData.GoGCPauseNS, resultData.GoHeapAllocBytes, resultData.GoHeapSysBytes = runtimeUsage()
 	if err != nil {
@@ -700,7 +739,7 @@ func (w *worker) writeNew() error {
 		body := payload(index, w.payloadBytes, w.salt)
 		if err := w.opBytes(int64(len(body)), func() error {
 			if w.action == "write" {
-				result, err := w.client.CreateDataWriteClose(w.ctx, dir.Inode, name, body)
+				result, err := w.wholeFileAccess().CreateDataWriteClose(w.ctx, dir.Inode, name, body)
 				w.wholeFileClose.record(string(result.Path), string(result.Outcome))
 				if err != nil {
 					return err
@@ -729,12 +768,15 @@ func (w *worker) writeNew() error {
 		w.bytes += int64(len(body))
 		_, _ = w.checkHash.Write(body)
 		w.checksumBytes += int64(len(body))
-		if w.sampleEvery > 0 && i%w.sampleEvery == 0 {
+		if !w.fullReadback && w.sampleEvery > 0 && i%w.sampleEvery == 0 {
 			if err := w.verifyFile(dir.Inode, name, body); err != nil {
 				return err
 			}
 			w.verified++
 		}
+	}
+	if w.fullReadback {
+		return w.readbackCreated(1)
 	}
 	return nil
 }
@@ -743,6 +785,15 @@ func (w *worker) writeBatchNew() error {
 	k := w.batchK
 	if k < 1 || k > 8 {
 		return errors.New("invalid write_batch width")
+	}
+	w.writeBatch = &writeBatchStats{
+		CapabilityAvailable: w.wholeFileAccess().HasWholeFileCloseBatch(), BatchK: k,
+		RequestedRequests: w.count, RequestedFiles: w.count * k,
+	}
+	// Refuse before even creating a parent: the SDK may otherwise fall back
+	// to K scalar writes while returning the same per-file combined path.
+	if !w.writeBatch.CapabilityAvailable {
+		return errors.New("write_batch requires immutable HasWholeFileCloseBatch capability")
 	}
 	if w.checkHash == nil {
 		w.checkHash = sha256.New()
@@ -764,8 +815,10 @@ func (w *worker) writeBatchNew() error {
 			total += len(body)
 			items[offset] = clusterfs.WholeFileWriteItem{Name: w.createdName(index), Body: body}
 		}
+		w.writeBatch.AttemptedRequests++
+		w.writeBatch.AttemptedFiles += k
 		if err := w.opBytes(int64(total), func() error {
-			results, err := w.client.CreateDataWriteCloseBatch(w.ctx, dir.Inode, items)
+			results, err := w.wholeFileAccess().CreateDataWriteCloseBatch(w.ctx, dir.Inode, items)
 			for _, result := range results {
 				w.wholeFileClose.record(string(result.Path), string(result.Outcome))
 			}
@@ -786,8 +839,12 @@ func (w *worker) writeBatchNew() error {
 			}
 			return nil
 		}); err != nil {
+			w.writeBatch.FailedRequests++
+			w.writeBatch.FailedFiles += k
 			return err
 		}
+		w.writeBatch.SuccessfulRequests++
+		w.writeBatch.SuccessfulFiles += k
 		w.ops += k - 1
 		w.bytes += int64(total)
 		w.checksumBytes += int64(total)
@@ -795,11 +852,21 @@ func (w *worker) writeBatchNew() error {
 			_, _ = w.checkHash.Write(body)
 		}
 	}
-	// Full post-measurement readback: every created name is resolved, opened,
-	// read exactly and checksum-compared after the timed window.
+	return w.readbackCreated(k)
+}
+
+func (w *worker) wholeFileAccess() wholeFileClient {
+	if w.wholeClient != nil {
+		return w.wholeClient
+	}
+	return w.client
+}
+
+// Full verification starts only after the last timed write has finished. It
+// never calls op/opBytes, so the write window and latency samples stay intact.
+func (w *worker) readbackCreated(k int) error {
 	for i := 0; i < w.count; i++ {
-		batchIndex := w.start + i
-		first := batchIndex * k
+		first := (w.start + i) * k
 		dir, err := w.ensureCreatedDir(w.createdDirName(first))
 		if err != nil {
 			return err
@@ -807,7 +874,10 @@ func (w *worker) writeBatchNew() error {
 		for offset := 0; offset < k; offset++ {
 			index := first + offset
 			if err := w.verifyFile(dir.Inode, w.createdName(index), payload(index, w.payloadBytes, w.salt)); err != nil {
-				return fmt.Errorf("write_batch readback %d: %w", index, err)
+				if w.writeBatch != nil {
+					w.writeBatch.ReadbackFailures++
+				}
+				return fmt.Errorf("%s readback %d: %w", w.action, index, err)
 			}
 			w.verified++
 		}
@@ -816,11 +886,11 @@ func (w *worker) writeBatchNew() error {
 }
 
 func (w *worker) verifyFile(parent uint64, name string, want []byte) error {
-	entry, err := w.client.Lookup(w.ctx, parent, name)
+	entry, err := w.wholeFileAccess().Lookup(w.ctx, parent, name)
 	if err != nil {
 		return err
 	}
-	file, err := w.client.OpenData(w.ctx, entry.Inode)
+	file, err := w.wholeFileAccess().OpenData(w.ctx, entry.Inode)
 	if err != nil {
 		return err
 	}

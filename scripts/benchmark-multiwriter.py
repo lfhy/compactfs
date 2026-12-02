@@ -38,6 +38,7 @@ CLIENT_SOURCE = ROOT / "scripts" / "benchmark-multiwriter-client.go"
 CLK_TCK = os.sysconf("SC_CLK_TCK")
 PAGE_SIZE = os.sysconf("SC_PAGE_SIZE")
 MAX_OBJECTS = 1_000_000
+WORK_ROOTS = (Path("/srv/compactfs-xfs/disk2"), Path("/srv/compactfs-xfs/disk4"))
 MAX_SAMPLED_PROCESSES = 128
 PROC_IO_FIELDS = ("read_bytes", "write_bytes", "rchar", "wchar")
 DEFAULT_DATA_PAYLOAD_BYTES = 65_536
@@ -46,9 +47,123 @@ MAX_DATA_PAYLOAD_BYTES = 8 << 20
 DIRECTORY_CREATING_ACTIONS = {"seed_meta", "seed_data", "create", "write", "write_batch", "chunk_write", "sync"}
 GROWING_ACTIONS = DIRECTORY_CREATING_ACTIONS
 SHRINKING_ACTIONS = {"delete", "cleanup"}
-DATA_STAGE_ACTIONS = {"seed_data", "write", "random_write", "append", "chunk_write", "sync"}
+DATA_STAGE_ACTIONS = {"seed_data", "write", "write_batch", "random_write", "append", "chunk_write", "sync"}
 STAGE_START_PREFIX = "stage started: "
 NANOSECONDS_PER_SECOND = 1_000_000_000
+
+
+def validate_work_root(value):
+    """Resolve the existing parent before any runner-created path is written."""
+    candidate = Path(value).absolute()
+    if not any(candidate.is_relative_to(root) for root in WORK_ROOTS):
+        raise ValueError("work root must be inside /srv/compactfs-xfs/disk2 or disk4")
+    resolved = candidate.resolve(strict=True)
+    if not any(resolved.is_relative_to(root) for root in WORK_ROOTS):
+        raise ValueError("work root resolves outside the allowed disk2/disk4 trees")
+    if not resolved.is_dir():
+        raise ValueError("work root must be an existing directory")
+    return resolved
+
+
+def actual_stage_matrix(stages):
+    coverage = defaultdict(lambda: defaultdict(list))
+    for stage in stages:
+        if stage.get("setup_only"):
+            continue
+        coverage[stage["action"]][(stage["scale"], stage.get("batch_k"))].append(
+            int(stage["concurrency"])
+        )
+    return {
+        action: [
+            dict({"scale": scale, "concurrency": sorted(set(values))},
+                 **({"batch_k": batch_k} if batch_k is not None else {}))
+            for (scale, batch_k), values in sorted(
+                by_scale.items(), key=lambda item: (
+                    isinstance(item[0][0], str), str(item[0][0]), item[0][1] or 0
+                )
+            )
+        ]
+        for action, by_scale in sorted(coverage.items())
+    }
+
+
+def aggregate_write_batch(results, batch_k, requested_requests):
+    fields = ("requested_requests", "requested_files", "attempted_requests", "attempted_files",
+              "successful_requests", "successful_files", "failed_requests", "failed_files",
+              "readback_failures")
+    total = {name: 0 for name in fields}
+    for item in results:
+        evidence = item.get("write_batch")
+        if not isinstance(evidence, dict) or set(evidence) != set(fields) | {"capability_available", "batch_k"}:
+            raise ValueError("missing or invalid write_batch evidence")
+        if (evidence["capability_available"] is not True or
+                type(evidence["batch_k"]) is not int or evidence["batch_k"] != batch_k):
+            raise ValueError("write_batch capability/width mismatch")
+        for name in fields:
+            value = evidence[name]
+            if type(value) is not int or value < 0:
+                raise ValueError(f"invalid write_batch {name}")
+            total[name] += value
+        if any(evidence[f"{phase}_files"] != evidence[f"{phase}_requests"] * batch_k
+               for phase in ("requested", "attempted", "successful", "failed")):
+            raise ValueError("write_batch per-worker request/file counts disagree")
+        if (item.get("full_readback") is not True or
+                item.get("requested") != evidence["requested_files"] or
+                item.get("operations") != evidence["successful_files"] or
+                item.get("verified", 0) != evidence["successful_files"]):
+            raise ValueError("write_batch worker file/readback evidence mismatch")
+    files = requested_requests * batch_k
+    for name, expected in (
+        ("requested_requests", requested_requests), ("attempted_requests", requested_requests),
+        ("successful_requests", requested_requests), ("requested_files", files),
+        ("attempted_files", files), ("successful_files", files),
+        ("failed_requests", 0), ("failed_files", 0), ("readback_failures", 0),
+    ):
+        if total[name] != expected:
+            raise ValueError(f"write_batch {name}={total[name]}, expected {expected}")
+    return dict(total, capability_available=True, batch_k=batch_k)
+
+
+def batchcmp_execution_evidence(stages, plan):
+    measured = [stage for stage in stages if not stage.get("setup_only")]
+    matrix = plan.get("matrix") if isinstance(plan, dict) else None
+    files = matrix.get("files_per_stage") if isinstance(matrix, dict) else None
+    errors = []
+    if type(files) is not int or not 8 <= files <= 4000 or files % 8:
+        errors.append("invalid batchcmp file population")
+        files = 4000
+    expected_plan = {"files_per_stage": files, "batch_k": 8, "payload_bytes": 65536, "concurrency": [1]}
+    if matrix != expected_plan:
+        errors.append("declared batchcmp matrix differs from the bounded diagnostic matrix")
+    expected = [(f"batchcmp-scalar-{files}-c1", "write", None, files),
+                (f"batchcmp-k8-{files}-c1", "write_batch", 8, files // 8)]
+    order = plan.get("measured_order") if isinstance(plan, dict) else None
+    if order == "batch-first":
+        expected.reverse()
+    elif order != "scalar-first":
+        errors.append("missing or invalid batchcmp measured order")
+    if len(measured) != len(expected):
+        errors.append(f"expected exactly two measured stages, observed {len(measured)}")
+    for stage, (key, action, batch_k, requests) in zip(measured, expected):
+        wanted = {"key": key, "action": action, "scale": files, "concurrency": 1,
+                  "client_payload_bytes_argument": 65536, "operations": files,
+                  "requested": files, "verified_operations": files, "full_readback": True,
+                  "failures": 0, "success": True}
+        if any(stage.get(name) != value for name, value in wanted.items()) or stage.get("errors"):
+            errors.append(f"{key}: actual stage/count/readback differs from the plan")
+        if stage.get("batch_k") != batch_k or stage.get("requested_requests") != requests:
+            errors.append(f"{key}: actual request count/width differs from the plan")
+        if action == "write_batch":
+            evidence = stage.get("write_batch") or {}
+            if (evidence.get("capability_available") is not True or evidence.get("batch_k") != 8 or
+                    any(evidence.get(name) != value for name, value in {
+                        "requested_requests": files // 8, "attempted_requests": files // 8, "successful_requests": files // 8,
+                        "requested_files": files, "attempted_files": files, "successful_files": files,
+                        "failed_requests": 0, "failed_files": 0, "readback_failures": 0,
+                    }.items())):
+                errors.append(f"{key}: actual batch capability/counters do not prove the plan")
+    return {"matches_declared_plan": not errors, "measured_stages": len(measured),
+            "actual_order": [stage.get("action") for stage in measured], "errors": errors}
 
 
 def format_utc_nanoseconds(unix_ns):
@@ -887,7 +1002,7 @@ class Benchmark:
         self.args = args
         self.repo = Path(args.source_root).resolve()
         self.binary = Path(args.binary).resolve()
-        self.work_root = Path(args.work_root).resolve()
+        self.work_root = validate_work_root(args.work_root)
         self.work = Path(tempfile.mkdtemp(prefix="cpfs-multiwriter-benchmark-", dir=self.work_root))
         self.home = self.work / "home"
         self.config_root = self.home / ".compactfs"
@@ -1449,16 +1564,20 @@ class Benchmark:
     def run_workers(self, key, action, count, workers, dataset=None, prefix=None, payload_bytes=65536, salt=1,
                     sample_every=0, rename_from="f", rename_to="r", path=None, shared_bytes=None,
                     route="proxy", requested=None, setup=False, randomize=False, population=None,
-                    flat=False, scale_label=None, batch_k=None):
+                    flat=False, scale_label=None, batch_k=None, full_readback=False):
         if hasattr(self, "deadline") and time.monotonic() >= self.deadline:
             raise RuntimeError(f"{key}: max total wall-time budget exhausted before new stage")
-        if batch_k is not None and (action != "write_batch" or batch_k < 1 or batch_k > 8):
+        if action == "write_batch" and batch_k is None:
+            raise RuntimeError(f"{key}: write_batch requires an explicit batch_k")
+        if batch_k is not None and (action != "write_batch" or type(batch_k) is not int or batch_k < 1 or batch_k > 8):
             raise RuntimeError(f"{key}: batch_k is only valid for write_batch in 1..8")
         if action == "write_batch" and not flat:
             raise RuntimeError(f"{key}: write_batch requires flat placement so one batch shares a parent")
+        if full_readback and action != "write":
+            raise RuntimeError(f"{key}: full_readback is only valid for write")
         files_count = int(count) * int(batch_k or 1)
         requested_value = int(requested if requested is not None else files_count)
-        if count < 0 or count > MAX_OBJECTS or int(population or 0) > MAX_OBJECTS:
+        if count < 0 or files_count > MAX_OBJECTS or int(population or 0) > MAX_OBJECTS:
             raise RuntimeError(f"{key}: count/population exceeds strict {MAX_OBJECTS} object limit")
         if requested_value < 0 or requested_value > MAX_OBJECTS:
             raise RuntimeError(f"{key}: requested operations exceeds strict {MAX_OBJECTS} limit")
@@ -1506,6 +1625,8 @@ class Benchmark:
                 argv += ["-flat"]
             if action == "list":
                 argv += ["-inode-list", str(stage_dir / f"worker-{worker}.inodes.bin")]
+            if full_readback:
+                argv += ["-full-readback"]
             if batch_k is not None:
                 argv += ["-batch-k", str(batch_k)]
             writer_argv.append(self.recorded(argv))
@@ -1579,6 +1700,7 @@ class Benchmark:
         checksums = []
         checks = {}
         whole_file_close = None
+        write_batch = None
         cas_race_outcomes = []
         for item in results:
             operations += int(item.get("operations", 0))
@@ -1623,6 +1745,16 @@ class Benchmark:
                 whole_file_close = aggregate_whole_file_close(results, requested)
             except ValueError as exc:
                 errors.append(f"{key}: {exc}")
+        if action == "write_batch":
+            try:
+                write_batch = aggregate_write_batch(results, batch_k, count)
+            except ValueError as exc:
+                errors.append(f"{key}: {exc}")
+        if full_readback and (len(results) != workers or any(
+                item.get("full_readback") is not True or
+                int(item.get("verified", 0)) != int(item.get("operations", 0))
+                for item in results)):
+            errors.append(f"{key}: incomplete post-write full readback")
         measured = entries if action == "list" else operations
         expected = requested if action != "list" else requested
         list_expected = sum(int(item.get("list_expected", 0)) for item in results)
@@ -1689,7 +1821,14 @@ class Benchmark:
             ),
             "operations": measured,
             "requested": expected,
-            "operation_record_domain": "measured client workload operations; one record may contain multiple RPCs",
+            **({"requested_requests": int(count), "batch_k": batch_k,
+                "full_readback": bool(full_readback or action == "write_batch")}
+               if full_readback or action == "write_batch" else {}),
+            "operation_record_domain": (
+                "successful files; one latency sample is one K-file request, with separate request/file counters"
+                if action == "write_batch" else
+                "measured client workload operations; one record may contain multiple RPCs"
+            ),
             "setup_only": setup,
             "pages": pages,
             "entries": entries,
@@ -1745,6 +1884,7 @@ class Benchmark:
             } if action == "list" else None,
             "checks": checks,
             "whole_file_close": whole_file_close,
+            **({"write_batch": write_batch} if action == "write_batch" else {}),
             "cas_race_outcomes": cas_race_outcomes if action == "cas_race" else None,
             "confirmation_boundary": self.boundary_for(action),
             "query_pattern": "random affine permutation" if randomize else "deterministic sequential partition",
@@ -1761,6 +1901,8 @@ class Benchmark:
             "results_directory": str(stage_dir),
             "worker_command_template": writer_argv[0] if writer_argv else None,
         }
+        if full_readback or action == "write_batch":
+            stage["success"] = success
         stage.update(measurement_semantics(action, effective_seconds, pages, entries))
         self.stages.append(stage)
         self.max_measured_operations_per_stage = max(self.max_measured_operations_per_stage, measured)
@@ -1772,8 +1914,8 @@ class Benchmark:
         if action == "remove_dirs":
             self.account_objects(action, 0, directories=-count)
         else:
-            self.account_objects(action, count, directories=directory_delta if action in GROWING_ACTIONS else 0)
-        if action in {"write", "chunk_write", "random_write", "sync", "seed_data", "append"}:
+            self.account_objects(action, files_count, directories=directory_delta if action in GROWING_ACTIONS else 0)
+        if action in {"write", "write_batch", "chunk_write", "random_write", "sync", "seed_data", "append"}:
             self.logical_written_bytes += bytes_done
             self.data_payload_bytes_written += bytes_done
         eprint(
@@ -1805,7 +1947,8 @@ class Benchmark:
                 "full target and surviving-source payload verification"
             ),
             "delete": "authoritative strict metadata Unlink; successful op verified by sampled absence lookup",
-            "write": "CreateData + WriteAt + File.Sync(true) + Close; RF3 object receipts and Meta mapping commit complete before success",
+            "write": "CreateDataWriteClose; actual combined/fallback path is recorded, with RF3 object receipts and durable Meta mapping plus Close complete before success",
+            "write_batch": "HasWholeFileCloseBatch required before mutation; each K-file CreateDataWriteCloseBatch must return combined durable_closed for every file; full readback follows all timed requests",
             "chunk_write": "same as write with one full 1MiB chunk payload per object; not a direct Data-object API",
             "random_write": "Lookup + OpenData + full overwrite + File.Sync(true) + Close",
             "sync": "create/write/Sync(false) setup completed before the measured Sync(true) calls; with server --sync-mode backend the setup is already backend durable, so timed MiB/s is an explicit barrier workload, not first-upload throughput; stage wall includes setup and final close",
@@ -2226,8 +2369,9 @@ class Benchmark:
     def plan_batchcmp(self):
         return {
             "name": "batchcmp",
+            "measured_order": getattr(self.args, "batchcmp_order", "scalar-first"),
             "matrix": {
-                "files_per_stage": 4000,
+                "files_per_stage": getattr(self.args, "batchcmp_files", 4000),
                 "batch_k": 8,
                 "payload_bytes": 65536,
                 "concurrency": [1],
@@ -2451,7 +2595,7 @@ class Benchmark:
         self.usage("smoke-final")
 
     def run_batchcmp(self):
-        files = 4000
+        files = self.args.batchcmp_files
         batch_k = 8
         batches = files // batch_k
         payload_bytes = 65536
@@ -2461,7 +2605,7 @@ class Benchmark:
         self.run_workers(
             "batchcmp-warm-scalar", "write", 64, 1,
             prefix="batchcmp-warm-scalar", payload_bytes=payload_bytes, salt=0x7101,
-            setup=True, sample_every=0, flat=True,
+            setup=True, sample_every=0, flat=True, full_readback=True,
         )
         self.run_workers(
             "batchcmp-warm-batch", "write_batch", 8, 1,
@@ -2469,16 +2613,18 @@ class Benchmark:
             setup=True, sample_every=0, flat=True, batch_k=batch_k,
         )
         before_backends = [backend_relative_files(root) for root in self.backend_roots()]
-        self.run_workers(
-            "batchcmp-scalar-4000-c1", "write", files, 1,
-            prefix="batchcmp-scalar", payload_bytes=payload_bytes, salt=0x7201,
-            sample_every=0, flat=True,
-        )
-        self.run_workers(
-            "batchcmp-k8-4000-c1", "write_batch", batches, 1,
-            prefix="batchcmp-k8", payload_bytes=payload_bytes, salt=0x7202,
-            sample_every=0, flat=True, batch_k=batch_k, requested=files,
-        )
+        branches = [
+            (f"batchcmp-scalar-{files}-c1", "write", files, dict(
+                prefix="batchcmp-scalar", payload_bytes=payload_bytes, salt=0x7201,
+                sample_every=0, flat=True, full_readback=True)),
+            (f"batchcmp-k8-{files}-c1", "write_batch", batches, dict(
+                prefix="batchcmp-k8", payload_bytes=payload_bytes, salt=0x7202,
+                sample_every=0, flat=True, batch_k=batch_k, requested=files)),
+        ]
+        if self.args.batchcmp_order == "batch-first":
+            branches.reverse()
+        for key, action, count, options in branches:
+            self.run_workers(key, action, count, 1, **options)
         self.usage("batchcmp-final")
         self.assert_rf3_replication(before_backends, self.backend_roots(), "batchcmp RF3")
 
@@ -2795,18 +2941,13 @@ class Benchmark:
             }
         else:
             self.storage_usage = None
-        coverage = defaultdict(lambda: defaultdict(list))
-        for stage in self.stages:
-            if stage.get("setup_only"):
-                continue
-            coverage[stage["action"]][stage["scale"]].append(int(stage["concurrency"]))
-        actual_matrix = {
-            action: [
-                {"scale": scale, "concurrency": sorted(set(values))}
-                for scale, values in sorted(by_scale.items(), key=lambda item: (isinstance(item[0], str), str(item[0])))
-            ]
-            for action, by_scale in sorted(coverage.items())
-        }
+        actual_matrix = actual_stage_matrix(self.stages)
+        batchcmp_evidence = None
+        if self.args.profile == "batchcmp":
+            batchcmp_evidence = batchcmp_execution_evidence(self.stages, self.plan)
+            if not batchcmp_evidence["matches_declared_plan"]:
+                success = False
+                error = error or "; ".join(batchcmp_evidence["errors"])
         grouped = defaultdict(list)
         for stage in self.stages:
             if stage.get("setup_only") or not stage.get("ops_per_second"):
@@ -2876,6 +3017,7 @@ class Benchmark:
             "started_utc": getattr(self, "started_utc", None),
             "finished_utc": utc_now_nanoseconds(),
             "profile": self.args.profile,
+            **({"batchcmp_execution": batchcmp_evidence} if batchcmp_evidence is not None else {}),
             "plan": self.plan if getattr(self, "plan_accepted", False) else unaccepted_plan(
                 self.args.profile,
                 getattr(self.args, "data_payload_bytes", None),
@@ -3170,6 +3312,7 @@ class Benchmark:
             "started_utc": report["started_utc"],
             "finished_utc": report["finished_utc"],
             "profile": report["profile"],
+            **({"batchcmp_execution": report["batchcmp_execution"]} if "batchcmp_execution" in report else {}),
             "plan": report["plan"],
             "execution_progress": report.get("execution_progress"),
             "artifact_contract": report.get("artifact_contract"),
@@ -3311,12 +3454,17 @@ def parse_args(argv=None):
     parser.add_argument("--binary", default=str(ROOT / "bin" / "compactfs"), help="existing product binary or output path with --build-binary")
     parser.add_argument("--build-binary", action="store_true", help="build the product binary from the clean source root")
     parser.add_argument("--allow-dirty-source", action="store_true", help="allow a dirty source tree (not used for reported evidence)")
-    parser.add_argument("--work-root", default="/data1", help="parent for a newly created isolated directory")
+    parser.add_argument("--work-root", default=str(WORK_ROOTS[0]),
+                        help="existing disk2/disk4 parent for a newly created isolated directory")
     parser.add_argument("--report", help="report JSON; default is inside the isolated work directory")
     parser.add_argument("--summary-report", help="compact JSON; default is <report>-summary.json")
     parser.add_argument("--overwrite-artifacts", action="store_true",
                         help="allow explicit replacement of existing report/summary/manifest destinations")
     parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "oldcmp", "full", "batchcmp"), default="full")
+    parser.add_argument("--batchcmp-files", type=int, default=4000,
+                        help="files per batchcmp measured branch (8..4000, divisible by 8)")
+    parser.add_argument("--batchcmp-order", choices=("scalar-first", "batch-first"),
+                        default="scalar-first", help="order of the two measured batchcmp branches")
     parser.add_argument("--data-payload-bytes", type=int, default=argparse.SUPPRESS,
                         help="bytes per data file for evidence/full (1..8388608; default: 65536)")
     parser.add_argument("--append-payload-bytes", type=int, default=argparse.SUPPRESS,
@@ -3339,6 +3487,8 @@ def parse_args(argv=None):
     parser.add_argument("--network-interface", default="lo",
                         help="host interface sampled from /sys/class/net for per-stage network counters")
     args = parser.parse_args(argv)
+    if not 8 <= args.batchcmp_files <= 4000 or args.batchcmp_files % 8:
+        parser.error("--batchcmp-files must be 8..4000 and divisible by 8")
     payload_options_given = hasattr(args, "data_payload_bytes") or hasattr(args, "append_payload_bytes")
     if args.profile not in ("evidence", "full") and payload_options_given:
         parser.error("--data-payload-bytes and --append-payload-bytes are only for evidence/full profiles")
@@ -3360,8 +3510,10 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
-    if not Path(args.work_root).is_dir():
-        raise SystemExit(f"work root does not exist: {args.work_root}")
+    try:
+        args.work_root = str(validate_work_root(args.work_root))
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise SystemExit(f"unsafe work root: {exc}") from exc
     free = shutil.disk_usage(args.work_root).free
     if free < args.min_free_gib * (1 << 30):
         raise SystemExit(

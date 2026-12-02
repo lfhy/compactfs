@@ -22,6 +22,186 @@ BENCHMARK = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(BENCHMARK)
 
 
+class WorkRootTest(unittest.TestCase):
+    def test_default_is_disk2(self):
+        self.assertEqual(BENCHMARK.parse_args([]).work_root, "/srv/compactfs-xfs/disk2")
+
+    def test_rejects_data1_and_outside_before_creating_any_work(self):
+        for value in ("/data1", "/data1/datanext", "/tmp", "/srv/compactfs-xfs/disk20"):
+            with self.subTest(value=value), mock.patch.object(BENCHMARK.tempfile, "mkdtemp") as create:
+                args = BENCHMARK.parse_args(["--work-root", value])
+                with self.assertRaises(ValueError):
+                    BENCHMARK.Benchmark(args)
+                create.assert_not_called()
+
+    def test_resolves_symlinks_and_rejects_escape_before_creation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            allowed = root / "disk2"
+            allowed.mkdir()
+            safe = allowed / "owned"
+            safe.mkdir()
+            (allowed / "inside").symlink_to(safe, target_is_directory=True)
+            outside = root / "data1"
+            outside.mkdir()
+            (allowed / "escape").symlink_to(outside, target_is_directory=True)
+            with mock.patch.object(BENCHMARK, "WORK_ROOTS", (allowed,)):
+                self.assertEqual(BENCHMARK.validate_work_root(allowed / "inside"), safe)
+                for value in (allowed / "escape", allowed / "escape" / "new", allowed / ".." / "data1"):
+                    with self.subTest(value=value), mock.patch.object(BENCHMARK.tempfile, "mkdtemp") as create:
+                        args = BENCHMARK.parse_args(["--work-root", str(value)])
+                        with self.assertRaises((ValueError, FileNotFoundError)):
+                            BENCHMARK.Benchmark(args)
+                        create.assert_not_called()
+            self.assertEqual(list(outside.iterdir()), [])
+
+
+class BatchComparisonEvidenceTest(unittest.TestCase):
+    def plan(self, files=4000, order="scalar-first"):
+        runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+        runner.args = BENCHMARK.parse_args(["--profile", "batchcmp", "--batchcmp-files", str(files),
+                                            "--batchcmp-order", order])
+        return runner.plan_batchcmp()
+
+    def batch_worker(self, requests=500):
+        files = requests * 8
+        return {"requested": files, "operations": files, "verified": files, "full_readback": True,
+                "write_batch": {"capability_available": True, "batch_k": 8,
+                    "requested_requests": requests, "requested_files": files,
+                    "attempted_requests": requests, "attempted_files": files,
+                    "successful_requests": requests, "successful_files": files,
+                    "failed_requests": 0, "failed_files": 0, "readback_failures": 0}}
+
+    def stages(self, files=4000):
+        common = {"scale": files, "concurrency": 1, "client_payload_bytes_argument": 65536,
+                  "operations": files, "requested": files, "verified_operations": files,
+                  "full_readback": True, "failures": 0, "errors": [], "success": True}
+        return [dict(common, key=f"batchcmp-scalar-{files}-c1", action="write", batch_k=None,
+                     requested_requests=files),
+                dict(common, key=f"batchcmp-k8-{files}-c1", action="write_batch", batch_k=8,
+                     requested_requests=files//8, write_batch=self.batch_worker(files//8)["write_batch"])]
+
+    def test_matrix_keeps_actual_batch_width_without_changing_scalar_schema(self):
+        stages = self.stages()
+        stages.append(dict(stages[1], batch_k=4))
+        actual = BENCHMARK.actual_stage_matrix(stages)
+        self.assertEqual(actual["write"], [{"scale": 4000, "concurrency": [1]}])
+        self.assertEqual(actual["write_batch"], [
+            {"scale": 4000, "concurrency": [1], "batch_k": 4},
+            {"scale": 4000, "concurrency": [1], "batch_k": 8}])
+
+    def test_plan_must_match_two_actual_complete_branches(self):
+        stages = self.stages()
+        self.assertTrue(BENCHMARK.batchcmp_execution_evidence(stages, self.plan())["matches_declared_plan"])
+        mutations = ({"verified_operations": 0}, {"requested_requests": 499}, {"batch_k": 4},
+                     {"concurrency": 8}, {"failures": 1}, {"success": False}, {"full_readback": False})
+        for changes in mutations:
+            bad = [stages[0], dict(stages[1], **changes)]
+            with self.subTest(changes=changes):
+                self.assertFalse(BENCHMARK.batchcmp_execution_evidence(bad, self.plan())["matches_declared_plan"])
+        for bad in ([], stages[:1], stages+stages):
+            self.assertFalse(BENCHMARK.batchcmp_execution_evidence(bad, self.plan())["matches_declared_plan"])
+        self.assertFalse(BENCHMARK.batchcmp_execution_evidence(stages[::-1], self.plan())["matches_declared_plan"])
+        self.assertTrue(BENCHMARK.batchcmp_execution_evidence(stages[::-1], self.plan(order="batch-first"))["matches_declared_plan"])
+        small = self.stages(1000)[::-1]
+        self.assertTrue(BENCHMARK.batchcmp_execution_evidence(small, self.plan(1000, "batch-first"))["matches_declared_plan"])
+        self.assertFalse(BENCHMARK.batchcmp_execution_evidence(small, self.plan())["matches_declared_plan"])
+
+    def test_batch_requires_explicit_capability_and_exact_request_file_counters(self):
+        worker = self.batch_worker()
+        self.assertEqual(BENCHMARK.aggregate_write_batch([worker], 8, 500), worker["write_batch"])
+        for name, value in (("capability_available", False), ("batch_k", 4), ("attempted_requests", 499),
+                            ("successful_files", 3999), ("failed_requests", 1), ("readback_failures", 1)):
+            bad = dict(worker, write_batch=dict(worker["write_batch"], **{name:value}))
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                BENCHMARK.aggregate_write_batch([bad], 8, 500)
+        for bad in ({}, dict(worker, full_readback=False), dict(worker, verified=3999)):
+            with self.assertRaises(ValueError):
+                BENCHMARK.aggregate_write_batch([bad], 8, 500)
+
+    def test_report_does_not_treat_plan_acceptance_as_execution(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            runner = SpecialStageReportTest.make_runner(self, temporary)
+            runner.args.profile = "batchcmp"
+            runner.plan = self.plan()
+            runner.plan_accepted = True
+            report = runner.report(True)
+            self.assertFalse(report["success"])
+            self.assertFalse(report["batchcmp_execution"]["matches_declared_plan"])
+            self.assertTrue(report["execution_progress"]["plan_accepted"])
+            self.assertEqual(runner.compact_report(report)["batchcmp_execution"], report["batchcmp_execution"])
+
+    def test_stage_accounts_files_and_bytes_and_forwards_scalar_readback(self):
+        for action in ("write", "write_batch"):
+            with self.subTest(action=action), tempfile.TemporaryDirectory() as temporary, \
+                    contextlib.redirect_stderr(io.StringIO()):
+                runner = SpecialStageReportTest.make_runner(self, temporary)
+                runner.current_scale = 16
+                worker = self.batch_worker(2) if action=="write_batch" else {
+                    "requested": 16, "operations": 16, "verified": 16, "full_readback": True}
+                worker.update(MeasurementSemanticsTest().whole_file_evidence(attempts=16))
+                worker.update({"bytes": 1024, "timed_bytes": 1024, "failures": 0,
+                               "measurement_seconds": 0.1, "exec_seconds": 0.2,
+                               "measure_start_unix_ns": 1000000000, "measure_finish_unix_ns": 1100000000,
+                               "checks": {"write_batch_k": "8"},
+                               "latency_buckets": [{"upper_us": 100, "count": 2 if action=="write_batch" else 16}]})
+                commands = []
+
+                class FakeWriter(SpecialStageReportTest.FakeRangeProcess):
+                    def __init__(self, name, argv, *args, **kwargs):
+                        super().__init__(name, argv, *args, **kwargs)
+                        commands.append(argv)
+                        Path(argv[argv.index("-result")+1]).write_text(json.dumps(worker))
+
+                sampler = mock.Mock()
+                sampler.start.return_value = sampler
+                sampler.finish.return_value = {"processes": [], "clock_ticks_per_second": BENCHMARK.CLK_TCK}
+                with mock.patch.object(BENCHMARK, "OwnedProcess", FakeWriter), \
+                        mock.patch.object(BENCHMARK, "wait_until"), \
+                        mock.patch.object(BENCHMARK, "ProcSampler", return_value=sampler), \
+                        mock.patch.object(BENCHMARK, "InterfaceSampler"):
+                    options = {"batch_k": 8} if action=="write_batch" else {"full_readback": True}
+                    stage = runner.run_workers("fixture-"+action, action, 2 if action=="write_batch" else 16,
+                                               1, flat=True, payload_bytes=64, **options).result
+                self.assertEqual(runner.namespace_files_high_water, 16)
+                self.assertEqual(runner.total_measured_operations, 16)
+                self.assertEqual(runner.logical_written_bytes, 1024)
+                self.assertEqual(stage["verified_operations"], 16)
+                self.assertEqual(stage["global_measurement_seconds"], 0.1)
+                self.assertTrue(stage["success"])
+                if action=="write":
+                    self.assertIn("-full-readback", commands[0])
+                else:
+                    self.assertEqual(stage["write_batch"]["successful_requests"], 2)
+
+    def test_default_population_and_bounded_override(self):
+        self.assertEqual(self.plan()["matrix"]["files_per_stage"], 4000)
+        for files in (0, 7, 9, 1001, 4008):
+            with self.subTest(files=files), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                BENCHMARK.parse_args(["--profile", "batchcmp", "--batchcmp-files", str(files)])
+
+    def test_execution_order_and_readback_forwarding(self):
+        for order in ("scalar-first", "batch-first"):
+            runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+            runner.args = BENCHMARK.parse_args(["--profile", "batchcmp", "--batchcmp-files", "1000",
+                                                "--batchcmp-order", order])
+            calls = []
+            runner.run_workers = lambda *args, **kwargs: calls.append((args, kwargs))
+            runner.backend_roots = lambda: []
+            runner.usage = mock.Mock()
+            runner.assert_rf3_replication = mock.Mock()
+            runner.run_batchcmp()
+            measured = calls[2:]
+            self.assertEqual([args[1] for args, _ in measured],
+                             ["write", "write_batch"] if order=="scalar-first" else ["write_batch", "write"])
+            scalar = next(kwargs for args, kwargs in measured if args[1]=="write")
+            self.assertTrue(scalar["full_readback"])
+            batch = next((args,kwargs) for args,kwargs in measured if args[1]=="write_batch")
+            self.assertEqual(batch[0][2], 125)
+            self.assertEqual(batch[1]["batch_k"], 8)
+            self.assertEqual(batch[1]["requested"], 1000)
+
+
 class StageEventTest(unittest.TestCase):
     def test_runner_reuses_parent_module_cache_with_isolated_home(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -31,7 +211,8 @@ class StageEventTest(unittest.TestCase):
                 args = BENCHMARK.parse_args([
                     "--profile", "smoke", "--work-root", temporary,
                 ])
-                runner = BENCHMARK.Benchmark(args)
+                with mock.patch.object(BENCHMARK, "WORK_ROOTS", (Path(temporary),)):
+                    runner = BENCHMARK.Benchmark(args)
             self.assertEqual(runner.env["GOMODCACHE"], str(module_cache))
             self.assertNotEqual(runner.env["HOME"], os.environ.get("HOME"))
 
@@ -281,7 +462,8 @@ class ArtifactTest(unittest.TestCase):
                 "--report", str(root / "report.json"),
                 "--summary-report", str(root / "summary.json"),
             ])
-            runner = BENCHMARK.Benchmark(args)
+            with mock.patch.object(BENCHMARK, "WORK_ROOTS", (root,)):
+                runner = BENCHMARK.Benchmark(args)
             runner.assert_clean_source = mock.Mock(side_effect=KeyboardInterrupt())
             reports = []
 
@@ -741,7 +923,8 @@ class SpecialStageReportTest(unittest.TestCase):
             "--report", str(root / "report.json"),
             "--summary-report", str(root / "summary.json"),
         ])
-        runner = BENCHMARK.Benchmark(args)
+        with mock.patch.object(BENCHMARK, "WORK_ROOTS", (root,)):
+            runner = BENCHMARK.Benchmark(args)
         runner.gateway = "http://127.0.0.1:12345"
         runner.leader_index = 0
         runner.artifact_paths = BENCHMARK.resolve_artifact_paths(

@@ -1,3 +1,5 @@
+2026-12-02 Whole-file diagnostic now binds actual batch capability/K/counts/order and symmetric full readback, with disk2/disk4 admission. It preserves defaults and explicitly separates logical counters from cumulative physical/native records. See [harness](../docs/wholefile-batch-evidence-harness-20261202.md).
+
 2026-12-02 Batch exact-proof ownership/fallback validation is tracked in [the proof record](../docs/files-wholefile-postcommit-proof-batch-20261202.md). Production stays K=8; [K=16 and cleanup expansion](../docs/files-wholefile-batch-k16-20261202.md) are withdrawn experiments, not current capabilities.
 
 2026-12-02 Multiwriter benchmark setup now resolves and reuses the parent `GOMODCACHE` while keeping HOME/GOCACHE and all workload state isolated. This closes a pre-cluster harness failure caused by network module downloads; it does not change the workload or grant performance qualification. See [record](../docs/benchmark-module-cache-20261202.md).
