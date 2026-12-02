@@ -94,6 +94,11 @@ type StageApplyFunc func(context.Context, uint64, []byte) (StagedApply, error)
 // Payload is borrowed read-only until Publish or Discard finishes.
 type BatchCommand struct {
 	Sequence uint64
+	// Previous is the immediately preceding applied sequence in this same
+	// domain, or zero at genesis. Global Authority sequences may have gaps
+	// occupied by other domains, so a native range must validate this explicit
+	// predecessor instead of treating adjacent global numbers as a domain chain.
+	Previous uint64
 	Payload  []byte
 }
 
@@ -102,6 +107,15 @@ type BatchCommand struct {
 // the whole range. It must not implement staging by repeatedly borrowing a
 // non-reentrant domain lock through StageApplyFunc.
 type StageBatchApplyFunc func(context.Context, []BatchCommand) (StagedApply, error)
+
+// NativeBatchApplyFunc applies one complete, contiguous, already committed
+// command range to a domain with a second native database. Success requires
+// every command to be applied and natively synced before return; an error must
+// not be treated as success, and restart/prefix replay may still observe work
+// that reached the native database before a failed Sync. A domain with one
+// command may retain its ordinary ApplyFunc. The callback is idempotent for the exact verified
+// sequence/payload range and must not call Authority recursively.
+type NativeBatchApplyFunc func(context.Context, []BatchCommand) error
 
 // PrepareBatchFunc plans independent, original-format commands in order under
 // the Authority gate. It must use private virtual state, leave visible state

@@ -41,6 +41,7 @@ type Authority struct {
 	domains               map[string]ApplyFunc
 	walOnly               map[string]StageApplyFunc
 	walOnlyBatch          map[string]StageBatchApplyFunc
+	nativeBatch           map[string]NativeBatchApplyFunc
 	watermarks            map[string]func(context.Context) (uint64, error)
 	snapshots             map[string]SnapshotParticipant
 	restartMu             sync.RWMutex
@@ -334,7 +335,7 @@ func (a *Authority) saveStateTx(s Status, hook func(*bolt.Tx) error) error {
 	return nil
 }
 func (a *Authority) Register(domain string, apply ApplyFunc) error {
-	return a.registerDomain(domain, apply, nil, nil)
+	return a.registerDomain(domain, apply, nil, nil, nil)
 }
 
 // RegisterWALOnly explicitly registers a domain with no second native
@@ -350,7 +351,7 @@ func (a *Authority) RegisterWALOnly(domain string, apply ApplyFunc, stage StageA
 	if stage == nil {
 		return errors.New("WAL-only domain requires a stage function")
 	}
-	return a.registerDomain(domain, apply, stage, nil)
+	return a.registerDomain(domain, apply, stage, nil, nil)
 }
 
 // RegisterWALOnlyBatch adds explicit range staging to the WAL-only contract.
@@ -360,10 +361,21 @@ func (a *Authority) RegisterWALOnlyBatch(domain string, apply ApplyFunc, stage S
 	if stage == nil || batch == nil {
 		return errors.New("WAL-only batch domain requires both stage functions")
 	}
-	return a.registerDomain(domain, apply, stage, batch)
+	return a.registerDomain(domain, apply, stage, batch, nil)
 }
 
-func (a *Authority) registerDomain(domain string, apply ApplyFunc, stage StageApplyFunc, batch StageBatchApplyFunc) error {
+// RegisterNativeBatch adds an explicit ordered range edge to an ordinary
+// native domain. Single commands, old prefixes, replay and HashiCorp retain the
+// original Apply path. Commands, journal entries, snapshots and wire formats
+// are unchanged; the native callback only coalesces an already committed range.
+func (a *Authority) RegisterNativeBatch(domain string, apply ApplyFunc, batch NativeBatchApplyFunc) error {
+	if batch == nil {
+		return errors.New("native batch domain requires a batch function")
+	}
+	return a.registerDomain(domain, apply, nil, nil, batch)
+}
+
+func (a *Authority) registerDomain(domain string, apply ApplyFunc, stage StageApplyFunc, batch StageBatchApplyFunc, nativeBatch NativeBatchApplyFunc) error {
 	if domain == "" || len(domain) > 128 || apply == nil {
 		return errors.New("valid authority domain and apply function required")
 	}
@@ -390,6 +402,12 @@ func (a *Authority) registerDomain(domain string, apply ApplyFunc, stage StageAp
 			a.walOnlyBatch = make(map[string]StageBatchApplyFunc)
 		}
 		a.walOnlyBatch[domain] = batch
+	}
+	if nativeBatch != nil {
+		if a.nativeBatch == nil {
+			a.nativeBatch = make(map[string]NativeBatchApplyFunc)
+		}
+		a.nativeBatch[domain] = nativeBatch
 	}
 	return nil
 }
@@ -583,6 +601,80 @@ func (a *Authority) storeCommittedEntryWithStatusInternal(e Entry, s Status, has
 	a.state = s
 	a.mu.Unlock()
 	return s, nil
+}
+
+// storeCommittedRangeWithStatus persists a fresh, contiguous command range in
+// one Authority transaction. Raft already made these commands durable; this
+// transaction only advances the replay journal. Native Apply still runs after
+// it returns, so a crash or native error retains the exact committed/Pending
+// prefix and ordinary replay can retry the idempotent native work.
+func (a *Authority) storeCommittedRangeWithStatus(entries []Entry, s Status) (Status, error) {
+	if len(entries) == 0 || len(entries) > MaxWALOnlyBatchEntries {
+		return Status{}, ErrSequence
+	}
+	if s.Pending || s.Last != s.Committed || s.Applied != s.Committed {
+		return Status{}, ErrSequence
+	}
+	data := make([][]byte, len(entries))
+	for i := range entries {
+		e := entries[i]
+		if e.Decision != "" || e.Sequence != s.Last+1 || e.Previous != s.HeadHash ||
+			e.Hash != entryHash(e) || len(e.Payload) > a.cfg.MaxEntryBytes {
+			return Status{}, ErrSequence
+		}
+		e.Decision = "commit"
+		encoded, err := json.Marshal(e)
+		if err != nil {
+			return Status{}, err
+		}
+		data[i] = encoded
+		s.Last, s.Committed, s.HeadHash = e.Sequence, e.Sequence, e.Hash
+	}
+	s.Pending = true
+	s = a.persistentState(s)
+	if err := a.db.Update(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(entriesBucket)
+		for i := range entries {
+			if err := bucket.Put(seqKey(entries[i].Sequence), data[i]); err != nil {
+				return err
+			}
+		}
+		return putState(tx, s)
+	}); err != nil {
+		return Status{}, err
+	}
+	if a.afterJournalTxBeforeRAM != nil {
+		// This hook observes one durable range transaction, not one call per
+		// command. The Authority state publication remains the following step.
+		a.afterJournalTxBeforeRAM()
+	}
+	a.mu.Lock()
+	a.state = s
+	a.mu.Unlock()
+	return s, nil
+}
+
+// markAppliedRange publishes a native-synced contiguous range in one Authority
+// transaction. It is used only after the complete committed range and native
+// ApplyBatch succeeded, so neither cancellation nor a later failure can claim a
+// prefix that never reached the second database.
+func (a *Authority) markAppliedRange(entries []Entry, s Status) error {
+	if len(entries) == 0 || entries[len(entries)-1].Sequence != s.Last || entries[0].Sequence != s.Applied+1 {
+		return ErrSequence
+	}
+	s.DomainApplied = cloneDomainApplied(s.DomainApplied)
+	if s.DomainApplied == nil {
+		s.DomainApplied = make(map[string]uint64)
+	}
+	for i, e := range entries {
+		if e.Sequence != s.Applied+uint64(i)+1 {
+			return ErrSequence
+		}
+		s.DomainApplied[e.Domain] = e.Sequence
+	}
+	s.Applied = entries[len(entries)-1].Sequence
+	s.Pending = s.Last != s.Applied
+	return a.saveStateTx(s, nil)
 }
 
 func (a *Authority) applyEntry(ctx context.Context, e Entry) error {

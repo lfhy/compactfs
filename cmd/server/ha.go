@@ -195,7 +195,7 @@ func alignComputeRegistration(ctx context.Context, client *http.Client, cfg clus
 }
 
 func registerPlacement(a *cm.Authority, store *clusterstore.Store) error {
-	if err := a.Register("placement", store.Apply); err != nil {
+	if err := a.RegisterNativeBatch("placement", store.Apply, store.ApplyBatch); err != nil {
 		return err
 	}
 	if err := a.RegisterWatermark("placement", store.AppliedSequence); err != nil {

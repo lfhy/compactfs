@@ -104,9 +104,12 @@ func newPublicationNetwork(t *testing.T) *publicationNetwork {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := n.a.Register(SnapshotDomain, func(ctx context.Context, seq uint64, payload []byte) error {
+		if err := n.a.RegisterNativeBatch(SnapshotDomain, func(ctx context.Context, seq uint64, payload []byte) error {
 			n.applies.Add(1)
 			return n.s.Apply(ctx, seq, payload)
+		}, func(ctx context.Context, commands []clustermeta.BatchCommand) error {
+			n.applies.Add(uint64(len(commands)))
+			return n.s.ApplyBatch(ctx, commands)
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -399,11 +402,11 @@ func TestPublishBatchThreeAuthenticatedVotersDurableNativeCommands(t *testing.T)
 		}
 		final[id] = s
 		b := baseline[id]
-		if apply, synced := n.applies.Load()-b.apply, n.syncs.Load()-b.sync; apply != 3 || synced != 3 {
-			t.Fatalf("%s changed scalar native Apply/Sync: %d/%d", id, apply, synced)
+		if apply, synced := n.applies.Load()-b.apply, n.syncs.Load()-b.sync; apply != 3 || synced != 1 {
+			t.Fatalf("%s changed native Apply/Sync: %d/%d", id, apply, synced)
 		}
-		if native, authority := publicationNetworkTxID(t, n.index)-b.native, publicationNetworkTxID(t, filepath.Join(n.directory, "authority.db"))-b.authority; native != 3 || authority != 6 {
-			t.Fatalf("%s changed actual native/Authority transactions: %d/%d, want 3/6", id, native, authority)
+		if native, authority := publicationNetworkTxID(t, n.index)-b.native, publicationNetworkTxID(t, filepath.Join(n.directory, "authority.db"))-b.authority; native != 1 || authority != 2 {
+			t.Fatalf("%s changed actual native/Authority transactions: %d/%d, want 1/2", id, native, authority)
 		}
 		for i, publication := range publications {
 			canonical, err := n.s.Lookup(f.ctx, publication.Prepared.Key)
@@ -418,7 +421,7 @@ func TestPublishBatchThreeAuthenticatedVotersDurableNativeCommands(t *testing.T)
 		if err != nil || volume.Objects != 3 || volume.EncodedBytes != int64(len(bodies[0])+len(bodies[1])+len(bodies[2])) {
 			t.Fatalf("%s changed cumulative shared-volume capacity: %+v err=%v", id, volume, err)
 		}
-		t.Logf("%s: actual native Tx+3/Sync+3, Authority Tx+6; marker=%d, canonical records=3", id, marker)
+		t.Logf("%s: actual native Tx+1/Sync+1, Authority Tx+2; marker=%d, canonical records=3", id, marker)
 	}
 	f.ackMu.Lock()
 	acks := append([]publicationNetworkACK(nil), f.acks...)

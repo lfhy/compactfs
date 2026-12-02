@@ -6,6 +6,8 @@
 
 # placement：三副本对象索引
 
+2026-12-02 `Store.ApplyBatch` is registered through `Authority.RegisterNativeBatch` only on the weighted Meta assembly. It validates a contiguous native range before opening one bbolt write transaction, applies all commands in order, performs one explicit index Sync, and publishes volume/identity routes only after success. The persisted marker and Authority-supplied same-domain predecessor reject domain gaps while allowing other-domain global numbering and exact/partial overlap; each Authority journal entry and `DomainApplied` remains per-command, failed Sync fails routing closed, and restart uses ordinary scalar prefix replay without double accounting. Wire, snapshot, volume and command formats are unchanged. See [record](../../../docs/placement-native-batch-20261202.md).
+
 继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
 
 - 作为 backend.Backend 适配器，复用 data。通用 Put 的 payload 是 opaque raw 表示；chunk.RepresentationPutter 的 PutChunk 接受调用方确定的原文 hash/长度、codec 与编码长度，按实际编码字节生成精确 descriptor，不猜测压缩格式。ResolveChunkReference 返回 canonical codec、DataVolumeID 与 EncodedHash，供普通 core/chunk 写入和并发去重回读。

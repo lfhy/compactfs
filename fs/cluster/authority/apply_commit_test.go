@@ -70,6 +70,23 @@ func TestApplyCommittedRaftCommandUsesTwoAuthorityTransactions(t *testing.T) {
 	}
 }
 
+func TestStoreCommittedRangeRejectsNonFreshStatusBeforeJournal(t *testing.T) {
+	a := openApplyTestAuthority(t, t.TempDir())
+	_, entry := applyTestCommand(t, 1, []byte(`{"key":"root"}`))
+	status := a.Status()
+	status.Last, status.Committed, status.Applied, status.Pending = 3, 3, 1, true
+	before := authorityWriteTxID(t, a)
+	if _, err := a.storeCommittedRangeWithStatus([]Entry{entry}, status); !errors.Is(err, ErrSequence) {
+		t.Fatalf("non-fresh range status=%v", err)
+	}
+	if after := authorityWriteTxID(t, a); after != before {
+		t.Fatalf("rejected range changed journal transactions: %d -> %d", before, after)
+	}
+	if got := a.Status(); got.Last != 0 || got.Committed != 0 || got.Applied != 0 || got.Pending {
+		t.Fatalf("rejected range changed Authority state: %+v", got)
+	}
+}
+
 func TestApplyRaftFSMCommandUsesTwoAuthorityTransactions(t *testing.T) {
 	a := openApplyTestAuthority(t, t.TempDir())
 	if err := a.Register("namespace", func(context.Context, uint64, []byte) error { return nil }); err != nil {

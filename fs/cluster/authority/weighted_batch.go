@@ -109,6 +109,40 @@ func (a *Authority) TransactWALOnlyBatch(ctx context.Context, domain string, pre
 	return results, nil
 }
 
+// applyNativeBatch coalesces a fresh contiguous native-domain range after the
+// original commands were individually committed by Raft. The Authority journal
+// records the committed cut once, the native callback persists and syncs the
+// complete range once, and only then is Applied advanced. This changes neither
+// command bytes nor the acknowledgement edge: a caller still observes success
+// only after quorum commit, complete native durability and the applied marker.
+func (a *Authority) applyNativeBatch(ctx context.Context, entries []Entry, batch NativeBatchApplyFunc, s Status) error {
+	if batch == nil || len(entries) < 2 {
+		return errors.New("native apply batch requires a batch function and at least two commands")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	committed, err := a.storeCommittedRangeWithStatus(entries, s)
+	if err != nil {
+		return err
+	}
+	commands := make([]BatchCommand, len(entries))
+	previous := uint64(0)
+	if s.DomainApplied != nil {
+		previous = s.DomainApplied[entries[0].Domain]
+	}
+	for i, entry := range entries {
+		commands[i] = BatchCommand{Sequence: entry.Sequence, Previous: previous, Payload: entry.Payload}
+		previous = entry.Sequence
+	}
+	if err := batch(ctx, commands); err != nil {
+		// The entire range is already durably committed and remains Pending.
+		// Raft fails closed and replay retries the idempotent native range.
+		return err
+	}
+	return a.markAppliedRange(entries, committed)
+}
+
 // applyWeightedBatch consumes only the bounded, checksum-verified committed
 // commands supplied by Raft. Native domains, aborts and already applied ranges
 // retain ordered scalar semantics. A malformed later command cannot suppress
@@ -144,8 +178,9 @@ func (a *Authority) applyWeightedBatch(ctx context.Context, commands []raft.Entr
 		s := a.journalStatusApply()
 		a.mu.RLock()
 		stage := a.walOnlyBatch[first.Domain]
+		nativeBatch := a.nativeBatch[first.Domain]
 		a.mu.RUnlock()
-		fresh := stage != nil && first.Decision == "" && !s.Pending && s.Last == s.Committed && s.Applied == s.Committed &&
+		fresh := (stage != nil || nativeBatch != nil) && first.Decision == "" && !s.Pending && s.Last == s.Committed && s.Applied == s.Committed &&
 			first.Sequence == s.Last+1 && first.Previous == s.HeadHash
 		group := []Entry{first}
 		total := len(commands[done].Data)
@@ -168,8 +203,12 @@ func (a *Authority) applyWeightedBatch(ctx context.Context, commands []raft.Entr
 			if err := a.applyWeightedEntryLocked(ctx, first); err != nil {
 				return done, err
 			}
-		} else {
+		} else if stage != nil {
 			if err := a.applyWALOnlyBatch(ctx, group, stage, s); err != nil {
+				return done, err
+			}
+		} else {
+			if err := a.applyNativeBatch(ctx, group, nativeBatch, s); err != nil {
 				return done, err
 			}
 		}
