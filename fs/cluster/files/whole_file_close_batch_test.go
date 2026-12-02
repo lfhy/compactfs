@@ -15,6 +15,8 @@ import (
 
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/replica"
 )
 
 func TestCreateDataWriteCloseBatchThreeFilesTwoRanges(t *testing.T) {
@@ -457,46 +459,86 @@ func TestPublishCloseBatchStaleIdentityIsDefinite(t *testing.T) {
 	}
 }
 
+type wholeFileBatchProofEngine struct {
+	*replica.Engine
+	confirms atomic.Int64
+	accepted atomic.Int64
+	syncs    atomic.Int64
+}
+
+func (e *wholeFileBatchProofEngine) ConfirmPostCommitRange(ctx context.Context, proof meta.PostCommitRangeProof, sequence uint64) (bool, error) {
+	e.confirms.Add(1)
+	used, err := e.Engine.ConfirmPostCommitRange(ctx, proof, sequence)
+	if used && err == nil {
+		e.accepted.Add(1)
+	}
+	return used, err
+}
+
+func (e *wholeFileBatchProofEngine) Sync(ctx context.Context) error {
+	e.syncs.Add(1)
+	return e.Engine.Sync(ctx)
+}
+
 func TestCreateDataWriteCloseBatchUsesExactRangeProofLane(t *testing.T) {
-	var proofCommits atomic.Int64
-	var f *cdcConsensusFixture
-	f = newConsensusFixture(t, false, true, true, func(cfg *ServerConfig) {
-		cfg.Store.SetBatchWithProofCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]cm.DomainPayload, error)) (*cm.PostCommitProof, error) {
-			consensus := f.nodes["a"].a
-			for _, node := range f.nodes {
-				if node.a.Status().Role == "leader" {
-					consensus = node.a
-					break
-				}
+	for _, nilProof := range []bool{false, true} {
+		t.Run(fmt.Sprintf("nil-proof-%t", nilProof), func(t *testing.T) {
+			var proofCommits, syncsAtRange atomic.Int64
+			var f *cdcConsensusFixture
+			var observed *wholeFileBatchProofEngine
+			f = newConsensusFixture(t, false, true, true, func(cfg *ServerConfig) {
+				cfg.Store.SetBatchWithProofCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]cm.DomainPayload, error)) (*cm.PostCommitProof, error) {
+					consensus := f.nodes["a"].a
+					for _, node := range f.nodes {
+						if node.a.Status().Role == "leader" {
+							consensus = node.a
+							break
+						}
+					}
+					_, proof, err := consensus.TransactBatchWithPostCommitProof(ctx, prepare)
+					if err == nil {
+						if proof == nil {
+							t.Error("successful whole-file batch range did not mint an exact proof")
+						} else {
+							proofCommits.Add(1)
+						}
+					}
+					syncsAtRange.Store(observed.syncs.Load())
+					if nilProof {
+						proof.Revoke()
+						return nil, err
+					}
+					return proof, err
+				})
+			})
+			observed = &wholeFileBatchProofEngine{Engine: f.nodes["a"].engine}
+			f.namespace.Store().Engine = observed
+			client, _ := newWholeFileClient(t, f.files, false, nil)
+			items := make([]WholeFileWriteItem, 3)
+			for index := range items {
+				items[index] = WholeFileWriteItem{Name: fmt.Sprintf("exact-batch-%d", index), Body: bytes.Repeat([]byte{byte('a' + index)}, 4096)}
 			}
-			_, proof, err := consensus.TransactBatchWithPostCommitProof(ctx, prepare)
-			if err == nil {
-				if proof == nil {
-					t.Error("successful whole-file batch range did not mint an exact proof")
-				} else {
-					proofCommits.Add(1)
-				}
+			results, err := client.CreateDataWriteCloseBatch(f.ctx, 1, items)
+			if err != nil {
+				t.Fatal(err)
 			}
-			return proof, err
+			if proofCommits.Load() != 1 {
+				t.Fatalf("exact proof batch commits=%d want=1", proofCommits.Load())
+			}
+			wantConfirms, wantSyncs := int64(1), int64(0)
+			if nilProof {
+				wantConfirms, wantSyncs = 0, 1
+			}
+			if gotSyncs := observed.syncs.Load() - syncsAtRange.Load(); observed.confirms.Load() != wantConfirms || observed.accepted.Load() != wantConfirms || gotSyncs != wantSyncs {
+				t.Fatalf("post-range confirms/accepted/Sync=%d/%d/%d want=%d/%d/%d", observed.confirms.Load(), observed.accepted.Load(), gotSyncs, wantConfirms, wantConfirms, wantSyncs)
+			}
+			for index, result := range results {
+				if !result.Closed || result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathCombined {
+					t.Fatalf("exact proof result %d=%+v", index, result)
+				}
+				publishCommitReadback(t, f.files, result.File.Inode(), items[index].Body)
+			}
 		})
-	})
-	client, _ := newWholeFileClient(t, f.files, false, nil)
-	items := make([]WholeFileWriteItem, 3)
-	for index := range items {
-		items[index] = WholeFileWriteItem{Name: fmt.Sprintf("exact-batch-%d", index), Body: bytes.Repeat([]byte{byte('a' + index)}, 4096)}
-	}
-	results, err := client.CreateDataWriteCloseBatch(f.ctx, 1, items)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if proofCommits.Load() != 1 {
-		t.Fatalf("exact proof batch commits=%d want=1", proofCommits.Load())
-	}
-	for index, result := range results {
-		if !result.Closed || result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathCombined {
-			t.Fatalf("exact proof result %d=%+v", index, result)
-		}
-		publishCommitReadback(t, f.files, result.File.Inode(), items[index].Body)
 	}
 }
 
