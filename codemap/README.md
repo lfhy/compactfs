@@ -1,3 +1,5 @@
+2026-12-02 [Native batch + exact-proof regression](../docs/files-native-batch-proof-integration-20261202.md) connects the production placement native callback and whole-file batch proof in one three-voter test. Scalar fixture semantics are retained; crash windows and scalar/export performance remain OPEN.
+
 2026-12-02 [K8 diagnostic at 8b1de811](../docs/wholefile-k8-three-round-8b1de811-20261202.md): three same-ELF scalar/batch rounds yield median 2.552213x with complete readback and independent validation. Explicit SDK batch only; no scalar/export, historical old/current or physical qualification.
 
 2026-12-02 Files grant issuance uses one request-local membership list instead of one clone/sort per replica. Exact incarnation/health/scopes and all distributed admission/durability checks remain. See [record](../docs/files-grant-members-snapshot-20261202.md); no isolated throughput gain claimed.

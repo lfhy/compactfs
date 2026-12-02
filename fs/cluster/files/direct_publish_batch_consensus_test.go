@@ -43,17 +43,21 @@ import (
 // product processes, a benchmark, cross-host or physical power-loss evidence.
 //
 // The Files package cannot access placement's private syncIndex hook. It counts
-// successful original Store.Apply calls and actual native bbolt transactions;
-// the exact per-command Sync count is established by the existing placement
-// three-voter test on that unchanged Store.Apply implementation.
+// successful original Store.Apply calls, explicit Store.ApplyBatch callbacks
+// and actual native bbolt transactions. The exact native Sync count is covered
+// by placement's own three-voter tests. The ordinary constructor keeps scalar
+// native Apply; newNativeBatchConsensusFixture explicitly selects production's
+// registered native range callback.
 type cdcConsensusNode struct {
-	a         *cm.Authority
-	store     *placement.Store
-	engine    *replica.Engine
-	leases    *writerlease.Manager
-	directory string
-	index     string
-	objects   atomic.Uint64
+	a                   *cm.Authority
+	store               *placement.Store
+	engine              *replica.Engine
+	leases              *writerlease.Manager
+	directory           string
+	index               string
+	objects             atomic.Uint64
+	nativeBatches       atomic.Uint64
+	nativeBatchCommands atomic.Uint64
 }
 
 type cdcConsensusLink struct {
@@ -101,6 +105,19 @@ func newCDCConsensusFixture(t *testing.T, batch bool) *cdcConsensusFixture {
 // the FastCDC format; allowNamespace admits one in-range namespace command so a
 // combined placement+mapping publication can be observed as one Raft group.
 func newConsensusFixture(t *testing.T, cdc, batch, allowNamespace bool, configureServer func(*ServerConfig)) *cdcConsensusFixture {
+	t.Helper()
+	return newConsensusFixtureMode(t, cdc, batch, allowNamespace, false, configureServer)
+}
+
+// newNativeBatchConsensusFixture preserves the ordinary fixture's topology and
+// original commands but explicitly registers placement's production native
+// ApplyBatch edge. Existing scalar fixtures keep their per-command semantics.
+func newNativeBatchConsensusFixture(t *testing.T, cdc, batch, allowNamespace bool, configureServer func(*ServerConfig)) *cdcConsensusFixture {
+	t.Helper()
+	return newConsensusFixtureMode(t, cdc, batch, allowNamespace, true, configureServer)
+}
+
+func newConsensusFixtureMode(t *testing.T, cdc, batch, allowNamespace, nativeBatch bool, configureServer func(*ServerConfig)) *cdcConsensusFixture {
 	t.Helper()
 	// Register TempDir cleanup before any owner cleanup, including early fatal paths.
 	root := t.TempDir()
@@ -150,10 +167,7 @@ func newConsensusFixture(t *testing.T, cdc, batch, allowNamespace bool, configur
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := n.a.Register("placement", func(call context.Context, seq uint64, payload []byte) error {
-				if err := n.store.Apply(call, seq, payload); err != nil {
-					return err
-				}
+			countObject := func(payload []byte) error {
 				var mutation struct {
 					Record *placement.Record `json:"record"`
 				}
@@ -164,7 +178,31 @@ func newConsensusFixture(t *testing.T, cdc, batch, allowNamespace bool, configur
 					n.objects.Add(1)
 				}
 				return nil
-			}); err != nil {
+			}
+			apply := func(call context.Context, seq uint64, payload []byte) error {
+				if err := n.store.Apply(call, seq, payload); err != nil {
+					return err
+				}
+				return countObject(payload)
+			}
+			if nativeBatch {
+				err = n.a.RegisterNativeBatch("placement", apply, func(call context.Context, commands []cm.BatchCommand) error {
+					n.nativeBatches.Add(1)
+					if err := n.store.ApplyBatch(call, commands); err != nil {
+						return err
+					}
+					n.nativeBatchCommands.Add(uint64(len(commands)))
+					for _, command := range commands {
+						if err := countObject(command.Payload); err != nil {
+							return err
+						}
+					}
+					return nil
+				})
+			} else {
+				err = n.a.Register("placement", apply)
+			}
+			if err != nil {
 				t.Fatal(err)
 			}
 			if err := n.a.RegisterWatermark("placement", n.store.AppliedSequence); err != nil {
