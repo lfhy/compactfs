@@ -1,3 +1,5 @@
+2026-12-02 [Weighted live stale-leader gate](meta-weighted-netns-stale-leader-20261202.md) now keeps the isolated old process alive through replacement, restores its network, and rejects an authenticated stale mutation before catch-up. Main normal/race/full verification passed; this is same-host Linux evidence only and does not qualify cross-host, power-loss, operator fencing or weighted-WAL/native conversion.
+
 2026-12-02 [Weighted Meta current veth gate](meta-weighted-netns-current-2225bbc2.md) records real product follower/majority isolation, replacement and reopen. The live old-leader stale-write window and cross-host/power-loss boundaries remain open.
 
 2026-12-02 [HashiCorp iptables/netns current gate](meta-hashicorp-iptables-netns-current-2225bbc2.md) records current product-process majority-loss normal/race evidence. It does not close cross-host, power-loss, operator drain/fence or weighted-WAL/native conversion.

@@ -1,3 +1,5 @@
+2026-12-02 HEAD `814bfaea` extends the weighted Linux netns product gate: the old leader stays alive through replacement, and after veth restoration an authenticated stale write is rejected without advancing its cut before catch-up. Main normal/race `cmd/server` and full pure-Go gates pass. This remains same-host evidence; cross-host, power-loss, operator fencing and weighted-WAL/native conversion stay open. See [record](../../docs/meta-weighted-netns-stale-leader-20261202.md).
+
 2026-12-02 Current weighted Meta veth/netns majority-loss gate at `2225bbc2` passed normal10.889s and race-harness12.520s with three product Meta/three RF3 Data. The still-live old-leader stale-write window is not covered; see [record](../../docs/meta-weighted-netns-current-2225bbc2.md).
 
 2026-12-02 Current product HashiCorp iptables/netns majority-loss gate at `2225bbc2` passed normal8.593s and race-harness9.213s with three Meta namespaces, RF3 Data and gateway. It remains same-host evidence only; see [current gate](../../docs/meta-hashicorp-iptables-netns-current-2225bbc2.md).

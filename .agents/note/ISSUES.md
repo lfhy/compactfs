@@ -1,3 +1,5 @@
+2026-12-02 Weighted live stale-leader endpoint rejection is now CLOSED for the same-host Linux netns/veth product gate at `814bfaea`; old process remains alive, stale authenticated mutation is rejected, and it catches up before SIGKILL/reopen readback. Cross-host, power-loss, operator fencing and weighted-WAL/native conversion remain OPEN.
+
 2026-12-02 Weighted product veth majority-loss/replacement gate passes, but old leader is killed before replacement commit; live stale endpoint rejection after network restore is OPEN. HashiCorp engine production switch still lacks a multi-member weighted-WAL converter and an auditable migration-authority CLI; same-host/pass evidence cannot close those.
 
 2026-12-02 HashiCorp product iptables/netns majority-loss current gate passes at 2225bbc2, but it is same-host only. Authority production engine switch, offline weighted-WAL/native migration, operator drain/fence, rollback, cross-host and power-loss remain OPEN. NativeRange exact-ELF A/B remains INCOMPLETE after baseline cleanup fallback.

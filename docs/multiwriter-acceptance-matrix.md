@@ -1,3 +1,5 @@
+2026-12-02 Weighted Meta live-stale window is CLOSED for the same-host Linux product gate at `814bfaea`: old leader stays alive through replacement, stale authenticated mutation after network restore is rejected without advancing its cut, then catch-up and SIGKILL/reopen readback pass. Cross-host, power-loss, operator fencing and weighted-WAL/native conversion remain OPEN. See [record](meta-weighted-netns-stale-leader-20261202.md).
+
 2026-12-02 Current weighted Meta veth/netns product gate passes normal/race-harness for follower/majority isolation and replacement. Live old-leader stale-write rejection after restoring its network remains OPEN; see [record](meta-weighted-netns-current-2225bbc2.md).
 
 2026-12-02 Current HashiCorp product iptables/netns majority-loss gate passes normal/race harness with real Meta processes and DROP rules; same-host only. It does not close cross-host, power-loss, operator fencing or Authority engine cutover. See [current gate](meta-hashicorp-iptables-netns-current-2225bbc2.md).

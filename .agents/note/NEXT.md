@@ -1,3 +1,5 @@
+2026-12-02 Live weighted stale-leader netns gate is committed and verified. Next independent step is the strict `server migration-authority prepare|rollback` CLI around the existing offline directory executor; keep it offline, no implicit service stop, WAL conversion or weighted-to-HashiCorp promotion.
+
 2026-12-02 Implement and test the missing weighted live-stale-leader netns window, then add a strict server migration-authority prepare/rollback CLI around the existing offline directory executor. Keep same-host network evidence separate from cross-host/power-loss and real weighted-WAL conversion.
 
 2026-12-02 After the current HashiCorp netns gate, continue Authority production cutover: bind engine-open/member/snapshot wiring and offline migration executor/rollback with real multi-node evidence. Do not promote same-host netns to cross-host or power-loss qualification. NativeRange A/B remains INCOMPLETE; any new cleanup matrix must be separately frozen.

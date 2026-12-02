@@ -1,3 +1,5 @@
+2026-12-02 [Weighted live stale-leader netns gate](../docs/meta-weighted-netns-stale-leader-20261202.md): product test keeps the old leader alive through replacement, restores its veth, rejects stale authenticated mutation without cut advancement, then verifies catch-up and SIGKILL/reopen readback. Same-host evidence only.
+
 2026-12-02 [NativeRange A/B stopped evidence](../docs/native-range-ab-incomplete-20261202.md): frozen candidate/base, one baseline K8 fallback, no speed conclusion or qualification.
 
 2026-12-02 [Weighted Meta native-range wiring](../docs/meta-native-range-wiring-20261202.md): production assembly, old/new scalar/K3/K8 proof and SIGKILL gates; end-to-end speed remains unmeasured for this change.
