@@ -1,3 +1,5 @@
+2026-12-03 `direct.begin_prepare_batch` accepts K=1..8 fixed/raw first windows under immutable `VolumeInfo.BeginPrepareBatch`. Strict decoding, old-peer fallback, reconnect equality, per-item plan ownership and server-side cleanup are mandatory; only clean all-item fallback may call scalar begin/prepare. No new volume format or durability boundary.
+
 2026-12-02 Native-batch/range fixture switches are independent and default range off. Old/new scalar K1 and K3/K8 proof/nil tests count actual per-voter Authority/native Tx, original commands, RF3 PUTs and namespace Sync. The four SIGKILL windows now compare both lanes; scalar replay assertions use each node's own cold full journal, not leader state. See [record](../../../docs/meta-native-range-wiring-20261202.md).
 
 2026-12-02 The native Files SIGKILL gate exposed remote-only pending tails stranding the sole eligible candidate. Keep fixture100/0/0 and original payload/native/quorum assertions; its explicit ranges now require two durable Raft Tx, not unsafe one-Tx pending. The root FAIL and full cold evidence remain. See [record](../../../docs/raft-pending-noncampaigner-recovery-20261202.md).

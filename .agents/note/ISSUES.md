@@ -1,3 +1,5 @@
+2026-12-03 `direct.begin_prepare_batch` is implemented at `2e185eeb` with same-host mechanism evidence only. It removes a client control round trip, not Authority ranges, native Sync or RF3 work; no A/B or throughput qualification exists. Cross-host, physical power loss, formal old/current and online rollback remain OPEN.
+
 2026-12-03 HashiCorp replay startup I/O overhead is reduced by bounded read windows at `0ee4c2b0`; sequence/corrupt-entry and cancellation checks pass. No before/after throughput result exists. Multi-member weighted-WAL/native conversion, serving promotion, cross-host and power-loss remain OPEN.
 
 2026-12-03 Current HashiCorp three-process Meta/Data failover is CLOSED for the same-host relay gate, but it kills the old leader before replacement and does not prove a live stale endpoint, cross-host partition, power loss, operator fence, weighted-WAL/native conversion or default engine cutover.

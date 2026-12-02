@@ -1,3 +1,5 @@
+2026-12-03 After `2e185eeb`, bind a fresh same-host K=1..8 exact-ELF A/B only if the declared matrix and cumulative file/record budget fit. Report actual batch/fallback paths; do not infer gain from capability. Keep cross-host, power-loss, formal old/current and HashiCorp production cutover open.
+
 2026-12-03 Replay read batching is committed and verified without a throughput claim. Next optimization candidate is the optional whole-file `direct.begin_prepare_batch` control path, but it requires a new strict capability, fallback/no-leak tests, SIGKILL/reopen gates and a fresh A/B; the stopped NativeRange matrix remains untouched.
 
 2026-12-03 Current three-process HashiCorp product failover gate is rebound to `4c5f0987`. Next independent cutover step is real multi-member migration/rollback wiring and engine-open/member/snapshot evidence; do not call this relay test cross-host or weighted-WAL conversion.

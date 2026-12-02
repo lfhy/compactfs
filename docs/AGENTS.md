@@ -1,3 +1,5 @@
+2026-12-03 Added [Files direct begin/prepare batch](files-direct-begin-prepare-batch-20261203.md): optional K=1..8 strict control fusion, same-host mechanism tests, and explicit no-throughput/cross-host/power-loss limits.
+
 2026-12-03 [HashiCorp replay read batching](authority-hashicorp-replay-batch-20261203.md) bounds startup journal windows at 128 entries/4 MiB and closes the bbolt read transaction before existing native apply writes. Per-entry cancellation and fail-closed checks remain; tests pass and no before/after throughput qualification is claimed.
 
 2026-12-03 [Current HashiCorp three-process gate](meta-hashicorp-process-current-20261203.md) passes at the current product ELF: three Meta/three RF3 Data processes, mTLS relay isolation, majority rejection, replacement and restart catch-up. It remains same-host evidence and does not qualify cross-host, power-loss, operator fencing, weighted conversion or default engine cutover.

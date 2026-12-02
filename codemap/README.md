@@ -1,3 +1,5 @@
+2026-12-03 [Files direct begin/prepare batch](../docs/files-direct-begin-prepare-batch-20261203.md): fixed/raw whole-file K=1..8 can fuse first-window control admission under immutable `VolumeInfo.BeginPrepareBatch`; strict wire/reconnect checks, scalar fallback and unknown/partial cleanup preserve each item's lease, RF3 and final Close boundaries. No throughput qualification.
+
 2026-12-03 [HashiCorp replay read batching](../docs/authority-hashicorp-replay-batch-20261203.md): startup reconciliation reads bounded contiguous windows, then closes bbolt before existing native Apply/write transactions. Per-entry cancellation and sequence checks remain; no format or confirmation-boundary change.
 
 2026-12-03 [Current HashiCorp process gate](../docs/meta-hashicorp-process-current-20261203.md): the product command runs three Meta and three RF3 Data processes with mTLS relay isolation, replacement and restart catch-up. Same-host only.
