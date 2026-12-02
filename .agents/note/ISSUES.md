@@ -1,3 +1,5 @@
+2026-12-03 Current HashiCorp three-process Meta/Data failover is CLOSED for the same-host relay gate, but it kills the old leader before replacement and does not prove a live stale endpoint, cross-host partition, power loss, operator fence, weighted-WAL/native conversion or default engine cutover.
+
 2026-12-02 The auditable offline `migration-authority prepare|rollback` CLI is now CLOSED in code at `80f47dac`, with strict flags, no-replace directory staging, manifest reread/digest, and rollback quarantine checks. Remaining OPEN work is the actual multi-member weighted-WAL/native conversion, engine-open/member/snapshot wiring, operator drain/fence, serving promotion, cross-host and power-loss qualification.
 
 2026-12-02 Weighted live stale-leader endpoint rejection is now CLOSED for the same-host Linux netns/veth product gate at `814bfaea`; old process remains alive, stale authenticated mutation is rejected, and it catches up before SIGKILL/reopen readback. Cross-host, power-loss, operator fencing and weighted-WAL/native conversion remain OPEN.

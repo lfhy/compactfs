@@ -1,3 +1,5 @@
+2026-12-03 Current three-process HashiCorp product failover gate is rebound to `4c5f0987`. Next independent cutover step is real multi-member migration/rollback wiring and engine-open/member/snapshot evidence; do not call this relay test cross-host or weighted-WAL conversion.
+
 2026-12-02 Live weighted stale-leader gate and the offline `migration-authority prepare|rollback` CLI are committed and verified. Next: bind engine-open/member/snapshot wiring and a real multi-member Authority migration executor/rollback rehearsal; keep directory staging separate from weighted-WAL/native conversion and serving promotion.
 
 2026-12-02 Implement and test the missing weighted live-stale-leader netns window, then add a strict server migration-authority prepare/rollback CLI around the existing offline directory executor. Keep same-host network evidence separate from cross-host/power-loss and real weighted-WAL conversion.
