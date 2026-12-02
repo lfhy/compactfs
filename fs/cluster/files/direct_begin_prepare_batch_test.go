@@ -110,6 +110,33 @@ func TestCreateDataWriteCloseBatchBeginPrepareCleanFallback(t *testing.T) {
 	}
 }
 
+func TestCreateDataWriteCloseBatchBeginPrepareBusyRetriesWithoutScalarReplay(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, nil)
+	first := true
+	client, calls := newWholeFileClient(t, f.files, false, func(_ context.Context, method string, _ json.RawMessage, next func() (any, error)) (any, error) {
+		if method == "direct.begin_prepare_batch" && first {
+			first = false
+			return directBeginPrepareBatchReply{Items: []directBeginPrepareBatchItemReply{
+				{Status: beginPrepareBusy}, {Status: beginPrepareBusy},
+			}}, nil
+		}
+		return next()
+	})
+	items := []WholeFileWriteItem{{Name: "busy-retry-a", Body: bytes.Repeat([]byte("a"), 1024)}, {Name: "busy-retry-b", Body: bytes.Repeat([]byte("b"), 1024)}}
+	results, err := client.CreateDataWriteCloseBatch(f.ctx, 1, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index, result := range results {
+		if !result.Closed || result.Outcome != WholeFileCloseDurableClosed {
+			t.Fatalf("busy retry item %d=%+v", index, result)
+		}
+	}
+	if calls.count("direct.begin_prepare_batch") != 2 || calls.count("direct.begin_prepare") != 0 || calls.count(publishCloseBatchMethod) != 1 {
+		t.Fatalf("busy retry replay/fallback calls=%v", calls.methods)
+	}
+}
+
 func TestCreateDataWriteCloseBatchBeginPreparePartialPreparedAbortsKnownPlans(t *testing.T) {
 	f := newConsensusFixture(t, false, true, true, nil)
 	client, calls := newWholeFileClient(t, f.files, false, func(_ context.Context, method string, _ json.RawMessage, next func() (any, error)) (any, error) {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/lfhy/compactfs/fs/chunk"
 )
@@ -175,7 +176,7 @@ func (c *Client) CreateDataWriteCloseBatch(ctx context.Context, parent uint64, i
 				return results, err
 			}
 		}
-		batchReply, batchErr := c.directBeginPrepareBatchCall(ctx, beginItems, expectedGeneration)
+		batchReply, batchErr := c.directBeginPrepareBatchRetry(ctx, beginItems, expectedGeneration)
 		if batchErr != nil {
 			for _, index := range leased {
 				results[index].Outcome = WholeFileCloseUnknown
@@ -353,6 +354,44 @@ func (c *Client) CreateDataWriteCloseBatch(ctx context.Context, parent uint64, i
 		}
 	}
 	return results, errors.Join(errs...)
+}
+
+// directBeginPrepareBatchRetry retries only a complete explicit busy reply.
+// The server returns busy before acquiring any lease, so this is the same
+// bounded pre-Acquire retry permitted by scalar beginPrepare. A partial reply,
+// fallback, transport error or malformed response remains single-shot: it may
+// already own an item-level plan and is never replayed here.
+func (c *Client) directBeginPrepareBatchRetry(ctx context.Context, items []directBeginPrepareBatchItem, expectedGeneration uint64) (directBeginPrepareBatchReply, error) {
+	deadline := time.NewTimer(2 * time.Minute)
+	defer deadline.Stop()
+	for {
+		reply, err := c.directBeginPrepareBatchCall(ctx, items, expectedGeneration)
+		if err != nil || !directBeginPrepareBatchAllBusy(reply, len(items)) {
+			return reply, err
+		}
+		retry := time.NewTimer(2 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			retry.Stop()
+			return directBeginPrepareBatchReply{}, ctx.Err()
+		case <-deadline.C:
+			retry.Stop()
+			return directBeginPrepareBatchReply{}, syscall.EAGAIN
+		case <-retry.C:
+		}
+	}
+}
+
+func directBeginPrepareBatchAllBusy(reply directBeginPrepareBatchReply, count int) bool {
+	if count < 1 || len(reply.Items) != count {
+		return false
+	}
+	for _, item := range reply.Items {
+		if item.Status != beginPrepareBusy || item.Errno != 0 || item.Direct != nil || item.Object != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func wholeFileBatchFallbackMayContinue(err error) bool {
