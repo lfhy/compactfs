@@ -1,3 +1,5 @@
+2026-12-02 Weighted product veth majority-loss/replacement gate passes, but old leader is killed before replacement commit; live stale endpoint rejection after network restore is OPEN. HashiCorp engine production switch still lacks a multi-member weighted-WAL converter and an auditable migration-authority CLI; same-host/pass evidence cannot close those.
+
 2026-12-02 HashiCorp product iptables/netns majority-loss current gate passes at 2225bbc2, but it is same-host only. Authority production engine switch, offline weighted-WAL/native migration, operator drain/fence, rollback, cross-host and power-loss remain OPEN. NativeRange exact-ELF A/B remains INCOMPLETE after baseline cleanup fallback.
 
 2026-12-02 Exact-ELF NativeRange A/B is INCOMPLETE: baseline case01-A K8 failed its all-combined gate after one create_lease_fallback; B never ran. This is expected bounded cleanup pressure by source inference, not logged branch proof or a NativeRange data error. No speed/qualification claim; see [stopped evidence](../../docs/native-range-ab-incomplete-20261202.md).

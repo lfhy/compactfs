@@ -1,3 +1,5 @@
+2026-12-02 Implement and test the missing weighted live-stale-leader netns window, then add a strict server migration-authority prepare/rollback CLI around the existing offline directory executor. Keep same-host network evidence separate from cross-host/power-loss and real weighted-WAL conversion.
+
 2026-12-02 After the current HashiCorp netns gate, continue Authority production cutover: bind engine-open/member/snapshot wiring and offline migration executor/rollback with real multi-node evidence. Do not promote same-host netns to cross-host or power-loss qualification. NativeRange A/B remains INCOMPLETE; any new cleanup matrix must be separately frozen.
 
 2026-12-02 Do not resume the stopped frozen A/B or alter its matrix. If a cleanup-drain/product capacity improvement is pursued, make it an independent predeclared change with affected tests and a fresh A/B plan binding both variants. Keep candidate6ad4151b, planV2 and raw 01-A immutable; no performance claim.

@@ -1,3 +1,5 @@
+2026-12-02 Current weighted Meta veth/netns product gate passes normal/race-harness for follower/majority isolation and replacement. Live old-leader stale-write rejection after restoring its network remains OPEN; see [record](meta-weighted-netns-current-2225bbc2.md).
+
 2026-12-02 Current HashiCorp product iptables/netns majority-loss gate passes normal/race harness with real Meta processes and DROP rules; same-host only. It does not close cross-host, power-loss, operator fencing or Authority engine cutover. See [current gate](meta-hashicorp-iptables-netns-current-2225bbc2.md).
 
 2026-12-02 NativeRange exact-ELF A/B is INCOMPLETE: frozen baseline case01-A stopped at one existing cleanup fallback, candidate B did not run. No pair, speed ratio or qualification is reported; raw artifacts remain isolated under disk2. See [stopped evidence](native-range-ab-incomplete-20261202.md).

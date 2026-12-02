@@ -1,3 +1,5 @@
+2026-12-02 [Weighted Meta current veth gate](meta-weighted-netns-current-2225bbc2.md) records real product follower/majority isolation, replacement and reopen. The live old-leader stale-write window and cross-host/power-loss boundaries remain open.
+
 2026-12-02 [HashiCorp iptables/netns current gate](meta-hashicorp-iptables-netns-current-2225bbc2.md) records current product-process majority-loss normal/race evidence. It does not close cross-host, power-loss, operator drain/fence or weighted-WAL/native conversion.
 
 2026-12-02 The fixed NativeRange A/B diagnostic stopped at baseline case 01-A: 13 startup captures and cleanup passed, scalar stages passed, but K8 had 63 combined plus one expected cleanup-pressure fallback and no full readback. Candidate B did not run; see [stopped evidence](native-range-ab-incomplete-20261202.md).
