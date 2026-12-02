@@ -967,6 +967,55 @@ func TestMigrationRolloutFirstStartAcceptsFreshAuthorityRootsWithoutDatabase(t *
 	}
 }
 
+func TestMigrationRolloutFirstStartRollsBackFreshAuthorityRoots(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	root := filepath.Dir(cfg.StatePath)
+	cfg.HashiCorpConversionReceiptPath = filepath.Join(root, "receipt.json")
+	cfg.HashiCorpFirstStartRestoreBundlePath = filepath.Join(root, "first-start-bundle.json")
+	cfg.HashiCorpFirstStartSeedInventoryPath = filepath.Join(root, "seed-inventory.json")
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	destinations := make(map[string]string, len(target.Members))
+	quarantines := make(map[string]string, len(target.Members))
+	for _, member := range target.Members {
+		destinations[member.NodeID] = filepath.Join(root, "fresh-authority", member.NodeID)
+		quarantines[member.NodeID] = filepath.Join(root, "fresh-authority-quarantine", member.NodeID)
+	}
+	if err := clusterauthority.PrepareHashiCorpAuthorityRootSet(cfg.AuthoritySourceDirectory, target, destinations, filepath.Join(root, "staging-quarantine")); err != nil {
+		t.Fatal(err)
+	}
+	cfg.HashiCorpAuthorityDestinationDirectories = destinations
+	cfg.HashiCorpAuthorityQuarantineDirectories = quarantines
+	if err := os.RemoveAll(cfg.AuthorityDestinationDirectory); err != nil {
+		t.Fatal(err)
+	}
+	authorityManifest, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthoritySourceDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := migrationRolloutState{AuthorityMigrationID: authorityManifest.MigrationID, HashiCorpTargetID: target.MigrationID, HashiCorpTargetDigest: target.TargetDigest, Destination: cfg.Destination}
+	r := &MigrationRollout{cfg: cfg}
+	if _, err := r.rollbackAuthorityManifest(state); err != nil {
+		t.Fatalf("fresh rollback manifest preflight rejected: %v", err)
+	}
+	if err := r.quarantineAuthorityDestination(state); err != nil {
+		t.Fatalf("fresh rollback quarantine failed: %v", err)
+	}
+	if _, err := r.rollbackAuthorityManifest(state); err != nil {
+		t.Fatalf("fresh rollback retry manifest preflight rejected: %v", err)
+	}
+	for _, member := range target.Members {
+		if _, err := os.Lstat(destinations[member.NodeID]); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("fresh destination %s remains: %v", member.NodeID, err)
+		}
+		if _, err := os.Lstat(quarantines[member.NodeID]); err != nil {
+			t.Fatalf("fresh quarantine %s missing: %v", member.NodeID, err)
+		}
+	}
+}
+
 func TestMigrationRolloutFirstStartHoldSetFailsClosedOnDrift(t *testing.T) {
 	root := t.TempDir()
 	destinations := map[string]string{"target-a": filepath.Join(root, "target-a"), "target-b": filepath.Join(root, "target-b")}

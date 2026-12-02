@@ -133,6 +133,47 @@ func TestPrepareHashiCorpAuthorityRootSetRejectsUnsafeMapsAndDrift(t *testing.T)
 	}
 }
 
+func TestRollbackHashiCorpAuthorityRootSetToQuarantinesResumesPartialRename(t *testing.T) {
+	root, source, authorityManifest, target := hashicorpAuthorityRootSetFixture(t)
+	destinations := make(map[string]string, len(target.Members))
+	quarantines := make(map[string]string, len(target.Members))
+	for _, member := range target.Members {
+		destinations[member.NodeID] = filepath.Join(root, "dest", member.NodeID)
+		quarantines[member.NodeID] = filepath.Join(root, "quarantine", member.NodeID)
+	}
+	if err := PrepareHashiCorpAuthorityRootSet(source, target, destinations, filepath.Join(root, "staging-quarantine")); err != nil {
+		t.Fatal(err)
+	}
+	badQuarantines := make(map[string]string, len(quarantines))
+	for nodeID, path := range quarantines {
+		badQuarantines[nodeID] = path
+	}
+	badQuarantines[target.Members[1].NodeID] = destinations[target.Members[0].NodeID]
+	if err := RollbackHashiCorpAuthorityRootSetToQuarantines(source, target, authorityManifest, destinations, badQuarantines); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("cross-member quarantine overlap accepted: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(quarantines[target.Members[0].NodeID]), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(destinations[target.Members[0].NodeID], quarantines[target.Members[0].NodeID]); err != nil {
+		t.Fatal(err)
+	}
+	if err := RollbackHashiCorpAuthorityRootSetToQuarantines(source, target, authorityManifest, destinations, quarantines); err != nil {
+		t.Fatalf("partial fresh-root rollback failed: %v", err)
+	}
+	for _, member := range target.Members {
+		if _, err := os.Lstat(destinations[member.NodeID]); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("destination %s remains after rollback: %v", member.NodeID, err)
+		}
+		if _, err := os.Lstat(quarantines[member.NodeID]); err != nil {
+			t.Fatalf("quarantine %s missing after rollback: %v", member.NodeID, err)
+		}
+	}
+	if err := RollbackHashiCorpAuthorityRootSetToQuarantines(source, target, authorityManifest, destinations, quarantines); err != nil {
+		t.Fatalf("idempotent partial rollback failed: %v", err)
+	}
+}
+
 func hashicorpAuthorityRootSetFixture(t *testing.T) (root, source string, authorityManifest AuthorityMigrationManifest, target HashiCorpTargetManifest) {
 	t.Helper()
 	root = t.TempDir()

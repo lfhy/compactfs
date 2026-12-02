@@ -294,3 +294,8 @@ stable cut, `ValidateMigrationBundleForHashiCorpFirstStart` validates native
 bytes, and `ValidateHashiCorpAuthorityRootSet` checks each manifest-only member
 root. This closes only the local preflight gap; fresh-root rollback,
 weighted-WAL/native conversion and physical qualifications remain open.
+2026-12-03 Map fresh-root rollback through
+`RollbackHashiCorpAuthorityRootSetToQuarantines`: explicit source/destination/
+quarantine identities are checked before stable NodeID-ordered rename+fsync, and
+partial completion is retryable. It remains per-directory evidence, not a
+cross-directory transaction or production cutover proof.

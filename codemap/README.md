@@ -928,3 +928,8 @@ multi-member manifest-only Authority root set: source cut validation no longer
 requires a primary `authority.db`, and every root is checked before external
 lifecycle commands. Legacy prepared destinations remain unchanged; fresh-root
 rollback wiring and weighted-WAL/native conversion remain open.
+2026-12-03 Fresh-root rollback is now wired through explicit per-member
+destination/quarantine paths with exactly-one, manifest-only and overlap checks;
+partial renames are resumable and sidecars are retained. This is still local
+per-directory recovery, not a cross-directory transaction or physical-failure
+qualification.

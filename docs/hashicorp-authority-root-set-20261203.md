@@ -25,7 +25,9 @@ drift, partial sets, sidecar preservation and rollback. `MigrationRollout` now
 uses a source-only cut validator when first-start is configured with an
 explicit per-member root map, and checks every staged root's migration/target
 manifest before external lifecycle commands. The legacy single prepared
-Authority directory remains compatible. Rollout rollback still needs an
-explicit per-member fresh-root quarantine connection; this step does not
+Authority directory remains compatible. Fresh-root rollback now uses explicit
+per-member quarantine paths with exactly-one-side validation, source and
+cross-member overlap checks, and retryable no-delete renames. The operation is
+still per-directory rather than a cross-directory transaction; it does not
 perform weighted-WAL conversion, native conversion, operator fencing, serving
 promotion, cross-host or power-loss qualification.

@@ -415,6 +415,11 @@ marker、stable status 和 migration cut；`ValidateHashiCorpAuthorityRootSet`
 这些 API 不创建共识状态、不转换 weighted WAL/native、不提供跨目录原子提交或
 跨机/掉电证据。
 
+2026-12-03 `RollbackHashiCorpAuthorityRootSetToQuarantines` 接受 source 路径和
+显式 per-member destination/quarantine map，校验 source/跨成员 overlap、exactly-one
+存在性及 manifest-only 身份，再逐目录 rename+fsync；已 quarantine 成员可安全重试，
+不删除 root 内 seed/hold/sidecar。它仍不是跨目录事务或 weighted WAL/native 转换。
+
 2026-11-26 HashiCorp target manifest/inventory and per-member state readers now
 bind validation to stable file descriptors. Linux uses `O_NOFOLLOW`, bounded
 reads/streaming hashes, and post-read size checks; snapshot-tree digest bytes

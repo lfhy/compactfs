@@ -280,6 +280,92 @@ func ValidateHashiCorpAuthorityRootSet(target HashiCorpTargetManifest, authority
 	return nil
 }
 
+// RollbackHashiCorpAuthorityRootSetToQuarantines moves a fresh root set to
+// explicit per-member quarantine paths. The source path is checked for overlap
+// before any rename. Each member must exist in exactly one
+// side of the destination/quarantine boundary, so an interrupted rename can
+// be resumed without treating missing evidence as success. All roots are
+// validated before the first rename; the operation is per-directory and does
+// not claim a cross-directory transaction.
+func RollbackHashiCorpAuthorityRootSetToQuarantines(sourceDirectory string, target HashiCorpTargetManifest, authorityManifest AuthorityMigrationManifest, destinations, quarantines map[string]string) error {
+	if err := ValidateHashiCorpTargetManifestForAuthority(target, authorityManifest); err != nil {
+		return err
+	}
+	sourceDirectory, err := filepath.Abs(sourceDirectory)
+	if err != nil {
+		return fmt.Errorf("%w: source Authority directory: %v", ErrMigrationMismatch, err)
+	}
+	if err := rejectAuthorityMigrationPathSymlinks(sourceDirectory); err != nil {
+		return fmt.Errorf("%w: source Authority directory: %v", ErrMigrationMismatch, err)
+	}
+	resolvedDestinations, resolvedQuarantines, err := validateHashiCorpAuthorityRootQuarantinePaths(target, destinations, quarantines)
+	if err != nil {
+		return err
+	}
+	for nodeID, path := range resolvedDestinations {
+		if pathsOverlapEither(path, sourceDirectory) {
+			return fmt.Errorf("%w: Authority destination for %q overlaps source", ErrMigrationMismatch, nodeID)
+		}
+	}
+	for nodeID, path := range resolvedQuarantines {
+		if pathsOverlapEither(path, sourceDirectory) {
+			return fmt.Errorf("%w: Authority quarantine for %q overlaps source", ErrMigrationMismatch, nodeID)
+		}
+	}
+	type memberRoot struct {
+		node, destination, quarantine string
+	}
+	roots := make([]memberRoot, 0, len(target.Members))
+	for _, nodeID := range targetMemberIDs(target) {
+		destination, quarantine := resolvedDestinations[nodeID], resolvedQuarantines[nodeID]
+		destinationInfo, destinationErr := os.Lstat(destination)
+		if destinationErr != nil && !errors.Is(destinationErr, os.ErrNotExist) {
+			return fmt.Errorf("%w: inspect Authority root %q: %v", ErrMigrationMismatch, nodeID, destinationErr)
+		}
+		quarantineInfo, quarantineErr := os.Lstat(quarantine)
+		if quarantineErr != nil && !errors.Is(quarantineErr, os.ErrNotExist) {
+			return fmt.Errorf("%w: inspect Authority root quarantine %q: %v", ErrMigrationMismatch, nodeID, quarantineErr)
+		}
+		destinationPresent, quarantinePresent := destinationErr == nil, quarantineErr == nil
+		if destinationPresent == quarantinePresent {
+			return fmt.Errorf("%w: Authority root %q must exist in exactly one destination or quarantine", ErrMigrationMismatch, nodeID)
+		}
+		path := destination
+		if !destinationPresent {
+			path = quarantine
+		}
+		info := destinationInfo
+		if !destinationPresent {
+			info = quarantineInfo
+		}
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: Authority root %q is not a regular directory", ErrMigrationMismatch, nodeID)
+		}
+		if err := validateHashiCorpAuthorityRoot(path, authorityManifest, target); err != nil {
+			return fmt.Errorf("%w: Authority root %q: %v", ErrMigrationMismatch, nodeID, err)
+		}
+		roots = append(roots, memberRoot{node: nodeID, destination: destination, quarantine: quarantine})
+	}
+	for _, root := range roots {
+		if _, err := os.Lstat(root.destination); errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err := utils.MkdirAll(filepath.Dir(root.quarantine), 0700); err != nil {
+			return err
+		}
+		if err := os.Rename(root.destination, root.quarantine); err != nil {
+			return fmt.Errorf("%w: quarantine Authority root %q: %v", ErrMigrationMismatch, root.node, err)
+		}
+		if err := utils.SyncDir(filepath.Dir(root.destination)); err != nil {
+			return err
+		}
+		if err := utils.SyncDir(filepath.Dir(root.quarantine)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func validateHashiCorpAuthorityRootSetPaths(sourceDirectory string, target HashiCorpTargetManifest, destinations map[string]string, quarantineDirectory string) (map[string]string, string, error) {
 	if len(destinations) != len(target.Members) {
 		return nil, "", fmt.Errorf("%w: Authority root map has %d entries, target has %d members", ErrMigrationMismatch, len(destinations), len(target.Members))
@@ -346,6 +432,60 @@ func validateHashiCorpAuthorityRootSetDestinations(target HashiCorpTargetManifes
 		}
 	}
 	return result, nil
+}
+
+func validateHashiCorpAuthorityRootQuarantinePaths(target HashiCorpTargetManifest, destinations, quarantines map[string]string) (map[string]string, map[string]string, error) {
+	resolvedDestinations, err := validateHashiCorpAuthorityRootSetDestinations(target, destinations)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(quarantines) != len(target.Members) {
+		return nil, nil, fmt.Errorf("%w: Authority quarantine map has %d entries, target has %d members", ErrMigrationMismatch, len(quarantines), len(target.Members))
+	}
+	resolvedQuarantines := make(map[string]string, len(quarantines))
+	seen := make(map[string]string, len(quarantines))
+	for _, member := range target.Members {
+		path, ok := quarantines[member.NodeID]
+		if !ok || strings.TrimSpace(path) == "" {
+			return nil, nil, fmt.Errorf("%w: Authority quarantine is missing member %q", ErrMigrationMismatch, member.NodeID)
+		}
+		path, err = filepath.Abs(path)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%w: Authority quarantine %q: %v", ErrMigrationMismatch, member.NodeID, err)
+		}
+		if err := rejectAuthorityMigrationPathSymlinks(path); err != nil {
+			return nil, nil, fmt.Errorf("%w: Authority quarantine %q: %v", ErrMigrationMismatch, member.NodeID, err)
+		}
+		if previous, exists := seen[path]; exists {
+			return nil, nil, fmt.Errorf("%w: Authority quarantines %q and %q alias %s", ErrMigrationMismatch, previous, member.NodeID, path)
+		}
+		seen[path] = member.NodeID
+		if pathsOverlapEither(path, resolvedDestinations[member.NodeID]) {
+			return nil, nil, fmt.Errorf("%w: Authority quarantine for %q overlaps destination", ErrMigrationMismatch, member.NodeID)
+		}
+		resolvedQuarantines[member.NodeID] = path
+	}
+	for nodeID := range quarantines {
+		if _, ok := resolvedQuarantines[nodeID]; !ok {
+			return nil, nil, fmt.Errorf("%w: Authority quarantine map has unknown member %q", ErrMigrationMismatch, nodeID)
+		}
+	}
+	for quarantineNode, quarantinePath := range resolvedQuarantines {
+		for destinationNode, destinationPath := range resolvedDestinations {
+			if pathsOverlapEither(quarantinePath, destinationPath) {
+				return nil, nil, fmt.Errorf("%w: Authority quarantine %q overlaps destination %q", ErrMigrationMismatch, quarantineNode, destinationNode)
+			}
+		}
+	}
+	ids := targetMemberIDs(target)
+	for i, left := range ids {
+		for _, right := range ids[i+1:] {
+			if pathsOverlapEither(resolvedQuarantines[left], resolvedQuarantines[right]) {
+				return nil, nil, fmt.Errorf("%w: Authority quarantines %q and %q overlap", ErrMigrationMismatch, left, right)
+			}
+		}
+	}
+	return resolvedDestinations, resolvedQuarantines, nil
 }
 
 func targetMemberIDs(target HashiCorpTargetManifest) []string {

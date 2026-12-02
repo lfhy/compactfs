@@ -924,3 +924,8 @@ prepared primary `authority.db`, then all target member roots are checked for
 canonical migration/target manifests and forbidden local database markers.
 Legacy prepared destination validation remains the default; fresh-root rollback
 and weighted-WAL/native conversion are not implied.
+2026-12-03 Rollback of that branch now reads a surviving member manifest from
+destination or quarantine and uses the Authority root-set per-member
+exactly-one validator before rename+fsync. A partial directory move can resume;
+cross-directory atomicity, weighted-WAL/native conversion and physical-failure
+evidence remain outside the architecture boundary.

@@ -800,6 +800,9 @@ func (r *MigrationRollout) finishRollback(ctx context.Context, state *migrationR
 // rejected.
 func (r *MigrationRollout) rollbackAuthorityManifest(state migrationRolloutState) (clusterauthority.AuthorityMigrationManifest, error) {
 	var empty clusterauthority.AuthorityMigrationManifest
+	if r.hashiCorpFreshAuthorityRootSetConfigured() {
+		return r.rollbackFreshAuthorityManifest(state)
+	}
 	destination, err := os.Lstat(r.cfg.AuthorityDestinationDirectory)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return empty, err
@@ -813,6 +816,63 @@ func (r *MigrationRollout) rollbackAuthorityManifest(state migrationRolloutState
 		)
 	}
 	return r.validateQuarantinedAuthority(state)
+}
+
+func (r *MigrationRollout) rollbackFreshAuthorityManifest(state migrationRolloutState) (clusterauthority.AuthorityMigrationManifest, error) {
+	var empty clusterauthority.AuthorityMigrationManifest
+	// The source remains the operator's stable-cut authority, while every
+	// target root may already have moved to its per-member quarantine after a
+	// crash. Read one canonical manifest from either side of the boundary; the
+	// root-set rollback API performs the complete exactly-one validation later.
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(r.cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		return empty, err
+	}
+	destinations, err := r.hashiCorpAuthorityDestinationDirectories(target)
+	if err != nil {
+		return empty, err
+	}
+	quarantines, err := r.hashiCorpAuthorityQuarantineDirectories(target, destinations)
+	if err != nil {
+		return empty, err
+	}
+	var authority clusterauthority.AuthorityMigrationManifest
+	found := false
+	nodes := make([]string, 0, len(target.Members))
+	for _, member := range target.Members {
+		nodes = append(nodes, member.NodeID)
+	}
+	sort.Strings(nodes)
+	for _, nodeID := range nodes {
+		for _, path := range []string{destinations[nodeID], quarantines[nodeID]} {
+			manifest, loadErr := clusterauthority.LoadAuthorityMigrationManifest(path)
+			if errors.Is(loadErr, os.ErrNotExist) || errors.Is(loadErr, clusterauthority.ErrMigrationRequired) {
+				continue
+			}
+			if loadErr != nil {
+				return empty, loadErr
+			}
+			if !found {
+				authority, found = manifest, true
+			} else if manifest != authority {
+				return empty, fmt.Errorf("%w: fresh Authority root manifests differ", ErrMigrationRolloutState)
+			}
+		}
+	}
+	if !found {
+		return empty, fmt.Errorf("%w: fresh Authority roots and quarantines are both absent", ErrMigrationRolloutState)
+	}
+	if authority.MigrationID != state.AuthorityMigrationID || authority.Destination != state.Destination {
+		return empty, fmt.Errorf("%w: fresh Authority migration identity differs", ErrMigrationRolloutState)
+	}
+	boundTarget, err := r.loadHashiCorpTargetManifest(authority)
+	if err != nil {
+		return empty, err
+	}
+	if boundTarget.MigrationID != state.HashiCorpTargetID || boundTarget.TargetDigest != state.HashiCorpTargetDigest {
+		return empty, fmt.Errorf("%w: fresh HashiCorp target identity differs", ErrMigrationRolloutState)
+	}
+	return authority, nil
 }
 
 // validateQuarantinedAuthority proves that an absent prepared Authority
@@ -1661,6 +1721,9 @@ func (r *MigrationRollout) hashiCorpAuthorityQuarantineDirectories(target cluste
 			return nil, fmt.Errorf("%w: Authority quarantine directory has unknown member %q", ErrMigrationRollout, nodeID)
 		}
 	}
+	if r.hashiCorpFreshAuthorityRootSetConfigured() {
+		return resolved, nil
+	}
 	if _, ok := destinations[target.Members[0].NodeID]; ok {
 		primary := filepath.Clean(r.cfg.AuthorityDestinationDirectory)
 		primaryNode := ""
@@ -2199,6 +2262,28 @@ func (r *MigrationRollout) quarantineAuthorityDestination(state migrationRollout
 }
 
 func (r *MigrationRollout) quarantineHashiCorpAuthorityDestinations(state migrationRolloutState) error {
+	if r.hashiCorpFreshAuthorityRootSetConfigured() {
+		authority, err := r.rollbackFreshAuthorityManifest(state)
+		if err != nil {
+			return err
+		}
+		target, err := r.loadHashiCorpTargetManifest(authority)
+		if err != nil {
+			return err
+		}
+		destinations, err := r.hashiCorpAuthorityDestinationDirectories(target)
+		if err != nil {
+			return err
+		}
+		quarantines, err := r.hashiCorpAuthorityQuarantineDirectories(target, destinations)
+		if err != nil {
+			return err
+		}
+		if err := clusterauthority.RollbackHashiCorpAuthorityRootSetToQuarantines(r.cfg.AuthoritySourceDirectory, target, authority, destinations, quarantines); err != nil {
+			return fmt.Errorf("%w: rollback fresh HashiCorp Authority roots: %v", ErrMigrationRollout, err)
+		}
+		return nil
+	}
 	authority, err := clusterauthority.LoadAuthorityMigrationManifest(r.cfg.AuthorityDestinationDirectory)
 	if errors.Is(err, os.ErrNotExist) || errors.Is(err, clusterauthority.ErrMigrationRequired) {
 		authority, err = r.validateQuarantinedAuthority(state)

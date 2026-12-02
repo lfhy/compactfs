@@ -1,3 +1,5 @@
+2026-12-03 下一步：用真实 weighted receipt/native manifest 驱动 fresh-root MigrationRollout 全阶段（Stop/Fence/Start/confirm/rollback），并记录 per-member rollback 的 partial-failure 证据；继续保持跨目录原子、weighted-WAL/native conversion、operator fence、跨机和掉电边界 OPEN。
+
 2026-12-03 下一步：为 fresh-root first-start rollback 接入显式 per-member quarantine（复用 root manifest-only 语义，缺失/部分移动 fail closed），然后以真实 weighted receipt/native manifest 驱动 MigrationRollout；继续保持 weighted-WAL/native conversion、operator fence、跨机与掉电边界 OPEN。
 
 2026-12-03 下一步：把 fresh Authority root-set 接入 MigrationRollout first-start 校验和 rollback，使 primary/其他 member roots 都走明确的 manifest-only 语义；继续保持 seed/CPFSAIM1、weighted-WAL/native conversion、operator fence、跨机和掉电边界分开。不要把 root-set unit/race 证据写成生产切换 PASS。
