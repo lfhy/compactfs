@@ -28,6 +28,12 @@ and `docs/create-lease-cleanup-fallback-20261202.md` establish this as an
 expected bounded internal fallback with no durable proposal or data error. The
 stopped logs do not record the transient branch, so cleanup-slot pressure is a
 strong source-based inference, not a directly logged cause.
+Offline Authority tail evidence (bound in the stopped audit) shows one
+placement/namespace pair for the fallback item followed by seven
+placement/namespace pairs for the remaining combined items. This proves the
+mixed fallback shape, while the server still has no reason telemetry; cleanup
+permit pressure remains a source-derived conclusion rather than a directly
+logged branch.
 
 Raw case SHA-256 bindings and the independent stopped audit are in
 `/srv/compactfs-xfs/disk2/nr.RbJ9/independent-failure-audit-01-A.json`.
