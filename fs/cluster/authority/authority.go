@@ -467,6 +467,61 @@ func (a *Authority) getEntry(seq uint64) (Entry, error) {
 	})
 	return e, err
 }
+
+// getEntryBatch reads a bounded contiguous journal window in one read
+// transaction. Native replay applies entries only after this transaction has
+// closed, so the read transaction never overlaps the write transactions used
+// by applyEntryTx. The byte cap keeps recovery memory bounded even when an
+// Authority entry is near the configured maximum size.
+func (a *Authority) getEntryBatch(start, end uint64) ([]Entry, error) {
+	if start == 0 || end < start {
+		return nil, ErrSequence
+	}
+	const (
+		maxReplayReadEntries = 128
+		maxReplayReadBytes   = 4 << 20
+	)
+	capacity := end - start + 1
+	if capacity > maxReplayReadEntries {
+		capacity = maxReplayReadEntries
+	}
+	entries := make([]Entry, 0, capacity)
+	bytesRead := 0
+	err := a.db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(entriesBucket)
+		if bucket == nil {
+			return ErrSequence
+		}
+		for sequence := start; ; sequence++ {
+			raw := bucket.Get(seqKey(sequence))
+			if raw == nil {
+				return ErrSequence
+			}
+			// A single large entry is still read so callers can make progress;
+			// subsequent entries are left for the next bounded window.
+			if len(entries) > 0 && bytesRead+len(raw) > maxReplayReadBytes {
+				break
+			}
+			var entry Entry
+			if err := json.Unmarshal(raw, &entry); err != nil {
+				return err
+			}
+			entries = append(entries, entry)
+			bytesRead += len(raw)
+			if sequence == end || len(entries) >= maxReplayReadEntries {
+				break
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(entries) == 0 {
+		return nil, ErrSequence
+	}
+	return entries, nil
+}
 func (a *Authority) storeEntry(e Entry) error {
 	return a.storeEntryInternal(e, false)
 }

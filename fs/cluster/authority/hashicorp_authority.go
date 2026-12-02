@@ -624,43 +624,65 @@ func (a *Authority) reconcileHashiCorpNativeState(ctx context.Context) error {
 	}
 
 	baseline := status.Applied
-	for sequence := uint64(1); sequence <= status.Committed; sequence++ {
+	for sequence := uint64(1); sequence <= status.Committed; {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		entry, err := a.getEntry(sequence)
+		end := sequence + 127
+		if end < sequence || end > status.Committed {
+			end = status.Committed
+		}
+		entries, err := a.getEntryBatch(sequence, end)
 		if err != nil {
 			return fmt.Errorf("read HashiCorp journal sequence %d: %w", sequence, err)
 		}
-		if entry.Sequence != sequence || entry.Decision == "" {
-			return fmt.Errorf("%w: HashiCorp journal sequence %d is not decided", ErrSequence, sequence)
-		}
-		if sequence > baseline {
-			if err := a.applyEntryTx(ctx, entry, nil); err != nil {
-				return fmt.Errorf("replay HashiCorp committed tail sequence %d: %w", sequence, err)
+		expected := sequence
+		for _, entry := range entries {
+			if err := ctx.Err(); err != nil {
+				return err
 			}
-			continue
+			if entry.Sequence < 1 || entry.Sequence > status.Committed || entry.Sequence != expected {
+				return fmt.Errorf("%w: HashiCorp journal sequence %d is outside replay cut", ErrSequence, entry.Sequence)
+			}
+			if entry.Decision == "" {
+				return fmt.Errorf("%w: HashiCorp journal sequence %d is not decided", ErrSequence, entry.Sequence)
+			}
+			if entry.Sequence > baseline {
+				if err := a.applyEntryTx(ctx, entry, nil); err != nil {
+					return fmt.Errorf("replay HashiCorp committed tail sequence %d: %w", entry.Sequence, err)
+				}
+				expected++
+				continue
+			}
+			if entry.Decision != "commit" {
+				expected++
+				continue
+			}
+			if _, hasWatermark := watermarks[entry.Domain]; !hasWatermark {
+				// Legacy callers may register an in-memory domain without a
+				// watermark. Production Meta domains all register one and are
+				// checked below.
+				expected++
+				continue
+			}
+			if native[entry.Domain] >= entry.Sequence {
+				expected++
+				continue
+			}
+			apply := domains[entry.Domain]
+			if apply == nil {
+				return fmt.Errorf("authority domain %q not registered", entry.Domain)
+			}
+			if err := apply(ctx, entry.Sequence, entry.Payload); err != nil {
+				return fmt.Errorf("replay HashiCorp native domain %q at sequence %d: %w", entry.Domain, entry.Sequence, err)
+			}
+			native[entry.Domain] = entry.Sequence
+			expected++
 		}
-		if entry.Decision != "commit" {
-			continue
+		if len(entries) == 0 {
+			return fmt.Errorf("%w: empty HashiCorp journal replay window at sequence %d", ErrSequence, sequence)
 		}
-		if _, hasWatermark := watermarks[entry.Domain]; !hasWatermark {
-			// Legacy callers may register an in-memory domain without a
-			// watermark. Production Meta domains all register one and are
-			// checked below.
-			continue
-		}
-		if native[entry.Domain] >= sequence {
-			continue
-		}
-		apply := domains[entry.Domain]
-		if apply == nil {
-			return fmt.Errorf("authority domain %q not registered", entry.Domain)
-		}
-		if err := apply(ctx, entry.Sequence, entry.Payload); err != nil {
-			return fmt.Errorf("replay HashiCorp native domain %q at sequence %d: %w", entry.Domain, sequence, err)
-		}
-		native[entry.Domain] = sequence
+		sequence = entries[len(entries)-1].Sequence + 1
 	}
 	if err := a.validateWatermarks(ctx); err != nil {
 		return fmt.Errorf("validate HashiCorp native replay: %w", err)
