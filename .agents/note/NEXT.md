@@ -1,4 +1,4 @@
-2026-12-02 Live weighted stale-leader netns gate is committed and verified. Next independent step is the strict `server migration-authority prepare|rollback` CLI around the existing offline directory executor; keep it offline, no implicit service stop, WAL conversion or weighted-to-HashiCorp promotion.
+2026-12-02 Live weighted stale-leader gate and the offline `migration-authority prepare|rollback` CLI are committed and verified. Next: bind engine-open/member/snapshot wiring and a real multi-member Authority migration executor/rollback rehearsal; keep directory staging separate from weighted-WAL/native conversion and serving promotion.
 
 2026-12-02 Implement and test the missing weighted live-stale-leader netns window, then add a strict server migration-authority prepare/rollback CLI around the existing offline directory executor. Keep same-host network evidence separate from cross-host/power-loss and real weighted-WAL conversion.
 
@@ -1059,7 +1059,4 @@ Wire this disk-bound preflight into a new rollout phase only with a versioned st
 2026-12-01 Next: run the HashiCorp capability barrier through a real product-binary rollout/leader-loss rehearsal using isolated disk4 bundles, then implement the offline migration executor and rollback evidence. Keep `CPFS-RFT1` compatibility and fail-closed all-member probes; do not claim cross-host, power-loss or weighted WAL/native conversion from same-host mTLS tests.
 2026-12-01 Next: run the corrected HashiCorp target identity gate through the product-binary rollout/leader-loss rehearsal, then continue receipt-aware restore/executor and rollback work. Keep manifest/state identity exact and fail closed before any quarantine mutation; do not claim weighted WAL/native conversion, operator drain/fence, cross-host or power-loss from local tests.
 2026-12-02 NEXT: finish the exact-proof batch gate and commit it independently. Then commit the bounded K=16 widening and cleanup-capacity separation with its diagnostic evidence. Data-plane RF3 PUT batching is the next structural candidate, requiring a new capability, per-object receipts and partial-failure/replay tests; do not batch or acknowledge payloads before durable Sync.
-PRIVATE CANDIDATE: review `feat/authority-migration-cli` wrapper for a possible
-single follow-up commit. Before adoption, run affected/full test, vet and pure
-Go build from a clean worktree; preserve the explicit directory-staging-only
-scope and do not call it weighted WAL/native conversion.
+ADOPTED `server migration-authority prepare|rollback` at `80f47dac`; its directory-staging-only scope is verified. Next work is multi-member engine-open/member/snapshot wiring and a real migration/rollback rehearsal, with weighted WAL/native conversion and serving promotion still explicit.

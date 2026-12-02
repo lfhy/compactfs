@@ -1,3 +1,5 @@
+2026-12-02 [Offline Authority migration CLI](authority-migration-cli-20261202.md) is adopted at `80f47dac`: strict `prepare|rollback` arguments call the existing directory executor, reread the resulting manifest, and emit canonical manifest SHA-256 plus `wal_converted:false`. It does not create HashiCorp WAL/state, start Raft, copy native domains, or qualify production cutover, cross-host, power-loss or operator fencing.
+
 2026-12-02 [Weighted live stale-leader gate](meta-weighted-netns-stale-leader-20261202.md) now keeps the isolated old process alive through replacement, restores its network, and rejects an authenticated stale mutation before catch-up. Main normal/race/full verification passed; this is same-host Linux evidence only and does not qualify cross-host, power-loss, operator fencing or weighted-WAL/native conversion.
 
 2026-12-02 [Weighted Meta current veth gate](meta-weighted-netns-current-2225bbc2.md) records real product follower/majority isolation, replacement and reopen. The live old-leader stale-write window and cross-host/power-loss boundaries remain open.

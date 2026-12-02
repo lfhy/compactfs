@@ -1,6 +1,8 @@
+2026-12-02 The auditable offline `migration-authority prepare|rollback` CLI is now CLOSED in code at `80f47dac`, with strict flags, no-replace directory staging, manifest reread/digest, and rollback quarantine checks. Remaining OPEN work is the actual multi-member weighted-WAL/native conversion, engine-open/member/snapshot wiring, operator drain/fence, serving promotion, cross-host and power-loss qualification.
+
 2026-12-02 Weighted live stale-leader endpoint rejection is now CLOSED for the same-host Linux netns/veth product gate at `814bfaea`; old process remains alive, stale authenticated mutation is rejected, and it catches up before SIGKILL/reopen readback. Cross-host, power-loss, operator fencing and weighted-WAL/native conversion remain OPEN.
 
-2026-12-02 Weighted product veth majority-loss/replacement gate passes, but old leader is killed before replacement commit; live stale endpoint rejection after network restore is OPEN. HashiCorp engine production switch still lacks a multi-member weighted-WAL converter and an auditable migration-authority CLI; same-host/pass evidence cannot close those.
+2026-12-02 Historical weighted product veth gate at `2225bbc2` killed the old leader before replacement. The stale endpoint gap is closed at `814bfaea`; the multi-member weighted-WAL/native converter, engine wiring and production cutover remain OPEN.
 
 2026-12-02 HashiCorp product iptables/netns majority-loss current gate passes at 2225bbc2, but it is same-host only. Authority production engine switch, offline weighted-WAL/native migration, operator drain/fence, rollback, cross-host and power-loss remain OPEN. NativeRange exact-ELF A/B remains INCOMPLETE after baseline cleanup fallback.
 
@@ -1045,7 +1047,7 @@ The disk-bound loader is not yet called by MigrationRollout; adding it requires 
 2026-12-01 CLOSED HashiCorp capability-negotiation gap: the authenticated transport now supports bounded canonical `CPFS-CAP1` probes without changing the existing hello or ordinary Raft bytes; Authority checks every static voter before a migration fence and fails closed on old/missing/partitioned responses. OPEN: product ELF rollout and offline migration executor/rollback, weighted WAL/native conversion, operator drain/fence, cross-host networking and physical power-loss qualification. See `docs/hashicorp-capability-barrier-20261201.md`.
 2026-12-01 CLOSED local rollout target-identity gap: durable HashiCorp state now must match the configured target manifest's migration ID and canonical digest before status, rollback or quarantine inspection. Replacement/missing/drifted manifests fail closed before filesystem movement. OPEN: receipt-aware production restore/executor and rollback, operator drain/fence, weighted WAL/native conversion, cross-host networking and physical power-loss qualification. See `docs/migration-rollout-target-identity-state-20261201.md`.
 2026-12-02 OPEN: K=16 whole-file batches now pass focused normal/race tests and a same-host dirty diagnostic, but no clean multi-round qualification exists. The batch proof lane only removes duplicate metadata Sync and cannot close the old/current gap. Preparation remains dominated by 48 independent RF3 PUTs per K=16 batch; a data-plane batch PUT needs versioned capability, individual receipts and fail-closed partial-error handling.
-2026-12-02 PRIVATE CANDIDATE LIMIT: migration-authority CLI only exposes
+2026-12-02 SCOPE LIMIT: the adopted migration-authority CLI only exposes
 `ExecuteAuthorityMigration`/`RollbackAuthorityMigration` directory semantics.
 It cannot produce a serving multi-member HashiCorp state from weighted WAL;
 target-state transfer or CPFSAIM1 seed plus first-start rollout remains
