@@ -368,10 +368,9 @@ func validateHashiCorpAuthoritySeedConversionReceipt(spec HashiCorpAuthoritySeed
 	if err := ValidateAuthorityConversionReceiptForTarget(receipt, spec.Authority, spec.Target); err != nil {
 		return fmt.Errorf("conversion receipt rejected: %w", err)
 	}
-	// The source runtime may persist the fence with its current engine as the
-	// destination while the conversion receipt records the post-cut target
-	// engine. Bind the same fence ID/source cut and normalize only that
-	// destination field before comparing the receipt digest.
+	// Older source runtimes persisted their current engine in Destination.
+	// Preserve that compatibility while new cross-engine fences already name
+	// the post-cut target and therefore need no normalization.
 	receiptFence := fence
 	receiptFence.Destination = spec.Authority.Destination
 	if receipt.SourceFenceID != spec.SourceFenceID || receipt.SourceFenceDigest != authorityConversionDigest(receiptFence) {
@@ -408,7 +407,8 @@ func ValidateHashiCorpAuthoritySeedSourceFence(fence MigrationFence, authority A
 		return err
 	}
 	sourceEngine := MigrationEngine{Engine: authority.Source.Engine, Version: authority.Source.EngineVersion}
-	if fence.AuthorityMigrationID != authority.MigrationID || fence.Destination != sourceEngine || fence.Source != authority.Source {
+	if fence.AuthorityMigrationID != authority.MigrationID ||
+		(fence.Destination != sourceEngine && fence.Destination != authority.Destination) || fence.Source != authority.Source {
 		return fmt.Errorf("%w: source fence does not match Authority migration cut", ErrMigrationMismatch)
 	}
 	return nil

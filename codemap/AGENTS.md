@@ -1,3 +1,5 @@
+2026-12-02 architecture records source-owned migration fence control versus explicit destination, required-subset versus original exact capability APIs, cross-engine all-voter admission and legacy seed compatibility. Snapshot compatibility is separate from fresh-import/serving authorization.
+
 2026-12-02 README maps the production native placement batch/exact-proof integration test and its actual transaction/readback assertions; the one-process test does not supply SIGKILL, physical or throughput qualification.
 
 2026-12-02 Map the optional Files create-with-writerlease batch as one weighted ordered Authority range: namespace batch at `seq`, K writerlease Acquires at `seq+1..seq+K`, strict opt-in wire/capability, pre-proposal bounded reservation, Publish outside `s.mu`, close-ticket serialization and two-admission Gate fold only with `EntryGateFold.CreateLeaseAdmission`. Keep clean capacity/conflict fallback, no-replay unknown outcomes, same-host three-voter evidence and ownerless-prefix recovery/restart limits explicit. See [record](../docs/files-create-writerlease-batch-20261202.md).

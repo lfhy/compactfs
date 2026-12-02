@@ -168,9 +168,9 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 		if err != nil {
 			return err
 		}
-		if fence.Destination.Engine != engine.ID || fence.Destination.Version != engine.Version {
-			return fmt.Errorf("%w: fence destination %s/v%d does not match current %s/v%d", ErrMigrationMismatch,
-				fence.Destination.Engine, fence.Destination.Version, engine.ID, engine.Version)
+		if fence.Source.Engine != engine.ID || fence.Source.EngineVersion != engine.Version {
+			return fmt.Errorf("%w: fence source %s/v%d does not match current %s/v%d", ErrMigrationMismatch,
+				fence.Source.Engine, fence.Source.EngineVersion, engine.ID, engine.Version)
 		}
 		if !migrationFenceForCut(fence, status) {
 			return fmt.Errorf("%w: fence source cut differs from current Authority status", ErrMigrationMismatch)
@@ -202,7 +202,11 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 		}
 		call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 		defer stop()
-		if err := r.engine.AllVoterCapabilityBarrier(call, status.Term, weightedAuthorityCapabilities); err != nil {
+		required := weightedAuthorityCapabilities
+		if fence.Destination != (MigrationEngine{Engine: EngineWeightedRaft, Version: EngineVersionV1}) {
+			required = weightedCrossEngineFenceCapabilities
+		}
+		if err := r.engine.AllVoterRequiredCapabilitiesBarrier(call, status.Term, required); err != nil {
 			return errors.Join(ErrNotReady, fmt.Errorf("weighted voter capability gate: %w", err))
 		}
 	} else if a.cfg.Hashicorp != nil {
@@ -212,7 +216,11 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 		}
 		call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 		defer stop()
-		if err := r.node.AllVoterCapabilityBarrier(call, status.Term, hashicorpAuthorityCapabilities); err != nil {
+		required := hashicorpAuthorityCapabilities
+		if fence.Destination != (MigrationEngine{Engine: EngineHashiCorpRaft, Version: EngineVersionV1}) {
+			required = hashicorpCrossEngineFenceCapabilities
+		}
+		if err := r.node.AllVoterRequiredCapabilitiesBarrier(call, status.Term, required); err != nil {
 			return errors.Join(ErrNotReady, fmt.Errorf("HashiCorp voter capability gate: %w", err))
 		}
 	}

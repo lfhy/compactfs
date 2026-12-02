@@ -12,8 +12,14 @@ var weightedAuthorityCapabilities = []raft.Capability{
 	{Name: "compactfs.authority.migration-fence", Version: 1},
 }
 
+// Cross-engine fences retain the source engine as control-record owner while
+// Destination names a different target. Older voters cannot restore a source
+// snapshot carrying that fence, so every voter must opt in before proposal.
+var weightedCrossEngineFenceCapabilities = append(append([]raft.Capability(nil), weightedAuthorityCapabilities...),
+	raft.Capability{Name: "compactfs.authority.migration-fence-cross-engine", Version: 1})
+
 func addWeightedAuthorityCapabilities(cfg raft.Config) raft.Config {
-	for _, required := range weightedAuthorityCapabilities {
+	for _, required := range weightedCrossEngineFenceCapabilities {
 		found := false
 		for _, advertised := range cfg.Capabilities {
 			if advertised.Name == required.Name {

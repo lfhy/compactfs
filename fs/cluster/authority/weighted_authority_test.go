@@ -60,13 +60,14 @@ func (e *weightedFaultEngine) Sync(ctx context.Context) error {
 }
 
 type weightedAuthorityNode struct {
-	authority   *cm.Authority
-	base        *weightedFaultEngine
-	engine      *replica.Engine
-	placement   *clusterstore.Store
-	data        *clusterdata.Client
-	allow       atomic.Bool
-	activations atomic.Uint64
+	authority                 *cm.Authority
+	base                      *weightedFaultEngine
+	engine                    *replica.Engine
+	placement                 *clusterstore.Store
+	data                      *clusterdata.Client
+	allow                     atomic.Bool
+	activations               atomic.Uint64
+	hideCrossEngineCapability atomic.Bool
 }
 type weightedAuthorityPeer struct {
 	mu     sync.Mutex
@@ -108,7 +109,18 @@ func newWeightedAuthorityCluster(t *testing.T, allow bool) *weightedAuthorityClu
 			if n == nil {
 				return nil, cluster.Error(cluster.CodeUnavailable, "replica stopped")
 			}
-			return n.authority.HandleRPC(ctx, p, method, raw)
+			result, err := n.authority.HandleRPC(ctx, p, method, raw)
+			if response, ok := result.(raft.Response); err == nil && ok && n.hideCrossEngineCapability.Load() {
+				var capabilities []raft.Capability
+				for _, capability := range response.Capabilities {
+					if capability.Name != "compactfs.authority.migration-fence-cross-engine" {
+						capabilities = append(capabilities, capability)
+					}
+				}
+				response.Capabilities = capabilities
+				result = response
+			}
+			return result, err
 		}})
 		if err != nil {
 			t.Fatal(err)
@@ -687,4 +699,102 @@ func TestWeightedAuthorityMigrationFenceStopsReactivationUntilClear(t *testing.T
 		t.Fatal(err)
 	}
 	awaitWeightedAuthority(t, func() bool { return leader.authority.Status().Active })
+}
+
+func TestWeightedAuthorityCrossEngineFenceMixedVotersAndLeaderReplacement(t *testing.T) {
+	f := newWeightedAuthorityCluster(t, true)
+	leader := f.leader("a", "b", "c")
+	weightedAuthorityPut(t, leader, "before", "durable")
+	s := leader.authority.Status()
+	var oldVoter *weightedAuthorityNode
+	for _, member := range f.members {
+		if f.nodes[member.ID] != leader {
+			oldVoter = f.nodes[member.ID]
+			break
+		}
+	}
+	oldVoter.hideCrossEngineCapability.Store(true)
+	fence := cm.MigrationFence{Format: "compactfs-authority-migration-fence", FormatVersion: 1,
+		MigrationID: strings.Repeat("1", 32), AuthorityMigrationID: strings.Repeat("2", 32), NativeMigrationID: strings.Repeat("3", 32),
+		Destination: cm.MigrationEngine{Engine: cm.EngineWeightedRaft, Version: cm.EngineVersionV1},
+		Source: cm.MigrationCut{Engine: cm.EngineWeightedRaft, EngineVersion: cm.EngineVersionV1, ClusterID: s.ClusterID, NodeID: s.NodeID,
+			Incarnation: s.Incarnation, Epoch: s.Epoch, Last: s.Last, Committed: s.Committed, Applied: s.Applied, HeadHash: s.HeadHash}}
+	if err := leader.authority.InstallMigrationFence(context.Background(), fence); err != nil {
+		t.Fatalf("same-engine mixed advertisement: %v", err)
+	}
+	awaitWeightedAuthority(t, func() bool {
+		for _, member := range f.members {
+			if _, ok := f.nodes[member.ID].authority.MigrationFence(); !ok {
+				return false
+			}
+		}
+		return true
+	})
+	if err := leader.authority.ClearMigrationFence(context.Background(), fence.MigrationID); err != nil {
+		t.Fatal(err)
+	}
+	leader = f.leader("a", "b", "c")
+	awaitWeightedAuthority(t, func() bool {
+		for _, member := range f.members {
+			if _, ok := f.nodes[member.ID].authority.MigrationFence(); ok {
+				return false
+			}
+		}
+		return true
+	})
+	fence.Destination = cm.MigrationEngine{Engine: cm.EngineHashiCorpRaft, Version: cm.EngineVersionV1}
+	before := leader.authority.RaftStatus()
+	if err := leader.authority.InstallMigrationFence(context.Background(), fence); !errors.Is(err, cm.ErrNotReady) {
+		t.Fatalf("missing cross-engine capability: %v", err)
+	}
+	if after := leader.authority.RaftStatus(); after.Last != before.Last || after.Commit != before.Commit {
+		t.Fatalf("capability refusal appended control: before=%+v after=%+v", before, after)
+	}
+	if err := leader.authority.Check(context.Background()); err != nil {
+		t.Fatalf("definite refusal disabled source: %v", err)
+	}
+	oldVoter.hideCrossEngineCapability.Store(false)
+	if err := leader.authority.InstallMigrationFence(context.Background(), fence); err != nil {
+		t.Fatal(err)
+	}
+	awaitWeightedAuthority(t, func() bool {
+		for _, member := range f.members {
+			got, ok := f.nodes[member.ID].authority.MigrationFence()
+			if !ok || got != fence {
+				return false
+			}
+		}
+		return true
+	})
+	for _, member := range f.members {
+		node := f.nodes[member.ID]
+		if err := node.authority.Check(context.Background()); !errors.Is(err, cm.ErrMigrationFenced) {
+			t.Fatalf("%s fenced read: %v", member.ID, err)
+		}
+		if _, err := node.authority.Commit(context.Background(), "namespace", []byte("forbidden")); !errors.Is(err, cm.ErrMigrationFenced) {
+			t.Fatalf("%s fenced write: %v", member.ID, err)
+		}
+	}
+	leaderID := leader.authority.Status().NodeID
+	f.stop(leaderID)
+	var replacement *weightedAuthorityNode
+	awaitWeightedAuthority(t, func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for _, node := range f.nodes {
+			if node != nil && node.authority.RaftStatus().Role == "leader" {
+				replacement = node
+				return true
+			}
+		}
+		return false
+	})
+	if err := replacement.authority.Check(context.Background()); !errors.Is(err, cm.ErrMigrationFenced) {
+		t.Fatalf("replacement lost fence: %v", err)
+	}
+	if err := replacement.authority.ClearMigrationFence(context.Background(), fence.MigrationID); err != nil {
+		t.Fatal(err)
+	}
+	awaitWeightedAuthority(t, func() bool { return replacement.authority.Status().Active })
+	weightedAuthorityPut(t, replacement, "after-clear", "accepted")
 }

@@ -382,7 +382,7 @@ func authorityHCHandle(a *Authority, domains map[string]*authorityHCDomain, requ
 			err = statusErr
 			break
 		}
-		err = r.node.AllVoterCapabilityBarrier(ctx, hashicorpStatus.Term, hashicorpAuthorityCapabilities)
+		err = r.node.AllVoterCapabilityBarrier(ctx, hashicorpStatus.Term, hashicorpCrossEngineFenceCapabilities)
 	case "view":
 		err = a.ViewBarrier(ctx, func(status Status) error {
 			response.ViewCallbacks++

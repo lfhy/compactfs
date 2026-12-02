@@ -59,7 +59,7 @@ func testMigrationFence() MigrationFence {
 		AuthorityMigrationID: "22222222222222222222222222222222",
 		NativeMigrationID:    "33333333333333333333333333333333",
 		Destination:          MigrationEngine{Engine: EngineHashiCorpRaft, Version: EngineVersionV1},
-		Source: MigrationCut{Engine: EngineWeightedRaft, EngineVersion: EngineVersionV1,
+		Source: MigrationCut{Engine: EngineHashiCorpRaft, EngineVersion: EngineVersionV1,
 			ClusterID: "hashicorp-marker", NodeID: "authority-1", Incarnation: "marker-generation", Epoch: 3},
 	}
 }

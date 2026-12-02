@@ -1,3 +1,5 @@
+2026-12-02 [Authority fence source/target engines](authority-fence-source-target-engine-20261202.md) fixes runtime/rollout destination disagreement and missing source-engine binding, with new all-voter cross-engine admission, source-owner/explicit-target snapshot lanes and legacy seed compatibility. It records old-code failures, mixed old-leader limitations and the separately open product/physical gates.
+
 2026-12-02 [Native batch/proof integration](files-native-batch-proof-integration-20261202.md) records three network voters in one process, real native range callbacks/transaction IDs, exact proof versus nil fallback, full replica readback and normal/race/full-repository gates. It makes no new throughput, crash or physical qualification claim.
 
 2026-12-02 [Three-round K8 evidence](wholefile-k8-three-round-8b1de811-20261202.md) and its sanitized JSON bind source/ELF, fixed matrix, full readback, RF3/journal checks, original validator failure and archive revalidation. Record observed counts separately from unproven cumulative history; never label this formal old/current or physical qualification.

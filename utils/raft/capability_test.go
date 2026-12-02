@@ -72,6 +72,65 @@ func TestAllVoterCapabilityBarrierRequiresEveryVoter(t *testing.T) {
 	}
 }
 
+func TestAllVoterRequiredCapabilitiesBarrierPreservesExactAndMixedVoters(t *testing.T) {
+	c := startWeightedCapabilityCluster(t, "")
+	leader := waitWeightedCapabilityLeader(t, c)
+	wanted := weightedCapabilitySet()
+	required := wanted[:1]
+	term := leader.Status().Term
+	if err := leader.AllVoterCapabilityBarrier(context.Background(), term, required); !errors.Is(err, ErrCapabilityMismatch) {
+		t.Fatalf("exact API accepted additional advertisements: %v", err)
+	}
+	if err := leader.AllVoterRequiredCapabilitiesBarrier(context.Background(), term, required); err != nil {
+		t.Fatalf("required subset rejected additional advertisements: %v", err)
+	}
+	leaderID := weightedCapabilityLeaderID(c, leader)
+	oldVoter := ""
+	for _, member := range c.members {
+		if member.ID != leaderID {
+			oldVoter = member.ID
+			break
+		}
+	}
+	c.mu.Lock()
+	c.responseHook = func(_ context.Context, _, target string, request Request, response Response) (Response, error) {
+		if request.Operation == CapabilityProbeOperation && target == oldVoter {
+			response.Capabilities = cloneCapabilities(required)
+		}
+		return response, nil
+	}
+	c.mu.Unlock()
+	if err := leader.AllVoterRequiredCapabilitiesBarrier(context.Background(), term, required); err != nil {
+		t.Fatalf("mixed old/new voters rejected old capability subset: %v", err)
+	}
+	if err := leader.AllVoterRequiredCapabilitiesBarrier(context.Background(), term, wanted); !errors.Is(err, ErrCapabilityMismatch) {
+		t.Fatalf("mixed voter missing new capability accepted: %v", err)
+	}
+	for _, tc := range []struct {
+		name string
+		caps []Capability
+	}{
+		{"missing", nil},
+		{"wrong version", []Capability{{Name: required[0].Name, Version: required[0].Version + 1}}},
+		{"duplicate", []Capability{required[0], required[0]}},
+		{"zero version", []Capability{{Name: required[0].Name, Version: 0}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c.mu.Lock()
+			c.responseHook = func(_ context.Context, _, target string, request Request, response Response) (Response, error) {
+				if request.Operation == CapabilityProbeOperation && target == oldVoter {
+					response.Capabilities = tc.caps
+				}
+				return response, nil
+			}
+			c.mu.Unlock()
+			if err := leader.AllVoterRequiredCapabilitiesBarrier(context.Background(), term, required); !errors.Is(err, ErrCapabilityMismatch) {
+				t.Fatalf("invalid required advertisement accepted: %v", err)
+			}
+		})
+	}
+}
+
 func TestAllVoterCapabilityBarrierMissingPeerFailsClosedAfterAllCalls(t *testing.T) {
 	c := startWeightedCapabilityCluster(t, "c")
 	leader := waitWeightedCapabilityLeader(t, c)

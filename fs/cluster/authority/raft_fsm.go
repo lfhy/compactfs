@@ -438,15 +438,8 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 	}
 	payloadSum := sha256.Sum256(payload)
 	watermark.PayloadSHA256 = hex.EncodeToString(payloadSum[:])
-	if image.Fence != nil {
-		engine, err := consensusEngineFromStatus(restored)
-		if err != nil {
-			return err
-		}
-		if image.Fence.Destination.Engine != engine.ID || image.Fence.Destination.Version != engine.Version || image.FenceControl == nil {
-			return fmt.Errorf("%w: snapshot fence destination engine differs from restored engine", ErrRaftFSMRestoreOrder)
-		}
-	}
+	// Fence control ownership and the explicit migration target were checked
+	// before any native participant was restored.
 	if err := a.replaceRaftCut(restored, image.Journal, watermark, image.Fence, image.FenceControl); err != nil {
 		return err
 	}

@@ -23,6 +23,18 @@ type capabilityProbeResult struct {
 // leadership barrier. The method does not cache responses or retain a
 // capability result after it returns.
 func (r *Node) AllVoterCapabilityBarrier(ctx context.Context, expectedTerm uint64, wanted []Capability) error {
+	return r.allVoterCapabilityBarrier(ctx, expectedTerm, wanted, false)
+}
+
+// AllVoterRequiredCapabilitiesBarrier has the same fresh all-voter identity,
+// term and lifecycle checks as AllVoterCapabilityBarrier, but permits additional
+// advertised capabilities. Every required name must have the exact version;
+// old or malformed advertisements still fail closed.
+func (r *Node) AllVoterRequiredCapabilitiesBarrier(ctx context.Context, expectedTerm uint64, required []Capability) error {
+	return r.allVoterCapabilityBarrier(ctx, expectedTerm, required, true)
+}
+
+func (r *Node) allVoterCapabilityBarrier(ctx context.Context, expectedTerm uint64, wanted []Capability, requiredSubset bool) error {
 	if expectedTerm == 0 {
 		return ErrNotLeader
 	}
@@ -124,7 +136,8 @@ func (r *Node) AllVoterCapabilityBarrier(ctx context.Context, expectedTerm uint6
 			return ErrCapabilityMismatch
 		}
 		advertised, normalizeErr := normalizeCapabilities(response.Capabilities)
-		if normalizeErr != nil || !capabilitiesEqual(advertised, wanted) {
+		if normalizeErr != nil || (!requiredSubset && !capabilitiesEqual(advertised, wanted)) ||
+			(requiredSubset && !capabilitiesInclude(advertised, wanted)) {
 			return ErrCapabilityMismatch
 		}
 	}

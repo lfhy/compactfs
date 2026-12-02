@@ -139,12 +139,8 @@ func (a *Authority) persistSnapshotFence(fence *MigrationFence, control *Snapsho
 	if current, ok := a.migrationFenceSnapshot(); ok && current != *fence {
 		return fmt.Errorf("%w: snapshot fence differs from the durable local fence", ErrMigrationMismatch)
 	}
-	engine, err := consensusEngineFromStatus(status)
-	if err != nil {
+	if err := a.validateSnapshotFenceRestore(fence, control, status); err != nil {
 		return err
-	}
-	if fence.Destination.Engine != engine.ID || fence.Destination.Version != engine.Version || control == nil {
-		return fmt.Errorf("%w: snapshot fence destination engine differs from local engine", ErrMigrationMismatch)
 	}
 	if err := a.db.Update(func(tx *bolt.Tx) error { return putSnapshotFenceTx(tx, fence, control) }); err != nil {
 		return err
@@ -170,7 +166,8 @@ func (a *Authority) validateSnapshotFenceRestore(fence *MigrationFence, control 
 		if fence == nil || current != *fence {
 			return fmt.Errorf("%w: local migration fence differs from snapshot", ErrMigrationMismatch)
 		}
-	} else if fence != nil {
+	}
+	if fence != nil {
 		if err := validateSnapshotFence(AuthoritySnapshotImage{
 			AuthorityVersion: status.Version, ClusterID: fence.Source.ClusterID, SourceNodeID: fence.Source.NodeID,
 			SourceIncarnation: fence.Source.Incarnation, SourceEpoch: fence.Source.Epoch,
@@ -178,6 +175,18 @@ func (a *Authority) validateSnapshotFenceRestore(fence *MigrationFence, control 
 			HeadHash: fence.Source.HeadHash, Fence: fence, FenceControl: control,
 		}); err != nil {
 			return err
+		}
+		engine, err := consensusEngineFromStatus(status)
+		if err != nil {
+			return err
+		}
+		owner := MigrationEngine{Engine: control.Engine, Version: control.EngineVersion}
+		local := MigrationEngine{Engine: engine.ID, Version: engine.Version}
+		// Normal replication restores the original control owner. Neutral
+		// migration images may also be installed into their explicit target;
+		// their source control marker remains provenance, not target authority.
+		if local != owner && local != fence.Destination {
+			return fmt.Errorf("%w: snapshot fence belongs to neither local control owner nor target", ErrMigrationMismatch)
 		}
 	}
 	return nil

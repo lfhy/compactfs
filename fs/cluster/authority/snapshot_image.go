@@ -215,6 +215,13 @@ func validateSnapshotFence(image AuthoritySnapshotImage) error {
 	if err := validatePlayableEngine(consensusEngine{ID: control.Engine, Version: control.EngineVersion}); err != nil {
 		return fmt.Errorf("authority snapshot fence control engine: %w", err)
 	}
+	owner := MigrationEngine{Engine: control.Engine, Version: control.EngineVersion}
+	source := MigrationEngine{Engine: fence.Source.Engine, Version: fence.Source.EngineVersion}
+	// Legacy fences used Destination for the local owner. New cross-engine
+	// fences name the source as owner and retain Destination as target.
+	if owner != source && owner != fence.Destination {
+		return errors.New("authority snapshot fence control engine is neither source nor destination")
+	}
 	digest, err := migrationFenceDigest(*fence)
 	if err != nil || control.FenceSHA256 != digest {
 		return errors.New("authority snapshot fence control digest differs from fence")

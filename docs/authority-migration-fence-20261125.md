@@ -1,3 +1,5 @@
+2026-12-02 CURRENT SEMANTICS: [source/target engine fix](authority-fence-source-target-engine-20261202.md) supersedes the original destination-equals-current installation check below. Fresh install now binds Source to the current engine and Destination to the target, with a versioned all-voter cross-engine gate. The following text records the earlier primitive, not the current full migration qualification.
+
 # Authority durable migration fence
 
 2026-11-25 `MigrationFence` adds the first durable target-side admission fence for an Authority engine migration.

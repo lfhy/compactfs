@@ -1,3 +1,5 @@
+2026-12-02 raft and hashicorpraft now expose an explicit all-voter required-subset capability barrier alongside their unchanged exact-set APIs. Authority uses it for same-engine mixed-version admission and requires a new versioned capability for cross-engine fences; there is no cached consensus result. See [record](../docs/authority-fence-source-target-engine-20261202.md).
+
 2026-12-01 `utils/raft` adds the versioned all-positive-voter capability barrier used by weighted Authority migration fences. It is an additive child-package protocol field and does not alter the parent utility dependency direction, quorum, WAL or confirmation boundaries; HashiCorp all-member capability probing remains open. See [`docs/weighted-capability-barrier-20261201.md`](../docs/weighted-capability-barrier-20261201.md).
 
 2026-11-30 HashiCorp adds optional owned static snapshot producer bindings; unknown producer/wrong peer fail before domain restore or file publication. No envelope/marker/Sync change; see [record](../docs/hashicorp-snapshot-producer-binding-20261130.md).

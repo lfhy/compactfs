@@ -82,6 +82,17 @@ func capabilitiesEqual(a, b []Capability) bool {
 // separate from VerifyLeader/ReadBarrier: upstream quorum success does not
 // prove that every voter runs the migration-fence command contract.
 func (n *Node) AllVoterCapabilityBarrier(ctx context.Context, expectedTerm uint64, wanted []Capability) error {
+	return n.allVoterCapabilityBarrier(ctx, expectedTerm, wanted, false)
+}
+
+// AllVoterRequiredCapabilitiesBarrier retains the authenticated all-static-voter
+// checks while allowing additional advertisements. Each required name/version
+// remains exact, and the original full-set API retains its equality contract.
+func (n *Node) AllVoterRequiredCapabilitiesBarrier(ctx context.Context, expectedTerm uint64, required []Capability) error {
+	return n.allVoterCapabilityBarrier(ctx, expectedTerm, required, true)
+}
+
+func (n *Node) allVoterCapabilityBarrier(ctx context.Context, expectedTerm uint64, wanted []Capability, requiredSubset bool) error {
 	if expectedTerm == 0 {
 		return ErrNotLeader
 	}
@@ -156,11 +167,27 @@ func (n *Node) AllVoterCapabilityBarrier(ctx context.Context, expectedTerm uint6
 			return ErrCapabilityMismatch
 		}
 		advertised, normalizeErr := normalizeCapabilities(result.response.Capabilities)
-		if normalizeErr != nil || !capabilitiesEqual(advertised, wanted) {
+		if normalizeErr != nil || (!requiredSubset && !capabilitiesEqual(advertised, wanted)) ||
+			(requiredSubset && !capabilitiesInclude(advertised, wanted)) {
 			return ErrCapabilityMismatch
 		}
 	}
 	return nil
+}
+
+// Inputs have already been normalized, including duplicate/name/version checks.
+func capabilitiesInclude(advertised, required []Capability) bool {
+	i := 0
+	for _, capability := range required {
+		for i < len(advertised) && advertised[i].Name < capability.Name {
+			i++
+		}
+		if i == len(advertised) || advertised[i] != capability {
+			return false
+		}
+		i++
+	}
+	return true
 }
 
 func encodeCapabilityPayload(payload any, marker bool) ([]byte, error) {

@@ -63,3 +63,18 @@ func capabilitiesEqual(a, b []Capability) bool {
 	}
 	return true
 }
+
+// Inputs have already been normalized, including duplicate/name/version checks.
+func capabilitiesInclude(advertised, required []Capability) bool {
+	i := 0
+	for _, capability := range required {
+		for i < len(advertised) && advertised[i].Name < capability.Name {
+			i++
+		}
+		if i == len(advertised) || advertised[i] != capability {
+			return false
+		}
+		i++
+	}
+	return true
+}
