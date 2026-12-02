@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import re
 import struct
@@ -22,6 +23,18 @@ SPEC.loader.exec_module(BENCHMARK)
 
 
 class StageEventTest(unittest.TestCase):
+    def test_runner_reuses_parent_module_cache_with_isolated_home(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            module_cache = Path(temporary) / "module-cache"
+            module_cache.mkdir()
+            with mock.patch.dict(os.environ, {"GOMODCACHE": str(module_cache)}):
+                args = BENCHMARK.parse_args([
+                    "--profile", "smoke", "--work-root", temporary,
+                ])
+                runner = BENCHMARK.Benchmark(args)
+            self.assertEqual(runner.env["GOMODCACHE"], str(module_cache))
+            self.assertNotEqual(runner.env["HOME"], os.environ.get("HOME"))
+
     def test_stage_event_is_bounded_json_and_marks_data_io(self):
         line = BENCHMARK.stage_start_event_line(
             "seed-smoke-data", "seed_data", "2026-11-23T01:02:03Z"

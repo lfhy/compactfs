@@ -896,6 +896,19 @@ class Benchmark:
         self.client = self.work / "compactfs-multiwriter-client"
         self.env = os.environ.copy()
         self.env.update({"HOME": str(self.home), "GOWORK": "off", "CGO_ENABLED": "0"})
+        # HOME/GOCACHE isolation must not force every run to repopulate the
+        # module cache from the network. Resolve the parent module cache before
+        # replacing HOME and reuse that existing content read-only.
+        self.module_cache = self.env.get("GOMODCACHE")
+        if not self.module_cache:
+            result = subprocess.run(
+                ["go", "env", "GOMODCACHE"], cwd=self.repo,
+                env=os.environ.copy(), capture_output=True, text=True, timeout=30,
+            )
+            if result.returncode == 0:
+                self.module_cache = result.stdout.strip()
+        if self.module_cache and Path(self.module_cache).is_dir():
+            self.env["GOMODCACHE"] = self.module_cache
         self.owned = []
         self.ports = set()
         self.roles = {}
@@ -1130,6 +1143,7 @@ class Benchmark:
             "work_root_free_bytes": disk.free,
             "python": sys.version,
             "go": self.run_go(["version"], timeout=30).stdout.strip(),
+            "gomodcache": self.module_cache,
             "git_commit": self.git_commit,
             "git_parent_commit": self.git_parent_commit,
             "git_status_clean": not self.git_status,
