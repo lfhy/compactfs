@@ -1,0 +1,125 @@
+{
+  "status": "VALIDATED_DIAGNOSTIC",
+  "qualification": false,
+  "source_commit": "8b1de81158819b5722aeed0f0ec1449ffc2d056a",
+  "source_tree": "108387d0a47982d742788d66401fdf679450cb66",
+  "product_sha256": "2fd54481c3577eaa9937e6c0018c82a6c862dd49cdf63c9a3608cef6c5d03d54",
+  "product_archive": "/srv/compactfs-xfs/disk2/bc.I3rh/product-8b1de811",
+  "source_archive": "/srv/compactfs-xfs/disk2/bc.I3rh/source-8b1de811",
+  "client_sha256": "8a624abd4fd38f8004861c52b2681a21562361a01e2a468ab8ff2a38aabbda09",
+  "profile": {
+    "files_per_measured_branch": 1000,
+    "batch_k": 8,
+    "concurrency": 1,
+    "payload_bytes": 65536,
+    "codec": "raw",
+    "sync": "RF3 receipts + Authority/native durability + durable_closed",
+    "warm_files_per_branch": 64,
+    "readback": "complete byte comparison after the write timing window",
+    "cache": "warmup, no host cache drop"
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "order": "scalar-first",
+      "scalar_files_per_second": 159.95197450922672,
+      "batch_files_per_second": 408.2315551137875,
+      "batch_over_scalar": 2.5522132900600045,
+      "measured_created_files": 2000,
+      "measured_full_readback_files": 2000,
+      "failures": 0,
+      "raw_report": "/srv/compactfs-xfs/disk2/bc.I3rh/round1.json",
+      "raw_sha256": "8c2b95e50cbe9f1f7bb4ab85c642295ab903024831b96bdcaad70adb83560e5c",
+      "work": "/srv/compactfs-xfs/disk2/bc.I3rh/cpfs-multiwriter-benchmark-uinm8urz",
+      "rf3_final_paths_per_replica": 4256
+    },
+    {
+      "round": 2,
+      "order": "batch-first",
+      "scalar_files_per_second": 156.02678471745566,
+      "batch_files_per_second": 404.9871592948832,
+      "batch_over_scalar": 2.5956258730080393,
+      "measured_created_files": 2000,
+      "measured_full_readback_files": 2000,
+      "failures": 0,
+      "raw_report": "/srv/compactfs-xfs/disk2/bc.I3rh/round2.json",
+      "raw_sha256": "e6db2bb154792cd02174823242567e2db82da1d3ac845c58def32047b04d0cb1",
+      "work": "/srv/compactfs-xfs/disk2/bc.I3rh/cpfs-multiwriter-benchmark-vp4ycsan",
+      "rf3_final_paths_per_replica": 4256
+    },
+    {
+      "round": 3,
+      "order": "scalar-first",
+      "scalar_files_per_second": 156.56314017532935,
+      "batch_files_per_second": 391.2895818162009,
+      "batch_over_scalar": 2.499244594723956,
+      "measured_created_files": 2000,
+      "measured_full_readback_files": 2000,
+      "failures": 0,
+      "raw_report": "/srv/compactfs-xfs/disk2/bc.I3rh/round3.json",
+      "raw_sha256": "a8a2bcc11cdc68e7396c8b1f4e2ce211ff19bca213943baffcb48440a83e17c4",
+      "work": "/srv/compactfs-xfs/disk2/bc.I3rh/cpfs-multiwriter-benchmark-9llvlwtl",
+      "rf3_final_paths_per_replica": 4256
+    }
+  ],
+  "median_paired_batch_over_scalar": 2.5522132900600045,
+  "created_files_including_warmup": 6384,
+  "full_readback_files_including_warmup": 6384,
+  "record_observations": {
+    "by_round": [
+      {
+        "regular_files": 16912,
+        "retained_bbolt_keys": 73058,
+        "bbolt_tx_id_sum": 56273,
+        "round": 1,
+        "logical_write_and_readback_files": 4256,
+        "overlapping_observation_sum": 150499
+      },
+      {
+        "regular_files": 16906,
+        "retained_bbolt_keys": 73028,
+        "bbolt_tx_id_sum": 56171,
+        "round": 2,
+        "logical_write_and_readback_files": 4256,
+        "overlapping_observation_sum": 150361
+      },
+      {
+        "regular_files": 16906,
+        "retained_bbolt_keys": 73028,
+        "bbolt_tx_id_sum": 56162,
+        "round": 3,
+        "logical_write_and_readback_files": 4256,
+        "overlapping_observation_sum": 150352
+      }
+    ],
+    "overlapping_sum": 451212,
+    "complete_cumulative_record_bound_proven": false,
+    "scope": "retained regular files + all 21 bbolt DB key counts + Tx.ID sums + logical write/readback file counts overlap; historical overwrites/deletions and transient RPCs are not fully enumerated"
+  },
+  "verification": {
+    "version": 2,
+    "script_sha256": "21c02dc8d3815a23b0259c1b992641dec2200b5f6043b3ffc883303b1cab5c1e",
+    "output_sha256": "a88204d82cfeda718553dc9148c11764482c5c1b01d4fd0c808f9d85aa457765",
+    "original_v1_status": "INCOMPLETE_DIAGNOSTIC: 10ns equality incorrectly mixed monotonic elapsed and Unix wall span; warmup delta 11ns",
+    "raw_changed": false,
+    "runtime_environment": {
+      "declared": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "GOMAXPROCS": "2",
+        "GOGC": "200"
+      },
+      "round1_round2_process_capture": "unknown: auxiliary observer missed startup; watcher failures preserved",
+      "round3_owned_processes_observed": 8,
+      "round3_selected_environment_all_match": true
+    }
+  },
+  "limitations": [
+    "same host, loopback, three Meta and three RF3 Data on one disk2 XFS filesystem",
+    "explicit SDK K8 path only; FUSE/Afero/NBD do not automatically gather file creates into batches",
+    "same-binary scalar vs batch, not a proof-only or membership-only A/B",
+    "not comparable with the historical 4KiB local single-writer workload",
+    "no combined native-batch/proof SIGKILL window or physical power-loss qualification",
+    "no cross-host, formal old/current or complete cumulative-record-budget qualification"
+  ]
+}

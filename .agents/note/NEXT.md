@@ -1,3 +1,5 @@
+2026-12-02 NEXT: K8 same-ELF three-round diagnostic is validated (median 2.552213x over scalar), not formal qualification. Close the production RegisterNativeBatch placement->namespace + exact-proof three-voter and real SIGKILL/replay gap, then target scalar control/data costs with an isolated A/B. Do not widen K or lower durability. Historical old/current, cross-host, power loss and complete cumulative-record proof remain open.
+
 2026-12-02 NEXT: request-local member snapshot gates pass; commit it, then run the already predeclared three 1k scalar/K8 rounds on the clean same ELF. Runtime GOMAXPROCS=2/GOGC=200 is fixed before execution; audit every stopped round budget before the next. Actual RF3/readback/journal evidence is required; do not infer proof-only or historical old/current speedup.
 
 2026-12-02 NEXT: commit benchmark evidence fix independently, then request-local grant membership snapshot with full gates. Run the predeclared 3x1000 scalar/K8 alternating same-ELF diagnostic only after a clean commit and actual per-round record-budget audit. No K16 adoption or formal old/current qualification.

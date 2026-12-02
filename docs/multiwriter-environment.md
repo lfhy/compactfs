@@ -1,3 +1,5 @@
+2026-12-02 ADDENDUM: [K8 three-round diagnostic](wholefile-k8-three-round-8b1de811-20261202.md) used clean 8b1de811, Go1.26 pure Go, same-host loopback and one disk2 XFS filesystem. All 6384 files including warmup were fully read back. Runtime GOMAXPROCS2/GOGC200 was declared for all rounds and per-PID observed only for round3; no cross-host or physical RF3 protection claim.
+
 2026-12-01 Public first-start rollback rehearsal used the synthetic migration fixture and isolated test directories; it did not start a target service, touch `/data1`, stop user services or claim external fencing. Normal/race focused runs passed. See [public rollback rehearsal](migration-rollout-public-first-start-rollback-20261201.md).
 
 2026-12-01 Authority netns/veth rerun used short per-test directories under `/srv/compactfs-xfs/disk4`, `CGO_ENABLED=0` normal and `CGO_ENABLED=1` race. The recovery helper checked exact `DomainApplied` maps as well as aggregate status/head hash; no `/data1`, user service or host network route was changed. This remains same-host Linux evidence only. See [applied-cut evidence](authority-hashicorp-netns-applied-cut-20261201.md).

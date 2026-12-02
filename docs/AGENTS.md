@@ -1,3 +1,5 @@
+2026-12-02 [Three-round K8 evidence](wholefile-k8-three-round-8b1de811-20261202.md) and its sanitized JSON bind source/ELF, fixed matrix, full readback, RF3/journal checks, original validator failure and archive revalidation. Record observed counts separately from unproven cumulative history; never label this formal old/current or physical qualification.
+
 2026-12-02 [Request-local grant membership](files-grant-members-snapshot-20261202.md) documents eliminated duplicate registry work, refreshed-request rejection tests, unchanged distributed boundaries and the explicitly fixed runtime settings for the next diagnostic.
 
 2026-12-02 [Whole-file diagnostic harness](wholefile-batch-evidence-harness-20261202.md) records actual capability/K/matrix/readback checks, unchanged defaults, allowed roots and the predeclared small alternating experiment; it grants no performance qualification.
