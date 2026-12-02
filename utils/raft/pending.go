@@ -35,6 +35,23 @@ func (r *Node) replicationLastLocked() uint64 {
 	return r.last
 }
 
+// canDeferLocalAppendLocked permits remote-first replication only when every
+// positive-weight voter can campaign. Otherwise a crash could leave the newest
+// tail only on non-campaigning voters, which would then reject every eligible
+// candidate as stale. A leader with its own quorum persists locally before any
+// broadcast, so it has no remote-only window and retains the combined write.
+func (r *Node) canDeferLocalAppendLocked() bool {
+	if r.members[r.cfg.NodeID].Weight > r.total/2 {
+		return true
+	}
+	for _, member := range r.members {
+		if member.Weight > 0 && member.Priority == 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // tryCommitPendingLocked counts self only as a potential durable voter. The
 // entry and hard commit become durable together before any self ACK, public
 // watermark, or Apply notification is published.

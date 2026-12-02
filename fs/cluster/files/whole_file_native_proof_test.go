@@ -120,7 +120,7 @@ func TestCreateDataWriteCloseBatchNativeRangeProof(t *testing.T) {
 				t.Fatalf("create/final groups=%d want=2", len(groups))
 			}
 			final := groups[1]
-			if final.first != committed[0].Sequence || final.last != committed[count].Sequence || len(final.payloads) != count+1 || final.raftTx != 1 {
+			if final.first != committed[0].Sequence || final.last != committed[count].Sequence || len(final.payloads) != count+1 || final.raftTx != 2 {
 				t.Fatalf("final native/namespace group=%+v", final)
 			}
 			for index, result := range results {

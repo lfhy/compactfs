@@ -1,3 +1,5 @@
+2026-12-02 [Weighted pending recovery fix](../docs/raft-pending-noncampaigner-recovery-20261202.md): remote-only uncommitted tail and Priority0 voters, actual ACK/SIGKILL failure, local-first scalar/batch and retained original Tx assertions.
+
 2026-12-02 [Explicit native-domain range](../docs/authority-native-range-20261202.md) adds a weighted kernel path for two Authority journal transactions around the original native Apply/Sync obligations. It is opt-in and not yet production-wired or measured.
 
 2026-12-02 [Native batch/proof SIGKILL regression](../docs/files-native-batch-proof-sigkill-20261202.md) adds four real outer process-kill boundaries to the normal three-voter integration. All voters die in one child; exact-root replay, RF3 full bytes and volume accounting are checked, without new performance or physical claims.

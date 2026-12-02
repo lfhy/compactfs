@@ -112,7 +112,7 @@ func TestCreateDataWriteCloseThreeVotersTwoRanges(t *testing.T) {
 		t.Fatalf("whole-file Data PUTs=%d want 3", got)
 	}
 	groups := f.groupSnapshot()
-	if len(groups) != 2 || groups[0].raftTx != 1 || groups[1].raftTx != 1 || len(groups[0].payloads) != 2 || len(groups[1].payloads) != 2 {
+	if len(groups) != 2 || groups[0].raftTx != 2 || groups[1].raftTx != 2 || len(groups[0].payloads) != 2 || len(groups[1].payloads) != 2 {
 		t.Fatalf("whole-file ranges=%+v", groups)
 	}
 	entry, err := f.namespace.LookupAttr(1, "whole-file")

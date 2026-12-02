@@ -389,8 +389,8 @@ func TestPublishBatchThreeAuthenticatedVotersDurableNativeCommands(t *testing.T)
 	if before.Role != "leader" || after.Role != "leader" || before.Term != after.Term || after.Last != before.Last+3 || after.Commit != after.Last || after.Applied != after.Last {
 		t.Fatalf("unstable or incomplete measured leader range: before=%+v after=%+v", before, after)
 	}
-	if delta := publicationNetworkTxID(t, filepath.Join(leader.directory, "raft", "weighted-raft.db")) - raftBefore; delta != 1 {
-		t.Fatalf("actual leader Raft transactions=%d, want exactly one for three commands", delta)
+	if delta := publicationNetworkTxID(t, filepath.Join(leader.directory, "raft", "weighted-raft.db")) - raftBefore; delta != 2 {
+		t.Fatalf("actual leader Raft transactions=%d, want exactly two for three commands with priority-zero voters", delta)
 	}
 	final := map[string]clustermeta.Status{}
 	for id, n := range f.nodes {
@@ -469,5 +469,5 @@ func TestPublishBatchThreeAuthenticatedVotersDurableNativeCommands(t *testing.T)
 			}
 		}
 	}
-	t.Logf("stable leader actual Raft Tx+1; authenticated complete-tail remote ACKs=%d; all three complete journals equal; no file mapping or throughput claim", matched)
+	t.Logf("stable leader actual Raft Tx+2 with priority-zero voters; authenticated complete-tail remote ACKs=%d; all three complete journals equal; no file mapping or throughput claim", matched)
 }

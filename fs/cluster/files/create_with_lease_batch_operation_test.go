@@ -41,7 +41,7 @@ func TestCreateDataWithLeaseBatchThreeVotersSingleRangeAndFirstWindows(t *testin
 		t.Fatalf("batch RPCs=%v", calls.methods)
 	}
 	groups := f.groupSnapshot()
-	if len(groups) != 1 || groups[0].raftTx != 1 || len(groups[0].payloads) != 4 || groups[0].last != groups[0].first+3 {
+	if len(groups) != 1 || groups[0].raftTx != 2 || len(groups[0].payloads) != 4 || groups[0].last != groups[0].first+3 {
 		t.Fatalf("batch groups=%+v", groups)
 	}
 	var namespacePayload struct {

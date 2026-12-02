@@ -816,7 +816,7 @@ func (r *Node) proposeGateHeld(ctx context.Context, expectedTerm uint64, data []
 	}
 	entry := Entry{Index: index, Term: term, Kind: kind, Data: append([]byte(nil), data...)}
 	entry.Checksum = weightedEntryChecksum(entry)
-	if requireLeaderCompletion && !barrier && expectedTerm != 0 && r.state.VotingReady &&
+	if requireLeaderCompletion && !barrier && expectedTerm != 0 && r.state.VotingReady && r.canDeferLocalAppendLocked() &&
 		r.pending == nil && r.last == r.state.Commit && r.applied == r.state.Commit {
 		r.pending = &pendingProposal{entry: entry, acks: make(map[string]bool)}
 		if err := r.tryCommitPendingLocked(); err != nil {

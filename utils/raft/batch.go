@@ -6,8 +6,11 @@ import (
 )
 
 // ProposeBatchInTerm commits a caller-supplied group of independent opaque
-// commands in one local synchronous WAL transaction, then waits for every
-// command's ordered local Apply. The group must fit MaxBatchEntries and
+// commands, then waits for every command's ordered local Apply. When the local
+// leader has its own quorum or every positive-weight voter may campaign, the
+// entries and hard commit share one local synchronous WAL transaction. Otherwise
+// the complete group is synchronously appended before fanout, and its hard
+// commit is persisted in a second synchronous transaction. The group must fit MaxBatchEntries and
 // MaxBatchBytes, and each command must fit MaxEntryBytes. Input bytes are copied;
 // callers must not mutate them concurrently with this call's initial copy.
 //
@@ -69,11 +72,22 @@ func (r *Node) ProposeBatchInTerm(ctx context.Context, expectedTerm uint64, comm
 		return nil, err
 	}
 	p := &pendingProposal{entry: entries[0], batch: entries, acks: make(map[string]bool)}
-	r.pending = p
-	if err := r.tryCommitPendingLocked(); err != nil {
-		return indices, errors.Join(ErrIndeterminate, err)
+	if r.canDeferLocalAppendLocked() {
+		r.pending = p
+		if err := r.tryCommitPendingLocked(); err != nil {
+			return indices, errors.Join(ErrIndeterminate, err)
+		}
+	} else {
+		// Keep the complete original group durable on an eligible candidate
+		// before any follower can hold a newer tail than that candidate.
+		if err := r.persistLocked(entries, 0); err != nil {
+			return indices, errors.Join(ErrIndeterminate, err)
+		}
+		r.match[r.cfg.NodeID] = r.last
+		r.peerVoting[r.cfg.NodeID] = r.state.VotingReady
 	}
 	r.signalLocked()
+	r.advanceCommitLocked()
 	r.broadcastLocked()
 	tail := p.tail().Index
 	for {

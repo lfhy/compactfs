@@ -176,6 +176,8 @@ func newConsensusFixtureAtRoot(t *testing.T, root string, fresh, cdc, batch, all
 		if err != nil {
 			t.Fatal(err)
 		}
+		// Preserve the single electable candidate for cold-reopen coverage;
+		// this configuration uses local-first Raft append and two WAL writes.
 		raftMembers := []raft.Member{{ID: "a", Weight: 1, Priority: 100}, {ID: "b", Weight: 1}, {ID: "c", Weight: 1}}
 		identities := map[string]cluster.Identity{}
 		for _, member := range raftMembers {
@@ -744,8 +746,8 @@ func TestDirectPublishBatchThreeVotersCDCOriginalCommandsAndMapping(t *testing.T
 			var published uint64
 			var original [][]byte
 			for _, group := range groups {
-				if group.raftTx != 1 {
-					t.Fatalf("group[%d,%d] actual Raft Tx=%d want 1", group.first, group.last, group.raftTx)
+				if group.raftTx != 2 {
+					t.Fatalf("group[%d,%d] actual Raft Tx=%d want 2", group.first, group.last, group.raftTx)
 				}
 				for id, delta := range group.nativeTx {
 					if delta != uint64(len(group.payloads)) {
@@ -946,8 +948,8 @@ func TestDirectPublishCommitCombinedPlacementNamespaceSingleRange(t *testing.T) 
 		t.Fatalf("publication groups=%d want one combined range", len(groups))
 	}
 	group := groups[0]
-	if group.raftTx != 1 || len(group.payloads) != 2 {
-		t.Fatalf("range [%d,%d] Raft Tx=%d commands=%d want 1/2", group.first, group.last, group.raftTx, len(group.payloads))
+	if group.raftTx != 2 || len(group.payloads) != 2 {
+		t.Fatalf("range [%d,%d] Raft Tx=%d commands=%d want 2/2", group.first, group.last, group.raftTx, len(group.payloads))
 	}
 	// nativeTx observes the placement index only. The namespace domain keeps
 	// its own native Apply+Sync, proven below by the replicated marker.

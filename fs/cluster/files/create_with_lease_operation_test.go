@@ -52,7 +52,7 @@ func TestCreateDataWithLeaseThreeVotersSingleRangeAndFirstWriteReuse(t *testing.
 		t.Fatalf("create RPCs new=%d old=%d", calls.count("create_data_with_lease"), calls.count("create_data"))
 	}
 	groups := f.groupSnapshot()
-	if len(groups) != 1 || groups[0].raftTx != 1 || len(groups[0].payloads) != 2 || groups[0].last != groups[0].first+1 {
+	if len(groups) != 1 || groups[0].raftTx != 2 || len(groups[0].payloads) != 2 || groups[0].last != groups[0].first+1 {
 		t.Fatalf("create+lease groups=%+v", groups)
 	}
 	var namespacePayload, leasePayload struct {

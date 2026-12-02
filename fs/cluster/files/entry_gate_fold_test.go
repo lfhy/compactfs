@@ -137,7 +137,7 @@ func TestCreateLeaseEntryGateFoldStillUsesOneTwoPayloadRange(t *testing.T) {
 		t.Fatalf("successful folded create entry Gates=%d generation checks=%d", gates.Load(), admissions.Load())
 	}
 	groups := f.groupSnapshot()
-	if len(groups) != 1 || groups[0].raftTx != 1 || len(groups[0].payloads) != 2 {
+	if len(groups) != 1 || groups[0].raftTx != 2 || len(groups[0].payloads) != 2 {
 		t.Fatalf("folded create changed the ordered range: %+v", groups)
 	}
 	if remote.createPlan == nil || remote.createPlan.ID == "" {
@@ -176,7 +176,7 @@ func TestWholeFileFinalEntryGateFoldUsesStrictRangeAdmission(t *testing.T) {
 		t.Fatalf("folded final changed ordered-range count: %d -> %d", beforeRanges, len(groups))
 	}
 	finalRange := groups[len(groups)-1]
-	if finalRange.raftTx != 1 || len(finalRange.payloads) != 2 {
+	if finalRange.raftTx != 2 || len(finalRange.payloads) != 2 {
 		t.Fatalf("folded final ordered range=%+v", finalRange)
 	}
 	publishCommitReadback(t, f.files, file.Inode(), body)

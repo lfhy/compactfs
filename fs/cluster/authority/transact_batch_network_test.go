@@ -88,8 +88,9 @@ func TestTransactBatchThreeAuthenticatedVotersMixedNativeDurability(t *testing.T
 	if before.Term != after.Term || before.Role != "leader" || after.Role != "leader" || after.Last != before.Last+3 || after.Applied != after.Last || after.Commit != after.Last {
 		t.Fatalf("leader changed during measured group: before=%+v after=%+v", before, after)
 	}
-	if got := mixedBatchRaftTxID(t, leader.cfg.Directory) - raftTxBefore; got != 1 {
-		t.Fatalf("leader batch used %d local Raft transactions, want 1", got)
+	// Priority-zero voters require the local durable append before fanout.
+	if got := mixedBatchRaftTxID(t, leader.cfg.Directory) - raftTxBefore; got != 2 {
+		t.Fatalf("leader batch used %d local Raft transactions, want 2", got)
 	}
 	for id, node := range f.nodes {
 		postCommitWait(t, f.ctx, func() bool { return node.a.journalStatus().Applied == 3 }, id+" mixed Apply")
@@ -118,7 +119,7 @@ func TestTransactBatchThreeAuthenticatedVotersMixedNativeDurability(t *testing.T
 	if f.acks.Load() == 0 {
 		t.Fatal("no authenticated whole-tail remote durable ACK")
 	}
-	t.Log("stable leader: Raft Tx+1; no auto-collection, native transaction coalescing, or throughput claim")
+	t.Log("stable leader with priority-zero voters: Raft Tx+2; no auto-collection, native transaction coalescing, or throughput claim")
 }
 
 func TestTransactBatchMalformedSuffixKeepsMixedAppliedPrefix(t *testing.T) {

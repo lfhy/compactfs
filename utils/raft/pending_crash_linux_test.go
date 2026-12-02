@@ -35,12 +35,12 @@ type pendingCrashEvidence struct {
 }
 
 func pendingCrashConfig(directory, id string, bootstrap bool, apply func(context.Context, uint64, uint64, []byte) error) Config {
-	// Priority-zero followers vote and persist AppendEntries but never campaign.
+	// All voters are eligible for the remote-first pending lane.
 	// Reopened nodes retain an hour-long timer so assertions inspect the exact
 	// killed prefix, without a recovery election appending an unrelated noop.
 	return Config{
 		Directory: directory, ClusterID: "pending-crash", NodeID: id, Bootstrap: bootstrap,
-		Members: []Member{{ID: "a", Weight: 1, Priority: 100}, {ID: "b", Weight: 1}, {ID: "c", Weight: 1}},
+		Members: []Member{{ID: "a", Weight: 1, Priority: 100}, {ID: "b", Weight: 1, Priority: 1}, {ID: "c", Weight: 1, Priority: 1}},
 		Apply:   apply, ElectionTimeout: time.Hour, HeartbeatInterval: time.Minute, RPCTimeout: time.Second,
 		Call: func(context.Context, string, Request) (Response, error) {
 			return Response{}, errors.New("crash recovery peer is offline")

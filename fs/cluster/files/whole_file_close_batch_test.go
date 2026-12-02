@@ -79,7 +79,7 @@ func TestCreateDataWriteCloseBatchThreeFilesTwoRanges(t *testing.T) {
 		t.Fatalf("batch Data PUTs=%d want 9", got)
 	}
 	groups := f.groupSnapshot()
-	if len(groups) != 2 || groups[0].raftTx != 1 || groups[1].raftTx != 1 ||
+	if len(groups) != 2 || groups[0].raftTx != 2 || groups[1].raftTx != 2 ||
 		len(groups[0].payloads) != 4 || len(groups[1].payloads) != 4 {
 		t.Fatalf("batch ranges=%+v", groups)
 	}
