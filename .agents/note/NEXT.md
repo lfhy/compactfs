@@ -1,3 +1,5 @@
+2026-12-03 下一步：把 fresh Authority root-set 接入 MigrationRollout first-start 校验和 rollback，使 primary/其他 member roots 都走明确的 manifest-only 语义；继续保持 seed/CPFSAIM1、weighted-WAL/native conversion、operator fence、跨机和掉电边界分开。不要把 root-set unit/race 证据写成生产切换 PASS。
+
 2026-12-03 修复回归且三轮 aggregate batchcmp 已完成；不要重复同一 aggregate 矩阵。若需评估 `direct.begin_prepare_batch` 单项收益，先增加不改变其他 whole-file batch 行为的实际方法计数或 paired capability-off A/B；随后回到 HashiCorp engine-open/snapshot/member wiring 与离线迁移 executor/rollback 优先项。
 
 2026-12-03 After `48f6cbe2`, rerun only the declared clean exact-ELF K=1..8 diagnostic if cumulative file/object/record budget allows. First audit cleanup-permit behavior and report actual combined paths; do not treat the repaired 8-file regression gate as throughput. Keep the retained 1000-file FAILED report, cross-host, power-loss, formal old/current and HashiCorp production cutover open.

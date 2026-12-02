@@ -1,0 +1,334 @@
+package authority
+
+// This file contains the offline staging boundary for HashiCorp first-start
+// Authority roots. A fresh root deliberately contains only the canonical
+// migration and target manifests; its authority.db is created by Authority
+// when the target process opens it and its HashiCorp raft state is supplied by
+// PrepareHashiCorpAuthoritySeed. Copying one source authority.db into several
+// roots would bind every process to the source NodeID/PeerNodeID and is
+// rejected by Authority.Open.
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/lfhy/compactfs/utils"
+)
+
+// PrepareHashiCorpAuthorityRootSet publishes one fresh first-start root per
+// target member. The source is locked and reread before any destination is
+// touched. Existing complete roots are accepted idempotently; a partial set
+// or a changed source fails closed. Publication is per-directory and therefore
+// does not claim a cross-directory transaction.
+//
+// The roots contain no authority.db, authority-engine.json, or HashiCorp WAL.
+// The target process creates its local empty Authority state and restores the
+// CPFSAIM1 application image from the separately prepared HashiCorp seed.
+func PrepareHashiCorpAuthorityRootSet(sourceDirectory string, target HashiCorpTargetManifest, destinations map[string]string, quarantineDirectory string) error {
+	sourceDirectory, err := filepath.Abs(sourceDirectory)
+	if err != nil {
+		return fmt.Errorf("%w: source Authority directory: %v", ErrMigrationMismatch, err)
+	}
+	if err := rejectAuthorityMigrationPathSymlinks(sourceDirectory); err != nil {
+		return fmt.Errorf("%w: source Authority directory: %v", ErrMigrationMismatch, err)
+	}
+	if err := ValidateHashiCorpTargetManifest(target); err != nil {
+		return err
+	}
+	destinations, quarantineDirectory, err = validateHashiCorpAuthorityRootSetPaths(sourceDirectory, target, destinations, quarantineDirectory)
+	if err != nil {
+		return err
+	}
+	release, err := lockAuthorityEngineDirectory(sourceDirectory)
+	if err != nil {
+		return err
+	}
+	defer release()
+	authorityManifest, exists, err := readAuthorityMigration(sourceDirectory)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("%w: source has no published migration manifest", ErrMigrationRequired)
+	}
+	if err := ValidateHashiCorpTargetManifestForAuthority(target, authorityManifest); err != nil {
+		return err
+	}
+	identity, exists, err := readEngineIdentity(sourceDirectory)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("%w: source engine marker is missing", ErrMigrationMismatch)
+	}
+	sourceEngine, err := identity.consensusEngine()
+	if err != nil {
+		return err
+	}
+	if sourceEngine != authorityManifest.sourceEngine() {
+		return fmt.Errorf("%w: source marker differs from migration manifest", ErrMigrationMismatch)
+	}
+	if err := inspectAuthorityDatabaseFile(sourceDirectory); err != nil {
+		return err
+	}
+	status, err := readAuthorityStatus(filepath.Join(sourceDirectory, authorityDatabaseFileName))
+	if err != nil {
+		return err
+	}
+	if err := validateStableMigrationStatus(status); err != nil {
+		return err
+	}
+	if !engineIndicatedByStatus(status, sourceEngine) || migrationCutFromStatus(status, sourceEngine) != authorityManifest.Source {
+		return fmt.Errorf("%w: source database cut differs from migration manifest", ErrMigrationMismatch)
+	}
+
+	memberIDs := targetMemberIDs(target)
+	present := 0
+	for _, nodeID := range memberIDs {
+		path := destinations[nodeID]
+		info, statErr := os.Lstat(path)
+		if statErr == nil {
+			if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("%w: Authority root for %q is not a regular directory", ErrMigrationMismatch, nodeID)
+			}
+			present++
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			return fmt.Errorf("%w: inspect Authority root for %q: %v", ErrMigrationMismatch, nodeID, statErr)
+		}
+	}
+	if present == len(memberIDs) {
+		for _, nodeID := range memberIDs {
+			if err := validateHashiCorpAuthorityRoot(destinations[nodeID], authorityManifest, target); err != nil {
+				return fmt.Errorf("%w: existing Authority root %q: %v", ErrMigrationMismatch, nodeID, err)
+			}
+		}
+		return nil
+	}
+	if present != 0 {
+		return fmt.Errorf("%w: Authority root set is partial (%d/%d members)", ErrMigrationMismatch, present, len(memberIDs))
+	}
+
+	type stagedRoot struct {
+		node, stage, destination string
+	}
+	staged := make([]stagedRoot, 0, len(memberIDs))
+	quarantinePublished := func() error {
+		if len(staged) == 0 {
+			return nil
+		}
+		if err := utils.MkdirAll(quarantineDirectory, 0700); err != nil {
+			return err
+		}
+		var joined error
+		for _, item := range staged {
+			for _, path := range []string{item.stage, item.destination} {
+				info, statErr := os.Lstat(path)
+				if errors.Is(statErr, os.ErrNotExist) {
+					continue
+				}
+				if statErr != nil {
+					joined = errors.Join(joined, statErr)
+					continue
+				}
+				if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+					joined = errors.Join(joined, fmt.Errorf("%w: partial Authority root %q is not a regular directory", ErrMigrationMismatch, item.node))
+					continue
+				}
+				quarantined := filepath.Join(quarantineDirectory, hashicorpStateNodeSuffix(item.node))
+				if _, targetErr := os.Lstat(quarantined); targetErr == nil {
+					joined = errors.Join(joined, fmt.Errorf("%w: Authority root quarantine already contains %q", ErrMigrationMismatch, item.node))
+					continue
+				} else if !errors.Is(targetErr, os.ErrNotExist) {
+					joined = errors.Join(joined, targetErr)
+					continue
+				}
+				if renameErr := os.Rename(path, quarantined); renameErr != nil {
+					joined = errors.Join(joined, renameErr)
+				} else if syncErr := utils.SyncDir(filepath.Dir(path)); syncErr != nil {
+					joined = errors.Join(joined, syncErr)
+				}
+				break
+			}
+		}
+		joined = errors.Join(joined, utils.SyncDir(quarantineDirectory))
+		return joined
+	}
+	fail := func(cause error) error { return errors.Join(cause, quarantinePublished()) }
+	for _, nodeID := range memberIDs {
+		destination := destinations[nodeID]
+		if err := utils.MkdirAll(filepath.Dir(destination), 0700); err != nil {
+			return fail(err)
+		}
+		stage := destination + ".compactfs-authority-root-" + authorityManifest.MigrationID + "-" + hashicorpStateNodeSuffix(nodeID)
+		if _, statErr := os.Lstat(stage); statErr == nil {
+			return fail(fmt.Errorf("%w: Authority root staging directory already exists for %q", ErrMigrationMismatch, nodeID))
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			return fail(statErr)
+		}
+		if err := os.Mkdir(stage, 0700); err != nil {
+			return fail(fmt.Errorf("%w: create Authority root staging directory for %q: %v", ErrMigrationMismatch, nodeID, err))
+		}
+		staged = append(staged, stagedRoot{node: nodeID, stage: stage, destination: destination})
+		if err := publishAuthorityMigration(stage, authorityManifest, nil); err != nil {
+			return fail(err)
+		}
+		if err := PublishHashiCorpTargetManifest(HashiCorpTargetManifestPath(stage), target); err != nil {
+			return fail(err)
+		}
+		if err := utils.SyncDir(stage); err != nil {
+			return fail(err)
+		}
+	}
+	for _, item := range staged {
+		if err := publishHashiCorpDirectoryNoReplace(item.stage, item.destination); err != nil {
+			return fail(fmt.Errorf("%w: publish Authority root %q: %v", ErrMigrationMismatch, item.node, err))
+		}
+		if err := utils.SyncDir(filepath.Dir(item.destination)); err != nil {
+			return fail(fmt.Errorf("%w: sync Authority root parent %q: %v", ErrMigrationMismatch, item.node, err))
+		}
+	}
+	return nil
+}
+
+// RollbackHashiCorpAuthorityRootSet validates and quarantines every present
+// fresh root. Missing roots are accepted so a retry after a partial quarantine
+// can finish. Seed state and first-start sidecars remain inside the quarantined
+// directory; no bytes are deleted.
+func RollbackHashiCorpAuthorityRootSet(target HashiCorpTargetManifest, authorityManifest AuthorityMigrationManifest, destinations map[string]string, quarantineDirectory string) error {
+	if err := ValidateHashiCorpTargetManifestForAuthority(target, authorityManifest); err != nil {
+		return err
+	}
+	destinations, quarantineDirectory, err := validateHashiCorpAuthorityRootSetPaths("", target, destinations, quarantineDirectory)
+	if err != nil {
+		return err
+	}
+	if err := rejectAuthorityMigrationPathSymlinks(quarantineDirectory); err != nil {
+		return fmt.Errorf("%w: quarantine path: %v", ErrMigrationMismatch, err)
+	}
+	for _, nodeID := range targetMemberIDs(target) {
+		path := destinations[nodeID]
+		info, statErr := os.Lstat(path)
+		if errors.Is(statErr, os.ErrNotExist) {
+			continue
+		}
+		if statErr != nil {
+			return fmt.Errorf("%w: inspect Authority root %q: %v", ErrMigrationMismatch, nodeID, statErr)
+		}
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: Authority root %q is not a regular directory", ErrMigrationMismatch, nodeID)
+		}
+		if err := validateHashiCorpAuthorityRoot(path, authorityManifest, target); err != nil {
+			return fmt.Errorf("%w: Authority root %q: %v", ErrMigrationMismatch, nodeID, err)
+		}
+	}
+	if err := utils.MkdirAll(quarantineDirectory, 0700); err != nil {
+		return err
+	}
+	for _, nodeID := range targetMemberIDs(target) {
+		path := destinations[nodeID]
+		if _, statErr := os.Lstat(path); errors.Is(statErr, os.ErrNotExist) {
+			continue
+		}
+		quarantined := filepath.Join(quarantineDirectory, hashicorpStateNodeSuffix(nodeID))
+		if _, statErr := os.Lstat(quarantined); statErr == nil {
+			return fmt.Errorf("%w: Authority root quarantine already contains %q", ErrMigrationMismatch, nodeID)
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			return statErr
+		}
+		if err := os.Rename(path, quarantined); err != nil {
+			return fmt.Errorf("%w: quarantine Authority root %q: %v", ErrMigrationMismatch, nodeID, err)
+		}
+		if err := utils.SyncDir(filepath.Dir(path)); err != nil {
+			return err
+		}
+	}
+	return utils.SyncDir(quarantineDirectory)
+}
+
+func validateHashiCorpAuthorityRootSetPaths(sourceDirectory string, target HashiCorpTargetManifest, destinations map[string]string, quarantineDirectory string) (map[string]string, string, error) {
+	if len(destinations) != len(target.Members) {
+		return nil, "", fmt.Errorf("%w: Authority root map has %d entries, target has %d members", ErrMigrationMismatch, len(destinations), len(target.Members))
+	}
+	if strings.TrimSpace(quarantineDirectory) == "" {
+		return nil, "", fmt.Errorf("%w: Authority root quarantine directory is required", ErrMigrationMismatch)
+	}
+	quarantineDirectory, err := filepath.Abs(quarantineDirectory)
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: quarantine directory: %v", ErrMigrationMismatch, err)
+	}
+	if err := rejectAuthorityMigrationPathSymlinks(quarantineDirectory); err != nil {
+		return nil, "", fmt.Errorf("%w: quarantine directory: %v", ErrMigrationMismatch, err)
+	}
+	result := make(map[string]string, len(destinations))
+	seen := make(map[string]string, len(destinations))
+	for _, member := range target.Members {
+		directory, ok := destinations[member.NodeID]
+		if !ok || strings.TrimSpace(directory) == "" {
+			return nil, "", fmt.Errorf("%w: Authority root is missing member %q", ErrMigrationMismatch, member.NodeID)
+		}
+		directory, err = filepath.Abs(directory)
+		if err != nil {
+			return nil, "", fmt.Errorf("%w: Authority root %q: %v", ErrMigrationMismatch, member.NodeID, err)
+		}
+		if err := rejectAuthorityMigrationPathSymlinks(directory); err != nil {
+			return nil, "", fmt.Errorf("%w: Authority root %q: %v", ErrMigrationMismatch, member.NodeID, err)
+		}
+		if previous, ok := seen[directory]; ok {
+			return nil, "", fmt.Errorf("%w: Authority roots %q and %q alias %s", ErrMigrationMismatch, previous, member.NodeID, directory)
+		}
+		seen[directory] = member.NodeID
+		if pathsOverlapEither(directory, quarantineDirectory) || (sourceDirectory != "" && pathsOverlapEither(directory, sourceDirectory)) {
+			return nil, "", fmt.Errorf("%w: Authority root %q overlaps source or quarantine", ErrMigrationMismatch, member.NodeID)
+		}
+		result[member.NodeID] = directory
+	}
+	ids := targetMemberIDs(target)
+	for i, left := range ids {
+		for _, right := range ids[i+1:] {
+			if pathsOverlapEither(result[left], result[right]) {
+				return nil, "", fmt.Errorf("%w: Authority roots %q and %q overlap", ErrMigrationMismatch, left, right)
+			}
+		}
+	}
+	return result, quarantineDirectory, nil
+}
+
+func targetMemberIDs(target HashiCorpTargetManifest) []string {
+	ids := make([]string, 0, len(target.Members))
+	for _, member := range target.Members {
+		ids = append(ids, member.NodeID)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+func validateHashiCorpAuthorityRoot(directory string, authorityManifest AuthorityMigrationManifest, target HashiCorpTargetManifest) error {
+	manifest, err := LoadAuthorityMigrationManifest(directory)
+	if err != nil {
+		return err
+	}
+	if !sameMigrationIdentity(manifest, authorityManifest) {
+		return fmt.Errorf("%w: Authority migration manifest differs", ErrMigrationMismatch)
+	}
+	gotTarget, err := LoadHashiCorpTargetManifest(HashiCorpTargetManifestPath(directory))
+	if err != nil {
+		return err
+	}
+	gotDigest, digestErr := hashicorpTargetDigest(gotTarget)
+	wantDigest, wantErr := hashicorpTargetDigest(target)
+	if digestErr != nil || wantErr != nil || gotTarget.MigrationID != target.MigrationID || gotTarget.TargetDigest != target.TargetDigest || gotDigest != wantDigest {
+		return fmt.Errorf("%w: HashiCorp target manifest differs", ErrMigrationMismatch)
+	}
+	for _, name := range []string{authorityDatabaseFileName, authorityEngineFile} {
+		if _, statErr := os.Lstat(filepath.Join(directory, name)); statErr == nil {
+			return fmt.Errorf("%w: fresh Authority root contains %s", ErrMigrationMismatch, name)
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			return statErr
+		}
+	}
+	return nil
+}

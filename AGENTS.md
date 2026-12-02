@@ -1,3 +1,5 @@
+2026-12-03 HashiCorp first-start now has `PrepareHashiCorpAuthorityRootSet` for per-member fresh roots: it publishes only canonical migration/target manifests, rejects identity/path/source drift and quarantines partial publication; it never copies authority.db or fabricates HashiCorp WAL. Rollout integration remains a separate open step. See [root-set record](docs/hashicorp-authority-root-set-20261203.md).
+
 2026-12-03 修复后的三轮 batchcmp（scalar-first/batch-first/scalar-first）均完整读回、RF3 SHA 对齐、0 failures；aggregate timed median 1.727895x、exec median 1.410456x，仅覆盖 whole-file batch，未单独归因 `direct.begin_prepare_batch`，不构成正式 old/current 资格。
 
 2026-12-03 Files batch control-path maintenance: `48f6cbe2` retries only complete explicit pre-Acquire `busy` replies from `direct.begin_prepare_batch`; cleanup permit pressure remains bounded backpressure, and mixed/unknown replies remain fail-closed. See `docs/files-direct-begin-prepare-batch-20261203.md`.

@@ -1,3 +1,5 @@
+2026-12-03 The Authority map now records the target-aware fresh root-set staging boundary: manifest-only roots, exact member/path/source checks and per-directory quarantine; HashiCorp seed/WAL and rollout wiring remain separate. See [record](../docs/hashicorp-authority-root-set-20261203.md).
+
 2026-12-03 当前地图记录修复后 aggregate batchcmp 三轮证据，同时保留单独 begin_prepare_batch 因果计数缺口。
 
 2026-12-03 The Files map records `48f6cbe2` all-busy pre-Acquire retry semantics and the retained failed diagnostic; no performance or distributed-scope expansion is inferred.
