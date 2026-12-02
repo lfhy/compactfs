@@ -1,3 +1,5 @@
+2026-12-02 Files grant issuance uses one request-local membership list instead of one clone/sort per replica. Exact incarnation/health/scopes and all distributed admission/durability checks remain. See [record](../docs/files-grant-members-snapshot-20261202.md); no isolated throughput gain claimed.
+
 2026-12-02 Whole-file diagnostic now binds actual batch capability/K/counts/order and symmetric full readback, with disk2/disk4 admission. It preserves defaults and explicitly separates logical counters from cumulative physical/native records. See [harness](../docs/wholefile-batch-evidence-harness-20261202.md).
 
 2026-12-02 Batch exact-proof ownership/fallback validation is tracked in [the proof record](../docs/files-wholefile-postcommit-proof-batch-20261202.md). Production stays K=8; [K=16 and cleanup expansion](../docs/files-wholefile-batch-k16-20261202.md) are withdrawn experiments, not current capabilities.

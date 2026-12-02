@@ -1,3 +1,5 @@
+2026-12-02 [Request-local grant membership](files-grant-members-snapshot-20261202.md) documents eliminated duplicate registry work, refreshed-request rejection tests, unchanged distributed boundaries and the explicitly fixed runtime settings for the next diagnostic.
+
 2026-12-02 [Whole-file diagnostic harness](wholefile-batch-evidence-harness-20261202.md) records actual capability/K/matrix/readback checks, unchanged defaults, allowed roots and the predeclared small alternating experiment; it grants no performance qualification.
 
 2026-12-02 The [batch proof record](files-wholefile-postcommit-proof-batch-20261202.md) distinguishes the initial failed full gate from the restored-K=8 rerun. The [K=16 diagnostic](files-wholefile-batch-k16-20261202.md) is deferred/withdrawn, with dirty single-run evidence preserved and no production-width or causal performance claim.

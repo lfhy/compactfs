@@ -1,3 +1,5 @@
+2026-12-02 NEXT: request-local member snapshot gates pass; commit it, then run the already predeclared three 1k scalar/K8 rounds on the clean same ELF. Runtime GOMAXPROCS=2/GOGC=200 is fixed before execution; audit every stopped round budget before the next. Actual RF3/readback/journal evidence is required; do not infer proof-only or historical old/current speedup.
+
 2026-12-02 NEXT: commit benchmark evidence fix independently, then request-local grant membership snapshot with full gates. Run the predeclared 3x1000 scalar/K8 alternating same-ELF diagnostic only after a clean commit and actual per-round record-budget audit. No K16 adoption or formal old/current qualification.
 
 2026-12-02 NEXT (supersedes the appended K=16 plan): proof follow-up gates now pass; commit it independently. Then commit benchmark full-readback, actual K/capability accounting and disk2/disk4 path admission. Measure an explicitly declared small alternating matrix on the same clean binary under the 1M total file/record budget. K=16/cleanup expansion remain deferred. A request-local member-list snapshot is under independent review; no throughput gain is assumed.

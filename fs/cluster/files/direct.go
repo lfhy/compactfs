@@ -230,9 +230,12 @@ func (s *Server) releaseDurableLease(record writerlease.Record, reserved bool) {
 func (s *Server) grants(ctx context.Context, p cluster.Principal, rec clusterstore.Record, op clusterdata.Operation, planID, upload, attempt string, expiry time.Time) ([]dataGrant, error) {
 	result := make([]dataGrant, 0, len(rec.Replicas))
 	grants := make([]cluster.Grant, 0, len(rec.Replicas))
+	// Keep one registry snapshot for this call. Each replica still needs its
+	// exact healthy incarnation, and the next request reads membership again.
+	members := s.cfg.Store.Members()
 	for _, replica := range rec.Replicas {
 		var node clusterdata.Node
-		for _, m := range s.cfg.Store.Members() {
+		for _, m := range members {
 			if m.NodeID == replica.NodeID && m.StorageIncarnation == replica.StorageIncarnation && m.Healthy {
 				node = clusterdata.Node{NodeID: m.NodeID, Endpoints: m.Endpoints}
 				break
