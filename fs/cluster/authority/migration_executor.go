@@ -175,43 +175,9 @@ func ValidatePreparedAuthorityMigration(sourceDirectory, destinationDirectory st
 		return empty, err
 	}
 	defer releaseSource()
-	manifest, exists, err := readAuthorityMigration(sourceDirectory)
+	manifest, source, err := validateAuthorityMigrationSourceLocked(sourceDirectory, target)
 	if err != nil {
 		return empty, err
-	}
-	if !exists {
-		return empty, fmt.Errorf("%w: source has no published migration manifest", ErrMigrationRequired)
-	}
-	if manifest.destinationEngine() != target {
-		return empty, fmt.Errorf("%w: manifest destination %s/v%d, requested %s/v%d", ErrMigrationMismatch,
-			manifest.Destination.Engine, manifest.Destination.Version, target.ID, target.Version)
-	}
-	identity, exists, err := readEngineIdentity(sourceDirectory)
-	if err != nil {
-		return empty, err
-	}
-	if !exists {
-		return empty, fmt.Errorf("%w: source engine marker is missing", ErrMigrationMismatch)
-	}
-	source, err := identity.consensusEngine()
-	if err != nil {
-		return empty, err
-	}
-	if source != manifest.sourceEngine() {
-		return empty, fmt.Errorf("%w: source marker differs from manifest", ErrMigrationMismatch)
-	}
-	if err := inspectAuthorityDatabaseFile(sourceDirectory); err != nil {
-		return empty, err
-	}
-	status, err := readAuthorityStatus(filepath.Join(sourceDirectory, authorityDatabaseFileName))
-	if err != nil {
-		return empty, err
-	}
-	if err := validateStableMigrationStatus(status); err != nil {
-		return empty, err
-	}
-	if !engineIndicatedByStatus(status, source) || migrationCutFromStatus(status, source) != manifest.Source {
-		return empty, fmt.Errorf("%w: source database cut differs from manifest", ErrMigrationMismatch)
 	}
 	releaseDestination, err := lockAuthorityEngineDirectory(destinationDirectory)
 	if err != nil {
@@ -222,6 +188,75 @@ func ValidatePreparedAuthorityMigration(sourceDirectory, destinationDirectory st
 		return empty, err
 	}
 	return manifest, nil
+}
+
+// ValidateAuthorityMigrationSource rechecks the published migration manifest
+// and stable source database cut without requiring a prepared destination.
+// HashiCorp first-start roots intentionally contain only migration and target
+// manifests; their local authority.db is created by the target process.
+func ValidateAuthorityMigrationSource(sourceDirectory string, destination EngineID) (AuthorityMigrationManifest, error) {
+	var empty AuthorityMigrationManifest
+	sourceDirectory, err := filepath.Abs(sourceDirectory)
+	if err != nil {
+		return empty, err
+	}
+	if err := rejectAuthorityMigrationPathSymlinks(sourceDirectory); err != nil {
+		return empty, fmt.Errorf("%w: source path: %v", ErrMigrationMismatch, err)
+	}
+	target := consensusEngine{ID: destination, Version: EngineVersionV1}
+	if err := validatePlayableEngine(target); err != nil {
+		return empty, err
+	}
+	release, err := lockAuthorityEngineDirectory(sourceDirectory)
+	if err != nil {
+		return empty, err
+	}
+	defer release()
+	manifest, _, err := validateAuthorityMigrationSourceLocked(sourceDirectory, target)
+	return manifest, err
+}
+
+func validateAuthorityMigrationSourceLocked(sourceDirectory string, target consensusEngine) (AuthorityMigrationManifest, consensusEngine, error) {
+	var empty AuthorityMigrationManifest
+	manifest, exists, err := readAuthorityMigration(sourceDirectory)
+	if err != nil {
+		return empty, consensusEngine{}, err
+	}
+	if !exists {
+		return empty, consensusEngine{}, fmt.Errorf("%w: source has no published migration manifest", ErrMigrationRequired)
+	}
+	if manifest.destinationEngine() != target {
+		return empty, consensusEngine{}, fmt.Errorf("%w: manifest destination %s/v%d, requested %s/v%d", ErrMigrationMismatch,
+			manifest.Destination.Engine, manifest.Destination.Version, target.ID, target.Version)
+	}
+	identity, exists, err := readEngineIdentity(sourceDirectory)
+	if err != nil {
+		return empty, consensusEngine{}, err
+	}
+	if !exists {
+		return empty, consensusEngine{}, fmt.Errorf("%w: source engine marker is missing", ErrMigrationMismatch)
+	}
+	source, err := identity.consensusEngine()
+	if err != nil {
+		return empty, consensusEngine{}, err
+	}
+	if source != manifest.sourceEngine() {
+		return empty, consensusEngine{}, fmt.Errorf("%w: source marker differs from manifest", ErrMigrationMismatch)
+	}
+	if err := inspectAuthorityDatabaseFile(sourceDirectory); err != nil {
+		return empty, consensusEngine{}, err
+	}
+	status, err := readAuthorityStatus(filepath.Join(sourceDirectory, authorityDatabaseFileName))
+	if err != nil {
+		return empty, consensusEngine{}, err
+	}
+	if err := validateStableMigrationStatus(status); err != nil {
+		return empty, consensusEngine{}, err
+	}
+	if !engineIndicatedByStatus(status, source) || migrationCutFromStatus(status, source) != manifest.Source {
+		return empty, consensusEngine{}, fmt.Errorf("%w: source database cut differs from manifest", ErrMigrationMismatch)
+	}
+	return manifest, source, nil
 }
 
 // ValidatePreparedAuthorityMigrationWithSnapshotImage performs the ordinary

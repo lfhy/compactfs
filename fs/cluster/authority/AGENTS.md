@@ -408,6 +408,13 @@ stale term 与 raw-Propose 负控以及 malformed command poison。生产 Meta/A
 - weighted_genesis.go 的 InitializeWeightedRaftFromAuthority 验证并编码应用日志，通过 `raft.InitializeFromCommands` 有界导入 opaque commands，不访问核心私有日志或数据库。它仅离线创建新组：验证稳定完整的 authority 镜像，将commit/abort的全部应用seq/hash顺序转入term1初始WAL，分batch有界落盘，最后持久commit并NOREPLACE发布。commit的Decision在Raft命令中为空，abort保留Decision且不applynative。原voters必须已停止并隔离；这不是在线改权重。新组运行时按已认证committed日志重放较早epoch历史，同epoch仍要求incarnation相符，未来epoch拒绝；native marker保证完整重放幂等。
 2026-11-26 新增只读 `ValidateQuarantinedAuthorityMigration`：对已 rename 到 quarantine 的 prepared destination 单独校验 canonical manifest、engine marker、stable source cut 与 migration stamp，不重读 source。它只证明 quarantine 中保留的是已发布迁移目标字节，不替代 rollout 身份绑定、跨目录原子性、跨物理机或掉电证据，详见 [rollout quarantine resume](../../../docs/migration-rollout-quarantine-resume-20261126.md)。
 
+2026-12-03 新增只读 `ValidateAuthorityMigrationSource`，供 HashiCorp
+first-start 在没有 prepared `authority.db` 的情况下重验 source manifest、engine
+marker、stable status 和 migration cut；`ValidateHashiCorpAuthorityRootSet`
+逐成员复核 manifest-only fresh roots，并拒绝 `authority.db`/engine marker。
+这些 API 不创建共识状态、不转换 weighted WAL/native、不提供跨目录原子提交或
+跨机/掉电证据。
+
 2026-11-26 HashiCorp target manifest/inventory and per-member state readers now
 bind validation to stable file descriptors. Linux uses `O_NOFOLLOW`, bounded
 reads/streaming hashes, and post-read size checks; snapshot-tree digest bytes

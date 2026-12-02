@@ -937,6 +937,36 @@ func TestMigrationRolloutFirstStartMaterializesOnlyTargetManifest(t *testing.T) 
 	}
 }
 
+func TestMigrationRolloutFirstStartAcceptsFreshAuthorityRootsWithoutDatabase(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	root := filepath.Dir(cfg.StatePath)
+	cfg.HashiCorpFirstStartRestoreBundlePath = filepath.Join(root, "first-start-bundle.json")
+	cfg.HashiCorpFirstStartSeedInventoryPath = filepath.Join(root, "seed-inventory.json")
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	destinations := make(map[string]string, len(target.Members))
+	for _, member := range target.Members {
+		destinations[member.NodeID] = filepath.Join(root, "fresh-authority", member.NodeID)
+	}
+	if err := clusterauthority.PrepareHashiCorpAuthorityRootSet(cfg.AuthoritySourceDirectory, target, destinations, filepath.Join(root, "fresh-authority-quarantine")); err != nil {
+		t.Fatal(err)
+	}
+	cfg.HashiCorpAuthorityDestinationDirectories = destinations
+	if err := os.RemoveAll(cfg.AuthorityDestinationDirectory); err != nil {
+		t.Fatal(err)
+	}
+	r := &MigrationRollout{cfg: cfg}
+	bundle, err := r.validateBundleWithoutTarget()
+	if err != nil {
+		t.Fatalf("fresh first-start bundle rejected without prepared authority.db: %v", err)
+	}
+	if bundle.Authority.MigrationID == "" || bundle.Native.MigrationID == "" {
+		t.Fatalf("fresh first-start bundle returned incomplete identity: %+v", bundle)
+	}
+}
+
 func TestMigrationRolloutFirstStartHoldSetFailsClosedOnDrift(t *testing.T) {
 	root := t.TempDir()
 	destinations := map[string]string{"target-a": filepath.Join(root, "target-a"), "target-b": filepath.Join(root, "target-b")}

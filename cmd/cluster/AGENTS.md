@@ -167,6 +167,13 @@ External rollout commands now receive a de-duplicated environment: inherited coo
 
 2026-11-30 `MigrationRollout` receipt promotion 新增显式 `HashiCorpAuthorityDestinationDirectories`（NodeID→Authority runtime root）：多成员 target 必须完整匹配成员集合，按稳定 NodeID 顺序逐目录发布 receipt/inventory/target，禁止从 HashiCorp state-dir 猜父目录；单成员保留旧单目录兼容，跨目录仍非原子。见 [`docs/migration-rollout-hashicorp-runtime-map-20261130.md`](../../docs/migration-rollout-hashicorp-runtime-map-20261130.md)。
 
+2026-12-03 首启 HashiCorp rollout 在显式多成员 Authority root map 下调用
+`ValidateMigrationBundleForHashiCorpFirstStart`，只重验 source stable cut 与
+native bundle，不再要求 primary root 含 `authority.db`；随后调用
+`ValidateHashiCorpAuthorityRootSet` 逐成员检查 canonical migration/target
+manifest 和 fresh-root 禁止文件。旧 prepared destination 仍走原校验；fresh-root
+rollback quarantine 接线仍待后续独立提交。
+
 2026-11-30 receipt runtime map 的每个 `authority-migration.json` 现在在首次写 rollout state 和 `prepared→stopping` 前预检；缺失/漂移不会先执行外部 Stop/Fence。见 [`docs/migration-rollout-hashicorp-runtime-map-20261130.md`](../../docs/migration-rollout-hashicorp-runtime-map-20261130.md)。
 
 2026-11-30 receipt 多 runtime rollout 新增 `HashiCorpAuthorityQuarantineDirectories`：显式 map 与 destination map 同成员、持久化 digest，rollback 逐 runtime 验证并 quarantine；任一目录失败保持 `rollback_in_progress`，不声明跨目录原子性。见 [`docs/migration-rollout-hashicorp-runtime-map-20261130.md`](../../docs/migration-rollout-hashicorp-runtime-map-20261130.md)。

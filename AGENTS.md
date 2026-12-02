@@ -257,6 +257,12 @@ bash scripts/build-fpga-worker.sh /path/to/fpga-gzip /path/to/compactfs-fpga-wor
 - WithHistory 默认关闭；Mode 默认 backend，逐次远端确认；显式 journal 配合持久 Staging 追加有界增量日志，Write 与 fsync/backend sync 边界分明。未处理 epoch 绑定原缓存，禁止绕过恢复；后台上传前不得丢日志。关闭不影响默认异步路径，恢复须停止所有导出和句柄。
 
 - 分布式 Multi-Writer 工作先读 [.agents/note/CURRENT.md](.agents/note/CURRENT.md)、[NEXT](.agents/note/NEXT.md)、[ISSUES](.agents/note/ISSUES.md)、最近提交、[验收总表](docs/multiwriter-acceptance-matrix.md)和[实际验证环境](docs/multiwriter-environment.md)。每个独立提交更新交接笔记；测试凭据、原始带身份的日志和本地 `.env` 留在隔离目录。
+
+2026-12-03 MigrationRollout 首启 HashiCorp 路径在显式多成员 fresh-root map
+下使用 source-only Authority cut 校验，并逐成员复核 manifest-only root；旧
+single prepared Authority 目录路径保持兼容。该接线不等于 rollback、WAL/native
+转换、operator fence、跨机或掉电资格，见
+[`docs/hashicorp-authority-root-set-20261203.md`](docs/hashicorp-authority-root-set-20261203.md)。
 2026-11-30 HashiCorp fresh seed 增加可选 conversion receipt 前置校验：写目标成员前绑定 migration/target/fence/membership/CPFSAIM1 image，漂移 fail closed；seed 仍是 initializing，不绕过 completed inventory 启动门禁。见 docs/authority-hashicorp-seed-conversion-receipt-20261130.md。
 2026-11-30 Authority 新增 conversion evidence promotion helper：仅把已绑定的 target/receipt/completed inventory no-replace 发布到固定目录；初始化 inventory、漂移和 symlink fail closed，跨文件崩溃仍由启动门禁拒绝。见 docs/hashicorp-conversion-evidence-promotion-20261130.md。
 2026-11-30 MigrationRollout 可选接入 HashiCorp conversion receipt：首次 state 绑定 canonical digest，恢复时拒绝省略/漂移；starting 使用 receipt→completed inventory→target 的 promotion 顺序，无 receipt 保持兼容。见 docs/migration-rollout-hashicorp-conversion-evidence-20261130.md。

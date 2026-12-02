@@ -1,3 +1,5 @@
+2026-12-03 CLOSED local rollout preflight gap: first-start with an explicit multi-member fresh Authority root map now validates the source stable cut without requiring a primary prepared `authority.db`, then checks every manifest-only root and forbidden local DB marker before external lifecycle commands. OPEN: per-member fresh-root rollback connection, weighted-WAL/native conversion, operator drain/fence, cross-host and power-loss qualification. See `docs/hashicorp-authority-root-set-20261203.md`.
+
 2026-12-03 OPEN：新增 fresh first-start Authority root-set API 后，`MigrationRollout.validateBundleWithoutTarget`/rollback 仍沿用单 primary prepared Authority directory；尚未接入多成员 manifest-only roots。不能宣称多成员生产切换闭合。API 明确不复制 authority.db、不转换 weighted WAL/native、不提供跨目录原子性。
 
 2026-12-03 修复后三轮 current-HEAD aggregate batchcmp 全部通过，timed median 1.727895x、exec median 1.410456x；harness 未单独统计 `direct.begin_prepare_batch`，因此该 ratio 不能作为单 RPC 因果或正式 old/current 资格。

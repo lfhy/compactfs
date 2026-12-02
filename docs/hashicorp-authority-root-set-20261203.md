@@ -21,8 +21,11 @@ members are accepted for retry.
 
 Focused normal and race tests cover three-member publication, no `authority.db`
 or engine marker fabrication, idempotent retry, path/map rejection, source
-drift, partial sets, sidecar preservation and rollback. This commit does not
-yet connect the root-set API to `MigrationRollout`'s first-start validator; the
-existing rollout still requires its primary prepared Authority directory. It
-does not perform weighted-WAL conversion, native conversion, operator fencing,
-serving promotion, cross-host or power-loss qualification.
+drift, partial sets, sidecar preservation and rollback. `MigrationRollout` now
+uses a source-only cut validator when first-start is configured with an
+explicit per-member root map, and checks every staged root's migration/target
+manifest before external lifecycle commands. The legacy single prepared
+Authority directory remains compatible. Rollout rollback still needs an
+explicit per-member fresh-root quarantine connection; this step does not
+perform weighted-WAL conversion, native conversion, operator fencing, serving
+promotion, cross-host or power-loss qualification.

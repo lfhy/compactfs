@@ -35,6 +35,18 @@ func TestPrepareHashiCorpAuthorityRootSetStagesFreshRootsAndRollsBack(t *testing
 			}
 		}
 	}
+	if err := ValidateHashiCorpAuthorityRootSet(target, authorityManifest, destinations); err != nil {
+		t.Fatalf("fresh root set validator rejected staged roots: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(destinations[target.Members[0].NodeID], authorityDatabaseFileName), []byte("must-not-exist"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateHashiCorpAuthorityRootSet(target, authorityManifest, destinations); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("fresh root set validator accepted authority database: %v", err)
+	}
+	if err := os.Remove(filepath.Join(destinations[target.Members[0].NodeID], authorityDatabaseFileName)); err != nil {
+		t.Fatal(err)
+	}
 	// Exact retries are no-replace and leave the canonical bytes unchanged.
 	if err := PrepareHashiCorpAuthorityRootSet(source, target, destinations, quarantine); err != nil {
 		t.Fatalf("idempotent retry: %v", err)

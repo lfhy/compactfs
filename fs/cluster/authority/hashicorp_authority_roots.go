@@ -249,6 +249,37 @@ func RollbackHashiCorpAuthorityRootSet(target HashiCorpTargetManifest, authority
 	return utils.SyncDir(quarantineDirectory)
 }
 
+// ValidateHashiCorpAuthorityRootSet verifies an already staged fresh root set
+// without creating or moving anything. Every member must be present and each
+// root must contain only the canonical migration and target evidence accepted
+// by Authority's first-start path.
+func ValidateHashiCorpAuthorityRootSet(target HashiCorpTargetManifest, authorityManifest AuthorityMigrationManifest, destinations map[string]string) error {
+	if err := ValidateHashiCorpTargetManifestForAuthority(target, authorityManifest); err != nil {
+		return err
+	}
+	resolved, err := validateHashiCorpAuthorityRootSetDestinations(target, destinations)
+	if err != nil {
+		return err
+	}
+	for _, nodeID := range targetMemberIDs(target) {
+		path := resolved[nodeID]
+		info, statErr := os.Lstat(path)
+		if errors.Is(statErr, os.ErrNotExist) {
+			return fmt.Errorf("%w: Authority root for %q is missing", ErrMigrationMismatch, nodeID)
+		}
+		if statErr != nil {
+			return fmt.Errorf("%w: inspect Authority root for %q: %v", ErrMigrationMismatch, nodeID, statErr)
+		}
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: Authority root for %q is not a regular directory", ErrMigrationMismatch, nodeID)
+		}
+		if err := validateHashiCorpAuthorityRoot(path, authorityManifest, target); err != nil {
+			return fmt.Errorf("%w: Authority root %q: %v", ErrMigrationMismatch, nodeID, err)
+		}
+	}
+	return nil
+}
+
 func validateHashiCorpAuthorityRootSetPaths(sourceDirectory string, target HashiCorpTargetManifest, destinations map[string]string, quarantineDirectory string) (map[string]string, string, error) {
 	if len(destinations) != len(target.Members) {
 		return nil, "", fmt.Errorf("%w: Authority root map has %d entries, target has %d members", ErrMigrationMismatch, len(destinations), len(target.Members))
@@ -263,38 +294,58 @@ func validateHashiCorpAuthorityRootSetPaths(sourceDirectory string, target Hashi
 	if err := rejectAuthorityMigrationPathSymlinks(quarantineDirectory); err != nil {
 		return nil, "", fmt.Errorf("%w: quarantine directory: %v", ErrMigrationMismatch, err)
 	}
+	result, err := validateHashiCorpAuthorityRootSetDestinations(target, destinations)
+	if err != nil {
+		return nil, "", err
+	}
+	for _, member := range target.Members {
+		directory := result[member.NodeID]
+		if pathsOverlapEither(directory, quarantineDirectory) || (sourceDirectory != "" && pathsOverlapEither(directory, sourceDirectory)) {
+			return nil, "", fmt.Errorf("%w: Authority root %q overlaps source or quarantine", ErrMigrationMismatch, member.NodeID)
+		}
+	}
+	return result, quarantineDirectory, nil
+}
+
+func validateHashiCorpAuthorityRootSetDestinations(target HashiCorpTargetManifest, destinations map[string]string) (map[string]string, error) {
+	if len(destinations) != len(target.Members) {
+		return nil, fmt.Errorf("%w: Authority root map has %d entries, target has %d members", ErrMigrationMismatch, len(destinations), len(target.Members))
+	}
 	result := make(map[string]string, len(destinations))
 	seen := make(map[string]string, len(destinations))
 	for _, member := range target.Members {
 		directory, ok := destinations[member.NodeID]
 		if !ok || strings.TrimSpace(directory) == "" {
-			return nil, "", fmt.Errorf("%w: Authority root is missing member %q", ErrMigrationMismatch, member.NodeID)
+			return nil, fmt.Errorf("%w: Authority root is missing member %q", ErrMigrationMismatch, member.NodeID)
 		}
+		var err error
 		directory, err = filepath.Abs(directory)
 		if err != nil {
-			return nil, "", fmt.Errorf("%w: Authority root %q: %v", ErrMigrationMismatch, member.NodeID, err)
+			return nil, fmt.Errorf("%w: Authority root %q: %v", ErrMigrationMismatch, member.NodeID, err)
 		}
 		if err := rejectAuthorityMigrationPathSymlinks(directory); err != nil {
-			return nil, "", fmt.Errorf("%w: Authority root %q: %v", ErrMigrationMismatch, member.NodeID, err)
+			return nil, fmt.Errorf("%w: Authority root %q: %v", ErrMigrationMismatch, member.NodeID, err)
 		}
 		if previous, ok := seen[directory]; ok {
-			return nil, "", fmt.Errorf("%w: Authority roots %q and %q alias %s", ErrMigrationMismatch, previous, member.NodeID, directory)
+			return nil, fmt.Errorf("%w: Authority roots %q and %q alias %s", ErrMigrationMismatch, previous, member.NodeID, directory)
 		}
 		seen[directory] = member.NodeID
-		if pathsOverlapEither(directory, quarantineDirectory) || (sourceDirectory != "" && pathsOverlapEither(directory, sourceDirectory)) {
-			return nil, "", fmt.Errorf("%w: Authority root %q overlaps source or quarantine", ErrMigrationMismatch, member.NodeID)
-		}
 		result[member.NodeID] = directory
+	}
+	for nodeID := range destinations {
+		if _, ok := result[nodeID]; !ok {
+			return nil, fmt.Errorf("%w: Authority root map has unknown member %q", ErrMigrationMismatch, nodeID)
+		}
 	}
 	ids := targetMemberIDs(target)
 	for i, left := range ids {
 		for _, right := range ids[i+1:] {
 			if pathsOverlapEither(result[left], result[right]) {
-				return nil, "", fmt.Errorf("%w: Authority roots %q and %q overlap", ErrMigrationMismatch, left, right)
+				return nil, fmt.Errorf("%w: Authority roots %q and %q overlap", ErrMigrationMismatch, left, right)
 			}
 		}
 	}
-	return result, quarantineDirectory, nil
+	return result, nil
 }
 
 func targetMemberIDs(target HashiCorpTargetManifest) []string {

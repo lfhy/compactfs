@@ -1445,6 +1445,11 @@ engine switching.
 2026-11-30 新增 [HashiCorp fresh-seed quarantine](authority-hashicorp-seed-quarantine-20261130.md)：记录 initializing seed 的可重试、无删除 quarantine 边界。
 
 2026-11-30 新增 [fresh-seed rollback CLI](authority-hashicorp-seed-rollback-cli-20261130.md)：记录 operator quarantine 参数和 completed inventory 拒绝边界。
+
+2026-12-03 更新 [HashiCorp fresh Authority root set](hashicorp-authority-root-set-20261203.md)：
+MigrationRollout 首启校验已接入 manifest-only 多成员 root 的 source-cut 与逐成员
+身份复核；rollback fresh-root quarantine、weighted-WAL/native conversion、operator
+fence、跨机和掉电仍明确保持未闭合。
 2026-12-01 RPC frame-MAC screen records the existing assembled handshake microbenchmark and rejects a global pool because steady-state authentication already owns per-connection scratch. Keep the formal old/current gap and durable confirmation boundary unchanged. See [screen](rpc-frame-mac-screen-20261201.md).
 2026-12-01 Added the first-start post-activation readback recheck: the initial target proof is not reused after hold release and leader completion; every member inventory digest and static identity field is checked again. See [record](migration-rollout-first-start-readback-recheck-20261201.md).
 2026-12-01 首启 fresh seed 的 rollback 现在绑定 initializing seed inventory，调用现有逐成员 quarantine 校验；completed target inventory 仍使用 target-state rollback。该项只收敛本机失败恢复边界，WAL/native 转换、operator drain/fence、跨机和掉电仍保持 OPEN，见 [`first-start seed rollback`](migration-rollout-first-start-seed-rollback-20261201.md)。

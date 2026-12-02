@@ -1,3 +1,5 @@
+2026-12-03 下一步：为 fresh-root first-start rollback 接入显式 per-member quarantine（复用 root manifest-only 语义，缺失/部分移动 fail closed），然后以真实 weighted receipt/native manifest 驱动 MigrationRollout；继续保持 weighted-WAL/native conversion、operator fence、跨机与掉电边界 OPEN。
+
 2026-12-03 下一步：把 fresh Authority root-set 接入 MigrationRollout first-start 校验和 rollback，使 primary/其他 member roots 都走明确的 manifest-only 语义；继续保持 seed/CPFSAIM1、weighted-WAL/native conversion、operator fence、跨机和掉电边界分开。不要把 root-set unit/race 证据写成生产切换 PASS。
 
 2026-12-03 修复回归且三轮 aggregate batchcmp 已完成；不要重复同一 aggregate 矩阵。若需评估 `direct.begin_prepare_batch` 单项收益，先增加不改变其他 whole-file batch 行为的实际方法计数或 paired capability-off A/B；随后回到 HashiCorp engine-open/snapshot/member wiring 与离线迁移 executor/rollback 优先项。

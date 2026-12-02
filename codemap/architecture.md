@@ -918,3 +918,9 @@ The disk-bound loader reads those sidecars from each state directory as a pre-St
 around the existing offline Authority directory staging and quarantine APIs.
 It validates the result after execution and emits manifest/digest evidence;
 HashiCorp WAL conversion and multi-member state remain separate flows.
+2026-12-03 HashiCorp first-start `MigrationRollout` now has an explicit
+manifest-only root-set branch: source stable cut is checked without requiring a
+prepared primary `authority.db`, then all target member roots are checked for
+canonical migration/target manifests and forbidden local database markers.
+Legacy prepared destination validation remains the default; fresh-root rollback
+and weighted-WAL/native conversion are not implied.

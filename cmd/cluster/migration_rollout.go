@@ -926,6 +926,10 @@ func (r *MigrationRollout) validateBundleForStateWithTarget(state migrationRollo
 }
 
 func (r *MigrationRollout) validateBundleWithoutTarget() (MigrationBundle, error) {
+	if r.hashiCorpFreshAuthorityRootSetConfigured() {
+		return ValidateMigrationBundleForHashiCorpFirstStart(r.cfg.AuthoritySourceDirectory,
+			r.cfg.NativeManifestPath, r.cfg.NativeDestinationDirectory, r.cfg.Destination)
+	}
 	return validateMigrationBundle(r.cfg.AuthoritySourceDirectory, r.cfg.AuthorityDestinationDirectory,
 		r.cfg.NativeManifestPath, r.cfg.NativeDestinationDirectory, r.cfg.Destination, nil)
 }
@@ -978,6 +982,10 @@ func (r *MigrationRollout) hashiCorpFirstStartConfigured() bool {
 		strings.TrimSpace(r.cfg.HashiCorpFirstStartSeedInventoryPath) != ""
 }
 
+func (r *MigrationRollout) hashiCorpFreshAuthorityRootSetConfigured() bool {
+	return r.hashiCorpFirstStartConfigured() && len(r.cfg.HashiCorpAuthorityDestinationDirectories) != 0
+}
+
 // validateHashiCorpFirstStartPreflight binds the initializing seed to the
 // exact target, conversion receipt and every on-disk member sidecar. It is
 // deliberately separate from ValidateMigrationBundleWithHashiCorpTarget:
@@ -1026,6 +1034,11 @@ func (r *MigrationRollout) validateHashiCorpFirstStartPreflight(authorityManifes
 	if _, err := clusterauthority.LoadAndValidateHashiCorpFirstStartRestoreBundle(
 		r.cfg.HashiCorpFirstStartRestoreBundlePath, authorityManifest, target, receipt, seed, r.cfg.HashiCorpTargetStateDirectories); err != nil {
 		return clusterauthority.HashiCorpTargetManifest{}, fmt.Errorf("%w: validate HashiCorp first-start restore bundle: %v", ErrMigrationRollout, err)
+	}
+	if r.hashiCorpFreshAuthorityRootSetConfigured() {
+		if err := clusterauthority.ValidateHashiCorpAuthorityRootSet(target, authorityManifest, r.cfg.HashiCorpAuthorityDestinationDirectories); err != nil {
+			return clusterauthority.HashiCorpTargetManifest{}, fmt.Errorf("%w: validate fresh HashiCorp Authority root set: %v", ErrMigrationRollout, err)
+		}
 	}
 	return target, nil
 }
@@ -1451,7 +1464,13 @@ func (r *MigrationRollout) materializeHashiCorpTargetManifest(state migrationRol
 	if r.cfg.Destination.Engine != clusterauthority.EngineHashiCorpRaft {
 		return nil
 	}
-	authorityManifest, err := clusterauthority.LoadAuthorityMigrationManifest(r.cfg.AuthorityDestinationDirectory)
+	var authorityManifest clusterauthority.AuthorityMigrationManifest
+	var err error
+	if r.hashiCorpFreshAuthorityRootSetConfigured() {
+		authorityManifest, err = clusterauthority.ValidateAuthorityMigrationSource(r.cfg.AuthoritySourceDirectory, r.cfg.Destination.Engine)
+	} else {
+		authorityManifest, err = clusterauthority.LoadAuthorityMigrationManifest(r.cfg.AuthorityDestinationDirectory)
+	}
 	if err != nil {
 		return err
 	}
