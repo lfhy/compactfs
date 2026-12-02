@@ -376,10 +376,18 @@ func (s *Server) publishCommitCombinedBatch(ctx context.Context, items []publish
 		return clusterstore.BatchDependency{
 			Commands: []clustermeta.DomainPayload{{Domain: "namespace", Payload: prepared.Payload()}},
 			Publish:  func() error { return prepared.Publish(ctx, first) },
-			Abort:    prepared.Abort,
+			PublishWithProof: func(proof *clustermeta.PostCommitProof) error {
+				return prepared.PublishCommitted(ctx, first, proof)
+			},
+			Abort: prepared.Abort,
 		}, nil
 	}
-	records, err := s.cfg.Store.PublishBatchWith(ctx, publications, extend)
+	var records []clusterstore.Record
+	if s.cfg.Store.SupportsPublishBatchWithProof() {
+		records, _, err = s.cfg.Store.PublishBatchWithProof(ctx, publications, extend)
+	} else {
+		records, err = s.cfg.Store.PublishBatchWith(ctx, publications, extend)
+	}
 	if err != nil {
 		return nil, err
 	}

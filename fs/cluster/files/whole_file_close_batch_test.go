@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
 
 func TestCreateDataWriteCloseBatchThreeFilesTwoRanges(t *testing.T) {
@@ -253,7 +254,7 @@ func TestCreateDataWriteCloseBatchPreparesFilesConcurrently(t *testing.T) {
 		t.Fatalf("begin_prepare calls=%d want %d", begins.Load(), len(items))
 	}
 	if elapsed >= time.Second {
-		t.Fatalf("eight 150ms preparations took %s; they did not overlap", elapsed)
+		t.Fatalf("%d 150ms preparations took %s; they did not overlap", len(items), elapsed)
 	}
 	if calls.count(publishCloseBatchMethod) != 1 {
 		t.Fatalf("concurrent batch final RPCs=%v", calls.methods)
@@ -453,6 +454,49 @@ func TestPublishCloseBatchStaleIdentityIsDefinite(t *testing.T) {
 				t.Fatalf("reply=%+v want errno=%d", result, test.errno)
 			}
 		})
+	}
+}
+
+func TestCreateDataWriteCloseBatchUsesExactRangeProofLane(t *testing.T) {
+	var proofCommits atomic.Int64
+	var f *cdcConsensusFixture
+	f = newConsensusFixture(t, false, true, true, func(cfg *ServerConfig) {
+		cfg.Store.SetBatchWithProofCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]cm.DomainPayload, error)) (*cm.PostCommitProof, error) {
+			consensus := f.nodes["a"].a
+			for _, node := range f.nodes {
+				if node.a.Status().Role == "leader" {
+					consensus = node.a
+					break
+				}
+			}
+			_, proof, err := consensus.TransactBatchWithPostCommitProof(ctx, prepare)
+			if err == nil {
+				if proof == nil {
+					t.Error("successful whole-file batch range did not mint an exact proof")
+				} else {
+					proofCommits.Add(1)
+				}
+			}
+			return proof, err
+		})
+	})
+	client, _ := newWholeFileClient(t, f.files, false, nil)
+	items := make([]WholeFileWriteItem, 3)
+	for index := range items {
+		items[index] = WholeFileWriteItem{Name: fmt.Sprintf("exact-batch-%d", index), Body: bytes.Repeat([]byte{byte('a' + index)}, 4096)}
+	}
+	results, err := client.CreateDataWriteCloseBatch(f.ctx, 1, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if proofCommits.Load() != 1 {
+		t.Fatalf("exact proof batch commits=%d want=1", proofCommits.Load())
+	}
+	for index, result := range results {
+		if !result.Closed || result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathCombined {
+			t.Fatalf("exact proof result %d=%+v", index, result)
+		}
+		publishCommitReadback(t, f.files, result.File.Inode(), items[index].Body)
 	}
 }
 

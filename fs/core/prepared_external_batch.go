@@ -308,7 +308,21 @@ func (p *PreparedExternalCommitBatch) BindWindows(ctx context.Context, refs []ch
 // performs one metadata Sync covering the complete batch. The durable range has
 // already applied each native command. A panic after that point enters the
 // namespace recovery barrier but never leaves a file or mutation gate held.
-func (p *PreparedExternalCommitBatch) Publish(ctx context.Context, exactSequence uint64) (err error) {
+func (p *PreparedExternalCommitBatch) Publish(ctx context.Context, exactSequence uint64) error {
+	return p.publish(ctx, exactSequence, nil)
+}
+
+// PublishCommitted is the exact-range form of Publish. proof may authorize
+// skipping only the duplicate post-publication metadata Sync after this batch's
+// native namespace command has already applied and synced in the ordered range.
+// A missing, foreign, stale or revoked proof retains the original full path.
+// The caller retains ownership of proof and must revoke it at the operation
+// boundary; this method consumes it at most once.
+func (p *PreparedExternalCommitBatch) PublishCommitted(ctx context.Context, exactSequence uint64, proof meta.PostCommitRangeProof) error {
+	return p.publish(ctx, exactSequence, proof)
+}
+
+func (p *PreparedExternalCommitBatch) publish(ctx context.Context, exactSequence uint64, proof meta.PostCommitRangeProof) (err error) {
 	if p == nil {
 		return meta.ErrPreparedModificationConsumed
 	}
@@ -352,13 +366,32 @@ func (p *PreparedExternalCommitBatch) Publish(ctx context.Context, exactSequence
 	for index := range p.entries {
 		generations[index] = p.entries[index].File.h.dirtyGeneration.Load()
 	}
-	if err := p.fs.SyncMetadata(ctx); err != nil {
+	if err := p.confirmOrSyncMetadata(ctx, proof, exactSequence); err != nil {
 		return err
 	}
 	for index := range p.entries {
 		p.entries[index].File.h.markDurableAt(generations[index], true)
 	}
 	return nil
+}
+
+// confirmOrSyncMetadata uses at most one exact range proof. It never treats a
+// stale proof as success and never retries through a weaker path after a
+// proof-confirmation error.
+func (p *PreparedExternalCommitBatch) confirmOrSyncMetadata(ctx context.Context, proof meta.PostCommitRangeProof, exactSequence uint64) error {
+	if proof != nil && !p.fs.orphansPending.Load() {
+		if syncer, ok := p.fs.namespace.Store().Engine.(meta.PostCommitRangeSyncer); ok {
+			used, err := syncer.ConfirmPostCommitRange(ctx, proof, exactSequence)
+			if used || err != nil {
+				proof.Revoke()
+				return err
+			}
+		}
+	}
+	if proof != nil {
+		proof.Revoke()
+	}
+	return p.fs.SyncMetadata(ctx)
 }
 
 // Abort releases every file gate, quota adjustment and the namespace mutation
