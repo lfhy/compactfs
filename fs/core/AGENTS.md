@@ -158,3 +158,4 @@ Update/Sync 对，整条历史写入路径保留原准入，不在本步优化�
 The single pure-Go disk4 A/B for the direct snapshot proof was only a 1k
 same-host direction check (append 83.069→85.215 ops/s; write 98.617→101.595);
 it is not a qualification result. See [`docs/core-direct-snapshot-proof-ab-20261128.md`](../../docs/core-direct-snapshot-proof-ab-20261128.md).
+2026-12-02 `PrepareExternalDirectBatchAdmitted` prepares 1..8 direct mappings on one FileSystem under sorted file/op gates and one namespace mutation reservation. `BindWindows` validates all canonical references and binds the one native namespace command to the range sequence; `Publish` installs all mappings, performs one metadata Sync, and defers gate release on panic with sticky recovery. Scalar `PreparedExternalCommit.Publish` now also defers its file/op gates. RF3, CAS, lease admission and durability levels are unchanged. See [record](../../../docs/files-wholefile-close-batch-20261202.md).

@@ -84,19 +84,24 @@ type VolumeInfo struct {
 	// WholeFileClose combines the final prepared-object publication with the
 	// original server-side file Sync/Close lifecycle. It is only advertised for
 	// the exact new-file first window returned by CreateWithLease.
-	WholeFileClose     bool            `json:"whole_file_close,omitempty"`
-	AtomicAppend       bool            `json:"atomic_append,omitempty"`
-	WriterRenew        bool            `json:"writer_renew,omitempty"`
-	WriterRenewObjects bool            `json:"writer_renew_objects,omitempty"`
-	Encoder            string          `json:"encoder,omitempty"`
-	Version            int             `json:"version"`
-	VolumeID           string          `json:"volume_id"`
-	Format             fsformat.Volume `json:"format"`
-	DirectoryPageSize  int             `json:"directory_page_size"`
-	HasWriteback       bool            `json:"has_writeback"`
-	MaxIO              int             `json:"max_io"`
-	NodeID             string          `json:"node_id"`
-	MetadataChanges    bool            `json:"metadata_changes,omitempty"`
+	WholeFileClose bool `json:"whole_file_close,omitempty"`
+	// WholeFileCloseBatch publishes K prepared new objects and their K
+	// namespace mappings in one ordered placement+namespace range, then closes
+	// the K exact handles. It requires the create batch and whole-file close
+	// prerequisites and changes no RF3, Lease/Fence/CAS or Sync boundary.
+	WholeFileCloseBatch bool            `json:"whole_file_close_batch,omitempty"`
+	AtomicAppend        bool            `json:"atomic_append,omitempty"`
+	WriterRenew         bool            `json:"writer_renew,omitempty"`
+	WriterRenewObjects  bool            `json:"writer_renew_objects,omitempty"`
+	Encoder             string          `json:"encoder,omitempty"`
+	Version             int             `json:"version"`
+	VolumeID            string          `json:"volume_id"`
+	Format              fsformat.Volume `json:"format"`
+	DirectoryPageSize   int             `json:"directory_page_size"`
+	HasWriteback        bool            `json:"has_writeback"`
+	MaxIO               int             `json:"max_io"`
+	NodeID              string          `json:"node_id"`
+	MetadataChanges     bool            `json:"metadata_changes,omitempty"`
 	// EntryVersioning advertises accepted-image compare-and-swap publication.
 	// EntryPathVersioning additionally advertises atomic ancestry checks for
 	// adapters that resolve textual paths before the final CAS.
@@ -112,49 +117,53 @@ type VolumeInfo struct {
 }
 
 type request struct {
-	Items          []CreateBatchItem       `json:"items,omitempty"`
-	Publications   []directPublication     `json:"publications,omitempty"`
-	Contents       []contentProbe          `json:"contents,omitempty"`
-	ChangesAfter   meta.ChangeCursor       `json:"changes_after,omitzero"`
-	XattrName      []byte                  `json:"xattr_name,omitempty"`
-	XattrValue     []byte                  `json:"xattr_value,omitempty"`
-	XattrFlags     uint32                  `json:"xattr_flags,omitempty"`
-	Rdev           uint32                  `json:"rdev,omitempty"`
-	GrantFormat    int                     `json:"grant_format,omitempty"`
-	Lease          string                  `json:"lease,omitempty"`
-	LeaseEpoch     uint64                  `json:"lease_epoch,omitempty"`
-	LeaseFence     uint64                  `json:"lease_fence,omitempty"`
-	ObjectID       string                  `json:"object_id,omitempty"`
-	Descriptor     *clusterdata.Descriptor `json:"descriptor,omitempty"`
-	Reference      wireRef                 `json:"reference,omitzero"`
-	References     []wireRef               `json:"references,omitempty"`
-	Receipts       []clusterdata.Receipt   `json:"receipts,omitempty"`
-	Session        string                  `json:"session"`
-	Handle         string                  `json:"handle,omitempty"`
-	Inode          uint64                  `json:"inode,omitempty"`
-	Parent         uint64                  `json:"parent,omitempty"`
-	Name           string                  `json:"name,omitempty"`
-	NewParent      uint64                  `json:"new_parent,omitempty"`
-	NewName        string                  `json:"new_name,omitempty"`
-	RenameFlags    meta.RenameFlags        `json:"rename_flags,omitempty"`
-	UnlinkKind     meta.UnlinkKind         `json:"unlink_kind,omitempty"`
-	Target         []byte                  `json:"target,omitempty"`
-	Kind           meta.Kind               `json:"kind,omitempty"`
-	Mode           uint32                  `json:"mode,omitempty"`
-	UID            uint32                  `json:"uid,omitempty"`
-	GID            uint32                  `json:"gid,omitempty"`
-	Cursor         string                  `json:"cursor,omitempty"`
-	Limit          int                     `json:"limit,omitempty"`
-	Attr           core.AttrUpdate         `json:"attr,omitzero"`
-	Offset         int64                   `json:"offset,omitempty"`
-	Size           int64                   `json:"size,omitempty"`
-	Hash           string                  `json:"hash,omitempty"`
-	Backend        bool                    `json:"backend,omitempty"`
-	ReadOnly       bool                    `json:"read_only,omitempty"`
-	Expected       *meta.EntryVersion      `json:"expected,omitempty"`
-	SourceExpected *meta.EntryVersion      `json:"source_expected,omitempty"`
-	PathGuarded    bool                    `json:"path_guarded,omitempty"`
-	Ancestry       []meta.DentryVersion    `json:"ancestry,omitempty"`
+	Items        []CreateBatchItem       `json:"items,omitempty"`
+	Publications []directPublication     `json:"publications,omitempty"`
+	Contents     []contentProbe          `json:"contents,omitempty"`
+	ChangesAfter meta.ChangeCursor       `json:"changes_after,omitzero"`
+	XattrName    []byte                  `json:"xattr_name,omitempty"`
+	XattrValue   []byte                  `json:"xattr_value,omitempty"`
+	XattrFlags   uint32                  `json:"xattr_flags,omitempty"`
+	Rdev         uint32                  `json:"rdev,omitempty"`
+	GrantFormat  int                     `json:"grant_format,omitempty"`
+	Lease        string                  `json:"lease,omitempty"`
+	LeaseEpoch   uint64                  `json:"lease_epoch,omitempty"`
+	LeaseFence   uint64                  `json:"lease_fence,omitempty"`
+	ObjectID     string                  `json:"object_id,omitempty"`
+	Descriptor   *clusterdata.Descriptor `json:"descriptor,omitempty"`
+	Reference    wireRef                 `json:"reference,omitzero"`
+	References   []wireRef               `json:"references,omitempty"`
+	Receipts     []clusterdata.Receipt   `json:"receipts,omitempty"`
+	// BatchClose is populated only by the strict method-specific decoder for
+	// direct.publish_commit_close_batch; the generic dispatcher never accepts
+	// these ownership fields under any other method.
+	BatchClose     []publishCloseBatchItemRequest `json:"-"`
+	Session        string                         `json:"session"`
+	Handle         string                         `json:"handle,omitempty"`
+	Inode          uint64                         `json:"inode,omitempty"`
+	Parent         uint64                         `json:"parent,omitempty"`
+	Name           string                         `json:"name,omitempty"`
+	NewParent      uint64                         `json:"new_parent,omitempty"`
+	NewName        string                         `json:"new_name,omitempty"`
+	RenameFlags    meta.RenameFlags               `json:"rename_flags,omitempty"`
+	UnlinkKind     meta.UnlinkKind                `json:"unlink_kind,omitempty"`
+	Target         []byte                         `json:"target,omitempty"`
+	Kind           meta.Kind                      `json:"kind,omitempty"`
+	Mode           uint32                         `json:"mode,omitempty"`
+	UID            uint32                         `json:"uid,omitempty"`
+	GID            uint32                         `json:"gid,omitempty"`
+	Cursor         string                         `json:"cursor,omitempty"`
+	Limit          int                            `json:"limit,omitempty"`
+	Attr           core.AttrUpdate                `json:"attr,omitzero"`
+	Offset         int64                          `json:"offset,omitempty"`
+	Size           int64                          `json:"size,omitempty"`
+	Hash           string                         `json:"hash,omitempty"`
+	Backend        bool                           `json:"backend,omitempty"`
+	ReadOnly       bool                           `json:"read_only,omitempty"`
+	Expected       *meta.EntryVersion             `json:"expected,omitempty"`
+	SourceExpected *meta.EntryVersion             `json:"source_expected,omitempty"`
+	PathGuarded    bool                           `json:"path_guarded,omitempty"`
+	Ancestry       []meta.DentryVersion           `json:"ancestry,omitempty"`
 }
 
 type plan struct {
@@ -636,6 +645,51 @@ func decodeCreateWithLeaseBatchReply(raw json.RawMessage) (reply, error) {
 		return reply{}, err
 	}
 	return wire.internalReply()
+}
+
+// publishCloseBatchItemRequest is one exact published object/handle pair in the
+// optional multi-file final request. The server never infers an ownership field
+// from a different item or from the session-level request.
+type publishCloseBatchItemRequest struct {
+	Handle   string                `json:"handle"`
+	Lease    string                `json:"lease"`
+	ObjectID string                `json:"object_id"`
+	Receipts []clusterdata.Receipt `json:"receipts,omitempty"`
+}
+
+type publishCloseBatchRequest struct {
+	Session string                         `json:"session"`
+	Items   []publishCloseBatchItemRequest `json:"items"`
+}
+
+type publishCloseBatchItemResult struct {
+	Status  string        `json:"status,omitempty"`
+	Errno   uint32        `json:"errno,omitempty"`
+	Message string        `json:"message,omitempty"`
+	Object  *directObject `json:"object,omitempty"`
+}
+
+type publishCloseBatchReply struct {
+	Items []publishCloseBatchItemResult `json:"items"`
+}
+
+func decodePublishCloseBatchRequest(raw json.RawMessage) (request, error) {
+	var wire publishCloseBatchRequest
+	if err := decodeStrictJSON(raw, &wire); err != nil {
+		return request{}, err
+	}
+	if wire.Session == "" || len(wire.Session) > 128 {
+		return request{}, errors.New("session required")
+	}
+	return request{Session: wire.Session, BatchClose: wire.Items}, nil
+}
+
+func decodePublishCloseBatchReply(raw json.RawMessage) (publishCloseBatchReply, error) {
+	var wire publishCloseBatchReply
+	if err := decodeStrictJSON(raw, &wire); err != nil {
+		return publishCloseBatchReply{}, err
+	}
+	return wire, nil
 }
 
 func callResult(ctx context.Context, rpc *cluster.RPCClient, method string, args, result any) error {

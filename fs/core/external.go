@@ -491,10 +491,16 @@ func (p *PreparedExternalCommit) publish(ctx context.Context, exactSequence uint
 	p.done = true
 	p.mu.Unlock()
 	f := p.file
+	defer f.h.opMu.Unlock()
+	defer f.mu.Unlock()
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			p.fs.namespace.EnterRecovery()
+			panic(recovered)
+		}
+	}()
 	if err := plan.Publish(exactSequence); err != nil {
 		p.fs.reconcileQuota()
-		f.h.opMu.Unlock()
-		f.mu.Unlock()
 		return err
 	}
 	// Drain happened before the comparison, so no dirty raw/job owner survives.
@@ -514,8 +520,6 @@ func (p *PreparedExternalCommit) publish(ctx context.Context, exactSequence uint
 	if err == nil {
 		f.h.markDurableAt(generation, true)
 	}
-	f.h.opMu.Unlock()
-	f.mu.Unlock()
 	return err
 }
 

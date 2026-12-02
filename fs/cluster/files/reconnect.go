@@ -178,6 +178,10 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 		_ = rpc.Close()
 		return errors.Join(syscall.ESTALE, err)
 	}
+	if r.Volume.WholeFileCloseBatch != baseline.WholeFileCloseBatch {
+		_ = rpc.Close()
+		return errors.Join(syscall.ESTALE, errors.New("whole-file close batch capability changed across reconnect"))
+	}
 	if err := validateHomeWriter(r.Volume, c.config.Consistency); err != nil {
 		_ = rpc.Close()
 		return err
@@ -191,6 +195,7 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 	c.info.CreateWithLease = r.Volume.CreateWithLease
 	c.info.CreateWithLeaseBatch = r.Volume.CreateWithLeaseBatch
 	c.info.WholeFileClose = r.Volume.WholeFileClose
+	c.info.WholeFileCloseBatch = r.Volume.WholeFileCloseBatch
 	c.info.AtomicAppend = r.Volume.AtomicAppend
 	c.info.WriterRenew = r.Volume.WriterRenew
 	c.info.WriterRenewObjects = r.Volume.WriterRenewObjects

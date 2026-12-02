@@ -273,18 +273,24 @@ func (p *PreparedModification) Publish(sequence uint64) error {
 	}
 	p.done = true
 	p.mu.Unlock()
+	n := p.namespace
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			n.EnterRecovery()
+			panic(recovered)
+		}
+	}()
+	defer n.mutationMu.Unlock()
 	err := error(nil)
 	if sequence != bound {
 		err = ErrPreparedModificationSequence
 	} else {
-		n := p.namespace
 		n.mu.Lock()
+		defer n.mu.Unlock()
 		n.publishEntryLocked(cloneEntry(p.entry))
 		n.acceptTimesLocked(p.inode, p.stamp, true, true)
 		n.recordChangeLocked(true, Dentry{}, Dentry{}, p.inode)
-		n.mu.Unlock()
 	}
-	p.namespace.mutationMu.Unlock()
 	return err
 }
 

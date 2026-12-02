@@ -44,7 +44,11 @@ func (s *Server) publishDirectObject(ctx context.Context, l *writeLease, q reque
 }
 
 func (s *Server) verifyDirectReceipts(q request) error {
-	for _, receipt := range q.Receipts {
+	return s.verifyReceiptList(q.Receipts)
+}
+
+func (s *Server) verifyReceiptList(receipts []clusterdata.Receipt) error {
+	for _, receipt := range receipts {
 		key, ok := s.cfg.DataKeys[receipt.NodeID]
 		if !ok {
 			return syscall.EACCES
@@ -60,6 +64,7 @@ func (s *Server) verifyDirectReceipts(q request) error {
 // mapping and placement publication in one ordered Authority range.
 type preparedDirectFile interface {
 	PrepareExternalDirectAdmitted(context.Context, string, int64, chunk.Ref, int, bool, time.Time, meta.CommitAdmission) (*core.PreparedExternalCommit, error)
+	DirectBatchItem(string, int64, chunk.Ref, int, bool, time.Time, meta.CommitAdmission) core.ExternalDirectBatchItem
 }
 
 // publishCommitCombined proposes placement and its dependent namespace mapping

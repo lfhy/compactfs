@@ -1,0 +1,402 @@
+package files
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"syscall"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/cluster"
+	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
+	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
+	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
+	"github.com/lfhy/compactfs/fs/core"
+)
+
+const publishCloseBatchMethod = "direct.publish_commit_close_batch"
+
+// wholeFileCloseBatchEnabled advertises the optional K-file final request only
+// when the create batch, whole-file close and placement batch prerequisites all
+// exist. Every item still revalidates its own exact lease, object and receipts.
+func (s *Server) wholeFileCloseBatchEnabled() bool {
+	return s != nil && s.wholeFileCloseEnabled() && s.createWithLeaseBatchEnabled() &&
+		s.cfg.Store != nil && s.cfg.Store.SupportsPublishBatch()
+}
+
+type publishCommitBatchItem struct {
+	file     preparedDirectFile
+	lease    *writeLease
+	object   *preparedObject
+	receipts []clusterdata.Receipt
+}
+
+// handlePublishCommitCloseBatch publishes K already-prepared new objects and
+// their K namespace mappings in one ordered placement+namespace range, then
+// closes the K exact handles. All K files have distinct inodes and were created
+// by one bounded create batch; the method never accepts a canonical hit or a
+// partially published object. A definite validation failure occurs before any
+// proposal and creates no mapping. An unknown range outcome enters the sticky
+// namespace recovery barrier and never returns durable_closed.
+func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Principal, q request) (result any, resultErr error) {
+	items := q.BatchClose
+	if !s.wholeFileCloseBatchEnabled() {
+		return publishCloseBatchFailure(items, syscall.ENOSYS), nil
+	}
+	if len(items) < 1 || len(items) > maxCreateBatchItems {
+		return publishCloseBatchFailure(items, syscall.EINVAL), nil
+	}
+	seenHandle := make(map[string]struct{}, len(items))
+	seenLease := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		if item.Handle == "" || item.Lease == "" || item.ObjectID == "" ||
+			len(item.Handle) > 128 || len(item.Lease) > 128 || len(item.ObjectID) > 128 {
+			return publishCloseBatchFailure(items, syscall.EINVAL), nil
+		}
+		if _, duplicate := seenHandle[item.Handle]; duplicate {
+			return publishCloseBatchFailure(items, syscall.EINVAL), nil
+		}
+		if _, duplicate := seenLease[item.Lease]; duplicate {
+			return publishCloseBatchFailure(items, syscall.EINVAL), nil
+		}
+		seenHandle[item.Handle] = struct{}{}
+		seenLease[item.Lease] = struct{}{}
+	}
+
+	files := make([]*sharedFile, len(items))
+	leases := make([]*writeLease, len(items))
+	var tick *time.Ticker
+	defer func() {
+		if tick != nil {
+			tick.Stop()
+		}
+	}()
+	locked := 0
+	for {
+		s.mu.Lock()
+		if err := ctx.Err(); err != nil {
+			s.mu.Unlock()
+			return nil, err
+		}
+		if s.closed {
+			s.mu.Unlock()
+			return publishCloseBatchFailure(items, syscall.ESHUTDOWN), nil
+		}
+		if s.blockedByQuiesce(publishCloseBatchMethod, false) {
+			s.mu.Unlock()
+			return publishCloseBatchFailure(items, syscall.EBUSY), nil
+		}
+		current, exists := s.sessions[q.Session]
+		if !exists {
+			s.mu.Unlock()
+			return publishCloseBatchFailure(items, syscall.EBADF), nil
+		}
+		if current.principal != p.ID {
+			s.mu.Unlock()
+			return publishCloseBatchFailure(items, syscall.EACCES), nil
+		}
+		if current.closing {
+			s.mu.Unlock()
+			return publishCloseBatchFailure(items, syscall.EBADF), nil
+		}
+		identityErr := syscall.Errno(0)
+		seenFile := make(map[*sharedFile]struct{}, len(items))
+		locked = 0
+		for index, item := range items {
+			h, ok := s.handles[item.Handle]
+			if !ok {
+				identityErr = syscall.EBADF
+				break
+			}
+			if h.principal != p.ID {
+				identityErr = syscall.EACCES
+				break
+			}
+			if h.session != q.Session {
+				identityErr = syscall.ESTALE
+				break
+			}
+			l := s.leases[item.Lease]
+			if l == nil {
+				identityErr = syscall.ESTALE
+				break
+			}
+			if l.handle != item.Handle || l.file != h.file {
+				identityErr = syscall.ESTALE
+				break
+			}
+			if l.session != q.Session {
+				identityErr = syscall.EACCES
+				break
+			}
+			if _, duplicate := seenFile[h.file]; duplicate {
+				identityErr = syscall.EINVAL
+				break
+			}
+			seenFile[h.file] = struct{}{}
+			files[index], leases[index] = h.file, l
+		}
+		if identityErr != 0 {
+			s.mu.Unlock()
+			return publishCloseBatchFailure(items, identityErr), nil
+		}
+		order := make([]*sharedFile, 0, len(files))
+		for _, f := range files {
+			order = append(order, f)
+		}
+		sort.Slice(order, func(i, j int) bool { return order[i].file.Inode() < order[j].file.Inode() })
+		busy := false
+		for _, f := range order {
+			if !f.mu.TryLock() {
+				busy = true
+				break
+			}
+			locked++
+		}
+		if busy {
+			for locked > 0 {
+				locked--
+				order[locked].mu.Unlock()
+			}
+			s.mu.Unlock()
+			if tick == nil {
+				tick = time.NewTicker(time.Millisecond)
+			}
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-tick.C:
+			}
+			continue
+		}
+		for index, item := range items {
+			if refusal := s.validatePublishCloseBatchItem(leases[index], files[index], item); refusal != 0 {
+				for locked > 0 {
+					locked--
+					order[locked].mu.Unlock()
+				}
+				s.mu.Unlock()
+				return publishCloseBatchFailure(items, refusal), nil
+			}
+		}
+		s.touchSession(q.Session, p.ID)
+		if err := s.beginMutationLocked(); err != nil {
+			for locked > 0 {
+				locked--
+				order[locked].mu.Unlock()
+			}
+			s.mu.Unlock()
+			return publishCloseBatchFailure(items, failureErrno(err)), nil
+		}
+		break
+	}
+	counted := true
+	lockOrder := make([]*sharedFile, len(files))
+	copy(lockOrder, files)
+	sort.Slice(lockOrder, func(i, j int) bool { return lockOrder[i].file.Inode() < lockOrder[j].file.Inode() })
+	defer func() {
+		for index := len(lockOrder) - 1; index >= 0; index-- {
+			lockOrder[index].mu.Unlock()
+		}
+		s.mu.Unlock()
+		if counted {
+			s.endMutation()
+		}
+	}()
+	publicationStarted := false
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			if publicationStarted {
+				s.enterCreateLeaseRecoveryLocked()
+				answer := publishCloseBatchFailure(items, 0)
+				for index := range answer.Items {
+					entry := &answer.Items[index]
+					entry.Status = wholeFileOutcomeUnknown
+					entry.Message = fmt.Sprintf("whole-file final batch panic: %v", recovered)
+				}
+				result = answer
+				resultErr = errors.Join(clustermeta.ErrIndeterminate, fmt.Errorf("whole-file final batch panic: %v", recovered))
+			} else {
+				result = publishCloseBatchFailure(items, syscall.EIO)
+				resultErr = fmt.Errorf("whole-file final batch panic before publication: %v", recovered)
+			}
+		}
+	}()
+
+	objects := make([]*preparedObject, len(items))
+	publishItems := make([]publishCommitBatchItem, len(items))
+	for index, item := range items {
+		l := leases[index]
+		obj := l.objects[item.ObjectID]
+		objects[index] = obj
+		publishItems[index] = publishCommitBatchItem{
+			file: files[index].file.(preparedDirectFile), lease: l, object: obj, receipts: item.Receipts,
+		}
+	}
+	publicationStarted = true
+	records, err := s.publishCommitCombinedBatch(ctx, publishItems)
+	if err != nil {
+		status := wholeFileRejected
+		if errors.Is(err, clustermeta.ErrIndeterminate) {
+			s.enterCreateLeaseRecoveryLocked()
+			status = wholeFileOutcomeUnknown
+		}
+		answer := publishCloseBatchFailure(items, failureErrno(s.leaseError(err)))
+		for index := range answer.Items {
+			answer.Items[index].Status = status
+			answer.Items[index].Message = err.Error()
+		}
+		return answer, nil
+	}
+	if len(records) != len(items) {
+		s.enterCreateLeaseRecoveryLocked()
+		answer := publishCloseBatchFailure(items, 0)
+		for index := range answer.Items {
+			answer.Items[index].Status = wholeFileOutcomeUnknown
+			answer.Items[index].Message = "whole-file final batch returned an unexpected record count"
+		}
+		return answer, errors.Join(clustermeta.ErrIndeterminate, errors.New("whole-file final batch returned an unexpected record count"))
+	}
+	answer := publishCloseBatchReply{Items: make([]publishCloseBatchItemResult, len(items))}
+	for index, item := range items {
+		obj := objects[index]
+		ref := records[index].Reference()
+		obj.ref, obj.published = ref, true
+		s.dropLease(item.Lease)
+		committed := &directObject{ID: item.ObjectID, Ref: toWire(ref), Existing: true}
+		answer.Items[index] = publishCloseBatchItemResult{Status: wholeFileDurableClosed, Object: committed}
+		if closeErr := s.closeHandleLocked(ctx, request{Session: q.Session, Handle: item.Handle}, files[index], "file.close"); closeErr != nil {
+			answer.Items[index].Status = wholeFileMappingCommittedClosePending
+			answer.Items[index].Message = closeErr.Error()
+			continue
+		}
+		s.rememberClosedHandleLocked(item.Handle, p.ID, q.Session)
+	}
+	return answer, nil
+}
+
+func (s *Server) validatePublishCloseBatchItem(l *writeLease, f *sharedFile, item publishCloseBatchItemRequest) syscall.Errno {
+	if l == nil || f == nil || l.file != f || l.handle != item.Handle || !l.createFirst || l.append || !l.window ||
+		l.plan.Index != 0 || l.end != l.plan.Size || l.plan.Ref.ref() != (chunk.Ref{}) ||
+		len(l.objects) != 1 || l.pendingObjects != 0 || l.durable == nil {
+		return syscall.ESTALE
+	}
+	if _, ok := f.file.(preparedDirectFile); !ok {
+		return syscall.ENOSYS
+	}
+	obj := l.objects[item.ObjectID]
+	if obj == nil {
+		return syscall.EINVAL
+	}
+	descriptor := obj.prepared.Record.Descriptor
+	if descriptor.Codec != "raw" || descriptor.NamespaceID != s.cfg.NamespaceID ||
+		descriptor.RawSize != l.plan.Size || descriptor.RawSize != l.end ||
+		descriptor.Validate(int64(s.cfg.FileSystem.ChunkSize())) != nil {
+		return syscall.EINVAL
+	}
+	if obj.prepared.Existing {
+		// The canonical-hit branch has its own ordinary commit path; keep this
+		// optional batch strictly for new objects so one range can carry K
+		// placement commands and K dependent mappings.
+		return syscall.EAGAIN
+	}
+	if obj.published || len(item.Receipts) != clusterstore.Replicas {
+		return syscall.EINVAL
+	}
+	return 0
+}
+
+// publishCommitCombinedBatch is the K-object form of publishCommitCombined.
+// Placement emits one command per object; extend binds the K prepared namespace
+// mappings to the exact following application sequences and publishes all of
+// them after the single range succeeds. Any planning failure proposes nothing.
+func (s *Server) publishCommitCombinedBatch(ctx context.Context, items []publishCommitBatchItem) ([]clusterstore.Record, error) {
+	if len(items) < 1 || len(items) > maxCreateBatchItems {
+		return nil, syscall.EINVAL
+	}
+	if s.cfg.Store == nil || !s.cfg.Store.SupportsPublishBatch() {
+		return nil, clusterstore.ErrPublishBatchUnsupported
+	}
+	publications := make([]clusterstore.Publication, len(items))
+	canonicals := make([]chunk.Ref, len(items))
+	targets := make([]core.ExternalDirectBatchItem, len(items))
+	for index, item := range items {
+		if err := s.verifyReceiptList(item.receipts); err != nil {
+			return nil, err
+		}
+		obj := item.object
+		if obj == nil || obj.published {
+			return nil, syscall.EINVAL
+		}
+		descriptor := obj.prepared.Record.Descriptor
+		key, _ := chunk.Key(descriptor.RawHash)
+		canonical := obj.prepared.Record.Reference()
+		existing, err := s.cfg.Store.Lookup(ctx, key)
+		switch {
+		case err == nil:
+			if existing.Descriptor.RawHash != descriptor.RawHash || existing.Descriptor.RawSize != descriptor.RawSize {
+				return nil, syscall.EIO
+			}
+			canonical = existing.Reference()
+		case errors.Is(err, backend.ErrNotFound):
+		default:
+			return nil, err
+		}
+		canonicals[index] = canonical
+		targets[index] = item.file.DirectBatchItem(item.lease.plan.Version, item.lease.plan.Size, item.lease.plan.Ref.ref(), item.lease.plan.Index, item.lease.window, item.lease.plan.Expires, s.leaseAdmission(item.lease))
+		publications[index] = clusterstore.Publication{Prepared: obj.prepared, Receipts: item.receipts}
+	}
+	prepared, err := core.PrepareExternalDirectBatchAdmitted(ctx, targets)
+	if err != nil {
+		return nil, err
+	}
+	defer prepared.Abort()
+	extend := func(call context.Context, got []clusterstore.Record, first uint64) (clusterstore.BatchDependency, error) {
+		if len(got) != len(items) {
+			return clusterstore.BatchDependency{}, errors.New("placement batch returned an unexpected record count")
+		}
+		refs := make([]chunk.Ref, len(items))
+		for index, record := range got {
+			ref := record.Reference()
+			descriptor := items[index].object.prepared.Record.Descriptor
+			if _, err := checkedCanonical(ref, descriptor.RawHash, descriptor.RawSize); err != nil {
+				return clusterstore.BatchDependency{}, err
+			}
+			if ref != canonicals[index] {
+				return clusterstore.BatchDependency{}, errors.New("placement batch selected an unexpected canonical reference")
+			}
+			refs[index] = ref
+		}
+		if err := prepared.BindWindows(call, refs, first); err != nil {
+			return clusterstore.BatchDependency{}, err
+		}
+		return clusterstore.BatchDependency{
+			Commands: []clustermeta.DomainPayload{{Domain: "namespace", Payload: prepared.Payload()}},
+			Publish:  func() error { return prepared.Publish(ctx, first) },
+			Abort:    prepared.Abort,
+		}, nil
+	}
+	records, err := s.cfg.Store.PublishBatchWith(ctx, publications, extend)
+	if err != nil {
+		return nil, err
+	}
+	if len(records) != len(items) {
+		return nil, errors.Join(clustermeta.ErrIndeterminate, errors.New("combined publication batch returned an unexpected record count"))
+	}
+	return records, nil
+}
+
+func publishCloseBatchFailure(items []publishCloseBatchItemRequest, errno syscall.Errno) publishCloseBatchReply {
+	reply := publishCloseBatchReply{Items: make([]publishCloseBatchItemResult, len(items))}
+	for index := range reply.Items {
+		reply.Items[index] = publishCloseBatchItemResult{Status: wholeFileRejected, Errno: uint32(errno)}
+	}
+	return reply
+}
+
+func failureErrno(err error) syscall.Errno {
+	return syscall.Errno(failure(err).Errno)
+}
