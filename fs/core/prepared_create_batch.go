@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 
 	"github.com/lfhy/compactfs/fs/meta"
@@ -129,8 +130,13 @@ func (p *PreparedCreateFileBatch) Bind(sequence uint64) error {
 
 // Publish commits every quota reservation, opens every created Handle and
 // releases both outer barriers. The Meta plan owns admission rollback/conserve
-// on failure, so this method must not apply a second quota outcome.
-func (p *PreparedCreateFileBatch) Publish(sequence uint64) ([]*File, error) {
+// on failure, so this method must not apply a second quota outcome. Both
+// barriers are released by deferred unlocks so a panic from an injected
+// durability hook cannot strand topology and quota readers forever. A panic
+// after the native image was created enters the sticky namespace recovery
+// barrier: the durable name cannot be rolled back online, so continuing new
+// mutations would risk reusing an ownerless entry.
+func (p *PreparedCreateFileBatch) Publish(sequence uint64) (files []*File, err error) {
 	if p == nil {
 		return nil, meta.ErrPreparedModificationConsumed
 	}
@@ -145,22 +151,38 @@ func (p *PreparedCreateFileBatch) Publish(sequence uint64) ([]*File, error) {
 	}
 	p.done = true
 	p.mu.Unlock()
+	defer p.fs.quotaSync.RUnlock()
+	defer p.fs.topologyMu.RUnlock()
+	published := false
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			if published {
+				p.fs.namespace.EnterRecovery()
+			}
+			files = nil
+			err = fmt.Errorf("publish prepared create batch: %v", recovered)
+		}
+	}()
 	if err := p.plan.Publish(sequence); err != nil {
-		p.fs.quotaSync.RUnlock()
-		p.fs.topologyMu.RUnlock()
 		return nil, err
 	}
+	published = true
 	entries := p.plan.Entries()
-	files := make([]*File, len(entries))
+	files = make([]*File, len(entries))
 	capability, replicated := p.fs.namespace.Store().Engine.(meta.DurableReplicatedCommitter)
+	// Evaluate the injected durability hook once before installing any handle.
+	// A panic here still releases both barriers and poisons the published
+	// namespace without leaving a half-installed open-file set.
+	durable := false
+	if replicated {
+		durable = capability.DurableReplicatedCommit()
+	}
 	for index, entry := range entries {
 		p.fs.quota.CommitCreate(entry.Inode)
 		file, fresh := p.fs.registerOpenLocked(entry.Inode, p.names[index])
-		markCreatedDurable(file.h, fresh, replicated && capability.DurableReplicatedCommit())
+		markCreatedDurable(file.h, fresh, durable)
 		files[index] = file
 	}
-	p.fs.quotaSync.RUnlock()
-	p.fs.topologyMu.RUnlock()
 	return files, nil
 }
 

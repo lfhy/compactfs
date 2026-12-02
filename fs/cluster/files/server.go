@@ -28,15 +28,16 @@ import (
 // not recursively call the service Gate or Authority ViewBarrier.
 type GenerationBatchIssuer func(context.Context, string, []cluster.Grant) ([]cluster.Credentials, error)
 
-// EntryGateFold is an explicit, immutable composition capability for the two
+// EntryGateFold is an explicit, immutable composition capability for
 // whole-file control requests which already own an ordered Authority write
 // range. It is not a protocol advertisement and does not change the wire or
 // volume format. The omitted dispatcher Gate performs no mutation; the checks
 // it used to provide run in the common Authority gate before index allocation.
 type EntryGateFold struct {
-	// CreateLeaseAdmission validates the captured Files generation before the
+	// CreateLeaseAdmission validates the captured Files generation before a
 	// create reservation and again inside CreateLeaseBatch's prepare callback.
-	// A nil callback retains the dispatcher entry Gate.
+	// It covers the single create and the bounded batch create methods. A nil
+	// callback retains the dispatcher entry Gate.
 	CreateLeaseAdmission func(context.Context) error
 	// PublishCommitClose permits only direct.publish_commit_close to rely on
 	// its strict in-range DirectCommitAdmission and durable lease validation.
@@ -296,7 +297,14 @@ type Server struct {
 	// pendingHandles reserves handle budget for an open or create_data whose
 	// core DataFile call is running after Server.mu is released. It is protected
 	// by Server.mu and is included in every handle/reference admission check.
-	pendingHandles   int
+	pendingHandles int
+	// pendingFiles reserves distinct shared-file slots for an admitted ordered
+	// batch after its core preparation, while that batch is outside Server.mu.
+	// It is protected by Server.mu and included in every file-table capacity
+	// check, so publishing cannot fail merely because an unrelated open took the
+	// final slot. A reservation is released when the batch falls back or its
+	// newly created shared files have all been installed.
+	pendingFiles     int
 	metadataInstance string
 	metadataWatchers map[string]struct{}
 }
@@ -431,7 +439,7 @@ func mutation(method string) bool {
 		return true
 	}
 	switch method {
-	case "setxattr", "removexattr", "mknod", "symlink", "create", "create_data", "create_data_with_lease", "direct.create_data_with_lease_begin_prepare", "setattr", "remove", "rename", "link", "unlink", "rename_entry", "file.setattr", "file.truncate", "file.discard", "write.plan", "block.geometry":
+	case "setxattr", "removexattr", "mknod", "symlink", "create", "create_data", "create_data_with_lease", "create_data_with_lease_batch", "direct.create_data_with_lease_begin_prepare", "setattr", "remove", "rename", "link", "unlink", "rename_entry", "file.setattr", "file.truncate", "file.discard", "write.plan", "block.geometry":
 		return true
 	}
 	return false
@@ -594,7 +602,7 @@ func (s *Server) handleStateRead(ctx context.Context, p cluster.Principal, q req
 		}
 		_, entryVersioning := versionedAccess(fs)
 		_, entryPathVersioning := versionedPathAccess(fs)
-		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, PublishCommit: s.publishCommitEnabled(), PublishBatch: s.publishBatchEnabled(), BeginPrepare: s.beginPrepareEnabled(), CreateWithLease: s.createWithLeaseEnabled(), CreatePrepare: s.createPrepareEnabled(), WholeFileClose: s.wholeFileCloseEnabled(), AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
+		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, PublishCommit: s.publishCommitEnabled(), PublishBatch: s.publishBatchEnabled(), BeginPrepare: s.beginPrepareEnabled(), CreateWithLease: s.createWithLeaseEnabled(), CreateWithLeaseBatch: s.createWithLeaseBatchEnabled(), CreatePrepare: s.createPrepareEnabled(), WholeFileClose: s.wholeFileCloseEnabled(), AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
 	case "heartbeat":
 		return reply{}, nil
 	case "lookup":
@@ -699,6 +707,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		return failure(syscall.E2BIG), nil
 	}
 	q, err := decodeRequest(raw)
+	if method == "create_data_with_lease_batch" {
+		q, err = decodeBatchRequest(raw)
+	}
 	if err != nil {
 		return failure(syscall.EINVAL), nil
 	}
@@ -793,6 +804,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if method == "create_data_with_lease" {
 		return s.handleCreateDataWithLease(ctx, p, q)
 	}
+	if method == "create_data_with_lease_batch" {
+		return s.handleCreateDataWithLeaseBatch(ctx, p, q)
+	}
 	if method == "direct.create_data_with_lease_begin_prepare" {
 		return s.handleCreateDataPrepare(ctx, p, q)
 	}
@@ -819,6 +833,8 @@ func (s *Server) entryGateFolded(method string) bool {
 	switch method {
 	case "create_data_with_lease":
 		return s.cfg.EntryGateFold.CreateLeaseAdmission != nil && s.createWithLeaseEnabled()
+	case "create_data_with_lease_batch":
+		return s.cfg.EntryGateFold.CreateLeaseAdmission != nil && s.createWithLeaseBatchEnabled()
 	case "direct.publish_commit_close":
 		return s.cfg.EntryGateFold.PublishCommitClose && s.cfg.DirectCommitAdmission != nil && s.wholeFileCloseEnabled()
 	default:

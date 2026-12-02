@@ -118,7 +118,7 @@ func (s *Server) handleOpen(ctx context.Context, p cluster.Principal, q request)
 			}
 			continue
 		}
-		if len(s.files) < s.cfg.MaxHandles {
+		if len(s.files)+s.pendingFiles < s.cfg.MaxHandles {
 			s.mu.Unlock()
 			break
 		}

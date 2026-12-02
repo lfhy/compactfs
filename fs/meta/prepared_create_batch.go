@@ -12,6 +12,11 @@ import (
 // prevents an unbounded caller from holding the namespace mutation gate.
 const MaxPreparedCreateBatch = 8
 
+// ErrPreparedCreateBatchPanic reports that installing an already-committed
+// namespace create batch panicked. The namespace enters its sticky recovery
+// barrier because the durable image, not process memory, is authoritative.
+var ErrPreparedCreateBatchPanic = errors.New("prepared namespace create batch publication panicked")
+
 // CreateBatchItem describes one regular file in a same-parent create batch.
 type CreateBatchItem struct {
 	Name string
@@ -242,8 +247,10 @@ func (p *PreparedCreateBatch) Bind(sequence uint64) error {
 // Publish installs every dentry, inode and the shared parent only when the
 // caller-provided sequence equals the one native command binding. A mismatch
 // cannot prove the command absent, so it skips the complete inode range,
-// conserves every admission and enters the sticky recovery barrier.
-func (p *PreparedCreateBatch) Publish(sequence uint64) error {
+// conserves every admission and enters the sticky recovery barrier. Lock
+// release is deferred: a panic while installing the already-durable inode
+// range must not leave the namespace, directory or mutation locks held.
+func (p *PreparedCreateBatch) Publish(sequence uint64) (err error) {
 	if p == nil {
 		return ErrPreparedModificationConsumed
 	}
@@ -260,38 +267,50 @@ func (p *PreparedCreateBatch) Publish(sequence uint64) error {
 	exact := sequence == bound
 	admissions := p.admissions
 	p.admissions = nil
-	if exact {
-		// Successful publication transfers provisional ownership to the caller.
-		admissions = nil
-	}
 	p.done = true
 	p.mu.Unlock()
 	n := p.namespace
-	n.mu.Lock()
-	last := p.entries[len(p.entries)-1].Inode
-	if n.snapshot.NextInode <= last {
-		n.snapshot.NextInode = last + 1
-	}
-	if exact {
-		for _, entry := range p.entries {
-			n.publishEntryLocked(cloneEntry(entry))
-			n.acceptTimesLocked(entry.Inode, p.stamp, true, true)
-			n.addDentryLocked(Dentry{Parent: entry.Parent, Name: entry.Name, Inode: entry.Inode})
+	defer p.dirLock.Unlock()
+	defer n.mutationMu.Unlock()
+	panicked := false
+	func() {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				panicked = true
+			}
+		}()
+		last := p.entries[len(p.entries)-1].Inode
+		if n.snapshot.NextInode <= last {
+			n.snapshot.NextInode = last + 1
 		}
-		n.publishEntryLocked(cloneEntry(p.parent))
-		n.acceptTimesLocked(p.parent.Inode, p.stamp, true, true)
-		n.recordCreateBatchChangesLocked(p.entries)
-	}
-	n.mu.Unlock()
-	var err error
-	if !exact {
-		err = ErrPreparedModificationSequence
+		if exact {
+			for _, entry := range p.entries {
+				n.publishEntryLocked(cloneEntry(entry))
+				n.acceptTimesLocked(entry.Inode, p.stamp, true, true)
+				n.addDentryLocked(Dentry{Parent: entry.Parent, Name: entry.Name, Inode: entry.Inode})
+			}
+			n.publishEntryLocked(cloneEntry(p.parent))
+			n.acceptTimesLocked(p.parent.Inode, p.stamp, true, true)
+			n.recordCreateBatchChangesLocked(p.entries)
+		}
+	}()
+	if panicked {
+		// The native command may already be durable and some entries may be
+		// visible. They cannot be rolled back online; conserve the
+		// provisional quota and stop new mutations until restart rebuilds
+		// the authoritative image.
 		conserveAdmissions(admissions)
 		n.EnterRecovery()
+		return ErrPreparedCreateBatchPanic
 	}
-	p.dirLock.Unlock()
-	p.namespace.mutationMu.Unlock()
-	return err
+	if !exact {
+		conserveAdmissions(admissions)
+		n.EnterRecovery()
+		return ErrPreparedModificationSequence
+	}
+	return nil
 }
 
 func (p *PreparedCreateBatch) Abort() {

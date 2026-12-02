@@ -330,7 +330,7 @@ func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Princi
 			}
 			continue
 		}
-		if f == nil && len(s.files) >= s.cfg.MaxHandles {
+		if f == nil && len(s.files)+s.pendingFiles >= s.cfg.MaxHandles {
 			s.mu.Unlock()
 			if err := s.evictIdleOpenFile(ctx, tried); err != nil {
 				if ctx.Err() != nil {

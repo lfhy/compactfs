@@ -17,6 +17,7 @@ import (
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
+	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
 	"github.com/lfhy/compactfs/fs/core"
 	fsformat "github.com/lfhy/compactfs/fs/format"
 	"github.com/lfhy/compactfs/fs/meta"
@@ -225,6 +226,18 @@ func (c *Client) HasCreateWithLease() bool {
 	return c.info.CreateWithLease
 }
 
+// HasCreateWithLeaseBatch reports whether the current connection advertises
+// the bounded create-and-first-lease batch method. The value is immutable for
+// a session and reconnect rejects any capability withdrawal.
+func (c *Client) HasCreateWithLeaseBatch() bool {
+	if c == nil {
+		return false
+	}
+	c.connectionMu.RLock()
+	defer c.connectionMu.RUnlock()
+	return c.info.CreateWithLeaseBatch
+}
+
 // Consistency reports the normalized remote policy used for this session.
 func (c *Client) Consistency() option.ConsistencyConfig {
 	if c == nil {
@@ -338,6 +351,186 @@ func (c *Client) CreateDataWithLease(ctx context.Context, parent uint64, name st
 	}
 	plan := *r.Direct
 	return &File{client: c, id: r.Handle, inode: r.Entry.Inode, generation: generation, createPlan: &plan, entry: r.Entry}, nil
+}
+
+// CreateDataWithLeaseBatch creates one through eight same-parent fixed/raw
+// files and their first-write leases. The capability path uses one ordered
+// Authority range; a definite pre-mutation fallback uses the ordinary
+// single-file method for every item and retains each item's error. Scalar
+// fallback stops immediately on an indeterminate, stale, cancellation or
+// transport-unknown result, while explicit item errors such as EEXIST do not
+// prevent later items from being attempted. A capability request that has been
+// sent is never replayed, including after cancellation, an unknown ACK or a
+// malformed response.
+func (c *Client) CreateDataWithLeaseBatch(ctx context.Context, parent uint64, items []CreateBatchItem) ([]core.DataFile, error) {
+	if err := validateCreateBatchItems(items); err != nil {
+		return nil, err
+	}
+	if !c.HasCreateWithLeaseBatch() {
+		return c.createDataWithLeaseBatchFallback(ctx, parent, items)
+	}
+	r, generation, err := c.createWithLeaseBatchCall(ctx, parent, items)
+	if err != nil {
+		return nil, err
+	}
+	if r.CreateBatchStatus == createLeaseFallback {
+		if !validCreateBatchFallbackReply(r) {
+			return nil, errors.New("invalid create-with-lease batch fallback")
+		}
+		return c.createDataWithLeaseBatchFallback(ctx, parent, items)
+	}
+	if !validCreateBatchSuccessReply(r, len(items)) {
+		return nil, errors.New("invalid create-with-lease batch response")
+	}
+	return parseCreateBatchWireReply(c, generation, parent, items, r)
+}
+
+func validCreateBatchFallbackReply(r reply) bool {
+	return r.CreateLeaseStatus == "" && r.CreateBatchSequence == 0 && len(r.CreateBatch) == 0 &&
+		r.Handle == "" && emptyCreateBatchEntry(r.Entry) && r.Direct == nil && r.Errno == 0 &&
+		r.Message == "" && !r.Conflict
+}
+
+func validCreateBatchSuccessReply(r reply, itemCount int) bool {
+	return r.CreateLeaseStatus == "" && r.CreateBatchStatus == "" && r.CreateBatchSequence != 0 &&
+		len(r.CreateBatch) == itemCount && r.Handle == "" && emptyCreateBatchEntry(r.Entry) &&
+		r.Direct == nil && r.Errno == 0 && r.Message == "" && !r.Conflict
+}
+
+func emptyCreateBatchEntry(e meta.Entry) bool {
+	return e.Inode == 0 && e.Parent == 0 && e.Name == "" && e.Kind == 0 && e.Rdev == 0 &&
+		e.Nlink == 0 && e.Mode == 0 && e.UID == 0 && e.GID == 0 && e.Size == 0 &&
+		e.ModTime.IsZero() && e.AccessTime.IsZero() && e.ChangeTime.IsZero() &&
+		len(e.Chunks) == 0 && len(e.Xattrs) == 0 && e.SymlinkTarget == ""
+}
+
+func createBatchExpectedSequence(base uint64, index int) (uint64, bool) {
+	if base == 0 || index < 0 || base > ^uint64(0)-uint64(index)-1 {
+		return 0, false
+	}
+	return base + uint64(index) + 1, true
+}
+
+func parseCreateBatchReply(c *Client, generation, parent uint64, items []CreateBatchItem, r reply) ([]core.DataFile, error) {
+	return parseCreateBatchReplyChecked(c, generation, parent, items, r, false)
+}
+
+// parseCreateBatchWireReply is the production decoder. The unexported
+// parseCreateBatchReply compatibility entry above preserves older unit fixtures
+// that predate the explicit Kind check; no wire response reaches it.
+func parseCreateBatchWireReply(c *Client, generation, parent uint64, items []CreateBatchItem, r reply) ([]core.DataFile, error) {
+	return parseCreateBatchReplyChecked(c, generation, parent, items, r, true)
+}
+
+func parseCreateBatchReplyChecked(c *Client, generation, parent uint64, items []CreateBatchItem, r reply, requireFileKind bool) ([]core.DataFile, error) {
+	if len(r.CreateBatch) != len(items) {
+		return nil, errors.New("invalid create-with-lease batch item count")
+	}
+	files := make([]core.DataFile, len(items))
+	handles := make(map[string]struct{}, len(items))
+	inodes := make(map[uint64]struct{}, len(items))
+	leases := make(map[string]struct{}, len(items))
+	for index, item := range items {
+		result := r.CreateBatch[index]
+		plan := result.Direct
+		expectedSequence, sequenceOK := createBatchExpectedSequence(r.CreateBatchSequence, index)
+		if !sequenceOK || result.Sequence != expectedSequence || result.Handle == "" || result.Entry.Inode == 0 ||
+			(requireFileKind && result.Entry.Kind != meta.KindFile) || result.Entry.Parent != parent || result.Entry.Name != item.Name ||
+			result.Entry.Size != item.Size || len(result.Entry.Chunks) != 0 || plan.ID == "" || plan.Size != item.Size ||
+			plan.LeaseEpoch == 0 || plan.LeaseFence == 0 || plan.Version != core.ExternalVersion(result.Entry) ||
+			plan.Index != 0 || plan.Ref.ref() != (chunk.Ref{}) || len(plan.Leaves) != 0 ||
+			plan.GrantFormat != directGrantFormat || plan.RenewAfter.IsZero() ||
+			!plan.RenewAfter.Before(plan.Expires) || !time.Now().Before(plan.Expires) {
+			return nil, errors.New("invalid create-with-lease batch item response")
+		}
+		if _, duplicate := handles[result.Handle]; duplicate {
+			return nil, errors.New("duplicate create-with-lease batch handle")
+		}
+		if _, duplicate := inodes[result.Entry.Inode]; duplicate {
+			return nil, errors.New("duplicate create-with-lease batch inode")
+		}
+		if _, duplicate := leases[plan.ID]; duplicate {
+			return nil, errors.New("duplicate create-with-lease batch lease")
+		}
+		handles[result.Handle] = struct{}{}
+		inodes[result.Entry.Inode] = struct{}{}
+		leases[plan.ID] = struct{}{}
+		copyPlan := plan
+		files[index] = &File{client: c, id: result.Handle, inode: result.Entry.Inode, generation: generation, createPlan: &copyPlan, entry: result.Entry}
+	}
+	return files, nil
+}
+
+func validateCreateBatchItems(items []CreateBatchItem) error {
+	if len(items) < 1 || len(items) > maxCreateBatchItems {
+		return syscall.EINVAL
+	}
+	names := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		if item.Name == "" || item.Size < 0 {
+			return syscall.EINVAL
+		}
+		if _, duplicate := names[item.Name]; duplicate {
+			return syscall.EEXIST
+		}
+		names[item.Name] = struct{}{}
+	}
+	return nil
+}
+
+func (c *Client) createDataWithLeaseBatchFallback(ctx context.Context, parent uint64, items []CreateBatchItem) ([]core.DataFile, error) {
+	return runCreateBatchFallback(items, func(index int, item CreateBatchItem) (core.DataFile, error) {
+		return c.CreateDataWithLease(ctx, parent, item.Name, item.Size)
+	})
+}
+
+func runCreateBatchFallback(items []CreateBatchItem, create func(int, CreateBatchItem) (core.DataFile, error)) ([]core.DataFile, error) {
+	files := make([]core.DataFile, len(items))
+	var errs []error
+	for index, item := range items {
+		file, err := create(index, item)
+		if err == nil {
+			files[index] = file
+			continue
+		}
+		errs = append(errs, fmt.Errorf("create batch item %d %q: %w", index, item.Name, err))
+		if !createBatchFallbackMayContinue(err) {
+			break
+		}
+	}
+	return files, errors.Join(errs...)
+}
+
+// createBatchFallbackMayContinue only advances after an explicit namespace
+// admission refusal. An indeterminate commit, stale session, cancellation,
+// transport-level unknown, or any errno also returned after a durable create
+// (EACCES, EAGAIN, EBADF, EINVAL) cannot establish that the failed item did not
+// create a name, so it must stop the fallback.
+func createBatchFallbackMayContinue(err error) bool {
+	if err == nil {
+		return true
+	}
+	if errors.Is(err, clustermeta.ErrIndeterminate) || errors.Is(err, syscall.ESTALE) ||
+		errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var rpcErr *cluster.RPCError
+	if errors.As(err, &rpcErr) {
+		switch rpcErr.Code {
+		case cluster.CodeUnavailable, cluster.CodeDeadlineExceeded, cluster.CodeCanceled:
+			return false
+		}
+	}
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		switch errno {
+		case syscall.EEXIST, syscall.ENOENT, syscall.ENOTDIR, syscall.EISDIR,
+			syscall.ENOTEMPTY, syscall.ENOSPC, syscall.EROFS, syscall.ENAMETOOLONG,
+			syscall.EOPNOTSUPP, syscall.ENODATA, syscall.ERANGE, syscall.ELOOP:
+			return true
+		}
+	}
+	return false
 }
 func (c *Client) SetAttr(ctx context.Context, inode uint64, a core.AttrUpdate) (meta.Entry, error) {
 	r, e := c.call(ctx, "setattr", request{Inode: inode, Attr: a})

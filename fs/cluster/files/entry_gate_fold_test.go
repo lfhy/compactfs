@@ -272,7 +272,7 @@ func TestEntryGateFoldIsLimitedToConfiguredWholeFileMethods(t *testing.T) {
 	base.EntryGateFold.CreateLeaseAdmission = func(context.Context) error { return nil }
 	base.EntryGateFold.PublishCommitClose = true
 	server := &Server{cfg: base}
-	for _, method := range []string{"create_data_with_lease", "direct.publish_commit_close"} {
+	for _, method := range []string{"create_data_with_lease", "create_data_with_lease_batch", "direct.publish_commit_close"} {
 		if !server.entryGateFolded(method) {
 			t.Fatalf("configured method %s retained the entry Gate", method)
 		}
@@ -284,7 +284,7 @@ func TestEntryGateFoldIsLimitedToConfiguredWholeFileMethods(t *testing.T) {
 	}
 	base.EntryGateFold = EntryGateFold{}
 	server.cfg = base
-	for _, method := range []string{"create_data_with_lease", "direct.publish_commit_close"} {
+	for _, method := range []string{"create_data_with_lease", "create_data_with_lease_batch", "direct.publish_commit_close"} {
 		if server.entryGateFolded(method) {
 			t.Fatalf("unconfigured method %s skipped its entry Gate", method)
 		}

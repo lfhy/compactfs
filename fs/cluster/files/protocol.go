@@ -3,10 +3,14 @@
 package files
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"reflect"
+	"strings"
 	"syscall"
 	"time"
 
@@ -31,6 +35,16 @@ type MetadataState struct {
 	HomeEpoch   string
 	MinSeq      uint64
 }
+
+// CreateBatchItem identifies one fixed/raw file in an optional
+// create-with-lease batch. Every item shares the request parent and receives
+// its own handle, namespace entry and first-window direct plan.
+type CreateBatchItem struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+const maxCreateBatchItems = meta.MaxPreparedCreateBatch
 
 func normalizeMetadataState(state MetadataState) (MetadataState, error) {
 	if state.Consistency == "" {
@@ -63,6 +77,10 @@ type VolumeInfo struct {
 	// writer-lease acquisition in one weighted Authority range. It is
 	// advertised only when the server can also prepare the first upload.
 	CreateWithLease bool `json:"create_with_lease,omitempty"`
+	// CreateWithLeaseBatch commits one bounded same-parent namespace create
+	// batch followed by one durable writerlease command per member. It is only
+	// advertised when the server can also use the existing first-window paths.
+	CreateWithLeaseBatch bool `json:"create_with_lease_batch,omitempty"`
 	// WholeFileClose combines the final prepared-object publication with the
 	// original server-side file Sync/Close lifecycle. It is only advertised for
 	// the exact new-file first window returned by CreateWithLease.
@@ -94,6 +112,7 @@ type VolumeInfo struct {
 }
 
 type request struct {
+	Items          []CreateBatchItem       `json:"items,omitempty"`
 	Publications   []directPublication     `json:"publications,omitempty"`
 	Contents       []contentProbe          `json:"contents,omitempty"`
 	ChangesAfter   meta.ChangeCursor       `json:"changes_after,omitzero"`
@@ -107,7 +126,7 @@ type request struct {
 	LeaseFence     uint64                  `json:"lease_fence,omitempty"`
 	ObjectID       string                  `json:"object_id,omitempty"`
 	Descriptor     *clusterdata.Descriptor `json:"descriptor,omitempty"`
-	Reference      wireRef                 `json:"reference,omitempty"`
+	Reference      wireRef                 `json:"reference,omitzero"`
 	References     []wireRef               `json:"references,omitempty"`
 	Receipts       []clusterdata.Receipt   `json:"receipts,omitempty"`
 	Session        string                  `json:"session"`
@@ -126,7 +145,7 @@ type request struct {
 	GID            uint32                  `json:"gid,omitempty"`
 	Cursor         string                  `json:"cursor,omitempty"`
 	Limit          int                     `json:"limit,omitempty"`
-	Attr           core.AttrUpdate         `json:"attr,omitempty"`
+	Attr           core.AttrUpdate         `json:"attr,omitzero"`
 	Offset         int64                   `json:"offset,omitempty"`
 	Size           int64                   `json:"size,omitempty"`
 	Hash           string                  `json:"hash,omitempty"`
@@ -149,12 +168,15 @@ type plan struct {
 
 type reply struct {
 	// Only fallback/busy prove that begin_prepare never invoked Acquire.
-	BeginPrepareStatus string               `json:"begin_prepare_status,omitempty"`
-	CreateLeaseStatus  string               `json:"create_lease_status,omitempty"`
-	Objects            []directObject       `json:"objects,omitempty"`
-	Changes            *metadataChangeReply `json:"changes,omitempty"`
-	XattrValue         []byte               `json:"xattr_value,omitempty"`
-	Direct             *directPlan          `json:"direct,omitempty"`
+	BeginPrepareStatus  string                 `json:"begin_prepare_status,omitempty"`
+	CreateLeaseStatus   string                 `json:"create_lease_status,omitempty"`
+	CreateBatchStatus   string                 `json:"create_batch_status,omitempty"`
+	CreateBatchSequence uint64                 `json:"create_batch_sequence,omitempty"`
+	CreateBatch         []createBatchItemReply `json:"create_batch,omitempty"`
+	Objects             []directObject         `json:"objects,omitempty"`
+	Changes             *metadataChangeReply   `json:"changes,omitempty"`
+	XattrValue          []byte                 `json:"xattr_value,omitempty"`
+	Direct              *directPlan            `json:"direct,omitempty"`
 	// CreateDirect is the original create-with-lease plan returned beside a
 	// prepared first-window Direct by the fused create/prepare method. Its
 	// absence never authorizes a caller to infer that no create happened.
@@ -172,6 +194,117 @@ type reply struct {
 	Version         *meta.EntryVersion `json:"version,omitempty"`
 	Conflict        bool               `json:"conflict,omitempty"`
 	WholeFileStatus string             `json:"whole_file_status,omitempty"`
+}
+
+type createBatchItemReply struct {
+	Handle   string     `json:"handle"`
+	Entry    meta.Entry `json:"entry"`
+	Direct   directPlan `json:"direct"`
+	Sequence uint64     `json:"sequence"`
+}
+
+// createWithLeaseBatchRequest is the complete wire surface of the optional
+// batch method. In particular, it cannot accidentally accept ownership,
+// transfer, or descriptor fields that belong to a different files RPC.
+type createWithLeaseBatchRequest struct {
+	Session     string            `json:"session"`
+	Parent      uint64            `json:"parent,omitempty"`
+	Items       []CreateBatchItem `json:"items"`
+	GrantFormat int               `json:"grant_format,omitempty"`
+}
+
+// createWithLeaseBatchDirectReply deliberately mirrors an empty first-window
+// direct plan instead of reusing directPlan's permissive custom decoder.
+// Leaves and credentials are decoded only so the batch client can reject any
+// grant-bearing response as contradictory ownership.
+type createWithLeaseBatchDirectReply struct {
+	GrantFormat int                        `json:"grant_format,omitempty"`
+	ID          string                     `json:"id,omitempty"`
+	LeaseEpoch  uint64                     `json:"lease_epoch,omitempty"`
+	LeaseFence  uint64                     `json:"lease_fence,omitempty"`
+	Version     string                     `json:"version"`
+	Size        int64                      `json:"size"`
+	Index       int                        `json:"index"`
+	Ref         wireRef                    `json:"ref"`
+	Leaves      map[string]json.RawMessage `json:"leaves,omitempty"`
+	Credentials []json.RawMessage          `json:"credentials,omitempty"`
+	Expires     time.Time                  `json:"expires"`
+	RenewAfter  time.Time                  `json:"renew_after,omitempty"`
+}
+
+func (r createWithLeaseBatchDirectReply) plan() (directPlan, error) {
+	if len(r.Leaves) != 0 || len(r.Credentials) != 0 {
+		return directPlan{}, errors.New("create-with-lease batch plan retained content grants")
+	}
+	return directPlan{
+		GrantFormat: r.GrantFormat,
+		ID:          r.ID,
+		LeaseEpoch:  r.LeaseEpoch,
+		LeaseFence:  r.LeaseFence,
+		Version:     r.Version,
+		Size:        r.Size,
+		Index:       r.Index,
+		Ref:         r.Ref,
+		Expires:     r.Expires,
+		RenewAfter:  r.RenewAfter,
+	}, nil
+}
+
+type createWithLeaseBatchItemReply struct {
+	Handle   string                          `json:"handle"`
+	Entry    meta.Entry                      `json:"entry"`
+	Direct   createWithLeaseBatchDirectReply `json:"direct"`
+	Sequence uint64                          `json:"sequence"`
+}
+
+// createWithLeaseBatchReply is method-specific so the strict decoder rejects
+// fields that are merely recognized by the shared files reply. The ownership
+// fields below remain typed to detect contradictory success/fallback states.
+type createWithLeaseBatchReply struct {
+	CreateLeaseStatus   string                           `json:"create_lease_status,omitempty"`
+	CreateBatchStatus   string                           `json:"create_batch_status,omitempty"`
+	CreateBatchSequence uint64                           `json:"create_batch_sequence,omitempty"`
+	CreateBatch         []createWithLeaseBatchItemReply  `json:"create_batch,omitempty"`
+	Errno               uint32                           `json:"errno,omitempty"`
+	Message             string                           `json:"message,omitempty"`
+	Conflict            bool                             `json:"conflict,omitempty"`
+	Handle              string                           `json:"handle,omitempty"`
+	Entry               meta.Entry                       `json:"entry,omitempty"`
+	Direct              *createWithLeaseBatchDirectReply `json:"direct,omitempty"`
+}
+
+func (r createWithLeaseBatchReply) internalReply() (reply, error) {
+	out := reply{
+		CreateLeaseStatus:   r.CreateLeaseStatus,
+		CreateBatchStatus:   r.CreateBatchStatus,
+		CreateBatchSequence: r.CreateBatchSequence,
+		Errno:               r.Errno,
+		Message:             r.Message,
+		Conflict:            r.Conflict,
+		Handle:              r.Handle,
+		Entry:               r.Entry,
+		CreateBatch:         make([]createBatchItemReply, len(r.CreateBatch)),
+	}
+	if r.Direct != nil {
+		plan, err := r.Direct.plan()
+		if err != nil {
+			return reply{}, err
+		}
+		out.Direct = &plan
+	}
+	for index, item := range r.CreateBatch {
+		plan, err := item.Direct.plan()
+		if err != nil {
+			return reply{}, err
+		}
+		out.CreateBatch[index] = createBatchItemReply{
+			Handle:   item.Handle,
+			Entry:    item.Entry,
+			Direct:   plan,
+			Sequence: item.Sequence,
+		}
+	}
+	return out, nil
 }
 
 func failure(err error) reply {
@@ -218,9 +351,295 @@ func decodeRequest(raw json.RawMessage) (request, error) {
 	return q, nil
 }
 
-func call(ctx context.Context, rpc *cluster.RPCClient, method string, q request) (reply, error) {
-	var r reply
-	if err := rpc.Call(ctx, method, q, &r); err != nil {
+// decodeStrictJSON accepts exactly one JSON value and rejects duplicate object
+// keys at every depth. encoding/json otherwise silently keeps the last
+// duplicate. It also verifies that every object key exactly matches the schema
+// reflected by out: Go's field matching accepts case variants, so a strict wire
+// must reject aliases such as "Session" or "\u0053ession". The canonical
+// comparison tolerates insignificant whitespace and key order only.
+func decodeStrictJSON(raw []byte, out any) error {
+	if err := inspectJSONValueStrict(raw); err != nil {
+		return err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(out); err != nil {
+		return err
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return errors.New("multiple JSON values")
+	}
+	return validateJSONSchemaKeys(raw, reflect.TypeOf(out))
+}
+
+var (
+	jsonRawMessageType  = reflect.TypeOf(json.RawMessage{})
+	jsonUnmarshalerType = reflect.TypeOf((*json.Unmarshaler)(nil)).Elem()
+	jsonTimeType        = reflect.TypeOf(time.Time{})
+)
+
+// validateJSONSchemaKeys walks the raw value alongside the reflected Go type and
+// requires every object key to match an exact JSON tag or field name. Go's
+// decoder selects fields case-insensitively, so "Session" would otherwise
+// address "session". Map keys and opaque RawMessage/Unmarshaler values remain
+// caller-defined; duplicate keys are rejected separately at every depth.
+func validateJSONSchemaKeys(data []byte, target reflect.Type) error {
+	if target == nil {
+		return nil
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	return validateJSONShape(decoder, target)
+}
+
+func jsonFieldTypes(t reflect.Type) map[string]reflect.Type {
+	fields := make(map[string]reflect.Type)
+	for index := 0; index < t.NumField(); index++ {
+		field := t.Field(index)
+		if field.PkgPath != "" {
+			continue
+		}
+		tag := field.Tag.Get("json")
+		if tag == "-" {
+			continue
+		}
+		name := tag
+		if comma := strings.IndexByte(tag, ','); comma >= 0 {
+			name = tag[:comma]
+		}
+		if name == "" {
+			if field.Anonymous {
+				embedded := field.Type
+				for embedded.Kind() == reflect.Pointer {
+					embedded = embedded.Elem()
+				}
+				if embedded.Kind() == reflect.Struct {
+					for key, value := range jsonFieldTypes(embedded) {
+						fields[key] = value
+					}
+					continue
+				}
+			}
+			name = field.Name
+		}
+		fields[name] = field.Type
+	}
+	return fields
+}
+
+func validateJSONShape(decoder *json.Decoder, t reflect.Type) error {
+	if t.Kind() == reflect.Pointer {
+		var raw json.RawMessage
+		if err := decoder.Decode(&raw); err != nil {
+			return err
+		}
+		if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+			return nil
+		}
+		nested := json.NewDecoder(bytes.NewReader(raw))
+		nested.UseNumber()
+		return validateJSONShape(nested, t.Elem())
+	}
+	if t == jsonRawMessageType || t == jsonTimeType || t.Kind() == reflect.Interface ||
+		reflect.PointerTo(t).Implements(jsonUnmarshalerType) || t.Implements(jsonUnmarshalerType) {
+		var raw json.RawMessage
+		return decoder.Decode(&raw)
+	}
+	switch t.Kind() {
+	case reflect.Struct:
+		token, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if token == nil {
+			return nil
+		}
+		if delim, ok := token.(json.Delim); !ok || delim != '{' {
+			return fmt.Errorf("field %v requires a JSON object", t)
+		}
+		fields := jsonFieldTypes(t)
+		for decoder.More() {
+			keyToken, err := decoder.Token()
+			if err != nil {
+				return err
+			}
+			key, ok := keyToken.(string)
+			if !ok {
+				return errors.New("JSON object key is not a string")
+			}
+			fieldType, known := fields[key]
+			if !known {
+				return fmt.Errorf("unknown JSON field %q: keys must exactly match the schema", key)
+			}
+			if err := validateJSONShape(decoder, fieldType); err != nil {
+				return err
+			}
+		}
+		closing, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if closing != json.Delim('}') {
+			return errors.New("unterminated JSON object")
+		}
+		return nil
+	case reflect.Slice, reflect.Array:
+		if t.Elem().Kind() == reflect.Uint8 {
+			return decoder.Decode(new(json.RawMessage))
+		}
+		token, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if token == nil {
+			return nil
+		}
+		if delim, ok := token.(json.Delim); !ok || delim != '[' {
+			return fmt.Errorf("field %v requires a JSON array", t)
+		}
+		for decoder.More() {
+			if err := validateJSONShape(decoder, t.Elem()); err != nil {
+				return err
+			}
+		}
+		closing, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if closing != json.Delim(']') {
+			return errors.New("unterminated JSON array")
+		}
+		return nil
+	case reflect.Map:
+		token, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if token == nil {
+			return nil
+		}
+		if delim, ok := token.(json.Delim); !ok || delim != '{' {
+			return fmt.Errorf("field %v requires a JSON object", t)
+		}
+		for decoder.More() {
+			if _, err := decoder.Token(); err != nil {
+				return err
+			}
+			if err := validateJSONShape(decoder, t.Elem()); err != nil {
+				return err
+			}
+		}
+		closing, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if closing != json.Delim('}') {
+			return errors.New("unterminated JSON object")
+		}
+		return nil
+	default:
+		var raw json.RawMessage
+		return decoder.Decode(&raw)
+	}
+}
+
+func inspectJSONValueStrict(data []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if err := inspectJSONStrictValue(decoder); err != nil {
+		return err
+	}
+	if token, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		if err != nil {
+			return fmt.Errorf("trailing data: %w", err)
+		}
+		return fmt.Errorf("trailing JSON value %v", token)
+	}
+	return nil
+}
+
+func inspectJSONStrictValue(decoder *json.Decoder) error {
+	token, err := decoder.Token()
+	if err != nil {
+		return err
+	}
+	delim, ok := token.(json.Delim)
+	if !ok {
+		return nil
+	}
+	switch delim {
+	case '{':
+		seen := make(map[string]struct{})
+		for decoder.More() {
+			keyToken, err := decoder.Token()
+			if err != nil {
+				return err
+			}
+			key, ok := keyToken.(string)
+			if !ok {
+				return errors.New("JSON object key is not a string")
+			}
+			if _, duplicate := seen[key]; duplicate {
+				return fmt.Errorf("duplicate JSON field %q", key)
+			}
+			seen[key] = struct{}{}
+			if err := inspectJSONStrictValue(decoder); err != nil {
+				return err
+			}
+		}
+		closing, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if closing != json.Delim('}') {
+			return errors.New("unterminated JSON object")
+		}
+		return nil
+	case '[':
+		for decoder.More() {
+			if err := inspectJSONStrictValue(decoder); err != nil {
+				return err
+			}
+		}
+		closing, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if closing != json.Delim(']') {
+			return errors.New("unterminated JSON array")
+		}
+		return nil
+	default:
+		return fmt.Errorf("unexpected JSON delimiter %q", delim)
+	}
+}
+
+func decodeBatchRequest(raw json.RawMessage) (request, error) {
+	var wire createWithLeaseBatchRequest
+	if err := decodeStrictJSON(raw, &wire); err != nil {
+		return request{}, err
+	}
+	if wire.Session == "" || len(wire.Session) > 128 {
+		return request{}, errors.New("session required")
+	}
+	return request{
+		Session:     wire.Session,
+		Parent:      wire.Parent,
+		Items:       wire.Items,
+		GrantFormat: wire.GrantFormat,
+	}, nil
+}
+
+func decodeCreateWithLeaseBatchReply(raw json.RawMessage) (reply, error) {
+	var wire createWithLeaseBatchReply
+	if err := decodeStrictJSON(raw, &wire); err != nil {
+		return reply{}, err
+	}
+	return wire.internalReply()
+}
+
+func callResult(ctx context.Context, rpc *cluster.RPCClient, method string, args, result any) error {
+	if err := rpc.Call(ctx, method, args, result); err != nil {
 		var rpcErr *cluster.RPCError
 		if errors.As(err, &rpcErr) {
 			switch rpcErr.Code {
@@ -234,7 +653,15 @@ func call(ctx context.Context, rpc *cluster.RPCClient, method string, q request)
 				err = errors.Join(err, context.DeadlineExceeded)
 			}
 		}
-		return r, fmt.Errorf("%s: %w", method, err)
+		return fmt.Errorf("%s: %w", method, err)
+	}
+	return nil
+}
+
+func call(ctx context.Context, rpc *cluster.RPCClient, method string, q request) (reply, error) {
+	var r reply
+	if err := callResult(ctx, rpc, method, q, &r); err != nil {
+		return r, err
 	}
 	return r, r.err()
 }

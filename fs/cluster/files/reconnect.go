@@ -2,7 +2,9 @@ package files
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 	"syscall"
@@ -106,6 +108,39 @@ func (c *Client) callGeneration(ctx context.Context, method string, q request) (
 	return r, generation, err
 }
 
+// createWithLeaseBatchCall is the strict, non-replay client path for the
+// optional batch mutation. It deliberately bypasses generic reply decoding so
+// unknown fields and trailing JSON fail closed. It never reconnects or retries:
+// a transport failure after send cannot prove whether the ordered range ran.
+func (c *Client) createWithLeaseBatchCall(ctx context.Context, parent uint64, items []CreateBatchItem) (reply, uint64, error) {
+	done := c.metadataCache.beginMutation()
+	defer done()
+	c.connectionMu.RLock()
+	rpc, session, generation := c.rpc, c.session, c.generation
+	c.connectionMu.RUnlock()
+	wire := createWithLeaseBatchRequest{
+		Session:     session,
+		Parent:      parent,
+		Items:       items,
+		GrantFormat: directGrantFormat,
+	}
+	var raw json.RawMessage
+	err := callResult(ctx, rpc, "create_data_with_lease_batch", wire, &raw)
+	if err == nil {
+		var r reply
+		r, err = decodeCreateWithLeaseBatchReply(raw)
+		if err != nil {
+			err = fmt.Errorf("create_data_with_lease_batch: %w", err)
+		} else {
+			err = r.err()
+			c.metadataCache.controlError(err)
+			return r, generation, err
+		}
+	}
+	c.metadataCache.controlError(err)
+	return reply{}, generation, err
+}
+
 func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) error {
 	c.metadataCache.offline()
 	c.reconnectMu.Lock()
@@ -139,7 +174,7 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 		return err
 	}
 	r, err := call(ctx, rpc, "volume", request{Session: session})
-	if err != nil || r.Volume == nil || r.Volume.Version != baseline.Version || r.Volume.MaxIO < 1 || r.Volume.MaxIO > 64<<20 || r.Volume.NamespaceID != baseline.NamespaceID || r.Volume.VolumeID != baseline.VolumeID || r.Volume.Format != baseline.Format || r.Volume.Encoder != baseline.Encoder || r.Volume.Direct != baseline.Direct || r.Volume.PublishCommit != baseline.PublishCommit || r.Volume.PublishBatch != baseline.PublishBatch || r.Volume.BeginPrepare != baseline.BeginPrepare || r.Volume.CreateWithLease != baseline.CreateWithLease || r.Volume.CreatePrepare != baseline.CreatePrepare || r.Volume.WholeFileClose != baseline.WholeFileClose || r.Volume.AtomicAppend != baseline.AtomicAppend || r.Volume.WriterRenew != baseline.WriterRenew || r.Volume.WriterRenewObjects != baseline.WriterRenewObjects || r.Volume.EntryVersioning != baseline.EntryVersioning || r.Volume.EntryPathVersioning != baseline.EntryPathVersioning || r.Volume.HomeEpoch != baseline.HomeEpoch || r.Volume.MinSeq < baseline.MinSeq || (c.metadataCache != nil && !r.Volume.MetadataChanges) {
+	if err != nil || r.Volume == nil || r.Volume.Version != baseline.Version || r.Volume.MaxIO < 1 || r.Volume.MaxIO > 64<<20 || r.Volume.NamespaceID != baseline.NamespaceID || r.Volume.VolumeID != baseline.VolumeID || r.Volume.Format != baseline.Format || r.Volume.Encoder != baseline.Encoder || r.Volume.Direct != baseline.Direct || r.Volume.PublishCommit != baseline.PublishCommit || r.Volume.PublishBatch != baseline.PublishBatch || r.Volume.BeginPrepare != baseline.BeginPrepare || r.Volume.CreateWithLease != baseline.CreateWithLease || r.Volume.CreateWithLeaseBatch != baseline.CreateWithLeaseBatch || r.Volume.CreatePrepare != baseline.CreatePrepare || r.Volume.WholeFileClose != baseline.WholeFileClose || r.Volume.AtomicAppend != baseline.AtomicAppend || r.Volume.WriterRenew != baseline.WriterRenew || r.Volume.WriterRenewObjects != baseline.WriterRenewObjects || r.Volume.EntryVersioning != baseline.EntryVersioning || r.Volume.EntryPathVersioning != baseline.EntryPathVersioning || r.Volume.HomeEpoch != baseline.HomeEpoch || r.Volume.MinSeq < baseline.MinSeq || (c.metadataCache != nil && !r.Volume.MetadataChanges) {
 		_ = rpc.Close()
 		return errors.Join(syscall.ESTALE, err)
 	}
@@ -154,6 +189,7 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 	c.info.PublishBatch = r.Volume.PublishBatch
 	c.info.BeginPrepare = r.Volume.BeginPrepare
 	c.info.CreateWithLease = r.Volume.CreateWithLease
+	c.info.CreateWithLeaseBatch = r.Volume.CreateWithLeaseBatch
 	c.info.WholeFileClose = r.Volume.WholeFileClose
 	c.info.AtomicAppend = r.Volume.AtomicAppend
 	c.info.WriterRenew = r.Volume.WriterRenew
