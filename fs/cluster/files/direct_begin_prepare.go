@@ -27,6 +27,14 @@ func (s *Server) beginPrepareEnabled() bool {
 	return known && !history.HistoryEnabled() && s.publishCommitEnabled() && s.cfg.Encoder == "raw"
 }
 
+// beginPrepareBatchEnabled advertises the optional bounded first-window
+// request only when the complete whole-file batch path is available. The
+// handler reuses each scalar begin/prepare admission, so this capability does
+// not widen the set of files, encodings or durability prerequisites.
+func (s *Server) beginPrepareBatchEnabled() bool {
+	return s != nil && s.beginPrepareEnabled() && s.wholeFileCloseBatchEnabled()
+}
+
 // handleDirectBeginPrepare removes one control round trip, retaining the entry
 // ageing check, durable Acquire, ordinary placement preparation and a fresh
 // Authority view before write credentials are issued.
@@ -114,15 +122,12 @@ func (s *Server) handleDirectBeginPrepare(ctx context.Context, p cluster.Princip
 // beginPrepare retries only an explicit pre-Acquire busy result. An errno,
 // transport error, or malformed response never authorizes replay or fallback.
 func (f *File) beginPrepare(ctx context.Context, body []byte) (reply, error) {
-	hash := chunk.Hash(body)
-	f.client.connectionMu.RLock()
-	namespaceID := f.client.info.NamespaceID
-	f.client.connectionMu.RUnlock()
-	d, err := clusterdata.NewScopedDescriptor(namespaceID, hash, int64(len(body)), "raw", body)
+	item, err := f.beginPrepareRequest(body)
 	if err != nil {
 		return reply{}, err
 	}
-	q := request{Size: int64(len(body)), GrantFormat: directGrantFormat, Descriptor: &d, Reference: toWire(chunk.Ref{Hash: hash, RawSize: int64(len(body)), StoredSize: int64(len(body)), Codec: "raw"})}
+	hash := item.Reference.Ref.Hash
+	q := request{Size: item.Size, GrantFormat: item.GrantFormat, Descriptor: item.Descriptor, Reference: item.Reference}
 	deadline := time.NewTimer(2 * time.Minute)
 	defer deadline.Stop()
 	for {
@@ -161,6 +166,24 @@ func (f *File) beginPrepare(ctx context.Context, body []byte) (reply, error) {
 		case <-retry.C:
 		}
 	}
+}
+
+func (f *File) beginPrepareRequest(body []byte) (directBeginPrepareBatchItem, error) {
+	hash := chunk.Hash(body)
+	f.client.connectionMu.RLock()
+	namespaceID := f.client.info.NamespaceID
+	f.client.connectionMu.RUnlock()
+	d, err := clusterdata.NewScopedDescriptor(namespaceID, hash, int64(len(body)), "raw", body)
+	if err != nil {
+		return directBeginPrepareBatchItem{}, err
+	}
+	return directBeginPrepareBatchItem{
+		Handle:      f.id,
+		Size:        int64(len(body)),
+		GrantFormat: directGrantFormat,
+		Descriptor:  &d,
+		Reference:   toWire(chunk.Ref{Hash: hash, RawSize: int64(len(body)), StoredSize: int64(len(body)), Codec: "raw"}),
+	}, nil
 }
 
 func (f *File) beginPrepareSupported(off int64) bool {

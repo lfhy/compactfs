@@ -61,12 +61,12 @@ func TestCreateDataWriteCloseBatchThreeFilesTwoRanges(t *testing.T) {
 			t.Fatalf("result %d=%+v", index, result)
 		}
 	}
-	want := map[string]int{"create_data_with_lease_batch": 1, "direct.begin_prepare": 3, publishCloseBatchMethod: 1}
+	want := map[string]int{"create_data_with_lease_batch": 1, "direct.begin_prepare_batch": 1, publishCloseBatchMethod: 1}
 	got := make(map[string]int)
 	calls.mu.Lock()
 	for method, count := range calls.methods {
 		switch method {
-		case "create_data_with_lease_batch", "direct.begin_prepare", publishCloseBatchMethod,
+		case "create_data_with_lease_batch", "direct.begin_prepare", "direct.begin_prepare_batch", publishCloseBatchMethod,
 			"direct.publish_commit_close", "direct.publish_commit", "create_data_with_lease", "create_data":
 			got[method] = count
 		}
@@ -236,7 +236,7 @@ func TestCreateDataWriteCloseBatchPreparesFilesConcurrently(t *testing.T) {
 	f := newConsensusFixture(t, false, true, true, nil)
 	var begins atomic.Int32
 	client, calls := newWholeFileClient(t, f.files, false, func(_ context.Context, method string, _ json.RawMessage, next func() (any, error)) (any, error) {
-		if method == "direct.begin_prepare" {
+		if method == "direct.begin_prepare_batch" {
 			begins.Add(1)
 			time.Sleep(150 * time.Millisecond)
 		}
@@ -252,8 +252,8 @@ func TestCreateDataWriteCloseBatchPreparesFilesConcurrently(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if begins.Load() != int32(len(items)) {
-		t.Fatalf("begin_prepare calls=%d want %d", begins.Load(), len(items))
+	if begins.Load() != 1 {
+		t.Fatalf("begin_prepare_batch calls=%d want 1", begins.Load())
 	}
 	if elapsed >= time.Second {
 		t.Fatalf("%d 150ms preparations took %s; they did not overlap", len(items), elapsed)

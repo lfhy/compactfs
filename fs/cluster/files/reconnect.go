@@ -141,6 +141,38 @@ func (c *Client) createWithLeaseBatchCall(ctx context.Context, parent uint64, it
 	return reply{}, generation, err
 }
 
+// directBeginPrepareBatchCall is a strict, non-replay transport fusion. A
+// response may contain independently prepared plans, so a lost or malformed
+// response never retries or falls back to another begin request.
+func (c *Client) directBeginPrepareBatchCall(ctx context.Context, items []directBeginPrepareBatchItem, expectedGeneration uint64) (directBeginPrepareBatchReply, error) {
+	done := c.metadataCache.beginMutation()
+	defer done()
+	c.connectionMu.RLock()
+	if c.generation != expectedGeneration || c.rpc == nil || c.session == "" {
+		c.connectionMu.RUnlock()
+		return directBeginPrepareBatchReply{}, syscall.ESTALE
+	}
+	rpc, session := c.rpc, c.session
+	wire := directBeginPrepareBatchRequest{Session: session, Items: items}
+	var raw json.RawMessage
+	err := callResult(ctx, rpc, "direct.begin_prepare_batch", wire, &raw)
+	c.connectionMu.RUnlock()
+	if err == nil {
+		var reply directBeginPrepareBatchReply
+		reply, err = decodeDirectBeginPrepareBatchReply(raw)
+		if err == nil && len(reply.Items) != len(items) {
+			err = errors.New("direct begin/prepare batch reply has an unexpected item count")
+		}
+		if err == nil {
+			c.metadataCache.controlError(nil)
+			return reply, nil
+		}
+		err = fmt.Errorf("direct.begin_prepare_batch: %w", err)
+	}
+	c.metadataCache.controlError(err)
+	return directBeginPrepareBatchReply{}, err
+}
+
 func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) error {
 	c.metadataCache.offline()
 	c.reconnectMu.Lock()
@@ -174,7 +206,7 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 		return err
 	}
 	r, err := call(ctx, rpc, "volume", request{Session: session})
-	if err != nil || r.Volume == nil || r.Volume.Version != baseline.Version || r.Volume.MaxIO < 1 || r.Volume.MaxIO > 64<<20 || r.Volume.NamespaceID != baseline.NamespaceID || r.Volume.VolumeID != baseline.VolumeID || r.Volume.Format != baseline.Format || r.Volume.Encoder != baseline.Encoder || r.Volume.Direct != baseline.Direct || r.Volume.PublishCommit != baseline.PublishCommit || r.Volume.PublishBatch != baseline.PublishBatch || r.Volume.BeginPrepare != baseline.BeginPrepare || r.Volume.CreateWithLease != baseline.CreateWithLease || r.Volume.CreateWithLeaseBatch != baseline.CreateWithLeaseBatch || r.Volume.CreatePrepare != baseline.CreatePrepare || r.Volume.WholeFileClose != baseline.WholeFileClose || r.Volume.AtomicAppend != baseline.AtomicAppend || r.Volume.WriterRenew != baseline.WriterRenew || r.Volume.WriterRenewObjects != baseline.WriterRenewObjects || r.Volume.EntryVersioning != baseline.EntryVersioning || r.Volume.EntryPathVersioning != baseline.EntryPathVersioning || r.Volume.HomeEpoch != baseline.HomeEpoch || r.Volume.MinSeq < baseline.MinSeq || (c.metadataCache != nil && !r.Volume.MetadataChanges) {
+	if err != nil || r.Volume == nil || r.Volume.Version != baseline.Version || r.Volume.MaxIO < 1 || r.Volume.MaxIO > 64<<20 || r.Volume.NamespaceID != baseline.NamespaceID || r.Volume.VolumeID != baseline.VolumeID || r.Volume.Format != baseline.Format || r.Volume.Encoder != baseline.Encoder || r.Volume.Direct != baseline.Direct || r.Volume.PublishCommit != baseline.PublishCommit || r.Volume.PublishBatch != baseline.PublishBatch || r.Volume.BeginPrepare != baseline.BeginPrepare || r.Volume.BeginPrepareBatch != baseline.BeginPrepareBatch || r.Volume.CreateWithLease != baseline.CreateWithLease || r.Volume.CreateWithLeaseBatch != baseline.CreateWithLeaseBatch || r.Volume.CreatePrepare != baseline.CreatePrepare || r.Volume.WholeFileClose != baseline.WholeFileClose || r.Volume.AtomicAppend != baseline.AtomicAppend || r.Volume.WriterRenew != baseline.WriterRenew || r.Volume.WriterRenewObjects != baseline.WriterRenewObjects || r.Volume.EntryVersioning != baseline.EntryVersioning || r.Volume.EntryPathVersioning != baseline.EntryPathVersioning || r.Volume.HomeEpoch != baseline.HomeEpoch || r.Volume.MinSeq < baseline.MinSeq || (c.metadataCache != nil && !r.Volume.MetadataChanges) {
 		_ = rpc.Close()
 		return errors.Join(syscall.ESTALE, err)
 	}
@@ -192,6 +224,7 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 	c.info.PublishCommit = r.Volume.PublishCommit
 	c.info.PublishBatch = r.Volume.PublishBatch
 	c.info.BeginPrepare = r.Volume.BeginPrepare
+	c.info.BeginPrepareBatch = r.Volume.BeginPrepareBatch
 	c.info.CreateWithLease = r.Volume.CreateWithLease
 	c.info.CreateWithLeaseBatch = r.Volume.CreateWithLeaseBatch
 	c.info.WholeFileClose = r.Volume.WholeFileClose

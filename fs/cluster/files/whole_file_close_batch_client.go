@@ -32,8 +32,24 @@ func (c *Client) HasWholeFileCloseBatch() bool {
 	return c.hasWholeFileCloseBatchLocked(c.info)
 }
 
+// HasWholeFileBeginPrepareBatch reports the immutable optional control-fusion
+// capability used by CreateDataWriteCloseBatch. It never proves that a later
+// request succeeded; replies remain authoritative.
+func (c *Client) HasWholeFileBeginPrepareBatch() bool {
+	if c == nil {
+		return false
+	}
+	c.connectionMu.RLock()
+	defer c.connectionMu.RUnlock()
+	return c.hasWholeFileBeginPrepareBatchLocked(c.info)
+}
+
 func (c *Client) hasWholeFileCloseBatchLocked(info VolumeInfo) bool {
 	return info.WholeFileCloseBatch && c.hasWholeFileCloseLocked(info)
+}
+
+func (c *Client) hasWholeFileBeginPrepareBatchLocked(info VolumeInfo) bool {
+	return info.BeginPrepareBatch && c.hasWholeFileCloseBatchLocked(info)
 }
 
 // CreateDataWriteCloseBatch creates and writes K new files while sharing two
@@ -56,6 +72,7 @@ func (c *Client) CreateDataWriteCloseBatch(ctx context.Context, parent uint64, i
 	c.connectionMu.RLock()
 	info := c.info
 	capable := c.hasWholeFileCloseBatchLocked(info)
+	prepareBatchCapable := c.hasWholeFileBeginPrepareBatchLocked(info)
 	c.connectionMu.RUnlock()
 	limit := min(int(info.Format.ChunkSize), info.MaxIO)
 	names := make(map[string]struct{}, len(items))
@@ -122,6 +139,9 @@ func (c *Client) CreateDataWriteCloseBatch(ctx context.Context, parent uint64, i
 	for _, index := range leased {
 		files[index].writeMu.Lock()
 	}
+	if len(leased) == 0 {
+		return results, nil
+	}
 	defer func() {
 		for index := len(leased) - 1; index >= 0; index-- {
 			files[leased[index]].writeMu.Unlock()
@@ -129,6 +149,7 @@ func (c *Client) CreateDataWriteCloseBatch(ctx context.Context, parent uint64, i
 	}()
 	requests := make([]publishCloseBatchItemRequest, len(leased))
 	plans := make([]string, len(leased))
+	preparedBatch := make([]reply, len(leased))
 	expectedGeneration := uint64(0)
 	haveGeneration := false
 	for _, index := range leased {
@@ -146,6 +167,62 @@ func (c *Client) CreateDataWriteCloseBatch(ctx context.Context, parent uint64, i
 	// Authority range remains one ordered request after every item succeeds.
 	prepareCtx, cancelPrepare := context.WithCancel(ctx)
 	defer cancelPrepare()
+	if prepareBatchCapable {
+		beginItems := make([]directBeginPrepareBatchItem, len(leased))
+		for position, index := range leased {
+			beginItems[position], err = files[index].beginPrepareRequest(items[index].Body)
+			if err != nil {
+				return results, err
+			}
+		}
+		batchReply, batchErr := c.directBeginPrepareBatchCall(ctx, beginItems, expectedGeneration)
+		if batchErr != nil {
+			for _, index := range leased {
+				results[index].Outcome = WholeFileCloseUnknown
+			}
+			return results, batchErr
+		}
+		allFallback := true
+		for position, itemReply := range batchReply.Items {
+			if itemReply.Status == beginPrepareFallback && itemReply.Errno == 0 && itemReply.Direct == nil && itemReply.Object == nil {
+				continue
+			}
+			allFallback = false
+			if itemReply.Direct != nil && itemReply.Direct.ID != "" {
+				plans[position] = itemReply.Direct.ID
+			}
+			prepared, prepareErr := validateDirectBeginPrepareBatchReply(beginItems[position], itemReply)
+			if prepareErr != nil {
+				for abortPosition, planID := range plans {
+					if planID != "" {
+						files[leased[abortPosition]].abortDirect(planID)
+					}
+				}
+				for _, index := range leased {
+					results[index].Outcome = WholeFileCloseUnknown
+				}
+				return results, prepareErr
+			}
+			preparedBatch[position] = prepared
+		}
+		if allFallback {
+			prepareBatchCapable = false
+		} else {
+			for position, prepared := range preparedBatch {
+				if prepared.BeginPrepareStatus != beginPreparePrepared {
+					for abortPosition, planID := range plans {
+						if planID != "" {
+							files[leased[abortPosition]].abortDirect(planID)
+						}
+					}
+					for _, index := range leased {
+						results[index].Outcome = WholeFileCloseUnknown
+					}
+					return results, fmt.Errorf("whole-file batch item %d did not prepare", leased[position])
+				}
+			}
+		}
+	}
 	var prepareWG sync.WaitGroup
 	var firstErr error
 	var firstOnce sync.Once
@@ -173,10 +250,16 @@ func (c *Client) CreateDataWriteCloseBatch(ctx context.Context, parent uint64, i
 				fail(errors.New("whole-file batch lost its create lease plan"))
 				return
 			}
-			prepared, prepErr := file.beginPrepare(prepareCtx, item.Body)
-			if prepErr != nil {
-				fail(prepErr)
-				return
+			var prepared reply
+			if prepareBatchCapable {
+				prepared = preparedBatch[position]
+			} else {
+				var prepErr error
+				prepared, prepErr = file.beginPrepare(prepareCtx, item.Body)
+				if prepErr != nil {
+					fail(prepErr)
+					return
+				}
 			}
 			if prepared.BeginPrepareStatus != beginPreparePrepared || prepared.Direct == nil || prepared.Object == nil {
 				fail(errors.New("whole-file batch first-window preparation was unavailable"))
@@ -314,4 +397,26 @@ func (c *Client) publishCloseBatchCall(ctx context.Context, items []publishClose
 		return publishCloseBatchReply{}, fmt.Errorf("%s: %w", publishCloseBatchMethod, err)
 	}
 	return reply, nil
+}
+
+func validateDirectBeginPrepareBatchReply(item directBeginPrepareBatchItem, r directBeginPrepareBatchItemReply) (reply, error) {
+	if r.Status != beginPreparePrepared {
+		if r.Status == beginPrepareFallback || r.Status == beginPrepareBusy {
+			if r.Direct != nil || r.Object != nil || r.Errno != 0 {
+				return reply{}, errors.New("allocated combined batch fallback plan")
+			}
+			return reply{BeginPrepareStatus: r.Status}, nil
+		}
+		if r.Errno != 0 {
+			return reply{}, fmt.Errorf("direct.begin_prepare_batch item: %w", syscall.Errno(r.Errno))
+		}
+		return reply{}, errors.New("missing combined batch upload status")
+	}
+	hash := item.Reference.Ref.Hash
+	if r.Errno != 0 || r.Direct == nil || r.Object == nil || r.Direct.ID == "" || r.Object.ID == "" ||
+		r.Direct.Index != 0 || r.Direct.Size < 0 || r.Direct.Size > item.Size ||
+		r.Object.Ref.Hash != hash || r.Object.Ref.RawSize != item.Size {
+		return reply{}, errors.New("invalid combined batch upload plan")
+	}
+	return reply{BeginPrepareStatus: beginPreparePrepared, Direct: r.Direct, Object: r.Object}, nil
 }

@@ -69,6 +69,11 @@ type VolumeInfo struct {
 	PublishCommit bool   `json:"publish_commit,omitempty"`
 	PublishBatch  bool   `json:"publish_batch,omitempty"`
 	BeginPrepare  bool   `json:"begin_prepare,omitempty"`
+	// BeginPrepareBatch advertises the optional bounded K-file first-window
+	// control request. It is immutable for the session and only applies to the
+	// fixed/raw whole-file batch path; each item retains its own lease, object,
+	// RF3 and final publication boundaries.
+	BeginPrepareBatch bool `json:"begin_prepare_batch,omitempty"`
 	// CreatePrepare combines the optional create-with-lease mutation and the
 	// first full-window begin/prepare in one authenticated control request. It
 	// changes no Authority range, RF3 receipt, Lease/Fence/CAS or native Sync.
@@ -137,33 +142,36 @@ type request struct {
 	// BatchClose is populated only by the strict method-specific decoder for
 	// direct.publish_commit_close_batch; the generic dispatcher never accepts
 	// these ownership fields under any other method.
-	BatchClose     []publishCloseBatchItemRequest `json:"-"`
-	Session        string                         `json:"session"`
-	Handle         string                         `json:"handle,omitempty"`
-	Inode          uint64                         `json:"inode,omitempty"`
-	Parent         uint64                         `json:"parent,omitempty"`
-	Name           string                         `json:"name,omitempty"`
-	NewParent      uint64                         `json:"new_parent,omitempty"`
-	NewName        string                         `json:"new_name,omitempty"`
-	RenameFlags    meta.RenameFlags               `json:"rename_flags,omitempty"`
-	UnlinkKind     meta.UnlinkKind                `json:"unlink_kind,omitempty"`
-	Target         []byte                         `json:"target,omitempty"`
-	Kind           meta.Kind                      `json:"kind,omitempty"`
-	Mode           uint32                         `json:"mode,omitempty"`
-	UID            uint32                         `json:"uid,omitempty"`
-	GID            uint32                         `json:"gid,omitempty"`
-	Cursor         string                         `json:"cursor,omitempty"`
-	Limit          int                            `json:"limit,omitempty"`
-	Attr           core.AttrUpdate                `json:"attr,omitzero"`
-	Offset         int64                          `json:"offset,omitempty"`
-	Size           int64                          `json:"size,omitempty"`
-	Hash           string                         `json:"hash,omitempty"`
-	Backend        bool                           `json:"backend,omitempty"`
-	ReadOnly       bool                           `json:"read_only,omitempty"`
-	Expected       *meta.EntryVersion             `json:"expected,omitempty"`
-	SourceExpected *meta.EntryVersion             `json:"source_expected,omitempty"`
-	PathGuarded    bool                           `json:"path_guarded,omitempty"`
-	Ancestry       []meta.DentryVersion           `json:"ancestry,omitempty"`
+	BatchClose []publishCloseBatchItemRequest `json:"-"`
+	// BatchBeginPrepare is populated only by the strict method-specific decoder
+	// for direct.begin_prepare_batch.
+	BatchBeginPrepare []directBeginPrepareBatchItem `json:"-"`
+	Session           string                        `json:"session"`
+	Handle            string                        `json:"handle,omitempty"`
+	Inode             uint64                        `json:"inode,omitempty"`
+	Parent            uint64                        `json:"parent,omitempty"`
+	Name              string                        `json:"name,omitempty"`
+	NewParent         uint64                        `json:"new_parent,omitempty"`
+	NewName           string                        `json:"new_name,omitempty"`
+	RenameFlags       meta.RenameFlags              `json:"rename_flags,omitempty"`
+	UnlinkKind        meta.UnlinkKind               `json:"unlink_kind,omitempty"`
+	Target            []byte                        `json:"target,omitempty"`
+	Kind              meta.Kind                     `json:"kind,omitempty"`
+	Mode              uint32                        `json:"mode,omitempty"`
+	UID               uint32                        `json:"uid,omitempty"`
+	GID               uint32                        `json:"gid,omitempty"`
+	Cursor            string                        `json:"cursor,omitempty"`
+	Limit             int                           `json:"limit,omitempty"`
+	Attr              core.AttrUpdate               `json:"attr,omitzero"`
+	Offset            int64                         `json:"offset,omitempty"`
+	Size              int64                         `json:"size,omitempty"`
+	Hash              string                        `json:"hash,omitempty"`
+	Backend           bool                          `json:"backend,omitempty"`
+	ReadOnly          bool                          `json:"read_only,omitempty"`
+	Expected          *meta.EntryVersion            `json:"expected,omitempty"`
+	SourceExpected    *meta.EntryVersion            `json:"source_expected,omitempty"`
+	PathGuarded       bool                          `json:"path_guarded,omitempty"`
+	Ancestry          []meta.DentryVersion          `json:"ancestry,omitempty"`
 }
 
 type plan struct {
@@ -220,6 +228,53 @@ type createWithLeaseBatchRequest struct {
 	Parent      uint64            `json:"parent,omitempty"`
 	Items       []CreateBatchItem `json:"items"`
 	GrantFormat int               `json:"grant_format,omitempty"`
+}
+
+// directBeginPrepareBatchItem is one exact first-window request. The item
+// carries all content identity explicitly so the server never infers a hash,
+// size or handle from another item in the batch.
+type directBeginPrepareBatchItem struct {
+	Handle      string                  `json:"handle"`
+	Size        int64                   `json:"size"`
+	GrantFormat int                     `json:"grant_format,omitempty"`
+	Descriptor  *clusterdata.Descriptor `json:"descriptor"`
+	Reference   wireRef                 `json:"reference"`
+}
+
+type directBeginPrepareBatchRequest struct {
+	Session string                        `json:"session"`
+	Items   []directBeginPrepareBatchItem `json:"items"`
+}
+
+type directBeginPrepareBatchItemReply struct {
+	Status  string        `json:"status,omitempty"`
+	Direct  *directPlan   `json:"direct,omitempty"`
+	Object  *directObject `json:"object,omitempty"`
+	Errno   uint32        `json:"errno,omitempty"`
+	Message string        `json:"message,omitempty"`
+}
+
+type directBeginPrepareBatchReply struct {
+	Items []directBeginPrepareBatchItemReply `json:"items"`
+}
+
+func decodeDirectBeginPrepareBatchRequest(raw json.RawMessage) (request, error) {
+	var wire directBeginPrepareBatchRequest
+	if err := decodeStrictJSON(raw, &wire); err != nil {
+		return request{}, err
+	}
+	if wire.Session == "" || len(wire.Session) > 128 {
+		return request{}, errors.New("session required")
+	}
+	return request{Session: wire.Session, BatchBeginPrepare: wire.Items}, nil
+}
+
+func decodeDirectBeginPrepareBatchReply(raw json.RawMessage) (directBeginPrepareBatchReply, error) {
+	var wire directBeginPrepareBatchReply
+	if err := decodeStrictJSON(raw, &wire); err != nil {
+		return directBeginPrepareBatchReply{}, err
+	}
+	return wire, nil
 }
 
 // createWithLeaseBatchDirectReply deliberately mirrors an empty first-window
