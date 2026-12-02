@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/utils/hashicorpraft"
+	bolt "go.etcd.io/bbolt"
 )
 
 // TestPrepareHashiCorpAuthoritySeedStartsThreeMembers exercises the seeded
@@ -48,6 +50,7 @@ func TestPrepareHashiCorpAuthoritySeedStartsThreeMembers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedHashiCorpRootSetSource(t, sourceDirectory, manifest, image)
 
 	ids := []string{"authority-1", "authority-2", "authority-3"}
 	tlsFixture := buildAuthorityHCTestTLS(t, root, ids)
@@ -91,13 +94,12 @@ func TestPrepareHashiCorpAuthoritySeedStartsThreeMembers(t *testing.T) {
 		t.Fatal(err)
 	}
 	memberDirectories := make(map[string]string, len(ids))
+	memberRoots := make(map[string]string, len(ids))
 	specs := make([]authorityHCProcessSpec, len(ids))
 	for i, id := range ids {
 		directory := filepath.Join(root, id)
+		memberRoots[id] = directory
 		memberDirectories[id] = filepath.Join(directory, hashicorpStateDirName)
-		if err := os.MkdirAll(directory, 0o700); err != nil {
-			t.Fatal(err)
-		}
 		specs[i] = authorityHCProcessSpec{
 			Directory: directory, ClusterID: manifest.Source.ClusterID, NodeID: id,
 			PeerNodeID: "raft:" + id, Incarnation: manifest.Source.Incarnation, Epoch: manifest.Source.Epoch,
@@ -106,6 +108,12 @@ func TestPrepareHashiCorpAuthoritySeedStartsThreeMembers(t *testing.T) {
 			CertFile: filepath.Join(root, id+".crt"), KeyFile: filepath.Join(root, id+".key"),
 			CAFile: tlsFixture.caFile, Peers: tlsFixture.pins, listener: listeners[i],
 		}
+	}
+	if err := PrepareHashiCorpAuthorityRootSet(sourceDirectory, target, memberRoots, filepath.Join(root, "root-set-quarantine")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateHashiCorpAuthorityRootSet(target, manifest, memberRoots); err != nil {
+		t.Fatal(err)
 	}
 	inventoryPath := filepath.Join(root, "seed-inventory.json")
 	inventory, err := PrepareHashiCorpAuthoritySeed(HashiCorpAuthoritySeedSpec{
@@ -161,9 +169,6 @@ func TestPrepareHashiCorpAuthoritySeedStartsThreeMembers(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, spec := range specs {
-		if err := os.WriteFile(filepath.Join(spec.Directory, authorityMigrationFile), mustJSON(t, manifest), 0o600); err != nil {
-			t.Fatal(err)
-		}
 		if err := PublishHashiCorpConversionEvidence(spec.Directory, manifest, target, receiptPath, completedInventoryPath); err != nil {
 			t.Fatalf("promote conversion evidence for %s: %v", spec.NodeID, err)
 		}
@@ -257,6 +262,7 @@ func TestPrepareHashiCorpAuthoritySeedFirstStartActivationReadback(t *testing.T)
 		t.Fatal(err)
 	}
 	sourceDirectory := filepath.Join(root, "source")
+	seedHashiCorpRootSetSource(t, sourceDirectory, manifest, image)
 	sourceFenceID := seedDurableMigrationFence(t, sourceDirectory, manifest)
 	sourceMembershipPath := seedWeightedSourceMembershipEvidence(t, sourceDirectory, manifest, sourceFenceID)
 	membership, err := LoadWeightedSourceMembershipEvidence(sourceMembershipPath, manifest)
@@ -301,6 +307,12 @@ func TestPrepareHashiCorpAuthoritySeedFirstStartActivationReadback(t *testing.T)
 		memberRoots[id] = filepath.Join(root, id)
 		memberStates[id] = filepath.Join(memberRoots[id], hashicorpStateDirName)
 	}
+	if err := PrepareHashiCorpAuthorityRootSet(sourceDirectory, target, memberRoots, filepath.Join(root, "root-set-quarantine")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateHashiCorpAuthorityRootSet(target, manifest, memberRoots); err != nil {
+		t.Fatal(err)
+	}
 	seedInventoryPath := filepath.Join(root, "seed-inventory.json")
 	seedInventory, err := PrepareHashiCorpAuthoritySeed(HashiCorpAuthoritySeedSpec{Authority: manifest, Target: target, SourceDirectory: sourceDirectory, SourceFenceID: sourceFenceID, SourceMembershipPath: sourceMembershipPath, ConversionReceiptPath: receiptPath, ImageDir: imageDirectory, Destinations: memberStates, Quarantine: filepath.Join(root, "quarantine"), Inventory: seedInventoryPath})
 	if err != nil {
@@ -312,12 +324,6 @@ func TestPrepareHashiCorpAuthoritySeedFirstStartActivationReadback(t *testing.T)
 	}
 	sidecars := make(map[string]HashiCorpFirstStartRestore, len(ids))
 	for _, id := range ids {
-		if err := os.WriteFile(filepath.Join(memberRoots[id], authorityMigrationFile), mustJSON(t, manifest), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if err := PublishHashiCorpTargetManifest(HashiCorpTargetManifestPath(memberRoots[id]), target); err != nil {
-			t.Fatal(err)
-		}
 		sidecar, err := BuildHashiCorpFirstStartRestore(manifest, target, receipt, seedInventory, id, time.Date(2026, 12, 1, 2, 0, 3, 0, time.UTC))
 		if err != nil {
 			t.Fatal(err)
@@ -478,4 +484,62 @@ func seedProcessMigrationImage(t *testing.T) (AuthorityMigrationManifest, []byte
 	}
 	manifest := migrationManifestForSnapshotImage(t, image)
 	return manifest, payload
+}
+
+// seedHashiCorpRootSetSource creates the stable weighted source cut required
+// by PrepareHashiCorpAuthorityRootSet. The process-seed fixture already owns
+// the same journal/image records, so writing those exact records here binds
+// root-set publication to a real source database rather than a hand-written
+// manifest-only directory.
+func seedHashiCorpRootSetSource(t *testing.T, directory string, manifest AuthorityMigrationManifest, image AuthoritySnapshotImage) {
+	t.Helper()
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeEngineIdentity(directory, engineIdentityFor(weightedConsensusEngine), nil); err != nil {
+		t.Fatal(err)
+	}
+	db, err := bolt.Open(filepath.Join(directory, authorityDatabaseFileName), 0o600, &bolt.Options{Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Update(func(tx *bolt.Tx) error {
+		if _, err := tx.CreateBucketIfNotExists(stateBucket); err != nil {
+			return err
+		}
+		entries := tx.Bucket(entriesBucket)
+		if entries == nil {
+			var err error
+			entries, err = tx.CreateBucket(entriesBucket)
+			if err != nil {
+				return err
+			}
+		}
+		for _, entry := range image.Journal {
+			raw, err := json.Marshal(entry)
+			if err != nil {
+				return err
+			}
+			if err := entries.Put(seqKey(entry.Sequence), raw); err != nil {
+				return err
+			}
+		}
+		return putState(tx, Status{
+			Version: Version, ClusterID: image.ClusterID, NodeID: image.SourceNodeID,
+			PeerNodeID: "raft:" + image.ClusterID, Incarnation: image.SourceIncarnation,
+			Epoch: image.SourceEpoch, Role: Leader, Last: image.Last, Committed: image.Committed,
+			Applied: image.Applied, HeadHash: image.HeadHash, Ready: true,
+			DomainApplied: image.DomainApplied, Consensus: consensusStatus(weightedConsensusEngine),
+		})
+	})
+	closeErr := errors.Join(db.Sync(), db.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if err := publishAuthorityMigration(directory, manifest, nil); err != nil {
+		t.Fatal(err)
+	}
 }

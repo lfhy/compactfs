@@ -1,3 +1,5 @@
+2026-12-03 The Authority map's real Linux seed/first-start process regressions now call root-set staging and validation before per-member HashiCorp seed creation; the test path no longer hand-writes top-level migration/target manifests. This remains same-host evidence.
+
 2026-12-03 The Authority map now records the target-aware fresh root-set staging boundary: manifest-only roots, exact member/path/source checks and per-directory quarantine; HashiCorp seed/WAL and rollout wiring remain separate. See [record](../docs/hashicorp-authority-root-set-20261203.md).
 
 2026-12-03 当前地图记录修复后 aggregate batchcmp 三轮证据，同时保留单独 begin_prepare_batch 因果计数缺口。

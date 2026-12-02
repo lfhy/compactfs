@@ -1,3 +1,5 @@
+2026-12-03 The real Linux three-member seed and first-start regressions now exercise root-set staging before HashiCorp seed materialization; this closes the manual-manifest test-path gap only and remains same-host mechanism evidence.
+
 2026-12-03 Added [HashiCorp fresh Authority root set staging](hashicorp-authority-root-set-20261203.md): multi-member first-start roots are manifest-only, idempotent/no-replace and per-member quarantine-safe; no authority.db/WAL/conversion or rollout qualification is inferred.
 
 2026-12-03 记录了修复后当前 ELF 三轮 aggregate batchcmp；所有 artifacts 与失败前报告保留，aggregate ratio 不得升级为单 RPC、跨机或正式 old/current 结论。

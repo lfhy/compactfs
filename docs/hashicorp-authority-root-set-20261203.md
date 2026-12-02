@@ -10,6 +10,14 @@ HashiCorp `raft.db`/snapshot. `Authority.Open` must create the local identity,
 while `PrepareHashiCorpAuthoritySeed` supplies the fresh consensus state and
 CPFSAIM1 restore path.
 
+The Linux three-member seed and first-start process regressions now call this
+root-set staging API before creating each member's `hashicorp/` seed directory,
+then validate all top-level roots before starting the real mTLS processes. They
+no longer hand-write per-member migration or target manifests. The resulting
+evidence is a same-host process-path check; it does not add weighted-WAL/native
+conversion, operator fencing, cross-directory atomicity, cross-host or
+power-loss qualification.
+
 The executor rejects missing/extra members, duplicate or overlapping paths,
 source/quarantine overlap, symlink ancestors, partial destination sets and
 source-cut drift. Exact complete sets are idempotent. A failed multi-directory

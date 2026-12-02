@@ -1,3 +1,5 @@
+2026-12-03 下一步：把已验证的 root-set CLI、真实 seed/sidecar/receipt/native inventory 与 `MigrationRollout` 的 Stop/Fence/Start/confirm/rollback 外部命令串成一条可审计三成员 full lifecycle；任何失败/不完整都保留原始证据。weighted-WAL/native conversion、operator fence 的真实外部实现、跨目录原子、跨机和掉电继续 OPEN。
+
 2026-12-03 下一步：用 root-set CLI + seed/sidecar + receipt 驱动一次真实三成员 MigrationRollout full lifecycle（含 external Stop/Fence/Start/confirm/rollback），并保留失败/不完整证据；weighted-WAL/native conversion、跨目录原子、跨机和掉电继续 OPEN。
 
 2026-12-03 下一步：用真实 weighted receipt/native manifest 驱动 fresh-root MigrationRollout 全阶段（Stop/Fence/Start/confirm/rollback），并记录 per-member rollback 的 partial-failure 证据；继续保持跨目录原子、weighted-WAL/native conversion、operator fence、跨机和掉电边界 OPEN。
