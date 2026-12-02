@@ -268,6 +268,11 @@ single prepared Authority 目录路径保持兼容。该接线不等于 rollback
 使用显式 destination/quarantine map，所有成员先验证 exactly-one 目录、manifest
 身份、source/跨成员路径不重叠，再逐目录 rename+fsync；部分完成可重试且不删除
 sidecar。它不宣称跨目录原子性、WAL/native 转换、operator fence、跨机或掉电资格。
+
+2026-12-03 `server migration-authority-root-set prepare|rollback` 是 fresh-root
+的严格 CLI 入口；map 文件必须是 bounded canonical JSON，结果明确
+`wal_converted:false`。CLI 只做离线 manifest/root staging 与 quarantine，不启动
+共识、不做 WAL/native 转换或跨机/掉电证明。
 2026-11-30 HashiCorp fresh seed 增加可选 conversion receipt 前置校验：写目标成员前绑定 migration/target/fence/membership/CPFSAIM1 image，漂移 fail closed；seed 仍是 initializing，不绕过 completed inventory 启动门禁。见 docs/authority-hashicorp-seed-conversion-receipt-20261130.md。
 2026-11-30 Authority 新增 conversion evidence promotion helper：仅把已绑定的 target/receipt/completed inventory no-replace 发布到固定目录；初始化 inventory、漂移和 symlink fail closed，跨文件崩溃仍由启动门禁拒绝。见 docs/hashicorp-conversion-evidence-promotion-20261130.md。
 2026-11-30 MigrationRollout 可选接入 HashiCorp conversion receipt：首次 state 绑定 canonical digest，恢复时拒绝省略/漂移；starting 使用 receipt→completed inventory→target 的 promotion 顺序，无 receipt 保持兼容。见 docs/migration-rollout-hashicorp-conversion-evidence-20261130.md。

@@ -172,7 +172,8 @@ External rollout commands now receive a de-duplicated environment: inherited coo
 native bundle，不再要求 primary root 含 `authority.db`；随后调用
 `ValidateHashiCorpAuthorityRootSet` 逐成员检查 canonical migration/target
 manifest 和 fresh-root 禁止文件。旧 prepared destination 仍走原校验；fresh-root
-rollback quarantine 接线仍待后续独立提交。
+rollback quarantine 已接入；真实 weighted receipt/native full lifecycle、WAL/native
+转换、operator fence、跨机和掉电仍待独立验收。
 
 2026-12-03 fresh-root rollback 分支不再读取单一 primary prepared destination：
 `rollbackFreshAuthorityManifest` 可从任一成员 destination/quarantine 取得一致

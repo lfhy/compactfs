@@ -929,3 +929,7 @@ destination or quarantine and uses the Authority root-set per-member
 exactly-one validator before rename+fsync. A partial directory move can resume;
 cross-directory atomicity, weighted-WAL/native conversion and physical-failure
 evidence remain outside the architecture boundary.
+2026-12-03 The `migration-authority-root-set` server command publishes this
+boundary as strict prepare/rollback operations over canonical member maps. Its
+result is manifest/target evidence only (`wal_converted:false`); it does not
+start HashiCorp members or perform engine/native conversion.

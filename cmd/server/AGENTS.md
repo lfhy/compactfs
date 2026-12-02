@@ -332,3 +332,9 @@ Fence 前后 `direct.lookup` 必须仍返回原已发布完整 ref；原 handle 
 2026-11-30 `server migration-rollout` 新增 `--hashicorp-authority-quarantine-dirs` / `hashicorp_authority_quarantine_dirs`，为每个 receipt runtime 提供显式回滚 quarantine 根目录，并做 canonical bounded-map 解析。
 
 2026-11-30 `migration-authority-seed rollback` 接入 fresh initializing seed quarantine：要求 target manifest、seed inventory、成员目录 map 和 quarantine，调用 Authority 的无删除/可重试逐成员 rename；不启动 Raft、不发布 receipt、不接受 completed inventory。见 [`docs/authority-hashicorp-seed-rollback-cli-20261130.md`](../../docs/authority-hashicorp-seed-rollback-cli-20261130.md)。
+
+2026-12-03 新增 `migration-authority-root-set prepare|rollback`：prepare 读取
+canonical target/map 并调用 fresh-root staging，rollback 读取 per-member quarantine
+map 并调用 exactly-one/no-delete root rollback。两者输出 target/migration digest 和
+`wal_converted:false`，不启动 Raft、不转换 WAL/native、不宣称跨目录原子或跨机/掉电。
+见 [`docs/hashicorp-authority-root-set-cli-20261203.md`](../../docs/hashicorp-authority-root-set-cli-20261203.md)。

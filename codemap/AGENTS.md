@@ -299,3 +299,7 @@ weighted-WAL/native conversion and physical qualifications remain open.
 quarantine identities are checked before stable NodeID-ordered rename+fsync, and
 partial completion is retryable. It remains per-directory evidence, not a
 cross-directory transaction or production cutover proof.
+2026-12-03 Map `server migration-authority-root-set prepare|rollback` as the
+strict operator wrapper around these APIs: canonical bounded maps and JSON
+digests are exposed, while service start, WAL/native conversion, fencing and
+physical-failure qualification stay outside the command.

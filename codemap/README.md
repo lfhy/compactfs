@@ -933,3 +933,6 @@ destination/quarantine paths with exactly-one, manifest-only and overlap checks;
 partial renames are resumable and sidecars are retained. This is still local
 per-directory recovery, not a cross-directory transaction or physical-failure
 qualification.
+2026-12-03 `server migration-authority-root-set prepare|rollback` exposes that
+staging/recovery boundary with bounded canonical map files and digest output;
+`wal_converted:false` remains explicit and no service is started.

@@ -1,3 +1,5 @@
+2026-12-03 下一步：用 root-set CLI + seed/sidecar + receipt 驱动一次真实三成员 MigrationRollout full lifecycle（含 external Stop/Fence/Start/confirm/rollback），并保留失败/不完整证据；weighted-WAL/native conversion、跨目录原子、跨机和掉电继续 OPEN。
+
 2026-12-03 下一步：用真实 weighted receipt/native manifest 驱动 fresh-root MigrationRollout 全阶段（Stop/Fence/Start/confirm/rollback），并记录 per-member rollback 的 partial-failure 证据；继续保持跨目录原子、weighted-WAL/native conversion、operator fence、跨机和掉电边界 OPEN。
 
 2026-12-03 下一步：为 fresh-root first-start rollback 接入显式 per-member quarantine（复用 root manifest-only 语义，缺失/部分移动 fail closed），然后以真实 weighted receipt/native manifest 驱动 MigrationRollout；继续保持 weighted-WAL/native conversion、operator fence、跨机与掉电边界 OPEN。
