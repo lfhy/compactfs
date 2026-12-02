@@ -1,3 +1,5 @@
+2026-12-03 当前 HEAD 三轮 whole-file batchcmp 已在修复后完成，aggregate median 1.727895x（计时窗口）/1.410456x（含 setup），仅作同宿主诊断，未单独统计 begin/prepare RPC。
+
 2026-12-03 Files whole-file batch begin/prepare now retries only an all-item, no-plan pre-Acquire `busy` reply after asynchronous cleanup permit pressure; no durability or format boundary changed. See `docs/files-direct-begin-prepare-batch-20261203.md`.
 
 2026-12-03 Files' `direct.begin_prepare_batch` remains an optional files/cluster control fusion; core, export adapters, volume format and durability boundaries are unchanged. See `../docs/files-direct-begin-prepare-batch-20261203.md`.

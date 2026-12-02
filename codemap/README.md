@@ -1,3 +1,4 @@
+2026-12-03 [Files aggregate batchcmp](../docs/files-direct-begin-prepare-batch-20261203.md): 修复后三轮 current-HEAD whole-file scalar/K8 诊断均完整读回、RF3 SHA 对齐，timed median 1.727895x；未单独计数 begin/prepare RPC，仍非正式 old/current 或跨机资格。
 2026-12-03 [Files direct begin/prepare busy repair](../docs/files-direct-begin-prepare-batch-20261203.md): cleanup-permit saturation is explicit retryable pre-Acquire backpressure only when every item is busy with no plan; the retained failed batchcmp is not a performance result.
 2026-12-03 [Files direct begin/prepare batch](../docs/files-direct-begin-prepare-batch-20261203.md): fixed/raw whole-file K=1..8 can fuse first-window control admission under immutable `VolumeInfo.BeginPrepareBatch`; strict wire/reconnect checks, scalar fallback and unknown/partial cleanup preserve each item's lease, RF3 and final Close boundaries. No throughput qualification.
 

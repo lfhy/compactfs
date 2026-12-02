@@ -1,3 +1,5 @@
+2026-12-03 修复后三轮 current-HEAD aggregate batchcmp 全部通过，timed median 1.727895x、exec median 1.410456x；harness 未单独统计 `direct.begin_prepare_batch`，因此该 ratio 不能作为单 RPC 因果或正式 old/current 资格。
+
 2026-12-03 The first current-head `batchcmp-files=1000` attempt is FAILED/INCOMPLETE: after 56 batch files, all eight next begin/prepare items were explicit pre-Acquire busy because asynchronous cleanup permits filled `MaxPlans=64`; no plan was allocated, but the client misclassified the all-busy reply. `48f6cbe2` fixes bounded retry and a real 8-file cluster rerun passes. The retained 1000-file report is not a throughput or old/current qualification.
 
 2026-12-03 `direct.begin_prepare_batch` is implemented at `2e185eeb` with same-host mechanism evidence only. It removes a client control round trip, not Authority ranges, native Sync or RF3 work; no A/B or throughput qualification exists. Cross-host, physical power loss, formal old/current and online rollback remain OPEN.

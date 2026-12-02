@@ -1,3 +1,5 @@
+2026-12-03 修复后 batchcmp 三轮真实三 Meta/三 Data 运行均 0 failures、完整读回和 RF3 SHA 对齐；结果是 whole-file aggregate，不能归因单个 begin/prepare 控制 RPC。
+
 2026-12-03 `direct.begin_prepare_batch` treats an all-item explicit pre-Acquire busy response as bounded retryable backpressure; transport, malformed, partial, and mixed replies remain non-replayable. See `docs/files-direct-begin-prepare-batch-20261203.md`.
 
 2026-12-03 Files' optional `direct.begin_prepare_batch` is transport-level fusion only: per-item admission and ownership remain scalar, and server/client cleanup must fail closed on mixed or unknown results. See `docs/files-direct-begin-prepare-batch-20261203.md`.

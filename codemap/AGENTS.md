@@ -1,3 +1,5 @@
+2026-12-03 当前地图记录修复后 aggregate batchcmp 三轮证据，同时保留单独 begin_prepare_batch 因果计数缺口。
+
 2026-12-03 The Files map records `48f6cbe2` all-busy pre-Acquire retry semantics and the retained failed diagnostic; no performance or distributed-scope expansion is inferred.
 
 2026-12-03 Codemap now records Files `direct.begin_prepare_batch` as an optional strict K=1..8 fixed/raw control fusion with unchanged Authority/native/RF3/Close boundaries and no throughput qualification. Keep implementation facts tied to `fs/cluster/files` and the dedicated record.

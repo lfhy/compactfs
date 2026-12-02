@@ -1,3 +1,5 @@
+2026-12-03 记录了修复后当前 ELF 三轮 aggregate batchcmp；所有 artifacts 与失败前报告保留，aggregate ratio 不得升级为单 RPC、跨机或正式 old/current 结论。
+
 2026-12-03 The direct begin/prepare batch record now includes a real cleanup-permit saturation failure and the bounded all-busy retry repair; failed reports remain explicitly non-qualifying. See [record](files-direct-begin-prepare-batch-20261203.md).
 
 2026-12-03 Added [Files direct begin/prepare batch](files-direct-begin-prepare-batch-20261203.md): optional K=1..8 strict control fusion, same-host mechanism tests, and explicit no-throughput/cross-host/power-loss limits.

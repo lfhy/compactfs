@@ -21,3 +21,15 @@
 `48f6cbe2` 仅在整批每项均为 `busy`、`errno=0` 且没有 Direct/Object 时按 scalar `beginPrepare` 的 2 分钟上限、2ms 间隔重试。transport error、malformed、partial prepared、mixed busy/fallback 和已分配计划继续禁止重放；全 fallback 仍走 scalar。新增回归确认 busy→成功不调用 scalar begin。隔离真实集群 `batchcmp-files=8` 在修复后通过：warm scalar 64、warm batch 64、scalar 8、K=8 batch 8，完整读回与 RF3 correlation 通过；report `/srv/compactfs-xfs/disk2/cpfs-multiwriter-benchmark-2bz0f8bu/report.json` SHA-256 `3aef100e0f2455fe503f5fdf6e623d8b3d1a644bdfa21435e7fe73d5273676f7`，summary SHA-256 `5e778894ed7fefc42854ed5321596a4d314f462055d2c9111220437a775ebed2`。这只是回归修复证据，不是吞吐、旧/新资格或跨机证据。
 
 修复后门禁：focused normal 2.472s、focused race 3.708s；`go test ./... -count=1` PASS，日志 SHA-256 `be38602ad933fd7d0a8823887c695f83b29cb7e7dc1eaa8e56a3d7746ad7efa7`；`go vet ./...` 日志 SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`；纯 Go build ELF SHA-256 `cae19856dad36e5ffcb96b78e0dc760c96e7177ab6d421dfc692aeedfab2dee8`。卷格式、Authority range、RF3、native Sync、确认边界和重放规则没有变化。
+
+## 当前 HEAD 三轮 aggregate batchcmp（2026-12-03）
+
+修复后按 `scalar-first`, `batch-first`, `scalar-first` 顺序完成三轮独立三 Meta/三 RF3 Data 同宿主 loopback 诊断；每轮 warm scalar 64、warm K=8 64，测量 scalar 1000 文件与 K=8 125 请求/1000 文件，64 KiB raw、c=1、完整逐文件读回。三轮均 `success=true`、声明顺序匹配、0 failures、1000/1000 `durable_closed`，batch 每轮 capability=true、125/125 requests 和 1000/1000 files 成功、0 readback failures；每轮 RF3 检查均报告 4000 个新 backend object paths 与三 Data SHA 一致。
+
+按计时窗口（不含最终读回）scalar/batch files/s 分别为 `152.664/263.788`、`150.849/271.090`、`159.209/266.282`，配对 ratio 为 `1.727895x/1.797095x/1.672528x`，中位数 `1.727895x`。包含 setup 的 worker exec ratio 为 `1.410456x/1.438837x/1.366363x`，中位数 `1.410456x`。这是整条 whole-file batch（create batch、K 路并行准备/RF3、final publish/close）的 aggregate diagnostic；现有 harness 没有单独统计 `direct.begin_prepare_batch` RPC，不能把 ratio 归因给该单个控制请求，也不是正式 old/current、跨物理机、掉电或 1M qualification。三轮 artifacts：
+
+- `/srv/compactfs-xfs/disk4/cpfs-multiwriter-benchmark-4ns3arg3/report.json` SHA-256 `923870b9d3ac89477ddebe65f788db43333c5bbf0f75393b2a117ec38bd47e1f`，summary `635400c90d1fa65c5bcbf9bb50dfffef2f93d85f54a0ca7a0970c4204d32a9a3`；
+- `/srv/compactfs-xfs/disk2/cpfs-multiwriter-benchmark-69bz_ha8/report.json` SHA-256 `db1d0fe0f03ee6f005686a7946035729d754008711916c17df135b160ce5552d`，summary `f637f102a0ee44e710e81b538682ad795c92bcaf5f3e4e2291ea93f8eb711411`；
+- `/srv/compactfs-xfs/disk2/cpfs-multiwriter-benchmark-j5brdb_r/report.json` SHA-256 `15f48a0ecdd1301e251df8b201af770773b82b99241185fa694929a2bda3ac5f`，summary `c6c29fc103f485191e965bbfe353cc62dde9cbf49b46b952d37b74e3e214f7b7`。
+
+当前 ELF 的 module build info 绑定 `ea0f5ee5`；本轮只证明修复后 aggregate path 可持续完成。若要单独评估 `direct.begin_prepare_batch`，仍需同一 whole-file batch 代码下关闭该 capability 的 paired A/B 或方法级实际计数。

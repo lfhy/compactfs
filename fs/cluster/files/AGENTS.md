@@ -1,3 +1,5 @@
+2026-12-03 修复后当前 ELF 三轮 batchcmp（scalar-first/batch-first/scalar-first）均通过 1000 文件完整读回和 RF3 correlation；aggregate median 1.727895x timed/1.410456x exec，不是 begin_prepare_batch 单项因果或正式 old/current 资格。
+
 2026-12-03 `48f6cbe2` fixes cleanup-permit backpressure in `direct.begin_prepare_batch`: retry only all items busy with no allocated plan, errno, or transport ambiguity; mixed/partial results still abort known plans and never replay. Focused normal/race, full repository, vet and pure-Go build pass. See [record](../../../docs/files-direct-begin-prepare-batch-20261203.md).
 
 2026-12-03 `direct.begin_prepare_batch` accepts K=1..8 fixed/raw first windows under immutable `VolumeInfo.BeginPrepareBatch`. Strict decoding, old-peer fallback, reconnect equality, per-item plan ownership and server-side cleanup are mandatory; only clean all-item fallback may call scalar begin/prepare. No new volume format or durability boundary.

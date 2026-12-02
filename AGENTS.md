@@ -1,3 +1,5 @@
+2026-12-03 修复后的三轮 batchcmp（scalar-first/batch-first/scalar-first）均完整读回、RF3 SHA 对齐、0 failures；aggregate timed median 1.727895x、exec median 1.410456x，仅覆盖 whole-file batch，未单独归因 `direct.begin_prepare_batch`，不构成正式 old/current 资格。
+
 2026-12-03 Files batch control-path maintenance: `48f6cbe2` retries only complete explicit pre-Acquire `busy` replies from `direct.begin_prepare_batch`; cleanup permit pressure remains bounded backpressure, and mixed/unknown replies remain fail-closed. See `docs/files-direct-begin-prepare-batch-20261203.md`.
 
 2026-12-03 Files `direct.begin_prepare_batch` is an optional K=1..8 fixed/raw whole-file control fusion. It must remain immutable across reconnect, strict and non-replayable after send; all scalar durability, RF3, lease/fencing, native Sync and Close boundaries remain. See `docs/files-direct-begin-prepare-batch-20261203.md`.
