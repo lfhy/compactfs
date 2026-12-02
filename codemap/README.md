@@ -1,3 +1,5 @@
+2026-12-02 [NativeRange A/B stopped evidence](../docs/native-range-ab-incomplete-20261202.md): frozen candidate/base, one baseline K8 fallback, no speed conclusion or qualification.
+
 2026-12-02 [Weighted Meta native-range wiring](../docs/meta-native-range-wiring-20261202.md): production assembly, old/new scalar/K3/K8 proof and SIGKILL gates; end-to-end speed remains unmeasured for this change.
 
 2026-12-02 [Weighted pending recovery fix](../docs/raft-pending-noncampaigner-recovery-20261202.md): remote-only uncommitted tail and Priority0 voters, actual ACK/SIGKILL failure, local-first scalar/batch and retained original Tx assertions.

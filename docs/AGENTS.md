@@ -1,3 +1,5 @@
+2026-12-02 The fixed NativeRange A/B diagnostic stopped at baseline case 01-A: 13 startup captures and cleanup passed, scalar stages passed, but K8 had 63 combined plus one expected cleanup-pressure fallback and no full readback. Candidate B did not run; see [stopped evidence](native-range-ab-incomplete-20261202.md).
+
 2026-12-02 [Weighted Meta native-range wiring](meta-native-range-wiring-20261202.md) records production registration, scalar/K3/K8 original-command/native-Sync checks and old/new SIGKILL recovery. A smaller Authority Tx count is mechanism evidence; throughput and physical qualification remain separate.
 
 2026-12-02 [Weighted pending non-campaigner recovery](raft-pending-noncampaigner-recovery-20261202.md) records an actual Files ACK/SIGKILL failure, retained cold WAL/pre-vote evidence, scalar/batch local-first correction and deterministic old/new crash gates. It does not claim automatic repair of already divergent historical WALs or physical qualification.
