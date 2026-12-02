@@ -1,3 +1,5 @@
+2026-12-03 HashiCorp replay startup I/O overhead is reduced by bounded read windows at `0ee4c2b0`; sequence/corrupt-entry and cancellation checks pass. No before/after throughput result exists. Multi-member weighted-WAL/native conversion, serving promotion, cross-host and power-loss remain OPEN.
+
 2026-12-03 Current HashiCorp three-process Meta/Data failover is CLOSED for the same-host relay gate, but it kills the old leader before replacement and does not prove a live stale endpoint, cross-host partition, power loss, operator fence, weighted-WAL/native conversion or default engine cutover.
 
 2026-12-02 The auditable offline `migration-authority prepare|rollback` CLI is now CLOSED in code at `80f47dac`, with strict flags, no-replace directory staging, manifest reread/digest, and rollback quarantine checks. Remaining OPEN work is the actual multi-member weighted-WAL/native conversion, engine-open/member/snapshot wiring, operator drain/fence, serving promotion, cross-host and power-loss qualification.

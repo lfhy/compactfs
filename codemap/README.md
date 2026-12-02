@@ -1,3 +1,5 @@
+2026-12-03 [HashiCorp replay read batching](../docs/authority-hashicorp-replay-batch-20261203.md): startup reconciliation reads bounded contiguous windows, then closes bbolt before existing native Apply/write transactions. Per-entry cancellation and sequence checks remain; no format or confirmation-boundary change.
+
 2026-12-03 [Current HashiCorp process gate](../docs/meta-hashicorp-process-current-20261203.md): the product command runs three Meta and three RF3 Data processes with mTLS relay isolation, replacement and restart catch-up. Same-host only.
 
 2026-12-02 [Offline Authority migration CLI](../docs/authority-migration-cli-20261202.md): `server migration-authority prepare|rollback` is a strict wrapper around existing directory staging/quarantine, with post-operation manifest reread and canonical digest. It does not perform WAL/native conversion or start Raft.

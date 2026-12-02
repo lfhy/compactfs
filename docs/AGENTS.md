@@ -1,3 +1,5 @@
+2026-12-03 [HashiCorp replay read batching](authority-hashicorp-replay-batch-20261203.md) bounds startup journal windows at 128 entries/4 MiB and closes the bbolt read transaction before existing native apply writes. Per-entry cancellation and fail-closed checks remain; tests pass and no before/after throughput qualification is claimed.
+
 2026-12-03 [Current HashiCorp three-process gate](meta-hashicorp-process-current-20261203.md) passes at the current product ELF: three Meta/three RF3 Data processes, mTLS relay isolation, majority rejection, replacement and restart catch-up. It remains same-host evidence and does not qualify cross-host, power-loss, operator fencing, weighted conversion or default engine cutover.
 
 2026-12-02 [Offline Authority migration CLI](authority-migration-cli-20261202.md) is adopted at `80f47dac`: strict `prepare|rollback` arguments call the existing directory executor, reread the resulting manifest, and emit canonical manifest SHA-256 plus `wal_converted:false`. It does not create HashiCorp WAL/state, start Raft, copy native domains, or qualify production cutover, cross-host, power-loss or operator fencing.
