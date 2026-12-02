@@ -160,6 +160,7 @@ type worker struct {
 	start            int
 	count            int
 	payloadBytes     int
+	batchK           int
 	salt             uint64
 	route            string
 	renameFrom       string
@@ -209,6 +210,7 @@ func run() (resultData result, runErr error) {
 	start := flag.Int("start", 0, "first global operation index")
 	count := flag.Int("count", 0, "operation count")
 	payloadBytes := flag.Int("payload-bytes", 64<<10, "deterministic payload bytes")
+	batchK := flag.Int("batch-k", 8, "files per write_batch operation (1..8)")
 	salt := flag.Uint64("salt", 1, "payload domain separation")
 	renameFrom := flag.String("rename-from", "f", "source filename prefix")
 	renameTo := flag.String("rename-to", "r", "destination filename prefix")
@@ -236,7 +238,8 @@ func run() (resultData result, runErr error) {
 	}
 	if *server == "" || *credentials == "" || *action == "" || *barrier == "" || *resultPath == "" ||
 		*workerCount < 1 || *workerIndex < 0 || *workerIndex >= *workerCount || *count < 0 || *payloadBytes < 0 ||
-		*payloadBytes > 8<<20 || *sampleEvery < 0 || *population < 0 || *count > 1_000_000 || *population > 1_000_000 {
+		*payloadBytes > 8<<20 || *sampleEvery < 0 || *population < 0 || *count > 1_000_000 || *population > 1_000_000 ||
+		*batchK < 1 || *batchK > 8 {
 		return fail(errors.New("invalid or missing worker argument"))
 	}
 	if *action != "list" && *action != "prepare_shared" && *action != "verify_shared" && *action != "range_write" &&
@@ -270,7 +273,8 @@ func run() (resultData result, runErr error) {
 	w := &worker{client: client, action: *action, prefix: *prefix, dataset: *dataset, datasetWriters: *datasetWriters,
 		flat:   *flat,
 		worker: *workerIndex, workers: *workerCount, start: *start, count: *count, payloadBytes: *payloadBytes,
-		salt: *salt, route: *route, renameFrom: *renameFrom, renameTo: *renameTo, path: *sharedPath,
+		batchK: *batchK,
+		salt:   *salt, route: *route, renameFrom: *renameFrom, renameTo: *renameTo, path: *sharedPath,
 		sharedBytes: *sharedBytes, sampleEvery: *sampleEvery, randomize: *randomize, population: *population,
 		barrier: *barrier, ctx: ctx, requested: *count,
 		inodeList: *inodeList,
@@ -280,8 +284,12 @@ func run() (resultData result, runErr error) {
 	} else {
 		w.checks["create_data_path"] = "scalar_create_data"
 	}
-	if *action == "write" {
+	if *action == "write" || *action == "write_batch" {
 		w.wholeFileClose = newWholeFileCloseStats()
+	}
+	if *action == "write_batch" {
+		w.checks["write_batch_k"] = strconv.Itoa(*batchK)
+		w.checks["write_batch_action"] = "one CreateDataWriteCloseBatch per operation; operations count files"
 	}
 	if w.randomize {
 		w.checks["query_pattern"] = "deterministic-affine-random"
@@ -303,6 +311,9 @@ func run() (resultData result, runErr error) {
 		resultData.MeasureFinishNS = w.measureFinish.UnixNano()
 	}
 	resultData.Operations = w.ops
+	if *action == "write_batch" {
+		resultData.Requested = *count * *batchK
+	}
 	resultData.Failures = w.failures
 	resultData.Bytes = w.bytes
 	resultData.Pages = w.pages
@@ -442,6 +453,8 @@ func (w *worker) execute() error {
 		return w.createEmpty()
 	case "seed_data", "write", "chunk_write":
 		return w.writeNew()
+	case "write_batch":
+		return w.writeBatchNew()
 	case "sync":
 		return w.syncOnly()
 	case "sync_reopen":
@@ -719,6 +732,82 @@ func (w *worker) writeNew() error {
 		if w.sampleEvery > 0 && i%w.sampleEvery == 0 {
 			if err := w.verifyFile(dir.Inode, name, body); err != nil {
 				return err
+			}
+			w.verified++
+		}
+	}
+	return nil
+}
+
+func (w *worker) writeBatchNew() error {
+	k := w.batchK
+	if k < 1 || k > 8 {
+		return errors.New("invalid write_batch width")
+	}
+	if w.checkHash == nil {
+		w.checkHash = sha256.New()
+	}
+	for i := 0; i < w.count; i++ {
+		batchIndex := w.start + i
+		first := batchIndex * k
+		dir, err := w.ensureCreatedDir(w.createdDirName(first))
+		if err != nil {
+			return err
+		}
+		items := make([]clusterfs.WholeFileWriteItem, k)
+		bodies := make([][]byte, k)
+		total := 0
+		for offset := 0; offset < k; offset++ {
+			index := first + offset
+			body := payload(index, w.payloadBytes, w.salt)
+			bodies[offset] = body
+			total += len(body)
+			items[offset] = clusterfs.WholeFileWriteItem{Name: w.createdName(index), Body: body}
+		}
+		if err := w.opBytes(int64(total), func() error {
+			results, err := w.client.CreateDataWriteCloseBatch(w.ctx, dir.Inode, items)
+			for _, result := range results {
+				w.wholeFileClose.record(string(result.Path), string(result.Outcome))
+			}
+			if err != nil {
+				return err
+			}
+			if len(results) != k {
+				return fmt.Errorf("write_batch returned %d results, want %d", len(results), k)
+			}
+			for offset, result := range results {
+				if !result.Closed || result.Outcome != clusterfs.WholeFileCloseDurableClosed {
+					return fmt.Errorf("write_batch item %d did not confirm durable close: outcome=%s closed=%t path=%s",
+						offset, result.Outcome, result.Closed, result.Path)
+				}
+				if result.Path != clusterfs.WholeFileClosePathCombined {
+					return fmt.Errorf("write_batch item %d used %s instead of the combined path", offset, result.Path)
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		w.ops += k - 1
+		w.bytes += int64(total)
+		w.checksumBytes += int64(total)
+		for _, body := range bodies {
+			_, _ = w.checkHash.Write(body)
+		}
+	}
+	// Full post-measurement readback: every created name is resolved, opened,
+	// read exactly and checksum-compared after the timed window.
+	for i := 0; i < w.count; i++ {
+		batchIndex := w.start + i
+		first := batchIndex * k
+		dir, err := w.ensureCreatedDir(w.createdDirName(first))
+		if err != nil {
+			return err
+		}
+		for offset := 0; offset < k; offset++ {
+			index := first + offset
+			if err := w.verifyFile(dir.Inode, w.createdName(index), payload(index, w.payloadBytes, w.salt)); err != nil {
+				return fmt.Errorf("write_batch readback %d: %w", index, err)
 			}
 			w.verified++
 		}

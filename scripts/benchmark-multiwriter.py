@@ -43,7 +43,7 @@ PROC_IO_FIELDS = ("read_bytes", "write_bytes", "rchar", "wchar")
 DEFAULT_DATA_PAYLOAD_BYTES = 65_536
 DEFAULT_APPEND_PAYLOAD_BYTES = 4_096
 MAX_DATA_PAYLOAD_BYTES = 8 << 20
-DIRECTORY_CREATING_ACTIONS = {"seed_meta", "seed_data", "create", "write", "chunk_write", "sync"}
+DIRECTORY_CREATING_ACTIONS = {"seed_meta", "seed_data", "create", "write", "write_batch", "chunk_write", "sync"}
 GROWING_ACTIONS = DIRECTORY_CREATING_ACTIONS
 SHRINKING_ACTIONS = {"delete", "cleanup"}
 DATA_STAGE_ACTIONS = {"seed_data", "write", "random_write", "append", "chunk_write", "sync"}
@@ -981,6 +981,11 @@ class Benchmark:
             logical += max(0, self.args.data_payload_bytes - DEFAULT_DATA_PAYLOAD_BYTES) * data_ops
             logical += max(0, self.args.append_payload_bytes - DEFAULT_APPEND_PAYLOAD_BYTES) * append_ops
             metadata = 6 << 30
+        elif self.args.profile == "batchcmp":
+            # Diagnostic same-host A/B: four 4,000-file generations at 64 KiB
+            # plus full readback. New work root only; no /data1 use.
+            logical = 2 << 30
+            metadata = 2 << 30
         else:
             # The broader full matrix retains larger mutable/96k chunk data and
             # adds 1M create/delete workloads; reserve for >4x RF3/object overhead.
@@ -1430,10 +1435,15 @@ class Benchmark:
     def run_workers(self, key, action, count, workers, dataset=None, prefix=None, payload_bytes=65536, salt=1,
                     sample_every=0, rename_from="f", rename_to="r", path=None, shared_bytes=None,
                     route="proxy", requested=None, setup=False, randomize=False, population=None,
-                    flat=False, scale_label=None):
+                    flat=False, scale_label=None, batch_k=None):
         if hasattr(self, "deadline") and time.monotonic() >= self.deadline:
             raise RuntimeError(f"{key}: max total wall-time budget exhausted before new stage")
-        requested_value = int(requested if requested is not None else count)
+        if batch_k is not None and (action != "write_batch" or batch_k < 1 or batch_k > 8):
+            raise RuntimeError(f"{key}: batch_k is only valid for write_batch in 1..8")
+        if action == "write_batch" and not flat:
+            raise RuntimeError(f"{key}: write_batch requires flat placement so one batch shares a parent")
+        files_count = int(count) * int(batch_k or 1)
+        requested_value = int(requested if requested is not None else files_count)
         if count < 0 or count > MAX_OBJECTS or int(population or 0) > MAX_OBJECTS:
             raise RuntimeError(f"{key}: count/population exceeds strict {MAX_OBJECTS} object limit")
         if requested_value < 0 or requested_value > MAX_OBJECTS:
@@ -1444,11 +1454,11 @@ class Benchmark:
             raise RuntimeError(f"{key}: list requires its true dataset population")
         directory_delta = 0
         if action in DIRECTORY_CREATING_ACTIONS and not flat:
-            directory_delta = min(count, 32)
+            directory_delta = min(files_count, 32)
         elif action == "remove_dirs":
             directory_delta = -count
         project_namespace(
-            action, count, directory_delta, self.namespace_files_live, self.namespace_directories_live
+            action, files_count, directory_delta, self.namespace_files_live, self.namespace_directories_live
         )
         stage_dir = self.work / "results" / key
         stage_dir.mkdir(parents=True)
@@ -1482,6 +1492,8 @@ class Benchmark:
                 argv += ["-flat"]
             if action == "list":
                 argv += ["-inode-list", str(stage_dir / f"worker-{worker}.inodes.bin")]
+            if batch_k is not None:
+                argv += ["-batch-k", str(batch_k)]
             writer_argv.append(self.recorded(argv))
             process = OwnedProcess(
                 f"{key}-writer-{worker}", argv, stage_dir, self.env,
@@ -1591,8 +1603,8 @@ class Benchmark:
                 else:
                     upper, amount = bucket
                 histogram[str(int(upper))] += int(amount)
-        requested = int(requested if requested is not None else count)
-        if action == "write":
+        requested = int(requested if requested is not None else requested_value)
+        if action in ("write", "write_batch"):
             try:
                 whole_file_close = aggregate_whole_file_close(results, requested)
             except ValueError as exc:
@@ -1634,6 +1646,12 @@ class Benchmark:
             success = (not errors and measured == expected and
                        all(item.get("checks", {}).get("sync_setup_barrier") ==
                            "all workers completed Create/Write/Sync(false) setup before timed Sync(true)"
+                           for item in results))
+        elif action == "write_batch":
+            success = (not errors and measured == expected and
+                       len(results) == workers and
+                       all(item.get("checks", {}).get("write_batch_k") == str(batch_k) and
+                           int(item.get("verified", 0)) == int(item.get("operations", 0))
                            for item in results))
         else:
             success = not errors and measured == expected
@@ -2191,6 +2209,26 @@ class Benchmark:
             "purpose": "real cluster lifecycle, SDK sessions, data checksums, API and resource plumbing; not a performance conclusion",
         }
 
+    def plan_batchcmp(self):
+        return {
+            "name": "batchcmp",
+            "matrix": {
+                "files_per_stage": 4000,
+                "batch_k": 8,
+                "payload_bytes": 65536,
+                "concurrency": [1],
+            },
+            "purpose": (
+                "Diagnostic same-host loopback A/B of one K=8 CreateDataWriteCloseBatch against eight "
+                "scalar CreateDataWriteClose calls at c=1. Both use the same product ELF, three weighted "
+                "Meta and three RF3 Data processes, flat parent, 64 KiB bodies and full post-write readback."
+            ),
+            "scope": (
+                "This is an optimization comparison, not cross-host, power-loss, formal old/current or "
+                "throughput qualification. Ops/s counts files; batch latency is one eight-file request."
+            ),
+        }
+
     def plan_compare_c1(self):
         scale = int(self.args.compare_scale)
         return {
@@ -2223,8 +2261,19 @@ class Benchmark:
             return self.run_compare_c1()
         if self.args.profile == "smoke":
             return self.run_smoke()
+        if self.args.profile == "batchcmp":
+            return self.run_batchcmp()
         if self.args.profile == "evidence":
             return self.run_evidence()
+        if self.args.profile == "batchcmp":
+            return [{
+                "actions": ["formal performance matrix", "old/current comparison", "cross-host", "power loss"],
+                "scales": [1000, 10000, 100000],
+                "reason": (
+                    "batchcmp is a diagnostic same-host K=8 vs eight-scalar comparison at one scale; "
+                    "it is not the formal acceptance matrix or a cross-host/power-loss qualification"
+                ),
+            }]
         if self.args.profile == "cap1m":
             return self.run_cap_1m()
         return self.run_full()
@@ -2386,6 +2435,38 @@ class Benchmark:
         self.run_cas_race()
         self.snapshot("smoke-snapshot")
         self.usage("smoke-final")
+
+    def run_batchcmp(self):
+        files = 4000
+        batch_k = 8
+        batches = files // batch_k
+        payload_bytes = 65536
+        self.current_scale = files
+        # Warm both branches before timing; setup-only stages are excluded from
+        # the measured matrix. Names are distinct from the measured prefixes.
+        self.run_workers(
+            "batchcmp-warm-scalar", "write", 64, 1,
+            prefix="batchcmp-warm-scalar", payload_bytes=payload_bytes, salt=0x7101,
+            setup=True, sample_every=0, flat=True,
+        )
+        self.run_workers(
+            "batchcmp-warm-batch", "write_batch", 8, 1,
+            prefix="batchcmp-warm-batch", payload_bytes=payload_bytes, salt=0x7102,
+            setup=True, sample_every=0, flat=True, batch_k=batch_k,
+        )
+        before_backends = [backend_relative_files(root) for root in self.backend_roots()]
+        self.run_workers(
+            "batchcmp-scalar-4000-c1", "write", files, 1,
+            prefix="batchcmp-scalar", payload_bytes=payload_bytes, salt=0x7201,
+            sample_every=0, flat=True,
+        )
+        self.run_workers(
+            "batchcmp-k8-4000-c1", "write_batch", batches, 1,
+            prefix="batchcmp-k8", payload_bytes=payload_bytes, salt=0x7202,
+            sample_every=0, flat=True, batch_k=batch_k, requested=files,
+        )
+        self.usage("batchcmp-final")
+        self.assert_rf3_replication(before_backends, self.backend_roots(), "batchcmp RF3")
 
     def run_cap_1m(self):
         matrix = CAP_1M_MATRIX
@@ -3168,6 +3249,8 @@ class Benchmark:
                 self.plan = self.plan_evidence()
             elif self.args.profile == "cap1m":
                 self.plan = self.plan_cap_1m()
+            elif self.args.profile == "batchcmp":
+                self.plan = self.plan_batchcmp()
             else:
                 self.plan = self.plan_full()
             self.plan_accepted = True
@@ -3219,7 +3302,7 @@ def parse_args(argv=None):
     parser.add_argument("--summary-report", help="compact JSON; default is <report>-summary.json")
     parser.add_argument("--overwrite-artifacts", action="store_true",
                         help="allow explicit replacement of existing report/summary/manifest destinations")
-    parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "oldcmp", "full"), default="full")
+    parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "oldcmp", "full", "batchcmp"), default="full")
     parser.add_argument("--data-payload-bytes", type=int, default=argparse.SUPPRESS,
                         help="bytes per data file for evidence/full (1..8388608; default: 65536)")
     parser.add_argument("--append-payload-bytes", type=int, default=argparse.SUPPRESS,

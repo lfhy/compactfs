@@ -6,7 +6,9 @@ This change adds the optional `Client.CreateDataWriteCloseBatch` path for one
 through eight new fixed/raw files sharing a parent. It composes the existing
 bounded create+writerlease batch with one `direct.begin_prepare` and three RF3
 PUTs per file, then publishes all K prepared objects and all K namespace
-mappings in one ordered Authority range.
+mappings in one ordered Authority range. After the shared create range, the K
+independent prepare/upload chains run concurrently under their distinct files,
+leases and `writeMu` gates; the final range still uses the caller's order.
 
 The final range contains:
 
@@ -44,6 +46,9 @@ after the exact bound range sequence.
 - A mapping may commit while the following core Close fails. That item retains
   its handle and reports `mapping_committed_close_pending`; it is never reported
   as `durable_closed`.
+- Per-file preparation and RF3 upload overlap across K, but any failure cancels
+  sibling work, waits for all goroutines, aborts plans already prepared and
+  sends no final range.
 
 ## Tests
 

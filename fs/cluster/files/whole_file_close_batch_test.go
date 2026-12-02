@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -225,6 +226,43 @@ func TestPublishCloseBatchUnknownSessionIsDefinite(t *testing.T) {
 	reply, ok := result.(publishCloseBatchReply)
 	if !ok || len(reply.Items) != 1 || reply.Items[0].Errno != uint32(syscall.EBADF) {
 		t.Fatalf("unknown session reply=%+v", result)
+	}
+}
+
+func TestCreateDataWriteCloseBatchPreparesFilesConcurrently(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, nil)
+	var begins atomic.Int32
+	client, calls := newWholeFileClient(t, f.files, false, func(_ context.Context, method string, _ json.RawMessage, next func() (any, error)) (any, error) {
+		if method == "direct.begin_prepare" {
+			begins.Add(1)
+			time.Sleep(150 * time.Millisecond)
+		}
+		return next()
+	})
+	items := make([]WholeFileWriteItem, maxWholeFileWriteBatch)
+	for index := range items {
+		items[index] = WholeFileWriteItem{Name: fmt.Sprintf("concurrent-%d", index), Body: bytes.Repeat([]byte{byte('a' + index)}, 4096)}
+	}
+	started := time.Now()
+	results, err := client.CreateDataWriteCloseBatch(f.ctx, 1, items)
+	elapsed := time.Since(started)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if begins.Load() != int32(len(items)) {
+		t.Fatalf("begin_prepare calls=%d want %d", begins.Load(), len(items))
+	}
+	if elapsed >= time.Second {
+		t.Fatalf("eight 150ms preparations took %s; they did not overlap", elapsed)
+	}
+	if calls.count(publishCloseBatchMethod) != 1 {
+		t.Fatalf("concurrent batch final RPCs=%v", calls.methods)
+	}
+	for index, result := range results {
+		if !result.Closed || result.Outcome != WholeFileCloseDurableClosed {
+			t.Fatalf("concurrent result %d=%+v", index, result)
+		}
+		publishCommitReadback(t, f.files, result.File.Inode(), items[index].Body)
 	}
 }
 

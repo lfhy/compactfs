@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"syscall"
 
 	"github.com/lfhy/compactfs/fs/chunk"
@@ -126,11 +127,11 @@ func (c *Client) CreateDataWriteCloseBatch(ctx context.Context, parent uint64, i
 			files[leased[index]].writeMu.Unlock()
 		}
 	}()
-	requests := make([]publishCloseBatchItemRequest, 0, len(leased))
+	requests := make([]publishCloseBatchItemRequest, len(leased))
+	plans := make([]string, len(leased))
 	expectedGeneration := uint64(0)
 	haveGeneration := false
 	for _, index := range leased {
-		item := items[index]
 		file := files[index]
 		if !haveGeneration {
 			expectedGeneration = file.generation
@@ -138,43 +139,88 @@ func (c *Client) CreateDataWriteCloseBatch(ctx context.Context, parent uint64, i
 		} else if file.generation != expectedGeneration {
 			return results, syscall.ESTALE
 		}
-		if err := ctx.Err(); err != nil {
-			return results, err
+	}
+	// Prepare and upload the K independent files concurrently. Each file still
+	// owns a distinct Handle, writeMu, lease and RF3 object; the three replica
+	// PUTs inside uploadPreparedObject are already parallel. The final combined
+	// Authority range remains one ordered request after every item succeeds.
+	prepareCtx, cancelPrepare := context.WithCancel(ctx)
+	defer cancelPrepare()
+	var prepareWG sync.WaitGroup
+	var firstErr error
+	var firstOnce sync.Once
+	fail := func(err error) {
+		if err == nil {
+			err = errors.New("whole-file batch preparation failed")
 		}
-		createPlan := file.createPlan
-		if createPlan == nil {
-			return results, errors.New("whole-file batch lost its create lease plan")
+		firstOnce.Do(func() {
+			firstErr = err
+			cancelPrepare()
+		})
+	}
+	for position, index := range leased {
+		prepareWG.Add(1)
+		go func(position, index int) {
+			defer prepareWG.Done()
+			item := items[index]
+			file := files[index]
+			if err := prepareCtx.Err(); err != nil {
+				fail(err)
+				return
+			}
+			createPlan := file.createPlan
+			if createPlan == nil {
+				fail(errors.New("whole-file batch lost its create lease plan"))
+				return
+			}
+			prepared, prepErr := file.beginPrepare(prepareCtx, item.Body)
+			if prepErr != nil {
+				fail(prepErr)
+				return
+			}
+			if prepared.BeginPrepareStatus != beginPreparePrepared || prepared.Direct == nil || prepared.Object == nil {
+				fail(errors.New("whole-file batch first-window preparation was unavailable"))
+				return
+			}
+			plan := *prepared.Direct
+			plans[position] = plan.ID
+			if !validWholeFileCreatePlan(*createPlan, plan, int64(len(item.Body))) {
+				fail(errors.New("whole-file batch create lease identity changed"))
+				return
+			}
+			object := *prepared.Object
+			if object.Existing {
+				fail(syscall.EAGAIN)
+				return
+			}
+			object, receipts, uploadErr := file.uploadPreparedObject(prepareCtx, &plan, item.Body, object)
+			if uploadErr != nil {
+				fail(uploadErr)
+				return
+			}
+			plan, uploadErr = file.renewDirectIfNeeded(prepareCtx, plan)
+			if uploadErr != nil {
+				fail(uploadErr)
+				return
+			}
+			if plan.Ref.ref() != (chunk.Ref{}) {
+				fail(errors.New("whole-file batch plan retained a content reference"))
+				return
+			}
+			requests[position] = publishCloseBatchItemRequest{Handle: file.id, Lease: plan.ID, ObjectID: object.ID, Receipts: receipts}
+		}(position, index)
+	}
+	prepareWG.Wait()
+	if firstErr != nil {
+		for position, index := range leased {
+			if plans[position] != "" {
+				files[index].abortDirect(plans[position])
+			}
 		}
-		prepared, prepErr := file.beginPrepare(ctx, item.Body)
-		if prepErr != nil {
-			return results, prepErr
+		for _, index := range leased {
+			results[index].Outcome = WholeFileCloseUnknown
 		}
-		if prepared.BeginPrepareStatus != beginPreparePrepared || prepared.Direct == nil || prepared.Object == nil {
-			return results, errors.New("whole-file batch first-window preparation was unavailable")
-		}
-		plan := *prepared.Direct
-		if !validWholeFileCreatePlan(*createPlan, plan, int64(len(item.Body))) {
-			file.abortDirect(plan.ID)
-			return results, errors.New("whole-file batch create lease identity changed")
-		}
-		object := *prepared.Object
-		if object.Existing {
-			file.abortDirect(plan.ID)
-			return results, syscall.EAGAIN
-		}
-		object, receipts, uploadErr := file.uploadPreparedObject(ctx, &plan, item.Body, object)
-		if uploadErr != nil {
-			file.abortDirect(plan.ID)
-			return results, uploadErr
-		}
-		plan, uploadErr = file.renewDirectIfNeeded(ctx, plan)
-		if uploadErr != nil {
-			return results, uploadErr
-		}
-		if plan.Ref.ref() != (chunk.Ref{}) {
-			return results, errors.New("whole-file batch plan retained a content reference")
-		}
-		requests = append(requests, publishCloseBatchItemRequest{Handle: file.id, Lease: plan.ID, ObjectID: object.ID, Receipts: receipts})
+		return results, firstErr
 	}
 	if len(requests) == 0 {
 		return results, nil
