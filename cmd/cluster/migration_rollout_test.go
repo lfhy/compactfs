@@ -494,6 +494,20 @@ func newWeightedMigrationRolloutFixture(t *testing.T) (MigrationRolloutConfig, s
 	if err != nil {
 		t.Fatalf("plan weighted migration: %v", err)
 	}
+	nativeSource := filepath.Join(root, "namespace.db")
+	if err := os.WriteFile(nativeSource, []byte("weighted-rollout-namespace"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	nativeManifestPath := filepath.Join(root, "native-migration.json")
+	if _, err := PlanNativeMigrationFromAuthority(nativeManifestPath, authoritySource, authorityManifest.Destination,
+		[]NativeMigrationDomainSpec{{Name: "namespace", SourcePath: nativeSource, Target: "namespace.db", Applied: 0}},
+		time.Date(2026, 11, 29, 14, 0, 2, 0, time.UTC)); err != nil {
+		t.Fatalf("plan native migration: %v", err)
+	}
+	nativeManifest, err := readNativeMigrationManifest(nativeManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	a, err = clusterauthority.Open(clusterauthority.Config{
 		Directory: authoritySource, ClusterID: "weighted-rollout-cluster", NodeID: "meta-a", PeerNodeID: "raft:weighted-rollout",
 		Incarnation: "weighted-rollout-incarnation", Epoch: 1, Role: clusterauthority.Leader,
@@ -536,8 +550,8 @@ func newWeightedMigrationRolloutFixture(t *testing.T) (MigrationRolloutConfig, s
 	}
 	fence := clusterauthority.MigrationFence{
 		Format: "compactfs-authority-migration-fence", FormatVersion: 1,
-		MigrationID: fenceID, AuthorityMigrationID: authorityManifest.MigrationID, NativeMigrationID: strings.Repeat("b", 32),
-		Destination: clusterauthority.MigrationEngine{Engine: clusterauthority.EngineWeightedRaft, Version: clusterauthority.EngineVersionV1},
+		MigrationID: fenceID, AuthorityMigrationID: authorityManifest.MigrationID, NativeMigrationID: nativeManifest.MigrationID,
+		Destination: authorityManifest.Destination,
 		Source:      authorityManifest.Source,
 	}
 	if err := a.InstallMigrationFence(context.Background(), fence); err != nil {
@@ -550,16 +564,6 @@ func newWeightedMigrationRolloutFixture(t *testing.T) (MigrationRolloutConfig, s
 	authorityDestination := filepath.Join(root, "authority-destination")
 	if _, err := clusterauthority.ExecuteAuthorityMigration(authoritySource, authorityDestination, clusterauthority.EngineHashiCorpRaft); err != nil {
 		t.Fatalf("execute Authority migration: %v", err)
-	}
-	nativeSource := filepath.Join(root, "namespace.db")
-	if err := os.WriteFile(nativeSource, []byte("weighted-rollout-namespace"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	nativeManifestPath := filepath.Join(root, "native-migration.json")
-	if _, err := PlanNativeMigrationFromAuthority(nativeManifestPath, authoritySource, authorityManifest.Destination,
-		[]NativeMigrationDomainSpec{{Name: "namespace", SourcePath: nativeSource, Target: "namespace.db", Applied: 0}},
-		time.Date(2026, 11, 29, 14, 0, 2, 0, time.UTC)); err != nil {
-		t.Fatalf("plan native migration: %v", err)
 	}
 	nativeDestination := filepath.Join(root, "native-destination")
 	if _, err := ExecuteNativeMigration(nativeManifestPath, nativeDestination); err != nil {

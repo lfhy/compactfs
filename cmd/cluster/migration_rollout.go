@@ -503,10 +503,11 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			if err := r.validateHashiCorpAuthorityDestinationManifests(bundle.Authority, targetForReceipt); err != nil {
 				return false, err
 			}
-			digest, digestErr := r.hashiCorpConversionReceiptDigest(bundle.Authority, targetForReceipt)
-			if digestErr != nil {
-				return false, digestErr
+			digest, fenceID, bindErr := r.bindHashiCorpConversionReceipt(bundle.Authority, targetForReceipt, bundle.Native.MigrationID)
+			if bindErr != nil {
+				return false, bindErr
 			}
+			state.MigrationID = fenceID
 			state.HashiCorpConversionReceiptRequired = true
 			state.HashiCorpConversionReceiptSHA256 = digest
 			destinationDigest, destinationErr := hashicorpAuthorityDestinationDirectoriesDigest(r.cfg.HashiCorpAuthorityDestinationDirectories)
@@ -535,6 +536,11 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 	}
 	if err := r.validateStateConfig(state); err != nil {
 		return false, err
+	}
+	if state.HashiCorpConversionReceiptRequired && state.Phase != migrationRolloutPhaseServe && state.Phase != migrationRolloutPhaseClosed {
+		if err := r.validateExistingReceiptRolloutID(state); err != nil {
+			return false, err
+		}
 	}
 	switch state.Phase {
 	case migrationRolloutPhaseReady:
@@ -720,6 +726,33 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 	default:
 		return false, fmt.Errorf("%w: unknown phase %q", ErrMigrationRolloutState, state.Phase)
 	}
+}
+
+// validateExistingReceiptRolloutID is deliberately a Step-only gate. An old
+// state may still be inspected or rolled back, but no external lifecycle
+// command may run under a rollout ID different from the durable source fence
+// that its conversion receipt names.
+func (r *MigrationRollout) validateExistingReceiptRolloutID(state migrationRolloutState) error {
+	authorityManifest, err := clusterauthority.ValidateAuthorityMigrationSource(r.cfg.AuthoritySourceDirectory, r.cfg.Destination.Engine)
+	if err != nil {
+		return fmt.Errorf("%w: validate source manifest for receipt fence binding: %v", ErrMigrationRolloutState, err)
+	}
+	target, err := r.loadHashiCorpTargetManifest(authorityManifest)
+	if err != nil {
+		return fmt.Errorf("%w: load target for receipt fence binding: %v", ErrMigrationRolloutState, err)
+	}
+	native, err := readNativeMigrationManifest(r.cfg.NativeManifestPath)
+	if err != nil {
+		return fmt.Errorf("%w: load native manifest for receipt fence binding: %v", ErrMigrationRolloutState, err)
+	}
+	_, fenceID, err := r.bindHashiCorpConversionReceipt(authorityManifest, target, native.MigrationID)
+	if err != nil {
+		return fmt.Errorf("%w: validate receipt source fence before external action: %v", ErrMigrationRolloutState, err)
+	}
+	if state.MigrationID != fenceID {
+		return fmt.Errorf("%w: rollout ID %q differs from durable source fence ID %q", ErrMigrationRolloutState, state.MigrationID, fenceID)
+	}
+	return nil
 }
 
 // Rollback stops a not-yet-serving target through the operator command and
@@ -1147,6 +1180,73 @@ func (r *MigrationRollout) hashiCorpConversionReceiptDigest(authorityManifest cl
 		return "", err
 	}
 	return hashicorpConversionReceiptDigest(receipt)
+}
+
+// bindHashiCorpConversionReceipt performs the source-side binding that must
+// precede the first durable rollout state. The receipt and membership files
+// are each loaded once, then the durable fence is reread by its exact ID; a
+// random coordinator ID must never be substituted for an already fenced cut.
+func (r *MigrationRollout) bindHashiCorpConversionReceipt(authorityManifest clusterauthority.AuthorityMigrationManifest, target clusterauthority.HashiCorpTargetManifest, nativeMigrationID string) (string, string, error) {
+	if authorityManifest.Source.Engine != clusterauthority.EngineWeightedRaft {
+		return "", "", fmt.Errorf("%w: HashiCorp conversion receipt requires a weighted source Authority", ErrMigrationRollout)
+	}
+	receipt, err := clusterauthority.LoadAuthorityConversionReceipt(r.cfg.HashiCorpConversionReceiptPath)
+	if err != nil {
+		return "", "", fmt.Errorf("%w: load HashiCorp conversion receipt: %v", ErrMigrationRollout, err)
+	}
+	if err := clusterauthority.ValidateAuthorityConversionReceiptForTarget(receipt, authorityManifest, target); err != nil {
+		return "", "", fmt.Errorf("%w: HashiCorp conversion receipt is not bound to rollout target: %v", ErrMigrationRollout, err)
+	}
+	if receipt.NativeMigrationID != nativeMigrationID {
+		return "", "", fmt.Errorf("%w: HashiCorp conversion receipt native migration ID differs", ErrMigrationRollout)
+	}
+	if err := r.validateHashiCorpReceiptNativeManifest(receipt); err != nil {
+		return "", "", err
+	}
+	fence, err := clusterauthority.ReadMigrationFence(r.cfg.AuthoritySourceDirectory, receipt.SourceFenceID)
+	if err != nil {
+		return "", "", fmt.Errorf("%w: read durable HashiCorp source fence: %v", ErrMigrationRollout, err)
+	}
+	if fence.AuthorityMigrationID != authorityManifest.MigrationID || fence.NativeMigrationID != nativeMigrationID ||
+		fence.Destination != authorityManifest.Destination || fence.Source != authorityManifest.Source {
+		return "", "", fmt.Errorf("%w: durable source fence identity differs from rollout bundle", ErrMigrationRollout)
+	}
+	fenceRaw, err := json.Marshal(fence)
+	if err != nil {
+		return "", "", fmt.Errorf("%w: encode durable source fence: %v", ErrMigrationRollout, err)
+	}
+	fenceSum := sha256.Sum256(fenceRaw)
+	if receipt.SourceFenceDigest != hex.EncodeToString(fenceSum[:]) {
+		return "", "", fmt.Errorf("%w: conversion receipt source fence digest differs", ErrMigrationRollout)
+	}
+	if authorityManifest.Source.Engine == clusterauthority.EngineWeightedRaft {
+		if strings.TrimSpace(r.cfg.HashiCorpSourceMembershipEvidencePath) == "" {
+			return "", "", fmt.Errorf("%w: weighted-to-HashiCorp rollout requires source membership evidence", ErrMigrationRollout)
+		}
+		membership, loadErr := clusterauthority.LoadWeightedSourceMembershipEvidence(r.cfg.HashiCorpSourceMembershipEvidencePath, authorityManifest)
+		if loadErr != nil {
+			return "", "", fmt.Errorf("%w: load source membership evidence: %v", ErrMigrationRollout, loadErr)
+		}
+		if err := clusterauthority.ValidateWeightedSourceMembershipEvidenceAtSource(r.cfg.AuthoritySourceDirectory, authorityManifest, membership); err != nil {
+			return "", "", fmt.Errorf("%w: validate source membership evidence at source: %v", ErrMigrationRollout, err)
+		}
+		if membership.SourceFenceID != receipt.SourceFenceID || membership.ConfigHash != receipt.SourceConfigHash {
+			return "", "", fmt.Errorf("%w: source membership identity differs from conversion receipt", ErrMigrationRollout)
+		}
+		membershipRaw, marshalErr := json.Marshal(membership)
+		if marshalErr != nil {
+			return "", "", fmt.Errorf("%w: encode source membership evidence: %v", ErrMigrationRollout, marshalErr)
+		}
+		membershipSum := sha256.Sum256(membershipRaw)
+		if receipt.SourceMembershipDigest != hex.EncodeToString(membershipSum[:]) {
+			return "", "", fmt.Errorf("%w: conversion receipt source membership digest differs", ErrMigrationRollout)
+		}
+	}
+	digest, err := hashicorpConversionReceiptDigest(receipt)
+	if err != nil {
+		return "", "", err
+	}
+	return digest, fence.MigrationID, nil
 }
 
 func (r *MigrationRollout) validateHashiCorpReceiptNativeManifest(receipt clusterauthority.AuthorityConversionReceipt) error {

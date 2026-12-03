@@ -1,3 +1,5 @@
+2026-12-03 Map receipt-backed rollout initialization to the already durable source fence ID, with source fence/membership/native identity drift rejected before external commands. Synthetic conversion payload tests remain explicitly separate from WAL/native conversion.
+
 2026-12-03 Map new rollout IDs as 128-bit crypto/rand values in the existing 32-lowercase-hex migration syntax; historical IDs keep their original bytes. This is compatibility with existing fence/hold gates, not a new authorization mechanism.
 
 2026-12-03 The server MigrationRollout map now includes first-start restore bundle/seed inputs and the fresh-root condition that permits empty legacy primary Authority paths only with complete per-member destination/quarantine maps. This is operator input assembly; lifecycle conversion and physical qualification remain separate.

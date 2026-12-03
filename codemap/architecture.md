@@ -1,4 +1,6 @@
-2026-12-03 New `MigrationRollout` state IDs are 128-bit random lowercase hex values accepted by existing Authority migration fences and first-start activation holds. The versioned state reader keeps old nonempty IDs unchanged; receipt/source-fence identity binding remains separate. See [record](../docs/migration-rollout-fence-id-20261203.md).
+2026-12-03 Receipt-backed MigrationRollout state uses the source fence ID as its forward lifecycle identity after canonical fence, membership, native manifest, destination and cut checks. Existing state IDs are never rewritten; Status/Rollback remain compatibility lanes. This binds operator identity locally and does not convert weighted WAL/native data.
+
+2026-12-03 New `MigrationRollout` state IDs are 128-bit random lowercase hex values accepted by existing Authority migration fences and first-start activation holds. The versioned state reader keeps old nonempty IDs unchanged; receipt-backed states reuse the validated source-fence ID through the separate binding gate. See [record](../docs/migration-rollout-fence-id-20261203.md).
 
 2026-12-03 `server migration-rollout` now wires first-start restore bundle/seed evidence into `MigrationRollout`. A fresh manifest-only Authority root set is selected only with complete per-member destination and quarantine maps; otherwise the legacy primary root remains mandatory. This changes no volume format or confirmation boundary and does not implement weighted-WAL/native conversion or cross-host cutover.
 

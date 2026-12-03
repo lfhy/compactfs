@@ -12,10 +12,10 @@ lowercase hex. The state JSON format and version remain unchanged. Readers do
 not rewrite or reject historical nonempty rollout IDs, because external
 idempotency, proofs and any existing holds bind their original bytes.
 
-This fixes ID syntax only. Receipt-backed first-start still needs the
-coordinator to bind and reuse the already installed source fence ID, and
-post-Start finalization must distinguish an opened Authority root from an
-offline manifest-only root. Both remain separate open integration issues.
+This fixes ID syntax. Receipt-backed first-start now binds and reuses the
+already installed source fence ID in the separate source-fence binding step.
+Post-Start finalization still must distinguish an opened Authority root from
+an offline manifest-only root.
 
 The regression obtains its ID from public `MigrationRollout.Step`. It passes
 that exact ID to a real single-voter weighted `InstallMigrationFence`, checks

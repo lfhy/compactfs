@@ -1,3 +1,5 @@
+2026-12-03 [Rollout source-fence binding](../docs/migration-rollout-source-fence-id-20261203.md): receipt-backed state reuses the durable source fence ID and rejects source identity drift before external lifecycle actions; complete conversion remains open.
+
 2026-12-03 [Rollout fence ID fix](../docs/migration-rollout-fence-id-20261203.md): new public-Step IDs use the existing 32-lowercase-hex migration syntax; historical state IDs retain their original identity.
 
 2026-12-03 [MigrationRollout first-start CLI](../docs/migration-rollout-first-start-cli-20261203.md): bundle/seed evidence is now wired to the durable coordinator; explicit per-member fresh roots may omit legacy primary Authority paths, while weighted-WAL/native conversion and cross-host/power-loss qualification remain open.

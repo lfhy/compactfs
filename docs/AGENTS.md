@@ -1,3 +1,5 @@
+2026-12-03 Added [MigrationRollout source-fence binding](migration-rollout-source-fence-id-20261203.md): receipt-backed state reuses the durable source fence ID and fails closed on fence/membership/native identity drift. The focused fixture does not claim weighted-WAL/native conversion or complete lifecycle qualification.
+
 2026-12-03 Added [MigrationRollout fence ID compatibility](migration-rollout-fence-id-20261203.md): new public-Step IDs now match the real fence/hold syntax; legacy state identity is preserved. Receipt/source-fence binding and opened-root finalization remain explicitly open.
 
 2026-12-03 Added [MigrationRollout first-start CLI inputs](migration-rollout-first-start-cli-20261203.md): bundle/seed flags are wired into the durable coordinator, and explicit per-member fresh roots may omit the legacy primary Authority paths. This remains local input/lifecycle assembly; no weighted-WAL/native, operator-fence, cross-host or power-loss qualification is inferred.

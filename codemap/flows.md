@@ -1,3 +1,5 @@
+2026-12-03 Receipt-backed rollout flow: source membership/fence/native identity preflight → load one canonical receipt for binding → reuse `SourceFenceID` in the first durable rollout state → recheck the same identity before forward external phases. Historical state mismatch fails closed for Step while Status/Rollback remain available; conversion and opened-root evidence stay separate.
+
 2026-12-03 First-start operator flow: parse bundle/seed/receipt plus canonical per-member destination/quarantine maps → allow empty legacy primary paths only for the complete fresh-root set → construct `MigrationRollout` → existing source/root/sidecar preflight and durable Stop/Fence/Start/confirm/rollback phases. The CLI still does not perform weighted-WAL/native conversion or external fencing.
 
 2026-12-03 Auth native snapshot process flow now runs source planner/fence → canonical root-set staging/validation for normal and negative-control roots → per-member HashiCorp seed → real mTLS child restore/tail/reopen checks. The root-set step is manifest-only and does not represent WAL/native conversion or operator rollout.
