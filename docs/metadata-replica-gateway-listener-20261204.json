@@ -1,0 +1,206 @@
+{
+  "version": 1,
+  "status": "PASS_SCOPED_FIXTURE",
+  "parent_commit": "0986cb879b3aca1aeb330a315be4792826e42812",
+  "source_count": 1639,
+  "change": "Only Gateway follower test retains the existing parent listener before Gateway creation; each actual Run owns a duplicate and joins before parent cleanup.",
+  "production_unchanged": true,
+  "original_feature_race_failure": {
+    "parent_commit": "0986cb879b3aca1aeb330a315be4792826e42812",
+    "source_count": 1650,
+    "manifest": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-product-capture-root-20261203-4qr5k0c_/main-qa/source-manifest.json",
+      "bytes": 279129,
+      "sha256": "a6a85eab1e6b5fa76affe8799b584f92311383a6af8c692b69abf5cf01527156"
+    },
+    "commands": [
+      {
+        "name": "affected",
+        "argv": [
+          "go",
+          "test",
+          "-count=1",
+          "./fs/cluster/authority",
+          "./fs/cluster/auth",
+          "./cmd/..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 92.67150914622471,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-product-capture-root-20261203-4qr5k0c_/main-qa/affected.log",
+          "bytes": 1439,
+          "sha256": "716c38359bfa9cd2d9724d59acb38f46d166866f11f9ca34facfbc2747d2e342"
+        },
+        "source_inputs_unchanged": true,
+        "product_fixture_roots": {
+          "COMPACTFS_META_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-product-capture-root-20261203-4qr5k0c_/main-qa/affected-meta",
+          "COMPACTFS_AUTH_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-product-capture-root-20261203-4qr5k0c_/main-qa/affected-auth"
+        }
+      },
+      {
+        "name": "race",
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "-count=1",
+          "./fs/cluster/authority",
+          "./fs/cluster/auth",
+          "./cmd/auth",
+          "./cmd/server"
+        ],
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 140.53246071795002,
+        "returncode": 1,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-product-capture-root-20261203-4qr5k0c_/main-qa/race.log",
+          "bytes": 538442,
+          "sha256": "50093f17905021d229efd3b825004da080bde84cdf08b8d42ef61372004095dc"
+        },
+        "source_inputs_unchanged": true,
+        "product_fixture_roots": {
+          "COMPACTFS_META_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-product-capture-root-20261203-4qr5k0c_/main-qa/race-meta",
+          "COMPACTFS_AUTH_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-product-capture-root-20261203-4qr5k0c_/main-qa/race-auth"
+        }
+      }
+    ]
+  },
+  "fixture_qa": {
+    "parent_commit": "0986cb879b3aca1aeb330a315be4792826e42812",
+    "source_count": 1639,
+    "manifest": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-product-capture-root-20261203-4qr5k0c_/fixture-qa/source-manifest.json",
+      "bytes": 277127,
+      "sha256": "32cea224909788dd35e97e3893d02ccb26eb5476eb06c6f861e9cd7e1c2298a3"
+    },
+    "commands": [
+      {
+        "name": "affected",
+        "argv": [
+          "go",
+          "test",
+          "-count=1",
+          "./cmd/server"
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 36.25149353034794,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-product-capture-root-20261203-4qr5k0c_/fixture-qa/affected.log",
+          "bytes": 50,
+          "sha256": "11b68c99fdcdabea60f921113f59eed0c1c9d67813fd27be04f288aaf031fe02"
+        },
+        "source_inputs_unchanged": true,
+        "product_fixture_roots": {}
+      },
+      {
+        "name": "race",
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "-count=1",
+          "./cmd/server"
+        ],
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 51.52592764003202,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-product-capture-root-20261203-4qr5k0c_/fixture-qa/race.log",
+          "bytes": 50,
+          "sha256": "fa68c0002e612942bd6e12e4d96ebbe9eac280bc0105edf3dc675cd2b2be12f0"
+        },
+        "source_inputs_unchanged": true,
+        "product_fixture_roots": {}
+      },
+      {
+        "name": "repository",
+        "argv": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 34.94874837063253,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-product-capture-root-20261203-4qr5k0c_/fixture-qa/repository.log",
+          "bytes": 3385,
+          "sha256": "941b9b3d766993df33fa2c7f17e42d6c0d7eeef90c2e5faa12ad018568dba7b1"
+        },
+        "source_inputs_unchanged": true,
+        "product_fixture_roots": {}
+      },
+      {
+        "name": "vet",
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 0.9575218609534204,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-product-capture-root-20261203-4qr5k0c_/fixture-qa/vet.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "source_inputs_unchanged": true,
+        "product_fixture_roots": {}
+      },
+      {
+        "name": "build",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 1.4081809879280627,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-product-capture-root-20261203-4qr5k0c_/fixture-qa/build.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "source_inputs_unchanged": true,
+        "product_fixture_roots": {}
+      }
+    ],
+    "product": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-product-capture-root-20261203-4qr5k0c_/fixture-qa/compactfs",
+      "bytes": 50518109,
+      "sha256": "8faee6da457e3d33a617a74b2a52bcb99d7240980243e5db669eb7943f5843a6"
+    }
+  },
+  "independent_review": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-meta-initdone-20261204-tnggi2kr/QA-RACE-ENDPOINT-REVIEW.json",
+    "bytes": 3443,
+    "sha256": "233022a84c073447b769a6b7241fbce8e826e9ae2670d90b3ba34140ba6ef824"
+  },
+  "source": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-product-capture-root-20261203-4qr5k0c_/fixture-qa/meta_eventual_replica_test.go",
+    "bytes": 12242,
+    "sha256": "6937d579ff5bba41473640a8407c93202c2a76d33be6486bc8caeed71b6f8615"
+  },
+  "scope": "Same-host test endpoint ownership only. Original failed endpoint occupant not captured. No benchmark, production change, distributed-consensus or physical qualification."
+}

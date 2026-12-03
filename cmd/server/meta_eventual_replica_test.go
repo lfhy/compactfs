@@ -208,6 +208,11 @@ func TestMetadataReplicaServerGatewayFollowerFixedRoute(t *testing.T) {
 	for _, activation := range []string{"explicit-gateway", "external-auth"} {
 		t.Run(activation, func(t *testing.T) {
 			command, cfg := metadataReplicaTestCommand(t)
+			// Keep the replica endpoint owned while the Gateway and actual Run
+			// start. A released ephemeral port may be taken by either listener.
+			listener := newMetadataReplicaRetainedListener(t)
+			command.listen = listener.parent.Addr().String()
+			command.metadataReplicaListen = listener.listen
 			cfg.ReplicaID, cfg.AuthorityRole, cfg.Region = "home-source", "leader", "west"
 			gatewayHTTP := httptest.NewUnstartedServer(nil)
 			gateway, err := clustergateway.New(clustergateway.Config{Advertise: "http://" + gatewayHTTP.Listener.Addr().String(), ClusterID: cfg.ClusterID, Key: "replica-mesh"})
