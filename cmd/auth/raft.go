@@ -77,6 +77,11 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 	if err != nil {
 		return err
 	}
+	serving, err := cm.NewHashiCorpFirstStartServingGate(directory, authorityCfg.NodeID, "auth")
+	if err != nil {
+		return errors.Join(fmt.Errorf("prepare Auth first-start serving gate: %w", err), authority.Close())
+	}
+	admit := authServingAdmission(serving.Check, authority.Check)
 	physical := make(map[string]bool, len(cfg.Consensus.Members))
 	for _, member := range cfg.Consensus.Members {
 		physical[member.ID] = true
@@ -97,7 +102,7 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 			return authority.HandleRPC(ctx, p, method, raw)
 		}
 	}
-	auth, err := clusterauth.NewServer(clusterauth.Config{Identity: cfg, StatePath: s.StatePath, Gate: authority.Check, Other: other, ReplicaKeys: keys})
+	auth, err := clusterauth.NewServer(clusterauth.Config{Identity: cfg, StatePath: s.StatePath, Gate: admit, Other: other, ReplicaKeys: keys})
 	if err != nil {
 		return errors.Join(err, authority.Close())
 	}
@@ -127,13 +132,7 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 	defer closeTransport()
 	mux := http.NewServeMux()
 	mux.Handle(clusterauth.ControlPath, auth)
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		if err := authority.Check(r.Context()); err != nil {
-			http.Error(w, "Auth quorum leader not active", http.StatusServiceUnavailable)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-	})
+	mux.HandleFunc("/healthz", authServingHealth(admit))
 	mux.HandleFunc("/replicaz", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(authority.Status())
 	})

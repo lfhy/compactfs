@@ -26,6 +26,7 @@ const (
 	hashicorpFirstStartActivationAttemptFormat  = "compactfs-hashicorp-first-start-activation-attempt"
 	hashicorpFirstStartActivationCompleteFormat = "compactfs-hashicorp-first-start-activation-complete"
 	hashicorpFirstStartActivationVersion        = uint32(1)
+	hashicorpFirstStartServingActivationVersion = uint32(2)
 	hashicorpFirstStartActivationHoldFile       = "hashicorp-first-start-activation-hold.json"
 	hashicorpFirstStartActivationReleaseFile    = "hashicorp-first-start-activation-release.json"
 	hashicorpFirstStartActivationAttemptFile    = "hashicorp-first-start-activation-attempt.json"
@@ -36,15 +37,18 @@ const (
 // HashiCorpFirstStartActivationHold binds a local runtime hold to one rollout
 // and first-start bundle. It is a gate only; it does not authorize serving.
 type HashiCorpFirstStartActivationHold struct {
-	Format               string `json:"format"`
-	FormatVersion        uint32 `json:"format_version"`
-	RolloutMigrationID   string `json:"rollout_migration_id"`
-	AuthorityMigrationID string `json:"authority_migration_id"`
-	TargetMigrationID    string `json:"target_migration_id"`
-	TargetDigest         string `json:"target_digest"`
-	BundleSHA256         string `json:"bundle_sha256"`
-	SeedInventorySHA256  string `json:"seed_inventory_sha256"`
-	CreatedAt            string `json:"created_at"`
+	Format                 string `json:"format"`
+	FormatVersion          uint32 `json:"format_version"`
+	RolloutMigrationID     string `json:"rollout_migration_id"`
+	AuthorityMigrationID   string `json:"authority_migration_id"`
+	TargetMigrationID      string `json:"target_migration_id"`
+	TargetDigest           string `json:"target_digest"`
+	BundleSHA256           string `json:"bundle_sha256"`
+	SeedInventorySHA256    string `json:"seed_inventory_sha256"`
+	CreatedAt              string `json:"created_at"`
+	RequireServing         bool   `json:"require_serving,omitempty"`
+	AuthorityService       string `json:"authority_service,omitempty"`
+	ServingProtocolVersion uint32 `json:"serving_protocol_version,omitempty"`
 }
 
 // HashiCorpFirstStartActivationRelease is the explicit durable transition
@@ -119,6 +123,25 @@ func BuildHashiCorpFirstStartActivationHold(rolloutMigrationID string, authority
 		SeedInventorySHA256: seedInventorySHA256,
 		CreatedAt:           now.UTC().Format(time.RFC3339),
 	}
+	if err := validateHashiCorpFirstStartActivationHold(hold); err != nil {
+		return HashiCorpFirstStartActivationHold{}, err
+	}
+	return hold, nil
+}
+
+// BuildHashiCorpFirstStartActivationHoldWithServing explicitly opts a fresh
+// rollout into the separate product serving gate. Legacy Build retains its
+// version-1 canonical bytes. Release/attempt/complete remain version 1 and bind
+// this anchor through its canonical SHA256.
+func BuildHashiCorpFirstStartActivationHoldWithServing(rolloutMigrationID string, authority AuthorityMigrationManifest, target HashiCorpTargetManifest, bundleSHA256, seedInventorySHA256 string, now time.Time, authorityService string) (HashiCorpFirstStartActivationHold, error) {
+	hold, err := BuildHashiCorpFirstStartActivationHold(rolloutMigrationID, authority, target, bundleSHA256, seedInventorySHA256, now)
+	if err != nil {
+		return HashiCorpFirstStartActivationHold{}, err
+	}
+	hold.FormatVersion = hashicorpFirstStartServingActivationVersion
+	hold.RequireServing = true
+	hold.AuthorityService = authorityService
+	hold.ServingProtocolVersion = hashicorpFirstStartServingVersion
 	if err := validateHashiCorpFirstStartActivationHold(hold); err != nil {
 		return HashiCorpFirstStartActivationHold{}, err
 	}
@@ -831,11 +854,18 @@ func decodeHashicorpFirstStartActivation(raw []byte, value any) error {
 }
 
 func validateHashiCorpFirstStartActivationHold(hold HashiCorpFirstStartActivationHold) error {
-	if hold.Format != hashicorpFirstStartActivationHoldFormat || hold.FormatVersion != hashicorpFirstStartActivationVersion ||
+	if hold.Format != hashicorpFirstStartActivationHoldFormat || (hold.FormatVersion != hashicorpFirstStartActivationVersion && hold.FormatVersion != hashicorpFirstStartServingActivationVersion) ||
 		!migrationIDPattern.MatchString(hold.RolloutMigrationID) || !migrationIDPattern.MatchString(hold.AuthorityMigrationID) ||
 		!migrationIDPattern.MatchString(hold.TargetMigrationID) || !isLowerHex(hold.TargetDigest, sha256.Size*2) ||
 		!isLowerHex(hold.BundleSHA256, sha256.Size*2) || !isLowerHex(hold.SeedInventorySHA256, sha256.Size*2) {
 		return fmt.Errorf("%w: invalid first-start activation hold", ErrMigrationMismatch)
+	}
+	if hold.FormatVersion == hashicorpFirstStartActivationVersion {
+		if hold.RequireServing || hold.AuthorityService != "" || hold.ServingProtocolVersion != 0 {
+			return fmt.Errorf("%w: legacy activation hold carries serving fields", ErrMigrationMismatch)
+		}
+	} else if !hold.RequireServing || !validFirstStartAuthorityService(hold.AuthorityService) || hold.ServingProtocolVersion != hashicorpFirstStartServingVersion {
+		return fmt.Errorf("%w: invalid serving activation hold protocol/scope", ErrMigrationMismatch)
 	}
 	created, err := time.Parse(time.RFC3339, hold.CreatedAt)
 	if err != nil || created.UTC().Format(time.RFC3339) != hold.CreatedAt {

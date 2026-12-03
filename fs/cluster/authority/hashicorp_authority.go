@@ -185,6 +185,9 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 	if err := rejectAuthorityMigrationPathSymlinks(stateDir); err != nil {
 		return fmt.Errorf("inspect HashiCorp state path: %w", err)
 	}
+	if err := validateHashiCorpFirstStartServingRuntime(a.cfg.Directory, a.cfg.NodeID); err != nil {
+		return fmt.Errorf("validate first-start serving gate before Node.Start: %w", err)
+	}
 	firstStartHeld, err := hashicorpFirstStartActivationPending(a.cfg.Directory)
 	if err != nil {
 		return fmt.Errorf("inspect HashiCorp first-start activation state: %w", err)

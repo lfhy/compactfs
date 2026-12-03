@@ -76,6 +76,7 @@ type namespaceServices struct {
 // fixed for the lifetime of those RAM namespaces.
 type namespaceAuthorityScope struct {
 	authority             *cm.Authority
+	servingAdmission      func(context.Context) error
 	directCommitAdmission meta.CommitAdmission
 	metadataCacheEpoch    func() string
 	acquireAfterRelease   clusterfs.LeaseAcquireAfterRelease
@@ -324,6 +325,7 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 		}
 		if len(replicas) != 0 && replicas[0].authority != nil {
 			scope := replicas[0]
+			fileConfig.RequestAdmission = metaServingRequest(scope.servingAdmission)
 			fileConfig.DirectCommitAdmission = scope.directCommitAdmission
 			fileConfig.AcquireAfterRelease = scope.acquireAfterRelease
 			fileConfig.IssueBatchAtGeneration = scope.batchIssuer

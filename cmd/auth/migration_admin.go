@@ -24,7 +24,8 @@ func authMigrationAdmin(authority *cm.Authority, server func() *clusterauth.Serv
 			return nil, errors.New("Auth quiesce service is unavailable")
 		}
 		var proof clusterauth.QuiesceProof
-		if err := auth.QuiesceForAuthorityMigration(ctx, func() error {
+		control := context.WithValue(ctx, authMigrationServingContextKey{}, true)
+		if err := auth.QuiesceForAuthorityMigration(control, func() error {
 			var err error
 			proof, err = auth.QuiesceProof()
 			if err != nil {

@@ -1,0 +1,297 @@
+{
+  "artifact_root": "/srv/compactfs-xfs/disk2/cpfs-first-start-serving-hold-20261203-9iw8r9kp",
+  "baseline_commit": "69068d5bc8fb27f79e9ce355b6857d75c0e4e45d",
+  "binary": {
+    "build_info_path": "/srv/compactfs-xfs/disk2/cpfs-first-start-serving-hold-20261203-9iw8r9kp/BUILD-INFO.txt",
+    "build_info_sha256": "e05d4476c80d96e91eb943a69368300e16d25213c0842b2f215e312e41a65a8a",
+    "bytes": 50276160,
+    "path": "/root/compactfs/bin/compactfs",
+    "provenance": "precommit binary from exact 1596-input source manifest; VCS baseline/dirty metadata is retained in build info",
+    "sha256": "0972bb0011b759ff65d4e8044b959c4ad727ca3237f7037a151d0bbd4e7c4075"
+  },
+  "environment": {
+    "CGO_ENABLED_normal": "0",
+    "CGO_ENABLED_race": "1",
+    "GOWORK": "off",
+    "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+    "data1_actions": false,
+    "go": "go version go1.26.0 linux/amd64",
+    "other_engine_worktree_actions": "read-only",
+    "platform": "Linux-6.12.0-211.73.1.el10_2.x86_64-x86_64-with-glibc2.39"
+  },
+  "focused_evidence": {
+    "artifacts": {
+      "authority-focused-v1-inputs.json": {
+        "bytes": 842,
+        "sha256": "d2f613a5b4932d24f8b022bf10064bba8bcf08336763a1606e6e5060874c5270"
+      },
+      "authority-focused-v1-result.json": {
+        "bytes": 900,
+        "sha256": "ea477e0745fb80f7583984be971c2973d6ce752f4a732a91ed1630414bbda565"
+      },
+      "authority-focused-v1.log": {
+        "bytes": 3018,
+        "sha256": "b9372db43ed7071601926ae64655a70f0a93b4522b2afb8950c8d415ed6e082d"
+      },
+      "product-auth-quiesce-normal-1.log": {
+        "bytes": 47,
+        "sha256": "31dcbed923a0267e08697f45dfe37ce846f9ef0cdeb4e841dab8c4b1f795b98b"
+      },
+      "product-auth-quiesce-race-1.log": {
+        "bytes": 47,
+        "sha256": "e58adbd12393befb5fe3d4d6cb7b25ee472d2450950de698079240b80d17a116"
+      },
+      "product-normal-1.log": {
+        "bytes": 918,
+        "sha256": "f3e10ccbd297202c11a10ef3169f84a930b0abcdd20297c1524f87501fd22f23"
+      },
+      "product-normal-2.log": {
+        "bytes": 151,
+        "sha256": "5d9a71dad4d60363c29070946fb11101942c202693f5e153d87539386ea873c6"
+      },
+      "product-race-1.log": {
+        "bytes": 151,
+        "sha256": "76bfdcdeac4d7a1adb5722c56bdf6a8d91b0b06905f761c32d15533bf2d1d7d9"
+      },
+      "root-focused-v1.json": {
+        "bytes": 5036,
+        "sha256": "1bbe5d4bdc3bd687f802770167d045addb4fbbfd4d9def3a284a81576eac35d8"
+      },
+      "root-focused-v1.log": {
+        "bytes": 1647,
+        "sha256": "9aef45697b136aa3d7972051d08542f3be08c90035198f6b07303a9eb84d60b8"
+      }
+    },
+    "core_and_coordinator_focused": "exit 0; source-limited manifests retained",
+    "final_product_normal_and_race": "exit 0; full final-source gates supersede partial focused-source qualification",
+    "initial_product_normal": "FAIL: released volume fixture lacked required session, so EINVAL preceded original gate; fixed the same case and retained the failed log"
+  },
+  "format": "compactfs-first-start-serving-hold-verification",
+  "format_version": 1,
+  "gates": [
+    {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "test",
+        "-p",
+        "1",
+        "./fs/cluster/authority",
+        "./fs/cluster/files",
+        "./cmd/cluster",
+        "./cmd/server",
+        "./cmd/auth"
+      ],
+      "elapsed_seconds": 271.44991345889866,
+      "exit_code": 0,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-serving-hold-20261203-9iw8r9kp/gates/affected-normal.log",
+      "log_sha256": "f5a8f82480e7ff961f52661250681ebf8918acd32c51905ffec3a2ca2f37f1f9",
+      "name": "affected-normal"
+    },
+    {
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "test",
+        "-p",
+        "1",
+        "-race",
+        "./fs/cluster/authority",
+        "./fs/cluster/files",
+        "./cmd/cluster",
+        "./cmd/server",
+        "./cmd/auth"
+      ],
+      "elapsed_seconds": 576.9979603718966,
+      "exit_code": 0,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-serving-hold-20261203-9iw8r9kp/gates/affected-race.log",
+      "log_sha256": "34255d531d0971c7d09da7d987d34cea69dd97786a0f00850f2f3399b4a9a90b",
+      "name": "affected-race"
+    },
+    {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "elapsed_seconds": 17.24885765882209,
+      "exit_code": 0,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-serving-hold-20261203-9iw8r9kp/gates/repository.log",
+      "log_sha256": "e12415cea263dd3de84895af12d9e34abe2626baa383dc7ccb1e5a57655ee4e5",
+      "name": "repository"
+    },
+    {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "elapsed_seconds": 1.5224331659264863,
+      "exit_code": 0,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-serving-hold-20261203-9iw8r9kp/gates/vet.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "name": "vet"
+    },
+    {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "elapsed_seconds": 3.8060829690657556,
+      "exit_code": 0,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-serving-hold-20261203-9iw8r9kp/gates/build.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "name": "build"
+    }
+  ],
+  "next": [
+    "real product three-process held initialization/explicit operator admission/failover/minority refusal",
+    "versioned owner-generated whole-target initialization transition and coordinator proof consumer",
+    "durable validated-proof/release-pending intent before first operator grant; retry without rechecking stale pre-admission live cut",
+    "new fenced rollback protocol for started or admitted required targets"
+  ],
+  "performance_matrix": {
+    "counting_scope": "each independent benchmark matrix; historical evidence unchanged",
+    "run": false,
+    "user_limit": 1000000
+  },
+  "scope": {
+    "distributed_gates": "original fresh quorum/activation/generation/lease/fencing and durability checks retained",
+    "implemented": [
+      "versioned required serving anchor/member leaf/operator grant",
+      "Meta/Auth/Files product entry wiring",
+      "opt-in rollout v6 all-member staging and fail-closed resume/serving/rollback boundaries"
+    ],
+    "not_qualified": [
+      "external transition proof-set contents",
+      "actual v2 three-process MetaServer.Run/AuthServer.Run first-start activation",
+      "real initialization-transition proof producer/consumer",
+      "complete production conversion or admitted-target fenced rollback",
+      "new throughput/formal-current-versus-old",
+      "cross-physical-host networking",
+      "physical power loss"
+    ],
+    "operator_authorization_trust": "permanent fixed-target admission declared by trusted operator after independent whole-target proof verification; API checks evidence identity/digest shape, not proof-set contents",
+    "original_activation_readback_defect": "OPEN; full inventory checks retained",
+    "qualified": [
+      "canonical marker/identity/compatibility/corruption/cancellation behavior",
+      "real authenticated RPC and valid-ticket HTTP admission boundaries with explicit completion/proof fixtures",
+      "real activated weighted-singleton native Auth migration control and fresh admission",
+      "complete affected normal/race and repository test/vet/pure build"
+    ]
+  },
+  "source_inputs": {
+    "baseline_count": 1587,
+    "changed_inputs": {
+      "cmd/auth/migration_admin.go": {
+        "bytes": 1327,
+        "sha256": "e76632da583c767f57842cd4c14f001856c2081526aa1ef81c404a036f1b418f"
+      },
+      "cmd/auth/raft.go": {
+        "bytes": 6079,
+        "sha256": "e97dec5d13f8f158d0bcfc7be16ab04efa541c191468ffde408d9fb707012dbd"
+      },
+      "cmd/auth/serving.go": {
+        "bytes": 1341,
+        "sha256": "0947104cc0a01247c5d14752fcf3a8545f1b6511391e0116eab02660aff10b82"
+      },
+      "cmd/auth/serving_test.go": {
+        "bytes": 10089,
+        "sha256": "f4bb5d3fad5f1442803514e109f119d6c4fe85998bca1ad4fc876d3eb2e2fd11"
+      },
+      "cmd/cluster/migration_rollout.go": {
+        "bytes": 165195,
+        "sha256": "72182185f0909931b53639988cb3db18010cdc41010f5732b68251ed7cea136d"
+      },
+      "cmd/cluster/migration_rollout_serving_hold_test.go": {
+        "bytes": 8298,
+        "sha256": "d10a372155234f4699477273aa998517bd9db29a7c228a0d5f5af0ca2c67b2db"
+      },
+      "cmd/server/meta_raft.go": {
+        "bytes": 22471,
+        "sha256": "10dd5cf10921e0a549a9bf3b8c7a48f5d0305176b986431407739d0adde3d01c"
+      },
+      "cmd/server/meta_serving.go": {
+        "bytes": 2380,
+        "sha256": "0a54dfc1aeb179b846392726895665e910fd834fc7972ae4eb78879f10bc6c0f"
+      },
+      "cmd/server/meta_serving_test.go": {
+        "bytes": 8386,
+        "sha256": "8964bd1157a9ba79415afa621703f5b5923f9f8b1efae1c5a6c216e16699ddcd"
+      },
+      "cmd/server/migration_rollout.go": {
+        "bytes": 17935,
+        "sha256": "30f042ffa0606605d0382517233c2117bf92f3e810ad67add5afb33eb8638992"
+      },
+      "cmd/server/migration_rollout_serving_hold_cli_test.go": {
+        "bytes": 991,
+        "sha256": "36124cb366fabb6c072f727458f0f429213dbf4ebeb9c39bb12bd5d186306217"
+      },
+      "cmd/server/namespaces.go": {
+        "bytes": 20185,
+        "sha256": "36b5b95d8260fee05c4f3c88c8b573317b633b9d38a7acbb8d6ffb2667a696ad"
+      },
+      "fs/cluster/authority/hashicorp_authority.go": {
+        "bytes": 41247,
+        "sha256": "c1aa5d41a5b83445ba5823ca511fdfe47886eec0af1cf72b23fe52f0f9578f9f"
+      },
+      "fs/cluster/authority/hashicorp_first_start_activation.go": {
+        "bytes": 40888,
+        "sha256": "1a907b6bd90a505d073525effa41cc40bdc516dabbb0ebe4d11d6739956af91e"
+      },
+      "fs/cluster/authority/hashicorp_first_start_serving.go": {
+        "bytes": 23451,
+        "sha256": "1e559a9f3bd9b48086d9ef28862f5791077588f66a874648e5de308a0a23fc7c"
+      },
+      "fs/cluster/authority/hashicorp_first_start_serving_test.go": {
+        "bytes": 15241,
+        "sha256": "cbbc72aad0b1a4bcb7c84b1f384dcb979a00308ef82a0f5bcc0045785c827d27"
+      },
+      "fs/cluster/files/http_transfer.go": {
+        "bytes": 3656,
+        "sha256": "d46187d12b5d1085389ab074828ee9db81ec6fdf1b37bc176b2977f9dd522036"
+      },
+      "fs/cluster/files/request_admission_test.go": {
+        "bytes": 7175,
+        "sha256": "555c4325ca59f5bd2b9f98c53e90e4a339c517f4dedcd2cdacf11d49291be0f0"
+      },
+      "fs/cluster/files/server.go": {
+        "bytes": 48980,
+        "sha256": "6c502948bf33456c78b73062a5999d01983393cfc1b18f4ef3ccfe51c464faf9"
+      }
+    },
+    "count": 1596,
+    "delta_path": "/srv/compactfs-xfs/disk2/cpfs-first-start-serving-hold-20261203-9iw8r9kp/source-delta-v2.json",
+    "delta_sha256": "9f5ab51e856b8f86bf9fd9e49c7ac09b1082fdabff06e1b0158fbf0c08f2750c",
+    "modified_count": 10,
+    "new_count": 9,
+    "path": "/srv/compactfs-xfs/disk2/cpfs-first-start-serving-hold-20261203-9iw8r9kp/SOURCE-INPUTS.json",
+    "sha256": "acf5e3157dd9dba837a05650e47a8cce0b5f673d4341198734acadb573b32f7b",
+    "unchanged_count": 1577
+  },
+  "versions": {
+    "activation_hold_required": 2,
+    "legacy_activation_hold": 1,
+    "rollout_state_opt_in": 6,
+    "serving_authorization": 1,
+    "serving_hold": 1,
+    "volume_raft_journal_snapshot_formats": "unchanged"
+  }
+}

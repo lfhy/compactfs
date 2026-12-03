@@ -29,36 +29,37 @@ import (
 )
 
 const (
-	migrationRolloutFormat          = "compactfs-migration-rollout"
-	migrationRolloutLegacyVersion   = uint32(1)
-	migrationRolloutVersionV2       = uint32(2)
-	migrationRolloutVersionV3       = uint32(3)
-	migrationRolloutVersion         = uint32(4) // Preserve the legacy first-start/marker boundary.
-	migrationRolloutScopedVersion   = uint32(5)
-	migrationScopedProofVersion     = uint32(4)
-	migrationRolloutMaxBytes        = int64(64 << 10)
-	migrationProofFormat            = "compactfs-migration-target-proof"
-	migrationProofVersionV2         = uint32(2)
-	migrationProofVersion           = uint32(3)
-	migrationRollbackProofFormat    = "compactfs-migration-rollback-proof"
-	migrationRollbackProofVersionV2 = uint32(2)
-	migrationRollbackProofVersion   = uint32(3)
-	migrationEvidenceDigestBytes    = sha256.Size
-	migrationDrainEvidenceFormat    = "compactfs-migration-drain-evidence"
-	migrationDrainEvidenceVersion   = uint32(1)
-	migrationEvidenceKindNative     = "native_drain"
-	migrationFenceEvidenceFormat    = "compactfs-migration-fence-evidence"
-	migrationFenceEvidenceVersion   = uint32(1)
-	migrationEvidenceKindMeta       = "meta_quiesce"
-	migrationEvidenceKindAuth       = "auth_quiesce"
-	migrationRolloutPhaseReady      = "prepared"
-	migrationRolloutPhaseStop       = "stopping"
-	migrationRolloutPhaseFence      = "fencing"
-	migrationRolloutPhaseStart      = "starting"
-	migrationRolloutPhaseTarget     = "target_confirming"
-	migrationRolloutPhaseServe      = "serving"
-	migrationRolloutPhaseRoll       = "rollback_in_progress"
-	migrationRolloutPhaseClosed     = "rolled_back"
+	migrationRolloutFormat             = "compactfs-migration-rollout"
+	migrationRolloutLegacyVersion      = uint32(1)
+	migrationRolloutVersionV2          = uint32(2)
+	migrationRolloutVersionV3          = uint32(3)
+	migrationRolloutVersion            = uint32(4) // Preserve the legacy first-start/marker boundary.
+	migrationRolloutScopedVersion      = uint32(5)
+	migrationRolloutServingHoldVersion = uint32(6) // Explicit staged serving quarantine; legacy proof cannot authorize service.
+	migrationScopedProofVersion        = uint32(4)
+	migrationRolloutMaxBytes           = int64(64 << 10)
+	migrationProofFormat               = "compactfs-migration-target-proof"
+	migrationProofVersionV2            = uint32(2)
+	migrationProofVersion              = uint32(3)
+	migrationRollbackProofFormat       = "compactfs-migration-rollback-proof"
+	migrationRollbackProofVersionV2    = uint32(2)
+	migrationRollbackProofVersion      = uint32(3)
+	migrationEvidenceDigestBytes       = sha256.Size
+	migrationDrainEvidenceFormat       = "compactfs-migration-drain-evidence"
+	migrationDrainEvidenceVersion      = uint32(1)
+	migrationEvidenceKindNative        = "native_drain"
+	migrationFenceEvidenceFormat       = "compactfs-migration-fence-evidence"
+	migrationFenceEvidenceVersion      = uint32(1)
+	migrationEvidenceKindMeta          = "meta_quiesce"
+	migrationEvidenceKindAuth          = "auth_quiesce"
+	migrationRolloutPhaseReady         = "prepared"
+	migrationRolloutPhaseStop          = "stopping"
+	migrationRolloutPhaseFence         = "fencing"
+	migrationRolloutPhaseStart         = "starting"
+	migrationRolloutPhaseTarget        = "target_confirming"
+	migrationRolloutPhaseServe         = "serving"
+	migrationRolloutPhaseRoll          = "rollback_in_progress"
+	migrationRolloutPhaseClosed        = "rolled_back"
 )
 
 const (
@@ -107,6 +108,9 @@ type MigrationRolloutConfig struct {
 	// inventory: a seed marker must never satisfy the serving evidence gate.
 	HashiCorpFirstStartRestoreBundlePath string
 	HashiCorpFirstStartSeedInventoryPath string
+	// HashiCorpFirstStartServingHold stages all target services behind explicit v2 holds.
+	// A complete authorized-transition consumer is required before this lane may serve.
+	HashiCorpFirstStartServingHold       bool
 	HashiCorpTargetRollbackInventoryPath string
 	HashiCorpTargetStateDirectories      map[string]string
 	// HashiCorpAuthorityDestinationDirectories explicitly maps each target
@@ -225,6 +229,7 @@ type migrationRolloutState struct {
 	HashiCorpConversionReceiptSHA256    string                           `json:"hashicorp_conversion_receipt_sha256,omitempty"`
 	HashiCorpFirstStartBundleSHA256     string                           `json:"hashicorp_first_start_bundle_sha256,omitempty"`
 	HashiCorpFirstStartSeedSHA256       string                           `json:"hashicorp_first_start_seed_sha256,omitempty"`
+	HashiCorpFirstStartServingHold      bool                             `json:"hashicorp_first_start_serving_hold,omitempty"`
 	HashiCorpAuthorityDestinationSHA256 string                           `json:"hashicorp_authority_destination_sha256,omitempty"`
 	HashiCorpAuthorityQuarantineSHA256  string                           `json:"hashicorp_authority_quarantine_sha256,omitempty"`
 	StartAttempted                      bool                             `json:"start_attempted,omitempty"`
@@ -258,6 +263,7 @@ type MigrationRolloutStatus struct {
 	HashiCorpConversionReceiptSHA256    string                           `json:"hashicorp_conversion_receipt_sha256,omitempty"`
 	HashiCorpFirstStartBundleSHA256     string                           `json:"hashicorp_first_start_bundle_sha256,omitempty"`
 	HashiCorpFirstStartSeedSHA256       string                           `json:"hashicorp_first_start_seed_sha256,omitempty"`
+	HashiCorpFirstStartServingHold      bool                             `json:"hashicorp_first_start_serving_hold,omitempty"`
 	HashiCorpAuthorityDestinationSHA256 string                           `json:"hashicorp_authority_destination_sha256,omitempty"`
 	HashiCorpAuthorityQuarantineSHA256  string                           `json:"hashicorp_authority_quarantine_sha256,omitempty"`
 	StartAttempted                      bool                             `json:"start_attempted,omitempty"`
@@ -279,6 +285,9 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 		strings.TrimSpace(cfg.HashiCorpFirstStartSeedInventoryPath) != "" &&
 		len(cfg.HashiCorpAuthorityDestinationDirectories) != 0 &&
 		len(cfg.HashiCorpAuthorityQuarantineDirectories) != 0
+	if cfg.HashiCorpFirstStartServingHold && (!freshAuthorityRootSet || cfg.AuthorityService == "" || strings.TrimSpace(cfg.HashiCorpConversionReceiptPath) == "") {
+		return nil, fmt.Errorf("%w: serving hold requires a scoped fresh HashiCorp first-start root set and receipt", ErrMigrationRollout)
+	}
 	if cfg.StatePath == "" || cfg.AuthoritySourceDirectory == "" || (!freshAuthorityRootSet && cfg.AuthorityDestinationDirectory == "") ||
 		cfg.NativeManifestPath == "" || cfg.NativeDestinationDirectory == "" || (!freshAuthorityRootSet && cfg.AuthorityQuarantineDirectory == "") ||
 		cfg.NativeQuarantineDirectory == "" ||
@@ -440,6 +449,7 @@ func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
 		HashiCorpConversionReceiptSHA256:    state.HashiCorpConversionReceiptSHA256,
 		HashiCorpFirstStartBundleSHA256:     state.HashiCorpFirstStartBundleSHA256,
 		HashiCorpFirstStartSeedSHA256:       state.HashiCorpFirstStartSeedSHA256,
+		HashiCorpFirstStartServingHold:      state.HashiCorpFirstStartServingHold,
 		HashiCorpAuthorityDestinationSHA256: state.HashiCorpAuthorityDestinationSHA256,
 		HashiCorpAuthorityQuarantineSHA256:  state.HashiCorpAuthorityQuarantineSHA256,
 		StartAttempted:                      state.StartAttempted,
@@ -489,6 +499,10 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if r.cfg.AuthorityService != "" {
 			state.FormatVersion = migrationRolloutScopedVersion
 			state.AuthorityService = r.cfg.AuthorityService
+		}
+		if r.cfg.HashiCorpFirstStartServingHold {
+			state.FormatVersion = migrationRolloutServingHoldVersion
+			state.HashiCorpFirstStartServingHold = true
 		}
 		var targetForReceipt clusterauthority.HashiCorpTargetManifest
 		if bundle.HashiCorp != nil {
@@ -730,6 +744,9 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, bundle.Authority.Source, proof.Evidence); err != nil {
 			return false, err
 		}
+		if state.HashiCorpFirstStartServingHold {
+			return false, fmt.Errorf("%w: first-start service remains held until a versioned authorized-transition proof is verified", ErrMigrationRolloutProof)
+		}
 		sum := sha256.Sum256(proofRaw)
 		state.Proof, state.ProofSHA256 = proof, hex.EncodeToString(sum[:])
 		state.Phase = migrationRolloutPhaseServe
@@ -808,6 +825,9 @@ func (r *MigrationRollout) Rollback(ctx context.Context) error {
 	if state.Phase == migrationRolloutPhaseServe {
 		return fmt.Errorf("%w: serving target cannot use offline rollback", ErrMigrationRollout)
 	}
+	if err := r.validateServingHeldRollback(state); err != nil {
+		return err
+	}
 	if state.Phase == migrationRolloutPhaseClosed {
 		return nil
 	}
@@ -821,10 +841,38 @@ func (r *MigrationRollout) Rollback(ctx context.Context) error {
 	return r.finishRollback(ctx, &state)
 }
 
+// validateServingHeldRollback keeps the staged serving protocol out of the
+// legacy offline zero-write rollback lane. An authorization is an irreversible
+// operator grant; a pending phase does not prove that the target never served.
+func (r *MigrationRollout) validateServingHeldRollback(state migrationRolloutState) error {
+	if !state.HashiCorpFirstStartServingHold {
+		return nil
+	}
+	if state.StartAttempted {
+		return fmt.Errorf("%w: started serving-held targets require a new fenced rollback protocol", ErrMigrationRolloutState)
+	}
+	for _, directories := range []map[string]string{r.cfg.HashiCorpAuthorityDestinationDirectories, r.cfg.HashiCorpAuthorityQuarantineDirectories} {
+		for _, directory := range directories {
+			path := clusterauthority.HashiCorpFirstStartServingAuthorizationPath(directory)
+			if _, err := os.Lstat(path); err == nil {
+				return fmt.Errorf("%w: serving authorization exists before rollback", ErrMigrationRolloutState)
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("%w: inspect serving authorization before rollback: %v", ErrMigrationRolloutState, err)
+			}
+		}
+	}
+	return nil
+}
+
 // finishRollback completes a durable rollback intent. The caller must hold
 // the rollout state lock. It is safe to retry after a crash between either
 // quarantine rename and the final closed-state write.
 func (r *MigrationRollout) finishRollback(ctx context.Context, state *migrationRolloutState) error {
+	// A started required target may already be initialized or operator-authorized.
+	// No offline rollback may infer zero writes from its still-pending phase.
+	if err := r.validateServingHeldRollback(*state); err != nil {
+		return err
+	}
 	proof, err := r.runRollbackProofCommand(ctx, *state)
 	if err != nil {
 		return err
@@ -1637,6 +1685,13 @@ func (r *MigrationRollout) loadHashiCorpFirstStartHoldSet(destinations map[strin
 // durable rollout fields without reconstructing its CreatedAt. CreatedAt is
 // the publication timestamp of the hold and must stay stable across retries.
 func validateHashiCorpFirstStartHoldState(hold clusterauthority.HashiCorpFirstStartActivationHold, state migrationRolloutState, authorityManifest clusterauthority.AuthorityMigrationManifest, target clusterauthority.HashiCorpTargetManifest) error {
+	if state.HashiCorpFirstStartServingHold {
+		if hold.FormatVersion != 2 || hold.AuthorityService != state.AuthorityService {
+			return fmt.Errorf("%w: first-start serving hold policy differs from rollout state", ErrMigrationRolloutState)
+		}
+	} else if hold.FormatVersion != 1 {
+		return fmt.Errorf("%w: legacy rollout cannot adopt a serving-required activation hold", ErrMigrationRolloutState)
+	}
 	if hold.RolloutMigrationID != state.MigrationID ||
 		hold.AuthorityMigrationID != authorityManifest.MigrationID ||
 		hold.TargetMigrationID != target.MigrationID ||
@@ -1758,8 +1813,13 @@ func (r *MigrationRollout) materializeHashiCorpTargetManifest(state migrationRol
 			return err
 		}
 		if !found {
-			hold, err = clusterauthority.BuildHashiCorpFirstStartActivationHold(state.MigrationID, authorityManifest, target,
-				state.HashiCorpFirstStartBundleSHA256, state.HashiCorpFirstStartSeedSHA256, time.Now().UTC())
+			if state.HashiCorpFirstStartServingHold {
+				hold, err = clusterauthority.BuildHashiCorpFirstStartActivationHoldWithServing(state.MigrationID, authorityManifest, target,
+					state.HashiCorpFirstStartBundleSHA256, state.HashiCorpFirstStartSeedSHA256, time.Now().UTC(), state.AuthorityService)
+			} else {
+				hold, err = clusterauthority.BuildHashiCorpFirstStartActivationHold(state.MigrationID, authorityManifest, target,
+					state.HashiCorpFirstStartBundleSHA256, state.HashiCorpFirstStartSeedSHA256, time.Now().UTC())
+			}
 			if err != nil {
 				return err
 			}
@@ -1767,6 +1827,19 @@ func (r *MigrationRollout) materializeHashiCorpTargetManifest(state migrationRol
 		for _, nodeID := range nodes {
 			if err := clusterauthority.PublishHashiCorpFirstStartActivationHold(destinations[nodeID], hold); err != nil {
 				return fmt.Errorf("%w: publish first-start activation hold for member %q: %v", ErrMigrationRollout, nodeID, err)
+			}
+		}
+		if state.HashiCorpFirstStartServingHold {
+			for _, nodeID := range nodes {
+				if err := clusterauthority.PublishHashiCorpFirstStartServingHold(destinations[nodeID], nodeID, state.AuthorityService); err != nil {
+					return fmt.Errorf("%w: publish first-start serving hold for member %q: %v", ErrMigrationRollout, nodeID, err)
+				}
+			}
+			// Complete every member binding before the caller persists StartAttempted.
+			for _, nodeID := range nodes {
+				if _, err := clusterauthority.NewHashiCorpFirstStartServingGate(destinations[nodeID], nodeID, state.AuthorityService); err != nil {
+					return fmt.Errorf("%w: verify first-start serving hold for member %q: %v", ErrMigrationRollout, nodeID, err)
+				}
 			}
 		}
 		return nil
@@ -2068,6 +2141,9 @@ func hashiCorpEmptyRollbackOriginAllowed(phase string) bool {
 func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) error {
 	if err := validateMigrationRolloutAuthorityService(state); err != nil {
 		return err
+	}
+	if state.HashiCorpFirstStartServingHold != r.cfg.HashiCorpFirstStartServingHold {
+		return fmt.Errorf("%w: first-start serving policy differs from durable state", ErrMigrationRolloutState)
 	}
 	if state.AuthorityService != r.cfg.AuthorityService {
 		return fmt.Errorf("%w: Authority service differs from durable state", ErrMigrationRolloutState)
@@ -2999,7 +3075,7 @@ func validateMigrationAuthorityEvidencePaths(cfg MigrationRolloutConfig) error {
 }
 
 func validateMigrationRolloutAuthorityService(state migrationRolloutState) error {
-	if state.FormatVersion == migrationRolloutScopedVersion {
+	if state.FormatVersion == migrationRolloutScopedVersion || state.FormatVersion == migrationRolloutServingHoldVersion {
 		if state.AuthorityService != "meta" && state.AuthorityService != "auth" {
 			return fmt.Errorf("%w: scoped state requires meta or auth Authority service", ErrMigrationRolloutState)
 		}
@@ -3150,6 +3226,15 @@ func normalizeMigrationRolloutStartAttempt(state *migrationRolloutState) {
 }
 
 func validateMigrationRolloutState(state migrationRolloutState) error {
+	if state.HashiCorpFirstStartServingHold != (state.FormatVersion == migrationRolloutServingHoldVersion) {
+		return fmt.Errorf("%w: serving hold requires explicit state version 6", ErrMigrationRolloutState)
+	}
+	if state.HashiCorpFirstStartServingHold && (state.Destination.Engine != clusterauthority.EngineHashiCorpRaft || !state.HashiCorpConversionReceiptRequired || state.HashiCorpFirstStartBundleSHA256 == "" || state.HashiCorpFirstStartSeedSHA256 == "") {
+		return fmt.Errorf("%w: serving-held state requires complete first-start receipt evidence", ErrMigrationRolloutState)
+	}
+	if state.HashiCorpFirstStartServingHold && state.Phase == migrationRolloutPhaseServe {
+		return fmt.Errorf("%w: serving-held state cannot use a legacy target proof to authorize service", ErrMigrationRolloutState)
+	}
 	if err := validateMigrationRolloutAuthorityService(state); err != nil {
 		return err
 	}
@@ -3264,7 +3349,7 @@ func hashiCorpRollbackOriginPhaseValid(phase string) bool {
 }
 
 func validMigrationRolloutVersion(version uint32) bool {
-	return version == migrationRolloutLegacyVersion || version == migrationRolloutVersionV2 || version == migrationRolloutVersionV3 || version == migrationRolloutVersion || version == migrationRolloutScopedVersion
+	return version == migrationRolloutLegacyVersion || version == migrationRolloutVersionV2 || version == migrationRolloutVersionV3 || version == migrationRolloutVersion || version == migrationRolloutScopedVersion || version == migrationRolloutServingHoldVersion
 }
 
 func writeMigrationRolloutState(path string, state migrationRolloutState) error {

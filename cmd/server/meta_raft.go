@@ -163,6 +163,10 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			return err
 		}
 	}
+	serving, err := cm.NewHashiCorpFirstStartServingGate(paths.Authority, authorityCfg.NodeID, "meta")
+	if err != nil {
+		return fmt.Errorf("prepare Meta first-start serving gate: %w", err)
+	}
 	if err = ctx.Err(); err != nil {
 		return err
 	}
@@ -300,7 +304,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		}
 		return nil, cluster.Error(cluster.CodeUnavailable, "Meta service is initializing")
 	}
-	bootstrap, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: authKeys, Authenticate: authenticate, Handler: other, MaxMessageBytes: 64 << 20})
+	bootstrap, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: authKeys, Authenticate: authenticate, Handler: metaServingControl(serving.Check, other), MaxMessageBytes: 64 << 20})
 	if err != nil {
 		return err
 	}
@@ -331,7 +335,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	}
 	defer computeForward.Close()
 	mux := http.NewServeMux()
-	mux.Handle("/nodes/", clusterNodeHandler(forward, computeForward))
+	mux.Handle("/nodes/", metaServingNodes(serving.Check, clusterNodeHandler(forward, computeForward)))
 	mux.HandleFunc("/healthz", metaFilesHealth(&active, store.Ready))
 	mux.HandleFunc("/replicaz", func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(authority.Status()) })
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -488,13 +492,15 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 				continue
 			}
 			scope := metaNamespaceScope(authority, v, leases, authorityCfg.Weighted)
+			scope.servingAdmission = serving.Check
 			scope.batchIssuer = authorityBatchIssuerAtGeneration(authority.ViewBarrier, generation.check, tickets, rawIssuer, rawBatch)
-			fileGate := generation.Gate
+			generationGate := metaServingAdmission(serving.Check, generation.Gate)
+			fileGate := generationGate
 			if authorityCfg.Weighted {
 				// Only callers sealed before a new fresh view share that view.
 				// Health keeps the independent generation Gate below.
 				serviceGate = newMetaFileGate(serviceCtx, generation.Gate)
-				fileGate = serviceGate.Do
+				fileGate = metaServingAdmission(serving.Check, serviceGate.Do)
 			}
 			// Publish ownership before opening any service that can use the
 			// coordinator. Failed startup uses the same retryable retirement.
@@ -518,7 +524,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 				backupMu.Lock()
 				backupHandler = newNamespaceBackupHandler(services.roots.backupSource(), cfg.ClusterID, newClusterBackupHandler(services.roots.backupSource(), cfg.ClusterID, services.Runtime.FileSystem.VolumeID(), services.roots.protection), services.roots.protection)
 				backupMu.Unlock()
-				active.Store(&metaPublishedFiles{files: services.Files, gate: generation.Gate})
+				active.Store(&metaPublishedFiles{files: services.Files, gate: generationGate})
 			}
 		}
 		select {

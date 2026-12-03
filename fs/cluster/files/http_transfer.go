@@ -18,6 +18,13 @@ func (s *Server) serveTransfer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid credentials", http.StatusForbidden)
 		return
 	}
+	p := cluster.Principal{ID: claims.Principal, AccessKeyID: claims.Grant.OriginAccessKeyID, NamespaceID: claims.Grant.NamespaceID, Revision: claims.Grant.CredentialRevision, Roles: []string{"client"}}
+	if s.cfg.RequestAdmission != nil {
+		if err := s.cfg.RequestAdmission(r.Context(), p, "http.transfer"); err != nil {
+			http.Error(w, "serving admission unavailable", http.StatusServiceUnavailable)
+			return
+		}
+	}
 	target := s.namespace(claims.Grant.NamespaceID)
 	if target == nil {
 		http.Error(w, "namespace unavailable", http.StatusForbidden)
@@ -53,7 +60,6 @@ func (s *Server) serveTransfer(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	if s.cfg.AuthorizePrincipal != nil {
-		p := cluster.Principal{ID: claims.Principal, AccessKeyID: claims.Grant.OriginAccessKeyID, NamespaceID: claims.Grant.NamespaceID, Revision: claims.Grant.CredentialRevision, Roles: []string{"client"}}
 		if s.cfg.BeginPrincipal != nil {
 			release, err := s.cfg.BeginPrincipal(ctx, p)
 			if err != nil {

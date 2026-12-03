@@ -1,3 +1,5 @@
+2026-12-03 补充：[首启服务隔离](hashicorp-first-start-serving-hold-20261203.md)已实现版本化 marker、Meta/Auth/Files 入口接线及显式 rollout v6 分阶段门禁。授权 API 只接受可信 operator 的声明，不验证外部证明内容；v6 不允许旧 proof 放行业务或已启动目标离线回滚。真实 activation 读回冲突、完整转换证明消费者、v2 产品三进程启动与物理资格仍 OPEN；没有新增性能结论。
+
 2026-12-03 补充：[Authority运行时一致观测](authority-hashicorp-runtime-observation-20261203.md)已接入真实读屏障、应用/FSM/head与原生水位检查，并通过完整普通/race/全仓测试、vet与纯Go构建。它仍是本地观测接口；没有快照覆盖、原生内容或服务就绪/授权转换证明。协调器激活后读回冲突仍OPEN，性能、完整生产切换、跨机与物理掉电资格不变。
 
 2026-12-03 补充：[一致逻辑Raft观察接口](raftstore-consistent-observation-20261203.md)已实现并通过完整门禁：同一owned bbolt只读事务、有界自有输出、严格坏记录/取消/生命周期/配置验证。它是本地底层能力，尚未接Authority迁移证明，不含snapshot/quorum/serving资格；真实activation读回冲突仍OPEN，无新增性能结论。

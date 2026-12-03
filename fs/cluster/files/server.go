@@ -54,12 +54,18 @@ type ServerConfig struct {
 	ResolveNamespace   func(context.Context, string) (*Server, error)
 	AuthorizePrincipal func(context.Context, cluster.Principal) error
 	BeginPrincipal     func(context.Context, cluster.Principal) (func(), error)
-	Admission          *Admission
-	FileSystem         core.Access
-	Store              *clusterstore.Store
-	DataKeys           map[string]cluster.NodeKeys
-	Encoder            string
-	Gate               func(context.Context) error
+	// RequestAdmission is an optional protocol policy checked before principal
+	// refresh, namespace resolution, metadata watchers or Other dispatch. HTTP
+	// transfers use method "http.transfer" after ticket authentication; health
+	// uses "http.health" with an empty principal. It does not replace Gate or
+	// native commit admission. Nil retains the existing protocol behavior.
+	RequestAdmission func(context.Context, cluster.Principal, string) error
+	Admission        *Admission
+	FileSystem       core.Access
+	Store            *clusterstore.Store
+	DataKeys         map[string]cluster.NodeKeys
+	Encoder          string
+	Gate             func(context.Context) error
 	// EntryGateFold optionally reuses the two required whole-file Authority
 	// write ranges as their own generation admission. It must be configured
 	// only by a homogeneous weighted-runtime assembly with the complete native
@@ -420,6 +426,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(r.URL.Path, "/v1/files/"):
 		s.serveTransfer(w, r)
 	case r.URL.Path == "/healthz":
+		if s.cfg.RequestAdmission != nil {
+			if err := s.cfg.RequestAdmission(r.Context(), cluster.Principal{}, "http.health"); err != nil {
+				http.Error(w, "serving admission unavailable", http.StatusServiceUnavailable)
+				return
+			}
+		}
 		w.WriteHeader(http.StatusOK)
 	default:
 		http.NotFound(w, r)
@@ -646,6 +658,11 @@ func (s *Server) handleStateRead(ctx context.Context, p cluster.Principal, q req
 }
 
 func (s *Server) handle(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+	if s.cfg.RequestAdmission != nil {
+		if err := s.cfg.RequestAdmission(ctx, p, method); err != nil {
+			return nil, err
+		}
+	}
 	if method == "metadata.changes" {
 		return s.handleMetadataChanges(ctx, p, raw)
 	}

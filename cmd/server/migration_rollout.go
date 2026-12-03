@@ -23,8 +23,9 @@ import (
 // coordinator. It has no service process ownership: every lifecycle action is
 // an explicit direct argv supplied by the operator.
 type migrationRolloutCommand struct {
-	authorityService string
-	action           string
+	authorityService               string
+	hashicorpFirstStartServingHold bool
+	action                         string
 
 	statePath, authoritySource, authorityDestination                                                                     string
 	nativeManifest, nativeDestination                                                                                    string
@@ -75,6 +76,7 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.hashicorpTargetSourceInventory, "hashicorp-target-source-inventory", group, "hashicorp_target_source_inventory", "", "canonical source HashiCorp state inventory JSON for transfer")
 	f.StringConfigVar(&c.hashicorpFirstStartRestoreBundle, "hashicorp-first-start-restore-bundle", group, "hashicorp_first_start_restore_bundle", "", "offline HashiCorp first-start restore bundle JSON")
 	f.StringConfigVar(&c.hashicorpFirstStartSeedInventory, "hashicorp-first-start-seed-inventory", group, "hashicorp_first_start_seed_inventory", "", "offline HashiCorp first-start seed inventory JSON")
+	f.BoolConfigVar(&c.hashicorpFirstStartServingHold, "hashicorp-first-start-serving-hold", group, "hashicorp_first_start_serving_hold", false, "stage first-start services behind required holds; complete transition authorization remains required")
 	f.StringConfigVar(&c.hashicorpTargetSourceStateDirs, "hashicorp-target-source-state-dirs", group, "hashicorp_target_source_state_dirs", "", "JSON map of source HashiCorp member IDs to state directories")
 	f.StringConfigVar(&c.hashicorpSourceMembership, "hashicorp-source-membership", group, "hashicorp_source_membership", "", "weighted source membership evidence JSON required for weighted-to-HashiCorp rollout")
 	f.StringConfigVar(&c.hashicorpTargetQuarantine, "hashicorp-target-quarantine", group, "hashicorp_target_quarantine", "", "HashiCorp target-state rollback quarantine directory")
@@ -95,6 +97,9 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	freshFirstStart := c.destinationEngine == string(clusterauthority.EngineHashiCorpRaft) &&
 		c.hashicorpFirstStartRestoreBundle != "" && c.hashicorpFirstStartSeedInventory != "" &&
 		c.hashicorpAuthorityDestinationDirs != "" && c.hashicorpAuthorityQuarantineDirs != ""
+	if c.hashicorpFirstStartServingHold && (!freshFirstStart || c.authorityService == "" || c.hashicorpConversionReceipt == "") {
+		return errors.New("hashicorp-first-start-serving-hold requires scoped fresh first-start roots and conversion receipt")
+	}
 	if c.statePath == "" || c.authoritySource == "" || (!freshFirstStart && c.authorityDestination == "") || c.nativeManifest == "" ||
 		c.nativeDestination == "" || (!freshFirstStart && c.authorityQuarantine == "") || c.nativeQuarantine == "" ||
 		c.nativeDrainEvidence == "" ||
@@ -234,6 +239,7 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 		HashiCorpConversionReceiptPath:           conf.ExpandUser(c.hashicorpConversionReceipt),
 		HashiCorpFirstStartRestoreBundlePath:     conf.ExpandUser(c.hashicorpFirstStartRestoreBundle),
 		HashiCorpFirstStartSeedInventoryPath:     conf.ExpandUser(c.hashicorpFirstStartSeedInventory),
+		HashiCorpFirstStartServingHold:           c.hashicorpFirstStartServingHold,
 		HashiCorpTargetStateDirectories:          targetStateDirs,
 		HashiCorpAuthorityDestinationDirectories: authorityDestinationDirs,
 		HashiCorpAuthorityQuarantineDirectories:  authorityQuarantineDirs,

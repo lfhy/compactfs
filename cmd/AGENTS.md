@@ -1,3 +1,5 @@
+2026-12-03 First-start serving is a separate explicit policy: rollout v6 stages every v2 member hold before Start; Meta/Auth enforce it before business effects and retain their original consensus/generation gates. Legacy state cannot silently upgrade; v6 cannot accept legacy proof as service authorization. Operator proof-set consumer and started-target fenced rollback remain OPEN. See [record](../docs/hashicorp-first-start-serving-hold-20261203.md).
+
 2026-12-03 Native migration accepts the actual Authority XXH3-128 32-lowercase-hex HeadHash and retains legacy64. SHA256 digests stay strict64, empty-cut rules/stable watermarks/exact source-cut comparison remain; no format or confirmation-boundary change. See [record](../docs/native-migration-headhash-20261203.md).
 
 2026-12-03 The rollout command layer binds receipt-backed state creation and forward resume to the durable source fence identity; source mismatch fails before external argv while historical status/rollback remain readable. Tests separate real source fence/membership identity from synthetic conversion payloads. See [record](../docs/migration-rollout-source-fence-id-20261203.md).
