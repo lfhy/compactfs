@@ -1,3 +1,5 @@
+2026-12-03 Native migration accepts the actual Authority XXH3-128 32-lowercase-hex HeadHash and retains legacy64. SHA256 digests stay strict64, empty-cut rules/stable watermarks/exact source-cut comparison remain; no format or confirmation-boundary change. See [record](../docs/native-migration-headhash-20261203.md).
+
 2026-12-03 The rollout command layer binds receipt-backed state creation and forward resume to the durable source fence identity; source mismatch fails before external argv while historical status/rollback remain readable. Tests separate real source fence/membership identity from synthetic conversion payloads. See [record](../docs/migration-rollout-source-fence-id-20261203.md).
 
 2026-12-03 MigrationRollout initializes new IDs in the 32-lowercase-hex form accepted by the actual Authority fence and activation hold APIs. Existing persisted IDs remain unchanged and readable; receipt-backed source-fence reuse is documented separately. See [record](../docs/migration-rollout-fence-id-20261203.md).

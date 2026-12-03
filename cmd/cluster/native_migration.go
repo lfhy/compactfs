@@ -710,7 +710,7 @@ func validateNativeCut(cut NativeMigrationCut) error {
 		if cut.HeadHash != "" {
 			return fmt.Errorf("%w: empty Authority cut must not carry a head hash", ErrNativeMigration)
 		}
-	} else if !isNativeLowerHex(cut.HeadHash, 64) {
+	} else if !isNativeLowerHex(cut.HeadHash, 32) && !isNativeLowerHex(cut.HeadHash, 64) {
 		return fmt.Errorf("%w: non-empty Authority cut requires a head hash", ErrNativeMigration)
 	}
 	return nil

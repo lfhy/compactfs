@@ -1,3 +1,5 @@
+2026-12-03 Map native cut HeadHash admission to Authority's existing 32/64 compatibility contract; SHA256 and complete source-cut identity stay strict. Separate real weighted planner/executor composition from full Meta/Auth native/activation rollout. See [record](../docs/native-migration-headhash-20261203.md).
+
 2026-12-03 Map scalar create-with-lease permit/token ownership through panic: one early guard, exact asynchronous cleanup for unknown/planned work, unused-permit refund for definite no-proposal, and successful createLease handoff. The consensus/Sync/format boundary is unchanged; no throughput extrapolation. See [record](../docs/files-scalar-create-panic-ownership-20261203.md).
 
 2026-12-03 Map the explicit native-prefix/WAL-suffix Authority completion API and weighted Meta registration separately from NativeRange. State failure prefixes, retained native Sync, no format/wire changes, actual Tx3→2 and the precisely scoped whole-file screen; do not generalize K1 helper throughput to separated export operations.

@@ -1,3 +1,5 @@
+2026-12-03 补充：修复真实非空 weighted Authority 的32位 HeadHash 被 native迁移器64位校验拒绝的问题；旧代码实际FAIL，修复后公开planner/executor与全量normal/race/test/vet/build通过，保留64兼容、SHA256及完整cut绑定，见[记录](native-migration-headhash-20261203.md)。这是本机迁移校验修复；完整生产转换/activation/rollback、跨机与物理掉电仍OPEN，没有新增性能结论。
+
 2026-12-03 补充：weighted native-prefix/WAL-suffix completion 已在31b33613落地，原绑定同宿主scalar whole-file三对A/B中位+5.69246%，3/3正向，AuthorityTx3→2且nativeSync/quorum/RF3/ACK保持，见[实测与范围](authority-native-wal-suffix-screen-20261203.md)。后续[scalar create panic所有权修复](files-scalar-create-panic-ownership-20261203.md)真实复现3个泄漏窗口并通过完整normal/race/full/vet/build；它没有新增吞吐实跑。正式当前HEAD旧/新、分离导出延迟、外部迁移与跨机/物理掉电仍OPEN，不能累计局部百分比成整体资格。
 
 2026-12-01 Same-host Authority HashiCorp netns recovery evidence was tightened: recovered subsets must match exact `Last/Committed/Applied/HeadHash` and `DomainApplied` maps. MajorityIsolation normal/race 1.35/2.42s and ReadAdmissionBeforeLeaseExpiry 13.04/15.40s passed on disk4. This is evidence strengthening only; cross-host, power-loss, operator drain/fence and weighted WAL/native conversion remain unfinished. See [record](authority-hashicorp-netns-applied-cut-20261201.md).

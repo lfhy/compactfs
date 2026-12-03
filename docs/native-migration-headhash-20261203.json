@@ -1,0 +1,117 @@
+{
+  "format_version": 1,
+  "status": "CLOSED_LOCAL_NATIVE_CUT_HEADHASH_COMPATIBILITY",
+  "base_commit": "4f0eadc8d64473290f8e99689eee65041eec3d11",
+  "artifact_root": "/srv/compactfs-xfs/disk2/cpfs-native-cut-headhash-20261203-apWdLBFh",
+  "production_change": {
+    "file": "cmd/cluster/native_migration.go",
+    "field": "NativeMigrationCut.HeadHash",
+    "accepted_nonempty_lowercase_hex_lengths": [
+      32,
+      64
+    ],
+    "authority_digest_lowercase_hex_length": 64,
+    "exact_source_cut_comparison_retained": true,
+    "format_version_changed": false,
+    "new_distributed_interface": false
+  },
+  "original_negative_control": {
+    "exit_code": 1,
+    "real_weighted_sequence": 1,
+    "real_head_hash": "735091d1438c69e4aed67d72765cf3a7",
+    "package_seconds": 0.218,
+    "scope": "real weighted singleton, test-owned synced native file; rejected by public native planner"
+  },
+  "isolated_fixed_focused": {
+    "normal_exit_code": 0,
+    "normal_package_seconds": 0.226,
+    "race_exit_code": 0,
+    "race_package_seconds": 1.243
+  },
+  "main_gates": [
+    {
+      "name": "affected-normal",
+      "argv": [
+        "go",
+        "test",
+        "./cmd/cluster"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "wall_seconds": 21.03500509262085,
+      "log_sha256": "a1fc80e3feaaeaafcad84cefc8cba7aefeec294e744c56dfc6923cb1a679251b"
+    },
+    {
+      "name": "affected-race",
+      "argv": [
+        "go",
+        "test",
+        "-race",
+        "./cmd/cluster"
+      ],
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "wall_seconds": 183.11681056022644,
+      "log_sha256": "2bfcd5723c32e566221cf32e160eca2155c054e9e1d825276140132e3b703ae4"
+    },
+    {
+      "name": "repository",
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "wall_seconds": 40.78007960319519,
+      "log_sha256": "15af8919c4da9ee11f817910dfeb2aefc7ae352290c2c269f339beb2da6a5344"
+    },
+    {
+      "name": "vet",
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "wall_seconds": 1.0990989208221436,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "build",
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "wall_seconds": 2.3499579429626465,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "go_module_input_count": 1581,
+  "go_module_inputs_manifest_sha256": "7d259d8674f40846c8f504ac5c0515eee9039247bae15eb57938b9f8408d3c3f",
+  "main_binary_sha256": "ee45f8e716b6279cacea9c7c1d7afc7042d47313575bc8e7322658b21e14dad6",
+  "not_qualified": [
+    "full production Meta/Auth native conversion and external rollout",
+    "suspected post-activation inventory conflict (not reached in first attempt)",
+    "cross-host",
+    "physical power loss",
+    "throughput"
+  ]
+}
