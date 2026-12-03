@@ -181,7 +181,9 @@ func (r *Node) Handle(ctx context.Context, from string, q Request) (Response, er
 		}
 		if term != q.PrevLogTerm {
 			resp.ConflictIndex = q.PrevLogIndex
-			for resp.ConflictIndex > 1 && resp.ConflictIndex > r.snapshot.LastIncludedIndex {
+			// The snapshot boundary is already committed and cannot be replaced.
+			// Returning it as the next index would probe below that boundary.
+			for resp.ConflictIndex > 1 && resp.ConflictIndex-1 > r.snapshot.LastIncludedIndex {
 				priorTerm, err := r.termAtLocked(resp.ConflictIndex - 1)
 				if err != nil {
 					r.failLocked(err)

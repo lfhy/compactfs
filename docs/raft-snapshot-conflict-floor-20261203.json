@@ -1,0 +1,417 @@
+{
+  "version": 1,
+  "status": "SCOPED_TERM_CONFLICT_FLOOR_REPAIR_QUALIFIED",
+  "parent_commit": "ce941a06a48a21944b006d8cb27c8682cb86cafc",
+  "production": {
+    "path": "utils/raft/protocol.go",
+    "bytes": 24956,
+    "sha256": "590e91aa0206532a573871a2ee9c28f82cf4360d3441b88166e185254e526b22"
+  },
+  "regression": {
+    "path": "utils/raft/snapshot_floor_test.go",
+    "bytes": 7819,
+    "sha256": "241e5f0f70b2144ab457d766de667e8bcc8bdc1be3bb3f4c7fbc0889dd71f99b"
+  },
+  "change": "Stop follower previous-term conflict scanning at the first log index S+1 above its committed snapshot S. Guard ConflictIndex>1 before subtracting1; snapshot0 retains original scan behavior.",
+  "new_distributed_interfaces": [],
+  "persistent_or_wire_format_changes": false,
+  "default_or_Sync_changes": false,
+  "source": {
+    "baseline_inputs": 1636,
+    "effective_inputs_with_new_test": 1637,
+    "production_files_changed": 1,
+    "new_test_files": 1,
+    "other_baseline_inputs_unchanged": 1635
+  },
+  "fixture": {
+    "scope": "Three real HTTP/independent bbolt nodes in one Go test process. In-process Call partition map, not physical network isolation or three product processes.",
+    "MaxEntryBytes": 2048,
+    "MaxBatchBytes": 64,
+    "MaxBatchEntries": 64,
+    "command_payload": "160 repeated bytes plus fixed label; legal command independently exceeds batch-byte bound. Zero-data noops can still coalesce.",
+    "history": "Commit original prefix, isolate original leader and retain timed-out uncommitted same-term suffix, create snapshot, real Close/Open restore then CompactWAL. Remaining majority commits replacement-term suffix; cold-restart its leader and complete another real election, then heal. No direct edits to next/match/term/ACK.",
+    "HTTP_budget_per_attempt": 16,
+    "old_result": "16 real responses: conflict hint S crosses the snapshot, followed by identical Prev=S-1 refusals; follower never reaches replacement applied cut. Hook blocks further requests at budget, ordinary lifecycle cleanup joins nodes.",
+    "fixed_result": "Normal and race each observe6 real responses before complete original-prefix/replacement FSM equality; abandoned tail never applies; all nodes converge and former leader cold reopens at final applied cut.",
+    "ownership": "Node.Close joins owned workers/Apply; original httptest cleanup closes3 HTTP servers/idle connections. Each test ELF is owned and waited by the private runner. No independent port-rebind claim."
+  },
+  "focused_commands": [
+    {
+      "name": "old-v4-compile",
+      "argv": [
+        "go",
+        "test",
+        "-c",
+        "-overlay",
+        "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/old-overlay.json",
+        "-o",
+        "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/old-v4.test",
+        "./utils/raft"
+      ],
+      "returncode": 0,
+      "seconds": 1.0483222608454525,
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/old-v4-compile.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "elf": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/old-v4.test",
+        "bytes": 13208145,
+        "sha256": "3499e03806cff783b4d8480b31665969c82d3660dd9932867bb5f8a6a3e464c2"
+      },
+      "source_inputs_unchanged": true
+    },
+    {
+      "name": "old-v4-run",
+      "argv": [
+        "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/old-v4.test",
+        "-test.run=^TestWeightedRaftSnapshotConflictFloorHTTP$",
+        "-test.count=1",
+        "-test.v",
+        "-test.timeout=30s"
+      ],
+      "returncode": 1,
+      "seconds": 1.0476366956718266,
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/old-v4-run.log",
+        "bytes": 1628,
+        "sha256": "6dc16f18eb9df95e1faff8103745d473142888c93e16f0841d820111bef45311"
+      },
+      "elf": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/old-v4.test",
+        "bytes": 13208145,
+        "sha256": "3499e03806cff783b4d8480b31665969c82d3660dd9932867bb5f8a6a3e464c2"
+      },
+      "source_inputs_unchanged": true
+    },
+    {
+      "name": "fixed-v4-compile",
+      "argv": [
+        "go",
+        "test",
+        "-c",
+        "-overlay",
+        "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/fixed-overlay.json",
+        "-o",
+        "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/fixed-v4.test",
+        "./utils/raft"
+      ],
+      "returncode": 0,
+      "seconds": 1.0982335470616817,
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/fixed-v4-compile.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "elf": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/fixed-v4.test",
+        "bytes": 13208177,
+        "sha256": "5a7b7d4b9e25061ace8b0d01262f232cca5c16967ad2a5e9aeec77defccfd65d"
+      },
+      "source_inputs_unchanged": true
+    },
+    {
+      "name": "fixed-v4-run",
+      "argv": [
+        "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/fixed-v4.test",
+        "-test.run=^TestWeightedRaftSnapshotConflictFloorHTTP$",
+        "-test.count=1",
+        "-test.v",
+        "-test.timeout=30s"
+      ],
+      "returncode": 0,
+      "seconds": 1.3480263957753778,
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/fixed-v4-run.log",
+        "bytes": 589,
+        "sha256": "945a4bd695461c4e6db3fe6bd7f440f860689adfa108b3e0491af9131d6fbb76"
+      },
+      "elf": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/fixed-v4.test",
+        "bytes": 13208177,
+        "sha256": "5a7b7d4b9e25061ace8b0d01262f232cca5c16967ad2a5e9aeec77defccfd65d"
+      },
+      "source_inputs_unchanged": true
+    },
+    {
+      "name": "race-v4-compile",
+      "argv": [
+        "go",
+        "test",
+        "-c",
+        "-overlay",
+        "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/fixed-overlay.json",
+        "-o",
+        "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/race-v4.test",
+        "-race",
+        "./utils/raft"
+      ],
+      "returncode": 0,
+      "seconds": 2.4511279929429293,
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/race-v4-compile.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "elf": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/race-v4.test",
+        "bytes": 17164798,
+        "sha256": "38e87b0caf1b316d2bd63e5945931e96a6f70803b6d3fdf104ff40051eff5ebf"
+      },
+      "source_inputs_unchanged": true
+    },
+    {
+      "name": "race-v4-run",
+      "argv": [
+        "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/race-v4.test",
+        "-test.run=^TestWeightedRaftSnapshotConflictFloorHTTP$",
+        "-test.count=1",
+        "-test.v",
+        "-test.timeout=30s"
+      ],
+      "returncode": 0,
+      "seconds": 2.7500392352230847,
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/race-v4-run.log",
+        "bytes": 590,
+        "sha256": "7e81ab65f29352e62ea5876309c64e1e331966a08ad4293b71b80264dd685024"
+      },
+      "elf": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/race-v4.test",
+        "bytes": 17164798,
+        "sha256": "38e87b0caf1b316d2bd63e5945931e96a6f70803b6d3fdf104ff40051eff5ebf"
+      },
+      "source_inputs_unchanged": true
+    }
+  ],
+  "main_validation": {
+    "parent_commit": "ce941a06a48a21944b006d8cb27c8682cb86cafc",
+    "source_count": 1637,
+    "manifest": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/main-qa/source-manifest.json",
+      "bytes": 276768,
+      "sha256": "3916b8eab6573bb90222013b0742a87a5cf86c5e060192d73e1eec0b07ca31b2"
+    },
+    "commands": [
+      {
+        "name": "affected",
+        "argv": [
+          "go",
+          "test",
+          "-count=1",
+          "./utils/raft",
+          "./fs/cluster/authority",
+          "./cmd/..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 92.52439825097099,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/main-qa/affected.log",
+          "bytes": 1435,
+          "sha256": "d03f1c526f442db25e3c9d723a92582a1d9efc5acd4ccd7715dc7ca3921b31fa"
+        },
+        "source_inputs_unchanged": true
+      },
+      {
+        "name": "race",
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "-count=1",
+          "./utils/raft",
+          "./fs/cluster/authority"
+        ],
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 148.68857083003968,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/main-qa/race.log",
+          "bytes": 111,
+          "sha256": "8e106289b91f619189314031ef4f089341b50c1880ed49cdf25d39e362822a46"
+        },
+        "source_inputs_unchanged": true
+      },
+      {
+        "name": "repository",
+        "argv": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 114.65017909603193,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/main-qa/repository.log",
+          "bytes": 3369,
+          "sha256": "2ec01a0aef8762a46a665a97dfec4191d9a72ea5574ca3ce683a904ca48fef92"
+        },
+        "source_inputs_unchanged": true
+      },
+      {
+        "name": "vet",
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 1.6595010561868548,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/main-qa/vet.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "source_inputs_unchanged": true
+      },
+      {
+        "name": "build",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 4.163999381940812,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/main-qa/build.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "source_inputs_unchanged": true
+      }
+    ],
+    "product": {
+      "path": "bin/compactfs",
+      "bytes": 50517573,
+      "sha256": "82fd39739bd18ab635559ba652872ae42528b64133f0d4396d90bf63b0774a68"
+    }
+  },
+  "retained_fixture_failures": [
+    {
+      "stage": "unexecuted draft-v1",
+      "reason": "First replacement leader would initialize next at original prefix; needed another real election with the replacement suffix already durable."
+    },
+    {
+      "stage": "fixture-v2-unverified",
+      "compile_exit": 0,
+      "test_exit": 1,
+      "reason": "CompactWAL correctly rejected a snapshot not restored/verified by that runtime. Added actual cold restore, kept production gate."
+    },
+    {
+      "stage": "fixture-v3-fixed-index",
+      "old_test_exit": 1,
+      "fixed_normal_exit": 0,
+      "fixed_race_exit": 1,
+      "reason": "Hardcoded final index failed when legitimate election noops varied. No old/fixed comparison qualification. Finalv4 binds the observed complete leader cut; original results/source/ELFs retained."
+    }
+  ],
+  "compatibility": "Wire/WAL/volume/snapshot versions unchanged. Fixed follower helps an old leader; upgrading leader alone cannot change an old follower hint. HashiCorp path is unchanged.",
+  "limits": [
+    "No benchmark or ordinary throughput improvement measured. Original20x formal gap remains OPEN.",
+    "Only term-conflict scanning into snapshot is repaired. A leader whose next is already below a later follower snapshot for another reason still ignores forward hints; that independent recovery edge remains OPEN.",
+    "Existing strict ACK/member/config/term/quorum/commit/native Apply/Sync/Lease-Fencing/RF3/Close retained.",
+    "No cross-physical-host or physical power-loss qualification. Original trace preflight failure is not reclassified.",
+    "HashiCorp product initdone/all-member transition/release intent/partial grants/fenced rollback, online RAID rebuild writes and final acceptance remain OPEN."
+  ],
+  "benchmark_runs": 0,
+  "artifact_root": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71",
+  "artifacts": {
+    "MAIN-FREEZE.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/MAIN-FREEZE.json",
+      "bytes": 241998,
+      "sha256": "64c286019b115b972e8a74f842ccaccbeddfd8709df812ade5c4f96a2934d901"
+    },
+    "FOCUSED-FREEZE-v4.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/FOCUSED-FREEZE-v4.json",
+      "bytes": 1380,
+      "sha256": "bed398a5c6ed2029c6823fdd1edeef62e56ab4dcc61a54fd7a40b727ae2d35c3"
+    },
+    "focused-v4-results.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/focused-v4-results.json",
+      "bytes": 6282,
+      "sha256": "765fc63205f8c686ac550b33af91601a70aa26943892585d80267473ff805880"
+    },
+    "draft-v1/ARCHIVE.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/draft-v1/ARCHIVE.json",
+      "bytes": 377,
+      "sha256": "2ec62d58b7e77644284e24ad1db25b291c00dcd8f7178dbb5b25ec2e00e53199"
+    },
+    "fixture-v2-unverified/ARCHIVE.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/fixture-v2-unverified/ARCHIVE.json",
+      "bytes": 1373,
+      "sha256": "ca0d2fd8948435c5b2aeae62348b4313d1be71a72ca14e409e14826a3bcfd917"
+    },
+    "fixture-v2-unverified/old-results.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/fixture-v2-unverified/old-results.json",
+      "bytes": 3708,
+      "sha256": "523ae5390e5f95653e424f23a43d3691c4979054b1f9c908b3d176dcedecdce5"
+    },
+    "fixture-v3-fixed-index/ARCHIVE.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/fixture-v3-fixed-index/ARCHIVE.json",
+      "bytes": 512,
+      "sha256": "36c207e7a4825c8fe4f2a3bfb5cc28e06142fddae6442dcc3166dd1f2e0c3586"
+    },
+    "fixture-v3-fixed-index/focused-v3-results.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/fixture-v3-fixed-index/focused-v3-results.json",
+      "bytes": 6280,
+      "sha256": "1a4ac3c5b9d3eb3fac6e143ab4f50372d67c633ab6ad3d1976a9c35b1f864b8f"
+    },
+    "main-qa/RESULT.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/main-qa/RESULT.json",
+      "bytes": 3450,
+      "sha256": "5fb34df2c7a5025d6e74532c316189ec94b19a25e2fe5c6fb530336069ed2257"
+    },
+    "main-qa/source-manifest.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/main-qa/source-manifest.json",
+      "bytes": 276768,
+      "sha256": "3916b8eab6573bb90222013b0742a87a5cf86c5e060192d73e1eec0b07ca31b2"
+    }
+  },
+  "binary_build_provenance": {
+    "VCS_revision": "ce941a06a48a21944b006d8cb27c8682cb86cafc",
+    "VCS_modified": true,
+    "meaning": "Precommit QA build of the declared production repair/test source on the parent, not a clean final-commit product or performance ELF. Documentation was written after the QA build.",
+    "module_info": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-raft-snapshot-floor-20261203-acul1x71/main-qa/product-module.txt",
+      "bytes": 8052,
+      "sha256": "34439f7d2d99ba6433960f3a1f90f5e3719c3a013ba6534700e427f718a432a4"
+    }
+  }
+}

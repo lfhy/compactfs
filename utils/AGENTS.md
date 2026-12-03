@@ -1,3 +1,5 @@
+2026-12-03 Weighted follower term-conflict scanning now stops at the first log index S+1 above committed snapshot S. Real old16HTTP fixed-loop FAIL and fixed normal/race6-response convergence/cold-reopen PASS retained, plus original fixture failures. Full affected/race/repository/vet/pure build pass; no ACK/quorum/Sync/format/API or throughput claim. Other below-snapshot forward-hint recovery and full production/physical/performance acceptance remain OPEN. See [record](../docs/raft-snapshot-conflict-floor-20261203.md).
+
 2026-12-03 Weighted Raft read rounds now notice a skipped prior RPC owner that retired before the failed round ended. Keep fresh nonce/quorum/Apply and ordinary failure backoff; no public interface or persistent format changes. See [record](../docs/raft-read-peer-retirement-20261203.md).
 
 2026-12-03 hashicorpraft now retains its actual snapshot-store directory handle and exposes bounded owned durable observations; no second raft.db handle, alternate publisher or filesystem/database atomicity claim. The authority consumer owns completed-FSM/native/quorum interpretation. See [record](../docs/hashicorp-durable-state-verification-20261203.md).
