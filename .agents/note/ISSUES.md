@@ -1,3 +1,5 @@
+2026-12-04 OPEN：注册cohort C1首轮wall实增12.156532%，仅符合预先≤15%的诊断界限；错峰/单例请求未证明收益。active Meta、默认5s/实际Data心跳、文件吞吐/正式old-current矩阵、whole-target控制历史与consumer、coordinator完整切换及fenced rollback、在线重建写入/剩余门禁和跨机/掉电仍OPEN。 见[实现与固定A/B记录](../../docs/meta-registration-cohort-20261204.md)。
+
 2026-12-04 OPEN：完整控制历史与 whole-target verified consumer、原 coordinator raw raft.db readback、durable release_pending 串联及 started fenced rollback；busy capture、正式 old/new 性能、在线重建写入和物理资格仍未闭合。新增 origin/intent 仅覆盖受支持 publisher；特权删除全组文件、恢复旧 seed不在保证内。首次 capture 计数兼容 FAIL 原件必须保留。 见[实现与实测记录](../../docs/hashicorp-serving-authorization-history-20261204.md)。
 
 2026-12-04 OPEN：真实Meta高频40ms×3 Data heartbeat约75Raft barrier/s，成员Last长期领先Commit/Applied一条，完整稳定frontier采集可保守拒绝；正面测试显式暂停仅自有Data心跳，不能授busy可用性或operator drain资格。另仍OPEN原coordinator raw-raft.db读回、全员语义proof/控制历史/serving consumer、v6完整迁移和fenced rollback、正式old/new性能/在线重建写入/剩余门禁与跨物理机/真实掉电。 见[接口与实测记录](../../docs/hashicorp-member-state-capture-20261204.md)。

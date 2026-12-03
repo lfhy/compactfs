@@ -1,3 +1,5 @@
+2026-12-04 本步screen使用同宿主一个test进程内3真实Meta Run/mTLS voters，Ready且Active=false、3compute身份、无Data/自动心跳；3456 RPC，全部activation重试Barrier保留。main资格另跑真实Meta/Auth多进程，CGO0/GOWORKoff、raceCGO1、disk2隔离根及短TMPDIR；不写/data1、不修改engine2。 见[实现与固定A/B记录](meta-registration-cohort-20261204.md)。
+
 2026-12-04 本步仍是单宿主 linux/amd64、Go1.26.0、CGO0/GOWORKoff（race CGO1），disk2 自有证据根 cpfs-serving-history-root-20261204-91dow81b及短 TMPDIR。Meta/Auth为真实产品进程；Meta正面member capture沿用显式仅暂停owned Data heartbeat窗口。未运行性能矩阵、未写/data1、未改engine2。 见[实现与实测记录](hashicorp-serving-authorization-history-20261204.md)。
 
 2026-12-04 本步成员采集使用单宿主真实三Meta/三RF3Data与三Auth产品，CGO0/off、race CGO1/off，disk2隔离根及短TMPDIR，1677输入冻结。Meta采集段显式STOP/CONT仅本次3Data心跳并记录PID/时间，3Meta始终运行；这不是繁忙集群、跨物理机、掉电或性能资格。未写/data1、未停用户服务/修改engine2。 见[接口与实测记录](hashicorp-member-state-capture-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 父6139639f上采用HashiCorp Meta注册cohort，4Go/1685输入；私有真实native/WAL测试normal/race0，固定2轮3并发共3456 RPC screen及62refs独审0。C3 wall比.643879/.655860，C16 .164784/.153911，C1 1.121565/.915999，原门槛不改。普通/race/全仓/vet/purebuild五门禁全部0，原实际Meta/Auth产品审计26启动/30去重端口/0owned残留；全部1685输入未变，整体目标保持active。 见[实现与固定A/B记录](../../docs/meta-registration-cohort-20261204.md)。
+
 2026-12-04 本步在父 f428b2b2 上实现显式 serving protocol2、原 origin、grant 前持久 intent、state7/CLI/TOML；首轮102.841s普通 QA 真实 FAIL：新增记录与旧 capture +18解析冲突。原件保留，新响应版本2修复后普通/race/全仓/vet/purebuild五门禁全部0；16Go/1682输入冻结，四产品变体26启动、30唯一端口重绑、72份history观察与零owned残留审计通过。整体转换与性能资格仍OPEN。 见[实现与实测记录](../../docs/hashicorp-serving-authorization-history-20261204.md)。
 
 2026-12-04 新增HashiCorp成员本地capture API/RPC/CLI；父337f70fd，20Go/1677输入，最终attempt-v6固定。首次普通两FAIL与v3/v4 Meta繁忙frontier失败保留；v5静止owned-Data心跳窗口三包定向0，v6受影响普通96.681462s/race194.208030s、全仓116.960660s/vet1.664333s/purebuild4.068939s均exit0。四产品变体26次child launch/30次按变体去重端口重绑、14份成员证据与12份grant独立审计通过，无所属残留。产品ELF仍为父337+dirty源，非clean新HEAD性能资格。原完整frontier/固定leader cut/40ms心跳配置与后续全部业务断言保留；无新性能资格。 见[接口与实测记录](../../docs/hashicorp-member-state-capture-20261204.md)。

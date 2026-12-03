@@ -1,3 +1,5 @@
+2026-12-04 HashiCorp注册：入64有界队列→封本轮→一次新 LeaderBarrier等待quorum/FSM/native完成→每caller重验ctx→原alignRaftNodeRegistration及Data持久gate ACK→namespaceRegistry/Registry。late排下一轮；全取消/Run关闭取消worker，完整join后才释放Authority/native，不缓存成功或失败。 见[实现与固定A/B记录](../docs/meta-registration-cohort-20261204.md)。
+
 2026-12-04 显式 hold(protocol2)→leaf→initializing origin file/parent Sync→全员 gate 检查→原 Start；trusted proof→Prepare 原 plan(无成员 intent)→Resume 全员冲突预检/plan重Sync→origin重Sync→exact intent file/parent Sync→grant→原 complete。丢 grant 后 attempted 不清零，presence intent 阻止旧离线 rollback。 见[实现与实测记录](../docs/hashicorp-serving-authorization-history-20261204.md)。
 
 2026-12-04 capture-member先有界读metadata、原v1 leader文件并匹配raw SHA/cut/static binding，再读source原像、调用指定成员exact RPC、严格校验结果并no-replace file/parent Sync。member在解释durable日志前拒绝真实漂移，不完整frontier在原生重建前早拒绝；需要静止窗口，繁忙时可保守失败。 见[接口与实测记录](../docs/hashicorp-member-state-capture-20261204.md)。

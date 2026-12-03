@@ -1,3 +1,5 @@
+2026-12-04 新增局部注册控制入口优化：固定两轮bootstrap RPC A/B与独审通过，保留C1一轮回退12.16%；采用原真实quorum/nativeSync，不增加整体Multi-Writer、文件性能或物理资格。主门禁实值及环境限制见报告。 见[实现与固定A/B记录](meta-registration-cohort-20261204.md)。
+
 2026-12-04 本步仅增加显式 protocol2 持久授权尝试历史、response2 和 state7 staging。初次真实 Meta/Auth capture QA FAIL 已保留并做版本化修复；局部门禁实值见报告。完整迁移 consumer、coordinator切换、性能与跨机/掉电仍 OPEN，不能据本步提升总体验收。 见[实现与实测记录](hashicorp-serving-authorization-history-20261204.md)。
 
 2026-12-04 新增局部能力：固定leader锚的all-member LocalOnly native/durable捕获。最终五门禁与14份证据/真实产品资源审计通过，仅局部PASS，不能提升整体验收；Meta正面仅静止owned-Data heartbeat窗口，繁忙可用性/whole-target转换/物理和性能资格继续OPEN。 见[接口与实测记录](hashicorp-member-state-capture-20261204.md)。

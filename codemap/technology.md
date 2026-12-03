@@ -1,3 +1,5 @@
+2026-12-04 注册cohort不改依赖、卷/WAL/snapshot、RPC格式、同步或确认边界；使用原64有界调度器和真实LeaderBarrier，无TTL/成功缓存/linger。固定screen允许C1≤1.15parent且实测一轮1.121565，故不能声称全并发均加速。 见[实现与固定A/B记录](../docs/meta-registration-cohort-20261204.md)。
+
 2026-12-04 不增加依赖，不改卷/WAL/native snapshot。新增两份 canonical bounded local record schema1；activation hold 仍2且 serving protocol2显式；rollout7，capture/member response2，effects wrapper/request/Owner仍1，旧响应字节及严格计数兼容。SHA仅绑定字节，不是签名或分布式权限。 见[实现与实测记录](../docs/hashicorp-serving-authorization-history-20261204.md)。
 
 2026-12-04 Go/module依赖与卷/WAL/snapshot版本不变；member证据v1/LocalOnly以SHA绑定返回簿记而非签名。真实mTLS多进程Meta/Auth为同宿主机制证据，Meta仅owned Data心跳暂停时取得完整frontier；不作跨机/掉电/吞吐结论。 见[接口与实测记录](../docs/hashicorp-member-state-capture-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 增量优化HashiCorp Meta注册：预排caller共享一次新LeaderBarrier，late另轮，保留native Sync/原身份ACK/租约/Fencing；关闭完整join。局部bootstrap RPC两轮C3/C16明显减少wall但C1一轮+12.16%，不等于文件或active Meta性能资格；完整迁移consumer、正式old/current及物理项仍OPEN。 见[实现与固定A/B记录](meta-registration-cohort-20261204.md)。
+
 2026-12-04 增量实现 serving protocol2：Start前 origin与grant前持久intent，丢grant仍可观察attempted；typed capture/member response2保留旧v1严格校验，rollout state7与显式CLI策略不自动升级。原始QA失败与最终门禁见报告；whole-transition/完整控制历史/coordinator/fencedrollback、正式性能及跨机掉电继续OPEN。 见[实现与实测记录](hashicorp-serving-authorization-history-20261204.md)。
 
 2026-12-04 增量实现：CaptureHashiCorpMemberState及exact admin/CLI固定外部原leader文件/cut，核完整native与本地恢复链，不要求follower产品owner/Complete。漂移先判NotReady，已知不完整frontier先拒绝；卷格式/Sync/Lease/Fencing/RF3/导出与默认引擎不变。原繁忙拒绝与静止心跳窗口正面结果分开，最终五门禁与真实Meta/Auth资源/14份证据审计通过；整体迁移/正式性能/物理仍OPEN。 见[接口与实测记录](hashicorp-member-state-capture-20261204.md)。

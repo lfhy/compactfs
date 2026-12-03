@@ -1,3 +1,5 @@
+2026-12-04 注册 cohort 报告必须保留固定policy、12cells原数值、C1首轮+12.16%、main完整门禁及源/ELF绑定；bootstrap ReadyInactive 的同进程三voter诊断不能替代 active Meta/default5s/文件性能资格，也不从WAL减去activation重试背景。 见[实现与固定A/B记录](meta-registration-cohort-20261204.md)。
+
 2026-12-04 首启授权尝试历史记录区分 serving protocol2、origin/intent schema1、response capture/member2 与 coordinator7；保留首次真实 QA FAIL及修复，不把本地历史或 fixture proof 当全员语义验证。 见[实现与实测记录](hashicorp-serving-authorization-history-20261204.md)。
 
 2026-12-04 成员采集报告须分别记录compile失败、普通真实两失败、漂移修复、busy两次失败及静止heartbeat正面结果；全门禁最终结果以本步JSON为准。LocalOnly三份证据不自动构成whole-target proof，opaque release proof仍是operator fixture。 见[接口与实测记录](hashicorp-member-state-capture-20261204.md)。

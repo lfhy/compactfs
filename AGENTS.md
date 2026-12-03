@@ -1,3 +1,5 @@
+2026-12-04 HashiCorp Meta 的 node.register/heartbeat 复用既有有界 cohort 调度，只共享本轮新 LeaderBarrier，迟到下一轮；原 quorum/native Sync、身份及租约确认保留。固定 bootstrap RPC A/B 的并发3/16改善，C1首轮慢12.16%；不授文件/active/default5s正式性能资格。 见[实现与固定A/B记录](docs/meta-registration-cohort-20261204.md)。
+
 2026-12-04 首启 serving history 采用显式 protocol2，保存原 origin，并在任何受支持 grant 发布前持久 intent；coordinator state7 与新 CLI/TOML 只固定策略，旧状态不自动升级。新 capture/member 响应有显式 v2，旧 v1 校验不放宽。整体转换、性能与物理验收仍 OPEN。 见[实现与实测记录](docs/hashicorp-serving-authorization-history-20261204.md)。
 
 2026-12-04 新增HashiCorp member-local采集API/精确admin RPC/CLI，固定原leader cut与八份静态记录，不产生quorum/owner/Complete/serving权限。完整迁移、busy可用性、性能与物理资格仍OPEN。 见[接口与实测记录](docs/hashicorp-member-state-capture-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 交接须保留bootstrap screen的C1首轮+12.156532%及两轮并发收益，不能仅摘C16当全局性能。每独立矩阵≤1M对象/记录，当前3456 RPC；完整old/current文件矩阵与整体生产转换仍分开验收。 见[实现与固定A/B记录](../../docs/meta-registration-cohort-20261204.md)。
+
 2026-12-04 交接区分本地 authorization-attempt history 与完整 held/control/whole-target proof；记录实际失败和最终源码/门禁绑定。每独立基准矩阵上限1M对象/记录；本步未运行性能矩阵。 见[实现与实测记录](../../docs/hashicorp-serving-authorization-history-20261204.md)。
 
 2026-12-04 交接须保留首次两FAIL与v3/v4 busy拒绝、v5静止窗口局部0、v6最终五门禁实值，不能把新报告当full转换证明；每独立基准矩阵上限1M对象/记录，历史累计账本不再作该上限。 见[接口与实测记录](../../docs/hashicorp-member-state-capture-20261204.md)。

@@ -256,6 +256,33 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	defer transport.CloseIdleConnections()
 	gateClient := &http.Client{Transport: transport, Timeout: 5 * time.Second}
 	registration := namespaceRegistry(cfg, registry.Handle)
+	registrationBarrier := authority.LeaderBarrier
+	if clusterruntime.UsesHashicorpConsensus(cfg) {
+		// Registration is needed before Active and remains available across
+		// Files generations. It therefore owns an independent Run-lifetime
+		// cohort, never the generation-bound Files view worker.
+		registrationCtx, stopRegistration := context.WithCancel(ctx)
+		registrationGate := newMetaRegistrationGate(registrationCtx, authority.LeaderBarrier)
+		registrationBarrier = registrationGate.Do
+		closeRegistration := func() error {
+			stopRegistration()
+			// Run cannot abandon this borrower and continue native cleanup.
+			// Like Authority.Close itself, its final join has no deadline.
+			return closeMetaFileRuntime(context.Background(), registrationGate, nil)
+		}
+		ownedCloseAuthority := closeAuthority
+		closeAuthority = func() error {
+			// Cache only the actual Authority close, and never release it
+			// while a canceled barrier still borrows it.
+			if err := closeRegistration(); err != nil {
+				return err
+			}
+			return ownedCloseAuthority()
+		}
+		// Cover failures before Start, joining before native owners close.
+		// Only the actual Authority close is cached.
+		defer func() { result = errors.Join(result, closeAuthority()) }()
+	}
 	leaseAdmin := writerlease.AdminHandler(leases)
 	snapshotAdmin := cm.AdminSnapshotHandler(authority)
 	initializationAdmin := newMetaProductInitializationHandler(authority, &active)
@@ -293,7 +320,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			return authority.HandleRPC(ctx, p, method, raw)
 		}
 		if method == "node.register" || method == "node.heartbeat" {
-			if err := authority.LeaderBarrier(ctx); err != nil {
+			if err := registrationBarrier(ctx); err != nil {
 				return nil, cluster.Error(cluster.CodeUnavailable, "Meta is not quorum leader")
 			}
 			aligned, err := alignRaftNodeRegistration(ctx, gateClient, cfg, authority.Status(), p, method, raw)

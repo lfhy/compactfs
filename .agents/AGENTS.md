@@ -1,3 +1,5 @@
+2026-12-04 本步证据根 cpfs-registration-cohort-20261204-jdwg_8un；screen固定四run/12cells/2880测量+576预热，原policy与verifier/source/ELF/log留存。主树只采用同字节候选；不覆盖已执行输入，不扩大为文件/物理资格。 见[实现与固定A/B记录](../docs/meta-registration-cohort-20261204.md)。
+
 2026-12-04 本步证据根 cpfs-serving-history-root-20261204-91dow81b，原首轮真实 FAIL、源码、完整输入、ELF 和日志保留；新版本必须重新验证，不能以静态审查或合成 codec 夹具代替真实产品资格。 见[实现与实测记录](../docs/hashicorp-serving-authorization-history-20261204.md)。
 
 2026-12-04 本步证据根cpfs-follower-proof-root-20261204-xcywq5st；所有执行版本及失败原件保留，最终源码绑定attempt-v6和1677整仓输入。只root运行Go；无性能矩阵，/data1与engine2只读约束保持。 见[接口与实测记录](../docs/hashicorp-member-state-capture-20261204.md)。

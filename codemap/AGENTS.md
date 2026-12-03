@@ -1,3 +1,5 @@
+2026-12-04 地图记录 Meta Run拥有独立注册队列，既有局部调度mutex不作分布式一致性；真正准入由每轮原 LeaderBarrier/quorum/native完成。所有性能结论限定固定 bootstrap RPC screen，C1回退与整体OPEN项保留。 见[实现与固定A/B记录](../docs/meta-registration-cohort-20261204.md)。
+
 2026-12-04 地图新增 protocol2 origin/intent、capture/member response2 与 rollout state7 流程，保留 legacy 不升级、supported publisher 信任边界和整体 OPEN 项。 见[实现与实测记录](../docs/hashicorp-serving-authorization-history-20261204.md)。
 
 2026-12-04 地图新增member-local API/DTO/admin RPC与CLI，显式区分原leader barrier、原八静态记录、本地complete frontier、外部固定anchor和未实现whole-proof consumer；记录busy可用性限制。 见[接口与实测记录](../docs/hashicorp-member-state-capture-20261204.md)。
