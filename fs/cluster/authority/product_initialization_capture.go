@@ -116,6 +116,7 @@ type productInitializationVerification struct {
 	request        ProductInitializationCaptureRequest
 	observer       ProductInitializationObserver
 	effects        *productInitializationEffectsVerification
+	requireHeld    bool
 	live           Status
 	owner          ProductInitializationOwner
 	binding        ProductInitializationCaptureBinding
@@ -130,6 +131,10 @@ func (a *Authority) CaptureHashiCorpProductInitialization(ctx context.Context, r
 }
 
 func (a *Authority) captureHashiCorpProductInitialization(ctx context.Context, request ProductInitializationCaptureRequest, observer ProductInitializationObserver, effects *productInitializationEffectsVerification) (ProductInitializationCapture, error) {
+	return a.captureHashiCorpProductInitializationProfile(ctx, request, observer, effects, nil, nil, false)
+}
+
+func (a *Authority) captureHashiCorpProductInitializationProfile(ctx context.Context, request ProductInitializationCaptureRequest, observer ProductInitializationObserver, effects *productInitializationEffectsVerification, history *seedHistoryVerification, tree *seedTreeVerification, requireHeld bool) (ProductInitializationCapture, error) {
 	var zero ProductInitializationCapture
 	if ctx == nil {
 		return zero, errors.New("authority: nil product capture context")
@@ -151,8 +156,8 @@ func (a *Authority) captureHashiCorpProductInitialization(ctx context.Context, r
 	if nativeVerificationSHA(request.SourceImage) != request.SourceImageSHA256 {
 		return zero, ErrSnapshotImageDigestMismatch
 	}
-	init := &productInitializationVerification{request: request, observer: observer, effects: effects}
-	durable := &nativeDurableVerification{initialization: init}
+	init := &productInitializationVerification{request: request, observer: observer, effects: effects, requireHeld: requireHeld}
+	durable := &nativeDurableVerification{initialization: init, seedHistory: history, seedTree: tree}
 	native, err := a.verifyHashiCorpNativeState(ctx, request.SourceImage, request.Limits, durable)
 	if err != nil {
 		return zero, err
@@ -214,9 +219,18 @@ func (v *productInitializationVerification) capture(ctx context.Context, a *Auth
 		return ctx.Err()
 	}
 	load := func() (ProductInitializationCaptureBinding, error) {
-		return a.loadProductInitializationBinding(ctx, v.request, image, live.Term, charge, func() raftstore.ObservationLimits {
+		binding, err := a.loadProductInitializationBinding(ctx, v.request, image, live.Term, charge, func() raftstore.ObservationLimits {
 			return raftstore.ObservationLimits{Records: v.request.Limits.Records - usedRecords - v.records, Bytes: v.request.Limits.Bytes - usedBytes - v.bytes}
 		})
+		if err != nil {
+			return ProductInitializationCaptureBinding{}, err
+		}
+		if v.requireHeld {
+			if err := requireUnattemptedInitializationHistory(binding.ServingHistory); err != nil {
+				return ProductInitializationCaptureBinding{}, err
+			}
+		}
+		return binding, nil
 	}
 	before, err := load()
 	if err != nil {

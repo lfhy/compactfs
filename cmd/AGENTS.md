@@ -1,3 +1,5 @@
+2026-12-04 新增两个 exact 初始化联合采集 RPC 的产品组装与 server migration-fence 两 action；共享严格编解码归 authority，各产品当前 owner/native 认证留原包，命令包不互相导入。 见[实现与真实验证](../docs/hashicorp-initialization-transition-capture-20261204.md)。
+
 2026-12-04 HashiCorp Meta 注册采用独立 Run-lifetime barrier cohort，先于 Active可用且跨 Files generation存活；退出先cancel并完整join，再关闭 Authority/native。没有新产品参数或共享共识缓存，weighted路径保持直接调用。 见[实现与固定A/B记录](../docs/meta-registration-cohort-20261204.md)。
 
 2026-12-04 migration-rollout 的 serving-history 显式选项写 state7，恢复不能增删该策略。真实 Meta/Auth 同宿主 fixture 核六阶段 history，并验证 capture/member v2；生产默认 engine 与原 quorum/租约路径保持。 见[实现与实测记录](../docs/hashicorp-serving-authorization-history-20261204.md)。

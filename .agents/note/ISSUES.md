@@ -1,3 +1,5 @@
+2026-12-04 CLOSED scoped 本地 leader/member 同窗effects+完整seed后控制历史+原rawtree+protocol2 no-attempt producer与actual RPC/CLI。首轮目录framing FAIL保留并修复，全部主门禁/真实产品/资源读回通过。OPEN authenticated whole-target proof consumer、原coordinator activation后raw raft.db readback冲突、新显式release_pending接线与fresh-fenced rollback；busy frontier保守拒绝、正式old/current性能、在线RAID/EC重建写入/剩余门禁、跨物理机/真实掉电未闭合。后seed历史不覆盖source之前control，configured producer/selfSHA不是签名，不能防特权整体删除/旧seed恢复。 见[实现与真实验证](../../docs/hashicorp-initialization-transition-capture-20261204.md)。
+
 2026-12-04 本地seed-history最小控制缺口已新增严格入口，但尚未联到product/member DTO、RPC/CLI或whole-target consumer；retention导致seed/日志缺失时只能Unavailable。源之前clear/history、原staging文件未被替换及producer签名均不作保证；完整coordinator、性能/跨机掉电仍OPEN。 见[实现与真实回归](../../docs/hashicorp-seed-history-verification-20261204.md)。
 
 2026-12-04 OPEN：注册cohort C1首轮wall实增12.156532%，仅符合预先≤15%的诊断界限；错峰/单例请求未证明收益。active Meta、默认5s/实际Data心跳、文件吞吐/正式old-current矩阵、whole-target控制历史与consumer、coordinator完整切换及fenced rollback、在线重建写入/剩余门禁和跨机/掉电仍OPEN。 见[实现与固定A/B记录](../../docs/meta-registration-cohort-20261204.md)。

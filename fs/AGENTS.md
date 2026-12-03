@@ -1,3 +1,5 @@
+2026-12-04 Authority 联合初始化证据与 Meta/Auth 实际进程接线新增局部验证入口；fs/core、三种导出、卷格式、Lease/Fencing、RF3 与 Sync 边界保持，完整迁移授权继续独立验收。 见[实现与真实验证](../docs/hashicorp-initialization-transition-capture-20261204.md)。
+
 2026-12-04 Authority seed-history只验证原seed后的控制缺口，不改卷、native snapshot、Sync/RF3/租约、core或FUSE/Afero/NBD选项；没有新默认配置、CLI或RPC。 见[实现与真实回归](../docs/hashicorp-seed-history-verification-20261204.md)。
 
 2026-12-04 首启协议2的 origin/intent 归 Authority；不改卷、WAL、native snapshot、Sync、RF3 或 Lease/Fencing 确认边界。局部持久授权尝试历史不能代替完整迁移证明。 见[实现与实测记录](../docs/hashicorp-serving-authorization-history-20261204.md)。

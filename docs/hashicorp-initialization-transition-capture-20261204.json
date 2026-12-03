@@ -1,0 +1,1187 @@
+{
+  "version": 1,
+  "parent_commit": "8b9352bb51cbe1c49ec5d8d74bb3c19a98d48451",
+  "scope": "Local same-window initialization evidence producer and actual same-host product regression only; not full transition authorization, formal performance, cross-physical hosts or power-loss qualification.",
+  "artifact_root": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb",
+  "changed_go_count": 24,
+  "production_go_count": 19,
+  "test_go_count": 5,
+  "full_go_module_input_count": 1693,
+  "source_inputs": [
+    {
+      "path": "/root/compactfs/cmd/auth/first_start_serving_process_linux_test.go",
+      "bytes": 80258,
+      "sha256": "bcc8437ecf92d910e0e59cc9c6e9391ca8a92e9b51b175d1ae25192ae746c7a3"
+    },
+    {
+      "path": "/root/compactfs/cmd/auth/initialization_capture.go",
+      "bytes": 4128,
+      "sha256": "85225370f6c30d4bba02f5f5c5e8967ee714612173915d4db19f04eef646755b"
+    },
+    {
+      "path": "/root/compactfs/cmd/auth/member_capture.go",
+      "bytes": 1900,
+      "sha256": "a1e671f0c52dd3b42926769fb925deeb895ecf43d1a92e20a9d21d5aad7a7d36"
+    },
+    {
+      "path": "/root/compactfs/cmd/auth/raft.go",
+      "bytes": 7156,
+      "sha256": "fa779eb9b754ad5fd5a19f304e601e7bad2e124a32c05b2a61594fdc6f0d7fbb"
+    },
+    {
+      "path": "/root/compactfs/cmd/server/first_start_serving_process_linux_test.go",
+      "bytes": 105675,
+      "sha256": "be122bb84d335c1e2cac1dc4dc44a556dc172a6cc7b276e84a21b97b39258db2"
+    },
+    {
+      "path": "/root/compactfs/cmd/server/meta_member_capture.go",
+      "bytes": 1089,
+      "sha256": "eef8e45a38e057865f5e6e4a0f5f338c39dc84712d5c0a5a7a40ba6e36b50dc0"
+    },
+    {
+      "path": "/root/compactfs/cmd/server/meta_migration.go",
+      "bytes": 2019,
+      "sha256": "7781208e73728756ddc32ab0595de5a79831a14a134b3f57b0ab9772dc3b8071"
+    },
+    {
+      "path": "/root/compactfs/cmd/server/meta_product_initialization.go",
+      "bytes": 3444,
+      "sha256": "d97e435e0512e53cd020ce5c2dda4c7fd8360ce8e2fb6a26ce0990376c3e856d"
+    },
+    {
+      "path": "/root/compactfs/cmd/server/meta_raft.go",
+      "bytes": 24484,
+      "sha256": "9c51d8006eca9bed40a3c69455c20f2ee5396f3fa45026178eecff415f48ccd7"
+    },
+    {
+      "path": "/root/compactfs/cmd/server/migration_fence.go",
+      "bytes": 19083,
+      "sha256": "5f4cd1d122a1975513237c9c5d459fdae3110fce8ee16f4a69bc2259b2cf1ca0"
+    },
+    {
+      "path": "/root/compactfs/cmd/server/migration_initialization_transition_test.go",
+      "bytes": 4583,
+      "sha256": "01894c14ae4c504a119f47bb6f331d37b40fc89666e6fa7ee623e086b4b92f0b"
+    },
+    {
+      "path": "/root/compactfs/cmd/server/migration_member_capture.go",
+      "bytes": 7056,
+      "sha256": "f83adb289f974fecdf61273f90350f504fef710aaf7b84d01838280c5ce1a305"
+    },
+    {
+      "path": "/root/compactfs/cmd/server/migration_product_initialization.go",
+      "bytes": 7751,
+      "sha256": "d96884115691543fbb0408e087043c435e81e3a3a207d8713d14b979f02885f5"
+    },
+    {
+      "path": "/root/compactfs/fs/cluster/authority/admin_initialization_transition.go",
+      "bytes": 4592,
+      "sha256": "277e694cd620eec26ffd5d420b2e869264a502109c70f7fdc72504a39cf66414"
+    },
+    {
+      "path": "/root/compactfs/fs/cluster/authority/hashicorp_durable_verification.go",
+      "bytes": 21533,
+      "sha256": "1d8f2eb4b7213fd87337cd5e43e212b53e87dc4ffbfe121168f44763c72f7d35"
+    },
+    {
+      "path": "/root/compactfs/fs/cluster/authority/hashicorp_member_capture.go",
+      "bytes": 17842,
+      "sha256": "ecfd3ae8feb145a3bc59e4c0b581cfedba2057877749254a69a58668ff86b050"
+    },
+    {
+      "path": "/root/compactfs/fs/cluster/authority/hashicorp_native_verification.go",
+      "bytes": 13288,
+      "sha256": "5eca2e3b22dacf4d439508862485cd76a6c714ae3d293d6cae9891cacb48727b"
+    },
+    {
+      "path": "/root/compactfs/fs/cluster/authority/initialization_transition_capture.go",
+      "bytes": 6753,
+      "sha256": "853879ca2176b3ed217eda5d41926805b971c5e85ff0bc545e1e4b694d22cfbe"
+    },
+    {
+      "path": "/root/compactfs/fs/cluster/authority/initialization_transition_codec.go",
+      "bytes": 7783,
+      "sha256": "eb55aac14fa0a26f24c99a0f3788ed537266d401fba87a32e7eef5fb56605421"
+    },
+    {
+      "path": "/root/compactfs/fs/cluster/authority/product_initialization_capture.go",
+      "bytes": 29658,
+      "sha256": "95820c3b949eac50407c439f1d1cd868e0a3d74e927e05c9927ecd25564288f5"
+    },
+    {
+      "path": "/root/compactfs/fs/cluster/authority/product_initialization_effects.go",
+      "bytes": 12778,
+      "sha256": "49df2f4fe08dba422d541888f8546069f508473f8ea627301b5dfa200f4cb468"
+    },
+    {
+      "path": "/root/compactfs/utils/hashicorpraft/durable_observation.go",
+      "bytes": 20073,
+      "sha256": "feab6741ac9510120b0e7adaffd4651802efd6d43e984211efa2007a811a9a8d"
+    },
+    {
+      "path": "/root/compactfs/utils/hashicorpraft/durable_snapshot_tree_linux_test.go",
+      "bytes": 6719,
+      "sha256": "e2aeee4be508c59133cdab0eff655fb9dc4ec972e939ea32db7a7261cd06144e"
+    },
+    {
+      "path": "/root/compactfs/fs/cluster/authority/initialization_transition_artifact_test.go",
+      "bytes": 21844,
+      "sha256": "a6511bcf3f0d385f97ec5d2e9e043a04924254ab3b3356ca50b6252e9c39f872"
+    }
+  ],
+  "input_manifest": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/INPUTS.json",
+    "bytes": 287165,
+    "sha256": "8c3669cac315134714c4c7f9274ca98d68f439eabc7648b239d8d30f641ddf62"
+  },
+  "initial_failure": {
+    "qa": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v1/RESULT.json",
+      "bytes": 1564,
+      "sha256": "a49ca87831dfb86b098b91f77309f8630abc6b2a235b83b896ef1929a7366504"
+    },
+    "seconds": 102.48983379174024,
+    "returncode": 1,
+    "actual_product_failures": 2,
+    "cause": "New seed-tree framing omitted upstream snapshots/ prefix relative to original inventory outer root; unchanged raw files/count/bytes.",
+    "v1_to_v2_changed_sources": [
+      "utils/hashicorpraft/durable_observation.go",
+      "utils/hashicorpraft/durable_snapshot_tree_linux_test.go"
+    ],
+    "original_seed_inventory_and_product_assertions_unchanged": true,
+    "executed_test_elf_count": 7
+  },
+  "final_commands": [
+    {
+      "name": "affected",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "test",
+        "-exec=/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/archive-test-exec.py",
+        "-count=1",
+        "./utils/hashicorpraft",
+        "./fs/cluster/authority",
+        "./cmd/auth",
+        "./cmd/server",
+        "./cmd/cluster",
+        "./fs/cluster/auth",
+        "./cmd/gw"
+      ],
+      "returncode": 0,
+      "seconds": 104.04556910693645,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected.log",
+        "bytes": 367,
+        "sha256": "4f34400c06cb51ca9fd16ea6fddac0cd101d8c1e67fbadf5e1ec29b526eabc34"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {
+        "COMPACTFS_META_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-meta",
+        "COMPACTFS_AUTH_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-auth"
+      },
+      "artifact_semantic_checks": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/archive-test-exec.py",
+          "./fs/cluster/authority",
+          "-run",
+          "^TestInitializationTransitionArtifacts",
+          "-count=1",
+          "-v"
+        ],
+        "returncode": 0,
+        "seconds": 1.0138089526444674,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-artifact.log",
+          "bytes": 21138,
+          "sha256": "23c121443dd921a442e6b42b6991a6bcab82e54be405668c2f90cfada6c9d728"
+        },
+        "manifest": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-artifacts/initialization-transition-artifacts.json",
+          "bytes": 310,
+          "sha256": "d111a505a46bae74c168f8d1ff1b22f464c3b9645c7d35822f6971800dcc3c59"
+        }
+      }
+    },
+    {
+      "name": "race",
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "test",
+        "-exec=/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/archive-test-exec.py",
+        "-race",
+        "-count=1",
+        "./utils/hashicorpraft",
+        "./fs/cluster/authority",
+        "./cmd/auth",
+        "./cmd/server",
+        "./cmd/cluster",
+        "./fs/cluster/auth",
+        "./cmd/gw"
+      ],
+      "returncode": 0,
+      "seconds": 197.6143990084529,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race.log",
+        "bytes": 369,
+        "sha256": "37fd2bab2589b07616a288aef67d5e01260b14b69eaf9a996af720af862b4e15"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {
+        "COMPACTFS_META_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-meta",
+        "COMPACTFS_AUTH_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-auth"
+      },
+      "artifact_semantic_checks": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/archive-test-exec.py",
+          "-race",
+          "./fs/cluster/authority",
+          "-run",
+          "^TestInitializationTransitionArtifacts",
+          "-count=1",
+          "-v"
+        ],
+        "returncode": 0,
+        "seconds": 3.216522668953985,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-artifact.log",
+          "bytes": 21138,
+          "sha256": "a8a980bb12fb18db5058c1dceb77a0e2889441eecf94f0ad8bc9fc2b83f3b6fd"
+        },
+        "manifest": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-artifacts/initialization-transition-artifacts.json",
+          "bytes": 302,
+          "sha256": "044540bb1f32d76b6dc0ac14f448b86ee5f40e44e9fee4d7a0c229c52646399c"
+        }
+      }
+    },
+    {
+      "name": "repository",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "returncode": 0,
+      "seconds": 113.20576783688739,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/repository.log",
+        "bytes": 3336,
+        "sha256": "72bd5f90e8de6b55d448ddca0f965bccf3bf478f61080d8c1002e07ddae59974"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {}
+    },
+    {
+      "name": "vet",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "returncode": 0,
+      "seconds": 1.716775302309543,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/vet.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {}
+    },
+    {
+      "name": "build",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "returncode": 0,
+      "seconds": 4.270288458094001,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/build.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {}
+    }
+  ],
+  "final_product_build": {
+    "path": "bin/compactfs",
+    "bytes": 51265810,
+    "sha256": "05e4c2ad4f70ed59daca115876fe00be37cc60e5748e95505dcb17e1b2095e04"
+  },
+  "resource_audit": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/RESOURCE-AUDIT.json",
+    "bytes": 87448,
+    "sha256": "f6f00ca9574019dfd311fcf5cb3311ec7c6eedbf1a234f4264cb9348097f2c8a"
+  },
+  "elf_artifact_audit": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/ELF-ARTIFACT-AUDIT.json",
+    "bytes": 509,
+    "sha256": "a933f087632f6883358df3018f3c4d389b26c43b0a4731f93eeee0895fba030c"
+  },
+  "actual_product_variants": [
+    {
+      "mode": "affected",
+      "service": "meta",
+      "child_launches": 8,
+      "unique_declared_ports_rebound": 9,
+      "capture_count": 6,
+      "captures": [
+        {
+          "kind": "fresh-quorum-leader",
+          "node_id": "meta-2",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-meta/meta-first-start-serving-525830207/product-initialization-transition.json",
+            "bytes": 7944,
+            "sha256": "b2b3d1ee1bd495467d7fd13cbef6f8b49aa71881dc700374eb1b13854b768746"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334124847",
+            "files": 2,
+            "bytes": 50461,
+            "sha256": "829946ecb25af0db4727b65c60b07ef27149b262cca72c575d9907b9d722b66f"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334124847",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "meta-2",
+            "seed_producer_peer_node_id": "raft:meta-2",
+            "source_image_sha256": "caacfe13b13973d20bfcf5b43d3deaf087c9075280702da45e8e483805c93c77",
+            "seed_metadata_sha256": "255de27b72f12f2b396279ea4ac57f49fab470e50ba81a234fdb7fd5f4761400",
+            "seed_state_sha256": "1096bf1d38af0d176257a98c6a32af9c3959e9abb071b0c2030b57c1463b026e",
+            "through": 39,
+            "through_term": 2,
+            "log_count": 38,
+            "commands": 4,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 33,
+            "logs_sha256": "5564ec822db6781bb5a6411f06c1bef85e94876244aefc1605e12f7f10315698"
+          }
+        },
+        {
+          "kind": "fresh-quorum-leader",
+          "node_id": "meta-2",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-meta/meta-first-start-serving-525830207/product-initialization-transition-rpc.json",
+            "bytes": 7944,
+            "sha256": "b24fca8a1cfcf76703831bad76f77e86ce13f4053964533939f0d04b14ff607d"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334124847",
+            "files": 2,
+            "bytes": 50461,
+            "sha256": "829946ecb25af0db4727b65c60b07ef27149b262cca72c575d9907b9d722b66f"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334124847",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "meta-2",
+            "seed_producer_peer_node_id": "raft:meta-2",
+            "source_image_sha256": "caacfe13b13973d20bfcf5b43d3deaf087c9075280702da45e8e483805c93c77",
+            "seed_metadata_sha256": "255de27b72f12f2b396279ea4ac57f49fab470e50ba81a234fdb7fd5f4761400",
+            "seed_state_sha256": "1096bf1d38af0d176257a98c6a32af9c3959e9abb071b0c2030b57c1463b026e",
+            "through": 38,
+            "through_term": 2,
+            "log_count": 37,
+            "commands": 4,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 32,
+            "logs_sha256": "247ae33ac4307e3cd1fc267118859274880d68fd1bad36022ddd06aac4bfda4b"
+          }
+        },
+        {
+          "kind": "member-local",
+          "node_id": "meta-1",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-meta/meta-first-start-serving-525830207/member-initialization-transition-meta-1.json",
+            "bytes": 7290,
+            "sha256": "03c815bc283ed63a2ce72fc1758b211068145b023eb27f51ec92e3007d9816af"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334124845",
+            "files": 2,
+            "bytes": 50461,
+            "sha256": "7527129dbc8d603a0be96b7d29fc9c5ea6e9b682acfa0ec5da4399541aabc6d8"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334124845",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "meta-1",
+            "seed_producer_peer_node_id": "raft:meta-1",
+            "source_image_sha256": "caacfe13b13973d20bfcf5b43d3deaf087c9075280702da45e8e483805c93c77",
+            "seed_metadata_sha256": "3fd7eca1c6fcf8ad05e5ba4e2f1228512a579f3a18f48a6fd61e84483a3ea9e9",
+            "seed_state_sha256": "6fbea859d0bde2fb8d307a759daf4ac55f184621f453779648ee9e3cc9a43909",
+            "through": 40,
+            "through_term": 2,
+            "log_count": 39,
+            "commands": 4,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 34,
+            "logs_sha256": "2d80752e8a9573c37c1a9ba05329d65aa3946dc09ac0f4b45611ee919fb48b0b"
+          }
+        },
+        {
+          "kind": "member-local",
+          "node_id": "meta-2",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-meta/meta-first-start-serving-525830207/member-initialization-transition-meta-2.json",
+            "bytes": 7286,
+            "sha256": "260014ea51fa21a55f7b5da84331f934cd0cd8906c2cdba66db086dd32005a88"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334124847",
+            "files": 2,
+            "bytes": 50461,
+            "sha256": "829946ecb25af0db4727b65c60b07ef27149b262cca72c575d9907b9d722b66f"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334124847",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "meta-2",
+            "seed_producer_peer_node_id": "raft:meta-2",
+            "source_image_sha256": "caacfe13b13973d20bfcf5b43d3deaf087c9075280702da45e8e483805c93c77",
+            "seed_metadata_sha256": "255de27b72f12f2b396279ea4ac57f49fab470e50ba81a234fdb7fd5f4761400",
+            "seed_state_sha256": "1096bf1d38af0d176257a98c6a32af9c3959e9abb071b0c2030b57c1463b026e",
+            "through": 40,
+            "through_term": 2,
+            "log_count": 39,
+            "commands": 4,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 34,
+            "logs_sha256": "9202b40782fbc5e7199747078e137dba890ccbc9b77224fa194d0491add2cd80"
+          }
+        },
+        {
+          "kind": "member-local",
+          "node_id": "meta-3",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-meta/meta-first-start-serving-525830207/member-initialization-transition-meta-3.json",
+            "bytes": 7290,
+            "sha256": "988dbdb850cfe9d9023cd6740acb25c37aa555f080f4085d98670b6819ddbc7a"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334124849",
+            "files": 2,
+            "bytes": 50461,
+            "sha256": "bc982e3a46b8076de1c7fed7239e3a7d65a437069d8b3069ab6bdc12b128e78b"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334124849",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "meta-3",
+            "seed_producer_peer_node_id": "raft:meta-3",
+            "source_image_sha256": "caacfe13b13973d20bfcf5b43d3deaf087c9075280702da45e8e483805c93c77",
+            "seed_metadata_sha256": "0524015b681afc9e9bdb46707c4f25ed39a16556465c759e517d201e25e51c53",
+            "seed_state_sha256": "db9261e2bfe001be8e2c044d8edaf44a4d7dc4d4756b13221e2f09be418829ce",
+            "through": 40,
+            "through_term": 2,
+            "log_count": 39,
+            "commands": 4,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 34,
+            "logs_sha256": "6bad2d54896cb330c0ff54ef950ce782ced7b3d29edfea58ae1774f4b499684b"
+          }
+        },
+        {
+          "kind": "member-local",
+          "node_id": "meta-1",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-meta/meta-first-start-serving-525830207/member-initialization-transition-meta-1-cli.json",
+            "bytes": 7290,
+            "sha256": "03c815bc283ed63a2ce72fc1758b211068145b023eb27f51ec92e3007d9816af"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334124845",
+            "files": 2,
+            "bytes": 50461,
+            "sha256": "7527129dbc8d603a0be96b7d29fc9c5ea6e9b682acfa0ec5da4399541aabc6d8"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334124845",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "meta-1",
+            "seed_producer_peer_node_id": "raft:meta-1",
+            "source_image_sha256": "caacfe13b13973d20bfcf5b43d3deaf087c9075280702da45e8e483805c93c77",
+            "seed_metadata_sha256": "3fd7eca1c6fcf8ad05e5ba4e2f1228512a579f3a18f48a6fd61e84483a3ea9e9",
+            "seed_state_sha256": "6fbea859d0bde2fb8d307a759daf4ac55f184621f453779648ee9e3cc9a43909",
+            "through": 40,
+            "through_term": 2,
+            "log_count": 39,
+            "commands": 4,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 34,
+            "logs_sha256": "2d80752e8a9573c37c1a9ba05329d65aa3946dc09ac0f4b45611ee919fb48b0b"
+          }
+        }
+      ],
+      "seed_inventory": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-meta/meta-first-start-serving-525830207/seed-inventory.json",
+        "bytes": 1714,
+        "sha256": "bad4a36b87af1d0c3ef1f22d8b3795446003a953bac3922969cc0dc65e51535b"
+      },
+      "original_leader_raw": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-meta/meta-first-start-serving-525830207/product-initialization-transition.json",
+        "bytes": 7944,
+        "sha256": "b2b3d1ee1bd495467d7fd13cbef6f8b49aa71881dc700374eb1b13854b768746"
+      },
+      "owned_data_quiescence": {
+        "pids": {
+          "data-1": 1430179,
+          "data-2": 1430181,
+          "data-3": 1430182
+        },
+        "seconds": 0.358847,
+        "meta_raft_paused": false,
+        "scope": "local capture only; no busy availability or operator drain qualification"
+      }
+    },
+    {
+      "mode": "affected",
+      "service": "auth",
+      "child_launches": 5,
+      "unique_declared_ports_rebound": 6,
+      "capture_count": 4,
+      "captures": [
+        {
+          "kind": "fresh-quorum-leader",
+          "node_id": "auth-1",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-auth/auth-first-start-serving-3320380042/actual-held-auth-initialization-transition.json",
+            "bytes": 6506,
+            "sha256": "5899624fe825bb4df08285d50ff99572db4dcb4611ccca564dbdc185a4c6a4e5"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334123099",
+            "files": 2,
+            "bytes": 7348,
+            "sha256": "66c79d5d8292f70a897f76c397a4b354829166c091358e80346556ac1f3bc61e"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334123099",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "auth-1",
+            "seed_producer_peer_node_id": "raft:auth-1",
+            "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+            "seed_metadata_sha256": "c86608bce1ad99fc96a82f91b3d33fc92b26a76ddf0ca8862c5a2b2378cdbfd1",
+            "seed_state_sha256": "29792ecf294320b4546f5e70362c06dc650749a69624af4b234a3752062c963d",
+            "through": 10,
+            "through_term": 2,
+            "log_count": 9,
+            "commands": 0,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 8,
+            "logs_sha256": "3f85a91ecd63041049b8292921a7a8db063b1f0aa912b45a0417a96fae6e0258"
+          }
+        },
+        {
+          "kind": "member-local",
+          "node_id": "auth-1",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-auth/auth-first-start-serving-3320380042/member-initialization-transition-auth-1.json",
+            "bytes": 5881,
+            "sha256": "8a36bc69ca4c96ff9f333210c9195211629f8d0c9451b37d6016b024cdb3b47f"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334123099",
+            "files": 2,
+            "bytes": 7348,
+            "sha256": "66c79d5d8292f70a897f76c397a4b354829166c091358e80346556ac1f3bc61e"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334123099",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "auth-1",
+            "seed_producer_peer_node_id": "raft:auth-1",
+            "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+            "seed_metadata_sha256": "c86608bce1ad99fc96a82f91b3d33fc92b26a76ddf0ca8862c5a2b2378cdbfd1",
+            "seed_state_sha256": "29792ecf294320b4546f5e70362c06dc650749a69624af4b234a3752062c963d",
+            "through": 10,
+            "through_term": 2,
+            "log_count": 9,
+            "commands": 0,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 8,
+            "logs_sha256": "3f85a91ecd63041049b8292921a7a8db063b1f0aa912b45a0417a96fae6e0258"
+          }
+        },
+        {
+          "kind": "member-local",
+          "node_id": "auth-2",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-auth/auth-first-start-serving-3320380042/member-initialization-transition-auth-2.json",
+            "bytes": 5885,
+            "sha256": "96fef2152f76eca8d512686fdf8663f070b02d0200a70167275dd8485717edbe"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334123101",
+            "files": 2,
+            "bytes": 7348,
+            "sha256": "e84c0d14c7d07b1f1f3581c267ba1d95022a3376c6b9adf60565d739aadadfa3"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334123101",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "auth-2",
+            "seed_producer_peer_node_id": "raft:auth-2",
+            "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+            "seed_metadata_sha256": "051cfac589705fa80751c8ee918f937c506a96edc4c2d046ea17e1c344e6a934",
+            "seed_state_sha256": "2cbf8de8be1d979fa444431ca1113f0c3fa88b73617643fc8da00defc4a57b37",
+            "through": 10,
+            "through_term": 2,
+            "log_count": 9,
+            "commands": 0,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 8,
+            "logs_sha256": "50e44f1d724905dc8379669d4f0051b43e9b8900968d0a4b8b837fa8216211bb"
+          }
+        },
+        {
+          "kind": "member-local",
+          "node_id": "auth-3",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-auth/auth-first-start-serving-3320380042/member-initialization-transition-auth-3.json",
+            "bytes": 5885,
+            "sha256": "cbec0842f1dfb9907ea7b11e2504132365e33b204949366cd100efbc5468cc49"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334123102",
+            "files": 2,
+            "bytes": 7348,
+            "sha256": "0a07297df1c92f2fe6b10a8d23a730e7ac93f89b3f62605ede0fcc067217a1e8"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334123102",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "auth-3",
+            "seed_producer_peer_node_id": "raft:auth-3",
+            "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+            "seed_metadata_sha256": "a6b343cd21eb1b96d02feb87070bfd8b0a6c2e4ff388c48152663d08dc6c2d5c",
+            "seed_state_sha256": "dd459b3abe9a3854886161480499fe74d81f0e8c6c4e7710e1fc75e209095624",
+            "through": 10,
+            "through_term": 2,
+            "log_count": 9,
+            "commands": 0,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 8,
+            "logs_sha256": "03dd3cd344d3255662a6450a07e22575ca1da4b18691447c46bbeab4266e07c9"
+          }
+        }
+      ],
+      "seed_inventory": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-auth/auth-first-start-serving-3320380042/seed-inventory.json",
+        "bytes": 1711,
+        "sha256": "e4c069efd714306fc134bb5012c1b17c614f1ad8d693ce13633ddada058a71b0"
+      },
+      "original_leader_raw": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/affected-auth/auth-first-start-serving-3320380042/actual-held-auth-initialization-transition.json",
+        "bytes": 6506,
+        "sha256": "5899624fe825bb4df08285d50ff99572db4dcb4611ccca564dbdc185a4c6a4e5"
+      },
+      "owned_data_quiescence": null
+    },
+    {
+      "mode": "race",
+      "service": "meta",
+      "child_launches": 8,
+      "unique_declared_ports_rebound": 9,
+      "capture_count": 6,
+      "captures": [
+        {
+          "kind": "fresh-quorum-leader",
+          "node_id": "meta-1",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-meta/meta-first-start-serving-726661526/product-initialization-transition.json",
+            "bytes": 7945,
+            "sha256": "c24bdbfeb31347c6a830e191888ca35d1c8b6e0b36288e13db3d52ee520678b4"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334241466",
+            "files": 2,
+            "bytes": 50453,
+            "sha256": "6205d75eaae48483dfe452d3ce2e227c554ddc875229f2db45bfc3f8fd676e14"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334241466",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "meta-1",
+            "seed_producer_peer_node_id": "raft:meta-1",
+            "source_image_sha256": "5dcf22d280bfb25210cf97229fc7d9a0dee3e4f614bf3bb80ac5ba2bd649bc93",
+            "seed_metadata_sha256": "a199954ff200ef85de8300f4f4ae1a8d5ffd6512e08faef60417867c1f1a95f3",
+            "seed_state_sha256": "293284d8391545bac05497fdd121bfb6c9529cce6025aba5656d5791033b0bb4",
+            "through": 64,
+            "through_term": 2,
+            "log_count": 63,
+            "commands": 4,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 58,
+            "logs_sha256": "9e7c5498f32a68c24a7fb916c53e15916860f3605a65963fdc05f5c631bd6c1d"
+          }
+        },
+        {
+          "kind": "fresh-quorum-leader",
+          "node_id": "meta-1",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-meta/meta-first-start-serving-726661526/product-initialization-transition-rpc.json",
+            "bytes": 7945,
+            "sha256": "1a81af63d9b376e34095b485479aaf6a8f0d8c1b4b46b7bdb1ef558b55a5afaf"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334241466",
+            "files": 2,
+            "bytes": 50453,
+            "sha256": "6205d75eaae48483dfe452d3ce2e227c554ddc875229f2db45bfc3f8fd676e14"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334241466",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "meta-1",
+            "seed_producer_peer_node_id": "raft:meta-1",
+            "source_image_sha256": "5dcf22d280bfb25210cf97229fc7d9a0dee3e4f614bf3bb80ac5ba2bd649bc93",
+            "seed_metadata_sha256": "a199954ff200ef85de8300f4f4ae1a8d5ffd6512e08faef60417867c1f1a95f3",
+            "seed_state_sha256": "293284d8391545bac05497fdd121bfb6c9529cce6025aba5656d5791033b0bb4",
+            "through": 63,
+            "through_term": 2,
+            "log_count": 62,
+            "commands": 4,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 57,
+            "logs_sha256": "03ad98ff33bd9734f103246e1a984100821ee9659da03ebf3297314e9868804d"
+          }
+        },
+        {
+          "kind": "member-local",
+          "node_id": "meta-1",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-meta/meta-first-start-serving-726661526/member-initialization-transition-meta-1.json",
+            "bytes": 7287,
+            "sha256": "9304deaea1a8797e9b64a3e154be97ad590f278e8dccab611817b2eb9b3007da"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334241466",
+            "files": 2,
+            "bytes": 50453,
+            "sha256": "6205d75eaae48483dfe452d3ce2e227c554ddc875229f2db45bfc3f8fd676e14"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334241466",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "meta-1",
+            "seed_producer_peer_node_id": "raft:meta-1",
+            "source_image_sha256": "5dcf22d280bfb25210cf97229fc7d9a0dee3e4f614bf3bb80ac5ba2bd649bc93",
+            "seed_metadata_sha256": "a199954ff200ef85de8300f4f4ae1a8d5ffd6512e08faef60417867c1f1a95f3",
+            "seed_state_sha256": "293284d8391545bac05497fdd121bfb6c9529cce6025aba5656d5791033b0bb4",
+            "through": 65,
+            "through_term": 2,
+            "log_count": 64,
+            "commands": 4,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 59,
+            "logs_sha256": "5264aa1adef6e0ec6c0da09d6d70f9da464ba060e0689a614b6f7401f36cd538"
+          }
+        },
+        {
+          "kind": "member-local",
+          "node_id": "meta-2",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-meta/meta-first-start-serving-726661526/member-initialization-transition-meta-2.json",
+            "bytes": 7291,
+            "sha256": "4103e9d392212026b2c41b94cae689813210013ceefb517f3d15e9243cd4c446"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334241474",
+            "files": 2,
+            "bytes": 50453,
+            "sha256": "89c04aed6e54222d386c776b3ba6fcc63ff8a2ec53e2d485f43ccebfcfeda728"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334241474",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "meta-2",
+            "seed_producer_peer_node_id": "raft:meta-2",
+            "source_image_sha256": "5dcf22d280bfb25210cf97229fc7d9a0dee3e4f614bf3bb80ac5ba2bd649bc93",
+            "seed_metadata_sha256": "06832b58c264c860f8a24161246df0bbeaf887eab83e754d773e0a87427ba171",
+            "seed_state_sha256": "6b43beb586bf6e20cf2d374a7ad509a34cc8f094e489234429d9b9fd89bf598c",
+            "through": 65,
+            "through_term": 2,
+            "log_count": 64,
+            "commands": 4,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 59,
+            "logs_sha256": "66a2d8a6b462e2edf032f8520f2d50bc06874cce2595cf539164fb442661e423"
+          }
+        },
+        {
+          "kind": "member-local",
+          "node_id": "meta-3",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-meta/meta-first-start-serving-726661526/member-initialization-transition-meta-3.json",
+            "bytes": 7291,
+            "sha256": "80ac12feb3f48ad710d5364c78cbb30e7a76806195f5661a4d5634961dda7264"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334241485",
+            "files": 2,
+            "bytes": 50453,
+            "sha256": "13f00222585bfdbe27d6170ef4d1cd00ddc6cc2c6f2ea9d1b1203208499a3e67"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334241485",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "meta-3",
+            "seed_producer_peer_node_id": "raft:meta-3",
+            "source_image_sha256": "5dcf22d280bfb25210cf97229fc7d9a0dee3e4f614bf3bb80ac5ba2bd649bc93",
+            "seed_metadata_sha256": "5768847aac4daaba5cca8d7cabafa1e7c2e12311b9627cae0b04f377e139d0ac",
+            "seed_state_sha256": "3eb3507b27cb42d7f4e9b0394324a5c2718df0524bbd2a157c3f5ca535ca60dc",
+            "through": 65,
+            "through_term": 2,
+            "log_count": 64,
+            "commands": 4,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 59,
+            "logs_sha256": "7c8d718233a3d556a9181d3060a64a67fc63b86c5c55b5ef9d27f1ccb762ecc5"
+          }
+        },
+        {
+          "kind": "member-local",
+          "node_id": "meta-2",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-meta/meta-first-start-serving-726661526/member-initialization-transition-meta-2-cli.json",
+            "bytes": 7291,
+            "sha256": "4103e9d392212026b2c41b94cae689813210013ceefb517f3d15e9243cd4c446"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334241474",
+            "files": 2,
+            "bytes": 50453,
+            "sha256": "89c04aed6e54222d386c776b3ba6fcc63ff8a2ec53e2d485f43ccebfcfeda728"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334241474",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "meta-2",
+            "seed_producer_peer_node_id": "raft:meta-2",
+            "source_image_sha256": "5dcf22d280bfb25210cf97229fc7d9a0dee3e4f614bf3bb80ac5ba2bd649bc93",
+            "seed_metadata_sha256": "06832b58c264c860f8a24161246df0bbeaf887eab83e754d773e0a87427ba171",
+            "seed_state_sha256": "6b43beb586bf6e20cf2d374a7ad509a34cc8f094e489234429d9b9fd89bf598c",
+            "through": 65,
+            "through_term": 2,
+            "log_count": 64,
+            "commands": 4,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 59,
+            "logs_sha256": "66a2d8a6b462e2edf032f8520f2d50bc06874cce2595cf539164fb442661e423"
+          }
+        }
+      ],
+      "seed_inventory": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-meta/meta-first-start-serving-726661526/seed-inventory.json",
+        "bytes": 1714,
+        "sha256": "c5f8b4507d279bcda21669f32debf9742ed525bb4265848869c02eee0ce895ef"
+      },
+      "original_leader_raw": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-meta/meta-first-start-serving-726661526/product-initialization-transition.json",
+        "bytes": 7945,
+        "sha256": "c24bdbfeb31347c6a830e191888ca35d1c8b6e0b36288e13db3d52ee520678b4"
+      },
+      "owned_data_quiescence": {
+        "pids": {
+          "data-1": 1436938,
+          "data-2": 1436939,
+          "data-3": 1436940
+        },
+        "seconds": 1.893057,
+        "meta_raft_paused": false,
+        "scope": "local capture only; no busy availability or operator drain qualification"
+      }
+    },
+    {
+      "mode": "race",
+      "service": "auth",
+      "child_launches": 5,
+      "unique_declared_ports_rebound": 6,
+      "capture_count": 4,
+      "captures": [
+        {
+          "kind": "fresh-quorum-leader",
+          "node_id": "auth-3",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-auth/auth-first-start-serving-3812787594/actual-held-auth-initialization-transition.json",
+            "bytes": 6506,
+            "sha256": "48217192fa2ce55d48c0136b56a8b00564a29846c62727fbe4879976d947818e"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334239095",
+            "files": 2,
+            "bytes": 7348,
+            "sha256": "6f0a8171ecfc166b36b9853c9128edc41e622dd5040d743439e3e8c002f2a6fd"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334239095",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "auth-3",
+            "seed_producer_peer_node_id": "raft:auth-3",
+            "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+            "seed_metadata_sha256": "eb5e7165bbd3220720f69f43ca169c53cf91c1c7165f69f665977b259db78499",
+            "seed_state_sha256": "f82d72346256f191d57d5615a08671b7145a284de80d29865d48baccc144d8bf",
+            "through": 10,
+            "through_term": 2,
+            "log_count": 9,
+            "commands": 0,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 8,
+            "logs_sha256": "a0970e20e56a46fc28920b4a2498818f73438b7c8996cf149eecb2dbd5fec3fc"
+          }
+        },
+        {
+          "kind": "member-local",
+          "node_id": "auth-1",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-auth/auth-first-start-serving-3812787594/member-initialization-transition-auth-1.json",
+            "bytes": 5885,
+            "sha256": "e3cba7e30304301b812d029006cbe761cf546f0bea29b3fdd4edbb568a29e4e7"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334239086",
+            "files": 2,
+            "bytes": 7348,
+            "sha256": "9169b542d0b52fc73741cd715922056d88fa695925cc1a10173aac69c2830f23"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334239086",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "auth-1",
+            "seed_producer_peer_node_id": "raft:auth-1",
+            "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+            "seed_metadata_sha256": "5cf83991a77c5968ae581f0b4c0fd0c9c0a0547d7e5b6cc3b560c47e86307b06",
+            "seed_state_sha256": "80b48d19519b44bf50ad90dd25f0d91eab5f62a9db90883dc4fc02a98cf049c6",
+            "through": 10,
+            "through_term": 2,
+            "log_count": 9,
+            "commands": 0,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 8,
+            "logs_sha256": "f82b590a3eb333361f3990215c4e58782435d70a31525274560054b820a60cb1"
+          }
+        },
+        {
+          "kind": "member-local",
+          "node_id": "auth-2",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-auth/auth-first-start-serving-3812787594/member-initialization-transition-auth-2.json",
+            "bytes": 5885,
+            "sha256": "69d7ef833ee53682eac69baed7604a366745fcb6dd65db04296d9563e9ebcfbb"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334239091",
+            "files": 2,
+            "bytes": 7348,
+            "sha256": "5e49d952afb2f6635662eb81c286fc45a355c4a3da45763809a3cad5411b99cd"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334239091",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "auth-2",
+            "seed_producer_peer_node_id": "raft:auth-2",
+            "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+            "seed_metadata_sha256": "437019eed413aaa3dd280b4539bfb2d7dc3922ab471516f4e8ee1703c90180aa",
+            "seed_state_sha256": "e12cd397b56fe751343aee7414c4f364fe150e68b3e850fd59f5aa28530b1a78",
+            "through": 10,
+            "through_term": 2,
+            "log_count": 9,
+            "commands": 0,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 8,
+            "logs_sha256": "ce24fd0f21e4ee471e12c15244c55943ff4cc07668329d887f8be2e7a4e4ed7a"
+          }
+        },
+        {
+          "kind": "member-local",
+          "node_id": "auth-3",
+          "file": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-auth/auth-first-start-serving-3812787594/member-initialization-transition-auth-3.json",
+            "bytes": 5881,
+            "sha256": "7c9f73720070650764cb01fb25be704406d92ce7175ad9aae29854feb3c7ab89"
+          },
+          "seed_tree": {
+            "version": 1,
+            "id": "1-1-1796334239095",
+            "files": 2,
+            "bytes": 7348,
+            "sha256": "6f0a8171ecfc166b36b9853c9128edc41e622dd5040d743439e3e8c002f2a6fd"
+          },
+          "post_seed_history": {
+            "version": 1,
+            "seed_id": "1-1-1796334239095",
+            "seed_index": 1,
+            "seed_term": 1,
+            "seed_producer_node_id": "auth-3",
+            "seed_producer_peer_node_id": "raft:auth-3",
+            "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+            "seed_metadata_sha256": "eb5e7165bbd3220720f69f43ca169c53cf91c1c7165f69f665977b259db78499",
+            "seed_state_sha256": "f82d72346256f191d57d5615a08671b7145a284de80d29865d48baccc144d8bf",
+            "through": 10,
+            "through_term": 2,
+            "log_count": 9,
+            "commands": 0,
+            "configurations": 0,
+            "noops": 1,
+            "barriers": 8,
+            "logs_sha256": "a0970e20e56a46fc28920b4a2498818f73438b7c8996cf149eecb2dbd5fec3fc"
+          }
+        }
+      ],
+      "seed_inventory": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-auth/auth-first-start-serving-3812787594/seed-inventory.json",
+        "bytes": 1711,
+        "sha256": "95806c93dcd9a659ab6dd365bddaa57515fb75b5f756bb1fd8add25d331b5607"
+      },
+      "original_leader_raw": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/main-qa-v2/race-auth/auth-first-start-serving-3812787594/actual-held-auth-initialization-transition.json",
+        "bytes": 6506,
+        "sha256": "48217192fa2ce55d48c0136b56a8b00564a29846c62727fbe4879976d947818e"
+      },
+      "owned_data_quiescence": null
+    }
+  ],
+  "actual_joint_capture_count": 20,
+  "actual_member_joint_capture_count": 14,
+  "actual_product_child_launches": 26,
+  "unique_declared_port_checks_summed_per_variant": 30,
+  "owned_remaining_processes": [],
+  "artifact_semantic_tests": [
+    {
+      "mode": "affected",
+      "unique_archived_test_ELFs": 7,
+      "execution_metadata_records": 8,
+      "all_archive_bytes_and_SHA256_verified": true,
+      "actual_artifact_semantic_test_leaves": 102,
+      "no_skips_or_failures_or_race_reports": true
+    },
+    {
+      "mode": "race",
+      "unique_archived_test_ELFs": 7,
+      "execution_metadata_records": 8,
+      "all_archive_bytes_and_SHA256_verified": true,
+      "actual_artifact_semantic_test_leaves": 102,
+      "no_skips_or_failures_or_race_reports": true
+    }
+  ],
+  "benchmark_run": false,
+  "per_independent_benchmark_matrix_file_operation_cap": 1000000,
+  "open": [
+    "authenticated fixed-whole-target collector and semantic consumer",
+    "explicit new coordinator state/proof lane; original raw raft.db post-activation readback conflict",
+    "durable validated ProofSet/release_pending and existing exact-plan recovery integration",
+    "freshly fenced rollback after started/partial/admitted targets",
+    "busy capture availability and full external operator source drain/fence",
+    "formal current old/new performance, online RAID/EC rebuild writes and remaining gates",
+    "cross-physical-host and actual physical power loss"
+  ],
+  "independent_product_evidence_audit": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-initialization-transition-20261204-zhuojpzb/test-owned/FINAL-PRODUCT-EVIDENCE-AUDIT-v3.json",
+    "bytes": 49237,
+    "sha256": "a315092b23d4a0aa05ae89b0ef91bd6670aa396257190bc1137bb983f72e9906",
+    "references_checked": 215,
+    "scope": "Actual product artifacts, raw seed files and source bindings; post-grant refusal witnessed by frozen passing product assertions, not independent saved RPC refusal transcripts."
+  }
+}

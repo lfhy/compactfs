@@ -90,6 +90,8 @@ func authInitializationCaptureHandler(a *cm.Authority, owner *authInitialization
 		handler := cm.AdminProductInitializationCaptureHandler(a, "auth", observer)
 		if method == cm.MethodMigrationCaptureInitEffects {
 			handler = cm.AdminProductInitializationEffectsHandler(a, "auth", observer)
+		} else if method == cm.MethodMigrationCaptureInitTransition {
+			handler = cm.AdminProductInitializationTransitionHandler(a, "auth", observer)
 		}
 		return handler(ctx, p, method, raw)
 	}

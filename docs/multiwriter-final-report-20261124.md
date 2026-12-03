@@ -1,3 +1,5 @@
+2026-12-04 增量完成同窗口 leader/member 初始化联合证据与真实Meta/Auth接线：新两API/RPC/CLI及tree observer，旧格式/Sync/Lease/Fencing/RF3/默认引擎/三导出保持。首轮真实FAIL及两utils修复保留，最终五主门禁/actual artifact/资源复核通过；本步不授完整生产切换或性能资格。全员认证消费者、原coordinator读回冲突、durable release_pending与fresh-fenced rollback、正式性能及物理/在线RAID项继续OPEN。 见[实现与真实验证](hashicorp-initialization-transition-capture-20261204.md)。
+
 2026-12-04 seed-history只新增本地leader严格历史验证，区分真实seed/日志retention拒绝与旧snapshot恢复；首轮fixture失败及最终QA见报告。没有本步吞吐数据、all-member迁移权限或跨机/掉电结论。 见[实现与真实回归](hashicorp-seed-history-verification-20261204.md)。
 
 2026-12-04 增量优化HashiCorp Meta注册：预排caller共享一次新LeaderBarrier，late另轮，保留native Sync/原身份ACK/租约/Fencing；关闭完整join。局部bootstrap RPC两轮C3/C16明显减少wall但C1一轮+12.16%，不等于文件或active Meta性能资格；完整迁移consumer、正式old/current及物理项仍OPEN。 见[实现与固定A/B记录](meta-registration-cohort-20261204.md)。

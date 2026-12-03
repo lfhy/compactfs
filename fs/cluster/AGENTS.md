@@ -1,3 +1,5 @@
+2026-12-04 初始化联合 API/DTO/strict codec/exact admin handler 归 authority 子包；父 cluster 无反向业务导入。产品持有 owner/当前身份观察，member 仍本地，whole-target 认证消费者与 coordinator 仍 OPEN。 见[实现与真实验证](../../docs/hashicorp-initialization-transition-capture-20261204.md)。
+
 2026-12-04 VerifyHashiCorpSeedHistory是Authority本地leader观察API，无新共享transport方法或权限；完整seed连续历史与静态producer绑定不等于签名、all-member或迁移授权。 见[实现与真实回归](../../docs/hashicorp-seed-history-verification-20261204.md)。
 
 2026-12-04 serving history 是 Authority 本地持久记录，不是新共识或共享 transport 权限；既有 exact admin RPC 可返回显式 history capture/member v2，认证、scope、预算及旧 v1 校验保留。 见[实现与实测记录](../../docs/hashicorp-serving-authorization-history-20261204.md)。

@@ -79,6 +79,8 @@ func (c *migrationFenceCommand) runCaptureInitialization(ctx context.Context, rp
 	method := authority.MethodMigrationCaptureInit
 	if c.action == "capture-init-effects" {
 		method = authority.MethodMigrationCaptureInitEffects
+	} else if c.action == "capture-init-transition" {
+		method = authority.MethodMigrationCaptureInitTransition
 	}
 	if err := rpc.Call(ctx, method, request, &raw); err != nil {
 		// A rejected or unknown effects method must never fall back to the
@@ -87,7 +89,17 @@ func (c *migrationFenceCommand) runCaptureInitialization(ctx context.Context, rp
 	}
 	var capture authority.ProductInitializationCapture
 	var encoded []byte
-	if c.action == "capture-init-effects" {
+	if c.action == "capture-init-transition" {
+		transition, err := authority.DecodeProductInitializationTransitionCapture(raw)
+		if err != nil {
+			return fmt.Errorf("validate product initialization transition response: %w", err)
+		}
+		capture = transition.Product.Capture
+		encoded, err = json.Marshal(transition)
+		if err != nil {
+			return err
+		}
+	} else if c.action == "capture-init-effects" {
 		effects, err := authority.DecodeProductInitializationEffectsCapture(raw)
 		if err != nil {
 			return fmt.Errorf("validate product initialization effects response: %w", err)

@@ -68,6 +68,8 @@ func newMetaProductInitializationHandler(authority *cm.Authority, active *atomic
 		handler := cm.AdminProductInitializationCaptureHandler(authority, "meta", observer)
 		if method == cm.MethodMigrationCaptureInitEffects {
 			handler = cm.AdminProductInitializationEffectsHandler(authority, "meta", observer)
+		} else if method == cm.MethodMigrationCaptureInitTransition {
+			handler = cm.AdminProductInitializationTransitionHandler(authority, "meta", observer)
 		}
 		return handler(ctx, principal, method, raw)
 	}

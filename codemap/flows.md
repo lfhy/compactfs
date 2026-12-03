@@ -1,3 +1,5 @@
+2026-12-04 新联合采集流：exact admin/当前产品身份 → 原 gate/native-durable window（仅 leader fresh barrier）→ 同读原 seed tree+完整历史 → native effects → 双读 protocol2 no-attempt/static binding → strict DTO/no-replace 证据发布；没有自动 grant，whole-target collector/release_pending 仍 OPEN。 见[实现与真实验证](../docs/hashicorp-initialization-transition-capture-20261204.md)。
+
 2026-12-04 显式seed-history流程先完成所有native/已发布snapshot/recovery校验，再要求index1精确seed与日志2..当前完整endpoint；source/terminal/postseed migrationcontrol拒绝，缺失返回Unavailable，最后原fresh leader/window复核。 见[实现与真实回归](../docs/hashicorp-seed-history-verification-20261204.md)。
 
 2026-12-04 HashiCorp注册：入64有界队列→封本轮→一次新 LeaderBarrier等待quorum/FSM/native完成→每caller重验ctx→原alignRaftNodeRegistration及Data持久gate ACK→namespaceRegistry/Registry。late排下一轮；全取消/Run关闭取消worker，完整join后才释放Authority/native，不缓存成功或失败。 见[实现与固定A/B记录](../docs/meta-registration-cohort-20261204.md)。

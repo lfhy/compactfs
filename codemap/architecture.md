@@ -1,3 +1,5 @@
+2026-12-04 新 leader 联合 capture 沿实际 fresh quorum+Apply window，member 只沿本地稳定完整 frontier；同窗消费 owned snapshot trees、seed history 与各 native 分类后输出严格 DTO。产品 owner/身份归 cmd，语义归 authority，底层 observer 不依赖 fs。 见[实现与真实验证](../docs/hashicorp-initialization-transition-capture-20261204.md)。
+
 2026-12-04 Authority.VerifyHashiCorpSeedHistory→原gate/ReadBarrier/raftApplyMu/native+durable→可选同owned observation seedHistory hook→原final frontier；旧native/durable/capture路径私有指针nil，v1 DTO不变。 见[实现与真实回归](../docs/hashicorp-seed-history-verification-20261204.md)。
 
 2026-12-04 仅 HashiCorp Meta Run 的 node.register/heartbeat使用独立局部 cohort→原 Authority.LeaderBarrier；weighted仍direct，Files generation worker独立。队列锁只定本轮caller集合，分布式准入/native完成仍由真实共识提供；原Data持久gate ACK/Registry身份及Expires边界不变。 见[实现与固定A/B记录](../docs/meta-registration-cohort-20261204.md)。

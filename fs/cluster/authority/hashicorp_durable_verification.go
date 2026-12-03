@@ -56,6 +56,7 @@ type nativeDurableVerification struct {
 	initialization *productInitializationVerification
 	member         *memberStateVerification
 	seedHistory    *seedHistoryVerification
+	seedTree       *seedTreeVerification
 }
 
 // VerifyHashiCorpDurableState additionally verifies the actual retained Raft
@@ -105,7 +106,14 @@ func (v *nativeDurableVerification) capture(ctx context.Context, a *Authority, n
 		return raftstore.ErrObservationLimit
 	}
 	remaining := raftstore.ObservationLimits{Records: limits.Records - native.Records, Bytes: limits.Bytes - native.Bytes}
-	observed, err := node.ObserveDurableState(ctx, remaining)
+	var observed hashicorpraft.DurableStateObservation
+	var trees []hashicorpraft.DurableSnapshotTree
+	var err error
+	if v.seedTree != nil {
+		observed, trees, err = node.ObserveDurableStateWithSnapshotTrees(ctx, remaining)
+	} else {
+		observed, err = node.ObserveDurableState(ctx, remaining)
+	}
 	if err != nil {
 		return err
 	}
@@ -258,6 +266,24 @@ func (v *nativeDurableVerification) capture(ctx context.Context, a *Authority, n
 	if v.seedHistory != nil {
 		if err := v.seedHistory.capture(ctx, a, observed, native, journal, cut); err != nil {
 			return err
+		}
+	}
+	if v.seedTree != nil {
+		if v.seedHistory == nil {
+			return ErrSeedHistoryUnavailable
+		}
+		found := false
+		for _, tree := range trees {
+			if tree.ID != v.seedHistory.out.SeedID {
+				continue
+			}
+			if found || tree.Version != 1 || tree.Files != 2 || tree.Bytes == 0 || tree.Bytes > raftstore.MaxObservationBytes || !isLowerHex(tree.SHA256, 64) {
+				return ErrDiverged
+			}
+			v.seedTree.out, found = tree, true
+		}
+		if !found {
+			return ErrSeedHistoryUnavailable
 		}
 	}
 	return ctx.Err()

@@ -99,12 +99,12 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 	migrationAdmin := authMigrationAdmin(authority, func() *clusterauth.Server { return authServer })
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		switch method {
-		case cm.MethodMigrationCaptureMember:
+		case cm.MethodMigrationCaptureMember, cm.MethodMigrationCaptureMemberInitTransition:
 			if captureMember == nil {
 				return nil, cluster.Error(cluster.CodeUnavailable, "Auth member capture unavailable")
 			}
 			return captureMember(ctx, p, method, raw)
-		case cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects:
+		case cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects, cm.MethodMigrationCaptureInitTransition:
 			if captureInit == nil {
 				return nil, cluster.Error(cluster.CodeUnavailable, "Auth initialization capture unavailable")
 			}

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"github.com/lfhy/compactfs/fs/cluster"
 	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
@@ -9,7 +10,14 @@ import (
 )
 
 func authMemberStateCaptureHandler(a *cm.Authority, native *clusterauth.Server, life context.Context) cluster.RPCHandler {
-	return cm.AdminHashiCorpMemberStateCaptureHandler(a, "auth", authMemberStateObserver(native, life))
+	observer := authMemberStateObserver(native, life)
+	return func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+		handler := cm.AdminHashiCorpMemberStateCaptureHandler(a, "auth", observer)
+		if method == cm.MethodMigrationCaptureMemberInitTransition {
+			handler = cm.AdminHashiCorpMemberInitializationTransitionHandler(a, "auth", observer)
+		}
+		return handler(ctx, p, method, raw)
+	}
 }
 
 // The actual immutable native Auth snapshot is present on followers before

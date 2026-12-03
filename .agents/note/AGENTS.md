@@ -1,3 +1,5 @@
+2026-12-04 交接区分本地联合 producer 与 authenticated whole-target consumer：首轮漏 snapshots/ framing 的实际 FAIL、修复后完整门禁和资源范围分别保留；后续原 proof/time/plan 的 partial resume 不能在业务后重采样。 见[实现与真实验证](../../docs/hashicorp-initialization-transition-capture-20261204.md)。
+
 2026-12-04 seed-history交接保留首轮普通5.267306s FAIL与fixture-only namespaceCommit修正，最终实值绑定源/ELF/log。该API无性能矩阵；每独立矩阵上限1M对象/操作，整体目标保持active。 见[实现与真实回归](../../docs/hashicorp-seed-history-verification-20261204.md)。
 
 2026-12-04 交接须保留bootstrap screen的C1首轮+12.156532%及两轮并发收益，不能仅摘C16当全局性能。每独立矩阵≤1M对象/记录，当前3456 RPC；完整old/current文件矩阵与整体生产转换仍分开验收。 见[实现与固定A/B记录](../../docs/meta-registration-cohort-20261204.md)。

@@ -69,6 +69,11 @@ func (a *Authority) CaptureHashiCorpProductInitializationEffects(ctx context.Con
 	if err != nil {
 		return zero, err
 	}
+	return finalizeProductInitializationEffects(ctx, capture, effects)
+}
+
+func finalizeProductInitializationEffects(ctx context.Context, capture ProductInitializationCapture, effects *productInitializationEffectsVerification) (ProductInitializationEffectsCapture, error) {
+	var zero ProductInitializationEffectsCapture
 	out := ProductInitializationEffectsCapture{Version: ProductInitializationEffectsCaptureVersion, Capture: capture, TailEntries: effects.tailEntries, TailSHA256: effects.tailSHA256, Domains: effects.domains}
 	if err := validateProductInitializationEffects(out.Capture, out.TailEntries, out.TailSHA256, out.Domains); err != nil {
 		return zero, err
@@ -171,10 +176,10 @@ func (v *productInitializationEffectsVerification) capture(ctx context.Context, 
 	if err != nil {
 		return err
 	}
-	// Reuse the same schema/cut checks as the public decoder before preserving
-	// any callback result. The temporary capture carries only the fields used.
+	// Reuse the same schema/cut checks without creating a product owner or
+	// Active/Complete state for member-local verification.
 	digest := nativeVerificationSHA(raw)
-	if err := validateProductInitializationEffects(ProductInitializationCapture{AuthorityService: service, Durable: HashiCorpDurableStateVerification{Native: native}}, uint64(len(tail)), digest, classified); err != nil {
+	if err := validateInitializationEffects(service, native.Application, native.SourceLast, native.Domains, uint64(len(tail)), digest, classified); err != nil {
 		return err
 	}
 	v.tailEntries, v.tailSHA256, v.domains = uint64(len(tail)), digest, classified
@@ -193,27 +198,30 @@ func initializationEffectDomains(service string) ([]string, error) {
 }
 
 func validateProductInitializationEffects(capture ProductInitializationCapture, tailEntries uint64, tailSHA string, effects []NativeInitializationEffects) error {
-	names, err := initializationEffectDomains(capture.AuthorityService)
+	native := capture.Durable.Native
+	return validateInitializationEffects(capture.AuthorityService, native.Application, native.SourceLast, native.Domains, tailEntries, tailSHA, effects)
+}
+
+func validateInitializationEffects(service string, application HashiCorpApplicationCut, sourceLast uint64, proofs []NativeDomainVerification, tailEntries uint64, tailSHA string, effects []NativeInitializationEffects) error {
+	names, err := initializationEffectDomains(service)
 	if err != nil {
 		return err
 	}
-	native := capture.Durable.Native
-	application := native.Application
-	if !isLowerHex(tailSHA, 64) || native.SourceLast > application.Last || application.Last != application.Committed || application.Last != application.Applied || application.Last-native.SourceLast != tailEntries || len(effects) != len(names) || len(native.Domains) != len(names) || len(application.DomainApplied) != len(names) {
+	if !isLowerHex(tailSHA, 64) || sourceLast > application.Last || application.Last != application.Committed || application.Last != application.Applied || application.Last-sourceLast != tailEntries || len(effects) != len(names) || len(proofs) != len(names) || len(application.DomainApplied) != len(names) {
 		return ErrDiverged
 	}
-	if capture.AuthorityService == "auth" && tailEntries != 0 {
+	if service == "auth" && tailEntries != 0 {
 		return ErrDiverged
 	}
 	var count uint64
 	backend := ""
 	for i, name := range names {
-		effect, proof := effects[i], native.Domains[i]
+		effect, proof := effects[i], proofs[i]
 		applied, ok := application.DomainApplied[name]
-		if !ok || proof.Domain != name || effect.Domain != name || effect.Version != NativeInitializationEffectsVersion || effect.SourceApplied != proof.SourceApplied || effect.Applied != proof.Applied || effect.Applied != applied || effect.Entries != proof.Entries || effect.SourceApplied > native.SourceLast || effect.SourceApplied > effect.Applied || effect.Applied > application.Last || effect.Entries > tailEntries-count {
+		if !ok || proof.Domain != name || effect.Domain != name || effect.Version != NativeInitializationEffectsVersion || effect.SourceApplied != proof.SourceApplied || effect.Applied != proof.Applied || effect.Applied != applied || effect.Entries != proof.Entries || effect.SourceApplied > sourceLast || effect.SourceApplied > effect.Applied || effect.Applied > application.Last || effect.Entries > tailEntries-count {
 			return ErrDiverged
 		}
-		if effect.Entries == 0 && effect.Applied != effect.SourceApplied || effect.Entries > 0 && effect.Applied <= native.SourceLast {
+		if effect.Entries == 0 && effect.Applied != effect.SourceApplied || effect.Entries > 0 && effect.Applied <= sourceLast {
 			return ErrDiverged
 		}
 		count += effect.Entries

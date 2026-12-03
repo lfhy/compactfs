@@ -295,13 +295,13 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	})
 	raftCompactionAdmin := cm.AdminRaftWALCompactionHandler(authority, c.allowRaftWALCompaction)
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
-		if method == cm.MethodMigrationCaptureMember {
+		if method == cm.MethodMigrationCaptureMember || method == cm.MethodMigrationCaptureMemberInitTransition {
 			if memberAdmin == nil {
 				return nil, cluster.Error(cluster.CodeUnavailable, "Meta member capture unavailable")
 			}
 			return memberAdmin(ctx, p, method, raw)
 		}
-		if method == cm.MethodMigrationCaptureInit || method == cm.MethodMigrationCaptureInitEffects {
+		if method == cm.MethodMigrationCaptureInit || method == cm.MethodMigrationCaptureInitEffects || method == cm.MethodMigrationCaptureInitTransition {
 			return initializationAdmin(ctx, p, method, raw)
 		}
 		if isMigrationAdminMethod(method) {

@@ -3,7 +3,9 @@ package hashicorpraft
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -67,6 +69,46 @@ type DurableStateObservation struct {
 // startMu retains local ownership only; it does not stop Raft writes/snapshots.
 // Cancellation cannot interrupt mutex/bbolt acquisition or a blocked filesystem.
 func (n *Node) ObserveDurableState(ctx context.Context, limits raftstore.ObservationLimits) (DurableStateObservation, error) {
+	return n.observeDurableState(ctx, limits, nil)
+}
+
+// DurableSnapshotTree binds the exact published metadata/state file bytes for
+// one observed snapshot to the snapshot inventory's relative-path framing.
+// SHA256 covers filepath.Join("snapshots", ID, "meta.json") + NUL + raw metadata
+// followed by filepath.Join("snapshots", ID, "state.bin") + NUL + raw state.
+// The prefix is relative to the original inventory root Dir/snapshots; the
+// upstream FileSnapshotStore places its owned files one level below that root.
+// Files and Bytes count
+// actual files and raw file bytes, excluding the relative-path framing.
+// This is a local raw-byte observation, not a semantic or authenticated proof.
+type DurableSnapshotTree struct {
+	Version uint32 `json:"version"`
+	ID      string `json:"id"`
+	Files   uint64 `json:"files"`
+	Bytes   uint64 `json:"bytes"`
+	SHA256  string `json:"sha256"`
+}
+
+// ObserveDurableStateWithSnapshotTrees performs the original bounded owned
+// observation and additionally hashes each published snapshot's exact raw
+// files using the inventory framing described by DurableSnapshotTree. Trees
+// are sorted by ID, exclude unpublished temporary directories, and reuse the
+// same charged file reads and final stability checks. The v1 observation and
+// its Records, Bytes and SHA256 remain unchanged. A later snapshot does not
+// replace a missing original seed, and no initial inventory binding is inferred.
+// Every error returns both a wholly zero observation and a nil tree slice.
+func (n *Node) ObserveDurableStateWithSnapshotTrees(ctx context.Context, limits raftstore.ObservationLimits) (DurableStateObservation, []DurableSnapshotTree, error) {
+	var trees []DurableSnapshotTree
+	out, err := n.observeDurableState(ctx, limits, func(tree DurableSnapshotTree) {
+		trees = append(trees, tree)
+	})
+	if err != nil {
+		return DurableStateObservation{}, nil, err
+	}
+	return out, trees, nil
+}
+
+func (n *Node) observeDurableState(ctx context.Context, limits raftstore.ObservationLimits, collectTree func(DurableSnapshotTree)) (DurableStateObservation, error) {
 	var zero DurableStateObservation
 	if ctx == nil {
 		return zero, errors.New("hashicorpraft: nil durable observation context")
@@ -159,7 +201,11 @@ func (n *Node) ObserveDurableState(ctx context.Context, limits raftstore.Observa
 		if err != nil {
 			return zero, err
 		}
-		image, readErr := observeDurableSnapshot(ctx, directory, name, info, snapshots.fsm, charge, fileIdentities)
+		var tree *DurableSnapshotTree
+		if collectTree != nil {
+			tree = &DurableSnapshotTree{}
+		}
+		image, readErr := observeDurableSnapshotWithTree(ctx, directory, name, info, snapshots.fsm, charge, fileIdentities, tree)
 		closeErr := directory.Close()
 		if err := errors.Join(readErr, closeErr); err != nil {
 			return zero, err
@@ -177,6 +223,9 @@ func (n *Node) ObserveDurableState(ctx context.Context, limits raftstore.Observa
 			}
 		}
 		out.Snapshots = append(out.Snapshots, image)
+		if collectTree != nil {
+			collectTree(*tree)
+		}
 	}
 	after, err := durableDirectoryNames(ctx, root, "", charge)
 	if err != nil {
@@ -332,6 +381,10 @@ func equalDurableNames(a, b []string) bool {
 }
 
 func observeDurableSnapshot(ctx context.Context, root *os.Root, id string, before os.FileInfo, fsm *callbackFSM, charge func(string, int64) error, files map[string]os.FileInfo) (DurableSnapshotObservation, error) {
+	return observeDurableSnapshotWithTree(ctx, root, id, before, fsm, charge, files, nil)
+}
+
+func observeDurableSnapshotWithTree(ctx context.Context, root *os.Root, id string, before os.FileInfo, fsm *callbackFSM, charge func(string, int64) error, files map[string]os.FileInfo, tree *DurableSnapshotTree) (DurableSnapshotObservation, error) {
 	var zero DurableSnapshotObservation
 	current, err := root.Lstat(".")
 	if err != nil {
@@ -403,6 +456,14 @@ func observeDurableSnapshot(ctx context.Context, root *os.Root, id string, befor
 		if !sameDurableFile(files[id+"/"+name], after) {
 			return zero, fmt.Errorf("%w: snapshot %q file changed while reading pair", ErrSnapshotIntegrity, id)
 		}
+	}
+	if tree != nil {
+		digest := sha256.New()
+		_, _ = io.WriteString(digest, filepath.Join(snapshotsDirName, id, "meta.json")+"\x00")
+		_, _ = digest.Write(metaRaw)
+		_, _ = io.WriteString(digest, filepath.Join(snapshotsDirName, id, "state.bin")+"\x00")
+		_, _ = digest.Write(stateRaw)
+		*tree = DurableSnapshotTree{Version: 1, ID: id, Files: 2, Bytes: uint64(len(metaRaw)) + uint64(len(stateRaw)), SHA256: hex.EncodeToString(digest.Sum(nil))}
 	}
 	return DurableSnapshotObservation{ID: id, Meta: persisted.SnapshotMeta, Envelope: meta, Payload: payload, MetadataSHA256: sha256Hex(metaRaw), StateSHA256: sha256Hex(stateRaw), PayloadSHA256: sha256Hex(payload)}, nil
 }

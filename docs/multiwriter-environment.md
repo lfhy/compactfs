@@ -1,3 +1,5 @@
+2026-12-04 本步 Go1.26/module1.25、单宿主linux/amd64，disk2自有 cpfs-initialization-transition-20261204-zhuojpzb，CGO0/off（race CGO1/off）、短TMPDIR。1693输入冻结，实际产品四组26启动/30按组去重端口、20联合证据/0所属残留；Meta正面采集沿用只暂停owned Data heartbeat窗口，Meta始终运行。没有性能矩阵、/data1/用户服务/engine2修改，不能推断跨物理机/掉电。 见[实现与真实验证](hashicorp-initialization-transition-capture-20261204.md)。
+
 2026-12-04 seed-history新回归使用disk2隔离目录、同一Go测试进程的单/三真实mTLS voter和三个toy-native域，不能称三产品OS进程或真实源drain；原Meta/Auth多进程另由main opt-in复验。未用/data1或修改engine2。 见[实现与真实回归](hashicorp-seed-history-verification-20261204.md)。
 
 2026-12-04 本步screen使用同宿主一个test进程内3真实Meta Run/mTLS voters，Ready且Active=false、3compute身份、无Data/自动心跳；3456 RPC，全部activation重试Barrier保留。main资格另跑真实Meta/Auth多进程，CGO0/GOWORKoff、raceCGO1、disk2隔离根及短TMPDIR；不写/data1、不修改engine2。 见[实现与固定A/B记录](meta-registration-cohort-20261204.md)。

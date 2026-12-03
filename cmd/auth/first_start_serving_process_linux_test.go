@@ -804,6 +804,228 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		// can legitimately differ while the full application/native cut agrees.
 		return proof
 	}
+	// This is joint LOCAL transition evidence only. Keep the original leader
+	// and member methods/anchors below intact; grants still use the explicit
+	// existing operator fixture until a real whole-target consumer is wired.
+	callTransition := func(index int, method string, request any) json.RawMessage {
+		t.Helper()
+		deadline := time.Now().Add(20 * time.Second)
+		for {
+			raw, err := callMemberMethod(index, "admin-ak", strings.Repeat("a", 32), method, request)
+			if err == nil {
+				return raw
+			}
+			var unavailable *cluster.RPCError
+			if len(raw) != 0 || !errors.As(err, &unavailable) || unavailable.Code != cluster.CodeUnavailable || time.Now().After(deadline) {
+				t.Fatalf("joint transition RPC %s member=%s: %v raw=%d", method, ids[index], err, len(raw))
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
+	checkTransitionSeed := func(h cm.HashiCorpSeedHistory, through, term uint64) {
+		t.Helper()
+		producerBound := false
+		for _, member := range target.Members {
+			producerBound = producerBound || (member.NodeID == h.SeedProducerNodeID && member.PeerNodeID == h.SeedProducerPeerNodeID)
+		}
+		if h.Version != cm.HashiCorpSeedHistoryVerificationVersion || h.SeedID == "" || h.SeedIndex != 1 || h.SeedTerm != 1 || !producerBound ||
+			h.SourceImageSHA256 != captureRequest.SourceImageSHA256 || h.Through != through || h.ThroughTerm != term || h.Through <= 1 || h.LogCount != h.Through-1 ||
+			h.LogCount != h.Commands+h.Configurations+h.Noops+h.Barriers || h.Barriers == 0 {
+			t.Fatalf("joint transition omitted exact original seed/full history binding: %+v", h)
+		}
+		for _, digest := range []string{h.SourceImageSHA256, h.SeedMetadataSHA256, h.SeedStateSHA256, h.LogsSHA256} {
+			decoded, err := hex.DecodeString(digest)
+			if err != nil || len(decoded) != sha256.Size || hex.EncodeToString(decoded) != digest {
+				t.Fatalf("joint transition invalid seed digest: %q", digest)
+			}
+		}
+	}
+	checkTransitionSeedTree := func(node, seedID string, version uint32, files, size uint64, digest string) {
+		t.Helper()
+		matched := false
+		for _, original := range seed.Members {
+			if original.NodeID != node {
+				continue
+			}
+			matched = true
+			if version != 1 || seedID == "" || files != 2 || files != original.SnapshotFiles || size == 0 || size != original.SnapshotBytes || digest != original.SnapshotsSHA256 {
+				t.Fatalf("joint seed tree differs from original staged member inventory: %s id=%s files=%d bytes=%d sha=%s original=%+v", node, seedID, files, size, digest, original)
+			}
+		}
+		if !matched {
+			t.Fatalf("joint seed tree lacks original staged member: %s", node)
+		}
+	}
+	checkTransitionLeader := func(raw []byte) cm.ProductInitializationTransitionCapture {
+		t.Helper()
+		proof, err := cm.DecodeProductInitializationTransitionCapture(raw)
+		if err != nil {
+			t.Fatalf("strict joint leader decode: %v", err)
+		}
+		product := proof.Product
+		captured := product.Capture
+		if proof.Version != cm.ProductInitializationTransitionCaptureVersion || product.Version != cm.ProductInitializationEffectsCaptureVersion || captured.Version != cm.ProductInitializationCaptureHistoryVersion ||
+			captured.AuthorityService != "auth" || captured.Owner != initializedCapture.Owner || !captured.Live.Active || !captured.Live.Ready ||
+			!sameMemberSharedCut(captured.Durable.Native.Application, memberExpected) || captured.Durable.Native.SourceImageSHA256 != captureRequest.SourceImageSHA256 ||
+			!reflect.DeepEqual(captured.Binding, initializedCapture.Binding) || product.TailEntries != initializedEffects.TailEntries || product.TailSHA256 != initializedEffects.TailSHA256 || !reflect.DeepEqual(product.Domains, initializedEffects.Domains) {
+			t.Fatalf("joint leader lost real owner/effects/fixed application/static binding: %+v", proof)
+		}
+		assertCaptureServingHistory("joint-leader", ids[leader], captured.Binding.ServingHistory, false, false)
+		checkTransitionSeed(proof.SeedHistory, captured.Durable.CoveredThrough, captured.Durable.Native.RaftBefore.Term)
+		if proof.SeedTree.ID != proof.SeedHistory.SeedID {
+			t.Fatal("joint leader seed/tree ID mismatch")
+		}
+		checkTransitionSeedTree(ids[leader], proof.SeedTree.ID, proof.SeedTree.Version, proof.SeedTree.Files, proof.SeedTree.Bytes, proof.SeedTree.SHA256)
+		want := proof.SHA256
+		proof.SHA256 = ""
+		canonical, err := json.Marshal(proof)
+		sum := sha256.Sum256(canonical)
+		if err != nil || hex.EncodeToString(sum[:]) != want {
+			t.Fatalf("joint leader full digest mismatch: %v", err)
+		}
+		proof.SHA256 = want
+		if bytes.Contains(raw, []byte(`"source_image":`)) || bytes.Contains(raw, []byte("secret_access_key")) {
+			t.Fatal("joint leader disclosed source/auth payload")
+		}
+		// Rehashing a cross-field contradiction must not manufacture evidence.
+		bad := proof
+		bad.SeedHistory.SourceImageSHA256 = strings.Repeat("0", 64)
+		bad.SHA256 = ""
+		badRaw, err := json.Marshal(bad)
+		badSum := sha256.Sum256(badRaw)
+		bad.SHA256 = hex.EncodeToString(badSum[:])
+		badRaw, err = json.Marshal(bad)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rejected, err := cm.DecodeProductInitializationTransitionCapture(badRaw); err == nil || !reflect.DeepEqual(rejected, cm.ProductInitializationTransitionCapture{}) {
+			t.Fatal("joint leader decoder accepted rehashed foreign source")
+		}
+		return proof
+	}
+	transitionLeaderRaw := callTransition(leader, cm.MethodMigrationCaptureInitTransition, captureRequest)
+	transitionLeader := checkTransitionLeader(transitionLeaderRaw)
+	transitionLeaderPath := filepath.Join(root, "actual-held-auth-initialization-transition.json")
+	if err := os.WriteFile(transitionLeaderPath, transitionLeaderRaw, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	transitionLeaderSum := sha256.Sum256(transitionLeaderRaw)
+	transitionLeaderSHA := hex.EncodeToString(transitionLeaderSum[:])
+	transitionMemberRequest := memberRequest
+	transitionMemberRequest.LeaderEvidenceSHA256 = transitionLeaderSHA
+	checkTransitionMember := func(index int, raw []byte) cm.HashiCorpMemberInitializationTransitionCapture {
+		t.Helper()
+		proof, err := cm.DecodeHashiCorpMemberInitializationTransitionCapture(raw)
+		if err != nil {
+			t.Fatalf("strict joint local member decode: %v", err)
+		}
+		member := proof.Member
+		id := ids[index]
+		var targetMember cm.HashiCorpTargetMember
+		for _, candidate := range target.Members {
+			if candidate.NodeID == id {
+				targetMember = candidate
+			}
+		}
+		if proof.Version != cm.HashiCorpMemberInitializationTransitionCaptureVersion || !member.LocalOnly || member.Version != cm.HashiCorpMemberStateCaptureHistoryVersion || member.AuthorityService != "auth" || member.ExpectedNodeID != id ||
+			member.Identity.NodeID != id || member.Identity.PeerNodeID != targetMember.PeerNodeID || member.Identity.ClusterID != identity.ClusterID || member.Identity.Incarnation != targetMember.Incarnation || member.Identity.Epoch != targetMember.Epoch || member.Identity.GroupID != target.GroupID || member.Identity.Generation != target.Generation ||
+			member.Application.NodeID != id || member.Application.PeerNodeID != targetMember.PeerNodeID || !sameMemberSharedCut(member.Application, memberExpected) || !reflect.DeepEqual(member.ExpectedApplication, memberExpected) ||
+			member.LeaderNodeID != transitionMemberRequest.LeaderNodeID || member.LeaderTerm != transitionMemberRequest.LeaderTerm || member.LeaderEvidenceSHA256 != transitionLeaderSHA || member.SourceImageSHA256 != captureRequest.SourceImageSHA256 || member.SourceLast != image.Last ||
+			member.Binding.RolloutMigrationID != fence.MigrationID || member.Binding.TargetDigest != target.TargetDigest || member.Binding.ReceiptSHA256 != receiptSHA || member.Binding.ActivationHoldSHA256 != holdSHA || member.Binding.CompletedInventorySHA256 != completedSHA || member.Binding.CanonicalRecordsSHA256 == "" ||
+			proof.TailEntries != transitionLeader.Product.TailEntries || !reflect.DeepEqual(proof.Domains, transitionLeader.Product.Domains) || len(proof.TailSHA256) != 64 || member.Control != nil || member.StoreSHA256 == "" || member.DurableSHA256 == "" || member.Records == 0 || member.Bytes == 0 {
+			t.Fatalf("joint member lost target/source/shared cut/effects/original whole leader raw anchor: %s %+v", id, proof)
+		}
+		if member.RaftBefore.NodeID != id || member.RaftAfter.NodeID != id || member.RaftBefore.Term != memberRequest.LeaderTerm || member.RaftAfter.Term != memberRequest.LeaderTerm || member.RaftBefore.LeaderID != memberRequest.LeaderNodeID || member.RaftAfter.LeaderID != memberRequest.LeaderNodeID ||
+			member.RaftBefore.Last != member.RaftBefore.Commit || member.RaftBefore.Commit != member.RaftBefore.Applied || member.RaftBefore.Last != member.RaftAfter.Last || member.RaftAfter.Last != member.RaftAfter.Commit || member.RaftAfter.Commit != member.RaftAfter.Applied || member.CoveredThrough != member.RaftBefore.Applied {
+			t.Fatalf("joint member lacks stable local complete frontier: %s", id)
+		}
+		assertCaptureServingHistory("joint-member", id, member.Binding.ServingHistory, false, false)
+		checkTransitionSeed(proof.SeedHistory, member.CoveredThrough, member.RaftBefore.Term)
+		if proof.SeedTree.ID != proof.SeedHistory.SeedID {
+			t.Fatal("joint member seed/tree ID mismatch")
+		}
+		checkTransitionSeedTree(id, proof.SeedTree.ID, proof.SeedTree.Version, proof.SeedTree.Files, proof.SeedTree.Bytes, proof.SeedTree.SHA256)
+		want := proof.SHA256
+		proof.SHA256 = ""
+		canonical, err := json.Marshal(proof)
+		sum := sha256.Sum256(canonical)
+		if err != nil || hex.EncodeToString(sum[:]) != want {
+			t.Fatalf("joint member full digest mismatch: %v", err)
+		}
+		proof.SHA256 = want
+		if bytes.Contains(raw, []byte(`"source_image":`)) || bytes.Contains(raw, []byte("secret_access_key")) || bytes.Contains(raw, []byte(`"owner":`)) || bytes.Contains(raw, []byte(`"activation_complete_sha256":`)) {
+			t.Fatal("joint member leaked source/owner/Complete scope")
+		}
+		// TailSHA and LogsSHA contain member-local identities/timestamps. They
+		// must NOT be compared byte-for-byte across different members.
+		return proof
+	}
+	for index, id := range ids {
+		request := transitionMemberRequest
+		request.ExpectedNodeID = id
+		raw := callTransition(index, cm.MethodMigrationCaptureMemberInitTransition, request)
+		proof := checkTransitionMember(index, raw)
+		if index == unactivatedFollower && proof.Member.RaftBefore.State != "Follower" {
+			t.Fatal("joint member did not exercise the actual zero-activation follower")
+		}
+		if err := os.WriteFile(filepath.Join(root, "member-initialization-transition-"+id+".json"), raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	transitionNegative := transitionMemberRequest
+	transitionNegative.ExpectedNodeID = ids[unactivatedFollower]
+	transitionMissingSource := transitionNegative
+	transitionMissingSource.Base.SourceImage = nil
+	transitionWrongSource := transitionNegative
+	transitionWrongSource.Base.SourceImageSHA256 = strings.Repeat("0", 64)
+	transitionWrongCut := transitionNegative
+	transitionWrongCut.ExpectedApplication.Last++
+	transitionWrongCut.ExpectedApplication.Committed++
+	transitionWrongCut.ExpectedApplication.Applied++
+	transitionWrongNode := transitionNegative
+	transitionWrongNode.ExpectedNodeID = ids[leader]
+	transitionWrongTarget := transitionNegative
+	transitionWrongTarget.Base.TargetDigest = strings.Repeat("0", 64)
+	for name, bad := range map[string]cm.HashiCorpMemberStateCaptureRequest{"missing-source": transitionMissingSource, "wrong-source": transitionWrongSource, "wrong-cut": transitionWrongCut, "wrong-node": transitionWrongNode, "wrong-target": transitionWrongTarget} {
+		raw, err := callMemberMethod(unactivatedFollower, "admin-ak", strings.Repeat("a", 32), cm.MethodMigrationCaptureMemberInitTransition, bad)
+		if err == nil || len(raw) != 0 {
+			t.Fatalf("joint member accepted invalid exact request %s: %v raw=%d", name, err, len(raw))
+		}
+	}
+	rawJointFollower, errJointFollower := callMemberMethod(unactivatedFollower, "admin-ak", strings.Repeat("a", 32), cm.MethodMigrationCaptureInitTransition, captureRequest)
+	if errJointFollower == nil || len(rawJointFollower) != 0 {
+		t.Fatal("joint leader-only transition admitted an inactive follower")
+	}
+	for _, method := range []string{cm.MethodMigrationCaptureInitTransition, cm.MethodMigrationCaptureMemberInitTransition} {
+		var request any = captureRequest
+		if method == cm.MethodMigrationCaptureMemberInitTransition {
+			request = transitionNegative
+		}
+		raw, err := callMemberMethod(unactivatedFollower, "meta-ak", strings.Repeat("m", 32), method, request)
+		var denied *cluster.RPCError
+		if !errors.As(err, &denied) || denied.Code != cluster.CodePermissionDenied || len(raw) != 0 {
+			t.Fatalf("joint transition nonadmin admitted/masked by hold: %s %v", method, err)
+		}
+	}
+	for _, id := range ids {
+		state, err := cm.ReadHashiCorpFirstStartServingHistory(t.Context(), roots[id], id, "auth")
+		if err != nil || state.AuthorizationAttempted || state.Granted || state.AuthorizationSHA256 != "" {
+			t.Fatalf("joint transition created an authorization attempt: %s %+v %v", id, state, err)
+		}
+		if _, err := os.Lstat(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id])); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("joint transition published a grant")
+		}
+		if _, err := os.Lstat(cm.HashiCorpFirstStartServingHistoryIntentPath(roots[id])); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("joint transition published an authorization intent")
+		}
+	}
+	if _, err := os.Lstat(cm.HashiCorpFirstStartActivationCompletePath(roots[ids[unactivatedFollower]])); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("joint member manufactured local follower Complete")
+	}
+	t.Logf("real held auth joint transition leader=%s members=3 source=%s target=%s; seed/control/effects/no-attempt same-window only, not a whole-target consumer", transitionLeaderSHA, captureRequest.SourceImageSHA256, target.TargetDigest)
+
 	for i, id := range ids {
 		if i != leader {
 			for _, method := range []string{cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects} {
@@ -1081,6 +1303,27 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	}
 	assertPartialRelease()
 	recordServingHistory("partial", map[string][]byte{completionNodeID: plannedAuthorization[completionNodeID]})
+
+	// A durable authorization attempt excludes the new strict lane even when
+	// the application tail is still initialization-only. Legacy capture remains.
+	for _, method := range []string{cm.MethodMigrationCaptureInitTransition, cm.MethodMigrationCaptureMemberInitTransition} {
+		var request any = captureRequest
+		if method == cm.MethodMigrationCaptureMemberInitTransition {
+			local := transitionMemberRequest
+			local.ExpectedNodeID = ids[leader]
+			request = local
+		}
+		raw, err := callMemberMethod(leader, "admin-ak", strings.Repeat("a", 32), method, request)
+		if err == nil || len(raw) != 0 {
+			t.Fatalf("authorized auth still supplied strict no-attempt transition: %s %v", method, err)
+		}
+	}
+	legacyGrantedRaw := callTransition(leader, cm.MethodMigrationCaptureInit, captureRequest)
+	legacyGranted, legacyGrantedErr := cm.DecodeProductInitializationCapture(legacyGrantedRaw)
+	if legacyGrantedErr != nil || legacyGranted.Version != cm.ProductInitializationCaptureHistoryVersion {
+		t.Fatalf("legacy auth capture narrowed after grant: %v", legacyGrantedErr)
+	}
+	assertCaptureServingHistory("legacy-granted-after-joint", ids[leader], legacyGranted.Binding.ServingHistory, true, true)
 	resumeServingRelease := func() {
 		t.Helper()
 		result, err := cm.ResumeHashiCorpFirstStartServingRelease(t.Context(), planPath, roots)

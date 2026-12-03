@@ -1,3 +1,5 @@
+2026-12-04 初始化联合采集报告保留 v1 真实 Meta/Auth 原 seed-tree 对照 FAIL，v2 精确两源修复和 1693 输入门禁。只有真实执行才能更新状态；同宿主静止 owned-Data 窗口不能写成忙集群、完整切换、性能或物理资格。 见[实现与真实验证](hashicorp-initialization-transition-capture-20261204.md)。
+
 2026-12-04 seed-history报告须保留首轮retain1旧恢复正控FAIL；修fixture只加真实namespaceCommit建立FSM command锚，不放松guard。区分原seed之后控制验证、source前未知、configured producer非认证及whole-target未闭合。 见[实现与真实回归](hashicorp-seed-history-verification-20261204.md)。
 
 2026-12-04 注册 cohort 报告必须保留固定policy、12cells原数值、C1首轮+12.16%、main完整门禁及源/ELF绑定；bootstrap ReadyInactive 的同进程三voter诊断不能替代 active Meta/default5s/文件性能资格，也不从WAL减去activation重试背景。 见[实现与固定A/B记录](meta-registration-cohort-20261204.md)。

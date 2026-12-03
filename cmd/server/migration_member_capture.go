@@ -21,6 +21,10 @@ import (
 // consumer strictly checks its typed content and exact raw hash, without
 // inferring that a historical unsigned capture proves fresh quorum now.
 func readMemberStateCaptureRequest(ctx context.Context, metadataPath, imagePath, leaderPath, service string) (json.RawMessage, error) {
+	return readMemberStateCaptureRequestProfile(ctx, metadataPath, imagePath, leaderPath, service, false)
+}
+
+func readMemberStateCaptureRequestProfile(ctx context.Context, metadataPath, imagePath, leaderPath, service string, transition bool) (json.RawMessage, error) {
 	if ctx == nil {
 		return nil, errors.New("member capture context required")
 	}
@@ -64,9 +68,18 @@ func readMemberStateCaptureRequest(ctx context.Context, metadataPath, imagePath,
 	if err != nil {
 		return nil, err
 	}
-	leader, err := authority.DecodeProductInitializationCapture(leaderRaw)
-	if err != nil {
-		return nil, fmt.Errorf("validate original leader capture: %w", err)
+	var leader authority.ProductInitializationCapture
+	if transition {
+		joint, decodeErr := authority.DecodeProductInitializationTransitionCapture(leaderRaw)
+		if decodeErr != nil {
+			return nil, fmt.Errorf("validate original leader transition capture: %w", decodeErr)
+		}
+		leader = joint.Product.Capture
+	} else {
+		leader, err = authority.DecodeProductInitializationCapture(leaderRaw)
+		if err != nil {
+			return nil, fmt.Errorf("validate original leader capture: %w", err)
+		}
 	}
 	hash := sha256.Sum256(leaderRaw)
 	if request.LeaderEvidenceSHA256 != hex.EncodeToString(hash[:]) || request.LeaderNodeID != leader.Live.NodeID || request.LeaderTerm != leader.Live.Term || !reflect.DeepEqual(request.ExpectedApplication, leader.Durable.Native.Application) || request.Base.AuthorityService != leader.AuthorityService || request.Base.SourceImageSHA256 != leader.Durable.Native.SourceImageSHA256 || request.Base.RolloutMigrationID != leader.Binding.RolloutMigrationID || request.Base.TargetDigest != leader.Binding.TargetDigest || request.Base.ReceiptSHA256 != leader.Binding.ReceiptSHA256 || request.Base.ActivationHoldSHA256 != leader.Binding.ActivationHoldSHA256 {
@@ -92,10 +105,22 @@ func readMemberStateCaptureRequest(ctx context.Context, metadataPath, imagePath,
 
 func (c *migrationFenceCommand) runCaptureMember(ctx context.Context, rpc *cluster.RPCClient, request json.RawMessage, output io.Writer) error {
 	var raw json.RawMessage
-	if err := rpc.Call(ctx, authority.MethodMigrationCaptureMember, request, &raw); err != nil {
+	method := authority.MethodMigrationCaptureMember
+	if c.action == "capture-member-transition" {
+		method = authority.MethodMigrationCaptureMemberInitTransition
+	}
+	if err := rpc.Call(ctx, method, request, &raw); err != nil {
 		return err
 	}
-	capture, err := authority.DecodeHashiCorpMemberStateCapture(raw)
+	var capture authority.HashiCorpMemberStateCapture
+	var joint authority.HashiCorpMemberInitializationTransitionCapture
+	var err error
+	if c.action == "capture-member-transition" {
+		joint, err = authority.DecodeHashiCorpMemberInitializationTransitionCapture(raw)
+		capture = joint.Member
+	} else {
+		capture, err = authority.DecodeHashiCorpMemberStateCapture(raw)
+	}
 	if err != nil {
 		return fmt.Errorf("validate local member capture response: %w", err)
 	}
@@ -106,9 +131,17 @@ func (c *migrationFenceCommand) runCaptureMember(ctx context.Context, rpc *clust
 	if capture.AuthorityService != c.service || !capture.LocalOnly || capture.ExpectedNodeID != expected.ExpectedNodeID || capture.Identity.NodeID != expected.ExpectedNodeID || capture.LeaderEvidenceSHA256 != expected.LeaderEvidenceSHA256 || capture.LeaderNodeID != expected.LeaderNodeID || capture.LeaderTerm != expected.LeaderTerm || !reflect.DeepEqual(capture.ExpectedApplication, expected.ExpectedApplication) || capture.SourceImageSHA256 != expected.Base.SourceImageSHA256 || capture.Binding.RolloutMigrationID != expected.Base.RolloutMigrationID || capture.Binding.TargetDigest != expected.Base.TargetDigest || capture.Binding.ReceiptSHA256 != expected.Base.ReceiptSHA256 || capture.Binding.ActivationHoldSHA256 != expected.Base.ActivationHoldSHA256 {
 		return errors.New("local member capture response differs from fixed request/source/leader/target")
 	}
-	encoded, err := authority.MarshalHashiCorpMemberStateCapture(capture)
+	var encoded []byte
+	if c.action == "capture-member-transition" {
+		encoded, err = json.Marshal(joint)
+	} else {
+		encoded, err = authority.MarshalHashiCorpMemberStateCapture(capture)
+	}
 	if err != nil {
 		return err
+	}
+	if len(encoded) > authority.MaxProductInitializationCaptureJSONBytes {
+		return errors.New("local member capture output exceeds byte bound")
 	}
 	if c.evidenceFile != "" {
 		if err := writeProductInitializationCaptureEvidence(ctx, c.evidenceFile, encoded); err != nil {

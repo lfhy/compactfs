@@ -1,3 +1,5 @@
+2026-12-04 记录新 authority 两 API/DTO/RPC、server 两 CLI 与 hashicorpraft 原始 tree 观察的依赖及持有边界；旧协议/目录/格式保持。self SHA 与全员本地采集不自动形成 serving 授权。 见[实现与真实验证](../docs/hashicorp-initialization-transition-capture-20261204.md)。
+
 2026-12-04 记录Authority显式seed-history验证hook与新v1摘要，不把本地LogSHA或retained seed变成成员共识/文件未替换/serving证明；无新目录、依赖反向、格式或默认引擎变化。 见[实现与真实回归](../docs/hashicorp-seed-history-verification-20261204.md)。
 
 2026-12-04 地图记录 Meta Run拥有独立注册队列，既有局部调度mutex不作分布式一致性；真正准入由每轮原 LeaderBarrier/quorum/native完成。所有性能结论限定固定 bootstrap RPC screen，C1回退与整体OPEN项保留。 见[实现与固定A/B记录](../docs/meta-registration-cohort-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 本步无新增目录：authority 持有 initialization_transition_capture/codec/admin，utils/hashicorpraft 持有 raw snapshot-tree 观察；cmd/server 与 cmd/auth 保留产品组装和真实回归，server 持有共享控制 CLI。 见[实现与真实验证](../docs/hashicorp-initialization-transition-capture-20261204.md)。
+
 2026-12-04 fs/cluster/authority/hashicorp_seed_history_verification.go拥有新本地API、版本化摘要及专用错误，hashicorp_durable_verification.go只接私有hook；独立Linux真实seed测试单独文件，无新目录或RPC。 见[实现与真实回归](../docs/hashicorp-seed-history-verification-20261204.md)。
 
 2026-12-04 cmd/server新增meta_registration_gate.go及真实native/WAL正确性测试、opt-in registration_cohort_screen_linux_test.go；无新目录/公共接口。接线仅meta_raft.go，benchmark使用与parent相同的观测test并冻结完整有效输入。 见[实现与固定A/B记录](../docs/meta-registration-cohort-20261204.md)。

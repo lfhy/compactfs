@@ -106,6 +106,8 @@ type HashiCorpMemberStateCapture struct {
 type memberStateVerification struct {
 	request        HashiCorpMemberStateCaptureRequest
 	observer       HashiCorpMemberStateObserver
+	effects        *productInitializationEffectsVerification
+	requireHeld    bool
 	binding        HashiCorpMemberStateCaptureBinding
 	records, bytes uint64
 }
@@ -117,6 +119,10 @@ type memberStateVerification struct {
 // limits. Scratch storage retains original callback bounds. Every error is
 // zero-result; mutex/bbolt/Sync and ignoring callbacks are not interruptible.
 func (a *Authority) CaptureHashiCorpMemberState(ctx context.Context, request HashiCorpMemberStateCaptureRequest, observer HashiCorpMemberStateObserver) (HashiCorpMemberStateCapture, error) {
+	return a.captureHashiCorpMemberStateProfile(ctx, request, observer, nil, nil, nil, false)
+}
+
+func (a *Authority) captureHashiCorpMemberStateProfile(ctx context.Context, request HashiCorpMemberStateCaptureRequest, observer HashiCorpMemberStateObserver, effects *productInitializationEffectsVerification, history *seedHistoryVerification, tree *seedTreeVerification, requireHeld bool) (HashiCorpMemberStateCapture, error) {
 	var zero HashiCorpMemberStateCapture
 	if ctx == nil {
 		return zero, errors.New("authority: nil member capture context")
@@ -141,8 +147,8 @@ func (a *Authority) CaptureHashiCorpMemberState(ctx context.Context, request Has
 	if nativeVerificationSHA(request.Base.SourceImage) != request.Base.SourceImageSHA256 {
 		return zero, ErrSnapshotImageDigestMismatch
 	}
-	member := &memberStateVerification{request: request, observer: observer}
-	durable := &nativeDurableVerification{member: member}
+	member := &memberStateVerification{request: request, observer: observer, effects: effects, requireHeld: requireHeld}
+	durable := &nativeDurableVerification{member: member, seedHistory: history, seedTree: tree}
 	native, err := a.verifyHashiCorpNativeState(ctx, request.Base.SourceImage, request.Base.Limits, durable)
 	if err != nil {
 		return zero, err
@@ -215,7 +221,7 @@ func (v *memberStateVerification) validateTarget(target HashiCorpTargetManifest)
 	return nil
 }
 
-func (v *memberStateVerification) capture(ctx context.Context, a *Authority, r *authorityHashiCorpRaft, image AuthoritySnapshotImage, cut Status, native HashiCorpNativeStateVerification, durable HashiCorpDurableStateVerification) error {
+func (v *memberStateVerification) capture(ctx context.Context, a *Authority, r *authorityHashiCorpRaft, image AuthoritySnapshotImage, cut Status, native HashiCorpNativeStateVerification, durable HashiCorpDurableStateVerification, journal []Entry, participants map[string]SnapshotParticipant) error {
 	if err := v.validateApplication(hashicorpApplicationCut(cut)); err != nil {
 		return err
 	}
@@ -238,6 +244,11 @@ func (v *memberStateVerification) capture(ctx context.Context, a *Authority, r *
 		if err != nil {
 			return HashiCorpMemberStateCaptureBinding{}, err
 		}
+		if v.requireHeld {
+			if err := requireUnattemptedInitializationHistory(binding.ServingHistory); err != nil {
+				return HashiCorpMemberStateCaptureBinding{}, err
+			}
+		}
 		return memberCaptureBinding(binding), nil
 	}
 	before, err := load()
@@ -250,6 +261,11 @@ func (v *memberStateVerification) capture(ctx context.Context, a *Authority, r *
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if v.effects != nil {
+		if err := v.effects.capture(ctx, v.request.Base.AuthorityService, image, journal, participants, native); err != nil {
+			return err
+		}
 	}
 	after, err := load()
 	if err != nil {
