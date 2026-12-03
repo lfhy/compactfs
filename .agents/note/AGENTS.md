@@ -1,3 +1,5 @@
+2026-12-03 Preserve begin/prepare parallel NOT_ADOPTED evidence (median -0.93936%, 1/3 positive) and keep its production/test patch isolated. The next create native-prefix/WAL-suffix candidate is separate: predict Authority journal 3→2 only; retain native Apply/Sync and original prefix-failure/replay semantics. No throughput claim until independently measured.
+
 2026-12-03 Handoff must distinguish the explicit per-Authority service scope (state v5/proof v4) from legacy state v1-v4/proof v2-v3. Retain independent real Meta/Auth evidence and the old red regression; no invented shared source cut. User clarified the 1M cap applies per independent benchmark matrix, superseding historical cumulative guards for new matrices while preserving old evidence.
 
 

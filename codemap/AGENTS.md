@@ -1,3 +1,5 @@
+2026-12-03 Record the NOT_ADOPTED begin/prepare parallel server screen as rejected evidence, not current architecture or a new distributed interface. Main scheduling/confirmation boundaries remain unchanged; the actual three-pair median is -0.93936%.
+
 2026-12-03 Map explicit single-Authority Meta/Auth scope through CLI, durable state v5/proof v4, selected evidence and owned command environment; preserve the legacy unscoped contract and pre-RPC route validation. This does not coordinate both groups atomically or qualify the full operator lifecycle.
 
 2026-12-03 Map completed opened first-start rollback as canonical external proof → whole-set runtime identity/inventory validation → durable rollback inventory → intact per-root no-replace quarantine → native quarantine. Nested state stays inside its Authority root; partial whole-root retries re-read the selected quarantine. Half-open/detached-state recovery remains open.

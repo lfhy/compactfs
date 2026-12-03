@@ -1,3 +1,5 @@
+2026-12-03 Do not restore the rejected server begin/prepare parallel candidate merely because its mechanism/race tests pass. Fixed exact-ELF AB/BA/AB K8 gains were -0.93936%, +0.54908%, -2.70119%; median -0.93936% and only 1/3 positive fail the unchanged gate. Main handler remains the original serial per-item implementation; candidate source/tests, late-panic arbitration counterexample and fixture-cut failures stay isolated. See [screen](../../../docs/files-begin-prepare-parallel-screen-20261203.md).
+
 2026-12-03 修复后当前 ELF 三轮 batchcmp（scalar-first/batch-first/scalar-first）均通过 1000 文件完整读回和 RF3 correlation；aggregate median 1.727895x timed/1.410456x exec，不是 begin_prepare_batch 单项因果或正式 old/current 资格。
 
 2026-12-03 `48f6cbe2` fixes cleanup-permit backpressure in `direct.begin_prepare_batch`: retry only all items busy with no allocated plan, errno, or transport ambiguity; mixed/partial results still abort known plans and never replay. Focused normal/race, full repository, vet and pure-Go build pass. See [record](../../../docs/files-direct-begin-prepare-batch-20261203.md).

@@ -1,0 +1,1283 @@
+{
+  "record_version": 1,
+  "date": "2026-12-03",
+  "status": "NOT_ADOPTED",
+  "source_scope": {
+    "baseline_commit": "7aa423537316737256edff9379920325e65f02d9",
+    "product_B_change": "sole fs/cluster/files/direct_begin_prepare_batch.go bounded per-item scheduling candidate",
+    "candidate_source_sha256": "c03348dccd5f1b3b37cd9b52fc6ba0274e27eea04e6b5f8b125b1ef9345dffe9",
+    "main_scope_commit_is_not_this_performance_source": "f95f093c",
+    "archive_sha256": "0ef446bede52009439bed81dec9025add1890e3db36fa129cdd5a028a2312fc6",
+    "frozen_plan_sha256": "204d28442509c388a80e98f12ced16cb231226c2f16733fab6adb37316b9c41c",
+    "frozen_input_count": 1584
+  },
+  "ELF_sha256": {
+    "compactfs-A": "37b1ffc4ce075c5a127e6a1b454bd1ba4bfc42118a6cb69b239832978b325a92",
+    "compactfs-B": "ae3420b63d1d0a4c6aaec7ae65bc42dd17302442e787991f040209cb237d2a4b",
+    "benchmark-client": "e9ed66fa9750f201eef0b980995daf67c2598942b67bc9821c002d8206d964ea",
+    "count-records": "60bdc52236f091d808a06aec01b4869f64c1c1b474724ef57f96b27f90757d50"
+  },
+  "matrix": {
+    "files_per_measured_scalar_and_k8_branch": 512,
+    "warm_files_per_scalar_and_k8_branch": 64,
+    "k": 8,
+    "payload_bytes": 65536,
+    "writers": 1,
+    "products": 2,
+    "pairs": 3,
+    "fresh_cluster_per_case": true,
+    "codec": "raw",
+    "data_sync": "backend",
+    "writeback": false,
+    "meta_voters": 3,
+    "data_rf": 3,
+    "GOMAXPROCS": "2",
+    "GOGC": "200",
+    "CGO_ENABLED": "0",
+    "GOWORK": "off"
+  },
+  "primary_acceptance": {
+    "primary_metric": "paired K8 timed files/s B/A - 1; same SDK/exact ELF, entire measured write window",
+    "positive_pairs_min": 2,
+    "paired_median_gain_min": 0.05,
+    "zero_failures": true,
+    "full_readback_every_created_file": true,
+    "all_existing_backend_RF3_paths_SHA_equal": true,
+    "actual_rpc_method_counts_required": true,
+    "actual_begin_prepare_batch_writes_required_each_batch_stage": true,
+    "scalar_control": "report paired scalar timed and exec; no unmeasured generalization",
+    "failure_policy": "retain and stop on any workload/cap/audit failure; no replacement rounds or post-result matrix changes"
+  },
+  "paired_results": [
+    {
+      "pair": 1,
+      "order": "AB",
+      "scalar_timed_files_per_second": {
+        "A": 173.73034961040193,
+        "B": 168.87372464996443,
+        "gain": -0.027954959921100087
+      },
+      "scalar_exec_files_per_second": {
+        "A": 121.65242002778997,
+        "B": 118.7962046468806,
+        "gain": -0.02347849208636299
+      },
+      "k8_timed_files_per_second": {
+        "A": 295.40178004589313,
+        "B": 292.62689424347104,
+        "gain": -0.009393598786002544
+      },
+      "k8_exec_files_per_second": {
+        "A": 170.90867334812762,
+        "B": 158.30627130912177,
+        "gain": -0.07373763889288254
+      },
+      "K8_over_scalar_timed_ratio": {
+        "A": 1.7003464317452006,
+        "B": 1.7328148286538825
+      }
+    },
+    {
+      "pair": 2,
+      "order": "BA",
+      "scalar_timed_files_per_second": {
+        "A": 169.30664932193233,
+        "B": 168.632890100193,
+        "gain": -0.003979520145473869
+      },
+      "scalar_exec_files_per_second": {
+        "A": 118.04878273721005,
+        "B": 118.67920246648762,
+        "gain": 0.005340332315674656
+      },
+      "k8_timed_files_per_second": {
+        "A": 295.25670597785575,
+        "B": 296.8779070895668,
+        "gain": 0.005490818934465347
+      },
+      "k8_exec_files_per_second": {
+        "A": 168.2143260782144,
+        "B": 169.56854079646874,
+        "gain": 0.008050531425157326
+      },
+      "K8_over_scalar_timed_ratio": {
+        "A": 1.7439167756278289,
+        "B": 1.7604982451120728
+      }
+    },
+    {
+      "pair": 3,
+      "order": "AB",
+      "scalar_timed_files_per_second": {
+        "A": 167.9106780179624,
+        "B": 172.79488968401483,
+        "gain": 0.029088154033479308
+      },
+      "scalar_exec_files_per_second": {
+        "A": 116.98511981264103,
+        "B": 119.00005554885405,
+        "gain": 0.017223863508795567
+      },
+      "k8_timed_files_per_second": {
+        "A": 298.2198495322896,
+        "B": 290.1643507998093,
+        "gain": -0.02701194687447539
+      },
+      "k8_exec_files_per_second": {
+        "A": 169.2825000909232,
+        "B": 161.47675538952325,
+        "gain": -0.04611075980805712
+      },
+      "K8_over_scalar_timed_ratio": {
+        "A": 1.7760624461321468,
+        "B": 1.6792415061025516
+      }
+    }
+  ],
+  "primary_paired_gains": [
+    -0.009393598786002544,
+    0.005490818934465347,
+    -0.02701194687447539
+  ],
+  "primary_positive_pairs": 1,
+  "primary_median_gain": -0.009393598786002544,
+  "scalar_timed_control_median_gain": -0.003979520145473869,
+  "K8_exec_median_gain": -0.04611075980805712,
+  "cases": [
+    {
+      "id": "p1-A",
+      "pair": 1,
+      "product": "A",
+      "branch_order": "scalar-first",
+      "status": "PASS",
+      "RPC_Call_attempts": 6036,
+      "RPC_successfully_written_requests": 6036,
+      "logical_created_files": 1152,
+      "logical_full_read_files": 1152,
+      "retained_bbolt_leaf_KV": 39878,
+      "leaf_KV_audit_visits": 39878,
+      "bbolt_TxID_sum_observation": 26803,
+      "owned_regular_files": 7005,
+      "RF3_paths_each_replica": 2304,
+      "all_RF3_SHA_visits": 6912,
+      "original_measured_RF3_SHA_visits": 6144,
+      "actual_overlapping_observation_sum": 140996,
+      "cap_refusals": 0,
+      "stages": {
+        "batchcmp-warm-scalar": {
+          "operations": 64,
+          "setup_only": true,
+          "timed_seconds": 0.432400807,
+          "timed_files_per_second": 148.01082459589398,
+          "exec_seconds": 0.593885,
+          "exec_files_per_second": 107.7649713328338,
+          "rpc_counts": {
+            "attempts": {
+              "direct.begin_prepare": 1,
+              "direct.create_data_with_lease_begin_prepare": 64,
+              "direct.publish_commit_close": 64,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "direct.begin_prepare": 1,
+              "direct.create_data_with_lease_begin_prepare": 64,
+              "direct.publish_commit_close": 64,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 387,
+            "cap_refusals": 0
+          },
+          "verified": 64
+        },
+        "batchcmp-warm-batch": {
+          "operations": 64,
+          "setup_only": true,
+          "timed_seconds": 0.262431141,
+          "timed_files_per_second": 243.87349670517952,
+          "exec_seconds": 0.424623,
+          "exec_files_per_second": 150.72193451602953,
+          "rpc_counts": {
+            "attempts": {
+              "create_data_with_lease": 16,
+              "create_data_with_lease_batch": 8,
+              "direct.begin_prepare_batch": 9,
+              "direct.publish_commit_close_batch": 8,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "create_data_with_lease": 16,
+              "create_data_with_lease_batch": 8,
+              "direct.begin_prepare_batch": 9,
+              "direct.publish_commit_close_batch": 8,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 299,
+            "cap_refusals": 0
+          },
+          "verified": 64
+        },
+        "batchcmp-scalar-512-c1": {
+          "operations": 512,
+          "setup_only": false,
+          "timed_seconds": 2.947095894,
+          "timed_files_per_second": 173.73034961040193,
+          "exec_seconds": 4.208712,
+          "exec_files_per_second": 121.65242002778997,
+          "rpc_counts": {
+            "attempts": {
+              "direct.begin_prepare": 16,
+              "direct.create_data_with_lease_begin_prepare": 512,
+              "direct.publish_commit_close": 512,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "direct.begin_prepare": 16,
+              "direct.create_data_with_lease_begin_prepare": 512,
+              "direct.publish_commit_close": 512,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 3090,
+            "cap_refusals": 0
+          },
+          "verified": 512
+        },
+        "batchcmp-k8-512-c1": {
+          "operations": 512,
+          "setup_only": false,
+          "timed_seconds": 1.733232616,
+          "timed_files_per_second": 295.40178004589313,
+          "exec_seconds": 2.995752,
+          "exec_files_per_second": 170.90867334812762,
+          "rpc_counts": {
+            "attempts": {
+              "create_data_with_lease_batch": 64,
+              "direct.begin_prepare_batch": 82,
+              "direct.publish_commit_close_batch": 64,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "create_data_with_lease_batch": 64,
+              "direct.begin_prepare_batch": 82,
+              "direct.publish_commit_close_batch": 64,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 2260,
+            "cap_refusals": 0
+          },
+          "verified": 512
+        }
+      },
+      "artifact_SHA256": {
+        "report.json": "e1bb818236c35f2761168c8dbe11704b0658e254c2384f5a23b5286085536d60",
+        "summary.json": "8ad1a1cf6318674250d972641729435f831ffcfb396430b61cdd0b614cbe69da",
+        "audit.json": "7f88256c64f747bf0d8de10aea7ac7c5796372b566a841f55d5a14183f56d705",
+        "records.json": "3beffe7ef3843b0b7152c0f6c3bec1f7ab8e7f7b8350be408310431fb4acd750"
+      }
+    },
+    {
+      "id": "p1-B",
+      "pair": 1,
+      "product": "B",
+      "branch_order": "scalar-first",
+      "status": "PASS",
+      "RPC_Call_attempts": 6036,
+      "RPC_successfully_written_requests": 6036,
+      "logical_created_files": 1152,
+      "logical_full_read_files": 1152,
+      "retained_bbolt_leaf_KV": 39878,
+      "leaf_KV_audit_visits": 39878,
+      "bbolt_TxID_sum_observation": 26798,
+      "owned_regular_files": 7005,
+      "RF3_paths_each_replica": 2304,
+      "all_RF3_SHA_visits": 6912,
+      "original_measured_RF3_SHA_visits": 6144,
+      "actual_overlapping_observation_sum": 140991,
+      "cap_refusals": 0,
+      "stages": {
+        "batchcmp-warm-scalar": {
+          "operations": 64,
+          "setup_only": true,
+          "timed_seconds": 0.423316086,
+          "timed_files_per_second": 151.18726199315753,
+          "exec_seconds": 0.59499,
+          "exec_files_per_second": 107.56483302240373,
+          "rpc_counts": {
+            "attempts": {
+              "direct.begin_prepare": 1,
+              "direct.create_data_with_lease_begin_prepare": 64,
+              "direct.publish_commit_close": 64,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "direct.begin_prepare": 1,
+              "direct.create_data_with_lease_begin_prepare": 64,
+              "direct.publish_commit_close": 64,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 387,
+            "cap_refusals": 0
+          },
+          "verified": 64
+        },
+        "batchcmp-warm-batch": {
+          "operations": 64,
+          "setup_only": true,
+          "timed_seconds": 0.278587598,
+          "timed_files_per_second": 229.73025525709153,
+          "exec_seconds": 0.453216,
+          "exec_files_per_second": 141.2130198404293,
+          "rpc_counts": {
+            "attempts": {
+              "create_data_with_lease": 16,
+              "create_data_with_lease_batch": 8,
+              "direct.begin_prepare_batch": 9,
+              "direct.publish_commit_close_batch": 8,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "create_data_with_lease": 16,
+              "create_data_with_lease_batch": 8,
+              "direct.begin_prepare_batch": 9,
+              "direct.publish_commit_close_batch": 8,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 299,
+            "cap_refusals": 0
+          },
+          "verified": 64
+        },
+        "batchcmp-scalar-512-c1": {
+          "operations": 512,
+          "setup_only": false,
+          "timed_seconds": 3.031851172,
+          "timed_files_per_second": 168.87372464996443,
+          "exec_seconds": 4.309902,
+          "exec_files_per_second": 118.7962046468806,
+          "rpc_counts": {
+            "attempts": {
+              "direct.begin_prepare": 16,
+              "direct.create_data_with_lease_begin_prepare": 512,
+              "direct.publish_commit_close": 512,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "direct.begin_prepare": 16,
+              "direct.create_data_with_lease_begin_prepare": 512,
+              "direct.publish_commit_close": 512,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 3090,
+            "cap_refusals": 0
+          },
+          "verified": 512
+        },
+        "batchcmp-k8-512-c1": {
+          "operations": 512,
+          "setup_only": false,
+          "timed_seconds": 1.749668298,
+          "timed_files_per_second": 292.62689424347104,
+          "exec_seconds": 3.234237,
+          "exec_files_per_second": 158.30627130912177,
+          "rpc_counts": {
+            "attempts": {
+              "create_data_with_lease_batch": 64,
+              "direct.begin_prepare_batch": 82,
+              "direct.publish_commit_close_batch": 64,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "create_data_with_lease_batch": 64,
+              "direct.begin_prepare_batch": 82,
+              "direct.publish_commit_close_batch": 64,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 2260,
+            "cap_refusals": 0
+          },
+          "verified": 512
+        }
+      },
+      "artifact_SHA256": {
+        "report.json": "22ac07486bcdff3195b7c137eb04dedbbebffbba948b7286482439fd29f68e56",
+        "summary.json": "8c755f2df9a3097bc681f377375bb1a0c8564e7c315cd453cbc9972e4025a67a",
+        "audit.json": "9b38df4c81e6c4ba0dc0f563113a55085fd71d52eb81ec101e389a942424ed7e",
+        "records.json": "428c963eaf5ee05e07dbf9c94d2c68153832951205c9d3a0a002e65098e869db"
+      }
+    },
+    {
+      "id": "p2-B",
+      "pair": 2,
+      "product": "B",
+      "branch_order": "batch-first",
+      "status": "PASS",
+      "RPC_Call_attempts": 6036,
+      "RPC_successfully_written_requests": 6036,
+      "logical_created_files": 1152,
+      "logical_full_read_files": 1152,
+      "retained_bbolt_leaf_KV": 39878,
+      "leaf_KV_audit_visits": 39878,
+      "bbolt_TxID_sum_observation": 26810,
+      "owned_regular_files": 7005,
+      "RF3_paths_each_replica": 2304,
+      "all_RF3_SHA_visits": 6912,
+      "original_measured_RF3_SHA_visits": 6144,
+      "actual_overlapping_observation_sum": 141003,
+      "cap_refusals": 0,
+      "stages": {
+        "batchcmp-warm-scalar": {
+          "operations": 64,
+          "setup_only": true,
+          "timed_seconds": 0.421872218,
+          "timed_files_per_second": 151.70470410070948,
+          "exec_seconds": 0.588333,
+          "exec_files_per_second": 108.78193132120755,
+          "rpc_counts": {
+            "attempts": {
+              "direct.begin_prepare": 1,
+              "direct.create_data_with_lease_begin_prepare": 64,
+              "direct.publish_commit_close": 64,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "direct.begin_prepare": 1,
+              "direct.create_data_with_lease_begin_prepare": 64,
+              "direct.publish_commit_close": 64,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 387,
+            "cap_refusals": 0
+          },
+          "verified": 64
+        },
+        "batchcmp-warm-batch": {
+          "operations": 64,
+          "setup_only": true,
+          "timed_seconds": 0.277090715,
+          "timed_files_per_second": 230.97129039491634,
+          "exec_seconds": 0.436071,
+          "exec_files_per_second": 146.76509100582246,
+          "rpc_counts": {
+            "attempts": {
+              "create_data_with_lease": 16,
+              "create_data_with_lease_batch": 8,
+              "direct.begin_prepare_batch": 9,
+              "direct.publish_commit_close_batch": 8,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "create_data_with_lease": 16,
+              "create_data_with_lease_batch": 8,
+              "direct.begin_prepare_batch": 9,
+              "direct.publish_commit_close_batch": 8,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 299,
+            "cap_refusals": 0
+          },
+          "verified": 64
+        },
+        "batchcmp-k8-512-c1": {
+          "operations": 512,
+          "setup_only": false,
+          "timed_seconds": 1.724614691,
+          "timed_files_per_second": 296.8779070895668,
+          "exec_seconds": 3.019428,
+          "exec_files_per_second": 169.56854079646874,
+          "rpc_counts": {
+            "attempts": {
+              "create_data_with_lease_batch": 64,
+              "direct.begin_prepare_batch": 82,
+              "direct.publish_commit_close_batch": 64,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "create_data_with_lease_batch": 64,
+              "direct.begin_prepare_batch": 82,
+              "direct.publish_commit_close_batch": 64,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 2260,
+            "cap_refusals": 0
+          },
+          "verified": 512
+        },
+        "batchcmp-scalar-512-c1": {
+          "operations": 512,
+          "setup_only": false,
+          "timed_seconds": 3.036181137,
+          "timed_files_per_second": 168.632890100193,
+          "exec_seconds": 4.314151,
+          "exec_files_per_second": 118.67920246648762,
+          "rpc_counts": {
+            "attempts": {
+              "direct.begin_prepare": 16,
+              "direct.create_data_with_lease_begin_prepare": 512,
+              "direct.publish_commit_close": 512,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "direct.begin_prepare": 16,
+              "direct.create_data_with_lease_begin_prepare": 512,
+              "direct.publish_commit_close": 512,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 3090,
+            "cap_refusals": 0
+          },
+          "verified": 512
+        }
+      },
+      "artifact_SHA256": {
+        "report.json": "00b3b660d1503deef6cb1c697afa2dbe6bcaad3c98b3dfe0f683d47d216f6fcf",
+        "summary.json": "beaa90c3859a26e59d133e8f358e4de40fcc9a46774ba9b99039a60b90d5725e",
+        "audit.json": "024561ca9849952c5b61973cf8e4b9854e642edf4bf27fbebd6aba9eaf054476",
+        "records.json": "823042943ad60ce107876c801afd7aa29a5985b46923fd2d195a26b8360ec37a"
+      }
+    },
+    {
+      "id": "p2-A",
+      "pair": 2,
+      "product": "A",
+      "branch_order": "batch-first",
+      "status": "PASS",
+      "RPC_Call_attempts": 6035,
+      "RPC_successfully_written_requests": 6035,
+      "logical_created_files": 1152,
+      "logical_full_read_files": 1152,
+      "retained_bbolt_leaf_KV": 39878,
+      "leaf_KV_audit_visits": 39878,
+      "bbolt_TxID_sum_observation": 26813,
+      "owned_regular_files": 7005,
+      "RF3_paths_each_replica": 2304,
+      "all_RF3_SHA_visits": 6912,
+      "original_measured_RF3_SHA_visits": 6144,
+      "actual_overlapping_observation_sum": 141004,
+      "cap_refusals": 0,
+      "stages": {
+        "batchcmp-warm-scalar": {
+          "operations": 64,
+          "setup_only": true,
+          "timed_seconds": 0.429781156,
+          "timed_files_per_second": 148.9129970137639,
+          "exec_seconds": 0.607175,
+          "exec_files_per_second": 105.40618437847408,
+          "rpc_counts": {
+            "attempts": {
+              "direct.begin_prepare": 1,
+              "direct.create_data_with_lease_begin_prepare": 64,
+              "direct.publish_commit_close": 64,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "direct.begin_prepare": 1,
+              "direct.create_data_with_lease_begin_prepare": 64,
+              "direct.publish_commit_close": 64,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 387,
+            "cap_refusals": 0
+          },
+          "verified": 64
+        },
+        "batchcmp-warm-batch": {
+          "operations": 64,
+          "setup_only": true,
+          "timed_seconds": 0.256865855,
+          "timed_files_per_second": 249.15728873345196,
+          "exec_seconds": 0.424704,
+          "exec_files_per_second": 150.6931886678722,
+          "rpc_counts": {
+            "attempts": {
+              "create_data_with_lease": 16,
+              "create_data_with_lease_batch": 8,
+              "direct.begin_prepare_batch": 9,
+              "direct.publish_commit_close_batch": 8,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "create_data_with_lease": 16,
+              "create_data_with_lease_batch": 8,
+              "direct.begin_prepare_batch": 9,
+              "direct.publish_commit_close_batch": 8,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 299,
+            "cap_refusals": 0
+          },
+          "verified": 64
+        },
+        "batchcmp-k8-512-c1": {
+          "operations": 512,
+          "setup_only": false,
+          "timed_seconds": 1.734084238,
+          "timed_files_per_second": 295.25670597785575,
+          "exec_seconds": 3.043736,
+          "exec_files_per_second": 168.2143260782144,
+          "rpc_counts": {
+            "attempts": {
+              "create_data_with_lease_batch": 64,
+              "direct.begin_prepare_batch": 81,
+              "direct.publish_commit_close_batch": 64,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "create_data_with_lease_batch": 64,
+              "direct.begin_prepare_batch": 81,
+              "direct.publish_commit_close_batch": 64,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 2259,
+            "cap_refusals": 0
+          },
+          "verified": 512
+        },
+        "batchcmp-scalar-512-c1": {
+          "operations": 512,
+          "setup_only": false,
+          "timed_seconds": 3.024098593,
+          "timed_files_per_second": 169.30664932193233,
+          "exec_seconds": 4.33719,
+          "exec_files_per_second": 118.04878273721005,
+          "rpc_counts": {
+            "attempts": {
+              "direct.begin_prepare": 16,
+              "direct.create_data_with_lease_begin_prepare": 512,
+              "direct.publish_commit_close": 512,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "direct.begin_prepare": 16,
+              "direct.create_data_with_lease_begin_prepare": 512,
+              "direct.publish_commit_close": 512,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 3090,
+            "cap_refusals": 0
+          },
+          "verified": 512
+        }
+      },
+      "artifact_SHA256": {
+        "report.json": "52831bd745240b6794dee19d54ee9e71bc8b29e6d5cb4a8920d3fd607c5071b8",
+        "summary.json": "7c5e07a3ccecc08fe2e670d482219eecf190203d3c32be29fed264e812781865",
+        "audit.json": "76611a5b88b53037d645f0effae4c961b1990543ea1fd1c1c0273e4669f59ca8",
+        "records.json": "a47a8c335e392b6de2f0b2424a50c367c1ae1a9aa642b93dfbefc9de21b71f46"
+      }
+    },
+    {
+      "id": "p3-A",
+      "pair": 3,
+      "product": "A",
+      "branch_order": "scalar-first",
+      "status": "PASS",
+      "RPC_Call_attempts": 6036,
+      "RPC_successfully_written_requests": 6036,
+      "logical_created_files": 1152,
+      "logical_full_read_files": 1152,
+      "retained_bbolt_leaf_KV": 39878,
+      "leaf_KV_audit_visits": 39878,
+      "bbolt_TxID_sum_observation": 26841,
+      "owned_regular_files": 7005,
+      "RF3_paths_each_replica": 2304,
+      "all_RF3_SHA_visits": 6912,
+      "original_measured_RF3_SHA_visits": 6144,
+      "actual_overlapping_observation_sum": 141034,
+      "cap_refusals": 0,
+      "stages": {
+        "batchcmp-warm-scalar": {
+          "operations": 64,
+          "setup_only": true,
+          "timed_seconds": 0.441133545,
+          "timed_files_per_second": 145.08078273666538,
+          "exec_seconds": 0.610888,
+          "exec_files_per_second": 104.76552166681945,
+          "rpc_counts": {
+            "attempts": {
+              "direct.begin_prepare": 1,
+              "direct.create_data_with_lease_begin_prepare": 64,
+              "direct.publish_commit_close": 64,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "direct.begin_prepare": 1,
+              "direct.create_data_with_lease_begin_prepare": 64,
+              "direct.publish_commit_close": 64,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 387,
+            "cap_refusals": 0
+          },
+          "verified": 64
+        },
+        "batchcmp-warm-batch": {
+          "operations": 64,
+          "setup_only": true,
+          "timed_seconds": 0.259815155,
+          "timed_files_per_second": 246.32897184153865,
+          "exec_seconds": 0.431251,
+          "exec_files_per_second": 148.40545297286266,
+          "rpc_counts": {
+            "attempts": {
+              "create_data_with_lease": 16,
+              "create_data_with_lease_batch": 8,
+              "direct.begin_prepare_batch": 9,
+              "direct.publish_commit_close_batch": 8,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "create_data_with_lease": 16,
+              "create_data_with_lease_batch": 8,
+              "direct.begin_prepare_batch": 9,
+              "direct.publish_commit_close_batch": 8,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 299,
+            "cap_refusals": 0
+          },
+          "verified": 64
+        },
+        "batchcmp-scalar-512-c1": {
+          "operations": 512,
+          "setup_only": false,
+          "timed_seconds": 3.049240263,
+          "timed_files_per_second": 167.9106780179624,
+          "exec_seconds": 4.376625,
+          "exec_files_per_second": 116.98511981264103,
+          "rpc_counts": {
+            "attempts": {
+              "direct.begin_prepare": 16,
+              "direct.create_data_with_lease_begin_prepare": 512,
+              "direct.publish_commit_close": 512,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "direct.begin_prepare": 16,
+              "direct.create_data_with_lease_begin_prepare": 512,
+              "direct.publish_commit_close": 512,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 3090,
+            "cap_refusals": 0
+          },
+          "verified": 512
+        },
+        "batchcmp-k8-512-c1": {
+          "operations": 512,
+          "setup_only": false,
+          "timed_seconds": 1.716854196,
+          "timed_files_per_second": 298.2198495322896,
+          "exec_seconds": 3.02453,
+          "exec_files_per_second": 169.2825000909232,
+          "rpc_counts": {
+            "attempts": {
+              "create_data_with_lease_batch": 64,
+              "direct.begin_prepare_batch": 82,
+              "direct.publish_commit_close_batch": 64,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "create_data_with_lease_batch": 64,
+              "direct.begin_prepare_batch": 82,
+              "direct.publish_commit_close_batch": 64,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 2260,
+            "cap_refusals": 0
+          },
+          "verified": 512
+        }
+      },
+      "artifact_SHA256": {
+        "report.json": "6a7758f85398926d8a6bdd489e543dd6fe5460eca6c1680ed7ff4bb8c4c5af01",
+        "summary.json": "3d1b555ba1f769f3eba07e50dc230fe03abc4538827753d5793b7d26df3f4d3f",
+        "audit.json": "02a0c18eff16037652924b50010401f6ea29106790f0574277ef5eeeb874208b",
+        "records.json": "66d48acf19ae0d8ad7b647a83abec84093c92637d731267b4e8c3b5239dfc571"
+      }
+    },
+    {
+      "id": "p3-B",
+      "pair": 3,
+      "product": "B",
+      "branch_order": "scalar-first",
+      "status": "PASS",
+      "RPC_Call_attempts": 6036,
+      "RPC_successfully_written_requests": 6036,
+      "logical_created_files": 1152,
+      "logical_full_read_files": 1152,
+      "retained_bbolt_leaf_KV": 39878,
+      "leaf_KV_audit_visits": 39878,
+      "bbolt_TxID_sum_observation": 26839,
+      "owned_regular_files": 7005,
+      "RF3_paths_each_replica": 2304,
+      "all_RF3_SHA_visits": 6912,
+      "original_measured_RF3_SHA_visits": 6144,
+      "actual_overlapping_observation_sum": 141032,
+      "cap_refusals": 0,
+      "stages": {
+        "batchcmp-warm-scalar": {
+          "operations": 64,
+          "setup_only": true,
+          "timed_seconds": 0.412246507,
+          "timed_files_per_second": 155.24691880530597,
+          "exec_seconds": 0.569915,
+          "exec_files_per_second": 112.29744786503251,
+          "rpc_counts": {
+            "attempts": {
+              "direct.begin_prepare": 1,
+              "direct.create_data_with_lease_begin_prepare": 64,
+              "direct.publish_commit_close": 64,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "direct.begin_prepare": 1,
+              "direct.create_data_with_lease_begin_prepare": 64,
+              "direct.publish_commit_close": 64,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 387,
+            "cap_refusals": 0
+          },
+          "verified": 64
+        },
+        "batchcmp-warm-batch": {
+          "operations": 64,
+          "setup_only": true,
+          "timed_seconds": 0.258708209,
+          "timed_files_per_second": 247.38295026424922,
+          "exec_seconds": 0.422006,
+          "exec_files_per_second": 151.6566115173718,
+          "rpc_counts": {
+            "attempts": {
+              "create_data_with_lease": 16,
+              "create_data_with_lease_batch": 8,
+              "direct.begin_prepare_batch": 9,
+              "direct.publish_commit_close_batch": 8,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "create_data_with_lease": 16,
+              "create_data_with_lease_batch": 8,
+              "direct.begin_prepare_batch": 9,
+              "direct.publish_commit_close_batch": 8,
+              "direct.read": 64,
+              "file.close": 64,
+              "lookup": 64,
+              "open": 64,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 299,
+            "cap_refusals": 0
+          },
+          "verified": 64
+        },
+        "batchcmp-scalar-512-c1": {
+          "operations": 512,
+          "setup_only": false,
+          "timed_seconds": 2.963050591,
+          "timed_files_per_second": 172.79488968401483,
+          "exec_seconds": 4.302519,
+          "exec_files_per_second": 119.00005554885405,
+          "rpc_counts": {
+            "attempts": {
+              "direct.begin_prepare": 16,
+              "direct.create_data_with_lease_begin_prepare": 512,
+              "direct.publish_commit_close": 512,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "direct.begin_prepare": 16,
+              "direct.create_data_with_lease_begin_prepare": 512,
+              "direct.publish_commit_close": 512,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 3090,
+            "cap_refusals": 0
+          },
+          "verified": 512
+        },
+        "batchcmp-k8-512-c1": {
+          "operations": 512,
+          "setup_only": false,
+          "timed_seconds": 1.764517242,
+          "timed_files_per_second": 290.1643507998093,
+          "exec_seconds": 3.170735,
+          "exec_files_per_second": 161.47675538952325,
+          "rpc_counts": {
+            "attempts": {
+              "create_data_with_lease_batch": 64,
+              "direct.begin_prepare_batch": 82,
+              "direct.publish_commit_close_batch": 64,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "requests_written": {
+              "create_data_with_lease_batch": 64,
+              "direct.begin_prepare_batch": 82,
+              "direct.publish_commit_close_batch": 64,
+              "direct.read": 512,
+              "file.close": 512,
+              "lookup": 512,
+              "open": 512,
+              "session.close": 1,
+              "volume": 1
+            },
+            "cap": 8000,
+            "admitted_attempts": 2260,
+            "cap_refusals": 0
+          },
+          "verified": 512
+        }
+      },
+      "artifact_SHA256": {
+        "report.json": "9b916108489bff91a3cd8a6be41bc34e0e2c770e4fe8d509e794b82d4d66f420",
+        "summary.json": "4d824fc9ea0d8cca25e386a12d2b5e112aae1ea4149c2054d7b9121b7f15e23a",
+        "audit.json": "dc129d978e2e79a4abb40bd0da40e1ec6eae56aad5d0fe7d4b06c4b31e7d02ec",
+        "records.json": "49c3275cf0912b6071d7f898bf4698e14e2d4aea467e168c3f358f6fc7c5a71e"
+      }
+    }
+  ],
+  "budget": {
+    "basis": "user authorized up to 1M file/object/operation records per independent matrix; historical cumulative ledger not reused",
+    "logical_created_files_hard_upper_bound": 6912,
+    "logical_full_read_files_hard_upper_bound": 6912,
+    "logical_file_events_hard_upper_bound": 13824,
+    "sdk_stage_processes_hard_upper_bound": 24,
+    "rpc_admissions_cap_per_sdk_stage": 8000,
+    "rpc_admissions_hard_upper_bound": 192000,
+    "normal_path_RF3_PUT_count": 20736,
+    "per_case_observation_reservation": 150000,
+    "matrix_fixed_observation_reservation": 100000,
+    "reservation_total": 1000000,
+    "reservation_semantics": "admission reserve and stopped-root actual audit threshold, not a worstcase proof; never claim reservation as record-budget PASS",
+    "actual_categories": "logical file events, RPC Call attempts and successfully written request frames, namespace/backend regular paths, retained bbolt leaf KV, KV scan visits, Tx.ID observations, original+stopped-root RF3 hash visits, fixed artifacts",
+    "internal_historical_writes_upper_bound": "UNPROVEN: retained KV/Tx.ID cannot reconstruct every overwritten/transient background write",
+    "stop_policy": "each actual overlapping case sum >150k or aggregate+fixed >1M aborts; original failure retained",
+    "actual_case_overlapping_observation_sum": 846060,
+    "plus_fixed_observation_reserve": 946060,
+    "budget_wording": "actual overlapping observations plus reserve; no complete historical internal-write upper-bound PASS",
+    "historical_internal_write_upper_bound": "UNPROVEN",
+    "independent_extra_read_only_KV_visits": 239268,
+    "independent_extra_read_only_RF3_hash_visits": 41472,
+    "case_observations_plus_known_extra_audit_visits": 1126800,
+    "case_observations_plus_extra_audit_visits_plus_fixed_reserve": 1226800,
+    "all_read_only_audit_visits_under_1M": false,
+    "extra_audit_semantics": "These are additional read-only verification accesses, not additional product objects or product write operations. The original 946060 names only frozen case observation sum plus reserve; it does not bound all later auditor reads.",
+    "full_observation_model_exceeded": true,
+    "complete_observation_budget_qualification": "NOT_GRANTED: the original frozen reserve did not cover the independent final audit",
+    "future_matrix_requirement": "Include independent audit reads in the frozen observation budget before execution"
+  },
+  "correctness": {
+    "case_workload_and_audit_PASS": 6,
+    "created_files": 6912,
+    "full_read_files": 6912,
+    "logical_file_events": 13824,
+    "actual_RPC_Call_attempts": 36215,
+    "actual_successfully_written_RPC_requests": 36215,
+    "cap_refusals": 0,
+    "data_failures": 0,
+    "RF3_full_SHA_visits": 41472,
+    "stopped_bbolt_databases_inspected": 126,
+    "candidate_previous_gates": "base7aa isolated candidate complete Files normal/race; repository normal; vet; pure-Go build all exit0",
+    "counter_gate": "actual-RPC counts + pre-send cap refusal normal/race exit0",
+    "private_SDK_in_product_ELF": false
+  },
+  "preserved_failures": [
+    {
+      "artifact_name": "old-fail.log",
+      "sha256": "81fda6b8df142440bb3de8ebcd7ae0f534aa8312560c67e86a1a542d6b43f720",
+      "meaning": "original serial production fails real per-item concurrent-arrival barrier; expected old-source negative control"
+    },
+    {
+      "artifact_name": "candidate-focused-v1.log",
+      "sha256": "f704f91edbcd8588a6212da022452a78abd73874f8d2e4d59d62f2d3cd5dd776",
+      "meaning": "new Close test fixture endpoint ownership mismatch; preserved and fixture corrected to server-owned endpoint"
+    },
+    {
+      "artifact_name": "candidate-focused-v3.log",
+      "sha256": "f73ac7ee75cacde646bd58969044f7285c75290c8fd8fb4dd29d3a8dee0a3321",
+      "meaning": "original zero-arrival run preserved; exact original cause unresolved because it has no stack"
+    },
+    {
+      "artifact_name": "candidate-mechanism-three-count-v2.log",
+      "sha256": "b432f27f45cc34d04c712f5ab85c499ddac57078f7df9f210e26cf81601ecd91",
+      "meaning": "later same symptom directly traced to new fixture waiting for an old cut during concurrent Acquire; original v3 cause not independently proven"
+    },
+    {
+      "artifact_name": "candidate-v1-late-panic-fail.log",
+      "sha256": "3b8dd80cb70bb5be180542198caf1c0c0b682967dac0f9af0d588ce700d83639",
+      "meaning": "candidate late child panic was hidden behind an earlier errno; per-item arbitration corrected and regression retained"
+    }
+  ],
+  "original_result_sha256": "0629a1401db6b26b73355909ca2295e715cddb1e66f0a4e3ee0ece2495046801",
+  "artifact_root": "/srv/compactfs-xfs/disk2/cpfs-bp-ab-20261203-bpvr9kph",
+  "nonclaims": [
+    "not f95 current-HEAD qualification",
+    "not formal old/current performance",
+    "not cross-physical-host evidence",
+    "not power-loss evidence",
+    "not a scalar-write gap fix",
+    "no complete historical internal-write bound",
+    "no result for any later candidate"
+  ],
+  "production_adoption": "neither candidate production nor tests enter main",
+  "independent_final_audit": {
+    "artifact_name": "independent-final-audit.json",
+    "sha256": "9f01d2e1469ff6af4b61eaaa5b46421fe34b26363605e7f981b442001fa35809",
+    "raw_report_worker_ELF_source_RF3_native_consistency": "VERIFIED",
+    "primary_recomputed_status": "NOT_ADOPTED",
+    "complete_observation_budget_qualification": "NOT_GRANTED"
+  }
+}
