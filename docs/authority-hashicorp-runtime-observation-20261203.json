@@ -1,0 +1,150 @@
+{
+  "base": "e962fa83",
+  "status": "IMPLEMENTED_LOCAL_OBSERVATION_ONLY",
+  "artifact": "/srv/compactfs-xfs/disk2/cpfs-authority-observation-20261203-tavta2fn",
+  "go_source_inputs": 1587,
+  "source_manifest_sha256": "c60c7823042a4b5e5f65e2443814a8a9d1af5667b972b1fb6ff945f738118ee4",
+  "new_go_files": {
+    "fs/cluster/authority/hashicorp_observation.go": {
+      "bytes": 18532,
+      "sha256": "603c7d7a90a08738ec08201d17cb0a963b09dac180dc52dce6284a1f4aa4c487"
+    },
+    "fs/cluster/authority/hashicorp_observation_test.go": {
+      "bytes": 22742,
+      "sha256": "93db96104f5fc0fa37bafdae860d772a58eae8b78a6b5ca743a0cda44b6972b2"
+    }
+  },
+  "review": {
+    "kind": "independent-read-only-source-review",
+    "production_sha256": "603c7d7a90a08738ec08201d17cb0a963b09dac180dc52dce6284a1f4aa4c487",
+    "test_sha256": "93db96104f5fc0fa37bafdae860d772a58eae8b78a6b5ca743a0cda44b6972b2",
+    "blocking_findings": [],
+    "checks": [
+      "existing lifetime/apply lock order",
+      "real barrier joins FSM before observing",
+      "immutable identity/persisted/RAM/head/FSM agreement",
+      "all native readers checked",
+      "mandatory shared budget/owned data/zero-on-error",
+      "snapshot same-index term contradiction",
+      "local control bounds keep foreign provenance index space",
+      "cleanup does not revert later real committed FSM"
+    ],
+    "not_claimed": [
+      "validated snapshot coverage",
+      "complete historical journal",
+      "native contents",
+      "all future tail logs committed",
+      "authorized migration transition",
+      "product readiness",
+      "coordinator consumer"
+    ],
+    "reviewer_ran_go": false
+  },
+  "final_cleanup_focused_normal": {
+    "command": [
+      "go",
+      "test",
+      "-p",
+      "1",
+      "-run",
+      "^TestObserveHashiCorpBindsRealClearControlRecord$",
+      "-count=1",
+      "-v",
+      "./fs/cluster/authority"
+    ],
+    "CGO_ENABLED": "0",
+    "GOWORK": "off",
+    "TMPDIR": "/srv/compactfs-xfs/disk2/cpfs-authority-observation-20261203-tavta2fn/tmp",
+    "elapsed_seconds": 4.620113495737314,
+    "exit_code": 0,
+    "files": {
+      "fs/cluster/authority/hashicorp_observation.go": "603c7d7a90a08738ec08201d17cb0a963b09dac180dc52dce6284a1f4aa4c487",
+      "fs/cluster/authority/hashicorp_observation_test.go": "93db96104f5fc0fa37bafdae860d772a58eae8b78a6b5ca743a0cda44b6972b2"
+    }
+  },
+  "gates": [
+    {
+      "name": "affected-normal",
+      "argv": [
+        "go",
+        "test",
+        "./fs/cluster/authority"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "elapsed_seconds": 86.41541581787169,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-authority-observation-20261203-tavta2fn/gates/affected-normal.log",
+      "log_sha256": "30282f5c054d8d7302d9cf191604d49b4b4f7e5abef80f8fdd5619065a4a3e4b"
+    },
+    {
+      "name": "affected-race",
+      "argv": [
+        "go",
+        "test",
+        "-race",
+        "./fs/cluster/authority"
+      ],
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "elapsed_seconds": 137.74515670910478,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-authority-observation-20261203-tavta2fn/gates/affected-race.log",
+      "log_sha256": "5439e04817d024f7605a2accbbcdc98924c9a9e3543804fcc18e0ec5a5d0fb1f"
+    },
+    {
+      "name": "repository",
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "elapsed_seconds": 117.8901277706027,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-authority-observation-20261203-tavta2fn/gates/repository.log",
+      "log_sha256": "4ae8b0d3063ed05849f4d05037106199368dad7df3f93f67b31a9efa2e356897"
+    },
+    {
+      "name": "vet",
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "elapsed_seconds": 1.5625217501074076,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-authority-observation-20261203-tavta2fn/gates/vet.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "build",
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "elapsed_seconds": 4.078285502735525,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-authority-observation-20261203-tavta2fn/gates/build.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "activation_readback_conflict": "OPEN; coordinator and serving admission unchanged",
+  "performance_claim": false,
+  "cross_host_or_power_loss_claim": false,
+  "binary_sha256": "6bc89a5c639e4edbb1bdb2741d465d21b41e4c6edf78b03fce94705f4fe0041e"
+}
