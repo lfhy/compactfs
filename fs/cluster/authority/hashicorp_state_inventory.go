@@ -233,10 +233,13 @@ func inspectHashiCorpTargetStateMember(target HashiCorpTargetManifest, member Ha
 	return inspectHashiCorpTargetStateMemberWithBootstrap(target, member, directory, false)
 }
 
-func inspectHashiCorpTargetStateMemberWithBootstrap(target HashiCorpTargetManifest, member HashiCorpTargetMember, directory string, allowInitializing bool) (HashiCorpTargetStateRecord, error) {
+// validateHashiCorpTargetStateMemberIdentity checks static member identity and
+// bootstrap completion without scanning a live Raft store or snapshot tree.
+// Inventory collection adds the bounded file digests separately.
+func validateHashiCorpTargetStateMemberIdentity(target HashiCorpTargetManifest, member HashiCorpTargetMember, directory string, allowInitializing bool) error {
 	info, err := os.Lstat(directory)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return HashiCorpTargetStateRecord{}, fmt.Errorf("%w: state directory for %q is not a regular directory: %v", ErrMigrationMismatch, member.NodeID, err)
+		return fmt.Errorf("%w: state directory for %q is not a regular directory: %v", ErrMigrationMismatch, member.NodeID, err)
 	}
 	identityPath := filepath.Join(directory, "engine-identity.json")
 	storePath := filepath.Join(directory, "raft.db")
@@ -245,21 +248,21 @@ func inspectHashiCorpTargetStateMemberWithBootstrap(target HashiCorpTargetManife
 	for _, path := range []string{identityPath, storePath, bootstrapPath} {
 		info, err := os.Lstat(path)
 		if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() == 0 {
-			return HashiCorpTargetStateRecord{}, fmt.Errorf("%w: required state file %s is missing, empty, or non-regular", ErrMigrationMismatch, path)
+			return fmt.Errorf("%w: required state file %s is missing, empty, or non-regular", ErrMigrationMismatch, path)
 		}
 	}
 	snapshotInfo, err := os.Lstat(snapshotsPath)
 	if err != nil || !snapshotInfo.IsDir() || snapshotInfo.Mode()&os.ModeSymlink != 0 {
-		return HashiCorpTargetStateRecord{}, fmt.Errorf("%w: snapshots directory for %q is invalid", ErrMigrationMismatch, member.NodeID)
+		return fmt.Errorf("%w: snapshots directory for %q is invalid", ErrMigrationMismatch, member.NodeID)
 	}
 	identity, err := hashicorpraft.LoadIdentity(directory)
 	if err != nil {
-		return HashiCorpTargetStateRecord{}, fmt.Errorf("%w: load identity for %q: %v", ErrMigrationMismatch, member.NodeID, err)
+		return fmt.Errorf("%w: load identity for %q: %v", ErrMigrationMismatch, member.NodeID, err)
 	}
 	if identity.Engine != hashicorpraft.EngineName || identity.FormatVersion != hashicorpraft.FormatVersion ||
 		identity.ClusterID != target.ClusterID || identity.NodeID != member.NodeID || identity.PeerNodeID != member.PeerNodeID ||
 		identity.Incarnation != member.Incarnation || identity.Epoch != target.Epoch || identity.GroupID != target.GroupID || identity.Generation != target.Generation {
-		return HashiCorpTargetStateRecord{}, fmt.Errorf("%w: identity for %q does not match target", ErrMigrationMismatch, member.NodeID)
+		return fmt.Errorf("%w: identity for %q does not match target", ErrMigrationMismatch, member.NodeID)
 	}
 	staticMembers := make([]hashicorpraft.Member, 0, len(target.Members))
 	for _, targetMember := range target.Members {
@@ -267,18 +270,29 @@ func inspectHashiCorpTargetStateMemberWithBootstrap(target HashiCorpTargetManife
 	}
 	configurationDigest, err := hashicorpraft.StaticConfigurationSHA256(staticMembers)
 	if err != nil {
-		return HashiCorpTargetStateRecord{}, fmt.Errorf("%w: target static configuration: %v", ErrMigrationMismatch, err)
+		return fmt.Errorf("%w: target static configuration: %v", ErrMigrationMismatch, err)
 	}
 	if identity.ConfigurationSHA256 != configurationDigest {
-		return HashiCorpTargetStateRecord{}, fmt.Errorf("%w: identity for %q has a different static configuration", ErrMigrationMismatch, member.NodeID)
+		return fmt.Errorf("%w: identity for %q has a different static configuration", ErrMigrationMismatch, member.NodeID)
 	}
 	expectation := bootstrapMarkerCompleted
 	if allowInitializing {
 		expectation = bootstrapMarkerInitializing
 	}
 	if err := validateBootstrapMarker(bootstrapPath, identity, expectation); err != nil {
+		return err
+	}
+	return nil
+}
+
+func inspectHashiCorpTargetStateMemberWithBootstrap(target HashiCorpTargetManifest, member HashiCorpTargetMember, directory string, allowInitializing bool) (HashiCorpTargetStateRecord, error) {
+	if err := validateHashiCorpTargetStateMemberIdentity(target, member, directory, allowInitializing); err != nil {
 		return HashiCorpTargetStateRecord{}, err
 	}
+	identityPath := filepath.Join(directory, "engine-identity.json")
+	storePath := filepath.Join(directory, "raft.db")
+	bootstrapPath := filepath.Join(directory, "bootstrap-state.json")
+	snapshotsPath := filepath.Join(directory, "snapshots")
 	identityDigest, err := hashFileSHA256(identityPath, maxStateInventorySmallFile)
 	if err != nil {
 		return HashiCorpTargetStateRecord{}, err

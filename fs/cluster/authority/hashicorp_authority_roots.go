@@ -280,6 +280,78 @@ func ValidateHashiCorpAuthorityRootSet(target HashiCorpTargetManifest, authority
 	return nil
 }
 
+// ValidateHashiCorpAuthorityRuntimeRootSet verifies the roots after Authority
+// has opened them. It deliberately does not open authority.db: the database
+// is only required to be a non-empty regular file here, while the HashiCorp
+// member identity and completed bootstrap marker are checked without hashing
+// its mutable Raft store or snapshot tree. The caller must provide the target
+// state map so a state directory redirected
+// outside root/hashicorp cannot be accepted accidentally.
+func ValidateHashiCorpAuthorityRuntimeRootSet(target HashiCorpTargetManifest, authorityManifest AuthorityMigrationManifest, destinations, targetStateDirectories map[string]string) error {
+	if err := ValidateHashiCorpTargetManifestForAuthority(target, authorityManifest); err != nil {
+		return err
+	}
+	resolvedDestinations, err := validateHashiCorpAuthorityRootSetDestinations(target, destinations)
+	if err != nil {
+		return err
+	}
+	resolvedStateDirectories, err := normalizeHashiCorpStateDirectories(target, targetStateDirectories, true)
+	if err != nil {
+		return err
+	}
+	for _, member := range target.Members {
+		nodeID := member.NodeID
+		root := resolvedDestinations[nodeID]
+		stateDirectory := resolvedStateDirectories[nodeID]
+		expectedStateDirectory := filepath.Join(root, hashicorpStateDirName)
+		if stateDirectory != expectedStateDirectory {
+			return fmt.Errorf("%w: HashiCorp state for %q must be exactly %s", ErrMigrationMismatch, nodeID, expectedStateDirectory)
+		}
+		rootInfo, statErr := os.Lstat(root)
+		if statErr != nil || !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: opened Authority root for %q is not a regular directory: %v", ErrMigrationMismatch, nodeID, statErr)
+		}
+		manifest, manifestErr := LoadAuthorityMigrationManifest(root)
+		if manifestErr != nil {
+			return fmt.Errorf("%w: load opened Authority migration for %q: %v", ErrMigrationMismatch, nodeID, manifestErr)
+		}
+		if !sameMigrationIdentity(manifest, authorityManifest) {
+			return fmt.Errorf("%w: opened Authority migration for %q differs", ErrMigrationMismatch, nodeID)
+		}
+		gotTarget, targetErr := LoadHashiCorpTargetManifest(HashiCorpTargetManifestPath(root))
+		if targetErr != nil {
+			return fmt.Errorf("%w: load opened HashiCorp target for %q: %v", ErrMigrationMismatch, nodeID, targetErr)
+		}
+		gotDigest, gotDigestErr := hashicorpTargetDigest(gotTarget)
+		wantDigest, wantDigestErr := hashicorpTargetDigest(target)
+		if gotDigestErr != nil || wantDigestErr != nil || gotTarget.MigrationID != target.MigrationID || gotTarget.TargetDigest != target.TargetDigest || gotDigest != wantDigest {
+			return fmt.Errorf("%w: opened HashiCorp target for %q differs", ErrMigrationMismatch, nodeID)
+		}
+		identity, exists, identityErr := readEngineIdentity(root)
+		if identityErr != nil {
+			return fmt.Errorf("%w: read opened Authority engine marker for %q: %v", ErrMigrationMismatch, nodeID, identityErr)
+		}
+		if !exists {
+			return fmt.Errorf("%w: opened Authority engine marker for %q is missing", ErrMigrationMismatch, nodeID)
+		}
+		engine, engineErr := identity.consensusEngine()
+		if engineErr != nil {
+			return fmt.Errorf("%w: opened Authority engine marker for %q: %v", ErrMigrationMismatch, nodeID, engineErr)
+		}
+		if engine != hashicorpConsensusEngine {
+			return fmt.Errorf("%w: opened Authority root for %q has engine %s/v%d", ErrMigrationMismatch, nodeID, engine.ID, engine.Version)
+		}
+		databaseInfo, databaseErr := os.Lstat(filepath.Join(root, authorityDatabaseFileName))
+		if databaseErr != nil || !databaseInfo.Mode().IsRegular() || databaseInfo.Mode()&os.ModeSymlink != 0 || databaseInfo.Size() == 0 {
+			return fmt.Errorf("%w: opened Authority database for %q is missing, empty, or non-regular: %v", ErrMigrationMismatch, nodeID, databaseErr)
+		}
+		if err := validateHashiCorpTargetStateMemberIdentity(target, member, stateDirectory, false); err != nil {
+			return fmt.Errorf("%w: inspect opened HashiCorp member %q: %v", ErrMigrationMismatch, nodeID, err)
+		}
+	}
+	return nil
+}
+
 // RollbackHashiCorpAuthorityRootSetToQuarantines moves a fresh root set to
 // explicit per-member quarantine paths. The source path is checked for overlap
 // before any rename. Each member must exist in exactly one

@@ -1,3 +1,7 @@
+2026-12-03 After the proof-evidence-before-release repair, reproduce two source-reviewed external seam gaps independently: opened-root rollback ordering with nested state, and Auth same-canonical-fence retry through Quiesce. Preserve strict offline root validation and real CLI/admin gates; only then attempt full Stop/Fence/Start/confirm/rollback qualification.
+
+2026-12-03 Next independent repair: validate Meta/Auth/native target proof evidence before first-start finalize can publish conversion evidence or release activation; keep the later readback/fail-closed gate and add a no-release negative control. Then exercise real external Stop/Fence/Start/confirm/rollback. Opened-root finalization and root-sidecar placement are implemented; synthetic fixtures remain separate from conversion/cross-host/power-loss qualification.
+
 2026-12-03 Next: exercise the bound receipt ID through a real external Stop/Fence/Start/confirm/rollback seam, then add phase-aware opened-root validation after Node.Start. Keep synthetic conversion payloads separate from weighted-WAL/native and cross-host claims.
 
 2026-12-03 Rollout ID syntax regression is fixed with old-code FAIL evidence. Next independently bind receipt-backed new rollouts to the validated existing source fence ID, preserving historical state identity/rollback; then fix post-Node.Start finalization's offline-root rejection before the real full lifecycle.

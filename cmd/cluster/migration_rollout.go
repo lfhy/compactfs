@@ -1084,11 +1084,6 @@ func (r *MigrationRollout) hashiCorpFreshAuthorityRootSetConfigured() bool {
 	return r.hashiCorpFirstStartConfigured() && len(r.cfg.HashiCorpAuthorityDestinationDirectories) != 0
 }
 
-// validateHashiCorpFirstStartPreflight binds the initializing seed to the
-// exact target, conversion receipt and every on-disk member sidecar. It is
-// deliberately separate from ValidateMigrationBundleWithHashiCorpTarget:
-// that validator requires a completed inventory and would reject a fresh seed
-// before Node.Start has had a chance to publish the completed marker.
 // validateExternalCommandPreflight revalidates every disk-bound sidecar and
 // source identity that an external Stop, Fence or Start command will act on.
 // It runs on the initial ready transition and again whenever a restart resumes
@@ -1110,7 +1105,32 @@ func (r *MigrationRollout) validateExternalCommandPreflight(authorityManifest cl
 	return nil
 }
 
+// validateHashiCorpFirstStartPreflight binds the initializing seed to the
+// exact target, conversion receipt and every on-disk member sidecar. It is
+// deliberately separate from ValidateMigrationBundleWithHashiCorpTarget:
+// that validator requires a completed inventory and would reject a fresh seed
+// before Node.Start has had a chance to publish the completed marker.
 func (r *MigrationRollout) validateHashiCorpFirstStartPreflight(authorityManifest clusterauthority.AuthorityMigrationManifest) (clusterauthority.HashiCorpTargetManifest, error) {
+	if !r.hashiCorpFirstStartConfigured() {
+		return clusterauthority.HashiCorpTargetManifest{}, nil
+	}
+	target, err := r.validateHashiCorpFirstStartEvidence(authorityManifest)
+	if err != nil {
+		return clusterauthority.HashiCorpTargetManifest{}, err
+	}
+	if r.hashiCorpFreshAuthorityRootSetConfigured() {
+		if err := clusterauthority.ValidateHashiCorpAuthorityRootSet(target, authorityManifest, r.cfg.HashiCorpAuthorityDestinationDirectories); err != nil {
+			return clusterauthority.HashiCorpTargetManifest{}, fmt.Errorf("%w: validate fresh HashiCorp Authority root set: %v", ErrMigrationRollout, err)
+		}
+	}
+	return target, nil
+}
+
+// validateHashiCorpFirstStartEvidence checks the immutable conversion and
+// seed documents shared by the pre-start and post-Start gates. The pre-start
+// gate additionally requires fresh roots, while finalize validates the roots
+// after Authority has created its runtime database and engine marker.
+func (r *MigrationRollout) validateHashiCorpFirstStartEvidence(authorityManifest clusterauthority.AuthorityMigrationManifest) (clusterauthority.HashiCorpTargetManifest, error) {
 	if !r.hashiCorpFirstStartConfigured() {
 		return clusterauthority.HashiCorpTargetManifest{}, nil
 	}
@@ -1129,16 +1149,43 @@ func (r *MigrationRollout) validateHashiCorpFirstStartPreflight(authorityManifes
 	if err != nil {
 		return clusterauthority.HashiCorpTargetManifest{}, fmt.Errorf("%w: load HashiCorp first-start seed inventory: %v", ErrMigrationRollout, err)
 	}
+	sidecarDirectories, err := r.hashiCorpFirstStartSidecarDirectories(target)
+	if err != nil {
+		return clusterauthority.HashiCorpTargetManifest{}, err
+	}
 	if _, err := clusterauthority.LoadAndValidateHashiCorpFirstStartRestoreBundle(
-		r.cfg.HashiCorpFirstStartRestoreBundlePath, authorityManifest, target, receipt, seed, r.cfg.HashiCorpTargetStateDirectories); err != nil {
+		r.cfg.HashiCorpFirstStartRestoreBundlePath, authorityManifest, target, receipt, seed, sidecarDirectories); err != nil {
 		return clusterauthority.HashiCorpTargetManifest{}, fmt.Errorf("%w: validate HashiCorp first-start restore bundle: %v", ErrMigrationRollout, err)
 	}
-	if r.hashiCorpFreshAuthorityRootSetConfigured() {
-		if err := clusterauthority.ValidateHashiCorpAuthorityRootSet(target, authorityManifest, r.cfg.HashiCorpAuthorityDestinationDirectories); err != nil {
-			return clusterauthority.HashiCorpTargetManifest{}, fmt.Errorf("%w: validate fresh HashiCorp Authority root set: %v", ErrMigrationRollout, err)
+	return target, nil
+}
+
+// Fresh Authority owns the restore sidecar at its runtime root; only the
+// Raft state lives below root/hashicorp. Keep the legacy single-directory
+// evidence lane unchanged, but never accept a detached Raft tree for a fresh
+// root set or look for its sidecar in the nested tree.
+func (r *MigrationRollout) hashiCorpFirstStartSidecarDirectories(target clusterauthority.HashiCorpTargetManifest) (map[string]string, error) {
+	if !r.hashiCorpFreshAuthorityRootSetConfigured() {
+		return r.cfg.HashiCorpTargetStateDirectories, nil
+	}
+	destinations, err := r.hashiCorpAuthorityDestinationDirectories(target)
+	if err != nil {
+		return nil, err
+	}
+	if len(r.cfg.HashiCorpTargetStateDirectories) != len(destinations) {
+		return nil, fmt.Errorf("%w: first-start Raft state map differs from Authority root set", ErrMigrationRollout)
+	}
+	for nodeID, root := range destinations {
+		directory, ok := r.cfg.HashiCorpTargetStateDirectories[nodeID]
+		if !ok || strings.TrimSpace(directory) == "" {
+			return nil, fmt.Errorf("%w: first-start Raft state is missing member %q", ErrMigrationRollout, nodeID)
+		}
+		absolute, err := filepath.Abs(directory)
+		if err != nil || absolute != filepath.Join(root, "hashicorp") {
+			return nil, fmt.Errorf("%w: first-start Raft state for %q must be below its Authority root", ErrMigrationRollout, nodeID)
 		}
 	}
-	return target, nil
+	return destinations, nil
 }
 
 func (r *MigrationRollout) hashicorpFirstStartEvidenceDigests(authorityManifest clusterauthority.AuthorityMigrationManifest, target clusterauthority.HashiCorpTargetManifest) (string, string, error) {
@@ -1433,12 +1480,18 @@ func (r *MigrationRollout) validateHashiCorpTargetReadback(state migrationRollou
 // idempotent per Authority runtime root. The post-release readback is checked
 // again before the caller can persist serving state.
 func (r *MigrationRollout) finalizeHashiCorpFirstStart(ctx context.Context, state migrationRolloutState, authorityManifest clusterauthority.AuthorityMigrationManifest, expectedDigest string) error {
-	target, err := r.loadHashiCorpTargetManifest(authorityManifest)
+	target, err := r.validateHashiCorpFirstStartEvidence(authorityManifest)
 	if err != nil {
 		return err
 	}
-	if _, err := r.validateHashiCorpFirstStartPreflight(authorityManifest); err != nil {
+	destinations, err := r.hashiCorpAuthorityDestinationDirectories(target)
+	if err != nil {
 		return err
+	}
+	if r.hashiCorpFreshAuthorityRootSetConfigured() {
+		if err := clusterauthority.ValidateHashiCorpAuthorityRuntimeRootSet(target, authorityManifest, destinations, r.cfg.HashiCorpTargetStateDirectories); err != nil {
+			return fmt.Errorf("%w: validate opened HashiCorp Authority roots: %v", ErrMigrationRolloutProof, err)
+		}
 	}
 	completed, err := clusterauthority.InspectHashiCorpTargetState(target, r.cfg.HashiCorpTargetStateDirectories, time.Now().UTC())
 	if err != nil {
@@ -1453,10 +1506,6 @@ func (r *MigrationRollout) finalizeHashiCorpFirstStart(ctx context.Context, stat
 	}
 	if err := clusterauthority.PublishHashiCorpTargetStateInventory(r.cfg.HashiCorpTargetInventoryPath, target, completed); err != nil {
 		return fmt.Errorf("%w: publish completed HashiCorp target inventory: %v", ErrMigrationRollout, err)
-	}
-	destinations, err := r.hashiCorpAuthorityDestinationDirectories(target)
-	if err != nil {
-		return err
 	}
 	nodes := make([]string, 0, len(destinations))
 	for nodeID := range destinations {

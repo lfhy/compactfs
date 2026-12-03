@@ -362,6 +362,15 @@ func TestPrepareHashiCorpAuthoritySeedFirstStartActivationReadback(t *testing.T)
 		processes[spec.NodeID] = startAuthorityHCProcess(t, spec)
 	}
 	waitAuthorityHCFirstStartHeld(t, processes, manifest.Source.Applied, 40*time.Second)
+	// These roots are now owned by live child processes with open bbolt
+	// databases. Runtime validation must use static identity, while the
+	// offline staging validator must continue to reject them.
+	if err := ValidateHashiCorpAuthorityRuntimeRootSet(target, manifest, memberRoots, memberStates); err != nil {
+		t.Fatalf("opened first-start runtime roots: %v", err)
+	}
+	if err := ValidateHashiCorpAuthorityRootSet(target, manifest, memberRoots); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("offline validator accepted live opened roots: %v", err)
+	}
 	completed, err := InspectHashiCorpTargetState(target, memberStates, time.Date(2026, 12, 1, 2, 0, 6, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)

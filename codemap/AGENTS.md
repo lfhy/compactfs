@@ -1,3 +1,5 @@
+2026-12-03 Map first-start sidecars to fresh Authority roots, nested state to exact root/hashicorp, and post-Start roots to the separate runtime static validator. No bbolt open or second mutable-WAL scan is added; offline fresh validation and full readback remain distinct. See [record](../docs/migration-rollout-opened-roots-20261203.md).
+
 2026-12-03 Map receipt-backed rollout initialization to the already durable source fence ID, with source fence/membership/native identity drift rejected before external commands. Synthetic conversion payload tests remain explicitly separate from WAL/native conversion.
 
 2026-12-03 Map new rollout IDs as 128-bit crypto/rand values in the existing 32-lowercase-hex migration syntax; historical IDs keep their original bytes. This is compatibility with existing fence/hold gates, not a new authorization mechanism.
