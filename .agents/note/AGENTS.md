@@ -1,3 +1,5 @@
+2026-12-03 Carry forward local durable verification, strict snapshot/native proof scope and its conservative availability limits. No new performance matrix; the user cap is per independent matrix, not historical cumulative. See [record](../../docs/hashicorp-durable-state-verification-20261203.md).
+
 2026-12-03 Keep SourceLast global and native Applied domain-local in online replay records. Explicit DTOs cannot mint startup capabilities or authorize serving. Preserve original focused/legacy/abort sources and all actual FAIL/interruption evidence, final source binding and remaining whole-target transition/release-intent blockers. See [online verification](../../docs/hashicorp-online-native-verification-20261203.md).
 
 2026-12-03 Keep actual Meta normal/race evidence separate from prior core overlay and original test38b6: new6ff permits only typed minority cleanup EOF, explicitly leaves remote close unconfirmed, and retains healthy Close/cut/readback/auth/child-join assertions. Main affected gates must enable the opt-in test and independently verify actual logs/ports. See [Meta process record](../../docs/meta-hashicorp-first-start-serving-process-20261203.md).

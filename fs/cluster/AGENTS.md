@@ -1,3 +1,5 @@
+2026-12-03 Authority durable verification is a local owner API, with real quorum barrier and stable completed application frontier. It does not expose an RPC or authorize migration serving; product initdone, whole-member transition/release intent and coordinator readback remain separate work. See [record](../../docs/hashicorp-durable-state-verification-20261203.md).
+
 2026-12-03 Authority owns the real quorum/application window for online native verification; business owners register optional complete-content Verify callbacks. A local versioned DTO/digest is neither distributed agreement nor external transition authorization; retain the existing native schemas and exact source/command bytes. See [online verification](../../docs/hashicorp-online-native-verification-20261203.md).
 
 2026-12-03 Authority startup owns retained-log/history validation and a private image-bound callback scope. Placement/Auth reconstruct private native stores and writerlease reconstructs private complete RAM state. Local lifecycle guards are not consensus; old control replay requires verified exact records. See [cold replay record](../../docs/hashicorp-native-cold-replay-20261203.md).

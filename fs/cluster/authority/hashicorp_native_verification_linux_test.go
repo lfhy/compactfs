@@ -36,6 +36,10 @@ type nativeVerificationFixture struct {
 }
 
 func newNativeVerificationFixture(t *testing.T, count int) (*nativeVerificationFixture, *Authority, []byte) {
+	return newNativeVerificationFixtureWithConfig(t, count, nil)
+}
+
+func newNativeVerificationFixtureWithConfig(t *testing.T, count int, configure func(*Config)) (*nativeVerificationFixture, *Authority, []byte) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 	t.Cleanup(cancel)
@@ -71,6 +75,9 @@ func newNativeVerificationFixture(t *testing.T, count int) (*nativeVerificationF
 		listener := listeners[i]
 		transport.Listen = func(string, string) (net.Listener, error) { return listener, nil }
 		cfg.Hashicorp.Transport = transport
+		if configure != nil {
+			configure(&cfg)
+		}
 		a, err := Open(cfg)
 		if err != nil {
 			t.Fatal(err)

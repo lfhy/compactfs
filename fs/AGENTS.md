@@ -1,3 +1,5 @@
+2026-12-03 Authority.VerifyHashiCorpDurableState consumes the owned Raft/snapshot observation within the existing native verifier Apply window, binds original source plus actual snapshot reconstructions and one complete recovery chain. No storage option, export path, format, Sync or default-engine change. See [record](../docs/hashicorp-durable-state-verification-20261203.md).
+
 2026-12-03 Online native verification is separate from restoration and serving authorization. Existing core/export storage options and Sync/RF3/quorum/lease boundaries remain; native participants only compare active state with an owned private reconstruction and report cleanup errors. See [online verification](../docs/hashicorp-online-native-verification-20261203.md).
 
 2026-12-03 Cold HashiCorp startup verifies snapshot plus retained history against complete namespace, placement, writerlease and Auth native contents, keeping the already-durable Authority cut. This does not weaken regular runtime restore, synchronization, lease/fencing or product admission. See [cold replay record](../docs/hashicorp-native-cold-replay-20261203.md).

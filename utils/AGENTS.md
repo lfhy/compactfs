@@ -1,3 +1,5 @@
+2026-12-03 hashicorpraft now retains its actual snapshot-store directory handle and exposes bounded owned durable observations; no second raft.db handle, alternate publisher or filesystem/database atomicity claim. The authority consumer owns completed-FSM/native/quorum interpretation. See [record](../docs/hashicorp-durable-state-verification-20261203.md).
+
 2026-12-03 Owned Raft RangeLogs, startup-only store borrowing and completed-FSM capture positions support strict Authority cold recovery without a new wire protocol. Keep context scopes revocable, returned records owned and errors empty; these local observations never establish commit or quorum. See [cold replay record](../docs/hashicorp-native-cold-replay-20261203.md).
 
 2026-12-03 raftstore.Store.Observe and hashicorpraft.Node.ObserveStore add bounded local logical observations through owned single-Tx storage, with immutable identity/config binding at Node. They do not create a distributed proof, snapshot coverage, format or confirmation change. Parent utils dependency direction stays unchanged. See [record](../docs/raftstore-consistent-observation-20261203.md).

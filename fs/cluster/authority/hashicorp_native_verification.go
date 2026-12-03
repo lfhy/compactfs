@@ -61,6 +61,10 @@ type HashiCorpNativeStateVerification struct {
 // acquisition or a native callback that ignores ctx. Inputs and returned data
 // are independently owned; callbacks must not reenter Authority.
 func (a *Authority) VerifyHashiCorpNativeState(ctx context.Context, sourceImage []byte, limits raftstore.ObservationLimits) (HashiCorpNativeStateVerification, error) {
+	return a.verifyHashiCorpNativeState(ctx, sourceImage, limits, nil)
+}
+
+func (a *Authority) verifyHashiCorpNativeState(ctx context.Context, sourceImage []byte, limits raftstore.ObservationLimits, durable *nativeDurableVerification) (HashiCorpNativeStateVerification, error) {
 	var zero HashiCorpNativeStateVerification
 	if ctx == nil {
 		return zero, errors.New("authority: nil native verification context")
@@ -239,9 +243,17 @@ func (a *Authority) VerifyHashiCorpNativeState(ctx context.Context, sourceImage 
 		}
 		out.Domains = append(out.Domains, proof)
 	}
+	if durable != nil {
+		if err := durable.capture(call, a, r.node, out, journal, cut, participants, readers, limits); err != nil {
+			return zero, err
+		}
+	}
 	out.RaftAfter = r.node.Status()
 	if err := a.hashicorpObservationAdmission(call, r, out.RaftAfter, initial.Term); err != nil {
 		return zero, err
+	}
+	if durable != nil && !sameDurableRaftFrontier(out.RaftBefore, out.RaftAfter) {
+		return zero, fmt.Errorf("%w: Raft frontier changed during durable verification", ErrNotReady)
 	}
 	raw, err := json.Marshal(out)
 	if err != nil {

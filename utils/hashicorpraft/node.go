@@ -144,18 +144,20 @@ type Proposal struct {
 type Node struct {
 	opts Options
 
-	startMu     sync.Mutex
-	mu          sync.Mutex
-	identity    Identity
-	store       *raftstore.Store
-	trans       *raft.NetworkTransport
-	engine      *raft.Raft
-	fsm         *callbackFSM
-	secure      *secureStream
-	started     bool
-	closed      bool
-	cleanupDone chan struct{}
-	cleanupErr  error
+	startMu      sync.Mutex
+	mu           sync.Mutex
+	identity     Identity
+	store        *raftstore.Store
+	trans        *raft.NetworkTransport
+	engine       *raft.Raft
+	fsm          *callbackFSM
+	snapshots    *callbackSnapshotStore
+	snapshotRoot *os.Root
+	secure       *secureStream
+	started      bool
+	closed       bool
+	cleanupDone  chan struct{}
+	cleanupErr   error
 
 	lifecycle context.Context
 	cancel    context.CancelFunc
@@ -363,9 +365,13 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 		return err
 	}
 	boundStore := newStaticConfigurationLogStore(store, identity)
+	var snapshotRoot *os.Root
 	revokeReplay := func() {}
 	fail := func(startErr error) error {
 		revokeReplay()
+		if snapshotRoot != nil {
+			_ = snapshotRoot.Close()
+		}
 		_ = store.Close()
 		return startErr
 	}
@@ -375,6 +381,10 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 	snapshotFile, err := raft.NewFileSnapshotStoreWithLogger(snapshotDir, n.opts.RetainSnapshots, logger)
 	if err != nil {
 		return fail(fmt.Errorf("hashicorpraft: open snapshot store: %w", err))
+	}
+	snapshotRoot, err = openDurableSnapshotRoot(filepath.Join(snapshotDir, snapshotsDirName))
+	if err != nil {
+		return fail(fmt.Errorf("hashicorpraft: own snapshot directory: %w", err))
 	}
 	advertise, err := net.ResolveTCPAddr("tcp", n.opts.Advertise)
 	if err != nil {
@@ -434,6 +444,7 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 		_ = engine.Shutdown().Error()
 		_ = trans.Close()
 		_ = store.Close()
+		_ = snapshotRoot.Close()
 		return ErrClosed
 	}
 	if err := ctx.Err(); err != nil {
@@ -441,6 +452,7 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 		_ = engine.Shutdown().Error()
 		_ = trans.Close()
 		_ = store.Close()
+		_ = snapshotRoot.Close()
 		return err
 	}
 	n.store = store
@@ -448,6 +460,8 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 	n.secure = secure
 	n.engine = engine
 	n.fsm = fsm
+	n.snapshots = snapshotStore
+	n.snapshotRoot = snapshotRoot
 	n.started = true
 	n.mu.Unlock()
 	return nil
@@ -508,10 +522,13 @@ func (n *Node) Shutdown(ctx context.Context) error {
 	engine := n.engine
 	trans := n.trans
 	store := n.store
+	snapshotRoot := n.snapshotRoot
 	n.engine = nil
 	n.trans = nil
 	n.store = nil
 	n.fsm = nil
+	n.snapshots = nil
+	n.snapshotRoot = nil
 	n.secure = nil
 	done := make(chan struct{})
 	n.cleanupDone = done
@@ -532,6 +549,11 @@ func (n *Node) Shutdown(ctx context.Context) error {
 		if store != nil {
 			if err := store.Close(); err != nil {
 				errs = append(errs, fmt.Errorf("hashicorpraft: close store: %w", err))
+			}
+		}
+		if snapshotRoot != nil {
+			if err := snapshotRoot.Close(); err != nil {
+				errs = append(errs, fmt.Errorf("hashicorpraft: close snapshot directory: %w", err))
 			}
 		}
 		cleanupErr := errors.Join(errs...)

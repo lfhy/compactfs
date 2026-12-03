@@ -5,10 +5,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,7 +55,7 @@ func TestHashiCorpNativeStateVerificationThreeDomains(t *testing.T) {
 					GroupID: "online-native-verification-group", Generation: 1, Bind: address, Advertise: address,
 					Members: []hashicorpraft.Member{{ID: "meta", Address: address}}, Transport: transport,
 					Heartbeat: 100 * time.Millisecond, Election: 100 * time.Millisecond, LeaderLease: 50 * time.Millisecond,
-					SnapshotThreshold: 1 << 20, SnapshotInterval: time.Hour, TrailingLogs: 1024, RetainSnapshots: 2,
+					SnapshotThreshold: 1 << 20, SnapshotInterval: time.Hour, TrailingLogs: 1, RetainSnapshots: 2,
 				},
 			}
 			node := openNamespaceStartupHashiCorpNode(t, cfg, root, kind)
@@ -99,7 +101,7 @@ func TestHashiCorpNativeStateVerificationThreeDomains(t *testing.T) {
 				t.Fatal(err)
 			}
 			limits := raftstore.ObservationLimits{Records: raftstore.MaxObservationRecords, Bytes: raftstore.MaxObservationBytes}
-			verifyUnchanged := func(label string) {
+			verifyUnchanged := func(label string) clustermeta.HashiCorpDurableStateVerification {
 				t.Helper()
 				before := captureNamespaceStartupHashiCorpImage(t, ctx, node.authority)
 				native := rawNamespaceSnapshot(t, ctx, node.engine.Base())
@@ -126,6 +128,13 @@ func TestHashiCorpNativeStateVerificationThreeDomains(t *testing.T) {
 						t.Fatalf("verification failed to bind an actual domain tail: %+v", domain)
 					}
 				}
+				durable, err := node.authority.VerifyHashiCorpDurableState(ctx, source, limits)
+				if err != nil {
+					t.Fatalf("%s durable verification: %v", label, err)
+				}
+				if durable.Version != 1 || durable.SHA256 == "" || durable.StoreSHA256 == "" || durable.DurableSHA256 == "" || durable.CoveredThrough != durable.Native.RaftBefore.Applied || durable.Native.SourceImageSHA256 != result.SourceImageSHA256 || !reflect.DeepEqual(durable.Native.Application, result.Application) || !reflect.DeepEqual(durable.Native.Domains, result.Domains) {
+					t.Fatalf("durable verification did not retain the same complete native/application proof: %+v", durable)
+				}
 				after := captureNamespaceStartupHashiCorpImage(t, ctx, node.authority)
 				assertNamespaceStartupHashiCorpSameCut(t, before, after)
 				if !bytes.Equal(native, rawNamespaceSnapshot(t, ctx, node.engine.Base())) || !reflect.DeepEqual(leases, node.leases.SnapshotState()) || node.store.StorageIdentity() != identity {
@@ -139,8 +148,11 @@ func TestHashiCorpNativeStateVerificationThreeDomains(t *testing.T) {
 				if sha256.Sum256(source) != sourceSHA {
 					t.Fatal("online verification modified caller-owned source bytes")
 				}
+				return durable
 			}
-			verifyUnchanged("zero delta")
+			if zero := verifyUnchanged("zero delta without snapshots"); len(zero.Snapshots) != 0 || zero.BaseID != "" {
+				t.Fatalf("fresh fixture unexpectedly used a snapshot: %+v", zero)
+			}
 			tailFile, err := namespace.Create(ctx, 1, "after-verification-source", meta.KindFile, 0o640, 2, 3)
 			if err != nil {
 				t.Fatal(err)
@@ -160,10 +172,88 @@ func TestHashiCorpNativeStateVerificationThreeDomains(t *testing.T) {
 					t.Fatalf("fixture did not advance actual native domain %s beyond source", domain)
 				}
 			}
-			verifyUnchanged("all three domains advanced")
+			if full := verifyUnchanged("all three domains advanced without snapshots"); len(full.Snapshots) != 0 || full.BaseID != "" {
+				t.Fatalf("manual-snapshot fixture published an unexpected automatic snapshot: %+v", full)
+			}
 			if err := node.leases.Validate(ctx, token); err != nil {
 				t.Fatalf("verification changed the original absolute-deadline token: %v", err)
 			}
+			if err := node.authority.CreateHashiCorpSnapshot(ctx); err != nil {
+				t.Fatalf("create actual Raft snapshot: %v", err)
+			}
+			snapshotted := verifyUnchanged("actual snapshot and compaction")
+			if len(snapshotted.Snapshots) != 1 || snapshotted.BaseID != snapshotted.Snapshots[0].ID {
+				t.Fatalf("durable proof did not consume the actual published snapshot: %+v", snapshotted)
+			}
+			actualSnapshot := snapshotted.Snapshots[0]
+			if actualSnapshot.Last != tailImage.Last || actualSnapshot.Index <= snapshotted.Native.FSM.Index || len(actualSnapshot.Domains) != 3 {
+				t.Fatalf("snapshot did not cover the zero-delta native cut beyond the application-only FSM index: %+v", snapshotted)
+			}
+			for _, domain := range actualSnapshot.Domains {
+				if domain.Entries != 0 || domain.SourceApplied != tailImage.DomainApplied[domain.Domain] || domain.Applied != domain.SourceApplied {
+					t.Fatalf("actual snapshot did not verify complete zero-tail native contents: %+v", domain)
+				}
+			}
+			// Observe the owned store, rather than reopening the live Raft DB.
+			observed, err := node.authority.ObserveHashiCorp(ctx, limits)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if logs := observed.Store.Store.Logs; len(logs) == 0 || logs[0].Index <= 1 {
+				t.Fatalf("fixture did not really compact the covered Raft prefix: %+v", logs)
+			}
+
+			// Publish a real snapshot containing an unjournaled native record,
+			// then restore the active native contents only. Its CRC, envelope,
+			// journal and watermarks stay valid. The new durable verifier must
+			// reject the persisted snapshot's complete zero-tail contents even
+			// though the original-source verifier still accepts the active DB.
+			beforeSnapshotDrift, err := node.engine.currentSnapshotFingerprint(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			const driftKey = "durable-snapshot-content-negative-control"
+			if err := node.engine.Base().Update(ctx, func(tx meta.Tx) error {
+				return tx.Put([]byte("format"), []byte(driftKey), []byte("same-cut-extra-native-record"))
+			}); err != nil {
+				t.Fatal(err)
+			}
+			syncer, ok := node.engine.Base().(meta.Syncer)
+			if !ok {
+				t.Fatal("real namespace fixture lacks native Sync")
+			}
+			if err := syncer.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			assertNamespaceStartupHashiCorpSameCut(t, tailImage, captureNamespaceStartupHashiCorpImage(t, ctx, node.authority))
+			if err := node.authority.CreateHashiCorpSnapshot(ctx); err != nil {
+				t.Fatalf("publish actual same-cut native-corrupt snapshot: %v", err)
+			}
+			if err := node.engine.Base().Update(ctx, func(tx meta.Tx) error {
+				return tx.Delete([]byte("format"), []byte(driftKey))
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := syncer.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			afterSnapshotDrift, err := node.engine.currentSnapshotFingerprint(ctx)
+			if err != nil || beforeSnapshotDrift != afterSnapshotDrift {
+				t.Fatalf("snapshot-only negative control did not restore exact active logical contents: before=%+v after=%+v err=%v", beforeSnapshotDrift, afterSnapshotDrift, err)
+			}
+			if _, err := node.authority.VerifyHashiCorpNativeState(ctx, source, limits); err != nil {
+				t.Fatalf("original source no longer verifies the restored active native state: %v", err)
+			}
+			nativeBeforeRejection := rawNamespaceSnapshot(t, ctx, node.engine.Base())
+			leasesBeforeRejection := node.leases.SnapshotState()
+			durableRejected, err := node.authority.VerifyHashiCorpDurableState(ctx, source, limits)
+			if !errors.Is(err, errNamespaceSnapshot) || !strings.HasPrefix(err.Error(), "verify persisted snapshot domain \"namespace\": ") || !reflect.DeepEqual(durableRejected, clustermeta.HashiCorpDurableStateVerification{}) {
+				t.Fatalf("same-cut corrupt persisted snapshot did not fail on complete namespace contents with zero result: result=%+v err=%v", durableRejected, err)
+			}
+			if !bytes.Equal(nativeBeforeRejection, rawNamespaceSnapshot(t, ctx, node.engine.Base())) || !reflect.DeepEqual(leasesBeforeRejection, node.leases.SnapshotState()) {
+				t.Fatal("rejected persisted-snapshot verification changed active native contents")
+			}
+			assertNamespaceStartupHashiCorpSameCut(t, tailImage, captureNamespaceStartupHashiCorpImage(t, ctx, node.authority))
 			cut := captureNamespaceStartupHashiCorpImage(t, ctx, node.authority)
 			if err := node.engine.Base().Update(ctx, func(tx meta.Tx) error {
 				return tx.Put([]byte("uncommitted-native-record"), []byte("key"), []byte("same-marker-different-content"))
@@ -176,6 +266,10 @@ func TestHashiCorpNativeStateVerificationThreeDomains(t *testing.T) {
 			result, err := node.authority.VerifyHashiCorpNativeState(ctx, source, limits)
 			if err == nil || !reflect.DeepEqual(result, clustermeta.HashiCorpNativeStateVerification{}) {
 				t.Fatalf("accepted same-watermark native corruption or leaked partial evidence: result=%+v err=%v", result, err)
+			}
+			durableResult, err := node.authority.VerifyHashiCorpDurableState(ctx, source, limits)
+			if !errors.Is(err, errNamespaceSnapshot) || !reflect.DeepEqual(durableResult, clustermeta.HashiCorpDurableStateVerification{}) {
+				t.Fatalf("durable verifier accepted same-watermark active native corruption or leaked partial evidence: result=%+v err=%v", durableResult, err)
 			}
 			if !bytes.Equal(corrupt, rawNamespaceSnapshot(t, ctx, node.engine.Base())) {
 				t.Fatal("rejected verification repaired or rewrote the active namespace")
