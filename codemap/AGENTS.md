@@ -1,3 +1,5 @@
+2026-12-03 Map completed opened first-start rollback as canonical external proof → whole-set runtime identity/inventory validation → durable rollback inventory → intact per-root no-replace quarantine → native quarantine. Nested state stays inside its Authority root; partial whole-root retries re-read the selected quarantine. Half-open/detached-state recovery remains open.
+
 2026-12-03 Map Auth migration control through QuiesceForAuthorityMigration (local barrier, exact ErrMigrationFenced exception) into the existing authoritative canonical-fence/fresh-quorum callback. Normal Quiesce and data admission remain unchanged; the barrier is not a distributed fence. See [record](../docs/auth-migration-fence-retry-20261203.md).
 
 2026-12-03 First-start target-confirmation flow now binds operator proof evidence before completed inventory/receipt/release publication; post-finalize validation is retained. Document the precheck as an ordering repair, not a new distributed fence or lifecycle qualification. See [record](../docs/migration-rollout-evidence-before-release-20261203.md).

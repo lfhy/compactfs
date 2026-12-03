@@ -821,11 +821,17 @@ func (r *MigrationRollout) finishRollback(ctx context.Context, state *migrationR
 	if err := r.validateEvidenceFiles(*state, migrationRolloutPhaseRoll, authorityManifest.Source, proof.Evidence); err != nil {
 		return err
 	}
-	if err := r.rollbackHashiCorpTargetStateForState(*state, proof); err != nil {
+	openedRootsHandled, err := r.rollbackOpenedFreshHashiCorpRootsForState(*state, proof, authorityManifest)
+	if err != nil {
 		return err
 	}
-	if err := r.quarantineAuthorityDestination(*state); err != nil {
-		return err
+	if !openedRootsHandled {
+		if err := r.rollbackHashiCorpTargetStateForState(*state, proof); err != nil {
+			return err
+		}
+		if err := r.quarantineAuthorityDestination(*state); err != nil {
+			return err
+		}
 	}
 	if err := r.quarantineNativeDestination(*state); err != nil {
 		return err

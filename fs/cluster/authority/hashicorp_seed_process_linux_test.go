@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -402,11 +403,11 @@ func TestPrepareHashiCorpAuthoritySeedFirstStartActivationReadback(t *testing.T)
 	if restartID == oldLeaderID {
 		restartID = specs[1].NodeID
 	}
-	processes[restartID].kill()
+	stopFirstStartOwnedProcess(t, processes[restartID])
 	delete(processes, restartID)
 	processes[restartID] = startAuthorityHCProcess(t, specs[indexOfAuthorityHC(specs, restartID)])
 	waitAuthorityHCConverged(t, processes, manifest.Source.Applied+1, 40*time.Second)
-	leader.kill()
+	stopFirstStartOwnedProcess(t, leader)
 	delete(processes, oldLeaderID)
 	newLeader := waitAuthorityHCLeader(t, processes, 50*time.Second)
 	if status := mustAuthorityHCStatus(t, newLeader); status.HashiCorp.Term <= oldTerm {
@@ -417,6 +418,92 @@ func TestPrepareHashiCorpAuthoritySeedFirstStartActivationReadback(t *testing.T)
 		t.Fatalf("post-failover append failed: %+v", postFailover)
 	}
 	waitAuthorityHCConverged(t, processes, manifest.Source.Applied+2, 30*time.Second)
+
+	// Every owned child must exit before offline inspection of mutable files.
+	// This tests intact isolation after real Node.Start/restarts, not public
+	// operator policy: the coordinator still refuses serving/accepted writes.
+	for _, process := range processes {
+		stopFirstStartOwnedProcess(t, process)
+	}
+	quarantines := make(map[string]string, len(ids))
+	before := make(map[string]map[string]firstStartRootPath, len(ids))
+	for _, id := range ids {
+		quarantines[id] = filepath.Join(root, "opened-root-quarantine", id)
+		before[id] = captureFirstStartRootTree(t, memberRoots[id])
+	}
+	rollbackInventory, err := InspectHashiCorpAuthorityRuntimeRootSetForRollback(sourceDirectory, target, manifest,
+		memberRoots, quarantines, memberStates, time.Date(2026, 12, 3, 2, 30, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("inspect stopped real runtime roots: %v", err)
+	}
+	if err := PublishHashiCorpTargetStateInventory(filepath.Join(root, "opened-root-rollback-inventory.json"), target, rollbackInventory); err != nil {
+		t.Fatal(err)
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		if err := RollbackHashiCorpAuthorityRuntimeRootSetToQuarantines(sourceDirectory, target, manifest, rollbackInventory,
+			memberRoots, quarantines, memberStates); err != nil {
+			t.Fatalf("quarantine stopped real runtime roots attempt %d: %v", attempt, err)
+		}
+		for _, id := range ids {
+			if _, err := os.Lstat(memberRoots[id]); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("runtime root %q remains after quarantine: %v", id, err)
+			}
+			if got := captureFirstStartRootTree(t, quarantines[id]); !reflect.DeepEqual(got, before[id]) {
+				t.Fatalf("runtime root %q files, modes or SHA-256 changed during whole-root quarantine", id)
+			}
+		}
+	}
+}
+
+func stopFirstStartOwnedProcess(t *testing.T, process *authorityHCProcess) {
+	t.Helper()
+	process.kill()
+	select {
+	case <-process.done:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("owned member %q did not exit before offline inspection", process.spec.NodeID)
+	}
+}
+
+type firstStartRootPath struct {
+	Mode   os.FileMode
+	SHA256 string
+}
+
+func captureFirstStartRootTree(t *testing.T, root string) map[string]firstStartRootPath {
+	t.Helper()
+	paths := make(map[string]firstStartRootPath)
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		value := firstStartRootPath{Mode: info.Mode()}
+		if !info.IsDir() {
+			if !info.Mode().IsRegular() {
+				t.Fatalf("unexpected non-regular runtime file %s", path)
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			sum := sha256.Sum256(raw)
+			value.SHA256 = hex.EncodeToString(sum[:])
+		}
+		paths[relative] = value
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("capture stopped runtime root %s: %v", root, err)
+	}
+	return paths
 }
 
 func waitAuthorityHCFirstStartHeld(t *testing.T, processes map[string]*authorityHCProcess, sequence uint64, timeout time.Duration) {

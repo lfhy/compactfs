@@ -360,82 +360,16 @@ func ValidateHashiCorpAuthorityRuntimeRootSet(target HashiCorpTargetManifest, au
 // validated before the first rename; the operation is per-directory and does
 // not claim a cross-directory transaction.
 func RollbackHashiCorpAuthorityRootSetToQuarantines(sourceDirectory string, target HashiCorpTargetManifest, authorityManifest AuthorityMigrationManifest, destinations, quarantines map[string]string) error {
-	if err := ValidateHashiCorpTargetManifestForAuthority(target, authorityManifest); err != nil {
-		return err
-	}
-	sourceDirectory, err := filepath.Abs(sourceDirectory)
-	if err != nil {
-		return fmt.Errorf("%w: source Authority directory: %v", ErrMigrationMismatch, err)
-	}
-	if err := rejectAuthorityMigrationPathSymlinks(sourceDirectory); err != nil {
-		return fmt.Errorf("%w: source Authority directory: %v", ErrMigrationMismatch, err)
-	}
-	resolvedDestinations, resolvedQuarantines, err := validateHashiCorpAuthorityRootQuarantinePaths(target, destinations, quarantines)
+	roots, err := resolveHashiCorpAuthorityRollbackRoots(sourceDirectory, target, authorityManifest, destinations, quarantines)
 	if err != nil {
 		return err
-	}
-	for nodeID, path := range resolvedDestinations {
-		if pathsOverlapEither(path, sourceDirectory) {
-			return fmt.Errorf("%w: Authority destination for %q overlaps source", ErrMigrationMismatch, nodeID)
-		}
-	}
-	for nodeID, path := range resolvedQuarantines {
-		if pathsOverlapEither(path, sourceDirectory) {
-			return fmt.Errorf("%w: Authority quarantine for %q overlaps source", ErrMigrationMismatch, nodeID)
-		}
-	}
-	type memberRoot struct {
-		node, destination, quarantine string
-	}
-	roots := make([]memberRoot, 0, len(target.Members))
-	for _, nodeID := range targetMemberIDs(target) {
-		destination, quarantine := resolvedDestinations[nodeID], resolvedQuarantines[nodeID]
-		destinationInfo, destinationErr := os.Lstat(destination)
-		if destinationErr != nil && !errors.Is(destinationErr, os.ErrNotExist) {
-			return fmt.Errorf("%w: inspect Authority root %q: %v", ErrMigrationMismatch, nodeID, destinationErr)
-		}
-		quarantineInfo, quarantineErr := os.Lstat(quarantine)
-		if quarantineErr != nil && !errors.Is(quarantineErr, os.ErrNotExist) {
-			return fmt.Errorf("%w: inspect Authority root quarantine %q: %v", ErrMigrationMismatch, nodeID, quarantineErr)
-		}
-		destinationPresent, quarantinePresent := destinationErr == nil, quarantineErr == nil
-		if destinationPresent == quarantinePresent {
-			return fmt.Errorf("%w: Authority root %q must exist in exactly one destination or quarantine", ErrMigrationMismatch, nodeID)
-		}
-		path := destination
-		if !destinationPresent {
-			path = quarantine
-		}
-		info := destinationInfo
-		if !destinationPresent {
-			info = quarantineInfo
-		}
-		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("%w: Authority root %q is not a regular directory", ErrMigrationMismatch, nodeID)
-		}
-		if err := validateHashiCorpAuthorityRoot(path, authorityManifest, target); err != nil {
-			return fmt.Errorf("%w: Authority root %q: %v", ErrMigrationMismatch, nodeID, err)
-		}
-		roots = append(roots, memberRoot{node: nodeID, destination: destination, quarantine: quarantine})
 	}
 	for _, root := range roots {
-		if _, err := os.Lstat(root.destination); errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err := utils.MkdirAll(filepath.Dir(root.quarantine), 0700); err != nil {
-			return err
-		}
-		if err := os.Rename(root.destination, root.quarantine); err != nil {
-			return fmt.Errorf("%w: quarantine Authority root %q: %v", ErrMigrationMismatch, root.node, err)
-		}
-		if err := utils.SyncDir(filepath.Dir(root.destination)); err != nil {
-			return err
-		}
-		if err := utils.SyncDir(filepath.Dir(root.quarantine)); err != nil {
-			return err
+		if err := validateHashiCorpAuthorityRoot(root.selected, authorityManifest, target); err != nil {
+			return fmt.Errorf("%w: Authority root %q: %v", ErrMigrationMismatch, root.node, err)
 		}
 	}
-	return nil
+	return quarantineHashiCorpAuthorityRoots(roots, os.Rename)
 }
 
 func validateHashiCorpAuthorityRootSetPaths(sourceDirectory string, target HashiCorpTargetManifest, destinations map[string]string, quarantineDirectory string) (map[string]string, string, error) {
