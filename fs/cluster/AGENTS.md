@@ -1,3 +1,5 @@
+2026-12-04 新增exact authority.migration.capture_member管理方法。共享transport仍由原认证链/admin及service/member绑定守护，未知suffix不能旁路；报告为LocalOnly，不能作分布式授权。 见[接口与实测记录](../../docs/hashicorp-member-state-capture-20261204.md)。
+
 2026-12-04 serving release 的持久计划与本地逐成员文件 consumer 属 authority；共享集群包不新增业务依赖或 RPC。opaque proof 不因 SHA/schema 合法就成为验证后的分布式证明。 见[执行与验收记录](../../docs/hashicorp-serving-release-plan-20261204.md)。
 
 2026-12-04 新增 exact admin authority.migration.capture_init_effects；复用严格 v1 request，未知方法不可降级成 v1，结果不授予 serving。 见[实测记录](../../docs/hashicorp-initialization-application-effects-20261204.md)。

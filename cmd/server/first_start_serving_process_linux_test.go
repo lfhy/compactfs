@@ -187,6 +187,75 @@ func (p *metaFirstStartServingProcess) stop(t *testing.T) {
 	}
 }
 
+// pauseMetaMemberCaptureData owns ONLY this fixture's Data children. Their
+// 40ms heartbeats retain their original settings; each is a real leader barrier
+// and can keep a follower's Last ahead of Commit continuously. This explicit
+// quiesced window qualifies local capture only, not availability under load.
+// Meta/Raft processes are never paused. Register restoration before first STOP,
+// including partial failure, and resume before the original business checks.
+func pauseMetaMemberCaptureData(t *testing.T, data []*metaFirstStartServingProcess) func() {
+	t.Helper()
+	var paused []*metaFirstStartServingProcess
+	resumed := false
+	resume := func() {
+		if resumed {
+			return
+		}
+		resumed = true
+		for _, p := range paused {
+			if err := p.cmd.Process.Signal(syscall.SIGCONT); err != nil {
+				t.Errorf("resume owned Data child %s pid=%d: %v", p.spec.Label, p.cmd.Process.Pid, err)
+			}
+		}
+		for _, p := range paused {
+			deadline := time.Now().Add(3 * time.Second)
+			for {
+				p.assertAlive(t)
+				raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", p.cmd.Process.Pid))
+				if err != nil {
+					t.Errorf("observe resumed owned Data %s: %v", p.spec.Label, err)
+					break
+				}
+				if !bytes.Contains(raw, []byte("State:\tT")) && !bytes.Contains(raw, []byte("State:\tt")) {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Errorf("owned Data %s stayed stopped after CONT", p.spec.Label)
+					break
+				}
+				time.Sleep(time.Millisecond)
+			}
+		}
+	}
+	t.Cleanup(resume)
+	for _, p := range data {
+		if p == nil || p.stopped || p.spec.Config.Role != "data" || p.cmd == nil || p.cmd.Process == nil {
+			t.Fatal("member capture may pause only this fixture's owned running Data children")
+		}
+		p.assertAlive(t)
+		if err := p.cmd.Process.Signal(syscall.SIGSTOP); err != nil {
+			t.Fatalf("pause owned Data %s: %v", p.spec.Label, err)
+		}
+		paused = append(paused, p)
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			p.assertAlive(t)
+			raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", p.cmd.Process.Pid))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bytes.Contains(raw, []byte("State:\tT")) || bytes.Contains(raw, []byte("State:\tt")) {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("owned Data %s did not enter STOP", p.spec.Label)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	return resume
+}
+
 func assertMetaFirstStartServingProcessLog(t *testing.T, path string) {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -890,6 +959,250 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		t.Fatalf("non-admin initialized effects capture: %v", err)
 	}
 	t.Logf("real held Meta initialization effects tail=%d digest=%s source=%s target=%s; application effects only, no serving grant", effects.TailEntries, effects.SHA256, captureRequest.SourceImageSHA256, target.TargetDigest)
+
+	// The original leader capture is an external anchor for a DIFFERENT local
+	// member-only evidence scope. No member call below obtains a ReadBarrier,
+	// supplies a product owner, or authorizes serving.
+	memberExpected := capture.Durable.Native.Application
+	memberExpected.DomainApplied = make(map[string]uint64, len(capture.Durable.Native.Application.DomainApplied))
+	for domain, applied := range capture.Durable.Native.Application.DomainApplied {
+		memberExpected.DomainApplied[domain] = applied
+	}
+	sameMemberSharedCut := func(a, b cm.HashiCorpApplicationCut) bool {
+		return a.Version == b.Version && a.ClusterID == b.ClusterID && a.Incarnation == b.Incarnation && a.Epoch == b.Epoch &&
+			a.Last == b.Last && a.Committed == b.Committed && a.Applied == b.Applied && a.HeadHash == b.HeadHash && reflect.DeepEqual(a.DomainApplied, b.DomainApplied)
+	}
+	if !sameMemberSharedCut(memberExpected, effects.Capture.Durable.Native.Application) {
+		t.Fatal("member anchor drifted between original leader v1 and effects capture")
+	}
+	leaderEvidenceSum := sha256.Sum256(captureSaved)
+	leaderEvidenceSHA := hex.EncodeToString(leaderEvidenceSum[:])
+	memberRequest := cm.HashiCorpMemberStateCaptureRequest{Version: cm.HashiCorpMemberStateCaptureVersion, Base: captureRequest,
+		ExpectedApplication: memberExpected, LeaderNodeID: capture.Owner.NodeID, LeaderTerm: capture.Owner.Term, LeaderEvidenceSHA256: leaderEvidenceSHA}
+	// Replication can still be catching up with the leader's initialization
+	// and barriers; wait for the SAME fixed application anchor, never recapture it.
+	waitedMemberLeader, waitedMemberStatus := waitMetaFirstStartServingLeader(t, httpClient, nodes, memberExpected.Last, true, 0)
+	if waitedMemberLeader != leader || waitedMemberStatus.Term != memberRequest.LeaderTerm {
+		t.Fatal("leader changed before fixed-anchor member capture")
+	}
+	memberStatusBefore := make(map[string]cm.Status, len(ids))
+	unactivatedFollower := -1
+	for i, id := range ids {
+		status, err := metaFirstStartServingStatus(httpClient, specs[i].Advertise)
+		if err != nil || status.NodeID != id || status.Term != memberRequest.LeaderTerm || status.Last != memberExpected.Last || status.Committed != memberExpected.Committed || status.Applied != memberExpected.Applied || status.HeadHash != memberExpected.HeadHash || !reflect.DeepEqual(status.DomainApplied, memberExpected.DomainApplied) {
+			t.Fatalf("member has not reached the fixed leader application anchor: %s %+v %v", id, status, err)
+		}
+		memberStatusBefore[id] = status
+		if i != leader && status.Role == cm.Follower && status.Activation == 0 && !status.Active {
+			if _, err := os.Lstat(cm.HashiCorpFirstStartActivationCompletePath(roots[id])); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("unactivated follower unexpectedly has local Complete: %s %v", id, err)
+			}
+			if unactivatedFollower < 0 {
+				unactivatedFollower = i
+			}
+		}
+	}
+	if unactivatedFollower < 0 {
+		t.Fatal("fixture has no current follower with zero activation and no local Complete")
+	}
+	callMemberMethod := func(index int, key, secret, method string, request any) (json.RawMessage, error) {
+		ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+		defer cancel()
+		rpc, err := cluster.DialRPC(ctx, specs[index].Advertise+"/v1/control", cluster.RPCClientConfig{ClusterID: identity.ClusterID,
+			NodeID: identity.MetaNodeID, AccessKeyID: key, SecretAccessKey: secret, MaxMessageBytes: 64 << 20})
+		if err != nil {
+			return nil, err
+		}
+		defer rpc.Close()
+		var raw json.RawMessage
+		err = rpc.Call(ctx, method, request, &raw)
+		return raw, err
+	}
+	checkMemberCapture := func(index int, raw []byte) cm.HashiCorpMemberStateCapture {
+		t.Helper()
+		proof, err := cm.DecodeHashiCorpMemberStateCapture(raw)
+		if err != nil {
+			t.Fatalf("strict member evidence decode: %v", err)
+		}
+		id := ids[index]
+		var targetMember cm.HashiCorpTargetMember
+		for _, candidate := range target.Members {
+			if candidate.NodeID == id {
+				targetMember = candidate
+			}
+		}
+		if targetMember.NodeID == "" || !proof.LocalOnly || proof.Version != cm.HashiCorpMemberStateCaptureVersion || proof.AuthorityService != "meta" || proof.ExpectedNodeID != id ||
+			proof.Identity.NodeID != id || proof.Identity.PeerNodeID != targetMember.PeerNodeID || proof.Identity.ClusterID != identity.ClusterID || proof.Identity.Incarnation != targetMember.Incarnation || proof.Identity.Epoch != targetMember.Epoch || proof.Identity.GroupID != target.GroupID || proof.Identity.Generation != target.Generation || len(proof.Identity.ConfigurationSHA256) != 64 ||
+			proof.Application.NodeID != id || proof.Application.PeerNodeID != targetMember.PeerNodeID || !sameMemberSharedCut(proof.Application, memberExpected) || !reflect.DeepEqual(proof.ExpectedApplication, memberExpected) ||
+			proof.LeaderNodeID != memberRequest.LeaderNodeID || proof.LeaderTerm != memberRequest.LeaderTerm || proof.LeaderEvidenceSHA256 != leaderEvidenceSHA || proof.SourceImageSHA256 != captureRequest.SourceImageSHA256 || proof.SourceLast != image.Last ||
+			proof.Binding.RolloutMigrationID != fence.MigrationID || proof.Binding.TargetDigest != target.TargetDigest || proof.Binding.ReceiptSHA256 != receiptSHA || proof.Binding.ActivationHoldSHA256 != holdSHA || proof.Binding.CompletedInventorySHA256 != completedSHA || proof.Binding.RestoreSidecarSHA256 == "" || proof.Binding.ServingHoldSHA256 == "" || proof.Binding.CanonicalRecordsSHA256 == "" ||
+			proof.StoreSHA256 == "" || proof.DurableSHA256 == "" || proof.SHA256 == "" || proof.Records == 0 || proof.Bytes == 0 || len(proof.Domains) != 3 {
+			t.Fatalf("local member evidence lost source/target/application/identity binding: member=%s proof=%+v", id, proof)
+		}
+		if proof.RaftBefore.NodeID != id || proof.RaftAfter.NodeID != id || proof.RaftBefore.Term != memberRequest.LeaderTerm || proof.RaftAfter.Term != memberRequest.LeaderTerm || proof.RaftBefore.LeaderID != memberRequest.LeaderNodeID || proof.RaftAfter.LeaderID != memberRequest.LeaderNodeID ||
+			proof.RaftBefore.Last != proof.RaftBefore.Commit || proof.RaftBefore.Commit != proof.RaftBefore.Applied || proof.RaftBefore.Last != proof.RaftAfter.Last || proof.RaftAfter.Last != proof.RaftAfter.Commit || proof.RaftAfter.Commit != proof.RaftAfter.Applied || proof.CoveredThrough != proof.RaftBefore.Applied {
+			t.Fatalf("member lacks a complete stable local recovery frontier: %s", id)
+		}
+		for _, domain := range proof.Domains {
+			sourceApplied, sourceKnown := image.DomainApplied[domain.Domain]
+			expectedApplied, expectedKnown := memberExpected.DomainApplied[domain.Domain]
+			if !sourceKnown || !expectedKnown || domain.SourceApplied != sourceApplied || domain.Applied != expectedApplied || domain.SourcePayloadSHA256 == "" || domain.TailSHA256 == "" {
+				t.Fatalf("member native domain proof lost exact source/current cut: %s %+v", id, domain)
+			}
+		}
+		if bytes.Contains(raw, []byte(`"source_image":`)) || bytes.Contains(raw, []byte("secret_access_key")) || bytes.Contains(raw, []byte(`"owner":`)) || bytes.Contains(raw, []byte(`"activation_complete_sha256":`)) {
+			t.Fatal("member-only response disclosed input/secret or borrowed leader product/Complete scope")
+		}
+		// Deliberately do not compare per-member FSM Kind/PayloadSHA256 or
+		// Raft indices against the leader: snapshot install and command replay
+		// can legitimately differ while the full application/native cut agrees.
+		return proof
+	}
+	// Quiesce this test's high-frequency control traffic explicitly. This is
+	// neither a product drain API nor busy-cluster capture qualification. The
+	// failed busy attempts are retained in the engineering execution record.
+	memberDataPausedAt := time.Now().UTC()
+	resumeMemberData := pauseMetaMemberCaptureData(t, dataNodes)
+	defer resumeMemberData() // runs before child stop cleanups, including Fatal
+	memberDataPIDs := make(map[string]int, len(dataNodes))
+	for _, p := range dataNodes {
+		memberDataPIDs[p.spec.Label] = p.cmd.Process.Pid
+	}
+	for i, id := range ids {
+		if i != leader {
+			for _, method := range []string{cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects} {
+				raw, err := callMemberMethod(i, "admin-ak", strings.Repeat("a", 32), method, captureRequest)
+				if err == nil || len(raw) != 0 {
+					t.Fatalf("old leader/product capture accepted a follower or returned evidence on error: %s %s %v", id, method, err)
+				}
+			}
+		}
+		request := memberRequest
+		request.ExpectedNodeID = id
+		var raw json.RawMessage
+		var captureErr error
+		deadline := time.Now().Add(20 * time.Second)
+		for {
+			raw, captureErr = callMemberMethod(i, "admin-ak", strings.Repeat("a", 32), cm.MethodMigrationCaptureMember, request)
+			if captureErr == nil {
+				break
+			}
+			var unavailable *cluster.RPCError
+			if len(raw) != 0 || !errors.As(captureErr, &unavailable) || unavailable.Code != cluster.CodeUnavailable || time.Now().After(deadline) {
+				t.Fatalf("fixed-anchor local member capture failed: %s %v raw=%d", id, captureErr, len(raw))
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		proof := checkMemberCapture(i, raw)
+		if i == unactivatedFollower && proof.RaftBefore.State != "Follower" {
+			t.Fatal("zero-activation fixture did not exercise follower-local evidence")
+		}
+		if err := os.WriteFile(filepath.Join(root, "member-state-"+id+".json"), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Exercise the real CLI on an unactivated follower with the ORIGINAL v1
+	// leader response file. CLI does not refresh the fixed request/cut/hash.
+	memberMetadata := memberRequest
+	memberMetadata.ExpectedNodeID = ids[unactivatedFollower]
+	memberMetadata.Base.SourceImage = nil
+	memberMetadataRaw, err := json.Marshal(memberMetadata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	memberMetadataPath := filepath.Join(root, "member-capture-request.json")
+	if err := os.WriteFile(memberMetadataPath, memberMetadataRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	memberCLIEvidencePath := filepath.Join(root, "member-state-"+ids[unactivatedFollower]+"-cli.json")
+	var memberCommand Command
+	if err := memberCommand.Init("migration-fence", "capture-member", "--config=", "--cluster-config", adminConfigPath, "--service", "meta", "--server", specs[unactivatedFollower].Advertise, "--request-file", memberMetadataPath, "--image-file", filepath.Join(root, "captured-source-image.bin"), "--leader-evidence-file", captureEvidencePath, "--evidence-file", memberCLIEvidencePath); err != nil {
+		t.Fatal(err)
+	}
+	var memberCLIOutput bytes.Buffer
+	memberCLIContext, stopMemberCLI := context.WithTimeout(t.Context(), 12*time.Second)
+	memberCLIError := memberCommand.migrationFence.run(memberCLIContext, &memberCLIOutput)
+	stopMemberCLI()
+	if memberCLIError != nil {
+		t.Fatalf("actual follower member-capture CLI: %v", memberCLIError)
+	}
+	memberCLIProof := checkMemberCapture(unactivatedFollower, memberCLIOutput.Bytes())
+	if memberCLIProof.RaftBefore.State != "Follower" {
+		t.Fatal("actual member-capture CLI did not run on a follower")
+	}
+	memberCLISaved, err := os.ReadFile(memberCLIEvidencePath)
+	if err != nil || !bytes.Equal(memberCLISaved, memberCLIOutput.Bytes()) {
+		t.Fatalf("CLI member evidence differs from sanitized output: %v", err)
+	}
+
+	negativeMember := unactivatedFollower
+	negativeRequest := memberRequest
+	negativeRequest.ExpectedNodeID = ids[negativeMember]
+	missingSource := negativeRequest
+	missingSource.Base.SourceImage = nil
+	wrongSource := negativeRequest
+	wrongSource.Base.SourceImage = append(append([]byte(nil), captureRequest.SourceImage...), 0)
+	wrongSource.Base.SourceImageSHA256 = cm.AuthoritySnapshotImageSHA256(wrongSource.Base.SourceImage)
+	wrongSourceSHA := negativeRequest
+	wrongSourceSHA.Base.SourceImageSHA256 = strings.Repeat("0", 64)
+	wrongExpectedCut := negativeRequest
+	wrongExpectedCut.ExpectedApplication.Last++
+	wrongExpectedCut.ExpectedApplication.Committed++
+	wrongExpectedCut.ExpectedApplication.Applied++
+	wrongNode := negativeRequest
+	wrongNode.ExpectedNodeID = ids[leader]
+	for name, bad := range map[string]cm.HashiCorpMemberStateCaptureRequest{"missing-source": missingSource, "wrong-source-bytes": wrongSource, "wrong-source-sha": wrongSourceSHA, "wrong-expected-cut": wrongExpectedCut, "wrong-local-member": wrongNode} {
+		raw, err := callMemberMethod(negativeMember, "admin-ak", strings.Repeat("a", 32), cm.MethodMigrationCaptureMember, bad)
+		if err == nil || len(raw) != 0 {
+			t.Fatalf("invalid member request produced evidence: %s %v raw=%d", name, err, len(raw))
+		}
+	}
+	rawDeniedMember, deniedMemberErr := callMemberMethod(negativeMember, "client", identity.Identities["client"].SecretAccessKey, cm.MethodMigrationCaptureMember, negativeRequest)
+	var memberPermission *cluster.RPCError
+	if !errors.As(deniedMemberErr, &memberPermission) || memberPermission.Code != cluster.CodePermissionDenied || len(rawDeniedMember) != 0 {
+		t.Fatalf("non-admin member capture admitted or masked by business hold: %v", deniedMemberErr)
+	}
+	memberStatusAfter := make(map[string]cm.Status, len(ids))
+	for i, id := range ids {
+		status, err := metaFirstStartServingStatus(httpClient, specs[i].Advertise)
+		if err != nil || status.Last != memberExpected.Last || status.Committed != memberExpected.Committed || status.Applied != memberExpected.Applied || status.HeadHash != memberExpected.HeadHash || !reflect.DeepEqual(status.DomainApplied, memberExpected.DomainApplied) {
+			t.Fatalf("member observation changed the fixed application cut: %s %+v %v", id, status, err)
+		}
+		memberStatusAfter[id] = status
+		if _, err := os.Lstat(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id])); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("local member evidence created a serving grant: %s %v", id, err)
+		}
+	}
+	followerID := ids[unactivatedFollower]
+	if memberStatusAfter[followerID].Activation != 0 || memberStatusAfter[followerID].Active || memberStatusAfter[followerID].Role != cm.Follower {
+		t.Fatal("member observation activated or promoted the zero-activation follower")
+	}
+	if _, err := os.Lstat(cm.HashiCorpFirstStartActivationCompletePath(roots[followerID])); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("member observation manufactured local Complete: %v", err)
+	}
+	resumeMemberData()
+	memberDataResumedAt := time.Now().UTC()
+	if memberDataResumedAt.Sub(memberDataPausedAt) >= time.Minute {
+		t.Fatal("member-only capture exceeded its bounded test heartbeat quiescence")
+	}
+	assertMetaFirstStartServingHeld(t, httpClient, nodes, leader, identity)
+	memberRuntimeRaw, err := json.Marshal(struct {
+		Version              uint32               `json:"version"`
+		LeaderEvidenceSHA256 string               `json:"leader_evidence_sha256"`
+		Before               map[string]cm.Status `json:"before"`
+		After                map[string]cm.Status `json:"after"`
+		DataPIDs             map[string]int       `json:"quiesced_owned_data_pids"`
+		DataPausedAt         time.Time            `json:"owned_data_paused_at"`
+		DataResumedAt        time.Time            `json:"owned_data_resumed_at"`
+	}{1, leaderEvidenceSHA, memberStatusBefore, memberStatusAfter, memberDataPIDs, memberDataPausedAt, memberDataResumedAt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "member-capture-runtime.json"), memberRuntimeRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("real held meta local member captures=3 leaderEvidence=%s zeroActivationFollower=%s; explicit owned-Data heartbeat quiescence; no busy availability/quorum/product-owner/Complete/serving inference", leaderEvidenceSHA, followerID)
+
 	proofBytes := []byte("explicit operator fixture: Meta product serving admission only")
 	fixtureProof := sha256.Sum256(proofBytes)
 	proofSHA := hex.EncodeToString(fixtureProof[:])

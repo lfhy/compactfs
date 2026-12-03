@@ -1,3 +1,5 @@
+2026-12-04 capture-member先有界读metadata、原v1 leader文件并匹配raw SHA/cut/static binding，再读source原像、调用指定成员exact RPC、严格校验结果并no-replace file/parent Sync。member在解释durable日志前拒绝真实漂移，不完整frontier在原生重建前早拒绝；需要静止窗口，繁忙时可保守失败。 见[接口与实测记录](../docs/hashicorp-member-state-capture-20261204.md)。
+
 2026-12-04 trusted operator proof → Prepare 全员静态链/授权缺失检查 → canonical immutable plan file+parent Sync → Resume 精确全员预检/plan 重 Sync → 每份原 grant file+parent Sync → 全员复核 → .complete file+parent Sync。部分失败后使用原 intent，已授权成员可能已有业务；不 recapture/不更换 proof、时间或 Complete。 见[执行与验收记录](../docs/hashicorp-serving-release-plan-20261204.md)。
 
 2026-12-04 本地原 image/request → exact effects RPC → full durable/native + 两次 owner + 每条 tail 分类 → 严格 nested/outer SHA → 可选 no-replace Sync 证据；业务 tail 拒绝，未知方法不 fallback。 见[实测记录](../docs/hashicorp-initialization-application-effects-20261204.md)。

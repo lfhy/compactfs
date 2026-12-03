@@ -1,3 +1,5 @@
+2026-12-04 新增局部能力：固定leader锚的all-member LocalOnly native/durable捕获。最终五门禁与14份证据/真实产品资源审计通过，仅局部PASS，不能提升整体验收；Meta正面仅静止owned-Data heartbeat窗口，繁忙可用性/whole-target转换/物理和性能资格继续OPEN。 见[接口与实测记录](hashicorp-member-state-capture-20261204.md)。
+
 2026-12-04 局部通过：serving release plan/resume 与本地 CLI 已有四包普通/race、全仓/vet/purebuild和真实Meta/Auth partial→business→resume→换主/冷恢复证据。证明内容仍由trusted operator负责，夹具proof未运行全员验证；完整v6转换、原coordinator读回、fenced rollback及性能/物理项继续OPEN，不提升整体验收状态。 见[执行与实测记录](hashicorp-serving-release-plan-20261204.md)。
 
 2026-12-04 新增局部 PASS：真实同宿主 Meta/Auth 初始化应用效应捕获，完整 normal/race/全仓库/vet/build 及原失败证据齐备。完整生产切换、性能/跨物理机/掉电验收保持 OPEN。 见[实测记录](hashicorp-initialization-application-effects-20261204.md)。

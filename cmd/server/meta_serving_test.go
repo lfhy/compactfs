@@ -188,12 +188,12 @@ func TestMetaServingCanonicalPolicyControlsRPCNodesAndHealth(t *testing.T) {
 func TestMetaServingControlBypassAndLegacyAdmission(t *testing.T) {
 	// The exact bypass table is intentionally closed; similarly prefixed
 	// migration and node methods must never reach a handler while held.
-	for _, method := range []string{cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects, "authority.raft", "node.register", "node.heartbeat"} {
+	for _, method := range []string{cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects, cm.MethodMigrationCaptureMember, "authority.raft", "node.register", "node.heartbeat"} {
 		if !metaServingControlBypass(method) {
 			t.Fatalf("missing internal method %s", method)
 		}
 	}
-	for _, method := range []string{"authority.migration.unknown", cm.MethodMigrationCaptureInitEffects + ".unknown", "authority.revocations.sync", "writerlease.status", "node.list", "backup.protect"} {
+	for _, method := range []string{"authority.migration.unknown", cm.MethodMigrationCaptureInitEffects + ".unknown", cm.MethodMigrationCaptureMember + ".unknown", "authority.revocations.sync", "writerlease.status", "node.list", "backup.protect"} {
 		if metaServingControlBypass(method) {
 			t.Fatalf("expanded bypass %s", method)
 		}

@@ -291,6 +291,10 @@ func validateProductInitializationOwner(o ProductInitializationOwner, s Status, 
 }
 
 func (a *Authority) loadProductInitializationBinding(ctx context.Context, request ProductInitializationCaptureRequest, image AuthoritySnapshotImage, term uint64, charge func([]byte, []byte) error, remaining func() raftstore.ObservationLimits) (ProductInitializationCaptureBinding, error) {
+	return a.loadProductInitializationBindingProfile(ctx, request, image, term, charge, remaining, true, nil)
+}
+
+func (a *Authority) loadProductInitializationBindingProfile(ctx context.Context, request ProductInitializationCaptureRequest, image AuthoritySnapshotImage, term uint64, charge func([]byte, []byte) error, remaining func() raftstore.ObservationLimits, requireComplete bool, checkTarget func(HashiCorpTargetManifest) error) (ProductInitializationCaptureBinding, error) {
 	var zero ProductInitializationCaptureBinding
 	directory, err := normalizeHashiCorpEvidenceDirectory(a.cfg.Directory)
 	if err != nil {
@@ -342,6 +346,11 @@ func (a *Authority) loadProductInitializationBinding(ctx context.Context, reques
 	}
 	if err := validateHashiCorpTargetManifestForRuntime(target, a.cfg); err != nil {
 		return zero, err
+	}
+	if checkTarget != nil {
+		if err := checkTarget(target); err != nil {
+			return zero, err
+		}
 	}
 	var receipt AuthorityConversionReceipt
 	if err := read(AuthorityConversionReceiptPath(directory), maxAuthorityConversionReceiptBytes, &receipt); err != nil {
@@ -401,15 +410,17 @@ func (a *Authority) loadProductInitializationBinding(ctx context.Context, reques
 	if release.HoldSHA256 != holdSHA || release.RolloutMigrationID != hold.RolloutMigrationID || request.ActivationHoldSHA256 != holdSHA || request.ReceiptSHA256 != sidecar.ReceiptSHA256 {
 		return zero, fmt.Errorf("%w: product capture release/request differs", ErrMigrationMismatch)
 	}
-	var complete HashiCorpFirstStartActivationComplete
-	if err := read(HashiCorpFirstStartActivationCompletePath(directory), maxHashicorpFirstStartActivationBytes, &complete); err != nil {
-		return zero, err
-	}
-	if err := validateHashiCorpFirstStartActivationComplete(complete); err != nil {
-		return zero, err
-	}
-	if complete.RolloutMigrationID != hold.RolloutMigrationID || complete.HoldSHA256 != holdSHA || complete.ReleaseSHA256 != hashes[filepath.Base(HashiCorpFirstStartActivationReleasePath(directory))] || complete.CompletedInventorySHA256 != release.CompletedInventorySHA256 || complete.ActivatedTerm > term {
-		return zero, fmt.Errorf("%w: product capture historical completion differs", ErrMigrationMismatch)
+	if requireComplete {
+		var complete HashiCorpFirstStartActivationComplete
+		if err := read(HashiCorpFirstStartActivationCompletePath(directory), maxHashicorpFirstStartActivationBytes, &complete); err != nil {
+			return zero, err
+		}
+		if err := validateHashiCorpFirstStartActivationComplete(complete); err != nil {
+			return zero, err
+		}
+		if complete.RolloutMigrationID != hold.RolloutMigrationID || complete.HoldSHA256 != holdSHA || complete.ReleaseSHA256 != hashes[filepath.Base(HashiCorpFirstStartActivationReleasePath(directory))] || complete.CompletedInventorySHA256 != release.CompletedInventorySHA256 || complete.ActivatedTerm > term {
+			return zero, fmt.Errorf("%w: product capture historical completion differs", ErrMigrationMismatch)
+		}
 	}
 	var inventory HashiCorpTargetStateInventory
 	if err := read(AuthorityConversionInventoryPath(directory), maxStateInventoryDocumentBytes, &inventory); err != nil {
@@ -428,7 +439,7 @@ func (a *Authority) loadProductInitializationBinding(ctx context.Context, reques
 	}
 	return ProductInitializationCaptureBinding{RolloutMigrationID: hold.RolloutMigrationID, AuthorityMigrationID: manifest.MigrationID, TargetMigrationID: target.MigrationID, TargetDigest: target.TargetDigest,
 		AuthorityMigrationSHA256: hashes[authorityMigrationFile], TargetManifestSHA256: hashes[filepath.Base(HashiCorpTargetManifestPath(directory))], ReceiptSHA256: sidecar.ReceiptSHA256, RestoreSidecarSHA256: leaf.RestoreSidecarSHA256,
-		ActivationHoldSHA256: holdSHA, ServingHoldSHA256: hashes[filepath.Base(HashiCorpFirstStartServingHoldPath(directory))], ActivationReleaseSHA256: complete.ReleaseSHA256, ActivationCompleteSHA256: hashes[filepath.Base(HashiCorpFirstStartActivationCompletePath(directory))],
+		ActivationHoldSHA256: holdSHA, ServingHoldSHA256: hashes[filepath.Base(HashiCorpFirstStartServingHoldPath(directory))], ActivationReleaseSHA256: hashes[filepath.Base(HashiCorpFirstStartActivationReleasePath(directory))], ActivationCompleteSHA256: hashes[filepath.Base(HashiCorpFirstStartActivationCompletePath(directory))],
 		BundleSHA256: hold.BundleSHA256, SeedInventorySHA256: hold.SeedInventorySHA256, SeedStateSHA256: sidecar.SeedStateSHA256, CompletedInventorySHA256: inventorySHA, CanonicalRecordsSHA256: nativeVerificationSHA(raw)}, ctx.Err()
 }
 

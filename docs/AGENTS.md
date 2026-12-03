@@ -1,3 +1,5 @@
+2026-12-04 成员采集报告须分别记录compile失败、普通真实两失败、漂移修复、busy两次失败及静止heartbeat正面结果；全门禁最终结果以本步JSON为准。LocalOnly三份证据不自动构成whole-target proof，opaque release proof仍是operator fixture。 见[接口与实测记录](hashicorp-member-state-capture-20261204.md)。
+
 2026-12-04 release plan 报告区分 opaque operator proof 与实际产品恢复测试；.complete 仅表示本地全员授权发布/Sync 完成，不表示当前所有服务 ready、quorum 或掉电资格。不得把逐成员机制通过写成 v6 原 coordinator 修复或性能通过。 见[执行与验收记录](hashicorp-serving-release-plan-20261204.md)。
 
 2026-12-04 应用效应报告保留 union fixture FAIL、主树 Auth join FAIL、独立监听器修复与最终重验；不将局部证据写成完整迁移/性能/跨机通过。 见[实测记录](hashicorp-initialization-application-effects-20261204.md)。

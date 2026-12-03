@@ -1,3 +1,5 @@
+2026-12-04 新增HashiCorp成员本地capture API/RPC/CLI；父337f70fd，20Go/1677输入，最终attempt-v6固定。首次普通两FAIL与v3/v4 Meta繁忙frontier失败保留；v5静止owned-Data心跳窗口三包定向0，v6受影响普通96.681462s/race194.208030s、全仓116.960660s/vet1.664333s/purebuild4.068939s均exit0。四产品变体26次child launch/30次按变体去重端口重绑、14份成员证据与12份grant独立审计通过，无所属残留。产品ELF仍为父337+dirty源，非clean新HEAD性能资格。原完整frontier/固定leader cut/40ms心跳配置与后续全部业务断言保留；无新性能资格。 见[接口与实测记录](../../docs/hashicorp-member-state-capture-20261204.md)。
+
 2026-12-04 已完成独立 serving release plan/resume 本地执行器与 CLI。父 bdd51af7，9 Go/1,668 输入；四包普通 100.538221s、race 193.602661s、全仓 114.506990s、vet 1.615329s、纯 Go build 3.972026s 均 exit0。真实 Meta/Auth 四组共26子进程、30次按组去重端口重绑及 plan/12 grant 精确读回通过，无所属进程残留；opaque proof 仍是明示 operator fixture。原始证据在 /srv/compactfs-xfs/disk2/cpfs-serving-release-root-20261204-d5jyztr_，产品 ELF 为 bdd parent+dirty 源，非 clean新HEAD性能资格。 见[执行与实测记录](../../docs/hashicorp-serving-release-plan-20261204.md)。
 
 2026-12-04 已闭合本地初始化应用效应分类及真实 Meta/Auth 接线：最终八包普通/race、全仓库、vet、纯 Go build 全通过；34 功能源文件与 union-v2 相同，完整 1,663 输入绑定新父版本。原 FAIL 保留。 见[实测记录](../../docs/hashicorp-initialization-application-effects-20261204.md)。

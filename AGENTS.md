@@ -1,3 +1,5 @@
+2026-12-04 新增HashiCorp member-local采集API/精确admin RPC/CLI，固定原leader cut与八份静态记录，不产生quorum/owner/Complete/serving权限。完整迁移、busy可用性、性能与物理资格仍OPEN。 见[接口与实测记录](docs/hashicorp-member-state-capture-20261204.md)。
+
 2026-12-04 首启 serving release 使用独立 v1 不可变全员计划和 completion sidecar；Prepare 先持久化 intent，Resume 只发布原授权字节并重建 file/parent Sync。外部 proof 仍由可信操作者验证，原 v6 coordinator、全员转换与性能/物理验收仍 OPEN。 见[执行与验收记录](docs/hashicorp-serving-release-plan-20261204.md)。
 
 2026-12-04 新增初始化应用效应管理入口已通过完整普通/race/全仓库/vet/pure build；全员转换、release_pending、原 coordinator 读回和性能/物理验收仍 OPEN。 见[实测记录](docs/hashicorp-initialization-application-effects-20261204.md)。

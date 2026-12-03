@@ -1,3 +1,5 @@
+2026-12-04 authority新增hashicorp_member_capture{,_codec}.go与admin_member_state_capture.go；server新增meta_member_capture.go/migration_member_capture.go，auth新增member_capture.go。原native/durable/static-chain helper显式区分member profile和旧leader profile，无新目录/模块/依赖。 见[接口与实测记录](../docs/hashicorp-member-state-capture-20261204.md)。
+
 2026-12-04 fs/cluster/authority/hashicorp_first_start_serving_release{,_io}.go 实现计划与持久化；cmd/server/migration_serving_release.go 注册本地 prepare/resume。独立 I/O 故障测试在 authority，真实 Meta/Auth 部分发布恢复在既有产品进程测试；无新目录。 见[执行与验收记录](../docs/hashicorp-serving-release-plan-20261204.md)。
 
 2026-12-04 新文件归 fs/cluster/authority、auth、placement、writerlease、fs/meta 和 fs/replica；已有 cmd/auth/server 接线，没有目录/依赖/格式迁移。 见[实测记录](../docs/hashicorp-initialization-application-effects-20261204.md)。

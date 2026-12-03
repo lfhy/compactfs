@@ -1,3 +1,5 @@
+2026-12-04 地图新增member-local API/DTO/admin RPC与CLI，显式区分原leader barrier、原八静态记录、本地complete frontier、外部固定anchor和未实现whole-proof consumer；记录busy可用性限制。 见[接口与实测记录](../docs/hashicorp-member-state-capture-20261204.md)。
+
 2026-12-04 新 plan/complete v1、Prepare/Resume API 和 no-replace/fsync 归 authority；本地 CLI/TOML 归 cmd/server，实际产品回归归 cmd/server、cmd/auth。没有新增目录、依赖、RPC、默认 engine 或卷格式。 见[执行与验收记录](../docs/hashicorp-serving-release-plan-20261204.md)。
 
 2026-12-04 新增应用效应 API 属 authority，专家分类归 auth/placement/writerlease/meta，namespace 接线归 replica，产品/RPC/CLI 归 cmd；无新目录或依赖。 见[实测记录](../docs/hashicorp-initialization-application-effects-20261204.md)。

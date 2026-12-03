@@ -54,6 +54,7 @@ type HashiCorpDurableStateVerification struct {
 type nativeDurableVerification struct {
 	out            HashiCorpDurableStateVerification
 	initialization *productInitializationVerification
+	member         *memberStateVerification
 }
 
 // VerifyHashiCorpDurableState additionally verifies the actual retained Raft
@@ -97,7 +98,7 @@ func sameDurableRaftFrontier(before, after hashicorpraft.Status) bool {
 
 func (v *nativeDurableVerification) capture(ctx context.Context, a *Authority, node *hashicorpraft.Node, native HashiCorpNativeStateVerification, journal []Entry, cut startupReplayCut, participants map[string]SnapshotParticipant, readers map[string]func(context.Context) (uint64, error), limits raftstore.ObservationLimits) error {
 	if !sameDurableRaftFrontier(native.RaftBefore, native.RaftBefore) {
-		return fmt.Errorf("%w: durable verification requires a complete Raft frontier", ErrNotReady)
+		return fmt.Errorf("%w: durable verification requires a complete Raft frontier (last=%d commit=%d applied=%d)", ErrNotReady, native.RaftBefore.Last, native.RaftBefore.Commit, native.RaftBefore.Applied)
 	}
 	if native.Records >= limits.Records || native.Bytes >= limits.Bytes {
 		return raftstore.ErrObservationLimit
@@ -106,6 +107,13 @@ func (v *nativeDurableVerification) capture(ctx context.Context, a *Authority, n
 	observed, err := node.ObserveDurableState(ctx, remaining)
 	if err != nil {
 		return err
+	}
+	// Local-only member capture has no leader barrier. Replication can append
+	// after the native window was sampled, including while Verify callbacks
+	// run. Reject that changed window before interpreting newly observed logs
+	// against its older application/FSM cut as if they were corruption.
+	if v.member != nil && !sameMemberRaftWindow(native.RaftBefore, node.Status()) {
+		return fmt.Errorf("%w: member Raft frontier changed before durable verification", ErrNotReady)
 	}
 	if observed.Identity != native.Identity {
 		return ErrEngineIdentity
@@ -117,7 +125,17 @@ func (v *nativeDurableVerification) capture(ctx context.Context, a *Authority, n
 	if err := verifyDurableStableTerms(observed.Store.Store.Uint64, native.RaftBefore.Term); err != nil {
 		return err
 	}
-	anchors := []durableRaftAnchor{{cut.watermark.Index, cut.watermark.Term}, {native.RaftBefore.Applied, native.RaftBefore.Term}}
+	anchors := []durableRaftAnchor{{cut.watermark.Index, cut.watermark.Term}}
+	if v.member == nil {
+		// Only a fresh leader barrier establishes currentTerm at the endpoint.
+		anchors = append(anchors, durableRaftAnchor{native.RaftBefore.Applied, native.RaftBefore.Term})
+	} else {
+		endpoint, err := memberDurableEndpointAnchor(observed, native.RaftBefore)
+		if err != nil {
+			return err
+		}
+		anchors = append(anchors, endpoint)
+	}
 	for _, log := range logs {
 		anchors = append(anchors, durableRaftAnchor{log.Index, log.Term})
 	}

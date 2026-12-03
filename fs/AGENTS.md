@@ -1,3 +1,5 @@
+2026-12-04 member-local观察复用完整native/durable恢复链及原本地Apply所有权；不改导出、卷格式、Sync、RF3或Lease/Fencing确认边界。 见[接口与实测记录](../docs/hashicorp-member-state-capture-20261204.md)。
+
 2026-12-04 Authority 新增本地 trusted-operator release plan/resume，不修改导出、卷/WAL/快照格式、RF3 或确认边界。逐成员授权不等于跨目录原子切换，业务仍须原 fresh quorum/generation/lease/fencing。 见[执行与验收记录](../docs/hashicorp-serving-release-plan-20261204.md)。
 
 2026-12-04 初始化效应仅是历史本地观察；完整 native/durable 验证先行，保留原导出、Sync、RF3、租约与卷格式。 见[实测记录](../docs/hashicorp-initialization-application-effects-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 增量实现：CaptureHashiCorpMemberState及exact admin/CLI固定外部原leader文件/cut，核完整native与本地恢复链，不要求follower产品owner/Complete。漂移先判NotReady，已知不完整frontier先拒绝；卷格式/Sync/Lease/Fencing/RF3/导出与默认引擎不变。原繁忙拒绝与静止心跳窗口正面结果分开，最终五门禁与真实Meta/Auth资源/14份证据审计通过；整体迁移/正式性能/物理仍OPEN。 见[接口与实测记录](hashicorp-member-state-capture-20261204.md)。
+
 2026-12-04 增量结果：独立首启 serving release v1 plan/.complete 与 prepare/resume CLI 完成，固定全员intent先持久化，再补齐原授权；业务/换主/冷恢复后精确重试。普通/race/全仓/vet/纯Go构建与真实Meta/Auth资源复核通过。原coordinator post-activation完整inventory读回、全员证明/控制历史/verified consumer及安全回滚仍OPEN；没有新增性能或物理资格。 见[执行与实测记录](hashicorp-serving-release-plan-20261204.md)。
 
 2026-12-04 新增应用效应 API/RPC/CLI 与四域专家分类，真实 Meta/Auth normal/race 和完整门禁通过，旧 v1/卷格式/Sync/quorum/RF3/导出不变。全员转换、原 coordinator、release/回滚、正式性能和物理验收未完成。 见[实测记录](hashicorp-initialization-application-effects-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 OPEN：真实Meta高频40ms×3 Data heartbeat约75Raft barrier/s，成员Last长期领先Commit/Applied一条，完整稳定frontier采集可保守拒绝；正面测试显式暂停仅自有Data心跳，不能授busy可用性或operator drain资格。另仍OPEN原coordinator raw-raft.db读回、全员语义proof/控制历史/serving consumer、v6完整迁移和fenced rollback、正式old/new性能/在线重建写入/剩余门禁与跨物理机/真实掉电。 见[接口与实测记录](../../docs/hashicorp-member-state-capture-20261204.md)。
+
 2026-12-04 CLOSED scoped 本地 immutable release intent/partial grant retry：先 Sync完整plan，逐成员固定原grant并Sync，错误可留partial，业务/换主/冷恢复后Resume保持原proof/time/Complete；实际普通/race/全仓/vet/build及资源审计通过。OPEN 全员外部证明验证、原v6/coordinator读回接线、完整held/control历史与fenced rollback。新 API 信任operator的opaque proof验证声明，实际产品使用fixture，不能据此宣称完整HashiCorp生产切换或性能/跨机/掉电通过。 见[执行与实测记录](../../docs/hashicorp-serving-release-plan-20261204.md)。
 
 2026-12-04 CLOSED 仅本地应用效应：Auth 零 tail；Meta 严格 markers/identity/fences。OPEN 全员/follower、控制/held 历史、原 coordinator target readback changed after confirm、durable release intent/部分授权恢复/fenced rollback、正式性能差距/在线 RAID rebuild 写入/物理资格。 见[实测记录](../../docs/hashicorp-initialization-application-effects-20261204.md)。

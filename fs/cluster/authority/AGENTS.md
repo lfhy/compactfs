@@ -1,3 +1,5 @@
+2026-12-04 CaptureHashiCorpMemberState只在新member分支免leader barrier；持Apply锁后先拒绝不完整Last/Commit/Applied，ObserveDurableState后先识别真实frontier漂移再解释日志。全量native/所有snapshot/连续恢复suffix及双读八静态记录保持，endpoint term取owned log/snapshot。旧leader verifier保留原barrier，产品capture保留原owner/Complete。 见[接口与实测记录](../../../docs/hashicorp-member-state-capture-20261204.md)。
+
 2026-12-04 Prepare/ResumeHashiCorpFirstStartServingRelease 使用 canonical v1 plan 固定全员 root、proof 原字节、时间及历史 Complete。每轮 Resume 在首个 grant 前重新 Sync plan 文件和父目录，每份 grant（含已存在相同字节）重新 Sync，最后发布独立 .complete；错误可留 durable partial。拒绝根目录重复/全部祖孙重叠及 symlink，不只检查排序相邻项。原单成员 publisher 字节兼容，Load/Marshal 不验证外部 proof 含义。 见[执行与验收记录](../../../docs/hashicorp-serving-release-plan-20261204.md)。
 
 2026-12-04 可选 SnapshotParticipant.ClassifyInitialization 在原 barrier/apply 窗口消费独立 owned source/tail，拒绝源后 abort/foreign domain，逐项绑定旧 proof cut/count；不改变 v1 DTO。 见[实测记录](../../../docs/hashicorp-initialization-application-effects-20261204.md)。

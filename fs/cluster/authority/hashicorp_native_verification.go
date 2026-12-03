@@ -111,7 +111,7 @@ func (a *Authority) verifyHashiCorpNativeState(ctx context.Context, sourceImage 
 		return zero, err
 	}
 	initial := r.node.Status()
-	if err := a.hashicorpObservationAdmission(ctx, r, initial, 0); err != nil {
+	if err := a.nativeVerificationAdmission(ctx, r, initial, 0, durable); err != nil {
 		return zero, err
 	}
 	if image.ClusterID != a.cfg.ClusterID || image.SourceEpoch > a.cfg.Epoch {
@@ -119,18 +119,31 @@ func (a *Authority) verifyHashiCorpNativeState(ctx context.Context, sourceImage 
 	}
 	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 	defer stop()
-	if err := r.node.ReadBarrier(call); err != nil {
-		return zero, mapHashicorpLeadershipError(err)
+	if durable == nil || durable.member == nil {
+		if err := r.node.ReadBarrier(call); err != nil {
+			return zero, mapHashicorpLeadershipError(err)
+		}
 	}
 	a.raftApplyMu.Lock()
 	defer a.raftApplyMu.Unlock()
 	out.RaftBefore = r.node.Status()
-	if err := a.hashicorpObservationAdmission(call, r, out.RaftBefore, initial.Term); err != nil {
+	if err := a.nativeVerificationAdmission(call, r, out.RaftBefore, initial.Term, durable); err != nil {
 		return zero, err
+	}
+	if durable != nil && durable.member != nil && !sameDurableRaftFrontier(out.RaftBefore, out.RaftBefore) {
+		// A follower can still be committing/dispatching replication even when
+		// its application cut is caught up. Do not hold the Apply lock across
+		// native reconstruction for a window we already know cannot qualify.
+		return zero, fmt.Errorf("%w: member capture requires a complete Raft frontier (last=%d commit=%d applied=%d)", ErrNotReady, out.RaftBefore.Last, out.RaftBefore.Commit, out.RaftBefore.Applied)
 	}
 	journal, cut, err := a.validatedNativeJournal(call, image, nil, charge)
 	if err != nil {
 		return zero, err
+	}
+	if durable != nil && durable.member != nil {
+		if err := durable.member.validateApplication(hashicorpApplicationCut(cut.Status)); err != nil {
+			return zero, err
+		}
 	}
 	previous := cut.watermark
 	if previous.Index > out.RaftBefore.Commit || previous.Index > out.RaftBefore.Applied || previous.Term > initial.Term ||
@@ -247,6 +260,11 @@ func (a *Authority) verifyHashiCorpNativeState(ctx context.Context, sourceImage 
 		if err := durable.capture(call, a, r.node, out, journal, cut, participants, readers, limits); err != nil {
 			return zero, err
 		}
+		if durable.member != nil {
+			if err := durable.member.capture(call, a, r, image, cut.Status, out, durable.out); err != nil {
+				return zero, err
+			}
+		}
 		if durable.initialization != nil {
 			if err := durable.initialization.capture(call, a, r, image, cut.Status, out, durable.out, journal, participants); err != nil {
 				return zero, err
@@ -254,11 +272,16 @@ func (a *Authority) verifyHashiCorpNativeState(ctx context.Context, sourceImage 
 		}
 	}
 	out.RaftAfter = r.node.Status()
-	if err := a.hashicorpObservationAdmission(call, r, out.RaftAfter, initial.Term); err != nil {
+	if err := a.nativeVerificationAdmission(call, r, out.RaftAfter, initial.Term, durable); err != nil {
 		return zero, err
 	}
 	if durable != nil && !sameDurableRaftFrontier(out.RaftBefore, out.RaftAfter) {
 		return zero, fmt.Errorf("%w: Raft frontier changed during durable verification", ErrNotReady)
+	}
+	if durable != nil && durable.member != nil {
+		if err := durable.member.finalCheck(call, a, r, out.RaftBefore, out.RaftAfter); err != nil {
+			return zero, err
+		}
 	}
 	if durable != nil && durable.initialization != nil {
 		if err := durable.initialization.finalCheck(call, a, r, out.RaftAfter); err != nil {

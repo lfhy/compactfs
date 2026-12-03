@@ -1,3 +1,5 @@
+2026-12-04 Meta member捕获不借leader Files owner，仍走exact管理旁路及原认证/缓存撤销。capture-member新增--leader-evidence-file和migration_fence.capture_leader_evidence_file；真实Meta正面采集明确暂停仅自有Data的40ms心跳，三Meta始终运行，立即CONT后保留全RF3/换主/冷恢复；busy失败原证保留，不更改完整frontier判据或心跳配置。 见[接口与实测记录](../../docs/hashicorp-member-state-capture-20261204.md)。
+
 2026-12-04 migration-serving-release 使用 cluster.migration_serving_release TOML、默认 2m whole-operation timeout；prepare 固定 UTC authorized-at，proof<=32MiB、map<=64KiB。resume 不注册新 proof/time/completion/service 参数；输出只含摘要，stdout 错误保留已持久副作用。实际 Meta 夹具通过 CLI prepare/resume 与 API exact retry，不更改原进程/业务断言。 见[执行与验收记录](../../docs/hashicorp-serving-release-plan-20261204.md)。
 
 2026-12-04 新 effects CLI/Meta handler 复用原窗口和 no-replace file/dir Sync 证据发布；实际三 Meta/三 RF3 Data normal/race 覆盖 held 成功、业务 tail 拒绝且无输出文件。 见[实测记录](../../docs/hashicorp-initialization-application-effects-20261204.md)。

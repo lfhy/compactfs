@@ -1,3 +1,5 @@
+2026-12-04 成员采集架构为原认证→exact admin→固定外部leader anchor→本地lifetime gate/Apply window→完整journal/native/owned durable/snapshot重建→双读八份canonical链→LocalOnly摘要。没有ReadBarrier、owner/Complete/serving权限；旧leader路径不变。 见[接口与实测记录](../docs/hashicorp-member-state-capture-20261204.md)。
+
 2026-12-04 authority 拥有 HashiCorp 首启 release plan/complete 独立 v1 和逐成员文件执行器，cmd/server 只组装本地 CLI。它消费可信操作者已验证声明，不是新共识、跨服务事务或自动 v6 serving 决策；原业务 quorum/租约继续执行。 见[执行与验收记录](../docs/hashicorp-serving-release-plan-20261204.md)。
 
 2026-12-04 Authority 先完成原 quorum/FSM/native/durable 校验，再在两次产品 owner 观察之间消费各域 owned 输入；namespace 与 placement 独立身份 SHA 必须相等，观察不等于授权。 见[实测记录](../docs/hashicorp-initialization-application-effects-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 本步成员采集使用单宿主真实三Meta/三RF3Data与三Auth产品，CGO0/off、race CGO1/off，disk2隔离根及短TMPDIR，1677输入冻结。Meta采集段显式STOP/CONT仅本次3Data心跳并记录PID/时间，3Meta始终运行；这不是繁忙集群、跨物理机、掉电或性能资格。未写/data1、未停用户服务/修改engine2。 见[接口与实测记录](hashicorp-member-state-capture-20261204.md)。
+
 2026-12-04 serving release qualification：单宿主linux/amd64、Go1.26.0、CGO0/GOWORKoff（race CGO1）；只用拥有的disk2隔离目录，短TMPDIR /srv/compactfs-xfs/disk2/sp.ggqk5zpa。实际Meta/Auth四组26产品子进程和按组去重30端口检查，无所属残留；1,668输入冻结。未写/data1、未停服务、未改engine2，未跑性能矩阵；不能推断跨物理机或实际掉电。 见[执行与实测记录](hashicorp-serving-release-plan-20261204.md)。
 
 2026-12-04 本步仅 disk2 隔离目录、CGO0/GOWORKoff（race CGO1）、实际同宿主 Meta/Auth 产品；26 次 child launch/每变体去重共30端口审计，不是跨机/性能/掉电资格。无 /data1、服务或 engine2 修改。 见[实测记录](hashicorp-initialization-application-effects-20261204.md)。

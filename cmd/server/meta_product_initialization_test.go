@@ -95,7 +95,7 @@ func TestMetaProductInitializationRejectsIncompleteRetiredAndStaleOwners(t *test
 }
 
 func TestMetaCaptureAdminSessionRetainsOriginalCachedRevocation(t *testing.T) {
-	for _, captureMethod := range []string{cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects} {
+	for _, captureMethod := range []string{cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects, cm.MethodMigrationCaptureMember} {
 		t.Run(captureMethod, func(t *testing.T) {
 			// Use the original Files principal callbacks with a legal pure-admin identity.
 			// No Auth client/catalog is installed: an accidental user Refresh would fail.

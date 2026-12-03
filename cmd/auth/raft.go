@@ -95,9 +95,15 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 	var authServer *clusterauth.Server
 	var initialization *authInitializationOwner
 	var captureInit cluster.RPCHandler
+	var captureMember cluster.RPCHandler
 	migrationAdmin := authMigrationAdmin(authority, func() *clusterauth.Server { return authServer })
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		switch method {
+		case cm.MethodMigrationCaptureMember:
+			if captureMember == nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "Auth member capture unavailable")
+			}
+			return captureMember(ctx, p, method, raw)
 		case cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects:
 			if captureInit == nil {
 				return nil, cluster.Error(cluster.CodeUnavailable, "Auth initialization capture unavailable")
@@ -149,6 +155,7 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 	life, cancel := context.WithCancel(ctx)
 	initialization = &authInitializationOwner{server: auth, life: life}
 	captureInit = authInitializationCaptureHandler(authority, initialization)
+	captureMember = authMemberStateCaptureHandler(authority, auth, life)
 	done := make(chan error, 1)
 	go func() { done <- clusterruntime.ServeListener(life, listener, mux); cancel() }()
 	defer func() { cancel(); result = errors.Join(result, <-done) }()

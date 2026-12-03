@@ -259,6 +259,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	leaseAdmin := writerlease.AdminHandler(leases)
 	snapshotAdmin := cm.AdminSnapshotHandler(authority)
 	initializationAdmin := newMetaProductInitializationHandler(authority, &active)
+	var memberAdmin cluster.RPCHandler
 	migrationAdmin := newMetaMigrationAdminHandler(authority, func() *clusterfs.Server {
 		if published := active.Load(); published != nil {
 			return published.files
@@ -267,6 +268,12 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	})
 	raftCompactionAdmin := cm.AdminRaftWALCompactionHandler(authority, c.allowRaftWALCompaction)
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+		if method == cm.MethodMigrationCaptureMember {
+			if memberAdmin == nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "Meta member capture unavailable")
+			}
+			return memberAdmin(ctx, p, method, raw)
+		}
 		if method == cm.MethodMigrationCaptureInit || method == cm.MethodMigrationCaptureInitEffects {
 			return initializationAdmin(ctx, p, method, raw)
 		}
@@ -357,6 +364,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	})
 	life, cancel := context.WithCancel(ctx)
 	defer cancel()
+	memberAdmin = newMetaMemberStateCaptureHandler(authority, life)
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
 	done := make(chan error, 1)
 	// Serve owns the listener once launched and closes it on every return. The
