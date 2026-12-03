@@ -1,3 +1,5 @@
+2026-12-04 server migration-fence capture-init dispatches the exact new admin RPC for Meta/Auth with bounded local metadata and source bytes, strict response bindings and independent no-replace mode 0600 evidence publication. CLI grants no serving authority. See [record](../docs/hashicorp-product-initialization-capture-20261204.md).
+
 2026-12-04 Gateway follower test now retains its replica endpoint before Gateway/Run startup using the existing listener owner; original bind-conflict race FAIL is retained, production unchanged. Isolated parent+one-test affected normal/race/full/vet/pure build pass on1639 frozen inputs. Pending initialization capture was archived and excluded, then must be restored/requalified. See [record](../docs/metadata-replica-gateway-listener-20261204.md).
 
 2026-12-03 Meta first-start Linux opt-in process qualification uses the real server/Data Run composition and unchanged production gates on core28adcad7. It is a test-only addition; Complete remains separate from Files readiness and external ProofSet validation remains unimplemented. See [Meta process record](../docs/meta-hashicorp-first-start-serving-process-20261203.md).

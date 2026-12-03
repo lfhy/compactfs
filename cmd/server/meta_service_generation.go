@@ -52,8 +52,9 @@ func (g metaServiceGeneration) Admit(ctx context.Context) error {
 }
 
 type metaPublishedFiles struct {
-	files *clusterfs.Server
-	gate  func(context.Context) error
+	files          *clusterfs.Server
+	gate           func(context.Context) error
+	initialization *metaProductInitialization
 }
 
 func metaFilesHealth(active *atomic.Pointer[metaPublishedFiles], ready func() error) http.HandlerFunc {

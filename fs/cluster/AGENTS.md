@@ -1,3 +1,5 @@
+2026-12-04 Optional authority.migration.capture_init binds actual product milestones to bounded complete durable verification; shared handler requires admin and exact service/request binding. Existing wire/volume/v1 verifier contracts and original quorum/fencing remain. Local ownership is not distributed permission. See [record](../../docs/hashicorp-product-initialization-capture-20261204.md).
+
 2026-12-03 Weighted Authority now preserves definite no-index preappend refusal without retiring activation; nonzero proposals and either existing unknown cause retain original ErrIndeterminate/retirement. Real old4FAIL+1positive, fixed Authority/Lease normal/race and all main gates pass on1639 frozen inputs. No API/format/Sync/quorum or throughput claim. See [record](../../docs/authority-weighted-preappend-refusal-20261203.md).
 
 2026-12-03 Fused create/prepare Gate fold NOT_ADOPTED after fixed screen. No new distributed interface/format/admission merged; all1634baseline Go/module inputs restored. See [record](../../docs/files-create-prepare-gate-screen-20261203.md).

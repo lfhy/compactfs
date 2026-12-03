@@ -93,9 +93,16 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 		}
 	}
 	var authServer *clusterauth.Server
+	var initialization *authInitializationOwner
+	var captureInit cluster.RPCHandler
 	migrationAdmin := authMigrationAdmin(authority, func() *clusterauth.Server { return authServer })
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		switch method {
+		case cm.MethodMigrationCaptureInit:
+			if captureInit == nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "Auth initialization capture unavailable")
+			}
+			return captureInit(ctx, p, method, raw)
 		case cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus:
 			return migrationAdmin(ctx, p, method, raw)
 		default:
@@ -108,6 +115,9 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 	}
 	authServer = auth
 	defer func() {
+		if initialization != nil {
+			initialization.revoke()
+		}
 		// RPC work may transact; consensus work may Apply. Drain each owner
 		// before releasing the database borrowed by either path.
 		stop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -137,6 +147,8 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 		_ = json.NewEncoder(w).Encode(authority.Status())
 	})
 	life, cancel := context.WithCancel(ctx)
+	initialization = &authInitializationOwner{server: auth, life: life}
+	captureInit = authInitializationCaptureHandler(authority, initialization)
 	done := make(chan error, 1)
 	go func() { done <- clusterruntime.ServeListener(life, listener, mux); cancel() }()
 	defer func() { cancel(); result = errors.Join(result, <-done) }()
@@ -145,12 +157,18 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 			return err
 		}
 	}
-	activate := func(ctx context.Context, _ cm.Status) error {
+	activate := func(ctx context.Context, incoming cm.Status) error {
 		seed, err := auth.ReplicationSeed(ctx)
 		if err != nil {
 			return err
 		}
-		return authority.Bootstrap(ctx, "auth", seed)
+		if err := authority.Bootstrap(ctx, "auth", seed); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return initialization.publish(incoming)
 	}
 	var startErr error
 	if clusterruntime.UsesHashicorpConsensus(cfg) {

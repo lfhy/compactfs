@@ -247,6 +247,11 @@ func (a *Authority) verifyHashiCorpNativeState(ctx context.Context, sourceImage 
 		if err := durable.capture(call, a, r.node, out, journal, cut, participants, readers, limits); err != nil {
 			return zero, err
 		}
+		if durable.initialization != nil {
+			if err := durable.initialization.capture(call, a, r, image, cut.Status, out, durable.out); err != nil {
+				return zero, err
+			}
+		}
 	}
 	out.RaftAfter = r.node.Status()
 	if err := a.hashicorpObservationAdmission(call, r, out.RaftAfter, initial.Term); err != nil {
@@ -254,6 +259,11 @@ func (a *Authority) verifyHashiCorpNativeState(ctx context.Context, sourceImage 
 	}
 	if durable != nil && !sameDurableRaftFrontier(out.RaftBefore, out.RaftAfter) {
 		return zero, fmt.Errorf("%w: Raft frontier changed during durable verification", ErrNotReady)
+	}
+	if durable != nil && durable.initialization != nil {
+		if err := durable.initialization.finalCheck(call, a, r, out.RaftAfter); err != nil {
+			return zero, err
+		}
 	}
 	raw, err := json.Marshal(out)
 	if err != nil {

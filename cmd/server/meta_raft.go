@@ -258,6 +258,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	registration := namespaceRegistry(cfg, registry.Handle)
 	leaseAdmin := writerlease.AdminHandler(leases)
 	snapshotAdmin := cm.AdminSnapshotHandler(authority)
+	initializationAdmin := newMetaProductInitializationHandler(authority, &active)
 	migrationAdmin := newMetaMigrationAdminHandler(authority, func() *clusterfs.Server {
 		if published := active.Load(); published != nil {
 			return published.files
@@ -266,6 +267,9 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	})
 	raftCompactionAdmin := cm.AdminRaftWALCompactionHandler(authority, c.allowRaftWALCompaction)
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+		if method == cm.MethodMigrationCaptureInit {
+			return initializationAdmin(ctx, p, method, raw)
+		}
 		if isMigrationAdminMethod(method) {
 			return migrationAdmin(ctx, p, method, raw)
 		}
@@ -524,7 +528,8 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 				backupMu.Lock()
 				backupHandler = newNamespaceBackupHandler(services.roots.backupSource(), cfg.ClusterID, newClusterBackupHandler(services.roots.backupSource(), cfg.ClusterID, services.Runtime.FileSystem.VolumeID(), services.roots.protection), services.roots.protection)
 				backupMu.Unlock()
-				active.Store(&metaPublishedFiles{files: services.Files, gate: generationGate})
+				active.Store(&metaPublishedFiles{files: services.Files, gate: generationGate,
+					initialization: &metaProductInitialization{generation: generation, life: life, service: serviceCtx}})
 			}
 		}
 		select {

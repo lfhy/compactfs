@@ -23,6 +23,7 @@ import (
 	"github.com/lfhy/compactfs/fs/cluster"
 	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	"github.com/lfhy/compactfs/utils/raftstore"
 )
 
 const authFirstStartServingHelperEnv = "CPFS_AUTH_FIRST_START_SERVING_HELPER"
@@ -491,6 +492,39 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	t.Cleanup(httpClient.CloseIdleConnections)
 	leader, _ := waitAuthFirstStartServingLeader(t, httpClient, nodes, 2, false, 0)
 	assertAuthFirstStartServingHeld(t, httpClient, nodes, leader, identity)
+	receiptSHA, err := cm.AuthorityConversionReceiptSHA256(receipt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holdSHA, err := cm.HashiCorpFirstStartActivationHoldSHA256(hold)
+	if err != nil {
+		t.Fatal(err)
+	}
+	captureRequest := cm.ProductInitializationCaptureRequest{Version: cm.ProductInitializationCaptureVersion, AuthorityService: "auth",
+		RolloutMigrationID: fence.MigrationID, TargetDigest: target.TargetDigest, ReceiptSHA256: receiptSHA, ActivationHoldSHA256: holdSHA,
+		SourceImageSHA256: cm.AuthoritySnapshotImageSHA256(imageRaw), SourceImage: imageRaw,
+		Limits: raftstore.ObservationLimits{Records: raftstore.MaxObservationRecords, Bytes: raftstore.MaxObservationBytes}}
+	capture := func(index int, key, secret string, request cm.ProductInitializationCaptureRequest) (cm.ProductInitializationCapture, error) {
+		ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+		defer cancel()
+		rpc, err := cluster.DialRPC(ctx, specs[index].Advertise+clusterauth.ControlPath, cluster.RPCClientConfig{ClusterID: identity.ClusterID,
+			NodeID: clusterauth.NodeID, AccessKeyID: key, SecretAccessKey: secret, MaxMessageBytes: 64 << 20})
+		if err != nil {
+			return cm.ProductInitializationCapture{}, err
+		}
+		defer rpc.Close()
+		var raw json.RawMessage
+		if err := rpc.Call(ctx, cm.MethodMigrationCaptureInit, request, &raw); err != nil {
+			return cm.ProductInitializationCapture{}, err
+		}
+		return cm.DecodeProductInitializationCapture(raw)
+	}
+	// Before activation there is neither an initialized owner nor its complete
+	// binding. A valid-looking request must never turn status into init evidence.
+	if _, err := capture(leader, "admin-ak", strings.Repeat("a", 32), captureRequest); err == nil {
+		t.Fatal("uninitialized Auth returned product capture")
+	}
+
 	completed, err := cm.InspectHashiCorpTargetState(target, states, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
@@ -516,6 +550,58 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	complete, err := cm.HashiCorpFirstStartActivationCompleted(roots[ids[leader]])
 	if err != nil || !complete {
 		t.Fatalf("real activated leader has no durable completion: %t %v", complete, err)
+	}
+	assertAuthFirstStartServingHeld(t, httpClient, nodes, leader, identity)
+	initializedCapture, err := capture(leader, "admin-ak", strings.Repeat("a", 32), captureRequest)
+	if err != nil {
+		t.Fatalf("actual held Auth initialization capture: %v", err)
+	}
+	if initializedCapture.AuthorityService != "auth" || !initializedCapture.Owner.AuthBootstrapped || initializedCapture.Owner.MetaFenceAll || initializedCapture.Owner.MetaAuthorityBound || initializedCapture.Owner.MetaServicesOpened ||
+		initializedCapture.Owner.NodeID != ids[leader] || initializedCapture.Owner.Term != leaderStatus.Term || initializedCapture.Owner.Activation != leaderStatus.Activation ||
+		initializedCapture.Live.Term != leaderStatus.Term || !initializedCapture.Live.Active || initializedCapture.Durable.Native.SourceImageSHA256 != captureRequest.SourceImageSHA256 ||
+		initializedCapture.Durable.Native.Application.Last != 2 || initializedCapture.Durable.Native.Application.DomainApplied["auth"] != 2 || initializedCapture.Binding.ActivationHoldSHA256 != holdSHA || initializedCapture.Binding.ReceiptSHA256 != receiptSHA {
+		t.Fatalf("capture does not bind real Auth initialization: owner=%+v live=%+v", initializedCapture.Owner, initializedCapture.Live)
+	}
+	sanitizedCapture, err := json.Marshal(initializedCapture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(sanitizedCapture), "secret_access_key") || strings.Contains(string(sanitizedCapture), `"source_image":`) {
+		t.Fatal("product capture disclosed source image or credential fields")
+	}
+	if err := os.WriteFile(filepath.Join(root, "actual-held-auth-initialization-capture.json"), sanitizedCapture, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if _, err := os.Lstat(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id])); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("capture created serving authorization for %s: %v", id, err)
+		}
+	}
+	for _, key := range []string{"meta-ak", specs[leader].Config.ReplicaAccessKeyID} {
+		secret := strings.Repeat("m", 32)
+		if key != "meta-ak" {
+			secret = specs[leader].Config.ReplicaSecretAccessKey
+		}
+		if _, err := capture(leader, key, secret, captureRequest); err == nil {
+			t.Fatalf("non-admin %s captured initialization", key)
+		}
+	}
+	for _, bad := range []cm.ProductInitializationCaptureRequest{
+		func() cm.ProductInitializationCaptureRequest { q := captureRequest; q.Version++; return q }(),
+		func() cm.ProductInitializationCaptureRequest {
+			q := captureRequest
+			q.AuthorityService = "meta"
+			return q
+		}(),
+		func() cm.ProductInitializationCaptureRequest {
+			q := captureRequest
+			q.SourceImageSHA256 = strings.Repeat("0", 64)
+			return q
+		}(),
+	} {
+		if _, err := capture(leader, "admin-ak", strings.Repeat("a", 32), bad); err == nil {
+			t.Fatal("malformed/mismatched capture request accepted")
+		}
 	}
 	assertAuthFirstStartServingHeld(t, httpClient, nodes, leader, identity)
 	// This named fixture is deliberately NOT a verified coordinator proof set.
@@ -610,6 +696,10 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	oldLeader, oldTerm := leader, leaderStatus.Term
 	nodes[oldLeader].stop(t)
 	leader, leaderStatus = waitAuthFirstStartServingLeader(t, httpClient, nodes, 3, true, oldTerm)
+	replacementCapture, err := capture(leader, "admin-ak", strings.Repeat("a", 32), captureRequest)
+	if err != nil || replacementCapture.Owner.NodeID != ids[leader] || replacementCapture.Owner.Term != leaderStatus.Term || replacementCapture.Owner.Term <= initializedCapture.Owner.Term || replacementCapture.Owner.Activation != leaderStatus.Activation || replacementCapture.Durable.Native.Application.Last != 3 || replacementCapture.Durable.Native.Application.DomainApplied["auth"] != 3 {
+		t.Fatalf("replacement capture did not bind its current owner and original-image tail: owner=%+v err=%v", replacementCapture.Owner, err)
+	}
 	assertServices(leader, "authorized-after-failover")
 	leader, _ = waitAuthFirstStartServingLeader(t, httpClient, nodes, 4, true, oldTerm)
 	minorityFollower := 3 - oldLeader - leader
@@ -617,6 +707,9 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	minorityBefore, err := authFirstStartServingStatus(httpClient, specs[leader].Advertise)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := capture(leader, "admin-ak", strings.Repeat("a", 32), captureRequest); err == nil {
+		t.Fatal("operator capture bypassed fresh quorum in minority")
 	}
 	meta := authRaftTestClient(t, specs[leader].Advertise, identity, "meta-ak", strings.Repeat("m", 32))
 	admin := authRaftTestClient(t, specs[leader].Advertise, identity, "admin-ak", strings.Repeat("a", 32))

@@ -43,23 +43,25 @@ const (
 // control plane; it does not stop services, copy native files, or claim a
 // cross-host rollout.
 type migrationFenceCommand struct {
-	gatewayOptions conf.GatewayOptions
-	action         string
-	config, server string
-	service        string
-	fenceFile      string
-	evidenceFile   string
-	migrationID    string
-	timeout        time.Duration
+	gatewayOptions     conf.GatewayOptions
+	action             string
+	config, server     string
+	service            string
+	fenceFile          string
+	captureRequestFile string
+	sourceImageFile    string
+	evidenceFile       string
+	migrationID        string
+	timeout            time.Duration
 }
 
 func (c *migrationFenceCommand) Init(args ...string) error {
 	if len(args) == 0 {
-		return errors.New("server migration-fence requires fence, clear or status")
+		return errors.New("server migration-fence requires fence, clear, status or capture-init")
 	}
 	c.action, args = args[0], args[1:]
-	if c.action != "fence" && c.action != "clear" && c.action != "status" {
-		return errors.New("server migration-fence action must be fence, clear or status")
+	if c.action != "fence" && c.action != "clear" && c.action != "status" && c.action != "capture-init" {
+		return errors.New("server migration-fence action must be fence, clear, status or capture-init")
 	}
 	configPath, err := conf.DefaultPath()
 	if err != nil {
@@ -78,6 +80,10 @@ func (c *migrationFenceCommand) Init(args ...string) error {
 	case "fence":
 		f.StringConfigVar(&c.fenceFile, "fence-file", "migration_fence", "fence_file", "", "JSON file containing {\"fence\":{...}}")
 		f.StringConfigVar(&c.evidenceFile, "evidence-file", "migration_fence", "evidence_file", "", "durably publish the authenticated quiesce response")
+	case "capture-init":
+		f.StringConfigVar(&c.captureRequestFile, "request-file", "migration_fence", "capture_request_file", "", "strict v1 capture metadata JSON; source_image must be empty")
+		f.StringConfigVar(&c.sourceImageFile, "image-file", "migration_fence", "capture_image_file", "", "local original CPFSAIM1 image, bounded to32MiB; never sent as a server path")
+		f.StringConfigVar(&c.evidenceFile, "evidence-file", "migration_fence", "capture_evidence_file", "", "publish sanitized product initialization evidence without replacing an existing path")
 	case "clear":
 		f.StringConfigVar(&c.migrationID, "migration-id", "migration_fence", "migration_id", "", "exact migration ID")
 	}
@@ -112,6 +118,10 @@ func (c *migrationFenceCommand) Init(args ...string) error {
 		if c.fenceFile == "" {
 			return errors.New("migration-fence fence requires --fence-file")
 		}
+	case "capture-init":
+		if c.captureRequestFile == "" || c.sourceImageFile == "" {
+			return errors.New("migration-fence capture-init requires --request-file and --image-file")
+		}
 	case "clear":
 		if c.migrationID == "" {
 			return errors.New("migration-fence clear requires --migration-id")
@@ -137,6 +147,14 @@ func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error
 			return errors.New("migration-fence --service must match rollout Authority service meta or auth")
 		}
 	}
+	var captureRequest json.RawMessage
+	if c.action == "capture-init" {
+		var err error
+		captureRequest, err = readProductInitializationCaptureRequest(ctx, c.captureRequestFile, c.sourceImageFile, c.service)
+		if err != nil {
+			return err
+		}
+	}
 	cfg, err := cluster.LoadConfig(conf.ExpandUser(c.config))
 	if err != nil {
 		return err
@@ -146,6 +164,9 @@ func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error
 	}
 	endpoint := c.server
 	rpcConfig := cfg.RPCConfig()
+	if c.action == "capture-init" {
+		rpcConfig.MaxMessageBytes = 64 << 20
+	}
 	if c.service == "auth" {
 		if endpoint == "" {
 			endpoint = c.gatewayOptions.Gateway
@@ -169,6 +190,9 @@ func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error
 		return err
 	}
 	defer rpc.Close()
+	if c.action == "capture-init" {
+		return c.runCaptureInitialization(ctx, rpc, captureRequest, output)
+	}
 	var request any
 	var method string
 	switch c.action {

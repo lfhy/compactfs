@@ -30,6 +30,7 @@ import (
 	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 	fsformat "github.com/lfhy/compactfs/fs/format"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/utils/raftstore"
 )
 
 type metaFirstStartServingSpec struct {
@@ -661,8 +662,46 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	}
 	httpClient := &http.Client{Transport: metaRestartTransport(), Timeout: 500 * time.Millisecond}
 	t.Cleanup(httpClient.CloseIdleConnections)
+	receiptSHA, err := cm.AuthorityConversionReceiptSHA256(receipt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holdSHA, err := cm.HashiCorpFirstStartActivationHoldSHA256(hold)
+	if err != nil {
+		t.Fatal(err)
+	}
+	captureRequest := cm.ProductInitializationCaptureRequest{Version: cm.ProductInitializationCaptureVersion, AuthorityService: "meta", RolloutMigrationID: fence.MigrationID, TargetDigest: target.TargetDigest, ReceiptSHA256: receiptSHA, ActivationHoldSHA256: holdSHA, SourceImageSHA256: cm.AuthoritySnapshotImageSHA256(imageRaw), SourceImage: imageRaw, Limits: raftstore.ObservationLimits{Records: raftstore.MaxObservationRecords, Bytes: raftstore.MaxObservationBytes}}
+	captureRequestRaw, err := cm.MarshalProductInitializationCaptureRequest(captureRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	captureMetadata := captureRequest
+	captureMetadata.SourceImage = nil
+	captureMetadataRaw, err := json.Marshal(captureMetadata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	captureMetadataPath := filepath.Join(root, "capture-init-request.json")
+	if err := os.WriteFile(captureMetadataPath, captureMetadataRaw, 0600); err != nil {
+		t.Fatal(err)
+	}
 	leader, _ := waitMetaFirstStartServingLeader(t, httpClient, nodes, image.Last, false, 0)
 	assertMetaFirstStartServingHeld(t, httpClient, nodes, leader, identity)
+	captureRPC := metaFirstStartServingCaptureRPC(t, specs[leader].Advertise, identity, "admin-ak")
+	var prematureCapture json.RawMessage
+	if err := captureRPC.Call(t.Context(), cm.MethodMigrationCaptureInit, json.RawMessage(captureRequestRaw), &prematureCapture); err == nil || len(prematureCapture) != 0 {
+		t.Fatalf("uninitialized held product supplied capture: %s %v", prematureCapture, err)
+	}
+	// The exact method bypass reaches its own admin authorization even while
+	// business calls remain held; an ordinary authenticated client is refused.
+	nonadminCapture := metaFirstStartServingCaptureRPC(t, specs[leader].Advertise, identity, "client")
+	var deniedCapture json.RawMessage
+	deniedErr := nonadminCapture.Call(t.Context(), cm.MethodMigrationCaptureInit, json.RawMessage(captureRequestRaw), &deniedCapture)
+	var deniedRPC *cluster.RPCError
+	if !errors.As(deniedErr, &deniedRPC) || deniedRPC.Code != cluster.CodePermissionDenied || len(deniedCapture) != 0 {
+		t.Fatalf("non-admin capture admitted or masked by business hold: %v", deniedErr)
+	}
+
 	for _, p := range nodes {
 		status, err := metaFirstStartServingStatus(httpClient, p.spec.Advertise)
 		if err != nil || !sameCut(status) {
@@ -712,6 +751,75 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		t.Fatalf("real Meta initialization did not FenceAll/BindIdentity: source=%+v after=%+v", image.DomainApplied, initializedStatus)
 	}
 	assertMetaFirstStartServingHeld(t, httpClient, nodes, leader, identity)
+	// Exercise the actual operator CLI/client against the real held product.
+	// It supplies the original image locally, never a pathname for server reads.
+	adminConfig := cluster.Config{Version: cluster.ProtocolVersion, Role: "admin", ClusterID: identity.ClusterID, Incarnation: identity.Incarnation, AuthEpoch: identity.AuthEpoch, MetaNodeID: identity.MetaNodeID, MetaServer: specs[leader].Advertise, AccessKeyID: "admin-ak", SecretAccessKey: identity.Identities["admin-ak"].SecretAccessKey}
+	adminConfigPath := writeConfig("capture-admin", adminConfig)
+	captureEvidencePath := filepath.Join(root, "product-initialization-capture.json")
+	var captureCommand Command
+	if err := captureCommand.Init("migration-fence", "capture-init", "--config=", "--cluster-config", adminConfigPath, "--service", "meta", "--server", specs[leader].Advertise, "--request-file", captureMetadataPath, "--image-file", filepath.Join(root, "captured-source-image.bin"), "--evidence-file", captureEvidencePath); err != nil {
+		t.Fatal(err)
+	}
+	captureDeadline := time.Now().Add(20 * time.Second)
+	var capture cm.ProductInitializationCapture
+	var captureErr error
+	var captureOutput bytes.Buffer
+	for time.Now().Before(captureDeadline) {
+		captureOutput.Reset()
+		captureCtx, stopCapture := context.WithTimeout(t.Context(), 5*time.Second)
+		captureErr = captureCommand.migrationFence.run(captureCtx, &captureOutput)
+		stopCapture()
+		if captureErr == nil {
+			capture, captureErr = cm.DecodeProductInitializationCapture(captureOutput.Bytes())
+			break
+		}
+		nodes[leader].assertAlive(t)
+		time.Sleep(25 * time.Millisecond)
+	}
+	if captureErr != nil || capture.SHA256 == "" {
+		t.Fatalf("real initialized held Meta capture failed: %v", captureErr)
+	}
+	if capture.AuthorityService != "meta" || capture.Owner.NodeID != ids[leader] || capture.Owner.ClusterID != identity.ClusterID || capture.Owner.Incarnation != identity.Incarnation || capture.Owner.Epoch != identity.AuthEpoch || capture.Owner.Term != capture.Live.Term || capture.Owner.Activation != capture.Live.Activation || !capture.Owner.MetaFenceAll || !capture.Owner.MetaAuthorityBound || !capture.Owner.MetaServicesOpened || capture.Owner.AuthBootstrapped || !capture.Live.Active || !capture.Live.Ready {
+		t.Fatalf("capture is not actual current Meta owner: %+v", capture.Owner)
+	}
+	if capture.Binding.RolloutMigrationID != fence.MigrationID || capture.Binding.TargetDigest != target.TargetDigest || capture.Binding.ReceiptSHA256 != receiptSHA || capture.Binding.ActivationHoldSHA256 != holdSHA || capture.Binding.CompletedInventorySHA256 != completedSHA || capture.Durable.Native.SourceImageSHA256 != captureRequest.SourceImageSHA256 || capture.Durable.Native.SourceLast != image.Last || len(capture.Durable.Native.Domains) != 3 || capture.Live.Last < initializedStatus.Last {
+		t.Fatalf("capture source/target/cut binding changed: %+v", capture.Binding)
+	}
+	completeRaw, err := os.ReadFile(cm.HashiCorpFirstStartActivationCompletePath(roots[ids[leader]]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	completeSum := sha256.Sum256(completeRaw)
+	if capture.Binding.ActivationCompleteSHA256 != hex.EncodeToString(completeSum[:]) {
+		t.Fatal("capture did not bind original durable Complete bytes")
+	}
+	captureSaved, err := os.ReadFile(captureEvidencePath)
+	if err != nil || !bytes.Equal(captureSaved, captureOutput.Bytes()) || bytes.Contains(captureSaved, []byte(`"source_image":`)) {
+		t.Fatal("CLI did not retain only sanitized capture evidence")
+	}
+	for _, id := range ids {
+		if _, err := os.Lstat(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id])); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("capture created serving authorization for %s: %v", id, err)
+		}
+	}
+	assertMetaFirstStartServingHeld(t, httpClient, nodes, leader, identity)
+	postInitClient := metaFirstStartServingCaptureRPC(t, specs[leader].Advertise, identity, "client")
+	var postInitDenied json.RawMessage
+	postInitErr := postInitClient.Call(t.Context(), cm.MethodMigrationCaptureInit, json.RawMessage(captureRequestRaw), &postInitDenied)
+	var postInitRPC *cluster.RPCError
+	if !errors.As(postInitErr, &postInitRPC) || postInitRPC.Code != cluster.CodePermissionDenied || len(postInitDenied) != 0 {
+		t.Fatalf("active held Files admitted non-admin capture: %v", postInitErr)
+	}
+	adminCapture := metaFirstStartServingCaptureRPC(t, specs[leader].Advertise, identity, "admin-ak")
+	for _, method := range []string{"lookup", "create", cm.MethodMigrationCaptureInit + ".unknown"} {
+		var held any
+		err := adminCapture.Call(t.Context(), method, map[string]any{"parent": 1, "name": "admin-held-must-not-exist"}, &held)
+		var unavailable *cluster.RPCError
+		if !errors.As(err, &unavailable) || unavailable.Code != cluster.CodeUnavailable || unavailable.Message != "Meta first-start serving authorization unavailable" {
+			t.Fatalf("admin ordinary/unknown method escaped hold %s: %v", method, err)
+		}
+	}
+	t.Logf("real held Meta capture owner=%s term=%d activation=%d digest=%s source=%s target=%s; no serving grant", capture.Owner.NodeID, capture.Owner.Term, capture.Owner.Activation, capture.SHA256, captureRequest.SourceImageSHA256, target.TargetDigest)
 	fixtureProof := sha256.Sum256([]byte("explicit operator fixture: Meta product serving admission only"))
 	proofSHA := hex.EncodeToString(fixtureProof[:])
 	if err := os.WriteFile(filepath.Join(root, "EXTERNAL-PROOF-SET-IS-A-FIXTURE.txt"), []byte(proofSHA+"\nNo whole-transition proof-set consumer ran. Writerlease native evidence is actual participant payload, not an independently installed DB.\n"), 0o600); err != nil {
@@ -905,4 +1013,14 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 
 func sameMetaFirstStartServingApplicationCut(a, b cm.Status) bool {
 	return a.Last == b.Last && a.Committed == b.Committed && a.Applied == b.Applied && a.HeadHash == b.HeadHash && reflect.DeepEqual(a.DomainApplied, b.DomainApplied)
+}
+
+func metaFirstStartServingCaptureRPC(t *testing.T, endpoint string, identity cluster.Config, access string) *cluster.RPCClient {
+	t.Helper()
+	rpc, err := cluster.DialRPC(t.Context(), endpoint+"/v1/control", cluster.RPCClientConfig{ClusterID: identity.ClusterID, NodeID: identity.MetaNodeID, AccessKeyID: access, SecretAccessKey: identity.Identities[access].SecretAccessKey, MaxMessageBytes: 64 << 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = rpc.Close() })
+	return rpc
 }

@@ -52,7 +52,8 @@ type HashiCorpDurableStateVerification struct {
 }
 
 type nativeDurableVerification struct {
-	out HashiCorpDurableStateVerification
+	out            HashiCorpDurableStateVerification
+	initialization *productInitializationVerification
 }
 
 // VerifyHashiCorpDurableState additionally verifies the actual retained Raft
@@ -69,6 +70,11 @@ func (a *Authority) VerifyHashiCorpDurableState(ctx context.Context, sourceImage
 	if err != nil {
 		return zero, err
 	}
+	return durable.result(ctx, native)
+}
+
+func (durable *nativeDurableVerification) result(ctx context.Context, native HashiCorpNativeStateVerification) (HashiCorpDurableStateVerification, error) {
+	var zero HashiCorpDurableStateVerification
 	out := durable.out
 	out.Version, out.Native = 1, native
 	out.Records += native.Records
