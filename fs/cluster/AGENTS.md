@@ -1,3 +1,5 @@
+2026-12-04 VerifyHashiCorpSeedHistory是Authority本地leader观察API，无新共享transport方法或权限；完整seed连续历史与静态producer绑定不等于签名、all-member或迁移授权。 见[实现与真实回归](../../docs/hashicorp-seed-history-verification-20261204.md)。
+
 2026-12-04 serving history 是 Authority 本地持久记录，不是新共识或共享 transport 权限；既有 exact admin RPC 可返回显式 history capture/member v2，认证、scope、预算及旧 v1 校验保留。 见[实现与实测记录](../../docs/hashicorp-serving-authorization-history-20261204.md)。
 
 2026-12-04 新增exact authority.migration.capture_member管理方法。共享transport仍由原认证链/admin及service/member绑定守护，未知suffix不能旁路；报告为LocalOnly，不能作分布式授权。 见[接口与实测记录](../../docs/hashicorp-member-state-capture-20261204.md)。

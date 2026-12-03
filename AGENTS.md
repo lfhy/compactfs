@@ -1,3 +1,5 @@
+2026-12-04 HashiCorp 新增显式本地 VerifyHashiCorpSeedHistory：同原 fresh quorum/native/durable窗口要求保留index1 seed及完整后续日志，post-seed任何迁移控制均拒绝；旧恢复 verifier不变，不授serving或整体迁移资格。 见[实现与真实回归](docs/hashicorp-seed-history-verification-20261204.md)。
+
 2026-12-04 HashiCorp Meta 的 node.register/heartbeat 复用既有有界 cohort 调度，只共享本轮新 LeaderBarrier，迟到下一轮；原 quorum/native Sync、身份及租约确认保留。固定 bootstrap RPC A/B 的并发3/16改善，C1首轮慢12.16%；不授文件/active/default5s正式性能资格。 见[实现与固定A/B记录](docs/meta-registration-cohort-20261204.md)。
 
 2026-12-04 首启 serving history 采用显式 protocol2，保存原 origin，并在任何受支持 grant 发布前持久 intent；coordinator state7 与新 CLI/TOML 只固定策略，旧状态不自动升级。新 capture/member 响应有显式 v2，旧 v1 校验不放宽。整体转换、性能与物理验收仍 OPEN。 见[实现与实测记录](docs/hashicorp-serving-authorization-history-20261204.md)。

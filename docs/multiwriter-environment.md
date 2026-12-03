@@ -1,3 +1,5 @@
+2026-12-04 seed-history新回归使用disk2隔离目录、同一Go测试进程的单/三真实mTLS voter和三个toy-native域，不能称三产品OS进程或真实源drain；原Meta/Auth多进程另由main opt-in复验。未用/data1或修改engine2。 见[实现与真实回归](hashicorp-seed-history-verification-20261204.md)。
+
 2026-12-04 本步screen使用同宿主一个test进程内3真实Meta Run/mTLS voters，Ready且Active=false、3compute身份、无Data/自动心跳；3456 RPC，全部activation重试Barrier保留。main资格另跑真实Meta/Auth多进程，CGO0/GOWORKoff、raceCGO1、disk2隔离根及短TMPDIR；不写/data1、不修改engine2。 见[实现与固定A/B记录](meta-registration-cohort-20261204.md)。
 
 2026-12-04 本步仍是单宿主 linux/amd64、Go1.26.0、CGO0/GOWORKoff（race CGO1），disk2 自有证据根 cpfs-serving-history-root-20261204-91dow81b及短 TMPDIR。Meta/Auth为真实产品进程；Meta正面member capture沿用显式仅暂停owned Data heartbeat窗口。未运行性能矩阵、未写/data1、未改engine2。 见[实现与实测记录](hashicorp-serving-authorization-history-20261204.md)。

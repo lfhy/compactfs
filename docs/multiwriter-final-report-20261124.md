@@ -1,3 +1,5 @@
+2026-12-04 seed-history只新增本地leader严格历史验证，区分真实seed/日志retention拒绝与旧snapshot恢复；首轮fixture失败及最终QA见报告。没有本步吞吐数据、all-member迁移权限或跨机/掉电结论。 见[实现与真实回归](hashicorp-seed-history-verification-20261204.md)。
+
 2026-12-04 增量优化HashiCorp Meta注册：预排caller共享一次新LeaderBarrier，late另轮，保留native Sync/原身份ACK/租约/Fencing；关闭完整join。局部bootstrap RPC两轮C3/C16明显减少wall但C1一轮+12.16%，不等于文件或active Meta性能资格；完整迁移consumer、正式old/current及物理项仍OPEN。 见[实现与固定A/B记录](meta-registration-cohort-20261204.md)。
 
 2026-12-04 增量实现 serving protocol2：Start前 origin与grant前持久intent，丢grant仍可观察attempted；typed capture/member response2保留旧v1严格校验，rollout state7与显式CLI策略不自动升级。原始QA失败与最终门禁见报告；whole-transition/完整控制历史/coordinator/fencedrollback、正式性能及跨机掉电继续OPEN。 见[实现与实测记录](hashicorp-serving-authorization-history-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 局部新增Authority seed-history严格验证，不提升整体生产切换资格：postseed无control需原index1 seed与完整日志，压缩缺口拒绝；whole-target联合consumer/coordinator/fenced rollback及正式性能/物理验收仍OPEN。 见[实现与真实回归](hashicorp-seed-history-verification-20261204.md)。
+
 2026-12-04 新增局部注册控制入口优化：固定两轮bootstrap RPC A/B与独审通过，保留C1一轮回退12.16%；采用原真实quorum/nativeSync，不增加整体Multi-Writer、文件性能或物理资格。主门禁实值及环境限制见报告。 见[实现与固定A/B记录](meta-registration-cohort-20261204.md)。
 
 2026-12-04 本步仅增加显式 protocol2 持久授权尝试历史、response2 和 state7 staging。初次真实 Meta/Auth capture QA FAIL 已保留并做版本化修复；局部门禁实值见报告。完整迁移 consumer、coordinator切换、性能与跨机/掉电仍 OPEN，不能据本步提升总体验收。 见[实现与实测记录](hashicorp-serving-authorization-history-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 记录Authority显式seed-history验证hook与新v1摘要，不把本地LogSHA或retained seed变成成员共识/文件未替换/serving证明；无新目录、依赖反向、格式或默认引擎变化。 见[实现与真实回归](../docs/hashicorp-seed-history-verification-20261204.md)。
+
 2026-12-04 地图记录 Meta Run拥有独立注册队列，既有局部调度mutex不作分布式一致性；真正准入由每轮原 LeaderBarrier/quorum/native完成。所有性能结论限定固定 bootstrap RPC screen，C1回退与整体OPEN项保留。 见[实现与固定A/B记录](../docs/meta-registration-cohort-20261204.md)。
 
 2026-12-04 地图新增 protocol2 origin/intent、capture/member response2 与 rollout state7 流程，保留 legacy 不升级、supported publisher 信任边界和整体 OPEN 项。 见[实现与实测记录](../docs/hashicorp-serving-authorization-history-20261204.md)。

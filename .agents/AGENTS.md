@@ -1,3 +1,5 @@
+2026-12-04 交接本地seed-history严格lane及首轮fixture FAIL；原seed或日志压缩缺失必须记Unavailable，不刷新原source，不用最新恢复snapshot补历史。完整转换仍需authenticated全员联合consumer及fenced rollback。 见[实现与真实回归](../docs/hashicorp-seed-history-verification-20261204.md)。
+
 2026-12-04 本步证据根 cpfs-registration-cohort-20261204-jdwg_8un；screen固定四run/12cells/2880测量+576预热，原policy与verifier/source/ELF/log留存。主树只采用同字节候选；不覆盖已执行输入，不扩大为文件/物理资格。 见[实现与固定A/B记录](../docs/meta-registration-cohort-20261204.md)。
 
 2026-12-04 本步证据根 cpfs-serving-history-root-20261204-91dow81b，原首轮真实 FAIL、源码、完整输入、ELF 和日志保留；新版本必须重新验证，不能以静态审查或合成 codec 夹具代替真实产品资格。 见[实现与实测记录](../docs/hashicorp-serving-authorization-history-20261204.md)。

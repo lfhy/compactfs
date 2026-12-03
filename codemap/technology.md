@@ -1,3 +1,5 @@
+2026-12-04 seed-history复用真实HashiCorp持久Barrier、静态mTLS voter配置及owned raftstore/snapshot观察；LogSHA覆盖本地完整raft.Log含Extensions/AppendedAt，非跨成员共识digest或签名，不改retention/Sync。 见[实现与真实回归](../docs/hashicorp-seed-history-verification-20261204.md)。
+
 2026-12-04 注册cohort不改依赖、卷/WAL/snapshot、RPC格式、同步或确认边界；使用原64有界调度器和真实LeaderBarrier，无TTL/成功缓存/linger。固定screen允许C1≤1.15parent且实测一轮1.121565，故不能声称全并发均加速。 见[实现与固定A/B记录](../docs/meta-registration-cohort-20261204.md)。
 
 2026-12-04 不增加依赖，不改卷/WAL/native snapshot。新增两份 canonical bounded local record schema1；activation hold 仍2且 serving protocol2显式；rollout7，capture/member response2，effects wrapper/request/Owner仍1，旧响应字节及严格计数兼容。SHA仅绑定字节，不是签名或分布式权限。 见[实现与实测记录](../docs/hashicorp-serving-authorization-history-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 父cc836977上实现显式VerifyHashiCorpSeedHistory，原seed index/term/config1及完整2..endpoint；私有首normal5.267306s真实FAIL（retain1旧FSM snapshot锚被删），v2仅加namespaceCommit合法正控后normal5.312548s/race13.219900s均0。1687输入冻结，普通/race/全仓/vet/purebuild五门禁全部0；原4产品变体26启动/30去重端口/0owned残留，整体目标保持active。 见[实现与真实回归](../../docs/hashicorp-seed-history-verification-20261204.md)。
+
 2026-12-04 父6139639f上采用HashiCorp Meta注册cohort，4Go/1685输入；私有真实native/WAL测试normal/race0，固定2轮3并发共3456 RPC screen及62refs独审0。C3 wall比.643879/.655860，C16 .164784/.153911，C1 1.121565/.915999，原门槛不改。普通/race/全仓/vet/purebuild五门禁全部0，原实际Meta/Auth产品审计26启动/30去重端口/0owned残留；全部1685输入未变，整体目标保持active。 见[实现与固定A/B记录](../../docs/meta-registration-cohort-20261204.md)。
 
 2026-12-04 本步在父 f428b2b2 上实现显式 serving protocol2、原 origin、grant 前持久 intent、state7/CLI/TOML；首轮102.841s普通 QA 真实 FAIL：新增记录与旧 capture +18解析冲突。原件保留，新响应版本2修复后普通/race/全仓/vet/purebuild五门禁全部0；16Go/1682输入冻结，四产品变体26启动、30唯一端口重绑、72份history观察与零owned残留审计通过。整体转换与性能资格仍OPEN。 见[实现与实测记录](../../docs/hashicorp-serving-authorization-history-20261204.md)。

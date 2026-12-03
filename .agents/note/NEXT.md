@@ -1,3 +1,5 @@
+2026-12-04 将本地strict seed-history与现有初始化effects、serving history及authenticated全员member capture在同一受验证window联合消费；本API不是whole-target proof。继续原coordinator raw raft.db读回/release_pending/partial恢复及started fenced rollback，正式文件性能与物理资格另验。 见[实现与真实回归](../../docs/hashicorp-seed-history-verification-20261204.md)。
+
 2026-12-04 继续完整seed→current控制历史及authenticated全员语义转换consumer，接原coordinator raw raft.db读回/release_pending和started fenced rollback；正式old/current文件对比须参数化声明矩阵并绑定最终HEAD，不得把本步ReadyInactive compute RPC screen替代该资格。default5s/实际Data心跳与active文件收益另测。 见[实现与固定A/B记录](../../docs/meta-registration-cohort-20261204.md)。
 
 2026-12-04 继续全员 authenticated semantic transition consumer：固定原 seed/source/receipt/leader cut，补完整 Raft control history，再接原 coordinator raw-readback/release_pending/partial恢复与 started fenced rollback。serving history 不提升整体完成状态；心跳重复 barrier/吞吐瓶颈单独实现实测，不牺牲 Sync/quorum/RF3。 见[实现与实测记录](../../docs/hashicorp-serving-authorization-history-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 seed-history报告须保留首轮retain1旧恢复正控FAIL；修fixture只加真实namespaceCommit建立FSM command锚，不放松guard。区分原seed之后控制验证、source前未知、configured producer非认证及whole-target未闭合。 见[实现与真实回归](hashicorp-seed-history-verification-20261204.md)。
+
 2026-12-04 注册 cohort 报告必须保留固定policy、12cells原数值、C1首轮+12.16%、main完整门禁及源/ELF绑定；bootstrap ReadyInactive 的同进程三voter诊断不能替代 active Meta/default5s/文件性能资格，也不从WAL减去activation重试背景。 见[实现与固定A/B记录](meta-registration-cohort-20261204.md)。
 
 2026-12-04 首启授权尝试历史记录区分 serving protocol2、origin/intent schema1、response capture/member2 与 coordinator7；保留首次真实 QA FAIL及修复，不把本地历史或 fixture proof 当全员语义验证。 见[实现与实测记录](hashicorp-serving-authorization-history-20261204.md)。

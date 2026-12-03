@@ -1,3 +1,5 @@
+2026-12-04 Authority.VerifyHashiCorpSeedHistory→原gate/ReadBarrier/raftApplyMu/native+durable→可选同owned observation seedHistory hook→原final frontier；旧native/durable/capture路径私有指针nil，v1 DTO不变。 见[实现与真实回归](../docs/hashicorp-seed-history-verification-20261204.md)。
+
 2026-12-04 仅 HashiCorp Meta Run 的 node.register/heartbeat使用独立局部 cohort→原 Authority.LeaderBarrier；weighted仍direct，Files generation worker独立。队列锁只定本轮caller集合，分布式准入/native完成仍由真实共识提供；原Data持久gate ACK/Registry身份及Expires边界不变。 见[实现与固定A/B记录](../docs/meta-registration-cohort-20261204.md)。
 
 2026-12-04 Authority 拥有 protocol2 origin/intent 和 supported-publisher 先 intent 后 grant 的持久顺序；capture/member response2 绑定 typed history，旧 request/Owner/native/durable 仍1。cmd/cluster state7 仅 staging，尚无 whole-transition semantic consumer。 见[实现与实测记录](../docs/hashicorp-serving-authorization-history-20261204.md)。

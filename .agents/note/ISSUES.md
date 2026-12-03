@@ -1,3 +1,5 @@
+2026-12-04 本地seed-history最小控制缺口已新增严格入口，但尚未联到product/member DTO、RPC/CLI或whole-target consumer；retention导致seed/日志缺失时只能Unavailable。源之前clear/history、原staging文件未被替换及producer签名均不作保证；完整coordinator、性能/跨机掉电仍OPEN。 见[实现与真实回归](../../docs/hashicorp-seed-history-verification-20261204.md)。
+
 2026-12-04 OPEN：注册cohort C1首轮wall实增12.156532%，仅符合预先≤15%的诊断界限；错峰/单例请求未证明收益。active Meta、默认5s/实际Data心跳、文件吞吐/正式old-current矩阵、whole-target控制历史与consumer、coordinator完整切换及fenced rollback、在线重建写入/剩余门禁和跨机/掉电仍OPEN。 见[实现与固定A/B记录](../../docs/meta-registration-cohort-20261204.md)。
 
 2026-12-04 OPEN：完整控制历史与 whole-target verified consumer、原 coordinator raw raft.db readback、durable release_pending 串联及 started fenced rollback；busy capture、正式 old/new 性能、在线重建写入和物理资格仍未闭合。新增 origin/intent 仅覆盖受支持 publisher；特权删除全组文件、恢复旧 seed不在保证内。首次 capture 计数兼容 FAIL 原件必须保留。 见[实现与实测记录](../../docs/hashicorp-serving-authorization-history-20261204.md)。

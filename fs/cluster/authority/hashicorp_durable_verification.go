@@ -55,6 +55,7 @@ type nativeDurableVerification struct {
 	out            HashiCorpDurableStateVerification
 	initialization *productInitializationVerification
 	member         *memberStateVerification
+	seedHistory    *seedHistoryVerification
 }
 
 // VerifyHashiCorpDurableState additionally verifies the actual retained Raft
@@ -253,6 +254,11 @@ func (v *nativeDurableVerification) capture(ctx context.Context, a *Authority, n
 	}
 	if _, err := a.validateStartupControlTail(ctx, baseImage, cut, tail, cut.watermark); err != nil {
 		return err
+	}
+	if v.seedHistory != nil {
+		if err := v.seedHistory.capture(ctx, a, observed, native, journal, cut); err != nil {
+			return err
+		}
 	}
 	return ctx.Err()
 }

@@ -1,3 +1,5 @@
+2026-12-04 显式seedHistory私有hook只消费同次owned Durable观察：精确payload/index1/term1/configIndex1、source与current control均nil、连续2..endpoint；保留duplicate-head/static set与旧v1结果，compaction缺口不能用新snapshot补推。原错误/预算/final-frontier及zero-on-error保持。 见[实现与真实回归](../../../docs/hashicorp-seed-history-verification-20261204.md)。
+
 2026-12-04 新增显式 serving protocol2：Start 前验证 origin；direct/Resume 在 grant 前 no-replace 发布 intent 并完成 file/parent Sync；exact retry 重 Sync。Prepare 不写成员 intent，丢 grant 仍有 attempted 历史；新 capture/member response v2 携带 typed history，legacy v1 字节与精确计数不放宽。仅支持 publisher/operator trust，非 whole-transition proof。 见[实现与实测记录](../../../docs/hashicorp-serving-authorization-history-20261204.md)。
 
 2026-12-04 CaptureHashiCorpMemberState只在新member分支免leader barrier；持Apply锁后先拒绝不完整Last/Commit/Applied，ObserveDurableState后先识别真实frontier漂移再解释日志。全量native/所有snapshot/连续恢复suffix及双读八静态记录保持，endpoint term取owned log/snapshot。旧leader verifier保留原barrier，产品capture保留原owner/Complete。 见[接口与实测记录](../../../docs/hashicorp-member-state-capture-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 Authority seed-history只验证原seed后的控制缺口，不改卷、native snapshot、Sync/RF3/租约、core或FUSE/Afero/NBD选项；没有新默认配置、CLI或RPC。 见[实现与真实回归](../docs/hashicorp-seed-history-verification-20261204.md)。
+
 2026-12-04 首启协议2的 origin/intent 归 Authority；不改卷、WAL、native snapshot、Sync、RF3 或 Lease/Fencing 确认边界。局部持久授权尝试历史不能代替完整迁移证明。 见[实现与实测记录](../docs/hashicorp-serving-authorization-history-20261204.md)。
 
 2026-12-04 member-local观察复用完整native/durable恢复链及原本地Apply所有权；不改导出、卷格式、Sync、RF3或Lease/Fencing确认边界。 见[接口与实测记录](../docs/hashicorp-member-state-capture-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 Authority增加显式本地完整seed后控制历史入口，复用同次native/durable window；代码/原失败/最终资格见报告，whole-target consumer和coordinator仍OPEN。 见[实现与真实回归](../docs/hashicorp-seed-history-verification-20261204.md)。
+
 2026-12-04 新增 HashiCorp Meta 注册 cohort：预排请求共享真实新 barrier，迟到另轮；固定bootstrap RPC诊断C3 wall减少34.4–35.6%、C16减少83.5–84.6%，C1一轮慢12.16%。这是局部控制入口结果，完整迁移/文件性能仍OPEN。 见[实现与固定A/B记录](../docs/meta-registration-cohort-20261204.md)。
 
 2026-12-04 显式 HashiCorp serving history：原始 origin、grant 前持久 intent、新 capture/member response2、rollout state7。局部机制与完整切换、性能/物理资格分开记录。 见[实现与实测记录](../docs/hashicorp-serving-authorization-history-20261204.md)。
