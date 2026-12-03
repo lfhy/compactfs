@@ -1,0 +1,660 @@
+//go:build linux
+
+package auth
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
+	"github.com/lfhy/compactfs/fs/cluster"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+)
+
+const authFirstStartServingHelperEnv = "CPFS_AUTH_FIRST_START_SERVING_HELPER"
+
+// This child owns the real product supervisor, without substituting its Gate,
+// native participant, activation callback or TLS transport. Unexpected Run
+// return is an immediate test failure; only parent EOF requests cancellation.
+func TestAuthFirstStartServingProcessHelper(t *testing.T) {
+	path := os.Getenv(authFirstStartServingHelperEnv)
+	if path == "" {
+		return
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec authHashiCorpNetNSSpec
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		t.Fatal(err)
+	}
+	if err := spec.Config.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- (&AuthServer{Identity: spec.Config, StatePath: spec.StatePath, AuthorityDirectory: spec.AuthorityDirectory,
+			Host: spec.Host, Port: spec.Port, Advertise: spec.Advertise}).Run(ctx)
+	}()
+	control := make(chan error, 1)
+	go func() { _, err := io.Copy(io.Discard, os.Stdin); control <- err }()
+	select {
+	case err := <-done:
+		t.Fatalf("AuthServer.Run returned before parent cancellation: %v", err)
+	case err := <-control:
+		cancel()
+		runErr := <-done
+		if err != nil {
+			t.Errorf("parent control did not end with EOF: %v", err)
+		}
+		if runErr != nil && !errors.Is(runErr, context.Canceled) {
+			t.Fatal(runErr)
+		}
+	}
+}
+
+type authFirstStartServingProcess struct {
+	cmd     *exec.Cmd
+	stdin   io.WriteCloser
+	done    chan struct{}
+	err     error // published by closing done
+	stopped bool  // parent owns all lifecycle calls
+	logPath string
+	spec    authHashiCorpNetNSSpec
+}
+
+func startAuthFirstStartServingProcess(t *testing.T, root string, spec authHashiCorpNetNSSpec) *authFirstStartServingProcess {
+	t.Helper()
+	file, err := os.CreateTemp(root, spec.Config.ReplicaID+"-product-*.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(spec)
+	if err != nil {
+		_ = file.Close()
+		t.Fatal(err)
+	}
+	if err := file.Chmod(0o600); err != nil {
+		_ = file.Close()
+		t.Fatal(err)
+	}
+	if _, err := file.Write(raw); err != nil {
+		_ = file.Close()
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	logPath := file.Name() + ".log"
+	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestAuthFirstStartServingProcessHelper$", "-test.count=1", "-test.timeout=180s")
+	cmd.Env = append(os.Environ(), authFirstStartServingHelperEnv+"="+file.Name(), "GOMAXPROCS=2")
+	cmd.Stdout, cmd.Stderr = log, log
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		_ = log.Close()
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		_ = stdin.Close()
+		_ = log.Close()
+		t.Fatal(err)
+	}
+	p := &authFirstStartServingProcess{cmd: cmd, stdin: stdin, done: make(chan struct{}), logPath: logPath, spec: spec}
+	go func() { p.err = cmd.Wait(); _ = log.Close(); close(p.done) }()
+	t.Cleanup(func() { p.stop(t) })
+	return p
+}
+
+func (p *authFirstStartServingProcess) assertAlive(t *testing.T) {
+	t.Helper()
+	select {
+	case <-p.done:
+		t.Fatalf("Auth product %s exited unexpectedly: %v; log=%s", p.spec.Config.ReplicaID, p.err, p.logPath)
+	default:
+	}
+}
+
+func (p *authFirstStartServingProcess) stop(t *testing.T) {
+	t.Helper()
+	if p.stopped {
+		return
+	}
+	p.stopped = true
+	_ = p.stdin.Close()
+	select {
+	case <-p.done:
+		if p.err != nil {
+			t.Errorf("Auth product %s did not exit cleanly: %v; log=%s", p.spec.Config.ReplicaID, p.err, p.logPath)
+		}
+	case <-time.After(12 * time.Second):
+		_ = p.cmd.Process.Kill()
+		<-p.done
+		t.Errorf("Auth product %s required forced termination; log=%s", p.spec.Config.ReplicaID, p.logPath)
+	}
+	assertAuthFirstStartServingProcessLog(t, p.logPath)
+	for _, address := range []string{net.JoinHostPort(p.spec.Host, fmt.Sprint(p.spec.Port)), p.spec.Config.Consensus.Hashicorp.Bind} {
+		listener, err := net.Listen("tcp", address)
+		if err != nil {
+			t.Errorf("stopped Auth product retained listener %s: %v", address, err)
+		} else {
+			_ = listener.Close()
+		}
+	}
+}
+
+func assertAuthFirstStartServingProcessLog(t *testing.T, path string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Errorf("read joined child log %s: %v", path, err)
+		return
+	}
+	if strings.Contains(string(raw), "WARNING: DATA RACE") || strings.Contains(string(raw), "race detected during execution") {
+		t.Errorf("child race report retained in %s", path)
+	}
+}
+
+func authFirstStartServingStatus(client *http.Client, endpoint string) (cm.Status, error) {
+	var out cm.Status
+	response, err := client.Get(endpoint + "/replicaz")
+	if err != nil {
+		return out, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return out, fmt.Errorf("replicaz HTTP %d", response.StatusCode)
+	}
+	decoder := json.NewDecoder(io.LimitReader(response.Body, 64<<10))
+	err = decoder.Decode(&out)
+	return out, err
+}
+
+func waitAuthFirstStartServingLeader(t *testing.T, client *http.Client, nodes []*authFirstStartServingProcess, sequence uint64, active bool, previousTerm uint64) (int, cm.Status) {
+	t.Helper()
+	deadline := time.Now().Add(40 * time.Second)
+	last := make([]cm.Status, len(nodes))
+	for time.Now().Before(deadline) {
+		leader, converged := -1, true
+		for i, p := range nodes {
+			if p == nil || p.stopped {
+				continue
+			}
+			p.assertAlive(t)
+			status, err := authFirstStartServingStatus(client, p.spec.Advertise)
+			last[i] = status
+			if err != nil || status.Last != sequence || status.Committed != sequence || status.Applied != sequence || status.DomainApplied["auth"] != sequence {
+				converged = false
+			}
+			if err == nil && status.Role == cm.Leader && status.Ready && status.Active == active && status.Term > previousTerm {
+				leader = i
+			}
+			if !active && status.Active {
+				t.Fatalf("Auth activated before activation release: %+v", status)
+			}
+		}
+		if leader >= 0 && converged {
+			return leader, last[leader]
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatalf("Auth product did not reach active=%t seq=%d term>%d: %+v", active, sequence, previousTerm, last)
+	return -1, cm.Status{}
+}
+
+func assertAuthFirstStartServingHeld(t *testing.T, httpClient *http.Client, nodes []*authFirstStartServingProcess, leader int, identity cluster.Config) {
+	t.Helper()
+	for _, p := range nodes {
+		p.assertAlive(t)
+		response, err := httpClient.Get(p.spec.Advertise + "/healthz")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusServiceUnavailable {
+			t.Fatalf("held Auth %s health=%d", p.spec.Config.ReplicaID, response.StatusCode)
+		}
+	}
+	meta := authRaftTestClient(t, nodes[leader].spec.Advertise, identity, "meta-ak", strings.Repeat("m", 32))
+	admin := authRaftTestClient(t, nodes[leader].spec.Advertise, identity, "admin-ak", strings.Repeat("a", 32))
+	_, catalogErr := meta.Catalog(t.Context())
+	_, issueErr := meta.Issue(t.Context(), "meta-ak", authFirstStartServingGrant())
+	_, mutationErr := admin.CreateNamespace(t.Context(), clusterauth.NamespacePolicy{Name: "held-must-not-exist"})
+	for _, err := range []error{catalogErr, issueErr, mutationErr} {
+		if err == nil || !strings.Contains(err.Error(), cm.ErrFirstStartServingHeld.Error()) {
+			t.Fatalf("ordinary product RPC did not reject at required serving policy: %v", err)
+		}
+	}
+}
+
+func authFirstStartServingGrant() cluster.Grant {
+	return cluster.Grant{TargetNodeID: "data-1", StorageIncarnation: "disk", Operation: "read", VolumeID: "volume", PlanID: "first-start-product-plan", Objects: []cluster.ObjectScope{{ID: "object", Size: 6, Hash: strings.Repeat("0", 32)}}, Expires: time.Now().UTC().Add(time.Minute)}
+}
+
+// This opt-in gate runs actual AuthServer.Run processes and the real native
+// snapshot importer. The external whole-target transition proof-set digest is
+// an explicit operator fixture: no coordinator proof consumer or full operator
+// conversion, cross-host, power-loss or throughput qualification is claimed.
+func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
+	base := os.Getenv("COMPACTFS_AUTH_FIRST_START_SERVING_ROOT")
+	if base == "" {
+		t.Skip("set COMPACTFS_AUTH_FIRST_START_SERVING_ROOT to an owned disk2/disk4 artifact directory")
+	}
+	base, err := filepath.Abs(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed := false
+	for _, disk := range []string{"/srv/compactfs-xfs/disk2", "/srv/compactfs-xfs/disk4"} {
+		if relative, err := filepath.Rel(disk, base); err == nil && relative != "." && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+			allowed = true
+		}
+	}
+	if !allowed {
+		t.Fatalf("artifact root must be an isolated disk2/disk4 descendant: %s", base)
+	}
+	root, err := os.MkdirTemp(base, "auth-first-start-serving-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("retained Auth product first-start evidence: %s", root)
+	identity := cluster.Config{Version: cluster.ProtocolVersion, Role: "auth", ClusterID: "auth-first-start-serving", NodeID: clusterauth.NodeID, MultiUser: true, Namespaces: map[string]string{"": ""},
+		MetaNodeID: "meta", MetaServer: "http://127.0.0.1:1", AuthEpoch: 3, Incarnation: "exact-first-start-native-generation",
+		Identities: map[string]cluster.Identity{
+			"meta-ak": {Principal: "meta", Roles: []string{"meta"}, SecretAccessKey: strings.Repeat("m", 32)}, "admin-ak": {Principal: "operator", Roles: []string{"admin"}, SecretAccessKey: strings.Repeat("a", 32)},
+			"client-ak": {Principal: "writer", Roles: []string{"client"}, SecretAccessKey: strings.Repeat("c", 32)}},
+		NodeKeys: map[string]cluster.NodeKeys{"data-1": {TokenKey: strings.Repeat("t", 32), SecretKey: strings.Repeat("s", 32), ReceiptKey: strings.Repeat("r", 32)}}}
+	sourceSpec := authNativeSnapshotProcessSpec{Identity: identity, Directory: filepath.Join(root, "weighted-authority"), StatePath: filepath.Join(root, "weighted-auth.db"), NodeID: "weighted-source", PeerNodeID: "raft:weighted-native-source", Engine: string(cm.EngineWeightedRaft), Initial: true}
+	source := startAuthNativeSnapshotProcess(t, root, sourceSpec, nil)
+	stopSource := func(process *authNativeSnapshotProcess) {
+		t.Helper()
+		process.stop(t)
+		assertAuthFirstStartServingProcessLog(t, strings.TrimSuffix(process.failurePath, ".start-error")+".log")
+	}
+	waitAuthNativeSnapshotLeader(t, []*authNativeSnapshotProcess{source}, 1)
+	source.call(t, authNativeSnapshotRequest{Op: "disable"})
+	imagePath := filepath.Join(root, "source-image.bin")
+	captured := source.call(t, authNativeSnapshotRequest{Op: "capture", Path: imagePath})
+	if captured.Sequence != 2 || captured.Status.DomainApplied["auth"] != 2 {
+		t.Fatalf("source native cut is not exact: %+v", captured)
+	}
+	stopSource(source)
+	manifest, err := cm.PlanAuthorityMigrationTo(sourceSpec.Directory, cm.EngineHashiCorpRaft, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	nativePath := filepath.Join(root, "native-migration.json")
+	native, err := clusterruntime.PlanNativeMigrationFromAuthority(nativePath, sourceSpec.Directory, manifest.Destination,
+		[]clusterruntime.NativeMigrationDomainSpec{{Name: "auth", SourcePath: sourceSpec.StatePath, Target: "auth.db", Applied: captured.Sequence}}, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Auth.Open writes its header even on a same-generation reopen. Preserve
+	// the exact stopped source bytes named by the native manifest; use the
+	// real verified offline executor's copy for the source's fence-only reopen.
+	// This controlled native-owner relocation is not an operator-drain proof.
+	reopenNative := filepath.Join(root, "fence-source-native")
+	if _, err := clusterruntime.ExecuteNativeMigration(nativePath, reopenNative); err != nil {
+		t.Fatal(err)
+	}
+	reopenSourceSpec := sourceSpec
+	reopenSourceSpec.Initial = false
+	reopenSourceSpec.StatePath = filepath.Join(reopenNative, "auth.db")
+	source = startAuthNativeSnapshotProcess(t, root, reopenSourceSpec, nil)
+	waitAuthNativeSnapshotLeader(t, []*authNativeSnapshotProcess{source}, 2)
+	sameSourceCut := func(observed authNativeSnapshotResponse) bool {
+		return observed.Digest == captured.Digest && observed.Sequence == captured.Sequence &&
+			observed.Status.Last == captured.Status.Last && observed.Status.Committed == captured.Status.Committed && observed.Status.Applied == captured.Status.Applied &&
+			observed.Status.HeadHash == captured.Status.HeadHash && len(observed.Status.DomainApplied) == len(captured.Status.DomainApplied) && observed.Status.DomainApplied["auth"] == captured.Status.DomainApplied["auth"]
+	}
+	if observed := source.call(t, authNativeSnapshotRequest{Op: "status"}); !sameSourceCut(observed) {
+		t.Fatalf("verified native copy changed source state: before=%+v after=%+v", captured, observed)
+	}
+	membershipPath := filepath.Join(root, "source-membership.json")
+	if fenced := source.call(t, authNativeSnapshotRequest{Op: "fence-hashicorp", Path: native.MigrationID, MembershipPath: membershipPath}); !sameSourceCut(fenced) {
+		t.Fatalf("fence changed the source native/application cut: before=%+v after=%+v", captured, fenced)
+	}
+	stopSource(source)
+	// The original stopped native file must remain byte-identical to its fixed
+	// real manifest throughout the controlled source/fence rehearsal.
+	if _, err := clusterruntime.PlanNativeMigrationFromAuthority(nativePath, sourceSpec.Directory, manifest.Destination,
+		[]clusterruntime.NativeMigrationDomainSpec{{Name: "auth", SourcePath: sourceSpec.StatePath, Target: "auth.db", Applied: captured.Sequence}}, time.Now().UTC()); err != nil {
+		t.Fatalf("source native file changed across fenced reopen: %v", err)
+	}
+	for _, domain := range native.Domains {
+		raw, err := os.ReadFile(domain.SourcePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(raw)
+		info, err := os.Stat(domain.SourcePath)
+		if err != nil || int64(len(raw)) != domain.Size || hex.EncodeToString(sum[:]) != domain.SHA256 || uint32(info.Mode().Perm()) != domain.Mode {
+			t.Fatalf("original stopped native source drifted from full manifest: %s err=%v", domain.SourcePath, err)
+		}
+	}
+	fence, err := cm.ReadMigrationFence(sourceSpec.Directory, strings.Repeat("a", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	membership, err := cm.LoadWeightedSourceMembershipEvidence(membershipPath, manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imageRaw, err := os.ReadFile(imagePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := cm.DecodeAuthoritySnapshotImage(imageRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imageDirectory := filepath.Join(root, "image")
+	if err := os.Mkdir(imageDirectory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	artifact, err := cm.PublishAuthoritySnapshotImageArtifact(imageDirectory, manifest, imageRaw, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{"auth-1", "auth-2", "auth-3"}
+	tlsFixture := writeAuthHashiCorpTLS(t, filepath.Join(root, "tls"), ids)
+	roots, states := map[string]string{}, map[string]string{}
+	var targetMembers []cm.HashiCorpTargetMember
+	var raftMembers []cluster.HashicorpConsensusMember
+	var consensusMembers []cluster.ConsensusMember
+	httpAddresses := make([]string, len(ids))
+	for i, id := range ids {
+		httpAddresses[i] = backupFreeAddress(t)
+		raftAddress := backupFreeAddress(t)
+		raftMembers = append(raftMembers, cluster.HashicorpConsensusMember{ID: id, Address: raftAddress})
+		consensusMembers = append(consensusMembers, cluster.ConsensusMember{ID: id, Endpoint: "http://" + httpAddresses[i], Weight: 1, Priority: 100})
+		targetMembers = append(targetMembers, cm.HashiCorpTargetMember{NodeID: id, Address: raftAddress, PeerNodeID: "raft:" + id, Incarnation: identity.Incarnation, Epoch: identity.AuthEpoch, CertificateFingerprint: tlsFixture.pins[id]})
+		roots[id] = filepath.Join(root, id)
+		states[id] = filepath.Join(roots[id], "hashicorp")
+	}
+	target, err := cm.NewHashiCorpTargetManifest(manifest, identity.ClusterID, "auth-first-start-serving-target", 2, identity.AuthEpoch, targetMembers, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	nativeRaw, err := json.Marshal(native)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nativeSum := sha256.Sum256(nativeRaw)
+	var domains []cm.AuthorityConversionDomain
+	for _, domain := range native.Domains {
+		domains = append(domains, cm.AuthorityConversionDomain{Domain: domain.Name, Applied: domain.Applied, Bytes: domain.Size, Mode: domain.Mode, SHA256: domain.SHA256})
+	}
+	receipt, err := cm.NewAuthorityConversionReceipt(manifest, fence, membership, artifact, image, hex.EncodeToString(nativeSum[:]), domains, target, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	receiptPath := filepath.Join(root, "conversion-receipt.json")
+	if err := cm.PublishAuthorityConversionReceipt(receiptPath, receipt); err != nil {
+		t.Fatal(err)
+	}
+	if err := cm.PrepareHashiCorpAuthorityRootSet(sourceSpec.Directory, target, roots, filepath.Join(root, "root-quarantine")); err != nil {
+		t.Fatal(err)
+	}
+	seed, err := cm.PrepareHashiCorpAuthoritySeed(cm.HashiCorpAuthoritySeedSpec{Authority: manifest, Target: target, SourceDirectory: sourceSpec.Directory, SourceFenceID: fence.MigrationID,
+		SourceMembershipPath: membershipPath, ConversionReceiptPath: receiptPath, ImageDir: imageDirectory, Destinations: states, Quarantine: filepath.Join(root, "seed-quarantine"), Inventory: filepath.Join(root, "seed-inventory.json")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedSHA, err := cm.HashiCorpAuthoritySeedInventorySHA256(target, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	sidecars := map[string]cm.HashiCorpFirstStartRestore{}
+	for _, id := range ids {
+		sidecar, err := cm.BuildHashiCorpFirstStartRestore(manifest, target, receipt, seed, id, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cm.PublishHashiCorpFirstStartRestore(cm.HashiCorpFirstStartRestorePath(roots[id]), sidecar); err != nil {
+			t.Fatal(err)
+		}
+		sidecars[id] = sidecar
+	}
+	bundle, err := cm.BuildHashiCorpFirstStartRestoreBundle(manifest, target, receipt, seed, sidecars, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cm.PublishHashiCorpFirstStartRestoreBundle(filepath.Join(root, "restore-bundle.json"), bundle); err != nil {
+		t.Fatal(err)
+	}
+	bundleRaw, err := cm.MarshalHashiCorpFirstStartRestoreBundle(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundleSum := sha256.Sum256(bundleRaw)
+	hold, err := cm.BuildHashiCorpFirstStartActivationHoldWithServing(fence.MigrationID, manifest, target, hex.EncodeToString(bundleSum[:]), seedSHA, now, "auth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if err := cm.PublishHashiCorpFirstStartActivationHold(roots[id], hold); err != nil {
+			t.Fatal(err)
+		}
+		if err := cm.PublishHashiCorpFirstStartServingHold(roots[id], id, "auth"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	specs := make([]authHashiCorpNetNSSpec, len(ids))
+	nodes := make([]*authFirstStartServingProcess, len(ids))
+	// Physical consensus credentials belong to the product transport, not the
+	// imported ordinary Auth catalog. Preserve the source identity map itself.
+	productIdentities := make(map[string]cluster.Identity, len(identity.Identities)+len(ids))
+	for key, value := range identity.Identities {
+		productIdentities[key] = value
+	}
+	for i, id := range ids {
+		productIdentities["replica-"+id] = cluster.Identity{Principal: id, Roles: []string{"meta"}, SecretAccessKey: strings.Repeat(fmt.Sprint(i+1), 32)}
+	}
+	for i, id := range ids {
+		cfg := identity
+		cfg.ReplicaID = id
+		cfg.Identities = productIdentities
+		cfg.ReplicaAccessKeyID = "replica-" + id
+		cfg.ReplicaSecretAccessKey = productIdentities[cfg.ReplicaAccessKeyID].SecretAccessKey
+		cfg.Consensus = &cluster.ConsensusConfig{Version: 1, GroupID: target.GroupID, Generation: target.Generation, Engine: "hashicorp-raft", Members: consensusMembers,
+			Hashicorp: &cluster.HashicorpConsensusConfig{GroupID: target.GroupID, Generation: target.Generation, Bind: raftMembers[i].Address, Advertise: raftMembers[i].Address, Members: raftMembers,
+				CAFile: tlsFixture.caFile, CertificateFile: tlsFixture.certFiles[i], PrivateKeyFile: tlsFixture.keyFiles[i], ServerName: "127.0.0.1", PeerCertificates: tlsFixture.pins}}
+		if err := cfg.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		specs[i] = authHashiCorpNetNSSpec{Config: cfg, StatePath: filepath.Join(roots[id], "auth.db"), AuthorityDirectory: roots[id], Host: "127.0.0.1", Port: authTestPort(t, httpAddresses[i]), Advertise: "http://" + httpAddresses[i]}
+		nodes[i] = startAuthFirstStartServingProcess(t, root, specs[i])
+	}
+	httpClient := &http.Client{Timeout: 500 * time.Millisecond}
+	t.Cleanup(httpClient.CloseIdleConnections)
+	leader, _ := waitAuthFirstStartServingLeader(t, httpClient, nodes, 2, false, 0)
+	assertAuthFirstStartServingHeld(t, httpClient, nodes, leader, identity)
+	completed, err := cm.InspectHashiCorpTargetState(target, states, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	completedPath := filepath.Join(root, "completed-inventory.json")
+	if err := cm.PublishHashiCorpTargetStateInventory(completedPath, target, completed); err != nil {
+		t.Fatal(err)
+	}
+	completedSHA, err := cm.HashiCorpTargetStateInventorySHA256(target, completed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	releaseAt := time.Now().UTC()
+	for _, id := range ids {
+		if err := cm.PublishHashiCorpConversionEvidence(roots[id], manifest, target, receiptPath, completedPath); err != nil {
+			t.Fatal(err)
+		}
+		if err := cm.PublishHashiCorpFirstStartActivationRelease(roots[id], hold, completedSHA, releaseAt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	leader, leaderStatus := waitAuthFirstStartServingLeader(t, httpClient, nodes, 2, true, 0)
+	complete, err := cm.HashiCorpFirstStartActivationCompleted(roots[ids[leader]])
+	if err != nil || !complete {
+		t.Fatalf("real activated leader has no durable completion: %t %v", complete, err)
+	}
+	assertAuthFirstStartServingHeld(t, httpClient, nodes, leader, identity)
+	// This named fixture is deliberately NOT a verified coordinator proof set.
+	fixtureProof := sha256.Sum256([]byte("explicit operator fixture: Auth product serving admission only"))
+	proofSHA := hex.EncodeToString(fixtureProof[:])
+	if err := os.WriteFile(filepath.Join(root, "EXTERNAL-PROOF-SET-IS-A-FIXTURE.txt"), []byte(proofSHA+"\nNo external transition proof-set consumer ran.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	authorizationSHA := map[string]string{}
+	var commonReleaseSHA string
+	authorizedAt := time.Now().UTC()
+	for _, id := range ids {
+		if err := cm.PublishHashiCorpFirstStartServingAuthorizationForVerifiedTransition(roots[id], id, "auth", roots[ids[leader]], proofSHA, authorizedAt); err != nil {
+			t.Fatal(err)
+		}
+		authorization, err := cm.LoadHashiCorpFirstStartServingAuthorization(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if commonReleaseSHA == "" {
+			commonReleaseSHA = authorization.ActivationReleaseSHA256
+		}
+		if authorization.NodeID != id || authorization.AuthorityService != "auth" || authorization.TransitionProofSetSHA256 != proofSHA || authorization.CompletionNodeID != ids[leader] || authorization.CompletedInventorySHA256 != completedSHA || authorization.ActivationReleaseSHA256 != commonReleaseSHA {
+			t.Fatalf("member authorization is not bound to the same operator/release chain: %+v", authorization)
+		}
+		memberGate, err := cm.NewHashiCorpFirstStartServingGate(roots[id], id, "auth")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := memberGate.Check(t.Context()); err != nil {
+			t.Fatalf("member %s durable authorization rejected: %v", id, err)
+		}
+		raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(raw)
+		authorizationSHA[id] = hex.EncodeToString(sum[:])
+	}
+	expectedCatalog := map[string]bool{"": true}
+	assertServices := func(index int, name string) {
+		t.Helper()
+		meta := authRaftTestClient(t, specs[index].Advertise, identity, "meta-ak", strings.Repeat("m", 32))
+		admin := authRaftTestClient(t, specs[index].Advertise, identity, "admin-ak", strings.Repeat("a", 32))
+		grant := authFirstStartServingGrant()
+		credentials, err := meta.Issue(t.Context(), "meta-ak", grant)
+		if err != nil {
+			t.Fatalf("authorized product Issue: %v", err)
+		}
+		verifier, err := identity.Authority()
+		if err != nil {
+			t.Fatal(err)
+		}
+		claims, secret, err := verifier.VerifyCredentials(credentials.AccessKeyID, credentials.SecurityToken, grant.TargetNodeID)
+		if err != nil || secret != credentials.SecretAccessKey || claims.Principal != identity.Identities["meta-ak"].Principal || claims.ClusterID != identity.ClusterID || claims.AuthEpoch != identity.AuthEpoch || claims.Incarnation != identity.Incarnation || claims.Grant.Operation != grant.Operation || claims.Grant.PlanID != grant.PlanID || claims.Grant.VolumeID != grant.VolumeID || claims.Grant.StorageIncarnation != grant.StorageIncarnation || !claims.Grant.Expires.Equal(grant.Expires) || len(claims.Grant.Objects) != 1 || claims.Grant.Objects[0] != grant.Objects[0] {
+			t.Fatalf("product Issue did not preserve the exact source signing identity/grant: claims=%+v err=%v", claims, err)
+		}
+		if name != "" {
+			if _, err := admin.CreateNamespace(t.Context(), clusterauth.NamespacePolicy{Name: name}); err != nil {
+				t.Fatalf("authorized namespace commit: %v", err)
+			}
+			expectedCatalog[name] = true
+		}
+		catalog, err := meta.Catalog(t.Context())
+		if err != nil || len(catalog) != len(expectedCatalog) || authHashiCorpNetNSHasPolicy(catalog, "held-must-not-exist") || authHashiCorpNetNSHasPolicy(catalog, "minority-must-not-exist") {
+			t.Fatalf("authorized product catalog=%+v err=%v", catalog, err)
+		}
+		for expected := range expectedCatalog {
+			if !authHashiCorpNetNSHasPolicy(catalog, expected) {
+				t.Fatalf("catalog lost expected namespace %q: %+v", expected, catalog)
+			}
+		}
+		if _, err := meta.Lookup("client-ak", ""); err == nil {
+			t.Fatal("native snapshot lost the source's disabled identity")
+		} else {
+			var rpcErr *cluster.RPCError
+			if !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodeUnauthenticated {
+				t.Fatalf("disabled identity failed outside native revocation: %v", err)
+			}
+		}
+		response, err := httpClient.Get(specs[index].Advertise + "/healthz")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("authorized leader health=%d", response.StatusCode)
+		}
+	}
+	assertServices(leader, "authorized-first-start")
+	leader, leaderStatus = waitAuthFirstStartServingLeader(t, httpClient, nodes, 3, true, 0)
+	oldLeader, oldTerm := leader, leaderStatus.Term
+	nodes[oldLeader].stop(t)
+	leader, leaderStatus = waitAuthFirstStartServingLeader(t, httpClient, nodes, 3, true, oldTerm)
+	assertServices(leader, "authorized-after-failover")
+	leader, _ = waitAuthFirstStartServingLeader(t, httpClient, nodes, 4, true, oldTerm)
+	minorityFollower := 3 - oldLeader - leader
+	nodes[minorityFollower].stop(t)
+	minorityBefore, err := authFirstStartServingStatus(httpClient, specs[leader].Advertise)
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta := authRaftTestClient(t, specs[leader].Advertise, identity, "meta-ak", strings.Repeat("m", 32))
+	admin := authRaftTestClient(t, specs[leader].Advertise, identity, "admin-ak", strings.Repeat("a", 32))
+	if _, err := meta.Issue(t.Context(), "meta-ak", authFirstStartServingGrant()); err == nil {
+		t.Fatal("permanent operator authorization bypassed fresh quorum for Issue")
+	}
+	if _, err := admin.CreateNamespace(t.Context(), clusterauth.NamespacePolicy{Name: "minority-must-not-exist"}); err == nil {
+		t.Fatal("permanent operator authorization bypassed fresh quorum for mutation")
+	}
+	response, err := httpClient.Get(specs[leader].Advertise + "/healthz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("minority health=%d", response.StatusCode)
+	}
+	minorityAfter, err := authFirstStartServingStatus(httpClient, specs[leader].Advertise)
+	if err != nil || minorityAfter.Last != minorityBefore.Last || minorityAfter.Committed != minorityBefore.Committed || minorityAfter.Applied != minorityBefore.Applied || minorityAfter.HeadHash != minorityBefore.HeadHash {
+		t.Fatalf("minority accepted an application suffix: before=%+v after=%+v err=%v", minorityBefore, minorityAfter, err)
+	}
+	nodes[oldLeader] = startAuthFirstStartServingProcess(t, root, specs[oldLeader])
+	leader, _ = waitAuthFirstStartServingLeader(t, httpClient, nodes, 4, true, oldTerm)
+	assertServices(leader, "")
+	nodes[minorityFollower] = startAuthFirstStartServingProcess(t, root, specs[minorityFollower])
+	waitAuthFirstStartServingLeader(t, httpClient, nodes, 4, true, oldTerm)
+	for _, id := range ids {
+		raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(raw)
+		if hex.EncodeToString(sum[:]) != authorizationSHA[id] {
+			t.Fatalf("authorization was rewritten across term/reopen: %s", id)
+		}
+	}
+	for _, p := range nodes {
+		p.stop(t)
+	}
+	t.Logf("real AuthServer.Run target voters=3; native source seq=2; complete term=%d; replacement term=%d; post-failover seq=4; external proof-set remains explicit fixture", oldTerm, leaderStatus.Term)
+}

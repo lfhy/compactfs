@@ -1,3 +1,5 @@
+2026-12-03 Actual Auth v2 first-start product serving/failover/minority/recovery is now normal/race qualified after0fc1fd57, with no production changes in this step and all main gates0. This narrows the startup gap for Auth only: fixture external proof digest and controlled checkpoint-copy fence do not qualify complete migration. Actual v2 Meta/post-activation service assembly, original coordinator readback repair, verified whole-target transition/release intent/fenced rollback and physical/formal performance acceptance remain OPEN. See [record](auth-hashicorp-first-start-serving-process-20261203.md).
+
 2026-12-03 补充：[首启进程重新当选修复](hashicorp-first-start-live-reelection-20261203.md)已真实复现旧代码同PID term3→4后Raft Leader/Ready而Authority不激活。修复保留历史Complete字节并复验链和任期，原quorum/回调/读屏障保留；同进程成功激活后丢失Complete及未来任期记录拒绝。普通/race与完整门禁详见记录。此为Authority内核同宿主进程证据，真实产品首启、转换证明消费者、原activation读回冲突、性能和物理资格仍OPEN。
 
 2026-12-03 补充：[首启服务隔离](hashicorp-first-start-serving-hold-20261203.md)已实现版本化 marker、Meta/Auth/Files 入口接线及显式 rollout v6 分阶段门禁。授权 API 只接受可信 operator 的声明，不验证外部证明内容；v6 不允许旧 proof 放行业务或已启动目标离线回滚。真实 activation 读回冲突、完整转换证明消费者、v2 产品三进程启动与物理资格仍 OPEN；没有新增性能结论。

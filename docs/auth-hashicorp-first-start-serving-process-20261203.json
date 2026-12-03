@@ -1,0 +1,308 @@
+{
+  "schema": 1,
+  "date": "2026-12-03",
+  "kind": "same-host actual Auth product first-start serving mechanism qualification",
+  "base_commit": "0fc1fd57894b0445ae1ff9cab33d75fbe140e609",
+  "artifact_root": "/srv/compactfs-xfs/disk2/cpfs-auth-first-start-serving-process-20261203-6kcraryi",
+  "source_inputs": {
+    "count": 1597,
+    "unchanged_parent_inputs": 1595,
+    "modified_parent_inputs": [
+      "cmd/auth/native_snapshot_process_linux_test.go"
+    ],
+    "new_inputs": [
+      "cmd/auth/first_start_serving_process_linux_test.go"
+    ],
+    "manifest_sha256": "5d02e7dee2f9dec2898ed2124fd7716078c284f80bfedc2a829c12455bc6617f",
+    "normal_race_main_all_hashes_equal": true,
+    "test_files": {
+      "cmd/auth/first_start_serving_process_linux_test.go": "4f5ae1589da4108ccbe8dc2a25bed026b243ae6a032434df4b859fab66c49890",
+      "cmd/auth/native_snapshot_process_linux_test.go": "b6012e910c2eb3b3a32ee027332a1a91c9639d65b62523b2660c298189a3773c"
+    }
+  },
+  "environment": {
+    "go": "go1.26.0 linux/amd64",
+    "module_minimum_go": "1.25.0",
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "normal_CGO_ENABLED": "0",
+    "race_CGO_ENABLED": "1",
+    "GOWORK": "off",
+    "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+    "runtime_data": "owned disk2 directories only; no /data1 writes or service actions",
+    "transport": "three real AuthServer.Run processes on 127.0.0.1 TCP/pinned mTLS; no network fault injection"
+  },
+  "process_evidence": {
+    "base_commit": "0fc1fd57894b0445ae1ff9cab33d75fbe140e609",
+    "tests_sha256": {
+      "cmd/auth/first_start_serving_process_linux_test.go": "4f5ae1589da4108ccbe8dc2a25bed026b243ae6a032434df4b859fab66c49890",
+      "cmd/auth/native_snapshot_process_linux_test.go": "b6012e910c2eb3b3a32ee027332a1a91c9639d65b62523b2660c298189a3773c"
+    },
+    "draft_status": " M cmd/auth/native_snapshot_process_linux_test.go\n?? cmd/auth/first_start_serving_process_linux_test.go\n",
+    "runs": {
+      "agent-normal-v1": {
+        "result": {
+          "steps": [
+            {
+              "name": "compile",
+              "args": [
+                "go",
+                "test",
+                "-c",
+                "-o",
+                "/srv/compactfs-xfs/disk2/cpfs-auth-first-start-serving-process-20261203-6kcraryi/agent-normal-v1/auth.test",
+                "./cmd/auth"
+              ],
+              "exit_code": 0,
+              "wall_seconds": 5.531856153625995,
+              "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            {
+              "name": "run",
+              "args": [
+                "/srv/compactfs-xfs/disk2/cpfs-auth-first-start-serving-process-20261203-6kcraryi/agent-normal-v1/auth.test",
+                "-test.run=^TestAuthFirstStartServingWeightedToHashiCorpProcesses$",
+                "-test.count=1",
+                "-test.v",
+                "-test.timeout=240s"
+              ],
+              "exit_code": 1,
+              "wall_seconds": 0.8587662717327476,
+              "log_sha256": "70e96902b56aafdc4a3be3419e80992081dbfeb30221cc21847a40c65cdc016d"
+            }
+          ],
+          "source_unchanged": true,
+          "binary_sha256": "e267950800fea3ca99ce6ddffd22ea5a3d2423e12aad02ee01f0df22233aafca"
+        },
+        "result_sha256": "2ba5ad188033ea6c429101121e7e199a91cf6a2f15b25f14b0ee7c3d7737f9a8",
+        "inputs_sha256": "ed59ecce37dbc069a4d975d5cd362f9602c81bfb099f135694db61ebd943a5a3",
+        "run_log_sha256": "70e96902b56aafdc4a3be3419e80992081dbfeb30221cc21847a40c65cdc016d"
+      },
+      "agent-normal-v2": {
+        "result": {
+          "steps": [
+            {
+              "name": "compile",
+              "args": [
+                "go",
+                "test",
+                "-c",
+                "-o",
+                "/srv/compactfs-xfs/disk2/cpfs-auth-first-start-serving-process-20261203-6kcraryi/agent-normal-v2/auth.test",
+                "./cmd/auth"
+              ],
+              "exit_code": 0,
+              "wall_seconds": 1.6712692938745022,
+              "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            {
+              "name": "run",
+              "args": [
+                "/srv/compactfs-xfs/disk2/cpfs-auth-first-start-serving-process-20261203-6kcraryi/agent-normal-v2/auth.test",
+                "-test.run=^TestAuthFirstStartServingWeightedToHashiCorpProcesses$",
+                "-test.count=1",
+                "-test.v",
+                "-test.timeout=240s"
+              ],
+              "exit_code": 0,
+              "wall_seconds": 6.2362533221021295,
+              "log_sha256": "1b724ab263dcea58d79bd637cfc281430adaf4f24568c41069b5f55e9679ffd8"
+            }
+          ],
+          "source_unchanged": true,
+          "binary_sha256": "b3cb3f42681f0a97e90693448e7e70767d380740115f9e9c36e7676b59ce0f7b"
+        },
+        "result_sha256": "116c7f4ebff1e68fd26597e4db3079a0894bd8c3effbd025f6cff19d9fda71ec",
+        "inputs_sha256": "e2674d7318647d81f1c2d4d9d8257ce9325f56a423ba9d1099866d82d728b129",
+        "run_log_sha256": "1b724ab263dcea58d79bd637cfc281430adaf4f24568c41069b5f55e9679ffd8"
+      },
+      "agent-normal-v3": {
+        "result": {
+          "steps": [
+            {
+              "name": "compile",
+              "args": [
+                "go",
+                "test",
+                "-c",
+                "-o",
+                "/srv/compactfs-xfs/disk2/cpfs-auth-first-start-serving-process-20261203-6kcraryi/agent-normal-v3/auth.test",
+                "./cmd/auth"
+              ],
+              "exit_code": 0,
+              "wall_seconds": 1.2438545310869813,
+              "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            {
+              "name": "run",
+              "args": [
+                "/srv/compactfs-xfs/disk2/cpfs-auth-first-start-serving-process-20261203-6kcraryi/agent-normal-v3/auth.test",
+                "-test.run=^TestAuthFirstStartServingWeightedToHashiCorpProcesses$",
+                "-test.count=1",
+                "-test.v",
+                "-test.timeout=240s"
+              ],
+              "exit_code": 0,
+              "wall_seconds": 6.343503213021904,
+              "log_sha256": "f07e3a2dac6e27ec0ddd1c255623ed5eb2b30c48cb85c0526dd1e80cd70dbaa2"
+            }
+          ],
+          "source_unchanged": true,
+          "binary_sha256": "b3cb3f42681f0a97e90693448e7e70767d380740115f9e9c36e7676b59ce0f7b"
+        },
+        "result_sha256": "a7d15d25d3403ac9a004a6025d5882404d90006db3310f35424346216043bae2",
+        "inputs_sha256": "3587b5177eca71c9581fb19d59d75cc545deef4c2d1ecb15a51b0cd3acc9cbaa",
+        "run_log_sha256": "f07e3a2dac6e27ec0ddd1c255623ed5eb2b30c48cb85c0526dd1e80cd70dbaa2"
+      },
+      "agent-race-v1": {
+        "result": {
+          "steps": [
+            {
+              "name": "compile",
+              "args": [
+                "go",
+                "test",
+                "-c",
+                "-race",
+                "-o",
+                "/srv/compactfs-xfs/disk2/cpfs-auth-first-start-serving-process-20261203-6kcraryi/agent-race-v1/auth.test",
+                "./cmd/auth"
+              ],
+              "exit_code": 0,
+              "wall_seconds": 12.628370736259967,
+              "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            {
+              "name": "run",
+              "args": [
+                "/srv/compactfs-xfs/disk2/cpfs-auth-first-start-serving-process-20261203-6kcraryi/agent-race-v1/auth.test",
+                "-test.run=^TestAuthFirstStartServingWeightedToHashiCorpProcesses$",
+                "-test.count=1",
+                "-test.v",
+                "-test.timeout=240s"
+              ],
+              "exit_code": 0,
+              "wall_seconds": 13.321154434233904,
+              "log_sha256": "4f866dc8d4533092c32356692a9fe84edc95c9f9fde806b46dec2d11985ac84b"
+            }
+          ],
+          "source_unchanged": true,
+          "binary_sha256": "16122047da6f5763a96fad3bf6aabaa9d2df03f974de9054a678334633948c53"
+        },
+        "result_sha256": "750a7f6bf25a5f6e0ba5e66591166213d36a06044ba4d0cd138b219a6f5edb8e",
+        "inputs_sha256": "3a82d93083e3a6a3fc0121ce2169b1dafe714b9f7320a477dfa9f6ae4d6a6400",
+        "run_log_sha256": "4f866dc8d4533092c32356692a9fe84edc95c9f9fde806b46dec2d11985ac84b"
+      }
+    },
+    "lifecycle_audit_sha256": "78e967c1f632725680aedfdf4da5d07e9108a3f5ac6cf4cea6b891030bb478ff",
+    "normal_and_race_source_sets_equal": true,
+    "source_files_count": 1597,
+    "scope": "Same-host true AuthServer.Run three-voter mechanism qualification only. Real weighted native source image, actual native manifest and verified same-cut fence copy are used. Full operator lifecycle and external whole-transition proofset consumer remain unqualified; authorization digest is explicitly a fixture."
+  },
+  "lifecycle": {
+    "audit_sha256": "78e967c1f632725680aedfdf4da5d07e9108a3f5ac6cf4cea6b891030bb478ff",
+    "child_log_count": 23,
+    "all_child_logs_hash_verified": true,
+    "race_reports": 0,
+    "live_owned_processes": [],
+    "failure_checks": "Test wrapper joins child after parent EOF; rejects nonzero natural exit, requires forcedkill to FAIL, scans joined logs, rebinds both stopped HTTP/Raft ports. Source helper original strict Wait is retained and joined logs additionally scanned."
+  },
+  "main_gates": [
+    {
+      "name": "affected-normal",
+      "argv": [
+        "go",
+        "test",
+        "-p",
+        "1",
+        "./cmd/auth"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "elapsed_seconds": 17.59139294316992,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-auth-first-start-serving-process-20261203-6kcraryi/gates/affected-normal.log",
+      "log_sha256": "4033b00810c2d00c8323f913fe5ff6d900de485f6db75da69debe4088dd12ad0"
+    },
+    {
+      "name": "affected-race",
+      "argv": [
+        "go",
+        "test",
+        "-p",
+        "1",
+        "-race",
+        "./cmd/auth"
+      ],
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "elapsed_seconds": 70.97954284865409,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-auth-first-start-serving-process-20261203-6kcraryi/gates/affected-race.log",
+      "log_sha256": "46e2f7cd545a9abe987c2b76b7b22758cba97524a4d8b8066d38cb1920438c75"
+    },
+    {
+      "name": "repository",
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "elapsed_seconds": 1.798142655286938,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-auth-first-start-serving-process-20261203-6kcraryi/gates/repository.log",
+      "log_sha256": "38a6cbbaf732ac9dac0e5050d99582accd877b837451584ea994b9107cb42c2d"
+    },
+    {
+      "name": "vet",
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "elapsed_seconds": 0.603204551152885,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-auth-first-start-serving-process-20261203-6kcraryi/gates/vet.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "build",
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "elapsed_seconds": 1.3338288189843297,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-auth-first-start-serving-process-20261203-6kcraryi/gates/build.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "build": {
+    "binary": "bin/compactfs",
+    "sha256": "9493ff0db56fc644b6e7e66211004ff12b01ca8a54eda06472f2dd2042da4529",
+    "version_metadata_sha256": "cf55e956c3214242d2959f9f3196c1485438e806d77423278acb393cbd1145e5",
+    "version_note": "Built before this test-only commit; actual parent plus dirty tests/docs. No inferred clean revision."
+  },
+  "limits": [
+    "External whole-transition proof-set digest is an explicit operator fixture; no proof producer/consumer ran.",
+    "Source uses real weighted Authority/native helper, not weighted AuthServer.Run. Native checkpoint is preserved through verified executor copy and fence-only reopen, not full operator drain/handoff.",
+    "Failover uses graceful child stop and actual Raft elections, not SIGKILL or a live network partition.",
+    "Actual v2 Meta startup and post-activation fences/native services are unqualified.",
+    "Original actual coordinator activation/readback failure, release-intent-before-grant, admitted-target fenced rollback, complete production migration, cross-host and physical power loss remain OPEN.",
+    "No benchmark or current-HEAD throughput/million-file/formal old-current qualification."
+  ]
+}

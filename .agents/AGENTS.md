@@ -1,3 +1,5 @@
+2026-12-03 Handoff actual Auth v2 process mechanism separately from unimplemented external transition consumer and Meta qualification. Preserve initial fixture FAIL, frozen two-test-file transfer, full1597 source equality, normal/race and main gate results; do not commit credentials/raw process configs. See [record](../docs/auth-hashicorp-first-start-serving-process-20261203.md).
+
 2026-12-03 User clarified the cap: at most 1,000,000 file objects/operation records **per independent benchmark matrix**. This supersedes the historical cumulative-budget requirement below. Keep each historical ledger unchanged; freeze and account for every new matrix, including setup/warmup/reads and native/Raft observations, before execution. Never reinterpret this as a byte limit.
 
 

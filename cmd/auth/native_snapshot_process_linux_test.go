@@ -236,13 +236,20 @@ func TestAuthNativeSnapshotProcessHelper(t *testing.T) {
 			if operationErr == nil {
 				operationErr = os.WriteFile(request.Path, payload, 0o600)
 			}
-		case "fence":
+		case "fence", "fence-hashicorp":
 			var manifest cm.AuthorityMigrationManifest
 			manifest, operationErr = cm.LoadAuthorityMigrationManifest(spec.Directory)
 			if operationErr == nil {
 				fence := cm.MigrationFence{Format: "compactfs-authority-migration-fence", FormatVersion: 1,
 					MigrationID: strings.Repeat("a", 32), AuthorityMigrationID: manifest.MigrationID, NativeMigrationID: strings.Repeat("b", 32),
 					Destination: cm.MigrationEngine{Engine: cm.EngineWeightedRaft, Version: cm.EngineVersionV1}, Source: manifest.Source}
+				// The separate product first-start regression binds the actual
+				// native manifest and cross-engine destination. Keep the original
+				// snapshot regression's legacy fence semantics unchanged.
+				if request.Op == "fence-hashicorp" {
+					fence.Destination = manifest.Destination
+					fence.NativeMigrationID = request.Path
+				}
 				var evidence cm.WeightedSourceMembershipEvidence
 				evidence, operationErr = a.CaptureWeightedSourceMembershipEvidence(operation, manifest, fence.MigrationID, time.Now().UTC())
 				if operationErr == nil {
