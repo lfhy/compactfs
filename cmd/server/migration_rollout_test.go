@@ -72,6 +72,79 @@ func TestMigrationRolloutCLIParsesConversionReceipt(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutCLIFreshFirstStartAllowsPerMemberRoots(t *testing.T) {
+	root := t.TempDir()
+	command, err := json.Marshal([]string{os.Args[0], "-test.run=^TestMigrationRolloutCommandHelper$"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := migrationRolloutCLIArgs(t, string(command))
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == "--authority-destination" || args[i] == "--authority-quarantine" {
+			args[i+1] = ""
+		}
+	}
+	stateDirs := filepath.Join(root, "state-dirs.json")
+	authorityDirs := filepath.Join(root, "authority-destinations.json")
+	quarantineDirs := filepath.Join(root, "authority-quarantines.json")
+	for path, body := range map[string]string{
+		stateDirs:      `{"target-a":"` + filepath.Join(root, "state-a") + `"}`,
+		authorityDirs:  `{"target-a":"` + filepath.Join(root, "authority-a") + `"}`,
+		quarantineDirs: `{"target-a":"` + filepath.Join(root, "quarantine-a") + `"}`,
+	} {
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	args = append(args,
+		"--hashicorp-conversion-receipt", filepath.Join(root, "receipt.json"),
+		"--hashicorp-first-start-restore-bundle", filepath.Join(root, "first-start-bundle.json"),
+		"--hashicorp-first-start-seed-inventory", filepath.Join(root, "first-start-seed.json"),
+		"--hashicorp-target-state-dirs", stateDirs,
+		"--hashicorp-authority-destination-dirs", authorityDirs,
+		"--hashicorp-authority-quarantine-dirs", quarantineDirs,
+	)
+	var c Command
+	if err := c.Init(args...); err != nil {
+		t.Fatal(err)
+	}
+	if c.migrationRollout == nil || c.migrationRollout.hashicorpFirstStartRestoreBundle == "" || c.migrationRollout.hashicorpFirstStartSeedInventory == "" {
+		t.Fatalf("fresh first-start flags were not parsed: %+v", c.migrationRollout)
+	}
+	if _, err := c.migrationRollout.newRollout(); err != nil {
+		t.Fatalf("fresh first-start rollout with per-member roots was rejected: %v", err)
+	}
+	for _, field := range []string{"restore-bundle", "seed-inventory", "destination-map", "quarantine-map", "conversion-receipt"} {
+		t.Run("missing-"+field, func(t *testing.T) {
+			incomplete := *c.migrationRollout
+			switch field {
+			case "restore-bundle":
+				incomplete.hashicorpFirstStartRestoreBundle = ""
+			case "seed-inventory":
+				incomplete.hashicorpFirstStartSeedInventory = ""
+			case "destination-map":
+				incomplete.hashicorpAuthorityDestinationDirs = ""
+			case "quarantine-map":
+				incomplete.hashicorpAuthorityQuarantineDirs = ""
+			case "conversion-receipt":
+				incomplete.hashicorpConversionReceipt = ""
+			}
+			if _, err := incomplete.newRollout(); err == nil {
+				t.Fatalf("fresh roots without %s were accepted", field)
+			}
+		})
+	}
+}
+
+func TestMigrationRolloutCLIRejectsUnpairedFirstStartEvidence(t *testing.T) {
+	args := migrationRolloutCLIArgs(t, `["/bin/true"]`)
+	args = append(args, "--hashicorp-first-start-restore-bundle", filepath.Join(t.TempDir(), "bundle.json"))
+	var c Command
+	if err := c.Init(args...); err == nil || !strings.Contains(err.Error(), "bundle and seed inventory") {
+		t.Fatalf("unpaired first-start evidence was accepted: %v", err)
+	}
+}
+
 func TestMigrationRolloutCLIParsesAuthorityDestinationMap(t *testing.T) {
 	root := t.TempDir()
 	mapPath := filepath.Join(root, "authority-destinations.json")

@@ -1,3 +1,5 @@
+2026-12-03 [MigrationRollout first-start CLI](../docs/migration-rollout-first-start-cli-20261203.md): bundle/seed evidence is now wired to the durable coordinator; explicit per-member fresh roots may omit legacy primary Authority paths, while weighted-WAL/native conversion and cross-host/power-loss qualification remain open.
+
 2026-12-03 [HashiCorp fresh Authority root set](../docs/hashicorp-authority-root-set-20261203.md): per-member first-start roots publish only migration/target manifests with no-replace publication and rollback quarantine; no authority.db/WAL conversion or rollout qualification.
 2026-12-03 [Files aggregate batchcmp](../docs/files-direct-begin-prepare-batch-20261203.md): 修复后三轮 current-HEAD whole-file scalar/K8 诊断均完整读回、RF3 SHA 对齐，timed median 1.727895x；未单独计数 begin/prepare RPC，仍非正式 old/current 或跨机资格。
 2026-12-03 [Files direct begin/prepare busy repair](../docs/files-direct-begin-prepare-batch-20261203.md): cleanup-permit saturation is explicit retryable pre-Acquire backpressure only when every item is busy with no plan; the retained failed batchcmp is not a performance result.

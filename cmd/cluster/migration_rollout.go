@@ -262,8 +262,13 @@ type MigrationRolloutStatus struct {
 // returns a stateless handle. Existing state is read on each Step, so a new
 // process can resume the same migration after a crash.
 func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) {
-	if cfg.StatePath == "" || cfg.AuthoritySourceDirectory == "" || cfg.AuthorityDestinationDirectory == "" ||
-		cfg.NativeManifestPath == "" || cfg.NativeDestinationDirectory == "" || cfg.AuthorityQuarantineDirectory == "" ||
+	freshAuthorityRootSet := cfg.Destination.Engine == clusterauthority.EngineHashiCorpRaft &&
+		strings.TrimSpace(cfg.HashiCorpFirstStartRestoreBundlePath) != "" &&
+		strings.TrimSpace(cfg.HashiCorpFirstStartSeedInventoryPath) != "" &&
+		len(cfg.HashiCorpAuthorityDestinationDirectories) != 0 &&
+		len(cfg.HashiCorpAuthorityQuarantineDirectories) != 0
+	if cfg.StatePath == "" || cfg.AuthoritySourceDirectory == "" || (!freshAuthorityRootSet && cfg.AuthorityDestinationDirectory == "") ||
+		cfg.NativeManifestPath == "" || cfg.NativeDestinationDirectory == "" || (!freshAuthorityRootSet && cfg.AuthorityQuarantineDirectory == "") ||
 		cfg.NativeQuarantineDirectory == "" || cfg.MetaQuiesceEvidencePath == "" || cfg.AuthQuiesceEvidencePath == "" ||
 		cfg.NativeDrainEvidencePath == "" || cfg.Destination.Engine == "" || cfg.Destination.Version == 0 {
 		return nil, fmt.Errorf("%w: rollout paths and destination are required", ErrMigrationRollout)

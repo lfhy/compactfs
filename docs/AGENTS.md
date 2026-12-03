@@ -1,3 +1,5 @@
+2026-12-03 Added [MigrationRollout first-start CLI inputs](migration-rollout-first-start-cli-20261203.md): bundle/seed flags are wired into the durable coordinator, and explicit per-member fresh roots may omit the legacy primary Authority paths. This remains local input/lifecycle assembly; no weighted-WAL/native, operator-fence, cross-host or power-loss qualification is inferred.
+
 2026-12-03 Current HEAD `343948de` same-host Authority/Meta/Auth HashiCorp product gates reran after canonical root staging (1.664s/3.966s/5.237s normal); all passed, with external MigrationRollout, cross-host and power-loss boundaries unchanged.
 
 2026-12-03 The Auth native weighted-source→HashiCorp process evidence now stages normal and negative-control runtime roots through the canonical root-set API before seed materialization; it remains same-host process evidence only.

@@ -33,6 +33,7 @@ type migrationRolloutCommand struct {
 	hashicorpAuthorityDestinationDirs                                                                                    string
 	hashicorpAuthorityQuarantineDirs                                                                                     string
 	hashicorpConversionReceipt                                                                                           string
+	hashicorpFirstStartRestoreBundle, hashicorpFirstStartSeedInventory                                                   string
 	hashicorpTargetSourceInventory, hashicorpTargetSourceStateDirs, hashicorpSourceMembership, hashicorpTargetQuarantine string
 	destinationEngine                                                                                                    string
 	destinationVersion                                                                                                   uint64
@@ -70,6 +71,8 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.hashicorpAuthorityDestinationDirs, "hashicorp-authority-destination-dirs", group, "hashicorp_authority_destination_dirs", "", "JSON map of HashiCorp member IDs to prepared Authority runtime directories")
 	f.StringConfigVar(&c.hashicorpAuthorityQuarantineDirs, "hashicorp-authority-quarantine-dirs", group, "hashicorp_authority_quarantine_dirs", "", "JSON map of HashiCorp member IDs to Authority runtime quarantine directories")
 	f.StringConfigVar(&c.hashicorpTargetSourceInventory, "hashicorp-target-source-inventory", group, "hashicorp_target_source_inventory", "", "canonical source HashiCorp state inventory JSON for transfer")
+	f.StringConfigVar(&c.hashicorpFirstStartRestoreBundle, "hashicorp-first-start-restore-bundle", group, "hashicorp_first_start_restore_bundle", "", "offline HashiCorp first-start restore bundle JSON")
+	f.StringConfigVar(&c.hashicorpFirstStartSeedInventory, "hashicorp-first-start-seed-inventory", group, "hashicorp_first_start_seed_inventory", "", "offline HashiCorp first-start seed inventory JSON")
 	f.StringConfigVar(&c.hashicorpTargetSourceStateDirs, "hashicorp-target-source-state-dirs", group, "hashicorp_target_source_state_dirs", "", "JSON map of source HashiCorp member IDs to state directories")
 	f.StringConfigVar(&c.hashicorpSourceMembership, "hashicorp-source-membership", group, "hashicorp_source_membership", "", "weighted source membership evidence JSON required for weighted-to-HashiCorp rollout")
 	f.StringConfigVar(&c.hashicorpTargetQuarantine, "hashicorp-target-quarantine", group, "hashicorp_target_quarantine", "", "HashiCorp target-state rollback quarantine directory")
@@ -87,8 +90,11 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	if len(f.Args()) != 0 {
 		return errors.New("server migration-rollout does not accept positional arguments")
 	}
-	if c.statePath == "" || c.authoritySource == "" || c.authorityDestination == "" || c.nativeManifest == "" ||
-		c.nativeDestination == "" || c.authorityQuarantine == "" || c.nativeQuarantine == "" ||
+	freshFirstStart := c.destinationEngine == string(clusterauthority.EngineHashiCorpRaft) &&
+		c.hashicorpFirstStartRestoreBundle != "" && c.hashicorpFirstStartSeedInventory != "" &&
+		c.hashicorpAuthorityDestinationDirs != "" && c.hashicorpAuthorityQuarantineDirs != ""
+	if c.statePath == "" || c.authoritySource == "" || (!freshFirstStart && c.authorityDestination == "") || c.nativeManifest == "" ||
+		c.nativeDestination == "" || (!freshFirstStart && c.authorityQuarantine == "") || c.nativeQuarantine == "" ||
 		c.metaQuiesceEvidence == "" || c.authQuiesceEvidence == "" || c.nativeDrainEvidence == "" ||
 		c.destinationEngine == "" || c.destinationVersion == 0 || c.timeout <= 0 {
 		return errors.New("migration-rollout requires all paths, evidence files, destination engine/version and positive timeout")
@@ -96,11 +102,17 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	if c.destinationVersion > uint64(^uint32(0)) {
 		return errors.New("migration-rollout destination version exceeds uint32")
 	}
+	if (c.hashicorpFirstStartRestoreBundle == "") != (c.hashicorpFirstStartSeedInventory == "") {
+		return errors.New("hashicorp migration-rollout first-start restore bundle and seed inventory must be provided together")
+	}
+	if (c.hashicorpFirstStartRestoreBundle != "" || c.hashicorpFirstStartSeedInventory != "") && c.hashicorpConversionReceipt == "" {
+		return errors.New("hashicorp migration-rollout first-start restore requires a conversion receipt")
+	}
 	if c.destinationEngine == string(clusterauthority.EngineHashiCorpRaft) &&
 		(c.hashicorpTargetManifest == "" || c.hashicorpTargetInventory == "" || c.hashicorpTargetStateDirs == "" || c.hashicorpTargetQuarantine == "") {
 		return errors.New("hashicorp migration-rollout requires target manifest, inventory, state directories and quarantine")
 	}
-	if c.destinationEngine != string(clusterauthority.EngineHashiCorpRaft) && (c.hashicorpConversionReceipt != "" || c.hashicorpAuthorityDestinationDirs != "" || c.hashicorpAuthorityQuarantineDirs != "") {
+	if c.destinationEngine != string(clusterauthority.EngineHashiCorpRaft) && (c.hashicorpConversionReceipt != "" || c.hashicorpFirstStartRestoreBundle != "" || c.hashicorpFirstStartSeedInventory != "" || c.hashicorpAuthorityDestinationDirs != "" || c.hashicorpAuthorityQuarantineDirs != "") {
 		return errors.New("hashicorp conversion evidence requires hashicorp-raft destination")
 	}
 	if (c.hashicorpTargetSourceInventory == "") != (c.hashicorpTargetSourceStateDirs == "") {
@@ -201,6 +213,8 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 		NativeDrainEvidencePath:     conf.ExpandUser(c.nativeDrainEvidence),
 		HashiCorpTargetManifestPath: conf.ExpandUser(c.hashicorpTargetManifest), HashiCorpTargetInventoryPath: conf.ExpandUser(c.hashicorpTargetInventory),
 		HashiCorpConversionReceiptPath:           conf.ExpandUser(c.hashicorpConversionReceipt),
+		HashiCorpFirstStartRestoreBundlePath:     conf.ExpandUser(c.hashicorpFirstStartRestoreBundle),
+		HashiCorpFirstStartSeedInventoryPath:     conf.ExpandUser(c.hashicorpFirstStartSeedInventory),
 		HashiCorpTargetStateDirectories:          targetStateDirs,
 		HashiCorpAuthorityDestinationDirectories: authorityDestinationDirs,
 		HashiCorpAuthorityQuarantineDirectories:  authorityQuarantineDirs,

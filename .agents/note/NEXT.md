@@ -1,3 +1,7 @@
+2026-12-03 Before the real external full lifecycle, reproduce and fix two concrete integration blockers independently: rollout MigrationID must be a valid fence ID and bind the preexisting receipt/source fence; post-Node.Start finalization must validate opened runtime identity without weakening offline manifest-only root staging. Keep original failures and do not replace real fence checks with synthetic envelopes.
+
+2026-12-03 下一步：用新接线的 `server migration-rollout` 入口，把真实三成员 root-set、seed/sidecar、receipt 与 native manifest 串成 external Stop/Fence/Start/confirm/rollback full lifecycle；失败保留 INCOMPLETE 原始证据。weighted-WAL/native conversion、operator fence、跨目录原子、跨机和掉电继续 OPEN。
+
 2026-12-03 下一步：在不扩大同机证据口径的前提下，把真实 Auth 三成员 seed/sidecar/receipt 与 `MigrationRollout` 的 external Stop/Fence/Start/confirm/rollback 串成一条可审计 full lifecycle；若命令适配器或 activation completion 缺失，保留 INCOMPLETE 原始证据，不伪造 PASS。weighted-WAL/native conversion、跨目录原子、跨机和掉电继续 OPEN。
 
 2026-12-03 下一步：把已验证的 root-set CLI、真实 seed/sidecar/receipt/native inventory 与 `MigrationRollout` 的 Stop/Fence/Start/confirm/rollback 外部命令串成一条可审计三成员 full lifecycle；任何失败/不完整都保留原始证据。weighted-WAL/native conversion、operator fence 的真实外部实现、跨目录原子、跨机和掉电继续 OPEN。

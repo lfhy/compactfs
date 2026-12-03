@@ -1,3 +1,5 @@
+2026-12-03 `server migration-rollout` now accepts first-start restore bundle and initializing seed inventory flags. When both explicit per-member Authority destination/quarantine maps are present, the legacy single Authority destination/quarantine flags may be empty; the coordinator and CLI enforce the same fresh-root condition. This only closes local operator input assembly; weighted-WAL/native conversion, external fencing, cross-directory atomicity, cross-host and power-loss qualification remain open. See [first-start CLI inputs](../../docs/migration-rollout-first-start-cli-20261203.md).
+
 2026-12-02 HEAD `814bfaea` extends the weighted Linux netns product gate: the old leader stays alive through replacement, and after veth restoration an authenticated stale write is rejected without advancing its cut before catch-up. Main normal/race `cmd/server` and full pure-Go gates pass. This remains same-host evidence; cross-host, power-loss, operator fencing and weighted-WAL/native conversion stay open. See [record](../../docs/meta-weighted-netns-stale-leader-20261202.md).
 
 2026-12-02 Added `server migration-authority prepare|rollback` as a strict
