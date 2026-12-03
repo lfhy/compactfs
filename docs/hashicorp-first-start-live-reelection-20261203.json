@@ -1,0 +1,602 @@
+{
+  "artifact_root": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5",
+  "baseline_commit": "6f3e543162d52e204dfb211b53ab99fe3ac71093",
+  "binary": {
+    "build_info": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/BUILD-INFO.txt",
+    "build_info_sha256": "4b86d12a62b9d09a9a42013b2be47f5b679a9511bc2b4a6b36f4acf2f4e44c1c",
+    "bytes": 50281620,
+    "path": "/root/compactfs/bin/compactfs",
+    "provenance": "precommit ELF from exact1596 source manifest; baseline/dirty VCS fields retained",
+    "sha256": "88da5f1374a2dcdb89821ea272d5ba76378dcbfb53b19fd14536f4e0e4db4c1b"
+  },
+  "correction": [
+    "reuse one validated historical Complete; preserve canonical bytes",
+    "reject future-term Complete and deletion after this live process previously successfully activated",
+    "retain all fresh quorum/callback/barrier/native/fence checks",
+    "post-filesystem ctx/suspension/fence/poison/role/term/Ready recheck",
+    "keep original public API and no-replace publisher semantics"
+  ],
+  "defect": {
+    "actual_same_pid": 772833,
+    "application_cut": {
+      "Applied": 5,
+      "Committed": 5,
+      "Last": 5
+    },
+    "authority_active": false,
+    "engine_state": "Leader/Ready",
+    "error": "publish first-start activation completion: authority migration manifest conflicts with the published one",
+    "node_id": "authority-2",
+    "old_elf_sha256": "defdb1185f7a44b10d90e94a0caed84dde7a8b5a69a5a2ea5892b3c636324615",
+    "old_run_exit": 1,
+    "old_run_seconds": 15.988090808968991,
+    "old_term": 3,
+    "re_elected_term": 4
+  },
+  "environment": {
+    "CGO_ENABLED_normal": "0",
+    "CGO_ENABLED_race": "1",
+    "GOWORK": "off",
+    "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+    "data1_actions": false,
+    "go": "go version go1.26.0 linux/amd64",
+    "go_mod_minimum": "1.25.0",
+    "other_engine_worktree_actions": "read-only",
+    "platform": "Linux-6.12.0-211.73.1.el10_2.x86_64-x86_64-with-glibc2.39"
+  },
+  "focused": {
+    "fixed-normal-existing-markers-result.json": {
+      "result": {
+        "commands": [
+          {
+            "argv": [
+              "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/bin/fixed-normal.test",
+              "-test.run=^(TestHashiCorpFirstStartActivation.*|TestHashiCorpFirstStartRestore.*)$",
+              "-test.v",
+              "-test.count=1",
+              "-test.timeout=120s"
+            ],
+            "elapsed_seconds": 0.0066073560155928135,
+            "exit": 1,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/fixed-normal-existing-markers.log",
+            "log_sha256": "a3b7847bcc9fc947d3ca5ec07eaebac331ca77c047c99a600415969631d58777",
+            "stage": "existing-markers"
+          }
+        ],
+        "elf_sha256": "ca7e91c591391ba30b7c83f12f6ed65e7b2e7a0fcadd413dc24e7db6cbf326f6",
+        "env": {
+          "CGO_ENABLED": "0",
+          "COMPACTFS_AUTHORITY_FIRST_START_ROOT": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/fixed-normal-runtime",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+        },
+        "go_version": "go version go1.26.0 linux/amd64",
+        "head": "6f3e543162d52e204dfb211b53ab99fe3ac71093",
+        "label": "fixed-normal",
+        "source_manifest_sha256": "2e18f3c02f57434e26632fc63aba7f99b3a6d81057ba2eef6570992a0178a49a"
+      },
+      "result_sha256": "2afbe25879598b66f8db8cd4c17449ace8d1daa2cbc7a6445170cf7c4e8673aa"
+    },
+    "fixed-normal-existing-markers-v2-result.json": {
+      "result": {
+        "commands": [
+          {
+            "argv": [
+              "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/bin/fixed-normal.test",
+              "-test.run=^(TestHashiCorpFirstStartActivation.*|TestHashiCorpFirstStartRestore.*)$",
+              "-test.v",
+              "-test.count=1",
+              "-test.timeout=120s"
+            ],
+            "cwd": "/root/compactfs/fs/cluster/authority",
+            "elapsed_seconds": 0.05285319173708558,
+            "exit": 0,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/fixed-normal-existing-markers-v2.log",
+            "log_sha256": "60d4ac2837af901a25cd4e765466a6be96ba17c1c3f99fafab901b382ce1db09",
+            "stage": "existing-markers"
+          }
+        ],
+        "elf_sha256": "ca7e91c591391ba30b7c83f12f6ed65e7b2e7a0fcadd413dc24e7db6cbf326f6",
+        "env": {
+          "CGO_ENABLED": "0",
+          "COMPACTFS_AUTHORITY_FIRST_START_ROOT": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/fixed-normal-runtime",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+        },
+        "go_version": "go version go1.26.0 linux/amd64",
+        "head": "6f3e543162d52e204dfb211b53ab99fe3ac71093",
+        "label": "fixed-normal",
+        "source_manifest_sha256": "2e18f3c02f57434e26632fc63aba7f99b3a6d81057ba2eef6570992a0178a49a"
+      },
+      "result_sha256": "6a735e1e8b6f1f10270efa3dbc81e2691602683d2f5ec75150e2805439a73105"
+    },
+    "fixed-normal-result.json": {
+      "result": {
+        "commands": [
+          {
+            "argv": [
+              "go",
+              "test",
+              "-c",
+              "-o",
+              "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/bin/fixed-normal.test",
+              "./fs/cluster/authority"
+            ],
+            "elapsed_seconds": 3.4725947617553174,
+            "exit": 0,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/fixed-normal-build.log",
+            "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stage": "build"
+          },
+          {
+            "argv": [
+              "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/bin/fixed-normal.test",
+              "-test.run=^TestPrepareHashiCorpAuthoritySeedFirstStartActivationReadback$",
+              "-test.v",
+              "-test.count=1",
+              "-test.timeout=120s"
+            ],
+            "elapsed_seconds": 1.4662402411922812,
+            "exit": 0,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/fixed-normal-run.log",
+            "log_sha256": "39a79f7a9d261fa69d942c7760633accdcdc06ddd66b1e405dcef43a12dd80b2",
+            "stage": "run"
+          }
+        ],
+        "elf_sha256": "ca7e91c591391ba30b7c83f12f6ed65e7b2e7a0fcadd413dc24e7db6cbf326f6",
+        "env": {
+          "CGO_ENABLED": "0",
+          "COMPACTFS_AUTHORITY_FIRST_START_ROOT": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/fixed-normal-runtime",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+        },
+        "go_version": "go version go1.26.0 linux/amd64",
+        "head": "6f3e543162d52e204dfb211b53ab99fe3ac71093",
+        "label": "fixed-normal",
+        "source_manifest_sha256": "2e18f3c02f57434e26632fc63aba7f99b3a6d81057ba2eef6570992a0178a49a"
+      },
+      "result_sha256": "e7f2ec6af3a2934cf3d1d166baade712cfc0267a878bdcb6e235ac40eda09e0f"
+    },
+    "fixed-normal-v2-result.json": {
+      "result": {
+        "commands": [
+          {
+            "argv": [
+              "go",
+              "test",
+              "-c",
+              "-o",
+              "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/bin/fixed-normal-v2.test",
+              "./fs/cluster/authority"
+            ],
+            "cwd": "/root/compactfs",
+            "elapsed_seconds": 3.2174300523474813,
+            "exit": 0,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/fixed-normal-v2-build.log",
+            "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stage": "build"
+          },
+          {
+            "argv": [
+              "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/bin/fixed-normal-v2.test",
+              "-test.run=^(TestPrepareHashiCorpAuthoritySeedFirstStartActivationReadback|TestHashiCorpFirstStartActivation.*|TestHashiCorpFirstStartRestore.*)$",
+              "-test.v",
+              "-test.count=1",
+              "-test.timeout=120s"
+            ],
+            "cwd": "/root/compactfs/fs/cluster/authority",
+            "elapsed_seconds": 1.431053054984659,
+            "exit": 0,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/fixed-normal-v2-run.log",
+            "log_sha256": "d004fb8ac61e24103d4728232e85af21488e2ec802edab4f5bf0177523429ed4",
+            "stage": "run"
+          }
+        ],
+        "elf_sha256": "a2d8d6cab48280a1cc62ebee9d73659b9ea7bd835473d6409b31364db45350f8",
+        "env": {
+          "CGO_ENABLED": "0",
+          "COMPACTFS_AUTHORITY_FIRST_START_ROOT": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/fixed-normal-v2-runtime",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+        },
+        "go_version": "go version go1.26.0 linux/amd64",
+        "head": "6f3e543162d52e204dfb211b53ab99fe3ac71093",
+        "label": "fixed-normal-v2",
+        "source_manifest_sha256": "2ac5ab505b7d69cf57e42db628aeb89a6c2b6abd8456e8a70a447d4ad9f6cce0"
+      },
+      "result_sha256": "4a3d77da1ccdd43453cd82c8a18d2e94be61ecddfb763ccbb70f721e720eafd5"
+    },
+    "fixed-race-result.json": {
+      "result": {
+        "commands": [
+          {
+            "argv": [
+              "go",
+              "test",
+              "-c",
+              "-race",
+              "-o",
+              "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/bin/fixed-race.test",
+              "./fs/cluster/authority"
+            ],
+            "cwd": "/root/compactfs",
+            "elapsed_seconds": 9.405075317248702,
+            "exit": 0,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/fixed-race-build.log",
+            "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stage": "build"
+          },
+          {
+            "argv": [
+              "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/bin/fixed-race.test",
+              "-test.run=^(TestPrepareHashiCorpAuthoritySeedFirstStartActivationReadback|TestHashiCorpFirstStartActivation.*|TestHashiCorpFirstStartRestore.*)$",
+              "-test.v",
+              "-test.count=1",
+              "-test.timeout=120s"
+            ],
+            "cwd": "/root/compactfs/fs/cluster/authority",
+            "elapsed_seconds": 2.6029247329570353,
+            "exit": 0,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/fixed-race-run.log",
+            "log_sha256": "e9f36271d5d81859af4c5322bde033505e522984c443b51e79c845695af0c66b",
+            "stage": "run"
+          }
+        ],
+        "elf_sha256": "3ecff06dfa2ace34bdf3c31edb037737d2814af99b664d43ebe953326391abd9",
+        "env": {
+          "CGO_ENABLED": "1",
+          "COMPACTFS_AUTHORITY_FIRST_START_ROOT": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/fixed-race-runtime",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+        },
+        "go_version": "go version go1.26.0 linux/amd64",
+        "head": "6f3e543162d52e204dfb211b53ab99fe3ac71093",
+        "label": "fixed-race",
+        "source_manifest_sha256": "2e18f3c02f57434e26632fc63aba7f99b3a6d81057ba2eef6570992a0178a49a"
+      },
+      "result_sha256": "a88b6b86ee690c070a6bd91a3d542f022aa84f075c4b0e7b55375d7e9283641e"
+    },
+    "fixed-race-v2-result.json": {
+      "result": {
+        "commands": [
+          {
+            "argv": [
+              "go",
+              "test",
+              "-c",
+              "-race",
+              "-o",
+              "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/bin/fixed-race-v2.test",
+              "./fs/cluster/authority"
+            ],
+            "cwd": "/root/compactfs",
+            "elapsed_seconds": 8.976079093758017,
+            "exit": 0,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/fixed-race-v2-build.log",
+            "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stage": "build"
+          },
+          {
+            "argv": [
+              "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/bin/fixed-race-v2.test",
+              "-test.run=^(TestPrepareHashiCorpAuthoritySeedFirstStartActivationReadback|TestHashiCorpFirstStartActivation.*|TestHashiCorpFirstStartRestore.*)$",
+              "-test.v",
+              "-test.count=1",
+              "-test.timeout=120s"
+            ],
+            "cwd": "/root/compactfs/fs/cluster/authority",
+            "elapsed_seconds": 2.946514524985105,
+            "exit": 0,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/fixed-race-v2-run.log",
+            "log_sha256": "41bbc3549501a58eb1fe5ca6ee692cfe087c2b91153ffffe716faa21a88fba2b",
+            "stage": "run"
+          }
+        ],
+        "elf_sha256": "1a7967b7cc0ef73a99dc2cccbbb859ad6b30f45a498c1f729bdc142aaa9531dc",
+        "env": {
+          "CGO_ENABLED": "1",
+          "COMPACTFS_AUTHORITY_FIRST_START_ROOT": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/fixed-race-v2-runtime",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+        },
+        "go_version": "go version go1.26.0 linux/amd64",
+        "head": "6f3e543162d52e204dfb211b53ab99fe3ac71093",
+        "label": "fixed-race-v2",
+        "source_manifest_sha256": "2ac5ab505b7d69cf57e42db628aeb89a6c2b6abd8456e8a70a447d4ad9f6cce0"
+      },
+      "result_sha256": "c64f5f95a629ed8931d29dbb04b034ae93ee9fc27e0947107c20cbf3bc445f9c"
+    },
+    "old-normal-result.json": {
+      "result": {
+        "commands": [
+          {
+            "argv": [
+              "go",
+              "test",
+              "-c",
+              "-o",
+              "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/bin/old-normal.test",
+              "./fs/cluster/authority"
+            ],
+            "elapsed_seconds": 3.178003582637757,
+            "exit": 0,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/old-normal-build.log",
+            "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stage": "build"
+          },
+          {
+            "argv": [
+              "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/bin/old-normal.test",
+              "-test.run=^TestPrepareHashiCorpAuthoritySeedFirstStartActivationReadback$",
+              "-test.v",
+              "-test.count=1",
+              "-test.timeout=120s"
+            ],
+            "elapsed_seconds": 15.988090808968991,
+            "exit": 1,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/old-normal-run.log",
+            "log_sha256": "23d8ecb38bec683cf81e3ff89fcfebd20fd1aa701e59e3eb799b37aba6303e79",
+            "stage": "run"
+          }
+        ],
+        "elf_sha256": "defdb1185f7a44b10d90e94a0caed84dde7a8b5a69a5a2ea5892b3c636324615",
+        "env": {
+          "CGO_ENABLED": "0",
+          "COMPACTFS_AUTHORITY_FIRST_START_ROOT": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/focused/old-normal-runtime",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+        },
+        "go_version": "go version go1.26.0 linux/amd64",
+        "head": "6f3e543162d52e204dfb211b53ab99fe3ac71093",
+        "label": "old-normal",
+        "source_manifest_sha256": "5f86044fe42746498a61c7816a94ced3e170d66b3e7cee0f076d682021e7fe80"
+      },
+      "result_sha256": "43ec70edc6fdfcc2bd83bc03cbceb638b7e8f3d6cfeea4d10847320e39a1031e"
+    }
+  },
+  "focused_artifact_hashes": {
+    "final-freeze-audit.json": {
+      "bytes": 359,
+      "sha256": "d053d7ee767f1b5418a4d07a7cf2f25271ff127a582032c2bd3ae1c2ee5fe4ee"
+    },
+    "final-freeze-v2-audit.json": {
+      "bytes": 395,
+      "sha256": "b5c591022d090b5c0ab82df162ca3fd7bbee55797f379bf932ab69c8f9bed599"
+    },
+    "fixed-normal-build.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "fixed-normal-existing-markers-result.json": {
+      "bytes": 1220,
+      "sha256": "2afbe25879598b66f8db8cd4c17449ace8d1daa2cbc7a6445170cf7c4e8673aa"
+    },
+    "fixed-normal-existing-markers-v2-result.json": {
+      "bytes": 1274,
+      "sha256": "6a735e1e8b6f1f10270efa3dbc81e2691602683d2f5ec75150e2805439a73105"
+    },
+    "fixed-normal-existing-markers-v2.log": {
+      "bytes": 3125,
+      "sha256": "60d4ac2837af901a25cd4e765466a6be96ba17c1c3f99fafab901b382ce1db09"
+    },
+    "fixed-normal-existing-markers.log": {
+      "bytes": 2868,
+      "sha256": "a3b7847bcc9fc947d3ca5ec07eaebac331ca77c047c99a600415969631d58777"
+    },
+    "fixed-normal-result.json": {
+      "bytes": 1707,
+      "sha256": "e7f2ec6af3a2934cf3d1d166baade712cfc0267a878bdcb6e235ac40eda09e0f"
+    },
+    "fixed-normal-run.log": {
+      "bytes": 843,
+      "sha256": "39a79f7a9d261fa69d942c7760633accdcdc06ddd66b1e405dcef43a12dd80b2"
+    },
+    "fixed-normal-source.json": {
+      "bytes": 171420,
+      "sha256": "2e18f3c02f57434e26632fc63aba7f99b3a6d81057ba2eef6570992a0178a49a"
+    },
+    "fixed-normal-v2-build.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "fixed-normal-v2-result.json": {
+      "bytes": 1880,
+      "sha256": "4a3d77da1ccdd43453cd82c8a18d2e94be61ecddfb763ccbb70f721e720eafd5"
+    },
+    "fixed-normal-v2-run.log": {
+      "bytes": 4210,
+      "sha256": "d004fb8ac61e24103d4728232e85af21488e2ec802edab4f5bf0177523429ed4"
+    },
+    "fixed-normal-v2-source.json": {
+      "bytes": 171420,
+      "sha256": "2ac5ab505b7d69cf57e42db628aeb89a6c2b6abd8456e8a70a447d4ad9f6cce0"
+    },
+    "fixed-race-build.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "fixed-race-result.json": {
+      "bytes": 1867,
+      "sha256": "a88b6b86ee690c070a6bd91a3d542f022aa84f075c4b0e7b55375d7e9283641e"
+    },
+    "fixed-race-run.log": {
+      "bytes": 3963,
+      "sha256": "e9f36271d5d81859af4c5322bde033505e522984c443b51e79c845695af0c66b"
+    },
+    "fixed-race-source.json": {
+      "bytes": 171420,
+      "sha256": "2e18f3c02f57434e26632fc63aba7f99b3a6d81057ba2eef6570992a0178a49a"
+    },
+    "fixed-race-v2-build.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "fixed-race-v2-result.json": {
+      "bytes": 1884,
+      "sha256": "c64f5f95a629ed8931d29dbb04b034ae93ee9fc27e0947107c20cbf3bc445f9c"
+    },
+    "fixed-race-v2-run.log": {
+      "bytes": 4210,
+      "sha256": "41bbc3549501a58eb1fe5ca6ee692cfe087c2b91153ffffe716faa21a88fba2b"
+    },
+    "fixed-race-v2-source.json": {
+      "bytes": 171420,
+      "sha256": "2ac5ab505b7d69cf57e42db628aeb89a6c2b6abd8456e8a70a447d4ad9f6cce0"
+    },
+    "old-normal-build.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "old-normal-result.json": {
+      "bytes": 1694,
+      "sha256": "43ec70edc6fdfcc2bd83bc03cbceb638b7e8f3d6cfeea4d10847320e39a1031e"
+    },
+    "old-normal-run.log": {
+      "bytes": 8405,
+      "sha256": "23d8ecb38bec683cf81e3ff89fcfebd20fd1aa701e59e3eb799b37aba6303e79"
+    },
+    "old-normal-source.json": {
+      "bytes": 171420,
+      "sha256": "5f86044fe42746498a61c7816a94ced3e170d66b3e7cee0f076d682021e7fe80"
+    }
+  },
+  "format": "compactfs-first-start-live-reelection-verification",
+  "format_version": 1,
+  "gates": [
+    {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "test",
+        "-p",
+        "1",
+        "./fs/cluster/authority"
+      ],
+      "elapsed_seconds": 81.2010830710642,
+      "exit_code": 0,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/gates/affected-normal.log",
+      "log_sha256": "6f0e919e78bb97ffcd8a102e51aaf0b8269c21762920422481db722b3ed72809",
+      "name": "affected-normal"
+    },
+    {
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "test",
+        "-p",
+        "1",
+        "-race",
+        "./fs/cluster/authority"
+      ],
+      "elapsed_seconds": 133.82009451976046,
+      "exit_code": 0,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/gates/affected-race.log",
+      "log_sha256": "359a43dd3a7831865037d4059b3e80a7bf3cd25c19615071ec286666910efe48",
+      "name": "affected-race"
+    },
+    {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "elapsed_seconds": 118.22519633267075,
+      "exit_code": 0,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/gates/repository.log",
+      "log_sha256": "e986d433cf745a636897284b4649416b1cee2b6d1e6f7511812fdbdab967aefd",
+      "name": "repository"
+    },
+    {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "elapsed_seconds": 1.5974621311761439,
+      "exit_code": 0,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/gates/vet.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "name": "vet"
+    },
+    {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "elapsed_seconds": 4.14003248186782,
+      "exit_code": 0,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/gates/build.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "name": "build"
+    }
+  ],
+  "next": "resume isolated AuthServer.Run actual three-process test on this committed kernel, then implement whole-target authorized initialization transition and durable proof/release intent; retain original actual inventory FAIL",
+  "performance_matrix": {
+    "run": false,
+    "user_limit_per_independent_matrix": 1000000
+  },
+  "preserved_prior_attempts": [
+    "old-normal actual production FAIL",
+    "fixed-normal/race v1 PASS before added missing-evidence/strict-wait guards",
+    "incorrect-cwd existing-marker run FAIL; same ELF rerun from package directory PASS"
+  ],
+  "scope": {
+    "formats_interfaces": "no exported distributed API, CLI/TOML or volume/journal/Raft/snapshot/marker format change",
+    "local_missing_guard_boundary": "after same live process has successfully published Active; no claim for all pre-Active publication/deletion or cold-restart windows",
+    "native_domains": "durable test domains and source-image fixture; not actual Meta/Auth product native state",
+    "not_qualified": [
+      "coordinator post-activation full-inventory readback repair",
+      "versioned whole-target initialization-transition producer/consumer",
+      "actual v2 AuthServer.Run or MetaServer.Run production first-start",
+      "complete operator conversion/fenced rollback",
+      "new throughput/formal-current-versus-old",
+      "cross-physical-host networking",
+      "physical power loss",
+      "all metadata-loss or arbitrary externally rewritten valid-record windows"
+    ],
+    "qualified": "same-host real three-process mTLS Authority re-election/minority/new-write/convergence and existing intact-root rollback mechanism; canonical marker/schema negatives"
+  },
+  "source_inputs": {
+    "count": 1596,
+    "focused_count": 1594,
+    "focused_filter": "all Go files plus root go.mod/go.sum; final main 1596 manifest also covers nested third_party/go-fuse/go.mod and go.sum unchanged from parent",
+    "modified": {
+      "fs/cluster/authority/hashicorp_authority.go": {
+        "bytes": 42718,
+        "sha256": "8575b900e0d49766f3520e129169ec2ac01a1ab3e732b1066747e95aa474c23e"
+      },
+      "fs/cluster/authority/hashicorp_first_start_activation.go": {
+        "bytes": 41469,
+        "sha256": "1975424c608f3fa0347c77a188ef0d2cb9e08bbb59cc42b990f7b5bf58cd7d45"
+      },
+      "fs/cluster/authority/hashicorp_first_start_activation_test.go": {
+        "bytes": 14515,
+        "sha256": "589576382186833c8ccc92f9e1e8e129b442d3efb020e55c37940e4ad403690a"
+      },
+      "fs/cluster/authority/hashicorp_seed_process_linux_test.go": {
+        "bytes": 37516,
+        "sha256": "e62d928ced28498ea449edf204f00cc50f04839aa0ad27de2e1d0480d138e7f7"
+      }
+    },
+    "path": "/srv/compactfs-xfs/disk2/cpfs-first-start-reelection-20261203-9zl7b2n5/SOURCE-INPUTS.json",
+    "sha256": "a0d988913c9b5c577e2b4b285f8c830e3f22dc8e919dc4c74d5ee23257a5c195",
+    "unchanged_baseline": 1592
+  }
+}

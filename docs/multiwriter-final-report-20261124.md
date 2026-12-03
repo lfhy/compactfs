@@ -1,3 +1,5 @@
+2026-12-03 补充：[首启进程重新当选修复](hashicorp-first-start-live-reelection-20261203.md)已真实复现旧代码同PID term3→4后Raft Leader/Ready而Authority不激活。修复保留历史Complete字节并复验链和任期，原quorum/回调/读屏障保留；同进程成功激活后丢失Complete及未来任期记录拒绝。普通/race与完整门禁详见记录。此为Authority内核同宿主进程证据，真实产品首启、转换证明消费者、原activation读回冲突、性能和物理资格仍OPEN。
+
 2026-12-03 补充：[首启服务隔离](hashicorp-first-start-serving-hold-20261203.md)已实现版本化 marker、Meta/Auth/Files 入口接线及显式 rollout v6 分阶段门禁。授权 API 只接受可信 operator 的声明，不验证外部证明内容；v6 不允许旧 proof 放行业务或已启动目标离线回滚。真实 activation 读回冲突、完整转换证明消费者、v2 产品三进程启动与物理资格仍 OPEN；没有新增性能结论。
 
 2026-12-03 补充：[Authority运行时一致观测](authority-hashicorp-runtime-observation-20261203.md)已接入真实读屏障、应用/FSM/head与原生水位检查，并通过完整普通/race/全仓测试、vet与纯Go构建。它仍是本地观测接口；没有快照覆盖、原生内容或服务就绪/授权转换证明。协调器激活后读回冲突仍OPEN，性能、完整生产切换、跨机与物理掉电资格不变。

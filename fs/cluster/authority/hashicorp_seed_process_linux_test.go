@@ -9,10 +9,12 @@ import (
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -247,7 +249,13 @@ func TestPrepareHashiCorpAuthoritySeedFirstStartActivationReadback(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("retaining failed first-start runtime roots at %s", root)
+			return
+		}
+		_ = os.RemoveAll(root)
+	})
 
 	manifest, imagePayload := seedProcessMigrationImage(t)
 	image, err := DecodeAuthoritySnapshotImage(imagePayload)
@@ -418,6 +426,7 @@ func TestPrepareHashiCorpAuthoritySeedFirstStartActivationReadback(t *testing.T)
 		t.Fatalf("post-failover append failed: %+v", postFailover)
 	}
 	waitAuthorityHCConverged(t, processes, manifest.Source.Applied+2, 30*time.Second)
+	verifyFirstStartSameProcessReelection(t, processes, specs, newLeader, manifest.Source.Applied+2)
 
 	// Every owned child must exit before offline inspection of mutable files.
 	// This tests intact isolation after real Node.Start/restarts, not public
@@ -455,13 +464,201 @@ func TestPrepareHashiCorpAuthoritySeedFirstStartActivationReadback(t *testing.T)
 	}
 }
 
+// Exercise a second activation in the same live process. Restarting that
+// process would reread Complete at startup and hide a live re-election bug.
+// The slow returning peer changes election scheduling only; all membership,
+// identity, quorum, application and native persistence rules stay unchanged.
+func verifyFirstStartSameProcessReelection(t *testing.T, processes map[string]*authorityHCProcess, specs []authorityHCProcessSpec, leader *authorityHCProcess, sequence uint64) {
+	t.Helper()
+	before := mustAuthorityHCStatus(t, leader)
+	pid := leader.cmd.Process.Pid
+	completePath := HashiCorpFirstStartActivationCompletePath(leader.spec.Directory)
+	completeRaw, err := os.ReadFile(completePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if completed, err := HashiCorpFirstStartActivationCompleted(leader.spec.Directory); err != nil || !completed {
+		t.Fatalf("leader has no validated first-start completion: completed=%t err=%v", completed, err)
+	}
+	complete, err := LoadHashiCorpFirstStartActivationComplete(completePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	completedAt, err := time.Parse(time.RFC3339, complete.ActivatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := PublishHashiCorpFirstStartActivationComplete(leader.spec.Directory, complete.ActivatedTerm+1, completedAt); !errors.Is(err, ErrMigrationFork) {
+		t.Fatalf("publisher allowed replacing Complete with another term: %v", err)
+	}
+	if err := PublishHashiCorpFirstStartActivationComplete(leader.spec.Directory, complete.ActivatedTerm, completedAt.Add(time.Second)); !errors.Is(err, ErrMigrationFork) {
+		t.Fatalf("publisher allowed replacing Complete with another time: %v", err)
+	}
+	var peer *authorityHCProcess
+	for id, process := range processes {
+		if id != leader.spec.NodeID {
+			peer = process
+		}
+	}
+	if len(processes) != 2 || peer == nil {
+		t.Fatal("same-process re-election requires exactly two live members")
+	}
+	stopFirstStartOwnedProcess(t, peer)
+	delete(processes, peer.spec.NodeID)
+	deadline := time.Now().Add(10 * time.Second)
+	lost := false
+	for time.Now().Before(deadline) {
+		status := mustAuthorityHCStatus(t, leader)
+		if status.HashiCorp.State != "Leader" && !status.Status.Active {
+			lost = true
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if !lost {
+		t.Fatalf("surviving process never lost actual leadership without quorum: %s", authorityHCDiagnostics(processes))
+	}
+	check := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 902, Op: "check", Timeout: time.Second})
+	if check.Error == "" || (!check.NotLeader && !check.NotReady) {
+		t.Fatalf("minority fresh Check did not reject after actual loss of leadership: %+v", check)
+	}
+	t.Logf("same-process leader lost quorum: node=%s pid=%d previous_term=%d check=%s", leader.spec.NodeID, pid, before.HashiCorp.Term, check.Error)
+	// Keep the entire chain canonical and matching, but make its recorded
+	// activation term impossible for this live Raft history. A prior-completion
+	// reuse path must reject this independently of hold/release binding.
+	futureComplete := complete
+	futureComplete.ActivatedTerm = before.HashiCorp.Term + 1000
+	futureRaw, err := MarshalHashiCorpFirstStartActivationComplete(futureComplete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(completePath); err != nil {
+		t.Fatal(err)
+	}
+	restoreComplete := true
+	defer func() {
+		if restoreComplete {
+			if err := os.WriteFile(completePath, completeRaw, 0o600); err != nil {
+				t.Errorf("restore Complete after negative control: %v", err)
+			}
+		}
+	}()
+	peerSpec := specs[indexOfAuthorityHC(specs, peer.spec.NodeID)]
+	peerSpec.Heartbeat, peerSpec.Election = 5*time.Second, 5*time.Second
+	processes[peer.spec.NodeID] = startAuthorityHCProcess(t, peerSpec)
+	deadline = time.Now().Add(15 * time.Second)
+	var after authorityHCResponse
+	missingRejected := false
+	for time.Now().Before(deadline) {
+		after = mustAuthorityHCStatus(t, leader)
+		if after.HashiCorp.State == "Leader" && after.HashiCorp.Term > before.HashiCorp.Term {
+			if after.Status.Active {
+				t.Fatalf("same-process activation recreated missing historical Complete: %+v", after)
+			}
+			if strings.Contains(after.RaftError, "completion disappeared after successful activation") {
+				missingRejected = true
+				break
+			}
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if !missingRejected {
+		t.Fatalf("missing historical Complete did not fail at the disappearance guard: %+v", after)
+	}
+	if _, err := os.Lstat(completePath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing historical Complete was republished: %v", err)
+	}
+	check = mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 905, Op: "check", Timeout: time.Second})
+	if check.Error == "" || (!check.NotLeader && !check.NotReady) {
+		t.Fatalf("fresh Check accepted missing historical Complete before activation: %+v", check)
+	}
+	t.Logf("missing historical Complete rejected: node=%s term=%d error=%s", leader.spec.NodeID, after.HashiCorp.Term, after.RaftError)
+	if err := os.WriteFile(completePath, futureRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(15 * time.Second)
+	futureRejected := false
+	for time.Now().Before(deadline) {
+		after = mustAuthorityHCStatus(t, leader)
+		if after.HashiCorp.State == "Leader" && after.HashiCorp.Term > before.HashiCorp.Term {
+			if after.Status.Active {
+				t.Fatalf("same-process activation accepted future-term Complete: %+v", after)
+			}
+			if strings.Contains(after.RaftError, "completion term exceeds current Raft term") {
+				futureRejected = true
+				break
+			}
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if !futureRejected {
+		t.Fatalf("future-term Complete did not fail at the term guard: %+v", after)
+	}
+	check = mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 904, Op: "check", Timeout: time.Second})
+	if check.Error == "" || (!check.NotLeader && !check.NotReady) {
+		t.Fatalf("fresh Check accepted future-term Complete before activation: %+v", check)
+	}
+	t.Logf("future-term canonical Complete rejected: node=%s term=%d recorded_term=%d error=%s", leader.spec.NodeID, after.HashiCorp.Term, futureComplete.ActivatedTerm, after.RaftError)
+	if err := os.WriteFile(completePath, completeRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	restoreComplete = false
+	deadline = time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		after = mustAuthorityHCStatus(t, leader)
+		if after.HashiCorp.State == "Leader" && after.HashiCorp.Term > before.HashiCorp.Term && after.Status.Active {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if after.HashiCorp.State != "Leader" || after.HashiCorp.Term <= before.HashiCorp.Term || !after.Status.Active {
+		t.Fatalf("same process could not reactivate after actual higher-term re-election: node=%s pid=%d previous_term=%d response=%+v diagnostics=%s", leader.spec.NodeID, pid, before.HashiCorp.Term, after, authorityHCDiagnostics(processes))
+	}
+	if leader.cmd.Process.Pid != pid || processes[leader.spec.NodeID] != leader {
+		t.Fatal("leader process was replaced during same-process re-election")
+	}
+	afterRaw, err := os.ReadFile(completePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(afterRaw) != string(completeRaw) {
+		t.Fatal("same-process re-election rewrote historical first-start Complete bytes")
+	}
+	post := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 903, Op: "transact", Domain: "writer-lease", Payload: `{"key":"first-start-same-process-reelection","value":"accepted"}`})
+	if post.Error != "" || post.Result == nil || post.Result.Sequence != sequence+1 {
+		t.Fatalf("post-re-election append failed: %+v", post)
+	}
+	waitAuthorityHCConverged(t, processes, sequence+1, 30*time.Second)
+	completeSum := sha256.Sum256(completeRaw)
+	t.Logf("same-process re-election active: node=%s pid=%d term=%d->%d sequence=%d preserved_complete_sha256=%x", leader.spec.NodeID, pid, before.HashiCorp.Term, after.HashiCorp.Term, sequence+1, completeSum)
+}
+
 func stopFirstStartOwnedProcess(t *testing.T, process *authorityHCProcess) {
 	t.Helper()
+	select {
+	case <-process.done:
+		t.Errorf("owned member %q exited unexpectedly before SIGKILL: %v\n%s", process.spec.NodeID, process.waitErr, process.stderr.String())
+	default:
+	}
 	process.kill()
 	select {
 	case <-process.done:
 	case <-time.After(10 * time.Second):
 		t.Fatalf("owned member %q did not exit before offline inspection", process.spec.NodeID)
+	}
+	if process.waitErr != nil {
+		var exitErr *exec.ExitError
+		expectedKill := false
+		if errors.As(process.waitErr, &exitErr) {
+			status, ok := exitErr.Sys().(syscall.WaitStatus)
+			expectedKill = ok && status.Signaled() && status.Signal() == syscall.SIGKILL
+		}
+		if !expectedKill {
+			t.Errorf("owned member %q ended with an unexpected status: %v\n%s", process.spec.NodeID, process.waitErr, process.stderr.String())
+		}
+	}
+	if stderr := process.stderr.String(); strings.Contains(stderr, "WARNING: DATA RACE") {
+		t.Errorf("owned member %q reported a data race before SIGKILL:\n%s", process.spec.NodeID, stderr)
 	}
 }
 

@@ -122,6 +122,10 @@ func TestHashiCorpFirstStartActivationCompletionCrashWindow(t *testing.T) {
 	if err != nil || !completed {
 		t.Fatalf("completed=%t err=%v, want complete", completed, err)
 	}
+	validated, exists, err := loadValidatedHashiCorpFirstStartActivationComplete(directory)
+	if err != nil || !exists || validated.ActivatedTerm != 9 || validated.ActivatedAt != completedAt.Format(time.RFC3339) {
+		t.Fatalf("validated completion record=%+v exists=%t err=%v", validated, exists, err)
+	}
 	pending, err = hashicorpFirstStartActivationPending(directory)
 	if err != nil || pending {
 		t.Fatalf("completed marker pending=%t err=%v, want released", pending, err)
@@ -168,6 +172,9 @@ func TestHashiCorpFirstStartActivationCompletionCrashWindow(t *testing.T) {
 	}
 	if _, err := HashiCorpFirstStartActivationCompleted(directory2); !errors.Is(err, ErrMigrationMismatch) {
 		t.Fatalf("tampered completion marker accepted: %v", err)
+	}
+	if record, exists, err := loadValidatedHashiCorpFirstStartActivationComplete(directory2); !errors.Is(err, ErrMigrationMismatch) || exists || record != (HashiCorpFirstStartActivationComplete{}) {
+		t.Fatalf("tampered completion exposed an unvalidated record: record=%+v exists=%t err=%v", record, exists, err)
 	}
 
 	_ = f

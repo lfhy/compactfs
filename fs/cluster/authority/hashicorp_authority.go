@@ -820,10 +820,39 @@ func (r *authorityHashiCorpRaft) attemptActivation(life context.Context, a *Auth
 		return
 	}
 	if r.firstStartHeld {
-		if err := PublishHashiCorpFirstStartActivationComplete(a.cfg.Directory, term, time.Now().UTC()); err != nil {
+		complete, completed, err := loadValidatedHashiCorpFirstStartActivationComplete(a.cfg.Directory)
+		if err != nil {
+			r.setActivationError(fmt.Errorf("validate first-start activation completion: %w", err))
+			return
+		}
+		if completed {
+			if complete.ActivatedTerm > term {
+				r.setActivationError(fmt.Errorf("%w: first-start activation completion term exceeds current Raft term", ErrMigrationMismatch))
+				return
+			}
+			// Complete records the first successful activation, not every term.
+			// Preserve its bytes (also bound by serving authorization) while
+			// requiring this term's full quorum/barrier/callback path above.
+		} else if r.firstStartConversionVerified.Load() {
+			// This process already became active with its historical Complete.
+			// Losing that evidence must not create a new term/time identity.
+			r.setActivationError(fmt.Errorf("%w: first-start activation completion disappeared after successful activation", ErrMigrationMismatch))
+			return
+		} else if err := PublishHashiCorpFirstStartActivationComplete(a.cfg.Directory, term, time.Now().UTC()); err != nil {
 			r.setActivationError(fmt.Errorf("publish first-start activation completion: %w", err))
 			return
 		}
+	}
+	// Filesystem evidence validation/publication can outlive the barrier's
+	// status sample. It must not publish an activation after cancellation,
+	// fencing, poison, suspension or a real leadership/term change.
+	if err := attempt.Err(); err != nil {
+		r.setActivationError(err)
+		return
+	}
+	now = r.node.Status()
+	if a.migrationFenced() || a.migrationFencePending.Load() || r.suspended.Load() || now.State != "Leader" || now.Term != term || !now.Ready || r.poisoned() != nil {
+		return
 	}
 	r.activation.Add(1)
 	r.activeTerm.Store(term)

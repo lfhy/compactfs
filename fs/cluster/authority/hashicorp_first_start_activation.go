@@ -337,43 +337,52 @@ func PublishHashiCorpFirstStartActivationComplete(directory string, activatedTer
 // first-start activation is still pending; malformed or drifted evidence
 // fails closed.
 func HashiCorpFirstStartActivationCompleted(directory string) (bool, error) {
+	_, completed, err := loadValidatedHashiCorpFirstStartActivationComplete(directory)
+	return completed, err
+}
+
+// Return the exact canonical record whose hold/release chain was validated.
+// Callers that inspect its historical activation term must not reread a
+// potentially different record after checking only a completion boolean.
+func loadValidatedHashiCorpFirstStartActivationComplete(directory string) (HashiCorpFirstStartActivationComplete, bool, error) {
+	var zero HashiCorpFirstStartActivationComplete
 	path, err := normalizeHashiCorpEvidenceDirectory(directory)
 	if err != nil {
-		return false, err
+		return zero, false, err
 	}
 	if _, err := os.Lstat(HashiCorpFirstStartActivationCompletePath(path)); errors.Is(err, os.ErrNotExist) {
-		return false, nil
+		return zero, false, nil
 	} else if err != nil {
-		return false, err
+		return zero, false, err
 	}
 	complete, err := LoadHashiCorpFirstStartActivationComplete(HashiCorpFirstStartActivationCompletePath(path))
 	if err != nil {
-		return false, err
+		return zero, false, err
 	}
 	hold, err := LoadHashiCorpFirstStartActivationHold(path)
 	if err != nil {
-		return false, err
+		return zero, false, err
 	}
 	release, err := loadHashiCorpFirstStartActivationRelease(path)
 	if err != nil {
-		return false, err
+		return zero, false, err
 	}
 	holdDigest, err := HashiCorpFirstStartActivationHoldSHA256(hold)
 	if err != nil {
-		return false, err
+		return zero, false, err
 	}
 	if release.RolloutMigrationID != hold.RolloutMigrationID || release.HoldSHA256 != holdDigest {
-		return false, fmt.Errorf("%w: first-start activation release differs from hold", ErrMigrationMismatch)
+		return zero, false, fmt.Errorf("%w: first-start activation release differs from hold", ErrMigrationMismatch)
 	}
 	releaseRaw, err := MarshalHashiCorpFirstStartActivationRelease(release)
 	if err != nil {
-		return false, err
+		return zero, false, err
 	}
 	releaseSum := sha256.Sum256(releaseRaw)
 	if complete.RolloutMigrationID != hold.RolloutMigrationID || complete.HoldSHA256 != holdDigest || complete.ReleaseSHA256 != hex.EncodeToString(releaseSum[:]) || complete.CompletedInventorySHA256 != release.CompletedInventorySHA256 {
-		return false, fmt.Errorf("%w: first-start activation completion differs from hold or release", ErrMigrationMismatch)
+		return zero, false, fmt.Errorf("%w: first-start activation completion differs from hold or release", ErrMigrationMismatch)
 	}
-	return true, nil
+	return complete, true, nil
 }
 
 // hashicorpFirstStartActivationAttempted validates the optional pre-callback
