@@ -890,41 +890,125 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		t.Fatalf("non-admin initialized effects capture: %v", err)
 	}
 	t.Logf("real held Meta initialization effects tail=%d digest=%s source=%s target=%s; application effects only, no serving grant", effects.TailEntries, effects.SHA256, captureRequest.SourceImageSHA256, target.TargetDigest)
-	fixtureProof := sha256.Sum256([]byte("explicit operator fixture: Meta product serving admission only"))
+	proofBytes := []byte("explicit operator fixture: Meta product serving admission only")
+	fixtureProof := sha256.Sum256(proofBytes)
 	proofSHA := hex.EncodeToString(fixtureProof[:])
 	if err := os.WriteFile(filepath.Join(root, "EXTERNAL-PROOF-SET-IS-A-FIXTURE.txt"), []byte(proofSHA+"\nNo whole-transition proof-set consumer ran. Writerlease native evidence is actual participant payload, not an independently installed DB.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	authorizationSHA := map[string]string{}
 	authorizedAt := time.Now().UTC()
-	var commonReleaseSHA string
+	completionNodeID := ids[leader]
+	planPath := filepath.Join(root, "serving-release-plan.json")
+	rootsRaw, err := json.Marshal(roots)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootsMapPath := filepath.Join(root, "serving-release-destination-dirs.json")
+	if err := os.WriteFile(rootsMapPath, rootsRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	proofPath := filepath.Join(root, "serving-release-explicit-operator-fixture.txt")
+	if err := os.WriteFile(proofPath, proofBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var prepareCommand Command
+	if err := prepareCommand.Init("migration-serving-release", "prepare", "--config=", "--plan-file", planPath, "--destination-dirs", rootsMapPath, "--service", "meta", "--completion-directory", roots[completionNodeID], "--proof-file", proofPath, "--authorized-at", authorizedAt.UTC().Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	var prepareOutput bytes.Buffer
+	if err := prepareCommand.migrationServingRelease.run(t.Context(), &prepareOutput); err != nil {
+		t.Fatalf("actual serving release CLI prepare: %v", err)
+	}
+	plan, err := cm.PrepareHashiCorpFirstStartServingReleaseForVerifiedTransition(t.Context(), planPath, roots, "meta", roots[completionNodeID], proofBytes, authorizedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prepared struct {
+		Action     string `json:"action"`
+		PlanSHA256 string `json:"plan_sha256"`
+		Members    int    `json:"members"`
+	}
+	if err := json.Unmarshal(prepareOutput.Bytes(), &prepared); err != nil || prepared.Action != "prepare" || prepared.PlanSHA256 != plan.SHA256 || prepared.Members != len(ids) || bytes.Contains(prepareOutput.Bytes(), proofBytes) {
+		t.Fatalf("CLI prepare result is not a sanitized fixed-target result: %+v %v", prepared, err)
+	}
+	planRaw, err := os.ReadFile(planPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plannedAuthorization := map[string][]byte{}
+	for _, member := range plan.Members {
+		plannedAuthorization[member.NodeID] = append([]byte(nil), member.AuthorizationBytes...)
+	}
+	if len(plannedAuthorization) != len(ids) || plan.ProofSHA256 != proofSHA || plan.CompletionNodeID != completionNodeID {
+		t.Fatal("release plan changed the explicit operator fixture or fixed target")
+	}
+	assertMetaFirstStartServingHeld(t, httpClient, nodes, leader, identity)
 	for _, id := range ids {
-		if err := cm.PublishHashiCorpFirstStartServingAuthorizationForVerifiedTransition(roots[id], id, "meta", roots[ids[leader]], proofSHA, authorizedAt); err != nil {
+		if _, err := os.Lstat(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id])); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("Prepare published a serving grant for %s: %v", id, err)
+		}
+	}
+	// Simulate a stopped all-member publication: only the actual current leader
+	// receives its exact planned bytes through the original single-member API.
+	if err := cm.PublishHashiCorpFirstStartServingAuthorizationForVerifiedTransition(roots[completionNodeID], completionNodeID, "meta", roots[completionNodeID], proofSHA, authorizedAt); err != nil {
+		t.Fatal(err)
+	}
+	partialAuthorization, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[completionNodeID]))
+	if err != nil || !bytes.Equal(partialAuthorization, plannedAuthorization[completionNodeID]) {
+		t.Fatalf("partial leader grant differs from the persisted plan: %v", err)
+	}
+	assertPartialRelease := func() {
+		t.Helper()
+		for _, id := range ids {
+			raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
+			if id == completionNodeID {
+				if err != nil || !bytes.Equal(raw, partialAuthorization) {
+					t.Fatalf("partial leader grant changed: %v", err)
+				}
+			} else if !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("partial publication unexpectedly authorized %s: %v", id, err)
+			}
+			gate, err := cm.NewHashiCorpFirstStartServingGate(roots[id], id, "meta")
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = gate.Check(t.Context())
+			if (id == completionNodeID && err != nil) || (id != completionNodeID && !errors.Is(err, cm.ErrFirstStartServingHeld)) {
+				t.Fatalf("partial publication did not preserve member serving admission: %s %v", id, err)
+			}
+		}
+	}
+	assertPartialRelease()
+	resumeServingRelease := func() {
+		t.Helper()
+		var command Command
+		if err := command.Init("migration-serving-release", "resume", "--config=", "--plan-file", planPath, "--destination-dirs", rootsMapPath); err != nil {
 			t.Fatal(err)
 		}
-		record, err := cm.LoadHashiCorpFirstStartServingAuthorization(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
-		if err != nil {
-			t.Fatal(err)
+		var output bytes.Buffer
+		if err := command.migrationServingRelease.run(t.Context(), &output); err != nil {
+			t.Fatalf("actual serving release CLI resume: %v", err)
 		}
-		if commonReleaseSHA == "" {
-			commonReleaseSHA = record.ActivationReleaseSHA256
+		var result struct {
+			Action     string `json:"action"`
+			PlanSHA256 string `json:"plan_sha256"`
+			Members    uint64 `json:"members"`
+			Complete   bool   `json:"complete"`
 		}
-		if record.NodeID != id || record.AuthorityService != "meta" || record.CompletionNodeID != ids[leader] || record.TransitionProofSetSHA256 != proofSHA || record.ActivationReleaseSHA256 != commonReleaseSHA || record.CompletedInventorySHA256 != completedSHA {
-			t.Fatalf("member authorization chain mismatch: %+v", record)
+		if err := json.Unmarshal(output.Bytes(), &result); err != nil || result.Action != "resume" || result.PlanSHA256 != plan.SHA256 || result.Members != uint64(len(ids)) || !result.Complete || bytes.Contains(output.Bytes(), proofBytes) {
+			t.Fatalf("CLI release result is not a sanitized complete fixed-target result: %+v %v", result, err)
 		}
-		gate, err := cm.NewHashiCorpFirstStartServingGate(roots[id], id, "meta")
-		if err != nil {
-			t.Fatal(err)
+		currentPlan, err := os.ReadFile(planPath)
+		if err != nil || !bytes.Equal(currentPlan, planRaw) {
+			t.Fatalf("resume rewrote the original durable plan: %v", err)
 		}
-		if err := gate.Check(t.Context()); err != nil {
-			t.Fatal(err)
+		for _, id := range ids {
+			raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
+			if err != nil || !bytes.Equal(raw, plannedAuthorization[id]) {
+				t.Fatalf("resume changed planned authorization bytes: %s %v", id, err)
+			}
 		}
-		raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
-		if err != nil {
-			t.Fatal(err)
-		}
-		sum := sha256.Sum256(raw)
-		authorizationSHA[id] = hex.EncodeToString(sum[:])
 	}
 	leader, readyStatus := waitMetaFirstStartServingHealth(t, httpClient, nodes, initializedStatus.Last, 0)
 	dial := func(index int) *clusterfs.Client {
@@ -1014,6 +1098,40 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("actual business tail strict effects rejected; unchanged v1 capture=%s currentLast=%d", afterBusiness.SHA256, afterBusiness.Live.Last)
+	// Resume uses the persisted original completion/time/proof even after the
+	// granted leader has committed real Files and native business mutations.
+	assertPartialRelease()
+	resumeServingRelease()
+	var commonReleaseSHA string
+	for _, id := range ids {
+		record, err := cm.LoadHashiCorpFirstStartServingAuthorization(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if commonReleaseSHA == "" {
+			commonReleaseSHA = record.ActivationReleaseSHA256
+		}
+		if record.NodeID != id || record.AuthorityService != "meta" || record.CompletionNodeID != completionNodeID || record.TransitionProofSetSHA256 != proofSHA || record.ActivationReleaseSHA256 != commonReleaseSHA || record.CompletedInventorySHA256 != completedSHA {
+			t.Fatalf("member authorization chain mismatch: %+v", record)
+		}
+		gate, err := cm.NewHashiCorpFirstStartServingGate(roots[id], id, "meta")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := gate.Check(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(raw, plannedAuthorization[id]) || record.AuthorizedAt != authorizedAt.UTC().Format(time.RFC3339) {
+			t.Fatalf("member authorization differs from the durable plan: %s", id)
+		}
+		sum := sha256.Sum256(raw)
+		authorizationSHA[id] = hex.EncodeToString(sum[:])
+	}
+	t.Logf("actual Meta partial release resumed after business: plan=%s completion=%s members=%d", plan.SHA256, completionNodeID, len(ids))
 	if err := client.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -1033,6 +1151,7 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	afterBody := metaRestartPayload("Meta actual replacement", 8192)
 	writeMetaRestartFile(t, t.Context(), client, "authorized-after-failover.bin", afterBody)
 	readMetaRestartFile(t, t.Context(), client, "authorized-after-failover.bin", afterBody)
+	resumeServingRelease()
 	if err := client.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -1091,6 +1210,7 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	}
 	nodes[minorityFollower] = startMetaFirstStartServingProcess(t, root, specs[minorityFollower])
 	waitMetaFirstStartServingLeader(t, httpClient, nodes, recoveredStatus.Last, true, oldTerm)
+	resumeServingRelease()
 	for _, id := range ids {
 		raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
 		if err != nil {

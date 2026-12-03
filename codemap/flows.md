@@ -1,3 +1,5 @@
+2026-12-04 trusted operator proof → Prepare 全员静态链/授权缺失检查 → canonical immutable plan file+parent Sync → Resume 精确全员预检/plan 重 Sync → 每份原 grant file+parent Sync → 全员复核 → .complete file+parent Sync。部分失败后使用原 intent，已授权成员可能已有业务；不 recapture/不更换 proof、时间或 Complete。 见[执行与验收记录](../docs/hashicorp-serving-release-plan-20261204.md)。
+
 2026-12-04 本地原 image/request → exact effects RPC → full durable/native + 两次 owner + 每条 tail 分类 → 严格 nested/outer SHA → 可选 no-replace Sync 证据；业务 tail 拒绝，未知方法不 fallback。 见[实测记录](../docs/hashicorp-initialization-application-effects-20261204.md)。
 
 2026-12-04 Auth native snapshot fixture releases final parent listener copies after all runtime 3→5→6/revocation/digest assertions and before original 8s serial stop/join. Original integrated race join FAIL is retained; logs/source support a backlog path without a failure-time stack. Isolated parent plus 8 test lines normal/race/full/vet/purebuild pass on 1650 frozen inputs; production unchanged, pending effects feature excluded and needs requalification. See [record](../docs/auth-native-final-listener-release-20261204.md).

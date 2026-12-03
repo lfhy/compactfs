@@ -1,3 +1,5 @@
+2026-12-04 serving release 的持久计划与本地逐成员文件 consumer 属 authority；共享集群包不新增业务依赖或 RPC。opaque proof 不因 SHA/schema 合法就成为验证后的分布式证明。 见[执行与验收记录](../../docs/hashicorp-serving-release-plan-20261204.md)。
+
 2026-12-04 新增 exact admin authority.migration.capture_init_effects；复用严格 v1 request，未知方法不可降级成 v1，结果不授予 serving。 见[实测记录](../../docs/hashicorp-initialization-application-effects-20261204.md)。
 
 2026-12-04 Optional authority.migration.capture_init binds actual product milestones to bounded complete durable verification; shared handler requires admin and exact service/request binding. Existing wire/volume/v1 verifier contracts and original quorum/fencing remain. Local ownership is not distributed permission. See [record](../../docs/hashicorp-product-initialization-capture-20261204.md).

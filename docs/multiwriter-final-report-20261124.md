@@ -1,3 +1,5 @@
+2026-12-04 增量结果：独立首启 serving release v1 plan/.complete 与 prepare/resume CLI 完成，固定全员intent先持久化，再补齐原授权；业务/换主/冷恢复后精确重试。普通/race/全仓/vet/纯Go构建与真实Meta/Auth资源复核通过。原coordinator post-activation完整inventory读回、全员证明/控制历史/verified consumer及安全回滚仍OPEN；没有新增性能或物理资格。 见[执行与实测记录](hashicorp-serving-release-plan-20261204.md)。
+
 2026-12-04 新增应用效应 API/RPC/CLI 与四域专家分类，真实 Meta/Auth normal/race 和完整门禁通过，旧 v1/卷格式/Sync/quorum/RF3/导出不变。全员转换、原 coordinator、release/回滚、正式性能和物理验收未完成。 见[实测记录](hashicorp-initialization-application-effects-20261204.md)。
 
 2026-12-04 Auth native snapshot fixture releases final parent listener copies after all runtime 3→5→6/revocation/digest assertions and before original 8s serial stop/join. Original integrated race join FAIL is retained; logs/source support a backlog path without a failure-time stack. Isolated parent plus 8 test lines normal/race/full/vet/purebuild pass on 1650 frozen inputs; production unchanged, pending effects feature excluded and needs requalification. See [record](auth-native-final-listener-release-20261204.md).

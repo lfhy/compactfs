@@ -1,3 +1,5 @@
+2026-12-04 server migration-serving-release prepare|resume 提供本地 operator 入口；prepare 参数必须固定，resume 只消费原计划与完整 canonical root map。不得把此 CLI 写成自动 proof 验证、Raft 决议或 coordinator v6 serving 接线。 见[执行与验收记录](../docs/hashicorp-serving-release-plan-20261204.md)。
+
 2026-12-04 Meta/Auth 显式接线 exact effects RPC；capture-init-effects CLI 严格校验 nested/outer digest 和 source/request 绑定，失败不回退 v1。 见[实测记录](../docs/hashicorp-initialization-application-effects-20261204.md)。
 
 2026-12-04 Auth native snapshot fixture releases final parent listener copies after all runtime 3→5→6/revocation/digest assertions and before original 8s serial stop/join. Original integrated race join FAIL is retained; logs/source support a backlog path without a failure-time stack. Isolated parent plus 8 test lines normal/race/full/vet/purebuild pass on 1650 frozen inputs; production unchanged, pending effects feature excluded and needs requalification. See [record](../docs/auth-native-final-listener-release-20261204.md).

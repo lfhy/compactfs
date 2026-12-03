@@ -1,3 +1,5 @@
+2026-12-04 局部通过：serving release plan/resume 与本地 CLI 已有四包普通/race、全仓/vet/purebuild和真实Meta/Auth partial→business→resume→换主/冷恢复证据。证明内容仍由trusted operator负责，夹具proof未运行全员验证；完整v6转换、原coordinator读回、fenced rollback及性能/物理项继续OPEN，不提升整体验收状态。 见[执行与实测记录](hashicorp-serving-release-plan-20261204.md)。
+
 2026-12-04 新增局部 PASS：真实同宿主 Meta/Auth 初始化应用效应捕获，完整 normal/race/全仓库/vet/build 及原失败证据齐备。完整生产切换、性能/跨物理机/掉电验收保持 OPEN。 见[实测记录](hashicorp-initialization-application-effects-20261204.md)。
 
 2026-12-04 Auth native snapshot fixture releases final parent listener copies after all runtime 3→5→6/revocation/digest assertions and before original 8s serial stop/join. Original integrated race join FAIL is retained; logs/source support a backlog path without a failure-time stack. Isolated parent plus 8 test lines normal/race/full/vet/purebuild pass on 1650 frozen inputs; production unchanged, pending effects feature excluded and needs requalification. See [record](auth-native-final-listener-release-20261204.md).

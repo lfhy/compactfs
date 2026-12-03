@@ -1,3 +1,5 @@
+2026-12-04 serving release qualification：单宿主linux/amd64、Go1.26.0、CGO0/GOWORKoff（race CGO1）；只用拥有的disk2隔离目录，短TMPDIR /srv/compactfs-xfs/disk2/sp.ggqk5zpa。实际Meta/Auth四组26产品子进程和按组去重30端口检查，无所属残留；1,668输入冻结。未写/data1、未停服务、未改engine2，未跑性能矩阵；不能推断跨物理机或实际掉电。 见[执行与实测记录](hashicorp-serving-release-plan-20261204.md)。
+
 2026-12-04 本步仅 disk2 隔离目录、CGO0/GOWORKoff（race CGO1）、实际同宿主 Meta/Auth 产品；26 次 child launch/每变体去重共30端口审计，不是跨机/性能/掉电资格。无 /data1、服务或 engine2 修改。 见[实测记录](hashicorp-initialization-application-effects-20261204.md)。
 
 2026-12-04 Auth native snapshot fixture releases final parent listener copies after all runtime 3→5→6/revocation/digest assertions and before original 8s serial stop/join. Original integrated race join FAIL is retained; logs/source support a backlog path without a failure-time stack. Isolated parent plus 8 test lines normal/race/full/vet/purebuild pass on 1650 frozen inputs; production unchanged, pending effects feature excluded and needs requalification. See [record](auth-native-final-listener-release-20261204.md).

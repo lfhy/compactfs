@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -647,41 +648,84 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	}
 	assertAuthFirstStartServingHeld(t, httpClient, nodes, leader, identity)
 	// This named fixture is deliberately NOT a verified coordinator proof set.
-	fixtureProof := sha256.Sum256([]byte("explicit operator fixture: Auth product serving admission only"))
+	proofBytes := []byte("explicit operator fixture: Auth product serving admission only")
+	fixtureProof := sha256.Sum256(proofBytes)
 	proofSHA := hex.EncodeToString(fixtureProof[:])
 	if err := os.WriteFile(filepath.Join(root, "EXTERNAL-PROOF-SET-IS-A-FIXTURE.txt"), []byte(proofSHA+"\nNo external transition proof-set consumer ran.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	authorizationSHA := map[string]string{}
-	var commonReleaseSHA string
 	authorizedAt := time.Now().UTC()
+	completionNodeID := ids[leader]
+	planPath := filepath.Join(root, "serving-release-plan.json")
+	plan, err := cm.PrepareHashiCorpFirstStartServingReleaseForVerifiedTransition(t.Context(), planPath, roots, "auth", roots[completionNodeID], proofBytes, authorizedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	planRaw, err := os.ReadFile(planPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plannedAuthorization := map[string][]byte{}
+	for _, member := range plan.Members {
+		plannedAuthorization[member.NodeID] = append([]byte(nil), member.AuthorizationBytes...)
+	}
+	if len(plannedAuthorization) != len(ids) || plan.ProofSHA256 != proofSHA || plan.CompletionNodeID != completionNodeID {
+		t.Fatal("release plan changed the explicit operator fixture or fixed target")
+	}
+	assertAuthFirstStartServingHeld(t, httpClient, nodes, leader, identity)
 	for _, id := range ids {
-		if err := cm.PublishHashiCorpFirstStartServingAuthorizationForVerifiedTransition(roots[id], id, "auth", roots[ids[leader]], proofSHA, authorizedAt); err != nil {
-			t.Fatal(err)
+		if _, err := os.Lstat(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id])); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("Prepare published a serving grant for %s: %v", id, err)
 		}
-		authorization, err := cm.LoadHashiCorpFirstStartServingAuthorization(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
-		if err != nil {
-			t.Fatal(err)
+	}
+	// Simulate a stopped all-member publication with the exact original bytes
+	// for the current leader; the other two members remain durably held.
+	if err := cm.PublishHashiCorpFirstStartServingAuthorizationForVerifiedTransition(roots[completionNodeID], completionNodeID, "auth", roots[completionNodeID], proofSHA, authorizedAt); err != nil {
+		t.Fatal(err)
+	}
+	partialAuthorization, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[completionNodeID]))
+	if err != nil || !bytes.Equal(partialAuthorization, plannedAuthorization[completionNodeID]) {
+		t.Fatalf("partial leader grant differs from the persisted plan: %v", err)
+	}
+	assertPartialRelease := func() {
+		t.Helper()
+		for _, id := range ids {
+			raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
+			if id == completionNodeID {
+				if err != nil || !bytes.Equal(raw, partialAuthorization) {
+					t.Fatalf("partial leader grant changed: %v", err)
+				}
+			} else if !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("partial publication unexpectedly authorized %s: %v", id, err)
+			}
+			gate, err := cm.NewHashiCorpFirstStartServingGate(roots[id], id, "auth")
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = gate.Check(t.Context())
+			if (id == completionNodeID && err != nil) || (id != completionNodeID && !errors.Is(err, cm.ErrFirstStartServingHeld)) {
+				t.Fatalf("partial publication did not preserve member serving admission: %s %v", id, err)
+			}
 		}
-		if commonReleaseSHA == "" {
-			commonReleaseSHA = authorization.ActivationReleaseSHA256
+	}
+	assertPartialRelease()
+	resumeServingRelease := func() {
+		t.Helper()
+		result, err := cm.ResumeHashiCorpFirstStartServingRelease(t.Context(), planPath, roots)
+		if err != nil || !result.Complete || result.PlanSHA256 != plan.SHA256 || result.Members != len(ids) {
+			t.Fatalf("actual Auth serving release resume: %+v %v", result, err)
 		}
-		if authorization.NodeID != id || authorization.AuthorityService != "auth" || authorization.TransitionProofSetSHA256 != proofSHA || authorization.CompletionNodeID != ids[leader] || authorization.CompletedInventorySHA256 != completedSHA || authorization.ActivationReleaseSHA256 != commonReleaseSHA {
-			t.Fatalf("member authorization is not bound to the same operator/release chain: %+v", authorization)
+		currentPlan, err := os.ReadFile(planPath)
+		if err != nil || !bytes.Equal(currentPlan, planRaw) {
+			t.Fatalf("resume rewrote the original durable plan: %v", err)
 		}
-		memberGate, err := cm.NewHashiCorpFirstStartServingGate(roots[id], id, "auth")
-		if err != nil {
-			t.Fatal(err)
+		for _, id := range ids {
+			raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
+			if err != nil || !bytes.Equal(raw, plannedAuthorization[id]) {
+				t.Fatalf("resume changed planned authorization bytes: %s %v", id, err)
+			}
 		}
-		if err := memberGate.Check(t.Context()); err != nil {
-			t.Fatalf("member %s durable authorization rejected: %v", id, err)
-		}
-		raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
-		if err != nil {
-			t.Fatal(err)
-		}
-		sum := sha256.Sum256(raw)
-		authorizationSHA[id] = hex.EncodeToString(sum[:])
 	}
 	// A grant does not itself change application state. This operation does not
 	// claim a never-served phase, absence of Issue calls or serving permission.
@@ -743,6 +787,40 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	if _, err := captureEffects(leader, "admin-ak", strings.Repeat("a", 32), captureRequest); err == nil {
 		t.Fatal("business namespace suffix classified as Auth initialization")
 	}
+	// The persisted original plan must survive actual application advancement;
+	// resumption fills only the missing fixed-target grants.
+	assertPartialRelease()
+	resumeServingRelease()
+	var commonReleaseSHA string
+	for _, id := range ids {
+		authorization, err := cm.LoadHashiCorpFirstStartServingAuthorization(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if commonReleaseSHA == "" {
+			commonReleaseSHA = authorization.ActivationReleaseSHA256
+		}
+		if authorization.NodeID != id || authorization.AuthorityService != "auth" || authorization.TransitionProofSetSHA256 != proofSHA || authorization.CompletionNodeID != completionNodeID || authorization.CompletedInventorySHA256 != completedSHA || authorization.ActivationReleaseSHA256 != commonReleaseSHA {
+			t.Fatalf("member authorization is not bound to the same operator/release chain: %+v", authorization)
+		}
+		memberGate, err := cm.NewHashiCorpFirstStartServingGate(roots[id], id, "auth")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := memberGate.Check(t.Context()); err != nil {
+			t.Fatalf("member %s durable authorization rejected: %v", id, err)
+		}
+		raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(raw, plannedAuthorization[id]) || authorization.AuthorizedAt != authorizedAt.UTC().Format(time.RFC3339) {
+			t.Fatalf("member authorization differs from the durable plan: %s", id)
+		}
+		sum := sha256.Sum256(raw)
+		authorizationSHA[id] = hex.EncodeToString(sum[:])
+	}
+	t.Logf("actual Auth partial release resumed after business: plan=%s completion=%s members=%d", plan.SHA256, completionNodeID, len(ids))
 	oldLeader, oldTerm := leader, leaderStatus.Term
 	nodes[oldLeader].stop(t)
 	leader, leaderStatus = waitAuthFirstStartServingLeader(t, httpClient, nodes, 3, true, oldTerm)
@@ -754,6 +832,7 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		t.Fatal("replacement classified original source plus business tail as initialization")
 	}
 	assertServices(leader, "authorized-after-failover")
+	resumeServingRelease()
 	leader, _ = waitAuthFirstStartServingLeader(t, httpClient, nodes, 4, true, oldTerm)
 	minorityFollower := 3 - oldLeader - leader
 	nodes[minorityFollower].stop(t)
@@ -792,6 +871,7 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	assertServices(leader, "")
 	nodes[minorityFollower] = startAuthFirstStartServingProcess(t, root, specs[minorityFollower])
 	waitAuthFirstStartServingLeader(t, httpClient, nodes, 4, true, oldTerm)
+	resumeServingRelease()
 	for _, id := range ids {
 		raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
 		if err != nil {

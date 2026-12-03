@@ -1,3 +1,5 @@
+2026-12-04 Authority 新增本地 trusted-operator release plan/resume，不修改导出、卷/WAL/快照格式、RF3 或确认边界。逐成员授权不等于跨目录原子切换，业务仍须原 fresh quorum/generation/lease/fencing。 见[执行与验收记录](../docs/hashicorp-serving-release-plan-20261204.md)。
+
 2026-12-04 初始化效应仅是历史本地观察；完整 native/durable 验证先行，保留原导出、Sync、RF3、租约与卷格式。 见[实测记录](../docs/hashicorp-initialization-application-effects-20261204.md)。
 
 2026-12-04 Actual Meta/Auth initialization capture v1 now binds immutable product owner milestones to one complete Authority durable/native/barrier window and exposes exact authenticated admin RPC/CLI. Same-host actual product normal/race and all five main gates pass on 1,650 frozen inputs after independent Gateway fixture repair a0c828d7. Historical local observation only; transition proof for every member, initialization effect classification, durable release plan and fenced rollback and performance/physical qualifications remain OPEN. See [record](../docs/hashicorp-product-initialization-capture-20261204.md).

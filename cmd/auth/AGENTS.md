@@ -1,3 +1,5 @@
+2026-12-04 实际三 Auth 首启夹具先准备持久全员 plan，只向 leader 发布原单成员精确 grant，真实业务后 Resume，重选主及冷恢复后再次核对原 plan/三份 grant 字节。proof 明示 operator fixture，不称全员转换证明验证；保留原签名代数、撤销、少数派拒绝和资源回收断言。 见[执行与验收记录](../../docs/hashicorp-serving-release-plan-20261204.md)。
+
 2026-12-04 新 effects handler 复用同一 immutable owner 与窗口内当前 native admin 重认证，不 Quiesce；实际三 Auth normal/race 保留 grant 存在时零应用 tail 成功和业务后拒绝。 见[实测记录](../../docs/hashicorp-initialization-application-effects-20261204.md)。
 
 2026-12-04 Auth native snapshot fixture releases final parent listener copies after all runtime 3→5→6/revocation/digest assertions and before original 8s serial stop/join. Original integrated race join FAIL is retained; logs/source support a backlog path without a failure-time stack. Isolated parent plus 8 test lines normal/race/full/vet/purebuild pass on 1650 frozen inputs; production unchanged, pending effects feature excluded and needs requalification. See [record](../../docs/auth-native-final-listener-release-20261204.md).

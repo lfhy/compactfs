@@ -1,3 +1,5 @@
+2026-12-04 authority 拥有 HashiCorp 首启 release plan/complete 独立 v1 和逐成员文件执行器，cmd/server 只组装本地 CLI。它消费可信操作者已验证声明，不是新共识、跨服务事务或自动 v6 serving 决策；原业务 quorum/租约继续执行。 见[执行与验收记录](../docs/hashicorp-serving-release-plan-20261204.md)。
+
 2026-12-04 Authority 先完成原 quorum/FSM/native/durable 校验，再在两次产品 owner 观察之间消费各域 owned 输入；namespace 与 placement 独立身份 SHA 必须相等，观察不等于授权。 见[实测记录](../docs/hashicorp-initialization-application-effects-20261204.md)。
 
 2026-12-04 Auth native snapshot fixture releases final parent listener copies after all runtime 3→5→6/revocation/digest assertions and before original 8s serial stop/join. Original integrated race join FAIL is retained; logs/source support a backlog path without a failure-time stack. Isolated parent plus 8 test lines normal/race/full/vet/purebuild pass on 1650 frozen inputs; production unchanged, pending effects feature excluded and needs requalification. See [record](../docs/auth-native-final-listener-release-20261204.md).

@@ -139,69 +139,80 @@ func LoadHashiCorpFirstStartServingAuthorization(path string) (HashiCorpFirstSta
 // automatically. completionDirectory must contain a real matching completion
 // chain; it may be another member's root because completion is leader-only.
 func PublishHashiCorpFirstStartServingAuthorizationForVerifiedTransition(directory, nodeID, service, completionDirectory, transitionProofSetSHA256 string, authorizedAt time.Time) error {
-	gate, err := NewHashiCorpFirstStartServingGate(directory, nodeID, service)
+	auth, path, err := buildHashiCorpFirstStartServingAuthorizationForVerifiedTransition(directory, nodeID, service, completionDirectory, transitionProofSetSHA256, authorizedAt)
 	if err != nil {
-		return err
-	}
-	if !gate.required {
-		return fmt.Errorf("%w: serving authorization requires v2 activation anchor", ErrMigrationMismatch)
-	}
-	binding, err := loadFirstStartServingBinding(gate.directory, nodeID, service)
-	if err != nil {
-		return err
-	}
-	if binding.holdSHA != gate.holdSHA || binding.leafSHA != gate.leafSHA {
-		return fmt.Errorf("%w: serving anchor changed before authorization publication", ErrMigrationMismatch)
-	}
-	completionPath, err := normalizeHashiCorpEvidenceDirectory(completionDirectory)
-	if err != nil {
-		return err
-	}
-	sidecar, err := LoadHashiCorpFirstStartRestore(HashiCorpFirstStartRestorePath(completionPath))
-	if err != nil {
-		return err
-	}
-	other, err := loadFirstStartServingBinding(completionPath, sidecar.NodeID, service)
-	if err != nil {
-		return err
-	}
-	if other.holdSHA != binding.holdSHA {
-		return fmt.Errorf("%w: completion belongs to a different target anchor", ErrMigrationMismatch)
-	}
-	complete, err := HashiCorpFirstStartActivationCompleted(completionPath)
-	if err != nil {
-		return err
-	}
-	if !complete {
-		return fmt.Errorf("%w: completion member has not completed activation", ErrMigrationMismatch)
-	}
-	marker, err := LoadHashiCorpFirstStartActivationComplete(HashiCorpFirstStartActivationCompletePath(completionPath))
-	if err != nil {
-		return err
-	}
-	release, releaseSHA, err := firstStartServingActivationRelease(binding)
-	if err != nil {
-		return err
-	}
-	otherRelease, otherReleaseSHA, err := firstStartServingActivationRelease(other)
-	if err != nil {
-		return err
-	}
-	if releaseSHA != otherReleaseSHA || release.CompletedInventorySHA256 != otherRelease.CompletedInventorySHA256 {
-		return fmt.Errorf("%w: completion member activation release differs", ErrMigrationMismatch)
-	}
-	auth := HashiCorpFirstStartServingAuthorization{Format: hashicorpFirstStartServingAuthorizationFormat, FormatVersion: hashicorpFirstStartServingVersion,
-		ActivationHoldSHA256: binding.holdSHA, ServingHoldSHA256: binding.leafSHA, NodeID: nodeID, AuthorityService: service,
-		ActivationReleaseSHA256: releaseSHA, CompletedInventorySHA256: release.CompletedInventorySHA256,
-		TransitionProofSetSHA256: transitionProofSetSHA256, CompletionNodeID: sidecar.NodeID, Completion: marker, AuthorizedAt: authorizedAt.UTC().Format(time.RFC3339)}
-	if err := validateFirstStartServingAuthorizationBinding(auth, binding, release, releaseSHA); err != nil {
 		return err
 	}
 	raw, err := MarshalHashiCorpFirstStartServingAuthorization(auth)
 	if err != nil {
 		return err
 	}
-	return publishHashicorpFirstStartActivationFile(HashiCorpFirstStartServingAuthorizationPath(gate.directory), raw)
+	return publishHashicorpFirstStartActivationFile(HashiCorpFirstStartServingAuthorizationPath(path), raw)
+}
+
+// buildHashiCorpFirstStartServingAuthorizationForVerifiedTransition validates
+// the unchanged original chain and constructs canonical authorization data only.
+// It does not publish a record or verify external transition-proof contents.
+func buildHashiCorpFirstStartServingAuthorizationForVerifiedTransition(directory, nodeID, service, completionDirectory, transitionProofSetSHA256 string, authorizedAt time.Time) (HashiCorpFirstStartServingAuthorization, string, error) {
+	gate, err := NewHashiCorpFirstStartServingGate(directory, nodeID, service)
+	if err != nil {
+		return HashiCorpFirstStartServingAuthorization{}, "", err
+	}
+	if !gate.required {
+		return HashiCorpFirstStartServingAuthorization{}, "", fmt.Errorf("%w: serving authorization requires v2 activation anchor", ErrMigrationMismatch)
+	}
+	binding, err := loadFirstStartServingBinding(gate.directory, nodeID, service)
+	if err != nil {
+		return HashiCorpFirstStartServingAuthorization{}, "", err
+	}
+	if binding.holdSHA != gate.holdSHA || binding.leafSHA != gate.leafSHA {
+		return HashiCorpFirstStartServingAuthorization{}, "", fmt.Errorf("%w: serving anchor changed before authorization publication", ErrMigrationMismatch)
+	}
+	completionPath, err := normalizeHashiCorpEvidenceDirectory(completionDirectory)
+	if err != nil {
+		return HashiCorpFirstStartServingAuthorization{}, "", err
+	}
+	sidecar, err := LoadHashiCorpFirstStartRestore(HashiCorpFirstStartRestorePath(completionPath))
+	if err != nil {
+		return HashiCorpFirstStartServingAuthorization{}, "", err
+	}
+	other, err := loadFirstStartServingBinding(completionPath, sidecar.NodeID, service)
+	if err != nil {
+		return HashiCorpFirstStartServingAuthorization{}, "", err
+	}
+	if other.holdSHA != binding.holdSHA {
+		return HashiCorpFirstStartServingAuthorization{}, "", fmt.Errorf("%w: completion belongs to a different target anchor", ErrMigrationMismatch)
+	}
+	complete, err := HashiCorpFirstStartActivationCompleted(completionPath)
+	if err != nil {
+		return HashiCorpFirstStartServingAuthorization{}, "", err
+	}
+	if !complete {
+		return HashiCorpFirstStartServingAuthorization{}, "", fmt.Errorf("%w: completion member has not completed activation", ErrMigrationMismatch)
+	}
+	marker, err := LoadHashiCorpFirstStartActivationComplete(HashiCorpFirstStartActivationCompletePath(completionPath))
+	if err != nil {
+		return HashiCorpFirstStartServingAuthorization{}, "", err
+	}
+	release, releaseSHA, err := firstStartServingActivationRelease(binding)
+	if err != nil {
+		return HashiCorpFirstStartServingAuthorization{}, "", err
+	}
+	otherRelease, otherReleaseSHA, err := firstStartServingActivationRelease(other)
+	if err != nil {
+		return HashiCorpFirstStartServingAuthorization{}, "", err
+	}
+	if releaseSHA != otherReleaseSHA || release.CompletedInventorySHA256 != otherRelease.CompletedInventorySHA256 {
+		return HashiCorpFirstStartServingAuthorization{}, "", fmt.Errorf("%w: completion member activation release differs", ErrMigrationMismatch)
+	}
+	auth := HashiCorpFirstStartServingAuthorization{Format: hashicorpFirstStartServingAuthorizationFormat, FormatVersion: hashicorpFirstStartServingVersion,
+		ActivationHoldSHA256: binding.holdSHA, ServingHoldSHA256: binding.leafSHA, NodeID: nodeID, AuthorityService: service,
+		ActivationReleaseSHA256: releaseSHA, CompletedInventorySHA256: release.CompletedInventorySHA256,
+		TransitionProofSetSHA256: transitionProofSetSHA256, CompletionNodeID: sidecar.NodeID, Completion: marker, AuthorizedAt: authorizedAt.UTC().Format(time.RFC3339)}
+	if err := validateFirstStartServingAuthorizationBinding(auth, binding, release, releaseSHA); err != nil {
+		return HashiCorpFirstStartServingAuthorization{}, "", err
+	}
+	return auth, gate.directory, nil
 }
 
 // HashiCorpFirstStartServingGate is immutable except for a local tamper-detect

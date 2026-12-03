@@ -1,3 +1,5 @@
+2026-12-04 migration-serving-release 使用 cluster.migration_serving_release TOML、默认 2m whole-operation timeout；prepare 固定 UTC authorized-at，proof<=32MiB、map<=64KiB。resume 不注册新 proof/time/completion/service 参数；输出只含摘要，stdout 错误保留已持久副作用。实际 Meta 夹具通过 CLI prepare/resume 与 API exact retry，不更改原进程/业务断言。 见[执行与验收记录](../../docs/hashicorp-serving-release-plan-20261204.md)。
+
 2026-12-04 新 effects CLI/Meta handler 复用原窗口和 no-replace file/dir Sync 证据发布；实际三 Meta/三 RF3 Data normal/race 覆盖 held 成功、业务 tail 拒绝且无输出文件。 见[实测记录](../../docs/hashicorp-initialization-application-effects-20261204.md)。
 
 2026-12-04 Meta publishes an immutable initialization record only with actual active Files after FenceAll→Bind→openNamespaceServices; capture fixes that pointer and validates generation/life twice within the Authority window. Keep original Files Begin/cached revocation path and active.Store(nil) retirement order. capture-init uses32 MiB source/48 MiB JSON/64 MiB RPC only for this method. See [record](../../docs/hashicorp-product-initialization-capture-20261204.md).

@@ -1,3 +1,5 @@
+2026-12-04 release plan 报告区分 opaque operator proof 与实际产品恢复测试；.complete 仅表示本地全员授权发布/Sync 完成，不表示当前所有服务 ready、quorum 或掉电资格。不得把逐成员机制通过写成 v6 原 coordinator 修复或性能通过。 见[执行与验收记录](hashicorp-serving-release-plan-20261204.md)。
+
 2026-12-04 应用效应报告保留 union fixture FAIL、主树 Auth join FAIL、独立监听器修复与最终重验；不将局部证据写成完整迁移/性能/跨机通过。 见[实测记录](hashicorp-initialization-application-effects-20261204.md)。
 
 2026-12-04 Auth native snapshot fixture releases final parent listener copies after all runtime 3→5→6/revocation/digest assertions and before original 8s serial stop/join. Original integrated race join FAIL is retained; logs/source support a backlog path without a failure-time stack. Isolated parent plus 8 test lines normal/race/full/vet/purebuild pass on 1650 frozen inputs; production unchanged, pending effects feature excluded and needs requalification. See [record](auth-native-final-listener-release-20261204.md).

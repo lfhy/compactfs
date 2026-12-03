@@ -1,3 +1,5 @@
+2026-12-04 新 plan/complete v1、Prepare/Resume API 和 no-replace/fsync 归 authority；本地 CLI/TOML 归 cmd/server，实际产品回归归 cmd/server、cmd/auth。没有新增目录、依赖、RPC、默认 engine 或卷格式。 见[执行与验收记录](../docs/hashicorp-serving-release-plan-20261204.md)。
+
 2026-12-04 新增应用效应 API 属 authority，专家分类归 auth/placement/writerlease/meta，namespace 接线归 replica，产品/RPC/CLI 归 cmd；无新目录或依赖。 见[实测记录](../docs/hashicorp-initialization-application-effects-20261204.md)。
 
 2026-12-04 Auth native snapshot fixture releases final parent listener copies after all runtime 3→5→6/revocation/digest assertions and before original 8s serial stop/join. Original integrated race join FAIL is retained; logs/source support a backlog path without a failure-time stack. Isolated parent plus 8 test lines normal/race/full/vet/purebuild pass on 1650 frozen inputs; production unchanged, pending effects feature excluded and needs requalification. See [record](../docs/auth-native-final-listener-release-20261204.md).

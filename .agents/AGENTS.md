@@ -1,3 +1,5 @@
+2026-12-04 release intent 与固定字节 partial retry 作为独立功能维护；原始 proof/带身份日志留 disk2 隔离目录，交接保留完整源/ELF/命令绑定。外部 proof 验证、全员 consumer、原 coordinator 和 fenced rollback 不因局部机制闭合而标完成。 见[执行与验收记录](../docs/hashicorp-serving-release-plan-20261204.md)。
+
 2026-12-04 交接保留两次实际失败和独立 fixture commit，最终 1,663 输入完整门禁通过；下一步仍需全员转换消费者和 durable release 计划。 见[实测记录](../docs/hashicorp-initialization-application-effects-20261204.md)。
 
 2026-12-04 Auth native snapshot fixture releases final parent listener copies after all runtime 3→5→6/revocation/digest assertions and before original 8s serial stop/join. Original integrated race join FAIL is retained; logs/source support a backlog path without a failure-time stack. Isolated parent plus 8 test lines normal/race/full/vet/purebuild pass on 1650 frozen inputs; production unchanged, pending effects feature excluded and needs requalification. See [record](../docs/auth-native-final-listener-release-20261204.md).

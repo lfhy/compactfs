@@ -1,3 +1,5 @@
+2026-12-04 恢复 release 只能用原 plan 和完整 root map，不能因错误或 release_pending 假定零业务/删除部分授权。保留原 completion、静态链和新 plan/.complete；独立性能矩阵上限为用户确认的 100 万对象/操作记录，不沿用历史累计数阻断新矩阵。 见[执行与验收记录](../../docs/hashicorp-serving-release-plan-20261204.md)。
+
 2026-12-04 只将初始化应用效应局部项闭合；完整控制/held 历史、全员证明、原 coordinator 读回、release_pending/部分授权恢复与 fenced rollback 继续 OPEN。 见[实测记录](../../docs/hashicorp-initialization-application-effects-20261204.md)。
 
 2026-12-04 Auth native snapshot fixture releases final parent listener copies after all runtime 3→5→6/revocation/digest assertions and before original 8s serial stop/join. Original integrated race join FAIL is retained; logs/source support a backlog path without a failure-time stack. Isolated parent plus 8 test lines normal/race/full/vet/purebuild pass on 1650 frozen inputs; production unchanged, pending effects feature excluded and needs requalification. See [record](../../docs/auth-native-final-listener-release-20261204.md).

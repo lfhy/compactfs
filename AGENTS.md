@@ -1,3 +1,5 @@
+2026-12-04 首启 serving release 使用独立 v1 不可变全员计划和 completion sidecar；Prepare 先持久化 intent，Resume 只发布原授权字节并重建 file/parent Sync。外部 proof 仍由可信操作者验证，原 v6 coordinator、全员转换与性能/物理验收仍 OPEN。 见[执行与验收记录](docs/hashicorp-serving-release-plan-20261204.md)。
+
 2026-12-04 新增初始化应用效应管理入口已通过完整普通/race/全仓库/vet/pure build；全员转换、release_pending、原 coordinator 读回和性能/物理验收仍 OPEN。 见[实测记录](docs/hashicorp-initialization-application-effects-20261204.md)。
 
 2026-12-04 Auth native snapshot fixture releases final parent listener copies after all runtime 3→5→6/revocation/digest assertions and before original 8s serial stop/join. Original integrated race join FAIL is retained; logs/source support a backlog path without a failure-time stack. Isolated parent plus 8 test lines normal/race/full/vet/purebuild pass on 1650 frozen inputs; production unchanged, pending effects feature excluded and needs requalification. See [record](docs/auth-native-final-listener-release-20261204.md).
