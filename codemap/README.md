@@ -1,3 +1,5 @@
+2026-12-03 [Rollout fence ID fix](../docs/migration-rollout-fence-id-20261203.md): new public-Step IDs use the existing 32-lowercase-hex migration syntax; historical state IDs retain their original identity.
+
 2026-12-03 [MigrationRollout first-start CLI](../docs/migration-rollout-first-start-cli-20261203.md): bundle/seed evidence is now wired to the durable coordinator; explicit per-member fresh roots may omit legacy primary Authority paths, while weighted-WAL/native conversion and cross-host/power-loss qualification remain open.
 
 2026-12-03 [HashiCorp fresh Authority root set](../docs/hashicorp-authority-root-set-20261203.md): per-member first-start roots publish only migration/target manifests with no-replace publication and rollback quarantine; no authority.db/WAL conversion or rollout qualification.

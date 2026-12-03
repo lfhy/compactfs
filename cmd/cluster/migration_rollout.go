@@ -8,6 +8,7 @@ package clusterruntime
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -21,7 +22,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/lfhy/compactfs/fs/cluster"
 	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
 	clusterauthority "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterfiles "github.com/lfhy/compactfs/fs/cluster/files"
@@ -459,13 +459,13 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := r.validateHashiCorpSourceMembership(bundle.Authority); err != nil {
 			return false, err
 		}
-		id, err := cluster.NewSecret()
-		if err != nil {
+		var migrationIDBytes [16]byte
+		if _, err := rand.Read(migrationIDBytes[:]); err != nil {
 			return false, err
 		}
 		state = migrationRolloutState{
 			Format: migrationRolloutFormat, FormatVersion: migrationRolloutVersion,
-			MigrationID: id, Phase: migrationRolloutPhaseReady,
+			MigrationID: hex.EncodeToString(migrationIDBytes[:]), Phase: migrationRolloutPhaseReady,
 			AuthorityMigrationID: bundle.Authority.MigrationID, NativeMigrationID: bundle.Native.MigrationID,
 			Destination: r.cfg.Destination,
 		}

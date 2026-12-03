@@ -1,3 +1,5 @@
+2026-12-03 Rollout ID syntax regression is fixed with old-code FAIL evidence. Next independently bind receipt-backed new rollouts to the validated existing source fence ID, preserving historical state identity/rollback; then fix post-Node.Start finalization's offline-root rejection before the real full lifecycle.
+
 2026-12-03 Before the real external full lifecycle, reproduce and fix two concrete integration blockers independently: rollout MigrationID must be a valid fence ID and bind the preexisting receipt/source fence; post-Node.Start finalization must validate opened runtime identity without weakening offline manifest-only root staging. Keep original failures and do not replace real fence checks with synthetic envelopes.
 
 2026-12-03 下一步：用新接线的 `server migration-rollout` 入口，把真实三成员 root-set、seed/sidecar、receipt 与 native manifest 串成 external Stop/Fence/Start/confirm/rollback full lifecycle；失败保留 INCOMPLETE 原始证据。weighted-WAL/native conversion、operator fence、跨目录原子、跨机和掉电继续 OPEN。

@@ -1,3 +1,5 @@
+2026-12-03 Map new rollout IDs as 128-bit crypto/rand values in the existing 32-lowercase-hex migration syntax; historical IDs keep their original bytes. This is compatibility with existing fence/hold gates, not a new authorization mechanism.
+
 2026-12-03 The server MigrationRollout map now includes first-start restore bundle/seed inputs and the fresh-root condition that permits empty legacy primary Authority paths only with complete per-member destination/quarantine maps. This is operator input assembly; lifecycle conversion and physical qualification remain separate.
 
 2026-12-03 Auth native snapshot process mapping now records canonical root-set staging/validation before both normal and negative-control HashiCorp seed creation; no test-local top-level manifest copy remains.
