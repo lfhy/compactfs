@@ -1,3 +1,5 @@
+2026-12-03 Map fused Gate screen as rejected evidence only: median+2.985007% below5%, no candidate API/format/default/confirmation change retained. See [record](../docs/files-create-prepare-gate-screen-20261203.md).
+
 2026-12-03 Map weighted read owner retirement as local scheduling: per-round skipped slots plus atomic availability/notification capture, followed by a new authenticated nonce quorum. It does not add a distributed interface, lease cache, format or durability claim. See [record](../docs/raft-read-peer-retirement-20261203.md).
 
 2026-12-03 Map owned snapshot directory lifecycle, bounded durable observation and its same-cut Authority consumer. Preserve legacy NativeState v1 and explain selected recovery chain versus older snapshot native comparisons; no new package, format or distributed authorization. See [record](../docs/hashicorp-durable-state-verification-20261203.md).

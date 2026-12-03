@@ -1,3 +1,5 @@
+2026-12-03 Fused create/prepare dispatcher Gate fold was withdrawn after fixed A/B. Original core/files Gate/Sync/RF3/quorum/fencing and all exports remain; correct private candidate is not current behavior. See [record](../docs/files-create-prepare-gate-screen-20261203.md).
+
 2026-12-03 Authority.VerifyHashiCorpDurableState consumes the owned Raft/snapshot observation within the existing native verifier Apply window, binds original source plus actual snapshot reconstructions and one complete recovery chain. No storage option, export path, format, Sync or default-engine change. See [record](../docs/hashicorp-durable-state-verification-20261203.md).
 
 2026-12-03 Online native verification is separate from restoration and serving authorization. Existing core/export storage options and Sync/RF3/quorum/lease boundaries remain; native participants only compare active state with an owned private reconstruction and report cleanup errors. See [online verification](../docs/hashicorp-online-native-verification-20261203.md).

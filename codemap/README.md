@@ -1,3 +1,5 @@
+2026-12-03 Fused create/prepare Gate fold NOT_ADOPTED: fixed1584full-read/RF3 files passed correctness, median+2.985007% failed5%. Original production Gate remains; formal gap stays OPEN. See [record](../docs/files-create-prepare-gate-screen-20261203.md).
+
 2026-12-03 The weighted read-peer retirement record covers a real lost-notification regression and fresh-round scheduling repair. Its same-host SDK216 diagnostic is not formal throughput or production cutover qualification. See [record](../docs/raft-read-peer-retirement-20261203.md).
 
 2026-12-03 [Durable HashiCorp verification](../docs/hashicorp-durable-state-verification-20261203.md) adds actual owned snapshot/log recovery evidence to complete native verification, within one real barrier/application window. It remains local and cannot authorize product serving or resolve the original coordinator transition alone.

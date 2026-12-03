@@ -1,3 +1,5 @@
+2026-12-03 Preserve frozen fused screen source/ELFs and unique audit; no additional rounds after NOT_ADOPTED. All1634baseline inputs restored to a1b527ef. Each independent matrix≤1M; historical ledgers unchanged. See [record](../docs/files-create-prepare-gate-screen-20261203.md).
+
 2026-12-03 Handoff the weighted read peer-retirement repair with its actual old timeout/new focused normal-race evidence. Keep the clean-parent SDK216 diagnostic and source-derived independent budget separate from performance improvement; full production transition remains open. See [record](../docs/raft-read-peer-retirement-20261203.md).
 
 2026-12-03 Handoff durable verification with actual malformed-name failure/fix and frozen source/ELF validation. Keep original fixture errors and interrupted review distinct from final gates, and leave product init/transition/coordinator/release/performance/physical acceptance OPEN. See [record](../docs/hashicorp-durable-state-verification-20261203.md).

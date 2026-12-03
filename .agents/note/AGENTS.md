@@ -1,3 +1,5 @@
+2026-12-03 Handoff fused Gate fold as withdrawn:1584files/0failures, median+2.985007% below5%, exact archive and all1634baseline inputs restored. Preserve fixture/audit mistakes and scope. See [record](../../docs/files-create-prepare-gate-screen-20261203.md).
+
 2026-12-03 Preserve old-source lost-wake failure, exact fixed sources/ELFs and original ordinary-failure backoff. Small current SDK profiling/full readback/RF3 and stopped DB accounting are diagnostic evidence only; do not convert their throughput into a causal speedup. See [record](../../docs/raft-read-peer-retirement-20261203.md).
 
 2026-12-03 Carry forward local durable verification, strict snapshot/native proof scope and its conservative availability limits. No new performance matrix; the user cap is per independent matrix, not historical cumulative. See [record](../../docs/hashicorp-durable-state-verification-20261203.md).

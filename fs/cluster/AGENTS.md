@@ -1,3 +1,5 @@
+2026-12-03 Fused create/prepare Gate fold NOT_ADOPTED after fixed screen. No new distributed interface/format/admission merged; all1634baseline Go/module inputs restored. See [record](../../docs/files-create-prepare-gate-screen-20261203.md).
+
 2026-12-03 Authority durable verification is a local owner API, with real quorum barrier and stable completed application frontier. It does not expose an RPC or authorize migration serving; product initdone, whole-member transition/release intent and coordinator readback remain separate work. See [record](../../docs/hashicorp-durable-state-verification-20261203.md).
 
 2026-12-03 Authority owns the real quorum/application window for online native verification; business owners register optional complete-content Verify callbacks. A local versioned DTO/digest is neither distributed agreement nor external transition authorization; retain the existing native schemas and exact source/command bytes. See [online verification](../../docs/hashicorp-online-native-verification-20261203.md).

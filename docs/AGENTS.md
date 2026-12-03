@@ -1,3 +1,5 @@
+2026-12-03 Preserve rejected fused screen, v1 fixture FAIL, corrected optimization-only old negative,71normal/race, fixed1584files and unique42DB audit. Retained KV is not overwrite history; restored main tests reuse cache. See [record](files-create-prepare-gate-screen-20261203.md).
+
 2026-12-03 Record the real old-source skipped-read-peer timeout separately from fixed normal/race and main gates. Preserve the unchanged-term SDK216 diagnostic and stopped-only journal/native/RF3 readback; no ordinary p99/throughput gain or formal old/current qualification is established. See [record](raft-read-peer-retirement-20261203.md).
 
 2026-12-03 Record the actual durable verifier source/ELF/log bindings, original fixture failures, malformed-name negative control, interrupted review and final validation separately. Preserve selected-chain versus older native reconstruction, compacted-clear/checkpoint and local-only boundaries; no new throughput claim. See [record](hashicorp-durable-state-verification-20261203.md).
