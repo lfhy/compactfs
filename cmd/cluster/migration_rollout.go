@@ -693,6 +693,12 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		}
 		if state.Destination.Engine == clusterauthority.EngineHashiCorpRaft {
 			if r.hashiCorpFirstStartConfigured() {
+				// Finalize publishes conversion evidence and releases activation.
+				// Reject an invalid operator proof before either side effect;
+				// retain the later recheck before persisting serving state.
+				if err := r.validateEvidenceFiles(state, migrationRolloutPhaseTarget, bundle.Authority.Source, proof.Evidence); err != nil {
+					return false, err
+				}
 				if err := r.finalizeHashiCorpFirstStart(ctx, state, bundle.Authority, readbackDigest); err != nil {
 					return false, err
 				}

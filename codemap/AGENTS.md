@@ -1,3 +1,5 @@
+2026-12-03 First-start target-confirmation flow now binds operator proof evidence before completed inventory/receipt/release publication; post-finalize validation is retained. Document the precheck as an ordering repair, not a new distributed fence or lifecycle qualification. See [record](../docs/migration-rollout-evidence-before-release-20261203.md).
+
 2026-12-03 Map first-start sidecars to fresh Authority roots, nested state to exact root/hashicorp, and post-Start roots to the separate runtime static validator. No bbolt open or second mutable-WAL scan is added; offline fresh validation and full readback remain distinct. See [record](../docs/migration-rollout-opened-roots-20261203.md).
 
 2026-12-03 Map receipt-backed rollout initialization to the already durable source fence ID, with source fence/membership/native identity drift rejected before external commands. Synthetic conversion payload tests remain explicitly separate from WAL/native conversion.
