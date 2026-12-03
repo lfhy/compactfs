@@ -1,3 +1,5 @@
+2026-12-04 CollectHashiCorpInitializationTransition固定原canonical链/source/seed与初leader全份raw锚，逐员严格身份/LocalOnly/sharedcut后同leader复验。仅同member CodeUnavailable有界32次重试；累计retained raw+最终JSON≤32MiB、响应decode前收费、错误零结果。目录map仅静态形状不读盘，Decode/Validate不能认证外部proof或授grant，state8/release_pending另步实现。 见[实现与实测记录](../../../docs/hashicorp-whole-initialization-transition-20261204.md)。
+
 2026-12-04 CaptureHashiCorpProductInitializationTransition/MemberInitializationTransition 在原 native/durable 窗口联合 effects、retained index1 seed+完整日志、原 seed raw tree 和双次 protocol2 no-attempt 记录；leader 保留 fresh barrier，member 不生成 owner/Complete/quorum。新 wrapper v1 嵌套旧 v1/v2 DTO，旧入口保持；不能替代 whole-target consumer 或 grant。 见[实现与真实验证](../../../docs/hashicorp-initialization-transition-capture-20261204.md)。
 
 2026-12-04 显式seedHistory私有hook只消费同次owned Durable观察：精确payload/index1/term1/configIndex1、source与current control均nil、连续2..endpoint；保留duplicate-head/static set与旧v1结果，compaction缺口不能用新snapshot补推。原错误/预算/final-frontier及zero-on-error保持。 见[实现与真实回归](../../../docs/hashicorp-seed-history-verification-20261204.md)。

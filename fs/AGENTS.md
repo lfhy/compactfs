@@ -1,3 +1,5 @@
+2026-12-04 whole-target collector归cluster/authority，直接使用父cluster认证RPC，不引入导出协议依赖。原source/seed/工件与跨成员identity/application绑定，不改变FUSE/Afero/NBD、RF3、Lease/Fencing或确认边界；授权协调器仍OPEN。 见[实现与实测记录](../docs/hashicorp-whole-initialization-transition-20261204.md)。
+
 2026-12-04 Authority 联合初始化证据与 Meta/Auth 实际进程接线新增局部验证入口；fs/core、三种导出、卷格式、Lease/Fencing、RF3 与 Sync 边界保持，完整迁移授权继续独立验收。 见[实现与真实验证](../docs/hashicorp-initialization-transition-capture-20261204.md)。
 
 2026-12-04 Authority seed-history只验证原seed后的控制缺口，不改卷、native snapshot、Sync/RF3/租约、core或FUSE/Afero/NBD选项；没有新默认配置、CLI或RPC。 见[实现与真实回归](../docs/hashicorp-seed-history-verification-20261204.md)。

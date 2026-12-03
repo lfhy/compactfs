@@ -1,3 +1,5 @@
+2026-12-04 真实Meta3/RF3Data3夹具在原owned-Data STOP/CONT窗口直接认证whole collector，六负控/原seed与首leaderraw锚/零授权检查保留。采集成功不替换旧opaque plan，busy可用性、生产coordinator和正式性能仍OPEN。 见[实现与实测记录](../../docs/hashicorp-whole-initialization-transition-20261204.md)。
+
 2026-12-04 Meta 仅精确放行 capture_init_transition/capture_member_init_transition，保留 Files owner generation 与现有门禁。capture-init-transition/capture-member-transition 只接受新严格 DTO，后者绑定整份原 leader 文件 SHA，未知方法不回退，沿原 no-replace+Sync 证据发布。 见[实现与真实验证](../../docs/hashicorp-initialization-transition-capture-20261204.md)。
 
 2026-12-04 meta_registration_gate.go 只复用64有界调度器执行真实 LeaderBarrier，mutex仅排队；late不得加入已封轮，caller取消不连坐。Run正常及早失败都先cancel+Background join再Authority/native Close。正确性 TestMetaRegistrationGateReal 普通/race实跑；Linux screen默认Skip，显式 CPFS_REGISTRATION_SCREEN=1，CPFS_REGISTRATION_SCREEN_ROOT须新未存在disk2/4目录、CPFS_REGISTRATION_SCREEN_RESULT须已存在自有父目录、CPFS_REGISTRATION_SCREEN_VARIANT=parent|candidate。生产不读这些测试变量。 见[实现与固定A/B记录](../../docs/meta-registration-cohort-20261204.md)。

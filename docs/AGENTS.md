@@ -1,3 +1,5 @@
+2026-12-04 whole collector报告必须分开记录原两轮追赶FAIL、夹具公开rollout与secret碰撞FAIL、修复后实测和最终主门禁。只将本地认证采集与语义项闭合，coordinator/原读回/release_pending/回滚、正式性能和物理项继续OPEN。 见[实现与实测记录](hashicorp-whole-initialization-transition-20261204.md)。
+
 2026-12-04 初始化联合采集报告保留 v1 真实 Meta/Auth 原 seed-tree 对照 FAIL，v2 精确两源修复和 1693 输入门禁。只有真实执行才能更新状态；同宿主静止 owned-Data 窗口不能写成忙集群、完整切换、性能或物理资格。 见[实现与真实验证](hashicorp-initialization-transition-capture-20261204.md)。
 
 2026-12-04 seed-history报告须保留首轮retain1旧恢复正控FAIL；修fixture只加真实namespaceCommit建立FSM command锚，不放松guard。区分原seed之后控制验证、source前未知、configured producer非认证及whole-target未闭合。 见[实现与真实回归](hashicorp-seed-history-verification-20261204.md)。

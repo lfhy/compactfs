@@ -1,3 +1,5 @@
+2026-12-04 whole collector复用当前Go1.25模块、cluster RPC与HashiCorp Raft，无新依赖或卷/WAL/snapshot格式。ProofSet为新显式v1，selfSHA/CRC与离线验证不提供来源认证；quorum/native Sync/RF3/Lease/Fencing保持原边界。 见[实现与实测记录](../docs/hashicorp-whole-initialization-transition-20261204.md)。
+
 2026-12-04 新增局部原文件证据使用 SHA256(relative snapshots/<ID>/<file> + NUL + raw bytes)，复用原 charged reads；旧 ObserveDurableState digest 不变。摘要不是签名，原 source/seed 库存和可信 RPC 全员消费仍需独立绑定，未改变引擎/格式/Sync。 见[实现与真实验证](../docs/hashicorp-initialization-transition-capture-20261204.md)。
 
 2026-12-04 seed-history复用真实HashiCorp持久Barrier、静态mTLS voter配置及owned raftstore/snapshot观察；LogSHA覆盖本地完整raft.Log含Extensions/AppendedAt，非跨成员共识digest或签名，不改retention/Sync。 见[实现与真实回归](../docs/hashicorp-seed-history-verification-20261204.md)。

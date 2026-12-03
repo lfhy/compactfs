@@ -1,3 +1,5 @@
+2026-12-04 authority新增whole初始化collector，父包只提供原RPC传输；service control identity与目标Raft member身份分开。Meta/Auth origin按精确control path访问，无新增RPC或父包反向业务导入；本地摘要不构成认证/授权。 见[实现与实测记录](../../docs/hashicorp-whole-initialization-transition-20261204.md)。
+
 2026-12-04 初始化联合 API/DTO/strict codec/exact admin handler 归 authority 子包；父 cluster 无反向业务导入。产品持有 owner/当前身份观察，member 仍本地，whole-target 认证消费者与 coordinator 仍 OPEN。 见[实现与真实验证](../../docs/hashicorp-initialization-transition-capture-20261204.md)。
 
 2026-12-04 VerifyHashiCorpSeedHistory是Authority本地leader观察API，无新共享transport方法或权限；完整seed连续历史与静态producer绑定不等于签名、all-member或迁移授权。 见[实现与真实回归](../../docs/hashicorp-seed-history-verification-20261204.md)。

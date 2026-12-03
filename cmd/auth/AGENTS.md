@@ -1,3 +1,5 @@
+2026-12-04 真实Auth3夹具在原held窗口直接认证whole collector；来源认证只在RPC采集时成立，离线strict codec不授许可。新proof独立保存，原opaque plan、签名代数/撤销、业务、换主和冷恢复断言保留。 见[实现与实测记录](../../docs/hashicorp-whole-initialization-transition-20261204.md)。
+
 2026-12-04 Auth 新增 exact leader/member 初始化联合 RPC，沿当前 native admin 再认证、immutable product owner 与原纯 member life observer；不在观察回调重入 Gate/Quiesce/Authority。新 protocol2 无授权尝试要求仅属于新接口。 见[实现与真实验证](../../docs/hashicorp-initialization-transition-capture-20261204.md)。
 
 2026-12-04 真实首启 fixture 显式使用 serving protocol2，核原 seed bootstrap/origin/intent 在 partial→business→resume→换主/冷恢复不变，并检查 typed capture/member response v2；opaque proof 仍是 operator fixture，不能称整体迁移资格。 见[实现与实测记录](../../docs/hashicorp-serving-authorization-history-20261204.md)。

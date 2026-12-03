@@ -1,0 +1,2337 @@
+{
+  "version": 1,
+  "parent": "207a4ec23904c66153f4aea59f8e3c2dd3151f41",
+  "scope": "authenticated whole-target initialization collection and semantic validation only; no serving/coordinator authorization",
+  "source_count": 1698,
+  "input_manifest": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/INPUTS.json",
+    "bytes": 288141,
+    "sha256": "fd7060c95c0dfbb7287280ba2f4fd001d05d30e5c9da95963b582c6646212603"
+  },
+  "source_and_executables": {
+    "manifest": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/INPUTS.json",
+      "bytes": 288141,
+      "sha256": "fd7060c95c0dfbb7287280ba2f4fd001d05d30e5c9da95963b582c6646212603"
+    },
+    "input_count": 1698,
+    "frozen_parent": "207a4ec23904c66153f4aea59f8e3c2dd3151f41",
+    "current_head": "207a4ec23904c66153f4aea59f8e3c2dd3151f41",
+    "base": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/BASE.json",
+      "bytes": 287180,
+      "sha256": "2513ff740264420741fe61c6a00d0dba5369416ea3f814a6572a41ad324d938b"
+    },
+    "changed_or_added_go_module_inputs": [
+      {
+        "path": "cmd/auth/first_start_serving_process_linux_test.go",
+        "bytes": 80536,
+        "sha256": "df46683dcc5c8e68609bd5187bf562f8048acf9952ce6d0826086047b8a163f3"
+      },
+      {
+        "path": "cmd/auth/whole_initialization_transition_process_linux_test.go",
+        "bytes": 18424,
+        "sha256": "8374383a7957e2684768951b34d5b4471f46d02bd7d312ddcb8a997f8ee005d7"
+      },
+      {
+        "path": "cmd/server/first_start_serving_process_linux_test.go",
+        "bytes": 105953,
+        "sha256": "5745e676e405e31ac5c762776c385aee71d3857c57710bf0510ec3b8b82150a6"
+      },
+      {
+        "path": "cmd/server/whole_initialization_transition_process_linux_test.go",
+        "bytes": 18438,
+        "sha256": "100e935560dda2ce4dc218f78a4b8c98c0dadfff429d9e05d8d5f323103fe2f9"
+      },
+      {
+        "path": "fs/cluster/authority/hashicorp_whole_transition.go",
+        "bytes": 42883,
+        "sha256": "d714255b7ec21c5ea6b0c681f97e8a6f28e7e19958a8c07192d929c2c7c2ad4a"
+      },
+      {
+        "path": "fs/cluster/authority/hashicorp_whole_transition_artifact_test.go",
+        "bytes": 10728,
+        "sha256": "d27945eb35ce5a71a0263e5567bb97a3b692db23e151e8cf2c629b0a3d445f7d"
+      },
+      {
+        "path": "fs/cluster/authority/hashicorp_whole_transition_codec.go",
+        "bytes": 12892,
+        "sha256": "c2242feb73b91ee1b36a67ac7cc259bec5f57d3cd7e31817a9a3f82fb4798253"
+      }
+    ],
+    "executed_package_elfs": [
+      {
+        "mode": "affected",
+        "execution_record": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-elf/1472263.json",
+          "bytes": 587,
+          "sha256": "9f0c885da06ea8cb3a46e61cbeafdb5f622c2437ee4914d8b8fa1a8ff3912977"
+        },
+        "actual_elf": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-elf/hashicorpraft.test-361a3c7d178d9c5420a43df63213de9577bcc85a81233037ba83d1baa36ceaa7.test",
+          "bytes": 9580706,
+          "sha256": "361a3c7d178d9c5420a43df63213de9577bcc85a81233037ba83d1baa36ceaa7"
+        },
+        "executed_path": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa/go-build937411378/b232/hashicorpraft.test",
+        "recorded_pid": 1472263,
+        "exact_product_package_test_symbol_offsets": {}
+      },
+      {
+        "mode": "affected",
+        "execution_record": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-elf/1473030.json",
+          "bytes": 576,
+          "sha256": "c63f1d2a737cfa33f4f8bbcca174e843d5fed9db0526deb868051772a28c65a5"
+        },
+        "actual_elf": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-elf/authority.test-4d6d92dadf63c008e8d56c111f0875d49cb9d978c06c172d67f585f24f6a22fc.test",
+          "bytes": 26927266,
+          "sha256": "4d6d92dadf63c008e8d56c111f0875d49cb9d978c06c172d67f585f24f6a22fc"
+        },
+        "executed_path": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa/go-build937411378/b250/authority.test",
+        "recorded_pid": 1473030,
+        "exact_product_package_test_symbol_offsets": {}
+      },
+      {
+        "mode": "affected",
+        "execution_record": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-elf/1473031.json",
+          "bytes": 567,
+          "sha256": "a7d941477a5a2707225c6b2496f39366c858c9ad7ebca30667ff522144cb3775"
+        },
+        "actual_elf": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-elf/server.test-23abec39e70e2a118f3459ebfd9dffb6f33e199f306f3a19bc0c9a2c33a8e72f.test",
+          "bytes": 38863010,
+          "sha256": "23abec39e70e2a118f3459ebfd9dffb6f33e199f306f3a19bc0c9a2c33a8e72f"
+        },
+        "executed_path": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa/go-build937411378/b656/server.test",
+        "recorded_pid": 1473031,
+        "exact_product_package_test_symbol_offsets": {
+          "github.com/lfhy/compactfs/cmd/server": {
+            "TestMetaFirstStartServingWeightedToHashiCorpProcesses": 26969370,
+            "TestMetaFirstStartServingProcessHelper": 26968063
+          }
+        }
+      },
+      {
+        "mode": "affected",
+        "execution_record": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-elf/1473032.json",
+          "bytes": 561,
+          "sha256": "64b2b329ee2bfb2b1726db4c7a5ae2e9e189b706d2802bdbe5baa3bf18bae1b3"
+        },
+        "actual_elf": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-elf/auth.test-a959b105086359f05404d2e0aeaff56c25e82a3808e2d42c6dfcf2aeb510a7d9.test",
+          "bytes": 36200610,
+          "sha256": "a959b105086359f05404d2e0aeaff56c25e82a3808e2d42c6dfcf2aeb510a7d9"
+        },
+        "executed_path": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa/go-build937411378/b623/auth.test",
+        "recorded_pid": 1473032,
+        "exact_product_package_test_symbol_offsets": {
+          "github.com/lfhy/compactfs/cmd/auth": {
+            "TestAuthFirstStartServingWeightedToHashiCorpProcesses": 25172446,
+            "TestAuthFirstStartServingProcessHelper": 25171436
+          }
+        }
+      },
+      {
+        "mode": "affected",
+        "execution_record": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-elf/1473033.json",
+          "bytes": 570,
+          "sha256": "ae2a8059815b436c8ab40a260c3ac82589d474d5eb37e96ce8da2ffb735dda9c"
+        },
+        "actual_elf": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-elf/cluster.test-a527510db7432c88d751dd9008a3f4e1b822a017b4fc6e78c76e90e085463828.test",
+          "bytes": 19787938,
+          "sha256": "a527510db7432c88d751dd9008a3f4e1b822a017b4fc6e78c76e90e085463828"
+        },
+        "executed_path": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa/go-build937411378/b661/cluster.test",
+        "recorded_pid": 1473033,
+        "exact_product_package_test_symbol_offsets": {}
+      },
+      {
+        "mode": "affected",
+        "execution_record": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-elf/1473034.json",
+          "bytes": 555,
+          "sha256": "a7c253b4fe4c9285e4ccdb0cc236358a0c3510e5f7a4201ef4402bf61feb8bad"
+        },
+        "actual_elf": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-elf/gw.test-1b97ef22355c538671f70b5d1ec73196476bfb6a5791f5e89efd2966ac308a51.test",
+          "bytes": 17412258,
+          "sha256": "1b97ef22355c538671f70b5d1ec73196476bfb6a5791f5e89efd2966ac308a51"
+        },
+        "executed_path": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa/go-build937411378/b664/gw.test",
+        "recorded_pid": 1473034,
+        "exact_product_package_test_symbol_offsets": {}
+      },
+      {
+        "mode": "affected",
+        "execution_record": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-elf/1473035.json",
+          "bytes": 561,
+          "sha256": "d9acc926855649060d70251f6049f371a7716f00a4efc323626cb91a5bfe90ee"
+        },
+        "actual_elf": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-elf/auth.test-130b319e2f5b4f6c2551025d8a4188a89b4765f252da7dd66ca9f856f3b21773.test",
+          "bytes": 11874466,
+          "sha256": "130b319e2f5b4f6c2551025d8a4188a89b4765f252da7dd66ca9f856f3b21773"
+        },
+        "executed_path": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa/go-build937411378/b663/auth.test",
+        "recorded_pid": 1473035,
+        "exact_product_package_test_symbol_offsets": {}
+      },
+      {
+        "mode": "affected",
+        "execution_record": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-elf/1476972.json",
+          "bytes": 695,
+          "sha256": "7ee1b29b5360a7846d48270a8e4f5c1423bca8e26c4cce2ee9d1a791fc0fe2b3"
+        },
+        "actual_elf": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-elf/authority.test-4d6d92dadf63c008e8d56c111f0875d49cb9d978c06c172d67f585f24f6a22fc.test",
+          "bytes": 26927266,
+          "sha256": "4d6d92dadf63c008e8d56c111f0875d49cb9d978c06c172d67f585f24f6a22fc"
+        },
+        "executed_path": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa/go-build3684810107/b001/authority.test",
+        "recorded_pid": 1476972,
+        "exact_product_package_test_symbol_offsets": {}
+      },
+      {
+        "mode": "race",
+        "execution_record": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-elf/1477259.json",
+          "bytes": 586,
+          "sha256": "9cc78ce950d002a835ba99cad7d55807e68cab8505ed707fedb6a771b6dae9b6"
+        },
+        "actual_elf": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-elf/hashicorpraft.test-f6774a2692b2dfe809115031c33fc06e1f8ce403df8715b916fd82e388630b0b.test",
+          "bytes": 13230345,
+          "sha256": "f6774a2692b2dfe809115031c33fc06e1f8ce403df8715b916fd82e388630b0b"
+        },
+        "executed_path": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa/go-build3541247426/b233/hashicorpraft.test",
+        "recorded_pid": 1477259,
+        "exact_product_package_test_symbol_offsets": {}
+      },
+      {
+        "mode": "race",
+        "execution_record": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-elf/1479467.json",
+          "bytes": 574,
+          "sha256": "33161fe61f252fd030abe4efabd849200c662b516e21a54c4277f4656746f192"
+        },
+        "actual_elf": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-elf/authority.test-009232d86b92e0e333209358e90b171c8e797c2fdd25d8ec6d870b48dc26c1c5.test",
+          "bytes": 39003968,
+          "sha256": "009232d86b92e0e333209358e90b171c8e797c2fdd25d8ec6d870b48dc26c1c5"
+        },
+        "executed_path": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa/go-build3541247426/b253/authority.test",
+        "recorded_pid": 1479467,
+        "exact_product_package_test_symbol_offsets": {}
+      },
+      {
+        "mode": "race",
+        "execution_record": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-elf/1479468.json",
+          "bytes": 559,
+          "sha256": "751aa39cd791b9c21023742fa1ace7d8682c63050cea9b9821bbb80860f4f1ad"
+        },
+        "actual_elf": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-elf/auth.test-538a78eba42f06b35aa72869bf5128e4e1135c4e2d13c7c1f5e05a4e999de277.test",
+          "bytes": 52868768,
+          "sha256": "538a78eba42f06b35aa72869bf5128e4e1135c4e2d13c7c1f5e05a4e999de277"
+        },
+        "executed_path": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa/go-build3541247426/b627/auth.test",
+        "recorded_pid": 1479468,
+        "exact_product_package_test_symbol_offsets": {
+          "github.com/lfhy/compactfs/cmd/auth": {
+            "TestAuthFirstStartServingWeightedToHashiCorpProcesses": 38774880,
+            "TestAuthFirstStartServingProcessHelper": 38773870
+          }
+        }
+      },
+      {
+        "mode": "race",
+        "execution_record": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-elf/1479700.json",
+          "bytes": 565,
+          "sha256": "f752965efb35c5742cead36c1ef059fe248e9ff522b98a73007e6b86b200c2d3"
+        },
+        "actual_elf": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-elf/server.test-8cf02fe2477df77baf866a57cad429f3c16224362589cbf38096e2bf0ddb3b9d.test",
+          "bytes": 56987872,
+          "sha256": "8cf02fe2477df77baf866a57cad429f3c16224362589cbf38096e2bf0ddb3b9d"
+        },
+        "executed_path": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa/go-build3541247426/b660/server.test",
+        "recorded_pid": 1479700,
+        "exact_product_package_test_symbol_offsets": {
+          "github.com/lfhy/compactfs/cmd/server": {
+            "TestMetaFirstStartServingWeightedToHashiCorpProcesses": 41481265,
+            "TestMetaFirstStartServingProcessHelper": 41479958
+          }
+        }
+      },
+      {
+        "mode": "race",
+        "execution_record": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-elf/1479701.json",
+          "bytes": 559,
+          "sha256": "463657e481f0b486d05bac963485fbe0261c31493a9a355c37ec3f5d5c817eb1"
+        },
+        "actual_elf": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-elf/auth.test-f7c6d3b496d0ad87790a5a8fb606ccf9c07773a7509e5d12c03be8d56093bea5.test",
+          "bytes": 16965897,
+          "sha256": "f7c6d3b496d0ad87790a5a8fb606ccf9c07773a7509e5d12c03be8d56093bea5"
+        },
+        "executed_path": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa/go-build3541247426/b667/auth.test",
+        "recorded_pid": 1479701,
+        "exact_product_package_test_symbol_offsets": {}
+      },
+      {
+        "mode": "race",
+        "execution_record": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-elf/1479702.json",
+          "bytes": 568,
+          "sha256": "a2e7b986a5d6e70b16d13cc0623a2646d79c26f9057093ffd2373dc77feaab92"
+        },
+        "actual_elf": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-elf/cluster.test-ef59a5446c4ef85d38e3d5119d8eabf25ff56711707b70b06b395f93c32a8c4c.test",
+          "bytes": 28263200,
+          "sha256": "ef59a5446c4ef85d38e3d5119d8eabf25ff56711707b70b06b395f93c32a8c4c"
+        },
+        "executed_path": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa/go-build3541247426/b665/cluster.test",
+        "recorded_pid": 1479702,
+        "exact_product_package_test_symbol_offsets": {}
+      },
+      {
+        "mode": "race",
+        "execution_record": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-elf/1479703.json",
+          "bytes": 553,
+          "sha256": "150002181b0625ac929b3ca5d3bd70410d4d044e74086e23e8248469353d9dd5"
+        },
+        "actual_elf": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-elf/gw.test-7baf05f27f6ace147f8216fc40a89a5bae5d0af629d0f6e27a0f66436bb7056e.test",
+          "bytes": 24523456,
+          "sha256": "7baf05f27f6ace147f8216fc40a89a5bae5d0af629d0f6e27a0f66436bb7056e"
+        },
+        "executed_path": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa/go-build3541247426/b668/gw.test",
+        "recorded_pid": 1479703,
+        "exact_product_package_test_symbol_offsets": {}
+      },
+      {
+        "mode": "race",
+        "execution_record": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-elf/1486276.json",
+          "bytes": 691,
+          "sha256": "2969c3a913eee35056101dbdac9e08ae23ff4009b49d3e09c1ed9d0c4f0464c1"
+        },
+        "actual_elf": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-elf/authority.test-009232d86b92e0e333209358e90b171c8e797c2fdd25d8ec6d870b48dc26c1c5.test",
+          "bytes": 39003968,
+          "sha256": "009232d86b92e0e333209358e90b171c8e797c2fdd25d8ec6d870b48dc26c1c5"
+        },
+        "executed_path": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa/go-build3254475970/b001/authority.test",
+        "recorded_pid": 1486276,
+        "exact_product_package_test_symbol_offsets": {}
+      }
+    ],
+    "product": {
+      "path": "/root/compactfs/bin/compactfs",
+      "bytes": 51265930,
+      "sha256": "33faf727305c088faded28a4c5ecff5ecb470779430c5f3ddfc0ace389b3e746"
+    },
+    "child_executable_scope": "Product helper children exec os.Args[0] of the archived server/auth package ELF; original fixture source and successful join checks provide that linkage. No separately recorded child /proc/exe hash is claimed."
+  },
+  "final_main_gates": [
+    {
+      "name": "affected",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "test",
+        "-exec=/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/archive-test-exec.py",
+        "-count=1",
+        "./utils/hashicorpraft",
+        "./fs/cluster/authority",
+        "./cmd/auth",
+        "./cmd/server",
+        "./cmd/cluster",
+        "./fs/cluster/auth",
+        "./cmd/gw"
+      ],
+      "returncode": 0,
+      "seconds": 104.58748598396778,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected.log",
+        "bytes": 368,
+        "sha256": "2965e5d0bdf97e7f7e32af034f7306b2dc2dfa13f35e93fcf2424bb2ca33ed3d"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {
+        "COMPACTFS_META_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta",
+        "COMPACTFS_AUTH_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth"
+      },
+      "artifact_semantic_checks": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/archive-test-exec.py",
+          "./fs/cluster/authority",
+          "-run",
+          "^(TestInitializationTransitionArtifacts|TestHashiCorpWholeTransitionArtifacts)$",
+          "-count=1",
+          "-v"
+        ],
+        "returncode": 0,
+        "seconds": 1.3657662766054273,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-artifact.log",
+          "bytes": 29086,
+          "sha256": "3813c4b64f477c36bee852447f3c4b78df01f6e753b98a9ceaed3e4ba53e9560"
+        },
+        "manifest": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-artifacts/initialization-transition-artifacts.json",
+          "bytes": 293,
+          "sha256": "e996c89d1ed4d45ca4f8ce41768939bcbab2e8f92d28007436d44fc5bbfaa953"
+        }
+      }
+    },
+    {
+      "name": "race",
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "test",
+        "-exec=/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/archive-test-exec.py",
+        "-race",
+        "-count=1",
+        "./utils/hashicorpraft",
+        "./fs/cluster/authority",
+        "./cmd/auth",
+        "./cmd/server",
+        "./cmd/cluster",
+        "./fs/cluster/auth",
+        "./cmd/gw"
+      ],
+      "returncode": 0,
+      "seconds": 197.01307327393442,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race.log",
+        "bytes": 369,
+        "sha256": "795c3e85b37fd508ac2779364ae08f0ba9a28f9187bc9a0b93e08eec8f193e47"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {
+        "COMPACTFS_META_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta",
+        "COMPACTFS_AUTH_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth"
+      },
+      "artifact_semantic_checks": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/archive-test-exec.py",
+          "-race",
+          "./fs/cluster/authority",
+          "-run",
+          "^(TestInitializationTransitionArtifacts|TestHashiCorpWholeTransitionArtifacts)$",
+          "-count=1",
+          "-v"
+        ],
+        "returncode": 0,
+        "seconds": 5.970506988000125,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-artifact.log",
+          "bytes": 29086,
+          "sha256": "04bfd5b17ad369dee7a2cc39af3bfdf165446dcdd327082736e5e97c4dcc246e"
+        },
+        "manifest": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-artifacts/initialization-transition-artifacts.json",
+          "bytes": 285,
+          "sha256": "146e14b96082309be8e2e9b214de284a4eb97217fb6ce8bdfb2606eebdaebb44"
+        }
+      }
+    },
+    {
+      "name": "repository",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "returncode": 0,
+      "seconds": 112.50437378371134,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/repository.log",
+        "bytes": 3370,
+        "sha256": "9b6e585c58721a3db9ebae1613c0ce1e6f77c948d295a3a81cc4ea6c79fc8828"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {}
+    },
+    {
+      "name": "vet",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "returncode": 0,
+      "seconds": 1.6656812727451324,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/vet.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {}
+    },
+    {
+      "name": "build",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "returncode": 0,
+      "seconds": 4.169500680174679,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/build.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {}
+    }
+  ],
+  "artifact_semantic_checks": {
+    "per_mode_passed_leaves": 148,
+    "per_mode_whole_leaves": 46,
+    "per_mode_existing_joint_leaves": 102,
+    "failed": 0,
+    "skipped": 0
+  },
+  "actual_product_evidence": {
+    "variants": [
+      {
+        "mode": "affected",
+        "service": "meta",
+        "child_launches": 8,
+        "unique_declared_ports_bound_and_closed": [
+          "127.0.0.1:35387",
+          "127.0.0.1:37169",
+          "127.0.0.1:37229",
+          "127.0.0.1:37685",
+          "127.0.0.1:39259",
+          "127.0.0.1:39827",
+          "127.0.0.1:40311",
+          "127.0.0.1:43175",
+          "127.0.0.1:45411"
+        ],
+        "whole_transition": {
+          "proof": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/whole-initialization-transition-proof.json",
+            "bytes": 59925,
+            "sha256": "a6b7fd6600272aca7ca490c9c874aa6c0def295d8d24f6b2b6d21243d253d681"
+          },
+          "proof_self_sha256": "61ac42b0a532044bb8b2b2929207be8b3c40e53b83c2d716763ff238a9cd9d60",
+          "runtime": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/whole-initialization-transition-runtime.json",
+            "bytes": 484,
+            "sha256": "293253a248e0f5c51cd396419f857a098ad2896abfd4cf899b6e0298989004c3"
+          },
+          "verified_outer_fixture_root": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta",
+          "actual_product_root": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111",
+          "source": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/captured-source-image.bin",
+            "bytes": 49530,
+            "sha256": "9094e518c782a64e3fe89e21c753010090c77bf93251d5b7e31e402f2286fc10"
+          },
+          "initial_leader_raw_sha256": "09cf87be0b14bf9e7b7e1bb310bfde2e93e1f1134b315c09ab7b2cb165968547",
+          "exact_target_members": [
+            "meta-1",
+            "meta-2",
+            "meta-3"
+          ],
+          "negative_cases": [
+            "missing-endpoint",
+            "unknown-member-map",
+            "swapped-real-follower-endpoints",
+            "record-limit",
+            "byte-limit",
+            "wrong-original-source"
+          ],
+          "positive_attempts": 1,
+          "retry_codes": {},
+          "member_attempts": {
+            "meta-1": 1,
+            "meta-2": 3,
+            "meta-3": 1
+          },
+          "combined_proof_budget": {
+            "limit_bytes": 33554432,
+            "retained_raw_bytes": 53820,
+            "artifact_and_member_key_bytes": 15621,
+            "response_raw_bytes": 37755,
+            "final_json_bytes": 59925,
+            "combined_bytes": 113745,
+            "source_image_scope": "Separate request-only 32 MiB bound; source bytes are not included in proof."
+          },
+          "typed_artifact_digests": {
+            "target_identity_digest": "268dd70914ad1a31e79670a8725cfbfb0e142f0a8f6db4b5ea84989ba2fbf0cb",
+            "seed_inventory_full_canonical_sha256": "c99ba1f60296e1348e175a47c033d836c5bcddd31bea383a31a58f3ccf42b945",
+            "completed_inventory_stable_digest": "232dfb4d8a46d4cd5832f711077544a19d35fb17962f9daff50438b35cc93196",
+            "receipt_canonical_sha256": "194d1ee4685e9e3b480ca2df1056d077d32c4490438f2976256718c28586a2a7",
+            "restore_bundle_canonical_sha256": "7738f353f32227c151cac855ec4c28e05aff77f9bacdc954da6a08a294d96975",
+            "activation_hold_canonical_sha256": "8dabc8870c8b6380e7e0835a269449abda0cd0f9abbad85ff19f3c4bbe567350",
+            "static_voter_configuration_digest": "99936fa53e90cd92fc33fc1ca432cf56504d894a25310e3eb63a21cc9307c67e",
+            "scope": "Matches corresponding source digest definitions. Raw artifact byte equality and CanonicalRecords separately cover original full records."
+          },
+          "original_static_artifacts": [
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-1/authority/authority-migration.json",
+              "bytes": 538,
+              "sha256": "2d98abc7c82847e62b4c900b3011add1df951c7dc3cbcb1c159477fe1af3a53a"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-1/authority/hashicorp-target.json",
+              "bytes": 976,
+              "sha256": "c26b821fbd6957ad6ae20d4ba6f516ec56f61db09f1c6d2a0e41579073ee03c9"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-1/authority/hashicorp-conversion-receipt.json",
+              "bytes": 2234,
+              "sha256": "194d1ee4685e9e3b480ca2df1056d077d32c4490438f2976256718c28586a2a7"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-1/authority/hashicorp-conversion-inventory.json",
+              "bytes": 1715,
+              "sha256": "c04dd85c952ff48805d499a3c4821a247e2a3ced6762cb4dba9098665bfa91d4"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-1/authority/hashicorp-first-start-activation-hold.json",
+              "bytes": 626,
+              "sha256": "8dabc8870c8b6380e7e0835a269449abda0cd0f9abbad85ff19f3c4bbe567350"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-1/authority/hashicorp-first-start-activation-release.json",
+              "bytes": 354,
+              "sha256": "eb3c83a0d2ae2e70565c53247b04ab39e280ebb7a0a93778468b684a7fbe5523"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-1/authority/hashicorp-first-start-restore.json",
+              "bytes": 588,
+              "sha256": "32f5aa8841afb957035d04a3d602b5d52ffe95f6ef78f94d36bccc650c255355"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-1/authority/hashicorp-first-start-serving-hold.json",
+              "bytes": 306,
+              "sha256": "08ab20f98d4ef320425e4512775f215b4812e6c7fbbe96479b8447bd9aee57e3"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-1/authority/hashicorp-first-start-serving-history-origin.json",
+              "bytes": 490,
+              "sha256": "18591b1759da30a71ae477f4d3b117505c6767c4f206d3b24fdb666ae2bc3a32"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-1/authority/hashicorp-first-start-activation-complete.json",
+              "bytes": 459,
+              "sha256": "dcca6c077fc748d9e3dc21f738ea7a101b7ff41a8269e6d6746bc5c32fcf7707"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-1/authority/hashicorp/engine-identity.json",
+              "bytes": 327,
+              "sha256": "6df94e4e902c82609ff0d82510d8e88b1ecdd2c3428a98a931b11f15ce776246"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-1/authority/hashicorp/bootstrap-state.json",
+              "bytes": 346,
+              "sha256": "c35ce0afe8a8cfdf7d77d87eb0b8a63e0c20e725a350270761420d3d7c7830c0"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-2/authority/authority-migration.json",
+              "bytes": 538,
+              "sha256": "2d98abc7c82847e62b4c900b3011add1df951c7dc3cbcb1c159477fe1af3a53a"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-2/authority/hashicorp-target.json",
+              "bytes": 976,
+              "sha256": "c26b821fbd6957ad6ae20d4ba6f516ec56f61db09f1c6d2a0e41579073ee03c9"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-2/authority/hashicorp-conversion-receipt.json",
+              "bytes": 2234,
+              "sha256": "194d1ee4685e9e3b480ca2df1056d077d32c4490438f2976256718c28586a2a7"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-2/authority/hashicorp-conversion-inventory.json",
+              "bytes": 1715,
+              "sha256": "c04dd85c952ff48805d499a3c4821a247e2a3ced6762cb4dba9098665bfa91d4"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-2/authority/hashicorp-first-start-activation-hold.json",
+              "bytes": 626,
+              "sha256": "8dabc8870c8b6380e7e0835a269449abda0cd0f9abbad85ff19f3c4bbe567350"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-2/authority/hashicorp-first-start-activation-release.json",
+              "bytes": 354,
+              "sha256": "eb3c83a0d2ae2e70565c53247b04ab39e280ebb7a0a93778468b684a7fbe5523"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-2/authority/hashicorp-first-start-restore.json",
+              "bytes": 588,
+              "sha256": "6d3a7852b0e56400acb785c583bbeba2ac0302c7c615e049334b82808f178d2f"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-2/authority/hashicorp-first-start-serving-hold.json",
+              "bytes": 306,
+              "sha256": "c8ea2fb9f594286aec0ba8cd249a475481a7b502806a03ef473cb25c90f72f32"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-2/authority/hashicorp-first-start-serving-history-origin.json",
+              "bytes": 490,
+              "sha256": "234c0b3d093001df4fdd961d3b2b2c730f04bff1c7b049acd800b77deaf58908"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-2/authority/hashicorp/engine-identity.json",
+              "bytes": 327,
+              "sha256": "168111689c95a796d329765a9c440a919a161daf212cd34cbbfa34ab7e16f32f"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-2/authority/hashicorp/bootstrap-state.json",
+              "bytes": 346,
+              "sha256": "c7d9764e77bf3ea34ca3838d344b2233562053df8ac420ee76b36523b34fdad0"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-3/authority/authority-migration.json",
+              "bytes": 538,
+              "sha256": "2d98abc7c82847e62b4c900b3011add1df951c7dc3cbcb1c159477fe1af3a53a"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-3/authority/hashicorp-target.json",
+              "bytes": 976,
+              "sha256": "c26b821fbd6957ad6ae20d4ba6f516ec56f61db09f1c6d2a0e41579073ee03c9"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-3/authority/hashicorp-conversion-receipt.json",
+              "bytes": 2234,
+              "sha256": "194d1ee4685e9e3b480ca2df1056d077d32c4490438f2976256718c28586a2a7"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-3/authority/hashicorp-conversion-inventory.json",
+              "bytes": 1715,
+              "sha256": "c04dd85c952ff48805d499a3c4821a247e2a3ced6762cb4dba9098665bfa91d4"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-3/authority/hashicorp-first-start-activation-hold.json",
+              "bytes": 626,
+              "sha256": "8dabc8870c8b6380e7e0835a269449abda0cd0f9abbad85ff19f3c4bbe567350"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-3/authority/hashicorp-first-start-activation-release.json",
+              "bytes": 354,
+              "sha256": "eb3c83a0d2ae2e70565c53247b04ab39e280ebb7a0a93778468b684a7fbe5523"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-3/authority/hashicorp-first-start-restore.json",
+              "bytes": 588,
+              "sha256": "e538330c1550d77b88a4c482a1d0d3ee299b9cd5d9bb6b37d6a893596005f6b0"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-3/authority/hashicorp-first-start-serving-hold.json",
+              "bytes": 306,
+              "sha256": "1ac17b7c0df28c44848832d33bebfd10ca2eea4ae33d1d7772d036e7b531917c"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-3/authority/hashicorp-first-start-serving-history-origin.json",
+              "bytes": 490,
+              "sha256": "d9af513260842f632a570a37d2517ce3d48806f2a7b926bc9513c3abd9b7d647"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-3/authority/hashicorp/engine-identity.json",
+              "bytes": 327,
+              "sha256": "4240707b7f3250ee38227639a56eb40582230c1c79f366f68aa77164c7019ad1"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-first-start-serving-1897810111/meta-3/authority/hashicorp/bootstrap-state.json",
+              "bytes": 346,
+              "sha256": "16bee6dd30eecb6115af15ddfa3c826e8c247aeb287e2b62b858b5c62887be7f"
+            }
+          ],
+          "observations": [
+            {
+              "node_id": "meta-1",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796338981456",
+                "files": 2,
+                "bytes": 50449,
+                "sha256": "70795d64d9944bac6f09902a17e2af4fcb71968cd7ec48ab63f58be14ca45d5d"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796338981456",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "meta-1",
+                "seed_producer_peer_node_id": "raft:meta-1",
+                "source_image_sha256": "9094e518c782a64e3fe89e21c753010090c77bf93251d5b7e31e402f2286fc10",
+                "seed_metadata_sha256": "e452e7fcfca105cc9db303c5707727d2bfef13756b01404fa6bb9ce8a5aaf06f",
+                "seed_state_sha256": "74576f2bc8ff9fb19666ec817318116474beee6822703629f7c5165ba3fb3396",
+                "through": 44,
+                "through_term": 2,
+                "log_count": 43,
+                "commands": 4,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 38,
+                "logs_sha256": "13bc0c17f391a1f9a12b593c441478d2144164f634e1a127eae2889c1634179f"
+              }
+            },
+            {
+              "node_id": "meta-1",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796338981456",
+                "files": 2,
+                "bytes": 50449,
+                "sha256": "70795d64d9944bac6f09902a17e2af4fcb71968cd7ec48ab63f58be14ca45d5d"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796338981456",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "meta-1",
+                "seed_producer_peer_node_id": "raft:meta-1",
+                "source_image_sha256": "9094e518c782a64e3fe89e21c753010090c77bf93251d5b7e31e402f2286fc10",
+                "seed_metadata_sha256": "e452e7fcfca105cc9db303c5707727d2bfef13756b01404fa6bb9ce8a5aaf06f",
+                "seed_state_sha256": "74576f2bc8ff9fb19666ec817318116474beee6822703629f7c5165ba3fb3396",
+                "through": 45,
+                "through_term": 2,
+                "log_count": 44,
+                "commands": 4,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 39,
+                "logs_sha256": "8bf3c855eddb88f5599bf53ad2e8394d3e2709d532877a2df2ad4f9f40ca063d"
+              }
+            },
+            {
+              "node_id": "meta-1",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796338981456",
+                "files": 2,
+                "bytes": 50449,
+                "sha256": "70795d64d9944bac6f09902a17e2af4fcb71968cd7ec48ab63f58be14ca45d5d"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796338981456",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "meta-1",
+                "seed_producer_peer_node_id": "raft:meta-1",
+                "source_image_sha256": "9094e518c782a64e3fe89e21c753010090c77bf93251d5b7e31e402f2286fc10",
+                "seed_metadata_sha256": "e452e7fcfca105cc9db303c5707727d2bfef13756b01404fa6bb9ce8a5aaf06f",
+                "seed_state_sha256": "74576f2bc8ff9fb19666ec817318116474beee6822703629f7c5165ba3fb3396",
+                "through": 44,
+                "through_term": 2,
+                "log_count": 43,
+                "commands": 4,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 38,
+                "logs_sha256": "13bc0c17f391a1f9a12b593c441478d2144164f634e1a127eae2889c1634179f"
+              }
+            },
+            {
+              "node_id": "meta-2",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796338981458",
+                "files": 2,
+                "bytes": 50449,
+                "sha256": "df0fbbf6de84830a96fd50b2473b0caf0864d2411e88d1716189a980e2d96944"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796338981458",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "meta-2",
+                "seed_producer_peer_node_id": "raft:meta-2",
+                "source_image_sha256": "9094e518c782a64e3fe89e21c753010090c77bf93251d5b7e31e402f2286fc10",
+                "seed_metadata_sha256": "a5d10ab315ff22add3ca63185d19a160d5680b171357d23f762f3e9ad060e6cd",
+                "seed_state_sha256": "d365b883aecf42d7b5a6fdcdeed32674f8f03d00f9875a8c9388480f7741e150",
+                "through": 44,
+                "through_term": 2,
+                "log_count": 43,
+                "commands": 4,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 38,
+                "logs_sha256": "4700aae8364bbdffbe13c5701541ef45185e4504fe8801c8d909f0993ac1f8ef"
+              }
+            },
+            {
+              "node_id": "meta-3",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796338981460",
+                "files": 2,
+                "bytes": 50449,
+                "sha256": "4bd6afb07e6e2d66dccad2b942caaf566f00b9fdd9e2a26f374839a07b1debb0"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796338981460",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "meta-3",
+                "seed_producer_peer_node_id": "raft:meta-3",
+                "source_image_sha256": "9094e518c782a64e3fe89e21c753010090c77bf93251d5b7e31e402f2286fc10",
+                "seed_metadata_sha256": "f5b93d4c1283e471b485dfd78b86d30325400149e79fe178ae3e22fe3647490a",
+                "seed_state_sha256": "51dfb79efc86428b509a5507bf163824e6646c8a7a3f1220a0d52d138efb926b",
+                "through": 44,
+                "through_term": 2,
+                "log_count": 43,
+                "commands": 4,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 38,
+                "logs_sha256": "4cb47c87444297a1156c6d13a3d6d9c380ef924315c9a896eaea09ed56ce9eca"
+              }
+            }
+          ],
+          "scope": "Actual authenticated producer collection plus independent strict integrity/readback audit. Self hashes do not authenticate arbitrary external bytes. Whole proof is not used by the original opaque operator grant fixture; coordinator/release integration remains open."
+        }
+      },
+      {
+        "mode": "affected",
+        "service": "auth",
+        "child_launches": 5,
+        "unique_declared_ports_bound_and_closed": [
+          "127.0.0.1:33455",
+          "127.0.0.1:35683",
+          "127.0.0.1:37217",
+          "127.0.0.1:40971",
+          "127.0.0.1:44107",
+          "127.0.0.1:45947"
+        ],
+        "whole_transition": {
+          "proof": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/whole-initialization-transition-proof.json",
+            "bytes": 52883,
+            "sha256": "e6fd6d921c3cc0b107d47f6466cde6cfc4884507785805b30c038d4e55c43967"
+          },
+          "proof_self_sha256": "5febee1886de4e4284e52e80db63d2178a8e6e513f3227f1e60a1f72f7272a9b",
+          "runtime": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/whole-initialization-transition-runtime.json",
+            "bytes": 484,
+            "sha256": "a18a14e0902f401b1b4176566d8cd75eacc4fe8ada08d9126886145d6c0737f3"
+          },
+          "verified_outer_fixture_root": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth",
+          "actual_product_root": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737",
+          "source": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/source-image.bin",
+            "bytes": 6409,
+            "sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584"
+          },
+          "initial_leader_raw_sha256": "7d66ec9bf91809dfb04fea54756bbf6e1178f8e60549930196eba333cfa17964",
+          "exact_target_members": [
+            "auth-1",
+            "auth-2",
+            "auth-3"
+          ],
+          "negative_cases": [
+            "missing-endpoint",
+            "unknown-member-map",
+            "swapped-real-follower-endpoints",
+            "record-limit",
+            "byte-limit",
+            "wrong-original-source"
+          ],
+          "positive_attempts": 1,
+          "retry_codes": {},
+          "member_attempts": {
+            "auth-1": 3,
+            "auth-2": 1,
+            "auth-3": 1
+          },
+          "combined_proof_budget": {
+            "limit_bytes": 33554432,
+            "retained_raw_bytes": 46765,
+            "artifact_and_member_key_bytes": 15648,
+            "response_raw_bytes": 30673,
+            "final_json_bytes": 52883,
+            "combined_bytes": 99648,
+            "source_image_scope": "Separate request-only 32 MiB bound; source bytes are not included in proof."
+          },
+          "typed_artifact_digests": {
+            "target_identity_digest": "8d76a18150cc14f9f6b5cf7c32e9e6e79542d375dff899949e192c7373ecfc11",
+            "seed_inventory_full_canonical_sha256": "dbf1e93e19204d6cc1c84d062320f5d4192de8b05b4f39c5a5950addbdb69be0",
+            "completed_inventory_stable_digest": "64ea0a00a935e1ac143b892f94b532ebc7b078ba9566ce63b57ad91762fd66ad",
+            "receipt_canonical_sha256": "401fbd13370b260a8abd20358a82a077260dcf60695c56492d9f445002b4cb39",
+            "restore_bundle_canonical_sha256": "3fba0d0c34b28ad95fa6c5468492dcda267f299be25995da459107c0013c7962",
+            "activation_hold_canonical_sha256": "13e57cd2683cebcba9da833a61329fa0707b7b4366892fb27d121629c3eaad2d",
+            "static_voter_configuration_digest": "55ef6cfda6d2f03bb3bef3da7a6e4103e7d3d9d25e82c7718d5364a85821a368",
+            "scope": "Matches corresponding source digest definitions. Raw artifact byte equality and CanonicalRecords separately cover original full records."
+          },
+          "original_static_artifacts": [
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-1/authority-migration.json",
+              "bytes": 571,
+              "sha256": "034280e9887a6cea76fdb2405405e448c61638873ea194ca3c028947dfe58397"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-1/hashicorp-target.json",
+              "bytes": 1048,
+              "sha256": "284c9fd3a663708fdc27b7b0ed1a51e2d8ddbd799389b9a0a2512a22ea9fb702"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-1/hashicorp-conversion-receipt.json",
+              "bytes": 2030,
+              "sha256": "401fbd13370b260a8abd20358a82a077260dcf60695c56492d9f445002b4cb39"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-1/hashicorp-conversion-inventory.json",
+              "bytes": 1712,
+              "sha256": "50e155616000569b1a1bf6d577967707243a6f416e6c7618aff466bc9e7da7bd"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-1/hashicorp-first-start-activation-hold.json",
+              "bytes": 626,
+              "sha256": "13e57cd2683cebcba9da833a61329fa0707b7b4366892fb27d121629c3eaad2d"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-1/hashicorp-first-start-activation-release.json",
+              "bytes": 354,
+              "sha256": "57bf6dcc19b95d4877399ffc32fd3ea0736cddaf54626833d71b73b917f2fb7f"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-1/hashicorp-first-start-restore.json",
+              "bytes": 588,
+              "sha256": "c04422c65443e90654e273de677bdca1b535044cfde0536ca7ee39c73507f204"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-1/hashicorp-first-start-serving-hold.json",
+              "bytes": 306,
+              "sha256": "8bc07cacb284694187d0054f5c837cf1aa4cfec1d1b9b32063f16f9d72ad9ae8"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-1/hashicorp-first-start-serving-history-origin.json",
+              "bytes": 490,
+              "sha256": "d1f06aac7956498c5637a9bcbeb7b672d99d8eb3f14a7eddad9f87bb0eedbe23"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-1/hashicorp/engine-identity.json",
+              "bytes": 349,
+              "sha256": "89dadf0ac28cce62c4fffdce0c71d7074994a4fd55630cb243b6ad9b2906c186"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-1/hashicorp/bootstrap-state.json",
+              "bytes": 368,
+              "sha256": "7fac383e89649ac5f5b0e1486ecc46fc20837d2dc8e48d57819be42394a66355"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-2/authority-migration.json",
+              "bytes": 571,
+              "sha256": "034280e9887a6cea76fdb2405405e448c61638873ea194ca3c028947dfe58397"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-2/hashicorp-target.json",
+              "bytes": 1048,
+              "sha256": "284c9fd3a663708fdc27b7b0ed1a51e2d8ddbd799389b9a0a2512a22ea9fb702"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-2/hashicorp-conversion-receipt.json",
+              "bytes": 2030,
+              "sha256": "401fbd13370b260a8abd20358a82a077260dcf60695c56492d9f445002b4cb39"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-2/hashicorp-conversion-inventory.json",
+              "bytes": 1712,
+              "sha256": "50e155616000569b1a1bf6d577967707243a6f416e6c7618aff466bc9e7da7bd"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-2/hashicorp-first-start-activation-hold.json",
+              "bytes": 626,
+              "sha256": "13e57cd2683cebcba9da833a61329fa0707b7b4366892fb27d121629c3eaad2d"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-2/hashicorp-first-start-activation-release.json",
+              "bytes": 354,
+              "sha256": "57bf6dcc19b95d4877399ffc32fd3ea0736cddaf54626833d71b73b917f2fb7f"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-2/hashicorp-first-start-restore.json",
+              "bytes": 588,
+              "sha256": "02b269fc5f7ceb7c55abdbe803ddee3697c13ecf9385ba06ec4f269c958b41fb"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-2/hashicorp-first-start-serving-hold.json",
+              "bytes": 306,
+              "sha256": "b34932e4812e57aabc22e153b8e8c0271a4aa66dad205f68f51a682149d667b0"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-2/hashicorp-first-start-serving-history-origin.json",
+              "bytes": 490,
+              "sha256": "878482e839ad7a43f8927d7846fbbf690e0b531c13b6798d8c1cf097572bbfac"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-2/hashicorp/engine-identity.json",
+              "bytes": 349,
+              "sha256": "42977e0cb7aa8c3f7cc8d2e01b263de16e77c16c69bbe2bba9d395b1048cf186"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-2/hashicorp/bootstrap-state.json",
+              "bytes": 368,
+              "sha256": "a6a9e6cfb1663b8ec54a393a78cad435ffa70a6e71dcc5c5f86c5bf6e09affc9"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-3/authority-migration.json",
+              "bytes": 571,
+              "sha256": "034280e9887a6cea76fdb2405405e448c61638873ea194ca3c028947dfe58397"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-3/hashicorp-target.json",
+              "bytes": 1048,
+              "sha256": "284c9fd3a663708fdc27b7b0ed1a51e2d8ddbd799389b9a0a2512a22ea9fb702"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-3/hashicorp-conversion-receipt.json",
+              "bytes": 2030,
+              "sha256": "401fbd13370b260a8abd20358a82a077260dcf60695c56492d9f445002b4cb39"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-3/hashicorp-conversion-inventory.json",
+              "bytes": 1712,
+              "sha256": "50e155616000569b1a1bf6d577967707243a6f416e6c7618aff466bc9e7da7bd"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-3/hashicorp-first-start-activation-hold.json",
+              "bytes": 626,
+              "sha256": "13e57cd2683cebcba9da833a61329fa0707b7b4366892fb27d121629c3eaad2d"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-3/hashicorp-first-start-activation-release.json",
+              "bytes": 354,
+              "sha256": "57bf6dcc19b95d4877399ffc32fd3ea0736cddaf54626833d71b73b917f2fb7f"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-3/hashicorp-first-start-restore.json",
+              "bytes": 588,
+              "sha256": "c20f78e617c60394d6ec29ad7930ddcfaf7964b8fb31db2a15c23281efc75d30"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-3/hashicorp-first-start-serving-hold.json",
+              "bytes": 306,
+              "sha256": "4bcce9eac6ba031eb4d79be52e257f2ec29bb4fdc6decc2572ca0dfd485c57d3"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-3/hashicorp-first-start-serving-history-origin.json",
+              "bytes": 490,
+              "sha256": "e837a0fd12048295aa8ff2be3faadefd445edcaf7f55e8270082950da3936eb8"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-3/hashicorp-first-start-activation-complete.json",
+              "bytes": 459,
+              "sha256": "7e005fa1275b97819395cc5c4a7db7ee36c2732c2d99a52d0d560307cbebda2d"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-3/hashicorp/engine-identity.json",
+              "bytes": 349,
+              "sha256": "1a586ef0bed65d6db505a3e85e080654bde5b8fea25ec9a5b0dc6f5078e79124"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-auth/auth-first-start-serving-3571467737/auth-3/hashicorp/bootstrap-state.json",
+              "bytes": 368,
+              "sha256": "51cea612feb9fc5d08531a37d585ab8de3005bc2dfe789827a5fa134ef525940"
+            }
+          ],
+          "observations": [
+            {
+              "node_id": "auth-3",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796338979949",
+                "files": 2,
+                "bytes": 7348,
+                "sha256": "9ed31d11ca9a72a56ca24abf0a12add2f1d0ff1f2391a8a23dcc552ee74dbdc6"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796338979949",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "auth-3",
+                "seed_producer_peer_node_id": "raft:auth-3",
+                "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+                "seed_metadata_sha256": "2e0e72d59a34c0e65ff2b8d6dfafd8b127e378b468e70e4cc4a0277368065993",
+                "seed_state_sha256": "56f893a1bd46a9792e109d07ff2830757214cb9a7baeab0b98c37dd1e433a1c2",
+                "through": 13,
+                "through_term": 2,
+                "log_count": 12,
+                "commands": 0,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 11,
+                "logs_sha256": "c6e6b20bcf0a68597e44a66e488ec10db636760c6fd3f9822a6af5de7d6c241a"
+              }
+            },
+            {
+              "node_id": "auth-3",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796338979949",
+                "files": 2,
+                "bytes": 7348,
+                "sha256": "9ed31d11ca9a72a56ca24abf0a12add2f1d0ff1f2391a8a23dcc552ee74dbdc6"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796338979949",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "auth-3",
+                "seed_producer_peer_node_id": "raft:auth-3",
+                "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+                "seed_metadata_sha256": "2e0e72d59a34c0e65ff2b8d6dfafd8b127e378b468e70e4cc4a0277368065993",
+                "seed_state_sha256": "56f893a1bd46a9792e109d07ff2830757214cb9a7baeab0b98c37dd1e433a1c2",
+                "through": 14,
+                "through_term": 2,
+                "log_count": 13,
+                "commands": 0,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 12,
+                "logs_sha256": "ec8094b2d9993cf0e4cc67d6064b9312c82576008262ea29db88b2606d7cc0da"
+              }
+            },
+            {
+              "node_id": "auth-1",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796338979946",
+                "files": 2,
+                "bytes": 7348,
+                "sha256": "da7a53a7b3d365b97d350a9b49edb14c26e7e83acf715a4d8233d25ffa68595f"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796338979946",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "auth-1",
+                "seed_producer_peer_node_id": "raft:auth-1",
+                "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+                "seed_metadata_sha256": "cec0fd63cb37e6193d1eb298c5ac552b38c2ce8903b8f9b12f70790422ce6d33",
+                "seed_state_sha256": "36cecf52f325d379c25cc82a2cff30259b14a03a6de04eaccd8e0a1413479695",
+                "through": 13,
+                "through_term": 2,
+                "log_count": 12,
+                "commands": 0,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 11,
+                "logs_sha256": "72b7ef3012d4e29486504ce12dec3654128b19a5da495f9ffccf09df4cafdbf4"
+              }
+            },
+            {
+              "node_id": "auth-2",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796338979948",
+                "files": 2,
+                "bytes": 7348,
+                "sha256": "3ea8b6cb0cb2660f2d115efe15b766d29272d481fffbc0726739c7cce40be068"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796338979948",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "auth-2",
+                "seed_producer_peer_node_id": "raft:auth-2",
+                "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+                "seed_metadata_sha256": "1434ea9ad940a5265caf9a80fe0711539497a7e82e93687c925b2596e3af1987",
+                "seed_state_sha256": "ad2d7cb6ed4e27655daa594ce57a844829680869741a52af5fb11ec21a80d857",
+                "through": 13,
+                "through_term": 2,
+                "log_count": 12,
+                "commands": 0,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 11,
+                "logs_sha256": "524bb2126a8d385993ae9d2dd3ad8b4a1be3533393dc53738ec51980f0a5db83"
+              }
+            },
+            {
+              "node_id": "auth-3",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796338979949",
+                "files": 2,
+                "bytes": 7348,
+                "sha256": "9ed31d11ca9a72a56ca24abf0a12add2f1d0ff1f2391a8a23dcc552ee74dbdc6"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796338979949",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "auth-3",
+                "seed_producer_peer_node_id": "raft:auth-3",
+                "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+                "seed_metadata_sha256": "2e0e72d59a34c0e65ff2b8d6dfafd8b127e378b468e70e4cc4a0277368065993",
+                "seed_state_sha256": "56f893a1bd46a9792e109d07ff2830757214cb9a7baeab0b98c37dd1e433a1c2",
+                "through": 13,
+                "through_term": 2,
+                "log_count": 12,
+                "commands": 0,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 11,
+                "logs_sha256": "c6e6b20bcf0a68597e44a66e488ec10db636760c6fd3f9822a6af5de7d6c241a"
+              }
+            }
+          ],
+          "scope": "Actual authenticated producer collection plus independent strict integrity/readback audit. Self hashes do not authenticate arbitrary external bytes. Whole proof is not used by the original opaque operator grant fixture; coordinator/release integration remains open."
+        }
+      },
+      {
+        "mode": "race",
+        "service": "meta",
+        "child_launches": 8,
+        "unique_declared_ports_bound_and_closed": [
+          "127.0.0.1:33025",
+          "127.0.0.1:33753",
+          "127.0.0.1:35617",
+          "127.0.0.1:38419",
+          "127.0.0.1:38693",
+          "127.0.0.1:39773",
+          "127.0.0.1:45633",
+          "127.0.0.1:45763",
+          "127.0.0.1:46119"
+        ],
+        "whole_transition": {
+          "proof": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/whole-initialization-transition-proof.json",
+            "bytes": 59929,
+            "sha256": "647e117e1317a8dea342ceb73aa112eb7f34c42a69ae13c46bf0f51e2f6c092b"
+          },
+          "proof_self_sha256": "99b4d2fdac197c0466b16249db65acfd1d3d81762d66de153bad3f86e2c74d37",
+          "runtime": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/whole-initialization-transition-runtime.json",
+            "bytes": 484,
+            "sha256": "d6cd13c402425dda50fbec2d932018d30db8c30ffe84bdc53be58cd4cfa4cd02"
+          },
+          "verified_outer_fixture_root": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta",
+          "actual_product_root": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569",
+          "source": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/captured-source-image.bin",
+            "bytes": 49526,
+            "sha256": "52c9fc6d3cdb5737f2284a9f7e785f102232f9002f9244006ebf953886468929"
+          },
+          "initial_leader_raw_sha256": "17600957b6015ce2fae214dab955b4d80a3b76a234b83db128c3fc6caf9eccf6",
+          "exact_target_members": [
+            "meta-1",
+            "meta-2",
+            "meta-3"
+          ],
+          "negative_cases": [
+            "missing-endpoint",
+            "unknown-member-map",
+            "swapped-real-follower-endpoints",
+            "record-limit",
+            "byte-limit",
+            "wrong-original-source"
+          ],
+          "positive_attempts": 1,
+          "retry_codes": {},
+          "member_attempts": {
+            "meta-1": 1,
+            "meta-2": 1,
+            "meta-3": 1
+          },
+          "combined_proof_budget": {
+            "limit_bytes": 33554432,
+            "retained_raw_bytes": 53824,
+            "artifact_and_member_key_bytes": 15621,
+            "response_raw_bytes": 37759,
+            "final_json_bytes": 59929,
+            "combined_bytes": 113753,
+            "source_image_scope": "Separate request-only 32 MiB bound; source bytes are not included in proof."
+          },
+          "typed_artifact_digests": {
+            "target_identity_digest": "c673f38fa084d89e639665eef42800d80692131988581a124d37bece6ca14676",
+            "seed_inventory_full_canonical_sha256": "d3387648f83dff152aad4f488ffebee0ba02014b779d3180e901b35cab01afc0",
+            "completed_inventory_stable_digest": "64e54890b78a0476b82888a24143548e3466dc4f5664bbd8349860ecb23add29",
+            "receipt_canonical_sha256": "8cf57fb5a1e29a5288dbf677d9ca423cb166244b9638edcb86f771a95aeefb57",
+            "restore_bundle_canonical_sha256": "3e18ec7824889b49ad8d2053413faf1923185301fd62179c652fbf048d3016ae",
+            "activation_hold_canonical_sha256": "01a6fe7a44720781ee612d614c5f9d76875156c35e09276ef226db5c80f252e5",
+            "static_voter_configuration_digest": "3c96e136de652d26eaceef1538d36b66077a364155ff6d71aba24e5ed99628d8",
+            "scope": "Matches corresponding source digest definitions. Raw artifact byte equality and CanonicalRecords separately cover original full records."
+          },
+          "original_static_artifacts": [
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-1/authority/authority-migration.json",
+              "bytes": 538,
+              "sha256": "c03db5c6bb9b9b987ccd4c58b9b47ecab865fb6f670cad01128c6ded06f47297"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-1/authority/hashicorp-target.json",
+              "bytes": 976,
+              "sha256": "5d8464e35a311541ba698f36a30ee0735664240b8a087e8b9709ce362e5c8966"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-1/authority/hashicorp-conversion-receipt.json",
+              "bytes": 2234,
+              "sha256": "8cf57fb5a1e29a5288dbf677d9ca423cb166244b9638edcb86f771a95aeefb57"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-1/authority/hashicorp-conversion-inventory.json",
+              "bytes": 1715,
+              "sha256": "e46b897d5d5dd83226f2308cbeab4c530f328f86939fab4da2731ee77916db2a"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-1/authority/hashicorp-first-start-activation-hold.json",
+              "bytes": 626,
+              "sha256": "01a6fe7a44720781ee612d614c5f9d76875156c35e09276ef226db5c80f252e5"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-1/authority/hashicorp-first-start-activation-release.json",
+              "bytes": 354,
+              "sha256": "37f3e62578006c7b33be50732b7b15ce06dc602ca73663e62f3527dedc92435e"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-1/authority/hashicorp-first-start-restore.json",
+              "bytes": 588,
+              "sha256": "16480f988c71dd03bd28f608eeaf5532c58de8adb0cc951da3451e351d705ed6"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-1/authority/hashicorp-first-start-serving-hold.json",
+              "bytes": 306,
+              "sha256": "e47a72e8aa4954677f5be48ad05f514d7a5b1dd52af6c7fb398ffb30b69d14b9"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-1/authority/hashicorp-first-start-serving-history-origin.json",
+              "bytes": 490,
+              "sha256": "ab2ff9ffb16ef5a215e4062518dd7fb31a6de41faa90a0e51daae2af070a5bf4"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-1/authority/hashicorp-first-start-activation-complete.json",
+              "bytes": 459,
+              "sha256": "7e633bcda49915774cc08561e31de7b2b7d45c7b74b33ec53b4b28042077a68b"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-1/authority/hashicorp/engine-identity.json",
+              "bytes": 327,
+              "sha256": "fe0fc1aacf69c3ee62c84a93a206bdc4d3dd64ad9a91620d3f41a08b809b6521"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-1/authority/hashicorp/bootstrap-state.json",
+              "bytes": 346,
+              "sha256": "c996ebd6fe4d4f48dcfdf044be01217f281b811a5d45646afac9d91c0929c568"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-2/authority/authority-migration.json",
+              "bytes": 538,
+              "sha256": "c03db5c6bb9b9b987ccd4c58b9b47ecab865fb6f670cad01128c6ded06f47297"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-2/authority/hashicorp-target.json",
+              "bytes": 976,
+              "sha256": "5d8464e35a311541ba698f36a30ee0735664240b8a087e8b9709ce362e5c8966"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-2/authority/hashicorp-conversion-receipt.json",
+              "bytes": 2234,
+              "sha256": "8cf57fb5a1e29a5288dbf677d9ca423cb166244b9638edcb86f771a95aeefb57"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-2/authority/hashicorp-conversion-inventory.json",
+              "bytes": 1715,
+              "sha256": "e46b897d5d5dd83226f2308cbeab4c530f328f86939fab4da2731ee77916db2a"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-2/authority/hashicorp-first-start-activation-hold.json",
+              "bytes": 626,
+              "sha256": "01a6fe7a44720781ee612d614c5f9d76875156c35e09276ef226db5c80f252e5"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-2/authority/hashicorp-first-start-activation-release.json",
+              "bytes": 354,
+              "sha256": "37f3e62578006c7b33be50732b7b15ce06dc602ca73663e62f3527dedc92435e"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-2/authority/hashicorp-first-start-restore.json",
+              "bytes": 588,
+              "sha256": "6ec3a4de092853e427ef29658bcad5d7afd2f3c8e037de6a1da8817cc3a6f307"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-2/authority/hashicorp-first-start-serving-hold.json",
+              "bytes": 306,
+              "sha256": "4042387a6baf4dd961fe82be6ffc11d885348cf7f8490a48b07cb52493c8a3c4"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-2/authority/hashicorp-first-start-serving-history-origin.json",
+              "bytes": 490,
+              "sha256": "01a58d7b3daa5a24a089d79f8b93276c776c6ce502f52d0eefc7a6a070c0f91e"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-2/authority/hashicorp/engine-identity.json",
+              "bytes": 327,
+              "sha256": "60abbb5fda88be15c2b3486277ff34a578d384964fa6e641208c5a9a99afd8fc"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-2/authority/hashicorp/bootstrap-state.json",
+              "bytes": 346,
+              "sha256": "8cf7833fecbd9a9cfe03b3cfc6aeb4f5aaeb9b1be7bd80ad5d75fd94d48fd733"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-3/authority/authority-migration.json",
+              "bytes": 538,
+              "sha256": "c03db5c6bb9b9b987ccd4c58b9b47ecab865fb6f670cad01128c6ded06f47297"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-3/authority/hashicorp-target.json",
+              "bytes": 976,
+              "sha256": "5d8464e35a311541ba698f36a30ee0735664240b8a087e8b9709ce362e5c8966"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-3/authority/hashicorp-conversion-receipt.json",
+              "bytes": 2234,
+              "sha256": "8cf57fb5a1e29a5288dbf677d9ca423cb166244b9638edcb86f771a95aeefb57"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-3/authority/hashicorp-conversion-inventory.json",
+              "bytes": 1715,
+              "sha256": "e46b897d5d5dd83226f2308cbeab4c530f328f86939fab4da2731ee77916db2a"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-3/authority/hashicorp-first-start-activation-hold.json",
+              "bytes": 626,
+              "sha256": "01a6fe7a44720781ee612d614c5f9d76875156c35e09276ef226db5c80f252e5"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-3/authority/hashicorp-first-start-activation-release.json",
+              "bytes": 354,
+              "sha256": "37f3e62578006c7b33be50732b7b15ce06dc602ca73663e62f3527dedc92435e"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-3/authority/hashicorp-first-start-restore.json",
+              "bytes": 588,
+              "sha256": "11588d58b7c373e75d261b15a62e91ea7bd0f565aa4cb42b64946095afeb3872"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-3/authority/hashicorp-first-start-serving-hold.json",
+              "bytes": 306,
+              "sha256": "c6d1f4559ffa751320ca9b2fe78fbff2263a179ad117bcb77bda2f28f839d369"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-3/authority/hashicorp-first-start-serving-history-origin.json",
+              "bytes": 490,
+              "sha256": "bf686be7b421d6e96bc985489bfcd71a7c32cc2359b78d0794877207ba3ee697"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-3/authority/hashicorp/engine-identity.json",
+              "bytes": 327,
+              "sha256": "da19b0f24650077d46f01152aa12aac237a9b1360c73f7d4adb87fcee279b7c9"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-meta/meta-first-start-serving-3129266569/meta-3/authority/hashicorp/bootstrap-state.json",
+              "bytes": 346,
+              "sha256": "a6637b758233d40791dbe13b41f6b667bba86c79464a68b8f54e0bbcc5aee003"
+            }
+          ],
+          "observations": [
+            {
+              "node_id": "meta-1",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796339100195",
+                "files": 2,
+                "bytes": 50445,
+                "sha256": "324cc9c17485aecc9a2298a8eab2c8420ebccab1767ab866d7ddab966bf1117e"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796339100195",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "meta-1",
+                "seed_producer_peer_node_id": "raft:meta-1",
+                "source_image_sha256": "52c9fc6d3cdb5737f2284a9f7e785f102232f9002f9244006ebf953886468929",
+                "seed_metadata_sha256": "27b170c9e26c4bc595e63b33b17b94ce13ac56b3bf0074906c3b6d763dbe0bc8",
+                "seed_state_sha256": "4f35aa10c48dd47fe9e3087e29ddab2dcfbda97c9ddd8b6aeeb7ac9c92653dd5",
+                "through": 67,
+                "through_term": 2,
+                "log_count": 66,
+                "commands": 4,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 61,
+                "logs_sha256": "c2e1efcbe21abee36fa03509bc9a6e4ddec7dcf1bbfcde5e34051a8008d9572b"
+              }
+            },
+            {
+              "node_id": "meta-1",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796339100195",
+                "files": 2,
+                "bytes": 50445,
+                "sha256": "324cc9c17485aecc9a2298a8eab2c8420ebccab1767ab866d7ddab966bf1117e"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796339100195",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "meta-1",
+                "seed_producer_peer_node_id": "raft:meta-1",
+                "source_image_sha256": "52c9fc6d3cdb5737f2284a9f7e785f102232f9002f9244006ebf953886468929",
+                "seed_metadata_sha256": "27b170c9e26c4bc595e63b33b17b94ce13ac56b3bf0074906c3b6d763dbe0bc8",
+                "seed_state_sha256": "4f35aa10c48dd47fe9e3087e29ddab2dcfbda97c9ddd8b6aeeb7ac9c92653dd5",
+                "through": 68,
+                "through_term": 2,
+                "log_count": 67,
+                "commands": 4,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 62,
+                "logs_sha256": "28f014a16591c2a2b62180c8e9d3bd586670858f807d57397dfe19c84bd79422"
+              }
+            },
+            {
+              "node_id": "meta-1",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796339100195",
+                "files": 2,
+                "bytes": 50445,
+                "sha256": "324cc9c17485aecc9a2298a8eab2c8420ebccab1767ab866d7ddab966bf1117e"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796339100195",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "meta-1",
+                "seed_producer_peer_node_id": "raft:meta-1",
+                "source_image_sha256": "52c9fc6d3cdb5737f2284a9f7e785f102232f9002f9244006ebf953886468929",
+                "seed_metadata_sha256": "27b170c9e26c4bc595e63b33b17b94ce13ac56b3bf0074906c3b6d763dbe0bc8",
+                "seed_state_sha256": "4f35aa10c48dd47fe9e3087e29ddab2dcfbda97c9ddd8b6aeeb7ac9c92653dd5",
+                "through": 67,
+                "through_term": 2,
+                "log_count": 66,
+                "commands": 4,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 61,
+                "logs_sha256": "c2e1efcbe21abee36fa03509bc9a6e4ddec7dcf1bbfcde5e34051a8008d9572b"
+              }
+            },
+            {
+              "node_id": "meta-2",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796339100199",
+                "files": 2,
+                "bytes": 50445,
+                "sha256": "f22ff5825b96a91103a6ecb8defe825650f541dc94b9199ed4f43cc7668b5127"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796339100199",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "meta-2",
+                "seed_producer_peer_node_id": "raft:meta-2",
+                "source_image_sha256": "52c9fc6d3cdb5737f2284a9f7e785f102232f9002f9244006ebf953886468929",
+                "seed_metadata_sha256": "1696878944bd328c9e033300b6f73cb5153bc2475aa10e504a749bde614169d3",
+                "seed_state_sha256": "0989a798e1e039875e40770202f6b5b9f5798b89243217a6818d4d6bb7596f67",
+                "through": 67,
+                "through_term": 2,
+                "log_count": 66,
+                "commands": 4,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 61,
+                "logs_sha256": "fe3155cedb900b662bf783cfd79d5c024de3d476e2ba5bcf458012fb94e9cff6"
+              }
+            },
+            {
+              "node_id": "meta-3",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796339100204",
+                "files": 2,
+                "bytes": 50445,
+                "sha256": "24d3bcca7572a2843142146c871c41b15a4c51db65997a36de52eaa7e3db30eb"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796339100204",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "meta-3",
+                "seed_producer_peer_node_id": "raft:meta-3",
+                "source_image_sha256": "52c9fc6d3cdb5737f2284a9f7e785f102232f9002f9244006ebf953886468929",
+                "seed_metadata_sha256": "bb8611c2d1624b1d1fe26cb0acfa31f761636a8f251a5340492548b03c4f41d5",
+                "seed_state_sha256": "f08ab922f9979427e9b9370b9cc5bb8817b48fedae2e3af137af937897ff1d6d",
+                "through": 67,
+                "through_term": 2,
+                "log_count": 66,
+                "commands": 4,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 61,
+                "logs_sha256": "a151abaf449473522356f36c0a9fdbc8213e81e26a1d0f03b66a858d776b2ecd"
+              }
+            }
+          ],
+          "scope": "Actual authenticated producer collection plus independent strict integrity/readback audit. Self hashes do not authenticate arbitrary external bytes. Whole proof is not used by the original opaque operator grant fixture; coordinator/release integration remains open."
+        }
+      },
+      {
+        "mode": "race",
+        "service": "auth",
+        "child_launches": 5,
+        "unique_declared_ports_bound_and_closed": [
+          "127.0.0.1:33161",
+          "127.0.0.1:33859",
+          "127.0.0.1:40193",
+          "127.0.0.1:40761",
+          "127.0.0.1:43007",
+          "127.0.0.1:45627"
+        ],
+        "whole_transition": {
+          "proof": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/whole-initialization-transition-proof.json",
+            "bytes": 52883,
+            "sha256": "d542e5b29e48e2454c50d09b662a175060a99f3b619136e6142969a252857d7f"
+          },
+          "proof_self_sha256": "17231ca234a847cfb7cd269f6e02e8a0cb0731e1d7e353af513681243e746b29",
+          "runtime": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/whole-initialization-transition-runtime.json",
+            "bytes": 483,
+            "sha256": "45ff7ef9835b3533d8dc4b92d9aa5180cf8046852b846a99282ed51588dc6432"
+          },
+          "verified_outer_fixture_root": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth",
+          "actual_product_root": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195",
+          "source": {
+            "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/source-image.bin",
+            "bytes": 6409,
+            "sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584"
+          },
+          "initial_leader_raw_sha256": "3e2a2ef20f8c6d44a98d6bfe648decfeb2ee889c4962754412ef6b308fa9bb8d",
+          "exact_target_members": [
+            "auth-1",
+            "auth-2",
+            "auth-3"
+          ],
+          "negative_cases": [
+            "missing-endpoint",
+            "unknown-member-map",
+            "swapped-real-follower-endpoints",
+            "record-limit",
+            "byte-limit",
+            "wrong-original-source"
+          ],
+          "positive_attempts": 1,
+          "retry_codes": {},
+          "member_attempts": {
+            "auth-1": 1,
+            "auth-2": 1,
+            "auth-3": 1
+          },
+          "combined_proof_budget": {
+            "limit_bytes": 33554432,
+            "retained_raw_bytes": 46765,
+            "artifact_and_member_key_bytes": 15648,
+            "response_raw_bytes": 30673,
+            "final_json_bytes": 52883,
+            "combined_bytes": 99648,
+            "source_image_scope": "Separate request-only 32 MiB bound; source bytes are not included in proof."
+          },
+          "typed_artifact_digests": {
+            "target_identity_digest": "ec2daca753edc101dce91a9231fe0d5211d29cbdaeb9296d17757b85f89dae38",
+            "seed_inventory_full_canonical_sha256": "f4079c24cae1813f13167b86aa51fa760f85f2c87cee0cbb991c0c799d6368d6",
+            "completed_inventory_stable_digest": "8d3518b0fb64874a95e90aac041bf93c54b0b85ded3b81c31b6c3cb8effa31af",
+            "receipt_canonical_sha256": "ef5025309c8adabe95b370157bf5dee9164ae29397bc11e313522e8d237e6418",
+            "restore_bundle_canonical_sha256": "4ba22b90413880e6f10f0f7c3ced3fe4f4fc90992a4bd7dc5a220ed821457b12",
+            "activation_hold_canonical_sha256": "2f1ca60d0e59abdd000573bd9e18cad6d30c7fc154b458b65f678800368926b9",
+            "static_voter_configuration_digest": "6cdb77942d23d9e082743c39f974e1952757846dae607047936b3c470ebd3ab7",
+            "scope": "Matches corresponding source digest definitions. Raw artifact byte equality and CanonicalRecords separately cover original full records."
+          },
+          "original_static_artifacts": [
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-1/authority-migration.json",
+              "bytes": 571,
+              "sha256": "22e88b00c5a6a132ff1f2c9be3f99775bfaa1951a30a4d435e925f4b370df0cd"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-1/hashicorp-target.json",
+              "bytes": 1048,
+              "sha256": "bab5c80ef5b2bf1e6c10569f80315ecd2a3a87087f1f5acc362780449a63ec96"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-1/hashicorp-conversion-receipt.json",
+              "bytes": 2030,
+              "sha256": "ef5025309c8adabe95b370157bf5dee9164ae29397bc11e313522e8d237e6418"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-1/hashicorp-conversion-inventory.json",
+              "bytes": 1712,
+              "sha256": "183861ba5a2d7322c4574eb74ca9f1b9733e114f9b536af3f191960baeaea743"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-1/hashicorp-first-start-activation-hold.json",
+              "bytes": 626,
+              "sha256": "2f1ca60d0e59abdd000573bd9e18cad6d30c7fc154b458b65f678800368926b9"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-1/hashicorp-first-start-activation-release.json",
+              "bytes": 354,
+              "sha256": "fe8e9df103a57fce2c26cd8a17a2ad39e22a4e0bb3ab16e317c57adc1db18bbd"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-1/hashicorp-first-start-restore.json",
+              "bytes": 588,
+              "sha256": "39f81b1776a0b050088eddeff045664cbba8d3409f477cce494f0735624dd4b4"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-1/hashicorp-first-start-serving-hold.json",
+              "bytes": 306,
+              "sha256": "d1691a1311d93eed9799e2f91aee0c94a4829b13f878c77b4afc0171db378939"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-1/hashicorp-first-start-serving-history-origin.json",
+              "bytes": 490,
+              "sha256": "5d5e515c8319b04b238dd9619950b33793896d7958bc010aab4af132819ff851"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-1/hashicorp/engine-identity.json",
+              "bytes": 349,
+              "sha256": "e1adcae8ffd5976290e620d51ae98c2c181fa4f01b8d89064b7bdd1261be9d00"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-1/hashicorp/bootstrap-state.json",
+              "bytes": 368,
+              "sha256": "47df0d2dbb71495fe5e2a09b4e02dfc8511ec43c77a4cce8e466ac820c51a52a"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-2/authority-migration.json",
+              "bytes": 571,
+              "sha256": "22e88b00c5a6a132ff1f2c9be3f99775bfaa1951a30a4d435e925f4b370df0cd"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-2/hashicorp-target.json",
+              "bytes": 1048,
+              "sha256": "bab5c80ef5b2bf1e6c10569f80315ecd2a3a87087f1f5acc362780449a63ec96"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-2/hashicorp-conversion-receipt.json",
+              "bytes": 2030,
+              "sha256": "ef5025309c8adabe95b370157bf5dee9164ae29397bc11e313522e8d237e6418"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-2/hashicorp-conversion-inventory.json",
+              "bytes": 1712,
+              "sha256": "183861ba5a2d7322c4574eb74ca9f1b9733e114f9b536af3f191960baeaea743"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-2/hashicorp-first-start-activation-hold.json",
+              "bytes": 626,
+              "sha256": "2f1ca60d0e59abdd000573bd9e18cad6d30c7fc154b458b65f678800368926b9"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-2/hashicorp-first-start-activation-release.json",
+              "bytes": 354,
+              "sha256": "fe8e9df103a57fce2c26cd8a17a2ad39e22a4e0bb3ab16e317c57adc1db18bbd"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-2/hashicorp-first-start-restore.json",
+              "bytes": 588,
+              "sha256": "2648ef38232642736a7319ca6028a57a1aea79c8a3a85777a5fabf3d2b467c2e"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-2/hashicorp-first-start-serving-hold.json",
+              "bytes": 306,
+              "sha256": "8400e39cfa82fb92f3864870713d58c2bbdf53ea4613974e0a0755189e917bab"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-2/hashicorp-first-start-serving-history-origin.json",
+              "bytes": 490,
+              "sha256": "80be0831955a344e6410862991b87d35378fcdbb6c7cef605dcf678586763d1a"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-2/hashicorp/engine-identity.json",
+              "bytes": 349,
+              "sha256": "2c05953b64c03999359324802476dd25e0e27d51a1258c9da465ef865133b177"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-2/hashicorp/bootstrap-state.json",
+              "bytes": 368,
+              "sha256": "62a00ab50541496493b6e6283c93fcf00958107cede2e5c2b422746705bbd65e"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-3/authority-migration.json",
+              "bytes": 571,
+              "sha256": "22e88b00c5a6a132ff1f2c9be3f99775bfaa1951a30a4d435e925f4b370df0cd"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-3/hashicorp-target.json",
+              "bytes": 1048,
+              "sha256": "bab5c80ef5b2bf1e6c10569f80315ecd2a3a87087f1f5acc362780449a63ec96"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-3/hashicorp-conversion-receipt.json",
+              "bytes": 2030,
+              "sha256": "ef5025309c8adabe95b370157bf5dee9164ae29397bc11e313522e8d237e6418"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-3/hashicorp-conversion-inventory.json",
+              "bytes": 1712,
+              "sha256": "183861ba5a2d7322c4574eb74ca9f1b9733e114f9b536af3f191960baeaea743"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-3/hashicorp-first-start-activation-hold.json",
+              "bytes": 626,
+              "sha256": "2f1ca60d0e59abdd000573bd9e18cad6d30c7fc154b458b65f678800368926b9"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-3/hashicorp-first-start-activation-release.json",
+              "bytes": 354,
+              "sha256": "fe8e9df103a57fce2c26cd8a17a2ad39e22a4e0bb3ab16e317c57adc1db18bbd"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-3/hashicorp-first-start-restore.json",
+              "bytes": 588,
+              "sha256": "896dc698cec9331bff3bbce7b29d8fe2b360abacc5908904c18a45bc8bf34632"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-3/hashicorp-first-start-serving-hold.json",
+              "bytes": 306,
+              "sha256": "9afbe1fa52f0a555692fae1365a6f2139e62c86099971792376cebed8d9a5eff"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-3/hashicorp-first-start-serving-history-origin.json",
+              "bytes": 490,
+              "sha256": "03acecc611314848e421080b8047472b4e86d9c7160f4f9757c2323edfb57af0"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-3/hashicorp-first-start-activation-complete.json",
+              "bytes": 459,
+              "sha256": "12d9856583925d4ea60b012197daa0b51d73c403c50723f3d2e615b454414d9d"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-3/hashicorp/engine-identity.json",
+              "bytes": 349,
+              "sha256": "034ee122bffbda2fba1763205decd174f1cdc8327add5159328989615a480823"
+            },
+            {
+              "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/race-auth/auth-first-start-serving-1996459195/auth-3/hashicorp/bootstrap-state.json",
+              "bytes": 368,
+              "sha256": "74a30f86e18f2235d57286e973b3ca7c2416c86dc3a5505de09ff306ecc03696"
+            }
+          ],
+          "observations": [
+            {
+              "node_id": "auth-3",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796339098011",
+                "files": 2,
+                "bytes": 7348,
+                "sha256": "4fc2320f08dd9c5afb4050451578a1a5df01bcdb181d86d12ab78ad2ade388ac"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796339098011",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "auth-3",
+                "seed_producer_peer_node_id": "raft:auth-3",
+                "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+                "seed_metadata_sha256": "6c8e41d8fb96c80e8136d8e4329387918d1d1f45292c3bf8e274ba824e4f0cd4",
+                "seed_state_sha256": "6d9b739c75d67c0943a3f20b2a72090d4debc142aea2acad29523435e3779558",
+                "through": 13,
+                "through_term": 2,
+                "log_count": 12,
+                "commands": 0,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 11,
+                "logs_sha256": "54afc5f6a491d4cf422225af170e28c710a25dca4d6c43d84761039b90adcc52"
+              }
+            },
+            {
+              "node_id": "auth-3",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796339098011",
+                "files": 2,
+                "bytes": 7348,
+                "sha256": "4fc2320f08dd9c5afb4050451578a1a5df01bcdb181d86d12ab78ad2ade388ac"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796339098011",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "auth-3",
+                "seed_producer_peer_node_id": "raft:auth-3",
+                "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+                "seed_metadata_sha256": "6c8e41d8fb96c80e8136d8e4329387918d1d1f45292c3bf8e274ba824e4f0cd4",
+                "seed_state_sha256": "6d9b739c75d67c0943a3f20b2a72090d4debc142aea2acad29523435e3779558",
+                "through": 14,
+                "through_term": 2,
+                "log_count": 13,
+                "commands": 0,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 12,
+                "logs_sha256": "ec41ae7b3011d983c15acd33103165d6ff1aa75521f15310d241bfe6fa90a6bc"
+              }
+            },
+            {
+              "node_id": "auth-1",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796339097999",
+                "files": 2,
+                "bytes": 7348,
+                "sha256": "5ee9dba5bc2c9f07b156a304af6dba2c19931777710ad9ea966a5b07a00d1b7b"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796339097999",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "auth-1",
+                "seed_producer_peer_node_id": "raft:auth-1",
+                "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+                "seed_metadata_sha256": "d67dd7349b53c3219ecdd00431148fef76ec086b71c66eca13d446c22ca9b54d",
+                "seed_state_sha256": "e944ce782bd07b5b58a1bd715d6e21658527363eea11db5e327a1acfefc60bd5",
+                "through": 13,
+                "through_term": 2,
+                "log_count": 12,
+                "commands": 0,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 11,
+                "logs_sha256": "e7fd835eac78df42a7449af2d76d9879c8146dfd1a38b8027a4da710602b0430"
+              }
+            },
+            {
+              "node_id": "auth-2",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796339098006",
+                "files": 2,
+                "bytes": 7348,
+                "sha256": "b35c155a3d803c0c654471944c7ce83ab8c2dfbdc543e7599abe34be2a7ddf97"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796339098006",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "auth-2",
+                "seed_producer_peer_node_id": "raft:auth-2",
+                "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+                "seed_metadata_sha256": "acfc9aba00c3cd23dda073d4f6c2ff1060a6562bb0d823cf98225a2d8e08363e",
+                "seed_state_sha256": "54e854c38b0542fc7b76bd060aab4fa16174d68eb9e05956f70f3307b63f3566",
+                "through": 13,
+                "through_term": 2,
+                "log_count": 12,
+                "commands": 0,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 11,
+                "logs_sha256": "3ed6c5f78b03a7ccda5a4475e8ded7e5b4ea4db6ea44247d3d4e00509c936e91"
+              }
+            },
+            {
+              "node_id": "auth-3",
+              "seed_tree": {
+                "version": 1,
+                "id": "1-1-1796339098011",
+                "files": 2,
+                "bytes": 7348,
+                "sha256": "4fc2320f08dd9c5afb4050451578a1a5df01bcdb181d86d12ab78ad2ade388ac"
+              },
+              "post_seed_history": {
+                "version": 1,
+                "seed_id": "1-1-1796339098011",
+                "seed_index": 1,
+                "seed_term": 1,
+                "seed_producer_node_id": "auth-3",
+                "seed_producer_peer_node_id": "raft:auth-3",
+                "source_image_sha256": "0a6295fd3a32b9e90985dd7a49129b89584e4e46223c0f34aa438fed25925584",
+                "seed_metadata_sha256": "6c8e41d8fb96c80e8136d8e4329387918d1d1f45292c3bf8e274ba824e4f0cd4",
+                "seed_state_sha256": "6d9b739c75d67c0943a3f20b2a72090d4debc142aea2acad29523435e3779558",
+                "through": 13,
+                "through_term": 2,
+                "log_count": 12,
+                "commands": 0,
+                "configurations": 0,
+                "noops": 1,
+                "barriers": 11,
+                "logs_sha256": "54afc5f6a491d4cf422225af170e28c710a25dca4d6c43d84761039b90adcc52"
+              }
+            }
+          ],
+          "scope": "Actual authenticated producer collection plus independent strict integrity/readback audit. Self hashes do not authenticate arbitrary external bytes. Whole proof is not used by the original opaque operator grant fixture; coordinator/release integration remains open."
+        }
+      }
+    ],
+    "child_launches": 26,
+    "per_variant_unique_port_rebinds": 30,
+    "owned_remaining_processes": [],
+    "whole_proof_sets": 4,
+    "nested_joint_observations": 20,
+    "nested_member_observations": 12
+  },
+  "resource_audit": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/review-owned/RESOURCE-AUDIT-v5.json",
+    "bytes": 189182,
+    "sha256": "595b2e4e885a13649a6d5ba2b48e00091fb05a656f137e7cb7cf5395be67156c"
+  },
+  "audit_script": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/review-owned/audit-main-resources-v5.py",
+    "bytes": 56144,
+    "sha256": "637aac611b2b46f23c21a6ff2db5d326e34dda58972d8ea18435d49d6bbbbd4c"
+  },
+  "auditor_version_ledger": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/review-owned/AUDITOR-VERSION-LEDGER.json",
+    "bytes": 3095,
+    "sha256": "18d00a9a768021b736e7c57f6ae99e7e08702280eedaa0d75ff1b8946bfe2a96"
+  },
+  "focused_attempts": [
+    {
+      "name": "focused-v1",
+      "result": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/archive-test-exec.py",
+          "./cmd/server",
+          "./cmd/auth",
+          "-run",
+          "^Test(Meta|Auth)FirstStartServingWeightedToHashiCorpProcesses$",
+          "-count=1",
+          "-v"
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "seconds": 28.33746214490384,
+        "returncode": 1,
+        "source_count": 1698,
+        "source_inputs_unchanged": true,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/focused-v1/focused.log",
+          "bytes": 2549,
+          "sha256": "d8ef728313bc57edb34208b4d19ae1b8a9976011e2843ed54ac11cd28c9446e1"
+        }
+      },
+      "result_ref": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/focused-v1/RESULT.json",
+        "bytes": 656,
+        "sha256": "ec00356447e79193ff16bba55ed8c3bfb5e7118e22fc35e2ddaa7ec79f9b4442"
+      }
+    },
+    {
+      "name": "focused-v2",
+      "result": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/archive-test-exec.py",
+          "./cmd/server",
+          "./cmd/auth",
+          "-run",
+          "^Test(Meta|Auth)FirstStartServingWeightedToHashiCorpProcesses$",
+          "-count=1",
+          "-v"
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "seconds": 28.293898546136916,
+        "returncode": 1,
+        "source_count": 1698,
+        "source_inputs_unchanged": true,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/focused-v2/focused.log",
+          "bytes": 2562,
+          "sha256": "3a230103e7a3702795a6000556c79a05c2407111ec92214f966e4e3219761882"
+        }
+      },
+      "result_ref": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/focused-v2/RESULT.json",
+        "bytes": 657,
+        "sha256": "ed433113e27c787461787d7720b560c3dc517c542baf542003d9092c31955238"
+      }
+    },
+    {
+      "name": "focused-v3",
+      "result": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/archive-test-exec.py",
+          "./cmd/server",
+          "./cmd/auth",
+          "-run",
+          "^Test(Meta|Auth)FirstStartServingWeightedToHashiCorpProcesses$",
+          "-count=1",
+          "-v"
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "seconds": 8.664925772231072,
+        "returncode": 1,
+        "source_count": 1698,
+        "source_inputs_unchanged": true,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/focused-v3/focused.log",
+          "bytes": 2491,
+          "sha256": "a5858705d32969a04412ed37e49b7166d61151085f9eefbbe870f43698203b02"
+        }
+      },
+      "result_ref": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/focused-v3/RESULT.json",
+        "bytes": 656,
+        "sha256": "bd5f230d6c844f6fa41c0f66ce442d7c793737e054f64969a8713e43260c286f"
+      }
+    },
+    {
+      "name": "focused-v4",
+      "result": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/archive-test-exec.py",
+          "./cmd/server",
+          "./cmd/auth",
+          "-run",
+          "^Test(Meta|Auth)FirstStartServingWeightedToHashiCorpProcesses$",
+          "-count=1",
+          "-v"
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "seconds": 11.513028336223215,
+        "returncode": 0,
+        "source_count": 1698,
+        "source_inputs_unchanged": true,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/focused-v4/focused.log",
+          "bytes": 4629,
+          "sha256": "a2debee3d79764418eeba77cead09befe32458aedd014a4e33fa592e600f2b79"
+        }
+      },
+      "result_ref": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/focused-v4/RESULT.json",
+        "bytes": 657,
+        "sha256": "7abf9d610b06e2675de73bf1909769539621f66e13e6b4f6eca53eb23f891722"
+      }
+    }
+  ],
+  "audit_prior_results": [
+    {
+      "result": {
+        "status": "FAIL",
+        "pass_claimed": false,
+        "reason": "Mismatch: missing or duplicate actual product package ELF"
+      },
+      "result_ref": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/review-owned/RESOURCE-AUDIT-v3.json",
+        "bytes": 113,
+        "sha256": "6665f948e387a666d3f1ba3448d0c0523107da7d82f3d8f9a9f8ab94c4647861"
+      }
+    },
+    {
+      "result": {
+        "status": "INCOMPLETE",
+        "pass_claimed": false,
+        "reason": "missing evidence: /srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/main-qa-v1/affected-meta/meta-1/authority/authority-migration.json"
+      },
+      "result_ref": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4/review-owned/RESOURCE-AUDIT-v4.json",
+        "bytes": 211,
+        "sha256": "a3a67fe97456443c4d726197e0d909e60e1b7954ef3aa885ebf21b2fffeec409"
+      }
+    }
+  ],
+  "environment": {
+    "go": "go1.26.0 linux/amd64",
+    "module_go_minimum": "1.25.0",
+    "logical_cpus": 96,
+    "cpu": "2 x Intel Xeon Gold 6336Y",
+    "same_host_loopback_only": true,
+    "data_root": "/srv/compactfs-xfs/disk2/cpfs-whole-transition-20261204-8li6c6f4",
+    "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+    "normal_test_vet_build": {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off"
+    },
+    "race": {
+      "CGO_ENABLED": "1",
+      "GOWORK": "off"
+    },
+    "data1_modified": false,
+    "user_service_actions": false,
+    "engine2_modified": false,
+    "engine2_head": "7dd4e39d414202b4d866b9e4a19d1a6c94c6543f",
+    "engine2_clean": true
+  },
+  "trust_boundaries": {
+    "authenticated_during_direct_collection_only": true,
+    "offline_codec_is_authentication": false,
+    "proof_grants_serving": false,
+    "directory_map_is_actual_root_validation": false,
+    "serializes_other_operators": false,
+    "prevents_privileged_history_deletion_or_old_seed_restore": false,
+    "existing_release_plan_is_opaque_operator_fixture": true,
+    "combined_retained_raw_and_final_json_limit_bytes": 33554432,
+    "same_member_max_attempts": 32
+  },
+  "performance_benchmark_run": false,
+  "goal_status": "active",
+  "open": [
+    "fixed original completed inventory and activation intent",
+    "state8/proof5 coordinator integration",
+    "release_pending/exact original proof/time/plan crash recovery",
+    "fresh-fenced started/admitted rollback",
+    "operator drain/fence lifecycle",
+    "busy-capture availability",
+    "formal current-HEAD old/current file performance",
+    "online RAID/EC failure/rebuild writes and remaining direct/session gates",
+    "cross-physical-host qualification",
+    "physical power loss"
+  ]
+}

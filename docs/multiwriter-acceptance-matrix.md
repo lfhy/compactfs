@@ -1,3 +1,5 @@
+2026-12-04 局部新增认证全目标collector与完整artifact/member/source语义消费；实际Meta/Auth及重哈希负控/主门禁实值见报告，仅采集项闭合。新proof还未接serving，coordinator原读回、activation intent/release_pending、fenced rollback、正式性能与物理项继续OPEN，不提升整体验收。 见[实现与实测记录](hashicorp-whole-initialization-transition-20261204.md)。
+
 2026-12-04 新增局部 PASS：同窗口初始化联合 producer、两 exact RPC/CLI、原 seed-tree 精确绑定与 no-attempt 拒绝；五主门禁、两组102叶子、真实4产品变体/20联合证据和资源审计通过。首轮漏 snapshots/ framing 的实际 FAIL 保留。完整认证全员 consumer/coordinator/release_pending/回滚、正式性能与跨机/掉电仍 OPEN，不提升整体验收。 见[实现与真实验证](hashicorp-initialization-transition-capture-20261204.md)。
 
 2026-12-04 局部新增Authority seed-history严格验证，不提升整体生产切换资格：postseed无control需原index1 seed与完整日志，压缩缺口拒绝；whole-target联合consumer/coordinator/fenced rollback及正式性能/物理验收仍OPEN。 见[实现与真实回归](hashicorp-seed-history-verification-20261204.md)。

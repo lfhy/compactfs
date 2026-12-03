@@ -1026,6 +1026,10 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	}
 	t.Logf("real held auth joint transition leader=%s members=3 source=%s target=%s; seed/control/effects/no-attempt same-window only, not a whole-target consumer", transitionLeaderSHA, captureRequest.SourceImageSHA256, target.TargetDigest)
 
+	// New authenticated collector evidence only; preserve the original opaque
+	// operator plan/grants below and all existing quiet-window assertions.
+	authFirstStartCollectWholeInitializationTransition(t, root, ids, roots, states, specs, leader, captureRequest, memberExpected)
+
 	for i, id := range ids {
 		if i != leader {
 			for _, method := range []string{cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects} {

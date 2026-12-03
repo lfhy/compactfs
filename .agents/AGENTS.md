@@ -1,3 +1,5 @@
+2026-12-04 root唯一执行Go，本步1698输入冻结；保留focused-v1/v2追赶FAIL、v3夹具误报与v4及主门禁独立记录。新whole proof不冒充coordinator授权，/data1与engine2不修改，每独立性能矩阵上限1M。 见[实现与实测记录](../docs/hashicorp-whole-initialization-transition-20261204.md)。
+
 2026-12-04 本步只 root 执行 Go；1693 输入冻结，首轮真实 Meta/Auth seed-tree framing FAIL 与源码/ELF保留。修复保持原库存和产品断言，不能用新期望覆盖原证据；整体切换/性能/物理目标继续 active。 见[实现与真实验证](../docs/hashicorp-initialization-transition-capture-20261204.md)。
 
 2026-12-04 交接本地seed-history严格lane及首轮fixture FAIL；原seed或日志压缩缺失必须记Unavailable，不刷新原source，不用最新恢复snapshot补历史。完整转换仍需authenticated全员联合consumer及fenced rollback。 见[实现与真实回归](../docs/hashicorp-seed-history-verification-20261204.md)。

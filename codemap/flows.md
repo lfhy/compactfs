@@ -1,3 +1,5 @@
+2026-12-04 whole初始化证据流：固定原source+八份common工件+每员工件→认证首leader fresh barrier/raw SHA→固定request逐员LocalOnly采集（仅Unavailable原请求32次内重试）→同leader fresh复验→seal+外部source完整验证。raw/最终JSON合计≤32MiB；当前输出proof而无plan/grant，两个持久intent的coordinator流程仍OPEN。 见[实现与实测记录](../docs/hashicorp-whole-initialization-transition-20261204.md)。
+
 2026-12-04 新联合采集流：exact admin/当前产品身份 → 原 gate/native-durable window（仅 leader fresh barrier）→ 同读原 seed tree+完整历史 → native effects → 双读 protocol2 no-attempt/static binding → strict DTO/no-replace 证据发布；没有自动 grant，whole-target collector/release_pending 仍 OPEN。 见[实现与真实验证](../docs/hashicorp-initialization-transition-capture-20261204.md)。
 
 2026-12-04 显式seed-history流程先完成所有native/已发布snapshot/recovery校验，再要求index1精确seed与日志2..当前完整endpoint；source/terminal/postseed migrationcontrol拒绝，缺失返回Unavailable，最后原fresh leader/window复核。 见[实现与真实回归](../docs/hashicorp-seed-history-verification-20261204.md)。
