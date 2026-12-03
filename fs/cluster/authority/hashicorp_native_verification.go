@@ -248,7 +248,7 @@ func (a *Authority) verifyHashiCorpNativeState(ctx context.Context, sourceImage 
 			return zero, err
 		}
 		if durable.initialization != nil {
-			if err := durable.initialization.capture(call, a, r, image, cut.Status, out, durable.out); err != nil {
+			if err := durable.initialization.capture(call, a, r, image, cut.Status, out, durable.out, journal, participants); err != nil {
 				return zero, err
 			}
 		}

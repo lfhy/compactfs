@@ -519,10 +519,28 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		}
 		return cm.DecodeProductInitializationCapture(raw)
 	}
+	captureEffects := func(index int, key, secret string, request cm.ProductInitializationCaptureRequest) (cm.ProductInitializationEffectsCapture, error) {
+		ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+		defer cancel()
+		rpc, err := cluster.DialRPC(ctx, specs[index].Advertise+clusterauth.ControlPath, cluster.RPCClientConfig{ClusterID: identity.ClusterID,
+			NodeID: clusterauth.NodeID, AccessKeyID: key, SecretAccessKey: secret, MaxMessageBytes: 64 << 20})
+		if err != nil {
+			return cm.ProductInitializationEffectsCapture{}, err
+		}
+		defer rpc.Close()
+		var raw json.RawMessage
+		if err := rpc.Call(ctx, cm.MethodMigrationCaptureInitEffects, request, &raw); err != nil {
+			return cm.ProductInitializationEffectsCapture{}, err
+		}
+		return cm.DecodeProductInitializationEffectsCapture(raw)
+	}
 	// Before activation there is neither an initialized owner nor its complete
 	// binding. A valid-looking request must never turn status into init evidence.
 	if _, err := capture(leader, "admin-ak", strings.Repeat("a", 32), captureRequest); err == nil {
 		t.Fatal("uninitialized Auth returned product capture")
+	}
+	if _, err := captureEffects(leader, "admin-ak", strings.Repeat("a", 32), captureRequest); err == nil {
+		t.Fatal("uninitialized Auth returned application effects")
 	}
 
 	completed, err := cm.InspectHashiCorpTargetState(target, states, time.Now().UTC())
@@ -562,6 +580,24 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		initializedCapture.Durable.Native.Application.Last != 2 || initializedCapture.Durable.Native.Application.DomainApplied["auth"] != 2 || initializedCapture.Binding.ActivationHoldSHA256 != holdSHA || initializedCapture.Binding.ReceiptSHA256 != receiptSHA {
 		t.Fatalf("capture does not bind real Auth initialization: owner=%+v live=%+v", initializedCapture.Owner, initializedCapture.Live)
 	}
+	initializedEffects, err := captureEffects(leader, "admin-ak", strings.Repeat("a", 32), captureRequest)
+	if err != nil {
+		t.Fatalf("actual held Auth application effects: %v", err)
+	}
+	if initializedEffects.Version != 1 || initializedEffects.TailEntries != 0 || len(initializedEffects.Domains) != 1 || initializedEffects.Domains[0] != (cm.NativeInitializationEffects{Version: 1, Domain: "auth", SourceApplied: 2, Applied: 2, Kind: "auth_unchanged"}) ||
+		initializedEffects.Capture.Owner != initializedCapture.Owner || initializedEffects.Capture.Durable.Native.SourceImageSHA256 != captureRequest.SourceImageSHA256 || initializedEffects.Capture.Durable.Native.Application.Last != 2 {
+		t.Fatalf("effects do not bind unchanged Auth native/application state: %+v", initializedEffects)
+	}
+	sanitizedEffects, err := json.Marshal(initializedEffects)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(sanitizedEffects), "secret_access_key") || strings.Contains(string(sanitizedEffects), `"source_image":`) {
+		t.Fatal("effects disclosed input image or credentials")
+	}
+	if err := os.WriteFile(filepath.Join(root, "actual-held-auth-initialization-effects.json"), sanitizedEffects, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	sanitizedCapture, err := json.Marshal(initializedCapture)
 	if err != nil {
 		t.Fatal(err)
@@ -585,6 +621,9 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		if _, err := capture(leader, key, secret, captureRequest); err == nil {
 			t.Fatalf("non-admin %s captured initialization", key)
 		}
+		if _, err := captureEffects(leader, key, secret, captureRequest); err == nil {
+			t.Fatalf("non-admin %s captured effects", key)
+		}
 	}
 	for _, bad := range []cm.ProductInitializationCaptureRequest{
 		func() cm.ProductInitializationCaptureRequest { q := captureRequest; q.Version++; return q }(),
@@ -601,6 +640,9 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	} {
 		if _, err := capture(leader, "admin-ak", strings.Repeat("a", 32), bad); err == nil {
 			t.Fatal("malformed/mismatched capture request accepted")
+		}
+		if _, err := captureEffects(leader, "admin-ak", strings.Repeat("a", 32), bad); err == nil {
+			t.Fatal("malformed effects request accepted")
 		}
 	}
 	assertAuthFirstStartServingHeld(t, httpClient, nodes, leader, identity)
@@ -640,6 +682,11 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		}
 		sum := sha256.Sum256(raw)
 		authorizationSHA[id] = hex.EncodeToString(sum[:])
+	}
+	// A grant does not itself change application state. This operation does not
+	// claim a never-served phase, absence of Issue calls or serving permission.
+	if grantedEffects, err := captureEffects(leader, "admin-ak", strings.Repeat("a", 32), captureRequest); err != nil || grantedEffects.TailEntries != 0 {
+		t.Fatalf("unchanged application effects rejected merely for a grant: %+v %v", grantedEffects, err)
 	}
 	expectedCatalog := map[string]bool{"": true}
 	assertServices := func(index int, name string) {
@@ -693,12 +740,18 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	}
 	assertServices(leader, "authorized-first-start")
 	leader, leaderStatus = waitAuthFirstStartServingLeader(t, httpClient, nodes, 3, true, 0)
+	if _, err := captureEffects(leader, "admin-ak", strings.Repeat("a", 32), captureRequest); err == nil {
+		t.Fatal("business namespace suffix classified as Auth initialization")
+	}
 	oldLeader, oldTerm := leader, leaderStatus.Term
 	nodes[oldLeader].stop(t)
 	leader, leaderStatus = waitAuthFirstStartServingLeader(t, httpClient, nodes, 3, true, oldTerm)
 	replacementCapture, err := capture(leader, "admin-ak", strings.Repeat("a", 32), captureRequest)
 	if err != nil || replacementCapture.Owner.NodeID != ids[leader] || replacementCapture.Owner.Term != leaderStatus.Term || replacementCapture.Owner.Term <= initializedCapture.Owner.Term || replacementCapture.Owner.Activation != leaderStatus.Activation || replacementCapture.Durable.Native.Application.Last != 3 || replacementCapture.Durable.Native.Application.DomainApplied["auth"] != 3 {
 		t.Fatalf("replacement capture did not bind its current owner and original-image tail: owner=%+v err=%v", replacementCapture.Owner, err)
+	}
+	if _, err := captureEffects(leader, "admin-ak", strings.Repeat("a", 32), captureRequest); err == nil {
+		t.Fatal("replacement classified original source plus business tail as initialization")
 	}
 	assertServices(leader, "authorized-after-failover")
 	leader, _ = waitAuthFirstStartServingLeader(t, httpClient, nodes, 4, true, oldTerm)
@@ -710,6 +763,9 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	}
 	if _, err := capture(leader, "admin-ak", strings.Repeat("a", 32), captureRequest); err == nil {
 		t.Fatal("operator capture bypassed fresh quorum in minority")
+	}
+	if _, err := captureEffects(leader, "admin-ak", strings.Repeat("a", 32), captureRequest); err == nil {
+		t.Fatal("effects capture bypassed fresh quorum in minority")
 	}
 	meta := authRaftTestClient(t, specs[leader].Advertise, identity, "meta-ak", strings.Repeat("m", 32))
 	admin := authRaftTestClient(t, specs[leader].Advertise, identity, "admin-ak", strings.Repeat("a", 32))

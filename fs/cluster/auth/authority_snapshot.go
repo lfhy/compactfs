@@ -33,7 +33,7 @@ type authSnapshotTables [4][]authSnapshotRecord
 // starting consensus; do not expose a target until Authority restore completes.
 // Restore owns a single native transaction; it never replaces the open file.
 func (s *Server) SnapshotParticipant() authority.SnapshotParticipant {
-	return authority.SnapshotParticipant{Capture: s.captureAuthoritySnapshot, Restore: s.restoreAuthoritySnapshot, Verify: s.verifyAuthoritySnapshot}
+	return authority.SnapshotParticipant{Capture: s.captureAuthoritySnapshot, Restore: s.restoreAuthoritySnapshot, Verify: s.verifyAuthoritySnapshot, ClassifyInitialization: s.classifyInitialization}
 }
 
 func validateAuthSnapshotCut(cut authority.SnapshotDomain) error {

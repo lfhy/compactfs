@@ -26,8 +26,12 @@ import (
 // WAL conversion or actual Meta/Auth initialization; product Run tests must
 // supply their own real owner publication and first-start chain.
 func productCaptureFixture(t *testing.T, service string) (*nativeVerificationFixture, *Authority, ProductInitializationCaptureRequest, ProductInitializationOwner) {
+	return productCaptureFixtureWithDomains(t, service, []string{"alpha", "beta"})
+}
+
+func productCaptureFixtureWithDomains(t *testing.T, service string, domainNames []string) (*nativeVerificationFixture, *Authority, ProductInitializationCaptureRequest, ProductInitializationOwner) {
 	t.Helper()
-	f, a, source := newNativeVerificationFixtureWithConfig(t, 3, func(cfg *Config) { cfg.PeerNodeID = "capture-" + cfg.NodeID })
+	f, a, source := newNativeVerificationFixtureWithDomains(t, 3, domainNames, func(cfg *Config) { cfg.PeerNodeID = "capture-" + cfg.NodeID })
 	image, err := DecodeAuthoritySnapshotImage(source)
 	if err != nil {
 		t.Fatal(err)

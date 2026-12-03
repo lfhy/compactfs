@@ -16,14 +16,16 @@ import (
 
 func TestMigrationCaptureCLIRequiresExplicitLocalInputs(t *testing.T) {
 	root := t.TempDir()
-	for _, service := range []string{"meta", "auth"} {
-		var command Command
-		args := []string{"migration-fence", "capture-init", "--config=", "--cluster-config", filepath.Join(root, "admin.json"), "--service", service, "--server", "http://127.0.0.1:1", "--request-file", filepath.Join(root, "request.json"), "--image-file", filepath.Join(root, "source.bin"), "--evidence-file", filepath.Join(root, "capture.json")}
-		if err := command.Init(args...); err != nil {
-			t.Fatal(err)
-		}
-		if command.migrationFence == nil || command.migrationFence.action != "capture-init" || command.migrationFence.service != service {
-			t.Fatalf("missing capture CLI: %+v", command.migrationFence)
+	for _, action := range []string{"capture-init", "capture-init-effects"} {
+		for _, service := range []string{"meta", "auth"} {
+			var command Command
+			args := []string{"migration-fence", action, "--config=", "--cluster-config", filepath.Join(root, "admin.json"), "--service", service, "--server", "http://127.0.0.1:1", "--request-file", filepath.Join(root, "request.json"), "--image-file", filepath.Join(root, "source.bin"), "--evidence-file", filepath.Join(root, "capture.json")}
+			if err := command.Init(args...); err != nil {
+				t.Fatal(err)
+			}
+			if command.migrationFence == nil || command.migrationFence.action != action || command.migrationFence.service != service {
+				t.Fatalf("missing capture CLI: %+v", command.migrationFence)
+			}
 		}
 	}
 	for _, args := range [][]string{nil, {"--request-file", "metadata.json"}, {"--image-file", "source.bin"}} {

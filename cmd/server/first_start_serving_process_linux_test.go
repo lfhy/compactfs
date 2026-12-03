@@ -692,6 +692,10 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	if err := captureRPC.Call(t.Context(), cm.MethodMigrationCaptureInit, json.RawMessage(captureRequestRaw), &prematureCapture); err == nil || len(prematureCapture) != 0 {
 		t.Fatalf("uninitialized held product supplied capture: %s %v", prematureCapture, err)
 	}
+	var prematureEffects json.RawMessage
+	if err := captureRPC.Call(t.Context(), cm.MethodMigrationCaptureInitEffects, json.RawMessage(captureRequestRaw), &prematureEffects); err == nil || len(prematureEffects) != 0 {
+		t.Fatalf("effects capture admitted before actual Meta initialization: %v", err)
+	}
 	// The exact method bypass reaches its own admin authorization even while
 	// business calls remain held; an ordinary authenticated client is refused.
 	nonadminCapture := metaFirstStartServingCaptureRPC(t, specs[leader].Advertise, identity, "client")
@@ -700,6 +704,12 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	var deniedRPC *cluster.RPCError
 	if !errors.As(deniedErr, &deniedRPC) || deniedRPC.Code != cluster.CodePermissionDenied || len(deniedCapture) != 0 {
 		t.Fatalf("non-admin capture admitted or masked by business hold: %v", deniedErr)
+	}
+
+	var deniedEffects json.RawMessage
+	deniedEffectsErr := nonadminCapture.Call(t.Context(), cm.MethodMigrationCaptureInitEffects, json.RawMessage(captureRequestRaw), &deniedEffects)
+	if !errors.As(deniedEffectsErr, &deniedRPC) || deniedRPC.Code != cluster.CodePermissionDenied || len(deniedEffects) != 0 {
+		t.Fatalf("non-admin effects capture admitted or masked by hold: %v", deniedEffectsErr)
 	}
 
 	for _, p := range nodes {
@@ -811,7 +821,7 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		t.Fatalf("active held Files admitted non-admin capture: %v", postInitErr)
 	}
 	adminCapture := metaFirstStartServingCaptureRPC(t, specs[leader].Advertise, identity, "admin-ak")
-	for _, method := range []string{"lookup", "create", cm.MethodMigrationCaptureInit + ".unknown"} {
+	for _, method := range []string{"lookup", "create", cm.MethodMigrationCaptureInit + ".unknown", cm.MethodMigrationCaptureInitEffects + ".unknown"} {
 		var held any
 		err := adminCapture.Call(t.Context(), method, map[string]any{"parent": 1, "name": "admin-held-must-not-exist"}, &held)
 		var unavailable *cluster.RPCError
@@ -820,6 +830,66 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		}
 	}
 	t.Logf("real held Meta capture owner=%s term=%d activation=%d digest=%s source=%s target=%s; no serving grant", capture.Owner.NodeID, capture.Owner.Term, capture.Owner.Activation, capture.SHA256, captureRequest.SourceImageSHA256, target.TargetDigest)
+	// A separate schema proves the narrow application effects in the same
+	// actual owner window. The unchanged v1 evidence above remains available.
+	effectsEvidencePath := filepath.Join(root, "product-initialization-effects.json")
+	var effectsCommand Command
+	if err := effectsCommand.Init("migration-fence", "capture-init-effects", "--config=", "--cluster-config", adminConfigPath, "--service", "meta", "--server", specs[leader].Advertise, "--request-file", captureMetadataPath, "--image-file", filepath.Join(root, "captured-source-image.bin"), "--evidence-file", effectsEvidencePath); err != nil {
+		t.Fatal(err)
+	}
+	var effectsOutput bytes.Buffer
+	effectsCtx, stopEffects := context.WithTimeout(t.Context(), 10*time.Second)
+	effectsErr := effectsCommand.migrationFence.run(effectsCtx, &effectsOutput)
+	stopEffects()
+	if effectsErr != nil {
+		t.Fatalf("actual held Meta initialization effects CLI: %v", effectsErr)
+	}
+	effects, err := cm.DecodeProductInitializationEffectsCapture(effectsOutput.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if effects.Version != 1 || effects.TailEntries < 4 || effects.TailEntries != effects.Capture.Live.Last-image.Last || len(effects.Domains) != 3 || effects.Capture.Durable.Native.SourceImageSHA256 != captureRequest.SourceImageSHA256 || effects.Capture.Binding != capture.Binding || effects.Capture.Owner.NodeID != ids[leader] {
+		t.Fatalf("actual effects lost source/target/owner/tail binding: %+v", effects)
+	}
+	var namespaceIdentity, placementIdentity string
+	for _, domain := range effects.Domains {
+		switch domain.Domain {
+		case "namespace":
+			if domain.Kind != "namespace_markers" || domain.Entries < 2 {
+				t.Fatalf("missing native namespace initialization effects: %+v", domain)
+			}
+			namespaceIdentity = domain.BackendIdentitySHA256
+		case "placement":
+			if domain.Kind != "placement_identity" || domain.Entries < 1 {
+				t.Fatalf("missing native placement initialization effects: %+v", domain)
+			}
+			placementIdentity = domain.BackendIdentitySHA256
+		case writerlease.Domain:
+			if domain.Kind != "writerlease_fences" || domain.Entries < 1 {
+				t.Fatalf("missing native writerlease initialization effects: %+v", domain)
+			}
+		default:
+			t.Fatalf("foreign initialization effects domain: %+v", domain)
+		}
+	}
+	if namespaceIdentity == "" || namespaceIdentity != placementIdentity {
+		t.Fatal("namespace/placement initialization identity mismatch")
+	}
+	effectsSaved, err := os.ReadFile(effectsEvidencePath)
+	if err != nil || !bytes.Equal(effectsSaved, effectsOutput.Bytes()) || bytes.Contains(effectsSaved, []byte(`"source_image":`)) {
+		t.Fatal("effects CLI did not save sanitized exact evidence")
+	}
+	for _, id := range ids {
+		if _, err := os.Lstat(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id])); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("effects capture created serving authorization for %s: %v", id, err)
+		}
+	}
+	assertMetaFirstStartServingHeld(t, httpClient, nodes, leader, identity)
+	var effectsDenied json.RawMessage
+	if err := postInitClient.Call(t.Context(), cm.MethodMigrationCaptureInitEffects, json.RawMessage(captureRequestRaw), &effectsDenied); !errors.As(err, &postInitRPC) || postInitRPC.Code != cluster.CodePermissionDenied || len(effectsDenied) != 0 {
+		t.Fatalf("non-admin initialized effects capture: %v", err)
+	}
+	t.Logf("real held Meta initialization effects tail=%d digest=%s source=%s target=%s; application effects only, no serving grant", effects.TailEntries, effects.SHA256, captureRequest.SourceImageSHA256, target.TargetDigest)
 	fixtureProof := sha256.Sum256([]byte("explicit operator fixture: Meta product serving admission only"))
 	proofSHA := hex.EncodeToString(fixtureProof[:])
 	if err := os.WriteFile(filepath.Join(root, "EXTERNAL-PROOF-SET-IS-A-FIXTURE.txt"), []byte(proofSHA+"\nNo whole-transition proof-set consumer ran. Writerlease native evidence is actual participant payload, not an independently installed DB.\n"), 0o600); err != nil {
@@ -915,6 +985,35 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	baseline := metaRestartPayload("Meta actual first-start baseline", 8192)
 	writeMetaRestartFile(t, t.Context(), client, "authorized-first-start.bin", baseline)
 	readMetaRestartFile(t, t.Context(), client, "authorized-first-start.bin", baseline)
+	// The same source is still a legitimate v1 native replay after real file
+	// writes, while the strict effects endpoint must reject its business tail.
+	afterBusinessEffectsPath := filepath.Join(root, "business-tail-must-not-publish-effects.json")
+	var afterBusinessEffects Command
+	if err := afterBusinessEffects.Init("migration-fence", "capture-init-effects", "--config=", "--cluster-config", adminConfigPath, "--service", "meta", "--server", specs[leader].Advertise, "--request-file", captureMetadataPath, "--image-file", filepath.Join(root, "captured-source-image.bin"), "--evidence-file", afterBusinessEffectsPath); err != nil {
+		t.Fatal(err)
+	}
+	var rejectedEffects bytes.Buffer
+	rejectedCtx, stopRejected := context.WithTimeout(t.Context(), 10*time.Second)
+	rejectedErr := afterBusinessEffects.migrationFence.run(rejectedCtx, &rejectedEffects)
+	stopRejected()
+	if rejectedErr == nil || rejectedEffects.Len() != 0 {
+		t.Fatalf("business tail accepted by initialization effects CLI: %v", rejectedErr)
+	}
+	if _, err := os.Lstat(afterBusinessEffectsPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("rejected business effects published evidence: %v", err)
+	}
+	var afterBusinessRaw json.RawMessage
+	if err := adminCapture.Call(t.Context(), cm.MethodMigrationCaptureInit, json.RawMessage(captureRequestRaw), &afterBusinessRaw); err != nil {
+		t.Fatalf("original v1 no longer accepts legitimate business tail: %v", err)
+	}
+	afterBusiness, err := cm.DecodeProductInitializationCapture(afterBusinessRaw)
+	if err != nil || afterBusiness.Durable.Native.SourceLast != image.Last || afterBusiness.Live.Last <= effects.Capture.Live.Last || afterBusiness.Durable.Native.SourceImageSHA256 != captureRequest.SourceImageSHA256 {
+		t.Fatalf("original v1 business-tail binding lost: %+v %v", afterBusiness, err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "product-capture-v1-after-business.json"), afterBusinessRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("actual business tail strict effects rejected; unchanged v1 capture=%s currentLast=%d", afterBusiness.SHA256, afterBusiness.Live.Last)
 	if err := client.Close(); err != nil {
 		t.Fatal(err)
 	}

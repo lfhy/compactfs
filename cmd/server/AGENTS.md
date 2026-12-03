@@ -1,3 +1,5 @@
+2026-12-04 新 effects CLI/Meta handler 复用原窗口和 no-replace file/dir Sync 证据发布；实际三 Meta/三 RF3 Data normal/race 覆盖 held 成功、业务 tail 拒绝且无输出文件。 见[实测记录](../../docs/hashicorp-initialization-application-effects-20261204.md)。
+
 2026-12-04 Meta publishes an immutable initialization record only with actual active Files after FenceAll→Bind→openNamespaceServices; capture fixes that pointer and validates generation/life twice within the Authority window. Keep original Files Begin/cached revocation path and active.Store(nil) retirement order. capture-init uses32 MiB source/48 MiB JSON/64 MiB RPC only for this method. See [record](../../docs/hashicorp-product-initialization-capture-20261204.md).
 
 2026-12-04 Gateway follower test now retains its replica endpoint before Gateway/Run startup using the existing listener owner; original bind-conflict race FAIL is retained, production unchanged. Isolated parent+one-test affected normal/race/full/vet/pure build pass on1639 frozen inputs. Pending initialization capture was archived and excluded, then must be restored/requalified. See [record](../../docs/metadata-replica-gateway-listener-20261204.md).

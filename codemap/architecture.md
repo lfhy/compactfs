@@ -1,3 +1,5 @@
+2026-12-04 Authority 先完成原 quorum/FSM/native/durable 校验，再在两次产品 owner 观察之间消费各域 owned 输入；namespace 与 placement 独立身份 SHA 必须相等，观察不等于授权。 见[实测记录](../docs/hashicorp-initialization-application-effects-20261204.md)。
+
 2026-12-04 Auth native snapshot fixture releases final parent listener copies after all runtime 3→5→6/revocation/digest assertions and before original 8s serial stop/join. Original integrated race join FAIL is retained; logs/source support a backlog path without a failure-time stack. Isolated parent plus 8 test lines normal/race/full/vet/purebuild pass on 1650 frozen inputs; production unchanged, pending effects feature excluded and needs requalification. See [record](../docs/auth-native-final-listener-release-20261204.md).
 
 2026-12-04 Owner chain: real Meta active.Files publication/Auth successful Bootstrap → immutable, revocable owner → shared exact adminhandler → original Authority barrier/durable/native window → twice pure owner snapshot; Auth also reauthenticates current admin in native snapshot. Capture is optional management evidence, not service authorization. See [record](../docs/hashicorp-product-initialization-capture-20261204.md).

@@ -1,3 +1,5 @@
+2026-12-04 writerlease_fences 只接受完整 canonical fence、fence/epoch 精确各+1 和无业务字段；只读已验证源 header 避免重复全 lease 分配/验证，reason 语法不证明调用来源。 见[实测记录](../../../docs/hashicorp-initialization-application-effects-20261204.md)。
+
 2026-12-03 VerifySnapshot independently reconstructs all lease records plus fence/epoch/applied from the original snapshot and exact committed tail. Preserve absolute deadlines, including expired rows; do not consult a clock or mutate active RAM. SourceLast is global while Applied is domain-local; zero-tail equality still compares all contents. The DTO grants no lease or serving authority. See [online verification](../../../docs/hashicorp-online-native-verification-20261203.md).
 
 2026-12-03 During real Authority startup, WAL-only reconciliation already owns the complete current lease state. Restore independently rebuilds the old SnapshotState plus the scoped committed tail and compares all leases, absolute expirations, applied/event epoch and fence; never rewind the active manager. Outside that scope fresh-state RestoreSnapshotState remains mandatory. See [cold replay record](../../../docs/hashicorp-native-cold-replay-20261203.md).

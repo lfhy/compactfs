@@ -40,6 +40,10 @@ func newNativeVerificationFixture(t *testing.T, count int) (*nativeVerificationF
 }
 
 func newNativeVerificationFixtureWithConfig(t *testing.T, count int, configure func(*Config)) (*nativeVerificationFixture, *Authority, []byte) {
+	return newNativeVerificationFixtureWithDomains(t, count, []string{"alpha", "beta"}, configure)
+}
+
+func newNativeVerificationFixtureWithDomains(t *testing.T, count int, domainNames []string, configure func(*Config)) (*nativeVerificationFixture, *Authority, []byte) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 	t.Cleanup(cancel)
@@ -89,7 +93,7 @@ func newNativeVerificationFixtureWithConfig(t *testing.T, count int, configure f
 			}
 		})
 		domains := map[string]*authorityHCDomain{}
-		for _, name := range []string{"alpha", "beta"} {
+		for _, name := range domainNames {
 			d, err := newAuthorityHCDomain(cfg.Directory, name)
 			if err != nil {
 				t.Fatal(err)
@@ -159,7 +163,7 @@ func newNativeVerificationFixtureWithConfig(t *testing.T, count int, configure f
 		}
 		return false
 	})
-	if _, err := leader.Commit(ctx, "alpha", []byte(`{"key":"base","value":"before"}`)); err != nil {
+	if _, err := leader.Commit(ctx, domainNames[0], []byte(`{"key":"base","value":"before"}`)); err != nil {
 		t.Fatal(err)
 	}
 	source, err := leader.CaptureAuthoritySnapshotImage(ctx)

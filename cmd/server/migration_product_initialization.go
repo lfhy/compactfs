@@ -76,12 +76,37 @@ func readProductInitializationCaptureRequest(ctx context.Context, metadataPath, 
 
 func (c *migrationFenceCommand) runCaptureInitialization(ctx context.Context, rpc *cluster.RPCClient, request json.RawMessage, output io.Writer) error {
 	var raw json.RawMessage
-	if err := rpc.Call(ctx, authority.MethodMigrationCaptureInit, request, &raw); err != nil {
+	method := authority.MethodMigrationCaptureInit
+	if c.action == "capture-init-effects" {
+		method = authority.MethodMigrationCaptureInitEffects
+	}
+	if err := rpc.Call(ctx, method, request, &raw); err != nil {
+		// A rejected or unknown effects method must never fall back to the
+		// broader historical capture and label its result as classified.
 		return err
 	}
-	capture, err := authority.DecodeProductInitializationCapture(raw)
-	if err != nil {
-		return fmt.Errorf("validate product initialization capture response: %w", err)
+	var capture authority.ProductInitializationCapture
+	var encoded []byte
+	if c.action == "capture-init-effects" {
+		effects, err := authority.DecodeProductInitializationEffectsCapture(raw)
+		if err != nil {
+			return fmt.Errorf("validate product initialization effects response: %w", err)
+		}
+		capture = effects.Capture
+		encoded, err = json.Marshal(effects)
+		if err != nil {
+			return err
+		}
+	} else {
+		var err error
+		capture, err = authority.DecodeProductInitializationCapture(raw)
+		if err != nil {
+			return fmt.Errorf("validate product initialization capture response: %w", err)
+		}
+		encoded, err = json.Marshal(capture)
+		if err != nil {
+			return err
+		}
 	}
 	if capture.AuthorityService != c.service {
 		return errors.New("capture response Authority service differs from --service")
@@ -96,10 +121,6 @@ func (c *migrationFenceCommand) runCaptureInitialization(ctx context.Context, rp
 		capture.Binding.ReceiptSHA256 != expected.ReceiptSHA256 || capture.Binding.ActivationHoldSHA256 != expected.ActivationHoldSHA256 ||
 		capture.Durable.Native.SourceImageSHA256 != expected.SourceImageSHA256 {
 		return errors.New("product initialization capture response does not match requested source/target chain")
-	}
-	encoded, err := json.Marshal(capture)
-	if err != nil {
-		return err
 	}
 	if len(encoded) > authority.MaxProductInitializationCaptureJSONBytes {
 		return errors.New("product initialization capture output exceeds byte bound")

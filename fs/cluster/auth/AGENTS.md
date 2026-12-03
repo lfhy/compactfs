@@ -1,3 +1,5 @@
+2026-12-04 auth_unchanged 只允许 global 应用 tail 为空；原完整四表验证先行，不能从不追加日志推断没有 Issue、已有 grant 或历史 serving。 见[实测记录](../../../docs/hashicorp-initialization-application-effects-20261204.md)。
+
 2026-12-04 ReadInitializationCaptureState reads only the current immutable native snapshot, validates current exact admin identity/revision/generation and rejects physical/disabled/expired/retired callers. No Gate/Quiesce/DB/network; actual barrier remains caller Authority responsibility and native sequence must match captured auth domain. See [record](../../../docs/hashicorp-product-initialization-capture-20261204.md).
 
 2026-12-03 The online SnapshotParticipant.Verify compares an owned source plus committed tail with all four native tables and published RAM through the private shadow helper. Compare exact keys and full typed schema fields, preserving original Gob/payload hashes; never call live Restore, publish RAM, or use a startup capability. Zero-tail equality and unchanged bytes/RAM/cleanup/cancellation are required. See [online verification](../../../docs/hashicorp-online-native-verification-20261203.md).

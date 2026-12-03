@@ -101,7 +101,7 @@ func NewSnapshotParticipant(cfg SnapshotParticipantConfig) (*SnapshotParticipant
 
 // Callbacks returns the callbacks accepted by Authority.RegisterSnapshotParticipant.
 func (p *SnapshotParticipant) Callbacks() authority.SnapshotParticipant {
-	return authority.SnapshotParticipant{Capture: p.Capture, Restore: p.Restore, Verify: p.Verify}
+	return authority.SnapshotParticipant{Capture: p.Capture, Restore: p.Restore, Verify: p.Verify, ClassifyInitialization: p.ClassifyInitialization}
 }
 
 // Capture validates the Authority cut against the live placement watermark and

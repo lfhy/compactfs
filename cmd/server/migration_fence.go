@@ -57,11 +57,11 @@ type migrationFenceCommand struct {
 
 func (c *migrationFenceCommand) Init(args ...string) error {
 	if len(args) == 0 {
-		return errors.New("server migration-fence requires fence, clear, status or capture-init")
+		return errors.New("server migration-fence requires fence, clear, status, capture-init or capture-init-effects")
 	}
 	c.action, args = args[0], args[1:]
-	if c.action != "fence" && c.action != "clear" && c.action != "status" && c.action != "capture-init" {
-		return errors.New("server migration-fence action must be fence, clear, status or capture-init")
+	if c.action != "fence" && c.action != "clear" && c.action != "status" && c.action != "capture-init" && c.action != "capture-init-effects" {
+		return errors.New("server migration-fence action must be fence, clear, status, capture-init or capture-init-effects")
 	}
 	configPath, err := conf.DefaultPath()
 	if err != nil {
@@ -80,7 +80,7 @@ func (c *migrationFenceCommand) Init(args ...string) error {
 	case "fence":
 		f.StringConfigVar(&c.fenceFile, "fence-file", "migration_fence", "fence_file", "", "JSON file containing {\"fence\":{...}}")
 		f.StringConfigVar(&c.evidenceFile, "evidence-file", "migration_fence", "evidence_file", "", "durably publish the authenticated quiesce response")
-	case "capture-init":
+	case "capture-init", "capture-init-effects":
 		f.StringConfigVar(&c.captureRequestFile, "request-file", "migration_fence", "capture_request_file", "", "strict v1 capture metadata JSON; source_image must be empty")
 		f.StringConfigVar(&c.sourceImageFile, "image-file", "migration_fence", "capture_image_file", "", "local original CPFSAIM1 image, bounded to32MiB; never sent as a server path")
 		f.StringConfigVar(&c.evidenceFile, "evidence-file", "migration_fence", "capture_evidence_file", "", "publish sanitized product initialization evidence without replacing an existing path")
@@ -118,9 +118,9 @@ func (c *migrationFenceCommand) Init(args ...string) error {
 		if c.fenceFile == "" {
 			return errors.New("migration-fence fence requires --fence-file")
 		}
-	case "capture-init":
+	case "capture-init", "capture-init-effects":
 		if c.captureRequestFile == "" || c.sourceImageFile == "" {
-			return errors.New("migration-fence capture-init requires --request-file and --image-file")
+			return fmt.Errorf("migration-fence %s requires --request-file and --image-file", c.action)
 		}
 	case "clear":
 		if c.migrationID == "" {
@@ -148,7 +148,7 @@ func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error
 		}
 	}
 	var captureRequest json.RawMessage
-	if c.action == "capture-init" {
+	if c.action == "capture-init" || c.action == "capture-init-effects" {
 		var err error
 		captureRequest, err = readProductInitializationCaptureRequest(ctx, c.captureRequestFile, c.sourceImageFile, c.service)
 		if err != nil {
@@ -164,7 +164,7 @@ func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error
 	}
 	endpoint := c.server
 	rpcConfig := cfg.RPCConfig()
-	if c.action == "capture-init" {
+	if c.action == "capture-init" || c.action == "capture-init-effects" {
 		rpcConfig.MaxMessageBytes = 64 << 20
 	}
 	if c.service == "auth" {
@@ -190,7 +190,7 @@ func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error
 		return err
 	}
 	defer rpc.Close()
-	if c.action == "capture-init" {
+	if c.action == "capture-init" || c.action == "capture-init-effects" {
 		return c.runCaptureInitialization(ctx, rpc, captureRequest, output)
 	}
 	var request any

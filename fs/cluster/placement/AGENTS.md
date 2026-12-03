@@ -1,3 +1,5 @@
+2026-12-04 placement_identity 只接受 canonical scalar Init 且无业务字段，source/current stable identity 必须相同；独立 Verify/Restore 兼容行为不变。 见[实测记录](../../../docs/hashicorp-initialization-application-effects-20261204.md)。
+
 2026-12-03 SnapshotParticipant.Verify owns local operation/apply guards and only private source-plus-tail reconstruction. Zero-delta and same/cross-identity cases compare complete logical contents. It never calls live Restore or pins the active identity; strict original cold predicates remain separate, and scratch close/removal errors must propagate. See [online verification](../../../docs/hashicorp-online-native-verification-20261203.md).
 
 2026-12-03 Ahead placement may use only Authority startup image-bound proof: install the original snapshot into an owned private clone, run original ordered Apply/Sync, compare complete schema/records/volumes/identity with the live store, then leave live bytes untouched. Borrowed Config.Client/Nodes are not owned by the shadow and must not be closed. Plain-context and exact-cut rules remain strict. See [cold replay record](../../../docs/hashicorp-native-cold-replay-20261203.md).

@@ -84,9 +84,13 @@ func (o *authInitializationOwner) observe(ctx context.Context, p cluster.Princip
 func authInitializationCaptureHandler(a *cm.Authority, owner *authInitializationOwner) cluster.RPCHandler {
 	return func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		record := owner.ready.Load()
-		handler := cm.AdminProductInitializationCaptureHandler(a, "auth", func(ctx context.Context, p cluster.Principal, window cm.ProductInitializationWindow) (cm.ProductInitializationOwner, error) {
+		observer := func(ctx context.Context, p cluster.Principal, window cm.ProductInitializationWindow) (cm.ProductInitializationOwner, error) {
 			return owner.observe(ctx, p, window, record)
-		})
+		}
+		handler := cm.AdminProductInitializationCaptureHandler(a, "auth", observer)
+		if method == cm.MethodMigrationCaptureInitEffects {
+			handler = cm.AdminProductInitializationEffectsHandler(a, "auth", observer)
+		}
 		return handler(ctx, p, method, raw)
 	}
 }

@@ -62,9 +62,13 @@ func newMetaProductInitializationHandler(authority *cm.Authority, active *atomic
 		if active != nil {
 			published = active.Load()
 		}
-		handler := cm.AdminProductInitializationCaptureHandler(authority, "meta", func(call context.Context, _ cluster.Principal, window cm.ProductInitializationWindow) (cm.ProductInitializationOwner, error) {
+		observer := func(call context.Context, _ cluster.Principal, window cm.ProductInitializationWindow) (cm.ProductInitializationOwner, error) {
 			return published.captureInitialization(call, active, window)
-		})
+		}
+		handler := cm.AdminProductInitializationCaptureHandler(authority, "meta", observer)
+		if method == cm.MethodMigrationCaptureInitEffects {
+			handler = cm.AdminProductInitializationEffectsHandler(authority, "meta", observer)
+		}
 		return handler(ctx, principal, method, raw)
 	}
 }

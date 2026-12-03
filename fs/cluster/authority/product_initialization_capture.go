@@ -111,6 +111,7 @@ type ProductInitializationCapture struct {
 type productInitializationVerification struct {
 	request        ProductInitializationCaptureRequest
 	observer       ProductInitializationObserver
+	effects        *productInitializationEffectsVerification
 	live           Status
 	owner          ProductInitializationOwner
 	binding        ProductInitializationCaptureBinding
@@ -121,6 +122,10 @@ type productInitializationVerification struct {
 // observer inside the existing verifier's gate/barrier/apply window. Every
 // failure returns zero. No additional public v1 verifier fields are changed.
 func (a *Authority) CaptureHashiCorpProductInitialization(ctx context.Context, request ProductInitializationCaptureRequest, observer ProductInitializationObserver) (ProductInitializationCapture, error) {
+	return a.captureHashiCorpProductInitialization(ctx, request, observer, nil)
+}
+
+func (a *Authority) captureHashiCorpProductInitialization(ctx context.Context, request ProductInitializationCaptureRequest, observer ProductInitializationObserver, effects *productInitializationEffectsVerification) (ProductInitializationCapture, error) {
 	var zero ProductInitializationCapture
 	if ctx == nil {
 		return zero, errors.New("authority: nil product capture context")
@@ -142,7 +147,7 @@ func (a *Authority) CaptureHashiCorpProductInitialization(ctx context.Context, r
 	if nativeVerificationSHA(request.SourceImage) != request.SourceImageSHA256 {
 		return zero, ErrSnapshotImageDigestMismatch
 	}
-	init := &productInitializationVerification{request: request, observer: observer}
+	init := &productInitializationVerification{request: request, observer: observer, effects: effects}
 	durable := &nativeDurableVerification{initialization: init}
 	native, err := a.verifyHashiCorpNativeState(ctx, request.SourceImage, request.Limits, durable)
 	if err != nil {
@@ -184,7 +189,7 @@ func validateProductInitializationRequest(r ProductInitializationCaptureRequest)
 	return nil
 }
 
-func (v *productInitializationVerification) capture(ctx context.Context, a *Authority, r *authorityHashiCorpRaft, image AuthoritySnapshotImage, cut Status, native HashiCorpNativeStateVerification, durable HashiCorpDurableStateVerification) error {
+func (v *productInitializationVerification) capture(ctx context.Context, a *Authority, r *authorityHashiCorpRaft, image AuthoritySnapshotImage, cut Status, native HashiCorpNativeStateVerification, durable HashiCorpDurableStateVerification, journal []Entry, participants map[string]SnapshotParticipant) error {
 	live, err := productInitializationLive(ctx, a, r, cut, native.RaftBefore, 0)
 	if err != nil {
 		return err
@@ -216,6 +221,11 @@ func (v *productInitializationVerification) capture(ctx context.Context, a *Auth
 	}
 	if err := validateProductInitializationOwner(first, live, v.request.AuthorityService); err != nil {
 		return err
+	}
+	if v.effects != nil {
+		if err := v.effects.capture(ctx, v.request.AuthorityService, image, journal, participants, native); err != nil {
+			return err
+		}
 	}
 	if _, err := productInitializationLive(ctx, a, r, cut, r.node.Status(), live.Activation); err != nil {
 		return err

@@ -1,3 +1,5 @@
+2026-12-04 ClassifyInitializationReplication 有界私有 staging 验证完整 materialized source，只接受 canonical v6 空批或无 chunk 源 scope 的一次 missing backend_identity 插入；Close/Remove/cancel 错误清空结果。 见[实测记录](../../docs/hashicorp-initialization-application-effects-20261204.md)。
+
 2026-12-02 `PostCommitRangeSyncer` is a separate optional capability from scalar `PostCommitSyncer`: it exposes one exact range-proof confirmation and sequence to a scope only when the base implements it. Scope wrappers must not invent this capability, and the capability grants no native Sync or Authority read of its own. See [record](../../../docs/files-whole-file-postcommit-proof-20261202.md).
 
 2026-12-02 Optional `PreparedCreate` builds the exact ordinary create payload under the namespace mutation reservation, binds one Authority sequence and publishes RAM only after that ordered range succeeds. Quota admission rollback, Publish-before-Bind, one-shot preparation and indeterminate inode skipping are covered; no volume/native format change.

@@ -70,6 +70,12 @@ type SnapshotParticipant struct {
 	// active owner. It must not call back into Authority. Its explicit owned
 	// inputs confer no startup, migration or serving authority.
 	Verify func(context.Context, SnapshotDomain, NativeSnapshotReplay) error
+	// ClassifyInitialization classifies application effects of the explicit
+	// source and committed tail. It is optional for all existing paths and
+	// mandatory only for product initialization-effects capture. Inputs are
+	// independently owned; it must not reenter Authority or mutate active state.
+	// Classification grants no serving, transition or startup permission.
+	ClassifyInitialization func(context.Context, SnapshotDomain, NativeSnapshotReplay) (NativeInitializationEffects, error)
 }
 
 // NativeSnapshotReplay is an explicit local verification input, not a startup

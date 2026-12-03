@@ -1,3 +1,5 @@
+2026-12-04 namespace classifier 仅消费 owned 输入和 immutable 配置，不读取 live marker/重入 Gate/Capture/Restore；旧 full Verify 负责完整当前内容。 见[实测记录](../../docs/hashicorp-initialization-application-effects-20261204.md)。
+
 2026-12-03 Actual bbolt/native namespace+placement+writerlease tests consume the new durable verifier, force real Raft snapshots/compaction and reject structurally valid persisted snapshot content drift even after live contents are restored. Original source/native and same-marker active corruption assertions remain. This singleton mTLS integration is not RF3, cross-host or migration authorization qualification. See [record](../../docs/hashicorp-durable-state-verification-20261203.md).
 
 2026-12-03 Namespace online Verify is registered by NewEngine and uses snapshotMu only for local ownership while Authority supplies the real consensus/apply window. Full logical reconstruction handles zero/full tails on bbolt/native without changing the live DB or restore receipt. Same-marker record drift must fail. Capture/Restore/startup capability boundaries remain unchanged. See [online verification](../../docs/hashicorp-online-native-verification-20261203.md).

@@ -1,3 +1,5 @@
+2026-12-04 新 effects handler 复用同一 immutable owner 与窗口内当前 native admin 重认证，不 Quiesce；实际三 Auth normal/race 保留 grant 存在时零应用 tail 成功和业务后拒绝。 见[实测记录](../../docs/hashicorp-initialization-application-effects-20261204.md)。
+
 2026-12-04 Auth native snapshot fixture releases final parent listener copies after all runtime 3→5→6/revocation/digest assertions and before original 8s serial stop/join. Original integrated race join FAIL is retained; logs/source support a backlog path without a failure-time stack. Isolated parent plus 8 test lines normal/race/full/vet/purebuild pass on 1650 frozen inputs; production unchanged, pending effects feature excluded and needs requalification. See [record](../../docs/auth-native-final-listener-release-20261204.md).
 
 2026-12-04 Auth publishes initialization owner after actual ReplicationSeed/Bootstrap, revokes before Drain and checks native signing generation separately from Raft term. Exact capture admin RPC uses same window native snapshot reauthentication; never wrap it in Quiesce or reenter Gate/applyMu. See [record](../../docs/hashicorp-product-initialization-capture-20261204.md).

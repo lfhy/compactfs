@@ -1,3 +1,5 @@
+2026-12-04 新文件归 fs/cluster/authority、auth、placement、writerlease、fs/meta 和 fs/replica；已有 cmd/auth/server 接线，没有目录/依赖/格式迁移。 见[实测记录](../docs/hashicorp-initialization-application-effects-20261204.md)。
+
 2026-12-04 Auth native snapshot fixture releases final parent listener copies after all runtime 3→5→6/revocation/digest assertions and before original 8s serial stop/join. Original integrated race join FAIL is retained; logs/source support a backlog path without a failure-time stack. Isolated parent plus 8 test lines normal/race/full/vet/purebuild pass on 1650 frozen inputs; production unchanged, pending effects feature excluded and needs requalification. See [record](../docs/auth-native-final-listener-release-20261204.md).
 
 2026-12-04 New initialization capture implementation belongs to fs/cluster/authority (core/admin), fs/cluster/auth (current native identity accessor), cmd/auth (actual owner/dispatch) and cmd/server (actual Meta owner/sharedCLI). New tests stay beside owners; no new directories or Files/accounts/nsmap API. See [record](../docs/hashicorp-product-initialization-capture-20261204.md).
