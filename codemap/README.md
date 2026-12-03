@@ -1,3 +1,5 @@
+2026-12-03 [Consistent local Raft observations](../docs/raftstore-consistent-observation-20261203.md): bounded owned single-Tx Store image, Node identity/config binding and actual MVCC/cancel/lifecycle tests. Authority/coordinator integration and authorized activation proof remain OPEN.
+
 2026-12-03 [Real activation readback conflict](../docs/migration-rollout-real-activation-readback-20261203.md): OPEN actual three-process/public-Step counterexample; authorized barriers change the full inventory, coordinator rejects after real completion. Full production migration remains unqualified.
 
 2026-12-03 [Prepared-turnover screen](../docs/files-prepared-turnover-screen-20261203.md): NOT_ADOPTED after fixed three-pair scalar median+2.688042% below+5%; main has no candidate PrepareAcquireAfterRelease API or turnover path.

@@ -1,3 +1,5 @@
+2026-12-03 Add Store.Observe as one owned read-Tx logical image with mandatory≤65536records/64MiB rawkey+value limits, owned output, zero-on-error/cancel, strict original3-bucket layout and six-field log decoding. Versioned canonical digest excludes raw layout/counters; sparse logs give no snapshot coverage. Caller owns Close lifetime; bbolt acquisition waits are not context-interruptible. Existing writes/format/Sync unchanged. See [record](../../docs/raftstore-consistent-observation-20261203.md).
+
 2026-11-30 VisitLogs iterates actual persisted logs in one read Tx, validates key/order/JSON/index, and gives independent owned decoded records. Callback must not reenter Store/Close; errors release Tx and propagate unchanged. It permits bounded sparse-WAL startup inspection, with unchanged buckets/commit/fsync. See [record](../../docs/hashicorp-snapshot-covered-wal-gap-20261130.md).
 
 2026-11-28 新增 `OpenReadOnly`：bbolt `ReadOnly` 打开既有 store，先确认固定 buckets 存在，不创建文件、不执行 Update；供 HashiCorp fresh staging 离线验收使用。写路径 `Open`、bucket 布局和确认边界不变。

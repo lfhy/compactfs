@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "status": "IMPLEMENTED_LOCAL_LOGICAL_OBSERVATION_ONLY",
+  "base_commit": "45be6934",
+  "isolated_base": "02bdba83 (identical original1581 Go/module files)",
+  "artifact_root": "/srv/compactfs-xfs/disk2/cpfs-consistent-raft-observation-20261203-jfwe0gpv",
+  "APIs": [
+    "raftstore.Store.Observe(context.Context, ObservationLimits) (Observation,error)",
+    "hashicorpraft.Node.ObserveStore(context.Context, raftstore.ObservationLimits) (StoreObservation,error)"
+  ],
+  "limits": {
+    "mandatory": true,
+    "max_records": 65536,
+    "max_raw_key_value_bytes": 67108864,
+    "all_three_buckets_combined": true,
+    "charge_before_decode_copy": true
+  },
+  "logical_encoding_version": 1,
+  "stored_format_changed": false,
+  "wire_format_changed": false,
+  "distributed_interface_added": false,
+  "confirmation_boundary_changed": false,
+  "single_owned_read_transaction": true,
+  "owned_returned_bytes": true,
+  "zero_observation_on_every_error": true,
+  "strict_layout": "exactly3original top buckets; missing/unknown/nested buckets rejected",
+  "strict_log_fields": "original six fields; duplicates/unknown/omitted/trailing or null nonnullable scalars rejected; Data/Extensions null retained",
+  "digest_scope": "versioned canonical logical content, not raw Bytes/record counters, file layout or signature; Node additionally binds immutable identity and checks every present configuration log",
+  "lifecycle": "Store caller owns Close lifetime; Node retains existing startMu around live store use; not a distributed lock or Raft write serialization",
+  "cancellation": "checks before operation/every record/before success; cannot interrupt lifecycle-guard or bbolt transaction acquisition waiting",
+  "excluded": [
+    "snapshots and coverage",
+    "FSM/application state",
+    "commit/applied/quorum/leadership proof",
+    "signed runtime attestation",
+    "authorized migration transition or serving authorization"
+  ],
+  "focused_checks": [
+    {
+      "name": "final-focused-normal",
+      "argv": [
+        "go",
+        "test",
+        "-p",
+        "1",
+        "-count=1",
+        "-run",
+        "^TestObserve",
+        "-v",
+        "./utils/raftstore",
+        "./utils/hashicorpraft"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/cpfs-consistent-raft-observation-20261203-jfwe0gpv/tmp",
+      "exit_code": 0,
+      "wall_seconds": 2.289066791534424,
+      "log_sha256": "9c0b77ec53b8ef04b3af42007cf697f405119fa75c641c1c2f287d58926c182e"
+    },
+    {
+      "name": "final-focused-race",
+      "argv": [
+        "go",
+        "test",
+        "-p",
+        "1",
+        "-race",
+        "-count=1",
+        "-run",
+        "^TestObserve",
+        "-v",
+        "./utils/raftstore",
+        "./utils/hashicorpraft"
+      ],
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/cpfs-consistent-raft-observation-20261203-jfwe0gpv/tmp",
+      "exit_code": 0,
+      "wall_seconds": 5.695332288742065,
+      "log_sha256": "3dee4a66bb59dedab3629a1dadb3e2f3a16670eb5145783b93d86a6ec52011ef"
+    }
+  ],
+  "main_gates": [
+    {
+      "name": "affected-normal",
+      "argv": [
+        "go",
+        "test",
+        "-p",
+        "1",
+        "./utils/raftstore",
+        "./utils/hashicorpraft"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "wall_seconds": 12.500386953353882,
+      "log_sha256": "ade6abf756cb1dc1dc16b316f50b882dbb8d44f8706e3e1433fca275bd54aeac"
+    },
+    {
+      "name": "affected-race",
+      "argv": [
+        "go",
+        "test",
+        "-p",
+        "1",
+        "-race",
+        "./utils/raftstore",
+        "./utils/hashicorpraft"
+      ],
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "wall_seconds": 17.611896753311157,
+      "log_sha256": "d29789b7679f2a87d7b372189c29049b79ed22cf046460a6e5da7db2020a89c9"
+    },
+    {
+      "name": "repository",
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "wall_seconds": 117.6228096485138,
+      "log_sha256": "188674b8994e6112f4b2d66b83eaa52b991ec4ec57a180e99abc7acacd1aff66"
+    },
+    {
+      "name": "vet",
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "wall_seconds": 1.633030652999878,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "build",
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "wall_seconds": 4.343451261520386,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "source_inputs": {
+    "count": 1585,
+    "sha256": "45a709f99ab7cf96135903dcf56121c412750298afa51dcb569be8401f23ff79",
+    "patch_sha256": "d9172ce487acc16e30f33f679e71b2db8a0761d535cf896d2ea9e189d240db43",
+    "new_files": {
+      "utils/raftstore/observation.go": {
+        "bytes": 7828,
+        "sha256": "3f307f293e5e31e120a91e9c1fa123b6a926dd2ec74783950a28a6cf793b2980"
+      },
+      "utils/raftstore/observation_test.go": {
+        "bytes": 11046,
+        "sha256": "e1d8dde303c136dc9852167ed77a109e114a40a3fda6ac6f4c4e7d502d342007"
+      },
+      "utils/hashicorpraft/observation.go": {
+        "bytes": 2595,
+        "sha256": "a50cd1e7ee3de41d326351ef81de8203783888ffd892664dced3c55b36932c9d"
+      },
+      "utils/hashicorpraft/observation_linux_test.go": {
+        "bytes": 6672,
+        "sha256": "92760b87d187bfb57f1a34868225373625d979aeaef936b5e86b8d4e863f2f76"
+      }
+    }
+  },
+  "main_binary_sha256": "88630d334af4aef6213bf9ca0a0d9d14570db7a4430fe93f40db788644f2b0a7",
+  "retained_initial_focused": "initial-focused-source and evidence/initial-focused-*; superseded before final unknown-layout/provenance guards",
+  "performance_measured": false,
+  "OPEN": [
+    "actual coordinator activation/readback conflict remains reproduced and unfixed",
+    "versioned authoritative pre/post activation observation integration",
+    "real Meta FenceAll/Auth Bootstrap effects",
+    "complete conversion/operator rollout",
+    "formal current old/new",
+    "cross-host and physical power loss"
+  ]
+}

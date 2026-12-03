@@ -1,3 +1,5 @@
+2026-12-03 raftstore.Store.Observe and hashicorpraft.Node.ObserveStore add bounded local logical observations through owned single-Tx storage, with immutable identity/config binding at Node. They do not create a distributed proof, snapshot coverage, format or confirmation change. Parent utils dependency direction stays unchanged. See [record](../docs/raftstore-consistent-observation-20261203.md).
+
 2026-12-02 Weighted Raft prevents a remote-only uncommitted tail from stranding campaign-eligible voters: scalar/batch use local-first durable append when any voting member has Priority0, unless self has strict quorum. Default all-electable/self-quorum pending retains its path. See [recovery fix](../docs/raft-pending-noncampaigner-recovery-20261202.md).
 
 2026-12-02 raft and hashicorpraft now expose an explicit all-voter required-subset capability barrier alongside their unchanged exact-set APIs. Authority uses it for same-engine mixed-version admission and requires a new versioned capability for cross-engine fences; there is no cached consensus result. See [record](../docs/authority-fence-source-target-engine-20261202.md).
