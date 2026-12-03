@@ -1,3 +1,5 @@
+2026-12-03 Map first-start post-release full-inventory readback as an actual OPEN integration defect, not merely source speculation. Genuine activation barriers mutate raft.db with stable app/test-domain/static cut; Step stays target_confirming. Consistent owner-side observation is being developed separately and is not yet a main interface or serving proof. See [FAIL](../docs/migration-rollout-real-activation-readback-20261203.md).
+
 2026-12-03 Prepared cleanup-turnover is rejected performance evidence, not a main interface or flow. Fixed scalar median+2.688042% fails original+5%; exact Remove counters do not imply completed provenance or one saved range/file. Existing main scalar ownership and native/WAL suffix remain. See [record](../docs/files-prepared-turnover-screen-20261203.md).
 
 2026-12-03 Map native cut HeadHash admission to Authority's existing 32/64 compatibility contract; SHA256 and complete source-cut identity stay strict. Separate real weighted planner/executor composition from full Meta/Auth native/activation rollout. See [record](../docs/native-migration-headhash-20261203.md).

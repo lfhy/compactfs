@@ -1,3 +1,5 @@
+2026-12-03 [Real activation readback conflict](../docs/migration-rollout-real-activation-readback-20261203.md): OPEN actual three-process/public-Step counterexample; authorized barriers change the full inventory, coordinator rejects after real completion. Full production migration remains unqualified.
+
 2026-12-03 [Prepared-turnover screen](../docs/files-prepared-turnover-screen-20261203.md): NOT_ADOPTED after fixed three-pair scalar median+2.688042% below+5%; main has no candidate PrepareAcquireAfterRelease API or turnover path.
 
 2026-12-03 [Native migration HeadHash compatibility](../docs/native-migration-headhash-20261203.md): real weighted nonempty source heads are 32 hex; native planning now accepts this existing Authority format and legacy64, retaining strict SHA256/exact cut binding.

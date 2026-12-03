@@ -1,0 +1,252 @@
+{
+  "schema_version": 1,
+  "status": "OPEN_REPRODUCED_PRODUCTION_COORDINATOR_ACTIVATION_READBACK_CONFLICT",
+  "production_fix_implemented": false,
+  "base_commit": "6867eb2a",
+  "main_during_runtime": "02bdba83 (same Go/module source)",
+  "artifact_root": "/srv/compactfs-xfs/disk2/cpfs-rollout-activation-cut-20261203-tjtXajuH/attempt-v2-preparation",
+  "scope": "public coordinator Step plus three real mTLS Authority Node.Start/activationLoop/ReadBarrier processes; source journal/image/native files, domain callback and selected-Meta drain/quiesce envelopes are explicit fixtures, not real Meta/Auth/operator conversion",
+  "source_positions": [
+    "cmd/cluster/migration_rollout.go:1488",
+    "cmd/cluster/migration_rollout.go:1533",
+    "cmd/cluster/migration_rollout.go:1579",
+    "fs/cluster/authority/hashicorp_authority.go:759",
+    "fs/cluster/authority/hashicorp_authority.go:811"
+  ],
+  "runtime": {
+    "exit_code": 1,
+    "wall_seconds": 0.4320225715637207,
+    "log_sha256": "e9e6e87cb1a26b68ea639c81d1ecbdee10fdee77d0bfab9a5c30566911c87da5",
+    "terminal": {
+      "ActiveCount": 1,
+      "AfterDigest": "56031da11b8c2b0c730f224fa5aa03c1c8670ba2438405c9fb68c276c2f95ac2",
+      "BeforeDigest": "05a7dc2ec78ae3836cca00793c6802547eb875404d218ea2d7951ca82ed8f82a",
+      "Classification": "REPRODUCED",
+      "CleanupOK": true,
+      "InvariantsOK": true,
+      "PublicStep": {
+        "Done": false,
+        "Error": "migration target proof rejected: HashiCorp target readback changed after confirm",
+        "Status": {
+          "Phase": "target_confirming"
+        }
+      },
+      "RealCompletionCount": 1,
+      "Stage": "after-real-activation"
+    },
+    "members": [
+      {
+        "member": 1,
+        "application_last_committed_applied": [
+          3,
+          3,
+          3
+        ],
+        "application_head_hash": "69b43b1cdd3953f888efcc5a7ad4f860",
+        "application_domain_applied": {
+          "inode-attributes": 2,
+          "namespace": 1,
+          "writer-lease": 3
+        },
+        "test_domain_values_watermarks_restore_counts_equal": true,
+        "term": 2,
+        "raft_before": {
+          "Last": 2,
+          "Commit": 2,
+          "Applied": 2
+        },
+        "raft_after": {
+          "Last": 4,
+          "Commit": 4,
+          "Applied": 4
+        },
+        "active_after": true,
+        "raft_store_hash_changed": true,
+        "identity_bootstrap_snapshots_unchanged": true
+      },
+      {
+        "member": 2,
+        "application_last_committed_applied": [
+          3,
+          3,
+          3
+        ],
+        "application_head_hash": "69b43b1cdd3953f888efcc5a7ad4f860",
+        "application_domain_applied": {
+          "inode-attributes": 2,
+          "namespace": 1,
+          "writer-lease": 3
+        },
+        "test_domain_values_watermarks_restore_counts_equal": true,
+        "term": 2,
+        "raft_before": {
+          "Last": 2,
+          "Commit": 2,
+          "Applied": 2
+        },
+        "raft_after": {
+          "Last": 4,
+          "Commit": 3,
+          "Applied": 3
+        },
+        "active_after": false,
+        "raft_store_hash_changed": true,
+        "identity_bootstrap_snapshots_unchanged": true
+      },
+      {
+        "member": 3,
+        "application_last_committed_applied": [
+          3,
+          3,
+          3
+        ],
+        "application_head_hash": "69b43b1cdd3953f888efcc5a7ad4f860",
+        "application_domain_applied": {
+          "inode-attributes": 2,
+          "namespace": 1,
+          "writer-lease": 3
+        },
+        "test_domain_values_watermarks_restore_counts_equal": true,
+        "term": 2,
+        "raft_before": {
+          "Last": 2,
+          "Commit": 2,
+          "Applied": 2
+        },
+        "raft_after": {
+          "Last": 4,
+          "Commit": 3,
+          "Applied": 3
+        },
+        "active_after": false,
+        "raft_store_hash_changed": true,
+        "identity_bootstrap_snapshots_unchanged": true
+      }
+    ],
+    "one_attempt": true
+  },
+  "cleanup": {
+    "AllJoined": true,
+    "authority_child_processes": 3,
+    "direct_helper_invocations": 6,
+    "lifecycle_command_invocations": 4,
+    "released_loopback_endpoints": 3,
+    "mechanism": "private pidfd-owned direct processes, atomic command metadata, per-helper deadline, exact Wait/reap and aggregate join; exception failure-window qualification not performed",
+    "independently_checked_metadata_files": 19,
+    "independently_checked_distinct_process_identities_absent": 13
+  },
+  "frozen_inputs": {
+    "count": 1584,
+    "manifest_sha256": "02dbcaecafdeceec67b594efb44739f230d4a9aa75a1aae31aa3fa270c0c44d9",
+    "pre_review_map_preserved": true,
+    "private_test_only_changes": [
+      "new regression",
+      "new helper ownership fixture",
+      "existing child launcher optional pidfd/afterStart/termination test hook",
+      "standalone public-Step adapter"
+    ],
+    "production_Go_module_delta": []
+  },
+  "builds": [
+    {
+      "name": "build-helper",
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "/srv/compactfs-xfs/disk2/cpfs-rollout-activation-cut-20261203-tjtXajuH/attempt-v2-preparation/bin/public-step-helper",
+        "/srv/compactfs-xfs/disk2/cpfs-rollout-activation-cut-20261203-tjtXajuH/attempt-v2-preparation/source/helper.go"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 0.8794581890106201,
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "build-authority",
+      "argv": [
+        "go",
+        "test",
+        "-c",
+        "-o",
+        "/srv/compactfs-xfs/disk2/cpfs-rollout-activation-cut-20261203-tjtXajuH/attempt-v2-preparation/bin/authority.test",
+        "./fs/cluster/authority"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 4.785812854766846,
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "ELFs": {
+    "authority.test": "d28cc725e8fc835614fcff7bc458161951d6b9484f0f69b7f7f74284d9c72b95",
+    "public-step-helper": "f893c531deaf781c05f7e83f1163c60d9b3f7f2707bf90562d959fec5516b9ec"
+  },
+  "main_documentation_gates": [
+    {
+      "name": "repository",
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "wall_seconds": 1.7853741645812988,
+      "log_sha256": "38a6cbbaf732ac9dac0e5050d99582accd877b837451584ea994b9107cb42c2d"
+    },
+    {
+      "name": "vet",
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "wall_seconds": 0.5687403678894043,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "build",
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "wall_seconds": 1.467484951019287,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "main_go_module_files_unchanged": 1581,
+  "cache_reused": true,
+  "first_attempt": "attempt-v1-native-cut stopped earlier at32-character HeadHash; retained unchanged, not activation evidence",
+  "repair_boundary": [
+    "retain complete pre-release and offline inventory/tamper/intact-root rollback checks",
+    "do not exclude raft.db or refresh expected digest arbitrarily",
+    "need consistent owner-side logical store evidence plus versioned authorized activation transition",
+    "must accommodate real Meta FenceAll/Auth Bootstrap application effects, beyond this nop callback fixture"
+  ],
+  "not_qualified": [
+    "complete production Meta/Auth native/operator migration",
+    "post-cut application writes",
+    "repair or serving promotion",
+    "cross-host",
+    "physical power loss",
+    "throughput"
+  ]
+}
