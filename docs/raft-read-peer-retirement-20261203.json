@@ -1,0 +1,198 @@
+{
+  "version": 1,
+  "status": "LOCAL_LIVENESS_FIX_MAIN_GATES_PASS",
+  "source_parent": "1a79d1ef7be7fe63d5f3dc075bf066c5de440f31",
+  "effective_inputs": 1634,
+  "source_files": [
+    {
+      "repository_path": "utils/raft/read.go",
+      "candidate_path": "/srv/compactfs-xfs/disk2/cpfs-sdk-current-profile-20261203-c31seo5o/lost-wake-draft/read.go",
+      "sha256": "77b5be7bae61fd93ff9b1d79295fa1e442ec7400e7676bd1e76b37c5fa50ecd2"
+    },
+    {
+      "repository_path": "utils/raft/read_retirement_test.go",
+      "candidate_path": "/srv/compactfs-xfs/disk2/cpfs-sdk-current-profile-20261203-c31seo5o/lost-wake-draft/read_retirement_test.go",
+      "sha256": "f06c142a497ee28b4c1e75b3ca805ece90f2a25a6230fefbb366ea81e5940935"
+    }
+  ],
+  "focused": {
+    "old-normal-v1": {
+      "compile_exit": 0,
+      "run_exit": 1,
+      "run_seconds": 1.0150252762250602,
+      "run_log_sha256": "e8e64fe56472272e476a8696546331692074030c550e547f98fd2f44e79df88a",
+      "elf": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-sdk-current-profile-20261203-c31seo5o/lost-wake-draft/old-normal-v1/raft.test",
+        "bytes": 13177511,
+        "sha256": "9724b6deeb5d178c53431db175ef592a70351af76eb8b135af631471b88e9b18"
+      },
+      "new_fixture_nodes_joined": 3,
+      "new_fixture_ports_rebound_and_closed": 3
+    },
+    "fixed-normal-v1": {
+      "compile_exit": 0,
+      "run_exit": 0,
+      "run_seconds": 2.917249893769622,
+      "run_log_sha256": "b2de1f4d8d2d9a271c755fb94c95ff36af442846a2e5d5cec099038dfe09cac4",
+      "elf": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-sdk-current-profile-20261203-c31seo5o/lost-wake-draft/fixed-normal-v1/raft.test",
+        "bytes": 13178743,
+        "sha256": "8376d1f042af167490117b2e72c457248ce45a2dd9ee7c7ee059f73f8c8d1251"
+      },
+      "new_fixture_nodes_joined": 9,
+      "new_fixture_ports_rebound_and_closed": 9
+    },
+    "fixed-race-v1": {
+      "compile_exit": 0,
+      "run_exit": 0,
+      "run_seconds": 4.018662322778255,
+      "run_log_sha256": "f15ec58d36ecae52c9eeb9768084a23afcb65aa7390fc4e72128e94e64dd8a3e",
+      "elf": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-sdk-current-profile-20261203-c31seo5o/lost-wake-draft/fixed-race-v1/raft-race.test",
+        "bytes": 17128004,
+        "sha256": "47cac174005a1770b7d00742cbf8285bc47a68df96c6732ff34e5894174a0f02"
+      },
+      "new_fixture_nodes_joined": 9,
+      "new_fixture_ports_rebound_and_closed": 9
+    }
+  },
+  "main_pass": [
+    {
+      "name": "affected-normal",
+      "argv": [
+        "go",
+        "test",
+        "./utils/raft"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/cpfs-sdk-current-profile-20261203-c31seo5o/main-lost-wake/tmp",
+      "seconds": 30.534127510152757,
+      "returncode": 0,
+      "log_sha256": "0cb4365a49dc014c54c11b97fc55e8e5a872b3a0ac9dd9fb198dbb65ac5264fa",
+      "inputs_unchanged": true
+    },
+    {
+      "name": "affected-race",
+      "argv": [
+        "go",
+        "test",
+        "-race",
+        "./utils/raft"
+      ],
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/cpfs-sdk-current-profile-20261203-c31seo5o/main-lost-wake/tmp",
+      "seconds": 33.1419179411605,
+      "returncode": 0,
+      "log_sha256": "65b000bf71e3123cf6d1fec9f452f1639ce1287419114ed1d2ae5d8dff200012",
+      "inputs_unchanged": true
+    },
+    {
+      "name": "repository",
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "seconds": 112.52252571191639,
+      "returncode": 0,
+      "log_sha256": "2e3d15bc04a63966749d425122668f4dd1dc75294dc0dc2ce9ecd08e9db51ad8",
+      "inputs_unchanged": true
+    },
+    {
+      "name": "vet",
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "seconds": 1.7020253129303455,
+      "returncode": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "inputs_unchanged": true
+    },
+    {
+      "name": "build",
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "seconds": 4.527800021227449,
+      "returncode": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "inputs_unchanged": true
+    }
+  ],
+  "preserved_failure": {
+    "name": "repository",
+    "argv": [
+      "go",
+      "test",
+      "./..."
+    ],
+    "CGO_ENABLED": "0",
+    "GOWORK": "off",
+    "TMPDIR": "/srv/compactfs-xfs/disk2/cpfs-sdk-current-profile-20261203-c31seo5o/main-lost-wake/tmp",
+    "seconds": 117.0340386601165,
+    "returncode": 1,
+    "log_sha256": "6cfe9e68a9b599cf2bb182b30ea0149ec13eb7beceee1d67ec1c6459b0aa58dd",
+    "inputs_unchanged": true
+  },
+  "failure_classification": "Root runner chose an overlong TMPDIR; five Unix socket packages failed at 123..148 byte paths. No source changes before successful short-disk2-TMPDIR recovery. Original FAIL remains retained.",
+  "main_source_guard_scope": "First runner guarded 1632 Go/root-module files; its omitted two vendored module files match prior focused baseline and HEAD in SUPPLEMENTAL-MODULES.json. Recovery guards all1634 inputs; final complete manifest equals focused normal/race.",
+  "product_build": {
+    "sha256": "aa2f1b2ee27dd8a7b21a740b2bf5220e01937dde584c4666160a645cfefb4814",
+    "vcs_revision": "1a79d1ef7be7fe63d5f3dc075bf066c5de440f31",
+    "vcs_modified": true,
+    "note": "Precommit build on parent+dirty, not falsely stamped final commit."
+  },
+  "private_artifact_root": "/srv/compactfs-xfs/disk2/cpfs-sdk-current-profile-20261203-c31seo5o",
+  "private_receipts": {
+    "lost-wake-draft/FREEZE.json": "359668f289a9295235e7e13ff12914856c34241bd8955589c90f6b8b5d117e9e",
+    "BUDGET.json": "7fe24712d207b2a0a8c3e5dcecef7607fb23157ecf503f08b0e42a3e26a053c6",
+    "OFFLINE-ACCOUNTING.json": "931db900ed7b7af3119f8b526c4387e847602e6cd8fe462c3278c70820a32e9e",
+    "diagnostic-report.json": "0e748b8832971785ba6b0af5a1117b83b3459f06c798cece8b996579bc544e5f",
+    "diagnostic-summary.json": "f174bff25879c42300551f27ea187d878afba4ea0ad773becf2474b5b33d3e2e",
+    "main-lost-wake/results.json": "2527ce2e8c2095b94fe4484f3849a789a92a005272a1060cf584998877ee97f4",
+    "main-lost-wake-recovery/results.json": "8194e9971c2d5a9228d8cbe3df633c09d8cbbea555872440adabc9f8df90b79b"
+  },
+  "diagnostic": {
+    "source_head": "1a79d1ef7be7fe63d5f3dc075bf066c5de440f31",
+    "clean_product_sha256": "946642b90fa9d86bed076c392e4cfbbf5be20a80b8b47982990868a40b8dcaf9",
+    "files": 216,
+    "budget": 632000,
+    "timed_ops_per_second": [
+      163.728,
+      174.178,
+      174.27
+    ],
+    "full_readback": true,
+    "rf3_path_content_sha_equal": true,
+    "failures": 0,
+    "all_combined_durable_closed": true,
+    "retained_kv_observation": 9137
+  },
+  "claims": {
+    "public_distributed_interfaces_added": 0,
+    "formats_changed": false,
+    "sync_or_ack_boundaries_changed": false,
+    "ordinary_throughput_or_p99_improvement": false,
+    "formal_old_current_qualification": false,
+    "production_hashicorp_cutover_complete": false,
+    "cross_physical_host_or_power_loss": false
+  }
+}

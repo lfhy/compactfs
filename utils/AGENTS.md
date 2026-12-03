@@ -1,3 +1,5 @@
+2026-12-03 Weighted Raft read rounds now notice a skipped prior RPC owner that retired before the failed round ended. Keep fresh nonce/quorum/Apply and ordinary failure backoff; no public interface or persistent format changes. See [record](../docs/raft-read-peer-retirement-20261203.md).
+
 2026-12-03 hashicorpraft now retains its actual snapshot-store directory handle and exposes bounded owned durable observations; no second raft.db handle, alternate publisher or filesystem/database atomicity claim. The authority consumer owns completed-FSM/native/quorum interpretation. See [record](../docs/hashicorp-durable-state-verification-20261203.md).
 
 2026-12-03 Owned Raft RangeLogs, startup-only store borrowing and completed-FSM capture positions support strict Authority cold recovery without a new wire protocol. Keep context scopes revocable, returned records owned and errors empty; these local observations never establish commit or quorum. See [cold replay record](../docs/hashicorp-native-cold-replay-20261203.md).

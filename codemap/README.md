@@ -1,3 +1,5 @@
+2026-12-03 The weighted read-peer retirement record covers a real lost-notification regression and fresh-round scheduling repair. Its same-host SDK216 diagnostic is not formal throughput or production cutover qualification. See [record](../docs/raft-read-peer-retirement-20261203.md).
+
 2026-12-03 [Durable HashiCorp verification](../docs/hashicorp-durable-state-verification-20261203.md) adds actual owned snapshot/log recovery evidence to complete native verification, within one real barrier/application window. It remains local and cannot authorize product serving or resolve the original coordinator transition alone.
 
 2026-12-03 Online HashiCorp native verification now has one real owner barrier/current-cut window and four independently reconstructing native callbacks. It accepts exact existing legacy/abort encodings and compares full contents even at zero delta. This is a local integrity function; whole-target initialization/authorization/coordinator and performance/physical acceptance remain separate. See [record](../docs/hashicorp-online-native-verification-20261203.md).

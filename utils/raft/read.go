@@ -61,7 +61,7 @@ func (r *Node) ReadBarrier(ctx context.Context) error {
 		return err
 	}
 	for {
-		ok, err := r.readQuorumRound(ctx, term, target, targetTerm, targetTermKnown)
+		ok, skipped, err := r.readQuorumRound(ctx, term, target, targetTerm, targetTermKnown)
 		if err != nil {
 			return err
 		}
@@ -76,6 +76,25 @@ func (r *Node) ReadBarrier(ctx context.Context) error {
 		if r.role != "leader" || r.state.Term != term {
 			r.mu.Unlock()
 			return ErrNotLeader
+		}
+		// A cancelled owner from an earlier read may have retired while this
+		// round was collecting its other replies. Its signal precedes this
+		// lock, so checking availability and capturing changed must be one
+		// operation. Only peers actually skipped by this round can trigger
+		// an immediate retry; ordinary failed replies retain the backoff.
+		retry := false
+		for _, id := range skipped {
+			if !r.readInflight[id] {
+				retry = true
+				break
+			}
+		}
+		if retry {
+			r.mu.Unlock()
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			continue
 		}
 		changed := r.changed
 		r.mu.Unlock()
@@ -93,10 +112,10 @@ func (r *Node) ReadBarrier(ctx context.Context) error {
 		}
 	}
 }
-func (r *Node) readQuorumRound(parent context.Context, term, target, targetTerm uint64, targetTermKnown bool) (bool, error) {
+func (r *Node) readQuorumRound(parent context.Context, term, target, targetTerm uint64, targetTermKnown bool) (bool, []string, error) {
 	var nonce [16]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
-		return false, err
+		return false, nil, err
 	}
 	readID := hex.EncodeToString(nonce[:])
 	ctx, cancel := context.WithTimeout(parent, r.cfg.RPCTimeout)
@@ -106,16 +125,16 @@ func (r *Node) readQuorumRound(parent context.Context, term, target, targetTerm 
 	r.mu.Lock()
 	if err := r.availableLocked(); err != nil {
 		r.mu.Unlock()
-		return false, err
+		return false, nil, err
 	}
 	if r.role != "leader" || r.state.Term != term {
 		r.mu.Unlock()
-		return false, ErrNotLeader
+		return false, nil, ErrNotLeader
 	}
 	weight := r.members[r.cfg.NodeID].Weight
 	if weight > r.total/2 {
 		r.mu.Unlock()
-		return true, nil
+		return true, nil, nil
 	}
 	q := r.requestLocked("append")
 	q.ReadID = readID
@@ -128,15 +147,20 @@ func (r *Node) readQuorumRound(parent context.Context, term, target, targetTerm 
 			if err != nil {
 				r.failLocked(err)
 				r.mu.Unlock()
-				return false, err
+				return false, nil, err
 			}
 		}
 		q.PrevLogTerm = targetTerm
 	}
 	results := make(chan weightedVoteResult, len(r.members))
 	pending := 0
+	var skipped []string
 	for id, m := range r.members {
-		if id == r.cfg.NodeID || m.Weight == 0 || r.readInflight[id] {
+		if id == r.cfg.NodeID || m.Weight == 0 {
+			continue
+		}
+		if r.readInflight[id] {
+			skipped = append(skipped, id)
 			continue
 		}
 		peer := id
@@ -159,30 +183,30 @@ func (r *Node) readQuorumRound(parent context.Context, term, target, targetTerm 
 		select {
 		case <-ctx.Done():
 			if err := parent.Err(); err != nil {
-				return false, err
+				return false, nil, err
 			}
 			if r.ctx.Err() != nil {
-				return false, ErrClosed
+				return false, nil, ErrClosed
 			}
-			return false, nil
+			return false, skipped, nil
 		case result := <-results:
 			pending--
 			r.mu.Lock()
 			if err := r.availableLocked(); err != nil {
 				r.mu.Unlock()
-				return false, err
+				return false, nil, err
 			}
 			response := result.response
 			valid := result.err == nil && response.NodeID == result.id && response.ConfigHash == r.state.ConfigHash
 			if valid && response.Term > r.state.Term {
 				if err := r.stepDownLocked(response.Term); err != nil {
 					r.mu.Unlock()
-					return false, err
+					return false, nil, err
 				}
 			}
 			if r.role != "leader" || r.state.Term != term {
 				r.mu.Unlock()
-				return false, ErrNotLeader
+				return false, nil, ErrNotLeader
 			}
 			if valid && response.Term == term && response.ReadID == readID && response.Success && response.MatchIndex == target {
 				previousVoting := r.peerVoting[result.id]
@@ -201,11 +225,11 @@ func (r *Node) readQuorumRound(parent context.Context, term, target, targetTerm 
 			quorum := weight > r.total/2
 			r.mu.Unlock()
 			if quorum {
-				return true, nil
+				return true, nil, nil
 			}
 		}
 	}
-	return false, nil
+	return false, skipped, nil
 }
 func (r *Node) waitReadApplied(ctx context.Context, term, target uint64) error {
 	for {

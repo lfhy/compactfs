@@ -1,3 +1,5 @@
+2026-12-03 Handoff the weighted read peer-retirement repair with its actual old timeout/new focused normal-race evidence. Keep the clean-parent SDK216 diagnostic and source-derived independent budget separate from performance improvement; full production transition remains open. See [record](../docs/raft-read-peer-retirement-20261203.md).
+
 2026-12-03 Handoff durable verification with actual malformed-name failure/fix and frozen source/ELF validation. Keep original fixture errors and interrupted review distinct from final gates, and leave product init/transition/coordinator/release/performance/physical acceptance OPEN. See [record](../docs/hashicorp-durable-state-verification-20261203.md).
 
 2026-12-03 Handoff the online native verification function with exact frozen inputs, full native equality and legacy/abort compatibility failures/fixes. Keep the interrupted validation distinct from semantic failures and final successful gates; preserve all physical/operator/performance acceptance gaps. See [online verification](../docs/hashicorp-online-native-verification-20261203.md).

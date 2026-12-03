@@ -1,3 +1,5 @@
+2026-12-03 Preserve old-source lost-wake failure, exact fixed sources/ELFs and original ordinary-failure backoff. Small current SDK profiling/full readback/RF3 and stopped DB accounting are diagnostic evidence only; do not convert their throughput into a causal speedup. See [record](../../docs/raft-read-peer-retirement-20261203.md).
+
 2026-12-03 Carry forward local durable verification, strict snapshot/native proof scope and its conservative availability limits. No new performance matrix; the user cap is per independent matrix, not historical cumulative. See [record](../../docs/hashicorp-durable-state-verification-20261203.md).
 
 2026-12-03 Keep SourceLast global and native Applied domain-local in online replay records. Explicit DTOs cannot mint startup capabilities or authorize serving. Preserve original focused/legacy/abort sources and all actual FAIL/interruption evidence, final source binding and remaining whole-target transition/release-intent blockers. See [online verification](../../docs/hashicorp-online-native-verification-20261203.md).
