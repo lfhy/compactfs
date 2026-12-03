@@ -203,17 +203,17 @@ func (e *Engine) advanceSnapshotReceipt(ctx context.Context, seq uint64) error {
 	return nil
 }
 
-func (e *Engine) currentSnapshotFingerprint(ctx context.Context) (namespaceSnapshotFingerprint, error) {
+func (e *Engine) currentSnapshotFingerprint(ctx context.Context) (_ namespaceSnapshotFingerprint, err error) {
 	file, err := os.CreateTemp("", ".compactfs-namespace-verify-*")
 	if err != nil {
 		return namespaceSnapshotFingerprint{}, err
 	}
 	path := file.Name()
-	defer os.Remove(path)
+	defer func() { err = errors.Join(err, os.Remove(path)) }()
 	closed := false
 	defer func() {
 		if !closed {
-			_ = file.Close()
+			err = errors.Join(err, file.Close())
 		}
 	}()
 	snapshotter, ok := e.base.(meta.Snapshotter)

@@ -56,13 +56,33 @@ type LocalSnapshotInfo struct {
 }
 
 // SnapshotParticipant couples one registered event domain to its native state
-// capture and startup restore. Both callbacks run without an Authority gate.
+// capture, startup restore and optional online verification. Capture and Restore
+// retain their original snapshot-owner contexts. Online Verify runs with the
+// Authority admission gate and Raft Apply lock held. None may reenter Authority.
 // Capture runs with Raft Apply serialized; it must read one stable native state
 // whose marker equals cut.Applied. Restore is called before retained Raft tail
 // replay and must fail closed rather than install into an active target.
 type SnapshotParticipant struct {
 	Capture func(context.Context, SnapshotDomain) ([]byte, error)
 	Restore func(context.Context, SnapshotDomain) error
+	// Verify reconstructs an original image plus an exact committed domain
+	// tail and compares complete current native contents without changing the
+	// active owner. It must not call back into Authority. Its explicit owned
+	// inputs confer no startup, migration or serving authority.
+	Verify func(context.Context, SnapshotDomain, NativeSnapshotReplay) error
+}
+
+// NativeSnapshotReplay is an explicit local verification input, not a startup
+// capability or an authorization. SourceLast is the entire original neutral
+// image's global Last; Applied is the current domain watermark. Entries contains
+// only this domain's committed records strictly above SourceLast, in order.
+// An empty tail requires Applied == image.Applied, which may be < SourceLast.
+// Every Verify callback receives independent copies of entries and payloads.
+type NativeSnapshotReplay struct {
+	Version    int
+	SourceLast uint64
+	Applied    uint64
+	Entries    []Entry
 }
 
 type localSnapshotDomainHeader struct {

@@ -41,8 +41,9 @@ type snapshotStartupReplayScope struct {
 
 type startupReplayCut struct {
 	Status
-	fence   *MigrationFence
-	control *SnapshotFenceControl
+	fence     *MigrationFence
+	control   *SnapshotFenceControl
+	watermark raftFSMWatermark
 }
 
 type startupControlIdentity struct {
@@ -136,6 +137,13 @@ func bindSnapshotStartupReplay(ctx context.Context, image AuthoritySnapshotImage
 // are charged before strict decoding/copying. Dynamic consensus status is not
 // compared to persisted state. The existing apply/lifetime guards are held.
 func (a *Authority) validatedStartupJournal(ctx context.Context, image AuthoritySnapshotImage, previous raftFSMWatermark) ([]Entry, startupReplayCut, error) {
+	return a.validatedNativeJournal(ctx, image, &previous, nil)
+}
+
+// additionalCharge lets the online verifier share one mandatory raw-byte and
+// record budget with its source image. The cold path retains its old bound.
+// Callers hold raftApplyMu and lifecycle ownership throughout this read.
+func (a *Authority) validatedNativeJournal(ctx context.Context, image AuthoritySnapshotImage, previous *raftFSMWatermark, additionalCharge func([]byte, []byte) error) ([]Entry, startupReplayCut, error) {
 	var journal []Entry
 	var disk Status
 	var cut startupReplayCut
@@ -152,6 +160,11 @@ func (a *Authority) validatedStartupJournal(ctx context.Context, image Authority
 			size := int64(len(key)) + int64(len(raw))
 			if raw == nil || size > MaxSnapshotBytes-used {
 				return fmt.Errorf("%w: startup journal byte limit or missing record", ErrRaftFSMRestoreOrder)
+			}
+			if additionalCharge != nil {
+				if err := additionalCharge(key, raw); err != nil {
+					return err
+				}
 			}
 			used += size
 			return ctx.Err()
@@ -190,9 +203,10 @@ func (a *Authority) validatedStartupJournal(ctx context.Context, image Authority
 		if err := decodeHashiCorpObservedJSON(raw, &wm); err != nil {
 			return fmt.Errorf("%w: %v", ErrRaftFSMWatermark, err)
 		}
-		if wm != previous || wm.Sequence != disk.Applied || wm.HeadHash != disk.HeadHash {
+		if previous != nil && wm != *previous || wm.Sequence != disk.Applied || wm.HeadHash != disk.HeadHash {
 			return ErrRaftFSMWatermark
 		}
+		cut.watermark = wm
 		if bucket := tx.Bucket(migrationFenceBucket); bucket != nil {
 			if raw := bucket.Get(migrationFenceKey); raw != nil {
 				if err := charge(migrationFenceKey, raw); err != nil {
@@ -280,7 +294,7 @@ func (a *Authority) validatedStartupJournal(ctx context.Context, image Authority
 			}
 		}
 		if control := cut.control; control != nil && control.Engine == EngineHashiCorpRaft && control.EngineVersion == EngineVersionV1 &&
-			(control.Index == 0 || control.Term == 0 || control.Index > previous.Index || control.Term > previous.Term) {
+			(control.Index == 0 || control.Term == 0 || control.Index > wm.Index || control.Term > wm.Term) {
 			return fmt.Errorf("%w: startup control exceeds its durable FSM frontier", ErrMigrationMismatch)
 		}
 		return ctx.Err()

@@ -1,3 +1,5 @@
+2026-12-03 Map the real Authority barrier/strict journal/native Verify flow and local DTO ownership separately from cold Restore capability and future authorized transition proof. There is no new RPC, on-disk format, storage option or dependency direction. See [online verification](../docs/hashicorp-online-native-verification-20261203.md).
+
 2026-12-03 Map real Meta first-start phases as held initialization, durable Complete, independent FenceAll/placement identity/namespace Files readiness, fixed operator grant and original fresh-quorum admission. Tests qualify the actual product mechanism only; they do not implement an external transition producer/consumer. See [Meta process record](../docs/meta-hashicorp-first-start-serving-process-20261203.md).
 
 2026-12-03 Map the owned startup store handle, complete retained history, image-bound native reconstruction, crash-safe retained Authority cut and completed-FSM capture frontier. Record additive local interfaces separately from distributed wire/consensus APIs; no format or acknowledgement change. See [cold replay record](../docs/hashicorp-native-cold-replay-20261203.md).

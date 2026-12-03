@@ -52,6 +52,7 @@ func NewEngine(base meta.Engine, authority *clustermeta.Authority, domain string
 	if err := authority.RegisterSnapshotParticipant(domain, clustermeta.SnapshotParticipant{
 		Capture: e.captureSnapshot,
 		Restore: e.restoreSnapshot,
+		Verify:  e.verifySnapshotReplay,
 	}); err != nil {
 		return nil, err
 	}

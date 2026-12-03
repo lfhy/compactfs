@@ -429,4 +429,17 @@ func TestAuthAuthoritySnapshotStartupReplayGobProcessOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cross-process native reconstruction rejected complete equivalent records: %v", err)
 	}
+	// The public online participant must use the same full-schema logical
+	// comparison, including recovery audit, retired users and revocations.
+	before, err := os.ReadFile(db.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := native.SnapshotParticipant().Verify(ctx, cut, authority.NativeSnapshotReplay{Version: 1, SourceLast: 9, Applied: 5}); err != nil {
+		t.Fatalf("online zero-tail cross-process native comparison: %v", err)
+	}
+	after, err := os.ReadFile(db.Path())
+	if err != nil || !bytes.Equal(before, after) || native.snapshot.Load() != snapshot {
+		t.Fatal("online cross-process comparison changed raw native bytes or RAM", err)
+	}
 }

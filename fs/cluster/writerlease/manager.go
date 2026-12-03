@@ -176,6 +176,7 @@ func newManager(a *authority.Authority, max int, now func() time.Time) (*Manager
 	if err := a.RegisterSnapshotParticipant(Domain, authority.SnapshotParticipant{
 		Capture: m.CaptureSnapshot,
 		Restore: m.RestoreSnapshot,
+		Verify:  m.VerifySnapshot,
 	}); err != nil {
 		return nil, err
 	}

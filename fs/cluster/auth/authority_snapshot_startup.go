@@ -14,10 +14,11 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
-// verifyAuthorityStartupReplay runs with the live applyMu held. Its production
-// caller obtains the exact image-bound proof from Authority; no live Apply,
-// mutationMu, RPC or Authority admission is entered here. The active database
-// and published pointer remain untouched, including on verification failures.
+// verifyAuthorityStartupReplay runs with the live applyMu held. Restore obtains
+// its image-bound startup proof from Authority; the separate online verifier
+// validates an explicit replay DTO before reusing this private reconstruction.
+// No live Apply, mutationMu, RPC or Authority admission is entered here. The
+// active database and published pointer remain untouched, including on failure.
 func (s *Server) verifyAuthorityStartupReplay(ctx context.Context, cut authority.SnapshotDomain, tables authSnapshotTables, proof authority.SnapshotStartupReplayProof) (err error) {
 	if proof.Version != 1 || proof.Applied < cut.Applied {
 		return errors.New("invalid Auth startup replay cut")

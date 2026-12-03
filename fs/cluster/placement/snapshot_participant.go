@@ -101,7 +101,7 @@ func NewSnapshotParticipant(cfg SnapshotParticipantConfig) (*SnapshotParticipant
 
 // Callbacks returns the callbacks accepted by Authority.RegisterSnapshotParticipant.
 func (p *SnapshotParticipant) Callbacks() authority.SnapshotParticipant {
-	return authority.SnapshotParticipant{Capture: p.Capture, Restore: p.Restore}
+	return authority.SnapshotParticipant{Capture: p.Capture, Restore: p.Restore, Verify: p.Verify}
 }
 
 // Capture validates the Authority cut against the live placement watermark and
@@ -291,6 +291,13 @@ func (p *SnapshotParticipant) restoreStartupReplay(ctx context.Context, image au
 	if previous != current {
 		return fmt.Errorf("%w: startup replay ends at %d, store applied %d", ErrSnapshotCut, previous, current)
 	}
+	return p.compareSnapshotReplay(ctx, image, current, proof.Entries)
+}
+
+// compareSnapshotReplay owns only private reconstruction resources. Its caller
+// holds the live operation/apply guards and validates the supplied range. It
+// never pins or writes the live Store, including for a zero-entry range.
+func (p *SnapshotParticipant) compareSnapshotReplay(ctx context.Context, image authority.SnapshotDomain, current uint64, entries []authority.Entry) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -317,7 +324,7 @@ func (p *SnapshotParticipant) restoreStartupReplay(ctx context.Context, image au
 	if p.sourceIdentity != p.identity && !shadow.pinStorageIdentity(p.identity) {
 		return fmt.Errorf("%w: reconstruction changed before local identity pin", ErrSnapshotIdentity)
 	}
-	for _, entry := range proof.Entries {
+	for _, entry := range entries {
 		if err = ctx.Err(); err != nil {
 			return err
 		}

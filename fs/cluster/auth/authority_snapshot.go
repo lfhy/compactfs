@@ -29,11 +29,11 @@ type authSnapshotRecord struct{ key, value []byte }
 type authSnapshotTables [4][]authSnapshotRecord
 
 // SnapshotParticipant binds the live native Auth store to Authority's serialized
-// FSM capture/restore callbacks. The caller must register it before starting
-// consensus and must not expose a target until Authority restore completes.
+// FSM capture/restore and read-only verification callbacks. Register it before
+// starting consensus; do not expose a target until Authority restore completes.
 // Restore owns a single native transaction; it never replaces the open file.
 func (s *Server) SnapshotParticipant() authority.SnapshotParticipant {
-	return authority.SnapshotParticipant{Capture: s.captureAuthoritySnapshot, Restore: s.restoreAuthoritySnapshot}
+	return authority.SnapshotParticipant{Capture: s.captureAuthoritySnapshot, Restore: s.restoreAuthoritySnapshot, Verify: s.verifyAuthoritySnapshot}
 }
 
 func validateAuthSnapshotCut(cut authority.SnapshotDomain) error {

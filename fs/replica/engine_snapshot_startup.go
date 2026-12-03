@@ -40,6 +40,13 @@ func (e *Engine) verifyStartupSnapshotReplay(ctx context.Context, image clusterm
 	if previous != applied {
 		return fmt.Errorf("%w: startup replay ends at %d, native is %d", errNamespaceSnapshot, previous, applied)
 	}
+	return e.compareSnapshotReplay(ctx, image, applied, proof.Entries)
+}
+
+// compareSnapshotReplay only reads the active engine. The caller holds
+// snapshotMu and has validated either Authority's startup proof or its online
+// verification range. It does not create or advance a recovery receipt.
+func (e *Engine) compareSnapshotReplay(ctx context.Context, image clustermeta.SnapshotDomain, applied uint64, entries []clustermeta.Entry) (err error) {
 	before, err := meta.ReadReplicatedSequence(ctx, e.base, e.domain)
 	if err != nil {
 		return err
@@ -65,7 +72,7 @@ func (e *Engine) verifyStartupSnapshotReplay(ctx context.Context, image clusterm
 		return err
 	}
 	defer func() { err = errors.Join(err, scratch.Close()) }()
-	for _, entry := range proof.Entries {
+	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
