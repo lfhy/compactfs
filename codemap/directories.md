@@ -1,3 +1,5 @@
+2026-12-03 cmd/server/first_start_serving_process_linux_test.go owns opt-in real Meta/Data subprocess orchestration and complete first-start native/product/failover/minority/cold-recovery assertions. Test configuration and credentials remain in owned artifacts; no new production package, option or protocol. See [record](../docs/meta-hashicorp-first-start-serving-process-20261203.md).
+
 2026-12-03 Native cold recovery adds authority/snapshot_startup_replay.go and its actual cold/control/crash regressions, replica/engine_snapshot_startup.go, Auth full typed snapshot-tail comparison, placement/lease consumers, raftstore/range_logs.go and hashicorpraft startup_replay/capture_position callback scopes. Existing package ownership and dependency direction remain; no new directory or protocol. See [record](../docs/hashicorp-native-cold-replay-20261203.md).
 
 2026-12-02 `cmd/server/migration_authority.go` exposes strict prepare/rollback
