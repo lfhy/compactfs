@@ -1,3 +1,5 @@
+2026-12-04 本步仅增加显式 protocol2 持久授权尝试历史、response2 和 state7 staging。初次真实 Meta/Auth capture QA FAIL 已保留并做版本化修复；局部门禁实值见报告。完整迁移 consumer、coordinator切换、性能与跨机/掉电仍 OPEN，不能据本步提升总体验收。 见[实现与实测记录](hashicorp-serving-authorization-history-20261204.md)。
+
 2026-12-04 新增局部能力：固定leader锚的all-member LocalOnly native/durable捕获。最终五门禁与14份证据/真实产品资源审计通过，仅局部PASS，不能提升整体验收；Meta正面仅静止owned-Data heartbeat窗口，繁忙可用性/whole-target转换/物理和性能资格继续OPEN。 见[接口与实测记录](hashicorp-member-state-capture-20261204.md)。
 
 2026-12-04 局部通过：serving release plan/resume 与本地 CLI 已有四包普通/race、全仓/vet/purebuild和真实Meta/Auth partial→business→resume→换主/冷恢复证据。证明内容仍由trusted operator负责，夹具proof未运行全员验证；完整v6转换、原coordinator读回、fenced rollback及性能/物理项继续OPEN，不提升整体验收状态。 见[执行与实测记录](hashicorp-serving-release-plan-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 显式 HashiCorp serving history：原始 origin、grant 前持久 intent、新 capture/member response2、rollout state7。局部机制与完整切换、性能/物理资格分开记录。 见[实现与实测记录](../docs/hashicorp-serving-authorization-history-20261204.md)。
+
 2026-12-04 [HashiCorp成员本地采集](../docs/hashicorp-member-state-capture-20261204.md)：新增Leader/Follower完整native/durable观察与exact admin/CLI，固定原leader锚；静止heartbeat窗口真实产品资格与busy拒绝分开记录，全员迁移/性能/物理仍OPEN。
 
 2026-12-04 新增首启 serving release plan/resume 本地执行器：完整固定 intent 先 Sync，逐成员发布精确 grant，业务/重选主/冷恢复后按原计划重试。整体生产转换与性能资格仍分开验收。 见[执行与验收记录](../docs/hashicorp-serving-release-plan-20261204.md)。

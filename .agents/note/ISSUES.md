@@ -1,3 +1,5 @@
+2026-12-04 OPEN：完整控制历史与 whole-target verified consumer、原 coordinator raw raft.db readback、durable release_pending 串联及 started fenced rollback；busy capture、正式 old/new 性能、在线重建写入和物理资格仍未闭合。新增 origin/intent 仅覆盖受支持 publisher；特权删除全组文件、恢复旧 seed不在保证内。首次 capture 计数兼容 FAIL 原件必须保留。 见[实现与实测记录](../../docs/hashicorp-serving-authorization-history-20261204.md)。
+
 2026-12-04 OPEN：真实Meta高频40ms×3 Data heartbeat约75Raft barrier/s，成员Last长期领先Commit/Applied一条，完整稳定frontier采集可保守拒绝；正面测试显式暂停仅自有Data心跳，不能授busy可用性或operator drain资格。另仍OPEN原coordinator raw-raft.db读回、全员语义proof/控制历史/serving consumer、v6完整迁移和fenced rollback、正式old/new性能/在线重建写入/剩余门禁与跨物理机/真实掉电。 见[接口与实测记录](../../docs/hashicorp-member-state-capture-20261204.md)。
 
 2026-12-04 CLOSED scoped 本地 immutable release intent/partial grant retry：先 Sync完整plan，逐成员固定原grant并Sync，错误可留partial，业务/换主/冷恢复后Resume保持原proof/time/Complete；实际普通/race/全仓/vet/build及资源审计通过。OPEN 全员外部证明验证、原v6/coordinator读回接线、完整held/control历史与fenced rollback。新 API 信任operator的opaque proof验证声明，实际产品使用fixture，不能据此宣称完整HashiCorp生产切换或性能/跨机/掉电通过。 见[执行与实测记录](../../docs/hashicorp-serving-release-plan-20261204.md)。

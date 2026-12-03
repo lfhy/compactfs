@@ -5,12 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 
 	"github.com/lfhy/compactfs/utils/hashicorpraft"
 	"github.com/lfhy/compactfs/utils/raftstore"
 )
 
 const HashiCorpMemberStateCaptureVersion = uint32(1)
+
+// HashiCorpMemberStateCaptureHistoryVersion is only the history-bearing response
+// version; the independently bounded request retains its original v1 schema.
+const HashiCorpMemberStateCaptureHistoryVersion = uint32(2)
 
 // HashiCorpMemberStateCaptureRequest binds one local member to a separately
 // obtained leader application anchor and the original v2 migration chain.
@@ -42,22 +47,23 @@ type HashiCorpMemberStateObserver func(context.Context, HashiCorpMemberStateWind
 // HashiCorpMemberStateCaptureBinding binds eight original canonical records.
 // Local activation Complete is intentionally neither required nor certified.
 type HashiCorpMemberStateCaptureBinding struct {
-	RolloutMigrationID       string `json:"rollout_migration_id"`
-	AuthorityMigrationID     string `json:"authority_migration_id"`
-	TargetMigrationID        string `json:"target_migration_id"`
-	TargetDigest             string `json:"target_digest"`
-	AuthorityMigrationSHA256 string `json:"authority_migration_sha256"`
-	TargetManifestSHA256     string `json:"target_manifest_sha256"`
-	ReceiptSHA256            string `json:"receipt_sha256"`
-	RestoreSidecarSHA256     string `json:"restore_sidecar_sha256"`
-	ActivationHoldSHA256     string `json:"activation_hold_sha256"`
-	ServingHoldSHA256        string `json:"serving_hold_sha256"`
-	ActivationReleaseSHA256  string `json:"activation_release_sha256"`
-	BundleSHA256             string `json:"bundle_sha256"`
-	SeedInventorySHA256      string `json:"seed_inventory_sha256"`
-	SeedStateSHA256          string `json:"seed_state_sha256"`
-	CompletedInventorySHA256 string `json:"completed_inventory_sha256"`
-	CanonicalRecordsSHA256   string `json:"canonical_records_sha256"`
+	RolloutMigrationID       string                             `json:"rollout_migration_id"`
+	AuthorityMigrationID     string                             `json:"authority_migration_id"`
+	TargetMigrationID        string                             `json:"target_migration_id"`
+	TargetDigest             string                             `json:"target_digest"`
+	AuthorityMigrationSHA256 string                             `json:"authority_migration_sha256"`
+	TargetManifestSHA256     string                             `json:"target_manifest_sha256"`
+	ReceiptSHA256            string                             `json:"receipt_sha256"`
+	RestoreSidecarSHA256     string                             `json:"restore_sidecar_sha256"`
+	ActivationHoldSHA256     string                             `json:"activation_hold_sha256"`
+	ServingHoldSHA256        string                             `json:"serving_hold_sha256"`
+	ActivationReleaseSHA256  string                             `json:"activation_release_sha256"`
+	BundleSHA256             string                             `json:"bundle_sha256"`
+	SeedInventorySHA256      string                             `json:"seed_inventory_sha256"`
+	SeedStateSHA256          string                             `json:"seed_state_sha256"`
+	CompletedInventorySHA256 string                             `json:"completed_inventory_sha256"`
+	CanonicalRecordsSHA256   string                             `json:"canonical_records_sha256"`
+	ServingHistory           *HashiCorpFirstStartServingHistory `json:"serving_history,omitempty"`
 }
 
 // HashiCorpMemberStateCapture is local-only read-only recovery/native evidence.
@@ -146,6 +152,9 @@ func (a *Authority) CaptureHashiCorpMemberState(ctx context.Context, request Has
 		Binding: member.binding, SourceImageSHA256: native.SourceImageSHA256, SourceLast: native.SourceLast, Identity: native.Identity, Application: native.Application, FSM: native.FSM, Domains: native.Domains, RaftBefore: native.RaftBefore, RaftAfter: native.RaftAfter,
 		StoreSHA256: durable.out.StoreSHA256, DurableSHA256: durable.out.DurableSHA256, Control: durable.out.Control, ControlLogMatched: durable.out.ControlLogMatched, Snapshots: durable.out.Snapshots, BaseID: durable.out.BaseID, CoveredThrough: durable.out.CoveredThrough,
 		Records: native.Records + durable.out.Records + member.records, Bytes: native.Bytes + durable.out.Bytes + member.bytes}
+	if out.Binding.ServingHistory != nil {
+		out.Version = HashiCorpMemberStateCaptureHistoryVersion
+	}
 	raw, err := marshalHashiCorpMemberCapture(out, false)
 	if err != nil {
 		return zero, err
@@ -246,7 +255,7 @@ func (v *memberStateVerification) capture(ctx context.Context, a *Authority, r *
 	if err != nil {
 		return err
 	}
-	if before != after {
+	if !reflect.DeepEqual(before, after) {
 		return fmt.Errorf("%w: member canonical evidence changed during capture", ErrMigrationMismatch)
 	}
 	window = HashiCorpMemberStateWindow{Application: cloneMemberApplication(native.Application), Raft: r.node.Status()}
@@ -307,5 +316,5 @@ func cloneMemberApplication(c HashiCorpApplicationCut) HashiCorpApplicationCut {
 	return c
 }
 func memberCaptureBinding(b ProductInitializationCaptureBinding) HashiCorpMemberStateCaptureBinding {
-	return HashiCorpMemberStateCaptureBinding{RolloutMigrationID: b.RolloutMigrationID, AuthorityMigrationID: b.AuthorityMigrationID, TargetMigrationID: b.TargetMigrationID, TargetDigest: b.TargetDigest, AuthorityMigrationSHA256: b.AuthorityMigrationSHA256, TargetManifestSHA256: b.TargetManifestSHA256, ReceiptSHA256: b.ReceiptSHA256, RestoreSidecarSHA256: b.RestoreSidecarSHA256, ActivationHoldSHA256: b.ActivationHoldSHA256, ServingHoldSHA256: b.ServingHoldSHA256, ActivationReleaseSHA256: b.ActivationReleaseSHA256, BundleSHA256: b.BundleSHA256, SeedInventorySHA256: b.SeedInventorySHA256, SeedStateSHA256: b.SeedStateSHA256, CompletedInventorySHA256: b.CompletedInventorySHA256, CanonicalRecordsSHA256: b.CanonicalRecordsSHA256}
+	return HashiCorpMemberStateCaptureBinding{RolloutMigrationID: b.RolloutMigrationID, AuthorityMigrationID: b.AuthorityMigrationID, TargetMigrationID: b.TargetMigrationID, TargetDigest: b.TargetDigest, AuthorityMigrationSHA256: b.AuthorityMigrationSHA256, TargetManifestSHA256: b.TargetManifestSHA256, ReceiptSHA256: b.ReceiptSHA256, RestoreSidecarSHA256: b.RestoreSidecarSHA256, ActivationHoldSHA256: b.ActivationHoldSHA256, ServingHoldSHA256: b.ServingHoldSHA256, ActivationReleaseSHA256: b.ActivationReleaseSHA256, BundleSHA256: b.BundleSHA256, SeedInventorySHA256: b.SeedInventorySHA256, SeedStateSHA256: b.SeedStateSHA256, CompletedInventorySHA256: b.CompletedInventorySHA256, CanonicalRecordsSHA256: b.CanonicalRecordsSHA256, ServingHistory: cloneFirstStartServingHistory(b.ServingHistory)}
 }

@@ -1,3 +1,5 @@
+2026-12-04 增量实现 serving protocol2：Start前 origin与grant前持久intent，丢grant仍可观察attempted；typed capture/member response2保留旧v1严格校验，rollout state7与显式CLI策略不自动升级。原始QA失败与最终门禁见报告；whole-transition/完整控制历史/coordinator/fencedrollback、正式性能及跨机掉电继续OPEN。 见[实现与实测记录](hashicorp-serving-authorization-history-20261204.md)。
+
 2026-12-04 增量实现：CaptureHashiCorpMemberState及exact admin/CLI固定外部原leader文件/cut，核完整native与本地恢复链，不要求follower产品owner/Complete。漂移先判NotReady，已知不完整frontier先拒绝；卷格式/Sync/Lease/Fencing/RF3/导出与默认引擎不变。原繁忙拒绝与静止心跳窗口正面结果分开，最终五门禁与真实Meta/Auth资源/14份证据审计通过；整体迁移/正式性能/物理仍OPEN。 见[接口与实测记录](hashicorp-member-state-capture-20261204.md)。
 
 2026-12-04 增量结果：独立首启 serving release v1 plan/.complete 与 prepare/resume CLI 完成，固定全员intent先持久化，再补齐原授权；业务/换主/冷恢复后精确重试。普通/race/全仓/vet/纯Go构建与真实Meta/Auth资源复核通过。原coordinator post-activation完整inventory读回、全员证明/控制历史/verified consumer及安全回滚仍OPEN；没有新增性能或物理资格。 见[执行与实测记录](hashicorp-serving-release-plan-20261204.md)。

@@ -452,9 +452,12 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		t.Fatal(err)
 	}
 	bundleSum := sha256.Sum256(bundleRaw)
-	hold, err := cm.BuildHashiCorpFirstStartActivationHoldWithServing(fence.MigrationID, manifest, target, hex.EncodeToString(bundleSum[:]), seedSHA, now, "auth")
+	hold, err := cm.BuildHashiCorpFirstStartActivationHoldWithServingHistory(fence.MigrationID, manifest, target, hex.EncodeToString(bundleSum[:]), seedSHA, now, "auth")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if hold.ServingProtocolVersion != 2 {
+		t.Fatal("actual auth fixture did not opt into durable serving history protocol")
 	}
 	for _, id := range ids {
 		if err := cm.PublishHashiCorpFirstStartActivationHold(roots[id], hold); err != nil {
@@ -501,6 +504,38 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	holdSHA, err := cm.HashiCorpFirstStartActivationHoldSHA256(hold)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// A history result carries the exact local typed observation. The input
+	// request and actual owner remain their original v1 schemas.
+	assertCaptureServingHistory := func(label, node string, got *cm.HashiCorpFirstStartServingHistory, attempted, granted bool) {
+		t.Helper()
+		local, err := cm.ReadHashiCorpFirstStartServingHistory(t.Context(), roots[node], node, "auth")
+		if err != nil || got == nil || !reflect.DeepEqual(*got, local) {
+			t.Fatalf("auth captured history differs from exact local Read label=%s node=%s: captured=%+v local=%+v err=%v", label, node, got, local, err)
+		}
+		originRaw, err := os.ReadFile(cm.HashiCorpFirstStartServingHistoryOriginPath(roots[node]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		originSum := sha256.Sum256(originRaw)
+		leafRaw, err := os.ReadFile(cm.HashiCorpFirstStartServingHoldPath(roots[node]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		leafSum := sha256.Sum256(leafRaw)
+		initialBootstrapSHA := ""
+		for _, member := range seed.Members {
+			if member.NodeID == node {
+				initialBootstrapSHA = member.BootstrapSHA256
+			}
+		}
+		if local.Version != 1 || local.NodeID != node || local.AuthorityService != "auth" ||
+			local.OriginSHA256 != hex.EncodeToString(originSum[:]) || local.ActivationHoldSHA256 != holdSHA ||
+			local.ServingHoldSHA256 != hex.EncodeToString(leafSum[:]) || local.SeedInventorySHA256 != seedSHA ||
+			initialBootstrapSHA == "" || local.BootstrapSHA256 != initialBootstrapSHA ||
+			local.AuthorizationAttempted != attempted || local.Granted != granted || (!attempted && local.AuthorizationSHA256 != "") {
+			t.Fatalf("auth captured history lost initial bootstrap/static/attempt binding label=%s node=%s: %+v", label, node, local)
+		}
 	}
 	captureRequest := cm.ProductInitializationCaptureRequest{Version: cm.ProductInitializationCaptureVersion, AuthorityService: "auth",
 		RolloutMigrationID: fence.MigrationID, TargetDigest: target.TargetDigest, ReceiptSHA256: receiptSHA, ActivationHoldSHA256: holdSHA,
@@ -584,6 +619,10 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("actual held Auth initialization capture: %v", err)
 	}
+	if initializedCapture.Version != cm.ProductInitializationCaptureHistoryVersion {
+		t.Fatalf("history protocol Auth capture returned wrong result version: %d", initializedCapture.Version)
+	}
+	assertCaptureServingHistory("initial", ids[leader], initializedCapture.Binding.ServingHistory, false, false)
 	if initializedCapture.AuthorityService != "auth" || !initializedCapture.Owner.AuthBootstrapped || initializedCapture.Owner.MetaFenceAll || initializedCapture.Owner.MetaAuthorityBound || initializedCapture.Owner.MetaServicesOpened ||
 		initializedCapture.Owner.NodeID != ids[leader] || initializedCapture.Owner.Term != leaderStatus.Term || initializedCapture.Owner.Activation != leaderStatus.Activation ||
 		initializedCapture.Live.Term != leaderStatus.Term || !initializedCapture.Live.Active || initializedCapture.Durable.Native.SourceImageSHA256 != captureRequest.SourceImageSHA256 ||
@@ -598,6 +637,10 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		initializedEffects.Capture.Owner != initializedCapture.Owner || initializedEffects.Capture.Durable.Native.SourceImageSHA256 != captureRequest.SourceImageSHA256 || initializedEffects.Capture.Durable.Native.Application.Last != 2 {
 		t.Fatalf("effects do not bind unchanged Auth native/application state: %+v", initializedEffects)
 	}
+	if initializedEffects.Capture.Version != cm.ProductInitializationCaptureHistoryVersion {
+		t.Fatalf("history protocol Auth effects nested capture returned wrong result version: %d", initializedEffects.Capture.Version)
+	}
+	assertCaptureServingHistory("initial-effects", ids[leader], initializedEffects.Capture.Binding.ServingHistory, false, false)
 	sanitizedEffects, err := json.Marshal(initializedEffects)
 	if err != nil {
 		t.Fatal(err)
@@ -733,7 +776,7 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 				targetMember = candidate
 			}
 		}
-		if targetMember.NodeID == "" || !proof.LocalOnly || proof.Version != cm.HashiCorpMemberStateCaptureVersion || proof.AuthorityService != "auth" || proof.ExpectedNodeID != id ||
+		if targetMember.NodeID == "" || !proof.LocalOnly || proof.Version != cm.HashiCorpMemberStateCaptureHistoryVersion || proof.AuthorityService != "auth" || proof.ExpectedNodeID != id ||
 			proof.Identity.NodeID != id || proof.Identity.PeerNodeID != targetMember.PeerNodeID || proof.Identity.ClusterID != identity.ClusterID || proof.Identity.Incarnation != targetMember.Incarnation || proof.Identity.Epoch != targetMember.Epoch || proof.Identity.GroupID != target.GroupID || proof.Identity.Generation != target.Generation || len(proof.Identity.ConfigurationSHA256) != 64 ||
 			proof.Application.NodeID != id || proof.Application.PeerNodeID != targetMember.PeerNodeID || !sameMemberSharedCut(proof.Application, memberExpected) || !reflect.DeepEqual(proof.ExpectedApplication, memberExpected) ||
 			proof.LeaderNodeID != memberRequest.LeaderNodeID || proof.LeaderTerm != memberRequest.LeaderTerm || proof.LeaderEvidenceSHA256 != leaderEvidenceSHA || proof.SourceImageSHA256 != captureRequest.SourceImageSHA256 || proof.SourceLast != image.Last ||
@@ -741,6 +784,7 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 			proof.StoreSHA256 == "" || proof.DurableSHA256 == "" || proof.SHA256 == "" || proof.Records == 0 || proof.Bytes == 0 || len(proof.Domains) != 1 {
 			t.Fatalf("local member evidence lost source/target/application/identity binding: member=%s proof=%+v", id, proof)
 		}
+		assertCaptureServingHistory("local-member", id, proof.Binding.ServingHistory, false, false)
 		if proof.RaftBefore.NodeID != id || proof.RaftAfter.NodeID != id || proof.RaftBefore.Term != memberRequest.LeaderTerm || proof.RaftAfter.Term != memberRequest.LeaderTerm || proof.RaftBefore.LeaderID != memberRequest.LeaderNodeID || proof.RaftAfter.LeaderID != memberRequest.LeaderNodeID ||
 			proof.RaftBefore.Last != proof.RaftBefore.Commit || proof.RaftBefore.Commit != proof.RaftBefore.Applied || proof.RaftBefore.Last != proof.RaftAfter.Last || proof.RaftAfter.Last != proof.RaftAfter.Commit || proof.RaftAfter.Commit != proof.RaftAfter.Applied || proof.CoveredThrough != proof.RaftBefore.Applied {
 			t.Fatalf("member lacks a complete stable local recovery frontier: %s", id)
@@ -860,6 +904,119 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	}
 	t.Logf("real held auth local member captures=3 leaderEvidence=%s zeroActivationFollower=%s; no quorum/product-owner/Complete/serving inference", leaderEvidenceSHA, followerID)
 
+	// This is durable local serving history, not a verified transition proof.
+	// Preserve the actual initial origin and each first authorization intent
+	// across Prepare, partial publication, business, re-election and cold join.
+	type servingHistoryState struct {
+		Version                uint32 `json:"version"`
+		NodeID                 string `json:"node_id"`
+		AuthorityService       string `json:"authority_service"`
+		OriginSHA256           string `json:"origin_sha256"`
+		ActivationHoldSHA256   string `json:"activation_hold_sha256"`
+		ServingHoldSHA256      string `json:"serving_hold_sha256"`
+		SeedInventorySHA256    string `json:"seed_inventory_sha256"`
+		BootstrapSHA256        string `json:"bootstrap_sha256"`
+		IntentSHA256           string `json:"intent_sha256,omitempty"`
+		AuthorizationAttempted bool   `json:"authorization_attempted"`
+		AuthorizationSHA256    string `json:"authorization_sha256,omitempty"`
+		Granted                bool   `json:"granted"`
+	}
+	servingHistoryRuntime := make(map[string]map[string]servingHistoryState)
+	servingHistoryOrigins := make(map[string][]byte, len(ids))
+	servingHistoryIntents := make(map[string][]byte, len(ids))
+	servingHistoryBootstrap := make(map[string]string, len(ids))
+	for _, member := range seed.Members {
+		servingHistoryBootstrap[member.NodeID] = member.BootstrapSHA256
+	}
+	recordServingHistory := func(phase string, authorized map[string][]byte) {
+		t.Helper()
+		if _, exists := servingHistoryRuntime[phase]; exists {
+			t.Fatalf("duplicate serving history phase %q", phase)
+		}
+		observed := make(map[string]servingHistoryState, len(ids))
+		for _, id := range ids {
+			state, err := cm.ReadHashiCorpFirstStartServingHistory(t.Context(), roots[id], id, "auth")
+			if err != nil {
+				t.Fatalf("read actual auth serving history phase=%s node=%s: %v", phase, id, err)
+			}
+			originRaw, err := os.ReadFile(cm.HashiCorpFirstStartServingHistoryOriginPath(roots[id]))
+			if err != nil || len(originRaw) == 0 {
+				t.Fatalf("actual auth history origin missing phase=%s node=%s: %v", phase, id, err)
+			}
+			if original, exists := servingHistoryOrigins[id]; exists {
+				if !bytes.Equal(originRaw, original) {
+					t.Fatalf("auth serving history origin changed phase=%s node=%s", phase, id)
+				}
+			} else {
+				servingHistoryOrigins[id] = append([]byte(nil), originRaw...)
+			}
+			originSum := sha256.Sum256(originRaw)
+			leafRaw, err := os.ReadFile(cm.HashiCorpFirstStartServingHoldPath(roots[id]))
+			if err != nil {
+				t.Fatal(err)
+			}
+			leafSum := sha256.Sum256(leafRaw)
+			bootstrap, bootstrapErr := hex.DecodeString(state.BootstrapSHA256)
+			if state.Version != 1 || state.NodeID != id || state.AuthorityService != "auth" ||
+				state.OriginSHA256 != hex.EncodeToString(originSum[:]) || state.ActivationHoldSHA256 != holdSHA ||
+				state.ServingHoldSHA256 != hex.EncodeToString(leafSum[:]) || state.SeedInventorySHA256 != seedSHA ||
+				bootstrapErr != nil || len(bootstrap) != sha256.Size || state.BootstrapSHA256 != strings.ToLower(state.BootstrapSHA256) {
+				t.Fatalf("auth serving history lost exact origin/hold/member/seed binding phase=%s node=%s: %+v", phase, id, state)
+			}
+			if original, exists := servingHistoryBootstrap[id]; !exists || original != state.BootstrapSHA256 {
+				t.Fatalf("auth serving history differs from the actual initializing seed bootstrap phase=%s node=%s", phase, id)
+			}
+			wantGrant, shouldBeGranted := authorized[id]
+			if state.AuthorizationAttempted != shouldBeGranted || state.Granted != shouldBeGranted {
+				t.Fatalf("auth serving history wrong attempted/granted phase=%s node=%s: %+v", phase, id, state)
+			}
+			intentRaw, intentErr := os.ReadFile(cm.HashiCorpFirstStartServingHistoryIntentPath(roots[id]))
+			intentSHA := ""
+			if !shouldBeGranted {
+				if !errors.Is(intentErr, os.ErrNotExist) || state.AuthorizationSHA256 != "" {
+					t.Fatalf("auth Prepare/capture created authorization intent phase=%s node=%s: %v", phase, id, intentErr)
+				}
+			} else {
+				if intentErr != nil || len(intentRaw) == 0 {
+					t.Fatalf("auth authorization lacks durable intent phase=%s node=%s: %v", phase, id, intentErr)
+				}
+				if original, exists := servingHistoryIntents[id]; exists {
+					if !bytes.Equal(intentRaw, original) {
+						t.Fatalf("auth serving intent changed phase=%s node=%s", phase, id)
+					}
+				} else {
+					servingHistoryIntents[id] = append([]byte(nil), intentRaw...)
+				}
+				intentSum := sha256.Sum256(intentRaw)
+				intentSHA = hex.EncodeToString(intentSum[:])
+				grantSum := sha256.Sum256(wantGrant)
+				grantRaw, grantErr := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
+				if grantErr != nil || !bytes.Equal(grantRaw, wantGrant) || state.AuthorizationSHA256 != hex.EncodeToString(grantSum[:]) {
+					t.Fatalf("auth intent/grant drifted from original exact plan phase=%s node=%s: %v", phase, id, grantErr)
+				}
+			}
+			observed[id] = servingHistoryState{Version: state.Version, NodeID: state.NodeID, AuthorityService: state.AuthorityService,
+				OriginSHA256: state.OriginSHA256, ActivationHoldSHA256: state.ActivationHoldSHA256, ServingHoldSHA256: state.ServingHoldSHA256,
+				SeedInventorySHA256: state.SeedInventorySHA256, BootstrapSHA256: state.BootstrapSHA256, IntentSHA256: intentSHA,
+				AuthorizationAttempted: state.AuthorizationAttempted, AuthorizationSHA256: state.AuthorizationSHA256, Granted: state.Granted}
+		}
+		servingHistoryRuntime[phase] = observed
+		// Publish only typed status and digests; raw origin/intent/grant bytes
+		// remain private to the exact-byte assertions above.
+		runtimeRaw, err := json.Marshal(struct {
+			Version          uint32                                    `json:"version"`
+			AuthorityService string                                    `json:"authority_service"`
+			Phases           map[string]map[string]servingHistoryState `json:"phases"`
+		}{1, "auth", servingHistoryRuntime})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "serving-history-runtime.json"), runtimeRaw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recordServingHistory("before", nil)
+
 	proofBytes := []byte("explicit operator fixture: Auth product serving admission only")
 	fixtureProof := sha256.Sum256(proofBytes)
 	proofSHA := hex.EncodeToString(fixtureProof[:])
@@ -891,6 +1048,7 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 			t.Fatalf("Prepare published a serving grant for %s: %v", id, err)
 		}
 	}
+	recordServingHistory("prepared", nil)
 	// Simulate a stopped all-member publication with the exact original bytes
 	// for the current leader; the other two members remain durably held.
 	if err := cm.PublishHashiCorpFirstStartServingAuthorizationForVerifiedTransition(roots[completionNodeID], completionNodeID, "auth", roots[completionNodeID], proofSHA, authorizedAt); err != nil {
@@ -922,6 +1080,7 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		}
 	}
 	assertPartialRelease()
+	recordServingHistory("partial", map[string][]byte{completionNodeID: plannedAuthorization[completionNodeID]})
 	resumeServingRelease := func() {
 		t.Helper()
 		result, err := cm.ResumeHashiCorpFirstStartServingRelease(t.Context(), planPath, roots)
@@ -943,6 +1102,11 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	// claim a never-served phase, absence of Issue calls or serving permission.
 	if grantedEffects, err := captureEffects(leader, "admin-ak", strings.Repeat("a", 32), captureRequest); err != nil || grantedEffects.TailEntries != 0 {
 		t.Fatalf("unchanged application effects rejected merely for a grant: %+v %v", grantedEffects, err)
+	} else {
+		if grantedEffects.Capture.Version != cm.ProductInitializationCaptureHistoryVersion {
+			t.Fatalf("history protocol Auth granted effects nested capture returned wrong result version: %d", grantedEffects.Capture.Version)
+		}
+		assertCaptureServingHistory("granted-effects", ids[leader], grantedEffects.Capture.Binding.ServingHistory, true, true)
 	}
 	expectedCatalog := map[string]bool{"": true}
 	assertServices := func(index int, name string) {
@@ -1003,6 +1167,7 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	// resumption fills only the missing fixed-target grants.
 	assertPartialRelease()
 	resumeServingRelease()
+	recordServingHistory("final", plannedAuthorization)
 	var commonReleaseSHA string
 	for _, id := range ids {
 		authorization, err := cm.LoadHashiCorpFirstStartServingAuthorization(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
@@ -1040,11 +1205,16 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	if err != nil || replacementCapture.Owner.NodeID != ids[leader] || replacementCapture.Owner.Term != leaderStatus.Term || replacementCapture.Owner.Term <= initializedCapture.Owner.Term || replacementCapture.Owner.Activation != leaderStatus.Activation || replacementCapture.Durable.Native.Application.Last != 3 || replacementCapture.Durable.Native.Application.DomainApplied["auth"] != 3 {
 		t.Fatalf("replacement capture did not bind its current owner and original-image tail: owner=%+v err=%v", replacementCapture.Owner, err)
 	}
+	if replacementCapture.Version != cm.ProductInitializationCaptureHistoryVersion {
+		t.Fatalf("history protocol Auth replacement capture returned wrong result version: %d", replacementCapture.Version)
+	}
+	assertCaptureServingHistory("replacement-business-tail", ids[leader], replacementCapture.Binding.ServingHistory, true, true)
 	if _, err := captureEffects(leader, "admin-ak", strings.Repeat("a", 32), captureRequest); err == nil {
 		t.Fatal("replacement classified original source plus business tail as initialization")
 	}
 	assertServices(leader, "authorized-after-failover")
 	resumeServingRelease()
+	recordServingHistory("reelected", plannedAuthorization)
 	leader, _ = waitAuthFirstStartServingLeader(t, httpClient, nodes, 4, true, oldTerm)
 	minorityFollower := 3 - oldLeader - leader
 	nodes[minorityFollower].stop(t)
@@ -1084,6 +1254,7 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	nodes[minorityFollower] = startAuthFirstStartServingProcess(t, root, specs[minorityFollower])
 	waitAuthFirstStartServingLeader(t, httpClient, nodes, 4, true, oldTerm)
 	resumeServingRelease()
+	recordServingHistory("cold", plannedAuthorization)
 	for _, id := range ids {
 		raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
 		if err != nil {

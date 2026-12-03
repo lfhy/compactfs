@@ -1,3 +1,5 @@
+2026-12-04 真实首启 fixture 显式使用 serving protocol2，核原 seed bootstrap/origin/intent 在 partial→business→resume→换主/冷恢复不变，并检查 typed capture/member response v2；opaque proof 仍是 operator fixture，不能称整体迁移资格。 见[实现与实测记录](../../docs/hashicorp-serving-authorization-history-20261204.md)。
+
 2026-12-04 实际Auth Run注册exact member admin RPC，observer用当前native不可变身份快照，拒绝physical/过期/撤销/版本漂移。Follower无需Bootstrap owner/Complete；旧capture-init/effects仍按原leader语义。真实三进程固定原leader锚及采集前后零grant/不激活断言。 见[接口与实测记录](../../docs/hashicorp-member-state-capture-20261204.md)。
 
 2026-12-04 实际三 Auth 首启夹具先准备持久全员 plan，只向 leader 发布原单成员精确 grant，真实业务后 Resume，重选主及冷恢复后再次核对原 plan/三份 grant 字节。proof 明示 operator fixture，不称全员转换证明验证；保留原签名代数、撤销、少数派拒绝和资源回收断言。 见[执行与验收记录](../../docs/hashicorp-serving-release-plan-20261204.md)。

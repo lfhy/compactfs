@@ -94,7 +94,17 @@ func PublishHashiCorpFirstStartServingHold(directory, nodeID, service string) er
 	if err != nil {
 		return err
 	}
-	return publishHashicorpFirstStartActivationFile(HashiCorpFirstStartServingHoldPath(path), raw)
+	if err := publishHashicorpFirstStartActivationFile(HashiCorpFirstStartServingHoldPath(path), raw); err != nil {
+		return err
+	}
+	if hold.ServingProtocolVersion == HashiCorpFirstStartServingHistoryProtocolVersion {
+		binding, err := loadFirstStartServingBindingBase(path, nodeID, service)
+		if err != nil {
+			return err
+		}
+		return publishFirstStartServingHistoryOrigin(context.Background(), binding, defaultFirstStartServingReleaseIO())
+	}
+	return nil
 }
 
 func MarshalHashiCorpFirstStartServingHold(hold HashiCorpFirstStartServingHold) ([]byte, error) {
@@ -139,6 +149,15 @@ func LoadHashiCorpFirstStartServingAuthorization(path string) (HashiCorpFirstSta
 // automatically. completionDirectory must contain a real matching completion
 // chain; it may be another member's root because completion is leader-only.
 func PublishHashiCorpFirstStartServingAuthorizationForVerifiedTransition(directory, nodeID, service, completionDirectory, transitionProofSetSHA256 string, authorizedAt time.Time) error {
+	return publishHashiCorpFirstStartServingAuthorizationForVerifiedTransition(context.Background(), directory, nodeID, service, completionDirectory, transitionProofSetSHA256, authorizedAt, defaultFirstStartServingReleaseIO())
+}
+
+// Dependencies are local to this invocation, as for release-plan resume. An
+// intent visible after failed Sync must be re-synchronized before any grant.
+func publishHashiCorpFirstStartServingAuthorizationForVerifiedTransition(ctx context.Context, directory, nodeID, service, completionDirectory, transitionProofSetSHA256 string, authorizedAt time.Time, ops firstStartServingReleaseIO) error {
+	if err := servingReleaseContext(ctx); err != nil {
+		return err
+	}
 	auth, path, err := buildHashiCorpFirstStartServingAuthorizationForVerifiedTransition(directory, nodeID, service, completionDirectory, transitionProofSetSHA256, authorizedAt)
 	if err != nil {
 		return err
@@ -147,7 +166,26 @@ func PublishHashiCorpFirstStartServingAuthorizationForVerifiedTransition(directo
 	if err != nil {
 		return err
 	}
-	return publishHashicorpFirstStartActivationFile(HashiCorpFirstStartServingAuthorizationPath(path), raw)
+	binding, err := loadFirstStartServingBinding(path, nodeID, service)
+	if err != nil {
+		return err
+	}
+	if err := ensureFirstStartServingHistoryIntent(ctx, binding, raw, ops); err != nil {
+		return err
+	}
+	if err := servingReleaseContext(ctx); err != nil {
+		return err
+	}
+	grantPath := HashiCorpFirstStartServingAuthorizationPath(path)
+	if err := ops.PublishGrant(grantPath, raw); err != nil {
+		return err
+	}
+	if binding.hold.ServingProtocolVersion == HashiCorpFirstStartServingHistoryProtocolVersion {
+		if err := ensureFirstStartServingReleaseDurable(ctx, grantPath, raw, maxHashicorpFirstStartActivationBytes, ops); err != nil {
+			return err
+		}
+	}
+	return servingReleaseContext(ctx)
 }
 
 // buildHashiCorpFirstStartServingAuthorizationForVerifiedTransition validates
@@ -319,6 +357,10 @@ type firstStartServingBinding struct {
 	target           HashiCorpTargetManifest
 	leaf             HashiCorpFirstStartServingHold
 	holdSHA, leafSHA string
+	// Capture's charged static reader already owns and validated this release.
+	// Reuse it during history validation rather than perform uncharged I/O.
+	release    *HashiCorpFirstStartActivationRelease
+	releaseSHA string
 }
 
 func firstStartServingRequired(directory string) (bool, error) {
@@ -328,7 +370,7 @@ func firstStartServingRequired(directory string) (bool, error) {
 	}
 	hasHold := err == nil
 	if !hasHold {
-		for _, path := range []string{HashiCorpFirstStartServingHoldPath(directory), HashiCorpFirstStartServingAuthorizationPath(directory), HashiCorpFirstStartRestorePath(directory), HashiCorpFirstStartActivationReleasePath(directory), HashiCorpFirstStartActivationAttemptPath(directory), HashiCorpFirstStartActivationCompletePath(directory)} {
+		for _, path := range []string{HashiCorpFirstStartServingHoldPath(directory), HashiCorpFirstStartServingAuthorizationPath(directory), HashiCorpFirstStartRestorePath(directory), HashiCorpFirstStartActivationReleasePath(directory), HashiCorpFirstStartActivationAttemptPath(directory), HashiCorpFirstStartActivationCompletePath(directory), HashiCorpFirstStartServingHistoryOriginPath(directory), HashiCorpFirstStartServingHistoryIntentPath(directory)} {
 			if _, err := os.Lstat(path); err == nil {
 				return false, fmt.Errorf("%w: first-start serving evidence exists without activation anchor", ErrMigrationMismatch)
 			} else if !errors.Is(err, os.ErrNotExist) {
@@ -344,7 +386,7 @@ func firstStartServingRequired(directory string) (bool, error) {
 	if hold.RequireServing {
 		return true, nil
 	}
-	for _, path := range []string{HashiCorpFirstStartServingHoldPath(directory), HashiCorpFirstStartServingAuthorizationPath(directory)} {
+	for _, path := range []string{HashiCorpFirstStartServingHoldPath(directory), HashiCorpFirstStartServingAuthorizationPath(directory), HashiCorpFirstStartServingHistoryOriginPath(directory), HashiCorpFirstStartServingHistoryIntentPath(directory)} {
 		if _, err := os.Lstat(path); err == nil {
 			return false, fmt.Errorf("%w: serving evidence mixed with legacy activation anchor", ErrMigrationMismatch)
 		} else if !errors.Is(err, os.ErrNotExist) {
@@ -384,6 +426,11 @@ func loadFirstStartServingAnchor(directory, nodeID, service string) (HashiCorpFi
 	if !hold.RequireServing || hold.FormatVersion != hashicorpFirstStartServingActivationVersion || hold.AuthorityService != service || !validFirstStartAuthorityService(service) {
 		return zero, noTarget, "", fmt.Errorf("%w: serving anchor scope/protocol differs", ErrMigrationMismatch)
 	}
+	if hold.ServingProtocolVersion != HashiCorpFirstStartServingHistoryProtocolVersion {
+		if err := rejectFirstStartServingHistoryFiles(directory); err != nil {
+			return zero, noTarget, "", err
+		}
+	}
 	if err := validateHashiCorpFirstStartActivationHoldRuntime(directory); err != nil {
 		return zero, noTarget, "", err
 	}
@@ -416,6 +463,20 @@ func loadFirstStartServingAnchor(directory, nodeID, service string) (HashiCorpFi
 }
 
 func loadFirstStartServingBinding(directory, nodeID, service string) (firstStartServingBinding, error) {
+	var zero firstStartServingBinding
+	binding, err := loadFirstStartServingBindingBase(directory, nodeID, service)
+	if err != nil {
+		return zero, err
+	}
+	if binding.hold.ServingProtocolVersion == HashiCorpFirstStartServingHistoryProtocolVersion {
+		if _, err := readFirstStartServingHistory(context.Background(), binding, nil); err != nil {
+			return zero, err
+		}
+	}
+	return binding, nil
+}
+
+func loadFirstStartServingBindingBase(directory, nodeID, service string) (firstStartServingBinding, error) {
 	var zero firstStartServingBinding
 	path, err := normalizeHashiCorpEvidenceDirectory(directory)
 	if err != nil {

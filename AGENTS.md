@@ -1,3 +1,5 @@
+2026-12-04 首启 serving history 采用显式 protocol2，保存原 origin，并在任何受支持 grant 发布前持久 intent；coordinator state7 与新 CLI/TOML 只固定策略，旧状态不自动升级。新 capture/member 响应有显式 v2，旧 v1 校验不放宽。整体转换、性能与物理验收仍 OPEN。 见[实现与实测记录](docs/hashicorp-serving-authorization-history-20261204.md)。
+
 2026-12-04 新增HashiCorp member-local采集API/精确admin RPC/CLI，固定原leader cut与八份静态记录，不产生quorum/owner/Complete/serving权限。完整迁移、busy可用性、性能与物理资格仍OPEN。 见[接口与实测记录](docs/hashicorp-member-state-capture-20261204.md)。
 
 2026-12-04 首启 serving release 使用独立 v1 不可变全员计划和 completion sidecar；Prepare 先持久化 intent，Resume 只发布原授权字节并重建 file/parent Sync。外部 proof 仍由可信操作者验证，原 v6 coordinator、全员转换与性能/物理验收仍 OPEN。 见[执行与验收记录](docs/hashicorp-serving-release-plan-20261204.md)。

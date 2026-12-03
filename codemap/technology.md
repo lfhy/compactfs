@@ -1,3 +1,5 @@
+2026-12-04 不增加依赖，不改卷/WAL/native snapshot。新增两份 canonical bounded local record schema1；activation hold 仍2且 serving protocol2显式；rollout7，capture/member response2，effects wrapper/request/Owner仍1，旧响应字节及严格计数兼容。SHA仅绑定字节，不是签名或分布式权限。 见[实现与实测记录](../docs/hashicorp-serving-authorization-history-20261204.md)。
+
 2026-12-04 Go/module依赖与卷/WAL/snapshot版本不变；member证据v1/LocalOnly以SHA绑定返回簿记而非签名。真实mTLS多进程Meta/Auth为同宿主机制证据，Meta仅owned Data心跳暂停时取得完整frontier；不作跨机/掉电/吞吐结论。 见[接口与实测记录](../docs/hashicorp-member-state-capture-20261204.md)。
 
 2026-12-03 Durable observation uses the existing FileSnapshotStore publisher and an owned os.Root descriptor, bounded regular-file reads with inode/size/modtime rechecks, original CRC64/envelope/image digests and exact static config. Shared raw caps remain65536 records/64MiB; JSON names require valid UTF-8. SHA is an observation digest, not provenance/signature. CPFSAIM1/Raft/volume formats, dependencies and Sync stay unchanged. See [record](../docs/hashicorp-durable-state-verification-20261203.md).

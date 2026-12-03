@@ -148,6 +148,21 @@ func BuildHashiCorpFirstStartActivationHoldWithServing(rolloutMigrationID string
 	return hold, nil
 }
 
+// BuildHashiCorpFirstStartActivationHoldWithServingHistory explicitly opts in
+// to durable origin/authorization-intent history. Existing builders and their
+// canonical bytes remain unchanged; this still does not authorize serving.
+func BuildHashiCorpFirstStartActivationHoldWithServingHistory(rolloutMigrationID string, authority AuthorityMigrationManifest, target HashiCorpTargetManifest, bundleSHA256, seedInventorySHA256 string, now time.Time, authorityService string) (HashiCorpFirstStartActivationHold, error) {
+	hold, err := BuildHashiCorpFirstStartActivationHoldWithServing(rolloutMigrationID, authority, target, bundleSHA256, seedInventorySHA256, now, authorityService)
+	if err != nil {
+		return HashiCorpFirstStartActivationHold{}, err
+	}
+	hold.ServingProtocolVersion = HashiCorpFirstStartServingHistoryProtocolVersion
+	if err := validateHashiCorpFirstStartActivationHold(hold); err != nil {
+		return HashiCorpFirstStartActivationHold{}, err
+	}
+	return hold, nil
+}
+
 func HashiCorpFirstStartActivationHoldSHA256(hold HashiCorpFirstStartActivationHold) (string, error) {
 	raw, err := MarshalHashiCorpFirstStartActivationHold(hold)
 	if err != nil {
@@ -873,7 +888,7 @@ func validateHashiCorpFirstStartActivationHold(hold HashiCorpFirstStartActivatio
 		if hold.RequireServing || hold.AuthorityService != "" || hold.ServingProtocolVersion != 0 {
 			return fmt.Errorf("%w: legacy activation hold carries serving fields", ErrMigrationMismatch)
 		}
-	} else if !hold.RequireServing || !validFirstStartAuthorityService(hold.AuthorityService) || hold.ServingProtocolVersion != hashicorpFirstStartServingVersion {
+	} else if !hold.RequireServing || !validFirstStartAuthorityService(hold.AuthorityService) || (hold.ServingProtocolVersion != hashicorpFirstStartServingVersion && hold.ServingProtocolVersion != HashiCorpFirstStartServingHistoryProtocolVersion) {
 		return fmt.Errorf("%w: invalid serving activation hold protocol/scope", ErrMigrationMismatch)
 	}
 	created, err := time.Parse(time.RFC3339, hold.CreatedAt)

@@ -14,6 +14,9 @@ import (
 
 const (
 	ProductInitializationCaptureVersion = uint32(1)
+	// The request and owner remain v1. Only responses carrying serving history
+	// use v2, preserving the exact legacy response/count contract.
+	ProductInitializationCaptureHistoryVersion = uint32(2)
 	// These are bounds of the new capture operation, not changes to snapshots
 	// or the transport's independently enforced complete-frame bounds.
 	MaxProductInitializationSourceImageBytes = 32 << 20
@@ -71,23 +74,24 @@ type ProductInitializationObserver func(context.Context, ProductInitializationWi
 // CanonicalRecordsSHA256 additionally covers every loaded record's name and
 // exact raw SHA, including the completed inventory's original timestamp.
 type ProductInitializationCaptureBinding struct {
-	RolloutMigrationID       string `json:"rollout_migration_id"`
-	AuthorityMigrationID     string `json:"authority_migration_id"`
-	TargetMigrationID        string `json:"target_migration_id"`
-	TargetDigest             string `json:"target_digest"`
-	AuthorityMigrationSHA256 string `json:"authority_migration_sha256"`
-	TargetManifestSHA256     string `json:"target_manifest_sha256"`
-	ReceiptSHA256            string `json:"receipt_sha256"`
-	RestoreSidecarSHA256     string `json:"restore_sidecar_sha256"`
-	ActivationHoldSHA256     string `json:"activation_hold_sha256"`
-	ServingHoldSHA256        string `json:"serving_hold_sha256"`
-	ActivationReleaseSHA256  string `json:"activation_release_sha256"`
-	ActivationCompleteSHA256 string `json:"activation_complete_sha256"`
-	BundleSHA256             string `json:"bundle_sha256"`
-	SeedInventorySHA256      string `json:"seed_inventory_sha256"`
-	SeedStateSHA256          string `json:"seed_state_sha256"`
-	CompletedInventorySHA256 string `json:"completed_inventory_sha256"`
-	CanonicalRecordsSHA256   string `json:"canonical_records_sha256"`
+	RolloutMigrationID       string                             `json:"rollout_migration_id"`
+	AuthorityMigrationID     string                             `json:"authority_migration_id"`
+	TargetMigrationID        string                             `json:"target_migration_id"`
+	TargetDigest             string                             `json:"target_digest"`
+	AuthorityMigrationSHA256 string                             `json:"authority_migration_sha256"`
+	TargetManifestSHA256     string                             `json:"target_manifest_sha256"`
+	ReceiptSHA256            string                             `json:"receipt_sha256"`
+	RestoreSidecarSHA256     string                             `json:"restore_sidecar_sha256"`
+	ActivationHoldSHA256     string                             `json:"activation_hold_sha256"`
+	ServingHoldSHA256        string                             `json:"serving_hold_sha256"`
+	ActivationReleaseSHA256  string                             `json:"activation_release_sha256"`
+	ActivationCompleteSHA256 string                             `json:"activation_complete_sha256"`
+	BundleSHA256             string                             `json:"bundle_sha256"`
+	SeedInventorySHA256      string                             `json:"seed_inventory_sha256"`
+	SeedStateSHA256          string                             `json:"seed_state_sha256"`
+	CompletedInventorySHA256 string                             `json:"completed_inventory_sha256"`
+	CanonicalRecordsSHA256   string                             `json:"canonical_records_sha256"`
+	ServingHistory           *HashiCorpFirstStartServingHistory `json:"serving_history,omitempty"`
 }
 
 // ProductInitializationCapture is a historical local active-owner observation.
@@ -158,6 +162,9 @@ func (a *Authority) captureHashiCorpProductInitialization(ctx context.Context, r
 		return zero, err
 	}
 	out := ProductInitializationCapture{Version: ProductInitializationCaptureVersion, AuthorityService: request.AuthorityService, Owner: init.owner, Live: init.live, Binding: init.binding, Durable: verified, Records: verified.Records + init.records, Bytes: verified.Bytes + init.bytes}
+	if out.Binding.ServingHistory != nil {
+		out.Version = ProductInitializationCaptureHistoryVersion
+	}
 	raw, err := json.Marshal(out)
 	if err != nil {
 		return zero, err
@@ -244,7 +251,7 @@ func (v *productInitializationVerification) capture(ctx context.Context, a *Auth
 	if err != nil {
 		return err
 	}
-	if before != after {
+	if !reflect.DeepEqual(before, after) {
 		return fmt.Errorf("%w: product capture canonical evidence changed", ErrMigrationMismatch)
 	}
 	v.live, v.owner, v.binding = cloneProductInitializationLive(live), first, before
@@ -433,6 +440,17 @@ func (a *Authority) loadProductInitializationBindingProfile(ctx context.Context,
 	if inventorySHA != release.CompletedInventorySHA256 {
 		return zero, fmt.Errorf("%w: product capture completed inventory differs", ErrMigrationMismatch)
 	}
+	var servingHistory *HashiCorpFirstStartServingHistory
+	if hold.ServingProtocolVersion == HashiCorpFirstStartServingHistoryProtocolVersion {
+		binding := firstStartServingBinding{directory: directory, hold: hold, target: target, leaf: leaf, holdSHA: holdSHA, leafSHA: hashes[filepath.Base(HashiCorpFirstStartServingHoldPath(directory))], release: &release, releaseSHA: hashes[filepath.Base(HashiCorpFirstStartActivationReleasePath(directory))]}
+		history, err := readFirstStartServingHistory(ctx, binding, read)
+		if err != nil {
+			return zero, err
+		}
+		servingHistory = &history
+	} else if err := rejectFirstStartServingHistoryFiles(directory); err != nil {
+		return zero, err
+	}
 	raw, err := json.Marshal(hashes)
 	if err != nil {
 		return zero, err
@@ -440,7 +458,7 @@ func (a *Authority) loadProductInitializationBindingProfile(ctx context.Context,
 	return ProductInitializationCaptureBinding{RolloutMigrationID: hold.RolloutMigrationID, AuthorityMigrationID: manifest.MigrationID, TargetMigrationID: target.MigrationID, TargetDigest: target.TargetDigest,
 		AuthorityMigrationSHA256: hashes[authorityMigrationFile], TargetManifestSHA256: hashes[filepath.Base(HashiCorpTargetManifestPath(directory))], ReceiptSHA256: sidecar.ReceiptSHA256, RestoreSidecarSHA256: leaf.RestoreSidecarSHA256,
 		ActivationHoldSHA256: holdSHA, ServingHoldSHA256: hashes[filepath.Base(HashiCorpFirstStartServingHoldPath(directory))], ActivationReleaseSHA256: hashes[filepath.Base(HashiCorpFirstStartActivationReleasePath(directory))], ActivationCompleteSHA256: hashes[filepath.Base(HashiCorpFirstStartActivationCompletePath(directory))],
-		BundleSHA256: hold.BundleSHA256, SeedInventorySHA256: hold.SeedInventorySHA256, SeedStateSHA256: sidecar.SeedStateSHA256, CompletedInventorySHA256: inventorySHA, CanonicalRecordsSHA256: nativeVerificationSHA(raw)}, ctx.Err()
+		BundleSHA256: hold.BundleSHA256, SeedInventorySHA256: hold.SeedInventorySHA256, SeedStateSHA256: sidecar.SeedStateSHA256, CompletedInventorySHA256: inventorySHA, CanonicalRecordsSHA256: nativeVerificationSHA(raw), ServingHistory: servingHistory}, ctx.Err()
 }
 
 // MarshalProductInitializationCaptureRequest validates and encodes the strict
@@ -500,7 +518,8 @@ func DecodeProductInitializationCapture(raw []byte) (ProductInitializationCaptur
 		return zero, ErrSnapshotImageDigestMismatch
 	}
 	out.SHA256 = want
-	if out.Version != ProductInitializationCaptureVersion || !out.Live.Ready || !out.Live.Active || out.Live.Pending || out.Live.FenceID != "" || out.Live.Term == 0 || out.Live.Activation == 0 || out.Durable.Version != 1 || out.Durable.Native.Version != 1 || out.Durable.Native.Identity.NodeID != out.Live.NodeID || out.Records > raftstore.MaxObservationRecords || out.Bytes > raftstore.MaxObservationBytes {
+	if (out.Version != ProductInitializationCaptureVersion && out.Version != ProductInitializationCaptureHistoryVersion) ||
+		(out.Version == ProductInitializationCaptureHistoryVersion) != (out.Binding.ServingHistory != nil) || !out.Live.Ready || !out.Live.Active || out.Live.Pending || out.Live.FenceID != "" || out.Live.Term == 0 || out.Live.Activation == 0 || out.Durable.Version != 1 || out.Durable.Native.Version != 1 || out.Durable.Native.Identity.NodeID != out.Live.NodeID || out.Records > raftstore.MaxObservationRecords || out.Bytes > raftstore.MaxObservationBytes {
 		return zero, ErrDiverged
 	}
 	if err := validateProductInitializationOwner(out.Owner, out.Live, out.AuthorityService); err != nil {
@@ -522,8 +541,11 @@ func DecodeProductInitializationCapture(raw []byte) (ProductInitializationCaptur
 	if err != nil || nativeVerificationSHA(durableRaw) != durableSHA {
 		return zero, ErrDiverged
 	}
-	if !migrationIDPattern.MatchString(out.Binding.RolloutMigrationID) || !migrationIDPattern.MatchString(out.Binding.AuthorityMigrationID) || !migrationIDPattern.MatchString(out.Binding.TargetMigrationID) || out.Records != out.Durable.Records+18 || out.Bytes <= out.Durable.Bytes || !reflect.DeepEqual(hashicorpApplicationCut(out.Live), out.Durable.Native.Application) {
+	if !migrationIDPattern.MatchString(out.Binding.RolloutMigrationID) || !migrationIDPattern.MatchString(out.Binding.AuthorityMigrationID) || !migrationIDPattern.MatchString(out.Binding.TargetMigrationID) || out.Records != out.Durable.Records+2*(9+firstStartServingHistoryObservationRecords(out.Binding.ServingHistory)) || out.Bytes <= out.Durable.Bytes || !reflect.DeepEqual(hashicorpApplicationCut(out.Live), out.Durable.Native.Application) {
 		return zero, ErrDiverged
+	}
+	if err := validateFirstStartServingHistoryObservation(out.Binding.ServingHistory, out.Live.NodeID, out.AuthorityService, out.Binding.ActivationHoldSHA256, out.Binding.ServingHoldSHA256, out.Binding.SeedInventorySHA256); err != nil {
+		return zero, err
 	}
 	for _, digest := range []string{out.Binding.TargetDigest, out.Binding.AuthorityMigrationSHA256, out.Binding.TargetManifestSHA256, out.Binding.ReceiptSHA256, out.Binding.RestoreSidecarSHA256, out.Binding.ActivationHoldSHA256, out.Binding.ServingHoldSHA256, out.Binding.ActivationReleaseSHA256, out.Binding.ActivationCompleteSHA256, out.Binding.BundleSHA256, out.Binding.SeedInventorySHA256, out.Binding.SeedStateSHA256, out.Binding.CompletedInventorySHA256, out.Binding.CanonicalRecordsSHA256} {
 		if !isLowerHex(digest, 64) {

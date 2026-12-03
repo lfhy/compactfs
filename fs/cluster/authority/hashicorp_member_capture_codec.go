@@ -141,7 +141,8 @@ func validateHashiCorpMemberStateCapture(out HashiCorpMemberStateCapture) error 
 	if err := memberCaptureRawBound(out); err != nil {
 		return err
 	}
-	if out.Version != HashiCorpMemberStateCaptureVersion || !out.LocalOnly || !validFirstStartAuthorityService(out.AuthorityService) || out.ExpectedNodeID == "" || out.LeaderNodeID == "" || out.LeaderTerm == 0 || out.Records <= 16 || out.Records > raftstore.MaxObservationRecords || out.Bytes == 0 || out.Bytes > raftstore.MaxObservationBytes {
+	if (out.Version != HashiCorpMemberStateCaptureVersion && out.Version != HashiCorpMemberStateCaptureHistoryVersion) ||
+		(out.Version == HashiCorpMemberStateCaptureHistoryVersion) != (out.Binding.ServingHistory != nil) || !out.LocalOnly || !validFirstStartAuthorityService(out.AuthorityService) || out.ExpectedNodeID == "" || out.LeaderNodeID == "" || out.LeaderTerm == 0 || out.Records <= 2*(8+firstStartServingHistoryObservationRecords(out.Binding.ServingHistory)) || out.Records > raftstore.MaxObservationRecords || out.Bytes == 0 || out.Bytes > raftstore.MaxObservationBytes {
 		return ErrDiverged
 	}
 	for _, digest := range []string{out.SourceImageSHA256, out.LeaderEvidenceSHA256, out.StoreSHA256, out.DurableSHA256} {
@@ -173,6 +174,9 @@ func validateHashiCorpMemberStateCapture(out HashiCorpMemberStateCapture) error 
 		return err
 	}
 	if err := validateMemberCaptureBinding(out.Binding); err != nil {
+		return err
+	}
+	if err := validateFirstStartServingHistoryObservation(out.Binding.ServingHistory, out.ExpectedNodeID, out.AuthorityService, out.Binding.ActivationHoldSHA256, out.Binding.ServingHoldSHA256, out.Binding.SeedInventorySHA256); err != nil {
 		return err
 	}
 	if out.Control != nil {
@@ -241,6 +245,9 @@ func validateMemberDomainProofs(proofs []NativeDomainVerification, application H
 	return nil
 }
 func validateMemberCaptureBinding(b HashiCorpMemberStateCaptureBinding) error {
+	if err := validateFirstStartServingHistoryObservation(b.ServingHistory, "", "", b.ActivationHoldSHA256, b.ServingHoldSHA256, b.SeedInventorySHA256); err != nil {
+		return err
+	}
 	if !migrationIDPattern.MatchString(b.RolloutMigrationID) || !migrationIDPattern.MatchString(b.AuthorityMigrationID) || !migrationIDPattern.MatchString(b.TargetMigrationID) {
 		return ErrMigrationMismatch
 	}
@@ -286,6 +293,11 @@ func memberCaptureRawBound(out HashiCorpMemberStateCapture) error {
 	}
 	for _, value := range []any{out, out.Binding, out.Identity, out.Application, out.ExpectedApplication, out.FSM, out.RaftBefore, out.RaftAfter} {
 		if err := fields(value); err != nil {
+			return err
+		}
+	}
+	if out.Binding.ServingHistory != nil {
+		if err := fields(*out.Binding.ServingHistory); err != nil {
 			return err
 		}
 	}

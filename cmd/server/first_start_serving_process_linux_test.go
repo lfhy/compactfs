@@ -661,9 +661,12 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		t.Fatal(err)
 	}
 	bundleSum := sha256.Sum256(bundleRaw)
-	hold, err := cm.BuildHashiCorpFirstStartActivationHoldWithServing(fence.MigrationID, manifest, target, hex.EncodeToString(bundleSum[:]), seedSHA, now, "meta")
+	hold, err := cm.BuildHashiCorpFirstStartActivationHoldWithServingHistory(fence.MigrationID, manifest, target, hex.EncodeToString(bundleSum[:]), seedSHA, now, "meta")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if hold.ServingProtocolVersion != 2 {
+		t.Fatal("actual meta fixture did not opt into durable serving history protocol")
 	}
 	for _, id := range ids {
 		if err := cm.PublishHashiCorpFirstStartActivationHold(roots[id], hold); err != nil {
@@ -738,6 +741,38 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	holdSHA, err := cm.HashiCorpFirstStartActivationHoldSHA256(hold)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// A history result carries the exact local typed observation. The input
+	// request and actual owner remain their original v1 schemas.
+	assertCaptureServingHistory := func(label, node string, got *cm.HashiCorpFirstStartServingHistory, attempted, granted bool) {
+		t.Helper()
+		local, err := cm.ReadHashiCorpFirstStartServingHistory(t.Context(), roots[node], node, "meta")
+		if err != nil || got == nil || !reflect.DeepEqual(*got, local) {
+			t.Fatalf("meta captured history differs from exact local Read label=%s node=%s: captured=%+v local=%+v err=%v", label, node, got, local, err)
+		}
+		originRaw, err := os.ReadFile(cm.HashiCorpFirstStartServingHistoryOriginPath(roots[node]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		originSum := sha256.Sum256(originRaw)
+		leafRaw, err := os.ReadFile(cm.HashiCorpFirstStartServingHoldPath(roots[node]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		leafSum := sha256.Sum256(leafRaw)
+		initialBootstrapSHA := ""
+		for _, member := range seed.Members {
+			if member.NodeID == node {
+				initialBootstrapSHA = member.BootstrapSHA256
+			}
+		}
+		if local.Version != 1 || local.NodeID != node || local.AuthorityService != "meta" ||
+			local.OriginSHA256 != hex.EncodeToString(originSum[:]) || local.ActivationHoldSHA256 != holdSHA ||
+			local.ServingHoldSHA256 != hex.EncodeToString(leafSum[:]) || local.SeedInventorySHA256 != seedSHA ||
+			initialBootstrapSHA == "" || local.BootstrapSHA256 != initialBootstrapSHA ||
+			local.AuthorizationAttempted != attempted || local.Granted != granted || (!attempted && local.AuthorizationSHA256 != "") {
+			t.Fatalf("meta captured history lost initial bootstrap/static/attempt binding label=%s node=%s: %+v", label, node, local)
+		}
 	}
 	captureRequest := cm.ProductInitializationCaptureRequest{Version: cm.ProductInitializationCaptureVersion, AuthorityService: "meta", RolloutMigrationID: fence.MigrationID, TargetDigest: target.TargetDigest, ReceiptSHA256: receiptSHA, ActivationHoldSHA256: holdSHA, SourceImageSHA256: cm.AuthoritySnapshotImageSHA256(imageRaw), SourceImage: imageRaw, Limits: raftstore.ObservationLimits{Records: raftstore.MaxObservationRecords, Bytes: raftstore.MaxObservationBytes}}
 	captureRequestRaw, err := cm.MarshalProductInitializationCaptureRequest(captureRequest)
@@ -858,6 +893,10 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	if captureErr != nil || capture.SHA256 == "" {
 		t.Fatalf("real initialized held Meta capture failed: %v", captureErr)
 	}
+	if capture.Version != cm.ProductInitializationCaptureHistoryVersion {
+		t.Fatalf("history protocol Meta capture returned wrong result version: %d", capture.Version)
+	}
+	assertCaptureServingHistory("initial", ids[leader], capture.Binding.ServingHistory, false, false)
 	if capture.AuthorityService != "meta" || capture.Owner.NodeID != ids[leader] || capture.Owner.ClusterID != identity.ClusterID || capture.Owner.Incarnation != identity.Incarnation || capture.Owner.Epoch != identity.AuthEpoch || capture.Owner.Term != capture.Live.Term || capture.Owner.Activation != capture.Live.Activation || !capture.Owner.MetaFenceAll || !capture.Owner.MetaAuthorityBound || !capture.Owner.MetaServicesOpened || capture.Owner.AuthBootstrapped || !capture.Live.Active || !capture.Live.Ready {
 		t.Fatalf("capture is not actual current Meta owner: %+v", capture.Owner)
 	}
@@ -900,7 +939,8 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	}
 	t.Logf("real held Meta capture owner=%s term=%d activation=%d digest=%s source=%s target=%s; no serving grant", capture.Owner.NodeID, capture.Owner.Term, capture.Owner.Activation, capture.SHA256, captureRequest.SourceImageSHA256, target.TargetDigest)
 	// A separate schema proves the narrow application effects in the same
-	// actual owner window. The unchanged v1 evidence above remains available.
+	// actual owner window. The original capture method above returns explicit
+	// history result v2 while its request and owner keep their v1 schemas.
 	effectsEvidencePath := filepath.Join(root, "product-initialization-effects.json")
 	var effectsCommand Command
 	if err := effectsCommand.Init("migration-fence", "capture-init-effects", "--config=", "--cluster-config", adminConfigPath, "--service", "meta", "--server", specs[leader].Advertise, "--request-file", captureMetadataPath, "--image-file", filepath.Join(root, "captured-source-image.bin"), "--evidence-file", effectsEvidencePath); err != nil {
@@ -917,9 +957,13 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if effects.Version != 1 || effects.TailEntries < 4 || effects.TailEntries != effects.Capture.Live.Last-image.Last || len(effects.Domains) != 3 || effects.Capture.Durable.Native.SourceImageSHA256 != captureRequest.SourceImageSHA256 || effects.Capture.Binding != capture.Binding || effects.Capture.Owner.NodeID != ids[leader] {
+	if effects.Version != 1 || effects.TailEntries < 4 || effects.TailEntries != effects.Capture.Live.Last-image.Last || len(effects.Domains) != 3 || effects.Capture.Durable.Native.SourceImageSHA256 != captureRequest.SourceImageSHA256 || !reflect.DeepEqual(effects.Capture.Binding, capture.Binding) || effects.Capture.Owner.NodeID != ids[leader] {
 		t.Fatalf("actual effects lost source/target/owner/tail binding: %+v", effects)
 	}
+	if effects.Capture.Version != cm.ProductInitializationCaptureHistoryVersion {
+		t.Fatalf("history protocol Meta effects nested capture returned wrong result version: %d", effects.Capture.Version)
+	}
+	assertCaptureServingHistory("initial-effects", ids[leader], effects.Capture.Binding.ServingHistory, false, false)
 	var namespaceIdentity, placementIdentity string
 	for _, domain := range effects.Domains {
 		switch domain.Domain {
@@ -1031,7 +1075,7 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 				targetMember = candidate
 			}
 		}
-		if targetMember.NodeID == "" || !proof.LocalOnly || proof.Version != cm.HashiCorpMemberStateCaptureVersion || proof.AuthorityService != "meta" || proof.ExpectedNodeID != id ||
+		if targetMember.NodeID == "" || !proof.LocalOnly || proof.Version != cm.HashiCorpMemberStateCaptureHistoryVersion || proof.AuthorityService != "meta" || proof.ExpectedNodeID != id ||
 			proof.Identity.NodeID != id || proof.Identity.PeerNodeID != targetMember.PeerNodeID || proof.Identity.ClusterID != identity.ClusterID || proof.Identity.Incarnation != targetMember.Incarnation || proof.Identity.Epoch != targetMember.Epoch || proof.Identity.GroupID != target.GroupID || proof.Identity.Generation != target.Generation || len(proof.Identity.ConfigurationSHA256) != 64 ||
 			proof.Application.NodeID != id || proof.Application.PeerNodeID != targetMember.PeerNodeID || !sameMemberSharedCut(proof.Application, memberExpected) || !reflect.DeepEqual(proof.ExpectedApplication, memberExpected) ||
 			proof.LeaderNodeID != memberRequest.LeaderNodeID || proof.LeaderTerm != memberRequest.LeaderTerm || proof.LeaderEvidenceSHA256 != leaderEvidenceSHA || proof.SourceImageSHA256 != captureRequest.SourceImageSHA256 || proof.SourceLast != image.Last ||
@@ -1039,6 +1083,7 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 			proof.StoreSHA256 == "" || proof.DurableSHA256 == "" || proof.SHA256 == "" || proof.Records == 0 || proof.Bytes == 0 || len(proof.Domains) != 3 {
 			t.Fatalf("local member evidence lost source/target/application/identity binding: member=%s proof=%+v", id, proof)
 		}
+		assertCaptureServingHistory("local-member", id, proof.Binding.ServingHistory, false, false)
 		if proof.RaftBefore.NodeID != id || proof.RaftAfter.NodeID != id || proof.RaftBefore.Term != memberRequest.LeaderTerm || proof.RaftAfter.Term != memberRequest.LeaderTerm || proof.RaftBefore.LeaderID != memberRequest.LeaderNodeID || proof.RaftAfter.LeaderID != memberRequest.LeaderNodeID ||
 			proof.RaftBefore.Last != proof.RaftBefore.Commit || proof.RaftBefore.Commit != proof.RaftBefore.Applied || proof.RaftBefore.Last != proof.RaftAfter.Last || proof.RaftAfter.Last != proof.RaftAfter.Commit || proof.RaftAfter.Commit != proof.RaftAfter.Applied || proof.CoveredThrough != proof.RaftBefore.Applied {
 			t.Fatalf("member lacks a complete stable local recovery frontier: %s", id)
@@ -1203,6 +1248,119 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	}
 	t.Logf("real held meta local member captures=3 leaderEvidence=%s zeroActivationFollower=%s; explicit owned-Data heartbeat quiescence; no busy availability/quorum/product-owner/Complete/serving inference", leaderEvidenceSHA, followerID)
 
+	// This is durable local serving history, not a verified transition proof.
+	// Preserve the actual initial origin and each first authorization intent
+	// across Prepare, partial publication, business, re-election and cold join.
+	type servingHistoryState struct {
+		Version                uint32 `json:"version"`
+		NodeID                 string `json:"node_id"`
+		AuthorityService       string `json:"authority_service"`
+		OriginSHA256           string `json:"origin_sha256"`
+		ActivationHoldSHA256   string `json:"activation_hold_sha256"`
+		ServingHoldSHA256      string `json:"serving_hold_sha256"`
+		SeedInventorySHA256    string `json:"seed_inventory_sha256"`
+		BootstrapSHA256        string `json:"bootstrap_sha256"`
+		IntentSHA256           string `json:"intent_sha256,omitempty"`
+		AuthorizationAttempted bool   `json:"authorization_attempted"`
+		AuthorizationSHA256    string `json:"authorization_sha256,omitempty"`
+		Granted                bool   `json:"granted"`
+	}
+	servingHistoryRuntime := make(map[string]map[string]servingHistoryState)
+	servingHistoryOrigins := make(map[string][]byte, len(ids))
+	servingHistoryIntents := make(map[string][]byte, len(ids))
+	servingHistoryBootstrap := make(map[string]string, len(ids))
+	for _, member := range seed.Members {
+		servingHistoryBootstrap[member.NodeID] = member.BootstrapSHA256
+	}
+	recordServingHistory := func(phase string, authorized map[string][]byte) {
+		t.Helper()
+		if _, exists := servingHistoryRuntime[phase]; exists {
+			t.Fatalf("duplicate serving history phase %q", phase)
+		}
+		observed := make(map[string]servingHistoryState, len(ids))
+		for _, id := range ids {
+			state, err := cm.ReadHashiCorpFirstStartServingHistory(t.Context(), roots[id], id, "meta")
+			if err != nil {
+				t.Fatalf("read actual meta serving history phase=%s node=%s: %v", phase, id, err)
+			}
+			originRaw, err := os.ReadFile(cm.HashiCorpFirstStartServingHistoryOriginPath(roots[id]))
+			if err != nil || len(originRaw) == 0 {
+				t.Fatalf("actual meta history origin missing phase=%s node=%s: %v", phase, id, err)
+			}
+			if original, exists := servingHistoryOrigins[id]; exists {
+				if !bytes.Equal(originRaw, original) {
+					t.Fatalf("meta serving history origin changed phase=%s node=%s", phase, id)
+				}
+			} else {
+				servingHistoryOrigins[id] = append([]byte(nil), originRaw...)
+			}
+			originSum := sha256.Sum256(originRaw)
+			leafRaw, err := os.ReadFile(cm.HashiCorpFirstStartServingHoldPath(roots[id]))
+			if err != nil {
+				t.Fatal(err)
+			}
+			leafSum := sha256.Sum256(leafRaw)
+			bootstrap, bootstrapErr := hex.DecodeString(state.BootstrapSHA256)
+			if state.Version != 1 || state.NodeID != id || state.AuthorityService != "meta" ||
+				state.OriginSHA256 != hex.EncodeToString(originSum[:]) || state.ActivationHoldSHA256 != holdSHA ||
+				state.ServingHoldSHA256 != hex.EncodeToString(leafSum[:]) || state.SeedInventorySHA256 != seedSHA ||
+				bootstrapErr != nil || len(bootstrap) != sha256.Size || state.BootstrapSHA256 != strings.ToLower(state.BootstrapSHA256) {
+				t.Fatalf("meta serving history lost exact origin/hold/member/seed binding phase=%s node=%s: %+v", phase, id, state)
+			}
+			if original, exists := servingHistoryBootstrap[id]; !exists || original != state.BootstrapSHA256 {
+				t.Fatalf("meta serving history differs from the actual initializing seed bootstrap phase=%s node=%s", phase, id)
+			}
+			wantGrant, shouldBeGranted := authorized[id]
+			if state.AuthorizationAttempted != shouldBeGranted || state.Granted != shouldBeGranted {
+				t.Fatalf("meta serving history wrong attempted/granted phase=%s node=%s: %+v", phase, id, state)
+			}
+			intentRaw, intentErr := os.ReadFile(cm.HashiCorpFirstStartServingHistoryIntentPath(roots[id]))
+			intentSHA := ""
+			if !shouldBeGranted {
+				if !errors.Is(intentErr, os.ErrNotExist) || state.AuthorizationSHA256 != "" {
+					t.Fatalf("meta Prepare/capture created authorization intent phase=%s node=%s: %v", phase, id, intentErr)
+				}
+			} else {
+				if intentErr != nil || len(intentRaw) == 0 {
+					t.Fatalf("meta authorization lacks durable intent phase=%s node=%s: %v", phase, id, intentErr)
+				}
+				if original, exists := servingHistoryIntents[id]; exists {
+					if !bytes.Equal(intentRaw, original) {
+						t.Fatalf("meta serving intent changed phase=%s node=%s", phase, id)
+					}
+				} else {
+					servingHistoryIntents[id] = append([]byte(nil), intentRaw...)
+				}
+				intentSum := sha256.Sum256(intentRaw)
+				intentSHA = hex.EncodeToString(intentSum[:])
+				grantSum := sha256.Sum256(wantGrant)
+				grantRaw, grantErr := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
+				if grantErr != nil || !bytes.Equal(grantRaw, wantGrant) || state.AuthorizationSHA256 != hex.EncodeToString(grantSum[:]) {
+					t.Fatalf("meta intent/grant drifted from original exact plan phase=%s node=%s: %v", phase, id, grantErr)
+				}
+			}
+			observed[id] = servingHistoryState{Version: state.Version, NodeID: state.NodeID, AuthorityService: state.AuthorityService,
+				OriginSHA256: state.OriginSHA256, ActivationHoldSHA256: state.ActivationHoldSHA256, ServingHoldSHA256: state.ServingHoldSHA256,
+				SeedInventorySHA256: state.SeedInventorySHA256, BootstrapSHA256: state.BootstrapSHA256, IntentSHA256: intentSHA,
+				AuthorizationAttempted: state.AuthorizationAttempted, AuthorizationSHA256: state.AuthorizationSHA256, Granted: state.Granted}
+		}
+		servingHistoryRuntime[phase] = observed
+		// Publish only typed status and digests; raw origin/intent/grant bytes
+		// remain private to the exact-byte assertions above.
+		runtimeRaw, err := json.Marshal(struct {
+			Version          uint32                                    `json:"version"`
+			AuthorityService string                                    `json:"authority_service"`
+			Phases           map[string]map[string]servingHistoryState `json:"phases"`
+		}{1, "meta", servingHistoryRuntime})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "serving-history-runtime.json"), runtimeRaw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recordServingHistory("before", nil)
+
 	proofBytes := []byte("explicit operator fixture: Meta product serving admission only")
 	fixtureProof := sha256.Sum256(proofBytes)
 	proofSHA := hex.EncodeToString(fixtureProof[:])
@@ -1262,6 +1420,7 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 			t.Fatalf("Prepare published a serving grant for %s: %v", id, err)
 		}
 	}
+	recordServingHistory("prepared", nil)
 	// Simulate a stopped all-member publication: only the actual current leader
 	// receives its exact planned bytes through the original single-member API.
 	if err := cm.PublishHashiCorpFirstStartServingAuthorizationForVerifiedTransition(roots[completionNodeID], completionNodeID, "meta", roots[completionNodeID], proofSHA, authorizedAt); err != nil {
@@ -1293,6 +1452,7 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		}
 	}
 	assertPartialRelease()
+	recordServingHistory("partial", map[string][]byte{completionNodeID: plannedAuthorization[completionNodeID]})
 	resumeServingRelease := func() {
 		t.Helper()
 		var command Command
@@ -1407,6 +1567,10 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	if err != nil || afterBusiness.Durable.Native.SourceLast != image.Last || afterBusiness.Live.Last <= effects.Capture.Live.Last || afterBusiness.Durable.Native.SourceImageSHA256 != captureRequest.SourceImageSHA256 {
 		t.Fatalf("original v1 business-tail binding lost: %+v %v", afterBusiness, err)
 	}
+	if afterBusiness.Version != cm.ProductInitializationCaptureHistoryVersion {
+		t.Fatalf("history protocol Meta business-tail capture returned wrong result version: %d", afterBusiness.Version)
+	}
+	assertCaptureServingHistory("business-tail", ids[leader], afterBusiness.Binding.ServingHistory, true, true)
 	if err := os.WriteFile(filepath.Join(root, "product-capture-v1-after-business.json"), afterBusinessRaw, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -1415,6 +1579,7 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	// granted leader has committed real Files and native business mutations.
 	assertPartialRelease()
 	resumeServingRelease()
+	recordServingHistory("final", plannedAuthorization)
 	var commonReleaseSHA string
 	for _, id := range ids {
 		record, err := cm.LoadHashiCorpFirstStartServingAuthorization(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
@@ -1465,6 +1630,7 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	writeMetaRestartFile(t, t.Context(), client, "authorized-after-failover.bin", afterBody)
 	readMetaRestartFile(t, t.Context(), client, "authorized-after-failover.bin", afterBody)
 	resumeServingRelease()
+	recordServingHistory("reelected", plannedAuthorization)
 	if err := client.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -1524,6 +1690,7 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	nodes[minorityFollower] = startMetaFirstStartServingProcess(t, root, specs[minorityFollower])
 	waitMetaFirstStartServingLeader(t, httpClient, nodes, recoveredStatus.Last, true, oldTerm)
 	resumeServingRelease()
+	recordServingHistory("cold", plannedAuthorization)
 	for _, id := range ids {
 		raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
 		if err != nil {

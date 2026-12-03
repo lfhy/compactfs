@@ -1,3 +1,5 @@
+2026-12-04 migration-rollout 的 serving-history 显式选项写 state7，恢复不能增删该策略。真实 Meta/Auth 同宿主 fixture 核六阶段 history，并验证 capture/member v2；生产默认 engine 与原 quorum/租约路径保持。 见[实现与实测记录](../docs/hashicorp-serving-authorization-history-20261204.md)。
+
 2026-12-04 新增server migration-fence capture-member，实际Meta/Auth分别接Run life与native auth纯读observer；CLI固定原v1 leader文件原字节SHA和application cut，不自动生成全员proof或授权。 见[接口与实测记录](../docs/hashicorp-member-state-capture-20261204.md)。
 
 2026-12-04 server migration-serving-release prepare|resume 提供本地 operator 入口；prepare 参数必须固定，resume 只消费原计划与完整 canonical root map。不得把此 CLI 写成自动 proof 验证、Raft 决议或 coordinator v6 serving 接线。 见[执行与验收记录](../docs/hashicorp-serving-release-plan-20261204.md)。

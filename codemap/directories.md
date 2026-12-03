@@ -1,3 +1,5 @@
+2026-12-04 authority/hashicorp_first_start_serving_history.go 拥有本地 origin/intent/Read；既有 capture/member codec 增加显式 response2。cmd/cluster 与 cmd/server 接 state7/flag/TOML；新独立 history/codec/coordinator/CLI 测试无新增分层目录。 见[实现与实测记录](../docs/hashicorp-serving-authorization-history-20261204.md)。
+
 2026-12-04 authority新增hashicorp_member_capture{,_codec}.go与admin_member_state_capture.go；server新增meta_member_capture.go/migration_member_capture.go，auth新增member_capture.go。原native/durable/static-chain helper显式区分member profile和旧leader profile，无新目录/模块/依赖。 见[接口与实测记录](../docs/hashicorp-member-state-capture-20261204.md)。
 
 2026-12-04 fs/cluster/authority/hashicorp_first_start_serving_release{,_io}.go 实现计划与持久化；cmd/server/migration_serving_release.go 注册本地 prepare/resume。独立 I/O 故障测试在 authority，真实 Meta/Auth 部分发布恢复在既有产品进程测试；无新目录。 见[执行与验收记录](../docs/hashicorp-serving-release-plan-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 交接区分本地 authorization-attempt history 与完整 held/control/whole-target proof；记录实际失败和最终源码/门禁绑定。每独立基准矩阵上限1M对象/记录；本步未运行性能矩阵。 见[实现与实测记录](../../docs/hashicorp-serving-authorization-history-20261204.md)。
+
 2026-12-04 交接须保留首次两FAIL与v3/v4 busy拒绝、v5静止窗口局部0、v6最终五门禁实值，不能把新报告当full转换证明；每独立基准矩阵上限1M对象/记录，历史累计账本不再作该上限。 见[接口与实测记录](../../docs/hashicorp-member-state-capture-20261204.md)。
 
 2026-12-04 恢复 release 只能用原 plan 和完整 root map，不能因错误或 release_pending 假定零业务/删除部分授权。保留原 completion、静态链和新 plan/.complete；独立性能矩阵上限为用户确认的 100 万对象/操作记录，不沿用历史累计数阻断新矩阵。 见[执行与验收记录](../../docs/hashicorp-serving-release-plan-20261204.md)。

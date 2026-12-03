@@ -1,3 +1,5 @@
+2026-12-04 继续全员 authenticated semantic transition consumer：固定原 seed/source/receipt/leader cut，补完整 Raft control history，再接原 coordinator raw-readback/release_pending/partial恢复与 started fenced rollback。serving history 不提升整体完成状态；心跳重复 barrier/吞吐瓶颈单独实现实测，不牺牲 Sync/quorum/RF3。 见[实现与实测记录](../../docs/hashicorp-serving-authorization-history-20261204.md)。
+
 2026-12-04 成员本地证据之后，优先实现固定原leader锚的全员语义proof-set/控制历史与verified serving consumer，再接v6 release_pending及fenced rollback。原post-activation raw raft.db inventory冲突不可简单忽略/刷新expectation。正式busy-capture/drain和吞吐差距仍需单独实现/实测；每独立基准矩阵≤1M对象/记录，默认verifier矩阵不改。 见[接口与实测记录](../../docs/hashicorp-member-state-capture-20261204.md)。
 
 2026-12-04 下一步仍是全员 bound follower/native/durable 转换证明、完整 held/control 历史及 verified transition consumer，继而接入原 v6 coordinator 的 durable release_pending/serving，并保持原 inventory/tamper/rollback。可复用已闭合的 Prepare/Resume serving release 执行器；不得把 opaque proof 字节和新 plan 当自动证明。原 coordinator post-activation readback 及 fresh-fenced rollback 仍 OPEN。性能继续按每个独立矩阵<=1,000,000对象/操作记录，正式 old/current、新HEAD性能和物理验收仍未闭合。 见[执行与实测记录](../../docs/hashicorp-serving-release-plan-20261204.md)。

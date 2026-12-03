@@ -269,6 +269,13 @@ func resumeHashiCorpFirstStartServingRelease(ctx context.Context, planPath strin
 		if err := validateFirstStartServingReleaseMember(plan, member); err != nil {
 			return zero, err
 		}
+		binding, err := loadFirstStartServingBinding(member.Directory, member.NodeID, plan.AuthorityService)
+		if err != nil {
+			return zero, err
+		}
+		if err := ensureFirstStartServingHistoryIntent(ctx, binding, member.AuthorizationBytes, io); err != nil {
+			return zero, err
+		}
 		grantPath := HashiCorpFirstStartServingAuthorizationPath(member.Directory)
 		if !present[member.NodeID] {
 			if err := io.PublishGrant(grantPath, append([]byte(nil), member.AuthorizationBytes...)); err != nil {
@@ -493,8 +500,15 @@ func firstStartServingReleaseGrants(ctx context.Context, plan HashiCorpFirstStar
 		if err := servingReleaseContext(ctx); err != nil {
 			return nil, err
 		}
+		binding, err := loadFirstStartServingBinding(member.Directory, member.NodeID, plan.AuthorityService)
+		if err != nil {
+			return nil, err
+		}
+		if err := validateFirstStartServingHistoryAuthorization(ctx, binding, member.AuthorizationBytes); err != nil {
+			return nil, err
+		}
 		path := HashiCorpFirstStartServingAuthorizationPath(member.Directory)
-		_, err := os.Lstat(path)
+		_, err = os.Lstat(path)
 		if errors.Is(err, os.ErrNotExist) {
 			if all {
 				return nil, ErrMigrationMismatch

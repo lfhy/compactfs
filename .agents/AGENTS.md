@@ -1,3 +1,5 @@
+2026-12-04 本步证据根 cpfs-serving-history-root-20261204-91dow81b，原首轮真实 FAIL、源码、完整输入、ELF 和日志保留；新版本必须重新验证，不能以静态审查或合成 codec 夹具代替真实产品资格。 见[实现与实测记录](../docs/hashicorp-serving-authorization-history-20261204.md)。
+
 2026-12-04 本步证据根cpfs-follower-proof-root-20261204-xcywq5st；所有执行版本及失败原件保留，最终源码绑定attempt-v6和1677整仓输入。只root运行Go；无性能矩阵，/data1与engine2只读约束保持。 见[接口与实测记录](../docs/hashicorp-member-state-capture-20261204.md)。
 
 2026-12-04 release intent 与固定字节 partial retry 作为独立功能维护；原始 proof/带身份日志留 disk2 隔离目录，交接保留完整源/ELF/命令绑定。外部 proof 验证、全员 consumer、原 coordinator 和 fenced rollback 不因局部机制闭合而标完成。 见[执行与验收记录](../docs/hashicorp-serving-release-plan-20261204.md)。

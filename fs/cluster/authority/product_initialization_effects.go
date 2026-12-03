@@ -237,7 +237,8 @@ func validateProductInitializationEffects(capture ProductInitializationCapture, 
 }
 
 // DecodeProductInitializationEffectsCapture checks canonical bounded JSON,
-// every nested v1 digest, exact domain/cut/count coverage, and the outer digest.
+// every nested capture (legacy v1 or history-bearing v2), exact domain/cut/count
+// coverage, and the outer digest.
 // Without the raw journal it cannot independently recompute TailSHA256; that
 // digest is produced inside the actual owner window and is not a signature.
 func DecodeProductInitializationEffectsCapture(raw []byte) (ProductInitializationEffectsCapture, error) {

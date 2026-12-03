@@ -1,3 +1,5 @@
+2026-12-04 首启授权尝试历史记录区分 serving protocol2、origin/intent schema1、response capture/member2 与 coordinator7；保留首次真实 QA FAIL及修复，不把本地历史或 fixture proof 当全员语义验证。 见[实现与实测记录](hashicorp-serving-authorization-history-20261204.md)。
+
 2026-12-04 成员采集报告须分别记录compile失败、普通真实两失败、漂移修复、busy两次失败及静止heartbeat正面结果；全门禁最终结果以本步JSON为准。LocalOnly三份证据不自动构成whole-target proof，opaque release proof仍是operator fixture。 见[接口与实测记录](hashicorp-member-state-capture-20261204.md)。
 
 2026-12-04 release plan 报告区分 opaque operator proof 与实际产品恢复测试；.complete 仅表示本地全员授权发布/Sync 完成，不表示当前所有服务 ready、quorum 或掉电资格。不得把逐成员机制通过写成 v6 原 coordinator 修复或性能通过。 见[执行与验收记录](hashicorp-serving-release-plan-20261204.md)。
