@@ -1,3 +1,5 @@
+2026-12-04 真实三Auth首启测试新增activation intent及released/business/reelected/cold原字节恢复，保留原业务/令牌/撤销/换主/冷恢复断言。旧raw-readback只作business负控；生产CLI和旧coordinator状态不变，完整迁移消费者仍OPEN。 见[实现与实测记录](../../docs/hashicorp-activation-transition-intent-20261204.md)。
+
 2026-12-04 真实Auth3夹具在原held窗口直接认证whole collector；来源认证只在RPC采集时成立，离线strict codec不授许可。新proof独立保存，原opaque plan、签名代数/撤销、业务、换主和冷恢复断言保留。 见[实现与实测记录](../../docs/hashicorp-whole-initialization-transition-20261204.md)。
 
 2026-12-04 Auth 新增 exact leader/member 初始化联合 RPC，沿当前 native admin 再认证、immutable product owner 与原纯 member life observer；不在观察回调重入 Gate/Quiesce/Authority。新 protocol2 无授权尝试要求仅属于新接口。 见[实现与真实验证](../../docs/hashicorp-initialization-transition-capture-20261204.md)。

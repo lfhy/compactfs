@@ -1,3 +1,5 @@
+2026-12-04 本步使用单宿主linux/amd64、Go1.26/min1.25，disk2自有cpfs-activation-intent-20261204-85oz7846和短TMPDIR ai.qltejebc，CGO0/GOWORKoff（raceCGO1）。1704 Go/module输入冻结；实际Meta3/RF3Data3与Auth3仍仅同宿主证据，无性能矩阵、/data1或engine2改动。 见[实现与实测记录](hashicorp-activation-transition-intent-20261204.md)。
+
 2026-12-04 本步使用单宿主真实Meta3/RF3Data3与Auth3、owned disk2 cpfs-whole-transition-20261204-8li6c6f4、短TMPDIR，CGO0/GOWORKoff（race CGO1），1698输入冻结。Meta仍是owned-Data静止捕获窗口；无性能矩阵、/data1/用户服务/engine2改动，不构成跨物理机或掉电证据。 见[实现与实测记录](hashicorp-whole-initialization-transition-20261204.md)。
 
 2026-12-04 本步 Go1.26/module1.25、单宿主linux/amd64，disk2自有 cpfs-initialization-transition-20261204-zhuojpzb，CGO0/off（race CGO1/off）、短TMPDIR。1693输入冻结，实际产品四组26启动/30按组去重端口、20联合证据/0所属残留；Meta正面采集沿用只暂停owned Data heartbeat窗口，Meta始终运行。没有性能矩阵、/data1/用户服务/engine2修改，不能推断跨物理机/掉电。 见[实现与真实验证](hashicorp-initialization-transition-capture-20261204.md)。

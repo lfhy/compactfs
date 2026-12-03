@@ -1,3 +1,5 @@
+2026-12-04 交接应先恢复原activation intent/raw inventory/time，已存在intent不能重新Inspect；之后仍需原authenticated whole proof、fixed AuthorizedAt/serving plan与release_pending。部分释放错误不能推断零mutation；独立基准矩阵上限1M，本步未跑性能矩阵。 见[实现与实测记录](../../docs/hashicorp-activation-transition-intent-20261204.md)。
+
 2026-12-04 交接须区分新whole认证采集/语义验证与尚未接线的activation intent/state8/release_pending；partial/business后只能恢复原proof/time/plan。原失败/源/ELF保留，不能用整轮重采或刷新inventory凑通过。 见[实现与实测记录](../../docs/hashicorp-whole-initialization-transition-20261204.md)。
 
 2026-12-04 交接区分本地联合 producer 与 authenticated whole-target consumer：首轮漏 snapshots/ framing 的实际 FAIL、修复后完整门禁和资源范围分别保留；后续原 proof/time/plan 的 partial resume 不能在业务后重采样。 见[实现与真实验证](../../docs/hashicorp-initialization-transition-capture-20261204.md)。

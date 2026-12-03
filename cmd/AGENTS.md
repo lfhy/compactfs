@@ -1,3 +1,5 @@
+2026-12-04 实际Meta/Auth首启测试新增固定activation intent→exact release，保留原转换发布断言及业务/换主/冷恢复并精确重试。命令生产配置、rollout状态1..7与原coordinator读回门禁保持；state8完整接线仍OPEN。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。
+
 2026-12-04 真实Meta/Auth夹具在原held窗口调用authority whole collector；命令包不互相导入，无新增CLI/TOML，旧opaque plan保持独立fixture。后续coordinator必须自己认证采集并持久固定intent/proof/plan，不能信Confirm stdout/selfSHA。 见[实现与实测记录](../docs/hashicorp-whole-initialization-transition-20261204.md)。
 
 2026-12-04 新增两个 exact 初始化联合采集 RPC 的产品组装与 server migration-fence 两 action；共享严格编解码归 authority，各产品当前 owner/native 认证留原包，命令包不互相导入。 见[实现与真实验证](../docs/hashicorp-initialization-transition-capture-20261204.md)。

@@ -822,11 +822,12 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 			t.Fatalf("held pre-release target changed application cut: %+v %v", status, err)
 		}
 	}
-	completed, err := cm.InspectHashiCorpTargetState(target, states, time.Now().UTC())
+	resumeActivationTransition := metaFirstStartPrepareActivationTransition(t, root, manifest, target, ids, roots, states, receiptPath, imageDirectory, hold)
+	completedPath := filepath.Join(root, "completed-inventory.json")
+	completed, err := cm.LoadHashiCorpTargetStateInventory(completedPath, target)
 	if err != nil {
 		t.Fatal(err)
 	}
-	completedPath := filepath.Join(root, "completed-inventory.json")
 	if err := cm.PublishHashiCorpTargetStateInventory(completedPath, target, completed); err != nil {
 		t.Fatal(err)
 	}
@@ -834,7 +835,10 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	releaseAt := time.Now().UTC()
+	releaseAt, err := time.Parse(time.RFC3339, hold.CreatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, id := range ids {
 		if err := cm.PublishHashiCorpConversionEvidence(roots[id], manifest, target, receiptPath, completedPath); err != nil {
 			t.Fatal(err)
@@ -1892,6 +1896,7 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	// granted leader has committed real Files and native business mutations.
 	assertPartialRelease()
 	resumeServingRelease()
+	resumeActivationTransition("business")
 	recordServingHistory("final", plannedAuthorization)
 	var commonReleaseSHA string
 	for _, id := range ids {
@@ -1943,6 +1948,7 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	writeMetaRestartFile(t, t.Context(), client, "authorized-after-failover.bin", afterBody)
 	readMetaRestartFile(t, t.Context(), client, "authorized-after-failover.bin", afterBody)
 	resumeServingRelease()
+	resumeActivationTransition("reelected")
 	recordServingHistory("reelected", plannedAuthorization)
 	if err := client.Close(); err != nil {
 		t.Fatal(err)
@@ -2003,6 +2009,7 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	nodes[minorityFollower] = startMetaFirstStartServingProcess(t, root, specs[minorityFollower])
 	waitMetaFirstStartServingLeader(t, httpClient, nodes, recoveredStatus.Last, true, oldTerm)
 	resumeServingRelease()
+	resumeActivationTransition("cold")
 	recordServingHistory("cold", plannedAuthorization)
 	for _, id := range ids {
 		raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))

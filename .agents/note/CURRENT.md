@@ -1,3 +1,5 @@
+2026-12-04 新增独立activation transition intent v1：首次Inspect后固定原source/static/member工件、completed raw/semantic/time，Prepare只intent，Resume精确补齐全员conversion evidence再release并重建Sync。实际Meta/Auth released/business/reelected/cold恢复及local失败边界见报告；旧rollout1..7和opaque serving fixture不变，完整生产切换仍OPEN。 见[实现与实测记录](../../docs/hashicorp-activation-transition-intent-20261204.md)。
+
 2026-12-04 父207a4ec2上新增authenticated whole-target collector/ProofSet与独立source校验；两prod/三newtests+原Meta/Auth各4行。整轮barrier追赶两次真实FAIL、公开rollout/secret夹具误报FAIL及修复原件保留；最终1698输入普通104.587486s/race197.013073s、全仓112.504374s/vet1.665681s/purebuild4.169501s全0；两组语义各148叶子，四产品26启动/30按组去重端口/4whole proof/0所属残留复核通过。新proof仅采集验证，旧opaque计划独立，整体目标active。 见[实现与实测记录](../../docs/hashicorp-whole-initialization-transition-20261204.md)。
 
 2026-12-04 父8b9352bb上新增 same-window leader/member 初始化联合采集：24Go/1693输入，首次普通102.489834s真实Meta/Auth seed-tree framing FAIL保留；仅2utils修复后普通104.045569s/race197.614399s、全仓113.205768s/vet1.716775s/purebuild4.270288s均0。两组actual-artifact各102叶子0；4产品变体26启动/30按变体去重端口/20joint（14member）/0owned残留复核通过。整体目标active，完整转换/性能/物理仍OPEN。 见[实现与真实验证](../../docs/hashicorp-initialization-transition-capture-20261204.md)。

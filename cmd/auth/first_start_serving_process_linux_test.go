@@ -588,11 +588,12 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		t.Fatal("uninitialized Auth returned application effects")
 	}
 
-	completed, err := cm.InspectHashiCorpTargetState(target, states, time.Now().UTC())
+	resumeActivationTransition := authFirstStartPrepareActivationTransition(t, root, manifest, target, ids, roots, states, receiptPath, imageDirectory, hold)
+	completedPath := filepath.Join(root, "completed-inventory.json")
+	completed, err := cm.LoadHashiCorpTargetStateInventory(completedPath, target)
 	if err != nil {
 		t.Fatal(err)
 	}
-	completedPath := filepath.Join(root, "completed-inventory.json")
 	if err := cm.PublishHashiCorpTargetStateInventory(completedPath, target, completed); err != nil {
 		t.Fatal(err)
 	}
@@ -600,7 +601,10 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	releaseAt := time.Now().UTC()
+	releaseAt, err := time.Parse(time.RFC3339, hold.CreatedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, id := range ids {
 		if err := cm.PublishHashiCorpConversionEvidence(roots[id], manifest, target, receiptPath, completedPath); err != nil {
 			t.Fatal(err)
@@ -1414,6 +1418,7 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	// resumption fills only the missing fixed-target grants.
 	assertPartialRelease()
 	resumeServingRelease()
+	resumeActivationTransition("business")
 	recordServingHistory("final", plannedAuthorization)
 	var commonReleaseSHA string
 	for _, id := range ids {
@@ -1461,6 +1466,7 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	}
 	assertServices(leader, "authorized-after-failover")
 	resumeServingRelease()
+	resumeActivationTransition("reelected")
 	recordServingHistory("reelected", plannedAuthorization)
 	leader, _ = waitAuthFirstStartServingLeader(t, httpClient, nodes, 4, true, oldTerm)
 	minorityFollower := 3 - oldLeader - leader
@@ -1501,6 +1507,7 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	nodes[minorityFollower] = startAuthFirstStartServingProcess(t, root, specs[minorityFollower])
 	waitAuthFirstStartServingLeader(t, httpClient, nodes, 4, true, oldTerm)
 	resumeServingRelease()
+	resumeActivationTransition("cold")
 	recordServingHistory("cold", plannedAuthorization)
 	for _, id := range ids {
 		raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))

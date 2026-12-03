@@ -1,3 +1,5 @@
+2026-12-04 增量完成独立activation transition intent：固定原inventory raw/semantic/time与静态/source链，精确恢复file/parent Sync和部分释放；实际产品业务/换主/冷恢复保留原字节。旧卷/共识确认/默认/导出不变；coordinator状态接线、whole-proof serving/release_pending/fenced rollback及正式性能/物理验收仍OPEN。 见[实现与实测记录](hashicorp-activation-transition-intent-20261204.md)。
+
 2026-12-04 增量实现authenticated whole-target初始化collector/ProofSet/独立source验证；修复整轮重试再造barrier的真实追赶循环，原两次FAIL、夹具误报与最终实测分别保留。旧quorum/Sync/RF3/Lease/Fencing/导出/默认引擎不变；coordinator原读回/持久双intent/release_pending/回滚、正式性能及物理/在线RAID仍OPEN。 见[实现与实测记录](hashicorp-whole-initialization-transition-20261204.md)。
 
 2026-12-04 增量完成同窗口 leader/member 初始化联合证据与真实Meta/Auth接线：新两API/RPC/CLI及tree observer，旧格式/Sync/Lease/Fencing/RF3/默认引擎/三导出保持。首轮真实FAIL及两utils修复保留，最终五主门禁/actual artifact/资源复核通过；本步不授完整生产切换或性能资格。全员认证消费者、原coordinator读回冲突、durable release_pending与fresh-fenced rollback、正式性能及物理/在线RAID项继续OPEN。 见[实现与真实验证](hashicorp-initialization-transition-capture-20261204.md)。

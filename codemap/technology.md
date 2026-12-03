@@ -1,3 +1,5 @@
+2026-12-04 activation intent采用独立v1 canonical JSON、自SHA与原工件字节，completed raw SHA另于排除CreatedAt的semantic SHA；64MiB aggregate覆盖source payload、raw工件、路径及最终JSON。source payload/凭据不写intent，offline codec不认证外部fence或授serving；旧卷/WAL/snapshot格式不变。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。
+
 2026-12-04 whole collector复用当前Go1.25模块、cluster RPC与HashiCorp Raft，无新依赖或卷/WAL/snapshot格式。ProofSet为新显式v1，selfSHA/CRC与离线验证不提供来源认证；quorum/native Sync/RF3/Lease/Fencing保持原边界。 见[实现与实测记录](../docs/hashicorp-whole-initialization-transition-20261204.md)。
 
 2026-12-04 新增局部原文件证据使用 SHA256(relative snapshots/<ID>/<file> + NUL + raw bytes)，复用原 charged reads；旧 ObserveDurableState digest 不变。摘要不是签名，原 source/seed 库存和可信 RPC 全员消费仍需独立绑定，未改变引擎/格式/Sync。 见[实现与真实验证](../docs/hashicorp-initialization-transition-capture-20261204.md)。

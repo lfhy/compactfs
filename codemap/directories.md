@@ -1,3 +1,5 @@
+2026-12-04 fs/cluster/authority/hashicorp_first_start_activation_transition{,_capture,_codec}.go拥有固定激活intent/codec/原字节恢复；hashicorp_activation_transition_independent_test.go覆盖局部失败与绑定，cmd/server与cmd/auth的activation_transition_process_linux_test.go覆盖实际产品恢复。没有新增目录、RPC或CLI。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。
+
 2026-12-04 本步无新增目录：authority 持有 initialization_transition_capture/codec/admin，utils/hashicorpraft 持有 raw snapshot-tree 观察；cmd/server 与 cmd/auth 保留产品组装和真实回归，server 持有共享控制 CLI。 见[实现与真实验证](../docs/hashicorp-initialization-transition-capture-20261204.md)。
 
 2026-12-04 fs/cluster/authority/hashicorp_seed_history_verification.go拥有新本地API、版本化摘要及专用错误，hashicorp_durable_verification.go只接私有hook；独立Linux真实seed测试单独文件，无新目录或RPC。 见[实现与真实回归](../docs/hashicorp-seed-history-verification-20261204.md)。

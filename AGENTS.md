@@ -1,3 +1,5 @@
+2026-12-04 显式activation transition v1固定首次completed inventory的原字节、raw/semantic SHA与原hold时间；Prepare仅持久intent，Resume先补齐全员evidence再release，精确重试重建file/parent Sync。已有intent不重扫live Raft且允许合法业务后恢复；不是source认证或serving权限，coordinator/state8/fenced rollback仍OPEN。 见[实现与实测记录](docs/hashicorp-activation-transition-intent-20261204.md)。
+
 2026-12-04 新增显式 authenticated whole-target 初始化 collector/ProofSet；固定首leader原字节锚→全员LocalOnly→同leader末次复验。成员Unavailable只在原请求上有界重试，不能整轮追加barrier制造追赶循环；离线codec不是认证/serving许可。旧状态/默认/Sync不变，coordinator与完整切换仍OPEN。 见[实现与实测记录](docs/hashicorp-whole-initialization-transition-20261204.md)。
 
 2026-12-04 显式初始化联合采集必须在原窗口同时验证 native effects、完整 retained seed history 与 protocol2 未授权历史；member 保持 LocalOnly，不能将 self SHA 或拼接旧 DTO 当认证/serving 许可。原接口/确认/默认引擎保持，完整切换仍 OPEN。 见[实现与真实验证](docs/hashicorp-initialization-transition-capture-20261204.md)。

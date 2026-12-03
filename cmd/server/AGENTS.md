@@ -1,3 +1,5 @@
+2026-12-04 真实三Meta/三RF3Data首启测试通过activation Prepare/Resume固定原清单，再保留旧publisher精确重试与原业务/换主/冷恢复；business负控确认旧历史raw读回拒绝而新intent原字节恢复。不是coordinator/serving whole-proof消费者或繁忙/cross-host/性能资格。 见[实现与实测记录](../../docs/hashicorp-activation-transition-intent-20261204.md)。
+
 2026-12-04 真实Meta3/RF3Data3夹具在原owned-Data STOP/CONT窗口直接认证whole collector，六负控/原seed与首leaderraw锚/零授权检查保留。采集成功不替换旧opaque plan，busy可用性、生产coordinator和正式性能仍OPEN。 见[实现与实测记录](../../docs/hashicorp-whole-initialization-transition-20261204.md)。
 
 2026-12-04 Meta 仅精确放行 capture_init_transition/capture_member_init_transition，保留 Files owner generation 与现有门禁。capture-init-transition/capture-member-transition 只接受新严格 DTO，后者绑定整份原 leader 文件 SHA，未知方法不回退，沿原 no-replace+Sync 证据发布。 见[实现与真实验证](../../docs/hashicorp-initialization-transition-capture-20261204.md)。

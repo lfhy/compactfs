@@ -1,3 +1,5 @@
+2026-12-04 authority提供独立v1 activation intent与call-owned IO失败缝；没有进程内锁/TTL充当分布式协议。Prepare仅在无intent时读mutable Raft，后续strict静态/source链验证和原字节重放允许合法term/业务推进；旧coordinator及whole-proof serving消费者仍未接线。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。
+
 2026-12-04 fs/cluster/authority新增CollectHashiCorpInitializationTransition和strict ProofSet codec：依赖父cluster的现有认证RPC，按service control identity访问产品origin，并用原target exact identity逐员绑定。Meta/Auth测试只调用该库，不相互导入；目录映射不等于实际root认证。 见[实现与实测记录](../docs/hashicorp-whole-initialization-transition-20261204.md)。
 
 2026-12-04 新 leader 联合 capture 沿实际 fresh quorum+Apply window，member 只沿本地稳定完整 frontier；同窗消费 owned snapshot trees、seed history 与各 native 分类后输出严格 DTO。产品 owner/身份归 cmd，语义归 authority，底层 observer 不依赖 fs。 见[实现与真实验证](../docs/hashicorp-initialization-transition-capture-20261204.md)。

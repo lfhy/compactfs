@@ -1,3 +1,5 @@
+2026-12-04 本步证据根cpfs-activation-intent-20261204-85oz7846；固定激活intent作为原coordinator恢复缺口的必要独立实现，未接state8。保留focused编译失败、各版源码/ELF/日志与最终门禁，不把局部恢复写成整体转换完成。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。
+
 2026-12-04 root唯一执行Go，本步1698输入冻结；保留focused-v1/v2追赶FAIL、v3夹具误报与v4及主门禁独立记录。新whole proof不冒充coordinator授权，/data1与engine2不修改，每独立性能矩阵上限1M。 见[实现与实测记录](../docs/hashicorp-whole-initialization-transition-20261204.md)。
 
 2026-12-04 本步只 root 执行 Go；1693 输入冻结，首轮真实 Meta/Auth seed-tree framing FAIL 与源码/ELF保留。修复保持原库存和产品断言，不能用新期望覆盖原证据；整体切换/性能/物理目标继续 active。 见[实现与真实验证](../docs/hashicorp-initialization-transition-capture-20261204.md)。

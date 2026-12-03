@@ -1,3 +1,5 @@
+2026-12-04 新增Authority activation intent：固定原清单与激活时间，Prepare仅intent，Resume先全员evidence后release并补Sync；已有intent不重扫live Raft。当前仅独立API/真实产品测试接线，生产coordinator/state8仍OPEN。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。
+
 2026-12-04 新增whole-target初始化collector与ProofSet/外部source validator，直接认证首leader→三member→末leader，保持固定锚与原seed；仅同member有界追赶重试。当前不生成grant或接coordinator，完整切换/性能/物理仍OPEN。 见[实现与实测记录](../docs/hashicorp-whole-initialization-transition-20261204.md)。
 
 2026-12-04 新增同窗口初始化联合采集入口：真实原 seed raw tree、完整 retained 控制历史、native effects 和未授权尝试观察。局部 producer 已接 Meta/Auth；whole-target consumer/coordinator/release_pending/回滚仍 OPEN。 见[实现与真实验证](../docs/hashicorp-initialization-transition-capture-20261204.md)。

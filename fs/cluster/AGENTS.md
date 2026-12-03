@@ -1,3 +1,5 @@
+2026-12-04 activation transition的本地不可变intent/codec/逐成员重放归authority；父cluster无业务反向依赖和新RPC。局部文件Sync恢复不是分布式一致性或跨目录原子切换。 见[实现与实测记录](../../docs/hashicorp-activation-transition-intent-20261204.md)。
+
 2026-12-04 authority新增whole初始化collector，父包只提供原RPC传输；service control identity与目标Raft member身份分开。Meta/Auth origin按精确control path访问，无新增RPC或父包反向业务导入；本地摘要不构成认证/授权。 见[实现与实测记录](../../docs/hashicorp-whole-initialization-transition-20261204.md)。
 
 2026-12-04 初始化联合 API/DTO/strict codec/exact admin handler 归 authority 子包；父 cluster 无反向业务导入。产品持有 owner/当前身份观察，member 仍本地，whole-target 认证消费者与 coordinator 仍 OPEN。 见[实现与真实验证](../../docs/hashicorp-initialization-transition-capture-20261204.md)。

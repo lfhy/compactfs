@@ -1,3 +1,5 @@
+2026-12-04 activation intent记录必须区分原inventory raw SHA与排除CreatedAt的semantic SHA，并保留可见文件Sync失败/partial release的真实恢复语义。仅局部API及同宿主产品资格，旧coordinator缺口与物理/性能项继续OPEN；本步编译失败原件保留。 见[实现与实测记录](hashicorp-activation-transition-intent-20261204.md)。
+
 2026-12-04 whole collector报告必须分开记录原两轮追赶FAIL、夹具公开rollout与secret碰撞FAIL、修复后实测和最终主门禁。只将本地认证采集与语义项闭合，coordinator/原读回/release_pending/回滚、正式性能和物理项继续OPEN。 见[实现与实测记录](hashicorp-whole-initialization-transition-20261204.md)。
 
 2026-12-04 初始化联合采集报告保留 v1 真实 Meta/Auth 原 seed-tree 对照 FAIL，v2 精确两源修复和 1693 输入门禁。只有真实执行才能更新状态；同宿主静止 owned-Data 窗口不能写成忙集群、完整切换、性能或物理资格。 见[实现与真实验证](hashicorp-initialization-transition-capture-20261204.md)。
