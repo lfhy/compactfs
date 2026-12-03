@@ -1,3 +1,5 @@
+2026-12-03 A new process cannot reuse an old process-local snapshot receipt to accept ahead namespace state. Only the Authority startup capability permits independent original snapshot installation and ordered native Apply/Sync in an owned private engine, followed by full canonical content/watermark equality. Close and remove the shadow before recording success; preserve strict plain-context and same-cut comparisons. See [cold replay record](../../docs/hashicorp-native-cold-replay-20261203.md).
+
 2026-12-02 `Engine.ConfirmPostCommitRange` accepts only a real exact batch proof whose tail domain/sequence match this native namespace engine and whose Apply+Sync already completed. Successful confirmation performs no extra read/Sync; stale/foreign/revoked/one-used proofs return `false,nil`, and the caller retains its original full fallback. Runtime reopen and native durability checks fail closed. See [record](../../../docs/files-whole-file-postcommit-proof-20261202.md).
 
 2026-12-01 `Engine.PrepareReplication` exposes payload capture for a caller that already holds the shared Authority gate; it never opens a second gate, Apply or Sync of its own.

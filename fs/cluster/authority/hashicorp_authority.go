@@ -260,6 +260,9 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 	}
 	if err != nil {
 		r.replaying.Store(false)
+		// Signal callback cancellation before joining its apply ownership.
+		// A native Apply can hold raftApplyMu while waiting for life to end.
+		cancel()
 		if poison := r.poisoned(); poison != nil {
 			a.mu.Lock()
 			if a.hashicorpPoison == nil {
@@ -267,8 +270,10 @@ func (a *Authority) StartHashiCorpRaft(ctx context.Context, activate func(contex
 			}
 			a.mu.Unlock()
 		}
-		cancel()
 		_ = node.Close()
+		a.raftApplyMu.Lock()
+		a.startupControlReplay = nil
+		a.raftApplyMu.Unlock()
 		// activationLoop owns done after a successful Start.  On this
 		// pre-activation failure no loop was launched, so close it here so a
 		// concurrent Authority.Close cannot wait forever for a lifecycle that

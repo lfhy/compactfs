@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -635,6 +636,11 @@ func TestAuthNativeSnapshotWeightedToHashiCorpProcesses(t *testing.T) {
 	}
 	t.Run("runtime-install-snapshot", func(t *testing.T) {
 		lagging := (leader + 1) % len(processes)
+		beforeRestart := processes[lagging].call(t, authNativeSnapshotRequest{Op: "status"})
+		if beforeRestart.Sequence != 3 || beforeRestart.Status.Last != 3 || beforeRestart.Status.Committed != 3 ||
+			beforeRestart.Status.Applied != 3 || beforeRestart.Status.DomainApplied["auth"] != 3 {
+			t.Fatalf("lagging follower has no exact native and Authority tail baseline: %+v", beforeRestart)
+		}
 		processes[lagging].stop(t)
 		var live []*authNativeSnapshotProcess
 		for i, p := range processes {
@@ -669,12 +675,14 @@ func TestAuthNativeSnapshotWeightedToHashiCorpProcesses(t *testing.T) {
 		restartSpec.HoldInbound = true
 		processes[lagging] = startAuthNativeSnapshotProcess(t, root, restartSpec, listeners[lagging])
 		held := processes[lagging].call(t, authNativeSnapshotRequest{Op: "status"})
-		// Startup restores the seed Authority cut while retaining its ahead
-		// native state. The original tail cannot become quorum-committed while
-		// inbound RPC is held; lifecycle readiness must remain false.
-		if held.Sequence != 3 || held.Status.Last != captured.Sequence || held.Status.Committed != captured.Sequence ||
-			held.Status.Applied != captured.Sequence || held.Status.DomainApplied["auth"] != captured.Sequence || held.Status.Active || held.Status.Ready {
-			t.Fatalf("held follower lost exact ahead native/snapshot cut or became ready without quorum: %+v", held)
+		// Startup verifies the older seed snapshot against the complete original
+		// durable tail and native contents without rewinding Authority. Retaining
+		// that local cut does not supply fresh quorum or lifecycle readiness.
+		if held.Sequence != beforeRestart.Sequence || held.Digest != beforeRestart.Digest ||
+			held.Status.Last != beforeRestart.Status.Last || held.Status.Committed != beforeRestart.Status.Committed ||
+			held.Status.Applied != beforeRestart.Status.Applied || held.Status.HeadHash != beforeRestart.Status.HeadHash ||
+			!reflect.DeepEqual(held.Status.DomainApplied, beforeRestart.Status.DomainApplied) || held.Status.Active || held.Status.Ready {
+			t.Fatalf("held follower changed its complete durable native/Authority cut or became ready without quorum: before=%+v held=%+v", beforeRestart, held)
 		}
 		for _, event := range held.Restores {
 			if event.Runtime {

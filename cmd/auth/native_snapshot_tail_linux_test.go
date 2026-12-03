@@ -117,6 +117,14 @@ func runAuthNativeTailNegatives(t *testing.T, root string, sources []authNativeS
 					t.Fatal(err, closeErr)
 				}
 			}
+			before := make([]clusterauth.CheckpointInfo, len(specs))
+			for i, spec := range specs {
+				var err error
+				before[i], err = clusterauth.InspectCheckpoint(context.Background(), spec.StatePath, spec.Identity)
+				if err != nil || before[i].Sequence != 3 {
+					t.Fatalf("negative has no exact ahead native checkpoint: %+v %v", before[i], err)
+				}
+			}
 			processes := make([]*authNativeSnapshotProcess, len(specs))
 			for i, spec := range specs {
 				processes[i] = startAuthNativeSnapshotProcess(t, root, spec, listeners[i])
@@ -127,13 +135,15 @@ func runAuthNativeTailNegatives(t *testing.T, root string, sources []authNativeS
 			for time.Now().Before(deadline) && !matched {
 				if name == "conflicting-native-marker" {
 					r, err := processes[0].request(authNativeSnapshotRequest{Op: "gate"})
-					message := r.GateError
-					if err != nil {
-						message = err.Error()
-					}
-					matched = strings.Contains(message, "conflicting Auth mutation at applied sequence") && !r.Status.Active
+					// Startup now checks the original snapshot plus complete
+					// committed tail before any replay can reach the old Apply
+					// duplicate-hash guard. Bind refusal to that exact native
+					// content check, never an arbitrary dead helper or pipe error.
+					failure, readErr := os.ReadFile(processes[0].failurePath)
+					const cause = "restore authority domain \"auth\": Auth startup native contents differ from snapshot and committed tail"
+					matched = err != nil && readErr == nil && strings.HasSuffix(strings.TrimSpace(string(failure)), cause) && !r.Status.Active
 					if matched {
-						t.Logf("original tail payload hash refused activation: %s", message)
+						t.Logf("snapshot and complete committed tail refused the changed native marker: %s", failure)
 					}
 				} else {
 					refused := 0
@@ -169,9 +179,9 @@ func runAuthNativeTailNegatives(t *testing.T, root string, sources []authNativeS
 			for _, p := range processes {
 				p.stop(t)
 			}
-			for _, spec := range specs {
+			for i, spec := range specs {
 				checkpoint, err := clusterauth.InspectCheckpoint(context.Background(), spec.StatePath, spec.Identity)
-				if err != nil || checkpoint.Sequence != 3 {
+				if err != nil || checkpoint != before[i] {
 					t.Fatalf("negative lost/retained native state ownership: %+v %v", checkpoint, err)
 				}
 			}

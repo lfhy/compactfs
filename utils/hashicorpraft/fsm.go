@@ -92,9 +92,11 @@ type callbackFSM struct {
 	maxSnapshotBytes    int64
 	snapshotPeerNodeIDs map[string]string
 
-	mu          sync.Mutex
-	restoredMax uint64
-	poisonErr   error
+	mu             sync.Mutex
+	restoredMax    uint64
+	completedIndex uint64
+	completedTerm  uint64
+	poisonErr      error
 }
 
 type applyResult struct {
@@ -126,6 +128,11 @@ func (f *callbackFSM) Apply(log *raft.Log) any {
 		result.err = err
 		return result
 	}
+	f.mu.Lock()
+	if log.Index >= f.completedIndex {
+		f.completedIndex, f.completedTerm = log.Index, log.Term
+	}
+	f.mu.Unlock()
 	return result
 }
 
@@ -133,7 +140,13 @@ func (f *callbackFSM) Snapshot() (raft.FSMSnapshot, error) {
 	if err := f.poisonError(); err != nil {
 		return nil, fmt.Errorf("%w: snapshot rejected: %w", ErrFSMPoisoned, err)
 	}
-	payload, err := f.hooks.Capture(f.ctx)
+	f.mu.Lock()
+	index, term := f.completedIndex, f.completedTerm
+	f.mu.Unlock()
+	ctx, revoke := capturePositionContext(f.ctx, index, term)
+	defer revoke()
+	payload, err := f.hooks.Capture(ctx)
+	revoke()
 	if err != nil {
 		return nil, err
 	}
@@ -175,6 +188,7 @@ func (f *callbackFSM) Restore(reader io.ReadCloser) error {
 	if meta.AppliedIndex > f.restoredMax {
 		f.restoredMax = meta.AppliedIndex
 	}
+	f.completedIndex, f.completedTerm = meta.AppliedIndex, meta.AppliedTerm
 	f.mu.Unlock()
 	return nil
 }

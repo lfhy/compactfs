@@ -161,6 +161,16 @@ func (s *Server) restoreAuthoritySnapshot(ctx context.Context, cut authority.Sna
 	if s.closed.Load() {
 		return errors.New("Auth closed")
 	}
+	proof, scoped, err := authority.SnapshotStartupReplay(ctx, cut)
+	if err != nil {
+		return err
+	}
+	if scoped {
+		if err := s.verifyAuthorityStartupReplay(ctx, cut, tables, proof); err != nil {
+			return err
+		}
+		return ctx.Err()
+	}
 	var next *stateSnapshot
 	err = s.db.Update(func(tx *bolt.Tx) error {
 		current, err := validateAuthSnapshotState(ctx, tx)

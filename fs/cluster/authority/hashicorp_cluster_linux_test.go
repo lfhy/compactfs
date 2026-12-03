@@ -23,6 +23,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"syscall"
@@ -130,9 +131,9 @@ func newAuthorityHCDomain(directory, name string) (*authorityHCDomain, error) {
 }
 
 func (d *authorityHCDomain) apply(_ context.Context, seq uint64, payload []byte) error {
-	var value authorityHCValue
-	if err := json.Unmarshal(payload, &value); err != nil || value.Key == "" {
-		return errors.New("invalid deterministic Authority test value")
+	value, err := decodeAuthorityHCValue(payload)
+	if err != nil {
+		return err
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -149,6 +150,14 @@ func (d *authorityHCDomain) apply(_ context.Context, seq uint64, payload []byte)
 	}
 	d.applied, d.values = seq, values
 	return nil
+}
+
+func decodeAuthorityHCValue(payload []byte) (authorityHCValue, error) {
+	var value authorityHCValue
+	if err := json.Unmarshal(payload, &value); err != nil || value.Key == "" {
+		return authorityHCValue{}, errors.New("invalid deterministic Authority test value")
+	}
+	return value, nil
 }
 
 func (d *authorityHCDomain) persistLocked(image authorityHCDomainImage) error {
@@ -198,7 +207,7 @@ func (d *authorityHCDomain) participant() SnapshotParticipant {
 			}
 			return json.Marshal(authorityHCDomainImage{Applied: d.applied, Values: values})
 		},
-		Restore: func(_ context.Context, image SnapshotDomain) error {
+		Restore: func(ctx context.Context, image SnapshotDomain) error {
 			var decoded authorityHCDomainImage
 			if err := json.Unmarshal(image.Payload, &decoded); err != nil {
 				return err
@@ -206,18 +215,70 @@ func (d *authorityHCDomain) participant() SnapshotParticipant {
 			if decoded.Applied != image.Applied || decoded.Values == nil {
 				return errors.New("invalid deterministic Authority test snapshot")
 			}
+			proof, scoped, err := SnapshotStartupReplay(ctx, image)
+			if err != nil {
+				return err
+			}
 			d.mu.Lock()
+			defer d.mu.Unlock()
+			if scoped {
+				// This toy native domain follows the production participant
+				// contract: reconstruct all contents from the exact owner-bound
+				// image and tail, then retain the independently verified current
+				// durable state. Watermark equality alone is insufficient.
+				if err := d.verifyStartupReplayLocked(ctx, image, decoded, proof); err != nil {
+					return err
+				}
+				d.restores++
+				return nil
+			}
 			if err := d.persistLocked(decoded); err != nil {
-				d.mu.Unlock()
 				return err
 			}
 			d.applied = decoded.Applied
 			d.values = decoded.Values
 			d.restores++
-			d.mu.Unlock()
 			return nil
 		},
 	}
+}
+
+func (d *authorityHCDomain) verifyStartupReplayLocked(ctx context.Context, image SnapshotDomain, expected authorityHCDomainImage, proof SnapshotStartupReplayProof) error {
+	if proof.Version != 1 || proof.Applied < image.Applied || proof.Applied != d.applied {
+		return errors.New("invalid deterministic Authority startup replay cut")
+	}
+	for _, entry := range proof.Entries {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if entry.Domain != image.Domain || entry.Decision != "commit" || entry.Sequence <= expected.Applied || entry.Sequence > proof.Applied {
+			return errors.New("invalid deterministic Authority startup replay entry")
+		}
+		value, err := decodeAuthorityHCValue(entry.Payload)
+		if err != nil {
+			return err
+		}
+		expected.Values[value.Key] = value.Value
+		expected.Applied = entry.Sequence
+	}
+	if expected.Applied != proof.Applied || !reflect.DeepEqual(expected.Values, d.values) {
+		return errors.New("deterministic Authority startup native contents differ from snapshot and tail")
+	}
+	raw, err := os.ReadFile(d.file)
+	if errors.Is(err, os.ErrNotExist) && d.applied == 0 && len(d.values) == 0 {
+		return ctx.Err()
+	}
+	if err != nil {
+		return err
+	}
+	var actual authorityHCDomainImage
+	if err := decodeHashiCorpObservedJSON(raw, &actual); err != nil {
+		return err
+	}
+	if actual.Applied != d.applied || !reflect.DeepEqual(actual.Values, d.values) {
+		return errors.New("deterministic Authority startup durable contents differ from RAM")
+	}
+	return ctx.Err()
 }
 
 func TestAuthorityHashiCorpProcessHelper(t *testing.T) {
@@ -670,16 +731,39 @@ func (p *authorityHCProcess) kill() {
 		return
 	}
 	p.killOnce.Do(func() {
+		exitedBeforeStop := false
+		select {
+		case <-p.done:
+			exitedBeforeStop = true
+		default:
+		}
 		if p.stdin != nil {
 			_ = p.stdin.Close()
 		}
-		if p.cmd != nil && p.cmd.Process != nil {
+		if !exitedBeforeStop && p.cmd != nil && p.cmd.Process != nil {
 			_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL)
 		}
 		select {
 		case <-p.done:
+			if exitedBeforeStop {
+				p.t.Errorf("%s child exited before intentional shutdown: %v\nstdout:\n%s\nstderr:\n%s", p.spec.NodeID, p.waitErr, p.output(), p.stderr.String())
+			}
+			if strings.Contains(p.stderr.String(), "WARNING: DATA RACE") {
+				p.t.Errorf("%s child reported a data race:\n%s", p.spec.NodeID, p.stderr.String())
+			}
+			if p.waitErr != nil {
+				var exit *exec.ExitError
+				killed := false
+				if errors.As(p.waitErr, &exit) {
+					status, ok := exit.Sys().(syscall.WaitStatus)
+					killed = ok && status.Signaled() && status.Signal() == syscall.SIGKILL
+				}
+				if !killed {
+					p.t.Errorf("%s child exited unexpectedly: %v\nstdout:\n%s\nstderr:\n%s", p.spec.NodeID, p.waitErr, p.output(), p.stderr.String())
+				}
+			}
 		case <-time.After(10 * time.Second):
-			p.t.Logf("%s did not exit after SIGKILL", p.spec.NodeID)
+			p.t.Errorf("%s did not exit after SIGKILL", p.spec.NodeID)
 		}
 	})
 }

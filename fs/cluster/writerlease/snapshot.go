@@ -1,6 +1,7 @@
 package writerlease
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -58,7 +59,57 @@ func (m *Manager) RestoreSnapshot(ctx context.Context, image authority.SnapshotD
 	if state.Applied != image.Applied {
 		return fmt.Errorf("%w: writerlease payload watermark differs from snapshot cut", ErrInvalid)
 	}
+	proof, scoped, err := authority.SnapshotStartupReplay(ctx, image)
+	if err != nil {
+		return err
+	}
+	if scoped {
+		// HashiCorp's native reconciliation has already rebuilt WAL-only RAM
+		// through the original durable cut. Reconstruct independently from the
+		// older snapshot plus its verified tail; never rewind that RAM image.
+		return m.verifyStartupSnapshotReplay(ctx, state, proof)
+	}
 	return m.RestoreSnapshotState(state)
+}
+
+func (m *Manager) verifyStartupSnapshotReplay(ctx context.Context, image SnapshotState, proof authority.SnapshotStartupReplayProof) error {
+	if proof.Version != 1 || proof.Applied < image.Applied {
+		return fmt.Errorf("%w: invalid writerlease startup replay cut", ErrInvalid)
+	}
+	shadow := &Manager{max: m.max, now: m.now, state: state{leases: make(map[string]Record)}}
+	if err := shadow.RestoreSnapshotState(image); err != nil {
+		return err
+	}
+	previous := image.Applied
+	for _, entry := range proof.Entries {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if entry.Domain != Domain || entry.Decision != "commit" || entry.Sequence <= previous || entry.Sequence > proof.Applied {
+			return fmt.Errorf("%w: invalid writerlease startup replay entry", ErrInvalid)
+		}
+		if err := shadow.apply(ctx, entry.Sequence, entry.Payload); err != nil {
+			return err
+		}
+		previous = entry.Sequence
+	}
+	if previous != proof.Applied {
+		return fmt.Errorf("%w: incomplete writerlease startup replay", ErrInvalid)
+	}
+	expected := shadow.SnapshotState()
+	actual := m.SnapshotState()
+	want, err := json.Marshal(expected)
+	if err != nil {
+		return err
+	}
+	got, err := json.Marshal(actual)
+	if err != nil {
+		return err
+	}
+	if actual.Applied != proof.Applied || !bytes.Equal(want, got) {
+		return fmt.Errorf("%w: writerlease startup contents differ from snapshot and tail", ErrInvalid)
+	}
+	return ctx.Err()
 }
 
 // SnapshotState captures one consistent applied view. Leases are sorted by ID

@@ -32,6 +32,15 @@ var (
 const filename = "authority.db"
 
 type Authority struct {
+	// snapshotStartupRetainedHook is a package-private test observation point.
+	// Nil in production. It runs under the existing startup/apply ownership
+	// after complete native validation and before Raft consumes its old tail;
+	// it must never reenter Authority or lend external service ownership.
+	snapshotStartupRetainedHook func()
+	// Serialized by raftApplyMu. These exact control-log identities exist only
+	// while the fresh runtime catches up to its independently proved durable
+	// frontier; they confer no permission for a new control command.
+	startupControlReplay  *startupControlReplay
 	cfg                   Config
 	db                    *bolt.DB
 	gate                  chan struct{}
@@ -1014,5 +1023,8 @@ func (a *Authority) Close() error {
 	if a.cfg.Hashicorp != nil {
 		a.stopHashiCorp()
 	}
+	a.raftApplyMu.Lock()
+	a.startupControlReplay = nil
+	a.raftApplyMu.Unlock()
 	return a.db.Close()
 }

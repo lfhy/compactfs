@@ -1,0 +1,873 @@
+{
+  "schema": "compactfs-hashicorp-native-cold-replay-evidence-v1",
+  "date": "2026-12-03",
+  "status": "PASS for the scoped recovery implementation and final main gates; full migration qualification remains OPEN",
+  "base_commit": "88ef49b6f4e62ee7bfd2919cfa16e7d62a833485",
+  "environment": {
+    "go": "go1.26.0 linux/amd64",
+    "module_go_minimum": "1.25.0",
+    "kernel": "Linux 6.12.0-211.73.1.el10_2.x86_64 x86_64 GNU/Linux",
+    "normal": {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off"
+    },
+    "race": {
+      "CGO_ENABLED": "1",
+      "GOWORK": "off"
+    },
+    "runtime_storage": "owned disk2 directories only; no /data1 or user service action",
+    "other_worktree": "read-only /root/compactfs-authority-engine2 at clean 7dd4e39d414202b4d866b9e4a19d1a6c94c6543f"
+  },
+  "final_source": {
+    "inputs": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/root-main-gates-v2/SOURCE-INPUTS.json",
+      "sha256": "e3e418f9c8c7a14d58635cb3cdcb93fd89a94a2e72271ed2ebe46a71d225ce2e"
+    },
+    "count": 1616,
+    "parent_count": 1597,
+    "parent_unchanged": 1585,
+    "modified": 12,
+    "new": 19,
+    "changed_go_files": [
+      {
+        "path": "cmd/auth/native_snapshot_process_linux_test.go",
+        "sha256": "6525a0084772c8c9bae531dafcad2038d352259c56e5da515143568db9c01e55"
+      },
+      {
+        "path": "cmd/auth/native_snapshot_tail_linux_test.go",
+        "sha256": "a2baa2feae7f1b9446d103f1392037b9b21588cd7096663a3e55ef5f3ad55827"
+      },
+      {
+        "path": "fs/cluster/auth/authority_snapshot.go",
+        "sha256": "ee90b8f1f567565ddd75c1aacfe48940f739dd7eca3523979772c69c8f7718cb"
+      },
+      {
+        "path": "fs/cluster/auth/authority_snapshot_startup.go",
+        "sha256": "5700d31c15af59df8ca0cde3a6b819a644a066530bdc3bb233c202a6d5d4a312"
+      },
+      {
+        "path": "fs/cluster/auth/authority_snapshot_startup_test.go",
+        "sha256": "3eb68b2a5bd6b790841197827de6804404470efd0bc1563db899542b6cd91eaa"
+      },
+      {
+        "path": "fs/cluster/authority/authority.go",
+        "sha256": "0ba9a18315aaac0d0ac0b8a74cae8d63eaed3070525570d26452d34bb1d043e5"
+      },
+      {
+        "path": "fs/cluster/authority/hashicorp_authority.go",
+        "sha256": "ea82f8d7b4e64e6176097c1c0f170298e20360e0031382cab7c98c5acbf0ec85"
+      },
+      {
+        "path": "fs/cluster/authority/hashicorp_cluster_linux_test.go",
+        "sha256": "78be231a18ef035c08e37c467a912a01e49abc794d268804c9268ab254948d23"
+      },
+      {
+        "path": "fs/cluster/authority/raft_fsm.go",
+        "sha256": "73a6ad94c7ec7a47480bc73c3d589ee8ab8ef43210c333cb2b6f20dfa43b821a"
+      },
+      {
+        "path": "fs/cluster/authority/snapshot_startup_control_runtime_test.go",
+        "sha256": "dac5d731e17232500abfc80e3bace048eb740ee07e0694ee9b1270e6c41879f0"
+      },
+      {
+        "path": "fs/cluster/authority/snapshot_startup_crash_linux_test.go",
+        "sha256": "11f65da56d23534562972d7cf1c884289cae3a411141af4b7d0e2885351a9bf8"
+      },
+      {
+        "path": "fs/cluster/authority/snapshot_startup_domain_linux_test.go",
+        "sha256": "3300def4a19aad3f0e66cb9f1ed0226289a0f1b33513c1ba4591794a6b26eab0"
+      },
+      {
+        "path": "fs/cluster/authority/snapshot_startup_replay.go",
+        "sha256": "0d0ea2aeb6b045728538331d51317fd703812cb12742423df3df6da1fdbb4c13"
+      },
+      {
+        "path": "fs/cluster/authority/snapshot_startup_replay_test.go",
+        "sha256": "dfc5947f7a9e7d9e79d3580b1a7fc971bb841d63906f94324d9f069acef6a735"
+      },
+      {
+        "path": "fs/cluster/authority/snapshot_startup_runtime_test.go",
+        "sha256": "5363023b467e0ac40b72b66a1a8bf3f79a6842a82bd8a3799256b5337f0be14e"
+      },
+      {
+        "path": "fs/cluster/placement/snapshot_participant.go",
+        "sha256": "3914587ab053d47e26834fc3586c9e1083975f29b19f151403bc0cc482e7849a"
+      },
+      {
+        "path": "fs/cluster/placement/snapshot_startup_replay_test.go",
+        "sha256": "72979cf1ce6972fe0dc3977c0117b17847d25a3364ac5bf960423acf45472396"
+      },
+      {
+        "path": "fs/cluster/writerlease/snapshot.go",
+        "sha256": "34eb6c2fe94dc70ec357d06b296305f0a244a0753a86b1ddd8adae045379fca5"
+      },
+      {
+        "path": "fs/cluster/writerlease/snapshot_startup_replay_test.go",
+        "sha256": "f4c52024fbb9c10bda2bf09b5badf815f49e87d3509ddcc8cb5e574fb28054c4"
+      },
+      {
+        "path": "fs/replica/engine_snapshot.go",
+        "sha256": "4da8297e2f6522797c208366ac165536ec8714880f60ba8d55806a1cad0c99cb"
+      },
+      {
+        "path": "fs/replica/engine_snapshot_startup.go",
+        "sha256": "6a154623180fdd5500d06b473602194bd88bc081f513985d1ef0ff9f3622ac2a"
+      },
+      {
+        "path": "fs/replica/engine_snapshot_startup_hashicorp_test.go",
+        "sha256": "2f88c237ed188b949b5e0a657f2f3bcac96d3f8ae2ef56ec04148aaa9ac6b69b"
+      },
+      {
+        "path": "fs/replica/engine_snapshot_startup_test.go",
+        "sha256": "5d16dd44c8bc055c976c9140852d979e4a0568fc41274768d62fc1266b543ce3"
+      },
+      {
+        "path": "utils/hashicorpraft/capture_position.go",
+        "sha256": "c33b577c3dd7c29e58e328885807abc0708d8b3704271bb850889d02d50110d7"
+      },
+      {
+        "path": "utils/hashicorpraft/capture_position_test.go",
+        "sha256": "feb361b92b9b79aeaca30f62b8e2fec96b9c31f1c432532d3b270b67a6b3ee73"
+      },
+      {
+        "path": "utils/hashicorpraft/fsm.go",
+        "sha256": "2e949565f369f15601534b695717ccd09e01096cd9d46c4a9e8a2fa4f5becd20"
+      },
+      {
+        "path": "utils/hashicorpraft/node.go",
+        "sha256": "442dbd823783a7eed7e0a2df0f5bd9ad00cbc00452c42d03d58b5d118ac688b9"
+      },
+      {
+        "path": "utils/hashicorpraft/startup_replay.go",
+        "sha256": "195f32df575c0682dea98a49052c6ece6ce7b8341784fe821cbfea069b6f1f70"
+      },
+      {
+        "path": "utils/hashicorpraft/startup_replay_test.go",
+        "sha256": "0021d762f3b99c4a250849dd49ebddbffeba214f14a8001f43c4a886906826c7"
+      },
+      {
+        "path": "utils/raftstore/range_logs.go",
+        "sha256": "25f89b236ee655d35b9f59a5d975ff9dfd30e58b1146a246b554d3124809df11"
+      },
+      {
+        "path": "utils/raftstore/range_logs_test.go",
+        "sha256": "ac886ad1b598decf0bf4c221a4fc98b978dd249196862db99c6dfa316e230397"
+      }
+    ],
+    "owner_v4_freeze": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/final-v4-freeze.json",
+      "sha256": "effd4ce3961f9c1b107963c9c729f28a80cac64e7456c592a301cbcf09d84a35"
+    },
+    "v2_to_final_only_test_delta": [
+      "cmd/auth/native_snapshot_process_linux_test.go",
+      "cmd/auth/native_snapshot_tail_linux_test.go",
+      "fs/cluster/authority/hashicorp_cluster_linux_test.go",
+      "fs/cluster/authority/snapshot_startup_domain_linux_test.go"
+    ],
+    "production_go_and_modules_equal_v2": true
+  },
+  "focused_v2_normal_race": {
+    "freeze": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/final-v2-freeze.json",
+      "sha256": "588ff5a25528fa5264e2d277f551d5702c71b81f0e9b848d0f3c79d0a89eac30"
+    },
+    "scope": "seven affected packages, fourteen exact-ELF filtered runs; full final packages are separately covered by main gates",
+    "records": [
+      {
+        "record": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/focused/final-normal-raftstore-v2.json",
+        "record_sha256": "9b672bc4de087d357ec957bc7f999e5e88ed2e2000e2a81a0bdbc63f9ca60589",
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-normal-v2/raftstore.test",
+          "-test.run=RangeLogs|StartupReplay|SnapshotStartupControl|SnapshotParticipant|CapturedFSMPosition|AuthAuthoritySnapshot|HashiCorpStartupRestorePoison|HashiCorpCloseWaitsForStart|HashiCorpReadBarrierCancelledCommitWaitsAndCloseJoinsNative",
+          "-test.v",
+          "-test.timeout=120s",
+          "-test.count=1"
+        ],
+        "cwd": "/root/compactfs",
+        "env": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/nr.i8af04pw"
+        },
+        "sources": 1615,
+        "source_manifest_sha256": "4890d7224e382e5c011f272c681638abfd0cd392c94fb2fda825c2698fdd8c33",
+        "exit": 0,
+        "elapsed_seconds": 0.02094037691131234,
+        "log_sha256": "7f5f0b6a3fe2b2108dd43f3f7a36cac473a9c3d4472ecebe5e51442fd0ca0613",
+        "elf": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-normal-v2/raftstore.test",
+        "elf_sha256": "7f6216bbe30206f5a4f9292c1c0c5b152406a908d7197973501cae8536d3a44f"
+      },
+      {
+        "record": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/focused/final-normal-hashicorpraft-v2.json",
+        "record_sha256": "c19c972430c2b7f640613167dd26637afa8c2ccdc49e6e4113aec3e8b8ff291d",
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-normal-v2/hashicorpraft.test",
+          "-test.run=RangeLogs|StartupReplay|SnapshotStartupControl|SnapshotParticipant|CapturedFSMPosition|AuthAuthoritySnapshot|HashiCorpStartupRestorePoison|HashiCorpCloseWaitsForStart|HashiCorpReadBarrierCancelledCommitWaitsAndCloseJoinsNative",
+          "-test.v",
+          "-test.timeout=120s",
+          "-test.count=1"
+        ],
+        "cwd": "/root/compactfs",
+        "env": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/nr.i8af04pw"
+        },
+        "sources": 1615,
+        "source_manifest_sha256": "4890d7224e382e5c011f272c681638abfd0cd392c94fb2fda825c2698fdd8c33",
+        "exit": 0,
+        "elapsed_seconds": 0.011642959900200367,
+        "log_sha256": "f5cf35ee549a64fef588fc8cbdfbf1de83ed928120000c69b088a53240cc2c09",
+        "elf": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-normal-v2/hashicorpraft.test",
+        "elf_sha256": "1aa424d2e68d870fa88a22319fcf41b2965a4c338272ae6d0aae0641956fae72"
+      },
+      {
+        "record": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/focused/final-normal-authority-v2.json",
+        "record_sha256": "6f9e35b3e80858f8e729d98cb43a7382e98ba75d3489beb0364b72a8393f7cb9",
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-normal-v2/authority.test",
+          "-test.run=RangeLogs|StartupReplay|SnapshotStartupControl|SnapshotParticipant|CapturedFSMPosition|AuthAuthoritySnapshot|HashiCorpStartupRestorePoison|HashiCorpCloseWaitsForStart|HashiCorpReadBarrierCancelledCommitWaitsAndCloseJoinsNative",
+          "-test.v",
+          "-test.timeout=120s",
+          "-test.count=1"
+        ],
+        "cwd": "/root/compactfs",
+        "env": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/nr.i8af04pw"
+        },
+        "sources": 1615,
+        "source_manifest_sha256": "4890d7224e382e5c011f272c681638abfd0cd392c94fb2fda825c2698fdd8c33",
+        "exit": 0,
+        "elapsed_seconds": 5.144332415889949,
+        "log_sha256": "e1e24d2c8fd6fbc3f41870db78686ffd512b157d50c8985b5a425a43f72943cd",
+        "elf": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-normal-v2/authority.test",
+        "elf_sha256": "0becf3682a3d2f1d8f58216ac43149dff4c88b5abac50e96808da8325ecd7a78"
+      },
+      {
+        "record": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/focused/final-normal-writerlease-v2.json",
+        "record_sha256": "47732fec96de9bb268a4b196942cd9bfad7410aea1a38a0144031da750e58ea7",
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-normal-v2/writerlease.test",
+          "-test.run=RangeLogs|StartupReplay|SnapshotStartupControl|SnapshotParticipant|CapturedFSMPosition|AuthAuthoritySnapshot|HashiCorpStartupRestorePoison|HashiCorpCloseWaitsForStart|HashiCorpReadBarrierCancelledCommitWaitsAndCloseJoinsNative",
+          "-test.v",
+          "-test.timeout=120s",
+          "-test.count=1"
+        ],
+        "cwd": "/root/compactfs",
+        "env": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/nr.i8af04pw"
+        },
+        "sources": 1615,
+        "source_manifest_sha256": "4890d7224e382e5c011f272c681638abfd0cd392c94fb2fda825c2698fdd8c33",
+        "exit": 0,
+        "elapsed_seconds": 0.009917447809129953,
+        "log_sha256": "da10a8e82e5030c1a4b2b9e715bec88d2a41fd6de3f0d6f7781f01d6b4248785",
+        "elf": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-normal-v2/writerlease.test",
+        "elf_sha256": "e9671b4bc2943a637b7559a2e29ee50ed51fa19661d064138e414002c177bd73"
+      },
+      {
+        "record": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/focused/final-normal-placement-v2.json",
+        "record_sha256": "9bdad2e3a7ae520735dbb3e8b09e348aee7dc10daf02ea88664260acfc3600bb",
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-normal-v2/placement.test",
+          "-test.run=RangeLogs|StartupReplay|SnapshotStartupControl|SnapshotParticipant|CapturedFSMPosition|AuthAuthoritySnapshot|HashiCorpStartupRestorePoison|HashiCorpCloseWaitsForStart|HashiCorpReadBarrierCancelledCommitWaitsAndCloseJoinsNative",
+          "-test.v",
+          "-test.timeout=120s",
+          "-test.count=1"
+        ],
+        "cwd": "/root/compactfs",
+        "env": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/nr.i8af04pw"
+        },
+        "sources": 1615,
+        "source_manifest_sha256": "4890d7224e382e5c011f272c681638abfd0cd392c94fb2fda825c2698fdd8c33",
+        "exit": 0,
+        "elapsed_seconds": 1.1609956417232752,
+        "log_sha256": "1c168bb3310851320f8c99f7a64167552bd54ca12dfed942b22dfa2d8b333283",
+        "elf": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-normal-v2/placement.test",
+        "elf_sha256": "8a71acd2d41c523bcf8bf5d026ae694d6cbacf1cd3000d297636b33fa6618258"
+      },
+      {
+        "record": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/focused/final-normal-replica-v2.json",
+        "record_sha256": "6ddca9a4ec04b6ad6d541b24902d65443285d92d7b59056eb3b5583b27f455da",
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-normal-v2/replica.test",
+          "-test.run=RangeLogs|StartupReplay|SnapshotStartupControl|SnapshotParticipant|CapturedFSMPosition|AuthAuthoritySnapshot|HashiCorpStartupRestorePoison|HashiCorpCloseWaitsForStart|HashiCorpReadBarrierCancelledCommitWaitsAndCloseJoinsNative",
+          "-test.v",
+          "-test.timeout=120s",
+          "-test.count=1"
+        ],
+        "cwd": "/root/compactfs",
+        "env": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/nr.i8af04pw"
+        },
+        "sources": 1615,
+        "source_manifest_sha256": "4890d7224e382e5c011f272c681638abfd0cd392c94fb2fda825c2698fdd8c33",
+        "exit": 0,
+        "elapsed_seconds": 3.748044705018401,
+        "log_sha256": "1f8cb9a24a47495cc8da67edb1dcf2f946ccdc72bfc77ca3cb112bb1341ca8e1",
+        "elf": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-normal-v2/replica.test",
+        "elf_sha256": "0b0d62d8b3206d6bbba6e523e89608632fa9764b11cb9cdcb516e0652dd1b400"
+      },
+      {
+        "record": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/focused/final-normal-auth-v2.json",
+        "record_sha256": "b6e0a81fa1a77ced9edf8b26ea606754b7ce3d5704c71efb93ea805d3a33d4ef",
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-normal-v2/auth.test",
+          "-test.run=RangeLogs|StartupReplay|SnapshotStartupControl|SnapshotParticipant|CapturedFSMPosition|AuthAuthoritySnapshot|HashiCorpStartupRestorePoison|HashiCorpCloseWaitsForStart|HashiCorpReadBarrierCancelledCommitWaitsAndCloseJoinsNative",
+          "-test.v",
+          "-test.timeout=120s",
+          "-test.count=1"
+        ],
+        "cwd": "/root/compactfs",
+        "env": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/nr.i8af04pw"
+        },
+        "sources": 1615,
+        "source_manifest_sha256": "4890d7224e382e5c011f272c681638abfd0cd392c94fb2fda825c2698fdd8c33",
+        "exit": 0,
+        "elapsed_seconds": 1.0030348650179803,
+        "log_sha256": "7395f460744933f1e1397491b8f2bac8e25a481b376b5c3dc53c3ee8d3637518",
+        "elf": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-normal-v2/auth.test",
+        "elf_sha256": "5f4fce26bb6805cd81ca3c56cdd64cbad30cf5ab2e33d441fa176f04b48fb4b2"
+      },
+      {
+        "record": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/focused/final-race-raftstore-v2.json",
+        "record_sha256": "78539b825a482e0a83a27dd2c037b6ffef6c2d03b3acce8aaf4ee360e056cc36",
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-race-v2/raftstore.test",
+          "-test.run=RangeLogs|StartupReplay|SnapshotStartupControl|SnapshotParticipant|CapturedFSMPosition|AuthAuthoritySnapshot|HashiCorpStartupRestorePoison|HashiCorpCloseWaitsForStart|HashiCorpReadBarrierCancelledCommitWaitsAndCloseJoinsNative",
+          "-test.v",
+          "-test.timeout=120s",
+          "-test.count=1"
+        ],
+        "cwd": "/root/compactfs",
+        "env": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/nr.i8af04pw"
+        },
+        "sources": 1615,
+        "source_manifest_sha256": "4890d7224e382e5c011f272c681638abfd0cd392c94fb2fda825c2698fdd8c33",
+        "exit": 0,
+        "elapsed_seconds": 1.0743279657326639,
+        "log_sha256": "a7c6303cd9feef2d115597dd47be561177ddc662f75d4635e6a8e6f2eaf90d32",
+        "elf": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-race-v2/raftstore.test",
+        "elf_sha256": "7fde972554eef5cfa93c69d86ef2dc9a2358327b23d705adedd51f566062d36b"
+      },
+      {
+        "record": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/focused/final-race-hashicorpraft-v2.json",
+        "record_sha256": "a697a08448bd32d3005d6414d58df894fa486077a41a912d0e546e9551bcfbd0",
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-race-v2/hashicorpraft.test",
+          "-test.run=RangeLogs|StartupReplay|SnapshotStartupControl|SnapshotParticipant|CapturedFSMPosition|AuthAuthoritySnapshot|HashiCorpStartupRestorePoison|HashiCorpCloseWaitsForStart|HashiCorpReadBarrierCancelledCommitWaitsAndCloseJoinsNative",
+          "-test.v",
+          "-test.timeout=120s",
+          "-test.count=1"
+        ],
+        "cwd": "/root/compactfs",
+        "env": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/nr.i8af04pw"
+        },
+        "sources": 1615,
+        "source_manifest_sha256": "4890d7224e382e5c011f272c681638abfd0cd392c94fb2fda825c2698fdd8c33",
+        "exit": 0,
+        "elapsed_seconds": 1.0552187310531735,
+        "log_sha256": "f5cf35ee549a64fef588fc8cbdfbf1de83ed928120000c69b088a53240cc2c09",
+        "elf": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-race-v2/hashicorpraft.test",
+        "elf_sha256": "e8d2a239c852313a5cdadab5ad40ded102e3bf1ea8807f3e5310112a5311178c"
+      },
+      {
+        "record": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/focused/final-race-authority-v2.json",
+        "record_sha256": "dadc63168d016cc714aa90fa00edc902566da42889a6ea6c71078979af771885",
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-race-v2/authority.test",
+          "-test.run=RangeLogs|StartupReplay|SnapshotStartupControl|SnapshotParticipant|CapturedFSMPosition|AuthAuthoritySnapshot|HashiCorpStartupRestorePoison|HashiCorpCloseWaitsForStart|HashiCorpReadBarrierCancelledCommitWaitsAndCloseJoinsNative",
+          "-test.v",
+          "-test.timeout=120s",
+          "-test.count=1"
+        ],
+        "cwd": "/root/compactfs",
+        "env": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/nr.i8af04pw"
+        },
+        "sources": 1615,
+        "source_manifest_sha256": "4890d7224e382e5c011f272c681638abfd0cd392c94fb2fda825c2698fdd8c33",
+        "exit": 0,
+        "elapsed_seconds": 6.571134341880679,
+        "log_sha256": "51dc2e6b25f4462b8b84023729079fecf1f8b3eccbaa50283c21f2a561c93953",
+        "elf": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-race-v2/authority.test",
+        "elf_sha256": "9793544f53727fddfda4fad7be04ca2d4ff0492786e6bd02b9769142856e43f3"
+      },
+      {
+        "record": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/focused/final-race-writerlease-v2.json",
+        "record_sha256": "59e72a0fbe68334009137f32ab9d5767f405cb5390499b3ab43492264806cb0d",
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-race-v2/writerlease.test",
+          "-test.run=RangeLogs|StartupReplay|SnapshotStartupControl|SnapshotParticipant|CapturedFSMPosition|AuthAuthoritySnapshot|HashiCorpStartupRestorePoison|HashiCorpCloseWaitsForStart|HashiCorpReadBarrierCancelledCommitWaitsAndCloseJoinsNative",
+          "-test.v",
+          "-test.timeout=120s",
+          "-test.count=1"
+        ],
+        "cwd": "/root/compactfs",
+        "env": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/nr.i8af04pw"
+        },
+        "sources": 1615,
+        "source_manifest_sha256": "4890d7224e382e5c011f272c681638abfd0cd392c94fb2fda825c2698fdd8c33",
+        "exit": 0,
+        "elapsed_seconds": 1.0416873842477798,
+        "log_sha256": "9a665ae6a20eea6a022a2e63adea7c320858f9075eedcf798d5af229b5981d86",
+        "elf": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-race-v2/writerlease.test",
+        "elf_sha256": "6e1269c1d2bf41a765b29b8c11b545ad86934a29f57899cc38696b2e89389fe8"
+      },
+      {
+        "record": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/focused/final-race-placement-v2.json",
+        "record_sha256": "2aeb0ba5635c590c1ced8c00ccb3288808741f1d271fd1295a524522b3c438d4",
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-race-v2/placement.test",
+          "-test.run=RangeLogs|StartupReplay|SnapshotStartupControl|SnapshotParticipant|CapturedFSMPosition|AuthAuthoritySnapshot|HashiCorpStartupRestorePoison|HashiCorpCloseWaitsForStart|HashiCorpReadBarrierCancelledCommitWaitsAndCloseJoinsNative",
+          "-test.v",
+          "-test.timeout=120s",
+          "-test.count=1"
+        ],
+        "cwd": "/root/compactfs",
+        "env": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/nr.i8af04pw"
+        },
+        "sources": 1615,
+        "source_manifest_sha256": "4890d7224e382e5c011f272c681638abfd0cd392c94fb2fda825c2698fdd8c33",
+        "exit": 0,
+        "elapsed_seconds": 3.5018890812061727,
+        "log_sha256": "040a9a40e077724d40c2b40ea9a5389b5eb40553716dc17edd0894888a4a26b0",
+        "elf": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-race-v2/placement.test",
+        "elf_sha256": "3b2b9f8e90e097d371789544bc2da0e9db0eef70a31a1e57d75dcb8e4d341da5"
+      },
+      {
+        "record": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/focused/final-race-replica-v2.json",
+        "record_sha256": "e1f11f7ce2c2fb1d4cc4b9f3e647c5aaa50f3d5107795e6dd00314b921b747a5",
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-race-v2/replica.test",
+          "-test.run=RangeLogs|StartupReplay|SnapshotStartupControl|SnapshotParticipant|CapturedFSMPosition|AuthAuthoritySnapshot|HashiCorpStartupRestorePoison|HashiCorpCloseWaitsForStart|HashiCorpReadBarrierCancelledCommitWaitsAndCloseJoinsNative",
+          "-test.v",
+          "-test.timeout=120s",
+          "-test.count=1"
+        ],
+        "cwd": "/root/compactfs",
+        "env": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/nr.i8af04pw"
+        },
+        "sources": 1615,
+        "source_manifest_sha256": "4890d7224e382e5c011f272c681638abfd0cd392c94fb2fda825c2698fdd8c33",
+        "exit": 0,
+        "elapsed_seconds": 4.799930084031075,
+        "log_sha256": "bda5647bde0160f362c1bb8d0f25fcf6157b3d9ae09617be0bab1d3bd614c4ab",
+        "elf": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-race-v2/replica.test",
+        "elf_sha256": "b6e37e93a8cd8df84e3ab641af0c8a1b0c13e515f0067efc016a8594d3aba9c4"
+      },
+      {
+        "record": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/focused/final-race-auth-v2.json",
+        "record_sha256": "736ca91df97dc0893c4e2ab1c5235b54ce3d093fb6f6ff74eccc17087cf40027",
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-race-v2/auth.test",
+          "-test.run=RangeLogs|StartupReplay|SnapshotStartupControl|SnapshotParticipant|CapturedFSMPosition|AuthAuthoritySnapshot|HashiCorpStartupRestorePoison|HashiCorpCloseWaitsForStart|HashiCorpReadBarrierCancelledCommitWaitsAndCloseJoinsNative",
+          "-test.v",
+          "-test.timeout=120s",
+          "-test.count=1"
+        ],
+        "cwd": "/root/compactfs",
+        "env": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/nr.i8af04pw"
+        },
+        "sources": 1615,
+        "source_manifest_sha256": "4890d7224e382e5c011f272c681638abfd0cd392c94fb2fda825c2698fdd8c33",
+        "exit": 0,
+        "elapsed_seconds": 3.4330331147648394,
+        "log_sha256": "0b883e1c115aad67489354bd58a743629b53df3c9eb6d56fd7586cb66abf5ed0",
+        "elf": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/fixed-race-v2/auth.test",
+        "elf_sha256": "467aaf0e2586d94070e2930fa0952ecaa5c246043508a409654f460f89d0aa9e"
+      }
+    ]
+  },
+  "compatibility_v3": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/final-v3-freeze.json",
+    "sha256": "0ba55c3166106fa319abf8599fcb825921447c12abbb3c78559c0448683b4909"
+  },
+  "process_owner_v4": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/final-v4-freeze.json",
+    "sha256": "effd4ce3961f9c1b107963c9c729f28a80cac64e7456c592a301cbcf09d84a35"
+  },
+  "retained_failures": {
+    "old_core_bbolt_native": {
+      "record": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/focused/old-normal-cold-open-v2.json",
+        "sha256": "4ae5975fba80d8370242f43b520357adb781a666864f840c4cebcd6c698771db"
+      },
+      "result": {
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/old-replica-normal-v2.test",
+          "-test.run",
+          "^TestNamespaceSnapshotStartupReplayHashiCorpColdOpenThreeDomains$",
+          "-test.v",
+          "-test.timeout=90s"
+        ],
+        "cwd": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/old-core",
+        "env": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/nr.i8af04pw"
+        },
+        "sources": 1598,
+        "source_manifest_sha256": "e979cf1a404f037e596dc2fa57ed9458f8fcc8830f54692b3487874ccfadb0ee",
+        "exit": 1,
+        "elapsed_seconds": 0.4878911208361387,
+        "log_sha256": "dc4bf3b2010c0436191ea1faa58423d55eeeb5a90d689c98c3f406b8f7600c83",
+        "elf": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/old-replica-normal-v2.test",
+        "elf_sha256": "6d9204ce6de98c91ff8cb58d87ecc097340ba1713f7450e2c8e48a0f81caa5e9"
+      }
+    },
+    "old_meta": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-meta-first-start-serving-process-20261203-4_qub5ha/META-NORMAL-v6-FROZEN-FAIL.json",
+      "sha256": "7f3faef2f387eef5c3e5444229dc81466e6535f44ed25d179ebdca78369850ec",
+      "note_path": "/srv/compactfs-xfs/disk2/cpfs-meta-first-start-serving-process-20261203-4_qub5ha/MINIMAL-RESTART-FAIL.md",
+      "note_sha256": "40eb9071d4b1db67e099829f9ef9f989371f1b2c3dfdc9799f9e644c20fd2d91",
+      "failure": "Actual old-leader cold restart rejected native namespace applied 20 beyond original unverified snapshot cut 4; original assertion preserved."
+    },
+    "unsafe_rewind_sigkill": {
+      "record": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/focused/rewind-negative-sigkill.json",
+        "sha256": "0a2247a82fd90ddd42606cbe06f91cd546415f807ea50adc1287ebf39c665efa"
+      },
+      "result": {
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/rewind-negative-authority.test",
+          "-test.run",
+          "^TestHashiCorpSnapshotStartupReplaySIGKILLBeforeRetainedTail$",
+          "-test.v",
+          "-test.timeout=60s"
+        ],
+        "cwd": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/rewind-negative-core",
+        "env": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/nr.i8af04pw"
+        },
+        "sources": 1612,
+        "source_manifest_sha256": "27aa83cd1347aeb6b48fed4e8c8892a4fc11c3a72ef03cd85c366b7aaa04ca05",
+        "exit": 1,
+        "elapsed_seconds": 0.2954063778743148,
+        "log_sha256": "23280fae27ab0c8f76c3bd36fd872f364a7d3a007c6b210e5b6f6e294c5160dc",
+        "elf": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/bin/rewind-negative-authority.test",
+        "elf_sha256": "e4e1a9cbe466be7d79d9a7f0f7bae08a1fa2b0e2ac4afa92fde83843d9a852fe"
+      },
+      "scope": "earlier 1612-input intermediate candidate with an isolated actual unsafe-rewind modification, not final production source"
+    },
+    "first_main_affected_normal": {
+      "record": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/root-main-gates-v1/gates/results.json",
+        "sha256": "278cebecb276f7817e78dafdf8cfbb860ff1808af4446695fc616cec0057a750"
+      },
+      "results": [
+        {
+          "name": "affected-normal",
+          "argv": [
+            "go",
+            "test",
+            "-p",
+            "1",
+            "./utils/raftstore",
+            "./utils/hashicorpraft",
+            "./fs/cluster/authority",
+            "./fs/replica",
+            "./fs/cluster/placement",
+            "./fs/cluster/writerlease",
+            "./fs/cluster/auth",
+            "./cmd/server",
+            "./cmd/auth"
+          ],
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+          "exit_code": 1,
+          "elapsed_seconds": 221.32265673577785,
+          "log": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/root-main-gates-v1/gates/affected-normal.log",
+          "log_sha256": "ee48e67d60baad3683ca1f79a5fccd5dd5a8143b8616de5cf6f3a38f200b61c4"
+        }
+      ]
+    },
+    "earlier_attempts": "all focused-v1/v2 fixture failures, compile harness errors and prior candidate passes remain in the owned artifact; none is final-source qualification"
+  },
+  "actual_meta_v2": {
+    "record": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-meta-first-start-serving-process-20261203-4_qub5ha/META-CORE-v2-NORMAL-RACE-EVIDENCE.json",
+      "sha256": "8768edef3c14966d9087e1ab1bdbcaef29549b0ef00a07381c691a728b69f5ee"
+    },
+    "scope": "actual three MetaServer.Run and three RF3 Data processes, pinned mTLS, v2 holds and explicit fixture-digest operator grants",
+    "source_binding": "parent88ef49b6 + core v2 overlay1615 + unchanged Meta test =1616; all production Go equals final core; final core has four test-only source differences, so full manifests are not equal",
+    "runs": {
+      "normal": {
+        "directory": "/srv/compactfs-xfs/disk2/cpfs-meta-first-start-serving-process-20261203-4_qub5ha/agent-normal-v7",
+        "inputs_sha256": "ce816427acf4280faab35c19e902ede109558fe808a49d25263dd73f5389d482",
+        "result_sha256": "d00f47665866eb82956f811814303a8de277f0809bd82b48a5703bacce1c3c39",
+        "run_log_sha256": "0a9edc127a2a9330b7b635e694b07ace792f273f323d16a5207c9b13db559e15",
+        "binary_sha256": "038c7341a4cf663ed13580e25cbdec7368f8a9ee05cff2b7a572795d429f88ac",
+        "steps": [
+          {
+            "name": "compile",
+            "args": [
+              "go",
+              "test",
+              "-c",
+              "-o",
+              "/srv/compactfs-xfs/disk2/cpfs-meta-first-start-serving-process-20261203-4_qub5ha/agent-normal-v7/meta.test",
+              "./cmd/server"
+            ],
+            "exit_code": 0,
+            "wall_seconds": 7.169390639755875,
+            "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          {
+            "name": "run",
+            "args": [
+              "/srv/compactfs-xfs/disk2/cpfs-meta-first-start-serving-process-20261203-4_qub5ha/agent-normal-v7/meta.test",
+              "-test.run=^TestMetaFirstStartServingWeightedToHashiCorpProcesses$",
+              "-test.count=1",
+              "-test.v",
+              "-test.timeout=240s"
+            ],
+            "exit_code": 0,
+            "wall_seconds": 7.033645907882601,
+            "log_sha256": "0a9edc127a2a9330b7b635e694b07ace792f273f323d16a5207c9b13db559e15"
+          }
+        ],
+        "child_log_count": 8,
+        "ports_rebound": 9,
+        "owned_elf_pids_after_run": [],
+        "race_reports": [],
+        "source_unchanged": true,
+        "resource_audit_ok": true,
+        "observed_stages": {
+          "sourcecut": 6,
+          "complete_observed_cut": 6,
+          "initialized_cut": 9,
+          "ready_cut": 10,
+          "replacement_term": 3,
+          "recovered_term": 4
+        }
+      },
+      "race": {
+        "directory": "/srv/compactfs-xfs/disk2/cpfs-meta-first-start-serving-process-20261203-4_qub5ha/agent-race-v8",
+        "inputs_sha256": "ee9fe93e99529623d5212317a680fd5c679439edcb234f2c6a8b59ba37d5d484",
+        "result_sha256": "fdab197be1228b52821131c3c27cbb4e07e5efd3bd1196314e17ae221c48cafa",
+        "run_log_sha256": "b89157b90766da95d284d29a7470f733b49d1ed027ce562a0a42b0dbfcadaec7",
+        "binary_sha256": "00e5dd0e7e058d0d840ff514218292f320bf0f20ebc31299ec97cf237b0a4d7e",
+        "steps": [
+          {
+            "name": "compile",
+            "args": [
+              "go",
+              "test",
+              "-c",
+              "-race",
+              "-o",
+              "/srv/compactfs-xfs/disk2/cpfs-meta-first-start-serving-process-20261203-4_qub5ha/agent-race-v8/meta.test",
+              "./cmd/server"
+            ],
+            "exit_code": 0,
+            "wall_seconds": 15.859672737773508,
+            "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          {
+            "name": "run",
+            "args": [
+              "/srv/compactfs-xfs/disk2/cpfs-meta-first-start-serving-process-20261203-4_qub5ha/agent-race-v8/meta.test",
+              "-test.run=^TestMetaFirstStartServingWeightedToHashiCorpProcesses$",
+              "-test.count=1",
+              "-test.v",
+              "-test.timeout=240s"
+            ],
+            "exit_code": 0,
+            "wall_seconds": 15.4313931199722,
+            "log_sha256": "b89157b90766da95d284d29a7470f733b49d1ed027ce562a0a42b0dbfcadaec7"
+          }
+        ],
+        "child_log_count": 8,
+        "ports_rebound": 9,
+        "owned_elf_pids_after_run": [],
+        "race_reports": [],
+        "source_unchanged": true,
+        "resource_audit_ok": true,
+        "observed_stages": {
+          "sourcecut": 6,
+          "complete_observed_cut": 6,
+          "initialized_cut": 8,
+          "ready_cut": 10,
+          "replacement_term": 3,
+          "recovered_term": 4
+        }
+      }
+    },
+    "qualification_limits": [
+      "Operator transition proof-set digest is an explicitly recorded fixture. The trusted operator API does not validate an external proof-set consumer.",
+      "Source native checkpoint -> verified same-generation reopen copy -> same-application-cut fence is test assembly, not full operator drain/fence lifecycle qualification.",
+      "Placement retains the actual persisted source storage identity; identity rebase is not covered.",
+      "Writerlease is a real WAL-only participant payload; its copied evidence file is not a separately installed native database.",
+      "Leader stops are graceful control-EOF process shutdown. Minority uses two stopped voters, not network DROP, SIGKILL, physical power loss or cross-host partition.",
+      "Runtime wall times are correctness-run durations, not performance measurements.",
+      "This result does not assert all repository gates pass; parent owns full repository validation."
+    ]
+  },
+  "final_main_gates": [
+    {
+      "name": "affected-normal",
+      "argv": [
+        "go",
+        "test",
+        "-p",
+        "1",
+        "./utils/raftstore",
+        "./utils/hashicorpraft",
+        "./fs/cluster/authority",
+        "./fs/replica",
+        "./fs/cluster/placement",
+        "./fs/cluster/writerlease",
+        "./fs/cluster/auth",
+        "./cmd/server",
+        "./cmd/auth"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "elapsed_seconds": 100.70831681322306,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/root-main-gates-v2/gates/affected-normal.log",
+      "log_sha256": "a85a9cce50fd5a35a4dbab966557cd5498973bbecd6a39b74ee7311e5469af31"
+    },
+    {
+      "name": "affected-race",
+      "argv": [
+        "go",
+        "test",
+        "-p",
+        "1",
+        "-race",
+        "./utils/raftstore",
+        "./utils/hashicorpraft",
+        "./fs/cluster/authority",
+        "./fs/replica",
+        "./fs/cluster/placement",
+        "./fs/cluster/writerlease",
+        "./fs/cluster/auth",
+        "./cmd/server",
+        "./cmd/auth"
+      ],
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "elapsed_seconds": 290.5563629688695,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/root-main-gates-v2/gates/affected-race.log",
+      "log_sha256": "d5bc779835f93991affb706c20e17dc53cf93240a6676d19b80028b4b76f98d1"
+    },
+    {
+      "name": "repository",
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "elapsed_seconds": 114.61426695296541,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/root-main-gates-v2/gates/repository.log",
+      "log_sha256": "98e62912f448b0f7e7376ead120298020213fc99f6399f9728cbeec27c764bcf"
+    },
+    {
+      "name": "vet",
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "elapsed_seconds": 1.5650536781176925,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/root-main-gates-v2/gates/vet.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "build",
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+      "exit_code": 0,
+      "elapsed_seconds": 4.176991222891957,
+      "log": "/srv/compactfs-xfs/disk2/cpfs-native-cold-replay-20261203/root-main-gates-v2/gates/build.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "binary": {
+    "path": "bin/compactfs",
+    "sha256": "c174c74531a260ee93fff6e72b5f4373c7db9378d19e15dcaec4678f5b2c773b",
+    "provenance": "built before commit from the listed base plus exact frozen Go inputs; commit-only metadata is recorded after commit in the owned artifact"
+  },
+  "local_interfaces": [
+    "raftstore.Store.RangeLogs",
+    "hashicorpraft.StartupReplayLogs",
+    "hashicorpraft.CapturedFSMPosition",
+    "authority.SnapshotStartupReplay"
+  ],
+  "distributed_interfaces_added": [],
+  "unchanged_boundaries": [
+    "volume/snapshot/marker formats",
+    "normal runtime restore refusal",
+    "Sync and acknowledgement boundaries",
+    "quorum",
+    "RF3 receipts",
+    "lease and fencing",
+    "serving authorization",
+    "default engine and CLI/TOML"
+  ],
+  "limits_and_open_items": [
+    "Selected retained Raft interval requires every record and is bounded to65536 records/64MiB stored bytes; complete application journal has the existing1GiB bound; oversize/missing/corrupt history fails closed.",
+    "Existing active-fence versus an old unfenced snapshot refusal remains; this step does not qualify every fenced cold-open history.",
+    "Auth preserves its existing32MiB native image bound and compares complete typed record fields; original snapshot and command payload hashes remain exact.",
+    "No throughput or formal current old/new performance qualification; future independent benchmark matrices require a complete declared budget at most1000000 file objects/operation records.",
+    "Precise process SIGKILL is not physical power loss; all network/process evidence remains same-host.",
+    "Original coordinator post-confirm inventory failure, verified whole-target transition, release-intent consumer, admitted-target fenced rollback, full operator handoff, cross-host and physical power-loss qualifications remain OPEN."
+  ]
+}

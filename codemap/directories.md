@@ -1,3 +1,5 @@
+2026-12-03 Native cold recovery adds authority/snapshot_startup_replay.go and its actual cold/control/crash regressions, replica/engine_snapshot_startup.go, Auth full typed snapshot-tail comparison, placement/lease consumers, raftstore/range_logs.go and hashicorpraft startup_replay/capture_position callback scopes. Existing package ownership and dependency direction remain; no new directory or protocol. See [record](../docs/hashicorp-native-cold-replay-20261203.md).
+
 2026-12-02 `cmd/server/migration_authority.go` exposes strict prepare/rollback
 argv for the existing offline Authority directory executor. It rereads the
 published or quarantined manifest and emits a canonical manifest SHA-256;

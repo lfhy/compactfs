@@ -1,6 +1,7 @@
 package placement
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -9,6 +10,7 @@ import (
 	"hash"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/lfhy/compactfs/fs/cluster/authority"
@@ -65,8 +67,9 @@ type SnapshotParticipant struct {
 // StorageIdentity is a durable local expectation, not a value learned from the
 // candidate image. SourceStorageIdentity is an independent trusted expectation
 // for the incoming CPFSAUS1 image and defaults to StorageIdentity. Restore
-// accepts only the exact-cut Store installed before Open; a Store already ahead
-// of the cut is never treated as reconstructed state.
+// accepts an exact-cut Store installed before Open. An ahead Store additionally
+// requires Authority's owned, validated cold-start replay evidence and a full
+// shadow reconstruction of that native state.
 func NewSnapshotParticipant(cfg SnapshotParticipantConfig) (*SnapshotParticipant, error) {
 	if cfg.Store == nil || cfg.Store.borrowed || cfg.Store.namespaceID != "" {
 		return nil, errors.New("placement snapshot participant requires the root open store")
@@ -181,11 +184,13 @@ func (p *SnapshotParticipant) Capture(ctx context.Context, cut authority.Snapsho
 // data-volume entry, format marker and the authority watermark. Equal-cut
 // success does not reconstruct or authenticate the image from the Authority WAL.
 //
-// A behind marker reports ErrSnapshotBehind. An ahead marker always reports
-// ErrSnapshotAhead: production opens the exact-cut candidate installed before
-// Raft starts, so there is no advanced-replay path here. Restore never writes
-// or advances the database. The outer Authority tail replay and final
-// DomainApplied check remain responsible for the final watermark.
+// A behind marker reports ErrSnapshotBehind. An ahead marker reports
+// ErrSnapshotAhead unless Authority supplies its validated cold-start journal
+// tail. That narrow path reconstructs the old payload and complete committed
+// domain tail in a private Store, then compares every logical record with the
+// live Store. Restore never writes or advances the live database. The outer
+// Authority tail replay and final DomainApplied check remain responsible for
+// the final watermark.
 // A successful cross-identity restore pins the local identity in process so
 // subsequent source-authored tail mutations cannot overwrite it.
 func (p *SnapshotParticipant) Restore(ctx context.Context, image authority.SnapshotDomain) error {
@@ -220,7 +225,23 @@ func (p *SnapshotParticipant) Restore(ctx context.Context, image authority.Snaps
 		return fmt.Errorf("%w: store applied %d cut applied %d", ErrSnapshotBehind, current, image.Applied)
 	}
 	if current > image.Applied {
-		return fmt.Errorf("%w: store applied %d cut applied %d", ErrSnapshotAhead, current, image.Applied)
+		proof, ok, err := authority.SnapshotStartupReplay(ctx, image)
+		if err != nil {
+			return fmt.Errorf("%w: validate startup replay evidence: %w", ErrSnapshotAhead, err)
+		}
+		if !ok {
+			return fmt.Errorf("%w: store applied %d cut applied %d", ErrSnapshotAhead, current, image.Applied)
+		}
+		if err := p.restoreStartupReplay(ctx, image, current, proof); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if p.sourceIdentity != p.identity && !p.store.pinStorageIdentity(p.identity) {
+			return fmt.Errorf("%w: store changed before local identity pin", ErrSnapshotIdentity)
+		}
+		return nil
 	}
 
 	payload, err := p.inspectPayload(ctx, image)
@@ -252,6 +273,88 @@ func (p *SnapshotParticipant) Restore(ctx context.Context, image authority.Snaps
 	return nil
 }
 
+// restoreStartupReplay runs with the live Store's operation and apply guards
+// already held. The evidence is supplied only by Authority's startup Restore
+// callback; this helper takes no Authority lock and never applies to p.store.
+// All native reconstruction and durability operations own a separate Store.
+func (p *SnapshotParticipant) restoreStartupReplay(ctx context.Context, image authority.SnapshotDomain, current uint64, proof authority.SnapshotStartupReplayProof) (err error) {
+	if proof.Version != 1 || current <= image.Applied || proof.Applied != current || len(proof.Entries) == 0 {
+		return fmt.Errorf("%w: startup replay does not prove store applied %d from cut %d", ErrSnapshotAhead, current, image.Applied)
+	}
+	previous := image.Applied
+	for _, entry := range proof.Entries {
+		if entry.Domain != SnapshotDomain || entry.Decision != "commit" || entry.Sequence <= previous || entry.Sequence > current {
+			return fmt.Errorf("%w: invalid placement startup replay entry %d", ErrSnapshotCut, entry.Sequence)
+		}
+		previous = entry.Sequence
+	}
+	if previous != current {
+		return fmt.Errorf("%w: startup replay ends at %d, store applied %d", ErrSnapshotCut, previous, current)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	directory, err := os.MkdirTemp("", "compactfs-placement-startup-*")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(directory)) }()
+	path := filepath.Join(directory, "placement.db")
+	digest := sha256.Sum256(image.Payload)
+	if _, err = InstallSnapshot(ctx, bytes.NewReader(image.Payload), path, SnapshotExpectation{
+		AppliedSequence: image.Applied, StorageIdentity: p.identity, SourceStorageIdentity: p.sourceIdentity,
+		Bytes: int64(len(image.Payload)), SHA256: hex.EncodeToString(digest[:]),
+	}, p.limits); err != nil {
+		return fmt.Errorf("%w: reconstruct startup base: %w", ErrSnapshotIntegrity, err)
+	}
+	config := p.store.cfg
+	config.Path = path
+	shadow, err := Open(config)
+	if err != nil {
+		return fmt.Errorf("open placement startup reconstruction: %w", err)
+	}
+	defer func() { err = errors.Join(err, shadow.Close()) }()
+	if p.sourceIdentity != p.identity && !shadow.pinStorageIdentity(p.identity) {
+		return fmt.Errorf("%w: reconstruction changed before local identity pin", ErrSnapshotIdentity)
+	}
+	for _, entry := range proof.Entries {
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		if err = shadow.Apply(ctx, entry.Sequence, entry.Payload); err != nil {
+			return fmt.Errorf("reconstruct placement startup entry %d: %w", entry.Sequence, err)
+		}
+	}
+	shadowParticipant := &SnapshotParticipant{store: shadow, identity: p.identity, sourceIdentity: p.identity, limits: p.limits}
+	expected, err := shadowParticipant.snapshotStore(ctx, "startup-expected")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, expected.discardChecked()) }()
+	actual, err := p.snapshotStore(ctx, "startup-current")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, actual.discardChecked()) }()
+	if expected.info.AppliedSequence != current || actual.info.AppliedSequence != current {
+		return fmt.Errorf("%w: reconstructed applied %d, current applied %d, expected %d", ErrSnapshotCut, expected.info.AppliedSequence, actual.info.AppliedSequence, current)
+	}
+	if expected.logicalFingerprint == "" || expected.logicalFingerprint != actual.logicalFingerprint {
+		return fmt.Errorf("%w: reconstructed logical %s current logical %s", ErrSnapshotMismatch, expected.logicalFingerprint, actual.logicalFingerprint)
+	}
+	after, err := p.store.appliedSequence(ctx)
+	if err != nil {
+		return err
+	}
+	if after != current {
+		return fmt.Errorf("%w: store advanced from %d to %d during startup verification", ErrSnapshotCut, current, after)
+	}
+	if identity := p.store.StorageIdentity(); identity != p.identity {
+		return fmt.Errorf("%w: store %q expected %q", ErrSnapshotIdentity, identity, p.identity)
+	}
+	return ctx.Err()
+}
+
 func validatePlacementSnapshotDomain(image authority.SnapshotDomain) error {
 	if image.Version != authority.SnapshotDomainVersion || image.Domain != SnapshotDomain {
 		return fmt.Errorf("%w: version %d domain %q", ErrSnapshotCut, image.Version, image.Domain)
@@ -271,7 +374,7 @@ func (p *SnapshotParticipant) snapshotStore(ctx context.Context, label string) (
 	keep := false
 	defer func() {
 		if !keep {
-			stream.discard()
+			err = errors.Join(err, stream.discardChecked())
 		}
 	}()
 	if err = p.store.snapshot(ctx, stream); err != nil {
@@ -412,11 +515,16 @@ func (f *participantSnapshotFile) close() error {
 }
 
 func (f *participantSnapshotFile) discard() {
-	_ = f.close()
+	_ = f.discardChecked()
+}
+
+func (f *participantSnapshotFile) discardChecked() error {
+	err := f.close()
 	if f.path != "" {
-		_ = os.Remove(f.path)
+		err = errors.Join(err, os.Remove(f.path))
 		f.path = ""
 	}
+	return err
 }
 
 func (f *participantSnapshotFile) inspect(ctx context.Context, limits SnapshotLimits) (SnapshotInfo, error) {

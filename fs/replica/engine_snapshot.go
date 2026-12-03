@@ -23,7 +23,9 @@ const namespaceSnapshotFingerprintFormat = "compactfs-namespace-snapshot-state-v
 
 // namespaceSnapshotReceipt is deliberately process-local. Restore does not
 // write recovery state into the active namespace DB. A later marker may only
-// pass the cut when this exact Engine observed the tail apply that advanced it.
+// pass the cut when this exact Engine observed the tail apply that advanced it,
+// or verified its complete native contents against Authority's scoped startup
+// replay of that exact payload and its already durable committed tail.
 type namespaceSnapshotReceipt struct {
 	applied       uint64
 	payloadSize   int64
@@ -93,8 +95,9 @@ func (e *Engine) captureSnapshot(ctx context.Context, cut clustermeta.SnapshotDo
 // rewrites or reopens the database. A marker equal to the cut requires an exact
 // complete logical image match. A marker beyond the cut is accepted only after
 // this Engine verified the same raw payload at the cut and observed the tail
-// Apply that raised the watermark; the Authority's ordinary post-restore
-// watermark validation remains the final check.
+// Apply that raised the watermark, or reconstructs the complete native state
+// from a scoped Authority startup replay proof. The Authority's ordinary
+// post-restore watermark validation remains the final check.
 func (e *Engine) restoreSnapshot(ctx context.Context, image clustermeta.SnapshotDomain) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -118,7 +121,24 @@ func (e *Engine) restoreSnapshot(ctx context.Context, image clustermeta.Snapshot
 	if applied > image.Applied {
 		receipt := e.restoreReceipt
 		if receipt == nil || receipt.applied != image.Applied || receipt.payloadSize != int64(len(image.Payload)) || receipt.payloadSHA256 != payloadDigest {
-			return fmt.Errorf("%w: engine applied %d is beyond unverified cut %d", errNamespaceSnapshot, applied, image.Applied)
+			proof, ok, err := clustermeta.SnapshotStartupReplay(ctx, image)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return fmt.Errorf("%w: engine applied %d is beyond unverified cut %d", errNamespaceSnapshot, applied, image.Applied)
+			}
+			if err := e.verifyStartupSnapshotReplay(ctx, image, applied, proof); err != nil {
+				return err
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			e.restoreReceipt = &namespaceSnapshotReceipt{
+				applied: image.Applied, payloadSize: int64(len(image.Payload)), payloadSHA256: payloadDigest,
+				highWatermark: applied,
+			}
+			return nil
 		}
 		if applied > receipt.highWatermark {
 			return fmt.Errorf("%w: engine watermark %d exceeds verified apply %d", errNamespaceSnapshot, applied, receipt.highWatermark)

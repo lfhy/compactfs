@@ -363,7 +363,9 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 		return err
 	}
 	boundStore := newStaticConfigurationLogStore(store, identity)
+	revokeReplay := func() {}
 	fail := func(startErr error) error {
+		revokeReplay()
 		_ = store.Close()
 		return startErr
 	}
@@ -391,7 +393,10 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 	}
 	config := n.raftConfig(identity, logger)
 	configuration := raftConfiguration(n.opts.Members)
-	fsm := newCallbackFSM(identity, hooks, n.lifecycle, n.opts.MaxSnapshotBytes)
+	replayCtx, revoke := startupReplayContext(n.lifecycle, store)
+	revokeReplay = revoke
+	defer func() { revokeReplay() }()
+	fsm := newCallbackFSM(identity, hooks, replayCtx, n.opts.MaxSnapshotBytes)
 	fsm.snapshotPeerNodeIDs = n.opts.SnapshotPeerNodeIDs
 	snapshotStore := newCallbackSnapshotStore(snapshotFile, fsm)
 	decision, err := prepareBootstrap(n.opts.Dir, identity, store, snapshotStore, configuration)
@@ -404,6 +409,7 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 		}
 	}
 	engine, err := raft.NewRaft(config, fsm, boundStore, store, snapshotStore, trans)
+	revokeReplay()
 	if err != nil {
 		return failTransport(fmt.Errorf("hashicorpraft: start raft: %w", err))
 	}

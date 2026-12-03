@@ -1,3 +1,5 @@
+2026-12-03 Owned Raft RangeLogs, startup-only store borrowing and completed-FSM capture positions support strict Authority cold recovery without a new wire protocol. Keep context scopes revocable, returned records owned and errors empty; these local observations never establish commit or quorum. See [cold replay record](../docs/hashicorp-native-cold-replay-20261203.md).
+
 2026-12-03 raftstore.Store.Observe and hashicorpraft.Node.ObserveStore add bounded local logical observations through owned single-Tx storage, with immutable identity/config binding at Node. They do not create a distributed proof, snapshot coverage, format or confirmation change. Parent utils dependency direction stays unchanged. See [record](../docs/raftstore-consistent-observation-20261203.md).
 
 2026-12-02 Weighted Raft prevents a remote-only uncommitted tail from stranding campaign-eligible voters: scalar/batch use local-first durable append when any voting member has Priority0, unless self has strict quorum. Default all-electable/self-quorum pending retains its path. See [recovery fix](../docs/raft-pending-noncampaigner-recovery-20261202.md).

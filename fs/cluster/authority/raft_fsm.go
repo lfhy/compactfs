@@ -98,7 +98,14 @@ func (a *Authority) RaftFSMHooks() (hashicorpraft.Hooks, error) {
 	}, nil
 }
 
-func (a *Authority) applyRaftLog(ctx context.Context, log *raft.Log) any {
+func (a *Authority) applyRaftLog(ctx context.Context, log *raft.Log) (result any) {
+	a.raftApplyMu.Lock()
+	defer a.raftApplyMu.Unlock()
+	defer func() {
+		if _, failed := result.(error); failed {
+			a.startupControlReplay = nil
+		}
+	}()
 	if log == nil {
 		return fmt.Errorf("%w: nil raft log", ErrRaftFSMWatermark)
 	}
@@ -108,8 +115,6 @@ func (a *Authority) applyRaftLog(ctx context.Context, log *raft.Log) any {
 	if log.Term == 0 {
 		return fmt.Errorf("%w: raft log index %d has term 0", ErrRaftFSMWatermark, log.Index)
 	}
-	a.raftApplyMu.Lock()
-	defer a.raftApplyMu.Unlock()
 	a.mu.RLock()
 	closed := a.closed
 	a.mu.RUnlock()
@@ -119,6 +124,14 @@ func (a *Authority) applyRaftLog(ctx context.Context, log *raft.Log) any {
 	previous, err := a.readRaftWatermark()
 	if err != nil {
 		return err
+	}
+	if replay := a.startupControlReplay; replay != nil {
+		if previous != replay.frontier {
+			return fmt.Errorf("%w: retained startup frontier differs", ErrRaftFSMReplay)
+		}
+		if log.Index >= replay.frontier.Index {
+			defer func() { a.startupControlReplay = nil }()
+		}
 	}
 	kind, payloadSHA := raftLogIdentity(log)
 	if log.Index < previous.Index {
@@ -208,6 +221,15 @@ func (a *Authority) replayOlderRaftLog(log *raft.Log, watermark raftFSMWatermark
 		if command, recognized, err := decodeMigrationFenceCommand(log.Data); recognized {
 			if err != nil {
 				return err
+			}
+			if replay := a.startupControlReplay; replay != nil {
+				if identity, ok := replay.logs[log.Index]; ok {
+					_, digest := raftLogIdentity(log)
+					if identity.term != log.Term || identity.payloadSHA256 != digest {
+						return fmt.Errorf("%w: retained startup control identity differs", ErrRaftFSMReplay)
+					}
+					return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: watermark.Sequence, HeadHash: watermark.HeadHash, Duplicate: true}
+				}
 			}
 			if err := a.replayOlderMigrationFenceCommand(command); err != nil {
 				return err
@@ -310,6 +332,22 @@ func (a *Authority) captureRaftSnapshot(ctx context.Context) ([]byte, error) {
 	if status.Last != status.Committed || status.Applied != status.Committed || status.Pending {
 		return nil, fmt.Errorf("%w: raft snapshot requires a complete applied prefix", ErrNotReady)
 	}
+	if a.cfg.Hashicorp != nil {
+		// During startup native/application state can already be ahead of
+		// Raft's snapshot base. Only the callback FSM's completed position,
+		// not the upstream dispatch counter, can safely label this payload.
+		index, term, present, err := hashicorpraft.CapturedFSMPosition(ctx)
+		if err != nil {
+			return nil, err
+		}
+		watermark, err := a.readRaftWatermark()
+		if err != nil {
+			return nil, err
+		}
+		if !present || index < watermark.Index || index == watermark.Index && term != watermark.Term {
+			return nil, fmt.Errorf("%w: snapshot FSM position is behind the durable application frontier", ErrNotReady)
+		}
+	}
 	sections, err := a.captureAppliedImage(ctx, status)
 	if err != nil {
 		return nil, err
@@ -320,7 +358,14 @@ func (a *Authority) captureRaftSnapshot(ctx context.Context) ([]byte, error) {
 	return EncodeAuthoritySnapshotImage(sections.Image)
 }
 
-func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.SnapshotMeta, payload []byte) error {
+func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.SnapshotMeta, payload []byte) (restoreErr error) {
+	defer func() {
+		if restoreErr != nil {
+			a.raftApplyMu.Lock()
+			a.startupControlReplay = nil
+			a.raftApplyMu.Unlock()
+		}
+	}()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -343,6 +388,7 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 	}
 	a.raftApplyMu.Lock()
 	defer a.raftApplyMu.Unlock()
+	a.startupControlReplay = nil
 	a.mu.RLock()
 	closed := a.closed
 	participants := make(map[string]SnapshotParticipant, len(a.snapshots))
@@ -362,17 +408,28 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 		return err
 	}
 	status := a.Status()
+	restoreCtx := ctx
+	revokeReplay := func() {}
+	retainStartupCut := false
+	defer func() { revokeReplay() }()
 	if meta.AppliedIndex < previous.Index {
 		// On startup HashiCorp Raft restores its latest durable snapshot before
 		// replaying the committed tail above it. The Authority watermark may be
 		// ahead of that snapshot because the later tail was applied before the
-		// previous process exited. Replacing the local cut with the verified
-		// snapshot prefix is safe only during that startup restore; runtime
-		// InstallSnapshot may never roll an active process backward.
+		// previous process exited. Production verifies the complete retained
+		// history and native contents, preserving that already-durable cut.
+		// Engine-neutral legacy hook owners retain their prefix restore path;
+		// runtime InstallSnapshot may never roll an active process backward.
 		if !a.hashicorpStartupReplay() {
 			return fmt.Errorf("%w: runtime snapshot index %d < applied %d", ErrRaftFSMRestoreOrder, meta.AppliedIndex, previous.Index)
 		}
-		if err := a.validateStartupReplayPrefix(image); err != nil {
+		if a.cfg.Hashicorp != nil {
+			boundCtx, revoke, err := a.startupReplayContext(ctx, image, meta, previous)
+			if err != nil {
+				return err
+			}
+			restoreCtx, revokeReplay, retainStartupCut = boundCtx, revoke, true
+		} else if err := a.validateStartupReplayPrefix(image); err != nil {
 			return err
 		}
 	} else {
@@ -407,9 +464,10 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 			return fmt.Errorf("%w: image domain %q is not registered", ErrRaftFSMRestoreOrder, domain.Domain)
 		}
 	}
-	// Native domain state is replaced first: participants must fail closed
-	// rather than install into an active target. A failure poisons the adapter
-	// FSM, and the Authority database below is left untouched.
+	// Participants validate their native state before any Authority update.
+	// The production startup capability requires independent complete-content
+	// reconstruction while retaining the current native cut. A failure poisons
+	// the adapter FSM and leaves the Authority database untouched.
 	for _, domain := range image.Domains {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -418,9 +476,30 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 			Version: domain.Version, Domain: domain.Domain, Applied: domain.Applied,
 			Payload: append([]byte(nil), domain.Payload...),
 		}
-		if err := participants[domain.Domain].Restore(ctx, copied); err != nil {
+		if err := participants[domain.Domain].Restore(restoreCtx, copied); err != nil {
 			return fmt.Errorf("restore authority domain %q: %w", domain.Domain, err)
 		}
+	}
+	if retainStartupCut {
+		// All participants proved their complete current contents using the
+		// snapshot plus the retained, exact durable tail. Keep that durable
+		// Authority cut and FSM watermark as well: a crash before Raft consumes
+		// its older tail must not erase the only journal needed to prove the
+		// already-ahead native databases on the next cold start. Older Raft
+		// callbacks take the existing validated duplicate path.
+		if err := a.validateWatermarks(ctx); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if scope, ok := restoreCtx.Value(snapshotStartupReplayKey{}).(*snapshotStartupReplayScope); ok {
+			a.startupControlReplay = scope.controls
+		}
+		if a.snapshotStartupRetainedHook != nil {
+			a.snapshotStartupRetainedHook()
+		}
+		return ctx.Err()
 	}
 	restored := a.Status()
 	restored.Last = image.Last
