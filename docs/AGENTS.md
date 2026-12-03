@@ -1,3 +1,5 @@
+2026-12-03 Added [Auth same-canonical-fence retry](auth-migration-fence-retry-20261203.md): the real Auth quiesce gate no longer blocks its own idempotent migration retry. Only exact fenced admission is tolerated in the new local migration API; ordinary gates and Authority fresh quorum/cut validation remain. Old defect and invalid Priority0 test-fixture FAILs are retained; no network or full operator qualification is inferred.
+
 2026-12-03 Added [evidence before activation release](migration-rollout-evidence-before-release-20261203.md): three old-order failures show malformed proof digest handling was too late to prevent promotion/release; the coordinator now checks evidence before finalize and again before serving. Synthetic callback sentinels do not constitute runtime activation qualification.
 
 2026-12-03 Added [first-start opened root finalization](migration-rollout-opened-roots-20261203.md): old-source failures reproduce wrong sidecar placement and post-Start offline-root rejection; distinct runtime static validation preserves strict fresh staging without an extra WAL scan. Full external lifecycle and proof-evidence-before-release ordering remain open.

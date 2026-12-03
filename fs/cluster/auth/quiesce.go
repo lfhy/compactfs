@@ -3,6 +3,8 @@ package auth
 import (
 	"context"
 	"errors"
+
+	clusterauthority "github.com/lfhy/compactfs/fs/cluster/authority"
 )
 
 // QuiesceProofVersion identifies the local Auth mutation-barrier proof shape.
@@ -36,6 +38,21 @@ type QuiesceProof struct {
 // Apply calls are allowed to finish before the barriers are acquired; later
 // mutators and Apply calls cannot enter until the fence callback has returned.
 func (s *Server) Quiesce(ctx context.Context, fn func() error) error {
+	return s.quiesce(ctx, false, fn)
+}
+
+// QuiesceForAuthorityMigration holds the same local mutation and apply
+// barriers as Quiesce. It tolerates only the ordinary gate's exact
+// authority.ErrMigrationFenced sentinel; all other gate errors still refuse
+// entry. Only the authenticated Authority migration handler may use this
+// path: its callback must enforce the exact source cut, durable fence
+// identity, fresh consensus quorum and native watermarks before publishing
+// evidence. This does not grant read/write admission or clear a fence.
+func (s *Server) QuiesceForAuthorityMigration(ctx context.Context, fn func() error) error {
+	return s.quiesce(ctx, true, fn)
+}
+
+func (s *Server) quiesce(ctx context.Context, allowAuthorityMigrationFence bool, fn func() error) error {
 	if fn == nil {
 		return errors.New("Auth quiesce callback required")
 	}
@@ -57,7 +74,7 @@ func (s *Server) Quiesce(ctx context.Context, fn func() error) error {
 	// its Authority gate check before waiting on mutationMu, so this ordering
 	// cannot create a gate/mutex cycle.
 	if s.gate != nil {
-		if err := s.gate(ctx); err != nil {
+		if err := s.gate(ctx); err != nil && (!allowAuthorityMigrationFence || err != clusterauthority.ErrMigrationFenced) {
 			return err
 		}
 	}

@@ -14,4 +14,6 @@ Evidence is retained under `/srv/compactfs-xfs/disk2/cpfs-proof-evidence-order.r
 
 Normal uses `CGO_ENABLED=0 GOWORK=off`, race uses `CGO_ENABLED=1 GOWORK=off`, with all current TMPDIR/test data under disk2/disk4. No `/data1` or user service is touched. There is no throughput result or full migration qualification.
 
-Full external lifecycle remains OPEN. Auth same-fence retry, live-source Stop admission and opened-root rollback ordering are source-reviewed follow-ups awaiting independent reproductions. The real operator Meta/Auth/native drain/fence seam, weighted-WAL/native conversion, cross-directory atomicity, cross-host networking and physical power loss are not established by these fixtures.
+Full external lifecycle remains OPEN. Auth same-fence retry and opened-root rollback ordering are source-reviewed follow-ups awaiting independent reproductions. The real operator Meta/Auth/native drain/fence seam, weighted-WAL/native conversion, cross-directory atomicity, cross-host networking and physical power loss are not established by these fixtures.
+
+The source directory is an offline input: [CLI help](../cmd/server/migration_rollout.go) says stopped source, [bundle API](../cmd/cluster/native_migration.go) specifies offline preflight, and [controller documentation](migration-rollout-controller-20261125.md) orders preflight before Stop. Contention from an externally live source is outside that contract and is not counted as a confirmed defect.
