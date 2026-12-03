@@ -1,0 +1,243 @@
+{
+  "version": 1,
+  "status": "PASS_SCOPED_FIXTURE",
+  "parent_commit": "adac6195beb55ce10a4018e2dffa70ddf92e8f19",
+  "source_count": 1650,
+  "change": "Release final parent listener copies after all runtime snapshot and revocation assertions, before original serial helper stop/join. Earlier restart listeners remain retained.",
+  "production_unchanged": true,
+  "timeout_unchanged_seconds": 8,
+  "original_feature_main_failure": {
+    "parent": "adac6195beb55ce10a4018e2dffa70ddf92e8f19",
+    "source_count": 1663,
+    "input_manifest": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/main-qa/INPUTS.json",
+      "bytes": 281513,
+      "sha256": "66e816ebd8c29f1b3ffcf04d8378f8c57e433b0990c3eabdcfbe31861038fd7d"
+    },
+    "commands": [
+      {
+        "name": "affected",
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/archive-test-exec.py",
+          "-count=1",
+          "./fs/cluster/authority",
+          "./fs/cluster/auth",
+          "./fs/cluster/placement",
+          "./fs/cluster/writerlease",
+          "./fs/meta",
+          "./fs/replica",
+          "./cmd/auth",
+          "./cmd/server"
+        ],
+        "returncode": 0,
+        "seconds": 94.72867116704583,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/main-qa/affected.log",
+          "bytes": 429,
+          "sha256": "b732f6ad3daafe70d8b3170b20329d91b9439f78fc654527b6f783758dd8505c"
+        },
+        "source_inputs_unchanged": true,
+        "opt_in_product_fixture_roots": {
+          "COMPACTFS_META_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/main-qa/affected-meta",
+          "COMPACTFS_AUTH_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/main-qa/affected-auth"
+        }
+      },
+      {
+        "name": "race",
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/archive-test-exec.py",
+          "-race",
+          "-count=1",
+          "./fs/cluster/authority",
+          "./fs/cluster/auth",
+          "./fs/cluster/placement",
+          "./fs/cluster/writerlease",
+          "./fs/meta",
+          "./fs/replica",
+          "./cmd/auth",
+          "./cmd/server"
+        ],
+        "returncode": 1,
+        "seconds": 143.79567831894383,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/main-qa/race.log",
+          "bytes": 7563,
+          "sha256": "84e13ca69b50688d99f006be9593276d8683f70e8be837e4c287515dc6233490"
+        },
+        "source_inputs_unchanged": true,
+        "opt_in_product_fixture_roots": {
+          "COMPACTFS_META_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/main-qa/race-meta",
+          "COMPACTFS_AUTH_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/main-qa/race-auth"
+        }
+      }
+    ]
+  },
+  "archived_feature": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/FIXTURE-ISOLATION.json",
+    "bytes": 12117,
+    "sha256": "f6e4d1b22c9e5946e8e6c5811ab868dd2da6d3a2bf5ae5c6b6bbedc2ce26d486"
+  },
+  "original_retained_fixture": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa/cpfs-auth-native-process-3555597685",
+  "diagnosis": "Original final join failed after successful native runtime3->5->6 and revocation. Logs show5s TLS timeouts to stopped peers whose parent copies still listen. Source order supports a backlog black-hole path; no failure-time stack was captured, so unique blocking cause is not established.",
+  "fixture_qa": {
+    "parent": "adac6195beb55ce10a4018e2dffa70ddf92e8f19",
+    "source_count": 1650,
+    "input_manifest": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/fixture-qa/INPUTS.json",
+      "bytes": 279129,
+      "sha256": "6a9474d2cdd1ae8e325b9ae39d42ca1d420ffc2f03106ac0cee52d079effe7d9"
+    },
+    "commands": [
+      {
+        "name": "affected",
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/archive-test-exec.py",
+          "-count=1",
+          "./cmd/auth"
+        ],
+        "returncode": 0,
+        "seconds": 16.481341827195138,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/fixture-qa/affected.log",
+          "bytes": 48,
+          "sha256": "6817cd9b2947bfbd3113a4d552493e9d506a231ea4c692a6710979b13080b91b"
+        },
+        "source_inputs_unchanged": true,
+        "opt_in_product_fixture_roots": {}
+      },
+      {
+        "name": "race",
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/archive-test-exec.py",
+          "-race",
+          "-count=1",
+          "./cmd/auth"
+        ],
+        "returncode": 0,
+        "seconds": 40.71050152881071,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/fixture-qa/race.log",
+          "bytes": 48,
+          "sha256": "d97b71a7243cfe2e7829076fb076d0e6f9338500f5d3d6a55f7e473d04e88a2b"
+        },
+        "source_inputs_unchanged": true,
+        "opt_in_product_fixture_roots": {}
+      },
+      {
+        "name": "repository",
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "argv": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "returncode": 0,
+        "seconds": 35.50699204625562,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/fixture-qa/repository.log",
+          "bytes": 3384,
+          "sha256": "8fe45f8fbb0a70bb205c3949c9e8ecbe84fe240482c3a180cfca317a596a624e"
+        },
+        "source_inputs_unchanged": true,
+        "opt_in_product_fixture_roots": {}
+      },
+      {
+        "name": "vet",
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "returncode": 0,
+        "seconds": 0.7125194701366127,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/fixture-qa/vet.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "source_inputs_unchanged": true,
+        "opt_in_product_fixture_roots": {}
+      },
+      {
+        "name": "build",
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "returncode": 0,
+        "seconds": 1.3631155951879919,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/fixture-qa/build.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "source_inputs_unchanged": true,
+        "opt_in_product_fixture_roots": {}
+      }
+    ],
+    "product": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/fixture-qa/compactfs",
+      "bytes": 50825525,
+      "sha256": "239d613ae302b97a6ec6006e0c50a1cf73cb108716fa29ff0eb4d369bbd2ecaa",
+      "built_at": "bin/compactfs"
+    }
+  },
+  "tested_source": {
+    "path": "cmd/auth/native_snapshot_process_linux_test.go",
+    "bytes": 29126,
+    "sha256": "c135d5659171a269dfae6ab9d417b9e30e783a37ff3e699dadae2ff3d0536c87"
+  },
+  "immutable_product": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/fixture-qa/compactfs",
+    "bytes": 50825525,
+    "sha256": "239d613ae302b97a6ec6006e0c50a1cf73cb108716fa29ff0eb4d369bbd2ecaa"
+  },
+  "product_module": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/fixture-qa/product-module.txt",
+    "bytes": 8052,
+    "sha256": "2667b971beec59b6e0dcd47c8505537e4d2cf2a1e8af65b48e14b28edc846f25"
+  },
+  "independent_review": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-init-effects-root-20261204-tdt0atun/fixture-review-auth.json",
+    "bytes": 6967,
+    "sha256": "ac5c0b85152683d9af99294c08a2e67557180edd243002ba92db7ddaee2c3aee"
+  },
+  "limitations": [
+    "Successful final shutdown path only; earlier assertion-failure cleanup still uses original order.",
+    "Same-host actual native Auth helpers; no cross-host, physical-power or performance qualification.",
+    "Pending initialization-effects feature is excluded and must be restored and requalified.",
+    "No production API, volume/WAL format, Sync, quorum, lease/fencing, RF3, export or engine-default changes."
+  ]
+}

@@ -705,6 +705,14 @@ func TestAuthNativeSnapshotWeightedToHashiCorpProcesses(t *testing.T) {
 		if !current.ControlAvailable || current.RejectedCode != cluster.CodeUnauthenticated || current.Digest != caught.Digest {
 			t.Fatal("runtime snapshot lost native state or revocation")
 		}
+		// No more restarts need the parent's listener copies. Release them before
+		// stopping peers so a stopped child's address cannot keep accepting TCP
+		// into an unserved parent backlog while the remaining Raft nodes join.
+		for _, listener := range listeners {
+			if err := listener.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
 		for _, p := range processes {
 			p.stop(t)
 		}
